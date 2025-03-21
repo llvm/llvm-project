@@ -231,6 +231,10 @@ module std_core {
       header "__type_traits/is_nothrow_constructible.h"
       export std_core.type_traits.integral_constant
     }
+    module is_nothrow_relocatable {
+      header "__type_traits/is_nothrow_relocatable.h"
+      export std_core.type_traits.integral_constant
+    }
     module is_null_pointer {
       header "__type_traits/is_null_pointer.h"
       export std_core.type_traits.integral_constant
@@ -1696,6 +1700,7 @@ module std {
     }
     module allocator_arg_t                    { header "__memory/allocator_arg_t.h" }
     module allocator_destructor               { header "__memory/allocator_destructor.h" }
+    module allocator_relocation               { header "__memory/allocator_relocation.h" }
     module allocator_traits                   { header "__memory/allocator_traits.h" }
     module array_cookie                       { header "__memory/array_cookie.h" }
     module assume_aligned                     { header "__memory/assume_aligned.h" }
@@ -1719,6 +1724,7 @@ module std {
       export std.algorithm.in_out_result
     }
     module raw_storage_iterator               { header "__memory/raw_storage_iterator.h" }
+    module relocate_at                        { header "__memory/relocate_at.h" }
     module shared_count                       { header "__memory/shared_count.h" }
     module shared_ptr                         {
       header "__memory/shared_ptr.h"
@@ -1737,6 +1743,9 @@ module std {
     }
     module uninitialized_multidimensional_algorithms {
       header "__memory/uninitialized_multidimensional_algorithms.h"
+    }
+    module uninitialized_relocate {
+      header "__memory/uninitialized_relocate.h"
     }
     module unique_ptr {
       header "__memory/unique_ptr.h"

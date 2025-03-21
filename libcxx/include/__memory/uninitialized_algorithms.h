@@ -16,6 +16,7 @@
 #include <__fwd/memory.h>
 #include <__iterator/iterator_traits.h>
 #include <__memory/addressof.h>
+#include <__memory/allocator_relocation.h>
 #include <__memory/allocator_traits.h>
 #include <__memory/construct_at.h>
 #include <__memory/destroy.h>
@@ -314,40 +315,6 @@ uninitialized_move_n(_InputIterator __ifirst, _Size __n, _ForwardIterator __ofir
 
 #endif // _LIBCPP_STD_VER >= 17
 
-// __uninitialized_relocate relocates the objects in [__first, __last) into __result element-by-element from __first to
-// __last. Relocation means that the objects in [__first, __last) are placed into __result as-if by move-construct and
-// destroy, except that the move constructor and destructor may never be called if they are known to be equivalent to a
-// memcpy.
-//
-// Preconditions:  At __result there is no object and [__first, __last) contains objects
-// Postconditions: If no exceptions were thrown, __result contains the objects from [__first, __last), otherwise it
-//                 doesn't contain any objects.
-//                 [__first, __last) doesn't contain any objects.
-template <class _ContiguousIterator>
-_LIBCPP_CONSTEXPR_SINCE_CXX14 void
-__uninitialized_relocate(_ContiguousIterator __first, _ContiguousIterator __last, _ContiguousIterator __result) {
-  static_assert(__libcpp_is_contiguous_iterator<_ContiguousIterator>::value, "");
-  using _ValueType = typename iterator_traits<_ContiguousIterator>::value_type;
-
-  // TODO: Accept non-trivially relocatable types
-  static_assert(__is_trivially_relocatable_v<_ValueType>);
-
-  if (__libcpp_is_constant_evaluated()) {
-    auto __iter = __first;
-    while (__iter != __last) {
-      std::__construct_at(std::__to_address(__result), std::move(*__iter));
-      std::__destroy_at(std::__to_address(__iter));
-      ++__iter;
-      ++__result;
-    }
-  } else {
-    // Casting to void* to suppress clang complaining that this is technically UB.
-    __builtin_memmove(static_cast<void*>(std::__to_address(__result)),
-                      std::__to_address(__first),
-                      sizeof(_ValueType) * (__last - __first));
-  }
-}
-
 template <class _Alloc, class _Iter>
 class _AllocatorDestroyRangeReverse {
 public:
@@ -421,12 +388,6 @@ __uninitialized_allocator_copy_n(_Alloc& __alloc, _Iter1 __first1, _Size __count
   return std::__rewrap_iter(__first2, __result);
 }
 
-template <class _Alloc, class _Type>
-inline const bool __allocator_has_trivial_move_construct_v = !__has_construct_v<_Alloc, _Type*, _Type&&>;
-
-template <class _Type>
-inline const bool __allocator_has_trivial_move_construct_v<allocator<_Type>, _Type> = true;
-
 template <class _Alloc, class _InIter, class _Sent, class _OutIter>
 _LIBCPP_CONSTEXPR_SINCE_CXX20 __in_out_result<_InIter, _OutIter>
 __uninitialized_allocator_move(_Alloc& __alloc, _InIter __first, _Sent __last, _OutIter __result) {
@@ -441,13 +402,7 @@ __uninitialized_allocator_move(_Alloc& __alloc, _InIter __first, _Sent __last, _
   return {std::move(__first), std::move(__result)};
 }
 
-template <class _Alloc, class _Tp>
-inline const bool __allocator_has_trivial_destroy_v = !__has_destroy_v<_Alloc, _Tp*>;
-
-template <class _Tp, class _Up>
-inline const bool __allocator_has_trivial_destroy_v<allocator<_Tp>, _Up> = true;
-
-// __uninitialized_allocator_relocate relocates the objects in [__first, __last) into __result.
+// __uninitialized_allocator_relocate_strong relocates the objects in [__first, __last) into __result.
 // Relocation means that the objects in [__first, __last) are placed into __result as-if by move-construct and destroy,
 // except that the move constructor and destructor may never be called if they are known to be equivalent to a memcpy.
 //
@@ -460,7 +415,7 @@ inline const bool __allocator_has_trivial_destroy_v<allocator<_Tp>, _Up> = true;
 // - is_copy_constructible<_ValueType>
 // - __is_trivially_relocatable_v<_ValueType>
 template <class _Alloc, class _ContiguousIterator>
-_LIBCPP_CONSTEXPR_SINCE_CXX14 void __uninitialized_allocator_relocate(
+_LIBCPP_CONSTEXPR_SINCE_CXX14 void __uninitialized_allocator_relocate_strong(
     _Alloc& __alloc, _ContiguousIterator __first, _ContiguousIterator __last, _ContiguousIterator __result) {
   static_assert(__libcpp_is_contiguous_iterator<_ContiguousIterator>::value, "");
   static_assert(
