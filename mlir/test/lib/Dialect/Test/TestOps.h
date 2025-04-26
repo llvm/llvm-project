@@ -29,6 +29,7 @@
 #include "mlir/IR/ExtensibleDialect.h"
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/IR/OpImplementation.h"
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/IR/RegionKindInterface.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Interfaces/CallInterfaces.h"
@@ -41,11 +42,24 @@
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Interfaces/ValueBoundsOpInterface.h"
 #include "mlir/Interfaces/ViewLikeInterface.h"
+#include "mlir/Support/WalkResult.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include <optional>
 
 namespace test {
+/// Visit enclosing operations up to and including the propagation boundary.
+inline void walkPropagatingAncestors(
+    mlir::Operation *terminator,
+    llvm::function_ref<mlir::WalkResult(mlir::Operation *)> callback) {
+  for (mlir::Operation *op = terminator->getParentOp(); op;
+       op = op->getParentOp()) {
+    if (callback(op).wasInterrupted() ||
+        !op->hasTrait<mlir::OpTrait::PropagatesRegionExits>())
+      break;
+  }
+}
+
 // Keep this type distinct from SmallVector<int32_t>, which another test parser
 // uses with the generic FieldParser specialization in a separate translation
 // unit.

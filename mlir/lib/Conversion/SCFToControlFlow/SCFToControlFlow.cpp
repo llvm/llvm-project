@@ -21,8 +21,10 @@
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/Passes.h"
+#include "llvm/ADT/SmallPtrSet.h"
 
 namespace mlir {
 #define GEN_PASS_DEF_SCFTOCONTROLFLOWPASS
@@ -311,6 +313,23 @@ struct ForallLowering : public OpRewritePattern<mlir::scf::ForallOp> {
                                 PatternRewriter &rewriter) const override;
 };
 
+/// Lowers `scf.loop` to a CFG loop. The loop body is inlined; `scf.break` ops
+/// that target this loop become branches to the continuation block and
+/// `scf.continue` ops that target this loop become back-edges to the loop
+/// header.
+struct LoopOpLowering : public OpConversionPattern<LoopOp> {
+  using OpConversionPattern<LoopOp>::OpConversionPattern;
+
+  void initialize() {
+    // legalize() in matchAndRewrite can recursively apply this pattern to
+    // nested loops. Each recursive application handles a strictly inner loop.
+    setHasBoundedRewriteRecursion();
+  }
+
+  LogicalResult
+  matchAndRewrite(LoopOp loopOp, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override;
+};
 } // namespace
 
 static void copyLLVMDialectAttrs(Operation *from, Operation *to) {
@@ -434,10 +453,12 @@ LogicalResult IfLowering::matchAndRewrite(IfOp ifOp,
   auto &thenRegion = ifOp.getThenRegion();
   auto *thenBlock = &thenRegion.front();
   Operation *thenTerminator = thenRegion.back().getTerminator();
-  ValueRange thenTerminatorOperands = thenTerminator->getOperands();
   rewriter.setInsertionPointToEnd(&thenRegion.back());
-  cf::BranchOp::create(rewriter, loc, continueBlock, thenTerminatorOperands);
-  rewriter.eraseOp(thenTerminator);
+  if (isa<scf::YieldOp>(thenTerminator)) {
+    cf::BranchOp::create(rewriter, loc, continueBlock,
+                         thenTerminator->getOperands());
+    rewriter.eraseOp(thenTerminator);
+  }
   rewriter.inlineRegionBefore(thenRegion, continueBlock);
 
   // Move blocks from the "else" region (if present) to the region containing
@@ -448,10 +469,12 @@ LogicalResult IfLowering::matchAndRewrite(IfOp ifOp,
   if (!elseRegion.empty()) {
     elseBlock = &elseRegion.front();
     Operation *elseTerminator = elseRegion.back().getTerminator();
-    ValueRange elseTerminatorOperands = elseTerminator->getOperands();
     rewriter.setInsertionPointToEnd(&elseRegion.back());
-    cf::BranchOp::create(rewriter, loc, continueBlock, elseTerminatorOperands);
-    rewriter.eraseOp(elseTerminator);
+    if (isa<scf::YieldOp>(elseTerminator)) {
+      cf::BranchOp::create(rewriter, loc, continueBlock,
+                           elseTerminator->getOperands());
+      rewriter.eraseOp(elseTerminator);
+    }
     rewriter.inlineRegionBefore(elseRegion, continueBlock);
   }
 
@@ -694,7 +717,7 @@ IndexSwitchLowering::matchAndRewrite(IndexSwitchOp op,
 
     // Convert the yield terminator to a branch to the continue block.
     auto yield = cast<scf::YieldOp>(block->getTerminator());
-    rewriter.setInsertionPoint(yield);
+    rewriter.setInsertionPointToEnd(block);
     rewriter.replaceOpWithNewOp<cf::BranchOp>(yield, continueBlock,
                                               yield.getOperands());
 
@@ -740,11 +763,86 @@ LogicalResult ForallLowering::matchAndRewrite(ForallOp forallOp,
   return scf::forallToParallelLoop(rewriter, forallOp);
 }
 
+LogicalResult
+LoopOpLowering::matchAndRewrite(LoopOp loopOp, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const {
+  {
+    OpBuilder::InsertionGuard guard(rewriter);
+    if (failed(rewriter.legalize(&loopOp.getRegion())))
+      return rewriter.notifyMatchFailure(loopOp,
+                                         "failed to convert nested region");
+  }
+
+  Region &bodyRegion = loopOp.getRegion();
+  assert(!bodyRegion.empty() && !bodyRegion.front().empty() &&
+         "expected a verified loop body with a terminator");
+
+  NestedRegionExitInfo nestedExits = getNestedRegionExitInfo(loopOp);
+  if (nestedExits.hasNestedPredecessors)
+    return rewriter.notifyMatchFailure(loopOp,
+                                       "loop op with nested predecessors");
+
+  // Check token users before changing the block signature. Erasures may be
+  // deferred by dialect conversion, so use_empty() is not sufficient here.
+  BlockArgument controlToken = loopOp.getControlToken();
+  SmallPtrSet<Operation *, 16> predecessors(nestedExits.predecessors.begin(),
+                                            nestedExits.predecessors.end());
+  if (llvm::any_of(controlToken.getUses(), [&](OpOperand &use) {
+        return use.getOperandNumber() != 0 ||
+               !predecessors.contains(use.getOwner());
+      }))
+    return rewriter.notifyMatchFailure(loopOp,
+                                       "unsupported control token user");
+
+  Location loc = loopOp.getLoc();
+  Block *initBlock = loopOp->getBlock();
+  Block *remainingBlock = rewriter.splitBlock(initBlock, loopOp->getIterator());
+  Block *continueBlock =
+      rewriter.createBlock(remainingBlock, loopOp.getResultTypes(),
+                           SmallVector<Location>(loopOp.getNumResults(), loc));
+  rewriter.mergeBlocks(remainingBlock, continueBlock);
+
+  // Drop the token using a signature conversion so rollback restores both the
+  // block and its arguments. Preserve the loop-carried block arguments.
+  Block *loopBody = &bodyRegion.front();
+  TypeConverter::SignatureConversion signature(loopBody->getNumArguments());
+  for (BlockArgument arg : loopBody->getArguments().drop_front())
+    signature.addInputs(arg.getArgNumber(), arg.getType());
+  loopBody = rewriter.applySignatureConversion(loopBody, signature);
+  if (!loopBody)
+    return failure();
+  rewriter.inlineRegionBefore(bodyRegion, continueBlock);
+
+  for (Operation *predecessor : nestedExits.predecessors) {
+    // Erasure may be deferred. Keep the new CFG branch last in the block so
+    // enclosing loop conversions do not revisit an erased SCF terminator.
+    rewriter.setInsertionPointAfter(predecessor);
+    if (auto breakOp = dyn_cast<scf::BreakOp>(predecessor)) {
+      cf::BranchOp::create(rewriter, breakOp.getLoc(), continueBlock,
+                           breakOp.getArgs());
+    } else {
+      auto contOp = cast<scf::ContinueOp>(predecessor);
+      cf::BranchOp::create(rewriter, contOp.getLoc(), loopBody,
+                           contOp.getArgs());
+    }
+    rewriter.modifyOpInPlace(predecessor,
+                             [&] { predecessor->setOperands({}); });
+    rewriter.eraseOp(predecessor);
+  }
+
+  rewriter.setInsertionPointToEnd(initBlock);
+  cf::BranchOp::create(rewriter, loc, loopBody, adaptor.getOperands());
+  rewriter.replaceOp(loopOp, continueBlock->getArguments());
+  return success();
+}
+
 void mlir::populateSCFToControlFlowConversionPatterns(
     RewritePatternSet &patterns) {
+  // LoopOpLowering legalizes its region before rewriting token users, so no
+  // pattern priority is needed to lower nested propagators first.
   patterns.add<ForallLowering, ForLowering, IfLowering, ParallelLowering,
-               WhileLowering, ExecuteRegionLowering, IndexSwitchLowering>(
-      patterns.getContext());
+               WhileLowering, ExecuteRegionLowering, IndexSwitchLowering,
+               LoopOpLowering>(patterns.getContext());
   patterns.add<DoWhileLowering>(patterns.getContext(), /*benefit=*/2);
 }
 
@@ -755,7 +853,8 @@ void SCFToControlFlowPass::runOnOperation() {
   // Configure conversion to lower out SCF operations.
   ConversionTarget target(getContext());
   target.addIllegalOp<scf::ForallOp, scf::ForOp, scf::IfOp, scf::IndexSwitchOp,
-                      scf::ParallelOp, scf::WhileOp, scf::ExecuteRegionOp>();
+                      scf::LoopOp, scf::ParallelOp, scf::WhileOp,
+                      scf::ExecuteRegionOp>();
   target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
   ConversionConfig config;
   config.allowPatternRollback = allowPatternRollback;

@@ -192,10 +192,20 @@ using RegionBranchSuccessorMapping = DenseMap<OpOperand *, SmallVector<Value>>;
 using RegionBranchInverseSuccessorMapping =
     DenseMap<Value, SmallVector<OpOperand *>>;
 
+/// Return true if the successor input `input` belongs to a destination owned by
+/// `op`: a result of `op` or an argument of one of its regions.
+inline bool isRegionBranchInputOwnedBy(Value input, Operation *op) {
+  if (Operation *definingOp = input.getDefiningOp())
+    return definingOp == op;
+  Region *region = input.getParentRegion();
+  return region && region->getParentOp() == op;
+}
+
 /// This class represents a successor of a region. A region successor can either
-/// target another region or target an ancestor operation (at the moment,
-/// limited to the immediate parent operation). In the latter case, the control
-/// flow branches after/out of the target operation.
+/// target a region or an ancestor operation. In the latter case, control flow
+/// branches after/out of the target operation. Propagated exits may target an
+/// operation other than the immediate parent, or a region owned by such an
+/// ancestor. Query getOwner() to identify that owner.
 class RegionSuccessor {
 public:
   /// Initialize a successor that branches to a region of the parent operation.
@@ -226,6 +236,17 @@ public:
   /// Return true if the successor is an operation.
   bool isOperation() const { return isa<Operation *>(successor); }
 
+  /// Return the operation that owns this destination's inputs. Propagated
+  /// successors can be owned by an ancestor of the op enumerating the edge.
+  Operation *getOwner() const {
+    if (Region *region = getSuccessor())
+      return region->getParentOp();
+    return getSuccessorOp();
+  }
+
+  /// Return true if this destination's inputs belong to `op`.
+  bool isOwnedBy(Operation *op) const { return getOwner() == op; }
+
   bool operator==(RegionSuccessor rhs) const {
     return successor == rhs.successor;
   }
@@ -245,6 +266,12 @@ public:
 private:
   llvm::PointerUnion<Region *, Operation *> successor;
 };
+
+/// Append successors of a terminator that propagate through `op` to a proper
+/// ancestor. Return true if any successors were appended.
+bool appendPropagatedRegionSuccessors(
+    RegionBranchTerminatorOpInterface terminator, Operation *op,
+    SmallVectorImpl<RegionSuccessor> &successors);
 
 /// This class represents a point being branched from in the methods of the
 /// `RegionBranchOpInterface`.
@@ -446,6 +473,16 @@ inline llvm::raw_ostream &operator<<(llvm::raw_ostream &os,
                            OpPrintingFlags().skipRegions())
             << ">";
 }
+
+/// Derive a receiver's exit edges from the terminator's potential targets.
+/// `ownSuccessor` maps an accepted terminator to this receiver's destination.
+/// Nested sites contribute only edges targeting this receiver; immediate sites
+/// also propagate exits addressed to ancestors. A parent branch point does not
+/// contribute any successors.
+void appendRegionExitSuccessors(
+    RegionBranchOpInterface receiver, RegionBranchPoint point,
+    SmallVectorImpl<RegionSuccessor> &successors,
+    llvm::function_ref<RegionSuccessor(Operation *)> ownSuccessor);
 } // namespace mlir
 
 #endif // MLIR_INTERFACES_CONTROLFLOWINTERFACES_H

@@ -49,7 +49,9 @@ public:
   void invalidate();
 
   /// Invalidate dominance info of the \p region, if \p recursive is true, it
-  /// invalidates the dominance information of child regions.
+  /// invalidates the dominance information of child regions. Nested edits that
+  /// change region-exit targets also require invalidation, even if the block
+  /// CFG is unchanged. This discards ancestor region-exit summaries as well.
   void invalidate(Region *region, bool recursive = true);
 
   /// Finds the nearest common dominator block for the two given blocks a
@@ -131,6 +133,31 @@ protected:
   ///
   mutable DenseMap<Region *, llvm::PointerIntPair<DomTree *, 1, bool>>
       dominanceInfos;
+
+private:
+  /// Summary of the region exits nested in a region, used by post-dominance.
+  struct RegionExitInfo {
+    /// Operations in each block that may exit the region, in block order.
+    DenseMap<Block *, SmallVector<Operation *>> escapingOps;
+    /// Cached block-pair reachability through a path with an escaping exit.
+    DenseMap<std::pair<Block *, Block *>, bool> escapingPaths;
+  };
+
+  /// Return the (lazily computed) exit summary of `region`.
+  RegionExitInfo &getRegionExitInfo(Region *region) const;
+
+  /// Return true if a region exit may be taken on a path from `from` to `to`.
+  bool hasEscapingRegionExitOnPath(Block *from, Block *to) const;
+
+  /// Return true if an operation in [`begin`, `end`) of `block` may exit.
+  bool hasEscapingRegionExitInRange(Block *block, Block::iterator begin,
+                                    Block::iterator end) const;
+
+  /// Nested exit summaries and block-pair reachability, with the same lifetime
+  /// as the dominance trees. Nested IR changes that affect exits must
+  /// invalidate the modified region even when its block CFG is unchanged.
+  /// Region invalidation also discards its ancestors' exit summaries.
+  mutable DenseMap<Region *, RegionExitInfo> regionExitInfos;
 };
 
 extern template class DominanceInfoBase</*IsPostDom=*/true>;

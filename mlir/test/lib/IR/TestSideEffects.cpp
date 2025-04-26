@@ -23,6 +23,35 @@ struct SideEffectsPass
   void runOnOperation() override {
     auto module = getOperation();
 
+    DeadnessCache deadness;
+    module.walk<WalkOrder::PreOrder>([&](Operation *op) {
+      if (!op->hasAttr("test.control_effects"))
+        return;
+      op->emitRemark() << "memory-effect-free = " << isMemoryEffectFree(op)
+                       << ", trivially-dead = " << wouldOpBeTriviallyDead(op)
+                       << ", cached-dead = " << deadness.isOpTriviallyDead(op)
+                       << ", speculatable = " << isSpeculatable(op)
+                       << ", effects-known = "
+                       << getEffectsRecursively(op).has_value();
+    });
+
+    module.walk([&](Operation *op) {
+      if (!op->hasDiscardableAttr("test.exit_invalidation"))
+        return;
+      deadness.isOpTriviallyDead(op);
+      Operation *exit = nullptr;
+      op->walk([&](Operation *nested) {
+        if (nested->hasDiscardableAttr("test.exit"))
+          exit = nested;
+      });
+      OpBuilder builder(exit);
+      builder.create(OperationState(exit->getLoc(), "scf.yield"));
+      deadness.invalidate(exit);
+      exit->erase();
+      op->emitRemark() << "after removing exit, cached-dead = "
+                       << deadness.isOpTriviallyDead(op);
+    });
+
     // Emit recursive memory effects.
     module.walk([](Operation *op) {
       if (op->hasTrait<OpTrait::HasRecursiveMemoryEffects>())

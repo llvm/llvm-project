@@ -15,6 +15,7 @@
 #include "TestDialect.h"
 #include "TestOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/Pass/Pass.h"
@@ -39,6 +40,25 @@ struct InlinerTest
     InlinerConfig config;
 
     auto function = getOperation();
+
+    // Exercise the public region API on marked propagators, before dialect
+    // legality checks can hide the escaping-exit guard.
+    InlinerInterface regionInterface(&getContext());
+    function.walk([&](Operation *op) {
+      if (!op->hasDiscardableAttr("test.inline_region"))
+        return;
+      if (!isa<TestPropagatesRegionExitsOp, scf::LoopOp, scf::IfOp>(op))
+        return;
+      Region &source = op->getRegion(0);
+      // Map every argument, so the region-exit guard is the reason for
+      // rejection.
+      if (failed(inlineRegion(regionInterface, config.getCloneCallback(),
+                              &source, op, source.getArguments(), ValueRange{},
+                              op->getLoc(), /*shouldCloneInlinedRegion=*/true)))
+        op->emitRemark("region inlining rejected");
+      else
+        op->emitRemark("region inlining accepted");
+    });
 
     // Collect each of the direct function calls within the module.
     SmallVector<func::CallIndirectOp, 16> callers;

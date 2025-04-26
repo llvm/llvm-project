@@ -13,9 +13,11 @@
 #include "mlir/IR/Matchers.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/ADT/PointerIntPair.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/DebugLog.h"
 
 using namespace mlir;
@@ -157,23 +159,119 @@ LogicalResult detail::verifyRegionBranchWeights(Operation *op) {
 // RegionBranchOpInterface
 //===----------------------------------------------------------------------===//
 
+bool mlir::appendPropagatedRegionSuccessors(
+    RegionBranchTerminatorOpInterface terminator, Operation *op,
+    SmallVectorImpl<RegionSuccessor> &successors) {
+  size_t oldSize = successors.size();
+  for (auto target : findPropagatedRegionExitTargets(terminator, op))
+    if (auto branch = dyn_cast<RegionBranchOpInterface>(target.getOperation()))
+      branch.getSuccessorRegions(RegionBranchPoint(terminator), successors);
+  return successors.size() != oldSize;
+}
+
+void mlir::appendRegionExitSuccessors(
+    RegionBranchOpInterface receiver, RegionBranchPoint point,
+    SmallVectorImpl<RegionSuccessor> &successors,
+    llvm::function_ref<RegionSuccessor(Operation *)> ownSuccessor) {
+  if (point.isParent())
+    return;
+  auto terminator = point.getTerminatorPredecessorOrNull();
+  auto exit =
+      dyn_cast<RegionExitTerminatorOpInterface>(terminator.getOperation());
+  if (!exit)
+    return;
+  SmallVector<Operation *> targets;
+  exit.getPotentialTargets(targets);
+  if (llvm::is_contained(targets, receiver.getOperation()))
+    successors.push_back(ownSuccessor(terminator));
+  // Nested predecessors are enumerated separately by each addressed receiver;
+  // only immediate sites also propagate exits addressed to ancestors.
+  if (terminator->getParentOp() == receiver.getOperation())
+    for (Operation *target : targets)
+      if (target->isProperAncestor(receiver) &&
+          isa<RegionExitReceiverOpInterface>(target))
+        if (auto branch = dyn_cast<RegionBranchOpInterface>(target))
+          branch.getSuccessorRegions(point, successors);
+}
+
+/// Collect immediate branch points and the receiver's nested predecessors.
+static SmallVector<RegionBranchPoint>
+collectRegionBranchPoints(Operation *op,
+                          ArrayRef<Operation *> predecessors = {}) {
+  SmallVector<RegionBranchPoint> points{RegionBranchPoint::parent()};
+  auto append = [&](Operation *op) {
+    if (auto terminator = dyn_cast<RegionBranchTerminatorOpInterface>(op))
+      points.push_back(RegionBranchPoint(terminator));
+  };
+  for (Region &region : op->getRegions())
+    for (Block &block : region)
+      if (!block.empty())
+        append(&block.back());
+  for (Operation *predecessor : predecessors)
+    if (predecessor->getParentOp() != op)
+      append(predecessor);
+  return points;
+}
+
 /// Verify that types match along control flow edges described the given op.
 LogicalResult detail::verifyRegionBranchOpInterface(Operation *op) {
   auto regionInterface = cast<RegionBranchOpInterface>(op);
 
   // Verify all control flow edges from region branch points to region
   // successors.
+  NestedRegionExitInfo nestedInfo;
+  auto receiver = dyn_cast<RegionExitReceiverOpInterface>(op);
+  if (receiver) {
+    nestedInfo = getNestedRegionExitInfo(op);
+    SmallPtrSet<Operation *, 16> verifiedPropagators;
+    for (Operation *terminator : nestedInfo.predecessors) {
+      if (!receiver.acceptsTerminator(terminator))
+        return op->emitOpError("does not accept terminator: ")
+               << OpWithFlags(terminator, OpPrintingFlags().skipRegions());
+      for (Operation *parent = terminator->getParentOp(); parent != op;
+           parent = parent->getParentOp()) {
+        // If this parent was checked, all of its ancestors were checked too.
+        if (!verifiedPropagators.insert(parent).second)
+          break;
+        if (parent->isRegistered() && !isa<RegionBranchOpInterface>(parent))
+          return parent->emitOpError(
+              "region-exit propagators must implement RegionBranchOpInterface");
+      }
+    }
+  }
   SmallVector<RegionBranchPoint> regionBranchPoints =
-      regionInterface.getAllRegionBranchPoints();
+      collectRegionBranchPoints(op, nestedInfo.predecessors);
   for (const RegionBranchPoint &branchPoint : regionBranchPoints) {
     SmallVector<RegionSuccessor> successors;
     regionInterface.getSuccessorRegions(branchPoint, successors);
+    if (!branchPoint.isParent()) {
+      Operation *terminator = branchPoint.getTerminatorPredecessorOrNull();
+      if (auto exit = dyn_cast<RegionExitTerminatorOpInterface>(terminator)) {
+        SmallVector<Operation *> targets;
+        exit.getPotentialTargets(targets);
+        // A nested site contributes only edges addressed to this receiver.
+        llvm::erase_if(targets, [&](Operation *target) {
+          return target != op && terminator->getParentOp() != op;
+        });
+        for (RegionSuccessor successor : successors)
+          if (!llvm::is_contained(targets, successor.getOwner()))
+            return op->emitOpError(
+                "region successor owner is not a potential region-exit target");
+        for (Operation *target : targets)
+          if (llvm::none_of(successors, [&](RegionSuccessor successor) {
+                return successor.getOwner() == target;
+              }))
+            return op->emitOpError(
+                "potential region-exit target has no region successor");
+      }
+    }
     for (const RegionSuccessor &successor : successors) {
+      auto successorOwner = cast<RegionBranchOpInterface>(successor.getOwner());
       // Helper function that print the region branch point and the region
       // successor.
       auto emitRegionEdgeError = [&]() {
         InFlightDiagnostic diag =
-            regionInterface->emitOpError("along control flow edge from ");
+            successorOwner->emitOpError("along control flow edge from ");
         if (branchPoint.isParent()) {
           diag << "parent";
           diag.attachNote(op->getLoc()) << "region branch point";
@@ -196,7 +294,7 @@ LogicalResult detail::verifyRegionBranchOpInterface(Operation *op) {
       // Verify number of successor operands and successor inputs.
       OperandRange succOperands =
           regionInterface.getSuccessorOperands(branchPoint, successor);
-      ValueRange succInputs = regionInterface.getSuccessorInputs(successor);
+      ValueRange succInputs = successorOwner.getSuccessorInputs(successor);
       if (succOperands.size() != succInputs.size()) {
         return emitRegionEdgeError()
                << ": region branch point has " << succOperands.size()
@@ -211,7 +309,7 @@ LogicalResult detail::verifyRegionBranchOpInterface(Operation *op) {
            llvm::enumerate(llvm::zip(succOperandTypes, succInputTypes))) {
         Type succOperandType = std::get<0>(typesIdx.value());
         Type succInputType = std::get<1>(typesIdx.value());
-        if (!regionInterface.areTypesCompatible(succOperandType, succInputType))
+        if (!successorOwner.areTypesCompatible(succOperandType, succInputType))
           return emitRegionEdgeError()
                  << ": successor operand type #" << typesIdx.index() << " "
                  << succOperandType << " should match successor input type #"
@@ -233,15 +331,48 @@ filterRegionSuccessors(ArrayRef<RegionSuccessor> successors) {
   return regions;
 }
 
+namespace {
+/// A receiver's region-exit predecessor that is nested below one of its
+/// regions, together with the receiver region that contains it.
+struct NestedExitSite {
+  RegionBranchTerminatorOpInterface terminator;
+  Region *sourceRegion;
+};
+} // namespace
+
+/// Collect the nested region-exit predecessors of `op` once per traversal, so
+/// that the (depth-proportional) source region lookup is not repeated for every
+/// region visit.
+static SmallVector<NestedExitSite> getNestedExitSites(Operation *op) {
+  SmallVector<NestedExitSite> sites;
+  auto receiver = dyn_cast<RegionExitReceiverOpInterface>(op);
+  if (!receiver)
+    return sites;
+  for (Operation *predecessor : getNestedRegionExitInfo(op).predecessors) {
+    auto terminator = dyn_cast<RegionBranchTerminatorOpInterface>(predecessor);
+    if (terminator && predecessor->getParentOp() != op)
+      sites.push_back(
+          {terminator, getAncestorRegionContaining(predecessor, op)});
+  }
+  return sites;
+}
+
 /// Return the regions that the terminators of `region` may branch to.
 ///
-/// This asks the parent op, not each terminator. A terminator's own
-/// `getSuccessorRegions` can only narrow the parent's answer using constant
-/// operands, and we know no operand values here.
-static SmallVector<Region *> getSuccessorRegionsOf(Region *region) {
+/// Ask the parent op for the region's own successors: immediate terminators
+/// can only narrow this answer using constant operands, which are unknown here.
+/// Query nested receiver predecessors individually.
+static SmallVector<Region *>
+getSuccessorRegionsOf(Region *region, ArrayRef<NestedExitSite> nestedSites) {
   SmallVector<RegionSuccessor> successors;
-  cast<RegionBranchOpInterface>(region->getParentOp())
-      .getSuccessorRegions(*region, successors);
+  auto branch = cast<RegionBranchOpInterface>(region->getParentOp());
+  branch.getSuccessorRegions(*region, successors);
+  // A nested continue can re-enter a receiver even if every immediate body
+  // terminator breaks. Attribute each nested edge to the receiver's region.
+  for (const NestedExitSite &site : nestedSites)
+    if (site.sourceRegion == region)
+      branch.getSuccessorRegions(RegionBranchPoint(site.terminator),
+                                 successors);
   LDBG() << "Region #" << region->getRegionNumber() << " has "
          << successors.size() << " successors";
   return filterRegionSuccessors(successors);
@@ -266,7 +397,8 @@ static bool traverseRegionGraph(Region *begin,
   LDBG() << "Initialized visited array with " << op->getNumRegions()
          << " regions";
 
-  SmallVector<Region *> worklist = getSuccessorRegionsOf(begin);
+  SmallVector<NestedExitSite> nestedSites = getNestedExitSites(op);
+  SmallVector<Region *> worklist = getSuccessorRegionsOf(begin, nestedSites);
   LDBG() << "Initial worklist size: " << worklist.size();
 
   // Process all regions in the worklist via DFS.
@@ -275,16 +407,18 @@ static bool traverseRegionGraph(Region *begin,
     LDBG() << "Processing region #" << nextRegion->getRegionNumber()
            << " from worklist (remaining: " << worklist.size() << ")";
 
+    // Propagated edges leave this operation's region graph.
+    if (nextRegion->getParentOp() != op)
+      continue;
+    assert(nextRegion->getRegionNumber() < visited.size() &&
+           "expected a region owned by the enumerating operation");
+
     // Check the stop condition before the visited set. `begin` starts out
     // visited, and reaching it again must still stop the traversal.
     if (stopConditionFn(nextRegion)) {
       LDBG() << "Stop condition met for region #"
              << nextRegion->getRegionNumber() << ", returning true";
       return true;
-    }
-    if (!nextRegion->getParentOp()) {
-      llvm::errs() << "Region " << *nextRegion << " has no parent op\n";
-      return false;
     }
     if (visited[nextRegion->getRegionNumber()]) {
       LDBG() << "Region #" << nextRegion->getRegionNumber()
@@ -294,7 +428,8 @@ static bool traverseRegionGraph(Region *begin,
     visited[nextRegion->getRegionNumber()] = true;
     LDBG() << "Marking region #" << nextRegion->getRegionNumber()
            << " as visited";
-    llvm::append_range(worklist, getSuccessorRegionsOf(nextRegion));
+    llvm::append_range(worklist,
+                       getSuccessorRegionsOf(nextRegion, nestedSites));
   }
 
   LDBG() << "Traversal completed, returning false";
@@ -411,13 +546,14 @@ static bool canReachCycle(ArrayRef<Region *> entryRegions) {
   if (entryRegions.empty())
     return false;
   enum class State : uint8_t { Unvisited, OnPath, Finished };
-  SmallVector<State> states(
-      entryRegions.front()->getParentOp()->getNumRegions(), State::Unvisited);
+  Operation *op = entryRegions.front()->getParentOp();
+  SmallVector<State> states(op->getNumRegions(), State::Unvisited);
 
   // Each stack item enters its region, or leaves it if the flag is set.
   // Entering a region pushes its leave item first and the enter items of its
   // successors on top. The leave item pops only after all of those finish, so
   // the region stays on the path until then.
+  SmallVector<NestedExitSite> nestedSites = getNestedExitSites(op);
   using StackItem = llvm::PointerIntPair<Region *, 1, bool>;
   SmallVector<StackItem> stack;
   for (Region *region : entryRegions)
@@ -426,6 +562,8 @@ static bool canReachCycle(ArrayRef<Region *> entryRegions) {
     StackItem item = stack.pop_back_val();
     Region *region = item.getPointer();
     bool isLeave = item.getInt();
+    if (region->getParentOp() != op)
+      continue;
     State &state = states[region->getRegionNumber()];
     if (isLeave) {
       state = State::Finished;
@@ -440,7 +578,7 @@ static bool canReachCycle(ArrayRef<Region *> entryRegions) {
 
     state = State::OnPath;
     stack.push_back(StackItem(region, /*isLeave=*/true));
-    for (Region *successor : getSuccessorRegionsOf(region))
+    for (Region *successor : getSuccessorRegionsOf(region, nestedSites))
       stack.push_back(StackItem(successor, /*isLeave=*/false));
   }
   return false;
@@ -466,6 +604,17 @@ RegionBranchOpInterface::getSuccessorOperands(RegionBranchPoint src,
   if (src.isParent())
     return getEntrySuccessorOperands(dest);
   return src.getTerminatorPredecessorOrNull().getSuccessorOperands(dest);
+}
+
+// Hand-written wrapper for the `InterfaceMethodDeclaration` in
+// ControlFlowInterfaces.td: a propagated edge enumerated by an intermediate
+// operation is owned by an ancestor, whose model must answer the query.
+ValueRange
+RegionBranchOpInterface::getSuccessorInputs(RegionSuccessor successor) {
+  if (successor.isOwnedBy(getOperation()))
+    return getImpl()->getSuccessorInputs(getImpl(), *this, successor);
+  auto owner = cast<RegionBranchOpInterface>(successor.getOwner());
+  return owner.getImpl()->getSuccessorInputs(owner.getImpl(), owner, successor);
 }
 
 SmallVector<Value>
@@ -498,10 +647,11 @@ getSuccessorOperandInputMapping(RegionBranchOpInterface branchOp,
   branchOp.getSuccessorRegions(src, successors);
   for (RegionSuccessor dst : successors) {
     OperandRange operands = branchOp.getSuccessorOperands(src, dst);
-    assert(operands.size() == branchOp.getSuccessorInputs(dst).size() &&
+    ValueRange inputs = branchOp.getSuccessorInputs(dst);
+    assert(operands.size() == inputs.size() &&
            "expected the same number of operands and inputs");
-    for (const auto &[operand, input] : llvm::zip_equal(
-             operandsToOpOperands(operands), branchOp.getSuccessorInputs(dst)))
+    for (const auto &[operand, input] :
+         llvm::zip_equal(operandsToOpOperands(operands), inputs))
       mapping[&operand].push_back(input);
   }
 }
@@ -537,18 +687,12 @@ void RegionBranchOpInterface::getSuccessorInputOperandMapping(
 
 SmallVector<RegionBranchPoint>
 RegionBranchOpInterface::getAllRegionBranchPoints() {
-  SmallVector<RegionBranchPoint> branchPoints;
-  branchPoints.push_back(RegionBranchPoint::parent());
-  for (Region &region : getOperation()->getRegions()) {
-    for (Block &block : region) {
-      if (block.empty())
-        continue;
-      if (auto terminator =
-              dyn_cast<RegionBranchTerminatorOpInterface>(block.back()))
-        branchPoints.push_back(RegionBranchPoint(terminator));
-    }
+  Operation *op = getOperation();
+  if (isa<RegionExitReceiverOpInterface>(op)) {
+    NestedRegionExitInfo info = getNestedRegionExitInfo(op);
+    return collectRegionBranchPoints(op, info.predecessors);
   }
-  return branchPoints;
+  return collectRegionBranchPoints(op);
 }
 
 Region *mlir::getEnclosingRepetitiveRegion(Operation *op) {
@@ -611,10 +755,9 @@ static bool isDefinedBefore(Operation *regionBranchOp, Value a, Value b) {
           b.getParentRegion()->getParentOp() == regionBranchOp) &&
          "b must be a region successor input");
 
-  // Case 1: `a` is defined inside of the region branch op. `a` must be
-  // directly nested in the region branch op. Otherwise, it could not have
-  // been among the reachable values for a region successor input.
-  if (a.getParentRegion()->getParentOp() == regionBranchOp) {
+  // Case 1: `a` is defined inside the region branch op, possibly below a
+  // propagator or another receiver that forwards a nested exit's operands.
+  if (regionBranchOp->isAncestor(a.getParentRegion()->getParentOp())) {
     // Case 1.1: If `b` is a result of the region branch op, `a` is not in
     // scope for `b`.
     // Example:
@@ -708,8 +851,8 @@ static LogicalResult computeReachableValuesFromSuccessorInput(
       if (visited.insert(operand->get()).second)
         worklist.push_back(operand->get());
   }
-  // Note: The result does not contain any successor inputs. (Therefore,
-  // `value` is also guaranteed to be excluded.)
+  // The result does not contain any keys in inputToOperands. In particular,
+  // `value` is guaranteed to be excluded.
   return success();
 }
 
@@ -750,6 +893,12 @@ struct MakeRegionBranchOpSuccessorInputsDead : public RewritePattern {
     auto regionBranchOp = cast<RegionBranchOpInterface>(op);
     RegionBranchInverseSuccessorMapping inputToOperands;
     regionBranchOp.getSuccessorInputOperandMapping(inputToOperands);
+    // An ancestor input's predecessor set is incomplete here. Treat that input
+    // as an incoming value instead of following its partial mapping, including
+    // when it is reached transitively from one of this op's own inputs.
+    inputToOperands.remove_if([&](const auto &entry) {
+      return !isRegionBranchInputOwnedBy(entry.first, op);
+    });
 
     // Try to replace the uses of each successor input one-by-one.
     bool changed = false;
@@ -911,8 +1060,10 @@ struct RemoveDeadRegionBranchOpSuccessorInputs : public RewritePattern {
       bool allDead = true;
       for (auto memberIt = tiedSuccessorInputs.member_begin(**it);
            memberIt != tiedSuccessorInputs.member_end(); ++memberIt) {
-        // Iterate over all values in the set and check their liveness.
-        if (!memberIt->use_empty()) {
+        // A tied set can only be removed if all inputs belong to this op.
+        // An ancestor-owned input may have other predecessors we cannot edit.
+        if (!isRegionBranchInputOwnedBy(*memberIt, op) ||
+            !memberIt->use_empty()) {
           allDead = false;
           break;
         }
@@ -1082,6 +1233,10 @@ struct RemoveDuplicateSuccessorInputUses : public RewritePattern {
     // Total complexity: O(n * k * max(log k, log n)). For each input, sorting
     // the signature costs O(k log k) and the std::map lookup costs O(k log n).
     for (Value input : inputs) {
+      // Propagated exits expose inputs owned by an ancestor. Their complete
+      // predecessor set is only known to that owner.
+      if (!isRegionBranchInputOwnedBy(input, op))
+        continue;
       // Gather the predecessor value for each predecessor (region branch
       // point) and sort them to form this input's signature.
       Signature sig;
@@ -1171,6 +1326,9 @@ computeSingleAcyclicRegionBranchPath(RegionBranchOpInterface op) {
       // through the region branch op.
       return {};
     }
+    // Never inline or rewrite regions/results owned by another operation.
+    if (!successors.front().isOwnedBy(op))
+      return {};
     path.push_back(successors.front());
     if (successors.front().isOperation()) {
       // Found path that ends after an operation.

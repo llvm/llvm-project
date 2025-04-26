@@ -278,7 +278,7 @@ static void propagateRegionResultsToYieldOperands(
       if (successor.isOperation()) {
         // For parent successor, get layout from external use points of the
         // parent op's results.
-        auto regionResult = regionBranchOp->getResult(i);
+        auto regionResult = cast<OpResult>(successorInputs[i]);
         layout = getLayoutFromUsePoints(regionResult);
         if (layout) {
           // set layout for the region op, like scf.loop

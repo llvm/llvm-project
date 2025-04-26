@@ -862,25 +862,61 @@ private:
 } // namespace
 
 #if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
-/// Return "true" if there is an operation rewrite that matches the specified
-/// rewrite type and operation among the given rewrites.
-template <typename RewriteTy, typename R>
-static bool hasRewrite(R &&rewrites, Operation *op) {
-  return any_of(std::forward<R>(rewrites), [&](auto &rewrite) {
-    auto *rewriteTy = dyn_cast<RewriteTy>(rewrite.get());
-    return rewriteTy && rewriteTy->getOperation() == op;
-  });
-}
+namespace {
+/// Index the rewrites queried by expensive API checks. Nested conversions can
+/// record many rewrites before an enclosing pattern finishes, so searching the
+/// rewrite log for each check is expensive. Keep all positions for a key to
+/// restore its previous position when a later rewrite is rolled back.
+class RewriteCheckIndex {
+public:
+  void append(const IRRewrite &rewrite, size_t position) {
+    if (auto key = getKey(rewrite))
+      positions[*key].push_back(position);
+  }
 
-/// Return "true" if there is a block rewrite that matches the specified
-/// rewrite type and block among the given rewrites.
-template <typename RewriteTy, typename R>
-static bool hasRewrite(R &&rewrites, Block *block) {
-  return any_of(std::forward<R>(rewrites), [&](auto &rewrite) {
-    auto *rewriteTy = dyn_cast<RewriteTy>(rewrite.get());
-    return rewriteTy && rewriteTy->getBlock() == block;
-  });
-}
+  void pop(const IRRewrite &rewrite) {
+    if (auto key = getKey(rewrite)) {
+      auto it = positions.find(*key);
+      assert(it != positions.end() && "rewrite missing from index");
+      it->second.pop_back();
+      if (it->second.empty())
+        positions.erase(it);
+    }
+  }
+
+  bool contains(IRRewrite::Kind kind, const void *entity,
+                size_t firstRewrite = 0) const {
+    auto it = positions.find({kind, entity});
+    return it != positions.end() && it->second.back() >= firstRewrite;
+  }
+
+  /// Canceling a modification can erase a rewrite in the middle of the log.
+  /// Rebuild the index after this already-linear operation shifts positions.
+  void rebuild(ArrayRef<std::unique_ptr<IRRewrite>> rewrites) {
+    positions.clear();
+    for (auto [position, rewrite] : llvm::enumerate(rewrites))
+      append(*rewrite, position);
+  }
+
+private:
+  using Key = std::pair<IRRewrite::Kind, const void *>;
+
+  static std::optional<Key> getKey(const IRRewrite &rewrite) {
+    switch (rewrite.getKind()) {
+    case IRRewrite::Kind::BlockTypeConversion:
+      return Key{rewrite.getKind(), cast<BlockRewrite>(&rewrite)->getBlock()};
+    case IRRewrite::Kind::ModifyOperation:
+    case IRRewrite::Kind::ReplaceOperation:
+      return Key{rewrite.getKind(),
+                 cast<OperationRewrite>(&rewrite)->getOperation()};
+    default:
+      return std::nullopt;
+    }
+  }
+
+  DenseMap<Key, SmallVector<size_t, 1>> positions;
+};
+} // namespace
 #endif // MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
 
 //===----------------------------------------------------------------------===//
@@ -918,6 +954,9 @@ struct ConversionPatternRewriterImpl : public RewriterBase::Listener {
     assert(config.allowPatternRollback && "appending rewrites is not allowed");
     rewrites.push_back(
         std::make_unique<RewriteTy>(*this, std::forward<Args>(args)...));
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+    rewriteCheckIndex.append(*rewrites.back(), rewrites.size() - 1);
+#endif
   }
 
   /// Undo the rewrites (motions, splits) one by one in reverse order until
@@ -1115,6 +1154,10 @@ struct ConversionPatternRewriterImpl : public RewriterBase::Listener {
   /// "true". Otherwise, all IR rewrites are materialized immediately and no
   /// bookkeeping is needed.
   SmallVector<std::unique_ptr<IRRewrite>> rewrites;
+
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+  RewriteCheckIndex rewriteCheckIndex;
+#endif
 
   /// A set of operations that should no longer be considered for legalization.
   /// E.g., ops that are recursively legal. Ops that were replaced/erased are
@@ -1489,8 +1532,12 @@ void ConversionPatternRewriterImpl::resetState(RewriterState state,
 void ConversionPatternRewriterImpl::undoRewrites(unsigned numRewritesToKeep,
                                                  StringRef patternName) {
   for (auto &rewrite :
-       llvm::reverse(llvm::drop_begin(rewrites, numRewritesToKeep)))
+       llvm::reverse(llvm::drop_begin(rewrites, numRewritesToKeep))) {
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+    rewriteCheckIndex.pop(*rewrite);
+#endif
     rewrite->rollback();
+  }
   rewrites.resize(numRewritesToKeep);
 }
 
@@ -1601,7 +1648,7 @@ Block *ConversionPatternRewriterImpl::applySignatureConversion(
     TypeConverter::SignatureConversion &signatureConversion) {
 #if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
   // A block cannot be converted multiple times.
-  if (hasRewrite<BlockTypeConversionRewrite>(rewrites, block))
+  if (rewriteCheckIndex.contains(IRRewrite::Kind::BlockTypeConversion, block))
     llvm::reportFatalInternalError("block was already converted");
 #endif // MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
 
@@ -2376,9 +2423,19 @@ void ConversionPatternRewriter::cancelOpModification(Operation *op) {
         return modifyRewrite && modifyRewrite->getOperation() == op;
       });
   assert(it != impl->rewrites.rend() && "no root update started on op");
+  size_t updateIdx = std::prev(impl->rewrites.rend()) - it;
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+  // Failed folds usually cancel the last rewrite. Keep this case constant time.
+  bool erasesLastRewrite = updateIdx + 1 == impl->rewrites.size();
+  if (erasesLastRewrite)
+    impl->rewriteCheckIndex.pop(**it);
+#endif
   (*it)->rollback();
-  int updateIdx = std::prev(impl->rewrites.rend()) - it;
   impl->rewrites.erase(impl->rewrites.begin() + updateIdx);
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+  if (!erasesLastRewrite)
+    impl->rewriteCheckIndex.rebuild(impl->rewrites);
+#endif
 }
 
 detail::ConversionPatternRewriterImpl &ConversionPatternRewriter::getImpl() {
@@ -2876,12 +2933,13 @@ LogicalResult OperationLegalizer::legalizePatternResult(
 #if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
   if (impl.config.allowPatternRollback) {
     // Check that the root was either replaced or updated in place.
-    auto newRewrites = llvm::drop_begin(impl.rewrites, curState.numRewrites);
     auto replacedRoot = [&] {
-      return hasRewrite<ReplaceOperationRewrite>(newRewrites, op);
+      return impl.rewriteCheckIndex.contains(IRRewrite::Kind::ReplaceOperation,
+                                             op, curState.numRewrites);
     };
     auto updatedRootInPlace = [&] {
-      return hasRewrite<ModifyOperationRewrite>(newRewrites, op);
+      return impl.rewriteCheckIndex.contains(IRRewrite::Kind::ModifyOperation,
+                                             op, curState.numRewrites);
     };
     if (!replacedRoot() && !updatedRootInPlace())
       llvm::reportFatalInternalError(

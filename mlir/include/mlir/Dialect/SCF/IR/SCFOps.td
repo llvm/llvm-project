@@ -15,6 +15,7 @@
 
 include "mlir/Interfaces/ControlFlowInterfaces.td"
 include "mlir/Interfaces/LoopLikeInterface.td"
+include "mlir/IR/RegionExitInterfaces.td"
 include "mlir/IR/RegionKindInterface.td"
 include "mlir/Dialect/SCF/IR/DeviceMappingInterface.td"
 include "mlir/Interfaces/DestinationStyleOpInterface.td"
@@ -148,6 +149,188 @@ def ExecuteRegionOp : SCF_Op<"execute_region", [
   let hasCustomAssemblyFormat = 1;
 
   let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// LoopOp
+//===----------------------------------------------------------------------===//
+
+def LoopOp : SCF_Op<"loop", [
+    AutomaticAllocationScope,
+    RecursiveMemoryEffects,
+    PropagatesRegionExits,
+    TokenProducerTrait,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface,
+        ["getEntrySuccessorOperands", "getSuccessorInputs"]>,
+    SingleBlock,
+    RegionExitReceiverOpInterface,
+    AcceptsRegionExitTerminators<["ContinueOp", "BreakOp"]>
+  ]> {
+  let summary = "Loop until a break operation";
+  let description = [{
+    The `loop` operation represents a loop that executes until a `break` is
+    reached.
+
+    The loop consists of (1) a set of loop-carried values initialized by
+    `iter_args` and updated by each iteration of the loop, and
+    (2) a region which represents the loop body.
+
+    Each control path of the loop must be terminated by:
+
+    - a `continue` that yields the next iteration's loop-carried values.
+    - a `break` that terminates the loop and yields the final loop results.
+
+    Either terminator may target an enclosing `scf.loop`, in which case this
+    loop propagates the exit instead of receiving it.
+
+    The control token may only be used as the target operand of `scf.break` or
+    `scf.continue`. Both terminators can be nested under operations carrying
+    `PropagatesRegionExits` (e.g. `scf.if`).
+
+    Example:
+    ```mlir
+    %result = scf.loop token(%loop) iter_args(%arg = %init) : i32 -> i32 {
+      scf.if %done {
+        scf.break [%loop] %arg : i32
+      }
+      %next = arith.addi %arg, %one : i32
+      scf.continue [%loop] %next : i32
+    }
+    ```
+
+    `scf.for`, `scf.while`, `scf.index_switch`, `scf.execute_region`, and
+    `scf.forall` are propagation boundaries.
+
+    Limitations: this operation does not implement `BufferizableOpInterface`
+    or `LoopLikeOpInterface`; lower tensor-carrying loops before one-shot
+    bufferization or treat them as unknown operations.
+  }];
+
+  let arguments = (ins Variadic<AnyType>:$initArgs);
+  let results = (outs Variadic<AnyType>:$resultValues);
+  let regions = (region SizedRegion<1>:$region);
+
+  let extraClassDeclaration = [{
+    /// Return the iteration values of the loop region.
+    Block::BlockArgListType getRegionIterArgs() {
+      return getRegion().getArguments().drop_front();
+    }
+
+    /// Return the `index`-th region iteration value.
+    BlockArgument getRegionIterArg(unsigned index) {
+      return getRegionIterArgs()[index];
+    }
+
+    /// Return the loop control token.
+    BlockArgument getControlToken() {
+      return getRegion().getArgument(0);
+    }
+
+    /// Returns the number of region arguments for loop-carried values.
+    unsigned getNumRegionIterArgs() {
+      return getRegion().getNumArguments() - 1;
+    }
+
+    /// Returns the loop block body.
+    Block *getBody() { return &getRegion().front(); }
+
+    /// RegionExitReceiverOpInterface: collect the exits that target this loop.
+    void getExitPredecessors(SmallVectorImpl<Operation *> &predecessors);
+  }];
+
+  let hasCustomAssemblyFormat = 1;
+  let hasVerifier = 1;
+  let hasRegionVerifier = 1;
+  let hasCanonicalizer = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// Loop exit terminators
+//===----------------------------------------------------------------------===//
+
+// Common definition of the terminators that target the control token of an
+// `scf.loop`: `scf.break` and `scf.continue`.
+class SCF_LoopTerminatorOp<string mnemonic> : SCF_Op<mnemonic, [
+    Pure, Terminator,
+    DeclareOpInterfaceMethods<RegionExitTerminatorOpInterface,
+                              ["getPotentialTargets"]>,
+    DeclareOpInterfaceMethods<RegionBranchTerminatorOpInterface,
+      ["getMutableSuccessorOperands"]>
+  ]> {
+  let arguments = (ins Token:$targetToken, Variadic<AnyType>:$args);
+  let assemblyFormat = [{
+    ` ` `[` $targetToken `]` ($args^ `:` type($args))? attr-dict
+  }];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// BreakOp
+//===----------------------------------------------------------------------===//
+
+def BreakOp : SCF_LoopTerminatorOp<"break"> {
+  let summary = "Break from loop";
+  let description = [{
+    The `break` operation is a terminator that exits one or more nested
+    regions and terminates the `scf.loop` that defined its control token.
+
+    The `break` may yield any number of operands; their types must match the
+    result types of the target `scf.loop`.
+
+    Example: break out of the immediately enclosing loop:
+    ```mlir
+    scf.loop token(%loop) -> i32 {
+      scf.break [%loop] %result : i32
+    }
+    ```
+
+    Example: break out of a loop through an enclosing `scf.if`:
+    ```mlir
+    scf.loop token(%loop) {
+      scf.if %cond {
+        scf.break [%loop]
+      }
+      scf.continue [%loop]
+    }
+    ```
+  }];
+}
+
+//===----------------------------------------------------------------------===//
+// ContinueOp
+//===----------------------------------------------------------------------===//
+
+def ContinueOp : SCF_LoopTerminatorOp<"continue"> {
+  let summary = "Continue to next loop iteration";
+  let description = [{
+    The `continue` operation is a terminator that re-enters a `scf.loop`
+    for its next iteration. The target loop is the one that defined the control
+    token operand.
+
+    The operands of `continue` become the loop-carried values (iter_args) for
+    the next iteration; their types must match the loop's iter_arg types.
+
+    Example: continue the immediately enclosing loop:
+    ```mlir
+    scf.loop token(%loop) iter_args(%i = %init) : i32 {
+      %next = arith.addi %i, %one : i32
+      scf.continue [%loop] %next : i32
+    }
+    ```
+
+    Example: continue an outer loop from inside a nested `scf.if`:
+    ```mlir
+    scf.loop token(%outer) iter_args(%counter = %init) : i64 {
+      scf.loop token(%inner) iter_args(%inner_arg = %counter) : i64 {
+        scf.if %restart_outer {
+          scf.continue [%outer] %inner_arg : i64
+        }
+        scf.continue [%inner] %inner_arg : i64
+      }
+      scf.continue [%outer] %counter : i64
+    }
+    ```
+  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -717,8 +900,10 @@ def IfOp : SCF_Op<"if", [DeclareOpInterfaceMethods<RegionBranchOpInterface, [
     "getNumRegionInvocations", "getRegionInvocationBounds",
     "getEntrySuccessorRegions", "getSuccessorInputs"]>,
     DeclareOpInterfaceMethods<PromotableRegionOpInterface>,
-    InferTypeOpAdaptor, SingleBlockImplicitTerminator<"scf::YieldOp">,
-    RecursiveMemoryEffects, RecursivelySpeculatable, NoRegionArguments]> {
+    InferTypeOpAdaptor,
+    SingleBlockImplicitTerminator<"YieldOp">,
+    RecursiveMemoryEffects, RecursivelySpeculatable, NoRegionArguments,
+    PropagatesRegionExits]> {
   let summary = "if-then-else operation";
   let description = [{
     The `scf.if` operation represents an if-then-else construct for
@@ -754,9 +939,14 @@ def IfOp : SCF_Op<"if", [DeclareOpInterfaceMethods<RegionBranchOpInterface, [
     block. In case the `scf.if` produces results, the "else" region must also
     have exactly 1 block.
 
-    The blocks are always terminated with `scf.yield`. If `scf.if` defines no
-    values, the `scf.yield` can be left out, and will be inserted implicitly.
-    Otherwise, it must be explicit.
+    If `scf.if` defines no values, `scf.yield` can be left out and is inserted
+    implicitly. Otherwise, it must be explicit.
+
+    A block may instead terminate with a `RegionExitTerminatorOpInterface`
+    operation that exits an enclosing receiver through this `scf.if`, such as
+    `scf.break` or `scf.continue`. Such a branch does not contribute values to
+    the `scf.if` results. If both branches exit enclosing receivers, the
+    continuation is unreachable: explicit result types are permitted.
 
     Example:
 
@@ -800,10 +990,29 @@ def IfOp : SCF_Op<"if", [DeclareOpInterfaceMethods<RegionBranchOpInterface, [
       return getResults().empty() ? OpBuilder::atBlockTerminator(body, listener)
                                   : OpBuilder::atBlockEnd(body, listener);
     }
-    Block* thenBlock();
+    /// Return a branch's yield. Asserts if that branch exits a receiver.
     YieldOp thenYield();
-    Block* elseBlock();
     YieldOp elseYield();
+    /// Return the then yield, or null if the branch exits an enclosing
+    /// receiver.
+    YieldOp thenYieldOrNull();
+    /// Return the else yield, or null if absent or exiting a receiver.
+    YieldOp elseYieldOrNull();
+    /// Return true if either branch exits an enclosing receiver.
+    bool hasEscapingBranch();
+    Block* thenBlock();
+    /// Returns the terminator of the then block: an `scf.yield` or any
+    /// region-exit terminator (e.g. `scf.break`, `scf.continue`).
+    Operation *thenTerminator() {
+      return thenBlock()->getTerminator();
+    }
+    Block* elseBlock();
+    /// Returns the terminator of the else block: an `scf.yield` or any
+    /// region-exit terminator (e.g. `scf.break`, `scf.continue`). Asserts if
+    /// there is no else block.
+    Operation *elseTerminator() {
+      return elseBlock()->getTerminator();
+    }
   }];
   let hasFolder = 1;
   let hasCanonicalizer = 1;

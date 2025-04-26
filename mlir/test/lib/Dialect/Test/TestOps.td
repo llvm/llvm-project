@@ -19,6 +19,7 @@ include "mlir/Interfaces/FunctionInterfaces.td"
 include "mlir/IR/OpBase.td"
 include "mlir/IR/OpAsmInterface.td"
 include "mlir/IR/PatternBase.td"
+include "mlir/IR/RegionExitInterfaces.td"
 include "mlir/IR/RegionKindInterface.td"
 include "mlir/IR/SymbolInterfaces.td"
 include "mlir/Interfaces/CallInterfaces.td"
@@ -2464,6 +2465,47 @@ def TestMergeBlocksOp : TEST_Op<"merge_blocks"> {
   let results = (outs Variadic<AnyType>:$result);
 }
 
+def TestPropagatesRegionExitsOp
+    : TEST_Op<"propagates_region_exits", [PropagatesRegionExits,
+        DeclareOpInterfaceMethods<RegionBranchOpInterface>]> {
+  let regions = (region AnyRegion:$body);
+  let assemblyFormat = "attr-dict-with-keyword $body";
+}
+
+// Reports its own effects without recursively querying nested operations.
+def TestPurePropagatesRegionExitsOp
+    : TEST_Op<"pure_propagates_region_exits", [Pure, PropagatesRegionExits,
+        DeclareOpInterfaceMethods<RegionBranchOpInterface>]> {
+  let regions = (region AnyRegion:$body);
+  let assemblyFormat = "attr-dict-with-keyword $body";
+}
+
+// Deliberately malformed trait application for verifier coverage.
+def TestInvalidPropagatesRegionExitsOp
+    : TEST_Op<"invalid_propagates_region_exits", [PropagatesRegionExits]>;
+
+// Deliberately omits RegionBranchOpInterface to test the receiver's verifier.
+def TestInvalidRegionExitPropagatorOp
+    : TEST_Op<"invalid_region_exit_propagator", [PropagatesRegionExits]> {
+  let regions = (region AnyRegion:$body);
+}
+
+// A malformed receiver used to ensure propagation does not assert before
+// the region-branch verifier can diagnose inconsistent successors.
+def TestInvalidRegionExitReceiverOp
+    : TEST_Op<"invalid_region_exit_receiver", [RegionExitReceiverOpInterface]> {
+  let regions = (region AnyRegion:$body);
+  let extraClassDeclaration = [{
+    static bool acceptsTerminator(::mlir::Operation *) { return true; }
+  }];
+}
+
+// A region exit that the test loop deliberately does not accept.
+def TestUnacceptedBreakOp : TEST_Op<"unaccepted_break", [
+    Terminator, RegionBranchTerminatorOpInterface,
+    DeclareOpInterfaceMethods<RegionExitTerminatorOpInterface,
+                              ["getPotentialTargets"]>]>;
+
 def TestRemappedValueRegionOp : TEST_Op<"remapped_value_region",
                                         [SingleBlock]> {
   let summary = "remapped_value_region operation";
@@ -2991,6 +3033,74 @@ def LoopWithExtraResultOp : TEST_Op<"loop_with_extra_result",
   let assemblyFormat = [{
     $init `:` type($init) `->` `(` type($extraResult) `,` type($iterResult) `)` $body attr-dict
   }];
+}
+
+def TestBreakableLoopOp : TEST_Op<"breakable_loop", [
+    AutomaticAllocationScope,
+    RecursiveMemoryEffects,
+    PropagatesRegionExits,
+    SingleBlock,
+    DeclareOpInterfaceMethods<RegionBranchOpInterface,
+        ["getEntrySuccessorOperands", "getSuccessorInputs"]>,
+    RegionExitReceiverOpInterface,
+    AcceptsRegionExitTerminators<[
+        "TestDynamicContinueOp", "TestDynamicBreakOp"]>
+  ]> {
+  let summary = "test loop with dynamically addressed break/continue";
+  let description = [{
+    Test dialect loop operation that models region exits with
+    dynamically selected targets. Its terminators use an SSA index value to
+    count enclosing `test.breakable_loop` operations. A depth of one targets the
+    immediately enclosing test loop, a depth of two targets the next enclosing
+    test loop, and so on. A constant depth must identify a reachable target with
+    compatible payload types. A dynamic depth may evaluate to any reachable
+    depth with compatible payload types. Evaluating to zero, to an incompatible
+    target, or to a depth greater than the number of reachable loops is
+    undefined behavior.
+  }];
+
+  let arguments = (ins Variadic<AnyType>:$initArgs);
+  let results = (outs Variadic<AnyType>:$results);
+  let regions = (region SizedRegion<1>:$body);
+
+  let extraClassDeclaration = [{
+    ::mlir::Block::BlockArgListType getRegionIterArgs() {
+      return getBody().getArguments();
+    }
+  }];
+
+  let hasCustomAssemblyFormat = 1;
+  let hasRegionVerifier = 1;
+}
+
+def TestDynamicBreakOp : TEST_Op<"dynamic_break", [
+    Terminator, RegionExitTerminatorOpInterface,
+    DeclareOpInterfaceMethods<RegionBranchTerminatorOpInterface,
+      ["getMutableSuccessorOperands"]>
+  ]> {
+  let summary = "dynamically targeted break from test.breakable_loop";
+  let arguments = (ins Index:$depth, Variadic<AnyType>:$args);
+  let assemblyFormat = "$depth ($args^ `:` type($args))? attr-dict";
+  let extraClassDeclaration = [{
+    void getPotentialTargets(
+        ::llvm::SmallVectorImpl<::mlir::Operation *> &targets);
+  }];
+  let hasVerifier = 1;
+}
+
+def TestDynamicContinueOp : TEST_Op<"dynamic_continue", [
+    Terminator, RegionExitTerminatorOpInterface,
+    DeclareOpInterfaceMethods<RegionBranchTerminatorOpInterface,
+      ["getMutableSuccessorOperands"]>
+  ]> {
+  let summary = "dynamically targeted continue of test.breakable_loop";
+  let arguments = (ins Index:$depth, Variadic<AnyType>:$args);
+  let assemblyFormat = "$depth ($args^ `:` type($args))? attr-dict";
+  let extraClassDeclaration = [{
+    void getPotentialTargets(
+        ::llvm::SmallVectorImpl<::mlir::Operation *> &targets);
+  }];
+  let hasVerifier = 1;
 }
 
 def TestNoTerminatorOp : TEST_Op<"switch_with_no_break", [
