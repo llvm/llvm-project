@@ -288,6 +288,23 @@ void test() {
 }
 ```
 
+(core-unsequencedaccess)=
+
+#### core.UnsequencedAccess (C)
+
+Check for unsequenced variable accesses due to missing sequence points or
+sequenced-before relations.
+
+```c
+int inc(int* x) {
+    return ++*x;
+}
+int test() {
+    int x = 1;
+    return x + inc(&x); // warn: unsequenced write to and read from 'x'
+}
+```
+
 (core-vlasize)=
 
 #### core.VLASize (C)
