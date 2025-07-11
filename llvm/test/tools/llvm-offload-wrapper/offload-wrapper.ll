@@ -102,6 +102,7 @@
 ; CUDA-NEXT: @.fatbin_image = internal constant {{.*}}, section ".nv_fatbin"
 ; CUDA-NEXT: @.fatbin_wrapper = internal constant %fatbin_wrapper { i32 1180844977, i32 1, ptr @.fatbin_image, ptr null }, section ".nvFatBinSegment", no_sanitize_address, no_sanitize_hwaddress, align 8
 ; CUDA-NEXT: @.cuda.binary_handle = internal global ptr null
+; CUDA-NEXT: @__cuda_managed_rt_module_inited = internal global i8 0
 ; CUDA-NEXT: @llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 101, ptr @.cuda.fatbin_reg, ptr null }]
 
 ;      CUDA: define internal void @.cuda.fatbin_reg() section ".text.startup" {
@@ -119,6 +120,24 @@
 ; CUDA-NEXT:   %0 = load ptr, ptr @.cuda.binary_handle, align 8
 ; CUDA-NEXT:   call void @__cudaUnregisterFatBinary(ptr %0)
 ; CUDA-NEXT:   ret void
+; CUDA-NEXT: }
+
+; The hidden slow path of clang's per-TU lazy managed runtime initializer.
+;      CUDA: define hidden i8 @__cuda_init_managed_rt_module() {
+; CUDA-NEXT: entry:
+; CUDA-NEXT:   %0 = load i8, ptr @__cuda_managed_rt_module_inited, align 1
+; CUDA-NEXT:   %1 = icmp ne i8 %0, 0
+; CUDA-NEXT:   br i1 %1, label %exit, label %init
+
+; CUDA:      init:
+; CUDA-NEXT:   %2 = load ptr, ptr @.cuda.binary_handle, align 8
+; CUDA-NEXT:   %3 = call i8 @__cudaInitModule(ptr %2)
+; CUDA-NEXT:   store i8 %3, ptr @__cuda_managed_rt_module_inited, align 1
+; CUDA-NEXT:   br label %exit
+
+; CUDA:      exit:
+; CUDA-NEXT:   %4 = phi i8 [ %0, %entry ], [ %3, %init ]
+; CUDA-NEXT:   ret i8 %4
 ; CUDA-NEXT: }
 
 ; RUN: llvm-offload-wrapper --triple=x86_64-unknown-linux-gnu -kind=sycl %s -o %t.bc
