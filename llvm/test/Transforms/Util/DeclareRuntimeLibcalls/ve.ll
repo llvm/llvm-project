@@ -154,6 +154,7 @@
 ; CHECK-NEXT: declare half @__floatuntihf(i128) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
+; CHECK-NEXT: declare void @__gcc_personality_sj0(...)
 ; CHECK-NEXT: declare i64 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i64 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i64 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]

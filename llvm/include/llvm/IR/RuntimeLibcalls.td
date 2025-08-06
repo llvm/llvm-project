@@ -223,6 +223,21 @@ def ExceptionModelHasUnwindResume : RuntimeLibcallAvailability<
 def ExceptionModelIsSjLj
   : RuntimeLibcallAvailability<(all_of IsExceptionModelSjLj)>;
 
+def IsExceptionModelWinEH
+  : LibcallPredicate<[{ExceptionModel == ExceptionHandling::WinEH}]>;
+def IsExceptionModelWasm
+  : LibcallPredicate<[{ExceptionModel == ExceptionHandling::Wasm}]>;
+
+def ExceptionModelIsWinEH
+  : RuntimeLibcallAvailability<(all_of IsExceptionModelWinEH)>;
+def ExceptionModelIsWasm
+  : RuntimeLibcallAvailability<(all_of IsExceptionModelWasm)>;
+
+// Exception models using the Itanium-style _v0 personality routines.
+def ExceptionModelHasItaniumPersonality : RuntimeLibcallAvailability<
+  (all_of (not IsExceptionModelNone), (not IsExceptionModelSjLj),
+          (not IsExceptionModelWinEH), (not IsExceptionModelWasm))>;
+
 //--------------------------------------------------------------------
 // Declare all kinds of used libcalls
 //--------------------------------------------------------------------
@@ -954,6 +969,22 @@ def UNWIND_GET_WASM_LPAD_CONTEXT : RuntimeLibcall<Ptr, []> {
 def CXA_END_CLEANUP : RuntimeLibcall<Void, []> {
   let FnAttrs = [NoReturn];
 }
+
+// Exception personalities
+def EH_PERSONALITY_GNU_Ada : RuntimeLibcall;
+def EH_PERSONALITY_GNU_CXX : RuntimeLibcall;
+def EH_PERSONALITY_GNU_CXX_SjLj : RuntimeLibcall;
+def EH_PERSONALITY_GNU_C : RuntimeLibcall;
+def EH_PERSONALITY_GNU_C_SjLj : RuntimeLibcall;
+def EH_PERSONALITY_GNU_ObjC : RuntimeLibcall;
+def EH_PERSONALITY_MSVC_X86SEH : RuntimeLibcall;
+def EH_PERSONALITY_MSVC_TableSEH : RuntimeLibcall;
+def EH_PERSONALITY_MSVC_CXX : RuntimeLibcall;
+def EH_PERSONALITY_CoreCLR : RuntimeLibcall;
+def EH_PERSONALITY_Rust : RuntimeLibcall;
+def EH_PERSONALITY_Wasm_CXX : RuntimeLibcall;
+def EH_PERSONALITY_XL_CXX : RuntimeLibcall;
+def EH_PERSONALITY_ZOS_CXX : RuntimeLibcall;
 
 // Note: there are two sets of atomics libcalls; see
 // <https://llvm.org/docs/Atomics.html> for more info on the
@@ -3450,6 +3481,25 @@ def __security_check_cookie_arm64ec : RuntimeLibcallImpl<SECURITY_CHECK_COOKIE,
 def __safestack_pointer_address : RuntimeLibcallImpl<SAFESTACK_POINTER_ADDRESS>;
 def __safestack_unsafe_stack_ptr : RuntimeLibcallImpl<SAFESTACK_UNSAFE_STACK_PTR>;
 
+// Exception personalities
+def __gnat_eh_personality : RuntimeLibcallImpl<EH_PERSONALITY_GNU_Ada>;
+def __gxx_personality_v0 : RuntimeLibcallImpl<EH_PERSONALITY_GNU_CXX>;
+def __gxx_personality_seh0 : RuntimeLibcallImpl<EH_PERSONALITY_GNU_CXX>;
+def __gxx_personality_sj0 : RuntimeLibcallImpl<EH_PERSONALITY_GNU_CXX_SjLj>;
+def __gcc_personality_v0 : RuntimeLibcallImpl<EH_PERSONALITY_GNU_C>;
+def __gcc_personality_seh0 : RuntimeLibcallImpl<EH_PERSONALITY_GNU_C>;
+def __gcc_personality_sj0 : RuntimeLibcallImpl<EH_PERSONALITY_GNU_C_SjLj>;
+def __objc_personality_v0 : RuntimeLibcallImpl<EH_PERSONALITY_GNU_ObjC>;
+def _except_handler3 : RuntimeLibcallImpl<EH_PERSONALITY_MSVC_X86SEH>;
+def _except_handler4 : RuntimeLibcallImpl<EH_PERSONALITY_MSVC_X86SEH>;
+def __C_specific_handler : RuntimeLibcallImpl<EH_PERSONALITY_MSVC_TableSEH>;
+def __CxxFrameHandler3 : RuntimeLibcallImpl<EH_PERSONALITY_MSVC_CXX>;
+def ProcessCLRException : RuntimeLibcallImpl<EH_PERSONALITY_CoreCLR>;
+def rust_eh_personality : RuntimeLibcallImpl<EH_PERSONALITY_Rust>;
+def __gxx_wasm_personality_v0 : RuntimeLibcallImpl<EH_PERSONALITY_Wasm_CXX>;
+def __xlcxx_personality_v1 : RuntimeLibcallImpl<EH_PERSONALITY_XL_CXX>;
+def __zos_cxx_personality_v2 : RuntimeLibcallImpl<EH_PERSONALITY_ZOS_CXX>;
+
 //===----------------------------------------------------------------------===//
 // F128 libm Runtime Libcalls
 //===----------------------------------------------------------------------===//
@@ -3646,6 +3696,46 @@ defvar ExceptionModelCalls = (add
 // The unwinder runtime, libunwind or libgcc_eh. Its members are selected by the
 // module's exception model.
 def ExceptionRuntime : LibcallLibrary<"unwind", ExceptionModelCalls>;
+
+defvar GnuPersonalities = (add
+  LibcallImpls<(add __gcc_personality_v0), ExceptionModelHasItaniumPersonality>,
+  LibcallImpls<(add __gcc_personality_sj0), ExceptionModelIsSjLj>,
+  LibcallImpls<(add __gcc_personality_seh0), ExceptionModelIsWinEH>
+);
+
+def isNotWindowsMSVCEnvironment
+  : RuntimeLibcallAvailability<(not IsWindowsMSVCEnv)>;
+
+// The C language personality, provided by compiler-rt or libgcc_eh.
+def CompilerRtPersonality : LibcallLibrary<"compiler-rt", GnuPersonalities,
+                                           isNotWindowsMSVCEnvironment>;
+
+def isOSzOS : RuntimeLibcallAvailability<(all_of IsOSzOS)>;
+def isAIX : RuntimeLibcallAvailability<(all_of IsOSAIX)>;
+def isWindowsX86_32 : RuntimeLibcallAvailability<
+  (all_of IsOSWindows, IsX86_32)>;
+def isWindowsNotX86_32 : RuntimeLibcallAvailability<
+  (all_of IsOSWindows, (not IsX86_32))>;
+
+// The C++ ABI library, libc++abi or libsupc++.
+def CXXABIRuntime : LibcallLibrary<"libc++abi", (add
+  LibcallImpls<(add __gxx_personality_v0), ExceptionModelHasItaniumPersonality>,
+  LibcallImpls<(add __gxx_personality_sj0), ExceptionModelIsSjLj>,
+  LibcallImpls<(add __gxx_personality_seh0), ExceptionModelIsWinEH>,
+  LibcallImpls<(add __gxx_wasm_personality_v0), ExceptionModelIsWasm>,
+  LibcallImpls<(add __xlcxx_personality_v1), isAIX>,
+  LibcallImpls<(add __zos_cxx_personality_v2), isOSzOS>)>;
+
+// The Visual C++ runtime.
+def VCRuntime : LibcallLibrary<"vcruntime", (add
+  LibcallImpls<(add _except_handler3, _except_handler4), isWindowsX86_32>,
+  LibcallImpls<(add __C_specific_handler), isWindowsNotX86_32>,
+  LibcallImpls<(add __CxxFrameHandler3), isWindowsMSVCEnvironment>)>;
+
+def ObjCRuntime : LibcallLibrary<"libobjc", (add __objc_personality_v0)>;
+def AdaRuntime : LibcallLibrary<"libgnat", (add __gnat_eh_personality)>;
+def RustRuntime : LibcallLibrary<"libstd-rust", (add rust_eh_personality)>;
+def CoreCLRRuntime : LibcallLibrary<"coreclr", (add ProcessCLRException)>;
 
 // Width-specific slices of the compiler-rt/libgcc body. The core definition
 // contains the integer, f32, f64 and f128 helpers, while the f80 and ppcf128
@@ -5031,7 +5121,6 @@ defset list<RuntimeLibcallImpl> PPC32AIXCallList = {
 def isPPC : RuntimeLibcallAvailability<(all_of IsPPC)>;
 def isPPC32 : RuntimeLibcallAvailability<(all_of IsPPC32)>;
 def isPPC64 : RuntimeLibcallAvailability<(all_of IsPPC64)>;
-def isAIX : RuntimeLibcallAvailability<(all_of IsOSAIX)>;
 def isNotAIX : RuntimeLibcallAvailability<(not IsOSAIX)>;
 def isPPC32_AIX : RuntimeLibcallAvailability<(all_of IsPPC32, IsOSAIX)>;
 def isPPC64_AIX : RuntimeLibcallAvailability<(all_of IsPPC64, IsOSAIX)>;

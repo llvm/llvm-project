@@ -192,6 +192,7 @@
 ; LINUX-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare x86_fp80 @__floatuntixf(i128) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @__gcc_personality_v0(...)
 ; LINUX-NEXT: declare i64 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i64 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i64 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
@@ -709,6 +710,7 @@
 ; FREEBSD-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare x86_fp80 @__floatuntixf(i128) [[NOMEM_ATTRS]]
+; FREEBSD-NEXT: declare void @__gcc_personality_v0(...)
 ; FREEBSD-NEXT: declare i64 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare i64 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare i64 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
@@ -1157,6 +1159,7 @@
 ; OPENBSD-NEXT: declare float @__floatuntisf(i128) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare fp128 @__floatuntitf(i128) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare x86_fp80 @__floatuntixf(i128) [[NOMEM_ATTRS]]
+; OPENBSD-NEXT: declare void @__gcc_personality_v0(...)
 ; OPENBSD-NEXT: declare i64 @__gedf2(double, double) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare i64 @__gesf2(float, float) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare i64 @__getf2(fp128, fp128) [[NOMEM_ATTRS]]
