@@ -460,6 +460,14 @@ private:
   /// PossiblySafeWithRtChecks to Unsafe.
   void mergeInStatus(VectorizationSafetyStatus S);
 
+  /// Alloc-sizes of the source and sink.
+  struct SourceSinkAllocSizes {
+    uint64_t SourceSize;
+    uint64_t SinkSize;
+    SourceSinkAllocSizes(uint64_t SourceSize, uint64_t SinkSize)
+        : SourceSize(SourceSize), SinkSize(SinkSize) {}
+  };
+
   struct DepDistanceStrideAndSizeInfo {
     const SCEV *Dist;
 
@@ -468,33 +476,37 @@ private:
     uint64_t MaxStride;
     std::optional<uint64_t> CommonStride;
 
-    /// TypeByteSize is either the common store size of both accesses, or 0 when
-    /// store sizes mismatch.
-    uint64_t TypeByteSize;
+    /// Alloc sizes of the source and sink.
+    SourceSinkAllocSizes TypeByteSize;
 
-    bool AIsWrite;
-    bool BIsWrite;
+    // HasSameStoreSize is a boolean indicating whether the store sizes of the
+    // source and sink are equal.
+    // TODO: This is unnecessary, and the code in isDependent should only depend
+    // on the type alloc sizes.
+    bool HasSameStoreSize;
+
+    bool SourceIsWrite;
+    bool SinkIsWrite;
 
     DepDistanceStrideAndSizeInfo(const SCEV *Dist, uint64_t MaxStride,
                                  std::optional<uint64_t> CommonStride,
-                                 uint64_t TypeByteSize, bool AIsWrite,
-                                 bool BIsWrite)
+                                 SourceSinkAllocSizes TypeByteSize,
+                                 bool HasSameStoreSize, bool SourceIsWrite,
+                                 bool SinkIsWrite)
         : Dist(Dist), MaxStride(MaxStride), CommonStride(CommonStride),
-          TypeByteSize(TypeByteSize), AIsWrite(AIsWrite), BIsWrite(BIsWrite) {}
+          TypeByteSize(TypeByteSize), HasSameStoreSize(HasSameStoreSize),
+          SourceIsWrite(SourceIsWrite), SinkIsWrite(SinkIsWrite) {}
   };
 
   /// Get the dependence distance, strides, type size and whether it is a write
-  /// for the dependence between A and B. Returns a DepType, if we can prove
-  /// there's no dependence or the analysis fails. Outlined to lambda to limit
-  /// he scope of various temporary variables, like A/BPtr, StrideA/BPtr and
-  /// others. Returns either the dependence result, if it could already be
-  /// determined, or a DepDistanceStrideAndSizeInfo struct, noting that
-  /// TypeByteSize could be 0 when store sizes mismatch, and this should be
-  /// checked in the caller.
+  /// for the dependence between source and sink. Returns either a DepType, the
+  /// dependence result, if it could already be determined, or a
+  /// DepDistanceStrideAndSizeInfo struct.
   std::variant<Dependence::DepType, DepDistanceStrideAndSizeInfo>
-  getDependenceDistanceStrideAndSize(const MemAccessInfo &A, Instruction *AInst,
-                                     const MemAccessInfo &B,
-                                     Instruction *BInst);
+  getDependenceDistanceStrideAndSize(const MemAccessInfo &SourceAccessInfo,
+                                     Instruction *SourceInst,
+                                     const MemAccessInfo &SinkAccessInfo,
+                                     Instruction *SinkInst);
 
   // Return true if we can prove that \p Sink only accesses memory after \p
   // Src's end or vice versa.

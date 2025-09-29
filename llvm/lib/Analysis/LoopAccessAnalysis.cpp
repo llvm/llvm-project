@@ -3006,44 +3006,44 @@ bool MemoryDepChecker::areAccessesCompletelyBeforeOrAfter(const SCEV *Src,
 std::variant<MemoryDepChecker::Dependence::DepType,
              MemoryDepChecker::DepDistanceStrideAndSizeInfo>
 MemoryDepChecker::getDependenceDistanceStrideAndSize(
-    const AccessAnalysis::MemAccessInfo &A, Instruction *AInst,
-    const AccessAnalysis::MemAccessInfo &B, Instruction *BInst) {
+    const AccessAnalysis::MemAccessInfo &A, Instruction *SourceInst,
+    const AccessAnalysis::MemAccessInfo &B, Instruction *SinkInst) {
   const auto &DL = InnermostLoop->getHeader()->getDataLayout();
   auto &SE = *PSE.getSE();
-  const auto &[APtr, AIsWrite] = A;
-  const auto &[BPtr, BIsWrite] = B;
+  const auto &[SourcePtr, SourceIsWrite] = A;
+  const auto &[SinkPtr, SinkIsWrite] = B;
 
   // Two reads are independent.
-  if (!AIsWrite && !BIsWrite)
+  if (!SourceIsWrite && !SinkIsWrite)
     return MemoryDepChecker::Dependence::NoDep;
 
-  Type *ATy = getLoadStoreType(AInst);
-  Type *BTy = getLoadStoreType(BInst);
+  Type *SourceTy = getLoadStoreType(SourceInst);
+  Type *SinkTy = getLoadStoreType(SinkInst);
 
   // We cannot check pointers in different address spaces.
-  if (APtr->getType()->getPointerAddressSpace() !=
-      BPtr->getType()->getPointerAddressSpace())
+  if (SourcePtr->getType()->getPointerAddressSpace() !=
+      SinkPtr->getType()->getPointerAddressSpace())
     return MemoryDepChecker::Dependence::Unknown;
 
   SmallVector<const SCEVPredicate *> Predicates;
-  std::optional<int64_t> StrideAPtr =
-      getPtrStride(PSE, ATy, APtr, InnermostLoop, *DT, SymbolicStrides,
-                   /*ShouldCheckWrap=*/true, &Predicates);
+  std::optional<int64_t> StrideAPtr = getPtrStride(
+      PSE, SourceTy, SourcePtr, InnermostLoop, *DT, SymbolicStrides,
+      /*ShouldCheckWrap=*/true, &Predicates);
   std::optional<int64_t> StrideBPtr =
-      getPtrStride(PSE, BTy, BPtr, InnermostLoop, *DT, SymbolicStrides,
+      getPtrStride(PSE, SinkTy, SinkPtr, InnermostLoop, *DT, SymbolicStrides,
                    /*ShouldCheckWrap=*/true, &Predicates);
   PSE.addPredicates(Predicates);
 
-  const SCEV *Src = PSE.getSCEV(APtr);
-  const SCEV *Sink = PSE.getSCEV(BPtr);
+  const SCEV *Src = PSE.getSCEV(SourcePtr);
+  const SCEV *Sink = PSE.getSCEV(SinkPtr);
 
   // If the induction step is negative we have to invert source and sink of the
   // dependence when measuring the distance between them. We should not swap
   // AIsWrite with BIsWrite, as their uses expect them in program order.
   if (StrideAPtr && *StrideAPtr < 0) {
     std::swap(Src, Sink);
-    std::swap(AInst, BInst);
-    std::swap(ATy, BTy);
+    std::swap(SourceInst, SinkInst);
+    std::swap(SourceTy, SinkTy);
     std::swap(StrideAPtr, StrideBPtr);
   }
 
@@ -3051,8 +3051,8 @@ MemoryDepChecker::getDependenceDistanceStrideAndSize(
 
   LLVM_DEBUG(dbgs() << "LAA: Src Scev: " << *Src << "Sink Scev: " << *Sink
                     << "\n");
-  LLVM_DEBUG(dbgs() << "LAA: Distance for " << *AInst << " to " << *BInst
-                    << ": " << *Dist << "\n");
+  LLVM_DEBUG(dbgs() << "LAA: Distance for " << *SourceInst << " to "
+                    << *SinkInst << ": " << *Dist << "\n");
 
   // Need accesses with constant strides and the same direction for further
   // dependence analysis. We don't want to vectorize "A[B[i]] += ..." and
@@ -3089,23 +3089,17 @@ MemoryDepChecker::getDependenceDistanceStrideAndSize(
     return MemoryDepChecker::Dependence::Unknown;
   }
 
-  TypeSize AStoreSz = DL.getTypeStoreSize(ATy);
-  TypeSize BStoreSz = DL.getTypeStoreSize(BTy);
-
-  // If store sizes are not the same, set TypeByteSize to zero, so we can check
-  // it in the caller isDependent.
-  uint64_t ASz = DL.getTypeAllocSize(ATy);
-  uint64_t BSz = DL.getTypeAllocSize(BTy);
-  uint64_t TypeByteSize = (AStoreSz == BStoreSz) ? BSz : 0;
-
-  uint64_t StrideAScaled = AbsoluteValue(StrideAPtrInt) * ASz;
-  uint64_t StrideBScaled = AbsoluteValue(StrideBPtrInt) * BSz;
-
-  uint64_t MaxStride = std::max(StrideAScaled, StrideBScaled);
+  SourceSinkAllocSizes TypeByteSize(DL.getTypeAllocSize(SourceTy),
+                                    DL.getTypeAllocSize(SinkTy));
+  uint64_t SourceStrideScaled =
+      AbsoluteValue(StrideAPtrInt) * TypeByteSize.SourceSize;
+  uint64_t SinkStrideScaled =
+      AbsoluteValue(StrideBPtrInt) * TypeByteSize.SinkSize;
+  uint64_t MaxStride = std::max(SourceStrideScaled, SinkStrideScaled);
 
   std::optional<uint64_t> CommonStride;
-  if (StrideAScaled == StrideBScaled)
-    CommonStride = StrideAScaled;
+  if (SourceStrideScaled == SinkStrideScaled)
+    CommonStride = SourceStrideScaled;
 
   // TODO: Historically, we didn't retry with runtime checks when (unscaled)
   // strides were different but there is no inherent reason to.
@@ -3118,8 +3112,13 @@ MemoryDepChecker::getDependenceDistanceStrideAndSize(
     return Dependence::Unknown;
   }
 
+  // TODO: Remove this.
+  bool HasSameStoreSize =
+      DL.getTypeStoreSize(SourceTy) == DL.getTypeStoreSize(SinkTy);
+
   return DepDistanceStrideAndSizeInfo(Dist, MaxStride, CommonStride,
-                                      TypeByteSize, AIsWrite, BIsWrite);
+                                      TypeByteSize, HasSameStoreSize,
+                                      SourceIsWrite, SinkIsWrite);
 }
 
 MemoryDepChecker::Dependence::DepType
@@ -3151,9 +3150,9 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
     return std::get<Dependence::DepType>(Res);
   }
 
-  auto &[Dist, MaxStride, CommonStride, TypeByteSize, AIsWrite, BIsWrite] =
+  auto &[Dist, MaxStride, CommonStride, TypeByteSize, HasSameStoreSize,
+         SourceIsWrite, SinkIsWrite] =
       std::get<DepDistanceStrideAndSizeInfo>(Res);
-  bool HasSameSize = TypeByteSize > 0;
 
   ScalarEvolution &SE = *PSE.getSE();
   auto &DL = InnermostLoop->getHeader()->getDataLayout();
@@ -3163,7 +3162,7 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   // upper bound of the number of iterations), the accesses are independet, i.e.
   // they are far enough appart that accesses won't access the same location
   // across all loop ierations.
-  if (HasSameSize &&
+  if (HasSameStoreSize &&
       isSafeDependenceDistance(SE, *(PSE.getSymbolicMaxBackedgeTakenCount()),
                                *Dist, MaxStride))
     return Dependence::NoDep;
@@ -3183,8 +3182,9 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   if (APDist) {
     // If the distance between accesses and their strides are known constants,
     // check whether the accesses interlace each other.
-    if (ConstDist > 0 && CommonStride && CommonStride > 1 && HasSameSize &&
-        areStridedAccessesIndependent(ConstDist, *CommonStride, TypeByteSize)) {
+    if (ConstDist > 0 && CommonStride && CommonStride > 1 && HasSameStoreSize &&
+        areStridedAccessesIndependent(ConstDist, *CommonStride,
+                                      TypeByteSize.SinkSize)) {
       LLVM_DEBUG(dbgs() << "LAA: Strided accesses are independent\n");
       return Dependence::NoDep;
     }
@@ -3196,8 +3196,9 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   if (SE.isKnownNonPositive(Dist)) {
     if (SE.isKnownNonNegative(Dist)) {
       // Equal-sized accesses to the same location are forward.
-      if (HasSameSize)
+      if (HasSameStoreSize) {
         return Dependence::Forward;
+      }
 
       if (CommonStride) {
         // For mixed sizes, CommonStride is asserted to cover both accesses when
@@ -3216,7 +3217,7 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
       return Dependence::Unknown;
     }
 
-    bool IsTrueDataDependence = (AIsWrite && !BIsWrite);
+    bool IsTrueDataDependence = (SourceIsWrite && !SinkIsWrite);
     // Check if the first access writes to a location that is read in a later
     // iteration, where the distance between them is not a multiple of a vector
     // factor and relatively small.
@@ -3231,8 +3232,8 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
         return CheckCompletelyBeforeOrAfter() ? Dependence::NoDep
                                               : Dependence::Unknown;
       }
-      if (!HasSameSize ||
-          couldPreventStoreLoadForward(ConstDist, TypeByteSize)) {
+      if (!HasSameStoreSize ||
+          couldPreventStoreLoadForward(ConstDist, TypeByteSize.SinkSize)) {
         LLVM_DEBUG(
             dbgs() << "LAA: Forward but may prevent st->ld forwarding\n");
         return Dependence::ForwardButPreventsForwarding;
@@ -3256,7 +3257,7 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
                                           : Dependence::Unknown;
   }
 
-  if (!HasSameSize) {
+  if (!HasSameStoreSize) {
     if (CheckCompletelyBeforeOrAfter())
       return Dependence::NoDep;
     LLVM_DEBUG(dbgs() << "LAA: ReadWrite-Write positive dependency with "
@@ -3304,7 +3305,8 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   // We know that Dist is positive, but it may not be constant. Use the signed
   // minimum for computations below, as this ensures we compute the closest
   // possible dependence distance.
-  uint64_t MinDistanceNeeded = MaxStride * (MinNumIter - 1) + TypeByteSize;
+  uint64_t MinDistanceNeeded =
+      MaxStride * (MinNumIter - 1) + TypeByteSize.SinkSize;
   if (MinDistanceNeeded > static_cast<uint64_t>(MinDistance)) {
     if (!ConstDist) {
       // For non-constant distances, we checked the lower bound of the
@@ -3330,17 +3332,18 @@ MemoryDepChecker::isDependent(const MemAccessInfo &A, unsigned AIdx,
   MinDepDistBytes =
       std::min(static_cast<uint64_t>(MinDistance), MinDepDistBytes);
 
-  bool IsTrueDataDependence = (!AIsWrite && BIsWrite);
+  bool IsTrueDataDependence = (!SourceIsWrite && SinkIsWrite);
   if (IsTrueDataDependence &&
       Opts.store_to_load_forwarding_conflict_detection && ConstDist &&
-      couldPreventStoreLoadForward(MinDistance, TypeByteSize, *CommonStride))
+      couldPreventStoreLoadForward(MinDistance, TypeByteSize.SinkSize,
+                                   *CommonStride))
     return Dependence::BackwardVectorizableButPreventsForwarding;
 
   uint64_t MaxVF = MinDepDistBytes / MaxStride;
   LLVM_DEBUG(dbgs() << "LAA: Positive min distance " << MinDistance
                     << " with max VF = " << MaxVF << '\n');
 
-  uint64_t MaxVFInBits = MaxVF * TypeByteSize * 8;
+  uint64_t MaxVFInBits = MaxVF * TypeByteSize.SinkSize * 8;
   if (!ConstDist && MaxVFInBits < MaxTargetVectorWidthInBits) {
     // For non-constant distances, we checked the lower bound of the dependence
     // distance and the distance may be larger at runtime (and safe for
