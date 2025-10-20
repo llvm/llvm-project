@@ -15,8 +15,9 @@
 // template <class U, class V>
 //  explicit(see-below) constexpr pair(const pair<U, V>& p);
 
-#include <utility>
 #include <cassert>
+#include <type_traits>
+#include <utility>
 
 #include "archetypes.h"
 #include "test_convertible.h"
@@ -53,6 +54,25 @@ struct ImplicitT {
   constexpr ImplicitT(ImplicitT const& o) : value(o.value) {}
   int value;
 };
+
+#if TEST_STD_VER >= 23
+struct ExplicitlyToLong {
+  explicit operator long() const;
+};
+
+// Test that the deleted overload is conditionally explicit as specified and thus is excluded from non-list
+// copy-initialization.
+struct ConversionTester {
+  struct ConversionTarget {
+    ConversionTarget(std::pair<ExplicitlyToLong, ExplicitlyToLong>);
+  };
+
+  void operator()(ConversionTarget) const;
+  void operator()(std::pair<const long&, const long&>) const;
+};
+
+static_assert(std::is_invocable_v<ConversionTester, const std::pair<ExplicitlyToLong, ExplicitlyToLong>&>);
+#endif // TEST_STD_VER >= 23
 
 TEST_CONSTEXPR_CXX20 bool test() {
   {
@@ -189,7 +209,18 @@ TEST_CONSTEXPR_CXX20 bool test() {
       static_assert(p2.second.value == 101, "");
     }
 #endif
-    return true;
+
+// Test construction prohibition of introduced by https://wg21.link/P2255R2.
+#if TEST_STD_VER >= 23
+  test_pair_const<int&&, char, false>();
+  test_pair_const<const int&, char, false>();
+  test_pair_const<ConvertingType&&, int, false>();
+  test_pair_const<const ConvertingType&, char, false>();
+  test_pair_const<ExplicitTypes::ConvertingType&&, int, false>();
+  test_pair_const<const ExplicitTypes::ConvertingType&, int, false>();
+#endif // TEST_STD_VER >= 23
+
+  return true;
 }
 
 int main(int, char**) {

@@ -15,6 +15,7 @@
 //   constexpr explicit(see below) pair(pair<U1, U2>& p);
 
 #include <cassert>
+#include <type_traits>
 #include <utility>
 
 #include "copy_move_types.h"
@@ -41,6 +42,29 @@ static_assert(!std::is_convertible_v<std::pair<X, Y>&, std::pair<ConvertibleFrom
 static_assert(!std::is_convertible_v<std::pair<X, Y>&, std::pair<ExplicitConstructibleFrom<X>, ConvertibleFrom<Y>>>);
 static_assert(!std::is_convertible_v<std::pair<X, Y>&, std::pair<ExplicitConstructibleFrom<X>, ExplicitConstructibleFrom<Y>>>);
 // clang-format on
+
+// Test construction prohibition of introduced by https://wg21.link/P2255R2.
+static_assert(!std::is_constructible_v<std::pair<const int&, long&&>, std::pair<const char, const long>&>);
+static_assert(!std::is_constructible_v<std::pair<const short&, long&&>, std::pair<const short, const char>&>);
+static_assert(!std::is_convertible_v<std::pair<const char, const long>&, std::pair<const int&, long&&>>);
+static_assert(!std::is_convertible_v<std::pair<const short, const char>&, std::pair<const short&, long&&>>);
+
+struct ExplicitlyToLong {
+  explicit operator long() const;
+};
+
+// Test that the deleted overload is conditionally explicit as specified and thus is excluded from non-list
+// copy-initialization.
+struct ConversionTester {
+  struct ConversionTarget {
+    ConversionTarget(std::pair<ExplicitlyToLong, ExplicitlyToLong>);
+  };
+
+  void operator()(ConversionTarget) const;
+  void operator()(std::pair<const long&, const long&>) const;
+};
+
+static_assert(std::is_invocable_v<ConversionTester, std::pair<ExplicitlyToLong, ExplicitlyToLong>&>);
 
 constexpr bool test() {
   // use case in zip. Init pair<T&, U&> from pair<T, U>&

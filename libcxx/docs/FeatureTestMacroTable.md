@@ -209,7 +209,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_ranges_stride`                              | `202207L`       |
 | `__cpp_lib_ranges_to_container`                        | `202202L`       |
 | `__cpp_lib_ranges_zip`                                 | `202110L`       |
-| `__cpp_lib_reference_from_temporary`                   | *unimplemented* |
+| `__cpp_lib_reference_from_temporary`                   | `202202L`       |
 | `__cpp_lib_shift`                                      | `202202L`       |
 | `__cpp_lib_spanstream`                                 | *unimplemented* |
 | `__cpp_lib_stacktrace`                                 | *unimplemented* |
