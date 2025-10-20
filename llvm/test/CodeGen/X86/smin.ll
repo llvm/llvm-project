@@ -157,26 +157,26 @@ define i128 @test_i128(i128 %a, i128 %b) nounwind {
 ; X86-NEXT:    pushl %esi
 ; X86-NEXT:    andl $-16, %esp
 ; X86-NEXT:    subl $16, %esp
+; X86-NEXT:    movl 48(%ebp), %edx
 ; X86-NEXT:    movl 40(%ebp), %ecx
-; X86-NEXT:    movl 44(%ebp), %edx
-; X86-NEXT:    movl 28(%ebp), %esi
+; X86-NEXT:    movl 44(%ebp), %esi
+; X86-NEXT:    movl 28(%ebp), %ebx
 ; X86-NEXT:    cmpl %ecx, 24(%ebp)
-; X86-NEXT:    sbbl %edx, %esi
-; X86-NEXT:    movl 48(%ebp), %esi
-; X86-NEXT:    movl 32(%ebp), %ebx
 ; X86-NEXT:    sbbl %esi, %ebx
+; X86-NEXT:    movl 32(%ebp), %ebx
+; X86-NEXT:    sbbl %edx, %ebx
 ; X86-NEXT:    movl 52(%ebp), %ebx
 ; X86-NEXT:    movl 36(%ebp), %edi
 ; X86-NEXT:    movl %edi, %eax
 ; X86-NEXT:    sbbl %ebx, %eax
 ; X86-NEXT:    cmovll 24(%ebp), %ecx
-; X86-NEXT:    cmovll 28(%ebp), %edx
-; X86-NEXT:    cmovll 32(%ebp), %esi
+; X86-NEXT:    cmovll 28(%ebp), %esi
+; X86-NEXT:    cmovll 32(%ebp), %edx
 ; X86-NEXT:    cmovll %edi, %ebx
 ; X86-NEXT:    movl 8(%ebp), %eax
 ; X86-NEXT:    movl %ebx, 12(%eax)
-; X86-NEXT:    movl %esi, 8(%eax)
-; X86-NEXT:    movl %edx, 4(%eax)
+; X86-NEXT:    movl %edx, 8(%eax)
+; X86-NEXT:    movl %esi, 4(%eax)
 ; X86-NEXT:    movl %ecx, (%eax)
 ; X86-NEXT:    leal -12(%ebp), %esp
 ; X86-NEXT:    popl %esi
@@ -723,29 +723,32 @@ define i128 @test_signbits_i128(i128 %a, i128 %b) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %ebp
 ; X86-NEXT:    movl %esp, %ebp
+; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
 ; X86-NEXT:    andl $-16, %esp
-; X86-NEXT:    movl 32(%ebp), %eax
+; X86-NEXT:    subl $16, %esp
+; X86-NEXT:    movl 8(%ebp), %eax
+; X86-NEXT:    movl 32(%ebp), %ecx
 ; X86-NEXT:    movl 36(%ebp), %edx
 ; X86-NEXT:    movl 48(%ebp), %esi
-; X86-NEXT:    movl 52(%ebp), %ecx
-; X86-NEXT:    shrdl $28, %ecx, %esi
-; X86-NEXT:    sarl $28, %ecx
-; X86-NEXT:    cmpl %esi, %eax
-; X86-NEXT:    movl %edx, %edi
-; X86-NEXT:    sbbl %ecx, %edi
-; X86-NEXT:    cmovll %eax, %esi
-; X86-NEXT:    cmovll %edx, %ecx
-; X86-NEXT:    movl 8(%ebp), %eax
-; X86-NEXT:    movl %ecx, 4(%eax)
+; X86-NEXT:    movl 52(%ebp), %edi
+; X86-NEXT:    shrdl $28, %edi, %esi
+; X86-NEXT:    sarl $28, %edi
+; X86-NEXT:    cmpl %esi, %ecx
+; X86-NEXT:    movl %edx, %ebx
+; X86-NEXT:    sbbl %edi, %ebx
+; X86-NEXT:    cmovll %ecx, %esi
+; X86-NEXT:    cmovll %edx, %edi
+; X86-NEXT:    movl %edi, 4(%eax)
+; X86-NEXT:    sarl $31, %edi
 ; X86-NEXT:    movl %esi, (%eax)
-; X86-NEXT:    sarl $31, %ecx
-; X86-NEXT:    movl %ecx, 12(%eax)
-; X86-NEXT:    movl %ecx, 8(%eax)
-; X86-NEXT:    leal -8(%ebp), %esp
+; X86-NEXT:    movl %edi, 12(%eax)
+; X86-NEXT:    movl %edi, 8(%eax)
+; X86-NEXT:    leal -12(%ebp), %esp
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
+; X86-NEXT:    popl %ebx
 ; X86-NEXT:    popl %ebp
 ; X86-NEXT:    retl $4
   %ax = ashr i128 %a, 64

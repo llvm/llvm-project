@@ -1032,12 +1032,12 @@ define <4 x i32> @and_sink_not_v4i32(<4 x i32> %x, <4 x i32> %m, i1 zeroext %con
 ; X86-SSE-NEXT:    movl 24(%ebp), %ecx
 ; X86-SSE-NEXT:    movl 20(%ebp), %edx
 ; X86-SSE-NEXT:    movl 16(%ebp), %esi
-; X86-SSE-NEXT:    movzbl 44(%ebp), %ebx
-; X86-SSE-NEXT:    testb %bl, %bl
 ; X86-SSE-NEXT:    movl 12(%ebp), %edi
+; X86-SSE-NEXT:    movzbl 44(%ebp), %ebx
 ; X86-SSE-NEXT:    movups 28(%ebp), %xmm0
 ; X86-SSE-NEXT:    xorps {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
 ; X86-SSE-NEXT:    movaps %xmm0, {{[0-9]+}}(%esp)
+; X86-SSE-NEXT:    testb %bl, %bl
 ; X86-SSE-NEXT:    je .LBB10_2
 ; X86-SSE-NEXT:  # %bb.1: # %mask
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %ebx
@@ -1204,12 +1204,12 @@ define <4 x i32> @and_sink_not_v4i32_swapped(<4 x i32> %x, <4 x i32> %m, i1 zero
 ; X86-SSE-NEXT:    movl 24(%ebp), %ecx
 ; X86-SSE-NEXT:    movl 20(%ebp), %edx
 ; X86-SSE-NEXT:    movl 16(%ebp), %esi
-; X86-SSE-NEXT:    movzbl 44(%ebp), %ebx
-; X86-SSE-NEXT:    testb %bl, %bl
 ; X86-SSE-NEXT:    movl 12(%ebp), %edi
+; X86-SSE-NEXT:    movzbl 44(%ebp), %ebx
 ; X86-SSE-NEXT:    movups 28(%ebp), %xmm0
 ; X86-SSE-NEXT:    xorps {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
 ; X86-SSE-NEXT:    movaps %xmm0, {{[0-9]+}}(%esp)
+; X86-SSE-NEXT:    testb %bl, %bl
 ; X86-SSE-NEXT:    je .LBB11_2
 ; X86-SSE-NEXT:  # %bb.1: # %mask
 ; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %ebx
