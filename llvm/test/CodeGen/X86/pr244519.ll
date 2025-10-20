@@ -7,29 +7,33 @@ define <4 x i64> @splat_bitcast_i128_v4i64(i128 %x, ptr %p) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %ebp
 ; X86-NEXT:    movl %esp, %ebp
+; X86-NEXT:    pushl %ebx
+; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
 ; X86-NEXT:    andl $-16, %esp
 ; X86-NEXT:    subl $16, %esp
-; X86-NEXT:    movl 24(%ebp), %ecx
-; X86-NEXT:    movl 36(%ebp), %eax
-; X86-NEXT:    movl 40(%ebp), %edx
-; X86-NEXT:    movl %eax, 12(%edx)
-; X86-NEXT:    movl 32(%ebp), %eax
-; X86-NEXT:    movl %eax, 8(%edx)
-; X86-NEXT:    movl 28(%ebp), %esi
-; X86-NEXT:    movl %esi, 4(%edx)
-; X86-NEXT:    movl %ecx, (%edx)
 ; X86-NEXT:    movl 8(%ebp), %eax
+; X86-NEXT:    movl 24(%ebp), %ecx
+; X86-NEXT:    movl 28(%ebp), %edx
+; X86-NEXT:    movl 32(%ebp), %esi
+; X86-NEXT:    movl 36(%ebp), %edi
+; X86-NEXT:    movl 40(%ebp), %ebx
+; X86-NEXT:    movl %edi, 12(%ebx)
+; X86-NEXT:    movl %esi, 8(%ebx)
+; X86-NEXT:    movl %edx, 4(%ebx)
+; X86-NEXT:    movl %ecx, (%ebx)
 ; X86-NEXT:    movl %ecx, 24(%eax)
-; X86-NEXT:    movl %esi, 28(%eax)
+; X86-NEXT:    movl %edx, 28(%eax)
 ; X86-NEXT:    movl %ecx, 16(%eax)
-; X86-NEXT:    movl %esi, 20(%eax)
+; X86-NEXT:    movl %edx, 20(%eax)
 ; X86-NEXT:    movl %ecx, 8(%eax)
-; X86-NEXT:    movl %esi, 12(%eax)
+; X86-NEXT:    movl %edx, 12(%eax)
 ; X86-NEXT:    movl %ecx, (%eax)
-; X86-NEXT:    movl %esi, 4(%eax)
-; X86-NEXT:    leal -4(%ebp), %esp
+; X86-NEXT:    movl %edx, 4(%eax)
+; X86-NEXT:    leal -12(%ebp), %esp
 ; X86-NEXT:    popl %esi
+; X86-NEXT:    popl %edi
+; X86-NEXT:    popl %ebx
 ; X86-NEXT:    popl %ebp
 ; X86-NEXT:    retl $4
 ;
