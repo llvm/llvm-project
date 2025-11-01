@@ -14620,6 +14620,8 @@ AArch64TargetLowering::getConstraintType(StringRef Constraint) const {
     return C_RegisterClass;
   else if (parseReducedGprConstraint(Constraint))
     return C_RegisterClass;
+  else if (Constraint == "rZ")
+    return C_RegisterClass;
   else if (parseConstraintCode(Constraint) != AArch64CC::Invalid)
     return C_Other;
   return TargetLowering::getConstraintType(Constraint);
@@ -14651,6 +14653,13 @@ AArch64TargetLowering::getSingleConstraintMatchWeight(
     break;
   case 'z':
     weight = CW_Constant;
+    break;
+  case 'r':
+    weight = TargetLowering::getSingleConstraintMatchWeight(info, constraint);
+    // Unlike 'r', "rZ" stays a valid alternative for non-integer operands, as
+    // it was when 'r' and 'Z' were matched as separate constraint codes.
+    if (weight == CW_Invalid && StringRef(constraint) == "rZ")
+      weight = CW_Default;
     break;
   case 'U':
     if (parsePredicateConstraint(constraint) ||
@@ -14761,6 +14770,17 @@ AArch64TargetLowering::getRegForInlineAsmConstraint(
     if (const auto RGC = parseReducedGprConstraint(Constraint))
       if (const auto *RegClass = getReducedGprRegisterClass(*RGC, VT))
         return std::make_pair(0U, RegClass);
+
+    // Like 'r', but the register class includes the zero register so that a
+    // constant zero operand can be coalesced into WZR/XZR.
+    if (Constraint == "rZ") {
+      auto Res = getRegForInlineAsmConstraint(TRI, "r", VT);
+      if (Res.second == &AArch64::GPR64commonRegClass)
+        Res.second = &AArch64::GPR64RegClass;
+      else if (Res.second == &AArch64::GPR32commonRegClass)
+        Res.second = &AArch64::GPR32RegClass;
+      return Res;
+    }
   }
   if (StringRef("{cc}").equals_insensitive(Constraint) ||
       parseConstraintCode(Constraint) != AArch64CC::Invalid)
