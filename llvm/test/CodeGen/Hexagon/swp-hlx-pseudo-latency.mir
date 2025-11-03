@@ -1,0 +1,86 @@
+# REQUIRES: asserts
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx -run-pass=pipeliner \
+# RUN:   -debug-only=pipeliner -window-sched=off %s -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s
+
+# The software pipeliner must apply HLXPseudoMutation, like the machine
+# scheduler and the packetizer. The data edge out of an HLX temporary load
+# pseudo (LX_L16b_pseudo) and the data edge into an HLX new-value store pseudo
+# (LX_S16b_pseudo) have latency 0. Other edges keep their latency.
+
+# CHECK:       SU(2): {{.*}} = LX_L16b_pseudo
+# CHECK:       Successors:
+# CHECK-NEXT:    SU(3): Data Latency=0 Reg=
+# CHECK:       SU(3): {{.*}} = LX_abs_uh_sat
+# CHECK:       Predecessors:
+# CHECK-NEXT:    SU(2): Data Latency=0 Reg=
+# CHECK-NEXT:  Successors:
+# CHECK-NEXT:    SU(4): Data Latency=1 Reg=
+# CHECK:       SU(4): {{.*}} = LX_max_h
+# CHECK:       Successors:
+# CHECK-NEXT:    SU(5): Data Latency=0 Reg=
+# CHECK:       SU(5): LX_S16b_pseudo
+# CHECK:       Predecessors:
+# CHECK-NEXT:    SU(4): Data Latency=0 Reg=
+
+# The store is scheduled in the same cycle and stage as the instruction that
+# defines its value. With a latency of 1 the pipeliner would move the store
+# into the next stage.
+
+# CHECK:      Schedule Found? 1 (II=3)
+# CHECK:      cycle 2 (0) SU(4) {{.*}} = LX_max_h
+# CHECK-EMPTY:
+# CHECK-NEXT: cycle 2 (0) SU(5) LX_S16b_pseudo
+
+--- |
+  define void @hlx_swp(ptr noalias %in, ptr noalias %out, i32 %n) {
+  entry:
+    br label %loop
+
+  loop:
+    %pin = phi ptr [ %in, %entry ], [ %pin.next, %loop ]
+    %pout = phi ptr [ %out, %entry ], [ %pout.next, %loop ]
+    %i = phi i32 [ %n, %entry ], [ %i.next, %loop ]
+    %v = load <1024 x i16>, ptr %pin, align 2048
+    store <1024 x i16> %v, ptr %pout, align 2048
+    %pin.next = getelementptr i8, ptr %pin, i32 2048
+    %pout.next = getelementptr i8, ptr %pout, i32 2048
+    %i.next = add i32 %i, -1
+    %c = icmp eq i32 %i.next, 0
+    br i1 %c, label %exit, label %loop
+
+  exit:
+    ret void
+  }
+...
+---
+name:            hlx_swp
+tracksRegLiveness: true
+body:             |
+  bb.0.entry:
+    successors: %bb.1
+    liveins: $r0, $r1, $r2, $l0
+
+    %0:intregs = COPY $r0
+    %1:intregs = COPY $r1
+    %2:intregs = COPY $r2
+    %3:hlxlr = COPY $l0
+    J2_loop0r %bb.1, %2, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+
+  bb.1.loop (machine-block-address-taken):
+    successors: %bb.2, %bb.1
+
+    %10:intregs = PHI %0, %bb.0, %20, %bb.1
+    %11:intregs = PHI %1, %bb.0, %21, %bb.1
+    %12:hlxlr = LX_L16b_pseudo %10 :: (load (s16384) from %ir.pin)
+    %13:hlxlr = LX_abs_uh_sat %12
+    %14:hlxlr = LX_max_h %13, %3
+    LX_S16b_pseudo %11, %14 :: (store (s16384) into %ir.pout)
+    %20:intregs = A2_addi %10, 2048
+    %21:intregs = A2_addi %11, 2048
+    ENDLOOP0 %bb.1, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+    J2_jump %bb.2, implicit-def dead $pc
+
+  bb.2.exit:
+    PS_jmpret $r31, implicit-def dead $pc
+...
