@@ -69,6 +69,7 @@ HexagonSubtarget::initializeSubtargetDependencies(StringRef CPU, StringRef FS) {
 
   UseHVX128BOps = false;
   UseHVX64BOps = false;
+  UseScalarSIMD = CLOpts.enable_hexagon_scalar_vectorization;
   UseAudioOps = false;
   UseLongCalls = false;
 
