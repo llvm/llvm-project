@@ -2242,6 +2242,50 @@ def: Pat<(HexagonAtPcrel I32:$addr),
 // --(12) Load -----------------------------------------------------------
 //
 
+// Prefer to generate below sequence
+//    %new:intregs = S2_addasl_rrri %base:intregs, %17:intregs, 3
+//    %a:intregs = L2_loadri_io %new:intregs, 0
+//    %b:intregs = L2_loadri_io %new:intregs, 4
+// instead of
+//    %new:intregs = S2_addasl_rrri %base:intregs, %17:intregs, 3
+//    %a:intregs = L2_loadri_rr %base:intregs, %17:intregs, 3
+//    %b:intregs = L2_loadri_io %new:intregs, 4
+// This is later transformed to below load widening pass
+//    %new:intregs = S2_addasl_rrri %base:intregs, %17:intregs, 3
+//    %a:doubleregs = L2_loadrd_io %new:intregs, 0
+
+def Addr_RrShl_Check : PatFrag<(ops node:$Rs, node:$Rt, node:$u2),
+                               (add node:$Rs, (shl node:$Rt, node:$u2)),
+                               [{
+  if (N->hasOneUse())
+    return true;
+  for (SDNode::user_iterator UI = N->user_begin(), UE = N->user_end();
+       UI != UE; ++UI) {
+    if (MemSDNode *M = dyn_cast<MemSDNode>(*UI)) {
+      unsigned Size = M->getMemoryVT().getSizeInBits();
+      if (M->getAlign() > Align(Size < 8 ? 1 : Size / 8))
+        return false;
+    }
+  }
+  return true;
+}]>;
+
+def Addr_Rr_Check : PatFrag<(ops node:$Rs, node:$Rt),
+                            (add node:$Rs, node:$Rt),
+                            [{
+  if (N->hasOneUse())
+    return true;
+  for (SDNode::user_iterator UI = N->user_begin(), UE = N->user_end();
+       UI != UE; ++UI) {
+    if (MemSDNode *M = dyn_cast<MemSDNode>(*UI)) {
+      unsigned Size = M->getMemoryVT().getSizeInBits();
+      if (M->getAlign() > Align(Size < 8 ? 1 : Size / 8))
+        return false;
+    }
+  }
+  return true;
+}]>;
+
 def L1toI32:  OutPatFrag<(ops node:$Rs), (A2_subri 0, (i32 $Rs))>;
 def L1toI64:  OutPatFrag<(ops node:$Rs), (ToSext64 (L1toI32 $Rs))>;
 
@@ -2327,12 +2371,12 @@ multiclass Loadxim_pat<PatFrag Load, ValueType VT, PatFrag ValueMod,
 
 // Pattern to select load reg reg-indexed: Rs + Rt<<u2.
 class Loadxr_shl_pat<PatFrag Load, ValueType VT, InstHexagon MI>
-  : Pat<(VT (Load (add I32:$Rs, (i32 (shl I32:$Rt, u2_0ImmPred:$u2))))),
+  : Pat<(VT (Load (Addr_RrShl_Check I32:$Rs, I32:$Rt, u2_0ImmPred:$u2))),
         (VT (MI IntRegs:$Rs, IntRegs:$Rt, imm:$u2))>;
 
 // Pattern to select load reg reg-indexed: Rs + Rt<<0.
 class Loadxr_add_pat<PatFrag Load, ValueType VT, InstHexagon MI>
-  : Pat<(VT (Load (add I32:$Rs, I32:$Rt))),
+  : Pat<(VT (Load (Addr_Rr_Check I32:$Rs, I32:$Rt))),
         (VT (MI IntRegs:$Rs, IntRegs:$Rt, 0))>;
 
 // Pattern to select load reg reg-indexed: Rs + Rt<<u2 with value modifier.
@@ -2728,12 +2772,12 @@ class Storexu_shl_pat<PatFrag Store, PatFrag Value, PatFrag ImmPred, InstHexagon
 
 // Reg<<S + Reg
 class Storexr_shl_pat<PatFrag Store, PatFrag Value, InstHexagon MI>
-  : Pat<(Store Value:$Ru, (add I32:$Rs, (shl I32:$Rt, u2_0ImmPred:$u2))),
+  : Pat<(Store Value:$Ru, (Addr_RrShl_Check I32:$Rs, I32:$Rt, u2_0ImmPred:$u2)),
         (MI IntRegs:$Rs, IntRegs:$Rt, imm:$u2, Value:$Ru)>;
 
 // Reg + Reg
 class Storexr_add_pat<PatFrag Store, PatFrag Value, InstHexagon MI>
-  : Pat<(Store Value:$Ru, (add I32:$Rs, I32:$Rt)),
+  : Pat<(Store Value:$Ru, (Addr_Rr_Check I32:$Rs, I32:$Rt)),
         (MI IntRegs:$Rs, IntRegs:$Rt, 0, Value:$Ru)>;
 
 class Storea_pat<PatFrag Store, PatFrag Value, PatFrag Addr, InstHexagon MI>
