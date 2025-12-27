@@ -294,4 +294,31 @@ entry:
   ret <4 x double> %interleaved.vec
 }
 
+; c + poison * b, used to crash
+define <4 x double> @mull_add_poison_contract(<4 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: mull_add_poison_contract:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    mov x8, #9221120237041090560 // =0x7ff8000000000000
+; CHECK-NEXT:    zip1 v0.2d, v2.2d, v3.2d
+; CHECK-NEXT:    zip2 v1.2d, v2.2d, v3.2d
+; CHECK-NEXT:    dup v2.2d, x8
+; CHECK-NEXT:    fadd v3.2d, v0.2d, v2.2d
+; CHECK-NEXT:    fadd v1.2d, v1.2d, v2.2d
+; CHECK-NEXT:    zip1 v0.2d, v3.2d, v1.2d
+; CHECK-NEXT:    zip2 v1.2d, v3.2d, v1.2d
+; CHECK-NEXT:    ret
+entry:
+  %br = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %cr = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ci = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %0 = fmul contract <2 x double> %br, poison
+  %1 = fadd contract <2 x double> %cr, %0
+  %2 = fmul contract <2 x double> %bi, poison
+  %3 = fadd contract <2 x double> %ci, %2
+  %interleaved.vec = shufflevector <2 x double> %1, <2 x double> %3, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %interleaved.vec
+}
+
+
 declare <2 x double> @llvm.copysign.v2f64(<2 x double>, <2 x double>)
