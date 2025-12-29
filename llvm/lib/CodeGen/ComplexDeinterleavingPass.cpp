@@ -264,6 +264,9 @@ public:
     CompositeNode *UncommonNode;
     CompositeNode *CommonNode{nullptr};
     ComplexDeinterleavingRotation Rotation;
+    /// Whether the sign of a zero is insignificant for the additions of this
+    /// level.
+    bool NoSignedZeros;
     bool IsCommonReal() const {
       return Rotation == ComplexDeinterleavingRotation::Rotation_0 ||
              Rotation == ComplexDeinterleavingRotation::Rotation_180;
@@ -366,6 +369,14 @@ private:
     if (Node->Vals[0].Real)
       CachedResult[Node->Vals] = Node;
     return Node;
+  }
+
+  CompositeNode *negCompositeNode(CompositeNode *Node) {
+    auto NegNode = prepareCompositeNode(
+        ComplexDeinterleavingOperation::Symmetric, nullptr, nullptr);
+    NegNode->Opcode = Instruction::FNeg;
+    NegNode->addOperand(Node);
+    return submitCompositeNode(NegNode);
   }
 
   /// Identifies a complex partial multiply pattern and its rotation, based on
@@ -613,6 +624,13 @@ static const IntrinsicInst *getFMAOrMulAdd(const Instruction *I) {
   return nullptr;
 }
 
+static inline ComplexDeinterleavingRotation
+flipRotation(ComplexDeinterleavingRotation Rotation, bool Cond = true) {
+  if (!Cond)
+    return Rotation;
+  return ComplexDeinterleavingRotation(unsigned(Rotation) ^ 2);
+}
+
 bool ComplexDeinterleaving::evaluateBasicBlock(BasicBlock *B, unsigned Factor) {
   ComplexDeinterleavingGraph Graph(TL, TLI, Factor);
   if (Graph.collectPotentialReductions(B))
@@ -639,10 +657,6 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
                     << *Real << " / " << (ImagPositive ? " + " : " - ") << *Imag
                     << "\n");
 
-  // Whether the sign of zero is insignificant for all operations of this
-  // level.
-  bool NoSignedZeros = true;
-
   auto GetProduct = [](Value *V1, Value *V2, bool IsPositive) -> Product {
     if (isNeg(V1)) {
       V1 = getNegOperand(V1);
@@ -661,6 +675,8 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     }
     return {V, IsPositive};
   };
+
+  bool NoSignedZeros = true;
 
   auto ProcessMulAdd = [&](Product Mul, Addend Add, bool CheckAdd,
                            SmallVectorImpl<Product> &Muls, Addend &Addend) {
@@ -693,16 +709,16 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
       }
       IsPositive = !IsPositive;
     }
-    if (isa<FPMathOperator>(I) && !I->getFastMathFlags().noSignedZeros())
-      NoSignedZeros = false;
     // The negation of a floating point addition is not the same as the
     // addition of the negated operands when the result is zero, e.g.
     // -(x - x) is -0.0 but -x + x is +0.0, so the negation can only be
     // distributed to the operands if the sign of zero is insignificant.
-    if (!IsPositive && isa<FPMathOperator>(I) &&
-        !I->getFastMathFlags().noSignedZeros()) {
-      LLVM_DEBUG(dbgs() << "  - Cannot negate the addition.\n");
-      return false;
+    if (isa<FPMathOperator>(I) && !I->getFastMathFlags().noSignedZeros()) {
+      if (!IsPositive) {
+        LLVM_DEBUG(dbgs() << "  - Cannot negate the addition.\n");
+        return false;
+      }
+      NoSignedZeros = false;
     }
     if (auto II = getFMAOrMulAdd(I)) {
       ProcessMulAdd(
@@ -751,8 +767,8 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     return false;
   };
 
-  auto MatchCommons = [&](PartialMulNode *PN,
-                          CompositeNode *CN) -> CompositeNode * {
+  auto MatchCommons = [&](PartialMulNode *PN, CompositeNode *CN,
+                          bool CNPositive) -> CompositeNode * {
     assert(PN);
     for (auto PN0 = PN; PN0; PN0 = PN0->Prev) {
       if (PN0->CommonNode)
@@ -787,6 +803,10 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
         return nullptr;
       }
     }
+    // The negation of CN is applied as late as possible so that it can be
+    // merged with the following operations, i.e. Negated tells whether the
+    // value computed so far is negated.
+    bool Negated = !CNPositive;
     for (; PN; PN = PN->Prev) {
       CompositeNode *NewCN = prepareCompositeNode(
           ComplexDeinterleavingOperation::CMulPartial, nullptr, nullptr);
@@ -794,14 +814,26 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
       NewCN->addOperand(PN->CommonNode);
       NewCN->addOperand(PN->UncommonNode);
       if (CN) {
+        if (Negated && PN->NoSignedZeros) {
+          // Accumulate the negated products to the negation of the value, and
+          // the result is the negation of the value of this level, except for
+          // the sign of zero.
+          NewCN->Rotation = flipRotation(PN->Rotation);
+        } else if (Negated) {
+          CN = negCompositeNode(CN);
+          Negated = false;
+        }
         NewCN->addOperand(CN);
-      } else if (NoSignedZeros) {
+      } else if (PN->NoSignedZeros) {
         // The sign of zero is insignificant for the addition of the products.
         FastMathFlags FMF;
         FMF.setNoSignedZeros();
         NewCN->Flags = FMF;
       }
       CN = submitCompositeNode(NewCN);
+    }
+    if (Negated) {
+      return negCompositeNode(CN);
     }
     return CN;
   };
@@ -814,14 +846,14 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
       !ProcessInst(Imag, ImagPositive, ImagMuls, ImagAddend)) {
     LLVM_DEBUG(
         dbgs() << "  - Failed to match PartialMul in Real/Imag terms.\n");
-    if (PN && RealPositive && ImagPositive) {
+    if (PN && RealPositive == ImagPositive) {
       auto CN = identifyNode(Real, Imag);
       if (CN) {
         LLVM_DEBUG({
           dbgs() << "  - Addends matched:\n";
           CN->dump();
         });
-        return MatchCommons(PN, CN);
+        return MatchCommons(PN, CN, RealPositive);
       }
       LLVM_DEBUG(dbgs() << "  - Failed to match Addends " << *Real << " / "
                         << *Imag << ".\n");
@@ -836,6 +868,7 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
                           auto &&cb) -> CompositeNode * {
     PartialMulNode NewPN{};
     NewPN.Prev = PN;
+    NewPN.NoSignedZeros = NoSignedZeros;
     if (RealMul.IsPositive) {
       NewPN.Rotation =
           (ImagMul.IsPositive ? ComplexDeinterleavingRotation::Rotation_0
@@ -892,14 +925,15 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     assert(RealAddend.first && ImagAddend.first);
     if (!isa<Instruction>(RealAddend.first) ||
         !isa<Instruction>(ImagAddend.first)) {
-      if (!RealAddend.second || !ImagAddend.second)
+      if (RealAddend.second != ImagAddend.second)
         return nullptr;
       auto CN = identifyNode(RealAddend.first, ImagAddend.first);
       if (!CN)
         return nullptr;
-      return ForeachMatch(
-          RealMuls[0], ImagMuls[0], PN,
-          [&](PartialMulNode *PN) { return MatchCommons(PN, CN); });
+      return ForeachMatch(RealMuls[0], ImagMuls[0], PN,
+                          [&](PartialMulNode *PN) {
+                            return MatchCommons(PN, CN, RealAddend.second);
+                          });
     }
     return ForeachMatch(RealMuls[0], ImagMuls[0], PN, [&](PartialMulNode *PN) {
       return identifyPartialMul(cast<Instruction>(RealAddend.first),
@@ -912,7 +946,7 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     return ForeachMatch(RealMuls[0], ImagMuls[0], PN, [&](PartialMulNode *PN) {
       return ForeachMatch(
           RealMuls[1], ImagMuls[1], PN,
-          [&](PartialMulNode *PN) { return MatchCommons(PN, nullptr); });
+          [&](PartialMulNode *PN) { return MatchCommons(PN, nullptr, true); });
     });
   }
 }
@@ -2419,7 +2453,12 @@ static Value *replaceSymmetricNode(IRBuilderBase &B, unsigned Opcode,
   Value *I;
   switch (Opcode) {
   case Instruction::FNeg:
-    I = B.CreateFNeg(InputA);
+    // We use FNeg to encode both floating point and integer negation
+    if (InputA->getType()->isIntOrIntVectorTy()) {
+      I = B.CreateSub(Constant::getNullValue(InputA->getType()), InputA);
+    } else {
+      I = B.CreateFNeg(InputA);
+    }
     break;
   case Instruction::FAdd:
     I = B.CreateFAdd(InputA, InputB);
