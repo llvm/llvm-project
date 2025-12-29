@@ -719,6 +719,19 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
       }
       IsPositive = !IsPositive;
     }
+
+    unsigned Opcode = I->getOpcode();
+    // Uses of I are already checked above.
+    if (Opcode == Instruction::FMul || Opcode == Instruction::Mul) {
+      // Without an addition, the products are accumulated to zero, which can
+      // only be +0.0 if the sign of zero is insignificant for the products.
+      if (isa<FPMathOperator>(I) && !I->getFastMathFlags().noSignedZeros())
+        NoSignedZeros = false;
+      Muls.push_back(
+          GetProduct(I->getOperand(0), I->getOperand(1), IsPositive));
+      return true;
+    }
+
     // The negation of a floating point addition is not the same as the
     // addition of the negated operands when the result is zero, e.g.
     // -(x - x) is -0.0 but -x + x is +0.0, so the negation can only be
@@ -744,7 +757,6 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
       return false;
     }
 
-    unsigned Opcode = I->getOpcode();
     bool IsSub;
     if (Opcode == Instruction::FAdd || Opcode == Instruction::Add)
       IsSub = false;
@@ -932,6 +944,15 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
   };
 
   if (RealMuls.size() == 1) {
+    if (!RealAddend.first && !ImagAddend.first) {
+      return ForeachMatch(RealMuls[0], ImagMuls[0], PN,
+                          [&](PartialMulNode *PN) {
+                            return MatchCommons(PN, nullptr, RealAddend.second);
+                          });
+    }
+    if (!RealAddend.first || !ImagAddend.first) {
+      return nullptr;
+    }
     assert(RealAddend.first && ImagAddend.first);
     if (!isa<Instruction>(RealAddend.first) ||
         !isa<Instruction>(ImagAddend.first)) {

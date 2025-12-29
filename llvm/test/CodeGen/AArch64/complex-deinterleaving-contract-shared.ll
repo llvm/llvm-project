@@ -171,3 +171,50 @@ entry:
   %s = shufflevector <2 x double> %zr, <2 x double> %zi, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
   ret <4 x double> %s
 }
+
+; m = a.real * b is stored, and z = c.real * d + m is returned
+define <4 x double> @mul_add_shared_partial_mul(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d, ptr %p) {
+; CHECK-LABEL: define <4 x double> @mul_add_shared_partial_mul(
+; CHECK-SAME: <4 x double> [[A:%.*]], <4 x double> [[B:%.*]], <4 x double> [[C:%.*]], <4 x double> [[D:%.*]], ptr [[P:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[A]], i64 0)
+; CHECK-NEXT:    [[TMP1:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[B]], i64 0)
+; CHECK-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[A]], i64 2)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[B]], i64 2)
+; CHECK-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> splat (double -0.000000e+00), i64 0)
+; CHECK-NEXT:    [[TMP5:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> splat (double -0.000000e+00), i64 2)
+; CHECK-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.aarch64.neon.vcmla.rot0.v2f64(<2 x double> [[TMP4]], <2 x double> [[TMP0]], <2 x double> [[TMP1]])
+; CHECK-NEXT:    [[TMP7:%.*]] = call <2 x double> @llvm.aarch64.neon.vcmla.rot0.v2f64(<2 x double> [[TMP5]], <2 x double> [[TMP2]], <2 x double> [[TMP3]])
+; CHECK-NEXT:    [[TMP8:%.*]] = call <4 x double> @llvm.vector.insert.v4f64.v2f64(<4 x double> poison, <2 x double> [[TMP6]], i64 0)
+; CHECK-NEXT:    [[MS:%.*]] = call <4 x double> @llvm.vector.insert.v4f64.v2f64(<4 x double> [[TMP8]], <2 x double> [[TMP7]], i64 2)
+; CHECK-NEXT:    store <4 x double> [[MS]], ptr [[P]], align 32
+; CHECK-NEXT:    [[TMP10:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[C]], i64 0)
+; CHECK-NEXT:    [[TMP11:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[D]], i64 0)
+; CHECK-NEXT:    [[TMP12:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[C]], i64 2)
+; CHECK-NEXT:    [[TMP13:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[D]], i64 2)
+; CHECK-NEXT:    [[TMP14:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[MS]], i64 0)
+; CHECK-NEXT:    [[TMP15:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[MS]], i64 2)
+; CHECK-NEXT:    [[TMP16:%.*]] = call <2 x double> @llvm.aarch64.neon.vcmla.rot0.v2f64(<2 x double> [[TMP14]], <2 x double> [[TMP10]], <2 x double> [[TMP11]])
+; CHECK-NEXT:    [[TMP17:%.*]] = call <2 x double> @llvm.aarch64.neon.vcmla.rot0.v2f64(<2 x double> [[TMP15]], <2 x double> [[TMP12]], <2 x double> [[TMP13]])
+; CHECK-NEXT:    [[TMP18:%.*]] = call <4 x double> @llvm.vector.insert.v4f64.v2f64(<4 x double> poison, <2 x double> [[TMP16]], i64 0)
+; CHECK-NEXT:    [[S:%.*]] = call <4 x double> @llvm.vector.insert.v4f64.v2f64(<4 x double> [[TMP18]], <2 x double> [[TMP17]], i64 2)
+; CHECK-NEXT:    ret <4 x double> [[S]]
+;
+entry:
+  %ar = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %br = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %cr = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %dr = shufflevector <4 x double> %d, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %di = shufflevector <4 x double> %d, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %mr = fmul contract <2 x double> %ar, %br
+  %mi = fmul contract <2 x double> %ar, %bi
+  %ms = shufflevector <2 x double> %mr, <2 x double> %mi, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  store <4 x double> %ms, ptr %p
+  %n0 = fmul contract <2 x double> %cr, %dr
+  %zr = fadd contract <2 x double> %n0, %mr
+  %n2 = fmul contract <2 x double> %cr, %di
+  %zi = fadd contract <2 x double> %n2, %mi
+  %s = shufflevector <2 x double> %zr, <2 x double> %zi, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %s
+}
