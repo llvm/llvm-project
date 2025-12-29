@@ -422,11 +422,20 @@ private:
   CompositeNode *identifyAdditions(AddendList &RealAddends,
                                    AddendList &ImagAddends,
                                    std::optional<FastMathFlags> Flags,
-                                   CompositeNode *Accumulator);
+                                   CompositeNode *Accumulator,
+                                   bool &AccumPositive);
 
-  /// Extract one addend that have both real and imaginary parts positive.
-  CompositeNode *extractPositiveAddend(AddendList &RealAddends,
-                                       AddendList &ImagAddends);
+  /// Extract one addend that have both real and imaginary parts
+  /// positive/negative.
+  CompositeNode *extractAddend(AddendList &RealAddends, AddendList &ImagAddends,
+                               bool Positive);
+
+  /// Use the negative addend \p Addend as the accumulator of a sum with fast
+  /// math flags \p Flags. Return the accumulator, and set \p AccumPositive to
+  /// false if it is \p Addend itself, i.e. the sum is computed negated.
+  CompositeNode *useNegativeAddend(CompositeNode *Addend,
+                                   std::optional<FastMathFlags> Flags,
+                                   bool &AccumPositive);
 
   /// Determine if sum of multiplications of complex numbers can be formed from
   /// \p RealMuls and \p ImagMuls. If \p Accumulator is not null, add the result
@@ -436,7 +445,8 @@ private:
   CompositeNode *identifyMultiplications(SmallVectorImpl<Product> &RealMuls,
                                          SmallVectorImpl<Product> &ImagMuls,
                                          std::optional<FastMathFlags> Flags,
-                                         CompositeNode *Accumulator);
+                                         CompositeNode *Accumulator,
+                                         bool AccumPositive);
 
   /// Go through pairs of multiplication (one Real and one Imag) and find all
   /// possible candidates for partial multiplication and put them into \p
@@ -1475,21 +1485,31 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
     return nullptr;
 
   CompositeNode *FinalNode = nullptr;
+  bool AddendPositive = true;
   if (!RealMuls.empty() || !ImagMuls.empty()) {
     // If there are multiplicands, extract positive addend and use it as an
     // accumulator
-    FinalNode = extractPositiveAddend(RealAddends, ImagAddends);
-    FinalNode = identifyMultiplications(RealMuls, ImagMuls, Flags, FinalNode);
+    FinalNode = extractAddend(RealAddends, ImagAddends, true);
+    if (!FinalNode) {
+      FinalNode = extractAddend(RealAddends, ImagAddends, false);
+      if (FinalNode)
+        FinalNode = useNegativeAddend(FinalNode, Flags, AddendPositive);
+    }
+    FinalNode = identifyMultiplications(RealMuls, ImagMuls, Flags, FinalNode,
+                                        AddendPositive);
     if (!FinalNode)
       return nullptr;
   }
 
   // Identify and process remaining additions
   if (!RealAddends.empty() || !ImagAddends.empty()) {
-    FinalNode = identifyAdditions(RealAddends, ImagAddends, Flags, FinalNode);
+    FinalNode = identifyAdditions(RealAddends, ImagAddends, Flags, FinalNode,
+                                  AddendPositive);
     if (!FinalNode)
       return nullptr;
   }
+  if (!AddendPositive)
+    FinalNode = negCompositeNode(FinalNode);
   assert(FinalNode && "FinalNode can not be nullptr here");
   assert(FinalNode->Vals.size() == 1);
   if (!FinalNode->Vals[0].Real) {
@@ -1562,7 +1582,8 @@ bool ComplexDeinterleavingGraph::collectPartialMuls(
 ComplexDeinterleavingGraph::CompositeNode *
 ComplexDeinterleavingGraph::identifyMultiplications(
     SmallVectorImpl<Product> &RealMuls, SmallVectorImpl<Product> &ImagMuls,
-    std::optional<FastMathFlags> Flags, CompositeNode *Accumulator = nullptr) {
+    std::optional<FastMathFlags> Flags, CompositeNode *Accumulator,
+    bool AccumPositive) {
   if (RealMuls.size() != ImagMuls.size())
     return nullptr;
 
@@ -1702,7 +1723,7 @@ ComplexDeinterleavingGraph::identifyMultiplications(
 
     CompositeNode *NodeMul = prepareCompositeNode(
         ComplexDeinterleavingOperation::CMulPartial, nullptr, nullptr);
-    NodeMul->Rotation = Rotation;
+    NodeMul->Rotation = flipRotation(Rotation, !AccumPositive);
     NodeMul->addOperand(NodeA);
     NodeMul->addOperand(NodeB);
     if (Result)
@@ -1746,7 +1767,8 @@ ComplexDeinterleavingGraph::identifyMultiplications(
 ComplexDeinterleavingGraph::CompositeNode *
 ComplexDeinterleavingGraph::identifyAdditions(
     AddendList &RealAddends, AddendList &ImagAddends,
-    std::optional<FastMathFlags> Flags, CompositeNode *Accumulator = nullptr) {
+    std::optional<FastMathFlags> Flags, CompositeNode *Accumulator,
+    bool &AccumPositive) {
   if (RealAddends.size() != ImagAddends.size())
     return nullptr;
 
@@ -1755,8 +1777,14 @@ ComplexDeinterleavingGraph::identifyAdditions(
   if (Accumulator)
     Result = Accumulator;
   // Otherwise find an element with both positive real and imaginary parts.
-  else
-    Result = extractPositiveAddend(RealAddends, ImagAddends);
+  else {
+    Result = extractAddend(RealAddends, ImagAddends, true);
+    if (!Result) {
+      Result = extractAddend(RealAddends, ImagAddends, false);
+      if (Result)
+        Result = useNegativeAddend(Result, Flags, AccumPositive);
+    }
+  }
 
   if (!Result)
     return nullptr;
@@ -1777,6 +1805,7 @@ ComplexDeinterleavingGraph::identifyAdditions(
         Rotation = ComplexDeinterleavingRotation::Rotation_180;
       else
         Rotation = ComplexDeinterleavingRotation::Rotation_270;
+      Rotation = flipRotation(Rotation, !AccumPositive);
 
       CompositeNode *AddNode = nullptr;
       if (Rotation == ComplexDeinterleavingRotation::Rotation_0 ||
@@ -1813,6 +1842,10 @@ ComplexDeinterleavingGraph::identifyAdditions(
           } else {
             TmpNode->Opcode = Instruction::Sub;
           }
+          if (!AccumPositive) {
+            std::swap(Result, AddNode);
+            AccumPositive = true;
+          }
         } else {
           TmpNode = prepareCompositeNode(ComplexDeinterleavingOperation::CAdd,
                                          nullptr, nullptr);
@@ -1836,13 +1869,28 @@ ComplexDeinterleavingGraph::identifyAdditions(
 }
 
 ComplexDeinterleavingGraph::CompositeNode *
-ComplexDeinterleavingGraph::extractPositiveAddend(AddendList &RealAddends,
-                                                  AddendList &ImagAddends) {
+ComplexDeinterleavingGraph::useNegativeAddend(
+    CompositeNode *Addend, std::optional<FastMathFlags> Flags,
+    bool &AccumPositive) {
+  // Computing the negation of the sum from the negated terms and negating the
+  // result changes the sign of a zero result, e.g. -(x - y) is -0.0 but
+  // -x + y is +0.0 if x and y are +0.0. Unless the sign of zero is
+  // insignificant, negate the addend instead, which is exact.
+  if (Flags && !Flags->noSignedZeros())
+    return negCompositeNode(Addend);
+  AccumPositive = false;
+  return Addend;
+}
+
+ComplexDeinterleavingGraph::CompositeNode *
+ComplexDeinterleavingGraph::extractAddend(AddendList &RealAddends,
+                                          AddendList &ImagAddends,
+                                          bool Positive) {
   for (auto ItR = RealAddends.begin(); ItR != RealAddends.end(); ++ItR) {
     for (auto ItI = ImagAddends.begin(); ItI != ImagAddends.end(); ++ItI) {
       auto [R, IsPositiveR] = *ItR;
       auto [I, IsPositiveI] = *ItI;
-      if (IsPositiveR && IsPositiveI) {
+      if (IsPositiveR == Positive && IsPositiveI == Positive) {
         auto Result = identifyNode(R, I);
         if (Result) {
           RealAddends.erase(ItR);

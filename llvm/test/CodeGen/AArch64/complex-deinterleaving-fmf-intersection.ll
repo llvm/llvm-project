@@ -208,3 +208,67 @@ entry:
   %interleaved.vec = shufflevector <2 x double> %4, <2 x double> %9, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
   ret <4 x double> %interleaved.vec
 }
+
+; a * b - c. Without nsz, -c is the accumulator, rather than c with the result
+; negated, which would change the sign of a zero result.
+define <4 x double> @fcmla_mul_sub_no_nsz(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: fcmla_mul_sub_no_nsz:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fneg v5.2d, v5.2d
+; CHECK-NEXT:    fneg v4.2d, v4.2d
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #0
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #90
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
+; CHECK-NEXT:    ret
+entry:
+  %a.real = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %a.imag = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %b.real = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %b.imag = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %c.real = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %c.imag = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %0 = fmul reassoc contract <2 x double> %b.real, %a.real
+  %1 = fsub reassoc contract <2 x double> %0, %c.real
+  %2 = fmul reassoc contract <2 x double> %b.imag, %a.imag
+  %3 = fsub reassoc contract <2 x double> %1, %2
+  %4 = fmul reassoc contract <2 x double> %b.imag, %a.real
+  %5 = fsub reassoc contract <2 x double> %4, %c.imag
+  %6 = fmul reassoc contract <2 x double> %b.real, %a.imag
+  %7 = fadd reassoc contract <2 x double> %5, %6
+  %interleaved.vec = shufflevector <2 x double> %3, <2 x double> %7, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %interleaved.vec
+}
+
+; Same as fcmla_mul_sub_no_nsz with nsz. The products are accumulated to c and
+; the result is negated.
+define <4 x double> @fcmla_mul_sub_nsz(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
+; CHECK-LABEL: fcmla_mul_sub_nsz:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #180
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #180
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #270
+; CHECK-NEXT:    fneg v0.2d, v4.2d
+; CHECK-NEXT:    fneg v1.2d, v5.2d
+; CHECK-NEXT:    ret
+entry:
+  %a.real = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %a.imag = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %b.real = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %b.imag = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %c.real = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %c.imag = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %0 = fmul reassoc contract nsz <2 x double> %b.real, %a.real
+  %1 = fsub reassoc contract nsz <2 x double> %0, %c.real
+  %2 = fmul reassoc contract nsz <2 x double> %b.imag, %a.imag
+  %3 = fsub reassoc contract nsz <2 x double> %1, %2
+  %4 = fmul reassoc contract nsz <2 x double> %b.imag, %a.real
+  %5 = fsub reassoc contract nsz <2 x double> %4, %c.imag
+  %6 = fmul reassoc contract nsz <2 x double> %b.real, %a.imag
+  %7 = fadd reassoc contract nsz <2 x double> %5, %6
+  %interleaved.vec = shufflevector <2 x double> %3, <2 x double> %7, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %interleaved.vec
+}
