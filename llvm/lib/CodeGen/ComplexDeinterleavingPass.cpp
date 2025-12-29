@@ -2426,7 +2426,15 @@ ComplexDeinterleavingGraph::identifySplat(ComplexValues &Vals) {
     if (!VTy->isScalableTy() && VTy->getElementCount().getKnownMinValue() == 1)
       return false;
 
-    return all_equal(Mask) && Mask[0] == 0;
+    // All defined lanes must be the same. Undefined lanes are allowed.
+    int SplatIdx = PoisonMaskElem;
+    return all_of(Mask, [&](int M) {
+      if (M == PoisonMaskElem)
+        return true;
+      if (SplatIdx == PoisonMaskElem)
+        SplatIdx = M;
+      return M == SplatIdx;
+    });
   };
 
   // The splats must meet the following requirements:
