@@ -27,22 +27,15 @@ entry:
   ret <4 x float> %interleaved.vec
 }
 
-; Expected to not transform
+; Expected to transform
 define <4 x float> @simple_mul_no_contract(<4 x float> %a, <4 x float> %b) {
 ; CHECK-LABEL: simple_mul_no_contract:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    mov d2, v0.d[1]
-; CHECK-NEXT:    mov d3, v1.d[1]
-; CHECK-NEXT:    zip1 v4.2s, v0.2s, v2.2s
-; CHECK-NEXT:    zip2 v0.2s, v0.2s, v2.2s
-; CHECK-NEXT:    zip1 v2.2s, v1.2s, v3.2s
-; CHECK-NEXT:    zip2 v1.2s, v1.2s, v3.2s
-; CHECK-NEXT:    fmul v3.2s, v1.2s, v4.2s
-; CHECK-NEXT:    fmul v4.2s, v2.2s, v4.2s
-; CHECK-NEXT:    fmul v1.2s, v0.2s, v1.2s
-; CHECK-NEXT:    fmla v3.2s, v0.2s, v2.2s
-; CHECK-NEXT:    fsub v0.2s, v4.2s, v1.2s
-; CHECK-NEXT:    zip1 v0.4s, v0.4s, v3.4s
+; CHECK-NEXT:    movi v2.4s, #128, lsl #24
+; CHECK-NEXT:    movi v3.4s, #128, lsl #24
+; CHECK-NEXT:    fcmla v3.4s, v1.4s, v0.4s, #0
+; CHECK-NEXT:    fcmla v2.4s, v1.4s, v0.4s, #90
+; CHECK-NEXT:    fadd v0.4s, v3.4s, v2.4s
 ; CHECK-NEXT:    ret
 entry:
   %strided.vec = shufflevector <4 x float> %a, <4 x float> poison, <2 x i32> <i32 0, i32 2>
@@ -57,6 +50,36 @@ entry:
   %5 = fsub <2 x float> %3, %4
   %interleaved.vec = shufflevector <2 x float> %5, <2 x float> %2, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
   ret <4 x float> %interleaved.vec
+}
+
+; Expected to transform
+define <4 x float> @simple_mul_add_no_contract(<4 x float> %a, <4 x float> %b, <4 x float> %c) {
+; CHECK-LABEL: simple_mul_add_no_contract:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    movi v3.4s, #128, lsl #24
+; CHECK-NEXT:    movi v4.4s, #128, lsl #24
+; CHECK-NEXT:    fcmla v4.4s, v0.4s, v1.4s, #0
+; CHECK-NEXT:    fcmla v3.4s, v0.4s, v1.4s, #90
+; CHECK-NEXT:    fadd v0.4s, v4.4s, v3.4s
+; CHECK-NEXT:    fadd v0.4s, v0.4s, v2.4s
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x float> %a, <4 x float> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x float> %a, <4 x float> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <4 x float> %b, <4 x float> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x float> %b, <4 x float> poison, <2 x i32> <i32 1, i32 3>
+  %cr = shufflevector <4 x float> %c, <4 x float> poison, <2 x i32> <i32 0, i32 2>
+  %ci = shufflevector <4 x float> %c, <4 x float> poison, <2 x i32> <i32 1, i32 3>
+  %m0 = fmul <2 x float> %ar, %br
+  %m1 = fmul <2 x float> %ai, %bi
+  %m2 = fmul <2 x float> %ar, %bi
+  %m3 = fmul <2 x float> %ai, %br
+  %r0 = fsub <2 x float> %m0, %m1
+  %r = fadd <2 x float> %r0, %cr
+  %i0 = fadd <2 x float> %m2, %m3
+  %i = fadd <2 x float> %i0, %ci
+  %s = shufflevector <2 x float> %r, <2 x float> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x float> %s
 }
 
 ; Expected to transform
