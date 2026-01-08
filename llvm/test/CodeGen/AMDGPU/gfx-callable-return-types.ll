@@ -3453,23 +3453,28 @@ define amdgpu_gfx void @call_72xi32() #1 {
 ; GFX11-NEXT:    scratch_store_b128 off, v[7:10], s35
 ; GFX11-NEXT:    scratch_store_b128 off, v[3:6], s36
 ; GFX11-NEXT:    s_add_i32 s2, s32, 16
-; GFX11-NEXT:    v_dual_mov_b32 v2, v56 :: v_dual_mov_b32 v3, v57
-; GFX11-NEXT:    v_dual_mov_b32 v4, v58 :: v_dual_mov_b32 v5, v59
-; GFX11-NEXT:    v_dual_mov_b32 v6, v60 :: v_dual_mov_b32 v7, v61
-; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    v_dual_mov_b32 v8, v62 :: v_dual_mov_b32 v29, v19
-; GFX11-NEXT:    v_dual_mov_b32 v36, v26 :: v_dual_mov_b32 v31, v21
-; GFX11-NEXT:    v_mov_b32_e32 v30, v20
-; GFX11-NEXT:    scratch_store_b128 off, v[36:39], s2
-; GFX11-NEXT:    s_clause 0x4 ; 80-byte Folded Reload
-; GFX11-NEXT:    scratch_load_b128 v[9:12], off, s33 offset:1728
-; GFX11-NEXT:    scratch_load_b128 v[13:16], off, s33 offset:1584
-; GFX11-NEXT:    scratch_load_b128 v[17:20], off, s33 offset:1568
-; GFX11-NEXT:    scratch_load_b128 v[21:24], off, s33 offset:1552
-; GFX11-NEXT:    scratch_load_b128 v[25:28], off, s33 offset:1536
+; GFX11-NEXT:    v_mov_b32_e32 v29, v43
+; GFX11-NEXT:    scratch_store_b128 off, v[50:53], s2
+; GFX11-NEXT:    s_clause 0x3 ; 60-byte Folded Reload
+; GFX11-NEXT:    scratch_load_b96 v[0:2], off, s33 offset:1588
+; GFX11-NEXT:    scratch_load_b128 v[5:8], off, s33 offset:1536
+; GFX11-NEXT:    scratch_load_b128 v[9:12], off, s33 offset:1568
+; GFX11-NEXT:    scratch_load_b128 v[13:16], off, s33 offset:1552
 ; GFX11-NEXT:    s_add_i32 s2, s33, 0x400
-; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX11-NEXT:    v_mov_b32_e32 v0, s2
+; GFX11-NEXT:    v_dual_mov_b32 v30, v44 :: v_dual_mov_b32 v31, v45
+; GFX11-NEXT:    s_waitcnt vmcnt(6)
+; GFX11-NEXT:    v_dual_mov_b32 v17, v20 :: v_dual_mov_b32 v18, v21
+; GFX11-NEXT:    s_waitcnt vmcnt(5)
+; GFX11-NEXT:    v_dual_mov_b32 v20, v23 :: v_dual_mov_b32 v21, v58
+; GFX11-NEXT:    s_waitcnt vmcnt(4)
+; GFX11-NEXT:    v_dual_mov_b32 v24, v61 :: v_dual_mov_b32 v25, v54
+; GFX11-NEXT:    v_dual_mov_b32 v19, v22 :: v_dual_mov_b32 v22, v59
+; GFX11-NEXT:    v_dual_mov_b32 v23, v60 :: v_dual_mov_b32 v26, v55
+; GFX11-NEXT:    v_dual_mov_b32 v27, v56 :: v_dual_mov_b32 v28, v57
+; GFX11-NEXT:    s_waitcnt vmcnt(3)
+; GFX11-NEXT:    v_dual_mov_b32 v4, v2 :: v_dual_mov_b32 v3, v1
+; GFX11-NEXT:    v_mov_b32_e32 v2, v0
+; GFX11-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, 42
 ; GFX11-NEXT:    s_swappc_b64 s[30:31], s[0:1]
 ; GFX11-NEXT:    s_clause 0xe ; 60-byte Folded Reload
 ; GFX11-NEXT:    scratch_load_b32 v62, off, s33
