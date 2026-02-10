@@ -3247,7 +3247,10 @@ public:
 
   /// Determine whether a handler of type \p HandlerType matches an exception
   /// object of type \p ExceptionType (C++ [except.handle]p3).
-  bool handlerCanCatch(QualType HandlerType, QualType ExceptionType);
+  /// If \p RuntimeBehavior is true, considers pointers catchable by non-const
+  /// references, which matches the runtime behavior.
+  bool handlerCanCatch(QualType HandlerType, QualType ExceptionType,
+                       bool RuntimeBehavior = false);
 
   /// Retrieves the default calling convention for the current context.
   ///
