@@ -124,6 +124,11 @@ template <> inline std::string printArg<FixedPoint>(CodePtr &OpPC) {
   return Result;
 }
 
+template <> inline std::string printArg<QualType>(CodePtr &OpPC) {
+  auto QT = reinterpret_cast<const void *>(OpPC.read<uintptr_t>());
+  return QualType::getFromOpaquePtr(QT).getAsString();
+}
+
 static bool isJumpOpcode(Opcode Op) {
   return Op == OP_Jmp || Op == OP_Jf || Op == OP_Jt;
 }
