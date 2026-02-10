@@ -13,6 +13,7 @@
 #ifndef LLVM_CLANG_AST_INTERP_TYPE_H
 #define LLVM_CLANG_AST_INTERP_TYPE_H
 
+#include "clang/AST/TypeBase.h"
 #include "llvm/Support/raw_ostream.h"
 #include <climits>
 #include <cstddef>
@@ -103,6 +104,8 @@ public:
   bool operator!=(OptPrimType OPT) const { return V != OPT.V; }
 };
 static_assert(sizeof(OptPrimType) == sizeof(PrimType));
+
+inline QualType getSwappedBytes(QualType T) { return T; }
 
 enum class CastKind : uint8_t {
   Reinterpret,
