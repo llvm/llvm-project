@@ -9,6 +9,7 @@
 #include "Compiler.h"
 #include "../ExprConstShared.h"
 #include "ByteCodeEmitter.h"
+#include "CleanupScope.h"
 #include "Context.h"
 #include "FixedPoint.h"
 #include "Floating.h"
@@ -74,17 +75,29 @@ private:
   const ScopeKind VarScope;
 };
 
-/// Scope chain managing the variable lifetimes.
-template <class Emitter> class VariableScope {
+[[maybe_unused]] static bool blockEndsInReturn(const Stmt *S) {
+  if (isa<ReturnStmt>(S))
+    return true;
+
+  if (const auto *CS = dyn_cast<CompoundStmt>(S); CS && !CS->body_empty())
+    return isa<ReturnStmt>(CS->body_back());
+
+  return false;
+}
+
+/// Scope chain managing the variable lifetimes. Also an entry on the cleanup
+/// stack: leaving the scope early (return, break, unwinding) destroys its
+/// locals.
+template <class Emitter> class VariableScope : public CleanupScope<Emitter> {
 public:
   VariableScope(Compiler<Emitter> *Ctx, ScopeKind Kind = ScopeKind::Block)
-      : Ctx(Ctx), Parent(Ctx->VarScope), Kind(Kind) {
-    if (Parent)
-      this->LocalsAlwaysEnabled = Parent->LocalsAlwaysEnabled;
+      : CleanupScope<Emitter>(Ctx), ParentScope(Ctx->VarScope), Kind(Kind) {
+    if (ParentScope)
+      this->LocalsAlwaysEnabled = ParentScope->LocalsAlwaysEnabled;
     Ctx->VarScope = this;
   }
 
-  virtual ~VariableScope() { Ctx->VarScope = this->Parent; }
+  ~VariableScope() override { this->Ctx->VarScope = this->ParentScope; }
 
   virtual void addLocal(Scope::Local Local) {
     llvm_unreachable("Shouldn't be called");
@@ -100,11 +113,11 @@ public:
       }
       // If we reached the root scope and we're looking for a Block scope,
       // attach it to the root instead of the current scope.
-      if (!P->Parent && Kind == ScopeKind::Block) {
+      if (!P->ParentScope && Kind == ScopeKind::Block) {
         P->addLocal(Local);
         return;
       }
-      P = P->Parent;
+      P = P->ParentScope;
       if (!P)
         break;
     }
@@ -115,8 +128,13 @@ public:
 
   virtual bool emitDestructors(const Expr *E = nullptr) { return true; }
   virtual bool destroyLocals(const Expr *E = nullptr) { return true; }
-  VariableScope *getParent() const { return Parent; }
+  bool emitEHCleanup() override { return true; }
+  bool emitNormalCleanup() override { return true; }
+  bool needsEHCleanup() const override { return false; }
+
+  VariableScope *getParentScope() const { return ParentScope; }
   ScopeKind getKind() const { return Kind; }
+  bool is(ScopeKind K) const { return Kind == K; }
 
   /// Whether locals added to this scope are enabled by default.
   /// This is almost always true, except for the two branches
@@ -124,10 +142,8 @@ public:
   bool LocalsAlwaysEnabled = true;
 
 protected:
-  /// Compiler instance.
-  Compiler<Emitter> *Ctx;
-  /// Link to the parent scope.
-  VariableScope *Parent;
+  /// Link to the parent variable scope.
+  VariableScope *ParentScope;
   ScopeKind Kind;
 };
 
@@ -162,6 +178,21 @@ public:
     return Success;
   }
 
+  // Side exits (return, break, unwinding) destroy the locals, but don't mark
+  // the scope destroyed: its normal end still needs its own Destroy.
+  bool emitEHCleanup() override { return emitExitDestroy(); }
+  bool emitNormalCleanup() override { return emitExitDestroy(); }
+  bool needsEHCleanup() const override { return NeedsCleanup; }
+
+  bool emitExitDestroy() {
+    if (!Idx)
+      return true;
+
+    bool Success = this->emitDestructors();
+    this->Ctx->emitDestroy(*Idx, SourceInfo{});
+    return Success;
+  }
+
   void addLocal(Scope::Local Local) override {
     if (!Idx) {
       Idx = static_cast<unsigned>(this->Ctx->Descriptors.size());
@@ -170,6 +201,7 @@ public:
 
     Local.EnabledByDefault = this->LocalsAlwaysEnabled;
     this->Ctx->Descriptors[*Idx].emplace_back(Local);
+    NeedsCleanup |= !Local.Desc->hasTrivialDtor();
   }
 
   bool emitDestructors(const Expr *E = nullptr) override {
@@ -177,10 +209,14 @@ public:
       return true;
 
     // Emit destructor calls for local variables of record
-    // type with a destructor.
-    for (Scope::Local &Local : llvm::reverse(this->Ctx->Descriptors[*Idx])) {
+    // type with a destructor. If one throws, unwinding destroys only the
+    // locals before it; see DestroyedFrom.
+    const auto &Locals = this->Ctx->Descriptors[*Idx];
+    for (unsigned I = DestroyedFrom.value_or(Locals.size()); I-- > 0;) {
+      const Scope::Local &Local = Locals[I];
       if (Local.Desc->hasTrivialDtor())
         continue;
+      llvm::SaveAndRestore<UnsignedOrNone> SR(DestroyedFrom, I);
 
       if (!Local.EnabledByDefault) {
         uint32_t EndLabel = this->Ctx->getLabel();
@@ -227,7 +263,11 @@ public:
 
   /// Index of the scope in the chain.
   UnsignedOrNone Idx = std::nullopt;
+  /// While emitting the destructor of local I: I, i.e. locals I and later are
+  /// destroyed (or being destroyed).
+  UnsignedOrNone DestroyedFrom = std::nullopt;
   bool ExplicitlyDestroyed = false;
+  bool NeedsCleanup = false;
 };
 
 template <class Emitter> class ArrayIndexScope final {
@@ -2360,6 +2400,25 @@ bool Compiler<Emitter>::VisitArraySubscriptExpr(const ArraySubscriptExpr *E) {
   return this->emitLoadPop(*T, E);
 }
 
+/// If a later initializer of \p QT may throw after an earlier subobject was
+/// constructed, save the pointer to the object (on top of the stack) in a local
+/// and open a SubobjectCleanupScope using it.
+template <class Emitter>
+bool Compiler<Emitter>::emitSubobjectCleanupScope(
+    std::optional<SubobjectCleanupScope<Emitter>> &SCS, QualType QT,
+    unsigned NumInits, const Expr *E) {
+  if (!Ctx.ExceptionsEnabled || NumInits < 2 ||
+      QT.isDestructedType() != QualType::DK_cxx_destructor)
+    return true;
+
+  unsigned PtrOffset =
+      this->allocateLocalPrimitive(E, PT_Ptr, /*IsConst=*/false);
+  if (!this->emitDupPtr(E) || !this->emitSetLocal(PT_Ptr, PtrOffset, E))
+    return false;
+  SCS.emplace(this, PtrOffset);
+  return true;
+}
+
 template <class Emitter>
 bool Compiler<Emitter>::visitInitList(ArrayRef<const Expr *> Inits,
                                       const Expr *ArrayFiller, const Expr *E) {
@@ -2488,6 +2547,10 @@ bool Compiler<Emitter>::visitInitList(ArrayRef<const Expr *> Inits,
     }
 
     assert(!R->isUnion());
+    std::optional<SubobjectCleanupScope<Emitter>> SubobjectScope;
+    if (!emitSubobjectCleanupScope(SubobjectScope, QT, Inits.size(), E))
+      return false;
+
     for (unsigned BI = 0; BI != R->getNumBases(); ++BI) {
       const Expr *Init = Inits[BI];
       const Record::Base *B = R->getBase(BI);
@@ -2497,6 +2560,8 @@ bool Compiler<Emitter>::visitInitList(ArrayRef<const Expr *> Inits,
         return false;
       if (!this->visitInitializerPop(Init))
         return false;
+      if (SubobjectScope)
+        SubobjectScope->addBase(B->Offset, B->Desc);
     }
 
     unsigned FieldIndex = 0;
@@ -2521,6 +2586,8 @@ bool Compiler<Emitter>::visitInitList(ArrayRef<const Expr *> Inits,
           return false;
       } else if (!initCompositeField(FieldToInit, Init)) {
         return false;
+      } else if (SubobjectScope) {
+        SubobjectScope->addField(FieldToInit->Offset, FieldToInit->Desc);
       }
 
       ++FI;
@@ -2546,6 +2613,17 @@ bool Compiler<Emitter>::visitInitList(ArrayRef<const Expr *> Inits,
       return this->delegate(Inits[0]);
 
     OptPrimType InitT = classify(CAT->getElementType());
+
+    bool HasFiller = ArrayFiller && !isa<NoInitExpr>(ArrayFiller);
+    std::optional<SubobjectCleanupScope<Emitter>> SubobjectScope;
+    if (!emitSubobjectCleanupScope(SubobjectScope, QT, Inits.size() + HasFiller,
+                                   E))
+      return false;
+    const Descriptor *ElemDesc =
+        SubobjectScope
+            ? P.createDescriptor(E, CAT->getElementType().getTypePtr())
+            : nullptr;
+
     unsigned ElementIndex = 0;
     for (const Expr *Init : Inits) {
       if (const auto *EmbedS =
@@ -2575,16 +2653,20 @@ bool Compiler<Emitter>::visitInitList(ArrayRef<const Expr *> Inits,
       } else {
         if (!this->visitArrayElemInit(ElementIndex, Init, InitT))
           return false;
+        if (SubobjectScope)
+          SubobjectScope->addElem(ElementIndex, ElemDesc);
         ++ElementIndex;
       }
     }
 
     // Expand the filler expression.
     // FIXME: This should go away.
-    if (ArrayFiller && !isa<NoInitExpr>(ArrayFiller)) {
+    if (HasFiller) {
       for (; ElementIndex != NumElems; ++ElementIndex) {
         if (!this->visitArrayElemInit(ElementIndex, ArrayFiller, InitT))
           return false;
+        if (SubobjectScope)
+          SubobjectScope->addElem(ElementIndex, ElemDesc);
       }
     }
 
@@ -3109,20 +3191,21 @@ bool Compiler<Emitter>::VisitArrayInitLoopExpr(const ArrayInitLoopExpr *E) {
 template <class Emitter>
 bool Compiler<Emitter>::VisitOpaqueValueExpr(const OpaqueValueExpr *E) {
   const Expr *SourceExpr = E->getSourceExpr();
-  if (!SourceExpr)
-    return false;
 
   if (Initializing) {
     assert(!DiscardResult);
     return this->visitInitializer(SourceExpr);
   }
 
-  PrimType SubExprT = classify(SourceExpr).value_or(PT_Ptr);
   if (auto It = OpaqueExprs.find(E); It != OpaqueExprs.end()) {
     if (DiscardResult)
       return true;
+    PrimType SubExprT = classify(It->first).value_or(PT_Ptr);
     return this->emitGetLocal(SubExprT, It->second, E);
   }
+
+  if (!SourceExpr)
+    return false;
 
   if (!this->visit(SourceExpr))
     return false;
@@ -3130,6 +3213,7 @@ bool Compiler<Emitter>::VisitOpaqueValueExpr(const OpaqueValueExpr *E) {
   // At this point we either have the evaluated source expression or a pointer
   // to an object on the stack. We want to create a local variable that stores
   // this value.
+  PrimType SubExprT = classify(SourceExpr).value_or(PT_Ptr);
   unsigned LocalIndex = allocateLocalPrimitive(E, SubExprT, /*IsConst=*/true);
   if (!this->emitSetLocal(SubExprT, LocalIndex, E))
     return false;
@@ -3844,10 +3928,274 @@ bool Compiler<Emitter>::VisitPredefinedExpr(const PredefinedExpr *E) {
 
 template <class Emitter>
 bool Compiler<Emitter>::VisitCXXThrowExpr(const CXXThrowExpr *E) {
-  if (E->getSubExpr() && !this->discard(E->getSubExpr()))
+  if (this->InStmtExpr)
+    return this->emitUnsupported(E);
+
+  // We do allow this in EvalEmitter (but not CXXTryStmt), so we can later
+  // diagnose thrown exceptions as uncaught.
+
+  const Expr *SubExpr = E->getSubExpr();
+  if (!Ctx.ExceptionsEnabled) {
+    if (SubExpr && !this->discard(SubExpr))
+      return false;
+    return this->emitInvalid(E);
+  }
+
+  // "throw;", rethrow the current exception.
+  if (!SubExpr) {
+    // Mark first, so the handlers exited below don't destroy the
+    // exception being rethrown.
+    if (!this->emitMarkRethrown(E))
+      return false;
+
+    if (!this->emitUnwindScopes(E))
+      return false;
+    if (!this->emitRethrow(E))
+      return false;
+    return this->emitDispatch(E);
+  }
+
+  QualType ExceptionType = SubExpr->getType();
+  OptPrimType ExceptionT = classify(SubExpr);
+  const Descriptor *Desc;
+  if (ExceptionT)
+    Desc = P.createDescriptor(SubExpr, *ExceptionT);
+  else
+    Desc = P.createDescriptor(SubExpr, ExceptionType.getTypePtr(),
+                              /*IsConst=*/false);
+
+  if (!this->emitAllocException(Desc, E))
     return false;
 
-  return this->emitInvalid(E);
+  if (ExceptionT) {
+    if (!this->visit(SubExpr))
+      return false;
+    if (!this->emitInit(*ExceptionT, E))
+      return false;
+  } else {
+    if (!this->visitInitializer(SubExpr))
+      return false;
+  }
+
+  // Save the new exception as the exception object.
+  if (!this->emitSaveException(ExceptionType, E))
+    return false;
+
+  if (!this->emitUnwindScopes(E))
+    return false;
+
+  // Throw the exception object we just created.
+  if (!this->emitThrow(E))
+    return false;
+  return this->emitDispatch(E);
+}
+
+template <class Emitter>
+bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
+                                          uint32_t LandingPad,
+                                          bool IsFunctionTryBlock) {
+
+  // Jump after handlers if nothing was thrown.
+  uint32_t EndLabel = this->getLabel();
+  this->jump(EndLabel, S);
+
+  // The landing pad: exceptions from the try block arrive here and go to the
+  // first matching handler, e.g.
+  //   LandingPad:
+  //     MatchException int
+  //     Jt Handler0
+  //     MatchException float
+  //     Jt Handler1
+  //     <no match: unwind to the enclosing try block or leave the function>
+  this->emitLabel(LandingPad);
+  unsigned NumHandlers = S->getNumHandlers();
+  SmallVector<uint32_t, 4> HandlerLabels;
+  HandlerLabels.reserve(NumHandlers);
+  for (unsigned I = 0; I != NumHandlers; ++I) {
+    HandlerLabels.push_back(this->getLabel());
+    if (!this->emitMatchException(S->getHandler(I)->getCaughtType(), S))
+      return false;
+    if (!this->jumpTrue(HandlerLabels.back(), S))
+      return false;
+  }
+
+  // No handler matched: destroy the scopes between the try statement and the
+  // enclosing try block (or the function), then dispatch further:
+  //   S outer;
+  //   try {
+  //     throw 1;
+  //   } catch (float) {
+  //   }  // Destroys outer.
+  // After catch (...), every exception has a handler.
+  if (!S->getHandler(NumHandlers - 1)->getCaughtType().isNull()) {
+    if (!this->emitUnwindScopes(S))
+      return false;
+    if (!this->emitDispatch(S))
+      return false;
+  }
+
+  // Emit all handlers.
+  for (unsigned I = 0; I != NumHandlers; ++I) {
+    LocalScope<Emitter> CS(this);
+
+    const CXXCatchStmt *Handler = S->getHandler(I);
+    const Stmt *HandlerBlock = Handler->getHandlerBlock();
+    const VarDecl *ExceptionDecl = Handler->getExceptionDecl();
+    QualType CatchType = Handler->getCaughtType();
+
+    this->emitLabel(HandlerLabels[I]);
+
+    // The handler statement has no type; the pointee's static type isn't known
+    // for catch (...), but only the compiler reads this local.
+    unsigned ExceptionPtrOffset = this->allocateLocalPrimitive(
+        Handler, PT_Ptr, /*IsConst=*/false, /*IsVolatile=*/false,
+        ScopeKind::Block, Ctx.getASTContext().VoidPtrTy.getTypePtr());
+    bool ExceptionDtorMayThrow =
+        CatchType.isNull() || CatchType.getNonReferenceType()->isRecordType();
+    // Leaving the catch handler scope needs to destroy the exception object.
+    ExceptionObjectCleanup<Emitter> ExceptionCleanup(this, ExceptionPtrOffset,
+                                                     ExceptionDtorMayThrow);
+    LocalScope<Emitter> CatchScope(this, ScopeKind::Catch);
+
+    if (!this->emitGetPtrExceptionValue(Handler))
+      return false;
+    if (!this->emitSetLocal(PT_Ptr, ExceptionPtrOffset, Handler))
+      return false;
+
+    if (ExceptionDecl) {
+      if (OptPrimType T = classify(CatchType)) {
+        unsigned LocalOffset = allocateLocalPrimitive(
+            ExceptionDecl, *T, CatchType.isConstQualified());
+        QualType Pointee = CatchType->getPointeeType();
+        bool BindsConvertedPointer =
+            CatchType->isReferenceType() &&
+            (Pointee->isPointerType() || Pointee->isMemberPointerType());
+
+        if (BindsConvertedPointer) {
+          // A T& handler, T a pointer, binds to the converted pointer, not to
+          // the exception object ([except.handle]p3). Like GCC and Clang, also
+          // for non-const T; see canCatch():
+          //   throw &d;
+          //   catch (B *&bp)  // bp refers to a B* copy of the D*.
+          PrimType PointeeT = classifyPrim(Pointee);
+          unsigned TmpOffset = allocateLocalPrimitive(
+              Handler, PointeeT, /*IsConst=*/true, /*IsVolatile=*/false,
+              ScopeKind::Block, Pointee.getTypePtr());
+          if (!this->emitGetExceptionValue(PointeeT, S))
+            return false;
+          if (!this->emitSetLocal(PointeeT, TmpOffset, S))
+            return false;
+          if (!this->emitGetPtrLocal(TmpOffset, S))
+            return false;
+        } else if (CatchType->isReferenceType()) {
+          if (!this->emitGetPtrExceptionValue(S))
+            return false;
+        } else {
+          if (!this->emitGetExceptionValue(*T, S))
+            return false;
+        }
+        if (!this->emitSetLocal(*T, LocalOffset, S))
+          return false;
+      } else {
+        UnsignedOrNone LocalOffset =
+            allocateLocal(ExceptionDecl, CatchType, ScopeKind::Catch);
+        if (!LocalOffset)
+          return false;
+        if (!this->emitGetPtrLocal(*LocalOffset, Handler))
+          return false;
+
+        // Copy the exception object to the local variable, either via copy ctor
+        // or memcpy.
+        if (const Expr *Init = ExceptionDecl->getInit()) {
+          assert(OpaqueValueExpr::findInCopyConstruct(Init));
+          OpaqueExprs.insert(
+              {OpaqueValueExpr::findInCopyConstruct(Init), ExceptionPtrOffset});
+
+          // The handler isn't active yet: an exception escaping the copy
+          // terminates ([except.terminate]p1).
+          TerminateScope<Emitter> TS(this);
+          if (!this->visitInitializerPop(Init))
+            return false;
+        } else {
+          if (!this->emitGetPtrExceptionValue(Handler))
+            return false;
+          if (!this->emitMemcpy(Handler))
+            return false;
+          if (!this->emitPopPtr(Handler))
+            return false;
+        }
+      }
+    } else {
+      // This is a catch-all handler.
+    }
+
+    if (!this->emitBeginCatch(Handler))
+      return false;
+    if (!this->visitStmt(HandlerBlock))
+      return false;
+
+    // function-try-blocks in constructors and destructors implicitly rethrow at
+    // the end of their catch handlers.
+    if (IsFunctionTryBlock && !this->emitMarkRethrown(Handler))
+      return false;
+
+    // Call destructors of the exception object and locals.
+    if (!CatchScope.destroyLocals())
+      return false;
+    if (!ExceptionCleanup.emitDestroy())
+      return false;
+
+    if (!CS.destroyLocals())
+      return false;
+
+    if (IsFunctionTryBlock) {
+      if (!this->emitRethrow(S))
+        return false;
+      if (!this->emitDispatch(S))
+        return false;
+      continue;
+    }
+
+    if (blockEndsInReturn(HandlerBlock))
+      continue;
+
+    // Jump over remaining handlers right to the end.
+    this->jump(EndLabel, S);
+  }
+
+  this->fallthrough(EndLabel);
+  this->emitLabel(EndLabel);
+
+  return true;
+}
+
+template <class Emitter>
+bool Compiler<Emitter>::visitCXXTryStmt(const CXXTryStmt *S) {
+  if constexpr (std::is_same_v<Emitter, EvalEmitter>)
+    return false;
+
+  if (!Ctx.ExceptionsEnabled) {
+    // Ignore all handlers.
+    return this->visitStmt(S->getTryBlock());
+  }
+
+  if (this->InStmtExpr)
+    return this->emitUnsupported(S);
+
+  // Code inside the try block dispatches exceptions to the landing pad; see
+  // currentLandingPad().
+  uint32_t LandingPad = this->getLabel();
+  {
+    TryBoundary<Emitter> TB(this, LandingPad);
+    LocalScope<Emitter> Scope(this);
+    const auto *TryBlock = cast<CompoundStmt>(S->getTryBlock());
+    if (!this->visitStmt(TryBlock))
+      return false;
+    if (!Scope.destroyLocals())
+      return false;
+  }
+
+  return this->emitCatchHandlers(S, LandingPad);
 }
 
 template <class Emitter>
@@ -4014,19 +4362,23 @@ bool Compiler<Emitter>::VisitCXXConstructExpr(const CXXConstructExpr *E) {
         VarArgSize +=
             align(primSize(classify(E->getArg(I)->getType()).value_or(PT_Ptr)));
       }
-      if (!this->emitCallVar(Func, VarArgSize, E))
+      if (!emitCallAndCatch(Func->canThrow(), E, [&] {
+            return this->emitCallVar(Func, VarArgSize, E);
+          }))
         return false;
     } else {
-      if (!this->emitCall(Func, 0, E)) {
-        // When discarding, we don't need the result anyway, so clean up
-        // the instance dup we did earlier in case surrounding code wants
-        // to keep evaluating.
-        if (DiscardResult)
-          (void)this->emitPopPtr(E);
+      if (!emitCallAndCatch(Func->canThrow(), E, [&] {
+            if (this->emitCall(Func, 0, E))
+              return true;
+            // When discarding, we don't need the result anyway, so clean up
+            // the instance dup we did earlier in case surrounding code wants
+            // to keep evaluating.
+            if (DiscardResult)
+              (void)this->emitPopPtr(E);
+            return false;
+          }))
         return false;
-      }
     }
-
     if (DiscardResult)
       return this->emitPopPtr(E);
     return true;
@@ -4049,7 +4401,7 @@ bool Compiler<Emitter>::VisitCXXConstructExpr(const CXXConstructExpr *E) {
             return false;
         }
 
-        return this->emitCall(Func, 0, E);
+        return this->call(Func, E);
       }
 
       const ConstantArrayType *CAT =
@@ -4274,7 +4626,7 @@ bool Compiler<Emitter>::VisitCXXInheritedCtorInitExpr(
     ++ParamIndex;
   }
 
-  return this->emitCall(F, 0, E);
+  return this->call(F, E);
 }
 
 // FIXME: This function has become rather unwieldy, especially
@@ -4342,6 +4694,17 @@ bool Compiler<Emitter>::VisitCXXNewExpr(const CXXNewExpr *E) {
     }
   }
 
+  // A throwing initializer must free the allocation.
+  std::optional<NewAllocCleanup<Emitter>> AllocCleanup;
+  auto pushAllocCleanup = [&]() -> bool {
+    unsigned PtrOffset =
+        this->allocateLocalPrimitive(E, PT_Ptr, /*IsConst=*/false);
+    if (!this->emitDupPtr(E) || !this->emitSetLocal(PT_Ptr, PtrOffset, E))
+      return false;
+    AllocCleanup.emplace(this, PtrOffset, E->isArray());
+    return true;
+  };
+
   if (E->isArray()) {
     std::optional<const Expr *> ArraySizeExpr = E->getArraySize();
     if (!ArraySizeExpr)
@@ -4384,6 +4747,8 @@ bool Compiler<Emitter>::VisitCXXNewExpr(const CXXNewExpr *E) {
         if (!this->emitAllocCN(SizeT, Desc, IsNoThrow, E))
           return false;
       }
+      if (Ctx.ExceptionsEnabled && Init && !pushAllocCleanup())
+        return false;
     }
 
     if (Init) {
@@ -4450,6 +4815,13 @@ bool Compiler<Emitter>::VisitCXXNewExpr(const CXXNewExpr *E) {
         if (!this->emitSetLocal(SizeT, Iter, E))
           return false;
 
+        // A throwing element initializer must destroy the elements before it,
+        // including the statically initialized ones.
+        std::optional<ArrayElemsCleanup<Emitter>> ElemsCleanup;
+        if (AllocCleanup && Desc && !Desc->hasTrivialDtor())
+          ElemsCleanup.emplace(this, E, AllocCleanup->getPtrOffset(), Iter,
+                               SizeT, Desc);
+
         this->fallthrough(StartLabel);
         this->emitLabel(StartLabel);
         // Condition. Iter < ArrayLen?
@@ -4501,7 +4873,7 @@ bool Compiler<Emitter>::VisitCXXNewExpr(const CXXNewExpr *E) {
             return false;
         } else {
           assert(CtorFunc);
-          if (!this->emitCall(CtorFunc, 0, E))
+          if (!this->call(CtorFunc, E))
             return false;
         }
 
@@ -4529,6 +4901,8 @@ bool Compiler<Emitter>::VisitCXXNewExpr(const CXXNewExpr *E) {
       // Allocate just one element.
       if (!this->emitAlloc(Desc, E))
         return false;
+      if (Ctx.ExceptionsEnabled && Init && !pushAllocCleanup())
+        return false;
     }
 
     if (Init) {
@@ -4552,6 +4926,25 @@ bool Compiler<Emitter>::VisitCXXNewExpr(const CXXNewExpr *E) {
   return true;
 }
 
+/// Whether destroying the object(s) deleted by \p E may throw. Overriders of a
+/// non-throwing virtual destructor must be non-throwing too, so the static
+/// type suffices.
+static bool deleteMayThrow(const CXXDeleteExpr *E) {
+  const CXXRecordDecl *RD =
+      E->getDestroyedType()->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition())
+    return false;
+
+  const CXXDestructorDecl *Dtor = RD->getDestructor();
+  if (!Dtor || Dtor->isTrivial())
+    return false;
+
+  const auto *FPT = Dtor->getType()->castAs<FunctionProtoType>();
+  if (isUnresolvedExceptionSpec(FPT->getExceptionSpecType()))
+    return true;
+  return FPT->canThrow() != CT_Cannot;
+}
+
 template <class Emitter>
 bool Compiler<Emitter>::VisitCXXDeleteExpr(const CXXDeleteExpr *E) {
   if (E->containsErrors())
@@ -4565,7 +4958,12 @@ bool Compiler<Emitter>::VisitCXXDeleteExpr(const CXXDeleteExpr *E) {
   if (!this->visit(E->getArgument()))
     return false;
 
-  return this->emitFree(E->isArrayForm(), E->isGlobalDelete(), E);
+  // A throwing destructor makes the delete-expression throw. Free still
+  // deallocates the memory.
+  return emitCallAndCatch(deleteMayThrow(E), E, [&] {
+    return this->emitFree(E->isArrayForm(), E->isGlobalDelete(),
+                          /*RunDtors=*/true, E);
+  });
 }
 
 template <class Emitter>
@@ -5499,14 +5897,14 @@ bool Compiler<Emitter>::emitConst(const APSInt &Value, const Expr *E) {
 }
 
 template <class Emitter>
-unsigned Compiler<Emitter>::allocateLocalPrimitive(DeclOrExpr Src, PrimType Ty,
-                                                   bool IsConst,
-                                                   bool IsVolatile,
-                                                   ScopeKind SC) {
+unsigned
+Compiler<Emitter>::allocateLocalPrimitive(DeclOrExpr Src, PrimType Ty,
+                                          bool IsConst, bool IsVolatile,
+                                          ScopeKind SC, const Type *SourceTy) {
   // FIXME: There are cases where Src.isExpr() is wrong, e.g.
   //   (int){12} in C. Consider using Expr::isTemporaryObject() instead
   //   or isa<MaterializeTemporaryExpr>().
-  Descriptor *D = P.createDescriptor(Src, Ty, nullptr, IsConst, Src.isExpr(),
+  Descriptor *D = P.createDescriptor(Src, Ty, SourceTy, IsConst, Src.isExpr(),
                                      /*IsMutable=*/false, IsVolatile);
   Scope::Local Local = this->createLocal(D, this->VariablesAreConstexprUnknown);
   if (auto *VD = Src.asValueDecl())
@@ -5570,9 +5968,9 @@ UnsignedOrNone Compiler<Emitter>::allocateTemporary(const Expr *E) {
   VariableScope<Emitter> *S = VarScope;
   assert(S);
   // Attach to topmost scope.
-  while (S->getParent())
-    S = S->getParent();
-  assert(S && !S->getParent());
+  while (S->getParentScope())
+    S = S->getParentScope();
+  assert(S && !S->getParentScope());
   S->addLocal(Local);
   return Local.Offset;
 }
@@ -6455,6 +6853,17 @@ static bool isTrivialMemoryOperation(const CXXMethodDecl *MD) {
          (MD->isTrivial() && isReadByLvalueToRvalueConversion(MD->getParent()));
 }
 
+/// Whether an indirect call may throw, from the callee's type: a pointer to a
+/// non-throwing function only points to non-throwing functions.
+static bool calleeMayThrow(const CallExpr *E) {
+  QualType T = E->getCallee()->getType();
+  if (QualType Pointee = T->getPointeeType(); !Pointee.isNull())
+    T = Pointee;
+  if (const auto *FPT = T->getAs<FunctionProtoType>())
+    return FPT->canThrow();
+  return true;
+}
+
 template <class Emitter>
 bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
   if (E->containsErrors())
@@ -6652,10 +7061,13 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
       return false;
   }
 
+  bool MayThrow = Ctx.ExceptionsEnabled;
   if (FuncDecl) {
     const Function *Func = getFunction(FuncDecl);
     if (!Func)
       return false;
+
+    MayThrow = MayThrow && Func->canThrow();
 
     // In error cases, the function may be called with fewer arguments than
     // parameters.
@@ -6683,7 +7095,10 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
       for (unsigned I = NumParams, N = E->getNumArgs(); I != N; ++I)
         VarArgSize += align(primSize(classify(E->getArg(I)).value_or(PT_Ptr)));
 
-      if (!this->emitCallVirt(Func, VarArgSize, E))
+      // Overriders of a non-throwing virtual function are non-throwing too.
+      if (!emitCallAndCatch(MayThrow, E, [&] {
+            return this->emitCallVirt(Func, VarArgSize, E);
+          }))
         return false;
     } else if (Func->isVariadic()) {
       uint32_t VarArgSize = 0;
@@ -6692,16 +7107,21 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
           (isa<CXXOperatorCallExpr>(E) && Func->hasImplicitThisPointer());
       for (unsigned I = NumParams, N = E->getNumArgs(); I != N; ++I)
         VarArgSize += align(primSize(classify(E->getArg(I)).value_or(PT_Ptr)));
-      if (!this->emitCallVar(Func, VarArgSize, E))
+
+      if (!emitCallAndCatch(MayThrow, E, [&] {
+            return this->emitCallVar(Func, VarArgSize, E);
+          }))
         return false;
     } else {
-      if (!this->emitCall(Func, 0, E))
+      if (!this->call(Func, E))
         return false;
     }
   } else {
     // Indirect call. Visit the callee, which will leave a FunctionPointer on
     // the stack. Cleanup of the returned value if necessary will be done after
     // the function call completed.
+
+    MayThrow = MayThrow && calleeMayThrow(E);
 
     // Sum the size of all args from the call expr.
     uint32_t ArgSize = 0;
@@ -6719,7 +7139,9 @@ bool Compiler<Emitter>::VisitCallExpr(const CallExpr *E) {
       if (!this->emitGetLocal(PT_Ptr, *CalleeOffset, E))
         return false;
     }
-    if (!this->emitCallPtr(ArgSize, E, E))
+
+    if (!emitCallAndCatch(MayThrow, E,
+                          [&] { return this->emitCallPtr(ArgSize, E, E); }))
       return false;
   }
 
@@ -7013,8 +7435,7 @@ bool Compiler<Emitter>::visitReturnStmt(const ReturnStmt *RS) {
       // Primitive types are simply returned.
       if (!this->visit(RE))
         return false;
-      this->emitCleanup();
-      return this->emitRet(*ReturnType, RS);
+      return this->emitCleanup() && this->emitRet(*ReturnType, RS);
     }
 
     if (RE->getType()->isVoidType()) {
@@ -7031,18 +7452,26 @@ bool Compiler<Emitter>::visitReturnStmt(const ReturnStmt *RS) {
       if (!this->visitInitializerPop(RE))
         return false;
 
-      this->emitCleanup();
-      return this->emitRetVoid(RS);
+      // The returned object is handed to the caller only once all locals
+      // are destroyed ([except.ctor]p2):
+      //   S f() {
+      //     T t;
+      //     return S{};
+      //   }
+      // ~T() throws -> ~S() runs.
+      llvm::SaveAndRestore RestoreRV(PendingReturnValue);
+      if (Ctx.ExceptionsEnabled) {
+        if (const Record *R = getRecord(RE->getType());
+            R && !R->hasTrivialDtor())
+          PendingReturnValue = R;
+      }
+
+      return this->emitCleanup() && this->emitRetVoid(RS);
     }
   }
 
   // Void return.
-  if (!this->emitCleanup())
-    return false;
-  if (DtorEpilogLabel)
-    return this->jump(*DtorEpilogLabel, RS);
-
-  return this->emitRetVoid(RS);
+  return this->emitCleanup() && this->emitRetVoid(RS);
 }
 
 template <class Emitter> bool Compiler<Emitter>::visitIfStmt(const IfStmt *IS) {
@@ -7355,12 +7784,8 @@ bool Compiler<Emitter>::visitBreakStmt(const BreakStmt *S) {
   if (!TargetLabel)
     return false;
 
-  for (VariableScope<Emitter> *C = this->VarScope; C != BreakScope;
-       C = C->getParent()) {
-    if (!C->destroyLocals())
-      return false;
-  }
-
+  if (!this->emitCleanup(BreakScope))
+    return false;
   return this->jump(*TargetLabel, S);
 }
 
@@ -7399,11 +7824,8 @@ bool Compiler<Emitter>::visitContinueStmt(const ContinueStmt *S) {
   if (!TargetLabel)
     return false;
 
-  for (VariableScope<Emitter> *C = VarScope; C != ContinueScope;
-       C = C->getParent()) {
-    if (!C->destroyLocals())
-      return false;
-  }
+  if (!this->emitCleanup(ContinueScope))
+    return false;
 
   return this->jump(*TargetLabel, S);
 }
@@ -7593,12 +8015,6 @@ bool Compiler<Emitter>::visitAttributedStmt(const AttributedStmt *S) {
   return true;
 }
 
-template <class Emitter>
-bool Compiler<Emitter>::visitCXXTryStmt(const CXXTryStmt *S) {
-  // Ignore all handlers.
-  return this->visitStmt(S->getTryBlock());
-}
-
 /// template for (auto x : {1, 2}) {}
 ///
 /// This is not a loop from an AST perspective at all since it has already
@@ -7687,15 +8103,12 @@ bool Compiler<Emitter>::emitLambdaStaticInvokerBody(const CXXMethodDecl *MD) {
       return false;
   }
 
-  if (!this->emitCall(Func, 0, LambdaCallOp))
+  if (!this->call(Func, LambdaCallOp))
     return false;
 
   this->emitCleanup();
-  if (ReturnType)
-    return this->emitRet(*ReturnType, MD);
 
-  // Nothing to do, since we emitted the RVO pointer above.
-  return this->emitRetVoid(MD);
+  return this->emitFunctionReturn(MD, ReturnType);
 }
 
 template <class Emitter>
@@ -7726,8 +8139,10 @@ static bool initNeedsOverridenLoc(const CXXCtorInitializer *Init) {
   return false;
 }
 
+/// Compile the constructor initializers and the given body statement.
 template <class Emitter>
-bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
+bool Compiler<Emitter>::compileConstructorBody(const CXXConstructorDecl *Ctor,
+                                               const Stmt *Body) {
   assert(!ReturnType);
 
   // Only start the lifetime of the instance pointer.
@@ -7774,7 +8189,7 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
     // No special case for NumFields == 0 here, so the Memcpy op
     // below also does its checks in those cases.
 
-    assert(cast<CompoundStmt>(Ctor->getBody())->body_empty());
+    assert(cast<CompoundStmt>(Body)->body_empty());
     if (!this->emitThis(Ctor))
       return false;
 
@@ -7787,6 +8202,13 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
 
   unsigned FieldInits = 0;
   InitLinkScope<Emitter> InitScope(this, InitLink::This());
+
+  // A throwing initializer must destroy the bases and members initialized
+  // before it.
+  std::optional<SubobjectCleanupScope<Emitter>> MemberCleanup;
+  if (Ctx.ExceptionsEnabled && !IsUnion && !R->hasTrivialDtor())
+    MemberCleanup.emplace(this, std::nullopt);
+
   // First, initialize virtual bases if the records has them.
   if (R->getNumVirtualBases() > 0) {
     if (!this->emitThis(Ctor))
@@ -7808,11 +8230,14 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
       if (const Type *Base = Init->getBaseClass();
           Base && Init->isBaseVirtual()) {
         const auto *BaseDecl = Base->castAsCXXRecordDecl();
-        assert(R->findVirtualBase(BaseDecl));
+        const Record::Base *VB = R->findVirtualBase(BaseDecl);
+        assert(VB);
         if (!this->emitGetPtrThisVirtBase(BaseDecl, Ctor))
           return false;
         if (!this->visitInitializerPop(Init->getInit()))
           return false;
+        if (MemberCleanup)
+          MemberCleanup->addVirtBase(VB->Desc);
       }
       if (!VirtLocalScope.destroyLocals())
         return false;
@@ -7839,6 +8264,8 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
                                     initNeedsOverridenLoc(Init));
       if (!emitFieldInitializer(F, F->Offset, InitExpr, IsUnion))
         return false;
+      if (MemberCleanup)
+        MemberCleanup->addField(F->Offset, F->Desc);
       ++FieldInits;
     } else if (const Type *Base = Init->getBaseClass()) {
       const auto *BaseDecl = Base->castAsCXXRecordDecl();
@@ -7846,17 +8273,19 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
       if (Init->isBaseVirtual()) {
         // See above.
         continue;
-      } else {
-        // Base class initializer.
-        // Get This Base and call initializer on it.
-        const Record::Base *B = R->getBase(BaseDecl);
-        assert(B);
-        if (!this->emitGetPtrThisBase(B->Offset, InitExpr))
-          return false;
       }
+
+      // Base class initializer.
+      // Get This Base and call initializer on it.
+      const Record::Base *B = R->getBase(BaseDecl);
+      assert(B);
+      if (!this->emitGetPtrThisBase(B->Offset, InitExpr))
+        return false;
 
       if (!this->visitInitializerPop(InitExpr))
         return false;
+      if (MemberCleanup)
+        MemberCleanup->addBase(B->Offset, B->Desc);
     } else if (const IndirectFieldDecl *IFD = Init->getIndirectMember()) {
       LocOverrideScope<Emitter> LOS(this, SourceInfo{},
                                     initNeedsOverridenLoc(Init));
@@ -7865,6 +8294,7 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
 
       unsigned NestedFieldOffset = 0;
       const Record::Field *NestedField = nullptr;
+      bool InUnion = false;
       for (unsigned I = 0; I != ChainSize; ++I) {
         const auto *FD = cast<FieldDecl>(IFD->chain()[I]);
         const Record *FieldRecord = this->P.getOrCreateRecord(FD->getParent());
@@ -7873,6 +8303,7 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
         NestedField = FieldRecord->getField(FD);
         assert(NestedField);
         IsUnion = IsUnion || FieldRecord->isUnion();
+        InUnion = InUnion || FieldRecord->isUnion();
 
         NestedFieldOffset += NestedField->Offset;
 
@@ -7886,6 +8317,9 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
       if (!emitFieldInitializer(NestedField, NestedFieldOffset, InitExpr,
                                 IsUnion))
         return false;
+      // Union members are never destroyed implicitly.
+      if (MemberCleanup && !InUnion)
+        MemberCleanup->addField(NestedFieldOffset, NestedField->Desc);
 
       // Mark all chain links as initialized.
       unsigned InitFieldOffset = 0;
@@ -7923,101 +8357,110 @@ bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
       return false;
   }
 
-  if (const Stmt *Body = Ctor->getBody()) {
+  std::optional<DelegatingCtorCleanup<Emitter>> DelegatingCleanup;
+  if (Ctx.ExceptionsEnabled && Ctor->isDelegatingConstructor() &&
+      !R->hasTrivialDtor())
+    DelegatingCleanup.emplace(this, R);
+
+  if (Body) {
+    const auto *CS = cast<CompoundStmt>(Body);
     // Only emit the CtorCheck op for non-empty CompoundStmt bodies.
     // For non-CompoundStmts, always assume they are non-empty and emit it.
-    if (const auto *CS = dyn_cast<CompoundStmt>(Body)) {
-      if (!CS->body_empty() && !this->emitCtorCheck(SourceInfo{}))
-        return false;
-    } else {
-      if (!this->emitCtorCheck(SourceInfo{}))
-        return false;
-    }
+    if (!CS->body_empty() && !this->emitCtorCheck(SourceInfo{}))
+      return false;
 
-    if (!visitStmt(Body))
+    if (!visitCompoundStmt(CS))
       return false;
   }
 
-  return this->emitRetVoid(SourceInfo{});
+  return true;
+}
+
+template <class Emitter>
+bool Compiler<Emitter>::compileConstructor(const CXXConstructorDecl *Ctor) {
+  if (!this->compileConstructorBody(Ctor, Ctor->getBody()))
+    return false;
+  return this->emitFunctionReturn(Ctor, ReturnType);
+}
+
+/// Compile a constructor immediately followed by try statement.
+/// The constructor initializers must be part of the try statement
+/// and the catch handlers must rethrow.
+/// For detailed comments, see VisitCXXTryStmt.
+template <class Emitter>
+bool Compiler<Emitter>::compileTryConstructor(const CXXConstructorDecl *Ctor) {
+  // There is no assert(Ctx.ExceptionsEnabled) here since we use this for
+  // constructors with direct try statement bodies even if exceptions are
+  // disabled.
+  assert(!this->InStmtExpr);
+
+  const CXXTryStmt *S = cast<CXXTryStmt>(Ctor->getBody());
+  uint32_t LandingPad = this->getLabel();
+  {
+    TryBoundary<Emitter> TB(this, LandingPad);
+    LocalScope<Emitter> Scope(this);
+    const auto *TryBlock = cast<CompoundStmt>(S->getTryBlock());
+    if (!this->compileConstructorBody(Ctor, TryBlock))
+      return false;
+    if (!Scope.destroyLocals())
+      return false;
+  }
+
+  if (Ctx.ExceptionsEnabled) {
+    if (!this->emitCatchHandlers(S, LandingPad, /*IsFunctionTryBlock=*/true))
+      return false;
+  }
+
+  return this->emitFunctionReturn(Ctor, ReturnType);
 }
 
 template <class Emitter>
 bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
+  if (!this->compileDestructorBody(Dtor, Dtor->getBody()))
+    return false;
+  return this->emitFunctionReturn(Dtor, ReturnType);
+}
+
+template <class Emitter>
+bool Compiler<Emitter>::compileDestructorBody(const CXXDestructorDecl *Dtor,
+                                              const Stmt *Body) {
   const RecordDecl *RD = Dtor->getParent();
   const Record *R = this->getRecord(RD);
   if (!R)
     return false;
 
-  if (!Dtor->isTrivial() && Dtor->getBody()) {
-    // If we return somewhere in the destructor body, we still need to destroy
-    // the members and bases.
-    uint32_t EpilogLabel = this->getLabel();
-    {
-      llvm::SaveAndRestore<OptLabelTy> SaveLabel(DtorEpilogLabel, EpilogLabel);
-      if (!this->visitStmt(Dtor->getBody()))
-        return false;
-    }
-    this->fallthrough(EpilogLabel);
-    this->emitLabel(EpilogLabel);
+  // Pushed before the body, so a return or an exception leaving the body
+  // also destroys the subobjects.
+  DtorSubobjectsCleanup<Emitter> Subobjects(this, Dtor, R);
+  if (!Dtor->isTrivial() && Body) {
+    if (!this->visitStmt(Body))
+      return false;
   }
 
-  if (!this->emitThis(Dtor))
+  return Subobjects.emitNormalCleanup();
+}
+
+template <class Emitter>
+bool Compiler<Emitter>::compileTryDestructor(const CXXDestructorDecl *Dtor) {
+  assert(Ctx.ExceptionsEnabled);
+  assert(!this->InStmtExpr);
+
+  const CXXTryStmt *S = cast<CXXTryStmt>(Dtor->getBody());
+  uint32_t LandingPad = this->getLabel();
+  {
+    TryBoundary<Emitter> TB(this, LandingPad);
+    LocalScope<Emitter> Scope(this);
+    const auto *TryBlock = cast<CompoundStmt>(S->getTryBlock());
+    if (!this->compileDestructorBody(Dtor, TryBlock))
+      return false;
+    if (!Scope.destroyLocals())
+      return false;
+  }
+
+  if (!this->emitCatchHandlers(S, LandingPad, /*IsFunctionTryBlock=*/true))
     return false;
 
-  if (!this->emitCheckDestruction(Dtor))
-    return false;
-
-  assert(R);
-  if (!R->isUnion()) {
-
-    LocOverrideScope<Emitter> LOS(this, SourceInfo{});
-    // First, destroy all fields.
-    for (const Record::Field &Field : llvm::reverse(R->fields())) {
-      const Descriptor *D = Field.Desc;
-      if (D->hasTrivialDtor())
-        continue;
-      if (!this->emitGetPtrField(Field.Offset, SourceInfo{}))
-        return false;
-      if (!this->emitDestructionPop(D, SourceInfo{}))
-        return false;
-    }
-  }
-
-  for (const Record::Base &Base : llvm::reverse(R->bases())) {
-    if (Base.R->hasTrivialDtor())
-      continue;
-    if (!this->emitGetPtrBase(Base.Offset, SourceInfo{}))
-      return false;
-    if (!this->emitRecordDestructionPop(Base.R, {}))
-      return false;
-  }
-
-  if (R->getNumVirtualBases() > 0) {
-    uint32_t EndLabel = this->getLabel();
-    // If this is a base class, skip the virtual bases.
-    if (!this->emitIsBaseClass({}))
-      return false;
-    if (!this->jumpTrue(EndLabel, {}))
-      return false;
-
-    for (const Record::Base &Base : llvm::reverse(R->virtual_bases())) {
-      if (Base.R->hasTrivialDtor())
-        continue;
-      if (!this->emitGetPtrVirtBase(cast<CXXRecordDecl>(Base.R->getDecl()),
-                                    SourceInfo{}))
-        return false;
-      if (!this->emitRecordDestructionPop(Base.R, {}))
-        return false;
-    }
-
-    this->fallthrough(EndLabel);
-    this->emitLabel(EndLabel);
-  }
-
-  if (!this->emitMarkDestroyed(Dtor))
-    return false;
-
-  return this->emitPopPtr(Dtor) && this->emitRetVoid(Dtor);
+  return this->emitFunctionReturn(Dtor, ReturnType);
 }
 
 template <class Emitter>
@@ -8042,10 +8485,17 @@ bool Compiler<Emitter>::visitFunc(const FunctionDecl *F) {
 
   this->CompilingFunction = F;
 
-  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(F))
+  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(F)) {
+    // Note that we use compileTryConstructor even if exceptions are disabled.
+    if (isa_and_nonnull<CXXTryStmt>(Ctor->getBody()))
+      return this->compileTryConstructor(Ctor);
     return this->compileConstructor(Ctor);
-  if (const auto *Dtor = dyn_cast<CXXDestructorDecl>(F))
+  }
+  if (const auto *Dtor = dyn_cast<CXXDestructorDecl>(F)) {
+    if (Ctx.ExceptionsEnabled && isa_and_nonnull<CXXTryStmt>(Dtor->getBody()))
+      return this->compileTryDestructor(Dtor);
     return this->compileDestructor(Dtor);
+  }
 
   // Emit custom code if this is a lambda static invoker.
   if (const auto *MD = dyn_cast<CXXMethodDecl>(F)) {
@@ -8060,9 +8510,10 @@ bool Compiler<Emitter>::visitFunc(const FunctionDecl *F) {
   }
 
   // Regular functions.
-  if (const auto *Body = F->getBody())
+  if (const auto *Body = F->getBody()) {
     if (!visitStmt(Body))
       return false;
+  }
 
   // Emit a guard return to protect against a code path missing one.
   if (F->getReturnType()->isVoidType())
@@ -8804,9 +9255,16 @@ bool Compiler<Emitter>::VisitDesignatedInitUpdateExpr(
   return this->visitInitializer(E->getUpdater());
 }
 
-template <class Emitter> bool Compiler<Emitter>::emitCleanup() {
-  for (VariableScope<Emitter> *C = VarScope; C; C = C->getParent()) {
-    if (!C->destroyLocals())
+template <class Emitter>
+bool Compiler<Emitter>::emitCleanup(const CleanupScope<Emitter> *Stop) {
+  // While C's cleanup is emitted, C is the innermost entry, like in codegen:
+  // inner entries are done, C itself tracks its partial state.
+  CleanupScope<Emitter> *Top = this->Cleanups;
+  llvm::SaveAndRestore RestoreTop(this->Cleanups);
+
+  for (CleanupScope<Emitter> *C = Top; C != Stop; C = C->getParent()) {
+    this->Cleanups = C;
+    if (!C->emitNormalCleanup())
       return false;
   }
   return true;
@@ -9059,7 +9517,10 @@ bool Compiler<Emitter>::emitRecordDestructionPop(const Record *R,
     return false;
   assert(DtorFunc->hasThisPointer());
   assert(DtorFunc->getNumParams() == 1);
-  return this->emitCall(DtorFunc, 0, Loc);
+
+  return this->emitCallAndCatch(!R->hasNothrowDtor(), Loc, [&]() {
+    return this->emitCall(DtorFunc, 0, Loc);
+  });
 }
 /// When calling this, we have a pointer of the local-to-destroy
 /// on the stack.
@@ -9079,25 +9540,52 @@ bool Compiler<Emitter>::emitDestructionPop(const Descriptor *Desc,
     if (N == 0)
       return this->emitPopPtr(Loc);
 
-    for (ssize_t I = N - 1; I >= 1; --I) {
-      if (!this->emitConstUint64(I, Loc))
-        return false;
-      if (!this->emitArrayElemPtrUint64(Loc))
-        return false;
-      if (!this->emitDestructionPop(ElemDesc, Loc))
-        return false;
+    std::optional<ArrayDestroyCleanup<Emitter>> Cleanup;
+    if (Ctx.ExceptionsEnabled && !ElemDesc->hasNothrowDtor()) {
+      // Innermost element type, for multidimensional arrays.
+      const Descriptor *Inner = ElemDesc;
+      while (Inner->isArray())
+        Inner = Inner->ElemDesc;
+
+      if (Inner->ElemRecord && !Inner->ElemRecord->hasTrivialDtor())
+        Cleanup.emplace(this, ElemDesc, Loc);
     }
-    // Last iteration, removes the instance pointer from the stack.
-    if (!this->emitConstUint64(0, Loc))
-      return false;
-    if (!this->emitArrayElemPtrPopUint64(Loc))
-      return false;
-    return this->emitDestructionPop(ElemDesc, Loc);
+    return emitArrayElemsDestructionPop(ElemDesc, N,
+                                        Cleanup ? &*Cleanup : nullptr, Loc);
   }
 
   assert(Desc->ElemRecord);
   assert(!Desc->ElemRecord->hasTrivialDtor());
   return this->emitRecordDestructionPop(Desc->ElemRecord, Loc);
+}
+
+/// Destroy elements N - 1, ..., 0 of the array pointer on the stack, and pop
+/// it. \p Cleanup, if any, tracks which elements are still alive.
+template <class Emitter>
+bool Compiler<Emitter>::emitArrayElemsDestructionPop(
+    const Descriptor *ElemDesc, unsigned N,
+    ArrayDestroyCleanup<Emitter> *Cleanup, SourceInfo Loc) {
+  assert(N > 0);
+
+  for (unsigned I = N - 1; I >= 1; --I) {
+    if (Cleanup)
+      Cleanup->Remaining = I;
+    if (!this->emitConstUint64(I, Loc))
+      return false;
+    if (!this->emitArrayElemPtrUint64(Loc))
+      return false;
+    if (!this->emitDestructionPop(ElemDesc, Loc))
+      return false;
+  }
+
+  // Last iteration, removes the array pointer from the stack.
+  if (Cleanup)
+    Cleanup->Remaining = 0;
+  if (!this->emitConstUint64(0, Loc))
+    return false;
+  if (!this->emitArrayElemPtrPopUint64(Loc))
+    return false;
+  return this->emitDestructionPop(ElemDesc, Loc);
 }
 
 /// Create a dummy pointer for the given decl (or expr) and
@@ -9191,6 +9679,117 @@ bool Compiler<Emitter>::emitBuiltinBitCast(const CastExpr *E) {
   if (DiscardResult)
     return this->emitPop(*ToT, E);
 
+  return true;
+}
+
+template <class Emitter>
+bool Compiler<Emitter>::emitFunctionReturn(const FunctionDecl *FD,
+                                           OptPrimType ReturnType) {
+  if (ReturnType)
+    return this->emitRet(*ReturnType, FD);
+  return this->emitRetVoid(FD);
+}
+
+template <class Emitter>
+bool Compiler<Emitter>::call(const Function *Func, SourceInfo Loc) {
+  return emitCallAndCatch(Ctx.ExceptionsEnabled && Func->canThrow(), Loc,
+                          [&] { return this->emitCall(Func, 0, Loc); });
+}
+
+/// Emit a call via \p EmitCall. If it may throw, dispatch an exception it
+/// throws: unwind the cleanup stack and jump to the handler. Without
+/// exceptions, this is just the call.
+template <class Emitter>
+bool Compiler<Emitter>::emitCallAndCatch(bool MayThrow, SourceInfo Loc,
+                                         llvm::function_ref<bool()> EmitCall) {
+  if (!Ctx.ExceptionsEnabled || !MayThrow)
+    return EmitCall();
+
+  uint32_t SkipLabel = this->getLabel();
+  if (!this->emitPushThrowTrap(Loc))
+    return false;
+  if (!EmitCall())
+    return false;
+  if (!this->emitPopThrowTrap(Loc))
+    return false;
+  if (!this->jumpFalse(SkipLabel, Loc))
+    return false;
+
+  // Exception thrown. During unwinding, that terminates.
+  if (this->isTerminating()) {
+    if (!this->emitInvalidThrow(Loc))
+      return false;
+  } else {
+    // Destroy what's left, e.g. the earlier locals of a scope being exited.
+    if (!this->emitUnwindScopes(Loc) || !this->emitDispatch(Loc))
+      return false;
+  }
+
+  this->emitLabel(SkipLabel);
+  return true;
+}
+
+/// Whether the code being emitted is part of unwinding.
+template <class Emitter> bool Compiler<Emitter>::isTerminating() const {
+  for (const CleanupScope<Emitter> *C = this->Cleanups; C; C = C->getParent()) {
+    if (C->isTerminate())
+      return true;
+  }
+  return false;
+}
+
+/// The landing pad of the try block whose handlers get exceptions thrown
+/// here, like codegen's getInvokeDest(). None outside of try blocks.
+///   T t;
+///   try {
+///     return;
+///   } catch (...) {
+///   }
+///   ~T() throwing isn't caught.
+template <class Emitter>
+typename Compiler<Emitter>::OptLabelTy
+Compiler<Emitter>::currentLandingPad() const {
+  for (const CleanupScope<Emitter> *C = this->Cleanups; C; C = C->getParent()) {
+    if (C->isTryBoundary())
+      return static_cast<const TryBoundary<Emitter> *>(C)->LandingPad;
+  }
+  return std::nullopt;
+}
+
+/// Continue with the exception in flight: jump to the innermost try block's
+/// landing pad, or leave the function with it (Resume).
+template <class Emitter> bool Compiler<Emitter>::emitDispatch(SourceInfo Loc) {
+  if (OptLabelTy LandingPad = currentLandingPad())
+    return this->jump(*LandingPad, Loc);
+  return this->emitResume(Loc);
+}
+
+/// An exception is propagating: emit the cleanups up to the enclosing try.
+/// Destructors throwing during this terminate ([except.terminate]).
+template <class Emitter>
+bool Compiler<Emitter>::emitUnwindScopes(SourceInfo Loc) {
+  return emitUnwindScopes(Loc, this->Cleanups);
+}
+
+/// Like above, but starting at \p From instead of the innermost entry.
+template <class Emitter>
+bool Compiler<Emitter>::emitUnwindScopes(SourceInfo Loc,
+                                         CleanupScope<Emitter> *From) {
+  TerminateScope<Emitter> TS(this);
+
+  // The returned object lives until the return completes, so it goes first.
+  if (PendingReturnValue) {
+    if (!this->emitRVOPtr(Loc) ||
+        !this->emitRecordDestructionPop(PendingReturnValue, Loc))
+      return false;
+  }
+
+  for (CleanupScope<Emitter> *C = From; C; C = C->getParent()) {
+    if (!C->emitEHCleanup())
+      return false;
+    if (C->isTryBoundary())
+      break;
+  }
   return true;
 }
 

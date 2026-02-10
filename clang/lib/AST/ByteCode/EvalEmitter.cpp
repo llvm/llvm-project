@@ -233,6 +233,9 @@ template <PrimType OpType> bool EvalEmitter::emitRet(SourceInfo Info) {
   if (!isActive())
     return true;
 
+  if (S.hasException())
+    return diagnoseUncaughtException(S, {});
+
   using T = typename PrimConv<OpType>::T;
   EvalResult.takeValue(S.Stk.pop<T>().toAPValue(Ctx.getASTContext()));
   return true;
@@ -241,6 +244,9 @@ template <PrimType OpType> bool EvalEmitter::emitRet(SourceInfo Info) {
 template <> bool EvalEmitter::emitRet<PT_MemberPtr>(SourceInfo Info) {
   if (!isActive())
     return true;
+
+  if (S.hasException())
+    return diagnoseUncaughtException(S, {});
 
   const MemberPointer &MP = S.Stk.pop<MemberPointer>();
   if (!EvalResult.checkMemberPointer(S, MP, Info, ConstexprKind))
@@ -253,6 +259,9 @@ template <> bool EvalEmitter::emitRet<PT_MemberPtr>(SourceInfo Info) {
 template <> bool EvalEmitter::emitRet<PT_Ptr>(SourceInfo Info) {
   if (!isActive())
     return true;
+
+  if (S.hasException())
+    return diagnoseUncaughtException(S, {});
 
   const Pointer &Ptr = S.Stk.pop<Pointer>();
   // If we're returning a raw pointer, call our callback.
@@ -318,11 +327,19 @@ template <> bool EvalEmitter::emitRet<PT_Ptr>(SourceInfo Info) {
 }
 
 bool EvalEmitter::emitRetVoid(SourceInfo Info) {
+
+  if (S.hasException())
+    return diagnoseUncaughtException(S, {});
+
   EvalResult.setValid();
   return true;
 }
 
 bool EvalEmitter::emitRetValue(SourceInfo Info) {
+
+  if (S.hasException())
+    return diagnoseUncaughtException(S, {});
+
   const auto &Ptr = S.Stk.pop<Pointer>();
 
   if (!EvalResult.checkDynamicAllocations(S, Ptr, Info))

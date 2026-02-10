@@ -15,6 +15,7 @@
 
 #include "Context.h"
 #include "DynamicAllocator.h"
+#include "Exceptions.h"
 #include "Floating.h"
 #include "FrameAllocator.h"
 #include "Function.h"
@@ -34,6 +35,13 @@ struct StdAllocatorCaller {
   const Expr *Call = nullptr;
   QualType AllocType;
   explicit operator bool() { return Call; }
+};
+
+struct ThrowTrap {
+  /// The exception already propagating when the trap was pushed, e.g. for a
+  /// destructor called while unwinding. Null if none.
+  const Block *InFlightBefore;
+  explicit ThrowTrap(const Block *InFlight) : InFlightBefore(InFlight) {}
 };
 
 // FIXME: Create one for the "checking potential constant expression"
@@ -86,6 +94,8 @@ public:
 
     deallocateWithPointers(B);
   }
+
+  llvm::SmallVector<ThrowTrap, 0> ThrowTraps;
 
   /// Delegates source mapping to the mapper.
   SourceInfo getSource(CodePtr PC) const { return M->getSource(PC); }
@@ -242,7 +252,53 @@ public:
     --FrameDepth;
   }
 
+  bool hasException() const { return !ThrownValues.empty(); }
+  /// The newest exception, e.g. the one just created by a throw-expression.
+  ThrowValue &getExceptionObject() { return ThrownValues.back(); }
+
+  /// The propagating exception: thrown and not caught yet. Null if none.
+  ThrowValue *getInFlightException() {
+    return findException(
+        [](const ThrowValue &V) { return V.Thrown && !V.Caught; });
+  }
+  bool hasInFlightException() { return getInFlightException() != nullptr; }
+  /// The exception a handler just caught, while its parameter is
+  /// initialized.
+  ThrowValue *getCaughtException() {
+    return findException([](const ThrowValue &V) { return V.Caught; });
+  }
+  /// The exception of the most recently activated handler that is still
+  /// active ([except.handle]p10); "throw;" rethrows it. Null if none.
+  ThrowValue *getHandledException() {
+    return findException([](const ThrowValue &V) { return V.Handlers > 0; });
+  }
+  /// The exception a "throw;" is rethrowing, between MarkRethrown and
+  /// ReThrow. Its handlers may already have been exited by then.
+  ThrowValue *getRethrowingException() {
+    return findException(
+        [](const ThrowValue &V) { return V.Caught && V.Rethrown; });
+  }
+
+  void appendException(ThrowValue &&V) { ThrownValues.push_back(std::move(V)); }
+  void popException() { ThrownValues.pop_back(); }
+  /// Move \p V to the back, e.g. because it is rethrown. Returns its new
+  /// address.
+  ThrowValue &moveExceptionToBack(ThrowValue &V) {
+    ThrowValue *It = &V;
+    std::rotate(It, It + 1, ThrownValues.end());
+    return ThrownValues.back();
+  }
+
 private:
+  /// The newest exception matching \p Pred, or null.
+  template <typename PredT> ThrowValue *findException(PredT Pred) {
+    for (ThrowValue &V : llvm::reverse(ThrownValues)) {
+      if (Pred(V))
+        return &V;
+    }
+    return nullptr;
+  }
+
   friend class EvaluationResult;
   friend class InterpStateCCOverride;
   /// Dead block chain.
@@ -284,11 +340,12 @@ public:
   const bool InfiniteSteps = false;
   /// ID identifying this evaluation.
   const unsigned EvalID;
-  unsigned FrameDepth = 0;
 
+  unsigned FrameDepth = 0;
   unsigned StringID = 0;
 
   EvaluationKind EvalKind = EvaluationKind::None;
+  llvm::SmallVector<ThrowValue, 0> ThrownValues;
 
   /// Things needed to do speculative execution.
   SmallVectorImpl<PartialDiagnosticAt> *PrevDiags = nullptr;
