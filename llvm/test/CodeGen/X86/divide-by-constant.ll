@@ -149,11 +149,10 @@ define i32 @sdiv_by_6(i32 %x) nounwind {
 ; X64-LABEL: sdiv_by_6:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movslq %edi, %rax
+; X64-NEXT:    sarl $31, %edi
 ; X64-NEXT:    imulq $715827883, %rax, %rax # imm = 0x2AAAAAAB
-; X64-NEXT:    movq %rax, %rcx
-; X64-NEXT:    shrq $63, %rcx
 ; X64-NEXT:    shrq $32, %rax
-; X64-NEXT:    addl %ecx, %eax
+; X64-NEXT:    subl %edi, %eax
 ; X64-NEXT:    # kill: def $eax killed $eax killed $rax
 ; X64-NEXT:    retq
   %div = sdiv i32 %x, 6
