@@ -4817,6 +4817,39 @@ static bool interp__builtin_meta_is_type(InterpState &S, CodePtr OpPC,
   return true;
 }
 
+static bool interp__builtin_start_lifetime(InterpState &S, CodePtr OpPC,
+                                           const CallExpr *Call) {
+  if (!S.inConstantContext())
+    return false;
+
+  Pointer Ptr = S.Stk.pop<Pointer>();
+
+  auto Error = [&](int Diag) {
+    bool CalledFromStd = false;
+    const auto *Callee = S.Current->getCallee();
+    if (Callee && Callee->isInStdNamespace()) {
+      const IdentifierInfo *Identifier = Callee->getIdentifier();
+      CalledFromStd = Identifier && Identifier->isStr("start_lifetime");
+    }
+    S.FFDiag(CalledFromStd ? S.Current->Caller->getSource(S.Current->getRetPC())
+                           : S.Current->getSource(OpPC),
+             diag::err_invalid_start_lifetime)
+        << (CalledFromStd ? "std::start_lifetime" : "__builtin_start_lifetime")
+        << Diag;
+    return false;
+  };
+
+  if (Ptr.isZero())
+    return Error(0);
+  if (Ptr.isOnePastEnd())
+    return Error(1);
+
+  startLifetimeRecurse(Ptr);
+  Ptr.activate();
+  assert(Ptr.isActive());
+  return true;
+}
+
 bool InterpretBuiltin(InterpState &S, CodePtr OpPC, const CallExpr *Call,
                       uint32_t BuiltinID) {
   const InterpFrame *Frame = S.Current;
@@ -6979,6 +7012,9 @@ bool InterpretBuiltin(InterpState &S, CodePtr OpPC, const CallExpr *Call,
   case Builtin::BI__builtin_meta_is_type:
     return interp__builtin_meta_is_type(S, OpPC, Call);
 
+  case Builtin::BI__builtin_start_lifetime:
+    return interp__builtin_start_lifetime(S, OpPC, Call);
+
   default:
     return Invalid(S, OpPC);
   }
@@ -7224,6 +7260,8 @@ static bool copyComposite(InterpState &S, CodePtr OpPC, PtrView Src,
       TYPE_SWITCH(ET, { DestElem.deref<T>() = Src.elem<T>(I); });
       DestElem.initializeElement(I);
     }
+    if (Activate)
+      Dest.activate();
     return true;
   }
 

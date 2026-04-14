@@ -109,6 +109,8 @@ bool diagnoseUninitialized(InterpState &S, CodePtr OpPC, bool Extern,
                            const Block *B, Lifetime LT = Lifetime::Started,
                            AccessKinds AK = AK_Read);
 
+void startLifetimeRecurse(PtrView Ptr);
+
 template <typename T>
 bool handleOverflow(InterpState &S, CodePtr OpPC, const T &SrcValue) {
   const Expr *E = S.Current->getExpr(OpPC);
