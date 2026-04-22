@@ -21,6 +21,8 @@
 #include "sanitizer_common/sanitizer_interface_internal.h"
 #include "sanitizer_common/sanitizer_mutex.h"
 #include "sanitizer_common/sanitizer_stackdepot.h"
+#include "ubsan/ubsan_init.h"
+#include "ubsan/ubsan_monitor.h"
 
 using namespace __rtsan;
 using namespace __sanitizer;
@@ -90,6 +92,10 @@ SANITIZER_INTERFACE_ATTRIBUTE void __rtsan_init() {
   InitializePlatformEarly();
 
   InitializeInterceptors();
+
+#if RTSAN_CONTAINS_UBSAN
+  __ubsan::InitAsPlugin();
+#endif
 
   InitializeSuppressions();
 
@@ -163,3 +169,11 @@ void __sanitizer_print_stack_trace() {
 }
 
 } // extern "C"
+
+SANITIZER_INTERFACE_ATTRIBUTE void __ubsan::__ubsan_handle_error_begin() {
+  __rtsan_disable();
+}
+
+SANITIZER_INTERFACE_ATTRIBUTE void __ubsan::__ubsan_handle_error_end() {
+  __rtsan_enable();
+}
