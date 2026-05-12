@@ -279,7 +279,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_hardened_deque`                             | *unimplemented* |
 | `__cpp_lib_hardened_expected`                          | *unimplemented* |
 | `__cpp_lib_hardened_forward_list`                      | *unimplemented* |
-| `__cpp_lib_hardened_inplace_vector`                    | `202603L`       |
+| `__cpp_lib_hardened_inplace_vector`                    | *unimplemented* |
 | `__cpp_lib_hardened_list`                              | *unimplemented* |
 | `__cpp_lib_hardened_mdspan`                            | *unimplemented* |
 | `__cpp_lib_hardened_optional`                          | *unimplemented* |
