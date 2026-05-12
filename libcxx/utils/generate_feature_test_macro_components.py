@@ -1069,7 +1069,6 @@ feature_test_macros = [
                 #                 # P3981R2: Better return types in std::inplace_vector and std::exception_ptr_cast
             },
             "headers": ["inplace_vector"],
-            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_int_pow2",

@@ -240,7 +240,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_constexpr_flat_set`                         | `202502L`       |
 | `__cpp_lib_constexpr_format`                           | *unimplemented* |
 | `__cpp_lib_constexpr_forward_list`                     | `202502L`       |
-| `__cpp_lib_constexpr_inplace_vector`                   | *unimplemented* |
+| `__cpp_lib_constexpr_inplace_vector`                   | `202603L`       |
 | `__cpp_lib_constexpr_list`                             | `202502L`       |
 | `__cpp_lib_constexpr_map`                              | `202502L`       |
 | `__cpp_lib_constexpr_new`                              | `202406L`       |
@@ -279,7 +279,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_hardened_deque`                             | *unimplemented* |
 | `__cpp_lib_hardened_expected`                          | *unimplemented* |
 | `__cpp_lib_hardened_forward_list`                      | *unimplemented* |
-| `__cpp_lib_hardened_inplace_vector`                    | *unimplemented* |
+| `__cpp_lib_hardened_inplace_vector`                    | `202603L`       |
 | `__cpp_lib_hardened_list`                              | *unimplemented* |
 | `__cpp_lib_hardened_mdspan`                            | *unimplemented* |
 | `__cpp_lib_hardened_optional`                          | *unimplemented* |
@@ -291,7 +291,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_hazard_pointer`                             | *unimplemented* |
 | `__cpp_lib_hive`                                       | *unimplemented* |
 | `__cpp_lib_indirect`                                   | *unimplemented* |
-| `__cpp_lib_inplace_vector`                             | *unimplemented* |
+| `__cpp_lib_inplace_vector`                             | `202603L`       |
 | `__cpp_lib_integer_sequence`                           | `202511L`       |
 | `__cpp_lib_is_structural`                              | *unimplemented* |
 | `__cpp_lib_is_sufficiently_aligned`                    | `202411L`       |
