@@ -1856,6 +1856,8 @@ bool isTriviallyUniform(const Use &U);
 /// \returns true if the intrinsic executes an LDSDMA operation
 bool isLDSDMAIntrinsic(unsigned IntrID);
 
+bool isAsyncLDSDMAIntrinsic(unsigned IntrID);
+
 /// \returns the index of the f32 scale argument of a V_CVT_SCALEF32_*
 /// conversion to a narrow format, or std::nullopt for any other intrinsic.
 /// These instructions only read the bits of the scale given by

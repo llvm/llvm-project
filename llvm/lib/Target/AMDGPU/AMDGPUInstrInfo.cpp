@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPUInstrInfo.h"
+#include "SIInstrInfo.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineMemOperand.h"
 #include "llvm/IR/Constants.h"
@@ -28,6 +29,14 @@ Intrinsic::ID AMDGPU::getIntrinsicID(const MachineInstr &I) {
 unsigned AMDGPU::getMIROperandIdx(const MachineInstr &MI, unsigned Arg) {
   // The defs and the intrinsic ID precede the arguments.
   return Arg + MI.getNumExplicitDefs() + 1;
+}
+
+unsigned AMDGPU::getLDSDMAOpcode(unsigned Opc, Intrinsic::ID Intr) {
+  if (!isAsyncLDSDMAIntrinsic(Intr))
+    return Opc;
+  int AsyncOpc = getAsyncOpc(Opc);
+  assert(AsyncOpc != -1 && "Async load-to-LDS sibling missing");
+  return AsyncOpc;
 }
 
 // TODO: Should largely merge with AMDGPUTTIImpl::isSourceOfDivergence.
