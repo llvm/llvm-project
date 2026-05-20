@@ -5278,6 +5278,15 @@ bool SIInstrInfo::mayAccessLDSThroughFlat(const MachineInstr &MI,
   return false;
 }
 
+bool SIInstrInfo::isAsync(const MachineInstr &MI) const {
+  if (!isLDSDMA(MI))
+    return false;
+  if (usesASYNC_CNT(MI) || usesTENSOR_CNT(MI))
+    return true;
+  // The inverse mapping only matches _PASYNC pseudos.
+  return AMDGPU::getNonPAsyncOpc(MI.getOpcode()) != -1;
+}
+
 AMDGPU::AsyncStages SIInstrInfo::getAsyncStage(const MachineInstr &MI) const {
   if (!isAsync(MI))
     return AMDGPU::AsyncStages::NONE;
@@ -11500,6 +11509,9 @@ int SIInstrInfo::pseudoToMCOpcode(int Opcode) const {
     int MFMAOp = AMDGPU::getMFMAEarlyClobberOp(Opcode);
     if (MFMAOp != -1)
       Opcode = MFMAOp;
+  } else if (int NonPAsync = AMDGPU::getNonPAsyncOpc(Opcode); NonPAsync != -1) {
+    // _PASYNC pseudos share the encoding of their non-pasync siblings.
+    Opcode = NonPAsync;
   }
 
   // All export pseudos share the same real instructions.

@@ -233,7 +233,7 @@ body: |
     ; XNACK-NEXT: {{  $}}
     ; XNACK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; XNACK-NEXT: S_WAIT_KMCNT 0
-    ; XNACK-NEXT: GLOBAL_LOAD_LDS_DWORD $vgpr0_vgpr1, 0, 0, 0, implicit $exec, implicit $m0 :: (load (s32), addrspace 1), (store (s32), addrspace 3)
+    ; XNACK-NEXT: GLOBAL_LOAD_LDS_DWORD $vgpr0_vgpr1, 0, 0, implicit $exec, implicit $m0 :: (load (s32), addrspace 1), (store (s32), addrspace 3)
     ; XNACK-NEXT: S_WAIT_XCNT 0
     ; XNACK-NEXT: $vgpr0 = V_MOV_B32_e32 0, implicit $exec
     ; XNACK-NEXT: S_ENDPGM 0
@@ -243,10 +243,10 @@ body: |
     ; NOXNACK-NEXT: {{  $}}
     ; NOXNACK-NEXT: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
     ; NOXNACK-NEXT: S_WAIT_KMCNT 0
-    ; NOXNACK-NEXT: GLOBAL_LOAD_LDS_DWORD $vgpr0_vgpr1, 0, 0, 0, implicit $exec, implicit $m0 :: (load (s32), addrspace 1), (store (s32), addrspace 3)
+    ; NOXNACK-NEXT: GLOBAL_LOAD_LDS_DWORD $vgpr0_vgpr1, 0, 0, implicit $exec, implicit $m0 :: (load (s32), addrspace 1), (store (s32), addrspace 3)
     ; NOXNACK-NEXT: $vgpr0 = V_MOV_B32_e32 0, implicit $exec
     ; NOXNACK-NEXT: S_ENDPGM 0
-    GLOBAL_LOAD_LDS_DWORD $vgpr0_vgpr1, 0, 0, 0, implicit $exec, implicit $m0 :: (load (s32), addrspace 1), (store (s32), addrspace 3)
+    GLOBAL_LOAD_LDS_DWORD $vgpr0_vgpr1, 0, 0, implicit $exec, implicit $m0 :: (load (s32), addrspace 1), (store (s32), addrspace 3)
     $vgpr0 = V_MOV_B32_e32 0, implicit $exec
     S_ENDPGM 0
 ...
