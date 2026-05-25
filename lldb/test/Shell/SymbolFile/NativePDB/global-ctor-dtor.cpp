@@ -22,8 +22,8 @@ int main() {
 // CHECK-NEXT:     ~A();
 // CHECK-NEXT: };
 // CHECK-NEXT: A B::glob;
-// CHECK-NEXT: static void B::`dynamic initializer for 'glob'();
-// CHECK-NEXT: static void B::`dynamic atexit destructor for 'glob'();
+// CHECK-NEXT: static void `dynamic initializer for 'B::glob'();
+// CHECK-NEXT: static void `dynamic atexit destructor for 'B::glob'();
 // CHECK-NEXT: int main();
 // CHECK-NEXT: static void _GLOBAL__sub_I_global_ctor_dtor.cpp();
 // CHECK-NEXT: struct B {
