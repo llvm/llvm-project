@@ -2182,6 +2182,8 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v4i8,  Custom);
   setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v4i16, Custom);
   setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v8i8,  Custom);
+  setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v2i32, Custom);
+  setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v2f32, Custom);
 
   // V5+.
   setOperationAction(ISD::FMA,  MVT::f64, Expand);
@@ -2783,6 +2785,16 @@ HexagonTargetLowering::LowerVECTOR_SHUFFLE(SDValue Op, SelectionDAG &DAG)
       return getInstr(Hexagon::S2_shuffeb, dl, VecTy, {Op1, Op0}, DAG);
     if (MaskIdx == (0x0f070d050b030901ull | MaskUnd))
       return getInstr(Hexagon::S2_shuffob, dl, VecTy, {Op1, Op0}, DAG);
+
+    // Swap the two words of a v2i32/v2f32: rotate the register pair by 32.
+    if ((VecTy == MVT::v2f32 || VecTy == MVT::v2i32) &&
+        MaskIdx == (0x0302010007060504ull | MaskUnd) &&
+        isOperationLegal(ISD::ROTL, MVT::i64)) {
+      SDValue T0 = DAG.getBitcast(MVT::i64, Op0);
+      SDValue T1 = DAG.getNode(ISD::ROTL, dl, MVT::i64, T0,
+                               DAG.getConstant(32, dl, MVT::i32));
+      return DAG.getBitcast(VecTy, T1);
+    }
   }
 
   return SDValue();
