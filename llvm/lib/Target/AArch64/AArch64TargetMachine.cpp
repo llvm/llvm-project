@@ -31,6 +31,7 @@
 #include "llvm/CodeGen/GlobalISel/LoadStoreOpt.h"
 #include "llvm/CodeGen/GlobalISel/Localizer.h"
 #include "llvm/CodeGen/GlobalISel/RegBankSelect.h"
+#include "llvm/CodeGen/GlobalISel/TypeBasedRegBankSelect.h"
 #include "llvm/CodeGen/MIRParser/MIParser.h"
 #include "llvm/CodeGen/MachineScheduler.h"
 #include "llvm/CodeGen/Passes.h"
@@ -58,6 +59,11 @@
 #include <memory>
 
 using namespace llvm;
+
+static cl::opt<bool> EnableTypeBasedRegBankSelect(
+    "aarch64-use-type-based-regbankselect",
+    cl::desc("Use the type-based RegBankSelect pass"), cl::init(false),
+    cl::Hidden);
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeAArch64Target() {
@@ -645,7 +651,14 @@ void AArch64PassConfig::addPreRegBankSelect() {
 }
 
 bool AArch64PassConfig::addRegBankSelect() {
-  addPass(new RegBankSelectLegacy());
+  const bool UseTypeBased =
+      EnableTypeBasedRegBankSelect.getNumOccurrences()
+          ? EnableTypeBasedRegBankSelect.getValue()
+          : getAArch64TargetMachine().isGlobalISelOptNone();
+  if (UseTypeBased)
+    addPass(new TypeBasedRegBankSelect());
+  else
+    addPass(new RegBankSelectLegacy());
   return false;
 }
 

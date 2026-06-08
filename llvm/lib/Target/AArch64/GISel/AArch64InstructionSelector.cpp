@@ -408,7 +408,8 @@ private:
                                           MachineRegisterInfo &MRI) const;
 
   ComplexRendererFns selectAddrModeIndexed(MachineOperand &Root,
-                                           unsigned Size) const;
+                                           unsigned Size,
+                                           bool AllowBaseOnly = true) const;
   template <int Width>
   ComplexRendererFns selectAddrModeIndexed(MachineOperand &Root) const {
     return selectAddrModeIndexed(Root, Width / 8);
@@ -3006,13 +3007,39 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     // instruction with an updated opcode, or a new instruction.
     auto SelectLoadStoreAddressingMode = [&]() -> MachineInstr * {
       bool IsStore = isa<GStore>(I);
-      const unsigned NewOpc =
+      unsigned NewOpc =
           selectLoadStoreUIOp(I.getOpcode(), RB.getID(), MemSizeInBits);
       if (NewOpc == I.getOpcode())
         return nullptr;
-      // Check if we can fold anything into the addressing mode.
-      auto AddrModeFns =
-          selectAddrModeIndexed(I.getOperand(1), MemSizeInBytes);
+      MachineOperand &Addr = I.getOperand(1);
+      // Narrow integer loads and stores may reach this path with an i8 or i16
+      // operand. The imported GPR patterns expect a widened operand.
+      const bool TryOtherAddrModes =
+          RB.getID() == AArch64::GPRRegBankID &&
+          ValTy.getSizeInBits() < 32 &&
+          (MemSizeInBits == 8 || MemSizeInBits == 16) &&
+          getOpcodeDef(TargetOpcode::G_PTR_ADD, Addr.getReg(), MRI);
+      auto AddrModeFns = selectAddrModeIndexed(Addr, MemSizeInBytes,
+                                               !TryOtherAddrModes);
+      if (!AddrModeFns && TryOtherAddrModes) {
+        // Each table is indexed by access size, then by load or store.
+        static constexpr unsigned UnscaledOpcodes[][2] = {
+            {AArch64::LDURBBi, AArch64::STURBBi},
+            {AArch64::LDURHHi, AArch64::STURHHi}};
+        static constexpr unsigned WOffsetOpcodes[][2] = {
+            {AArch64::LDRBBroW, AArch64::STRBBroW},
+            {AArch64::LDRHHroW, AArch64::STRHHroW}};
+        static constexpr unsigned XOffsetOpcodes[][2] = {
+            {AArch64::LDRBBroX, AArch64::STRBBroX},
+            {AArch64::LDRHHroX, AArch64::STRHHroX}};
+        unsigned SizeIndex = MemSizeInBytes - 1;
+        if ((AddrModeFns = selectAddrModeUnscaled(Addr, MemSizeInBytes)))
+          NewOpc = UnscaledOpcodes[SizeIndex][IsStore];
+        else if ((AddrModeFns = selectAddrModeWRO(Addr, MemSizeInBytes)))
+          NewOpc = WOffsetOpcodes[SizeIndex][IsStore];
+        else if ((AddrModeFns = selectAddrModeXRO(Addr, MemSizeInBytes)))
+          NewOpc = XOffsetOpcodes[SizeIndex][IsStore];
+      }
       if (!AddrModeFns) {
         // Can't fold anything. Use the original instruction.
         I.setDesc(TII.get(NewOpc));
@@ -3044,6 +3071,12 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
         case AArch64::STRWui:
         case AArch64::STRHHui:
         case AArch64::STRBBui:
+        case AArch64::STURHHi:
+        case AArch64::STURBBi:
+        case AArch64::STRHHroW:
+        case AArch64::STRBBroW:
+        case AArch64::STRHHroX:
+        case AArch64::STRBBroX:
           LoadStore->getOperand(0).setReg(AArch64::WZR);
           break;
         case AArch64::STRXui:
@@ -7852,7 +7885,8 @@ AArch64InstructionSelector::tryFoldAddLowIntoImm(MachineInstr &RootDef,
 /// determines the scale.
 InstructionSelector::ComplexRendererFns
 AArch64InstructionSelector::selectAddrModeIndexed(MachineOperand &Root,
-                                                  unsigned Size) const {
+                                                  unsigned Size,
+                                                  bool AllowBaseOnly) const {
   MachineFunction &MF = *Root.getParent()->getParent()->getParent();
   MachineRegisterInfo &MRI = MF.getRegInfo();
 
@@ -7904,7 +7938,7 @@ AArch64InstructionSelector::selectAddrModeIndexed(MachineOperand &Root,
 
   // Before falling back to our general case, check if the unscaled
   // instructions can handle this. If so, that's preferable.
-  if (selectAddrModeUnscaled(Root, Size))
+  if (!AllowBaseOnly || selectAddrModeUnscaled(Root, Size))
     return std::nullopt;
 
   return {{
