@@ -66,3 +66,11 @@ module {
     cir.return
   }
 }
+
+// -----
+
+cir.func @target() {
+  cir.return
+}
+// expected-error @below {{uniform_work_group_size attribute cannot be attached to an alias}}
+cir.func @alias() alias(@target) attributes {uniform_work_group_size}
