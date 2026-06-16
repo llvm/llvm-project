@@ -376,8 +376,10 @@ bool BlockInCriticalSectionChecker::evalCall(const CallEvent &Call,
   // constructor.
   if (const auto *Ctor = dyn_cast<AnyCXXConstructorCall>(&Call)) {
     const MemRegion *ObjRegion = Ctor->getCXXThisVal().getAsRegion();
-    State = State->invalidateRegions(ObjRegion, C.getStackFrame(),
-                                     /*CausesPointerEscape=*/false);
+    State = State->invalidateRegions(
+        ObjRegion, C.getStackFrame(), /*CausesPointerEscape=*/false,
+        /*InvalidatedSymbols=*/nullptr,
+        /*Call=*/nullptr, /*ITraits=*/nullptr, Call.getInvalidationCause());
   }
   handleLock(*Desc, Call, C, State);
   return true;

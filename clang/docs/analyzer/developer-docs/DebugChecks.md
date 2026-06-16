@@ -334,6 +334,24 @@ inspects expressions.)
   }
   ```
 
+- `clang_analyzer_dumpPreviousSymbol(a single argument of any type)`
+
+  If the argument's value was conjured by an invalidation, dumps the symbol
+  that the invalidation replaced, while that symbol is still alive.
+  Prints `no previous symbol` otherwise.
+
+  Example usage:
+
+  ```
+  void opaque(int *);
+  void foo(int x) {
+    int copy = x;
+    opaque(&x);
+    clang_analyzer_dumpPreviousSymbol(x); // expected-warning {{reg_$0<int x>}}
+    (void)copy; // Keeps reg_$0<int x> alive.
+  }
+  ```
+
 - `clang_analyzer_value(a single argument of integer or pointer type)`
 
   Prints an associated value for the given argument.

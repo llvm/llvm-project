@@ -123,6 +123,17 @@ public:
 
   std::string VisitSymbolConjured(const SymbolConjured *S) {
     std::optional<ConstCFGElementRef> Elt = S->getCFGElementRef();
+    if (const InvalidationCause *Cause = S->getCause()) {
+      std::string CauseStr;
+      llvm::raw_string_ostream OS(CauseStr);
+      Cause->dumpToStream(OS);
+      std::string Res = "invalidated value (" + CauseStr + ") of type '" +
+                        S->getType().getAsString() + "'";
+      // Loop widening happens at a block entrance, so it has no element.
+      if (Elt)
+        Res += " at CFG element '" + printCFGElementRef(*Elt) + "'";
+      return Res;
+    }
     std::string Res = "symbol of type '" + S->getType().getAsString() + "'";
     if (Elt)
       Res += " conjured at CFG element '" + printCFGElementRef(*Elt) + "'";

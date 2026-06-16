@@ -41,6 +41,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerHelpers.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicTypeInfo.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationCause.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
@@ -323,7 +324,8 @@ ProgramStateRef CallEvent::invalidateRegions(unsigned BlockCount,
   //  global variables.
   return State->invalidateRegions(ValuesToInvalidate, getStackFrame(),
                                   /*CausedByPointerEscape*/ true,
-                                  /*Symbols=*/nullptr, this, &ETraits);
+                                  /*Symbols=*/nullptr, this, &ETraits,
+                                  getInvalidationCause());
 }
 
 ProgramPoint CallEvent::getProgramPoint(bool IsPreVisit,

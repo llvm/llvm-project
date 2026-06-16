@@ -187,6 +187,25 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(QualType T,
   return nonloc::SymbolVal(Sym);
 }
 
+DefinedOrUnknownSVal
+SValBuilder::conjureInvalidatedVal(QualType T, const void *Tag,
+                                   const InvalidationCause *Cause) {
+  assert(Cause);
+
+  if (T->isNullPtrType())
+    return makeZeroVal(T);
+
+  if (!SymbolManager::canSymbolicate(T))
+    return UnknownVal();
+
+  SymbolRef Sym = SymMgr.conjureInvalidated(T, Tag, Cause);
+
+  if (Loc::isLocType(T))
+    return loc::MemRegionVal(MemMgr.getSymbolicRegion(Sym));
+
+  return nonloc::SymbolVal(Sym);
+}
+
 DefinedSVal SValBuilder::getConjuredHeapSymbolVal(QualType T) {
   assert(Loc::isLocType(T));
   assert(SymbolManager::canSymbolicate(T));

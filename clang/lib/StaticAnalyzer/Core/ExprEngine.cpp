@@ -50,6 +50,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/EntryPointStats.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExplodedGraph.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationCause.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/LoopUnrolling.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
@@ -422,8 +423,12 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(
       break;
     case SubobjectAdjustment::MemberPointerAdjustment:
       // FIXME: Unimplemented.
-      State =
-          State->invalidateRegions(Reg, SF, true, nullptr, nullptr, nullptr);
+      State = State->invalidateRegions(
+          Reg, SF, /*CausesPointerEscape=*/true,
+          /*InvalidatedSymbols=*/nullptr, /*Call=*/nullptr,
+          /*ITraits=*/nullptr,
+          getStateManager().getSymbolManager().acquireCause<UnmodeledExpr>(
+              InitWithAdjustments));
       return State;
     }
   }
@@ -1075,6 +1080,8 @@ void ExprEngine::removeDead(ExplodedNode *Pred, ExplodedNodeSet &Out,
     // The constraint manager has not been cleaned up yet, so clean up now.
     CheckerState =
         getConstraintManager().removeDeadBindings(CheckerState, SymReaper);
+    CheckerState =
+        StateMgr.removeDeadInvalidationHistory(CheckerState, SymReaper);
 
     assert(StateMgr.haveEqualEnvironments(CheckerState, Pred->getState()) &&
            "Checkers are not allowed to modify the Environment as a part of "
@@ -2465,7 +2472,7 @@ ExplodedNode *ExprEngine::processCFGBlockEntrance(const BlockEntrance &BE,
       return Engine.makeNode(BE, State, Pred);
 
     ProgramStateRef WidenedState =
-        getWidenedLoopState(State, SF, BlockCount, getCFGElementRef());
+        getWidenedLoopState(Term, State, SF, BlockCount, getCFGElementRef());
     return Engine.makeNode(BE, WidenedState, Pred);
   }
 
@@ -3483,9 +3490,11 @@ void ExprEngine::VisitAtomicExpr(const AtomicExpr *AE, ExplodedNode *Pred,
     ValuesToInvalidate.push_back(SubExprVal);
   }
 
-  State = State->invalidateRegions(ValuesToInvalidate, SF,
-                                   /*CausedByPointerEscape*/ true,
-                                   /*Symbols=*/nullptr);
+  State = State->invalidateRegions(
+      ValuesToInvalidate, SF, /*CausedByPointerEscape*/ true,
+      /*Symbols=*/nullptr, /*Call=*/nullptr,
+      /*ITraits=*/nullptr,
+      getStateManager().getSymbolManager().acquireCause<UnmodeledExpr>(AE));
 
   Dst.insert(Engine.makeNodeWithBinding(Pred, AE, UnknownVal(), State));
 }
@@ -3812,13 +3821,18 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,
 
   ProgramStateRef state = Pred->getState();
 
+  const InvalidationCause *AsmCause =
+      getStateManager().getSymbolManager().acquireCause<UnmodeledExpr>(A);
+
   for (const Expr *O : A->outputs()) {
     SVal X = state->getSVal(O, Pred->getStackFrame());
     assert(!isa<NonLoc>(X)); // Should be an Lval, or unknown, undef.
 
     if (std::optional<Loc> LV = X.getAs<Loc>())
       state = state->invalidateRegions(*LV, Pred->getStackFrame(),
-                                       /*CausedByPointerEscape=*/true);
+                                       /*CausedByPointerEscape=*/true,
+                                       /*Symbols=*/nullptr, /*Call=*/nullptr,
+                                       /*ITraits=*/nullptr, AsmCause);
   }
 
   // Do not reason about locations passed inside inline assembly.
@@ -3827,7 +3841,9 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,
 
     if (std::optional<Loc> LV = X.getAs<Loc>())
       state = state->invalidateRegions(*LV, Pred->getStackFrame(),
-                                       /*CausedByPointerEscape=*/true);
+                                       /*CausedByPointerEscape=*/true,
+                                       /*Symbols=*/nullptr, /*Call=*/nullptr,
+                                       /*ITraits=*/nullptr, AsmCause);
   }
 
   Dst.insert(Engine.makePostStmtNode(A, state, Pred));

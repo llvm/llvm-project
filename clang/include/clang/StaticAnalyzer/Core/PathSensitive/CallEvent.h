@@ -28,6 +28,7 @@
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationCause.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
@@ -41,6 +42,7 @@
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include <cassert>
 #include <limits>
@@ -259,6 +261,13 @@ public:
   /// Null if and only if 'this' is a CXXDestructorCall.
   virtual const Expr *getOriginExpr() const {
     return dyn_cast<const Expr *>(Origin);
+  }
+
+  /// Returns the cause to attach to regions invalidated by this call.
+  LLVM_ATTRIBUTE_RETURNS_NONNULL
+  const UnmodeledCall *getInvalidationCause() const {
+    return State->getSymbolManager().acquireCause<UnmodeledCall>(
+        getOriginExpr());
   }
 
   /// Returns the number of arguments (explicit and implicit).

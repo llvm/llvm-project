@@ -40,6 +40,7 @@ namespace ento {
 class AnalysisManager;
 class CallEvent;
 class CallEventManager;
+class InvalidationCause;
 
 using ConstraintManagerCreator =
     std::function<std::unique_ptr<ConstraintManager>(ProgramStateManager &,
@@ -328,17 +329,26 @@ public:
   ///        the call and should be considered directly invalidated.
   /// \param ITraits information about special handling for particular regions
   ///        or symbols.
+  /// \param Cause if non-null, identifies the reason for the invalidation.
   [[nodiscard]] ProgramStateRef
   invalidateRegions(ArrayRef<const MemRegion *> Regions, const StackFrame *SF,
                     bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,
                     const CallEvent *Call = nullptr,
-                    RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
+                    RegionAndSymbolInvalidationTraits *ITraits = nullptr,
+                    const InvalidationCause *Cause = nullptr) const;
 
   [[nodiscard]] ProgramStateRef
   invalidateRegions(ArrayRef<SVal> Values, const StackFrame *SF,
                     bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,
                     const CallEvent *Call = nullptr,
-                    RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
+                    RegionAndSymbolInvalidationTraits *ITraits = nullptr,
+                    const InvalidationCause *Cause = nullptr) const;
+
+  /// Returns the symbol that \p Sym replaced, if \p Sym was conjured by an
+  /// invalidation on this path. Returns null otherwise.
+  /// The answer is only kept while both symbols are alive: once the previous
+  /// symbol is dead, its constraints are gone and it carries no information.
+  SymbolRef getPreviousSymbol(SymbolRef Sym) const;
 
   /// enterStackFrame - Returns the state for entry to the given stack frame,
   ///  preserving the current state.
@@ -611,6 +621,11 @@ public:
 
   ProgramStateRef removeDeadBindingsFromEnvironmentAndStore(
       ProgramStateRef St, const StackFrame *SF, SymbolReaper &SymReaper);
+
+  /// Forgets the previous symbols (see ProgramState::getPreviousSymbol())
+  /// where either side of the pair is dead.
+  ProgramStateRef removeDeadInvalidationHistory(ProgramStateRef St,
+                                                SymbolReaper &SymReaper);
 
 public:
 

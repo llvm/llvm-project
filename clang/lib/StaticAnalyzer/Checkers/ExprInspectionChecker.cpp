@@ -44,6 +44,7 @@ class ExprInspectionChecker
   void analyzerValue(const CallExpr *CE, CheckerContext &C) const;
   void analyzerDumpSValType(const CallExpr *CE, CheckerContext &C) const;
   void analyzerDump(const CallExpr *CE, CheckerContext &C) const;
+  void analyzerDumpPreviousSymbol(const CallExpr *CE, CheckerContext &C) const;
   void analyzerExplain(const CallExpr *CE, CheckerContext &C) const;
   void analyzerPrintState(const CallExpr *CE, CheckerContext &C) const;
   void analyzerGetExtent(const CallExpr *CE, CheckerContext &C) const;
@@ -105,6 +106,8 @@ bool ExprInspectionChecker::evalCall(const CallEvent &Call,
           .Case("clang_analyzer_value", &ExprInspectionChecker::analyzerValue)
           .StartsWith("clang_analyzer_dumpSvalType",
                       &ExprInspectionChecker::analyzerDumpSValType)
+          .Case("clang_analyzer_dumpPreviousSymbol",
+                &ExprInspectionChecker::analyzerDumpPreviousSymbol)
           .StartsWith("clang_analyzer_dump",
                       &ExprInspectionChecker::analyzerDump)
           .Case("clang_analyzer_getExtent",
@@ -318,6 +321,26 @@ void ExprInspectionChecker::analyzerDump(const CallExpr *CE,
 
   SVal V = C.getSVal(Arg);
   printAndReport(C, V);
+}
+
+void ExprInspectionChecker::analyzerDumpPreviousSymbol(
+    const CallExpr *CE, CheckerContext &C) const {
+  const Expr *Arg = getArgExpr(CE, C);
+  if (!Arg)
+    return;
+
+  ProgramStateRef State = C.getState();
+  SymbolRef Prev = nullptr;
+  if (SymbolRef Sym = C.getSVal(Arg).getAsSymbol())
+    Prev = State->getPreviousSymbol(Sym);
+
+  SmallString<64> Msg;
+  llvm::raw_svector_ostream Out(Msg);
+  if (Prev)
+    Out << Prev;
+  else
+    Out << "no previous symbol";
+  reportBug(Out.str(), C);
 }
 
 void ExprInspectionChecker::analyzerGetExtent(const CallExpr *CE,

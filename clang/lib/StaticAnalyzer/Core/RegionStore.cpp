@@ -581,14 +581,19 @@ public:
   //===-------------------------------------------------------------------===//
   RegionBindingsRef invalidateGlobalRegion(MemRegion::Kind K,
                                            RegionBindingsRef B,
-                                           InvalidatedRegions *Invalidated);
+                                           InvalidatedRegions *Invalidated,
+                                           const InvalidationCause *Cause,
+                                           SymbolRef PrevSym,
+                                           InvalidationHistory *History);
 
   StoreRef invalidateRegions(Store store, ArrayRef<SVal> Values,
                              const StackFrame *SF, const CallEvent *Call,
                              InvalidatedSymbols &IS,
                              RegionAndSymbolInvalidationTraits &ITraits,
                              InvalidatedRegions *Invalidated,
-                             InvalidatedRegions *InvalidatedTopLevel) override;
+                             InvalidatedRegions *InvalidatedTopLevel,
+                             const InvalidationCause *Cause,
+                             InvalidationHistory *History) override;
 
   bool scanReachableSymbols(Store S, const MemRegion *R,
                             ScanReachableSymbols &Callbacks) override;
@@ -1155,6 +1160,20 @@ RegionStoreManager::removeSubRegionBindings(LimitedRegionBindingsConstRef B,
   return B.addWithoutDecreasingLimit(ClusterHead, Result.asImmutableMap());
 }
 
+/// Records that the invalidation replaced \p Prev with the symbol of \p V.
+static void recordHistory(StoreManager::InvalidationHistory *History, SVal V,
+                          SymbolRef Prev) {
+  if (!History || !Prev)
+    return;
+  SymbolRef New = V.getAsSymbol();
+  // One event can invalidate a region more than once: the worker may revisit
+  // a region that had no bindings, and some callers invalidate in several
+  // calls. A repeat conjures the same symbol; recording it would overwrite
+  // the real previous symbol.
+  if (New && New != Prev)
+    History->emplace_back(New, Prev);
+}
+
 namespace {
 class InvalidateRegionsWorker : public ClusterAnalysis<InvalidateRegionsWorker>
 {
@@ -1163,15 +1182,30 @@ class InvalidateRegionsWorker : public ClusterAnalysis<InvalidateRegionsWorker>
   RegionAndSymbolInvalidationTraits &ITraits;
   StoreManager::InvalidatedRegions *Regions;
   GlobalsFilterKind GlobalsFilter;
+  const InvalidationCause *Cause;
+  StoreManager::InvalidationHistory *History;
+
+  /// Conjures the new value of \p baseR, and records that it replaced \p Prev.
+  DefinedOrUnknownSVal conjure(const MemRegion *baseR, QualType T,
+                               SymbolRef Prev) {
+    if (!Cause)
+      return svalBuilder.conjureSymbolVal(T, baseR);
+    DefinedOrUnknownSVal V = svalBuilder.conjureInvalidatedVal(T, baseR, Cause);
+    recordHistory(History, V, Prev);
+    return V;
+  }
+
 public:
   InvalidateRegionsWorker(RegionStoreManager &rm, ProgramStateManager &stateMgr,
                           RegionBindingsRef b, const StackFrame *SF,
                           InvalidatedSymbols &is,
                           RegionAndSymbolInvalidationTraits &ITraitsIn,
                           StoreManager::InvalidatedRegions *r,
-                          GlobalsFilterKind GFK)
+                          GlobalsFilterKind GFK, const InvalidationCause *Cause,
+                          StoreManager::InvalidationHistory *History)
       : ClusterAnalysis<InvalidateRegionsWorker>(rm, stateMgr, b), SF(SF),
-        IS(is), ITraits(ITraitsIn), Regions(r), GlobalsFilter(GFK) {}
+        IS(is), ITraits(ITraitsIn), Regions(r), GlobalsFilter(GFK),
+        Cause(Cause), History(History) {}
 
   void VisitCluster(const MemRegion *baseR, const ClusterBindings *C);
   void VisitBinding(SVal V);
@@ -1227,6 +1261,14 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
   bool PreserveRegionsContents =
       ITraits.hasTrait(baseR,
                        RegionAndSymbolInvalidationTraits::TK_PreserveContents);
+
+  // The cluster is removed below, so look up the replaced values beforehand.
+  const RegionBindingsRef OrigB = B;
+  SymbolRef PrevDefaultSym = nullptr;
+  if (History) {
+    if (std::optional<SVal> V = B.getDefaultBinding(baseR))
+      PrevDefaultSym = V->getAsSymbol();
+  }
 
   if (C) {
     for (SVal Val : llvm::make_second_range(*C))
@@ -1303,7 +1345,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
   if (isa<AllocaRegion, SymbolicRegion>(baseR)) {
     // Invalidate the region by setting its default value to
     // conjured symbol. The type of the symbol is irrelevant.
-    DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(Ctx.IntTy, baseR);
+    DefinedOrUnknownSVal V = conjure(baseR, Ctx.IntTy, PrevDefaultSym);
     B = B.addBinding(baseR, BindingKey::Default, V);
     return;
   }
@@ -1324,7 +1366,7 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
   if (T->isRecordType()) {
     // Invalidate the region by setting its default value to
     // conjured symbol. The type of the symbol is irrelevant.
-    DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(Ctx.IntTy, baseR);
+    DefinedOrUnknownSVal V = conjure(baseR, Ctx.IntTy, PrevDefaultSym);
     B = B.addBinding(baseR, BindingKey::Default, V);
     return;
   }
@@ -1392,12 +1434,18 @@ void InvalidateRegionsWorker::VisitCluster(const MemRegion *baseR,
   conjure_default:
       // Set the default value of the array to conjured symbol.
       DefinedOrUnknownSVal V =
-          svalBuilder.conjureSymbolVal(AT->getElementType(), baseR);
+          conjure(baseR, AT->getElementType(), PrevDefaultSym);
       B = B.addBinding(baseR, BindingKey::Default, V);
       return;
   }
 
-  DefinedOrUnknownSVal V = svalBuilder.conjureSymbolVal(T, baseR);
+  // Ask the store what a load would have produced, so that e.g. an
+  // uninitialized variable has no previous symbol.
+  SymbolRef PrevSym = nullptr;
+  if (History && SymbolManager::canSymbolicate(T))
+    PrevSym = RM.getBinding(OrigB, loc::MemRegionVal(TR), T).getAsSymbol();
+
+  DefinedOrUnknownSVal V = conjure(baseR, T, PrevSym);
   assert(SymbolManager::canSymbolicate(T) || V.isUnknown());
   B = B.addBinding(baseR, BindingKey::Direct, V);
 }
@@ -1426,13 +1474,20 @@ bool InvalidateRegionsWorker::includeEntireMemorySpace(const MemRegion *Base) {
 }
 
 RegionBindingsRef RegionStoreManager::invalidateGlobalRegion(
-    MemRegion::Kind K, RegionBindingsRef B, InvalidatedRegions *Invalidated) {
+    MemRegion::Kind K, RegionBindingsRef B, InvalidatedRegions *Invalidated,
+    const InvalidationCause *Cause, SymbolRef PrevSym,
+    InvalidationHistory *History) {
   // Bind the globals memory space to a new symbol that we will use to derive
   // the bindings for all globals.
   const GlobalsSpaceRegion *GS = MRMgr.getGlobalsRegion(K);
-  SVal V = svalBuilder.conjureSymbolVal(
-      /* type does not matter */ Ctx.IntTy,
-      /* symbolTag = */ (const void *)GS);
+
+  SVal V = Cause ? svalBuilder.conjureInvalidatedVal(
+                       /*type does not matter*/ Ctx.IntTy,
+                       /*Tag=*/(const void *)GS, Cause)
+                 : svalBuilder.conjureSymbolVal(
+                       /*type does not matter*/ Ctx.IntTy,
+                       /*Tag=*/(const void *)GS);
+  recordHistory(History, V, PrevSym);
 
   B = B.removeBinding(GS)
        .addBinding(BindingKey::Make(GS, BindingKey::Default), V);
@@ -1470,7 +1525,10 @@ StoreRef RegionStoreManager::invalidateRegions(
     Store store, ArrayRef<SVal> Values, const StackFrame *SF,
     const CallEvent *Call, InvalidatedSymbols &IS,
     RegionAndSymbolInvalidationTraits &ITraits,
-    InvalidatedRegions *TopLevelRegions, InvalidatedRegions *Invalidated) {
+    InvalidatedRegions *TopLevelRegions, InvalidatedRegions *Invalidated,
+    const InvalidationCause *Cause, InvalidationHistory *History) {
+  assert((!History || Cause) && "History is only recorded for a cause");
+
   GlobalsFilterKind GlobalsFilter;
   if (Call) {
     if (Call->isInSystemHeader())
@@ -1482,8 +1540,12 @@ StoreRef RegionStoreManager::invalidateRegions(
   }
 
   RegionBindingsRef B = getRegionBindings(store);
+  // The worker removes the globals clusters, so their previous values are
+  // looked up in the original bindings.
+  const RegionBindingsRef OrigB = B;
+
   InvalidateRegionsWorker W(*this, StateMgr, B, SF, IS, ITraits, Invalidated,
-                            GlobalsFilter);
+                            GlobalsFilter, Cause, History);
 
   // Scan the bindings and generate the clusters.
   W.GenerateClusters();
@@ -1496,18 +1558,23 @@ StoreRef RegionStoreManager::invalidateRegions(
   // Return the new bindings.
   B = W.getRegionBindings();
 
+  auto InvalidateGlobals = [&](MemRegion::Kind K) {
+    std::optional<SVal> Prev =
+        OrigB.getDefaultBinding(MRMgr.getGlobalsRegion(K));
+    B = invalidateGlobalRegion(K, B, Invalidated, Cause,
+                               Prev ? Prev->getAsSymbol() : nullptr, History);
+  };
+
   // For calls, determine which global regions should be invalidated and
   // invalidate them. (Note that function-static and immutable globals are never
   // invalidated by this.)
   // TODO: This could possibly be more precise with modules.
   switch (GlobalsFilter) {
   case GFK_All:
-    B = invalidateGlobalRegion(MemRegion::GlobalInternalSpaceRegionKind, B,
-                               Invalidated);
+    InvalidateGlobals(MemRegion::GlobalInternalSpaceRegionKind);
     [[fallthrough]];
   case GFK_SystemOnly:
-    B = invalidateGlobalRegion(MemRegion::GlobalSystemSpaceRegionKind, B,
-                               Invalidated);
+    InvalidateGlobals(MemRegion::GlobalSystemSpaceRegionKind);
     [[fallthrough]];
   case GFK_None:
     break;

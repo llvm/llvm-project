@@ -187,3 +187,14 @@ void test_vfscanf() {
     clang_analyzer_dump(j); // expected-warning {{43 S32b}}
   }
 }
+
+void test_fread_buffer_invalidation(void) {
+  FILE *F = tmpfile();
+  if (!F)
+    return;
+  int buf[2] = {0, 0};
+  fread(buf, sizeof(int), 2, F);
+  // The buffer's default binding is now a conj_$ symbol carrying a "unmodeled-call" cause.
+  clang_analyzer_dump(buf[0]); // expected-warning-re{{{{conj_\$[0-9]+{int, LC[0-9]+, S[0-9]+, #[0-9]+, cause=unmodeled-call\(S[0-9]+\)}}}}}
+  fclose(F);
+}
