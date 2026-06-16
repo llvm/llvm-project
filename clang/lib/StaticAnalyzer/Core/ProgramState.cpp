@@ -137,20 +137,22 @@ using ValueList = ArrayRef<SVal>;
 ProgramStateRef ProgramState::invalidateRegions(
     RegionList Regions, ConstCFGElementRef Elem, unsigned Count,
     const StackFrame *SF, bool CausedByPointerEscape, InvalidatedSymbols *IS,
-    const CallEvent *Call, RegionAndSymbolInvalidationTraits *ITraits) const {
+    const CallEvent *Call, RegionAndSymbolInvalidationTraits *ITraits,
+    const InvalidationCause *Cause) const {
   auto ToSVal = [](const MemRegion *Reg) -> SVal {
     return loc::MemRegionVal(Reg);
   };
   auto Values = llvm::map_to_vector<8>(Regions, ToSVal);
 
   return invalidateRegions(Values, Elem, Count, SF, CausedByPointerEscape, IS,
-                           Call, ITraits);
+                           Call, ITraits, Cause);
 }
 
 ProgramStateRef ProgramState::invalidateRegions(
     ValueList Values, ConstCFGElementRef Elem, unsigned Count,
     const StackFrame *SF, bool CausedByPointerEscape, InvalidatedSymbols *IS,
-    const CallEvent *Call, RegionAndSymbolInvalidationTraits *ITraits) const {
+    const CallEvent *Call, RegionAndSymbolInvalidationTraits *ITraits,
+    const InvalidationCause *Cause) const {
 
   ProgramStateManager &Mgr = getStateManager();
   ExprEngine &Eng = Mgr.getOwningEngine();
@@ -167,7 +169,7 @@ ProgramStateRef ProgramState::invalidateRegions(
   StoreManager::InvalidatedRegions Invalidated;
   const StoreRef &NewStore = Mgr.StoreMgr->invalidateRegions(
       getStore(), Values, Elem, Count, SF, Call, *IS, *ITraits,
-      &TopLevelInvalidated, &Invalidated);
+      &TopLevelInvalidated, &Invalidated, Cause);
 
   ProgramStateRef NewState = makeWithStore(NewStore);
 

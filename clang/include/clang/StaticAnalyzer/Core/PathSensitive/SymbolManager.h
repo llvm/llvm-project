@@ -19,6 +19,7 @@
 #include "clang/Analysis/AnalysisDeclContext.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/APSIntPtr.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationCause.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/StoreRef.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SymExpr.h"
@@ -80,6 +81,9 @@ public:
 
 /// A symbol representing the result of an expression in the case when we do
 /// not know anything about what the expression is.
+///
+/// Conjured by an invalidation, it also carries the InvalidationCause and the
+/// previously bound symbol, if known.
 class SymbolConjured final : public SymbolData {
   // May be invalid when a symbol is conjured while evaluating e.g. the
   // terminator of the block.
@@ -89,12 +93,22 @@ class SymbolConjured final : public SymbolData {
   const StackFrame *SF;
   const void *SymbolTag;
 
+  /// Why the invalidation happened; null for an ordinary conjured symbol.
+  /// Kept in the symbol so that it travels with the value when copied; see
+  /// invalidation-cause-history.c.
+  const InvalidationCause *Cause;
+
+  /// The symbol bound to the region just before the invalidation, if any.
+  SymbolRef PreviousSym;
+
   friend class SymExprAllocator;
   SymbolConjured(SymbolID sym, ConstCFGElementRef elem, const StackFrame *SF,
-                 QualType t, unsigned count, const void *symbolTag)
+                 QualType t, unsigned count, const void *symbolTag,
+                 const InvalidationCause *cause, SymbolRef previousSym)
       : SymbolData(ClassKind, sym), Elem(elem), T(t), Count(count), SF(SF),
-        SymbolTag(symbolTag) {
+        SymbolTag(symbolTag), Cause(cause), PreviousSym(previousSym) {
     assert(SF);
+    assert((cause || !previousSym) && "a previous symbol requires a cause");
     assert(isValidTypeForSymbol(t));
   }
 
@@ -118,6 +132,13 @@ public:
   /// It might return null.
   const void *getTag() const { return SymbolTag; }
 
+  /// The cause of the invalidation that produced this symbol, or null if this
+  /// is an ordinary conjured symbol.
+  const InvalidationCause *getCause() const { return Cause; }
+
+  /// The symbol bound to the region just before the invalidation, or null.
+  SymbolRef getPreviousSymbol() const { return PreviousSym; }
+
   QualType getType() const override;
 
   StringRef getKindStr() const override;
@@ -126,17 +147,20 @@ public:
 
   static void Profile(llvm::FoldingSetNodeID &profile, ConstCFGElementRef Elem,
                       const StackFrame *SF, QualType T, unsigned Count,
-                      const void *SymbolTag) {
+                      const void *SymbolTag, const InvalidationCause *Cause,
+                      SymbolRef PreviousSym) {
     profile.AddInteger((unsigned)ClassKind);
     profile.Add(Elem);
     profile.AddPointer(SF);
     profile.Add(T);
     profile.AddInteger(Count);
     profile.AddPointer(SymbolTag);
+    profile.AddPointer(Cause);
+    profile.AddPointer(PreviousSym);
   }
 
-  void Profile(llvm::FoldingSetNodeID& profile) override {
-    Profile(profile, Elem, SF, T, Count, SymbolTag);
+  void Profile(llvm::FoldingSetNodeID &profile) override {
+    Profile(profile, Elem, SF, T, Count, SymbolTag, Cause, PreviousSym);
   }
 
   // Implement isa<T> support.
@@ -522,6 +546,8 @@ public:
     return new (Alloc) SymT(nextID(), std::forward<ArgsT>(Args)...);
   }
 
+  llvm::BumpPtrAllocator &getAllocator() { return Alloc; }
+
 private:
   SymbolID nextID() { return NextSymbolID++; }
 };
@@ -541,10 +567,12 @@ public:
 
 class SymbolManager {
   using DataSetTy = llvm::FoldingSet<SymExpr>;
+  using CauseSetTy = llvm::FoldingSet<InvalidationCause>;
   using SymbolDependTy =
       llvm::DenseMap<SymbolRef, std::unique_ptr<SymbolRefSmallVectorTy>>;
 
   DataSetTy DataSet;
+  CauseSetTy CauseSet;
 
   /// Stores the extra dependencies between symbols: the data should be kept
   /// alive as long as the key is live.
@@ -570,6 +598,12 @@ public:
   template <typename SymExprT, typename... Args>
   const SymExprT *acquire(Args &&...args);
 
+  /// Create or retrieve a uniqued InvalidationCause of type \p CauseT.
+  /// Causes are interned so that they can participate in symbol uniquing
+  /// via stable pointer identity.
+  template <typename CauseT, typename... Args>
+  const CauseT *acquireCause(Args &&...args);
+
   const SymbolConjured *conjureSymbol(ConstCFGElementRef Elem,
                                       const StackFrame *SF, QualType T,
                                       unsigned VisitCount,
@@ -586,7 +620,8 @@ public:
     assert(SF == CurrStep.getCurrStackFrame());
     assert(VisitCount == CurrStep.getNumVisitedCurrent());
 
-    return acquire<SymbolConjured>(Elem, SF, T, VisitCount, SymbolTag);
+    return acquire<SymbolConjured>(Elem, SF, T, VisitCount, SymbolTag,
+                                   /*Cause=*/nullptr, /*PreviousSym=*/nullptr);
   }
 
   const SymbolConjured *conjureSymbol(QualType T,
@@ -594,6 +629,15 @@ public:
     return conjureSymbol(CurrStep.getCFGElementRef(),
                          CurrStep.getCurrStackFrame(), T,
                          CurrStep.getNumVisitedCurrent(), SymbolTag);
+  }
+
+  const SymbolConjured *
+  conjureInvalidated(ConstCFGElementRef Elem, const StackFrame *SF, QualType T,
+                     unsigned VisitCount, const void *SymbolTag,
+                     const InvalidationCause *Cause, SymbolRef PreviousSym) {
+    assert(Cause);
+    return acquire<SymbolConjured>(Elem, SF, T, VisitCount, SymbolTag, Cause,
+                                   PreviousSym);
   }
 
   QualType getType(const SymExpr *SE) const {
@@ -737,6 +781,21 @@ const T *SymbolManager::acquire(Args &&...args) {
     DataSet.insert(SD, InsertToken);
   }
   return cast<T>(SD);
+}
+
+template <typename CauseT, typename... Args>
+const CauseT *SymbolManager::acquireCause(Args &&...args) {
+  static_assert(std::is_base_of_v<InvalidationCause, CauseT>,
+                "This function requires T : InvalidationCause");
+  llvm::FoldingSetNodeID profile;
+  CauseT::Profile(profile, args...);
+  llvm::FoldingSetInsertToken InsertToken;
+  InvalidationCause *C = CauseSet.lookup(profile, InsertToken);
+  if (!C) {
+    C = new (Alloc.getAllocator()) CauseT(std::forward<Args>(args)...);
+    CauseSet.insert(C, InsertToken);
+  }
+  return cast<CauseT>(C);
 }
 
 } // namespace ento

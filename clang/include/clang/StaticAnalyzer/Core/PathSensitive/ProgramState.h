@@ -40,6 +40,7 @@ namespace ento {
 class AnalysisManager;
 class CallEvent;
 class CallEventManager;
+class InvalidationCause;
 
 using ConstraintManagerCreator =
     std::function<std::unique_ptr<ConstraintManager>(ProgramStateManager &,
@@ -331,18 +332,21 @@ public:
   ///        the call and should be considered directly invalidated.
   /// \param ITraits information about special handling for particular regions
   ///        or symbols.
+  /// \param Cause if non-null, identifies the reason for the invalidation.
   [[nodiscard]] ProgramStateRef invalidateRegions(
       ArrayRef<const MemRegion *> Regions, ConstCFGElementRef Elem,
       unsigned BlockCount, const StackFrame *SF, bool CausesPointerEscape,
       InvalidatedSymbols *IS = nullptr, const CallEvent *Call = nullptr,
-      RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
+      RegionAndSymbolInvalidationTraits *ITraits = nullptr,
+      const InvalidationCause *Cause = nullptr) const;
 
   [[nodiscard]] ProgramStateRef
   invalidateRegions(ArrayRef<SVal> Values, ConstCFGElementRef Elem,
                     unsigned BlockCount, const StackFrame *SF,
                     bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,
                     const CallEvent *Call = nullptr,
-                    RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
+                    RegionAndSymbolInvalidationTraits *ITraits = nullptr,
+                    const InvalidationCause *Cause = nullptr) const;
 
   /// enterStackFrame - Returns the state for entry to the given stack frame,
   ///  preserving the current state.

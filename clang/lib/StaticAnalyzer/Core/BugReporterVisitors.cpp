@@ -39,6 +39,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExplodedGraph.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationCause.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
@@ -1347,10 +1348,35 @@ static void showBRParamDiagnostics(llvm::raw_svector_ostream &OS,
   }
 }
 
+/// If \p V was produced by invalidating a region because of an unmodeled call,
+/// return that call's expression; otherwise returns null.
+static const CallExpr *getInvalidatingCall(SVal V) {
+  const auto *Conj = dyn_cast_or_null<SymbolConjured>(V.getAsSymbol());
+  if (!Conj)
+    return nullptr;
+  const auto *Call = dyn_cast_or_null<UnmodeledCall>(Conj->getCause());
+  return Call ? Call->getCallExpr() : nullptr;
+}
+
 /// Show default diagnostics for storing bad region.
 static void showBRDefaultDiagnostics(llvm::raw_svector_ostream &OS,
                                      StoreInfo SI) {
   const bool HasSuffix = SI.Dest->canPrintPretty();
+
+  if (const CallExpr *CE = getInvalidatingCall(SI.Value)) {
+    if (HasSuffix) {
+      OS << "Value of ";
+      SI.Dest->printPretty(OS);
+      OS << " may have been changed by ";
+    } else {
+      OS << "Value may have been changed by ";
+    }
+    if (const FunctionDecl *FD = CE->getDirectCallee())
+      OS << "call to '" << *FD << "'";
+    else
+      OS << "an indirect call";
+    return;
+  }
 
   if (auto CV = SI.Value.getAs<loc::ConcreteInt>()) {
     APSIntPtr V = CV->getValue();
