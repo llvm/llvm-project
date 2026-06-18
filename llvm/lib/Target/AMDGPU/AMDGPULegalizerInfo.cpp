@@ -734,6 +734,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   const std::initializer_list<LLT> FPTypesPK16 = {F32, F64, F16, V2F16};
 
   const LLT I1 = LLT::integer(1);
+  const LLT I8 = LLT::integer(8);
   const LLT I16 = LLT::integer(16);
   const LLT I32 = LLT::integer(32);
   const LLT I64 = LLT::integer(64);
@@ -1317,6 +1318,14 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
     .legalFor(ST.has16BitInsts(), {{I16, F16}})
     .legalFor(ST.hasVCvtPkIU16F32(), {{V2I16, V2F32}})
     .narrowScalarFor({{I64, F16}}, changeElementSizeTo(0, I32));
+
+  // Widen vNf32 -> vNi8 into vNf32 -> vNi16, so we can select a packed
+  // instruction.
+  if (ST.hasVCvtPkIU16F32())
+    FPToISat.widenScalarIf(
+        all(isVector(0), elementTypeIs(0, I8), isVector(1),
+            elementTypeIs(1, F32)),
+        changeElementTo(0, I16));
 
   // If available, widen width <16 to i16, intead of i32 so v_cvt_i16/u16_f16 can be used.
   if (ST.has16BitInsts())
