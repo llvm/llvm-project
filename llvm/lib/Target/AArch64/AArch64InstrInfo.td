@@ -1030,6 +1030,8 @@ def AArch64cmhs : PatFrag<(ops node:$lhs, node:$rhs),
 def AArch64fcmeq: SDNode<"AArch64ISD::FCMEQ", SDT_AArch64fcmp>;
 def AArch64fcmge: SDNode<"AArch64ISD::FCMGE", SDT_AArch64fcmp>;
 def AArch64fcmgt: SDNode<"AArch64ISD::FCMGT", SDT_AArch64fcmp>;
+def AArch64facge_n: SDNode<"AArch64ISD::FACGE", SDT_AArch64fcmp>;
+def AArch64facgt_n: SDNode<"AArch64ISD::FACGT", SDT_AArch64fcmp>;
 
 def AArch64cmeqz : PatFrag<(ops node:$lhs),
                            (setcc node:$lhs, immAllZerosV, SETEQ)>;
@@ -1211,9 +1213,11 @@ def AArch64rshrn : PatFrags<(ops node:$LHS, node:$RHS),
                              (int_aarch64_neon_rshrn node:$LHS, node:$RHS)]>;
 def AArch64facge     : PatFrags<(ops node:$Rn, node:$Rm),
                                 [(AArch64fcmge (fabs node:$Rn), (fabs node:$Rm)),
+                                 (AArch64facge_n node:$Rn, node:$Rm),
                                  (int_aarch64_neon_facge node:$Rn, node:$Rm)]>;
 def AArch64facgt     : PatFrags<(ops node:$Rn, node:$Rm),
                                 [(AArch64fcmgt (fabs node:$Rn), (fabs node:$Rm)),
+                                 (AArch64facgt_n node:$Rn, node:$Rm),
                                  (int_aarch64_neon_facgt node:$Rn, node:$Rm)]>;
 
 def AArch64fmaxnmv : PatFrags<(ops node:$Rn),
@@ -7018,10 +7022,8 @@ let Predicates = [HasNEON] in {
 def : Pat<(fabs (fsub f32:$Rn, f32:$Rm)), (FABD32 f32:$Rn, f32:$Rm)>;
 def : Pat<(fabs (fsub f64:$Rn, f64:$Rm)), (FABD64 f64:$Rn, f64:$Rm)>;
 }
-defm FACGE    : SIMDThreeScalarFPCmp<1, 0, 0b101, "facge",
-                                     int_aarch64_neon_facge>;
-defm FACGT    : SIMDThreeScalarFPCmp<1, 1, 0b101, "facgt",
-                                     int_aarch64_neon_facgt>;
+defm FACGE    : SIMDThreeScalarFPCmp<1, 0, 0b101, "facge", AArch64facge>;
+defm FACGT    : SIMDThreeScalarFPCmp<1, 1, 0b101, "facgt", AArch64facgt>;
 defm FCMEQ    : SIMDThreeScalarFPCmp<0, 0, 0b100, "fcmeq", AArch64fcmeq>;
 defm FCMGE    : SIMDThreeScalarFPCmp<1, 0, 0b100, "fcmge", AArch64fcmge>;
 defm FCMGT    : SIMDThreeScalarFPCmp<1, 1, 0b100, "fcmgt", AArch64fcmgt>;
