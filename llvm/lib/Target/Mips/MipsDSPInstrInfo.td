@@ -96,10 +96,6 @@ def MipsSHLL_DSP : MipsDSPBase<"SHLL_DSP", SDT_MipsSHIFT_DSP>;
 def MipsSHRA_DSP : MipsDSPBase<"SHRA_DSP", SDT_MipsSHIFT_DSP>;
 def MipsSHRL_DSP : MipsDSPBase<"SHRL_DSP", SDT_MipsSHIFT_DSP>;
 
-// DSP setcc and select_cc nodes.
-def MipsSETCC_DSP : MipsDSPBase<"SETCC_DSP", SDTSetCC>;
-def MipsSELECT_CC_DSP : MipsDSPBase<"SELECT_CC_DSP", SDTSelectCC>;
-
 // Flags.
 class Uses<list<Register> Regs> {
   list<Register> Uses = Regs;
@@ -1256,10 +1252,6 @@ let isPseudo = 1, isCodeGenOnly = 1, hasNoSchedulingInfo = 1 in {
   // Pseudo instructions for loading and storing accumulator registers.
   def LOAD_ACC64DSP  : Load<"", ACC64DSPOpnd>;
   def STORE_ACC64DSP : Store<"", ACC64DSPOpnd>;
-
-  // Pseudos for loading and storing ccond field of DSP control register.
-  def LOAD_CCOND_DSP  : Load<"load_ccond_dsp", DSPCC>;
-  def STORE_CCOND_DSP : Store<"store_ccond_dsp", DSPCC>;
 }
 
 let DecoderNamespace = "MipsDSP", Arch = "dsp",
@@ -1267,27 +1259,6 @@ let DecoderNamespace = "MipsDSP", Arch = "dsp",
   def LWDSP : Load<"lw", DSPROpnd>, DspMMRel, LW_FM<0x23>;
   def SWDSP : Store<"sw", DSPROpnd>, DspMMRel, LW_FM<0x2b>;
 }
-
-// Pseudo CMP and PICK instructions.
-class PseudoCMP<Instruction RealInst> :
-  PseudoDSP<(outs DSPCC:$cmp), (ins DSPROpnd:$rs, DSPROpnd:$rt), []>,
-  PseudoInstExpansion<(RealInst DSPROpnd:$rs, DSPROpnd:$rt)>,
-  NeverHasSideEffects;
-
-class PseudoPICK<Instruction RealInst> :
-  PseudoDSP<(outs DSPROpnd:$rd), (ins DSPCC:$cmp, DSPROpnd:$rs, DSPROpnd:$rt), []>,
-  PseudoInstExpansion<(RealInst DSPROpnd:$rd, DSPROpnd:$rs, DSPROpnd:$rt)>,
-  NeverHasSideEffects;
-
-def PseudoCMP_EQ_PH : PseudoCMP<CMP_EQ_PH>;
-def PseudoCMP_LT_PH : PseudoCMP<CMP_LT_PH>;
-def PseudoCMP_LE_PH : PseudoCMP<CMP_LE_PH>;
-def PseudoCMPU_EQ_QB : PseudoCMP<CMPU_EQ_QB>;
-def PseudoCMPU_LT_QB : PseudoCMP<CMPU_LT_QB>;
-def PseudoCMPU_LE_QB : PseudoCMP<CMPU_LE_QB>;
-
-def PseudoPICK_PH : PseudoPICK<PICK_PH>;
-def PseudoPICK_QB : PseudoPICK<PICK_QB>;
 
 let AdditionalPredicates = [HasDSP] in {
   def PseudoMTLOHI_DSP : PseudoMTLOHI<ACC64DSP, GPR32>;
@@ -1359,57 +1330,6 @@ def : DSPShiftPat<SHRL_QB, v4i8, MipsSHRL_DSP, imm>;
 def : DSPShiftPat<SHLL_QB, v4i8, int_mips_shll_qb, immZExt3>;
 def : DSPShiftPat<SHRA_QB, v4i8, int_mips_shra_qb, immZExt3, HasDSPR2>;
 def : DSPShiftPat<SHRL_QB, v4i8, int_mips_shrl_qb, immZExt3>;
-
-// SETCC/SELECT_CC patterns.
-class DSPSetCCPat<Instruction Cmp, Instruction Pick, ValueType ValTy,
-                  CondCode CC> :
-  DSPPat<(ValTy (MipsSETCC_DSP ValTy:$a, ValTy:$b, CC)),
-         (ValTy (Pick (ValTy (Cmp ValTy:$a, ValTy:$b)),
-                      (ValTy (COPY_TO_REGCLASS (ADDiu R0, -1), DSPR)),
-                      (ValTy R0)))>;
-
-class DSPSetCCPatInv<Instruction Cmp, Instruction Pick, ValueType ValTy,
-                     CondCode CC> :
-  DSPPat<(ValTy (MipsSETCC_DSP ValTy:$a, ValTy:$b, CC)),
-         (ValTy (Pick (ValTy (Cmp ValTy:$a, ValTy:$b)),
-                      (ValTy R0),
-                      (ValTy (COPY_TO_REGCLASS (ADDiu R0, -1), DSPR))))>;
-
-class DSPSelectCCPat<Instruction Cmp, Instruction Pick, ValueType ValTy,
-                     CondCode CC> :
-  DSPPat<(ValTy (MipsSELECT_CC_DSP ValTy:$a, ValTy:$b, ValTy:$c, ValTy:$d, CC)),
-         (ValTy (Pick (ValTy (Cmp ValTy:$a, ValTy:$b)), $c, $d))>;
-
-class DSPSelectCCPatInv<Instruction Cmp, Instruction Pick, ValueType ValTy,
-                        CondCode CC> :
-  DSPPat<(ValTy (MipsSELECT_CC_DSP ValTy:$a, ValTy:$b, ValTy:$c, ValTy:$d, CC)),
-         (ValTy (Pick (ValTy (Cmp ValTy:$a, ValTy:$b)), $d, $c))>;
-
-def : DSPSetCCPat<PseudoCMP_EQ_PH, PseudoPICK_PH, v2i16, SETEQ>;
-def : DSPSetCCPat<PseudoCMP_LT_PH, PseudoPICK_PH, v2i16, SETLT>;
-def : DSPSetCCPat<PseudoCMP_LE_PH, PseudoPICK_PH, v2i16, SETLE>;
-def : DSPSetCCPatInv<PseudoCMP_EQ_PH, PseudoPICK_PH, v2i16, SETNE>;
-def : DSPSetCCPatInv<PseudoCMP_LT_PH, PseudoPICK_PH, v2i16, SETGE>;
-def : DSPSetCCPatInv<PseudoCMP_LE_PH, PseudoPICK_PH, v2i16, SETGT>;
-def : DSPSetCCPat<PseudoCMPU_EQ_QB, PseudoPICK_QB, v4i8, SETEQ>;
-def : DSPSetCCPat<PseudoCMPU_LT_QB, PseudoPICK_QB, v4i8, SETULT>;
-def : DSPSetCCPat<PseudoCMPU_LE_QB, PseudoPICK_QB, v4i8, SETULE>;
-def : DSPSetCCPatInv<PseudoCMPU_EQ_QB, PseudoPICK_QB, v4i8, SETNE>;
-def : DSPSetCCPatInv<PseudoCMPU_LT_QB, PseudoPICK_QB, v4i8, SETUGE>;
-def : DSPSetCCPatInv<PseudoCMPU_LE_QB, PseudoPICK_QB, v4i8, SETUGT>;
-
-def : DSPSelectCCPat<PseudoCMP_EQ_PH, PseudoPICK_PH, v2i16, SETEQ>;
-def : DSPSelectCCPat<PseudoCMP_LT_PH, PseudoPICK_PH, v2i16, SETLT>;
-def : DSPSelectCCPat<PseudoCMP_LE_PH, PseudoPICK_PH, v2i16, SETLE>;
-def : DSPSelectCCPatInv<PseudoCMP_EQ_PH, PseudoPICK_PH, v2i16, SETNE>;
-def : DSPSelectCCPatInv<PseudoCMP_LT_PH, PseudoPICK_PH, v2i16, SETGE>;
-def : DSPSelectCCPatInv<PseudoCMP_LE_PH, PseudoPICK_PH, v2i16, SETGT>;
-def : DSPSelectCCPat<PseudoCMPU_EQ_QB, PseudoPICK_QB, v4i8, SETEQ>;
-def : DSPSelectCCPat<PseudoCMPU_LT_QB, PseudoPICK_QB, v4i8, SETULT>;
-def : DSPSelectCCPat<PseudoCMPU_LE_QB, PseudoPICK_QB, v4i8, SETULE>;
-def : DSPSelectCCPatInv<PseudoCMPU_EQ_QB, PseudoPICK_QB, v4i8, SETNE>;
-def : DSPSelectCCPatInv<PseudoCMPU_LT_QB, PseudoPICK_QB, v4i8, SETUGE>;
-def : DSPSelectCCPatInv<PseudoCMPU_LE_QB, PseudoPICK_QB, v4i8, SETUGT>;
 
 // Extr patterns.
 class EXTR_W_TY1_R2_Pat<SDPatternOperator OpNode, Instruction Instr> :

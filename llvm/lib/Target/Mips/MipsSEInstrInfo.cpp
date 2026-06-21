@@ -109,11 +109,7 @@ void MipsSEInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
       Opc = Mips::MFHI_DSP;
     else if (Mips::LO32DSPRegClass.contains(SrcReg))
       Opc = Mips::MFLO_DSP;
-    else if (Mips::DSPCCRegClass.contains(SrcReg)) {
-      BuildMI(MBB, I, DL, get(Mips::RDDSP), DestReg).addImm(1 << 4)
-        .addReg(SrcReg, RegState::Implicit | getKillRegState(KillSrc));
-      return;
-    } else if (Mips::MSACtrlRegClass.contains(SrcReg)) {
+    else if (Mips::MSACtrlRegClass.contains(SrcReg)) {
       Opc = Mips::CFCMSA;
     }
   }
@@ -130,12 +126,7 @@ void MipsSEInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
       Opc = Mips::MTHI_DSP;
     else if (Mips::LO32DSPRegClass.contains(DestReg))
       Opc = Mips::MTLO_DSP;
-    else if (Mips::DSPCCRegClass.contains(DestReg)) {
-      BuildMI(MBB, I, DL, get(Mips::WRDSP))
-        .addReg(SrcReg, getKillRegState(KillSrc)).addImm(1 << 4)
-        .addReg(DestReg, RegState::ImplicitDefine);
-      return;
-    } else if (Mips::MSACtrlRegClass.contains(DestReg)) {
+    else if (Mips::MSACtrlRegClass.contains(DestReg)) {
       BuildMI(MBB, I, DL, get(Mips::CTCMSA))
           .addReg(DestReg)
           .addReg(SrcReg, getKillRegState(KillSrc));
@@ -280,8 +271,6 @@ void MipsSEInstrInfo::storeRegToStack(MachineBasicBlock &MBB,
     Opc = Mips::STORE_ACC64DSP;
   else if (Mips::ACC128RegClass.hasSubClassEq(RC))
     Opc = Mips::STORE_ACC128;
-  else if (Mips::DSPCCRegClass.hasSubClassEq(RC))
-    Opc = Mips::STORE_CCOND_DSP;
   else if (Mips::FGR32RegClass.hasSubClassEq(RC))
     Opc = Mips::SWC1;
   else if (Mips::AFGR64RegClass.hasSubClassEq(RC)) {
@@ -366,8 +355,6 @@ void MipsSEInstrInfo::loadRegFromStack(MachineBasicBlock &MBB,
     Opc = Mips::LOAD_ACC64DSP;
   else if (Mips::ACC128RegClass.hasSubClassEq(RC))
     Opc = Mips::LOAD_ACC128;
-  else if (Mips::DSPCCRegClass.hasSubClassEq(RC))
-    Opc = Mips::LOAD_CCOND_DSP;
   else if (Mips::FGR32RegClass.hasSubClassEq(RC))
     Opc = Mips::LWC1;
   else if (Mips::AFGR64RegClass.hasSubClassEq(RC)) {

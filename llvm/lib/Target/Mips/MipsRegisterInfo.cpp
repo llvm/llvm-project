@@ -243,6 +243,7 @@ getReservedRegs(const MachineFunction &MF) const {
   Reserved.set(Mips::DSPCarry);
   Reserved.set(Mips::DSPEFI);
   Reserved.set(Mips::DSPOutFlag);
+  Reserved.set(Mips::DSPCCond);
 
   // Reserve MSA control registers.
   for (MCPhysReg Reg : Mips::MSACtrlRegClass)
