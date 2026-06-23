@@ -58,6 +58,7 @@
 #include "CodeGenOptions.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/Twine.h"
@@ -709,38 +710,96 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
   return MatchedEntries;
 }
 
-void MachineOutliner::findGlobalCandidates(
-    Module &M, InstructionMapper &Mapper,
-    std::vector<std::unique_ptr<OutlinedFunction>> &FunctionList) {
-  FunctionList.clear();
-  auto &InstrList = Mapper.InstrList;
-  auto &MBBFlagsMap = Mapper.MBBFlagsMap;
+// A matched sequence (a terminal in the outlined hash tree) and the positions
+// in this module that matched it.
+struct MatchedGroup {
+  // (StartIdx, EndIdx) of each match, increasing and non-overlapping.
+  SmallVector<std::pair<unsigned, unsigned>, 2> Ranges;
+  // The matched terminal's occurrence count from the codegen data.
+  unsigned Count = 0;
+};
 
-  const cl::LibraryOptionsContext &LibraryOptions =
-      M.getContext().getLibraryOptions();
-  assert(cgdata::hasOutlinedHashTree(LibraryOptions));
-  const auto &HashTree = *cgdata::getOutlinedHashTree(LibraryOptions);
-  std::vector<Candidate> CandidatesForRepeatedSeq;
-  for (auto &ME : getMatchedEntries(Mapper, HashTree)) {
-    CandidatesForRepeatedSeq.clear();
-    MachineBasicBlock::iterator StartIt = InstrList[ME.StartIdx];
-    MachineBasicBlock::iterator EndIt = InstrList[ME.EndIdx];
-    auto Length = ME.EndIdx - ME.StartIdx + 1;
-    MachineBasicBlock *MBB = StartIt->getParent();
-    CandidatesForRepeatedSeq.emplace_back(ME.StartIdx, Length, StartIt, EndIt,
-                                          MBB, MBBFlagsMap[MBB]);
-    const TargetInstrInfo *TII =
-        MBB->getParent()->getSubtarget().getInstrInfo();
-    unsigned MinRepeats = 1;
-    std::optional<std::unique_ptr<OutlinedFunction>> OF =
-        TII->getOutliningCandidateInfo(CandidatesForRepeatedSeq, MinRepeats);
-    if (!OF.has_value() || OF.value()->Candidates.empty())
+// Find all matches in the global outlined hash tree, grouped by the matched
+// sequence (terminal node) they reach.
+static SmallVector<MatchedGroup>
+getMatchedGroups(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
+  auto &InstrList = Mapper.InstrList;
+  auto &UnsignedVec = Mapper.UnsignedVec;
+  unsigned Size = UnsignedVec.size();
+
+  auto RootCursor = HashTree.getRootCursor();
+
+  // Hash each mappable instruction once; the walk below visits each many times.
+  SmallVector<stable_hash> Hashes(Size, stable_hash(0));
+  for (unsigned I = 0; I < Size; ++I) {
+    if (UnsignedVec[I] >= Mapper.LegalInstrNumber)
       continue;
-    // We create a global candidate for each match.
-    assert(OF.value()->Candidates.size() == MinRepeats);
-    FunctionList.emplace_back(std::make_unique<GlobalOutlinedFunction>(
-        std::move(OF.value()), ME.Count));
+    Hashes[I] = hashInstruction(*InstrList[I]);
   }
+
+  // Group matches by the terminal node they reach.
+  SmallVector<MatchedGroup> Groups;
+  DenseMap<OutlinedHashTree::HashNodeCursor, unsigned> TerminalToGroup;
+  for (unsigned I = 0; I < Size; ++I) {
+    if (!Hashes[I])
+      continue;
+    auto CurrNode = RootCursor.getSuccessor(HashTree, Hashes[I]);
+    if (!CurrNode)
+      continue;
+    for (unsigned J = I + 1; J < Size; ++J) {
+      if (!Hashes[J])
+        break;
+      CurrNode = CurrNode->getSuccessor(HashTree, Hashes[J]);
+      if (!CurrNode)
+        break;
+      // Even with a match ending with a terminal, we continue finding
+      // matches to populate all candidates.
+      if (auto Count = CurrNode->getTerminals(HashTree)) {
+        auto [It, Inserted] =
+            TerminalToGroup.try_emplace(*CurrNode, Groups.size());
+        if (Inserted) {
+          Groups.emplace_back();
+          Groups.back().Count = *Count;
+        }
+        Groups[It->second].Ranges.emplace_back(I, J);
+      }
+    }
+  }
+
+  // Partition each group by the mapper's exact equivalence and drop
+  // overlapping matches.
+  auto SameSequence = [&](std::pair<unsigned, unsigned> A,
+                          std::pair<unsigned, unsigned> B) {
+    if (A.second - A.first != B.second - B.first)
+      return false;
+    for (unsigned IA = A.first, IB = B.first; IA <= A.second; ++IA, ++IB)
+      if (UnsignedVec[IA] != UnsignedVec[IB])
+        return false;
+    return true;
+  };
+  SmallVector<MatchedGroup> Result;
+  Result.reserve(Groups.size());
+  for (const auto &G : Groups) {
+    SmallVector<unsigned, 2> Parts;
+    for (const auto &Range : G.Ranges) {
+      auto *PartIt = llvm::find_if(Parts, [&](unsigned P) {
+        return SameSequence(Result[P].Ranges.front(), Range);
+      });
+      if (PartIt == Parts.end()) {
+        Parts.push_back(Result.size());
+        Result.emplace_back();
+        Result.back().Count = G.Count;
+        Result.back().Ranges.push_back(Range);
+        continue;
+      }
+      auto &Part = Result[*PartIt];
+      // Drop matches that overlap an earlier one in this partition; overlaps
+      // across sequences are resolved later in outline().
+      if (Range.first > Part.Ranges.back().second)
+        Part.Ranges.push_back(Range);
+    }
+  }
+  return Result;
 }
 
 static StringRef getCandidateInputSection(const Candidate &C) {
@@ -765,6 +824,72 @@ partitionCandidatesByInputSection(std::vector<Candidate> &Candidates) {
     Partitions[std::distance(Sections.begin(), It)].push_back(std::move(C));
   }
   return Partitions;
+}
+
+static SmallVector<std::vector<Candidate>>
+partitionCandidatesByCallOverhead(std::vector<Candidate> &Candidates) {
+  SmallVector<std::vector<Candidate>> Partitions;
+  SmallVector<unsigned> Overheads;
+  for (Candidate &C : Candidates) {
+    auto *It = llvm::find(Overheads, C.getCallOverhead());
+    if (It == Overheads.end()) {
+      Overheads.push_back(C.getCallOverhead());
+      Partitions.emplace_back();
+      It = Overheads.end() - 1;
+    }
+    Partitions[std::distance(Overheads.begin(), It)].push_back(std::move(C));
+  }
+  return Partitions;
+}
+
+static void createGlobalOutlinedFunction(
+    std::vector<Candidate> &Candidates, unsigned GlobalOccurrenceCount,
+    const TargetInstrInfo &TII,
+    std::vector<std::unique_ptr<OutlinedFunction>> &FunctionList) {
+  auto OF = TII.getOutliningCandidateInfo(Candidates, /*MinRepeats=*/1);
+  if (!OF || OF.value()->Candidates.empty())
+    return;
+  const OutlinedFunction &Seq = *OF.value();
+  for (auto &SameCallOverhead :
+       partitionCandidatesByCallOverhead(OF.value()->Candidates))
+    FunctionList.emplace_back(std::make_unique<GlobalOutlinedFunction>(
+        std::make_unique<OutlinedFunction>(SameCallOverhead, Seq.SequenceSize,
+                                           Seq.FrameOverhead,
+                                           Seq.FrameConstructionID),
+        GlobalOccurrenceCount));
+}
+
+void MachineOutliner::findGlobalCandidates(
+    Module &M, InstructionMapper &Mapper,
+    std::vector<std::unique_ptr<OutlinedFunction>> &FunctionList) {
+  FunctionList.clear();
+  auto &InstrList = Mapper.InstrList;
+  auto &MBBFlagsMap = Mapper.MBBFlagsMap;
+
+  const cl::LibraryOptionsContext &LibraryOptions =
+      M.getContext().getLibraryOptions();
+  assert(cgdata::hasOutlinedHashTree(LibraryOptions));
+  const auto &HashTree = *cgdata::getOutlinedHashTree(LibraryOptions);
+  std::vector<Candidate> CandidatesForSeq;
+  for (auto &MG : getMatchedGroups(Mapper, HashTree)) {
+    CandidatesForSeq.clear();
+    for (auto [StartIdx, EndIdx] : MG.Ranges) {
+      MachineBasicBlock::iterator StartIt = InstrList[StartIdx];
+      MachineBasicBlock::iterator EndIt = InstrList[EndIdx];
+      MachineBasicBlock *MBB = StartIt->getParent();
+      CandidatesForSeq.emplace_back(StartIdx, EndIdx - StartIdx + 1, StartIt,
+                                    EndIt, MBB, MBBFlagsMap[MBB]);
+    }
+    const TargetInstrInfo *TII =
+        CandidatesForSeq[0].getMF()->getSubtarget().getInstrInfo();
+    if (!TII->supportsSectionAwareOutlining()) {
+      createGlobalOutlinedFunction(CandidatesForSeq, MG.Count, *TII,
+                                   FunctionList);
+      continue;
+    }
+    for (auto &Partition : partitionCandidatesByInputSection(CandidatesForSeq))
+      createGlobalOutlinedFunction(Partition, MG.Count, *TII, FunctionList);
+  }
 }
 
 void MachineOutliner::createOutlinedFunctionIfBeneficial(

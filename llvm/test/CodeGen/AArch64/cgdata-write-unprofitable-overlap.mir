@@ -31,30 +31,21 @@
 # READ-LABEL: _abc1:
 # READ: bl _OUTLINED_FUNCTION_0.content.
 # READ-LABEL: _abc2:
-# READ: bl _OUTLINED_FUNCTION_1.content.
+# READ: bl _OUTLINED_FUNCTION_0.content.
 # READ-LABEL: _bc:
 # READ: orr w1, wzr, #0x7
 # READ-NEXT: orr w2, wzr, #0xf
 # READ-NEXT: ; InlineAsm Start
 # READ-LABEL: _de1:
-# READ: bl _OUTLINED_FUNCTION_2.content.
+# READ: bl _OUTLINED_FUNCTION_1.content.
 # READ-LABEL: _de2:
-# READ: bl _OUTLINED_FUNCTION_3.content.
+# READ: bl _OUTLINED_FUNCTION_1.content.
 # READ-LABEL: _OUTLINED_FUNCTION_0.content.{{[0-9]+}}:
 # READ: orr w0, wzr, #0x3
 # READ-NEXT: orr w1, wzr, #0x7
 # READ-NEXT: orr w2, wzr, #0xf
 # READ-NEXT: ret
 # READ-LABEL: _OUTLINED_FUNCTION_1.content.{{[0-9]+}}:
-# READ: orr w0, wzr, #0x3
-# READ-NEXT: orr w1, wzr, #0x7
-# READ-NEXT: orr w2, wzr, #0xf
-# READ-NEXT: ret
-# READ-LABEL: _OUTLINED_FUNCTION_2.content.{{[0-9]+}}:
-# READ: orr w3, wzr, #0x1f
-# READ-NEXT: orr w4, wzr, #0x3f
-# READ-NEXT: ret
-# READ-LABEL: _OUTLINED_FUNCTION_3.content.{{[0-9]+}}:
 # READ: orr w3, wzr, #0x1f
 # READ-NEXT: orr w4, wzr, #0x3f
 # READ-NEXT: ret

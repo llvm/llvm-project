@@ -279,23 +279,26 @@ public:
 struct GlobalOutlinedFunction : public OutlinedFunction {
   explicit GlobalOutlinedFunction(std::unique_ptr<OutlinedFunction> OF,
                                   unsigned GlobalOccurrenceCount)
-      : OutlinedFunction(*OF), GlobalOccurrenceCount(GlobalOccurrenceCount) {}
+      : OutlinedFunction(*OF), GlobalOccurrenceCount(GlobalOccurrenceCount) {
+    assert(all_equal(map_range(
+               Candidates,
+               [](const Candidate &C) { return C.getCallOverhead(); })) &&
+           "Candidates must share a call overhead");
+  }
 
   unsigned GlobalOccurrenceCount;
 
   /// Return the number of times that appear globally.
-  /// Global outlining candidate is uniquely created per each match, but this
-  /// might be erased out when it's overlapped with the previous outlining
-  /// instance.
+  /// A global outlining candidate set is created per matched sequence and call
+  /// overhead, but its candidates might be erased out when overlapped with a
+  /// previous outlining instance.
   unsigned getOccurrenceCount() const override {
-    assert(Candidates.size() <= 1);
     return Candidates.empty() ? 0 : GlobalOccurrenceCount;
   }
 
   /// Return the outlining cost using the global occurrence count
-  /// with the same cost as the first (unique) candidate.
+  /// with the call overhead its candidates share.
   unsigned getOutliningCost() const override {
-    assert(Candidates.size() <= 1);
     unsigned CallOverhead =
         Candidates.empty()
             ? 0
