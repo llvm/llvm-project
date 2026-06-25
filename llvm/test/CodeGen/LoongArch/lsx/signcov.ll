@@ -519,11 +519,16 @@ define void @vsigncov_v2i32(ptr %dst, ptr %pa, ptr %pb) {
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    fld.s $fa0, $a1, 0
 ; LA32-NEXT:    ld.w $a1, $a1, 4
-; LA32-NEXT:    fld.s $fa1, $a2, 0
+; LA32-NEXT:    ld.w $a3, $a2, 0
 ; LA32-NEXT:    ld.w $a2, $a2, 4
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
+; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    vsigncov.w $vr0, $vr0, $vr1
+; LA32-NEXT:    vneg.w $vr2, $vr1
+; LA32-NEXT:    vslti.w $vr3, $vr0, 0
+; LA32-NEXT:    vseqi.w $vr0, $vr0, 0
+; LA32-NEXT:    vandn.v $vr0, $vr0, $vr1
+; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr3
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    ret
@@ -558,8 +563,11 @@ define void @vsigncov_v2i32_neg(ptr %dst, ptr %pa, ptr %pb) {
 ; LA32-NEXT:    ld.w $a2, $a2, 4
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a2, 1
-; LA32-NEXT:    vneg.w $vr1, $vr1
-; LA32-NEXT:    vsigncov.w $vr0, $vr0, $vr1
+; LA32-NEXT:    vneg.w $vr2, $vr1
+; LA32-NEXT:    vslti.w $vr3, $vr0, 0
+; LA32-NEXT:    vseqi.w $vr0, $vr0, 0
+; LA32-NEXT:    vandn.v $vr0, $vr0, $vr2
+; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr1, $vr3
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    ret
@@ -592,8 +600,12 @@ define void @vsigncov_v2i32_const(ptr %dst, ptr %pa, ptr %pb) {
 ; LA32-NEXT:    fld.s $fa0, $a1, 0
 ; LA32-NEXT:    ld.w $a1, $a1, 4
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vrepli.w $vr1, 5
-; LA32-NEXT:    vsigncov.w $vr0, $vr0, $vr1
+; LA32-NEXT:    vslti.w $vr1, $vr0, 0
+; LA32-NEXT:    vseqi.w $vr0, $vr0, 0
+; LA32-NEXT:    vrepli.w $vr2, 5
+; LA32-NEXT:    vandn.v $vr0, $vr0, $vr2
+; LA32-NEXT:    vrepli.w $vr2, -5
+; LA32-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr1
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    ret

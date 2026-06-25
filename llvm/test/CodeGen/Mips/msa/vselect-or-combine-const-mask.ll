@@ -60,16 +60,17 @@ define <4 x i16> @select_allones_v4i16_commuted(<4 x i16> %x, i32 %a, i32 %b) {
 ; LE-NEXT:    .cfi_def_cfa_register 30
 ; LE-NEXT:    addiu $1, $zero, -16
 ; LE-NEXT:    and $sp, $sp, $1
-; LE-NEXT:    sw $5, 4($sp)
-; LE-NEXT:    sw $4, 0($sp)
 ; LE-NEXT:    slt $1, $6, $7
 ; LE-NEXT:    xori $1, $1, 1
 ; LE-NEXT:    addiu $1, $1, -1
 ; LE-NEXT:    ldi.b $w0, -1
 ; LE-NEXT:    fill.h $w1, $1
-; LE-NEXT:    ld.h $w2, 0($sp)
-; LE-NEXT:    bsel.v $w1, $w0, $w2
-; LE-NEXT:    addv.h $w0, $w1, $w2
+; LE-NEXT:    xor.v $w0, $w1, $w0
+; LE-NEXT:    sw $5, 4($sp)
+; LE-NEXT:    sw $4, 0($sp)
+; LE-NEXT:    ld.h $w1, 0($sp)
+; LE-NEXT:    or.v $w0, $w0, $w1
+; LE-NEXT:    addv.h $w0, $w0, $w1
 ; LE-NEXT:    copy_s.w $2, $w0[0]
 ; LE-NEXT:    copy_s.w $3, $w0[1]
 ; LE-NEXT:    move $sp, $fp
@@ -91,16 +92,16 @@ define <4 x i16> @select_allones_v4i16_commuted(<4 x i16> %x, i32 %a, i32 %b) {
 ; BE-NEXT:    addiu $1, $zero, -16
 ; BE-NEXT:    and $sp, $sp, $1
 ; BE-NEXT:    slt $1, $6, $7
-; BE-NEXT:    sw $5, 4($sp)
-; BE-NEXT:    sw $4, 0($sp)
 ; BE-NEXT:    xori $1, $1, 1
 ; BE-NEXT:    addiu $1, $1, -1
 ; BE-NEXT:    ldi.b $w0, -1
-; BE-NEXT:    shf.b $w0, $w0, 177
 ; BE-NEXT:    fill.h $w1, $1
-; BE-NEXT:    ld.h $w2, 0($sp)
-; BE-NEXT:    bsel.v $w1, $w0, $w2
-; BE-NEXT:    addv.h $w0, $w1, $w2
+; BE-NEXT:    xor.v $w0, $w1, $w0
+; BE-NEXT:    sw $5, 4($sp)
+; BE-NEXT:    sw $4, 0($sp)
+; BE-NEXT:    ld.h $w1, 0($sp)
+; BE-NEXT:    or.v $w0, $w0, $w1
+; BE-NEXT:    addv.h $w0, $w0, $w1
 ; BE-NEXT:    shf.h $w0, $w0, 177
 ; BE-NEXT:    copy_s.w $2, $w0[0]
 ; BE-NEXT:    copy_s.w $3, $w0[1]
