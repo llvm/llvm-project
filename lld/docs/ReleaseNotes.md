@@ -80,6 +80,10 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 
 ### WebAssembly Improvements
 
+* ``wasm-ld`` now defaults to ``-Bdynamic``, matching the behavior of other linkers.
+
+* The experimental warning for PIC/dynamic linking has been removed.
+
 * Added support for resolving and merging common data symbols (allocating them
   into .bss.common in executable/shared module links, or merging them with max
   size/alignment in relocatable -r links). See
