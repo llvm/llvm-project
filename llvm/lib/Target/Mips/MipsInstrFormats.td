@@ -109,6 +109,7 @@ class MipsInst<dag outs, dag ins, string asmstr, list<dag> pattern,
   let TSFlags{6}     = hasFCCRegOperand;
   let TSFlags{7}     = isCopMove;
 
+  let AsmVariantName = MipsAsmVariants.Mips;
   let DecoderNamespace = "Mips";
 }
 
