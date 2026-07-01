@@ -170,6 +170,16 @@ struct AArch64PauthAbiCoreInfo {
   bool operator!=(const AArch64PauthAbiCoreInfo &other) const {
     return !(*this == other);
   }
+  // PAuthABI Bare Metal platform (0x1) and private platforms
+  // that opt-in by setting the top bit, use the bottom 8-bits
+  // to record the keys.
+  // | 7-6         | 5-4         | 3-2        | 1-0        |
+  // | global code | global data | local code | local data |
+  bool versionEncodesKeys() const {
+    return platform == 0x1 || platform & (1ull << 63);
+  }
+  uint64_t globalCodeKey() const { return version >> 6 & 0x3; }
+  uint64_t globalDataKey() const { return version >> 4 & 0x3; }
 };
 
 struct SymbolVersion {
