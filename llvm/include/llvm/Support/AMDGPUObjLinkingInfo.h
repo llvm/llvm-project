@@ -70,7 +70,12 @@ enum class FuncInfoFlags : uint32_t {
   FUNC_HAS_DYN_STACK = 1U << 2,
   /// Function uses half SIMD mode. If unset, the function uses full SIMD mode.
   FUNC_HALF_SIMD_MODE = 1U << 3,
-  LLVM_MARK_AS_BITMASK_ENUM(/*LargestValue=*/FUNC_HALF_SIMD_MODE),
+  /// Function uses the alternate wave size of the target. On a target that
+  /// supports wave32, the default wave size is wave32 and the alternate wave
+  /// size is wave64. A target that does not support wave32 has only wave64,
+  /// so this bit is never set for it.
+  FUNC_ALTERNATE_WAVESIZE = 1U << 4,
+  LLVM_MARK_AS_BITMASK_ENUM(/*LargestValue=*/FUNC_ALTERNATE_WAVESIZE),
 };
 
 } // namespace AMDGPU
