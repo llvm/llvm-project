@@ -3275,6 +3275,10 @@ void Generic_GCC::addSYCLIncludeArgs(const ArgList &DriverArgs,
   SYCLInstallation->addSYCLIncludeArgs(DriverArgs, CC1Args);
 }
 
+std::string Generic_GCC::getHIPRuntimeLibPath() const {
+  return RocmInstallation->getLibPath().str();
+}
+
 void Generic_GCC::addGenericOffloadRTLibs(unsigned ActiveKinds,
                                           const ArgList &Args,
                                           ArgStringList &CmdArgs) const {
@@ -3286,13 +3290,16 @@ void Generic_GCC::addGenericOffloadRTLibs(unsigned ActiveKinds,
                    options::OPT_fno_offload_via_llvm, false))
     return;
 
+  std::string HIPLibPath;
   llvm::SmallVector<std::pair<StringRef, StringRef>> Libraries;
-  if (ActiveKinds & Action::OFK_HIP)
-    Libraries.emplace_back(RocmInstallation->getLibPath(), "libamdhip64.so");
-  else if ((ActiveKinds & Action::OFK_SYCL) &&
-           !Args.hasArg(options::OPT_nolibsycl))
+  if (ActiveKinds & Action::OFK_HIP) {
+    HIPLibPath = getHIPRuntimeLibPath();
+    Libraries.emplace_back(HIPLibPath, "libamdhip64.so");
+  } else if ((ActiveKinds & Action::OFK_SYCL) &&
+             !Args.hasArg(options::OPT_nolibsycl)) {
     Libraries.emplace_back(SYCLInstallation->getSYCLRTLibPath(),
                            "libLLVMSYCL.so");
+  }
 
   for (auto [Path, Library] : Libraries) {
     if (Args.hasFlag(options::OPT_frtlib_add_rpath,
@@ -3309,8 +3316,7 @@ void Generic_GCC::addGenericOffloadRTLibs(unsigned ActiveKinds,
 
   // FIXME: The ROCm builds implicitly depends on this being present.
   if (ActiveKinds & Action::OFK_HIP)
-    CmdArgs.push_back(
-        Args.MakeArgString(StringRef("-L") + RocmInstallation->getLibPath()));
+    CmdArgs.push_back(Args.MakeArgString(StringRef("-L") + HIPLibPath));
 
   // For HIP device PGO, link clang_rt.profile_rocm when available. It is a
   // self-contained superset of clang_rt.profile, emitted first so the base

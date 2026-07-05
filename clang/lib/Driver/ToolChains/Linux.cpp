@@ -914,6 +914,23 @@ void Linux::addOffloadRTLibs(unsigned ActiveKinds, const ArgList &Args,
   addGenericOffloadRTLibs(ActiveKinds, Args, CmdArgs);
 }
 
+// On Debian and derivatives, the ROCm runtime ships under
+// <rocm>/lib/<multiarch-triple>/ (e.g. /usr/lib/x86_64-linux-gnu/) rather than
+// <rocm>/lib/. Prefer the multiarch subdir when libamdhip64.so lives there, so
+// the absolute path, the -L search path, and any -rpath all resolve to a real
+// file. Other layouts are unaffected: the probe fails when the multiarch subdir
+// does not contain libamdhip64.so.
+std::string Linux::getHIPRuntimeLibPath() const {
+  SmallString<0> LibPath = RocmInstallation->getLibPath();
+  SmallString<0> Probe = LibPath;
+  std::string MultiarchTriple =
+      getMultiarchTriple(getDriver(), getTriple(), getDriver().SysRoot);
+  llvm::sys::path::append(Probe, MultiarchTriple, "libamdhip64.so");
+  if (getVFS().exists(Probe))
+    llvm::sys::path::append(LibPath, MultiarchTriple);
+  return std::string(LibPath);
+}
+
 void Linux::AddIAMCUIncludeArgs(const ArgList &DriverArgs,
                                 ArgStringList &CC1Args) const {
   if (GCCInstallation.isValid()) {
