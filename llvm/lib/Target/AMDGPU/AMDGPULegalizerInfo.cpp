@@ -1321,11 +1321,12 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
 
   // Widen vNf32 -> vNi8 into vNf32 -> vNi16, so we can select a packed
   // instruction.
-  if (ST.hasVCvtPkIU16F32())
+  if (ST.hasVCvtPkIU16F32()) {
     FPToISat.widenScalarIf(
         all(isVector(0), elementTypeIs(0, I8), isVector(1),
             elementTypeIs(1, F32)),
         changeElementTo(0, I16));
+  }
 
   // If available, widen width <16 to i16, intead of i32 so v_cvt_i16/u16_f16 can be used.
   if (ST.has16BitInsts())
