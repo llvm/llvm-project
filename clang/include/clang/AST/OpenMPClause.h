@@ -987,6 +987,14 @@ public:
     return Modifiers[DIMS] == OMPC_NUMTHREADS_dims;
   }
 
+  /// Returns the per-dimension number of threads for the region the clause
+  /// applies to. Without the dims modifier, the region is one-dimensional and
+  /// any remaining values refer to nested parallel regions.
+  ArrayRef<Expr *> getNumThreadsPerDim() const {
+    ArrayRef<Expr *> Exprs = getNumThreads();
+    return hasDimsModifier() ? Exprs : Exprs.take_front();
+  }
+
   /// Returns the dims modifier expression if present.
   Expr *getDimsModifierExpr() {
     return hasDimsModifier() ? *varlist_end() : nullptr;
