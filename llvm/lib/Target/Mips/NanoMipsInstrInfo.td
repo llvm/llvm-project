@@ -45,6 +45,23 @@ def UImm3ShiftAsmOperand : UImm3ShiftAsmOperandClass;
 
 def NImm12AsmOperandClass : NegImmAsmOperandClass<12, []>;
 
+// A signed memory offset that must be a constant: nanoMIPS has no relocation
+// for these fields.
+class NMSImmOffsetAsmOperand<int Bits, int Shift = 0>
+  : SImmOffsetAsmOperand<Bits, Shift,
+                         !if(!eq(Shift, 0), "NMMemSImm" # Bits,
+                             "NMMemSImm" # Bits # "Lsl" # Shift)> {
+  let Name = "NMSImmOffset" # Bits # "_" # Shift;
+  let PredicateMethod = "isConstantScaledSImm<" # Bits # ", " # Shift # ">";
+}
+
+def NMSImmOffset9AsmOperand : NMSImmOffsetAsmOperand<9>;
+
+def NMUImmOffset12AsmOperand : UImmOffsetAsmOperand<12> {
+  let Name = "NMUImmOffset12";
+  let SuperClasses = [NMSImmOffset9AsmOperand];
+}
+
 class NMUImmAsmOperandClass<int Bits, list<AsmOperandClass> Supers = [],
                             int Offset = 0>
   : AsmOperandClass {
@@ -219,16 +236,39 @@ def nimm12_nm : Operand<i32> {
 
 def mem_nm_sp5s2 : Operand<iPTR>;
 def mem_nm_gp7s2 : Operand<iPTR>;
-def mem_nm_6s2 : Operand<iPTR>;
-def mem_nm_3s1 : Operand<iPTR>;
-def mem_nm_2 : Operand<iPTR>;
+
+def mem_nm_6s2 : MemoryOffset<i32imm, UImmOffsetAsmOperand<4, 2, 0>>;
+
+def mem_nm_3s1 : MemoryOffset<i32imm, UImmOffsetAsmOperand<2, 1, 0>>;
+
+def mem_nm_2 : MemoryOffset<i32imm, UImmOffsetAsmOperand<2, 0, 0>>;
+
 def mem_nm_gp19s2 : Operand<iPTR>;
 def mem_nm_gp18 : Operand<iPTR>;
 def mem_nm_gp17s1 : Operand<iPTR>;
-def mem_nm_u12 : Operand<iPTR>;
-def mem_nm_s9 : Operand<iPTR>;
-def mem_nm_4s2 : Operand<iPTR>;
-def mem_nm_7s2 : Operand<iPTR>;
+
+def mem_nm_u12 : MemoryOffset<i32imm, NMUImmOffset12AsmOperand>;
+
+def mem_nm_s9 : MemoryOffset<simm9, NMSImmOffset9AsmOperand>;
+
+def mem_nm_4s2 : MemoryOffset<i32imm, UImmOffsetAsmOperand<2, 2, 0>>;
+
+// LL/SC encode bits 8..2 of a 9-bit signed byte offset.
+def mem_nm_7s2 : MemoryOffset<simm9, NMSImmOffsetAsmOperand<7, 2>>;
+
+// A parse method for (${gpr}) or 0(${gpr}), where the 0 is silently ignored.
+class MemBaseZeroOffsetAsmClass : AsmOperandClass {
+  let Name = "MemBaseZeroOffset";
+  let RenderMethod = "addPtrRegOperands";
+  let PredicateMethod = "isGPRAsmReg";
+  let ParserMethod = "parseZeroOffsetMemOperand";
+}
+
+def mem_nm_0_offset : RegisterOperand<mips_ptr_rc> {
+  let ParserMatchClass = MemBaseZeroOffsetAsmClass<>;
+  let PrintMethod = "printZeroOffsetMemOperand";
+  let OperandType = "OPERAND_MEMORY";
+}
 
 class NMRegListAsmOperandClass<list<AsmOperandClass> Supers = []>
   : AsmOperandClass {
@@ -1038,8 +1078,8 @@ let hasNoSchedulingInfo = 1 in {
 }
 
 class LLWP_Desc<string opstr>
-  : InstNM<(outs GPRNM32Opnd:$rt, GPRNM32Opnd:$ru), (ins MemBase:$base),
-           !strconcat(opstr, "\t$rt, $ru, (${base})")> {
+  : InstNM<(outs GPRNM32Opnd:$rt, GPRNM32Opnd:$ru), (ins mem_nm_0_offset:$base),
+           !strconcat(opstr, "\t$rt, $ru, $base")> {
   let canFoldAsLoad = 1;
   let mayLoad = 1;
   string BaseOpcode = "llwp";
@@ -1049,8 +1089,8 @@ def LLWP_NM : LLWP_Desc<"llwp">, LLSCWP_Enc<0b001, 0b1010>;
 
 class SCWP_Desc<string opstr>
   : InstNM<(outs GPRNM32Opnd:$dst),
-           (ins GPRNM32Opnd:$rt, GPRNM32Opnd:$ru, MemBase:$base),
-           !strconcat(opstr, "\t$rt, $ru, (${base})")>,
+           (ins GPRNM32Opnd:$rt, GPRNM32Opnd:$ru, mem_nm_0_offset:$base),
+           !strconcat(opstr, "\t$rt, $ru, $base")>,
     RegConstraint<"$dst = $rt"> {
   let mayStore = 1;
   string BaseOpcode = "scwp";

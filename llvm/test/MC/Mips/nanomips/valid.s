@@ -682,6 +682,546 @@
                     # CHECK-NEXT: <MCInst #{{.*}} DVP_NM
                     # DISAS: {{.*}}  a0 20 90 03    dvp $a1
 
-    jrc $ra
-    .type   g_8,@object
-    .comm   g_8,16,16
+	# load/store, register base with immediate offset
+	lw	$a0, 0($s3)	# CHECK: lw $a0, 0($s3) # encoding: [0x30,0x16]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW16_NM
+				# DISAS: {{.*}}  30 16        	lw	$a0, 0($s3)
+	lw	$a1, 4($s2)	# CHECK: lw $a1, 4($s2) # encoding: [0xa1,0x16]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW16_NM
+				# DISAS: {{.*}}  a1 16        	lw	$a1, 4($s2)
+	lw	$a2, 32($s1)	# CHECK: lw $a2, 32($s1) # encoding: [0x18,0x17]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW16_NM
+				# DISAS: {{.*}}  18 17        	lw	$a2, 32($s1)
+	lw	$a3, 60($s0)	# CHECK: lw $a3, 60($s0) # encoding: [0x8f,0x17]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW16_NM
+				# DISAS: {{.*}}  8f 17        	lw	$a3, 60($s0)
+
+	lw	$a7, 0($s7)	# CHECK: lw $a7, 0($s7) # encoding: [0x77,0x74]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW4x4_NM
+				# DISAS: {{.*}}  77 74        	lw	$a7, 0($s7)
+	lw	$s3, 4($a5)	# CHECK: lw $s3, 4($a5) # encoding: [0x61,0x77]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW4x4_NM
+				# DISAS: {{.*}}  61 77        	lw	$s3, 4($a5)
+	lw	$s4, 8($a3)	# CHECK: lw $s4, 8($a3) # encoding: [0x8f,0x76]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW4x4_NM
+				# DISAS: {{.*}}  8f 76        	lw	$s4, 8($a3)
+	lw	$s6, 12($a0)	# CHECK: lw $s6, 12($a0) # encoding: [0xcc,0x77]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW4x4_NM
+				# DISAS: {{.*}}  cc 77        	lw	$s6, 12($a0)
+
+	lw	$a2, -4($s4)	# CHECK: lw $a2, -4($s4) # encoding: [0xd4,0xa4,0xfc,0xc0]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWs9_NM
+				# DISAS: {{.*}}  d4 a4 fc c0  	lw	$a2, -4($s4)
+	lw	$a3, -256($s0)	# CHECK: lw $a3, -256($s0) # encoding: [0xf0,0xa4,0x00,0xc0]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWs9_NM
+				# DISAS: {{.*}}  f0 a4 00 c0  	lw	$a3, -256($s0)
+	lw	$a4, 64($s3)	# CHECK: lw $a4, 64($s3) # encoding: [0x13,0x85,0x40,0x80]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW_NM
+				# DISAS: {{.*}}  13 85 40 80  	lw	$a4, 64($s3)
+	lw	$a1, 252($s2)	# CHECK: lw $a1, 252($s2) # encoding: [0xb2,0x84,0xfc,0x80]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW_NM
+				# DISAS: {{.*}}  b2 84 fc 80  	lw	$a1, 252($s2)
+	lw	$s3, 4092($t5)	# CHECK: lw $s3, 4092($t5) # encoding: [0x63,0x86,0xfc,0x8f]
+				# CHECK-NEXT: <MCInst  #{{.*}} LW_NM
+				# DISAS: {{.*}}  63 86 fc 8f  	lw	$s3, 4092($t5)
+
+	sw	$a0, 4($a1)	# CHECK: sw $a0, 4($a1) # encoding: [0x51,0x96]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW16_NM
+				# DISAS: {{.*}}  51 96        	sw	$a0, 4($a1)
+	sw	$a1, 4($s2)	# CHECK: sw $a1, 4($s2) # encoding: [0xa1,0x96]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW16_NM
+				# DISAS: {{.*}}  a1 96        	sw	$a1, 4($s2)
+	sw	$a2, 32($s1)	# CHECK: sw $a2, 32($s1) # encoding: [0x18,0x97]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW16_NM
+				# DISAS: {{.*}}  18 97        	sw	$a2, 32($s1)
+	sw	$zero, 60($a3)	# CHECK: sw $zero, 60($a3) # encoding: [0x7f,0x94]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW16_NM
+				# DISAS: {{.*}}  7f 94        	sw	$zero, 60($a3)
+
+	sw	$zero, 0($s7)	# CHECK: sw $zero, 0($s7) # encoding: [0x77,0xf4]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW4x4_NM
+				# DISAS: {{.*}}  77 f4        	sw	$zero, 0($s7)
+	sw	$s3, 4($a5)	# CHECK: sw $s3, 4($a5) # encoding: [0x61,0xf7]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW4x4_NM
+				# DISAS: {{.*}}  61 f7        	sw	$s3, 4($a5)
+	sw	$s4, 8($a3)	# CHECK: sw $s4, 8($a3) # encoding: [0x8f,0xf6]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW4x4_NM
+				# DISAS: {{.*}}  8f f6        	sw	$s4, 8($a3)
+	sw	$s6, 12($a0)	# CHECK: sw $s6, 12($a0) # encoding: [0xcc,0xf7]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW4x4_NM
+				# DISAS: {{.*}}  cc f7        	sw	$s6, 12($a0)
+
+	sw	$a2, -4($s6)	# CHECK: sw $a2, -4($s6) # encoding: [0xd6,0xa4,0xfc,0xc8]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWs9_NM
+				# DISAS: {{.*}}  d6 a4 fc c8  	sw	$a2, -4($s6)
+	sw	$a3, -256($s0)	# CHECK: sw $a3, -256($s0) # encoding: [0xf0,0xa4,0x00,0xc8]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWs9_NM
+				# DISAS: {{.*}}  f0 a4 00 c8  	sw	$a3, -256($s0)
+	sw	$a5, 64($s3)	# CHECK: sw $a5, 64($s3) # encoding: [0x33,0x85,0x40,0x90]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW_NM
+				# DISAS: {{.*}}  33 85 40 90  	sw	$a5, 64($s3)
+	sw	$a1, 252($s2)	# CHECK: sw $a1, 252($s2) # encoding: [0xb2,0x84,0xfc,0x90]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW_NM
+				# DISAS: {{.*}}  b2 84 fc 90  	sw	$a1, 252($s2)
+	sw	$s3, 4092($t5)	# CHECK: sw $s3, 4092($t5) # encoding: [0x63,0x86,0xfc,0x9f]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW_NM
+				# DISAS: {{.*}}  63 86 fc 9f  	sw	$s3, 4092($t5)
+
+	sw	$a1, 4092($sp)	# CHECK: sw $a1, 4092($sp) # encoding: [0xbd,0x84,0xfc,0x9f]
+				# CHECK-NEXT: <MCInst  #{{.*}} SW_NM
+				# DISAS: {{.*}}  bd 84 fc 9f  	sw	$a1, 4092($sp)
+
+	lb	$a0, 0($s3)	# CHECK: lb $a0, 0($s3) # encoding:  [0x30,0x5e]
+				# CHECK-NEXT: <MCInst  #{{.*}} LB16_NM
+				# DISAS: {{.*}}  30 5e        	lb	$a0, 0($s3)
+	lb	$a1, 1($s2)	# CHECK: lb $a1, 1($s2) # encoding: [0xa1,0x5e]
+				# CHECK-NEXT: <MCInst  #{{.*}} LB16_NM
+				# DISAS: {{.*}}  a1 5e        	lb	$a1, 1($s2)
+	lb	$a2, 2($s1)	# CHECK: lb $a2, 2($s1) # encoding: [0x12,0x5f]
+				# CHECK-NEXT: <MCInst  #{{.*}} LB16_NM
+				# DISAS: {{.*}}  12 5f        	lb	$a2, 2($s1)
+	lb	$s0, 3($s0)	# CHECK: lb $s0, 3($s0) # encoding: [0x03,0x5c]
+				# CHECK-NEXT: <MCInst  #{{.*}} LB16_NM
+				# DISAS: {{.*}}  03 5c        	lb	$s0, 3($s0)
+
+	lb	$a2, -4($s1)	# CHECK: lb $a2, -4($s1) # encoding: [0xd1,0xa4,0xfc,0x80]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBs9_NM
+				# DISAS: {{.*}}  d1 a4 fc 80  	lb	$a2, -4($s1)
+	lb	$a3, -256($s5)	# CHECK: lb $a3, -256($s5) # encoding: [0xf5,0xa4,0x00,0x80]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBs9_NM
+				# DISAS: {{.*}}  f5 a4 00 80  	lb	$a3, -256($s5)
+	lb	$a3, 4($s0)	# CHECK: lb $a3, 4($s0) # encoding: [0xf0,0x84,0x04,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} LB_NM
+				# DISAS: {{.*}}  f0 84 04 00  	lb	$a3, 4($s0)
+	lb	$a5, 255($s2)	# CHECK: lb $a5, 255($s2) # encoding: [0x32,0x85,0xff,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} LB_NM
+				# DISAS: {{.*}}  32 85 ff 00  	lb	$a5, 255($s2)
+	lb	$s3, 4095($t5)	# CHECK: lb $s3, 4095($t5) # encoding: [0x63,0x86,0xff,0x0f]
+				# CHECK-NEXT: <MCInst  #{{.*}} LB_NM
+				# DISAS: {{.*}}  63 86 ff 0f  	lb	$s3, 4095($t5)
+
+	lbu	$a0, 0($s3)	# CHECK: lbu $a0, 0($s3) # encoding: [0x38,0x5e]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBU16_NM
+				# DISAS: {{.*}}  38 5e        	lbu	$a0, 0($s3)
+	lbu	$a1, 1($s2)	# CHECK: lbu $a1, 1($s2) # encoding: [0xa9,0x5e]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBU16_NM
+				# DISAS: {{.*}}  a9 5e        	lbu	$a1, 1($s2)
+	lbu	$a2, 2($s1)	# CHECK: lbu $a2, 2($s1) # encoding: [0x1a,0x5f]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBU16_NM
+				# DISAS: {{.*}}  1a 5f        	lbu	$a2, 2($s1)
+	lbu	$s0, 3($s0)	# CHECK: lbu $s0, 3($s0) # encoding: [0x0b,0x5c]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBU16_NM
+				# DISAS: {{.*}}  0b 5c        	lbu	$s0, 3($s0)
+
+	lbu	$a2, -4($s1)	# CHECK: lbu $a2, -4($s1) # encoding: [0xd1,0xa4,0xfc,0x90]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBUs9_NM
+				# DISAS: {{.*}}  d1 a4 fc 90  	lbu	$a2, -4($s1)
+	lbu	$a3, -256($s5)	# CHECK: lbu $a3, -256($s5) # encoding: [0xf5,0xa4,0x00,0x90]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBUs9_NM
+				# DISAS: {{.*}}  f5 a4 00 90  	lbu	$a3, -256($s5)
+	lbu	$a3, 4($s0)	# CHECK: lbu $a3, 4($s0) # encoding: [0xf0,0x84,0x04,0x20]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBU_NM
+				# DISAS: {{.*}}  f0 84 04 20  	lbu	$a3, 4($s0)
+	lbu	$a5, 255($s2)	# CHECK: lbu $a5, 255($s2) # encoding: [0x32,0x85,0xff,0x20]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBU_NM
+				# DISAS: {{.*}}  32 85 ff 20  	lbu	$a5, 255($s2)
+	lbu	$s3, 4095($t5)	# CHECK: lbu $s3, 4095($t5) # encoding: [0x63,0x86,0xff,0x2f]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBU_NM
+				# DISAS: {{.*}}  63 86 ff 2f  	lbu	$s3, 4095($t5)
+
+	sb	$a0, 0($s3)	# CHECK: sb $a0, 0($s3) # encoding: [0x34,0x5e]
+				# CHECK-NEXT: <MCInst  #{{.*}} SB16_NM
+				# DISAS: {{.*}}  34 5e        	sb	$a0, 0($s3)
+	sb	$a1, 1($s2)	# CHECK: sb $a1, 1($s2) # encoding: [0xa5,0x5e]
+				# CHECK-NEXT: <MCInst  #{{.*}} SB16_NM
+				# DISAS: {{.*}}  a5 5e        	sb	$a1, 1($s2)
+	sb	$a2, 2($s1)	# CHECK: sb $a2, 2($s1) # encoding: [0x16,0x5f]
+				# CHECK-NEXT: <MCInst  #{{.*}} SB16_NM
+				# DISAS: {{.*}}  16 5f        	sb	$a2, 2($s1)
+	sb	$zero, 3($s0)	# CHECK: sb $zero, 3($s0) # encoding: [0x07,0x5c]
+				# CHECK-NEXT: <MCInst  #{{.*}} SB16_NM
+				# DISAS: {{.*}}  07 5c        	sb	$zero, 3($s0)
+
+	sb	$a2, -4($s1)	# CHECK: sb $a2, -4($s1) # encoding: [0xd1,0xa4,0xfc,0x88]
+				# CHECK-NEXT: <MCInst  #{{.*}} SBs9_NM
+				# DISAS: {{.*}}  d1 a4 fc 88  	sb	$a2, -4($s1)
+	sb	$a3, -256($s5)	# CHECK: sb $a3, -256($s5) # encoding: [0xf5,0xa4,0x00,0x88]
+				# CHECK-NEXT: <MCInst  #{{.*}} SBs9_NM
+				# DISAS: {{.*}}  f5 a4 00 88  	sb	$a3, -256($s5)
+	sb	$a3, 4($s0)	# CHECK: sb $a3, 4($s0) # encoding: [0xf0,0x84,0x04,0x10]
+				# CHECK-NEXT: <MCInst  #{{.*}} SB_NM
+				# DISAS: {{.*}}  f0 84 04 10  	sb	$a3, 4($s0)
+	sb	$a5, 255($s2)	# CHECK: sb $a5, 255($s2) # encoding: [0x32,0x85,0xff,0x10]
+				# CHECK-NEXT: <MCInst  #{{.*}} SB_NM
+				# DISAS: {{.*}}  32 85 ff 10  	sb	$a5, 255($s2)
+	sb	$s3, 4095($t5)	# CHECK: sb $s3, 4095($t5) # encoding: [0x63,0x86,0xff,0x1f]
+				# CHECK-NEXT: <MCInst  #{{.*}} SB_NM
+				# DISAS: {{.*}}  63 86 ff 1f  	sb	$s3, 4095($t5)
+
+	lh	$a0, 0($s3)	# CHECK: lh $a0, 0($s3) # encoding: [0x30,0x7e]
+				# CHECK-NEXT: <MCInst  #{{.*}} LH16_NM
+				# DISAS: {{.*}}  30 7e        	lh	$a0, 0($s3)
+	lh	$a1, 2($s2)	# CHECK: lh $a1, 2($s2) # encoding: [0xa2,0x7e]
+				# CHECK-NEXT: <MCInst  #{{.*}} LH16_NM
+				# DISAS: {{.*}}  a2 7e        	lh	$a1, 2($s2)
+	lh	$a2, 4($s1)	# CHECK: lh $a2, 4($s1) # encoding: [0x14,0x7f]
+				# CHECK-NEXT: <MCInst  #{{.*}} LH16_NM
+				# DISAS: {{.*}}  14 7f        	lh	$a2, 4($s1)
+	lh	$s0, 6($s0)	# CHECK: lh $s0, 6($s0) # encoding: [0x06,0x7c]
+				# CHECK-NEXT: <MCInst  #{{.*}} LH16_NM
+				# DISAS: {{.*}}  06 7c        	lh	$s0, 6($s0)
+
+	lh	$a2, -4($s1)	# CHECK: lh $a2, -4($s1) # encoding: [0xd1,0xa4,0xfc,0xa0]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHs9_NM
+				# DISAS: {{.*}}  d1 a4 fc a0  	lh	$a2, -4($s1)
+	lh	$a3, -256($s5)	# CHECK: lh $a3, -256($s5) # encoding: [0xf5,0xa4,0x00,0xa0]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHs9_NM
+				# DISAS: {{.*}}  f5 a4 00 a0  	lh	$a3, -256($s5)
+	lh	$a4, 8($s0)	# CHECK: lh $a4, 8($s0) # encoding: [0x10,0x85,0x08,0x40]
+				# CHECK-NEXT: <MCInst  #{{.*}} LH_NM
+				# DISAS: {{.*}}  10 85 08 40  	lh	$a4, 8($s0)
+	lh	$a5, 254($s2)	# CHECK: lh $a5, 254($s2) # encoding: [0x32,0x85,0xfe,0x40]
+				# CHECK-NEXT: <MCInst  #{{.*}} LH_NM
+				# DISAS: {{.*}}  32 85 fe 40  	lh	$a5, 254($s2)
+	lh	$s3, 4094($t5)	# CHECK: lh $s3, 4094($t5) # encoding: [0x63,0x86,0xfe,0x4f]
+				# CHECK-NEXT: <MCInst  #{{.*}} LH_NM
+				# DISAS: {{.*}}  63 86 fe 4f  	lh	$s3, 4094($t5)
+
+	lhu	$a0, 0($s3)	# CHECK: lhu $a0, 0($s3) # encoding: [0x38,0x7e]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHU16_NM
+				# DISAS: {{.*}}  38 7e        	lhu	$a0, 0($s3)
+	lhu	$a1, 2($s2)	# CHECK: lhu $a1, 2($s2) # encoding: [0xaa,0x7e]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHU16_NM
+				# DISAS: {{.*}}  aa 7e        	lhu	$a1, 2($s2)
+	lhu	$a2, 4($s1)	# CHECK: lhu $a2, 4($s1) # encoding: [0x1c,0x7f]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHU16_NM
+				# DISAS: {{.*}}  1c 7f        	lhu	$a2, 4($s1)
+	lhu	$s0, 6($s0)	# CHECK: lhu $s0, 6($s0) # encoding: [0x0e,0x7c]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHU16_NM
+				# DISAS: {{.*}}  0e 7c        	lhu	$s0, 6($s0)
+	lhu	$a2, -4($s1)	# CHECK: lhu $a2, -4($s1) # encoding: [0xd1,0xa4,0xfc,0xb0]
+					# CHECK-NEXT: <MCInst  #{{.*}} LHUs9_NM
+				# DISAS: {{.*}}  d1 a4 fc b0  	lhu	$a2, -4($s1)
+	lhu	$a3, -256($s5)		# CHECK: lhu $a3, -256($s5) # encoding: [0xf5,0xa4,0x00,0xb0]
+					# CHECK-NEXT: <MCInst  #{{.*}} LHUs9_NM
+				# DISAS: {{.*}}  f5 a4 00 b0  	lhu	$a3, -256($s5)
+	lhu	$a4, 8($s0)		# CHECK: lhu $a4, 8($s0) # encoding: [0x10,0x85,0x08,0x60]
+					# CHECK-NEXT: <MCInst  #{{.*}} LHU_NM
+					# DISAS: {{.*}}  10 85 08 60  	lhu	$a4, 8($s0)
+	lhu	$a5, 254($s2)		# CHECK: lhu $a5, 254($s2) # encoding: [0x32,0x85,0xfe,0x60]
+					# CHECK-NEXT: <MCInst  #{{.*}} LHU_NM
+					# DISAS: {{.*}}  32 85 fe 60  	lhu	$a5, 254($s2)
+	lhu	$s3, 4094($t5)		# CHECK: lhu $s3, 4094($t5) # encoding: [0x63,0x86,0xfe,0x6f]
+					# CHECK-NEXT: <MCInst  #{{.*}} LHU_NM
+					# DISAS: {{.*}}  63 86 fe 6f  	lhu	$s3, 4094($t5)
+
+	sh	$a0, 0($s3)	# CHECK: sh $a0, 0($s3) # encoding: [0x31,0x7e]
+				# CHECK-NEXT: <MCInst  #{{.*}} SH16_NM
+				# DISAS: {{.*}}  31 7e        	sh	$a0, 0($s3)
+	sh	$a1, 2($s2)	# CHECK: sh $a1, 2($s2) # encoding: [0xa3,0x7e]
+				# CHECK-NEXT: <MCInst  #{{.*}} SH16_NM
+				# DISAS: {{.*}}  a3 7e        	sh	$a1, 2($s2)
+	sh	$a2, 4($s1)	# CHECK: sh $a2, 4($s1) # encoding: [0x15,0x7f]
+				# CHECK-NEXT: <MCInst  #{{.*}} SH16_NM
+				# DISAS: {{.*}}  15 7f        	sh	$a2, 4($s1)
+	sh	$zero, 6($s0)	# CHECK: sh $zero, 6($s0) # encoding: [0x07,0x7c]
+				# CHECK-NEXT: <MCInst  #{{.*}} SH16_NM
+				# DISAS: {{.*}}  07 7c        	sh	$zero, 6($s0)
+
+	sh	$a2, -4($s1)    # CHECK: sh $a2, -4($s1) # encoding: [0xd1,0xa4,0xfc,0xa8]
+				# CHECK-NEXT: <MCInst  #{{.*}} SHs9_NM
+				# DISAS: {{.*}}  d1 a4 fc a8  	sh	$a2, -4($s1)
+	sh	$a3, -256($s5)  # CHECK: sh $a3, -256($s5) # encoding: [0xf5,0xa4,0x00,0xa8]
+				# CHECK-NEXT: <MCInst  #{{.*}} SHs9_NM
+				# DISAS: {{.*}}  f5 a4 00 a8  	sh	$a3, -256($s5)
+	sh	$a4, 8($s0)     # CHECK: sh $a4, 8($s0) # encoding: [0x10,0x85,0x08,0x50]
+				# CHECK-NEXT: <MCInst  #{{.*}} SH_NM
+				# DISAS: {{.*}}  10 85 08 50  	sh	$a4, 8($s0)
+	sh	$a5, 254($s2)   # CHECK: sh $a5, 254($s2) # encoding: [0x32,0x85,0xfe,0x50]
+				# CHECK-NEXT: <MCInst  #{{.*}} SH_NM
+				# DISAS: {{.*}}  32 85 fe 50  	sh	$a5, 254($s2)
+	sh	$s3, 4094($t5)  # CHECK: sh $s3, 4094($t5) # encoding: [0x63,0x86,0xfe,0x5f]
+				# CHECK-NEXT: <MCInst  #{{.*}} SH_NM
+				# DISAS: {{.*}}  63 86 fe 5f  	sh	$s3, 4094($t5)
+
+	# load/store multiple and unaligned
+	lwm	$a1, 0($a3), 1	# CHECK: lwm $a1, 0($a3), 1 # encoding: [0xa7,0xa4,0x00,0x14]
+				# CHECK-NEXT: # <MCInst #{{.*}} LWM_NM
+				# DISAS: {{.*}}  a7 a4 00 14  	lwm	$a1, 0($a3), 1{{$}}
+	lwm	$a7, 252($s7), 8	# CHECK: lwm $a7, 252($s7), 8 # encoding: [0x77,0xa5,0xfc,0x04]
+					# CHECK-NEXT: # <MCInst #{{.*}} LWM_NM
+					# DISAS: {{.*}}  77 a5 fc 04  	lwm	$a7, 252($s7), 8{{$}}
+	lwm	$t0, -256($gp), 8	# CHECK: lwm $t0, -256($gp), 8 # encoding: [0x9c,0xa5,0x00,0x84]
+					# CHECK-NEXT: # <MCInst #{{.*}} LWM_NM
+					# DISAS: {{.*}}  9c a5 00 84  	lwm	$t0, -256($gp), 8{{$}}
+	lwm	$a2, 128($a4), 4	# CHECK: lwm $a2, 128($a4), 4 # encoding: [0xc8,0xa4,0x80,0x44]
+					# CHECK-NEXT: # <MCInst #{{.*}} LWM_NM
+					# DISAS: {{.*}}  c8 a4 80 44  	lwm	$a2, 128($a4), 4{{$}}
+	lwm	$a6, -128($s6), 3	# CHECK: lwm $a6, -128($s6), 3 # encoding: [0x56,0xa5,0x80,0xb4]
+					# CHECK-NEXT: # <MCInst #{{.*}} LWM_NM
+					# DISAS: {{.*}}  56 a5 80 b4  	lwm	$a6, -128($s6), 3{{$}}
+
+	swm	$a7, 252($s7), 8	# CHECK: swm $a7, 252($s7), 8 # encoding: [0x77,0xa5,0xfc,0x0c]
+					# CHECK-NEXT: # <MCInst #{{.*}} SWM_NM
+					# DISAS: {{.*}}  77 a5 fc 0c  	swm	$a7, 252($s7), 8{{$}}
+	swm	$t0, -256($gp), 7	# CHECK: swm $t0, -256($gp), 7 # encoding: [0x9c,0xa5,0x00,0xfc]
+					# CHECK-NEXT: # <MCInst #{{.*}} SWM_NM
+					# DISAS: {{.*}}  9c a5 00 fc  	swm	$t0, -256($gp), 7{{$}}
+	swm	$a2, 128($a4), 4	# CHECK: swm $a2, 128($a4), 4 # encoding: [0xc8,0xa4,0x80,0x4c]
+					# CHECK-NEXT: # <MCInst #{{.*}} SWM_NM
+					# DISAS: {{.*}}  c8 a4 80 4c  	swm	$a2, 128($a4), 4{{$}}
+	swm	$a6, -128($s6), 3	# CHECK: swm $a6, -128($s6), 3 # encoding: [0x56,0xa5,0x80,0xbc]
+					# CHECK-NEXT: # <MCInst #{{.*}} SWM_NM
+					# DISAS: {{.*}}  56 a5 80 bc  	swm	$a6, -128($s6), 3{{$}}
+
+	ualwm	$a1, 0($a3), 1		# CHECK: ualwm $a1, 0($a3), 1 # encoding: [0xa7,0xa4,0x00,0x15]
+					# CHECK-NEXT: # <MCInst #{{.*}} UALWM_NM
+					# DISAS: {{.*}}  a7 a4 00 15  	ualw	$a1, 0($a3)
+	ualwm	$a7, 252($s7), 8	# CHECK: ualwm $a7, 252($s7), 8 # encoding: [0x77,0xa5,0xfc,0x05]
+					# CHECK-NEXT: # <MCInst #{{.*}} UALWM_NM
+					# DISAS: {{.*}}  77 a5 fc 05  	ualwm	$a7, 252($s7), 8{{$}}
+	ualwm	$t0, -256($gp), 8	# CHECK: ualwm $t0, -256($gp), 8 # encoding: [0x9c,0xa5,0x00,0x85]
+					# CHECK-NEXT: # <MCInst #{{.*}} UALWM_NM
+					# DISAS: {{.*}}  9c a5 00 85  	ualwm	$t0, -256($gp), 8{{$}}
+	uaswm	$a2, 128($a4), 4	# CHECK: uaswm $a2, 128($a4), 4 # encoding: [0xc8,0xa4,0x80,0x4d]
+					# CHECK-NEXT: # <MCInst #{{.*}} UASWM_NM
+					# DISAS: {{.*}}  c8 a4 80 4d  	uaswm	$a2, 128($a4), 4{{$}}
+	uaswm	$a6, -128($s6), 3	# CHECK: uaswm $a6, -128($s6), 3 # encoding: [0x56,0xa5,0x80,0xbd]
+					# CHECK-NEXT: # <MCInst #{{.*}} UASWM_NM
+					# DISAS: {{.*}}  56 a5 80 bd  	uaswm	$a6, -128($s6), 3{{$}}
+
+	ualw	$a1,0($a3)	# CHECK: ualw $a1, 0($a3) # encoding: [0xa7,0xa4,0x00,0x15]
+				# CHECK-NEXT: # <MCInst #{{.*}} UALW_NM
+				# DISAS: {{.*}}  a7 a4 00 15  	ualw	$a1, 0($a3)
+	uasw	$a7,252($s7)	# CHECK: uasw $a7, 252($s7) # encoding: [0x77,0xa5,0xfc,0x1d]
+				# CHECK-NEXT: # <MCInst #{{.*}} UASW_NM
+				# DISAS: {{.*}}  77 a5 fc 1d  	uasw	$a7, 252($s7)
+	ualw	$t0,-256($gp)	# CHECK: ualw $t0, -256($gp) # encoding: [0x9c,0xa5,0x00,0x95]
+				# CHECK-NEXT: # <MCInst #{{.*}} UALW_NM
+				# DISAS: {{.*}}  9c a5 00 95  	ualw	$t0, -256($gp)
+	ualw	$a2,128($a4)	# CHECK: ualw $a2, 128($a4) # encoding: [0xc8,0xa4,0x80,0x15]
+				# CHECK-NEXT: # <MCInst #{{.*}} UALW_NM
+				# DISAS: {{.*}}  c8 a4 80 15  	ualw	$a2, 128($a4)
+
+	ualh	$a0, -4($s3)	# CHECK: ualh $a0, -4($s3) # encoding: [0x93,0xa4,0xfc,0xa1]
+				# CHECK-NEXT: # <MCInst #{{.*}} UALH_NM
+				# DISAS: {{.*}}  93 a4 fc a1  	ualh	$a0, -4($s3)
+	ualh	$a1, -256($s7)	# CHECK: ualh $a1, -256($s7) # encoding: [0xb7,0xa4,0x00,0xa1]
+				# CHECK-NEXT: # <MCInst #{{.*}} UALH_NM
+				# DISAS: {{.*}}  b7 a4 00 a1  	ualh	$a1, -256($s7)
+	uash	$a0, 252($s3)	# CHECK: uash $a0, 252($s3) # encoding: [0x93,0xa4,0xfc,0x29]
+				# CHECK-NEXT: # <MCInst #{{.*}} UASH_NM
+				# DISAS: {{.*}}  93 a4 fc 29  	uash	$a0, 252($s3)
+	uash	$zero, 255($a3)	# CHECK: uash $zero, 255($a3) # encoding: [0x07,0xa4,0xff,0x29]
+				# CHECK-NEXT: # <MCInst #{{.*}} UASH_NM
+				# DISAS: {{.*}}  07 a4 ff 29  	uash	$zero, 255($a3)
+
+	# load-linked/store-conditional
+	ll	$a2, -4($s4)	# CHECK: ll $a2, -4($s4) # encoding: [0xd4,0xa4,0xfc,0xd1]
+				# CHECK-NEXT: <MCInst  #{{.*}} LL_NM
+				# DISAS: {{.*}}  d4 a4 fc d1  	ll	$a2, -4($s4)
+	ll	$a3, -256($s0)	# CHECK: ll $a3, -256($s0) # encoding: [0xf0,0xa4,0x00,0xd1]
+				# CHECK-NEXT: <MCInst  #{{.*}} LL_NM
+				# DISAS: {{.*}}  f0 a4 00 d1  	ll	$a3, -256($s0)
+	ll	$a4, 64($s3)	# CHECK: ll $a4, 64($s3) # encoding: [0x13,0xa5,0x40,0x51]
+				# CHECK-NEXT: <MCInst  #{{.*}} LL_NM
+				# DISAS: {{.*}}  13 a5 40 51  	ll	$a4, 64($s3)
+	ll	$a1, 252($s2)	# CHECK: ll $a1, 252($s2) # encoding: [0xb2,0xa4,0xfc,0x51]
+				# CHECK-NEXT: <MCInst  #{{.*}} LL_NM
+				# DISAS: {{.*}}  b2 a4 fc 51  	ll	$a1, 252($s2)
+	sc	$a2, -4($s4)	# CHECK: sc $a2, -4($s4) # encoding: [0xd4,0xa4,0xfc,0xd9]
+				# CHECK-NEXT: <MCInst  #{{.*}} SC_NM
+				# DISAS: {{.*}}  d4 a4 fc d9  	sc	$a2, -4($s4)
+	sc	$a3, -256($s0)	# CHECK: sc $a3, -256($s0) # encoding: [0xf0,0xa4,0x00,0xd9]
+				# CHECK-NEXT: <MCInst  #{{.*}} SC_NM
+				# DISAS: {{.*}}  f0 a4 00 d9  	sc	$a3, -256($s0)
+	sc	$a4, 64($s3)	# CHECK: sc $a4, 64($s3) # encoding: [0x13,0xa5,0x40,0x59]
+				# CHECK-NEXT: <MCInst  #{{.*}} SC_NM
+				# DISAS: {{.*}}  13 a5 40 59  	sc	$a4, 64($s3)
+	sc	$a1, 252($s2)	# CHECK: sc $a1, 252($s2) # encoding: [0xb2,0xa4,0xfc,0x59]
+				# CHECK-NEXT: <MCInst  #{{.*}} SC_NM
+				# DISAS: {{.*}}  b2 a4 fc 59  	sc	$a1, 252($s2)
+	llwp	$a0, $a1, ($s2)	# CHECK: llwp $a0, $a1, ($s2) # encoding: [0x92,0xa4,0x29,0x51]
+				# CHECK-NEXT: <MCInst  #{{.*}} LLWP_NM
+				# DISAS: {{.*}}  92 a4 29 51  	llwp $a0, $a1, ($s2)
+	scwp	$t0, $t1, ($s6)	# CHECK: scwp $t0, $t1, ($s6) # encoding: [0x96,0xa5,0x69,0x59]
+				# CHECK-NEXT: <MCInst  #{{.*}} SCWP_NM
+				# DISAS: {{.*}}  96 a5 69 59  	scwp $t0, $t1, ($s6)
+	llwp	$a2, $a3, 0($s3)	# CHECK: llwp $a2, $a3, ($s3) # encoding: [0xd3,0xa4,0x39,0x51]
+					# CHECK-NEXT: # <MCInst #{{.*}} LLWP_NM
+					# DISAS: {{.*}}  d3 a4 39 51  	llwp $a2, $a3, ($s3)
+	llwp	$t0, $t1, 1-1($s4)	# CHECK: llwp $t0, $t1, ($s4) # encoding: [0x94,0xa5,0x69,0x51]
+					# CHECK-NEXT: # <MCInst #{{.*}} LLWP_NM
+					# DISAS: {{.*}}  94 a5 69 51  	llwp $t0, $t1, ($s4)
+	scwp	$a2, $a3, 0($s3)	# CHECK: scwp $a2, $a3, ($s3) # encoding: [0xd3,0xa4,0x39,0x59]
+					# CHECK-NEXT: # <MCInst #{{.*}} SCWP_NM
+					# DISAS: {{.*}}  d3 a4 39 59  	scwp $a2, $a3, ($s3)
+	scwp	$t2, $t3, 1-1($a7)	# CHECK: scwp $t2, $t3, ($a7) # encoding: [0xcb,0xa5,0x79,0x59]
+					# CHECK-NEXT: # <MCInst #{{.*}} SCWP_NM
+					# DISAS: {{.*}}  cb a5 79 59  	scwp $t2, $t3, ($a7)
+
+	# prefetch and cache maintenance
+	pref	0, -4($s4)	# CHECK: pref 0, -4($s4) # encoding: [0x14,0xa4,0xfc,0x98]
+				# CHECK-NEXT: <MCInst  #{{.*}} PREFs9_NM
+				# DISAS: {{.*}}  14 a4 fc 98  	pref	0, -4($s4)
+	pref	1, -256($s0)	# CHECK: pref 1, -256($s0) # encoding: [0x30,0xa4,0x00,0x98]
+				# CHECK-NEXT: <MCInst  #{{.*}} PREFs9_NM
+				# DISAS: {{.*}}  30 a4 00 98  	pref	1, -256($s0)
+	pref	12, 64($s3)	# CHECK: pref 12, 64($s3) # encoding: [0x93,0x85,0x40,0x30]
+				# CHECK-NEXT: <MCInst  #{{.*}} PREF_NM
+				# DISAS: {{.*}}  93 85 40 30  	pref	12, 64($s3)
+	pref	17, 252($s2)	# CHECK: pref 17, 252($s2) # encoding: [0x32,0x86,0xfc,0x30]
+				# CHECK-NEXT: <MCInst  #{{.*}} PREF_NM
+				# DISAS: {{.*}}  32 86 fc 30  	pref	17, 252($s2)
+	pref	30, 4092($t5)	# CHECK: pref 30, 4092($t5) # encoding: [0xc3,0x87,0xfc,0x3f]
+				# CHECK-NEXT: <MCInst  #{{.*}} PREF_NM
+				# DISAS: {{.*}}  c3 87 fc 3f  	pref	30, 4092($t5)
+
+	synci	-4($s4)	# CHECK: synci -4($s4) # encoding: [0xf4,0xa7,0xfc,0x98]
+				# CHECK-NEXT: <MCInst  #{{.*}} SYNCIs9_NM
+				# DISAS: {{.*}}  f4 a7 fc 98  	synci	-4($s4)
+	synci	-256($s0)	# CHECK: synci -256($s0) # encoding: [0xf0,0xa7,0x00,0x98]
+				# CHECK-NEXT: <MCInst  #{{.*}} SYNCIs9_NM
+				# DISAS: {{.*}}  f0 a7 00 98  	synci	-256($s0)
+	synci	64($s3)	# CHECK: synci 64($s3) # encoding: [0xf3,0x87,0x40,0x30]
+				# CHECK-NEXT: <MCInst  #{{.*}} SYNCI_NM
+				# DISAS: {{.*}}  f3 87 40 30  	synci	64($s3)
+	synci	252($s2)	# CHECK: synci 252($s2) # encoding: [0xf2,0x87,0xfc,0x30]
+				# CHECK-NEXT: <MCInst  #{{.*}} SYNCI_NM
+				# DISAS: {{.*}}  f2 87 fc 30  	synci	252($s2)
+	synci	4092($t5)	# CHECK: synci 4092($t5) # encoding: [0xe3,0x87,0xfc,0x3f]
+				# CHECK-NEXT: <MCInst  #{{.*}} SYNCI_NM
+				# DISAS: {{.*}}  e3 87 fc 3f  	synci	4092($t5)
+
+	cache	0, -4($s4)	# CHECK: cache 0, -4($s4) # encoding: [0x14,0xa4,0xfc,0xb9]
+				# CHECK-NEXT: <MCInst  #{{.*}} CACHE_NM
+				# DISAS: {{.*}}  14 a4 fc b9  	cache	0, -4($s4)
+	cache	1, -256($s0)	# CHECK: cache 1, -256($s0) # encoding: [0x30,0xa4,0x00,0xb9]
+				# CHECK-NEXT: <MCInst  #{{.*}} CACHE_NM
+				# DISAS: {{.*}}  30 a4 00 b9  	cache	1, -256($s0)
+	cache	12, 64($s3)	# CHECK: cache 12, 64($s3) # encoding: [0x93,0xa5,0x40,0x39]
+				# CHECK-NEXT: <MCInst  #{{.*}} CACHE_NM
+				# DISAS: {{.*}}  93 a5 40 39  	cache	12, 64($s3)
+	cache	31, 252($s2)	# CHECK: cache 31, 252($s2) # encoding: [0xf2,0xa7,0xfc,0x39]
+				# CHECK-NEXT: <MCInst  #{{.*}} CACHE_NM
+				# DISAS: {{.*}}  f2 a7 fc 39  	cache	31, 252($s2)
+
+	# load/store, register base with register index
+	lwx	$a0, $s0($t0)	# CHECK: lwx $a0, $s0($t0) # encoding: [0x90,0x21,0x07,0x24]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWX_NM
+				# DISAS: {{.*}}  90 21 07 24  	lwx	$a0, $s0($t0)
+	lbx	$a1, $s1($t1)	# CHECK: lbx $a1, $s1($t1) # encoding: [0xb1,0x21,0x07,0x28]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBX_NM
+				# DISAS: {{.*}}  b1 21 07 28  	lbx	$a1, $s1($t1)
+	lbux	$a2, $s2($t2)	# CHECK: lbux $a2, $s2($t2) # encoding: [0xd2,0x21,0x07,0x31]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBUX_NM
+				# DISAS: {{.*}}  d2 21 07 31  	lbux	$a2, $s2($t2)
+	lhx	$a3, $s3($t3)	# CHECK: lhx $a3, $s3($t3) # encoding: [0xf3,0x21,0x07,0x3a]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHX_NM
+				# DISAS: {{.*}}  f3 21 07 3a  	lhx	$a3, $s3($t3)
+	lhux	$a4, $s4($t4)	# CHECK: lhux $a4, $s4($t4) # encoding: [0x54,0x20,0x07,0x43]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHUX_NM
+				# DISAS: {{.*}}  54 20 07 43  	lhux	$a4, $s4($t4)
+	swx	$a5, $s5($t5)	# CHECK: swx $a5, $s5($t5) # encoding: [0x75,0x20,0x87,0x4c]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWX_NM
+				# DISAS: {{.*}}  75 20 87 4c  	swx	$a5, $s5($t5)
+	sbx	$a6, $s6($k0)	# CHECK: sbx $a6, $s6($k0) # encoding: [0x56,0x23,0x87,0x50]
+				# CHECK-NEXT: <MCInst  #{{.*}} SBX_NM
+				# DISAS: {{.*}}  56 23 87 50  	sbx	$a6, $s6($k0)
+	shx	$a7, $s7($k1)	# CHECK: shx $a7, $s7($k1) # encoding: [0x77,0x23,0x87,0x5a]
+				# CHECK-NEXT: <MCInst  #{{.*}} SHX_NM
+				# DISAS: {{.*}}  77 23 87 5a  	shx	$a7, $s7($k1)
+
+	# load/store, register base with scaled register index
+	lwxs	$s1, $a1($a2)	# CHECK: lwxs $s1, $a1($a2) # encoding: [0x53,0x53]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWXS16_NM
+				# DISAS: {{.*}}  53 53        	lwxs	$s1, $a1($a2)
+	lwxs	$s7, $a0($t5)	# CHECK: lwxs $s7, $a0($t5) # encoding: [0x64,0x20,0x47,0xbc]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWXS_NM
+				# DISAS: {{.*}}  64 20 47 bc  	lwxs	$s7, $a0($t5)
+	swxs	$zero,$a1($s4)	# CHECK: swxs $zero, $a1($s4) # encoding: [0x85,0x22,0xc7,0x04]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWXS_NM
+				# DISAS: {{.*}}  85 22 c7 04  	swxs	$zero, $a1($s4)
+	lhxs	$s6, $a2($t0)	# CHECK: lhxs $s6, $a2($t0) # encoding: [0x86,0x21,0x47,0xb2]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHXS_NM
+				# DISAS: {{.*}}  86 21 47 b2  	lhxs	$s6, $a2($t0)
+	lhuxs	$s5, $a3($t1)	# CHECK: lhuxs $s5, $a3($t1) # encoding: [0xa7,0x21,0x47,0xab]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHUXS_NM
+				# DISAS: {{.*}}  a7 21 47 ab  	lhuxs	$s5, $a3($t1)
+	shxs	$zero,$a4($t2)	# CHECK: shxs $zero, $a4($t2) # encoding: [0xc8,0x21,0xc7,0x02]
+				# CHECK-NEXT: <MCInst  #{{.*}} SHXS_NM
+				# DISAS: {{.*}}  c8 21 c7 02  	shxs	$zero, $a4($t2)
+
+	# load/store, SP-relative
+	lw	$t0, 126($sp)	# CHECK: lw $t0, 126($sp) # encoding: [0x9d,0x85,0x7e,0x80]
+				# CHECK-NEXT: # <MCInst #{{.*}} LW_NM
+				# DISAS: {{.*}}  9d 85 7e 80  	lw	$t0, 126($sp)
+	lw	$t0, 128($sp)	# CHECK: lw $t0, 128($sp) # encoding: [0x9d,0x85,0x80,0x80]
+				# CHECK-NEXT: # <MCInst #{{.*}} LW_NM
+				# DISAS: {{.*}}  9d 85 80 80  	lw	$t0, 128($sp)
+
+	# load/store, GP-relative
+	lw	$a0, 0($gp)	# CHECK: lw $a0, 0($gp) # encoding: [0x00,0x56]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWGP16_NM
+				# DISAS: {{.*}}  00 56        	lw	$a0, 0($gp)
+	lw	$a3, 256($gp)	# CHECK: lw $a3, 256($gp) # encoding: [0xc0,0x57]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWGP16_NM
+				# DISAS: {{.*}}  c0 57        	lw	$a3, 256($gp)
+	lw	$s0, 508($gp)	# CHECK: lw $s0, 508($gp) # encoding: [0x7f,0x54]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWGP16_NM
+				# DISAS: {{.*}}  7f 54        	lw	$s0, 508($gp)
+
+	sw	$a0, 0($gp)	# CHECK: sw $a0, 0($gp) # encoding: [0x00,0xd6]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWGP16_NM
+				# DISAS: {{.*}}  00 d6        	sw	$a0, 0($gp)
+	sw	$a3, 256($gp)	# CHECK: sw $a3, 256($gp) # encoding: [0xc0,0xd7]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWGP16_NM
+				# DISAS: {{.*}}  c0 d7        	sw	$a3, 256($gp)
+	sw	$zero, 508($gp)	# CHECK: sw $zero, 508($gp) # encoding: [0x7f,0xd4]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWGP16_NM
+				# DISAS: {{.*}}  7f d4        	sw	$zero, 508($gp)
+
+	lb	$s3, 4096($gp)	# CHECK: lb $s3, 4096($gp) # encoding: [0x60,0x46,0x00,0x10]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBGP_NM
+				# DISAS: {{.*}}  60 46 00 10  	lb	$s3, 4096($gp)
+	lb	$s0, 262143($gp)	# CHECK: lb $s0, 262143($gp) # encoding: [0x03,0x46,0xff,0xff]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBGP_NM
+				# DISAS: {{.*}}  03 46 ff ff  	lb	$s0, 262143($gp)
+
+	lbu	$s3, 65536($gp)	# CHECK: lbu $s3, 65536($gp) # encoding: [0x69,0x46,0x00,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBUGP_NM
+				# DISAS: {{.*}}  69 46 00 00  	lbu	$s3, 65536($gp)
+	lbu	$s0, 262143($gp)	# CHECK: lbu $s0, 262143($gp) # encoding: [0x0b,0x46,0xff,0xff]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBUGP_NM
+				# DISAS: {{.*}}  0b 46 ff ff  	lbu	$s0, 262143($gp)
+
+	sb	$s3, 65536($gp)	# CHECK: sb $s3, 65536($gp) # encoding: [0x65,0x46,0x00,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} SBGP_NM
+				# DISAS: {{.*}}  65 46 00 00  	sb	$s3, 65536($gp)
+	sb	$s0, 262143($gp)	# CHECK: sb $s0, 262143($gp) # encoding: [0x07,0x46,0xff,0xff]
+					# CHECK-NEXT: <MCInst  #{{.*}} SBGP_NM
+					# DISAS: {{.*}}  07 46 ff ff  	sb	$s0, 262143($gp)
+
+	lh	$s3, 65536($gp)	# CHECK: lh $s3, 65536($gp) # encoding: [0x71,0x46,0x00,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHGP_NM
+				# DISAS: {{.*}}  71 46 00 00  	lh	$s3, 65536($gp)
+	lh	$s0, 262142($gp)	# CHECK: lh $s0, 262142($gp) # encoding: [0x13,0x46,0xfe,0xff]
+					# CHECK-NEXT: <MCInst  #{{.*}} LHGP_NM
+				# DISAS: {{.*}}  13 46 fe ff  	lh	$s0, 262142($gp)
+	lhu	$s3, 65536($gp)	# CHECK: lhu $s3, 65536($gp) # encoding: [0x71,0x46,0x01,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHUGP_NM
+				# DISAS: {{.*}}  71 46 01 00  	lhu	$s3, 65536($gp)
+	lhu	$s0, 262142($gp)	# CHECK: lhu $s0, 262142($gp) # encoding: [0x13,0x46,0xff,0xff]
+					# CHECK-NEXT: <MCInst  #{{.*}} LHUGP_NM
+					# DISAS: {{.*}}  13 46 ff ff  	lhu	$s0, 262142($gp)
+
+	sh	$s3, 65536($gp)	# CHECK: sh $s3, 65536($gp) # encoding: [0x75,0x46,0x00,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} SHGP_NM
+				# DISAS: {{.*}}  75 46 00 00  	sh	$s3, 65536($gp)
+	sh	$s0, 262142($gp)	# CHECK: sh $s0, 262142($gp) # encoding: [0x17,0x46,0xfe,0xff]
+					# CHECK-NEXT: <MCInst  #{{.*}} SHGP_NM
+					# DISAS: {{.*}}  17 46 fe ff  	sh	$s0, 262142($gp)
+
+	jrc $ra
+	.type   g_8,@object
+	.comm   g_8,16,16

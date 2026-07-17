@@ -226,6 +226,7 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
 
   ParseStatus parseMemOperand(OperandVector &Operands);
   ParseStatus parseMemOffsetOperand(OperandVector &Operands);
+  ParseStatus parseZeroOffsetMemOperand(OperandVector &Operands);
   const MCExpr *parseMemOffset();
   ParseStatus matchAnyRegisterNameWithoutDollar(OperandVector &Operands,
                                                 StringRef Identifier, SMLoc S);
@@ -1505,6 +1506,13 @@ public:
            isShiftedInt<Bits, ShiftLeftAmount>(Res.getConstant() - Offset);
   }
 
+  // Like isScaledSImm, but without relocation operators or symbols.
+  template <unsigned Bits, unsigned ShiftLeftAmount>
+  bool isConstantScaledSImm() const {
+    return isConstantImm() &&
+           isShiftedInt<Bits, ShiftLeftAmount>(getConstantImm());
+  }
+
   bool isRegList16() const {
     if (!isRegList())
       return false;
@@ -2381,7 +2389,9 @@ bool MipsAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     ExpandedJalSym = true;
   }
 
-  if (MCID.mayLoad() || MCID.mayStore()) {
+  // The expansions below emit MIPS32 instructions. nanoMIPS offsets are
+  // in-range constants or relocation operators.
+  if (!hasNanoMips() && (MCID.mayLoad() || MCID.mayStore())) {
     // Check the offset of memory operand, if it is a symbol
     // reference or immediate we may have to expand instructions.
     if (needsExpandMemInst(Inst, MCID)) {
@@ -6839,6 +6849,18 @@ bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
   case Match_MemSImmPtr:
     return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
                  "expected memory with 32-bit signed offset");
+  case Match_NMMemSImm9:
+  case Match_NMMemSImm7Lsl2:
+    // Report a symbolic offset as such, not as out of range.
+    if (ErrorInfo < Operands.size() &&
+        !static_cast<MipsOperand &>(*Operands[ErrorInfo]).isConstantImm())
+      return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                   "expected memory with constant offset");
+    if (MatchResult == Match_NMMemSImm9)
+      return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                   "expected memory with 9-bit signed offset");
+    return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                 "expected both 9-bit signed immediate and multiple of 4");
   case Match_RequiresPosSizeRange0_32: {
     SMLoc ErrorStart = Operands[3]->getStartLoc();
     SMLoc ErrorEnd = Operands[4]->getEndLoc();
@@ -7260,6 +7282,27 @@ ParseStatus MipsAsmParser::parseMemOperand(OperandVector &Operands) {
   E = Base->getEndLoc();
   Operands.push_back(
       MipsOperand::CreateMem(std::move(Base), Address, S, E, *this));
+  return ParseStatus::Success;
+}
+
+ParseStatus MipsAsmParser::parseZeroOffsetMemOperand(OperandVector &Operands) {
+  SMLoc S = getLexer().getLoc();
+  const MCExpr *Offset = parseMemOffset();
+  if (!Offset)
+    return ParseStatus::Failure;
+
+  // parseMemOffset() folds constants, so ($reg), 0 and 1-1 all arrive as 0.
+  const auto *CE = dyn_cast<MCConstantExpr>(Offset);
+  if (!CE || CE->getValue() != 0)
+    return Error(S, "expected memory with zero offset",
+                 SMRange(S, getLexer().getLoc()));
+
+  if (parseToken(AsmToken::LParen, "expected '('"))
+    return ParseStatus::Failure;
+  if (!parseAnyRegister(Operands).isSuccess())
+    return Error(getLexer().getLoc(), "expected register");
+  if (parseToken(AsmToken::RParen, "expected ')'"))
+    return ParseStatus::Failure;
   return ParseStatus::Success;
 }
 

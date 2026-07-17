@@ -398,3 +398,15 @@ void MipsInstPrinter::printHi20(const MCInst *MI, int OpNum,
   else
     printOperand(MI, OpNum, STI, O);
 }
+
+void MipsInstPrinter::printZeroOffsetMemOperand(const MCInst *MI, int OpNum,
+                                                const MCSubtargetInfo &STI,
+                                                raw_ostream &O) {
+  const MCOperand &MO = MI->getOperand(OpNum);
+
+  assert(MO.isReg() &&
+         "printZeroOffsetMemOperand can only print register operands");
+  O << "(";
+  printRegName(O, MO.getReg());
+  O << ")";
+}

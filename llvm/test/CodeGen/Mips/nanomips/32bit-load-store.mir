@@ -3,12 +3,6 @@
 
 # Encoding tests for 32-bit nanoMIPS load, store and cache/prefetch/sync
 # instructions
-#
-# Since memory offset operands will be fully supported in the next upstreaming
-# batch, they are set to 0 to allow confirming the mnemonics and encoding of
-# the remaining instruction parts. Base and index registers are real registers.
-# Encoding bytes are shown in on-disk order: each halfword is little-endian,
-# more significant halfword first.
 
 # --- load / store ---
 ---
