@@ -385,7 +385,7 @@ void SampleProfileMatcher::runStaleProfileMatching(
       ProfId = ProfAnchor->second;
       if (IRFunc->getName() != ProfId.stringRef()) {
         FuncProfileMatchCache[{IRFunc, ProfId}] = true;
-        FuncToProfileNameMap[Callee] = ProfId;
+        FuncToProfileNameMap[IRFunc] = ProfId;
         LLVM_DEBUG(dbgs() << "Function:" << IRFunc->getName()
                           << " matches profile:" << ProfId << "\n");
       }
@@ -418,10 +418,10 @@ void SampleProfileMatcher::runStaleProfileMatching(
       FuncProfileMatchCache[{IRFunc, ProfId}] = false;
       FuncProfileMatchCache[{IRFunc, NewProfId}] = true;
 
-      LLVM_DEBUG(dbgs() << "Function:" << Callee->getName()
+      LLVM_DEBUG(dbgs() << "Function:" << IRFunc->getName()
                         << " encounters conflicting profile matchings, "
                            "remapping to new profile:"
-                        << NewAnchor << "\n");
+                        << NewProfId << "\n");
 
       // Update profile in the sample profile reader
       SampleProfileMap &Profiles = Reader.getProfiles();
@@ -908,6 +908,8 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
 
     FuncToProfileNameMap[OrphanFunc] = ProfId;
     ProfileNameToFuncMap[ProfId] = OrphanFunc;
+    FuncProfileMatchCache[{OrphanFunc, ProfId}] = true;
+
     if (const auto *FS = Reader.getSamplesFor(ProfId.stringRef()))
       NewlyLoadedProfiles.create(FS->getFunction()).merge(*FS);
     MatchCount++;
@@ -932,18 +934,6 @@ bool SampleProfileMatcher::functionMatchesProfileHelper(
   // The value is in the range [0, 1]. The bigger the value is, the more similar
   // two sequences are.
   float Similarity = 0.0;
-
-  // Match the functions if they have the same base name(after demangling) and
-  // skip the similarity check.
-  ItaniumPartialDemangler Demangler;
-  auto IRBaseName = getDemangledBaseName(Demangler, IRFunc.getName());
-  auto ProfBaseName = getDemangledBaseName(Demangler, ProfFunc.stringRef());
-  if (!IRBaseName.empty() && IRBaseName == ProfBaseName) {
-    LLVM_DEBUG(dbgs() << "The functions " << IRFunc.getName() << "(IR) and "
-                      << ProfFunc << "(Profile) share the same base name: "
-                      << IRBaseName << ".\n");
-    return true;
-  }
 
   const auto *FSForMatching = getFlattenedSamplesFor(ProfFunc);
   // With extbinary profile format, initial profile loading only reads profile
@@ -1043,8 +1033,21 @@ bool SampleProfileMatcher::functionMatchesProfile(Function &IRFunc,
     return false;
 
   bool Matched = functionMatchesProfileHelper(IRFunc, ProfFunc);
-  if (!Matched)
+  if (!Matched) {
+    // Match the functions if they have the same base name(after demangling) and
+    // skip the similarity check.
+    ItaniumPartialDemangler Demangler;
+    auto IRBaseName = getDemangledBaseName(Demangler, IRFunc.getName());
+    auto ProfBaseName = getDemangledBaseName(Demangler, ProfFunc.stringRef());
+    if (!IRBaseName.empty() && IRBaseName == ProfBaseName) {
+      LLVM_DEBUG(dbgs() << "The functions " << IRFunc.getName() << "(IR) and "
+                        << ProfFunc << "(Profile) share the same base name: "
+                        << IRBaseName << ".\n");
+      return true;
+    }
+    // Cache IR/Prof function pairs that don't match
     FuncProfileMatchCache[{&IRFunc, ProfFunc}] = Matched;
+  }
 
   return Matched;
 }
@@ -1087,11 +1090,11 @@ void SampleProfileMatcher::runOnModule() {
 
   if (SalvageUnusedProfile) {
     findFunctionsWithoutProfile();
-    matchFunctionsWithoutProfileByBasename();
   }
 
   // Process the matching in top-down order so that the caller matching result
   // can be used to the callee matching.
+  DenseSet<Function *> FunctionProcessedInStage1;
   std::vector<Function *> TopDownFunctionList;
   TopDownFunctionList.reserve(M.size());
   buildTopDownFuncOrder(CG, TopDownFunctionList);
@@ -1099,6 +1102,21 @@ void SampleProfileMatcher::runOnModule() {
     if (skipProfileForFunction(*F))
       continue;
     runOnFunction(*F);
+    if (getFlattenedSamplesFor(*F) || FuncToProfileNameMap.contains(F))
+      FunctionProcessedInStage1.insert(F);
+  }
+
+  // Stage 2 stale profile matching after rematching all the remaining functions
+  // without profile with fuzzy basename matching
+  if (SalvageUnusedProfile) {
+    matchFunctionsWithoutProfileByBasename();
+    for (auto *F : TopDownFunctionList) {
+      if (skipProfileForFunction(*F))
+        continue;
+      if (FunctionProcessedInStage1.contains(F))
+        continue;
+      runOnFunction(*F);
+    }
   }
 
   if (SalvageUnusedProfile)
