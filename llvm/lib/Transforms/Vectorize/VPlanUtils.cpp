@@ -698,6 +698,25 @@ vputils::getEarlyExits(const VPlan &Plan, const VPBlockBase *MiddleVPBB) {
   return Exits;
 }
 
+void vputils::forceScalarEpilogue(VPBasicBlock &MiddleVPBB) {
+  VPlan &Plan = *MiddleVPBB.getPlan();
+  // A single successor must already be the scalar preheader, in which case the
+  // scalar epilogue is already forced.
+  if (MiddleVPBB.getNumSuccessors() == 1) {
+    assert(MiddleVPBB.getSingleSuccessor() == Plan.getScalarPreheader() &&
+           "failed to force the scalar epilogue");
+    return;
+  }
+
+  assert(MiddleVPBB.getNumSuccessors() == 2 && "must have 2 successors");
+  assert(MiddleVPBB.getSuccessors()[1] == Plan.getScalarPreheader() &&
+         "second successor must be scalar preheader");
+  auto *BranchOnCond = cast<VPInstruction>(MiddleVPBB.getTerminator());
+  assert(BranchOnCond->getOpcode() == VPInstruction::BranchOnCond &&
+         "middle block must be terminated by branch-on-cond");
+  BranchOnCond->setOperand(0, Plan.getFalse());
+}
+
 VPScalarIVStepsRecipe *vputils::createScalarIVSteps(
     VPlan &Plan, InductionDescriptor::InductionKind Kind,
     Instruction::BinaryOps InductionOpcode, FPMathOperator *FPBinOp,

@@ -111,7 +111,8 @@ protected:
       VPlanTransforms::handleUncountableExits(*Plan, &ORE, L, PSE, *DT,
                                               AC.get());
     } else
-      VPlanTransforms::handleCountableEarlyExits(*Plan);
+      VPlanTransforms::handleCountableEarlyExits(*Plan,
+                                                 /*EpilogueAllowed=*/true);
 
     if (CreateLoopRegions) {
       VPlanTransforms::createLoopRegions(*Plan, {});
