@@ -3017,6 +3017,7 @@ void VPlanTransforms::createInterleaveGroups(
   // for this VPlan, replace the Recipes widening its memory instructions with a
   // single VPInterleaveRecipe at its insertion point.
   VPDominatorTree VPDT(Plan);
+  bool RequiresScalarEpilogue = false;
   for (const auto *IG : InterleaveGroups) {
     VPWidenMemoryRecipe *Start = nullptr;
     Instruction *StartMember = nullptr;
@@ -3042,6 +3043,11 @@ void VPlanTransforms::createInterleaveGroups(
         InterleaveMD.intersect(VPIRMetadata(*MemberI));
       }
     }
+
+    // Force to require scalar epilogue if a load group with tail gap and scalar
+    // epilogue is allowed.
+    RequiresScalarEpilogue |=
+        StoredValues.empty() && IG->requiresScalarEpilogue() && EpilogueAllowed;
 
     bool NeedsMaskForGaps =
         (IG->requiresScalarEpilogue() && !EpilogueAllowed) ||
@@ -3121,6 +3127,12 @@ void VPlanTransforms::createInterleaveGroups(
           MemberR->getAsRecipe()->eraseFromParent();
       }
   }
+
+  // If an applied interleave group requires a scalar epilogue, force the
+  // middle block to always branch to the scalar preheader, if it still has a
+  // branch to it.
+  if (RequiresScalarEpilogue)
+    vputils::forceScalarEpilogue(*Plan.getMiddleBlock());
 }
 
 /// Matches an exit condition formed by comparing a value loaded from memory
