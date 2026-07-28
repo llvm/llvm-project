@@ -1131,6 +1131,25 @@ def: OpR_RR_pat<A2_vmaxw,  Smax, v2i32, V2I32>;
 def: OpR_RR_pat<A2_vminuw, Umin, v2i32, V2I32>;
 def: OpR_RR_pat<A2_vmaxuw, Umax, v2i32, V2I32>;
 
+// Vector average (halving add).  AVGFLOOR* = (a+b)>>1, AVGCEIL* = (a+b+1)>>1
+// (the ':rnd' instruction form), formed by the generic combiner and enabled
+// as Legal in HexagonISelLowering.  Signed halfword/word and unsigned
+// byte/halfword/word have scalar-SIMD instructions.
+def: OpR_RR_pat<A2_vavgub,  Avgflooru, v8i8,  V8I8>;
+def: OpR_RR_pat<A2_vavgh,   Avgfloors, v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavguh,  Avgflooru, v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavgw,   Avgfloors, v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavguw,  Avgflooru, v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavgubr, Avgceilu,  v8i8,  V8I8>;
+def: OpR_RR_pat<A2_vavghr,  Avgceils,  v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavguhr, Avgceilu,  v4i16, V4I16>;
+def: OpR_RR_pat<A2_vavgwr,  Avgceils,  v2i32, V2I32>;
+def: OpR_RR_pat<A2_vavguwr, Avgceilu,  v2i32, V2I32>;
+
+// 32-bit-wide (IntRegs) v2i16 signed average has its own A2_sv* encodings.
+def: OpR_RR_pat<A2_svavgh,  Avgfloors, v2i16, V2I16>;
+def: OpR_RR_pat<A2_svavghs, Avgceils,  v2i16, V2I16>;
+
 // --(7) Insert/extract --------------------------------------------------
 //
 
