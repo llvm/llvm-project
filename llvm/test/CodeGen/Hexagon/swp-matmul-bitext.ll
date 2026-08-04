@@ -5,7 +5,9 @@
 
 ; CHECK: loop{{[01]}}(.LBB0_[[LOOP:[0-9]+]],r{{[0-9]+}})
 ; CHECK: .LBB0_[[LOOP]]:
-; CHECK: [[REG0:(r[0-9]+)]] = mpyi([[REG1:(r[0-9]+)]],[[REG2:(r[0-9]+)]])
+; The 16x16 multiply of the two memh values selects mpy(Rs.l,Rt.l); the
+; multiply of the extractu results stays mpyi.
+; CHECK: [[REG0:(r[0-9]+)]] = mpy(r{{[0-9]+}}.l,r{{[0-9]+}}.l)
 ; CHECK: += mpyi
 ; CHECK: [[REG1:(r[0-9]+)]] = memh
 ; CHECK: = extractu([[REG0:(r[0-9]+)]],
