@@ -68,10 +68,7 @@ define void @vmulwev_q_d(ptr %res, ptr %a, ptr %b) nounwind {
 ; LA32-NEXT:    vld $vr0, $a1, 0
 ; LA32-NEXT:    vld $vr1, $a2, 0
 ; LA32-NEXT:    vmulwev.q.d $vr0, $vr0, $vr1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 12, 3
-; LA32-NEXT:    vstelm.w $vr0, $a0, 8, 2
-; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
+; LA32-NEXT:    vst $vr0, $a0, 0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: vmulwev_q_d:
@@ -161,10 +158,7 @@ define void @vmulwod_q_d(ptr %res, ptr %a, ptr %b) nounwind {
 ; LA32-NEXT:    vld $vr0, $a1, 0
 ; LA32-NEXT:    vld $vr1, $a2, 0
 ; LA32-NEXT:    vmulwod.q.d $vr0, $vr0, $vr1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 12, 3
-; LA32-NEXT:    vstelm.w $vr0, $a0, 8, 2
-; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
+; LA32-NEXT:    vst $vr0, $a0, 0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: vmulwod_q_d:
@@ -254,10 +248,7 @@ define void @vmulwev_q_du(ptr %res, ptr %a, ptr %b) nounwind {
 ; LA32-NEXT:    vld $vr0, $a1, 0
 ; LA32-NEXT:    vld $vr1, $a2, 0
 ; LA32-NEXT:    vmulwev.q.du $vr0, $vr0, $vr1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 12, 3
-; LA32-NEXT:    vstelm.w $vr0, $a0, 8, 2
-; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
+; LA32-NEXT:    vst $vr0, $a0, 0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: vmulwev_q_du:
@@ -347,10 +338,7 @@ define void @vmulwod_q_du(ptr %res, ptr %a, ptr %b) nounwind {
 ; LA32-NEXT:    vld $vr0, $a1, 0
 ; LA32-NEXT:    vld $vr1, $a2, 0
 ; LA32-NEXT:    vmulwod.q.du $vr0, $vr0, $vr1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 12, 3
-; LA32-NEXT:    vstelm.w $vr0, $a0, 8, 2
-; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
+; LA32-NEXT:    vst $vr0, $a0, 0
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: vmulwod_q_du:
@@ -435,24 +423,13 @@ entry:
 }
 
 define void @vmulwev_q_du_d(ptr %res, ptr %a, ptr %b) nounwind {
-; LA32-LABEL: vmulwev_q_du_d:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vld $vr0, $a1, 0
-; LA32-NEXT:    vld $vr1, $a2, 0
-; LA32-NEXT:    vmulwev.q.du.d $vr0, $vr0, $vr1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 12, 3
-; LA32-NEXT:    vstelm.w $vr0, $a0, 8, 2
-; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vmulwev_q_du_d:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vld $vr0, $a1, 0
-; LA64-NEXT:    vld $vr1, $a2, 0
-; LA64-NEXT:    vmulwev.q.du.d $vr0, $vr0, $vr1
-; LA64-NEXT:    vst $vr0, $a0, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: vmulwev_q_du_d:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vmulwev.q.du.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %va = load <2 x i64>, ptr %a
   %vb = load <2 x i64>, ptr %b
@@ -526,24 +503,13 @@ entry:
 }
 
 define void @vmulwod_q_du_d(ptr %res, ptr %a, ptr %b) nounwind {
-; LA32-LABEL: vmulwod_q_du_d:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vld $vr0, $a1, 0
-; LA32-NEXT:    vld $vr1, $a2, 0
-; LA32-NEXT:    vmulwod.q.du.d $vr0, $vr0, $vr1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 12, 3
-; LA32-NEXT:    vstelm.w $vr0, $a0, 8, 2
-; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vmulwod_q_du_d:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vld $vr0, $a1, 0
-; LA64-NEXT:    vld $vr1, $a2, 0
-; LA64-NEXT:    vmulwod.q.du.d $vr0, $vr0, $vr1
-; LA64-NEXT:    vst $vr0, $a0, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: vmulwod_q_du_d:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vmulwod.q.du.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %va = load <2 x i64>, ptr %a
   %vb = load <2 x i64>, ptr %b
@@ -617,24 +583,13 @@ entry:
 }
 
 define void @vmulwev_q_du_d_1(ptr %res, ptr %a, ptr %b) nounwind {
-; LA32-LABEL: vmulwev_q_du_d_1:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vld $vr0, $a1, 0
-; LA32-NEXT:    vld $vr1, $a2, 0
-; LA32-NEXT:    vmulwev.q.du.d $vr0, $vr1, $vr0
-; LA32-NEXT:    vstelm.w $vr0, $a0, 12, 3
-; LA32-NEXT:    vstelm.w $vr0, $a0, 8, 2
-; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vmulwev_q_du_d_1:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vld $vr0, $a1, 0
-; LA64-NEXT:    vld $vr1, $a2, 0
-; LA64-NEXT:    vmulwev.q.du.d $vr0, $vr1, $vr0
-; LA64-NEXT:    vst $vr0, $a0, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: vmulwev_q_du_d_1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vmulwev.q.du.d $vr0, $vr1, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %va = load <2 x i64>, ptr %a
   %vb = load <2 x i64>, ptr %b
@@ -708,24 +663,13 @@ entry:
 }
 
 define void @vmulwod_q_du_d_1(ptr %res, ptr %a, ptr %b) nounwind {
-; LA32-LABEL: vmulwod_q_du_d_1:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vld $vr0, $a1, 0
-; LA32-NEXT:    vld $vr1, $a2, 0
-; LA32-NEXT:    vmulwod.q.du.d $vr0, $vr1, $vr0
-; LA32-NEXT:    vstelm.w $vr0, $a0, 12, 3
-; LA32-NEXT:    vstelm.w $vr0, $a0, 8, 2
-; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
-; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vmulwod_q_du_d_1:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vld $vr0, $a1, 0
-; LA64-NEXT:    vld $vr1, $a2, 0
-; LA64-NEXT:    vmulwod.q.du.d $vr0, $vr1, $vr0
-; LA64-NEXT:    vst $vr0, $a0, 0
-; LA64-NEXT:    ret
+; CHECK-LABEL: vmulwod_q_du_d_1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vmulwod.q.du.d $vr0, $vr1, $vr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %va = load <2 x i64>, ptr %a
   %vb = load <2 x i64>, ptr %b

@@ -1,8 +1,8 @@
-// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN
-// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -fexperimental-abi-lowering -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN
+// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN,GCN-CG
+// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -fexperimental-abi-lowering -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN,GCN-CG
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -fexperimental-max-bitint-width=1024 -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,SPIRV
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -fexperimental-max-bitint-width=1024 -fexperimental-abi-lowering -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,SPIRV
-// RUN: %if cir-enabled %{ %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN %}
+// RUN: %if cir-enabled %{ %clang_cc1 -triple amdgpu-amd-amdhsa -fexperimental-max-bitint-width=1024 -fclangir -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,GCN,GCN-CIR %}
 
 // Checks how non-kernel AMDGPU functions pass arguments.
 
@@ -113,8 +113,11 @@ void arg_bitint65(_BitInt(65) i) {}
 
 void arg_bitint129(_BitInt(129) i) {}
 
-// GCN: define {{.*}}void @arg_bitint129(ptr addrspace(5) noundef byval(i192) align 8 %{{.*}})
-// SPIRV: define {{.*}}void @arg_bitint129(ptr noundef byval(i192) align 8 %{{.*}})
+// ClangIR does not yet coerce to a byte array when the alloc size of the
+// integer type exceeds the size of the _BitInt.
+// GCN-CG: define {{.*}}void @arg_bitint129(ptr addrspace(5) noundef byval([24 x i8]) align 8 %{{.*}})
+// GCN-CIR: define {{.*}}void @arg_bitint129(ptr addrspace(5) noundef byval(i192) align 8 %{{.*}})
+// SPIRV: define {{.*}}void @arg_bitint129(ptr noundef byval([24 x i8]) align 8 %{{.*}})
 
 void arg_short4(short4 v) {}
 

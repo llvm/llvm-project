@@ -307,19 +307,19 @@ define i128 @load128(ptr %p) {
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP5:%.*]] = inttoptr i64 [[TMP4]] to ptr
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP6:%.*]] = add i64 [[TMP4]], 17592186044416
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
-; COMBINE_LOAD_PTR-NEXT:    [[TMP8:%.*]] = load i32, ptr [[TMP7]], align 8
+; COMBINE_LOAD_PTR-NEXT:    [[TMP8:%.*]] = load i32, ptr [[TMP7]], align 16
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP9:%.*]] = load i64, ptr [[TMP5]], align 1
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP10:%.*]] = shl i64 [[TMP9]], 32
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP7]], i64 4
-; COMBINE_LOAD_PTR-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP11]], align 8
+; COMBINE_LOAD_PTR-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP11]], align 16
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP5]], i64 8
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP14:%.*]] = load i64, ptr [[TMP13]], align 1
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP15:%.*]] = or i64 [[TMP9]], [[TMP14]]
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[TMP11]], i64 4
-; COMBINE_LOAD_PTR-NEXT:    [[TMP17:%.*]] = load i32, ptr [[TMP16]], align 8
+; COMBINE_LOAD_PTR-NEXT:    [[TMP17:%.*]] = load i32, ptr [[TMP16]], align 16
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP18:%.*]] = shl i64 [[TMP14]], 32
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP19:%.*]] = getelementptr i8, ptr [[TMP16]], i64 4
-; COMBINE_LOAD_PTR-NEXT:    [[TMP20:%.*]] = load i32, ptr [[TMP19]], align 8
+; COMBINE_LOAD_PTR-NEXT:    [[TMP20:%.*]] = load i32, ptr [[TMP19]], align 16
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP21:%.*]] = lshr i64 [[TMP15]], 32
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP22:%.*]] = or i64 [[TMP15]], [[TMP21]]
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP23:%.*]] = lshr i64 [[TMP22]], 16
@@ -336,7 +336,7 @@ define i128 @load128(ptr %p) {
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP34:%.*]] = or i8 [[TMP27]], [[TMP2]]
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP35:%.*]] = icmp ne i8 [[TMP2]], 0
 ; COMBINE_LOAD_PTR-NEXT:    [[TMP36:%.*]] = select i1 [[TMP35]], i32 [[TMP1]], i32 [[TMP33]]
-; COMBINE_LOAD_PTR-NEXT:    [[A:%.*]] = load i128, ptr [[P]], align 8
+; COMBINE_LOAD_PTR-NEXT:    [[A:%.*]] = load i128, ptr [[P]], align 16
 ; COMBINE_LOAD_PTR-NEXT:    store i8 [[TMP34]], ptr @__dfsan_retval_tls, align 2
 ; COMBINE_LOAD_PTR-NEXT:    store i32 [[TMP36]], ptr @__dfsan_retval_origin_tls, align 4
 ; COMBINE_LOAD_PTR-NEXT:    ret i128 [[A]]
@@ -348,19 +348,19 @@ define i128 @load128(ptr %p) {
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP3:%.*]] = inttoptr i64 [[TMP2]] to ptr
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP4:%.*]] = add i64 [[TMP2]], 17592186044416
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP5:%.*]] = inttoptr i64 [[TMP4]] to ptr
-; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP5]], align 8
+; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP5]], align 16
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP7:%.*]] = load i64, ptr [[TMP3]], align 1
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP8:%.*]] = shl i64 [[TMP7]], 32
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP5]], i64 4
-; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP9]], align 8
+; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP9]], align 16
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP3]], i64 8
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP12:%.*]] = load i64, ptr [[TMP11]], align 1
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP13:%.*]] = or i64 [[TMP7]], [[TMP12]]
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP9]], i64 4
-; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP15:%.*]] = load i32, ptr [[TMP14]], align 8
+; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP15:%.*]] = load i32, ptr [[TMP14]], align 16
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP16:%.*]] = shl i64 [[TMP12]], 32
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[TMP14]], i64 4
-; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP18:%.*]] = load i32, ptr [[TMP17]], align 8
+; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP18:%.*]] = load i32, ptr [[TMP17]], align 16
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP19:%.*]] = lshr i64 [[TMP13]], 32
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP20:%.*]] = or i64 [[TMP13]], [[TMP19]]
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP21:%.*]] = lshr i64 [[TMP20]], 16
@@ -374,7 +374,7 @@ define i128 @load128(ptr %p) {
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP29:%.*]] = select i1 [[TMP28]], i32 [[TMP18]], i32 [[TMP27]]
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP30:%.*]] = icmp ne i64 [[TMP16]], 0
 ; NO_COMBINE_LOAD_PTR-NEXT:    [[TMP31:%.*]] = select i1 [[TMP30]], i32 [[TMP15]], i32 [[TMP29]]
-; NO_COMBINE_LOAD_PTR-NEXT:    [[A:%.*]] = load i128, ptr [[P]], align 8
+; NO_COMBINE_LOAD_PTR-NEXT:    [[A:%.*]] = load i128, ptr [[P]], align 16
 ; NO_COMBINE_LOAD_PTR-NEXT:    store i8 [[TMP25]], ptr @__dfsan_retval_tls, align 2
 ; NO_COMBINE_LOAD_PTR-NEXT:    store i32 [[TMP31]], ptr @__dfsan_retval_origin_tls, align 4
 ; NO_COMBINE_LOAD_PTR-NEXT:    ret i128 [[A]]

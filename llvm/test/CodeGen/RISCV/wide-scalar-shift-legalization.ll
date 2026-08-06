@@ -766,7 +766,7 @@ define void @lshr_16bytes(ptr %src.ptr, ptr %bitOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    mv a0, sp
 ; RV32I-NEXT:    sw t0, 4(sp)
 ; RV32I-NEXT:    sw a4, 0(sp)
-; RV32I-NEXT:    add a0, a0, a3
+; RV32I-NEXT:    or a0, a0, a3
 ; RV32I-NEXT:    lw a3, 8(a0)
 ; RV32I-NEXT:    lw a4, 4(a0)
 ; RV32I-NEXT:    andi a5, a1, 31
@@ -1239,7 +1239,7 @@ define void @ashr_16bytes(ptr %src.ptr, ptr %bitOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    mv a0, sp
 ; RV32I-NEXT:    sw a5, 4(sp)
 ; RV32I-NEXT:    sw a4, 0(sp)
-; RV32I-NEXT:    add a0, a0, a3
+; RV32I-NEXT:    or a0, a0, a3
 ; RV32I-NEXT:    lw a3, 8(a0)
 ; RV32I-NEXT:    lw a4, 4(a0)
 ; RV32I-NEXT:    andi a5, a1, 31
@@ -1599,25 +1599,25 @@ define void @lshr_32bytes(ptr %src.ptr, ptr %bitOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    or a1, a1, s1
 ; RV32I-NEXT:    or a0, a0, t2
 ; RV32I-NEXT:    or a4, a1, a4
-; RV32I-NEXT:    sw zero, 64(sp)
-; RV32I-NEXT:    sw zero, 68(sp)
-; RV32I-NEXT:    sw zero, 48(sp)
-; RV32I-NEXT:    sw zero, 52(sp)
 ; RV32I-NEXT:    sw zero, 56(sp)
 ; RV32I-NEXT:    sw zero, 60(sp)
-; RV32I-NEXT:    sw t1, 32(sp)
-; RV32I-NEXT:    sw a0, 36(sp)
 ; RV32I-NEXT:    sw zero, 40(sp)
 ; RV32I-NEXT:    sw zero, 44(sp)
+; RV32I-NEXT:    sw zero, 48(sp)
+; RV32I-NEXT:    sw zero, 52(sp)
+; RV32I-NEXT:    sw t1, 24(sp)
+; RV32I-NEXT:    sw a0, 28(sp)
+; RV32I-NEXT:    sw zero, 32(sp)
+; RV32I-NEXT:    sw zero, 36(sp)
 ; RV32I-NEXT:    srli a0, a4, 3
-; RV32I-NEXT:    sw a6, 16(sp)
-; RV32I-NEXT:    sw a7, 20(sp)
-; RV32I-NEXT:    sw t4, 24(sp)
-; RV32I-NEXT:    sw t0, 28(sp)
+; RV32I-NEXT:    sw a6, 8(sp)
+; RV32I-NEXT:    sw a7, 12(sp)
+; RV32I-NEXT:    sw t4, 16(sp)
+; RV32I-NEXT:    sw t0, 20(sp)
 ; RV32I-NEXT:    andi a0, a0, 28
-; RV32I-NEXT:    addi a1, sp, 8
-; RV32I-NEXT:    sw a5, 12(sp)
-; RV32I-NEXT:    sw a3, 8(sp)
+; RV32I-NEXT:    mv a1, sp
+; RV32I-NEXT:    sw a5, 4(sp)
+; RV32I-NEXT:    sw a3, 0(sp)
 ; RV32I-NEXT:    add a3, a1, a0
 ; RV32I-NEXT:    lw a5, 8(a3)
 ; RV32I-NEXT:    lw a0, 4(a3)
@@ -2027,25 +2027,25 @@ define void @shl_32bytes(ptr %src.ptr, ptr %bitOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    or a1, a1, s1
 ; RV32I-NEXT:    or a0, a0, t2
 ; RV32I-NEXT:    or a4, a1, a4
-; RV32I-NEXT:    sw zero, 24(sp)
-; RV32I-NEXT:    sw zero, 28(sp)
-; RV32I-NEXT:    sw zero, 32(sp)
-; RV32I-NEXT:    sw zero, 36(sp)
-; RV32I-NEXT:    sw zero, 8(sp)
-; RV32I-NEXT:    sw zero, 12(sp)
 ; RV32I-NEXT:    sw zero, 16(sp)
 ; RV32I-NEXT:    sw zero, 20(sp)
-; RV32I-NEXT:    sw t1, 64(sp)
-; RV32I-NEXT:    sw a0, 68(sp)
+; RV32I-NEXT:    sw zero, 24(sp)
+; RV32I-NEXT:    sw zero, 28(sp)
+; RV32I-NEXT:    sw zero, 0(sp)
+; RV32I-NEXT:    sw zero, 4(sp)
+; RV32I-NEXT:    sw zero, 8(sp)
+; RV32I-NEXT:    sw zero, 12(sp)
+; RV32I-NEXT:    sw t1, 56(sp)
+; RV32I-NEXT:    sw a0, 60(sp)
 ; RV32I-NEXT:    srli a0, a4, 3
-; RV32I-NEXT:    sw a6, 48(sp)
-; RV32I-NEXT:    sw a7, 52(sp)
-; RV32I-NEXT:    sw t4, 56(sp)
-; RV32I-NEXT:    sw t0, 60(sp)
+; RV32I-NEXT:    sw a6, 40(sp)
+; RV32I-NEXT:    sw a7, 44(sp)
+; RV32I-NEXT:    sw t4, 48(sp)
+; RV32I-NEXT:    sw t0, 52(sp)
 ; RV32I-NEXT:    andi a0, a0, 28
-; RV32I-NEXT:    addi a1, sp, 40
-; RV32I-NEXT:    sw a5, 44(sp)
-; RV32I-NEXT:    sw a3, 40(sp)
+; RV32I-NEXT:    addi a1, sp, 32
+; RV32I-NEXT:    sw a5, 36(sp)
+; RV32I-NEXT:    sw a3, 32(sp)
 ; RV32I-NEXT:    sub a5, a1, a0
 ; RV32I-NEXT:    lw a6, 0(a5)
 ; RV32I-NEXT:    lw a3, 4(a5)
@@ -2456,25 +2456,25 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %bitOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    or a1, a1, t4
 ; RV32I-NEXT:    or a4, a1, a4
 ; RV32I-NEXT:    srai a0, a0, 31
-; RV32I-NEXT:    sw a0, 64(sp)
-; RV32I-NEXT:    sw a0, 68(sp)
-; RV32I-NEXT:    sw a0, 48(sp)
-; RV32I-NEXT:    sw a0, 52(sp)
 ; RV32I-NEXT:    sw a0, 56(sp)
 ; RV32I-NEXT:    sw a0, 60(sp)
-; RV32I-NEXT:    sw t2, 32(sp)
-; RV32I-NEXT:    sw t5, 36(sp)
 ; RV32I-NEXT:    sw a0, 40(sp)
 ; RV32I-NEXT:    sw a0, 44(sp)
+; RV32I-NEXT:    sw a0, 48(sp)
+; RV32I-NEXT:    sw a0, 52(sp)
+; RV32I-NEXT:    sw t2, 24(sp)
+; RV32I-NEXT:    sw t5, 28(sp)
+; RV32I-NEXT:    sw a0, 32(sp)
+; RV32I-NEXT:    sw a0, 36(sp)
 ; RV32I-NEXT:    srli a0, a4, 3
-; RV32I-NEXT:    sw a6, 16(sp)
-; RV32I-NEXT:    sw a7, 20(sp)
-; RV32I-NEXT:    sw t0, 24(sp)
-; RV32I-NEXT:    sw t1, 28(sp)
+; RV32I-NEXT:    sw a6, 8(sp)
+; RV32I-NEXT:    sw a7, 12(sp)
+; RV32I-NEXT:    sw t0, 16(sp)
+; RV32I-NEXT:    sw t1, 20(sp)
 ; RV32I-NEXT:    andi a0, a0, 28
-; RV32I-NEXT:    addi a1, sp, 8
-; RV32I-NEXT:    sw a5, 12(sp)
-; RV32I-NEXT:    sw a3, 8(sp)
+; RV32I-NEXT:    mv a1, sp
+; RV32I-NEXT:    sw a5, 4(sp)
+; RV32I-NEXT:    sw a3, 0(sp)
 ; RV32I-NEXT:    add a3, a1, a0
 ; RV32I-NEXT:    lw a5, 8(a3)
 ; RV32I-NEXT:    lw a0, 4(a3)

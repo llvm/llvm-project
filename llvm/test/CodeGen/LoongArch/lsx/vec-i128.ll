@@ -491,10 +491,10 @@ define i128 @add_v1i128_scalar_use(ptr %res, ptr %a0, ptr %a1, i128 %b) nounwind
 ; LA32-NEXT:    sltu $a4, $a4, $t1
 ; LA32-NEXT:    add.w $a4, $a5, $a4
 ; LA32-NEXT:    add.w $a4, $a4, $a6
-; LA32-NEXT:    st.w $a2, $a0, 8
-; LA32-NEXT:    st.w $a4, $a0, 12
 ; LA32-NEXT:    st.w $a3, $a0, 0
+; LA32-NEXT:    st.w $a4, $a0, 12
 ; LA32-NEXT:    st.w $a1, $a0, 4
+; LA32-NEXT:    st.w $a2, $a0, 8
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: add_v1i128_scalar_use:
