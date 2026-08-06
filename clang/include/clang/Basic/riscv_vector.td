@@ -2060,6 +2060,29 @@ let UnMaskedPolicyScheme = HasPassthruOperand in {
     defm vclmulh : RVVInt64BinBuiltinSet;
   }
 
+  // Zvbec (Vector Bit Expansion and Compression)
+  let RequiredFeatures = ["zvbec"] in {
+    defm vbcompress
+        : RVVOutOp1BuiltinSet<"vbcompress", "csi",
+                              [["vv", "Uv", "UvUvUv"],
+                               ["vx", "Uv", "UvUvUe"]]>;
+    defm vbexpand
+        : RVVOutOp1BuiltinSet<"vbexpand", "csi",
+                              [["vv", "Uv", "UvUvUv"],
+                               ["vx", "Uv", "UvUvUe"]]>;
+  }
+
+  let RequiredFeatures = ["zvbec", "zve64x"] in {
+    defm vbcompress
+        : RVVOutOp1BuiltinSet<"vbcompress", "l",
+                              [["vv", "Uv", "UvUvUv"],
+                               ["vx", "Uv", "UvUvUe"]]>;
+    defm vbexpand
+        : RVVOutOp1BuiltinSet<"vbexpand", "l",
+                              [["vv", "Uv", "UvUvUv"],
+                               ["vx", "Uv", "UvUvUe"]]>;
+  }
+
   // zvabd
   let RequiredFeatures = ["zvabd"] in {
     defm vabs_v : RVVPseudoUnaryBuiltin<"vabd", "csil", "Uv", "Uvv">;

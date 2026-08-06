@@ -1938,6 +1938,10 @@ let TargetPrefix = "riscv" in {
   defm vclmul            : RISCVBinaryAAX;
   defm vclmulh           : RISCVBinaryAAX;
 
+  // Zvbec (Vector Bit Expansion and Compression)
+  defm vbcompress        : RISCVBinaryAAX;
+  defm vbexpand          : RISCVBinaryAAX;
+
   // Zvkg
   def int_riscv_vghsh    : RISCVBinaryAAXUnMaskedZvk;
   def int_riscv_vgmul_vv : RISCVUnaryAAUnMaskedZvk<IsVS=0>;
