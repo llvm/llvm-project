@@ -344,8 +344,9 @@ static std::string computeSystemZDataLayout(const Triple &TT) {
   // default, so that we can refer to it using LARL.  We don't have any
   // special requirements for stack variables though.
   //
-  // 64-bit integers are naturally aligned. 128-bit floats are aligned only to
-  // 64 bits.
+  // 64-bit integers are naturally aligned. 128-bit integers are aligned only to
+  // 64 bits, unlike the 128-bit default of the data layout. 128-bit floats are
+  // aligned only to 64 bits.
   //
   // The DataLayout string always holds a vector alignment of 64 bits, see
   // comment in clang/lib/Basic/Targets/SystemZ.h.
@@ -353,7 +354,7 @@ static std::string computeSystemZDataLayout(const Triple &TT) {
   // We prefer 16 bits of aligned for all globals; see above.
   //
   // Integer registers are 32 or 64 bits.
-  Ret += "-i1:8:16-i8:8:16-i64:64-f128:64-v128:64-a:8:16-n32:64";
+  Ret += "-i1:8:16-i8:8:16-i64:64-i128:64-f128:64-v128:64-a:8:16-n32:64";
 
   return Ret;
 }
