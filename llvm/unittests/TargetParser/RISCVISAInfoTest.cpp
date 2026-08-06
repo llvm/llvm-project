@@ -1867,6 +1867,7 @@ Experimental extensions
     zcy                  0.911
     zvabd                0.9
     zvbc32e              0.7
+    zvbec                0.1
     zvdot4a8i            0.1
     zvfbdota32f          0.2
     zvfbfa               0.1

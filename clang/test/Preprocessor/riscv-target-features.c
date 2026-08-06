@@ -165,6 +165,7 @@
 // CHECK-NOT: __riscv_zvabd {{.*$}}
 // CHECK-NOT: __riscv_zvbb {{.*$}}
 // CHECK-NOT: __riscv_zvbc {{.*$}}
+// CHECK-NOT: __riscv_zvbec {{.*$}}
 // CHECK-NOT: __riscv_zve32f {{.*$}}
 // CHECK-NOT: __riscv_zve32x {{.*$}}
 // CHECK-NOT: __riscv_zve64d {{.*$}}
@@ -1614,6 +1615,14 @@
 // RUN:   -march=rv64i_zve64x_zvabd0p9 -E -dM %s \
 // RUN:   -o - | FileCheck --check-prefix=CHECK-ZVABD-EXT %s
 // CHECK-ZVABD-EXT: __riscv_zvabd  9000{{$}}
+
+// RUN: %clang --target=riscv32 -menable-experimental-extensions \
+// RUN:   -march=rv32i_zvbec0p1 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-ZVBEC-EXT %s
+// RUN: %clang --target=riscv64 -menable-experimental-extensions \
+// RUN:   -march=rv64i_zvbec0p1 -E -dM %s \
+// RUN:   -o - | FileCheck --check-prefix=CHECK-ZVBEC-EXT %s
+// CHECK-ZVBEC-EXT: __riscv_zvbec 1000{{$}}
 
 // RUN: %clang --target=riscv32 \
 // RUN:   -march=rv32i_zve64x_zvbb1p0 -E -dM %s \

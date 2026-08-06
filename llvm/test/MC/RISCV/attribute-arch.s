@@ -186,6 +186,9 @@
 .attribute arch, "rv32i_zvzip0p3"
 # CHECK: attribute      5, "rv32i2p1_zicsr2p0_zve32x1p0_zvl32b1p0_zvzip0p3"
 
+.attribute arch, "rv32i_zvbec0p1"
+# CHECK: attribute      5, "rv32i2p1_zicsr2p0_zvbec0p1_zve32x1p0_zvl32b1p0"
+
 .attribute arch, "rv32izbs1p0"
 # CHECK: attribute      5, "rv32i2p1_zbs1p0"
 
