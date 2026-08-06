@@ -643,6 +643,12 @@ static std::optional<unsigned> getOperandLog2EEW(const MachineInstr &MI,
   case RISCV::VCLMULH_VV:
   case RISCV::VCLMULH_VX:
 
+  // Zvbec (Vector Bit Expansion and Compression)
+  case RISCV::VBCOMPRESS_VV:
+  case RISCV::VBCOMPRESS_VX:
+  case RISCV::VBEXPAND_VV:
+  case RISCV::VBEXPAND_VX:
+
   // Zvabd
   case RISCV::VABD_VV:
   case RISCV::VABD_VX:
