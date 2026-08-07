@@ -10,7 +10,7 @@
 
 // class unordered_map
 
-// allocator_type get_allocator() const
+// allocator_type get_allocator() const // constexpr since C++26
 
 #include <unordered_map>
 #include <cassert>
@@ -19,7 +19,7 @@
 #include "test_allocator.h"
 #include "test_macros.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   typedef std::pair<const int, std::string> ValueType;
   {
     std::allocator<ValueType> alloc;
@@ -33,5 +33,12 @@ int main(int, char**) {
     assert(m.get_allocator() == alloc);
   }
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

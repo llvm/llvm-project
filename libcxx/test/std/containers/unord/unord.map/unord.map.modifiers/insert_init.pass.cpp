@@ -14,7 +14,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// void insert(initializer_list<value_type> il);
+// void insert(initializer_list<value_type> il); // constexpr since C++26
 
 #include <unordered_map>
 #include <string>
@@ -24,7 +24,7 @@
 #include "test_iterators.h"
 #include "min_allocator.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     typedef std::unordered_map<int, std::string> C;
     typedef std::pair<int, std::string> P;
@@ -67,5 +67,12 @@ int main(int, char**) {
     assert(c.at(4) == "four");
   }
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

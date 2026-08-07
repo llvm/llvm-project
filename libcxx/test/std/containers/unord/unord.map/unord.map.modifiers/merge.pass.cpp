@@ -13,13 +13,13 @@
 // class unordered_map
 
 // template <class H2, class P2>
-//   void merge(unordered_map<key_type, value_type, H2, P2, allocator_type>& source);
+//   void merge(unordered_map<key_type, value_type, H2, P2, allocator_type>& source); // constexpr since C++26
 // template <class H2, class P2>
-//   void merge(unordered_map<key_type, value_type, H2, P2, allocator_type>&& source);
+//   void merge(unordered_map<key_type, value_type, H2, P2, allocator_type>&& source); // constexpr since C++26
 // template <class H2, class P2>
-//   void merge(unordered_multimap<key_type, value_type, H2, P2, allocator_type>& source);
+//   void merge(unordered_multimap<key_type, value_type, H2, P2, allocator_type>& source); // constexpr since C++26
 // template <class H2, class P2>
-//   void merge(unordered_multimap<key_type, value_type, H2, P2, allocator_type>&& source);
+//   void merge(unordered_multimap<key_type, value_type, H2, P2, allocator_type>&& source); // constexpr since C++26
 
 #include <unordered_map>
 #include <cassert>
@@ -46,7 +46,7 @@ struct throw_hasher {
 };
 #endif
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     std::unordered_map<int, int> src{{1, 0}, {3, 0}, {5, 0}};
     std::unordered_map<int, int> dst{{2, 0}, {4, 0}, {5, 0}};
@@ -138,5 +138,12 @@ int main(int, char**) {
       first.merge(std::move(second));
     }
   }
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

@@ -8,7 +8,7 @@
 
 // UNSUPPORTED: no-exceptions
 
-// <unordered_map>
+// <unordered_map> // constexpr since C++26
 
 // Check that the unordered_map copy constructor does not leak nodes when a node allocation
 // throws partway through copying the elements. The already-copied nodes must be released even
@@ -62,7 +62,7 @@ struct CountedThrowingAllocator {
   }
 };
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   typedef CountedThrowingAllocator<std::pair<const int, int> > Alloc;
   typedef std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc> Map;
 
@@ -117,5 +117,12 @@ int main(int, char**) {
     assert(globalMemCounter.outstanding_new == outstanding_before);
   }
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

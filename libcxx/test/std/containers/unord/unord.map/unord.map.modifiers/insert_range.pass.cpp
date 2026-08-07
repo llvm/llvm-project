@@ -13,14 +13,14 @@
 // <unordered_map>
 
 // template<container-compatible-range<value_type> R>
-//   void insert_range(R&& rg); // C++23
+//   void insert_range(R&& rg); // C++23, constexpr since C++26
 
 #include <unordered_map>
 
 #include "../../../insert_range_maps_sets.h"
 #include "test_macros.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   // Note: we want to use a pair with non-const elements for input (an assignable type is a lot more convenient) but
   // have to use the exact `value_type` of the map (that is, `pair<const K, V>`) for the allocator.
   using Pair      = std::pair<int, char>;
@@ -39,5 +39,12 @@ int main(int, char**) {
   test_map_insert_range_exception_safety_throwing_copy<std::unordered_map>();
   test_unord_map_insert_range_exception_safety_throwing_allocator<std::unordered_map, int, int>();
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

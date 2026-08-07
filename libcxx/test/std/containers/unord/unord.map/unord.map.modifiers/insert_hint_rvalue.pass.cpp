@@ -16,7 +16,7 @@
 
 // template <class P,
 //           class = typename enable_if<is_convertible<P, value_type>::value>::type>
-//     iterator insert(const_iterator p, P&& x);
+//     iterator insert(const_iterator p, P&& x); // constexpr since C++26
 
 #include <unordered_map>
 #include <cassert>
@@ -25,7 +25,7 @@
 #include "MoveOnly.h"
 #include "min_allocator.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     typedef std::unordered_map<double, int> C;
     typedef C::iterator R;
@@ -166,5 +166,12 @@ int main(int, char**) {
     assert(r->second == 4);
   }
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

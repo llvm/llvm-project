@@ -22,7 +22,7 @@
 //     : unordered_map(from_range, std::forward<R>(rg), n, hf, key_equal(), a) { }       // C++23
 
 #include <array>
-#include <unordered_map>
+#include <unordered_map> // constexpr since C++26
 
 #include "../../from_range_unordered_containers.h"
 #include "test_macros.h"
@@ -36,7 +36,7 @@ void test_duplicates() {
   assert(std::ranges::is_permutation(expected, c));
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   using T = std::pair<const int, int>;
   for_all_iterators_and_allocators<T>([]<class Iter, class Sent, class Alloc>() {
     test_unordered_map<std::unordered_map, int, int, Iter, Sent, test_hash<int>, test_equal_to<int>, Alloc>();
@@ -49,5 +49,12 @@ int main(int, char**) {
   test_map_exception_safety_throwing_copy<std::unordered_map>();
   test_map_exception_safety_throwing_allocator<std::unordered_map, int, int>();
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

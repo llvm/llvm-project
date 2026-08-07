@@ -15,7 +15,7 @@
 // class unordered_map
 
 // unordered_map(initializer_list<value_type> il, size_type n,
-//               const hasher& hash, const allocator_type& alloc);
+//               const hasher& hash, const allocator_type& alloc); // constexpr since C++26
 
 #include <unordered_map>
 #include <cassert>
@@ -63,12 +63,19 @@ void test(const Allocator& alloc) {
   assert(c.max_load_factor() == 1);
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   typedef std::pair<const int, std::string> P;
 
   test(test_allocator<P>(10));
   test(min_allocator<P>());
   test(explicit_allocator<P>());
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }
