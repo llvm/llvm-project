@@ -1911,6 +1911,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - The handling of __int128 arguments with the LP64E ABI now matches gcc.
 
+- The `swiftcall` calling convention is now supported, except on the E ABIs.
+  The Swift context (`swift_context`) is passed in `x20`, values are returned
+  directly in up to four registers, and floating-point register use follows
+  the selected floating-point ABI. As on all platforms without a declared
+  stable Swift ABI, the convention's lowering is subject to change between
+  releases. `swiftasynccall` is not supported.
+
 #### CUDA/HIP Language Changes
 
 - HIP compilations now search `include/hipccl` and `include/libhipcxx` in the selected
