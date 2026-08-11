@@ -156,6 +156,14 @@ int main() {
 // PO: <Fresh: never messaged>
 // PO-NOT: warning: `po` was unsuccessful
 
+//
+// RUN: %lldb -b -o "b objc-gnustep-print.m:105" -o "run" -o "step" \
+// RUN:     -- %t | FileCheck %s --check-prefix=STEP
+//
+// STEP: (lldb) step
+// STEP: stop reason = step in
+// STEP-NEXT: frame #0: {{.*}}-[TestObj check_ivars_zeroed](self=
+
 // An integer whose low bits look like a small object's tag is printed as a
 // number rather than described as that small object. A cast to id still
 // describes it.
