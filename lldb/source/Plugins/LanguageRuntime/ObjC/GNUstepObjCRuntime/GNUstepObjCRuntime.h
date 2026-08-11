@@ -17,9 +17,14 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Error.h"
 
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <vector>
 
 namespace lldb_private {
+
+class GNUstepTaggedPointerVendor;
 
 class GNUstepObjCRuntime : public lldb_private::ObjCLanguageRuntime {
 public:
@@ -93,17 +98,34 @@ public:
   llvm::Expected<std::unique_ptr<UtilityFunction>>
   CreateObjectChecker(std::string name, ExecutionContext &exe_ctx) override;
 
+  /// Per-frame data for SBFrame::GetLanguageSpecificData, which lldb-dap
+  /// passes on with each stack frame, as AppleObjCRuntimeV2 provides.
+  /// libobjc2 implements the GNUstep Objective-C ABI version 2.
+  StructuredData::ObjectSP GetLanguageSpecificData(SymbolContext sc) override;
+
   ObjCRuntimeVersions GetRuntimeVersion() const override {
     return ObjCRuntimeVersions::eGNUstep_libobjc2;
   }
 
   void UpdateISAToDescriptorMapIfNeeded() override;
 
+  TaggedPointerVendor *GetTaggedPointerVendor() override;
+
+  ClassDescriptorSP GetClassDescriptor(ValueObject &in_value) override;
+
   ClassDescriptorSP GetClassDescriptorFromISA(ObjCISA isa) override;
 
 protected:
   // Call CreateInstance instead.
   GNUstepObjCRuntime(Process *process);
+
+  /// The prefix clang gives the runtime's public class symbols, which differs
+  /// between object formats.
+  llvm::StringRef GetClassSymbolPrefix();
+
+  /// Adds every class statically defined by \p module_sp to the
+  /// ISA-to-descriptor map.
+  void AddClassesFromModule(const lldb::ModuleSP &module_sp);
 
   /// Finds a complete Objective-C interface type named \p class_name in the
   /// target's debug info. Used to attach a real type to a dynamic value when
@@ -112,6 +134,23 @@ protected:
   lldb::TypeSP LookupClassTypeInDebugInfo(ConstString class_name);
 
   lldb::ModuleSP m_objc_module_sp;
+
+  std::unique_ptr<GNUstepTaggedPointerVendor> m_tagged_pointer_vendor_up;
+
+  /// Guards m_pending_modules and m_isa_map_dirty, which module notifications
+  /// can update on another thread than the lookups that use them. It is never
+  /// held across a symbol lookup or a memory read.
+  std::mutex m_symbol_state_mutex;
+
+  /// Modules seen since the last ISA-to-descriptor map update, so only new
+  /// symbol tables have to be scanned. Weak, so that a module unloaded before
+  /// the next update is not kept alive for it.
+  std::vector<lldb::ModuleWP> m_pending_modules;
+  bool m_swept_all_modules = false;
+
+  /// Set when new modules arrive; cleared once the ISA-to-descriptor map has
+  /// been refreshed, so the symbol sweep only reruns after module changes.
+  bool m_isa_map_dirty = true;
 };
 
 } // namespace lldb_private
