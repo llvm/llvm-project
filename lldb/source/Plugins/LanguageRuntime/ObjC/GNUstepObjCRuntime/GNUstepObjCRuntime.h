@@ -14,6 +14,7 @@
 
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
 
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Error.h"
 
@@ -129,6 +130,20 @@ protected:
   // Call CreateInstance instead.
   GNUstepObjCRuntime(Process *process);
 
+  /// A libobjc2 message dispatch entry point, identified by the load address
+  /// of its first instruction (resolved by symbol name, so it is robust to
+  /// local labels sharing the address).
+  struct DispatchEntryPoint {
+    lldb::addr_t address;
+    bool is_stret;
+    bool is_sender;
+  };
+
+  /// Returns the dispatch entry point whose first instruction is at \p pc, or
+  /// nullptr. The entry-point address table is resolved and cached on first
+  /// use.
+  const DispatchEntryPoint *FindDispatchEntryPoint(lldb::addr_t pc);
+
   /// The prefix clang gives the runtime's public class symbols, which differs
   /// between object formats.
   llvm::StringRef GetClassSymbolPrefix();
@@ -149,6 +164,15 @@ protected:
   /// Owned by the utility function; nullptr on failure.
   FunctionCaller *GetObjectDescriptionCaller(ExecutionContext &exe_ctx);
 
+public:
+  /// Lazily-built FunctionCaller for a utility function that resolves a
+  /// method implementation via libobjc2's
+  /// `IMP objc_msg_lookup(id receiver, SEL selector)`, used by the
+  /// step-through-trampoline plan. Returns nullptr on failure. The caller is
+  /// owned by the utility function and stays valid for the runtime's life.
+  FunctionCaller *GetMsgLookupFunctionCaller(Thread &thread);
+
+protected:
   lldb::ModuleSP m_objc_module_sp;
 
   /// Utility function wrapping the -description/-UTF8String pair; owns
@@ -160,6 +184,13 @@ protected:
   /// inferior can fail transiently, so it is retried once the process has
   /// stopped again, but not on every `po` at the same stop.
   std::optional<uint32_t> m_description_failed_stop_id;
+
+  /// Utility function wrapping objc_msg_lookup; owns m_msg_lookup_caller.
+  std::unique_ptr<UtilityFunction> m_msg_lookup_utility_up;
+  FunctionCaller *m_msg_lookup_caller = nullptr;
+
+  llvm::SmallVector<DispatchEntryPoint, 5> m_dispatch_entry_points;
+  bool m_dispatch_entry_points_resolved = false;
 
   std::unique_ptr<GNUstepTaggedPointerVendor> m_tagged_pointer_vendor_up;
 
