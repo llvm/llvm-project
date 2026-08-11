@@ -22,6 +22,7 @@
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 
 #include "Plugins/Language/ObjC/NSString.h"
+#include "Plugins/LanguageRuntime/ObjC/GNUstepObjCRuntime/GNUstepObjCRuntime.h"
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 
@@ -199,6 +200,9 @@ lldb_private::formatters::NSExceptionSyntheticFrontEndCreator(
     return nullptr;
   ObjCLanguageRuntime *runtime = ObjCLanguageRuntime::Get(*process_sp);
   if (!runtime)
+    return nullptr;
+  // This reads Apple's Foundation layout, which gnustep-base does not share.
+  if (llvm::isa<GNUstepObjCRuntime>(runtime))
     return nullptr;
 
   ObjCLanguageRuntime::ClassDescriptorSP descriptor(

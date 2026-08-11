@@ -7,21 +7,34 @@
 //===----------------------------------------------------------------------===//
 
 #include "GNUstepObjCRuntime.h"
+#include "GNUstepObjCClassDescriptor.h"
 
 #include "lldb/Core/Module.h"
+#include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Expression/UtilityFunction.h"
+#include "lldb/Symbol/Type.h"
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/ConstString.h"
+#include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Log.h"
 #include "lldb/ValueObject/ValueObject.h"
 
 using namespace lldb;
 using namespace lldb_private;
 
 LLDB_PLUGIN_DEFINE(GNUstepObjCRuntime)
+
+/// Whether \p type is an Objective-C class type (an interface or an object
+/// type), as opposed to a pointer to one.
+static bool IsObjCClassType(const CompilerType &type) {
+  const TypeClass type_class = type.GetTypeClass();
+  return type_class == eTypeClassObjCInterface ||
+         type_class == eTypeClassObjCObject;
+}
 
 char GNUstepObjCRuntime::ID = 0;
 
@@ -129,7 +142,65 @@ bool GNUstepObjCRuntime::GetDynamicTypeAndAddress(
     ValueObject &in_value, DynamicValueType use_dynamic,
     TypeAndOrName &class_type_or_name, Address &address,
     Value::ValueType &value_type, llvm::ArrayRef<uint8_t> &local_buffer) {
-  return false;
+  class_type_or_name.Clear();
+  value_type = Value::ValueType::Scalar;
+
+  if (!CouldHaveDynamicValue(in_value))
+    return false;
+
+  ClassDescriptorSP objc_class_sp(GetNonKVOClassDescriptor(in_value));
+  if (!objc_class_sp)
+    return false;
+
+  // The descriptor was built from the first word of the pointed-to memory.
+  // For an instance that word is its class; for a class object it is the
+  // metaclass, which libobjc2 gives the same name as the class. Reporting
+  // that name here would present the class object as an instance of itself
+  // (and, since a root class may declare `id isa`, recurse through it), so
+  // values that turn out to be Class have no dynamic type. Every descriptor
+  // this runtime creates derives from GNUstepObjCClassDescriptor, so the
+  // cast is safe.
+  if (static_cast<GNUstepObjCClassDescriptor *>(objc_class_sp.get())
+          ->IsMetaclass())
+    return false;
+
+  ConstString class_name(objc_class_sp->GetClassName());
+  if (!class_name)
+    return false;
+
+  const addr_t object_ptr = in_value.GetPointerValue().address;
+  address.SetRawAddress(object_ptr);
+  class_type_or_name.SetName(class_name);
+
+  // Upgrade the bare class name to a real type when the inferior's debug
+  // info defines the class. LookupInCompleteClassCache keys on an
+  // eSymbolTypeObjCClass symbol named exactly after the class, which the
+  // Apple ABI emits but the gnustep-2.x ABI does not (its class symbol is
+  // "._OBJC_CLASS_<name>"), so on a cache miss query the debug info directly.
+  TypeSP type_sp(objc_class_sp->GetType());
+  if (!type_sp) {
+    type_sp = LookupInCompleteClassCache(class_name);
+    if (!type_sp)
+      type_sp = LookupClassTypeInDebugInfo(class_name);
+    if (type_sp)
+      objc_class_sp->SetType(type_sp);
+  }
+  if (type_sp)
+    class_type_or_name.SetTypeSP(type_sp);
+
+  return !class_type_or_name.IsEmpty();
+}
+
+lldb::TypeSP
+GNUstepObjCRuntime::LookupClassTypeInDebugInfo(ConstString class_name) {
+  TypeQuery query(class_name.GetStringRef(), TypeQueryOptions::e_exact_match);
+  TypeResults results;
+  GetTargetRef().GetImages().FindTypes(nullptr, query, results);
+  for (const TypeSP &type_sp : results.GetTypeMap().Types()) {
+    if (type_sp && IsObjCClassType(type_sp->GetForwardCompilerType()))
+      return type_sp;
+  }
+  return TypeSP();
 }
 
 TypeAndOrName
@@ -207,6 +278,41 @@ GNUstepObjCRuntime::GetStepThroughTrampolinePlan(Thread &thread,
 
 void GNUstepObjCRuntime::UpdateISAToDescriptorMapIfNeeded() {
   // TODO: Support lazily named and dynamically loaded Objective-C classes
+}
+
+ObjCLanguageRuntime::ClassDescriptorSP
+GNUstepObjCRuntime::GetClassDescriptorFromISA(ObjCISA isa) {
+  if (ClassDescriptorSP descriptor_sp =
+          ObjCLanguageRuntime::GetClassDescriptorFromISA(isa))
+    return descriptor_sp;
+
+  // Parse the class structure directly, which covers classes registered at
+  // run time (e.g. via objc_allocateClassPair) as well as compiled ones.
+  if (!m_process || isa == 0 || isa == LLDB_INVALID_ADDRESS)
+    return ClassDescriptorSP();
+  auto descriptor_sp = std::make_shared<GNUstepObjCClassDescriptor>(
+      m_process->shared_from_this(), isa);
+  if (!descriptor_sp->IsValid())
+    return ClassDescriptorSP();
+  // libobjc2 gives a metaclass the same `name` as its class, so indexing one
+  // by name would let a by-name lookup (GetISA, and through it anything that
+  // resolves a class by name) hand back the metaclass: an interface whose
+  // class methods look like instance methods and which has no ivars. Cache
+  // metaclasses by ISA all the same, so they are not re-parsed on every
+  // lookup.
+  // Only a resolved class is safe to cache: before that its superclass and
+  // instance size are not meaningful yet, and the map keeps a descriptor for
+  // the life of the process. Nor is a hidden class (associated objects,
+  // KVO-style subclasses): libobjc2 frees those, and an entry left behind
+  // would describe whatever class reuses the address. They are not looked up
+  // by name, and re-reading one is cheap.
+  if (descriptor_sp->IsResolved() && !descriptor_sp->IsKVO()) {
+    if (descriptor_sp->IsMetaclass())
+      AddClass(isa, descriptor_sp);
+    else
+      AddClass(isa, descriptor_sp, descriptor_sp->GetClassName().GetCString());
+  }
+  return descriptor_sp;
 }
 
 bool GNUstepObjCRuntime::IsModuleObjCLibrary(const ModuleSP &module_sp) {
