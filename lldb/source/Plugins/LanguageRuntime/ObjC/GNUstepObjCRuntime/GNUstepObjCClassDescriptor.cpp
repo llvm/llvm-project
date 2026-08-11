@@ -8,11 +8,19 @@
 
 #include "GNUstepObjCClassDescriptor.h"
 
+#include "lldb/Core/Module.h"
+#include "lldb/Core/ModuleList.h"
+#include "lldb/Symbol/Symbol.h"
+#include "lldb/Symbol/SymbolContext.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/ConstString.h"
+#include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Log.h"
 #include "lldb/Utility/Status.h"
+
+#include "llvm/Support/MathExtras.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -176,4 +184,95 @@ GNUstepObjCClassDescriptor::GetMetaclass() const {
     return nullptr;
   return std::make_unique<GNUstepObjCClassDescriptor>(process_sp,
                                                       m_metaclass_isa);
+}
+
+bool GNUstepObjCTaggedPointerClassDescriptor::GetTaggedPointerInfo(
+    uint64_t *info_bits, uint64_t *value_bits, uint64_t *payload) {
+  if (info_bits)
+    *info_bits = m_tag;
+  if (value_bits)
+    *value_bits = m_pointer_value >> m_payload_shift;
+  if (payload)
+    *payload = m_pointer_value;
+  return true;
+}
+
+bool GNUstepObjCTaggedPointerClassDescriptor::GetTaggedPointerInfoSigned(
+    uint64_t *info_bits, int64_t *value_bits, uint64_t *payload) {
+  if (info_bits)
+    *info_bits = m_tag;
+  if (value_bits) {
+    // Sign-extend from the target's pointer width before shifting, so that a
+    // negative payload in a 32-bit pointer is not read as a large positive.
+    // Done through SignExtend64 rather than by hand: shifting a signed value
+    // into its own sign bit is undefined.
+    const uint32_t pointer_bits = m_pointer_size * 8;
+    *value_bits =
+        llvm::SignExtend64(m_pointer_value, pointer_bits) >> m_payload_shift;
+  }
+  if (payload)
+    *payload = m_pointer_value;
+  return true;
+}
+
+bool GNUstepTaggedPointerVendor::IsPossibleTaggedPointer(lldb::addr_t ptr) {
+  const uint64_t mask = m_process.GetAddressByteSize() == 8 ? 7 : 1;
+  return (ptr & mask) != 0;
+}
+
+std::unique_ptr<ObjCLanguageRuntime::ClassDescriptor>
+GNUstepTaggedPointerVendor::GetClassDescriptor(lldb::addr_t ptr) {
+  const uint32_t pointer_size = m_process.GetAddressByteSize();
+  const bool is_64_bit = pointer_size == 8;
+  const uint64_t mask = is_64_bit ? 7 : 1;
+  const uint32_t payload_shift = is_64_bit ? 3 : 1;
+  const uint64_t tag = ptr & mask;
+  if (tag == 0)
+    return nullptr;
+
+  // Mirror libobjc2's classForObject(): 32-bit targets have a single small
+  // object class at index 0; 64-bit targets index the table by the tag.
+  // `SmallObjectClasses` has 7 entries (class_table.c), so a tag of 7 has no
+  // corresponding class.
+  const uint64_t index = is_64_bit ? tag : 0;
+  if (index > 6)
+    return nullptr;
+
+  if (!m_table_addr) {
+    m_table_addr = LLDB_INVALID_ADDRESS;
+    Target &target = m_process.GetTarget();
+    SymbolContextList sc_list;
+    target.GetImages().FindSymbolsWithNameAndType("SmallObjectClasses",
+                                                  eSymbolTypeAny, sc_list);
+    for (const SymbolContext &sc : sc_list) {
+      if (!sc.symbol)
+        continue;
+      const addr_t table = sc.symbol->GetAddress().GetLoadAddress(&target);
+      if (table != LLDB_INVALID_ADDRESS) {
+        m_table_addr = table;
+        break;
+      }
+    }
+    if (*m_table_addr == LLDB_INVALID_ADDRESS)
+      LLDB_LOG(GetLog(LLDBLog::Language),
+               "GNUstepTaggedPointerVendor: SmallObjectClasses symbol not "
+               "found (stripped libobjc?); tagged pointer classes unknown");
+  }
+  if (*m_table_addr == LLDB_INVALID_ADDRESS)
+    return nullptr;
+
+  const addr_t isa =
+      llvm::expectedToOptional(
+          m_process.ReadPointerFromMemory(*m_table_addr + index * pointer_size))
+          .value_or(LLDB_INVALID_ADDRESS);
+  if (isa == 0 || isa == LLDB_INVALID_ADDRESS)
+    return nullptr;
+
+  auto descriptor_up =
+      std::make_unique<GNUstepObjCTaggedPointerClassDescriptor>(
+          m_process.shared_from_this(), isa, ptr, tag, payload_shift,
+          pointer_size);
+  if (!descriptor_up->IsValid())
+    return nullptr;
+  return descriptor_up;
 }

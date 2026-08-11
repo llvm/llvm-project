@@ -14,6 +14,8 @@
 #include "lldb/lldb-forward.h"
 #include "lldb/lldb-types.h"
 
+#include <optional>
+
 namespace lldb_private {
 
 /// A class descriptor for classes of the GNUstep libobjc2 runtime, backed
@@ -107,6 +109,71 @@ protected:
   bool m_is_hidden = false;
   bool m_resolved = false;
   bool m_valid = false;
+};
+
+/// Class descriptor for libobjc2 "small objects" (tagged pointers). The
+/// pointed-to class is the entry of the runtime's `SmallObjectClasses` table
+/// selected by the low tag bits; the descriptor additionally exposes the
+/// payload via GetTaggedPointerInfo.
+class GNUstepObjCTaggedPointerClassDescriptor
+    : public GNUstepObjCClassDescriptor {
+public:
+  GNUstepObjCTaggedPointerClassDescriptor(lldb::ProcessSP process_sp,
+                                          ObjCLanguageRuntime::ObjCISA isa,
+                                          lldb::addr_t pointer_value,
+                                          uint64_t tag, uint32_t payload_shift,
+                                          uint32_t pointer_size)
+      : GNUstepObjCClassDescriptor(std::move(process_sp), isa),
+        m_pointer_value(pointer_value), m_tag(tag),
+        m_payload_shift(payload_shift), m_pointer_size(pointer_size) {}
+
+  bool GetTaggedPointerInfo(uint64_t *info_bits = nullptr,
+                            uint64_t *value_bits = nullptr,
+                            uint64_t *payload = nullptr) override;
+
+  bool GetTaggedPointerInfoSigned(uint64_t *info_bits = nullptr,
+                                  int64_t *value_bits = nullptr,
+                                  uint64_t *payload = nullptr) override;
+
+private:
+  lldb::addr_t m_pointer_value;
+  uint64_t m_tag;
+  uint32_t m_payload_shift;
+  uint32_t m_pointer_size;
+};
+
+/// Resolves tagged pointers by mirroring libobjc2's `classForObject()`
+/// (class.h): a pointer with any of the low tag bits set (3 bits on 64-bit
+/// targets, 1 bit on 32-bit targets) is a small object whose class is
+/// `SmallObjectClasses[tag]` (index 0 on 32-bit targets).
+///
+/// `SmallObjectClasses` has hidden visibility, so resolving it requires the
+/// library's .symtab (present in unstripped builds). If it cannot be
+/// resolved, tagged pointers are still detected but their class is unknown.
+class GNUstepTaggedPointerVendor
+    : public ObjCLanguageRuntime::TaggedPointerVendor {
+public:
+  explicit GNUstepTaggedPointerVendor(Process &process) : m_process(process) {}
+
+  ~GNUstepTaggedPointerVendor() override = default;
+
+  bool IsPossibleTaggedPointer(lldb::addr_t ptr) override;
+
+  std::unique_ptr<ObjCLanguageRuntime::ClassDescriptor>
+  GetClassDescriptor(lldb::addr_t ptr) override;
+
+  /// Forget where (or whether) the small object class table was found, so a
+  /// newly loaded runtime is picked up and a negative result is not cached
+  /// for the lifetime of the process.
+  void ModulesDidLoad() { m_table_addr.reset(); }
+
+private:
+  /// Load address of libobjc2's `SmallObjectClasses` table, resolved lazily
+  /// and cached. LLDB_INVALID_ADDRESS inside the optional means resolution
+  /// was attempted and failed.
+  std::optional<lldb::addr_t> m_table_addr;
+
+  Process &m_process;
 };
 
 } // namespace lldb_private

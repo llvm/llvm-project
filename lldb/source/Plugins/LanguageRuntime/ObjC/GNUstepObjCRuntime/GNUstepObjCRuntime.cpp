@@ -13,6 +13,8 @@
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Expression/UtilityFunction.h"
+#include "lldb/Symbol/Symbol.h"
+#include "lldb/Symbol/SymbolContext.h"
 #include "lldb/Symbol/Type.h"
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/Process.h"
@@ -21,7 +23,11 @@
 #include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
+#include "lldb/Utility/RegularExpression.h"
+#include "lldb/Utility/StructuredData.h"
 #include "lldb/ValueObject/ValueObject.h"
+
+#include "llvm/Support/Regex.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -114,7 +120,9 @@ LanguageRuntime *GNUstepObjCRuntime::CreateInstance(Process *process,
 GNUstepObjCRuntime::~GNUstepObjCRuntime() = default;
 
 GNUstepObjCRuntime::GNUstepObjCRuntime(Process *process)
-    : ObjCLanguageRuntime(process), m_objc_module_sp(nullptr) {
+    : ObjCLanguageRuntime(process), m_objc_module_sp(nullptr),
+      m_tagged_pointer_vendor_up(
+          std::make_unique<GNUstepTaggedPointerVendor>(*process)) {
   ReadObjCLibraryIfNeeded(process->GetTarget().GetImages());
 }
 
@@ -277,7 +285,92 @@ GNUstepObjCRuntime::GetStepThroughTrampolinePlan(Thread &thread,
 }
 
 void GNUstepObjCRuntime::UpdateISAToDescriptorMapIfNeeded() {
-  // TODO: Support lazily named and dynamically loaded Objective-C classes
+  if (!m_process)
+    return;
+  const uint32_t stop_id = m_process->GetStopID();
+  std::vector<ModuleWP> pending;
+  {
+    std::lock_guard<std::mutex> guard(m_symbol_state_mutex);
+    if (!m_isa_map_dirty) {
+      m_isa_to_descriptor_stop_id = stop_id;
+      return;
+    }
+    m_isa_map_dirty = false;
+    pending.swap(m_pending_modules);
+  }
+  m_isa_to_descriptor_stop_id = stop_id;
+
+  // The first update has to look at everything already loaded; afterwards only
+  // the modules that arrived since need scanning, so a dlopen does not re-walk
+  // every symbol table in the process.
+  if (m_swept_all_modules) {
+    for (const ModuleWP &module_wp : pending)
+      if (ModuleSP module_sp = module_wp.lock())
+        AddClassesFromModule(module_sp);
+  } else {
+    const ModuleList &images = GetTargetRef().GetImages();
+    std::lock_guard<std::recursive_mutex> guard(images.GetMutex());
+    const size_t num_modules = images.GetSize();
+    for (size_t i = 0; i < num_modules; i++)
+      AddClassesFromModule(images.GetModuleAtIndex(i));
+    m_swept_all_modules = true;
+  }
+}
+
+llvm::StringRef GNUstepObjCRuntime::GetClassSymbolPrefix() {
+  // clang mangles the public runtime symbols with a leading "._" on every
+  // object format except COFF, which uses "$_" (CGObjCGNU.cpp).
+  return GetTargetRef().GetArchitecture().GetTriple().isOSBinFormatCOFF()
+             ? "$_OBJC_CLASS_"
+             : "._OBJC_CLASS_";
+}
+
+void GNUstepObjCRuntime::AddClassesFromModule(const ModuleSP &module_sp) {
+  if (!module_sp || !m_process)
+    return;
+
+  // The gnustep-2.x ABI emits every compiled class as a `<prefix>OBJC_CLASS_`
+  // data symbol whose address is the class object itself (the ISA of its
+  // instances), so the map can be seeded from symbol tables alone - without
+  // running any code in the inferior. Classes created dynamically at runtime
+  // are handled by the create-on-miss path in GetClassDescriptorFromISA.
+  const llvm::StringRef prefix = GetClassSymbolPrefix();
+  RegularExpression regex("^" + llvm::Regex::escape(prefix));
+  SymbolContextList sc_list;
+  module_sp->FindSymbolsMatchingRegExAndType(regex, eSymbolTypeAny, sc_list);
+
+  Target &target = GetTargetRef();
+  for (const SymbolContext &sc : sc_list) {
+    if (!sc.symbol)
+      continue;
+    const addr_t isa = sc.symbol->GetAddress().GetLoadAddress(&target);
+    if (isa == 0 || isa == LLDB_INVALID_ADDRESS || ISAIsCached(isa))
+      continue;
+    llvm::StringRef name = sc.symbol->GetName().GetStringRef();
+    name.consume_front(prefix);
+    auto descriptor_sp = std::make_shared<GNUstepObjCClassDescriptor>(
+        m_process->shared_from_this(), isa);
+    // Before the runtime resolves a class its superclass pointer and instance
+    // size are not yet meaningful - and a dlopen'd image is swept before its
+    // __objc_load has run - so caching one then would pin an empty class
+    // permanently. Leave it to be read when it is next looked up by ISA.
+    if (descriptor_sp->IsValid() && descriptor_sp->IsResolved())
+      AddClass(isa, descriptor_sp, name.str().c_str());
+  }
+}
+
+ObjCLanguageRuntime::TaggedPointerVendor *
+GNUstepObjCRuntime::GetTaggedPointerVendor() {
+  return m_tagged_pointer_vendor_up.get();
+}
+
+ObjCLanguageRuntime::ClassDescriptorSP
+GNUstepObjCRuntime::GetClassDescriptor(ValueObject &in_value) {
+  const addr_t ptr = in_value.GetPointerValue().address;
+  if (ptr != LLDB_INVALID_ADDRESS && m_tagged_pointer_vendor_up &&
+      m_tagged_pointer_vendor_up->IsPossibleTaggedPointer(ptr))
+    return m_tagged_pointer_vendor_up->GetClassDescriptor(ptr);
+  return ObjCLanguageRuntime::GetClassDescriptor(in_value);
 }
 
 ObjCLanguageRuntime::ClassDescriptorSP
@@ -286,8 +379,9 @@ GNUstepObjCRuntime::GetClassDescriptorFromISA(ObjCISA isa) {
           ObjCLanguageRuntime::GetClassDescriptorFromISA(isa))
     return descriptor_sp;
 
-  // Parse the class structure directly, which covers classes registered at
-  // run time (e.g. via objc_allocateClassPair) as well as compiled ones.
+  // The symbol sweep only sees classes with static definitions. Fall back to
+  // parsing the class structure directly so classes registered at runtime
+  // (e.g. via objc_allocateClassPair) resolve as well.
   if (!m_process || isa == 0 || isa == LLDB_INVALID_ADDRESS)
     return ClassDescriptorSP();
   auto descriptor_sp = std::make_shared<GNUstepObjCClassDescriptor>(
@@ -300,12 +394,10 @@ GNUstepObjCRuntime::GetClassDescriptorFromISA(ObjCISA isa) {
   // class methods look like instance methods and which has no ivars. Cache
   // metaclasses by ISA all the same, so they are not re-parsed on every
   // lookup.
-  // Only a resolved class is safe to cache: before that its superclass and
-  // instance size are not meaningful yet, and the map keeps a descriptor for
-  // the life of the process. Nor is a hidden class (associated objects,
-  // KVO-style subclasses): libobjc2 frees those, and an entry left behind
-  // would describe whatever class reuses the address. They are not looked up
-  // by name, and re-reading one is cheap.
+  // Only a resolved class is safe to cache; see AddClassesFromModule. Nor is
+  // a hidden class (associated objects, KVO-style subclasses): libobjc2 frees
+  // those, and an entry left behind would describe whatever class reuses the
+  // address. They are not looked up by name, and re-reading one is cheap.
   if (descriptor_sp->IsResolved() && !descriptor_sp->IsKVO()) {
     if (descriptor_sp->IsMetaclass())
       AddClass(isa, descriptor_sp);
@@ -329,6 +421,34 @@ bool GNUstepObjCRuntime::ReadObjCLibrary(const ModuleSP &module_sp) {
   return true;
 }
 
+StructuredData::ObjectSP
+GNUstepObjCRuntime::GetLanguageSpecificData(SymbolContext sc) {
+  auto dict_up = std::make_unique<StructuredData::Dictionary>();
+  dict_up->AddItem("Objective-C runtime version",
+                   std::make_unique<StructuredData::UnsignedInteger>(2));
+  return dict_up;
+}
+
 void GNUstepObjCRuntime::ModulesDidLoad(const ModuleList &module_list) {
   ReadObjCLibraryIfNeeded(module_list);
+
+  std::vector<ModuleSP> modules;
+  {
+    std::lock_guard<std::recursive_mutex> guard(module_list.GetMutex());
+    const size_t num_modules = module_list.GetSize();
+    for (size_t i = 0; i < num_modules; i++)
+      if (ModuleSP module_sp = module_list.GetModuleAtIndex(i))
+        modules.push_back(module_sp);
+  }
+  {
+    std::lock_guard<std::mutex> guard(m_symbol_state_mutex);
+    m_pending_modules.insert(m_pending_modules.end(), modules.begin(),
+                             modules.end());
+    m_isa_map_dirty = true;
+  }
+  // The map is otherwise only refreshed when the stop ID changes, and
+  // `target modules load` happens while stopped.
+  m_isa_to_descriptor_stop_id = UINT32_MAX;
+  if (m_tagged_pointer_vendor_up)
+    m_tagged_pointer_vendor_up->ModulesDidLoad();
 }

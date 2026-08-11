@@ -367,6 +367,46 @@ TEST_P(GNUstepClassDescriptorTest, RejectsNullMetaclass) {
   EXPECT_EQ(process.m_low_address_reads, 0u);
 }
 
+/// Tagged pointer payloads are shifted by the tag width, and a signed payload
+/// has to be sign-extended from the target's pointer width.
+TEST_P(GNUstepClassDescriptorTest, DecodesTaggedPointerPayload) {
+  FakeProcess &process = GetProcess();
+  process.WriteCString(g_name_addr, "NSSmallInt");
+  WriteClass(g_class_addr, g_metaclass_addr, 0, g_name_addr, g_flag_resolved,
+             0);
+  WriteClass(g_metaclass_addr, g_metaclass_addr, 0, g_name_addr,
+             g_flag_meta | g_flag_resolved, 0);
+
+  const bool is_64_bit = PointerSize() == 8;
+  const uint64_t tag = is_64_bit ? 3 : 1;
+  const uint32_t shift = is_64_bit ? 3 : 1;
+  const uint64_t pointer_mask =
+      is_64_bit ? UINT64_MAX : std::numeric_limits<uint32_t>::max();
+
+  // A positive payload of 42.
+  const addr_t positive = ((42ULL << shift) | tag) & pointer_mask;
+  GNUstepObjCTaggedPointerClassDescriptor positive_descriptor(
+      m_process_sp, g_class_addr, positive, tag, shift, PointerSize());
+  ASSERT_TRUE(positive_descriptor.IsValid());
+  uint64_t info_bits = 0;
+  uint64_t value_bits = 0;
+  ASSERT_TRUE(
+      positive_descriptor.GetTaggedPointerInfo(&info_bits, &value_bits));
+  EXPECT_EQ(info_bits, tag);
+  EXPECT_EQ(value_bits, 42u);
+
+  // A negative payload of -42 encoded in the target's pointer width.
+  const addr_t negative =
+      ((static_cast<uint64_t>(-42LL) << shift) | tag) & pointer_mask;
+  GNUstepObjCTaggedPointerClassDescriptor negative_descriptor(
+      m_process_sp, g_class_addr, negative, tag, shift, PointerSize());
+  int64_t signed_value = 0;
+  ASSERT_TRUE(negative_descriptor.GetTaggedPointerInfoSigned(&info_bits,
+                                                             &signed_value));
+  EXPECT_EQ(info_bits, tag);
+  EXPECT_EQ(signed_value, -42);
+}
+
 INSTANTIATE_TEST_SUITE_P(
     DataModels, GNUstepClassDescriptorTest,
     ::testing::Values(DataModel{"x86_64-pc-linux", 8, 8},
