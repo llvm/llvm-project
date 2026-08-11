@@ -12,7 +12,9 @@ on:
     paths:
       - 'lldb/source/Plugins/LanguageRuntime/ObjC/**'
       - 'lldb/source/Plugins/Language/ObjC/**'
+      - 'lldb/source/Plugins/ExpressionParser/Clang/ClangExpressionParser.cpp'
       - 'lldb/test/Shell/Expr/objc-gnustep*'
+      - 'lldb/test/Shell/Expr/lit.local.cfg'
       - 'lldb/test/Shell/helper/**'
       - 'lldb/test/Shell/lit.cfg.py'
       - 'lldb/test/Shell/lit.site.cfg.py.in'

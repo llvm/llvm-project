@@ -78,7 +78,7 @@ __attribute__((objc_root_class))
 // SELF:   _id_objc = nil
 // SELF: }
 
-// RUN: %lldb -b -o "b objc-gnustep-print.m:106" -o "run" -o "p t->_int" -o "p t->_float" -o "p t->_char" \
+// RUN: %lldb -b -o "b objc-gnustep-print.m:107" -o "run" -o "p t->_int" -o "p t->_float" -o "p t->_char" \
 // RUN:          -o "p t->_ptr_void" -o "p t->_ptr_nsobject" -o "p t->_id_objc" -- %t | FileCheck %s --check-prefix=IVARS_SET
 //
 // IVARS_SET: (lldb) p t->_int
@@ -101,7 +101,81 @@ __attribute__((objc_root_class))
 
 int main() {
   TestObj *t = [TestObj new];
+  id fresh = class_createInstance(objc_getClass("Fresh"), 0);
   [t check_ivars_zeroed];
   [t set_ivars];
   return 0;
 }
+
+// `po` sends -description then -UTF8String, built from libobjc2's exported
+// API rather than resolving gnustep-base's _NSPrintForDebugger. Nothing here
+// needs Foundation, so this covers `po` against a bare runtime too.
+@interface Str : NSObject {
+  const char *_bytes;
+}
++ (id)withBytes:(const char *)bytes;
+- (const char *)UTF8String;
+@end
+@implementation Str
++ (id)withBytes:(const char *)bytes {
+  Str *str = [Str new];
+  str->_bytes = bytes;
+  return str;
+}
+- (const char *)UTF8String {
+  return _bytes;
+}
+@end
+
+@interface TestObj (Description)
+- (id)description;
+@end
+@implementation TestObj (Description)
+- (id)description {
+  return [Str withBytes:"<TestObj: described>"];
+}
+@end
+
+// Never sent a message, so its +initialize has not run and libobjc2 has not
+// installed its dispatch table when `po` describes it.
+@interface Fresh : NSObject
+- (id)description;
+@end
+@implementation Fresh
+- (id)description {
+  return [Str withBytes:"<Fresh: never messaged>"];
+}
+@end
+
+// RUN: %lldb -b -o "b objc-gnustep-print.m:107" -o "run" -o "po t" -o "po fresh" \
+// RUN:     -- %t | FileCheck %s --check-prefix=PO
+//
+// PO: (lldb) po t
+// PO: <TestObj: described>
+// PO: (lldb) po fresh
+// PO: <Fresh: never messaged>
+// PO-NOT: warning: `po` was unsuccessful
+
+// An integer whose low bits look like a small object's tag is printed as a
+// number rather than described as that small object. A cast to id still
+// describes it.
+//
+// RUN: %lldb -b -o "b objc-gnustep-print.m:107" -o "run" \
+// RUN:     -o "po 41" -o "po (id)41" -- %t | FileCheck %s --check-prefix=PO-INT
+//
+// PO-INT: (lldb) po 41
+// PO-INT: (int) 41
+// PO-INT: (lldb) po (id)41
+// PO-INT: <Small>
+
+@interface Small : NSObject
+- (id)description;
+@end
+@implementation Small
++ (void)load {
+  objc_registerSmallObjectClass_np(self, 1);
+}
+- (id)description {
+  return [Str withBytes:"<Small>"];
+}
+@end

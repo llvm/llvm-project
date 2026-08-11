@@ -109,6 +109,16 @@ public:
 
   void UpdateISAToDescriptorMapIfNeeded() override;
 
+  /// Provides an IR pass that registers the expression module's Objective-C
+  /// selectors with the runtime. JIT'd expression modules never run
+  /// __objc_load, so their selector structures would otherwise reach
+  /// objc_msgSend unregistered.
+  bool GetIRPasses(LLVMUserExpression::IRPasses &custom_passes) override;
+
+  /// gnustep-base implements the container-literal and boxed-expression
+  /// protocol methods, so @[...], @{...} and @(...) are available.
+  bool CalculateHasNewLiteralsAndIndexing() override { return true; }
+
   TaggedPointerVendor *GetTaggedPointerVendor() override;
 
   ClassDescriptorSP GetClassDescriptor(ValueObject &in_value) override;
@@ -133,7 +143,23 @@ protected:
   /// symbol is not named after the class).
   lldb::TypeSP LookupClassTypeInDebugInfo(ConstString class_name);
 
+  /// Lazily-built caller for a utility function that does what gnustep-base's
+  /// `_NSPrintForDebugger` does with only libobjc2's API, so `po` works
+  /// without Foundation and with the MSVC DLL, which doesn't export the hook.
+  /// Owned by the utility function; nullptr on failure.
+  FunctionCaller *GetObjectDescriptionCaller(ExecutionContext &exe_ctx);
+
   lldb::ModuleSP m_objc_module_sp;
+
+  /// Utility function wrapping the -description/-UTF8String pair; owns
+  /// m_description_caller. Guarded by m_description_mutex.
+  std::mutex m_description_mutex;
+  std::unique_ptr<UtilityFunction> m_description_utility_up;
+  FunctionCaller *m_description_caller = nullptr;
+  /// The stop at which building the wrapper last failed. Installing it in the
+  /// inferior can fail transiently, so it is retried once the process has
+  /// stopped again, but not on every `po` at the same stop.
+  std::optional<uint32_t> m_description_failed_stop_id;
 
   std::unique_ptr<GNUstepTaggedPointerVendor> m_tagged_pointer_vendor_up;
 
