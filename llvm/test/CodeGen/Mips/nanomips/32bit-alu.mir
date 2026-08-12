@@ -511,12 +511,12 @@ body: |
 ...
 ---
 # CHECK-LABEL: aluipc:
-# CHECK: aluipc $a0, 0 # encoding: [0x80,0xe0,0x02,0x00]
+# CHECK: aluipc $a0, foo # encoding: [0x80,0xe0,0x02,0x00]
 name: aluipc
 tracksRegLiveness: false
 body: |
   bb.0:
-    $r4 = ALUIPC_NM 0
+    $r4 = ALUIPC_NM <mcsymbol foo>
 ...
 ---
 # CHECK-LABEL: lapc32:

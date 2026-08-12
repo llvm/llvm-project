@@ -1205,4 +1205,23 @@ MipsMCCodeEmitter::getNegImm12Encoding(const MCInst &MI, unsigned OpNo,
   return static_cast<unsigned>(-MI.getOperand(OpNo).getImm());
 }
 
+unsigned
+MipsMCCodeEmitter::getHi20PCRelEncoding(const MCInst &MI, unsigned OpNo,
+                                        SmallVectorImpl<MCFixup> &Fixups,
+                                        const MCSubtargetInfo &STI) const {
+  const MCOperand &MO = MI.getOperand(OpNo);
+  assert(MO.isExpr() &&
+         "getHi20PCRelEncoding expects only expressions or immediates");
+
+  // If the destination is an immediate, divide by 2^12.
+  if (MO.getExpr()->getKind() == MCExpr::Constant) {
+    int64_t Res;
+    if (MO.getExpr()->evaluateAsAbsolute(Res))
+      return Res;
+  }
+
+  // TODO: Handle fixups.
+  return 0;
+}
+
 #include "MipsGenMCCodeEmitter.inc"

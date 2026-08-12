@@ -105,6 +105,12 @@ def Hi20AsmOperand : AsmOperandClass {
   let ParserMethod = "parseHi20Op";
 }
 
+def Hi20PCRelAsmOperand : AsmOperandClass {
+  let Name = "Hi20OffsetPCRel";
+  let RenderMethod = "addHi20PCRelOperands";
+  let ParserMethod = "parseHi20PCRelOp";
+}
+
 class SImmScaledAsmOperandClass<int Bits, int Align,
                                 list<AsmOperandClass> Supers = []>
   : AsmOperandClass {
@@ -174,7 +180,12 @@ def uimm6_nm : Operand<i32> {
   let PrintMethod = "printUImm<6>";
 }
 
-def uimm8s2_nm : Operand<i32>;
+def uimm8s2_nm : Operand<i32> {
+  let ParserMatchClass =
+      NMUImmScaledAsmOperandClass<6, 2, [uimm16_nm.ParserMatchClass]>;
+  let DecoderMethod = "DecodeUImmWithReg<8, 0, 1, Mips::SP>";
+  let PrintMethod = "printUImm<8>";
+}
 
 def uimm12s3_nm : Operand<i32> {
   let ParserMatchClass = NMUImmScaledAsmOperandClass<9, 3, []>;
@@ -226,7 +237,13 @@ def simm32s12_nm : Operand<i32> {
   let PrintMethod = "printHi20";
 }
 
-def simm32s12_pcrel_nm : Operand<i32>;
+def simm32s12_pcrel_nm : Operand<i32> {
+  let ParserMatchClass = Hi20PCRelAsmOperand;
+  let EncoderMethod = "getHi20PCRelEncoding";
+  let DecoderMethod = "DecodeSImm32s12PCRel";
+  let PrintMethod = "printHi20PCRel";
+  let OperandType = "OPERAND_PCREL";
+}
 
 def nimm12_nm : Operand<i32> {
   let ParserMatchClass = NImm12AsmOperandClass;
@@ -234,8 +251,26 @@ def nimm12_nm : Operand<i32> {
   let DecoderMethod = "DecodeNegImm12";
 }
 
-def mem_nm_sp5s2 : Operand<iPTR>;
-def mem_nm_gp7s2 : Operand<iPTR>;
+// The SuperClasses links between the nanoMIPS offset classes set match
+// priority, not range inclusion. AsmMatcherEmitter tries a subclass first, so
+// SP5s2 comes before GP7s2, the GP forms before u12 and u12 before s9: the
+// shortest encoding that fits wins. Each class still checks its own range.
+class NMGPOffsetAsmOperand<int Bits, int Shift = 0>
+  : UImmOffsetAsmOperand<Bits, Shift> {
+  let Name = "NMGPOffset" # Bits # "_" # Shift;
+  let SuperClasses = [NMUImmOffset12AsmOperand];
+}
+
+def NMGPOffset7s2AsmOperand : NMGPOffsetAsmOperand<7, 2>;
+
+def mem_nm_gp7s2 : MemoryOffset<i32imm, NMGPOffset7s2AsmOperand>;
+
+def NMSPOffset5s2AsmOperand : UImmOffsetAsmOperand<5, 2> {
+  let Name = "NMSPOffset5_2";
+  let SuperClasses = [NMGPOffset7s2AsmOperand];
+}
+
+def mem_nm_sp5s2 : MemoryOffset<i32imm, NMSPOffset5s2AsmOperand>;
 
 def mem_nm_6s2 : MemoryOffset<i32imm, UImmOffsetAsmOperand<4, 2, 0>>;
 
@@ -243,9 +278,11 @@ def mem_nm_3s1 : MemoryOffset<i32imm, UImmOffsetAsmOperand<2, 1, 0>>;
 
 def mem_nm_2 : MemoryOffset<i32imm, UImmOffsetAsmOperand<2, 0, 0>>;
 
-def mem_nm_gp19s2 : Operand<iPTR>;
-def mem_nm_gp18 : Operand<iPTR>;
-def mem_nm_gp17s1 : Operand<iPTR>;
+def mem_nm_gp19s2 : MemoryOffset<i32imm, NMGPOffsetAsmOperand<19, 2>>;
+
+def mem_nm_gp18 : MemoryOffset<i32imm, NMGPOffsetAsmOperand<18>>;
+
+def mem_nm_gp17s1 : MemoryOffset<i32imm, NMGPOffsetAsmOperand<17, 1>>;
 
 def mem_nm_u12 : MemoryOffset<i32imm, NMUImmOffset12AsmOperand>;
 

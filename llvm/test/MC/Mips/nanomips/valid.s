@@ -1153,12 +1153,31 @@
 				# DISAS: {{.*}}  c8 21 c7 02  	shxs	$zero, $a4($t2)
 
 	# load/store, SP-relative
+	lw	$a0, 0($sp)	# CHECK: lw $a0, 0($sp) # encoding: [0x80,0x34]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWSP16_NM
+				# DISAS: {{.*}}  80 34        	lw	$a0, 0($sp)
+	lw	$t0, 64($sp)	# CHECK: lw $t0, 64($sp) # encoding: [0x90,0x35]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWSP16_NM
+				# DISAS: {{.*}}  90 35        	lw	$t0, 64($sp)
+	lw	$k0, 124($sp)	# CHECK: lw $k0, 124($sp) # encoding: [0x5f,0x37]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWSP16_NM
+				# DISAS: {{.*}}  5f 37        	lw	$k0, 124($sp)
 	lw	$t0, 126($sp)	# CHECK: lw $t0, 126($sp) # encoding: [0x9d,0x85,0x7e,0x80]
 				# CHECK-NEXT: # <MCInst #{{.*}} LW_NM
 				# DISAS: {{.*}}  9d 85 7e 80  	lw	$t0, 126($sp)
 	lw	$t0, 128($sp)	# CHECK: lw $t0, 128($sp) # encoding: [0x9d,0x85,0x80,0x80]
 				# CHECK-NEXT: # <MCInst #{{.*}} LW_NM
 				# DISAS: {{.*}}  9d 85 80 80  	lw	$t0, 128($sp)
+
+	sw	$a0, 0($sp)	# CHECK: sw $a0, 0($sp) # encoding: [0x80,0xb4]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWSP16_NM
+				# DISAS: {{.*}}  80 b4        	sw	$a0, 0($sp)
+	sw	$t0, 64($sp)	# CHECK: sw $t0, 64($sp) # encoding: [0x90,0xb5]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWSP16_NM
+				# DISAS: {{.*}}  90 b5        	sw	$t0, 64($sp)
+	sw	$k0, 124($sp)	# CHECK: sw $k0, 124($sp) # encoding: [0x5f,0xb7]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWSP16_NM
+				# DISAS: {{.*}}  5f b7        	sw	$k0, 124($sp)
 
 	# load/store, GP-relative
 	lw	$a0, 0($gp)	# CHECK: lw $a0, 0($gp) # encoding: [0x00,0x56]
@@ -1170,6 +1189,21 @@
 	lw	$s0, 508($gp)	# CHECK: lw $s0, 508($gp) # encoding: [0x7f,0x54]
 				# CHECK-NEXT: <MCInst  #{{.*}} LWGP16_NM
 				# DISAS: {{.*}}  7f 54        	lw	$s0, 508($gp)
+	lw	$a0, 2($gp)	# CHECK: lw $a0, 2($gp) # encoding: [0x9c,0x84,0x02,0x80]
+				# CHECK-NEXT: # <MCInst #{{.*}} LW_NM
+				# DISAS: {{.*}}  9c 84 02 80  	lw	$a0, 2($gp)
+	lw	$t0, 64($gp)	# CHECK: lw $t0, 64($gp) # encoding: [0x80,0x41,0x42,0x00]
+				# CHECK-NEXT: # <MCInst #{{.*}} LWGP_NM
+				# DISAS: {{.*}}  80 41 42 00  	lw	$t0, 64($gp)
+	lw	$a3, 4096($gp)	# CHECK: lw $a3, 4096($gp) # encoding: [0xe0,0x40,0x02,0x10]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWGP_NM
+				# DISAS: {{.*}}  e0 40 02 10  	lw	$a3, 4096($gp)
+	lw	$s3, 65536($gp)	# CHECK: lw $s3, 65536($gp) # encoding: [0x61,0x42,0x02,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} LWGP_NM
+				# DISAS: {{.*}}  61 42 02 00  	lw	$s3, 65536($gp)
+	lw	$s0, 2097148($gp)	# CHECK: lw $s0, 2097148($gp) # encoding: [0x1f,0x42,0xfe,0xff]
+					# CHECK-NEXT: <MCInst  #{{.*}} LWGP_NM
+				# DISAS: {{.*}}  1f 42 fe ff  	lw	$s0, 2097148($gp)
 
 	sw	$a0, 0($gp)	# CHECK: sw $a0, 0($gp) # encoding: [0x00,0xd6]
 				# CHECK-NEXT: <MCInst  #{{.*}} SWGP16_NM
@@ -1180,7 +1214,19 @@
 	sw	$zero, 508($gp)	# CHECK: sw $zero, 508($gp) # encoding: [0x7f,0xd4]
 				# CHECK-NEXT: <MCInst  #{{.*}} SWGP16_NM
 				# DISAS: {{.*}}  7f d4        	sw	$zero, 508($gp)
+	sw	$a2, 512($gp)	# CHECK: sw $a2, 512($gp) # encoding: [0xc0,0x40,0x03,0x02]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWGP_NM
+				# DISAS: {{.*}}  c0 40 03 02  	sw	$a2, 512($gp)
+	sw	$s2, 65536($gp)	# CHECK: sw $s2, 65536($gp) # encoding: [0x41,0x42,0x03,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWGP_NM
+				# DISAS: {{.*}}  41 42 03 00  	sw	$s2, 65536($gp)
+	sw	$zero, 2097148($gp)	# CHECK: sw $zero, 2097148($gp) # encoding: [0x1f,0x40,0xff,0xff]
+				# CHECK-NEXT: <MCInst  #{{.*}} SWGP_NM
+				# DISAS: {{.*}}  1f 40 ff ff  	sw	$zero, 2097148($gp)
 
+	lb	$a0, 256($gp)	# CHECK: lb $a0, 256($gp) # encoding: [0x80,0x44,0x00,0x01]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBGP_NM
+				# DISAS: {{.*}}  80 44 00 01  	lb	$a0, 256($gp)
 	lb	$s3, 4096($gp)	# CHECK: lb $s3, 4096($gp) # encoding: [0x60,0x46,0x00,0x10]
 				# CHECK-NEXT: <MCInst  #{{.*}} LBGP_NM
 				# DISAS: {{.*}}  60 46 00 10  	lb	$s3, 4096($gp)
@@ -1188,6 +1234,9 @@
 				# CHECK-NEXT: <MCInst  #{{.*}} LBGP_NM
 				# DISAS: {{.*}}  03 46 ff ff  	lb	$s0, 262143($gp)
 
+	lbu	$a0, 0($gp)	# CHECK: lbu $a0, 0($gp) # encoding: [0x88,0x44,0x00,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} LBUGP_NM
+				# DISAS: {{.*}}  88 44 00 00  	lbu	$a0, 0($gp)
 	lbu	$s3, 65536($gp)	# CHECK: lbu $s3, 65536($gp) # encoding: [0x69,0x46,0x00,0x00]
 				# CHECK-NEXT: <MCInst  #{{.*}} LBUGP_NM
 				# DISAS: {{.*}}  69 46 00 00  	lbu	$s3, 65536($gp)
@@ -1195,6 +1244,9 @@
 				# CHECK-NEXT: <MCInst  #{{.*}} LBUGP_NM
 				# DISAS: {{.*}}  0b 46 ff ff  	lbu	$s0, 262143($gp)
 
+	sb	$a0, 0($gp)	# CHECK: sb $a0, 0($gp) # encoding: [0x84,0x44,0x00,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} SBGP_NM
+				# DISAS: {{.*}}  84 44 00 00  	sb	$a0, 0($gp)
 	sb	$s3, 65536($gp)	# CHECK: sb $s3, 65536($gp) # encoding: [0x65,0x46,0x00,0x00]
 				# CHECK-NEXT: <MCInst  #{{.*}} SBGP_NM
 				# DISAS: {{.*}}  65 46 00 00  	sb	$s3, 65536($gp)
@@ -1202,12 +1254,18 @@
 					# CHECK-NEXT: <MCInst  #{{.*}} SBGP_NM
 					# DISAS: {{.*}}  07 46 ff ff  	sb	$s0, 262143($gp)
 
+	lh	$a0, 0($gp)	# CHECK: lh $a0, 0($gp) # encoding: [0x90,0x44,0x00,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHGP_NM
+				# DISAS: {{.*}}  90 44 00 00  	lh	$a0, 0($gp)
 	lh	$s3, 65536($gp)	# CHECK: lh $s3, 65536($gp) # encoding: [0x71,0x46,0x00,0x00]
 				# CHECK-NEXT: <MCInst  #{{.*}} LHGP_NM
 				# DISAS: {{.*}}  71 46 00 00  	lh	$s3, 65536($gp)
 	lh	$s0, 262142($gp)	# CHECK: lh $s0, 262142($gp) # encoding: [0x13,0x46,0xfe,0xff]
 					# CHECK-NEXT: <MCInst  #{{.*}} LHGP_NM
 				# DISAS: {{.*}}  13 46 fe ff  	lh	$s0, 262142($gp)
+	lhu	$a0, 0($gp)	# CHECK: lhu $a0, 0($gp) # encoding: [0x90,0x44,0x01,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} LHUGP_NM
+				# DISAS: {{.*}}  90 44 01 00  	lhu	$a0, 0($gp)
 	lhu	$s3, 65536($gp)	# CHECK: lhu $s3, 65536($gp) # encoding: [0x71,0x46,0x01,0x00]
 				# CHECK-NEXT: <MCInst  #{{.*}} LHUGP_NM
 				# DISAS: {{.*}}  71 46 01 00  	lhu	$s3, 65536($gp)
@@ -1215,12 +1273,40 @@
 					# CHECK-NEXT: <MCInst  #{{.*}} LHUGP_NM
 					# DISAS: {{.*}}  13 46 ff ff  	lhu	$s0, 262142($gp)
 
+	sh	$a0, 0($gp)	# CHECK: sh $a0, 0($gp) # encoding: [0x94,0x44,0x00,0x00]
+				# CHECK-NEXT: <MCInst  #{{.*}} SHGP_NM
+				# DISAS: {{.*}}  94 44 00 00  	sh	$a0, 0($gp)
 	sh	$s3, 65536($gp)	# CHECK: sh $s3, 65536($gp) # encoding: [0x75,0x46,0x00,0x00]
 				# CHECK-NEXT: <MCInst  #{{.*}} SHGP_NM
 				# DISAS: {{.*}}  75 46 00 00  	sh	$s3, 65536($gp)
 	sh	$s0, 262142($gp)	# CHECK: sh $s0, 262142($gp) # encoding: [0x17,0x46,0xfe,0xff]
 					# CHECK-NEXT: <MCInst  #{{.*}} SHGP_NM
 					# DISAS: {{.*}}  17 46 fe ff  	sh	$s0, 262142($gp)
+
+	# add immediate to SP
+	addiu	$a1,$sp,0	# CHECK: addiu	$a1, $sp, 0 # encoding: [0xc0,0x72]
+				# CHECK-NEXT: <MCInst  #{{.*}} ADDIUR1SP_NM
+				# DISAS: {{.*}}  c0 72        	addiu	$a1, $sp, 0{{$}}
+	addiu	$s0,$sp,128	# CHECK: addiu	$s0, $sp, 128 # encoding: [0x60,0x70]
+				# CHECK-NEXT: <MCInst  #{{.*}} ADDIUR1SP_NM
+				# DISAS: {{.*}}  60 70        	addiu	$s0, $sp, 128{{$}}
+	addiu	$s3,$sp,252	# CHECK: addiu	$s3, $sp, 252 # encoding: [0xff,0x71]
+				# CHECK-NEXT: <MCInst  #{{.*}} ADDIUR1SP_NM
+				# DISAS: {{.*}}  ff 71        	addiu	$s3, $sp, 252{{$}}
+	addiu	$s3,$sp,256	# CHECK: addiu	$s3, $sp, 256 # encoding: [0x7d,0x02,0x00,0x01]
+				# CHECK-NEXT: <MCInst  #{{.*}} ADDIU_NM
+				# DISAS: {{.*}}  7d 02 00 01  	addiu	$s3, $sp, 256{{$}}
+
+	# add upper immediate to PC
+	aluipc $a2, 0x80000	# CHECK: aluipc $a2, 0x80000 # encoding: [0xc0,0xe0,0x03,0x00]
+				# CHECK-NEXT: <MCInst #{{.*}} ALUIPC_NM
+				# DISAS: {{.*}} c0 e0 03 00   	aluipc	$a2, %pcrel_hi({{.*}})
+	aluipc $a3, 0xfffff	# CHECK: aluipc $a3, 0xfffff # encoding: [0xff,0xe0,0xff,0xff]
+				# CHECK-NEXT: <MCInst #{{.*}} ALUIPC_NM
+				# DISAS: {{.*}}  ff e0 ff ff  	aluipc	$a3, %pcrel_hi({{.*}})
+	aluipc $a4, -524288	# CHECK: aluipc $a4, -0x80000 # encoding: [0x00,0xe1,0x03,0x00]
+				# CHECK-NEXT: <MCInst #{{.*}} ALUIPC_NM
+				# DISAS: {{.*}} 00 e1 03 00   	aluipc	$a4, %pcrel_hi({{.*}})
 
 	jrc $ra
 	.type   g_8,@object

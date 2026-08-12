@@ -240,6 +240,7 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
   ParseStatus parseRegisterList(OperandVector &Operands);
   ParseStatus parseNMRegisterList(OperandVector &Operands);
   ParseStatus parseHi20Op(OperandVector &Operands);
+  ParseStatus parseHi20PCRelOp(OperandVector &Operands);
   const MCExpr *parseRelocExpr();
   bool parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) override;
 
@@ -1364,6 +1365,10 @@ public:
     Inst.addOperand(Op);
   }
 
+  void addHi20PCRelOperands(MCInst &Inst, unsigned N) const {
+    Inst.addOperand(MCOperand::createExpr(getImm()));
+  }
+
   bool isReg() const override {
     // As a special case until we sort out the definition of div/divu, accept
     // $0/$zero here so that MCK_ZERO works correctly.
@@ -1487,6 +1492,14 @@ public:
         return true;
     }
     return isConstantUImm<16>();
+  }
+
+  bool isHi20OffsetPCRel() const {
+    if (!isImm())
+      return false;
+    if (auto *SE = dyn_cast<MCSpecifierExpr>(getImm()))
+      return SE->getSpecifier() == Mips::S_PCREL_HI;
+    return isConstantUImm<20>() || isConstantSImm<20>();
   }
 
   template <unsigned Bits, unsigned ShiftLeftAmount, unsigned Offset = 0>
@@ -7749,6 +7762,50 @@ ParseStatus MipsAsmParser::parseNMRegisterList(OperandVector &Operands) {
 
   SMLoc E = Parser.getTok().getLoc();
   Operands.push_back(MipsOperand::CreateRegList(Regs, S, E, *this));
+  return ParseStatus::Success;
+}
+
+ParseStatus MipsAsmParser::parseHi20PCRelOp(OperandVector &Operands) {
+  MCAsmParser &Parser = getParser();
+  const MCExpr *IdVal;
+
+  SMLoc S = Parser.getTok().getLoc();
+  if (!hasNanoMips())
+    return ParseStatus::NoMatch;
+  bool IsPercentPCRelHi = Parser.getTok().is(AsmToken::Percent) &&
+                          getLexer().peekTok().is(AsmToken::Identifier) &&
+                          getLexer().peekTok().getString() == "pcrel_hi";
+  if (!IsPercentPCRelHi) {
+    // Literal value
+    if (getParser().parseExpression(IdVal))
+      return ParseStatus::Failure;
+    const MCConstantExpr *MCE = dyn_cast<MCConstantExpr>(IdVal);
+    if (!MCE) {
+      Error(S, "expected immediate or %pcrel_hi expression");
+      return ParseStatus::Failure;
+    }
+    int64_t Val = MCE->getValue();
+    SMLoc E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
+    Operands.push_back(MipsOperand::CreateImm(
+        MCConstantExpr::create(Val, getContext()), S, E, *this));
+    return ParseStatus::Success;
+  }
+
+  Parser.Lex(); // Eat '%'
+  Parser.Lex(); // Eat 'pcrel_hi'
+  if (Parser.getTok().isNot(AsmToken::LParen)) {
+    Error(Parser.getTok().getLoc(), "'(' expected");
+    return ParseStatus::Failure;
+  }
+
+  if (Parser.parseExpression(IdVal))
+    return ParseStatus::Failure;
+
+  SMLoc E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
+  Operands.push_back(MipsOperand::CreateImm(
+      MCSpecifierExpr::create(IdVal, Mips::S_PCREL_HI, getContext()), S, E,
+      *this));
+
   return ParseStatus::Success;
 }
 

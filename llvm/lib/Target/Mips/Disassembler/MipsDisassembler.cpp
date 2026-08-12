@@ -1534,6 +1534,14 @@ static DecodeStatus DecodeUImmWithReg(MCInst &Inst, unsigned Value,
                                                            Decoder);
 }
 
+static DecodeStatus DecodeSImm32s12PCRel(MCInst &Inst, unsigned Insn,
+                                         uint64_t Address,
+                                         const void *Decoder) {
+  uint64_t Immediate = (Insn << 12) + 4;
+  Inst.addOperand(MCOperand::createImm(Immediate));
+  return MCDisassembler::Success;
+}
+
 #include "MipsGenDisassemblerTables.inc"
 
 /// Read two bytes from the ArrayRef and return 16 bit halfword sorted
