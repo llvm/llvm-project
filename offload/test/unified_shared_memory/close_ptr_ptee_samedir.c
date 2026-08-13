@@ -93,10 +93,6 @@ int main() {
 
   // ALL: After tgt: p == p_host
 
-  // FIXME: expected 111 in every variation; V1 loses the write because p reaches a
-  // close allocation that nothing copies back. Fixed by a later change in this
-  // series.
-  // V1: p[0] = 0
-  // V2: p[0] = 111
-  // V3: p[0] = 111
+  // The kernel's write through p is visible on the host in every variation.
+  // ALL: p[0] = 111
 }

@@ -59,6 +59,8 @@ int MappingInfoTy::associatePtr(void *HstPtrBegin, void *TgtPtrBegin,
   if (It != HDTTMap->end()) {
     HostDataToTargetTy &HDTT = *It->HDTT;
     std::lock_guard<HostDataToTargetTy> LG(HDTT);
+    if (mayShareStorageWithOriginal(Device.PM->getRequirements()))
+      observeMapping(HDTTMap, &HDTT);
     // Mapping already exists
     bool IsValid = HDTT.HstPtrEnd == (uintptr_t)HstPtrBegin + Size &&
                    HDTT.TgtPtrBegin == (uintptr_t)TgtPtrBegin;
@@ -74,7 +76,7 @@ int MappingInfoTy::associatePtr(void *HstPtrBegin, void *TgtPtrBegin,
   }
 
   // Mapping does not exist, allocate it with refCount=INF
-  const HostDataToTargetTy &NewEntry =
+  HostDataToTargetTy &NewEntry =
       *HDTTMap
            ->emplace(new HostDataToTargetTy(
                /*HstPtrBase=*/(uintptr_t)HstPtrBegin,
@@ -95,10 +97,18 @@ int MappingInfoTy::associatePtr(void *HstPtrBegin, void *TgtPtrBegin,
                     << reinterpret_cast<void *>(NewEntry.TgtPtrBegin)
                     << ", DynRefCount=" << NewEntry.dynRefCountToStr()
                     << ", HoldRefCount=" << NewEntry.holdRefCountToStr();
-  (void)NewEntry;
+  adjustDeviceBoundEntries(HDTTMap, &NewEntry, 1);
 
   // Notify the plugin about the new mapping.
-  return Device.notifyDataMapped(HstPtrBegin, Size);
+  int Ret = Device.notifyDataMapped(HstPtrBegin, Size);
+  if (Ret == OFFLOAD_SUCCESS)
+    NewEntry.setOwnsMapNotification(true);
+  else {
+    adjustDeviceBoundEntries(HDTTMap, &NewEntry, -1);
+    HDTTMap->erase(&NewEntry);
+    delete &NewEntry;
+  }
+  return Ret;
 }
 
 int MappingInfoTy::disassociatePtr(void *HstPtrBegin) {
@@ -112,6 +122,8 @@ int MappingInfoTy::disassociatePtr(void *HstPtrBegin) {
   // Mapping exists
   HostDataToTargetTy &HDTT = *It->HDTT;
   std::lock_guard<HostDataToTargetTy> LG(HDTT);
+  if (mayShareStorageWithOriginal(Device.PM->getRequirements()))
+    observeMapping(HDTTMap, &HDTT);
 
   if (HDTT.getHoldRefCount()) {
     // This is based on OpenACC 3.1, sec 3.2.33 "acc_unmap_data", L3656-3657:
@@ -125,11 +137,14 @@ int MappingInfoTy::disassociatePtr(void *HstPtrBegin) {
   if (HDTT.isDynRefCountInf()) {
     ODBG(ODT_Mapping) << "Association found, removing it";
     void *Event = HDTT.getEvent();
+    bool OwnsNotification = HDTT.ownsMapNotification();
+    adjustDeviceBoundEntries(HDTTMap, &HDTT, -1);
     delete &HDTT;
     if (Event)
       Device.destroyEvent(Event);
     HDTTMap->erase(It);
-    return Device.notifyDataUnmapped(HstPtrBegin);
+    return OwnsNotification ? Device.notifyDataUnmapped(HstPtrBegin)
+                            : OFFLOAD_SUCCESS;
   }
 
   REPORT() << "Trying to disassociate a pointer which was not mapped via "
@@ -254,6 +269,9 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
         << HoldRefCountAction << ", Name="
         << (HstPtrName ? getNameFromMapping(HstPtrName) : "unknown");
     LR.TPR.TargetPointer = (void *)Ptr;
+    LR.TPR.Flags.IsHostPointer =
+        mayShareStorageWithOriginal(Device.PM->getRequirements()) &&
+        observeMapping(HDTTMap, LR.TPR.getEntry(), StateInfo);
   } else if ((LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter) && !IsImplicit) {
     // Explicit extension of mapped data - not allowed.
     MESSAGE("explicit extension not allowed: host address specified is " DPxMOD
@@ -267,7 +285,8 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
               "exist for host address " DPxMOD " (%" PRId64 " bytes)",
               DPxPTR(HstPtrBegin), Size);
   } else if ((Device.PM->getRequirements() & OMP_REQ_UNIFIED_SHARED_MEMORY &&
-              !HasCloseModifier) ||
+              (!HasCloseModifier ||
+               MappingConfig::get().UntrackedSharedMaps)) ||
              (Device.PM->getRequirements() & OMPX_REQ_AUTO_ZERO_COPY)) {
 
     // If unified shared memory is active, implicitly mapped variables that are
@@ -285,6 +304,24 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
       LR.TPR.Flags.IsPresent = false;
       LR.TPR.Flags.IsHostPointer = true;
       LR.TPR.TargetPointer = HstPtrBegin;
+    }
+    if (Size && !MappingConfig::get().UntrackedSharedMaps) {
+      // Create a mapping for a case when map(close, alloc:...) is applied to a
+      // subsection of previously mapped allocation. The mapping would prevent
+      // map(close, alloc:...) from creating a new allocation as it would reuse
+      // the mapped allocation instead.
+      auto Emplaced = HDTTMap->emplace(new HostDataToTargetTy(
+          (uintptr_t)HstPtrBase, (uintptr_t)HstPtrBegin,
+          (uintptr_t)HstPtrBegin + Size, (uintptr_t)HstPtrBegin,
+          (uintptr_t)HstPtrBegin, HasHoldModifier, HstPtrName));
+      LR.TPR.setEntry(Emplaced.first->HDTT);
+
+      // No links / mappers -> no settlement range record               (1)
+      // Links / opaque mappers -> retain freshness for settlement      (2)
+      if (Emplaced.second && StateInfo && StateInfo->NewMappingOwner) {
+        grantChangePermission(HDTTMap, LR.TPR.getEntry(), *StateInfo);
+        StateInfo->NewMappings[HstPtrBegin] = Size; //                  (2)
+      }
     }
   } else if (HasPresentModifier) {
     ODBG(ODT_Mapping) << "Mapping required by 'present' map type modifier does "
@@ -307,6 +344,9 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
                             (uintptr_t)HstPtrBegin + Size, TgtAllocBegin,
                             TgtPtrBegin, HasHoldModifier, HstPtrName))
                         .first->HDTT);
+    adjustDeviceBoundEntries(HDTTMap, LR.TPR.getEntry(), 1);
+    if (StateInfo && StateInfo->NewMappingOwner)
+      grantChangePermission(HDTTMap, LR.TPR.getEntry(), *StateInfo);
     INFO(OMP_INFOTYPE_MAPPING_CHANGED, Device.DeviceID)
         << "Creating new map entry with HstPtrBase=" << HstPtrBase
         << ", HstPtrBegin=" << HstPtrBegin
@@ -321,6 +361,7 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
     // Notify the plugin about the new mapping.
     if (Device.notifyDataMapped(HstPtrBegin, Size))
       return TargetPointerResultTy{};
+    LR.TPR.getEntry()->setOwnsMapNotification(true);
   } else {
     // This entry is not present and we did not create a new entry for it.
     LR.TPR.Flags.IsPresent = false;
@@ -476,6 +517,9 @@ TargetPointerResultTy MappingInfoTy::getTgtPtrBegin(
         << ", HoldRefCount=" << LR.TPR.getEntry()->holdRefCountToStr()
         << HoldRefCountAction;
     LR.TPR.TargetPointer = (void *)TP;
+    LR.TPR.Flags.IsHostPointer =
+        mayShareStorageWithOriginal(Device.PM->getRequirements()) &&
+        observeMapping(HDTTMap, LR.TPR.getEntry());
   } else if (Device.PM->getRequirements() & OMP_REQ_UNIFIED_SHARED_MEMORY ||
              Device.PM->getRequirements() & OMPX_REQ_AUTO_ZERO_COPY) {
     // If the value isn't found in the mapping and unified shared memory
@@ -503,6 +547,8 @@ void *MappingInfoTy::getTgtPtrBegin(HDTTMapAccessorTy &HDTTMap,
   uintptr_t HP = (uintptr_t)HstPtrBegin;
   LookupResult LR = lookupMapping(HDTTMap, HstPtrBegin, Size);
   if (LR.Flags.IsContained || LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter) {
+    if (mayShareStorageWithOriginal(Device.PM->getRequirements()))
+      observeMapping(HDTTMap, LR.TPR.getEntry());
     uintptr_t TP =
         LR.TPR.getEntry()->TgtPtrBegin + (HP - LR.TPR.getEntry()->HstPtrBegin);
     return (void *)TP;
@@ -530,6 +576,158 @@ int MappingInfoTy::eraseMapEntry(HDTTMapAccessorTy &HDTTMap,
     return OFFLOAD_FAIL;
   }
 
+  adjustDeviceBoundEntries(HDTTMap, Entry, -1);
+
+  // The storage is no longer mapped, so nothing can be attached to it, and the
+  // host addresses it covers may be reused by an unrelated allocation. Drop the
+  // records that fall within it, both as a pointee and as a pointer.
+  auto IsInEntry = [&](const void *HstAddr) {
+    uintptr_t Addr = reinterpret_cast<uintptr_t>(HstAddr);
+    return Addr >= Entry->HstPtrBegin && Addr < Entry->HstPtrEnd;
+  };
+
+  std::lock_guard<std::mutex> Guard(AttachedPointersMtx);
+  if (AttachedPointers.empty())
+    return OFFLOAD_SUCCESS;
+  llvm::SmallVector<void *> EmptiedPointees;
+  for (auto &[HstPteeBegin, AttachedPtrs] : AttachedPointers) {
+    if (IsInEntry(HstPteeBegin)) {
+      EmptiedPointees.push_back(HstPteeBegin);
+      continue;
+    }
+    llvm::erase_if(AttachedPtrs, IsInEntry);
+    if (AttachedPtrs.empty())
+      EmptiedPointees.push_back(HstPteeBegin);
+  }
+  for (void *HstPteeBegin : EmptiedPointees)
+    AttachedPointers.erase(HstPteeBegin);
+
+  return OFFLOAD_SUCCESS;
+}
+
+void MappingInfoTy::recordAttachedPointer(void *HstPteeBegin,
+                                          void **HstPtrAddr) {
+  std::lock_guard<std::mutex> Guard(AttachedPointersMtx);
+  auto &Attached = AttachedPointers[HstPteeBegin];
+  if (!llvm::is_contained(Attached, HstPtrAddr))
+    Attached.push_back(HstPtrAddr);
+}
+
+void MappingInfoTy::grantChangePermission(HDTTMapAccessorTy &,
+                                          HostDataToTargetTy *Entry,
+                                          StateInfoTy &StateInfo) {
+  if (StateInfo.NewMappingOwner == 1) {
+    if (NextMappingOwner == UINT64_MAX)
+      FATAL_MESSAGE(Device.DeviceID, "%s", "mapping identity exhausted");
+    StateInfo.NewMappingOwner = ++NextMappingOwner;
+  }
+  UnobservedMappings[Entry] = StateInfo.NewMappingOwner;
+}
+
+int MappingInfoTy::giveEntryDeviceStorage(HDTTMapAccessorTy &HDTTMap,
+                                          HostDataToTargetTy *Entry,
+                                          AsyncInfoTy &AsyncInfo,
+                                          const StateInfoTy &StateInfo) {
+  assert(Entry && "Trying to allocate for a null entry.");
+  assert(canChangeMapping(HDTTMap, Entry, StateInfo) &&
+         "Host binding was observed outside its creating construct");
+  assert(Entry->isHostBound() && "Entry already owns a device allocation");
+
+  void *HstPtrBegin = reinterpret_cast<void *>(Entry->HstPtrBegin);
+  int64_t Size = Entry->HstPtrEnd - Entry->HstPtrBegin;
+
+  uintptr_t TgtAllocBegin =
+      reinterpret_cast<uintptr_t>(Device.allocData(Size, HstPtrBegin));
+  if (!TgtAllocBegin) {
+    REPORT() << "Failed to allocate device memory for " << HstPtrBegin << ".";
+    return OFFLOAD_FAIL;
+  }
+
+  // Host reuse -> register -> device storage -> copy                   (1)
+  // Released entry -> retained registration -> device storage -> copy  (2)
+  bool AcquiredNotification = !Entry->ownsMapNotification();
+  if (AcquiredNotification) { //                                        (1)
+    if (Device.notifyDataMapped(HstPtrBegin, Size) != OFFLOAD_SUCCESS) {
+      Device.deleteData(reinterpret_cast<void *>(TgtAllocBegin));
+      return OFFLOAD_FAIL;
+    }
+    Entry->setOwnsMapNotification(true);
+  }
+  UnobservedMappings.erase(Entry);
+  Entry->takeDeviceStorage(TgtAllocBegin, TgtAllocBegin); //       (1), (2)
+  adjustDeviceBoundEntries(HDTTMap, Entry, 1);
+
+  INFO(OMP_INFOTYPE_MAPPING_CHANGED, Device.DeviceID)
+      << "Allocating device memory for map entry with HstPtrBegin="
+      << HstPtrBegin << ", TgtPtrBegin=" << (void *)TgtAllocBegin
+      << ", Size=" << Size
+      << ", so that its storage is not shared with the original";
+  ODBG(ODT_Mapping) << "Allocating device memory for map entry (hst:"
+                    << HstPtrBegin
+                    << ") -> (tgt:" << reinterpret_cast<void *>(TgtAllocBegin)
+                    << "), so that its storage is not shared with the original";
+
+  // The storage was shared with the host until now, so bring its current
+  // contents over: it may hold data besides the pointer being attached.
+  if (Device.submitData(reinterpret_cast<void *>(TgtAllocBegin), HstPtrBegin,
+                        Size, AsyncInfo, Entry) != OFFLOAD_SUCCESS) {
+    REPORT() << "Copying data to device failed.";
+    if (Device.synchronize(AsyncInfo) != OFFLOAD_SUCCESS ||
+        Device.deleteData(reinterpret_cast<void *>(TgtAllocBegin)) !=
+            OFFLOAD_SUCCESS)
+      return OFFLOAD_FAIL;
+    adjustDeviceBoundEntries(HDTTMap, Entry, -1);
+    Entry->shareStorageWithOriginal();
+    if (AcquiredNotification &&
+        Device.notifyDataUnmapped(HstPtrBegin) == OFFLOAD_SUCCESS)
+      Entry->setOwnsMapNotification(false);
+    return OFFLOAD_FAIL;
+  }
+  if (Entry->addEventIfNecessary(Device, AsyncInfo) != OFFLOAD_SUCCESS)
+    return OFFLOAD_FAIL;
+
+  return OFFLOAD_SUCCESS;
+}
+
+int MappingInfoTy::shareEntryStorageWithOriginal(HDTTMapAccessorTy &HDTTMap,
+                                                 HostDataToTargetTy *Entry,
+                                                 AsyncInfoTy &AsyncInfo,
+                                                 const StateInfoTy &StateInfo) {
+  assert(Entry && "Trying to share storage of a null entry.");
+  assert(!Entry->isHostBound() &&
+         "Entry storage is already shared with the original");
+  assert(canChangeMapping(HDTTMap, Entry, StateInfo) &&
+         "Releasing an entry another construct or query has observed");
+  (void)StateInfo;
+
+  void *HstPtrBegin = reinterpret_cast<void *>(Entry->HstPtrBegin);
+  int64_t Size = Entry->HstPtrEnd - Entry->HstPtrBegin;
+  void *TgtAllocBegin = reinterpret_cast<void *>(Entry->TgtAllocBegin);
+
+  INFO(OMP_INFOTYPE_MAPPING_CHANGED, Device.DeviceID)
+      << "Releasing the device allocation of map entry with HstPtrBegin="
+      << HstPtrBegin << ", TgtPtrBegin=" << (void *)Entry->TgtPtrBegin
+      << ", Size=" << Size
+      << ", so that its storage is shared with the original";
+  ODBG(ODT_Mapping) << "Releasing the device allocation of map entry (hst:"
+                    << HstPtrBegin << ") -> (tgt:" << TgtAllocBegin
+                    << "), so that its storage is shared with the original";
+  ODBG(ODT_Mapping) << "Mapping of " << HstPtrBegin
+                    << " reuses the original storage, despite a close modifier "
+                       "if one was given, because a pointer whose own storage "
+                       "is the original is attached to it";
+
+  // A transfer into this allocation may already be in flight, and the free
+  // below is not ordered against it, so wait for it to complete first.
+  if (Device.synchronize(AsyncInfo) != OFFLOAD_SUCCESS) {
+    REPORT() << "Failed to synchronize before releasing a device allocation.";
+    return OFFLOAD_FAIL;
+  }
+
+  if (Device.deleteData(TgtAllocBegin) != OFFLOAD_SUCCESS)
+    return OFFLOAD_FAIL;
+  adjustDeviceBoundEntries(HDTTMap, Entry, -1);
+  Entry->shareStorageWithOriginal();
   return OFFLOAD_SUCCESS;
 }
 
@@ -549,10 +747,16 @@ int MappingInfoTy::deallocTgtPtrAndEntry(HostDataToTargetTy *Entry,
     return OFFLOAD_FAIL;
   }
 
-  int Ret = Device.deleteData((void *)Entry->TgtAllocBegin);
+  // The reuse entry recorded on the unified-shared-memory host path owns no
+  // device allocation: its allocation maps to the host address itself, so it
+  // must not be handed to deleteData().
+  int Ret = OFFLOAD_SUCCESS;
+  if (Entry->TgtAllocBegin != Entry->HstPtrBegin)
+    Ret = Device.deleteData((void *)Entry->TgtAllocBegin);
 
-  // Notify the plugin about the unmapped memory.
-  Ret |= Device.notifyDataUnmapped((void *)Entry->HstPtrBegin);
+  // Notification ownership survives device -> host storage changes.
+  if (Entry->ownsMapNotification())
+    Ret |= Device.notifyDataUnmapped((void *)Entry->HstPtrBegin);
 
   delete Entry;
 

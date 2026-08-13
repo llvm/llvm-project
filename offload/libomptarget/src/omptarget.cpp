@@ -409,6 +409,14 @@ static int performPointerAttachment(DeviceTy &Device, AsyncInfoTy &AsyncInfo,
   void *TgtPteeBase =
       calculateTargetPointeeBase(HstPteeBase, HstPteeBegin, TgtPteeBegin);
 
+  // Record the pointer against its pointee, so that it can be told later
+  // whether the pointee's entry may take a device allocation. Recorded even
+  // when the shadow pointer below turns out to be a duplicate. Only settling
+  // consults this, so there is nothing to record when no mapping can share
+  // storage with the original.
+  if (mayShareStorageWithOriginal(Device.PM->getRequirements()))
+    Device.getMappingInfo().recordAttachedPointer(HstPteeBegin, HstPtrAddr);
+
   // Add shadow pointer tracking
   if (!PtrTPR.getEntry()->addShadowPointer(
           ShadowPtrInfoTy{HstPtrAddr, TgtPtrAddr, TgtPteeBase, HstPtrSize})) {
@@ -463,6 +471,44 @@ static int performPointerAttachment(DeviceTy &Device, AsyncInfoTy &AsyncInfo,
   return HandleSubmitResult(SubmitResult);
 }
 
+static void *translateReturnedPointer(void *HstPtrBegin, void *HstPtrBase,
+                                      void *TgtPtrBegin, int64_t MapType) {
+  uintptr_t Delta = reinterpret_cast<uintptr_t>(HstPtrBegin) -
+                    reinterpret_cast<uintptr_t>(HstPtrBase);
+  void *TgtPtrBase;
+  if (TgtPtrBegin) {
+    // Lookup succeeded, return device pointer adjusted by delta
+    TgtPtrBase = reinterpret_cast<void *>(
+        reinterpret_cast<uintptr_t>(TgtPtrBegin) - Delta);
+    ODBG(ODT_Mapping) << "Returning device pointer " << TgtPtrBase;
+  } else {
+    // OpenMP 5.1 defaults to preserving a device-accessible input address.
+    if (MapType & OMP_TGT_MAPTYPE_FB_NULLIFY) {
+      TgtPtrBase = reinterpret_cast<void *>(
+          reinterpret_cast<uintptr_t>(nullptr) - Delta);
+      ODBG(ODT_Mapping) << "Returning offsetted null pointer " << TgtPtrBase
+                        << " as fallback (lookup failed)";
+    } else {
+      TgtPtrBase = reinterpret_cast<void *>(
+          reinterpret_cast<uintptr_t>(HstPtrBegin) - Delta);
+      ODBG(ODT_Mapping) << "Returning host pointer " << TgtPtrBase
+                        << " as fallback (lookup failed)";
+    }
+  }
+  return TgtPtrBase;
+}
+
+void processReturnEntries(DeviceTy &Device, StateInfoTy &StateInfo) {
+  for (const auto &Entry : StateInfo.ReturnEntries) {
+    auto HDTTMap =
+        Device.getMappingInfo().HostDataToTargetMap.getExclusiveAccessor();
+    void *TgtPtrBegin = Device.getMappingInfo().getTgtPtrBegin(
+        HDTTMap, Entry.HstPtrBegin, Entry.Size);
+    *Entry.ReturnSlot = translateReturnedPointer(
+        Entry.HstPtrBegin, Entry.HstPtrBase, TgtPtrBegin, Entry.MapType);
+  }
+}
+
 /// Internal function to do the mapping and transfer the data to the device
 int targetDataBegin(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
                     void **ArgsBase, void **Args, int64_t *ArgSizes,
@@ -471,6 +517,23 @@ int targetDataBegin(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
                     StateInfoTy *StateInfo, bool FromMapper) {
   assert(StateInfo && "StateInfo must be available for targetDataBegin for "
                       "handling ATTACH and TO/TOFROM map-types.");
+
+  // Plain maps -> no settlement-only state                             (1)
+  // ATTACH / legacy links / opaque mapper -> track new host ranges     (2)
+  if (!FromMapper &&
+      mayShareStorageWithOriginal(Device.PM->getRequirements())) {
+    for (int32_t I = 0; I < ArgNum; ++I) {
+      if (ArgTypes[I] & (OMP_TGT_MAPTYPE_LITERAL | OMP_TGT_MAPTYPE_PRIVATE))
+        continue;
+      if ((ArgMappers && ArgMappers[I]) ||
+          (ArgTypes[I] &
+           (OMP_TGT_MAPTYPE_ATTACH | OMP_TGT_MAPTYPE_PTR_AND_OBJ))) {
+        StateInfo->NewMappingOwner = 1; //                              (2)
+        break;
+      }
+    }
+  }
+
   // process each input.
   for (int32_t I = 0; I < ArgNum; ++I) {
     // Ignore private variables and arrays - there is no mapping for them.
@@ -487,6 +550,12 @@ int targetDataBegin(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
                         << "th argument";
 
       map_var_info_t ArgName = (!ArgNames) ? nullptr : ArgNames[I];
+      bool DeferReturn =
+          !FromMapper && (ArgTypes[I] & OMP_TGT_MAPTYPE_RETURN_PARAM) &&
+          mayShareStorageWithOriginal(Device.PM->getRequirements());
+      void *ReturnBase = ArgsBase[I];
+      if (DeferReturn && (ArgTypes[I] & OMP_TGT_MAPTYPE_PTR_AND_OBJ))
+        ReturnBase = *reinterpret_cast<void **>(ReturnBase);
       int Rc = targetDataMapper(Loc, Device, ArgsBase[I], Args[I], ArgSizes[I],
                                 ArgTypes[I], ArgName, ArgMappers[I], AsyncInfo,
                                 targetDataBegin, StateInfo);
@@ -497,6 +566,9 @@ int targetDataBegin(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
         return OFFLOAD_FAIL;
       }
 
+      if (DeferReturn)
+        StateInfo->ReturnEntries.push_back(
+            {&ArgsBase[I], Args[I], ReturnBase, ArgSizes[I], ArgTypes[I]});
       // Skip the rest of this function, continue to the next argument.
       continue;
     }
@@ -546,8 +618,6 @@ int targetDataBegin(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
     TargetPointerResultTy PointerTpr;
     bool IsHostPtr = false;
     bool IsImplicit = ArgTypes[I] & OMP_TGT_MAPTYPE_IMPLICIT;
-    // Force the creation of a device side copy of the data when:
-    // a close map modifier was associated with a map that contained a to.
     bool HasCloseModifier = ArgTypes[I] & OMP_TGT_MAPTYPE_CLOSE;
     bool HasPresentModifier = ArgTypes[I] & OMP_TGT_MAPTYPE_PRESENT;
     bool HasHoldModifier = ArgTypes[I] & OMP_TGT_MAPTYPE_OMPX_HOLD;
@@ -580,7 +650,7 @@ int targetDataBegin(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
           /*HstPtrName=*/nullptr,
           /*HasFlagTo=*/false, /*HasFlagAlways=*/false, IsImplicit, UpdateRef,
           HasCloseModifier, HasPresentModifier, HasHoldModifier, AsyncInfo,
-          /*OwnedTPR=*/nullptr, /*ReleaseHDTTMap=*/false);
+          /*OwnedTPR=*/nullptr, /*ReleaseHDTTMap=*/false, StateInfo, Loc);
       PointerTgtPtrBegin = PointerTpr.TargetPointer;
       IsHostPtr = PointerTpr.Flags.IsHostPointer;
       if (!PointerTgtPtrBegin) {
@@ -654,56 +724,37 @@ int targetDataBegin(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
                       << " new";
 
     if (ArgTypes[I] & OMP_TGT_MAPTYPE_RETURN_PARAM) {
-      uintptr_t Delta = reinterpret_cast<uintptr_t>(HstPtrBegin) -
-                        reinterpret_cast<uintptr_t>(HstPtrBase);
-      void *TgtPtrBase;
-      if (TgtPtrBegin) {
-        // Lookup succeeded, return device pointer adjusted by delta
-        TgtPtrBase = reinterpret_cast<void *>(
-            reinterpret_cast<uintptr_t>(TgtPtrBegin) - Delta);
-        ODBG(ODT_Mapping) << "Returning device pointer " << TgtPtrBase;
-      } else {
-        // Lookup failed. So we have to decide what to do based on the
-        // requested fallback behavior.
-        //
-        // Treat "preserve" as the default fallback behavior, since as per
-        // OpenMP 5.1, for use_device_ptr/addr, when there's no corresponding
-        // device pointer to translate into, it's the user's responsibility to
-        // ensure that the host address is device-accessible.
-        //
-        // OpenMP 5.1, sec 2.14.2, target data construct, p 188, l26-31:
-        // If a list item that appears in a use_device_ptr clause ... does not
-        // point to a mapped object, it must contain a valid device address for
-        // the target device, and the list item references are instead converted
-        // to references to a local device pointer that refers to this device
-        // address.
-        //
-        // OpenMP 6.1's `fb_nullify` fallback behavior: when the FB_NULLIFY bit
-        // is set by the compiler, e.g. for `use/need_device_ptr(fb_nullify)`),
-        // return `nullptr - Delta` when lookup fails.
-        if (ArgTypes[I] & OMP_TGT_MAPTYPE_FB_NULLIFY) {
-          TgtPtrBase = reinterpret_cast<void *>(
-              reinterpret_cast<uintptr_t>(nullptr) - Delta);
-          ODBG(ODT_Mapping) << "Returning offsetted null pointer " << TgtPtrBase
-                            << " as fallback (lookup failed)";
-        } else {
-          TgtPtrBase = reinterpret_cast<void *>(
-              reinterpret_cast<uintptr_t>(HstPtrBegin) - Delta);
-          ODBG(ODT_Mapping) << "Returning host pointer " << TgtPtrBase
-                            << " as fallback (lookup failed)";
-        }
+      // Shared storage: map -> settle/attach -> translate caller slot  (1)
+      // Separate storage, failed lookup, mapper local -> translate     (2)
+      bool DeferReturn =
+          !FromMapper && TgtPtrBegin &&
+          mayShareStorageWithOriginal(Device.PM->getRequirements());
+      if (DeferReturn) { //                                             (1)
+        StateInfo->ReturnEntries.push_back(
+            {&ArgsBase[I], HstPtrBegin, HstPtrBase, DataSize, ArgTypes[I]});
+      } else { //                                                       (2)
+        ArgsBase[I] = translateReturnedPointer(HstPtrBegin, HstPtrBase,
+                                               TgtPtrBegin, ArgTypes[I]);
       }
-      ArgsBase[I] = TgtPtrBase;
     }
 
-    if (ArgTypes[I] & OMP_TGT_MAPTYPE_PTR_AND_OBJ && !IsHostPtr) {
-      int Ret = performPointerAttachment(
-          Device, AsyncInfo, reinterpret_cast<void **>(PointerHstPtrBegin),
-          HstPtrBase, HstPtrBegin,
-          reinterpret_cast<void **>(PointerTgtPtrBegin), TgtPtrBegin,
-          sizeof(void *), PointerTpr);
-      if (Ret != OFFLOAD_SUCCESS)
-        return OFFLOAD_FAIL;
+    if (ArgTypes[I] & OMP_TGT_MAPTYPE_PTR_AND_OBJ) {
+      // Shared storage: map both sides -> settle -> attach             (1)
+      // Separate storage: map both sides -> attach                     (2)
+      if (mayShareStorageWithOriginal(
+              Device.PM->getRequirements())) { //                       (1)
+        StateInfo->AttachEntries.emplace_back(PointerHstPtrBegin, HstPtrBegin,
+                                              sizeof(void *), ArgTypes[I],
+                                              HstPtrName, HstPtrBase);
+      } else if (!IsHostPtr) { //                                       (2)
+        int Ret = performPointerAttachment(
+            Device, AsyncInfo, reinterpret_cast<void **>(PointerHstPtrBegin),
+            HstPtrBase, HstPtrBegin,
+            reinterpret_cast<void **>(PointerTgtPtrBegin), TgtPtrBegin,
+            sizeof(void *), PointerTpr);
+        if (Ret != OFFLOAD_SUCCESS)
+          return OFFLOAD_FAIL;
+      }
     }
 
     // Check if variable can be used on the device:
@@ -720,7 +771,355 @@ int targetDataBegin(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
   return OFFLOAD_SUCCESS;
 }
 
-/// Process deferred ATTACH map entries collected during targetDataBegin.
+// Exact keys -> hash lookup; interior addresses -> sorted range union.
+// This snapshot is built after mapping, so its ranges cannot grow.
+class MappingRangeSnapshot {
+  const llvm::DenseMap<void *, int64_t> &First;
+  const llvm::DenseMap<void *, int64_t> *Second;
+  SmallVector<std::pair<uintptr_t, uintptr_t>> Ranges;
+
+public:
+  MappingRangeSnapshot(const llvm::DenseMap<void *, int64_t> &First,
+                       const llvm::DenseMap<void *, int64_t> *Second = nullptr)
+      : First(First), Second(Second) {
+    auto Append = [&](const auto &Map) {
+      for (auto [Ptr, Size] : Map)
+        if (Size > 0) {
+          uintptr_t Begin = reinterpret_cast<uintptr_t>(Ptr);
+          Ranges.emplace_back(Begin, Begin + Size);
+        }
+    };
+    Append(First);
+    if (Second)
+      Append(*Second);
+    llvm::sort(Ranges);
+    uintptr_t End = 0;
+    for (auto &Range : Ranges)
+      Range.second = End = std::max(End, Range.second);
+  }
+
+  bool contains(void *Ptr) const {
+    auto Exact = [&](const auto &Map) {
+      auto It = Map.find(Ptr);
+      return It != Map.end() && It->second > 0;
+    };
+    if (Exact(First) || (Second && Exact(*Second)))
+      return true;
+    uintptr_t Addr = reinterpret_cast<uintptr_t>(Ptr);
+    auto It = llvm::upper_bound(Ranges, Addr, [](uintptr_t Addr, auto Range) {
+      return Addr < Range.first;
+    });
+    return It != Ranges.begin() && Addr < std::prev(It)->second;
+  }
+};
+
+struct AttachStoragePlan {
+  struct Link {
+    HostDataToTargetTy *Pointer;
+    HostDataToTargetTy *Pointee;
+    bool WillAttach = false;
+    bool NewPointee = false;
+
+    bool needsSettling() const {
+      return WillAttach && Pointer && Pointer->isHostBound() && Pointee &&
+             !Pointee->isHostBound();
+    }
+  };
+  SmallVector<Link> Links;
+  llvm::DenseMap<std::pair<void *, int64_t>, HostDataToTargetTy *> Entries;
+  SmallVector<std::pair<uintptr_t, size_t>> PendingPointees;
+  llvm::DenseMap<HostDataToTargetTy *, SmallVector<size_t>> Incoming;
+
+  HostDataToTargetTy *findEntry(MappingInfoTy &MappingInfo,
+                                MappingInfoTy::HDTTMapAccessorTy &HDTTMap,
+                                void *Ptr, int64_t Size,
+                                const StateInfoTy &StateInfo) {
+    auto [It, Inserted] = Entries.try_emplace({Ptr, Size}, nullptr);
+    if (Inserted) {
+      LookupResult LR = MappingInfo.lookupMapping(HDTTMap, Ptr, Size);
+      It->second = LR.Flags.IsContained ? LR.TPR.getEntry() : nullptr;
+      if (It->second)
+        MappingInfo.observeMapping(HDTTMap, It->second, &StateInfo);
+    }
+    return It->second;
+  }
+
+  llvm::ArrayRef<size_t> incoming(HostDataToTargetTy *Entry) {
+    auto [It, Inserted] = Incoming.try_emplace(Entry);
+    if (Inserted) {
+      auto Begin = llvm::lower_bound(
+          PendingPointees, Entry->HstPtrBegin,
+          [](auto Pending, uintptr_t Addr) { return Pending.first < Addr; });
+      for (; Begin != PendingPointees.end() && Begin->first < Entry->HstPtrEnd;
+           ++Begin)
+        It->second.push_back(Begin->second);
+      // Keep the original argument order, including overlapping associations.
+      llvm::sort(It->second);
+    }
+    return It->second;
+  }
+};
+
+/// Settle which side of each pending attachment holds device storage, before
+/// any attachment is performed.
+///
+/// Attachment assigns the corresponding pointer. If the storage holding the
+/// pointer is shared with the original then that assignment writes a device
+/// address into the original pointer, which the program is still using: the
+/// host cannot dereference it while the attachment lasts, and another task
+/// reading it concurrently sees a device address. Restoring it at the end of
+/// the region does not make that window correct.
+///
+/// One of the two sides has to change its storage so that this does not happen,
+/// and only a mapping created by this construct, and not looked up from outside
+/// it since, can: the address of any other mapping may have been obtained by
+/// the program, through omp_get_mapped_ptr, use_device_ptr, a concurrent
+/// construct reusing it, or having been passed to an earlier kernel.
+///
+/// Both changes are available:
+///
+///  - releasing the pointee's allocation, so that the address to be attached is
+///    the original one and the assignment is a no-op;
+///  - giving the pointer a device allocation, so that the assignment does not
+///    reach the original pointer.
+///
+/// Releasing is preferred, because it settles that attachment outright, whereas
+/// giving a pointer device storage moves that pointer's own address and so
+/// propagates to everything attached to it. But an attachment whose pointee is
+/// device-bound from an enclosing construct has no choice: the pointee cannot
+/// be released, so the pointer must be upgraded. Those obligations therefore
+/// have to be known before anything is released, or a release can turn out to
+/// have been pointless -- and worse, releasing something that was obliged to
+/// stay device-bound reintroduces a conflict that then has no resolution.
+///
+/// Hence three phases, none of which mutates before the obligations are known:
+///
+///     attach entries
+///           |
+///           v
+///   +-------------------+   an attachment only happens if a side was newly
+///   | 0. eligible?      |   mapped here, or it is unconditional; settling one
+///   +-------------------+   that will be skipped would report a false conflict
+///           |
+///           v
+///   +-------------------+   seed: pointees that are device-bound and NOT
+///   | 1. forced set     |   allocated here, or since looked up from outside
+///   |                   |   this construct, so immovable
+///   |    (no mutation)  |   propagate: anything attached inside a forced entry
+///   +-------------------+   is forced too, transitively
+///           |
+///           v
+///   +-------------------+   upgrade those pointers, cascading backwards over
+///   | 2. forced         |   the recorded attachments and the pending ones
+///   |    upgrades       |   reaching a pre-existing host-bound entry => error
+///   +-------------------+
+///           |
+///           v
+///   +-------------------+   everything still unsettled has a pointee this
+///   | 3. releases,      |   construct allocated, so release it; skip the
+///   |    to a fixpoint  |   forced set. Repeat: a release can leave another
+///   +-------------------+   attachment unsettled, since the storage just
+///           |               released may itself hold a pointer whose own
+///           v               pointee is device-bound
+///     all settled
+///
+/// Each phase moves in one direction only, and phase 3 never touches what phase
+/// 2 forced, so no decision is ever reversed. Phase 2 terminates because an
+/// upgrade makes an entry device-bound and only host-bound entries are visited;
+/// phase 3 terminates because each release frees an allocation made by this
+/// construct and none are created here.
+///
+/// The mapping table is held for all three phases, because the decisions are
+/// taken against entry pointers and the table has to stay stable across them.
+/// That serialises concurrent constructs on the same device for the duration,
+/// including across the allocations, transfers and the wait before a release
+/// frees storage. Worth revisiting if that contention is ever measured to
+/// matter, but not separable from the decisions themselves.
+///
+/// Shared-storage PTR_AND_OBJ: map both sides -> settle -> attach
+/// Separate-storage PTR_AND_OBJ: map both sides -> attach
+static int settleAttachStorage(DeviceTy &Device, StateInfoTy &StateInfo,
+                               AsyncInfoTy &AsyncInfo,
+                               MappingInfoTy::HDTTMapAccessorTy &HDTTMap,
+                               AttachStoragePlan &Plan) {
+  MappingInfoTy &MappingInfo = Device.getMappingInfo();
+  auto FindEntry = [&](void *Ptr, int64_t Size) {
+    return Plan.findEntry(MappingInfo, HDTTMap, Ptr, Size, StateInfo);
+  };
+
+  // Names are only available when the program was compiled with -g; they make
+  // the diagnostics below usable, and cost nothing when absent.
+  auto NameOf = [](map_var_info_t Name) -> std::string {
+    return Name ? getNameFromMapping(Name) : "unknown";
+  };
+  auto NameOfEntry = [&](HostDataToTargetTy *Entry) -> std::string {
+    return Entry ? NameOf(Entry->HstPtrName) : "unknown";
+  };
+
+  // An attachment whose pointee cannot give its allocation up -- it was made by
+  // an enclosing construct, or something outside this construct has looked it
+  // up since, so its device address may already have been obtained -- can only
+  // be settled by giving the pointer device storage. That obligation
+  // propagates: the pointer's storage then holds a device address, so anything
+  // attached to it must hold one too. Work the whole set out before touching
+  // anything, because a pointee reached this way must not be released even
+  // though this construct allocated it.
+  llvm::DenseSet<HostDataToTargetTy *> ForcedDevice;
+  {
+    SmallVector<HostDataToTargetTy *> Worklist;
+    auto Force = [&](HostDataToTargetTy *Entry) {
+      if (Entry && ForcedDevice.insert(Entry).second)
+        Worklist.push_back(Entry);
+    };
+
+    // Fresh and unobserved -> may be released; otherwise forced.
+    for (const auto &Link : Plan.Links) {
+      if (Link.WillAttach && Link.Pointee && !Link.Pointee->isHostBound() &&
+          (!Link.NewPointee ||
+           !MappingInfo.canChangeMapping(HDTTMap, Link.Pointee, StateInfo)))
+        Force(Link.Pointee);
+    }
+
+    while (!Worklist.empty()) {
+      HostDataToTargetTy *Entry = Worklist.pop_back_val();
+      for (size_t I : Plan.incoming(Entry))
+        if (Plan.Links[I].WillAttach)
+          Force(Plan.Links[I].Pointer);
+    }
+  }
+
+  // Settle those attachments first, so that the releases below see the storage
+  // this obligation implies instead of undoing their own work.
+  for (size_t I = 0; I < Plan.Links.size(); ++I) {
+    const auto &AttachEntry = StateInfo.AttachEntries[I];
+    const auto &Link = Plan.Links[I];
+    void **HstPtr = reinterpret_cast<void **>(AttachEntry.PointerBase);
+    if (!Link.needsSettling() || !ForcedDevice.contains(Link.Pointee))
+      continue;
+
+    // Give the pointer, and whatever points at it, device storage. A pointer
+    // attached to storage within an entry designates that entry's current
+    // address, so an entry cannot take a device allocation while such a pointer
+    // is itself unable to hold a device address.
+    // Each item carries the pointer that made it need device storage, so a
+    // failure can name the chain that led there rather than just its end.
+    struct UpgradeItem {
+      void **HstPtr;
+      int64_t PtrSize;
+      void **ReachedFrom;
+    };
+    SmallVector<UpgradeItem> ToUpgrade;
+    ToUpgrade.push_back({HstPtr, AttachEntry.PointerSize, nullptr});
+
+    while (!ToUpgrade.empty()) {
+      auto [UpHstPtr, UpPtrSize, ReachedFrom] = ToUpgrade.pop_back_val();
+
+      HostDataToTargetTy *UpEntry = FindEntry(UpHstPtr, UpPtrSize);
+      if (!UpEntry || !UpEntry->isHostBound())
+        continue;
+
+      // Fresh and unobserved -> promote; foreign observation -> fixed.
+      if (!MappingInfo.canChangeMapping(HDTTMap, UpEntry, StateInfo)) {
+        std::string PtrName = NameOf(AttachEntry.Pointername);
+        std::string BlockerName = NameOfEntry(UpEntry);
+
+        // Say which mapping cannot hold a device address, and why. When the
+        // upgrade cascaded, that is not the pointer of this attach entry but
+        // something that points into its storage.
+        if (ReachedFrom)
+          MESSAGE("could not do pointer attachment for %s (" DPxMOD
+                  "): the pointee is device-bound, so %s (" DPxMOD
+                  ") would have to be device-bound as well, but it has an "
+                  "existing host-bound mapping that cannot be changed\n",
+                  PtrName.c_str(), DPxPTR(HstPtr), BlockerName.c_str(),
+                  DPxPTR(UpHstPtr));
+        else
+          MESSAGE("could not do pointer attachment for %s (" DPxMOD
+                  "): the pointer has an existing host-bound mapping and the "
+                  "pointee is device-bound, so neither can be changed\n",
+                  PtrName.c_str(), DPxPTR(HstPtr));
+        return OFFLOAD_FAIL;
+      }
+
+      if (MappingInfo.giveEntryDeviceStorage(HDTTMap, UpEntry, AsyncInfo,
+                                             StateInfo) != OFFLOAD_SUCCESS)
+        return OFFLOAD_FAIL;
+
+      // Anything attached to storage within the entry just moved, so it has to
+      // be able to hold a device address too. That covers both the attachments
+      // already in place from earlier constructs and the ones this construct is
+      // about to perform, which are not recorded yet.
+      auto IsInsideUpEntry = [&](void *HstPteeBegin) {
+        return reinterpret_cast<uintptr_t>(HstPteeBegin) >=
+                   UpEntry->HstPtrBegin &&
+               reinterpret_cast<uintptr_t>(HstPteeBegin) < UpEntry->HstPtrEnd;
+      };
+
+      std::lock_guard<std::mutex> AttachedGuard(
+          MappingInfo.AttachedPointersMtx);
+      for (auto &[AttachedPtee, AttachedPtrs] : MappingInfo.AttachedPointers) {
+        if (!IsInsideUpEntry(AttachedPtee))
+          continue;
+        for (void **AttachedPtr : AttachedPtrs)
+          ToUpgrade.push_back({AttachedPtr, sizeof(void *), UpHstPtr});
+      }
+
+      for (size_t PendingIdx : Plan.incoming(UpEntry)) {
+        const auto &Pending = StateInfo.AttachEntries[PendingIdx];
+        ToUpgrade.push_back({reinterpret_cast<void **>(Pending.PointerBase),
+                             Pending.PointerSize, UpHstPtr});
+      }
+    }
+  }
+
+  // Whatever is still unsettled has a pointee this construct allocated and
+  // nothing else has looked up, so it can be released. That is preferred over
+  // giving the pointer device storage: it settles the attachment outright,
+  // whereas an upgrade propagates to everything that points at the pointer.
+  //
+  // Releasing one pointee can leave another attachment unsettled, because the
+  // storage just released may itself hold a pointer whose own pointee is
+  // device-bound. So keep going until a pass releases nothing. Each release
+  // frees an allocation made by this construct, and none are created here, so
+  // this terminates.
+  for (bool Released = true; Released;) {
+    Released = false;
+    for (const auto &Link : Plan.Links) {
+      if (!Link.needsSettling() || !Link.NewPointee)
+        continue;
+
+      // Only this construct's unforced pointees may give up an allocation.
+      HostDataToTargetTy *PteeEntry = Link.Pointee;
+      if (ForcedDevice.contains(PteeEntry))
+        continue;
+#ifndef NDEBUG
+      // Giving the allocation up moves the pointee's device address, which
+      // would strand any pointer already attached to it. That cannot happen
+      // here: the allocation was made by this construct, so no earlier
+      // construct could have attached to it, and this pre-pass runs before any
+      // attachment is performed for this one.
+      std::lock_guard<std::mutex> AttachedGuard(
+          MappingInfo.AttachedPointersMtx);
+      for (auto &[AttachedPtee, AttachedPtrs] : MappingInfo.AttachedPointers) {
+        (void)AttachedPtrs;
+        assert((reinterpret_cast<uintptr_t>(AttachedPtee) <
+                    PteeEntry->HstPtrBegin ||
+                reinterpret_cast<uintptr_t>(AttachedPtee) >=
+                    PteeEntry->HstPtrEnd) &&
+               "Releasing an allocation that a pointer is already attached to");
+      }
+#endif
+      if (MappingInfo.shareEntryStorageWithOriginal(
+              HDTTMap, PteeEntry, AsyncInfo, StateInfo) != OFFLOAD_SUCCESS)
+        return OFFLOAD_FAIL;
+      Released = true;
+    }
+  }
+
+  return OFFLOAD_SUCCESS;
+}
+
+/// Process deferred ATTACH and shared-storage PTR_AND_OBJ links.
 ///
 /// From OpenMP's perspective, when mapping something that has a base pointer,
 /// such as:
@@ -733,8 +1132,8 @@ int targetDataBegin(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
 /// p[10] are present on the device after doing all allocations for all maps
 /// on the construct, and one of the following is true:
 ///
-/// * The pointer p was newly allocated while handling the construct
-/// * The pointee p[10:20] was newly allocated while handling the construct
+/// * The pointer p was newly mapped while handling the construct
+/// * The pointee p[10:20] was newly mapped while handling the construct
 /// * attach(always) map-type modifier was specified (OpenMP 6.1)
 ///
 /// That's why we collect all attach entries and new memory allocations during
@@ -787,6 +1186,60 @@ int processAttachEntries(DeviceTy &Device, StateInfoTy &StateInfo,
   ODBG(ODT_Mapping) << "Processing " << StateInfo.AttachEntries.size()
                     << " deferred ATTACH map entries";
 
+  SmallVector<bool> WillAttach;
+  if (mayShareStorageWithOriginal(Device.PM->getRequirements())) {
+    MappingInfoTy &MappingInfo = Device.getMappingInfo();
+    auto HDTTMap = MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
+
+    // Table lock -> binding snapshot -> classify relevant links        (1)
+    // All host->host / absent -> no settlement or attachment           (2)
+    // Mutable host->device -> settle, then perform attachment          (3)
+    if (!MappingInfo.hasDeviceBoundEntries(HDTTMap)) //                 (2)
+      return OFFLOAD_SUCCESS;
+
+    AttachStoragePlan Plan;
+    bool AllHost = true;
+    for (const auto &AttachEntry : StateInfo.AttachEntries) {
+      auto *Pointer =
+          Plan.findEntry(MappingInfo, HDTTMap, AttachEntry.PointerBase,
+                         AttachEntry.PointerSize, StateInfo);
+      auto *Pointee = Plan.findEntry(MappingInfo, HDTTMap,
+                                     AttachEntry.PointeeBegin, 0, StateInfo);
+      Plan.Links.push_back({Pointer, Pointee});
+      if (Pointer && Pointee &&
+          (!Pointer->isHostBound() || !Pointee->isHostBound()))
+        AllHost = false;
+    }
+    if (AllHost) //                                                     (2)
+      return OFFLOAD_SUCCESS;
+
+    MappingRangeSnapshot NewlyMapped(StateInfo.NewAllocations,
+                                     &StateInfo.NewMappings);
+    MappingRangeSnapshot NewlyAllocated(StateInfo.NewAllocations);
+    bool NeedsSettling = false;
+    const bool TreatAutoAsAlways = MappingConfig::get().TreatAttachAutoAsAlways;
+    for (size_t I = 0; I < Plan.Links.size(); ++I) {
+      const auto &AttachEntry = StateInfo.AttachEntries[I];
+      auto &Link = Plan.Links[I];
+      Link.WillAttach = AttachEntry.isLegacy() ||
+                        (AttachEntry.MapType & OMP_TGT_MAPTYPE_ALWAYS) ||
+                        TreatAutoAsAlways ||
+                        NewlyMapped.contains(AttachEntry.PointeeBegin) ||
+                        NewlyMapped.contains(AttachEntry.PointerBase);
+      WillAttach.push_back(Link.WillAttach);
+      Link.NewPointee = NewlyAllocated.contains(AttachEntry.PointeeBegin);
+      NeedsSettling |= Link.needsSettling();
+      Plan.PendingPointees.emplace_back(
+          reinterpret_cast<uintptr_t>(AttachEntry.PointeeBegin), I);
+    }
+    if (NeedsSettling) { //                                             (3)
+      llvm::sort(Plan.PendingPointees);
+      if (settleAttachStorage(Device, StateInfo, AsyncInfo, HDTTMap, Plan) !=
+          OFFLOAD_SUCCESS)
+        return OFFLOAD_FAIL;
+    }
+  }
+
   bool TreatAttachAutoAsAlways = MappingConfig::get().TreatAttachAutoAsAlways;
   if (TreatAttachAutoAsAlways)
     ODBG(ODT_Mapping) << "Treating ATTACH(auto) as ATTACH(always) because "
@@ -799,7 +1252,8 @@ int processAttachEntries(DeviceTy &Device, StateInfoTy &StateInfo,
 
     void **HstPtr = reinterpret_cast<void **>(AttachEntry.PointerBase);
 
-    void *HstPteeBase = *HstPtr;
+    void *HstPteeBase =
+        AttachEntry.isLegacy() ? AttachEntry.PointeeBase : *HstPtr;
     void *HstPteeBegin = AttachEntry.PointeeBegin;
 
     int64_t PtrSize = AttachEntry.PointerSize;
@@ -811,29 +1265,31 @@ int processAttachEntries(DeviceTy &Device, StateInfoTy &StateInfo,
                       << ", PtrSize=" << PtrSize << ", MapType=0x"
                       << llvm::utohexstr(MapType);
 
-    bool IsAttachAlways =
-        (MapType & OMP_TGT_MAPTYPE_ALWAYS) || TreatAttachAutoAsAlways;
+    bool IsAttachAlways = AttachEntry.isLegacy() ||
+                          (MapType & OMP_TGT_MAPTYPE_ALWAYS) ||
+                          TreatAttachAutoAsAlways;
 
-    // Lambda to check if a pointer was newly allocated
-    auto WasNewlyAllocated = [&](void *Ptr, const char *PtrName) {
-      bool WasNewlyAllocated = StateInfo.wasNewlyAllocated(Ptr).has_value();
+    auto WasNewlyMapped = [&](void *Ptr, const char *PtrName) {
+      bool WasNewlyMapped = StateInfo.wasNewlyMapped(Ptr).has_value();
       ODBG(ODT_Mapping) << "Attach " << PtrName << " " << Ptr
-                        << " was newly allocated: "
-                        << (WasNewlyAllocated ? "yes" : "no");
-      return WasNewlyAllocated;
+                        << " was newly mapped: "
+                        << (WasNewlyMapped ? "yes" : "no");
+      return WasNewlyMapped;
     };
 
-    // Only process ATTACH if either the pointee or the pointer was newly
-    // allocated, or the ALWAYS flag is set.
-    if (!IsAttachAlways && !WasNewlyAllocated(HstPteeBegin, "pointee") &&
-        !WasNewlyAllocated(HstPtr, "pointer")) {
+    // Legacy PTR_AND_OBJ -> required; ATTACH -> new side or always.
+    bool Eligible = !WillAttach.empty()
+                        ? WillAttach[EntryIdx]
+                        : IsAttachAlways ||
+                              WasNewlyMapped(HstPteeBegin, "pointee") ||
+                              WasNewlyMapped(HstPtr, "pointer");
+    if (!Eligible) {
       ODBG(ODT_Mapping) << "Skipping ATTACH entry " << EntryIdx
                         << ": neither pointer nor pointee was newly "
-                           "allocated and no ALWAYS flag";
+                           "mapped and no ALWAYS flag";
       continue;
     }
 
-    // Lambda to perform target pointer lookup and validation
     auto LookupTargetPointer =
         [&](void *Ptr, int64_t Size,
             const char *PtrType) -> std::optional<TargetPointerResultTy> {
@@ -852,21 +1308,17 @@ int processAttachEntries(DeviceTy &Device, StateInfoTy &StateInfo,
                           << PtrType << " not present on device";
         return std::nullopt;
       }
-      if (TPR.Flags.IsHostPointer) {
-        ODBG(ODT_Mapping) << "Skipping ATTACH entry " << EntryIdx
-                          << ": device version of the " << PtrType
-                          << " is a host pointer.";
-        return std::nullopt;
-      }
-
       return TPR;
     };
 
-    // Get device version of the pointee (e.g., &p[10]) first, as we can
-    // release its TPR after extracting the pointer value.
+    // Release the pointee lookup before the pointer lookup: both may
+    // refer to the same entry.
+    bool IsHostPointee = false;
     void *TgtPteeBegin = [&]() -> void * {
-      if (auto PteeTPROpt = LookupTargetPointer(HstPteeBegin, 0, "pointee"))
+      if (auto PteeTPROpt = LookupTargetPointer(HstPteeBegin, 0, "pointee")) {
+        IsHostPointee = PteeTPROpt->isHostPointer();
         return PteeTPROpt->TargetPointer;
+      }
       return nullptr;
     }();
 
@@ -878,14 +1330,28 @@ int processAttachEntries(DeviceTy &Device, StateInfoTy &StateInfo,
     auto PtrTPROpt = LookupTargetPointer(HstPtr, PtrSize, "pointer");
     if (!PtrTPROpt)
       continue;
+
+    // Host pointer + host pointee -> unchanged                         (1)
+    // Device pointer + either pointee -> attach                        (2)
+    // Host pointer + device pointee -> unsettled                       (3)
+    if (IsHostPointee && PtrTPROpt->isHostPointer()) //                 (1)
+      continue;
+    if (PtrTPROpt->getEntry() && PtrTPROpt->getEntry()->isHostBound() &&
+        TgtPteeBegin != HstPteeBegin) { //                              (3)
+      MESSAGE("pointer " DPxMOD " cannot be attached to " DPxMOD
+              ": its corresponding pointer is the original pointer, so the "
+              "attachment would assign a device address to the original "
+              "pointer\n",
+              DPxPTR(HstPtr), DPxPTR(HstPteeBegin));
+      return OFFLOAD_FAIL;
+    }
+
     TargetPointerResultTy &PtrTPR = *PtrTPROpt;
     void **TgtPtrBase = reinterpret_cast<void **>(PtrTPR.TargetPointer);
 
-    // Do the pointer-attachment, i.e. update the device pointer to point to
-    // device pointee.
     Ret = performPointerAttachment(Device, AsyncInfo, HstPtr, HstPteeBase,
                                    HstPteeBegin, TgtPtrBase, TgtPteeBegin,
-                                   PtrSize, PtrTPR);
+                                   PtrSize, PtrTPR); //                 (2)
     if (Ret != OFFLOAD_SUCCESS)
       return OFFLOAD_FAIL;
 
@@ -1012,7 +1478,15 @@ postProcessingTargetDataEnd(DeviceTy *Device,
   int Ret = OFFLOAD_SUCCESS;
 
   for (auto &[HstPtrBegin, DataSize, ArgType, TPR] : EntriesInfo) {
-    bool DelEntry = !TPR.isHostPointer();
+    // The reuse entry recorded on the unified-shared-memory host path has no
+    // device allocation, but it does occupy a slot in the mapping table and has
+    // to be reclaimed with the region that created it. Otherwise it lingers
+    // with a zero reference count and a later map(close, ...) of the same
+    // storage finds it and concludes the data is already on the device.
+    const bool IsHostBackedEntry =
+        TPR.getEntry() != nullptr &&
+        TPR.getEntry()->TgtAllocBegin == TPR.getEntry()->HstPtrBegin;
+    bool DelEntry = !TPR.isHostPointer() || IsHostBackedEntry;
 
     // If the last element from the mapper (for end transfer args comes in
     // reverse order), do not remove the partial entry, the parent struct still
@@ -2112,6 +2586,8 @@ static int processDataBefore(ident_t *Loc, int64_t DeviceId, void *HostPtr,
     }
   }
 
+  processReturnEntries(*DeviceOrErr, StateInfo);
+
   // List of (first-)private arrays allocated for this target region
   SmallVector<int> TgtArgsPositions(ArgNum, -1);
 
@@ -2151,6 +2627,23 @@ static int processDataBefore(ident_t *Loc, int64_t DeviceId, void *HostPtr,
               << "Unified memory is active, no need to map lambda captured"
                  "variable ("
               << HstPtrVal << ")";
+          continue;
+        }
+        // The closure's own storage may be the original storage, in which case
+        // there is no device copy of it to write into and assigning the
+        // captured pointer's device address would reach the original closure.
+        // The device dereferences the same storage the host does, so leaving
+        // the capture alone is what keeps the two consistent.
+        //
+        // Unlike a mapped pointer, this cannot be settled by giving one side
+        // different storage: the closure may already have been present before
+        // this construct, and the captured pointer's own storage is decided by
+        // its own attachment.
+        if (TgtPtrBase == HstPtrBase) {
+          ODBG(ODT_Mapping)
+              << "Lambda " << HstPtrBase
+              << " shares storage with the original, so its captured variable ("
+              << HstPtrVal << ") is left designating the original storage";
           continue;
         }
         ODBG(ODT_Mapping) << "Update lambda reference (" << PointerTgtPtrBegin
