@@ -657,6 +657,9 @@ void initializeAMDGPUSetWavePriorityLegacyPass(PassRegistry &);
 void initializeGCNRewritePartialRegUsesLegacyPass(llvm::PassRegistry &);
 extern char &GCNRewritePartialRegUsesID;
 
+void initializeAMDGPUBreakLoadClusterDepsLegacyPass(llvm::PassRegistry &);
+extern char &AMDGPUBreakLoadClusterDepsID;
+
 void initializeAMDGPUWaitSGPRHazardsLegacyPass(PassRegistry &);
 extern char &AMDGPUWaitSGPRHazardsLegacyID;
 
