@@ -138,6 +138,7 @@ static cl::opt<bool> GreedyRegClassPriorityTrumpsGlobalness(
     cl::desc("Change the greedy register allocator's live range priority "
              "calculation to make the AllocationPriority of the register class "
              "more important then whether the range is global"),
+    cl::init(true),
     cl::Hidden);
 
 static cl::opt<bool> GreedyReverseLocalAssignment(
@@ -3105,10 +3106,17 @@ bool RAGreedy::run(MachineFunction &mf) {
   initializeCSRCost();
 
   RegCosts = TRI->getRegisterCosts(*MF);
+#if 0
   RegClassPriorityTrumpsGlobalness =
       GreedyRegClassPriorityTrumpsGlobalness.getNumOccurrences()
           ? GreedyRegClassPriorityTrumpsGlobalness
           : TRI->regClassPriorityTrumpsGlobalness(*MF);
+#else
+  RegClassPriorityTrumpsGlobalness =
+      GreedyRegClassPriorityTrumpsGlobalness.getNumOccurrences()
+          ? GreedyRegClassPriorityTrumpsGlobalness
+          : true;
+#endif
 
   ReverseLocalAssignment = GreedyReverseLocalAssignment.getNumOccurrences()
                                ? GreedyReverseLocalAssignment
