@@ -7,9 +7,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "Cocoa.h"
+#include "GNUstepFormatters.h"
 
 #include "Plugins/Language/ObjC/NSString.h"
-#include "Plugins/LanguageRuntime/ObjC/GNUstepObjCRuntime/GNUstepObjCRuntime.h"
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "lldb/DataFormatters/FormattersHelpers.h"
@@ -55,6 +55,9 @@ bool lldb_private::formatters::NSError_SummaryProvider(
   ProcessSP process_sp(valobj.GetProcessSP());
   if (!process_sp)
     return false;
+  // gnustep-base lays its classes out differently; hand those over.
+  if (IsGNUstepObjCRuntime(valobj))
+    return GNUstepNSErrorSummaryProvider(valobj, stream, options);
 
   lldb::addr_t ptr_value = DerefToNSErrorPointer(valobj);
   if (ptr_value == LLDB_INVALID_ADDRESS)
