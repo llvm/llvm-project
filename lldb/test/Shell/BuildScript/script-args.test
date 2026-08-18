@@ -10,6 +10,7 @@ CHECK:        Compiler: any
 CHECK:        Outdir: {{.*}}script-args.test.tmp
 CHECK:        Output: {{.*}}script-args.test.tmp{{.}}foo.out
 CHECK:        Nodefaultlib: False
+CHECK:        No debug info: False
 CHECK:        Opt: none
 CHECK:        Mode: compile
 CHECK:        Clean: True
@@ -23,6 +24,7 @@ MULTI-INPUT-NEXT:   Compiler: any
 MULTI-INPUT-NEXT:   Outdir: {{.*}}script-args.test.tmp
 MULTI-INPUT-NEXT:   Output: 
 MULTI-INPUT-NEXT:   Nodefaultlib: False
+MULTI-INPUT-NEXT:   No debug info: False
 MULTI-INPUT-NEXT:   Opt: none
 MULTI-INPUT-NEXT:   Mode: compile
 MULTI-INPUT-NEXT:   Clean: True

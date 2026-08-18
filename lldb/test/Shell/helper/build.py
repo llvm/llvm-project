@@ -114,6 +114,14 @@ parser.add_argument(
 )
 
 parser.add_argument(
+    "--no-debug-info",
+    dest="no_debug_info",
+    action="store_true",
+    default=False,
+    help="Compile without debug information.  Useful for testing behaviour that has to work from something other than debug info, such as a language runtime's own metadata.  Linking still produces a symbol table, which on Windows is a PDB of public symbols.",
+)
+
+parser.add_argument(
     "--opt",
     dest="opt",
     default="none",
@@ -315,6 +323,7 @@ class Builder(object):
         self.output = args.output
         self.mode = args.mode
         self.nodefaultlib = args.nodefaultlib
+        self.no_debug_info = args.no_debug_info
         self.verbose = args.verbose
         self.obj_ext = obj_ext
         self.lib_paths = args.libs_dir
@@ -323,15 +332,15 @@ class Builder(object):
         assert (
             not args.objc_gnustep or args.objc_gnustep_dir
         ), "--objc-gnustep specified without path to libobjc2"
+        # lit passes --objc-gnustep-dir to every %build, so gate on
+        # --objc-gnustep: the path alone would put ObjC flags (and shadow
+        # --sysroot) on every test.
+        use_gnustep = args.objc_gnustep and args.objc_gnustep_dir
         self.objc_gnustep_inc = (
-            os.path.join(args.objc_gnustep_dir, "include")
-            if args.objc_gnustep_dir
-            else None
+            os.path.join(args.objc_gnustep_dir, "include") if use_gnustep else None
         )
         self.objc_gnustep_lib = (
-            os.path.join(args.objc_gnustep_dir, "lib")
-            if args.objc_gnustep_dir
-            else None
+            os.path.join(args.objc_gnustep_dir, "lib") if use_gnustep else None
         )
         self.sysroot = args.sysroot
 
@@ -725,7 +734,8 @@ class MsvcBuilder(Builder):
         if self.nodefaultlib:
             args.append("/GS-")
             args.append("/GR-")
-        args.append("/Z7")
+        if not self.no_debug_info:
+            args.append("/Z7")
         if self.toolchain_type == "clang-cl":
             args.append("-Xclang")
             args.append("-fkeep-static-consts")
@@ -795,7 +805,7 @@ class GccBuilder(Builder):
         args = [self.compiler_for_file(source)]
         args = self._add_m_option_if_needed(args)
 
-        args.append("-g")
+        args.append("-g0" if self.no_debug_info else "-g")
         if self.opt == "none":
             args.append("-O0")
         elif self.opt == "basic":
@@ -813,9 +823,9 @@ class GccBuilder(Builder):
             if source.endswith(".m") or source.endswith(".mm"):
                 args.extend(["-fobjc-runtime=gnustep-2.0", "-I", self.objc_gnustep_inc])
                 if sys.platform == "win32":
-                    args.extend(
-                        ["-Xclang", "-gcodeview", "-Xclang", "--dependent-lib=msvcrtd"]
-                    )
+                    if not self.no_debug_info:
+                        args.extend(["-Xclang", "-gcodeview"])
+                    args.extend(["-Xclang", "--dependent-lib=msvcrtd"])
         elif self.sysroot:
             args.extend(["--sysroot", self.sysroot])
 
@@ -995,6 +1005,7 @@ if args.verbose:
     print("  Outdir: " + args.outdir)
     print("  Output: " + args.output)
     print("  Nodefaultlib: " + str(args.nodefaultlib))
+    print("  No debug info: " + str(args.no_debug_info))
     print("  Opt: " + args.opt)
     print("  Mode: " + args.mode)
     print("  Clean: " + str(args.clean))
