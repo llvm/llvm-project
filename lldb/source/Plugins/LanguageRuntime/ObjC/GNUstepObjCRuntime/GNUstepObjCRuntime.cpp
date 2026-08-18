@@ -11,6 +11,8 @@
 #include "GNUstepObjCTypeEncodingParser.h"
 #include "GNUstepThreadPlanStepThroughObjCTrampoline.h"
 
+#include "Plugins/Process/Utility/HistoryThread.h"
+#include "lldb/Breakpoint/BreakpointList.h"
 #include "lldb/Core/Address.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleList.h"
@@ -27,6 +29,8 @@
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/StackFrameRecognizer.h"
+#include "lldb/Target/StopInfo.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Target/ThreadPlanRunToAddress.h"
@@ -37,6 +41,8 @@
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/StructuredData.h"
 #include "lldb/ValueObject/ValueObject.h"
+#include "lldb/ValueObject/ValueObjectConstResult.h"
+#include "lldb/ValueObject/ValueObjectList.h"
 
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
@@ -75,6 +81,12 @@ static TypeSystemSP GetScratchTypeSystem(Target &target) {
   }
   return *ts_or_err;
 }
+
+// A type encoding longer than this is not something a compiler produced.
+static constexpr size_t g_max_type_encoding_length = 1024;
+
+/// gnustep-base captures at most MAXFRAMES (NSException.m) return addresses.
+static constexpr uint64_t g_max_stack_frames = 128;
 
 namespace {
 /// Registers the Objective-C selectors of a JIT'd expression module with the
@@ -237,6 +249,111 @@ public:
 };
 
 char GNUstepObjCSelectorRegistrationPass::ID = 0;
+
+/// Presents the object being thrown as an `exception` argument on a frame
+/// stopped at libobjc2's throw entry point, which is what `thread exception`
+/// and lldb-dap's exception view read.
+class GNUstepObjCExceptionRecognizedStackFrame : public RecognizedStackFrame {
+public:
+  explicit GNUstepObjCExceptionRecognizedStackFrame(StackFrameSP frame_sp) {
+    ThreadSP thread_sp = frame_sp->GetThread();
+    if (!thread_sp)
+      return;
+    ProcessSP process_sp = thread_sp->GetProcess();
+    if (!process_sp)
+      return;
+
+    const ABISP &abi = process_sp->GetABI();
+    if (!abi)
+      return;
+
+    TypeSystemSP scratch_ts_sp = GetScratchTypeSystem(process_sp->GetTarget());
+    if (!scratch_ts_sp)
+      return;
+    CompilerType void_ptr_type =
+        scratch_ts_sp->GetBasicTypeFromAST(eBasicTypeVoid).GetPointerType();
+
+    // `void objc_exception_throw(id object)` on every libobjc2 exception
+    // back-end, so the thrown object is argument 0 regardless of how the
+    // unwinder is implemented on this platform.
+    ValueList args;
+    Value input_value;
+    input_value.SetCompilerType(void_ptr_type);
+    args.PushValue(input_value);
+    if (!abi->GetArgumentValues(*thread_sp, args))
+      return;
+
+    Value value(args.GetValueAtIndex(0)->GetScalar().ULongLong());
+    value.SetCompilerType(void_ptr_type);
+    m_exception_sp =
+        ValueObjectConstResult::Create(frame_sp.get(), value, "exception");
+    m_exception_sp = ValueObjectRecognizerSynthesizedValue::Create(
+        *m_exception_sp, eValueTypeVariableArgument);
+    // A thrown value with no dynamic type - nil, a class object, a corrupted
+    // pointer - keeps the synthesized `void *` instead of becoming an empty
+    // value, which `frame variable` would dereference.
+    if (ValueObjectSP dynamic_sp =
+            m_exception_sp->GetDynamicValue(eDynamicDontRunTarget))
+      m_exception_sp = dynamic_sp;
+
+    m_arguments = std::make_shared<ValueObjectList>();
+    m_arguments->Append(m_exception_sp);
+    m_stop_desc = "hit Objective-C exception";
+  }
+
+  ValueObjectSP GetExceptionObject() override { return m_exception_sp; }
+
+private:
+  ValueObjectSP m_exception_sp;
+};
+
+class GNUstepObjCExceptionThrowFrameRecognizer : public StackFrameRecognizer {
+public:
+  RecognizedStackFrameSP RecognizeFrame(StackFrameSP frame) override {
+    return std::make_shared<GNUstepObjCExceptionRecognizedStackFrame>(frame);
+  }
+  std::string GetName() override {
+    return "GNUstep ObjC Exception Throw StackFrame Recognizer";
+  }
+};
+
+/// The runtime library's file name differs by platform (libobjc.so.4.6,
+/// objc.dll, ...), so the recognizer is registered without a module filter
+/// and matched on the symbol alone; an empty module name matches any module
+/// (StackFrameRecognizer.cpp).
+///
+/// The mangled name is what has to match. libobjc2's Windows exception
+/// back-end is C++ (eh_win32_msvc.cc), so where the runtime carries debug
+/// info the demangled name of this extern "C" function is
+/// `::objc_exception_throw(id)` rather than the bare symbol. Preferring the
+/// mangled name gives `objc_exception_throw` there, and falls back to the
+/// same string through the symbol when there is no debug info at all.
+void RegisterGNUstepObjCExceptionRecognizer(Process *process) {
+  static const std::vector<ConstString> g_symbols = {
+      ConstString("objc_exception_throw")};
+  static const std::string g_name =
+      GNUstepObjCExceptionThrowFrameRecognizer().GetName();
+
+  // A runtime is created per Process but recognizers live on the Target, so
+  // re-running the same target would otherwise stack up a copy per run, each
+  // consulted for every frame.
+  StackFrameRecognizerManager &manager =
+      process->GetTarget().GetFrameRecognizerManager();
+  bool already_registered = false;
+  manager.ForEach([&](uint32_t, bool, std::string name, std::string,
+                      llvm::ArrayRef<ConstString>, Mangled::NamePreference,
+                      bool) {
+    if (name == g_name)
+      already_registered = true;
+  });
+  if (already_registered)
+    return;
+
+  manager.AddRecognizer(
+      std::make_shared<GNUstepObjCExceptionThrowFrameRecognizer>(),
+      /*module=*/"", g_symbols, Mangled::NamePreference::ePreferMangled,
+      /*first_instruction_only=*/true);
+}
 } // namespace
 
 char GNUstepObjCRuntime::ID = 0;
@@ -244,7 +361,8 @@ char GNUstepObjCRuntime::ID = 0;
 void GNUstepObjCRuntime::Initialize() {
   PluginManager::RegisterPlugin(
       GetPluginNameStatic(), "GNUstep Objective-C Language Runtime - libobjc2",
-      CreateInstance);
+      CreateInstance, /*command_callback=*/nullptr,
+      GetBreakpointExceptionPrecondition);
 }
 
 void GNUstepObjCRuntime::Terminate() {
@@ -359,6 +477,7 @@ LanguageRuntime *GNUstepObjCRuntime::CreateInstance(Process *process,
   if (IsBlockedByTypeSystemClangThreadSafety(*process))
     return nullptr;
 
+  RegisterGNUstepObjCExceptionRecognizer(process);
   return new GNUstepObjCRuntime(process);
 }
 
@@ -780,15 +899,204 @@ GNUstepObjCRuntime::FixUpDynamicType(const TypeAndOrName &type_and_or_name,
 BreakpointResolverSP
 GNUstepObjCRuntime::CreateExceptionResolver(const BreakpointSP &bkpt,
                                             bool catch_bp, bool throw_bp) {
-  BreakpointResolverSP resolver_sp;
-
+  std::vector<std::string> names;
   if (throw_bp)
-    resolver_sp = std::make_shared<BreakpointResolverName>(
-        bkpt, "objc_exception_throw", eFunctionNameTypeBase,
-        eLanguageTypeUnknown, Breakpoint::Exact, 0,
-        /*offset_is_insn_count = */ false, eLazyBoolNo);
+    names.emplace_back("objc_exception_throw");
 
-  return resolver_sp;
+  // Unlike Apple's runtime, libobjc2 has an entry point for entering a
+  // handler - but only where exceptions unwind through the Itanium ABI. The
+  // MSVC build raises a native SEH exception instead (eh_win32_msvc.cc) and
+  // catch is a __CxxFrameHandler3 funclet with no symbol to break on, so ask
+  // the runtime module rather than the target triple.
+  if (catch_bp && ModuleDefinesFunction(m_objc_module_sp, "objc_begin_catch")) {
+    names.emplace_back("objc_begin_catch");
+    // For gnustep-2.x on MinGW clang routes @catch through the C++ ABI
+    // instead (CGObjCGNU.cpp, usesCxxExceptions), leaving libobjc2's entry
+    // point exported but never reached. Which one a program calls depends on
+    // how it was compiled, so offer both; the unused name never resolves.
+    // That entry point is shared with C++ catch, so on MinGW this stops on
+    // those too.
+    //
+    // isOSWindows(), not the environment: LLDB reports a MinGW PE as msvc
+    // unless plugin.object-file.pe-coff.abi says otherwise.
+    if (GetTargetRef().GetArchitecture().GetTriple().isOSWindows())
+      names.emplace_back("__cxa_begin_catch");
+  }
+
+  if (names.empty())
+    return {};
+
+  return std::make_shared<BreakpointResolverName>(
+      bkpt, names, eFunctionNameTypeBase, eLanguageTypeUnknown,
+      /*offset=*/0, /*skip_prologue=*/eLazyBoolNo);
+}
+
+void GNUstepObjCRuntime::SetExceptionBreakpoints() {
+  if (!m_process)
+    return;
+
+  const bool catch_bp = false;
+  const bool throw_bp = true;
+  const bool is_internal = true;
+
+  if (!m_objc_exception_bp_sp) {
+    m_objc_exception_bp_sp = LanguageRuntime::CreateExceptionBreakpoint(
+        m_process->GetTarget(), GetLanguageType(), catch_bp, throw_bp,
+        is_internal);
+    if (m_objc_exception_bp_sp)
+      m_objc_exception_bp_sp->SetBreakpointKind("ObjC exception");
+  } else {
+    m_objc_exception_bp_sp->SetEnabled(true);
+  }
+}
+
+void GNUstepObjCRuntime::ClearExceptionBreakpoints() {
+  if (!m_process)
+    return;
+
+  if (m_objc_exception_bp_sp)
+    m_objc_exception_bp_sp->SetEnabled(false);
+}
+
+bool GNUstepObjCRuntime::ExceptionBreakpointsAreSet() {
+  return m_objc_exception_bp_sp && m_objc_exception_bp_sp->IsEnabled();
+}
+
+bool GNUstepObjCRuntime::ExceptionBreakpointsExplainStop(
+    StopInfoSP stop_reason) {
+  if (!m_process || !m_objc_exception_bp_sp)
+    return false;
+
+  if (!stop_reason || stop_reason->GetStopReason() != eStopReasonBreakpoint)
+    return false;
+
+  const uint64_t break_site_id = stop_reason->GetValue();
+  return m_process->GetBreakpointSiteList().StopPointSiteContainsBreakpoint(
+      break_site_id, m_objc_exception_bp_sp->GetID());
+}
+
+ValueObjectSP
+GNUstepObjCRuntime::GetExceptionObjectForThread(ThreadSP thread_sp) {
+  if (!thread_sp)
+    return {};
+
+  // Stopped at the throw itself the object is simply argument 0, which holds
+  // on every one of libobjc2's exception back-ends and is where the frame
+  // recognizer already presents it.
+  //
+  // Further into the unwind there is nothing to read. Delegating to the C++
+  // runtime, as Apple's runtime does, recovers nothing on either back-end
+  // that gets here: on ELF libobjc2 raises with its own exception class
+  // rather than through __cxa_throw, so libstdc++ never records it; on MinGW
+  // it is recorded, but ItaniumABIRuntime finds the object by reading the
+  // word before the type_info, which only works for Apple's runtime - objc4
+  // embeds the type_info in the same allocation, while libobjc2 shares one
+  // exported type_info. `thread exception` is therefore reliable at the throw
+  // site and empty elsewhere.
+  if (StackFrameSP frame_sp = thread_sp->GetStackFrameAtIndex(0))
+    if (RecognizedStackFrameSP recognized_sp = frame_sp->GetRecognizedFrame())
+      return recognized_sp->GetExceptionObject();
+  return {};
+}
+
+std::optional<addr_t>
+GNUstepObjCRuntime::GetIvarAddress(addr_t object_addr,
+                                   llvm::StringRef ivar_name) {
+  if (!m_process || object_addr == 0 || object_addr == LLDB_INVALID_ADDRESS)
+    return std::nullopt;
+
+  const addr_t isa =
+      llvm::expectedToOptional(m_process->ReadPointerFromMemory(object_addr))
+          .value_or(LLDB_INVALID_ADDRESS);
+  if (isa == 0 || isa == LLDB_INVALID_ADDRESS)
+    return std::nullopt;
+
+  auto ivar = GNUstepObjCClassDescriptor::FindIvar(
+      GetClassDescriptorFromISA(isa), ConstString(ivar_name));
+  if (!ivar || ivar->m_offset < 0 ||
+      object_addr >= LLDB_INVALID_ADDRESS - ivar->m_offset)
+    return std::nullopt;
+  return object_addr + ivar->m_offset;
+}
+
+ThreadSP GNUstepObjCRuntime::GetBacktraceThreadFromException(
+    ValueObjectSP exception_sp) {
+  if (!m_process || !exception_sp)
+    return ThreadSP();
+
+  // gnustep-base captures the stack in -[NSException raise] (NSException.m),
+  // unconditionally, into a GSStackTrace held in the second slot of the
+  // `_reserved` allocation:
+  //
+  //   #define _e_info (((id*)_reserved)[0])
+  //   #define _e_stack (((id*)_reserved)[1])
+  //
+  // A bare `@throw` does not go through -raise, so `_reserved` is null and
+  // there is simply no stack to report. That is not a failure; `thread
+  // exception` prints the object and nothing more, which is what it does
+  // today for every exception.
+  std::optional<addr_t> reserved_ivar =
+      GetIvarAddress(exception_sp->GetValueAsUnsigned(0), "_reserved");
+  if (!reserved_ivar)
+    return ThreadSP();
+
+  auto read_pointer = [&](addr_t addr) -> addr_t {
+    return llvm::expectedToOptional(m_process->ReadPointerFromMemory(addr))
+        .value_or(LLDB_INVALID_ADDRESS);
+  };
+  const addr_t reserved = read_pointer(*reserved_ivar);
+  if (reserved == 0 || reserved == LLDB_INVALID_ADDRESS)
+    return ThreadSP();
+
+  const uint32_t ptr_size = m_process->GetAddressByteSize();
+  const addr_t stack_obj = read_pointer(reserved + ptr_size);
+  if (stack_obj == 0 || stack_obj == LLDB_INVALID_ADDRESS)
+    return ThreadSP();
+
+  // GSStackTrace declares both of these @public (GSPThread.h), so they are
+  // reachable by name even though the class itself is private to gnustep-base
+  // and has no debug info in a normal build.
+  std::optional<addr_t> returns_ivar = GetIvarAddress(stack_obj, "returns");
+  std::optional<addr_t> count_ivar = GetIvarAddress(stack_obj, "numReturns");
+  if (!returns_ivar || !count_ivar)
+    return ThreadSP();
+
+  const addr_t returns = read_pointer(*returns_ivar);
+  if (returns == 0 || returns == LLDB_INVALID_ADDRESS)
+    return ThreadSP();
+  Status error;
+  const int64_t num_returns = m_process->ReadSignedIntegerFromMemory(
+      *count_ivar, sizeof(int32_t), 0, error);
+  if (error.Fail() || num_returns <= 0)
+    return ThreadSP();
+
+  // gnustep-base's own cap is MAXFRAMES (128); clamp rather than trust a
+  // count read out of the inferior.
+  const uint64_t count = std::min<uint64_t>(static_cast<uint64_t>(num_returns),
+                                            g_max_stack_frames);
+
+  std::vector<addr_t> pcs;
+  pcs.reserve(count);
+  for (uint64_t i = 0; i < count; ++i) {
+    const addr_t pc = read_pointer(returns + i * ptr_size);
+    if (pc == 0 || pc == LLDB_INVALID_ADDRESS)
+      break;
+    pcs.push_back(pc);
+  }
+  if (pcs.empty())
+    return ThreadSP();
+
+  // The captured entries are return addresses, including on Windows.
+  // There is no live frame zero that needs a different adjustment.
+  //
+  // No frames are skipped. gnustep-base's own -callStackReturnAddresses drops
+  // the first FrameOffset (4) so that a program sees its own code first, but
+  // that count is a private detail of a particular gnustep-base and dropping
+  // four here could also discard the frame that raised.
+  ThreadSP thread_sp = std::make_shared<HistoryThread>(
+      *m_process, 0, pcs, HistoryPCType::ReturnsNoZerothFrame);
+  m_process->GetExtendedThreadList().AddThread(thread_sp);
+  return thread_sp;
 }
 
 llvm::Expected<std::unique_ptr<UtilityFunction>>
@@ -1006,9 +1314,6 @@ GNUstepObjCRuntime::FindDispatchEntryPoint(lldb::addr_t pc) {
   }
   return find(entry_points);
 }
-
-// A type encoding longer than this is not something a compiler produced.
-static constexpr size_t g_max_type_encoding_length = 1024;
 
 ConstString GNUstepObjCRuntime::GetSelectorName(lldb::addr_t sel_addr) {
   if (!m_process || sel_addr == 0 || sel_addr == LLDB_INVALID_ADDRESS)
@@ -1502,8 +1807,38 @@ GNUstepObjCRuntime::GetLanguageSpecificData(SymbolContext sc) {
   return dict_up;
 }
 
+// FIXME: This belongs in ExceptionSearchFilter::ModulePasses, which is where
+// the defect is: it asks the process for the language runtime and rejects the
+// module outright when there is not one yet, and nothing revisits those
+// modules. Target::ModulesDidLoad resolves breakpoints before it notifies
+// language runtimes, so a breakpoint set before running misses every module
+// up to the point this runtime came into existence. Fixing it there means
+// re-resolving from Target once a filter's runtime appears, which would newly
+// fire for every language - worth doing, but not from here.
+//
+// It only bites when the entry point is outside the runtime's own module,
+// which on MinGW it is: libstdc++'s __cxa_begin_catch.
+void GNUstepObjCRuntime::ResolveExceptionBreakpoints() {
+  Target &target = GetTargetRef();
+  ModuleList &modules = target.GetImages();
+  for (bool internal : {false, true}) {
+    BreakpointList &breakpoints = target.GetBreakpointList(internal);
+    for (const BreakpointSP &bp_sp : breakpoints.Breakpoints()) {
+      // Disabled ones too: resolving only creates locations, as a module load
+      // would, and a breakpoint enabled later must already have them.
+      if (bp_sp && bp_sp->GetSearchFilter() &&
+          bp_sp->GetSearchFilter()->GetFilterTy() == SearchFilter::Exception)
+        bp_sp->ResolveBreakpointInModules(modules, /*send_event=*/true);
+    }
+  }
+}
+
 void GNUstepObjCRuntime::ModulesDidLoad(const ModuleList &module_list) {
   ReadObjCLibraryIfNeeded(module_list);
+  if (!m_swept_exception_breakpoints) {
+    m_swept_exception_breakpoints = true;
+    ResolveExceptionBreakpoints();
+  }
 
   ForgetSymbolLookups(module_list);
 }
