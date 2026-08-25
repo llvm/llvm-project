@@ -14,8 +14,8 @@ define i32 @branch_relax_int(i32 %in) {
 ; SPARC-NEXT:    .cfi_window_save
 ; SPARC-NEXT:    .cfi_register %o7, %i7
 ; SPARC-NEXT:    cmp %i0, 0
-; SPARC-NEXT:    be .LBB0_2
-; SPARC-NEXT:    nop
+; SPARC-NEXT:    be,a .LBB0_2
+; SPARC-NEXT:    mov 4, %i0
 ; SPARC-NEXT:  ! %bb.1: ! %false
 ; SPARC-NEXT:    !APP
 ; SPARC-NEXT:    nop
@@ -30,7 +30,6 @@ define i32 @branch_relax_int(i32 %in) {
 ; SPARC-NEXT:    ret
 ; SPARC-NEXT:    restore %g0, %g0, %o0
 ; SPARC-NEXT:  .LBB0_2: ! %true
-; SPARC-NEXT:    mov 4, %i0
 ; SPARC-NEXT:    !APP
 ; SPARC-NEXT:    nop
 ; SPARC-NEXT:    nop
@@ -104,8 +103,8 @@ define i64 @branch_relax_reg(i64 %in) {
 ; SPARC-NEXT:    .cfi_window_save
 ; SPARC-NEXT:    .cfi_register %o7, %i7
 ; SPARC-NEXT:    orcc %i1, %i0, %g0
-; SPARC-NEXT:    be .LBB1_2
-; SPARC-NEXT:    nop
+; SPARC-NEXT:    be,a .LBB1_2
+; SPARC-NEXT:    mov 4, %i1
 ; SPARC-NEXT:  ! %bb.1: ! %false
 ; SPARC-NEXT:    !APP
 ; SPARC-NEXT:    nop
@@ -121,7 +120,6 @@ define i64 @branch_relax_reg(i64 %in) {
 ; SPARC-NEXT:    ret
 ; SPARC-NEXT:    restore %g0, %g0, %o1
 ; SPARC-NEXT:  .LBB1_2: ! %true
-; SPARC-NEXT:    mov 4, %i1
 ; SPARC-NEXT:    !APP
 ; SPARC-NEXT:    nop
 ; SPARC-NEXT:    nop

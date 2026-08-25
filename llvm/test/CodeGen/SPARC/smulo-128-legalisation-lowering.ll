@@ -131,13 +131,12 @@ define { i128, i8 } @muloti_test(i128 %l, i128 %r) nounwind {
 ; SPARC-NEXT:    xor %i5, %g4, %i4
 ; SPARC-NEXT:    or %i4, %i0, %i0
 ; SPARC-NEXT:    orcc %i0, %i1, %g0
-; SPARC-NEXT:    bne .LBB0_2
-; SPARC-NEXT:    nop
+; SPARC-NEXT:    bne,a .LBB0_2
+; SPARC-NEXT:    mov 1, %i4
 ; SPARC-NEXT:  ! %bb.1: ! %start
 ; SPARC-NEXT:    ba .LBB0_3
 ; SPARC-NEXT:    mov %g0, %i4
 ; SPARC-NEXT:  .LBB0_2:
-; SPARC-NEXT:    mov 1, %i4
 ; SPARC-NEXT:  .LBB0_3: ! %start
 ; SPARC-NEXT:    mov %g3, %i0
 ; SPARC-NEXT:    ret
