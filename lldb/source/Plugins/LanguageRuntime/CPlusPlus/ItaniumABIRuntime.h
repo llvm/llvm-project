@@ -31,6 +31,11 @@ public:
                                 TypeAndOrName &class_type_or_name,
                                 Address &dynamic_address) override;
 
+  bool GetDynamicTypeAndAddressFromVTablePointer(
+      ValueObject &in_value, lldb::DynamicValueType use_dynamic,
+      lldb::addr_t vtable_load_addr, TypeAndOrName &class_type_or_name,
+      Address &dynamic_address) override;
+
   void AppendExceptionBreakpointFunctions(std::vector<const char *> &names,
                                           bool catch_bp, bool throw_bp,
                                           bool for_expressions) override;
@@ -52,6 +57,18 @@ private:
 
   TypeAndOrName GetTypeInfo(ValueObject &in_value,
                             const LanguageRuntime::VTableInfo &vtable_info);
+
+  /// Derive the dynamic type by reading the Itanium RTTI reachable from the
+  /// vtable pointer, for when no vtable symbol covers it.
+  TypeAndOrName GetTypeInfoFromRTTI(ValueObject &in_value,
+                                    lldb::addr_t vtable_load_addr);
+
+  /// Shared tail of both dynamic-type paths: reject a non-dynamic result and
+  /// apply the Itanium offset_to_top to find the start of the complete object.
+  bool ApplyOffsetToTop(ValueObject &in_value,
+                        const TypeAndOrName &class_type_or_name,
+                        lldb::addr_t vtable_load_addr,
+                        Address &dynamic_address);
 };
 
 } // namespace lldb_private
