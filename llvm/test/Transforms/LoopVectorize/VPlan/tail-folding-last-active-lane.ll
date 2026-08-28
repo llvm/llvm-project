@@ -264,38 +264,41 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:    EMIT vp<%trip.count.minus.1> = sub ir<%n>, ir<1>
-; CHECK-NEXT:    EMIT vp<[[VP3:%[0-9]+]]> = broadcast vp<%trip.count.minus.1>
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP3:%[0-9]+]]> = trunc vp<[[VP0]]> to i32
+; CHECK-NEXT:    EMIT vp<[[VP4:%[0-9]+]]> = sub vp<[[VP3]]>, ir<1>
+; CHECK-NEXT:    EMIT vp<%vector.recur.init> = insertelement ir<poison>, ir<0>, vp<[[VP4]]>
+; CHECK-NEXT:    EMIT vp<[[VP5:%[0-9]+]]> = broadcast vp<%trip.count.minus.1>
 ; CHECK-NEXT:  Successor(s): vector loop
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  <x1> vector loop: {
-; CHECK-NEXT:  vp<[[VP4:%[0-9]+]]> = CANONICAL-IV
+; CHECK-NEXT:  vp<[[VP6:%[0-9]+]]> = CANONICAL-IV
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
-; CHECK-NEXT:      FIRST-ORDER-RECURRENCE-PHI ir<%prev> = phi ir<0>, ir<%x>
-; CHECK-NEXT:      EMIT vp<[[VP6:%[0-9]+]]> = WIDEN-CANONICAL-INDUCTION nuw vp<[[VP4]]>
-; CHECK-NEXT:      EMIT vp<[[VP7:%[0-9]+]]> = icmp ule vp<[[VP6]]>, vp<[[VP3]]>
-; CHECK-NEXT:      vp<[[VP8:%[0-9]+]]> = SCALAR-STEPS vp<[[VP4]]>, ir<1>, vp<[[VP0]]>
-; CHECK-NEXT:      CLONE ir<%gep.a> = getelementptr inbounds ir<%a>, vp<[[VP8]]>
-; CHECK-NEXT:      vp<[[VP9:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.a>, ir<1>
-; CHECK-NEXT:      WIDEN ir<%x> = load vp<[[VP9]]>, vp<[[VP7]]>, align 4
-; CHECK-NEXT:      EMIT vp<[[VP10:%[0-9]+]]> = first-order splice ir<%prev>, ir<%x>
-; CHECK-NEXT:      WIDEN ir<%s> = add ir<%x>, vp<[[VP10]]>
-; CHECK-NEXT:      CLONE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP8]]>
-; CHECK-NEXT:      vp<[[VP11:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.b>, ir<1>
-; CHECK-NEXT:      WIDEN store vp<[[VP11]]>, ir<%s>, vp<[[VP7]]>, align 4
-; CHECK-NEXT:      EMIT vp<%index.next> = add vp<[[VP4]]>, vp<[[VP1]]>
+; CHECK-NEXT:      FIRST-ORDER-RECURRENCE-PHI ir<%prev> = phi vp<%vector.recur.init>, ir<%x>
+; CHECK-NEXT:      EMIT vp<[[VP8:%[0-9]+]]> = WIDEN-CANONICAL-INDUCTION nuw vp<[[VP6]]>
+; CHECK-NEXT:      EMIT vp<[[VP9:%[0-9]+]]> = icmp ule vp<[[VP8]]>, vp<[[VP5]]>
+; CHECK-NEXT:      vp<[[VP10:%[0-9]+]]> = SCALAR-STEPS vp<[[VP6]]>, ir<1>, vp<[[VP0]]>
+; CHECK-NEXT:      CLONE ir<%gep.a> = getelementptr inbounds ir<%a>, vp<[[VP10]]>
+; CHECK-NEXT:      vp<[[VP11:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.a>, ir<1>
+; CHECK-NEXT:      WIDEN ir<%x> = load vp<[[VP11]]>, vp<[[VP9]]>, align 4
+; CHECK-NEXT:      EMIT vp<[[VP12:%[0-9]+]]> = first-order splice ir<%prev>, ir<%x>
+; CHECK-NEXT:      WIDEN ir<%s> = add ir<%x>, vp<[[VP12]]>
+; CHECK-NEXT:      CLONE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP10]]>
+; CHECK-NEXT:      vp<[[VP13:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.b>, ir<1>
+; CHECK-NEXT:      WIDEN store vp<[[VP13]]>, ir<%s>, vp<[[VP9]]>, align 4
+; CHECK-NEXT:      EMIT vp<%index.next> = add vp<[[VP6]]>, vp<[[VP1]]>
 ; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
 ; CHECK-NEXT:    No successors
 ; CHECK-NEXT:  }
 ; CHECK-NEXT:  Successor(s): middle.block
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  middle.block:
-; CHECK-NEXT:    EMIT vp<%last.active.lane> = sub vp<%trip.count.minus.1>, vp<[[VP4]]>
-; CHECK-NEXT:    EMIT vp<[[VP13:%[0-9]+]]> = extract-lane vp<%last.active.lane>, vp<[[VP10]]>
+; CHECK-NEXT:    EMIT vp<%last.active.lane> = sub vp<%trip.count.minus.1>, vp<[[VP6]]>
+; CHECK-NEXT:    EMIT vp<[[VP15:%[0-9]+]]> = extract-lane vp<%last.active.lane>, vp<[[VP12]]>
 ; CHECK-NEXT:  Successor(s): ir-bb<exit>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<exit>:
-; CHECK-NEXT:    IR   %prev.lcssa = phi i32 [ %prev, %loop ] (extra operand: vp<[[VP13]]> from middle.block)
+; CHECK-NEXT:    IR   %prev.lcssa = phi i32 [ %prev, %loop ] (extra operand: vp<[[VP15]]> from middle.block)
 ; CHECK-NEXT:  No successors
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  scalar.ph:
@@ -325,42 +328,45 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; ALM-EMPTY:
 ; ALM-NEXT:  vector.ph:
 ; ALM-NEXT:    EMIT vp<%trip.count.minus.1> = sub ir<%n>, ir<1>
+; ALM-NEXT:    EMIT-SCALAR vp<[[VP3:%[0-9]+]]> = trunc vp<[[VP0]]> to i32
+; ALM-NEXT:    EMIT vp<[[VP4:%[0-9]+]]> = sub vp<[[VP3]]>, ir<1>
+; ALM-NEXT:    EMIT vp<%vector.recur.init> = insertelement ir<poison>, ir<0>, vp<[[VP4]]>
 ; ALM-NEXT:    EMIT vp<%active.lane.mask.entry> = wide active lane mask ir<0>, ir<%n>, ir<1>
 ; ALM-NEXT:    EMIT vp<%extract.entry.alm.part> = extract-vector-for-part vp<%active.lane.mask.entry>, ir<0>
 ; ALM-NEXT:    EMIT-SCALAR vp<%trip.count.minus.vf> = call i64 @llvm.usub.sat(ir<%n>, vp<[[VP1]]>)
 ; ALM-NEXT:  Successor(s): vector loop
 ; ALM-EMPTY:
 ; ALM-NEXT:  <x1> vector loop: {
-; ALM-NEXT:  vp<[[VP3:%[0-9]+]]> = CANONICAL-IV
+; ALM-NEXT:  vp<[[VP5:%[0-9]+]]> = CANONICAL-IV
 ; ALM-EMPTY:
 ; ALM-NEXT:    vector.body:
-; ALM-NEXT:      ACTIVE-LANE-MASK-PHI vp<[[VP5:%[0-9]+]]> = phi vp<%extract.entry.alm.part>, vp<%extract.next.alm.part>
-; ALM-NEXT:      FIRST-ORDER-RECURRENCE-PHI ir<%prev> = phi ir<0>, ir<%x>
-; ALM-NEXT:      vp<[[VP6:%[0-9]+]]> = SCALAR-STEPS vp<[[VP3]]>, ir<1>, vp<[[VP0]]>
-; ALM-NEXT:      CLONE ir<%gep.a> = getelementptr inbounds ir<%a>, vp<[[VP6]]>
-; ALM-NEXT:      vp<[[VP7:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.a>, ir<1>
-; ALM-NEXT:      WIDEN ir<%x> = load vp<[[VP7]]>, vp<[[VP5]]>, align 4
-; ALM-NEXT:      EMIT vp<[[VP8:%[0-9]+]]> = first-order splice ir<%prev>, ir<%x>
-; ALM-NEXT:      WIDEN ir<%s> = add ir<%x>, vp<[[VP8]]>
-; ALM-NEXT:      CLONE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP6]]>
-; ALM-NEXT:      vp<[[VP9:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.b>, ir<1>
-; ALM-NEXT:      WIDEN store vp<[[VP9]]>, ir<%s>, vp<[[VP5]]>, align 4
-; ALM-NEXT:      EMIT vp<%index.next> = add vp<[[VP3]]>, vp<[[VP1]]>
-; ALM-NEXT:      EMIT vp<%active.lane.mask.next> = wide active lane mask vp<[[VP3]]>, vp<%trip.count.minus.vf>, ir<1>
+; ALM-NEXT:      ACTIVE-LANE-MASK-PHI vp<[[VP7:%[0-9]+]]> = phi vp<%extract.entry.alm.part>, vp<%extract.next.alm.part>
+; ALM-NEXT:      FIRST-ORDER-RECURRENCE-PHI ir<%prev> = phi vp<%vector.recur.init>, ir<%x>
+; ALM-NEXT:      vp<[[VP8:%[0-9]+]]> = SCALAR-STEPS vp<[[VP5]]>, ir<1>, vp<[[VP0]]>
+; ALM-NEXT:      CLONE ir<%gep.a> = getelementptr inbounds ir<%a>, vp<[[VP8]]>
+; ALM-NEXT:      vp<[[VP9:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.a>, ir<1>
+; ALM-NEXT:      WIDEN ir<%x> = load vp<[[VP9]]>, vp<[[VP7]]>, align 4
+; ALM-NEXT:      EMIT vp<[[VP10:%[0-9]+]]> = first-order splice ir<%prev>, ir<%x>
+; ALM-NEXT:      WIDEN ir<%s> = add ir<%x>, vp<[[VP10]]>
+; ALM-NEXT:      CLONE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP8]]>
+; ALM-NEXT:      vp<[[VP11:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.b>, ir<1>
+; ALM-NEXT:      WIDEN store vp<[[VP11]]>, ir<%s>, vp<[[VP7]]>, align 4
+; ALM-NEXT:      EMIT vp<%index.next> = add vp<[[VP5]]>, vp<[[VP1]]>
+; ALM-NEXT:      EMIT vp<%active.lane.mask.next> = wide active lane mask vp<[[VP5]]>, vp<%trip.count.minus.vf>, ir<1>
 ; ALM-NEXT:      EMIT vp<%extract.next.alm.part> = extract-vector-for-part vp<%active.lane.mask.next>, ir<0>
-; ALM-NEXT:      EMIT vp<[[VP10:%[0-9]+]]> = not vp<%extract.next.alm.part>
-; ALM-NEXT:      EMIT branch-on-cond vp<[[VP10]]>
+; ALM-NEXT:      EMIT vp<[[VP12:%[0-9]+]]> = not vp<%extract.next.alm.part>
+; ALM-NEXT:      EMIT branch-on-cond vp<[[VP12]]>
 ; ALM-NEXT:    No successors
 ; ALM-NEXT:  }
 ; ALM-NEXT:  Successor(s): middle.block
 ; ALM-EMPTY:
 ; ALM-NEXT:  middle.block:
-; ALM-NEXT:    EMIT vp<%last.active.lane> = sub vp<%trip.count.minus.1>, vp<[[VP3]]>
-; ALM-NEXT:    EMIT vp<[[VP12:%[0-9]+]]> = extract-lane vp<%last.active.lane>, vp<[[VP8]]>
+; ALM-NEXT:    EMIT vp<%last.active.lane> = sub vp<%trip.count.minus.1>, vp<[[VP5]]>
+; ALM-NEXT:    EMIT vp<[[VP14:%[0-9]+]]> = extract-lane vp<%last.active.lane>, vp<[[VP10]]>
 ; ALM-NEXT:  Successor(s): ir-bb<exit>
 ; ALM-EMPTY:
 ; ALM-NEXT:  ir-bb<exit>:
-; ALM-NEXT:    IR   %prev.lcssa = phi i32 [ %prev, %loop ] (extra operand: vp<[[VP12]]> from middle.block)
+; ALM-NEXT:    IR   %prev.lcssa = phi i32 [ %prev, %loop ] (extra operand: vp<[[VP14]]> from middle.block)
 ; ALM-NEXT:  No successors
 ; ALM-EMPTY:
 ; ALM-NEXT:  scalar.ph:
