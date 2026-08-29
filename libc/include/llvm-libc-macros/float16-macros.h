@@ -12,26 +12,19 @@
 #include "../llvm-libc-types/float128.h"
 
 // RISC-V requires Clang >= 20 or GCC >= 13.
-#if (defined(__arm__) && defined(_M_ARM)) || defined(__riscv)
-#define LIBC_USE_SOFT_FLOAT16
-#endif
-
-#ifdef LIBC_USE_SOFT_FLOAT16
-#define LIBC_TYPES_HAS_FLOAT16
-#endif
-
-#if !defined(LIBC_TYPES_HAS_FLOAT16) && defined(__FLT16_MANT_DIG__) &&         \
+#if defined(__FLT16_MANT_DIG__) &&                                             \
     (!defined(__GNUC__) || __GNUC__ >= 13 ||                                   \
      (defined(__clang__) && __clang_major__ >= 12)) &&                         \
+    !defined(__arm__) && !defined(_M_ARM) &&                                   \
     (!defined(__riscv) || !defined(__clang__) || __clang_major__ >= 20) &&     \
     !defined(_WIN32) && (!defined(__i386__) || defined(__SSE2__))
 #define LIBC_TYPES_HAS_FLOAT16
+#endif
 
 // TODO: This would no longer be required if HdrGen let us guard function
 // declarations with multiple macros.
-#ifdef LIBC_TYPES_HAS_NATIVE_FLOAT128
+#if defined(LIBC_TYPES_HAS_FLOAT16) && defined(LIBC_TYPES_HAS_NATIVE_FLOAT128)
 #define LIBC_TYPES_HAS_FLOAT16_AND_FLOAT128
-#endif // LIBC_TYPES_HAS_NATIVE_FLOAT128
-#endif
+#endif // LIBC_TYPES_HAS_FLOAT16 && LIBC_TYPES_HAS_NATIVE_FLOAT128
 
 #endif // LLVM_LIBC_MACROS_FLOAT16_MACROS_H

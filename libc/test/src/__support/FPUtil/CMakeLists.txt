@@ -14,6 +14,7 @@ add_fp_unittest(
     libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.big_int
     libc.src.__support.libc_errno
@@ -199,6 +200,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.comparison_operations
+    libc.src.__support.FPUtil.float16
     libc.src.__support.macros.properties.types
 )
 
