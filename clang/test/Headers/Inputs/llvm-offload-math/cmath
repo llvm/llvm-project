@@ -1,0 +1,40 @@
+#ifndef LLVM_OFFLOAD_TEST_CMATH
+#define LLVM_OFFLOAD_TEST_CMATH
+
+extern "C" {
+double fabs(double);
+double sqrt(double);
+double sin(double);
+double pow(double, double);
+double fma(double, double, double);
+double frexp(double, int *);
+double ldexp(double, int);
+int ilogb(double);
+long long llround(double);
+}
+
+namespace std {
+using ::fabs;
+using ::sqrt;
+using ::sin;
+using ::pow;
+using ::fma;
+using ::frexp;
+using ::ldexp;
+using ::ilogb;
+using ::llround;
+
+// Model standard-library constexpr overloads. Without an earlier device
+// declaration, Clang makes this implicitly host/device in CUDA/HIP mode.
+constexpr float fabs(float x) { return __builtin_fabsf(x); }
+inline float sqrt(float x) { return __builtin_sqrtf(x); }
+inline float sin(float x) { return __builtin_sinf(x); }
+inline float pow(float x, float y) { return __builtin_powf(x, y); }
+inline float fma(float x, float y, float z) { return __builtin_fmaf(x, y, z); }
+inline float frexp(float x, int *exp) { return __builtin_frexpf(x, exp); }
+inline float ldexp(float x, int exp) { return __builtin_ldexpf(x, exp); }
+inline int ilogb(float x) { return __builtin_ilogbf(x); }
+inline long long llround(float x) { return __builtin_llroundf(x); }
+} // namespace std
+
+#endif
