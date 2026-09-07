@@ -1501,6 +1501,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion when list-initializing an array of unknown bound from an empty
   initializer list whose element type is an uninstantiated class template
   specialization or an incomplete class. (#GH217883)
+- Fixed a crash (and, without assertions, a call to a consteval function being
+  emitted) when a temporary created with a `consteval` constructor, such as
+  `S{1}`, was instantiated from a function template. (#GH219272)
 
 - Fixed an assertion when a defaulted comparison operator was synthesized for a
   class with an invalid non-static data member, such as one qualified with an
