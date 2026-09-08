@@ -2212,6 +2212,13 @@ InstructionCost RISCVTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
   std::pair<InstructionCost, MVT> SrcLT = getTypeLegalizationCost(Src);
   std::pair<InstructionCost, MVT> DstLT = getTypeLegalizationCost(Dst);
 
+  // Split scalable vectors will operate at VLMAX, which may cause performance
+  // regressions when the runtime VL is smaller than VLMAX.
+  if (CostKind == TTI::TCK_RecipThroughput && isa<ScalableVectorType>(Dst) &&
+      DstLT.first > 1 &&
+      is_contained({ISD::SIGN_EXTEND, ISD::ZERO_EXTEND}, ISD))
+    return 3000000;
+
   // Handle i1 source and dest cases *before* calling logic in BasicTTI.
   // The shared implementation doesn't model vector widening during legalization
   // and instead assumes scalarization.  In order to scalarize an <N x i1>
