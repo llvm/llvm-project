@@ -415,6 +415,29 @@ processTypeAttrs(TypeProcessingState &state, QualType &type,
                  TypeAttrLocation TAL, const ParsedAttributesView &attrs,
                  CUDAFunctionTarget CFT = CUDAFunctionTarget::HostDevice);
 
+/// The declarator chunk that late-parsed type attributes written in the
+/// decl-spec apply to: the top-level chunk, skipping parentheses, as
+/// distributeBoundsAttrFromDeclSpec does on the eager path. Returns the number
+/// of chunks if there is none, in which case they apply to the decl-spec type.
+///
+/// FIXME: One written after the type specifier should apply to the adjacent
+/// type, as on the eager path. See
+/// https://github.com/llvm/llvm-project/issues/241454.
+static unsigned getDeclSpecLateTypeAttrsChunk(const Declarator &D) {
+  for (unsigned I = 0, E = D.getNumTypeObjects(); I != E; ++I)
+    if (D.getTypeObject(I).Kind != DeclaratorChunk::Paren)
+      return I;
+  return D.getNumTypeObjects();
+}
+
+static void processLateTypeAttrs(TypeProcessingState &state, QualType &type,
+                                 const LateParsedTypeAttrInfoList &LateAttrs,
+                                 unsigned chunkIndex);
+
+static void
+BuildTypeCoupledDecls(Expr *E,
+                      llvm::SmallVectorImpl<TypeCoupledDeclRefInfo> &Decls);
+
 static bool handleFunctionTypeAttr(TypeProcessingState &state, ParsedAttr &attr,
                                    QualType &type, CUDAFunctionTarget CFT);
 
@@ -1518,6 +1541,13 @@ static QualType ConvertDeclSpecToType(TypeProcessingState &state) {
     // are never distributed.
     processTypeAttrs(state, Result, TAL_DeclSpec, SlidingAttrs);
     processTypeAttrs(state, Result, TAL_DeclSpec, DS.getAttributes());
+
+    // Process the late attributes written in the decl-spec here only if they
+    // apply to the decl-spec type. Otherwise they're processed with the
+    // top-level chunk.
+    unsigned NumChunks = declarator.getNumTypeObjects();
+    if (getDeclSpecLateTypeAttrsChunk(declarator) == NumChunks)
+      processLateTypeAttrs(state, Result, DS.getLateAttributes(), NumChunks);
   }
 
   // Apply const/volatile/restrict qualifiers to T.
@@ -5654,6 +5684,13 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
     processTypeAttrs(state, T, TAL_DeclChunk, DeclType.getAttrs(),
                      S.CUDA().IdentifyTarget(D.getAttributes()));
 
+    processLateTypeAttrs(state, T, DeclType.LateAttrList, chunkIndex);
+    // A late-parsed attribute written in the decl-spec applies to the top-level
+    // chunk, after the chunk's own attributes, as on the eager path.
+    if (chunkIndex == getDeclSpecLateTypeAttrsChunk(D))
+      processLateTypeAttrs(state, T, D.getDeclSpec().getLateAttributes(),
+                           chunkIndex);
+
     if (DeclType.Kind != DeclaratorChunk::Paren) {
       if (ExpectNoDerefChunk && !IsNoDerefableChunk(DeclType))
         S.Diag(DeclType.Loc, diag::warn_noderef_on_non_pointer_or_array);
@@ -5833,6 +5870,9 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
   }
   processTypeAttrs(state, T, TAL_DeclName, NonSlidingAttrs);
   processTypeAttrs(state, T, TAL_DeclName, D.getAttributes());
+
+  // Attributes after the declarator apply to the declared type itself.
+  processLateTypeAttrs(state, T, D.getLateAttributes(), /*chunkIndex=*/0);
 
   // Diagnose any ignored type attributes.
   state.diagnoseIgnoredTypeAttrs(T);
@@ -9447,29 +9487,64 @@ static void HandleCountedByAttrOnType(TypeProcessingState &State,
   CurType = NewType;
 }
 
-bool Sema::ProcessLateParsedTypeAttr(LateParsedTypeAttrInfo &LA, QualType &QT) {
-  // A DeclSpec attribute runs this once per declarator, as in
-  // `typedef int *int_ptr; int_ptr __counted_by(n) a, b;`. Reuse one node, as
-  // the eager path does, so no node is left without a count.
-  if (LA.TypeToComplete) {
-    QT = QualType(LA.TypeToComplete, 0);
-    return true;
-  }
+bool Sema::ProcessLateParsedTypeAttr(LateParsedTypeAttrInfo &LA, QualType &QT,
+                                     unsigned PointerNestLevel,
+                                     bool OnReturnType) {
+  LA.TypeToComplete = nullptr;
 
-  // Nesting is checked once the enclosing declarator chunks wrap the node.
+  // An attribute already rejected for an earlier declarator was diagnosed then,
+  // so skip it silently.
+  if (LA.Invalid)
+    return false;
+
   BoundsAttrFlags Flags = BoundsAttrFlags::get(LA.Kind);
   if (!ValidateBoundsAttrTypeShape(QT, LA.NameLoc, SourceRange(LA.NameLoc),
                                    Flags, /*AttrSpelling=*/{},
                                    /*AllowRedecl=*/false, /*AttrArg=*/nullptr,
-                                   /*UpdateFlags=*/false))
+                                   /*UpdateFlags=*/false)) {
+    LA.Invalid = true;
+    return false;
+  }
+
+  // The argument isn't parsed yet, so build the type without a count. A
+  // declaration-specifier attribute runs this once per declarator, which gets
+  // its own node, as each of `a` and `*b` in `int_ptr __counted_by(n) a, *b;`
+  // wraps a different type. The argument is still parsed once, and completes
+  // every node.
+  auto *CATy = getASTContext().getIncompleteCountAttributedType(
+      QT, Flags.CountInBytes, Flags.OrNull);
+
+  // Reject an attribute in an unsupported position for this declarator only,
+  // leaving its type unwrapped. Other declarators sharing the attribute may
+  // still use it.
+  if (!ValidateBoundsAttrPosition(CATy->getKind(), LA.NameLoc,
+                                  SourceRange(LA.NameLoc), PointerNestLevel,
+                                  OnReturnType))
     return false;
 
-  // The argument isn't parsed yet, so build the type without a count.
-  CountAttributedType *CATy = getASTContext().getIncompleteCountAttributedType(
-      QT, Flags.CountInBytes, Flags.OrNull);
-  QT = QualType(CATy, 0);
   LA.TypeToComplete = CATy;
+  QT = QualType(CATy, 0);
   return true;
+}
+
+/// Process the late-parsed type attributes \p LateAttrs on chunk \p chunkIndex
+/// of the declarator, or on its declaration specifier if \p chunkIndex is the
+/// number of chunks.
+static void processLateTypeAttrs(TypeProcessingState &state, QualType &type,
+                                 const LateParsedTypeAttrInfoList &LateAttrs,
+                                 unsigned chunkIndex) {
+  if (LateAttrs.empty())
+    return;
+
+  Sema &S = state.getSema();
+  const Declarator &D = state.getDeclarator();
+  unsigned PointerNestLevel = getPointerNestLevel(D, chunkIndex);
+  bool OnReturnType = isOnFunctionReturnType(D, chunkIndex);
+
+  // Process every attribute even if one is rejected, as processTypeAttrs does,
+  // so each one is diagnosed.
+  for (auto *LA : LateAttrs)
+    S.ProcessLateParsedTypeAttr(*LA, type, PointerNestLevel, OnReturnType);
 }
 
 static void processTypeAttrs(TypeProcessingState &state, QualType &type,
@@ -10491,10 +10566,7 @@ bool Sema::ActOnLateParsedTypeAttrArgument(BoundsAttributedType *BATy,
   auto *CATy = cast<CountAttributedType>(BATy);
 
   auto Reject = [&]() -> bool {
-    // Guarded so shared declarators (`int_ptr __counted_by(n) a, b;`) only
-    // complete the node once.
-    if (!CATy->getCountExpr())
-      Context.completeCountAttributedType(CATy, Arg, {});
+    Context.completeCountAttributedType(CATy, Arg, {});
     FD->setInvalidDecl();
     return false;
   };
@@ -10508,11 +10580,7 @@ bool Sema::ActOnLateParsedTypeAttrArgument(BoundsAttributedType *BATy,
 
   llvm::SmallVector<TypeCoupledDeclRefInfo, 1> Decls;
   BuildTypeCoupledDecls(Arg, Decls);
-  // Several declarators can share one node when the attribute was written in
-  // declaration-specifier position (`int_ptr __counted_by(n) a, b;`), so this
-  // runs once per field
-  if (!CATy->getCountExpr())
-    Context.completeCountAttributedType(CATy, Arg, Decls);
+  Context.completeCountAttributedType(CATy, Arg, Decls);
 
   return true;
 }
