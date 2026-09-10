@@ -682,6 +682,10 @@ void Parser::ParseLexedAttributeList(LateParsedAttrList &LAs, Decl *D,
   assert(LAs.parseSoon() &&
          "Attribute list should be marked for immediate parsing.");
   for (unsigned i = 0, ni = LAs.size(); i < ni; ++i) {
+    // The enclosing record owns and completes a late-parsed type attribute
+    // (see Parser::CurRecordLateParsedTypeAttrs).
+    if (isa<LateParsedTypeAttribute>(LAs[i]))
+      continue;
     // A parameter's attribute already has its parameter.
     if (D && LAs[i]->Decls.empty())
       LAs[i]->addDecl(D);
