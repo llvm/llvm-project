@@ -106,6 +106,12 @@ bool Filter::streamEof() const { return Pos == DataLength; }
 
 namespace llvm {
 
-std::string filterCppOutput(StringRef Input) { return Filter(Input).run(); }
+std::string filterCppOutput(StringRef Input) {
+  // Drop a UTF-8 BOM before looking for directives, so that one written on the
+  // very first line is still recognized as a directive rather than passed
+  // through as content. The tokenizer doesn't require the BOM to be present.
+  Input.consume_front("\xef\xbb\xbf");
+  return Filter(Input).run();
+}
 
 } // namespace llvm
