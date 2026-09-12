@@ -28,5 +28,7 @@ module {
 // CHECK:         %[[R:.*]] = cir.call %[[FP]](%[[X]])
 // CHECK:         cir.return %[[R]]
 
+// The direct call is inlined.
 // CHECK-LABEL: cir.func @g(
-// CHECK:         cir.call @sq(
+// CHECK-NOT:     cir.call
+// CHECK:         cir.fmul
