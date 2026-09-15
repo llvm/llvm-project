@@ -245,6 +245,7 @@ public:
   void Enter(const parser::OmpClause::Permutation &x);
   void Enter(const parser::OmpClause::Priority &x);
   void Enter(const parser::OmpClause::Private &x);
+  void Leave(const parser::OmpClause::Private &);
   void Enter(const parser::OmpClause::Reduction &x);
   void Enter(const parser::OmpClause::ReverseOffload &x);
   void Enter(const parser::OmpClause::Safelen &x);
@@ -263,6 +264,7 @@ public:
   void Enter(const parser::OmpClause::UseDevicePtr &x);
   void Enter(const parser::OmpClause::UsesAllocators &x);
   void Enter(const parser::OmpClause::When &x);
+  void Enter(const parser::Name &);
 
 private:
   using LoopOrConstruct = std::variant<const parser::DoConstruct *,
@@ -450,6 +452,8 @@ private:
   void CheckAllowedMapTypes(
       parser::OmpMapType::Value, llvm::ArrayRef<parser::OmpMapType::Value>);
   void CheckCloseModifierOnMapMembers();
+  const Symbol *GetEnclosingNonHostDeclareTargetSubprogram(parser::CharBlock);
+  void WarnIfNonDeclareTargetDeviceUse(const parser::Name &);
 
   llvm::StringRef getClauseName(llvm::omp::Clause clause) override;
   llvm::StringRef getDirectiveName(llvm::omp::Directive directive) override;
@@ -590,6 +594,10 @@ private:
   // IF clauses that referenced them. If there was no modifier, the entire
   // directive is assumed to be listed.
   std::map<llvm::omp::Directive, parser::CharBlock> ifLeafs_;
+
+  std::set<std::pair<const Symbol *, const Symbol *>>
+      warnedNonDeclareTargetDeviceUseSymbols_;
+  int privateClauseDepth_{0};
 
   // Track symbols that may leave descriptor mappings behind on TARGET ENTER
   // DATA, and symbols mapped in TARGET EXIT DATA within the current function
