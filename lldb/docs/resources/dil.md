@@ -182,12 +182,15 @@ or overloaded operators), users should still use the full expression evaluator
 (`expr`).
 
 
-Currently `dwim-print` (aka `print` or `p`) dispatches expressions consisting
-only of identifiers and `.` operators to `frame variable`. It sends everything
-else to the full expression evaluator. Therefore, to avoid the slow path of
-running code in the target (and potentially changing the program state) when it
-is not necessary, it is better for users to use either `v` or `expr` explicitly,
-and avoid `dwim-print` or `p`.
+On a live process, `dwim-print` (aka `print` or `p`) dispatches expressions
+consisting only of identifiers and `.` operators to `frame variable`. It sends
+everything else to the full expression evaluator. Therefore, to avoid the slow
+path of running code in the target (and potentially changing the program state)
+when it is not necessary, it is better for users to use either `v` or `expr`
+explicitly, and avoid `dwim-print` or `p`.
+
+On a target that cannot run code, such as a core file, `dwim-print` dispatches
+the whole expression to `frame variable` with DIL's full grammar.
 
 ### User options and flags to control using DIL
 

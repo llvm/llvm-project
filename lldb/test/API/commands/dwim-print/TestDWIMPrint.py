@@ -194,3 +194,46 @@ class TestCase(TestBase):
             self, "break here", lldb.SBFileSpec("main.cpp")
         )
         self._expect_cmd("dwim-print gGlobal", "expression")
+
+    @requireMinidumpSave
+    def test_postmortem_expressions(self):
+        """
+        Test that dwim-print evaluates an arithmetic expression via DIL
+        (full mode) once the target can no longer run code.
+        """
+        self.build()
+        target, process, thread, bkpt = lldbutil.run_to_name_breakpoint(self, "main")
+
+        # On a live process this goes through the full expression evaluator.
+        self._expect_cmd("dwim-print argc + 1", "expression")
+
+        minidump_path = self.getBuildArtifact("process.core")
+        self.runCmd(
+            "process save-core --plugin-name=minidump --style=stack " + minidump_path
+        )
+        self.dbg.DeleteTarget(target)
+
+        core_target = self.dbg.CreateTarget("")
+        core_process = core_target.LoadCore(minidump_path)
+        self.assertTrue(core_process.IsValid())
+        self.assertFalse(core_process.IsLiveDebugSession())
+
+        self.runCmd("settings set dwim-print-verbosity full")
+        self.expect(
+            "dwim-print argc + 1",
+            substrs=["note: ran `frame variable argc + 1`", "(int) 2"],
+        )
+
+        # `&`, `*` and `[]` resolve through DIL too.
+        self.expect(
+            "dwim-print &argc",
+            substrs=["note: ran `frame variable &argc`", "(int *) 0x"],
+        )
+        self.expect(
+            "dwim-print *&argc",
+            substrs=["note: ran `frame variable *&argc`", "(int) 1"],
+        )
+        self.expect(
+            "dwim-print (&argc)[0]",
+            substrs=["note: ran `frame variable (&argc)[0]`", "(int) 1"],
+        )
