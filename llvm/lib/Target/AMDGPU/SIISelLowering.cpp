@@ -528,6 +528,9 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::READSTEADYCOUNTER, MVT::i64, Legal);
   setOperationAction({ISD::TRAP, ISD::DEBUGTRAP}, MVT::Other, Custom);
 
+  if (Subtarget->hasDebuggingEnabledQuery())
+    setOperationAction(ISD::IS_DEBUGGING_ENABLED, MVT::i1, Custom);
+
   if (Subtarget->has16BitInsts()) {
     setOperationAction({ISD::FPOW, ISD::FPOWI}, MVT::f16, Promote);
     setOperationAction({ISD::FLOG, ISD::FEXP, ISD::FLOG10}, MVT::f16, Custom);
@@ -7822,6 +7825,8 @@ SDValue SITargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
     return LowerCONVERT_TO_ARBITRARY_FP(Op, DAG);
   case ISD::INTRINSIC_W_CHAIN:
     return LowerINTRINSIC_W_CHAIN(Op, DAG);
+  case ISD::IS_DEBUGGING_ENABLED:
+    return LowerIS_DEBUGGING_ENABLED(Op, DAG);
   case ISD::INTRINSIC_VOID:
     return LowerINTRINSIC_VOID(Op, DAG);
   case ISD::ADDRSPACECAST:
@@ -8746,6 +8751,23 @@ bool SITargetLowering::shouldUseLDSConstAddress(const GlobalValue *GV) const {
   return OS == Triple::AMDHSA || OS == Triple::AMDPAL;
 }
 
+SDValue SITargetLowering::LowerIS_DEBUGGING_ENABLED(SDValue Op,
+                                                    SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  SDValue GetReg = DAG.getNode(
+      ISD::INTRINSIC_W_CHAIN, DL, DAG.getVTList(MVT::i32, MVT::Other),
+      Op.getOperand(0),
+      DAG.getTargetConstant(Intrinsic::amdgcn_s_getreg, DL, MVT::i32),
+      DAG.getTargetConstant(
+          AMDGPU::Hwreg::getDebuggingEnabledHwregImm(*Subtarget), DL,
+          MVT::i32));
+  DAG.addNoMergeSiteInfo(GetReg.getNode(), true);
+
+  SDValue Enabled = DAG.getSetCC(DL, Op.getValueType(), GetReg,
+                                 DAG.getConstant(0, DL, MVT::i32), ISD::SETNE);
+  return DAG.getMergeValues({Enabled, GetReg.getValue(1)}, DL);
+}
+
 /// Fuses a debugging-state query from \p BRCOND into a single
 /// S_CBRANCH_CDBGSYS_OR_USER, which branches when debugging is enabled.
 /// Returns a null SDValue if the condition does not test such a query, or if
@@ -8773,8 +8795,7 @@ static SDValue lowerDebuggingEnabledBRCOND(SDValue BRCOND, SelectionDAG &DAG) {
     break;
   }
 
-  if (!Cond.hasOneUse() || Cond.getOpcode() != ISD::INTRINSIC_W_CHAIN ||
-      Cond.getConstantOperandVal(1) != Intrinsic::is_debugging_enabled)
+  if (!Cond.hasOneUse() || Cond.getOpcode() != ISD::IS_DEBUGGING_ENABLED)
     return SDValue();
 
   if (!BRCOND.getOperand(0).reachesChainWithoutSideEffects(Cond.getValue(1)))
@@ -8807,8 +8828,10 @@ static SDValue lowerDebuggingEnabledBRCOND(SDValue BRCOND, SelectionDAG &DAG) {
 /// This transforms the control flow intrinsics to get the branch destination as
 /// last parameter, also switches branch target with BR if the need arise
 SDValue SITargetLowering::LowerBRCOND(SDValue BRCOND, SelectionDAG &DAG) const {
-  if (SDValue V = lowerDebuggingEnabledBRCOND(BRCOND, DAG))
-    return V;
+  if (Subtarget->hasDebuggingEnabledQuery()) {
+    if (SDValue V = lowerDebuggingEnabledBRCOND(BRCOND, DAG))
+      return V;
+  }
 
   SDLoc DL(BRCOND);
 
@@ -12556,21 +12579,6 @@ SDValue SITargetLowering::LowerINTRINSIC_W_CHAIN(SDValue Op,
     // Address space filtering in the load_global/load_flat PatFrags selects
     // the correct GLOBAL vs FLAT instruction.
     return DAG.getLoad(VT, DL, Chain, Ptr, MII->getMemOperand());
-  }
-  case Intrinsic::is_debugging_enabled: {
-    SDValue GetReg = DAG.getNode(
-        ISD::INTRINSIC_W_CHAIN, DL, DAG.getVTList(MVT::i32, MVT::Other),
-        Op.getOperand(0),
-        DAG.getTargetConstant(Intrinsic::amdgcn_s_getreg, DL, MVT::i32),
-        DAG.getTargetConstant(
-            AMDGPU::Hwreg::getDebuggingEnabledHwregImm(*Subtarget), DL,
-            MVT::i32));
-    DAG.addNoMergeSiteInfo(GetReg.getNode(), true);
-
-    SDValue Enabled =
-        DAG.getSetCC(DL, Op.getValueType(), GetReg,
-                     DAG.getConstant(0, DL, MVT::i32), ISD::SETNE);
-    return DAG.getMergeValues({Enabled, GetReg.getValue(1)}, DL);
   }
   case Intrinsic::amdgcn_flat_load_monitor_b32:
   case Intrinsic::amdgcn_flat_load_monitor_b64:
