@@ -215,9 +215,10 @@ static bool checkVOPDRegConstraints(
   // Components which only map once src0 and src1 are commuted. The checks
   // below look at their operands as they will be after the commute.
   bool Commute[2] = {false, false};
-  if (!IsVOPD3 &&
-      ((TII.isVOP3(MIX) && !canMapVOP3PToVOPD(TII, MIX, Commute[VOPD::X])) ||
-       (TII.isVOP3(MIY) && !canMapVOP3PToVOPD(TII, MIY, Commute[VOPD::Y]))))
+  if (!IsVOPD3 && ((SIInstrFlags::isVOP3Like(MIX) &&
+                    !canMapVOP3PToVOPD(TII, MIX, Commute[VOPD::X])) ||
+                   (SIInstrFlags::isVOP3Like(MIY) &&
+                    !canMapVOP3PToVOPD(TII, MIY, Commute[VOPD::Y]))))
     return false;
   if (TII.isDPP(MIX) || TII.isDPP(MIY))
     return false;
