@@ -217,8 +217,8 @@ define void @loop_contains_store_i8_iv(ptr dereferenceable(40) noalias %array, p
 ; VF4IC2-NEXT:    [[TMP21:%.*]] = icmp ne i64 [[TMP19]], 4
 ; VF4IC2-NEXT:    [[TMP22:%.*]] = select i1 [[TMP21]], i64 [[TMP20]], i64 [[TMP18]]
 ; VF4IC2-NEXT:    [[TMP23:%.*]] = trunc i64 [[TMP22]] to i8
-; VF4IC2-NEXT:    [[TMP24:%.*]] = extractelement <4 x i8> [[VEC_IND]], i8 0
-; VF4IC2-NEXT:    [[TMP25:%.*]] = extractelement <4 x i8> [[STEP_ADD]], i8 -4
+; VF4IC2-NEXT:    [[TMP24:%.*]] = extractelement <4 x i8> [[VEC_IND]], i64 0
+; VF4IC2-NEXT:    [[TMP25:%.*]] = extractelement <4 x i8> [[STEP_ADD]], i64 -4
 ; VF4IC2-NEXT:    [[TMP26:%.*]] = select i1 false, i8 [[TMP25]], i8 [[TMP24]]
 ; VF4IC2-NEXT:    [[TMP27:%.*]] = add i8 [[TMP26]], [[TMP23]]
 ; VF4IC2-NEXT:    br label %[[SCALAR_PH]]
