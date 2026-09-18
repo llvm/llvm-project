@@ -709,10 +709,7 @@ define hidden amdgpu_kernel void @clmem_read(ptr addrspace(1)  %buffer) {
 ; GFX900-NEXT:    s_and_b64 vcc, exec, vcc
 ; GFX900-NEXT:    s_cbranch_vccz .LBB1_1
 ; GFX900-NEXT:  ; %bb.4: ; %while.end
-; GFX900-NEXT:    v_mov_b32_e32 v1, s35
-; GFX900-NEXT:    v_add_co_u32_e32 v0, vcc, s34, v6
-; GFX900-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX900-NEXT:    global_store_dwordx2 v[0:1], v[4:5], off
+; GFX900-NEXT:    global_store_dwordx2 v6, v[4:5], s[34:35]
 ; GFX900-NEXT:    s_endpgm
 ;
 ; GFX10-LABEL: clmem_read:
@@ -822,9 +819,7 @@ define hidden amdgpu_kernel void @clmem_read(ptr addrspace(1)  %buffer) {
 ; GFX10-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
 ; GFX10-NEXT:    s_cbranch_vccz .LBB1_1
 ; GFX10-NEXT:  ; %bb.4: ; %while.end
-; GFX10-NEXT:    v_add_co_u32 v0, s0, s34, v6
-; GFX10-NEXT:    v_add_co_ci_u32_e64 v1, s0, s35, 0, s0
-; GFX10-NEXT:    global_store_dwordx2 v[0:1], v[4:5], off
+; GFX10-NEXT:    global_store_dwordx2 v6, v[4:5], s[34:35]
 ; GFX10-NEXT:    s_endpgm
 ;
 ; GFX90A-LABEL: clmem_read:
@@ -931,10 +926,7 @@ define hidden amdgpu_kernel void @clmem_read(ptr addrspace(1)  %buffer) {
 ; GFX90A-NEXT:    s_and_b64 vcc, exec, vcc
 ; GFX90A-NEXT:    s_cbranch_vccz .LBB1_1
 ; GFX90A-NEXT:  ; %bb.4: ; %while.end
-; GFX90A-NEXT:    v_mov_b32_e32 v1, s35
-; GFX90A-NEXT:    v_add_co_u32_e32 v0, vcc, s34, v6
-; GFX90A-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX90A-NEXT:    global_store_dwordx2 v[0:1], v[4:5], off
+; GFX90A-NEXT:    global_store_dwordx2 v6, v[4:5], s[34:35]
 ; GFX90A-NEXT:    s_endpgm
 ;
 ; GFX11-LABEL: clmem_read:
@@ -1046,9 +1038,7 @@ define hidden amdgpu_kernel void @clmem_read(ptr addrspace(1)  %buffer) {
 ; GFX11-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
 ; GFX11-NEXT:    s_cbranch_vccz .LBB1_1
 ; GFX11-NEXT:  ; %bb.4: ; %while.end
-; GFX11-NEXT:    v_add_co_u32 v0, s0, s34, v6
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, s35, 0, s0
-; GFX11-NEXT:    global_store_b64 v[0:1], v[4:5], off
+; GFX11-NEXT:    global_store_b64 v6, v[4:5], s[34:35]
 ; GFX11-NEXT:    s_endpgm
 ;
 ; GFX942-FLATSCR-LABEL: clmem_read:
@@ -1066,13 +1056,12 @@ define hidden amdgpu_kernel void @clmem_read(ptr addrspace(1)  %buffer) {
 ; GFX942-FLATSCR-NEXT:    s_swappc_b64 s[30:31], s[0:1]
 ; GFX942-FLATSCR-NEXT:    v_and_b32_e32 v1, 0xff, v0
 ; GFX942-FLATSCR-NEXT:    v_lshlrev_b32_e32 v0, 17, v0
-; GFX942-FLATSCR-NEXT:    v_and_b32_e32 v40, 0xfe000000, v0
-; GFX942-FLATSCR-NEXT:    v_lshl_or_b32 v0, v1, 3, v40
-; GFX942-FLATSCR-NEXT:    v_mov_b32_e32 v1, v41
-; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[0:1], s[34:35], 0, v[0:1]
+; GFX942-FLATSCR-NEXT:    v_and_b32_e32 v6, 0xfe000000, v0
+; GFX942-FLATSCR-NEXT:    v_lshl_or_b32 v40, v1, 3, v6
+; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[0:1], s[34:35], 0, v[40:41]
 ; GFX942-FLATSCR-NEXT:    s_mov_b64 s[0:1], 0x2800
 ; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[0:1], v[0:1], 0, s[0:1]
-; GFX942-FLATSCR-NEXT:    v_mov_b32_e32 v6, 0x7f
+; GFX942-FLATSCR-NEXT:    v_mov_b32_e32 v7, 0x7f
 ; GFX942-FLATSCR-NEXT:    v_mov_b64_e32 v[2:3], 0
 ; GFX942-FLATSCR-NEXT:    s_mov_b64 s[0:1], 0x10000
 ; GFX942-FLATSCR-NEXT:  .LBB1_1: ; %for.cond.preheader
@@ -1105,9 +1094,9 @@ define hidden amdgpu_kernel void @clmem_read(ptr addrspace(1)  %buffer) {
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(3)
 ; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[2:3], v[22:23], 0, v[2:3]
 ; GFX942-FLATSCR-NEXT:    v_addc_co_u32_e32 v9, vcc, 0, v5, vcc
-; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[20:21], v[20:21], off offset:2048
-; GFX942-FLATSCR-NEXT:    s_nop 0
-; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[28:29], v[8:9], off
+; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[28:29], v[20:21], off offset:2048
+; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[30:31], v[8:9], off
+; GFX942-FLATSCR-NEXT:    ; kill: killed $vgpr20 killed $vgpr21
 ; GFX942-FLATSCR-NEXT:    s_nop 0
 ; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[8:9], v[8:9], off offset:2048
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(5)
@@ -1122,20 +1111,19 @@ define hidden amdgpu_kernel void @clmem_read(ptr addrspace(1)  %buffer) {
 ; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[2:3], v[18:19], 0, v[2:3]
 ; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[4:5], v[4:5], 0, s[0:1]
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(2)
-; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[2:3], v[20:21], 0, v[2:3]
-; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(1)
 ; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[2:3], v[28:29], 0, v[2:3]
+; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(1)
+; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[2:3], v[30:31], 0, v[2:3]
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[2:3], v[8:9], 0, v[2:3]
 ; GFX942-FLATSCR-NEXT:    s_cbranch_scc1 .LBB1_2
 ; GFX942-FLATSCR-NEXT:  ; %bb.3: ; %while.cond.loopexit
 ; GFX942-FLATSCR-NEXT:    ; in Loop: Header=BB1_1 Depth=1
-; GFX942-FLATSCR-NEXT:    v_subrev_co_u32_e32 v6, vcc, 1, v6
+; GFX942-FLATSCR-NEXT:    v_subrev_co_u32_e32 v7, vcc, 1, v7
 ; GFX942-FLATSCR-NEXT:    s_and_b64 vcc, exec, vcc
 ; GFX942-FLATSCR-NEXT:    s_cbranch_vccz .LBB1_1
 ; GFX942-FLATSCR-NEXT:  ; %bb.4: ; %while.end
-; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[0:1], s[34:35], 0, v[40:41]
-; GFX942-FLATSCR-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
+; GFX942-FLATSCR-NEXT:    global_store_dwordx2 v6, v[2:3], s[34:35]
 ; GFX942-FLATSCR-NEXT:    s_endpgm
 ;
 ; GFX12-FLATSCR-LABEL: clmem_read:
@@ -1254,10 +1242,7 @@ define hidden amdgpu_kernel void @clmem_read(ptr addrspace(1)  %buffer) {
 ; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-FLATSCR-NEXT:    s_cbranch_vccz .LBB1_1
 ; GFX12-FLATSCR-NEXT:  ; %bb.4: ; %while.end
-; GFX12-FLATSCR-NEXT:    v_add_co_u32 v0, s0, s34, v6
-; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_va_sdst(0)
-; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v1, null, s35, 0, s0
-; GFX12-FLATSCR-NEXT:    global_store_b64 v[0:1], v[4:5], off
+; GFX12-FLATSCR-NEXT:    global_store_b64 v6, v[4:5], s[34:35]
 ; GFX12-FLATSCR-NEXT:    s_endpgm
 entry:
   %call = tail call i64 @_Z13get_global_idj(i32 0)
