@@ -33,7 +33,7 @@ define amdgpu_kernel void @variable_shift(ptr addrspace(1) %p, i32 %n) {
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-SDAG-NEXT:    v_lshlrev_b64_e32 v[0:1], s3, v[0:1]
 ; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, s0, v0
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, s1, v1, vcc_lo
 ; GFX12-SDAG-NEXT:    global_store_b32 v[0:1], v2, off
 ; GFX12-SDAG-NEXT:    s_endpgm
@@ -82,7 +82,7 @@ define amdgpu_kernel void @variable_shift(ptr addrspace(1) %p, i32 %n) {
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_lshlrev_b64_e32 v[0:1], s3, v[0:1]
 ; GFX12-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v2, v0
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX12-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v3, v1, vcc_lo
 ; GFX12-GISEL-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX12-GISEL-NEXT:    global_store_b32 v[0:1], v2, off
@@ -154,7 +154,7 @@ define amdgpu_kernel void @sext_across_block(ptr addrspace(1) %p, ptr addrspace(
 ; GFX12-SDAG-NEXT:  ; %bb.1: ; %then
 ; GFX12-SDAG-NEXT:    v_lshlrev_b64_e32 v[0:1], 2, v[0:1]
 ; GFX12-SDAG-NEXT:    v_mov_b32_e32 v2, s6
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, s0, v0
 ; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, s1, v1, vcc_lo
 ; GFX12-SDAG-NEXT:    global_store_b32 v[0:1], v2, off
@@ -227,7 +227,7 @@ define amdgpu_kernel void @sext_across_block(ptr addrspace(1) %p, ptr addrspace(
 ; GFX12-GISEL-NEXT:  ; %bb.1: ; %then
 ; GFX12-GISEL-NEXT:    v_lshlrev_b64_e32 v[0:1], 2, v[0:1]
 ; GFX12-GISEL-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v2, s0
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX12-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v2, v0
 ; GFX12-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v3, v1, vcc_lo
 ; GFX12-GISEL-NEXT:    v_mov_b32_e32 v2, s6
@@ -317,7 +317,6 @@ define amdgpu_kernel void @negative_wide_offset_across_block(ptr addrspace(1) %p
 ; GFX12-SDAG-NEXT:    s_cbranch_scc1 .LBB2_2
 ; GFX12-SDAG-NEXT:  ; %bb.1: ; %then
 ; GFX12-SDAG-NEXT:    v_add_co_u32 v0, vcc_lo, s0, v0
-; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-SDAG-NEXT:    v_add_co_ci_u32_e64 v1, null, s1, v1, vcc_lo
 ; GFX12-SDAG-NEXT:    v_mov_b32_e32 v2, s6
 ; GFX12-SDAG-NEXT:    global_store_b32 v[0:1], v2, off
@@ -395,7 +394,7 @@ define amdgpu_kernel void @negative_wide_offset_across_block(ptr addrspace(1) %p
 ; GFX12-GISEL-NEXT:    s_cbranch_scc1 .LBB2_2
 ; GFX12-GISEL-NEXT:  ; %bb.1: ; %then
 ; GFX12-GISEL-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v2, s0
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX12-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v2, v0
 ; GFX12-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v3, v1, vcc_lo
 ; GFX12-GISEL-NEXT:    v_mov_b32_e32 v2, s6
@@ -428,7 +427,7 @@ define amdgpu_kernel void @negative_wide_offset_across_block(ptr addrspace(1) %p
 ; GFX1250-GISEL-NEXT:    s_cbranch_scc1 .LBB2_2
 ; GFX1250-GISEL-NEXT:  ; %bb.1: ; %then
 ; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
-; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1250-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v2, v0
 ; GFX1250-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v3, v1, vcc_lo
 ; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v2, s6
@@ -438,7 +437,7 @@ define amdgpu_kernel void @negative_wide_offset_across_block(ptr addrspace(1) %p
 entry:
   %id = call i32 @llvm.amdgcn.workitem.id.x()
   %ze = zext i32 %id to i64
-  %z = mul i64 %w, %zee
+  %z = mul i64 %w, %ze
   store i64 %z, ptr addrspace(1) %q
   %c = icmp sgt i32 %n, 0
   br i1 %c, label %then, label %exit

@@ -312,12 +312,11 @@ define amdgpu_kernel void @negative_wide_offset_across_block(ptr addrspace(4) %p
 ; GFX9-SDAG-NEXT:    s_load_dwordx8 s[0:7], s[8:9], 0x0
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX9-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-SDAG-NEXT:    v_cmp_gt_u64_e64 s[8:9], s[2:3], 15
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX9-SDAG-NEXT:    v_mov_b32_e32 v2, s3
-; GFX9-SDAG-NEXT:    s_and_b64 vcc, exec, s[8:9]
+; GFX9-SDAG-NEXT:    s_lshr_b64 s[8:9], s[2:3], 4
 ; GFX9-SDAG-NEXT:    global_store_dwordx2 v0, v[1:2], s[4:5]
-; GFX9-SDAG-NEXT:    s_cbranch_vccnz .LBB3_2
+; GFX9-SDAG-NEXT:    s_cbranch_scc1 .LBB3_2
 ; GFX9-SDAG-NEXT:  ; %bb.1: ; %load
 ; GFX9-SDAG-NEXT:    s_add_u32 s0, s0, s2
 ; GFX9-SDAG-NEXT:    s_addc_u32 s1, s1, s3
@@ -337,11 +336,10 @@ define amdgpu_kernel void @negative_wide_offset_across_block(ptr addrspace(4) %p
 ; GFX1250-SDAG-NEXT:    s_load_b256 s[8:15], s[4:5], 0x0 nv
 ; GFX1250-SDAG-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-SDAG-NEXT:    v_cmp_gt_u64_e64 s0, s[10:11], 15
 ; GFX1250-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
-; GFX1250-SDAG-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
+; GFX1250-SDAG-NEXT:    s_lshr_b64 s[0:1], s[10:11], 4
 ; GFX1250-SDAG-NEXT:    global_store_b64 v0, v[2:3], s[12:13]
-; GFX1250-SDAG-NEXT:    s_cbranch_vccnz .LBB3_2
+; GFX1250-SDAG-NEXT:    s_cbranch_scc1 .LBB3_2
 ; GFX1250-SDAG-NEXT:  ; %bb.1: ; %load
 ; GFX1250-SDAG-NEXT:    s_add_nc_u64 s[0:1], s[8:9], s[10:11]
 ; GFX1250-SDAG-NEXT:    s_load_b32 s0, s[0:1], 0x0 nv
@@ -382,8 +380,8 @@ define amdgpu_kernel void @negative_wide_offset_across_block(ptr addrspace(4) %p
 ; GFX1250-GISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    v_cmp_ge_u64_e64 s0, s[10:11], 16
-; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
 ; GFX1250-GISEL-NEXT:    s_cmp_lg_u32 s0, 0
+; GFX1250-GISEL-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
 ; GFX1250-GISEL-NEXT:    global_store_b64 v0, v[2:3], s[12:13]
 ; GFX1250-GISEL-NEXT:    s_cbranch_scc1 .LBB3_2
 ; GFX1250-GISEL-NEXT:  ; %bb.1: ; %load
