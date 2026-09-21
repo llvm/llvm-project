@@ -291,9 +291,8 @@ Value *SCEVExpander::InsertBinop(Instruction::BinaryOps Opcode, Value *LHS,
           if (I->hasNoUnsignedWrap() != any(Flags & SCEV::FlagNUW))
             return true;
         }
-        // Conservatively, do not use any instruction which has any of exact
-        // flags installed.
-        if (isa<PossiblyExactOperator>(I) && I->isExact())
+        if (isa<PossiblyExactOperator>(I) &&
+            I->isExact() != any(Flags & SCEV::FlagExact))
           return true;
         return false;
       };
@@ -324,6 +323,7 @@ Value *SCEVExpander::InsertBinop(Instruction::BinaryOps Opcode, Value *LHS,
   Builder.SetCurrentDebugLocation(Loc);
   bool IsNUW = any(Flags & SCEV::FlagNUW);
   bool IsNSW = any(Flags & SCEV::FlagNSW);
+  bool IsExact = any(Flags & SCEV::FlagExact);
   // Don't use folder when expanding post-inc rewrites in LSRMode to preserve
   // the rewrites.
   if (LSRMode && !PostIncLoops.empty() &&
@@ -335,11 +335,17 @@ Value *SCEVExpander::InsertBinop(Instruction::BinaryOps Opcode, Value *LHS,
       BO->setHasNoUnsignedWrap();
     if (IsNSW)
       BO->setHasNoSignedWrap();
+    if (IsExact) {
+      assert(!IsNUW && !IsNSW && "Unexpected nuw/nsw found");
+      BO->setIsExact();
+    }
     return Builder.Insert(BO);
   }
   // The folder may thread the operation over an LCSSA phi and return a value
   // defined inside another loop, so restore LCSSA form for the result.
-  Value *V = Builder.CreateNoWrapBinOp(Opcode, LHS, RHS, IsNUW, IsNSW);
+  Value *V = IsExact
+                 ? Builder.CreateExactBinOp(Opcode, LHS, RHS, IsExact)
+                 : Builder.CreateNoWrapBinOp(Opcode, LHS, RHS, IsNUW, IsNSW);
   return fixupLCSSAFormFor(V);
 }
 
@@ -719,7 +725,7 @@ Value *SCEVExpander::visitUDivExpr(SCEVUseT<const SCEVUDivExpr *> S) {
   }
 
   Value *RHS = expandDivisor(S->getRHS());
-  return InsertBinop(Instruction::UDiv, LHS, RHS, SCEV::FlagNone,
+  return InsertBinop(Instruction::UDiv, LHS, RHS, S.getExactFlag(),
                      /*IsSafeToHoist*/ SE.isKnownNonZero(S->getRHS()));
 }
 
