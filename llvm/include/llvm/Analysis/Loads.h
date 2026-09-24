@@ -299,6 +299,11 @@ public:
   /// This can't be used to compare known canonical index values with runtime
   /// values of the index, use `buildCanonicalIndex` for that.
   Value *getIndex() const { return Expr.Index; }
+
+  /// Returns the global variable the load is indexing.
+  GlobalVariable *getGlobal() const {
+    return cast<GlobalVariable>(Expr.BasePtr);
+  }
 };
 }
 
