@@ -210,6 +210,16 @@ static cl::opt<unsigned> MaxJumpThreadingLiveBlocks(
     cl::desc("Limit number of blocks a define in a threaded block is allowed "
              "to be live in"));
 
+static cl::opt<unsigned> MaxConstTableSwitchElts(
+    "max-const-table-switch-elts", cl::Hidden, cl::init(32),
+    cl::desc("Limit number of const table elements to consider when folding a "
+             "switch on a load from the table into the table"));
+
+static cl::opt<unsigned> MaxLookupTablesPerConstTableSwitch(
+    "max-lookup-tables-per-const-table-switch", cl::Hidden, cl::init(3),
+    cl::desc("Limit number of lookup tables introduced per const table lookup "
+             "switch"));
+
 extern cl::opt<bool> ProfcheckDisableMetadataFixes;
 
 } // end namespace llvm
@@ -223,6 +233,8 @@ STATISTIC(
     NumLookupTablesHoles,
     "Number of switch instructions turned into lookup tables (holes checked)");
 STATISTIC(NumTableCmpReuses, "Number of reused switch table lookup compares");
+STATISTIC(NumSwitchOnConstTableLoad,
+          "Number of switches on a constant table load folded into the table");
 STATISTIC(NumFoldValueComparisonIntoPredecessors,
           "Number of value comparisons folded into predecessor basic blocks");
 STATISTIC(NumFoldBranchToCommonDest,
@@ -7129,6 +7141,8 @@ public:
   /// Return true if a suitable switch replacement was found.
   bool isValid() const { return Kind != InvalidKind; }
 
+  const Constant *getLookupTableInitializer() { return Initializer; }
+
 private:
   // Depending on the switch, there are different alternatives.
   enum {
@@ -7650,6 +7664,139 @@ static void reuseTableCompare(
     CmpInst->replaceAllUsesWith(InvertedTableCmp);
     ++NumTableCmpReuses;
   }
+}
+
+static bool isOnlyUsedByLoad(const Value *V, const LoadInst *LI) {
+  return all_of(V->users(), [&](const User *U) {
+    return U == LI || (isa<GEPOperator>(U) && isOnlyUsedByLoad(U, LI));
+  });
+}
+
+/// If the switch is on a load from a const global and the switch branches only
+/// update PHIs in a common destination block with constants, introduce globals
+/// with the constants passed to the PHIs as the values, and convert the PHIs at
+/// the destination to reads from the new globals. For example:
+///
+///   @T = constant [4 x i8] [i8 0, i8 1, i8 2, i8 9]
+///
+///     %p = getelementptr inbounds i8, ptr @T, i64 %i
+///     %v = load i8, ptr %p
+///     switch i8 %v, label %d [ i8 0, label %a
+///                              i8 1, label %b
+///                              i8 2, label %c ]
+///     ...
+///   exit:
+///     %r = phi i8 [ 10, %a ], [ 20, %b ], [ 70, %c ], [ 0, %d ]
+///
+/// becomes:
+///
+///   @switch.table = constant [4 x i8] [i8 10, i8 20, i8 70, i8 0]
+///
+///     %p = getelementptr inbounds i8, ptr @switch.table, i64 %i
+///     %r = load i8, ptr %p
+///
+/// See `SimplifyCFG/switch-to-table-N.ll` tests for more examples.
+static bool foldSwitchOnConstTableLoad(SwitchInst *SI, IRBuilder<> &Builder,
+                                       DomTreeUpdater *DTU,
+                                       const DataLayout &DL,
+                                       const TargetTransformInfo &TTI) {
+  auto *LI = dyn_cast<LoadInst>(SI->getCondition());
+  if (!LI)
+    return false;
+
+  std::optional<ConstGlobalLoad> GlobalLoad = ConstGlobalLoad::fromLoadInst(LI);
+  if (!GlobalLoad)
+    return false;
+
+  const uint64_t NumElts = GlobalLoad->getElementCount();
+  if (NumElts == 0 || NumElts > MaxConstTableSwitchElts)
+    return false;
+
+  IntegerType *IndexTy = cast<IntegerType>(GlobalLoad->getIndex()->getType());
+  BasicBlock *CommonDest = nullptr;
+  // For each PHI at the destination block (`CommonDest`) of the `switch`, the
+  // PHI's value for each index of the global.
+  SmallMapVector<PHINode *,
+                 SmallVector<std::pair<ConstantInt *, Constant *>, 32>, 4>
+      ResultLists;
+  for (uint64_t I = 0; I < NumElts; ++I) {
+    auto *Elt = dyn_cast_or_null<ConstantInt>(GlobalLoad->getElementAt(I));
+    SmallVector<std::pair<PHINode *, Constant *>, 4> Results;
+    if (!Elt ||
+        !getCaseResults(SI, Elt, SI->findCaseValue(Elt)->getCaseSuccessor(),
+                        &CommonDest, Results, DL))
+      return false;
+    for (auto [PHI, Result] : Results)
+      ResultLists[PHI].emplace_back(ConstantInt::get(IndexTy, I), Result);
+  }
+
+  // Create replacements for the PHIs at the destination.
+  Function *Fn = SI->getFunction();
+  SmallVector<std::pair<PHINode *, SwitchReplacement>, 4> Replacements;
+  unsigned NumLookupTables = 0;
+  uint64_t AddedBytes = 0;
+  for (auto &[PHI, Values] : ResultLists) {
+    SwitchReplacement R(*Fn->getParent(), NumElts, ConstantInt::get(IndexTy, 0),
+                        Values, /*DefaultValue=*/nullptr, DL, TTI,
+                        Fn->getName());
+    if (!R.isValid())
+      return false;
+    if (R.isLookupTable()) {
+      ++NumLookupTables;
+      AddedBytes +=
+          DL.getTypeAllocSize(R.getLookupTableInitializer()->getType())
+              .getFixedValue();
+    }
+    Replacements.emplace_back(PHI, R);
+  }
+
+  // Limit the lookup tables introduced per switch.
+  if (NumLookupTables > MaxLookupTablesPerConstTableSwitch)
+    return false;
+
+  // In this pass we only create a new lookup table when the function
+  // already uses one, so the checks below don't make too much sense. We
+  // still keep them to be in sync with the other lookup table generation
+  // code here, in `simplifySwitchLookup`.
+  if (NumLookupTables &&
+      (!TTI.shouldBuildLookupTables() ||
+       Fn->getFnAttribute("no-jump-tables").getValueAsBool())) {
+    return false;
+  }
+
+  // When optimizing for size make sure we don't introduce more global data than
+  // we remove.
+  if (Fn->hasOptSize() && AddedBytes) {
+    GlobalVariable *GV = GlobalLoad->getGlobal();
+    if (!GV->hasLocalLinkage() || !LI->hasOneUser() ||
+        !isOnlyUsedByLoad(GV, LI) ||
+        AddedBytes > DL.getTypeAllocSize(GV->getValueType()).getFixedValue())
+      return false;
+  }
+
+  // Replace the switch with a branch to `CommonDest`, reading the PHI values
+  // from the new globals.
+  BasicBlock *BB = SI->getParent();
+  std::vector<DominatorTree::UpdateType> Updates;
+  SmallPtrSet<BasicBlock *, 8> RemovedSuccessors;
+  for (BasicBlock *Succ : successors(SI)) {
+    Succ->removePredecessor(BB, /*KeepOneInputPHIs=*/true);
+    if (DTU && RemovedSuccessors.insert(Succ).second)
+      Updates.push_back({DominatorTree::Delete, BB, Succ});
+  }
+  Builder.SetInsertPoint(SI);
+  Value *Index = GlobalLoad->buildCanonicalIndex(Builder);
+  for (auto &[PHI, R] : Replacements)
+    PHI->addIncoming(R.replaceSwitch(Index, Builder, DL, Fn), BB);
+  Builder.CreateBr(CommonDest);
+  SI->eraseFromParent();
+  if (DTU) {
+    Updates.push_back({DominatorTree::Insert, BB, CommonDest});
+    DTU->applyUpdates(Updates);
+  }
+
+  ++NumSwitchOnConstTableLoad;
+  return true;
 }
 
 /// If the switch is only used to initialize one or more phi nodes in a common
@@ -8730,6 +8877,9 @@ bool SimplifyCFGOpt::simplifySwitch(SwitchInst *SI, IRBuilder<> &Builder) {
     return requestResimplify();
 
   if (Options.ForwardSwitchCondToPhi && forwardSwitchConditionToPHI(SI))
+    return requestResimplify();
+
+  if (foldSwitchOnConstTableLoad(SI, Builder, DTU, DL, TTI))
     return requestResimplify();
 
   // The conversion of switches to arithmetic or lookup table is disabled in
