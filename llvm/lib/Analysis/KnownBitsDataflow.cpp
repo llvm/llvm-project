@@ -10,6 +10,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/Function.h"
+#include "llvm/InitializePasses.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -119,3 +120,35 @@ LLVM_DUMP_METHOD void KnownBitsDataflow::dump(const Function &F) const {
   print(F, dbgs());
 }
 #endif
+
+bool KnownBitsDataflow::invalidate(Function &, const PreservedAnalyses &PA,
+                                   FunctionAnalysisManager::Invalidator &) {
+  auto PAC = PA.getChecker<KnownBitsDataflowAnalysis>();
+  return !PAC.preserved();
+}
+
+AnalysisKey KnownBitsDataflowAnalysis::Key;
+
+KnownBitsDataflow KnownBitsDataflowAnalysis::run(Function &F,
+                                                 FunctionAnalysisManager &) {
+  return {};
+}
+
+// Legacy PM wrapper pass.
+char KnownBitsDataflowAnalysisWrapperPass::ID = 0;
+
+KnownBitsDataflowAnalysisWrapperPass::KnownBitsDataflowAnalysisWrapperPass()
+    : FunctionPass(ID) {}
+
+void KnownBitsDataflowAnalysisWrapperPass::getAnalysisUsage(
+    AnalysisUsage &AU) const {
+  AU.setPreservesAll();
+}
+
+bool KnownBitsDataflowAnalysisWrapperPass::runOnFunction(Function &F) {
+  Result.reset(new KnownBitsDataflow());
+  return false;
+}
+
+INITIALIZE_PASS(KnownBitsDataflowAnalysisWrapperPass, "known-bits-dataflow",
+                "KnownBits Dataflow", false, true)

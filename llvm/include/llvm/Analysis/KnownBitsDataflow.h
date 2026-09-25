@@ -19,10 +19,13 @@
 #include "llvm/ADT/GraphTraits.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Analysis/Passes.h"
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Instruction.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/IR/Value.h"
 #include "llvm/IR/ValueHandle.h"
+#include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/KnownBits.h"
@@ -216,6 +219,30 @@ public:
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   LLVM_DUMP_METHOD void dump(const Function &F) const;
 #endif
+
+  bool invalidate(Function &, const PreservedAnalyses &PA,
+                  FunctionAnalysisManager::Invalidator &);
+};
+
+class KnownBitsDataflowAnalysis
+    : public AnalysisInfoMixin<KnownBitsDataflowAnalysis> {
+public:
+  static AnalysisKey Key;
+  using Result = KnownBitsDataflow;
+  KnownBitsDataflow run(Function &F, FunctionAnalysisManager &);
+};
+
+/// Legacy PM wrapper pass.
+class KnownBitsDataflowAnalysisWrapperPass : public FunctionPass {
+  std::unique_ptr<KnownBitsDataflow> Result;
+
+public:
+  static char ID;
+
+  KnownBitsDataflowAnalysisWrapperPass();
+  KnownBitsDataflow &getResult() { return *Result; }
+  void getAnalysisUsage(AnalysisUsage &AU) const override;
+  bool runOnFunction(Function &F) override;
 };
 } // end namespace llvm
 
