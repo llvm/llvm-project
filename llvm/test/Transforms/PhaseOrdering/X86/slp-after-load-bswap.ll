@@ -9,9 +9,20 @@ target triple = "x86_64-unknown-linux-gnu"
 define void @rgba_to_argb(ptr %src, ptr %dst) {
 ; CHECK-LABEL: define void @rgba_to_argb(
 ; CHECK-SAME: ptr nofree readonly captures(none) [[SRC:%.*]], ptr nofree writeonly captures(none) initializes((0, 4)) [[DST:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[SRC]], align 1
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i8> [[TMP1]], <4 x i8> poison, <4 x i32> <i32 2, i32 1, i32 0, i32 3>
-; CHECK-NEXT:    store <4 x i8> [[TMP2]], ptr [[DST]], align 4
+; CHECK-NEXT:    [[B2P:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 2
+; CHECK-NEXT:    [[B3P:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 3
+; CHECK-NEXT:    [[B0:%.*]] = load i16, ptr [[SRC]], align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = tail call i16 @llvm.bswap.i16(i16 [[B0]])
+; CHECK-NEXT:    [[TMP2:%.*]] = zext i16 [[TMP1]] to i32
+; CHECK-NEXT:    [[TMP3:%.*]] = shl nuw nsw i32 [[TMP2]], 8
+; CHECK-NEXT:    [[B2:%.*]] = load i8, ptr [[B2P]], align 1
+; CHECK-NEXT:    [[B3:%.*]] = load i8, ptr [[B3P]], align 1
+; CHECK-NEXT:    [[Z2:%.*]] = zext i8 [[B2]] to i32
+; CHECK-NEXT:    [[Z3:%.*]] = zext i8 [[B3]] to i32
+; CHECK-NEXT:    [[S3:%.*]] = shl nuw i32 [[Z3]], 24
+; CHECK-NEXT:    [[O2:%.*]] = or disjoint i32 [[TMP3]], [[Z2]]
+; CHECK-NEXT:    [[O3:%.*]] = or disjoint i32 [[O2]], [[S3]]
+; CHECK-NEXT:    store i32 [[O3]], ptr [[DST]], align 4
 ; CHECK-NEXT:    ret void
 ;
   %b1p = getelementptr inbounds i8, ptr %src, i64 1
@@ -42,9 +53,15 @@ define void @bytes_8_perm(ptr noalias %s, ptr noalias %d) {
 ; CHECK-LABEL: define void @bytes_8_perm(
 ; CHECK-SAME: ptr noalias nofree readonly captures(none) [[S:%.*]], ptr noalias nofree writeonly captures(none) initializes((0, 8)) [[D:%.*]]) local_unnamed_addr #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i8>, ptr [[S]], align 1
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <8 x i8> [[TMP0]], <8 x i8> poison, <8 x i32> <i32 3, i32 2, i32 1, i32 0, i32 5, i32 4, i32 7, i32 6>
-; CHECK-NEXT:    store <8 x i8> [[TMP1]], ptr [[D]], align 8
+; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[S]], align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = tail call i32 @llvm.bswap.i32(i32 [[TMP0]])
+; CHECK-NEXT:    [[TMP2:%.*]] = zext i32 [[TMP1]] to i64
+; CHECK-NEXT:    [[ARRAYIDX16:%.*]] = getelementptr inbounds nuw i8, ptr [[S]], i64 4
+; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x i8>, ptr [[ARRAYIDX16]], align 1
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i8> [[TMP3]], <4 x i8> <i8 0, i8 poison, i8 poison, i8 poison>, <8 x i32> <i32 4, i32 4, i32 4, i32 4, i32 1, i32 0, i32 3, i32 2>
+; CHECK-NEXT:    [[TMP5:%.*]] = bitcast <8 x i8> [[TMP4]] to i64
+; CHECK-NEXT:    [[OP_RDX:%.*]] = or disjoint i64 [[TMP5]], [[TMP2]]
+; CHECK-NEXT:    store i64 [[OP_RDX]], ptr [[D]], align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:
