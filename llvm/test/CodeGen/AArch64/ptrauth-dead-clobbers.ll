@@ -99,5 +99,56 @@ define ptr @load_got() {
   ret ptr @g
 }
 
+@var_local = dso_local global i32 0
+@var_got = external global i32
+
+define ptr @movaddrpac() {
+  ; CHECK-LABEL: name: movaddrpac
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   MOVaddrPAC @var_local, 0, $xzr, 42, implicit-def $x16, implicit-def dead $x17
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr64 = COPY $x16
+  ; CHECK-NEXT:   $x0 = COPY [[COPY]]
+  ; CHECK-NEXT:   RET_ReallyLR implicit $x0
+  ret ptr ptrauth (ptr @var_local, i32 0, i64 42)
+}
+
+define ptr @loadgotpac() {
+  ; CHECK-LABEL: name: loadgotpac
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   LOADgotPAC @var_got, 0, $xzr, 42, implicit-def $x16, implicit-def dead $x17, implicit-def dead $nzcv
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr64 = COPY $x16
+  ; CHECK-NEXT:   $x0 = COPY [[COPY]]
+  ; CHECK-NEXT:   RET_ReallyLR implicit $x0
+  ret ptr ptrauth (ptr @var_got, i32 0, i64 42)
+}
+
+define void @indirect_goto(ptr %p) "ptrauth-indirect-gotos" {
+  ; CHECK-LABEL: name: indirect_goto
+  ; CHECK: bb.1.entry:
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT:   liveins: $x0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr64noip = COPY $x0
+  ; CHECK-NEXT:   BRA [[COPY]], 0, 20024, $xzr, implicit-def dead $x17
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2.lbl (ir-block-address-taken %ir-block.lbl):
+  ; CHECK-NEXT:   RET_ReallyLR
+entry:
+  indirectbr ptr %p, [label %lbl]
+
+lbl:
+  ret void
+}
+
+define ptr @blockaddress_movaddrpac() {
+  ; CHECK-LABEL: name: blockaddress_movaddrpac
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   MOVaddrPAC blockaddress(@indirect_goto, %ir-block.lbl), 0, $xzr, 20024, implicit-def $x16, implicit-def dead $x17
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr64 = COPY $x16
+  ; CHECK-NEXT:   $x0 = COPY [[COPY]]
+  ; CHECK-NEXT:   RET_ReallyLR implicit $x0
+  ret ptr blockaddress(@indirect_goto, %lbl)
+}
+
 !llvm.module.flags = !{!0}
 !0 = !{i32 8, !"ptrauth-elf-got", i32 1}
