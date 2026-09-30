@@ -4939,8 +4939,8 @@ void Sema::MergeVarDecl(VarDecl *New, LookupResult &Previous) {
     return New->setInvalidDecl();
   }
 
-  if (New->isInline() && !Old->getMostRecentDecl()->isInline()) {
-    if (VarDecl *Def = Old->getDefinition()) {
+  if (New->isInline()) {
+    if (VarDecl *Def = Old->getDefinition(); Def && !Def->isInline()) {
       // C++1z [dcl.fcn.spec]p4:
       //   If the definition of a variable appears in a translation unit before
       //   its first declaration as inline, the program is ill-formed.
