@@ -166,7 +166,14 @@ Type *VPValue::getScalarType() const {
 }
 
 Type *VPValue::getWideType(ElementCount VF) const {
-  return toVectorizedTy(getScalarType(), VF);
+  return toVectorizedTy(getScalarType(), getWideningVF(VF));
+}
+
+ElementCount VPValue::getWideningVF(ElementCount VF) const {
+  if (const auto *RV = dyn_cast<VPRecipeValue>(this))
+    if (auto *VecTy = dyn_cast_if_present<VectorType>(RV->getResultType()))
+      return VecTy->getElementCount();
+  return VF;
 }
 
 VPRecipeValue::~VPRecipeValue() {

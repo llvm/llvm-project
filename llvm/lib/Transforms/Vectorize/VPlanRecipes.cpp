@@ -988,9 +988,14 @@ Value *VPInstruction::generate(VPTransformState &State,
   case VPInstruction::Broadcast: {
     assert(!GenerateSingleScalar &&
            "Cannot generate scalar value for Broadcast");
-    return broadcastOrRepeatValue(
-        Builder, State.get(getOperand(0), /*NeedsSingleScalar=*/true),
-        State.VF);
+    // TODO-REVEC: Create RepeatVector
+    if (getScalarType()->isVectorTy())
+      return repeatVector(Builder,
+                          State.get(getOperand(0), /*NeedsSingleScalar=*/true),
+                          getWideningVF(State.VF));
+    return Builder.CreateVectorSplat(
+        getWideningVF(State.VF),
+        State.get(getOperand(0), /*NeedsSingleScalar=*/true), "broadcast");
   }
   case VPInstruction::BuildVector: {
     assert(!GenerateSingleScalar &&
