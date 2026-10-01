@@ -173,6 +173,10 @@ public:
 
   bool isBranch() const { return FalseCount.has_value(); }
 
+  bool isCodeRegion() const {
+    return !isGap() && !isSkipped() && !isBranch() && !isMCDCDecision();
+  }
+
   bool isMCDCBranch() const {
     return std::holds_alternative<mcdc::BranchParameters>(MCDCParams);
   }
@@ -303,17 +307,11 @@ public:
     return std::make_pair(Loc, EndLoc);
   }
 
-  /// Find out where the current file is included or macro is expanded. If
-  /// \c AcceptScratch is set to false, keep looking for expansions until the
-  /// found sloc is not a <scratch space>.
-  SourceLocation getIncludeOrExpansionLoc(SourceLocation Loc,
-                                          bool AcceptScratch = true) {
-    if (!Loc.isMacroID())
-      return SM.getIncludeLoc(SM.getFileID(Loc));
-    Loc = SM.getImmediateExpansionRange(Loc).getBegin();
-    if (AcceptScratch)
-      return Loc;
-    return getNonScratchExpansionLoc(Loc).first;
+  /// Find out where the current file is included or macro is expanded.
+  SourceLocation getIncludeOrExpansionLoc(SourceLocation Loc) {
+    if (Loc.isMacroID())
+      return SM.getImmediateExpansionRange(Loc).getBegin();
+    return SM.getIncludeLoc(SM.getFileID(Loc));
   }
 
   /// Return true if \c Loc is a location in a built-in macro.
@@ -347,6 +345,44 @@ public:
     return getPreciseTokenLocEnd(Loc);
   }
 
+  /// Keep a system macro in the first enclosing user macro's virtual file.
+  /// Mapping it to the outermost invocation can create a disconnected,
+  /// zero-length region when that macro defines a function.
+  CharSourceRange
+  getSystemMacroExpansionRange(const SourceMappingRegion &Region) {
+    SourceLocation Loc = Region.getBeginLoc();
+    while (Loc.isMacroID()) {
+      auto Range = SM.getImmediateExpansionRange(Loc);
+      Loc = Range.getBegin();
+      if (Loc.isFileID())
+        break;
+
+      // Skip system macros and buffers with no coverage file, such as the
+      // scratch space used for token pasting.
+      SourceLocation Spelling = SM.getSpellingLoc(Loc);
+      auto [File, Offset] = SM.getDecomposedLoc(Spelling);
+      if (SM.isInSystemHeader(Spelling) || !SM.getFileEntryRefForID(File))
+        continue;
+
+      // In CALL(F, x) expanding to F(x), the name and closing parenthesis
+      // can belong to different expansions. Cover just the name in that case.
+      SourceLocation End = Range.getEnd();
+      if (!SM.isWrittenInSameFile(Loc, End))
+        End = getPreciseTokenLocEnd(Loc);
+      else if (Range.isTokenRange())
+        End = getPreciseTokenLocEnd(End);
+
+      // emitSourceRegions uses the spelling locations of both endpoints.
+      auto [EndFile, EndOffset] = SM.getDecomposedSpellingLoc(End);
+      if (File == EndFile && Offset <= EndOffset &&
+          SM.isWrittenInSameFile(Loc, End))
+        return CharSourceRange::getCharRange(Loc, End);
+      break;
+    }
+    return CharSourceRange::getCharRange(SM.getFileLoc(Region.getBeginLoc()),
+                                         SM.getFileLoc(Region.getEndLoc()));
+  }
+
   /// Find the set of files we have regions for and assign IDs
   ///
   /// Fills \c Mapping with the virtual file mapping needed to write out
@@ -355,6 +391,9 @@ public:
   void gatherFileIDs(SmallVectorImpl<unsigned> &Mapping) {
     FileIDMapping.clear();
 
+    llvm::SmallDenseMap<std::pair<SourceLocation, SourceLocation>,
+                        SourceMappingRegion *, 8>
+        PendingCodeRegions;
     llvm::SmallSet<FileID, 8> Visited;
     SmallVector<std::pair<SourceLocation, unsigned>, 8> FileLocs;
     for (auto &Region : SourceRegions) {
@@ -379,9 +418,22 @@ public:
           auto BeginLoc = SM.getSpellingLoc(Loc);
           auto EndLoc = SM.getSpellingLoc(Region.getEndLoc());
           if (SM.isWrittenInSameFile(BeginLoc, EndLoc)) {
-            Loc = SM.getFileLoc(Loc);
-            Region.setStartLoc(Loc);
-            Region.setEndLoc(SM.getFileLoc(Region.getEndLoc()));
+            auto Range = getSystemMacroExpansionRange(Region);
+            Loc = Range.getBegin();
+
+            // llvm-cov sums counts for identical code regions. Keep only
+            // the count for the whole macro body. The first such region
+            // has the most specific count (see handleFileExit).
+            if (Loc.isMacroID() && Region.isCodeRegion()) {
+              SourceLocation Start = Region.getBeginLoc();
+              if (Start != getStartOfFileOrMacro(Start) ||
+                  Region.getEndLoc() != getEndOfFileOrMacro(Start))
+                continue;
+              PendingCodeRegions.try_emplace({Loc, Range.getEnd()}, &Region);
+            } else {
+              Region.setStartLoc(Loc);
+              Region.setEndLoc(Range.getEnd());
+            }
           }
         }
         if (SM.isInSystemHeader(SM.getSpellingLoc(Loc)))
@@ -398,6 +450,26 @@ public:
         ++Depth;
       FileLocs.push_back(std::make_pair(Loc, Depth));
     }
+
+    // Reuse an existing code region in the user macro, but take the
+    // expansion's own counter. The caller may have the enclosing function's
+    // count even when the macro is in a short-circuited expression.
+    if (!PendingCodeRegions.empty()) {
+      for (auto &R : SourceRegions) {
+        if (!R.isCodeRegion())
+          continue;
+        auto It = PendingCodeRegions.find({R.getBeginLoc(), R.getEndLoc()});
+        if (It == PendingCodeRegions.end())
+          continue;
+        R.setCounter(It->second->getCounter());
+        PendingCodeRegions.erase(It);
+      }
+      for (auto [Range, R] : PendingCodeRegions) {
+        R->setStartLoc(Range.first);
+        R->setEndLoc(Range.second);
+      }
+    }
+
     llvm::stable_sort(FileLocs, llvm::less_second());
 
     for (const auto &FL : FileLocs) {
@@ -568,7 +640,12 @@ public:
     SourceRegionFilter Filter;
     for (const auto &FM : FileIDMapping) {
       SourceLocation ExpandedLoc = FM.second.second;
-      SourceLocation ParentLoc = getIncludeOrExpansionLoc(ExpandedLoc, false);
+      // An argument can be expanded through a macro that has no coverage
+      // file (e.g. a system macro or a pasted token). Connect the expansion
+      // to its nearest mapped caller.
+      SourceLocation ParentLoc = getIncludeOrExpansionLoc(ExpandedLoc);
+      while (ParentLoc.isMacroID() && !getCoverageFileID(ParentLoc))
+        ParentLoc = getIncludeOrExpansionLoc(ParentLoc);
       if (ParentLoc.isInvalid())
         continue;
 
