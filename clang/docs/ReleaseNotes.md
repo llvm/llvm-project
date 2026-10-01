@@ -477,6 +477,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   expression into account where possible. This can improve devirtualization
   when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
 
+- `__builtin_unpredictable` can now be used in constant expressions, like
+  `__builtin_expect`.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which
