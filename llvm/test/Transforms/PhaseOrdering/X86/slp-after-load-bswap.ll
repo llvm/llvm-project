@@ -9,20 +9,9 @@ target triple = "x86_64-unknown-linux-gnu"
 define void @rgba_to_argb(ptr %src, ptr %dst) {
 ; CHECK-LABEL: define void @rgba_to_argb(
 ; CHECK-SAME: ptr nofree readonly captures(none) [[SRC:%.*]], ptr nofree writeonly captures(none) initializes((0, 4)) [[DST:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[B2P:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 2
-; CHECK-NEXT:    [[B3P:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 3
-; CHECK-NEXT:    [[B0:%.*]] = load i16, ptr [[SRC]], align 1
-; CHECK-NEXT:    [[TMP1:%.*]] = tail call i16 @llvm.bswap.i16(i16 [[B0]])
-; CHECK-NEXT:    [[TMP2:%.*]] = zext i16 [[TMP1]] to i32
-; CHECK-NEXT:    [[TMP3:%.*]] = shl nuw nsw i32 [[TMP2]], 8
-; CHECK-NEXT:    [[B2:%.*]] = load i8, ptr [[B2P]], align 1
-; CHECK-NEXT:    [[B3:%.*]] = load i8, ptr [[B3P]], align 1
-; CHECK-NEXT:    [[Z2:%.*]] = zext i8 [[B2]] to i32
-; CHECK-NEXT:    [[Z3:%.*]] = zext i8 [[B3]] to i32
-; CHECK-NEXT:    [[S3:%.*]] = shl nuw i32 [[Z3]], 24
-; CHECK-NEXT:    [[O2:%.*]] = or disjoint i32 [[TMP3]], [[Z2]]
-; CHECK-NEXT:    [[O3:%.*]] = or disjoint i32 [[O2]], [[S3]]
-; CHECK-NEXT:    store i32 [[O3]], ptr [[DST]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[SRC]], align 1
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i8> [[TMP1]], <4 x i8> poison, <4 x i32> <i32 2, i32 1, i32 0, i32 3>
+; CHECK-NEXT:    store <4 x i8> [[TMP2]], ptr [[DST]], align 4
 ; CHECK-NEXT:    ret void
 ;
   %b1p = getelementptr inbounds i8, ptr %src, i64 1
