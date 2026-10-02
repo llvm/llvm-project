@@ -14,6 +14,7 @@
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h"
 
 #include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryIntrinsicOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
@@ -87,10 +88,21 @@ public:
       // TODO: The handling of non-default address spaces might need to be
       // improved. This currently only handles the case where an alloca to
       // non-default address space is only used by a single addrspacecast to
-      // default address space.
+      // default address space, plus any lifetime markers.
       bool nonDefaultAddrSpace = false;
       if (auto llvmPtrType = dyn_cast<LLVM::LLVMPointerType>(resultType))
         nonDefaultAddrSpace = llvmPtrType.getAddressSpace() != 0;
+
+      // Lifetime markers must refer to an alloca, so they're dropped along with
+      // it. Delete them later, together with the alloca, because the walk may
+      // not have visited them yet.
+      llvm::SmallVector<Operation *> otherUsers;
+      for (Operation *user : allocaOp->getUsers()) {
+        if (isa<LLVM::LifetimeStartOp, LLVM::LifetimeEndOp>(user))
+          toBeDeleted.push_back(user);
+        else
+          otherUsers.push_back(user);
+      }
 
       builder.setInsertionPoint(allocaOp);
       auto sharedAllocOp = omp::AllocSharedMemOp::create(
@@ -98,20 +110,22 @@ public:
           allocaOp.getElemTypeAttr(), allocaOp.getArraySize(),
           allocaOp.getAlignmentAttr());
       if (nonDefaultAddrSpace) {
-        assert(allocaOp->hasOneUse() && " unsupported non-default address "
-                                        "space alloca with multiple uses");
-        auto asCastOp =
-            cast<LLVM::AddrSpaceCastOp>(*allocaOp->getUsers().begin());
+        assert(otherUsers.size() == 1 && " unsupported non-default address "
+                                         "space alloca with multiple uses");
+        auto asCastOp = cast<LLVM::AddrSpaceCastOp>(otherUsers.front());
         asCastOp.replaceAllUsesWith(sharedAllocOp.getOperation());
         // Delete later because we can't delete the cast op before the top-level
         // iteration visits it. Also, the alloca can't be deleted before because
         // it's used by it.
         toBeDeleted.push_back(asCastOp);
-        toBeDeleted.push_back(allocaOp);
       } else {
-        allocaOp.replaceAllUsesWith(sharedAllocOp.getOperation());
-        allocaOp.erase();
+        allocaOp.getResult().replaceUsesWithIf(
+            sharedAllocOp.getResult(), [](OpOperand &use) {
+              return !isa<LLVM::LifetimeStartOp, LLVM::LifetimeEndOp>(
+                  use.getOwner());
+            });
       }
+      toBeDeleted.push_back(allocaOp);
 
       // Create a new omp.free_shared_mem for the allocated buffer prior to
       // exiting the region.
