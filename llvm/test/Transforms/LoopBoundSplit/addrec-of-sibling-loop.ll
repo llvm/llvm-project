@@ -4,9 +4,9 @@
 ; Reduced from https://github.com/llvm/llvm-project/issues/61655
 
 ; The exit condition of %second.inner compares %iv, which is a recurrence of
-; the *other* inner loop %first.inner. LoopBoundSplit used to assume that an
-; add-recurrence operand of the condition belongs to the loop being processed,
-; and crashed while looking up the value coming from that loop's latch.
+; the *other* inner loop %first.inner. It has no value coming from the latch of
+; %second.inner and is not its induction variable, so the loop must not be
+; split.
 
 define i8 @addrec_of_sibling_loop() {
 ; CHECK-LABEL: define i8 @addrec_of_sibling_loop() {
