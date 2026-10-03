@@ -3,8 +3,7 @@
 
 ; The exit condition tests %x, a recurrence of this loop that no header PHI
 ; takes from the latch. Whether the post-loop runs is decided on the exit value
-; of such a PHI, so the loop must not be split. LoopBoundSplit used to crash
-; here, passing a null value to the check in the post-loop preheader.
+; of such a PHI, so the loop must not be split.
 
 declare void @f1()
 declare void @f2()
