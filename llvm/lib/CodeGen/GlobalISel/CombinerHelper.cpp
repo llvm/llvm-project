@@ -739,17 +739,12 @@ namespace {
 
 /// Select a preference between two uses. CurrentUse is the current preference
 /// while *ForCandidate is attributes of the candidate under consideration.
-PreferredTuple ChoosePreferredUse(MachineInstr &LoadMI,
-                                  PreferredTuple &CurrentUse,
+PreferredTuple ChoosePreferredUse(const PreferredTuple &CurrentUse,
                                   const LLT TyForCandidate,
                                   unsigned OpcodeForCandidate,
                                   MachineInstr *MIForCandidate) {
-  if (!CurrentUse.Ty.isValid()) {
-    if (CurrentUse.ExtendOpcode == OpcodeForCandidate ||
-        CurrentUse.ExtendOpcode == TargetOpcode::G_ANYEXT)
-      return {TyForCandidate, OpcodeForCandidate, MIForCandidate};
-    return CurrentUse;
-  }
+  if (!CurrentUse.Ty.isValid())
+    return {TyForCandidate, OpcodeForCandidate, MIForCandidate};
 
   // We permit the extend to hoist through basic blocks but this is only
   // sensible if the target has extending loads. If you end up lowering back
@@ -765,11 +760,9 @@ PreferredTuple ChoosePreferredUse(MachineInstr &LoadMI,
            OpcodeForCandidate != TargetOpcode::G_ANYEXT)
     return {TyForCandidate, OpcodeForCandidate, MIForCandidate};
 
-  // Prefer sign extensions to zero extensions as sign-extensions tend to be
-  // more expensive. Don't do this if the load is already a zero-extend load
-  // though, otherwise we'll rewrite a zero-extend load into a sign-extend
-  // later.
-  if (!isa<GZExtLoad>(LoadMI) && CurrentUse.Ty == TyForCandidate) {
+  // Prefer sign extensions to zero extensions of the same width as
+  // sign extensions tend to be more expensive.
+  if (CurrentUse.Ty == TyForCandidate) {
     if (CurrentUse.ExtendOpcode == TargetOpcode::G_SEXT &&
         OpcodeForCandidate == TargetOpcode::G_ZEXT)
       return CurrentUse;
@@ -876,43 +869,45 @@ bool CombinerHelper::matchCombineExtendingLoads(
   if (LoadValueTy.getSizeInBits() < 8)
     return false;
 
-  // For non power-of-2 types, they will very likely be legalized into multiple
-  // loads. Don't bother trying to match them into extending loads.
-  if (!llvm::has_single_bit<uint32_t>(LoadValueTy.getSizeInBits()))
+  // Require a byte-sized result and explicit target support when the load's
+  // result bit width is not a power of two.
+  bool HasNonPowerOfTwoResult =
+      !llvm::has_single_bit<uint32_t>(LoadValueTy.getSizeInBits());
+  if (HasNonPowerOfTwoResult && (!LoadValueTy.isByteSized() || !LI))
     return false;
 
-  // Find the preferred type aside from the any-extends (unless it's the only
-  // one) and non-extending ops. We'll emit an extending load to that type and
-  // and emit a variant of (extend (trunc X)) for the others according to the
-  // relative type sizes. At the same time, pick an extend to use based on the
-  // extend involved in the chosen type.
-  unsigned PreferredOpcode =
-      isa<GLoad>(&MI)
-          ? TargetOpcode::G_ANYEXT
-          : isa<GSExtLoad>(&MI) ? TargetOpcode::G_SEXT : TargetOpcode::G_ZEXT;
-  Preferred = {LLT(), PreferredOpcode, nullptr};
+  // Find the preferred extension. Other uses can be rewritten in terms of
+  // the new load, truncating back to the original type where necessary.
+  unsigned LoadExtendOpcode = isa<GLoad>(&MI)       ? TargetOpcode::G_ANYEXT
+                              : isa<GSExtLoad>(&MI) ? TargetOpcode::G_SEXT
+                                                    : TargetOpcode::G_ZEXT;
+  Preferred = {LLT(), LoadExtendOpcode, nullptr};
+  const auto &MMO = LoadMI->getMMO();
+  if (MMO.isAtomic())
+    return false;
+
   for (auto &UseMI : MRI.use_nodbg_instructions(LoadReg)) {
-    if (UseMI.getOpcode() == TargetOpcode::G_SEXT ||
-        UseMI.getOpcode() == TargetOpcode::G_ZEXT ||
-        (UseMI.getOpcode() == TargetOpcode::G_ANYEXT)) {
-      const auto &MMO = LoadMI->getMMO();
-      // Don't do anything for atomics.
-      if (MMO.isAtomic())
+    if (!isa<GExtOp>(UseMI))
+      continue;
+
+    unsigned CandidateExtendOpcode = UseMI.getOpcode();
+    if (LoadExtendOpcode != TargetOpcode::G_ANYEXT &&
+        CandidateExtendOpcode != LoadExtendOpcode)
+      continue;
+
+    LLT UseTy = MRI.getType(UseMI.getOperand(0).getReg());
+    if (!isPreLegalize() || HasNonPowerOfTwoResult) {
+      LegalityQuery::MemDesc MMDesc(MMO);
+      unsigned CandidateLoadOpc = getExtLoadOpcForExtend(CandidateExtendOpcode);
+      LLT SrcTy = MRI.getType(LoadMI->getPointerReg());
+      auto Action =
+          LI->getAction({CandidateLoadOpc, {UseTy, SrcTy}, {MMDesc}}).Action;
+      if (Action != LegalizeActions::Legal &&
+          !(isPreLegalize() && Action == LegalizeActions::Lower))
         continue;
-      // Check for legality.
-      if (!isPreLegalize()) {
-        LegalityQuery::MemDesc MMDesc(MMO);
-        unsigned CandidateLoadOpc = getExtLoadOpcForExtend(UseMI.getOpcode());
-        LLT UseTy = MRI.getType(UseMI.getOperand(0).getReg());
-        LLT SrcTy = MRI.getType(LoadMI->getPointerReg());
-        if (LI->getAction({CandidateLoadOpc, {UseTy, SrcTy}, {MMDesc}})
-                .Action != LegalizeActions::Legal)
-          continue;
-      }
-      Preferred = ChoosePreferredUse(MI, Preferred,
-                                     MRI.getType(UseMI.getOperand(0).getReg()),
-                                     UseMI.getOpcode(), &UseMI);
     }
+    Preferred =
+        ChoosePreferredUse(Preferred, UseTy, CandidateExtendOpcode, &UseMI);
   }
 
   // There were no extends

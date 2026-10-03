@@ -17,6 +17,7 @@ set(LLVM_LINK_COMPONENTS
 add_llvm_unittest(GlobalISelTests
   IRTranslatorBF16Test.cpp
   ConstantFoldingTest.cpp
+  CombinerHelperTest.cpp
   CSETest.cpp
   GIMatchTableExecutorTest.cpp
   LegalizerTest.cpp
