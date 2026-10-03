@@ -639,3 +639,59 @@ define i1 @compare_large_offset_address(ptr %base, ptr %other) nounwind {
   %unused = add i32 %val, 0
   ret i1 %cmp
 }
+
+; ============================================================================
+; Extending loads from i24
+; ============================================================================
+
+define i64 @sign_i24(ptr %p) {
+; RV32I-LABEL: sign_i24:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    lbu a1, 1(a0)
+; RV32I-NEXT:    lbu a2, 0(a0)
+; RV32I-NEXT:    lbu a0, 2(a0)
+; RV32I-NEXT:    slli a1, a1, 8
+; RV32I-NEXT:    or a1, a1, a2
+; RV32I-NEXT:    slli a0, a0, 16
+; RV32I-NEXT:    or a0, a0, a1
+; RV32I-NEXT:    slli a1, a0, 8
+; RV32I-NEXT:    srai a0, a1, 8
+; RV32I-NEXT:    srai a1, a1, 31
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: sign_i24:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    lbu a1, 1(a0)
+; RV64I-NEXT:    lbu a2, 0(a0)
+; RV64I-NEXT:    lb a0, 2(a0)
+; RV64I-NEXT:    slli a1, a1, 8
+; RV64I-NEXT:    or a1, a1, a2
+; RV64I-NEXT:    slli a0, a0, 16
+; RV64I-NEXT:    or a0, a0, a1
+; RV64I-NEXT:    ret
+  %x = load i24, ptr %p, align 1
+  %y = sext i24 %x to i64
+  ret i64 %y
+}
+
+define i64 @zero_i24(ptr %p) {
+; RV32I-LABEL: zero_i24:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    lbu a1, 2(a0)
+; RV32I-NEXT:    lhu a0, 0(a0)
+; RV32I-NEXT:    slli a1, a1, 16
+; RV32I-NEXT:    or a0, a1, a0
+; RV32I-NEXT:    li a1, 0
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: zero_i24:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    lbu a1, 2(a0)
+; RV64I-NEXT:    lhu a0, 0(a0)
+; RV64I-NEXT:    slli a1, a1, 16
+; RV64I-NEXT:    or a0, a1, a0
+; RV64I-NEXT:    ret
+  %x = load i24, ptr %p, align 4
+  %y = zext i24 %x to i64
+  ret i64 %y
+}
