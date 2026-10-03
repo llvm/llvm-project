@@ -4461,29 +4461,11 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
     return Legalized;
   }
 
-  // Big endian lowering not implemented.
-  if (MIRBuilder.getDataLayout().isBigEndian())
-    return UnableToLegalize;
-
-  // This load needs splitting into power of 2 sized loads.
-  //
-  // Our strategy here is to generate anyextending loads for the smaller
-  // types up to next power-2 result type, and then combine the two larger
-  // result values together, before truncating back down to the non-pow-2
-  // type.
-  // E.g. v1 = i24 load =>
-  // v2 = i32 zextload (2 byte)
-  // v3 = i32 load (1 byte)
-  // v4 = i32 shl v3, 16
-  // v5 = i32 or v4, v2
-  // v1 = i24 trunc v5
-  // By doing this we generate the correct truncate which should get
-  // combined away as an artifact with a matching extend.
-
   uint64_t LargeSplitSize, SmallSplitSize;
 
   if (!isPowerOf2_32(MemSizeInBits)) {
-    // This load needs splitting into power of 2 sized loads.
+    // Take the largest power of two that fits. The remainder may need
+    // further splitting.
     LargeSplitSize = llvm::bit_floor(MemSizeInBits);
     SmallSplitSize = MemSizeInBits - LargeSplitSize;
   } else {
@@ -4516,6 +4498,10 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
   }
 
   if (MemTy.isVector()) {
+    // Big endian vector lowering not implemented.
+    if (MIRBuilder.getDataLayout().isBigEndian())
+      return UnableToLegalize;
+
     // TODO: Handle vector extloads
     if (MemTy != DstTy)
       return UnableToLegalize;
@@ -4540,33 +4526,53 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
     return reduceLoadStoreWidth(LoadMI, 0, DstTy.getElementType());
   }
 
-  MachineMemOperand *LargeMMO =
-      MF.getMachineMemOperand(&MMO, 0, LargeSplitSize / 8);
-  MachineMemOperand *SmallMMO =
-      MF.getMachineMemOperand(&MMO, LargeSplitSize / 8, SmallSplitSize / 8);
+  // Splitting an atomic access would lose atomicity.
+  if (MMO.isAtomic())
+    return UnableToLegalize;
+
+  // Keep the larger piece at the base address to use the original alignment.
+  // Zero-extend the low piece and preserve the original extension on the
+  // high piece before shifting and combining the values.
+  bool IsBigEndian = MIRBuilder.getDataLayout().isBigEndian();
+  uint64_t LoSize = IsBigEndian ? SmallSplitSize : LargeSplitSize;
+  uint64_t HiSize = IsBigEndian ? LargeSplitSize : SmallSplitSize;
+  uint64_t LoOffset = IsBigEndian ? LargeSplitSize / 8 : 0;
+  uint64_t HiOffset = IsBigEndian ? 0 : LargeSplitSize / 8;
+  MachineMemOperand *LoMMO =
+      MF.getMachineMemOperand(&MMO, LoOffset, LoSize / 8);
+  MachineMemOperand *HiMMO =
+      MF.getMachineMemOperand(&MMO, HiOffset, HiSize / 8);
 
   LLT PtrTy = MRI.getType(PtrReg);
   unsigned AnyExtSize = PowerOf2Ceil(DstTy.getSizeInBits());
 
   LLT AnyExtTy = LLT::integer(AnyExtSize);
-  LLT OffsetCstRes = LLT::integer(PtrTy.getSizeInBits());
+  LLT OffsetTy = LLT::integer(PtrTy.getSizeInBits());
 
-  auto LargeLoad = MIRBuilder.buildLoadInstr(TargetOpcode::G_ZEXTLOAD, AnyExtTy,
-                                             PtrReg, *LargeMMO);
+  Register LoPtr, HiPtr;
+  MIRBuilder.materializeObjectPtrOffset(LoPtr, PtrReg, OffsetTy, LoOffset);
+  Register Lo;
+  if (isPowerOf2_32(LoSize)) {
+    Lo = MIRBuilder
+             .buildLoadInstr(TargetOpcode::G_ZEXTLOAD, AnyExtTy, LoPtr, *LoMMO)
+             .getReg(0);
+  } else {
+    // A plain load can be split again on targets that reject extending loads
+    // with non-power-of-two memory sizes.
+    auto LoLoad = MIRBuilder.buildLoad(AnyExtTy, LoPtr, *LoMMO);
+    Lo = MIRBuilder.buildZExtInReg(AnyExtTy, LoLoad, LoSize).getReg(0);
+  }
+  MIRBuilder.materializeObjectPtrOffset(HiPtr, PtrReg, OffsetTy, HiOffset);
+  auto Hi =
+      MIRBuilder.buildLoadInstr(LoadMI.getOpcode(), AnyExtTy, HiPtr, *HiMMO);
 
-  auto OffsetCst = MIRBuilder.buildConstant(OffsetCstRes, LargeSplitSize / 8);
-  Register PtrAddReg = MRI.createGenericVirtualRegister(PtrTy);
-  auto SmallPtr = MIRBuilder.buildObjectPtrOffset(PtrAddReg, PtrReg, OffsetCst);
-  auto SmallLoad = MIRBuilder.buildLoadInstr(LoadMI.getOpcode(), AnyExtTy,
-                                             SmallPtr, *SmallMMO);
-
-  auto ShiftAmt = MIRBuilder.buildConstant(AnyExtTy, LargeSplitSize);
-  auto Shift = MIRBuilder.buildShl(AnyExtTy, SmallLoad, ShiftAmt);
+  auto ShiftAmt = MIRBuilder.buildConstant(AnyExtTy, LoSize);
+  auto Shift = MIRBuilder.buildShl(AnyExtTy, Hi, ShiftAmt);
 
   if (AnyExtTy == DstTy)
-    MIRBuilder.buildOr(DstReg, Shift, LargeLoad);
+    MIRBuilder.buildOr(DstReg, Shift, Lo);
   else if (AnyExtTy.getSizeInBits() != DstTy.getSizeInBits()) {
-    auto Or = MIRBuilder.buildOr(AnyExtTy, Shift, LargeLoad);
+    auto Or = MIRBuilder.buildOr(AnyExtTy, Shift, Lo);
     LLT IntDstTy = DstTy.changeToInteger();
     if (IntDstTy == DstTy) {
       MIRBuilder.buildTrunc(DstReg, {Or});
@@ -4575,13 +4581,13 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
       MIRBuilder.buildBitcast(DstReg, Trunc);
     }
   } else if (DstTy.isPointer()) {
-    auto Or = MIRBuilder.buildOr(AnyExtTy, Shift, LargeLoad);
+    auto Or = MIRBuilder.buildOr(AnyExtTy, Shift, Lo);
 
     // FIXME: We currently consider this to be illegal for non-integral address
     // spaces, but we need still need a way to reinterpret the bits.
     MIRBuilder.buildIntToPtr(DstReg, Or);
   } else {
-    auto Or = MIRBuilder.buildOr(AnyExtTy, Shift, LargeLoad);
+    auto Or = MIRBuilder.buildOr(AnyExtTy, Shift, Lo);
     MIRBuilder.buildBitcast(DstReg, Or);
   }
 
@@ -4636,6 +4642,10 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerStore(GStore &StoreMI) {
     return reduceLoadStoreWidth(StoreMI, 0, SrcTy.getElementType());
   }
 
+  // Splitting an atomic access would lose atomicity.
+  if (MMO.isAtomic())
+    return UnableToLegalize;
+
   unsigned MemSizeInBits = MemTy.getSizeInBits();
   uint64_t LargeSplitSize, SmallSplitSize;
 
@@ -4663,9 +4673,14 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerStore(GStore &StoreMI) {
 
   auto ExtVal = MIRBuilder.buildAnyExtOrTrunc(NewSrcTy, SrcReg);
 
-  // Obtain the smaller value by shifting away the larger value.
-  auto ShiftAmt = MIRBuilder.buildConstant(NewSrcTy, LargeSplitSize);
-  auto SmallVal = MIRBuilder.buildLShr(NewSrcTy, ExtVal, ShiftAmt);
+  // On big-endian targets, the wider store at the base address holds the
+  // high bits.
+  bool IsBigEndian = MIRBuilder.getDataLayout().isBigEndian();
+  auto ShiftAmt = MIRBuilder.buildConstant(
+      NewSrcTy, IsBigEndian ? SmallSplitSize : LargeSplitSize);
+  auto Hi = MIRBuilder.buildLShr(NewSrcTy, ExtVal, ShiftAmt);
+  auto LargeVal = IsBigEndian ? Hi : ExtVal;
+  auto SmallVal = IsBigEndian ? ExtVal : Hi;
 
   // Generate the PtrAdd and truncating stores.
   LLT PtrTy = MRI.getType(PtrReg);
@@ -4674,10 +4689,10 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerStore(GStore &StoreMI) {
   auto SmallPtr = MIRBuilder.buildObjectPtrOffset(PtrTy, PtrReg, OffsetCst);
 
   MachineMemOperand *LargeMMO =
-    MF.getMachineMemOperand(&MMO, 0, LargeSplitSize / 8);
+      MF.getMachineMemOperand(&MMO, 0, LargeSplitSize / 8);
   MachineMemOperand *SmallMMO =
-    MF.getMachineMemOperand(&MMO, LargeSplitSize / 8, SmallSplitSize / 8);
-  MIRBuilder.buildStore(ExtVal, PtrReg, *LargeMMO);
+      MF.getMachineMemOperand(&MMO, LargeSplitSize / 8, SmallSplitSize / 8);
+  MIRBuilder.buildStore(LargeVal, PtrReg, *LargeMMO);
   MIRBuilder.buildStore(SmallVal, SmallPtr, *SmallMMO);
   StoreMI.eraseFromParent();
   return Legalized;
