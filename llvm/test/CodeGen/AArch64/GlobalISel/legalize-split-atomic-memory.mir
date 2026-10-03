@@ -1,0 +1,32 @@
+# RUN: llc -mtriple=aarch64 -run-pass=legalizer -verify-machineinstrs -global-isel-abort=0 %s -o - | FileCheck %s
+# RUN: llc -mtriple=aarch64_be -run-pass=legalizer -verify-machineinstrs -global-isel-abort=0 %s -o - | FileCheck %s
+
+# Scalar splitting would turn each atomic access into two independent accesses.
+---
+name: load24
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x0
+    ; CHECK-LABEL: name: load24
+    ; CHECK: failedISel: true
+    ; CHECK: G_LOAD %p(p0) :: (load monotonic (s24), align 8)
+    %p:_(p0) = COPY $x0
+    %v:_(s32) = G_LOAD %p :: (load monotonic (s24), align 8)
+    $w0 = COPY %v
+    RET_ReallyLR implicit $w0
+...
+---
+name: store24
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x0, $w1
+    ; CHECK-LABEL: name: store24
+    ; CHECK: failedISel: true
+    ; CHECK: G_STORE %v(s32), %p(p0) :: (store monotonic (s24), align 8)
+    %p:_(p0) = COPY $x0
+    %v:_(s32) = COPY $w1
+    G_STORE %v, %p :: (store monotonic (s24), align 8)
+    RET_ReallyLR
+...

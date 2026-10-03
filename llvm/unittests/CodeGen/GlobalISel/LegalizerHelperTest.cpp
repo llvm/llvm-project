@@ -8,7 +8,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "GISelMITest.h"
+#include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LostDebugLocObserver.h"
+#include "llvm/IR/GlobalVariable.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace LegalizeActions;
 using namespace LegalizeMutations;
@@ -4643,5 +4646,127 @@ TEST_F(AArch64GISelMITest, NarrowFPTOIExtLLT) {
 
   LLT::setUseExtended(SavedUseExtended);
 }
+
+struct SplitLoadCase {
+  bool BigEndian;
+  unsigned Opcode;
+  unsigned MemBits;
+  unsigned ResultBits;
+  int64_t BaseOffset;
+  struct Piece {
+    unsigned Bits;
+    unsigned Offset;
+  };
+  Piece Low;
+  Piece High;
+};
+
+class ScalarLoadSplittingTest
+    : public AArch64GISelMITest,
+      public ::testing::WithParamInterface<SplitLoadCase> {};
+
+TEST_P(ScalarLoadSplittingTest, PreservesSignificanceAndExtension) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+  const auto &[BigEndian, Opcode, MemBits, ResultBits, BaseOffset, Low, High] =
+      GetParam();
+  auto Layout = ModuleMMIPair.first->getDataLayoutStr();
+  Layout[0] = BigEndian ? 'E' : 'e';
+  ModuleMMIPair.first->setDataLayout(Layout);
+  LLT ValTy = LLT::integer(ResultBits);
+  auto Ptr = B.buildIntToPtr(LLT::pointer(0, 64), Copies[0]);
+  MachinePointerInfo PtrInfo;
+  if (BaseOffset) {
+    Module &M = *ModuleMMIPair.first;
+    auto *Base =
+        new GlobalVariable(M, Type::getInt8Ty(M.getContext()), false,
+                           GlobalValue::ExternalLinkage, nullptr, "base");
+    PtrInfo = MachinePointerInfo(Base, BaseOffset);
+  }
+  auto *MMO = MF->getMachineMemOperand(PtrInfo, MachineMemOperand::MOLoad,
+                                       LLT::integer(MemBits), Align(8));
+  auto Load = B.buildLoadInstr(Opcode, ValTy, Ptr, *MMO);
+  Register Dst = Load.getReg(0);
+  DummyGISelObserver Observer;
+  LegalizerHelper Helper(*MF, *MF->getSubtarget().getLegalizerInfo(), Observer,
+                         B);
+  ASSERT_EQ(Helper.lowerLoad(cast<GAnyLoad>(*Load)),
+            LegalizerHelper::Legalized);
+
+  SmallVector<MachineInstr *, 2> Loads;
+  MachineInstr *Shift = nullptr;
+  for (auto &MI : *EntryMBB) {
+    if (MI.mayLoad())
+      Loads.push_back(&MI);
+    if (MI.getOpcode() == TargetOpcode::G_SHL)
+      Shift = &MI;
+  }
+  ASSERT_EQ(Loads.size(), 2u);
+  auto CheckPiece = [&, BaseOffset = BaseOffset](
+                        MachineInstr *MI, SplitLoadCase::Piece Expected) {
+    auto [Bits, Offset] = Expected;
+    auto *PieceMMO = *MI->memoperands_begin();
+    EXPECT_EQ(PieceMMO->getMemoryType().getSizeInBits(), Bits);
+    int64_t ExpectedOffset = BaseOffset + Offset;
+    EXPECT_EQ(PieceMMO->getValue(), MMO->getValue());
+    EXPECT_EQ(PieceMMO->getOffset(), ExpectedOffset);
+    EXPECT_EQ(PieceMMO->getAlign(), commonAlignment(Align(8), ExpectedOffset));
+    Register Address = MI->getOperand(1).getReg();
+    if (!Offset) {
+      EXPECT_EQ(Address, Ptr.getReg(0));
+      return;
+    }
+    auto *Add = MRI->getVRegDef(Address);
+    ASSERT_NE(Add, nullptr);
+    ASSERT_EQ(Add->getOpcode(), TargetOpcode::G_PTR_ADD);
+    EXPECT_EQ(Add->getOperand(1).getReg(), Ptr.getReg(0));
+    auto Cst = getIConstantVRegVal(Add->getOperand(2).getReg(), *MRI);
+    ASSERT_TRUE(Cst);
+    EXPECT_EQ(Cst->getZExtValue(), Offset);
+  };
+  EXPECT_EQ(Loads[1]->getOpcode(), Opcode);
+  CheckPiece(Loads[0], Low);
+  CheckPiece(Loads[1], High);
+  ASSERT_NE(Shift, nullptr);
+  EXPECT_EQ(Shift->getOperand(1).getReg(), Loads[1]->getOperand(0).getReg());
+  auto Amount = getIConstantVRegVal(Shift->getOperand(2).getReg(), *MRI);
+  ASSERT_TRUE(Amount);
+  EXPECT_EQ(Amount->getZExtValue(), Low.Bits);
+  auto *Or = MRI->getVRegDef(Dst);
+  ASSERT_NE(Or, nullptr);
+  ASSERT_EQ(Or->getOpcode(), TargetOpcode::G_OR);
+  EXPECT_EQ(Or->getOperand(1).getReg(), Shift->getOperand(0).getReg());
+  Register LowLoad = Loads[0]->getOperand(0).getReg();
+  Register LowValue = Or->getOperand(2).getReg();
+  if (isPowerOf2_32(Low.Bits)) {
+    EXPECT_EQ(Loads[0]->getOpcode(), TargetOpcode::G_ZEXTLOAD);
+    EXPECT_EQ(LowValue, LowLoad);
+  } else {
+    EXPECT_EQ(Loads[0]->getOpcode(), TargetOpcode::G_LOAD);
+    auto *Mask = MRI->getVRegDef(LowValue);
+    ASSERT_NE(Mask, nullptr);
+    ASSERT_EQ(Mask->getOpcode(), TargetOpcode::G_AND);
+    EXPECT_EQ(Mask->getOperand(1).getReg(), LowLoad);
+    auto Bits = getIConstantVRegVal(Mask->getOperand(2).getReg(), *MRI);
+    ASSERT_TRUE(Bits);
+    EXPECT_EQ(*Bits, APInt::getLowBitsSet(ResultBits, Low.Bits));
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    BothByteOrders, ScalarLoadSplittingTest,
+    ::testing::Values(
+        SplitLoadCase{
+            false, TargetOpcode::G_SEXTLOAD, 24, 32, 0, {16, 0}, {8, 2}},
+        SplitLoadCase{
+            true, TargetOpcode::G_SEXTLOAD, 24, 32, 0, {8, 2}, {16, 0}},
+        SplitLoadCase{
+            false, TargetOpcode::G_ZEXTLOAD, 24, 32, 0, {16, 0}, {8, 2}},
+        SplitLoadCase{
+            true, TargetOpcode::G_ZEXTLOAD, 24, 32, 0, {8, 2}, {16, 0}},
+        SplitLoadCase{true, TargetOpcode::G_LOAD, 24, 32, -6, {8, 2}, {16, 0}},
+        SplitLoadCase{
+            true, TargetOpcode::G_LOAD, 56, 64, 0, {24, 4}, {32, 0}}));
 
 } // namespace
