@@ -251,7 +251,6 @@ void while_body_temp_ref() {
 // CIR:   cir.scope {
 // CIR:     cir.while {
 // CIR:     } do {
-// CIR:       cir.if
 // CIR:       cir.cleanup.scope {
 // CIR:       } cleanup eh {
 // CIR:         cir.call @_ZN1SD1Ev({{.*}}) nothrow
@@ -273,10 +272,6 @@ void while_body_temp_ref() {
 // LLVM: [[LOOP_COND]]:
 // LLVM:   br i1 false, label %[[BODY:.*]], label %[[AFTER:.*]]
 // LLVM: [[BODY]]:
-// LLVM:   br i1 true, label %[[TRUE:.*]], label %[[FALSE:.*]]
-// LLVM: [[TRUE]]:
-// LLVM:   call void @_ZN1SC1Ev(ptr {{.*}} %[[REF_TMP]])
-// LLVM: [[FALSE]]:
 // LLVM:   call void @_ZN1SC1Ev(ptr {{.*}} %[[REF_TMP]])
 // LLVM:   store ptr %[[REF_TMP]], ptr %[[SPILL]]
 // LLVM:   %[[RELOAD:.*]] = load ptr, ptr %[[SPILL]]
@@ -313,7 +308,6 @@ void for_body_temp_ref() {
 // CIR:   cir.scope {
 // CIR:     cir.for : cond {
 // CIR:     } body {
-// CIR:       cir.if
 // CIR:       cir.cleanup.scope {
 // CIR:       } cleanup eh {
 // CIR:         cir.call @_ZN1SD1Ev({{.*}}) nothrow
@@ -340,10 +334,6 @@ void for_body_temp_ref() {
 // LLVM:   %[[CMP:.*]] = icmp slt i32 %[[IVAL]], 0
 // LLVM:   br i1 %[[CMP]], label %[[BODY:.*]], label %[[AFTER:.*]]
 // LLVM: [[BODY]]:
-// LLVM:   br i1 true, label %[[TRUE:.*]], label %[[FALSE:.*]]
-// LLVM: [[TRUE]]:
-// LLVM:   call void @_ZN1SC1Ev(ptr {{.*}} %[[REF_TMP]])
-// LLVM: [[FALSE]]:
 // LLVM:   call void @_ZN1SC1Ev(ptr {{.*}} %[[REF_TMP]])
 // LLVM:   store ptr %[[REF_TMP]], ptr %[[SPILL]]
 // LLVM:   %[[RELOAD:.*]] = load ptr, ptr %[[SPILL]]
@@ -392,7 +382,6 @@ void do_body_temp_ref() {
 // CIR-LABEL: cir.func {{.*}} @_Z16do_body_temp_refv
 // CIR:   cir.scope {
 // CIR:     cir.do {
-// CIR:       cir.if
 // CIR:       cir.cleanup.scope {
 // CIR:       } cleanup eh {
 // CIR:         cir.call @_ZN1SD1Ev({{.*}}) nothrow
@@ -415,10 +404,6 @@ void do_body_temp_ref() {
 // LLVM: [[LOOP_COND:.*]]:
 // LLVM:   br i1 false, label %[[BODY]], label %[[AFTER:.*]]
 // LLVM: [[BODY]]:
-// LLVM:   br i1 true, label %[[TRUE:.*]], label %[[FALSE:.*]]
-// LLVM: [[TRUE]]:
-// LLVM:   call void @_ZN1SC1Ev(ptr {{.*}} %[[REF_TMP]])
-// LLVM: [[FALSE]]:
 // LLVM:   call void @_ZN1SC1Ev(ptr {{.*}} %[[REF_TMP]])
 // LLVM:   store ptr %[[REF_TMP]], ptr %[[SPILL]]
 // LLVM:   %[[RELOAD:.*]] = load ptr, ptr %[[SPILL]]
