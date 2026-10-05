@@ -3243,15 +3243,17 @@ bool AsmPrinter::doFinalization(Module &M) {
           ".note.GNU-no-split-stack", ELF::SHT_PROGBITS, 0));
   }
 
-  // If we don't have any trampolines, then we don't require stack memory
-  // to be executable. Some targets have a directive to declare this.
+  // Emit the section that tells the linker whether stack memory has to be
+  // executable, i.e. ELF's .note.GNU-stack. It is marked executable only if
+  // the module sets the "executable-stack" flag.
   if (MAI.emitELFStackSection()) {
-    Function *InitTrampolineIntrinsic = M.getFunction("llvm.init.trampoline");
-    bool HasTrampolineUses =
-        InitTrampolineIntrinsic && !InitTrampolineIntrinsic->use_empty();
+    bool ExecStack = false;
+    if (auto *Val = mdconst::dyn_extract_or_null<ConstantInt>(
+            M.getModuleFlag("executable-stack")))
+      ExecStack = !Val->isZero();
     OutStreamer->switchSection(
         OutContext.getELFSection(".note.GNU-stack", ELF::SHT_PROGBITS,
-                                 HasTrampolineUses ? ELF::SHF_EXECINSTR : 0U));
+                                 ExecStack ? ELF::SHF_EXECINSTR : 0U));
   }
 
   if (TM.Options.EmitAddrsig && MAI.hasAddrsigDirective()) {
