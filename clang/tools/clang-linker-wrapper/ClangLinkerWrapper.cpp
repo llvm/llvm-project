@@ -669,8 +669,16 @@ Expected<StringRef> clang(ArrayRef<StringRef> InputFiles, const ArgList &Args,
       Err = createStringError("'%s' failed",
                               sys::path::filename(*ClangPath).str().c_str());
   }
-  if (Err)
-    return std::move(Err);
+  if (Err) {
+    // The linker's diagnostics cannot tell that this is the device link,
+    // so add a hint on how to set options for the offload target.
+    std::string Target = Triple.getTriple();
+    if (!Arch.empty())
+      Target += " (" + Arch.str() + ")";
+    return createStringError(
+        "%s; pass options to the device link for %s with '-Xoffload-linker'",
+        toString(std::move(Err)).c_str(), Target.c_str());
+  }
 
   return *TempFileOrErr;
 }
