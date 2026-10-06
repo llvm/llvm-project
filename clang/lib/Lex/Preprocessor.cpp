@@ -591,7 +591,11 @@ SourceLocation Preprocessor::SplitToken(SourceLocation Loc, unsigned Length) {
   const char *DestPtr;
   SourceLocation Spelling =
       ScratchBuf->getToken(Buffer.data() + LocInfo.second, Length, DestPtr);
-  return SM.createTokenSplitLoc(Spelling, Loc, Loc.getLocWithOffset(Length));
+  SourceLocation SplitLoc =
+      SM.createTokenSplitLoc(Spelling, Loc, Loc.getLocWithOffset(Length));
+  if (OnTokenSplit)
+    OnTokenSplit(Loc, Length, SplitLoc);
+  return SplitLoc;
 }
 
 Module *Preprocessor::getCurrentModule() {
