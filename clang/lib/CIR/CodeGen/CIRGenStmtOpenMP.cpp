@@ -43,6 +43,14 @@ checkSynthesizedClauses(CIRGenFunction &cgf, const OMPExecutableDirective &s,
                         omp::ConstructQueue::const_iterator item) {
   mlir::LogicalResult res = mlir::success();
   for (llvm::omp::Clause synth : item->synthesized) {
+    // A synthesized `shared` clause (e.g. the reduction variable becoming
+    // shared on the `parallel` directive of a combined reduction construct)
+    // is a no-op: shared variables already refer to their enclosing storage,
+    // which the region accesses directly. Other synthesized clauses have no
+    // AST node to drive their emitter, so report them as NYI rather than
+    // silently dropping a spec-required clause.
+    if (synth == llvm::omp::Clause::OMPC_shared)
+      continue;
     cgf.getCIRGenModule().errorNYI(s.getSourceRange(),
                                    (llvm::Twine("OpenMP synthesized '") +
                                     llvm::omp::getOpenMPClauseName(synth) +
@@ -169,6 +177,27 @@ static bool isTargetTeamsDistribute(const OMPExecutableDirective &s) {
          distribute->getDirectiveKind() == llvm::omp::OMPD_distribute;
 }
 
+/// Append one region block argument per reduction accumulator in \p vars and
+/// rebind each reduction variable in \p decls to its block argument (the
+/// directive's private copy), so the nested body reads and updates the
+/// private copy. The original addresses are restored when \p shadows goes out
+/// of scope.
+static void bindReductionBlockArgs(
+    CIRGenFunction &cgf, mlir::Block &block, llvm::ArrayRef<mlir::Value> vars,
+    llvm::ArrayRef<const VarDecl *> decls, mlir::Location loc,
+    llvm::SmallVectorImpl<CIRGenFunction::DeclMapRevertingRAII> &shadows) {
+  // Reserved up front because relocating a DeclMapRevertingRAII would revert
+  // its variable early.
+  assert(shadows.empty() && "expected an empty shadow list");
+  shadows.reserve(decls.size());
+  for (auto [var, vd] : llvm::zip_equal(vars, decls)) {
+    Address origAddr = cgf.getAddrOfLocalVar(vd);
+    shadows.emplace_back(cgf, vd);
+    mlir::Value blockArg = block.addArgument(var.getType(), loc);
+    cgf.replaceAddrOfLocalVar(vd, Address(blockArg, origAddr.getAlignment()));
+  }
+}
+
 static mlir::LogicalResult
 emitParallelClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
                     CIRGenBuilderTy &builder, mlir::Location loc,
@@ -235,9 +264,13 @@ static mlir::LogicalResult emitParallelOp(
       return mlir::failure();
     }
   }
-  // Only set for reduction(task: ...), already rejected as NYI above.
-  assert(!s.getTaskReductionRefExpr() &&
-         "reduction(task: ...) should already be rejected as NYI");
+  // Only set for reduction(task: ...). The reduction clause may belong to a
+  // nested leaf (e.g. the `for` of `parallel for`) whose clauses are only
+  // checked after this op is created, so reject it here.
+  if (s.getTaskReductionRefExpr()) {
+    cgm.errorNYI(s.getBeginLoc(), "OpenMP reduction modifier");
+    return mlir::failure();
+  }
 
   auto parallelOp = mlir::omp::ParallelOp::create(builder, begin, clauseOps);
 
@@ -295,20 +328,27 @@ static mlir::LogicalResult emitParallel(
                         emitBody);
 }
 
-/// Evaluates the clauses allowed on an omp.teams leaf; none are supported
-/// yet, so every eligible clause is reported as NYI.
+/// Evaluates the clauses allowed on the `teams` directive into \p clauseOps,
+/// with the reduction variables also recorded in \p reductionDecls for the
+/// block argument binding the op emission needs. The reduction operands are
+/// captured from the current reduction-variable addresses, so this must be
+/// called at the insertion point where those addresses are live (e.g. inside
+/// the enclosing omp.target region for a combined construct).
 static mlir::LogicalResult
 emitTeamsClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
                  CIRGenBuilderTy &builder, mlir::Location loc,
                  llvm::ArrayRef<const OMPClause *> clauses,
-                 mlir::omp::TeamsOperands &clauseOps) {
+                 mlir::omp::TeamsOperands &clauseOps,
+                 llvm::SmallVectorImpl<const VarDecl *> &reductionDecls) {
   OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
-  return ce.emitNYI</*supported=*/>(
+  if (mlir::failed(ce.emitReduction(clauseOps, reductionDecls)))
+    return mlir::failure();
+  return ce.emitNYI</*supported=*/OMPReductionClause, OMPSharedClause>(
       /*nyi=*/OpenMPNYIClauseList<
           OMPAllocateClause, OMPDefaultClause, OMPDynGroupprivateClause,
           OMPFirstprivateClause, OMPIfClause, OMPMessageClause,
-          OMPNumTeamsClause, OMPPrivateClause, OMPReductionClause,
-          OMPSharedClause, OMPThreadLimitClause, OMPXAttributeClause>{},
+          OMPNumTeamsClause, OMPPrivateClause, OMPThreadLimitClause,
+          OMPXAttributeClause>{},
       llvm::omp::Directive::OMPD_teams);
 }
 
@@ -318,6 +358,7 @@ emitTeamsOp(CIRGenFunction &cgf, const DirectiveTy &s,
             const omp::ConstructQueue &queue,
             omp::ConstructQueue::const_iterator item, mlir::Location begin,
             mlir::Location end, const mlir::omp::TeamsOperands &clauseOps,
+            llvm::ArrayRef<const VarDecl *> reductionDecls,
             llvm::function_ref<mlir::LogicalResult()> emitBody) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
 
@@ -327,6 +368,13 @@ emitTeamsOp(CIRGenFunction &cgf, const DirectiveTy &s,
     teamsOp.setCombined(true);
 
   mlir::Block &block = teamsOp.getRegion().emplaceBlock();
+
+  // Reduction accumulators become block arguments; rebind each reduction
+  // variable to its team-private copy so the nested region uses it.
+  llvm::SmallVector<CIRGenFunction::DeclMapRevertingRAII> reductionShadows;
+  bindReductionBlockArgs(cgf, block, clauseOps.reductionVars, reductionDecls,
+                         begin, reductionShadows);
+
   return emitOMPRegionBody<mlir::omp::TerminatorOp>(cgf, block, begin, end,
                                                     emitBody);
 }
@@ -343,12 +391,14 @@ static mlir::LogicalResult emitTeams(
     return mlir::failure();
 
   mlir::omp::TeamsOperands teamsOps;
+  llvm::SmallVector<const VarDecl *> reductionDecls;
   if (mlir::failed(emitTeamsClauses(cgf, cgf.getCIRGenModule(),
                                     cgf.getBuilder(), begin, teamsItem->clauses,
-                                    teamsOps)))
+                                    teamsOps, reductionDecls)))
     return mlir::failure();
 
-  return emitTeamsOp(cgf, s, queue, teamsItem, begin, end, teamsOps, emitBody);
+  return emitTeamsOp(cgf, s, queue, teamsItem, begin, end, teamsOps,
+                     reductionDecls, emitBody);
 }
 
 mlir::LogicalResult
@@ -485,20 +535,27 @@ emitOMPLoopNest(CIRGenFunction &cgf, const ForStmt &forStmt, mlir::Value lb,
       });
 }
 
-/// Evaluates the clauses allowed on the `for` directive; none are supported
-/// yet, so every eligible clause is reported as NYI.
+/// Evaluates the clauses allowed on the `for` directive into \p clauseOps,
+/// with the reduction variables also recorded in \p reductionDecls for the
+/// block argument binding the op emission needs. The reduction operands are
+/// captured from the current reduction-variable addresses, so this must be
+/// called at the insertion point where those addresses are live (e.g. inside
+/// the enclosing omp.teams region for a combined construct).
 static mlir::LogicalResult
 emitWsloopClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
                   CIRGenBuilderTy &builder, mlir::Location loc,
                   llvm::ArrayRef<const OMPClause *> clauses,
-                  mlir::omp::WsloopOperands &clauseOps) {
+                  mlir::omp::WsloopOperands &clauseOps,
+                  llvm::SmallVectorImpl<const VarDecl *> &reductionDecls) {
   OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
-  return ce.emitNYI</*supported=*/>(
-      /*nyi=*/OpenMPNYIClauseList<
-          OMPAllocateClause, OMPCollapseClause, OMPFirstprivateClause,
-          OMPLastprivateClause, OMPLinearClause, OMPNowaitClause,
-          OMPOrderClause, OMPOrderedClause, OMPPrivateClause,
-          OMPReductionClause, OMPScheduleClause>{},
+  if (mlir::failed(ce.emitReduction(clauseOps, reductionDecls)))
+    return mlir::failure();
+  return ce.emitNYI</*supported=*/OMPReductionClause>(
+      /*nyi=*/OpenMPNYIClauseList<OMPAllocateClause, OMPCollapseClause,
+                                  OMPFirstprivateClause, OMPLastprivateClause,
+                                  OMPLinearClause, OMPNowaitClause,
+                                  OMPOrderClause, OMPOrderedClause,
+                                  OMPPrivateClause, OMPScheduleClause>{},
       llvm::omp::Directive::OMPD_for);
 }
 
@@ -673,11 +730,19 @@ static void emitOMPLoopNestBounds(CIRGenFunction &cgf,
 }
 
 /// Lowers an OMPLoopDirective to an omp.loop_nest wrapped by an \p OpTy
-/// (omp.wsloop or omp.distribute).
+/// (omp.wsloop or omp.distribute, which both support the same `private`
+/// clause operands and the same canonical-loop lowering). Shared by
+/// emitOMPWorksharingLoop and emitOMPDistributeLoop.
+///
+/// \p reductionDecls is non-empty only for the omp.wsloop case (`distribute`
+/// never carries a reduction clause); the accumulators in \p clauseOps become
+/// additional block arguments, ordered after the `private` counter block
+/// arguments to match BlockArgOpenMPOpInterface's clause order.
 template <typename OpTy, typename OperandsTy>
-static mlir::LogicalResult emitOMPLoop(CIRGenFunction &cgf,
-                                       const OMPLoopDirective &s,
-                                       OperandsTy &clauseOps) {
+static mlir::LogicalResult
+emitOMPLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
+            OperandsTy &clauseOps,
+            llvm::ArrayRef<const VarDecl *> reductionDecls = {}) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   CIRGenModule &cgm = cgf.getCIRGenModule();
   mlir::Location loc = cgf.getLoc(s.getBeginLoc());
@@ -740,6 +805,15 @@ static mlir::LogicalResult emitOMPLoop(CIRGenFunction &cgf,
     cgf.symbolTable.insert(vd, privAddr.getPointer());
   }
 
+  // Reduction accumulators become block arguments; rebind each reduction
+  // variable to its private copy so the loop body updates that copy.
+  llvm::SmallVector<CIRGenFunction::DeclMapRevertingRAII> reductionShadows;
+  if constexpr (std::is_base_of_v<mlir::omp::ReductionClauseOps, OperandsTy>)
+    bindReductionBlockArgs(cgf, *innerBlock, clauseOps.reductionVars,
+                           reductionDecls, loc, reductionShadows);
+  else
+    assert(reductionDecls.empty() && "loop wrapper has no reduction clause");
+
   return emitOMPLoopNest(cgf, *forStmt, zero, tripCount, one, ivDecl,
                          s.updates()[0]);
 }
@@ -753,12 +827,14 @@ emitOMPWorksharingLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
     return mlir::failure();
 
   mlir::omp::WsloopOperands clauseOps;
+  llvm::SmallVector<const VarDecl *> reductionDecls;
   if (emitWsloopClauses(cgf, cgf.getCIRGenModule(), cgf.getBuilder(),
-                        cgf.getLoc(s.getBeginLoc()), item->clauses, clauseOps)
+                        cgf.getLoc(s.getBeginLoc()), item->clauses, clauseOps,
+                        reductionDecls)
           .failed())
     return mlir::failure();
 
-  return emitOMPLoop<mlir::omp::WsloopOp>(cgf, s, clauseOps);
+  return emitOMPLoop<mlir::omp::WsloopOp>(cgf, s, clauseOps, reductionDecls);
 }
 
 /// Evaluates the clauses allowed on the `distribute` directive; none are
@@ -803,11 +879,14 @@ emitOMPDistributeLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
 /// below), which privatizes the shared loop counter(s) on itself (matching
 /// Flang -- see distribute-parallel-do.f90): the two loop wrappers here stay
 /// bare, consuming the same private block argument(s) already bound by the
-/// enclosing omp.parallel.
+/// enclosing omp.parallel. Only the wsloop carries a reduction (distribute
+/// never does): its accumulators become block arguments on the wsloop, and
+/// \p reductionDecls are rebound to them.
 static mlir::LogicalResult emitOMPDistributeParallelForLoop(
     CIRGenFunction &cgf, const OMPLoopDirective &s,
     const mlir::omp::DistributeOperands &distributeClauseOps,
-    const mlir::omp::WsloopOperands &wsloopClauseOps) {
+    const mlir::omp::WsloopOperands &wsloopClauseOps,
+    llvm::ArrayRef<const VarDecl *> reductionDecls) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   mlir::Location loc = cgf.getLoc(s.getBeginLoc());
 
@@ -845,6 +924,14 @@ static mlir::LogicalResult emitOMPDistributeParallelForLoop(
   auto wsloopOp = mlir::omp::WsloopOp::create(builder, loc, wsloopClauseOps);
   wsloopOp.getRegion().push_back(new mlir::Block());
   builder.setInsertionPointToStart(&wsloopOp.getRegion().front());
+
+  // Reduction accumulators become block arguments on the wsloop; rebind
+  // each reduction variable to its private copy so the loop body updates
+  // that copy.
+  llvm::SmallVector<CIRGenFunction::DeclMapRevertingRAII> reductionShadows;
+  bindReductionBlockArgs(cgf, wsloopOp.getRegion().front(),
+                         wsloopClauseOps.reductionVars, reductionDecls, loc,
+                         reductionShadows);
 
   // Composite is only attached once the loop body has been emitted: a body
   // that bailed out leaves an empty region, which omp.composite's verifier
@@ -913,7 +1000,9 @@ emitOMPDistributeParallelFor(CIRGenFunction &cgf, const DirectiveTy &s,
   if (mlir::failed(checkSynthesizedClauses(cgf, s, forItem)))
     return mlir::failure();
   mlir::omp::WsloopOperands wsloopOps;
-  if (emitWsloopClauses(cgf, cgm, builder, loc, forItem->clauses, wsloopOps)
+  llvm::SmallVector<const VarDecl *> reductionDecls;
+  if (emitWsloopClauses(cgf, cgm, builder, loc, forItem->clauses, wsloopOps,
+                        reductionDecls)
           .failed())
     return mlir::failure();
 
@@ -946,7 +1035,7 @@ emitOMPDistributeParallelFor(CIRGenFunction &cgf, const DirectiveTy &s,
       cgf, s, queue, parallelItem, begin, end, parallelOps,
       [&]() -> mlir::LogicalResult {
         return emitOMPDistributeParallelForLoop(cgf, s, distributeOps,
-                                                wsloopOps);
+                                                wsloopOps, reductionDecls);
       },
       /*isComposite=*/true, counterMolds);
 }
