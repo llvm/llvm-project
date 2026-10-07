@@ -36,6 +36,18 @@ void do_things() {
   // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP TEAMS 'thread_limit' clause}}
 #pragma omp teams thread_limit(8)
   {}
+
+  // The distribute construct supports no clauses yet, so every
+  // `distribute` clause is reported as not-yet-implemented.
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP DISTRIBUTE 'dist_schedule' clause}}
+#pragma omp teams distribute dist_schedule(static)
+  for (int j = 0; j < 10; j++) {
+  }
+
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP DISTRIBUTE 'collapse' clause}}
+#pragma omp teams distribute collapse(1)
+  for (int j = 0; j < 10; j++) {
+  }
 }
 
 void use_clash() {
@@ -54,6 +66,8 @@ void conflicting_hint() {
   {}
 }
 
+int getStep(void);
+
 void loop_continue(int *a) {
 #pragma omp parallel for
   for (int i = 0; i < 10; ++i) {
@@ -70,6 +84,19 @@ void loop_continue(int *a) {
     // expected-error@+1{{ClangIR code gen Not Yet Implemented: continue in an OpenMP loop body}}
     if (i == 3) continue;
   }
+
+#pragma omp target teams distribute map(tofrom: s)
+  for (int i = 0; i < 10; ++i) {
+    // expected-error@+1{{ClangIR code gen Not Yet Implemented: continue in an OpenMP loop body}}
+    if (i == 3) continue;
+  }
+
+  // The trip count of a `distribute` loop is always host-evaluated, so bounds
+  // with side effects can't fall back to a generic kernel.
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP target distribute loop bounds with side effects}}
+#pragma omp target teams distribute map(tofrom: s)
+  for (int i = 0; i < 10; i += getStep())
+    s += i;
 
   // A continue that targets a loop nested in the body is supported.
 #pragma omp for
