@@ -40,6 +40,7 @@ class ScheduleHazardRecognizer;
 
 namespace AMDGPU {
 enum class AsyncStages : uint32_t;
+struct WMMAProperties;
 } // namespace AMDGPU
 
 constexpr unsigned DefaultMemoryClusterDWordsLimit = 8;
@@ -1115,6 +1116,9 @@ public:
   bool isSWMMAC(uint32_t Opcode) const {
     return SIInstrFlags::isSWMMAC(get(Opcode));
   }
+
+  /// Extract normalized WMMA coexecution properties from \p MI.
+  AMDGPU::WMMAProperties getWMMAProperties(const MachineInstr &MI) const;
 
   bool isDOT(uint32_t Opcode) const { return SIInstrFlags::isDOT(get(Opcode)); }
 
