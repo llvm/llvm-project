@@ -9726,13 +9726,6 @@ static void processTypeAttrs(TypeProcessingState &state, QualType &type,
     case ParsedAttr::AT_CountedByOrNull:
     case ParsedAttr::AT_SizedBy:
     case ParsedAttr::AT_SizedByOrNull: {
-      // FIXME: Only the GNU spelling is late-parsed, and the late-parsing path
-      // hasn't been switched to the new mechanism to support type-position
-      // attributes yet. Leave a late-parsed one to declaration attribute
-      // processing. See https://github.com/llvm/llvm-project/issues/166411.
-      if (state.getSema().getLangOpts().ExperimentalLateParseAttributes &&
-          attr.isGNUAttribute())
-        break;
       // The attribute only applies to fields for now. If it's not on a field,
       // diagnose the [[]] spelling here when it's on a type: after the type
       // specifiers or on a declarator chunk. The GNU spelling, and the [[]]
