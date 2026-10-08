@@ -1025,3 +1025,95 @@ loop:
 exit:
   ret void
 }
+
+define void @allocsz_narrower_than_stride(ptr %A, ptr %B, i64 %stride, i64 %n) {
+; CHECK-LABEL: 'allocsz_narrower_than_stride'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.B = getelementptr i32, ptr %B, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.A = getelementptr i8, ptr %A, i64 %idx
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %B High: ((4 * %n) + %B))
+; CHECK-NEXT:            Member: {%B,+,4}<%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: ((zext i2 (trunc i64 %stride to i2) to i64) + %A) High: (4 + (zext i2 (trunc i64 %stride to i2) to i64) + %A))
+; CHECK-NEXT:            Member: ((zext i2 (trunc i64 %stride to i2) to i64) + %A)
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %idx = and i64 %stride, 3
+  %gep.A = getelementptr i8, ptr %A, i64 %idx
+  %l = load i32, ptr %gep.A, align 4
+  %gep.B = getelementptr i32, ptr %B, i64 %iv
+  store i32 %l, ptr %gep.B, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @double_base(ptr %a, ptr %b, i32 %s, i64 %off, i64 %n) {
+; CHECK-LABEL: 'double_base'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.b.iv = getelementptr inbounds [8 x i8], ptr %b, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.base.iv = getelementptr inbounds [8 x i8], ptr %base, i64 %idx
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %b High: ((8 * %n) + %b))
+; CHECK-NEXT:            Member: {%b,+,8}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: ((8 * %off)<nsw> + %a) High: ((8 * %off)<nsw> + (8 * %n) + %a))
+; CHECK-NEXT:            Member: {((8 * %off)<nsw> + %a),+,8}<nw><%loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-NEXT:      Equal predicate: %s == 1
+; CHECK-NEXT:      {0,+,1}<%loop> Added Flags: <nusw>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+; CHECK-NEXT:      [PSE] %gep.base.iv = getelementptr inbounds [8 x i8], ptr %base, i64 %idx:
+; CHECK-NEXT:        ((8 * (zext i32 {0,+,%s}<%loop> to i64))<nuw><nsw> + (8 * %off)<nsw> + %a)
+; CHECK-NEXT:        --> {((8 * %off)<nsw> + %a),+,8}<nw><%loop>
+;
+entry:
+  %base = getelementptr inbounds [8 x i8], ptr %a, i64 %off
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %iv.t = trunc nuw nsw i64 %iv to i32
+  %mul = mul i32 %s, %iv.t
+  %idx = zext i32 %mul to i64
+  %gep.base.iv = getelementptr inbounds [8 x i8], ptr %base, i64 %idx
+  %ld.base = load double, ptr %gep.base.iv
+  %gep.b.iv = getelementptr inbounds [8 x i8], ptr %b, i64 %iv
+  store double %ld.base, ptr %gep.b.iv
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
