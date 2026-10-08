@@ -185,6 +185,12 @@
       "doc": "Provide GNU/glibc compatibility symbol aliases (such as __errno_location)."
     }
   },
+  "wchar": {
+    "LIBC_CONF_WCHAR_UTF16_MODE": {
+      "value": "LIBC_WCHAR_UTF16_MODE_STRICT",
+      "doc": "Used only when wchar_t is UTF-16. UTF-16 surrogate behavior in wide char conversion functions. Acceptable values are LIBC_WCHAR_UTF16_MODE_UCS2, LIBC_WCHAR_UTF16_MODE_WINDOWS, LIBC_WCHAR_UTF16_MODE_STRICT."
+    }
+  },
   "wctype": {
     "LIBC_CONF_WCTYPE_MODE": {
       "value": "LIBC_WCTYPE_MODE_ASCII",

@@ -527,8 +527,9 @@ add_libc_test(
     mbtowc_test.cpp
   DEPENDS
     libc.hdr.errno_macros
-    libc.src.stdlib.mbtowc
     libc.hdr.types.wchar_t
+    libc.src.__support.wchar.utf16_mode
+    libc.src.stdlib.mbtowc
     libc.test.UnitTest.ErrnoCheckingTest
 )
 
@@ -540,6 +541,7 @@ add_libc_test(
     mblen_test.cpp
   DEPENDS
     libc.hdr.errno_macros
+    libc.src.__support.wchar.utf16_mode
     libc.src.stdlib.mblen
     libc.test.UnitTest.ErrnoCheckingTest
 )
@@ -552,8 +554,9 @@ add_libc_test(
     mbstowcs_test.cpp
   DEPENDS
     libc.hdr.errno_macros
-    libc.src.stdlib.mbstowcs
     libc.hdr.types.wchar_t
+    libc.src.__support.wchar.utf16_mode
+    libc.src.stdlib.mbstowcs
     libc.test.UnitTest.ErrnoCheckingTest
 )
 
@@ -576,9 +579,10 @@ add_libc_test(
   SRCS
     wcstombs_test.cpp
   DEPENDS
+    libc.hdr.types.wchar_t
+    libc.src.__support.wchar.utf16_mode
     libc.src.stdlib.wcstombs
     libc.test.UnitTest.ErrnoCheckingTest
-    libc.hdr.types.wchar_t
 )
 
 if(LLVM_LIBC_FULL_BUILD AND LIBC_TEST_SUBPROCESS_TESTS)

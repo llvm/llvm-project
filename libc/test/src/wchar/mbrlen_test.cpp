@@ -9,6 +9,7 @@
 #include "hdr/errno_macros.h"
 #include "hdr/types/wchar_t.h"
 #include "src/__support/wchar/mbstate.h"
+#include "src/__support/wchar/utf16_mode.h"
 #include "src/string/memset.h"
 #include "src/wchar/mbrlen.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
@@ -64,6 +65,7 @@ TEST_F(LlvmLibcMBRLenTest, ThreeByte) {
   ASSERT_ERRNO_SUCCESS();
 }
 
+#if defined(LIBC_TYPES_WCHAR_T_IS_UTF32)
 TEST_F(LlvmLibcMBRLenTest, FourByte) {
   const char ch[4] = {static_cast<char>(0xF0), static_cast<char>(0x9F),
                       static_cast<char>(0xA4),
@@ -89,6 +91,23 @@ TEST_F(LlvmLibcMBRLenTest, FourByte) {
   ASSERT_EQ(static_cast<int>(n), 1);
   ASSERT_ERRNO_SUCCESS();
 }
+#elif defined(LIBC_TYPES_WCHAR_T_IS_UTF16)
+// UTF-16 mbrlen cannot process surrogate pair
+TEST_F(LlvmLibcMBRLenTest, RejectFourByte) {
+  const char ch[4] = {static_cast<char>(0xF0), static_cast<char>(0x9F),
+                      static_cast<char>(0xA4),
+                      static_cast<char>(0xA1)}; // 🤡 clown emoji
+  mbstate_t mb;
+  LIBC_NAMESPACE::memset(&mb, 0, sizeof(mbstate_t));
+  size_t n = LIBC_NAMESPACE::mbrlen(ch, 4, &mb);
+#if LIBC_COPT_WCHAR_UTF16_MODE == LIBC_WCHAR_UTF16_MODE_WINDOWS
+  ASSERT_EQ(static_cast<int>(n), 4);
+#else // LIBC_COPT_WCHAR_UTF16_MODE != LIBC_WCHAR_UTF16_MODE_WINDOWS
+  ASSERT_EQ(static_cast<int>(n), -1);
+  ASSERT_ERRNO_EQ(EILSEQ);
+#endif
+}
+#endif
 
 TEST_F(LlvmLibcMBRLenTest, InvalidByte) {
   const char ch[1] = {static_cast<char>(0x80)};

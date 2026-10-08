@@ -9,44 +9,65 @@
 #ifndef LLVM_LIBC_SRC__SUPPORT_WCHAR_WCRTOMB_H
 #define LLVM_LIBC_SRC__SUPPORT_WCHAR_WCRTOMB_H
 
-#include "src/__support/error_or.h"
-#include "src/__support/macros/null_check.h"
-#include "src/__support/wchar/character_converter.h"
-#include "src/__support/wchar/mbstate.h"
-
 #include "hdr/errno_macros.h"
-#include "hdr/types/char32_t.h"
+#include "hdr/types/char8_t.h"
 #include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "src/__support/common.h"
+#include "src/__support/error_or.h"
 #include "src/__support/libc_assert.h"
+#include "src/__support/macros/config.h"
+#include "src/__support/macros/null_check.h"
+#include "src/__support/macros/properties/types.h"
+#include "src/__support/wchar/character_converter.h"
+#include "src/__support/wchar/mbstate.h"
+#include "src/__support/wchar/utf16_mode.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
 
 LIBC_INLINE ErrorOr<size_t> wcrtomb(char *__restrict dest_ptr, wchar_t wc,
                                     mbstate *__restrict ps) {
-  LIBC_CRASH_ON_NULLPTR(dest_ptr);
   LIBC_CRASH_ON_NULLPTR(ps);
-  static_assert(sizeof(wchar_t) == 4);
+  CharacterConverter char_conv(ps);
+  if (dest_ptr == nullptr)
+    wc = {};
 
-  CharacterConverter cr(ps);
-
-  if (!cr.isValidState())
+  if (!char_conv.isValidState())
     return Error(EINVAL);
 
-  int status = cr.push(static_cast<char32_t>(wc));
+#if defined(LIBC_TYPES_WCHAR_T_IS_UTF16)
+  if (!char_conv.isEmpty()) {
+    // don't allow a complete char32 spanning over 2 consecutive calls of char16
+    char_conv.clear();
+    return Error(EILSEQ);
+  }
+#endif
+
+  LIBC_ASSERT(char_conv.isEmpty());
+  int status = char_conv.push(wc);
   if (status != 0)
     return Error(status);
 
+#if defined(LIBC_TYPES_WCHAR_T_IS_UTF16)
+  if (!char_conv.isFull()) {
+    // don't allow a complete char32 spanning over 2 consecutive calls of
+    // char16
+    char_conv.clear();
+    return Error(EILSEQ);
+  }
+#endif
+
   size_t count = 0;
-  while (!cr.isEmpty()) {
-    auto utf8 = cr.pop_utf8(); // can never fail as long as the push succeeded
+  for (; !char_conv.isEmpty(); ++count) {
+    auto utf8 =
+        char_conv.pop_utf8(); // can never fail as long as the push succeeded
     LIBC_ASSERT(utf8.has_value());
 
-    *dest_ptr = utf8.value();
-    dest_ptr++;
-    count++;
+    if (dest_ptr != nullptr) {
+      *dest_ptr = static_cast<char>(utf8.value());
+      dest_ptr++;
+    }
   }
   return count;
 }

@@ -15,10 +15,12 @@
 #include "src/__support/macros/properties/types.h"
 #include "src/__support/wchar/character_converter.h"
 #include "src/__support/wchar/mbstate.h"
+#include "src/__support/wchar/utf16_mode.h"
 
 #include "test/UnitTest/Test.h"
 
-#if defined(LIBC_TYPES_WCHAR_T_IS_UTF16)
+#if defined(LIBC_TYPES_WCHAR_T_IS_UTF16) &&                                    \
+    LIBC_COPT_WCHAR_UTF16_MODE != LIBC_WCHAR_UTF16_MODE_UCS2
 using TestCharTypesUTF16 = LIBC_NAMESPACE::testing::Types<char16_t, wchar_t>;
 #else
 using TestCharTypesUTF16 = LIBC_NAMESPACE::testing::Types<char16_t>;

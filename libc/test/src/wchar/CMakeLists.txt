@@ -54,11 +54,12 @@ add_libc_test(
     mbrtowc_test.cpp
   DEPENDS
     libc.hdr.errno_macros
-    libc.src.__support.wchar.mbstate
-    libc.src.string.memset
-    libc.src.wchar.mbrtowc
     libc.hdr.types.mbstate_t
     libc.hdr.types.wchar_t
+    libc.src.__support.wchar.mbstate
+    libc.src.__support.wchar.utf16_mode
+    libc.src.string.memset
+    libc.src.wchar.mbrtowc
     libc.test.UnitTest.ErrnoCheckingTest
 )
 
@@ -70,11 +71,12 @@ add_libc_test(
     mbsrtowcs_test.cpp
   DEPENDS
     libc.hdr.errno_macros
-    libc.src.__support.wchar.mbstate
-    libc.src.string.memset
-    libc.src.wchar.mbsrtowcs
     libc.hdr.types.mbstate_t
     libc.hdr.types.wchar_t
+    libc.src.__support.wchar.mbstate
+    libc.src.__support.wchar.utf16_mode
+    libc.src.string.memset
+    libc.src.wchar.mbsrtowcs
     libc.test.UnitTest.ErrnoCheckingTest
 )
 
@@ -86,11 +88,12 @@ add_libc_test(
     mbrlen_test.cpp
   DEPENDS
     libc.hdr.errno_macros
-    libc.src.__support.wchar.mbstate
-    libc.src.string.memset
-    libc.src.wchar.mbsrlen
     libc.hdr.types.mbstate_t
     libc.hdr.types.wchar_t
+    libc.src.__support.wchar.mbstate
+    libc.src.__support.wchar.utf16_mode
+    libc.src.string.memset
+    libc.src.wchar.mbrlen
     libc.test.UnitTest.ErrnoCheckingTest
 )
 
@@ -102,11 +105,12 @@ add_libc_test(
     mbsnrtowcs_test.cpp
   DEPENDS
     libc.hdr.errno_macros
-    libc.src.__support.wchar.mbstate
-    libc.src.string.memset
-    libc.src.wchar.mbsnrtowcs
     libc.hdr.types.mbstate_t
     libc.hdr.types.wchar_t
+    libc.src.__support.wchar.mbstate
+    libc.src.__support.wchar.utf16_mode
+    libc.src.string.memset
+    libc.src.wchar.mbsnrtowcs
     libc.test.UnitTest.ErrnoCheckingTest
 )
 
@@ -142,6 +146,7 @@ add_libc_test(
     wcrtomb_test.cpp
   DEPENDS
     libc.hdr.errno_macros
+    libc.src.wchar.mbsinit
     libc.src.wchar.wcrtomb
     libc.src.string.memset
     libc.hdr.types.wchar_t
@@ -157,11 +162,12 @@ add_libc_test(
   SRCS
     wcsrtombs_test.cpp
   DEPENDS
+    libc.hdr.types.mbstate_t
+    libc.hdr.types.wchar_t
+    libc.src.__support.wchar.utf16_mode
+    libc.src.string.memset
     libc.src.wchar.wcsrtombs
     libc.test.UnitTest.ErrnoCheckingTest
-    libc.hdr.types.wchar_t
-    libc.src.string.memset
-    libc.hdr.types.mbstate_t
 )
 
 add_libc_test(
@@ -171,11 +177,12 @@ add_libc_test(
   SRCS
     wcsnrtombs_test.cpp
   DEPENDS
+    libc.hdr.types.mbstate_t
+    libc.hdr.types.wchar_t
+    libc.src.__support.wchar.utf16_mode
+    libc.src.string.memset
     libc.src.wchar.wcsnrtombs
     libc.test.UnitTest.ErrnoCheckingTest
-    libc.hdr.types.wchar_t
-    libc.src.string.memset
-    libc.hdr.types.mbstate_t
 )
 
 add_libc_test(

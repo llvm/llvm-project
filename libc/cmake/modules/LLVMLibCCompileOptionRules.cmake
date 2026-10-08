@@ -175,6 +175,10 @@ function(_get_compile_options_from_config output_var)
     libc_add_definition(config_options "LIBC_CONF_WCTYPE_MODE=${LIBC_CONF_WCTYPE_MODE}")
   endif()
 
+  if(LIBC_CONF_WCHAR_UTF16_MODE)
+    libc_add_definition(config_options "LIBC_COPT_WCHAR_UTF16_MODE=${LIBC_CONF_WCHAR_UTF16_MODE}")
+  endif()
+
   libc_add_definition(config_options "LIBC_CONF_DEFAULT_LOCALE=\"${LIBC_CONF_DEFAULT_LOCALE}\"")
 
   if(LIBC_CONF_ENABLE_RUNTIME_LOCALE)

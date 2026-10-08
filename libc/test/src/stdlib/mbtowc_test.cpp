@@ -8,6 +8,7 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/types/wchar_t.h"
+#include "src/__support/wchar/utf16_mode.h"
 #include "src/stdlib/mbtowc.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/Test.h"
@@ -58,6 +59,7 @@ TEST_F(LlvmLibcMBToWCTest, ThreeByte) {
   ASSERT_ERRNO_EQ(EILSEQ);
 }
 
+#if defined(LIBC_TYPES_WCHAR_T_IS_UTF32)
 TEST_F(LlvmLibcMBToWCTest, FourByte) {
   const char ch[4] = {static_cast<char>(0xF0), static_cast<char>(0x9F),
                       static_cast<char>(0xA4),
@@ -72,6 +74,23 @@ TEST_F(LlvmLibcMBToWCTest, FourByte) {
   ASSERT_EQ(n, -1);
   ASSERT_ERRNO_EQ(EILSEQ);
 }
+#elif defined(LIBC_TYPES_WCHAR_T_IS_UTF16)
+// UTF-16 mbtowc cannot process surrogate pair
+TEST_F(LlvmLibcMBToWCTest, RejectFourByte) {
+  const char ch[4] = {static_cast<char>(0xF0), static_cast<char>(0x9F),
+                      static_cast<char>(0xA4),
+                      static_cast<char>(0xA1)}; // 🤡 clown emoji
+  wchar_t dest[2];
+  int n = LIBC_NAMESPACE::mbtowc(dest, ch, 4);
+#if LIBC_COPT_WCHAR_UTF16_MODE == LIBC_WCHAR_UTF16_MODE_WINDOWS
+  ASSERT_EQ(n, 4);
+  ASSERT_EQ(dest[0], L'\xFFFD');
+#else // LIBC_COPT_WCHAR_UTF16_MODE != LIBC_WCHAR_UTF16_MODE_WINDOWS
+  ASSERT_EQ(n, -1);
+  ASSERT_ERRNO_EQ(EILSEQ);
+#endif
+}
+#endif
 
 TEST_F(LlvmLibcMBToWCTest, InvalidByte) {
   const char ch[1] = {static_cast<char>(0x80)};

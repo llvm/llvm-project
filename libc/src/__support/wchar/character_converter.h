@@ -23,6 +23,7 @@
 #include "src/__support/macros/properties/types.h"
 #include "src/__support/math_extras.h"
 #include "src/__support/wchar/mbstate.h"
+#include "src/__support/wchar/utf16_mode.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
@@ -371,13 +372,26 @@ template <> LIBC_INLINE size_t CharacterConverter::sizeAs<wchar_t>() {
 #elif defined(LIBC_TYPES_WCHAR_T_IS_UTF16)
 
 LIBC_INLINE int CharacterConverter::push(wchar_t wchar) {
-  return push(static_cast<char16_t>(wchar));
+  char16_t c16 = static_cast<char16_t>(wchar);
+#if LIBC_COPT_WCHAR_UTF16_MODE == LIBC_WCHAR_UTF16_MODE_UCS2
+  if (c16 >= UTF16_SURROGATE_START && c16 <= UTF16_SURROGATE_END) {
+    clear();
+    return EILSEQ;
+  }
+#endif
+  return push(c16);
 }
 
 LIBC_INLINE ErrorOr<wchar_t> CharacterConverter::pop_wchar() {
   ErrorOr<char16_t> Result = pop_utf16();
   if (!Result)
     return Error(Result.error());
+#if LIBC_COPT_WCHAR_UTF16_MODE == LIBC_WCHAR_UTF16_MODE_UCS2
+  if (*Result >= UTF16_SURROGATE_START && *Result <= UTF16_SURROGATE_END) {
+    clear();
+    return Error(EILSEQ);
+  }
+#endif
   return static_cast<wchar_t>(*Result);
 }
 
@@ -386,7 +400,11 @@ template <> LIBC_INLINE ErrorOr<wchar_t> CharacterConverter::pop() {
 }
 
 template <> LIBC_INLINE size_t CharacterConverter::sizeAs<wchar_t>() {
+#if LIBC_COPT_WCHAR_UTF16_MODE == LIBC_WCHAR_UTF16_MODE_UCS2
+  return 1;
+#else
   return sizeAs<char16_t>();
+#endif
 }
 
 #endif // LIBC_TYPES_WCHAR_T_IS_UTF32 || LIBC_TYPES_WCHAR_T_IS_UTF16
