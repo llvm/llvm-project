@@ -1895,7 +1895,9 @@ void GCNPassConfig::addPreEmitPass() {
     addPass(&AMDGPUAlignWideVALURunsID);
 
   addPass(&BranchRelaxationPassID);
-  addPass(createAMDGPUStaticSimulatorPass());
+
+  if (CLOpts.enable_static_simulator)
+    addPass(createAMDGPUStaticSimulatorPass());
 }
 
 void GCNPassConfig::addPostBBSections() {
