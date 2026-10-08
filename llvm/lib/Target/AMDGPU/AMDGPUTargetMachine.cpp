@@ -1885,7 +1885,9 @@ void GCNPassConfig::addPreEmitPass() {
     addPass(&AMDGPUInsertDelayAluID);
 
   addPass(&BranchRelaxationPassID);
-  addPass(createAMDGPUStaticSimulatorPass());
+
+  if (CLOpts.enable_static_simulator)
+    addPass(createAMDGPUStaticSimulatorPass());
 }
 
 void GCNPassConfig::addPostBBSections() {

@@ -235,6 +235,8 @@ defm : BoolField<"amdgpu-enable-remove-incompatible-functions", "true",
   "Enable removal of functions when they use features not supported by the target GPU">;
 defm : BoolField<"amdgpu-enable-rewrite-partial-reg-uses", "true",
   "Enable rewrite partial reg uses pass">;
+defm : BoolField<"amdgpu-enable-static-simulator", "false",
+  "Enable static performance simulator for AMDGPU kernels">;
 defm : BoolField<"amdgpu-enable-sw-lower-lds", "true",
   "Enable lowering of lds to global memory pass and asan instrument resulting IR">;
 defm : BoolField<"amdgpu-enable-uniform-intrinsic-combine", "true",
