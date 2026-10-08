@@ -283,19 +283,6 @@ features cannot lower the translation-unit ABI level;
   `-Wgcc-install-dir-libstdcxx` is deprecated and will be removed in a future
   version of Clang.
 
-- clang-cl's default `/GS` (Buffer Security Check) now uses MSVC's "GS buffer"
-  heuristic instead of the GCC-compatible `-fstack-protector-strong` one. A
-  function is protected if it allocates an array larger than 4 bytes with more
-  than two elements of non-pointer type, a pointer-free aggregate larger than 8
-  bytes, an `_alloca` buffer, or an aggregate containing one of those. Matching
-  MSVC, a local merely having its address taken no longer protects a function,
-  varargs functions are never protected, and no protection is inserted when
-  optimizations are disabled. `/GS-` and `__declspec(safebuffers)` still
-  disable it, and `__declspec(strict_gs_check)` still selects the broader
-  heuristic. Since clang-cl no longer defaults to a GCC-compatible level it no
-  longer predefines `__SSP_STRONG__`; pass `/clang:-fstack-protector-strong`
-  for the previous behavior.
-
 ### Clang Python Bindings Potentially Breaking Changes
 
 - `CompletionChunkKind` instance's `__str__` representation has been adapted to be consistent with other enums in the library.
@@ -1940,6 +1927,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - The `__interface` tag specifier now implicitly applies `__declspec(novtable)`
   to the declaration, which matches the documented behavior of the keyword. #GH232046
+
+- `clang-cl`'s `/GS` now uses MSVC's buffer heuristic instead of
+  `-fstack-protector-strong`. MSVC decides from the declared type of each stack
+  object, so it protects functions Clang previously left alone — an array of
+  pointers, or a struct whose pointer-free member array is only two bytes wide —
+  and leaves alone functions Clang previously protected, such as one whose only
+  address-taken local is a scalar. `/GS-`, and the GCC-style
+  `-fstack-protector*` options when passed through `/clang:`, are unaffected.
 
 #### LoongArch Support
 
