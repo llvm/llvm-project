@@ -87,6 +87,21 @@ Value *VPLane::getAsRuntimeExpr(IRBuilderBase &Builder,
   llvm_unreachable("Unknown lane kind");
 }
 
+VPLane::ShiftAndExtract
+VPLane::getAsPreShiftAndExtract(unsigned SegmentSize,
+                                const ElementCount &VF) const {
+  switch (LaneKind) {
+  case VPLane::Kind::ScalableLast: {
+    unsigned NumLanesFromEnd = VF.getKnownMinValue() - Lane;
+    return {/*PreShiftRightAmount=*/NumLanesFromEnd * SegmentSize,
+            /*ExtractIdx=*/0};
+  }
+  case VPLane::Kind::First:
+    return {/*PreShiftRightAmount=*/0, /*ExtractIdx=*/Lane * SegmentSize};
+  }
+  llvm_unreachable("Unknown lane kind");
+}
+
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void VPValue::print(raw_ostream &OS, VPSlotTracker &SlotTracker) const {
   if (const VPRecipeBase *R = getDefiningRecipe())
@@ -252,11 +267,27 @@ Value *VPTransformState::get(const VPValue *Def, const VPLane &Lane) {
 
   assert(hasVectorValue(Def));
   auto *VecPart = Data.VPV2Vector[Def];
-  if (!VecPart->getType()->isVectorTy()) {
+  // If VecPart's type is the same as the initial pre-vectorisation type,
+  // Def hasn't been vectorised. We are done.
+  Type *InitialTy = Def->getScalarType();
+  if (VecPart->getType() == InitialTy) {
     assert(Lane.isFirstLane() && "cannot get lane > 0 for scalar");
     return VecPart;
   }
+
+  // Last case: Extract a lane of type InitialTy from a vectorised value.
   // TODO: Cache created scalar values.
+  if (auto *InitVTy = dyn_cast<VectorType>(InitialTy)) {
+    assert(!InitialTy->isScalableTy() && "REVEC: Unexpected scalable vector");
+    unsigned EC = InitVTy->getElementCount().getFixedValue();
+    auto [PreShiftRightAmount, ExtractIdx] =
+        Lane.getAsPreShiftAndExtract(EC, VF);
+    if (PreShiftRightAmount)
+      VecPart = Builder.CreateVectorSpliceRight(
+          VecPart, PoisonValue::get(VecPart->getType()), PreShiftRightAmount);
+    return Builder.CreateExtractVector(InitialTy, VecPart, ExtractIdx);
+  }
+
   Value *LaneV = Lane.getAsRuntimeExpr(Builder, VF);
   auto *Extract = Builder.CreateExtractElement(VecPart, LaneV);
   // set(Def, Extract, Instance);
@@ -283,9 +314,8 @@ Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
   auto GetBroadcastInstrs = [this](Value *V) {
     if (VF.isScalar())
       return V;
-    // Broadcast the scalar into all locations in the vector.
-    Value *Shuf = Builder.CreateVectorSplat(VF, V, "broadcast");
-    return Shuf;
+    // Broadcast the value into all locations in the vector.
+    return broadcastOrRepeatValue(Builder, V, VF);
   };
 
   Value *ScalarValue = get(Def, VPLane(0));

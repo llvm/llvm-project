@@ -156,6 +156,16 @@ public:
   /// runtime.
   Value *getAsRuntimeExpr(IRBuilderBase &Builder, const ElementCount &VF) const;
 
+  struct ShiftAndExtract {
+    unsigned PreShiftRightAmount;
+    unsigned ExtractIdx;
+  };
+
+  /// Describe the lane as a shift-right amount and a extract index. Both
+  /// quantities are compile-time constants.
+  ShiftAndExtract getAsPreShiftAndExtract(unsigned SegmentSize,
+                                          const ElementCount &VF) const;
+
   /// Returns true if this is the first lane of the whole vector.
   bool isFirstLane() const { return Lane == 0 && LaneKind == Kind::First; }
 
