@@ -18,11 +18,19 @@
 
 namespace __copyprof {
 
-// Prints a CopyProf report to stderr. `pc` and `bp` are the program counter
-// and frame pointer where the copy was destroyed, `obj_size` its size in bytes
-// (including memory allocated while copying it), and `did_allocate` whether
-// the copy allocated memory.
-void LogCopyProfReport(uptr pc, uptr bp, uptr obj_size, bool did_allocate);
+// Logs a CopyProf report to an in-memory buffer for the current thread. `pc`
+// and `bp` are the program counter and frame pointer where the copy was
+// destroyed, `obj_size` its size in bytes (including memory allocated while
+// copying it), and `did_allocate` whether the copy allocated memory. Reports
+// are silently dropped while background flushing is disabled (e.g. during
+// process exit).
+void LogCopyProfReport(uptr pc, uptr bp, usize obj_size, bool did_allocate);
+
+// Returns the calling thread's report buffer to the sink so it can be flushed.
+// Intended to be called from the `atexit` handler right before disabling
+// background flushing, since the thread executing `atexit` (typically the main
+// thread) does not run thread-local destructors beforehand.
+void ReturnCurrentThreadReportBuffer();
 
 }  // namespace __copyprof
 
