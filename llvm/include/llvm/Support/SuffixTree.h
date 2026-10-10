@@ -71,17 +71,12 @@ private:
 
   /// Maintains internal nodes in the tree.
   SpecificBumpPtrAllocator<SuffixTreeInternalNode> InternalNodeAllocator;
-  /// Maintains leaf nodes in the tree.
-  SpecificBumpPtrAllocator<SuffixTreeLeafNode> LeafNodeAllocator;
 
   /// The root of the suffix tree.
   ///
   /// The root represents the empty string. It is maintained by the
   /// \p NodeAllocator like every other node in the tree.
   SuffixTreeInternalNode *Root = nullptr;
-
-  /// The end index of each leaf in the tree.
-  unsigned LeafEndIdx = SuffixTreeNode::EmptyIdx;
 
   /// Helper struct which keeps track of the next insertion point in
   /// Ukkonen's algorithm.
@@ -100,10 +95,10 @@ private:
   /// construction algorithm.
   ActiveState Active;
 
-  /// Allocate a leaf node and add it to the tree.
+  /// Add a leaf node to the tree.
   ///
   /// \param Parent The parent of this node.
-  /// \param StartIdx The start index of this node's associated string.
+  /// \param StartIdx The start index of the leaf's incoming edge.
   /// \param Edge The label on the edge leaving \p Parent to this node.
   void insertLeaf(SuffixTreeInternalNode &Parent, unsigned StartIdx,
                   unsigned Edge);
