@@ -494,6 +494,28 @@ protected:
   /// Maps vregs to the SUnits of their uses in the current scheduling region.
   VReg2SUnitMultiMap VRegUses;
 
+  /// A read of a register unit by SU. NumPriorDefs counts the instructions
+  /// defining the unit earlier in the region, so two uses read the same value
+  /// exactly when their counts are equal.
+  struct PhysRegUse {
+    SUnit *SU;
+    unsigned NumPriorDefs;
+  };
+
+  /// The uses and defs of a register unit in the current scheduling region.
+  /// LastUse and LastDef are the last instructions visited that use and define
+  /// the unit.
+  struct PhysRegUnitInfo {
+    SmallVector<PhysRegUse, 4> Uses;
+    unsigned NumDefs = 0;
+    const SUnit *LastUse = nullptr;
+    const SUnit *LastDef = nullptr;
+  };
+
+  /// Maps allocatable register units to their uses and defs in the current
+  /// scheduling region, including the uses by the region boundary.
+  DenseMap<MCRegUnit, PhysRegUnitInfo> PhysRegUnits;
+
   // Map each SU to its summary of pressure changes. This array is updated for
   // liveness during bottom-up scheduling. Top-down scheduling may proceed but
   // has no affect on the pressure diffs.
@@ -601,12 +623,17 @@ protected:
 
   void initRegPressure();
 
-  void updatePressureDiffs(ArrayRef<VRegMaskOrUnit> LiveUses);
+  void updatePressureDiffs(ArrayRef<VRegMaskOrUnit> LiveUses,
+                           const SUnit *SU = nullptr);
+
+  void updatePhysRegPressureDiffs(MCRegUnit Unit, const SUnit *SU);
 
   void updateScheduledPressure(const SUnit *SU,
                                const std::vector<unsigned> &NewMaxPressure);
 
   void collectVRegUses(SUnit &SU);
+
+  void collectPhysRegUses(SUnit &SU);
 };
 
 //===----------------------------------------------------------------------===//

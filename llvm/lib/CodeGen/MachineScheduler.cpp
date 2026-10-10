@@ -1647,6 +1647,32 @@ void ScheduleDAGMILive::collectVRegUses(SUnit &SU) {
   }
 }
 
+void ScheduleDAGMILive::collectPhysRegUses(SUnit &SU) {
+  for (const MachineOperand &MO : SU.getInstr()->operands()) {
+    if (!MO.isReg() || (MO.isUse() && MO.isUndef()))
+      continue;
+    Register Reg = MO.getReg();
+    if (!Reg.isPhysical() || !MRI.isAllocatable(Reg))
+      continue;
+
+    for (MCRegUnit Unit : TRI->regunits(Reg)) {
+      PhysRegUnitInfo &Info = PhysRegUnits[Unit];
+      if (MO.isDef()) {
+        if (Info.LastDef != &SU) {
+          Info.LastDef = &SU;
+          ++Info.NumDefs;
+        }
+      } else if (Info.LastUse != &SU) {
+        // The use reads the incoming value, not this instruction's own def.
+        unsigned NumPriorDefs =
+            Info.LastDef == &SU ? Info.NumDefs - 1 : Info.NumDefs;
+        Info.LastUse = &SU;
+        Info.Uses.push_back({&SU, NumPriorDefs});
+      }
+    }
+  }
+}
+
 /// enterRegion - Called back from MachineScheduler::runOnMachineFunction after
 /// crossing a scheduling boundary. [begin, end) includes all instructions in
 /// the region, including the boundary itself and single-instruction regions
@@ -1678,6 +1704,12 @@ void ScheduleDAGMILive::initRegPressure() {
   VRegUses.setUniverse(MRI.getNumVirtRegs());
   for (SUnit &SU : SUnits)
     collectVRegUses(SU);
+
+  PhysRegUnits.clear();
+  for (SUnit &SU : SUnits)
+    collectPhysRegUses(SU);
+  if (ExitSU.getInstr() && !ExitSU.getInstr()->isDebugInstr())
+    collectPhysRegUses(ExitSU);
 
   TopRPTracker.init(&MF, RegClassInfo, LIS, BB, RegionBegin,
                     ShouldTrackLaneMasks, false);
@@ -1714,7 +1746,7 @@ void ScheduleDAGMILive::initRegPressure() {
   if (LiveRegionEnd != RegionEnd) {
     SmallVector<VRegMaskOrUnit, 8> LiveUses;
     BotRPTracker.recede(&LiveUses);
-    updatePressureDiffs(LiveUses);
+    updatePressureDiffs(LiveUses, &ExitSU);
   }
 
   LLVM_DEBUG(dbgs() << "Top Pressure: ";
@@ -1779,11 +1811,15 @@ updateScheduledPressure(const SUnit *SU,
 
 /// Update the PressureDiff array for liveness after scheduling this
 /// instruction.
-void ScheduleDAGMILive::updatePressureDiffs(ArrayRef<VRegMaskOrUnit> LiveUses) {
+void ScheduleDAGMILive::updatePressureDiffs(ArrayRef<VRegMaskOrUnit> LiveUses,
+                                            const SUnit *SU) {
   for (const VRegMaskOrUnit &P : LiveUses) {
-    /// FIXME: Currently assuming single-use physregs.
-    if (!P.VRegOrUnit.isVirtualReg())
+    if (!P.VRegOrUnit.isVirtualReg()) {
+      if (P.LaneMask.any())
+        updatePhysRegPressureDiffs(P.VRegOrUnit.asMCRegUnit(), SU);
       continue;
+    }
+
     Register Reg = P.VRegOrUnit.asVirtualReg();
 
     if (ShouldTrackLaneMasks) {
@@ -1851,6 +1887,38 @@ void ScheduleDAGMILive::updatePressureDiffs(ArrayRef<VRegMaskOrUnit> LiveUses) {
         }
       }
     }
+  }
+}
+
+void ScheduleDAGMILive::updatePhysRegPressureDiffs(MCRegUnit Unit,
+                                                   const SUnit *SU) {
+  auto InfoIt = PhysRegUnits.find(Unit);
+  if (InfoIt == PhysRegUnits.end())
+    return;
+
+  const PhysRegUnitInfo &Info = InfoIt->second;
+  ArrayRef<PhysRegUse> Uses = Info.Uses;
+
+  unsigned NumPriorDefs;
+  if (SU) {
+    const auto *It =
+        find_if(Uses, [SU](const PhysRegUse &U) { return U.SU == SU; });
+    if (It == Uses.end())
+      return;
+    NumPriorDefs = It->NumPriorDefs;
+  } else {
+    NumPriorDefs = Info.NumDefs;
+  }
+
+  for (const PhysRegUse &U : Uses) {
+    if (U.SU == SU || U.SU == &ExitSU || U.SU->isScheduled ||
+        U.NumPriorDefs != NumPriorDefs)
+      continue;
+    PressureDiff &PDiff = getPressureDiff(U.SU);
+    PDiff.addPressureChange(VirtRegOrUnit(Unit), true, &MRI);
+    LLVM_DEBUG(dbgs() << "  UpdateRegPressure: " << *U.SU << ' '
+                      << printRegUnit(Unit, TRI) << ' ' << *U.SU->getInstr();
+               dbgs() << "                     to "; PDiff.dump(*TRI););
   }
 }
 
@@ -2149,7 +2217,7 @@ void ScheduleDAGMILive::scheduleMI(SUnit *SU, bool IsTopNode) {
                      BotRPTracker.getRegSetPressureAtPos(), TRI););
 
       updateScheduledPressure(SU, BotRPTracker.getPressure().MaxSetPressure);
-      updatePressureDiffs(LiveUses);
+      updatePressureDiffs(LiveUses, SU);
     }
   }
 }

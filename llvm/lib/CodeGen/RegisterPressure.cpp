@@ -867,7 +867,7 @@ void RegPressureTracker::recede(const RegisterOperands &RegOpers,
             return Other.VRegOrUnit == VRegOrUnit;
           });
           bool IsRedef = I != LiveUses->end();
-          if (IsRedef) {
+          if (IsRedef && VRegOrUnit.isVirtualReg()) {
             // ignore re-defs here...
             assert(I->LaneMask.none());
             removeRegLanes(*LiveUses, VRegMaskOrUnit(VRegOrUnit, NewMask));
