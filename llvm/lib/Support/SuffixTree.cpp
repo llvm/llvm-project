@@ -47,8 +47,7 @@ SuffixTree::SuffixTree(const ArrayRef<unsigned> &Str,
     SuffixesToAdd = extend(PfxEndIdx, SuffixesToAdd);
   }
 
-  // Collect all leaf nodes of the suffix tree. And for each internal node,
-  // record the range of leaf nodes that are descendants of it.
+  // Collect leaf suffix indices and record leaf ranges for internal nodes.
   if (OutlinerLeafDescendants)
     setLeafNodes();
 }
@@ -102,7 +101,7 @@ void SuffixTree::setLeafNodes() {
       CurrLeafNode->setLeftLeafIdx(LeafCounter);
       CurrLeafNode->setRightLeafIdx(LeafCounter);
       ++LeafCounter;
-      LeafNodes.push_back(CurrLeafNode);
+      LeafNodes.push_back(CurrLeafNode->getSuffixIdx());
       continue;
     }
 
@@ -292,9 +291,10 @@ void SuffixTree::RepeatedSubstringIterator::advance() {
 
     // Collect leaf children or leaf descendants by OutlinerLeafDescendants.
     if (OutlinerLeafDescendants) {
-      for (unsigned I = Curr->getLeftLeafIdx(); I <= Curr->getRightLeafIdx();
-           ++I)
-        RepeatedSubstringStarts.push_back(LeafNodes[I]->getSuffixIdx());
+      // Leaf descendants occupy a contiguous range.
+      RepeatedSubstringStarts.append(LeafNodes.begin() + Curr->getLeftLeafIdx(),
+                                     LeafNodes.begin() +
+                                         Curr->getRightLeafIdx() + 1);
     } else {
       for (auto &ChildPair : Curr->Children)
         if (auto *Leaf = dyn_cast<SuffixTreeLeafNode>(ChildPair.second))

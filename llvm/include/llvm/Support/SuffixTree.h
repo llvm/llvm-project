@@ -143,17 +143,11 @@ private:
   /// this step.
   unsigned extend(unsigned EndIdx, unsigned SuffixesToAdd);
 
-  /// This vector contains all leaf nodes of this suffix tree. These leaf nodes
-  /// are identified using post-order depth-first traversal, so that the order
-  /// of these leaf nodes in the vector matches the order of the leaves in the
-  /// tree from left to right if one were to draw the tree on paper.
-  std::vector<SuffixTreeLeafNode *> LeafNodes;
+  /// Only leaf suffix indices are needed, so store them directly.
+  /// The leaves of each subtree occupy a contiguous range in this vector.
+  std::vector<unsigned> LeafNodes;
 
-  /// Perform a post-order depth-first traversal of the tree and perform two
-  /// tasks during the traversal. The first is to populate LeafNodes, adding
-  /// nodes in order of the traversal. The second is to keep track of the leaf
-  /// descendants of every internal node by assigning values to LeftLeafIndex
-  /// and RightLefIndex fields of SuffixTreeNode for all internal nodes.
+  /// Populate LeafNodes and record the leaf ranges for internal nodes.
   void setLeafNodes();
 
 public:
@@ -180,8 +174,8 @@ public:
     /// The nodes left to visit.
     SmallVector<SuffixTreeInternalNode *> InternalNodesToVisit;
 
-    /// Vector of leaf nodes of the suffix tree.
-    const std::vector<SuffixTreeLeafNode *> &LeafNodes;
+    /// Suffix indices of the leaves in the tree.
+    const std::vector<unsigned> &LeafNodes;
 
     /// Whether to consider leaf descendants or only leaf children.
     bool OutlinerLeafDescendants = !LeafNodes.empty();
@@ -211,9 +205,8 @@ public:
       return !(*this == Other);
     }
 
-    RepeatedSubstringIterator(
-        SuffixTreeInternalNode *N,
-        const std::vector<SuffixTreeLeafNode *> &LeafNodes = {})
+    RepeatedSubstringIterator(SuffixTreeInternalNode *N,
+                              const std::vector<unsigned> &LeafNodes = {})
         : N(N), LeafNodes(LeafNodes) {
       // Do we have a non-null node?
       if (!N)
