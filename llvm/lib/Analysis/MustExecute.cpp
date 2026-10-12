@@ -765,29 +765,36 @@ MustBeExecutedContextExplorer::getBackwardNextBlock(const BasicBlock *BB) {
   return It->second;
 }
 
-const MustBeExecutedContextExplorer::ForwardContextTy &
+const MustBeExecutedContextExplorer::BlockContext &
 MustBeExecutedContextExplorer::getForwardContext(const BasicBlock *BB) {
   auto &Context = ForwardContextMap[BB];
   if (!Context) {
-    Context = std::make_unique<ForwardContextTy>();
+    Context = std::make_unique<BlockContext>();
+    Context->Contains.resize(BB->getParent()->getMaxBlockNumber());
     for (const BasicBlock *CurBB = getForwardNextBlock(BB); CurBB;) {
-      const Instruction *Stop = getForwardStop(&CurBB->front());
-      if (!Context->try_emplace(CurBB, Stop).second)
+      if (Context->contains(CurBB))
         break;
-      CurBB = Stop ? nullptr : getForwardNextBlock(CurBB);
+      Context->Blocks.push_back(CurBB);
+      Context->Contains.set(CurBB->getNumber());
+      Context->LastStop = getForwardStop(&CurBB->front());
+      CurBB = Context->LastStop ? nullptr : getForwardNextBlock(CurBB);
     }
   }
   return *Context;
 }
 
-const MustBeExecutedContextExplorer::BackwardContextTy &
+const MustBeExecutedContextExplorer::BlockContext &
 MustBeExecutedContextExplorer::getBackwardContext(const BasicBlock *BB) {
   auto &Context = BackwardContextMap[BB];
   if (!Context) {
-    Context = std::make_unique<BackwardContextTy>();
+    Context = std::make_unique<BlockContext>();
+    Context->Contains.resize(BB->getParent()->getMaxBlockNumber());
     for (const BasicBlock *CurBB = getBackwardNextBlock(BB);
-         CurBB && Context->insert(CurBB);)
-      CurBB = getBackwardNextBlock(CurBB);
+         CurBB && !Context->contains(CurBB);
+         CurBB = getBackwardNextBlock(CurBB)) {
+      Context->Blocks.push_back(CurBB);
+      Context->Contains.set(CurBB->getNumber());
+    }
   }
   return *Context;
 }
@@ -829,10 +836,10 @@ bool MustBeExecutedContextExplorer::Context::contains(
     if (IBB == PPBB && PP->comesBefore(I) &&
         (!ForwardStop || !ForwardStop->comesBefore(I)))
       return true;
-    if (ForwardBlocks) {
-      auto It = ForwardBlocks->find(IBB);
-      if (It != ForwardBlocks->end() &&
-          (!It->second || !It->second->comesBefore(I)))
+    if (ForwardBlocks && ForwardBlocks->contains(IBB)) {
+      const Instruction *LastStop = ForwardBlocks->LastStop;
+      if (!LastStop || IBB != LastStop->getParent() ||
+          !LastStop->comesBefore(I))
         return true;
     }
   }
@@ -860,13 +867,13 @@ bool MustBeExecutedContextExplorer::Context::checkForAllTerminators(
   if (!CheckBlock(PP->getParent()))
     return false;
   if (ForwardBlocks) {
-    for (const auto &[BB, Stop] : *ForwardBlocks) {
+    for (const BasicBlock *BB : ForwardBlocks->Blocks) {
       if (!CheckBlock(BB))
         return false;
     }
   }
   if (BackwardBlocks) {
-    for (const BasicBlock *BB : *BackwardBlocks) {
+    for (const BasicBlock *BB : BackwardBlocks->Blocks) {
       if (!CheckBlock(BB))
         return false;
     }
