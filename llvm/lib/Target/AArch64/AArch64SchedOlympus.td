@@ -131,7 +131,6 @@ def OlympusWrite_6c_1V1    : SchedWriteRes<[OlympusUnitV1]>    { let Latency = 6
 def OlympusWrite_6c_1V12   : SchedWriteRes<[OlympusUnitV12]>   { let Latency = 6; }
 def OlympusWrite_7c_1V0    : SchedWriteRes<[OlympusUnitV0]>    { let Latency = 7; let ReleaseAtCycles = [7]; }
 def OlympusWrite_8c_1V12   : SchedWriteRes<[OlympusUnitV12]>   { let Latency = 8; }
-def OlympusWrite_8c_1I     : SchedWriteRes<[OlympusUnitI]>     { let Latency = 8; }
 def OlympusWrite_9c_1V0    : SchedWriteRes<[OlympusUnitV0]>    { let Latency = 9; }
 def OlympusWrite_10c_1V0   : SchedWriteRes<[OlympusUnitV0]>    { let Latency = 10; }
 def OlympusWrite_10c_1V1   : SchedWriteRes<[OlympusUnitV1]>    { let Latency = 10; }
@@ -196,14 +195,11 @@ let NumMicroOps = 2 in {
   def OlympusWrite_5c_1M0_1V     : SchedWriteRes<[OlympusUnitM0, OlympusUnitV]>        { let Latency = 5; }
   def OlympusWrite_5c_1M_1L      : SchedWriteRes<[OlympusUnitM, OlympusUnitL]>         { let Latency = 5; }
   def OlympusWrite_5c_1M_1V      : SchedWriteRes<[OlympusUnitM, OlympusUnitV]>         { let Latency = 5; }
-  def OlympusWrite_5c_2V         : SchedWriteRes<[OlympusUnitV, OlympusUnitV]>         { let Latency = 5; }
-  def OlympusWrite_5c_2V0        : SchedWriteRes<[OlympusUnitV0, OlympusUnitV0]>       { let Latency = 5; }
   def OlympusWrite_5c_1V_1V0123  : SchedWriteRes<[OlympusUnitV, OlympusUnitV0123]>     { let Latency = 5; }
   def OlympusWrite_6c_1I_1L      : SchedWriteRes<[OlympusUnitI, OlympusUnitL]>         { let Latency = 6; }
   def OlympusWrite_6c_1L_1S      : SchedWriteRes<[OlympusUnitL, OlympusUnitS]>         { let Latency = 6; }
   def OlympusWrite_6c_1V03_1V12  : SchedWriteRes<[OlympusUnitV03, OlympusUnitV12]>     { let Latency = 6; }
   def OlympusWrite_6c_1V1_1M0    : SchedWriteRes<[OlympusUnitV1, OlympusUnitM0]>       { let Latency = 6; }
-  def OlympusWrite_6c_1V_1V0123  : SchedWriteRes<[OlympusUnitV, OlympusUnitV0123]>     { let Latency = 6; }
   def OlympusWrite_6c_2L         : SchedWriteRes<[OlympusUnitL, OlympusUnitL]>         { let Latency = 6; }
   def OlympusWrite_6c_2V         : SchedWriteRes<[OlympusUnitV, OlympusUnitV]>         { let Latency = 6; }
   def OlympusWrite_6c_2V12       : SchedWriteRes<[OlympusUnitV12, OlympusUnitV12]>     { let Latency = 6; }
@@ -236,12 +232,10 @@ let NumMicroOps = 3 in {
   def OlympusWrite_7c_2V_1V0123     : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV0123]>     { let Latency = 7; }
   def OlympusWrite_8c_1L_2V         : SchedWriteRes<[OlympusUnitL, OlympusUnitV, OlympusUnitV]>         { let Latency = 8; }
   def OlympusWrite_8c_1M_1V03_1V12  : SchedWriteRes<[OlympusUnitM, OlympusUnitV03, OlympusUnitV12]>     { let Latency = 8; }
-  def OlympusWrite_8c_2V_1V0123     : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV0123]>     { let Latency = 8; }
   def OlympusWrite_8c_1V_2V0123     : SchedWriteRes<[OlympusUnitV, OlympusUnitV0123, OlympusUnitV0123]> { let Latency = 8; }
   def OlympusWrite_9c_3V            : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV]>         { let Latency = 9; }
   def OlympusWrite_9c_1L_2V         : SchedWriteRes<[OlympusUnitL, OlympusUnitV, OlympusUnitV]>         { let Latency = 9; }
   def OlympusWrite_9c_2L_1V03       : SchedWriteRes<[OlympusUnitL, OlympusUnitL, OlympusUnitV03]>       { let Latency = 9; }
-  def OlympusWrite_9c_1V_2V0123     : SchedWriteRes<[OlympusUnitV, OlympusUnitV0123, OlympusUnitV0123]> { let Latency = 9; }
 
 }  // NumMicroOps = 3
 
@@ -262,7 +256,6 @@ let NumMicroOps = 4 in {
   def OlympusWrite_7c_1SA_2V_1V0123 : SchedWriteRes<[OlympusUnitSA, OlympusUnitV, OlympusUnitV, OlympusUnitV0123]>      { let Latency = 7; }
   def OlympusWrite_8c_2L_2V         : SchedWriteRes<[OlympusUnitL, OlympusUnitL, OlympusUnitV, OlympusUnitV]>           { let Latency = 8; }
   def OlympusWrite_8c_2V_2V1        : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV1, OlympusUnitV1]>         { let Latency = 8; }
-  def OlympusWrite_8c_4V            : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV, OlympusUnitV]>           { let Latency = 8; }
   def OlympusWrite_9c_2L_2V         : SchedWriteRes<[OlympusUnitL, OlympusUnitL, OlympusUnitV, OlympusUnitV]>           { let Latency = 9; }
   def OlympusWrite_9c_2L_2V1        : SchedWriteRes<[OlympusUnitL, OlympusUnitL, OlympusUnitV1, OlympusUnitV1]>         { let Latency = 9; }
   def OlympusWrite_10c_2V_2V0123    : SchedWriteRes<[OlympusUnitV, OlympusUnitV, OlympusUnitV0123, OlympusUnitV0123]>   { let Latency = 10; }
@@ -1982,7 +1975,7 @@ def : InstRW<[OlympusWrite_1c_1M], (instrs SEL_PPPP)>;
 
 // Control, counting
 // Predicate counting scalar
-def : InstRW<[OlympusWrite_8c_1I], (instrs ADDPL_XXI, ADDVL_XXI, RDVLI_XI)>;
+def : InstRW<[OlympusWrite_1c_1I], (instrs ADDPL_XXI, ADDVL_XXI, RDVLI_XI)>;
 def : InstRW<[OlympusWrite_2c_1M],
              (instregex "^(CNT|SQDEC|SQINC|UQDEC|UQINC)[BHWD]_XPiI",
                         "^SQ(DEC|INC)[BHWD]_XPiWdI",
@@ -3182,14 +3175,11 @@ def : InstRW<[OlympusWrite_8c_1V_2V0123], (instregex "^[SU]ADDV_VPZ_H")>;
 def : InstRW<[OlympusWrite_7c_2V_1V0123], (instregex "^[SU]ADDV_VPZ_S")>;
 
 // Reduction, min/max, B form
-def : InstRW<[OlympusWrite_9c_1V_2V0123], (instregex "^[SU](MAX|MIN)V_VPZ_B")>;
-
+def : InstRW<[OlympusWrite_8c_1V_2V0123], (instregex "^[SU](MAX|MIN)V_VPZ_B")>;
 // Reduction, min/max, H form
-def : InstRW<[OlympusWrite_8c_2V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_H")>;
-
+def : InstRW<[OlympusWrite_7c_2V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_H")>;
 // Reduction, min/max, S form
-def : InstRW<[OlympusWrite_6c_1V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_S")>;
-
+def : InstRW<[OlympusWrite_5c_1V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_S")>;
 // Reduction, D form
 def : InstRW<[OlympusWrite_4c_2V], (instregex "^[SU](MAX|MIN)V_VPZ_D",
                                               "^UADDV_VPZ_D")>;
