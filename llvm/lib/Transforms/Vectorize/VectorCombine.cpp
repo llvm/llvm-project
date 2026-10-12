@@ -59,6 +59,8 @@ STATISTIC(NumShufOfBitcast, "Number of shuffles moved after bitcast");
 STATISTIC(NumScalarOps, "Number of scalar unary + binary ops formed");
 STATISTIC(NumScalarCmp, "Number of scalar compares formed");
 STATISTIC(NumScalarIntrinsic, "Number of scalar intrinsic calls formed");
+STATISTIC(NumNarrowedFPOps,
+          "Number of FP vector ops narrowed to lower precision");
 
 static const unsigned InvalidIndex = std::numeric_limits<unsigned>::max();
 
@@ -162,6 +164,7 @@ private:
   bool shrinkLoadForShuffles(Instruction &I);
   bool shrinkPhiOfShuffles(Instruction &I);
   bool foldInterleaveOfDeinterleaveChains(Instruction &I);
+  bool narrowVectorFPOps(Instruction &I);
 
   void replaceValue(Instruction &Old, Value &New, bool Erase = true) {
     LLVM_DEBUG(dbgs() << "VC: Replacing: " << Old << '\n');
@@ -6466,6 +6469,165 @@ bool VectorCombine::foldInterleaveOfDeinterleaveChains(Instruction &I) {
   return true;
 }
 
+/// Narrow vector FP operations by eliminating fpext/fptrunc pairs.
+///
+/// This transform handles patterns where scalar FP expressions are promoted to
+/// wider types via fpext/fptrunc.
+///
+/// This happens if the target supports only the wider type in scalar operations
+/// but has hardware support for the narrower type in vector operations and
+/// clang first promotes whole expressions to the wider type (following C
+/// semantics and consistency) which then gets vectorized. Regular InstCombine
+/// handles cases with one op only but not expressions like 'a + b - c'.
+///
+/// Pattern:
+///   %ext1 = fpext fast <N x half> %a to <N x float>
+///   %ext2 = fpext fast <N x half> %b to <N x float>
+///   %op1 = fadd fast <N x float> %ext1, %ext2
+///   %ext3 = fpext fast <N x half> %c to <N x float>
+///   %op2 = fsub fast <N x float> %op1, %ext3
+///   %result = fptrunc fast <N x float> %op2 to <N x half>
+///
+/// Becomes:
+///   %op1 = fadd fast <N x half> %a, %b
+///   %result = fsub fast <N x half> %op1, %c
+bool VectorCombine::narrowVectorFPOps(Instruction &I) {
+  auto *Trunc = dyn_cast<FPTruncInst>(&I);
+  if (!Trunc || !Trunc->hasAllowReassoc())
+    return false;
+
+  auto *NarrowVecTy = dyn_cast<VectorType>(Trunc->getType());
+  if (!NarrowVecTy)
+    return false;
+
+  auto *WideVecTy = cast<VectorType>(Trunc->getOperand(0)->getType());
+
+  SmallVector<Instruction *, 16> ToRebuild;
+
+  InstructionCost OldCost = 0;
+  InstructionCost NewCost = 0;
+
+  // Cost of the fptrunc we're eliminating.
+  OldCost += TTI.getCastInstrCost(Instruction::FPTrunc, NarrowVecTy, WideVecTy,
+                                  TTI::CastContextHint::None, CostKind, Trunc);
+
+  unsigned NumVisited = 0;
+  SmallVector<Value *, 8> ToVisit = {Trunc->getOperand(0)};
+
+  // Walk all arguments, validate this is a widened expr and calculate cost
+  while (!ToVisit.empty()) {
+    if (NumVisited++ > Opts.vector_combine_max_scan_instrs)
+      return false;
+
+    Value *V = ToVisit.pop_back_val();
+
+    if (auto *Ext = dyn_cast<FPExtInst>(V)) {
+      if (Ext->getSrcTy() != NarrowVecTy || !Ext->hasAllowReassoc())
+        return false;
+      InstructionCost Cost =
+          TTI.getCastInstrCost(Instruction::FPExt, WideVecTy, NarrowVecTy,
+                               TTI::CastContextHint::None, CostKind, Ext);
+      OldCost += Cost;
+      if (!Ext->hasOneUse())
+        NewCost += Cost;
+
+      ToRebuild.push_back(Ext);
+      continue;
+    }
+
+    if (auto *BO = dyn_cast<BinaryOperator>(V)) {
+      if (!BO->getType()->isFPOrFPVectorTy() || !BO->hasAllowReassoc() ||
+          !BO->hasOneUse())
+        return false;
+      // Only handle operations where narrowing is safe with reassoc.
+      switch (BO->getOpcode()) {
+      case Instruction::FAdd:
+      case Instruction::FSub:
+      case Instruction::FMul:
+      case Instruction::FDiv:
+        break;
+      default:
+        return false;
+      }
+      // For fops which get lowered/legalized to ops with more precision on the
+      // target the cost should include the conversions, thus needs operands
+      OldCost += TTI.getArithmeticInstrCost(
+          BO->getOpcode(), WideVecTy, CostKind, {}, {},
+          {BO->getOperand(0), BO->getOperand(1)});
+      NewCost += TTI.getArithmeticInstrCost(
+          BO->getOpcode(), NarrowVecTy, CostKind, {}, {},
+          {BO->getOperand(0), BO->getOperand(1)});
+      ToRebuild.push_back(BO);
+      ToVisit.push_back(BO->getOperand(0));
+      ToVisit.push_back(BO->getOperand(1));
+      continue;
+    }
+
+    if (auto *UO = dyn_cast<UnaryOperator>(V)) {
+      if (UO->getOpcode() != Instruction::FNeg || !UO->hasAllowReassoc() ||
+          !UO->hasOneUse())
+        return false;
+      // Operand needed, see binop case
+      OldCost += TTI.getArithmeticInstrCost(
+          UO->getOpcode(), WideVecTy, CostKind, {}, {}, {UO->getOperand(0)});
+      NewCost += TTI.getArithmeticInstrCost(
+          UO->getOpcode(), NarrowVecTy, CostKind, {}, {}, {UO->getOperand(0)});
+      ToRebuild.push_back(UO);
+      ToVisit.push_back(UO->getOperand(0));
+      continue;
+    }
+
+    return false;
+  }
+
+  if (ToRebuild.empty())
+    return false;
+
+  LLVM_DEBUG(dbgs() << "VC: narrowVectorFPOps considering: " << I
+                    << "\n  OldCost: " << OldCost << " NewCost: " << NewCost
+                    << "\n");
+
+  if (OldCost <= NewCost || !NewCost.isValid())
+    return false;
+
+  DenseMap<Value *, Value *> Replacements;
+
+  for (Instruction *Inst : llvm::reverse(ToRebuild)) {
+    Builder.SetInsertPoint(Inst);
+
+    Value *NewInst = nullptr;
+    if (auto *BO = dyn_cast<BinaryOperator>(Inst)) {
+      Value *LHS = Replacements.lookup(BO->getOperand(0));
+      Value *RHS = Replacements.lookup(BO->getOperand(1));
+
+      NewInst = Builder.CreateBinOp(BO->getOpcode(), LHS, RHS);
+      if (auto *NewBO = dyn_cast<Instruction>(NewInst))
+        NewBO->copyFastMathFlags(BO);
+    } else if (auto *UO = dyn_cast<UnaryOperator>(Inst)) {
+      Value *Op = Replacements.lookup(UO->getOperand(0));
+
+      NewInst = Builder.CreateUnOp(UO->getOpcode(), Op);
+      if (auto *NewUO = dyn_cast<Instruction>(NewInst))
+        NewUO->copyFastMathFlags(UO);
+    } else if (auto *Ext = dyn_cast<FPExtInst>(Inst)) {
+      NewInst = Ext->getOperand(0);
+    }
+
+    if (NewInst) {
+      Replacements[Inst] = NewInst;
+      Worklist.pushValue(NewInst);
+    }
+  }
+
+  Value *NewResult = Replacements.lookup(Trunc->getOperand(0));
+  if (!NewResult)
+    return false;
+
+  replaceValue(*Trunc, *NewResult);
+  NumNarrowedFPOps += Replacements.size() + 1;
+  return true;
+}
+
 /// If we're interleaving 2 constant splats, for instance `<vscale x 8 x i32>
 /// <splat of 666>` and `<vscale x 8 x i32> <splat of 777>`, we can create a
 /// larger splat `<vscale x 8 x i64> <splat of ((777 << 32) | 666)>` first
@@ -7320,6 +7482,9 @@ bool VectorCombine::run() {
         return true;
       if (foldBitcastOfVPLoad(I))
         return true;
+      if (Opcode == Instruction::FPTrunc)
+        if (narrowVectorFPOps(I))
+          return true;
     }
 
     if (foldDeinterleaveIntrinsics(I))
