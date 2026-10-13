@@ -56,7 +56,8 @@ define void @fixed_tc(ptr noalias %p, ptr noalias %q) {
 ; FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; FIXED-NEXT:    [[TMP0:%.*]] = getelementptr inbounds [3 x i8], ptr [[P]], i64 [[INDEX]]
 ; FIXED-NEXT:    [[WIDE_VEC:%.*]] = load <48 x i8>, ptr [[TMP0]], align 1
-; FIXED-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <48 x i8> [[WIDE_VEC]], <48 x i8> poison, <16 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 21, i32 24, i32 27, i32 30, i32 33, i32 36, i32 39, i32 42, i32 45>
+; FIXED-NEXT:    [[STRIDED_VEC1:%.*]] = call { <16 x i8>, <16 x i8>, <16 x i8> } @llvm.vector.deinterleave3.v48i8(<48 x i8> [[WIDE_VEC]])
+; FIXED-NEXT:    [[STRIDED_VEC:%.*]] = extractvalue { <16 x i8>, <16 x i8>, <16 x i8> } [[STRIDED_VEC1]], 0
 ; FIXED-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 [[INDEX]]
 ; FIXED-NEXT:    store <16 x i8> [[STRIDED_VEC]], ptr [[TMP1]], align 1
 ; FIXED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
@@ -150,7 +151,8 @@ define void @scalable_tc(ptr noalias %p, ptr noalias %q) vscale_range(1,16) {
 ; FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; FIXED-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [3 x i8], ptr [[P]], i64 [[INDEX]]
 ; FIXED-NEXT:    [[WIDE_VEC:%.*]] = load <48 x i8>, ptr [[TMP3]], align 1
-; FIXED-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <48 x i8> [[WIDE_VEC]], <48 x i8> poison, <16 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 18, i32 21, i32 24, i32 27, i32 30, i32 33, i32 36, i32 39, i32 42, i32 45>
+; FIXED-NEXT:    [[STRIDED_VEC1:%.*]] = call { <16 x i8>, <16 x i8>, <16 x i8> } @llvm.vector.deinterleave3.v48i8(<48 x i8> [[WIDE_VEC]])
+; FIXED-NEXT:    [[STRIDED_VEC:%.*]] = extractvalue { <16 x i8>, <16 x i8>, <16 x i8> } [[STRIDED_VEC1]], 0
 ; FIXED-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[Q]], i64 [[INDEX]]
 ; FIXED-NEXT:    store <16 x i8> [[STRIDED_VEC]], ptr [[TMP4]], align 1
 ; FIXED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16

@@ -293,7 +293,8 @@ define void @tc_32_requires_scalar_epilogue(ptr noalias %dst, ptr noalias %src) 
 ; CHECK-NEXT:    [[TMP0:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 [[TMP0]]
 ; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <32 x i8>, ptr [[TMP1]], align 1
-; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <32 x i8> [[WIDE_VEC]], <32 x i8> poison, <16 x i32> <i32 0, i32 2, i32 4, i32 6, i32 8, i32 10, i32 12, i32 14, i32 16, i32 18, i32 20, i32 22, i32 24, i32 26, i32 28, i32 30>
+; CHECK-NEXT:    [[STRIDED_VEC1:%.*]] = call { <16 x i8>, <16 x i8> } @llvm.vector.deinterleave2.v32i8(<32 x i8> [[WIDE_VEC]])
+; CHECK-NEXT:    [[STRIDED_VEC:%.*]] = extractvalue { <16 x i8>, <16 x i8> } [[STRIDED_VEC1]], 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <16 x i8> [[STRIDED_VEC]], ptr [[TMP2]], align 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
@@ -311,7 +312,8 @@ define void @tc_32_requires_scalar_epilogue(ptr noalias %dst, ptr noalias %src) 
 ; CHECK-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX1]], 1
 ; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 [[TMP4]]
 ; CHECK-NEXT:    [[WIDE_VEC2:%.*]] = load <16 x i8>, ptr [[TMP5]], align 1
-; CHECK-NEXT:    [[STRIDED_VEC3:%.*]] = shufflevector <16 x i8> [[WIDE_VEC2]], <16 x i8> poison, <8 x i32> <i32 0, i32 2, i32 4, i32 6, i32 8, i32 10, i32 12, i32 14>
+; CHECK-NEXT:    [[STRIDED_VEC4:%.*]] = call { <8 x i8>, <8 x i8> } @llvm.vector.deinterleave2.v16i8(<16 x i8> [[WIDE_VEC2]])
+; CHECK-NEXT:    [[STRIDED_VEC3:%.*]] = extractvalue { <8 x i8>, <8 x i8> } [[STRIDED_VEC4]], 0
 ; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 [[INDEX1]]
 ; CHECK-NEXT:    store <8 x i8> [[STRIDED_VEC3]], ptr [[TMP6]], align 1
 ; CHECK-NEXT:    [[INDEX_NEXT4]] = add nuw i64 [[INDEX1]], 8
@@ -348,7 +350,8 @@ define void @tc_32_requires_scalar_epilogue(ptr noalias %dst, ptr noalias %src) 
 ; TF-NEXT:    [[TMP0:%.*]] = shl nuw nsw i64 [[INDEX]], 1
 ; TF-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 [[TMP0]]
 ; TF-NEXT:    [[WIDE_VEC:%.*]] = load <32 x i8>, ptr [[TMP1]], align 1
-; TF-NEXT:    [[STRIDED_VEC:%.*]] = shufflevector <32 x i8> [[WIDE_VEC]], <32 x i8> poison, <16 x i32> <i32 0, i32 2, i32 4, i32 6, i32 8, i32 10, i32 12, i32 14, i32 16, i32 18, i32 20, i32 22, i32 24, i32 26, i32 28, i32 30>
+; TF-NEXT:    [[STRIDED_VEC1:%.*]] = call { <16 x i8>, <16 x i8> } @llvm.vector.deinterleave2.v32i8(<32 x i8> [[WIDE_VEC]])
+; TF-NEXT:    [[STRIDED_VEC:%.*]] = extractvalue { <16 x i8>, <16 x i8> } [[STRIDED_VEC1]], 0
 ; TF-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 [[INDEX]]
 ; TF-NEXT:    store <16 x i8> [[STRIDED_VEC]], ptr [[TMP2]], align 1
 ; TF-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
@@ -366,7 +369,8 @@ define void @tc_32_requires_scalar_epilogue(ptr noalias %dst, ptr noalias %src) 
 ; TF-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[INDEX1]], 1
 ; TF-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 [[TMP4]]
 ; TF-NEXT:    [[WIDE_VEC2:%.*]] = load <16 x i8>, ptr [[TMP5]], align 1
-; TF-NEXT:    [[STRIDED_VEC3:%.*]] = shufflevector <16 x i8> [[WIDE_VEC2]], <16 x i8> poison, <8 x i32> <i32 0, i32 2, i32 4, i32 6, i32 8, i32 10, i32 12, i32 14>
+; TF-NEXT:    [[STRIDED_VEC4:%.*]] = call { <8 x i8>, <8 x i8> } @llvm.vector.deinterleave2.v16i8(<16 x i8> [[WIDE_VEC2]])
+; TF-NEXT:    [[STRIDED_VEC3:%.*]] = extractvalue { <8 x i8>, <8 x i8> } [[STRIDED_VEC4]], 0
 ; TF-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 [[INDEX1]]
 ; TF-NEXT:    store <8 x i8> [[STRIDED_VEC3]], ptr [[TMP6]], align 1
 ; TF-NEXT:    [[INDEX_NEXT4]] = add nuw i64 [[INDEX1]], 8
