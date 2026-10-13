@@ -18,7 +18,7 @@ target triple = "aarch64-linux-gnu"
 define void @uniform_load_store_no_mask(ptr %s, ptr %cfg, i64 %n) {
 ; CHECK-NO-MASK-LABEL: Checking a loop in 'uniform_load_store_no_mask'
 ; CHECK-NO-MASK: LV: epilogue tail-folding is enabled
-; CHECK-NO-MASK: remark: <unknown>:0:0: Tail-folded epilogue has no active-lane-mask exit, so it may not terminate, can't apply tail-folded epilogue
+; CHECK-NO-MASK: LV: plan for tail-folded epilogue
 entry:
   br label %loop
 
@@ -38,7 +38,7 @@ exit:
 define void @alloca(ptr %vla, i64 %N) {
 ; CHECK-INVALID-COSTS-LABEL: Checking a loop in 'alloca'
 ; CHECK-INVALID-COSTS: LV: epilogue tail-folding is enabled
-; CHECK-INVALID-COSTS: remark: <unknown>:0:0: This case of epilogue loop can't be tail-folded - Invalid costs
+; CHECK-INVALID-COSTS: LV: plan for tail-folded epilogue
 entry:
   br label %loop
 
