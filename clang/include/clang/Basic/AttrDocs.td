@@ -1885,6 +1885,22 @@ safely deallocated with the standard `free()`.
   `ownership_takes`, this takes 2 arguments: the allocation type, and the
   index of the parameter whose ownership will be taken over (counting from 1).
 
+For a non-static member function, `ownership_takes` and `ownership_holds` may
+name the implicit object parameter, which is index 1 (the first declared
+parameter is then index 2). Such a function deallocates, or takes over the
+ownership of, the object it is called on, or for a constructor, the object it
+constructs:
+
+```c++
+struct Buffer {
+  static Buffer *create() __attribute__((ownership_returns(malloc)));
+  // Frees the buffer it is called on.
+  void destroy() __attribute__((ownership_takes(malloc, 1)));
+  // Hands the buffer over to a pool, which frees it later.
+  void recycle() __attribute__((ownership_holds(malloc, 1)));
+};
+```
+
 The annotations `ownership_takes` and `ownership_holds` both prevent memory
 leak reports (concerning the specified parameter); the difference between them
 is that using taken memory is a use-after-free error, while using held memory
