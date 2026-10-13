@@ -230,6 +230,13 @@ typedef __char32_t char32_t;
 #    define __STDCPP_THREADS__ 1
 #  endif
 
+// See <__atomic/asymmetric_thread_fence.h> for the asymmetric fence platform requirements.
+#  if defined(_WIN32)
+#    define _LIBCPP_HAS_GUARANTEED_ASYMMETRIC_THREAD_FENCE 1
+#  else
+#    define _LIBCPP_HAS_GUARANTEED_ASYMMETRIC_THREAD_FENCE 0
+#  endif
+
 // We often repeat things just for handling wide characters in the library.
 // When wide characters are disabled, it can be useful to have a quick way of
 // disabling it without having to resort to #if-#endif, which has a larger
