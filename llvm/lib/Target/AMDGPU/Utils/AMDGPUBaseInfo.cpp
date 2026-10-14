@@ -3437,17 +3437,28 @@ struct LDSDMAIntrinsic {
 };
 const LDSDMAIntrinsic *lookupLDSDMAIntrinsic(unsigned Intr);
 
+<<<<<<< HEAD
 struct ExponentOnlyScaleIntrinsic {
   unsigned Intr;
   uint8_t ScaleArg;
 };
 const ExponentOnlyScaleIntrinsic *
 lookupExponentOnlyScaleIntrinsic(unsigned Intr);
+=======
+struct MatrixIntrinsic {
+  unsigned Intr;
+};
+const MatrixIntrinsic *lookupMatrixIntrinsic(unsigned Intr);
+>>>>>>> 4e0cb0745b44 (Use TableGen based query instead of string matching)
 
 #define GET_SourcesOfDivergence_IMPL
 #define GET_UniformIntrinsics_IMPL
 #define GET_LDSDMAIntrinsicTable_IMPL
+<<<<<<< HEAD
 #define GET_ExponentOnlyScaleIntrinsics_IMPL
+=======
+#define GET_MatrixIntrinsics_IMPL
+>>>>>>> 4e0cb0745b44 (Use TableGen based query instead of string matching)
 #define GET_Gfx9BufferFormat_IMPL
 #define GET_Gfx10BufferFormat_IMPL
 #define GET_Gfx11PlusBufferFormat_IMPL
@@ -3486,6 +3497,7 @@ bool isTriviallyUniform(const Use &U) {
 bool isLDSDMAIntrinsic(unsigned IntrID) {
   return lookupLDSDMAIntrinsic(IntrID);
 }
+bool isMatrixIntrinsic(unsigned IntrID) { return lookupMatrixIntrinsic(IntrID); }
 
 std::optional<unsigned> getExponentOnlyScaleArgIdx(unsigned IntrID) {
   if (const ExponentOnlyScaleIntrinsic *Info =
