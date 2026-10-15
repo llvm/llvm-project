@@ -15,11 +15,11 @@ declare void @g(i64)
 define tailcc void @grow_musttail(i64 %x) {
 ; CHECK-LABEL: grow_musttail:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    subq $32, %rsp
+; CHECK-NEXT:    .cfi_def_cfa_offset 40
 ; CHECK-NEXT:    testq %rdi, %rdi
 ; CHECK-NEXT:    je .LBB0_2
 ; CHECK-NEXT:  # %bb.1: # %a
-; CHECK-NEXT:    subq $32, %rsp
-; CHECK-NEXT:    .cfi_def_cfa_offset 40
 ; CHECK-NEXT:    movq {{[0-9]+}}(%rsp), %rax
 ; CHECK-NEXT:    movq %rax, (%rsp)
 ; CHECK-NEXT:    movq $7, {{[0-9]+}}(%rsp)
@@ -34,7 +34,6 @@ define tailcc void @grow_musttail(i64 %x) {
 ; CHECK-NEXT:    movl $6, %r9d
 ; CHECK-NEXT:    jmp f1@PLT # TAILCALL
 ; CHECK-NEXT:  .LBB0_2: # %b
-; CHECK-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-NEXT:    addq $32, %rsp
 ; CHECK-NEXT:    jmp f2@PLT # TAILCALL
   %c = icmp ne i64 %x, 0
@@ -50,11 +49,11 @@ b:
 define tailcc void @grow_tail(i64 %x) {
 ; CHECK-LABEL: grow_tail:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    subq $72, %rsp
+; CHECK-NEXT:    .cfi_def_cfa_offset 80
 ; CHECK-NEXT:    testq %rdi, %rdi
 ; CHECK-NEXT:    je .LBB1_2
 ; CHECK-NEXT:  # %bb.1: # %a
-; CHECK-NEXT:    subq $72, %rsp
-; CHECK-NEXT:    .cfi_def_cfa_offset 80
 ; CHECK-NEXT:    movq {{[0-9]+}}(%rsp), %rax
 ; CHECK-NEXT:    movq %rax, {{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movq $7, {{[0-9]+}}(%rsp)
@@ -71,8 +70,8 @@ define tailcc void @grow_tail(i64 %x) {
 ; CHECK-NEXT:    .cfi_def_cfa_offset 40
 ; CHECK-NEXT:    jmp f1@PLT # TAILCALL
 ; CHECK-NEXT:  .LBB1_2: # %b
-; CHECK-NEXT:    .cfi_def_cfa_offset 8
-; CHECK-NEXT:    addq $32, %rsp
+; CHECK-NEXT:    .cfi_def_cfa_offset 80
+; CHECK-NEXT:    addq $72, %rsp
 ; CHECK-NEXT:    jmp f2@PLT # TAILCALL
   %c = icmp ne i64 %x, 0
   br i1 %c, label %a, label %b
@@ -87,11 +86,11 @@ b:
 define swifttailcc void @grow_swifttail(i64 %x) {
 ; CHECK-LABEL: grow_swifttail:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    subq $32, %rsp
+; CHECK-NEXT:    .cfi_def_cfa_offset 40
 ; CHECK-NEXT:    testq %rdi, %rdi
 ; CHECK-NEXT:    je .LBB2_2
 ; CHECK-NEXT:  # %bb.1: # %a
-; CHECK-NEXT:    subq $32, %rsp
-; CHECK-NEXT:    .cfi_def_cfa_offset 40
 ; CHECK-NEXT:    movq {{[0-9]+}}(%rsp), %rax
 ; CHECK-NEXT:    movq %rax, (%rsp)
 ; CHECK-NEXT:    movq $7, {{[0-9]+}}(%rsp)
@@ -106,7 +105,6 @@ define swifttailcc void @grow_swifttail(i64 %x) {
 ; CHECK-NEXT:    movl $6, %r9d
 ; CHECK-NEXT:    jmp s1@PLT # TAILCALL
 ; CHECK-NEXT:  .LBB2_2: # %b
-; CHECK-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-NEXT:    addq $32, %rsp
 ; CHECK-NEXT:    jmp s2@PLT # TAILCALL
   %c = icmp ne i64 %x, 0
