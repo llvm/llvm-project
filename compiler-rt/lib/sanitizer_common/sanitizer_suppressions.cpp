@@ -116,8 +116,7 @@ void SuppressionContext::Parse(const char *str) {
   CHECK(can_parse_);
   const char *line = str;
   while (line) {
-    while (line[0] == ' ' || line[0] == '\t')
-      line++;
+    while (line[0] == ' ' || line[0] == '\t' || line[0] == '\r') line++;
     const char *end = internal_strchr(line, '\n');
     if (end == 0)
       end = line + internal_strlen(line);

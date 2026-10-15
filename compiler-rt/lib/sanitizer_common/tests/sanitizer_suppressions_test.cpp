@@ -109,6 +109,16 @@ TEST_F(SuppressionContextTest, Parse3) {
   CheckSuppressions(3, {"race", "race", "race"}, {"foo", "bar", "baz"});
 }
 
+TEST_F(SuppressionContextTest, ParseCRLF) {
+  ctx_.Parse(
+      "race:foo\r\n"
+      "\r\n"
+      " \t\r\n"
+      "# a comment\r\n"
+      "race:bar\r\n");
+  CheckSuppressions(2, {"race", "race"}, {"foo", "bar"});
+}
+
 TEST_F(SuppressionContextTest, ParseType) {
   ctx_.Parse(
       "race:foo\n"
