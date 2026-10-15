@@ -20,9 +20,8 @@ using namespace llvm;
 /// \returns the number of elements in the substring associated with \p N.
 static size_t numElementsInSubstring(const SuffixTreeNode *N) {
   assert(N && "Got a null node?");
-  if (auto *Internal = dyn_cast<SuffixTreeInternalNode>(N))
-    if (Internal->isRoot())
-      return 0;
+  if (N->isRoot())
+    return 0;
   return N->getEndIdx() - N->getStartIdx() + 1;
 }
 
@@ -51,7 +50,7 @@ SuffixTree::SuffixTree(const ArrayRef<unsigned> &Str,
     setLeafNodes();
 }
 
-void SuffixTree::insertLeaf(SuffixTreeInternalNode &Parent, unsigned StartIdx,
+void SuffixTree::insertLeaf(SuffixTreeNode &Parent, unsigned StartIdx,
                             unsigned Edge) {
   assert(StartIdx < Str.size() && "Leaf edge start index out of bounds");
   // The suffix starts Parent.getConcatLen() elements before this edge.
@@ -60,15 +59,14 @@ void SuffixTree::insertLeaf(SuffixTreeInternalNode &Parent, unsigned StartIdx,
   Parent.Children[Edge] = SuffixTreeIndex(StartIdx);
 }
 
-SuffixTreeInternalNode *
-SuffixTree::insertInternalNode(SuffixTreeInternalNode *Parent,
-                               unsigned StartIdx, unsigned EndIdx,
-                               unsigned Edge) {
+SuffixTreeNode *SuffixTree::insertInternalNode(SuffixTreeNode *Parent,
+                                               unsigned StartIdx,
+                                               unsigned EndIdx, unsigned Edge) {
   assert(StartIdx <= EndIdx && "String can't start after it ends!");
   assert(!(!Parent && StartIdx != SuffixTreeNode::EmptyIdx) &&
          "Non-root internal nodes must have parents!");
   auto *N = new (InternalNodeAllocator.Allocate())
-      SuffixTreeInternalNode(StartIdx, EndIdx, Root);
+      SuffixTreeNode(StartIdx, EndIdx, Root);
   if (Parent) {
     // Path length = parent path length + edge length.
     N->setConcatLen(Parent->getConcatLen() + (EndIdx - StartIdx + 1));
@@ -77,13 +75,13 @@ SuffixTree::insertInternalNode(SuffixTreeInternalNode *Parent,
   return N;
 }
 
-SuffixTreeInternalNode *SuffixTree::insertRoot() {
+SuffixTreeNode *SuffixTree::insertRoot() {
   return insertInternalNode(/*Parent = */ nullptr, SuffixTreeNode::EmptyIdx,
                             SuffixTreeNode::EmptyIdx, /*Edge = */ 0);
 }
 
 void SuffixTree::setLeafNodes() {
-  SmallVector<std::pair<SuffixTreeInternalNode *, bool>> ToVisit;
+  SmallVector<std::pair<SuffixTreeNode *, bool>> ToVisit;
   ToVisit.push_back({Root, false});
 
   // Post-order numbers the leaves below an internal node consecutively, from
@@ -106,8 +104,7 @@ void SuffixTree::setLeafNodes() {
       ToVisit.push_back({CurrNode, true});
     }
     for (auto &ChildPair : CurrNode->Children) {
-      if (auto *InternalChild =
-              dyn_cast<SuffixTreeInternalNode *>(ChildPair.second)) {
+      if (auto *InternalChild = dyn_cast<SuffixTreeNode *>(ChildPair.second)) {
         ToVisit.push_back({InternalChild, false});
       } else {
         LeafNodes.push_back(cast<SuffixTreeIndex>(ChildPair.second) -
@@ -119,7 +116,7 @@ void SuffixTree::setLeafNodes() {
 }
 
 unsigned SuffixTree::extend(unsigned EndIdx, unsigned SuffixesToAdd) {
-  SuffixTreeInternalNode *NeedsLink = nullptr;
+  SuffixTreeNode *NeedsLink = nullptr;
 
   while (SuffixesToAdd > 0) {
 
@@ -156,7 +153,7 @@ unsigned SuffixTree::extend(unsigned EndIdx, unsigned SuffixesToAdd) {
       // There's a match with FirstChar, so look for the point in the tree to
       // insert a new node.
       auto NextNode = It->second;
-      auto *NextInternalNode = dyn_cast<SuffixTreeInternalNode *>(NextNode);
+      auto *NextInternalNode = dyn_cast<SuffixTreeNode *>(NextNode);
       unsigned NextStartIdx;
 
       // Leaf edges extend to the current prefix end and are longer than
@@ -211,7 +208,7 @@ unsigned SuffixTree::extend(unsigned EndIdx, unsigned SuffixesToAdd) {
       //                      n   l
 
       // The node s from the diagram
-      SuffixTreeInternalNode *SplitNode = insertInternalNode(
+      SuffixTreeNode *SplitNode = insertInternalNode(
           Active.Node, NextStartIdx, NextStartIdx + Active.Len - 1, FirstChar);
 
       // Insert the new node representing the new substring into the tree as
@@ -277,8 +274,7 @@ void SuffixTree::RepeatedSubstringIterator::advance() {
     // Internal nodes represent individual strings, which may repeat.
     for (auto &ChildPair : Curr->Children)
       // Save all of this node's children for processing.
-      if (auto *InternalChild =
-              dyn_cast<SuffixTreeInternalNode *>(ChildPair.second))
+      if (auto *InternalChild = dyn_cast<SuffixTreeNode *>(ChildPair.second))
         InternalNodesToVisit.push_back(InternalChild);
 
     // If length of repeated substring is below threshold, then skip it.

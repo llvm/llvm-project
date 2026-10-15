@@ -42,18 +42,18 @@ using SuffixTreeIndex =
     PointerEmbeddedInt<unsigned, std::min(sizeof(unsigned) * CHAR_BIT,
                                           sizeof(uintptr_t) * CHAR_BIT - 1)>;
 
-/// A node in a suffix tree which represents a substring or suffix.
+/// An internal node or the root of a suffix tree.
 struct SuffixTreeNode {
 public:
   /// Represents an undefined index in the suffix tree.
   static const unsigned EmptyIdx = -1;
-  enum class NodeKind { ST_Internal };
 
 private:
-  const NodeKind Kind;
-
   /// The start index of this node's substring in the main string.
   unsigned StartIdx = EmptyIdx;
+
+  /// The end index of this node's substring in the main string.
+  unsigned EndIdx = EmptyIdx;
 
   /// The length of the string formed by concatenating the edge labels from
   /// the root to this node.
@@ -70,15 +70,32 @@ private:
   unsigned LeftLeafIdx = EmptyIdx;
   unsigned RightLeafIdx = EmptyIdx;
 
-public:
-  // LLVM RTTI boilerplate.
-  NodeKind getKind() const { return Kind; }
+  /// A pointer to the internal node representing the same sequence with the
+  /// first character chopped off.
+  ///
+  /// This acts as a shortcut in Ukkonen's algorithm. One of the things that
+  /// Ukkonen's algorithm does to achieve linear-time construction is
+  /// keep track of which node the next insert should be at. This makes each
+  /// insert O(1), and there are a total of O(N) inserts. The suffix link
+  /// helps with inserting children of internal nodes.
+  ///
+  /// Say we add a child to an internal node with associated mapping S. The
+  /// next insertion must be at the node representing S - its first character.
+  /// This is given by the way that we iteratively build the tree in Ukkonen's
+  /// algorithm. The main idea is to look at the suffixes of each prefix in the
+  /// string, starting with the longest suffix of the prefix, and ending with
+  /// the shortest. Therefore, if we keep pointers between such nodes, we can
+  /// move to the next insertion point in O(1) time. If we don't, then we'd
+  /// have to query from the root, which takes O(N) time. This would make the
+  /// construction algorithm O(N^2) rather than O(N).
+  SuffixTreeNode *Link = nullptr;
 
+public:
   /// \return the start index of this node's substring in the entire string.
   LLVM_ABI unsigned getStartIdx() const;
 
   /// \returns the end index of this node.
-  virtual unsigned getEndIdx() const = 0;
+  LLVM_ABI unsigned getEndIdx() const;
 
   /// \return the index of this node's left most leaf node.
   LLVM_ABI unsigned getLeftLeafIdx() const;
@@ -101,54 +118,14 @@ public:
   /// \returns the length of the string from the root to this node.
   LLVM_ABI unsigned getConcatLen() const;
 
-  SuffixTreeNode(NodeKind Kind, unsigned StartIdx)
-      : Kind(Kind), StartIdx(StartIdx) {}
-  virtual ~SuffixTreeNode() = default;
-};
-
-// A node with two or more children before pruning, or the root.
-struct LLVM_ABI SuffixTreeInternalNode : SuffixTreeNode {
-private:
-  /// The end index of this node's substring in the main string.
-  unsigned EndIdx = EmptyIdx;
-
-  /// A pointer to the internal node representing the same sequence with the
-  /// first character chopped off.
-  ///
-  /// This acts as a shortcut in Ukkonen's algorithm. One of the things that
-  /// Ukkonen's algorithm does to achieve linear-time construction is
-  /// keep track of which node the next insert should be at. This makes each
-  /// insert O(1), and there are a total of O(N) inserts. The suffix link
-  /// helps with inserting children of internal nodes.
-  ///
-  /// Say we add a child to an internal node with associated mapping S. The
-  /// next insertion must be at the node representing S - its first character.
-  /// This is given by the way that we iteratively build the tree in Ukkonen's
-  /// algorithm. The main idea is to look at the suffixes of each prefix in the
-  /// string, starting with the longest suffix of the prefix, and ending with
-  /// the shortest. Therefore, if we keep pointers between such nodes, we can
-  /// move to the next insertion point in O(1) time. If we don't, then we'd
-  /// have to query from the root, which takes O(N) time. This would make the
-  /// construction algorithm O(N^2) rather than O(N).
-  SuffixTreeInternalNode *Link = nullptr;
-
-public:
-  // LLVM RTTI boilerplate.
-  static bool classof(const SuffixTreeNode *N) {
-    return N->getKind() == NodeKind::ST_Internal;
-  }
-
   /// \returns true if this node is the root of its owning \p SuffixTree.
-  bool isRoot() const;
-
-  /// \returns the end index of this node's substring in the entire string.
-  unsigned getEndIdx() const override;
+  LLVM_ABI bool isRoot() const;
 
   /// Sets \p Link to \p L. Assumes \p L is not null.
-  void setLink(SuffixTreeInternalNode *L);
+  LLVM_ABI void setLink(SuffixTreeNode *L);
 
   /// \returns the pointer to the Link node.
-  SuffixTreeInternalNode *getLink() const;
+  LLVM_ABI SuffixTreeNode *getLink() const;
 
   /// The children of this node.
   ///
@@ -156,15 +133,10 @@ public:
   /// represented by the current node, there is a way to reach another
   /// mapping by tacking that character on the end of the current string.
   /// Leaves are represented by their incoming edge start indices.
-  DenseMap<unsigned, PointerUnion<SuffixTreeInternalNode *, SuffixTreeIndex>>
-      Children;
+  DenseMap<unsigned, PointerUnion<SuffixTreeNode *, SuffixTreeIndex>> Children;
 
-  SuffixTreeInternalNode(unsigned StartIdx, unsigned EndIdx,
-                         SuffixTreeInternalNode *Link)
-      : SuffixTreeNode(NodeKind::ST_Internal, StartIdx), EndIdx(EndIdx),
-        Link(Link) {}
-
-  ~SuffixTreeInternalNode() override = default;
+  SuffixTreeNode(unsigned StartIdx, unsigned EndIdx, SuffixTreeNode *Link)
+      : StartIdx(StartIdx), EndIdx(EndIdx), Link(Link) {}
 };
 
 } // namespace llvm
