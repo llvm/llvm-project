@@ -316,9 +316,8 @@ define double @fadd_fma_fmul_1(double %a, double %b, double %c, double %d, doubl
   ret double %a2
 }
 
-; Minimum FMF - the 1st fadd is contracted because that combines
-; fmul+fadd as specified by the order of operations; the 2nd fadd
-; requires reassociation to fuse with c*d.
+; Both multiplies and both adds need contract to form two FMAs.
+; Moving %n0 into the first sum also requires reassoc on both adds.
 
 define float @fadd_fma_fmul_fmf(float %a, float %b, float %c, float %d, float %n0) nounwind {
 ; CHECK-SD-LABEL: fadd_fma_fmul_fmf:
@@ -335,7 +334,7 @@ define float @fadd_fma_fmul_fmf(float %a, float %b, float %c, float %d, float %n
 ; CHECK-GI-NEXT:    ret
   %m1 = fmul contract float %a, %b
   %m2 = fmul contract float %c, %d
-  %a1 = fadd contract float %m1, %m2
+  %a1 = fadd contract reassoc float %m1, %m2
   %a2 = fadd contract reassoc float %n0, %a1
   ret float %a2
 }
@@ -443,8 +442,8 @@ define float @fadd_fma_fmul_extra_use_3(float %a, float %b, float %c, float %d, 
 define float @fmac_sequence_innermost_fmul(float %a, float %b, float %c, float %d, float %e, float %f, float %g) {
 ; CHECK-SD-LABEL: fmac_sequence_innermost_fmul:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    fmadd s0, s0, s1, s6
-; CHECK-SD-NEXT:    fmadd s0, s2, s3, s0
+; CHECK-SD-NEXT:    fmadd s2, s2, s3, s6
+; CHECK-SD-NEXT:    fmadd s0, s0, s1, s2
 ; CHECK-SD-NEXT:    fmadd s0, s4, s5, s0
 ; CHECK-SD-NEXT:    ret
 ;
@@ -455,11 +454,11 @@ define float @fmac_sequence_innermost_fmul(float %a, float %b, float %c, float %
 ; CHECK-GI-NEXT:    fmadd s0, s4, s5, s0
 ; CHECK-GI-NEXT:    fadd s0, s0, s6
 ; CHECK-GI-NEXT:    ret
-  %t0 = fmul float %a, %b
+  %t0 = fmul contract float %a, %b
   %t1 = fmul contract float %c, %d
-  %t2 = fadd contract float %t0, %t1
+  %t2 = fadd contract reassoc float %t0, %t1
   %t3 = fmul contract float %e, %f
-  %t4 = fadd contract float %t2, %t3
+  %t4 = fadd contract reassoc float %t2, %t3
   %t5 = fadd contract reassoc float %t4, %g
   ret float %t5
 }
@@ -479,9 +478,9 @@ define float @fmac_sequence_innermost_fmul_intrinsics(float %a, float %b, float 
 ; CHECK-GI-NEXT:    fmadd s0, s4, s5, s0
 ; CHECK-GI-NEXT:    fadd s0, s0, s6
 ; CHECK-GI-NEXT:    ret
-  %t0 = fmul float %a, %b
-  %t1 = call float @llvm.fma.f32(float %c, float %d, float %t0)
-  %t2 = call float @llvm.fma.f32(float %e, float %f, float %t1)
+  %t0 = fmul contract float %a, %b
+  %t1 = call reassoc float @llvm.fma.f32(float %c, float %d, float %t0)
+  %t2 = call reassoc float @llvm.fma.f32(float %e, float %f, float %t1)
   %t5 = fadd contract reassoc float %t2, %g
   ret float %t5
 }
