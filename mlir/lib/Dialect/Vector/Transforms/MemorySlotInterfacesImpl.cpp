@@ -20,6 +20,9 @@
 // must be in-bounds, so lanes past the extent are expected to be masked off.
 // `arith.select` implements masking by a transfer's mask operand.
 //
+// Plain loads and stores require whole-slot accesses at zero indices. Dynamic
+// subviews are not supported for these operations.
+//
 // `vector.mask` owns its wrapped transfer's blocking use and is promoted as a
 // whole. Its region cannot accept extra operations, so `arith.select` is built
 // outside it.
@@ -30,6 +33,7 @@
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
+#include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -50,6 +54,13 @@ isWholeBufferLoadStore(LoadStoreOpTy op, const MemorySlot &slot,
                       const SmallPtrSetImpl<OpOperand *> &blockingUses) {
   if (blockingUses.size() != 1 || (*blockingUses.begin())->get() != slot.ptr ||
       op.getBase() != slot.ptr || op.getVectorType() != slot.valueType)
+    return false;
+
+  // A dynamic subview's slot holds the whole parent vector, which may be
+  // larger than the view. Matching that type does not prove a whole-view
+  // access, and plain loads/stores do not have transfer padding/mask semantics.
+  if (auto subView = slot.ptr.getDefiningOp<memref::SubViewOp>();
+      subView && !subView.getType().hasStaticShape())
     return false;
 
   for (Value index : op.getIndices()) {
