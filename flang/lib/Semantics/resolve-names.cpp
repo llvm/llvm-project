@@ -85,6 +85,7 @@ public:
   // toLetter].
   void SetTypeMapping(const DeclTypeSpec &type, parser::Location fromLetter,
       parser::Location toLetter);
+  void ClearTypeMapping() { map_.clear(); }
 
 private:
   static char Incr(char ch);
@@ -430,6 +431,7 @@ public:
 protected:
   void BeginScope(const Scope &);
   void SetScope(const Scope &);
+  void FreeRules() { implicitRules_->ClearTypeMapping(); }
 
 private:
   // implicit rules in effect for current scope
@@ -5953,6 +5955,10 @@ bool SubprogramVisitor::BeginMpSubprogram(const parser::Name &name) {
     SetScope(DEREF(symbol->scope()));
     symbol->get<SubprogramDetails>().set_isInterface(false);
     name.symbol = symbol;
+    // F'2023 8.7: the default mapping for module subprogram is that in
+    // the host scoping unit.
+    FreeRules();
+    set_inheritFromParent(true);
   } else {
     // Copy the interface into a new subprogram scope.
     EraseSymbol(name);
