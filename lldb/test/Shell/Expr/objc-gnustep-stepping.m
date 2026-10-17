@@ -67,6 +67,7 @@ int main() {
   Doubler *nothing = (Doubler *)0;
   int none = [nothing twice:1]; // STEP_OVER_NIL breaks here
   Doubler *forwarded = (Doubler *)[Forwarded new];
+  none += [forwarded twice:4]; // STEP_UNIMPLEMENTED breaks here
   __objc_msg_forward2 = alternate;
   none += [forwarded twice:3]; // STEP_FORWARDED breaks here
   // A receiver whose class has no dispatch table, so looking the method up
@@ -89,12 +90,25 @@ int main() {
 // STEP_OVER_NIL: (lldb) frame info
 // STEP_OVER_NIL: frame #0: {{.*}}main at objc-gnustep-stepping.m:{{[0-9]+}}
 //
+// A selector the class doesn't implement resolves into the runtime's own
+// forwarding, which has nothing to step into: the step ends back in the
+// sender, as stepping over the send would.
+//
+// RUN: %lldb -b -o "b objc-gnustep-stepping.m:70" -o "run" \
+// RUN:     -o "step" -o "frame info" -- %t \
+// RUN:     | FileCheck %s --check-prefix=STEP_UNIMPLEMENTED
+//
+// STEP_UNIMPLEMENTED: (lldb) step
+// STEP_UNIMPLEMENTED: stop reason = step in
+// STEP_UNIMPLEMENTED: (lldb) frame info
+// STEP_UNIMPLEMENTED: frame #0: {{.*}}main at objc-gnustep-stepping.m:{{[0-9]+}}
+//
 // Stepping into a send that runs a different implementation from the one
 // LLDB's own lookup found must still stop, rather than let the process run
 // on. The dispatch runs that implementation itself, so the step ends back in
 // the sender, as stepping over the send would.
 //
-// RUN: %lldb -b -o "b objc-gnustep-stepping.m:71" -o "run" \
+// RUN: %lldb -b -o "b objc-gnustep-stepping.m:72" -o "run" \
 // RUN:     -o "step" -o "frame info" -- %t \
 // RUN:     | FileCheck %s --check-prefix=STEP_FORWARDED
 //
@@ -109,7 +123,7 @@ int main() {
 // find the method faults first, and its signal must not be passed on when the
 // step carries on.
 //
-// RUN: %lldb -b -o "b objc-gnustep-stepping.m:78" -o "run" -o "step" \
+// RUN: %lldb -b -o "b objc-gnustep-stepping.m:79" -o "run" -o "step" \
 // RUN:     -- %t | FileCheck %s --check-prefix=STEP_BAD_RECEIVER
 //
 // STEP_BAD_RECEIVER: (lldb) step
