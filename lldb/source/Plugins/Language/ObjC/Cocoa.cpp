@@ -7,11 +7,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "Cocoa.h"
+#include "GNUstepFormatters.h"
 #include "NSString.h"
 #include "ObjCConstants.h"
 
 #include "Plugins/LanguageRuntime/ObjC/AppleObjCRuntime/AppleObjCRuntime.h"
-#include "Plugins/LanguageRuntime/ObjC/GNUstepObjCRuntime/GNUstepObjCRuntime.h"
 #include "lldb/Core/Mangled.h"
 #include "lldb/DataFormatters/FormattersHelpers.h"
 #include "lldb/DataFormatters/StringPrinter.h"
@@ -1211,6 +1211,11 @@ bool lldb_private::formatters::ObjCBooleanSummaryProvider(
 template <bool is_sel_ptr>
 bool lldb_private::formatters::ObjCSELSummaryProvider(
     ValueObject &valobj, Stream &stream, const TypeSummaryOptions &options) {
+  // libobjc2 overwrites a registered selector's name with its dispatch index,
+  // so the name is not readable through the pointer; hand those over.
+  if (IsGNUstepObjCRuntime(valobj))
+    return GNUstepObjCSELSummaryProvider<is_sel_ptr>(valobj, stream, options);
+
   lldb::ValueObjectSP valobj_sp;
 
   CompilerType charstar(valobj.GetCompilerType()

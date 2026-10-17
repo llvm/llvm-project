@@ -685,8 +685,8 @@ Makes programs 10x faster by doing Special New Thing.
   are now always evaluated by the Data Inspection Language (DIL).
 * Debugging Objective-C with the GNUstep libobjc2 runtime is now supported on
   Linux and Windows: dynamic types, tagged pointers, printing objects with
-  `po`, stepping through message dispatch, and evaluating expressions that
-  send messages.
+  `po`, stepping through message dispatch, evaluating expressions that send
+  messages, and data formatters for the gnustep-base Foundation classes.
 
 #### SBAPI
 
