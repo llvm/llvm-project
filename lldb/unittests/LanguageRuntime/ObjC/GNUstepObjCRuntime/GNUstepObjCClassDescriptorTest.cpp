@@ -24,6 +24,7 @@
 
 #include <cstring>
 #include <memory>
+#include <tuple>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -666,6 +667,29 @@ TEST_P(GNUstepIvarTest, RealizedTypeMustFitTheIvar) {
   EXPECT_FALSE(Descriptor::RealizedTypeFitsIvar(int_type, 2, false));
   // No recorded size says nothing either way.
   EXPECT_TRUE(Descriptor::RealizedTypeFitsIvar(int_type, 0, true));
+}
+
+// libobjc2 gives every bitfield in a storage unit the unit's offset and size,
+// so the unit is described once, without a type, rather than once per
+// bitfield as a full-width ivar.
+TEST_P(GNUstepIvarTest, DescribeFoldsBitfieldRuns) {
+  const IvarSpec ivars[] = {
+      {"_a", "b0I1", 4, 4},
+      {"_b", "b1I3", 4, 4},
+      {"_c", "i", 8, 4},
+  };
+  GNUstepObjCClassDescriptor descriptor =
+      MakeClassWithIvars(ivars, 12, g_flag_resolved);
+  std::vector<std::tuple<std::string, std::string, uint64_t>> seen;
+  ASSERT_TRUE(descriptor.Describe(
+      nullptr, nullptr, nullptr,
+      [&](const char *name, const char *type, addr_t, uint64_t size) {
+        seen.emplace_back(name, type, size);
+        return false;
+      }));
+  ASSERT_EQ(seen.size(), 2u);
+  EXPECT_EQ(seen[0], std::make_tuple(std::string("_a"), std::string(""), 4u));
+  EXPECT_EQ(seen[1], std::make_tuple(std::string("_c"), std::string("i"), 4u));
 }
 
 TEST_P(GNUstepIvarTest, RejectsUnresolvedClass) {
