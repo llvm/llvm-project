@@ -4,6 +4,8 @@ add_lldb_library(lldbPluginObjCLanguage PLUGIN
   CFBasicHash.cpp
   Cocoa.cpp
   CoreMedia.cpp
+  GNUstepFormatters.cpp
+  GNUstepNSString.cpp
   NSArray.cpp
   NSDictionary.cpp
   NSError.cpp

@@ -42,6 +42,7 @@ on:
   pull_request:
     paths:
       - 'lldb/source/Plugins/LanguageRuntime/ObjC/GNUstepObjCRuntime/**'
+      - 'lldb/source/Plugins/Language/ObjC/GNUstep*'
       - 'lldb/test/Shell/**/objc-gnustep*'
       - 'lldb/test/API/lang/objc-gnustep/**'
       - 'lldb/cmake/modules/FindGNUstepObjC.cmake'
