@@ -51,7 +51,7 @@ __attribute__((objc_root_class))
 }
 @end
 
-// RUN: %lldb -b -o "b objc-gnustep-print.m:42" -o "run" -o "p self" -o "p *self" -- %t | FileCheck %s --check-prefix=SELF
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-print.m:42" -o "run" -o "p self" -o "p *self" -- %t | FileCheck %s --check-prefix=SELF
 //
 // SELF: (lldb) b objc-gnustep-print.m:42
 // SELF: Breakpoint {{.*}} at objc-gnustep-print.m
@@ -77,7 +77,7 @@ __attribute__((objc_root_class))
 // SELF:   _id_objc = nil
 // SELF: }
 
-// RUN: %lldb -b -o "b objc-gnustep-print.m:106" -o "run" -o "p t->_int" -o "p t->_float" -o "p t->_char" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-print.m:106" -o "run" -o "p t->_int" -o "p t->_float" -o "p t->_char" \
 // RUN:          -o "p t->_ptr_void" -o "p t->_ptr_nsobject" -o "p t->_id_objc" -- %t | FileCheck %s --check-prefix=IVARS_SET
 //
 // IVARS_SET: (lldb) p t->_int
@@ -151,7 +151,7 @@ int main() {
 // emits for it. Without a GNUstep-aware summary, Apple's SEL provider prints
 // that index as a few garbage bytes in every Objective-C frame line.
 //
-// RUN: %lldb -b -o "b objc-gnustep-print.m:42" -o "run" -o "frame variable _cmd" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-print.m:42" -o "run" -o "frame variable _cmd" \
 // RUN:     -o "p _cmd" -o "expr -- (SEL *)&_cmd" -- %t | FileCheck %s --check-prefix=SEL
 //
 // SEL: (lldb) run
@@ -166,7 +166,7 @@ int main() {
 // SEL: (lldb) expr -- (SEL *)&_cmd
 // SEL: (SEL *) $0 = "check_ivars_zeroed"
 
-// RUN: %lldb -b -o "b objc-gnustep-print.m:106" -o "run" -o "po t" -o "po fresh" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-print.m:106" -o "run" -o "po t" -o "po fresh" \
 // RUN:     -- %t | FileCheck %s --check-prefix=PO
 //
 // PO: (lldb) po t
@@ -176,7 +176,7 @@ int main() {
 // PO-NOT: warning: `po` was unsuccessful
 
 //
-// RUN: %lldb -b -o "b objc-gnustep-print.m:104" -o "run" -o "step" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-print.m:104" -o "run" -o "step" \
 // RUN:     -- %t | FileCheck %s --check-prefix=STEP
 //
 // STEP: (lldb) step
@@ -187,7 +187,7 @@ int main() {
 // number rather than described as that small object. A cast to id still
 // describes it.
 //
-// RUN: %lldb -b -o "b objc-gnustep-print.m:106" -o "run" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-print.m:106" -o "run" \
 // RUN:     -o "po 41" -o "po (id)41" -- %t | FileCheck %s --check-prefix=PO-INT
 //
 // PO-INT: (lldb) po 41

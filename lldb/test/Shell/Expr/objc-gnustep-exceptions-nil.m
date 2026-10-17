@@ -27,7 +27,7 @@ int main() {
   return 0;
 }
 
-// RUN: %lldb -b -o "breakpoint set -E objc" -o "run" \
+// RUN: %lldb %inferior_abi -b -o "breakpoint set -E objc" -o "run" \
 // RUN:     -o "frame variable" -o "thread exception" \
 // RUN:     -o "script print('still alive')" -- %t | FileCheck %s
 //

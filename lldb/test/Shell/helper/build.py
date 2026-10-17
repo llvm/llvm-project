@@ -258,15 +258,36 @@ def find_executable(binary_name, search_paths):
     return binary_path
 
 
-def find_toolchain(compiler, tools_dir):
+def targets_windows(triple):
+    """Whether triple (None means the host) runs on Windows."""
+    if not triple:
+        return sys.platform == "win32"
+    return any(name in triple for name in ("windows", "mingw", "cygwin"))
+
+
+def targets_msvc(triple):
+    """Whether triple uses the MSVC environment: link.exe syntax, PDBs."""
+    if not targets_windows(triple):
+        return False
+    if not triple:
+        return True
+    return not any(env in triple for env in ("gnu", "mingw", "cygnus", "cygwin"))
+
+
+def find_toolchain(compiler, tools_dir, triple=None):
     if compiler == "any":
         priorities = []
-        if sys.platform == "win32":
+        if targets_msvc(triple):
             priorities = ["clang-cl", "msvc", "clang", "gcc"]
+        elif targets_windows(triple):
+            # clang-cl cannot target a non-MSVC environment.
+            priorities = ["clang", "gcc"]
         else:
             priorities = ["clang", "gcc", "clang-cl"]
         for toolchain in priorities:
-            (type, c_compiler, cxx_compiler) = find_toolchain(toolchain, tools_dir)
+            type, c_compiler, cxx_compiler = find_toolchain(
+                toolchain, tools_dir, triple
+            )
             if type and c_compiler and cxx_compiler:
                 return (type, c_compiler, cxx_compiler)
         # Could not find a toolchain.
@@ -787,6 +808,12 @@ class MsvcBuilder(Builder):
 class GccBuilder(Builder):
     def __init__(self, toolchain_type, args):
         Builder.__init__(self, toolchain_type, args, ".o")
+        # What the inferior is built for, which decides its CRT, debug format
+        # and linker. Only clang is given --test-target-triple (see below);
+        # gcc builds for the host.
+        self.inferior_triple = (
+            self.test_target_triple if toolchain_type == "clang" else None
+        )
         if sys.platform == "darwin":
             cmd = ["xcrun", "--sdk", args.apple_sdk, "--show-sdk-path"]
             self.apple_sdk = subprocess.check_output(cmd).strip().decode("utf-8")
@@ -819,18 +846,21 @@ class GccBuilder(Builder):
 
         if sys.platform == "darwin":
             args.extend(["-isysroot", self.apple_sdk])
-        elif self.objc_gnustep_inc:
-            if source.endswith(".m") or source.endswith(".mm"):
+        else:
+            if self.objc_gnustep_inc and (
+                source.endswith(".m") or source.endswith(".mm")
+            ):
                 args.extend(["-fobjc-runtime=gnustep-2.0", "-I", self.objc_gnustep_inc])
-                if sys.platform == "win32":
+                if targets_msvc(self.inferior_triple):
                     # CodeView cannot represent Objective-C types, so force
                     # DWARF even though the target is MSVC. The debugger needs
                     # it to recognize classes and resolve dynamic types.
                     if not self.no_debug_info:
                         args.append("-gdwarf")
                     args.extend(["-Xclang", "--dependent-lib=msvcrtd"])
-        elif self.sysroot:
-            args.extend(["--sysroot", self.sysroot])
+            if self.sysroot:
+                # Not exclusive with the ObjC flags: a cross build needs both.
+                args.extend(["--sysroot", self.sysroot])
 
         if self.std:
             args.append("-std={0}".format(self.std))
@@ -846,6 +876,13 @@ class GccBuilder(Builder):
     def _get_link_command(self):
         args = [self.linker]
         args = self._add_m_option_if_needed(args)
+
+        if targets_windows(self.inferior_triple) and not targets_msvc(
+            self.inferior_triple
+        ):
+            # The MinGW driver looks for its linker in the target sysroot,
+            # which need hold nothing the host can execute.
+            args.append("-fuse-ld=lld")
 
         if self.nodefaultlib:
             args.append("-nostdlib")
@@ -874,17 +911,19 @@ class GccBuilder(Builder):
             args.extend(["-isysroot", self.apple_sdk])
             args.extend(["-Wl,-lto_library", "-Wl," + system_liblto])
 
-        elif self.objc_gnustep_lib:
-            args.extend(["-L", self.objc_gnustep_lib, "-lobjc"])
-            if sys.platform == "linux":
-                args.extend(["-Wl,-rpath," + self.objc_gnustep_lib])
-            elif sys.platform == "win32":
-                # /debug:dwarf keeps the DWARF sections in the image and, unlike
-                # the PDB route, writes a COFF symbol table, which the debugger
-                # needs to find the runtime metadata symbols ($_OBJC_CLASS_...).
-                args.extend(["-fuse-ld=lld-link", "-Wl,/debug:dwarf"])
-        elif self.sysroot:
-            args.extend(["--sysroot", self.sysroot])
+        else:
+            if self.objc_gnustep_lib:
+                args.extend(["-L", self.objc_gnustep_lib, "-lobjc"])
+                if targets_msvc(self.inferior_triple):
+                    # /debug:dwarf keeps the DWARF sections in the image and,
+                    # unlike the PDB route, writes a COFF symbol table, which
+                    # the debugger needs to find the runtime metadata symbols
+                    # ($_OBJC_CLASS_...).
+                    args.extend(["-fuse-ld=lld-link", "-Wl,/debug:dwarf"])
+                elif not targets_windows(self.inferior_triple):
+                    args.extend(["-Wl,-rpath," + self.objc_gnustep_lib])
+            if self.sysroot:
+                args.extend(["--sysroot", self.sysroot])
 
         if self.test_target_triple and self.toolchain_type == "clang":
             args.append("--target={0}".format(self.test_target_triple))
@@ -996,7 +1035,7 @@ def fix_arguments(args):
 fix_arguments(args)
 
 (toolchain_type, c_compiler, cxx_compiler) = find_toolchain(
-    args.compiler, args.tools_dir
+    args.compiler, args.tools_dir, args.test_target_triple
 )
 if not toolchain_type:
     print(f"Unable to find toolchain {args.compiler}")

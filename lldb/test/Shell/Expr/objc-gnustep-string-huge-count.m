@@ -50,7 +50,7 @@ int main() {
   return narrow == wide; // break here
 }
 
-// RUN: %lldb -b -o "b objc-gnustep-string-huge-count.m:50" -o "run" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-string-huge-count.m:50" -o "run" \
 // RUN:     -o "script opts = lldb.SBTypeSummaryOptions(); opts.SetCapping(lldb.eTypeSummaryUncapped)" \
 // RUN:     -o "script s = lldb.SBStream(); lldb.frame.FindVariable('narrow').GetSummary(s, opts); print('narrow:', s.GetData()[:7])" \
 // RUN:     -o "script s = lldb.SBStream(); lldb.frame.FindVariable('wide').GetSummary(s, opts); print('wide:', s.GetData()[:4])" \

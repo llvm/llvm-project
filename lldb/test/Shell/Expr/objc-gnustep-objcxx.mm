@@ -42,7 +42,7 @@ struct CppThing {
 // registration as one in Objective-C: the expression's selectors are only
 // interned by the runtime if its IR pass runs.
 //
-// RUN: %lldb -b -o "breakpoint set -p \"break [h]ere\" -X main" \
+// RUN: %lldb %inferior_abi -b -o "breakpoint set -p \"break [h]ere\" -X main" \
 // RUN:          -o "run" -o "expr (int)[w twice:21]" \
 // RUN:          -o "frame variable *w" -o "frame variable t" -- %t | FileCheck %s
 //

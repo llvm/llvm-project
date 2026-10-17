@@ -42,7 +42,7 @@ __attribute__((noinline)) static void look(id object) { (void)object; }
 // object's hidden class. The second stop stands that reuse up deterministically
 // by pointing the hidden class at Bar, as a reused allocation would be.
 //
-// RUN: %lldb -b -o "b look" -o "run" -o "frame variable -d run-target object" \
+// RUN: %lldb %inferior_abi -b -o "b look" -o "run" -o "frame variable -d run-target object" \
 // RUN:          -o "continue" -o "frame variable -d run-target object" \
 // RUN:          -- %t | FileCheck %s
 //

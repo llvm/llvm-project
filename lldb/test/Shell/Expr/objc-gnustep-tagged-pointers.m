@@ -36,7 +36,7 @@ __attribute__((objc_root_class))
 @implementation Ordinary
 @end
 
-// RUN: %lldb -b -o "b objc-gnustep-tagged-pointers.m:53" -o "run" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-tagged-pointers.m:53" -o "run" \
 // RUN:          -o "frame variable -d run-target tagged" \
 // RUN:          -o "frame variable -d run-target ordinary" \
 // RUN:          -o "frame variable -d run-target tag7" -- %t | FileCheck %s

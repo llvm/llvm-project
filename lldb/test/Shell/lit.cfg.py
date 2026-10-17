@@ -75,14 +75,31 @@ toolchain.use_support_substitutions(config)
 if re.match(r"^arm(hf.*-linux)|(.*-linux-gnuabihf)", config.target_triple):
     config.available_features.add("armhf-linux")
 
-if re.match(r".*-(windows|mingw32)", config.target_triple):
+# These describe what test inferiors are built as, which is what a test
+# gating on them cares about. Everywhere except a cross-configured build
+# LLDB_TEST_TRIPLE is the build triple, so this reads the same as it always
+# did. Two other triples matter to a handful of tests and are kept distinct:
+# the one LLDB itself was built for, and the host's.
+inferior_triple = getattr(config, "test_triple", None) or config.target_triple
+
+if re.match(r".*-(windows|mingw32)", inferior_triple):
     config.available_features.add("target-windows")
 
-if re.match(r".*-(windows-msvc)$", config.target_triple):
+if re.match(r".*-(windows-msvc)$", inferior_triple):
     config.available_features.add("windows-msvc")
 
-if re.match(r".*-(windows-gnu|mingw32)$", config.target_triple):
+if re.match(r".*-(windows-gnu|mingw32)$", inferior_triple):
     config.available_features.add("windows-gnu")
+
+# What LLDB assumes for a PE that says nothing about its own ABI, which is
+# the thing ObjectFile/PECOFF's default-triple tests exist to pin.
+if re.match(r".*-(windows-gnu|mingw32)$", config.target_triple):
+    config.available_features.add("lldb-default-triple-windows-gnu")
+
+# %clang_host builds for the host, so a test choosing linker syntax for one
+# of its own binaries needs this rather than either of the above.
+if re.match(r".*-(windows-msvc)$", config.host_triple):
+    config.available_features.add("host-windows-msvc")
 
 if config.targets_to_build:
     for arch in config.targets_to_build.split(";"):
@@ -164,6 +181,12 @@ if config.lldb_system_debugserver:
 if config.have_lldb_server:
     config.available_features.add("lldb-server")
 
+
+# Same spelling as lldb/test/API/lit.cfg.py.
+def targets_mingw(triple):
+    return re.search(r"windows-gnu|mingw", triple or "") is not None
+
+
 def runtime_exports(directory, symbol):
     """Whether a libobjc2 under `directory` exports `symbol`."""
 
@@ -205,13 +228,47 @@ def runtime_exports(directory, symbol):
     return False
 
 
+# Every %build already targets LLDB_TEST_TRIPLE, but a PE records nothing that
+# says which ABI it was built for, so a test that debugs a Windows inferior
+# states it with %inferior_abi. It expands to nothing unless LLDB_TEST_TRIPLE
+# is a MinGW triple. An underscore, not a hyphen, so that a shorter key matched
+# up to a word boundary, as a ToolSubst is, cannot match the start of it.
+_test_triple = getattr(config, "test_triple", None)
+config.substitutions.append(
+    (
+        "%inferior_abi",
+        # -O, not -o: the setting only takes effect before a target exists.
+        (
+            '-O "settings set plugin.object-file.pe-coff.abi gnu"'
+            if targets_mingw(_test_triple)
+            else ""
+        ),
+    )
+)
+
+# Windows has no rpath, so a MinGW-built inferior needs its own toolchain's
+# DLLs (libstdc++, libgcc) ahead of any other distribution's on PATH.
+if (
+    platform.system() == "Windows"
+    and config.cmake_sysroot
+    and targets_mingw(getattr(config, "test_triple", None))
+):
+    config.environment["PATH"] = os.path.pathsep.join(
+        (
+            os.path.join(config.cmake_sysroot, "bin"),
+            config.environment.get("PATH", ""),
+        )
+    )
+
 if config.objc_gnustep_dir:
     config.available_features.add("objc-gnustep")
     if platform.system() == "Windows":
-        # objc.dll must be in PATH since Windows has no rpath
+        # No rpath on Windows. MSVC libobjc2 installs the DLL in lib/, MinGW
+        # in bin/.
         config.environment["PATH"] = os.path.pathsep.join(
             (
                 os.path.join(config.objc_gnustep_dir, "lib"),
+                os.path.join(config.objc_gnustep_dir, "bin"),
                 config.environment.get("PATH", ""),
             )
         )

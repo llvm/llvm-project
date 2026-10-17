@@ -50,7 +50,7 @@ static IMP alternate(id receiver, SEL selector) {
 }
 
 //
-// RUN: %lldb -b -o "b objc-gnustep-stepping.m:66" -o "run" -o "step" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-stepping.m:66" -o "run" -o "step" \
 // RUN:     -- %t | FileCheck %s --check-prefix=STEP_IN
 //
 // A message to nil dispatches nowhere, so the step must land back in the
@@ -58,7 +58,7 @@ static IMP alternate(id receiver, SEL selector) {
 // the frame's source location because the function name alone looks
 // plausible either way.
 //
-// RUN: %lldb -b -o "b objc-gnustep-stepping.m:68" -o "run" -o "step" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-stepping.m:68" -o "run" -o "step" \
 // RUN:     -o "frame info" -- %t | FileCheck %s --check-prefix=STEP_OVER_NIL
 //
 int main() {
@@ -94,7 +94,7 @@ int main() {
 // forwarding, which has nothing to step into: the step ends back in the
 // sender, as stepping over the send would.
 //
-// RUN: %lldb -b -o "b objc-gnustep-stepping.m:70" -o "run" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-stepping.m:70" -o "run" \
 // RUN:     -o "step" -o "frame info" -- %t \
 // RUN:     | FileCheck %s --check-prefix=STEP_UNIMPLEMENTED
 //
@@ -108,7 +108,7 @@ int main() {
 // on. The dispatch runs that implementation itself, so the step ends back in
 // the sender, as stepping over the send would.
 //
-// RUN: %lldb -b -o "b objc-gnustep-stepping.m:72" -o "run" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-stepping.m:72" -o "run" \
 // RUN:     -o "step" -o "frame info" -- %t \
 // RUN:     | FileCheck %s --check-prefix=STEP_FORWARDED
 //
@@ -123,7 +123,7 @@ int main() {
 // find the method faults first, and its signal must not be passed on when the
 // step carries on.
 //
-// RUN: %lldb -b -o "b objc-gnustep-stepping.m:79" -o "run" -o "step" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-stepping.m:79" -o "run" -o "step" \
 // RUN:     -- %t | FileCheck %s --check-prefix=STEP_BAD_RECEIVER
 //
 // STEP_BAD_RECEIVER: (lldb) step
