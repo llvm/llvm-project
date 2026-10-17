@@ -21,13 +21,13 @@ int main() {
 // `image lookup -t` finds nothing and exits non-zero. If this ever starts
 // matching, the rest of the test proves nothing.
 //
-// RUN: not %lldb -b -o "image lookup -t Hidden" -- %t \
+// RUN: not %lldb %inferior_abi -b -o "image lookup -t Hidden" -- %t \
 // RUN:     | FileCheck %s --check-prefix=NODWARF
 //
 // NODWARF-NOT: name = "Hidden"
 
 //
-// RUN: %lldb -b -o "b objc-gnustep-decl-vendor.m:17" -o "run" \
+// RUN: %lldb %inferior_abi -b -o "b objc-gnustep-decl-vendor.m:17" -o "run" \
 // RUN:     -o "type lookup Hidden" \
 // RUN:     -o "expr -- ((Hidden *)hidden)->_int" \
 // RUN:     -o "expr -- ((Hidden *)hidden)->_float" \

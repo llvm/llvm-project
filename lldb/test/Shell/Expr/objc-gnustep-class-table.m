@@ -36,7 +36,7 @@ int main() { return 0; }
 // its class structure yet: the class table knows it only from the class
 // symbol clang emits for it.
 //
-// RUN: %lldb -b -o "b main" -o "run" \
+// RUN: %lldb %inferior_abi -b -o "b main" -o "run" \
 // RUN:          -o "language objc class-table dump Derived" -- %t \
 // RUN:   | FileCheck %s
 //
