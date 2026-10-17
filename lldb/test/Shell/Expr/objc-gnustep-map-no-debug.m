@@ -9,7 +9,7 @@
 // RUN:     -o "script d = lldb.frame.FindVariable('dictionary', lldb.eDynamicCanRunTarget); pair = d.GetChildAtIndex(0); print('pair:', hex(pair.GetChildMemberWithName('key').GetValueAsUnsigned()), hex(pair.GetChildMemberWithName('value').GetValueAsUnsigned()))" \
 // RUN:     -- %t | FileCheck %s
 
-// CHECK: ({{id|GSDictionary [*]}}) dictionary = {{.*}} 1 key/value pair
+// CHECK: (GSDictionary *) dictionary = {{.*}} 1 key/value pair
 // CHECK: {{^}}pair: 0x1234 0x5678
 
 id make_dictionary(void);

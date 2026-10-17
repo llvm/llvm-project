@@ -13,6 +13,7 @@ on:
       - 'lldb/source/Plugins/LanguageRuntime/ObjC/**'
       - 'lldb/source/Plugins/Language/ObjC/**'
       - 'lldb/source/Plugins/ExpressionParser/Clang/ClangExpressionParser.cpp'
+      - 'lldb/include/lldb/Symbol/DeclVendor.h'
       - 'lldb/test/Shell/Expr/objc-gnustep*'
       - 'lldb/test/Shell/Expr/Inputs/objc-gnustep*'
       - 'lldb/test/Shell/Expr/lit.local.cfg'
