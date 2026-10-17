@@ -19,6 +19,16 @@ on:
       - 'lldb/test/Shell/lit.cfg.py'
       - 'lldb/test/Shell/lit.site.cfg.py.in'
       - 'lldb/test/CMakeLists.txt'
+      - 'lldb/test/API/lang/objc-gnustep/**'
+      - 'lldb/test/API/lit.cfg.py'
+      - 'lldb/test/API/lit.site.cfg.py.in'
+      - 'lldb/test/API/CMakeLists.txt'
+      - 'lldb/packages/Python/lldbsuite/test/builders/builder.py'
+      - 'lldb/packages/Python/lldbsuite/test/configuration.py'
+      - 'lldb/packages/Python/lldbsuite/test/dotest.py'
+      - 'lldb/packages/Python/lldbsuite/test/dotest_args.py'
+      - 'lldb/packages/Python/lldbsuite/test/make/Makefile.rules'
+      - 'lldb/packages/Python/lldbsuite/test/test_categories.py'
       - 'lldb/cmake/modules/FindGNUstepObjC.cmake'
       - 'lldb/utils/ci/build-gnustep.sh'
       - 'clang/lib/CodeGen/CGObjCGNU.cpp'
@@ -52,10 +62,13 @@ jobs:
           persist-credentials: false
       - name: Install dependencies
         run: |
-          # SWIG, plus the Python modules that
+          # gnustep-base: libcurl is a hard dependency when it is built for
+          # libobjc2. LLDB: SWIG, plus the Python modules that
           # LLDB_ENFORCE_STRICT_TEST_REQUIREMENTS checks for.
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            libcurl4-gnutls-dev libffi-dev libgnutls28-dev libicu-dev \
+            libxml2-dev libxslt1-dev make pkg-config \
             python3-cryptography python3-dev python3-packaging python3-pexpect \
             swig
       - name: Build GNUstep
@@ -90,7 +103,8 @@ jobs:
             -DLLDB_ENABLE_PYTHON=ON \
             -DLLDB_ENFORCE_STRICT_TEST_REQUIREMENTS=ON \
             -DLLDB_TEST_OBJC_GNUSTEP=ON \
-            -DLLDB_TEST_OBJC_GNUSTEP_DIR="$PWD/gnustep-install"
+            -DLLDB_TEST_OBJC_GNUSTEP_DIR="$PWD/gnustep-install" \
+            -DLLDB_TEST_OBJC_GNUSTEP_BASE_DIR="$PWD/gnustep-install"
           # What the objc-gnustep tests run, rather than all of
           # lldb-test-depends. Building lldb also builds its Python module,
           # and lit itself needs llvm-config.
@@ -98,12 +112,15 @@ jobs:
             split-file llvm-config llvm-nm llvm-objcopy llvm-strip
       - name: GNUstep tests
         run: |
-          # Every test selected here needs only libobjc2, which this job
-          # provides, so one that did not run means the prefix was not
-          # picked up. lit counts that as success. A test matching the
-          # filter therefore has to be one that runs on Linux.
+          # Every test selected here needs only libobjc2 and gnustep-base,
+          # which this job provides, so one that did not run means the
+          # prefix was not picked up. lit counts that as success. An API
+          # test file is reported once, so this catches a file whose every
+          # method skipped - as all do when the prefix is missing - but not
+          # one method skipping among others. A test matching the filter
+          # therefore has to be one that runs on Linux.
           build/bin/llvm-lit -v --filter=objc-gnustep \
-            build/tools/lldb/test/Shell \
+            build/tools/lldb/test/Shell build/tools/lldb/test/API \
             | tee lit.log
           if grep -E '^(UNSUPPORTED|SKIPPED|UNRESOLVED): ' lit.log; then
             echo "::error::GNUstep tests did not run; is the GNUstep prefix complete?"

@@ -683,6 +683,10 @@ Makes programs 10x faster by doing Special New Thing.
 * The pre-DIL implementation of `frame variable` has been removed, together with
   the `target.experimental.use-DIL` setting that selected it. Path expressions
   are now always evaluated by the Data Inspection Language (DIL).
+* Debugging Objective-C with the GNUstep libobjc2 runtime is now supported on
+  Linux and Windows: dynamic types, tagged pointers, printing objects with
+  `po`, stepping through message dispatch, and evaluating expressions that
+  send messages.
 
 #### SBAPI
 
