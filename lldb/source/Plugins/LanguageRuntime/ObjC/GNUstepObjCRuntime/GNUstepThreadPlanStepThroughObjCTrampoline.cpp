@@ -17,6 +17,7 @@
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Target/ThreadPlanRunToAddress.h"
+#include "lldb/Target/ThreadPlanStepOut.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/Stream.h"
@@ -131,12 +132,12 @@ void GNUstepThreadPlanStepThroughObjCTrampoline::GetDescription(
 
 bool GNUstepThreadPlanStepThroughObjCTrampoline::DoPlanExplainsStop(
     Event *event_ptr) {
-  // While running to the implementation, a stop that plan doesn't explain
-  // belongs to the plans below. The send can run a different implementation
-  // from the one the lookup found - gnustep-base builds a new forwarding
-  // closure for every lookup - and then the step-through backstop in the
-  // sender is what stops: claiming it would carry on past it, and the step
-  // would never end.
+  // While running to the implementation (or back to the sender), a stop that
+  // plan doesn't explain belongs to the plans below. The send can run a
+  // different implementation from the one the lookup found - gnustep-base
+  // builds a new forwarding closure for every lookup - and then the
+  // step-through backstop in the sender is what stops: claiming it would
+  // carry on past it, and the step would never end.
   if (m_run_to_sp)
     return false;
   // Otherwise the lookup call went wrong (it faulted, say); ShouldStop
@@ -196,6 +197,25 @@ bool GNUstepThreadPlanStepThroughObjCTrampoline::ShouldStop(Event *event_ptr) {
       return true;
     }
 
+    // A selector the class does not implement resolves to the runtime's
+    // forwarding machinery, which lives inside libobjc itself - as do the
+    // runtime's own internal method implementations. There is no user code to
+    // step into in either case, so step back out to the sender, as for a
+    // message to nil. Completing here instead would leave the thread on the
+    // dispatch entry point, where the step-through plan below would ask for
+    // another plan - another lookup - for ever.
+    if (m_runtime.IsRuntimeInternalAddress(target_addr)) {
+      LLDB_LOG(log, "objc_msg_lookup resolved into the runtime itself "
+                    "(forwarding or an internal method), stepping out.");
+      auto step_out_sp = std::make_shared<ThreadPlanStepOut>(
+          GetThread(), StopOthers(), eVoteNo, eVoteNoOpinion, /*frame_idx=*/0,
+          /*continue_to_next_branch=*/true, /*gather_return_value=*/false);
+      step_out_sp->ClearShouldStopHereCallbacks();
+      m_run_to_sp = step_out_sp;
+      PushPlan(m_run_to_sp);
+      return false;
+    }
+
     LLDB_LOG(log, "Running to GNUstep ObjC method implementation: {0:x}",
              target_addr);
 
@@ -211,7 +231,7 @@ bool GNUstepThreadPlanStepThroughObjCTrampoline::ShouldStop(Event *event_ptr) {
     return false;
   }
 
-  // Third stage: wait for the run-to-implementation plan.
+  // Third stage: wait to reach the implementation, or the sender.
   if (GetThread().IsThreadPlanDone(m_run_to_sp.get())) {
     SetPlanComplete();
     return true;
