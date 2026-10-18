@@ -28,6 +28,12 @@
 ; CHECK-DAG: %[[#v8bool:]] = OpTypeVector %[[#bool]] 8
 ; CHECK-DAG: %[[#undef_v4bool:]] = OpUndef %[[#v4bool]]
 
+; CHECK-DAG: OpName %[[#test_load_v9i32:]] "test_load_v9i32"
+; CHECK-DAG: %[[#c9:]] = OpConstant %[[#int]] 9
+; CHECK-DAG: %[[#arr9i32:]] = OpTypeArray %[[#int]] %[[#c9]]
+; CHECK-DAG: %[[#ptr_cwg_arr9i32:]] = OpTypePointer CrossWorkgroup %[[#arr9i32]]
+; CHECK-DAG: %[[#ptr_cwg_i32:]] = OpTypePointer CrossWorkgroup %[[#int]]
+
 define spir_kernel void @test_int32_double_conversion(ptr %G_vec) {
 ; CHECK: %[[#test_int32_double_conversion]] = OpFunction
 ; CHECK: %[[#param:]] = OpFunctionParameter %[[#ptr_func_v8i32]]
@@ -117,5 +123,24 @@ entry:
   %3 = shufflevector <6 x i1> %2, <6 x i1> poison, <4 x i32> <i32 0, i32 2, i32 4, i32 5>
   %4 = select <4 x i1> %3, <4 x i32> %0, <4 x i32> zeroinitializer
   store <4 x i32> %4, ptr %G_vec
+  ret void
+}
+
+define spir_kernel void @test_load_v9i32(ptr addrspace(1) %in, ptr addrspace(1) %out) {
+; CHECK: %[[#test_load_v9i32]] = OpFunction
+; CHECK: %[[#in_param:]] = OpFunctionParameter %[[#ptr_cwg_arr9i32]]
+; CHECK: %[[#out_param:]] = OpFunctionParameter %[[#ptr_cwg_i32]]
+entry:
+  ; CHECK: %[[#gep0:]] = OpInBoundsPtrAccessChain %[[#ptr_cwg_i32]] %[[#in_param]]
+  ; CHECK: %[[#val0:]] = OpLoad %[[#int]] %[[#gep0]] Aligned 4
+  ; CHECK: %[[#gep8:]] = OpInBoundsPtrAccessChain %[[#ptr_cwg_i32]] %[[#in_param]]
+  ; CHECK: %[[#val8:]] = OpLoad %[[#int]] %[[#gep8]] Aligned 4
+  ; CHECK: %[[#sum:]] = OpIAdd %[[#int]] %[[#val0]] %[[#val8]]
+  ; CHECK: OpStore %[[#out_param]] %[[#sum]] Aligned 4
+  %v = load <9 x i32>, ptr addrspace(1) %in, align 4
+  %e0 = extractelement <9 x i32> %v, i32 0
+  %e8 = extractelement <9 x i32> %v, i32 8
+  %sum = add i32 %e0, %e8
+  store i32 %sum, ptr addrspace(1) %out, align 4
   ret void
 }
