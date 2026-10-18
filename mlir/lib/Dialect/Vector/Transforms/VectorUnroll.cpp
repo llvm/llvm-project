@@ -455,9 +455,10 @@ struct UnrollContractionPattern
     // TODO: This is shared between all Unroll patterns - merge.
     auto iface = dyn_cast<VectorUnrollOpInterface>(contractOp.getOperation());
     auto targetShape = getTargetShape(options, iface);
+    bool scalarResult = !isa<VectorType>(contractOp.getResultType());
     if (!targetShape)
       return failure();
-    auto dstVecType = cast<VectorType>(contractOp.getResultType());
+    auto dstVecType = dyn_cast<VectorType>(contractOp.getResultType());
     SmallVector<int64_t> originalSize = *contractOp.getIterationShapeToUnroll();
 
     Location loc = contractOp.getLoc();
@@ -538,28 +539,35 @@ struct UnrollContractionPattern
       auto *accIt = accCache.find(accOffets);
       // If a version of the accumulator has already been computed, use it
       // otherwise extract the first version from the original operand.
-      slicesOperands[2] =
-          accIt != accCache.end()
-              ? accIt->second
-              : rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-                    loc, acc, accOffets, accNewShape, accStrides);
 
-      // 4.2. Createa new contraction Op
-      SmallVector<int64_t> dstShape = applyPermutationMap(
-          accPermutationMap, ArrayRef<int64_t>(*targetShape));
-      auto targetType = VectorType::get(dstShape, dstVecType.getElementType(),
-                                        dstVecType.getScalableDims());
+      if (accIt != accCache.end())
+        slicesOperands[2] = accIt->second;
+      else if (scalarResult)
+        slicesOperands[2] = contractOp.getAcc();
+      else
+        extractOperand(2, contractOp.getAcc(), accPermutationMap, accOffets);
+      Type targetType = contractOp.getResultType();
+      if (!scalarResult) {
+        SmallVector<int64_t> dstShape =
+            applyPermutationMap(dstAffineMap, ArrayRef<int64_t>(*targetShape));
+        targetType = VectorType::get(dstShape, dstVecType.getElementType());
+      }
       Operation *newOp = cloneOpWithOperandsAndTypes(
           rewriter, loc, contractOp, slicesOperands, targetType);
-
       SmallVector<int64_t> dstOffets =
           applyPermutationMap(accPermutationMap, ArrayRef<int64_t>(offsets));
       // Save the accumulated value untill all the loops are unrolled since
       // reduction loop keep updating the accumulator.
       accCache[dstOffets] = newOp->getResult(0);
     }
+<<<<<<< HEAD
 
     // 5. Assemble back the accumulator into a single vector.
+    if (scalarResult) {
+      rewriter.replaceOp(contractOp, accCache.begin()->second);
+      return success();
+    }
+    // Assemble back the accumulator into a single vector.
     Value result = arith::ConstantOp::create(rewriter, loc, dstVecType,
                                              rewriter.getZeroAttr(dstVecType));
     for (const auto &it : accCache) {
