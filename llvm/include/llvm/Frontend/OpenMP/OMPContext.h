@@ -23,6 +23,8 @@
 #include "llvm/Support/Compiler.h"
 #include <optional>
 
+#include <string>
+
 namespace llvm {
 class Triple;
 namespace omp {
@@ -179,6 +181,8 @@ struct VariantMatchInfo {
   SmallVector<TraitProperty, 8> ConstructTraits;
   SmallDenseMap<TraitProperty, APInt> ScoreMap;
   SmallVector<UnknownTrait, 2> UnknownTraits;
+  /// Identifies a runtime user condition; empty for a constant condition.
+  std::string UserCondition;
 };
 
 /// The context for a source location is made up of active property traits,
