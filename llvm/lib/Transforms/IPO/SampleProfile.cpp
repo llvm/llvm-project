@@ -131,72 +131,6 @@ using Edge = std::pair<const BasicBlock *, const BasicBlock *>;
 using BlockEdgeMap =
     DenseMap<const BasicBlock *, SmallVector<const BasicBlock *, 8>>;
 
-class GUIDToFuncNameMapper {
-public:
-  GUIDToFuncNameMapper(Module &M, SampleProfileReader &Reader,
-                       DenseMap<uint64_t, StringRef> &GUIDToFuncNameMap)
-      : CurrentReader(Reader), CurrentModule(M),
-        CurrentGUIDToFuncNameMap(GUIDToFuncNameMap) {
-    if (!CurrentReader.useMD5())
-      return;
-
-    for (const auto &F : CurrentModule) {
-      StringRef OrigName = F.getName();
-      CurrentGUIDToFuncNameMap.insert(
-          {Function::getGUIDAssumingExternalLinkage(OrigName), OrigName});
-
-      // Local to global var promotion used by optimization like thinlto
-      // will rename the var and add suffix like ".llvm.xxx" to the
-      // original local name. In sample profile, the suffixes of function
-      // names are all stripped. Since it is possible that the mapper is
-      // built in post-thin-link phase and var promotion has been done,
-      // we need to add the substring of function name without the suffix
-      // into the GUIDToFuncNameMap.
-      StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
-      if (CanonName != OrigName)
-        CurrentGUIDToFuncNameMap.insert(
-            {Function::getGUIDAssumingExternalLinkage(CanonName), CanonName});
-    }
-
-    // Update GUIDToFuncNameMap for each function including inlinees.
-    SetGUIDToFuncNameMapForAll(&CurrentGUIDToFuncNameMap);
-  }
-
-  ~GUIDToFuncNameMapper() {
-    if (!CurrentReader.useMD5())
-      return;
-
-    CurrentGUIDToFuncNameMap.clear();
-
-    // Reset GUIDToFuncNameMap for of each function as they're no
-    // longer valid at this point.
-    SetGUIDToFuncNameMapForAll(nullptr);
-  }
-
-  static void setMapForTree(FunctionSamples &Root,
-                            DenseMap<uint64_t, StringRef> *Map) {
-    SmallVector<FunctionSamples *, 8> Worklist{&Root};
-    while (!Worklist.empty()) {
-      FunctionSamples *FS = Worklist.pop_back_val();
-      FS->GUIDToFuncNameMap = Map;
-      for (auto &[Loc, Callees] :
-           const_cast<CallsiteSampleMap &>(FS->getCallsiteSamples()))
-        for (auto &[Name, Callee] : Callees)
-          Worklist.push_back(&Callee);
-    }
-  }
-
-private:
-  void SetGUIDToFuncNameMapForAll(DenseMap<uint64_t, StringRef> *Map) {
-    for (auto &Entry : CurrentReader.getProfiles())
-      setMapForTree(Entry.second, Map);
-  }
-
-  SampleProfileReader &CurrentReader;
-  Module &CurrentModule;
-  DenseMap<uint64_t, StringRef> &CurrentGUIDToFuncNameMap;
-};
-
 // Inline candidate used by iterative callsite prioritized inliner
 struct InlineCandidate {
   CallBase *CallInstr;
@@ -390,10 +324,6 @@ protected:
     uint64_t entryCount;
   };
   DenseMap<Function *, NotInlinedProfileInfo> notInlinedCallInfo;
-
-  // GUIDToFuncNameMap saves the mapping from GUID to the symbol name, for
-  // all the function symbols defined or declared in current module.
-  DenseMap<uint64_t, StringRef> GUIDToFuncNameMap;
 
   // For symbol in profile symbol list, whether to regard their profiles
   // to be accurate. It is mainly decided by existance of profile symbol
@@ -648,8 +578,6 @@ SampleProfileLoader::findOrphanedRoot(const FunctionSamples &CallerFS,
     }
     Root = Reader->getSamplesFor(Canonical);
     if (Root) {
-      if (Reader->useMD5())
-        GUIDToFuncNameMapper::setMapForTree(*Root, CallerFS.GUIDToFuncNameMap);
       ++NumOrphanedRootsLoaded;
       LLVM_DEBUG(dbgs() << "Loaded inline frame root: " << Canonical << "\n");
     }
@@ -1030,8 +958,6 @@ bool SampleProfileLoader::inlineHotFunctions(
         if (auto *CB = dyn_cast<CallBase>(&I)) {
           if (!isa<IntrinsicInst>(I)) {
             if ((FS = findCalleeFunctionSamples(*CB))) {
-              assert((!FunctionSamples::UseMD5 || FS->GUIDToFuncNameMap) &&
-                     "GUIDToFuncNameMap has to be populated");
               AllCandidates.push_back(CB);
               if (callsiteIsHot(FS, PSI, ProfAccForSymsInList))
                 Hot = true;
@@ -1984,8 +1910,8 @@ bool SampleProfileLoader::doInitialization(Module &M,
 
   if (Reader->profileIsCS()) {
     // Tracker for profiles under different context
-    ContextTracker = std::make_unique<SampleContextTracker>(
-        Reader->getProfiles(), &GUIDToFuncNameMap);
+    ContextTracker =
+        std::make_unique<SampleContextTracker>(Reader->getProfiles());
   }
 
   // Load pseudo probe descriptors for probe-based function samples.
@@ -2245,10 +2171,6 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
       AttemptedInlineRoots.emplace();
     }
   }
-
-  // Initialize MD5 name lookup for the profiles already in memory. A root
-  // first read during annotation inherits the same map, including its inlinees.
-  GUIDToFuncNameMapper Mapper(M, *Reader, GUIDToFuncNameMap);
 
   // Record MemProf clones in module order, keyed by their canonical (or
   // remapped) profile name so buildFunctionOrder schedules them with their
