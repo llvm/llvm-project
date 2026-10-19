@@ -104,9 +104,10 @@ private:
   bool instrumentLoadOrStore(const InstructionInfo &II, const DataLayout &DL);
   bool instrumentAtomic(Instruction *I, const DataLayout &DL);
   bool instrumentMemIntrinsic(Instruction *I);
-  void chooseInstructionsToInstrument(SmallVectorImpl<Instruction *> &Local,
-                                      SmallVectorImpl<InstructionInfo> &All,
-                                      const DataLayout &DL);
+  void chooseInstructionsToInstrument(
+      SmallVectorImpl<Instruction *> &Local,
+      SmallVectorImpl<InstructionInfo> &All, const DataLayout &DL,
+      DenseMap<const AllocaInst *, bool> &CapturedAllocas);
   bool addrPointsToConstantData(Value *Addr);
   int getMemoryAccessFuncIndex(Type *OrigTy, Value *Addr, const DataLayout &DL);
   void InsertRuntimeIgnores(Function &F);
@@ -382,9 +383,12 @@ bool ThreadSanitizer::addrPointsToConstantData(Value *Addr) {
 //
 // 'Local' is a vector of insns within the same BB (no calls between).
 // 'All' is a vector of insns that will be instrumented.
+//
+// 'CapturedAllocas' caches, per function, whether an alloca may be captured.
 void ThreadSanitizer::chooseInstructionsToInstrument(
     SmallVectorImpl<Instruction *> &Local,
-    SmallVectorImpl<InstructionInfo> &All, const DataLayout &DL) {
+    SmallVectorImpl<InstructionInfo> &All, const DataLayout &DL,
+    DenseMap<const AllocaInst *, bool> &CapturedAllocas) {
   DenseMap<Value *, size_t> WriteTargets; // Map of addresses to index in All
   // Iterate from the end.
   for (Instruction *I : reverse(Local)) {
@@ -420,10 +424,21 @@ void ThreadSanitizer::chooseInstructionsToInstrument(
       }
     }
 
-    const AllocaInst *AI = findAllocaForValue(Addr);
-    // Instead of Addr, we should check whether its base pointer is captured.
-    if (AI && !PointerMayBeCaptured(AI, /*ReturnCaptures=*/true) &&
-        Opts.tsan_omit_by_pointer_capturing) {
+    const AllocaInst *AI = Opts.tsan_omit_by_pointer_capturing
+                               ? findAllocaForValue(Addr)
+                               : nullptr;
+    bool Captured = true;
+    if (AI) {
+      // Instead of Addr, we should check whether its base pointer is captured.
+      auto [It, Inserted] = CapturedAllocas.try_emplace(AI, true);
+      if (Inserted)
+        It->second = PointerMayBeCaptured(
+            AI, /*ReturnCaptures=*/true,
+            std::max<unsigned>(Opts.tsan_capture_max_uses,
+                               getDefaultMaxUsesToExploreForCaptureTracking()));
+      Captured = It->second;
+    }
+    if (!Captured) {
       // The variable is addressable but not captured, so it cannot be
       // referenced from a different thread and participate in a data race
       // (see llvm/Analysis/CaptureTracking.h for details).
@@ -489,6 +504,7 @@ bool ThreadSanitizer::sanitizeFunction(Function &F,
   bool HasCalls = false;
   bool SanitizeFunction = F.hasFnAttribute(Attribute::SanitizeThread);
   const DataLayout &DL = F.getDataLayout();
+  DenseMap<const AllocaInst *, bool> CapturedAllocas;
 
   // Traverse all instructions, collect loads/stores/returns, check for calls.
   for (auto &BB : F) {
@@ -507,10 +523,11 @@ bool ThreadSanitizer::sanitizeFunction(Function &F,
           MemIntrinCalls.push_back(&Inst);
         HasCalls = true;
         chooseInstructionsToInstrument(LocalLoadsAndStores, AllLoadsAndStores,
-                                       DL);
+                                       DL, CapturedAllocas);
       }
     }
-    chooseInstructionsToInstrument(LocalLoadsAndStores, AllLoadsAndStores, DL);
+    chooseInstructionsToInstrument(LocalLoadsAndStores, AllLoadsAndStores, DL,
+                                   CapturedAllocas);
   }
 
   // We have collected all loads and stores.
