@@ -133,3 +133,105 @@ define i32 @bzhi32_masked_shift_amount(i32 %x, ptr %p, ptr %q, ptr %out) {
   %lshr = lshr i32 %shl, %amount
   ret i32 %lshr
 }
+
+; Constant control 0x110 (272) - low 8 bits are 0x10 (16), upper bits are junk.
+; Should simplify to bzhi(a, 16), which keeps low 16 bits.
+define i32 @test_bzhi32_constant_control_upper_bits(i32 %a) nounwind {
+; CHECK-LABEL: test_bzhi32_constant_control_upper_bits:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movl $272, %eax # imm = 0x110
+; CHECK-NEXT:    bzhil %eax, %edi, %eax
+; CHECK-NEXT:    retq
+  %result = tail call i32 @llvm.x86.bmi.bzhi.32(i32 %a, i32 272)
+  ret i32 %result
+}
+
+define i64 @test_bzhi64_constant_control_upper_bits(i64 %a) nounwind {
+; CHECK-LABEL: test_bzhi64_constant_control_upper_bits:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movl $272, %eax # imm = 0x110
+; CHECK-NEXT:    bzhiq %rax, %rdi, %rax
+; CHECK-NEXT:    retq
+  %result = tail call i64 @llvm.x86.bmi.bzhi.64(i64 %a, i64 272)
+  ret i64 %result
+}
+
+define i32 @test_bzhi32_src_upper_bits(i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: test_bzhi32_src_upper_bits:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    orl $65536, %edi # imm = 0x10000
+; CHECK-NEXT:    andl $15, %esi
+; CHECK-NEXT:    bzhil %esi, %edi, %eax
+; CHECK-NEXT:    retq
+  %src = or i32 %a, 65536
+  %control = and i32 %b, 15
+  %result = tail call i32 @llvm.x86.bmi.bzhi.32(i32 %src, i32 %control)
+  ret i32 %result
+}
+
+define i64 @test_bzhi64_src_upper_bits(i64 %a, i64 %b) nounwind {
+; CHECK-LABEL: test_bzhi64_src_upper_bits:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    orq $65536, %rdi # imm = 0x10000
+; CHECK-NEXT:    andl $15, %esi
+; CHECK-NEXT:    bzhiq %rsi, %rdi, %rax
+; CHECK-NEXT:    retq
+  %src = or i64 %a, 65536
+  %control = and i64 %b, 15
+  %result = tail call i64 @llvm.x86.bmi.bzhi.64(i64 %src, i64 %control)
+  ret i64 %result
+}
+
+; When the index reaches the bitwidth, the or should not be simplified.
+define i32 @test_bzhi32_idx_reaches_src_width(i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: test_bzhi32_idx_reaches_src_width:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    orl $-2147483648, %edi # imm = 0x80000000
+; CHECK-NEXT:    andl $63, %esi
+; CHECK-NEXT:    bzhil %esi, %edi, %eax
+; CHECK-NEXT:    retq
+  %src = or i32 %a, -2147483648
+  %control = and i32 %b, 63
+  %result = tail call i32 @llvm.x86.bmi.bzhi.32(i32 %src, i32 %control)
+  ret i32 %result
+}
+
+; Src bit 14 should not be cleared and the or should not be simplified.
+define i32 @test_bzhi32_idx_narrower_than_src_width(i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: test_bzhi32_idx_narrower_than_src_width:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    orl $16384, %edi # imm = 0x4000
+; CHECK-NEXT:    andl $15, %esi
+; CHECK-NEXT:    bzhil %esi, %edi, %eax
+; CHECK-NEXT:    retq
+  %src = or i32 %a, 16384
+  %control = and i32 %b, 15
+  %result = tail call i32 @llvm.x86.bmi.bzhi.32(i32 %src, i32 %control)
+  ret i32 %result
+}
+
+define i32 @test_bzhi32_user_demanded(i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: test_bzhi32_user_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    orl $256, %edi # imm = 0x100
+; CHECK-NEXT:    bzhil %esi, %edi, %eax
+; CHECK-NEXT:    movzbl %al, %eax
+; CHECK-NEXT:    retq
+  %src = or i32 %a, 256
+  %r = tail call i32 @llvm.x86.bmi.bzhi.32(i32 %src, i32 %b)
+  %m = and i32 %r, 255
+  ret i32 %m
+}
+
+define i64 @test_bzhi64_user_demanded(i64 %a, i64 %b) nounwind {
+; CHECK-LABEL: test_bzhi64_user_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    orq $256, %rdi # imm = 0x100
+; CHECK-NEXT:    bzhiq %rsi, %rdi, %rax
+; CHECK-NEXT:    movzbl %al, %eax
+; CHECK-NEXT:    retq
+  %src = or i64 %a, 256
+  %r = tail call i64 @llvm.x86.bmi.bzhi.64(i64 %src, i64 %b)
+  %m = and i64 %r, 255
+  ret i64 %m
+}
