@@ -18,6 +18,7 @@ static int check_errors(int *array) {
 
 int main(void) {
   int array[1024];
+  static int big[1000000];
   int errors = 0;
   int red;
 
@@ -108,6 +109,14 @@ int main(void) {
   if (simd_iv != 1024)
     ++errors;
 
+  // No-loop kernel
+#pragma omp target teams distribute parallel for
+  for (int i = 0; i < 1000000; ++i)
+    big[i] = i + 1;
+  for (int i = 0; i < 1000000; ++i)
+    if (big[i] != i + 1)
+      ++errors;
+
   printf("number of errors: %d\n", errors);
   return 0;
 }
@@ -131,10 +140,15 @@ int main(void) {
 // CHECK:  info: #Args: 3 Teams x Thrds:   64x  16 {{.*}}
 // CHECK:  omptarget device {{[0-9]+}} info: Launching kernel {{.*}} SPMD-No-Loop mode
 // CHECK:  info: #Args: 3 Teams x Thrds:   64x  16 {{.*}}
+// CHECK:  omptarget device {{[0-9]+}} info: Launching kernel
+// CHECK-SAME: with {{\[}}[[#TEAMS:]],1,1] blocks
+// CHECK-SAME: and {{\[}}[[#THRDS:]],1,1] threads in SPMD-No-Loop mode
+// CHECK-SAME: with tripcount [[#min(mul(TEAMS,THRDS),1000000)]]
 // CHECK:  number of errors: 0
 
 // DEFAULT:  omptarget device {{[0-9]+}} info: Launching kernel {{.*}} SPMD-No-Loop mode
-// DEFAULT:  omptarget device {{[0-9]+}} info: Launching kernel {{.*}} SPMD mode
+// DEFAULT:  omptarget device {{[0-9]+}} info: Launching kernel
+// DEFAULT-NOT: No-Loop
 // DEFAULT:  info: #Args: 2 Teams x Thrds:    3x{{ *[0-9]+}}
 // DEFAULT:  omptarget device {{[0-9]+}} info: Launching kernel {{.*}} SPMD-No-Loop mode
 // DEFAULT:  info: #Args: 2 Teams x Thrds: {{ *[0-9]+}}x  64
@@ -142,4 +156,8 @@ int main(void) {
 // DEFAULT:  info: #Args: 2 Teams x Thrds:    1x{{ *[0-9]+}}
 // DEFAULT:  omptarget device {{[0-9]+}} info: Launching kernel {{.*}} Generic-SPMD mode
 // DEFAULT:  omptarget device {{[0-9]+}} info: Launching kernel {{.*}} SPMD mode
+// DEFAULT:  omptarget device {{[0-9]+}} info: Launching kernel
+// DEFAULT-SAME: with {{\[}}[[#TEAMS:]],1,1] blocks
+// DEFAULT-SAME: and {{\[}}[[#THRDS:]],1,1] threads in SPMD-No-Loop mode
+// DEFAULT-SAME: with tripcount [[#min(mul(TEAMS,THRDS),1000000)]]
 // DEFAULT:  number of errors: 0
