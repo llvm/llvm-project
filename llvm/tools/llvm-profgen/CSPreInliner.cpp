@@ -227,7 +227,7 @@ bool CSPreInliner::shouldInline(ProfiledInlineCandidate &Candidate) {
       SampleThreshold *= CSPreinlMultiplierForPrevInl;
   }
 
-  return (Candidate.SizeCost < SampleThreshold);
+  return (Candidate.SizeCost <= SampleThreshold);
 }
 
 void CSPreInliner::processFunction(const FunctionId Name) {
@@ -254,12 +254,13 @@ void CSPreInliner::processFunction(const FunctionId Name) {
   while (!CQueue.empty()) {
     ProfiledInlineCandidate Candidate = CQueue.top();
     CQueue.pop();
-    // Inlines always_inline callees regardless of the budget, and they cost no
-    // budget unless -preinliner-charge-always-inline-size is on. This applies
-    // to -csspgo-replay-preinline too: the always_inline callees that the
-    // binary inlined are replayed also after the budget is spent, and they do
-    // not push out the other callees that the binary inlined.
-    if (FuncFinalSize >= SizeLimit &&
+    // Inlines zero-size and always_inline callees regardless of the budget. An
+    // always_inline callee costs no budget unless
+    // -preinliner-charge-always-inline-size is on. This applies to
+    // -csspgo-replay-preinline too: the zero-size and always_inline callees
+    // that the binary inlined are replayed also after the budget is spent, and
+    // they do not push out the other callees that the binary inlined.
+    if (Candidate.SizeCost > 0 && FuncFinalSize >= SizeLimit &&
         !hasInlineAttribute(Candidate.CalleeSamples,
                             PseudoProbeDescAttributes::AlwaysInline)) {
       OverBudget.push_back(Candidate);
