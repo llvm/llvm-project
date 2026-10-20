@@ -30,7 +30,7 @@ define <2 x i64> @exchange128_align8(ptr addrspace(1) %p, <2 x i64> %v) {
 ; Apply the same RMW width limit when choosing a vector-wide CAS loop.
 define <2 x double> @minimum128(ptr addrspace(1) %p, <2 x double> %v) {
 ; SPLIT-LABEL: minimum128(
-; SPLIT:    atom.relaxed.gpu.global.cas.b64 %rd8, [%rd5], %rd3, %rd6;
+; SPLIT:    atom.relaxed.gpu.global.cas.b64 %rd3, [%rd5], %rd8, %rd6;
 ; SPLIT:    atom.relaxed.gpu.global.cas.b64 %rd4, [%rd5+8], %rd9, %rd7;
 ;
 ; WIDE-LABEL: minimum128(
