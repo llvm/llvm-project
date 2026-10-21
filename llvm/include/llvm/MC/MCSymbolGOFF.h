@@ -32,6 +32,9 @@ class MCSymbolGOFF : public MCSymbol {
   // Associated data area of the section. Needs to be emitted first.
   MCSectionGOFF *ADA = nullptr;
 
+  // Sort key (priority) of the PR emitted for this symbol if it is undefined.
+  uint32_t SortKey = 0;
+
   GOFF::ESDExecutable CodeData = GOFF::ESDExecutable::ESD_EXE_Unspecified;
   GOFF::ESDLinkageType Linkage = GOFF::ESDLinkageType::ESD_LT_XPLink;
 
@@ -54,6 +57,9 @@ public:
     AssociatedDataArea->RequiresNonZeroLength = true;
   }
   MCSectionGOFF *getADA() const { return ADA; }
+
+  void setSortKey(uint32_t Key) { SortKey = Key; }
+  uint32_t getSortKey() const { return SortKey; }
 
   bool isExternal() const { return IsExternal; }
   void setExternal(bool Value) const { IsExternal = Value; }
