@@ -111,12 +111,12 @@ defm : BoolField<"profile-unknown-in-special-section", "false",
 
 // CommandFlags.cpp
 defm : OptionalEnumField<"vector-library", "VectorLibrary",
-  "none,Accelerate,Darwin_libsystem_m,LIBMVEC,MASSV,SVML,sleefgnuabi,ArmPL,AMDLIBM",
+  "none,Accelerate,Darwin_libsystem_m,LIBMVEC,MASSV,SVML,sleefgnuabi,ArmPL,AMDLIBM,LLVM",
   ["VectorLibrary::NoLibrary", "VectorLibrary::Accelerate",
    "VectorLibrary::DarwinLibSystemM", "VectorLibrary::LIBMVEC",
    "VectorLibrary::MASSV", "VectorLibrary::SVML",
    "VectorLibrary::SLEEFGNUABI", "VectorLibrary::ArmPL",
-   "VectorLibrary::AMDLIBM"],
+   "VectorLibrary::AMDLIBM", "VectorLibrary::LLVM"],
   "Vector functions library">;
 
 // DFAPacketizer.cpp
