@@ -1241,14 +1241,15 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
                                  SPIRV::Extension::SPV_KHR_multiview);
       break;
     case SPIRV::BuiltIn::ViewportIndex:
+    case SPIRV::BuiltIn::Layer:
       // Only vertex and tessellation outputs need the extension. Geometry
-      // outputs and fragment inputs use the base MultiViewport capability.
+      // outputs and fragment inputs use the base capability.
       if (isDecoratingOutputVariable(MI) &&
           hasVertexOrTessellationEntryPoint(MI)) {
         if (!ST.canUseExtension(
                 SPIRV::Extension::SPV_EXT_shader_viewport_index_layer))
           report_fatal_error(
-              "Writing ViewportIndex requires the following SPIR-V "
+              "Writing ViewportIndex or Layer requires the following SPIR-V "
               "extension: SPV_EXT_shader_viewport_index_layer",
               false);
         Reqs.addCapability(SPIRV::Capability::ShaderViewportIndexLayerEXT);

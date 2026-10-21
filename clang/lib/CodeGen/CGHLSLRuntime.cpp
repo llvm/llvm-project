@@ -1893,6 +1893,19 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
       return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
                                       Signature);
     break;
+  case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+    assert(Stage == llvm::Triple::Pixel &&
+           "SV_RenderTargetArrayIndex is only a system value input to pixel "
+           "shaders");
+    if (CGM.getTarget().getTriple().isSPIRV())
+      return createSPIRVInputLoad(B, CGM.getModule(), Type,
+                                  Semantic->getAttrName()->getName(),
+                                  llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+                                  /* Layer */ 9, InterpMode);
+    if (CGM.getTarget().getTriple().isDXIL())
+      return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
+                                      Signature);
+    break;
   case llvm::dxbc::PSV::SemanticKind::PrimitiveID:
     assert(Stage == llvm::Triple::Pixel &&
            "SV_PrimitiveID is in an unavailable stage and should have been "
@@ -2061,6 +2074,22 @@ void CGHLSLRuntime::emitSystemSemanticStore(
       return;
     }
     break;
+  case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+    assert(Stage == llvm::Triple::Vertex &&
+           "SV_RenderTargetArrayIndex is only a system value output of vertex "
+           "shaders");
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      createSPIRVOutputStore(B, CGM.getModule(), Source,
+                             Semantic->getAttrName()->getName(),
+                             llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+                             /* Layer */ 9, InterpMode, IsSignedInt);
+      return;
+    }
+    break;
   case llvm::dxbc::PSV::SemanticKind::StencilRef:
     assert(Stage == llvm::Triple::Pixel &&
            "SV_StencilRef is in an unavailable stage and should have been "
@@ -2151,6 +2180,7 @@ static void makeSystemValueSignatureElementsUnsigned(
     case llvm::dxbc::PSV::SemanticKind::StencilRef:
     case llvm::dxbc::PSV::SemanticKind::ViewPortArrayIndex:
     case llvm::dxbc::PSV::SemanticKind::Coverage:
+    case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
       if (Element.CompType == llvm::dxil::ElementType::I16)
         Element.CompType = llvm::dxil::ElementType::U16;
       else if (Element.CompType == llvm::dxil::ElementType::I32)
