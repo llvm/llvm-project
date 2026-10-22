@@ -50,7 +50,7 @@
 ; RUN: llvm-lto -thinlto-action=run -lto-discard-value-names=false -devirtualize-speculatively %t6.o --thinlto-save-temps=%t8. --pass-remarks=. --exported-symbol=test --exported-symbol=_ZN1A1fEv --exported-symbol=_ZTV1A 2>&1 | FileCheck %s --check-prefix=REMARK
 ; RUN: llvm-dis %t8.0.4.opt.bc -o - | FileCheck %s
 
-; INDEX: wpdRes: (kind: speculative, singleImplName: "_ZN1A1fEv")
+; INDEX: wpdRes: (kind: speculative, speculatedFnNames: ("_ZN1A1fEv"))
 
 ; DIST-LABEL: define i32 @test(
 ; DIST:         [[ICMP:%.*]] = icmp eq ptr [[FPTR:%.*]], @_ZN1A1fEv
