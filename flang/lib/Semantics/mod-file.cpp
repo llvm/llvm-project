@@ -25,6 +25,7 @@
 #include "llvm/Frontend/OpenMP/OMP.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <set>
@@ -1889,8 +1890,8 @@ static std::optional<ModuleCheckSumType> VerifyHeader(
   }
 }
 
-static void GetModuleDependences(
-    ModuleDependences &dependences, llvm::ArrayRef<char> content) {
+static void GetModuleDependences(ModuleDependences &dependences,
+    llvm::ArrayRef<char> content, const std::string &requiredBy) {
   std::size_t limit{content.size()};
   std::string_view str{content.data(), limit};
   for (std::size_t j{ModHeader::len};
@@ -1913,11 +1914,29 @@ static void GetModuleDependences(
     }
     if (j > start && j < limit && str.at(j) == '\n') {
       std::string depModName{str.substr(start, j - start)};
-      dependences.AddDependence(std::move(depModName), intrinsic, *checkSum);
+      dependences.AddDependence(
+          std::move(depModName), intrinsic, *checkSum, std::string{requiredBy});
     } else {
       break;
     }
   }
+}
+
+// Returns another already-read module with the same name as 'module' but a
+// checksum other than 'requiredHash', if any.
+static const Symbol *FindOtherHomonym(
+    const ModuleDetails &module, ModuleCheckSumType requiredHash) {
+  for (const Symbol *other{module.previous()}; other;) {
+    const auto *details{other->detailsIf<ModuleDetails>()};
+    if (!details) {
+      break;
+    }
+    if (details->moduleFileHash() != requiredHash) {
+      return other;
+    }
+    other = details->previous();
+  }
+  return nullptr;
 }
 
 Scope *ModFileReader::Read(SourceName name, std::optional<bool> isIntrinsic,
@@ -1939,10 +1958,29 @@ Scope *ModFileReader::Read(SourceName name, std::optional<bool> isIntrinsic,
       context_.langOptions().OffloadDevice && isIntrinsic.value_or(false)};
 
   std::optional<size_t> requiredHash;
+  std::string requiredBy; // the module whose module file requires the hash
   if (!ignoreChecksumMismatch) {
-    requiredHash = context_.moduleDependences().GetRequiredHash(
-        name.ToString(), isIntrinsic.value_or(false));
+    if (auto dependence{context_.moduleDependences().GetDependence(
+            name.ToString(), isIntrinsic.value_or(false))}) {
+      requiredHash = dependence->hash;
+      requiredBy = std::move(dependence->requiredBy);
+    }
   }
+  // A USE statement in the source being compiled (not in a module file)
+  // that is resolved by a checksum that another module file requires may
+  // silently get a different module than the one it would otherwise find.
+  // Remember enough to warn about that.  The name of a module that is used
+  // implicitly need not be in the source.
+  std::optional<parser::CharBlock> usedBy{
+      context_.foldingContext().moduleFileName()};
+  bool inSource{
+      !usedBy && context_.allCookedSources().GetProvenanceRange(name)};
+  if (!usedBy) {
+    context_.moduleDependences().set_sourceUse(
+        inSource ? std::make_optional(name) : std::nullopt);
+  }
+  const Symbol *homonymInUse{nullptr}; // already-read module, other checksum
+  std::optional<std::string> homonymPath; // earlier in search path
 
   if (!isIntrinsic.value_or(false) && !ancestor) {
     // Already present in the symbol table as a usable non-intrinsic module?
@@ -1961,7 +1999,19 @@ Scope *ModFileReader::Read(SourceName name, std::optional<bool> isIntrinsic,
             if (!requiredHash ||
                 *requiredHash ==
                     module->moduleFileHash().value_or(*requiredHash)) {
+              // A module defined in the source being compiled has no
+              // checksum and was not selected by one.
+              if (requiredHash && module->moduleFileHash() && inSource &&
+                  !silent) {
+                if (!homonymInUse) {
+                  homonymInUse = FindOtherHomonym(*module, *requiredHash);
+                }
+                WarnAboutCachedHomonym(name, *found, requiredBy, homonymInUse);
+              }
               return const_cast<Scope *>(found->scope());
+            }
+            if (!homonymInUse) {
+              homonymInUse = found;
             }
             found = module->previous(); // same name, distinct hash
           } else {
@@ -2037,8 +2087,11 @@ Scope *ModFileReader::Read(SourceName name, std::optional<bool> isIntrinsic,
       options.searchDirectories.push_back(dir);
     }
     if (!requiredHash && !ignoreChecksumMismatch) {
-      requiredHash =
-          context_.moduleDependences().GetRequiredHash(name.ToString(), true);
+      if (auto dependence{context_.moduleDependences().GetDependence(
+              name.ToString(), true)}) {
+        requiredHash = dependence->hash;
+        requiredBy = std::move(dependence->requiredBy);
+      }
     }
   }
   // Look for the right module file if its hash is known
@@ -2051,6 +2104,8 @@ Scope *ModFileReader::Read(SourceName name, std::optional<bool> isIntrinsic,
             checkSum && *checkSum == *requiredHash) {
           path = maybe;
           break;
+        } else if (checkSum && !homonymPath) {
+          homonymPath = maybe;
         }
       }
     }
@@ -2146,8 +2201,11 @@ Scope *ModFileReader::Read(SourceName name, std::optional<bool> isIntrinsic,
     moduleSymbol = &*pair.first->second;
     moduleSymbol->set(Symbol::Flag::ModFile);
   } else if (std::optional<SourceName> parent{GetSubmoduleParent(parseTree)}) {
-    // submodule with submodule parent
+    // submodule with submodule parent, whose name is in this module file
+    auto wasModuleFileName{context_.foldingContext().moduleFileName()};
+    context_.foldingContext().set_moduleFileName(name);
     parentScope = Read(*parent, false /*not intrinsic*/, ancestor, silent);
+    context_.foldingContext().set_moduleFileName(wasModuleFileName);
   } else {
     // submodule with module parent
     parentScope = ancestor;
@@ -2177,7 +2235,8 @@ Scope *ModFileReader::Read(SourceName name, std::optional<bool> isIntrinsic,
       ref->set(Symbol::Flag::ModFile);
     }
   }
-  GetModuleDependences(context_.moduleDependences(), sourceFile->content());
+  GetModuleDependences(
+      context_.moduleDependences(), sourceFile->content(), name.ToString());
   ResolveNames(context_, parseTree, topScope);
   context_.foldingContext().set_moduleFileName(wasModuleFileName);
   context_.set_currentHermeticModuleFileScope(previousHermetic);
@@ -2198,6 +2257,17 @@ Scope *ModFileReader::Read(SourceName name, std::optional<bool> isIntrinsic,
     auto &details{moduleSymbol->get<ModuleDetails>()};
     details.set_moduleFileHash(checkSum.value());
     details.set_previous(previousModuleSymbol);
+    // Remember what the search path scan above found, so that later USEs of
+    // this module need not scan it again.
+    ModuleDependences::ModuleFileInfo info{sourceFile->path(), homonymPath,
+        usedBy ? std::make_optional(usedBy->ToString()) : std::nullopt,
+        context_.moduleDependences().sourceUse()};
+    auto &recorded{context_.moduleDependences().RecordModuleFile(
+        *moduleSymbol, std::move(info))};
+    if (requiredHash && inSource && !silent && !ancestor &&
+        !IsInIntrinsicModuleDirectory(sourceFile->path())) {
+      WarnAboutHomonym(name, recorded, requiredBy, homonymInUse);
+    }
     if (isIntrinsic.value_or(false)) {
       moduleSymbol->attrs().set(Attr::INTRINSIC);
     }
@@ -2225,6 +2295,77 @@ parser::Message &ModFileReader::Say(const char *verb, SourceName name,
           name, ancestor}
           .MoveString(),
       parser::MessageFormattedText{std::move(msg), arg}.MoveString());
+}
+
+// A USE statement in the source being compiled has been resolved to the
+// module described by 'info' because the module file for 'requiredBy'
+// requires its checksum.  Warn if a different module with the same name is
+// already in use or appears earlier in the module search path, since the
+// program then silently gets a module that it might not expect.  The search
+// path is reported once for each module.
+void ModFileReader::WarnAboutHomonym(SourceName name,
+    ModuleDependences::ModuleFileInfo &info, const std::string &requiredBy,
+    const Symbol *homonymInUse) {
+  // Not context_.Warn(), which needs a scope for 'name': the parent module
+  // of a SUBMODULE statement is read before the submodule's scope exists.
+  // 'name' is not in a module file.
+  parser::Messages &messages{context_.messages()};
+  const common::LanguageFeatureControl &features{context_.languageFeatures()};
+  if (homonymInUse) {
+    if (auto *msg{messages.Warn(/*isInModuleFile=*/false, features,
+            common::UsageWarning::HomonymousModule, name,
+            "Module '%s' from '%s' is used because the module file for '%s' requires its checksum, but a different module '%s' is already in use; a program must not have two modules with the same name"_warn_en_US,
+            name, info.path, requiredBy, name)}) {
+      const auto *other{
+          context_.moduleDependences().GetModuleFile(*homonymInUse)};
+      parser::CharBlock at{
+          other && other->sourceUse ? *other->sourceUse : homonymInUse->name()};
+      if (!other) {
+        msg->Attach(at, "Module '%s' already in use"_en_US, name);
+      } else if (!other->usedBy) {
+        msg->Attach(at, "Module '%s' from '%s' already in use"_en_US, name,
+            other->path);
+      } else {
+        msg->Attach(at,
+            "Module '%s' from '%s' already in use through the module file for '%s'"_en_US,
+            name, other->path, *other->usedBy);
+      }
+      return;
+    }
+  }
+  if (info.earlierHomonymPath && !info.searchOrderReported &&
+      messages.Warn(/*isInModuleFile=*/false, features,
+          common::UsageWarning::HomonymousModuleSearchOrder, name,
+          "Module '%s' from '%s' is used because the module file for '%s' requires its checksum, but a different module file for '%s' appears earlier in the module search path in '%s'"_warn_en_US,
+          name, info.path, requiredBy, name, *info.earlierHomonymPath)) {
+    info.searchOrderReported = true;
+  }
+}
+
+// A USE statement in the source being compiled is resolved to 'module', which
+// was already read, because the module file for 'requiredBy' requires its
+// checksum.
+void ModFileReader::WarnAboutCachedHomonym(SourceName name,
+    const Symbol &module, const std::string &requiredBy,
+    const Symbol *homonymInUse) {
+  if (auto *info{context_.moduleDependences().GetModuleFile(module)};
+      info && !IsInIntrinsicModuleDirectory(info->path)) {
+    WarnAboutHomonym(name, *info, requiredBy, homonymInUse);
+  }
+}
+
+// Is 'path' a module file in one of the intrinsic module directories?
+bool ModFileReader::IsInIntrinsicModuleDirectory(
+    const std::string &path) const {
+  for (const std::string &dir : context_.intrinsicModuleDirectories()) {
+    if (!dir.empty() && path.size() > dir.size() &&
+        llvm::StringRef{path}.starts_with(dir) &&
+        (llvm::sys::path::is_separator(dir.back()) ||
+            llvm::sys::path::is_separator(path[dir.size()]))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // program was read from a .mod file for a submodule; return the name of the

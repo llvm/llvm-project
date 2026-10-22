@@ -168,6 +168,17 @@ page](https://llvm.org/releases/).
   built against. For instance, they are 8 bytes on 64-bit Linux with glibc
   instead of 2 and 4 bytes.
 
+- Flang now warns, with `-Whomonymous-module`, when a `USE` in the source
+  being compiled gets a module file because another module file requires
+  its checksum, while a different module with the same name is already in
+  use. The program then gets two modules with the same name, and the warning
+  explains the errors that usually follow. The warning is enabled by default;
+  `-Wno-homonymous-module` restores the previous behavior, e.g. for programs
+  built with `-Werror`.
+  The opt-in `-Whomonymous-module-search-order`, also enabled by `-pedantic`,
+  reports when a different module file with that name appears earlier in the
+  module search path.
+
 ## New Compiler Flags
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of
   rejecting an out-of-range constant subscript with an error. See the entry above
