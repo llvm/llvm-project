@@ -285,9 +285,9 @@ exit:
 define void @guard_before_merge_in_outer_loop(ptr %p, i32 %k, i1 %c) {
 ; CHECK-LABEL: 'guard_before_merge_in_outer_loop'
 ; CHECK-NEXT:  Determining loop execution counts for: @guard_before_merge_in_outer_loop
-; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (1 umax (-1 + %n)))
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (-2 + %n)
 ; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i32 -2
-; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (1 umax (-1 + %n)))
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-2 + %n)
 ; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ; CHECK-NEXT:  Loop %outer.header: backedge-taken count is (-1 + %k)
 ; CHECK-NEXT:  Loop %outer.header: constant max backedge-taken count is i32 -1
