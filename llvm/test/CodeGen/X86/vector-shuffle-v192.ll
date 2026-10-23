@@ -215,7 +215,8 @@ define <64 x i8> @f2(ptr %p0) {
 ; AVX512F-NEXT:    vmovdqa64 160(%rdi), %xmm4
 ; AVX512F-NEXT:    vpshufb %xmm6, %xmm4, %xmm4
 ; AVX512F-NEXT:    vpor %xmm0, %xmm4, %xmm0
-; AVX512F-NEXT:    vinserti128 $1, %xmm0, %ymm0, %ymm0
+; AVX512F-NEXT:    # freeze: $ymm4
+; AVX512F-NEXT:    vinserti128 $1, %xmm0, %ymm4, %ymm0
 ; AVX512F-NEXT:    vmovdqa (%rdi), %xmm4
 ; AVX512F-NEXT:    vmovdqa 16(%rdi), %xmm5
 ; AVX512F-NEXT:    vpshufb %xmm1, %xmm4, %xmm1
@@ -496,7 +497,8 @@ define <64 x i8> @f4(ptr %p0) {
 ; AVX512F-NEXT:    vmovdqa64 160(%rdi), %xmm4
 ; AVX512F-NEXT:    vpshufb %xmm6, %xmm4, %xmm4
 ; AVX512F-NEXT:    vpor %xmm0, %xmm4, %xmm0
-; AVX512F-NEXT:    vinserti128 $1, %xmm0, %ymm0, %ymm0
+; AVX512F-NEXT:    # freeze: $ymm4
+; AVX512F-NEXT:    vinserti128 $1, %xmm0, %ymm4, %ymm0
 ; AVX512F-NEXT:    vmovdqa (%rdi), %xmm4
 ; AVX512F-NEXT:    vmovdqa 16(%rdi), %xmm5
 ; AVX512F-NEXT:    vpshufb %xmm1, %xmm4, %xmm1

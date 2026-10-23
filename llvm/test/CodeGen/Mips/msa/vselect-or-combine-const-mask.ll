@@ -12,7 +12,9 @@ define <4 x i16> @select_allones_v4i16(<4 x i16> %x, i32 %a, i32 %b) {
 ; LE:       # %bb.0:
 ; LE-NEXT:    insert.w $w0[0], $4
 ; LE-NEXT:    insert.w $w0[1], $5
+; LE-NEXT:    # freeze: $r1
 ; LE-NEXT:    insert.w $w0[2], $1
+; LE-NEXT:    # freeze: $r1
 ; LE-NEXT:    insert.w $w0[3], $1
 ; LE-NEXT:    slt $1, $6, $7
 ; LE-NEXT:    xori $1, $1, 1
@@ -28,7 +30,9 @@ define <4 x i16> @select_allones_v4i16(<4 x i16> %x, i32 %a, i32 %b) {
 ; BE:       # %bb.0:
 ; BE-NEXT:    insert.w $w0[0], $4
 ; BE-NEXT:    insert.w $w0[1], $5
+; BE-NEXT:    # freeze: $r1
 ; BE-NEXT:    insert.w $w0[2], $1
+; BE-NEXT:    # freeze: $r1
 ; BE-NEXT:    insert.w $w0[3], $1
 ; BE-NEXT:    shf.h $w0, $w0, 177
 ; BE-NEXT:    slt $1, $6, $7
@@ -120,7 +124,9 @@ define <8 x i8> @select_allones_v8i8(<8 x i8> %x, i32 %a, i32 %b) {
 ; LE:       # %bb.0:
 ; LE-NEXT:    insert.w $w0[0], $4
 ; LE-NEXT:    insert.w $w0[1], $5
+; LE-NEXT:    # freeze: $r1
 ; LE-NEXT:    insert.w $w0[2], $1
+; LE-NEXT:    # freeze: $r1
 ; LE-NEXT:    insert.w $w0[3], $1
 ; LE-NEXT:    slt $1, $6, $7
 ; LE-NEXT:    xori $1, $1, 1
@@ -136,7 +142,9 @@ define <8 x i8> @select_allones_v8i8(<8 x i8> %x, i32 %a, i32 %b) {
 ; BE:       # %bb.0:
 ; BE-NEXT:    insert.w $w0[0], $4
 ; BE-NEXT:    insert.w $w0[1], $5
+; BE-NEXT:    # freeze: $r1
 ; BE-NEXT:    insert.w $w0[2], $1
+; BE-NEXT:    # freeze: $r1
 ; BE-NEXT:    insert.w $w0[3], $1
 ; BE-NEXT:    shf.b $w0, $w0, 27
 ; BE-NEXT:    slt $1, $6, $7

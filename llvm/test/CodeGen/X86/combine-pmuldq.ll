@@ -694,11 +694,13 @@ define <2 x i64> @freeze_pmuldq_demanded_elt(ptr %p, ptr %q) {
 define <2 x i64> @freeze_pmuldq_demanded_elt_x_poison(ptr %p, ptr %q) {
 ; SSE-LABEL: freeze_pmuldq_demanded_elt_x_poison:
 ; SSE:       # %bb.0:
+; SSE-NEXT:    # freeze: $xmm0
 ; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: freeze_pmuldq_demanded_elt_x_poison:
 ; AVX:       # %bb.0:
+; AVX-NEXT:    # freeze: $xmm0
 ; AVX-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[2,3,2,3]
 ; AVX-NEXT:    retq
   %a = load i64, ptr %p

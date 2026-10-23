@@ -123,8 +123,8 @@ define <16 x i8> @test_compress_v16i8(<16 x i8> %vec, <16 x i1> %mask) {
 ; CHECK-NEXT:    mov x12, sp
 ; CHECK-NEXT:    bfxil x13, x9, #0, #4
 ; CHECK-NEXT:    add x9, x9, x14
-; CHECK-NEXT:    and x10, x10, #0x1
 ; CHECK-NEXT:    umov.b w14, v1[6]
+; CHECK-NEXT:    and x10, x10, #0x1
 ; CHECK-NEXT:    bfxil x12, x9, #0, #4
 ; CHECK-NEXT:    add x9, x9, x10
 ; CHECK-NEXT:    mov x10, sp
@@ -136,40 +136,40 @@ define <16 x i8> @test_compress_v16i8(<16 x i8> %vec, <16 x i1> %mask) {
 ; CHECK-NEXT:    mov x11, sp
 ; CHECK-NEXT:    st1.b { v0 }[4], [x12]
 ; CHECK-NEXT:    umov.b w12, v1[8]
+; CHECK-NEXT:    and x14, x14, #0x1
 ; CHECK-NEXT:    bfxil x11, x9, #0, #4
 ; CHECK-NEXT:    st1.b { v0 }[5], [x10]
 ; CHECK-NEXT:    umov.b w10, v1[9]
-; CHECK-NEXT:    and x14, x14, #0x1
 ; CHECK-NEXT:    add x9, x9, x14
 ; CHECK-NEXT:    mov x14, sp
 ; CHECK-NEXT:    and x13, x13, #0x1
 ; CHECK-NEXT:    st1.b { v0 }[6], [x11]
-; CHECK-NEXT:    umov.b w11, v1[10]
 ; CHECK-NEXT:    bfxil x14, x9, #0, #4
+; CHECK-NEXT:    umov.b w11, v1[10]
 ; CHECK-NEXT:    add x9, x9, x13
 ; CHECK-NEXT:    mov x13, sp
 ; CHECK-NEXT:    and x12, x12, #0x1
 ; CHECK-NEXT:    bfxil x13, x9, #0, #4
 ; CHECK-NEXT:    add x9, x9, x12
 ; CHECK-NEXT:    mov x12, sp
-; CHECK-NEXT:    and x10, x10, #0x1
 ; CHECK-NEXT:    st1.b { v0 }[7], [x14]
-; CHECK-NEXT:    mov x14, sp
+; CHECK-NEXT:    umov.b w14, v1[11]
+; CHECK-NEXT:    and x10, x10, #0x1
 ; CHECK-NEXT:    bfxil x12, x9, #0, #4
 ; CHECK-NEXT:    add x9, x9, x10
-; CHECK-NEXT:    umov.b w10, v1[11]
+; CHECK-NEXT:    mov x10, sp
 ; CHECK-NEXT:    st1.b { v0 }[8], [x13]
 ; CHECK-NEXT:    umov.b w13, v1[12]
 ; CHECK-NEXT:    and x11, x11, #0x1
-; CHECK-NEXT:    bfxil x14, x9, #0, #4
+; CHECK-NEXT:    bfxil x10, x9, #0, #4
 ; CHECK-NEXT:    add x9, x9, x11
 ; CHECK-NEXT:    mov x11, sp
 ; CHECK-NEXT:    st1.b { v0 }[9], [x12]
 ; CHECK-NEXT:    umov.b w12, v1[13]
 ; CHECK-NEXT:    bfxil x11, x9, #0, #4
-; CHECK-NEXT:    st1.b { v0 }[10], [x14]
+; CHECK-NEXT:    st1.b { v0 }[10], [x10]
+; CHECK-NEXT:    and x10, x14, #0x1
 ; CHECK-NEXT:    umov.b w14, v1[14]
-; CHECK-NEXT:    and x10, x10, #0x1
 ; CHECK-NEXT:    st1.b { v0 }[11], [x11]
 ; CHECK-NEXT:    add x9, x9, x10
 ; CHECK-NEXT:    and x10, x13, #0x1
@@ -578,6 +578,8 @@ define void @compress_expand_i48(ptr %pi, ptr %pm, ptr %po) nounwind {
 ; CHECK-NEXT:    str w11, [sp, #8]
 ; CHECK-NEXT:    lsr x11, x11, #32
 ; CHECK-NEXT:    fmov s0, w8
+; CHECK-NEXT:    ; freeze: $w8
+; CHECK-NEXT:    ; freeze: $x0
 ; CHECK-NEXT:    strh w11, [sp, #12]
 ; CHECK-NEXT:    lsr x11, x12, #32
 ; CHECK-NEXT:    mov b1, v0[0]
@@ -630,7 +632,7 @@ define void @compress_expand_i48(ptr %pi, ptr %pm, ptr %po) nounwind {
 ; CHECK-NEXT:    cmhi.4h v0, v0, v1
 ; CHECK-NEXT:    fmov d1, x9
 ; CHECK-NEXT:    fmov d3, x8
-; CHECK-NEXT:    mov.d v1[1], x8
+; CHECK-NEXT:    mov.d v1[1], x0
 ; CHECK-NEXT:    sshll.4s v0, v0, #0
 ; CHECK-NEXT:    mov.d v3[1], x10
 ; CHECK-NEXT:    sshll2.2d v4, v0, #0

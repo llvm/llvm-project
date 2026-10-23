@@ -515,6 +515,7 @@ define <128 x i4> @avir_v4i4_to_v128i4(<4 x i4> %arg) {
 ; AVX1-NEXT:    orq %rcx, %rdx
 ; AVX1-NEXT:    orq %rsi, %rdx
 ; AVX1-NEXT:    movq %rdx, (%rax)
+; AVX1-NEXT:    # freeze: $ymm0
 ; AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm0
 ; AVX1-NEXT:    vpextrb $8, %xmm0, %ecx
 ; AVX1-NEXT:    andl $15, %ecx
@@ -741,7 +742,8 @@ define <128 x i4> @avir_v8i4_to_v128i4(<8 x i4> %arg) {
 ; AVX1-LABEL: avir_v8i4_to_v128i4:
 ; AVX1:       # %bb.0:
 ; AVX1-NEXT:    movq %rdi, %rax
-; AVX1-NEXT:    vmovd %xmm0, %ecx
+; AVX1-NEXT:    # freeze: $xmm1
+; AVX1-NEXT:    vmovd %xmm1, %ecx
 ; AVX1-NEXT:    andl $15, %ecx
 ; AVX1-NEXT:    movq %rcx, 8(%rdi)
 ; AVX1-NEXT:    vpextrb $8, %xmm0, %ecx
@@ -968,14 +970,15 @@ define <128 x i4> @avir_v16i4_to_v128i4(<16 x i4> %arg) {
 ; AVX1-LABEL: avir_v16i4_to_v128i4:
 ; AVX1:       # %bb.0:
 ; AVX1-NEXT:    movq %rdi, %rax
-; AVX1-NEXT:    vpunpckhbw {{.*#+}} xmm2 = xmm0[8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15]
+; AVX1-NEXT:    # freeze: $xmm2
+; AVX1-NEXT:    vpunpckhbw {{.*#+}} xmm3 = xmm0[8],xmm2[8],xmm0[9],xmm2[9],xmm0[10],xmm2[10],xmm0[11],xmm2[11],xmm0[12],xmm2[12],xmm0[13],xmm2[13],xmm0[14],xmm2[14],xmm0[15],xmm2[15]
 ; AVX1-NEXT:    vpmovzxbw {{.*#+}} xmm1 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero
 ; AVX1-NEXT:    vpextrb $12, %xmm0, %ecx
 ; AVX1-NEXT:    andl $15, %ecx
 ; AVX1-NEXT:    shlq $32, %rcx
-; AVX1-NEXT:    vmovd %xmm2, %edx
+; AVX1-NEXT:    vmovd %xmm3, %edx
 ; AVX1-NEXT:    andl $15, %edx
-; AVX1-NEXT:    vpextrb $8, %xmm0, %esi
+; AVX1-NEXT:    vpextrb $8, %xmm2, %esi
 ; AVX1-NEXT:    andl $15, %esi
 ; AVX1-NEXT:    shll $4, %esi
 ; AVX1-NEXT:    orl %edx, %esi
@@ -983,7 +986,7 @@ define <128 x i4> @avir_v16i4_to_v128i4(<16 x i4> %arg) {
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shll $8, %edx
 ; AVX1-NEXT:    orl %esi, %edx
-; AVX1-NEXT:    vpextrb $9, %xmm0, %esi
+; AVX1-NEXT:    vpextrb $9, %xmm2, %esi
 ; AVX1-NEXT:    andl $15, %esi
 ; AVX1-NEXT:    shll $12, %esi
 ; AVX1-NEXT:    orl %edx, %esi
@@ -991,19 +994,19 @@ define <128 x i4> @avir_v16i4_to_v128i4(<16 x i4> %arg) {
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shll $16, %edx
 ; AVX1-NEXT:    orl %esi, %edx
-; AVX1-NEXT:    vpextrb $10, %xmm0, %esi
+; AVX1-NEXT:    vpextrb $10, %xmm2, %esi
 ; AVX1-NEXT:    andl $15, %esi
 ; AVX1-NEXT:    shll $20, %esi
 ; AVX1-NEXT:    orl %edx, %esi
 ; AVX1-NEXT:    vpextrb $11, %xmm0, %edx
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shll $24, %edx
-; AVX1-NEXT:    vpextrb $11, %xmm0, %edi
+; AVX1-NEXT:    vpextrb $11, %xmm2, %edi
 ; AVX1-NEXT:    shll $28, %edi
 ; AVX1-NEXT:    orl %edx, %edi
 ; AVX1-NEXT:    orl %esi, %edi
 ; AVX1-NEXT:    orq %rcx, %rdi
-; AVX1-NEXT:    vpextrb $12, %xmm0, %ecx
+; AVX1-NEXT:    vpextrb $12, %xmm2, %ecx
 ; AVX1-NEXT:    andl $15, %ecx
 ; AVX1-NEXT:    shlq $36, %rcx
 ; AVX1-NEXT:    orq %rdi, %rcx
@@ -1011,14 +1014,14 @@ define <128 x i4> @avir_v16i4_to_v128i4(<16 x i4> %arg) {
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shlq $40, %rdx
 ; AVX1-NEXT:    orq %rcx, %rdx
-; AVX1-NEXT:    vpextrb $13, %xmm0, %ecx
+; AVX1-NEXT:    vpextrb $13, %xmm2, %ecx
 ; AVX1-NEXT:    andl $15, %ecx
 ; AVX1-NEXT:    shlq $44, %rcx
 ; AVX1-NEXT:    orq %rdx, %rcx
 ; AVX1-NEXT:    vpextrb $14, %xmm0, %edx
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shlq $48, %rdx
-; AVX1-NEXT:    vpextrb $14, %xmm0, %esi
+; AVX1-NEXT:    vpextrb $14, %xmm2, %esi
 ; AVX1-NEXT:    andl $15, %esi
 ; AVX1-NEXT:    shlq $52, %rsi
 ; AVX1-NEXT:    orq %rdx, %rsi
@@ -1026,7 +1029,7 @@ define <128 x i4> @avir_v16i4_to_v128i4(<16 x i4> %arg) {
 ; AVX1-NEXT:    andl $15, %edx
 ; AVX1-NEXT:    shlq $56, %rdx
 ; AVX1-NEXT:    orq %rsi, %rdx
-; AVX1-NEXT:    vpextrb $15, %xmm0, %esi
+; AVX1-NEXT:    vpextrb $15, %xmm2, %esi
 ; AVX1-NEXT:    shlq $60, %rsi
 ; AVX1-NEXT:    orq %rdx, %rsi
 ; AVX1-NEXT:    orq %rcx, %rsi

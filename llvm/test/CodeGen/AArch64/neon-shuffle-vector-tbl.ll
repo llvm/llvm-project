@@ -567,21 +567,21 @@ define <16 x i8> @no_shuffle_with_two_mask_sources(<16 x i8> %src, <16 x i8> %ma
 ; CHECK-SD-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-SD-NEXT:    umov.b w8, v1[0]
 ; CHECK-SD-NEXT:    umov.b w10, v1[8]
-; CHECK-SD-NEXT:    mov x11, sp
+; CHECK-SD-NEXT:    mov x12, sp
 ; CHECK-SD-NEXT:    umov.b w9, v2[1]
-; CHECK-SD-NEXT:    umov.b w12, v2[9]
+; CHECK-SD-NEXT:    umov.b w11, v2[9]
 ; CHECK-SD-NEXT:    mov x14, sp
 ; CHECK-SD-NEXT:    mov x13, sp
 ; CHECK-SD-NEXT:    str q0, [sp]
 ; CHECK-SD-NEXT:    umov.b w15, v2[11]
-; CHECK-SD-NEXT:    bfxil x11, x8, #0, #4
+; CHECK-SD-NEXT:    bfxil x12, x8, #0, #4
 ; CHECK-SD-NEXT:    bfxil x14, x10, #0, #4
 ; CHECK-SD-NEXT:    umov.b w8, v1[2]
 ; CHECK-SD-NEXT:    bfxil x13, x9, #0, #4
 ; CHECK-SD-NEXT:    mov x9, sp
 ; CHECK-SD-NEXT:    umov.b w10, v1[10]
-; CHECK-SD-NEXT:    bfxil x9, x12, #0, #4
-; CHECK-SD-NEXT:    ldr b0, [x11]
+; CHECK-SD-NEXT:    bfxil x9, x11, #0, #4
+; CHECK-SD-NEXT:    ldr b0, [x12]
 ; CHECK-SD-NEXT:    ldr b3, [x14]
 ; CHECK-SD-NEXT:    mov x11, sp
 ; CHECK-SD-NEXT:    umov.b w12, v2[3]

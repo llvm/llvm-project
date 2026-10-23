@@ -21,8 +21,9 @@ define dso_local void @m() local_unnamed_addr #1 {
 ; CHECK-NEXT:    ic %r1, 6(%r2)
 ; CHECK-NEXT:    larl %r2, e
 ; CHECK-NEXT:    lb %r0, 3(%r2)
-; CHECK-NEXT:    vlvgp %v0, %r0, %r1
-; CHECK-NEXT:    vlvgp %v1, %r1, %r0
+; CHECK-NEXT:    # freeze: $r2l
+; CHECK-NEXT:    vlvgp %v0, %r2, %r1
+; CHECK-NEXT:    vlvgp %v1, %r1, %r2
 ; CHECK-NEXT:    vlvgf %v1, %r1, 0
 ; CHECK-NEXT:    vlvgf %v1, %r1, 2
 ; CHECK-NEXT:    vlvgp %v2, %r1, %r1
@@ -31,8 +32,8 @@ define dso_local void @m() local_unnamed_addr #1 {
 ; CHECK-NEXT:    chi %r1, 128
 ; CHECK-NEXT:    ipm %r1
 ; CHECK-NEXT:    risbg %r1, %r1, 63, 191, 36
-; CHECK-NEXT:    vlvgf %v0, %r0, 0
-; CHECK-NEXT:    vlvgf %v0, %r0, 2
+; CHECK-NEXT:    vlvgf %v0, %r2, 0
+; CHECK-NEXT:    vlvgf %v0, %r2, 2
 ; CHECK-NEXT:    vgbm %v3, 30583
 ; CHECK-NEXT:    vn %v0, %v0, %v3
 ; CHECK-NEXT:    vn %v1, %v1, %v3
@@ -40,43 +41,44 @@ define dso_local void @m() local_unnamed_addr #1 {
 ; CHECK-NEXT:    vn %v2, %v2, %v3
 ; CHECK-NEXT:    vrepif %v3, 127
 ; CHECK-NEXT:    vchlf %v1, %v1, %v3
-; CHECK-NEXT:    vlgvf %r2, %v1, 0
+; CHECK-NEXT:    vlgvf %r3, %v1, 0
 ; CHECK-NEXT:    vchlf %v2, %v2, %v3
-; CHECK-NEXT:    vlgvf %r3, %v2, 1
-; CHECK-NEXT:    nilf %r3, 1
-; CHECK-NEXT:    vlgvf %r4, %v2, 0
-; CHECK-NEXT:    risbg %r5, %r4, 48, 176, 15
-; CHECK-NEXT:    rosbg %r5, %r3, 32, 49, 14
+; CHECK-NEXT:    vlgvf %r4, %v2, 1
+; CHECK-NEXT:    nilf %r4, 1
+; CHECK-NEXT:    vlgvf %r5, %v2, 0
+; CHECK-NEXT:    risbg %r2, %r5, 48, 176, 15
+; CHECK-NEXT:    rosbg %r2, %r4, 32, 49, 14
 ; CHECK-NEXT:    vlgvf %r14, %v2, 2
 ; CHECK-NEXT:    nilf %r14, 1
-; CHECK-NEXT:    rosbg %r5, %r14, 32, 50, 13
+; CHECK-NEXT:    rosbg %r2, %r14, 32, 50, 13
 ; CHECK-NEXT:    vlgvf %r13, %v2, 3
 ; CHECK-NEXT:    nilf %r13, 1
-; CHECK-NEXT:    rosbg %r5, %r13, 32, 51, 12
-; CHECK-NEXT:    rosbg %r5, %r2, 52, 52, 11
-; CHECK-NEXT:    vlgvf %r2, %v1, 1
-; CHECK-NEXT:    rosbg %r5, %r2, 53, 53, 10
-; CHECK-NEXT:    vlgvf %r2, %v1, 2
-; CHECK-NEXT:    rosbg %r5, %r2, 54, 54, 9
-; CHECK-NEXT:    vlgvf %r2, %v1, 3
-; CHECK-NEXT:    rosbg %r5, %r2, 55, 55, 8
+; CHECK-NEXT:    rosbg %r2, %r13, 32, 51, 12
+; CHECK-NEXT:    rosbg %r2, %r3, 52, 52, 11
+; CHECK-NEXT:    vlgvf %r3, %v1, 1
+; CHECK-NEXT:    rosbg %r2, %r3, 53, 53, 10
+; CHECK-NEXT:    vlgvf %r3, %v1, 2
+; CHECK-NEXT:    rosbg %r2, %r3, 54, 54, 9
+; CHECK-NEXT:    vlgvf %r3, %v1, 3
+; CHECK-NEXT:    rosbg %r2, %r3, 55, 55, 8
 ; CHECK-NEXT:    vchlf %v0, %v0, %v3
-; CHECK-NEXT:    vlgvf %r2, %v0, 0
-; CHECK-NEXT:    rosbg %r5, %r2, 56, 56, 7
-; CHECK-NEXT:    vlgvf %r2, %v0, 1
-; CHECK-NEXT:    rosbg %r5, %r2, 57, 57, 6
-; CHECK-NEXT:    vlgvf %r2, %v0, 2
-; CHECK-NEXT:    rosbg %r5, %r2, 58, 58, 5
-; CHECK-NEXT:    vlgvf %r2, %v0, 3
-; CHECK-NEXT:    rosbg %r5, %r2, 59, 59, 4
-; CHECK-NEXT:    nilf %r4, 1
-; CHECK-NEXT:    rosbg %r5, %r4, 32, 60, 3
-; CHECK-NEXT:    rosbg %r5, %r3, 32, 61, 2
-; CHECK-NEXT:    rosbg %r5, %r14, 32, 62, 1
-; CHECK-NEXT:    or %r5, %r13
-; CHECK-NEXT:    xilf %r2, 4294967295
-; CHECK-NEXT:    or %r2, %r5
-; CHECK-NEXT:    tmll %r2, 65535
+; CHECK-NEXT:    vlgvf %r3, %v0, 0
+; CHECK-NEXT:    rosbg %r2, %r3, 56, 56, 7
+; CHECK-NEXT:    vlgvf %r3, %v0, 1
+; CHECK-NEXT:    rosbg %r2, %r3, 57, 57, 6
+; CHECK-NEXT:    vlgvf %r3, %v0, 2
+; CHECK-NEXT:    rosbg %r2, %r3, 58, 58, 5
+; CHECK-NEXT:    vlgvf %r3, %v0, 3
+; CHECK-NEXT:    rosbg %r2, %r3, 59, 59, 4
+; CHECK-NEXT:    nilf %r5, 1
+; CHECK-NEXT:    rosbg %r2, %r5, 32, 60, 3
+; CHECK-NEXT:    rosbg %r2, %r4, 32, 61, 2
+; CHECK-NEXT:    rosbg %r2, %r14, 32, 62, 1
+; CHECK-NEXT:    or %r2, %r13
+; CHECK-NEXT:    # freeze: $r3l
+; CHECK-NEXT:    xilf %r3, 4294967295
+; CHECK-NEXT:    or %r3, %r2
+; CHECK-NEXT:    tmll %r3, 65535
 ; CHECK-NEXT:    ipm %r2
 ; CHECK-NEXT:    afi %r2, -268435456
 ; CHECK-NEXT:    srl %r2, 31
