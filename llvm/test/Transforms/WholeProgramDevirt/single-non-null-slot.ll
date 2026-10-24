@@ -1,0 +1,51 @@
+; RUN: opt -S -passes=wholeprogramdevirt -whole-program-visibility -pass-remarks=wholeprogramdevirt %s 2>&1 | FileCheck %s
+
+target datalayout = "e-p:64:64"
+target triple = "x86_64-unknown-linux-gnu"
+
+; Calling a NULL function pointer is UB, so a NULL slot is not a call target.
+; If all but one candidate are NULL, virtual calls should be devirtualized to the 
+; one remaining candidate.
+
+; CHECK: remark: <unknown>:0:0: single-impl: devirtualized a call to vf1
+; CHECK: remark: <unknown>:0:0: devirtualized vf1
+; CHECK-NOT: devirtualized
+
+@vtable1 = constant <{ [8 x i8] }> zeroinitializer, !type !0
+@vtable2 = constant { [1 x ptr] } { [1 x ptr] [ptr @vf1] }, !type !0
+
+; A slot that is neither null nor a function still prevents devirtualization.
+@vtable3 = constant { [1 x ptr] } { [1 x ptr] [ptr inttoptr (i64 1 to ptr)] }, !type !1
+@vtable4 = constant { [1 x ptr] } { [1 x ptr] [ptr @vf2] }, !type !1
+
+define internal void @vf1(ptr %this) {
+  ret void
+}
+
+define internal void @vf2(ptr %this) {
+  ret void
+}
+
+; CHECK-LABEL: define void @null_slot(
+define void @null_slot(ptr %obj) {
+  %vtable = load ptr, ptr %obj
+  %pair = call { ptr, i1 } @llvm.type.checked.load(ptr %vtable, i32 0, metadata !"typeid1")
+  %fptr = extractvalue { ptr, i1 } %pair, 0
+  ; This call got devirtualized.
+  ; CHECK: call void @vf1(ptr %obj)
+  call void %fptr(ptr %obj)
+  ret void
+}
+
+; CHECK-LABEL: define void @not_a_function(
+define void @not_a_function(ptr %obj) {
+  %vtable = load ptr, ptr %obj
+  %pair = call { ptr, i1 } @llvm.type.checked.load(ptr %vtable, i32 0, metadata !"typeid2")
+  %fptr = extractvalue { ptr, i1 } %pair, 0
+  ; CHECK: call void %{{.*}}(ptr %obj)
+  call void %fptr(ptr %obj)
+  ret void
+}
+
+!0 = !{i64 0, !"typeid1"}
+!1 = !{i64 0, !"typeid2"}
