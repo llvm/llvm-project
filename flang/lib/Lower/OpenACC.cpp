@@ -14,6 +14,7 @@
 
 #include "flang/Common/idioms.h"
 #include "flang/Evaluate/shape.h"
+#include "flang/Evaluate/tools.h"
 #include "flang/Lower/Bridge.h"
 #include "flang/Lower/ConvertType.h"
 #include "flang/Lower/ConvertVariable.h"
@@ -950,6 +951,16 @@ static void genDataOperandOperations(
 
     bool isPrivate = std::is_same_v<Op, mlir::acc::PrivateOp> ||
                      std::is_same_v<Op, mlir::acc::FirstprivateOp>;
+    // Private copies are allocated by the recipe, which does not yet honor
+    // !DIR$ ALIGN: say so rather than silently under-aligning.
+    if (isPrivate)
+      if (std::optional<std::uint64_t> alignment =
+              Fortran::semantics::GetAlignment(symbol))
+        mlir::emitWarning(operandLocation,
+                          "the privatized copy of '" +
+                              symbol.name().ToString() +
+                              "' does not honor its !DIR$ ALIGN(" +
+                              std::to_string(*alignment) + ") directive");
 
     fir::factory::AddrAndBoundsInfo info =
         Fortran::lower::gatherDataOperandAddrAndBounds<
@@ -1995,6 +2006,12 @@ static void processDoConcurrentLocalitySpecs(
             name.symbol->GetUltimate();
         mlir::Value symAddr = converter.getSymbolAddress(ultimateSym);
         assert(symAddr && "expected symbol to have an address");
+        if (std::optional<std::uint64_t> alignment =
+                Fortran::semantics::GetAlignment(ultimateSym))
+          mlir::emitWarning(
+              loc, "the privatized copy of '" + ultimateSym.name().ToString() +
+                       "' does not honor its !DIR$ ALIGN(" +
+                       std::to_string(*alignment) + ") directive");
 
         llvm::SmallVector<mlir::Value> bounds;
         std::stringstream asFortran;

@@ -203,6 +203,12 @@ page](https://llvm.org/releases/).
 ## Windows Support
 
 ## Fortran Language Changes in Flang
+- New compiler directive `!dir$ align(n) :: name-list` (also spelled
+  `!dir$ attributes align : n :: name-list`) sets the minimum byte alignment
+  of local, automatic, `SAVE`d and module variables, and of the copies that
+  stand in for them at call sites (copy-in buffers, a variable passed by value
+  copy). See `flang/docs/Directives.md` for the restrictions of this first
+  increment.
 - Standard intrinsic functions are now classified as `SIMPLE` (F2023 16.1 p2).
   A procedure pointer or dummy procedure whose interface is an intrinsic
   function, such as `procedure(sqrt)`, can no longer be associated with a

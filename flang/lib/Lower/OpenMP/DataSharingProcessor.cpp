@@ -13,6 +13,7 @@
 #include "DataSharingProcessor.h"
 
 #include "Utils.h"
+#include "flang/Evaluate/tools.h"
 #include "flang/Lower/ConvertVariable.h"
 #include "flang/Lower/PFTBuilder.h"
 #include "flang/Lower/Support/PrivateReductionUtils.h"
@@ -730,6 +731,15 @@ void DataSharingProcessor::privatizeSymbol(
     const semantics::Symbol *symToPrivatize,
     mlir::omp::PrivateClauseOps *clauseOps,
     std::optional<llvm::omp::Directive> dir, bool isLinear) {
+  // Private copies are allocated by the privatization machinery, which does
+  // not yet honor !DIR$ ALIGN: say so rather than silently under-aligning.
+  if (std::optional<std::uint64_t> alignment =
+          semantics::GetAlignment(symToPrivatize->GetUltimate()))
+    mlir::emitWarning(converter.genLocation(symToPrivatize->name()),
+                      "the privatized copy of '" +
+                          symToPrivatize->name().ToString() +
+                          "' does not honor its !DIR$ ALIGN(" +
+                          std::to_string(*alignment) + ") directive");
   if (!useDelayedPrivatization) {
     cloneSymbol(symToPrivatize);
     copyFirstPrivateSymbol(symToPrivatize);
