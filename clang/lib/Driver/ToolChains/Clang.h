@@ -36,6 +36,7 @@ public:
   static const char *getBaseInputStem(const llvm::opt::ArgList &Args,
                                       const InputInfoList &Inputs);
   static const char *getDependencyFileName(const llvm::opt::ArgList &Args,
+                                           const InputInfo &Output,
                                            const InputInfoList &Inputs);
 
 private:
