@@ -1430,6 +1430,86 @@ struct PreparedDummyArgument {
   llvm::SmallVector<CallCleanUp, 2> cleanups;
 };
 
+/// The !DIR$ ALIGN alignment of the variable that \p dataRef designates
+/// directly (not through a component), if any.
+static std::optional<std::int64_t>
+getAlignedVariable(const std::optional<Fortran::evaluate::DataRef> &dataRef) {
+  if (!dataRef)
+    return std::nullopt;
+  const Fortran::semantics::Symbol &first = dataRef->GetFirstSymbol();
+  if (&first != &dataRef->GetLastSymbol())
+    return std::nullopt;
+  if (std::optional<std::uint64_t> alignment =
+          Fortran::semantics::GetAlignment(first))
+    return static_cast<std::int64_t>(*alignment);
+  return std::nullopt;
+}
+
+/// The !DIR$ ALIGN alignment of the variable an actual argument designates,
+/// if any.
+static std::optional<std::int64_t>
+getActualAlignment(const Fortran::evaluate::ActualArgument *actual) {
+  if (!actual)
+    return std::nullopt;
+  if (const Fortran::lower::SomeExpr *expr = actual->UnwrapExpr())
+    return getAlignedVariable(Fortran::evaluate::ExtractDataRef(*expr));
+  return std::nullopt;
+}
+
+namespace {
+/// Get the data reference inside a parenthesized variable, i.e. the Fortran
+/// idiom to pass a copy of a variable: (a) -> a.
+struct ParenthesizedDataRefGetter {
+  template <typename T>
+  std::optional<Fortran::evaluate::DataRef>
+  operator()(const Fortran::evaluate::Expr<T> &expr) const {
+    return Fortran::common::visit(*this, expr.u);
+  }
+  template <typename T>
+  std::optional<Fortran::evaluate::DataRef>
+  operator()(const Fortran::evaluate::Parentheses<T> &parentheses) const {
+    return Fortran::evaluate::ExtractDataRef(parentheses.left());
+  }
+  template <typename A>
+  std::optional<Fortran::evaluate::DataRef> operator()(const A &) const {
+    return std::nullopt;
+  }
+};
+} // namespace
+
+/// The !DIR$ ALIGN alignment of the variable inside a parenthesized actual
+/// argument, if the argument is one.
+static std::optional<std::int64_t>
+getParenthesizedActualAlignment(const Fortran::lower::SomeExpr &expr) {
+  return getAlignedVariable(ParenthesizedDataRefGetter{}(expr));
+}
+
+/// Copy \p source, an array variable or array expression value, into a
+/// temporary with the requested alignment, and register the temporary's
+/// destruction after the call. The temporary stands in for a variable with
+/// an alignment requirement, so it satisfies the same requirement.
+static hlfir::Entity
+genAlignedStandInCopy(mlir::Location loc, fir::FirOpBuilder &builder,
+                      hlfir::Entity source, std::int64_t alignment,
+                      PreparedDummyArgument &preparedDummy) {
+  mlir::Type sequenceType =
+      hlfir::getFortranElementOrSequenceType(source.getType());
+  mlir::Value shape = hlfir::genShape(loc, builder, source);
+  llvm::SmallVector<mlir::Value> extents =
+      hlfir::getIndexExtents(loc, builder, shape);
+  llvm::SmallVector<mlir::Value> typeParams;
+  hlfir::genLengthParameters(loc, builder, source, typeParams);
+  // Allocate on the heap: the placement passes may still move a provably
+  // freed temporary to the stack, keeping its alignment.
+  auto [temp, isHeap] = builder.createAndDeclareTemp(
+      loc, sequenceType, shape, extents, typeParams,
+      fir::FirOpBuilder::genTempDeclareOp, /*polymorphicMold=*/mlir::Value{},
+      /*useStack=*/false, ".tmp.aligned_copy", alignment);
+  hlfir::AssignOp::create(builder, loc, source, temp);
+  preparedDummy.pushExprAssociateCleanUp(temp, builder.createBool(loc, isHeap));
+  return hlfir::Entity{temp};
+}
+
 /// Structure to help conditionally preparing a dummy argument based
 /// on the actual argument presence.
 /// It helps "wrapping" the dummy and the clean-up information in
@@ -1717,12 +1797,18 @@ static PreparedDummyArgument preparePresentUserCallActualArgument(
 
   // Helpers to generate hlfir.copy_in operation and register the related
   // hlfir.copy_out creation.
+  // A copy-in buffer stands in for the actual argument: a !DIR$ ALIGN
+  // alignment on the variable it designates carries over to the buffer.
+  const std::optional<std::int64_t> actualAlignment =
+      getActualAlignment(arg.entity);
   auto genCopyIn = [&](hlfir::Entity var, bool doCopyOut) -> hlfir::Entity {
     assert(mlir::dyn_cast<fir::BaseBoxType>(var.getType()) &&
            "expect non simply contiguous variables to be boxes");
     mlir::Value tempBox = builder.createTemporary(loc, var.getType());
     auto copyIn = hlfir::CopyInOp::create(builder, loc, var, tempBox,
                                           /*var_is_present=*/mlir::Value{});
+    if (actualAlignment)
+      copyIn.setAlignment(*actualAlignment);
     // Register the copy-out after the call.
     preparedDummy.pushCopyInCleanUp(
         copyIn.getTempBox(), copyIn.getWasCopied(), copyIn.getMustFree(),
@@ -1769,15 +1855,22 @@ static PreparedDummyArgument preparePresentUserCallActualArgument(
         // non-definable actual argument.
         (isParameterObjectOrSubObject(entity) &&
          (suggestCopyIn || suggestCopyOut))) {
-      // Make a copy in a temporary.
-      auto copy = hlfir::AsExprOp::create(builder, loc, entity);
-      mlir::Type storageType = entity.getType();
-      mlir::NamedAttribute byRefAttr = fir::getAdaptToByRefAttr(builder);
-      hlfir::AssociateOp associate = hlfir::genAssociateExpr(
-          loc, builder, hlfir::Entity{copy}, storageType, "", byRefAttr);
-      entity = hlfir::Entity{associate.getBase()};
-      // Register the temporary destruction after the call.
-      preparedDummy.pushExprAssociateCleanUp(associate);
+      if (arg.hasValueAttribute() && actualAlignment && entity.isArray() &&
+          !entity.isPolymorphic()) {
+        // The copy stands in for a variable with an alignment requirement.
+        entity = genAlignedStandInCopy(loc, builder, entity, *actualAlignment,
+                                       preparedDummy);
+      } else {
+        // Make a copy in a temporary.
+        auto copy = hlfir::AsExprOp::create(builder, loc, entity);
+        mlir::Type storageType = entity.getType();
+        mlir::NamedAttribute byRefAttr = fir::getAdaptToByRefAttr(builder);
+        hlfir::AssociateOp associate = hlfir::genAssociateExpr(
+            loc, builder, hlfir::Entity{copy}, storageType, "", byRefAttr);
+        entity = hlfir::Entity{associate.getBase()};
+        // Register the temporary destruction after the call.
+        preparedDummy.pushExprAssociateCleanUp(associate);
+      }
     } else if (mustDoCopyIn || mustDoCopyOut) {
       // Copy-in non contiguous variables.
       //
@@ -1798,14 +1891,23 @@ static PreparedDummyArgument preparePresentUserCallActualArgument(
   } else {
     const Fortran::lower::SomeExpr *expr = arg.entity->UnwrapExpr();
     assert(expr && "expression actual argument cannot be an assumed type");
-    // The actual is an expression value, place it into a temporary
-    // and register the temporary destruction after the call.
-    mlir::Type storageType = callContext.converter.genType(*expr);
-    mlir::NamedAttribute byRefAttr = fir::getAdaptToByRefAttr(builder);
-    hlfir::AssociateOp associate = hlfir::genAssociateExpr(
-        loc, builder, entity, storageType, "", byRefAttr);
-    entity = hlfir::Entity{associate.getBase()};
-    preparedDummy.pushExprAssociateCleanUp(associate);
+    std::optional<std::int64_t> parenthesizedAlignment =
+        getParenthesizedActualAlignment(*expr);
+    if (parenthesizedAlignment && entity.isArray() && !entity.isPolymorphic()) {
+      // A parenthesized variable with an alignment requirement: the copy
+      // stands in for the variable, so it satisfies the same requirement.
+      entity = genAlignedStandInCopy(loc, builder, entity,
+                                     *parenthesizedAlignment, preparedDummy);
+    } else {
+      // The actual is an expression value, place it into a temporary
+      // and register the temporary destruction after the call.
+      mlir::Type storageType = callContext.converter.genType(*expr);
+      mlir::NamedAttribute byRefAttr = fir::getAdaptToByRefAttr(builder);
+      hlfir::AssociateOp associate = hlfir::genAssociateExpr(
+          loc, builder, entity, storageType, "", byRefAttr);
+      entity = hlfir::Entity{associate.getBase()};
+      preparedDummy.pushExprAssociateCleanUp(associate);
+    }
     // Rebox the actual argument to the dummy argument's type, and make sure
     // that we pass a contiguous entity (i.e. make copy-in, if needed).
     //

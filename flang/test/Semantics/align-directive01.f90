@@ -15,22 +15,16 @@ end module
 
 module m
   !dir$ align(64) :: ok_module
-  !WARNING: !DIR$ ALIGN on 'ok_module' is not yet implemented and was ignored [-Wignored-directive]
   real :: ok_module(10)
   !dir$ align(32) :: ok_before, ok_after
-  !WARNING: !DIR$ ALIGN on 'ok_before' is not yet implemented and was ignored [-Wignored-directive]
   real :: ok_before
-  !WARNING: !DIR$ ALIGN on 'ok_after' is not yet implemented and was ignored [-Wignored-directive]
   real :: ok_after
   !dir$ attributes align : 16 :: ok_intel
-  !WARNING: !DIR$ ALIGN on 'ok_intel' is not yet implemented and was ignored [-Wignored-directive]
   real :: ok_intel(4)
   ! The value is a power of two no greater than 2**28.
   !dir$ align(1) :: smallest
-  !WARNING: !DIR$ ALIGN on 'smallest' is not yet implemented and was ignored [-Wignored-directive]
   real :: smallest
   !dir$ align(268435456) :: largest
-  !WARNING: !DIR$ ALIGN on 'largest' is not yet implemented and was ignored [-Wignored-directive]
   real :: largest
   !ERROR: The alignment in !DIR$ ALIGN must be a power of two no greater than 268435456
   !dir$ align(0) :: zero_value
@@ -78,11 +72,9 @@ module m
   !dir$ align(32) :: twice
   !ERROR: 'twice' already has a different !DIR$ ALIGN alignment
   !dir$ align(64) :: twice
-  !WARNING: !DIR$ ALIGN on 'twice' is not yet implemented and was ignored [-Wignored-directive]
   real :: twice
   !dir$ align(64) :: same_twice
   !dir$ align(64) :: same_twice
-  !WARNING: !DIR$ ALIGN on 'same_twice' is not yet implemented and was ignored [-Wignored-directive]
   real :: same_twice
   ! The directive does not declare a name.
   !WARNING: !DIR$ ALIGN is ignored for 'not_declared' because it is not declared in this specification part [-Wignored-directive]
@@ -171,7 +163,6 @@ contains
     !WARNING: !DIR$ ALIGN is ignored for 'ok_module' because it is not declared in this specification part [-Wignored-directive]
     !dir$ align(64) :: ok_module
     !dir$ align(64) :: ok_before
-    !WARNING: !DIR$ ALIGN on 'ok_before' is not yet implemented and was ignored [-Wignored-directive]
     real :: ok_before(4)
     !WARNING: !DIR$ ALIGN is ignored for 'c1' because it is in COMMON or EQUIVALENCE storage [-Wignored-directive]
     !dir$ align(64) :: c1
@@ -183,7 +174,6 @@ contains
     ! A specification statement other than a type declaration declares the
     ! name too.
     !dir$ align(64) :: dim_only
-    !WARNING: !DIR$ ALIGN on 'dim_only' is not yet implemented and was ignored [-Wignored-directive]
     dimension dim_only(4)
     ! The names of the directive are resolved at the end of the specification
     ! part. A name that first appears in the executable part is not declared
@@ -196,7 +186,6 @@ contains
     !dir$ align(64) :: nml_only
     namelist /group/ nml_only
     !dir$ align(64) :: h
-    !WARNING: !DIR$ ALIGN on 'h' is not yet implemented and was ignored [-Wignored-directive]
     real :: h(10)
     h = 0.0
     exec_only = 0.0
