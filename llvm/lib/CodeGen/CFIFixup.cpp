@@ -56,17 +56,18 @@
 //       .cfi_restore_state
 //       .cfi_remember_state
 //     In this case we also insert a `.cfi_remember_state` after the last CFI
-//     instruction in the function prologue.
+//     instruction in the function prologue. A block laid out before the
+//     prologue (or first in its section) has no earlier point to remember the
+//     state at, so it gets a copy of the prologue CFI instructions instead.
 //
 // Known limitations:
-//  * the pass cannot handle an epilogue preceding the prologue in the basic
-//    block layout
 //  * the pass does not handle functions where SP is used as a frame pointer and
 //    SP adjustments up and down are done in different basic blocks (TODO)
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/CFIFixup.h"
 
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
@@ -214,27 +215,36 @@ insertRememberRestorePair(const InsertionPoint &RememberInsertPt,
                         ->getIterator())};
 }
 
-// Copies all CFI instructions before PrologueEnd and inserts them before
-// DstInsertPt. Returns the iterator to the first instruction after the
-// inserted instructions.
-static InsertionPoint cloneCfiPrologue(const InsertionPoint &PrologueEnd,
-                                       const InsertionPoint &DstInsertPt) {
-  MachineFunction &MF = *DstInsertPt.MBB->getParent();
+// Returns the prologue CFI instructions before PrologueEnd, collected before
+// any copies of them are inserted.
+static SmallVector<const MachineInstr *, 8>
+collectPrologueCFI(const InsertionPoint &PrologueEnd) {
+  MachineFunction &MF = *PrologueEnd.MBB->getParent();
+  SmallVector<const MachineInstr *, 8> PrologueCFI;
 
-  auto cloneCfiInstructions = [&](MachineBasicBlock::iterator Begin,
-                                  MachineBasicBlock::iterator End) {
-    auto ToClone = map_range(
-        make_filter_range(make_range(Begin, End), isPrologueCFIInstruction),
-        [&](const MachineInstr &MI) { return MF.CloneMachineInstr(&MI); });
-    DstInsertPt.MBB->insert(DstInsertPt.Iterator, ToClone.begin(),
-                            ToClone.end());
+  auto collectCfiInstructions = [&](MachineBasicBlock::iterator Begin,
+                                    MachineBasicBlock::iterator End) {
+    for (const MachineInstr &MI :
+         make_filter_range(make_range(Begin, End), isPrologueCFIInstruction))
+      PrologueCFI.push_back(&MI);
   };
 
-  // Clone all CFI instructions from previous blocks.
+  // Collect all CFI instructions from previous blocks.
   for (auto &MBB : make_range(MF.begin(), PrologueEnd.MBB->getIterator()))
-    cloneCfiInstructions(MBB.begin(), MBB.end());
-  // Clone all CFI instructions from the final prologue block.
-  cloneCfiInstructions(PrologueEnd.MBB->begin(), PrologueEnd.Iterator);
+    collectCfiInstructions(MBB.begin(), MBB.end());
+  // Collect all CFI instructions from the final prologue block.
+  collectCfiInstructions(PrologueEnd.MBB->begin(), PrologueEnd.Iterator);
+  return PrologueCFI;
+}
+
+// Inserts copies of PrologueCFI before DstInsertPt. Returns the iterator to
+// the first instruction after the inserted instructions.
+static InsertionPoint
+cloneCfiPrologue(ArrayRef<const MachineInstr *> PrologueCFI,
+                 const InsertionPoint &DstInsertPt) {
+  MachineFunction &MF = *DstInsertPt.MBB->getParent();
+  for (const MachineInstr *MI : PrologueCFI)
+    DstInsertPt.MBB->insert(DstInsertPt.Iterator, MF.CloneMachineInstr(MI));
   return DstInsertPt;
 }
 
@@ -244,7 +254,7 @@ static InsertionPoint cloneCfiPrologue(const InsertionPoint &PrologueEnd,
 static bool
 fixupBlock(MachineBasicBlock &CurrBB, const BlockFlagsVector &BlockInfo,
            SmallDenseMap<MBBSectionID, InsertionPoint> &InsertionPts,
-           const InsertionPoint &Prologue) {
+           ArrayRef<const MachineInstr *> PrologueCFI) {
   const MachineFunction &MF = *CurrBB.getParent();
   const TargetFrameLowering &TFL = *MF.getSubtarget().getFrameLowering();
   const BlockFlags &Info = BlockInfo[CurrBB.getNumber()];
@@ -287,10 +297,10 @@ fixupBlock(MachineBasicBlock &CurrBB, const BlockFlagsVector &BlockInfo,
   // Reset to the "after prologue" state.
   InsertionPoint &InsertPt = InsertionPts[CurrBB.getSectionID()];
   if (InsertPt.MBB == nullptr) {
-    // CurBB is the first block in its section, so there is no "after
-    // prologue" state. Clone the CFI instructions from the prologue block
-    // to create it.
-    InsertPt = cloneCfiPrologue(Prologue, {&CurrBB, CurrBB.begin()});
+    // CurBB is the first block in its section, or comes before the prologue,
+    // so there is no "after prologue" state. Clone the CFI instructions from
+    // the prologue block to create it.
+    InsertPt = cloneCfiPrologue(PrologueCFI, {&CurrBB, CurrBB.begin()});
   } else {
     // There's an earlier block known to have a stack frame. Insert a
     // `.cfi_remember_state` instruction into that block and a
@@ -317,6 +327,12 @@ static bool runImpl(MachineFunction &MF) {
 
   BlockFlagsVector BlockInfo = computeBlockInfo(MF, PrologueBlock);
 
+  assert(PrologueEnd != PrologueBlock->begin() &&
+         "Inconsistent notion of \"prologue block\"");
+
+  const SmallVector<const MachineInstr *, 8> PrologueCFI =
+      collectPrologueCFI({PrologueBlock, PrologueEnd});
+
   // Walk the blocks of the function in "physical" order.
   // Every block inherits the frame state (as recorded in the unwind tables)
   // of the previous block. If the intended frame state is different, insert
@@ -326,18 +342,13 @@ static bool runImpl(MachineFunction &MF) {
   // we have to insert a `.cfi_remember_state`, in the case that the current
   // block needs a `.cfi_restore_state`.
   SmallDenseMap<MBBSectionID, InsertionPoint> InsertionPts;
-  InsertionPts[PrologueBlock->getSectionID()] = {PrologueBlock, PrologueEnd};
-
-  assert(PrologueEnd != PrologueBlock->begin() &&
-         "Inconsistent notion of \"prologue block\"");
-
-  // No point starting before the prologue block.
-  // TODO: the unwind tables will still be incorrect if an epilogue physically
-  // preceeds the prologue.
-  for (MachineBasicBlock &MBB :
-       make_range(std::next(PrologueBlock->getIterator()), MF.end())) {
-    Change |=
-        fixupBlock(MBB, BlockInfo, InsertionPts, {PrologueBlock, PrologueEnd});
+  for (MachineBasicBlock &MBB : MF) {
+    if (&MBB != &MF.front())
+      Change |= fixupBlock(MBB, BlockInfo, InsertionPts, PrologueCFI);
+    // Blocks laid out after the prologue can restore the state it created.
+    if (&MBB == PrologueBlock)
+      InsertionPts[PrologueBlock->getSectionID()] = {PrologueBlock,
+                                                     PrologueEnd};
   }
 
   return Change;
