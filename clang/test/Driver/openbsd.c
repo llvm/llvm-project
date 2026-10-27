@@ -74,8 +74,8 @@
 // RUN: %clang --target=mips64el-unknown-openbsd -fPIC -### -no-integrated-as -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHECK-MIPS64EL-PIC %s
 // CHECK-AMD64-M32: as{{.*}}" "--32"
-// CHECK-ARM: as{{.*}}" "-mcpu=cortex-a8"
-// CHECK-POWERPC: as{{.*}}" "-mppc" "-many"
+// CHECK-ARM: as{{.*}}" "-EL" "-mfloat-abi=softfp"
+// CHECK-POWERPC: as{{.*}}" "-a32" "-mppc" "-mbig-endian" "-many"
 // CHECK-SPARC64: as{{.*}}" "-64" "-Av9a"
 // CHECK-MIPS64: as{{.*}}" "-march" "mips3" "-mabi" "64" "-EB"
 // CHECK-MIPS64-PIC: as{{.*}}" "-march" "mips3" "-mabi" "64" "-EB" "-KPIC"

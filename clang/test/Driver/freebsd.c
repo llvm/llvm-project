@@ -216,22 +216,22 @@
 // RUN: %clang -### %s --target=arm-unknown-freebsd10.0 -no-integrated-as 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-ARM %s
 // CHECK-ARM-NOT: "-cc1"{{.*}}" "-exception-model=sjlj"
-// CHECK-ARM: as{{.*}}" "-mfpu=softvfp"{{.*}}"-meabi=5"
-// CHECK-ARM-NOT: as{{.*}}" "-mfpu=vfp"
+// CHECK-ARM: as{{.*}}" "-EL" "-mfloat-abi=soft"
+// CHECK-ARM-NOT: as{{.*}}" "-mfloat-abi=hard"
 // CHECK-ARM-NOT: as{{.*}}" "-matpcs"
 
 // RUN: %clang -### %s --target=arm-gnueabi-freebsd10.0 -no-integrated-as 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-ARM-EABI %s
 // CHECK-ARM-EABI-NOT: "-cc1"{{.*}}" "-exception-model=sjlj"
-// CHECK-ARM-EABI: as{{.*}}" "-mfpu=softvfp" "-meabi=5"
-// CHECK-ARM-EABI-NOT: as{{.*}}" "-mfpu=vfp"
+// CHECK-ARM-EABI: as{{.*}}" "-EL" "-mfloat-abi=soft"
+// CHECK-ARM-EABI-NOT: as{{.*}}" "-mfloat-abi=hard"
 // CHECK-ARM-EABI-NOT: as{{.*}}" "-matpcs"
 
 // RUN: %clang -### %s --target=arm-gnueabihf-freebsd10.0 -no-integrated-as 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-ARM-EABIHF %s
 // CHECK-ARM-EABIHF-NOT: "-cc1"{{.*}}" "-exception-model=sjlj"
-// CHECK-ARM-EABIHF: as{{.*}}" "-mfpu=vfp" "-meabi=5"
-// CHECK-ARM-EABIHF-NOT: as{{.*}}" "-mfpu=softvfp"
+// CHECK-ARM-EABIHF: as{{.*}}" "-EL" "-mfpu=vfp" "-mfloat-abi=hard"
+// CHECK-ARM-EABIHF-NOT: as{{.*}}" "-mfloat-abi=soft"
 // CHECK-ARM-EABIHF-NOT: as{{.*}}" "-matpcs"
 
 // RUN: %clang --target=sparc64-unknown-freebsd -### %s -fpic -no-integrated-as 2>&1 \

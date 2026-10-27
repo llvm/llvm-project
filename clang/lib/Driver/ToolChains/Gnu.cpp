@@ -727,6 +727,7 @@ void tools::gnutools::Assembler::ConstructJob(Compilation &C,
   case llvm::Triple::thumb:
   case llvm::Triple::thumbeb: {
     const llvm::Triple &Triple2 = getToolChain().getTriple();
+    arm::FloatABI ABI = arm::getARMFloatABI(getToolChain(), Args);
     CmdArgs.push_back(arm::isARMBigEndian(Triple2, Args) ? "-EB" : "-EL");
     switch (Triple2.getSubArch()) {
     case llvm::Triple::ARMSubArch_v7:
@@ -736,10 +737,15 @@ void tools::gnutools::Assembler::ConstructJob(Compilation &C,
       CmdArgs.push_back("-mfpu=crypto-neon-fp-armv8");
       break;
     default:
+      // The hard-float ABI needs an FPU. Without one the assembler rejects
+      // VFP instructions, so use VFPv2, the base VFP, like GCC does.
+      if (ABI == arm::FloatABI::Hard && !arm::isARMMProfile(Triple2) &&
+          !Args.hasArg(options::OPT_mfpu_EQ))
+        CmdArgs.push_back("-mfpu=vfp");
       break;
     }
 
-    switch (arm::getARMFloatABI(getToolChain(), Args)) {
+    switch (ABI) {
     case arm::FloatABI::Invalid: llvm_unreachable("must have an ABI!");
     case arm::FloatABI::Soft:
       CmdArgs.push_back(Args.MakeArgString("-mfloat-abi=soft"));
@@ -813,6 +819,12 @@ void tools::gnutools::Assembler::ConstructJob(Compilation &C,
       CmdArgs.push_back("-EL");
     else
       CmdArgs.push_back("-EB");
+
+    // Pass -G on so the assembler uses the same small data threshold.
+    if (Arg *A = Args.getLastArg(options::OPT_G)) {
+      CmdArgs.push_back(Args.MakeArgString("-G" + StringRef(A->getValue())));
+      A->claim();
+    }
 
     if (Arg *A = Args.getLastArg(options::OPT_mnan_EQ)) {
       if (StringRef(A->getValue()) == "2008")
