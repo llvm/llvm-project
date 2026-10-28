@@ -3168,6 +3168,8 @@ exit:
 
 ; FIXME: The bounds of the select of two pointers are extrapolated to the last outer
 ; iteration, which is not known to cover the accessed range of both.
+; DEBUG-LABEL: 'expanded_bounds_forked_ptr'
+; DEBUG:      memory range check: [%dst, ((4 * %n) + (4 * (-1 + %m) * %s) + %dst)) (stride (4 * %s) sge 0) and freeze [%src, (4 + (4 * %n) + (4 * (-1 + %m) * %s) + %src)) (stride (4 * %s) sge 0)
 define void @expanded_bounds_forked_ptr(ptr %dst, ptr %src, i64 %s, i64 %m, i64 %n, i64 %k) {
 ; CHECK-LABEL: define void @expanded_bounds_forked_ptr(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]], i64 [[S:%.*]], i64 [[M:%.*]], i64 [[N:%.*]], i64 [[K:%.*]]) {

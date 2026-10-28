@@ -58,6 +58,7 @@ struct VPTransformState;
 class raw_ostream;
 class SCEV;
 class SCEVPredicate;
+class ScalarEvolution;
 class Type;
 class VPBasicBlock;
 struct VPBuilderDefaultInserter;
@@ -4935,6 +4936,69 @@ inline const VPRegionBlock *VPRecipeBase::getRegion() const {
   return getParent()->getParent();
 }
 
+/// A condition that must hold for a VPlan's vector loop to be executed. It is
+/// recorded on the plan and turned into a runtime check for the executed plan
+/// by VPlanTransforms::materializePredicates().
+class VPPredicate {
+public:
+  virtual ~VPPredicate() = default;
+
+  virtual std::unique_ptr<VPPredicate> clone() const = 0;
+
+  /// Expand the condition under which the predicate does not hold for \p VF
+  /// and \p UF using \p Builder. May also add recipes to the plan's entry.
+  virtual VPValue *expandNegated(VPBuilder &Builder, ScalarEvolution &SE,
+                                 ElementCount VF, unsigned UF) const = 0;
+
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  /// Print the predicate to \p O, each line prefixed by \p Indent.
+  virtual void print(raw_ostream &O, const Twine &Indent) const = 0;
+#endif
+};
+
+/// The memory accesses of a loop do not alias, see RangeChecks and DiffChecks.
+class VPMemoryChecksPredicate : public VPPredicate {
+  /// The range [Low, High) of memory accessed in the loop. If not null, Stride
+  /// is the stride the bounds were widened by, which must be non-negative.
+  struct Range {
+    const SCEV *Low;
+    const SCEV *High;
+    const SCEV *Stride;
+    bool NeedsFreeze;
+  };
+
+  /// The distance Diff from a source to a sink pointer, each accessing
+  /// AccessSize bytes, is 0 or at least VF * UF * AccessSize.
+  struct DiffCheck {
+    const SCEV *Diff;
+    unsigned AccessSize;
+    /// If set, the check is frozen, not Diff.
+    bool NeedsFreeze;
+  };
+
+  SmallVector<Range> Ranges;
+  /// Pairs of ranges that do not overlap, as indices into Ranges.
+  SmallVector<std::pair<unsigned, unsigned>> RangeChecks;
+  SmallVector<DiffCheck> DiffChecks;
+  const Loop *TheLoop;
+
+public:
+  /// Record the runtime checks of \p RtPtrChecking for \p TheLoop.
+  VPMemoryChecksPredicate(const RuntimePointerChecking &RtPtrChecking,
+                          const Loop *TheLoop);
+
+  std::unique_ptr<VPPredicate> clone() const override {
+    return std::make_unique<VPMemoryChecksPredicate>(*this);
+  }
+
+  VPValue *expandNegated(VPBuilder &Builder, ScalarEvolution &SE,
+                         ElementCount VF, unsigned UF) const override;
+
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  void print(raw_ostream &O, const Twine &Indent) const override;
+#endif
+};
+
 /// VPlan models a candidate for vectorization, encoding various decisions take
 /// to produce efficient output IR, including which branches, basic-blocks and
 /// output IR instructions to generate, and their cost. VPlan holds a
@@ -4992,6 +5056,9 @@ class VPlan {
   /// Blocks allocated and owned by the VPlan. They will be deleted once the
   /// VPlan is destroyed.
   SmallVector<VPBlockBase *> CreatedBlocks;
+
+  /// Holds the predicates of this VPlan.
+  SmallVector<std::unique_ptr<VPPredicate>> Predicates;
 
   /// Construct a VPlan with \p Entry to the plan and with \p ScalarHeader
   /// wrapping the original header of the scalar loop. The vector loop will have
@@ -5102,6 +5169,18 @@ public:
 
   /// Returns true if \p VPBB is an exit block.
   bool isExitBlock(VPBlockBase *VPBB);
+
+  /// Add predicate \p P to the plan.
+  void addPredicate(std::unique_ptr<VPPredicate> P) {
+    Predicates.push_back(std::move(P));
+  }
+
+  /// Return the predicates not materialized as runtime checks yet.
+  ArrayRef<std::unique_ptr<VPPredicate>> getPredicates() const {
+    return Predicates;
+  }
+
+  void clearPredicates() { Predicates.clear(); }
 
   /// The trip count of the original loop.
   VPValue *getTripCount() const {
