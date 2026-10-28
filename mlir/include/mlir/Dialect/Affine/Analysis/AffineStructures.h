@@ -99,6 +99,14 @@ public:
   /// the columns in the current one regarding numbers and values.
   void addAffineIfOpDomain(AffineIfOp ifOp);
 
+  /// Adds constraints for the complement of the condition of the given
+  /// `affine.if` instance argument (`ifOp`): the domain of its `else` region.
+  /// The complement of a condition of a single inequality is itself a single
+  /// inequality; while that of any other condition isn't convex. Returns
+  /// failure, leaving the constraints unchanged, for such a condition and for
+  /// one with a semi-affine expression.
+  LogicalResult addAffineIfOpElseDomain(AffineIfOp ifOp);
+
   /// Adds a bound for the variable at the specified position with constraints
   /// being drawn from the specified bound map and operands. In case of an
   /// EQ bound, the  bound map is expected to have exactly one result. In case

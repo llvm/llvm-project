@@ -303,19 +303,27 @@ static LogicalResult getOpIndexSet(Operation *op,
   SmallVector<Operation *, 4> ops;
   getEnclosingAffineOps(*op, &ops);
 
-  // getIndexSet(ops, indexSet) will add constraints only for for the then
-  // block, so if op is part of the else block, then the indexSet ends up being
-  // wrong. So instead, any AffineIfOp where op is in the else block is removed.
-  //
-  // TODO: make memory dependence check able to handle the complement of the
-  //       AffineIfOp integer set.
-  llvm::erase_if(ops, [&](Operation *affineOp) {
+  // An enclosing affine.if op that holds `op` in its `else` region constrains
+  // the domain by the complement of its condition, and not by the condition.
+  SmallVector<Operation *, 4> thenOps;
+  SmallVector<AffineIfOp, 2> elseIfOps;
+  for (Operation *affineOp : ops) {
     auto ifOp = dyn_cast<AffineIfOp>(affineOp);
-    return ifOp && ifOp.hasElse() &&
-           ifOp.getElseRegion().isAncestor(op->getParentRegion());
-  });
+    if (ifOp && ifOp.hasElse() &&
+        ifOp.getElseRegion().isAncestor(op->getParentRegion()))
+      elseIfOps.push_back(ifOp);
+    else
+      thenOps.push_back(affineOp);
+  }
+  if (failed(getIndexSet(thenOps, indexSet)))
+    return failure();
 
-  return getIndexSet(ops, indexSet);
+  // A complement that is not convex leaves the domain unconstrained by its
+  // affine.if op. The domain is then a superset of the exact one. We don't
+  // fail on this since it only leads to an over-approximation.
+  for (AffineIfOp ifOp : elseIfOps)
+    (void)indexSet->addAffineIfOpElseDomain(ifOp);
+  return success();
 }
 
 // Returns the number of outer loop common to 'src/dstDomain'.

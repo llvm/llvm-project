@@ -436,3 +436,23 @@ func.func @non_parallelizable_else_block(%a: memref<4xi32>) {
   }
   return
 }
+
+// The store in the `then` region writes the elements of %a from 50 on. The load
+// in the `else` region runs at the iterations of the condition's complement,
+// which are those below 50, and reads the elements up to 48.
+#from_50 = affine_set<(d0) : (d0 - 50 >= 0)>
+// CHECK-LABEL: @parallelizable_else_block
+func.func @parallelizable_else_block(%a: memref<100xi32>, %b: memref<100xi32>) {
+  %c = arith.constant 7 : i32
+  // CHECK:      affine.parallel (%{{.*}}) = (1) to (100)
+  // CHECK-NEXT:   affine.if
+  affine.for %i = 1 to 100 {
+    affine.if #from_50(%i) {
+      affine.store %c, %a[%i] : memref<100xi32>
+    } else {
+      %v = affine.load %a[%i - 1] : memref<100xi32>
+      affine.store %v, %b[%i] : memref<100xi32>
+    }
+  }
+  return
+}

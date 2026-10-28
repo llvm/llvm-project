@@ -1220,3 +1220,103 @@ func.func @uncomposed_delinearize_index_access(%A: memref<12xf32>) {
   }
   return
 }
+
+// -----
+
+// An access in the `else` region of an `affine.if` is constrained by the
+// complement of the condition. The store writes element %i0 at the iterations
+// %i0 >= 50. The loads run at the iterations before, %i0 < 50. The first one
+// reads the elements up to 48, none of which is stored to. The second one reads
+// the element stored to 50 iterations later.
+#set = affine_set<(d0): (d0 - 50 >= 0)>
+
+// CHECK-LABEL: func @test_affine_for_if_else_dependence() {
+func.func @test_affine_for_if_else_dependence() {
+  %0 = memref.alloc() : memref<100xf32>
+  %cf7 = arith.constant 7.0 : f32
+
+  affine.for %i0 = 1 to 100 {
+    affine.if #set(%i0) {
+      affine.store %cf7, %0[%i0] : memref<100xf32>
+      // expected-remark@above {{dependence from 0 to 0 at depth 1 = false}}
+      // expected-remark@above {{dependence from 0 to 0 at depth 2 = false}}
+      // expected-remark@above {{dependence from 0 to 1 at depth 1 = false}}
+      // expected-remark@above {{dependence from 0 to 1 at depth 2 = false}}
+      // expected-remark@above {{dependence from 0 to 2 at depth 1 = false}}
+      // expected-remark@above {{dependence from 0 to 2 at depth 2 = false}}
+    } else {
+      %1 = affine.load %0[%i0 - 1] : memref<100xf32>
+      // expected-remark@above {{dependence from 1 to 0 at depth 1 = false}}
+      // expected-remark@above {{dependence from 1 to 0 at depth 2 = false}}
+      // expected-remark@above {{dependence from 1 to 1 at depth 1 = false}}
+      // expected-remark@above {{dependence from 1 to 1 at depth 2 = false}}
+      // expected-remark@above {{dependence from 1 to 2 at depth 1 = false}}
+      // expected-remark@above {{dependence from 1 to 2 at depth 2 = false}}
+      %2 = affine.load %0[%i0 + 50] : memref<100xf32>
+      // expected-remark@above {{dependence from 2 to 0 at depth 1 = [50, 50]}}
+      // expected-remark@above {{dependence from 2 to 0 at depth 2 = false}}
+      // expected-remark@above {{dependence from 2 to 1 at depth 1 = false}}
+      // expected-remark@above {{dependence from 2 to 1 at depth 2 = false}}
+      // expected-remark@above {{dependence from 2 to 2 at depth 1 = false}}
+      // expected-remark@above {{dependence from 2 to 2 at depth 2 = false}}
+    }
+  }
+
+  return
+}
+
+// -----
+
+// The complement of an equality is not convex: the accesses in the `else`
+// region are left unconstrained by the condition.
+#set = affine_set<(d0): (d0 == 0)>
+
+// CHECK-LABEL: func @test_affine_for_if_else_of_equality() {
+func.func @test_affine_for_if_else_of_equality() {
+  %0 = memref.alloc() : memref<100xf32>
+  %1 = memref.alloc() : memref<100xf32>
+
+  affine.for %i0 = 0 to 100 {
+    affine.if #set(%i0) {
+      %2 = affine.load %1[%i0] : memref<100xf32>
+      // expected-remark@above {{dependence from 0 to 0 at depth 1 = false}}
+      // expected-remark@above {{dependence from 0 to 0 at depth 2 = false}}
+      // expected-remark@above {{dependence from 0 to 1 at depth 1 = false}}
+      // expected-remark@above {{dependence from 0 to 1 at depth 2 = false}}
+      // expected-remark@above {{dependence from 0 to 2 at depth 1 = false}}
+      // expected-remark@above {{dependence from 0 to 2 at depth 2 = false}}
+      // expected-remark@above {{dependence from 0 to 3 at depth 1 = false}}
+      // expected-remark@above {{dependence from 0 to 3 at depth 2 = false}}
+      affine.store %2, %0[%i0] : memref<100xf32>
+      // expected-remark@above {{dependence from 1 to 0 at depth 1 = false}}
+      // expected-remark@above {{dependence from 1 to 0 at depth 2 = false}}
+      // expected-remark@above {{dependence from 1 to 1 at depth 1 = false}}
+      // expected-remark@above {{dependence from 1 to 1 at depth 2 = false}}
+      // expected-remark@above {{dependence from 1 to 2 at depth 1 = [1, 1]}}
+      // expected-remark@above {{dependence from 1 to 2 at depth 2 = false}}
+      // expected-remark@above {{dependence from 1 to 3 at depth 1 = false}}
+      // expected-remark@above {{dependence from 1 to 3 at depth 2 = false}}
+    } else {
+      %2 = affine.load %0[%i0 - 1] : memref<100xf32>
+      // expected-remark@above {{dependence from 2 to 0 at depth 1 = false}}
+      // expected-remark@above {{dependence from 2 to 0 at depth 2 = false}}
+      // expected-remark@above {{dependence from 2 to 1 at depth 1 = false}}
+      // expected-remark@above {{dependence from 2 to 1 at depth 2 = false}}
+      // expected-remark@above {{dependence from 2 to 2 at depth 1 = false}}
+      // expected-remark@above {{dependence from 2 to 2 at depth 2 = false}}
+      // expected-remark@above {{dependence from 2 to 3 at depth 1 = false}}
+      // expected-remark@above {{dependence from 2 to 3 at depth 2 = false}}
+      affine.store %2, %0[%i0] : memref<100xf32>
+      // expected-remark@above {{dependence from 3 to 0 at depth 1 = false}}
+      // expected-remark@above {{dependence from 3 to 0 at depth 2 = false}}
+      // expected-remark@above {{dependence from 3 to 1 at depth 1 = false}}
+      // expected-remark@above {{dependence from 3 to 1 at depth 2 = false}}
+      // expected-remark@above {{dependence from 3 to 2 at depth 1 = [1, 1]}}
+      // expected-remark@above {{dependence from 3 to 2 at depth 2 = false}}
+      // expected-remark@above {{dependence from 3 to 3 at depth 1 = false}}
+      // expected-remark@above {{dependence from 3 to 3 at depth 2 = false}}
+    }
+  }
+
+  return
+}
