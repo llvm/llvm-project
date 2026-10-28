@@ -22,4 +22,4 @@ API_HELPER_OPTIONAL(CUresult, cuMemPrefetchBatchAsync, CUdeviceptr *dptrs,
                     size_t *prefetchLocIdxs, size_t numPrefetchLocs,
                     unsigned long long flags, CUstream hStream)
 
-#endif
+#endif // OFFLOAD_PLUGIN_CUDA_CUDA_COMPAT_H
