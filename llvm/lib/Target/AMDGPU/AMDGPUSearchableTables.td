@@ -463,7 +463,6 @@ def LDSDMAIntrinsicTable : GenericTable {
   let PrimaryKeyName = "lookupLDSDMAIntrinsic";
 }
 
-<<<<<<< HEAD
 def VLdStIdxOpcodeInfoTable : GenericTable {
   let FilterClass = "VLdStIdxOpcodeInfo";
   let CppTypeName = "VLdStIdxOpcodeInfo";
@@ -495,7 +494,7 @@ def ExponentOnlyScaleIntrinsics : GenericTable {
 
 foreach intr = !instances<AMDGPUExponentOnlyScale>() in
   def : ExponentOnlyScaleIntrinsic<intr>;
-=======
+
 //===----------------------------------------------------------------------===//
 // Matrix intrinsics table (WMMA, MFMA, SWMMAC, SMFMAC).
 //===----------------------------------------------------------------------===//
@@ -522,4 +521,3 @@ foreach intr = !listconcat(AMDGPUWMMAIntrinsicsGFX11,
                            AMDGPUSWMMACIntrinsicsGFX1250) in {
   def : MatrixIntrinsic<intr>;
 }
->>>>>>> 4e0cb0745b44 (Use TableGen based query instead of string matching)

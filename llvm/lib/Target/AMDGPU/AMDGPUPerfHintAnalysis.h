@@ -35,14 +35,11 @@ public:
     uint64_t InstCost;
     uint64_t IAMInstCost;      // Indirect access memory instruction count
     uint64_t LSMInstCost;      // Large stride memory instruction count
-    uint64_t LDSInstLoopCost;    // LDS load in-loop instruction count
-    uint64_t MatrixInstLoopCost; // matmul intrinsic in-loop instruction count
     bool HasDenseGlobalMemAcc; // Set if at least 1 basic block has relatively
                                // high global memory access
     bool HasLDSContention; // Set if any loop has LDS loads >= 0.5 * WMMA/MFMA
     FuncInfo()
         : MemInstCost(0), InstCost(0), IAMInstCost(0), LSMInstCost(0),
-          LDSInstLoopCost(0), MatrixInstLoopCost(0),
           HasDenseGlobalMemAcc(false), HasLDSContention(false) {}
   };
 
