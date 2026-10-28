@@ -354,12 +354,18 @@ bool AMDGPUPerfHint::isMemBound(const AMDGPUOptions &CLOpts,
   return FI.MemInstCost * 100 / FI.InstCost > CLOpts.membound_threshold;
 }
 
+<<<<<<< HEAD
 
 bool AMDGPUPerfHint::needLimitWave(const AMDGPUOptions &CLOpts,
                                    const AMDGPUPerfHintAnalysis::FuncInfo &FI) {
   return ((FI.MemInstCost + FI.IAMInstCost * CLOpts.indirect_access_weight +
            FI.LSMInstCost * CLOpts.large_stride_weight) *
           100 / FI.InstCost) > CLOpts.limit_wave_threshold;
+=======
+bool AMDGPUPerfHint::needLimitWave(const AMDGPUPerfHintAnalysis::FuncInfo &FI) {
+  return ((FI.MemInstCost + FI.IAMInstCost * IAWeight +
+           FI.LSMInstCost * LSWeight) * 100 / FI.InstCost) > LimitWaveThresh;
+>>>>>>> b1f5ddfd117e (Formatting)
 }
 
 bool AMDGPUPerfHint::isGlobalAddr(const Value *V) const {

@@ -3492,7 +3492,9 @@ bool isTriviallyUniform(const Use &U) {
 bool isLDSDMAIntrinsic(unsigned IntrID) {
   return lookupLDSDMAIntrinsic(IntrID);
 }
-bool isMatrixIntrinsic(unsigned IntrID) { return lookupMatrixIntrinsic(IntrID); }
+bool isMatrixIntrinsic(unsigned IntrID) {
+  return lookupMatrixIntrinsic(IntrID);
+}
 
 std::optional<unsigned> getExponentOnlyScaleArgIdx(unsigned IntrID) {
   if (const ExponentOnlyScaleIntrinsic *Info =
