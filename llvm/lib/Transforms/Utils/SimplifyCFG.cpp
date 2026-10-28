@@ -2536,13 +2536,15 @@ static bool sinkCommonCodeFromPredecessors(BasicBlock *BB,
   // TODO: If nothing can be sunk from the first such diamond, try the next one
   // instead of giving up.
   if (!AllEndInSameOp) {
-    for (BasicBlock *ThenBlock : UnconditionalPreds) {
-      BasicBlock *IfBlock = ThenBlock->getSinglePredecessor();
+    for (BasicBlock *UnconditionalPred : UnconditionalPreds) {
+      BasicBlock *IfBlock = UnconditionalPred->getSinglePredecessor();
       auto *IfBranch =
           IfBlock ? dyn_cast<CondBrInst>(IfBlock->getTerminator()) : nullptr;
 
-      if (!IfBranch || IfBranch->getSuccessor(0) != ThenBlock)
+      // Start from the 'then' arm only, so that each diamond is tried once.
+      if (!IfBranch || IfBranch->getSuccessor(0) != UnconditionalPred)
         continue;
+      BasicBlock *ThenBlock = UnconditionalPred;
       // CondBrInst is a terminator defined to have two successors exactly,
       // implying IfBlock has two successors.
       BasicBlock *ElseBlock = IfBranch->getSuccessor(1);
