@@ -3,8 +3,8 @@
 ; Test multi-target speculative devirtualization requiring promotion of local targets.
 
 ; Index based WPD
-; RUN: opt -thinlto-bc -o %t1.o %s
-; RUN: opt -thinlto-bc -o %t2.o %p/Inputs/devirt_speculative2.ll
+; RUN: opt -passes=assign-guid -thinlto-bc -o %t1.o %s
+; RUN: opt -passes=assign-guid -thinlto-bc -o %t2.o %p/Inputs/devirt_speculative2.ll
 ; RUN: llvm-lto2 run %t1.o %t2.o -devirtualize-speculatively -wholeprogramdevirt-max-speculative-targets=2 -save-temps -pass-remarks=. \
 ; RUN:   -o %t3 \
 ; RUN:   -r=%t1.o,test,px \
@@ -13,15 +13,15 @@
 ; RUN: llvm-dis %t3.1.4.opt.bc -o - | FileCheck %s
 
 ; Hybrid WPD
-; RUN: opt -thinlto-bc -thinlto-split-lto-unit -o %t4.o %s
-; RUN: opt -thinlto-bc -thinlto-split-lto-unit -o %t5.o %p/Inputs/devirt_speculative2.ll
+; RUN: opt -passes=assign-guid -thinlto-bc -thinlto-split-lto-unit -o %t4.o %s
+; RUN: opt -passes=assign-guid -thinlto-bc -thinlto-split-lto-unit -o %t5.o %p/Inputs/devirt_speculative2.ll
 ; RUN: llvm-lto2 run %t4.o %t5.o -devirtualize-speculatively -wholeprogramdevirt-max-speculative-targets=2 -save-temps -pass-remarks=. \
 ; RUN:   -o %t6 \
 ; RUN:   -r=%t4.o,test,px \
-; RUN:   -r=%t5.o,_ZN1A1fEv \
-; RUN:   -r=%t5.o,_ZN1B1fEv \
 ; RUN:   -r=%t5.o,_ZN1A1fEv,p \
 ; RUN:   -r=%t5.o,_ZN1B1fEv,p \
+; RUN:   -r=%t5.o,_ZN1A1fEv \
+; RUN:   -r=%t5.o,_ZN1B1fEv \
 ; RUN:   -r=%t5.o,_ZTV1A \
 ; RUN:   -r=%t5.o,_ZTV1B \
 ; RUN:   -r=%t5.o,_ZTV1A,px \
@@ -29,8 +29,8 @@
 ; RUN: llvm-dis %t6.1.4.opt.bc -o - | FileCheck %s
 
 ; Regular LTO WPD
-; RUN: opt -o %t7.o %s
-; RUN: opt -o %t8.o %p/Inputs/devirt_speculative2.ll
+; RUN: opt -passes=assign-guid -o %t7.o %s
+; RUN: opt -passes=assign-guid -o %t8.o %p/Inputs/devirt_speculative2.ll
 ; RUN: llvm-lto2 run %t7.o %t8.o -devirtualize-speculatively -wholeprogramdevirt-max-speculative-targets=2 -save-temps -pass-remarks=. \
 ; RUN:   -o %t9 \
 ; RUN:   -r=%t7.o,test,px \

@@ -74,9 +74,11 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BasicAliasAnalysis.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
+#include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/ModuleSummaryAnalysis.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
+#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/TypeMetadataUtils.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
@@ -456,6 +458,9 @@ struct VTableSlotInfo {
 
   void addCallSite(Value *VTable, CallBase &CB, unsigned *NumUnsafeUses);
 
+  // Returns the number of call sites for this vtable slot.
+  uint64_t numCallSites() const;
+
 private:
   CallSiteInfo &findCallSiteInfo(CallBase &CB);
 };
@@ -481,6 +486,13 @@ void VTableSlotInfo::addCallSite(Value *VTable, CallBase &CB,
   CSI.CallSites.push_back({VTable, CB, NumUnsafeUses});
 }
 
+uint64_t VTableSlotInfo::numCallSites() const {
+  uint64_t NumCallSites = CSInfo.CallSites.size();
+  for (const auto &[_, CSInfo] : ConstCSInfo)
+    NumCallSites += CSInfo.CallSites.size();
+  return NumCallSites;
+}
+
 struct DevirtModule {
   const IPOOptions &Opts;
   Module &M;
@@ -499,6 +511,12 @@ struct DevirtModule {
   /// to analyzers that these imports may alias, as they do for example
   /// when multiple unique return values occur in the same vtable.
   ArrayType *const Int8Arr0Ty;
+
+  InlineParams InlineThresholds;
+
+  std::function<const TargetLibraryInfo &(Function &)> GetTLI;
+  std::function<BlockFrequencyInfo &(Function &)> GetBFI;
+  std::function<AssumptionCache &(Function &)> GetAC;
 
   const bool RemarksEnabled;
   std::function<OptimizationRemarkEmitter &(Function &)> OREGetter;
@@ -538,6 +556,16 @@ struct DevirtModule {
         Int64Ty(Type::getInt64Ty(M.getContext())),
         IntPtrTy(M.getDataLayout().getIntPtrType(M.getContext(), 0)),
         Int8Arr0Ty(ArrayType::get(Type::getInt8Ty(M.getContext()), 0)),
+        InlineThresholds(getInlineParams(M.getContext())),
+        GetTLI([&](Function &F) -> const TargetLibraryInfo & {
+          return FAM.getResult<TargetLibraryAnalysis>(F);
+        }),
+        GetBFI([&](Function &F) -> BlockFrequencyInfo & {
+          return FAM.getResult<BlockFrequencyAnalysis>(F);
+        }),
+        GetAC([&](Function &F) -> AssumptionCache & {
+          return FAM.getResult<AssumptionAnalysis>(F);
+        }),
         RemarksEnabled(areRemarksEnabled()),
         OREGetter([&](Function &F) -> OptimizationRemarkEmitter & {
           return FAM.getResult<OptimizationRemarkEmitterAnalysis>(F);
@@ -565,11 +593,19 @@ struct DevirtModule {
       const std::set<TypeMemberInfo> &TypeMemberInfos, uint64_t ByteOffset,
       ModuleSummaryIndex *ExportSummary, bool &HasPublicTarget);
 
+  SetVector<GlobalValue *>
+  getSpeculatedTargets(ArrayRef<VirtualCallTarget> TargetsForSlot,
+                       ModuleSummaryIndex *ExportSummary);
+
+  bool shouldDevirtSpeculatively(CallBase &CB, GlobalValue *Callee);
+
   void applySingleImplDevirt(VTableSlotInfo &SlotInfo, Constant *TheFn,
                              bool &IsExported);
-  void applySpeculativeDevirt(VTableSlotInfo &SlotInfo,
-                              const SetVector<GlobalValue *> &Targets,
-                              bool &IsExported);
+
+  SmallPtrSet<GlobalValue *, 2>
+  applySpeculativeDevirt(VTableSlotInfo &SlotInfo,
+                         const SetVector<GlobalValue *> &Targets,
+                         bool &IsExported);
 
   bool trySingleImplDevirt(ModuleSummaryIndex *ExportSummary,
                            MutableArrayRef<VirtualCallTarget> TargetsForSlot,
@@ -723,6 +759,8 @@ struct DevirtIndex {
                             std::set<ValueInfo> &DevirtTargets);
 
   bool mayDevirtualize(const ValueInfo &Fn);
+
+  SetVector<ValueInfo> getSpeculatedTargets(ArrayRef<ValueInfo> TargetsForSlot);
 
   std::string recordDevirtualizedLocal(const ValueInfo &Fn,
                                        const VTableSlotSummary &SlotSummary,
@@ -1148,22 +1186,6 @@ bool DevirtModule::tryFindVirtualCallTargets(
     TargetsForSlot.push_back({GV, &TM});
   }
 
-  // In most cases empty functions will be overridden by the
-  // implementation of the derived class, so we can skip them
-  // for speculative devirtualization.
-  if (HasPublicTarget) {
-    erase_if(TargetsForSlot, [](const VirtualCallTarget &Target) {
-      const auto *Fn = dyn_cast<Function>(Target.Fn);
-      if (!Fn)
-        Fn = cast<Function>(cast<GlobalAlias>(Target.Fn)->getAliasee());
-      // TODO: This heuristic is currently not applied during hybrid LTO because
-      // we skip all declarations. If there is a function summary, we should get
-      // the instruction from there instead.
-      return !Fn->isDeclaration() && Fn->getReturnType()->isVoidTy() &&
-             Fn->getInstructionCount() <= 1;
-    });
-  }
-
   // Give up if we couldn't find any targets.
   return !TargetsForSlot.empty();
 }
@@ -1339,6 +1361,9 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
         if (VCallSite.NumUnsafeUses)
           --*VCallSite.NumUnsafeUses;
       }
+
+      if (Opts.wholeprogramdevirt_check != WPDCheckMode::None)
+        FAM.invalidate(*CB.getCaller(), PreservedAnalyses::none());
     }
     if (CSInfo.isExported())
       IsExported = true;
@@ -1350,9 +1375,55 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
     Apply(P.second);
 }
 
-void DevirtModule::applySpeculativeDevirt(
-    VTableSlotInfo &SlotInfo, const SetVector<GlobalValue *> &TargetFns,
-    bool &IsExported) {
+bool DevirtModule::shouldDevirtSpeculatively(CallBase &CB,
+                                             GlobalValue *Callee) {
+  assert(CB.isIndirectCall());
+
+  // When using a yaml summary for testing the pass, the target functions
+  // won't have definitions, but we still want to devirtualize the calls
+  // to be able to test the pass.
+  const bool DevirtDecls =
+      (Opts.wholeprogramdevirt_summary_action == PassSummaryAction::Import);
+
+  // The target function may not have been imported into this module when
+  // using thin-lto, don't create devirtualized calls to it in this case.
+  if (Callee->isDeclaration())
+    return DevirtDecls;
+
+  // We need the call instruction that would be created by devirtualizing
+  // CB to compute the inline cost, so we temporarily set the callee here
+  // to the speculated target.
+  Value *OldCallee = CB.getCalledOperand();
+  CB.setCalledOperand(Callee);
+
+  auto &PSI = MAM.getResult<ProfileSummaryAnalysis>(M);
+  TargetTransformInfo &TTI = FAM.getResult<TargetIRAnalysis>(*CB.getCaller());
+
+  // We don't want to create speculative calls that will not be inlined
+  // later.
+  const InlineCost Cost =
+      getInlineCost(CB, InlineThresholds, TTI, GetAC, GetTLI, GetBFI, &PSI);
+
+  CB.setCalledOperand(OldCallee);
+
+  if (Cost.isAlways())
+    return true;
+  if (Cost.isNever())
+    return false;
+
+  return Cost.getCostDelta() > 0;
+}
+
+SmallPtrSet<GlobalValue *, 2>
+DevirtModule::applySpeculativeDevirt(VTableSlotInfo &SlotInfo,
+                                     const SetVector<GlobalValue *> &TargetFns,
+                                     bool &IsExported) {
+  // Don't devirtualize slots which have too many call sites. This is done to
+  // limit the binary size and compile time impact of speculative devirt.
+  if (SlotInfo.numCallSites() * TargetFns.size() >
+      Opts.wholeprogramdevirt_max_speculative_call_sites)
+    return {};
+
   // Skip target functions that are specified in -wholeprogramdevirt-skip.
   const auto FilteredTargetFns =
       make_filter_range(TargetFns, [this](const GlobalValue *Fn) {
@@ -1361,11 +1432,17 @@ void DevirtModule::applySpeculativeDevirt(
       });
 
   if (FilteredTargetFns.empty())
-    return;
+    return {};
+
+  SmallPtrSet<GlobalValue *, 2> DevirtualizedTargets;
 
   const auto ApplyDevirt = [&](CallSiteInfo &CSInfo) {
     for (VirtualCallSite &VCallSite : CSInfo.CallSites) {
       if (OptimizedCalls.contains(&VCallSite.CB))
+        continue;
+
+      // Don't devirtualize speculatively in optsize/minsize functions.
+      if (VCallSite.CB.getCaller()->hasOptSize())
         continue;
 
       // Let indirect call promotion handle this call site if we have
@@ -1374,16 +1451,28 @@ void DevirtModule::applySpeculativeDevirt(
           VCallSite.CB.getMetadata(LLVMContext::MD_callees))
         continue;
 
-      OptimizedCalls.insert(&VCallSite.CB);
+      // Remove targets that would not be profitable to devirtualize for this
+      // particular call site.
+      const auto SpeculatedTargets =
+          filter_to_vector<2>(FilteredTargetFns, [&](GlobalValue *GV) {
+            return shouldDevirtSpeculatively(VCallSite.CB, GV);
+          });
+
+      if (SpeculatedTargets.empty())
+        continue;
 
       // Stop when the number of devirted calls reaches the cutoff.
       if (!DebugCounter::shouldExecute(CallsToDevirt))
         continue;
 
+      OptimizedCalls.insert(&VCallSite.CB);
+      DevirtualizedTargets.insert(SpeculatedTargets.begin(),
+                                  SpeculatedTargets.end());
+
       NumSpeculative++;
       if (RemarksEnabled) {
         const auto TargetNames =
-            map_to_vector<2>(FilteredTargetFns, [](const GlobalValue *GV) {
+            map_to_vector<2>(SpeculatedTargets, [](const GlobalValue *GV) {
               return GV->stripPointerCasts()->getName();
             });
         VCallSite.emitRemark("speculative", TargetNames, OREGetter);
@@ -1404,7 +1493,7 @@ void DevirtModule::applySpeculativeDevirt(
       uint32_t SingleTargetWeight =
           MDBuilder::kLikelyBranchWeight / TargetFns.size();
 
-      for (GlobalValue *TargetFn : FilteredTargetFns) {
+      for (GlobalValue *TargetFn : SpeculatedTargets) {
         Value *SpeculatedCallee = Builder.CreateBitCast(TargetFn, CalleeTy);
 
         // Version the indirect call site. If the called value is equal to the
@@ -1418,6 +1507,8 @@ void DevirtModule::applySpeculativeDevirt(
             versionCallSite(OrigCall, SpeculatedCallee, Weights);
         NewCall.setCalledOperand(SpeculatedCallee);
       }
+
+      FAM.invalidate(*OrigCall.getCaller(), PreservedAnalyses::none());
     }
 
     if (CSInfo.isExported())
@@ -1427,6 +1518,8 @@ void DevirtModule::applySpeculativeDevirt(
   ApplyDevirt(SlotInfo.CSInfo);
   for (auto &[ConstArgs, CSInfo] : SlotInfo.ConstCSInfo)
     ApplyDevirt(CSInfo);
+
+  return DevirtualizedTargets;
 }
 
 static bool addCalls(VTableSlotInfo &SlotInfo, const ValueInfo &Callee) {
@@ -1559,6 +1652,105 @@ bool DevirtIndex::trySingleImplDevirt(MutableArrayRef<ValueInfo> TargetsForSlot,
   return true;
 }
 
+SetVector<GlobalValue *>
+DevirtModule::getSpeculatedTargets(ArrayRef<VirtualCallTarget> TargetsForSlot,
+                                   ModuleSummaryIndex *ExportSummary) {
+  SetVector<GlobalValue *> ConsideredTargets;
+  SetVector<GlobalValue *> Targets;
+
+  for (const VirtualCallTarget &Target : TargetsForSlot) {
+    // Start by ignoring targets which are unlikely to be called.
+    // These are not counted against the target limit specified by
+    // -wholeprogramdevirt-max-speculative-targets.
+    Function *F = cast<Function>(Target.Fn->stripPointerCastsAndAliases());
+
+    // Disregard unreachable functions since they shouldn't be called.
+    if (mustBeUnreachableFunction(F, ExportSummary))
+      continue;
+
+    // In most cases empty functions will be overridden by the implementation
+    // of the derived class, so we skip them for speculative devirtualization.
+    // TODO: This heuristic is currently not applied during hybrid LTO because
+    // we skip all declarations. We also can't just check the instruction count
+    // using the function summary here, because the placeholder declaration in
+    // the module will always have void as its return type.
+    if (!F->isDeclaration() && F->getReturnType()->isVoidTy() &&
+        F->getInstructionCount() <= 1)
+      continue;
+
+    // Don't devirtualize this slot if there are more non-unlikely targets than
+    // the specified limit.
+    ConsideredTargets.insert(F);
+    if (ConsideredTargets.size() >
+        Opts.wholeprogramdevirt_max_speculative_targets)
+      return {};
+
+    // If we have few enough targets to devirtualize this slot, we still want to
+    // exclude the unprofitable targets from the speculated target set.
+
+    // We don't want to devirtualize calls which won't be inlined. The overall
+    // inlining decision also depends on the callsite, but we can perform the
+    // checks here which only depend on the callee to exclude some targets
+    // early.
+    if ((!ExportSummary && F->isDeclaration()) || F->isInterposable() ||
+        F->hasFnAttribute(Attribute::NoInline))
+      continue;
+
+    if (!isInlineViable(*F).isSuccess())
+      continue;
+
+    Targets.insert(F);
+  }
+
+  return Targets;
+}
+
+SetVector<ValueInfo>
+DevirtIndex::getSpeculatedTargets(ArrayRef<ValueInfo> TargetsForSlot) {
+  SetVector<ValueInfo> ConsideredTargets;
+  SetVector<ValueInfo> Targets;
+
+  for (const ValueInfo &Target : TargetsForSlot) {
+    // Start by ignoring targets which are unlikely to be called.
+    // These are not counted against the target limit specified by
+    // -wholeprogramdevirt-max-speculative-targets.
+
+    // Disregard unreachable functions since they shouldn't be called.
+    if (mustBeUnreachableFunction(Target))
+      continue;
+
+    // Don't devirtualize this slot if there are more non-unlikely targets than
+    // the specified limit.
+    ConsideredTargets.insert(Target);
+    if (ConsideredTargets.size() >
+        Opts.wholeprogramdevirt_max_speculative_targets)
+      return {};
+
+    // Skip functions that can't be devirtualized.
+    if (!mayDevirtualize(Target))
+      continue;
+
+    // If we have few enough targets to devirtualize this slot, we still want to
+    // exclude the unprofitable targets from the speculated target set.
+
+    const GlobalValueSummary &S = *Target.getSummaryList()[0]->getBaseObject();
+    const FunctionSummary *FS = dyn_cast<FunctionSummary>(&S);
+    assert(FS && "Expected a function summary");
+
+    // We don't want to devirtualize calls which won't be inlined. The overall
+    // inlining decision also depends on the callsite, but we can perform the
+    // checks here which only depend on the callee to exclude some targets
+    // early.
+    if (GlobalValue::isInterposableLinkage(FS->linkage()) ||
+        FS->fflags().NoInline)
+      continue;
+
+    Targets.insert(Target);
+  }
+
+  return Targets;
+}
+
 bool DevirtModule::trySpeculativeDevirt(
     ModuleSummaryIndex *ExportSummary,
     MutableArrayRef<VirtualCallTarget> TargetsForSlot, VTableSlotInfo &SlotInfo,
@@ -1566,19 +1758,22 @@ bool DevirtModule::trySpeculativeDevirt(
   if (!DevirtSpeculatively)
     return false;
 
-  SetVector<GlobalValue *> TargetFns;
-  for (VirtualCallTarget &Target : TargetsForSlot)
-    TargetFns.insert(Target.Fn);
-
-  if (TargetFns.size() > Opts.wholeprogramdevirt_max_speculative_targets)
+  const SetVector<GlobalValue *> TargetFns =
+      getSpeculatedTargets(TargetsForSlot, ExportSummary);
+  if (TargetFns.empty())
     return false;
 
   bool IsExported = false;
-  applySpeculativeDevirt(SlotInfo, TargetFns, IsExported);
+  const auto &DevirtualizedTargets =
+      applySpeculativeDevirt(SlotInfo, TargetFns, IsExported);
 
-  if (RemarksEnabled || AreStatisticsEnabled())
-    for (auto &Target : TargetsForSlot)
-      Target.WasDevirt = true;
+  if (RemarksEnabled || AreStatisticsEnabled()) {
+    for (VirtualCallTarget &Target : TargetsForSlot) {
+      Function *F = cast<Function>(Target.Fn->stripPointerCastsAndAliases());
+      if (DevirtualizedTargets.contains(F))
+        Target.WasDevirt = true;
+    }
+  }
 
   if (!IsExported)
     return false;
@@ -1612,17 +1807,7 @@ bool DevirtIndex::trySpeculativeDevirt(
   if (!DevirtSpeculatively)
     return false;
 
-  SetVector<ValueInfo> TargetFns;
-  SetVector<ValueInfo> AllTargetFns;
-  for (const ValueInfo &Target : TargetsForSlot) {
-    AllTargetFns.insert(Target);
-    if (mayDevirtualize(Target))
-      TargetFns.insert(Target);
-  }
-
-  if (AllTargetFns.size() > MaxSpeculativeTargets)
-    return false;
-
+  const SetVector<ValueInfo> TargetFns = getSpeculatedTargets(TargetsForSlot);
   if (TargetFns.empty())
     return false;
 

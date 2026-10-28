@@ -62,7 +62,7 @@ cont:
   ret i32 %call
 }
 
-declare i32 @_ZN1A1fEv(ptr %this)
+define i32 @_ZN1A1fEv(ptr %this) { ret i32 0 }
 
 declare { ptr, i1 } @llvm.type.checked.load(ptr, i32, metadata)
 declare void @llvm.ubsantrap(i8 immarg)

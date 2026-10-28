@@ -67,8 +67,8 @@ entry:
   ret i32 %5
 }
 
-declare i32 @_ZN1A1fEv(ptr %this)
-declare i32 @_ZN1B1fEv(ptr %this)
+define i32 @_ZN1A1fEv(ptr %this) { ret i32 0 }
+define i32 @_ZN1B1fEv(ptr %this) { ret i32 0 }
 
 !0 = !{i64 16, !"_ZTS1A"}
 !1 = !{i64 0}
