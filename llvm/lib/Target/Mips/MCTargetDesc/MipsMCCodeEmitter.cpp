@@ -75,6 +75,18 @@ static void addFixup(SmallVectorImpl<MCFixup> &Fixups, uint32_t Offset,
   case Mips::fixup_MICROMIPS_PC19_S2:
   case Mips::fixup_MICROMIPS_PC18_S3:
   case Mips::fixup_MICROMIPS_PC21_S1:
+  case Mips::fixup_NANOMIPS_PC25_S1:
+  case Mips::fixup_NANOMIPS_PC21_S1:
+  case Mips::fixup_NANOMIPS_PC14_S1:
+  case Mips::fixup_NANOMIPS_PC11_S1:
+  case Mips::fixup_NANOMIPS_PC10_S1:
+  case Mips::fixup_NANOMIPS_PC7_S1:
+  case Mips::fixup_NANOMIPS_PC4_S1:
+  case Mips::fixup_NANOMIPS_PC_HI20:
+  case Mips::fixup_NANOMIPS_PC_I32:
+  case Mips::fixup_NANOMIPS_GOTPC_I32:
+  case Mips::fixup_NANOMIPS_GOTPC_HI20:
+  case Mips::fixup_NANOMIPS_TLS_GOTTPREL_PC_I32:
     PCRel = true;
   }
   Fixups.push_back(MCFixup::create(Offset, Value, Kind, PCRel));

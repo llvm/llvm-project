@@ -188,6 +188,52 @@ static unsigned adjustFixupValue(const MCFixup &Fixup,
       return 0;
     }
     break;
+  case Mips::fixup_NANOMIPS_PC25_S1:
+  case Mips::fixup_NANOMIPS_PC21_S1:
+  case Mips::fixup_NANOMIPS_PC14_S1:
+  case Mips::fixup_NANOMIPS_PC11_S1:
+  case Mips::fixup_NANOMIPS_PC10_S1:
+  case Mips::fixup_NANOMIPS_PC7_S1:
+    // Forcing a signed division because Value can be negative.
+    Value = (int64_t)Value / 2;
+    // Check that Value fits in the fixup's signed field.
+    if (!isIntN(KindInfo.TargetSize, Value)) {
+      Ctx.reportError(Fixup.getLoc(), "out of range PC" +
+                                          Twine(unsigned(KindInfo.TargetSize)) +
+                                          " fixup");
+      return 0;
+    }
+    break;
+  case Mips::fixup_NANOMIPS_PC4_S1:
+    // Needs to be encoded as non-zero, per the ISA.
+    // Force a value of 0xf (all-ones), if necessary.
+    if (Value == 0)
+      Value = 0xf;
+    else
+      Value = Value / 2;
+    if (!isUInt<4>(Value)) {
+      Ctx.reportError(Fixup.getLoc(), "out of range PC4 fixup");
+      return 0;
+    }
+    break;
+  case Mips::fixup_NANOMIPS_HI20:
+  case Mips::fixup_NANOMIPS_GPREL_HI20:
+  case Mips::fixup_NANOMIPS_PC_HI20:
+  case Mips::fixup_NANOMIPS_GOTPC_HI20:
+    // nanoMIPS uses a 20-bit high part to construct 32-bit values. The LUI and
+    // ALUIPC field is split: imm[8:0] goes to bits 20:12, imm[18:9] to bits
+    // 11:2 and imm[19] to bit 0, so the HI20 info entry covers bits 20:0.
+    // Bit 1, which selects LUI or ALUIPC, stays clear.
+    Value = (Value >> 12) & 0xfffff;
+    Value =
+        ((Value & 0x1ff) << 12) | (((Value >> 9) & 0x3ff) << 2) | (Value >> 19);
+    break;
+  case Mips::fixup_NANOMIPS_LO12:
+  case Mips::fixup_NANOMIPS_GPREL_LO12:
+  case Mips::fixup_NANOMIPS_GOT_LO12:
+    // 12-bit low part of a 32-bit value.
+    Value = Value & 0xfff;
+    break;
   }
 
   return Value;
@@ -199,12 +245,15 @@ MipsAsmBackend::createObjectTargetWriter() const {
 }
 
 // Little-endian fixup data byte ordering:
-//   mips32r2:   a | b | x | x
-//   microMIPS:  x | x | a | b
+//   mips32r2:            a | b | x | x
+//   microMIPS/nanoMIPS:  x | x | a | b
 
 static bool needsMMLEByteOrder(unsigned Kind) {
   return Kind != Mips::fixup_MICROMIPS_PC10_S1 &&
          Kind >= Mips::fixup_MICROMIPS_26_S1 &&
+         Kind != Mips::fixup_NANOMIPS_PC4_S1 &&
+         Kind != Mips::fixup_NANOMIPS_PC7_S1 &&
+         Kind != Mips::fixup_NANOMIPS_PC10_S1 &&
          Kind < Mips::LastTargetFixupKind;
 }
 
@@ -250,6 +299,21 @@ static bool shouldForceRelocation(const MCFixup &Fixup) {
   case Mips::fixup_MICROMIPS_TLS_LDM:
   case Mips::fixup_MICROMIPS_TLS_TPREL_HI16:
   case Mips::fixup_MICROMIPS_TLS_TPREL_LO16:
+  // FIXME: All nanoMIPS PC-relative relocations are currently forced.
+  // This should eventually be conditional on link-time relaxation mode, but we
+  // don't yet support toggling link-time relaxation to off.
+  case Mips::fixup_NANOMIPS_PC_I32:
+  case Mips::fixup_NANOMIPS_PC25_S1:
+  case Mips::fixup_NANOMIPS_PC21_S1:
+  case Mips::fixup_NANOMIPS_PC14_S1:
+  case Mips::fixup_NANOMIPS_PC11_S1:
+  case Mips::fixup_NANOMIPS_PC10_S1:
+  case Mips::fixup_NANOMIPS_PC7_S1:
+  case Mips::fixup_NANOMIPS_PC4_S1:
+  case Mips::fixup_NANOMIPS_PC_HI20:
+  case Mips::fixup_NANOMIPS_GOTPC_I32:
+  case Mips::fixup_NANOMIPS_GOTPC_HI20:
+  case Mips::fixup_NANOMIPS_TLS_GOTTPREL_PC_I32:
     return true;
   }
 }
@@ -259,6 +323,24 @@ MipsAsmBackend::MipsAsmBackend(const Target &T, const MCRegisterInfo &MRI,
     : MCAsmBackend(TT.isLittleEndian() ? llvm::endianness::little
                                        : llvm::endianness::big),
       TheTriple(TT), IsN32(N32) {
+  // nanoMIPS has its own relocation types. The names of the other Mips
+  // relocations are not accepted there, and vice versa.
+  if (TT.isNanoMips()) {
+    constexpr EnumStringDef<uint16_t> NanoMipsRelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/NanoMips.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_NANOMIPS_NONE},
+        {{"BFD_RELOC_16"}, ELF::R_NANOMIPS_UNSIGNED_16},
+        {{"BFD_RELOC_32"}, ELF::R_NANOMIPS_32},
+        {{"BFD_RELOC_64"}, ELF::R_NANOMIPS_64},
+    };
+    static constexpr auto NanoMipsRelocKinds =
+        BUILD_ENUM_STRINGS(NanoMipsRelocKindDefs);
+    TargetRelocKinds = NanoMipsRelocKinds;
+    return;
+  }
+
   constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
 #define ELF_RELOC(X, Y) {{#X}, Y},
 #include "llvm/BinaryFormat/ELFRelocs/Mips.def"
@@ -419,6 +501,9 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     case FK_Data_2:
     case Mips::fixup_Mips_16:
     case Mips::fixup_MICROMIPS_PC10_S1:
+    case Mips::fixup_NANOMIPS_PC4_S1:
+    case Mips::fixup_NANOMIPS_PC7_S1:
+    case Mips::fixup_NANOMIPS_PC10_S1:
       FullSize = 2;
       break;
     case FK_Data_8:
@@ -537,6 +622,80 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MICROMIPS_TLS_TPREL_LO16",  0,     16,   0 },
     { "fixup_Mips_SUB",                  0,     64,   0 },
     { "fixup_MICROMIPS_SUB",             0,     64,   0 },
+    { "fixup_NANOMIPS_NONE",         0,     32,   0 },
+    { "fixup_NANOMIPS_32",           0,     32,   0 },
+    { "fixup_NANOMIPS_64",           0,     64,   0 },
+    { "fixup_NANOMIPS_NEG",          0,     32,   0 },
+    { "fixup_NANOMIPS_ASHIFTR_1",    0,     32,   0 },
+    { "fixup_NANOMIPS_UNSIGNED_8",   0,      8,   0 },
+    { "fixup_NANOMIPS_SIGNED_8",     0,      8,   0 },
+    { "fixup_NANOMIPS_UNSIGNED_16",  0,     16,   0 },
+    { "fixup_NANOMIPS_SIGNED_16",    0,     16,   0 },
+    { "fixup_NANOMIPS_RELATIVE",     0,     32,   0 },
+    { "fixup_NANOMIPS_GLOBAL",       0,     32,   0 },
+    { "fixup_NANOMIPS_JUMP_SLOT",    0,     32,   0 },
+    { "fixup_NANOMIPS_IRELATIVE",    0,     32,   0 },
+    { "fixup_NANOMIPS_PC25_S1",      0,     25,   0 },
+    { "fixup_NANOMIPS_PC21_S1",      0,     21,   0 },
+    { "fixup_NANOMIPS_PC14_S1",      0,     14,   0 },
+    { "fixup_NANOMIPS_PC11_S1",      0,     11,   0 },
+    { "fixup_NANOMIPS_PC10_S1",      0,     10,   0 },
+    { "fixup_NANOMIPS_PC7_S1",       0,      7,   0 },
+    { "fixup_NANOMIPS_PC4_S1",       0,      4,   0 },
+    { "fixup_NANOMIPS_GPREL19_S2",   0,     19,   0 },
+    { "fixup_NANOMIPS_GPREL18_S3",   0,     18,   0 },
+    { "fixup_NANOMIPS_GPREL18",      0,     18,   0 },
+    { "fixup_NANOMIPS_GPREL17_S1",   0,     17,   0 },
+    { "fixup_NANOMIPS_GPREL16_S2",   0,     16,   0 },
+    { "fixup_NANOMIPS_GPREL7_S2",    0,      7,   0 },
+    { "fixup_NANOMIPS_GPREL_HI20",   0,     20,   0 },
+    { "fixup_NANOMIPS_PC_HI20",      0,     20,   0 },
+    { "fixup_NANOMIPS_HI20",         0,     21,   0 },
+    { "fixup_NANOMIPS_LO12",         0,     12,   0 },
+    { "fixup_NANOMIPS_GPREL_I32",    0,     32,   0 },
+    { "fixup_NANOMIPS_PC_I32",       0,     32,   0 },
+    { "fixup_NANOMIPS_I32",          0,     32,   0 },
+    { "fixup_NANOMIPS_GOT_DISP",     0,     32,   0 },
+    { "fixup_NANOMIPS_GOTPC_I32",    0,     32,   0 },
+    { "fixup_NANOMIPS_GOTPC_HI20",   0,     32,   0 },
+    { "fixup_NANOMIPS_GOT_LO12",     0,     32,   0 },
+    { "fixup_NANOMIPS_GOT_CALL",     0,     32,   0 },
+    { "fixup_NANOMIPS_GOT_PAGE",     0,     32,   0 },
+    { "fixup_NANOMIPS_GOT_OFST",     0,     32,   0 },
+    { "fixup_NANOMIPS_LO4_S2",       0,      4,   0 },
+    { "fixup_NANOMIPS_RESERVED1",    0,     32,   0 },
+    { "fixup_NANOMIPS_GPREL_LO12",   0,     12,   0 },
+    { "fixup_NANOMIPS_SCN_DISP",     0,     32,   0 },
+    { "fixup_NANOMIPS_COPY",         0,     32,   0 },
+    { "fixup_NANOMIPS_ALIGN",        0,      0,   0 },
+    { "fixup_NANOMIPS_FILL",         0,      0,   0 },
+    { "fixup_NANOMIPS_MAX",          0,      0,   0 },
+    { "fixup_NANOMIPS_INSN32",       0,      0,   0 },
+    { "fixup_NANOMIPS_FIXED",        0,      0,   0 },
+    { "fixup_NANOMIPS_NORELAX",      0,      0,   0 },
+    { "fixup_NANOMIPS_RELAX",        0,      0,   0 },
+    { "fixup_NANOMIPS_SAVERESTORE",  0,      0,   0 },
+    { "fixup_NANOMIPS_INSN16",       0,      0,   0 },
+    { "fixup_NANOMIPS_JALR32",       0,     32,   0 },
+    { "fixup_NANOMIPS_JALR16",       0,     32,   0 },
+    { "fixup_NANOMIPS_JUMPTABLE_LOAD", 0,   32,   0 },
+    { "fixup_NANOMIPS_FRAME_REG",    0,     32,   0 },
+    { "fixup_NANOMIPS_NOTRAMP",      0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_DTPMOD",   0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_DTPREL",   0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_TPREL",    0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_GD",       0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_GD_I32",   0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_LD",       0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_LD_I32",   0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_DTPREL12", 0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_DTPREL16", 0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_DTPREL_I32", 0,   32,   0 },
+    { "fixup_NANOMIPS_TLS_GOTTPREL", 0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_GOTTPREL_PC_I32", 0, 32, 0 },
+    { "fixup_NANOMIPS_TLS_TPREL12",  0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_TPREL16",  0,     32,   0 },
+    { "fixup_NANOMIPS_TLS_TPREL_I32", 0,    32,   0 },
       // clang-format on
   };
   static_assert(std::size(LittleEndianInfos) == Mips::NumTargetFixupKinds,
@@ -623,7 +782,8 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_MICROMIPS_SUB",              0,     64,   0 },
       // clang-format on
   };
-  static_assert(std::size(BigEndianInfos) == Mips::NumTargetFixupKinds,
+  static_assert(std::size(BigEndianInfos) ==
+                    Mips::FirstNanoMipsFixupKind - FirstTargetFixupKind,
                 "Not all MIPS big endian fixup kinds added!");
 
   if (mc::isRelocation(Kind))
