@@ -2035,8 +2035,9 @@ llvm::Value *AtomicInfo::EmitAtomicLoadRaw(llvm::AtomicOrdering AO,
 /// we produce is an r-value of the atomic *value* type.
 RValue CodeGenFunction::EmitAtomicLoad(LValue src, SourceLocation loc,
                                        llvm::AtomicOrdering AO, bool IsVolatile,
-                                       AggValueSlot resultSlot) {
-  AtomicInfo Atomics(*this, src);
+                                       AggValueSlot resultSlot,
+                                       llvm::SyncScope::ID SSID) {
+  AtomicInfo Atomics(*this, src, SSID);
   return Atomics.EmitAtomicLoad(resultSlot, loc, /*AsValue=*/true, AO,
                                 IsVolatile);
 }
@@ -2501,14 +2502,14 @@ void CodeGenFunction::EmitAtomicStore(RValue rvalue, LValue lvalue,
 /// storage for any padding that was necessary.
 void CodeGenFunction::EmitAtomicStore(RValue rvalue, LValue dest,
                                       llvm::AtomicOrdering AO, bool IsVolatile,
-                                      bool isInit) {
+                                      bool isInit, llvm::SyncScope::ID SSID) {
   // If this is an aggregate r-value, it should agree in type except
   // maybe for address-space qualification.
   assert(!rvalue.isAggregate() ||
          rvalue.getAggregateAddress().getElementType() ==
              dest.getAddress().getElementType());
 
-  AtomicInfo atomics(*this, dest);
+  AtomicInfo atomics(*this, dest, SSID);
   LValue LVal = atomics.getAtomicLValue();
 
   // If this is an initialization, just put the value there normally.
@@ -2556,7 +2557,7 @@ void CodeGenFunction::EmitAtomicStore(RValue rvalue, LValue dest,
       AO = llvm::AtomicOrdering::Release;
     // Initializations don't need to be atomic.
     if (!isInit) {
-      store->setAtomic(AO);
+      store->setAtomic(AO, SSID);
       getTargetHooks().setTargetAtomicMetadata(*this, *store);
     }
 
@@ -2622,8 +2623,9 @@ llvm::FenceInst *CodeGenFunction::emitAtomicFence(llvm::AtomicOrdering Order,
 
 void CodeGenFunction::EmitAtomicUpdate(
     LValue LVal, llvm::AtomicOrdering AO,
-    const llvm::function_ref<RValue(RValue)> &UpdateOp, bool IsVolatile) {
-  AtomicInfo Atomics(*this, LVal);
+    const llvm::function_ref<RValue(RValue)> &UpdateOp, bool IsVolatile,
+    llvm::SyncScope::ID SSID) {
+  AtomicInfo Atomics(*this, LVal, SSID);
   Atomics.EmitAtomicUpdate(AO, UpdateOp, IsVolatile);
 }
 

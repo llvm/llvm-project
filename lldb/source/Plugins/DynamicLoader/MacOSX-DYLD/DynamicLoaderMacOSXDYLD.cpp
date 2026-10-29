@@ -50,6 +50,48 @@ using namespace lldb_private;
 
 LLDB_PLUGIN_DEFINE(DynamicLoaderMacOSXDYLD)
 
+namespace {
+/// Process::GetImageInfoAddress() returns either the address of dyld's
+/// mach_header or of the dyld_all_image_infos struct, depending on the
+/// debugserver. Both are distinguished by their first four bytes: a Mach-O
+/// magic number, or the dyld_all_image_infos version field.
+struct ImageInfoAddressContents {
+  enum Kind { Unknown, MachOHeader, AllImageInfos };
+  Kind kind = Unknown;
+  /// Only meaningful when kind is AllImageInfos.
+  uint32_t all_image_infos_version = 0;
+};
+} // namespace
+
+static ImageInfoAddressContents ReadImageInfoAddressContents(Process &process,
+                                                             addr_t addr) {
+  ImageInfoAddressContents contents;
+  if (addr == LLDB_INVALID_ADDRESS)
+    return contents;
+
+  uint8_t buf[4];
+  Status error;
+  if (process.ReadMemory(addr, buf, sizeof(buf), error) != sizeof(buf))
+    return contents;
+
+  DataExtractor data(buf, sizeof(buf), process.GetByteOrder(), 4);
+  lldb::offset_t offset = 0;
+  uint32_t magic_or_version = data.GetU32(&offset);
+  switch (magic_or_version) {
+  case llvm::MachO::MH_MAGIC:
+  case llvm::MachO::MH_MAGIC_64:
+  case llvm::MachO::MH_CIGAM:
+  case llvm::MachO::MH_CIGAM_64:
+    contents.kind = ImageInfoAddressContents::MachOHeader;
+    break;
+  default:
+    contents.kind = ImageInfoAddressContents::AllImageInfos;
+    contents.all_image_infos_version = magic_or_version;
+    break;
+  }
+  return contents;
+}
+
 // Create an instance of this class. This function is filled into the plugin
 // info class that gets handed out by the plugin factory and allows the lldb to
 // instantiate an instance of this class.
@@ -190,26 +232,11 @@ void DynamicLoaderMacOSXDYLD::DoInitialImageFetch() {
     // or it might point to the dyld_all_image_infos struct
     const addr_t shlib_addr = m_process->GetImageInfoAddress();
     if (shlib_addr != LLDB_INVALID_ADDRESS) {
-      ByteOrder byte_order =
-          m_process->GetTarget().GetArchitecture().GetByteOrder();
-      uint8_t buf[4];
-      DataExtractor data(buf, sizeof(buf), byte_order, 4);
-      Status error;
-      if (m_process->ReadMemory(shlib_addr, buf, 4, error) == 4) {
-        lldb::offset_t offset = 0;
-        uint32_t magic = data.GetU32(&offset);
-        switch (magic) {
-        case llvm::MachO::MH_MAGIC:
-        case llvm::MachO::MH_MAGIC_64:
-        case llvm::MachO::MH_CIGAM:
-        case llvm::MachO::MH_CIGAM_64:
-          m_process_image_addr_is_all_images_infos = false;
-          ReadDYLDInfoFromMemoryAndSetNotificationCallback(shlib_addr);
-          return;
-
-        default:
-          break;
-        }
+      if (ReadImageInfoAddressContents(*m_process, shlib_addr).kind ==
+          ImageInfoAddressContents::MachOHeader) {
+        m_process_image_addr_is_all_images_infos = false;
+        ReadDYLDInfoFromMemoryAndSetNotificationCallback(shlib_addr);
+        return;
       }
       // Maybe it points to the all image infos?
       m_dyld_all_image_infos_addr = shlib_addr;
@@ -297,8 +324,8 @@ bool DynamicLoaderMacOSXDYLD::ReadDYLDInfoFromMemoryAndSetNotificationCallback(
 
       // If we didn't have an executable before, but now we do, then the dyld
       // module shared pointer might be unique and we may need to add it again
-      // (since Target::SetExecutableModule() will clear the images). So append
-      // the dyld module back to the list if it is
+      // (since Target::RebuildModuleListWithExecutable() will clear the
+      // images). So append the dyld module back to the list if it is
       /// unique!
       if (dyld_module_sp) {
         target.GetImages().AppendIfNeeded(dyld_module_sp);
@@ -978,8 +1005,8 @@ void DynamicLoaderMacOSXDYLD::UpdateImageInfosHeaderAndLoadCommands(
         // re-add it back to make sure it is always in the list.
         ModuleSP dyld_module_sp(GetDYLDModule());
 
-        m_process->GetTarget().SetExecutableModule(exe_module_sp,
-                                                   eLoadDependentsNo);
+        m_process->GetTarget().RebuildModuleListWithExecutable(
+            exe_module_sp, eLoadDependentsNo);
 
         if (dyld_module_sp) {
           if (target.GetImages().AppendIfNeeded(dyld_module_sp)) {
@@ -1090,15 +1117,11 @@ bool DynamicLoaderMacOSXDYLD::GetSharedCacheInformation(
     // (all_image_infos) or a Mach-O file magic constant. Version 13 and higher
     // of dyld_all_image_infos is required to get the sharedCacheUUID field.
 
-    Status err;
-    uint32_t version_or_magic =
-        m_process->ReadUnsignedIntegerFromMemory(all_image_infos, 4, -1, err);
-    if (version_or_magic != static_cast<uint32_t>(-1) &&
-        version_or_magic != llvm::MachO::MH_MAGIC &&
-        version_or_magic != llvm::MachO::MH_CIGAM &&
-        version_or_magic != llvm::MachO::MH_MAGIC_64 &&
-        version_or_magic != llvm::MachO::MH_CIGAM_64 &&
-        version_or_magic >= 13) {
+    ImageInfoAddressContents contents =
+        ReadImageInfoAddressContents(*m_process, all_image_infos);
+    if (contents.kind == ImageInfoAddressContents::AllImageInfos &&
+        contents.all_image_infos_version >= 13) {
+      Status err;
       addr_t sharedCacheUUID_address = LLDB_INVALID_ADDRESS;
       int wordsize = m_process->GetAddressByteSize();
       if (wordsize == 8) {
@@ -1119,7 +1142,7 @@ bool DynamicLoaderMacOSXDYLD::GetSharedCacheInformation(
           }
         }
 
-        if (version_or_magic >= 15) {
+        if (contents.all_image_infos_version >= 15) {
           // The sharedCacheBaseAddress field is the next one in the
           // dyld_all_image_infos struct.
           addr_t sharedCacheBaseAddr_address = sharedCacheUUID_address + 16;
@@ -1143,6 +1166,14 @@ bool DynamicLoaderMacOSXDYLD::GetSharedCacheInformation(
     }
   }
   return false;
+}
+
+bool DynamicLoaderMacOSXDYLD::SharedCacheInUse() {
+  // dyld_all_image_infos version 13 added the sharedCacheUUID field.
+  ImageInfoAddressContents contents = ReadImageInfoAddressContents(
+      *m_process, m_process->GetImageInfoAddress());
+  return contents.kind == ImageInfoAddressContents::AllImageInfos &&
+         contents.all_image_infos_version >= 13;
 }
 
 bool DynamicLoaderMacOSXDYLD::IsFullyInitialized() {

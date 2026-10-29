@@ -93,6 +93,32 @@ bool OpenMPClauseEmitter::emitProcBind(
   return false;
 }
 
+bool OpenMPClauseEmitter::emitNumThreads(
+    mlir::omp::NumThreadsClauseOps &result) const {
+  for (const OMPClause *clause : clauses) {
+    const auto *ntc = dyn_cast<OMPNumThreadsClause>(clause);
+    if (!ntc)
+      continue;
+
+    for (const Expr *expr : ntc->getNumThreads()) {
+      mlir::Value numThreadsValue = cgf.emitScalarExpr(expr);
+      auto intType = builder.getIntegerType(32);
+      numThreadsValue = builder.createBuiltinIntCast(numThreadsValue, intType);
+      result.numThreadsVars.push_back(numThreadsValue);
+    }
+
+    return true;
+  }
+  return false;
+}
+
+bool OpenMPClauseEmitter::emitNowait(mlir::omp::NowaitClauseOps &result) const {
+  bool hasNoWaitClause = llvm::any_of(clauses, llvm::IsaPred<OMPNowaitClause>);
+  if (hasNoWaitClause)
+    result.nowait = builder.getUnitAttr();
+  return hasNoWaitClause;
+}
+
 bool OpenMPClauseEmitter::emitIf(mlir::omp::IfClauseOps &result,
                                  llvm::omp::Directive directiveName) const {
   for (const OMPClause *clause : clauses) {

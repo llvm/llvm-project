@@ -73,7 +73,7 @@ Contributions to Flang are done using GitHub Pull Requests and follow the
 -   Join [OpenMP in Flang Technical Call](https://bit.ly/39eQW3o)
 -   Time: Biweekly call on Thursdays 7:30 AM Pacific time. Please check the [LLVM Community Calendar](https://calendar.google.com/calendar/u/0/embed?src=calendar@llvm.org) for the next scheduled call.
 -   Meeting minutes are [here](https://docs.google.com/document/d/1yA-MeJf6RYY-ZXpdol0t7YoDoqtwAyBhFLr5thu5pFI).
--   Status tracking [page](https://flang.llvm.org/docs/OpenMPSupport.html).
+-   Status tracking [page](OpenMPSupport.md).
 
 ### OpenMP in LLVM Technical Call
 
@@ -82,10 +82,3 @@ Contributions to Flang are done using GitHub Pull Requests and follow the
 -   Time: Weekly call on every Wednesday 7:00 AM Pacific time.
 -   Meeting minutes are [here](https://docs.google.com/document/d/1Tz8WFN13n7yJ-SCE0Qjqf9LmjGUw0dWO9Ts1ss4YOdg/edit).
 -   Status tracking [page](https://openmp.llvm.org/docs).
-
-### Classic Flang Biweekly Technical Call
-
--   For people working on Classic Flang, the original Flang Fortran 2003/2008 compiler.
--   Join [Classic Flang Biweekly Technical Call](https://teams.microsoft.com/l/meetup-join/19%3ameeting_YjM5YjlmNGEtMjA0MS00MTRlLTg5ZjUtOTM1ZGIxOTU2NWQy%40thread.v2)
--   The call is held every other Wednesday in the same week as the LLVM Flang Technical call (alternate week with the Flang Community Biweekly call).
--   The agenda is available [here](https://docs.google.com/document/d/1-OuiKx4d7O6eLEJDBDKSRnSiUO2rgRR-c2Ga4AkrzOI)

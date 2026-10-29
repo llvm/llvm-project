@@ -28,10 +28,13 @@
 #include "clang/Basic/OpenMPKinds.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/CodeGen/ConstantInitBuilder.h"
+#include "clang/CodeGenUtils/RecordLayoutUtils.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DerivedTypes.h"
@@ -658,7 +661,8 @@ static void emitInitWithReductionInitializer(CodeGenFunction &CGF,
 /// \param DestAddr Address of the array.
 /// \param Type Type of array.
 /// \param Init Initial expression of array.
-/// \param SrcAddr Address of the original array.
+/// \param SrcAddr Address of the original array, required only if the declare
+/// reduction has an initializer.
 static void EmitOMPAggregateInit(CodeGenFunction &CGF, Address DestAddr,
                                  QualType Type, bool EmitDeclareReductionInit,
                                  const Expr *Init,
@@ -667,14 +671,19 @@ static void EmitOMPAggregateInit(CodeGenFunction &CGF, Address DestAddr,
   // Perform element-by-element initialization.
   QualType ElementTy;
 
+  // Only the initializer of a declare reduction reads the original item.
+  bool UseSrc = DRD && DRD->getInitializer();
+  assert((!UseSrc || SrcAddr.isValid()) &&
+         "Declare reduction initializer requires the original item address.");
+
   // Drill down to the base element type on both arrays.
   const ArrayType *ArrayTy = Type->getAsArrayTypeUnsafe();
   llvm::Value *NumElements = CGF.emitArrayLength(ArrayTy, ElementTy, DestAddr);
-  if (DRD)
+  if (UseSrc)
     SrcAddr = SrcAddr.withElementType(DestAddr.getElementType());
 
   llvm::Value *SrcBegin = nullptr;
-  if (DRD)
+  if (UseSrc)
     SrcBegin = SrcAddr.emitRawPointer(CGF);
   llvm::Value *DestBegin = DestAddr.emitRawPointer(CGF);
   // Cast from pointer to array type to pointer to single element.
@@ -695,7 +704,7 @@ static void EmitOMPAggregateInit(CodeGenFunction &CGF, Address DestAddr,
 
   llvm::PHINode *SrcElementPHI = nullptr;
   Address SrcElementCurrent = Address::invalid();
-  if (DRD) {
+  if (UseSrc) {
     SrcElementPHI = CGF.Builder.CreatePHI(SrcBegin->getType(), 2,
                                           "omp.arraycpy.srcElementPast");
     SrcElementPHI->addIncoming(SrcBegin, EntryBB);
@@ -721,7 +730,7 @@ static void EmitOMPAggregateInit(CodeGenFunction &CGF, Address DestAddr,
                            /*IsInitializer=*/false);
   }
 
-  if (DRD) {
+  if (UseSrc) {
     // Shift the address forward by one element.
     llvm::Value *SrcElementNext = CGF.Builder.CreateConstGEP1_32(
         SrcAddr.getElementType(), SrcElementPHI, /*Idx0=*/1,
@@ -1198,7 +1207,7 @@ struct PushAndPopStackRAII {
     // The FiniCB will still be needed but at the point where the
     // OpenMPIRBuilder is asked to construct a parallel (or similar) construct.
     auto FiniCB = [&CGF](llvm::OpenMPIRBuilder::InsertPointTy IP) {
-      assert(IP.getBlock()->end() == IP.getPoint() &&
+      assert(IP == IP.getNodeParent()->end() &&
              "Clang CG should cause non-terminated block!");
       CGBuilderTy::InsertPointGuard IPG(CGF.Builder);
       CGF.Builder.restoreIP(IP);
@@ -1331,7 +1340,11 @@ llvm::Function *CGOpenMPRuntime::emitTaskOutlinedFunction(
     HasCancel = TD->hasCancel();
   else if (const auto *TD = dyn_cast<OMPMasterTaskLoopDirective>(&D))
     HasCancel = TD->hasCancel();
+  else if (const auto *TD = dyn_cast<OMPMaskedTaskLoopDirective>(&D))
+    HasCancel = TD->hasCancel();
   else if (const auto *TD = dyn_cast<OMPParallelMasterTaskLoopDirective>(&D))
+    HasCancel = TD->hasCancel();
+  else if (const auto *TD = dyn_cast<OMPParallelMaskedTaskLoopDirective>(&D))
     HasCancel = TD->hasCancel();
 
   CodeGenFunction CGF(CGM, true);
@@ -1854,7 +1867,7 @@ void CGOpenMPRuntime::emitAndRegisterVTable(CodeGenModule &CGM,
                                             const VarDecl *VD) {
   // Register C++ VTable to OpenMP Offload Entry if it's a new
   // CXXRecordDecl.
-  if (CXXRecord && CXXRecord->isDynamicClass() &&
+  if (CXXRecord && CXXRecord->hasDefinition() && CXXRecord->isDynamicClass() &&
       !CGM.getOpenMPRuntime().VTableDeclMap.contains(CXXRecord)) {
     auto Res = CGM.getOpenMPRuntime().VTableDeclMap.try_emplace(CXXRecord, VD);
     if (Res.second) {
@@ -1998,6 +2011,25 @@ void CGOpenMPRuntime::emitParallelCall(
     OpenMPSeverityClauseKind Severity, const Expr *Message) {
   if (!CGF.HaveInsertPoint())
     return;
+
+  // The caller waits for the parallel region to finish, so its captured stack
+  // variables remain alive until the region completes. Global variables also
+  // remain alive. Record this lifetime guarantee on the outlined function's
+  // parameters, even if other code has access to the same storage.
+  // The storage may still be modified or accessed through other pointers.
+  // For a captured pointer variable, this guarantees the lifetime of the
+  // variable itself, not the object it points to.
+  if (!CGM.getLangOpts().OpenMPIsTargetDevice) {
+    assert(OutlinedFn->arg_size() == CapturedVars.size() + 2 &&
+           "Expected tid and bound tid before the captured arguments");
+    for (auto [I, Captured] : llvm::enumerate(CapturedVars)) {
+      if (Captured->getType()->isPointerTy() &&
+          llvm::isa<llvm::AllocaInst, llvm::GlobalVariable>(
+              llvm::getUnderlyingObject(Captured)))
+        OutlinedFn->addParamAttr(I + 2, llvm::Attribute::NoFreeObj);
+    }
+  }
+
   llvm::Value *RTLoc = emitUpdateLocation(CGF, Loc);
   auto &M = CGM.getModule();
   auto &&ThenGen = [&M, OutlinedFn, CapturedVars, RTLoc,
@@ -2921,15 +2953,43 @@ void CGOpenMPRuntime::emitProcBindClause(CodeGenFunction &CGF,
 
 void CGOpenMPRuntime::emitFlush(CodeGenFunction &CGF, ArrayRef<const Expr *>,
                                 SourceLocation Loc, llvm::AtomicOrdering AO) {
-  if (CGF.CGM.getLangOpts().OpenMPIRBuilder) {
-    OMPBuilder.createFlush(CGF.Builder);
-  } else {
-    if (!CGF.HaveInsertPoint())
-      return;
+  // The OpenMPIRBuilder emits a fence on a GPU, so GPUs always use it.
+  if (CGF.CGM.getLangOpts().OpenMPIRBuilder || isGPU()) {
+    OMPBuilder.createFlush(CGF.Builder, AO);
+    return;
+  }
+  if (!CGF.HaveInsertPoint())
+    return;
+  // This is the host lowering of OpenMPIRBuilder::emitFlush, but with the
+  // source location from emitUpdateLocation, as for clang's other host
+  // runtime calls.
+  // A flush with a list is a strong flush, which is treated as seq_cst.
+  switch (AO) {
+  case llvm::AtomicOrdering::NotAtomic:
+  case llvm::AtomicOrdering::SequentiallyConsistent: {
     // Build call void __kmpc_flush(ident_t *loc)
     CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
                             CGM.getModule(), OMPRTL___kmpc_flush),
                         emitUpdateLocation(CGF, Loc));
+    break;
+  }
+  case llvm::AtomicOrdering::Acquire:
+  case llvm::AtomicOrdering::Release:
+  case llvm::AtomicOrdering::AcquireRelease: {
+    // Build call void __kmpc_flush_explicit(ident_t *loc, kmp_int32 order,
+    // kmp_int32 scope), where order is an __ATOMIC_* value and scope is the
+    // __MEMORY_SCOPE_* value for device scope.
+    llvm::Value *Args[] = {
+        emitUpdateLocation(CGF, Loc),
+        CGF.Builder.getInt32(static_cast<unsigned>(llvm::toCABI(AO))),
+        CGF.Builder.getInt32(static_cast<unsigned>(llvm::AtomicScope::Device))};
+    CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
+                            CGM.getModule(), OMPRTL___kmpc_flush_explicit),
+                        Args);
+    break;
+  }
+  default:
+    llvm_unreachable("Unexpected atomic ordering");
   }
 }
 
@@ -3902,9 +3962,17 @@ getPointerAndSize(CodeGenFunction &CGF, const Expr *E) {
                  dyn_cast<ArraySectionExpr>(E->IgnoreParenImpCasts())) {
     LValue UpAddrLVal = CGF.EmitArraySectionExpr(ASE, /*IsLowerBound=*/false);
     Address UpAddrAddress = UpAddrLVal.getAddress();
-    llvm::Value *UpAddr = CGF.Builder.CreateConstGEP1_32(
-        UpAddrAddress.getElementType(), UpAddrAddress.emitRawPointer(CGF),
-        /*Idx0=*/1);
+    llvm::Value *UpAddr;
+    // The address holds the innermost element of a variable length array
+    // element; step over the whole element, whose size is a run time value.
+    if (UpAddrLVal.getType()->isVariableArrayType())
+      UpAddr =
+          CGF.Builder.CreateGEP(CGF.Int8Ty, UpAddrAddress.emitRawPointer(CGF),
+                                CGF.getTypeSize(UpAddrLVal.getType()));
+    else
+      UpAddr = CGF.Builder.CreateConstGEP1_32(UpAddrAddress.getElementType(),
+                                              UpAddrAddress.emitRawPointer(CGF),
+                                              /*Idx0=*/1);
     SizeVal = CGF.Builder.CreatePtrDiff(UpAddr, Addr, "", /*IsNUW=*/true);
   } else {
     SizeVal = CGF.getTypeSize(Ty);
@@ -4007,7 +4075,7 @@ CGOpenMPRuntime::emitTaskInit(CodeGenFunction &CGF, SourceLocation Loc,
       C.getCanonicalTagType(KmpTaskTWithPrivatesQTyRD);
   QualType KmpTaskTWithPrivatesPtrQTy =
       C.getPointerType(KmpTaskTWithPrivatesQTy);
-  llvm::Type *KmpTaskTWithPrivatesPtrTy = CGF.Builder.getPtrTy(0);
+  llvm::Type *KmpTaskTWithPrivatesPtrTy = CGF.DefaultPtrTy;
   llvm::Value *KmpTaskTWithPrivatesTySize =
       CGF.getTypeSize(KmpTaskTWithPrivatesQTy);
   QualType SharedsPtrTy = C.getPointerType(SharedsTy);
@@ -6460,6 +6528,20 @@ void CGOpenMPRuntime::emitHostKernelEnvironment(const OMPExecutableDirective &D,
   OMPBuilder.emitKernelEnvironment(CGF.Builder, Attrs);
 }
 
+StringRef
+CGOpenMPRuntime::getTargetRegionParentName(const FunctionDecl *FD) const {
+  // Regions in a closure are named after its enclosing non-closure function
+  // (CodeGenFunction::CurFuncDecl), if there is one.
+  if (const auto *Parent =
+          dyn_cast_or_null<FunctionDecl>(FD->getNonClosureContext()))
+    FD = Parent;
+  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD))
+    return CGM.getMangledName(GlobalDecl(Ctor, Ctor_Complete));
+  if (const auto *Dtor = dyn_cast<CXXDestructorDecl>(FD))
+    return CGM.getMangledName(GlobalDecl(Dtor, Dtor_Complete));
+  return CGM.getMangledName(GlobalDecl(FD));
+}
+
 void CGOpenMPRuntime::emitTargetOutlinedFunction(
     const OMPExecutableDirective &D, StringRef ParentName,
     llvm::Function *&OutlinedFn, llvm::Constant *&OutlinedFnID,
@@ -6726,6 +6808,7 @@ const Expr *CGOpenMPRuntime::getNumTeamsExprForTargetDirective(
   case OMPD_target_parallel_for_simd:
   case OMPD_target_parallel_loop:
   case OMPD_target_simd:
+  case OMPD_target_loop:
     MinTeamsVal = MaxTeamsVal = 1;
     return nullptr;
   case OMPD_parallel:
@@ -7112,6 +7195,7 @@ const Expr *CGOpenMPRuntime::getNumThreadsExprForTargetDirective(
   }
   case OMPD_target_teams_distribute_simd:
   case OMPD_target_simd:
+  case OMPD_target_loop:
     return ReturnSequential();
   default:
     break;
@@ -8408,8 +8492,24 @@ private:
           dyn_cast<OMPArrayShapingExpr>(I->getAssociatedExpression());
       const auto *UO = dyn_cast<UnaryOperator>(I->getAssociatedExpression());
       const auto *BO = dyn_cast<BinaryOperator>(I->getAssociatedExpression());
+      // A non-contiguous section of a shaped array is based on the shaped
+      // pointer. The attach pointer provides it, except after pointer
+      // arithmetic (e.g. `([n])(p + 10)`), which the attach pointer skips.
+      if (OAShE && Next != CE && IsNonContiguous) {
+        if (!BP.isValid() ||
+            isa<BinaryOperator>(OAShE->getBase()->IgnoreParenImpCasts()))
+          BP = Address(CGF.EmitScalarExpr(OAShE->getBase()),
+                       CGF.ConvertTypeForMem(
+                           OAShE->getBase()->getType()->getPointeeType()),
+                       CGF.getContext().getTypeAlignInChars(
+                           OAShE->getBase()->getType()));
+        continue;
+      }
+      // An array shaping expression maps the shaped storage only as the whole
+      // list item; as the base of array sections it just reinterprets the
+      // pointer.
       bool IsPointer =
-          OAShE ||
+          (OAShE && Next == CE) ||
           (OASE && ArraySectionExpr::getBaseOriginalType(OASE)
                        .getCanonicalType()
                        ->isAnyPointerType()) ||
@@ -8704,13 +8804,33 @@ private:
     MapValuesArrayTy CurCounts;
     MapValuesArrayTy CurStrides = {llvm::ConstantInt::get(CGF.CGM.Int64Ty, 1)};
     MapValuesArrayTy DimSizes{llvm::ConstantInt::get(CGF.CGM.Int64Ty, 1)};
-    uint64_t ElementTypeSize;
+    llvm::Value *ElementTypeSize = nullptr;
+
+    // The attach pointer or the array shaping expression and everything past
+    // it belong to the base, not to dimensions of the sectioned array.
+    auto ArrayDimsEnd = llvm::find_if(
+        Components,
+        [AttachPtrExpr](
+            const OMPClauseMappableExprCommon::MappableComponent &Component) {
+          const Expr *E = Component.getAssociatedExpression();
+          return (AttachPtrExpr && E == AttachPtrExpr) ||
+                 isa<OMPArrayShapingExpr>(E);
+        });
+    auto ArrayDimComponents =
+        llvm::make_range(Components.begin(), ArrayDimsEnd);
+    // Only array sections and subscripts add a dimension.
+    unsigned NumArrayDims = llvm::count_if(
+        ArrayDimComponents,
+        [](const OMPClauseMappableExprCommon::MappableComponent &Component) {
+          return isa<ArraySectionExpr, ArraySubscriptExpr>(
+              Component.getAssociatedExpression());
+        });
 
     // Collect Size information for each dimension and get the element size as
     // the first Stride. For example, for `int arr[10][10]`, the DimSizes
     // should be [10, 10] and the first stride is 4 btyes.
     for (const OMPClauseMappableExprCommon::MappableComponent &Component :
-         Components) {
+         ArrayDimComponents) {
       const Expr *AssocExpr = Component.getAssociatedExpression();
       const auto *OASE = dyn_cast<ArraySectionExpr>(AssocExpr);
 
@@ -8721,10 +8841,11 @@ private:
       auto *CAT = Context.getAsConstantArrayType(Ty);
       auto *VAT = Context.getAsVariableArrayType(Ty);
 
-      // We need all the dimension size except for the last dimension.
-      assert((VAT || CAT || &Component == &*Components.begin()) &&
-             "Should be either ConstantArray or VariableArray if not the "
-             "first Component");
+      // We need all the dimension size except for the last dimension. A
+      // pointer base (e.g. 'int (*u)[y][z]') is only the outermost dimension,
+      // which needs no size either.
+      assert((VAT || CAT || Ty->isAnyPointerType()) &&
+             "Should be either ConstantArray, VariableArray or a pointer");
 
       // Get element size if CurCounts is empty.
       if (CurCounts.empty()) {
@@ -8757,15 +8878,17 @@ private:
           // level of indirection.
           if (&Component != &*Components.begin())
             ElementType = ElementType->getPointeeOrArrayElementType();
-          ElementTypeSize =
-              Context.getTypeSizeInChars(ElementType).getQuantity();
-          CurCounts.push_back(
-              llvm::ConstantInt::get(CGF.Int64Ty, ElementTypeSize));
+          // The element may be a variable length array (a section of fewer
+          // dimensions than the array), whose size is a run time value.
+          ElementTypeSize = CGF.Builder.CreateIntCast(
+              CGF.getTypeSize(QualType(ElementType, 0)), CGF.Int64Ty,
+              /*isSigned=*/false);
+          CurCounts.push_back(ElementTypeSize);
         }
       }
       // Get dimension value except for the last dimension since we don't need
       // it.
-      if (DimSizes.size() < Components.size() - 1) {
+      if (DimSizes.size() < NumArrayDims) {
         if (CAT)
           DimSizes.push_back(
               llvm::ConstantInt::get(CGF.Int64Ty, CAT->getZExtSize()));
@@ -8779,8 +8902,8 @@ private:
     // Skip the dummy dimension since we have already have its information.
     auto *DI = DimSizes.begin() + 1;
     // Product of dimension.
-    llvm::Value *DimProd =
-        llvm::ConstantInt::get(CGF.CGM.Int64Ty, ElementTypeSize);
+    assert(ElementTypeSize && "Element size of the section is not known");
+    llvm::Value *DimProd = ElementTypeSize;
 
     // Collect info for non-contiguous. Notice that offset, count, and stride
     // are only meaningful for array-section, so we insert a null for anything
@@ -8790,7 +8913,7 @@ private:
     // count, and stride are the same as the number of non-contiguous
     // declaration in target update to/from clause.
     for (const OMPClauseMappableExprCommon::MappableComponent &Component :
-         Components) {
+         ArrayDimComponents) {
       const Expr *AssocExpr = Component.getAssociatedExpression();
 
       if (const auto *AE = dyn_cast<ArraySubscriptExpr>(AssocExpr)) {
@@ -8937,7 +9060,7 @@ private:
       QualType BaseTy = I.getType();
       const auto *Base = BaseTy->getAsCXXRecordDecl();
       // Ignore empty bases.
-      if (isEmptyRecordForLayout(CGF.getContext(), BaseTy) ||
+      if (CodeGenUtils::isEmptyRecordForLayout(CGF.getContext(), BaseTy) ||
           CGF.getContext()
               .getASTRecordLayout(Base)
               .getNonVirtualSize()
@@ -8951,7 +9074,7 @@ private:
     for (const auto &I : RD->vbases()) {
       QualType BaseTy = I.getType();
       // Ignore empty bases.
-      if (isEmptyRecordForLayout(CGF.getContext(), BaseTy))
+      if (CodeGenUtils::isEmptyRecordForLayout(CGF.getContext(), BaseTy))
         continue;
 
       const auto *Base = BaseTy->getAsCXXRecordDecl();
@@ -8966,7 +9089,7 @@ private:
       // Fill in non-bitfields. (Bitfields always use a zero pattern, which we
       // will fill in later.)
       if (!Field->isBitField() &&
-          !isEmptyFieldForLayout(CGF.getContext(), Field)) {
+          !CodeGenUtils::isEmptyFieldForLayout(CGF.getContext(), Field)) {
         unsigned FieldIndex = RL.getLLVMFieldNo(Field);
         RecordLayout[FieldIndex] = Field;
       }
@@ -10648,10 +10771,8 @@ static void emitOffloadingArraysAndArgs(
   CodeGenModule &CGM = CGF.CGM;
 
   using InsertPointTy = llvm::OpenMPIRBuilder::InsertPointTy;
-  InsertPointTy AllocaIP(CGF.AllocaInsertPt->getParent(),
-                         CGF.AllocaInsertPt->getIterator());
-  InsertPointTy CodeGenIP(CGF.Builder.GetInsertBlock(),
-                          CGF.Builder.GetInsertPoint());
+  InsertPointTy AllocaIP(CGF.AllocaInsertPt->getIterator());
+  InsertPointTy CodeGenIP(CGF.Builder.GetInsertPoint());
 
   auto DeviceAddrCB = [&](unsigned int I, llvm::Value *NewDecl) {
     if (const ValueDecl *DevVD = CombinedInfo.DevicePtrDecls[I]) {
@@ -10711,6 +10832,7 @@ getNestedDistributeDirective(ASTContext &Ctx, const OMPExecutableDirective &D) {
       return nullptr;
     case OMPD_target_parallel:
     case OMPD_target_simd:
+    case OMPD_target_loop:
     case OMPD_target_parallel_for:
     case OMPD_target_parallel_for_simd:
       return nullptr;
@@ -10903,10 +11025,14 @@ void CGOpenMPRuntime::emitUserDefinedMapper(const OMPDeclareMapperDecl *D,
   // HasAttachPtr) only for OpenMP >= 6.0; before 6.0 the present modifier does
   // not apply to the pointee (see the OpenMP 6.0 erratum on the present motion
   // vs. map-type modifier divergence).
-  bool PropagatePresentToPointee = CGM.getLangOpts().OpenMP >= 60;
+  bool PropagatePresentToPointeeStorage = CGM.getLangOpts().OpenMP >= 60;
+  // Keep non-pointee storage present propagation disabled until Clang stops
+  // emitting PTR_AND_OBJ maps and uses attach-style maps throughout.
+  bool PropagatePresentToNonPointeeStorage = false;
   llvm::Function *NewFn = cantFail(OMPBuilder.emitUserDefinedMapper(
       PrivatizeAndGenMapInfoCB, ElemTy, Name, CustomMapperCB,
-      /*PreserveMemberOfFlags=*/false, PropagatePresentToPointee));
+      /*PreserveMemberOfFlags=*/false, PropagatePresentToPointeeStorage,
+      PropagatePresentToNonPointeeStorage));
   UDMMap.try_emplace(D, NewFn);
   if (CGF)
     FunctionUDMMap[CGF->CurFn].push_back(D);
@@ -11283,7 +11409,7 @@ static void emitTargetCallKernelLaunch(
         OMPRuntime->emitTargetNumIterationsCall(CGF, D, SizeEmitter);
     auto [DynCGroupMem, DynCGroupMemFallback] = emitDynCGroupMem(D, CGF);
     llvm::OpenMPIRBuilder::InsertPointTy AllocaIP(
-        CGF.AllocaInsertPt->getParent(), CGF.AllocaInsertPt->getIterator());
+        CGF.AllocaInsertPt->getIterator());
 
     llvm::OpenMPIRBuilder::TargetDataRTArgs RTArgs(
         BasePointersArray, PointersArray, SizesArray, MapTypesArray,
@@ -11462,8 +11588,9 @@ void CGOpenMPRuntime::scanForTargetRegionsFunctions(const Stmt *S,
           CGM, ParentName, cast<OMPTargetParallelForSimdDirective>(E));
       break;
     case OMPD_target_simd:
+    case OMPD_target_loop:
       CodeGenFunction::EmitOMPTargetSimdDeviceFunction(
-          CGM, ParentName, cast<OMPTargetSimdDirective>(E));
+          CGM, ParentName, cast<OMPLoopDirective>(E));
       break;
     case OMPD_target_teams_distribute_parallel_for:
       CodeGenFunction::EmitOMPTargetTeamsDistributeParallelForDeviceFunction(
@@ -11550,6 +11677,13 @@ void CGOpenMPRuntime::scanForTargetRegionsFunctions(const Stmt *S,
     return;
   }
 
+  // A metadirective has no associated statement; look into its variants.
+  if (const auto *MD = dyn_cast<OMPMetaDirective>(S)) {
+    for (const Stmt *V : MD->variants())
+      scanForTargetRegionsFunctions(V, ParentName);
+    return;
+  }
+
   if (const auto *E = dyn_cast<OMPExecutableDirective>(S)) {
     if (!E->hasAssociatedStmt() || !E->getAssociatedStmt())
       return;
@@ -11558,13 +11692,49 @@ void CGOpenMPRuntime::scanForTargetRegionsFunctions(const Stmt *S,
     return;
   }
 
+  // Default arguments and member initializers are not children of their uses.
+  if (const auto *E = dyn_cast<CXXDefaultArgExpr>(S)) {
+    scanForTargetRegionsFunctions(E->getExpr(), ParentName);
+    return;
+  }
+  if (const auto *E = dyn_cast<CXXDefaultInitExpr>(S)) {
+    scanForTargetRegionsFunctions(E->getExpr(), ParentName);
+    return;
+  }
+
+  // Implicit and inheriting constructors are only reachable from their uses.
+  const CXXConstructorDecl *Ctor = nullptr;
+  if (const auto *E = dyn_cast<CXXConstructExpr>(S))
+    Ctor = E->getConstructor();
+  else if (const auto *E = dyn_cast<CXXInheritedCtorInitExpr>(S))
+    Ctor = E->getConstructor();
+  if (Ctor && (!Ctor->isUserProvided() || Ctor->isInheritingConstructor()) &&
+      Ctor->hasBody() && ScannedImplicitCtors.insert(Ctor).second)
+    scanConstructorForTargetRegions(Ctor, ParentName);
+
   // If this is a lambda function, look into its body.
-  if (const auto *L = dyn_cast<LambdaExpr>(S))
+  if (const auto *L = dyn_cast<LambdaExpr>(S)) {
+    const CXXMethodDecl *CallOp = L->getCallOperator();
+    // Specializations of a generic lambda are scanned as top-level decls.
+    if (CallOp->isTemplated())
+      return;
+    ParentName = getTargetRegionParentName(CallOp);
     S = L->getBody();
+  }
 
   // Keep looking for target regions recursively.
   for (const Stmt *II : S->children())
     scanForTargetRegionsFunctions(II, ParentName);
+}
+
+void CGOpenMPRuntime::scanConstructorForTargetRegions(
+    const CXXConstructorDecl *Ctor, StringRef ParentName) {
+  const auto *Def = dyn_cast_or_null<CXXConstructorDecl>(Ctor->getDefinition());
+  if (!Def)
+    return;
+  for (const CXXCtorInitializer *Init : Def->inits())
+    scanForTargetRegionsFunctions(Init->getInit(), ParentName);
+  scanForTargetRegionsFunctions(Def->getBody(), ParentName);
 }
 
 static bool isAssumedToBeNotEmitted(const ValueDecl *VD, bool IsDevice) {
@@ -11595,8 +11765,11 @@ bool CGOpenMPRuntime::emitTargetFunctions(GlobalDecl GD) {
   const ValueDecl *VD = cast<ValueDecl>(GD.getDecl());
   // Try to detect target regions in the function.
   if (const auto *FD = dyn_cast<FunctionDecl>(VD)) {
-    StringRef Name = CGM.getMangledName(GD);
-    scanForTargetRegionsFunctions(FD->getBody(), Name);
+    StringRef Name = getTargetRegionParentName(FD);
+    if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD))
+      scanConstructorForTargetRegions(Ctor, Name);
+    else
+      scanForTargetRegionsFunctions(FD->getBody(), Name);
     if (isAssumedToBeNotEmitted(cast<ValueDecl>(FD),
                                 CGM.getLangOpts().OpenMPIsTargetDevice))
       return true;
@@ -11608,39 +11781,38 @@ bool CGOpenMPRuntime::emitTargetFunctions(GlobalDecl GD) {
 }
 
 bool CGOpenMPRuntime::emitTargetGlobalVariable(GlobalDecl GD) {
-  if (isAssumedToBeNotEmitted(cast<ValueDecl>(GD.getDecl()),
-                              CGM.getLangOpts().OpenMPIsTargetDevice))
-    return true;
-
   if (!CGM.getLangOpts().OpenMPIsTargetDevice)
-    return false;
+    return isAssumedToBeNotEmitted(cast<ValueDecl>(GD.getDecl()),
+                                   /*IsDevice=*/false);
 
   // Check if there are Ctors/Dtors in this declaration and look for target
   // regions in it. We use the complete variant to produce the kernel name
   // mangling.
-  QualType RDTy = cast<VarDecl>(GD.getDecl())->getType();
+  const auto *VD = cast<VarDecl>(GD.getDecl());
+  QualType RDTy = VD->getType();
   if (const auto *RD = RDTy->getBaseElementTypeUnsafe()->getAsCXXRecordDecl()) {
-    for (const CXXConstructorDecl *Ctor : RD->ctors()) {
-      StringRef ParentName =
-          CGM.getMangledName(GlobalDecl(Ctor, Ctor_Complete));
-      scanForTargetRegionsFunctions(Ctor->getBody(), ParentName);
-    }
-    if (const CXXDestructorDecl *Dtor = RD->getDestructor()) {
-      StringRef ParentName =
-          CGM.getMangledName(GlobalDecl(Dtor, Dtor_Complete));
-      scanForTargetRegionsFunctions(Dtor->getBody(), ParentName);
-    }
+    for (const CXXConstructorDecl *Ctor : RD->ctors())
+      scanConstructorForTargetRegions(Ctor, getTargetRegionParentName(Ctor));
+    if (const CXXDestructorDecl *Dtor = RD->getDestructor())
+      scanForTargetRegionsFunctions(Dtor->getBody(),
+                                    getTargetRegionParentName(Dtor));
   }
+
+  // Lambdas in the initializer are reached from nowhere else.
+  if (const Expr *Init = VD->getInit())
+    scanForTargetRegionsFunctions(Init, CGM.getMangledName(GD));
+
+  if (isAssumedToBeNotEmitted(VD, /*IsDevice=*/true))
+    return true;
 
   // Do not emit variable if it is not marked as declare target.
   std::optional<OMPDeclareTargetDeclAttr::MapTypeTy> Res =
-      OMPDeclareTargetDeclAttr::isDeclareTargetDeclaration(
-          cast<VarDecl>(GD.getDecl()));
+      OMPDeclareTargetDeclAttr::isDeclareTargetDeclaration(VD);
   if (!Res || *Res == OMPDeclareTargetDeclAttr::MT_Link ||
       ((*Res == OMPDeclareTargetDeclAttr::MT_To ||
         *Res == OMPDeclareTargetDeclAttr::MT_Enter) &&
        HasRequiresUnifiedSharedMemory)) {
-    DeferredGlobalVariables.insert(cast<VarDecl>(GD.getDecl()));
+    DeferredGlobalVariables.insert(VD);
     return true;
   }
   return false;
@@ -11967,8 +12139,7 @@ void CGOpenMPRuntime::emitTargetDataCalls(
       }
       break;
     }
-    return InsertPointTy(CGF.Builder.GetInsertBlock(),
-                         CGF.Builder.GetInsertPoint());
+    return InsertPointTy(CGF.Builder.GetInsertPoint());
   };
 
   auto DeviceAddrCB = [&](unsigned int I, llvm::Value *NewDecl) {
@@ -11990,10 +12161,8 @@ void CGOpenMPRuntime::emitTargetDataCalls(
   // Source location for the ident struct
   llvm::Value *RTLoc = emitUpdateLocation(CGF, D.getBeginLoc());
 
-  InsertPointTy AllocaIP(CGF.AllocaInsertPt->getParent(),
-                         CGF.AllocaInsertPt->getIterator());
-  InsertPointTy CodeGenIP(CGF.Builder.GetInsertBlock(),
-                          CGF.Builder.GetInsertPoint());
+  InsertPointTy AllocaIP(CGF.AllocaInsertPt->getIterator());
+  InsertPointTy CodeGenIP(CGF.Builder.GetInsertPoint());
   llvm::OpenMPIRBuilder::LocationDescription OmpLoc(CGF.Builder);
   llvm::OpenMPIRBuilder::InsertPointTy AfterIP =
       cantFail(OMPBuilder.createTargetData(
@@ -12777,6 +12946,9 @@ Address CGOpenMPRuntime::getAddressOfLocalVariable(CodeGenFunction &CGF,
       UntiedRealAddr = I->second.second;
     }
   }
+  // Unreachable declaration: nothing can run the allocation.
+  if (!CGF.HaveInsertPoint())
+    return UntiedRealAddr.isValid() ? UntiedRealAddr : UntiedAddr;
   const VarDecl *CVD = VD->getCanonicalDecl();
   if (CVD->hasAttr<OMPAllocateDeclAttr>()) {
     // Use the default allocation.

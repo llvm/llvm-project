@@ -1,0 +1,5 @@
+static_library("Utils") {
+  output_name = "LLVMHexagonUtils"
+  deps = [ "//llvm/lib/Support" ]
+  sources = [ "HexagonFindMask.cpp" ]
+}

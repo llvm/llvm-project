@@ -1,3 +1,4 @@
+; XFAIL: system-zos
 ; RUN: rm -rf %t
 ; RUN: split-file %s %t
 
@@ -20,6 +21,7 @@ extern void function();
 
 ;--- umbrella.yaml
 --- !mach-o
+IsLittleEndian:  true
 FileHeader:
   magic:           0xFEEDFACF
   cputype:         0x100000C
