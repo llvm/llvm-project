@@ -105,6 +105,8 @@ public:
       TTI::PartialReductionExtendKind OpBExtend, std::optional<unsigned> BinOp,
       TTI::TargetCostKind CostKind,
       std::optional<FastMathFlags> FMF) const override;
+  unsigned getPartialReductionScaleFactor(Type *InputType, Type *AccumType,
+                                          ElementCount VF) const override;
 
   TTI::ReductionShuffle
   getPreferredExpandedReductionShuffle(const IntrinsicInst *II) const override;
