@@ -57,9 +57,11 @@ class NMSImmOffsetAsmOperand<int Bits, int Shift = 0>
 
 def NMSImmOffset9AsmOperand : NMSImmOffsetAsmOperand<9>;
 
+// u12 offsets also accept %lo(sym), with R_NANOMIPS_LO12.
 def NMUImmOffset12AsmOperand : UImmOffsetAsmOperand<12> {
   let Name = "NMUImmOffset12";
   let SuperClasses = [NMSImmOffset9AsmOperand];
+  let PredicateMethod = "isNMRelocMemOffset<12, 0, Mips::S_LO>";
 }
 
 class NMUImmAsmOperandClass<int Bits, list<AsmOperandClass> Supers = [],
@@ -166,6 +168,8 @@ def uimm5s1_nm : Operand<i32> {
 
 def uimm16_nm : Operand<i32> {
   let ParserMatchClass = NMUImm16AsmOperandClass<>;
+  let EncoderMethod =
+      "getNMRelocEncoding<Mips::fixup_NANOMIPS_LO12, Mips::S_LO>";
   let PrintMethod = "printUImm<16>";
 }
 
@@ -234,6 +238,8 @@ def simm32_nm : Operand<i32> {
 
 def simm32s12_nm : Operand<i32> {
   let ParserMatchClass = Hi20AsmOperand;
+  let EncoderMethod =
+      "getNMRelocEncoding<Mips::fixup_NANOMIPS_HI20, Mips::S_HI>";
   let PrintMethod = "printHi20";
 }
 
@@ -261,6 +267,13 @@ class NMGPOffsetAsmOperand<int Bits, int Shift = 0>
   let SuperClasses = [NMUImmOffset12AsmOperand];
 }
 
+// The 32-bit GP forms also accept %gp_rel(sym).
+class NMGPRelOffsetAsmOperand<int Bits, int Shift = 0>
+  : NMGPOffsetAsmOperand<Bits, Shift> {
+  let PredicateMethod =
+      "isNMRelocMemOffset<" # Bits # ", " # Shift # ", Mips::S_GPREL>";
+}
+
 def NMGPOffset7s2AsmOperand : NMGPOffsetAsmOperand<7, 2>;
 
 def mem_nm_gp7s2 : MemoryOffset<i32imm, NMGPOffset7s2AsmOperand>;
@@ -278,13 +291,25 @@ def mem_nm_3s1 : MemoryOffset<i32imm, UImmOffsetAsmOperand<2, 1, 0>>;
 
 def mem_nm_2 : MemoryOffset<i32imm, UImmOffsetAsmOperand<2, 0, 0>>;
 
-def mem_nm_gp19s2 : MemoryOffset<i32imm, NMGPOffsetAsmOperand<19, 2>>;
+def mem_nm_gp19s2 : MemoryOffset<i32imm, NMGPRelOffsetAsmOperand<19, 2>> {
+  let EncoderMethod =
+      "getNMRelocEncoding<Mips::fixup_NANOMIPS_GPREL19_S2, Mips::S_GPREL>";
+ }
 
-def mem_nm_gp18 : MemoryOffset<i32imm, NMGPOffsetAsmOperand<18>>;
+def mem_nm_gp18 : MemoryOffset<i32imm, NMGPRelOffsetAsmOperand<18>> {
+  let EncoderMethod =
+      "getNMRelocEncoding<Mips::fixup_NANOMIPS_GPREL18, Mips::S_GPREL>";
+}
 
-def mem_nm_gp17s1 : MemoryOffset<i32imm, NMGPOffsetAsmOperand<17, 1>>;
+def mem_nm_gp17s1 : MemoryOffset<i32imm, NMGPRelOffsetAsmOperand<17, 1>>  {
+  let EncoderMethod =
+      "getNMRelocEncoding<Mips::fixup_NANOMIPS_GPREL17_S1, Mips::S_GPREL>";
+}
 
-def mem_nm_u12 : MemoryOffset<i32imm, NMUImmOffset12AsmOperand>;
+def mem_nm_u12 : MemoryOffset<i32imm, NMUImmOffset12AsmOperand> {
+  let EncoderMethod =
+      "getNMRelocEncoding<Mips::fixup_NANOMIPS_LO12, Mips::S_LO>";
+}
 
 def mem_nm_s9 : MemoryOffset<simm9, NMSImmOffset9AsmOperand>;
 

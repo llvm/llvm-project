@@ -274,6 +274,13 @@ public:
                                 SmallVectorImpl<MCFixup> &Fixups,
                                 const MCSubtargetInfo &STI) const;
 
+  // A nanoMIPS operand whose only accepted relocation operator is Specifier,
+  // encoded with fixup Kind.
+  template <unsigned Kind, unsigned Specifier>
+  unsigned getNMRelocEncoding(const MCInst &MI, unsigned OpNo,
+                              SmallVectorImpl<MCFixup> &Fixups,
+                              const MCSubtargetInfo &STI) const;
+
 private:
   void LowerCompactBranch(MCInst& Inst) const;
 

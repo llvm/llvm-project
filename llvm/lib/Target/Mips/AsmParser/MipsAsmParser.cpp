@@ -1526,6 +1526,22 @@ public:
            isShiftedInt<Bits, ShiftLeftAmount>(getConstantImm());
   }
 
+  // A constant offset as for isScaledUImm, or Specifier(sym + addend) for a
+  // nanoMIPS offset field that has a fixup for that relocation operator.
+  template <unsigned Bits, unsigned ShiftLeftAmount, unsigned Specifier>
+  bool isNMRelocMemOffset() const {
+    if (isScaledUImm<Bits, ShiftLeftAmount>())
+      return true;
+    if (!isImm())
+      return false;
+    const auto *SE = dyn_cast<MCSpecifierExpr>(getImm());
+    if (!SE || SE->getSpecifier() != Specifier)
+      return false;
+    MCValue Res;
+    return SE->getSubExpr()->evaluateAsRelocatable(Res, nullptr) &&
+           Res.getAddSym() && !Res.getSubSym() && !Res.getSpecifier();
+  }
+
   bool isRegList16() const {
     if (!isRegList())
       return false;
@@ -7125,6 +7141,10 @@ const MCExpr *MipsAsmParser::parseRelocExpr() {
       Error(Parser.getTok().getLoc(), "invalid relocation operator");
       return nullptr;
     }
+    // nanoMIPS uses the same relocation operator for absolute and PC-relative
+    // lower bits extraction
+    if (Op == Mips::S_PCREL_LO && hasNanoMips())
+      Op = Mips::S_LO;
     Ops.push_back(Op);
   }
   if (Parser.parseExpression(Res))

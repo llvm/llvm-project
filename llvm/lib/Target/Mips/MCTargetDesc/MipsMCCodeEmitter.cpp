@@ -861,6 +861,14 @@ unsigned MipsMCCodeEmitter::getImmOpValue(const MCInst &MI, const MCOperand &MO,
   int64_t Res;
   if (Expr->evaluateAsAbsolute(Res))
     return Res;
+
+  // nanoMIPS operands that take a relocation operator have their own
+  // encoders (getNMRelocEncoding, getHi20PCRelEncoding). No other field has a
+  // relocation, so don't guess one from the operator.
+  if (isNanoMips(STI) && isa<MCSpecifierExpr>(Expr)) {
+    Ctx.reportError(MI.getLoc(), "unsupported relocation operator");
+    return 0;
+  }
   unsigned MIFrm = MipsII::getFormat(MCII.get(MI.getOpcode()).TSFlags);
   if (!isa<MCSpecifierExpr>(Expr) && MIFrm == MipsII::FrmI) {
     addFixup(Fixups, 0, Expr, Mips::fixup_Mips_AnyImm16);
@@ -1232,7 +1240,41 @@ MipsMCCodeEmitter::getHi20PCRelEncoding(const MCInst &MI, unsigned OpNo,
       return Res;
   }
 
-  // TODO: Handle fixups.
+  const MCExpr *Expr = MO.getExpr();
+  const auto *SE = dyn_cast<MCSpecifierExpr>(Expr);
+  if (!SE || SE->getSpecifier() != Mips::S_PCREL_HI ||
+      isa<MCSpecifierExpr>(SE->getSubExpr())) {
+    Ctx.reportError(MI.getLoc(), "unsupported relocation operator");
+    return 0;
+  }
+  addFixup(Fixups, 0, Expr, Mips::fixup_NANOMIPS_PC_HI20);
+  return 0;
+}
+
+template <unsigned Kind, unsigned Specifier>
+unsigned
+MipsMCCodeEmitter::getNMRelocEncoding(const MCInst &MI, unsigned OpNo,
+                                      SmallVectorImpl<MCFixup> &Fixups,
+                                      const MCSubtargetInfo &STI) const {
+  const MCOperand &MO = MI.getOperand(OpNo);
+  if (MO.isImm())
+    return MO.getImm();
+
+  assert(MO.isExpr() &&
+         "getNMRelocEncoding expects only expressions or immediates");
+  const MCExpr *Expr = MO.getExpr();
+  int64_t Res;
+  if (Expr->evaluateAsAbsolute(Res))
+    return Res;
+
+  // The fixup depends on the field, not only on the specifier.
+  const auto *SE = dyn_cast<MCSpecifierExpr>(Expr);
+  if (!SE || SE->getSpecifier() != Specifier ||
+      isa<MCSpecifierExpr>(SE->getSubExpr())) {
+    Ctx.reportError(MI.getLoc(), "unsupported relocation operator");
+    return 0;
+  }
+  addFixup(Fixups, 0, Expr, MCFixupKind(Kind));
   return 0;
 }
 
