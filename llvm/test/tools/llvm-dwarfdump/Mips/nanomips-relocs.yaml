@@ -1,0 +1,115 @@
+# Tests nanoMIPS data relocations in debug sections. The .debug_info section
+# has a DW_AT_high_pc (DW_FORM_addr) per test, each with a relocation.
+# nanoMIPS uses RELA: the addend is in the relocation, and a second
+# relocation at the same offset applies to the first's result.
+#
+# RUN: yaml2obj %s | llvm-dwarfdump - 2>&1 | FileCheck %s
+
+# CHECK-NOT: warning:
+# CHECK: DW_TAG_compile_unit
+
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2LSB
+  Type:            ET_REL
+  Machine:         EM_NANOMIPS
+Sections:
+  - Name:            .debug_abbrev
+    Type:            SHT_PROGBITS
+    # DW_TAG_compile_unit, DW_CHILDREN_no, 9 x (DW_AT_high_pc, DW_FORM_addr).
+    Content:         011100120112011201120112011201120112011201000000
+  - Name:            .debug_info
+    Type:            SHT_PROGBITS
+    # DWARF v4, address size 4, abbrev 1, then 9 zero addresses at 0xC + 4*N.
+    Content:         2C0000000400000000000401000000000000000000000000000000000000000000000000000000000000000000000000
+  - Name:            .rela.debug_info
+    Type:            SHT_RELA
+    Flags:           [ SHF_INFO_LINK ]
+    Link:            .symtab
+    Info:            .debug_info
+    Relocations:
+
+      # Test 1: R_NANOMIPS_32(0xFFFFFFFF) = 0xFFFFFFFF
+      # CHECK-NEXT: DW_AT_high_pc (0xffffffff)
+      - Offset:          0xC
+        Symbol:          vFFFFFFFF
+        Type:            R_NANOMIPS_32
+
+      # Test 2: R_NANOMIPS_32(0x04020103 + 0x10) = 0x04020113
+      # CHECK-NEXT: DW_AT_high_pc (0x04020113)
+      - Offset:          0x10
+        Symbol:          v04020103
+        Type:            R_NANOMIPS_32
+        Addend:          0x10
+
+      # Test 3: R_NANOMIPS_32(0x04020103) then R_NANOMIPS_NEG(0x1) = 0x04020102
+      # CHECK-NEXT: DW_AT_high_pc (0x04020102)
+      - Offset:          0x14
+        Symbol:          v04020103
+        Type:            R_NANOMIPS_32
+      - Offset:          0x14
+        Symbol:          v1
+        Type:            R_NANOMIPS_NEG
+
+      # Test 4: R_NANOMIPS_NEG(0x4) = 0xFFFFFFFC
+      # CHECK-NEXT: DW_AT_high_pc (0xfffffffc)
+      - Offset:          0x18
+        Symbol:          v4
+        Type:            R_NANOMIPS_NEG
+
+      # Test 5: R_NANOMIPS_UNSIGNED_16(0x04020103) = 0x0103
+      # CHECK-NEXT: DW_AT_high_pc (0x00000103)
+      - Offset:          0x1C
+        Symbol:          v04020103
+        Type:            R_NANOMIPS_UNSIGNED_16
+
+      # Test 6: R_NANOMIPS_SIGNED_16(0x04020103 + 0x10) = 0x0113
+      # CHECK-NEXT: DW_AT_high_pc (0x00000113)
+      - Offset:          0x20
+        Symbol:          v04020103
+        Type:            R_NANOMIPS_SIGNED_16
+        Addend:          0x10
+
+      # Test 7: R_NANOMIPS_UNSIGNED_8(0x04020103) = 0x03
+      # CHECK-NEXT: DW_AT_high_pc (0x00000003)
+      - Offset:          0x24
+        Symbol:          v04020103
+        Type:            R_NANOMIPS_UNSIGNED_8
+
+      # Test 8: R_NANOMIPS_SIGNED_8(0x04020103 + 0x1) = 0x04
+      # CHECK-NEXT: DW_AT_high_pc (0x00000004)
+      - Offset:          0x28
+        Symbol:          v04020103
+        Type:            R_NANOMIPS_SIGNED_8
+        Addend:          0x1
+
+      # Test 9: R_NANOMIPS_NEG(0x1) carrying the addend, then
+      # R_NANOMIPS_32(0x04020103) = 0x04020103 - 0x1 + 0x8 = 0x0402010A
+      # CHECK-NEXT: DW_AT_high_pc (0x0402010a)
+      - Offset:          0x2C
+        Symbol:          v1
+        Type:            R_NANOMIPS_NEG
+        Addend:          0x8
+      - Offset:          0x2C
+        Symbol:          v04020103
+        Type:            R_NANOMIPS_32
+
+Symbols:
+  - Name:            v1
+    Type:            STT_SECTION
+    Section:         .debug_info
+    Value:           0x1
+  - Name:            v4
+    Type:            STT_SECTION
+    Section:         .debug_info
+    Value:           0x4
+  - Name:            v04020103
+    Type:            STT_SECTION
+    Section:         .debug_info
+    Value:           0x04020103
+  - Name:            vFFFFFFFF
+    Type:            STT_SECTION
+    Section:         .debug_info
+    Value:           0xFFFFFFFF
+...
