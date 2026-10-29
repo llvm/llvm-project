@@ -455,7 +455,7 @@ static std::optional<bool> getKnownCapturingStatus(Operation *op, Value v) {
       .Case<vector::StoreOp, vector::MaskedStoreOp>(
           [&](auto op) { return op.getValueToStore() == v; })
       // These operations are known not to capture.
-      .Case([](memref::DeallocOp) { return false; })
+      .Case<memref::CopyOp, memref::DeallocOp>([](auto) { return false; })
       // By default, we don't know anything.
       .Default(std::nullopt);
 }

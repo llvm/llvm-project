@@ -25,9 +25,9 @@
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
-#include "llvm/ADT/APSInt.h"
-#include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/MathExtras.h"
+
+#include "CIROpDefinitions.h"
 
 //===----------------------------------------------------------------------===//
 // CIR Helpers
@@ -37,6 +37,17 @@ bool cir::isSized(mlir::Type ty) {
     return sizedTy.isSized();
   assert(!cir::MissingFeatures::unsizedTypes());
   return false;
+}
+
+bool cir::isBitIntType(mlir::Type ty) {
+  auto intTy = mlir::dyn_cast_if_present<cir::IntType>(ty);
+  return intTy && intTy.isBitInt();
+}
+
+static bool hasScalableSize(mlir::Type ty) {
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
+    return vecTy.isScalable();
+  return mlir::isa<cir::SveCountType>(ty);
 }
 
 cir::FPTypeInterface cir::getFloatingPointType(const llvm::fltSemantics &sem,
@@ -59,18 +70,6 @@ cir::FPTypeInterface cir::getFloatingPointType(const llvm::fltSemantics &sem,
     // Float8 formats).  Return null and let the caller report it.
     return {};
   }
-}
-
-static bool isPureCIRType(mlir::Type ty) {
-  if (!ty)
-    return true;
-  return !ty.walk([](mlir::Type t) {
-              if (!t)
-                return mlir::WalkResult::advance();
-              return mlir::isa<cir::CIRDialect>(t.getDialect())
-                         ? mlir::WalkResult::advance()
-                         : mlir::WalkResult::interrupt();
-            }).wasInterrupted();
 }
 
 //===----------------------------------------------------------------------===//
@@ -173,6 +172,25 @@ verifyRecordMemberKinds(function_ref<mlir::InFlightDiagnostic()> emitError,
   if (memberKinds.size() != numMembers)
     return emitError() << "expected " << numMembers << " member kinds, got "
                        << memberKinds.size();
+  return mlir::success();
+}
+
+/// Members must be CIR types other than void and the scalable size types, which
+/// have no fixed layout.
+static mlir::LogicalResult
+verifyRecordMemberTypes(function_ref<mlir::InFlightDiagnostic()> emitError,
+                        llvm::ArrayRef<mlir::Type> members) {
+  for (auto [idx, memberTy] : llvm::enumerate(members)) {
+    if (!cir::isCIRType(memberTy))
+      return emitError() << "record member at index " << idx
+                         << " must be a CIR type, got " << memberTy;
+    if (mlir::isa<cir::VoidType>(memberTy))
+      return emitError() << "record member at index " << idx
+                         << " cannot be void";
+    if (hasScalableSize(memberTy))
+      return emitError() << "record member at index " << idx
+                         << " cannot have scalable size type " << memberTy;
+  }
   return mlir::success();
 }
 
@@ -326,9 +344,13 @@ Type StructType::parse(mlir::AsmParser &parser) {
                                   is_class, kindsRef);
     if (!type)
       return {};
-    if (auto structTy = mlir::dyn_cast<StructType>(type))
-      if (structTy.isIncomplete())
-        structTy.complete(membersRef, packed, kindsRef);
+    if (auto structTy = mlir::dyn_cast<StructType>(type)) {
+      if (failed(structTy.mutate(membersRef, packed, kindsRef))) {
+        parser.emitError(loc, "record '")
+            << name.getValue() << "' redefined with a different body";
+        return {};
+      }
+    }
     assert(!cir::MissingFeatures::astRecordDeclAttr());
   } else {
     parser.emitError(loc, "anonymous records must be complete");
@@ -350,6 +372,8 @@ mlir::LogicalResult StructType::verify(
     bool packed, llvm::ArrayRef<RecordMemberKind> member_kinds, bool is_class) {
   if (name && name.getValue().empty())
     return emitError() << "identified records cannot have an empty name";
+  if (failed(verifyRecordMemberTypes(emitError, members)))
+    return mlir::failure();
   return verifyRecordMemberKinds(emitError, members.size(), member_kinds);
 }
 
@@ -389,11 +413,56 @@ void StructType::removeABIConversionNamePrefix() {
         recordName.getType());
 }
 
+namespace cir {
+/// Completes a named struct or union. \p padding is only used by unions.
+template <typename RecordTy>
+LogicalResult completeRecord(RecordTy record,
+                             function_ref<mlir::InFlightDiagnostic()> emitError,
+                             ArrayRef<Type> members, bool packed, Type padding,
+                             ArrayRef<RecordMemberKind> memberKinds) {
+  mlir::StringAttr name = record.getName();
+  assert(name && "anonymous records are complete when built");
+  // mutate() bypasses the verifier, so check what get() would have checked.
+  LogicalResult mutated = failure();
+  if constexpr (std::is_same_v<RecordTy, StructType>) {
+    assert(!padding && "structs have no padding member");
+    if (failed(StructType::verifyInvariants(emitError, members, name,
+                                            /*incomplete=*/false, packed,
+                                            memberKinds, record.isClass())))
+      return failure();
+    mutated = record.mutate(members, packed, memberKinds);
+  } else if constexpr (std::is_same_v<RecordTy, UnionType>) {
+    if (failed(UnionType::verifyInvariants(emitError, members, name,
+                                           /*incomplete=*/false, packed,
+                                           padding, memberKinds)))
+      return failure();
+    mutated = record.mutate(members, packed, padding, memberKinds);
+  } else {
+    static_assert(!std::is_same_v<RecordTy, RecordTy>,
+                  "completeRecord expects a StructType or a UnionType");
+  }
+  if (failed(mutated))
+    return emitError() << "record '" << name.getValue()
+                       << "' redefined with a different body";
+  return success();
+}
+} // namespace cir
+
 void StructType::complete(ArrayRef<Type> members, bool packed,
                           ArrayRef<RecordMemberKind> memberKinds) {
   assert(!cir::MissingFeatures::astRecordDeclAttr());
-  if (mutate(members, packed, memberKinds).failed())
-    llvm_unreachable("failed to complete struct");
+  if (failed(completeChecked(
+          mlir::detail::getDefaultDiagnosticEmitFn(getContext()), members,
+          packed, memberKinds)))
+    llvm_unreachable("invalid struct completion");
+}
+
+LogicalResult
+StructType::completeChecked(function_ref<mlir::InFlightDiagnostic()> emitError,
+                            ArrayRef<Type> members, bool packed,
+                            ArrayRef<RecordMemberKind> memberKinds) {
+  return completeRecord(*this, emitError, members, packed, /*padding=*/Type(),
+                        memberKinds);
 }
 
 bool StructType::isLayoutIdentical(const StructType &other) {
@@ -491,9 +560,13 @@ Type UnionType::parse(mlir::AsmParser &parser) {
                                  padding, kindsRef);
     if (!type)
       return {};
-    if (auto unionTy = mlir::dyn_cast<UnionType>(type))
-      if (unionTy.isIncomplete())
-        unionTy.complete(membersRef, packed, padding, kindsRef);
+    if (auto unionTy = mlir::dyn_cast<UnionType>(type)) {
+      if (failed(unionTy.mutate(membersRef, packed, padding, kindsRef))) {
+        parser.emitError(loc, "record '")
+            << name.getValue() << "' redefined with a different body";
+        return {};
+      }
+    }
     assert(!cir::MissingFeatures::astRecordDeclAttr());
   } else {
     parser.emitError(loc, "anonymous records must be complete");
@@ -521,6 +594,19 @@ UnionType::verify(function_ref<mlir::InFlightDiagnostic()> emitError,
   // padding slot.
   if (llvm::is_contained(member_kinds, RecordMemberKind::Pad))
     return emitError() << "a union member cannot be marked pad";
+  if (failed(verifyRecordMemberTypes(emitError, members)))
+    return mlir::failure();
+  // CIRGen pads a union's tail with a char or an array of chars.
+  if (padding) {
+    mlir::Type charTy = padding;
+    if (auto arrTy = mlir::dyn_cast<cir::ArrayType>(padding))
+      charTy = arrTy.getElementType();
+    auto intTy = mlir::dyn_cast<cir::IntType>(charTy);
+    if (!intTy || intTy.getWidth() != 8 || intTy.isSigned() || intTy.isBitInt())
+      return emitError()
+             << "union padding must be !u8i or an array of !u8i, got "
+             << padding;
+  }
   // Every variant starts at offset zero, so a bit-field variant is an access
   // unit of its own.  There is no run for a zero-width bit-field to end, so a
   // variant always has storage.
@@ -568,8 +654,17 @@ void UnionType::complete(ArrayRef<Type> members, bool packed,
                          mlir::Type padding,
                          ArrayRef<RecordMemberKind> memberKinds) {
   assert(!cir::MissingFeatures::astRecordDeclAttr());
-  if (mutate(members, packed, padding, memberKinds).failed())
-    llvm_unreachable("failed to complete union");
+  if (failed(completeChecked(
+          mlir::detail::getDefaultDiagnosticEmitFn(getContext()), members,
+          packed, padding, memberKinds)))
+    llvm_unreachable("invalid union completion");
+}
+
+LogicalResult UnionType::completeChecked(
+    function_ref<mlir::InFlightDiagnostic()> emitError, ArrayRef<Type> members,
+    bool packed, mlir::Type padding, ArrayRef<RecordMemberKind> memberKinds) {
+  return completeRecord(*this, emitError, members, packed, padding,
+                        memberKinds);
 }
 
 mlir::Type
@@ -587,7 +682,8 @@ mlir::Type UnionType::getUnionStorageType(const mlir::DataLayout &dataLayout,
                    dataLayout.getTypeABIAlignment(rhs) ||
                (dataLayout.getTypeABIAlignment(lhs) ==
                     dataLayout.getTypeABIAlignment(rhs) &&
-                dataLayout.getTypeSize(lhs) < dataLayout.getTypeSize(rhs));
+                dataLayout.getTypeAllocSize(lhs) <
+                    dataLayout.getTypeAllocSize(rhs));
       });
   // A union's storage is bytes, and stands in for every variant rather than
   // for the one bit-field that happened to be widest, so a bit-field variant
@@ -750,7 +846,23 @@ cir::PtrSpecAttr getPointerSpec(mlir::DataLayoutEntryListRef params,
                                kDefaultPointerAlignment * kBitsInByte,
                                kDefaultPointerSizeBits);
 }
+
+// TargetInfo::getBitIntMaxAlign() when the module has no #cir.bitint_spec
+// entry. That is LongLongAlign's initial value.
+constexpr static uint64_t kDefaultBitIntMaxAlignBits = 64;
+
 } // namespace
+
+/// The #cir.bitint_spec entry holds TargetInfo::getBitIntMaxAlign().
+uint64_t IntType::getBitIntMaxAlignBits(mlir::DataLayoutEntryListRef params) {
+  for (mlir::DataLayoutEntryInterface entry : params) {
+    if (!entry.isTypeEntry())
+      continue;
+    if (auto spec = mlir::dyn_cast<cir::BitIntSpecAttr>(entry.getValue()))
+      return spec.getMaxAlign();
+  }
+  return kDefaultBitIntMaxAlignBits;
+}
 
 llvm::TypeSize
 PointerType::getTypeSizeInBits(const ::mlir::DataLayout &dataLayout,
@@ -837,7 +949,8 @@ StructType::getABIAlignment(const ::mlir::DataLayout &dataLayout,
   return computeStructAlignment(dataLayout);
 }
 
-// Sums the storage member (if present) with the padding field (if present).
+// Sums the storage member's alloc size (if present) with the padding field's
+// size (if present).
 // A union whose member list came out empty has no storage type, so its whole
 // size lives in the padding, which lowerUnion sizes from the ASTRecordLayout.
 llvm::TypeSize
@@ -845,7 +958,7 @@ UnionType::getTypeSizeInBits(const mlir::DataLayout &dataLayout,
                              mlir::DataLayoutEntryListRef params) const {
   llvm::TypeSize size = llvm::TypeSize::getFixed(0);
   if (mlir::Type storage = getUnionStorageType(dataLayout))
-    size += dataLayout.getTypeSizeInBits(storage);
+    size += dataLayout.getTypeAllocSize(storage) * 8;
   if (mlir::Type pad = getPadding())
     size += dataLayout.getTypeSizeInBits(pad);
   return size;
@@ -879,9 +992,9 @@ StructType::computeStructSize(const mlir::DataLayout &dataLayout) const {
         (getPacked() ? 1 : dataLayout.getTypeABIAlignment(ty));
 
     // Add padding to the struct size to align it to the abi alignment of the
-    // element type before adding the size of the element.
+    // element type before adding the element's alloc size.
     recordSize = llvm::alignTo(recordSize, tyAlign);
-    recordSize += dataLayout.getTypeSize(ty);
+    recordSize += dataLayout.getTypeAllocSize(ty);
 
     // The alignment requirement of a struct is equal to the strictest
     // alignment requirement of its elements.
@@ -916,7 +1029,7 @@ StructType::computeStructDataSize(const mlir::DataLayout &dataLayout) const {
     const uint64_t tyAlign =
         (getPacked() ? 1 : dataLayout.getTypeABIAlignment(ty));
     recordSize = llvm::alignTo(recordSize, tyAlign);
-    recordSize += dataLayout.getTypeSize(ty);
+    recordSize += dataLayout.getTypeAllocSize(ty);
   }
   return recordSize;
 }
@@ -966,7 +1079,7 @@ uint64_t StructType::getElementOffset(const ::mlir::DataLayout &dataLayout,
     const llvm::Align tyAlign = llvm::Align(
         getPacked() ? 1 : dataLayout.getTypeABIAlignment(members[i]));
     offset = llvm::alignTo(offset, tyAlign);
-    offset += dataLayout.getTypeSize(members[i]);
+    offset += dataLayout.getTypeAllocSize(members[i]);
   }
 
   const llvm::Align tyAlign = llvm::Align(
@@ -1039,15 +1152,17 @@ void IntType::print(mlir::AsmPrinter &printer) const {
 llvm::TypeSize
 IntType::getTypeSizeInBits(const mlir::DataLayout &dataLayout,
                            mlir::DataLayoutEntryListRef params) const {
-  return llvm::TypeSize::getFixed(getStorageTypeWidth(dataLayout));
+  if (!isBitInt())
+    return llvm::TypeSize::getFixed(getWidth());
+  uint64_t alignBits =
+      getBitIntAlignRequirement(getBitIntMaxAlignBits(params)) * 8;
+  return llvm::TypeSize::getFixed(llvm::alignTo(getWidth(), alignBits));
 }
 
 unsigned
 IntType::getStorageTypeWidth(const mlir::DataLayout &dataLayout) const {
-  if (!isBitInt())
-    return getWidth();
-  uint64_t alignBits = getABIAlignment(dataLayout, {}) * 8;
-  return static_cast<unsigned>(llvm::alignTo(getWidth(), alignBits));
+  return static_cast<unsigned>(
+      dataLayout.getTypeSizeInBits(*this).getFixedValue());
 }
 
 uint64_t
@@ -1059,15 +1174,22 @@ IntType::getStorageTypeAlignment(const mlir::DataLayout &dataLayout) const {
   return dataLayout.getTypeABIAlignment(storageTy);
 }
 
+uint64_t IntType::getBitIntAlignRequirement(uint64_t maxAlignBits) const {
+  assert(isBitInt() && "only a _BitInt has a target alignment cap");
+  uint64_t alignBits = std::min(
+      static_cast<uint64_t>(llvm::PowerOf2Ceil(getWidth())), maxAlignBits);
+  return std::max(alignBits / 8, static_cast<uint64_t>(1));
+}
+
 uint64_t IntType::getABIAlignment(const mlir::DataLayout &dataLayout,
                                   mlir::DataLayoutEntryListRef params) const {
   unsigned width = getWidth();
   if (isBitInt()) {
-    // _BitInt alignment: min(PowerOf2Ceil(width), 64 bits) in bytes.
-    // Matches Clang's TargetInfo::getBitIntAlign with default max = 64.
-    uint64_t alignBits =
-        std::min(llvm::PowerOf2Ceil(width), static_cast<uint64_t>(64));
-    return std::max(alignBits / 8, static_cast<uint64_t>(1));
+    uint64_t storageBytes = getStorageTypeWidth(dataLayout) / 8;
+    uint64_t storageAlign = getStorageTypeAlignment(dataLayout);
+    if (llvm::alignTo(storageBytes, storageAlign) == storageBytes)
+      return storageAlign;
+    return 1;
   }
   // Round up to a power-of-two byte alignment.  DataLayout consumers such as
   // llvm::Align require power-of-two alignments, and width / 8 is not a power
@@ -1076,6 +1198,40 @@ uint64_t IntType::getABIAlignment(const mlir::DataLayout &dataLayout,
   // keeps __int128 at 16.
   uint64_t alignBits = llvm::PowerOf2Ceil(width);
   return std::max(alignBits / 8, static_cast<uint64_t>(1));
+}
+
+bool IntType::areCompatible(mlir::DataLayoutEntryListRef oldLayout,
+                            mlir::DataLayoutEntryListRef newLayout,
+                            mlir::DataLayoutSpecInterface,
+                            const mlir::DataLayoutIdentifiedEntryMap &) const {
+  // A nested spec may only repeat the same _BitInt max alignment.
+  uint64_t oldMax = getBitIntMaxAlignBits(oldLayout);
+  for (mlir::DataLayoutEntryInterface newEntry : newLayout) {
+    if (!newEntry.isTypeEntry())
+      continue;
+    auto newSpec = mlir::dyn_cast<cir::BitIntSpecAttr>(newEntry.getValue());
+    if (newSpec && newSpec.getMaxAlign() != oldMax)
+      return false;
+  }
+  return true;
+}
+
+llvm::LogicalResult IntType::verifyEntries(mlir::DataLayoutEntryListRef entries,
+                                           mlir::Location loc) const {
+  cir::IntType keyTy = getBitIntMaxAlignKey(getContext());
+  for (mlir::DataLayoutEntryInterface entry : entries) {
+    if (!entry.isTypeEntry())
+      continue;
+    auto key = mlir::cast<IntType>(mlir::cast<mlir::Type>(entry.getKey()));
+    if (key != keyTy)
+      return mlir::emitError(loc)
+             << "expected _BitInt data layout entry to be keyed on " << keyTy
+             << ", got " << key;
+    if (!mlir::isa<cir::BitIntSpecAttr>(entry.getValue()))
+      return mlir::emitError(loc) << "expected layout attribute for " << key
+                                  << " to be a #cir.bitint_spec attribute";
+  }
+  return mlir::success();
 }
 
 mlir::LogicalResult
@@ -1208,6 +1364,22 @@ LongDoubleType::getABIAlignment(const mlir::DataLayout &dataLayout,
 }
 
 //===----------------------------------------------------------------------===//
+// Opaque floating-point type definitions
+//===----------------------------------------------------------------------===//
+
+llvm::TypeSize
+MFloat8Type::getTypeSizeInBits(const mlir::DataLayout &dataLayout,
+                               mlir::DataLayoutEntryListRef params) const {
+  return llvm::TypeSize::getFixed(getWidth());
+}
+
+uint64_t
+MFloat8Type::getABIAlignment(const mlir::DataLayout &dataLayout,
+                             mlir::DataLayoutEntryListRef params) const {
+  return (uint64_t)(getWidth() / 8);
+}
+
+//===----------------------------------------------------------------------===//
 // ComplexType Definitions
 //===----------------------------------------------------------------------===//
 
@@ -1306,13 +1478,10 @@ FuncType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
            << "!cir.func cannot have an explicit 'void' return type";
 
   // The calling convention lowering pass expects all types in a function
-  // signature to be CIR types.
-  for (mlir::Type type : argTypes) {
-    if (!isPureCIRType(type))
-      return emitError()
-             << "expected all types in the function signature to be CIR types";
-  }
-  if (!isPureCIRType(returnType))
+  // signature to be CIR types. CIR types only nest CIR types, so checking the
+  // signature's own types covers everything reachable from them.
+  if (!llvm::all_of(argTypes, cir::isCIRType) ||
+      (returnType && !cir::isCIRType(returnType)))
     return emitError()
            << "expected all types in the function signature to be CIR types";
 
@@ -1417,10 +1586,19 @@ uint64_t VPtrType::getABIAlignment(const mlir::DataLayout &dataLayout,
 //  ArrayType Definitions
 //===----------------------------------------------------------------------===//
 
+mlir::LogicalResult
+ArrayType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
+                  mlir::Type elementType, uint64_t) {
+  if (hasScalableSize(elementType))
+    return emitError() << "an array cannot have scalable size element type "
+                       << elementType;
+  return mlir::success();
+}
+
 llvm::TypeSize
 ArrayType::getTypeSizeInBits(const ::mlir::DataLayout &dataLayout,
                              ::mlir::DataLayoutEntryListRef params) const {
-  return getSize() * dataLayout.getTypeSizeInBits(getElementType());
+  return getSize() * dataLayout.getTypeAllocSize(getElementType()) * 8;
 }
 
 uint64_t
@@ -1448,6 +1626,11 @@ BitFieldType::verify(llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
                             "single zero-width bit-field";
     return mlir::success();
   }
+
+  if (!cir::isCIRType(storageType))
+    return emitError() << "bit-field access unit storage must be a CIR type, "
+                          "got "
+                       << storageType;
 
   if (mlir::isa<cir::BitFieldType>(storageType))
     return emitError() << "bit-field access unit storage cannot itself be a "
@@ -1494,24 +1677,165 @@ BitFieldType::getABIAlignment(const mlir::DataLayout &dataLayout,
 llvm::TypeSize cir::VectorType::getTypeSizeInBits(
     const ::mlir::DataLayout &dataLayout,
     ::mlir::DataLayoutEntryListRef params) const {
-  return llvm::TypeSize::getFixed(
-      getSize() * dataLayout.getTypeSizeInBits(getElementType()));
+  // Clang packs a fixed-length bool vector one bit per element and rounds the
+  // vector's size up to a power of two of at least a byte.
+  if (mlir::isa<cir::BoolType>(getElementType()) && getSize().isFixed()) {
+    assert(!cir::MissingFeatures::hlsl());
+    return llvm::TypeSize::getFixed(llvm::PowerOf2Ceil(getBoolStorageWidth()));
+  }
+
+  llvm::TypeSize elementSize = dataLayout.getTypeSizeInBits(getElementType());
+  return llvm::TypeSize::get(
+      getSize().getKnownMinValue() * elementSize.getFixedValue(), isScalable());
+}
+
+uint64_t cir::VectorType::getBoolStorageWidth() const {
+  assert(mlir::isa<cir::BoolType>(getElementType()) &&
+         "only a bool vector is stored as an integer");
+  return std::max<uint64_t>(getFixedSize(), 8);
 }
 
 uint64_t
 cir::VectorType::getABIAlignment(const ::mlir::DataLayout &dataLayout,
                                  ::mlir::DataLayoutEntryListRef params) const {
   // This hook answers in bytes, not bits.
-  return llvm::PowerOf2Ceil(
-      llvm::divideCeil(dataLayout.getTypeSizeInBits(*this), 8u));
+  return llvm::PowerOf2Ceil(llvm::divideCeil(
+      dataLayout.getTypeSizeInBits(*this).getKnownMinValue(), uint64_t{8}));
+}
+
+/// The #cir.vector_spec entry holds TargetInfo::getMaxVectorAlign().
+uint64_t cir::VectorType::getMaxAlignBits(mlir::DataLayoutEntryListRef params) {
+  for (mlir::DataLayoutEntryInterface entry : params) {
+    if (!entry.isTypeEntry())
+      continue;
+    if (auto spec = mlir::dyn_cast<cir::VectorSpecAttr>(entry.getValue()))
+      return spec.getMaxAlign();
+  }
+  return 0;
+}
+
+bool cir::VectorType::areCompatible(
+    mlir::DataLayoutEntryListRef oldLayout,
+    mlir::DataLayoutEntryListRef newLayout, mlir::DataLayoutSpecInterface,
+    const mlir::DataLayoutIdentifiedEntryMap &) const {
+  // A nested spec may only repeat the vector alignment cap already in
+  // effect. No entry means the target imposes no limit.
+  uint64_t oldMax = getMaxAlignBits(oldLayout);
+  for (mlir::DataLayoutEntryInterface newEntry : newLayout) {
+    if (!newEntry.isTypeEntry())
+      continue;
+    auto newSpec = mlir::dyn_cast<cir::VectorSpecAttr>(newEntry.getValue());
+    if (newSpec && newSpec.getMaxAlign() != oldMax)
+      return false;
+  }
+  return true;
+}
+
+llvm::LogicalResult
+cir::VectorType::verifyEntries(mlir::DataLayoutEntryListRef entries,
+                               mlir::Location loc) const {
+  cir::VectorType keyTy = getMaxAlignKey(getContext());
+  for (mlir::DataLayoutEntryInterface entry : entries) {
+    if (!entry.isTypeEntry())
+      continue;
+    auto key = mlir::cast<VectorType>(mlir::cast<mlir::Type>(entry.getKey()));
+    if (key != keyTy)
+      return mlir::emitError(loc)
+             << "expected vector data layout entry to be keyed on " << keyTy
+             << ", got " << key;
+    if (!mlir::isa<cir::VectorSpecAttr>(entry.getValue()))
+      return mlir::emitError(loc) << "expected layout attribute for " << key
+                                  << " to be a #cir.vector_spec attribute";
+  }
+  return mlir::success();
 }
 
 mlir::LogicalResult cir::VectorType::verify(
     llvm::function_ref<mlir::InFlightDiagnostic()> emitError,
-    mlir::Type elementType, uint64_t size, bool scalable) {
-  if (size == 0)
+    mlir::Type elementType, llvm::ElementCount size, cir::VectorAbiKind kind) {
+  if (size.isZero())
     return emitError() << "the number of vector elements must be non-zero";
-  return success();
+
+  switch (kind) {
+  case cir::VectorAbiKind::Generic:
+    if (size.isScalable())
+      return emitError() << "a scalable vector must have a vector kind";
+    // A generic mfp8 vector is an AArch64 NEON vector of 64 or 128 bits.
+    if (mlir::isa<cir::MFloat8Type>(elementType) && size.getFixedValue() != 8 &&
+        size.getFixedValue() != 16)
+      return emitError() << "a NEON mfp8 vector must have 8 or 16 elements";
+    if (auto intTy = mlir::dyn_cast<cir::IntType>(elementType)) {
+      unsigned width = intTy.getWidth();
+      if (intTy.isBitInt() && !llvm::isPowerOf2_32(width))
+        return emitError() << "a _BitInt vector element type must have a "
+                              "power-of-2 width, got "
+                           << elementType;
+    }
+    return success();
+  case cir::VectorAbiKind::SVEData: {
+    unsigned elementBits = 0;
+    if (auto intTy = mlir::dyn_cast<cir::IntType>(elementType)) {
+      unsigned width = intTy.getWidth();
+      if (!intTy.isBitInt() &&
+          (width == 8 || width == 16 || width == 32 || width == 64))
+        elementBits = width;
+    } else if (mlir::isa<cir::MFloat8Type>(elementType)) {
+      // A scalable mfp8 vector holds exactly one 128-bit granule per vscale.
+      if (size.isScalable() && size.getKnownMinValue() != 16)
+        return emitError() << "a scalable SVE mfp8 vector must have [16] "
+                              "elements";
+      elementBits = 8;
+    } else if (mlir::isa<cir::FP16Type, cir::BF16Type, cir::SingleType,
+                         cir::DoubleType>(elementType)) {
+      elementBits = mlir::cast<cir::FPTypeInterface>(elementType).getWidth();
+    }
+    if (!elementBits)
+      return emitError() << "an SVE data vector must have 8-, 16-, 32-, or "
+                            "64-bit integer elements or mfp8, f16, bf16, "
+                            "float, or double elements";
+    // A scalable data vector holds a power-of-two number of elements in at
+    // most 128 bits per vscale. A fixed-length data vector has the size given
+    // by arm_sve_vector_bits, which is a power of two from 128 to 2048 bits.
+    uint64_t numElts = size.getKnownMinValue();
+    uint64_t vectorBits = numElts * elementBits;
+    if (size.isScalable()) {
+      if (!llvm::isPowerOf2_64(numElts) || vectorBits > 128)
+        return emitError() << "a scalable SVE data vector must have a "
+                              "power-of-two number of elements in at most 128 "
+                              "bits per vscale";
+    } else if (!llvm::isPowerOf2_64(vectorBits) || vectorBits < 128 ||
+               vectorBits > 2048) {
+      return emitError() << "a fixed-length SVE data vector must have a "
+                            "power-of-two number of bits from 128 to 2048";
+    }
+    return success();
+  }
+  case cir::VectorAbiKind::SVEPredicate: {
+    unsigned width = size.isScalable() ? 1 : 8;
+    auto intTy = mlir::dyn_cast<cir::IntType>(elementType);
+    if (!intTy || intTy.isSigned() || intTy.isBitInt() ||
+        intTy.getWidth() != width)
+      return emitError() << "an SVE predicate vector must have "
+                         << cir::IntType::get(elementType.getContext(), width,
+                                              /*isSigned=*/false)
+                         << " elements";
+    // A scalable predicate has one lane per element of a 128-bit data vector
+    // with 8-, 16-, 32-, 64-, or 128-bit elements. A fixed-length predicate
+    // holds one bit per byte of a fixed-length data vector, packed into 2 to
+    // 32 bytes.
+    uint64_t numElts = size.getKnownMinValue();
+    if (size.isScalable()) {
+      if (!llvm::isPowerOf2_64(numElts) || numElts > 16)
+        return emitError() << "a scalable SVE predicate vector must have [1], "
+                              "[2], [4], [8], or [16] elements";
+    } else if (!llvm::isPowerOf2_64(numElts) || numElts < 2 || numElts > 32) {
+      return emitError() << "a fixed-length SVE predicate vector must have 2, "
+                            "4, 8, 16, or 32 elements";
+    }
+    return success();
+  }
+  }
+  llvm_unreachable("unknown vector kind");
 }
 
 mlir::Type cir::VectorType::parse(::mlir::AsmParser &odsParser) {
@@ -1520,7 +1844,7 @@ mlir::Type cir::VectorType::parse(::mlir::AsmParser &odsParser) {
   mlir::Builder odsBuilder(odsParser.getContext());
   mlir::FailureOr<::mlir::Type> elementType;
   mlir::FailureOr<uint64_t> size;
-  bool isScalabe = false;
+  bool isScalable = false;
 
   // Parse literal '<'
   if (odsParser.parseLess())
@@ -1528,7 +1852,7 @@ mlir::Type cir::VectorType::parse(::mlir::AsmParser &odsParser) {
 
   // Parse literal '[', if present, and set the scalability flag accordingly
   if (odsParser.parseOptionalLSquare().succeeded())
-    isScalabe = true;
+    isScalable = true;
 
   // Parse variable 'size'
   size = mlir::FieldParser<uint64_t>::parse(odsParser);
@@ -1541,7 +1865,7 @@ mlir::Type cir::VectorType::parse(::mlir::AsmParser &odsParser) {
 
   // Parse literal ']', which is expected when dealing with scalable
   // dim sizes
-  if (isScalabe && odsParser.parseRSquare().failed()) {
+  if (isScalable && odsParser.parseRSquare().failed()) {
     odsParser.emitError(odsParser.getCurrentLocation(),
                         "missing closing `]` for scalable dim size");
     return {};
@@ -1560,27 +1884,67 @@ mlir::Type cir::VectorType::parse(::mlir::AsmParser &odsParser) {
     return {};
   }
 
+  // Parse the optional vector kind. A generic vector has no kind keyword.
+  cir::VectorAbiKind kind = cir::VectorAbiKind::Generic;
+  if (odsParser.parseOptionalComma().succeeded()) {
+    llvm::SMLoc kindLoc = odsParser.getCurrentLocation();
+    llvm::StringRef kindName;
+    if (odsParser.parseKeyword(&kindName))
+      return {};
+    std::optional<cir::VectorAbiKind> parsedKind =
+        cir::symbolizeVectorAbiKind(kindName);
+    if (!parsedKind || *parsedKind == cir::VectorAbiKind::Generic) {
+      odsParser.emitError(kindLoc, "expected 'sve_data' or 'sve_predicate'");
+      return {};
+    }
+    kind = *parsedKind;
+  }
+
   // Parse literal '>'
   if (odsParser.parseGreater())
     return {};
-  return odsParser.getChecked<VectorType>(odsLoc, odsParser.getContext(),
-                                          mlir::Type((*elementType)),
-                                          uint64_t((*size)), isScalabe);
+  return odsParser.getChecked<VectorType>(
+      odsLoc, odsParser.getContext(), mlir::Type((*elementType)),
+      llvm::ElementCount::get(*size, isScalable), kind);
 }
 
 void cir::VectorType::print(mlir::AsmPrinter &odsPrinter) const {
   mlir::Builder odsBuilder(getContext());
   odsPrinter << "<";
-  if (this->getIsScalable())
+  if (isScalable())
     odsPrinter << "[";
 
-  odsPrinter.printStrippedAttrOrType(getSize());
-  if (this->getIsScalable())
+  odsPrinter.printStrippedAttrOrType(getSize().getKnownMinValue());
+  if (isScalable())
     odsPrinter << "]";
   odsPrinter << ' ' << "x";
   odsPrinter << ' ';
   odsPrinter.printStrippedAttrOrType(getElementType());
+  if (getKind() != cir::VectorAbiKind::Generic)
+    odsPrinter << ", " << cir::stringifyVectorAbiKind(getKind());
   odsPrinter << ">";
+}
+
+//===----------------------------------------------------------------------===//
+// SveCountType Definitions
+//===----------------------------------------------------------------------===//
+
+llvm::TypeSize
+SveCountType::getTypeSizeInBits(const mlir::DataLayout &dataLayout,
+                                mlir::DataLayoutEntryListRef params) const {
+  // The size of a predicate in bits is `VG x 8` where `VG` is `vscale x 2`.
+  // See
+  // https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst#fundamental-data-types
+  return llvm::TypeSize::getScalable(16);
+}
+
+uint64_t
+SveCountType::getABIAlignment(const mlir::DataLayout &dataLayout,
+                              mlir::DataLayoutEntryListRef params) const {
+  // Scalable predicates are 2-byte aligned.
+  // See
+  // https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst#fundamental-data-types
+  return 2;
 }
 
 //===----------------------------------------------------------------------===//
@@ -1591,7 +1955,7 @@ llvm::TypeSize cir::MatrixType::getTypeSizeInBits(
     const ::mlir::DataLayout &dataLayout,
     ::mlir::DataLayoutEntryListRef params) const {
   return llvm::TypeSize::getFixed(
-      getRowNum() * getColumnNum() *
+      getNumRows() * getNumColumns() *
       dataLayout.getTypeSizeInBits(getElementType()));
 }
 
@@ -1732,8 +2096,8 @@ void printMemorySpace(mlir::AsmPrinter &p,
 }
 
 mlir::OptionalParseResult
-parseGlobalMemorySpace(mlir::AsmParser &p,
-                       mlir::ptr::MemorySpaceAttrInterface &attr) {
+cir::parseGlobalMemorySpace(mlir::AsmParser &p,
+                            mlir::ptr::MemorySpaceAttrInterface &attr) {
 
   mlir::SMLoc loc = p.getCurrentLocation();
   if (parseMemorySpace(p, attr).failed())
@@ -1741,8 +2105,8 @@ parseGlobalMemorySpace(mlir::AsmParser &p,
   return mlir::success();
 }
 
-void printGlobalMemorySpace(mlir::AsmPrinter &printer, cir::GlobalOp,
-                            mlir::ptr::MemorySpaceAttrInterface attr) {
+void cir::printGlobalMemorySpace(mlir::AsmPrinter &printer, cir::GlobalOp,
+                                 mlir::ptr::MemorySpaceAttrInterface attr) {
   printMemorySpace(printer, attr);
 }
 
@@ -1795,19 +2159,4 @@ mlir::LogicalResult cir::PointerType::verify(
   }
 
   return success();
-}
-
-//===----------------------------------------------------------------------===//
-// CIR Dialect
-//===----------------------------------------------------------------------===//
-
-void CIRDialect::registerTypes() {
-  // Register tablegen'd types.
-  addTypes<
-#define GET_TYPEDEF_LIST
-#include "clang/CIR/Dialect/IR/CIROpsTypes.cpp.inc"
-      >();
-
-  // Register raw C++ types.
-  // TODO(CIR) addTypes<RecordType>();
 }

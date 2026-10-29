@@ -73,6 +73,11 @@ class FixupLEAsImpl {
   void processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
                                  MachineBasicBlock &MBB, bool OptIncDec);
 
+  /// Build and return the instruction that adds the displacement of the LEA
+  /// MI to its destination, inserted before MI. Requires mayHaveOffset().
+  MachineInstr *buildOffsetAdd(MachineInstr &MI, MachineBasicBlock &MBB,
+                               bool OptIncDec) const;
+
   /// Look for LEAs that are really two address LEAs that we might be able to
   /// turn into regular ADD instructions.
   bool optTwoAddrLEA(MachineBasicBlock::iterator &I,
@@ -412,45 +417,45 @@ static inline unsigned getINCDECFromLEA(unsigned LEAOpcode, bool IsINC) {
 MachineBasicBlock::iterator
 FixupLEAsImpl::searchALUInst(MachineBasicBlock::iterator &I,
                              MachineBasicBlock &MBB) const {
-  const int InstrDistanceThreshold = 5;
-  int InstrDistance = 1;
-  MachineBasicBlock::iterator CurInst = std::next(I);
+  const X86Subtarget &ST = MBB.getParent()->getSubtarget<X86Subtarget>();
+  unsigned InstrDistance = 1;
 
   unsigned LEAOpcode = I->getOpcode();
   unsigned AddOpcode = getADDrrFromLEA(LEAOpcode);
   unsigned SubOpcode = getSUBrrFromLEA(LEAOpcode);
   Register DestReg = I->getOperand(0).getReg();
 
-  while (CurInst != MBB.end()) {
-    if (CurInst->isCall() || CurInst->isInlineAsm())
+  for (MachineInstr &CurInst : instructionsWithoutDebug(
+           std::next(I), MBB.end(), /*SkipPseudoOp=*/false)) {
+    if (CurInst.isCall() || CurInst.isInlineAsm())
       break;
-    if (InstrDistance > InstrDistanceThreshold)
+    if (InstrDistance > ST.getCLOpts().fixup_leas_search_distance_threshold)
       break;
 
     // Check if the lea dest register is used in an add/sub instruction only.
-    for (unsigned I = 0, E = CurInst->getNumOperands(); I != E; ++I) {
-      MachineOperand &Opnd = CurInst->getOperand(I);
+    for (unsigned I = 0, E = CurInst.getNumOperands(); I != E; ++I) {
+      MachineOperand &Opnd = CurInst.getOperand(I);
       if (Opnd.isReg()) {
         if (Opnd.getReg() == DestReg) {
           if (Opnd.isDef() || !Opnd.isKill())
             return MachineBasicBlock::iterator();
 
-          unsigned AluOpcode = CurInst->getOpcode();
+          unsigned AluOpcode = CurInst.getOpcode();
           if (AluOpcode != AddOpcode && AluOpcode != SubOpcode)
             return MachineBasicBlock::iterator();
 
-          MachineOperand &Opnd2 = CurInst->getOperand(3 - I);
-          MachineOperand AluDest = CurInst->getOperand(0);
+          MachineOperand &Opnd2 = CurInst.getOperand(3 - I);
+          MachineOperand AluDest = CurInst.getOperand(0);
           if (Opnd2.getReg() != AluDest.getReg())
             return MachineBasicBlock::iterator();
 
           // X - (Y + Z) may generate different flags than (X - Y) - Z when
           // there is overflow. So we can't change the alu instruction if the
           // flags register is live.
-          if (!CurInst->registerDefIsDead(X86::EFLAGS, TRI))
+          if (!CurInst.registerDefIsDead(X86::EFLAGS, TRI))
             return MachineBasicBlock::iterator();
 
-          return CurInst;
+          return CurInst.getIterator();
         }
         if (TRI->regsOverlap(DestReg, Opnd.getReg()))
           return MachineBasicBlock::iterator();
@@ -458,7 +463,6 @@ FixupLEAsImpl::searchALUInst(MachineBasicBlock::iterator &I,
     }
 
     InstrDistance++;
-    ++CurInst;
   }
   return MachineBasicBlock::iterator();
 }
@@ -749,6 +753,41 @@ void FixupLEAsImpl::processInstructionForSlowLEA(MachineBasicBlock::iterator &I,
   }
 }
 
+MachineInstr *FixupLEAsImpl::buildOffsetAdd(MachineInstr &MI,
+                                            MachineBasicBlock &MBB,
+                                            bool OptIncDec) const {
+  Register DestReg = MI.getOperand(0).getReg();
+  const MachineOperand &Offset = MI.getOperand(1 + X86::AddrDisp);
+  if (OptIncDec && Offset.isImm() &&
+      (Offset.getImm() == 1 || Offset.getImm() == -1)) {
+    unsigned NewOpc = getINCDECFromLEA(MI.getOpcode(), Offset.getImm() == 1);
+    MachineInstr *AddMI =
+        BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(NewOpc), DestReg)
+            .addReg(DestReg);
+    LLVM_DEBUG(AddMI->dump(););
+    return AddMI;
+  }
+  if (Offset.isImm() && Offset.getImm() == 128) {
+    // ADD of +128 needs a 32-bit immediate, while SUB of -128 fits the
+    // sign-extended 8-bit form, three bytes shorter. EFLAGS is dead
+    // (checked by the caller), so the different flag results don't matter.
+    unsigned NewOpc = getSUBriFromLEA(MI.getOpcode());
+    MachineInstr *AddMI =
+        BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(NewOpc), DestReg)
+            .addReg(DestReg)
+            .addImm(-128);
+    LLVM_DEBUG(AddMI->dump(););
+    return AddMI;
+  }
+  unsigned NewOpc = getADDriFromLEA(MI.getOpcode(), Offset);
+  MachineInstr *AddMI =
+      BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(NewOpc), DestReg)
+          .addReg(DestReg)
+          .add(Offset);
+  LLVM_DEBUG(AddMI->dump(););
+  return AddMI;
+}
+
 void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
                                               MachineBasicBlock &MBB,
                                               bool OptIncDec) {
@@ -819,7 +858,14 @@ void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
     // add instructions:
     // 1.lea (%base,%index,1), %base => add %index,%base
     // 2.lea (%base,%index,1), %index => add %base,%index
-
+    if (mayHaveOffset(Offset)) {
+      // lea D(%r,%r,1) is turned into lea D(,%r,2) above; adding D first
+      // here would double it.
+      assert(BaseReg != IndexReg && "lea D(%r,%r,1) is handled above");
+      // 3.lea D(%base,%index,1), %base => add D,%base; add %index,%base
+      // Add D first so only one add waits for the other operand.
+      buildOffsetAdd(MI, MBB, OptIncDec);
+    }
     unsigned NewOpc = getADDrrFromLEA(MI.getOpcode());
     if (DestReg != BaseReg)
       std::swap(BaseReg, IndexReg);
@@ -849,38 +895,12 @@ void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
                 .addImm(0)
                 .add(Segment);
     LLVM_DEBUG(NewMI->dump(););
+
+    if (mayHaveOffset(Offset))
+      NewMI = buildOffsetAdd(MI, MBB, OptIncDec);
   }
 
-  // If either replacement succeeded above, add the offset if needed, then
-  // replace the instruction.
   if (NewMI) {
-    // Create ADD instruction for the Offset in case of 3-Ops LEA.
-    if (mayHaveOffset(Offset)) {
-      if (OptIncDec && Offset.isImm() &&
-          (Offset.getImm() == 1 || Offset.getImm() == -1)) {
-        unsigned NewOpc =
-            getINCDECFromLEA(MI.getOpcode(), Offset.getImm() == 1);
-        NewMI = BuildMI(MBB, I, MI.getDebugLoc(), TII->get(NewOpc), DestReg)
-                    .addReg(DestReg);
-        LLVM_DEBUG(NewMI->dump(););
-      } else if (Offset.isImm() && Offset.getImm() == 128) {
-        // ADD of +128 needs a 32-bit immediate, while SUB of -128 fits the
-        // sign-extended 8-bit form, three bytes shorter. EFLAGS was proved
-        // dead above, so the different flag results don't matter.
-        unsigned NewOpc = getSUBriFromLEA(MI.getOpcode());
-        NewMI = BuildMI(MBB, I, MI.getDebugLoc(), TII->get(NewOpc), DestReg)
-                    .addReg(DestReg)
-                    .addImm(-128);
-        LLVM_DEBUG(NewMI->dump(););
-      } else {
-        unsigned NewOpc = getADDriFromLEA(MI.getOpcode(), Offset);
-        NewMI = BuildMI(MBB, I, MI.getDebugLoc(), TII->get(NewOpc), DestReg)
-                    .addReg(DestReg)
-                    .add(Offset);
-        LLVM_DEBUG(NewMI->dump(););
-      }
-    }
-
     MBB.getParent()->substituteDebugValuesForInst(*I, *NewMI, 1);
     MBB.erase(I);
     I = NewMI;

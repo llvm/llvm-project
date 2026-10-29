@@ -258,7 +258,8 @@ public:
             cgf.emitNullInitialization(loc, dest.getAddress(), atomicType);
 
           Address valueAddr = cgf.getBuilder().createGetMember(
-              loc, valueDest.getAddress(), "value_addr", 0);
+              loc, valueDest.getAddress(), "value_addr", 0,
+              cgf.cgm.getDataLayout());
 
           assert(!cir::MissingFeatures::aggValueSlotGC());
           valueDest = AggValueSlot::forAddr(
@@ -277,7 +278,8 @@ public:
       cgf.emitAggExpr(e->getSubExpr(), atomicSlot);
 
       Address valueAddr = cgf.getBuilder().createGetMember(
-          loc, atomicSlot.getAddress(), "value_addr", 0);
+          loc, atomicSlot.getAddress(), "value_addr", 0,
+          cgf.cgm.getDataLayout());
       RValue rvalue = RValue::getAggregate(valueAddr, atomicSlot.isVolatile());
       return emitFinalDestCopy(valueType, rvalue);
     }
@@ -340,12 +342,39 @@ public:
     Visit(e->getSelectedExpr());
   }
   void VisitConstantExpr(ConstantExpr *e) {
-    ensureDest(cgf.getLoc(e->getSourceRange()), e->getType());
+    mlir::Location loc = cgf.getLoc(e->getSourceRange());
+    ensureDest(loc, e->getType());
 
     if (mlir::Attribute result = ConstantEmitter(cgf).tryEmitConstantExpr(e)) {
+      QualType ty = e->getType();
+
+      // If the destination's tail padding may overlap another object's
+      // storage (e.g. a [[no_unique_address]] member or base), only store
+      // the type's data size rather than its full size, so we don't
+      // clobber bytes that belong to that other object. In particular, a
+      // genuinely empty class has a data size of zero, so nothing should
+      // be stored at all.
+      if (dest.mayOverlap()) {
+        CharUnits dataSize =
+            cgf.getContext().getTypeInfoDataSizeInChars(ty).Width;
+        if (dataSize.isZero())
+          return;
+
+        if (dataSize != cgf.getContext().getTypeSizeInChars(ty)) {
+          Address temp = cgf.createMemTemp(ty, loc);
+          mlir::Value resultVal = cgf.getBuilder().getConstant(
+              loc, mlir::cast<mlir::TypedAttr>(result));
+          cgf.getBuilder().createStore(loc, resultVal, temp);
+          cgf.getBuilder().createCopy(dest.getAddress(), temp,
+                                      /*isVolatile=*/false,
+                                      /*skipTailPadding=*/true);
+          return;
+        }
+      }
+
       mlir::Value resultVal = cgf.getBuilder().getConstant(
-          cgf.getLoc(e->getSourceRange()), mlir::cast<mlir::TypedAttr>(result));
-      LValue destLVal = cgf.makeAddrLValue(dest.getAddress(), e->getType());
+          loc, mlir::cast<mlir::TypedAttr>(result));
+      LValue destLVal = cgf.makeAddrLValue(dest.getAddress(), ty);
       cgf.emitStoreThroughLValue(RValue::get(resultVal), destLVal);
       return;
     }
@@ -618,7 +647,13 @@ public:
              ctx.hasSameType(field->getType()->getPointeeType(),
                              arrayType->getElementType()) &&
              "Expected std::initializer_list second field to be const E *");
-      mlir::Value arrayEnd = builder.createPtrStride(loc, arrayStart, size);
+      mlir::Type cirArrayTy = cgf.convertTypeForMem(QualType(arrayType, 0));
+      assert(mlir::cast<cir::PointerType>(arrayStart.getType()).getPointee() ==
+                 cirArrayTy &&
+             "Expected std::initializer_list backing array of the array type");
+      mlir::Value arrayEnd = builder.getArrayElement(
+          loc, loc, arrayStart, cirArrayTy, size,
+          /*shouldDecay=*/true, cir::PtrOffsetFlags::InBounds);
       cgf.emitStoreThroughLValue(RValue::get(arrayEnd), endOrLength);
     }
   }
@@ -725,7 +760,7 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
 
   const mlir::Type cirElementType = cgf.convertType(elementType);
   const cir::PointerType cirElementPtrType =
-      builder.getPointerTo(cirElementType);
+      builder.getPointerTo(cirElementType, destPtr.getAddressSpace());
 
   auto begin = cir::CastOp::create(builder, loc, cirElementPtrType,
                                    cir::CastKind::array_to_ptrdecay,
@@ -768,7 +803,8 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
     // Advance to the next element.
     if (i > 0) {
       one = builder.getConstantInt(loc, cgf.ptrDiffTy, i);
-      element = builder.createPtrStride(loc, begin, one);
+      element = builder.createPtrStride(loc, begin, one,
+                                        cir::PtrOffsetFlags::InBounds);
 
       // Tell the cleanup that it needs to destroy up to this element.
       if (endOfInit.isValid())
@@ -795,7 +831,7 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
     if (numInitElements) {
       one = builder.getConstantInt(loc, cgf.ptrDiffTy, 1);
       element = cir::PtrStrideOp::create(builder, loc, cirElementPtrType,
-                                         element, one);
+                                         element, one, /*in_bounds=*/true);
 
       if (endOfInit.isValid())
         builder.createStore(loc, element, endOfInit);
@@ -811,8 +847,9 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
     // Compute the end of array
     cir::ConstantOp numArrayElementsConst = builder.getConstInt(
         loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), numArrayElements);
-    mlir::Value end = cir::PtrStrideOp::create(builder, loc, cirElementPtrType,
-                                               begin, numArrayElementsConst);
+    mlir::Value end =
+        cir::PtrStrideOp::create(builder, loc, cirElementPtrType, begin,
+                                 numArrayElementsConst, /*in_bounds=*/true);
 
     builder.createDoWhile(
         loc,
@@ -840,16 +877,25 @@ void AggExprEmitter::emitArrayInit(Address destPtr, cir::ArrayType arrayTy,
           CIRGenFunction::ArrayInitLoopExprScope loopExprScope(
               cgf, setArrayInitLoopExprScope, idx);
 
-          if (arrayFiller)
+          // C++17 [class.temporary]p5:
+          // "when a default constructor is called to initialize an element of
+          // an array with no corresponding initializer [...] the destruction
+          // of every temporary created in a default argument is sequenced
+          // before the construction of the next array element, if any."
+          if (arrayFiller) {
+            CIRGenFunction::FullExprCleanupScope scope(cgf, arrayFiller);
+            scope.deferLifetimeExtendedCleanups();
             emitInitializationToLValue(arrayFiller, elementLV);
-          else
+          } else {
             emitNullInitializationToLValue(loc, elementLV);
+          }
 
           // Advance pointer and store them to temporary variable
           cir::ConstantOp one = builder.getConstInt(
               loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), 1);
-          auto nextElement = cir::PtrStrideOp::create(
-              builder, loc, cirElementPtrType, currentElement, one);
+          auto nextElement =
+              cir::PtrStrideOp::create(builder, loc, cirElementPtrType,
+                                       currentElement, one, /*in_bounds=*/true);
 
           // Tell the EH cleanup that we finished with the last element.
           if (endOfInit.isValid())
@@ -1021,6 +1067,8 @@ void AggExprEmitter::VisitLambdaExpr(LambdaExpr *e) {
       cgf.cgm.lambdaFieldToName[curField] = fieldName;
     } else if (capture.capturesThis()) {
       cgf.cgm.lambdaFieldToName[curField] = "this";
+    } else if (capture.capturesVLAType()) {
+      cgf.cgm.lambdaFieldToName[curField] = "vla-size";
     } else {
       cgf.cgm.errorNYI(e->getSourceRange(), "Unhandled capture kind");
       cgf.cgm.lambdaFieldToName[curField] = "unhandled-capture-kind";
@@ -1029,8 +1077,10 @@ void AggExprEmitter::VisitLambdaExpr(LambdaExpr *e) {
     // Emit initialization
     LValue lv =
         cgf.emitLValueForFieldInitialization(slotLV, curField, fieldName);
-    if (curField->hasCapturedVLAType())
-      cgf.cgm.errorNYI(e->getSourceRange(), "lambda captured VLA type");
+    if (curField->hasCapturedVLAType()) {
+      cgf.emitLambdaVLACapture(curField->getCapturedVLAType(), lv);
+      continue;
+    }
 
     emitInitializationToLValue(captureInit, lv);
 
@@ -1257,6 +1307,10 @@ AggValueSlot::Overlap_t CIRGenFunction::getOverlapForBaseInit(
   if (isVirtual)
     return AggValueSlot::MayOverlap;
 
+  // Empty bases can overlap earlier bases.
+  if (baseRD->isEmpty())
+    return AggValueSlot::MayOverlap;
+
   // If the base class is laid out entirely within the nvsize of the derived
   // class, its tail padding cannot yet be initialized, so we can issue
   // stores at the full width of the base class.
@@ -1270,7 +1324,54 @@ AggValueSlot::Overlap_t CIRGenFunction::getOverlapForBaseInit(
   return AggValueSlot::MayOverlap;
 }
 
+/// CheckAggExprForMemSetUse - If the initializer is large and has a lot of
+/// zeros in it, emit a memset and avoid storing the individual zeros.
+static void checkAggExprForMemSetUse(AggValueSlot &slot, const Expr *e,
+                                     CIRGenFunction &cgf) {
+  // If the slot is already known to be zeroed, nothing to do.  Don't mess with
+  // volatile stores.
+  if (slot.isZeroed() || slot.isVolatile() || !slot.getAddress().isValid())
+    return;
+
+  // C++ objects with a user-declared constructor don't need zero'ing.
+  if (cgf.getLangOpts().CPlusPlus) {
+    if (const RecordType *rt = cgf.getContext()
+                                   .getBaseElementType(e->getType())
+                                   ->getAsCanonical<RecordType>()) {
+      const auto *rd = cast<CXXRecordDecl>(rt->getDecl());
+      if (rd->hasUserDeclaredConstructor())
+        return;
+    }
+  }
+
+  // If the type is 16-bytes or smaller, prefer individual stores over memset.
+  CharUnits size = slot.getPreferredSize(cgf.getContext(), e->getType());
+  if (size <= CharUnits::fromQuantity(16))
+    return;
+
+  // Check to see if over 3/4 of the initializer are known to be zero.  If so,
+  // we prefer to emit memset + individual stores for the rest.
+  CharUnits numNonZeroBytes = CodeGenUtils::GetNumNonZeroBytesInInit(e, cgf);
+  if (numNonZeroBytes * 4 > size)
+    return;
+
+  // Okay, it seems like a good idea to use an initial memset, emit the call.
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  mlir::Location loc = cgf.getLoc(e->getSourceRange());
+  Address addr = slot.getAddress().withElementType(builder, cgf.cgm.voidTy);
+  mlir::Value zero = builder.getConstInt(loc, cgf.cgm.uInt8Ty, 0);
+  mlir::Value sizeVal =
+      builder.getConstInt(loc, cgf.cgm.uInt64Ty, size.getQuantity());
+  builder.createMemSet(loc, addr, zero, sizeVal);
+
+  // Tell the AggExprEmitter that the slot is known zero.
+  slot.setZeroed();
+}
+
 void CIRGenFunction::emitAggExpr(const Expr *e, AggValueSlot slot) {
+  // Optimize the slot if possible.
+  checkAggExprForMemSetUse(slot, e, *this);
+
   AggExprEmitter(*this, slot).Visit(const_cast<Expr *>(e));
 }
 
@@ -1336,9 +1437,14 @@ void CIRGenFunction::emitAggregateCopy(LValue dest, LValue src, QualType ty,
   // NOTE(cir): original codegen would normally convert destPtr and srcPtr to
   // i8* since memcpy operates on bytes. We don't need that in CIR because
   // cir.copy will operate on any CIR pointer that points to a sized type.
-  builder.createCopy(destPtr, srcPtr, isVolatile, skipTailPadding);
+  cir::CopyOp copy =
+      builder.createCopy(destPtr, srcPtr, isVolatile, skipTailPadding);
 
-  assert(!cir::MissingFeatures::opTBAA());
+  // Describe the members of the struct, in case the optimizer wishes to expand
+  // the copy into scalar memory operations.
+  if (emitTBAATags)
+    if (mlir::ArrayAttr tbaaStruct = cgm.getTBAAStructInfo(ty))
+      copy.setTbaaStructAttr(tbaaStruct);
 }
 
 // TODO(cir): This could be shared with classic codegen.
@@ -1346,6 +1452,10 @@ AggValueSlot::Overlap_t
 CIRGenFunction::getOverlapForFieldInit(const FieldDecl *fd) {
   if (!fd->hasAttr<NoUniqueAddressAttr>() || !fd->getType()->isRecordType())
     return AggValueSlot::DoesNotOverlap;
+
+  // Empty fields can overlap earlier fields.
+  if (fd->getType()->getAsCXXRecordDecl()->isEmpty())
+    return AggValueSlot::MayOverlap;
 
   // If the field lies entirely within the enclosing class's nvsize, its tail
   // padding cannot overlap any already-initialized object. (The only subobjects

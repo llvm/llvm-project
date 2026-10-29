@@ -38,6 +38,7 @@
 #include "bolt/Utils/Utils.h"
 #include "llvm/ADT/AddressRanges.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/Statistic.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/DebugInfo/DWARF/DWARFContext.h"
 #include "llvm/DebugInfo/DWARF/DWARFDebugFrame.h"
@@ -48,19 +49,25 @@
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Object/Decompressor.h"
 #include "llvm/Object/ObjectFile.h"
 #include "llvm/Support/Alignment.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/Compression.h"
 #include "llvm/Support/DataExtractor.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/JSON.h"
 #include "llvm/Support/ManagedStatic.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/Timer.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -76,8 +83,14 @@ using namespace bolt;
 extern cl::opt<uint32_t> X86AlignBranchBoundary;
 extern cl::opt<bool> X86AlignBranchWithin32BBoundaries;
 
+ALWAYS_ENABLED_STATISTIC(CountOverwrittenFunctions,
+                         "Number of functions rewritten in place");
+ALWAYS_ENABLED_STATISTIC(OverwrittenScore,
+                         "Score of functions rewritten in place");
+
 namespace opts {
 
+extern cl::opt<bool> DynoStatsAll;
 extern cl::list<std::string> HotTextMoveSections;
 extern cl::opt<bool> Hugify;
 extern cl::opt<bool> Instrument;
@@ -85,6 +98,8 @@ extern cl::opt<uint32_t> InstrumentationSleepTime;
 extern cl::opt<bool> KeepNops;
 extern cl::opt<bool> LargeCodeModel;
 extern cl::opt<bool> Lite;
+extern cl::opt<unsigned> PercentileForProfileQualityCheck;
+extern cl::opt<bool> PrintDynoStats;
 extern cl::list<std::string> PrintOnly;
 extern cl::opt<std::string> PrintOnlyFile;
 extern cl::list<std::string> ReorderData;
@@ -359,10 +374,9 @@ namespace bolt {
 
 extern const char *BoltRevision;
 
-// Weird location for createMCPlusBuilder, but this is here to avoid a
-// cyclic dependency of libCore (its natural place) and libTarget. libRewrite
-// can depend on libTarget, but not libCore. Since libRewrite is the only
-// user of this function, we define it here.
+// Weird location for the target factories, but this is here to avoid a cyclic
+// dependency of libCore (their natural place) and libTarget. libRewrite can
+// depend on libTarget, but libCore cannot.
 MCPlusBuilder *createMCPlusBuilder(const Triple::ArchType Arch,
                                    const MCInstrAnalysis *Analysis,
                                    const MCInstrInfo *Info,
@@ -386,10 +400,64 @@ MCPlusBuilder *createMCPlusBuilder(const Triple::ArchType Arch,
   llvm_unreachable("architecture unsupported by MCPlusBuilder");
 }
 
+std::unique_ptr<RelocationHandler>
+createRelocationHandler(Triple::ArchType Arch) {
+#ifdef X86_AVAILABLE
+  if (Arch == Triple::x86_64)
+    return createX86RelocationHandler();
+#endif
+
+#ifdef AARCH64_AVAILABLE
+  if (Arch == Triple::aarch64)
+    return createAArch64RelocationHandler();
+#endif
+
+#ifdef RISCV_AVAILABLE
+  if (Arch == Triple::riscv32)
+    return createRISCVRelocationHandler(false);
+  if (Arch == Triple::riscv64)
+    return createRISCVRelocationHandler(true);
+#endif
+
+  llvm_unreachable("architecture unsupported by RelocationHandler");
+}
+
 } // namespace bolt
 } // namespace llvm
 
 namespace {
+
+static Error reportDecompressionError(StringRef SectionName, Error E) {
+  return createStringError("failed to decompress section '" + SectionName +
+                           "': " + toString(std::move(E)));
+}
+
+static Error validateCompressedDebugSections(const ELFObjectFileBase &File) {
+  for (const SectionRef &Section : File.sections()) {
+    Expected<StringRef> NameOrErr = Section.getName();
+    if (!NameOrErr)
+      return NameOrErr.takeError();
+
+    if (!RewriteInstance::isDebugSection(*NameOrErr) || !Section.isCompressed())
+      continue;
+
+    Expected<StringRef> SectionContentsOrErr = Section.getContents();
+    if (!SectionContentsOrErr)
+      return SectionContentsOrErr.takeError();
+
+    Expected<Decompressor> DecompressorOrErr =
+        Decompressor::create(*NameOrErr, *SectionContentsOrErr,
+                             File.isLittleEndian(), File.is64Bit());
+    if (!DecompressorOrErr)
+      return reportDecompressionError(*NameOrErr,
+                                      DecompressorOrErr.takeError());
+
+    SmallVector<uint8_t, 0> DecompressedContents;
+    if (Error E = DecompressorOrErr->resizeAndDecompress(DecompressedContents))
+      return reportDecompressionError(*NameOrErr, std::move(E));
+  }
+  return Error::success();
+}
 
 bool refersToReorderedSection(ErrorOr<BinarySection &> Section) {
   return llvm::any_of(opts::ReorderData, [&](const std::string &SectionName) {
@@ -451,7 +519,13 @@ RewriteInstance::RewriteInstance(ELFObjectFileBase *File, const int Argc,
     }
   }
 
-  Relocation::Arch = TheTriple.getArch();
+  if (opts::UpdateDebugSections) {
+    if (Error E = validateCompressedDebugSections(*File)) {
+      Err = std::move(E);
+      return;
+    }
+  }
+
   auto BCOrErr = BinaryContext::createBinaryContext(
       TheTriple, std::make_shared<orc::SymbolStringPool>(), File->getFileName(),
       Features.get(), IsPIC,
@@ -465,6 +539,8 @@ RewriteInstance::RewriteInstance(ELFObjectFileBase *File, const int Argc,
     return;
   }
   BC = std::move(BCOrErr.get());
+  BC->initializeRelocationHandler(
+      createRelocationHandler(BC->TheTriple->getArch()));
   BC->initializeTarget(std::unique_ptr<MCPlusBuilder>(
       createMCPlusBuilder(BC->TheTriple->getArch(), BC->MIA.get(),
                           BC->MII.get(), BC->MRI.get(), BC->STI.get())));
@@ -532,10 +608,11 @@ static bool shouldDisassemble(const BinaryFunction &BF) {
 
 static void createRISCVIFuncResolverFunctions(BinaryContext &BC) {
   assert(BC.isRISCV() && "expected RISC-V target");
+  const RelocationHandler &RH = BC.getRelocationHandler();
 
   for (const BinarySection &Section : BC.allocatableSections()) {
     for (const Relocation &Rel : Section.dynamicRelocations()) {
-      if (!Rel.isIRelative() || !Rel.Addend ||
+      if (!RH.isIRelative(Rel.Type) || !Rel.Addend ||
           BC.getBinaryFunctionAtAddress(Rel.Addend))
         continue;
 
@@ -926,15 +1003,20 @@ void RewriteInstance::discoverFileObjects() {
     SymbolRef Symbol;
   };
   std::vector<SymbolInfo> SortedSymbols;
-  auto isSymbolInMemory = [this](const SymbolRef &Sym) {
+  auto isSymbolInMemory = [](const SymbolRef &Sym) {
     if (cantFail(Sym.getType()) == SymbolRef::ST_File)
       return false;
     if (cantFail(Sym.getFlags()) & SymbolRef::SF_Absolute)
       return true;
     if (cantFail(Sym.getFlags()) & SymbolRef::SF_Undefined)
       return false;
-    BinarySection Section(*BC, *cantFail(Sym.getSection()));
-    return Section.isAllocatable();
+    const ELFSectionRef Section(*cantFail(Sym.getSection()));
+    const uint64_t SectionFlags = Section.getFlags();
+    // Match BinarySection::isAllocatable(), without constructing a temporary
+    // BinarySection for every symbol.
+    return (SectionFlags & ELF::SHF_ALLOC) &&
+           !(Section.getType() == ELF::SHT_NOBITS &&
+             (SectionFlags & ELF::SHF_TLS));
   };
   auto checkSymbolInSection = [this](const SymbolInfo &S) {
     // Sometimes, we encounter symbols with addresses outside their section. If
@@ -985,14 +1067,20 @@ void RewriteInstance::discoverFileObjects() {
       return AMarker && !BMarker;
     }
 
-    const auto AType = cantFail(A.Symbol.getType());
-    const auto BType = cantFail(B.Symbol.getType());
-    if (AType == SymbolRef::ST_Function && BType != SymbolRef::ST_Function)
-      return true;
-    if (BType == SymbolRef::ST_Debug && AType != SymbolRef::ST_Debug)
-      return true;
-
-    return false;
+    // For multiple symbols at the same address, the priority order is as
+    // follows: Global function(0), Non-global function(1), Other global
+    // symbol(2), Other non-global symbol(3), Global debug symbol(4), Non-global
+    // debug symbol(5)
+    auto GetPriority = [](const SymbolRef &Symbol) {
+      const auto Type = cantFail(Symbol.getType());
+      const bool IsGlobal = cantFail(Symbol.getFlags()) & SymbolRef::SF_Global;
+      if (Type == SymbolRef::ST_Function)
+        return IsGlobal ? 0 : 1;
+      if (Type == SymbolRef::ST_Debug)
+        return IsGlobal ? 4 : 5;
+      return IsGlobal ? 2 : 3;
+    };
+    return GetPriority(A.Symbol) < GetPriority(B.Symbol);
   };
   llvm::stable_sort(SortedSymbols, CompareSymbols);
 
@@ -1442,6 +1530,7 @@ void RewriteInstance::discoverFileObjects() {
   }
 
   if (BC->isAArch64()) {
+    [[maybe_unused]] const RelocationHandler &RH = BC->getRelocationHandler();
     // Check for dynamic relocations that might be contained in
     // constant islands.
     for (const BinarySection &Section : BC->allocatableSections()) {
@@ -1453,7 +1542,8 @@ void RewriteInstance::discoverFileObjects() {
                                                    /*CheckPastEnd*/ false,
                                                    /*UseMaxSize*/ true);
         if (BF) {
-          assert(Rel.isRelative() && "Expected relative relocation for island");
+          assert(RH.isRelative(Rel.Type) &&
+                 "Expected relative relocation for island");
           BC->logBOLTErrorsAndQuitOnFatal(
               BF->markIslandDynamicRelocationAtAddress(RelAddress));
         }
@@ -1491,6 +1581,10 @@ void RewriteInstance::discoverFileObjects() {
 }
 
 void RewriteInstance::discoverBOLTReserved() {
+  // Ignore reserved syms in aggregation/heatmap mode.
+  if (opts::AggregateOnly || opts::HeatmapMode != opts::HM_None)
+    return;
+
   BinaryData *StartBD = BC->getBinaryDataByName(getBOLTReservedStart());
   BinaryData *EndBD = BC->getBinaryDataByName(getBOLTReservedEnd());
   if (!StartBD != !EndBD) {
@@ -1549,7 +1643,7 @@ Error RewriteInstance::discoverRtInitAddress() {
   }
 
   if (const Relocation *Reloc = InitArraySection->getDynamicRelocationAt(0)) {
-    if (Reloc->isRelative()) {
+    if (BC->getRelocationHandler().isRelative(Reloc->Type)) {
       BC->StartFunctionAddress = Reloc->Addend;
     } else {
       MCSymbol *Sym = Reloc->Symbol;
@@ -1622,6 +1716,7 @@ Error RewriteInstance::discoverRtFiniAddress() {
 }
 
 Error RewriteInstance::updateRtInitReloc() {
+  const RelocationHandler &RH = BC->getRelocationHandler();
   if (BC->HasInterpHeader && opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT)
     return Error::success();
 
@@ -1647,7 +1742,7 @@ Error RewriteInstance::updateRtInitReloc() {
 
   if (std::optional<Relocation> Reloc =
           InitArraySection->takeDynamicRelocationAt(0)) {
-    if (Reloc->isRelative()) {
+    if (RH.isRelative(Reloc->Type)) {
       if (Reloc->Addend != BC->StartFunctionAddress)
         return createStringError(std::errc::not_supported,
                                  "inconsistent .init_array dynamic relocation");
@@ -1667,9 +1762,9 @@ Error RewriteInstance::updateRtInitReloc() {
       if (BF->getAddress() + Reloc->Addend != BC->StartFunctionAddress)
         return createStringError(std::errc::not_supported,
                                  "inconsistent .init_array dynamic relocation");
-      InitArraySection->addDynamicRelocation(Relocation{
-          /*Offset*/ 0, /*Symbol*/ nullptr, /*Type*/ Relocation::getAbs64(),
-          /*Addend*/ RT->getRuntimeStartAddress(), /*Value*/ 0});
+      InitArraySection->addDynamicRelocation(
+          Relocation{/*Offset*/ 0, /*Symbol*/ nullptr, /*Type*/ RH.getAbs64(),
+                     /*Addend*/ RT->getRuntimeStartAddress(), /*Value*/ 0});
     }
   }
   // Update the static relocation by adding a pending relocation which will get
@@ -1677,9 +1772,9 @@ Error RewriteInstance::updateRtInitReloc() {
   // flushPendingRelocations will calculate the value to patch as
   // "Symbol + Addend". Since we don't have a symbol, just set the addend to the
   // desired value.
-  InitArraySection->addPendingRelocation(Relocation{
-      /*Offset*/ 0, /*Symbol*/ nullptr, /*Type*/ Relocation::getAbs64(),
-      /*Addend*/ RT->getRuntimeStartAddress(), /*Value*/ 0});
+  InitArraySection->addPendingRelocation(
+      Relocation{/*Offset*/ 0, /*Symbol*/ nullptr, /*Type*/ RH.getAbs64(),
+                 /*Addend*/ RT->getRuntimeStartAddress(), /*Value*/ 0});
   BC->outs()
       << "BOLT-INFO: runtime library initialization was hooked via .init_array "
          "entry, set to 0x"
@@ -1688,6 +1783,7 @@ Error RewriteInstance::updateRtInitReloc() {
 }
 
 Error RewriteInstance::updateRtFiniReloc() {
+  const RelocationHandler &RH = BC->getRelocationHandler();
   // Updating DT_FINI is handled by patchELFDynamic.
   if (BC->FiniAddress)
     return Error::success();
@@ -1723,9 +1819,9 @@ Error RewriteInstance::updateRtFiniReloc() {
   // flushPendingRelocations will calculate the value to patch as
   // "Symbol + Addend". Since we don't have a symbol, just set the addend to the
   // desired value.
-  FiniArraySection->addPendingRelocation(Relocation{
-      /*Offset*/ 0, /*Symbol*/ nullptr, /*Type*/ Relocation::getAbs64(),
-      /*Addend*/ RT->getRuntimeFiniAddress(), /*Value*/ 0});
+  FiniArraySection->addPendingRelocation(
+      Relocation{/*Offset*/ 0, /*Symbol*/ nullptr, /*Type*/ RH.getAbs64(),
+                 /*Addend*/ RT->getRuntimeFiniAddress(), /*Value*/ 0});
   BC->outs() << "BOLT-INFO: runtime library finalization was hooked via "
                 ".fini_array entry, set to 0x"
              << Twine::utohexstr(RT->getRuntimeFiniAddress()) << "\n";
@@ -1913,7 +2009,7 @@ void RewriteInstance::createPLTBinaryFunction(uint64_t TargetAddress,
 
   MCSymbol *Symbol = Rel->Symbol;
   if (!Symbol) {
-    if (!Rel->Addend || !Rel->isIRelative())
+    if (!Rel->Addend || !BC->getRelocationHandler().isIRelative(Rel->Type))
       return;
 
     // IFUNC trampoline without symbol
@@ -1943,7 +2039,7 @@ void RewriteInstance::createPLTBinaryFunction(uint64_t TargetAddress,
   // symbols can alias that resolver, and R_RISCV_CALL_PLT relocations may use
   // any of their names. Register every such name for the same IPLT entry so
   // getPLTBinaryDataByName() can resolve those call sites.
-  if (BC->isRISCV() && Rel->isIRelative()) {
+  if (BC->isRISCV() && BC->getRelocationHandler().isIRelative(Rel->Type)) {
     auto ResolverSyms = FileSymRefs.equal_range(Rel->Addend);
     for (const SymbolRef &AliasSymbol : llvm::make_second_range(
              llvm::make_range(ResolverSyms.first, ResolverSyms.second))) {
@@ -2420,12 +2516,12 @@ void RewriteInstance::relocateEHFrameSection() {
       llvm_unreachable("unsupported DWARF encoding type");
     case dwarf::DW_EH_PE_sdata4:
     case dwarf::DW_EH_PE_udata4:
-      RelType = Relocation::getPC32();
+      RelType = BC->getRelocationHandler().getPC32();
       Offset -= 4;
       break;
     case dwarf::DW_EH_PE_sdata8:
     case dwarf::DW_EH_PE_udata8:
-      RelType = Relocation::getPC64();
+      RelType = BC->getRelocationHandler().getPC64();
       Offset -= 8;
       break;
     }
@@ -2454,17 +2550,9 @@ Error RewriteInstance::readSpecialSections() {
     check_error(SectionNameOrErr.takeError(), "cannot get section name");
     StringRef SectionName = *SectionNameOrErr;
 
-    // Detect a debug section and check if it's compressed.
-    // Compressed debug sections currently aren't supported.
+    // Detect a debug section.
     if (isDebugSection(SectionName)) {
       HasDebugInfo = true;
-      if (opts::UpdateDebugSections && isCompressedDebugSection(Section)) {
-        return createStringError(errc::not_supported,
-                                 Twine("compressed debug section '") +
-                                     SectionName +
-                                     "' detected. --update-debug-sections "
-                                     "requires uncompressed debug info");
-      }
     }
 
     if (Error E = Section.getContents().takeError())
@@ -2828,7 +2916,8 @@ bool RewriteInstance::analyzeRelocation(
     const RelocationRef &Rel, uint32_t &RType, std::string &SymbolName,
     bool &IsSectionRelocation, uint64_t &SymbolAddress, int64_t &Addend,
     uint64_t &ExtractedValue) const {
-  if (!Relocation::isSupported(RType))
+  const RelocationHandler &RH = BC->getRelocationHandler();
+  if (!RH.isSupported(RType))
     return false;
 
   auto IsWeakReference = [](const SymbolRef &Symbol) {
@@ -2842,16 +2931,16 @@ bool RewriteInstance::analyzeRelocation(
   const bool IsAArch64 = BC->isAArch64();
   const bool IsRISCV = BC->isRISCV();
 
-  const size_t RelSize = Relocation::getSizeForType(RType);
+  const size_t RelSize = RH.getSizeForType(RType);
 
   ErrorOr<uint64_t> Value =
       BC->getUnsignedValueAtAddress(Rel.getOffset(), RelSize);
   assert(Value && "failed to extract relocated value");
 
-  ExtractedValue = Relocation::extractValue(RType, *Value, Rel.getOffset());
+  ExtractedValue = RH.extractValue(RType, *Value, Rel.getOffset());
   Addend = getRelocationAddend(InputFile, Rel);
 
-  const bool IsPCRelative = Relocation::isPCRelative(RType);
+  const bool IsPCRelative = RH.isPCRelative(RType);
   const uint64_t PCRelOffset = IsPCRelative && !IsAArch64 ? Rel.getOffset() : 0;
   bool SkipVerification = false;
   auto SymbolIter = Rel.getSymbol();
@@ -2912,7 +3001,7 @@ bool RewriteInstance::analyzeRelocation(
   // causing the extracted value mismatch. Similar cases can happen for TLS.
   // Pass the relocation information as is to the disassembler and let it decide
   // how to use it for the operand symbolization.
-  if (Relocation::isGOT(RType) || Relocation::isTLS(RType)) {
+  if (RH.isGOT(RType) || RH.isTLS(RType)) {
     SkipVerification = true;
   } else if (!SymbolAddress) {
     assert(!IsSectionRelocation);
@@ -3053,7 +3142,7 @@ void RewriteInstance::readDynamicRelocations(const SectionRef &Section,
     }
 
     const uint32_t RType = Relocation::getType(Rel);
-    if (Relocation::isNone(RType))
+    if (BC->getRelocationHandler().isNone(RType))
       continue;
 
     StringRef SymbolName = "<none>";
@@ -3085,7 +3174,7 @@ void RewriteInstance::readDynamicRelocations(const SectionRef &Section,
     // Check if this relocation targets an address within a function. This
     // happens with indirect goto.
     const uint64_t ReferencedAddress = SymbolAddress + Addend;
-    if (Relocation::isRelative(RType)) {
+    if (BC->getRelocationHandler().isRelative(RType)) {
       if (SymbolAddress != 0) {
         BC->errs() << "BOLT-ERROR: symbol address non zero for RELATIVE "
                       "relocation type\n";
@@ -3108,7 +3197,7 @@ void RewriteInstance::readDynamicRelrRelocations(BinarySection &Section) {
            << ":\n";
   });
 
-  const uint32_t RType = Relocation::getRelative();
+  const uint32_t RType = BC->getRelocationHandler().getRelative();
   const uint8_t PSize = BC->AsmInfo->getCodePointerSize();
   const uint64_t MaxDelta = ((CHAR_BIT * DynamicRelrEntrySize) - 1) * PSize;
 
@@ -3238,6 +3327,7 @@ void RewriteInstance::readRelocations(const SectionRef &Section) {
 
 void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
                                        const RelocationRef &Rel) {
+  const RelocationHandler &RH = BC->getRelocationHandler();
   const bool IsAArch64 = BC->isAArch64();
   const bool IsX86 = BC->isX86();
   const bool IsFromCode = RelocatedSection.isText();
@@ -3246,7 +3336,7 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
   SmallString<16> TypeName;
   Rel.getTypeName(TypeName);
   uint32_t RType = Relocation::getType(Rel);
-  if (Relocation::skipRelocationType(RType))
+  if (RH.skipRelocationType(RType))
     return;
 
   // Adjust the relocation type as the linker might have skewed it.
@@ -3256,14 +3346,14 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
     RType &= ~ELF::R_X86_64_converted_reloc_bit;
   }
 
-  if (Relocation::isTLS(RType)) {
+  if (RH.isTLS(RType)) {
     // No special handling required for TLS relocations on X86.
     if (IsX86)
       return;
 
     // The non-got related TLS relocations on AArch64 and RISC-V also could be
     // skipped.
-    if (!Relocation::isGOT(RType))
+    if (!RH.isGOT(RType))
       return;
   }
 
@@ -3291,10 +3381,8 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
   }
 
   if (!IsFromCode && !IsWritable && (IsX86 || IsAArch64) &&
-      Relocation::isPCRelative(RType)) {
-    BinaryData *BD = BC->getBinaryDataContainingAddress(Rel.getOffset());
-    if (BD && (BD->nameStartsWith("_ZTV") ||   // vtable
-               BD->nameStartsWith("_ZTCN"))) { // construction vtable
+      RH.isPCRelative(RType)) {
+    if (BC->getVTableContainingAddress(Rel.getOffset())) {
       BinaryFunction *BF = BC->getBinaryFunctionContainingAddress(
           SymbolAddress, /*CheckPastEnd*/ false, /*UseMaxSize*/ true);
       if (BF) {
@@ -3376,7 +3464,7 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
   const bool IsToCode = ReferencedSection && ReferencedSection->isText();
 
   // Special handling of PC-relative relocations.
-  if (IsX86 && Relocation::isPCRelative(RType)) {
+  if (IsX86 && RH.isPCRelative(RType)) {
     if (!IsFromCode && IsToCode) {
       // PC-relative relocations from data to code are tricky since the
       // original information is typically lost after linking, even with
@@ -3409,7 +3497,7 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
   }
 
   bool ForceRelocation = BC->forceSymbolRelocations(SymbolName);
-  if ((BC->isAArch64() || BC->isRISCV()) && Relocation::isGOT(RType))
+  if ((BC->isAArch64() || BC->isRISCV()) && RH.isGOT(RType))
     ForceRelocation = true;
 
   if (!ReferencedSection && !ForceRelocation) {
@@ -3455,15 +3543,14 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
 
   // Workaround for a member function pointer de-virtualization bug. We check
   // if a non-pc-relative relocation in the code is pointing to (fptr - 1).
-  if (IsToCode && ContainingBF && !Relocation::isPCRelative(RType) &&
+  if (IsToCode && ContainingBF && !RH.isPCRelative(RType) &&
       (!ReferencedBF || (ReferencedBF->getAddress() != Address))) {
     if (const BinaryFunction *RogueBF =
             BC->getBinaryFunctionAtAddress(Address + 1)) {
       // Do an extra check that the function was referenced previously.
       // It's a linear search, but it should rarely happen.
       auto CheckReloc = [&](const Relocation &Rel) {
-        return Rel.Symbol == RogueBF->getSymbol() &&
-               !Relocation::isPCRelative(Rel.Type);
+        return Rel.Symbol == RogueBF->getSymbol() && !RH.isPCRelative(Rel.Type);
       };
       bool Found = llvm::any_of(
           llvm::make_second_range(ContainingBF->Relocations), CheckReloc);
@@ -3495,7 +3582,7 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
     // Adjust the point of reference to a code location inside a function.
     if (ReferencedBF->containsAddress(Address, /*UseMaxSize = */ true)) {
       RefFunctionOffset = Address - ReferencedBF->getAddress();
-      if (Relocation::isInstructionReference(RType)) {
+      if (RH.isInstructionReference(RType)) {
         // Instruction labels are created while disassembling so we just leave
         // the symbol empty for now. Since the extracted value is typically
         // unrelated to the referenced symbol (e.g., %pcrel_lo in RISC-V
@@ -5086,6 +5173,66 @@ uint64_t appendPadding(raw_pwrite_stream &OS, uint64_t Offset,
 }
 
 template <typename ELFT>
+static Expected<uint64_t>
+writeCompressedDebugSection(StringRef SectionName,
+                            ArrayRef<uint8_t> CompressedSection,
+                            raw_ostream &OS, StringRef UncompressedSection) {
+  using ChdrTy = typename ELFT::Chdr;
+
+  if (CompressedSection.size() < sizeof(ChdrTy)) {
+    return createStringError(
+        errc::invalid_argument,
+        "Compressed debug section '" + SectionName +
+            "' is too small to contain a valid compression header.");
+  }
+
+  // Copy the InputHeader from the compressed section to the new recompressed
+  // section as they remain unchanged.
+  ChdrTy InputHeader{};
+  std::memcpy(&InputHeader, CompressedSection.data(), sizeof(ChdrTy));
+
+  DebugCompressionType CompressionMethod;
+  switch (InputHeader.ch_type) {
+  case ELF::ELFCOMPRESS_ZLIB:
+    CompressionMethod = DebugCompressionType::Zlib;
+    break;
+  case ELF::ELFCOMPRESS_ZSTD:
+    CompressionMethod = DebugCompressionType::Zstd;
+    break;
+  default:
+    return createStringError(
+        errc::not_supported,
+        "Unsupported compression method for debug section '" + SectionName +
+            "'");
+  }
+
+  // Ensure the compression method is supported by the current build.
+  if (const char *Reason = compression::getReasonIfUnsupported(
+          compression::formatFor(CompressionMethod))) {
+    return createStringError(errc::not_supported,
+                             "Compression method for debug section '" +
+                                 SectionName + "' is not supported: " + Reason);
+  }
+
+  SmallVector<uint8_t, 0> CompressedData;
+  compression::compress(compression::Params(CompressionMethod),
+                        arrayRefFromStringRef(UncompressedSection),
+                        CompressedData);
+
+  ChdrTy OutputHeader{};
+  OutputHeader.ch_type = InputHeader.ch_type;
+  OutputHeader.ch_addralign = InputHeader.ch_addralign;
+  OutputHeader.ch_size = UncompressedSection.size();
+
+  OS.write(reinterpret_cast<const char *>(&OutputHeader), sizeof(ChdrTy));
+  OS.write(reinterpret_cast<const char *>(CompressedData.data()),
+           CompressedData.size());
+
+  // Return the total size of the compressed section.
+  return sizeof(ChdrTy) + CompressedData.size();
+}
+
+template <typename ELFT>
 void RewriteInstance::rewriteNoteSections(ELFObjectFile<ELFT> *File) {
   using ShdrTy = typename ELFT::Shdr;
 
@@ -5140,7 +5287,9 @@ void RewriteInstance::rewriteNoteSections(ELFObjectFile<ELFT> *File) {
         DataWritten = true;
 
         // Add padding as the section extension might rely on the alignment.
-        Size = appendPadding(OS, Size, Section.sh_addralign);
+        if (!(Section.sh_flags & ELF::SHF_COMPRESSED)) {
+          Size = appendPadding(OS, Size, Section.sh_addralign);
+        }
       }
     }
 
@@ -5151,7 +5300,34 @@ void RewriteInstance::rewriteNoteSections(ELFObjectFile<ELFT> *File) {
     if (BSec->getAllocAddress()) {
       assert(!DataWritten && "Writing section twice.");
       (void)DataWritten;
-      Size += BSec->write(OS);
+
+      // If this is a debug-section and it is has been de-compressed.
+      if (isDebugSection(SectionName) &&
+          (Section.sh_flags & ELF::SHF_COMPRESSED)) {
+        // Get the uncompressed section data from the BinarySection.
+        Expected<ArrayRef<uint8_t>> UncompressedDataOrErr =
+            Obj.getSectionContents(Section);
+        if (!UncompressedDataOrErr) {
+          consumeError(UncompressedDataOrErr.takeError());
+          report_fatal_error("Failed to get uncompressed data for section '" +
+                             SectionName + "'");
+        }
+
+        // Write the re-compressed section to the output stream.
+        Expected<uint64_t> CompressedSizeOrErr =
+            writeCompressedDebugSection<ELFT>(SectionName,
+                                              *UncompressedDataOrErr, OS,
+                                              BSec->getOutputContents());
+        if (!CompressedSizeOrErr) {
+          consumeError(CompressedSizeOrErr.takeError());
+          report_fatal_error("Failed to write re-compressed debug section '" +
+                             SectionName + "'");
+        }
+
+        Size += *CompressedSizeOrErr;
+      } else {
+        Size += BSec->write(OS);
+      }
     }
 
     BSec->setOutputFileOffset(NextAvailableOffset);
@@ -5775,18 +5951,26 @@ void RewriteInstance::updateELFSymbolTable(
     }
 
     if (Function) {
+      // AArch64/RISC-V mapping symbols ($x) at the function entry share its
+      // address but are not function symbols: keep them zero-sized and don't
+      // derive fragment symbols ($x.cold.0) from them.
+      const bool IsMarker =
+          BC->getMarkerType(Symbol.getType(), Symbol.st_size, *SymbolName) !=
+          MarkerSymType::NONE;
+
       // If the symbol matched a function that was not emitted, update the
       // corresponding section index but otherwise leave it unchanged.
       if (Function->isEmitted()) {
         NewSymbol.st_value = Function->getOutputAddress();
-        NewSymbol.st_size = Function->getOutputSize();
+        if (!IsMarker)
+          NewSymbol.st_size = Function->getOutputSize();
         NewSymbol.st_shndx = Function->getCodeSection()->getIndex();
       } else if (Symbol.st_shndx < ELF::SHN_LORESERVE) {
         NewSymbol.st_shndx = getNewSectionIndex(Symbol.st_shndx);
       }
 
       // Add new symbols to the symbol table if necessary.
-      if (!IsDynSym)
+      if (!IsDynSym && !IsMarker)
         addExtraSymbols(*Function, NewSymbol);
     } else {
       // Check if the function symbol matches address inside a function, i.e.
@@ -6191,6 +6375,7 @@ RewriteInstance::patchELFAllocatableRelaSections(ELFObjectFile<ELFT> *File) {
   using Elf_Rela = typename ELFT::Rela;
   raw_fd_ostream &OS = Out->os();
   const ELFFile<ELFT> &EF = File->getELFFile();
+  const RelocationHandler &RH = BC->getRelocationHandler();
 
   uint64_t RelDynOffset = 0, RelDynEndOffset = 0;
   uint64_t RelPltOffset = 0, RelPltEndOffset = 0;
@@ -6267,7 +6452,7 @@ RewriteInstance::patchELFAllocatableRelaSections(ELFObjectFile<ELFT> *File) {
         if (Rel.isJmpRelocation())
           continue;
 
-        const bool IsRelative = Rel.isRelative();
+        const bool IsRelative = RH.isRelative(Rel.Type);
         if (PatchRelative != IsRelative || Rel.isRELR())
           continue;
 
@@ -6289,7 +6474,7 @@ RewriteInstance::patchELFAllocatableRelaSections(ELFObjectFile<ELFT> *File) {
       return;
 
     typename ELFObjectFile<ELFT>::Elf_Rela RelA;
-    RelA.setSymbolAndType(0, Relocation::getNone(), EF.isMips64EL());
+    RelA.setSymbolAndType(0, RH.getNone(), EF.isMips64EL());
     RelA.r_offset = 0;
     RelA.r_addend = 0;
     while (Offset < EndOffset) {
@@ -6623,8 +6808,6 @@ void RewriteInstance::rewriteFunctionsInPlace(raw_fd_ostream &OS) {
   Offset = OS.seek(Offset);
   assert((Offset != (uint64_t)-1) && "Error resizing output file");
 
-  uint64_t CountOverwrittenFunctions = 0;
-  uint64_t OverwrittenScore = 0;
   for (BinaryFunction *Function : BC->getAllBinaryFunctions()) {
     if (Function->getImageAddress() == 0 || Function->getImageSize() == 0)
       continue;
@@ -7070,4 +7253,93 @@ bool RewriteInstance::isDebugSection(StringRef SectionName) {
 
 bool RewriteInstance::isCompressedDebugSection(const SectionRef &Section) {
   return (ELFSectionRef(Section).getFlags() & ELF::SHF_COMPRESSED) != 0;
+}
+
+/// Split -stats-json output into BOLT statistics and timers.
+static void getStatisticsAndTimers(json::Object &Stats, json::Object &Timers) {
+  std::string Buf;
+  raw_string_ostream OS(Buf);
+  PrintStatisticsJSON(OS);
+  Expected<json::Value> V = json::parse(Buf);
+  if (!V) {
+    consumeError(V.takeError());
+    return;
+  }
+  json::Object *Obj = V->getAsObject();
+  if (!Obj)
+    return;
+  for (auto &[Key, Value] : *Obj) {
+    StringRef Name = Key;
+    if (Name.starts_with("time."))
+      Timers[Name.str()] = std::move(Value);
+    else if (Name.starts_with("bolt")) // Skip LLVM statistics.
+      Stats[Name.str()] = std::move(Value);
+  }
+}
+
+Error RewriteInstance::writeReportJSON(
+    StringRef Path, std::chrono::steady_clock::time_point StartTime) {
+  json::Object Report{
+      {"version", 1},
+      {"bolt_revision", BoltRevision},
+      {"architecture",
+       Triple::getArchTypeName((llvm::Triple::ArchType)InputFile->getArch())},
+      {"mode", json::Object{{"relocation", BC->HasRelocations},
+                            {"lite", bool(opts::Lite)},
+                            {"bat", bool(opts::EnableBAT)},
+                            {"split_dwarf", bool(BC->getNumDWOCUs())}}}};
+
+  // Printed by rewriteFunctionsInPlace() in non-relocation mode.
+  if (!BC->HasRelocations && BC->TotalScore && CountOverwrittenFunctions)
+    Report["coverage"] = json::Object{
+        {"rewritten_exec_count", OverwrittenScore / (double)BC->TotalScore}};
+
+  const BinaryContext::BinaryStats::ProfileQualityStats &PQ =
+      BC->Stats.ProfileQuality;
+  if (PQ.NumFunctions)
+    Report["profile_quality"] = json::Object{
+        {"percentile", opts::PercentileForProfileQualityCheck.getValue()},
+        {"top_functions", PQ.NumFunctions},
+        {"cfg_discontinuity", PQ.CFGDiscontinuity},
+        {"cg_flow_gap", PQ.CallGraphFlowGap},
+        {"cfg_flow_gap", PQ.CFGFlowGap},
+        {"cfg_flow_gap_worst", PQ.CFGFlowGapWorst},
+        {"eh_usage_bbec", PQ.EHUsageBBEC},
+        {"eh_usage_invoke_ec", PQ.EHUsageInvokeEC}};
+
+  if (opts::PrintDynoStats || opts::DynoStatsAll)
+    Report["dyno_stats"] =
+        json::Object{{"before", BC->InitialDynoStats.toJSON()},
+                     {"after", BC->FinalDynoStats.toJSON()}};
+
+  if (opts::HotText)
+    Report["hot_text"] =
+        json::Object{{"start", getNewValueForSymbol("__hot_start")},
+                     {"end", getNewValueForSymbol("__hot_end")}};
+
+  json::Object Stats, Timers;
+  getStatisticsAndTimers(Stats, Timers);
+  Report["stats"] = std::move(Stats);
+  if (!Timers.empty())
+    Report["timers"] = std::move(Timers);
+
+  if (auto Usage = sys::Process::getStatistics()) {
+    using Seconds = std::chrono::duration<double>;
+    Report["resources"] = json::Object{
+        {"user_time_s", Seconds(Usage->UserTime).count()},
+        {"sys_time_s", Seconds(Usage->TotalTime - Usage->UserTime).count()},
+        {"wall_time_s",
+         Seconds(std::chrono::steady_clock::now() - StartTime).count()},
+        {"peak_rss_kb", Usage->PeakMemory}};
+  }
+
+  std::error_code EC;
+  raw_fd_ostream OS(Path, EC, sys::fs::OF_Text);
+  if (EC)
+    return createFileError(Path, EC);
+  OS << formatv("{0:2}", json::Value(std::move(Report))) << '\n';
+  OS.close();
+  if (OS.has_error())
+    return createFileError(Path, OS.error());
+  return Error::success();
 }

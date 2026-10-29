@@ -138,7 +138,8 @@ static inline bool formatVersionIsSupported(uint64_t Version) {
 }
 
 // Unused.  Retained for downstream uses only.
-LLVM_DEPRECATED("Use DefaultVersion or LatestVersion instead", "DefaultVersion")
+LLVM_DEPRECATED_WITH_FIXIT("Use DefaultVersion or LatestVersion instead",
+                           "DefaultVersion")
 static inline uint64_t SPVersion() { return 103; }
 
 // Section Type used by SampleProfileExtBinaryBaseReader and
@@ -1249,35 +1250,43 @@ public:
     return Result;
   }
 
-  /// Recursively traverses all children, if the total sample count of the
-  /// corresponding function is no less than \p Threshold, add its corresponding
-  /// GUID to \p S. Also traverse the BodySamples to add hot CallTarget's GUID
-  /// to \p S.
+  /// Add the import GUID of profiled function \p Name to \p S. Only functions
+  /// defined outside this module need importing, unless \p IncludeLocal is
+  /// set: then another module that imports the caller also imports the
+  /// function, as needed for a deferred indirect call target.
+  static void
+  addImportGUID(DenseSet<GlobalValue::GUID> &S,
+                const HashKeyMap<DenseMap, FunctionId, Function *> &SymbolMap,
+                FunctionId Name, bool IncludeLocal) {
+    const Function *F = SymbolMap.lookup(Name);
+    if (!F || F->isDeclaration())
+      S.insert(Name.getHashCode());
+    else if (IncludeLocal)
+      // GUID metadata is assigned at the end of pre-link, so use the fallback
+      // identity, which includes the source file name for locals.
+      S.insert(F->getGUIDOrFallback());
+  }
+
+  /// Recursively collect import GUIDs from contexts with total samples greater
+  /// than \p Threshold, including hot call targets in their body samples.
+  /// \p IncludeLocalTargets is passed to addImportGUID.
   void findInlinedFunctions(
       DenseSet<GlobalValue::GUID> &S,
       const HashKeyMap<DenseMap, FunctionId, Function *> &SymbolMap,
-      uint64_t Threshold) const {
+      uint64_t Threshold, bool IncludeLocalTargets = false) const {
     if (TotalSamples <= Threshold)
       return;
-    auto IsDeclaration = [](const Function *F) {
-      return !F || F->isDeclaration();
-    };
-    if (IsDeclaration(SymbolMap.lookup(getFunction()))) {
-      // Add to the import list only when it's defined out of module.
-      S.insert(getGUID());
-    }
+    addImportGUID(S, SymbolMap, getFunction(), IncludeLocalTargets);
     // Import hot CallTargets, which may not be available in IR because full
     // profile annotation cannot be done until backend compilation in ThinLTO.
     for (const auto &BS : BodySamples)
       for (const auto &TS : BS.second.getCallTargets())
-        if (TS.second > Threshold) {
-          const Function *Callee = SymbolMap.lookup(TS.first);
-          if (IsDeclaration(Callee))
-            S.insert(TS.first.getHashCode());
-        }
+        if (TS.second > Threshold)
+          addImportGUID(S, SymbolMap, TS.first, IncludeLocalTargets);
     for (const auto &CS : CallsiteSamples)
       for (const auto &NameFS : CS.second)
-        NameFS.second.findInlinedFunctions(S, SymbolMap, Threshold);
+        NameFS.second.findInlinedFunctions(S, SymbolMap, Threshold,
+                                           IncludeLocalTargets);
   }
 
   /// Set the name of the function.
@@ -1316,15 +1325,20 @@ public:
   // Appended by LowerTypeTests to the body of a CFI jump table member, whose
   // original name then refers to the jump table entry.
   static constexpr const char *CfiSuffix = ".cfi";
+  // Appended by MemProfContextDisambiguation to the function clones it
+  // creates (see MemProfCloneSuffix). A clone has the profile of the function
+  // it was cloned from.
+  static constexpr const char *MemProfSuffix = ".memprof.";
 
   static StringRef getCanonicalFnName(StringRef FnName,
                                       StringRef Attr = "selected") {
     // Note the sequence of the suffixes in the knownSuffixes array matters.
     // If suffix "A" is appended after the suffix "B", "A" should be in front
     // of "B" in knownSuffixes. The CFI suffix is appended in the ThinLTO
-    // backend, after all the others.
-    const SmallVector<StringRef> KnownSuffixes{CfiSuffix, LLVMSuffix,
-                                               PartSuffix, UniqSuffix};
+    // backend, after all the others. The MemProf clone suffix is appended at
+    // the start of the ThinLTO backend, after promotion added ".llvm.".
+    const SmallVector<StringRef> KnownSuffixes{
+        CfiSuffix, MemProfSuffix, LLVMSuffix, PartSuffix, UniqSuffix};
     return getCanonicalFnName(FnName, KnownSuffixes, Attr);
   }
 

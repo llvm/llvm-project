@@ -198,6 +198,15 @@ GlobalValue *llvm::ExtractTypeInfo(Value *V) {
   return GV;
 }
 
+bool llvm::isExceptionPointerAndSelectorType(Type *Ty) {
+  auto *STy = dyn_cast<StructType>(Ty);
+  if (!STy || STy->getNumElements() != 2)
+    return false;
+  Type *ExnTy = STy->getElementType(0);
+  return (ExnTy->isPointerTy() || ExnTy->isIntegerTy()) &&
+         STy->getElementType(1)->isIntegerTy();
+}
+
 /// getFCmpCondCode - Return the ISD condition code corresponding to
 /// the given LLVM IR floating-point condition code.  This includes
 /// consideration of global floating-point math flags.
@@ -277,6 +286,59 @@ ICmpInst::Predicate llvm::getICmpCondCode(ISD::CondCode Pred) {
     return ICmpInst::ICMP_UGT;
   default:
     llvm_unreachable("Invalid ISD integer condition code!");
+  }
+}
+
+ISD::NodeType llvm::getAtomicRMWOpcode(AtomicRMWInst::BinOp Op) {
+  switch (Op) {
+  default:
+    llvm_unreachable("Unknown atomicrmw operation");
+  case AtomicRMWInst::Xchg:
+    return ISD::ATOMIC_SWAP;
+  case AtomicRMWInst::Add:
+    return ISD::ATOMIC_LOAD_ADD;
+  case AtomicRMWInst::Sub:
+    return ISD::ATOMIC_LOAD_SUB;
+  case AtomicRMWInst::And:
+    return ISD::ATOMIC_LOAD_AND;
+  case AtomicRMWInst::Nand:
+    return ISD::ATOMIC_LOAD_NAND;
+  case AtomicRMWInst::Or:
+    return ISD::ATOMIC_LOAD_OR;
+  case AtomicRMWInst::Xor:
+    return ISD::ATOMIC_LOAD_XOR;
+  case AtomicRMWInst::Max:
+    return ISD::ATOMIC_LOAD_MAX;
+  case AtomicRMWInst::Min:
+    return ISD::ATOMIC_LOAD_MIN;
+  case AtomicRMWInst::UMax:
+    return ISD::ATOMIC_LOAD_UMAX;
+  case AtomicRMWInst::UMin:
+    return ISD::ATOMIC_LOAD_UMIN;
+  case AtomicRMWInst::FAdd:
+    return ISD::ATOMIC_LOAD_FADD;
+  case AtomicRMWInst::FSub:
+    return ISD::ATOMIC_LOAD_FSUB;
+  case AtomicRMWInst::FMax:
+    return ISD::ATOMIC_LOAD_FMAX;
+  case AtomicRMWInst::FMin:
+    return ISD::ATOMIC_LOAD_FMIN;
+  case AtomicRMWInst::FMaximum:
+    return ISD::ATOMIC_LOAD_FMAXIMUM;
+  case AtomicRMWInst::FMinimum:
+    return ISD::ATOMIC_LOAD_FMINIMUM;
+  case AtomicRMWInst::FMaximumNum:
+    return ISD::ATOMIC_LOAD_FMAXIMUMNUM;
+  case AtomicRMWInst::FMinimumNum:
+    return ISD::ATOMIC_LOAD_FMINIMUMNUM;
+  case AtomicRMWInst::UIncWrap:
+    return ISD::ATOMIC_LOAD_UINC_WRAP;
+  case AtomicRMWInst::UDecWrap:
+    return ISD::ATOMIC_LOAD_UDEC_WRAP;
+  case AtomicRMWInst::USubCond:
+    return ISD::ATOMIC_LOAD_USUB_COND;
+  case AtomicRMWInst::USubSat:
+    return ISD::ATOMIC_LOAD_USUB_SAT;
   }
 }
 
@@ -595,7 +657,7 @@ bool llvm::canDescribeGlobalAddressInDebugInfo(const GlobalValue *GV,
   // those addends for global variables, but they need a relocation, which a
   // location list cannot carry, so a local pointing at such a global has to
   // keep being described by whatever register holds the computed address.
-  if (TM.getTargetTriple().isWasm() && TM.getRelocationModel() == Reloc::PIC_)
+  if (M.getTargetTriple().isWasm() && TM.getRelocationModel() == Reloc::PIC_)
     return false;
   if (TM.getRelocationModel() == Reloc::RWPI ||
       TM.getRelocationModel() == Reloc::ROPI_RWPI) {
@@ -670,9 +732,8 @@ bool llvm::isInTailCallPosition(const CallBase &Call, const TargetMachine &TM,
   for (BasicBlock::const_iterator BBI = std::prev(ExitBB->end(), 2);; --BBI) {
     if (&*BBI == &Call)
       break;
-    // Debug info intrinsics do not get in the way of tail call optimization.
-    // Pseudo probe intrinsics do not block tail call optimization either.
-    if (BBI->isDebugOrPseudoInst())
+    // Pseudo probe intrinsics do not block tail call optimization.
+    if (isa<PseudoProbeInst>(BBI))
       continue;
     // A lifetime end, assume or noalias.decl intrinsic should not stop tail
     // call optimization.

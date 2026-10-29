@@ -90,6 +90,22 @@ void CodeGenTypes::addRecordTypeName(const RecordDecl *RD,
   Ty->setName(OS.str());
 }
 
+llvm::Type *
+CodeGenTypes::ConvertTypeForCoopMat(const CooperativeMatrixType *CMT) {
+  llvm::Type *ElementTy = ConvertType(CMT->getElementType());
+  // Type arguments for TargetExtType
+  llvm::Type *Tys[] = {ElementTy};
+  // TODO: Update scope once appropriate changes are made to SPIR-V backend and
+  // translator.
+  unsigned Ints[] = {3 /*SPIRV::Scope::Subgroup*/, CMT->getNumRows(),
+                     CMT->getNumColumns(), CMT->getUse()};
+  // Create a TargetExtType to represent the coop matrix type
+  llvm::TargetExtType *RetType = llvm::TargetExtType::get(
+      getLLVMContext(), "spirv.CooperativeMatrixKHR",
+      llvm::ArrayRef<llvm::Type *>(Tys), llvm::ArrayRef<unsigned>(Ints));
+  return RetType;
+}
+
 /// ConvertTypeForMem - Convert type T into a llvm::Type.  This differs from
 /// ConvertType in that it is used to convert to the memory representation for
 /// a type.  For example, the scalar representation for _Bool is i1, but the
@@ -125,7 +141,6 @@ llvm::Type *CodeGenTypes::ConvertTypeForMem(QualType T) {
     }
     return llvm::ArrayType::get(IRElemTy, MT->getNumElementsFlattened());
   }
-
   llvm::Type *R = ConvertType(T);
 
   // Check for the boolean vector case.
@@ -492,6 +507,13 @@ llvm::Type *CodeGenTypes::ConvertType(QualType T) {
       ResultType = llvm::PointerType::getUnqual(getLLVMContext());
       break;
 
+    case BuiltinType::MetaInfo:
+      // FIXME(Reflection): once consteval-only types are supported,
+      // make this an llvm_unreachable instead because reflection
+      // should not reach here
+      ResultType = llvm::IntegerType::get(getLLVMContext(), 64);
+      break;
+
     case BuiltinType::UInt128:
     case BuiltinType::Int128:
       ResultType = llvm::IntegerType::get(getLLVMContext(), 128);
@@ -695,6 +717,10 @@ llvm::Type *CodeGenTypes::ConvertType(QualType T) {
     ResultType =
         llvm::FixedVectorType::get(ConvertType(MT->getElementType()),
                                    MT->getNumRows() * MT->getNumColumns());
+    break;
+  }
+  case Type::CooperativeMatrix: {
+    ResultType = ConvertTypeForCoopMat(T->getAs<CooperativeMatrixType>());
     break;
   }
   case Type::FunctionNoProto:

@@ -29,14 +29,14 @@
 namespace mock {
 
 struct ol_dummy_handle_t {
-  ol_dummy_handle_t(size_t DataSize = 0) : MStorage(DataSize) {}
+  explicit ol_dummy_handle_t(size_t DataSize = 0) : MStorage(DataSize) {}
   ol_dummy_handle_t(unsigned char *Data, size_t Size) : MStorage(Size) {
     std::memcpy(MStorage.data(), Data, Size);
   }
 
   std::vector<unsigned char> MStorage;
 
-  template <typename T> const T getDataAs() const {
+  template <typename T> T getDataAs() const {
     assert(MStorage.size() >= sizeof(T));
     return *reinterpret_cast<const T *>(MStorage.data());
   }
@@ -90,7 +90,7 @@ public:
               (ol_device_iterate_cb_t Callback, void *UserData));
   MOCK_METHOD(ol_result_t, olDestroyProgram, (ol_program_handle_t Program));
   MOCK_METHOD(ol_result_t, olCreateContext,
-              (size_t NumDevices, ol_device_handle_t *Devices,
+              (size_t NumDevices, const ol_device_handle_t *Devices,
                ol_context_handle_t *Context));
   MOCK_METHOD(ol_result_t, olDestroyContext, (ol_context_handle_t Context));
   MOCK_METHOD(ol_result_t, olCreateQueue,
@@ -192,7 +192,7 @@ public:
     Mock.initDefault();
   }
 
-  MockLiboffload &get() { return Mock; };
+  MockLiboffload &get() { return Mock; }
 
 private:
   MockLiboffload &Mock;

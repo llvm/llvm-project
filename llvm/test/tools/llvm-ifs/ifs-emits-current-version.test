@@ -1,13 +1,15 @@
 # RUN: llvm-ifs --output-ifs=- %s | FileCheck %s
+# RUN: llvm-ifs --output-format=IFS --output=- %s | FileCheck %s
+# RUN: llvm-ifs --input-format=ELF --output-ifs=- %p/Inputs/gnu_hash.so | FileCheck %s
 
 --- !ifs-v1
 IfsVersion: 3.0
-Target: { ObjectFormat: ELF, Arch: AArch64, Endianness: little, BitWidth: 64 }
+Target: { ObjectFormat: ELF, Arch: aarch64, Endianness: little, BitWidth: 64 }
 Symbols: []
 ...
 
-# As the tbe reader/writer is updated, update this check to ensure --emit-tbe
-# uses the latest tbe writer by default.
+# As the IFS reader/writer is updated, update this check to ensure llvm-ifs
+# emits the latest IFS version by default.
 
 # CHECK:      --- !ifs-v1
-# CHECK-NEXT: IfsVersion: 3.0
+# CHECK-NEXT: IfsVersion: 3.1{{$}}

@@ -27,9 +27,9 @@
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/PointerIntPair.h"
-#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/PassManager.h"
@@ -46,6 +46,7 @@
 namespace llvm {
 
 class OverflowingBinaryOperator;
+struct AnalysisOptions;
 class AssumptionCache;
 class BasicBlock;
 class Constant;
@@ -118,6 +119,7 @@ enum class SCEVFlags {
 };
 
 class SCEV;
+struct SCEVFlagsPair;
 
 template <typename SCEVPtrT = const SCEV *>
 struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
@@ -135,7 +137,7 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
   template <typename OtherPtrT, typename = std::enable_if_t<
                                     std::is_convertible_v<OtherPtrT, SCEVPtrT>>>
   SCEVUseT(const SCEVUseT<OtherPtrT> &Other)
-      : SCEVUseT(Other.getPointer(), Other.getUseNoWrapFlags()) {}
+      : SCEVUseT(Other, Other.getPointer()) {}
 
   operator SCEVPtrT() const { return getPointer(); }
   SCEVPtrT operator->() const { return getPointer(); }
@@ -150,20 +152,27 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
   /// Return the canonical SCEV for this SCEVUse.
   const SCEV *getCanonical() const;
 
+  /// Return a SCEVUse that can replace both \p A and \p B. Both must be
+  /// operands of the same poison-propagating expression, so the use flags of
+  /// both hold for either.
+  static SCEVUseT getCommon(SCEVUseT A, SCEVUseT B);
+
   /// Return the flags for this SCEVUse, which is the union of the use-specific
   /// flags and the underlying SCEV's flags, masked by \p Mask.
   SCEVFlags getNoWrapFlags(SCEVFlags Mask = SCEVFlags::FlagsNoWrapMask) const;
 
   /// Return only the use-specific flags without the underlying SCEV's flags.
   SCEVFlags getUseNoWrapFlags() const {
-    return getUseFlags() & SCEVFlags::FlagsNoWrapMask;
+    return static_cast<SCEVFlags>(Base::getInt() << 1) &
+           SCEVFlags::FlagsNoWrapMask;
   }
-  SCEVFlags getUseFlags() const {
-    SCEVFlags UseFlags = static_cast<SCEVFlags>(Base::getInt() << 1);
-    if (any(UseFlags & (SCEVFlags::FlagNUW | SCEVFlags::FlagNSW)))
-      UseFlags |= SCEVFlags::FlagNW;
-    return UseFlags;
-  }
+
+  /// Returns a pair of expression and use-specific flags respectively.
+  SCEVFlagsPair getNoWrapFlagsPair() const;
+
+  /// Returns the flags safe to propagate in folds established based on the
+  /// flags in \p CheckedFlags.
+  SCEVFlagsPair getFlagsToPropagate(SCEVFlags CheckedFlags) const;
 
   bool operator==(const SCEVUseT &RHS) const {
     return getOpaqueValue() == RHS.getOpaqueValue();
@@ -184,7 +193,18 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
   void dump() const;
 
 private:
+  /// Construct a use of \p S with the use flags of \p Other, which must be a
+  /// use of the same expression.
+  template <typename OtherPtrT>
+  SCEVUseT(const SCEVUseT<OtherPtrT> &Other, SCEVPtrT S)
+      : Base(S, Other.getInt()) {
+    assert(S == Other.getPointer() && "Other must be a use of S");
+  }
+
+  using Base::getInt;
   using Base::setFromOpaqueValue;
+  template <typename> friend struct SCEVUseT;
+  friend struct CastInfo<SCEVUseT, SCEVUseT<const SCEV *>>;
   friend struct PointerLikeTypeTraits<SCEVUseT>;
 };
 
@@ -206,6 +226,9 @@ struct SCEVFlagsPair {
   constexpr SCEVFlagsPair(SCEVFlags ExprFlags = SCEVFlags::FlagNone,
                           SCEVFlags UseFlags = SCEVFlags::FlagNone)
       : ExprFlags(ExprFlags), UseFlags(UseFlags) {}
+
+  /// Returns the combination of the expression and use-specific flags.
+  SCEVFlags getCombinedFlags() const { return ExprFlags | UseFlags; }
 };
 
 /// Provide PointerLikeTypeTraits for SCEVUse, so it can be used with
@@ -224,7 +247,7 @@ template <> struct PointerLikeTypeTraits<SCEVUse> {
 
 template <> struct DenseMapInfo<SCEVUse> {
   static unsigned getHashValue(SCEVUse U) {
-    return hash_value(U.getOpaqueValue());
+    return DenseMapInfo<void *>::getHashValue(U.getOpaqueValue());
   }
 
   static bool isEqual(const SCEVUse LHS, const SCEVUse RHS) {
@@ -250,7 +273,7 @@ struct CastInfo<SCEVUseT<ToSCEVPtrT>, SCEVUse,
 
   static bool isPossible(const SCEVUse &U) { return isa<To>(U.getPointer()); }
   static CastReturnType doCast(const SCEVUse &U) {
-    return CastReturnType(cast<To>(U.getPointer()), U.getUseNoWrapFlags());
+    return CastReturnType(U, cast<To>(U.getPointer()));
   }
   static CastReturnType castFailed() { return CastReturnType(nullptr); }
   static CastReturnType doCastIfPossible(const SCEVUse &U) {
@@ -580,9 +603,6 @@ public:
 /// ScalarEvolution::Preds folding set.  This is why the \c add function is sound.
 class LLVM_ABI SCEVUnionPredicate final : public SCEVPredicate {
 private:
-  using PredicateMap =
-      DenseMap<const SCEV *, SmallVector<const SCEVPredicate *, 4>>;
-
   /// Vector with references to all predicates in this union.
   SmallVector<const SCEVPredicate *, 16> Preds;
 
@@ -599,7 +619,7 @@ public:
   /// and the given predicate \p N.
   SCEVUnionPredicate getUnionWith(const SCEVPredicate *N,
                                   ScalarEvolution &SE) const {
-    SCEVUnionPredicate Result(Preds, SE);
+    SCEVUnionPredicate Result = *this;
     Result.add(N, SE);
     return Result;
   }
@@ -664,6 +684,8 @@ public:
   LLVM_ABI ~ScalarEvolution();
 
   LLVMContext &getContext() const { return F.getContext(); }
+
+  Module &getModule() const { return *F.getParent(); }
 
   /// Test if values of the given type are analyzable within the SCEV
   /// framework. This primarily includes integer types, and it can optionally
@@ -745,14 +767,12 @@ public:
   LLVM_ABI const SCEV *getVScale(Type *Ty);
   LLVM_ABI const SCEV *getElementCount(Type *Ty, ElementCount EC,
                                        SCEVFlags Flags = SCEV::FlagNone);
-  LLVM_ABI const SCEV *getZeroExtendExpr(SCEVUse Op, Type *Ty,
+  LLVM_ABI SCEVUse getZeroExtendExpr(SCEVUse Op, Type *Ty, unsigned Depth = 0);
+  LLVM_ABI SCEVUse getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
                                          unsigned Depth = 0);
-  LLVM_ABI const SCEV *getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
-                                             unsigned Depth = 0);
-  LLVM_ABI const SCEV *getSignExtendExpr(SCEVUse Op, Type *Ty,
+  LLVM_ABI SCEVUse getSignExtendExpr(SCEVUse Op, Type *Ty, unsigned Depth = 0);
+  LLVM_ABI SCEVUse getSignExtendExprImpl(SCEVUse Op, Type *Ty,
                                          unsigned Depth = 0);
-  LLVM_ABI const SCEV *getSignExtendExprImpl(SCEVUse Op, Type *Ty,
-                                             unsigned Depth = 0);
   LLVM_ABI const SCEV *getCastExpr(SCEVTypes Kind, SCEVUse Op, Type *Ty);
   LLVM_ABI const SCEV *getAnyExtendExpr(SCEVUse Op, Type *Ty);
 
@@ -808,10 +828,10 @@ public:
   /// \p IndexExprs The expressions for the indices.
   LLVM_ABI const SCEV *getGEPExpr(GEPOperator *GEP,
                                   ArrayRef<SCEVUse> IndexExprs);
-  LLVM_ABI const SCEV *getGEPExpr(SCEVUse BaseExpr,
-                                  ArrayRef<SCEVUse> IndexExprs,
-                                  Type *SrcElementTy,
-                                  GEPNoWrapFlags NW = GEPNoWrapFlags::none());
+  LLVM_ABI const SCEV *
+  getGEPExpr(SCEVUse BaseExpr, ArrayRef<SCEVUse> IndexExprs, Type *SrcElementTy,
+             GEPNoWrapFlags BaseNW = GEPNoWrapFlags::none(),
+             GEPNoWrapFlags OffsetNW = GEPNoWrapFlags::none());
   LLVM_ABI const SCEV *getAbsExpr(const SCEV *Op, bool IsNSW);
   LLVM_ABI const SCEV *getMinMaxExpr(SCEVTypes Kind,
                                      SmallVectorImpl<SCEVUse> &Operands);
@@ -1265,6 +1285,9 @@ public:
   /// Returns true if \p Op is guaranteed to not be poison.
   LLVM_ABI static bool isGuaranteedNotToBePoison(const SCEV *Op);
 
+  /// Returns true if \p Op is guaranteed not to cause immediate UB.
+  LLVM_ABI bool isGuaranteedNotToCauseUB(const SCEV *Op);
+
   /// Test if the given expression is known to be a power of 2.  OrNegative
   /// allows matching negative power of 2s, and OrZero allows matching 0.
   LLVM_ABI bool isKnownToBeAPowerOfTwo(const SCEV *S, bool OrZero = false,
@@ -1322,8 +1345,9 @@ public:
                                     SCEVUse RHS);
 
   /// Test if the given expression is known to satisfy the condition described
-  /// by Pred, LHS, and RHS.
-  LLVM_ABI bool isKnownPredicate(CmpPredicate Pred, SCEVUse LHS, SCEVUse RHS);
+  /// by Pred, LHS, and RHS. \p Depth is the current recursion depth.
+  LLVM_ABI bool isKnownPredicate(CmpPredicate Pred, SCEVUse LHS, SCEVUse RHS,
+                                 unsigned Depth = 0);
 
   /// Check whether the condition described by Pred, LHS, and RHS is true or
   /// false. If we know it, return the evaluation of this condition. If neither
@@ -1524,9 +1548,6 @@ public:
   /// the specified basic block.
   LLVM_ABI bool properlyDominates(const SCEV *S, const BasicBlock *BB);
 
-  /// Test whether the given SCEV has Op as a direct or indirect operand.
-  LLVM_ABI bool hasOperand(const SCEV *S, const SCEV *Op) const;
-
   /// Return the size of an element read or written by Inst.
   LLVM_ABI const SCEV *getElementSize(Instruction *Inst);
 
@@ -1578,9 +1599,17 @@ public:
     SmallDenseSet<std::pair<const SCEV *, const SCEV *>> NotEqual;
     bool PreserveNUW = false;
     bool PreserveNSW = false;
+    /// The loop to collect guards for on first use by applyLoopGuards, if not
+    /// collected yet.
+    const Loop *PendingLoop = nullptr;
     ScalarEvolution &SE;
 
     LoopGuards(ScalarEvolution &SE) : SE(SE) {}
+
+    friend class ScalarEvolution;
+
+    /// Collect the guards for PendingLoop.
+    void collectPending();
 
     /// Recursively collect loop guards in \p Guards, starting from
     /// block \p Block with predecessor \p Pred. The intended starting point
@@ -1601,10 +1630,17 @@ public:
         SmallDenseMap<const BasicBlock *, LoopGuards> &IncomingGuards,
         unsigned Depth);
 
+    /// Like rewrite(Expr), but look up rewrites with \p Lookup if set.
+    const SCEV *rewrite(const SCEV *Expr,
+                        function_ref<const SCEV *(const SCEV *)> Lookup) const;
+
   public:
-    /// Collect rewrite map for loop guards for loop \p L, together with flags
-    /// indicating if NUW and NSW can be preserved during rewriting.
-    LLVM_ABI static LoopGuards collect(const Loop *L, ScalarEvolution &SE);
+    /// Return loop guards for loop \p L, which are collected on first use.
+    static LoopGuards collectOnDemand(const Loop *L, ScalarEvolution &SE) {
+      LoopGuards Guards(SE);
+      Guards.PendingLoop = L;
+      return Guards;
+    }
 
     /// Try to apply the collected loop guards to \p Expr.
     LLVM_ABI const SCEV *rewrite(const SCEV *Expr) const;
@@ -1612,8 +1648,7 @@ public:
 
   /// Try to apply information from loop guards for \p L to \p Expr.
   LLVM_ABI const SCEV *applyLoopGuards(const SCEV *Expr, const Loop *L);
-  LLVM_ABI const SCEV *applyLoopGuards(const SCEV *Expr,
-                                       const LoopGuards &Guards);
+  LLVM_ABI const SCEV *applyLoopGuards(const SCEV *Expr, LoopGuards &Guards);
 
   /// Return true if the loop has no abnormal exits. That is, if the loop
   /// is not infinite, it must exit through an explicit edge in the CFG.
@@ -1686,6 +1721,8 @@ private:
   // Needs getWithOperands to rebuild a node from its canonical operands.
   friend void SCEV::computeAndSetCanonical(ScalarEvolution &SE);
 
+  const AnalysisOptions &Opts;
+
   /// The function we are analyzing.
   Function &F;
 
@@ -1719,8 +1756,7 @@ private:
   HasRecMapType HasRecMap;
 
   /// The type for ExprValueMap.
-  using ValueSetVector = SmallSetVector<Value *, 4>;
-  using ExprValueMapType = DenseMap<const SCEV *, ValueSetVector>;
+  using ExprValueMapType = DenseMap<const SCEV *, TinyPtrVector<Value *>>;
 
   /// ExprValueMap -- This map records the original values from which
   /// the SCEV expr is generated from.
@@ -2115,7 +2151,7 @@ private:
   /// Variant of getSmallConstantTripMultiple taking pre-collected loop
   /// \p Guards. \p ExitCount must be computable.
   unsigned getSmallConstantTripMultiple(const SCEV *ExitCount,
-                                        const LoopGuards &Guards);
+                                        LoopGuards &Guards);
 
   /// Compute the number of times the backedge of the specified loop will
   /// execute if it exits via the specified block. If AllowPredicates is set,
@@ -2239,8 +2275,9 @@ private:
   ///
   /// If \p AllowPredicates is set, this call will try to use a minimal set of
   /// SCEV predicates in order to return an exact answer.
-  ExitLimit howManyLessThans(const SCEV *LHS, const SCEV *RHS, const Loop *L,
-                             bool IsSigned, bool Invert, bool ControlsOnlyExit,
+  ExitLimit howManyLessThans(const SCEV *LHS, SCEVUse RHS, const Loop *L,
+                             LoopGuards &Guards, bool IsSigned, bool Invert,
+                             bool ControlsOnlyExit,
                              bool AllowPredicates = false);
 
   /// Return a predecessor of BB (which may not be an immediate predecessor)
@@ -2313,6 +2350,14 @@ private:
                                       const SCEV *RHS, CmpPredicate FoundPred,
                                       const SCEV *FoundLHS,
                                       const SCEV *FoundRHS);
+
+  /// Test whether the condition described by Pred, LHS, and RHS is true
+  /// whenever the condition described by FoundLHS, FoundRHS, and Pred with the
+  /// other signedness is true.
+  bool isImpliedCondViaSignFlippedPred(CmpPredicate Pred, const SCEV *LHS,
+                                       const SCEV *RHS, const SCEV *FoundLHS,
+                                       const SCEV *FoundRHS,
+                                       const Instruction *CtxI);
 
   /// Return true if the condition denoted by \p LHS \p Pred \p RHS is implied
   /// by a call to @llvm.experimental.guard in \p BB.
@@ -2392,8 +2437,8 @@ private:
 
   /// Try to split Pred LHS RHS into logical conjunctions (and's) and try to
   /// prove them individually.
-  bool isKnownPredicateViaSplitting(CmpPredicate Pred, SCEVUse LHS,
-                                    SCEVUse RHS);
+  bool isKnownPredicateViaSplitting(CmpPredicate Pred, SCEVUse LHS, SCEVUse RHS,
+                                    unsigned Depth);
 
   /// Try to match the Expr as "(L + R)<Flags>".
   bool splitBinaryAdd(SCEVUse Expr, SCEVUse &L, SCEVUse &R, SCEVFlags &Flags);
@@ -2472,9 +2517,6 @@ private:
   /// prove B must execute given A executes.
   bool isGuaranteedToTransferExecutionTo(const Instruction *A,
                                          const Instruction *B);
-
-  /// Returns true if \p Op is guaranteed not to cause immediate UB.
-  bool isGuaranteedNotToCauseUB(const SCEV *Op);
 
   /// Return true if the SCEV corresponding to \p I is never poison.  Proving
   /// this is more complex than proving that just \p I is never poison, since
@@ -2613,6 +2655,9 @@ private:
   /// allocated. This is used by releaseMemory to locate them all and call
   /// their destructors.
   SCEVUnknown *FirstUnknown = nullptr;
+
+  /// OrderID to assign to the next SCEVUnknown created.
+  unsigned NextUnknownOrderID = 0;
 };
 
 /// Analysis pass that exposes the \c ScalarEvolution for a function.
@@ -2792,6 +2837,17 @@ template <> struct DenseMapInfo<ScalarEvolution::FoldID> {
 
 template <> inline const SCEV *SCEVUseT<const SCEV *>::getCanonical() const {
   return getPointer()->getCanonical();
+}
+
+template <>
+inline SCEVUse SCEVUseT<const SCEV *>::getCommon(SCEVUse A, SCEVUse B) {
+  if (A.getPointer() == B.getPointer()) {
+    A.setInt(A.getInt() | B.getInt());
+    return A;
+  }
+  if (A.getCanonical() == B.getCanonical())
+    return A.getCanonical();
+  return SCEVUse();
 }
 
 template <typename SCEVPtrT>

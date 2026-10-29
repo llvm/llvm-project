@@ -165,8 +165,12 @@ LLVM_ABI Value *simplifyFCmpInst(CmpPredicate Predicate, Value *LHS, Value *RHS,
                                  FastMathFlags FMF, const SimplifyQuery &Q);
 
 /// Given operands for a SelectInst, fold the result or return null.
-LLVM_ABI Value *simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
-                                   FastMathFlags FMF, const SimplifyQuery &Q);
+/// If \p DropAnnotations is passed, then the replacement result is only valid
+/// if poison-generating annotations on those instructions are dropped.
+LLVM_ABI Value *
+simplifySelectInst(Value *Cond, Value *TrueVal, Value *FalseVal,
+                   FastMathFlags FMF, const SimplifyQuery &Q,
+                   SmallVectorImpl<Instruction *> *DropAnnotations = nullptr);
 
 /// Given operands for a GetElementPtrInst, fold the result or return null.
 LLVM_ABI Value *simplifyGEPInst(Type *SrcTy, Value *Ptr,
@@ -189,6 +193,14 @@ LLVM_ABI Value *simplifyExtractValueInst(Value *Agg, ArrayRef<unsigned> Idxs,
 /// Given operands for an ExtractElementInst, fold the result or return null.
 LLVM_ABI Value *simplifyExtractElementInst(Value *Vec, Value *Idx,
                                            const SimplifyQuery &Q);
+
+/// Given operands for a BitInsertInst, fold the result or return null.
+LLVM_ABI Value *simplifyBitInsertInst(Value *Base, Value *Val, Value *Offset,
+                                      const SimplifyQuery &Q);
+
+/// Given operands for a BitExtractInst, fold the result or return null.
+LLVM_ABI Value *simplifyBitExtractInst(Type *Ty, Value *Src, Value *Offset,
+                                       const SimplifyQuery &Q);
 
 /// Given operands for a CastInst, fold the result or return null.
 LLVM_ABI Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
@@ -262,7 +274,11 @@ LLVM_ABI Value *simplifyLoadInst(LoadInst *LI, Value *PtrOp,
 
 /// See if we can compute a simplified version of this instruction. If not,
 /// return null.
-LLVM_ABI Value *simplifyInstruction(Instruction *I, const SimplifyQuery &Q);
+/// If \p DropAnnotations is passed, then the replacement result is only valid
+/// if poison-generating annotations on those instructions are dropped.
+LLVM_ABI Value *
+simplifyInstruction(Instruction *I, const SimplifyQuery &Q,
+                    SmallVectorImpl<Instruction *> *DropAnnotations = nullptr);
 
 /// Like \p simplifyInstruction but the operands of \p I are replaced with
 /// \p NewOps. Returns a simplified value, or null if none was found.

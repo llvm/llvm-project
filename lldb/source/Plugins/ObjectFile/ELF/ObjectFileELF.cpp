@@ -1845,9 +1845,11 @@ size_t ObjectFileELF::GetSectionHeaderInfo(SectionHeaderColl &section_headers,
           if (section_size && (data.SetData(object_data, sheader.sh_offset,
                                             section_size) == section_size)) {
             lldb::offset_t gnu_debuglink_offset = 0;
-            gnu_debuglink_file = data.GetCStr(&gnu_debuglink_offset);
-            gnu_debuglink_offset = llvm::alignTo(gnu_debuglink_offset, 4);
-            data.GetU32(&gnu_debuglink_offset, &gnu_debuglink_crc, 1);
+            if (const char *file = data.GetCStr(&gnu_debuglink_offset)) {
+              gnu_debuglink_file = file;
+              gnu_debuglink_offset = llvm::alignTo(gnu_debuglink_offset, 4);
+              data.GetU32(&gnu_debuglink_offset, &gnu_debuglink_crc, 1);
+            }
           }
         }
 
@@ -2689,6 +2691,20 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
   return {i, address_class_map};
 }
 
+/// Returns whether the table that \p header describes has a non-zero entry
+/// size, and logs that \p section is ignored if not. The number of entries in
+/// a symbol or relocation table is its size divided by its entry size, which
+/// only a corrupt file sets to 0.
+static bool HasEntrySize(const ELFSectionHeader &header,
+                         const Section &section) {
+  if (header.sh_entsize != 0)
+    return true;
+  LLDB_LOG(GetLog(LLDBLog::Modules),
+           "Ignoring {0}, whose entry size is 0. Corrupt object file?",
+           section.GetName());
+  return false;
+}
+
 std::pair<unsigned, ObjectFileELF::FileAddressToAddressClassMap>
 ObjectFileELF::ParseSymbolTable(Symtab *symbol_table, user_id_t start_id,
                                 lldb_private::Section *symtab) {
@@ -2727,7 +2743,8 @@ ObjectFileELF::ParseSymbolTable(Symtab *symbol_table, user_id_t start_id,
 
     DataExtractor symtab_data;
     DataExtractor strtab_data;
-    if (ReadSectionData(symtab, symtab_data) &&
+    if (HasEntrySize(*symtab_hdr, *symtab) &&
+        ReadSectionData(symtab, symtab_data) &&
         ReadSectionData(strtab, strtab_data)) {
       size_t num_symbols = symtab_data.GetByteSize() / symtab_hdr->sh_entsize;
 
@@ -2947,6 +2964,9 @@ ObjectFileELF::ParseTrampolineSymbols(Symtab *symbol_table, user_id_t start_id,
 
   Section *symtab = section_list->FindSectionByID(symtab_id).get();
   if (!symtab)
+    return 0;
+
+  if (!HasEntrySize(*rel_hdr, *rel_section) || !HasEntrySize(*sym_hdr, *symtab))
     return 0;
 
   // sh_link points to associated string table.
@@ -3230,7 +3250,7 @@ unsigned ObjectFileELF::RelocateDebugSections(const ELFSectionHeader *rel_hdr,
     return 0;
 
   Section *rel = section_list->FindSectionByID(rel_id).get();
-  if (!rel)
+  if (!rel || !HasEntrySize(*rel_hdr, *rel))
     return 0;
 
   Section *symtab = section_list->FindSectionByID(symtab_id).get();
