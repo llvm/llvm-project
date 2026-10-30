@@ -10,6 +10,7 @@
 #include "HexagonRegisterInfo.h"
 #include "HexagonSubtarget.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -385,6 +386,7 @@ namespace {
     bool replaceInstrExpr(const ExtDesc &ED, const ExtenderInit &ExtI,
                           Register ExtR, int32_t &Diff);
     bool replaceInstr(unsigned Idx, Register ExtR, const ExtenderInit &ExtI);
+    bool isProfitableMemPair(const ExtenderInit &ExtI, const IndexList &Idxs);
     bool replaceExtenders(const AssignmentMap &IMap);
 
     unsigned getOperandIndex(const MachineInstr &MI,
@@ -1887,13 +1889,122 @@ bool HCE::replaceInstr(unsigned Idx, Register ExtR, const ExtenderInit &ExtI) {
   return Replaced;
 }
 
+// Decide whether to replace a pair of extended memory operations, although
+// the number of uses is below -hexagon-cext-threshold.
+//
+// For two uses the replacement keeps the code size, but it adds an
+// instruction and a level of dependence in front of the memory operations.
+// It pays off when packet space is the bottleneck: two extended
+// instructions fill a packet, so nothing else can be packetized with them.
+// This is common for accesses to adjacent elements of a global table.
+//
+// The pair is replaced only if:
+// - both are non-volatile loads, or both are non-volatile stores, the
+//   extended operand is part of the address, and the address has a base
+//   register,
+// - neither uses a value defined by the other,
+// - no call or scheduling boundary separates them, and
+// - the same region has enough extended instructions that are independent
+//   of the pair, i.e. that can compete with it for packet space.
+//
+// Without these restrictions the replacement is mostly unprofitable:
+// absolute addresses do not gain, extended stored values give mixed
+// results, a load and a store to the same table are usually ordered by
+// memory dependences, extended instructions that feed or use the pair
+// cannot share its packet anyway, and a call between the two would keep
+// the new register live across the call.
+bool HCE::isProfitableMemPair(const ExtenderInit &ExtI, const IndexList &Idxs) {
+  if (!HST->getCLOpts().cext_mem_pair || Idxs.size() != 2 ||
+      ExtI.second.trivial())
+    return false;
+  const ExtDesc &ED0 = Extenders[Idxs[0]];
+  const ExtDesc &ED1 = Extenders[Idxs[1]];
+  const MachineInstr *MI0 = ED0.UseMI;
+  const MachineInstr *MI1 = ED1.UseMI;
+  if (MI0 == MI1 || MI0->getParent() != MI1->getParent())
+    return false;
+  for (const ExtDesc *ED : {&ED0, &ED1}) {
+    const MachineInstr &MI = *ED->UseMI;
+    if (MI.mayLoad() == MI.mayStore() || MI.hasOrderedMemoryRef())
+      return false;
+    if (MI.mayStore() && &ED->getOp() == &getStoredValueOp(MI))
+      return false;
+  }
+  if (MI0->mayLoad() != MI1->mayLoad())
+    return false;
+  // The pair can only share a packet if neither uses a value the other
+  // defines.
+  auto DependsOn = [](const MachineInstr *A, const MachineInstr *B) {
+    for (const MachineOperand &Op : B->defs())
+      if (Op.getReg().isVirtual() && A->readsVirtualRegister(Op.getReg()))
+        return true;
+    return false;
+  };
+  if (DependsOn(MI0, MI1) || DependsOn(MI1, MI0))
+    return false;
+
+  // Find the instructions in the block that the pair depends on, and the
+  // ones that depend on the pair.
+  const MachineBasicBlock *MBB = MI0->getParent();
+  SmallPtrSet<const MachineInstr *, 32> Related = {MI0, MI1};
+  SmallVector<const MachineInstr *, 32> Work = {MI0, MI1};
+  while (!Work.empty()) {
+    const MachineInstr *MI = Work.pop_back_val();
+    for (const MachineOperand &Op : MI->all_uses()) {
+      if (!Op.getReg().isVirtual())
+        continue;
+      const MachineInstr *DefI = MRI->getUniqueVRegDef(Op.getReg());
+      if (DefI && DefI->getParent() == MBB && Related.insert(DefI).second)
+        Work.push_back(DefI);
+    }
+  }
+  Work = {MI0, MI1};
+  while (!Work.empty()) {
+    const MachineInstr *MI = Work.pop_back_val();
+    for (const MachineOperand &Op : MI->all_defs()) {
+      if (!Op.getReg().isVirtual())
+        continue;
+      for (const MachineInstr &UseI : MRI->use_nodbg_instructions(Op.getReg()))
+        if (UseI.getParent() == MBB && Related.insert(&UseI).second)
+          Work.push_back(&UseI);
+    }
+  }
+
+  // Count the independent extended instructions in each region between
+  // calls and scheduling boundaries. The pair must be in a single region.
+  const MachineFunction &MF = *MBB->getParent();
+  SmallVector<unsigned, 8> NumIndependent = {0};
+  unsigned Region0 = 0, Region1 = 0;
+  for (const MachineInstr &MI : *MBB) {
+    if (MI.isDebugInstr())
+      continue;
+    if (&MI == MI0)
+      Region0 = NumIndependent.size() - 1;
+    if (&MI == MI1)
+      Region1 = NumIndependent.size() - 1;
+    if (!Related.count(&MI) && HII->isConstExtended(MI))
+      ++NumIndependent.back();
+    if (MI.isCall() || HII->isSchedulingBoundary(MI, MBB, MF))
+      NumIndependent.push_back(0);
+  }
+  if (Region0 != Region1 ||
+      NumIndependent[Region0] < HST->getCLOpts().cext_mem_pair_min_other)
+    return false;
+  LLVM_DEBUG(dbgs() << "Replacing extended memory pair:\n  " << *MI0 << "  "
+                    << *MI1);
+  return true;
+}
+
 bool HCE::replaceExtenders(const AssignmentMap &IMap) {
   LocDefList Defs;
   bool Changed = false;
 
   for (const std::pair<const ExtenderInit, IndexList> &P : IMap) {
     const IndexList &Idxs = P.second;
-    if (Idxs.size() < HST->getCLOpts().cext_threshold)
+    // Below the threshold, a pair of extended memory operations may still
+    // be worth replacing if it limits packetization.
+    if (Idxs.size() < HST->getCLOpts().cext_threshold &&
+        !isProfitableMemPair(P.first, Idxs))
       continue;
 
     Defs.clear();
