@@ -1,6 +1,7 @@
-; RUN: llc -mtriple=hexagon -hexagon-initial-cfg-cleanup=0 -hexagon-instsimplify=0 < %s | FileCheck %s
+; RUN: llc -mtriple=hexagon -hexagon-initial-cfg-cleanup=0 -hexagon-instsimplify=0 -hsdr-split-all < %s | FileCheck %s
 
-; Check for successful compilation.
+; Check for successful compilation. Force the split of double registers so
+; that the test does not depend on its profitability.
 ; CHECK: r{{[0-9]+}} = insert(r{{[0-9]+}},#1,#31)
 
 ; This cannot be a .mir test, because the failure depends on ordering of
