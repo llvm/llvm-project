@@ -266,6 +266,12 @@ private:
   /// acts on.
   Value *getCounterAddress(InstrProfCntrInstBase *I);
 
+  GlobalVariable *getCounterScaleVar();
+  GlobalVariable *CounterScaleVar = nullptr;
+  bool CounterScaleVarLookedUp = false;
+
+  Value *getScaledStep(IRBuilder<> &Builder, Value *Step);
+
   /// Lower the incremental instructions under profile sampling predicates.
   void doSampling(Instruction *I);
 
@@ -1126,6 +1132,46 @@ Value *InstrLowerer::getCounterAddress(InstrProfCntrInstBase *I) {
   return Builder.CreateIntToPtr(Add, Addr->getType());
 }
 
+GlobalVariable *InstrLowerer::getCounterScaleVar() {
+  StringRef Name = Opts.instrprof_counter_scale_var;
+  if (Name.empty() || CounterScaleVarLookedUp)
+    return CounterScaleVar;
+  CounterScaleVarLookedUp = true;
+
+  GlobalValue *GV = M.getNamedValue(Name);
+  if (!GV) {
+    CounterScaleVar = new GlobalVariable(
+        M, Type::getInt64Ty(M.getContext()), /*isConstant=*/false,
+        GlobalValue::ExternalLinkage, /*Initializer=*/nullptr, Name,
+        /*InsertBefore=*/nullptr, GlobalValue::GeneralDynamicTLSModel);
+    return CounterScaleVar;
+  }
+  auto *GVar = dyn_cast<GlobalVariable>(GV);
+  if (!GVar || GVar->isConstant() || !GVar->getValueType()->isIntegerTy()) {
+    M.getContext().emitError("-instrprof-counter-scale-var: '" + Name +
+                             "' must be a non-constant integer variable");
+    return nullptr;
+  }
+  CounterScaleVar = GVar;
+  return CounterScaleVar;
+}
+
+Value *InstrLowerer::getScaledStep(IRBuilder<> &Builder, Value *Step) {
+  GlobalVariable *GV = getCounterScaleVar();
+  if (!GV)
+    return Step;
+  Value *Addr = GV;
+  if (GV->isThreadLocal())
+    Addr = Builder.CreateThreadLocalAddress(GV);
+  Value *Scale = Builder.CreateZExtOrTrunc(
+      Builder.CreateLoad(GV->getValueType(), Addr, "pgocount.scale"),
+      Step->getType());
+  auto *C = dyn_cast<ConstantInt>(Step);
+  if (C && C->isOne())
+    return Scale;
+  return Builder.CreateMul(Step, Scale, "pgocount.step");
+}
+
 Value *InstrLowerer::getBitmapAddress(InstrProfMCDCTVBitmapUpdate *I) {
   auto *Bitmaps = getOrCreateRegionBitmaps(I);
   if (!isRuntimeCounterRelocationEnabled())
@@ -1296,16 +1342,16 @@ void InstrLowerer::lowerIncrement(InstrProfIncrementInst *Inc) {
   }
 
   auto *Addr = getCounterAddress(Inc);
+  Value *IncStep = getScaledStep(Builder, Inc->getStep());
   // If promotion is enabled then delay generating atomic updates until
   // after promotion is done.
   if ((!isCounterPromotionEnabled() && isAtomic()) ||
       (Inc->getIndex()->isNullValue() && Opts.atomic_first_counter)) {
-    Builder.CreateAtomicRMW(AtomicRMWInst::Add, Addr, Inc->getStep(),
-                            MaybeAlign(), AtomicOrdering::Monotonic);
+    Builder.CreateAtomicRMW(AtomicRMWInst::Add, Addr, IncStep, MaybeAlign(),
+                            AtomicOrdering::Monotonic);
   } else {
-    Value *IncStep = Inc->getStep();
     Value *Load = Builder.CreateLoad(IncStep->getType(), Addr, "pgocount");
-    auto *Count = Builder.CreateAdd(Load, Inc->getStep());
+    auto *Count = Builder.CreateAdd(Load, IncStep);
     auto *Store = Builder.CreateStore(Count, Addr);
     if (isCounterPromotionEnabled())
       PromotionCandidates.emplace_back(cast<Instruction>(Load), Store);
