@@ -1094,6 +1094,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Fixed a crash when using `__private_extern__` on an out-of-line static data
+  member definition after undefining the predefined macro. (#GH42973)
 - Fixed an assertion failure when parsing an `asm` label followed by a
   parenthesized expression list in C. (#GH122120)
 - Fixed a bug in C++11 and later where token pasting (`##`) producing a
