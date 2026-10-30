@@ -519,6 +519,10 @@ inline bool isLongVectorEXT(const Type *Ty, bool CanUseVector16 = true) {
   return false;
 }
 
+bool needsVectorLegalization(unsigned NumElements, const SPIRVSubtarget &ST);
+bool needsVectorLegalization(const Type *Ty, const SPIRVSubtarget &ST);
+bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST);
+
 // Modify an LLVM type to conform with future transformations in IRTranslator.
 // At the moment use cases comprise only a <1 x Type> vector. To extend when/if
 // needed.

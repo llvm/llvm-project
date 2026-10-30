@@ -2698,13 +2698,9 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
                                   "SPV_INTEL_function_pointers extension",
                                   DebugLoc(), DS_Error));
   }
-  if (auto *VTy = dyn_cast<FixedVectorType>(BaseType);
-      VTy && !ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector)) {
-    unsigned NumElements = VTy->getNumElements();
-    unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
-    if ((NumElements > 4 && !isPowerOf2_32(NumElements)) ||
-        NumElements > MaxVectorSize)
-      BaseType = ArrayType::get(VTy->getElementType(), NumElements);
+  if (needsVectorLegalization(BaseType, ST)) {
+    auto *VTy = cast<FixedVectorType>(BaseType);
+    BaseType = ArrayType::get(VTy->getElementType(), VTy->getNumElements());
   }
   SPIRVTypeInst SpirvBaseType = getOrCreateSPIRVType(
       BaseType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,

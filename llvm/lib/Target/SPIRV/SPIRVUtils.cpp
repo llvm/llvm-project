@@ -987,6 +987,23 @@ bool isVectorType(SPIRVTypeInst SPVTy) {
          SPVTy->getOpcode() == SPIRV::OpTypeVectorIdEXT;
 }
 
+bool needsVectorLegalization(unsigned NumElements, const SPIRVSubtarget &ST) {
+  if (ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
+    return false;
+  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
+  return (NumElements > 4 && !isPowerOf2_32(NumElements)) ||
+         NumElements > MaxVectorSize;
+}
+
+bool needsVectorLegalization(const Type *Ty, const SPIRVSubtarget &ST) {
+  auto *VTy = dyn_cast<FixedVectorType>(Ty);
+  return VTy && needsVectorLegalization(VTy->getNumElements(), ST);
+}
+
+bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST) {
+  return Ty.isVector() && needsVectorLegalization(Ty.getNumElements(), ST);
+}
+
 CallInst *buildIntrWithMD(Intrinsic::ID IntrID, ArrayRef<Type *> Types,
                           Value *Arg, Value *Arg2, ArrayRef<Constant *> Imms,
                           IRBuilder<> &B) {
