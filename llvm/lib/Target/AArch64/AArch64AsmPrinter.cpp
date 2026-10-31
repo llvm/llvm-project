@@ -166,6 +166,9 @@ public:
   void LowerHWASAN_CHECK_MEMACCESS(const MachineInstr &MI);
   void emitHwasanMemaccessSymbols(Module &M);
 
+  void LowerStkChkIndirectCall(const MachineInstr &MI);
+  void LowerPtrAuthStkChkIndirectCall(const MachineInstr &MI);
+
   void emitSled(const MachineInstr &MI, SledKind Kind);
 
   // Returns whether Reg may be used to store sensitive temporary values when
@@ -397,6 +400,16 @@ private:
   using MInstToMCSymbol = std::map<const MachineInstr *, MCSymbol *>;
 
   MInstToMCSymbol LOHInstToLabel;
+
+  // LOHs for instructions emitted directly by the AsmPrinter (e.g. when
+  // lowering StkChkIndirectCall), which aren't in the LOH container.
+  struct LateLOHEntry {
+    MCLOHType Kind;
+    SmallVector<MCSymbol *, 4> Syms;
+    LateLOHEntry(MCLOHType Kind, SmallVectorImpl<MCSymbol *> &Syms)
+        : Kind(Kind), Syms(Syms.begin(), Syms.end()) {}
+  };
+  SmallVector<struct LateLOHEntry> LateLOHs;
 
   bool shouldEmitWeakSwiftAsyncExtendedFramePointerFlags() const override {
     return ShouldEmitWeakSwiftAsyncExtendedFramePointerFlags;
@@ -1042,6 +1055,134 @@ void AArch64AsmPrinter::emitHwasanMemaccessSymbols(Module &M) {
   this->STI = nullptr;
 }
 
+void AArch64AsmPrinter::LowerStkChkIndirectCall(const MachineInstr &MI) {
+  const MachineBasicBlock &MBB = *MI.getParent();
+  const MachineFunction &MF = *MBB.getParent();
+
+  if (MF.getFunction().hasFnAttribute("ptrauth-calls"))
+    return LowerPtrAuthStkChkIndirectCall(MI);
+
+  StringRef TargetFn = "__chkstk_darwin";
+  if (!STI->getTargetLowering()->getStackProbeSymbolName(MF).empty())
+    TargetFn = STI->getTargetLowering()->getStackProbeSymbolName(MF);
+
+  // We emit:
+  // ADRP x16, symbol
+  // LDR x16, x16, sym offset
+  // BLR x16
+  // We also expect x9 as an input to contain the amount of bytes
+  // to check.
+  MCSymbol *TargetFnSym = OutContext.getOrCreateSymbol(
+      Twine(MF.getDataLayout().getGlobalPrefix()) + TargetFn);
+
+  unsigned LDROpcode, LDRDstReg;
+  if (STI->isTargetILP32()) {
+    LDROpcode = AArch64::LDRWui;
+    LDRDstReg = AArch64::W16;
+  } else {
+    LDROpcode = AArch64::LDRXui;
+    LDRDstReg = AArch64::X16;
+  }
+
+  MCSymbol *LOHLabel = createTempSymbol("loh");
+  OutStreamer->emitLabel(LOHLabel);
+
+  OutStreamer->emitInstruction(
+      MCInstBuilder(AArch64::ADRP)
+          .addReg(AArch64::X16)
+          .addExpr(MCSymbolRefExpr::create(
+              TargetFnSym, AArch64::S_MACHO_GOTPAGE, OutContext)),
+      *STI);
+
+  MCSymbol *LOHLabel2 = createTempSymbol("loh");
+  OutStreamer->emitLabel(LOHLabel2);
+
+  OutStreamer->emitInstruction(
+      MCInstBuilder(LDROpcode)
+          .addReg(LDRDstReg)
+          .addReg(AArch64::X16)
+          .addExpr(MCSymbolRefExpr::create(
+              TargetFnSym, AArch64::S_MACHO_GOTPAGEOFF, OutContext)),
+      *STI);
+
+  OutStreamer->emitInstruction(
+      MCInstBuilder(AArch64::BLR).addReg(AArch64::X16).addReg(AArch64::X9),
+      *STI);
+
+  SmallVector<MCSymbol *, 2> MCArgs({LOHLabel, LOHLabel2});
+  LateLOHs.push_back(LateLOHEntry(MCLOH_AdrpLdrGot, MCArgs));
+}
+
+void AArch64AsmPrinter::LowerPtrAuthStkChkIndirectCall(
+    const MachineInstr &MI) {
+  const MachineBasicBlock &MBB = *MI.getParent();
+  const MachineFunction &MF = *MBB.getParent();
+  auto *MachOTLOF =
+    static_cast<AArch64_MachoTargetObjectFile *>(TM.getObjFileLowering());
+
+  StringRef TargetFn = "__chkstk_darwin";
+  if (!STI->getTargetLowering()->getStackProbeSymbolName(MF).empty())
+    TargetFn = STI->getTargetLowering()->getStackProbeSymbolName(MF);
+
+  MCSymbol *TargetFnSym = OutContext.getOrCreateSymbol(
+      Twine(MF.getDataLayout().getGlobalPrefix()) + TargetFn);
+
+  MCSymbol *LOHLabel = createTempSymbol("loh");
+  OutStreamer->emitLabel(LOHLabel);
+
+  // On arm64e with ptrauth-calls we emit:
+  // ADRP X17, l_symbol$auth_ptr$ia$0$addr@PAGE
+  // ADD X17, X17, l_symbol$auth_ptr$ia$0$addr@PAGEOFF
+  // LDR X16, [X17]
+  // BLRAA X16, X17
+  //
+  // Where the $auth_ptr$ symbol is the stub slot containing the signed pointer
+  // to _symbol, with the scheme matching the BLRAA.
+  // We defined the stub ourselves, so we don't need a GOT access.
+  // Note that this isn't beholden to any kind of ABI constraint, so we use
+  // a function-specific scheme.  Address-diversity without a blended constant
+  // discriminator is the cheapest that's still uniquable.
+  //
+  // We also expect x9 as an input to contain the amount of bytes to check.
+
+  TargetFnSym = MachOTLOF->getAuthPtrSlotSymbol(
+      TM, MMI, TargetFnSym, AArch64PACKey::IA,
+      /*Discriminator=*/0, /*HasAddressDiversity=*/true);
+
+  OutStreamer->emitInstruction(
+      MCInstBuilder(AArch64::ADRP)
+          .addReg(AArch64::X17)
+          .addExpr(MCSymbolRefExpr::create(
+              TargetFnSym, AArch64::S_MACHO_PAGE, OutContext)),
+      *STI);
+
+  MCSymbol *LOHLabel2 = createTempSymbol("loh");
+  OutStreamer->emitLabel(LOHLabel2);
+  OutStreamer->emitInstruction(
+      MCInstBuilder(AArch64::ADDXri)
+          .addReg(AArch64::X17)
+          .addReg(AArch64::X17)
+          .addExpr(MCSymbolRefExpr::create(
+              TargetFnSym, AArch64::S_MACHO_PAGEOFF, OutContext))
+          .addImm(0),
+      *STI);
+
+  OutStreamer->emitInstruction(MCInstBuilder(AArch64::LDRXui)
+                                   .addReg(AArch64::X16)
+                                   .addReg(AArch64::X17)
+                                   .addImm(0),
+                               *STI);
+
+  OutStreamer->emitInstruction(MCInstBuilder(AArch64::BLRAA)
+                                   .addReg(AArch64::X16)
+                                   .addReg(AArch64::X17)
+                                   .addReg(AArch64::X9),
+                               *STI);
+
+  SmallVector<MCSymbol *, 2> MCArgs({LOHLabel, LOHLabel2});
+  LateLOHs.push_back(LateLOHEntry(MCLOH_AdrpAdd, MCArgs));
+}
+
 static void emitAuthenticatedPointer(MCStreamer &OutStreamer,
                                      MCSymbol *StubLabel,
                                      const MCExpr *StubAuthPtrRef) {
@@ -1166,6 +1307,9 @@ void AArch64AsmPrinter::emitLOHs() {
     OutStreamer->emitLOHDirective(D.getKind(), MCArgs);
     MCArgs.clear();
   }
+  for (auto &E : LateLOHs)
+    OutStreamer->emitLOHDirective(E.Kind, E.Syms);
+  LateLOHs.clear();
 }
 
 // Unwinding can get confused if the last instruction in an exception-handling
@@ -1200,7 +1344,7 @@ void AArch64AsmPrinter::emitFunctionBodyEnd() {
          "functions. If a function is flagged then it must have explicit "
          "Windows CFI ranges.");
 #endif
-  if (!AArch64FI->getLOHRelated().empty())
+  if (!AArch64FI->getLOHRelated().empty() || !LateLOHs.empty())
     emitLOHs();
 }
 
@@ -4034,6 +4178,10 @@ void AArch64AsmPrinter::emitInstructionImpl(const MachineInstr *MI) {
 #endif
     OutStreamer->emitWinCFIFuncletOrFuncEnd();
     OutStreamer->emitWinCFIEndProc();
+    return;
+
+  case AArch64::StkChkIndirectCall:
+    LowerStkChkIndirectCall(*MI);
     return;
 
   case AArch64::SEH_EndC:
