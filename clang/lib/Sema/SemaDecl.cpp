@@ -1164,7 +1164,7 @@ Corrected:
       IsVarTemplate = isa<VarTemplateDecl>(TD);
 
       UsingShadowDecl *FoundUsingShadow =
-          dyn_cast<UsingShadowDecl>(*Result.begin());
+          getUsingShadowOfTemplate(*Result.begin());
       assert(!FoundUsingShadow ||
              TD == cast<TemplateDecl>(FoundUsingShadow->getTargetDecl()));
       Template = Context.getQualifiedTemplateName(

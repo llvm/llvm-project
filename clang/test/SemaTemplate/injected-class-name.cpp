@@ -69,3 +69,48 @@ namespace ConflictingRedecl {
     template<typename> struct Nested; // expected-error {{member 'Nested' has the same name as its class}}
   };
 }
+
+namespace GH169906 {
+  template<int N> struct L { L<N> *next; }; // expected-note {{target of using declaration}}
+  struct B : L<0> {};
+
+  struct D : B {
+    using B::L;
+    L<0> *p;
+    L *q;
+    static const unsigned n = sizeof(L<1>);
+    void f() { L<2> *r = nullptr; (void)r; }
+  };
+  D::L<3> *qualified;
+
+  template<int M> struct DT : B {
+    using B::L;
+    L<M> *p;
+  };
+  DT<1> dt;
+
+  struct VBase : virtual L<0> {};
+  struct V : virtual VBase {
+    using VBase::L;
+    void traverse(L<Tp> *start, L<Tp> *end) { // expected-error 2 {{use of undeclared identifier 'Tp'}}
+      while (start != end && start->next != nullptr)
+        start = start->next;
+    }
+  };
+
+  template<typename T> struct Dep : T {
+    using T::L; // expected-error {{dependent using declaration resolved to type without 'typename'}}
+    L<0> *p; // expected-error {{no template named 'L'}}
+  };
+  Dep<B> dep; // expected-note {{in instantiation of template class}}
+
+  struct Inherit : L<0> {
+    using L<0>::L;
+  };
+
+  struct M { template<typename> struct T {}; };
+  struct DM : M {
+    using M::T;
+    T<int> *p;
+  };
+}

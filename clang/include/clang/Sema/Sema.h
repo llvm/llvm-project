@@ -11610,6 +11610,10 @@ public:
                                           bool AllowFunctionTemplates = true,
                                           bool AllowDependent = true);
 
+  /// Returns \p D if it is a using-shadow of a template rather than of a
+  /// class template's injected-class-name, which is not a TemplateDecl.
+  static UsingShadowDecl *getUsingShadowOfTemplate(NamedDecl *D);
+
   enum TemplateNameIsRequiredTag { TemplateNameIsRequired };
   /// Whether and why a template name is required in this lookup.
   class RequiredTemplateKind {
