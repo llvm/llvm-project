@@ -38,6 +38,12 @@ struct FmtSite {
   std::string description;
 };
 
+/// A note emitted when the exact placeholder, including '$', is unbound.
+struct FmtMissingBindingNote {
+  std::string placeholder;
+  std::string note;
+};
+
 /// An owned definition and its use sites, attached as an error propagates.
 class FmtOrigin {
 public:
@@ -47,12 +53,19 @@ public:
     return at({}, description);
   }
   FmtOrigin &withUse(ArrayRef<llvm::SMLoc> locations, const Twine &description);
+  /// Add a note to emit if the exact placeholder, including '$', is unbound.
+  /// Adding the same placeholder again replaces its note.
+  FmtOrigin &withMissingBindingNote(StringRef placeholder, StringRef note);
   const FmtSite &getDefinition() const { return definition; }
   ArrayRef<FmtSite> getUses() const { return uses; }
+  ArrayRef<FmtMissingBindingNote> getMissingBindingNotes() const {
+    return missingBindingNotes;
+  }
 
 private:
   FmtSite definition;
   SmallVector<FmtSite, 1> uses;
+  SmallVector<FmtMissingBindingNote, 0> missingBindingNotes;
 };
 
 /// Why a placeholder could not be expanded in a formatting invocation.
@@ -96,6 +109,18 @@ private:
   size_t numPositionalArgs;
   SmallVector<FmtOrigin> origins;
 };
+
+/// An owned diagnostic message, independent of the error payload. Complete
+/// location arrays retain TableGen's multiclass instantiation notes.
+struct FmtDiagnostic {
+  bool isError;
+  SmallVector<llvm::SMLoc, 1> locations;
+  std::string message;
+};
+
+/// Render a typed formatting failure without printing or terminating. Nonfatal
+/// consumers may adapt these messages to their own diagnostic engine.
+SmallVector<FmtDiagnostic> getFmtDiagnostics(const FmtError &error);
 
 /// Append owned context without changing the error's type. Other errors pass
 /// through unchanged, including non-formatting leaves in an ErrorList.
