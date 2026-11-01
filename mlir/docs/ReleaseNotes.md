@@ -10,6 +10,18 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ## LLVM 24
 
+### TableGen positional substitutions
+
+MLIR TableGen reads positional substitution indices as decimal, including
+indices with leading zeroes. `$010` now selects index 10. If a template relied
+on the former octal interpretation, write `$8` to keep selecting index 8.
+
+`FmtContext::addSubst("_self", ...)` and `addSubst("_builder", ...)` now set
+the same bindings as `withSelf()` and `withBuilder()`, with the last
+registration winning. They were previously ignored when expanding `$_self` and
+`$_builder`. `FmtContext::getSubstFor("_self")` likewise returns that binding
+instead of nothing.
+
 ### CMake generated-header dependencies
 
 Object libraries used to wait for their public link providers as whole
