@@ -263,6 +263,18 @@ them implicitly accessible within PDLL. This is important, as ODS information
 allows for certain PDLL constructs, such as the
 [`operation` expression](#operation), to become much more powerful.
 
+Imported attribute and type constraint predicates can substitute `$_self` with
+the constraint's input. A predicate that also requires `$_op` cannot be used as
+a standalone PDLL constraint. PDLL can still import operations and other
+constraints from the file. A reference to the unavailable constraint produces an
+error with a note at its definition.
+
+Other unavailable substitutions fail the import with a diagnostic listing the
+template and available bindings. The error is anchored at the import in the main
+PDLL document, with notes identifying the constraint definition and any nested
+imports. Formatting failures return through the parser without terminating the
+host process.
+
 ### Patterns
 
 In any pattern descriptor language, pattern definition is at the core. In PDLL,
