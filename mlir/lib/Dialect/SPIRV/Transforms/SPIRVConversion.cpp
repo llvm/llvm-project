@@ -175,6 +175,8 @@ static spirv::ScalarType getIndexType(MLIRContext *ctx,
 // SPIR-V dialect. Keeping it local till the use case arises.
 static std::optional<int64_t>
 getTypeNumBytes(const SPIRVConversionOptions &options, Type type) {
+  if (isa<MXI8Type>(type))
+    return 1;
   if (isa<spirv::ScalarType>(type)) {
     auto bitWidth = type.getIntOrFloatBitWidth();
     // According to the SPIR-V spec:
@@ -286,7 +288,7 @@ convertScalarType(const spirv::TargetEnv &targetEnv,
 
   // These formats need explicit encoding or packing to emulate. Widening them
   // to a 32-bit scalar would change their representation.
-  if (isa<Float4E2M1FNType, Float6E2M3FNType, Float6E3M2FNType>(type))
+  if (isa<Float4E2M1FNType, Float6E2M3FNType, Float6E3M2FNType, MXI8Type>(type))
     return nullptr;
 
   // Otherwise we need to adjust the type, which really means adjusting the
@@ -1756,6 +1758,11 @@ SPIRVTypeConverter::SPIRVTypeConverter(spirv::TargetEnvAttr targetAttr,
     if (auto scalarType = dyn_cast<spirv::ScalarType>(floatType))
       return convertScalarType(this->targetEnv, this->options, scalarType);
     return Type();
+  });
+
+  addConversion([this](MXI8Type type) {
+    return convertScalarType(this->targetEnv, this->options,
+                             cast<spirv::ScalarType>(type));
   });
 
   addConversion([this](ComplexType complexType) {

@@ -962,7 +962,7 @@ LogicalResult GPUPrintfConversion::matchAndRewrite(
 
     return spirv::SpecConstantOp::create(
         rewriter, loc, rewriter.getStringAttr(specCstName), attr,
-        /*sym_visibility=*/nullptr);
+        /*sym_visibility=*/nullptr, /*value_type=*/nullptr);
   };
   {
     Operation *parent =

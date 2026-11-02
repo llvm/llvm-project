@@ -34,8 +34,7 @@ LogicalResult BitcastExtractEXTOp::verify() {
 
   Type baseElement = getElementTypeOrSelf(baseType);
   Type resultElement = getElementTypeOrSelf(resultType);
-  if (baseElement.getIntOrFloatBitWidth() <=
-      resultElement.getIntOrFloatBitWidth())
+  if (getNumericalBitWidth(baseElement) <= getNumericalBitWidth(resultElement))
     return emitOpError(
         "result components must be narrower than base components");
   return success();
@@ -85,8 +84,8 @@ static LogicalResult verifyCastOp(Operation *op,
     return failure();
   auto [operandElemTy, resultElemTy] = *elemTypes;
 
-  unsigned operandTypeBitWidth = operandElemTy.getIntOrFloatBitWidth();
-  unsigned resultTypeBitWidth = resultElemTy.getIntOrFloatBitWidth();
+  unsigned operandTypeBitWidth = getNumericalBitWidth(operandElemTy);
+  unsigned resultTypeBitWidth = getNumericalBitWidth(resultElemTy);
   bool isSameBitWidth = operandTypeBitWidth == resultTypeBitWidth;
 
   if (requireSameBitWidth) {

@@ -9,6 +9,10 @@
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
 
 namespace mlir::spirv {
+/// Returns the bit width of a scalar numerical type, including MXINT8.
+inline unsigned getNumericalBitWidth(Type type) {
+  return isa<MXI8Type>(type) ? 8 : type.getIntOrFloatBitWidth();
+}
 
 /// Returns the bit width of the `type`.
 inline unsigned getBitWidth(Type type) {
@@ -18,13 +22,13 @@ inline unsigned getBitWidth(Type type) {
     return 64;
   }
 
-  if (type.isIntOrFloat())
-    return type.getIntOrFloatBitWidth();
+  if (type.isIntOrFloat() || isa<MXI8Type>(type))
+    return getNumericalBitWidth(type);
 
   if (auto vectorType = dyn_cast<VectorType>(type)) {
-    assert(vectorType.getElementType().isIntOrFloat());
+    assert(isa<ScalarType>(vectorType.getElementType()));
     return vectorType.getNumElements() *
-           vectorType.getElementType().getIntOrFloatBitWidth();
+           getNumericalBitWidth(vectorType.getElementType());
   }
   llvm_unreachable("unhandled bit width computation for type");
 }

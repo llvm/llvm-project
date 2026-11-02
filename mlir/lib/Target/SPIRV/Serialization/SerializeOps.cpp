@@ -107,7 +107,8 @@ LogicalResult Serializer::processConstantCompositeReplicateOp(
 }
 
 LogicalResult Serializer::processSpecConstantOp(spirv::SpecConstantOp op) {
-  if (auto resultID = prepareConstantScalar(op.getLoc(), op.getDefaultValue(),
+  if (auto resultID = prepareConstantScalar(op.getLoc(), op.getConstantType(),
+                                            op.getDefaultValue(),
                                             /*isSpec=*/true)) {
     // Emit the OpDecorate instruction for SpecId.
     if (auto specID = op->getDiscardableAttrOfType<IntegerAttr>("spec_id")) {
