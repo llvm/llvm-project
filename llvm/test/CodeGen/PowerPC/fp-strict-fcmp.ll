@@ -2171,38 +2171,34 @@ define i32 @fcmp_one_f128(fp128 %a, fp128 %b) #0 {
 ; ALTIVEC-LABEL: fcmp_one_f128:
 ; ALTIVEC:       # %bb.0:
 ; ALTIVEC-NEXT:    mflr r0
-; ALTIVEC-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    stdu r1, -80(r1)
-; ALTIVEC-NEXT:    std r0, 96(r1)
-; ALTIVEC-NEXT:    mr r30, r6
-; ALTIVEC-NEXT:    mr r29, r5
-; ALTIVEC-NEXT:    mr r28, r4
-; ALTIVEC-NEXT:    mr r27, r3
+; ALTIVEC-NEXT:    stdu r1, -96(r1)
+; ALTIVEC-NEXT:    li r3, 48
+; ALTIVEC-NEXT:    std r0, 112(r1)
+; ALTIVEC-NEXT:    std r30, 80(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    stvx v30, r1, r3 # 16-byte Folded Spill
+; ALTIVEC-NEXT:    li r3, 64
+; ALTIVEC-NEXT:    vmr v30, v2
+; ALTIVEC-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
+; ALTIVEC-NEXT:    vmr v31, v3
 ; ALTIVEC-NEXT:    bl __unordkf2
 ; ALTIVEC-NEXT:    nop
 ; ALTIVEC-NEXT:    cntlzw r3, r3
-; ALTIVEC-NEXT:    mr r4, r28
-; ALTIVEC-NEXT:    mr r5, r29
-; ALTIVEC-NEXT:    mr r6, r30
-; ALTIVEC-NEXT:    srwi r26, r3, 5
-; ALTIVEC-NEXT:    mr r3, r27
+; ALTIVEC-NEXT:    vmr v2, v30
+; ALTIVEC-NEXT:    vmr v3, v31
+; ALTIVEC-NEXT:    srwi r30, r3, 5
 ; ALTIVEC-NEXT:    bl __eqkf2
 ; ALTIVEC-NEXT:    nop
 ; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    li r4, 64
+; ALTIVEC-NEXT:    lvx v31, r1, r4 # 16-byte Folded Reload
+; ALTIVEC-NEXT:    li r4, 48
 ; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    lvx v30, r1, r4 # 16-byte Folded Reload
 ; ALTIVEC-NEXT:    xori r3, r3, 1
-; ALTIVEC-NEXT:    and r3, r26, r3
-; ALTIVEC-NEXT:    addi r1, r1, 80
+; ALTIVEC-NEXT:    and r3, r30, r3
+; ALTIVEC-NEXT:    ld r30, 80(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    addi r1, r1, 96
 ; ALTIVEC-NEXT:    ld r0, 16(r1)
-; ALTIVEC-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
 ; ALTIVEC-NEXT:    mtlr r0
 ; ALTIVEC-NEXT:    blr
 ;
@@ -2518,38 +2514,34 @@ define i32 @fcmp_ueq_f128(fp128 %a, fp128 %b) #0 {
 ; ALTIVEC-LABEL: fcmp_ueq_f128:
 ; ALTIVEC:       # %bb.0:
 ; ALTIVEC-NEXT:    mflr r0
-; ALTIVEC-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    stdu r1, -80(r1)
-; ALTIVEC-NEXT:    std r0, 96(r1)
-; ALTIVEC-NEXT:    mr r30, r6
-; ALTIVEC-NEXT:    mr r29, r5
-; ALTIVEC-NEXT:    mr r28, r4
-; ALTIVEC-NEXT:    mr r27, r3
+; ALTIVEC-NEXT:    stdu r1, -96(r1)
+; ALTIVEC-NEXT:    li r3, 48
+; ALTIVEC-NEXT:    std r0, 112(r1)
+; ALTIVEC-NEXT:    std r30, 80(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    stvx v30, r1, r3 # 16-byte Folded Spill
+; ALTIVEC-NEXT:    li r3, 64
+; ALTIVEC-NEXT:    vmr v30, v2
+; ALTIVEC-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
+; ALTIVEC-NEXT:    vmr v31, v3
 ; ALTIVEC-NEXT:    bl __eqkf2
 ; ALTIVEC-NEXT:    nop
 ; ALTIVEC-NEXT:    cntlzw r3, r3
-; ALTIVEC-NEXT:    mr r4, r28
-; ALTIVEC-NEXT:    mr r5, r29
-; ALTIVEC-NEXT:    mr r6, r30
-; ALTIVEC-NEXT:    srwi r26, r3, 5
-; ALTIVEC-NEXT:    mr r3, r27
+; ALTIVEC-NEXT:    vmr v2, v30
+; ALTIVEC-NEXT:    vmr v3, v31
+; ALTIVEC-NEXT:    srwi r30, r3, 5
 ; ALTIVEC-NEXT:    bl __unordkf2
 ; ALTIVEC-NEXT:    nop
 ; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    li r4, 64
+; ALTIVEC-NEXT:    lvx v31, r1, r4 # 16-byte Folded Reload
+; ALTIVEC-NEXT:    li r4, 48
 ; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    lvx v30, r1, r4 # 16-byte Folded Reload
 ; ALTIVEC-NEXT:    xori r3, r3, 1
-; ALTIVEC-NEXT:    or r3, r3, r26
-; ALTIVEC-NEXT:    addi r1, r1, 80
+; ALTIVEC-NEXT:    or r3, r3, r30
+; ALTIVEC-NEXT:    ld r30, 80(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    addi r1, r1, 96
 ; ALTIVEC-NEXT:    ld r0, 16(r1)
-; ALTIVEC-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
 ; ALTIVEC-NEXT:    mtlr r0
 ; ALTIVEC-NEXT:    blr
 ;
@@ -2979,38 +2971,34 @@ define i32 @fcmps_one_f128(fp128 %a, fp128 %b) #0 {
 ; ALTIVEC-LABEL: fcmps_one_f128:
 ; ALTIVEC:       # %bb.0:
 ; ALTIVEC-NEXT:    mflr r0
-; ALTIVEC-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    stdu r1, -80(r1)
-; ALTIVEC-NEXT:    std r0, 96(r1)
-; ALTIVEC-NEXT:    mr r30, r6
-; ALTIVEC-NEXT:    mr r29, r5
-; ALTIVEC-NEXT:    mr r28, r4
-; ALTIVEC-NEXT:    mr r27, r3
+; ALTIVEC-NEXT:    stdu r1, -96(r1)
+; ALTIVEC-NEXT:    li r3, 48
+; ALTIVEC-NEXT:    std r0, 112(r1)
+; ALTIVEC-NEXT:    std r30, 80(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    stvx v30, r1, r3 # 16-byte Folded Spill
+; ALTIVEC-NEXT:    li r3, 64
+; ALTIVEC-NEXT:    vmr v30, v2
+; ALTIVEC-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
+; ALTIVEC-NEXT:    vmr v31, v3
 ; ALTIVEC-NEXT:    bl __unordkf2
 ; ALTIVEC-NEXT:    nop
 ; ALTIVEC-NEXT:    cntlzw r3, r3
-; ALTIVEC-NEXT:    mr r4, r28
-; ALTIVEC-NEXT:    mr r5, r29
-; ALTIVEC-NEXT:    mr r6, r30
-; ALTIVEC-NEXT:    srwi r26, r3, 5
-; ALTIVEC-NEXT:    mr r3, r27
+; ALTIVEC-NEXT:    vmr v2, v30
+; ALTIVEC-NEXT:    vmr v3, v31
+; ALTIVEC-NEXT:    srwi r30, r3, 5
 ; ALTIVEC-NEXT:    bl __eqkf2
 ; ALTIVEC-NEXT:    nop
 ; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    li r4, 64
+; ALTIVEC-NEXT:    lvx v31, r1, r4 # 16-byte Folded Reload
+; ALTIVEC-NEXT:    li r4, 48
 ; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    lvx v30, r1, r4 # 16-byte Folded Reload
 ; ALTIVEC-NEXT:    xori r3, r3, 1
-; ALTIVEC-NEXT:    and r3, r26, r3
-; ALTIVEC-NEXT:    addi r1, r1, 80
+; ALTIVEC-NEXT:    and r3, r30, r3
+; ALTIVEC-NEXT:    ld r30, 80(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    addi r1, r1, 96
 ; ALTIVEC-NEXT:    ld r0, 16(r1)
-; ALTIVEC-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
 ; ALTIVEC-NEXT:    mtlr r0
 ; ALTIVEC-NEXT:    blr
 ;
@@ -3326,38 +3314,34 @@ define i32 @fcmps_ueq_f128(fp128 %a, fp128 %b) #0 {
 ; ALTIVEC-LABEL: fcmps_ueq_f128:
 ; ALTIVEC:       # %bb.0:
 ; ALTIVEC-NEXT:    mflr r0
-; ALTIVEC-NEXT:    std r26, -48(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r27, -40(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r28, -32(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r29, -24(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    std r30, -16(r1) # 8-byte Folded Spill
-; ALTIVEC-NEXT:    stdu r1, -80(r1)
-; ALTIVEC-NEXT:    std r0, 96(r1)
-; ALTIVEC-NEXT:    mr r30, r6
-; ALTIVEC-NEXT:    mr r29, r5
-; ALTIVEC-NEXT:    mr r28, r4
-; ALTIVEC-NEXT:    mr r27, r3
+; ALTIVEC-NEXT:    stdu r1, -96(r1)
+; ALTIVEC-NEXT:    li r3, 48
+; ALTIVEC-NEXT:    std r0, 112(r1)
+; ALTIVEC-NEXT:    std r30, 80(r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:    stvx v30, r1, r3 # 16-byte Folded Spill
+; ALTIVEC-NEXT:    li r3, 64
+; ALTIVEC-NEXT:    vmr v30, v2
+; ALTIVEC-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
+; ALTIVEC-NEXT:    vmr v31, v3
 ; ALTIVEC-NEXT:    bl __eqkf2
 ; ALTIVEC-NEXT:    nop
 ; ALTIVEC-NEXT:    cntlzw r3, r3
-; ALTIVEC-NEXT:    mr r4, r28
-; ALTIVEC-NEXT:    mr r5, r29
-; ALTIVEC-NEXT:    mr r6, r30
-; ALTIVEC-NEXT:    srwi r26, r3, 5
-; ALTIVEC-NEXT:    mr r3, r27
+; ALTIVEC-NEXT:    vmr v2, v30
+; ALTIVEC-NEXT:    vmr v3, v31
+; ALTIVEC-NEXT:    srwi r30, r3, 5
 ; ALTIVEC-NEXT:    bl __unordkf2
 ; ALTIVEC-NEXT:    nop
 ; ALTIVEC-NEXT:    cntlzw r3, r3
+; ALTIVEC-NEXT:    li r4, 64
+; ALTIVEC-NEXT:    lvx v31, r1, r4 # 16-byte Folded Reload
+; ALTIVEC-NEXT:    li r4, 48
 ; ALTIVEC-NEXT:    srwi r3, r3, 5
+; ALTIVEC-NEXT:    lvx v30, r1, r4 # 16-byte Folded Reload
 ; ALTIVEC-NEXT:    xori r3, r3, 1
-; ALTIVEC-NEXT:    or r3, r3, r26
-; ALTIVEC-NEXT:    addi r1, r1, 80
+; ALTIVEC-NEXT:    or r3, r3, r30
+; ALTIVEC-NEXT:    ld r30, 80(r1) # 8-byte Folded Reload
+; ALTIVEC-NEXT:    addi r1, r1, 96
 ; ALTIVEC-NEXT:    ld r0, 16(r1)
-; ALTIVEC-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r28, -32(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r27, -40(r1) # 8-byte Folded Reload
-; ALTIVEC-NEXT:    ld r26, -48(r1) # 8-byte Folded Reload
 ; ALTIVEC-NEXT:    mtlr r0
 ; ALTIVEC-NEXT:    blr
 ;

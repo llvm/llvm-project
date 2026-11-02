@@ -5,6 +5,9 @@
 ; RUN: llc -relocation-model=pic -mcpu=pwr8 -mtriple=powerpc64le-unknown-unknown \
 ; RUN:   -verify-machineinstrs -ppc-vsr-nums-as-vr -ppc-asm-full-reg-names < %s \
 ; RUN:   | FileCheck %s -check-prefix=CHECK-P8
+; RUN: llc -relocation-model=pic -mcpu=ppc64 -mtriple=powerpc64-unknown-unknown \
+; RUN:   -verify-machineinstrs -ppc-vsr-nums-as-vr -ppc-asm-full-reg-names < %s \
+; RUN:   | FileCheck %s -check-prefix=CHECK-PPC64
 
 @f128Array = global [4 x fp128] [fp128 0xL00000000000000004004C00000000000,
                                  fp128 0xLF000000000000000400808AB851EB851,
@@ -36,6 +39,21 @@ define i64 @qpConv2sdw(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sdw:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %conv = fptosi fp128 %0 to i64
@@ -77,6 +95,29 @@ define void @qpConv2sdw_02(ptr nocapture %res) local_unnamed_addr #1 {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sdw_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    addi r3, r3, 32
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr getelementptr inbounds
                             ([4 x fp128], ptr @f128Array, i64 0,
@@ -122,6 +163,27 @@ define i64 @qpConv2sdw_03(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sdw_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    addis r4, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r4, .LC0@toc@l(r4)
+; CHECK-PPC64-NEXT:    addi r3, r4, 16
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = load fp128, ptr getelementptr inbounds
@@ -168,6 +230,29 @@ define void @qpConv2sdw_04(ptr nocapture readonly %a,
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sdw_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
                            ptr nocapture readonly %b, ptr nocapture %res) {
 entry:
   %0 = load fp128, ptr %a, align 16
@@ -219,6 +304,34 @@ define void @qpConv2sdw_testXForm(ptr nocapture %res, i32 signext %idx) {
 ; CHECK-P8-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sdw_testXForm:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -144(r1)
+; CHECK-PPC64-NEXT:    std r0, 160(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 144
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r29, -24
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r29, 120(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r29, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
+; CHECK-PPC64-NEXT:    addi r3, r3, 32
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    sldi r4, r30, 3
+; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    stdx r3, r29, r4
+; CHECK-PPC64-NEXT:    ld r29, 120(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 144
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr getelementptr inbounds
                             ([4 x fp128], ptr @f128Array,
@@ -255,6 +368,21 @@ define i64 @qpConv2udw(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2udw:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixunskfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %conv = fptoui fp128 %0 to i64
@@ -296,6 +424,29 @@ define void @qpConv2udw_02(ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2udw_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    addi r3, r3, 32
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixunskfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr getelementptr inbounds
                             ([4 x fp128], ptr @f128Array, i64 0,
@@ -341,6 +492,27 @@ define i64 @qpConv2udw_03(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2udw_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    addis r4, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r4, .LC0@toc@l(r4)
+; CHECK-PPC64-NEXT:    addi r3, r4, 16
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixunskfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = load fp128, ptr getelementptr inbounds
@@ -387,6 +559,29 @@ define void @qpConv2udw_04(ptr nocapture readonly %a,
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2udw_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixunskfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
                            ptr nocapture readonly %b, ptr nocapture %res) {
 entry:
   %0 = load fp128, ptr %a, align 16
@@ -437,6 +632,33 @@ define void @qpConv2udw_testXForm(ptr nocapture %res, i32 signext %idx) {
 ; CHECK-P8-NEXT:    ld r29, -24(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2udw_testXForm:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -144(r1)
+; CHECK-PPC64-NEXT:    std r0, 160(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 144
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r29, -24
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r29, 120(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r29, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixunskfdi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    sldi r4, r30, 3
+; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    stdx r3, r29, r4
+; CHECK-PPC64-NEXT:    ld r29, 120(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 144
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr @f128Array, align 16
   %conv = fptoui fp128 %0 to i64
@@ -473,6 +695,22 @@ define signext i32 @qpConv2sw(ptr nocapture readonly %a)  {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sw:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    extsw r3, r3
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %conv = fptosi fp128 %0 to i32
@@ -514,6 +752,29 @@ define void @qpConv2sw_02(ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sw_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    addi r3, r3, 32
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stw r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr getelementptr inbounds
                             ([4 x fp128], ptr @f128Array, i64 0,
@@ -561,6 +822,28 @@ define signext i32 @qpConv2sw_03(ptr nocapture readonly %a)  {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sw_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    addis r4, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r4, .LC0@toc@l(r4)
+; CHECK-PPC64-NEXT:    addi r3, r4, 16
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    extsw r3, r3
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = load fp128, ptr getelementptr inbounds
@@ -607,6 +890,29 @@ define void @qpConv2sw_04(ptr nocapture readonly %a,
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sw_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stw r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
                           ptr nocapture readonly %b, ptr nocapture %res) {
 entry:
   %0 = load fp128, ptr %a, align 16
@@ -642,6 +948,21 @@ define zeroext i32 @qpConv2uw(ptr nocapture readonly %a)  {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2uw:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixunskfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %conv = fptoui fp128 %0 to i32
@@ -683,6 +1004,29 @@ define void @qpConv2uw_02(ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2uw_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    addi r3, r3, 32
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixunskfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stw r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr getelementptr inbounds
                             ([4 x fp128], ptr @f128Array, i64 0,
@@ -728,6 +1072,27 @@ define zeroext i32 @qpConv2uw_03(ptr nocapture readonly %a)  {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2uw_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    addis r4, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r4, .LC0@toc@l(r4)
+; CHECK-PPC64-NEXT:    addi r3, r4, 16
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixunskfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = load fp128, ptr getelementptr inbounds
@@ -774,6 +1139,29 @@ define void @qpConv2uw_04(ptr nocapture readonly %a,
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2uw_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixunskfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stw r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
                           ptr nocapture readonly %b, ptr nocapture %res) {
 entry:
   %0 = load fp128, ptr %a, align 16
@@ -812,6 +1200,22 @@ define signext i16 @qpConv2shw(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2shw:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    extsw r3, r3
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %conv = fptosi fp128 %0 to i16
@@ -852,6 +1256,29 @@ define void @qpConv2shw_02(ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2shw_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    addi r3, r3, 32
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    sth r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr getelementptr inbounds
                             ([4 x fp128], ptr @f128Array,
@@ -898,6 +1325,28 @@ define signext i16 @qpConv2shw_03(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2shw_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    addis r4, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r4, .LC0@toc@l(r4)
+; CHECK-PPC64-NEXT:    addi r3, r4, 16
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    extsw r3, r3
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = load fp128, ptr getelementptr inbounds
@@ -943,6 +1392,29 @@ define void @qpConv2shw_04(ptr nocapture readonly %a,
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2shw_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    sth r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
                            ptr nocapture readonly %b, ptr nocapture %res) {
 entry:
   %0 = load fp128, ptr %a, align 16
@@ -977,6 +1449,21 @@ define zeroext i16 @qpConv2uhw(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2uhw:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %conv = fptoui fp128 %0 to i16
@@ -1017,6 +1504,29 @@ define void @qpConv2uhw_02(ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2uhw_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    addi r3, r3, 32
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    sth r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr getelementptr inbounds
                             ([4 x fp128], ptr @f128Array,
@@ -1061,6 +1571,27 @@ define zeroext i16 @qpConv2uhw_03(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2uhw_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    addis r4, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r4, .LC0@toc@l(r4)
+; CHECK-PPC64-NEXT:    addi r3, r4, 16
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = load fp128, ptr getelementptr inbounds
@@ -1106,6 +1637,29 @@ define void @qpConv2uhw_04(ptr nocapture readonly %a,
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2uhw_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    sth r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
                            ptr nocapture readonly %b, ptr nocapture %res) {
 entry:
   %0 = load fp128, ptr %a, align 16
@@ -1142,6 +1696,22 @@ define signext i8 @qpConv2sb(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sb:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    extsw r3, r3
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %conv = fptosi fp128 %0 to i8
@@ -1182,6 +1752,29 @@ define void @qpConv2sb_02(ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sb_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    addi r3, r3, 32
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stb r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr getelementptr inbounds
                             ([4 x fp128], ptr @f128Array,
@@ -1228,6 +1821,28 @@ define signext i8 @qpConv2sb_03(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sb_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    addis r4, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r4, .LC0@toc@l(r4)
+; CHECK-PPC64-NEXT:    addi r3, r4, 16
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    extsw r3, r3
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = load fp128, ptr getelementptr inbounds
@@ -1273,6 +1888,29 @@ define void @qpConv2sb_04(ptr nocapture readonly %a,
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2sb_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stb r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
                           ptr nocapture readonly %b, ptr nocapture %res) {
 entry:
   %0 = load fp128, ptr %a, align 16
@@ -1307,6 +1945,21 @@ define zeroext i8 @qpConv2ub(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2ub:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %conv = fptoui fp128 %0 to i8
@@ -1347,6 +2000,29 @@ define void @qpConv2ub_02(ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2ub_02:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC0@toc@l(r3)
+; CHECK-PPC64-NEXT:    addi r3, r3, 32
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stb r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr getelementptr inbounds
                             ([4 x fp128], ptr @f128Array,
@@ -1391,6 +2067,27 @@ define zeroext i8 @qpConv2ub_03(ptr nocapture readonly %a) {
 ; CHECK-P8-NEXT:    ld r0, 16(r1)
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2ub_03:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
+; CHECK-PPC64-NEXT:    std r0, 128(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    addis r4, r2, .LC0@toc@ha
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    ld r4, .LC0@toc@l(r4)
+; CHECK-PPC64-NEXT:    addi r3, r4, 16
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    addi r1, r1, 112
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = load fp128, ptr getelementptr inbounds
@@ -1436,6 +2133,29 @@ define void @qpConv2ub_04(ptr nocapture readonly %a,
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConv2ub_04:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __addkf3
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    bl __fixkfsi
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stb r3, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
                           ptr nocapture readonly %b, ptr nocapture %res) {
 entry:
   %0 = load fp128, ptr %a, align 16
@@ -1486,6 +2206,26 @@ define void @qpConvppcf128(fp128 %src, ptr %dst) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qpConvppcf128:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __extendkftf2
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stfd f2, 8(r30)
+; CHECK-PPC64-NEXT:    stfd f1, 0(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %res = call ppc_fp128 @llvm.ppc.convert.f128.to.ppcf128(fp128 %src)
   store ppc_fp128 %res, ptr %dst, align 16
@@ -1531,6 +2271,25 @@ define void @ppcf128Convqp(ppc_fp128 %src, ptr %dst) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: ppcf128Convqp:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r5
+; CHECK-PPC64-NEXT:    bl __trunctfkf2
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %res = call fp128 @llvm.ppc.convert.ppcf128.to.f128(ppc_fp128 %src)
   store fp128 %res, ptr %dst, align 16

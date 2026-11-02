@@ -59,14 +59,12 @@ define dso_local signext i32 @greater_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __gtkf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    extsw r3, r3
@@ -130,14 +128,12 @@ define dso_local signext i32 @less_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __ltkf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    rlwinm r3, r3, 1, 31, 31
@@ -200,14 +196,12 @@ define dso_local signext i32 @greater_eq_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __gekf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    rlwinm r3, r3, 1, 31, 31
@@ -273,14 +267,12 @@ define dso_local signext i32 @less_eq_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __lekf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    extsw r3, r3
@@ -346,14 +338,12 @@ define dso_local signext i32 @equal_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __eqkf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    cntlzw r3, r3
@@ -418,14 +408,12 @@ define dso_local signext i32 @not_greater_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __gtkf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    extsw r3, r3
@@ -491,14 +479,12 @@ define dso_local signext i32 @not_less_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __ltkf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    rlwinm r3, r3, 1, 31, 31
@@ -562,14 +548,12 @@ define dso_local signext i32 @not_greater_eq_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __gekf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    rlwinm r3, r3, 1, 31, 31
@@ -634,14 +618,12 @@ define dso_local signext i32 @not_less_eq_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __lekf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    extsw r3, r3
@@ -707,14 +689,12 @@ define dso_local signext i32 @not_equal_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 112
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    addis r4, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    addis r6, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r3, a_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    addi r4, r4, a_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r5, b_qp@toc@l(r6)
-; CHECK-PPC64-NEXT:    addi r6, r6, b_qp@toc@l
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r6)
+; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v3, 0, r3
 ; CHECK-PPC64-NEXT:    bl __nekf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    cntlzw r3, r3
@@ -795,43 +775,32 @@ define fp128 @greater_sel_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 176(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 160
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    .cfi_offset r27, -40
-; CHECK-PPC64-NEXT:    .cfi_offset r28, -32
-; CHECK-PPC64-NEXT:    .cfi_offset r29, -24
-; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    .cfi_offset v30, -32
+; CHECK-PPC64-NEXT:    .cfi_offset v31, -16
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    stvx v30, r1, r3 # 16-byte Folded Spill
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
 ; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    std r30, 144(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    addis r4, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r30, a_qp@toc@l(r3)
 ; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
-; CHECK-PPC64-NEXT:    std r29, 136(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r29, 8(r3)
-; CHECK-PPC64-NEXT:    addi r3, r4, b_qp@toc@l
-; CHECK-PPC64-NEXT:    std r27, 120(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    std r28, 128(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r27, b_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r28, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r5, r27
-; CHECK-PPC64-NEXT:    mr r6, r28
+; CHECK-PPC64-NEXT:    lvx v31, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v30, 0, r3
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    vmr v3, v30
 ; CHECK-PPC64-NEXT:    bl __gtkf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    cmpwi r3, 0
 ; CHECK-PPC64-NEXT:    bgt cr0, .LBB10_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %entry
-; CHECK-PPC64-NEXT:    mr r30, r27
+; CHECK-PPC64-NEXT:    vmr v31, v30
 ; CHECK-PPC64-NEXT:  .LBB10_2: # %entry
-; CHECK-PPC64-NEXT:    bgt cr0, .LBB10_4
-; CHECK-PPC64-NEXT:  # %bb.3: # %entry
-; CHECK-PPC64-NEXT:    mr r29, r28
-; CHECK-PPC64-NEXT:  .LBB10_4: # %entry
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r30, 144(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r29, 136(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r28, 128(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r27, 120(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    lvx v31, r1, r3 # 16-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    lvx v30, r1, r3 # 16-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 160
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0
@@ -907,43 +876,32 @@ define fp128 @less_sel_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 176(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 160
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    .cfi_offset r27, -40
-; CHECK-PPC64-NEXT:    .cfi_offset r28, -32
-; CHECK-PPC64-NEXT:    .cfi_offset r29, -24
-; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    .cfi_offset v30, -32
+; CHECK-PPC64-NEXT:    .cfi_offset v31, -16
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    stvx v30, r1, r3 # 16-byte Folded Spill
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
 ; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    std r30, 144(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    addis r4, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r30, a_qp@toc@l(r3)
 ; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
-; CHECK-PPC64-NEXT:    std r29, 136(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r29, 8(r3)
-; CHECK-PPC64-NEXT:    addi r3, r4, b_qp@toc@l
-; CHECK-PPC64-NEXT:    std r27, 120(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    std r28, 128(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r27, b_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r28, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r5, r27
-; CHECK-PPC64-NEXT:    mr r6, r28
+; CHECK-PPC64-NEXT:    lvx v31, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v30, 0, r3
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    vmr v3, v30
 ; CHECK-PPC64-NEXT:    bl __ltkf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    cmpwi r3, 0
 ; CHECK-PPC64-NEXT:    blt cr0, .LBB11_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %entry
-; CHECK-PPC64-NEXT:    mr r30, r27
+; CHECK-PPC64-NEXT:    vmr v31, v30
 ; CHECK-PPC64-NEXT:  .LBB11_2: # %entry
-; CHECK-PPC64-NEXT:    blt cr0, .LBB11_4
-; CHECK-PPC64-NEXT:  # %bb.3: # %entry
-; CHECK-PPC64-NEXT:    mr r29, r28
-; CHECK-PPC64-NEXT:  .LBB11_4: # %entry
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r30, 144(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r29, 136(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r28, 128(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r27, 120(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    lvx v31, r1, r3 # 16-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    lvx v30, r1, r3 # 16-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 160
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0
@@ -1020,43 +978,32 @@ define fp128 @greater_eq_sel_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 176(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 160
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    .cfi_offset r27, -40
-; CHECK-PPC64-NEXT:    .cfi_offset r28, -32
-; CHECK-PPC64-NEXT:    .cfi_offset r29, -24
-; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    .cfi_offset v30, -32
+; CHECK-PPC64-NEXT:    .cfi_offset v31, -16
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    stvx v30, r1, r3 # 16-byte Folded Spill
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
 ; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    std r30, 144(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    addis r4, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r30, a_qp@toc@l(r3)
 ; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
-; CHECK-PPC64-NEXT:    std r29, 136(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r29, 8(r3)
-; CHECK-PPC64-NEXT:    addi r3, r4, b_qp@toc@l
-; CHECK-PPC64-NEXT:    std r27, 120(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    std r28, 128(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r27, b_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r28, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r5, r27
-; CHECK-PPC64-NEXT:    mr r6, r28
+; CHECK-PPC64-NEXT:    lvx v31, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v30, 0, r3
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    vmr v3, v30
 ; CHECK-PPC64-NEXT:    bl __gekf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    cmpwi r3, -1
 ; CHECK-PPC64-NEXT:    bgt cr0, .LBB12_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %entry
-; CHECK-PPC64-NEXT:    mr r30, r27
+; CHECK-PPC64-NEXT:    vmr v31, v30
 ; CHECK-PPC64-NEXT:  .LBB12_2: # %entry
-; CHECK-PPC64-NEXT:    bgt cr0, .LBB12_4
-; CHECK-PPC64-NEXT:  # %bb.3: # %entry
-; CHECK-PPC64-NEXT:    mr r29, r28
-; CHECK-PPC64-NEXT:  .LBB12_4: # %entry
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r30, 144(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r29, 136(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r28, 128(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r27, 120(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    lvx v31, r1, r3 # 16-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    lvx v30, r1, r3 # 16-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 160
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0
@@ -1133,43 +1080,32 @@ define fp128 @less_eq_sel_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 176(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 160
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    .cfi_offset r27, -40
-; CHECK-PPC64-NEXT:    .cfi_offset r28, -32
-; CHECK-PPC64-NEXT:    .cfi_offset r29, -24
-; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    .cfi_offset v30, -32
+; CHECK-PPC64-NEXT:    .cfi_offset v31, -16
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    stvx v30, r1, r3 # 16-byte Folded Spill
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
 ; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    std r30, 144(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    addis r4, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r30, a_qp@toc@l(r3)
 ; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
-; CHECK-PPC64-NEXT:    std r29, 136(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r29, 8(r3)
-; CHECK-PPC64-NEXT:    addi r3, r4, b_qp@toc@l
-; CHECK-PPC64-NEXT:    std r27, 120(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    std r28, 128(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r27, b_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r28, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r5, r27
-; CHECK-PPC64-NEXT:    mr r6, r28
+; CHECK-PPC64-NEXT:    lvx v31, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v30, 0, r3
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    vmr v3, v30
 ; CHECK-PPC64-NEXT:    bl __lekf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    cmpwi r3, 1
 ; CHECK-PPC64-NEXT:    blt cr0, .LBB13_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %entry
-; CHECK-PPC64-NEXT:    mr r30, r27
+; CHECK-PPC64-NEXT:    vmr v31, v30
 ; CHECK-PPC64-NEXT:  .LBB13_2: # %entry
-; CHECK-PPC64-NEXT:    blt cr0, .LBB13_4
-; CHECK-PPC64-NEXT:  # %bb.3: # %entry
-; CHECK-PPC64-NEXT:    mr r29, r28
-; CHECK-PPC64-NEXT:  .LBB13_4: # %entry
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r30, 144(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r29, 136(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r28, 128(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r27, 120(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    lvx v31, r1, r3 # 16-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    lvx v30, r1, r3 # 16-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 160
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0
@@ -1245,43 +1181,32 @@ define fp128 @equal_sel_qp() {
 ; CHECK-PPC64-NEXT:    std r0, 176(r1)
 ; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 160
 ; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
-; CHECK-PPC64-NEXT:    .cfi_offset r27, -40
-; CHECK-PPC64-NEXT:    .cfi_offset r28, -32
-; CHECK-PPC64-NEXT:    .cfi_offset r29, -24
-; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    .cfi_offset v30, -32
+; CHECK-PPC64-NEXT:    .cfi_offset v31, -16
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    stvx v30, r1, r3 # 16-byte Folded Spill
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    stvx v31, r1, r3 # 16-byte Folded Spill
 ; CHECK-PPC64-NEXT:    addis r3, r2, a_qp@toc@ha
-; CHECK-PPC64-NEXT:    std r30, 144(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    addis r4, r2, b_qp@toc@ha
-; CHECK-PPC64-NEXT:    ld r30, a_qp@toc@l(r3)
 ; CHECK-PPC64-NEXT:    addi r3, r3, a_qp@toc@l
-; CHECK-PPC64-NEXT:    std r29, 136(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r29, 8(r3)
-; CHECK-PPC64-NEXT:    addi r3, r4, b_qp@toc@l
-; CHECK-PPC64-NEXT:    std r27, 120(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    std r28, 128(r1) # 8-byte Folded Spill
-; CHECK-PPC64-NEXT:    ld r27, b_qp@toc@l(r4)
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r28, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r5, r27
-; CHECK-PPC64-NEXT:    mr r6, r28
+; CHECK-PPC64-NEXT:    lvx v31, 0, r3
+; CHECK-PPC64-NEXT:    addis r3, r2, b_qp@toc@ha
+; CHECK-PPC64-NEXT:    addi r3, r3, b_qp@toc@l
+; CHECK-PPC64-NEXT:    lvx v30, 0, r3
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    vmr v3, v30
 ; CHECK-PPC64-NEXT:    bl __eqkf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    cmplwi r3, 0
 ; CHECK-PPC64-NEXT:    beq cr0, .LBB14_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %entry
-; CHECK-PPC64-NEXT:    mr r30, r27
+; CHECK-PPC64-NEXT:    vmr v31, v30
 ; CHECK-PPC64-NEXT:  .LBB14_2: # %entry
-; CHECK-PPC64-NEXT:    beq cr0, .LBB14_4
-; CHECK-PPC64-NEXT:  # %bb.3: # %entry
-; CHECK-PPC64-NEXT:    mr r29, r28
-; CHECK-PPC64-NEXT:  .LBB14_4: # %entry
-; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    mr r4, r29
-; CHECK-PPC64-NEXT:    ld r30, 144(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r29, 136(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r28, 128(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    ld r27, 120(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 144
+; CHECK-PPC64-NEXT:    vmr v2, v31
+; CHECK-PPC64-NEXT:    lvx v31, r1, r3 # 16-byte Folded Reload
+; CHECK-PPC64-NEXT:    li r3, 128
+; CHECK-PPC64-NEXT:    lvx v30, r1, r3 # 16-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 160
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0

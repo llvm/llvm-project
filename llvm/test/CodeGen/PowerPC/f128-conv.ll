@@ -53,8 +53,7 @@ define void @sdwConv2qp(ptr nocapture %a, i64 %b) nounwind {
 ; CHECK-PPC64-NEXT:    mr r3, r4
 ; CHECK-PPC64-NEXT:    bl __floatdikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -117,8 +116,7 @@ define void @sdwConv2qp_01(ptr nocapture %a, i128 %b) nounwind {
 ; CHECK-PPC64-NEXT:    mr r4, r5
 ; CHECK-PPC64-NEXT:    bl __floattikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -174,8 +172,7 @@ define void @sdwConv2qp_02(ptr nocapture %a) nounwind {
 ; CHECK-PPC64-NEXT:    ld r3, 16(r3)
 ; CHECK-PPC64-NEXT:    bl __floatdikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -227,8 +224,7 @@ define void @sdwConv2qp_03(ptr nocapture %a, ptr nocapture readonly %b) nounwind
 ; CHECK-PPC64-NEXT:    ld r3, 0(r4)
 ; CHECK-PPC64-NEXT:    bl __floatdikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -283,12 +279,15 @@ define void @sdwConv2qp_04(ptr nocapture %a, i1 %b) nounwind {
 ; CHECK-PPC64-NEXT:    std r0, 144(r1)
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r3
-; CHECK-PPC64-NEXT:    clrldi r3, r4, 63
-; CHECK-PPC64-NEXT:    neg r3, r3
+; CHECK-PPC64-NEXT:    andi. r3, r4, 1
+; CHECK-PPC64-NEXT:    li r3, -1
+; CHECK-PPC64-NEXT:    bc 12, gt, .LBB4_2
+; CHECK-PPC64-NEXT:  # %bb.1: # %entry
+; CHECK-PPC64-NEXT:    li r3, 0
+; CHECK-PPC64-NEXT:  .LBB4_2: # %entry
 ; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -338,8 +337,7 @@ define void @udwConv2qp(ptr nocapture %a, i64 %b) nounwind {
 ; CHECK-PPC64-NEXT:    mr r3, r4
 ; CHECK-PPC64-NEXT:    bl __floatundikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -402,8 +400,7 @@ define void @udwConv2qp_01(ptr nocapture %a, i128 %b) nounwind {
 ; CHECK-PPC64-NEXT:    mr r4, r5
 ; CHECK-PPC64-NEXT:    bl __floatuntikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -459,8 +456,7 @@ define void @udwConv2qp_02(ptr nocapture %a) nounwind {
 ; CHECK-PPC64-NEXT:    ld r3, 32(r3)
 ; CHECK-PPC64-NEXT:    bl __floatundikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -512,8 +508,7 @@ define void @udwConv2qp_03(ptr nocapture %a, ptr nocapture readonly %b) nounwind
 ; CHECK-PPC64-NEXT:    ld r3, 0(r4)
 ; CHECK-PPC64-NEXT:    bl __floatundikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -563,10 +558,9 @@ define void @udwConv2qp_04(ptr nocapture %a, i1 %b) nounwind {
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r3
 ; CHECK-PPC64-NEXT:    clrldi r3, r4, 63
-; CHECK-PPC64-NEXT:    bl __floatunsikf
+; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -623,10 +617,8 @@ define ptr @sdwConv2qp_testXForm(ptr returned %sink,
 ; CHECK-PPC64-NEXT:    ldx r3, r4, r3
 ; CHECK-PPC64-NEXT:    bl __floatdikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    mr r4, r3
 ; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    std r4, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -686,10 +678,8 @@ define ptr @udwConv2qp_testXForm(ptr returned %sink,
 ; CHECK-PPC64-NEXT:    ldx r3, r4, r3
 ; CHECK-PPC64-NEXT:    bl __floatundikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    mr r4, r3
 ; CHECK-PPC64-NEXT:    mr r3, r30
-; CHECK-PPC64-NEXT:    std r4, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -742,8 +732,7 @@ define void @swConv2qp(ptr nocapture %a, i32 signext %b) nounwind {
 ; CHECK-PPC64-NEXT:    mr r3, r4
 ; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -793,8 +782,7 @@ define void @swConv2qp_02(ptr nocapture %a, ptr nocapture readonly %b) nounwind 
 ; CHECK-PPC64-NEXT:    lwa r3, 0(r4)
 ; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -852,8 +840,7 @@ define void @swConv2qp_03(ptr nocapture %a) nounwind {
 ; CHECK-PPC64-NEXT:    lwa r3, 12(r3)
 ; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -905,8 +892,7 @@ define void @uwConv2qp(ptr nocapture %a, i32 zeroext %b) nounwind {
 ; CHECK-PPC64-NEXT:    mr r3, r4
 ; CHECK-PPC64-NEXT:    bl __floatunsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -956,8 +942,7 @@ define void @uwConv2qp_02(ptr nocapture %a, ptr nocapture readonly %b) nounwind 
 ; CHECK-PPC64-NEXT:    lwz r3, 0(r4)
 ; CHECK-PPC64-NEXT:    bl __floatunsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1015,8 +1000,7 @@ define void @uwConv2qp_03(ptr nocapture %a) nounwind {
 ; CHECK-PPC64-NEXT:    lwz r3, 12(r3)
 ; CHECK-PPC64-NEXT:    bl __floatunsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1074,8 +1058,7 @@ define void @uwConv2qp_04(ptr nocapture %a,
 ; CHECK-PPC64-NEXT:    clrldi r3, r3, 32
 ; CHECK-PPC64-NEXT:    bl __floatunsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1126,10 +1109,9 @@ define void @uhwConv2qp(ptr nocapture %a, i16 zeroext %b) nounwind {
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r3
 ; CHECK-PPC64-NEXT:    mr r3, r4
-; CHECK-PPC64-NEXT:    bl __floatunsikf
+; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1178,10 +1160,9 @@ define void @uhwConv2qp_02(ptr nocapture %a, ptr nocapture readonly %b) nounwind
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r3
 ; CHECK-PPC64-NEXT:    lhz r3, 0(r4)
-; CHECK-PPC64-NEXT:    bl __floatunsikf
+; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1237,10 +1218,9 @@ define void @uhwConv2qp_03(ptr nocapture %a) nounwind {
 ; CHECK-PPC64-NEXT:    addis r3, r2, .LC4@toc@ha
 ; CHECK-PPC64-NEXT:    ld r3, .LC4@toc@l(r3)
 ; CHECK-PPC64-NEXT:    lhz r3, 6(r3)
-; CHECK-PPC64-NEXT:    bl __floatunsikf
+; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1298,8 +1278,7 @@ define void @uhwConv2qp_04(ptr nocapture %a, i16 zeroext %b,
 ; CHECK-PPC64-NEXT:    clrldi r3, r3, 32
 ; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1352,10 +1331,9 @@ define void @ubConv2qp(ptr nocapture %a, i8 zeroext %b) nounwind {
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r3
 ; CHECK-PPC64-NEXT:    mr r3, r4
-; CHECK-PPC64-NEXT:    bl __floatunsikf
+; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1403,10 +1381,9 @@ define void @ubConv2qp_02(ptr nocapture %a, ptr nocapture readonly %b) nounwind 
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r3
 ; CHECK-PPC64-NEXT:    lbz r3, 0(r4)
-; CHECK-PPC64-NEXT:    bl __floatunsikf
+; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1462,10 +1439,9 @@ define void @ubConv2qp_03(ptr nocapture %a) nounwind {
 ; CHECK-PPC64-NEXT:    addis r3, r2, .LC5@toc@ha
 ; CHECK-PPC64-NEXT:    ld r3, .LC5@toc@l(r3)
 ; CHECK-PPC64-NEXT:    lbz r3, 2(r3)
-; CHECK-PPC64-NEXT:    bl __floatunsikf
+; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1523,8 +1499,7 @@ define void @ubConv2qp_04(ptr nocapture %a, i8 zeroext %b,
 ; CHECK-PPC64-NEXT:    clrldi r3, r3, 32
 ; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -1579,9 +1554,7 @@ define double @qpConv2dp(ptr nocapture readonly %a) nounwind {
 ; CHECK-PPC64-NEXT:    mflr r0
 ; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
-; CHECK-PPC64-NEXT:    ld r5, 0(r3)
-; CHECK-PPC64-NEXT:    ld r4, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    bl __trunckfdf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
@@ -1633,9 +1606,8 @@ define void @qpConv2dp_02(ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r3
 ; CHECK-PPC64-NEXT:    addis r3, r2, .LC6@toc@ha
-; CHECK-PPC64-NEXT:    ld r4, .LC6@toc@l(r3)
-; CHECK-PPC64-NEXT:    ld r3, 0(r4)
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
+; CHECK-PPC64-NEXT:    ld r3, .LC6@toc@l(r3)
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    bl __trunckfdf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    stfd f1, 0(r30)
@@ -1695,11 +1667,10 @@ define void @qpConv2dp_03(ptr nocapture %res, i32 signext %idx) nounwind {
 ; CHECK-PPC64-NEXT:    std r29, 120(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r29, r3
 ; CHECK-PPC64-NEXT:    addis r3, r2, .LC7@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC7@toc@l(r3)
 ; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r4
-; CHECK-PPC64-NEXT:    ld r4, .LC7@toc@l(r3)
-; CHECK-PPC64-NEXT:    ld r3, 0(r4)
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    bl __trunckfdf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    sldi r3, r30, 3
@@ -1757,14 +1728,10 @@ define void @qpConv2dp_04(ptr nocapture readonly %a, ptr nocapture readonly %b,
 ; CHECK-PPC64-NEXT:    mflr r0
 ; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
 ; CHECK-PPC64-NEXT:    std r0, 144(r1)
-; CHECK-PPC64-NEXT:    ld r7, 0(r3)
-; CHECK-PPC64-NEXT:    ld r8, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r7
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r5
-; CHECK-PPC64-NEXT:    ld r5, 0(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r4)
-; CHECK-PPC64-NEXT:    mr r4, r8
 ; CHECK-PPC64-NEXT:    bl __addkf3
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    bl __trunckfdf2
@@ -1815,9 +1782,7 @@ define float @qpConv2sp(ptr nocapture readonly %a) nounwind {
 ; CHECK-PPC64-NEXT:    mflr r0
 ; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
-; CHECK-PPC64-NEXT:    ld r5, 0(r3)
-; CHECK-PPC64-NEXT:    ld r4, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    bl __trunckfsf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
@@ -1870,9 +1835,8 @@ define void @qpConv2sp_02(ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r3
 ; CHECK-PPC64-NEXT:    addis r3, r2, .LC6@toc@ha
-; CHECK-PPC64-NEXT:    ld r4, .LC6@toc@l(r3)
-; CHECK-PPC64-NEXT:    ld r3, 0(r4)
-; CHECK-PPC64-NEXT:    ld r4, 8(r4)
+; CHECK-PPC64-NEXT:    ld r3, .LC6@toc@l(r3)
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    bl __trunckfsf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    stfs f1, 0(r30)
@@ -1934,11 +1898,11 @@ define void @qpConv2sp_03(ptr nocapture %res, i32 signext %idx) nounwind {
 ; CHECK-PPC64-NEXT:    std r29, 120(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r29, r3
 ; CHECK-PPC64-NEXT:    addis r3, r2, .LC7@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC7@toc@l(r3)
 ; CHECK-PPC64-NEXT:    std r30, 128(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r4
-; CHECK-PPC64-NEXT:    ld r4, .LC7@toc@l(r3)
-; CHECK-PPC64-NEXT:    ld r3, 48(r4)
-; CHECK-PPC64-NEXT:    ld r4, 56(r4)
+; CHECK-PPC64-NEXT:    addi r3, r3, 48
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    bl __trunckfsf2
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    sldi r3, r30, 2
@@ -1997,14 +1961,10 @@ define void @qpConv2sp_04(ptr nocapture readonly %a, ptr nocapture readonly %b,
 ; CHECK-PPC64-NEXT:    mflr r0
 ; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
 ; CHECK-PPC64-NEXT:    std r0, 144(r1)
-; CHECK-PPC64-NEXT:    ld r7, 0(r3)
-; CHECK-PPC64-NEXT:    ld r8, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r7
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    lvx v3, 0, r4
 ; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
 ; CHECK-PPC64-NEXT:    mr r30, r5
-; CHECK-PPC64-NEXT:    ld r5, 0(r4)
-; CHECK-PPC64-NEXT:    ld r6, 8(r4)
-; CHECK-PPC64-NEXT:    mr r4, r8
 ; CHECK-PPC64-NEXT:    bl __addkf3
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    bl __trunckfsf2
@@ -2183,10 +2143,9 @@ define void @dpConv2qp_02(ptr nocapture readonly %a) nounwind {
 ; CHECK-PPC64-NEXT:    lfd f1, 0(r3)
 ; CHECK-PPC64-NEXT:    bl __extenddfkf2
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    addis r5, r2, .LC8@toc@ha
-; CHECK-PPC64-NEXT:    ld r5, .LC8@toc@l(r5)
-; CHECK-PPC64-NEXT:    std r4, 8(r5)
-; CHECK-PPC64-NEXT:    std r3, 0(r5)
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC8@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC8@toc@l(r3)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0
@@ -2237,10 +2196,9 @@ define void @dpConv2qp_02b(ptr nocapture readonly %a, i32 signext %idx) nounwind
 ; CHECK-PPC64-NEXT:    lfdx f1, r3, r4
 ; CHECK-PPC64-NEXT:    bl __extenddfkf2
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    addis r5, r2, .LC8@toc@ha
-; CHECK-PPC64-NEXT:    ld r5, .LC8@toc@l(r5)
-; CHECK-PPC64-NEXT:    std r4, 8(r5)
-; CHECK-PPC64-NEXT:    std r3, 0(r5)
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC8@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC8@toc@l(r3)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0
@@ -2296,10 +2254,9 @@ define void @dpConv2qp_03(ptr nocapture %res, i32 signext %idx, double %a) nounw
 ; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    bl __extenddfkf2
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    sldi r5, r30, 4
+; CHECK-PPC64-NEXT:    sldi r3, r30, 4
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    stdux r3, r29, r5
-; CHECK-PPC64-NEXT:    std r4, 8(r29)
+; CHECK-PPC64-NEXT:    stvx v2, r29, r3
 ; CHECK-PPC64-NEXT:    ld r29, 120(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2348,8 +2305,7 @@ define void @dpConv2qp_04(double %a, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    bl __extenddfkf2
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2433,10 +2389,9 @@ define void @spConv2qp_02(ptr nocapture readonly %a) nounwind {
 ; CHECK-PPC64-NEXT:    lfs f1, 0(r3)
 ; CHECK-PPC64-NEXT:    bl __extendsfkf2
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    addis r5, r2, .LC8@toc@ha
-; CHECK-PPC64-NEXT:    ld r5, .LC8@toc@l(r5)
-; CHECK-PPC64-NEXT:    std r4, 8(r5)
-; CHECK-PPC64-NEXT:    std r3, 0(r5)
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC8@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC8@toc@l(r3)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0
@@ -2487,10 +2442,9 @@ define void @spConv2qp_02b(ptr nocapture readonly %a, i32 signext %idx) nounwind
 ; CHECK-PPC64-NEXT:    lfsx f1, r3, r4
 ; CHECK-PPC64-NEXT:    bl __extendsfkf2
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    addis r5, r2, .LC8@toc@ha
-; CHECK-PPC64-NEXT:    ld r5, .LC8@toc@l(r5)
-; CHECK-PPC64-NEXT:    std r4, 8(r5)
-; CHECK-PPC64-NEXT:    std r3, 0(r5)
+; CHECK-PPC64-NEXT:    addis r3, r2, .LC8@toc@ha
+; CHECK-PPC64-NEXT:    ld r3, .LC8@toc@l(r3)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
 ; CHECK-PPC64-NEXT:    mtlr r0
@@ -2546,10 +2500,9 @@ define void @spConv2qp_03(ptr nocapture %res, i32 signext %idx, float %a) nounwi
 ; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    bl __extendsfkf2
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    sldi r5, r30, 4
+; CHECK-PPC64-NEXT:    sldi r3, r30, 4
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
-; CHECK-PPC64-NEXT:    stdux r3, r29, r5
-; CHECK-PPC64-NEXT:    std r4, 8(r29)
+; CHECK-PPC64-NEXT:    stvx v2, r29, r3
 ; CHECK-PPC64-NEXT:    ld r29, 120(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2598,8 +2551,7 @@ define void @spConv2qp_04(float %a, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    mr r30, r4
 ; CHECK-PPC64-NEXT:    bl __extendsfkf2
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 128
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2655,8 +2607,7 @@ define void @cvdp2sw2qp(double %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    lwa r3, 124(r1)
 ; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2709,8 +2660,7 @@ define void @cvdp2sdw2qp(double %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    ld r3, 120(r1)
 ; CHECK-PPC64-NEXT:    bl __floatdikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2766,8 +2716,7 @@ define void @cvsp2sw2qp(float %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    lwa r3, 124(r1)
 ; CHECK-PPC64-NEXT:    bl __floatsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2820,8 +2769,7 @@ define void @cvsp2sdw2qp(float %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    ld r3, 120(r1)
 ; CHECK-PPC64-NEXT:    bl __floatdikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2875,8 +2823,7 @@ define void @cvdp2uw2qp(double %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    lwz r3, 124(r1)
 ; CHECK-PPC64-NEXT:    bl __floatunsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2932,7 +2879,7 @@ define void @cvdp2udw2qp(double %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    stfd f2, 120(r1)
 ; CHECK-PPC64-NEXT:    fctidz f2, f1
 ; CHECK-PPC64-NEXT:    stfd f2, 112(r1)
-; CHECK-PPC64-NEXT:    blt cr0, .LBB52_2
+; CHECK-PPC64-NEXT:    bc 12, lt, .LBB52_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %entry
 ; CHECK-PPC64-NEXT:    ld r3, 120(r1)
 ; CHECK-PPC64-NEXT:    li r4, 1
@@ -2944,8 +2891,7 @@ define void @cvdp2udw2qp(double %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:  .LBB52_3: # %entry
 ; CHECK-PPC64-NEXT:    bl __floatundikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -2999,8 +2945,7 @@ define void @cvsp2uw2qp(float %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    lwz r3, 124(r1)
 ; CHECK-PPC64-NEXT:    bl __floatunsikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -3056,7 +3001,7 @@ define void @cvsp2udw2qp(float %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    stfd f2, 120(r1)
 ; CHECK-PPC64-NEXT:    fctidz f2, f1
 ; CHECK-PPC64-NEXT:    stfd f2, 112(r1)
-; CHECK-PPC64-NEXT:    blt cr0, .LBB54_2
+; CHECK-PPC64-NEXT:    bc 12, lt, .LBB54_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %entry
 ; CHECK-PPC64-NEXT:    ld r3, 120(r1)
 ; CHECK-PPC64-NEXT:    li r4, 1
@@ -3068,8 +3013,7 @@ define void @cvsp2udw2qp(float %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:  .LBB54_3: # %entry
 ; CHECK-PPC64-NEXT:    bl __floatundikf
 ; CHECK-PPC64-NEXT:    nop
-; CHECK-PPC64-NEXT:    std r4, 8(r30)
-; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    stvx v2, 0, r30
 ; CHECK-PPC64-NEXT:    ld r30, 128(r1) # 8-byte Folded Reload
 ; CHECK-PPC64-NEXT:    addi r1, r1, 144
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -3116,9 +3060,7 @@ define i128 @qpConv2i128(ptr nocapture readonly %a) nounwind {
 ; CHECK-PPC64-NEXT:    mflr r0
 ; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
-; CHECK-PPC64-NEXT:    ld r5, 0(r3)
-; CHECK-PPC64-NEXT:    ld r4, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    bl __fixkfti
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
@@ -3165,9 +3107,7 @@ define i128 @qpConv2ui128(ptr nocapture readonly %a) nounwind {
 ; CHECK-PPC64-NEXT:    mflr r0
 ; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
-; CHECK-PPC64-NEXT:    ld r5, 0(r3)
-; CHECK-PPC64-NEXT:    ld r4, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    bl __fixunskfti
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
@@ -3208,10 +3148,8 @@ define i1 @qpConv2ui1(ptr nocapture readonly %a) nounwind {
 ; CHECK-PPC64-NEXT:    mflr r0
 ; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
-; CHECK-PPC64-NEXT:    ld r5, 0(r3)
-; CHECK-PPC64-NEXT:    ld r4, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r5
-; CHECK-PPC64-NEXT:    bl __fixunskfsi
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
+; CHECK-PPC64-NEXT:    bl __fixkfsi
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
 ; CHECK-PPC64-NEXT:    ld r0, 16(r1)
@@ -3251,9 +3189,7 @@ define i1 @qpConv2si1(ptr nocapture readonly %a) nounwind {
 ; CHECK-PPC64-NEXT:    mflr r0
 ; CHECK-PPC64-NEXT:    stdu r1, -112(r1)
 ; CHECK-PPC64-NEXT:    std r0, 128(r1)
-; CHECK-PPC64-NEXT:    ld r5, 0(r3)
-; CHECK-PPC64-NEXT:    ld r4, 8(r3)
-; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    lvx v2, 0, r3
 ; CHECK-PPC64-NEXT:    bl __fixkfsi
 ; CHECK-PPC64-NEXT:    nop
 ; CHECK-PPC64-NEXT:    addi r1, r1, 112
