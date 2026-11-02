@@ -9,7 +9,6 @@
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
 
 namespace mlir::spirv {
-
 /// Returns the bit width of the `type`.
 inline unsigned getBitWidth(Type type) {
   if (isa<spirv::PointerType>(type)) {
@@ -18,13 +17,12 @@ inline unsigned getBitWidth(Type type) {
     return 64;
   }
 
-  if (type.isIntOrFloat())
-    return type.getIntOrFloatBitWidth();
+  if (auto scalarType = dyn_cast<ScalarType>(type))
+    return scalarType.getBitWidth();
 
   if (auto vectorType = dyn_cast<VectorType>(type)) {
-    assert(vectorType.getElementType().isIntOrFloat());
     return vectorType.getNumElements() *
-           vectorType.getElementType().getIntOrFloatBitWidth();
+           cast<ScalarType>(vectorType.getElementType()).getBitWidth();
   }
   llvm_unreachable("unhandled bit width computation for type");
 }
