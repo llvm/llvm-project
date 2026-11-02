@@ -1,5 +1,21 @@
 // RUN: mlir-opt --split-input-file --verify-diagnostics %s
 
+func.func @invalid_mxi8_replicate_width() -> vector<2xmxi8> {
+  // expected-error @+1 {{expected value attribute type 'mxi8', but got: 'i16'}}
+  %result = spirv.EXT.ConstantCompositeReplicate [64 : i16] : vector<2xmxi8>
+  return %result : vector<2xmxi8>
+}
+
+// -----
+
+func.func @invalid_mxi8_replicate_array_size() -> !spirv.array<2 x !spirv.array<2 x mxi8>> {
+  // expected-error @+1 {{expected value attribute type}}
+  %result = spirv.EXT.ConstantCompositeReplicate [[64 : i8, -64 : i8, 32 : i8]] : !spirv.array<2 x !spirv.array<2 x mxi8>>
+  return %result : !spirv.array<2 x !spirv.array<2 x mxi8>>
+}
+
+// -----
+
 func.func @mismatched_mxi8_constituent(%vector: vector<2xmxi8>, %scalar: f32) -> vector<3xmxi8> {
   // expected-error @+1 {{operand element type mismatch: expected to be 'mxi8', but provided 'f32'}}
   %result = spirv.CompositeConstruct %vector, %scalar : (vector<2xmxi8>, f32) -> vector<3xmxi8>
@@ -8,10 +24,42 @@ func.func @mismatched_mxi8_constituent(%vector: vector<2xmxi8>, %scalar: f32) ->
 
 // -----
 
+func.func @mismatched_mxi8_array_elements() -> !spirv.array<2 x mxi8> {
+  // expected-error @+1 {{result element type ('mxi8') does not match value element type ('i8')}}
+  %result = spirv.Constant dense<[64, -64]> : tensor<2xi8> : !spirv.array<2 x mxi8>
+  return %result : !spirv.array<2 x mxi8>
+}
+
+// -----
+
+func.func @mismatched_mxi8_array_size() -> !spirv.array<3 x mxi8> {
+  // expected-error @+1 {{result number of elements (3) does not match value number of elements (2)}}
+  %result = spirv.Constant dense<tensor<2xmxi8> : [64 : i8, -64 : i8]> : !spirv.array<3 x mxi8>
+  return %result : !spirv.array<3 x mxi8>
+}
+
+// -----
+
 func.func @same_width(%base: i32, %offset: i32) -> f32 {
   // expected-error @+1 {{result components must be narrower than base components}}
   %0 = spirv.BitcastExtractEXT %base, %offset : i32, i32 to f32
   return %0 : f32
+}
+
+// -----
+
+func.func @invalid_mxi8_constant() -> mxi8 {
+  // expected-error @+1 {{does not match value type}}
+  %0 = spirv.Constant 64 : i16 : mxi8
+  return %0 : mxi8
+}
+
+// -----
+
+func.func @signed_mxi8_constant() -> mxi8 {
+  // expected-error @+1 {{does not match value type}}
+  %0 = spirv.Constant 64 : si8 : mxi8
+  return %0 : mxi8
 }
 
 // -----

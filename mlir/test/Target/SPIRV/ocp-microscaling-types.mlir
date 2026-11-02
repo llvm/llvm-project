@@ -40,15 +40,21 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0,
   // CHECK: spirv.Constant -1.750000e+00 : f6E2M3FN
   // CHECK: spirv.Constant -1.250000e+00 : f6E3M2FN
   // CHECK: spirv.Constant 8.000000e+00 : f8E8M0FNU
+  // CHECK: spirv.Constant 64 : i8 : mxi8
+  // CHECK: spirv.Constant dense<vector<2xmxi8> : [64 : i8, -64 : i8]>
   spirv.func @microscaling_constants() -> () "None" {
     %0 = spirv.Constant -1.5 : f4E2M1FN
     %1 = spirv.Constant -1.75 : f6E2M3FN
     %2 = spirv.Constant -1.25 : f6E3M2FN
     %3 = spirv.Constant 8.0 : f8E8M0FNU
+    %mx = spirv.Constant 64 : i8 : mxi8
+    %mx_vector = spirv.Constant dense<vector<2xmxi8> : [64 : i8, -64 : i8]>
     %4 = spirv.FConvert %0 : f4E2M1FN to f32
     %5 = spirv.FConvert %1 : f6E2M3FN to f32
     %6 = spirv.FConvert %2 : f6E3M2FN to f32
     %7 = spirv.FConvert %3 : f8E8M0FNU to f32
+    %8 = spirv.FConvert %mx : mxi8 to f32
+    %9 = spirv.FConvert %mx_vector : vector<2xmxi8> to vector<2xf32>
     spirv.Return
   }
 
