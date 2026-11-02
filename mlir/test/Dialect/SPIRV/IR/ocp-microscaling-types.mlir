@@ -43,6 +43,13 @@ func.func @mxi8_constant() -> mxi8 {
 
 // -----
 
+// CHECK: spirv.SpecConstant @mx = 64 : i8 : mxi8
+spirv.module Logical GLSL450 {
+  spirv.SpecConstant @mx = 64 : i8 : mxi8
+}
+
+// -----
+
 // CHECK-LABEL: func.func @allowed_storage
 // CHECK-SAME: !spirv.ptr<!spirv.array<4 x f4E2M1FN>, Private>
 // CHECK-SAME: !spirv.ptr<f6E2M3FN, Function>

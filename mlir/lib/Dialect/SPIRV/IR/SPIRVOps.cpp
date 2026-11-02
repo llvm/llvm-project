@@ -2020,7 +2020,7 @@ spirv::ReferenceOfOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
 
   auto specConstOp = dyn_cast_or_null<spirv::SpecConstantOp>(specConstSym);
   if (specConstOp)
-    constType = specConstOp.getDefaultValue().getType();
+    constType = specConstOp.getConstantType();
 
   auto specConstCompositeOp =
       dyn_cast_or_null<spirv::SpecConstantCompositeOp>(specConstSym);
@@ -2068,6 +2068,14 @@ ParseResult spirv::SpecConstantOp::parse(OpAsmParser &parser,
       parser.parseAttribute(valueAttr, defaultValueAttrName, result.attributes))
     return failure();
 
+  if (succeeded(parser.parseOptionalColon())) {
+    Type valueType;
+    if (parser.parseType(valueType))
+      return failure();
+    result.addAttribute(getValueTypeAttrName(result.name),
+                        TypeAttr::get(valueType));
+  }
+
   return success();
 }
 
@@ -2080,6 +2088,8 @@ void spirv::SpecConstantOp::print(OpAsmPrinter &printer) {
           (*this)->getDiscardableAttrOfType<IntegerAttr>(kSpecIdAttrName))
     printer << ' ' << kSpecIdAttrName << '(' << specID.getInt() << ')';
   printer << " = " << getDefaultValue();
+  if (TypeAttr valueType = getValueTypeAttr())
+    printer << " : " << valueType.getValue();
 }
 
 LogicalResult spirv::SpecConstantOp::verify() {
@@ -2089,6 +2099,12 @@ LogicalResult spirv::SpecConstantOp::verify() {
       return emitOpError("SpecId cannot be negative");
 
   auto value = getDefaultValue();
+  if (TypeAttr valueType = getValueTypeAttr()) {
+    if (!isa<::mlir::MXI8Type>(valueType.getValue()) ||
+        !isa<IntegerAttr>(value) || !value.getType().isSignlessInteger(8))
+      return emitOpError("explicit value type requires an i8 default value "
+                         "and mxi8 type");
+  }
   if (isa<IntegerAttr, FloatAttr>(value)) {
     // Make sure bitwidth is allowed.
     if (!isa<spirv::SPIRVType>(value.getType()))
@@ -2221,7 +2237,7 @@ LogicalResult spirv::SpecConstantCompositeOp::verifySymbolUses(
 
     Type constituentType;
     if (auto specConstOp = dyn_cast<spirv::SpecConstantOp>(constituentOp)) {
-      constituentType = specConstOp.getDefaultValue().getType();
+      constituentType = specConstOp.getConstantType();
     } else if (auto specConstCompositeOp =
                    dyn_cast<spirv::SpecConstantCompositeOp>(constituentOp)) {
       constituentType = specConstCompositeOp.getType();
@@ -2304,7 +2320,7 @@ LogicalResult spirv::EXTSpecConstantCompositeReplicateOp::verifySymbolUses(
   if (!constituentSpecConstOp)
     return emitError("constituent is not a spec constant");
 
-  Type constituentType = constituentSpecConstOp.getDefaultValue().getType();
+  Type constituentType = constituentSpecConstOp.getConstantType();
   Type compositeElementType = compositeType.getElementType(0);
   if (constituentType != compositeElementType)
     return emitError("constituent has incorrect type: expected ")
