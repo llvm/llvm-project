@@ -2,10 +2,9 @@
 ! RUN: %flang_fc1 -fsyntax-only -Werror -Wno-ignored-directive %s
 ! RUN: %flang_fc1 -fsyntax-only -w %s
 ! RUN: %flang_fc1 -emit-hlfir -w -o /dev/null %s
-! Until lowering honors !DIR$ ALIGN, every object named by an accepted
-! directive gets exactly one "not yet implemented" warning, forms the parser
-! does not recognize as ALIGN keep the unrecognized-directive warning, nothing
-! is an error, and every warning belongs to -Wignored-directive.
+! Forms the parser does not recognize as ALIGN keep the unrecognized-directive
+! warning, an accepted directive produces no diagnostic, nothing is an error,
+! and every warning belongs to -Wignored-directive.
 
 ! A directive outside every program unit is ignored with a warning as well.
 !WARNING: !DIR$ ALIGN directive is ignored because it is not in a program unit [-Wignored-directive]
@@ -35,10 +34,6 @@ subroutine s(n)
   !dir$ align
   ! !DEC$ lines are plain comments.
   !dec$ attributes align : 64 :: a
-  !WARNING: !DIR$ ALIGN on 'a' is not yet implemented and was ignored [-Wignored-directive]
-  !WARNING: !DIR$ ALIGN on 'b' is not yet implemented and was ignored [-Wignored-directive]
-  !WARNING: !DIR$ ALIGN on 'c' is not yet implemented and was ignored [-Wignored-directive]
-  !WARNING: !DIR$ ALIGN on 'd' is not yet implemented and was ignored [-Wignored-directive]
   real :: a(n), b(n), c, d(10), e
   common /cb/ e
 end subroutine
