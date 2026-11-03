@@ -752,19 +752,24 @@ cc_library(
     ],
 )
 
+# A version script that exports only the SB API, like CMake's default
+# LLDB_EXPORT_ALL_SYMBOLS=OFF. liblldb's copies of lldb_private and LLVM stay
+# local, so executables that also link those statically, like lldb-dap and the
+# SB API unit tests, can't interpose on them.
 genrule(
     name = "gen_exports_file_linux",
-    srcs = [":source/API/liblldb-private.exports"],
+    srcs = [":source/API/liblldb.exports"],
     outs = ["exports_linux.txt"],
     cmd = """
 cat > $(OUTS) <<EOF
 {
   global:
     $$(sed 's/$$/;/g' $(SRCS))
+  local: *;
 };
 EOF
 """,
-    cmd_bat = ">$(OUTS) echo {&& >>$(OUTS) echo   global:&& (for /f \"usebackq delims=\" %l in (\"$(SRCS)\") do @>>$(OUTS) echo     %l;)&& >>$(OUTS) echo };",
+    cmd_bat = ">$(OUTS) echo {&& >>$(OUTS) echo   global:&& (for /f \"usebackq delims=\" %l in (\"$(SRCS)\") do @>>$(OUTS) echo     %l;)&& >>$(OUTS) echo   local: *;&& >>$(OUTS) echo };",
 )
 
 genrule(
