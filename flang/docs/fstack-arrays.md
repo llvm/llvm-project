@@ -138,6 +138,23 @@ The attribute will be called `"fir.must_be_heap"` and will have a boolean value:
 meaning that stack arrays may move the allocation. Not specifying the attribute
 will be equivalent to setting it to `false`.
 
+### Requested alignment
+`fir.alloca` and `fir.allocmem` carry an optional `alignment` attribute. Lowering
+sets it for a variable with a `!dir$ align` directive and for the temporaries
+that stand in for such a variable at a call site (see `HighLevelFIR.md`). The
+attribute survives the conversions in both directions: the stack arrays pass
+copies it from the `fir.allocmem` to the `fir.alloca` it creates, and the heap
+conversion in the allocation placement passes copies it from the `fir.alloca`
+to the `fir.allocmem`. Codegen never lowers a requested alignment below the ABI
+alignment of the type.
+
+The size-based placement policy (`flang/lib/Optimizer/Support/AllocationPolicy.cpp`)
+compares the size of the object itself against the small-array threshold, but
+charges the worst-case padding of a requested alignment, `alignment - 1` bytes,
+against the per-function stack budget. The buffer of an `hlfir.copy_in` is
+placed by the same policy, so a buffer whose padding does not fit in the budget
+stays on the heap and keeps its alignment there.
+
 ### Device code
 `-fstack-arrays` is not honored in code that runs on an accelerator: CUDA
 Fortran `device` and `global` procedures, OpenACC compute constructs
