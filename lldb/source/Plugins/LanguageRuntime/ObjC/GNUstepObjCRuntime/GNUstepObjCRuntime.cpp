@@ -30,6 +30,7 @@
 #include "lldb/Target/ExecutionContext.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/StackFrame.h"
 #include "lldb/Target/StackFrameRecognizer.h"
 #include "lldb/Target/StopInfo.h"
 #include "lldb/Target/Target.h"
@@ -1159,6 +1160,42 @@ GNUstepObjCRuntime::CreateObjectChecker(std::string name,
                                               eLanguageTypeC, exe_ctx);
 }
 
+ThreadPlanSP GNUstepObjCRuntime::StepOverRuntimeFunction(Thread &thread,
+                                                         addr_t pc,
+                                                         bool stop_others) {
+  // ARC compiles to calls into the runtime (objc_retain, objc_release,
+  // objc_autoreleasePoolPush and so on), and with a libobjc2 that has debug
+  // information, stepping in would stop in them on nearly every line. Apple's
+  // libobjc ships without it, so there stepping in never stops in the
+  // runtime. Do the same: when a step in has just entered one of libobjc2's
+  // functions, step back out to the caller. Only at a function's first
+  // instruction, and only when called from outside the runtime, so that
+  // stepping within libobjc2 - for anyone debugging it - works as usual.
+  if (!IsRuntimeInternalAddress(pc))
+    return {};
+  Target &target = GetTargetRef();
+  Address pc_addr;
+  if (!target.ResolveLoadAddress(pc, pc_addr))
+    return {};
+  Symbol *symbol = pc_addr.CalculateSymbolContextSymbol();
+  if (!symbol || symbol->GetLoadAddress(&target) != pc)
+    return {};
+  StackFrameSP caller_sp = thread.GetStackFrameAtIndex(1);
+  if (!caller_sp ||
+      caller_sp->GetSymbolContext(eSymbolContextModule).module_sp ==
+          m_objc_module_sp)
+    return {};
+  const bool continue_to_next_branch = true;
+  const bool gather_return_value = false;
+  auto step_out_sp = std::make_shared<ThreadPlanStepOut>(
+      thread, stop_others, eVoteNo, eVoteNoOpinion, /*frame_idx=*/0,
+      continue_to_next_branch, gather_return_value);
+  // As for a message to nil below: the enclosing step-in plan decides where
+  // to stop once we are back in the caller.
+  step_out_sp->ClearShouldStopHereCallbacks();
+  return step_out_sp;
+}
+
 ThreadPlanSP
 GNUstepObjCRuntime::GetStepThroughTrampolinePlan(Thread &thread,
                                                  bool stop_others) {
@@ -1183,7 +1220,7 @@ GNUstepObjCRuntime::GetStepThroughTrampolinePlan(Thread &thread,
 
   std::optional<DispatchEntryPoint> entry = FindDispatchEntryPoint(pc);
   if (!entry)
-    return {};
+    return StepOverRuntimeFunction(thread, pc, stop_others);
   const bool is_stret = entry->is_stret;
   const bool is_sender = entry->is_sender;
 
