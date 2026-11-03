@@ -205,6 +205,11 @@ public:
   /// module is the program's own and the distinction cannot be drawn.
   bool IsRuntimeInternalAddress(lldb::addr_t addr);
 
+  /// A plan to step back out of one of libobjc2's own functions, when a step
+  /// in has just entered it from outside the runtime; otherwise null.
+  lldb::ThreadPlanSP StepOverRuntimeFunction(Thread &thread, lldb::addr_t pc,
+                                             bool stop_others);
+
   /// The name of the selector at \p sel_addr, recovered from the symbol
   /// clang emits for it. Empty when there is no such symbol.
   ///
