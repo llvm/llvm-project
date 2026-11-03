@@ -2267,7 +2267,9 @@ public:
                    DebugLoc DL = DebugLoc::getUnknown(),
                    GetElementPtrInst *UV = nullptr)
       : VPRecipeWithIRFlags(VPRecipeBase::VPWidenGEPSC, Operands,
-                            Operands[0]->getScalarType(), Flags, DL),
+                            computeScalarTypeForInstruction(
+                                Instruction::GetElementPtr, Operands),
+                            Flags, DL),
         SourceElementTy(SourceElementTy) {
     if (UV) {
       setUnderlyingValue(UV);
@@ -2297,10 +2299,7 @@ public:
 
   /// Return the cost of this VPWidenGEPRecipe.
   InstructionCost computeCost(ElementCount VF,
-                              VPCostContext &Ctx) const override {
-    // TODO: Compute accurate cost after retiring the legacy cost model.
-    return 0;
-  }
+                              VPCostContext &Ctx) const override;
 
   /// Returns true if the recipe only uses the first lane of operand \p Op.
   bool usesFirstLaneOnly(const VPValue *Op) const override;

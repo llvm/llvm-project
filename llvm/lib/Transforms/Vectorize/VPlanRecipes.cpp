@@ -589,6 +589,15 @@ Type *llvm::computeScalarTypeForInstruction(unsigned Opcode,
       AssertOperandType(Idx, Op1Ty);
     return Op1Ty;
   }
+  case Instruction::GetElementPtr:
+    if (Op0Ty->isVectorTy())
+      return Op0Ty;
+    // getelementptr semantics guarantee that all vectors of indices (if any)
+    // have the same element count.
+    for (VPValue *Index : drop_begin(Operands))
+      if (auto *IndexTy = dyn_cast<VectorType>(Index->getScalarType()))
+        return VectorType::get(Op0Ty, IndexTy->getElementCount());
+    return Op0Ty;
   case VPInstruction::PtrAdd:
   case VPInstruction::WidePtrAdd:
     assert(Operands[0]->getScalarType()->isPointerTy() &&
@@ -3545,6 +3554,22 @@ void VPScalarIVStepsRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
 bool VPWidenGEPRecipe::usesFirstLaneOnly(const VPValue *Op) const {
   assert(is_contained(operands(), Op) && "Op must be an operand of the recipe");
   return vputils::isSingleScalar(Op);
+}
+
+InstructionCost VPWidenGEPRecipe::computeCost(ElementCount VF,
+                                              VPCostContext &Ctx) const {
+  // Revectorizing a varying scalar operand requires replicating each lane
+  // across the original vector's elements.
+  // TODO-REVEC: Create vector-stretch recipes during VPlan construction to
+  // ensure all types are the same, as needed for select recipes too.
+  if (getScalarType()->isVectorTy() && any_of(operands(), [](VPValue *Op) {
+        return !Op->getScalarType()->isVectorTy() &&
+               !Op->isDefinedOutsideLoopRegions();
+      }))
+    return InstructionCost::getInvalid();
+
+  // TODO: Compute accurate cost after retiring the legacy cost model.
+  return 0;
 }
 
 void VPWidenGEPRecipe::execute(VPTransformState &State) {
