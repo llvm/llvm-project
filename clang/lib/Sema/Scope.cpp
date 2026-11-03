@@ -103,16 +103,6 @@ void Scope::Init(Scope *parent, unsigned flags) {
   NRVO = std::nullopt;
 }
 
-bool Scope::containedInPrototypeScope() const {
-  const Scope *S = this;
-  while (S) {
-    if (S->isFunctionPrototypeScope())
-      return true;
-    S = S->getParent();
-  }
-  return false;
-}
-
 void Scope::EnterLoopBody(LabelDecl *LD) {
   Flags |= BreakScope | ContinueScope;
   BreakParent = ContinueParent = this;

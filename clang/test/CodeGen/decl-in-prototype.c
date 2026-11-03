@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -triple i386-linux -debug-info-kind=limited -emit-llvm -o - %s | FileCheck %s
+// RUN: %clang_cc1 -triple i386-linux -emit-llvm -o - %s | FileCheck %s
 
 const int AA = 5;
 
@@ -23,4 +24,42 @@ int f(void (*g)(void), enum {AA,BB} h) {
 // This used to crash with debug info enabled.
 int pr31366(struct { enum { a = 1 } b; } c) {
   return a;
+}
+
+// GH165462: the nested tags hide the file-scope ones; this used to crash.
+struct T {
+  int a;
+  int b;
+  struct U {
+    int c;
+    struct V {
+      int d;
+      int e[4];
+      int f;
+    } v;
+  } u;
+};
+
+// CHECK-LABEL: define{{.*}} void @gh165462(
+// CHECK:       [[U:%.*]] = getelementptr inbounds nuw %struct.T, ptr %{{.*}}, i32 0, i32 2
+// CHECK-NEXT:  [[V:%.*]] = getelementptr inbounds nuw %struct.U, ptr [[U]], i32 0, i32 1
+// CHECK-NEXT:  [[E:%.*]] = getelementptr inbounds nuw %struct.V, ptr [[V]], i32 0, i32 1
+// CHECK-NEXT:  [[IDX:%.*]] = getelementptr inbounds [4 x i32], ptr [[E]], i32 0, i32 3
+// CHECK-NEXT:  store i32 161, ptr [[IDX]]
+// CHECK:       [[C:%.*]] = getelementptr inbounds nuw %struct.U, ptr %{{.*}}, i32 0, i32 0
+// CHECK-NEXT:  store i32 %{{.*}}, ptr [[C]]
+void gh165462(struct T {
+  int a;
+  int b;
+  struct U {
+    int c;
+    struct V {
+      int d;
+      int e[4];
+      int f;
+    } v;
+  } u;
+} *t) {
+  t->u.v.e[3] = 0xa1;
+  t->u.c = t->a + t->b;
 }
