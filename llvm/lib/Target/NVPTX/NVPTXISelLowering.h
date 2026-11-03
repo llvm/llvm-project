@@ -169,6 +169,13 @@ public:
     // conversion.
     if (VT == MVT::i1 && (Opc == ISD::SINT_TO_FP || Opc == ISD::UINT_TO_FP))
       return false;
+
+    if (Opc == ISD::TRUNCATE_SSAT_S || Opc == ISD::TRUNCATE_SSAT_U ||
+        Opc == ISD::TRUNCATE_USAT_U) {
+      // i8 is promoted and i1 has no corresponding cvt.sat instruction.
+      return VT == MVT::i16 || VT == MVT::i32;
+    }
+
     return TargetLowering::isTypeDesirableForOp(Opc, VT);
   }
 
