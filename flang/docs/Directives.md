@@ -109,21 +109,33 @@ contains
 * `!dir$ align(n) :: name-list` sets the minimum byte alignment of the storage
   of the named variables; `!dir$ attributes align : n :: name-list` is an
   accepted alternative spelling for compatibility with other compilers. `n`
-  must be a power of two. The directive appears in the specification part of
-  the scoping unit that declares the variables and applies to local variables
-  (including automatic arrays and `SAVE`d variables) and to module variables;
-  the alignment of a module variable is recorded in the module file. The
-  effective alignment is never lower than the natural alignment of the type or
-  the alignment the compiler would have chosen anyway. A temporary that
-  stands in for an aligned variable at a call site (the copy-in buffer of a
-  non-contiguous section, or the copy made when the whole variable is passed
-  by value) is aligned the same way; other temporaries are not.
+  must be a power of two no greater than 2**28. The directive appears in the
+  specification part of the scoping unit that declares the variables and
+  applies to local variables (including automatic arrays and `SAVE`d
+  variables) and to module variables; the alignment of a module variable is
+  recorded in the module file. The effective alignment is never lower than the
+  natural alignment of the type or the alignment the compiler would have
+  chosen anyway.
+  A copy that stands in for an aligned array at a call site is aligned the
+  same way: the copy-in buffer made for a non-contiguous section, and the copy
+  made when the array or a section of it is passed parenthesized or to a
+  `VALUE` dummy argument. This holds for an array designated directly (not as
+  a component of a derived type object) and passed as a non-polymorphic actual
+  argument; a scalar copy makes no alignment promise, and neither does any
+  other temporary, such as the value of an expression involving the variable.
+  A copy made by the runtime (for an assumed-rank or polymorphic actual
+  argument) is not aligned either. On targets where an aligned heap allocation
+  lowers to an ordinary `malloc` (Windows, GPU device code), a stand-in copy
+  that is allocated on the heap only gets the allocator's alignment.
   Not supported yet: `ALLOCATABLE` and `POINTER` variables and components,
   `BIND(C)` and CUDA Fortran variables (an error is reported); a directive on
   a variable in `COMMON` or `EQUIVALENCE` storage is ignored with a warning,
-  and one on a dummy argument or function result is an error. The copies made
-  for OpenMP/OpenACC privatization do not honor the directive yet; a warning
-  is emitted.
+  and one on a dummy argument or function result is an error. The private
+  copies made for OpenMP data-sharing clauses, OpenACC `private` and
+  `firstprivate` clauses and `DO CONCURRENT` locality specifiers do not honor
+  the directive yet; lowering emits a warning for them. A COFF object file
+  (Windows) cannot express a section alignment above 8192 bytes, so a larger
+  alignment on a module or `SAVE`d variable is an error on such targets.
 * `!dir$ vector always` forces vectorization on the following loop regardless
   of cost model decisions. The loop must still be vectorizable.
   [This directive currently only works on plain do loops without labels].
