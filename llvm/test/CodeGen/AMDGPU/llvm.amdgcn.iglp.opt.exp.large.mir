@@ -11,47 +11,47 @@
   ; GCN-NEXT:    ; implicit-def: $vgpr3
   ; GCN-NEXT:    ; implicit-def: $vgpr1
   ; GCN-NEXT:    ; implicit-def: $vgpr2
-  ; GCN-NEXT:    ; implicit-def: $vgpr187
-  ; GCN-NEXT:    ; implicit-def: $vgpr152_vgpr153_vgpr154_vgpr155
+  ; GCN-NEXT:    ; implicit-def: $vgpr224
+  ; GCN-NEXT:    ; implicit-def: $vgpr140_vgpr141_vgpr142_vgpr143
   ; GCN-NEXT:    ; implicit-def: $vgpr74
   ; GCN-NEXT:    ; implicit-def: $vgpr75
   ; GCN-NEXT:    ; implicit-def: $vgpr76
   ; GCN-NEXT:    ; implicit-def: $vgpr77
   ; GCN-NEXT:    ; implicit-def: $vgpr72
   ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    v_add_u32_e32 v182, v72, v77
+  ; GCN-NEXT:    v_add_u32_e32 v233, v72, v77
   ; GCN-NEXT:    v_readfirstlane_b32 s7, v0
   ; GCN-NEXT:    ; implicit-def: $sgpr5
   ; GCN-NEXT:    ; implicit-def: $sgpr8_sgpr9_sgpr10_sgpr11
-  ; GCN-NEXT:    v_add_u32_e32 v183, v72, v74
-  ; GCN-NEXT:    v_add_u32_e32 v184, v72, v75
+  ; GCN-NEXT:    v_add_u32_e32 v234, v72, v74
+  ; GCN-NEXT:    v_add_u32_e32 v235, v72, v75
   ; GCN-NEXT:    v_lshl_add_u32 v0, s7, 4, v3
   ; GCN-NEXT:    v_mul_lo_u32 v0, v0, s6
-  ; GCN-NEXT:    v_add_lshl_u32 v168, v0, v1, 1
-  ; GCN-NEXT:    v_add_u32_e32 v0, s5, v168
-  ; GCN-NEXT:    buffer_load_dwordx4 v[64:67], v168, s[8:11], 0 offen sc0 sc1
+  ; GCN-NEXT:    v_add_lshl_u32 v212, v0, v1, 1
+  ; GCN-NEXT:    v_add_u32_e32 v0, s5, v212
+  ; GCN-NEXT:    buffer_load_dwordx4 v[64:67], v212, s[8:11], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    buffer_load_dwordx4 v[68:71], v0, s[8:11], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    s_lshl_b32 s5, s7, 7
-  ; GCN-NEXT:    v_add_lshl_u32 v230, v2, s5, 1
+  ; GCN-NEXT:    v_add_lshl_u32 v226, v2, s5, 1
   ; GCN-NEXT:    v_add_u32_e32 v73, 64, v0
-  ; GCN-NEXT:    v_add_u32_e32 v169, 0x80, v0
-  ; GCN-NEXT:    v_add_u32_e32 v224, 0xc0, v0
+  ; GCN-NEXT:    v_add_u32_e32 v196, 0x80, v0
+  ; GCN-NEXT:    v_add_u32_e32 v213, 0xc0, v0
   ; GCN-NEXT:    ; implicit-def: $vgpr0
   ; GCN-NEXT:    ; implicit-def: $sgpr5
   ; GCN-NEXT:    ; implicit-def: $vgpr1
-  ; GCN-NEXT:    v_add_u32_e32 v181, v72, v76
+  ; GCN-NEXT:    v_add_u32_e32 v236, v72, v76
   ; GCN-NEXT:    v_add_u32_e32 v0, s7, v0
   ; GCN-NEXT:    v_and_b32_e32 v0, 0x1fffffff, v0
   ; GCN-NEXT:    v_mul_lo_u32 v0, v0, s5
-  ; GCN-NEXT:    v_add_lshl_u32 v175, v1, v0, 1
+  ; GCN-NEXT:    v_add_lshl_u32 v136, v1, v0, 1
   ; GCN-NEXT:    ; implicit-def: $vgpr0
-  ; GCN-NEXT:    v_lshl_add_u32 v173, v0, 1, v175
+  ; GCN-NEXT:    v_lshl_add_u32 v135, v0, 1, v136
   ; GCN-NEXT:    ; implicit-def: $vgpr0
-  ; GCN-NEXT:    v_lshl_add_u32 v174, v0, 1, v173
+  ; GCN-NEXT:    v_lshl_add_u32 v137, v0, 1, v135
   ; GCN-NEXT:    ; implicit-def: $vgpr0
   ; GCN-NEXT:    ; implicit-def: $vgpr74
   ; GCN-NEXT:    ; implicit-def: $vgpr75
@@ -61,399 +61,406 @@
   ; GCN-NEXT:    ; implicit-def: $vgpr5
   ; GCN-NEXT:    ; implicit-def: $vgpr6
   ; GCN-NEXT:    ; implicit-def: $vgpr7
-  ; GCN-NEXT:    v_add_u32_e32 v225, v72, v4
-  ; GCN-NEXT:    v_add_u32_e32 v226, v72, v5
-  ; GCN-NEXT:    v_add_u32_e32 v227, v72, v6
-  ; GCN-NEXT:    v_add_u32_e32 v228, v72, v7
-  ; GCN-NEXT:    v_lshl_add_u32 v176, v0, 1, v174
+  ; GCN-NEXT:    v_add_u32_e32 v214, v72, v4
+  ; GCN-NEXT:    v_add_u32_e32 v215, v72, v5
+  ; GCN-NEXT:    v_add_u32_e32 v216, v72, v6
+  ; GCN-NEXT:    v_add_u32_e32 v218, v72, v7
+  ; GCN-NEXT:    v_lshl_add_u32 v138, v0, 1, v137
   ; GCN-NEXT:    ; implicit-def: $vgpr0
   ; GCN-NEXT:    ; implicit-def: $vgpr1
   ; GCN-NEXT:    ; implicit-def: $vgpr2
   ; GCN-NEXT:    ; implicit-def: $vgpr3
-  ; GCN-NEXT:    v_add_u32_e32 v243, v72, v3
-  ; GCN-NEXT:    v_add_u32_e32 v244, v72, v0
-  ; GCN-NEXT:    v_add_u32_e32 v245, v72, v1
-  ; GCN-NEXT:    v_add_u32_e32 v246, v72, v2
-  ; GCN-NEXT:    v_add_u32_e32 v178, v72, v77
-  ; GCN-NEXT:    v_add_u32_e32 v179, v72, v74
-  ; GCN-NEXT:    v_add_u32_e32 v180, v72, v75
-  ; GCN-NEXT:    v_add_u32_e32 v177, v72, v76
-  ; GCN-NEXT:    ; implicit-def: $vgpr242
-  ; GCN-NEXT:    ; implicit-def: $vgpr160_vgpr161_vgpr162_vgpr163
-  ; GCN-NEXT:    ; implicit-def: $vgpr148_vgpr149_vgpr150_vgpr151
-  ; GCN-NEXT:    ; implicit-def: $sgpr0_sgpr1_sgpr2_sgpr3
+  ; GCN-NEXT:    v_add_u32_e32 v229, v72, v3
+  ; GCN-NEXT:    v_add_u32_e32 v230, v72, v0
+  ; GCN-NEXT:    v_add_u32_e32 v231, v72, v1
+  ; GCN-NEXT:    v_add_u32_e32 v232, v72, v2
+  ; GCN-NEXT:    v_add_u32_e32 v237, v72, v77
+  ; GCN-NEXT:    v_add_u32_e32 v238, v72, v74
+  ; GCN-NEXT:    v_add_u32_e32 v239, v72, v75
+  ; GCN-NEXT:    v_add_u32_e32 v139, v72, v76
+  ; GCN-NEXT:    ; implicit-def: $vgpr225
   ; GCN-NEXT:    ; implicit-def: $vgpr144_vgpr145_vgpr146_vgpr147
-  ; GCN-NEXT:    ; implicit-def: $vgpr136_vgpr137_vgpr138_vgpr139
-  ; GCN-NEXT:    ; implicit-def: $vgpr132_vgpr133_vgpr134_vgpr135
+  ; GCN-NEXT:    ; implicit-def: $vgpr148_vgpr149_vgpr150_vgpr151
+  ; GCN-NEXT:    ; implicit-def: $vgpr152_vgpr153_vgpr154_vgpr155
+  ; GCN-NEXT:    ; implicit-def: $sgpr0_sgpr1_sgpr2_sgpr3
   ; GCN-NEXT:    ; implicit-def: $sgpr12
   ; GCN-NEXT:    ; implicit-def: $sgpr5
-  ; GCN-NEXT:    ; implicit-def: $vgpr140_vgpr141_vgpr142_vgpr143
+  ; GCN-NEXT:    ; implicit-def: $vgpr156_vgpr157_vgpr158_vgpr159
+  ; GCN-NEXT:    ; implicit-def: $vgpr160_vgpr161_vgpr162_vgpr163
+  ; GCN-NEXT:    ; implicit-def: $vgpr164_vgpr165_vgpr166_vgpr167
   ; GCN-NEXT:    ; implicit-def: $vgpr128_vgpr129_vgpr130_vgpr131
   ; GCN-NEXT:    ; implicit-def: $sgpr13
-  ; GCN-NEXT:    ; implicit-def: $vgpr170
+  ; GCN-NEXT:    ; implicit-def: $vgpr132
   ; GCN-NEXT:    ; implicit-def: $sgpr6_sgpr7
-  ; GCN-NEXT:    ; implicit-def: $vgpr185
-  ; GCN-NEXT:    v_max_f32_e32 v186, v185, v185
-  ; GCN-NEXT:    ; implicit-def: $vgpr172
+  ; GCN-NEXT:    ; implicit-def: $vgpr227
+  ; GCN-NEXT:    v_max_f32_e32 v228, v227, v227
+  ; GCN-NEXT:    ; implicit-def: $vgpr134
   ; GCN-NEXT:    ; implicit-def: $vgpr32_vgpr33_vgpr34_vgpr35_vgpr36_vgpr37_vgpr38_vgpr39_vgpr40_vgpr41_vgpr42_vgpr43_vgpr44_vgpr45_vgpr46_vgpr47
   ; GCN-NEXT:    ; implicit-def: $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23_vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31
   ; GCN-NEXT:    ; implicit-def: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
   ; GCN-NEXT:    ; implicit-def: $vgpr48_vgpr49_vgpr50_vgpr51_vgpr52_vgpr53_vgpr54_vgpr55_vgpr56_vgpr57_vgpr58_vgpr59_vgpr60_vgpr61_vgpr62_vgpr63
-  ; GCN-NEXT:    ; implicit-def: $vgpr171
+  ; GCN-NEXT:    ; implicit-def: $vgpr133
   ; GCN-NEXT:    ; iglp_opt mask(0x00000002)
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    ds_write_b128 v230, v[64:67]
+  ; GCN-NEXT:    ds_write_b128 v226, v[64:67]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b128 v230, v[68:71] offset:1024
+  ; GCN-NEXT:    ds_write_b128 v226, v[68:71] offset:1024
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_load_dwordx4 v[156:159], v168, s[8:11], 0 offen offset:64 sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx4 v[168:171], v212, s[8:11], 0 offen offset:64 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx4 v[164:167], v73, s[8:11], 0 offen sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx4 v[172:175], v73, s[8:11], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    ;;#ASMSTART
   ; GCN-NEXT:    s_waitcnt vmcnt(8)
   ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    ds_read_b128 v[64:67], v187
+  ; GCN-NEXT:    ds_read_b128 v[64:67], v224
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[64:65], v[152:153], 0
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[66:67], v[154:155], v[112:127]
-  ; GCN-NEXT:    ds_read_b128 v[64:67], v187 offset:512
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[64:65], v[140:141], 0
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[66:67], v[142:143], v[112:127]
+  ; GCN-NEXT:    ds_read_b128 v[64:67], v224 offset:512
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[64:65], v[152:153], 0
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[66:67], v[154:155], v[96:111]
-  ; GCN-NEXT:    ds_read_b128 v[64:67], v187 offset:1024
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[64:65], v[140:141], 0
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[66:67], v[142:143], v[96:111]
+  ; GCN-NEXT:    ds_read_b128 v[64:67], v224 offset:1024
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[188:191], v187 offset:1536
+  ; GCN-NEXT:    ds_read_b128 v[176:179], v224 offset:1536
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[192:195], v242
+  ; GCN-NEXT:    ds_read_b128 v[180:183], v225
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[196:199], v242 offset:512
+  ; GCN-NEXT:    ds_read_b128 v[184:187], v225 offset:512
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[200:203], v242 offset:1024
+  ; GCN-NEXT:    ds_read_b128 v[188:191], v225 offset:1024
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[204:207], v242 offset:1536
+  ; GCN-NEXT:    ds_read_b128 v[192:195], v225 offset:1536
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    ;;#ASMSTART
   ; GCN-NEXT:    s_waitcnt vmcnt(8)
   ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[64:65], v[152:153], 0
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[64:65], v[140:141], 0
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    ds_write_b128 v230, v[156:159]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[66:67], v[154:155], v[80:95]
-  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b128 v230, v[164:167] offset:1024
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[188:189], v[152:153], 0
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[190:191], v[154:155], v[64:79]
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_load_dwordx4 v[152:155], v168, s[8:11], 0 offen offset:128 sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx4 v[156:159], v169, s[8:11], 0 offen sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ;;#ASMSTART
-  ; GCN-NEXT:    s_waitcnt vmcnt(8)
-  ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    ds_read_b128 v[164:167], v187
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[188:191], v187 offset:512
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[208:211], v187 offset:1024
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[212:215], v187 offset:1536
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[192:193], v[160:161], v[112:127]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[194:195], v[162:163], v[112:127]
-  ; GCN-NEXT:    ds_read_b128 v[192:195], v242
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[216:219], v242 offset:512
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[220:223], v242 offset:1024
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[164:165], v[148:149], v[112:127]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[166:167], v[150:151], v[112:127]
-  ; GCN-NEXT:    ds_read_b128 v[164:167], v242 offset:1536
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ;;#ASMSTART
-  ; GCN-NEXT:    s_waitcnt vmcnt(8)
-  ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    ds_write_b128 v230, v[152:155]
+  ; GCN-NEXT:    ds_write_b128 v226, v[168:171]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[66:67], v[142:143], v[80:95]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b128 v230, v[156:159] offset:1024
+  ; GCN-NEXT:    ds_write_b128 v226, v[172:175] offset:1024
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[176:177], v[140:141], 0
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[178:179], v[142:143], v[64:79]
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_load_dwordx4 v[152:155], v168, s[8:11], 0 offen offset:192 sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx4 v[140:143], v212, s[8:11], 0 offen offset:128 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx4 v[156:159], v224, s[8:11], 0 offen sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx4 v[168:171], v196, s[8:11], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ;;#ASMSTART
+  ; GCN-NEXT:    s_waitcnt vmcnt(8)
+  ; GCN-NEXT:    ;;#ASMEND
+  ; GCN-NEXT:    ds_read_b128 v[172:175], v224
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[176:179], v224 offset:512
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[196:199], v224 offset:1024
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[200:203], v224 offset:1536
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[180:181], v[144:145], v[112:127]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[182:183], v[146:147], v[112:127]
+  ; GCN-NEXT:    ds_read_b128 v[180:183], v225
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[204:207], v225 offset:512
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[208:211], v225 offset:1024
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[172:173], v[148:149], v[112:127]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[174:175], v[150:151], v[112:127]
+  ; GCN-NEXT:    ds_read_b128 v[172:175], v225 offset:1536
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ;;#ASMSTART
+  ; GCN-NEXT:    s_waitcnt vmcnt(8)
+  ; GCN-NEXT:    ;;#ASMEND
+  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    ds_write_b128 v226, v[140:143]
+  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+  ; GCN-NEXT:    ds_write_b128 v226, v[168:171] offset:1024
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_load_dwordx4 v[140:143], v212, s[8:11], 0 offen offset:192 sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx4 v[168:171], v213, s[8:11], 0 offen sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[180:181], v[152:153], v[112:127]
+  ; GCN-NEXT:    buffer_load_dwordx2 v[212:213], v214, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx2 v[214:215], v215, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_perm_b32 v220, v214, v212, s5
+  ; GCN-NEXT:    buffer_load_dwordx2 v[216:217], v216, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[188:189], v[144:145], v[80:95]
+  ; GCN-NEXT:    buffer_load_dwordx2 v[180:181], v218, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ;;#ASMSTART
+  ; GCN-NEXT:    s_waitcnt vmcnt(8)
+  ; GCN-NEXT:    ;;#ASMEND
+  ; GCN-NEXT:    v_perm_b32 v218, v214, v212, s12
+  ; GCN-NEXT:    v_perm_b32 v222, v215, v213, s12
+  ; GCN-NEXT:    v_perm_b32 v219, v180, v216, s12
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[190:191], v[146:147], v[80:95]
+  ; GCN-NEXT:    v_perm_b32 v221, v180, v216, s5
+  ; GCN-NEXT:    v_perm_b32 v223, v181, v217, s12
+  ; GCN-NEXT:    v_perm_b32 v217, v181, v217, s5
+  ; GCN-NEXT:    v_perm_b32 v216, v215, v213, s5
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[196:197], v[148:149], v[80:95]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[198:199], v[150:151], v[80:95]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[192:193], v[144:145], v[64:79]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[208:209], v[152:153], v[80:95]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[194:195], v[146:147], v[64:79]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[182:183], v[154:155], v[112:127]
+  ; GCN-NEXT:    ds_read_b128 v[180:183], v224
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[188:191], v224 offset:512
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[196:199], v224 offset:1024
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[210:211], v[154:155], v[80:95]
+  ; GCN-NEXT:    ds_read_b128 v[208:211], v224 offset:1536
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[200:201], v[148:149], v[64:79]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[196:197], v[156:157], v[80:95]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[180:181], v[156:157], v[112:127]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[184:185], v[144:145], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[202:203], v[150:151], v[64:79]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[198:199], v[158:159], v[80:95]
+  ; GCN-NEXT:    ds_read_b128 v[196:199], v225
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[192:195], v225 offset:512
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[200:203], v225 offset:1024
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[182:183], v[158:159], v[112:127]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[186:187], v[146:147], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[172:173], v[152:153], v[64:79]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[196:197], v[160:161], v[112:127]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[176:177], v[148:149], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[174:175], v[154:155], v[64:79]
+  ; GCN-NEXT:    ds_read_b128 v[172:175], v225 offset:1536
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ;;#ASMSTART
+  ; GCN-NEXT:    s_waitcnt vmcnt(8)
+  ; GCN-NEXT:    ;;#ASMEND
+  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    ds_write_b128 v226, v[140:143]
+  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+  ; GCN-NEXT:    ds_write_b128 v226, v[168:171] offset:1024
+  ; GCN-NEXT:    ;;#ASMSTART
+  ; GCN-NEXT:    s_waitcnt vmcnt(8)
+  ; GCN-NEXT:    ;;#ASMEND
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    ds_read_b128 v[140:143], v224
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[168:171], v224 offset:512
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[198:199], v[162:163], v[112:127]
+  ; GCN-NEXT:    ds_read_b128 v[212:215], v224 offset:1024
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[180:183], v224 offset:1536
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[196:199], v225
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[178:179], v[150:151], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[140:141], v[164:165], v[112:127]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[204:205], v[152:153], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[142:143], v[166:167], v[112:127]
+  ; GCN-NEXT:    ds_read_b128 v[140:143], v225 offset:512
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[206:207], v[154:155], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[196:197], v[128:129], v[112:127]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[188:189], v[156:157], v[96:111]
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[200:201], v[160:161], v[80:95]
-  ; GCN-NEXT:    buffer_load_dwordx2 v[168:169], v225, s[0:3], 0 offen sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx2 v[224:225], v226, s[0:3], 0 offen sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_perm_b32 v236, v224, v168, s12
-  ; GCN-NEXT:    buffer_load_dwordx2 v[226:227], v227, s[0:3], 0 offen sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[202:203], v[162:163], v[80:95]
-  ; GCN-NEXT:    buffer_load_dwordx2 v[228:229], v228, s[0:3], 0 offen sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ;;#ASMSTART
-  ; GCN-NEXT:    s_waitcnt vmcnt(8)
-  ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    v_perm_b32 v238, v224, v168, s5
-  ; GCN-NEXT:    v_perm_b32 v240, v225, v169, s12
-  ; GCN-NEXT:    v_perm_b32 v168, v225, v169, s5
-  ; GCN-NEXT:    v_perm_b32 v237, v228, v226, s12
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[196:197], v[160:161], v[96:111]
-  ; GCN-NEXT:    v_perm_b32 v239, v228, v226, s5
-  ; GCN-NEXT:    v_perm_b32 v241, v229, v227, s12
-  ; GCN-NEXT:    v_perm_b32 v169, v229, v227, s5
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[208:209], v[148:149], v[80:95]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[198:199], v[162:163], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[210:211], v[150:151], v[80:95]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[204:205], v[160:161], v[64:79]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[188:189], v[148:149], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[192:193], v[144:145], v[112:127]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[220:221], v[144:145], v[80:95]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[206:207], v[162:163], v[64:79]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[190:191], v[150:151], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[194:195], v[146:147], v[112:127]
-  ; GCN-NEXT:    ds_read_b128 v[192:195], v187
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[198:199], v[130:131], v[112:127]
+  ; GCN-NEXT:    ds_read_b128 v[196:199], v225 offset:1024
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[200:203], v187 offset:512
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[208:211], v187 offset:1024
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[222:223], v[146:147], v[80:95]
-  ; GCN-NEXT:    ds_read_b128 v[220:223], v187 offset:1536
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[212:213], v[148:149], v[64:79]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[216:217], v[144:145], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[208:209], v[136:137], v[80:95]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[192:193], v[136:137], v[112:127]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[214:215], v[150:151], v[64:79]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[218:219], v[146:147], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[210:211], v[138:139], v[80:95]
-  ; GCN-NEXT:    ds_read_b128 v[208:211], v242
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[204:207], v242 offset:512
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[212:215], v242 offset:1024
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[224:227], v242 offset:1536
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ;;#ASMSTART
-  ; GCN-NEXT:    s_waitcnt vmcnt(8)
-  ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    ds_write_b128 v230, v[152:155]
-  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b128 v230, v[156:159] offset:1024
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[194:195], v[138:139], v[112:127]
-  ; GCN-NEXT:    ;;#ASMSTART
-  ; GCN-NEXT:    s_waitcnt vmcnt(8)
-  ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    ds_read_b128 v[152:155], v187
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[228:231], v187 offset:512
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[192:195], v187 offset:1024
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[232:235], v187 offset:1536
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[164:165], v[144:145], v[64:79]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[200:201], v[136:137], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[208:209], v[132:133], v[112:127]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[166:167], v[146:147], v[64:79]
-  ; GCN-NEXT:    ds_read_b128 v[164:167], v242
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[156:159], v242 offset:512
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[202:203], v[138:139], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[210:211], v[134:135], v[112:127]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[220:221], v[136:137], v[64:79]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[204:205], v[132:133], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[152:153], v[140:141], v[112:127]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[212:213], v[132:133], v[80:95]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[222:223], v[138:139], v[64:79]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[206:207], v[134:135], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[154:155], v[142:143], v[112:127]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[214:215], v[134:135], v[80:95]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[224:225], v[132:133], v[64:79]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[228:229], v[140:141], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[164:165], v[128:129], v[112:127]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[192:193], v[140:141], v[80:95]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[226:227], v[134:135], v[64:79]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[230:231], v[142:143], v[96:111]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[112:127], v[166:167], v[130:131], v[112:127]
-  ; GCN-NEXT:    ds_read_b128 v[164:167], v242 offset:1024
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[194:195], v[142:143], v[80:95]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[190:191], v[158:159], v[96:111]
   ; GCN-NEXT:    s_nop 6
-  ; GCN-NEXT:    v_mul_f32_e32 v152, s4, v112
-  ; GCN-NEXT:    v_mul_f32_e32 v153, s4, v113
-  ; GCN-NEXT:    v_max3_f32 v152, v152, s13, v153
-  ; GCN-NEXT:    v_mul_f32_e32 v153, s4, v114
-  ; GCN-NEXT:    v_mul_f32_e32 v154, s4, v115
-  ; GCN-NEXT:    v_max3_f32 v152, v152, v153, v154
-  ; GCN-NEXT:    v_mul_f32_e32 v153, s4, v116
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[232:233], v[140:141], v[64:79]
-  ; GCN-NEXT:    v_mul_f32_e32 v154, s4, v117
-  ; GCN-NEXT:    v_max3_f32 v152, v152, v153, v154
-  ; GCN-NEXT:    v_mul_f32_e32 v153, s4, v118
-  ; GCN-NEXT:    v_mul_f32_e32 v154, s4, v119
-  ; GCN-NEXT:    v_max3_f32 v187, v152, v153, v154
-  ; GCN-NEXT:    ds_read_b128 v[152:155], v242 offset:1536
+  ; GCN-NEXT:    v_mul_f32_e32 v200, s4, v113
+  ; GCN-NEXT:    v_mul_f32_e32 v201, s4, v114
+  ; GCN-NEXT:    v_mul_f32_e32 v144, s4, v125
+  ; GCN-NEXT:    v_mul_f32_e32 v145, s4, v126
+  ; GCN-NEXT:    v_mul_f32_e32 v184, s4, v127
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[202:203], v[162:163], v[80:95]
+  ; GCN-NEXT:    v_mul_f32_e32 v202, s4, v115
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[208:209], v[156:157], v[64:79]
+  ; GCN-NEXT:    v_mul_f32_e32 v208, s4, v112
+  ; GCN-NEXT:    v_max3_f32 v200, v208, s13, v200
+  ; GCN-NEXT:    v_max3_f32 v200, v200, v201, v202
+  ; GCN-NEXT:    v_mul_f32_e32 v201, s4, v116
+  ; GCN-NEXT:    v_mul_f32_e32 v202, s4, v117
+  ; GCN-NEXT:    v_max3_f32 v208, v200, v201, v202
+  ; GCN-NEXT:    v_mul_f32_e32 v209, s4, v118
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[192:193], v[160:161], v[96:111]
+  ; GCN-NEXT:    ds_read_b128 v[200:203], v225 offset:1536
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mul_f32_e32 v192, s4, v120
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[156:157], v[128:129], v[96:111]
-  ; GCN-NEXT:    v_mul_f32_e32 v193, s4, v121
-  ; GCN-NEXT:    v_max3_f32 v187, v187, v192, v193
-  ; GCN-NEXT:    v_mul_f32_e32 v192, s4, v122
-  ; GCN-NEXT:    v_mul_f32_e32 v193, s4, v123
-  ; GCN-NEXT:    v_max3_f32 v187, v187, v192, v193
-  ; GCN-NEXT:    v_mul_f32_e32 v192, s4, v124
-  ; GCN-NEXT:    v_mul_f32_e32 v193, s4, v125
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[234:235], v[142:143], v[64:79]
-  ; GCN-NEXT:    v_max3_f32 v187, v187, v192, v193
-  ; GCN-NEXT:    v_mul_f32_e32 v160, s4, v126
-  ; GCN-NEXT:    v_mul_f32_e32 v161, s4, v127
   ; GCN-NEXT:    ;;#ASMSTART
   ; GCN-NEXT:    s_waitcnt vmcnt(8)
   ; GCN-NEXT:    ;;#ASMEND
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v175, v[236:237]
-  ; GCN-NEXT:    v_max3_f32 v187, v187, v160, v161
+  ; GCN-NEXT:    ds_write_b64 v136, v[218:219]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v173, v[238:239]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[164:165], v[128:129], v[80:95]
+  ; GCN-NEXT:    ds_write_b64 v135, v[220:221]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v174, v[240:241]
+  ; GCN-NEXT:    ds_write_b64 v137, v[222:223]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v176, v[168:169]
+  ; GCN-NEXT:    ds_write_b64 v138, v[216:217]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[212:213], v[164:165], v[80:95]
+  ; GCN-NEXT:    v_mul_f32_e32 v212, s4, v119
+  ; GCN-NEXT:    v_max3_f32 v208, v208, v209, v212
+  ; GCN-NEXT:    v_mul_f32_e32 v209, s4, v120
+  ; GCN-NEXT:    v_mul_f32_e32 v212, s4, v121
+  ; GCN-NEXT:    v_max3_f32 v208, v208, v209, v212
+  ; GCN-NEXT:    v_mul_f32_e32 v209, s4, v122
+  ; GCN-NEXT:    v_mul_f32_e32 v212, s4, v123
+  ; GCN-NEXT:    v_max3_f32 v208, v208, v209, v212
+  ; GCN-NEXT:    v_mul_f32_e32 v209, s4, v124
+  ; GCN-NEXT:    v_max3_f32 v144, v208, v209, v144
+  ; GCN-NEXT:    v_max3_f32 v212, v144, v145, v184
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_load_dwordx2 v[192:193], v243, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx2 v[144:145], v229, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx2 v[162:163], v244, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx2 v[146:147], v230, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx2 v[194:195], v245, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[210:211], v[158:159], v[64:79]
+  ; GCN-NEXT:    buffer_load_dwordx2 v[184:185], v231, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx2 v[196:197], v246, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx2 v[186:187], v232, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    ;;#ASMSTART
   ; GCN-NEXT:    s_waitcnt vmcnt(8)
   ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[158:159], v[130:131], v[96:111]
-  ; GCN-NEXT:    v_perm_b32 v168, v162, v192, s12
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[152:153], v[128:129], v[64:79]
-  ; GCN-NEXT:    s_nop 8
+  ; GCN-NEXT:    v_perm_b32 v208, v146, v144, s12
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[194:195], v[162:163], v[96:111]
+  ; GCN-NEXT:    v_perm_b32 v148, v146, v144, s5
+  ; GCN-NEXT:    v_perm_b32 v176, v147, v145, s12
+  ; GCN-NEXT:    v_perm_b32 v144, v147, v145, s5
+  ; GCN-NEXT:    v_perm_b32 v209, v186, v184, s12
+  ; GCN-NEXT:    v_perm_b32 v149, v186, v184, s5
+  ; GCN-NEXT:    v_perm_b32 v177, v187, v185, s12
+  ; GCN-NEXT:    v_perm_b32 v145, v187, v185, s5
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[172:173], v[160:161], v[64:79]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[168:169], v[164:165], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[174:175], v[162:163], v[64:79]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[170:171], v[166:167], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[214:215], v[166:167], v[80:95]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[180:181], v[164:165], v[64:79]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[140:141], v[128:129], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[182:183], v[166:167], v[64:79]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[196:197], v[128:129], v[80:95]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[96:111], v[142:143], v[130:131], v[96:111]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[200:201], v[128:129], v[64:79]
+  ; GCN-NEXT:    s_nop 9
   ; GCN-NEXT:    v_mul_f32_e32 v128, s4, v96
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v97
-  ; GCN-NEXT:    v_max3_f32 v128, v187, v128, v129
+  ; GCN-NEXT:    v_max3_f32 v128, v212, v128, v129
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v98
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v99
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v99
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v100
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[166:167], v[130:131], v[80:95]
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v101
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[80:95], v[198:199], v[130:131], v[80:95]
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v101
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v102
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v103
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v103
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v104
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v105
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v105
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v106
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v107
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v107
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v108
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v109
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v109
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v110
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v111
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v111
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v80
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v81
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[154:155], v[130:131], v[64:79]
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v81
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[64:79], v[202:203], v[130:131], v[64:79]
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v82
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v83
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v83
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v84
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v85
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v85
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v86
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v87
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v87
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v88
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v89
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v89
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v90
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v91
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v91
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v92
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v93
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v93
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v94
-  ; GCN-NEXT:    v_mul_f32_e32 v132, s4, v95
-  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v132
+  ; GCN-NEXT:    v_mul_f32_e32 v140, s4, v95
+  ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v140
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v64
   ; GCN-NEXT:    v_mul_f32_e32 v130, s4, v65
   ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v130
@@ -478,70 +485,68 @@
   ; GCN-NEXT:    v_mul_f32_e32 v129, s4, v78
   ; GCN-NEXT:    v_mul_f32_e32 v130, s4, v79
   ; GCN-NEXT:    v_max3_f32 v128, v128, v129, v130
-  ; GCN-NEXT:    ds_bpermute_b32 v129, v170, v128
+  ; GCN-NEXT:    ds_bpermute_b32 v129, v132, v128
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    ds_read_b128 v[130:133], v172
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[134:137], v172 offset:576
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_perm_b32 v169, v196, v194, s12
-  ; GCN-NEXT:    v_perm_b32 v148, v162, v192, s5
   ; GCN-NEXT:    v_max_f32_e32 v129, v129, v129
   ; GCN-NEXT:    v_max_f32_e32 v128, v128, v129
-  ; GCN-NEXT:    ds_bpermute_b32 v129, v170, v128
-  ; GCN-NEXT:    v_perm_b32 v149, v196, v194, s5
-  ; GCN-NEXT:    v_perm_b32 v160, v163, v193, s12
-  ; GCN-NEXT:    v_perm_b32 v161, v197, v195, s12
-  ; GCN-NEXT:    v_perm_b32 v162, v163, v193, s5
+  ; GCN-NEXT:    ds_bpermute_b32 v129, v132, v128
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    v_cndmask_b32_e64 v128, v129, v128, s[6:7]
   ; GCN-NEXT:    v_max_f32_e32 v128, v128, v128
-  ; GCN-NEXT:    v_max_f32_e32 v128, v186, v128
-  ; GCN-NEXT:    v_fma_f32 v112, s4, v112, -v128
+  ; GCN-NEXT:    v_max_f32_e32 v146, v228, v128
+  ; GCN-NEXT:    v_fma_f32 v112, s4, v112, -v146
   ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v112
-  ; GCN-NEXT:    v_fma_f32 v129, s4, v113, -v128
-  ; GCN-NEXT:    v_fma_f32 v138, s4, v114, -v128
+  ; GCN-NEXT:    v_fma_f32 v113, s4, v113, -v146
+  ; GCN-NEXT:    v_fma_f32 v140, s4, v114, -v146
+  ; GCN-NEXT:    v_exp_f32_e32 v147, v112
+  ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v113
+  ; GCN-NEXT:    v_fma_f32 v141, s4, v115, -v146
   ; GCN-NEXT:    v_exp_f32_e32 v113, v112
-  ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v129
-  ; GCN-NEXT:    v_fma_f32 v139, s4, v115, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v114, v112
-  ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v138
-  ; GCN-NEXT:    v_exp_f32_e32 v115, v112
-  ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v139
-  ; GCN-NEXT:    v_fma_f32 v140, s4, v116, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v116, v112
-  ; GCN-NEXT:    v_fma_f32 v141, s4, v117, -v128
   ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v140
-  ; GCN-NEXT:    v_fma_f32 v142, s4, v118, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v117, v112
+  ; GCN-NEXT:    v_exp_f32_e32 v150, v112
   ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v141
-  ; GCN-NEXT:    v_fma_f32 v143, s4, v119, -v128
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v129, v113
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v139, v114
-  ; GCN-NEXT:    v_fma_f32 v150, s4, v121, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v118, v112
+  ; GCN-NEXT:    v_exp_f32_e32 v151, v112
+  ; GCN-NEXT:    v_fma_f32 v142, s4, v116, -v146
+  ; GCN-NEXT:    v_fma_f32 v143, s4, v117, -v146
   ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v142
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v121, v115
-  ; GCN-NEXT:    v_fma_f32 v151, s4, v122, -v128
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v122, v116
-  ; GCN-NEXT:    v_exp_f32_e32 v119, v112
+  ; GCN-NEXT:    v_fma_f32 v118, s4, v118, -v146
+  ; GCN-NEXT:    v_exp_f32_e32 v152, v112
   ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v143
-  ; GCN-NEXT:    v_fma_f32 v138, s4, v120, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v120, v112
-  ; GCN-NEXT:    v_sub_f32_e32 v112, v185, v128
+  ; GCN-NEXT:    v_fma_f32 v153, s4, v121, -v146
+  ; GCN-NEXT:    v_exp_f32_e32 v154, v112
+  ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v118
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v118, v150
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v121, v151
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v140, v147
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v141, v113
+  ; GCN-NEXT:    v_fma_f32 v119, s4, v119, -v146
+  ; GCN-NEXT:    ds_read_b128 v[114:117], v134
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[128:131], v134 offset:576
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_fma_f32 v120, s4, v120, -v146
+  ; GCN-NEXT:    v_exp_f32_e32 v156, v112
+  ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v119
+  ; GCN-NEXT:    v_fma_f32 v157, s4, v123, -v146
+  ; GCN-NEXT:    v_pack_b32_f16 v123, v118, v121
+  ; GCN-NEXT:    v_mul_f32_e32 v159, 0x3fb8aa3b, v120
+  ; GCN-NEXT:    ds_read_b128 v[118:121], v134 offset:1152
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_exp_f32_e32 v158, v112
+  ; GCN-NEXT:    v_sub_f32_e32 v112, v227, v146
+  ; GCN-NEXT:    v_fma_f32 v155, s4, v122, -v146
   ; GCN-NEXT:    v_mul_f32_e32 v112, 0x3fb8aa3b, v112
+  ; GCN-NEXT:    v_pack_b32_f16 v122, v140, v141
+  ; GCN-NEXT:    ds_read_b128 v[140:143], v134 offset:1728
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    v_exp_f32_e32 v112, v112
-  ; GCN-NEXT:    v_pack_b32_f16 v147, v121, v122
-  ; GCN-NEXT:    v_pack_b32_f16 v146, v129, v139
-  ; GCN-NEXT:    v_mul_f32_e32 v121, 0x3fb8aa3b, v138
-  ; GCN-NEXT:    ds_read_b128 v[138:141], v172 offset:1152
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[142:145], v172 offset:1728
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_fma_f32 v126, s4, v126, -v146
+  ; GCN-NEXT:    v_fma_f32 v97, s4, v97, -v146
+  ; GCN-NEXT:    v_fma_f32 v96, s4, v96, -v146
   ; GCN-NEXT:    v_pk_mul_f32 v[32:33], v[32:33], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[34:35], v[34:35], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[36:37], v[36:37], v[112:113] op_sel_hi:[1,0]
@@ -552,254 +557,249 @@
   ; GCN-NEXT:    v_pk_mul_f32 v[46:47], v[46:47], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[16:17], v[16:17], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[18:19], v[18:19], v[112:113] op_sel_hi:[1,0]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[130:131], v[146:147], v[32:47]
-  ; GCN-NEXT:    v_mul_f32_e64 v20, v20, v112
-  ; GCN-NEXT:    v_mul_f32_e64 v21, v21, v112
-  ; GCN-NEXT:    v_mul_f32_e64 v22, v22, v112
-  ; GCN-NEXT:    v_mul_f32_e64 v23, v23, v112
-  ; GCN-NEXT:    v_mul_f32_e64 v24, v24, v112
-  ; GCN-NEXT:    v_mul_f32_e64 v25, v25, v112
+  ; GCN-NEXT:    v_pk_mul_f32 v[20:21], v[20:21], v[112:113] op_sel_hi:[1,0]
+  ; GCN-NEXT:    v_pk_mul_f32 v[22:23], v[22:23], v[112:113] op_sel_hi:[1,0]
+  ; GCN-NEXT:    v_pk_mul_f32 v[24:25], v[24:25], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[26:27], v[26:27], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[28:29], v[28:29], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[30:31], v[30:31], v[112:113] op_sel_hi:[1,0]
-  ; GCN-NEXT:    v_fma_f32 v152, s4, v123, -v128
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v129, v117
-  ; GCN-NEXT:    v_fma_f32 v130, s4, v124, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v121, v121
-  ; GCN-NEXT:    v_mul_f32_e32 v122, 0x3fb8aa3b, v150
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[134:135], v[146:147], v[16:31]
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v124, v118
-  ; GCN-NEXT:    v_mul_f32_e64 v0, v0, v112
-  ; GCN-NEXT:    v_mul_f32_e64 v1, v1, v112
-  ; GCN-NEXT:    v_mul_f32_e64 v2, v2, v112
-  ; GCN-NEXT:    v_mul_f32_e64 v3, v3, v112
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[114:115], v[122:123], v[32:47]
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v114, v152
+  ; GCN-NEXT:    v_fma_f32 v115, s4, v124, -v146
+  ; GCN-NEXT:    v_exp_f32_e32 v159, v159
+  ; GCN-NEXT:    v_mul_f32_e32 v124, 0x3fb8aa3b, v153
+  ; GCN-NEXT:    v_pk_mul_f32 v[0:1], v[0:1], v[112:113] op_sel_hi:[1,0]
+  ; GCN-NEXT:    v_pk_mul_f32 v[2:3], v[2:3], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[4:5], v[4:5], v[112:113] op_sel_hi:[1,0]
-  ; GCN-NEXT:    v_pk_mul_f32 v[6:7], v[6:7], v[112:113] op_sel_hi:[1,0]
-  ; GCN-NEXT:    v_pk_mul_f32 v[8:9], v[8:9], v[112:113] op_sel_hi:[1,0]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[128:129], v[122:123], v[16:31]
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v128, v154
+  ; GCN-NEXT:    v_mul_f32_e64 v6, v6, v112
+  ; GCN-NEXT:    v_mul_f32_e64 v7, v7, v112
+  ; GCN-NEXT:    v_mul_f32_e64 v8, v8, v112
+  ; GCN-NEXT:    v_mul_f32_e64 v9, v9, v112
   ; GCN-NEXT:    v_pk_mul_f32 v[10:11], v[10:11], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[12:13], v[12:13], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[14:15], v[14:15], v[112:113] op_sel_hi:[1,0]
-  ; GCN-NEXT:    v_mul_f32_e32 v123, 0x3fb8aa3b, v151
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v131, v119
-  ; GCN-NEXT:    v_pk_mul_f32 v[48:49], v[48:49], v[112:113] op_sel_hi:[1,0]
-  ; GCN-NEXT:    v_pk_mul_f32 v[50:51], v[50:51], v[112:113] op_sel_hi:[1,0]
-  ; GCN-NEXT:    v_pk_mul_f32 v[52:53], v[52:53], v[112:113] op_sel_hi:[1,0]
+  ; GCN-NEXT:    v_exp_f32_e32 v153, v124
+  ; GCN-NEXT:    v_mul_f32_e32 v124, 0x3fb8aa3b, v155
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[118:119], v[122:123], v[0:15]
+  ; GCN-NEXT:    v_mul_f32_e64 v48, v48, v112
+  ; GCN-NEXT:    v_mul_f32_e64 v49, v49, v112
+  ; GCN-NEXT:    v_mul_f32_e64 v50, v50, v112
+  ; GCN-NEXT:    v_mul_f32_e64 v51, v51, v112
+  ; GCN-NEXT:    v_mul_f32_e64 v52, v52, v112
+  ; GCN-NEXT:    v_mul_f32_e64 v53, v53, v112
   ; GCN-NEXT:    v_pk_mul_f32 v[54:55], v[54:55], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[56:57], v[56:57], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[58:59], v[58:59], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[60:61], v[60:61], v[112:113] op_sel_hi:[1,0]
   ; GCN-NEXT:    v_pk_mul_f32 v[62:63], v[62:63], v[112:113] op_sel_hi:[1,0]
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v135, v120
-  ; GCN-NEXT:    v_exp_f32_e32 v122, v122
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[138:139], v[146:147], v[0:15]
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v119, v156
+  ; GCN-NEXT:    v_exp_f32_e32 v155, v124
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[140:141], v[122:123], v[48:63]
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v122, v158
+  ; GCN-NEXT:    v_pack_b32_f16 v118, v114, v128
+  ; GCN-NEXT:    v_mul_f32_e32 v114, 0x3fb8aa3b, v157
+  ; GCN-NEXT:    v_exp_f32_e32 v157, v114
+  ; GCN-NEXT:    v_fma_f32 v129, s4, v125, -v146
+  ; GCN-NEXT:    v_pack_b32_f16 v119, v119, v122
+  ; GCN-NEXT:    v_mul_f32_e32 v128, 0x3fb8aa3b, v115
+  ; GCN-NEXT:    v_fma_f32 v127, s4, v127, -v146
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[116:117], v[118:119], v[32:47]
+  ; GCN-NEXT:    v_exp_f32_e32 v160, v128
+  ; GCN-NEXT:    v_mul_f32_e32 v128, 0x3fb8aa3b, v129
+  ; GCN-NEXT:    v_mul_f32_e32 v129, 0x3fb8aa3b, v126
+  ; GCN-NEXT:    v_mul_f32_e32 v127, 0x3fb8aa3b, v127
+  ; GCN-NEXT:    ds_read_b128 v[114:117], v133
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[122:125], v133 offset:576
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v140, v159
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[130:131], v[118:119], v[16:31]
+  ; GCN-NEXT:    v_mul_f32_e32 v130, 0x3fb8aa3b, v97
+  ; GCN-NEXT:    v_fma_f32 v97, s4, v98, -v146
+  ; GCN-NEXT:    v_exp_f32_e32 v161, v128
+  ; GCN-NEXT:    v_mul_f32_e32 v128, 0x3fb8aa3b, v96
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v96, v155
+  ; GCN-NEXT:    v_fma_f32 v98, s4, v99, -v146
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v126, v153
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[120:121], v[118:119], v[0:15]
+  ; GCN-NEXT:    v_exp_f32_e32 v162, v129
+  ; GCN-NEXT:    v_mul_f32_e32 v129, 0x3fb8aa3b, v97
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v97, v157
+  ; GCN-NEXT:    v_pack_b32_f16 v126, v140, v126
+  ; GCN-NEXT:    v_fma_f32 v100, s4, v100, -v146
+  ; GCN-NEXT:    v_fma_f32 v101, s4, v101, -v146
+  ; GCN-NEXT:    v_fma_f32 v104, s4, v104, -v146
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[142:143], v[118:119], v[48:63]
+  ; GCN-NEXT:    v_exp_f32_e32 v163, v127
+  ; GCN-NEXT:    v_mul_f32_e32 v142, 0x3fb8aa3b, v98
+  ; GCN-NEXT:    v_pack_b32_f16 v127, v96, v97
+  ; GCN-NEXT:    ds_read_b128 v[96:99], v133 offset:1152
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[118:121], v133 offset:1728
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ;;#ASMSTART
+  ; GCN-NEXT:    s_waitcnt vmcnt(8)
+  ; GCN-NEXT:    ;;#ASMEND
+  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    ds_write_b64 v136, v[208:209]
+  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+  ; GCN-NEXT:    ds_write_b64 v135, v[148:149]
+  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+  ; GCN-NEXT:    ds_write_b64 v137, v[176:177]
+  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+  ; GCN-NEXT:    ds_write_b64 v138, v[144:145]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[114:115], v[126:127], v[32:47]
+  ; GCN-NEXT:    v_exp_f32_e32 v164, v128
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v114, v160
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v115, v161
+  ; GCN-NEXT:    v_mul_f32_e32 v143, 0x3fb8aa3b, v100
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v100, v163
+  ; GCN-NEXT:    v_fma_f32 v105, s4, v105, -v146
+  ; GCN-NEXT:    v_mul_f32_e32 v167, 0x3fb8aa3b, v104
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[122:123], v[126:127], v[16:31]
+  ; GCN-NEXT:    v_exp_f32_e32 v165, v130
+  ; GCN-NEXT:    v_pack_b32_f16 v122, v114, v115
+  ; GCN-NEXT:    v_mul_f32_e32 v168, 0x3fb8aa3b, v105
+  ; GCN-NEXT:    v_fma_f32 v80, s4, v80, -v146
+  ; GCN-NEXT:    v_fma_f32 v81, s4, v81, -v146
+  ; GCN-NEXT:    v_fma_f32 v84, s4, v84, -v146
+  ; GCN-NEXT:    v_fma_f32 v85, s4, v85, -v146
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[96:97], v[126:127], v[0:15]
+  ; GCN-NEXT:    v_exp_f32_e32 v144, v129
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_load_dwordx2 v[128:129], v233, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx2 v[130:131], v234, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx2 v[140:141], v235, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v96, v162
+  ; GCN-NEXT:    v_fma_f32 v97, s4, v102, -v146
+  ; GCN-NEXT:    v_mul_f32_e32 v97, 0x3fb8aa3b, v97
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[118:119], v[126:127], v[48:63]
+  ; GCN-NEXT:    buffer_load_dwordx2 v[118:119], v236, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    s_waitcnt vmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_exp_f32_e32 v145, v142
+  ; GCN-NEXT:    ;;#ASMSTART
+  ; GCN-NEXT:    s_waitcnt vmcnt(8)
+  ; GCN-NEXT:    ;;#ASMEND
+  ; GCN-NEXT:    v_fma_f32 v126, s4, v103, -v146
+  ; GCN-NEXT:    v_pack_b32_f16 v123, v96, v100
+  ; GCN-NEXT:    v_mul_f32_e32 v96, 0x3fb8aa3b, v101
+  ; GCN-NEXT:    ds_read_b128 v[100:103], v134
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[116:117], v[122:123], v[32:47]
+  ; GCN-NEXT:    v_exp_f32_e32 v148, v143
+  ; GCN-NEXT:    ds_read_b128 v[114:117], v134 offset:576
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v127, v164
+  ; GCN-NEXT:    v_mul_f32_e32 v149, 0x3fb8aa3b, v126
+  ; GCN-NEXT:    v_fma_f32 v88, s4, v88, -v146
+  ; GCN-NEXT:    v_fma_f32 v89, s4, v89, -v146
+  ; GCN-NEXT:    v_fma_f32 v64, s4, v64, -v146
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[124:125], v[122:123], v[16:31]
+  ; GCN-NEXT:    v_exp_f32_e32 v166, v96
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v96, v144
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v124, v165
+  ; GCN-NEXT:    v_fma_f32 v65, s4, v65, -v146
+  ; GCN-NEXT:    v_fma_f32 v68, s4, v68, -v146
+  ; GCN-NEXT:    v_fma_f32 v72, s4, v72, -v146
+  ; GCN-NEXT:    v_pack_b32_f16 v124, v127, v124
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[98:99], v[122:123], v[0:15]
+  ; GCN-NEXT:    v_exp_f32_e32 v169, v97
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v97, v145
+  ; GCN-NEXT:    v_fma_f32 v98, s4, v106, -v146
+  ; GCN-NEXT:    v_mul_f32_e32 v170, 0x3fb8aa3b, v98
+  ; GCN-NEXT:    v_fma_f32 v98, s4, v107, -v146
+  ; GCN-NEXT:    v_pack_b32_f16 v125, v96, v97
+  ; GCN-NEXT:    v_fma_f32 v69, s4, v69, -v146
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[120:121], v[122:123], v[48:63]
+  ; GCN-NEXT:    v_mul_f32_e32 v123, 0x3fb8aa3b, v98
+  ; GCN-NEXT:    ds_read_b128 v[96:99], v134 offset:1152
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_exp_f32_e32 v122, v149
+  ; GCN-NEXT:    ds_read_b128 v[104:107], v134 offset:1728
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    v_mul_f32_e32 v149, 0x3fb8aa3b, v89
+  ; GCN-NEXT:    v_fma_f32 v73, s4, v73, -v146
+  ; GCN-NEXT:    v_perm_b32 v126, v130, v128, s12
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[100:101], v[124:125], v[32:47]
+  ; GCN-NEXT:    v_fma_f32 v101, s4, v108, -v146
+  ; GCN-NEXT:    v_perm_b32 v142, v130, v128, s5
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v100, v148
+  ; GCN-NEXT:    v_mul_f32_e32 v130, 0x3fb8aa3b, v101
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v101, v166
+  ; GCN-NEXT:    v_exp_f32_e32 v128, v167
+  ; GCN-NEXT:    v_perm_b32 v127, v118, v140, s12
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[114:115], v[124:125], v[16:31]
+  ; GCN-NEXT:    v_perm_b32 v143, v118, v140, s5
+  ; GCN-NEXT:    v_perm_b32 v120, v131, v129, s12
+  ; GCN-NEXT:    v_perm_b32 v118, v131, v129, s5
+  ; GCN-NEXT:    v_exp_f32_e32 v129, v168
+  ; GCN-NEXT:    v_pack_b32_f16 v114, v100, v101
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v100, v122
+  ; GCN-NEXT:    v_fma_f32 v108, s4, v109, -v146
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[96:97], v[124:125], v[0:15]
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v96, v169
+  ; GCN-NEXT:    v_exp_f32_e32 v140, v170
+  ; GCN-NEXT:    v_fma_f32 v101, s4, v111, -v146
+  ; GCN-NEXT:    v_mul_f32_e32 v131, 0x3fb8aa3b, v108
+  ; GCN-NEXT:    v_pack_b32_f16 v115, v96, v100
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v96, v128
+  ; GCN-NEXT:    v_fma_f32 v97, s4, v110, -v146
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[104:105], v[124:125], v[48:63]
   ; GCN-NEXT:    v_exp_f32_e32 v123, v123
-  ; GCN-NEXT:    v_fma_f32 v134, s4, v126, -v128
-  ; GCN-NEXT:    v_pack_b32_f16 v126, v129, v124
-  ; GCN-NEXT:    v_mul_f32_e32 v124, 0x3fb8aa3b, v152
-  ; GCN-NEXT:    v_fma_f32 v129, s4, v127, -v128
-  ; GCN-NEXT:    v_pack_b32_f16 v127, v131, v135
-  ; GCN-NEXT:    v_mul_f32_e32 v135, 0x3fb8aa3b, v130
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[142:143], v[146:147], v[48:63]
-  ; GCN-NEXT:    v_exp_f32_e32 v124, v124
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v138, v121
-  ; GCN-NEXT:    v_fma_f32 v139, s4, v96, -v128
-  ; GCN-NEXT:    v_fma_f32 v125, s4, v125, -v128
-  ; GCN-NEXT:    v_mul_f32_e32 v125, 0x3fb8aa3b, v125
-  ; GCN-NEXT:    v_mul_f32_e32 v134, 0x3fb8aa3b, v134
-  ; GCN-NEXT:    v_perm_b32 v163, v197, v195, s5
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[132:133], v[126:127], v[32:47]
-  ; GCN-NEXT:    v_exp_f32_e32 v96, v135
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v135, v122
-  ; GCN-NEXT:    ds_read_b128 v[130:133], v171
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[150:153], v171 offset:576
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_fma_f32 v154, s4, v103, -v128
-  ; GCN-NEXT:    v_pack_b32_f16 v142, v138, v135
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v135, v123
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[136:137], v[126:127], v[16:31]
-  ; GCN-NEXT:    v_fma_f32 v136, s4, v97, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v97, v125
-  ; GCN-NEXT:    v_mul_f32_e32 v146, 0x3fb8aa3b, v136
-  ; GCN-NEXT:    v_fma_f32 v136, s4, v98, -v128
-  ; GCN-NEXT:    v_mul_f32_e32 v147, 0x3fb8aa3b, v136
-  ; GCN-NEXT:    v_mul_f32_e32 v125, 0x3fb8aa3b, v129
-  ; GCN-NEXT:    v_mul_f32_e32 v129, 0x3fb8aa3b, v139
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[140:141], v[126:127], v[0:15]
-  ; GCN-NEXT:    v_exp_f32_e32 v98, v134
-  ; GCN-NEXT:    v_fma_f32 v105, s4, v105, -v128
-  ; GCN-NEXT:    v_fma_f32 v104, s4, v104, -v128
-  ; GCN-NEXT:    v_mul_f32_e32 v159, 0x3fb8aa3b, v104
-  ; GCN-NEXT:    v_fma_f32 v108, s4, v108, -v128
-  ; GCN-NEXT:    v_fma_f32 v80, s4, v80, -v128
-  ; GCN-NEXT:    v_fma_f32 v109, s4, v109, -v128
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[144:145], v[126:127], v[48:63]
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v126, v124
-  ; GCN-NEXT:    v_fma_f32 v127, s4, v99, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v99, v125
-  ; GCN-NEXT:    v_mul_f32_e32 v125, 0x3fb8aa3b, v127
-  ; GCN-NEXT:    v_pack_b32_f16 v143, v135, v126
-  ; GCN-NEXT:    ds_read_b128 v[134:137], v171 offset:1152
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[138:141], v171 offset:1728
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ;;#ASMSTART
-  ; GCN-NEXT:    s_waitcnt vmcnt(8)
-  ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v175, v[168:169]
-  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v173, v[148:149]
-  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v174, v[160:161]
-  ; GCN-NEXT:    buffer_wbl2 sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v176, v[162:163]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[130:131], v[142:143], v[32:47]
-  ; GCN-NEXT:    v_fma_f32 v127, s4, v100, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v100, v129
-  ; GCN-NEXT:    v_fma_f32 v130, s4, v101, -v128
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v126, v96
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v129, v97
-  ; GCN-NEXT:    v_fma_f32 v81, s4, v81, -v128
-  ; GCN-NEXT:    v_fma_f32 v84, s4, v84, -v128
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[150:151], v[142:143], v[16:31]
-  ; GCN-NEXT:    v_exp_f32_e32 v101, v146
-  ; GCN-NEXT:    v_pack_b32_f16 v126, v126, v129
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v129, v98
-  ; GCN-NEXT:    v_fma_f32 v85, s4, v85, -v128
-  ; GCN-NEXT:    v_fma_f32 v88, s4, v88, -v128
-  ; GCN-NEXT:    v_fma_f32 v89, s4, v89, -v128
-  ; GCN-NEXT:    v_fma_f32 v64, s4, v64, -v128
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[134:135], v[142:143], v[0:15]
-  ; GCN-NEXT:    v_fma_f32 v134, s4, v102, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v102, v147
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_load_dwordx2 v[146:147], v182, s[0:3], 0 offen sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx2 v[148:149], v183, s[0:3], 0 offen sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx2 v[150:151], v184, s[0:3], 0 offen sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mul_f32_e32 v135, 0x3fb8aa3b, v127
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v127, v99
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[138:139], v[142:143], v[48:63]
-  ; GCN-NEXT:    buffer_load_dwordx2 v[138:139], v181, s[0:3], 0 offen sc0 sc1
-  ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_exp_f32_e32 v103, v125
-  ; GCN-NEXT:    v_pack_b32_f16 v127, v129, v127
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v129, v100
-  ; GCN-NEXT:    ;;#ASMSTART
-  ; GCN-NEXT:    s_waitcnt vmcnt(8)
-  ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    v_mul_f32_e32 v125, 0x3fb8aa3b, v130
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v104, v102
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[132:133], v[126:127], v[32:47]
-  ; GCN-NEXT:    v_exp_f32_e32 v158, v135
-  ; GCN-NEXT:    ds_read_b128 v[130:133], v172
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mul_f32_e32 v134, 0x3fb8aa3b, v134
-  ; GCN-NEXT:    ds_read_b128 v[142:145], v172 offset:576
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mul_f32_e32 v135, 0x3fb8aa3b, v154
-  ; GCN-NEXT:    v_fma_f32 v65, s4, v65, -v128
-  ; GCN-NEXT:    v_fma_f32 v68, s4, v68, -v128
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[152:153], v[126:127], v[16:31]
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v152, v101
-  ; GCN-NEXT:    v_exp_f32_e32 v125, v125
-  ; GCN-NEXT:    v_fma_f32 v72, s4, v72, -v128
-  ; GCN-NEXT:    v_fma_f32 v69, s4, v69, -v128
-  ; GCN-NEXT:    v_pack_b32_f16 v152, v129, v152
-  ; GCN-NEXT:    v_mul_f32_e32 v129, 0x3fb8aa3b, v105
-  ; GCN-NEXT:    v_fma_f32 v105, s4, v106, -v128
-  ; GCN-NEXT:    v_mul_f32_e32 v161, 0x3fb8aa3b, v105
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v105, v103
-  ; GCN-NEXT:    v_fma_f32 v106, s4, v107, -v128
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[136:137], v[126:127], v[0:15]
-  ; GCN-NEXT:    v_exp_f32_e32 v160, v134
-  ; GCN-NEXT:    v_pack_b32_f16 v153, v104, v105
-  ; GCN-NEXT:    v_fma_f32 v73, s4, v73, -v128
-  ; GCN-NEXT:    v_perm_b32 v154, v148, v146, s12
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[140:141], v[126:127], v[48:63]
-  ; GCN-NEXT:    v_mul_f32_e32 v141, 0x3fb8aa3b, v106
-  ; GCN-NEXT:    ds_read_b128 v[104:107], v172 offset:1152
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_perm_b32 v156, v148, v146, s5
-  ; GCN-NEXT:    v_exp_f32_e32 v146, v135
-  ; GCN-NEXT:    ds_read_b128 v[134:137], v172 offset:1728
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_perm_b32 v155, v138, v150, s12
-  ; GCN-NEXT:    v_perm_b32 v157, v138, v150, s5
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[130:131], v[152:153], v[32:47]
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v130, v158
-  ; GCN-NEXT:    v_mul_f32_e32 v150, 0x3fb8aa3b, v108
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v108, v125
-  ; GCN-NEXT:    v_exp_f32_e32 v148, v159
-  ; GCN-NEXT:    v_perm_b32 v126, v149, v147, s12
-  ; GCN-NEXT:    v_perm_b32 v138, v149, v147, s5
-  ; GCN-NEXT:    v_pack_b32_f16 v140, v130, v108
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[142:143], v[152:153], v[16:31]
-  ; GCN-NEXT:    v_exp_f32_e32 v129, v129
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v108, v146
-  ; GCN-NEXT:    v_mul_f32_e32 v142, 0x3fb8aa3b, v109
-  ; GCN-NEXT:    v_fma_f32 v109, s4, v111, -v128
-  ; GCN-NEXT:    v_perm_b32 v127, v139, v151, s12
-  ; GCN-NEXT:    v_perm_b32 v139, v139, v151, s5
-  ; GCN-NEXT:    v_mul_f32_e32 v159, 0x3fb8aa3b, v89
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[104:105], v[152:153], v[0:15]
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v104, v160
-  ; GCN-NEXT:    v_exp_f32_e32 v143, v161
-  ; GCN-NEXT:    v_fma_f32 v105, s4, v110, -v128
-  ; GCN-NEXT:    v_mul_f32_e32 v105, 0x3fb8aa3b, v105
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[134:135], v[152:153], v[48:63]
-  ; GCN-NEXT:    v_exp_f32_e32 v147, v141
-  ; GCN-NEXT:    v_pack_b32_f16 v141, v104, v108
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v104, v148
-  ; GCN-NEXT:    v_mul_f32_e32 v135, 0x3fb8aa3b, v109
-  ; GCN-NEXT:    ds_read_b128 v[108:111], v171
-  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[132:133], v[140:141], v[32:47]
-  ; GCN-NEXT:    v_exp_f32_e32 v149, v150
-  ; GCN-NEXT:    v_mul_f32_e32 v150, 0x3fb8aa3b, v80
+  ; GCN-NEXT:    v_mul_f32_e32 v125, 0x3fb8aa3b, v80
   ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v129
-  ; GCN-NEXT:    ds_read_b128 v[130:133], v171 offset:576
+  ; GCN-NEXT:    v_mul_f32_e32 v105, 0x3fb8aa3b, v101
+  ; GCN-NEXT:    v_mul_f32_e32 v97, 0x3fb8aa3b, v97
+  ; GCN-NEXT:    v_perm_b32 v121, v119, v141, s12
+  ; GCN-NEXT:    v_pack_b32_f16 v104, v96, v80
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[102:103], v[114:115], v[32:47]
+  ; GCN-NEXT:    v_exp_f32_e32 v124, v130
+  ; GCN-NEXT:    ds_read_b128 v[100:103], v133
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_pack_b32_f16 v134, v104, v80
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[144:145], v[140:141], v[16:31]
-  ; GCN-NEXT:    v_mul_f32_e32 v144, 0x3fb8aa3b, v81
-  ; GCN-NEXT:    v_fma_f32 v81, s4, v82, -v128
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v143
-  ; GCN-NEXT:    v_mul_f32_e32 v151, 0x3fb8aa3b, v81
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v81, v147
-  ; GCN-NEXT:    v_fma_f32 v82, s4, v83, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v142, v142
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[106:107], v[140:141], v[0:15]
-  ; GCN-NEXT:    v_exp_f32_e32 v145, v105
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[136:137], v[140:141], v[48:63]
-  ; GCN-NEXT:    v_exp_f32_e32 v152, v135
-  ; GCN-NEXT:    v_mul_f32_e32 v140, 0x3fb8aa3b, v82
-  ; GCN-NEXT:    v_pack_b32_f16 v135, v80, v81
-  ; GCN-NEXT:    ds_read_b128 v[80:83], v171 offset:1152
+  ; GCN-NEXT:    ds_read_b128 v[108:111], v133 offset:576
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[104:107], v171 offset:1728
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v140
+  ; GCN-NEXT:    v_perm_b32 v119, v119, v141, s5
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[116:117], v[114:115], v[16:31]
+  ; GCN-NEXT:    v_mul_f32_e32 v116, 0x3fb8aa3b, v81
+  ; GCN-NEXT:    v_fma_f32 v81, s4, v82, -v146
+  ; GCN-NEXT:    v_mul_f32_e32 v117, 0x3fb8aa3b, v81
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v81, v123
+  ; GCN-NEXT:    v_fma_f32 v82, s4, v83, -v146
+  ; GCN-NEXT:    v_exp_f32_e32 v130, v131
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[98:99], v[114:115], v[0:15]
+  ; GCN-NEXT:    v_exp_f32_e32 v131, v97
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[106:107], v[114:115], v[48:63]
+  ; GCN-NEXT:    v_exp_f32_e32 v141, v105
+  ; GCN-NEXT:    v_mul_f32_e32 v107, 0x3fb8aa3b, v82
+  ; GCN-NEXT:    v_pack_b32_f16 v105, v80, v81
+  ; GCN-NEXT:    ds_read_b128 v[80:83], v133 offset:1152
+  ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+  ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    ds_read_b128 v[96:99], v133 offset:1728
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    ;;#ASMSTART
@@ -807,144 +807,144 @@
   ; GCN-NEXT:    ;;#ASMEND
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v175, v[154:155]
+  ; GCN-NEXT:    ds_write_b64 v136, v[126:127]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v173, v[156:157]
+  ; GCN-NEXT:    ds_write_b64 v135, v[142:143]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v174, v[126:127]
+  ; GCN-NEXT:    ds_write_b64 v137, v[120:121]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v176, v[138:139]
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[108:109], v[134:135], v[32:47]
-  ; GCN-NEXT:    v_exp_f32_e32 v150, v150
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v108, v149
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v109, v142
-  ; GCN-NEXT:    v_mul_f32_e32 v141, 0x3fb8aa3b, v84
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v84, v152
-  ; GCN-NEXT:    v_mul_f32_e32 v157, 0x3fb8aa3b, v88
-  ; GCN-NEXT:    v_pack_b32_f16 v126, v108, v109
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[130:131], v[134:135], v[16:31]
+  ; GCN-NEXT:    ds_write_b64 v138, v[118:119]
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[100:101], v[104:105], v[32:47]
+  ; GCN-NEXT:    v_exp_f32_e32 v125, v125
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v100, v124
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v101, v130
+  ; GCN-NEXT:    v_mul_f32_e32 v118, 0x3fb8aa3b, v84
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v84, v141
+  ; GCN-NEXT:    v_mul_f32_e32 v143, 0x3fb8aa3b, v88
+  ; GCN-NEXT:    v_pack_b32_f16 v106, v100, v101
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[108:109], v[104:105], v[16:31]
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    buffer_load_dwordx2 v[130:131], v178, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx2 v[108:109], v237, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    buffer_load_dwordx2 v[136:137], v179, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    buffer_load_dwordx2 v[114:115], v238, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_exp_f32_e32 v144, v144
-  ; GCN-NEXT:    buffer_load_dwordx2 v[138:139], v180, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    v_exp_f32_e32 v126, v116
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[80:81], v[104:105], v[0:15]
+  ; GCN-NEXT:    v_exp_f32_e32 v120, v117
+  ; GCN-NEXT:    buffer_load_dwordx2 v[116:117], v239, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[80:81], v[134:135], v[0:15]
-  ; GCN-NEXT:    v_exp_f32_e32 v151, v151
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v145
-  ; GCN-NEXT:    v_fma_f32 v81, s4, v86, -v128
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v131
+  ; GCN-NEXT:    v_fma_f32 v81, s4, v86, -v146
   ; GCN-NEXT:    v_mul_f32_e32 v81, 0x3fb8aa3b, v81
-  ; GCN-NEXT:    v_pack_b32_f16 v127, v80, v84
-  ; GCN-NEXT:    v_mul_f32_e32 v80, 0x3fb8aa3b, v85
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[104:105], v[134:135], v[48:63]
-  ; GCN-NEXT:    buffer_load_dwordx2 v[104:105], v177, s[0:3], 0 offen sc0 sc1
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[96:97], v[104:105], v[48:63]
+  ; GCN-NEXT:    buffer_load_dwordx2 v[96:97], v139, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_exp_f32_e32 v153, v140
+  ; GCN-NEXT:    v_exp_f32_e32 v121, v107
   ; GCN-NEXT:    ;;#ASMSTART
   ; GCN-NEXT:    s_waitcnt vmcnt(8)
   ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    v_fma_f32 v134, s4, v87, -v128
-  ; GCN-NEXT:    ds_read_b128 v[84:87], v172
+  ; GCN-NEXT:    v_fma_f32 v104, s4, v87, -v146
+  ; GCN-NEXT:    v_pack_b32_f16 v107, v80, v84
+  ; GCN-NEXT:    v_mul_f32_e32 v80, 0x3fb8aa3b, v85
+  ; GCN-NEXT:    ds_read_b128 v[84:87], v134
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v135, v150
-  ; GCN-NEXT:    v_mul_f32_e32 v155, 0x3fb8aa3b, v134
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[110:111], v[126:127], v[32:47]
-  ; GCN-NEXT:    v_exp_f32_e32 v154, v141
-  ; GCN-NEXT:    ds_read_b128 v[108:111], v172 offset:576
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[102:103], v[106:107], v[32:47]
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v105, v125
+  ; GCN-NEXT:    v_exp_f32_e32 v127, v118
+  ; GCN-NEXT:    v_mul_f32_e32 v139, 0x3fb8aa3b, v104
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v104, v126
+  ; GCN-NEXT:    ds_read_b128 v[100:103], v134 offset:576
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    ; implicit-def: $sgpr0
-  ; GCN-NEXT:    v_perm_b32 v134, v136, v130, s12
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[132:133], v[126:127], v[16:31]
-  ; GCN-NEXT:    v_exp_f32_e32 v156, v80
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v151
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v132, v144
-  ; GCN-NEXT:    v_perm_b32 v140, v136, v130, s5
-  ; GCN-NEXT:    v_pack_b32_f16 v132, v135, v132
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[82:83], v[126:127], v[0:15]
-  ; GCN-NEXT:    v_exp_f32_e32 v161, v81
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v81, v153
-  ; GCN-NEXT:    v_fma_f32 v82, s4, v90, -v128
-  ; GCN-NEXT:    v_mul_f32_e32 v162, 0x3fb8aa3b, v82
-  ; GCN-NEXT:    v_fma_f32 v82, s4, v91, -v128
-  ; GCN-NEXT:    v_pack_b32_f16 v133, v80, v81
-  ; GCN-NEXT:    v_perm_b32 v135, v104, v138, s12
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[106:107], v[126:127], v[48:63]
-  ; GCN-NEXT:    v_mul_f32_e32 v127, 0x3fb8aa3b, v82
-  ; GCN-NEXT:    ds_read_b128 v[80:83], v172 offset:1152
+  ; GCN-NEXT:    v_pack_b32_f16 v104, v105, v104
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[110:111], v[106:107], v[16:31]
+  ; GCN-NEXT:    v_exp_f32_e32 v142, v80
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v120
+  ; GCN-NEXT:    v_perm_b32 v110, v114, v108, s12
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[82:83], v[106:107], v[0:15]
+  ; GCN-NEXT:    v_exp_f32_e32 v167, v81
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v81, v121
+  ; GCN-NEXT:    v_fma_f32 v82, s4, v90, -v146
+  ; GCN-NEXT:    v_mul_f32_e32 v168, 0x3fb8aa3b, v82
+  ; GCN-NEXT:    v_fma_f32 v82, s4, v91, -v146
+  ; GCN-NEXT:    v_pack_b32_f16 v105, v80, v81
+  ; GCN-NEXT:    v_perm_b32 v118, v114, v108, s5
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[98:99], v[106:107], v[48:63]
+  ; GCN-NEXT:    v_mul_f32_e32 v107, 0x3fb8aa3b, v82
+  ; GCN-NEXT:    ds_read_b128 v[80:83], v134 offset:1152
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_exp_f32_e32 v126, v155
-  ; GCN-NEXT:    ds_read_b128 v[88:91], v172 offset:1728
+  ; GCN-NEXT:    v_exp_f32_e32 v106, v139
+  ; GCN-NEXT:    ds_read_b128 v[88:91], v134 offset:1728
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_perm_b32 v141, v104, v138, s5
-  ; GCN-NEXT:    v_perm_b32 v106, v137, v131, s12
-  ; GCN-NEXT:    v_perm_b32 v104, v137, v131, s5
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[84:85], v[132:133], v[32:47]
-  ; GCN-NEXT:    v_fma_f32 v85, s4, v92, -v128
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v84, v154
-  ; GCN-NEXT:    v_mul_f32_e32 v136, 0x3fb8aa3b, v85
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v85, v156
-  ; GCN-NEXT:    v_exp_f32_e32 v130, v157
-  ; GCN-NEXT:    v_fma_f32 v92, s4, v93, -v128
-  ; GCN-NEXT:    v_mul_f32_e32 v137, 0x3fb8aa3b, v92
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[108:109], v[132:133], v[16:31]
-  ; GCN-NEXT:    v_exp_f32_e32 v131, v159
-  ; GCN-NEXT:    v_pack_b32_f16 v108, v84, v85
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v84, v126
-  ; GCN-NEXT:    v_fma_f32 v85, s4, v95, -v128
-  ; GCN-NEXT:    v_perm_b32 v107, v105, v139, s12
-  ; GCN-NEXT:    v_perm_b32 v105, v105, v139, s5
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[80:81], v[132:133], v[0:15]
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v161
-  ; GCN-NEXT:    v_exp_f32_e32 v138, v162
-  ; GCN-NEXT:    v_fma_f32 v81, s4, v94, -v128
+  ; GCN-NEXT:    v_perm_b32 v98, v115, v109, s12
+  ; GCN-NEXT:    v_perm_b32 v111, v96, v116, s12
+  ; GCN-NEXT:    v_perm_b32 v119, v96, v116, s5
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[84:85], v[104:105], v[32:47]
+  ; GCN-NEXT:    v_fma_f32 v85, s4, v92, -v146
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v84, v127
+  ; GCN-NEXT:    v_mul_f32_e32 v114, 0x3fb8aa3b, v85
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v85, v142
+  ; GCN-NEXT:    v_exp_f32_e32 v108, v143
+  ; GCN-NEXT:    v_perm_b32 v96, v115, v109, s5
+  ; GCN-NEXT:    v_fma_f32 v92, s4, v93, -v146
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[100:101], v[104:105], v[16:31]
+  ; GCN-NEXT:    v_exp_f32_e32 v109, v149
+  ; GCN-NEXT:    v_pack_b32_f16 v100, v84, v85
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v84, v106
+  ; GCN-NEXT:    v_mul_f32_e32 v115, 0x3fb8aa3b, v92
+  ; GCN-NEXT:    v_fma_f32 v85, s4, v95, -v146
+  ; GCN-NEXT:    v_perm_b32 v99, v97, v117, s12
+  ; GCN-NEXT:    v_perm_b32 v97, v97, v117, s5
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[80:81], v[104:105], v[0:15]
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v167
+  ; GCN-NEXT:    v_exp_f32_e32 v116, v168
+  ; GCN-NEXT:    v_fma_f32 v81, s4, v94, -v146
   ; GCN-NEXT:    v_mul_f32_e32 v81, 0x3fb8aa3b, v81
-  ; GCN-NEXT:    v_pack_b32_f16 v109, v80, v84
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v130
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[88:89], v[132:133], v[48:63]
-  ; GCN-NEXT:    v_exp_f32_e32 v127, v127
-  ; GCN-NEXT:    v_mul_f32_e32 v133, 0x3fb8aa3b, v64
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v131
+  ; GCN-NEXT:    v_pack_b32_f16 v101, v80, v84
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v80, v108
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[88:89], v[104:105], v[48:63]
+  ; GCN-NEXT:    v_exp_f32_e32 v104, v107
+  ; GCN-NEXT:    v_mul_f32_e32 v107, 0x3fb8aa3b, v64
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v109
   ; GCN-NEXT:    v_mul_f32_e32 v89, 0x3fb8aa3b, v85
   ; GCN-NEXT:    v_pack_b32_f16 v88, v80, v64
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[86:87], v[108:109], v[32:47]
-  ; GCN-NEXT:    v_exp_f32_e32 v132, v136
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v138
-  ; GCN-NEXT:    ds_read_b128 v[84:87], v171
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[86:87], v[100:101], v[32:47]
+  ; GCN-NEXT:    v_exp_f32_e32 v105, v114
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v116
+  ; GCN-NEXT:    ds_read_b128 v[84:87], v133
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[92:95], v171 offset:576
+  ; GCN-NEXT:    ds_read_b128 v[92:95], v133 offset:576
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[110:111], v[108:109], v[16:31]
-  ; GCN-NEXT:    v_mul_f32_e32 v111, 0x3fb8aa3b, v65
-  ; GCN-NEXT:    v_fma_f32 v65, s4, v66, -v128
-  ; GCN-NEXT:    v_exp_f32_e32 v110, v137
-  ; GCN-NEXT:    v_mul_f32_e32 v137, 0x3fb8aa3b, v65
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v65, v127
-  ; GCN-NEXT:    v_fma_f32 v66, s4, v67, -v128
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[82:83], v[108:109], v[0:15]
-  ; GCN-NEXT:    v_exp_f32_e32 v136, v81
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[90:91], v[108:109], v[48:63]
-  ; GCN-NEXT:    v_exp_f32_e32 v108, v89
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[102:103], v[100:101], v[16:31]
+  ; GCN-NEXT:    v_mul_f32_e32 v103, 0x3fb8aa3b, v65
+  ; GCN-NEXT:    v_fma_f32 v65, s4, v66, -v146
+  ; GCN-NEXT:    v_exp_f32_e32 v102, v115
+  ; GCN-NEXT:    v_mul_f32_e32 v115, 0x3fb8aa3b, v65
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v65, v104
+  ; GCN-NEXT:    v_fma_f32 v66, s4, v67, -v146
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[82:83], v[100:101], v[0:15]
+  ; GCN-NEXT:    v_exp_f32_e32 v114, v81
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[90:91], v[100:101], v[48:63]
+  ; GCN-NEXT:    v_exp_f32_e32 v100, v89
   ; GCN-NEXT:    v_mul_f32_e32 v91, 0x3fb8aa3b, v66
   ; GCN-NEXT:    v_pack_b32_f16 v89, v64, v65
-  ; GCN-NEXT:    ds_read_b128 v[64:67], v171 offset:1152
+  ; GCN-NEXT:    ds_read_b128 v[64:67], v133 offset:1152
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[80:83], v171 offset:1728
+  ; GCN-NEXT:    ds_read_b128 v[80:83], v133 offset:1728
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    ;;#ASMSTART
@@ -952,101 +952,101 @@
   ; GCN-NEXT:    ;;#ASMEND
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v175, v[134:135]
+  ; GCN-NEXT:    ds_write_b64 v136, v[110:111]
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[84:85], v[88:89], v[32:47]
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v84, v132
-  ; GCN-NEXT:    v_exp_f32_e32 v109, v133
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v85, v110
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v84, v105
+  ; GCN-NEXT:    v_exp_f32_e32 v101, v107
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v85, v102
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v173, v[140:141]
+  ; GCN-NEXT:    ds_write_b64 v135, v[118:119]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v174, v[106:107]
+  ; GCN-NEXT:    ds_write_b64 v137, v[98:99]
   ; GCN-NEXT:    buffer_wbl2 sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-  ; GCN-NEXT:    ds_write_b64 v176, v[104:105]
-  ; GCN-NEXT:    v_mul_f32_e32 v104, 0x3fb8aa3b, v68
+  ; GCN-NEXT:    ds_write_b64 v138, v[96:97]
+  ; GCN-NEXT:    v_mul_f32_e32 v96, 0x3fb8aa3b, v68
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[92:93], v[88:89], v[16:31]
-  ; GCN-NEXT:    v_exp_f32_e32 v92, v111
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v68, v108
+  ; GCN-NEXT:    v_exp_f32_e32 v92, v103
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v68, v100
   ; GCN-NEXT:    v_pack_b32_f16 v90, v84, v85
-  ; GCN-NEXT:    v_mul_f32_e32 v105, 0x3fb8aa3b, v69
+  ; GCN-NEXT:    v_mul_f32_e32 v97, 0x3fb8aa3b, v69
   ; GCN-NEXT:    ;;#ASMSTART
   ; GCN-NEXT:    s_waitcnt vmcnt(8)
   ; GCN-NEXT:    ;;#ASMEND
-  ; GCN-NEXT:    v_fma_f32 v69, s4, v71, -v128
+  ; GCN-NEXT:    v_fma_f32 v69, s4, v71, -v146
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[64:65], v[88:89], v[0:15]
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v136
-  ; GCN-NEXT:    v_exp_f32_e32 v93, v137
-  ; GCN-NEXT:    v_fma_f32 v65, s4, v70, -v128
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v114
+  ; GCN-NEXT:    v_exp_f32_e32 v93, v115
+  ; GCN-NEXT:    v_fma_f32 v65, s4, v70, -v146
   ; GCN-NEXT:    v_mul_f32_e32 v65, 0x3fb8aa3b, v65
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[80:81], v[88:89], v[48:63]
   ; GCN-NEXT:    v_exp_f32_e32 v88, v91
   ; GCN-NEXT:    v_pack_b32_f16 v91, v64, v68
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v109
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v101
   ; GCN-NEXT:    v_mul_f32_e32 v81, 0x3fb8aa3b, v69
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    ds_read_b128 v[68:71], v172
+  ; GCN-NEXT:    ds_read_b128 v[68:71], v134
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[86:87], v[90:91], v[32:47]
-  ; GCN-NEXT:    v_exp_f32_e32 v89, v104
-  ; GCN-NEXT:    v_mul_f32_e32 v104, 0x3fb8aa3b, v72
+  ; GCN-NEXT:    v_exp_f32_e32 v89, v96
+  ; GCN-NEXT:    v_mul_f32_e32 v96, 0x3fb8aa3b, v72
   ; GCN-NEXT:    v_cvt_f16_f32_e32 v72, v92
-  ; GCN-NEXT:    ds_read_b128 v[84:87], v172 offset:576
+  ; GCN-NEXT:    ds_read_b128 v[84:87], v134 offset:576
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    v_pack_b32_f16 v80, v64, v72
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[94:95], v[90:91], v[16:31]
-  ; GCN-NEXT:    v_exp_f32_e32 v94, v105
+  ; GCN-NEXT:    v_exp_f32_e32 v94, v97
   ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v93
   ; GCN-NEXT:    v_mul_f32_e32 v95, 0x3fb8aa3b, v73
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[66:67], v[90:91], v[0:15]
-  ; GCN-NEXT:    v_exp_f32_e32 v105, v65
+  ; GCN-NEXT:    v_exp_f32_e32 v97, v65
   ; GCN-NEXT:    v_cvt_f16_f32_e32 v65, v88
-  ; GCN-NEXT:    v_fma_f32 v66, s4, v74, -v128
-  ; GCN-NEXT:    v_mul_f32_e32 v106, 0x3fb8aa3b, v66
-  ; GCN-NEXT:    v_fma_f32 v66, s4, v75, -v128
+  ; GCN-NEXT:    v_fma_f32 v66, s4, v74, -v146
+  ; GCN-NEXT:    v_mul_f32_e32 v98, 0x3fb8aa3b, v66
+  ; GCN-NEXT:    v_fma_f32 v66, s4, v75, -v146
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[82:83], v[90:91], v[48:63]
   ; GCN-NEXT:    v_exp_f32_e32 v90, v81
   ; GCN-NEXT:    v_mul_f32_e32 v91, 0x3fb8aa3b, v66
   ; GCN-NEXT:    v_pack_b32_f16 v81, v64, v65
-  ; GCN-NEXT:    ds_read_b128 v[64:67], v172 offset:1152
+  ; GCN-NEXT:    ds_read_b128 v[64:67], v134 offset:1152
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[72:75], v172 offset:1728
+  ; GCN-NEXT:    ds_read_b128 v[72:75], v134 offset:1728
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[68:69], v[80:81], v[32:47]
-  ; GCN-NEXT:    v_fma_f32 v69, s4, v76, -v128
+  ; GCN-NEXT:    v_fma_f32 v69, s4, v76, -v146
   ; GCN-NEXT:    v_cvt_f16_f32_e32 v68, v89
-  ; GCN-NEXT:    v_mul_f32_e32 v107, 0x3fb8aa3b, v69
+  ; GCN-NEXT:    v_mul_f32_e32 v99, 0x3fb8aa3b, v69
   ; GCN-NEXT:    v_cvt_f16_f32_e32 v69, v94
-  ; GCN-NEXT:    v_exp_f32_e32 v104, v104
-  ; GCN-NEXT:    v_fma_f32 v76, s4, v77, -v128
+  ; GCN-NEXT:    v_exp_f32_e32 v96, v96
+  ; GCN-NEXT:    v_fma_f32 v76, s4, v77, -v146
   ; GCN-NEXT:    v_pack_b32_f16 v82, v68, v69
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[84:85], v[80:81], v[16:31]
   ; GCN-NEXT:    v_exp_f32_e32 v84, v95
   ; GCN-NEXT:    v_cvt_f16_f32_e32 v68, v90
   ; GCN-NEXT:    v_mul_f32_e32 v85, 0x3fb8aa3b, v76
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[64:65], v[80:81], v[0:15]
-  ; GCN-NEXT:    v_exp_f32_e32 v95, v106
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v105
-  ; GCN-NEXT:    v_fma_f32 v65, s4, v78, -v128
+  ; GCN-NEXT:    v_exp_f32_e32 v95, v98
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v64, v97
+  ; GCN-NEXT:    v_fma_f32 v65, s4, v78, -v146
   ; GCN-NEXT:    v_mul_f32_e32 v65, 0x3fb8aa3b, v65
   ; GCN-NEXT:    v_pack_b32_f16 v83, v64, v68
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[48:63], v[72:73], v[80:81], v[48:63]
-  ; GCN-NEXT:    v_fma_f32 v72, s4, v79, -v128
+  ; GCN-NEXT:    v_fma_f32 v72, s4, v79, -v146
   ; GCN-NEXT:    v_exp_f32_e32 v64, v91
-  ; GCN-NEXT:    v_cvt_f16_f32_e32 v73, v104
+  ; GCN-NEXT:    v_cvt_f16_f32_e32 v73, v96
   ; GCN-NEXT:    v_cvt_f16_f32_e32 v81, v84
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[70:71], v[82:83], v[32:47]
-  ; GCN-NEXT:    v_exp_f32_e32 v80, v107
-  ; GCN-NEXT:    ds_read_b128 v[68:71], v171
+  ; GCN-NEXT:    v_exp_f32_e32 v80, v99
+  ; GCN-NEXT:    ds_read_b128 v[68:71], v133
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
-  ; GCN-NEXT:    ds_read_b128 v[76:79], v171 offset:576
+  ; GCN-NEXT:    ds_read_b128 v[76:79], v133 offset:576
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[86:87], v[82:83], v[16:31]
@@ -1065,69 +1065,69 @@
   ; GCN-NEXT:    v_cvt_f16_f32_e32 v48, v64
   ; GCN-NEXT:    v_pack_b32_f16 v51, v51, v50
   ; GCN-NEXT:    v_pack_b32_f16 v50, v54, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, 0, v113
-  ; GCN-NEXT:    v_add_f32_e32 v53, v114, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v115, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v116, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v117, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v118, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v119, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v120, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v121, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v122, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v123, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v124, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v96, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v97, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v98, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v99, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v100, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v101, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v102, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v103, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v158, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v125, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v160, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v146, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v148, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v129, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v143, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v147, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v149, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v142, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v145, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v152, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, 0, v147
+  ; GCN-NEXT:    v_add_f32_e32 v53, v113, v53
   ; GCN-NEXT:    v_add_f32_e32 v53, v150, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v144, v53
   ; GCN-NEXT:    v_add_f32_e32 v53, v151, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v153, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v152, v53
   ; GCN-NEXT:    v_add_f32_e32 v53, v154, v53
   ; GCN-NEXT:    v_add_f32_e32 v53, v156, v53
-  ; GCN-NEXT:    v_pack_b32_f16 v49, v66, v48
-  ; GCN-NEXT:    v_pack_b32_f16 v48, v73, v81
+  ; GCN-NEXT:    v_add_f32_e32 v53, v158, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v159, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v153, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v155, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v157, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v160, v53
   ; GCN-NEXT:    v_add_f32_e32 v53, v161, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v126, v53
-  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[68:69], v[48:49], v[32:47]
+  ; GCN-NEXT:    v_add_f32_e32 v53, v162, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v163, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v164, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v165, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v144, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v145, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v148, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v166, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v169, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v122, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v128, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v129, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v140, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v123, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v124, v53
   ; GCN-NEXT:    v_add_f32_e32 v53, v130, v53
   ; GCN-NEXT:    v_add_f32_e32 v53, v131, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v138, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v141, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v125, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v126, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v120, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v121, v53
   ; GCN-NEXT:    v_add_f32_e32 v53, v127, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v132, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v110, v53
-  ; GCN-NEXT:    v_add_f32_e32 v53, v136, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v142, v53
+  ; GCN-NEXT:    v_pack_b32_f16 v49, v66, v48
+  ; GCN-NEXT:    v_pack_b32_f16 v48, v73, v81
+  ; GCN-NEXT:    v_add_f32_e32 v53, v167, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v106, v53
+  ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[68:69], v[48:49], v[32:47]
   ; GCN-NEXT:    v_add_f32_e32 v53, v108, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v109, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v116, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v104, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v105, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v102, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v114, v53
+  ; GCN-NEXT:    v_add_f32_e32 v53, v100, v53
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[32:47], v[70:71], v[50:51], v[32:47]
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[16:31], v[76:77], v[48:49], v[16:31]
   ; GCN-NEXT:    s_nop 9
-  ; GCN-NEXT:    v_add_f32_e32 v32, v109, v53
+  ; GCN-NEXT:    v_add_f32_e32 v32, v101, v53
   ; GCN-NEXT:    v_add_f32_e32 v32, v92, v32
   ; GCN-NEXT:    v_add_f32_e32 v32, v93, v32
   ; GCN-NEXT:    v_add_f32_e32 v32, v88, v32
   ; GCN-NEXT:    v_add_f32_e32 v32, v89, v32
   ; GCN-NEXT:    v_add_f32_e32 v32, v94, v32
-  ; GCN-NEXT:    v_add_f32_e32 v32, v105, v32
+  ; GCN-NEXT:    v_add_f32_e32 v32, v97, v32
   ; GCN-NEXT:    v_add_f32_e32 v32, v90, v32
-  ; GCN-NEXT:    v_add_f32_e32 v32, v104, v32
+  ; GCN-NEXT:    v_add_f32_e32 v32, v96, v32
   ; GCN-NEXT:    v_add_f32_e32 v32, v84, v32
   ; GCN-NEXT:    v_add_f32_e32 v32, v95, v32
   ; GCN-NEXT:    v_add_f32_e32 v32, v64, v32
@@ -1137,20 +1137,20 @@
   ; GCN-NEXT:    s_nop 10
   ; GCN-NEXT:    v_add_f32_e32 v16, v65, v32
   ; GCN-NEXT:    v_add_f32_e32 v20, v52, v16
-  ; GCN-NEXT:    ds_bpermute_b32 v21, v170, v20
+  ; GCN-NEXT:    ds_bpermute_b32 v21, v132, v20
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-  ; GCN-NEXT:    ds_read_b128 v[16:19], v171 offset:1152
+  ; GCN-NEXT:    ds_read_b128 v[16:19], v133 offset:1152
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    v_mfma_f32_32x32x8_f16 v[0:15], v[16:17], v[48:49], v[0:15]
   ; GCN-NEXT:    v_add_f32_e32 v18, v20, v21
-  ; GCN-NEXT:    ds_bpermute_b32 v19, v170, v18
+  ; GCN-NEXT:    ds_bpermute_b32 v19, v132, v18
   ; GCN-NEXT:    ; implicit-def: $vgpr20
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    s_nop 7
   ; GCN-NEXT:    v_cndmask_b32_e64 v0, v19, v18, s[6:7]
   ; GCN-NEXT:    v_fmac_f32_e32 v0, v20, v112
-  ; GCN-NEXT:    ds_read_b128 v[0:3], v171 offset:1728
+  ; GCN-NEXT:    ds_read_b128 v[0:3], v133 offset:1728
   ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
   ; GCN-NEXT:    ;;#ASMSTART

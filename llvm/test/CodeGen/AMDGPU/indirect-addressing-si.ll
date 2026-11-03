@@ -5344,77 +5344,77 @@ define amdgpu_kernel void @extract_vgpr_offset_multiple_in_block(ptr addrspace(1
 ; GFX9-IDXMODE-NEXT:    s_load_dwordx2 s[2:3], s[4:5], 0x24
 ; GFX9-IDXMODE-NEXT:    v_lshlrev_b32_e32 v1, 2, v0
 ; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX9-IDXMODE-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-IDXMODE-NEXT:    global_load_dword v2, v1, s[0:1] glc
+; GFX9-IDXMODE-NEXT:    global_load_dword v1, v1, s[0:1] glc
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX9-IDXMODE-NEXT:    ;;#ASMSTART
 ; GFX9-IDXMODE-NEXT:    s_mov_b32 s4, 17
 ; GFX9-IDXMODE-NEXT:    ;;#ASMEND
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[0:1], 1, v2
-; GFX9-IDXMODE-NEXT:    v_add_u32_e32 v0, 1, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[0:1], 1, v1
+; GFX9-IDXMODE-NEXT:    v_add_u32_e32 v0, 1, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 7, 9, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 2, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 2, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 11, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[0:1], 1, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 7, 9, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 3, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 3, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 13, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 2, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 11, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 4, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 4, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 5, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 3, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 13, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 5, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 5, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 6, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 4, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 5, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 6, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 6, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 7, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 5, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 6, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 7, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 7, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 8, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 6, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 7, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 8, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 8, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 9, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 7, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 8, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 9, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 9, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 10, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 8, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 9, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 10, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 10, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 11, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 9, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 10, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 11, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 11, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 12, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 10, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 11, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 12, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 12, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 13, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 11, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 12, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 13, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 13, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 14, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 12, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 13, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 14, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 14, v1
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 15, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 13, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, 14, v4, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 15, v2
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v2, 16, v3, s[0:1]
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 15, v1
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v1, 16, v3, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 14, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, 15, v4, s[0:1]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e64 s[0:1], 15, v0
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v0, 16, v3, s[0:1]
-; GFX9-IDXMODE-NEXT:    global_store_dword v1, v2, s[2:3]
+; GFX9-IDXMODE-NEXT:    global_store_dword v2, v1, s[2:3]
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-IDXMODE-NEXT:    global_store_dword v1, v0, s[2:3]
+; GFX9-IDXMODE-NEXT:    global_store_dword v2, v0, s[2:3]
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-IDXMODE-NEXT:    s_and_saveexec_b64 s[0:1], vcc
 ; GFX9-IDXMODE-NEXT:    s_cbranch_execz .LBB16_2
@@ -5461,7 +5461,7 @@ define amdgpu_kernel void @insert_vgpr_offset_multiple_in_block(ptr addrspace(1)
 ; GENERIC-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x19
 ; GENERIC-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x9
 ; GENERIC-NEXT:    ;;#ASMSTART
-; GENERIC-NEXT:    v_mov_b32 v1, 62
+; GENERIC-NEXT:    v_mov_b32_e32 v1, 62
 ; GENERIC-NEXT:    ;;#ASMEND
 ; GENERIC-NEXT:    s_mov_b32 s2, -1
 ; GENERIC-NEXT:    s_waitcnt lgkmcnt(0)
@@ -5622,7 +5622,7 @@ define amdgpu_kernel void @insert_vgpr_offset_multiple_in_block(ptr addrspace(1)
 ; NOOPT-NEXT:    buffer_store_dword v0, off, s[28:31], 0 offset:76 ; 4-byte Folded Spill
 ; NOOPT-NEXT:    s_waitcnt expcnt(0)
 ; NOOPT-NEXT:    ;;#ASMSTART
-; NOOPT-NEXT:    v_mov_b32 v0, 62
+; NOOPT-NEXT:    v_mov_b32_e32 v0, 62
 ; NOOPT-NEXT:    ;;#ASMEND
 ; NOOPT-NEXT:    buffer_store_dword v0, off, s[28:31], 0 offset:72 ; 4-byte Folded Spill
 ; NOOPT-NEXT:    buffer_store_dword v0, off, s[28:31], 0 offset:68 ; 4-byte Folded Spill
@@ -6021,7 +6021,7 @@ define amdgpu_kernel void @insert_vgpr_offset_multiple_in_block(ptr addrspace(1)
 ; SI-MOVREL-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x19
 ; SI-MOVREL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x9
 ; SI-MOVREL-NEXT:    ;;#ASMSTART
-; SI-MOVREL-NEXT:    v_mov_b32 v1, 62
+; SI-MOVREL-NEXT:    v_mov_b32_e32 v1, 62
 ; SI-MOVREL-NEXT:    ;;#ASMEND
 ; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
 ; SI-MOVREL-NEXT:    s_waitcnt lgkmcnt(0)
@@ -6136,7 +6136,7 @@ define amdgpu_kernel void @insert_vgpr_offset_multiple_in_block(ptr addrspace(1)
 ; VI-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x64
 ; VI-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; VI-NEXT:    ;;#ASMSTART
-; VI-NEXT:    v_mov_b32 v1, 62
+; VI-NEXT:    v_mov_b32_e32 v1, 62
 ; VI-NEXT:    ;;#ASMEND
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-NEXT:    v_mov_b32_e32 v3, s20
@@ -6257,102 +6257,102 @@ define amdgpu_kernel void @insert_vgpr_offset_multiple_in_block(ptr addrspace(1)
 ; GFX9-IDXMODE-NEXT:    v_lshlrev_b32_e32 v1, 2, v0
 ; GFX9-IDXMODE-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x64
 ; GFX9-IDXMODE-NEXT:    s_load_dwordx2 s[30:31], s[4:5], 0x24
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v2, 0
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v18, 0
 ; GFX9-IDXMODE-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX9-IDXMODE-NEXT:    global_load_dword v3, v1, s[0:1] glc
+; GFX9-IDXMODE-NEXT:    global_load_dword v2, v1, s[0:1] glc
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v4, s20
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v6, s22
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v3, s20
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v5, s22
 ; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v19, s11
 ; GFX9-IDXMODE-NEXT:    ;;#ASMSTART
-; GFX9-IDXMODE-NEXT:    v_mov_b32 v1, 62
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v1, 62
 ; GFX9-IDXMODE-NEXT:    ;;#ASMEND
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v5, s21
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v18, s10
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v17, s9
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v7, s23
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v16, s8
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v8, s16
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v9, s17
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v10, s18
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v11, s19
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v12, s12
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v13, s13
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v14, s14
-; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v15, s15
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e32 vcc, 12, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[2:3], 14, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[28:29], 3, v3
-; GFX9-IDXMODE-NEXT:    v_add_u32_e32 v20, 1, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[0:1], 13, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[26:27], 2, v3
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v21, v4, v1, vcc
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v23, v6, v1, s[2:3]
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v6, v19, v1, s[28:29]
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v4, s21
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v17, s10
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v16, s9
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v6, s23
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v15, s8
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v7, s16
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v8, s17
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v9, s18
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v10, s19
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v11, s12
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v12, s13
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v13, s14
+; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v14, s15
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e32 vcc, 12, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[2:3], 14, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[28:29], 3, v2
+; GFX9-IDXMODE-NEXT:    v_add_u32_e32 v20, 1, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[0:1], 13, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[26:27], 2, v2
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v21, v3, v1, vcc
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v23, v5, v1, s[2:3]
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v5, v19, v1, s[28:29]
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 3, v20
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[24:25], 1, v3
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v22, v5, v1, s[0:1]
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v5, v18, v1, s[26:27]
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v6, 63, v6, vcc
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 2, v20
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[22:23], 0, v3
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, v17, v1, s[24:25]
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[24:25], 1, v2
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v22, v4, v1, s[0:1]
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v4, v17, v1, s[26:27]
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v5, 63, v5, vcc
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 1, v20
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[4:5], 15, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[6:7], 8, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[8:9], 9, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[10:11], 10, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[12:13], 11, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[14:15], 4, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[16:17], 5, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[18:19], 6, v3
-; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[20:21], 7, v3
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, v16, v1, s[22:23]
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 2, v20
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[22:23], 0, v2
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v3, v16, v1, s[24:25]
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v4, 63, v4, vcc
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v27, v10, v1, s[10:11]
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v10, v15, v1, s[20:21]
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 1, v20
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[4:5], 15, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[6:7], 8, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[8:9], 9, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[10:11], 10, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[12:13], 11, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[14:15], 4, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[16:17], 5, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[18:19], 6, v2
+; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e64 s[20:21], 7, v2
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v2, v15, v1, s[22:23]
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v3, 63, v3, vcc
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v20
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v27, v9, v1, s[10:11]
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v9, v14, v1, s[20:21]
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v2, 63, v2, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 7, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v26, v9, v1, s[8:9]
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v9, v14, v1, s[18:19]
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v10, 63, v10, vcc
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 6, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v25, v8, v1, s[6:7]
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v8, v13, v1, s[16:17]
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v26, v8, v1, s[8:9]
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v8, v13, v1, s[18:19]
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v9, 63, v9, vcc
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 5, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v24, v7, v1, s[4:5]
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v7, v12, v1, s[14:15]
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 6, v20
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v25, v7, v1, s[6:7]
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v7, v12, v1, s[16:17]
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v8, 63, v8, vcc
-; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 4, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v11, v11, v1, s[12:13]
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 5, v20
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v24, v6, v1, s[4:5]
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v6, v11, v1, s[14:15]
 ; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v7, 63, v7, vcc
+; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 4, v20
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e64 v10, v10, v1, s[12:13]
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v6, 63, v6, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 11, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v14, 63, v11, vcc
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v13, 63, v10, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 10, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v13, 63, v27, vcc
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v12, 63, v27, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 9, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v12, 63, v26, vcc
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v11, 63, v26, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 8, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v11, 63, v25, vcc
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v10, 63, v25, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 15, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v18, 63, v24, vcc
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v17, 63, v24, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 14, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v17, 63, v23, vcc
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v16, 63, v23, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 13, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v16, 63, v22, vcc
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v15, 63, v22, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_ne_u32_e32 vcc, 12, v20
-; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v15, 63, v21, vcc
+; GFX9-IDXMODE-NEXT:    v_cndmask_b32_e32 v14, 63, v21, vcc
 ; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
-; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v2, v[15:18], s[30:31] offset:48
+; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v18, v[14:17], s[30:31] offset:48
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v2, v[11:14], s[30:31] offset:32
+; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v18, v[10:13], s[30:31] offset:32
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v2, v[7:10], s[30:31] offset:16
+; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v18, v[6:9], s[30:31] offset:16
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
-; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v2, v[3:6], s[30:31]
+; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v18, v[2:5], s[30:31]
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-IDXMODE-NEXT:    s_and_saveexec_b64 s[0:1], vcc
 ; GFX9-IDXMODE-NEXT:    s_cbranch_execz .LBB17_2
@@ -6367,7 +6367,7 @@ entry:
   %gep = getelementptr inbounds i32, ptr addrspace(1) %in, i64 %id.ext
   %idx0 = load volatile i32, ptr addrspace(1) %gep
   %idx1 = add i32 %idx0, 1
-  %live.out.val = call i32 asm sideeffect "v_mov_b32 $0, 62", "=v"()
+  %live.out.val = call i32 asm sideeffect "v_mov_b32_e32 $0, 62", "=v"()
   %vec1 = insertelement <16 x i32> %vec0, i32 %live.out.val, i32 %idx0
   %vec2 = insertelement <16 x i32> %vec1, i32 63, i32 %idx1
   store volatile <16 x i32> %vec2, ptr addrspace(1) %out0
@@ -6933,78 +6933,44 @@ define amdgpu_kernel void @extract_adjacent_blocks(i32 %arg) {
 ; GENERIC-LABEL: extract_adjacent_blocks:
 ; GENERIC:       ; %bb.0: ; %bb
 ; GENERIC-NEXT:    s_load_dword s0, s[4:5], 0x9
+; GENERIC-NEXT:    s_mov_b32 s3, 0xf000
+; GENERIC-NEXT:    s_mov_b32 s2, -1
 ; GENERIC-NEXT:    s_waitcnt lgkmcnt(0)
 ; GENERIC-NEXT:    s_cmp_lg_u32 s0, 0
 ; GENERIC-NEXT:    s_cbranch_scc0 .LBB19_2
 ; GENERIC-NEXT:  ; %bb.1: ; %bb4
-; GENERIC-NEXT:    s_mov_b32 s3, 0xf000
-; GENERIC-NEXT:    s_mov_b32 s2, -1
 ; GENERIC-NEXT:    buffer_load_dwordx4 v[0:3], off, s[0:3], 0 glc
 ; GENERIC-NEXT:    s_waitcnt vmcnt(0)
 ; GENERIC-NEXT:    ;;#ASMSTART
 ; GENERIC-NEXT:    ; reg use v[0:3]
 ; GENERIC-NEXT:    ;;#ASMEND
-; GENERIC-NEXT:    s_mov_b64 s[0:1], 0
-; GENERIC-NEXT:    s_branch .LBB19_3
-; GENERIC-NEXT:  .LBB19_2:
-; GENERIC-NEXT:    s_mov_b64 s[0:1], -1
-; GENERIC-NEXT:  .LBB19_3: ; %Flow
-; GENERIC-NEXT:    s_and_b64 s[0:1], s[0:1], exec
-; GENERIC-NEXT:    s_cselect_b32 s0, 1, 0
-; GENERIC-NEXT:    s_cmp_lg_u32 s0, 1
-; GENERIC-NEXT:    s_cbranch_scc1 .LBB19_5
-; GENERIC-NEXT:  ; %bb.4: ; %bb1
-; GENERIC-NEXT:    s_mov_b32 s3, 0xf000
-; GENERIC-NEXT:    s_mov_b32 s2, -1
+; GENERIC-NEXT:    buffer_store_dword v0, off, s[0:3], 0
+; GENERIC-NEXT:    s_waitcnt vmcnt(0)
+; GENERIC-NEXT:    s_endpgm
+; GENERIC-NEXT:  .LBB19_2: ; %bb1
 ; GENERIC-NEXT:    buffer_load_dwordx4 v[0:3], off, s[0:3], 0 glc
 ; GENERIC-NEXT:    s_waitcnt vmcnt(0)
 ; GENERIC-NEXT:    ;;#ASMSTART
 ; GENERIC-NEXT:    ; reg use v[0:3]
 ; GENERIC-NEXT:    ;;#ASMEND
-; GENERIC-NEXT:  .LBB19_5: ; %bb7
-; GENERIC-NEXT:    s_mov_b32 s3, 0xf000
-; GENERIC-NEXT:    s_mov_b32 s2, -1
 ; GENERIC-NEXT:    buffer_store_dword v0, off, s[0:3], 0
 ; GENERIC-NEXT:    s_waitcnt vmcnt(0)
 ; GENERIC-NEXT:    s_endpgm
 ;
 ; NOOPT-LABEL: extract_adjacent_blocks:
 ; NOOPT:       ; %bb.0: ; %bb
-; NOOPT-NEXT:    s_mov_b32 s12, SCRATCH_RSRC_DWORD0
-; NOOPT-NEXT:    s_mov_b32 s13, SCRATCH_RSRC_DWORD1
-; NOOPT-NEXT:    s_mov_b32 s14, -1
-; NOOPT-NEXT:    s_mov_b32 s15, 0xe8f000
-; NOOPT-NEXT:    s_add_u32 s12, s12, s11
-; NOOPT-NEXT:    s_addc_u32 s13, s13, 0
 ; NOOPT-NEXT:    s_load_dword s0, s[4:5], 0x9
-; NOOPT-NEXT:    s_load_dword s2, s[4:5], 0x9
 ; NOOPT-NEXT:    s_waitcnt lgkmcnt(0)
-; NOOPT-NEXT:    s_mov_b64 s[0:1], -1
-; NOOPT-NEXT:    ; implicit-def: $sgpr3
-; NOOPT-NEXT:    s_mov_b32 s3, 0
-; NOOPT-NEXT:    s_cmp_lg_u32 s2, s3
-; NOOPT-NEXT:    ; implicit-def: $vgpr4 : SGPR spill to VGPR lane
-; NOOPT-NEXT:    v_writelane_b32 v4, s0, 0
-; NOOPT-NEXT:    v_writelane_b32 v4, s1, 1
-; NOOPT-NEXT:    s_mov_b64 s[8:9], exec
-; NOOPT-NEXT:    s_mov_b64 exec, -1
-; NOOPT-NEXT:    buffer_store_dword v4, off, s[12:15], 0 ; 4-byte Folded Spill
-; NOOPT-NEXT:    s_mov_b64 exec, s[8:9]
-; NOOPT-NEXT:    s_cbranch_scc1 .LBB19_3
-; NOOPT-NEXT:  .LBB19_1: ; %Flow
-; NOOPT-NEXT:    s_or_saveexec_b64 s[8:9], -1
-; NOOPT-NEXT:    s_waitcnt expcnt(0)
-; NOOPT-NEXT:    buffer_load_dword v4, off, s[12:15], 0 ; 4-byte Folded Reload
-; NOOPT-NEXT:    s_mov_b64 exec, s[8:9]
-; NOOPT-NEXT:    s_waitcnt vmcnt(0)
-; NOOPT-NEXT:    v_readlane_b32 s0, v4, 0
-; NOOPT-NEXT:    v_readlane_b32 s1, v4, 1
-; NOOPT-NEXT:    ; implicit-def: $sgpr2
+; NOOPT-NEXT:    s_load_dword s0, s[4:5], 0x9
+; NOOPT-NEXT:    s_mov_b32 s1, 0
+; NOOPT-NEXT:    s_waitcnt lgkmcnt(0)
+; NOOPT-NEXT:    s_cmp_eq_u32 s0, s1
+; NOOPT-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; NOOPT-NEXT:    s_mov_b64 s[2:3], -1
 ; NOOPT-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
 ; NOOPT-NEXT:    s_and_b64 vcc, exec, s[0:1]
-; NOOPT-NEXT:    s_cbranch_vccnz .LBB19_4
-; NOOPT-NEXT:  ; %bb.2: ; %bb1
+; NOOPT-NEXT:    s_cbranch_vccnz .LBB19_2
+; NOOPT-NEXT:  ; %bb.1: ; %bb1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:    s_mov_b32 s6, s1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
@@ -7021,12 +6987,8 @@ define amdgpu_kernel void @extract_adjacent_blocks(i32 %arg) {
 ; NOOPT-NEXT:    ;;#ASMSTART
 ; NOOPT-NEXT:    ; reg use v[0:3]
 ; NOOPT-NEXT:    ;;#ASMEND
-; NOOPT-NEXT:    s_branch .LBB19_4
-; NOOPT-NEXT:  .LBB19_3: ; %bb4
-; NOOPT-NEXT:    s_or_saveexec_b64 s[8:9], -1
-; NOOPT-NEXT:    s_waitcnt expcnt(0)
-; NOOPT-NEXT:    buffer_load_dword v4, off, s[12:15], 0 ; 4-byte Folded Reload
-; NOOPT-NEXT:    s_mov_b64 exec, s[8:9]
+; NOOPT-NEXT:    s_branch .LBB19_3
+; NOOPT-NEXT:  .LBB19_2: ; %bb4
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:    s_mov_b32 s6, s1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
@@ -7043,14 +7005,7 @@ define amdgpu_kernel void @extract_adjacent_blocks(i32 %arg) {
 ; NOOPT-NEXT:    ;;#ASMSTART
 ; NOOPT-NEXT:    ; reg use v[0:3]
 ; NOOPT-NEXT:    ;;#ASMEND
-; NOOPT-NEXT:    s_mov_b64 s[0:1], 0
-; NOOPT-NEXT:    v_writelane_b32 v4, s0, 0
-; NOOPT-NEXT:    v_writelane_b32 v4, s1, 1
-; NOOPT-NEXT:    s_or_saveexec_b64 s[8:9], -1
-; NOOPT-NEXT:    buffer_store_dword v4, off, s[12:15], 0 ; 4-byte Folded Spill
-; NOOPT-NEXT:    s_mov_b64 exec, s[8:9]
-; NOOPT-NEXT:    s_branch .LBB19_1
-; NOOPT-NEXT:  .LBB19_4: ; %bb7
+; NOOPT-NEXT:  .LBB19_3: ; %bb7
 ; NOOPT-NEXT:    ; implicit-def: $sgpr4
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:    s_mov_b32 s7, s1
@@ -7070,37 +7025,26 @@ define amdgpu_kernel void @extract_adjacent_blocks(i32 %arg) {
 ; SI-MOVREL-LABEL: extract_adjacent_blocks:
 ; SI-MOVREL:       ; %bb.0: ; %bb
 ; SI-MOVREL-NEXT:    s_load_dword s0, s[4:5], 0x9
+; SI-MOVREL-NEXT:    s_mov_b32 s3, 0xf000
+; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
 ; SI-MOVREL-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-MOVREL-NEXT:    s_cmp_lg_u32 s0, 0
 ; SI-MOVREL-NEXT:    s_cbranch_scc0 .LBB19_2
 ; SI-MOVREL-NEXT:  ; %bb.1: ; %bb4
-; SI-MOVREL-NEXT:    s_mov_b32 s3, 0xf000
-; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
 ; SI-MOVREL-NEXT:    buffer_load_dwordx4 v[0:3], off, s[0:3], 0 glc
 ; SI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; SI-MOVREL-NEXT:    ;;#ASMSTART
 ; SI-MOVREL-NEXT:    ; reg use v[0:3]
 ; SI-MOVREL-NEXT:    ;;#ASMEND
-; SI-MOVREL-NEXT:    s_mov_b64 s[0:1], 0
-; SI-MOVREL-NEXT:    s_branch .LBB19_3
-; SI-MOVREL-NEXT:  .LBB19_2:
-; SI-MOVREL-NEXT:    s_mov_b64 s[0:1], -1
-; SI-MOVREL-NEXT:  .LBB19_3: ; %Flow
-; SI-MOVREL-NEXT:    s_and_b64 s[0:1], s[0:1], exec
-; SI-MOVREL-NEXT:    s_cselect_b32 s0, 1, 0
-; SI-MOVREL-NEXT:    s_cmp_lg_u32 s0, 1
-; SI-MOVREL-NEXT:    s_cbranch_scc1 .LBB19_5
-; SI-MOVREL-NEXT:  ; %bb.4: ; %bb1
-; SI-MOVREL-NEXT:    s_mov_b32 s3, 0xf000
-; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
+; SI-MOVREL-NEXT:    buffer_store_dword v0, off, s[0:3], 0
+; SI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
+; SI-MOVREL-NEXT:    s_endpgm
+; SI-MOVREL-NEXT:  .LBB19_2: ; %bb1
 ; SI-MOVREL-NEXT:    buffer_load_dwordx4 v[0:3], off, s[0:3], 0 glc
 ; SI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; SI-MOVREL-NEXT:    ;;#ASMSTART
 ; SI-MOVREL-NEXT:    ; reg use v[0:3]
 ; SI-MOVREL-NEXT:    ;;#ASMEND
-; SI-MOVREL-NEXT:  .LBB19_5: ; %bb7
-; SI-MOVREL-NEXT:    s_mov_b32 s3, 0xf000
-; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
 ; SI-MOVREL-NEXT:    buffer_store_dword v0, off, s[0:3], 0
 ; SI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; SI-MOVREL-NEXT:    s_endpgm
@@ -7117,22 +7061,15 @@ define amdgpu_kernel void @extract_adjacent_blocks(i32 %arg) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    ; reg use v[0:3]
 ; VI-NEXT:    ;;#ASMEND
-; VI-NEXT:    s_mov_b64 s[0:1], 0
-; VI-NEXT:    s_branch .LBB19_3
-; VI-NEXT:  .LBB19_2:
-; VI-NEXT:    s_mov_b64 s[0:1], -1
-; VI-NEXT:  .LBB19_3: ; %Flow
-; VI-NEXT:    s_and_b64 s[0:1], s[0:1], exec
-; VI-NEXT:    s_cselect_b32 s0, 1, 0
-; VI-NEXT:    s_cmp_lg_u32 s0, 1
-; VI-NEXT:    s_cbranch_scc1 .LBB19_5
-; VI-NEXT:  ; %bb.4: ; %bb1
+; VI-NEXT:    flat_store_dword v[0:1], v0
+; VI-NEXT:    s_waitcnt vmcnt(0)
+; VI-NEXT:    s_endpgm
+; VI-NEXT:  .LBB19_2: ; %bb1
 ; VI-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    ; reg use v[0:3]
 ; VI-NEXT:    ;;#ASMEND
-; VI-NEXT:  .LBB19_5: ; %bb7
 ; VI-NEXT:    flat_store_dword v[0:1], v0
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    s_endpgm
@@ -7149,22 +7086,15 @@ define amdgpu_kernel void @extract_adjacent_blocks(i32 %arg) {
 ; GFX9-IDXMODE-NEXT:    ;;#ASMSTART
 ; GFX9-IDXMODE-NEXT:    ; reg use v[0:3]
 ; GFX9-IDXMODE-NEXT:    ;;#ASMEND
-; GFX9-IDXMODE-NEXT:    s_mov_b64 s[0:1], 0
-; GFX9-IDXMODE-NEXT:    s_branch .LBB19_3
-; GFX9-IDXMODE-NEXT:  .LBB19_2:
-; GFX9-IDXMODE-NEXT:    s_mov_b64 s[0:1], -1
-; GFX9-IDXMODE-NEXT:  .LBB19_3: ; %Flow
-; GFX9-IDXMODE-NEXT:    s_and_b64 s[0:1], s[0:1], exec
-; GFX9-IDXMODE-NEXT:    s_cselect_b32 s0, 1, 0
-; GFX9-IDXMODE-NEXT:    s_cmp_lg_u32 s0, 1
-; GFX9-IDXMODE-NEXT:    s_cbranch_scc1 .LBB19_5
-; GFX9-IDXMODE-NEXT:  ; %bb.4: ; %bb1
+; GFX9-IDXMODE-NEXT:    global_store_dword v[0:1], v0, off
+; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-IDXMODE-NEXT:    s_endpgm
+; GFX9-IDXMODE-NEXT:  .LBB19_2: ; %bb1
 ; GFX9-IDXMODE-NEXT:    global_load_dwordx4 v[0:3], v[0:1], off glc
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-IDXMODE-NEXT:    ;;#ASMSTART
 ; GFX9-IDXMODE-NEXT:    ; reg use v[0:3]
 ; GFX9-IDXMODE-NEXT:    ;;#ASMEND
-; GFX9-IDXMODE-NEXT:  .LBB19_5: ; %bb7
 ; GFX9-IDXMODE-NEXT:    global_store_dword v[0:1], v0, off
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-IDXMODE-NEXT:    s_endpgm
@@ -7194,82 +7124,47 @@ define amdgpu_kernel void @insert_adjacent_blocks(i32 %arg, float %val0) {
 ; GENERIC-LABEL: insert_adjacent_blocks:
 ; GENERIC:       ; %bb.0: ; %bb
 ; GENERIC-NEXT:    s_load_dword s0, s[4:5], 0x9
+; GENERIC-NEXT:    s_mov_b32 s3, 0xf000
+; GENERIC-NEXT:    s_mov_b32 s2, -1
 ; GENERIC-NEXT:    s_waitcnt lgkmcnt(0)
 ; GENERIC-NEXT:    s_cmp_lg_u32 s0, 0
 ; GENERIC-NEXT:    s_cbranch_scc0 .LBB20_2
 ; GENERIC-NEXT:  ; %bb.1: ; %bb4
-; GENERIC-NEXT:    s_mov_b32 s3, 0xf000
-; GENERIC-NEXT:    s_mov_b32 s2, -1
 ; GENERIC-NEXT:    buffer_load_dwordx4 v[0:3], off, s[0:3], 0 glc
 ; GENERIC-NEXT:    s_waitcnt vmcnt(0)
 ; GENERIC-NEXT:    ;;#ASMSTART
 ; GENERIC-NEXT:    ; reg use v[0:3]
 ; GENERIC-NEXT:    ;;#ASMEND
-; GENERIC-NEXT:    s_mov_b64 s[0:1], 0
-; GENERIC-NEXT:    s_branch .LBB20_3
-; GENERIC-NEXT:  .LBB20_2:
-; GENERIC-NEXT:    s_mov_b64 s[0:1], -1
-; GENERIC-NEXT:  .LBB20_3: ; %Flow
-; GENERIC-NEXT:    s_and_b64 s[0:1], s[0:1], exec
-; GENERIC-NEXT:    s_cselect_b32 s0, 1, 0
-; GENERIC-NEXT:    s_cmp_lg_u32 s0, 1
-; GENERIC-NEXT:    s_cbranch_scc1 .LBB20_5
-; GENERIC-NEXT:  ; %bb.4: ; %bb1
-; GENERIC-NEXT:    s_mov_b32 s3, 0xf000
-; GENERIC-NEXT:    s_mov_b32 s2, -1
+; GENERIC-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
+; GENERIC-NEXT:    s_waitcnt vmcnt(0)
+; GENERIC-NEXT:    s_endpgm
+; GENERIC-NEXT:  .LBB20_2: ; %bb1
 ; GENERIC-NEXT:    buffer_load_dwordx4 v[0:3], off, s[0:3], 0 glc
 ; GENERIC-NEXT:    s_waitcnt vmcnt(0)
 ; GENERIC-NEXT:    ;;#ASMSTART
 ; GENERIC-NEXT:    ; reg use v[0:3]
 ; GENERIC-NEXT:    ;;#ASMEND
-; GENERIC-NEXT:  .LBB20_5: ; %bb7
-; GENERIC-NEXT:    s_mov_b32 s3, 0xf000
-; GENERIC-NEXT:    s_mov_b32 s2, -1
 ; GENERIC-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
 ; GENERIC-NEXT:    s_waitcnt vmcnt(0)
 ; GENERIC-NEXT:    s_endpgm
 ;
 ; NOOPT-LABEL: insert_adjacent_blocks:
 ; NOOPT:       ; %bb.0: ; %bb
-; NOOPT-NEXT:    s_mov_b32 s16, SCRATCH_RSRC_DWORD0
-; NOOPT-NEXT:    s_mov_b32 s17, SCRATCH_RSRC_DWORD1
-; NOOPT-NEXT:    s_mov_b32 s18, -1
-; NOOPT-NEXT:    s_mov_b32 s19, 0xe8f000
-; NOOPT-NEXT:    s_add_u32 s16, s16, s11
-; NOOPT-NEXT:    s_addc_u32 s17, s17, 0
 ; NOOPT-NEXT:    s_load_dword s0, s[4:5], 0x9
 ; NOOPT-NEXT:    s_waitcnt lgkmcnt(0)
 ; NOOPT-NEXT:    s_load_dword s0, s[4:5], 0xa
-; NOOPT-NEXT:    s_load_dword s2, s[4:5], 0x9
 ; NOOPT-NEXT:    s_waitcnt lgkmcnt(0)
-; NOOPT-NEXT:    s_load_dword s0, s[4:5], 0xa
+; NOOPT-NEXT:    s_load_dword s0, s[4:5], 0x9
+; NOOPT-NEXT:    s_load_dword s1, s[4:5], 0xa
 ; NOOPT-NEXT:    s_waitcnt lgkmcnt(0)
-; NOOPT-NEXT:    s_mov_b64 s[0:1], -1
-; NOOPT-NEXT:    ; implicit-def: $sgpr4_sgpr5_sgpr6_sgpr7
-; NOOPT-NEXT:    s_mov_b32 s3, 0
-; NOOPT-NEXT:    s_cmp_lg_u32 s2, s3
-; NOOPT-NEXT:    ; implicit-def: $vgpr4 : SGPR spill to VGPR lane
-; NOOPT-NEXT:    v_writelane_b32 v4, s0, 0
-; NOOPT-NEXT:    v_writelane_b32 v4, s1, 1
-; NOOPT-NEXT:    s_mov_b64 s[12:13], exec
-; NOOPT-NEXT:    s_mov_b64 exec, -1
-; NOOPT-NEXT:    buffer_store_dword v4, off, s[16:19], 0 ; 4-byte Folded Spill
-; NOOPT-NEXT:    s_mov_b64 exec, s[12:13]
-; NOOPT-NEXT:    s_cbranch_scc1 .LBB20_3
-; NOOPT-NEXT:  .LBB20_1: ; %Flow
-; NOOPT-NEXT:    s_or_saveexec_b64 s[12:13], -1
-; NOOPT-NEXT:    s_waitcnt expcnt(0)
-; NOOPT-NEXT:    buffer_load_dword v4, off, s[16:19], 0 ; 4-byte Folded Reload
-; NOOPT-NEXT:    s_mov_b64 exec, s[12:13]
-; NOOPT-NEXT:    s_waitcnt vmcnt(0)
-; NOOPT-NEXT:    v_readlane_b32 s0, v4, 0
-; NOOPT-NEXT:    v_readlane_b32 s1, v4, 1
-; NOOPT-NEXT:    ; implicit-def: $sgpr4_sgpr5_sgpr6_sgpr7
+; NOOPT-NEXT:    s_mov_b32 s1, 0
+; NOOPT-NEXT:    s_cmp_eq_u32 s0, s1
+; NOOPT-NEXT:    s_cselect_b64 s[0:1], -1, 0
 ; NOOPT-NEXT:    s_mov_b64 s[2:3], -1
 ; NOOPT-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
 ; NOOPT-NEXT:    s_and_b64 vcc, exec, s[0:1]
-; NOOPT-NEXT:    s_cbranch_vccnz .LBB20_4
-; NOOPT-NEXT:  ; %bb.2: ; %bb1
+; NOOPT-NEXT:    s_cbranch_vccnz .LBB20_2
+; NOOPT-NEXT:  ; %bb.1: ; %bb1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:    s_mov_b32 s6, s1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
@@ -7287,12 +7182,8 @@ define amdgpu_kernel void @insert_adjacent_blocks(i32 %arg, float %val0) {
 ; NOOPT-NEXT:    ;;#ASMSTART
 ; NOOPT-NEXT:    ; reg use v[0:3]
 ; NOOPT-NEXT:    ;;#ASMEND
-; NOOPT-NEXT:    s_branch .LBB20_4
-; NOOPT-NEXT:  .LBB20_3: ; %bb4
-; NOOPT-NEXT:    s_or_saveexec_b64 s[12:13], -1
-; NOOPT-NEXT:    s_waitcnt expcnt(0)
-; NOOPT-NEXT:    buffer_load_dword v4, off, s[16:19], 0 ; 4-byte Folded Reload
-; NOOPT-NEXT:    s_mov_b64 exec, s[12:13]
+; NOOPT-NEXT:    s_branch .LBB20_3
+; NOOPT-NEXT:  .LBB20_2: ; %bb4
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:    s_mov_b32 s6, s1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
@@ -7310,14 +7201,7 @@ define amdgpu_kernel void @insert_adjacent_blocks(i32 %arg, float %val0) {
 ; NOOPT-NEXT:    ;;#ASMSTART
 ; NOOPT-NEXT:    ; reg use v[0:3]
 ; NOOPT-NEXT:    ;;#ASMEND
-; NOOPT-NEXT:    s_mov_b64 s[0:1], 0
-; NOOPT-NEXT:    v_writelane_b32 v4, s0, 0
-; NOOPT-NEXT:    v_writelane_b32 v4, s1, 1
-; NOOPT-NEXT:    s_or_saveexec_b64 s[12:13], -1
-; NOOPT-NEXT:    buffer_store_dword v4, off, s[16:19], 0 ; 4-byte Folded Spill
-; NOOPT-NEXT:    s_mov_b64 exec, s[12:13]
-; NOOPT-NEXT:    s_branch .LBB20_1
-; NOOPT-NEXT:  .LBB20_4: ; %bb7
+; NOOPT-NEXT:  .LBB20_3: ; %bb7
 ; NOOPT-NEXT:    ; implicit-def: $sgpr4_sgpr5_sgpr6_sgpr7
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:    s_mov_b32 s10, s1
@@ -7340,37 +7224,26 @@ define amdgpu_kernel void @insert_adjacent_blocks(i32 %arg, float %val0) {
 ; SI-MOVREL-LABEL: insert_adjacent_blocks:
 ; SI-MOVREL:       ; %bb.0: ; %bb
 ; SI-MOVREL-NEXT:    s_load_dword s0, s[4:5], 0x9
+; SI-MOVREL-NEXT:    s_mov_b32 s3, 0xf000
+; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
 ; SI-MOVREL-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-MOVREL-NEXT:    s_cmp_lg_u32 s0, 0
 ; SI-MOVREL-NEXT:    s_cbranch_scc0 .LBB20_2
 ; SI-MOVREL-NEXT:  ; %bb.1: ; %bb4
-; SI-MOVREL-NEXT:    s_mov_b32 s3, 0xf000
-; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
 ; SI-MOVREL-NEXT:    buffer_load_dwordx4 v[0:3], off, s[0:3], 0 glc
 ; SI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; SI-MOVREL-NEXT:    ;;#ASMSTART
 ; SI-MOVREL-NEXT:    ; reg use v[0:3]
 ; SI-MOVREL-NEXT:    ;;#ASMEND
-; SI-MOVREL-NEXT:    s_mov_b64 s[0:1], 0
-; SI-MOVREL-NEXT:    s_branch .LBB20_3
-; SI-MOVREL-NEXT:  .LBB20_2:
-; SI-MOVREL-NEXT:    s_mov_b64 s[0:1], -1
-; SI-MOVREL-NEXT:  .LBB20_3: ; %Flow
-; SI-MOVREL-NEXT:    s_and_b64 s[0:1], s[0:1], exec
-; SI-MOVREL-NEXT:    s_cselect_b32 s0, 1, 0
-; SI-MOVREL-NEXT:    s_cmp_lg_u32 s0, 1
-; SI-MOVREL-NEXT:    s_cbranch_scc1 .LBB20_5
-; SI-MOVREL-NEXT:  ; %bb.4: ; %bb1
-; SI-MOVREL-NEXT:    s_mov_b32 s3, 0xf000
-; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
+; SI-MOVREL-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
+; SI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
+; SI-MOVREL-NEXT:    s_endpgm
+; SI-MOVREL-NEXT:  .LBB20_2: ; %bb1
 ; SI-MOVREL-NEXT:    buffer_load_dwordx4 v[0:3], off, s[0:3], 0 glc
 ; SI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; SI-MOVREL-NEXT:    ;;#ASMSTART
 ; SI-MOVREL-NEXT:    ; reg use v[0:3]
 ; SI-MOVREL-NEXT:    ;;#ASMEND
-; SI-MOVREL-NEXT:  .LBB20_5: ; %bb7
-; SI-MOVREL-NEXT:    s_mov_b32 s3, 0xf000
-; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
 ; SI-MOVREL-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
 ; SI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; SI-MOVREL-NEXT:    s_endpgm
@@ -7387,22 +7260,15 @@ define amdgpu_kernel void @insert_adjacent_blocks(i32 %arg, float %val0) {
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    ; reg use v[0:3]
 ; VI-NEXT:    ;;#ASMEND
-; VI-NEXT:    s_mov_b64 s[0:1], 0
-; VI-NEXT:    s_branch .LBB20_3
-; VI-NEXT:  .LBB20_2:
-; VI-NEXT:    s_mov_b64 s[0:1], -1
-; VI-NEXT:  .LBB20_3: ; %Flow
-; VI-NEXT:    s_and_b64 s[0:1], s[0:1], exec
-; VI-NEXT:    s_cselect_b32 s0, 1, 0
-; VI-NEXT:    s_cmp_lg_u32 s0, 1
-; VI-NEXT:    s_cbranch_scc1 .LBB20_5
-; VI-NEXT:  ; %bb.4: ; %bb1
+; VI-NEXT:    flat_store_dwordx4 v[0:1], v[0:3]
+; VI-NEXT:    s_waitcnt vmcnt(0)
+; VI-NEXT:    s_endpgm
+; VI-NEXT:  .LBB20_2: ; %bb1
 ; VI-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    ; reg use v[0:3]
 ; VI-NEXT:    ;;#ASMEND
-; VI-NEXT:  .LBB20_5: ; %bb7
 ; VI-NEXT:    flat_store_dwordx4 v[0:1], v[0:3]
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    s_endpgm
@@ -7419,22 +7285,15 @@ define amdgpu_kernel void @insert_adjacent_blocks(i32 %arg, float %val0) {
 ; GFX9-IDXMODE-NEXT:    ;;#ASMSTART
 ; GFX9-IDXMODE-NEXT:    ; reg use v[0:3]
 ; GFX9-IDXMODE-NEXT:    ;;#ASMEND
-; GFX9-IDXMODE-NEXT:    s_mov_b64 s[0:1], 0
-; GFX9-IDXMODE-NEXT:    s_branch .LBB20_3
-; GFX9-IDXMODE-NEXT:  .LBB20_2:
-; GFX9-IDXMODE-NEXT:    s_mov_b64 s[0:1], -1
-; GFX9-IDXMODE-NEXT:  .LBB20_3: ; %Flow
-; GFX9-IDXMODE-NEXT:    s_and_b64 s[0:1], s[0:1], exec
-; GFX9-IDXMODE-NEXT:    s_cselect_b32 s0, 1, 0
-; GFX9-IDXMODE-NEXT:    s_cmp_lg_u32 s0, 1
-; GFX9-IDXMODE-NEXT:    s_cbranch_scc1 .LBB20_5
-; GFX9-IDXMODE-NEXT:  ; %bb.4: ; %bb1
+; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
+; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-IDXMODE-NEXT:    s_endpgm
+; GFX9-IDXMODE-NEXT:  .LBB20_2: ; %bb1
 ; GFX9-IDXMODE-NEXT:    global_load_dwordx4 v[0:3], v[0:1], off glc
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-IDXMODE-NEXT:    ;;#ASMSTART
 ; GFX9-IDXMODE-NEXT:    ; reg use v[0:3]
 ; GFX9-IDXMODE-NEXT:    ;;#ASMEND
-; GFX9-IDXMODE-NEXT:  .LBB20_5: ; %bb7
 ; GFX9-IDXMODE-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-IDXMODE-NEXT:    s_endpgm
@@ -8717,30 +8576,18 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; GENERIC-NEXT:    v_mov_b32_e32 v0, 8
 ; GENERIC-NEXT:    s_mov_b32 s3, 0xf000
 ; GENERIC-NEXT:    s_mov_b32 s2, -1
-; GENERIC-NEXT:    s_branch .LBB26_3
-; GENERIC-NEXT:  .LBB26_1: ; in Loop: Header=BB26_3 Depth=1
-; GENERIC-NEXT:    s_mov_b64 s[4:5], -1
-; GENERIC-NEXT:    ; implicit-def: $vgpr0
-; GENERIC-NEXT:  .LBB26_2: ; %Flow
-; GENERIC-NEXT:    ; in Loop: Header=BB26_3 Depth=1
-; GENERIC-NEXT:    s_and_b64 s[4:5], s[4:5], exec
-; GENERIC-NEXT:    s_cselect_b32 s4, 1, 0
-; GENERIC-NEXT:    s_cmp_lg_u32 s4, 1
-; GENERIC-NEXT:    s_cbranch_scc0 .LBB26_7
-; GENERIC-NEXT:  .LBB26_3: ; %bb2
-; GENERIC-NEXT:    ; =>This Loop Header: Depth=1
-; GENERIC-NEXT:    ; Child Loop BB26_5 Depth 2
 ; GENERIC-NEXT:    s_waitcnt lgkmcnt(0)
 ; GENERIC-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
-; GENERIC-NEXT:    s_cbranch_vccnz .LBB26_1
-; GENERIC-NEXT:  ; %bb.4: ; %bb4
-; GENERIC-NEXT:    ; in Loop: Header=BB26_3 Depth=1
+; GENERIC-NEXT:    s_cbranch_vccnz .LBB26_4
+; GENERIC-NEXT:  .LBB26_1: ; %bb4
+; GENERIC-NEXT:    ; =>This Loop Header: Depth=1
+; GENERIC-NEXT:    ; Child Loop BB26_2 Depth 2
 ; GENERIC-NEXT:    buffer_load_dword v16, off, s[0:3], 0 glc
 ; GENERIC-NEXT:    s_waitcnt vmcnt(0)
 ; GENERIC-NEXT:    v_mov_b32_e32 v17, s1
 ; GENERIC-NEXT:    s_mov_b64 s[4:5], exec
 ; GENERIC-NEXT:    ; implicit-def: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
-; GENERIC-NEXT:  .LBB26_5: ; Parent Loop BB26_3 Depth=1
+; GENERIC-NEXT:  .LBB26_2: ; Parent Loop BB26_1 Depth=1
 ; GENERIC-NEXT:    ; => This Inner Loop Header: Depth=2
 ; GENERIC-NEXT:    v_readfirstlane_b32 s6, v16
 ; GENERIC-NEXT:    v_cmp_eq_u32_e32 vcc, s6, v16
@@ -8748,12 +8595,12 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; GENERIC-NEXT:    s_mov_b32 m0, s6
 ; GENERIC-NEXT:    v_movreld_b32_e32 v0, v17
 ; GENERIC-NEXT:    s_xor_b64 exec, exec, vcc
-; GENERIC-NEXT:    s_cbranch_execnz .LBB26_5
-; GENERIC-NEXT:  ; %bb.6: ; in Loop: Header=BB26_3 Depth=1
+; GENERIC-NEXT:    s_cbranch_execnz .LBB26_2
+; GENERIC-NEXT:  ; %bb.3: ; in Loop: Header=BB26_1 Depth=1
 ; GENERIC-NEXT:    s_mov_b64 exec, s[4:5]
-; GENERIC-NEXT:    s_mov_b64 s[4:5], 0
-; GENERIC-NEXT:    s_branch .LBB26_2
-; GENERIC-NEXT:  .LBB26_7: ; %bb8
+; GENERIC-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
+; GENERIC-NEXT:    s_cbranch_vccz .LBB26_1
+; GENERIC-NEXT:  .LBB26_4: ; %bb8
 ; GENERIC-NEXT:    s_endpgm
 ;
 ; NOOPT-LABEL: broken_phi_bb:
@@ -8788,27 +8635,18 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; NOOPT-NEXT:    buffer_load_dword v18, off, s[24:27], 0 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
-; NOOPT-NEXT:    v_readlane_b32 s3, v18, 0
+; NOOPT-NEXT:    v_readlane_b32 s0, v18, 0
 ; NOOPT-NEXT:    s_waitcnt expcnt(0)
 ; NOOPT-NEXT:    buffer_load_dword v0, off, s[24:27], 0 offset:4 ; 4-byte Folded Reload
-; NOOPT-NEXT:    s_mov_b64 s[0:1], -1
-; NOOPT-NEXT:    ; implicit-def: $sgpr2
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
-; NOOPT-NEXT:    v_cmp_lt_i32_e64 s[4:5], v0, s3
-; NOOPT-NEXT:    s_xor_b64 s[4:5], s[4:5], s[0:1]
-; NOOPT-NEXT:    s_and_b64 vcc, exec, s[4:5]
-; NOOPT-NEXT:    v_mov_b32_e32 v0, s2
-; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:8 ; 4-byte Folded Spill
-; NOOPT-NEXT:    v_writelane_b32 v18, s0, 2
-; NOOPT-NEXT:    v_writelane_b32 v18, s1, 3
-; NOOPT-NEXT:    s_or_saveexec_b64 s[20:21], -1
-; NOOPT-NEXT:    buffer_store_dword v18, off, s[24:27], 0 ; 4-byte Folded Spill
-; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
+; NOOPT-NEXT:    v_cmp_lt_i32_e64 s[0:1], v0, s0
+; NOOPT-NEXT:    s_mov_b64 s[2:3], -1
+; NOOPT-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
+; NOOPT-NEXT:    s_and_b64 vcc, exec, s[0:1]
 ; NOOPT-NEXT:    s_cbranch_vccnz .LBB26_6
 ; NOOPT-NEXT:  ; %bb.2: ; %bb4
 ; NOOPT-NEXT:    ; in Loop: Header=BB26_1 Depth=1
 ; NOOPT-NEXT:    s_or_saveexec_b64 s[20:21], -1
-; NOOPT-NEXT:    s_waitcnt expcnt(0)
 ; NOOPT-NEXT:    buffer_load_dword v18, off, s[24:27], 0 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
@@ -8825,7 +8663,7 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; NOOPT-NEXT:    s_mov_b32 s7, s1
 ; NOOPT-NEXT:    buffer_load_dword v0, off, s[4:7], 0 glc
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
-; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:80 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:76 ; 4-byte Folded Spill
 ; NOOPT-NEXT:    ; implicit-def: $sgpr4_sgpr5_sgpr6_sgpr7_sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15_sgpr16_sgpr17_sgpr18_sgpr19
 ; NOOPT-NEXT:    s_waitcnt expcnt(0)
 ; NOOPT-NEXT:    v_mov_b32_e32 v0, s4
@@ -8845,29 +8683,29 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; NOOPT-NEXT:    v_mov_b32_e32 v14, s18
 ; NOOPT-NEXT:    v_mov_b32_e32 v15, s19
 ; NOOPT-NEXT:    v_mov_b32_e32 v16, s0
-; NOOPT-NEXT:    buffer_store_dword v16, off, s[24:27], 0 offset:76 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v16, off, s[24:27], 0 offset:72 ; 4-byte Folded Spill
 ; NOOPT-NEXT:    s_mov_b64 s[0:1], exec
-; NOOPT-NEXT:    v_writelane_b32 v18, s0, 4
-; NOOPT-NEXT:    v_writelane_b32 v18, s1, 5
+; NOOPT-NEXT:    v_writelane_b32 v18, s0, 2
+; NOOPT-NEXT:    v_writelane_b32 v18, s1, 3
 ; NOOPT-NEXT:    s_or_saveexec_b64 s[20:21], -1
 ; NOOPT-NEXT:    buffer_store_dword v18, off, s[24:27], 0 ; 4-byte Folded Spill
 ; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
-; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:12 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v1, off, s[24:27], 0 offset:16 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v2, off, s[24:27], 0 offset:20 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v3, off, s[24:27], 0 offset:24 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v4, off, s[24:27], 0 offset:28 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v5, off, s[24:27], 0 offset:32 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v6, off, s[24:27], 0 offset:36 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v7, off, s[24:27], 0 offset:40 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v8, off, s[24:27], 0 offset:44 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v9, off, s[24:27], 0 offset:48 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v10, off, s[24:27], 0 offset:52 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v11, off, s[24:27], 0 offset:56 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v12, off, s[24:27], 0 offset:60 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v13, off, s[24:27], 0 offset:64 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v14, off, s[24:27], 0 offset:68 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v15, off, s[24:27], 0 offset:72 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:8 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v1, off, s[24:27], 0 offset:12 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v2, off, s[24:27], 0 offset:16 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v3, off, s[24:27], 0 offset:20 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v4, off, s[24:27], 0 offset:24 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v5, off, s[24:27], 0 offset:28 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v6, off, s[24:27], 0 offset:32 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v7, off, s[24:27], 0 offset:36 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v8, off, s[24:27], 0 offset:40 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v9, off, s[24:27], 0 offset:44 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v10, off, s[24:27], 0 offset:48 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v11, off, s[24:27], 0 offset:52 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v12, off, s[24:27], 0 offset:56 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v13, off, s[24:27], 0 offset:60 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v14, off, s[24:27], 0 offset:64 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v15, off, s[24:27], 0 offset:68 ; 4-byte Folded Spill
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:  .LBB26_3: ; Parent Loop BB26_1 Depth=1
 ; NOOPT-NEXT:    ; => This Inner Loop Header: Depth=2
@@ -8876,74 +8714,74 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; NOOPT-NEXT:    buffer_load_dword v18, off, s[24:27], 0 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
-; NOOPT-NEXT:    v_readlane_b32 s0, v18, 6
-; NOOPT-NEXT:    v_readlane_b32 s1, v18, 7
-; NOOPT-NEXT:    buffer_load_dword v0, off, s[24:27], 0 offset:12 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v1, off, s[24:27], 0 offset:16 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v2, off, s[24:27], 0 offset:20 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v3, off, s[24:27], 0 offset:24 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v4, off, s[24:27], 0 offset:28 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v5, off, s[24:27], 0 offset:32 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v6, off, s[24:27], 0 offset:36 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v7, off, s[24:27], 0 offset:40 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v8, off, s[24:27], 0 offset:44 ; 4-byte Folded Reload
+; NOOPT-NEXT:    v_readlane_b32 s0, v18, 4
+; NOOPT-NEXT:    v_readlane_b32 s1, v18, 5
+; NOOPT-NEXT:    buffer_load_dword v0, off, s[24:27], 0 offset:8 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v1, off, s[24:27], 0 offset:12 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v2, off, s[24:27], 0 offset:16 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v3, off, s[24:27], 0 offset:20 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v4, off, s[24:27], 0 offset:24 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v5, off, s[24:27], 0 offset:28 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v6, off, s[24:27], 0 offset:32 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v7, off, s[24:27], 0 offset:36 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v8, off, s[24:27], 0 offset:40 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_waitcnt expcnt(6)
-; NOOPT-NEXT:    buffer_load_dword v9, off, s[24:27], 0 offset:48 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v9, off, s[24:27], 0 offset:44 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_waitcnt expcnt(5)
-; NOOPT-NEXT:    buffer_load_dword v10, off, s[24:27], 0 offset:52 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v10, off, s[24:27], 0 offset:48 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_waitcnt expcnt(4)
-; NOOPT-NEXT:    buffer_load_dword v11, off, s[24:27], 0 offset:56 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v11, off, s[24:27], 0 offset:52 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_waitcnt expcnt(3)
-; NOOPT-NEXT:    buffer_load_dword v12, off, s[24:27], 0 offset:60 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v12, off, s[24:27], 0 offset:56 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_waitcnt expcnt(2)
-; NOOPT-NEXT:    buffer_load_dword v13, off, s[24:27], 0 offset:64 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v13, off, s[24:27], 0 offset:60 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_waitcnt expcnt(1)
-; NOOPT-NEXT:    buffer_load_dword v14, off, s[24:27], 0 offset:68 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v14, off, s[24:27], 0 offset:64 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_waitcnt expcnt(0)
-; NOOPT-NEXT:    buffer_load_dword v15, off, s[24:27], 0 offset:72 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v16, off, s[24:27], 0 offset:76 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v17, off, s[24:27], 0 offset:80 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v15, off, s[24:27], 0 offset:68 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v16, off, s[24:27], 0 offset:72 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v17, off, s[24:27], 0 offset:76 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
 ; NOOPT-NEXT:    v_readfirstlane_b32 s2, v17
 ; NOOPT-NEXT:    v_cmp_eq_u32_e64 s[0:1], s2, v17
 ; NOOPT-NEXT:    s_and_saveexec_b64 s[0:1], s[0:1]
 ; NOOPT-NEXT:    s_mov_b32 m0, s2
 ; NOOPT-NEXT:    v_movreld_b32_e32 v0, v16
-; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:84 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v1, off, s[24:27], 0 offset:88 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v2, off, s[24:27], 0 offset:92 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v3, off, s[24:27], 0 offset:96 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v4, off, s[24:27], 0 offset:100 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v5, off, s[24:27], 0 offset:104 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v6, off, s[24:27], 0 offset:108 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v7, off, s[24:27], 0 offset:112 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v8, off, s[24:27], 0 offset:116 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v9, off, s[24:27], 0 offset:120 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v10, off, s[24:27], 0 offset:124 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v11, off, s[24:27], 0 offset:128 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v12, off, s[24:27], 0 offset:132 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v13, off, s[24:27], 0 offset:136 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v14, off, s[24:27], 0 offset:140 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v15, off, s[24:27], 0 offset:144 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:12 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v1, off, s[24:27], 0 offset:16 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v2, off, s[24:27], 0 offset:20 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v3, off, s[24:27], 0 offset:24 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v4, off, s[24:27], 0 offset:28 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v5, off, s[24:27], 0 offset:32 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v6, off, s[24:27], 0 offset:36 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v7, off, s[24:27], 0 offset:40 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v8, off, s[24:27], 0 offset:44 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v9, off, s[24:27], 0 offset:48 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v10, off, s[24:27], 0 offset:52 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v11, off, s[24:27], 0 offset:56 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v12, off, s[24:27], 0 offset:60 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v13, off, s[24:27], 0 offset:64 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v14, off, s[24:27], 0 offset:68 ; 4-byte Folded Spill
-; NOOPT-NEXT:    buffer_store_dword v15, off, s[24:27], 0 offset:72 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:80 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v1, off, s[24:27], 0 offset:84 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v2, off, s[24:27], 0 offset:88 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v3, off, s[24:27], 0 offset:92 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v4, off, s[24:27], 0 offset:96 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v5, off, s[24:27], 0 offset:100 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v6, off, s[24:27], 0 offset:104 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v7, off, s[24:27], 0 offset:108 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v8, off, s[24:27], 0 offset:112 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v9, off, s[24:27], 0 offset:116 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v10, off, s[24:27], 0 offset:120 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v11, off, s[24:27], 0 offset:124 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v12, off, s[24:27], 0 offset:128 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v13, off, s[24:27], 0 offset:132 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v14, off, s[24:27], 0 offset:136 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v15, off, s[24:27], 0 offset:140 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:8 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v1, off, s[24:27], 0 offset:12 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v2, off, s[24:27], 0 offset:16 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v3, off, s[24:27], 0 offset:20 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v4, off, s[24:27], 0 offset:24 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v5, off, s[24:27], 0 offset:28 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v6, off, s[24:27], 0 offset:32 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v7, off, s[24:27], 0 offset:36 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v8, off, s[24:27], 0 offset:40 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v9, off, s[24:27], 0 offset:44 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v10, off, s[24:27], 0 offset:48 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v11, off, s[24:27], 0 offset:52 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v12, off, s[24:27], 0 offset:56 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v13, off, s[24:27], 0 offset:60 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v14, off, s[24:27], 0 offset:64 ; 4-byte Folded Spill
+; NOOPT-NEXT:    buffer_store_dword v15, off, s[24:27], 0 offset:68 ; 4-byte Folded Spill
 ; NOOPT-NEXT:    s_mov_b64 s[2:3], s[0:1]
-; NOOPT-NEXT:    v_writelane_b32 v18, s2, 6
-; NOOPT-NEXT:    v_writelane_b32 v18, s3, 7
+; NOOPT-NEXT:    v_writelane_b32 v18, s2, 4
+; NOOPT-NEXT:    v_writelane_b32 v18, s3, 5
 ; NOOPT-NEXT:    s_or_saveexec_b64 s[20:21], -1
 ; NOOPT-NEXT:    buffer_store_dword v18, off, s[24:27], 0 ; 4-byte Folded Spill
 ; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
@@ -8955,54 +8793,30 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; NOOPT-NEXT:    buffer_load_dword v18, off, s[24:27], 0 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
-; NOOPT-NEXT:    v_readlane_b32 s0, v18, 4
-; NOOPT-NEXT:    v_readlane_b32 s1, v18, 5
-; NOOPT-NEXT:    s_mov_b64 exec, s[0:1]
-; NOOPT-NEXT:  ; %bb.5: ; in Loop: Header=BB26_1 Depth=1
-; NOOPT-NEXT:    s_or_saveexec_b64 s[20:21], -1
-; NOOPT-NEXT:    buffer_load_dword v18, off, s[24:27], 0 ; 4-byte Folded Reload
-; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
-; NOOPT-NEXT:    buffer_load_dword v0, off, s[24:27], 0 offset:84 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v1, off, s[24:27], 0 offset:88 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v2, off, s[24:27], 0 offset:92 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v3, off, s[24:27], 0 offset:96 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v4, off, s[24:27], 0 offset:100 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v5, off, s[24:27], 0 offset:104 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v6, off, s[24:27], 0 offset:108 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v7, off, s[24:27], 0 offset:112 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v8, off, s[24:27], 0 offset:116 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v9, off, s[24:27], 0 offset:120 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v10, off, s[24:27], 0 offset:124 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v11, off, s[24:27], 0 offset:128 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v12, off, s[24:27], 0 offset:132 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v13, off, s[24:27], 0 offset:136 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v14, off, s[24:27], 0 offset:140 ; 4-byte Folded Reload
-; NOOPT-NEXT:    buffer_load_dword v15, off, s[24:27], 0 offset:144 ; 4-byte Folded Reload
-; NOOPT-NEXT:    s_mov_b64 s[0:1], 0
-; NOOPT-NEXT:    s_waitcnt vmcnt(14)
-; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:8 ; 4-byte Folded Spill
-; NOOPT-NEXT:    v_writelane_b32 v18, s0, 2
-; NOOPT-NEXT:    v_writelane_b32 v18, s1, 3
-; NOOPT-NEXT:    s_or_saveexec_b64 s[20:21], -1
-; NOOPT-NEXT:    buffer_store_dword v18, off, s[24:27], 0 ; 4-byte Folded Spill
-; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
-; NOOPT-NEXT:  .LBB26_6: ; %Flow
-; NOOPT-NEXT:    ; in Loop: Header=BB26_1 Depth=1
-; NOOPT-NEXT:    s_or_saveexec_b64 s[20:21], -1
-; NOOPT-NEXT:    s_waitcnt expcnt(0)
-; NOOPT-NEXT:    buffer_load_dword v18, off, s[24:27], 0 ; 4-byte Folded Reload
-; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
-; NOOPT-NEXT:    s_waitcnt vmcnt(0)
 ; NOOPT-NEXT:    v_readlane_b32 s0, v18, 2
 ; NOOPT-NEXT:    v_readlane_b32 s1, v18, 3
-; NOOPT-NEXT:    buffer_load_dword v0, off, s[24:27], 0 offset:8 ; 4-byte Folded Reload
-; NOOPT-NEXT:    s_mov_b64 s[2:3], -1
-; NOOPT-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
-; NOOPT-NEXT:    s_and_b64 vcc, exec, s[0:1]
-; NOOPT-NEXT:    s_waitcnt vmcnt(0)
+; NOOPT-NEXT:    s_mov_b64 exec, s[0:1]
+; NOOPT-NEXT:  ; %bb.5: ; in Loop: Header=BB26_1 Depth=1
+; NOOPT-NEXT:    buffer_load_dword v0, off, s[24:27], 0 offset:80 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v1, off, s[24:27], 0 offset:84 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v2, off, s[24:27], 0 offset:88 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v3, off, s[24:27], 0 offset:92 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v4, off, s[24:27], 0 offset:96 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v5, off, s[24:27], 0 offset:100 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v6, off, s[24:27], 0 offset:104 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v7, off, s[24:27], 0 offset:108 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v8, off, s[24:27], 0 offset:112 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v9, off, s[24:27], 0 offset:116 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v10, off, s[24:27], 0 offset:120 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v11, off, s[24:27], 0 offset:124 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v12, off, s[24:27], 0 offset:128 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v13, off, s[24:27], 0 offset:132 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v14, off, s[24:27], 0 offset:136 ; 4-byte Folded Reload
+; NOOPT-NEXT:    buffer_load_dword v15, off, s[24:27], 0 offset:140 ; 4-byte Folded Reload
+; NOOPT-NEXT:    s_waitcnt vmcnt(14)
 ; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:4 ; 4-byte Folded Spill
-; NOOPT-NEXT:    s_cbranch_vccnz .LBB26_1
-; NOOPT-NEXT:  ; %bb.7: ; %bb8
+; NOOPT-NEXT:    s_branch .LBB26_1
+; NOOPT-NEXT:  .LBB26_6: ; %bb8
 ; NOOPT-NEXT:    s_endpgm
 ;
 ; SI-MOVREL-LABEL: broken_phi_bb:
@@ -9011,30 +8825,18 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; SI-MOVREL-NEXT:    v_mov_b32_e32 v0, 8
 ; SI-MOVREL-NEXT:    s_mov_b32 s3, 0xf000
 ; SI-MOVREL-NEXT:    s_mov_b32 s2, -1
-; SI-MOVREL-NEXT:    s_branch .LBB26_3
-; SI-MOVREL-NEXT:  .LBB26_1: ; in Loop: Header=BB26_3 Depth=1
-; SI-MOVREL-NEXT:    s_mov_b64 s[4:5], -1
-; SI-MOVREL-NEXT:    ; implicit-def: $vgpr0
-; SI-MOVREL-NEXT:  .LBB26_2: ; %Flow
-; SI-MOVREL-NEXT:    ; in Loop: Header=BB26_3 Depth=1
-; SI-MOVREL-NEXT:    s_and_b64 s[4:5], s[4:5], exec
-; SI-MOVREL-NEXT:    s_cselect_b32 s4, 1, 0
-; SI-MOVREL-NEXT:    s_cmp_lg_u32 s4, 1
-; SI-MOVREL-NEXT:    s_cbranch_scc0 .LBB26_7
-; SI-MOVREL-NEXT:  .LBB26_3: ; %bb2
-; SI-MOVREL-NEXT:    ; =>This Loop Header: Depth=1
-; SI-MOVREL-NEXT:    ; Child Loop BB26_5 Depth 2
 ; SI-MOVREL-NEXT:    s_waitcnt lgkmcnt(0)
 ; SI-MOVREL-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
-; SI-MOVREL-NEXT:    s_cbranch_vccnz .LBB26_1
-; SI-MOVREL-NEXT:  ; %bb.4: ; %bb4
-; SI-MOVREL-NEXT:    ; in Loop: Header=BB26_3 Depth=1
+; SI-MOVREL-NEXT:    s_cbranch_vccnz .LBB26_4
+; SI-MOVREL-NEXT:  .LBB26_1: ; %bb4
+; SI-MOVREL-NEXT:    ; =>This Loop Header: Depth=1
+; SI-MOVREL-NEXT:    ; Child Loop BB26_2 Depth 2
 ; SI-MOVREL-NEXT:    buffer_load_dword v16, off, s[0:3], 0 glc
 ; SI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; SI-MOVREL-NEXT:    v_mov_b32_e32 v17, s1
 ; SI-MOVREL-NEXT:    s_mov_b64 s[4:5], exec
 ; SI-MOVREL-NEXT:    ; implicit-def: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
-; SI-MOVREL-NEXT:  .LBB26_5: ; Parent Loop BB26_3 Depth=1
+; SI-MOVREL-NEXT:  .LBB26_2: ; Parent Loop BB26_1 Depth=1
 ; SI-MOVREL-NEXT:    ; => This Inner Loop Header: Depth=2
 ; SI-MOVREL-NEXT:    v_readfirstlane_b32 s6, v16
 ; SI-MOVREL-NEXT:    v_cmp_eq_u32_e32 vcc, s6, v16
@@ -9042,42 +8844,30 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; SI-MOVREL-NEXT:    s_mov_b32 m0, s6
 ; SI-MOVREL-NEXT:    v_movreld_b32_e32 v0, v17
 ; SI-MOVREL-NEXT:    s_xor_b64 exec, exec, vcc
-; SI-MOVREL-NEXT:    s_cbranch_execnz .LBB26_5
-; SI-MOVREL-NEXT:  ; %bb.6: ; in Loop: Header=BB26_3 Depth=1
+; SI-MOVREL-NEXT:    s_cbranch_execnz .LBB26_2
+; SI-MOVREL-NEXT:  ; %bb.3: ; in Loop: Header=BB26_1 Depth=1
 ; SI-MOVREL-NEXT:    s_mov_b64 exec, s[4:5]
-; SI-MOVREL-NEXT:    s_mov_b64 s[4:5], 0
-; SI-MOVREL-NEXT:    s_branch .LBB26_2
-; SI-MOVREL-NEXT:  .LBB26_7: ; %bb8
+; SI-MOVREL-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
+; SI-MOVREL-NEXT:    s_cbranch_vccz .LBB26_1
+; SI-MOVREL-NEXT:  .LBB26_4: ; %bb8
 ; SI-MOVREL-NEXT:    s_endpgm
 ;
 ; VI-MOVREL-LABEL: broken_phi_bb:
 ; VI-MOVREL:       ; %bb.0: ; %bb
 ; VI-MOVREL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v0, 8
-; VI-MOVREL-NEXT:    s_branch .LBB26_3
-; VI-MOVREL-NEXT:  .LBB26_1: ; in Loop: Header=BB26_3 Depth=1
-; VI-MOVREL-NEXT:    s_mov_b64 s[2:3], -1
-; VI-MOVREL-NEXT:    ; implicit-def: $vgpr0
-; VI-MOVREL-NEXT:  .LBB26_2: ; %Flow
-; VI-MOVREL-NEXT:    ; in Loop: Header=BB26_3 Depth=1
-; VI-MOVREL-NEXT:    s_and_b64 s[2:3], s[2:3], exec
-; VI-MOVREL-NEXT:    s_cselect_b32 s2, 1, 0
-; VI-MOVREL-NEXT:    s_cmp_lg_u32 s2, 1
-; VI-MOVREL-NEXT:    s_cbranch_scc0 .LBB26_7
-; VI-MOVREL-NEXT:  .LBB26_3: ; %bb2
-; VI-MOVREL-NEXT:    ; =>This Loop Header: Depth=1
-; VI-MOVREL-NEXT:    ; Child Loop BB26_5 Depth 2
 ; VI-MOVREL-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-MOVREL-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
-; VI-MOVREL-NEXT:    s_cbranch_vccnz .LBB26_1
-; VI-MOVREL-NEXT:  ; %bb.4: ; %bb4
-; VI-MOVREL-NEXT:    ; in Loop: Header=BB26_3 Depth=1
+; VI-MOVREL-NEXT:    s_cbranch_vccnz .LBB26_4
+; VI-MOVREL-NEXT:  .LBB26_1: ; %bb4
+; VI-MOVREL-NEXT:    ; =>This Loop Header: Depth=1
+; VI-MOVREL-NEXT:    ; Child Loop BB26_2 Depth 2
 ; VI-MOVREL-NEXT:    flat_load_dword v16, v[0:1] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v17, s1
 ; VI-MOVREL-NEXT:    s_mov_b64 s[2:3], exec
 ; VI-MOVREL-NEXT:    ; implicit-def: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
-; VI-MOVREL-NEXT:  .LBB26_5: ; Parent Loop BB26_3 Depth=1
+; VI-MOVREL-NEXT:  .LBB26_2: ; Parent Loop BB26_1 Depth=1
 ; VI-MOVREL-NEXT:    ; => This Inner Loop Header: Depth=2
 ; VI-MOVREL-NEXT:    v_readfirstlane_b32 s4, v16
 ; VI-MOVREL-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v16
@@ -9085,42 +8875,30 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; VI-MOVREL-NEXT:    s_mov_b32 m0, s4
 ; VI-MOVREL-NEXT:    v_movreld_b32_e32 v0, v17
 ; VI-MOVREL-NEXT:    s_xor_b64 exec, exec, vcc
-; VI-MOVREL-NEXT:    s_cbranch_execnz .LBB26_5
-; VI-MOVREL-NEXT:  ; %bb.6: ; in Loop: Header=BB26_3 Depth=1
+; VI-MOVREL-NEXT:    s_cbranch_execnz .LBB26_2
+; VI-MOVREL-NEXT:  ; %bb.3: ; in Loop: Header=BB26_1 Depth=1
 ; VI-MOVREL-NEXT:    s_mov_b64 exec, s[2:3]
-; VI-MOVREL-NEXT:    s_mov_b64 s[2:3], 0
-; VI-MOVREL-NEXT:    s_branch .LBB26_2
-; VI-MOVREL-NEXT:  .LBB26_7: ; %bb8
+; VI-MOVREL-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
+; VI-MOVREL-NEXT:    s_cbranch_vccz .LBB26_1
+; VI-MOVREL-NEXT:  .LBB26_4: ; %bb8
 ; VI-MOVREL-NEXT:    s_endpgm
 ;
 ; VI-IDXMODE-LABEL: broken_phi_bb:
 ; VI-IDXMODE:       ; %bb.0: ; %bb
 ; VI-IDXMODE-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v0, 8
-; VI-IDXMODE-NEXT:    s_branch .LBB26_3
-; VI-IDXMODE-NEXT:  .LBB26_1: ; in Loop: Header=BB26_3 Depth=1
-; VI-IDXMODE-NEXT:    s_mov_b64 s[2:3], -1
-; VI-IDXMODE-NEXT:    ; implicit-def: $vgpr0
-; VI-IDXMODE-NEXT:  .LBB26_2: ; %Flow
-; VI-IDXMODE-NEXT:    ; in Loop: Header=BB26_3 Depth=1
-; VI-IDXMODE-NEXT:    s_and_b64 s[2:3], s[2:3], exec
-; VI-IDXMODE-NEXT:    s_cselect_b32 s2, 1, 0
-; VI-IDXMODE-NEXT:    s_cmp_lg_u32 s2, 1
-; VI-IDXMODE-NEXT:    s_cbranch_scc0 .LBB26_7
-; VI-IDXMODE-NEXT:  .LBB26_3: ; %bb2
-; VI-IDXMODE-NEXT:    ; =>This Loop Header: Depth=1
-; VI-IDXMODE-NEXT:    ; Child Loop BB26_5 Depth 2
 ; VI-IDXMODE-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-IDXMODE-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
-; VI-IDXMODE-NEXT:    s_cbranch_vccnz .LBB26_1
-; VI-IDXMODE-NEXT:  ; %bb.4: ; %bb4
-; VI-IDXMODE-NEXT:    ; in Loop: Header=BB26_3 Depth=1
+; VI-IDXMODE-NEXT:    s_cbranch_vccnz .LBB26_4
+; VI-IDXMODE-NEXT:  .LBB26_1: ; %bb4
+; VI-IDXMODE-NEXT:    ; =>This Loop Header: Depth=1
+; VI-IDXMODE-NEXT:    ; Child Loop BB26_2 Depth 2
 ; VI-IDXMODE-NEXT:    flat_load_dword v16, v[0:1] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v17, s1
 ; VI-IDXMODE-NEXT:    s_mov_b64 s[2:3], exec
 ; VI-IDXMODE-NEXT:    ; implicit-def: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
-; VI-IDXMODE-NEXT:  .LBB26_5: ; Parent Loop BB26_3 Depth=1
+; VI-IDXMODE-NEXT:  .LBB26_2: ; Parent Loop BB26_1 Depth=1
 ; VI-IDXMODE-NEXT:    ; => This Inner Loop Header: Depth=2
 ; VI-IDXMODE-NEXT:    v_readfirstlane_b32 s4, v16
 ; VI-IDXMODE-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v16
@@ -9129,42 +8907,30 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v0, v17
 ; VI-IDXMODE-NEXT:    s_set_gpr_idx_off
 ; VI-IDXMODE-NEXT:    s_xor_b64 exec, exec, vcc
-; VI-IDXMODE-NEXT:    s_cbranch_execnz .LBB26_5
-; VI-IDXMODE-NEXT:  ; %bb.6: ; in Loop: Header=BB26_3 Depth=1
+; VI-IDXMODE-NEXT:    s_cbranch_execnz .LBB26_2
+; VI-IDXMODE-NEXT:  ; %bb.3: ; in Loop: Header=BB26_1 Depth=1
 ; VI-IDXMODE-NEXT:    s_mov_b64 exec, s[2:3]
-; VI-IDXMODE-NEXT:    s_mov_b64 s[2:3], 0
-; VI-IDXMODE-NEXT:    s_branch .LBB26_2
-; VI-IDXMODE-NEXT:  .LBB26_7: ; %bb8
+; VI-IDXMODE-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
+; VI-IDXMODE-NEXT:    s_cbranch_vccz .LBB26_1
+; VI-IDXMODE-NEXT:  .LBB26_4: ; %bb8
 ; VI-IDXMODE-NEXT:    s_endpgm
 ;
 ; GFX9-IDXMODE-LABEL: broken_phi_bb:
 ; GFX9-IDXMODE:       ; %bb.0: ; %bb
 ; GFX9-IDXMODE-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v0, 8
-; GFX9-IDXMODE-NEXT:    s_branch .LBB26_3
-; GFX9-IDXMODE-NEXT:  .LBB26_1: ; in Loop: Header=BB26_3 Depth=1
-; GFX9-IDXMODE-NEXT:    s_mov_b64 s[2:3], -1
-; GFX9-IDXMODE-NEXT:    ; implicit-def: $vgpr0
-; GFX9-IDXMODE-NEXT:  .LBB26_2: ; %Flow
-; GFX9-IDXMODE-NEXT:    ; in Loop: Header=BB26_3 Depth=1
-; GFX9-IDXMODE-NEXT:    s_and_b64 s[2:3], s[2:3], exec
-; GFX9-IDXMODE-NEXT:    s_cselect_b32 s2, 1, 0
-; GFX9-IDXMODE-NEXT:    s_cmp_lg_u32 s2, 1
-; GFX9-IDXMODE-NEXT:    s_cbranch_scc0 .LBB26_7
-; GFX9-IDXMODE-NEXT:  .LBB26_3: ; %bb2
-; GFX9-IDXMODE-NEXT:    ; =>This Loop Header: Depth=1
-; GFX9-IDXMODE-NEXT:    ; Child Loop BB26_5 Depth 2
 ; GFX9-IDXMODE-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX9-IDXMODE-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
-; GFX9-IDXMODE-NEXT:    s_cbranch_vccnz .LBB26_1
-; GFX9-IDXMODE-NEXT:  ; %bb.4: ; %bb4
-; GFX9-IDXMODE-NEXT:    ; in Loop: Header=BB26_3 Depth=1
+; GFX9-IDXMODE-NEXT:    s_cbranch_vccnz .LBB26_4
+; GFX9-IDXMODE-NEXT:  .LBB26_1: ; %bb4
+; GFX9-IDXMODE-NEXT:    ; =>This Loop Header: Depth=1
+; GFX9-IDXMODE-NEXT:    ; Child Loop BB26_2 Depth 2
 ; GFX9-IDXMODE-NEXT:    global_load_dword v16, v[0:1], off glc
 ; GFX9-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v17, s1
 ; GFX9-IDXMODE-NEXT:    s_mov_b64 s[2:3], exec
 ; GFX9-IDXMODE-NEXT:    ; implicit-def: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
-; GFX9-IDXMODE-NEXT:  .LBB26_5: ; Parent Loop BB26_3 Depth=1
+; GFX9-IDXMODE-NEXT:  .LBB26_2: ; Parent Loop BB26_1 Depth=1
 ; GFX9-IDXMODE-NEXT:    ; => This Inner Loop Header: Depth=2
 ; GFX9-IDXMODE-NEXT:    v_readfirstlane_b32 s4, v16
 ; GFX9-IDXMODE-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v16
@@ -9173,12 +8939,12 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; GFX9-IDXMODE-NEXT:    v_mov_b32_e32 v0, v17
 ; GFX9-IDXMODE-NEXT:    s_set_gpr_idx_off
 ; GFX9-IDXMODE-NEXT:    s_xor_b64 exec, exec, vcc
-; GFX9-IDXMODE-NEXT:    s_cbranch_execnz .LBB26_5
-; GFX9-IDXMODE-NEXT:  ; %bb.6: ; in Loop: Header=BB26_3 Depth=1
+; GFX9-IDXMODE-NEXT:    s_cbranch_execnz .LBB26_2
+; GFX9-IDXMODE-NEXT:  ; %bb.3: ; in Loop: Header=BB26_1 Depth=1
 ; GFX9-IDXMODE-NEXT:    s_mov_b64 exec, s[2:3]
-; GFX9-IDXMODE-NEXT:    s_mov_b64 s[2:3], 0
-; GFX9-IDXMODE-NEXT:    s_branch .LBB26_2
-; GFX9-IDXMODE-NEXT:  .LBB26_7: ; %bb8
+; GFX9-IDXMODE-NEXT:    v_cmp_le_i32_e32 vcc, s0, v0
+; GFX9-IDXMODE-NEXT:    s_cbranch_vccz .LBB26_1
+; GFX9-IDXMODE-NEXT:  .LBB26_4: ; %bb8
 ; GFX9-IDXMODE-NEXT:    s_endpgm
 bb:
   br label %bb2

@@ -5,10 +5,10 @@
 define amdgpu_kernel void @add_v2_vv(ptr addrspace(1) %a) {
 ; GFX1251-LABEL: add_v2_vv:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-NEXT:    v_and_b32_e32 v4, 0x3ff, v0
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
@@ -28,10 +28,10 @@ define amdgpu_kernel void @add_v2_vv(ptr addrspace(1) %a) {
 define amdgpu_kernel void @add_v2_vs(ptr addrspace(1) %a, <2 x i64> %x) {
 ; GFX1251-LABEL: add_v2_vs:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_clause 0x1
 ; GFX1251-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX1251-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
@@ -56,10 +56,10 @@ define amdgpu_kernel void @add_v2_vs(ptr addrspace(1) %a, <2 x i64> %x) {
 define amdgpu_kernel void @add_v2_ss(ptr addrspace(1) %a, <2 x i64> %x, <2 x i64> %y) {
 ; GFX1251-SDAG-LABEL: add_v2_ss:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_clause 0x1
 ; GFX1251-SDAG-NEXT:    s_load_b256 s[8:15], s[4:5], 0x34 nv
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
@@ -76,10 +76,10 @@ define amdgpu_kernel void @add_v2_ss(ptr addrspace(1) %a, <2 x i64> %x, <2 x i64
 ;
 ; GFX1251-GISEL-LABEL: add_v2_ss:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_clause 0x1
 ; GFX1251-GISEL-NEXT:    s_load_b256 s[8:15], s[4:5], 0x34 nv
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
@@ -109,10 +109,10 @@ define amdgpu_kernel void @add_v2_ss(ptr addrspace(1) %a, <2 x i64> %x, <2 x i64
 define amdgpu_kernel void @add_v4_vs(ptr addrspace(1) %a, <4 x i64> %x) {
 ; GFX1251-SDAG-LABEL: add_v4_vs:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    s_load_b256 s[8:15], s[4:5], 0x44 nv
@@ -138,10 +138,10 @@ define amdgpu_kernel void @add_v4_vs(ptr addrspace(1) %a, <4 x i64> %x) {
 ;
 ; GFX1251-GISEL-LABEL: add_v4_vs:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_load_b256 s[8:15], s[4:5], 0x44 nv
@@ -175,10 +175,10 @@ define amdgpu_kernel void @add_v4_vs(ptr addrspace(1) %a, <4 x i64> %x) {
 define amdgpu_kernel void @add_v32_vs(ptr addrspace(1) %a, <32 x i64> %x) {
 ; GFX1251-SDAG-LABEL: add_v32_vs:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    s_clause 0x3
@@ -186,116 +186,116 @@ define amdgpu_kernel void @add_v32_vs(ptr addrspace(1) %a, <32 x i64> %x) {
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[52:67], s[4:5], 0x1e4 nv
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[8:23], s[4:5], 0x124 nv
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[36:51], s[4:5], 0x164 nv
-; GFX1251-SDAG-NEXT:    v_lshlrev_b32_e32 v44, 8, v0
+; GFX1251-SDAG-NEXT:    v_lshlrev_b32_e32 v76, 8, v0
 ; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-SDAG-NEXT:    s_clause 0xf
-; GFX1251-SDAG-NEXT:    global_load_b128 v[40:43], v44, s[0:1] offset:144
-; GFX1251-SDAG-NEXT:    global_load_b128 v[36:39], v44, s[0:1] offset:128
-; GFX1251-SDAG-NEXT:    global_load_b128 v[32:35], v44, s[0:1] offset:176
-; GFX1251-SDAG-NEXT:    global_load_b128 v[28:31], v44, s[0:1] offset:160
-; GFX1251-SDAG-NEXT:    global_load_b128 v[24:27], v44, s[0:1] offset:208
-; GFX1251-SDAG-NEXT:    global_load_b128 v[20:23], v44, s[0:1] offset:192
-; GFX1251-SDAG-NEXT:    global_load_b128 v[16:19], v44, s[0:1] offset:240
-; GFX1251-SDAG-NEXT:    global_load_b128 v[12:15], v44, s[0:1] offset:224
-; GFX1251-SDAG-NEXT:    global_load_b128 v[8:11], v44, s[0:1] offset:16
-; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v44, s[0:1]
-; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v44, s[0:1] offset:48
-; GFX1251-SDAG-NEXT:    global_load_b128 v[46:49], v44, s[0:1] offset:64
-; GFX1251-SDAG-NEXT:    global_load_b128 v[50:53], v44, s[0:1] offset:112
-; GFX1251-SDAG-NEXT:    global_load_b128 v[54:57], v44, s[0:1] offset:96
-; GFX1251-SDAG-NEXT:    global_load_b128 v[58:61], v44, s[0:1] offset:80
-; GFX1251-SDAG-NEXT:    global_load_b128 v[62:65], v44, s[0:1] offset:32
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s72 :: v_dual_mov_b32 v67, s73
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s74 :: v_dual_mov_b32 v69, s75
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s68 :: v_dual_mov_b32 v71, s69
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s70 :: v_dual_mov_b32 v73, s71
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s80 :: v_dual_mov_b32 v75, s81
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v76, s82 :: v_dual_mov_b32 v77, s83
+; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v76, s[0:1] offset:144
+; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v76, s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_load_b128 v[8:11], v76, s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_load_b128 v[12:15], v76, s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_load_b128 v[16:19], v76, s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_load_b128 v[20:23], v76, s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_load_b128 v[24:27], v76, s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_load_b128 v[28:31], v76, s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_load_b128 v[32:35], v76, s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_load_b128 v[36:39], v76, s[0:1]
+; GFX1251-SDAG-NEXT:    global_load_b128 v[40:43], v76, s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    global_load_b128 v[44:47], v76, s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    global_load_b128 v[48:51], v76, s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    global_load_b128 v[52:55], v76, s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_load_b128 v[56:59], v76, s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_load_b128 v[60:63], v76, s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s72 :: v_dual_mov_b32 v65, s73
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s74 :: v_dual_mov_b32 v67, s75
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s68 :: v_dual_mov_b32 v69, s69
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s70 :: v_dual_mov_b32 v71, s71
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s80 :: v_dual_mov_b32 v73, s81
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s82 :: v_dual_mov_b32 v75, s83
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xf
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[40:43], v[40:43], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s76 :: v_dual_mov_b32 v67, s77
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s78 :: v_dual_mov_b32 v69, s79
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[0:3], v[0:3], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s76 :: v_dual_mov_b32 v65, s77
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s78 :: v_dual_mov_b32 v67, s79
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xe
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[36:39], v[36:39], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s56 :: v_dual_mov_b32 v71, s57
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s58 :: v_dual_mov_b32 v73, s59
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[4:7], v[4:7], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s56 :: v_dual_mov_b32 v69, s57
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s58 :: v_dual_mov_b32 v71, s59
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xd
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[32:35], v[32:35], v[74:77]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s52 :: v_dual_mov_b32 v75, s53
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v76, s54 :: v_dual_mov_b32 v77, s55
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[8:11], v[8:11], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s52 :: v_dual_mov_b32 v73, s53
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s54 :: v_dual_mov_b32 v75, s55
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xc
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[28:31], v[28:31], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s64 :: v_dual_mov_b32 v67, s65
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s66 :: v_dual_mov_b32 v69, s67
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[12:15], v[12:15], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s64 :: v_dual_mov_b32 v65, s65
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s66 :: v_dual_mov_b32 v67, s67
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xb
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[24:27], v[24:27], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s60 :: v_dual_mov_b32 v71, s61
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s62 :: v_dual_mov_b32 v73, s63
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[16:19], v[16:19], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s60 :: v_dual_mov_b32 v69, s61
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s62 :: v_dual_mov_b32 v71, s63
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xa
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[20:23], v[20:23], v[74:77]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s12 :: v_dual_mov_b32 v75, s13
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v76, s14 :: v_dual_mov_b32 v77, s15
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[20:23], v[20:23], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s12 :: v_dual_mov_b32 v73, s13
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s14 :: v_dual_mov_b32 v75, s15
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x9
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[16:19], v[16:19], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s8 :: v_dual_mov_b32 v67, s9
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s10 :: v_dual_mov_b32 v69, s11
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[24:27], v[24:27], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s8 :: v_dual_mov_b32 v65, s9
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s10 :: v_dual_mov_b32 v67, s11
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x8
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[12:15], v[12:15], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s20 :: v_dual_mov_b32 v71, s21
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s22 :: v_dual_mov_b32 v73, s23
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[28:31], v[28:31], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s20 :: v_dual_mov_b32 v69, s21
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s22 :: v_dual_mov_b32 v71, s23
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x7
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[8:11], v[8:11], v[74:77]
-; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v76, s42
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[32:35], v[32:35], v[72:75]
+; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v74, s42
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x6
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[4:7], v[4:7], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s36 :: v_dual_mov_b32 v67, s37
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s38 :: v_dual_mov_b32 v69, s39
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[36:39], v[36:39], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s36 :: v_dual_mov_b32 v65, s37
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s38 :: v_dual_mov_b32 v67, s39
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x5
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[0:3], v[0:3], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s48 :: v_dual_mov_b32 v71, s49
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s50 :: v_dual_mov_b32 v73, s51
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[40:43], v[40:43], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s48 :: v_dual_mov_b32 v69, s49
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s50 :: v_dual_mov_b32 v71, s51
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x4
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[46:49], v[46:49], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s44 :: v_dual_mov_b32 v67, s45
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s46 :: v_dual_mov_b32 v69, s47
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v77, s43 :: v_dual_mov_b32 v74, s40
-; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v75, s41
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[44:47], v[44:47], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s44 :: v_dual_mov_b32 v65, s45
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s46 :: v_dual_mov_b32 v67, s47
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v75, s43 :: v_dual_mov_b32 v72, s40
+; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v73, s41
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x3
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[50:53], v[50:53], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s16 :: v_dual_mov_b32 v71, s17
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s18 :: v_dual_mov_b32 v73, s19
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[48:51], v[48:51], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s16 :: v_dual_mov_b32 v69, s17
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s18 :: v_dual_mov_b32 v71, s19
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x2
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[54:57], v[54:57], v[66:69]
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[52:55], v[52:55], v[64:67]
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x1
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[58:61], v[58:61], v[74:77]
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[56:59], v[56:59], v[72:75]
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[62:65], v[62:65], v[70:73]
+; GFX1251-SDAG-NEXT:    v_pk_add_nc_u64 v[60:63], v[60:63], v[68:71]
 ; GFX1251-SDAG-NEXT:    s_clause 0xf
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[54:57], s[0:1] offset:96
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[50:53], s[0:1] offset:112
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[46:49], s[0:1] offset:64
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[58:61], s[0:1] offset:80
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[62:65], s[0:1] offset:32
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[0:3], s[0:1] offset:48
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[4:7], s[0:1]
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[8:11], s[0:1] offset:16
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[12:15], s[0:1] offset:224
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[16:19], s[0:1] offset:240
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[20:23], s[0:1] offset:192
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[24:27], s[0:1] offset:208
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[28:31], s[0:1] offset:160
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[32:35], s[0:1] offset:176
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[36:39], s[0:1] offset:128
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[40:43], s[0:1] offset:144
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[52:55], s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[48:51], s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[44:47], s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[56:59], s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[60:63], s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[40:43], s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[36:39], s[0:1]
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[32:35], s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[28:31], s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[24:27], s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[20:23], s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[16:19], s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[12:15], s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[8:11], s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[4:7], s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[0:3], s[0:1] offset:144
 ; GFX1251-SDAG-NEXT:    s_sendmsg sendmsg(MSG_DEALLOC_VGPRS)
 ; GFX1251-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1251-GISEL-LABEL: add_v32_vs:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_clause 0x1
@@ -419,16 +419,16 @@ define amdgpu_kernel void @add_v32_vs(ptr addrspace(1) %a, <32 x i64> %x) {
 define amdgpu_kernel void @add_v2_v_imm(ptr addrspace(1) %a) {
 ; GFX1251-LABEL: add_v2_v_imm:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-NEXT:    v_and_b32_e32 v4, 0x3ff, v0
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-NEXT:    global_load_b128 v[0:3], v4, s[0:1] scale_offset
 ; GFX1251-NEXT:    s_wait_loadcnt 0x0
-; GFX1251-NEXT:    v_pk_add_nc_u64 v[0:3], 0x64, v[0:3]
+; GFX1251-NEXT:    v_pk_add_nc_u64 v[0:3], v[0:3], 0x64
 ; GFX1251-NEXT:    global_store_b128 v4, v[0:3], s[0:1] scale_offset
 ; GFX1251-NEXT:    s_endpgm
   %id = tail call i32 @llvm.amdgcn.workitem.id.x()
@@ -442,14 +442,14 @@ define amdgpu_kernel void @add_v2_v_imm(ptr addrspace(1) %a) {
 define amdgpu_kernel void @add_v2_v_v_vgpr_splat(ptr addrspace(1) %a) {
 ; GFX1251-LABEL: add_v2_v_v_vgpr_splat:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
-; GFX1251-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
-; GFX1251-NEXT:    v_mov_b32_e32 v1, 0
-; GFX1251-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1251-NEXT:    s_mov_b32 s2, 0x3ff
+; GFX1251-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1251-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_bitop2_b32 v0, s2, v0 bitop3:0x40
 ; GFX1251-NEXT:    v_mov_b64_e32 v[2:3], v[0:1]
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-NEXT:    global_load_b128 v[4:7], v0, s[0:1] scale_offset
@@ -472,10 +472,10 @@ define amdgpu_kernel void @add_v2_v_v_vgpr_splat(ptr addrspace(1) %a) {
 define amdgpu_kernel void @add_v2_v_v_sgpr_splat(ptr addrspace(1) %a, i64 %v) {
 ; GFX1251-SDAG-LABEL: add_v2_v_v_sgpr_splat:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v4, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
@@ -488,10 +488,10 @@ define amdgpu_kernel void @add_v2_v_v_sgpr_splat(ptr addrspace(1) %a, i64 %v) {
 ;
 ; GFX1251-GISEL-LABEL: add_v2_v_v_sgpr_splat:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_wait_kmcnt 0x0
@@ -518,10 +518,10 @@ define amdgpu_kernel void @add_v2_v_v_sgpr_splat(ptr addrspace(1) %a, i64 %v) {
 define amdgpu_kernel void @add_v2_v_lit_splat(ptr addrspace(1) %a) {
 ; GFX1251-LABEL: add_v2_v_lit_splat:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-NEXT:    v_and_b32_e32 v4, 0x3ff, v0
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
@@ -541,10 +541,10 @@ define amdgpu_kernel void @add_v2_v_lit_splat(ptr addrspace(1) %a) {
 define amdgpu_kernel void @add_v2_v_lit_hi0(ptr addrspace(1) %a) {
 ; GFX1251-SDAG-LABEL: add_v2_v_lit_hi0:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    v_mov_b64_e32 v[4:5], 1
@@ -558,10 +558,10 @@ define amdgpu_kernel void @add_v2_v_lit_hi0(ptr addrspace(1) %a) {
 ;
 ; GFX1251-GISEL-LABEL: add_v2_v_lit_hi0:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[2:3], 0
@@ -585,10 +585,10 @@ define amdgpu_kernel void @add_v2_v_lit_hi0(ptr addrspace(1) %a) {
 define amdgpu_kernel void @add_v2_v_lit_lo0(ptr addrspace(1) %a) {
 ; GFX1251-SDAG-LABEL: add_v2_v_lit_lo0:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    v_mov_b64_e32 v[4:5], 0
@@ -602,10 +602,10 @@ define amdgpu_kernel void @add_v2_v_lit_lo0(ptr addrspace(1) %a) {
 ;
 ; GFX1251-GISEL-LABEL: add_v2_v_lit_lo0:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[2:3], 1
@@ -629,10 +629,10 @@ define amdgpu_kernel void @add_v2_v_lit_lo0(ptr addrspace(1) %a) {
 define amdgpu_kernel void @add_v2_v_unfoldable_lit(ptr addrspace(1) %a) {
 ; GFX1251-SDAG-LABEL: add_v2_v_unfoldable_lit:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    v_mov_b64_e32 v[4:5], 1
@@ -646,10 +646,10 @@ define amdgpu_kernel void @add_v2_v_unfoldable_lit(ptr addrspace(1) %a) {
 ;
 ; GFX1251-GISEL-LABEL: add_v2_v_unfoldable_lit:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[2:3], 2
@@ -673,10 +673,10 @@ define amdgpu_kernel void @add_v2_v_unfoldable_lit(ptr addrspace(1) %a) {
 define amdgpu_kernel void @sub_v2_vv(ptr addrspace(1) %a, ptr addrspace(1) %b) {
 ; GFX1251-LABEL: sub_v2_vv:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
 ; GFX1251-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
@@ -700,10 +700,10 @@ define amdgpu_kernel void @sub_v2_vv(ptr addrspace(1) %a, ptr addrspace(1) %b) {
 define amdgpu_kernel void @sub_v2_vs(ptr addrspace(1) %a, <2 x i64> %x) {
 ; GFX1251-LABEL: sub_v2_vs:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_clause 0x1
 ; GFX1251-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX1251-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
@@ -728,10 +728,10 @@ define amdgpu_kernel void @sub_v2_vs(ptr addrspace(1) %a, <2 x i64> %x) {
 define amdgpu_kernel void @sub_v2_ss(ptr addrspace(1) %a, <2 x i64> %x, <2 x i64> %y) {
 ; GFX1251-SDAG-LABEL: sub_v2_ss:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_clause 0x1
 ; GFX1251-SDAG-NEXT:    s_load_b256 s[8:15], s[4:5], 0x34 nv
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
@@ -748,10 +748,10 @@ define amdgpu_kernel void @sub_v2_ss(ptr addrspace(1) %a, <2 x i64> %x, <2 x i64
 ;
 ; GFX1251-GISEL-LABEL: sub_v2_ss:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_clause 0x1
 ; GFX1251-GISEL-NEXT:    s_load_b256 s[8:15], s[4:5], 0x34 nv
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
@@ -781,10 +781,10 @@ define amdgpu_kernel void @sub_v2_ss(ptr addrspace(1) %a, <2 x i64> %x, <2 x i64
 define amdgpu_kernel void @sub_v4_vs(ptr addrspace(1) %a, <4 x i64> %x) {
 ; GFX1251-SDAG-LABEL: sub_v4_vs:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    s_load_b256 s[8:15], s[4:5], 0x44 nv
@@ -810,10 +810,10 @@ define amdgpu_kernel void @sub_v4_vs(ptr addrspace(1) %a, <4 x i64> %x) {
 ;
 ; GFX1251-GISEL-LABEL: sub_v4_vs:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_load_b256 s[8:15], s[4:5], 0x44 nv
@@ -847,10 +847,10 @@ define amdgpu_kernel void @sub_v4_vs(ptr addrspace(1) %a, <4 x i64> %x) {
 define amdgpu_kernel void @sub_v32_vs(ptr addrspace(1) %a, <32 x i64> %x) {
 ; GFX1251-SDAG-LABEL: sub_v32_vs:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    s_clause 0x3
@@ -858,116 +858,116 @@ define amdgpu_kernel void @sub_v32_vs(ptr addrspace(1) %a, <32 x i64> %x) {
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[52:67], s[4:5], 0x1e4 nv
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[8:23], s[4:5], 0x124 nv
 ; GFX1251-SDAG-NEXT:    s_load_b512 s[36:51], s[4:5], 0x164 nv
-; GFX1251-SDAG-NEXT:    v_lshlrev_b32_e32 v44, 8, v0
+; GFX1251-SDAG-NEXT:    v_lshlrev_b32_e32 v76, 8, v0
 ; GFX1251-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-SDAG-NEXT:    s_clause 0xf
-; GFX1251-SDAG-NEXT:    global_load_b128 v[40:43], v44, s[0:1] offset:144
-; GFX1251-SDAG-NEXT:    global_load_b128 v[36:39], v44, s[0:1] offset:128
-; GFX1251-SDAG-NEXT:    global_load_b128 v[32:35], v44, s[0:1] offset:176
-; GFX1251-SDAG-NEXT:    global_load_b128 v[28:31], v44, s[0:1] offset:160
-; GFX1251-SDAG-NEXT:    global_load_b128 v[24:27], v44, s[0:1] offset:208
-; GFX1251-SDAG-NEXT:    global_load_b128 v[20:23], v44, s[0:1] offset:192
-; GFX1251-SDAG-NEXT:    global_load_b128 v[16:19], v44, s[0:1] offset:240
-; GFX1251-SDAG-NEXT:    global_load_b128 v[12:15], v44, s[0:1] offset:224
-; GFX1251-SDAG-NEXT:    global_load_b128 v[8:11], v44, s[0:1] offset:16
-; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v44, s[0:1]
-; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v44, s[0:1] offset:48
-; GFX1251-SDAG-NEXT:    global_load_b128 v[46:49], v44, s[0:1] offset:64
-; GFX1251-SDAG-NEXT:    global_load_b128 v[50:53], v44, s[0:1] offset:112
-; GFX1251-SDAG-NEXT:    global_load_b128 v[54:57], v44, s[0:1] offset:96
-; GFX1251-SDAG-NEXT:    global_load_b128 v[58:61], v44, s[0:1] offset:80
-; GFX1251-SDAG-NEXT:    global_load_b128 v[62:65], v44, s[0:1] offset:32
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s72 :: v_dual_mov_b32 v67, s73
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s74 :: v_dual_mov_b32 v69, s75
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s68 :: v_dual_mov_b32 v71, s69
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s70 :: v_dual_mov_b32 v73, s71
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s80 :: v_dual_mov_b32 v75, s81
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v76, s82 :: v_dual_mov_b32 v77, s83
+; GFX1251-SDAG-NEXT:    global_load_b128 v[0:3], v76, s[0:1] offset:144
+; GFX1251-SDAG-NEXT:    global_load_b128 v[4:7], v76, s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_load_b128 v[8:11], v76, s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_load_b128 v[12:15], v76, s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_load_b128 v[16:19], v76, s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_load_b128 v[20:23], v76, s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_load_b128 v[24:27], v76, s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_load_b128 v[28:31], v76, s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_load_b128 v[32:35], v76, s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_load_b128 v[36:39], v76, s[0:1]
+; GFX1251-SDAG-NEXT:    global_load_b128 v[40:43], v76, s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    global_load_b128 v[44:47], v76, s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    global_load_b128 v[48:51], v76, s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    global_load_b128 v[52:55], v76, s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_load_b128 v[56:59], v76, s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_load_b128 v[60:63], v76, s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s72 :: v_dual_mov_b32 v65, s73
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s74 :: v_dual_mov_b32 v67, s75
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s68 :: v_dual_mov_b32 v69, s69
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s70 :: v_dual_mov_b32 v71, s71
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s80 :: v_dual_mov_b32 v73, s81
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s82 :: v_dual_mov_b32 v75, s83
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xf
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[40:43], v[40:43], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s76 :: v_dual_mov_b32 v67, s77
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s78 :: v_dual_mov_b32 v69, s79
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[0:3], v[0:3], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s76 :: v_dual_mov_b32 v65, s77
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s78 :: v_dual_mov_b32 v67, s79
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xe
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[36:39], v[36:39], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s56 :: v_dual_mov_b32 v71, s57
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s58 :: v_dual_mov_b32 v73, s59
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[4:7], v[4:7], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s56 :: v_dual_mov_b32 v69, s57
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s58 :: v_dual_mov_b32 v71, s59
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xd
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[32:35], v[32:35], v[74:77]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s52 :: v_dual_mov_b32 v75, s53
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v76, s54 :: v_dual_mov_b32 v77, s55
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[8:11], v[8:11], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s52 :: v_dual_mov_b32 v73, s53
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s54 :: v_dual_mov_b32 v75, s55
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xc
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[28:31], v[28:31], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s64 :: v_dual_mov_b32 v67, s65
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s66 :: v_dual_mov_b32 v69, s67
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[12:15], v[12:15], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s64 :: v_dual_mov_b32 v65, s65
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s66 :: v_dual_mov_b32 v67, s67
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xb
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[24:27], v[24:27], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s60 :: v_dual_mov_b32 v71, s61
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s62 :: v_dual_mov_b32 v73, s63
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[16:19], v[16:19], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s60 :: v_dual_mov_b32 v69, s61
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s62 :: v_dual_mov_b32 v71, s63
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0xa
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[20:23], v[20:23], v[74:77]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s12 :: v_dual_mov_b32 v75, s13
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v76, s14 :: v_dual_mov_b32 v77, s15
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[20:23], v[20:23], v[72:75]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s12 :: v_dual_mov_b32 v73, s13
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v74, s14 :: v_dual_mov_b32 v75, s15
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x9
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[16:19], v[16:19], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s8 :: v_dual_mov_b32 v67, s9
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s10 :: v_dual_mov_b32 v69, s11
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[24:27], v[24:27], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s8 :: v_dual_mov_b32 v65, s9
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s10 :: v_dual_mov_b32 v67, s11
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x8
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[12:15], v[12:15], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s20 :: v_dual_mov_b32 v71, s21
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s22 :: v_dual_mov_b32 v73, s23
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[28:31], v[28:31], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s20 :: v_dual_mov_b32 v69, s21
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s22 :: v_dual_mov_b32 v71, s23
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x7
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[8:11], v[8:11], v[74:77]
-; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v76, s42
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[32:35], v[32:35], v[72:75]
+; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v74, s42
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x6
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[4:7], v[4:7], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s36 :: v_dual_mov_b32 v67, s37
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s38 :: v_dual_mov_b32 v69, s39
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[36:39], v[36:39], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s36 :: v_dual_mov_b32 v65, s37
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s38 :: v_dual_mov_b32 v67, s39
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x5
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[0:3], v[0:3], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s48 :: v_dual_mov_b32 v71, s49
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s50 :: v_dual_mov_b32 v73, s51
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[40:43], v[40:43], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s48 :: v_dual_mov_b32 v69, s49
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s50 :: v_dual_mov_b32 v71, s51
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x4
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[46:49], v[46:49], v[66:69]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s44 :: v_dual_mov_b32 v67, s45
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s46 :: v_dual_mov_b32 v69, s47
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v77, s43 :: v_dual_mov_b32 v74, s40
-; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v75, s41
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[44:47], v[44:47], v[64:67]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v64, s44 :: v_dual_mov_b32 v65, s45
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v66, s46 :: v_dual_mov_b32 v67, s47
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v75, s43 :: v_dual_mov_b32 v72, s40
+; GFX1251-SDAG-NEXT:    v_mov_b32_e32 v73, s41
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x3
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[50:53], v[50:53], v[70:73]
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s16 :: v_dual_mov_b32 v71, s17
-; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v72, s18 :: v_dual_mov_b32 v73, s19
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[48:51], v[48:51], v[68:71]
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v68, s16 :: v_dual_mov_b32 v69, s17
+; GFX1251-SDAG-NEXT:    v_dual_mov_b32 v70, s18 :: v_dual_mov_b32 v71, s19
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x2
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[54:57], v[54:57], v[66:69]
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[52:55], v[52:55], v[64:67]
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x1
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[58:61], v[58:61], v[74:77]
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[56:59], v[56:59], v[72:75]
 ; GFX1251-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[62:65], v[62:65], v[70:73]
+; GFX1251-SDAG-NEXT:    v_pk_sub_nc_u64 v[60:63], v[60:63], v[68:71]
 ; GFX1251-SDAG-NEXT:    s_clause 0xf
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[54:57], s[0:1] offset:96
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[50:53], s[0:1] offset:112
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[46:49], s[0:1] offset:64
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[58:61], s[0:1] offset:80
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[62:65], s[0:1] offset:32
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[0:3], s[0:1] offset:48
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[4:7], s[0:1]
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[8:11], s[0:1] offset:16
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[12:15], s[0:1] offset:224
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[16:19], s[0:1] offset:240
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[20:23], s[0:1] offset:192
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[24:27], s[0:1] offset:208
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[28:31], s[0:1] offset:160
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[32:35], s[0:1] offset:176
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[36:39], s[0:1] offset:128
-; GFX1251-SDAG-NEXT:    global_store_b128 v44, v[40:43], s[0:1] offset:144
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[52:55], s[0:1] offset:96
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[48:51], s[0:1] offset:112
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[44:47], s[0:1] offset:64
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[56:59], s[0:1] offset:80
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[60:63], s[0:1] offset:32
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[40:43], s[0:1] offset:48
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[36:39], s[0:1]
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[32:35], s[0:1] offset:16
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[28:31], s[0:1] offset:224
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[24:27], s[0:1] offset:240
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[20:23], s[0:1] offset:192
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[16:19], s[0:1] offset:208
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[12:15], s[0:1] offset:160
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[8:11], s[0:1] offset:176
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[4:7], s[0:1] offset:128
+; GFX1251-SDAG-NEXT:    global_store_b128 v76, v[0:3], s[0:1] offset:144
 ; GFX1251-SDAG-NEXT:    s_sendmsg sendmsg(MSG_DEALLOC_VGPRS)
 ; GFX1251-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1251-GISEL-LABEL: sub_v32_vs:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_clause 0x1
@@ -1091,10 +1091,10 @@ define amdgpu_kernel void @sub_v32_vs(ptr addrspace(1) %a, <32 x i64> %x) {
 define amdgpu_kernel void @sub_v2_v_imm(ptr addrspace(1) %a) {
 ; GFX1251-LABEL: sub_v2_v_imm:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-NEXT:    v_and_b32_e32 v4, 0x3ff, v0
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
@@ -1114,10 +1114,10 @@ define amdgpu_kernel void @sub_v2_v_imm(ptr addrspace(1) %a) {
 define amdgpu_kernel void @sub_v2_imm_v(ptr addrspace(1) %a) {
 ; GFX1251-LABEL: sub_v2_imm_v:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-NEXT:    v_and_b32_e32 v4, 0x3ff, v0
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
@@ -1137,14 +1137,14 @@ define amdgpu_kernel void @sub_v2_imm_v(ptr addrspace(1) %a) {
 define amdgpu_kernel void @sub_v2_v_v_splat(ptr addrspace(1) %a) {
 ; GFX1251-LABEL: sub_v2_v_v_splat:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
-; GFX1251-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
-; GFX1251-NEXT:    v_mov_b32_e32 v1, 0
-; GFX1251-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1251-NEXT:    s_mov_b32 s2, 0x3ff
+; GFX1251-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1251-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_bitop2_b32 v0, s2, v0 bitop3:0x40
 ; GFX1251-NEXT:    v_mov_b64_e32 v[2:3], v[0:1]
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-NEXT:    global_load_b128 v[4:7], v0, s[0:1] scale_offset
@@ -1167,10 +1167,10 @@ define amdgpu_kernel void @sub_v2_v_v_splat(ptr addrspace(1) %a) {
 define amdgpu_kernel void @sub_v2_v_lit_splat(ptr addrspace(1) %a) {
 ; GFX1251-LABEL: sub_v2_v_lit_splat:
 ; GFX1251:       ; %bb.0:
+; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-NEXT:    v_nop
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-NEXT:    v_and_b32_e32 v4, 0x3ff, v0
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
@@ -1190,10 +1190,10 @@ define amdgpu_kernel void @sub_v2_v_lit_splat(ptr addrspace(1) %a) {
 define amdgpu_kernel void @sub_v2_v_lit_hi0(ptr addrspace(1) %a) {
 ; GFX1251-SDAG-LABEL: sub_v2_v_lit_hi0:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    v_mov_b64_e32 v[4:5], 1
@@ -1207,10 +1207,10 @@ define amdgpu_kernel void @sub_v2_v_lit_hi0(ptr addrspace(1) %a) {
 ;
 ; GFX1251-GISEL-LABEL: sub_v2_v_lit_hi0:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[2:3], 0
@@ -1234,10 +1234,10 @@ define amdgpu_kernel void @sub_v2_v_lit_hi0(ptr addrspace(1) %a) {
 define amdgpu_kernel void @sub_v2_v_lit_lo0(ptr addrspace(1) %a) {
 ; GFX1251-SDAG-LABEL: sub_v2_v_lit_lo0:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    v_mov_b64_e32 v[4:5], 0
@@ -1251,10 +1251,10 @@ define amdgpu_kernel void @sub_v2_v_lit_lo0(ptr addrspace(1) %a) {
 ;
 ; GFX1251-GISEL-LABEL: sub_v2_v_lit_lo0:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[2:3], 1
@@ -1278,10 +1278,10 @@ define amdgpu_kernel void @sub_v2_v_lit_lo0(ptr addrspace(1) %a) {
 define amdgpu_kernel void @sub_v2_v_unfoldable_lit(ptr addrspace(1) %a) {
 ; GFX1251-SDAG-LABEL: sub_v2_v_unfoldable_lit:
 ; GFX1251-SDAG:       ; %bb.0:
+; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-SDAG-NEXT:    v_nop
 ; GFX1251-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-SDAG-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX1251-SDAG-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-SDAG-NEXT:    v_mov_b64_e32 v[4:5], 1
@@ -1295,10 +1295,10 @@ define amdgpu_kernel void @sub_v2_v_unfoldable_lit(ptr addrspace(1) %a) {
 ;
 ; GFX1251-GISEL-LABEL: sub_v2_v_unfoldable_lit:
 ; GFX1251-GISEL:       ; %bb.0:
+; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1251-GISEL-NEXT:    v_nop
 ; GFX1251-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1251-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1251-GISEL-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX1251-GISEL-NEXT:    v_and_b32_e32 v8, 0x3ff, v0
 ; GFX1251-GISEL-NEXT:    s_mov_b64 s[2:3], 2

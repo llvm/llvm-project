@@ -14,6 +14,8 @@
 #include "GCNRegPressure.h"
 #include "AMDGPU.h"
 #include "SIMachineFunctionInfo.h"
+#include "llvm/ADT/SetVector.h"
+#include "llvm/CodeGen/LiveIntervalUnion.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/RegisterPressure.h"
@@ -29,8 +31,10 @@ static cl::opt<bool> TrackPhysRegInGCNTrackers(
              "safety switch to control physical register pressure tracking."),
     cl::init(true));
 
+bool llvm::isPhysRegTrackingEnabled() { return TrackPhysRegInGCNTrackers; }
+
 bool GCNRPTracker::physRegTrackingEnabled() const {
-  return TrackPhysRegInGCNTrackers;
+  return isPhysRegTrackingEnabled();
 }
 
 bool llvm::isEqual(const GCNRPTracker::LiveRegSet &S1,
@@ -405,6 +409,28 @@ static LaneBitmask findUseBetween(unsigned Reg, LaneBitmask LastUseMask,
   return LastUseMask;
 }
 
+/// Physical register counterpart of findUseBetween(). Returns whether \p Unit
+/// is read by an instruction in [PriorUseIdx, NextUseIdx).
+static bool isUnitReadBetween(MCRegUnit Unit, SlotIndex PriorUseIdx,
+                              SlotIndex NextUseIdx,
+                              const MachineRegisterInfo &MRI,
+                              const SIRegisterInfo &TRI,
+                              const LiveIntervals &LIS) {
+  for (MCRegUnitRootIterator Root(Unit, &TRI); Root.isValid(); ++Root) {
+    for (MCPhysReg Reg : TRI.superregs_inclusive(*Root)) {
+      for (const MachineOperand &MO : MRI.use_nodbg_operands(Reg)) {
+        if (!MO.readsReg())
+          continue;
+        SlotIndex InstSlot =
+            LIS.getInstructionIndex(*MO.getParent()).getRegSlot();
+        if (InstSlot >= PriorUseIdx && InstSlot < NextUseIdx)
+          return true;
+      }
+    }
+  }
+  return false;
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // GCNRPTarget
 
@@ -523,9 +549,13 @@ LaneBitmask llvm::getLiveLaneMask(unsigned Reg, SlotIndex SI,
 }
 
 bool GCNRPTracker::isUnitLiveAt(MCRegUnit Unit, SlotIndex SI) const {
-  const LiveRange *LR = LIS.getCachedRegUnit(Unit);
-  // If LIS has no reg-unit live range, be conservative and assume it is live.
-  return !LR || LR->liveAt(SI);
+  // Reserved units are not kept up to date, so only consult their cached range
+  // and conservatively assume they are live otherwise.
+  if (MRI->isReservedRegUnit(Unit)) {
+    const LiveRange *LR = LIS.getCachedRegUnit(Unit);
+    return !LR || LR->liveAt(SI);
+  }
+  return LIS.getRegUnit(Unit).liveAt(SI);
 }
 
 void GCNRPTracker::addUnitsAndIncPressure(MCRegister Reg,
@@ -685,7 +715,7 @@ void GCNRPTracker::initPhysLiveUnits(const BitVector &PhysLiveUnits) {
   PhysLiveRegUnits = PhysLiveUnits;
   GCNRegPressure PhysPressure = constructPhysRegPressure();
   CurPressure += PhysPressure;
-  MaxPressure = max(MaxPressure, CurPressure);
+  MaxPressure = maxPerRegFile(MaxPressure, CurPressure);
 }
 
 /// Mostly copy/paste from CodeGen/RegisterPressure.cpp
@@ -712,6 +742,7 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
   // Kill all defs.
   GCNRegPressure DefPressure, ECDefPressure;
   bool HasECDefs = false;
+  BitVector DefUnits;
   for (const MachineOperand &MO : MI.all_defs()) {
     Register Reg = MO.getReg();
 
@@ -736,11 +767,19 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
       if (LiveMask.none())
         VirtLiveRegs.erase(I);
     } else if (shouldTrackPhysReg(Reg)) {
-      if (MO.isEarlyClobber()) {
-        for (MCRegUnit Unit : SRI->regunits(Reg.asMCReg()))
+      if (DefUnits.empty())
+        DefUnits.resize(SRI->getNumRegUnits());
+      for (MCRegUnit Unit : SRI->regunits(Reg.asMCReg())) {
+        unsigned U = static_cast<unsigned>(Unit);
+        if (DefUnits.test(U))
+          continue;
+        DefUnits.set(U);
+        if (MO.isEarlyClobber())
           ECDefPressure.inc(Unit, *SRI);
-        HasECDefs = true;
+        else
+          DefPressure.inc(Unit, *SRI);
       }
+      HasECDefs |= MO.isEarlyClobber();
 
       removeUnitsAndDecPressure(Reg.asMCReg(), CurPressure);
     }
@@ -750,7 +789,7 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
   DefPressure += CurPressure;
   if (HasECDefs)
     DefPressure += ECDefPressure;
-  MaxPressure = max(DefPressure, MaxPressure);
+  updateMaxPressure(DefPressure);
 
   // Make uses alive.
   SmallVector<VRegMaskOrUnit, 8> RegUses;
@@ -774,8 +813,7 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
   }
 
   // Update MaxPressure with uses plus early-clobber defs pressure.
-  MaxPressure = HasECDefs ? max(CurPressure + ECDefPressure, MaxPressure)
-                          : max(CurPressure, MaxPressure);
+  updateMaxPressure(HasECDefs ? CurPressure + ECDefPressure : CurPressure);
 
 #ifndef NDEBUG
   auto VirtPressure = getVirtRegPressure(*MRI, VirtLiveRegs);
@@ -797,8 +835,8 @@ bool GCNDownwardRPTracker::reset(const MachineInstr &MI,
                                  const LiveRegSet *VirtLiveRegsCopy,
                                  const MachineBasicBlock *SeedPhysMBB) {
   MBBEnd = MI.getParent()->end();
-  assert(End == MBBEnd ||
-         End->getParent()->end() == MBBEnd && "end unrelated to MI block");
+  assert((End == MBBEnd || End->getParent()->end() == MBBEnd) &&
+         "end unrelated to MI block");
   NextMI = &MI;
   NextMI = skipDebugInstructionsForward(NextMI, End);
 
@@ -828,93 +866,102 @@ bool GCNDownwardRPTracker::reset(const MachineInstr &MI,
   return Result;
 }
 
-bool GCNDownwardRPTracker::advanceBeforeNext(MachineInstr *MI,
-                                             bool UseInternalIterator) {
+void GCNDownwardRPTrackerBase::retireVirtReg(Register Reg, SlotIndex SI) {
+  const LiveInterval &LI = LIS.getInterval(Reg);
+  if (LI.hasSubRanges()) {
+    auto It = VirtLiveRegs.end();
+    for (const auto &S : LI.subranges()) {
+      if (!S.liveAt(SI)) {
+        if (It == VirtLiveRegs.end()) {
+          It = VirtLiveRegs.find(Reg);
+          if (It == VirtLiveRegs.end())
+            llvm_unreachable("register isn't live");
+        }
+        auto PrevMask = It->second;
+        It->second &= ~S.LaneMask;
+        CurPressure.inc(Reg, PrevMask, It->second, *MRI);
+      }
+    }
+    if (It != VirtLiveRegs.end() && It->second.none())
+      VirtLiveRegs.erase(It);
+  } else if (!LI.liveAt(SI)) {
+    auto It = VirtLiveRegs.find(Reg);
+    if (It == VirtLiveRegs.end())
+      llvm_unreachable("register isn't live");
+    CurPressure.inc(Reg, It->second, LaneBitmask::getNone(), *MRI);
+    VirtLiveRegs.erase(It);
+  }
+}
+
+void GCNDownwardRPTrackerBase::retireDeadUses(const MachineInstr &MI) {
   assert(MRI && "call reset first");
-  SlotIndex SI;
-  const MachineInstr *CurrMI;
-  if (UseInternalIterator) {
-    if (!LastTrackedMI)
-      return NextMI == MBBEnd;
 
-    assert(NextMI == MBBEnd || !NextMI->isDebugInstr());
-    CurrMI = LastTrackedMI;
+  if (MI.isPHI())
+    return;
 
-    SI = NextMI == MBBEnd
-             ? LIS.getInstructionIndex(*LastTrackedMI).getDeadSlot()
-             : LIS.getInstructionIndex(*NextMI).getBaseIndex();
-  } else { //! UseInternalIterator
-    SI = LIS.getInstructionIndex(*MI).getBaseIndex();
-    CurrMI = MI;
+  // Mirror ECDefPressure handling from GCNUpwardRPTracker::recede().
+  GCNRegPressure ECDefPressure;
+  BitVector ECDefUnits;
+  for (const MachineOperand &MO : MI.all_defs()) {
+    Register Reg = MO.getReg();
+    if (!MO.isEarlyClobber())
+      continue;
+    if (Reg.isVirtual()) {
+      ECDefPressure.inc(Reg, LaneBitmask::getNone(), getDefRegMask(MO, *MRI),
+                        *MRI);
+    } else if (shouldTrackPhysReg(Reg)) {
+      // Units that are already live are accounted in CurPressure.
+      if (ECDefUnits.empty())
+        ECDefUnits.resize(SRI->getNumRegUnits());
+      for (MCRegUnit Unit : SRI->regunits(Reg.asMCReg())) {
+        unsigned U = static_cast<unsigned>(Unit);
+        if (!PhysLiveRegUnits.test(U) && !ECDefUnits.test(U)) {
+          ECDefUnits.set(U);
+          ECDefPressure.inc(Unit, *SRI);
+        }
+      }
+    }
   }
 
+  updateMaxPressure(CurPressure + ECDefPressure);
+
+  SlotIndex SI = LIS.getInstructionIndex(MI).getDeadSlot();
   assert(SI.isValid());
-
-  // Remove dead registers or mask bits.
   SmallSet<Register, 8> SeenRegs;
-  for (const auto &MO : CurrMI->operands()) {
-    if (!MO.isReg())
-      continue;
+  for (const MachineOperand &MO : MI.all_uses()) {
     Register Reg = MO.getReg();
-
     if (Reg.isVirtual()) {
-      if (MO.isUse() && !MO.readsReg())
-        continue;
-      if (!UseInternalIterator && MO.isDef())
-        continue;
-      if (!SeenRegs.insert(Reg).second)
-        continue;
-      const LiveInterval &LI = LIS.getInterval(Reg);
-      if (LI.hasSubRanges()) {
-        auto It = VirtLiveRegs.end();
-        for (const auto &S : LI.subranges()) {
-          if (!S.liveAt(SI)) {
-            if (It == VirtLiveRegs.end()) {
-              It = VirtLiveRegs.find(Reg);
-              if (It == VirtLiveRegs.end())
-                llvm_unreachable("register isn't live");
-            }
-            auto PrevMask = It->second;
-            It->second &= ~S.LaneMask;
-            CurPressure.inc(Reg, PrevMask, It->second, *MRI);
-          }
-        }
-        if (It != VirtLiveRegs.end() && It->second.none())
-          VirtLiveRegs.erase(It);
-      } else if (!LI.liveAt(SI)) {
-        auto It = VirtLiveRegs.find(Reg);
-        if (It == VirtLiveRegs.end())
-          llvm_unreachable("register isn't live");
-        CurPressure.inc(Reg, It->second, LaneBitmask::getNone(), *MRI);
-        VirtLiveRegs.erase(It);
-      }
-    } else if (shouldTrackPhysReg(Reg)) {
-      if (!SeenRegs.insert(Reg).second)
-        continue;
+      if (MO.readsReg() && SeenRegs.insert(Reg).second)
+        retireVirtReg(Reg, SI);
+    } else if (shouldTrackPhysReg(Reg) && SeenRegs.insert(Reg).second) {
+      removeKilledUnitsAndDecPressure(Reg.asMCReg(), SI, CurPressure);
+    }
+  }
+}
+
+void GCNDownwardRPTrackerBase::retireDeadDefs(const MachineInstr &MI,
+                                              SlotIndex SI) {
+  assert(MRI && "call reset first");
+
+  SmallSet<Register, 8> SeenRegs;
+  for (const MachineOperand &MO : MI.all_defs()) {
+    Register Reg = MO.getReg();
+    if (Reg.isVirtual()) {
+      if (SeenRegs.insert(Reg).second)
+        retireVirtReg(Reg, SI);
+    } else if (shouldTrackPhysReg(Reg) && SeenRegs.insert(Reg).second) {
       removeKilledUnitsAndDecPressure(Reg.asMCReg(), SI, CurPressure);
     }
   }
 
-  MaxPressure = max(MaxPressure, CurPressure);
-
-  LastTrackedMI = nullptr;
-
-  return UseInternalIterator && (NextMI == MBBEnd);
+  updateMaxPressure(CurPressure);
 }
 
-void GCNDownwardRPTracker::advanceToNext(MachineInstr *MI,
-                                         bool UseInternalIterator) {
-  if (UseInternalIterator) {
-    LastTrackedMI = &*NextMI++;
-    NextMI = skipDebugInstructionsForward(NextMI, MBBEnd);
-  } else {
-    LastTrackedMI = MI;
-  }
-
-  const MachineInstr *CurrMI = LastTrackedMI;
+void GCNDownwardRPTrackerBase::addDefs(const MachineInstr &MI) {
+  assert(MRI && "call reset first");
 
   // Add new registers or mask bits.
-  for (const auto &MO : CurrMI->all_defs()) {
+  for (const MachineOperand &MO : MI.all_defs()) {
     Register Reg = MO.getReg();
 
     if (Reg.isVirtual()) {
@@ -923,30 +970,41 @@ void GCNDownwardRPTracker::advanceToNext(MachineInstr *MI,
       LiveMask |= getDefRegMask(MO, *MRI);
       CurPressure.inc(Reg, PrevMask, LiveMask, *MRI);
     } else if (shouldTrackPhysReg(Reg)) {
-      if (!MO.isDead())
-        addUnitsAndIncPressure(Reg.asMCReg(), CurPressure);
+      // Dead flags on physical register defs are unreliable. Add every def and
+      // let retireDeadDefs() drop the ones LIS reports dead.
+      addUnitsAndIncPressure(Reg.asMCReg(), CurPressure);
     }
   }
-
-  MaxPressure = max(MaxPressure, CurPressure);
+  updateMaxPressure(CurPressure);
 }
 
-bool GCNDownwardRPTracker::advance(MachineInstr *MI, bool UseInternalIterator) {
-  if (UseInternalIterator && NextMI == MBBEnd)
+bool GCNDownwardRPTracker::advanceBeforeNext() {
+  if (!LastTrackedMI.isValid())
+    return NextMI == MBBEnd;
+  assert(NextMI == MBBEnd || !NextMI->isDebugInstr());
+
+  SlotIndex SI = NextMI == MBBEnd
+                     ? LIS.getInstructionIndex(*LastTrackedMI).getDeadSlot()
+                     : LIS.getInstructionIndex(*NextMI).getBaseIndex();
+  assert(SI.isValid());
+  GCNDownwardRPTrackerBase::retireDeadDefs(*LastTrackedMI, SI);
+  LastTrackedMI = nullptr;
+  return NextMI == MBBEnd;
+}
+
+void GCNDownwardRPTracker::advanceToNext() {
+  LastTrackedMI = NextMI++;
+  NextMI = skipDebugInstructionsForward(NextMI, MBBEnd);
+  GCNDownwardRPTrackerBase::retireDeadUses(*LastTrackedMI);
+  GCNDownwardRPTrackerBase::addDefs(*LastTrackedMI);
+}
+
+bool GCNDownwardRPTracker::advance() {
+  if (NextMI == MBBEnd)
     return false;
 
-  advanceBeforeNext(MI, UseInternalIterator);
-  advanceToNext(MI, UseInternalIterator);
-  if (!UseInternalIterator) {
-    const MachineInstr *SavedLastTrackedMI = LastTrackedMI;
-    // We must remove any dead def lanes from the current RP
-    advanceBeforeNext(MI, true);
-    // Restore LastTrackedMI set by advanceToNext, otherwise
-    // speculative queries (bumpDownwardPressure) don't
-    // know the last scheduled instruction and fail to
-    // correctly estimate pressure change.
-    LastTrackedMI = SavedLastTrackedMI;
-  }
+  advanceBeforeNext();
+  advanceToNext();
   return true;
 }
 
@@ -965,7 +1023,18 @@ bool GCNDownwardRPTracker::advance(MachineBasicBlock::const_iterator Begin,
   // Restore the physical snapshot regardless of the above status.
   if (PhysLiveUnits)
     initPhysLiveUnits(*PhysLiveUnits);
-  return ResetStatus && advance(End);
+  return ResetStatus && GCNDownwardRPTracker::advance(End);
+}
+
+void GCNManualDownwardRPTracker::advance(const MachineInstr &MI) {
+  GCNDownwardRPTrackerBase::retireDeadUses(MI);
+  GCNDownwardRPTrackerBase::addDefs(MI);
+  GCNDownwardRPTrackerBase::retireDeadDefs(
+      MI, LIS.getInstructionIndex(MI).getDeadSlot());
+
+  // Speculative queries (bumpDownwardPressure) must know the last scheduled
+  // instruction to correctly estimate pressure change.
+  LastTrackedMI = &MI;
 }
 
 Printable llvm::reportMismatch(const GCNRPTracker::LiveRegSet &LISLR,
@@ -993,9 +1062,8 @@ Printable llvm::reportMismatch(const GCNRPTracker::LiveRegSet &LISLR,
   });
 }
 
-GCNRegPressure
-GCNDownwardRPTracker::bumpDownwardPressure(const MachineInstr *MI,
-                                           const SIRegisterInfo *TRI) const {
+GCNRegPressure GCNDownwardRPTrackerBase::bumpDownwardPressure(
+    const MachineInstr *MI, const SIRegisterInfo *TRI) const {
   assert(!MI->isDebugOrPseudoInstr() && "Expect a nondebug instruction.");
 
   SlotIndex SlotIdx;
@@ -1003,13 +1071,8 @@ GCNDownwardRPTracker::bumpDownwardPressure(const MachineInstr *MI,
 
   SlotIndex CurrIdx;
   const MachineBasicBlock *MBB = MI->getParent();
-  // Use a bundle-level iterator so that advancing past LastTrackedMI skips any
-  // instructions bundled with it; constructing a bundle iterator from an
-  // instr-level position inside a bundle is illegal and would assert.
   MachineBasicBlock::const_iterator StartPos =
-      LastTrackedMI
-          ? std::next(MachineBasicBlock::const_iterator(LastTrackedMI))
-          : MBB->begin();
+      LastTrackedMI.isValid() ? std::next(LastTrackedMI) : MBB->begin();
   MachineBasicBlock::const_iterator IdxPos =
       skipDebugInstructionsForward(StartPos, MBB->end());
   if (IdxPos == MBB->end()) {
@@ -1053,7 +1116,10 @@ GCNDownwardRPTracker::bumpDownwardPressure(const MachineInstr *MI,
     } else if (physRegTrackingEnabled()) {
       MCRegUnit Unit = Use.VRegOrUnit.asMCRegUnit();
       unsigned U = static_cast<unsigned>(Unit);
-      if (PhysLiveRegUnits.test(U) && !isUnitLiveAt(Unit, SlotIdx))
+      // As for virtual registers, a unit that LIS reports dead after MI is
+      // still live if an unscheduled instruction above MI reads it.
+      if (PhysLiveRegUnits.test(U) && !isUnitLiveAt(Unit, SlotIdx) &&
+          !isUnitReadBetween(Unit, CurrIdx, SlotIdx, *MRI, *SRI, LIS))
         TempPressure.dec(Unit, *SRI);
     }
   }
@@ -1165,7 +1231,7 @@ getRegLiveThroughMask(const MachineRegisterInfo &MRI, const LiveIntervals &LIS,
 bool GCNRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
   const MachineRegisterInfo &MRI = MF.getRegInfo();
   const TargetRegisterInfo *TRI = MRI.getTargetRegisterInfo();
-  const LiveIntervals &LIS = getAnalysis<LiveIntervalsWrapperPass>().getLIS();
+  LiveIntervals &LIS = getAnalysis<LiveIntervalsWrapperPass>().getLIS();
 
   auto &OS = dbgs();
 
@@ -1227,8 +1293,9 @@ bool GCNRegPressurePrinter::runOnMachineFunction(MachineFunction &MF) {
 
         while (!RPT.advanceBeforeNext()) {
           GCNRegPressure RPBeforeMI = RPT.getPressure();
+          RPT.resetMaxPressure();
           RPT.advanceToNext();
-          RP.emplace_back(RPBeforeMI, RPT.getPressure());
+          RP.emplace_back(RPBeforeMI, RPT.getMaxPressure());
         }
 
         VirtLiveOut = RPT.getVirtLiveRegs();
@@ -1308,12 +1375,18 @@ LLVM_DUMP_METHOD void llvm::dumpMaxRegPressure(MachineFunction &MF,
   unsigned MaxNumRegs = 0;
   const MachineInstr *MaxPressureMI = nullptr;
   GCNUpwardRPTracker RPT(LIS, MRI);
+  // The maximum pressure of the tracker pairs the VGPR and AVGPR components,
+  // so take the maximum of Kind alone from each point.
+  unsigned NumRegs = 0;
+  RPT.setPressureCallback([&](const GCNRegPressure &RP) {
+    NumRegs = std::max(NumRegs, RP.getNumRegs(Kind));
+  });
   for (const MachineBasicBlock &MBB : MF) {
     RPT.reset(MRI, LIS.getSlotIndexes()->getMBBEndIdx(&MBB).getPrevSlot(),
               &MBB);
+    NumRegs = RPT.getPressure().getNumRegs(Kind);
     for (const MachineInstr &MI : reverse(MBB)) {
       RPT.recede(MI);
-      unsigned NumRegs = RPT.getMaxPressure().getNumRegs(Kind);
       if (NumRegs > MaxNumRegs) {
         MaxNumRegs = NumRegs;
         MaxPressureMI = &MI;
@@ -1419,3 +1492,84 @@ LLVM_DUMP_METHOD void llvm::dumpMaxRegPressure(MachineFunction &MF,
   }
 }
 #endif
+
+unsigned llvm::estimateGreedyVGPRPressure(
+    MachineBasicBlock::const_iterator RegionBegin,
+    MachineBasicBlock::const_iterator RegionEnd,
+    const GCNRPTracker::LiveRegSet &LiveIns, const LiveIntervals &LIS,
+    const MachineRegisterInfo &MRI, const SIRegisterInfo &TRI) {
+
+  SetVector<const LiveInterval *> IntervalSet;
+  IntervalSet.reserve(LiveIns.size());
+
+  auto checkAndCollect = [&](Register VReg) {
+    if (!VReg.isVirtual() || !LIS.hasInterval(VReg))
+      return;
+
+    const TargetRegisterClass *RC = MRI.getRegClass(VReg);
+    if (!TRI.hasVGPRs(RC))
+      return;
+
+    const LiveInterval &LI = LIS.getInterval(VReg);
+    IntervalSet.insert(&LI);
+  };
+
+  // Collect live-ins.
+  for (const auto &[RegNum, LaneMask] : LiveIns) {
+    checkAndCollect(Register(RegNum));
+  }
+
+  // Collect defs in region.
+  for (MachineBasicBlock::const_iterator I = RegionBegin; I != RegionEnd; ++I) {
+    for (const MachineOperand &MO : I->operands()) {
+      if (!MO.isReg() || !MO.isDef())
+        continue;
+      checkAndCollect(MO.getReg());
+    }
+  }
+
+  SmallVector<const LiveInterval *> Intervals = IntervalSet.takeVector();
+  llvm::sort(Intervals, [](const LiveInterval *LHS, const LiveInterval *RHS) {
+    return LHS->beginIndex() < RHS->beginIndex();
+  });
+
+  LiveIntervalUnion::Allocator Alloc;
+  std::vector<LiveIntervalUnion> RegFile;
+  unsigned MaxRegsUsed = 0;
+
+  // Simulate greedy register allocation, assuming an unlimited number of
+  // physical registers.
+  for (const LiveInterval *LI : Intervals) {
+    const TargetRegisterClass *RC = MRI.getRegClass(LI->reg());
+    unsigned Width =
+        std::max<unsigned>(1, TRI.getRegSizeInBits(*RC).getFixedValue() / 32);
+    unsigned Alignment =
+        std::max<unsigned>(1, TRI.getRegClassAlignmentNumBits(RC) / 32);
+
+    unsigned Start = 0;
+    while (true) {
+      unsigned End = Start + Width;
+      if (RegFile.size() < End)
+        RegFile.resize(End, LiveIntervalUnion(Alloc));
+
+      bool Fits = true;
+      for (unsigned Idx = Start; Idx < End; Idx++) {
+        LiveIntervalUnion::Query Q(*LI, RegFile[Idx]);
+        if (Q.checkInterference()) {
+          Start = alignTo(Idx + 1, Alignment);
+          Fits = false;
+          break;
+        }
+      }
+
+      if (Fits) {
+        for (unsigned Idx = Start; Idx < End; Idx++)
+          RegFile[Idx].unify(*LI, *LI);
+        MaxRegsUsed = std::max(MaxRegsUsed, End);
+        break;
+      }
+    }
+  }
+
+  return MaxRegsUsed;
+}

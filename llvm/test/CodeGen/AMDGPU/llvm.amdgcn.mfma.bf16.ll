@@ -17,7 +17,8 @@ define amdgpu_kernel void @test_mfma_f32_32x32x2bf16(ptr addrspace(1) %arg) #0 {
 ; GFX908-SDAG-LABEL: test_mfma_f32_32x32x2bf16:
 ; GFX908-SDAG:       ; %bb.0: ; %bb
 ; GFX908-SDAG-NEXT:    s_load_dwordx2 s[34:35], s[4:5], 0x24
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v4, 0
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v16, 1
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v15, 2
 ; GFX908-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-SDAG-NEXT:    s_load_dwordx16 s[16:31], s[34:35], 0x0
 ; GFX908-SDAG-NEXT:    s_load_dwordx16 s[0:15], s[34:35], 0x40
@@ -27,13 +28,11 @@ define amdgpu_kernel void @test_mfma_f32_32x32x2bf16(ptr addrspace(1) %arg) #0 {
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s18
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a0, v0
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a1, v1
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s22
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s23
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a2, v2
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s21
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s22
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s23
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a5, v0
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a6, v1
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a7, v2
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a6, v0
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a7, v1
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s24
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s25
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s26
@@ -43,110 +42,100 @@ define amdgpu_kernel void @test_mfma_f32_32x32x2bf16(ptr addrspace(1) %arg) #0 {
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s27
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s28
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s29
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v3, s19
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v4, s20
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v5, s21
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a11, v0
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a12, v1
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a13, v2
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s30
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s31
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s0
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a3, v3
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a4, v4
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a5, v5
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a14, v0
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a15, v1
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a16, v2
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s1
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s2
 ; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s3
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v3, s4
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v4, s5
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v5, s6
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v6, s7
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v7, s8
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v8, s9
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v9, s10
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v10, s11
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v11, s12
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v12, s13
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v13, s14
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v14, s15
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a17, v0
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a18, v1
 ; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a19, v2
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s4
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s5
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s6
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a20, v0
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a21, v1
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a22, v2
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s7
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s8
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s9
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v3, s19
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a23, v0
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a24, v1
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a25, v2
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s10
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s11
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s12
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v5, s20
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a3, v3
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a26, v0
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a27, v1
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a28, v2
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, s13
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v1, s14
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v2, s15
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v3, 1
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a4, v5
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a29, v0
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a30, v1
-; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a31, v2
-; GFX908-SDAG-NEXT:    v_mov_b32_e32 v0, 2
-; GFX908-SDAG-NEXT:    s_nop 1
-; GFX908-SDAG-NEXT:    v_mfma_f32_32x32x2bf16 a[0:31], v3, v0, a[0:31] cbsz:1 abid:2 blgp:3
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a20, v3
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a21, v4
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a22, v5
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a23, v6
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a24, v7
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a25, v8
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a26, v9
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a27, v10
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a28, v11
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a29, v12
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a30, v13
+; GFX908-SDAG-NEXT:    v_accvgpr_write_b32 a31, v14
+; GFX908-SDAG-NEXT:    s_nop 0
+; GFX908-SDAG-NEXT:    v_mfma_f32_32x32x2bf16 a[0:31], v16, v15, a[0:31] cbsz:1 abid:2 blgp:3
+; GFX908-SDAG-NEXT:    v_mov_b32_e32 v15, 0
 ; GFX908-SDAG-NEXT:    s_nop 15
-; GFX908-SDAG-NEXT:    s_nop 1
+; GFX908-SDAG-NEXT:    s_nop 0
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v3, a27
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v2, a26
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v1, a25
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v0, a24
-; GFX908-SDAG-NEXT:    s_nop 1
-; GFX908-SDAG-NEXT:    global_store_dwordx4 v4, v[0:3], s[34:35] offset:96
-; GFX908-SDAG-NEXT:    s_nop 0
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v3, a31
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v2, a30
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v1, a29
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v0, a28
-; GFX908-SDAG-NEXT:    s_nop 1
-; GFX908-SDAG-NEXT:    global_store_dwordx4 v4, v[0:3], s[34:35] offset:112
-; GFX908-SDAG-NEXT:    s_nop 0
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v3, a19
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v2, a18
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v1, a17
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v0, a16
-; GFX908-SDAG-NEXT:    s_nop 1
-; GFX908-SDAG-NEXT:    global_store_dwordx4 v4, v[0:3], s[34:35] offset:64
-; GFX908-SDAG-NEXT:    s_nop 0
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v3, a23
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v2, a22
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v1, a21
-; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v0, a20
-; GFX908-SDAG-NEXT:    s_nop 1
-; GFX908-SDAG-NEXT:    global_store_dwordx4 v4, v[0:3], s[34:35] offset:80
-; GFX908-SDAG-NEXT:    s_nop 0
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v7, a31
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v6, a30
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v5, a29
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v4, a28
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v11, a19
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v10, a18
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v9, a17
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v8, a16
+; GFX908-SDAG-NEXT:    global_store_dwordx4 v15, v[0:3], s[34:35] offset:96
+; GFX908-SDAG-NEXT:    global_store_dwordx4 v15, v[4:7], s[34:35] offset:112
+; GFX908-SDAG-NEXT:    global_store_dwordx4 v15, v[8:11], s[34:35] offset:64
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v3, a11
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v2, a10
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v1, a9
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v0, a8
-; GFX908-SDAG-NEXT:    s_nop 1
-; GFX908-SDAG-NEXT:    global_store_dwordx4 v4, v[0:3], s[34:35] offset:32
-; GFX908-SDAG-NEXT:    s_nop 0
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v14, a23
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v13, a22
+; GFX908-SDAG-NEXT:    global_store_dwordx4 v15, v[0:3], s[34:35] offset:32
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v12, a21
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v3, a15
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v2, a14
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v1, a13
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v0, a12
-; GFX908-SDAG-NEXT:    s_nop 1
-; GFX908-SDAG-NEXT:    global_store_dwordx4 v4, v[0:3], s[34:35] offset:48
+; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v11, a20
 ; GFX908-SDAG-NEXT:    s_nop 0
+; GFX908-SDAG-NEXT:    global_store_dwordx4 v15, v[0:3], s[34:35] offset:48
+; GFX908-SDAG-NEXT:    global_store_dwordx4 v15, v[11:14], s[34:35] offset:80
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v3, a3
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v2, a2
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v1, a1
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v0, a0
 ; GFX908-SDAG-NEXT:    s_nop 1
-; GFX908-SDAG-NEXT:    global_store_dwordx4 v4, v[0:3], s[34:35]
+; GFX908-SDAG-NEXT:    global_store_dwordx4 v15, v[0:3], s[34:35]
 ; GFX908-SDAG-NEXT:    s_nop 0
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v3, a7
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v2, a6
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v1, a5
 ; GFX908-SDAG-NEXT:    v_accvgpr_read_b32 v0, a4
 ; GFX908-SDAG-NEXT:    s_nop 1
-; GFX908-SDAG-NEXT:    global_store_dwordx4 v4, v[0:3], s[34:35] offset:16
+; GFX908-SDAG-NEXT:    global_store_dwordx4 v15, v[0:3], s[34:35] offset:16
 ; GFX908-SDAG-NEXT:    s_endpgm
 ;
 ; GFX908-GISEL-LABEL: test_mfma_f32_32x32x2bf16:

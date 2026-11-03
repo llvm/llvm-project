@@ -32,91 +32,97 @@ define amdgpu_kernel void @test_iglp_opt_mfma_gemm(ptr addrspace(3) noalias %in,
 ; SDAG-NEXT:    ds_read_b128 a[8:11], v2 offset:57376
 ; SDAG-NEXT:    ds_read_b128 a[12:15], v2 offset:57392
 ; SDAG-NEXT:    v_mov_b32_e32 v2, 1.0
-; SDAG-NEXT:    ds_read_b128 a[60:63], v1 offset:49264
-; SDAG-NEXT:    ds_read_b128 a[56:59], v1 offset:49248
-; SDAG-NEXT:    ds_read_b128 a[52:55], v1 offset:49232
-; SDAG-NEXT:    ds_read_b128 a[48:51], v1 offset:49216
-; SDAG-NEXT:    ds_read_b128 a[44:47], v1 offset:49200
-; SDAG-NEXT:    ds_read_b128 a[40:43], v1 offset:49184
-; SDAG-NEXT:    ds_read_b128 a[36:39], v1 offset:49168
-; SDAG-NEXT:    ds_read_b128 a[32:35], v1 offset:49152
-; SDAG-NEXT:    s_waitcnt lgkmcnt(8)
-; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v2, v3, a[0:31]
-; SDAG-NEXT:    ds_read_b128 a[156:159], v1 offset:112
-; SDAG-NEXT:    ds_read_b128 a[152:155], v1 offset:96
-; SDAG-NEXT:    ds_read_b128 a[68:71], v1 offset:24592
-; SDAG-NEXT:    ds_read_b128 a[64:67], v1 offset:24576
 ; SDAG-NEXT:    v_add_u32_e32 v0, s1, v0
-; SDAG-NEXT:    s_waitcnt lgkmcnt(4)
+; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v2, v3, a[0:31]
+; SDAG-NEXT:    ds_read_b128 a[60:63], v1 offset:112
+; SDAG-NEXT:    ds_read_b128 a[56:59], v1 offset:96
+; SDAG-NEXT:    ds_read_b128 a[52:55], v1 offset:80
+; SDAG-NEXT:    ds_read_b128 a[48:51], v1 offset:64
+; SDAG-NEXT:    ds_read_b128 a[32:35], v1
+; SDAG-NEXT:    ds_read_b128 a[36:39], v1 offset:16
+; SDAG-NEXT:    ds_read_b128 a[40:43], v1 offset:32
+; SDAG-NEXT:    ds_read_b128 a[44:47], v1 offset:48
+; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v2, v3, a[32:63]
-; SDAG-NEXT:    ds_read_b128 a[148:151], v1 offset:80
-; SDAG-NEXT:    ds_read_b128 a[144:147], v1 offset:64
-; SDAG-NEXT:    ds_read_b128 a[128:131], v1
-; SDAG-NEXT:    ds_read_b128 a[132:135], v1 offset:16
-; SDAG-NEXT:    ds_read_b128 a[136:139], v1 offset:32
-; SDAG-NEXT:    ds_read_b128 a[140:143], v1 offset:48
-; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[128:159], v2, v3, a[128:159]
-; SDAG-NEXT:    ds_read_b128 a[124:127], v1 offset:8304
-; SDAG-NEXT:    ds_read_b128 a[120:123], v1 offset:8288
-; SDAG-NEXT:    ds_read_b128 a[116:119], v1 offset:8272
-; SDAG-NEXT:    ds_read_b128 a[112:115], v1 offset:8256
-; SDAG-NEXT:    ds_read_b128 a[108:111], v1 offset:8240
-; SDAG-NEXT:    ds_read_b128 a[104:107], v1 offset:8224
-; SDAG-NEXT:    ds_read_b128 a[100:103], v1 offset:8208
-; SDAG-NEXT:    ds_read_b128 a[96:99], v1 offset:8192
-; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[96:127], v2, v3, a[96:127]
-; SDAG-NEXT:    ds_read_b128 a[92:95], v1 offset:24688
-; SDAG-NEXT:    ds_read_b128 a[88:91], v1 offset:24672
-; SDAG-NEXT:    ds_read_b128 a[84:87], v1 offset:24656
-; SDAG-NEXT:    ds_read_b128 a[80:83], v1 offset:24640
-; SDAG-NEXT:    ds_read_b128 a[76:79], v1 offset:24624
-; SDAG-NEXT:    ds_read_b128 a[72:75], v1 offset:24608
+; SDAG-NEXT:    s_nop 15
 ; SDAG-NEXT:    s_nop 2
-; SDAG-NEXT:    ds_write_b128 v0, a[156:159] offset:112
-; SDAG-NEXT:    ds_write_b128 v0, a[152:155] offset:96
-; SDAG-NEXT:    ds_write_b128 v0, a[148:151] offset:80
-; SDAG-NEXT:    ds_write_b128 v0, a[144:147] offset:64
-; SDAG-NEXT:    ds_write_b128 v0, a[140:143] offset:48
-; SDAG-NEXT:    ds_write_b128 v0, a[136:139] offset:32
-; SDAG-NEXT:    ds_write_b128 v0, a[132:135] offset:16
-; SDAG-NEXT:    ds_write_b128 v0, a[128:131]
+; SDAG-NEXT:    ds_write_b128 v0, a[60:63] offset:112
+; SDAG-NEXT:    ds_write_b128 v0, a[56:59] offset:96
+; SDAG-NEXT:    ds_write_b128 v0, a[52:55] offset:80
+; SDAG-NEXT:    ds_read_b128 a[60:63], v1 offset:8304
+; SDAG-NEXT:    ds_write_b128 v0, a[48:51] offset:64
+; SDAG-NEXT:    ds_read_b128 a[56:59], v1 offset:8288
+; SDAG-NEXT:    ds_write_b128 v0, a[44:47] offset:48
+; SDAG-NEXT:    ds_read_b128 a[52:55], v1 offset:8272
+; SDAG-NEXT:    ds_write_b128 v0, a[40:43] offset:32
+; SDAG-NEXT:    ds_read_b128 a[48:51], v1 offset:8256
+; SDAG-NEXT:    ds_write_b128 v0, a[36:39] offset:16
+; SDAG-NEXT:    ds_read_b128 a[44:47], v1 offset:8240
+; SDAG-NEXT:    ds_write_b128 v0, a[32:35]
+; SDAG-NEXT:    ds_read_b128 a[40:43], v1 offset:8224
+; SDAG-NEXT:    ds_read_b128 a[36:39], v1 offset:8208
+; SDAG-NEXT:    ds_read_b128 a[32:35], v1 offset:8192
+; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v2, v3, a[32:63]
 ; SDAG-NEXT:    v_mov_b32_e32 v0, s1
-; SDAG-NEXT:    s_waitcnt lgkmcnt(8)
-; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[64:95], v2, v3, a[64:95]
-; SDAG-NEXT:    ds_write_b128 v0, a[56:59] offset:24672
-; SDAG-NEXT:    ds_write_b128 v0, a[60:63] offset:24688
-; SDAG-NEXT:    ds_write_b128 v0, a[48:51] offset:24640
-; SDAG-NEXT:    ds_write_b128 v0, a[120:123] offset:8288
-; SDAG-NEXT:    ds_write_b128 v0, a[124:127] offset:8304
-; SDAG-NEXT:    ds_write_b128 v0, a[112:115] offset:8256
-; SDAG-NEXT:    ds_write_b128 v0, a[116:119] offset:8272
-; SDAG-NEXT:    ds_write_b128 v0, a[104:107] offset:8224
-; SDAG-NEXT:    ds_write_b128 v0, a[108:111] offset:8240
-; SDAG-NEXT:    ds_write_b128 v0, a[96:99] offset:8192
-; SDAG-NEXT:    ds_write_b128 v0, a[100:103] offset:8208
-; SDAG-NEXT:    ds_write_b128 v0, a[52:55] offset:24656
-; SDAG-NEXT:    ds_write_b128 v0, a[40:43] offset:24608
-; SDAG-NEXT:    ds_write_b128 v0, a[44:47] offset:24624
-; SDAG-NEXT:    ds_write_b128 v0, a[32:35] offset:24576
-; SDAG-NEXT:    ds_write_b128 v0, a[36:39] offset:24592
 ; SDAG-NEXT:    ds_write_b128 v0, a[24:27] offset:32864
 ; SDAG-NEXT:    ds_write_b128 v0, a[28:31] offset:32880
 ; SDAG-NEXT:    ds_write_b128 v0, a[16:19] offset:32832
-; SDAG-NEXT:    ds_write_b128 v0, a[88:91] offset:16480
-; SDAG-NEXT:    ds_write_b128 v0, a[92:95] offset:16496
-; SDAG-NEXT:    ds_write_b128 v0, a[80:83] offset:16448
-; SDAG-NEXT:    ds_write_b128 v0, a[84:87] offset:16464
-; SDAG-NEXT:    ds_write_b128 v0, a[72:75] offset:16416
-; SDAG-NEXT:    ds_write_b128 v0, a[76:79] offset:16432
-; SDAG-NEXT:    ds_write_b128 v0, a[64:67] offset:16384
-; SDAG-NEXT:    ds_write_b128 v0, a[68:71] offset:16400
 ; SDAG-NEXT:    ds_write_b128 v0, a[20:23] offset:32848
 ; SDAG-NEXT:    ds_write_b128 v0, a[8:11] offset:32800
 ; SDAG-NEXT:    ds_write_b128 v0, a[12:15] offset:32816
 ; SDAG-NEXT:    ds_write_b128 v0, a[0:3] offset:32768
 ; SDAG-NEXT:    ds_write_b128 v0, a[4:7] offset:32784
+; SDAG-NEXT:    s_nop 9
+; SDAG-NEXT:    ds_write_b128 v0, a[56:59] offset:8288
+; SDAG-NEXT:    ds_write_b128 v0, a[60:63] offset:8304
+; SDAG-NEXT:    ds_write_b128 v0, a[48:51] offset:8256
+; SDAG-NEXT:    ds_read_b128 a[60:63], v1 offset:24688
+; SDAG-NEXT:    ds_write_b128 v0, a[52:55] offset:8272
+; SDAG-NEXT:    ds_read_b128 a[56:59], v1 offset:24672
+; SDAG-NEXT:    ds_write_b128 v0, a[40:43] offset:8224
+; SDAG-NEXT:    ds_read_b128 a[52:55], v1 offset:24656
+; SDAG-NEXT:    ds_write_b128 v0, a[44:47] offset:8240
+; SDAG-NEXT:    ds_read_b128 a[48:51], v1 offset:24640
+; SDAG-NEXT:    ds_write_b128 v0, a[32:35] offset:8192
+; SDAG-NEXT:    ds_read_b128 a[44:47], v1 offset:24624
+; SDAG-NEXT:    ds_write_b128 v0, a[36:39] offset:8208
+; SDAG-NEXT:    ds_read_b128 a[40:43], v1 offset:24608
+; SDAG-NEXT:    ds_read_b128 a[36:39], v1 offset:24592
+; SDAG-NEXT:    ds_read_b128 a[32:35], v1 offset:24576
+; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v2, v3, a[32:63]
+; SDAG-NEXT:    s_nop 15
+; SDAG-NEXT:    s_nop 2
+; SDAG-NEXT:    ds_write_b128 v0, a[56:59] offset:16480
+; SDAG-NEXT:    ds_write_b128 v0, a[60:63] offset:16496
+; SDAG-NEXT:    ds_write_b128 v0, a[48:51] offset:16448
+; SDAG-NEXT:    ds_read_b128 a[60:63], v1 offset:49264
+; SDAG-NEXT:    ds_write_b128 v0, a[52:55] offset:16464
+; SDAG-NEXT:    ds_read_b128 a[56:59], v1 offset:49248
+; SDAG-NEXT:    ds_write_b128 v0, a[40:43] offset:16416
+; SDAG-NEXT:    ds_read_b128 a[52:55], v1 offset:49232
+; SDAG-NEXT:    ds_write_b128 v0, a[44:47] offset:16432
+; SDAG-NEXT:    ds_read_b128 a[48:51], v1 offset:49216
+; SDAG-NEXT:    ds_write_b128 v0, a[32:35] offset:16384
+; SDAG-NEXT:    ds_read_b128 a[44:47], v1 offset:49200
+; SDAG-NEXT:    ds_write_b128 v0, a[36:39] offset:16400
+; SDAG-NEXT:    ds_read_b128 a[40:43], v1 offset:49184
+; SDAG-NEXT:    ds_read_b128 a[36:39], v1 offset:49168
+; SDAG-NEXT:    ds_read_b128 a[32:35], v1 offset:49152
+; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v2, v3, a[32:63]
+; SDAG-NEXT:    s_nop 15
+; SDAG-NEXT:    s_nop 2
+; SDAG-NEXT:    ds_write_b128 v0, a[56:59] offset:24672
+; SDAG-NEXT:    ds_write_b128 v0, a[60:63] offset:24688
+; SDAG-NEXT:    ds_write_b128 v0, a[48:51] offset:24640
+; SDAG-NEXT:    ds_write_b128 v0, a[52:55] offset:24656
+; SDAG-NEXT:    ds_write_b128 v0, a[40:43] offset:24608
+; SDAG-NEXT:    ds_write_b128 v0, a[44:47] offset:24624
+; SDAG-NEXT:    ds_write_b128 v0, a[32:35] offset:24576
+; SDAG-NEXT:    ds_write_b128 v0, a[36:39] offset:24592
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: test_iglp_opt_mfma_gemm:
@@ -124,179 +130,36 @@ define amdgpu_kernel void @test_iglp_opt_mfma_gemm(ptr addrspace(3) noalias %in,
 ; GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GISEL-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GISEL-NEXT:    v_lshlrev_b32_e32 v0, 7, v0
-; GISEL-NEXT:    v_mov_b32_e32 v1, 1.0
-; GISEL-NEXT:    v_mov_b32_e32 v2, 2.0
+; GISEL-NEXT:    v_mov_b32_e32 v33, 1.0
+; GISEL-NEXT:    v_mov_b32_e32 v34, 2.0
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_add_u32_e32 v3, s0, v0
-; GISEL-NEXT:    ds_read_b128 a[128:131], v3 offset:8192
-; GISEL-NEXT:    ds_read_b128 a[132:135], v3 offset:8208
-; GISEL-NEXT:    ds_read_b128 a[136:139], v3 offset:8224
-; GISEL-NEXT:    ds_read_b128 a[140:143], v3 offset:8240
-; GISEL-NEXT:    ds_read_b128 a[144:147], v3 offset:8256
-; GISEL-NEXT:    ds_read_b128 a[148:151], v3 offset:8272
-; GISEL-NEXT:    ds_read_b128 a[152:155], v3 offset:8288
-; GISEL-NEXT:    ds_read_b128 a[156:159], v3 offset:8304
+; GISEL-NEXT:    v_add_u32_e32 v32, s0, v0
+; GISEL-NEXT:    v_add_u32_e32 v1, 0xc000, v32
+; GISEL-NEXT:    ds_read_b128 a[0:3], v1 offset:32768
+; GISEL-NEXT:    ds_read_b128 a[4:7], v1 offset:32784
+; GISEL-NEXT:    ds_read_b128 a[8:11], v1 offset:32800
+; GISEL-NEXT:    ds_read_b128 a[12:15], v1 offset:32816
+; GISEL-NEXT:    ds_read_b128 a[16:19], v1 offset:32832
+; GISEL-NEXT:    ds_read_b128 a[20:23], v1 offset:32848
+; GISEL-NEXT:    ds_read_b128 a[24:27], v1 offset:32864
+; GISEL-NEXT:    ds_read_b128 a[28:31], v1 offset:32880
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[128:159], v1, v2, a[128:159]
-; GISEL-NEXT:    ds_read_b128 a[0:3], v3 offset:24576
-; GISEL-NEXT:    ds_read_b128 a[4:7], v3 offset:24592
-; GISEL-NEXT:    ds_read_b128 a[8:11], v3 offset:24608
-; GISEL-NEXT:    ds_read_b128 a[12:15], v3 offset:24624
-; GISEL-NEXT:    ds_read_b128 a[16:19], v3 offset:24640
-; GISEL-NEXT:    ds_read_b128 a[20:23], v3 offset:24656
-; GISEL-NEXT:    ds_read_b128 a[24:27], v3 offset:24672
-; GISEL-NEXT:    ds_read_b128 a[28:31], v3 offset:24688
-; GISEL-NEXT:    v_add_u32_e32 v4, 0xc000, v3
-; GISEL-NEXT:    ds_read_b128 a[120:123], v3 offset:96
-; GISEL-NEXT:    ds_read_b128 a[124:127], v3 offset:112
-; GISEL-NEXT:    v_add_u32_e32 v56, s1, v0
-; GISEL-NEXT:    v_mov_b32_e32 v64, s1
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v33, v34, a[0:31]
+; GISEL-NEXT:    ds_read_b128 a[32:35], v32
+; GISEL-NEXT:    ds_read_b128 a[36:39], v32 offset:16
+; GISEL-NEXT:    ds_read_b128 a[40:43], v32 offset:32
+; GISEL-NEXT:    ds_read_b128 a[44:47], v32 offset:48
+; GISEL-NEXT:    ds_read_b128 a[48:51], v32 offset:64
+; GISEL-NEXT:    ds_read_b128 a[52:55], v32 offset:80
+; GISEL-NEXT:    ds_read_b128 a[56:59], v32 offset:96
+; GISEL-NEXT:    ds_read_b128 a[60:63], v32 offset:112
+; GISEL-NEXT:    v_add_u32_e32 v35, s1, v0
+; GISEL-NEXT:    v_mov_b32_e32 v56, s1
 ; GISEL-NEXT:    ; iglp_opt mask(0x00000000)
-; GISEL-NEXT:    s_waitcnt lgkmcnt(2)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v1, v2, a[0:31]
-; GISEL-NEXT:    ds_read_b128 a[32:35], v3 offset:49152
-; GISEL-NEXT:    ds_read_b128 a[36:39], v3 offset:49168
-; GISEL-NEXT:    ds_read_b128 a[40:43], v3 offset:49184
-; GISEL-NEXT:    ds_read_b128 a[44:47], v3 offset:49200
-; GISEL-NEXT:    ds_read_b128 a[48:51], v3 offset:49216
-; GISEL-NEXT:    ds_read_b128 a[52:55], v3 offset:49232
-; GISEL-NEXT:    ds_read_b128 a[56:59], v3 offset:49248
-; GISEL-NEXT:    ds_read_b128 a[60:63], v3 offset:49264
-; GISEL-NEXT:    v_accvgpr_read_b32 v0, a128
-; GISEL-NEXT:    v_accvgpr_read_b32 v5, a133
-; GISEL-NEXT:    v_accvgpr_read_b32 v6, a134
-; GISEL-NEXT:    v_accvgpr_read_b32 v7, a135
-; GISEL-NEXT:    v_accvgpr_read_b32 v8, a136
-; GISEL-NEXT:    v_accvgpr_read_b32 v9, a137
-; GISEL-NEXT:    v_accvgpr_read_b32 v10, a138
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v1, v2, a[32:63]
-; GISEL-NEXT:    ds_read_b128 a[64:67], v4 offset:32768
-; GISEL-NEXT:    ds_read_b128 a[68:71], v4 offset:32784
-; GISEL-NEXT:    ds_read_b128 a[72:75], v4 offset:32800
-; GISEL-NEXT:    ds_read_b128 a[76:79], v4 offset:32816
-; GISEL-NEXT:    ds_read_b128 a[80:83], v4 offset:32832
-; GISEL-NEXT:    ds_read_b128 a[84:87], v4 offset:32848
-; GISEL-NEXT:    ds_read_b128 a[88:91], v4 offset:32864
-; GISEL-NEXT:    ds_read_b128 a[92:95], v4 offset:32880
-; GISEL-NEXT:    v_accvgpr_read_b32 v4, a132
-; GISEL-NEXT:    v_accvgpr_read_b32 v11, a139
-; GISEL-NEXT:    v_accvgpr_read_b32 v12, a140
-; GISEL-NEXT:    v_accvgpr_read_b32 v13, a141
-; GISEL-NEXT:    v_accvgpr_read_b32 v14, a142
-; GISEL-NEXT:    v_accvgpr_read_b32 v15, a143
-; GISEL-NEXT:    v_accvgpr_read_b32 v16, a144
-; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[64:95], v1, v2, a[64:95]
-; GISEL-NEXT:    ds_read_b128 a[96:99], v3
-; GISEL-NEXT:    ds_read_b128 a[100:103], v3 offset:16
-; GISEL-NEXT:    ds_read_b128 a[104:107], v3 offset:32
-; GISEL-NEXT:    ds_read_b128 a[108:111], v3 offset:48
-; GISEL-NEXT:    ds_read_b128 a[112:115], v3 offset:64
-; GISEL-NEXT:    ds_read_b128 a[116:119], v3 offset:80
-; GISEL-NEXT:    v_accvgpr_read_b32 v3, a131
-; GISEL-NEXT:    v_accvgpr_read_b32 v17, a145
-; GISEL-NEXT:    v_accvgpr_read_b32 v18, a146
-; GISEL-NEXT:    v_accvgpr_read_b32 v19, a147
-; GISEL-NEXT:    v_accvgpr_read_b32 v20, a148
-; GISEL-NEXT:    v_accvgpr_read_b32 v21, a149
-; GISEL-NEXT:    v_accvgpr_read_b32 v22, a150
-; GISEL-NEXT:    v_accvgpr_read_b32 v23, a151
-; GISEL-NEXT:    v_accvgpr_read_b32 v63, a31
-; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[96:127], v1, v2, a[96:127]
-; GISEL-NEXT:    v_accvgpr_read_b32 v1, a129
-; GISEL-NEXT:    v_accvgpr_read_b32 v2, a130
-; GISEL-NEXT:    v_accvgpr_read_b32 v62, a30
-; GISEL-NEXT:    v_accvgpr_read_b32 v61, a29
-; GISEL-NEXT:    v_accvgpr_read_b32 v60, a28
-; GISEL-NEXT:    v_accvgpr_read_b32 v59, a27
-; GISEL-NEXT:    v_accvgpr_read_b32 v58, a26
-; GISEL-NEXT:    v_accvgpr_read_b32 v57, a25
-; GISEL-NEXT:    s_nop 10
-; GISEL-NEXT:    v_accvgpr_read_b32 v24, a96
-; GISEL-NEXT:    v_accvgpr_read_b32 v25, a97
-; GISEL-NEXT:    v_accvgpr_read_b32 v26, a98
-; GISEL-NEXT:    v_accvgpr_read_b32 v27, a99
-; GISEL-NEXT:    v_accvgpr_read_b32 v28, a100
-; GISEL-NEXT:    v_accvgpr_read_b32 v29, a101
-; GISEL-NEXT:    v_accvgpr_read_b32 v30, a102
-; GISEL-NEXT:    v_accvgpr_read_b32 v31, a103
-; GISEL-NEXT:    v_accvgpr_read_b32 v32, a104
-; GISEL-NEXT:    v_accvgpr_read_b32 v33, a105
-; GISEL-NEXT:    v_accvgpr_read_b32 v34, a106
-; GISEL-NEXT:    v_accvgpr_read_b32 v35, a107
-; GISEL-NEXT:    v_accvgpr_read_b32 v36, a108
-; GISEL-NEXT:    v_accvgpr_read_b32 v37, a109
-; GISEL-NEXT:    v_accvgpr_read_b32 v38, a110
-; GISEL-NEXT:    v_accvgpr_read_b32 v39, a111
-; GISEL-NEXT:    v_accvgpr_read_b32 v40, a112
-; GISEL-NEXT:    v_accvgpr_read_b32 v41, a113
-; GISEL-NEXT:    v_accvgpr_read_b32 v42, a114
-; GISEL-NEXT:    v_accvgpr_read_b32 v43, a115
-; GISEL-NEXT:    v_accvgpr_read_b32 v44, a116
-; GISEL-NEXT:    v_accvgpr_read_b32 v45, a117
-; GISEL-NEXT:    v_accvgpr_read_b32 v46, a118
-; GISEL-NEXT:    v_accvgpr_read_b32 v47, a119
-; GISEL-NEXT:    v_accvgpr_read_b32 v48, a120
-; GISEL-NEXT:    v_accvgpr_read_b32 v49, a121
-; GISEL-NEXT:    v_accvgpr_read_b32 v50, a122
-; GISEL-NEXT:    v_accvgpr_read_b32 v51, a123
-; GISEL-NEXT:    v_accvgpr_read_b32 v52, a124
-; GISEL-NEXT:    v_accvgpr_read_b32 v53, a125
-; GISEL-NEXT:    v_accvgpr_read_b32 v54, a126
-; GISEL-NEXT:    v_accvgpr_read_b32 v55, a127
-; GISEL-NEXT:    ds_write_b128 v56, v[24:27]
-; GISEL-NEXT:    ds_write_b128 v56, v[28:31] offset:16
-; GISEL-NEXT:    v_accvgpr_read_b32 v24, a152
-; GISEL-NEXT:    v_accvgpr_read_b32 v25, a153
-; GISEL-NEXT:    v_accvgpr_read_b32 v26, a154
-; GISEL-NEXT:    v_accvgpr_read_b32 v27, a155
-; GISEL-NEXT:    v_accvgpr_read_b32 v28, a156
-; GISEL-NEXT:    v_accvgpr_read_b32 v29, a157
-; GISEL-NEXT:    v_accvgpr_read_b32 v30, a158
-; GISEL-NEXT:    v_accvgpr_read_b32 v31, a159
-; GISEL-NEXT:    ds_write_b128 v56, v[32:35] offset:32
-; GISEL-NEXT:    ds_write_b128 v56, v[36:39] offset:48
-; GISEL-NEXT:    ds_write_b128 v56, v[40:43] offset:64
-; GISEL-NEXT:    ds_write_b128 v56, v[44:47] offset:80
-; GISEL-NEXT:    ds_write_b128 v56, v[48:51] offset:96
-; GISEL-NEXT:    ds_write_b128 v56, v[52:55] offset:112
-; GISEL-NEXT:    v_accvgpr_read_b32 v56, a24
-; GISEL-NEXT:    v_accvgpr_read_b32 v55, a23
-; GISEL-NEXT:    v_accvgpr_read_b32 v54, a22
-; GISEL-NEXT:    v_accvgpr_read_b32 v53, a21
-; GISEL-NEXT:    v_accvgpr_read_b32 v52, a20
-; GISEL-NEXT:    v_accvgpr_read_b32 v51, a19
-; GISEL-NEXT:    v_accvgpr_read_b32 v50, a18
-; GISEL-NEXT:    v_accvgpr_read_b32 v49, a17
-; GISEL-NEXT:    v_accvgpr_read_b32 v48, a16
-; GISEL-NEXT:    v_accvgpr_read_b32 v47, a15
-; GISEL-NEXT:    v_accvgpr_read_b32 v46, a14
-; GISEL-NEXT:    v_accvgpr_read_b32 v45, a13
-; GISEL-NEXT:    v_accvgpr_read_b32 v44, a12
-; GISEL-NEXT:    v_accvgpr_read_b32 v43, a11
-; GISEL-NEXT:    v_accvgpr_read_b32 v42, a10
-; GISEL-NEXT:    v_accvgpr_read_b32 v41, a9
-; GISEL-NEXT:    v_accvgpr_read_b32 v40, a8
-; GISEL-NEXT:    v_accvgpr_read_b32 v39, a7
-; GISEL-NEXT:    v_accvgpr_read_b32 v38, a6
-; GISEL-NEXT:    v_accvgpr_read_b32 v37, a5
-; GISEL-NEXT:    v_accvgpr_read_b32 v36, a4
-; GISEL-NEXT:    v_accvgpr_read_b32 v35, a3
-; GISEL-NEXT:    v_accvgpr_read_b32 v34, a2
-; GISEL-NEXT:    v_accvgpr_read_b32 v33, a1
-; GISEL-NEXT:    v_accvgpr_read_b32 v32, a0
-; GISEL-NEXT:    ds_write_b128 v64, v[0:3] offset:8192
-; GISEL-NEXT:    ds_write_b128 v64, v[4:7] offset:8208
-; GISEL-NEXT:    ds_write_b128 v64, v[8:11] offset:8224
-; GISEL-NEXT:    ds_write_b128 v64, v[12:15] offset:8240
-; GISEL-NEXT:    ds_write_b128 v64, v[16:19] offset:8256
-; GISEL-NEXT:    ds_write_b128 v64, v[20:23] offset:8272
-; GISEL-NEXT:    ds_write_b128 v64, v[24:27] offset:8288
-; GISEL-NEXT:    ds_write_b128 v64, v[28:31] offset:8304
-; GISEL-NEXT:    ds_write_b128 v64, v[32:35] offset:16384
-; GISEL-NEXT:    ds_write_b128 v64, v[36:39] offset:16400
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v33, v34, a[32:63]
+; GISEL-NEXT:    s_nop 15
+; GISEL-NEXT:    s_nop 2
 ; GISEL-NEXT:    v_accvgpr_read_b32 v0, a32
 ; GISEL-NEXT:    v_accvgpr_read_b32 v1, a33
 ; GISEL-NEXT:    v_accvgpr_read_b32 v2, a34
@@ -329,60 +192,207 @@ define amdgpu_kernel void @test_iglp_opt_mfma_gemm(ptr addrspace(3) noalias %in,
 ; GISEL-NEXT:    v_accvgpr_read_b32 v29, a61
 ; GISEL-NEXT:    v_accvgpr_read_b32 v30, a62
 ; GISEL-NEXT:    v_accvgpr_read_b32 v31, a63
-; GISEL-NEXT:    ds_write_b128 v64, v[40:43] offset:16416
-; GISEL-NEXT:    ds_write_b128 v64, v[44:47] offset:16432
-; GISEL-NEXT:    ds_write_b128 v64, v[48:51] offset:16448
-; GISEL-NEXT:    ds_write_b128 v64, v[52:55] offset:16464
-; GISEL-NEXT:    ds_write_b128 v64, v[56:59] offset:16480
-; GISEL-NEXT:    ds_write_b128 v64, v[60:63] offset:16496
-; GISEL-NEXT:    v_accvgpr_read_b32 v32, a64
-; GISEL-NEXT:    v_accvgpr_read_b32 v33, a65
-; GISEL-NEXT:    v_accvgpr_read_b32 v34, a66
-; GISEL-NEXT:    v_accvgpr_read_b32 v35, a67
-; GISEL-NEXT:    v_accvgpr_read_b32 v36, a68
-; GISEL-NEXT:    v_accvgpr_read_b32 v37, a69
-; GISEL-NEXT:    v_accvgpr_read_b32 v38, a70
-; GISEL-NEXT:    v_accvgpr_read_b32 v39, a71
-; GISEL-NEXT:    v_accvgpr_read_b32 v40, a72
-; GISEL-NEXT:    v_accvgpr_read_b32 v41, a73
-; GISEL-NEXT:    v_accvgpr_read_b32 v42, a74
-; GISEL-NEXT:    v_accvgpr_read_b32 v43, a75
-; GISEL-NEXT:    v_accvgpr_read_b32 v44, a76
-; GISEL-NEXT:    v_accvgpr_read_b32 v45, a77
-; GISEL-NEXT:    v_accvgpr_read_b32 v46, a78
-; GISEL-NEXT:    v_accvgpr_read_b32 v47, a79
-; GISEL-NEXT:    v_accvgpr_read_b32 v48, a80
-; GISEL-NEXT:    v_accvgpr_read_b32 v49, a81
-; GISEL-NEXT:    v_accvgpr_read_b32 v50, a82
-; GISEL-NEXT:    v_accvgpr_read_b32 v51, a83
-; GISEL-NEXT:    v_accvgpr_read_b32 v52, a84
-; GISEL-NEXT:    v_accvgpr_read_b32 v53, a85
-; GISEL-NEXT:    v_accvgpr_read_b32 v54, a86
-; GISEL-NEXT:    v_accvgpr_read_b32 v55, a87
-; GISEL-NEXT:    v_accvgpr_read_b32 v56, a88
-; GISEL-NEXT:    v_accvgpr_read_b32 v57, a89
-; GISEL-NEXT:    v_accvgpr_read_b32 v58, a90
-; GISEL-NEXT:    v_accvgpr_read_b32 v59, a91
-; GISEL-NEXT:    v_accvgpr_read_b32 v60, a92
-; GISEL-NEXT:    v_accvgpr_read_b32 v61, a93
-; GISEL-NEXT:    v_accvgpr_read_b32 v62, a94
-; GISEL-NEXT:    v_accvgpr_read_b32 v63, a95
-; GISEL-NEXT:    ds_write_b128 v64, v[0:3] offset:24576
-; GISEL-NEXT:    ds_write_b128 v64, v[4:7] offset:24592
-; GISEL-NEXT:    ds_write_b128 v64, v[8:11] offset:24608
-; GISEL-NEXT:    ds_write_b128 v64, v[12:15] offset:24624
-; GISEL-NEXT:    ds_write_b128 v64, v[16:19] offset:24640
-; GISEL-NEXT:    ds_write_b128 v64, v[20:23] offset:24656
-; GISEL-NEXT:    ds_write_b128 v64, v[24:27] offset:24672
-; GISEL-NEXT:    ds_write_b128 v64, v[28:31] offset:24688
-; GISEL-NEXT:    ds_write_b128 v64, v[32:35] offset:32768
-; GISEL-NEXT:    ds_write_b128 v64, v[36:39] offset:32784
-; GISEL-NEXT:    ds_write_b128 v64, v[40:43] offset:32800
-; GISEL-NEXT:    ds_write_b128 v64, v[44:47] offset:32816
-; GISEL-NEXT:    ds_write_b128 v64, v[48:51] offset:32832
-; GISEL-NEXT:    ds_write_b128 v64, v[52:55] offset:32848
-; GISEL-NEXT:    ds_write_b128 v64, v[56:59] offset:32864
-; GISEL-NEXT:    ds_write_b128 v64, v[60:63] offset:32880
+; GISEL-NEXT:    ds_write_b128 v35, v[0:3]
+; GISEL-NEXT:    ds_write_b128 v35, v[4:7] offset:16
+; GISEL-NEXT:    ds_write_b128 v35, v[8:11] offset:32
+; GISEL-NEXT:    ds_read_b128 a[32:35], v32 offset:8192
+; GISEL-NEXT:    ds_write_b128 v35, v[12:15] offset:48
+; GISEL-NEXT:    ds_read_b128 a[36:39], v32 offset:8208
+; GISEL-NEXT:    ds_write_b128 v35, v[16:19] offset:64
+; GISEL-NEXT:    ds_read_b128 a[40:43], v32 offset:8224
+; GISEL-NEXT:    ds_write_b128 v35, v[20:23] offset:80
+; GISEL-NEXT:    ds_read_b128 a[44:47], v32 offset:8240
+; GISEL-NEXT:    ds_write_b128 v35, v[24:27] offset:96
+; GISEL-NEXT:    ds_read_b128 a[48:51], v32 offset:8256
+; GISEL-NEXT:    ds_read_b128 a[52:55], v32 offset:8272
+; GISEL-NEXT:    ds_read_b128 a[56:59], v32 offset:8288
+; GISEL-NEXT:    ds_read_b128 a[60:63], v32 offset:8304
+; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v33, v34, a[32:63]
+; GISEL-NEXT:    ds_write_b128 v35, v[28:31] offset:112
+; GISEL-NEXT:    s_nop 15
+; GISEL-NEXT:    s_nop 1
+; GISEL-NEXT:    v_accvgpr_read_b32 v0, a32
+; GISEL-NEXT:    v_accvgpr_read_b32 v1, a33
+; GISEL-NEXT:    v_accvgpr_read_b32 v2, a34
+; GISEL-NEXT:    v_accvgpr_read_b32 v3, a35
+; GISEL-NEXT:    v_accvgpr_read_b32 v4, a36
+; GISEL-NEXT:    v_accvgpr_read_b32 v5, a37
+; GISEL-NEXT:    v_accvgpr_read_b32 v6, a38
+; GISEL-NEXT:    v_accvgpr_read_b32 v7, a39
+; GISEL-NEXT:    v_accvgpr_read_b32 v8, a40
+; GISEL-NEXT:    v_accvgpr_read_b32 v9, a41
+; GISEL-NEXT:    v_accvgpr_read_b32 v10, a42
+; GISEL-NEXT:    v_accvgpr_read_b32 v11, a43
+; GISEL-NEXT:    v_accvgpr_read_b32 v12, a44
+; GISEL-NEXT:    v_accvgpr_read_b32 v13, a45
+; GISEL-NEXT:    v_accvgpr_read_b32 v14, a46
+; GISEL-NEXT:    v_accvgpr_read_b32 v15, a47
+; GISEL-NEXT:    v_accvgpr_read_b32 v16, a48
+; GISEL-NEXT:    v_accvgpr_read_b32 v17, a49
+; GISEL-NEXT:    v_accvgpr_read_b32 v18, a50
+; GISEL-NEXT:    v_accvgpr_read_b32 v19, a51
+; GISEL-NEXT:    v_accvgpr_read_b32 v20, a52
+; GISEL-NEXT:    v_accvgpr_read_b32 v21, a53
+; GISEL-NEXT:    v_accvgpr_read_b32 v22, a54
+; GISEL-NEXT:    v_accvgpr_read_b32 v23, a55
+; GISEL-NEXT:    v_accvgpr_read_b32 v24, a56
+; GISEL-NEXT:    v_accvgpr_read_b32 v25, a57
+; GISEL-NEXT:    v_accvgpr_read_b32 v26, a58
+; GISEL-NEXT:    v_accvgpr_read_b32 v27, a59
+; GISEL-NEXT:    v_accvgpr_read_b32 v28, a60
+; GISEL-NEXT:    v_accvgpr_read_b32 v29, a61
+; GISEL-NEXT:    v_accvgpr_read_b32 v30, a62
+; GISEL-NEXT:    v_accvgpr_read_b32 v31, a63
+; GISEL-NEXT:    ds_read_b128 a[32:35], v32 offset:24576
+; GISEL-NEXT:    ds_read_b128 a[36:39], v32 offset:24592
+; GISEL-NEXT:    ds_read_b128 a[40:43], v32 offset:24608
+; GISEL-NEXT:    ds_read_b128 a[44:47], v32 offset:24624
+; GISEL-NEXT:    ds_read_b128 a[48:51], v32 offset:24640
+; GISEL-NEXT:    ds_read_b128 a[52:55], v32 offset:24656
+; GISEL-NEXT:    ds_read_b128 a[56:59], v32 offset:24672
+; GISEL-NEXT:    ds_read_b128 a[60:63], v32 offset:24688
+; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v33, v34, a[32:63]
+; GISEL-NEXT:    ds_write_b128 v56, v[0:3] offset:8192
+; GISEL-NEXT:    ds_write_b128 v56, v[4:7] offset:8208
+; GISEL-NEXT:    ds_write_b128 v56, v[8:11] offset:8224
+; GISEL-NEXT:    ds_write_b128 v56, v[12:15] offset:8240
+; GISEL-NEXT:    ds_write_b128 v56, v[16:19] offset:8256
+; GISEL-NEXT:    ds_write_b128 v56, v[20:23] offset:8272
+; GISEL-NEXT:    ds_write_b128 v56, v[24:27] offset:8288
+; GISEL-NEXT:    ds_write_b128 v56, v[28:31] offset:8304
+; GISEL-NEXT:    s_nop 10
+; GISEL-NEXT:    v_accvgpr_read_b32 v0, a32
+; GISEL-NEXT:    v_accvgpr_read_b32 v1, a33
+; GISEL-NEXT:    v_accvgpr_read_b32 v2, a34
+; GISEL-NEXT:    v_accvgpr_read_b32 v3, a35
+; GISEL-NEXT:    v_accvgpr_read_b32 v4, a36
+; GISEL-NEXT:    v_accvgpr_read_b32 v5, a37
+; GISEL-NEXT:    v_accvgpr_read_b32 v6, a38
+; GISEL-NEXT:    v_accvgpr_read_b32 v7, a39
+; GISEL-NEXT:    v_accvgpr_read_b32 v8, a40
+; GISEL-NEXT:    v_accvgpr_read_b32 v9, a41
+; GISEL-NEXT:    v_accvgpr_read_b32 v10, a42
+; GISEL-NEXT:    v_accvgpr_read_b32 v11, a43
+; GISEL-NEXT:    v_accvgpr_read_b32 v12, a44
+; GISEL-NEXT:    v_accvgpr_read_b32 v13, a45
+; GISEL-NEXT:    v_accvgpr_read_b32 v14, a46
+; GISEL-NEXT:    v_accvgpr_read_b32 v15, a47
+; GISEL-NEXT:    v_accvgpr_read_b32 v16, a48
+; GISEL-NEXT:    v_accvgpr_read_b32 v17, a49
+; GISEL-NEXT:    v_accvgpr_read_b32 v18, a50
+; GISEL-NEXT:    v_accvgpr_read_b32 v19, a51
+; GISEL-NEXT:    v_accvgpr_read_b32 v20, a52
+; GISEL-NEXT:    v_accvgpr_read_b32 v21, a53
+; GISEL-NEXT:    v_accvgpr_read_b32 v22, a54
+; GISEL-NEXT:    v_accvgpr_read_b32 v23, a55
+; GISEL-NEXT:    v_accvgpr_read_b32 v24, a56
+; GISEL-NEXT:    v_accvgpr_read_b32 v25, a57
+; GISEL-NEXT:    v_accvgpr_read_b32 v26, a58
+; GISEL-NEXT:    v_accvgpr_read_b32 v27, a59
+; GISEL-NEXT:    v_accvgpr_read_b32 v28, a60
+; GISEL-NEXT:    v_accvgpr_read_b32 v29, a61
+; GISEL-NEXT:    v_accvgpr_read_b32 v30, a62
+; GISEL-NEXT:    v_accvgpr_read_b32 v31, a63
+; GISEL-NEXT:    ds_read_b128 a[32:35], v32 offset:49152
+; GISEL-NEXT:    ds_read_b128 a[36:39], v32 offset:49168
+; GISEL-NEXT:    ds_read_b128 a[40:43], v32 offset:49184
+; GISEL-NEXT:    ds_read_b128 a[44:47], v32 offset:49200
+; GISEL-NEXT:    ds_read_b128 a[48:51], v32 offset:49216
+; GISEL-NEXT:    ds_read_b128 a[52:55], v32 offset:49232
+; GISEL-NEXT:    ds_read_b128 a[56:59], v32 offset:49248
+; GISEL-NEXT:    ds_read_b128 a[60:63], v32 offset:49264
+; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v33, v34, a[32:63]
+; GISEL-NEXT:    ds_write_b128 v56, v[24:27] offset:16480
+; GISEL-NEXT:    ds_write_b128 v56, v[28:31] offset:16496
+; GISEL-NEXT:    ds_write_b128 v56, v[0:3] offset:16384
+; GISEL-NEXT:    ds_write_b128 v56, v[4:7] offset:16400
+; GISEL-NEXT:    ds_write_b128 v56, v[8:11] offset:16416
+; GISEL-NEXT:    ds_write_b128 v56, v[12:15] offset:16432
+; GISEL-NEXT:    ds_write_b128 v56, v[16:19] offset:16448
+; GISEL-NEXT:    ds_write_b128 v56, v[20:23] offset:16464
+; GISEL-NEXT:    v_accvgpr_read_b32 v0, a0
+; GISEL-NEXT:    v_accvgpr_read_b32 v1, a1
+; GISEL-NEXT:    v_accvgpr_read_b32 v2, a2
+; GISEL-NEXT:    v_accvgpr_read_b32 v3, a3
+; GISEL-NEXT:    v_accvgpr_read_b32 v4, a4
+; GISEL-NEXT:    v_accvgpr_read_b32 v5, a5
+; GISEL-NEXT:    v_accvgpr_read_b32 v6, a6
+; GISEL-NEXT:    v_accvgpr_read_b32 v7, a7
+; GISEL-NEXT:    v_accvgpr_read_b32 v8, a8
+; GISEL-NEXT:    v_accvgpr_read_b32 v9, a9
+; GISEL-NEXT:    v_accvgpr_read_b32 v10, a10
+; GISEL-NEXT:    v_accvgpr_read_b32 v24, a32
+; GISEL-NEXT:    v_accvgpr_read_b32 v25, a33
+; GISEL-NEXT:    v_accvgpr_read_b32 v26, a34
+; GISEL-NEXT:    v_accvgpr_read_b32 v27, a35
+; GISEL-NEXT:    v_accvgpr_read_b32 v28, a36
+; GISEL-NEXT:    v_accvgpr_read_b32 v29, a37
+; GISEL-NEXT:    v_accvgpr_read_b32 v30, a38
+; GISEL-NEXT:    v_accvgpr_read_b32 v31, a39
+; GISEL-NEXT:    v_accvgpr_read_b32 v32, a40
+; GISEL-NEXT:    v_accvgpr_read_b32 v33, a41
+; GISEL-NEXT:    v_accvgpr_read_b32 v34, a42
+; GISEL-NEXT:    v_accvgpr_read_b32 v35, a43
+; GISEL-NEXT:    v_accvgpr_read_b32 v36, a44
+; GISEL-NEXT:    v_accvgpr_read_b32 v37, a45
+; GISEL-NEXT:    v_accvgpr_read_b32 v38, a46
+; GISEL-NEXT:    v_accvgpr_read_b32 v39, a47
+; GISEL-NEXT:    v_accvgpr_read_b32 v40, a48
+; GISEL-NEXT:    v_accvgpr_read_b32 v41, a49
+; GISEL-NEXT:    v_accvgpr_read_b32 v42, a50
+; GISEL-NEXT:    v_accvgpr_read_b32 v43, a51
+; GISEL-NEXT:    v_accvgpr_read_b32 v44, a52
+; GISEL-NEXT:    v_accvgpr_read_b32 v45, a53
+; GISEL-NEXT:    v_accvgpr_read_b32 v46, a54
+; GISEL-NEXT:    v_accvgpr_read_b32 v47, a55
+; GISEL-NEXT:    v_accvgpr_read_b32 v48, a56
+; GISEL-NEXT:    v_accvgpr_read_b32 v49, a57
+; GISEL-NEXT:    v_accvgpr_read_b32 v50, a58
+; GISEL-NEXT:    v_accvgpr_read_b32 v51, a59
+; GISEL-NEXT:    v_accvgpr_read_b32 v52, a60
+; GISEL-NEXT:    v_accvgpr_read_b32 v53, a61
+; GISEL-NEXT:    v_accvgpr_read_b32 v54, a62
+; GISEL-NEXT:    v_accvgpr_read_b32 v55, a63
+; GISEL-NEXT:    ds_write_b128 v56, v[24:27] offset:24576
+; GISEL-NEXT:    ds_write_b128 v56, v[28:31] offset:24592
+; GISEL-NEXT:    v_accvgpr_read_b32 v11, a11
+; GISEL-NEXT:    v_accvgpr_read_b32 v12, a12
+; GISEL-NEXT:    v_accvgpr_read_b32 v13, a13
+; GISEL-NEXT:    v_accvgpr_read_b32 v14, a14
+; GISEL-NEXT:    v_accvgpr_read_b32 v15, a15
+; GISEL-NEXT:    v_accvgpr_read_b32 v16, a16
+; GISEL-NEXT:    v_accvgpr_read_b32 v17, a17
+; GISEL-NEXT:    v_accvgpr_read_b32 v18, a18
+; GISEL-NEXT:    v_accvgpr_read_b32 v19, a19
+; GISEL-NEXT:    v_accvgpr_read_b32 v20, a20
+; GISEL-NEXT:    v_accvgpr_read_b32 v21, a21
+; GISEL-NEXT:    v_accvgpr_read_b32 v22, a22
+; GISEL-NEXT:    v_accvgpr_read_b32 v23, a23
+; GISEL-NEXT:    v_accvgpr_read_b32 v24, a24
+; GISEL-NEXT:    v_accvgpr_read_b32 v25, a25
+; GISEL-NEXT:    v_accvgpr_read_b32 v26, a26
+; GISEL-NEXT:    v_accvgpr_read_b32 v27, a27
+; GISEL-NEXT:    v_accvgpr_read_b32 v28, a28
+; GISEL-NEXT:    v_accvgpr_read_b32 v29, a29
+; GISEL-NEXT:    v_accvgpr_read_b32 v30, a30
+; GISEL-NEXT:    v_accvgpr_read_b32 v31, a31
+; GISEL-NEXT:    ds_write_b128 v56, v[32:35] offset:24608
+; GISEL-NEXT:    ds_write_b128 v56, v[36:39] offset:24624
+; GISEL-NEXT:    ds_write_b128 v56, v[40:43] offset:24640
+; GISEL-NEXT:    ds_write_b128 v56, v[44:47] offset:24656
+; GISEL-NEXT:    ds_write_b128 v56, v[48:51] offset:24672
+; GISEL-NEXT:    ds_write_b128 v56, v[52:55] offset:24688
+; GISEL-NEXT:    ds_write_b128 v56, v[0:3] offset:32768
+; GISEL-NEXT:    ds_write_b128 v56, v[4:7] offset:32784
+; GISEL-NEXT:    ds_write_b128 v56, v[8:11] offset:32800
+; GISEL-NEXT:    ds_write_b128 v56, v[12:15] offset:32816
+; GISEL-NEXT:    ds_write_b128 v56, v[16:19] offset:32832
+; GISEL-NEXT:    ds_write_b128 v56, v[20:23] offset:32848
+; GISEL-NEXT:    ds_write_b128 v56, v[24:27] offset:32864
+; GISEL-NEXT:    ds_write_b128 v56, v[28:31] offset:32880
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.iglp.opt(i32 0)
@@ -436,49 +446,49 @@ define amdgpu_kernel void @test_iglp_opt_rev_mfma_gemm(ptr addrspace(3) noalias 
 ; SDAG-NEXT:    ds_read_b128 a[12:15], v3 offset:48
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v2, v1, a[0:31]
-; SDAG-NEXT:    ds_read_b128 a[156:159], v3 offset:8304
-; SDAG-NEXT:    ds_read_b128 a[152:155], v3 offset:8288
-; SDAG-NEXT:    ds_read_b128 a[148:151], v3 offset:8272
-; SDAG-NEXT:    ds_read_b128 a[144:147], v3 offset:8256
-; SDAG-NEXT:    ds_read_b128 a[140:143], v3 offset:8240
-; SDAG-NEXT:    ds_read_b128 a[136:139], v3 offset:8224
-; SDAG-NEXT:    ds_read_b128 a[132:135], v3 offset:8208
-; SDAG-NEXT:    ds_read_b128 a[128:131], v3 offset:8192
+; SDAG-NEXT:    ds_read_b128 a[60:63], v3 offset:8304
+; SDAG-NEXT:    ds_read_b128 a[56:59], v3 offset:8288
+; SDAG-NEXT:    ds_read_b128 a[52:55], v3 offset:8272
+; SDAG-NEXT:    ds_read_b128 a[48:51], v3 offset:8256
+; SDAG-NEXT:    ds_read_b128 a[44:47], v3 offset:8240
+; SDAG-NEXT:    ds_read_b128 a[40:43], v3 offset:8224
+; SDAG-NEXT:    ds_read_b128 a[36:39], v3 offset:8208
+; SDAG-NEXT:    ds_read_b128 a[32:35], v3 offset:8192
 ; SDAG-NEXT:    v_add_u32_e32 v4, 0x6000, v3
 ; SDAG-NEXT:    v_add_u32_e32 v0, s1, v0
 ; SDAG-NEXT:    ; iglp_opt mask(0x00000001)
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[128:159], v2, v1, a[128:159]
-; SDAG-NEXT:    ds_read_b128 a[124:127], v3 offset:24688
-; SDAG-NEXT:    ds_read_b128 a[120:123], v3 offset:24672
-; SDAG-NEXT:    ds_read_b128 a[116:119], v3 offset:24656
-; SDAG-NEXT:    ds_read_b128 a[112:115], v3 offset:24640
-; SDAG-NEXT:    ds_read_b128 a[108:111], v3 offset:24624
-; SDAG-NEXT:    ds_read_b128 a[104:107], v3 offset:24608
-; SDAG-NEXT:    ds_read_b128 a[100:103], v3 offset:24592
-; SDAG-NEXT:    ds_read_b128 a[96:99], v3 offset:24576
-; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[96:127], v2, v1, a[96:127]
-; SDAG-NEXT:    ds_read_b128 a[92:95], v3 offset:49264
-; SDAG-NEXT:    ds_read_b128 a[88:91], v3 offset:49248
-; SDAG-NEXT:    ds_read_b128 a[84:87], v3 offset:49232
-; SDAG-NEXT:    ds_read_b128 a[80:83], v3 offset:49216
-; SDAG-NEXT:    ds_read_b128 a[76:79], v3 offset:49200
-; SDAG-NEXT:    ds_read_b128 a[72:75], v3 offset:49184
-; SDAG-NEXT:    ds_read_b128 a[68:71], v3 offset:49168
-; SDAG-NEXT:    ds_read_b128 a[64:67], v3 offset:49152
+; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v2, v1, a[32:63]
+; SDAG-NEXT:    ds_read_b128 a[92:95], v3 offset:24688
+; SDAG-NEXT:    ds_read_b128 a[88:91], v3 offset:24672
+; SDAG-NEXT:    ds_read_b128 a[84:87], v3 offset:24656
+; SDAG-NEXT:    ds_read_b128 a[80:83], v3 offset:24640
+; SDAG-NEXT:    ds_read_b128 a[76:79], v3 offset:24624
+; SDAG-NEXT:    ds_read_b128 a[72:75], v3 offset:24608
+; SDAG-NEXT:    ds_read_b128 a[68:71], v3 offset:24592
+; SDAG-NEXT:    ds_read_b128 a[64:67], v3 offset:24576
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[64:95], v2, v1, a[64:95]
-; SDAG-NEXT:    ds_read_b128 a[60:63], v4 offset:57456
-; SDAG-NEXT:    ds_read_b128 a[56:59], v4 offset:57440
-; SDAG-NEXT:    ds_read_b128 a[52:55], v4 offset:57424
-; SDAG-NEXT:    ds_read_b128 a[48:51], v4 offset:57408
-; SDAG-NEXT:    ds_read_b128 a[32:35], v4 offset:57344
-; SDAG-NEXT:    ds_read_b128 a[36:39], v4 offset:57360
-; SDAG-NEXT:    ds_read_b128 a[40:43], v4 offset:57376
-; SDAG-NEXT:    ds_read_b128 a[44:47], v4 offset:57392
+; SDAG-NEXT:    ds_read_b128 a[124:127], v3 offset:49264
+; SDAG-NEXT:    ds_read_b128 a[120:123], v3 offset:49248
+; SDAG-NEXT:    ds_read_b128 a[116:119], v3 offset:49232
+; SDAG-NEXT:    ds_read_b128 a[112:115], v3 offset:49216
+; SDAG-NEXT:    ds_read_b128 a[108:111], v3 offset:49200
+; SDAG-NEXT:    ds_read_b128 a[104:107], v3 offset:49184
+; SDAG-NEXT:    ds_read_b128 a[100:103], v3 offset:49168
+; SDAG-NEXT:    ds_read_b128 a[96:99], v3 offset:49152
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v2, v1, a[32:63]
+; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[96:127], v2, v1, a[96:127]
+; SDAG-NEXT:    ds_read_b128 a[156:159], v4 offset:57456
+; SDAG-NEXT:    ds_read_b128 a[152:155], v4 offset:57440
+; SDAG-NEXT:    ds_read_b128 a[148:151], v4 offset:57424
+; SDAG-NEXT:    ds_read_b128 a[144:147], v4 offset:57408
+; SDAG-NEXT:    ds_read_b128 a[128:131], v4 offset:57344
+; SDAG-NEXT:    ds_read_b128 a[132:135], v4 offset:57360
+; SDAG-NEXT:    ds_read_b128 a[136:139], v4 offset:57376
+; SDAG-NEXT:    ds_read_b128 a[140:143], v4 offset:57392
+; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
+; SDAG-NEXT:    v_mfma_f32_32x32x1f32 a[128:159], v2, v1, a[128:159]
 ; SDAG-NEXT:    ds_write_b128 v0, a[28:31] offset:112
 ; SDAG-NEXT:    ds_write_b128 v0, a[24:27] offset:96
 ; SDAG-NEXT:    ds_write_b128 v0, a[20:23] offset:80
@@ -488,196 +498,124 @@ define amdgpu_kernel void @test_iglp_opt_rev_mfma_gemm(ptr addrspace(3) noalias 
 ; SDAG-NEXT:    ds_write_b128 v0, a[4:7] offset:16
 ; SDAG-NEXT:    ds_write_b128 v0, a[0:3]
 ; SDAG-NEXT:    v_mov_b32_e32 v0, s1
-; SDAG-NEXT:    ds_write_b128 v0, a[152:155] offset:8288
-; SDAG-NEXT:    ds_write_b128 v0, a[156:159] offset:8304
-; SDAG-NEXT:    ds_write_b128 v0, a[144:147] offset:8256
-; SDAG-NEXT:    ds_write_b128 v0, a[148:151] offset:8272
-; SDAG-NEXT:    ds_write_b128 v0, a[136:139] offset:8224
-; SDAG-NEXT:    ds_write_b128 v0, a[140:143] offset:8240
-; SDAG-NEXT:    ds_write_b128 v0, a[128:131] offset:8192
-; SDAG-NEXT:    ds_write_b128 v0, a[132:135] offset:8208
-; SDAG-NEXT:    ds_write_b128 v0, a[120:123] offset:16480
-; SDAG-NEXT:    ds_write_b128 v0, a[124:127] offset:16496
-; SDAG-NEXT:    ds_write_b128 v0, a[112:115] offset:16448
-; SDAG-NEXT:    ds_write_b128 v0, a[116:119] offset:16464
-; SDAG-NEXT:    ds_write_b128 v0, a[104:107] offset:16416
-; SDAG-NEXT:    ds_write_b128 v0, a[108:111] offset:16432
-; SDAG-NEXT:    ds_write_b128 v0, a[96:99] offset:16384
-; SDAG-NEXT:    ds_write_b128 v0, a[100:103] offset:16400
-; SDAG-NEXT:    ds_write_b128 v0, a[88:91] offset:24672
-; SDAG-NEXT:    ds_write_b128 v0, a[92:95] offset:24688
-; SDAG-NEXT:    ds_write_b128 v0, a[80:83] offset:24640
-; SDAG-NEXT:    ds_write_b128 v0, a[84:87] offset:24656
-; SDAG-NEXT:    ds_write_b128 v0, a[72:75] offset:24608
-; SDAG-NEXT:    ds_write_b128 v0, a[76:79] offset:24624
-; SDAG-NEXT:    ds_write_b128 v0, a[64:67] offset:24576
-; SDAG-NEXT:    ds_write_b128 v0, a[68:71] offset:24592
-; SDAG-NEXT:    ds_write_b128 v0, a[56:59] offset:32864
-; SDAG-NEXT:    ds_write_b128 v0, a[60:63] offset:32880
-; SDAG-NEXT:    ds_write_b128 v0, a[48:51] offset:32832
-; SDAG-NEXT:    ds_write_b128 v0, a[52:55] offset:32848
-; SDAG-NEXT:    ds_write_b128 v0, a[40:43] offset:32800
-; SDAG-NEXT:    ds_write_b128 v0, a[44:47] offset:32816
-; SDAG-NEXT:    ds_write_b128 v0, a[32:35] offset:32768
-; SDAG-NEXT:    ds_write_b128 v0, a[36:39] offset:32784
+; SDAG-NEXT:    ds_write_b128 v0, a[56:59] offset:8288
+; SDAG-NEXT:    ds_write_b128 v0, a[60:63] offset:8304
+; SDAG-NEXT:    ds_write_b128 v0, a[48:51] offset:8256
+; SDAG-NEXT:    ds_write_b128 v0, a[52:55] offset:8272
+; SDAG-NEXT:    ds_write_b128 v0, a[40:43] offset:8224
+; SDAG-NEXT:    ds_write_b128 v0, a[44:47] offset:8240
+; SDAG-NEXT:    ds_write_b128 v0, a[32:35] offset:8192
+; SDAG-NEXT:    ds_write_b128 v0, a[36:39] offset:8208
+; SDAG-NEXT:    ds_write_b128 v0, a[88:91] offset:16480
+; SDAG-NEXT:    ds_write_b128 v0, a[92:95] offset:16496
+; SDAG-NEXT:    ds_write_b128 v0, a[80:83] offset:16448
+; SDAG-NEXT:    ds_write_b128 v0, a[84:87] offset:16464
+; SDAG-NEXT:    ds_write_b128 v0, a[72:75] offset:16416
+; SDAG-NEXT:    ds_write_b128 v0, a[76:79] offset:16432
+; SDAG-NEXT:    ds_write_b128 v0, a[64:67] offset:16384
+; SDAG-NEXT:    ds_write_b128 v0, a[68:71] offset:16400
+; SDAG-NEXT:    ds_write_b128 v0, a[120:123] offset:24672
+; SDAG-NEXT:    ds_write_b128 v0, a[124:127] offset:24688
+; SDAG-NEXT:    ds_write_b128 v0, a[112:115] offset:24640
+; SDAG-NEXT:    ds_write_b128 v0, a[116:119] offset:24656
+; SDAG-NEXT:    ds_write_b128 v0, a[104:107] offset:24608
+; SDAG-NEXT:    ds_write_b128 v0, a[108:111] offset:24624
+; SDAG-NEXT:    ds_write_b128 v0, a[96:99] offset:24576
+; SDAG-NEXT:    ds_write_b128 v0, a[100:103] offset:24592
+; SDAG-NEXT:    ds_write_b128 v0, a[152:155] offset:32864
+; SDAG-NEXT:    ds_write_b128 v0, a[156:159] offset:32880
+; SDAG-NEXT:    ds_write_b128 v0, a[144:147] offset:32832
+; SDAG-NEXT:    ds_write_b128 v0, a[148:151] offset:32848
+; SDAG-NEXT:    ds_write_b128 v0, a[136:139] offset:32800
+; SDAG-NEXT:    ds_write_b128 v0, a[140:143] offset:32816
+; SDAG-NEXT:    ds_write_b128 v0, a[128:131] offset:32768
+; SDAG-NEXT:    ds_write_b128 v0, a[132:135] offset:32784
 ; SDAG-NEXT:    s_endpgm
 ;
 ; GISEL-LABEL: test_iglp_opt_rev_mfma_gemm:
 ; GISEL:       ; %bb.0: ; %entry
 ; GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GISEL-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
-; GISEL-NEXT:    v_lshlrev_b32_e32 v32, 7, v0
-; GISEL-NEXT:    v_mov_b32_e32 v33, 1.0
-; GISEL-NEXT:    v_mov_b32_e32 v34, 2.0
+; GISEL-NEXT:    v_lshlrev_b32_e32 v0, 7, v0
+; GISEL-NEXT:    v_mov_b32_e32 v32, 1.0
+; GISEL-NEXT:    v_mov_b32_e32 v33, 2.0
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_add_u32_e32 v0, s0, v32
-; GISEL-NEXT:    ds_read_b128 a[0:3], v0
-; GISEL-NEXT:    ds_read_b128 a[4:7], v0 offset:16
-; GISEL-NEXT:    ds_read_b128 a[8:11], v0 offset:32
-; GISEL-NEXT:    ds_read_b128 a[12:15], v0 offset:48
-; GISEL-NEXT:    ds_read_b128 a[16:19], v0 offset:64
-; GISEL-NEXT:    ds_read_b128 a[20:23], v0 offset:80
-; GISEL-NEXT:    ds_read_b128 a[24:27], v0 offset:96
-; GISEL-NEXT:    ds_read_b128 a[28:31], v0 offset:112
+; GISEL-NEXT:    v_add_u32_e32 v1, s0, v0
+; GISEL-NEXT:    ds_read_b128 a[64:67], v1
+; GISEL-NEXT:    ds_read_b128 a[68:71], v1 offset:16
+; GISEL-NEXT:    ds_read_b128 a[72:75], v1 offset:32
+; GISEL-NEXT:    ds_read_b128 a[76:79], v1 offset:48
+; GISEL-NEXT:    ds_read_b128 a[80:83], v1 offset:64
+; GISEL-NEXT:    ds_read_b128 a[84:87], v1 offset:80
+; GISEL-NEXT:    ds_read_b128 a[88:91], v1 offset:96
+; GISEL-NEXT:    ds_read_b128 a[92:95], v1 offset:112
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v33, v34, a[0:31]
-; GISEL-NEXT:    ds_read_b128 a[32:35], v0 offset:8192
-; GISEL-NEXT:    ds_read_b128 a[36:39], v0 offset:8208
-; GISEL-NEXT:    ds_read_b128 a[40:43], v0 offset:8224
-; GISEL-NEXT:    ds_read_b128 a[44:47], v0 offset:8240
-; GISEL-NEXT:    ds_read_b128 a[48:51], v0 offset:8256
-; GISEL-NEXT:    ds_read_b128 a[52:55], v0 offset:8272
-; GISEL-NEXT:    ds_read_b128 a[56:59], v0 offset:8288
-; GISEL-NEXT:    ds_read_b128 a[60:63], v0 offset:8304
-; GISEL-NEXT:    v_add_u32_e32 v1, 0xc000, v0
-; GISEL-NEXT:    v_add_u32_e32 v64, s1, v32
-; GISEL-NEXT:    v_mov_b32_e32 v65, s1
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[64:95], v32, v33, a[64:95]
+; GISEL-NEXT:    ds_read_b128 a[96:99], v1 offset:8192
+; GISEL-NEXT:    ds_read_b128 a[100:103], v1 offset:8208
+; GISEL-NEXT:    ds_read_b128 a[104:107], v1 offset:8224
+; GISEL-NEXT:    ds_read_b128 a[108:111], v1 offset:8240
+; GISEL-NEXT:    ds_read_b128 a[112:115], v1 offset:8256
+; GISEL-NEXT:    ds_read_b128 a[116:119], v1 offset:8272
+; GISEL-NEXT:    ds_read_b128 a[120:123], v1 offset:8288
+; GISEL-NEXT:    ds_read_b128 a[124:127], v1 offset:8304
+; GISEL-NEXT:    v_add_u32_e32 v2, 0xc000, v1
+; GISEL-NEXT:    v_add_u32_e32 v34, s1, v0
+; GISEL-NEXT:    v_mov_b32_e32 v56, s1
 ; GISEL-NEXT:    ; iglp_opt mask(0x00000001)
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v33, v34, a[32:63]
-; GISEL-NEXT:    ds_read_b128 a[64:67], v0 offset:24576
-; GISEL-NEXT:    ds_read_b128 a[68:71], v0 offset:24592
-; GISEL-NEXT:    ds_read_b128 a[72:75], v0 offset:24608
-; GISEL-NEXT:    ds_read_b128 a[76:79], v0 offset:24624
-; GISEL-NEXT:    ds_read_b128 a[80:83], v0 offset:24640
-; GISEL-NEXT:    ds_read_b128 a[84:87], v0 offset:24656
-; GISEL-NEXT:    ds_read_b128 a[88:91], v0 offset:24672
-; GISEL-NEXT:    ds_read_b128 a[92:95], v0 offset:24688
-; GISEL-NEXT:    v_accvgpr_read_b32 v2, a2
-; GISEL-NEXT:    v_accvgpr_read_b32 v3, a3
-; GISEL-NEXT:    v_accvgpr_read_b32 v4, a4
-; GISEL-NEXT:    v_accvgpr_read_b32 v5, a5
-; GISEL-NEXT:    v_accvgpr_read_b32 v6, a6
-; GISEL-NEXT:    v_accvgpr_read_b32 v7, a7
-; GISEL-NEXT:    v_accvgpr_read_b32 v8, a8
-; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[64:95], v33, v34, a[64:95]
-; GISEL-NEXT:    ds_read_b128 a[96:99], v0 offset:49152
-; GISEL-NEXT:    ds_read_b128 a[100:103], v0 offset:49168
-; GISEL-NEXT:    ds_read_b128 a[104:107], v0 offset:49184
-; GISEL-NEXT:    ds_read_b128 a[108:111], v0 offset:49200
-; GISEL-NEXT:    ds_read_b128 a[112:115], v0 offset:49216
-; GISEL-NEXT:    ds_read_b128 a[116:119], v0 offset:49232
-; GISEL-NEXT:    ds_read_b128 a[120:123], v0 offset:49248
-; GISEL-NEXT:    ds_read_b128 a[124:127], v0 offset:49264
-; GISEL-NEXT:    v_accvgpr_read_b32 v0, a0
-; GISEL-NEXT:    v_accvgpr_read_b32 v9, a9
-; GISEL-NEXT:    v_accvgpr_read_b32 v10, a10
-; GISEL-NEXT:    v_accvgpr_read_b32 v11, a11
-; GISEL-NEXT:    v_accvgpr_read_b32 v12, a12
-; GISEL-NEXT:    v_accvgpr_read_b32 v13, a13
-; GISEL-NEXT:    v_accvgpr_read_b32 v14, a14
-; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[96:127], v33, v34, a[96:127]
-; GISEL-NEXT:    ds_read_b128 a[128:131], v1 offset:32768
-; GISEL-NEXT:    ds_read_b128 a[132:135], v1 offset:32784
-; GISEL-NEXT:    ds_read_b128 a[136:139], v1 offset:32800
-; GISEL-NEXT:    ds_read_b128 a[140:143], v1 offset:32816
-; GISEL-NEXT:    ds_read_b128 a[144:147], v1 offset:32832
-; GISEL-NEXT:    ds_read_b128 a[148:151], v1 offset:32848
-; GISEL-NEXT:    ds_read_b128 a[152:155], v1 offset:32864
-; GISEL-NEXT:    ds_read_b128 a[156:159], v1 offset:32880
-; GISEL-NEXT:    v_accvgpr_read_b32 v1, a1
-; GISEL-NEXT:    v_accvgpr_read_b32 v15, a15
-; GISEL-NEXT:    v_accvgpr_read_b32 v16, a16
-; GISEL-NEXT:    v_accvgpr_read_b32 v17, a17
-; GISEL-NEXT:    v_accvgpr_read_b32 v18, a18
-; GISEL-NEXT:    v_accvgpr_read_b32 v19, a19
-; GISEL-NEXT:    v_accvgpr_read_b32 v20, a20
-; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[128:159], v33, v34, a[128:159]
-; GISEL-NEXT:    v_accvgpr_read_b32 v21, a21
-; GISEL-NEXT:    v_accvgpr_read_b32 v22, a22
-; GISEL-NEXT:    v_accvgpr_read_b32 v23, a23
-; GISEL-NEXT:    v_accvgpr_read_b32 v24, a24
-; GISEL-NEXT:    v_accvgpr_read_b32 v25, a25
-; GISEL-NEXT:    v_accvgpr_read_b32 v26, a26
-; GISEL-NEXT:    v_accvgpr_read_b32 v27, a27
-; GISEL-NEXT:    v_accvgpr_read_b32 v28, a28
-; GISEL-NEXT:    v_accvgpr_read_b32 v29, a29
-; GISEL-NEXT:    v_accvgpr_read_b32 v30, a30
-; GISEL-NEXT:    v_accvgpr_read_b32 v31, a31
-; GISEL-NEXT:    ds_write_b128 v64, v[0:3]
-; GISEL-NEXT:    ds_write_b128 v64, v[4:7] offset:16
-; GISEL-NEXT:    v_accvgpr_read_b32 v32, a32
-; GISEL-NEXT:    v_accvgpr_read_b32 v33, a33
-; GISEL-NEXT:    v_accvgpr_read_b32 v34, a34
-; GISEL-NEXT:    v_accvgpr_read_b32 v35, a35
-; GISEL-NEXT:    v_accvgpr_read_b32 v36, a36
-; GISEL-NEXT:    v_accvgpr_read_b32 v37, a37
-; GISEL-NEXT:    v_accvgpr_read_b32 v38, a38
-; GISEL-NEXT:    v_accvgpr_read_b32 v39, a39
-; GISEL-NEXT:    v_accvgpr_read_b32 v40, a40
-; GISEL-NEXT:    v_accvgpr_read_b32 v41, a41
-; GISEL-NEXT:    v_accvgpr_read_b32 v42, a42
-; GISEL-NEXT:    v_accvgpr_read_b32 v43, a43
-; GISEL-NEXT:    v_accvgpr_read_b32 v44, a44
-; GISEL-NEXT:    v_accvgpr_read_b32 v45, a45
-; GISEL-NEXT:    v_accvgpr_read_b32 v46, a46
-; GISEL-NEXT:    v_accvgpr_read_b32 v47, a47
-; GISEL-NEXT:    v_accvgpr_read_b32 v48, a48
-; GISEL-NEXT:    v_accvgpr_read_b32 v49, a49
-; GISEL-NEXT:    v_accvgpr_read_b32 v50, a50
-; GISEL-NEXT:    v_accvgpr_read_b32 v51, a51
-; GISEL-NEXT:    v_accvgpr_read_b32 v52, a52
-; GISEL-NEXT:    v_accvgpr_read_b32 v53, a53
-; GISEL-NEXT:    v_accvgpr_read_b32 v54, a54
-; GISEL-NEXT:    v_accvgpr_read_b32 v55, a55
-; GISEL-NEXT:    v_accvgpr_read_b32 v56, a56
-; GISEL-NEXT:    v_accvgpr_read_b32 v57, a57
-; GISEL-NEXT:    v_accvgpr_read_b32 v58, a58
-; GISEL-NEXT:    v_accvgpr_read_b32 v59, a59
-; GISEL-NEXT:    v_accvgpr_read_b32 v60, a60
-; GISEL-NEXT:    v_accvgpr_read_b32 v61, a61
-; GISEL-NEXT:    v_accvgpr_read_b32 v62, a62
-; GISEL-NEXT:    v_accvgpr_read_b32 v63, a63
-; GISEL-NEXT:    ds_write_b128 v64, v[8:11] offset:32
-; GISEL-NEXT:    ds_write_b128 v64, v[12:15] offset:48
-; GISEL-NEXT:    ds_write_b128 v64, v[16:19] offset:64
-; GISEL-NEXT:    ds_write_b128 v64, v[20:23] offset:80
-; GISEL-NEXT:    ds_write_b128 v64, v[24:27] offset:96
-; GISEL-NEXT:    ds_write_b128 v64, v[28:31] offset:112
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[96:127], v32, v33, a[96:127]
+; GISEL-NEXT:    ds_read_b128 a[0:3], v1 offset:24576
+; GISEL-NEXT:    ds_read_b128 a[4:7], v1 offset:24592
+; GISEL-NEXT:    ds_read_b128 a[8:11], v1 offset:24608
+; GISEL-NEXT:    ds_read_b128 a[12:15], v1 offset:24624
+; GISEL-NEXT:    ds_read_b128 a[16:19], v1 offset:24640
+; GISEL-NEXT:    ds_read_b128 a[20:23], v1 offset:24656
+; GISEL-NEXT:    ds_read_b128 a[24:27], v1 offset:24672
+; GISEL-NEXT:    ds_read_b128 a[28:31], v1 offset:24688
 ; GISEL-NEXT:    v_accvgpr_read_b32 v0, a64
-; GISEL-NEXT:    v_accvgpr_read_b32 v1, a65
-; GISEL-NEXT:    v_accvgpr_read_b32 v2, a66
 ; GISEL-NEXT:    v_accvgpr_read_b32 v3, a67
 ; GISEL-NEXT:    v_accvgpr_read_b32 v4, a68
 ; GISEL-NEXT:    v_accvgpr_read_b32 v5, a69
 ; GISEL-NEXT:    v_accvgpr_read_b32 v6, a70
 ; GISEL-NEXT:    v_accvgpr_read_b32 v7, a71
 ; GISEL-NEXT:    v_accvgpr_read_b32 v8, a72
+; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[0:31], v32, v33, a[0:31]
+; GISEL-NEXT:    ds_read_b128 a[32:35], v1 offset:49152
+; GISEL-NEXT:    ds_read_b128 a[36:39], v1 offset:49168
+; GISEL-NEXT:    ds_read_b128 a[40:43], v1 offset:49184
+; GISEL-NEXT:    ds_read_b128 a[44:47], v1 offset:49200
+; GISEL-NEXT:    ds_read_b128 a[48:51], v1 offset:49216
+; GISEL-NEXT:    ds_read_b128 a[52:55], v1 offset:49232
+; GISEL-NEXT:    ds_read_b128 a[56:59], v1 offset:49248
+; GISEL-NEXT:    ds_read_b128 a[60:63], v1 offset:49264
+; GISEL-NEXT:    v_accvgpr_read_b32 v1, a65
 ; GISEL-NEXT:    v_accvgpr_read_b32 v9, a73
 ; GISEL-NEXT:    v_accvgpr_read_b32 v10, a74
 ; GISEL-NEXT:    v_accvgpr_read_b32 v11, a75
 ; GISEL-NEXT:    v_accvgpr_read_b32 v12, a76
 ; GISEL-NEXT:    v_accvgpr_read_b32 v13, a77
 ; GISEL-NEXT:    v_accvgpr_read_b32 v14, a78
+; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[32:63], v32, v33, a[32:63]
+; GISEL-NEXT:    ds_read_b128 a[128:131], v2 offset:32768
+; GISEL-NEXT:    ds_read_b128 a[132:135], v2 offset:32784
+; GISEL-NEXT:    ds_read_b128 a[136:139], v2 offset:32800
+; GISEL-NEXT:    ds_read_b128 a[140:143], v2 offset:32816
+; GISEL-NEXT:    ds_read_b128 a[144:147], v2 offset:32832
+; GISEL-NEXT:    ds_read_b128 a[148:151], v2 offset:32848
+; GISEL-NEXT:    ds_read_b128 a[152:155], v2 offset:32864
+; GISEL-NEXT:    ds_read_b128 a[156:159], v2 offset:32880
+; GISEL-NEXT:    v_accvgpr_read_b32 v2, a66
 ; GISEL-NEXT:    v_accvgpr_read_b32 v15, a79
 ; GISEL-NEXT:    v_accvgpr_read_b32 v16, a80
 ; GISEL-NEXT:    v_accvgpr_read_b32 v17, a81
 ; GISEL-NEXT:    v_accvgpr_read_b32 v18, a82
 ; GISEL-NEXT:    v_accvgpr_read_b32 v19, a83
 ; GISEL-NEXT:    v_accvgpr_read_b32 v20, a84
+; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GISEL-NEXT:    v_mfma_f32_32x32x1f32 a[128:159], v32, v33, a[128:159]
 ; GISEL-NEXT:    v_accvgpr_read_b32 v21, a85
 ; GISEL-NEXT:    v_accvgpr_read_b32 v22, a86
 ; GISEL-NEXT:    v_accvgpr_read_b32 v23, a87
@@ -689,54 +627,128 @@ define amdgpu_kernel void @test_iglp_opt_rev_mfma_gemm(ptr addrspace(3) noalias 
 ; GISEL-NEXT:    v_accvgpr_read_b32 v29, a93
 ; GISEL-NEXT:    v_accvgpr_read_b32 v30, a94
 ; GISEL-NEXT:    v_accvgpr_read_b32 v31, a95
-; GISEL-NEXT:    ds_write_b128 v65, v[32:35] offset:8192
-; GISEL-NEXT:    ds_write_b128 v65, v[36:39] offset:8208
-; GISEL-NEXT:    ds_write_b128 v65, v[40:43] offset:8224
-; GISEL-NEXT:    ds_write_b128 v65, v[44:47] offset:8240
-; GISEL-NEXT:    ds_write_b128 v65, v[48:51] offset:8256
-; GISEL-NEXT:    ds_write_b128 v65, v[52:55] offset:8272
-; GISEL-NEXT:    ds_write_b128 v65, v[56:59] offset:8288
-; GISEL-NEXT:    ds_write_b128 v65, v[60:63] offset:8304
-; GISEL-NEXT:    ds_write_b128 v65, v[0:3] offset:16384
-; GISEL-NEXT:    ds_write_b128 v65, v[4:7] offset:16400
-; GISEL-NEXT:    v_accvgpr_read_b32 v32, a96
-; GISEL-NEXT:    v_accvgpr_read_b32 v33, a97
-; GISEL-NEXT:    v_accvgpr_read_b32 v34, a98
-; GISEL-NEXT:    v_accvgpr_read_b32 v35, a99
-; GISEL-NEXT:    v_accvgpr_read_b32 v36, a100
-; GISEL-NEXT:    v_accvgpr_read_b32 v37, a101
-; GISEL-NEXT:    v_accvgpr_read_b32 v38, a102
-; GISEL-NEXT:    v_accvgpr_read_b32 v39, a103
-; GISEL-NEXT:    v_accvgpr_read_b32 v40, a104
-; GISEL-NEXT:    v_accvgpr_read_b32 v41, a105
-; GISEL-NEXT:    v_accvgpr_read_b32 v42, a106
-; GISEL-NEXT:    v_accvgpr_read_b32 v43, a107
-; GISEL-NEXT:    v_accvgpr_read_b32 v44, a108
-; GISEL-NEXT:    v_accvgpr_read_b32 v45, a109
-; GISEL-NEXT:    v_accvgpr_read_b32 v46, a110
-; GISEL-NEXT:    v_accvgpr_read_b32 v47, a111
-; GISEL-NEXT:    v_accvgpr_read_b32 v48, a112
-; GISEL-NEXT:    v_accvgpr_read_b32 v49, a113
-; GISEL-NEXT:    v_accvgpr_read_b32 v50, a114
-; GISEL-NEXT:    v_accvgpr_read_b32 v51, a115
-; GISEL-NEXT:    v_accvgpr_read_b32 v52, a116
-; GISEL-NEXT:    v_accvgpr_read_b32 v53, a117
-; GISEL-NEXT:    v_accvgpr_read_b32 v54, a118
-; GISEL-NEXT:    v_accvgpr_read_b32 v55, a119
-; GISEL-NEXT:    v_accvgpr_read_b32 v56, a120
-; GISEL-NEXT:    v_accvgpr_read_b32 v57, a121
-; GISEL-NEXT:    v_accvgpr_read_b32 v58, a122
-; GISEL-NEXT:    v_accvgpr_read_b32 v59, a123
-; GISEL-NEXT:    v_accvgpr_read_b32 v60, a124
-; GISEL-NEXT:    v_accvgpr_read_b32 v61, a125
-; GISEL-NEXT:    v_accvgpr_read_b32 v62, a126
-; GISEL-NEXT:    v_accvgpr_read_b32 v63, a127
-; GISEL-NEXT:    ds_write_b128 v65, v[8:11] offset:16416
-; GISEL-NEXT:    ds_write_b128 v65, v[12:15] offset:16432
-; GISEL-NEXT:    ds_write_b128 v65, v[16:19] offset:16448
-; GISEL-NEXT:    ds_write_b128 v65, v[20:23] offset:16464
-; GISEL-NEXT:    ds_write_b128 v65, v[24:27] offset:16480
-; GISEL-NEXT:    ds_write_b128 v65, v[28:31] offset:16496
+; GISEL-NEXT:    ds_write_b128 v34, v[0:3]
+; GISEL-NEXT:    ds_write_b128 v34, v[4:7] offset:16
+; GISEL-NEXT:    ds_write_b128 v34, v[8:11] offset:32
+; GISEL-NEXT:    ds_write_b128 v34, v[12:15] offset:48
+; GISEL-NEXT:    ds_write_b128 v34, v[16:19] offset:64
+; GISEL-NEXT:    ds_write_b128 v34, v[20:23] offset:80
+; GISEL-NEXT:    ds_write_b128 v34, v[24:27] offset:96
+; GISEL-NEXT:    ds_write_b128 v34, v[28:31] offset:112
+; GISEL-NEXT:    v_accvgpr_read_b32 v0, a96
+; GISEL-NEXT:    v_accvgpr_read_b32 v1, a97
+; GISEL-NEXT:    v_accvgpr_read_b32 v2, a98
+; GISEL-NEXT:    v_accvgpr_read_b32 v3, a99
+; GISEL-NEXT:    v_accvgpr_read_b32 v4, a100
+; GISEL-NEXT:    v_accvgpr_read_b32 v5, a101
+; GISEL-NEXT:    v_accvgpr_read_b32 v6, a102
+; GISEL-NEXT:    v_accvgpr_read_b32 v7, a103
+; GISEL-NEXT:    v_accvgpr_read_b32 v8, a104
+; GISEL-NEXT:    v_accvgpr_read_b32 v9, a105
+; GISEL-NEXT:    v_accvgpr_read_b32 v10, a106
+; GISEL-NEXT:    v_accvgpr_read_b32 v11, a107
+; GISEL-NEXT:    v_accvgpr_read_b32 v12, a108
+; GISEL-NEXT:    v_accvgpr_read_b32 v13, a109
+; GISEL-NEXT:    v_accvgpr_read_b32 v14, a110
+; GISEL-NEXT:    v_accvgpr_read_b32 v15, a111
+; GISEL-NEXT:    v_accvgpr_read_b32 v16, a112
+; GISEL-NEXT:    v_accvgpr_read_b32 v17, a113
+; GISEL-NEXT:    v_accvgpr_read_b32 v18, a114
+; GISEL-NEXT:    v_accvgpr_read_b32 v19, a115
+; GISEL-NEXT:    v_accvgpr_read_b32 v20, a116
+; GISEL-NEXT:    v_accvgpr_read_b32 v21, a117
+; GISEL-NEXT:    v_accvgpr_read_b32 v22, a118
+; GISEL-NEXT:    v_accvgpr_read_b32 v23, a119
+; GISEL-NEXT:    v_accvgpr_read_b32 v24, a120
+; GISEL-NEXT:    v_accvgpr_read_b32 v25, a121
+; GISEL-NEXT:    v_accvgpr_read_b32 v26, a122
+; GISEL-NEXT:    v_accvgpr_read_b32 v27, a123
+; GISEL-NEXT:    v_accvgpr_read_b32 v28, a124
+; GISEL-NEXT:    v_accvgpr_read_b32 v29, a125
+; GISEL-NEXT:    v_accvgpr_read_b32 v30, a126
+; GISEL-NEXT:    v_accvgpr_read_b32 v31, a127
+; GISEL-NEXT:    ds_write_b128 v56, v[0:3] offset:8192
+; GISEL-NEXT:    ds_write_b128 v56, v[4:7] offset:8208
+; GISEL-NEXT:    ds_write_b128 v56, v[8:11] offset:8224
+; GISEL-NEXT:    ds_write_b128 v56, v[12:15] offset:8240
+; GISEL-NEXT:    ds_write_b128 v56, v[16:19] offset:8256
+; GISEL-NEXT:    ds_write_b128 v56, v[20:23] offset:8272
+; GISEL-NEXT:    ds_write_b128 v56, v[24:27] offset:8288
+; GISEL-NEXT:    ds_write_b128 v56, v[28:31] offset:8304
+; GISEL-NEXT:    v_accvgpr_read_b32 v0, a0
+; GISEL-NEXT:    v_accvgpr_read_b32 v1, a1
+; GISEL-NEXT:    v_accvgpr_read_b32 v2, a2
+; GISEL-NEXT:    v_accvgpr_read_b32 v3, a3
+; GISEL-NEXT:    v_accvgpr_read_b32 v4, a4
+; GISEL-NEXT:    v_accvgpr_read_b32 v5, a5
+; GISEL-NEXT:    v_accvgpr_read_b32 v6, a6
+; GISEL-NEXT:    v_accvgpr_read_b32 v7, a7
+; GISEL-NEXT:    v_accvgpr_read_b32 v8, a8
+; GISEL-NEXT:    v_accvgpr_read_b32 v9, a9
+; GISEL-NEXT:    v_accvgpr_read_b32 v10, a10
+; GISEL-NEXT:    v_accvgpr_read_b32 v11, a11
+; GISEL-NEXT:    v_accvgpr_read_b32 v12, a12
+; GISEL-NEXT:    v_accvgpr_read_b32 v13, a13
+; GISEL-NEXT:    v_accvgpr_read_b32 v14, a14
+; GISEL-NEXT:    v_accvgpr_read_b32 v15, a15
+; GISEL-NEXT:    v_accvgpr_read_b32 v16, a16
+; GISEL-NEXT:    v_accvgpr_read_b32 v17, a17
+; GISEL-NEXT:    v_accvgpr_read_b32 v18, a18
+; GISEL-NEXT:    v_accvgpr_read_b32 v19, a19
+; GISEL-NEXT:    v_accvgpr_read_b32 v20, a20
+; GISEL-NEXT:    v_accvgpr_read_b32 v21, a21
+; GISEL-NEXT:    v_accvgpr_read_b32 v22, a22
+; GISEL-NEXT:    v_accvgpr_read_b32 v23, a23
+; GISEL-NEXT:    v_accvgpr_read_b32 v24, a24
+; GISEL-NEXT:    v_accvgpr_read_b32 v25, a25
+; GISEL-NEXT:    v_accvgpr_read_b32 v26, a26
+; GISEL-NEXT:    v_accvgpr_read_b32 v27, a27
+; GISEL-NEXT:    v_accvgpr_read_b32 v28, a28
+; GISEL-NEXT:    v_accvgpr_read_b32 v29, a29
+; GISEL-NEXT:    v_accvgpr_read_b32 v30, a30
+; GISEL-NEXT:    v_accvgpr_read_b32 v31, a31
+; GISEL-NEXT:    ds_write_b128 v56, v[0:3] offset:16384
+; GISEL-NEXT:    ds_write_b128 v56, v[4:7] offset:16400
+; GISEL-NEXT:    ds_write_b128 v56, v[8:11] offset:16416
+; GISEL-NEXT:    ds_write_b128 v56, v[12:15] offset:16432
+; GISEL-NEXT:    ds_write_b128 v56, v[16:19] offset:16448
+; GISEL-NEXT:    ds_write_b128 v56, v[20:23] offset:16464
+; GISEL-NEXT:    ds_write_b128 v56, v[24:27] offset:16480
+; GISEL-NEXT:    ds_write_b128 v56, v[28:31] offset:16496
+; GISEL-NEXT:    v_accvgpr_read_b32 v24, a32
+; GISEL-NEXT:    v_accvgpr_read_b32 v25, a33
+; GISEL-NEXT:    v_accvgpr_read_b32 v26, a34
+; GISEL-NEXT:    v_accvgpr_read_b32 v27, a35
+; GISEL-NEXT:    v_accvgpr_read_b32 v28, a36
+; GISEL-NEXT:    v_accvgpr_read_b32 v29, a37
+; GISEL-NEXT:    v_accvgpr_read_b32 v30, a38
+; GISEL-NEXT:    v_accvgpr_read_b32 v31, a39
+; GISEL-NEXT:    v_accvgpr_read_b32 v32, a40
+; GISEL-NEXT:    v_accvgpr_read_b32 v33, a41
+; GISEL-NEXT:    v_accvgpr_read_b32 v34, a42
+; GISEL-NEXT:    v_accvgpr_read_b32 v35, a43
+; GISEL-NEXT:    v_accvgpr_read_b32 v36, a44
+; GISEL-NEXT:    v_accvgpr_read_b32 v37, a45
+; GISEL-NEXT:    v_accvgpr_read_b32 v38, a46
+; GISEL-NEXT:    v_accvgpr_read_b32 v39, a47
+; GISEL-NEXT:    v_accvgpr_read_b32 v40, a48
+; GISEL-NEXT:    v_accvgpr_read_b32 v41, a49
+; GISEL-NEXT:    v_accvgpr_read_b32 v42, a50
+; GISEL-NEXT:    v_accvgpr_read_b32 v43, a51
+; GISEL-NEXT:    v_accvgpr_read_b32 v44, a52
+; GISEL-NEXT:    v_accvgpr_read_b32 v45, a53
+; GISEL-NEXT:    v_accvgpr_read_b32 v46, a54
+; GISEL-NEXT:    v_accvgpr_read_b32 v47, a55
+; GISEL-NEXT:    v_accvgpr_read_b32 v48, a56
+; GISEL-NEXT:    v_accvgpr_read_b32 v49, a57
+; GISEL-NEXT:    v_accvgpr_read_b32 v50, a58
+; GISEL-NEXT:    v_accvgpr_read_b32 v51, a59
+; GISEL-NEXT:    v_accvgpr_read_b32 v52, a60
+; GISEL-NEXT:    v_accvgpr_read_b32 v53, a61
+; GISEL-NEXT:    v_accvgpr_read_b32 v54, a62
+; GISEL-NEXT:    v_accvgpr_read_b32 v55, a63
+; GISEL-NEXT:    ds_write_b128 v56, v[24:27] offset:24576
+; GISEL-NEXT:    ds_write_b128 v56, v[28:31] offset:24592
 ; GISEL-NEXT:    v_accvgpr_read_b32 v0, a128
 ; GISEL-NEXT:    v_accvgpr_read_b32 v1, a129
 ; GISEL-NEXT:    v_accvgpr_read_b32 v2, a130
@@ -769,22 +781,20 @@ define amdgpu_kernel void @test_iglp_opt_rev_mfma_gemm(ptr addrspace(3) noalias 
 ; GISEL-NEXT:    v_accvgpr_read_b32 v29, a157
 ; GISEL-NEXT:    v_accvgpr_read_b32 v30, a158
 ; GISEL-NEXT:    v_accvgpr_read_b32 v31, a159
-; GISEL-NEXT:    ds_write_b128 v65, v[32:35] offset:24576
-; GISEL-NEXT:    ds_write_b128 v65, v[36:39] offset:24592
-; GISEL-NEXT:    ds_write_b128 v65, v[40:43] offset:24608
-; GISEL-NEXT:    ds_write_b128 v65, v[44:47] offset:24624
-; GISEL-NEXT:    ds_write_b128 v65, v[48:51] offset:24640
-; GISEL-NEXT:    ds_write_b128 v65, v[52:55] offset:24656
-; GISEL-NEXT:    ds_write_b128 v65, v[56:59] offset:24672
-; GISEL-NEXT:    ds_write_b128 v65, v[60:63] offset:24688
-; GISEL-NEXT:    ds_write_b128 v65, v[0:3] offset:32768
-; GISEL-NEXT:    ds_write_b128 v65, v[4:7] offset:32784
-; GISEL-NEXT:    ds_write_b128 v65, v[8:11] offset:32800
-; GISEL-NEXT:    ds_write_b128 v65, v[12:15] offset:32816
-; GISEL-NEXT:    ds_write_b128 v65, v[16:19] offset:32832
-; GISEL-NEXT:    ds_write_b128 v65, v[20:23] offset:32848
-; GISEL-NEXT:    ds_write_b128 v65, v[24:27] offset:32864
-; GISEL-NEXT:    ds_write_b128 v65, v[28:31] offset:32880
+; GISEL-NEXT:    ds_write_b128 v56, v[32:35] offset:24608
+; GISEL-NEXT:    ds_write_b128 v56, v[36:39] offset:24624
+; GISEL-NEXT:    ds_write_b128 v56, v[40:43] offset:24640
+; GISEL-NEXT:    ds_write_b128 v56, v[44:47] offset:24656
+; GISEL-NEXT:    ds_write_b128 v56, v[48:51] offset:24672
+; GISEL-NEXT:    ds_write_b128 v56, v[52:55] offset:24688
+; GISEL-NEXT:    ds_write_b128 v56, v[0:3] offset:32768
+; GISEL-NEXT:    ds_write_b128 v56, v[4:7] offset:32784
+; GISEL-NEXT:    ds_write_b128 v56, v[8:11] offset:32800
+; GISEL-NEXT:    ds_write_b128 v56, v[12:15] offset:32816
+; GISEL-NEXT:    ds_write_b128 v56, v[16:19] offset:32832
+; GISEL-NEXT:    ds_write_b128 v56, v[20:23] offset:32848
+; GISEL-NEXT:    ds_write_b128 v56, v[24:27] offset:32864
+; GISEL-NEXT:    ds_write_b128 v56, v[28:31] offset:32880
 ; GISEL-NEXT:    s_endpgm
 entry:
   call void @llvm.amdgcn.iglp.opt(i32 1)
