@@ -74,6 +74,26 @@ end subroutine
 ! CHECK: fir.call @_QPf(
 ! CHECK-NOT: .tmp.aligned_copy
 
+! A variable in COMMON storage keeps no alignment request: its copy-in buffer
+! carries none either.
+subroutine test_common(n)
+  integer :: n
+  !dir$ align(64) :: c
+  real :: c(100)
+  common /blk/ c
+  interface
+    subroutine f(x, m)
+      integer :: m
+      real :: x(m)
+    end subroutine
+  end interface
+  call f(c(1:n:2), n / 2)
+end subroutine
+! CHECK-LABEL: func.func @_QPtest_common
+! CHECK: hlfir.copy_in %{{.*}} to %{{.*}} : (!fir.box<!fir.array<?xf32>>
+! CHECK-NOT: alignment
+! CHECK: fir.call @_QPf(
+
 subroutine test_use()
   use align_mod
   modvar = 1.0

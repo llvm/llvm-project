@@ -212,6 +212,20 @@ static void applyAlignmentDirective(fir::GlobalOp global,
     std::int64_t requested = static_cast<std::int64_t>(*alignment);
     if (std::optional<std::int64_t> current = global.getAlignment())
       requested = std::max(requested, *current);
+    // A COFF object file cannot express a section alignment above 8192 bytes
+    // (IMAGE_SCN_ALIGN_8192BYTES is the largest encoding), and the object
+    // writer asserts on a larger one: reject the request instead.
+    constexpr std::int64_t maxCOFFAlignment = 8192;
+    if (requested > maxCOFFAlignment &&
+        fir::getTargetTriple(global->getParentOfType<mlir::ModuleOp>())
+            .isOSBinFormatCOFF())
+      fir::emitFatalError(global.getLoc(),
+                          "!DIR$ ALIGN(" + std::to_string(*alignment) +
+                              ") on '" + sym.name().ToString() +
+                              "' exceeds the largest alignment a COFF object "
+                              "file can express (" +
+                              std::to_string(maxCOFFAlignment) + ")",
+                          /*genCrashDiag=*/false);
     global.setAlignment(requested);
   }
 }
@@ -2948,8 +2962,6 @@ static void genDeclareSymbol(Fortran::lower::AbstractConverter &converter,
     auto newBase = hlfir::DeclareOp::create(
         builder, loc, base, name, shapeOrShift, lenParams, dummyScope, storage,
         storageOffset, attributes, dataAttr, argNo);
-    // Record a !DIR$ ALIGN request on the declare so that temporaries created
-    // from the variable can inherit it.
     symMap.addVariableDefinition(sym, newBase, force);
     return;
   }
@@ -3014,8 +3026,6 @@ void Fortran::lower::genDeclareSymbol(
     hlfir::EntityWithAttributes declare =
         hlfir::genDeclare(loc, builder, base, name, attributes, dummyScope,
                           storage, storageOffset, dataAttr, argNo);
-    // Record a !DIR$ ALIGN request on the declare so that temporaries created
-    // from the variable can inherit it.
     symMap.addVariableDefinition(sym, declare.getIfVariableInterface(), force);
     return;
   }
