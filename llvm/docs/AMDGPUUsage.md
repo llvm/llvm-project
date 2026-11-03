@@ -12,6 +12,7 @@ AMDGPUInstructionNotation
 AMDGPUDwarfExtensionsForHeterogeneousDebugging
 AMDGPUDwarfExtensionAllowLocationDescriptionOnTheDwarfExpressionStack/AMDGPUDwarfExtensionAllowLocationDescriptionOnTheDwarfExpressionStack
 AMDGPU/DeveloperGuideline
+AMDGPU/StaticSimulator
 ```
 
 ## Introduction
