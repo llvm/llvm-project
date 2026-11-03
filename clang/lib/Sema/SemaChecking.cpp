@@ -42,6 +42,7 @@
 #include "clang/AST/UnresolvedSet.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/BuiltinTraits.h"
+#include "clang/Basic/Cuda.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Basic/IdentifierTable.h"
@@ -65,6 +66,7 @@
 #include "clang/Sema/SemaAMDGPU.h"
 #include "clang/Sema/SemaARM.h"
 #include "clang/Sema/SemaBPF.h"
+#include "clang/Sema/SemaCUDA.h"
 #include "clang/Sema/SemaDirectX.h"
 #include "clang/Sema/SemaHLSL.h"
 #include "clang/Sema/SemaHexagon.h"
@@ -3306,9 +3308,21 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
     }
     break;
   case Builtin::BI__builtin_is_debugging_enabled:
-    if (!Context.getTargetInfo().supportsIsDebuggingEnabled())
+    if (!Context.getTargetInfo().supportsIsDebuggingEnabled()) {
+      if (getLangOpts().CUDA && !getCurFunctionDecl(/*AllowLambda=*/true)) {
+        const auto &Init = CUDA().CurCUDATargetCtx;
+        const auto Side = getLangOpts().CUDAIsDevice
+                              ? CUDAFunctionTarget::Device
+                              : CUDAFunctionTarget::Host;
+        if (Init.Kind == SemaCUDA::CTCK_InitGlobalVar && Init.Target == Side) {
+          Diag(TheCall->getBeginLoc(), diag::err_builtin_target_unsupported)
+              << TheCall->getSourceRange();
+          return ExprError();
+        }
+      }
       targetDiag(TheCall->getBeginLoc(), diag::err_builtin_target_unsupported)
           << SourceRange(TheCall->getBeginLoc(), TheCall->getEndLoc());
+    }
     break;
   case Builtin::BI__builtin___CFStringMakeConstantString:
     // CFStringMakeConstantString is currently not implemented for GOFF (i.e.,

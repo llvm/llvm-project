@@ -3559,6 +3559,11 @@ Check whether the builtin is available for the current compilation target with
 `__has_builtin(__builtin_is_debugging_enabled)`. Calling it on an unsupported
 target is a compile-time error.
 
+On AMDGPU, the builtin is available on subtargets that provide the
+`debugging-enabled-query` feature; see the
+[AMDGPU backend documentation](https://llvm.org/docs/AMDGPUUsage.html) for the
+list of supported processors.
+
 ### `__builtin_cpu_supports`
 
 **Syntax**:
