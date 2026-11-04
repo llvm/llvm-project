@@ -49,6 +49,7 @@ define void @test(ptr %C) {
 ; DEFAULT_SSE42:  Cost of 8 for VF 8: profitable to scalarize store i8 %valB, ptr %out, align 1
 ; DEFAULT_SSE42:  Cost of 16 for VF 16: profitable to scalarize store i8 %valB, ptr %out, align 1
 ;
+<<<<<<< HEAD
 ; VPLAN_AVX1-LABEL: 'test'
 ; VPLAN_AVX1:  LV: Found an estimated cost of 1 for VF 1 For instruction: store i8 %valB, ptr %out, align 1
 ; VPLAN_AVX1:  Cost of 3 for VF 2: REPLICATE store ir<%valB>, ir<%out>
