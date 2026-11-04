@@ -1261,26 +1261,27 @@ void BranchExtensionPlanner::finalize() {
   // Each host starts at its planned address, accounting for intervening data
   // and alignment. Record each section's boundary range for finalization.
   forEachExtenderHostOutputSections([&](ConcatOutputSection *section) {
-    uint64_t va = section->addr;
     auto boundaryStart = boundaryIt;
-    while (boundaryIt != boundaries.end() && boundaryIt->osec == section) {
-      const auto &boundary = *boundaryIt++;
-      for (auto *extension : boundary.getPlannedExtensions()) {
-        Symbol *bodyTarget = extension->inwardChainedExtension
-                                 ? extension->inwardChainedExtension->sym
-                                 : extension->callee.sym;
-        int64_t bodyAddend =
-            extension->inwardChainedExtension ? 0 : extension->callee.addend;
-        extension->extender.populate(extension->isec, bodyTarget, bodyAddend);
-      }
-      va = boundary.getInputEndVA() + boundary.getPlannedSize();
-    }
+    boundaryIt += section->inputs.size();
+    const auto &last = *(boundaryIt - 1);
+    assert(last.osec == section && "boundaries must follow section order");
     section->setBoundaries(ArrayRef(boundaryStart, boundaryIt),
-                           va - section->addr);
+                           last.getInputEndVA() + last.getPlannedSize() -
+                               section->addr);
   });
   assert(boundaryIt == boundaries.end());
 
   parallelForEach(callees, [](const auto &callee) {
+    if (callee->extensions.empty())
+      return;
+    for (const auto &extension : callee->extensions) {
+      Symbol *target = extension->inwardChainedExtension
+                           ? extension->inwardChainedExtension->sym
+                           : extension->callee.sym;
+      int64_t addend =
+          extension->inwardChainedExtension ? 0 : extension->callee.addend;
+      extension->extender.populate(extension->isec, target, addend);
+    }
     for (const auto &callsite : callee->callsites)
       if (callsite.extension) {
         callsite.reloc.referent =
