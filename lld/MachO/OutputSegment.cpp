@@ -1016,13 +1016,24 @@ void BranchExtensionPlanner::computeCalleesToPlan() {
         callee->farUpperBegin != callee->callsites.size())
       calleesToPlan.push_back(callee.get());
   // Sorting the few callees planned in each proposal is cheaper than sorting
-  // every callee once.
-  parallelSort(calleesToPlan, [](const Callee *a, const Callee *b) {
-    const CallSite &x = a->callsites.front();
-    const CallSite &y = b->callsites.front();
-    return std::make_tuple(x.isecIndex, &x.reloc) <
-           std::make_tuple(y.isecIndex, &y.reloc);
+  // every callee once. Their keys are copied out first: a comparison would
+  // otherwise load the callee and then its first callsite, both likely cache
+  // misses.
+  struct SortKey {
+    uint32_t isecIndex;
+    const Relocation *reloc;
+    Callee *callee;
+  };
+  SmallVector<SortKey, 0> keys(calleesToPlan.size());
+  parallelFor(0, keys.size(), [&](size_t i) {
+    const CallSite &first = calleesToPlan[i]->callsites.front();
+    keys[i] = {first.isecIndex, &first.reloc, calleesToPlan[i]};
   });
+  parallelSort(keys, [](const SortKey &a, const SortKey &b) {
+    return std::tie(a.isecIndex, a.reloc) < std::tie(b.isecIndex, b.reloc);
+  });
+  llvm::transform(keys, calleesToPlan.begin(),
+                  [](const SortKey &key) { return key.callee; });
 }
 
 // Find a boundary between the callsite and chain tip where a new extender
