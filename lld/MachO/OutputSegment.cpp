@@ -25,7 +25,6 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -633,9 +632,7 @@ private:
   }
 
   CalleeLocation locateCallee(const Relocation &reloc) const;
-  void
-  evaluateLayout(function_ref<void(const InputSectionBoundary &, uint64_t &)>
-                     preserveSpaceForBoundary);
+  template <typename Fn> void evaluateLayout(Fn preserveSpaceForBoundary);
   void computeCallsitesToVisit();
 
   InputSectionBoundary *
@@ -857,9 +854,8 @@ BranchExtensionPlanner::locateCallee(const Relocation &reloc) const {
 // Recompute section and input addresses.
 // Addresses based on reserved space feed proposal building; addresses based
 // on planned extensions feed validation.
-void BranchExtensionPlanner::evaluateLayout(
-    function_ref<void(const InputSectionBoundary &, uint64_t &)>
-        preserveSpaceForBoundary) {
+template <typename Fn>
+void BranchExtensionPlanner::evaluateLayout(Fn preserveSpaceForBoundary) {
   uint64_t va = segment.addr;
   auto boundaryIt = boundaries.begin();
   for (auto *osec : segment.getSections()) {
