@@ -450,6 +450,32 @@ class TestCase(TestBase):
         self.assertNotEqual(command_stats, None)
         self.assertEqual(command_stats["target list"], 2)
 
+    def test_timers(self):
+        """
+        Test dumping timer information.
+        """
+        self.build()
+        self.createTestTarget(file_path=self.getBuildArtifact("a.out"))
+        self.dbg.ResetStatistics()
+        interp = self.dbg.GetCommandInterpreter()
+        result = lldb.SBCommandReturnObject()
+        interp.HandleCommand("target list", result)
+        interp.HandleCommand("target list", result)
+
+        debug_stats = self.get_stats()
+        self.assertIn("timers", debug_stats)
+        timer = debug_stats["timers"]["CommandInterpreter"]["HandleCommand"]
+        self.assertEqual(timer["count"], 2)
+        self.assertGreater(timer["averageTime"], 0)
+        self.assertAlmostEqual(timer["totalTime"], timer["averageTime"] * 2)
+
+        # Resetting the statistics also resets the timers.
+        self.dbg.ResetStatistics()
+        debug_stats = self.get_stats()
+        self.assertNotIn(
+            "HandleCommand", debug_stats["timers"].get("CommandInterpreter", {})
+        )
+
     def test_breakpoints(self):
         """Test "statistics dump"
 
@@ -1027,6 +1053,7 @@ class TestCase(TestBase):
                 "api_options": {},
                 "expect": {
                     "commands": True,
+                    "timers": True,
                     "targets": True,
                     "targets.moduleIdentifiers": True,
                     "targets.breakpoints": True,
@@ -1044,6 +1071,7 @@ class TestCase(TestBase):
                 },
                 "expect": {
                     "commands": False,
+                    "timers": False,
                     "targets": True,
                     "targets.moduleIdentifiers": False,
                     "targets.breakpoints": False,
@@ -1062,6 +1090,7 @@ class TestCase(TestBase):
                 },
                 "expect": {
                     "commands": False,
+                    "timers": False,
                     "targets": True,
                     "targets.moduleIdentifiers": False,
                     "targets.breakpoints": False,
@@ -1080,6 +1109,7 @@ class TestCase(TestBase):
                 },
                 "expect": {
                     "commands": False,
+                    "timers": False,
                     "targets": False,
                     "modules": False,
                     "transcript": False,
@@ -1093,6 +1123,7 @@ class TestCase(TestBase):
                 },
                 "expect": {
                     "commands": False,
+                    "timers": False,
                     "targets": True,
                     "targets.moduleIdentifiers": False,
                     "targets.breakpoints": False,
@@ -1111,6 +1142,7 @@ class TestCase(TestBase):
                 },
                 "expect": {
                     "commands": True,
+                    "timers": True,
                     "targets": True,
                     "targets.moduleIdentifiers": False,
                     "targets.breakpoints": True,
@@ -1129,6 +1161,7 @@ class TestCase(TestBase):
                 },
                 "expect": {
                     "commands": True,
+                    "timers": True,
                     "targets": True,
                     "targets.moduleIdentifiers": False,
                     "targets.breakpoints": True,
@@ -1146,6 +1179,7 @@ class TestCase(TestBase):
                 },
                 "expect": {
                     "commands": True,
+                    "timers": True,
                     "targets": True,
                     "targets.moduleIdentifiers": False,
                     "targets.breakpoints": True,
@@ -1163,6 +1197,7 @@ class TestCase(TestBase):
                 },
                 "expect": {
                     "commands": True,
+                    "timers": True,
                     "targets": True,
                     "targets.moduleIdentifiers": True,
                     "targets.breakpoints": True,

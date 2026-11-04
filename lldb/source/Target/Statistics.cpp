@@ -19,6 +19,7 @@
 #include "lldb/Target/UnixSignals.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/StructuredData.h"
+#include "lldb/Utility/Timer.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -301,6 +302,8 @@ void DebuggerStats::ResetStatistics(Debugger &debugger, Target *target) {
   else {
     for (const auto &target : debugger.GetTargetList().Targets())
       target->ResetStatistics();
+    // Timers are global and not tied to a specific target.
+    Timer::ResetCategoryTimes();
   }
 }
 
@@ -498,6 +501,7 @@ llvm::json::Value DebuggerStats::ReportStatistics(
   if (!summary_only) {
     json::Value cmd_stats = debugger.GetCommandInterpreter().GetStatistics();
     global_stats.try_emplace("commands", std::move(cmd_stats));
+    global_stats.try_emplace("timers", Timer::GetCategoryStatistics());
   }
 
   if (include_modules) {

@@ -174,3 +174,66 @@ TEST(TimerTest, ScopedTimers) {
   EXPECT_EQ(1, f->count);
   EXPECT_EQ(1, v->count);
 }
+
+TEST(TimerTest, CategoryStatistics) {
+  Timer::ResetCategoryTimes();
+  Timer::Category &leaf = Timer::Category::Get("TimerTest.Stats.Leaf");
+  Timer::Category &other = Timer::Category::Get("TimerTest.Stats.Other");
+  Timer::Category &nested = Timer::Category::Get("TimerTest.Stats.Leaf.Nested");
+  {
+    Timer t(leaf);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  {
+    Timer t(leaf);
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    Timer t2(nested);
+  }
+  {
+    Timer t(other);
+  }
+  Timer::Category::Get("TimerTest.Stats.Unused");
+
+  llvm::json::Value value = Timer::GetCategoryStatistics();
+  llvm::json::Object *stats = value.getAsObject();
+  ASSERT_TRUE(stats);
+  llvm::json::Object *test_stats = stats->getObject("TimerTest");
+  ASSERT_TRUE(test_stats);
+  test_stats = test_stats->getObject("Stats");
+  ASSERT_TRUE(test_stats);
+
+  llvm::json::Object *leaf_stats = test_stats->getObject("Leaf");
+  ASSERT_TRUE(leaf_stats);
+  EXPECT_EQ(2, leaf_stats->getInteger("count"));
+  std::optional<double> total = leaf_stats->getNumber("totalTime");
+  std::optional<double> average = leaf_stats->getNumber("averageTime");
+  ASSERT_TRUE(total && average);
+  // sleep_for only guarantees a minimum duration and the timers can take
+  // arbitrarily longer on a loaded machine, so only check the lower bound.
+  EXPECT_LE(0.04, *total);
+  EXPECT_DOUBLE_EQ(*total / 2, *average);
+
+  // Nested categories are stored next to the statistics of the outer one.
+  llvm::json::Object *nested_stats = leaf_stats->getObject("Nested");
+  ASSERT_TRUE(nested_stats);
+  EXPECT_EQ(1, nested_stats->getInteger("count"));
+
+  llvm::json::Object *other_stats = test_stats->getObject("Other");
+  ASSERT_TRUE(other_stats);
+  EXPECT_EQ(1, other_stats->getInteger("count"));
+
+  // Categories that were never used are not reported.
+  EXPECT_FALSE(test_stats->getObject("Unused"));
+
+  // Categories are not reported after a reset until they are used again.
+  Timer::ResetCategoryTimes();
+  {
+    Timer t(other);
+  }
+  value = Timer::GetCategoryStatistics();
+  test_stats = value.getAsObject()->getObject("TimerTest")->getObject("Stats");
+  EXPECT_FALSE(test_stats->getObject("Leaf"));
+  other_stats = test_stats->getObject("Other");
+  ASSERT_TRUE(other_stats);
+  EXPECT_EQ(1, other_stats->getInteger("count"));
+}
