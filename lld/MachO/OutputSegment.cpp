@@ -45,6 +45,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -1513,9 +1514,11 @@ void OutputSegment::finalize(const OutputSectionAttributesMap *osecAttrs) {
 
   const bool planExtenders =
       supportsBranchExtension && osecAttrs && needsBranchExtension(*osecAttrs);
-  std::optional<BranchExtensionPlanner> planner;
-  if (planExtenders)
-    planner.emplace(*this, *osecAttrs).run();
+  std::unique_ptr<BranchExtensionPlanner> planner;
+  if (planExtenders) {
+    planner = std::make_unique<BranchExtensionPlanner>(*this, *osecAttrs);
+    planner->run();
+  }
 
   if (osecAttrs) {
     // Finalize the branch-source sections deferred by Writer.
@@ -1545,4 +1548,7 @@ void OutputSegment::finalize(const OutputSectionAttributesMap *osecAttrs) {
   }
   vmSize = sectionAddr - addr;
   fileSize = sectionFileOff - fileOff;
+
+  if (planner && parallel::strategy.ThreadsRequested != 1)
+    std::thread([planner = std::move(planner)] {}).detach();
 }
