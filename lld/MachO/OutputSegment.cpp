@@ -1365,15 +1365,36 @@ void ConcatOutputSection::finalizeContents() {
          "concat section has already been finalized");
   if (plannedSize) {
     assert(boundaries.size() == inputs.size());
-    for (const InputSectionBoundary &boundary : boundaries) {
-      finalizeOne(boundary.isec);
+    parallelForEach(boundaries, [this](const InputSectionBoundary &boundary) {
+      boundary.isec->outSecOff =
+          boundary.getInputEndVA() - boundary.isecSize - addr;
+      boundary.isec->isFinal = true;
       for (const auto *extension : boundary.getPlannedExtensions()) {
-        finalizeOne(extension->isec);
-        extenders.push_back(extension->isec);
+        extension->isec->outSecOff = extension->va - addr;
+        extension->isec->isFinal = true;
       }
+    });
+    for (const InputSectionBoundary &boundary : boundaries)
+      for (const auto *extension : boundary.getPlannedExtensions())
+        extenders.push_back(extension->isec);
+    size = *plannedSize;
+    fileSize = isZeroFill(flags) ? 0 : *plannedSize;
+#ifndef NDEBUG
+    uint64_t expected = 0;
+    auto check = [&](const ConcatInputSection *isec) {
+      expected = alignToPowerOf2(expected, isec->align);
+      assert(isec->outSecOff == expected &&
+             "finalized input differs from extender plan");
+      expected += isec->getSize();
+    };
+    for (const InputSectionBoundary &boundary : boundaries) {
+      check(boundary.isec);
+      for (const auto *extension : boundary.getPlannedExtensions())
+        check(extension->isec);
     }
-    assert(size == *plannedSize &&
+    assert(expected == size &&
            "finalized section size differs from extender plan");
+#endif
     boundaries = {};
   } else {
     for (auto *isec : inputs)
