@@ -561,6 +561,12 @@ struct BranchExtension {
 
   size_t size() const { return extender.getSize(); }
   uint32_t align() const { return extender.getAlign(); }
+  uint64_t lowestCallVAInRange() const {
+    return va - std::min(va, target->forwardBranchRange);
+  }
+  uint64_t highestCallVAInRange() const {
+    return SaturatingAdd(va, target->backwardBranchRange);
+  }
 
   // The ultimate destination is needed to materialize the extension body.
   Callee &callee;
@@ -1011,35 +1017,94 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
   // Without a target VA we cannot plan a chain. Pessimistically choose the
   // enabled extender with the greatest reach and use one hop. Place it toward
   // the remaining callsites to maximize sharing. Final relocations check reach.
-  ArrayRef<const BranchExtender *> candidates = target->branchExtenders;
+  ArrayRef<const BranchExtender *> extenders = target->branchExtenders;
   if (!calleeVA) {
-    while (!candidates.empty() && candidates.back()->maxHops == 0)
-      candidates = candidates.drop_back();
-    if (!candidates.empty())
-      candidates = candidates.take_back(1);
+    while (!extenders.empty() && extenders.back()->maxHops == 0)
+      extenders = extenders.drop_back();
+    if (!extenders.empty())
+      extenders = extenders.take_back(1);
   }
-  for (auto &callsite : callsites) {
+  const bool ascending = preference == BoundaryPreference::highest;
+  iterator_range remainingCallsites(callsites);
+  while (!remainingCallsites.empty()) {
+    auto &callsite = *remainingCallsites.begin();
+    remainingCallsites = drop_begin(remainingCallsites);
     uint64_t callVA = getCallVA(callsite);
     if (calleeVA && inBranchRange(callVA, *calleeVA) &&
         !requiredExtenderRelocs.contains(&callsite.reloc))
       continue;
 
-    for (const BranchExtender *extender : candidates) {
+    // A large callee's callsites mostly repeat one decision, so the decision
+    // made below is shared with the next callsites up to limit.
+    uint64_t limit = ascending ? std::numeric_limits<uint64_t>::max() : 0;
+    auto shareDecisionUntil = [&](uint64_t lastCallVA) {
+      limit =
+          ascending ? std::min(limit, lastCallVA) : std::max(limit, lastCallVA);
+    };
+    auto shareDecisionUntilReachable = [&](const BranchExtension &extension) {
+      if (ascending && extension.lowestCallVAInRange() > callVA)
+        shareDecisionUntil(extension.lowestCallVAInRange() - 1);
+      else if (!ascending && extension.highestCallVAInRange() < callVA)
+        shareDecisionUntil(extension.highestCallVAInRange() + 1);
+    };
+    for (const BranchExtender *extender : extenders) {
       if (extender->maxHops == 0)
         continue;
-      for (const auto &extension : callee.extensions)
-        if (&extension->extender == extender &&
-            inBranchRange(callVA, extension->va)) {
+      for (const auto &extension : callee.extensions) {
+        if (&extension->extender != extender)
+          continue;
+        if (inBranchRange(callVA, extension->va)) {
           callsite.extension = extension.get();
           break;
         }
+        // This callsite cannot reuse the extension, which is out of range, but
+        // a later callsite in range would, and so would decide differently.
+        // limit is adjusted to share the decision only before that callsite.
+        shareDecisionUntilReachable(*extension);
+      }
       if (!callsite.extension)
         callsite.extension = planRoute(callee, callVA, preference, *extender);
       if (callsite.extension)
         break;
+      // planRoute() gave this callsite no route with this extender, but may
+      // give one to a later callsite nearer the callee. It rejects outright
+      // only at minDistance from the callee or more, so limit is adjusted to
+      // share the decision only with callsites that far away.
+      if (calleeVA) {
+        uint64_t minDistance = SaturatingMultiply(
+            uint64_t{extender->maxHops} + 1, extender->maxReach);
+        if (ascending)
+          shareDecisionUntil(*calleeVA - std::min(*calleeVA, minDistance));
+        else
+          shareDecisionUntil(SaturatingAdd(*calleeVA, minDistance));
+      }
     }
     if (!callsite.extension)
       fatal("cannot place branch extension for " + toString(*callee.sym));
+    // Sharing needs every callsite passed in to be out of direct range, which
+    // holds unless a relocation is registered to require an extension.
+    if (!requiredExtenderRelocs.empty() || remainingCallsites.empty())
+      continue;
+
+    auto *const chosenExtension = callsite.extension;
+    // The decision is shared only with callsites in range of chosenExtension.
+    shareDecisionUntil(ascending ? chosenExtension->highestCallVAInRange()
+                                 : chosenExtension->lowestCallVAInRange());
+    // The hops of chosenExtension's route nearer the callee come before it in
+    // Callee::extensions. A later callsite in range of one would reuse it, so
+    // limit is adjusted to share the decision only before that callsite.
+    for (const auto *hop = chosenExtension->inwardChainedExtension; hop;
+         hop = hop->inwardChainedExtension)
+      shareDecisionUntilReachable(*hop);
+
+    auto sharingEnd =
+        llvm::partition_point(remainingCallsites, [&](const CallSite &next) {
+          return ascending ? getCallVA(next) <= limit
+                           : getCallVA(next) >= limit;
+        });
+    for (auto &next : make_range(remainingCallsites.begin(), sharingEnd))
+      next.extension = chosenExtension;
+    remainingCallsites = make_range(sharingEnd, remainingCallsites.end());
   }
 }
 
