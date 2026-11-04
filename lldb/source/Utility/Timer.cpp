@@ -6,14 +6,19 @@
 //
 //===----------------------------------------------------------------------===//
 #include "lldb/Utility/Timer.h"
+#include "lldb/Utility/Locked.h"
 #include "lldb/Utility/Stream.h"
 #include "lldb/Utility/StreamString.h"
+#include "llvm/ADT/Hashing.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/Signposts.h"
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -28,7 +33,17 @@ using namespace lldb_private;
 
 namespace {
 typedef std::vector<Timer *> TimerStack;
-static std::atomic<Timer::Category *> g_categories;
+
+struct CategoryPathHash {
+  size_t operator()(const std::vector<std::string> &path) const {
+    return llvm::hash_combine_range(path);
+  }
+};
+
+/// Owns all categories, keyed by their components.
+using CategoryMap =
+    std::unordered_map<std::vector<std::string>,
+                       std::unique_ptr<Timer::Category>, CategoryPathHash>;
 } // end of anonymous namespace
 
 /// Allows llvm::Timer to emit signposts when supported.
@@ -41,19 +56,32 @@ static std::mutex &GetFileMutex() {
   return *g_file_mutex_ptr;
 }
 
+static Guarded<CategoryMap, std::mutex> &GetCategoryRegistry() {
+  // Leaked as that timers can still be used during static destruction.
+  static auto *g_registry = new Guarded<CategoryMap, std::mutex>();
+  return *g_registry;
+}
+
 static TimerStack &GetTimerStackForCurrentThread() {
   static thread_local TimerStack g_stack;
   return g_stack;
 }
 
-Timer::Category::Category(const char *cat) : m_name(cat) {
-  m_nanos.store(0, std::memory_order_release);
-  m_nanos_total.store(0, std::memory_order_release);
-  m_count.store(0, std::memory_order_release);
-  Category *expected = g_categories;
-  do {
-    m_next = expected;
-  } while (!g_categories.compare_exchange_weak(expected, this));
+Timer::Category::Category(std::vector<std::string> path)
+    : m_path(std::move(path)), m_name(llvm::join(m_path, ".")) {}
+
+Timer::Category &Timer::Category::Get(llvm::StringRef name) {
+  std::vector<std::string> path;
+  for (llvm::StringRef component : llvm::split(name, '.')) {
+    assert(!component.empty() && "timer category name has empty component");
+    path.push_back(component.str());
+  }
+
+  auto categories = GetCategoryRegistry().Lock();
+  std::unique_ptr<Category> &category = (*categories)[path];
+  if (!category)
+    category.reset(new Category(std::move(path)));
+  return *category;
 }
 
 void Timer::SetQuiet(bool value) { g_quiet = value; }
@@ -76,12 +104,18 @@ void Timer::Start(llvm::function_ref<std::string()> start_message_func) {
   }
 }
 
+Timer::Timer(Timer::Category &category)
+    : m_category(category), m_total_start(std::chrono::steady_clock::now()) {
+  Start([&]() -> std::string { return category.GetName().str(); });
+}
+
 Timer::Timer(Timer::Category &category, const char *format, ...)
     : m_category(category), m_total_start(std::chrono::steady_clock::now()) {
   va_list args;
   va_start(args, format);
   Start([&]() -> std::string {
     StreamString sstr;
+    sstr << category.GetName() << ' ';
     sstr.PrintfVarArg(format, args);
 
     return sstr.GetString().str();
@@ -91,7 +125,9 @@ Timer::Timer(Timer::Category &category, const char *format, ...)
 
 Timer::Timer(Timer::Category &category, const llvm::formatv_object_base &obj)
     : m_category(category), m_total_start(std::chrono::steady_clock::now()) {
-  Start([&]() -> std::string { return obj.str(); });
+  Start([&]() -> std::string {
+    return (category.GetName() + " " + obj.str()).str();
+  });
 }
 
 Timer::~Timer() {
@@ -130,7 +166,7 @@ void Timer::SetDisplayDepth(uint32_t depth) { g_display_depth = depth; }
  */
 namespace {
 struct Stats {
-  const char *name;
+  llvm::StringRef name;
   uint64_t nanos;
   uint64_t nanos_total;
   uint64_t count;
@@ -143,7 +179,9 @@ static bool CategoryMapIteratorSortCriterion(const Stats &lhs,
 }
 
 void Timer::ResetCategoryTimes() {
-  for (Category *i = g_categories; i; i = i->m_next) {
+  auto categories = GetCategoryRegistry().Lock();
+  for (auto &entry : *categories) {
+    Category *i = entry.second.get();
     i->m_nanos.store(0, std::memory_order_release);
     i->m_nanos_total.store(0, std::memory_order_release);
     i->m_count.store(0, std::memory_order_release);
@@ -152,7 +190,9 @@ void Timer::ResetCategoryTimes() {
 
 void Timer::DumpCategoryTimes(Stream &s) {
   std::vector<Stats> sorted;
-  for (Category *i = g_categories; i; i = i->m_next) {
+  auto categories = GetCategoryRegistry().Lock();
+  for (auto &entry : *categories) {
+    Category *i = entry.second.get();
     uint64_t nanos = i->m_nanos.load(std::memory_order_acquire);
     if (nanos) {
       uint64_t nanos_total = i->m_nanos_total.load(std::memory_order_acquire);
@@ -172,5 +212,5 @@ void Timer::DumpCategoryTimes(Stream &s) {
              ") for %s\n",
              stats.nanos / 1000000000., stats.nanos_total / 1000000000.,
              (stats.nanos_total - stats.nanos) / 1000000000., stats.count,
-             stats.name);
+             stats.name.str().c_str());
 }

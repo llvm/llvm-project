@@ -21,9 +21,7 @@ class StdFunctionTestCase(TestBase):
             "frame variable " + variable, substrs=[variable + " =  " + result_to_match]
         )
         if not skip_find_function:
-            self.expect(
-                "log timers dump", substrs=["lldb_private::CompileUnit::FindFunction"]
-            )
+            self.expect("log timers dump", substrs=["CompileUnit.FindFunction"])
 
         self.runCmd("log timers reset")
         self.expect(
@@ -32,7 +30,7 @@ class StdFunctionTestCase(TestBase):
         self.expect(
             "log timers dump",
             matching=False,
-            substrs=["lldb_private::CompileUnit::FindFunction"],
+            substrs=["CompileUnit.FindFunction"],
         )
 
     def do_test(self):
