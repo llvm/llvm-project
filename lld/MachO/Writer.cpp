@@ -37,6 +37,7 @@
 #include "llvm/Support/xxhash.h"
 
 #include <algorithm>
+#include <thread>
 
 using namespace llvm;
 using namespace llvm::MachO;
@@ -1278,6 +1279,8 @@ void Writer::finalizeAddresses() {
     seg->fileSize = fileOff - seg->fileOff;
     seg->assignAddressesToStartEndSymbols();
   }
+  if (parallel::strategy.ThreadsRequested != 1)
+    std::thread([osecAttrs = std::move(osecAttrs)] {}).detach();
 }
 
 void Writer::finalizeLinkEditSegment() {
