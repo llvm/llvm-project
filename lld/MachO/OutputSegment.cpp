@@ -374,6 +374,9 @@ private:
   // scattered memory accesses during planning.
   SmallVector<uint64_t, 0> isecVAs;
   SmallVector<size_t, 0> coarseBoundaryIndices;
+  // Each coarse boundary's input end address under the current layout, kept
+  // together so that searching them does not touch the boundaries.
+  SmallVector<uint64_t, 0> coarseInputEndVAs;
   // Each plan is registered once on first allocation. Inactive boundaries
   // need no per-pass reset or reservation-growth work.
   SmallVector<std::unique_ptr<BoundaryPlan>, 0> activePlans;
@@ -482,17 +485,14 @@ BoundaryTable::findExtenderPlacementInRange(uint64_t lowVA, uint64_t highVA,
     return lowVA <= va && va <= highVA;
   };
 
-  auto coarseBegin = llvm::lower_bound(
-      coarseBoundaryIndices, lowVA, [&](size_t index, uint64_t va) {
-        return boundaries[index].getInputEndVA() < va;
-      });
-  auto coarseEnd = llvm::upper_bound(
-      coarseBoundaryIndices, highVA, [&](uint64_t va, size_t index) {
-        return va < boundaries[index].getInputEndVA();
-      });
-  auto coarseRange =
-      llvm::map_range(llvm::make_range(coarseBegin, coarseEnd),
-                      [&](size_t index) { return &boundaries[index]; });
+  size_t coarseBegin =
+      llvm::lower_bound(coarseInputEndVAs, lowVA) - coarseInputEndVAs.begin();
+  size_t coarseEnd =
+      llvm::upper_bound(coarseInputEndVAs, highVA) - coarseInputEndVAs.begin();
+  auto coarseRange = llvm::map_range(
+      llvm::make_range(coarseBoundaryIndices.begin() + coarseBegin,
+                       coarseBoundaryIndices.begin() + coarseEnd),
+      [&](size_t index) { return &boundaries[index]; });
   if (auto *boundary = findInDirection(coarseRange, preference, isUsable))
     return boundary;
 
@@ -954,6 +954,9 @@ void BranchExtensionPlanner::evaluateLayout(Fn preserveSpaceForBoundary) {
     }
   }
   assert(boundaryIt == boundaries.end());
+  boundaries.coarseInputEndVAs.clear();
+  for (size_t index : boundaries.coarseBoundaryIndices)
+    boundaries.coarseInputEndVAs.push_back(boundaries[index].getInputEndVA());
 }
 
 void BranchExtensionPlanner::computeCallsitesToVisit() {
