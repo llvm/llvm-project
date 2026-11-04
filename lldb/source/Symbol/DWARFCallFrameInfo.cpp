@@ -480,7 +480,8 @@ void DWARFCallFrameInfo::GetFDEIndex() {
   if (m_fde_index_initialized) // if two threads hit the locker
     return;
 
-  LLDB_SCOPED_TIMERF("%s", m_objfile.GetFileSpec().GetFilename().str().c_str());
+  LLDB_SCOPED_TIMERV("DWARFCallFrameInfo.GetFDEIndex", "{0}",
+                     m_objfile.GetFileSpec().GetFilename());
 
   bool clear_address_zeroth_bit = false;
   if (ArchSpec arch = m_objfile.GetArchitecture()) {

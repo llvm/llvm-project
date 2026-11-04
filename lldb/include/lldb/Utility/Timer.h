@@ -10,10 +10,14 @@
 #define LLDB_UTILITY_TIMER_H
 
 #include "lldb/lldb-defines.h"
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Chrono.h"
 #include "llvm/Support/FormatVariadic.h"
 #include <atomic>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace lldb_private {
 class Stream;
@@ -23,24 +27,45 @@ class Stream;
 
 class Timer {
 public:
+  /// A named category that accumulates the times of all timers using it.
+  ///
+  /// The name of a category is a dot-separated list of components (e.g.,
+  /// "ObjectFile.FindPlugin"). The naming convention is "Class.Method" if the
+  /// timer is defined in "Class::Method".
+  ///
+  /// There can only be one Category object for a name, and these singletons are
+  /// handed out by Category::Get.
   class Category {
   public:
-    explicit Category(const char *category_name);
-    llvm::StringRef GetName() { return m_name; }
+    /// Returns the category with the given dot-separated name, creating it if
+    /// necessary.
+    static Category &Get(llvm::StringRef name);
+
+    /// Returns the full name with all components separated by dots.
+    llvm::StringRef GetName() const { return m_name; }
+
+    /// Returns the components of the name.
+    llvm::ArrayRef<std::string> GetPath() const { return m_path; }
 
   private:
     friend class Timer;
-    const char *m_name;
-    std::atomic<uint64_t> m_nanos;
-    std::atomic<uint64_t> m_nanos_total;
-    std::atomic<uint64_t> m_count;
-    std::atomic<Category *> m_next;
+    explicit Category(std::vector<std::string> path);
+
+    const std::vector<std::string> m_path;
+    const std::string m_name;
+    std::atomic<uint64_t> m_nanos{0};
+    std::atomic<uint64_t> m_nanos_total{0};
+    std::atomic<uint64_t> m_count{0};
 
     Category(const Category &) = delete;
     const Category &operator=(const Category &) = delete;
   };
 
-  /// Default constructor.
+  /// Creates a timer that prints the category name when it is displayed.
+  explicit Timer(Category &category);
+
+  /// Creates a timer that prints the category name followed by the given
+  /// message when it is displayed.
   Timer(Category &category, const char *format, ...)
 #if !defined(_MSC_VER)
   // MSVC appears to have trouble recognizing the this argument in the constructor.
@@ -83,16 +108,26 @@ private:
 
 } // namespace lldb_private
 
-// Use a format string because LLVM_PRETTY_FUNCTION might not be a string
-// literal.
-#define LLDB_SCOPED_TIMER()                                                    \
-  static ::lldb_private::Timer::Category _cat(LLVM_PRETTY_FUNCTION);           \
-  ::lldb_private::Timer _scoped_timer(_cat, "%s", LLVM_PRETTY_FUNCTION)
-#define LLDB_SCOPED_TIMERF(...)                                                \
-  static ::lldb_private::Timer::Category _cat(LLVM_PRETTY_FUNCTION);           \
+// Note: The following macros use a string literal before 'name' to enforce at
+// compile time that only fixed strings are passed into the macros.
+
+/// Times the current scope in the category with the given dot-separated name
+/// (e.g., LLDB_SCOPED_TIMER("ObjectFile.FindPlugin")).
+#define LLDB_SCOPED_TIMER(name)                                                \
+  static ::lldb_private::Timer::Category &_cat =                               \
+      ::lldb_private::Timer::Category::Get("" name);                           \
+  ::lldb_private::Timer _scoped_timer(_cat)
+/// Like LLDB_SCOPED_TIMER but with a printf-style message that is printed
+/// after the category name when the timer is displayed.
+#define LLDB_SCOPED_TIMERF(name, ...)                                          \
+  static ::lldb_private::Timer::Category &_cat =                               \
+      ::lldb_private::Timer::Category::Get("" name);                           \
   ::lldb_private::Timer _scoped_timer(_cat, __VA_ARGS__)
-#define LLDB_SCOPED_TIMERV(...)                                                \
-  static ::lldb_private::Timer::Category _cat(LLVM_PRETTY_FUNCTION);           \
+/// Like LLDB_SCOPED_TIMER but with a llvm::formatv-style message that is
+/// printed after the category name when the timer is displayed.
+#define LLDB_SCOPED_TIMERV(name, ...)                                          \
+  static ::lldb_private::Timer::Category &_cat =                               \
+      ::lldb_private::Timer::Category::Get("" name);                           \
   ::lldb_private::Timer _scoped_timer(_cat, llvm::formatv(__VA_ARGS__))
 
 #endif // LLDB_UTILITY_TIMER_H

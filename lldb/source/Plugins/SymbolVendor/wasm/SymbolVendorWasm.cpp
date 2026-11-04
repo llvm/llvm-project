@@ -67,8 +67,8 @@ SymbolVendorWasm::CreateInstance(const lldb::ModuleSP &module_sp,
           lldb::eSectionTypeDWARFDebugInfo, true))
     return nullptr;
 
-  LLDB_SCOPED_TIMERF("SymbolVendorWasm::CreateInstance (module = %s)",
-                     module_sp->GetFileSpec().GetPath().c_str());
+  LLDB_SCOPED_TIMERV("SymbolVendorWasm.CreateInstance", "module = {0}",
+                     module_sp->GetFileSpec());
 
   ModuleSpec module_spec;
   module_spec.GetFileSpec() = obj_file->GetFileSpec();
