@@ -1350,9 +1350,10 @@ void BranchExtensionPlanner::finalize() {
                extensionsByCallee.begin() + callee->extensionsEnd, byVA);
   });
 
-  // Declare every extension before populating any body so chains may
-  // refer an existing extension via the corresponding isec.
-  for (auto *callee : calleesToPlan) {
+  // Build the extensions' names and symtab presence in parallel.
+  SmallVector<std::string, 0> names(extensionsByCallee.size());
+  SmallVector<char, 0> includeInSymtab(extensionsByCallee.size());
+  parallelForEach(calleesToPlan, [&](auto *callee) {
     Symbol *targetSym = callee->sym;
     int64_t addend = callee->addend;
     bool external = true;
@@ -1374,12 +1375,26 @@ void BranchExtensionPlanner::finalize() {
         nameStorage += Twine(addend).str();
       }
       nameStorage += extension->extender.getSuffix();
-      nameStorage += Twine(sequence++).str();
-      StringRef name = saver().save(StringRef(nameStorage));
-      instantiateExtension(*extension, name,
-                           !isPrivateLabel(targetSym->getName()));
+      nameStorage += Twine(sequence).str();
+      names[callee->extensionsBegin + sequence] = std::string(nameStorage);
+      includeInSymtab[callee->extensionsBegin + sequence] =
+          !isPrivateLabel(targetSym->getName());
+      ++sequence;
+    }
+  });
+
+  // Declare every extension before populating any body so chains may
+  // refer an existing extension via the corresponding isec.
+  for (auto *callee : calleesToPlan) {
+    size_t index = callee->extensionsBegin;
+    for (auto *extension : getExtensions(*callee)) {
+      instantiateExtension(*extension, saver().save(names[index]),
+                           includeInSymtab[index]);
+      ++index;
     }
   }
+  if (parallel::strategy.ThreadsRequested != 1)
+    std::thread([names = std::move(names)] {}).detach();
 
   auto boundaryIt = boundaries.begin();
   // Each host starts at its planned address, accounting for intervening data
