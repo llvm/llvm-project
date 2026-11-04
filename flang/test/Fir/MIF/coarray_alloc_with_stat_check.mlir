@@ -126,67 +126,68 @@ func.func @_QPalloc_event_stat(%arg0: !fir.ref<i32> {fir.bindc_name = "s"}) {
 // CHECK:   fir.store %[[VAL_22]] to %[[VAL_3]] : !fir.ref<!fir.boxproc<{{.*}}>>
 // CHECK:   %[[VAL_23:.*]] = fir.load %[[VAL_12]]#0 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>
 // CHECK:   %[[VAL_24:.*]] = fir.box_elesize %[[VAL_23]] : (!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>) -> i64
-// CHECK:   %[[VAL_25:.*]] = fir.address_of(@{{.*}}) : !fir.ref<!fir.char<1,{{[0-9]+}}>>
-// CHECK:   %[[VAL_26:.*]] = fir.convert %[[VAL_23]] : (!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>) -> !fir.box<none>
-// CHECK:   %[[VAL_27:.*]] = fir.convert %[[VAL_25]] : (!fir.ref<!fir.char<1,{{[0-9]+}}>>) -> !fir.ref<i8>
-// CHECK:   %[[VAL_28:.*]] = fir.call @_FortranASize(%[[VAL_26]], %[[VAL_27]], %[[CST1:.*]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> i64
-// CHECK:   %[[VAL_29:.*]] = arith.muli %[[VAL_24]], %[[VAL_28]] : i64
-// CHECK:   fir.store %[[VAL_29]] to %[[VAL_0]] : !fir.ref<i64>
-// CHECK:   %[[C0_I32_1:.*]] = arith.constant 0 : i32
-// CHECK:   fir.store %[[C0_I32_1]] to %[[VAL_6]] : !fir.ref<i32>
-// CHECK:   %[[VAL_30:.*]] = fir.absent !fir.box<!fir.char<1,?>>
-// CHECK:   %[[VAL_31:.*]] = fir.convert %[[VAL_19]] : (!fir.box<!fir.array<1xi64>>) -> !fir.box<!fir.array<?xi64>>
-// CHECK:   %[[VAL_32:.*]] = fir.convert %[[VAL_20]] : (!fir.box<!fir.array<0xi64>>) -> !fir.box<!fir.array<?xi64>>
-// CHECK:   %[[VAL_33:.*]] = fir.convert %[[VAL_3]] : {{.*}} -> !fir.ref<none>
-// CHECK:   %[[VAL_34:.*]] = fir.convert %[[VAL_2]] : {{.*}} -> !fir.ref<none>
-// CHECK:   %[[VAL_35:.*]] = fir.convert %[[VAL_14]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
-// CHECK:   fir.call @_QMprifPprif_allocate_coarray(%[[VAL_31]], %[[VAL_32]], %[[VAL_0]], %[[VAL_33]], %[[VAL_34]], %[[VAL_1]], %[[VAL_6]], %[[VAL_35]], %[[VAL_30]]) : {{.*}} -> ()
-// CHECK:   %[[C0_I32_2:.*]] = arith.constant 0 : i32
-// CHECK:   %[[VAL_36:.*]] = fir.load %[[VAL_6]] : !fir.ref<i32>
-// CHECK:   %[[VAL_37:.*]] = arith.cmpi eq, %[[VAL_36]], %[[C0_I32_2]] : i32
-// CHECK:   cf.cond_br %[[VAL_37]], ^bb1, ^bb2
+// CHECK:   %[[C1_I64_1:.*]] = arith.constant 1 : i64
+// CHECK:   %[[C0_2:.*]] = arith.constant 0 : index
+// CHECK:   %[[VAL_25:.*]]:3 = fir.box_dims %[[VAL_23]], %[[C0_2]] : (!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>, index) -> (index, index, index)
+// CHECK:   %[[VAL_26:.*]] = fir.convert %[[VAL_25]]#1 : (index) -> i64
+// CHECK:   %[[VAL_27:.*]] = arith.muli %[[C1_I64_1]], %[[VAL_26]] : i64
+// CHECK:   %[[VAL_28:.*]] = arith.muli %[[VAL_24]], %[[VAL_27]] : i64
+// CHECK:   fir.store %[[VAL_28]] to %[[VAL_0]] : !fir.ref<i64>
+// CHECK:   %[[C0_I32_3:.*]] = arith.constant 0 : i32
+// CHECK:   fir.store %[[C0_I32_3]] to %[[VAL_6]] : !fir.ref<i32>
+// CHECK:   %[[VAL_29:.*]] = fir.absent !fir.box<!fir.char<1,?>>
+// CHECK:   %[[VAL_30:.*]] = fir.convert %[[VAL_19]] : (!fir.box<!fir.array<1xi64>>) -> !fir.box<!fir.array<?xi64>>
+// CHECK:   %[[VAL_31:.*]] = fir.convert %[[VAL_20]] : (!fir.box<!fir.array<0xi64>>) -> !fir.box<!fir.array<?xi64>>
+// CHECK:   %[[VAL_32:.*]] = fir.convert %[[VAL_3]] : {{.*}} -> !fir.ref<none>
+// CHECK:   %[[VAL_33:.*]] = fir.convert %[[VAL_2]] : {{.*}} -> !fir.ref<none>
+// CHECK:   %[[VAL_34:.*]] = fir.convert %[[VAL_14]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
+// CHECK:   fir.call @_QMprifPprif_allocate_coarray(%[[VAL_30]], %[[VAL_31]], %[[VAL_0]], %[[VAL_32]], %[[VAL_33]], %[[VAL_1]], %[[VAL_6]], %[[VAL_34]], %[[VAL_29]]) : {{.*}} -> ()
+// CHECK:   %[[C0_I32_4:.*]] = arith.constant 0 : i32
+// CHECK:   %[[VAL_35:.*]] = fir.load %[[VAL_6]] : !fir.ref<i32>
+// CHECK:   %[[VAL_36:.*]] = arith.cmpi eq, %[[VAL_35]], %[[C0_I32_4]] : i32
+// CHECK:   cf.cond_br %[[VAL_36]], ^bb1, ^bb2
 // CHECK: ^bb1:  // pred: ^bb0
-// CHECK:   %[[VAL_38:.*]] = fir.address_of(@_QFalloc_statEa_coarray_handle) : {{.*}}
-// CHECK:   fir.copy %[[VAL_2]] to %[[VAL_38]] : {{.*}}
-// CHECK:   %[[VAL_39:.*]] = fir.field_index __address, !fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>
-// CHECK:   %[[VAL_40:.*]] = fir.coordinate_of %[[VAL_1]], __address : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>>) -> !fir.ref<i64>
-// CHECK:   %[[VAL_41:.*]] = fir.load %[[VAL_40]] : !fir.ref<i64>
-// CHECK:   %[[VAL_42:.*]] = fir.convert %[[VAL_12]]#0 : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>) -> !fir.ref<!fir.box<none>>
-// CHECK:   %[[VAL_43:.*]] = fir.convert %[[VAL_41]] : (i64) -> !fir.llvm_ptr<i8>
-// CHECK:   fir.call @_FortranAAllocatableSetBaseAddr(%[[VAL_42]], %[[VAL_43]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
+// CHECK:   %[[VAL_37:.*]] = fir.address_of(@_QFalloc_statEa_coarray_handle) : {{.*}}
+// CHECK:   fir.copy %[[VAL_2]] to %[[VAL_37]] : {{.*}}
+// CHECK:   %[[VAL_38:.*]] = fir.field_index __address, !fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>
+// CHECK:   %[[VAL_39:.*]] = fir.coordinate_of %[[VAL_1]], __address : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>>) -> !fir.ref<i64>
+// CHECK:   %[[VAL_40:.*]] = fir.load %[[VAL_39]] : !fir.ref<i64>
+// CHECK:   %[[VAL_41:.*]] = fir.convert %[[VAL_12]]#0 : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>) -> !fir.ref<!fir.box<none>>
+// CHECK:   %[[VAL_42:.*]] = fir.convert %[[VAL_40]] : (i64) -> !fir.llvm_ptr<i8>
+// CHECK:   fir.call @_FortranAAllocatableSetBaseAddr(%[[VAL_41]], %[[VAL_42]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
 // CHECK:   cf.br ^bb2
 // CHECK: ^bb2:  // 2 preds: ^bb0, ^bb1
-// CHECK:   %[[VAL_44:.*]] = fir.load %[[VAL_6]] : !fir.ref<i32>
-// CHECK:   fir.store %[[VAL_44]] to %[[VAL_13]]#0 : !fir.ref<i32>
+// CHECK:   %[[VAL_43:.*]] = fir.load %[[VAL_6]] : !fir.ref<i32>
+// CHECK:   fir.store %[[VAL_43]] to %[[VAL_13]]#0 : !fir.ref<i32>
 // CHECK:   %[[C6_I32:.*]] = arith.constant 6 : i32
-// CHECK:   %[[VAL_45:.*]] = fir.address_of(@{{.*}}) : !fir.ref<!fir.char<1,48>>
-// CHECK:   %[[VAL_46:.*]] = fir.convert %[[VAL_45]] : (!fir.ref<!fir.char<1,48>>) -> !fir.ref<i8>
+// CHECK:   %[[VAL_44:.*]] = fir.address_of(@{{.*}}) : !fir.ref<!fir.char<1,48>>
+// CHECK:   %[[VAL_45:.*]] = fir.convert %[[VAL_44]] : (!fir.ref<!fir.char<1,48>>) -> !fir.ref<i8>
 // CHECK:   %[[C5_I32:.*]] = arith.constant 5 : i32
-// CHECK:   %[[VAL_47:.*]] = fir.call @_FortranAioBeginExternalListOutput(%[[C6_I32]], %[[VAL_46]], %[[C5_I32]]) fastmath<contract> : (i32, !fir.ref<i8>, i32) -> !fir.ref<i8>
-// CHECK:   %[[VAL_48:.*]] = fir.load %[[VAL_12]]#0 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>
-// CHECK:   %[[VAL_49:.*]] = fir.box_addr %[[VAL_48]] : (!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>) -> !fir.heap<!fir.array<?xi32>>
-// CHECK:   %[[VAL_50:.*]] = fir.convert %[[VAL_49]] : (!fir.heap<!fir.array<?xi32>>) -> i64
+// CHECK:   %[[VAL_46:.*]] = fir.call @_FortranAioBeginExternalListOutput(%[[C6_I32]], %[[VAL_45]], %[[C5_I32]]) fastmath<contract> : (i32, !fir.ref<i8>, i32) -> !fir.ref<i8>
+// CHECK:   %[[VAL_47:.*]] = fir.load %[[VAL_12]]#0 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>
+// CHECK:   %[[VAL_48:.*]] = fir.box_addr %[[VAL_47]] : (!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>) -> !fir.heap<!fir.array<?xi32>>
+// CHECK:   %[[VAL_49:.*]] = fir.convert %[[VAL_48]] : (!fir.heap<!fir.array<?xi32>>) -> i64
 // CHECK:   %[[C0_I64:.*]] = arith.constant 0 : i64
-// CHECK:   %[[VAL_51:.*]] = arith.cmpi ne, %[[VAL_50]], %[[C0_I64]] : i64
-// CHECK:   %[[VAL_52:.*]] = fir.call @_FortranAioOutputLogical(%[[VAL_47]], %[[VAL_51]]) fastmath<contract> : (!fir.ref<i8>, i1) -> i1
-// CHECK:   %[[VAL_53:.*]] = fir.call @_FortranAioEndIoStatement(%[[VAL_47]]) fastmath<contract> : (!fir.ref<i8>) -> i32
-// CHECK:   %[[VAL_54:.*]] = fir.load %[[VAL_12]]#0 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>
-// CHECK:   %[[VAL_55:.*]] = fir.box_addr %[[VAL_54]] : (!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>) -> !fir.heap<!fir.array<?xi32>>
-// CHECK:   %[[VAL_56:.*]] = fir.convert %[[VAL_55]] : (!fir.heap<!fir.array<?xi32>>) -> i64
-// CHECK:   %[[C0_I64_3:.*]] = arith.constant 0 : i64
-// CHECK:   %[[VAL_57:.*]] = arith.cmpi ne, %[[VAL_56]], %[[C0_I64_3]] : i64
-// CHECK:   fir.if %[[VAL_57]] {
-// CHECK:     %[[VAL_58:.*]] = fir.absent !fir.box<none>
-// CHECK:     %[[VAL_59:.*]] = fir.absent !fir.ref<i32>
-// CHECK:     %[[VAL_60:.*]] = fir.address_of(@_QFalloc_statEa_coarray_handle) : {{.*}}
-// CHECK:     %[[VAL_61:.*]] = fir.absent !fir.box<!fir.char<1,?>>
-// CHECK:     %[[VAL_62:.*]] = fir.convert %[[VAL_60]] : {{.*}} -> !fir.ref<none>
-// CHECK:     %[[VAL_63:.*]] = fir.convert %[[VAL_58]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
-// CHECK:     fir.call @_QMprifPprif_deallocate_coarray(%[[VAL_62]], %[[VAL_59]], %[[VAL_63]], %[[VAL_61]]) : (!fir.ref<none>, !fir.ref<i32>, !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>) -> ()
-// CHECK:     %[[VAL_64:.*]] = fir.absent !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>
-// CHECK:     %[[VAL_65:.*]] = fir.convert %[[VAL_12]]#0 : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>) -> !fir.ref<!fir.box<none>>
-// CHECK:     %[[VAL_66:.*]] = fir.convert %[[VAL_64]] : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>) -> !fir.llvm_ptr<i8>
-// CHECK:     fir.call @_FortranAPointerAssociateScalar(%[[VAL_65]], %[[VAL_66]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
+// CHECK:   %[[VAL_50:.*]] = arith.cmpi ne, %[[VAL_49]], %[[C0_I64]] : i64
+// CHECK:   %[[VAL_51:.*]] = fir.call @_FortranAioOutputLogical(%[[VAL_46]], %[[VAL_50]]) fastmath<contract> : (!fir.ref<i8>, i1) -> i1
+// CHECK:   %[[VAL_52:.*]] = fir.call @_FortranAioEndIoStatement(%[[VAL_46]]) fastmath<contract> : (!fir.ref<i8>) -> i32
+// CHECK:   %[[VAL_53:.*]] = fir.load %[[VAL_12]]#0 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>
+// CHECK:   %[[VAL_54:.*]] = fir.box_addr %[[VAL_53]] : (!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>) -> !fir.heap<!fir.array<?xi32>>
+// CHECK:   %[[VAL_55:.*]] = fir.convert %[[VAL_54]] : (!fir.heap<!fir.array<?xi32>>) -> i64
+// CHECK:   %[[C0_I64_5:.*]] = arith.constant 0 : i64
+// CHECK:   %[[VAL_56:.*]] = arith.cmpi ne, %[[VAL_55]], %[[C0_I64_5]] : i64
+// CHECK:   fir.if %[[VAL_56]] {
+// CHECK:     %[[VAL_57:.*]] = fir.absent !fir.box<none>
+// CHECK:     %[[VAL_58:.*]] = fir.absent !fir.ref<i32>
+// CHECK:     %[[VAL_59:.*]] = fir.address_of(@_QFalloc_statEa_coarray_handle) : {{.*}}
+// CHECK:     %[[VAL_60:.*]] = fir.absent !fir.box<!fir.char<1,?>>
+// CHECK:     %[[VAL_61:.*]] = fir.convert %[[VAL_59]] : {{.*}} -> !fir.ref<none>
+// CHECK:     %[[VAL_62:.*]] = fir.convert %[[VAL_57]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
+// CHECK:     fir.call @_QMprifPprif_deallocate_coarray(%[[VAL_61]], %[[VAL_58]], %[[VAL_62]], %[[VAL_60]]) : (!fir.ref<none>, !fir.ref<i32>, !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>) -> ()
+// CHECK:     %[[VAL_63:.*]] = fir.absent !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>
+// CHECK:     %[[VAL_64:.*]] = fir.convert %[[VAL_12]]#0 : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>) -> !fir.ref<!fir.box<none>>
+// CHECK:     %[[VAL_65:.*]] = fir.convert %[[VAL_63]] : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>, corank:1>>) -> !fir.llvm_ptr<i8>
+// CHECK:     fir.call @_FortranAPointerAssociateScalar(%[[VAL_64]], %[[VAL_65]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
 // CHECK:   }
 // CHECK:   return
 // CHECK: }
@@ -243,9 +244,10 @@ func.func @_QPalloc_event_stat(%arg0: !fir.ref<i32> {fir.bindc_name = "s"}) {
 // CHECK:   %[[VAL_34:.*]] = fir.convert %[[VAL_32]] : (i64) -> !fir.llvm_ptr<i8>
 // CHECK:   fir.call @_FortranAAllocatableSetBaseAddr(%[[VAL_33]], %[[VAL_34]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
 // CHECK:   %[[VAL_35:.*]] = fir.address_of(@{{.*}}) : !fir.ref<!fir.char<1,{{[0-9]+}}>>
+// CHECK:   %[[C76_I32:.*]] = arith.constant 76 : i32
 // CHECK:   %[[VAL_36:.*]] = fir.convert %[[VAL_11]]#0 : {{.*}} -> !fir.box<none>
 // CHECK:   %[[VAL_37:.*]] = fir.convert %[[VAL_35]] : (!fir.ref<!fir.char<1,{{[0-9]+}}>>) -> !fir.ref<i8>
-// CHECK:   fir.call @_FortranAInitialize(%[[VAL_36]], %[[VAL_37]], %[[CST2:.*]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> ()
+// CHECK:   fir.call @_FortranAInitialize(%[[VAL_36]], %[[VAL_37]], %[[C76_I32]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> ()
 // CHECK:   %[[VAL_38:.*]] = fir.absent !fir.box<!fir.char<1,?>>
 // CHECK:   %[[VAL_39:.*]] = fir.convert %[[VAL_13]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
 // CHECK:   fir.call @_QMprifPprif_sync_all(%[[VAL_6]], %[[VAL_39]], %[[VAL_38]]) : (!fir.ref<i32>, !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>) -> ()

@@ -902,64 +902,11 @@ public:
     return owningProc.labelEvaluationMap.lookup(label);
   }
 
-  /// Gen coarray expression from a CoarrayRef.
-  fir::ExtendedValue
-  genCoarrayExpr(const Fortran::lower::SomeExpr &expr,
-                 const Fortran::evaluate::CoarrayRef &coarrayRef,
-                 Fortran::lower::StatementContext &context,
-                 mlir::Location loc) {
-    hlfir::Entity coarray = Fortran::lower::convertExprToHLFIR(
-        loc, *this, expr, localSymbols, context);
-    auto [dest, cleanup] = hlfir::createTempFromMold(loc, *builder, coarray);
-    if (cleanup) {
-      auto destBase = dest.getBase();
-      context.attachCleanup(
-          [&]() { fir::FreeMemOp::create(*builder, loc, destBase); });
-    }
-
-    auto cosubscripts = Fortran::lower::getCosubscripts(*this, loc, coarrayRef);
-
-    // handle STAT from the CoarrayRef
-    mlir::Value stat = mlir::Value{}, errmsg = mlir::Value{};
-    auto statExpr = coarrayRef.stat();
-    if (statExpr.has_value()) {
-      if (auto statRef{Fortran::evaluate::ExtractDataRef(statExpr.value())}) {
-        stat = fir::getBase(
-            getSymbolExtendedValue(statRef->GetLastSymbol(), nullptr));
-      }
-    }
-
-    mif::GetCoarrayOp::create(*builder, loc, coarray, cosubscripts, dest, stat,
-                              errmsg);
-    return dest;
-  }
-
-  fir::ExtendedValue
-  genCoarrayExprValue(const Fortran::lower::SomeExpr &expr,
-                      const Fortran::evaluate::CoarrayRef &coarrayRef,
-                      Fortran::lower::StatementContext &context,
-                      mlir::Location loc) {
-    fir::ExtendedValue exv = genCoarrayExpr(expr, coarrayRef, context, loc);
-    return fir::LoadOp::create(*builder, loc, fir::getBase(exv));
-  }
-
-  fir::ExtendedValue
-  genCoarrayExprBox(const Fortran::lower::SomeExpr &expr,
-                    const Fortran::evaluate::CoarrayRef &coarrayRef,
-                    Fortran::lower::StatementContext &context,
-                    mlir::Location loc) {
-    fir::ExtendedValue exv = genCoarrayExpr(expr, coarrayRef, context, loc);
-    return fir::factory::createBoxValue(*builder, loc, exv);
-  }
-
   fir::ExtendedValue
   genExprAddr(const Fortran::lower::SomeExpr &expr,
               Fortran::lower::StatementContext &context,
               mlir::Location *locPtr = nullptr) override final {
     mlir::Location loc = locPtr ? *locPtr : toLocation();
-    auto coarrayRef = Fortran::evaluate::ExtractCoarrayRef(expr);
-    if (coarrayRef.has_value())
-      return genCoarrayExpr(expr, coarrayRef.value(), context, loc);
     return Fortran::lower::convertExprToAddress(loc, *this, expr, localSymbols,
                                                 context);
   }
@@ -970,19 +917,13 @@ public:
                mlir::Location *locPtr = nullptr) override final {
     mlir::Location loc = locPtr ? *locPtr : toLocation();
     auto coarrayRef = Fortran::evaluate::ExtractCoarrayRef(expr);
-    if (coarrayRef.has_value())
-      return genCoarrayExprValue(expr, coarrayRef.value(), context, loc);
     return Fortran::lower::convertExprToValue(loc, *this, expr, localSymbols,
                                               context);
   }
 
-  fir::ExtendedValue genExprBox(mlir::Location loc,
-                                const Fortran::lower::SomeExpr &expr,
-                                Fortran::lower::StatementContext &stmtCtx,
-                                bool allowCoarray = false) override final {
-    auto coarrayRef = Fortran::evaluate::ExtractCoarrayRef(expr);
-    if (coarrayRef.has_value())
-      return genCoarrayExprBox(expr, coarrayRef.value(), stmtCtx, loc);
+  fir::ExtendedValue
+  genExprBox(mlir::Location loc, const Fortran::lower::SomeExpr &expr,
+             Fortran::lower::StatementContext &stmtCtx) override final {
     return Fortran::lower::convertExprToBox(loc, *this, expr, localSymbols,
                                             stmtCtx);
   }
@@ -5988,26 +5929,28 @@ private:
     Fortran::lower::StatementContext stmtCtx;
     auto rhsCoarrayRef = Fortran::evaluate::ExtractCoarrayRef(assign.rhs);
     auto lhsCoarrayRef = Fortran::evaluate::ExtractCoarrayRef(assign.lhs);
-    int lhsCorank = 0;
-    if (auto lhsRef{Fortran::evaluate::ExtractDataRef(assign.lhs)})
-      lhsCorank = lhsRef->GetLastSymbol().Corank();
 
     // handle STAT from the CoarrayRef
     mlir::Value stat;
-    if (lhsCoarrayRef.has_value() || rhsCoarrayRef.has_value()) {
-      auto statExpr = lhsCoarrayRef.has_value() ? lhsCoarrayRef.value().stat()
-                                                : rhsCoarrayRef.value().stat();
-      if (statExpr.has_value()) {
-        if (auto statRef{Fortran::evaluate::ExtractDataRef(statExpr.value())}) {
-          stat = fir::getBase(
-              getSymbolExtendedValue(statRef->GetLastSymbol(), nullptr));
-        }
+    auto statExpr = lhsCoarrayRef.has_value() ? lhsCoarrayRef.value().stat()
+                                              : rhsCoarrayRef.value().stat();
+    if (statExpr.has_value()) {
+      if (auto statRef{Fortran::evaluate::ExtractDataRef(statExpr.value())}) {
+        stat = fir::getBase(
+            getSymbolExtendedValue(statRef->GetLastSymbol(), nullptr));
       }
     }
 
-    if (lhsCoarrayRef.has_value() || lhsCorank) {
+    auto teamExpr = lhsCoarrayRef.has_value() ? lhsCoarrayRef.value().team()
+                                              : rhsCoarrayRef.value().team();
+    if (teamExpr.has_value())
+      TODO(loc, "coarray: assignment with TEAM=specifier.");
+
+    if (lhsCoarrayRef.has_value()) {
+      auto localLhs =
+          Fortran::evaluate::AsGenericExpr(std::move(lhsCoarrayRef->base()));
       hlfir::Entity lhsEntity = Fortran::lower::convertExprToHLFIR(
-          loc, *this, assign.lhs, localSymbols, stmtCtx);
+          loc, *this, *localLhs, localSymbols, stmtCtx);
       mlir::Value rhs = fir::getBase(Fortran::lower::convertExprToAddress(
           loc, *this, assign.rhs, localSymbols, stmtCtx));
       auto cosubscripts =
@@ -6029,8 +5972,10 @@ private:
                                 /*errmsg*/ mlir::Value{});
     } else {
       // GET operation because rhs is a coarray.
+      auto localRhs =
+          Fortran::evaluate::AsGenericExpr(std::move(rhsCoarrayRef->base()));
       hlfir::Entity rhsEntity = Fortran::lower::convertExprToHLFIR(
-          loc, *this, assign.rhs, localSymbols, stmtCtx);
+          loc, *this, *localRhs, localSymbols, stmtCtx);
       mlir::Value lhs = fir::getBase(Fortran::lower::convertExprToAddress(
           loc, *this, assign.lhs, localSymbols, stmtCtx));
       auto cosubscripts =
@@ -6068,13 +6013,8 @@ private:
       implicitTemps = genCUDAImplicitDataTransfer(builder, loc, assign);
 
     // Coarray Assignment
-    bool lhsIsCoarray = false, rhsIsCoarray = false;
-    if (auto lhsRef{Fortran::evaluate::ExtractDataRef(assign.lhs)})
-      lhsIsCoarray = lhsRef->GetLastSymbol().Corank() > 0;
-    if (auto rhsRef{Fortran::evaluate::ExtractDataRef(assign.rhs)})
-      rhsIsCoarray = rhsRef->GetLastSymbol().Corank() > 0;
-
-    if (lhsIsCoarray || rhsIsCoarray) {
+    if (Fortran::evaluate::ExtractCoarrayRef(assign.lhs) ||
+        Fortran::evaluate::ExtractCoarrayRef(assign.lhs)) {
       genCoarrayAssignment(builder, loc, assign);
       return;
     }

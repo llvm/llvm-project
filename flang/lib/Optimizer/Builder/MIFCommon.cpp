@@ -108,3 +108,22 @@ mlir::func::FuncOp mif::getOrCreateInitFunc(fir::FirOpBuilder &builder,
 
   return func;
 }
+
+void mif::tryUpdateDesignateWitNohImplicateGetAttr(fir::FirOpBuilder &builder,
+                                                   mlir::Location loc,
+                                                   mlir::Value v) {
+  while (mlir::Operation *op = v.getDefiningOp()) {
+    if (auto designate = mlir::dyn_cast<hlfir::DesignateOp>(op)) {
+      designate->setAttr(mifNoImplicitGetAttrName, builder.getUnitAttr());
+      break;
+    }
+    if (auto e = mlir::dyn_cast<fir::EmboxOp>(op))
+      v = e.getMemref();
+    else if (auto r = mlir::dyn_cast<fir::ReboxOp>(op))
+      v = r.getBox();
+    else if (auto c = mlir::dyn_cast<fir::ConvertOp>(op))
+      v = c.getValue();
+    else
+      break;
+  }
+}

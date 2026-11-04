@@ -15,6 +15,8 @@
 static constexpr llvm::StringRef coarrayHandleSuffix = "_coarray_handle";
 static constexpr llvm::StringRef mifSaveCoarraysAllocName =
     "__mif_save_coarrays_allocate";
+static constexpr llvm::StringRef mifNoImplicitGetAttrName =
+    "mif.no_implicit_get";
 
 namespace mif {
 
@@ -27,6 +29,10 @@ mlir::Value genImageIndex(fir::FirOpBuilder &, mlir::Location loc,
 mlir::func::FuncOp getOrCreateInitFunc(fir::FirOpBuilder &builder,
                                        mlir::ModuleOp mod,
                                        llvm::StringRef name);
+
+void tryUpdateDesignateWitNohImplicateGetAttr(fir::FirOpBuilder &,
+                                              mlir::Location loc,
+                                              mlir::Value v);
 
 } // namespace mif
 

@@ -685,7 +685,8 @@ def mif_GetCoarrayOp : mif_Op<"get_coarray", [AttrSizedOperandSegments]> {
 
   let assemblyFormat = [{
     `from` $coarray (`[` $cosubscripts^ `]`)? 
-    `to` $dest  (`stat` $stat^ )?  (`errmsg` $errmsg^ )?
+    `to` $dest
+    (`stat` $stat^ )?  (`errmsg` $errmsg^ )?
     attr-dict `:` functional-type(operands, results)
   }];
 }

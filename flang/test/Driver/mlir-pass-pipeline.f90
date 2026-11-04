@@ -97,6 +97,7 @@ end program
 ! O2-NEXT:     InlineHLFIRAssign
 ! O2-NEXT:   'omp.private' Pipeline
 ! O2-NEXT:     InlineHLFIRAssign
+! ALL-NEXT: MIFAccessOpConversion
 ! ALL-NEXT: ConvertHLFIRtoFIR
 ! ALL-NEXT: CSE
 ! Ideally, we need an output with only the pass names, but

@@ -5,14 +5,14 @@
 func.func @_QPtest_coarray_get_array() {
   %0 = fir.dummy_scope : !fir.dscope
   %1 = fir.address_of(@_QFtest_coarray_get_arrayEa) : !fir.ref<!fir.box<!fir.heap<!fir.array<3x4xi32>>, corank:1>>
-  %2:2 = hlfir.declare %1 {uniq_name = "_QFtest_coarray_get_arrayEa"} : (!fir.ref<!fir.box<!fir.heap<!fir.array<3x4xi32>>, corank:1>>) -> (!fir.ref<!fir.box<!fir.heap<!fir.array<3x4xi32>>, corank:1>>, !fir.ref<!fir.box<!fir.heap<!fir.array<3x4xi32>>, corank:1>>)
+  %2:2 = hlfir.declare %1 uniq_name("_QFtest_coarray_get_arrayEa") : (!fir.ref<!fir.box<!fir.heap<!fir.array<3x4xi32>>, corank:1>>) -> (!fir.ref<!fir.box<!fir.heap<!fir.array<3x4xi32>>, corank:1>>, !fir.ref<!fir.box<!fir.heap<!fir.array<3x4xi32>>, corank:1>>)
   %3 = fir.address_of(@_QFtest_coarray_get_arrayEb) : !fir.ref<!fir.array<3x4xi32>>
   %c3 = arith.constant 3 : index
   %c4 = arith.constant 4 : index
   %4 = fir.shape %c3, %c4 : (index, index) -> !fir.shape<2>
-  %5:2 = hlfir.declare %3(%4) {uniq_name = "_QFtest_coarray_get_arrayEb"} : (!fir.ref<!fir.array<3x4xi32>>, !fir.shape<2>) -> (!fir.ref<!fir.array<3x4xi32>>, !fir.ref<!fir.array<3x4xi32>>)
-  %6 = fir.alloca i32 {bindc_name = "me", uniq_name = "_QFtest_coarray_get_arrayEme"}
-  %7:2 = hlfir.declare %6 {uniq_name = "_QFtest_coarray_get_arrayEme"} : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+  %5:2 = hlfir.declare %3(%4) uniq_name("_QFtest_coarray_get_arrayEb") : (!fir.ref<!fir.array<3x4xi32>>, !fir.shape<2>) -> (!fir.ref<!fir.array<3x4xi32>>, !fir.ref<!fir.array<3x4xi32>>)
+  %6 = fir.alloca i32 <{bindc_name = "me", uniq_name = "_QFtest_coarray_get_arrayEme"}>
+  %7:2 = hlfir.declare %6 uniq_name("_QFtest_coarray_get_arrayEme") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
   %8 = mif.this_image : () -> i32
   hlfir.assign %8 to %7#0 : i32, !fir.ref<i32>
   %9 = fir.load %7#0 : !fir.ref<i32>
@@ -23,7 +23,7 @@ func.func @_QPtest_coarray_get_array() {
     %c3_0 = arith.constant 3 : index
     %c4_1 = arith.constant 4 : index
     %12 = fir.shape %c3_0, %c4_1 : (index, index) -> !fir.shape<2>
-    %13:2 = hlfir.declare %11(%12) {fortran_attrs = #fir.var_attrs<parameter>, uniq_name = "_QQro.3x4xi4.0"} : (!fir.ref<!fir.array<3x4xi32>>, !fir.shape<2>) -> (!fir.ref<!fir.array<3x4xi32>>, !fir.ref<!fir.array<3x4xi32>>)
+    %13:2 = hlfir.declare %11(%12) uniq_name("_QQro.3x4xi4.0") fortran_attrs<parameter> : (!fir.ref<!fir.array<3x4xi32>>, !fir.shape<2>) -> (!fir.ref<!fir.array<3x4xi32>>, !fir.ref<!fir.array<3x4xi32>>)
     mif.put_coarray from %13#0 to %2#0 : (!fir.ref<!fir.box<!fir.heap<!fir.array<3x4xi32>>, corank:1>>, !fir.ref<!fir.array<3x4xi32>>) -> ()
   } else {
     %11 = fir.load %2#0 : !fir.ref<!fir.box<!fir.heap<!fir.array<3x4xi32>>, corank:1>>

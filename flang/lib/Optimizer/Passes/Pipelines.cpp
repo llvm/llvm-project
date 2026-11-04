@@ -385,6 +385,8 @@ void createHLFIRToFIRPassPipeline(mlir::PassManager &pm,
   if (config.optimizeArrayExpression)
     addNestedPassToAllTopLevelOperations<PassConstructor>(
         pm, hlfir::createInlineHLFIRAssign);
+
+  pm.addPass(fir::createMIFAccessOpConversion());
   pm.addPass(hlfir::createConvertHLFIRtoFIR());
   switch (enableOpenMP) {
   case EnableOpenMP::Full:

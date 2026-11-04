@@ -31,6 +31,7 @@ add_flang_library(HLFIRTransforms
   FlangOpenMPTransforms
   FortranSupport
   HLFIRDialect
+  MIFDialect
 
   LINK_COMPONENTS
   AsmParser

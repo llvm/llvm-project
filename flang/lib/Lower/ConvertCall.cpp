@@ -2258,8 +2258,8 @@ genUserCall(Fortran::lower::PreparedActualArguments &loweredActuals,
       fir::ExtendedValue loadedResult = fir::factory::genMutableBoxRead(
           builder, loc, *allocatable, /*mayBePolymorphic=*/true,
           /*preserveLowerBounds=*/false);
-      return extendedValueToHlfirEntity(loc, builder, loadedResult,
-                                        tempResultName);
+      return Fortran::lower::extendedValueToHlfirEntity(
+          loc, builder, loadedResult, tempResultName);
     }
     resultEntity = loadTrivialScalar(loc, builder, resultEntity);
     if (resultEntity.isVariable()) {
@@ -2472,10 +2472,6 @@ genIntrinsicRefCore(Fortran::lower::PreparedActualArguments &loweredActuals,
     if (const Fortran::lower::SomeExpr *expr =
             callContext.procRef.UnwrapArgExpr(arg.index())) {
       corank = getCorank(*expr);
-      if (callContext.getProcedureName() == "event_query" && expr &&
-          Fortran::evaluate::ExtractCoarrayRef(*expr))
-        // The only argument that can be coindexed is COUNT.
-        TODO(loc, "coarray: EVENT_QUERY with coindexed COUNT.");
     }
 
     if (!arg.value()) {

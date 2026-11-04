@@ -131,8 +131,9 @@ mlir::Value getCoarrayHandle(fir::FirOpBuilder &builder, mlir::Location loc,
         builder, loc, builder.getRefType(handleTy), symAttr);
     return coarrayHandle;
   }
-  mlir::emitError(coarray.getLoc(),
-                  "Unable to locate the coarray handle for this argument.");
+  mlir::emitError(
+      coarray.getLoc(),
+      "coarray: unable to locate the coarray handle for this argument.");
   return mlir::Value{};
 }
 
@@ -204,7 +205,7 @@ static mlir::Value getSizeInBytes(fir::FirOpBuilder &builder,
                                   const fir::LLVMTypeConverter *typeConverter,
                                   mlir::Value box) {
   fir::KindMapping kindMap{fir::getKindMapping(module)};
-  mlir::Type baseTy = fir::unwrapPassByRefType(box.getType());
+  mlir::Type baseTy = fir::unwrapRefType(box.getType());
   mlir::Type i64Ty = builder.getI64Type();
   mlir::Type idxTy = builder.getIndexType();
 
@@ -244,6 +245,10 @@ static mlir::Value getSizeInBytes(fir::FirOpBuilder &builder,
       mlir::Type charTy = typeConverter->convertType(baseTy);
       std::size_t charSize = dl->getTypeSizeInBits(charTy) / 8;
       bytes = builder.createIntegerConstant(loc, i64Ty, charSize);
+    } else if (mlir::isa<fir::BoxCharType>(baseTy)) {
+      box = hlfir::genVariableBox(loc, builder, hlfir::Entity{box});
+      computeElementByteSize(loc, baseTy, kindMap, dl, typeConverter);
+      bytes = getSizeInBytes(builder, loc, module, dl, typeConverter, box);
     } else {
       mlir::emitError(loc, "unsupported type in mif allocation\n");
     }
@@ -300,6 +305,16 @@ static mlir::Value computeOffsetInBytes(fir::FirOpBuilder &builder,
     subscripts = coordOf.getCoor();
     seqTy = fir::unwrapUntilSeqType(coordOf.getRef().getType());
     box = coordOf.getRef();
+  } else if (auto reboxOp = box.getDefiningOp<fir::ReboxOp>()) {
+    mlir::Value baseBox = reboxOp.getBox();
+    auto addrOf = [&](mlir::Value b) -> mlir::Value {
+      auto boxTy = mlir::cast<fir::BaseBoxType>(b.getType());
+      mlir::Value a = fir::BoxAddrOp::create(
+          builder, loc, builder.getRefType(boxTy.unwrapInnerType()), b);
+      return builder.createConvert(loc, i64Ty, a);
+    };
+    return mlir::arith::SubIOp::create(builder, loc, addrOf(box),
+                                       addrOf(baseBox));
   } else {
     return builder.createIntegerConstant(loc, i64Ty, 0);
   }
@@ -585,19 +600,24 @@ static fir::CallOp genPrifSyncAllCall(fir::FirOpBuilder &builder,
 
 static mlir::Value emboxRef(mlir::PatternRewriter &rewriter, mlir::ModuleOp mod,
                             mlir::Location loc, mlir::Value addr) {
-  mlir::Value shape;
-  if (auto declareOp = addr.getDefiningOp<fir::DeclareOp>())
-    shape = declareOp.getShape();
-  if (auto declareOp = addr.getDefiningOp<hlfir::DeclareOp>())
-    shape = declareOp.getShape();
-
   fir::FirOpBuilder builder(rewriter, mod);
-  mlir::Type dstTy = fir::unwrapRefType(addr.getType());
-  mlir::Type dstBoxTy = fir::BoxType::get(dstTy);
-  llvm::SmallVector<mlir::Value> lenParams;
-  mlir::Value dstBox = builder.createBox(loc, dstBoxTy, addr, shape,
-                                         /*slice=*/nullptr, lenParams,
-                                         /*tdesc=*/nullptr);
+  mlir::Value shape;
+  mlir::Type dstTy = fir::unwrapPassByRefType(addr.getType());
+  if (auto seqTy = mlir::dyn_cast<fir::SequenceType>(dstTy)) {
+    if (auto declareOp = addr.getDefiningOp<fir::DeclareOp>())
+      shape = declareOp.getShape();
+    if (auto declareOp = addr.getDefiningOp<hlfir::DeclareOp>())
+      shape = declareOp.getShape();
+  }
+
+  mlir::Value dstBox = addr;
+  if (!mlir::isa<fir::BaseBoxType>(addr.getType())) {
+    mlir::Type dstBoxTy = fir::BoxType::get(dstTy);
+    llvm::SmallVector<mlir::Value> lenParams;
+    dstBox = builder.createBox(loc, dstBoxTy, addr, shape,
+                               /*slice=*/nullptr, lenParams,
+                               /*tdesc=*/nullptr);
+  }
   mlir::Value dst = builder.createTemporary(loc, dstBox.getType());
   fir::StoreOp::create(builder, loc, dstBox, dst);
   return dst;
@@ -1807,98 +1827,19 @@ static void genCoarrayHandle(fir::FirOpBuilder &builder, mlir::ModuleOp mod,
   }
 }
 
-/// Compute an offset in bytes from the beginning of the elements provided in
-/// "val". Basically, if it's not a memory access operation for an array such
-/// as fir::ArrayCoorOp then the element's offset is zero.
-/// TODO: Handling fir::CoordinateOp later ?
-static mlir::Value
-computeOffsetInBytes(fir::FirOpBuilder &builder, mlir::Location loc,
-                     mlir::ModuleOp module, mlir::DataLayout *dl,
-                     const fir::LLVMTypeConverter *typeConverter,
-                     mlir::Value val) {
-  fir::KindMapping kindMap{fir::getKindMapping(module)};
-  auto i64Ty = builder.getI64Type();
-  auto idxTy = builder.getIndexType();
-  auto zero = [&]() { return builder.createIntegerConstant(loc, i64Ty, 0); };
-  auto one = [&]() { return builder.createIntegerConstant(loc, i64Ty, 1); };
-
-  if (auto convert = val.getDefiningOp<fir::ConvertOp>())
-    return computeOffsetInBytes(builder, loc, module, dl, typeConverter,
-                                convert.getValue());
-
-  if (auto coor = val.getDefiningOp<fir::ArrayCoorOp>()) {
-    mlir::Value base = computeOffsetInBytes(builder, loc, module, dl,
-                                            typeConverter, coor.getMemref());
-    mlir::Type eleTy = fir::unwrapSequenceType(
-        fir::unwrapPassByRefType(coor.getMemref().getType()));
-    mlir::Value offset = zero();
-
-    llvm::SmallVector<mlir::Value> extents;
-    llvm::SmallVector<mlir::Value> origins;
-    if (mlir::Value shape = coor.getShape()) {
-      if (auto shapeOp = shape.getDefiningOp<fir::ShapeOp>()) {
-        extents.append(shapeOp.getExtents().begin(),
-                       shapeOp.getExtents().end());
-      } else if (auto shapeShiftOp = shape.getDefiningOp<fir::ShapeShiftOp>()) {
-        auto pairs = shapeShiftOp.getPairs();
-        for (size_t i = 0; i < pairs.size(); i += 2) {
-          origins.push_back(pairs[i]);
-          extents.push_back(pairs[i + 1]);
-        }
-      } else if (auto shiftOp = shape.getDefiningOp<fir::ShiftOp>())
-        origins.assign(shiftOp.getOrigins().begin(),
-                       shiftOp.getOrigins().end());
-    }
-
-    mlir::Value currentStride = builder.createIntegerConstant(
-        loc, i64Ty,
-        computeElementByteSize(loc, eleTy, kindMap, dl, typeConverter));
-
-    auto indices = coor.getIndices();
-    for (auto [dim, idx] : llvm::enumerate(indices)) {
-      mlir::Value lb, stride;
-      if (dim < origins.size())
-        lb = builder.createConvert(loc, i64Ty, origins[dim]);
-      else
-        lb = one();
-
-      idx = builder.createConvert(loc, i64Ty, idx);
-      idx = mlir::arith::SubIOp::create(builder, loc, idx, lb);
-      if (mlir::isa<fir::BaseBoxType>(
-              fir::unwrapRefType(coor.getMemref().getType()))) {
-        auto dims = fir::BoxDimsOp::create(
-            builder, loc, idxTy, idxTy, idxTy, coor.getMemref(),
-            builder.createIntegerConstant(loc, idxTy, dim));
-        stride = builder.createConvert(loc, i64Ty, dims.getByteStride());
-      } else {
-        stride = currentStride;
-        if (dim < extents.size()) {
-          mlir::Value ext = builder.createConvert(loc, i64Ty, extents[dim]);
-          currentStride =
-              mlir::arith::MulIOp::create(builder, loc, currentStride, ext);
-        }
-      }
-
-      mlir::Value delta =
-          mlir::arith::MulIOp::create(builder, loc, idx, stride);
-      offset = mlir::arith::AddIOp::create(builder, loc, offset, delta);
-    }
-    return mlir::arith::AddIOp::create(builder, loc, base, offset);
-  }
-  return zero();
-}
-
 // Function that attempts to check whether my variable contains slice
 // information. Currently, GET and PUT operations do not support calls to PRIF
 // procedures with strides.
 bool hasSlice(mlir::Value val) {
-  val.dump();
   if (auto convert = val.getDefiningOp<fir::ConvertOp>())
     return hasSlice(convert.getValue());
 
   mlir::Operation *op = val.getDefiningOp();
   if (auto embox = mlir::dyn_cast_or_null<fir::EmboxOp>(op))
     if (embox.getSlice())
+      return true;
+  if (auto rebox = mlir::dyn_cast_or_null<fir::ReboxOp>(op))
+    if (rebox.getSlice())
       return true;
   if (auto coor = mlir::dyn_cast_or_null<fir::ArrayCoorOp>(op))
     if (coor.getSlice())
@@ -1960,8 +1901,7 @@ struct MIFGetCoarrayOpConversion
         genErrmsgPRIF(builder, loc, op.getErrmsg());
 
     mlir::Value offset = builder.createTemporary(loc, i64Ty);
-    mlir::Value o = computeOffsetInBytes(builder, loc, mod, dl, typeConverter,
-                                         op.getCoarray());
+    mlir::Value o = computeOffsetInBytes(builder, loc, op.getCoarray());
     fir::StoreOp::create(builder, loc, o, offset);
 
     mlir::Value imageNum =
@@ -2031,8 +1971,7 @@ struct MIFPutCoarrayOpConversion
         genErrmsgPRIF(builder, loc, op.getErrmsg());
 
     mlir::Value offset = builder.createTemporary(loc, i64Ty);
-    mlir::Value o = computeOffsetInBytes(builder, loc, mod, dl, typeConverter,
-                                         op.getCoarray());
+    mlir::Value o = computeOffsetInBytes(builder, loc, op.getCoarray());
     fir::StoreOp::create(builder, loc, o, offset);
 
     mlir::Value imageNum =

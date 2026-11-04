@@ -947,6 +947,16 @@ def OptimizeArrayRepacking
   }];
 }
 
+def MIFAccessOpConversion : Pass<"mif-access-conversion", "mlir::ModuleOp"> {
+  let summary = "Rewrite hlfir.designate and fir.store into MIF operations";
+  let description = [{
+    Identifies hlfir.designate and fir.store operations that must go through
+    the MIF runtime abstraction and replaces them with MIF dialect operations.
+  }];
+  let dependentDialects = ["fir::FIROpsDialect", "hlfir::hlfirDialect",
+                           "mif::MIFDialect"];
+}
+
 def MIFOpConversion : Pass<"mif-convert", "mlir::ModuleOp"> {
   let summary = "Convert some MIF operations to runtime calls";
   let dependentDialects = ["fir::FIROpsDialect", "mlir::LLVM::LLVMDialect",
