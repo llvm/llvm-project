@@ -14,12 +14,14 @@ body:             |
     ; CHECK-NEXT: $vgpr0_vgpr1_vgpr2_vgpr3 = V_MFMA_F32_16X16X16F16_vgprcd_e64 $vgpr8_vgpr9, $vgpr10_vgpr11, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr12 = nofpexcept V_MUL_F32_e64 0, $vgpr8, 0, $vgpr10, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr13 = nofpexcept V_MUL_F32_e64 0, $vgpr9, 0, $vgpr11, 0, 0, implicit $mode, implicit $exec
-    ; CHECK-NEXT: $vgpr14_vgpr15 = nofpexcept V_PK_MUL_F32 8, $vgpr8_vgpr9, 8, $vgpr10_vgpr11, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: $vgpr14 = nofpexcept V_MUL_F32_e64 0, $vgpr8, 0, $vgpr10, 0, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: $vgpr15 = nofpexcept V_MUL_F32_e64 0, $vgpr9, 0, $vgpr11, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr16_vgpr17 = nofpexcept V_PK_MUL_F32 8, $vgpr8_vgpr9, 8, $vgpr10_vgpr11, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr0_vgpr1_vgpr2_vgpr3 = V_MFMA_F32_16X16X16F16_vgprcd_e64 $vgpr8_vgpr9, $vgpr10_vgpr11, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr18 = nofpexcept V_ADD_F32_e64 0, $vgpr8, 0, $vgpr10, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr19 = nofpexcept V_ADD_F32_e64 0, $vgpr9, 0, $vgpr11, 0, 0, implicit $mode, implicit $exec
-    ; CHECK-NEXT: $vgpr20_vgpr21 = nofpexcept V_PK_ADD_F32 8, $vgpr8_vgpr9, 8, $vgpr10_vgpr11, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: $vgpr20 = nofpexcept V_ADD_F32_e64 0, $vgpr8, 0, $vgpr10, 0, 0, implicit $mode, implicit $exec
+    ; CHECK-NEXT: $vgpr21 = nofpexcept V_ADD_F32_e64 0, $vgpr9, 0, $vgpr11, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr22_vgpr23 = nofpexcept V_PK_ADD_F32 8, $vgpr8_vgpr9, 8, $vgpr10_vgpr11, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr0_vgpr1_vgpr2_vgpr3 = V_MFMA_F32_16X16X16F16_vgprcd_e64 $vgpr8_vgpr9, $vgpr10_vgpr11, 0, 0, 0, 0, implicit $mode, implicit $exec
     ; CHECK-NEXT: $vgpr24_vgpr25 = V_PK_MOV_B32 12, $vgpr8_vgpr9, 8, $vgpr10_vgpr11, 0, 0, 0, 0, 0, implicit $exec
