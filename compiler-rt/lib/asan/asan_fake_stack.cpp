@@ -438,7 +438,15 @@ void __asan_alloca_poison(uptr addr, uptr size) {
 
 SANITIZER_INTERFACE_ATTRIBUTE
 void __asan_allocas_unpoison(uptr top, uptr bottom) {
-  if ((!top) || (top > bottom))
+  if (!top)
+    return;
+#if SANITIZER_STACK_GROWS_UP
+  // The stack grows up: the allocas lie between bottom and this frame, and
+  // none of it is live.
+  top = bottom;
+  bottom = RoundDownTo(GET_CURRENT_FRAME(), ASAN_SHADOW_GRANULARITY);
+#endif
+  if (top > bottom)
     return;
   REAL(memset)(reinterpret_cast<void*>(MemToShadow(top)), 0,
                (bottom - top) / ASAN_SHADOW_GRANULARITY);
