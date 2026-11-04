@@ -463,6 +463,8 @@ struct CallSite {
   uint64_t getVA() const {
     return isec.parent->addr + isec.outSecOff + reloc.offset;
   }
+  // Whether a direct branch from this callsite reaches va.
+  bool canReach(uint64_t va) const { return inBranchRange(getVA(), va); }
 
   const ConcatInputSection &isec;
   Relocation &reloc;
@@ -476,9 +478,12 @@ struct Callee {
   Symbol *const sym;
   const int64_t addend;
   MutableArrayRef<CallSite> callsites;
-  // First callsite at or above the callee in the reserved layout.
-  // Unknown callee VAs use zero.
-  size_t splitIndex = 0;
+  // The callsites a proposal must visit in the reserved layout: those before
+  // farLowerEnd are below the callee, those from farUpperBegin on are at or
+  // above it, and those between stay direct. An unknown callee VA visits all of
+  // them as upper.
+  size_t farLowerEnd = 0;
+  size_t farUpperBegin = 0;
   // Planned instances are rebuilt for each layout proposal.
   SmallVector<std::unique_ptr<BranchExtension>, 0> extensions;
   // Used for branch extension planning. If unknown, pessimistically choose
@@ -556,7 +561,7 @@ private:
   void
   evaluateLayout(function_ref<void(const InputSectionBoundary &, uint64_t &)>
                      preserveSpaceForBoundary);
-  void computeCallsiteSplits();
+  void computeCallsitesToVisit();
 
   InputSectionBoundary *
   findChainBoundaryTowardCallsite(uint64_t callVA, uint64_t chainTipVA,
@@ -716,16 +721,47 @@ void BranchExtensionPlanner::evaluateLayout(
   });
 }
 
-void BranchExtensionPlanner::computeCallsiteSplits() {
-  parallelForEach(callees, [](const auto &callee) {
-    callee->splitIndex = 0;
+void BranchExtensionPlanner::computeCallsitesToVisit() {
+  // A registered relocation needs an extension even when it is in range, so
+  // those proposals visit every callsite.
+  const bool visitAll = !requiredExtenderRelocs.empty();
+  parallelForEach(callees, [&](const auto &callee) {
+    callee->farLowerEnd = 0;
+    callee->farUpperBegin = 0;
     if (!callee->va)
       return;
-    auto split =
-        llvm::partition_point(callee->callsites, [&](const CallSite &callsite) {
-          return callsite.getVA() < *callee->va;
-        });
-    callee->splitIndex = split - callee->callsites.begin();
+
+    const uint64_t calleeVA = *callee->va;
+    MutableArrayRef<CallSite> callsites = callee->callsites;
+    // Callsites are sorted by address, so the first and last decide the common
+    // case of a callee that all of them reach directly.
+    if (!visitAll && callsites.front().canReach(calleeVA) &&
+        callsites.back().canReach(calleeVA)) {
+      callee->farUpperBegin = callsites.size();
+    } else {
+      size_t split = llvm::partition_point(callsites,
+                                           [&](const CallSite &callsite) {
+                                             return callsite.getVA() < calleeVA;
+                                           }) -
+                     callsites.begin();
+      callee->farLowerEnd = callee->farUpperBegin = split;
+      if (!visitAll) {
+        // Those beyond direct range are a prefix of lower and a suffix of
+        // upper.
+        callee->farLowerEnd =
+            llvm::partition_point(callsites.take_front(split),
+                                  [&](const CallSite &callsite) {
+                                    return !callsite.canReach(calleeVA);
+                                  }) -
+            callsites.begin();
+        callee->farUpperBegin =
+            llvm::partition_point(callsites.drop_front(split),
+                                  [&](const CallSite &callsite) {
+                                    return callsite.canReach(calleeVA);
+                                  }) -
+            callsites.begin();
+      }
+    }
   });
 }
 
@@ -820,9 +856,6 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
       candidates = candidates.take_back(1);
   }
   for (auto &callsite : callsites) {
-    // Clear the previous proposal's extension so a newly reachable direct
-    // call does not retain a stale pointer.
-    callsite.extension = nullptr;
     uint64_t callVA = callsite.getVA();
     if (calleeVA && inBranchRange(callVA, *calleeVA) &&
         !requiredExtenderRelocs.contains(&callsite.reloc))
@@ -848,13 +881,22 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
 }
 
 void BranchExtensionPlanner::planExtensionsForCallee(Callee &callee) {
-  std::optional<uint64_t> calleeVA = callee.va;
-  auto lower = callee.callsites.take_front(callee.splitIndex);
-  auto upper = callee.callsites.drop_front(callee.splitIndex);
+  // A callsite can hold an extension only if its callee had one in the previous
+  // proposal. Clear those so a newly reachable direct call does not retain a
+  // stale pointer.
+  if (!callee.extensions.empty()) {
+    for (CallSite &callsite : callee.callsites)
+      callsite.extension = nullptr;
+    callee.extensions.clear();
+  }
+
+  auto lower = callee.callsites.take_front(callee.farLowerEnd);
+  auto upper = callee.callsites.drop_front(callee.farUpperBegin);
 
   // Sweep each side from farthest to nearest. Push single-hop extensions toward
   // the callsites still to be visited so they can share them.
   planSide(callee, lower, BoundaryPreference::highest);
+  std::optional<uint64_t> calleeVA = callee.va;
   if (calleeVA)
     planSide(callee, reverse(upper), BoundaryPreference::lowest);
   else
@@ -863,8 +905,6 @@ void BranchExtensionPlanner::planExtensionsForCallee(Callee &callee) {
 }
 
 void BranchExtensionPlanner::buildProposal() {
-  for (const auto &callee : callees)
-    callee->extensions.clear();
   boundaries.resetPlannedSpace();
 
   // use reservedSize to update boundaries and callees' VA
@@ -872,7 +912,7 @@ void BranchExtensionPlanner::buildProposal() {
     va += boundary.getReservedSize();
   });
 
-  computeCallsiteSplits();
+  computeCallsitesToVisit();
 
   // once VAs are updated, plan branch extensions
   for (const auto &callee : callees)
