@@ -496,8 +496,15 @@ struct CallSite {
   // The position of the callsite's input in BoundaryTable, or within its chunk
   // while the callsite is in a CallChunk.
   uint32_t isecIndex;
-  // Selected first hop for this proposal. Null means a direct call.
-  BranchExtension *extension = nullptr;
+};
+
+// A run of a callee's callsites that take the same first hop in this proposal.
+// Callsites in no run are direct calls.
+struct FarCallSiteRange {
+  // Positions in Callee::callsites.
+  size_t begin;
+  size_t end;
+  BranchExtension *extension;
 };
 
 // Where a callee is: at an offset from an address that each layout updates, at
@@ -544,8 +551,14 @@ struct Callee {
   // them as upper.
   size_t farLowerEnd = 0;
   size_t farUpperBegin = 0;
-  // Planned instances are rebuilt for each layout proposal.
-  SmallVector<std::unique_ptr<BranchExtension>, 0> extensions;
+  // This callee's extensions in BranchExtensionPlanner::extensionsByCallee,
+  // which are rebuilt for each layout proposal.
+  size_t extensionsBegin = 0;
+  size_t extensionsEnd = 0;
+  // This callee's runs in BranchExtensionPlanner::farCallSites, in address
+  // order.
+  size_t farCallSitesBegin = 0;
+  size_t farCallSitesEnd = 0;
   // If its VA is unknown, pessimistically choose one hop of the enabled
   // extender with the greatest reach. Otherwise, optimistically try extenders
   // in ascending order of reach.
@@ -614,6 +627,13 @@ private:
   // Direct relocs valid in reservation layout may be invalid in proposal.
   // Register these relocs to use extension so that reservation may be updated.
   DenseSet<const Relocation *> requiredExtenderRelocs;
+  // The extensions of the current proposal, grouped by callee.
+  SpecificBumpPtrAllocator<BranchExtension> extensionAllocator;
+  SmallVector<BranchExtension *, 0> extensionsByCallee;
+  // The extension each far callsite takes, grouped by callee. Neighbors mostly
+  // take the same one, and each proposal can start over by just discarding the
+  // vector's contents.
+  SmallVector<FarCallSiteRange, 0> farCallSites;
 
   uint64_t getCallVA(const CallSite &callsite) const {
     return boundaries.isecVAs[callsite.isecIndex] + callsite.relocOffset;
@@ -621,6 +641,44 @@ private:
   // Whether a direct branch from the callsite reaches va.
   bool canReachDirectly(const CallSite &callsite, uint64_t va) const {
     return inBranchRange(getCallVA(callsite), va);
+  }
+  // Only the ends of a range of callsites are checked against a branch range,
+  // which holds for a sorted range.
+  bool isSortedByAddress(ArrayRef<CallSite> callsites) const {
+    return llvm::is_sorted(callsites,
+                           [&](const CallSite &a, const CallSite &b) {
+                             return getCallVA(a) < getCallVA(b);
+                           });
+  }
+
+  ArrayRef<BranchExtension *> getExtensions(const Callee &callee) const {
+    if (callee.extensionsBegin == callee.extensionsEnd)
+      return {};
+    return ArrayRef(extensionsByCallee.begin() + callee.extensionsBegin,
+                    extensionsByCallee.begin() + callee.extensionsEnd);
+  }
+
+  ArrayRef<FarCallSiteRange> getFarCallSites(const Callee &callee) const {
+    if (callee.farCallSitesBegin == callee.farCallSitesEnd)
+      return {};
+    return ArrayRef(farCallSites.begin() + callee.farCallSitesBegin,
+                    farCallSites.begin() + callee.farCallSitesEnd);
+  }
+
+  // fn returns false to stop.
+  template <typename Fn>
+  void forEachDirectCallSiteRange(const Callee &callee, Fn fn) const {
+    ArrayRef<CallSite> callsites = callee.callsites;
+    size_t next = 0;
+    for (const auto &neighbors : getFarCallSites(callee)) {
+      assert(next <= neighbors.begin && "entries must be in callsite order");
+      if (next != neighbors.begin &&
+          !fn(callsites.slice(next, neighbors.begin - next)))
+        return;
+      next = neighbors.end;
+    }
+    if (next != callsites.size())
+      fn(callsites.drop_front(next));
   }
 
   template <typename Fn> void forEachExtenderHostOutputSections(Fn fn) {
@@ -969,7 +1027,7 @@ BranchExtensionPlanner::planRoute(Callee &callee, uint64_t callVA,
   uint64_t tipVA = calleeVA.value_or(0);
   // The head of the extension chain.
   BranchExtension *tip = nullptr;
-  SmallVector<std::unique_ptr<BranchExtension>, 4> route;
+  SmallVector<BranchExtension *, 4> route;
   for (uint32_t depth = 0; depth < maxHops; ++depth) {
     InputSectionBoundary *boundary;
     if (maxHops > 1) {
@@ -989,18 +1047,19 @@ BranchExtensionPlanner::planRoute(Callee &callee, uint64_t callVA,
     if (!boundary)
       break;
     tipVA = boundary->getNextExtensionVA(extender);
-    route.push_back(std::make_unique<BranchExtension>(callee, *boundary,
-                                                      extender, tip, tipVA));
-    tip = route.back().get();
+    tip = new (extensionAllocator.Allocate())
+        BranchExtension(callee, *boundary, extender, tip, tipVA);
+    route.push_back(tip);
     if (inBranchRange(callVA, tipVA)) {
       // Each hop uses a distinct boundary. Commit only the complete route.
-      for (auto &extension : route) {
+      for (auto *extension : route) {
         auto &plan = boundaries.getOrCreatePlan(extension->boundary);
         plan.plannedSize = extension->va + extension->size() -
                            extension->boundary.getInputEndVA();
-        plan.extensions.push_back(extension.get());
-        callee.extensions.push_back(std::move(extension));
+        plan.extensions.push_back(extension);
+        extensionsByCallee.push_back(extension);
       }
+      callee.extensionsEnd = extensionsByCallee.size();
       return tip;
     }
   }
@@ -1044,14 +1103,15 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
       else if (!ascending && extension.highestCallVAInRange() < callVA)
         shareDecisionUntil(extension.highestCallVAInRange() + 1);
     };
+    BranchExtension *chosenExtension = nullptr;
     for (const BranchExtender *extender : extenders) {
       if (extender->maxHops == 0)
         continue;
-      for (const auto &extension : callee.extensions) {
+      for (auto *extension : getExtensions(callee)) {
         if (&extension->extender != extender)
           continue;
         if (inBranchRange(callVA, extension->va)) {
-          callsite.extension = extension.get();
+          chosenExtension = extension;
           break;
         }
         // This callsite cannot reuse the extension, which is out of range, but
@@ -1059,9 +1119,9 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
         // limit is adjusted to share the decision only before that callsite.
         shareDecisionUntilReachable(*extension);
       }
-      if (!callsite.extension)
-        callsite.extension = planRoute(callee, callVA, preference, *extender);
-      if (callsite.extension)
+      if (!chosenExtension)
+        chosenExtension = planRoute(callee, callVA, preference, *extender);
+      if (chosenExtension)
         break;
       // planRoute() gave this callsite no route with this extender, but may
       // give one to a later callsite nearer the callee. It rejects outright
@@ -1076,19 +1136,20 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
           shareDecisionUntil(SaturatingAdd(*calleeVA, minDistance));
       }
     }
-    if (!callsite.extension)
+    if (!chosenExtension)
       fatal("cannot place branch extension for " + toString(*callee.sym));
+    size_t index = &callsite - callee.callsites.data();
+    farCallSites.push_back({index, index + 1, chosenExtension});
     // Sharing needs every callsite passed in to be out of direct range, which
     // holds unless a relocation is registered to require an extension.
     if (!requiredExtenderRelocs.empty() || remainingCallsites.empty())
       continue;
 
-    auto *const chosenExtension = callsite.extension;
     // The decision is shared only with callsites in range of chosenExtension.
     shareDecisionUntil(ascending ? chosenExtension->highestCallVAInRange()
                                  : chosenExtension->lowestCallVAInRange());
     // The hops of chosenExtension's route nearer the callee come before it in
-    // Callee::extensions. A later callsite in range of one would reuse it, so
+    // getExtensions(). A later callsite in range of one would reuse it, so
     // limit is adjusted to share the decision only before that callsite.
     for (const auto *hop = chosenExtension->inwardChainedExtension; hop;
          hop = hop->inwardChainedExtension)
@@ -1099,26 +1160,25 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
           return ascending ? getCallVA(next) <= limit
                            : getCallVA(next) >= limit;
         });
-    for (auto &next : make_range(remainingCallsites.begin(), sharingEnd))
-      next.extension = chosenExtension;
+    size_t count = sharingEnd - remainingCallsites.begin();
+    auto &neighbors = farCallSites.back();
+    if (ascending)
+      neighbors.end += count;
+    else
+      neighbors.begin -= count;
     remainingCallsites = make_range(sharingEnd, remainingCallsites.end());
   }
 }
 
 void BranchExtensionPlanner::planExtensionsForCallee(Callee &callee) {
   // Nothing to do without callsites to visit or stale extensions to clear.
-  if (callee.extensions.empty() && callee.farLowerEnd == 0 &&
+  if (callee.extensionsBegin == callee.extensionsEnd &&
+      callee.farLowerEnd == 0 &&
       callee.farUpperBegin == callee.callsites.size())
     return;
 
-  // A callsite can hold an extension only if its callee had one in the previous
-  // proposal. Clear those so a newly reachable direct call does not retain a
-  // stale pointer.
-  if (!callee.extensions.empty()) {
-    for (CallSite &callsite : callee.callsites)
-      callsite.extension = nullptr;
-    callee.extensions.clear();
-  }
+  callee.extensionsBegin = callee.extensionsEnd = extensionsByCallee.size();
+  callee.farCallSitesBegin = farCallSites.size();
 
   auto lower = callee.callsites.take_front(callee.farLowerEnd);
   auto upper = callee.callsites.drop_front(callee.farUpperBegin);
@@ -1127,15 +1187,25 @@ void BranchExtensionPlanner::planExtensionsForCallee(Callee &callee) {
   // the callsites still to be visited so they can share them.
   planSide(callee, lower, BoundaryPreference::highest);
   std::optional<uint64_t> calleeVA = callee.location.getVA();
-  if (calleeVA)
+  if (calleeVA) {
+    size_t size = farCallSites.size();
     planSide(callee, reverse(upper), BoundaryPreference::lowest);
-  else
+    // Planning in reverse appends the entries in descending order of their
+    // callsites, so reverse them: forEachDirectCallSiteRange() needs a callee's
+    // entries in callsite order.
+    std::reverse(farCallSites.begin() + size, farCallSites.end());
+  } else {
     // Without a target VA, use a deterministic ascending sweep.
     planSide(callee, upper, BoundaryPreference::highest);
+  }
+  callee.farCallSitesEnd = farCallSites.size();
 }
 
 void BranchExtensionPlanner::buildProposal() {
   boundaries.resetPlannedSpace();
+  farCallSites.clear();
+  extensionsByCallee.clear();
+  extensionAllocator.DestroyAll();
 
   // use reservedSize to update boundaries and callees' VA
   evaluateLayout([](const InputSectionBoundary &boundary, uint64_t &va) {
@@ -1166,7 +1236,7 @@ bool BranchExtensionPlanner::isLayoutValid() {
     std::optional<uint64_t> calleeVA = callee->location.getVA();
 
     // Every extension must still reach its next target after layout changes.
-    for (const auto &extension : callee->extensions) {
+    for (auto *extension : getExtensions(*callee)) {
       // Unknown final targets are checked by relocation validation once all
       // segments have addresses. Callsite-to-extension reach is checked below.
       if (!calleeVA && !extension->inwardChainedExtension)
@@ -1182,17 +1252,28 @@ bool BranchExtensionPlanner::isLayoutValid() {
 
     // Every callsite must reach its selected target: an extension for a
     // rewritten relocation or the callee for a direct relocation.
-    for (const auto &callsite : callee->callsites) {
-      if (callsite.extension) {
-        if (!canReachDirectly(callsite, callsite.extension->va)) {
-          valid.store(false, std::memory_order_relaxed);
-          return;
-        }
-      } else if (calleeVA && !canReachDirectly(callsite, *calleeVA)) {
+    for (const auto &neighbors : getFarCallSites(*callee)) {
+      uint64_t extensionVA = neighbors.extension->va;
+      assert(isSortedByAddress(callee->callsites.slice(
+          neighbors.begin, neighbors.end - neighbors.begin)));
+      if (!canReachDirectly(callee->callsites[neighbors.begin], extensionVA) ||
+          !canReachDirectly(callee->callsites[neighbors.end - 1],
+                            extensionVA)) {
         valid.store(false, std::memory_order_relaxed);
         return;
       }
     }
+    if (!calleeVA)
+      return;
+    bool reachable = true;
+    forEachDirectCallSiteRange(*callee, [&](ArrayRef<CallSite> direct) {
+      assert(isSortedByAddress(direct));
+      reachable = canReachDirectly(direct.front(), *calleeVA) &&
+                  canReachDirectly(direct.back(), *calleeVA);
+      return /*keepVisiting=*/reachable;
+    });
+    if (!reachable)
+      valid.store(false, std::memory_order_relaxed);
   });
   return valid.load(std::memory_order_relaxed);
 }
@@ -1216,10 +1297,13 @@ void BranchExtensionPlanner::instantiateExtension(BranchExtension &extension,
 
 void BranchExtensionPlanner::finalize() {
   parallelForEach(callees, [&](const auto &callee) {
+    if (callee->extensionsBegin == callee->extensionsEnd)
+      return;
     auto byVA = [](const auto &lhs, const auto &rhs) {
       return lhs->va < rhs->va;
     };
-    sort(callee->extensions, byVA);
+    llvm::sort(extensionsByCallee.begin() + callee->extensionsBegin,
+               extensionsByCallee.begin() + callee->extensionsEnd, byVA);
   });
 
   // Declare every extension before populating any body so chains may
@@ -1231,7 +1315,7 @@ void BranchExtensionPlanner::finalize() {
     if (const auto *defined = dyn_cast<Defined>(targetSym))
       external = defined->isExternal();
     int sequence = 0;
-    for (const auto &extension : callee->extensions) {
+    for (auto *extension : getExtensions(*callee)) {
       SmallString<128> nameStorage;
       // Each segment planner starts numbering at zero. Qualify global symbols
       // outside __TEXT so extenders in different segments cannot collide.
@@ -1267,10 +1351,10 @@ void BranchExtensionPlanner::finalize() {
   });
   assert(boundaryIt == boundaries.end());
 
-  parallelForEach(callees, [](const auto &callee) {
-    if (callee->extensions.empty())
+  parallelForEach(callees, [this](const auto &callee) {
+    if (callee->extensionsBegin == callee->extensionsEnd)
       return;
-    for (const auto &extension : callee->extensions) {
+    for (auto *extension : getExtensions(*callee)) {
       Symbol *target = extension->inwardChainedExtension
                            ? extension->inwardChainedExtension->sym
                            : extension->callee.sym;
@@ -1278,12 +1362,13 @@ void BranchExtensionPlanner::finalize() {
           extension->inwardChainedExtension ? 0 : extension->callee.addend;
       extension->extender.populate(extension->isec, target, addend);
     }
-    for (const auto &callsite : callee->callsites)
-      if (callsite.extension) {
-        callsite.reloc.referent =
-            static_cast<Symbol *>(callsite.extension->sym);
-        callsite.reloc.setAddend(0);
+    for (const auto &neighbors : getFarCallSites(*callee)) {
+      Symbol *sym = neighbors.extension->sym;
+      for (size_t i = neighbors.begin; i != neighbors.end; ++i) {
+        callee->callsites[i].reloc.referent = sym;
+        callee->callsites[i].reloc.setAddend(0);
       }
+    }
   });
 }
 
@@ -1294,12 +1379,15 @@ bool BranchExtensionPlanner::promoteOutOfRangeDirectCalls() {
     if (!calleeVA)
       continue;
 
-    for (const auto &callsite : callee->callsites)
-      if (!callsite.extension && !canReachDirectly(callsite, *calleeVA)) {
-        bool inserted = requiredExtenderRelocs.insert(&callsite.reloc).second;
-        assert(inserted && "direct call already requires an extension");
-        promoted |= inserted;
-      }
+    forEachDirectCallSiteRange(*callee, [&](ArrayRef<CallSite> direct) {
+      for (const auto &callsite : direct)
+        if (!canReachDirectly(callsite, *calleeVA)) {
+          bool inserted = requiredExtenderRelocs.insert(&callsite.reloc).second;
+          assert(inserted && "direct call already requires an extension");
+          promoted |= inserted;
+        }
+      return /*keepVisiting=*/true;
+    });
   }
   return promoted;
 }
@@ -1336,8 +1424,9 @@ void BranchExtensionPlanner::run() {
   if (pass > maxPassCount)
     fatal("branch extension did not converge");
   finalize();
-  size_t extensionTargetCount = count_if(
-      callees, [&](const auto &callee) { return !callee->extensions.empty(); });
+  size_t extensionTargetCount = count_if(callees, [&](const auto &callee) {
+    return callee->extensionsBegin != callee->extensionsEnd;
+  });
   size_t extensionCount = 0;
   for (const InputSectionBoundary &boundary : boundaries)
     extensionCount += boundary.getPlannedExtensions().size();
