@@ -881,6 +881,11 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
 }
 
 void BranchExtensionPlanner::planExtensionsForCallee(Callee &callee) {
+  // Nothing to do without callsites to visit or stale extensions to clear.
+  if (callee.extensions.empty() && callee.farLowerEnd == 0 &&
+      callee.farUpperBegin == callee.callsites.size())
+    return;
+
   // A callsite can hold an extension only if its callee had one in the previous
   // proposal. Clear those so a newly reachable direct call does not retain a
   // stale pointer.
