@@ -1387,12 +1387,45 @@ void BranchExtensionPlanner::finalize() {
           extension->inwardChainedExtension ? 0 : extension->callee.addend;
       extension->extender.populate(extension->isec, target, addend);
     }
-    for (const auto &neighbors : getFarCallSites(*callee)) {
-      Symbol *sym = neighbors.extension->sym;
-      for (size_t i = neighbors.begin; i != neighbors.end; ++i) {
-        callee->callsites[i].reloc.referent = sym;
-        callee->callsites[i].reloc.setAddend(0);
+  });
+
+  // A callee can have hundreds of thousands of callsites to rewrite, so divide
+  // the work by callsite rather than by range or callee.
+  SmallVector<size_t, 0> numCallsitesPrefixSum;
+  numCallsitesPrefixSum.reserve(farCallSites.size());
+  size_t numRewrites = 0;
+  for (const auto &neighbors : farCallSites) {
+    numCallsitesPrefixSum.push_back(numRewrites);
+    numRewrites += neighbors.end - neighbors.begin;
+  }
+  size_t rewritesPerChunk = getInputsPerChunk(numRewrites);
+  size_t numChunks = divideCeil(numRewrites, rewritesPerChunk);
+  parallelFor(0, numChunks, [&](size_t chunkIndex) {
+    size_t chunkBegin = chunkIndex * rewritesPerChunk;
+    size_t chunkEnd = std::min(chunkBegin + rewritesPerChunk, numRewrites);
+    // The chunk begins in the last range whose prefix sum is not above
+    // chunkBegin.
+    size_t firstRange = llvm::upper_bound(numCallsitesPrefixSum, chunkBegin) -
+                        numCallsitesPrefixSum.begin() - 1;
+    // The callsites of that range that the previous chunk rewrites.
+    size_t numSkipped = chunkBegin - numCallsitesPrefixSum[firstRange];
+    // The callsites this chunk still has to rewrite.
+    size_t numRemaining = chunkEnd - chunkBegin;
+    for (const auto *neighbors = &farCallSites[firstRange]; numRemaining != 0;
+         ++neighbors) {
+      const auto &callsites = neighbors->extension->callee.callsites;
+      Symbol *sym = neighbors->extension->sym;
+      size_t firstCallsite = neighbors->begin + numSkipped;
+      // Stop at the end of the range, or earlier if the chunk ends inside it.
+      size_t numCallsites =
+          std::min(neighbors->end - firstCallsite, numRemaining);
+      for (const auto &callsite :
+           callsites.slice(firstCallsite, numCallsites)) {
+        callsite.reloc.referent = sym;
+        callsite.reloc.setAddend(0);
       }
+      numSkipped = 0;
+      numRemaining -= numCallsites;
     }
   });
 }
