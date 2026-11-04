@@ -1424,6 +1424,8 @@ void BranchExtensionPlanner::run() {
   if (pass > maxPassCount)
     fatal("branch extension did not converge");
   finalize();
+  if (!errorHandler().verbose)
+    return;
   size_t extensionTargetCount = count_if(callees, [&](const auto &callee) {
     return callee->extensionsBegin != callee->extensionsEnd;
   });
