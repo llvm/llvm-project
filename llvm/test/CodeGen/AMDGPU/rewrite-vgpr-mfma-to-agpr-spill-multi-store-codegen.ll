@@ -11,38 +11,68 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    s_mov_b32 s0, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v3, 0
 ; CHECK-NEXT:    s_mov_b32 s1, s0
-; CHECK-NEXT:    v_mov_b32_e32 v132, 0x3c003c00
-; CHECK-NEXT:    v_mov_b32_e32 v178, 0
-; CHECK-NEXT:    v_mov_b32_e32 v136, 0
-; CHECK-NEXT:    v_accvgpr_write_b32 a0, 0
-; CHECK-NEXT:    v_accvgpr_write_b32 a1, 0
+; CHECK-NEXT:    v_mov_b32_e32 v20, 0x3c003c00
+; CHECK-NEXT:    v_mov_b32_e32 v130, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v18, 0
+; CHECK-NEXT:    v_accvgpr_write_b32 a112, 0
+; CHECK-NEXT:    v_accvgpr_write_b32 a1, 0
+; CHECK-NEXT:    v_mov_b32_e32 v24, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v34, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v50, 0
-; CHECK-NEXT:    v_mov_b32_e32 v212, 0
+; CHECK-NEXT:    v_accvgpr_write_b32 a16, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v67, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v66, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v82, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v98, 0
-; CHECK-NEXT:    v_mov_b32_e32 v194, 0
+; CHECK-NEXT:    v_mov_b32_e32 v226, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v243, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v114, 0
-; CHECK-NEXT:    v_accvgpr_write_b32 a17, 0
-; CHECK-NEXT:    v_accvgpr_write_b32 a16, 0
+; CHECK-NEXT:    v_accvgpr_write_b32 a33, 0
+; CHECK-NEXT:    v_accvgpr_write_b32 a32, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v161, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v162, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v163, 0
-; CHECK-NEXT:    v_pk_mov_b32 v[134:135], s[0:1], s[0:1] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[22:23], s[0:1], s[0:1] op_sel:[0,1]
 ; CHECK-NEXT:    v_mov_b32_e32 v0, 0x7fc00000
-; CHECK-NEXT:    v_mov_b32_e32 v213, 1.0
-; CHECK-NEXT:    v_mov_b32_e32 v133, v132
+; CHECK-NEXT:    v_accvgpr_write_b32 a17, 1.0
+; CHECK-NEXT:    v_mov_b32_e32 v21, v20
 ; CHECK-NEXT:    v_mov_b32_e32 v2, v3
 ; CHECK-NEXT:    s_mov_b64 vcc, exec
 ; CHECK-NEXT:  .LBB0_1: ; %do.body
 ; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    s_nop 6
+; CHECK-NEXT:    v_accvgpr_mov_b32 a18, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a19, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a20, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a21, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a22, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a23, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a24, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a25, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a26, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a27, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a28, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a29, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a30, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a31, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a49, a31
+; CHECK-NEXT:    v_accvgpr_mov_b32 a48, a30
+; CHECK-NEXT:    v_accvgpr_mov_b32 a47, a29
+; CHECK-NEXT:    v_accvgpr_mov_b32 a46, a28
+; CHECK-NEXT:    v_accvgpr_mov_b32 a45, a27
+; CHECK-NEXT:    v_accvgpr_mov_b32 a44, a26
+; CHECK-NEXT:    v_accvgpr_mov_b32 a43, a25
+; CHECK-NEXT:    v_accvgpr_mov_b32 a42, a24
+; CHECK-NEXT:    v_accvgpr_mov_b32 a41, a23
+; CHECK-NEXT:    v_accvgpr_mov_b32 a40, a22
+; CHECK-NEXT:    v_accvgpr_mov_b32 a39, a21
+; CHECK-NEXT:    v_accvgpr_mov_b32 a38, a20
+; CHECK-NEXT:    v_accvgpr_mov_b32 a37, a19
+; CHECK-NEXT:    v_accvgpr_mov_b32 a36, a18
+; CHECK-NEXT:    v_accvgpr_mov_b32 a35, a17
+; CHECK-NEXT:    v_accvgpr_mov_b32 a34, a16
 ; CHECK-NEXT:    v_mov_b32_e32 v4, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v5, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[34:49], v[22:23], v[22:23], a[34:49]
 ; CHECK-NEXT:    v_mov_b32_e32 v6, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v7, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v8, v3
@@ -55,116 +85,6 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    v_mov_b32_e32 v15, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v16, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v17, v3
-; CHECK-NEXT:    v_mov_b32_e32 v214, v213
-; CHECK-NEXT:    v_mov_b32_e32 v215, v213
-; CHECK-NEXT:    v_mov_b32_e32 v216, v213
-; CHECK-NEXT:    v_mov_b32_e32 v217, v213
-; CHECK-NEXT:    v_mov_b32_e32 v218, v213
-; CHECK-NEXT:    v_mov_b32_e32 v219, v213
-; CHECK-NEXT:    v_mov_b32_e32 v220, v213
-; CHECK-NEXT:    v_mov_b32_e32 v221, v213
-; CHECK-NEXT:    v_mov_b32_e32 v222, v213
-; CHECK-NEXT:    v_mov_b32_e32 v223, v213
-; CHECK-NEXT:    v_mov_b32_e32 v224, v213
-; CHECK-NEXT:    v_mov_b32_e32 v225, v213
-; CHECK-NEXT:    v_mov_b32_e32 v226, v213
-; CHECK-NEXT:    v_mov_b32_e32 v227, v213
-; CHECK-NEXT:    .p2align 3
-; CHECK-NEXT:  ; %bb.2: ; %do.body
-; CHECK-NEXT:    ; in Loop: Header=BB0_1 Depth=1
-; CHECK-NEXT:    v_accvgpr_write_b32 a18, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a19, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a20, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a21, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a22, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a23, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a24, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a25, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a26, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a27, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a28, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a29, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a30, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a31, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a2, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a3, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a4, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a5, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a6, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a7, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a8, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a9, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a10, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a11, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a12, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a13, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a14, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a15, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a47, v17
-; CHECK-NEXT:    v_accvgpr_write_b32 a46, v16
-; CHECK-NEXT:    v_accvgpr_write_b32 a45, v15
-; CHECK-NEXT:    v_accvgpr_write_b32 a44, v14
-; CHECK-NEXT:    v_accvgpr_write_b32 a43, v13
-; CHECK-NEXT:    v_accvgpr_write_b32 a42, v12
-; CHECK-NEXT:    v_accvgpr_write_b32 a41, v11
-; CHECK-NEXT:    v_accvgpr_write_b32 a40, v10
-; CHECK-NEXT:    v_accvgpr_write_b32 a39, v9
-; CHECK-NEXT:    v_accvgpr_write_b32 a38, v8
-; CHECK-NEXT:    v_accvgpr_write_b32 a37, v7
-; CHECK-NEXT:    v_accvgpr_write_b32 a36, v6
-; CHECK-NEXT:    v_accvgpr_write_b32 a35, v5
-; CHECK-NEXT:    v_accvgpr_write_b32 a34, v4
-; CHECK-NEXT:    v_accvgpr_write_b32 a33, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a32, v2
-; CHECK-NEXT:    v_accvgpr_write_b32 a48, v212
-; CHECK-NEXT:    v_accvgpr_write_b32 a49, v213
-; CHECK-NEXT:    v_accvgpr_write_b32 a50, v214
-; CHECK-NEXT:    v_accvgpr_write_b32 a51, v215
-; CHECK-NEXT:    v_accvgpr_write_b32 a52, v216
-; CHECK-NEXT:    v_accvgpr_write_b32 a53, v217
-; CHECK-NEXT:    v_accvgpr_write_b32 a54, v218
-; CHECK-NEXT:    v_accvgpr_write_b32 a55, v219
-; CHECK-NEXT:    v_accvgpr_write_b32 a56, v220
-; CHECK-NEXT:    v_accvgpr_write_b32 a57, v221
-; CHECK-NEXT:    v_accvgpr_write_b32 a58, v222
-; CHECK-NEXT:    v_accvgpr_write_b32 a59, v223
-; CHECK-NEXT:    v_accvgpr_write_b32 a60, v224
-; CHECK-NEXT:    v_accvgpr_write_b32 a61, v225
-; CHECK-NEXT:    v_accvgpr_write_b32 a62, v226
-; CHECK-NEXT:    v_accvgpr_write_b32 a63, v227
-; CHECK-NEXT:    v_accvgpr_mov_b32 a79, a31
-; CHECK-NEXT:    v_accvgpr_mov_b32 a78, a30
-; CHECK-NEXT:    v_accvgpr_mov_b32 a77, a29
-; CHECK-NEXT:    v_accvgpr_mov_b32 a76, a28
-; CHECK-NEXT:    v_accvgpr_mov_b32 a75, a27
-; CHECK-NEXT:    v_accvgpr_mov_b32 a74, a26
-; CHECK-NEXT:    v_accvgpr_mov_b32 a73, a25
-; CHECK-NEXT:    v_accvgpr_mov_b32 a72, a24
-; CHECK-NEXT:    v_accvgpr_mov_b32 a71, a23
-; CHECK-NEXT:    v_accvgpr_mov_b32 a70, a22
-; CHECK-NEXT:    v_accvgpr_mov_b32 a69, a21
-; CHECK-NEXT:    v_accvgpr_mov_b32 a68, a20
-; CHECK-NEXT:    v_accvgpr_mov_b32 a67, a19
-; CHECK-NEXT:    v_accvgpr_mov_b32 a66, a18
-; CHECK-NEXT:    v_accvgpr_mov_b32 a65, a17
-; CHECK-NEXT:    v_accvgpr_mov_b32 a64, a16
-; CHECK-NEXT:    v_accvgpr_mov_b32 a95, a15
-; CHECK-NEXT:    v_accvgpr_mov_b32 a94, a14
-; CHECK-NEXT:    v_accvgpr_mov_b32 a93, a13
-; CHECK-NEXT:    v_accvgpr_mov_b32 a92, a12
-; CHECK-NEXT:    v_accvgpr_mov_b32 a91, a11
-; CHECK-NEXT:    v_accvgpr_mov_b32 a90, a10
-; CHECK-NEXT:    v_accvgpr_mov_b32 a89, a9
-; CHECK-NEXT:    v_accvgpr_mov_b32 a88, a8
-; CHECK-NEXT:    v_accvgpr_mov_b32 a87, a7
-; CHECK-NEXT:    v_accvgpr_mov_b32 a86, a6
-; CHECK-NEXT:    v_accvgpr_mov_b32 a85, a5
-; CHECK-NEXT:    v_accvgpr_mov_b32 a84, a4
-; CHECK-NEXT:    v_accvgpr_mov_b32 a83, a3
-; CHECK-NEXT:    v_accvgpr_mov_b32 a82, a2
-; CHECK-NEXT:    v_accvgpr_mov_b32 a81, a1
-; CHECK-NEXT:    v_accvgpr_mov_b32 a80, a0
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[32:47], v[134:135], v[134:135], a[32:47]
 ; CHECK-NEXT:    v_mov_b32_e32 v68, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v69, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v70, v3
@@ -179,78 +99,162 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    v_mov_b32_e32 v79, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v80, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v81, v3
+; CHECK-NEXT:    v_pk_mov_b32 v[192:193], v[16:17], v[16:17] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[190:191], v[14:15], v[14:15] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[188:189], v[12:13], v[12:13] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[186:187], v[10:11], v[10:11] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[184:185], v[8:9], v[8:9] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[182:183], v[6:7], v[6:7] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[180:181], v[4:5], v[4:5] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[178:179], v[2:3], v[2:3] op_sel:[0,1]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[66:81], v[22:23], v[22:23], v[66:81]
 ; CHECK-NEXT:    v_mov_b32_e32 v1, v3
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[48:63], v[134:135], v[134:135], a[48:63]
+; CHECK-NEXT:    v_accvgpr_mov_b32 a63, a49
+; CHECK-NEXT:    v_accvgpr_mov_b32 a62, a48
+; CHECK-NEXT:    v_accvgpr_mov_b32 a61, a47
+; CHECK-NEXT:    v_accvgpr_mov_b32 a60, a46
+; CHECK-NEXT:    v_accvgpr_mov_b32 a59, a45
+; CHECK-NEXT:    v_accvgpr_mov_b32 a58, a44
+; CHECK-NEXT:    v_accvgpr_mov_b32 a57, a43
+; CHECK-NEXT:    v_accvgpr_mov_b32 a56, a42
+; CHECK-NEXT:    v_accvgpr_mov_b32 a55, a41
+; CHECK-NEXT:    v_accvgpr_mov_b32 a54, a40
+; CHECK-NEXT:    v_accvgpr_mov_b32 a53, a39
+; CHECK-NEXT:    v_accvgpr_mov_b32 a52, a38
+; CHECK-NEXT:    v_accvgpr_mov_b32 a51, a37
+; CHECK-NEXT:    v_accvgpr_mov_b32 a50, a36
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[178:193], v[22:23], v[22:23], v[178:193]
+; CHECK-NEXT:    v_accvgpr_mov_b32 a49, a35
+; CHECK-NEXT:    v_accvgpr_mov_b32 a48, a34
+; CHECK-NEXT:    v_accvgpr_write_b32 a34, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a35, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a36, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a37, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a38, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a39, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a40, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a41, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a42, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a43, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a44, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a45, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a46, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a47, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v2, v3
-; CHECK-NEXT:    v_mov_b32_e32 v13, v178
-; CHECK-NEXT:    v_mov_b32_e32 v14, v136
-; CHECK-NEXT:    v_accvgpr_write_b32 a111, v15
-; CHECK-NEXT:    v_accvgpr_write_b32 a110, v14
-; CHECK-NEXT:    v_accvgpr_write_b32 a109, v13
-; CHECK-NEXT:    v_accvgpr_write_b32 a108, v12
-; CHECK-NEXT:    v_accvgpr_write_b32 a107, v11
-; CHECK-NEXT:    v_accvgpr_write_b32 a106, v10
-; CHECK-NEXT:    v_accvgpr_write_b32 a105, v9
-; CHECK-NEXT:    v_accvgpr_write_b32 a104, v8
-; CHECK-NEXT:    v_accvgpr_write_b32 a103, v7
-; CHECK-NEXT:    v_accvgpr_write_b32 a102, v6
-; CHECK-NEXT:    v_accvgpr_write_b32 a101, v5
-; CHECK-NEXT:    v_accvgpr_write_b32 a100, v4
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[64:79], v[134:135], v[134:135], a[64:79]
-; CHECK-NEXT:    v_accvgpr_write_b32 a99, v3
-; CHECK-NEXT:    v_accvgpr_write_b32 a98, v2
-; CHECK-NEXT:    v_accvgpr_write_b32 a97, v1
-; CHECK-NEXT:    v_accvgpr_write_b32 a96, v0
-; CHECK-NEXT:    v_accvgpr_mov_b32 a127, a47
-; CHECK-NEXT:    v_accvgpr_mov_b32 a126, a46
-; CHECK-NEXT:    v_accvgpr_mov_b32 a125, a45
-; CHECK-NEXT:    v_accvgpr_mov_b32 a124, a44
-; CHECK-NEXT:    v_accvgpr_mov_b32 a123, a43
-; CHECK-NEXT:    v_accvgpr_mov_b32 a122, a42
-; CHECK-NEXT:    v_accvgpr_mov_b32 a121, a41
-; CHECK-NEXT:    v_accvgpr_mov_b32 a120, a40
-; CHECK-NEXT:    v_accvgpr_mov_b32 a119, a39
-; CHECK-NEXT:    v_accvgpr_mov_b32 a118, a38
-; CHECK-NEXT:    v_accvgpr_mov_b32 a117, a37
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[80:95], v[134:135], v[134:135], a[80:95]
-; CHECK-NEXT:    v_accvgpr_mov_b32 a116, a36
-; CHECK-NEXT:    v_accvgpr_mov_b32 a115, a35
-; CHECK-NEXT:    v_accvgpr_mov_b32 a114, a34
-; CHECK-NEXT:    v_accvgpr_mov_b32 a113, a33
-; CHECK-NEXT:    v_accvgpr_mov_b32 a112, a32
-; CHECK-NEXT:    v_accvgpr_mov_b32 a18, a48
-; CHECK-NEXT:    v_accvgpr_mov_b32 a19, a49
-; CHECK-NEXT:    v_accvgpr_mov_b32 a20, a50
-; CHECK-NEXT:    v_accvgpr_mov_b32 a21, a51
-; CHECK-NEXT:    v_accvgpr_mov_b32 a22, a52
-; CHECK-NEXT:    v_accvgpr_mov_b32 a23, a53
-; CHECK-NEXT:    v_accvgpr_mov_b32 a24, a54
-; CHECK-NEXT:    v_accvgpr_mov_b32 a25, a55
-; CHECK-NEXT:    v_accvgpr_mov_b32 a26, a56
-; CHECK-NEXT:    v_accvgpr_mov_b32 a27, a57
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[66:81], v[134:135], v[134:135], v[66:81]
-; CHECK-NEXT:    v_accvgpr_mov_b32 a28, a58
-; CHECK-NEXT:    v_accvgpr_mov_b32 a29, a59
-; CHECK-NEXT:    v_accvgpr_mov_b32 a30, a60
-; CHECK-NEXT:    v_accvgpr_mov_b32 a31, a61
-; CHECK-NEXT:    v_accvgpr_mov_b32 a32, a62
-; CHECK-NEXT:    v_accvgpr_mov_b32 a33, a63
-; CHECK-NEXT:    v_accvgpr_mov_b32 a34, a64
-; CHECK-NEXT:    v_accvgpr_mov_b32 a35, a65
-; CHECK-NEXT:    v_accvgpr_mov_b32 a36, a66
-; CHECK-NEXT:    v_accvgpr_mov_b32 a37, a67
-; CHECK-NEXT:    v_accvgpr_mov_b32 a38, a68
-; CHECK-NEXT:    v_accvgpr_mov_b32 a39, a69
-; CHECK-NEXT:    v_accvgpr_mov_b32 a40, a70
-; CHECK-NEXT:    v_accvgpr_mov_b32 a41, a71
-; CHECK-NEXT:    v_accvgpr_mov_b32 a42, a72
-; CHECK-NEXT:    v_accvgpr_mov_b32 a43, a73
-; CHECK-NEXT:    v_accvgpr_mov_b32 a44, a74
-; CHECK-NEXT:    v_accvgpr_mov_b32 a45, a75
-; CHECK-NEXT:    v_accvgpr_mov_b32 a46, a76
-; CHECK-NEXT:    v_accvgpr_mov_b32 a47, a77
-; CHECK-NEXT:    v_accvgpr_mov_b32 a48, a78
-; CHECK-NEXT:    v_accvgpr_mov_b32 a49, a79
+; CHECK-NEXT:    v_mov_b32_e32 v13, v130
+; CHECK-NEXT:    v_mov_b32_e32 v14, v18
+; CHECK-NEXT:    v_accvgpr_mov_b32 a79, a47
+; CHECK-NEXT:    v_accvgpr_mov_b32 a78, a46
+; CHECK-NEXT:    v_accvgpr_mov_b32 a77, a45
+; CHECK-NEXT:    v_accvgpr_mov_b32 a76, a44
+; CHECK-NEXT:    v_accvgpr_mov_b32 a75, a43
+; CHECK-NEXT:    v_accvgpr_mov_b32 a74, a42
+; CHECK-NEXT:    v_accvgpr_mov_b32 a73, a41
+; CHECK-NEXT:    v_accvgpr_mov_b32 a72, a40
+; CHECK-NEXT:    v_accvgpr_mov_b32 a71, a39
+; CHECK-NEXT:    v_accvgpr_mov_b32 a70, a38
+; CHECK-NEXT:    v_accvgpr_mov_b32 a69, a37
+; CHECK-NEXT:    v_accvgpr_mov_b32 a68, a36
+; CHECK-NEXT:    v_accvgpr_mov_b32 a67, a35
+; CHECK-NEXT:    v_accvgpr_mov_b32 a66, a34
+; CHECK-NEXT:    v_accvgpr_mov_b32 a65, a33
+; CHECK-NEXT:    v_accvgpr_mov_b32 a64, a32
+; CHECK-NEXT:    .p2align 3
+; CHECK-NEXT:  ; %bb.2: ; %do.body
+; CHECK-NEXT:    ; in Loop: Header=BB0_1 Depth=1
+; CHECK-NEXT:    v_accvgpr_write_b32 a95, v15
+; CHECK-NEXT:    v_accvgpr_write_b32 a94, v14
+; CHECK-NEXT:    v_accvgpr_write_b32 a93, v13
+; CHECK-NEXT:    v_accvgpr_write_b32 a92, v12
+; CHECK-NEXT:    v_accvgpr_write_b32 a91, v11
+; CHECK-NEXT:    v_accvgpr_write_b32 a90, v10
+; CHECK-NEXT:    v_accvgpr_write_b32 a89, v9
+; CHECK-NEXT:    v_accvgpr_write_b32 a88, v8
+; CHECK-NEXT:    v_accvgpr_write_b32 a87, v7
+; CHECK-NEXT:    v_accvgpr_write_b32 a86, v6
+; CHECK-NEXT:    v_accvgpr_write_b32 a85, v5
+; CHECK-NEXT:    v_accvgpr_write_b32 a84, v4
+; CHECK-NEXT:    v_accvgpr_write_b32 a83, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a82, v2
+; CHECK-NEXT:    v_accvgpr_write_b32 a81, v1
+; CHECK-NEXT:    v_accvgpr_write_b32 a80, v0
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[64:79], v[22:23], v[22:23], a[64:79]
+; CHECK-NEXT:    v_accvgpr_write_b32 a96, v178
+; CHECK-NEXT:    v_accvgpr_write_b32 a97, v179
+; CHECK-NEXT:    v_accvgpr_write_b32 a98, v180
+; CHECK-NEXT:    v_accvgpr_write_b32 a99, v181
+; CHECK-NEXT:    v_accvgpr_write_b32 a100, v182
+; CHECK-NEXT:    v_accvgpr_write_b32 a101, v183
+; CHECK-NEXT:    v_accvgpr_write_b32 a102, v184
+; CHECK-NEXT:    v_accvgpr_write_b32 a103, v185
+; CHECK-NEXT:    v_accvgpr_write_b32 a104, v186
+; CHECK-NEXT:    v_accvgpr_write_b32 a105, v187
+; CHECK-NEXT:    v_accvgpr_write_b32 a106, v188
+; CHECK-NEXT:    v_accvgpr_write_b32 a107, v189
+; CHECK-NEXT:    v_accvgpr_write_b32 a108, v190
+; CHECK-NEXT:    v_accvgpr_write_b32 a109, v191
+; CHECK-NEXT:    v_accvgpr_write_b32 a110, v192
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[80:95], v[22:23], v[22:23], a[80:95]
+; CHECK-NEXT:    v_accvgpr_write_b32 a111, v193
+; CHECK-NEXT:    v_pk_mov_b32 v[192:193], v[80:81], v[80:81] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[190:191], v[78:79], v[78:79] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[188:189], v[76:77], v[76:77] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[186:187], v[74:75], v[74:75] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[184:185], v[72:73], v[72:73] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[182:183], v[70:71], v[70:71] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[180:181], v[68:69], v[68:69] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[178:179], v[66:67], v[66:67] op_sel:[0,1]
+; CHECK-NEXT:    v_mov_b32_e32 v164, v3
+; CHECK-NEXT:    v_mov_b32_e32 v165, v3
+; CHECK-NEXT:    v_mov_b32_e32 v166, v3
+; CHECK-NEXT:    v_mov_b32_e32 v167, v3
+; CHECK-NEXT:    v_mov_b32_e32 v168, v3
+; CHECK-NEXT:    v_mov_b32_e32 v169, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[178:193], v[22:23], v[22:23], v[178:193]
+; CHECK-NEXT:    v_mov_b32_e32 v170, v3
+; CHECK-NEXT:    v_mov_b32_e32 v171, v3
+; CHECK-NEXT:    v_mov_b32_e32 v172, v3
+; CHECK-NEXT:    v_mov_b32_e32 v173, v3
+; CHECK-NEXT:    v_mov_b32_e32 v174, v3
+; CHECK-NEXT:    v_mov_b32_e32 v175, v3
+; CHECK-NEXT:    v_mov_b32_e32 v176, v3
+; CHECK-NEXT:    v_mov_b32_e32 v177, v3
+; CHECK-NEXT:    v_accvgpr_read_b32 v209, a79
+; CHECK-NEXT:    v_accvgpr_read_b32 v208, a78
+; CHECK-NEXT:    v_accvgpr_read_b32 v207, a77
+; CHECK-NEXT:    v_accvgpr_read_b32 v206, a76
+; CHECK-NEXT:    v_accvgpr_read_b32 v205, a75
+; CHECK-NEXT:    v_accvgpr_read_b32 v204, a74
+; CHECK-NEXT:    v_accvgpr_read_b32 v203, a73
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[162:177], v[22:23], v[22:23], v[162:177]
+; CHECK-NEXT:    v_accvgpr_read_b32 v202, a72
+; CHECK-NEXT:    v_accvgpr_read_b32 v201, a71
+; CHECK-NEXT:    v_accvgpr_read_b32 v200, a70
+; CHECK-NEXT:    v_accvgpr_read_b32 v199, a69
+; CHECK-NEXT:    v_accvgpr_read_b32 v198, a68
+; CHECK-NEXT:    v_accvgpr_read_b32 v197, a67
+; CHECK-NEXT:    v_accvgpr_read_b32 v196, a66
+; CHECK-NEXT:    v_accvgpr_read_b32 v195, a65
+; CHECK-NEXT:    v_accvgpr_read_b32 v194, a64
+; CHECK-NEXT:    v_mov_b32_e32 v5, v24
+; CHECK-NEXT:    v_mov_b32_e32 v13, v3
+; CHECK-NEXT:    v_mov_b32_e32 v14, v3
+; CHECK-NEXT:    v_accvgpr_mov_b32 a34, a48
+; CHECK-NEXT:    v_accvgpr_mov_b32 a35, a49
+; CHECK-NEXT:    v_accvgpr_mov_b32 a36, a50
+; CHECK-NEXT:    v_accvgpr_mov_b32 a37, a51
+; CHECK-NEXT:    v_accvgpr_mov_b32 a38, a52
+; CHECK-NEXT:    v_accvgpr_mov_b32 a39, a53
+; CHECK-NEXT:    v_accvgpr_mov_b32 a40, a54
+; CHECK-NEXT:    v_accvgpr_mov_b32 a41, a55
+; CHECK-NEXT:    v_accvgpr_mov_b32 a42, a56
+; CHECK-NEXT:    v_accvgpr_mov_b32 a43, a57
+; CHECK-NEXT:    v_accvgpr_mov_b32 a44, a58
+; CHECK-NEXT:    v_accvgpr_mov_b32 a45, a59
+; CHECK-NEXT:    v_accvgpr_mov_b32 a46, a60
+; CHECK-NEXT:    v_accvgpr_mov_b32 a47, a61
+; CHECK-NEXT:    v_accvgpr_mov_b32 a48, a62
+; CHECK-NEXT:    v_accvgpr_mov_b32 a49, a63
 ; CHECK-NEXT:    v_accvgpr_mov_b32 a50, a80
 ; CHECK-NEXT:    v_accvgpr_mov_b32 a51, a81
 ; CHECK-NEXT:    v_accvgpr_mov_b32 a52, a82
@@ -267,26 +271,7 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    v_accvgpr_mov_b32 a63, a93
 ; CHECK-NEXT:    v_accvgpr_mov_b32 a64, a94
 ; CHECK-NEXT:    v_accvgpr_mov_b32 a65, a95
-; CHECK-NEXT:    v_mov_b32_e32 v115, v3
-; CHECK-NEXT:    v_mov_b32_e32 v116, v3
-; CHECK-NEXT:    v_mov_b32_e32 v117, v3
-; CHECK-NEXT:    v_mov_b32_e32 v118, v3
-; CHECK-NEXT:    v_mov_b32_e32 v119, v3
-; CHECK-NEXT:    v_mov_b32_e32 v120, v3
-; CHECK-NEXT:    v_mov_b32_e32 v121, v3
-; CHECK-NEXT:    v_mov_b32_e32 v122, v3
-; CHECK-NEXT:    v_mov_b32_e32 v123, v3
-; CHECK-NEXT:    v_mov_b32_e32 v124, v3
-; CHECK-NEXT:    v_mov_b32_e32 v125, v3
-; CHECK-NEXT:    v_mov_b32_e32 v126, v3
-; CHECK-NEXT:    v_mov_b32_e32 v127, v3
-; CHECK-NEXT:    v_mov_b32_e32 v128, v3
-; CHECK-NEXT:    v_mov_b32_e32 v129, v3
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[96:111], v[134:135], v[134:135], a[96:111]
-; CHECK-NEXT:    v_mov_b32_e32 v5, v18
-; CHECK-NEXT:    v_mov_b32_e32 v13, v3
-; CHECK-NEXT:    v_mov_b32_e32 v14, v3
-; CHECK-NEXT:    v_mov_b32_e32 v242, v194
+; CHECK-NEXT:    v_mov_b32_e32 v242, v226
 ; CHECK-NEXT:    v_mov_b32_e32 v228, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v229, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v230, v3
@@ -298,7 +283,6 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    v_mov_b32_e32 v236, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v237, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v238, v3
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[50:65], v[134:135], v[134:135], a[50:65]
 ; CHECK-NEXT:    v_mov_b32_e32 v239, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v240, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v241, v3
@@ -310,107 +294,75 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    v_pk_mov_b32 v[8:9], v[6:7], v[6:7] op_sel:[0,1]
 ; CHECK-NEXT:    v_pk_mov_b32 v[6:7], v[4:5], v[4:5] op_sel:[0,1]
 ; CHECK-NEXT:    v_pk_mov_b32 v[4:5], v[2:3], v[2:3] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[194:195], v[228:229], v[228:229] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[196:197], v[230:231], v[230:231] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[198:199], v[232:233], v[232:233] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[200:201], v[234:235], v[234:235] op_sel:[0,1]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[114:129], v[134:135], v[134:135], v[114:129]
-; CHECK-NEXT:    v_pk_mov_b32 v[202:203], v[236:237], v[236:237] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[204:205], v[238:239], v[238:239] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[206:207], v[240:241], v[240:241] op_sel:[0,1]
-; CHECK-NEXT:    v_accvgpr_read_b32 v20, a50
-; CHECK-NEXT:    v_accvgpr_mov_b32 a50, a96
-; CHECK-NEXT:    v_accvgpr_mov_b32 a51, a97
-; CHECK-NEXT:    v_accvgpr_mov_b32 a52, a98
-; CHECK-NEXT:    v_accvgpr_mov_b32 a53, a99
-; CHECK-NEXT:    v_accvgpr_mov_b32 a54, a100
-; CHECK-NEXT:    v_accvgpr_mov_b32 a55, a101
-; CHECK-NEXT:    v_accvgpr_mov_b32 a56, a102
-; CHECK-NEXT:    v_accvgpr_mov_b32 a57, a103
-; CHECK-NEXT:    v_accvgpr_mov_b32 a58, a104
-; CHECK-NEXT:    v_accvgpr_mov_b32 a59, a105
-; CHECK-NEXT:    v_accvgpr_mov_b32 a60, a106
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[116:131], v[134:135], v[134:135], v[66:81]
-; CHECK-NEXT:    v_accvgpr_mov_b32 a61, a107
-; CHECK-NEXT:    v_accvgpr_mov_b32 a62, a108
-; CHECK-NEXT:    v_accvgpr_mov_b32 a63, a109
-; CHECK-NEXT:    v_accvgpr_mov_b32 a64, a110
-; CHECK-NEXT:    v_accvgpr_mov_b32 a65, a111
-; CHECK-NEXT:    v_pk_mov_b32 v[208:209], v[242:243], v[242:243] op_sel:[0,1]
-; CHECK-NEXT:    v_mov_b32_e32 v164, v3
-; CHECK-NEXT:    v_mov_b32_e32 v165, v3
-; CHECK-NEXT:    v_mov_b32_e32 v166, v3
-; CHECK-NEXT:    v_mov_b32_e32 v167, v3
-; CHECK-NEXT:    v_mov_b32_e32 v168, v3
-; CHECK-NEXT:    v_mov_b32_e32 v169, v3
-; CHECK-NEXT:    v_mov_b32_e32 v170, v3
-; CHECK-NEXT:    v_mov_b32_e32 v171, v3
-; CHECK-NEXT:    v_mov_b32_e32 v172, v3
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[18:33], v[134:135], v[134:135], a[18:33]
-; CHECK-NEXT:    v_mov_b32_e32 v173, v3
-; CHECK-NEXT:    v_mov_b32_e32 v174, v3
-; CHECK-NEXT:    v_mov_b32_e32 v175, v3
-; CHECK-NEXT:    v_mov_b32_e32 v176, v3
-; CHECK-NEXT:    v_mov_b32_e32 v177, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[50:65], v[22:23], v[22:23], a[50:65]
+; CHECK-NEXT:    v_pk_mov_b32 v[226:227], v[228:229], v[228:229] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[228:229], v[230:231], v[230:231] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[230:231], v[232:233], v[232:233] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[232:233], v[234:235], v[234:235] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[234:235], v[236:237], v[236:237] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[236:237], v[238:239], v[238:239] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[238:239], v[240:241], v[240:241] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[240:241], v[242:243], v[242:243] op_sel:[0,1]
+; CHECK-NEXT:    v_mov_b32_e32 v115, v3
+; CHECK-NEXT:    v_mov_b32_e32 v116, v3
+; CHECK-NEXT:    v_mov_b32_e32 v117, v3
+; CHECK-NEXT:    v_mov_b32_e32 v118, v3
+; CHECK-NEXT:    v_mov_b32_e32 v119, v3
+; CHECK-NEXT:    v_mov_b32_e32 v120, v3
+; CHECK-NEXT:    v_mov_b32_e32 v121, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[4:19], v[22:23], v[22:23], v[4:19]
+; CHECK-NEXT:    v_mov_b32_e32 v122, v3
+; CHECK-NEXT:    v_mov_b32_e32 v123, v3
+; CHECK-NEXT:    v_mov_b32_e32 v124, v3
+; CHECK-NEXT:    v_mov_b32_e32 v125, v3
+; CHECK-NEXT:    v_mov_b32_e32 v126, v3
+; CHECK-NEXT:    v_mov_b32_e32 v127, v3
+; CHECK-NEXT:    v_mov_b32_e32 v128, v3
+; CHECK-NEXT:    v_mov_b32_e32 v129, v3
+; CHECK-NEXT:    v_pk_mov_b32 v[130:131], v[176:177], v[176:177] op_sel:[0,1]
 ; CHECK-NEXT:    v_mov_b32_e32 v146, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v147, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v148, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v149, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v150, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v151, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[178:193], v[22:23], v[22:23], v[178:193]
 ; CHECK-NEXT:    v_mov_b32_e32 v152, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v153, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v154, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v155, v3
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[34:49], v[134:135], v[134:135], a[34:49]
 ; CHECK-NEXT:    v_mov_b32_e32 v156, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v157, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v158, v3
-; CHECK-NEXT:    v_accvgpr_mov_b32 a81, a33
-; CHECK-NEXT:    v_accvgpr_mov_b32 a80, a32
-; CHECK-NEXT:    v_accvgpr_mov_b32 a79, a31
-; CHECK-NEXT:    v_accvgpr_mov_b32 a78, a30
-; CHECK-NEXT:    v_accvgpr_mov_b32 a77, a29
-; CHECK-NEXT:    v_accvgpr_mov_b32 a76, a28
-; CHECK-NEXT:    v_accvgpr_mov_b32 a75, a27
-; CHECK-NEXT:    v_accvgpr_mov_b32 a74, a26
-; CHECK-NEXT:    v_accvgpr_mov_b32 a73, a25
-; CHECK-NEXT:    v_accvgpr_mov_b32 a72, a24
-; CHECK-NEXT:    v_accvgpr_mov_b32 a71, a23
-; CHECK-NEXT:    v_accvgpr_mov_b32 a70, a22
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[50:65], v[134:135], v[134:135], a[50:65]
-; CHECK-NEXT:    v_accvgpr_mov_b32 a69, a21
-; CHECK-NEXT:    v_accvgpr_mov_b32 a68, a20
-; CHECK-NEXT:    v_accvgpr_mov_b32 a67, a19
-; CHECK-NEXT:    v_accvgpr_mov_b32 a66, a18
-; CHECK-NEXT:    v_accvgpr_mov_b32 a18, a34
-; CHECK-NEXT:    v_accvgpr_mov_b32 a19, a35
-; CHECK-NEXT:    v_accvgpr_mov_b32 a20, a36
-; CHECK-NEXT:    v_accvgpr_mov_b32 a21, a37
-; CHECK-NEXT:    v_accvgpr_mov_b32 a22, a38
-; CHECK-NEXT:    v_accvgpr_mov_b32 a23, a39
-; CHECK-NEXT:    v_accvgpr_mov_b32 a24, a40
-; CHECK-NEXT:    v_accvgpr_mov_b32 a25, a41
-; CHECK-NEXT:    v_accvgpr_mov_b32 a26, a42
-; CHECK-NEXT:    v_accvgpr_mov_b32 a27, a43
-; CHECK-NEXT:    v_accvgpr_mov_b32 a28, a44
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[4:19], v[134:135], v[134:135], v[4:19]
-; CHECK-NEXT:    v_accvgpr_mov_b32 a29, a45
-; CHECK-NEXT:    v_accvgpr_mov_b32 a30, a46
-; CHECK-NEXT:    v_accvgpr_mov_b32 a31, a47
-; CHECK-NEXT:    v_accvgpr_mov_b32 a32, a48
-; CHECK-NEXT:    v_accvgpr_mov_b32 a33, a49
 ; CHECK-NEXT:    v_mov_b32_e32 v159, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v160, v3
-; CHECK-NEXT:    v_accvgpr_mov_b32 a34, a64
-; CHECK-NEXT:    v_accvgpr_mov_b32 a35, a65
+; CHECK-NEXT:    v_accvgpr_mov_b32 a0, a112
+; CHECK-NEXT:    v_accvgpr_write_b32 a2, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a3, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a4, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a5, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a6, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[226:241], v[22:23], v[22:23], v[226:241]
+; CHECK-NEXT:    v_accvgpr_write_b32 a7, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a8, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a9, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a10, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a11, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a12, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a13, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a14, v3
+; CHECK-NEXT:    v_accvgpr_write_b32 a15, v3
+; CHECK-NEXT:    v_accvgpr_read_b32 v135, a65
+; CHECK-NEXT:    v_accvgpr_read_b32 v134, a64
+; CHECK-NEXT:    v_accvgpr_read_b32 v133, a63
+; CHECK-NEXT:    v_accvgpr_read_b32 v132, a62
 ; CHECK-NEXT:    v_mov_b32_e32 v99, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v100, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[114:129], v[22:23], v[22:23], v[114:129]
 ; CHECK-NEXT:    v_mov_b32_e32 v101, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v102, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v103, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v104, v3
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[116:131], v[134:135], v[134:135], v[116:131]
 ; CHECK-NEXT:    v_mov_b32_e32 v105, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v106, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v107, v3
@@ -422,15 +374,23 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    v_mov_b32_e32 v113, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v35, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v36, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[96:111], v[22:23], v[22:23], a[96:111]
 ; CHECK-NEXT:    v_mov_b32_e32 v37, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v38, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v39, v3
+; CHECK-NEXT:    v_pk_mov_b32 v[116:117], v[162:163], v[162:163] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[118:119], v[164:165], v[164:165] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[120:121], v[166:167], v[166:167] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[122:123], v[168:169], v[168:169] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[124:125], v[170:171], v[170:171] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[126:127], v[172:173], v[172:173] op_sel:[0,1]
+; CHECK-NEXT:    v_pk_mov_b32 v[128:129], v[174:175], v[174:175] op_sel:[0,1]
 ; CHECK-NEXT:    v_mov_b32_e32 v40, v3
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[194:209], v[134:135], v[134:135], v[194:209]
 ; CHECK-NEXT:    v_mov_b32_e32 v41, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v42, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v43, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v44, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[116:131], v[22:23], v[22:23], v[116:131]
 ; CHECK-NEXT:    v_mov_b32_e32 v45, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v46, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v47, v3
@@ -442,14 +402,16 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    v_mov_b32_e32 v54, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v55, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v56, v3
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[162:177], v[134:135], v[134:135], v[162:177]
 ; CHECK-NEXT:    v_mov_b32_e32 v57, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v58, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v59, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v60, v3
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[146:161], v[22:23], v[22:23], v[146:161]
 ; CHECK-NEXT:    v_mov_b32_e32 v61, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v62, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v63, v3
+; CHECK-NEXT:    v_accvgpr_read_b32 v131, a61
+; CHECK-NEXT:    v_accvgpr_read_b32 v130, a60
 ; CHECK-NEXT:    v_mov_b32_e32 v64, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v65, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v83, v3
@@ -458,7 +420,6 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    v_mov_b32_e32 v86, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v87, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v88, v3
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[18:33], v[134:135], v[134:135], a[18:33]
 ; CHECK-NEXT:    v_mov_b32_e32 v89, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v90, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v91, v3
@@ -468,87 +429,106 @@ define amdgpu_kernel void @multi_store_spill_slot() #0 {
 ; CHECK-NEXT:    v_mov_b32_e32 v95, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v96, v3
 ; CHECK-NEXT:    v_mov_b32_e32 v97, v3
-; CHECK-NEXT:    v_pk_mov_b32 v[178:179], v[176:177], v[176:177] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[176:177], v[174:175], v[174:175] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[174:175], v[172:173], v[172:173] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[172:173], v[170:171], v[170:171] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[170:171], v[168:169], v[168:169] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[168:169], v[166:167], v[166:167] op_sel:[0,1]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[146:161], v[134:135], v[134:135], v[146:161]
-; CHECK-NEXT:    v_pk_mov_b32 v[166:167], v[164:165], v[164:165] op_sel:[0,1]
-; CHECK-NEXT:    v_pk_mov_b32 v[164:165], v[162:163], v[162:163] op_sel:[0,1]
+; CHECK-NEXT:    v_accvgpr_mov_b32 a127, a15
+; CHECK-NEXT:    v_accvgpr_mov_b32 a126, a14
+; CHECK-NEXT:    v_accvgpr_mov_b32 a125, a13
+; CHECK-NEXT:    v_accvgpr_mov_b32 a124, a12
+; CHECK-NEXT:    v_accvgpr_mov_b32 a123, a11
+; CHECK-NEXT:    v_accvgpr_mov_b32 a122, a10
+; CHECK-NEXT:    v_accvgpr_mov_b32 a121, a9
+; CHECK-NEXT:    v_accvgpr_mov_b32 a120, a8
+; CHECK-NEXT:    v_accvgpr_mov_b32 a119, a7
+; CHECK-NEXT:    v_accvgpr_mov_b32 a118, a6
+; CHECK-NEXT:    v_accvgpr_mov_b32 a117, a5
+; CHECK-NEXT:    v_accvgpr_mov_b32 a116, a4
+; CHECK-NEXT:    v_accvgpr_mov_b32 a115, a3
+; CHECK-NEXT:    v_accvgpr_mov_b32 a114, a2
+; CHECK-NEXT:    v_accvgpr_mov_b32 a113, a1
+; CHECK-NEXT:    v_accvgpr_mov_b32 a112, a0
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[34:49], v[22:23], v[22:23], a[34:49]
+; CHECK-NEXT:    v_accvgpr_read_b32 v145, a65
+; CHECK-NEXT:    v_accvgpr_read_b32 v144, a64
+; CHECK-NEXT:    v_accvgpr_read_b32 v143, a63
+; CHECK-NEXT:    v_accvgpr_read_b32 v142, a62
+; CHECK-NEXT:    v_accvgpr_read_b32 v141, a61
+; CHECK-NEXT:    v_accvgpr_read_b32 v140, a60
+; CHECK-NEXT:    v_accvgpr_read_b32 v139, a59
+; CHECK-NEXT:    v_accvgpr_read_b32 v138, a58
+; CHECK-NEXT:    v_accvgpr_read_b32 v137, a57
+; CHECK-NEXT:    v_accvgpr_read_b32 v136, a56
+; CHECK-NEXT:    v_accvgpr_read_b32 v135, a55
+; CHECK-NEXT:    v_accvgpr_read_b32 v134, a54
+; CHECK-NEXT:    v_accvgpr_read_b32 v133, a53
+; CHECK-NEXT:    v_accvgpr_read_b32 v132, a52
+; CHECK-NEXT:    v_accvgpr_read_b32 v131, a51
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[194:209], v[22:23], v[22:23], v[194:209]
+; CHECK-NEXT:    v_accvgpr_read_b32 v130, a50
+; CHECK-NEXT:    v_accvgpr_mov_b32 a66, a96
+; CHECK-NEXT:    v_accvgpr_mov_b32 a67, a97
+; CHECK-NEXT:    v_accvgpr_mov_b32 a68, a98
+; CHECK-NEXT:    v_accvgpr_mov_b32 a69, a99
+; CHECK-NEXT:    v_accvgpr_mov_b32 a70, a100
+; CHECK-NEXT:    v_accvgpr_mov_b32 a71, a101
+; CHECK-NEXT:    v_accvgpr_mov_b32 a72, a102
+; CHECK-NEXT:    v_accvgpr_mov_b32 a73, a103
+; CHECK-NEXT:    v_accvgpr_mov_b32 a74, a104
+; CHECK-NEXT:    v_accvgpr_mov_b32 a75, a105
+; CHECK-NEXT:    v_accvgpr_mov_b32 a76, a106
+; CHECK-NEXT:    v_accvgpr_mov_b32 a77, a107
+; CHECK-NEXT:    v_accvgpr_mov_b32 a78, a108
+; CHECK-NEXT:    v_accvgpr_mov_b32 a79, a109
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[4:19], v[22:23], v[22:23], v[4:19]
+; CHECK-NEXT:    v_accvgpr_mov_b32 a80, a110
+; CHECK-NEXT:    v_accvgpr_mov_b32 a81, a111
+; CHECK-NEXT:    v_accvgpr_read_b32 v120, a50
 ; CHECK-NEXT:    v_accvgpr_mov_b32 a1, a0
-; CHECK-NEXT:    v_accvgpr_mov_b32 a20, a50
-; CHECK-NEXT:    v_accvgpr_mov_b32 a21, a51
-; CHECK-NEXT:    v_accvgpr_mov_b32 a22, a52
-; CHECK-NEXT:    v_accvgpr_mov_b32 a23, a53
-; CHECK-NEXT:    v_accvgpr_mov_b32 a24, a54
-; CHECK-NEXT:    v_accvgpr_mov_b32 a25, a55
-; CHECK-NEXT:    v_accvgpr_mov_b32 a26, a56
-; CHECK-NEXT:    v_accvgpr_mov_b32 a27, a57
-; CHECK-NEXT:    v_accvgpr_mov_b32 a28, a58
-; CHECK-NEXT:    v_accvgpr_mov_b32 a29, a59
-; CHECK-NEXT:    v_accvgpr_mov_b32 a30, a60
-; CHECK-NEXT:    v_accvgpr_mov_b32 a31, a61
-; CHECK-NEXT:    v_accvgpr_mov_b32 a32, a62
-; CHECK-NEXT:    v_accvgpr_mov_b32 a33, a63
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[112:127], v[134:135], v[134:135], a[112:127]
-; CHECK-NEXT:    v_accvgpr_read_b32 v136, a20
 ; CHECK-NEXT:    v_mov_b32_e32 v243, v242
-; CHECK-NEXT:    v_accvgpr_mov_b32 a17, a16
+; CHECK-NEXT:    v_accvgpr_mov_b32 a33, a32
 ; CHECK-NEXT:    v_mov_b32_e32 v67, v66
-; CHECK-NEXT:    v_accvgpr_mov_b32 a16, a18
-; CHECK-NEXT:    v_accvgpr_write_b32 a0, v20
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[4:19], v[134:135], v[134:135], v[4:19]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[36:51], v[134:135], v[134:135], a[20:35]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[116:131], v[134:135], v[134:135], v[116:131]
+; CHECK-NEXT:    v_mov_b32_e32 v163, v116
+; CHECK-NEXT:    v_accvgpr_read_b32 v129, a59
+; CHECK-NEXT:    v_accvgpr_read_b32 v128, a58
+; CHECK-NEXT:    v_accvgpr_read_b32 v127, a57
+; CHECK-NEXT:    v_accvgpr_read_b32 v126, a56
+; CHECK-NEXT:    v_accvgpr_read_b32 v125, a55
+; CHECK-NEXT:    v_accvgpr_read_b32 v124, a54
+; CHECK-NEXT:    v_accvgpr_read_b32 v123, a53
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[178:193], v[22:23], v[22:23], v[178:193]
+; CHECK-NEXT:    v_accvgpr_read_b32 v122, a52
+; CHECK-NEXT:    v_accvgpr_read_b32 v121, a51
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[98:113], v[22:23], v[22:23], v[98:113]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[34:49], v[22:23], v[22:23], v[34:49]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[50:65], v[22:23], v[22:23], v[50:65]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[82:97], v[22:23], v[22:23], v[82:97]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[112:127], v[22:23], v[22:23], a[112:127]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[226:241], v[22:23], v[22:23], v[226:241]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[130:145], v[22:23], v[22:23], v[130:145]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[146:161], v[22:23], v[22:23], v[146:161]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[66:81], v[22:23], v[22:23], a[66:81]
 ; CHECK-NEXT:    s_nop 15
 ; CHECK-NEXT:    s_nop 1
-; CHECK-NEXT:    v_accvgpr_read_b32 v193, a51
-; CHECK-NEXT:    v_accvgpr_read_b32 v192, a50
-; CHECK-NEXT:    v_accvgpr_read_b32 v191, a49
-; CHECK-NEXT:    v_accvgpr_read_b32 v190, a48
-; CHECK-NEXT:    v_accvgpr_read_b32 v189, a47
-; CHECK-NEXT:    v_accvgpr_read_b32 v188, a46
-; CHECK-NEXT:    v_accvgpr_read_b32 v187, a45
-; CHECK-NEXT:    v_accvgpr_read_b32 v186, a44
-; CHECK-NEXT:    v_accvgpr_read_b32 v185, a43
-; CHECK-NEXT:    v_accvgpr_read_b32 v184, a42
-; CHECK-NEXT:    v_accvgpr_read_b32 v183, a41
-; CHECK-NEXT:    v_accvgpr_read_b32 v182, a40
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[98:113], v[134:135], v[134:135], v[98:113]
-; CHECK-NEXT:    v_accvgpr_read_b32 v181, a39
-; CHECK-NEXT:    v_accvgpr_read_b32 v180, a38
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[34:49], v[134:135], v[134:135], v[34:49]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[50:65], v[134:135], v[134:135], v[50:65]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[82:97], v[134:135], v[134:135], v[82:97]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[194:209], v[134:135], v[134:135], v[194:209]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[164:179], v[134:135], v[134:135], v[164:179]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[146:161], v[134:135], v[134:135], v[146:161]
-; CHECK-NEXT:    s_nop 15
-; CHECK-NEXT:    s_nop 1
-; CHECK-NEXT:    v_accvgpr_read_b32 v179, a37
-; CHECK-NEXT:    v_accvgpr_read_b32 v178, a36
-; CHECK-NEXT:    v_mov_b32_e32 v163, v164
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[112:127], v[134:135], v[134:135], a[112:127]
 ; CHECK-NEXT:    v_mov_b32_e32 v161, v146
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[66:81], v[134:135], v[134:135], a[66:81]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[34:49], v[22:23], v[22:23], a[34:49]
+; CHECK-NEXT:    v_accvgpr_read_b32 v2, a66
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[194:209], v[22:23], v[22:23], v[194:209]
 ; CHECK-NEXT:    s_nop 15
 ; CHECK-NEXT:    s_nop 0
-; CHECK-NEXT:    v_accvgpr_read_b32 v2, a112
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[4:19], v[134:135], v[134:135], v[4:19]
-; CHECK-NEXT:    v_accvgpr_read_b32 v212, a66
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[116:131], v[134:135], v[132:133], v[116:131]
+; CHECK-NEXT:    v_accvgpr_mov_b32 a16, a34
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[4:19], v[22:23], v[22:23], v[4:19]
+; CHECK-NEXT:    v_accvgpr_write_b32 a32, v194
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[178:193], v[22:23], v[20:21], v[178:193]
 ; CHECK-NEXT:    s_nop 15
 ; CHECK-NEXT:    s_nop 0
-; CHECK-NEXT:    v_mov_b32_e32 v18, v4
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[98:113], v[134:135], v[134:135], v[98:113]
-; CHECK-NEXT:    v_mov_b32_e32 v66, v123
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[34:49], v[134:135], v[134:135], v[34:49]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[50:65], v[134:135], v[134:135], v[50:65]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[82:97], v[134:135], v[134:135], v[82:97]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[194:209], v[134:135], v[134:135], v[194:209]
-; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[178:193], v[134:135], v[134:135], v[178:193]
+; CHECK-NEXT:    v_mov_b32_e32 v24, v4
+; CHECK-NEXT:    v_mov_b32_e32 v18, v120
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[98:113], v[22:23], v[22:23], v[98:113]
+; CHECK-NEXT:    v_mov_b32_e32 v66, v185
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[34:49], v[22:23], v[22:23], v[34:49]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[50:65], v[22:23], v[22:23], v[50:65]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[82:97], v[22:23], v[22:23], v[82:97]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 a[112:127], v[22:23], v[22:23], a[112:127]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[226:241], v[22:23], v[22:23], v[226:241]
+; CHECK-NEXT:    v_mfma_f32_32x32x8f16 v[130:145], v[22:23], v[22:23], v[130:145]
 ; CHECK-NEXT:    s_mov_b64 vcc, vcc
 ; CHECK-NEXT:    s_cbranch_vccnz .LBB0_1
 ; CHECK-NEXT:  ; %bb.3: ; %DummyReturnBlock
