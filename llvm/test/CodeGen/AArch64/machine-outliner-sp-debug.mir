@@ -56,7 +56,9 @@ body:             |
   ; CHECK-NEXT:   early-clobber $sp, $lr = LDRXpost $sp, 16
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.2:
-  ; CHECK-NEXT:   RET undef $lr
+  ; CHECK-NEXT:   liveins: $lr
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   RET $lr
   bb.0:
   liveins: $lr
   $lr = ORRXri $xzr, 1
@@ -71,7 +73,8 @@ body:             |
     $x20, $x19 = LDPXi $sp, 10
     $x20, $x19 = LDPXi $sp, 10
   bb.2:
-    RET undef $lr
+    liveins: $lr
+    RET $lr
 
 ...
 ---
