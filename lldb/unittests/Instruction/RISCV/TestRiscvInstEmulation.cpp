@@ -16,11 +16,13 @@
 
 #include "Plugins/Disassembler/LLVMC/DisassemblerLLVMC.h"
 #include "Plugins/Instruction/RISCV/EmulateInstructionRISCV.h"
-#include "Utility/RISCV_DWARF_Registers.h"
+#include "lldb/Register/RISCV/DWARF.h"
 #include "llvm/Support/TargetSelect.h"
 
 using namespace lldb;
 using namespace lldb_private;
+
+namespace dwarf_regs = lldb_private::registers::riscv::dwarf;
 
 class TestRiscvInstEmulation : public testing::Test {
 public:
@@ -118,55 +120,55 @@ TEST_F(TestRiscvInstEmulation, TestSimpleRiscvFunction) {
   // CFA=sp+0 => fp=<same> ra=<same>.
   row = unwind_plan.GetRowForFunctionOffset(0);
   EXPECT_EQ(0, row->GetOffset());
-  EXPECT_EQ(riscv_dwarf::dwarf_gpr_sp, row->GetCFAValue().GetRegisterNumber());
+  EXPECT_EQ(dwarf_regs::gpr_sp, row->GetCFAValue().GetRegisterNumber());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_fp, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_fp, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_ra, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_ra, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
   // CFA=sp+16 => fp=<same> ra=<same>.
   row = unwind_plan.GetRowForFunctionOffset(2);
   EXPECT_EQ(2, row->GetOffset());
-  EXPECT_EQ(riscv_dwarf::dwarf_gpr_sp, row->GetCFAValue().GetRegisterNumber());
+  EXPECT_EQ(dwarf_regs::gpr_sp, row->GetCFAValue().GetRegisterNumber());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_fp, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_fp, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_ra, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_ra, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
   // CFA=sp+16 => fp=<same> ra=[CFA-8].
   row = unwind_plan.GetRowForFunctionOffset(4);
   EXPECT_EQ(4, row->GetOffset());
-  EXPECT_EQ(riscv_dwarf::dwarf_gpr_sp, row->GetCFAValue().GetRegisterNumber());
+  EXPECT_EQ(dwarf_regs::gpr_sp, row->GetCFAValue().GetRegisterNumber());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_fp, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_fp, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_ra, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_ra, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-8, regloc.GetOffset());
 
   // CFA=sp+16 => fp=[CFA-16] ra=[CFA-8]
   row = unwind_plan.GetRowForFunctionOffset(6);
   EXPECT_EQ(6, row->GetOffset());
-  EXPECT_EQ(riscv_dwarf::dwarf_gpr_sp, row->GetCFAValue().GetRegisterNumber());
+  EXPECT_EQ(dwarf_regs::gpr_sp, row->GetCFAValue().GetRegisterNumber());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_fp, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_fp, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-16, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_ra, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_ra, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-8, regloc.GetOffset());
 
@@ -175,15 +177,15 @@ TEST_F(TestRiscvInstEmulation, TestSimpleRiscvFunction) {
   // locations.
   row = unwind_plan.GetRowForFunctionOffset(8);
   EXPECT_EQ(8, row->GetOffset());
-  EXPECT_EQ(riscv_dwarf::dwarf_gpr_fp, row->GetCFAValue().GetRegisterNumber());
+  EXPECT_EQ(dwarf_regs::gpr_fp, row->GetCFAValue().GetRegisterNumber());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_fp, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_fp, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-16, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_ra, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_ra, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-8, regloc.GetOffset());
 }
@@ -237,22 +239,22 @@ TEST_F(TestRiscvInstEmulation, TestStoreConditional) {
   // instructions.
   const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(0x24);
   ASSERT_NE(nullptr, row);
-  EXPECT_EQ(riscv_dwarf::dwarf_gpr_sp, row->GetCFAValue().GetRegisterNumber());
+  EXPECT_EQ(dwarf_regs::gpr_sp, row->GetCFAValue().GetRegisterNumber());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset());
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_ra, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_ra, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-8, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(riscv_dwarf::dwarf_gpr_fp, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(dwarf_regs::gpr_fp, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-16, regloc.GetOffset());
 
   // The epilogue was reached and emulated.
   row = unwind_plan.GetRowForFunctionOffset(0x30);
   ASSERT_NE(nullptr, row);
-  EXPECT_EQ(riscv_dwarf::dwarf_gpr_sp, row->GetCFAValue().GetRegisterNumber());
+  EXPECT_EQ(dwarf_regs::gpr_sp, row->GetCFAValue().GetRegisterNumber());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset());
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 }

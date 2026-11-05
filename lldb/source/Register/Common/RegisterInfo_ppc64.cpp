@@ -6,14 +6,22 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "lldb/Register/PPC64/EHFrame.h"
 #include <cassert>
 #include <cstddef>
 #include <vector>
 
+#include "lldb/Register/PPC64/DWARF.h"
+#include "lldb/Register/PPC64/ID.h"
 #include "lldb/lldb-defines.h"
+#include "lldb/lldb-enumerations.h"
+#include "lldb/lldb-private-types.h"
 #include "llvm/Support/Compiler.h"
+#include <cstdint>
 
 #include "RegisterInfo_ppc64.h"
+
+using namespace lldb_private;
 
 // Include RegisterInfo_ppc64 to declare our g_register_infos_ppc64
 #define DECLARE_REGISTER_INFOS_PPC64_STRUCT

@@ -8,13 +8,15 @@
 
 #include "RegisterContextELFCore_powerpc.h"
 
+#include "lldb/Register/PPC32/ID.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Utility/DataBufferHeap.h"
-#include "lldb/Register/RegisterValue.h"
 
 #include <memory>
 
 using namespace lldb_private;
+namespace reg_ids = lldb_private::registers::ppc32::id;
 
 RegisterContextELFCore_powerpc::RegisterContextELFCore_powerpc(
     Thread &thread, RegisterInfoInterface *register_info,
@@ -68,7 +70,7 @@ bool RegisterContextELFCore_powerpc::ReadRegister(const RegisterInfo *reg_info,
   if (IsFPR(reg_info->kinds[lldb::eRegisterKindLLDB])) {
     // The register offsets count the registers of the sets before, but m_fpr
     // and m_vec only hold their own set.
-    offset -= GetRegisterInfoAtIndex(fpr_f0_powerpc)->byte_offset;
+    offset -= GetRegisterInfoAtIndex(reg_ids::fpr_f0)->byte_offset;
     const lldb::offset_t fpr_offset = offset;
     uint64_t v = m_fpr.GetMaxU64(&offset, reg_info->byte_size);
     if (offset == fpr_offset + reg_info->byte_size) {
@@ -77,7 +79,7 @@ bool RegisterContextELFCore_powerpc::ReadRegister(const RegisterInfo *reg_info,
     }
   } else if (IsVMX(reg_info->kinds[lldb::eRegisterKindLLDB])) {
     uint32_t v[4];
-    offset -= GetRegisterInfoAtIndex(vmx_v0_powerpc)->byte_offset;
+    offset -= GetRegisterInfoAtIndex(reg_ids::vmx_v0)->byte_offset;
     const lldb::offset_t length =
         m_vec.CopyData(offset, reg_info->byte_size, &v);
     if (length == reg_info->byte_size) {

@@ -16,8 +16,8 @@
 #include "llvm/Support/ErrorHandling.h"
 
 #include "Plugins/Process/OpenBSD/NativeProcessOpenBSD.h"
-#include "Register/Arch/lldb-ppc64-register-enums.h"
 #include "Register/Common/RegisterInfo_ppc64.h"
+#include "lldb/Register/PPC64/ID.h"
 
 // clang-format off
 #include <sys/types.h>
@@ -28,33 +28,35 @@
 #include <cstring>
 
 using namespace lldb;
+namespace reg_ids = lldb_private::registers::ppc64::id;
+
 using namespace lldb_private;
 using namespace lldb_private::process_openbsd;
 
 static const uint32_t g_gpr_regnums_ppc[] = {
-    gpr_r0_ppc64,       gpr_r1_ppc64,  gpr_r2_ppc64,  gpr_r3_ppc64,
-    gpr_r4_ppc64,       gpr_r5_ppc64,  gpr_r6_ppc64,  gpr_r7_ppc64,
-    gpr_r8_ppc64,       gpr_r9_ppc64,  gpr_r10_ppc64, gpr_r11_ppc64,
-    gpr_r12_ppc64,      gpr_r13_ppc64, gpr_r14_ppc64, gpr_r15_ppc64,
-    gpr_r16_ppc64,      gpr_r17_ppc64, gpr_r18_ppc64, gpr_r19_ppc64,
-    gpr_r20_ppc64,      gpr_r21_ppc64, gpr_r22_ppc64, gpr_r23_ppc64,
-    gpr_r24_ppc64,      gpr_r25_ppc64, gpr_r26_ppc64, gpr_r27_ppc64,
-    gpr_r28_ppc64,      gpr_r29_ppc64, gpr_r30_ppc64, gpr_r31_ppc64,
-    gpr_cr_ppc64,       gpr_msr_ppc64, gpr_xer_ppc64, gpr_lr_ppc64,
-    gpr_ctr_ppc64,      gpr_pc_ppc64,
+    reg_ids::gpr_r0,    reg_ids::gpr_r1,  reg_ids::gpr_r2,  reg_ids::gpr_r3,
+    reg_ids::gpr_r4,    reg_ids::gpr_r5,  reg_ids::gpr_r6,  reg_ids::gpr_r7,
+    reg_ids::gpr_r8,    reg_ids::gpr_r9,  reg_ids::gpr_r10, reg_ids::gpr_r11,
+    reg_ids::gpr_r12,   reg_ids::gpr_r13, reg_ids::gpr_r14, reg_ids::gpr_r15,
+    reg_ids::gpr_r16,   reg_ids::gpr_r17, reg_ids::gpr_r18, reg_ids::gpr_r19,
+    reg_ids::gpr_r20,   reg_ids::gpr_r21, reg_ids::gpr_r22, reg_ids::gpr_r23,
+    reg_ids::gpr_r24,   reg_ids::gpr_r25, reg_ids::gpr_r26, reg_ids::gpr_r27,
+    reg_ids::gpr_r28,   reg_ids::gpr_r29, reg_ids::gpr_r30, reg_ids::gpr_r31,
+    reg_ids::gpr_cr,    reg_ids::gpr_msr, reg_ids::gpr_xer, reg_ids::gpr_lr,
+    reg_ids::gpr_ctr,   reg_ids::gpr_pc,
     LLDB_INVALID_REGNUM // register sets need to end with this flag
 };
 
 static const uint32_t g_fpr_regnums_ppc[] = {
-    fpr_f0_ppc64,       fpr_f1_ppc64,  fpr_f2_ppc64,  fpr_f3_ppc64,
-    fpr_f4_ppc64,       fpr_f5_ppc64,  fpr_f6_ppc64,  fpr_f7_ppc64,
-    fpr_f8_ppc64,       fpr_f9_ppc64,  fpr_f10_ppc64, fpr_f11_ppc64,
-    fpr_f12_ppc64,      fpr_f13_ppc64, fpr_f14_ppc64, fpr_f15_ppc64,
-    fpr_f16_ppc64,      fpr_f17_ppc64, fpr_f18_ppc64, fpr_f19_ppc64,
-    fpr_f20_ppc64,      fpr_f21_ppc64, fpr_f22_ppc64, fpr_f23_ppc64,
-    fpr_f24_ppc64,      fpr_f25_ppc64, fpr_f26_ppc64, fpr_f27_ppc64,
-    fpr_f28_ppc64,      fpr_f29_ppc64, fpr_f30_ppc64, fpr_f31_ppc64,
-    fpr_fpscr_ppc64,
+    reg_ids::fpr_f0,    reg_ids::fpr_f1,  reg_ids::fpr_f2,  reg_ids::fpr_f3,
+    reg_ids::fpr_f4,    reg_ids::fpr_f5,  reg_ids::fpr_f6,  reg_ids::fpr_f7,
+    reg_ids::fpr_f8,    reg_ids::fpr_f9,  reg_ids::fpr_f10, reg_ids::fpr_f11,
+    reg_ids::fpr_f12,   reg_ids::fpr_f13, reg_ids::fpr_f14, reg_ids::fpr_f15,
+    reg_ids::fpr_f16,   reg_ids::fpr_f17, reg_ids::fpr_f18, reg_ids::fpr_f19,
+    reg_ids::fpr_f20,   reg_ids::fpr_f21, reg_ids::fpr_f22, reg_ids::fpr_f23,
+    reg_ids::fpr_f24,   reg_ids::fpr_f25, reg_ids::fpr_f26, reg_ids::fpr_f27,
+    reg_ids::fpr_f28,   reg_ids::fpr_f29, reg_ids::fpr_f30, reg_ids::fpr_f31,
+    reg_ids::fpr_fpscr,
     LLDB_INVALID_REGNUM // register sets need to end with this flag
 };
 
@@ -65,9 +67,9 @@ static const uint32_t g_fpr_regnums_ppc[] = {
 static constexpr int k_num_register_sets = 2;
 
 static const RegisterSet g_reg_sets_ppc[k_num_register_sets] = {
-    {"General Purpose Registers", "gpr", k_num_gpr_registers_ppc64,
+    {"General Purpose Registers", "gpr", reg_ids::k_num_gpr_registers,
      g_gpr_regnums_ppc},
-    {"Floating Point Registers", "fpr", k_num_fpr_registers_ppc64,
+    {"Floating Point Registers", "fpr", reg_ids::k_num_fpr_registers,
      g_fpr_regnums_ppc},
 };
 
@@ -106,10 +108,10 @@ uint32_t NativeRegisterContextOpenBSD_powerpc::GetUserRegisterCount() const {
 std::optional<NativeRegisterContextOpenBSD_powerpc::RegSetKind>
 NativeRegisterContextOpenBSD_powerpc::GetSetForNativeRegNum(
     uint32_t reg_num) const {
-  if (reg_num >= k_first_gpr_ppc64 && reg_num <= k_last_gpr_ppc64)
+  if (reg_num >= reg_ids::k_first_gpr && reg_num <= reg_ids::k_last_gpr)
     return GPRegSet;
 
-  if (reg_num >= k_first_fpr_ppc64 && reg_num <= k_last_fpr_ppc64)
+  if (reg_num >= reg_ids::k_first_fpr && reg_num <= reg_ids::k_last_fpr)
     return FPRegSet;
 
   return std::nullopt;
@@ -143,31 +145,31 @@ Status NativeRegisterContextOpenBSD_powerpc::WriteRegisterSet(RegSetKind set) {
 // if it is not kept there in the form the register infos give it.
 uint8_t *
 NativeRegisterContextOpenBSD_powerpc::GetRegisterData(uint32_t reg_num) {
-  if (reg_num >= gpr_r0_ppc64 && reg_num <= gpr_r31_ppc64)
-    return reinterpret_cast<uint8_t *>(&m_gpr.gpr[reg_num - gpr_r0_ppc64]);
+  if (reg_num >= reg_ids::gpr_r0 && reg_num <= reg_ids::gpr_r31)
+    return reinterpret_cast<uint8_t *>(&m_gpr.gpr[reg_num - reg_ids::gpr_r0]);
 
   // struct reg also has the FP registers, but they are taken from struct
   // fpreg, which has fpscr as well.
-  if (reg_num >= fpr_f0_ppc64 && reg_num <= fpr_f31_ppc64)
-    return reinterpret_cast<uint8_t *>(&m_fpr.fpr[reg_num - fpr_f0_ppc64]);
+  if (reg_num >= reg_ids::fpr_f0 && reg_num <= reg_ids::fpr_f31)
+    return reinterpret_cast<uint8_t *>(&m_fpr.fpr[reg_num - reg_ids::fpr_f0]);
 
   // fpscr is 32 bits in struct fpreg but 64 bits in the register infos, so
   // ReadRegister() and WriteRegister() convert it instead of copying it.
-  if (reg_num == fpr_fpscr_ppc64)
+  if (reg_num == reg_ids::fpr_fpscr)
     return nullptr;
 
   switch (reg_num) {
-  case gpr_cr_ppc64:
+  case reg_ids::gpr_cr:
     return reinterpret_cast<uint8_t *>(&m_gpr.cnd);
-  case gpr_msr_ppc64:
+  case reg_ids::gpr_msr:
     return reinterpret_cast<uint8_t *>(&m_gpr.ps);
-  case gpr_xer_ppc64:
+  case reg_ids::gpr_xer:
     return reinterpret_cast<uint8_t *>(&m_gpr.xer);
-  case gpr_lr_ppc64:
+  case reg_ids::gpr_lr:
     return reinterpret_cast<uint8_t *>(&m_gpr.lr);
-  case gpr_ctr_ppc64:
+  case reg_ids::gpr_ctr:
     return reinterpret_cast<uint8_t *>(&m_gpr.cnt);
-  case gpr_pc_ppc64:
+  case reg_ids::gpr_pc:
     return reinterpret_cast<uint8_t *>(&m_gpr.pc);
   }
 
@@ -188,7 +190,7 @@ NativeRegisterContextOpenBSD_powerpc::ReadRegister(const RegisterInfo *reg_info,
 
   std::optional<RegSetKind> set = GetSetForNativeRegNum(reg);
   uint8_t *data = GetRegisterData(reg);
-  if (!set || (!data && reg != fpr_fpscr_ppc64))
+  if (!set || (!data && reg != reg_ids::fpr_fpscr))
     return Status::FromErrorStringWithFormat(
         "register \"%s\" is not in any register set", reg_info->name);
 
@@ -197,7 +199,7 @@ NativeRegisterContextOpenBSD_powerpc::ReadRegister(const RegisterInfo *reg_info,
     return error;
 
   // fpscr is 32 bits in struct fpreg.
-  if (reg == fpr_fpscr_ppc64) {
+  if (reg == reg_ids::fpr_fpscr) {
     reg_value.SetUInt64(m_fpr.fpscr);
     return error;
   }
@@ -219,7 +221,7 @@ Status NativeRegisterContextOpenBSD_powerpc::WriteRegister(
 
   std::optional<RegSetKind> set = GetSetForNativeRegNum(reg);
   uint8_t *data = GetRegisterData(reg);
-  if (!set || (!data && reg != fpr_fpscr_ppc64))
+  if (!set || (!data && reg != reg_ids::fpr_fpscr))
     return Status::FromErrorStringWithFormat(
         "register \"%s\" is not in any register set", reg_info->name);
 
@@ -227,7 +229,7 @@ Status NativeRegisterContextOpenBSD_powerpc::WriteRegister(
   if (error.Fail())
     return error;
 
-  if (reg == fpr_fpscr_ppc64) {
+  if (reg == reg_ids::fpr_fpscr) {
     m_fpr.fpscr = reg_value.GetAsUInt64();
     return WriteRegisterSet(*set);
   }

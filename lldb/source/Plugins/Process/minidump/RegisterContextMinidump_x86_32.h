@@ -11,8 +11,8 @@
 
 #include "MinidumpTypes.h"
 
-#include "Register/Arch/lldb-x86-register-enums.h"
 #include "Register/RegisterInfoInterface.h"
+#include "lldb/Register/X86_32/ID.h"
 
 #include "lldb/Target/RegisterContext.h"
 

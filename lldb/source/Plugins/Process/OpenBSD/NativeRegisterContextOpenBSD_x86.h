@@ -22,7 +22,8 @@
 
 #include "Plugins/Process/OpenBSD/NativeRegisterContextOpenBSD.h"
 #include "Register/Arch/RegisterContext_x86.h"
-#include "Register/Arch/lldb-x86-register-enums.h"
+#include "lldb/Register/X86_32/ID.h"
+#include "lldb/Register/X86_64/ID.h"
 
 namespace lldb_private {
 namespace process_openbsd {

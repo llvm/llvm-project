@@ -8,11 +8,13 @@
 
 #include "RegisterContextOpenBSDCore_powerpc.h"
 
-#include "Register/Arch/lldb-ppc64-register-enums.h"
+#include "lldb/Register/PPC64/ID.h"
 #include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Status.h"
 
 #include <array>
+
+namespace reg_ids = lldb_private::registers::ppc64::id;
 
 using namespace lldb_private;
 
@@ -26,24 +28,25 @@ static constexpr std::array<uint32_t, Count + 1> MakeRegNums() {
 }
 
 static constexpr auto g_gpr_regnums =
-    MakeRegNums<k_first_gpr_ppc64, k_num_gpr_registers_ppc64>();
+    MakeRegNums<reg_ids::k_first_gpr, reg_ids::k_num_gpr_registers>();
 static constexpr auto g_fpr_regnums =
-    MakeRegNums<k_first_fpr_ppc64, k_num_fpr_registers_ppc64>();
+    MakeRegNums<reg_ids::k_first_fpr, reg_ids::k_num_fpr_registers>();
 static constexpr auto g_vmx_regnums =
-    MakeRegNums<k_first_vmx_ppc64, k_num_vmx_registers_ppc64>();
+    MakeRegNums<reg_ids::k_first_vmx, reg_ids::k_num_vmx_registers>();
 static constexpr auto g_vsx_regnums =
-    MakeRegNums<k_first_vsx_ppc64, k_num_vsx_registers_ppc64>();
+    MakeRegNums<reg_ids::k_first_vsx, reg_ids::k_num_vsx_registers>();
 
 // OpenBSD/powerpc has no AltiVec state in its core files, so only the first
 // two sets are provided there.
 static const RegisterSet g_reg_sets[] = {
-    {"General Purpose Registers", "gpr", k_num_gpr_registers_ppc64,
+    {"General Purpose Registers", "gpr", reg_ids::k_num_gpr_registers,
      g_gpr_regnums.data()},
-    {"Floating Point Registers", "fpr", k_num_fpr_registers_ppc64,
+    {"Floating Point Registers", "fpr", reg_ids::k_num_fpr_registers,
      g_fpr_regnums.data()},
-    {"AltiVec/VMX Registers", "vmx", k_num_vmx_registers_ppc64,
+    {"AltiVec/VMX Registers", "vmx", reg_ids::k_num_vmx_registers,
      g_vmx_regnums.data()},
-    {"VSX Registers", "vsx", k_num_vsx_registers_ppc64, g_vsx_regnums.data()},
+    {"VSX Registers", "vsx", reg_ids::k_num_vsx_registers,
+     g_vsx_regnums.data()},
 };
 
 RegisterContextOpenBSDCore_powerpc::RegisterContextOpenBSDCore_powerpc(
@@ -63,8 +66,9 @@ bool RegisterContextOpenBSDCore_powerpc::Is64Bit() const {
 
 size_t RegisterContextOpenBSDCore_powerpc::GetRegisterCount() {
   // The GPRs and FPRs come first in the register numbering.
-  return Is64Bit() ? k_num_registers_ppc64
-                   : k_num_gpr_registers_ppc64 + k_num_fpr_registers_ppc64;
+  return Is64Bit()
+             ? reg_ids::k_num_registers
+             : reg_ids::k_num_gpr_registers + reg_ids::k_num_fpr_registers;
 }
 
 const RegisterInfo *
@@ -99,37 +103,37 @@ struct RegisterLocation {
 
 static std::optional<RegisterLocation> GetRegisterLocation64(uint32_t reg) {
   // struct reg: r0-r31, lr, cr, xer, ctr, pc and ps, 64 bits each.
-  if (reg >= gpr_r0_ppc64 && reg <= gpr_r31_ppc64)
-    return RegisterLocation{false, (reg - gpr_r0_ppc64) * 8, 8};
+  if (reg >= reg_ids::gpr_r0 && reg <= reg_ids::gpr_r31)
+    return RegisterLocation{false, (reg - reg_ids::gpr_r0) * 8, 8};
 
   // struct fpreg: vs0-vs63, 128 bits each, then fpscr, vscr and vrsave, 64
   // bits each. f0-f31 are the first doublewords of vs0-vs31, and vr0-vr31
   // are vs32-vs63.
-  if (reg >= fpr_f0_ppc64 && reg <= fpr_f31_ppc64)
-    return RegisterLocation{true, (reg - fpr_f0_ppc64) * 16, 8};
-  if (reg >= vmx_vr0_ppc64 && reg <= vmx_vr31_ppc64)
-    return RegisterLocation{true, (32 + reg - vmx_vr0_ppc64) * 16, 16};
-  if (reg >= vsx_vs0_ppc64 && reg <= vsx_vs63_ppc64)
-    return RegisterLocation{true, (reg - vsx_vs0_ppc64) * 16, 16};
+  if (reg >= reg_ids::fpr_f0 && reg <= reg_ids::fpr_f31)
+    return RegisterLocation{true, (reg - reg_ids::fpr_f0) * 16, 8};
+  if (reg >= reg_ids::vmx_vr0 && reg <= reg_ids::vmx_vr31)
+    return RegisterLocation{true, (32 + reg - reg_ids::vmx_vr0) * 16, 16};
+  if (reg >= reg_ids::vsx_vs0 && reg <= reg_ids::vsx_vs63)
+    return RegisterLocation{true, (reg - reg_ids::vsx_vs0) * 16, 16};
 
   switch (reg) {
-  case gpr_lr_ppc64:
+  case reg_ids::gpr_lr:
     return RegisterLocation{false, 32 * 8, 8};
-  case gpr_cr_ppc64:
+  case reg_ids::gpr_cr:
     return RegisterLocation{false, 33 * 8, 8};
-  case gpr_xer_ppc64:
+  case reg_ids::gpr_xer:
     return RegisterLocation{false, 34 * 8, 8};
-  case gpr_ctr_ppc64:
+  case reg_ids::gpr_ctr:
     return RegisterLocation{false, 35 * 8, 8};
-  case gpr_pc_ppc64:
+  case reg_ids::gpr_pc:
     return RegisterLocation{false, 36 * 8, 8};
-  case gpr_msr_ppc64:
+  case reg_ids::gpr_msr:
     return RegisterLocation{false, 37 * 8, 8};
-  case fpr_fpscr_ppc64:
+  case reg_ids::fpr_fpscr:
     return RegisterLocation{true, 64 * 16, 8};
-  case vmx_vscr_ppc64:
+  case reg_ids::vmx_vscr:
     return RegisterLocation{true, 64 * 16 + 8, 8};
-  case vmx_vrsave_ppc64:
+  case reg_ids::vmx_vrsave:
     return RegisterLocation{true, 64 * 16 + 16, 8};
   }
   return std::nullopt;
@@ -138,28 +142,28 @@ static std::optional<RegisterLocation> GetRegisterLocation64(uint32_t reg) {
 static std::optional<RegisterLocation> GetRegisterLocation32(uint32_t reg) {
   // struct reg: r0-r31, 32 bits each, f0-f31, 64 bits each, then pc, ps, cr,
   // lr, ctr, xer and mq, 32 bits each.
-  if (reg >= gpr_r0_ppc64 && reg <= gpr_r31_ppc64)
-    return RegisterLocation{false, (reg - gpr_r0_ppc64) * 4, 4};
+  if (reg >= reg_ids::gpr_r0 && reg <= reg_ids::gpr_r31)
+    return RegisterLocation{false, (reg - reg_ids::gpr_r0) * 4, 4};
 
   // struct fpreg: f0-f31, 64 bits each, then a 32-bit fpscr.
-  if (reg >= fpr_f0_ppc64 && reg <= fpr_f31_ppc64)
-    return RegisterLocation{true, (reg - fpr_f0_ppc64) * 8, 8};
+  if (reg >= reg_ids::fpr_f0 && reg <= reg_ids::fpr_f31)
+    return RegisterLocation{true, (reg - reg_ids::fpr_f0) * 8, 8};
 
   const lldb::offset_t specials = 32 * 4 + 32 * 8;
   switch (reg) {
-  case gpr_pc_ppc64:
+  case reg_ids::gpr_pc:
     return RegisterLocation{false, specials, 4};
-  case gpr_msr_ppc64:
+  case reg_ids::gpr_msr:
     return RegisterLocation{false, specials + 4, 4};
-  case gpr_cr_ppc64:
+  case reg_ids::gpr_cr:
     return RegisterLocation{false, specials + 8, 4};
-  case gpr_lr_ppc64:
+  case reg_ids::gpr_lr:
     return RegisterLocation{false, specials + 12, 4};
-  case gpr_ctr_ppc64:
+  case reg_ids::gpr_ctr:
     return RegisterLocation{false, specials + 16, 4};
-  case gpr_xer_ppc64:
+  case reg_ids::gpr_xer:
     return RegisterLocation{false, specials + 20, 4};
-  case fpr_fpscr_ppc64:
+  case reg_ids::fpr_fpscr:
     return RegisterLocation{true, 32 * 8, 4};
   }
   return std::nullopt;

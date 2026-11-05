@@ -7,8 +7,17 @@
 //===----------------------------------------------------------------------===//
 
 #include "RegisterInfoOpenBSD_i386.h"
+
+#include "lldb/lldb-enumerations.h"
+#include "lldb/lldb-private-types.h"
+#include "llvm/Support/Compiler.h"
+#include <cstddef>
+#include <cstdint>
+
 #include "Register/Arch/RegisterContext_x86.h"
-#include "Register/Arch/lldb-x86-register-enums.h"
+#include "lldb/Register/X86_32/DWARF.h"
+#include "lldb/Register/X86_32/EHFrame.h"
+#include "lldb/Register/X86_32/ID.h"
 #include "lldb/lldb-defines.h"
 
 using namespace lldb_private;

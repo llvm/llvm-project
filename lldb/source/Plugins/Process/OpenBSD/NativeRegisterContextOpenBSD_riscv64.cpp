@@ -16,7 +16,7 @@
 #include "llvm/Support/ErrorHandling.h"
 
 #include "Plugins/Process/OpenBSD/NativeProcessOpenBSD.h"
-#include "Register/Arch/lldb-riscv-register-enums.h"
+#include "lldb/Register/RISCV/ID.h"
 #include "Register/Common/RegisterInfo_riscv64.h"
 
 // clang-format off
@@ -28,6 +28,8 @@
 #include <cstring>
 
 using namespace lldb;
+namespace reg_ids = lldb_private::registers::riscv::id;
+
 using namespace lldb_private;
 using namespace lldb_private::process_openbsd;
 
@@ -114,29 +116,29 @@ uint8_t *
 NativeRegisterContextOpenBSD_riscv64::GetRegisterData(uint32_t reg_num) {
   uint64_t *data = nullptr;
 
-  if (reg_num == gpr_pc_riscv)
+  if (reg_num == reg_ids::gpr_pc)
     data = &m_gpr.r_sepc;
-  else if (reg_num == gpr_ra_riscv)
+  else if (reg_num == reg_ids::gpr_ra)
     data = &m_gpr.r_ra;
-  else if (reg_num == gpr_sp_riscv)
+  else if (reg_num == reg_ids::gpr_sp)
     data = &m_gpr.r_sp;
-  else if (reg_num == gpr_gp_riscv)
+  else if (reg_num == reg_ids::gpr_gp)
     data = &m_gpr.r_gp;
-  else if (reg_num == gpr_tp_riscv)
+  else if (reg_num == reg_ids::gpr_tp)
     data = &m_gpr.r_tp;
-  else if (reg_num >= gpr_t0_riscv && reg_num <= gpr_t2_riscv)
-    data = &m_gpr.r_t[reg_num - gpr_t0_riscv];
-  else if (reg_num >= gpr_fp_riscv && reg_num <= gpr_s1_riscv)
-    data = &m_gpr.r_s[reg_num - gpr_fp_riscv];
-  else if (reg_num >= gpr_a0_riscv && reg_num <= gpr_a7_riscv)
-    data = &m_gpr.r_a[reg_num - gpr_a0_riscv];
-  else if (reg_num >= gpr_s2_riscv && reg_num <= gpr_s11_riscv)
-    data = &m_gpr.r_s[2 + reg_num - gpr_s2_riscv];
-  else if (reg_num >= gpr_t3_riscv && reg_num <= gpr_t6_riscv)
-    data = &m_gpr.r_t[3 + reg_num - gpr_t3_riscv];
-  else if (reg_num >= fpr_f0_riscv && reg_num <= fpr_f31_riscv)
-    data = &m_fpr.fp_f[reg_num - fpr_f0_riscv];
-  else if (reg_num == fpr_fcsr_riscv)
+  else if (reg_num >= reg_ids::gpr_t0 && reg_num <= reg_ids::gpr_t2)
+    data = &m_gpr.r_t[reg_num - reg_ids::gpr_t0];
+  else if (reg_num >= reg_ids::gpr_fp && reg_num <= reg_ids::gpr_s1)
+    data = &m_gpr.r_s[reg_num - reg_ids::gpr_fp];
+  else if (reg_num >= reg_ids::gpr_a0 && reg_num <= reg_ids::gpr_a7)
+    data = &m_gpr.r_a[reg_num - reg_ids::gpr_a0];
+  else if (reg_num >= reg_ids::gpr_s2 && reg_num <= reg_ids::gpr_s11)
+    data = &m_gpr.r_s[2 + reg_num - reg_ids::gpr_s2];
+  else if (reg_num >= reg_ids::gpr_t3 && reg_num <= reg_ids::gpr_t6)
+    data = &m_gpr.r_t[3 + reg_num - reg_ids::gpr_t3];
+  else if (reg_num >= reg_ids::fpr_f0 && reg_num <= reg_ids::fpr_f31)
+    data = &m_fpr.fp_f[reg_num - reg_ids::fpr_f0];
+  else if (reg_num == reg_ids::fpr_fcsr)
     // fcsr is 32 bits, the low half of fp_fcsr.
     data = &m_fpr.fp_fcsr;
 
@@ -155,7 +157,7 @@ NativeRegisterContextOpenBSD_riscv64::ReadRegister(const RegisterInfo *reg_info,
         "no lldb regnum for %s",
         reg_info->name ? reg_info->name : "<unknown register>");
 
-  if (reg == gpr_x0_riscv) {
+  if (reg == reg_ids::gpr_x0) {
     reg_value.SetUInt(0, reg_info->byte_size);
     return Status();
   }
@@ -186,7 +188,7 @@ Status NativeRegisterContextOpenBSD_riscv64::WriteRegister(
         reg_info->name ? reg_info->name : "<unknown register>");
 
   // Writes to x0 are discarded, as on the hardware.
-  if (reg == gpr_x0_riscv)
+  if (reg == reg_ids::gpr_x0)
     return Status();
 
   std::optional<RegSetKind> set = GetSetForNativeRegNum(reg);

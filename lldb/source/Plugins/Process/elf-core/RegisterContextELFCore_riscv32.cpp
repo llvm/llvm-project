@@ -7,8 +7,19 @@
 //===----------------------------------------------------------------------===//
 
 #include "RegisterContextELFCore_riscv32.h"
+#include "lldb/Register/RISCV/EHFrame.h"
 
-#include "Register/Arch/lldb-riscv-register-enums.h"
+#include "lldb/Register/RISCV/DWARF.h"
+#include "lldb/Register/RISCV/ID.h"
+#include "lldb/lldb-defines.h"
+#include "lldb/lldb-enumerations.h"
+#include "lldb/lldb-private-types.h"
+#include "lldb/lldb-private.h"
+#include "llvm/Support/Compiler.h"
+#include <cstddef>
+#include <cstdint>
+#include <stddef.h>
+
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Utility/DataBufferHeap.h"
@@ -20,11 +31,11 @@
 #define GPR_OFFSET(idx) ((idx) * sizeof(uint32_t))
 #define FPR_OFFSET(idx) ((idx) * sizeof(uint32_t))
 
+using namespace lldb_private;
+
 #define DECLARE_REGISTER_INFOS_RISCV32_STRUCT
 #include "Register/Arch/RegisterInfos_riscv32.h"
 #undef DECLARE_REGISTER_INFOS_RISCV32_STRUCT
-
-using namespace lldb_private;
 
 static std::vector<uint32_t> CopyRegisterListToVector(const uint32_t *regs) {
   if (!regs)
@@ -171,7 +182,7 @@ bool RegisterContextELFCore_riscv32::ReadRegister(const RegisterInfo *reg_info,
     const uint32_t reg = dyn_reg_info->kinds[lldb::eRegisterKindLLDB];
     if (IsGPR(reg)) {
       // x0 is hardwired to zero and has no slot in the saved GPRs.
-      if (reg == gpr_x0_riscv)
+      if (reg == registers::riscv::id::gpr_x0)
         return value.SetUInt(0, reg_info->byte_size);
 
       // clang-format off
