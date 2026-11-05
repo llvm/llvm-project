@@ -293,6 +293,11 @@ LLVM_ABI bool hasStructReturnType(ID id);
 LLVM_ABI std::tuple<ArrayRef<IITDescriptor>, unsigned, bool>
 getIntrinsicInfoTableEntries(ID id, SmallVectorImpl<IITDescriptor> &T);
 
+/// Append the types in a sequence of concrete IIT type encodings to Types.
+LLVM_ABI void decodeConcreteTypes(LLVMContext &Context,
+                                  ArrayRef<unsigned char> Encoding,
+                                  SmallVectorImpl<Type *> &Types);
+
 /// Returns true if \p FT is a valid function type for intrinsic \p ID. If
 /// `ID` is an overloaded intrinsic, the overload types are pushed into the
 /// OverloadTys vector.
