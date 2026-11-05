@@ -60,6 +60,7 @@ void llvm::initializeCodeGen(PassRegistry &Registry) {
   initializeImplicitNullChecksLegacyPass(Registry);
   initializeIndirectBrExpandLegacyPassPass(Registry);
   initializeInsertCodePrefetchPass(Registry);
+  initializeIntrinsicsVerifierPass(Registry);
   initializeInitUndefLegacyPass(Registry);
   initializeInlineAsmPreparePass(Registry);
   initializeInterleavedLoadCombinePass(Registry);

@@ -9,6 +9,10 @@ llvm_tablegen(AArch64GenCallingConv.inc -gen-callingconv)
 llvm_tablegen(AArch64GenDAGISel.inc -gen-dag-isel)
 llvm_tablegen(AArch64GenDisassemblerTables.inc -gen-disassembler)
 llvm_tablegen(AArch64GenFastISel.inc -gen-fast-isel)
+llvm_tablegen(AArch64GenIntrinsicFeatureChecks.inc -gen-intrinsic-feature-checks
+              -intrinsic-feature-prefix=aarch64 -intrinsic-feature-namespace=AArch64
+              DEPENDS
+              ${LLVM_MAIN_SRC_DIR}/include/llvm/IR/IntrinsicsAArch64.td)
 llvm_tablegen(AArch64GenGlobalISel.inc -gen-global-isel -gisel-extended-llt)
 llvm_tablegen(AArch64GenO0PreLegalizeGICombiner.inc -gen-global-isel-combiner
               -combiners="AArch64O0PreLegalizerCombiner")

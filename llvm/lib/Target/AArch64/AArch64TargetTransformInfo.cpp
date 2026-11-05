@@ -18,7 +18,10 @@
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/CodeGen/BasicTTIImpl.h"
 #include "llvm/CodeGen/CostTable.h"
+#include "llvm/CodeGen/GuardedIntrinsicInfo.h"
 #include "llvm/CodeGen/TargetLowering.h"
+#include "llvm/CodeGen/ValueTypes.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
@@ -8477,4 +8480,11 @@ bool AArch64TTIImpl::isLegalMaskedCompressStore(Type *DataType,
 
   return isElementTypeLegalForCompressStore(
       EVT(LT.second.getScalarType()).getTypeForEVT(Ctx));
+}
+
+#include "AArch64GenIntrinsicFeatureChecks.inc"
+
+const GuardedIntrinsicInfo *AArch64TTIImpl::getIntrinsicInfo() const {
+  static const AArch64GuardedIntrinsicInfo Info;
+  return &Info;
 }
