@@ -51,6 +51,7 @@
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Frontend/OpenMP/OMPVersion.h"
 #include "llvm/IR/Assumptions.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include <limits>
 #include <optional>
 
@@ -7845,9 +7846,21 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
                                        MultiExprArg ArgExprs,
                                        SourceLocation RParenLoc,
                                        Expr *ExecConfig) {
+  // An immediate invocation of a consteval function is already wrapped in a
+  // ConstantExpr (and maybe an ExprWithCleanups); look through them and put the
+  // specialized call back underneath so the registered candidate evaluates it.
+  FullExpr *ImmediateInvocation = nullptr;
+  if (auto *ConstE = dyn_cast<ConstantExpr>(Call.get());
+      ConstE && ConstE->isImmediateInvocation()) {
+    ImmediateInvocation = ConstE;
+    if (auto *EWC = dyn_cast<ExprWithCleanups>(ConstE->getSubExpr()))
+      ImmediateInvocation = EWC;
+  }
+
   // The common case is a regular call we do not want to specialize at all. Try
   // to make that case fast by bailing early.
-  CallExpr *CE = dyn_cast<CallExpr>(Call.get());
+  CallExpr *CE = dyn_cast<CallExpr>(
+      ImmediateInvocation ? ImmediateInvocation->getSubExpr() : Call.get());
   if (!CE)
     return Call;
 
@@ -7948,6 +7961,13 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
       // defined range" we allow.
       Sema::TentativeAnalysisScope Trap(SemaRef);
 
+      // The variant call is part of the base's immediate invocation; do not
+      // register it as a candidate of its own.
+      llvm::SaveAndRestore NoNestedImmediateInvocation(
+          SemaRef.RebuildingImmediateInvocation,
+          SemaRef.RebuildingImmediateInvocation ||
+              ImmediateInvocation != nullptr);
+
       if (auto *SpecializedMethod = dyn_cast<CXXMethodDecl>(BestDecl)) {
         auto *MemberCall = dyn_cast<CXXMemberCallExpr>(CE);
         BestExpr = MemberExpr::CreateImplicit(
@@ -7978,7 +7998,12 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
 
   if (!NewCall.isUsable())
     return Call;
-  return PseudoObjectExpr::Create(getASTContext(), CE, {NewCall.get()}, 0);
+  Expr *Specialized =
+      PseudoObjectExpr::Create(getASTContext(), CE, {NewCall.get()}, 0);
+  if (!ImmediateInvocation)
+    return Specialized;
+  ImmediateInvocation->setSubExpr(Specialized);
+  return Call;
 }
 
 std::optional<std::pair<FunctionDecl *, Expr *>>

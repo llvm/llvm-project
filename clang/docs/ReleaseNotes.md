@@ -1510,6 +1510,7 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - Loop-transforming constructs such as `tile` and `unroll` are now allowed
   inside a `simd` region for OpenMP 6.0 or later, which classifies them as
   simdizable.
+- Fixed a crash when a call to a `consteval` function defined in an `omp begin declare variant` region is not a constant expression. (#GH231182)
 - The `loop` construct without a `bind` clause or with `bind(thread)` is now
   allowed inside a `simd` region for OpenMP 5.0 or later, as the OpenMP
   specification permits.

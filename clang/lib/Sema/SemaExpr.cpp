@@ -18807,6 +18807,10 @@ static void EvaluateAndDiagnoseImmediateInvocation(
   if (!Result || !Notes.empty()) {
     SemaRef.FailedImmediateInvocations.insert(CE);
     Expr *InnerExpr = CE->getSubExpr()->IgnoreImplicit();
+    // An OpenMP 'declare variant' call names its base function in the
+    // syntactic form.
+    if (auto *POE = dyn_cast<PseudoObjectExpr>(InnerExpr))
+      InnerExpr = POE->getSyntacticForm()->IgnoreImplicit();
     if (auto *FunctionalCast = dyn_cast<CXXFunctionalCastExpr>(InnerExpr))
       InnerExpr = FunctionalCast->getSubExpr()->IgnoreImplicit();
     FunctionDecl *FD = nullptr;
@@ -18914,6 +18918,25 @@ static void RemoveNestedImmediateInvocation(
       // Do not rebuild lambdas to avoid creating a new type.
       // Lambdas have already been processed inside their eval contexts.
       return E;
+    }
+
+    /// An OpenMP 'declare variant' call is rebuilt from its syntactic form, so
+    /// immediate invocations in its dropped semantic form are now covered by
+    /// the enclosing one.
+    ExprResult TransformPseudoObjectExpr(PseudoObjectExpr *E) {
+      if (!isa<CallExpr>(E->getSyntacticForm()))
+        return Base::TransformPseudoObjectExpr(E);
+      ExprResult Res = Base::TransformPseudoObjectExpr(E);
+      if (Res.isInvalid())
+        return Res;
+      // Nothing was rebuilt; keep the selected variant.
+      if (Res.get() == E->getSyntacticForm())
+        return E;
+      for (Expr *Semantic : E->semantics())
+        if (auto *CE = dyn_cast<ConstantExpr>(Semantic);
+            CE && CE->isImmediateInvocation())
+          RemoveImmediateInvocation(CE);
+      return Res;
     }
 
     // We do not have enough information to transform opaque expressions and
