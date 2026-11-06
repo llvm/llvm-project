@@ -144,6 +144,7 @@ cc_test(
         ],
         allow_empty = False,
     ),
+    features = ["-layering_check"],  # #include "../../lib/Analysis/ThreadSafetyRanges.h"
     deps = [
         "//clang:analysis",
         "//clang:ast",
