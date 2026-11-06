@@ -801,6 +801,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a crash when an OpenMP `copyprivate` clause names a non-static data member that is not private in the
   enclosing context, which is now diagnosed, a data member inside a member function template, or a structured
   binding. (#GH217893)
+- Fixed a crash when a `_Complex` scalar was an operand of a binary operator together with an integer vector. (#GH111301)
 - Fixed a crash when template argument substitution fails in the type of an OpenMP `declare reduction` or
   `declare mapper` directive. (#GH223366)
 - Fixed an assertion failure when a variable implicitly mapped by an OpenMP `target` directive has a class type

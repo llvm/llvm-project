@@ -10894,8 +10894,9 @@ static bool tryGCCVectorConvertAndSplat(Sema &S, ExprResult *Scalar,
   }
 
   // Reject cases where the vector element type or the scalar element type are
-  // not integral or floating point types.
-  if (!VectorEltTy->isArithmeticType() || !ScalarTy->isArithmeticType())
+  // not integral or real floating point types.
+  if (!VectorEltTy->isArithmeticType() || !ScalarTy->isArithmeticType() ||
+      ScalarTy->isAnyComplexType())
     return true;
 
   // The conversion to apply to the scalar before splatting it,
