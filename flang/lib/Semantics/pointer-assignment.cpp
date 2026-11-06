@@ -345,7 +345,7 @@ bool PointerAssignmentChecker::Check(const evaluate::Designator<T> &d) {
       msg = "%s associated with object '%s' with incompatible type or"
             " shape"_err_en_US;
     } else if (rhsType->corank() > 0 &&
-        (isVolatile_ != last->attrs().test(Attr::VOLATILE))) { // C1020
+        (isVolatile_ != base->attrs().test(Attr::VOLATILE))) { // C1020
       if (isVolatile_) {
         msg = "Pointer may not be VOLATILE when target is a"
               " non-VOLATILE coarray"_err_en_US;
