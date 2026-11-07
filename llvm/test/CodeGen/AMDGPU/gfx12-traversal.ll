@@ -219,15 +219,17 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    ; in Loop: Header=BB0_7 Depth=1
 ; CHECK-NEXT:    v_cmp_ne_u64_e64 s6, v[10:11], v[7:8]
 ; CHECK-NEXT:    v_cmp_eq_u32_e64 s7, 21, v34
+; CHECK-NEXT:    v_mov_b32_e32 v14, v35
 ; CHECK-NEXT:    s_and_b32 s6, s7, s6
 ; CHECK-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; CHECK-NEXT:    v_cndmask_b32_e64 v39, v34, v35, s6
-; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_4) | instid1(VALU_DEP_3)
-; CHECK-NEXT:    v_cmp_eq_u32_e64 s6, v39, v35
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; CHECK-NEXT:    v_cndmask_b32_e64 v39, v34, v14, s6
+; CHECK-NEXT:    v_cmp_eq_u32_e64 s6, v39, v14
 ; CHECK-NEXT:    v_and_b32_e32 v14, 4, v39
 ; CHECK-NEXT:    s_wait_alu depctr_va_sdst(0)
 ; CHECK-NEXT:    v_cndmask_b32_e64 v11, v11, v8, s6
 ; CHECK-NEXT:    v_cndmask_b32_e64 v10, v10, v7, s6
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_3)
 ; CHECK-NEXT:    v_cmp_ne_u32_e64 s7, 0, v14
 ; CHECK-NEXT:    v_mov_b32_e32 v14, v37
 ; CHECK-NEXT:    s_and_saveexec_b32 s18, s7
@@ -277,16 +279,17 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:  .LBB0_27: ; %Flow21
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s14
 ; CHECK-NEXT:  .LBB0_28: ; %bb216
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s13
-; CHECK-NEXT:    v_cmp_eq_u32_e64 s6, 1, v13
 ; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    v_mov_b32_e32 v4, v13
 ; CHECK-NEXT:    v_cndmask_b32_e64 v5, 0, 1, s5
 ; CHECK-NEXT:    s_getpc_b64 s[14:15]
 ; CHECK-NEXT:    s_mov_b32 s14, 0
 ; CHECK-NEXT:    s_sext_i32_i16 s15, s15
-; CHECK-NEXT:    s_and_not1_b32 s7, s6, s5
+; CHECK-NEXT:    v_cmp_eq_u32_e64 s6, 1, v4
 ; CHECK-NEXT:    s_mov_b32 s13, s14
+; CHECK-NEXT:    s_and_not1_b32 s7, s6, s5
 ; CHECK-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; CHECK-NEXT:    v_cndmask_b32_e64 v4, 0, 1, s7
 ; CHECK-NEXT:    v_cmp_ne_u32_e64 s7, 0, v5
