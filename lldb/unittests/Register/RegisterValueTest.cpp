@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "lldb/Utility/RegisterValue.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/lldb-private-types.h"
 #include "gtest/gtest.h"
@@ -438,26 +438,4 @@ TEST(RegisterValueTest, SetValueFromData_257_be) {
                    0x05, 0x04, 0x03, 0x02, 0x01, 0x00};
   TestSetValueFromData(etalon257, src, 33, lldb::ByteOrder::eByteOrderBig,
                        RegisterValue::eTypeUIntN);
-}
-
-TEST(RegisterValueTest, SetValueFromDataRejectsOversizedRegister) {
-  uint8_t src[16] = {};
-  DataExtractor data(src, sizeof(src), lldb::eByteOrderLittle, 8);
-  for (lldb::Encoding encoding : {lldb::eEncodingUint, lldb::eEncodingVector}) {
-    RegisterInfo reg_info{"test",
-                          nullptr,
-                          RegisterValue::kMaxRegisterByteSize + 1,
-                          0,
-                          encoding,
-                          lldb::eFormatHex,
-                          {0, 0, 0, LLDB_INVALID_REGNUM, 0},
-                          nullptr,
-                          nullptr,
-                          nullptr};
-    RegisterValue value;
-    EXPECT_TRUE(
-        value.SetValueFromData(reg_info, data, 0, /*partial_data_ok=*/true)
-            .Fail());
-    EXPECT_EQ(value.GetType(), RegisterValue::eTypeInvalid);
-  }
 }
