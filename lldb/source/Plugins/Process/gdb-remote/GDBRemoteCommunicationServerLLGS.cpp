@@ -3654,10 +3654,9 @@ GDBRemoteCommunicationServerLLGS::Handle_QSaveRegisterState(
   // Grab the register context for the thread.
   NativeRegisterContext& reg_context = thread->GetRegisterContext();
 
-  // Save registers to a buffer.
-  WritableDataBufferSP register_data_sp;
-  Status error = reg_context.ReadAllRegisterValues(register_data_sp);
-  if (error.Fail()) {
+  auto checkpoint = reg_context.SaveCheckpoint();
+  if (!checkpoint) {
+    auto error = Status::FromError(checkpoint.takeError());
     LLDB_LOG(log, "pid {0} failed to save all register values: {1}",
              m_current_process->GetID(), error);
     return SendErrorResponse(0x75);
@@ -3682,7 +3681,9 @@ GDBRemoteCommunicationServerLLGS::Handle_QSaveRegisterState(
     auto saved_registers = m_saved_registers.Lock();
     assert((saved_registers->map.find(save_id) == saved_registers->map.end()) &&
            "GetNextRegisterSaveID() returned an existing register save id");
-    saved_registers->map[save_id] = {register_data_sp, std::move(siginfo)};
+    saved_registers->map[save_id] = {
+        std::make_shared<RegisterCheckpoint>(std::move(*checkpoint)),
+        std::move(siginfo)};
   }
 
   // Write the response.
@@ -3723,7 +3724,7 @@ GDBRemoteCommunicationServerLLGS::Handle_QRestoreRegisterState(
   // Grab the register context for the thread.
   NativeRegisterContext &reg_context = thread->GetRegisterContext();
 
-  // Retrieve register state buffer, then remove from the list.
+  // Retrieve register state, then remove it from the list.
   SavedRegisters::State state;
   {
     auto saved_registers = m_saved_registers.Lock();
@@ -3742,7 +3743,8 @@ GDBRemoteCommunicationServerLLGS::Handle_QRestoreRegisterState(
     saved_registers->map.erase(it);
   }
 
-  Status error = reg_context.WriteAllRegisterValues(state.registers);
+  Status error = Status::FromError(
+      reg_context.RestoreCheckpoint(*state.checkpoint));
   if (error.Fail()) {
     LLDB_LOG(log, "pid {0} failed to restore all register values: {1}",
              m_current_process->GetID(), error);

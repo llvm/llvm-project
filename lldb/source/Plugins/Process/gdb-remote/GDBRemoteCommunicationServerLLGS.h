@@ -150,7 +150,7 @@ protected:
 
   struct SavedRegisters {
     struct State {
-      lldb::DataBufferSP registers;
+      std::shared_ptr<RegisterCheckpoint> checkpoint;
       /// The siginfo of the thread, if we were able to get it.
       std::unique_ptr<llvm::MemoryBuffer> siginfo;
     };
