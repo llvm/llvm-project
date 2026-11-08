@@ -28,3 +28,17 @@ void f() {
   a.bar<int>(); // expected-warning {{calling function 'bar<int>' requires holding mutex 'a.mu1' exclusively}} \
                    expected-warning {{calling function 'bar<int>' requires holding mutex 'a.mu2' exclusively}}
 }
+
+namespace TryAcquireTemplateTests {
+
+class __attribute__((capability("mutex"))) CapMutex {
+public:
+  void Lock() __attribute__((acquire_capability()));
+  void ReaderLock() __attribute__((acquire_shared_capability()));
+  void Unlock() __attribute__((release_capability()));
+  void ReaderUnlock() __attribute__((release_shared_capability()));
+  bool TryLock() __attribute__((try_acquire_capability(true)));
+  bool ReaderTryLock() __attribute__((try_acquire_shared_capability(true)));
+};
+
+} // namespace TryAcquireTemplateTests

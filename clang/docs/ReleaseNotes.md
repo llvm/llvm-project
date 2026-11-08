@@ -635,6 +635,17 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `s->dst.len`, and is reported as `dst->Scratch::lock` when no enclosing
   object is reachable.
 
+- The success value of `try_acquire_capability` and
+  `try_acquire_shared_capability` may now be any integer or boolean constant
+  expression, including a call of a `constexpr` function, with any non-zero
+  value meaning `true` and zero meaning `false`. The new
+  `-Wthread-safety-attributes` warnings (enabled by `-Wthread-safety`) diagnose
+  success values other than `true`, `false`, `1` and `0`, and success values
+  that are not constant expressions. The analysis now ignores attributes whose
+  success value is not a constant expression instead of treating the success
+  value as `false`. A type-dependent success value such as `T::value` is now
+  accepted and checked when the template is instantiated.
+
 ### Improvements to Clang's diagnostics
 
 - Errors for invalid element types during instantiation of an `ext_vector_type`

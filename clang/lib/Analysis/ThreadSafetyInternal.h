@@ -845,6 +845,7 @@ class LLVM_LIBRARY_VISIBILITY ThreadSafetyAnalyzer {
   SExprBuilder SxBuilder;
 
   ThreadSafetyHandler &Handler;
+  ASTContext *ASTCtx = nullptr;
   const FunctionDecl *CurrentFunction = nullptr;
   LocalVariableMap LocalVarMap;
   // Maps constructed objects to `this` placeholder prior to initialization.
