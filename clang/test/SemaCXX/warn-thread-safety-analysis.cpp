@@ -10189,6 +10189,8 @@ int RedeclReentrantHolder::tryLockRangeOnce(bool cond)
 
 struct LoopExitAndDerefTryAcquireHolder {
   Mutex mu;
+  int state;
+  bool ready();
   void waitStep();
 
   int validLoopUnmodifiedVar(bool fail) TRY_ACQUIRE_RANGE(0, 0, mu) {
@@ -10201,6 +10203,26 @@ struct LoopExitAndDerefTryAcquireHolder {
       ret = -16;
     }
     return ret;
+  }
+
+  static LoopExitAndDerefTryAcquireHolder *
+  validDerefMemberCallAndField(LoopExitAndDerefTryAcquireHolder *dev)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, dev->mu) {
+    dev->mu.Lock();
+    if (dev->state > 1 || !dev->ready()) {
+      dev->mu.Unlock();
+      return nullptr;
+    }
+    return dev;
+  }
+
+  static LoopExitAndDerefTryAcquireHolder *
+  badShortCircuitDeref(LoopExitAndDerefTryAcquireHolder *dev, bool check)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, dev->mu) {
+    dev->mu.Lock(); // expected-note {{mutex acquired here}}
+    bool ok = check && dev->ready();
+    (void)ok;
+    return dev; // expected-warning {{mutex 'dev->mu' is still held at the end of function}}
   }
 };
 
