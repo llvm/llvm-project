@@ -6513,37 +6513,28 @@ void Sema::BuildVariableInstantiation(
       NewVar->isLocalExternDecl() ? RedeclarationKind::ForExternalRedeclaration
                                   : forRedeclarationInCurContext());
 
-  VarDecl *PatternPrev = nullptr;
   if (NewVar->isLocalExternDecl()) {
+    // Merge with the nearest previous declaration that exists in this
+    // instantiation.
     for (VarDecl *Prev = OldVar->getPreviousDecl(); Prev;
          Prev = Prev->getPreviousDecl()) {
-      DeclContext *PrevDC = Prev->getDeclContext();
-      if (!PrevDC->isDependentContext()) {
-        PatternPrev = Prev;
+      if (!Prev->getDeclContext()->isDependentContext()) {
+        Previous.addDecl(Prev);
         break;
       }
-      if (PrevDC != OldVar->getDeclContext())
-        break;
-      if (CurrentInstantiationScope &&
-          CurrentInstantiationScope->getInstantiationOfIfExists(Prev)) {
-        PatternPrev = Prev;
+      if (auto *Found =
+              CurrentInstantiationScope->getInstantiationOfIfExists(Prev)) {
+        Previous.addDecl(cast<NamedDecl>(cast<Decl *>(*Found)));
         break;
       }
-      // Discarded 'if constexpr' branch: look further back.
     }
   }
 
-  if (PatternPrev) {
-    // We have a previous declaration. Use that one, so we merge with the
-    // right type.
-    if (NamedDecl *NewPrev = FindInstantiatedDecl(NewVar->getLocation(),
-                                                  PatternPrev, TemplateArgs))
-      Previous.addDecl(NewPrev);
-  } else if (!isa<VarTemplateSpecializationDecl>(NewVar) &&
-             OldVar->hasLinkage()) {
-    LookupQualifiedName(Previous, NewVar->getDeclContext(), false);
-  } else if (PrevDeclForVarTemplateSpecialization) {
-    Previous.addDecl(PrevDeclForVarTemplateSpecialization);
+  if (Previous.empty()) {
+    if (!isa<VarTemplateSpecializationDecl>(NewVar) && OldVar->hasLinkage())
+      LookupQualifiedName(Previous, NewVar->getDeclContext(), false);
+    else if (PrevDeclForVarTemplateSpecialization)
+      Previous.addDecl(PrevDeclForVarTemplateSpecialization);
   }
   CheckVariableDeclaration(NewVar, Previous);
 
