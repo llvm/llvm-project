@@ -344,10 +344,12 @@ static bool writtenBetween(MemorySSA *MSSA, BatchAAResults &AA,
 /// Create a memset.inline if \p IsForceInlined is true, or a memset otherwise.
 static CallInst *createMemSet(IRBuilder<> &Builder, Value *Ptr, Value *Val,
                               Value *Size, MaybeAlign Align,
-                              bool IsForceInlined) {
+                              bool IsForceInlined, const AAMDNodes &AATags) {
   if (IsForceInlined)
-    return Builder.CreateMemSetInline(Ptr, Align, Val, Size);
-  return Builder.CreateMemSet(Ptr, Val, Size, Align);
+    return Builder.CreateMemSetInline(Ptr, Align, Val, Size,
+                                      /*IsVolatile=*/false, AATags);
+  return Builder.CreateMemSet(Ptr, Val, Size, Align, /*isVolatile=*/false,
+                              AATags);
 }
 
 /// When scanning forward over instructions, we look for some other patterns to
@@ -486,9 +488,15 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
         !MemSets.empty() && all_of(MemSets, [](Instruction *I) {
           return cast<MemSetInst>(I)->isForceInlined();
         });
+
+    AAMDNodes AATags = Range.TheStores[0]->getAAMetadata();
+    for (Instruction *SI : ArrayRef(Range.TheStores).drop_front())
+      AATags = AATags.merge(SI->getAAMetadata());
+    AATags = AATags.extendTo(Range.End - Range.Start);
+
     AMemSet = createMemSet(Builder, StartPtr, ByteVal,
                            Builder.getInt64(Range.End - Range.Start),
-                           Range.Alignment, IsForceInlined);
+                           Range.Alignment, IsForceInlined, AATags);
     AMemSet->mergeDIAssignID(Range.TheStores);
 
     LLVM_DEBUG(dbgs() << "Replace stores:\n"; for (Instruction *SI
@@ -682,16 +690,21 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
         UseMemMove = true;
 
       IRBuilder<> Builder(P);
-      Value *Size =
-          Builder.CreateTypeSize(Builder.getInt64Ty(), DL.getTypeStoreSize(T));
+      TypeSize StoreSize = DL.getTypeStoreSize(T);
+      Value *Size = Builder.CreateTypeSize(Builder.getInt64Ty(), StoreSize);
+      AAMDNodes AATags = LI->getAAMetadata().merge(SI->getAAMetadata());
+      AATags = StoreSize.isScalable()
+                   ? AATags.extendTo(std::nullopt)
+                   : AATags.extendTo(StoreSize.getFixedValue());
       Instruction *M;
       if (UseMemMove)
         M = Builder.CreateMemMove(SI->getPointerOperand(), SI->getAlign(),
-                                  LI->getPointerOperand(), LI->getAlign(),
-                                  Size);
+                                  LI->getPointerOperand(), LI->getAlign(), Size,
+                                  /*isVolatile=*/false, AATags);
       else
         M = Builder.CreateMemCpy(SI->getPointerOperand(), SI->getAlign(),
-                                 LI->getPointerOperand(), LI->getAlign(), Size);
+                                 LI->getPointerOperand(), LI->getAlign(), Size,
+                                 /*isVolatile=*/false, AATags);
       M->copyMetadata(*SI, LLVMContext::MD_DIAssignID);
 
       LLVM_DEBUG(dbgs() << "Promoting " << *LI << " to " << *SI << " => " << *M
@@ -807,8 +820,9 @@ bool MemCpyOptPass::processStore(StoreInst *SI, BasicBlock::iterator &BBI) {
     return false;
 
   IRBuilder<> Builder(SI);
+  AAMDNodes AATags = SI->getAAMetadata().extendTo(Size.getFixedValue());
   auto *M = Builder.CreateMemSet(SI->getPointerOperand(), ByteVal, Size,
-                                 SI->getAlign());
+                                 SI->getAlign(), /*isVolatile=*/false, AATags);
   M->copyMetadata(*SI, LLVMContext::MD_DIAssignID);
 
   LLVM_DEBUG(dbgs() << "Promoting " << *SI << " to " << *M << "\n");
@@ -1251,20 +1265,26 @@ bool MemCpyOptPass::processMemCpyMemCpyDependence(MemCpyInst *M,
 
   // TODO: Is this worth it if we're creating a less aligned memcpy? For
   // example we could be moving from movaps -> movq on x86.
+  AAMDNodes AATags =
+      M->getAAMetadata().merge(MDep->getAAMetadata().shift(MForwardOffset));
+  AATags = AATags.extendTo(CopyLength);
+
   Instruction *NewM;
   if (UseMemMove)
     NewM = Builder.CreateMemMove(M->getDest(), M->getDestAlign(), CopySource,
-                                 CopySourceAlign, CopyLength, M->isVolatile());
+                                 CopySourceAlign, CopyLength, M->isVolatile(),
+                                 AATags);
   else if (M->isForceInlined())
     // llvm.memcpy may be promoted to llvm.memcpy.inline, but the converse is
     // never allowed since that would allow the latter to be lowered as a call
     // to an external function.
     NewM = Builder.CreateMemCpyInline(M->getDest(), M->getDestAlign(),
                                       CopySource, CopySourceAlign, CopyLength,
-                                      M->isVolatile());
+                                      M->isVolatile(), AATags);
   else
     NewM = Builder.CreateMemCpy(M->getDest(), M->getDestAlign(), CopySource,
-                                CopySourceAlign, CopyLength, M->isVolatile());
+                                CopySourceAlign, CopyLength, M->isVolatile(),
+                                AATags);
 
   NewM->copyMetadata(*M, LLVMContext::MD_DIAssignID);
 
@@ -1378,9 +1398,15 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   // value profiling data about the 2 sizes.
   if (auto *SI = dyn_cast<SelectInst>(MemsetLen))
     setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+  AAMDNodes AATags = MemSet->getAAMetadata();
+  if (auto *SrcSizeC = dyn_cast<ConstantInt>(SrcSize))
+    AATags = AATags.shift(SrcSizeC->getZExtValue());
+  else
+    AATags.TBAAStruct = nullptr;
+  AATags = AATags.extendTo(MemsetLen);
   Instruction *NewMemSet = createMemSet(
       Builder, Builder.CreatePtrAdd(Dest, SrcSize), MemSet->getOperand(1),
-      MemsetLen, Alignment, MemSet->isForceInlined());
+      MemsetLen, Alignment, MemSet->isForceInlined(), AATags);
 
   assert(isa<MemoryDef>(MSSA->getMemoryAccess(MemCpy)) &&
          "MemCpy must be a MemoryDef");
@@ -1498,14 +1524,17 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
   IRBuilder<> Builder(MemCpy);
   Value *DestPtr = MemCpy->getRawDest();
   MaybeAlign Align = MemCpy->getDestAlign();
+  AAMDNodes AATags = MemCpy->getAAMetadata();
   if (MOffset < 0) {
     DestPtr = Builder.CreatePtrAddWithSignedOffset(DestPtr, -MOffset);
     if (Align)
       Align = commonAlignment(*Align, -MOffset);
+    AATags = AATags.shift(-MOffset);
   }
-
-  Instruction *NewM = createMemSet(Builder, DestPtr, MemSet->getOperand(1),
-                                   CopySize, Align, MemCpy->isForceInlined());
+  AATags = AATags.extendTo(CopySize);
+  Instruction *NewM =
+      createMemSet(Builder, DestPtr, MemSet->getOperand(1), CopySize, Align,
+                   MemCpy->isForceInlined(), AATags);
   auto *LastDef = cast<MemoryDef>(MSSA->getMemoryAccess(MemCpy));
   auto *NewAccess = MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
   MSSAU->insertDef(cast<MemoryDef>(NewAccess), /*RenameUses=*/true);
@@ -1843,9 +1872,9 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
       if (Value *ByteVal = isBytewiseValue(GV->getInitializer(),
                                            M->getDataLayout())) {
         IRBuilder<> Builder(M);
-        Instruction *NewM =
-            createMemSet(Builder, M->getRawDest(), ByteVal, M->getLength(),
-                         M->getDestAlign(), M->isForceInlined());
+        Instruction *NewM = createMemSet(
+            Builder, M->getRawDest(), ByteVal, M->getLength(),
+            M->getDestAlign(), M->isForceInlined(), M->getAAMetadata());
         auto *LastDef = cast<MemoryDef>(MA);
         auto *NewAccess =
             MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
