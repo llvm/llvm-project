@@ -144,9 +144,23 @@ TEST(TimerTest, CategoryNames) {
   // Each name has exactly one category.
   EXPECT_EQ(&cat, &Timer::Category::Get("TimerTest.CategoryNames"));
   EXPECT_NE(&cat, &Timer::Category::Get("TimerTest.Other"));
+
+  // Dynamic components are appended without being split at dots.
+  std::vector<std::string> components = {"a b", "c.d"};
+  Timer::Category &dynamic =
+      Timer::Category::Get("TimerTest.Dynamic", components);
+  EXPECT_EQ("TimerTest.Dynamic.a b.c.d", dynamic.GetName());
+  EXPECT_EQ(std::vector<std::string>({"TimerTest", "Dynamic", "a b", "c.d"}),
+            dynamic.GetPath().vec());
+  EXPECT_EQ(&dynamic, &Timer::Category::Get("TimerTest.Dynamic", components));
+  EXPECT_NE(&dynamic, &Timer::Category::Get("TimerTest.Dynamic.a b.c.d"));
 }
 
 static void RunScopedTimer() { LLDB_SCOPED_TIMER("TimerTest.Scoped"); }
+
+static void RunDynamicTimer(const std::vector<std::string> &components) {
+  Timer timer(Timer::Category::Get("TimerTest.Dynamic", components));
+}
 
 static void RunFormattedScopedTimers() {
   {
@@ -161,16 +175,23 @@ TEST(TimerTest, ScopedTimers) {
   Timer::ResetCategoryTimes();
   RunScopedTimer();
   RunScopedTimer();
+  RunDynamicTimer({"a"});
+  RunDynamicTimer({"b"});
+  RunDynamicTimer({"b"});
   RunFormattedScopedTimers();
 
   StreamString ss;
   Timer::DumpCategoryTimes(ss);
   llvm::StringRef dump = ss.GetString();
   std::optional<CategoryStats> scoped = ParseCategory(dump, "TimerTest.Scoped");
+  std::optional<CategoryStats> a = ParseCategory(dump, "TimerTest.Dynamic.a");
+  std::optional<CategoryStats> b = ParseCategory(dump, "TimerTest.Dynamic.b");
   std::optional<CategoryStats> f = ParseCategory(dump, "TimerTest.ScopedF");
   std::optional<CategoryStats> v = ParseCategory(dump, "TimerTest.ScopedV");
-  ASSERT_TRUE(scoped && f && v) << "String: " << ss.GetData();
+  ASSERT_TRUE(scoped && a && b && f && v) << "String: " << ss.GetData();
   EXPECT_EQ(2, scoped->count);
+  EXPECT_EQ(1, a->count);
+  EXPECT_EQ(2, b->count);
   EXPECT_EQ(1, f->count);
   EXPECT_EQ(1, v->count);
 }

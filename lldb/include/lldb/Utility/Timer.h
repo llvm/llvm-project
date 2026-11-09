@@ -42,6 +42,13 @@ public:
     /// necessary.
     static Category &Get(llvm::StringRef name);
 
+    /// Returns the category whose name is \p name followed by the given
+    /// components, creating it if necessary. This is meant for categories that
+    /// are derived from a dynamic name (e.g., the name of a command). The
+    /// components are taken verbatim and are not split on dots.
+    static Category &Get(llvm::StringRef name,
+                         llvm::ArrayRef<std::string> components);
+
     /// Returns the full name with all components separated by dots.
     llvm::StringRef GetName() const { return m_name; }
 
