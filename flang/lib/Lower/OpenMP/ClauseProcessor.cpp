@@ -2388,8 +2388,12 @@ bool ClauseProcessor::processMap(
   };
 
   bool clauseFound = findRepeatableClause<omp::clause::Map>(process);
+  bool isTargetEnterExitData =
+      directive == llvm::omp::Directive::OMPD_target_enter_data ||
+      directive == llvm::omp::Directive::OMPD_target_exit_data;
   insertChildMapInfoIntoParent(converter, semaCtx, stmtCtx, parentMemberIndices,
-                               result.mapVars, *ptrMapObjects);
+                               result.mapVars, *ptrMapObjects,
+                               isTargetEnterExitData);
   reconcileDeclareMapperIteratedMembers(
       converter, getEnclosingDeclareMapper(converter), result.mapIterated,
       result.mapVars, *ptrMapObjects);
