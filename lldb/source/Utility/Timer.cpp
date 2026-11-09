@@ -159,6 +159,14 @@ Timer::~Timer() {
                                std::memory_order_relaxed);
   m_category.m_nanos_total.fetch_add(total_nanos, std::memory_order_relaxed);
   m_category.m_count.fetch_add(1, std::memory_order_relaxed);
+  uint64_t min = m_category.m_nanos_min.load(std::memory_order_relaxed);
+  while (total_nanos < min && !m_category.m_nanos_min.compare_exchange_weak(
+                                  min, total_nanos, std::memory_order_relaxed))
+    ;
+  uint64_t max = m_category.m_nanos_max.load(std::memory_order_relaxed);
+  while (total_nanos > max && !m_category.m_nanos_max.compare_exchange_weak(
+                                  max, total_nanos, std::memory_order_relaxed))
+    ;
 }
 
 void Timer::SetDisplayDepth(uint32_t depth) { g_display_depth = depth; }
@@ -187,6 +195,10 @@ void Timer::ResetCategoryTimes() {
     i->m_nanos.store(0, std::memory_order_release);
     i->m_nanos_total.store(0, std::memory_order_release);
     i->m_count.store(0, std::memory_order_release);
+    // These values aren't seen by users as we don't emit timers unless they
+    // have at least 0 measurement.
+    i->m_nanos_min.store(UINT64_MAX, std::memory_order_release);
+    i->m_nanos_max.store(0, std::memory_order_release);
   }
 }
 
@@ -230,6 +242,8 @@ llvm::json::Value Timer::GetCategoryStatistics() {
       continue;
     uint64_t nanos_total =
         category.m_nanos_total.load(std::memory_order_acquire);
+    uint64_t nanos_min = category.m_nanos_min.load(std::memory_order_acquire);
+    uint64_t nanos_max = category.m_nanos_max.load(std::memory_order_acquire);
 
     // Find or create the object for the category. If a category is nested in
     // another category (e.g., "A.B" and "A.B.C"), the nested category is
@@ -244,6 +258,8 @@ llvm::json::Value Timer::GetCategoryStatistics() {
     object->try_emplace("count", count);
     object->try_emplace("totalTime", to_seconds(nanos_total));
     object->try_emplace("averageTime", to_seconds(nanos_total) / count);
+    object->try_emplace("minTime", to_seconds(nanos_min));
+    object->try_emplace("maxTime", to_seconds(nanos_max));
   }
   return result;
 }

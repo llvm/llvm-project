@@ -207,11 +207,18 @@ TEST(TimerTest, CategoryStatistics) {
   EXPECT_EQ(2, leaf_stats->getInteger("count"));
   std::optional<double> total = leaf_stats->getNumber("totalTime");
   std::optional<double> average = leaf_stats->getNumber("averageTime");
-  ASSERT_TRUE(total && average);
+  std::optional<double> min = leaf_stats->getNumber("minTime");
+  std::optional<double> max = leaf_stats->getNumber("maxTime");
+  ASSERT_TRUE(total && average && min && max);
   // sleep_for only guarantees a minimum duration and the timers can take
-  // arbitrarily longer on a loaded machine, so only check the lower bound.
+  // arbitrarily longer on a loaded machine, so only check lower bounds. This
+  // also means that the first timer isn't necessarily the shorter one.
   EXPECT_LE(0.04, *total);
   EXPECT_DOUBLE_EQ(*total / 2, *average);
+  EXPECT_LE(0.01, *min);
+  EXPECT_LE(0.03, *max);
+  EXPECT_LE(*min, *max);
+  EXPECT_DOUBLE_EQ(*total, *min + *max);
 
   // Nested categories are stored next to the statistics of the outer one.
   llvm::json::Object *nested_stats = leaf_stats->getObject("Nested");
