@@ -19,6 +19,7 @@
 #include "lldb/Interpreter/CommandOptionArgumentTable.h"
 #include "lldb/Interpreter/Options.h"
 #include "lldb/Utility/ArchSpec.h"
+#include "lldb/Utility/Timer.h"
 #include "llvm/ADT/ScopeExit.h"
 
 // These are for the Sourcename completers.
@@ -824,8 +825,20 @@ Thread *CommandObject::GetDefaultThread() {
     return nullptr;
 }
 
+/// Returns the words in the full name of the given command (e.g., {"thread",
+/// "step-in"} for "thread step-in").
+static std::vector<std::string> GetCommandComponents(const CommandObject &cmd) {
+  std::vector<std::string> words;
+  for (llvm::StringRef word : llvm::split(cmd.GetCommandName(), ' '))
+    if (!word.empty())
+      words.push_back(word.str());
+  return words;
+}
+
 void CommandObjectParsed::Execute(const char *args_string,
                                   CommandReturnObject &result) {
+  Timer scoped_timer(
+      Timer::Category::Get("Command", GetCommandComponents(*this)));
   bool handled = false;
   Args cmd_args(args_string);
   if (HasOverrideCallback()) {
@@ -869,6 +882,8 @@ void CommandObjectParsed::Execute(const char *args_string,
 
 void CommandObjectRaw::Execute(const char *args_string,
                                CommandReturnObject &result) {
+  Timer scoped_timer(
+      Timer::Category::Get("Command", GetCommandComponents(*this)));
   bool handled = false;
   if (HasOverrideCallback()) {
     std::string full_command(GetCommandName());
