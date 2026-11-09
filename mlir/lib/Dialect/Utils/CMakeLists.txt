@@ -1,6 +1,7 @@
 add_mlir_library(MLIRDialectUtils
   IndexingUtils.cpp
   ReshapeOpsUtils.cpp
+  ScaledContractionUtils.cpp
   StructuredOpsUtils.cpp
   StaticValueUtils.cpp
   VerificationUtils.cpp
@@ -8,7 +9,9 @@ add_mlir_library(MLIRDialectUtils
   DEPENDS
   MLIRDialectUtilsIncGen
   MLIRArithOpsIncGen
+  MLIRIndexingMapOpInterfaceIncGen
 
   LINK_LIBS PUBLIC
   MLIRIR
+  MLIRIndexingMapOpInterface
 )

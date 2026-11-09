@@ -474,6 +474,130 @@ func.func @contraction_matmul_scalable(%A: vector<8x1xf32>, %B: vector<1x[32]xf3
   return %res : vector<8x[32]xf32>
 }
 
+#scaled_contraction_mx_accesses = [
+  affine_map<(m, n, k) -> (m, k)>,
+  affine_map<(m, n, k) -> (m, k floordiv 32)>,
+  affine_map<(m, n, k) -> (n, k)>,
+  affine_map<(m, n, k) -> (n, k floordiv 32)>,
+  affine_map<(m, n, k) -> (m, n)>
+]
+#scaled_contraction_mx_trait = {
+  indexing_maps = #scaled_contraction_mx_accesses,
+  iterator_types = ["parallel", "parallel", "reduction"]
+}
+// CHECK-LABEL: @scaled_contract_block_scaling
+func.func @scaled_contract_block_scaling(
+    %A: vector<16x64xf8E5M2>, %sA: vector<16x2xf8E8M0FNU>,
+    %B: vector<8x64xf8E4M3FN>, %sB: vector<8x2xf8E8M0FNU>,
+    %C: vector<16x8xf32>) -> vector<16x8xf32> {
+  // CHECK: %[[X:.*]] = vector.scaled_contract {indexing_maps = [#{{.*}}, #{{.*}}, #{{.*}}, #{{.*}}, #{{.*}}], iterator_types = ["parallel", "parallel", "reduction"]} %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : vector<16x64xf8E5M2>, vector<16x2xf8E8M0FNU>, vector<8x64xf8E4M3FN>, vector<8x2xf8E8M0FNU> into vector<16x8xf32>
+  %0 = vector.scaled_contract #scaled_contraction_mx_trait %A, %sA, %B, %sB, %C
+    : vector<16x64xf8E5M2>, vector<16x2xf8E8M0FNU>,
+      vector<8x64xf8E4M3FN>, vector<8x2xf8E8M0FNU> into vector<16x8xf32>
+  // CHECK: return %[[X]] : vector<16x8xf32>
+  return %0 : vector<16x8xf32>
+}
+
+// CHECK-LABEL: @scaled_contract_extra_attrs
+func.func @scaled_contract_extra_attrs(
+    %A: vector<16x64xf8E5M2>, %sA: vector<16x2xf8E8M0FNU>,
+    %B: vector<8x64xf8E4M3FN>, %sB: vector<8x2xf8E8M0FNU>,
+    %C: vector<16x8xf32>) -> vector<16x8xf32> {
+  // CHECK: vector.scaled_contract {indexing_maps = [#{{.*}}, #{{.*}}, #{{.*}}, #{{.*}}, #{{.*}}], iterator_types = ["parallel", "parallel", "reduction"]} %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} {first_attr = 1 : i32, second_attr = "string"} : vector<16x64xf8E5M2>, vector<16x2xf8E8M0FNU>, vector<8x64xf8E4M3FN>, vector<8x2xf8E8M0FNU> into vector<16x8xf32>
+  %0 = vector.scaled_contract #scaled_contraction_mx_trait %A, %sA, %B, %sB, %C
+    {first_attr = 1 : i32, second_attr = "string"}
+    : vector<16x64xf8E5M2>, vector<16x2xf8E8M0FNU>,
+      vector<8x64xf8E4M3FN>, vector<8x2xf8E8M0FNU> into vector<16x8xf32>
+  return %0 : vector<16x8xf32>
+}
+
+// CHECK-LABEL: @scaled_contract_fastmath
+func.func @scaled_contract_fastmath(
+    %A: vector<16x64xf8E5M2>, %sA: vector<16x2xf8E8M0FNU>,
+    %B: vector<8x64xf8E4M3FN>, %sB: vector<8x2xf8E8M0FNU>,
+    %C: vector<16x8xf32>) -> (vector<16x8xf32>, vector<16x8xf32>) {
+  // CHECK: vector.scaled_contract {fastmath = #arith.fastmath<nnan,contract>, indexing_maps = [#{{.*}}, #{{.*}}, #{{.*}}, #{{.*}}, #{{.*}}], iterator_types = ["parallel", "parallel", "reduction"]} %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : vector<16x64xf8E5M2>
+  %0 = vector.scaled_contract {
+    indexing_maps = [affine_map<(m, n, k) -> (m, k)>,
+                     affine_map<(m, n, k) -> (m, k floordiv 32)>,
+                     affine_map<(m, n, k) -> (n, k)>,
+                     affine_map<(m, n, k) -> (n, k floordiv 32)>,
+                     affine_map<(m, n, k) -> (m, n)>],
+    iterator_types = ["parallel", "parallel", "reduction"],
+    fastmath = #arith.fastmath<nnan,contract>}
+    %A, %sA, %B, %sB, %C
+    : vector<16x64xf8E5M2>, vector<16x2xf8E8M0FNU>,
+      vector<8x64xf8E4M3FN>, vector<8x2xf8E8M0FNU> into vector<16x8xf32>
+  // Default flags are elided.
+  // CHECK: vector.scaled_contract {indexing_maps = [#{{.*}}, #{{.*}}, #{{.*}}, #{{.*}}, #{{.*}}], iterator_types = ["parallel", "parallel", "reduction"]} %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : vector<16x64xf8E5M2>
+  %1 = vector.scaled_contract {
+    indexing_maps = [affine_map<(m, n, k) -> (m, k)>,
+                     affine_map<(m, n, k) -> (m, k floordiv 32)>,
+                     affine_map<(m, n, k) -> (n, k)>,
+                     affine_map<(m, n, k) -> (n, k floordiv 32)>,
+                     affine_map<(m, n, k) -> (m, n)>],
+    iterator_types = ["parallel", "parallel", "reduction"],
+    fastmath = #arith.fastmath<none>}
+    %A, %sA, %B, %sB, %C
+    : vector<16x64xf8E5M2>, vector<16x2xf8E8M0FNU>,
+      vector<8x64xf8E4M3FN>, vector<8x2xf8E8M0FNU> into vector<16x8xf32>
+  return %0, %1 : vector<16x8xf32>, vector<16x8xf32>
+}
+
+// CHECK-LABEL: @scaled_contract_expanded_block
+func.func @scaled_contract_expanded_block(
+    %A: vector<16x4x16xf4E2M1FN>, %sA: vector<16x4xf8E4M3FN>,
+    %B: vector<8x4x16xf4E2M1FN>, %sB: vector<8x4xf8E4M3FN>,
+    %C: vector<16x8xf32>) -> vector<16x8xf32> {
+  // CHECK: vector.scaled_contract {{.*}} iterator_types = ["parallel", "parallel", "reduction", "reduction"]} {{.*}} : vector<16x4x16xf4E2M1FN>, vector<16x4xf8E4M3FN>, vector<8x4x16xf4E2M1FN>, vector<8x4xf8E4M3FN> into vector<16x8xf32>
+  %0 = vector.scaled_contract {
+    indexing_maps = [affine_map<(m, n, ko, kb) -> (m, ko, kb)>,
+                     affine_map<(m, n, ko, kb) -> (m, ko)>,
+                     affine_map<(m, n, ko, kb) -> (n, ko, kb)>,
+                     affine_map<(m, n, ko, kb) -> (n, ko)>,
+                     affine_map<(m, n, ko, kb) -> (m, n)>],
+    iterator_types = ["parallel", "parallel", "reduction", "reduction"]}
+    %A, %sA, %B, %sB, %C
+    : vector<16x4x16xf4E2M1FN>, vector<16x4xf8E4M3FN>,
+      vector<8x4x16xf4E2M1FN>, vector<8x4xf8E4M3FN> into vector<16x8xf32>
+  return %0 : vector<16x8xf32>
+}
+
+// CHECK-LABEL: @scaled_contract_tensor_scaling_to_scalar
+func.func @scaled_contract_tensor_scaling_to_scalar(
+    %A: vector<32xf8E4M3FN>, %sA: f16, %B: vector<32xf8E4M3FN>, %sB: f16,
+    %C: f32) -> f32 {
+  // CHECK: vector.scaled_contract {{.*}} iterator_types = ["reduction"]} {{.*}} : vector<32xf8E4M3FN>, f16, vector<32xf8E4M3FN>, f16 into f32
+  %0 = vector.scaled_contract {
+    indexing_maps = [affine_map<(k) -> (k)>,
+                     affine_map<(k) -> ()>,
+                     affine_map<(k) -> (k)>,
+                     affine_map<(k) -> ()>,
+                     affine_map<(k) -> ()>],
+    iterator_types = ["reduction"]}
+    %A, %sA, %B, %sB, %C
+    : vector<32xf8E4M3FN>, f16, vector<32xf8E4M3FN>, f16 into f32
+  return %0 : f32
+}
+
+// CHECK-LABEL: @scaled_contract_tensor_scaling_to_0d
+func.func @scaled_contract_tensor_scaling_to_0d(
+    %A: vector<32xf8E4M3FN>, %sA: vector<f16>, %B: vector<32xf8E4M3FN>,
+    %sB: vector<f16>, %C: vector<f32>) -> vector<f32> {
+  // CHECK: vector.scaled_contract {{.*}} iterator_types = ["reduction"]} {{.*}} : vector<32xf8E4M3FN>, vector<f16>, vector<32xf8E4M3FN>, vector<f16> into vector<f32>
+  %0 = vector.scaled_contract {
+    indexing_maps = [affine_map<(k) -> (k)>,
+                     affine_map<(k) -> ()>,
+                     affine_map<(k) -> (k)>,
+                     affine_map<(k) -> ()>,
+                     affine_map<(k) -> ()>],
+    iterator_types = ["reduction"]}
+    %A, %sA, %B, %sB, %C
+    : vector<32xf8E4M3FN>, vector<f16>, vector<32xf8E4M3FN>, vector<f16>
+      into vector<f32>
+  return %0 : vector<f32>
+}
+
 // CHECK-LABEL: @create_vector_mask
 func.func @create_vector_mask() {
   // CHECK:      %[[C2:.*]] = arith.constant 2 : index

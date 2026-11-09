@@ -43,6 +43,9 @@ def AnyVectorOfNonI0Elem : VectorOfAnyRankOf<[
 def AnyVectorOfNonZeroRankNonI0Elem : VectorOfNonZeroRankOf<[
     Type<CPred<"!$_self.isInteger(0)">, "non-zero-bitwidth type">]>;
 
+def AnyFloatOrVectorOfFloat :
+    AnyTypeOf<[AnyFloat, VectorOfAnyRankOf<[AnyFloat]>]>;
+
 // TODO: Add an attribute to specify a different algebra with operators other
 // than the current set: {*, +}.
 def Vector_ContractionOp :
@@ -268,6 +271,170 @@ def Vector_ContractionOp :
   }];
 
   let hasCanonicalizer = 1;
+  let hasCustomAssemblyFormat = 1;
+  let hasVerifier = 1;
+}
+
+def Vector_ScaledContractionOp :
+  Vector_Op<"scaled_contract", [
+      IndexingMapOpInterface,
+      Pure,
+      AllTypesMatch<["acc", "result"]>,
+      DeclareOpInterfaceMethods<ArithFastMathInterface>
+    ]>,
+    Arguments<(ins AnyVectorOfNonZeroRankNonI0Elem:$lhs,
+               AnyFloatOrVectorOfFloat:$lhs_scale,
+               AnyVectorOfNonZeroRankNonI0Elem:$rhs,
+               AnyFloatOrVectorOfFloat:$rhs_scale,
+               AnyFloatOrVectorOfFloat:$acc,
+               AffineMapArrayAttr:$indexing_maps,
+               Vector_IteratorTypeArrayAttr:$iterator_types,
+               DefaultValuedAttr<
+                 Arith_FastMathAttr,
+                 "::mlir::arith::FastMathFlags::none">:$fastmath)>,
+    Results<(outs AnyFloatOrVectorOfFloat:$result)> {
+  let summary = "vector scaled contraction operation";
+  let description = [{
+    Computes the sum of products of scaled vector elements along contracting
+    dimension pairs, adds this intermediate result to the accumulator argument,
+    and returns a result of the same type as the accumulator. Apart from the
+    scales, the operands, their indexing maps and the iterator types follow the
+    `vector.contract` semantics with the `add` combining kind.
+
+    Each input is multiplied by its scale operand, a scalar or a vector of any
+    rank. The scale indexing map may only use dimensions of the corresponding
+    input. For each input dimension `d`, the scale indexing map defines the
+    scale dimension size and the elements along `d` sharing a scale:
+
+    | Scale map result | Scale dim size | Elements sharing a scale |
+    | ---------------- | -------------- | ------------------------ |
+    | `d`              | `size(d)`      | single element           |
+    | `d floordiv B`   | `size(d) / B`  | `B` contiguous elements  |
+    | `d floordiv B`   | 1              | all, if `size(d) <= B`   |
+    | absent           | none           | all                      |
+
+    Other sizes of `d`, i.e., partial blocks, are not supported.
+
+    The result element type must be floating-point. Input element types must be
+    integer or floating-point and scale element types must be floating-point,
+    with bitwidth no greater than the result element type's bitwidth. Integer
+    inputs must be signless and are interpreted as signed. The lhs and rhs
+    element types must match, except for floating-point types of at most 8 bits
+    which may differ, e.g., `f8E5M2` and `f8E4M3FN`. Scalable vectors are not
+    supported.
+
+    Inputs and scales are promoted to the result element type before
+    performing the contraction. As in the OCP Microscaling dot product
+    definition, the order of operations and the internal precision are
+    implementation-defined.
+
+    Example:
+
+    ```mlir
+    // MXFP8 matmul with transposed rhs and one scale for every 32 elements
+    // along the contracting dimension.
+    #scaled_contraction_accesses = [
+      affine_map<(m, n, k) -> (m, k)>,
+      affine_map<(m, n, k) -> (m, k floordiv 32)>,
+      affine_map<(m, n, k) -> (n, k)>,
+      affine_map<(m, n, k) -> (n, k floordiv 32)>,
+      affine_map<(m, n, k) -> (m, n)>
+    ]
+    #scaled_contraction_trait = {
+      indexing_maps = #scaled_contraction_accesses,
+      iterator_types = ["parallel", "parallel", "reduction"]
+    }
+    %0 = vector.scaled_contract #scaled_contraction_trait
+      %a, %scale_a, %b, %scale_b, %c
+      : vector<16x64xf8E5M2>, vector<16x2xf8E8M0FNU>,
+        vector<32x64xf8E4M3FN>, vector<32x2xf8E8M0FNU> into vector<16x32xf32>
+
+    // MXFP4 matmul with the contracting dimension expanded into scaling blocks
+    // `ko` and elements within a block `kb`.
+    #scaled_contraction_accesses = [
+      affine_map<(m, n, ko, kb) -> (m, ko, kb)>,
+      affine_map<(m, n, ko, kb) -> (m, ko)>,
+      affine_map<(m, n, ko, kb) -> (n, ko, kb)>,
+      affine_map<(m, n, ko, kb) -> (n, ko)>,
+      affine_map<(m, n, ko, kb) -> (m, n)>
+    ]
+    #scaled_contraction_trait = {
+      indexing_maps = #scaled_contraction_accesses,
+      iterator_types = ["parallel", "parallel", "reduction", "reduction"]
+    }
+    %1 = vector.scaled_contract #scaled_contraction_trait
+      %a, %scale_a, %b, %scale_b, %c
+      : vector<16x2x32xf4E2M1FN>, vector<16x2xf8E8M0FNU>,
+        vector<32x2x32xf4E2M1FN>, vector<32x2xf8E8M0FNU> into vector<16x32xf32>
+
+    // Dot product with a single scale per input.
+    #scaled_contraction_accesses = [
+      affine_map<(k) -> (k)>,
+      affine_map<(k) -> ()>,
+      affine_map<(k) -> (k)>,
+      affine_map<(k) -> ()>,
+      affine_map<(k) -> ()>
+    ]
+    #scaled_contraction_trait = {
+      indexing_maps = #scaled_contraction_accesses,
+      iterator_types = ["reduction"]
+    }
+    %2 = vector.scaled_contract #scaled_contraction_trait
+      %a, %scale_a, %b, %scale_b, %c
+      : vector<32xi8>, f32, vector<32xi8>, f32 into f32
+    ```
+  }];
+  let builders = [
+    OpBuilder<(ins "Value":$lhs, "Value":$lhsScale, "Value":$rhs,
+      "Value":$rhsScale, "Value":$acc,
+      "ArrayRef<ArrayRef<AffineExpr>>":$indexingExprs,
+      "ArrayRef<IteratorType>":$iteratorTypes,
+      CArg<"::mlir::arith::FastMathFlags",
+           "::mlir::arith::FastMathFlags::none">:$fastMathFlags)>
+  ];
+  let extraClassDeclaration = [{
+    VectorType getLhsType() {
+      return ::llvm::cast<VectorType>(getLhs().getType());
+    }
+    VectorType getRhsType() {
+      return ::llvm::cast<VectorType>(getRhs().getType());
+    }
+    Type getAccType() { return getAcc().getType(); }
+    Type getResultType() { return getResult().getType(); }
+    SmallVector<StringRef> getTraitAttrNames();
+
+    /// Returns the input data operands.
+    SmallVector<OpOperand *> getDataOperands() {
+      return {&getLhsMutable(), &getRhsMutable()};
+    }
+
+    /// Returns the input scale operands.
+    SmallVector<OpOperand *> getScaleOperands() {
+      return {&getLhsScaleMutable(), &getRhsScaleMutable()};
+    }
+
+    SmallVector<AffineMap> getIndexingMapsArray() {
+      return llvm::to_vector(getIndexingMaps().getAsValueRange<AffineMapAttr>());
+    }
+
+    SmallVector<IteratorType> getIteratorTypesArray() {
+      auto range =
+          getIteratorTypes()
+              .template getAsValueRange<IteratorTypeAttr, IteratorType>();
+      return {range.begin(), range.end()};
+    }
+
+    //===------------------------------------------------------------------===//
+    // IndexingMapOpInterface interface methods implementation.
+    //===------------------------------------------------------------------===//
+    ArrayRef<int64_t> getShape(OpOperand * opOperand) {
+      Type t = opOperand->get().getType();
+      if (auto vt = dyn_cast<VectorType>(t))
+        return vt.getShape();
+      return {};
+    }
+  }];
+
   let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
 }

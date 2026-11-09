@@ -23,6 +23,7 @@
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Utils/ReshapeOpsUtils.h"
+#include "mlir/Dialect/Utils/ScaledContractionUtils.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/Utils/VerificationUtils.h"
 #include "mlir/IR/AffineMap.h"
@@ -7063,19 +7064,6 @@ Speculation::Speculatability BatchReduceMatmulOp::getSpeculatability() {
 // ScaledContractOp
 //===----------------------------------------------------------------------===//
 
-/// Returns the iteration dimension and the block size of a scale map result.
-/// Dimension scaling is reported as block size 1.
-static std::pair<unsigned, int64_t> getScaleDimAndBlockSize(AffineExpr expr) {
-  assert((isa<AffineDimExpr>(expr) ||
-          expr.getKind() == AffineExprKind::FloorDiv) &&
-         "expected dimension or block scale expression");
-  if (auto dimExpr = dyn_cast<AffineDimExpr>(expr))
-    return {dimExpr.getPosition(), 1};
-  auto binExpr = cast<AffineBinaryOpExpr>(expr);
-  return {cast<AffineDimExpr>(binExpr.getLHS()).getPosition(),
-          cast<AffineConstantExpr>(binExpr.getRHS()).getValue()};
-}
-
 SmallVector<utils::IteratorType> ScaledContractOp::getIteratorTypesArray() {
   AffineMap outAffineMap = getIndexingMapsArray().pop_back_val();
   // Infer iterator types based on the output.
@@ -7314,7 +7302,7 @@ LogicalResult ScaledContractOp::verify() {
     //     parts of the input dimension; the factor must match the ratio of
     //     input dim and scale dim sizes.
     for (auto [scaleIdx, scaleExpr] : llvm::enumerate(scaleMap.getResults())) {
-      auto [scaleDim, blockSize] = getScaleDimAndBlockSize(scaleExpr);
+      auto [scaleDim, blockSize] = *getScaleDimAndBlockSize(scaleExpr);
 
       std::optional<unsigned> inputIdx =
           inputMap.getResultPosition(getAffineDimExpr(scaleDim, getContext()));
@@ -7361,15 +7349,7 @@ namespace {
 /// Iteration space of a decomposed scaled contraction where block scaled dims
 /// are expanded at scaling block boundaries. The epilogue, i.e., the scaling
 /// and the final accumulation, iterates over the dims which are not contracted.
-struct ExpandedScaledContract {
-  /// Expanded shape of each original dim. Empty if the dim is not expanded.
-  SmallVector<SmallVector<int64_t>> expandedShapes;
-  /// Indexing maps of the op's operands in the new iteration space.
-  SmallVector<AffineMap> maps;
-  /// Reassociations reshaping each operand into the new iteration space.
-  SmallVector<SmallVector<ReassociationIndices>> reassociations;
-  /// Indexing map of the contraction's partial results.
-  AffineMap partialResultsMap;
+struct ExpandedScaledContract : ScaledContractionExpansion {
   /// Replacements dropping the contracted dims from the new iteration space.
   SmallVector<AffineExpr> epilogueDims;
   /// Iterator types of the new dims which are not contracted.
@@ -7393,194 +7373,22 @@ struct ExpandedScaledContract {
 };
 } // namespace
 
-/// Returns true if the scaling block of a scale spans the whole iteration
-/// range.
-static bool isUniformScale(int64_t loopRange, int64_t blockSize) {
-  return !ShapedType::isDynamic(loopRange) && loopRange <= blockSize;
-}
-
-/// Returns true if all operand dims indexed by the iteration dim are static.
-static bool hasStaticOperandDims(ScaledContractOp op, unsigned dim) {
-  for (auto [map, operand] :
-       llvm::zip_equal(op.getIndexingMapsArray(), op->getOperands())) {
-    auto shapedType = dyn_cast<ShapedType>(operand.getType());
-    if (!shapedType)
-      continue;
-    for (auto [pos, expr] : llvm::enumerate(map.getResults()))
-      if (expr.isFunctionOfDim(dim) && shapedType.isDynamicDim(pos))
-        return false;
-  }
-  return true;
-}
-
-/// Returns the shape of a dim of `size` elements expanded at the boundaries of
-/// the given scaling blocks, e.g., [4, 2, 32] for 256 elements with scaling
-/// blocks of 32 and 64. Returns std::nullopt if the dim cannot be expanded.
-static std::optional<SmallVector<int64_t>>
-getExpandedShapeOfDim(int64_t size, ArrayRef<int64_t> scalingBlockSizes) {
-  // Nested scaling blocks form a chain where each block consists of whole
-  // blocks of the next smaller size. Order the sizes from the smallest to the
-  // largest to traverse the chain.
-  SmallVector<int64_t> blockSizes(scalingBlockSizes);
-  llvm::sort(blockSizes);
-  blockSizes.erase(llvm::unique(blockSizes), blockSizes.end());
-
-  // Scaling blocks must nest within each other and within the dim.
-  if (ShapedType::isDynamic(size) || size % blockSizes.back() != 0)
-    return std::nullopt;
-  for (size_t i = 1, e = blockSizes.size(); i < e; ++i)
-    if (blockSizes[i] % blockSizes[i - 1] != 0)
-      return std::nullopt;
-
-  // Expand from the largest to the smallest scaling block.
-  SmallVector<int64_t> expandedShape = {size / blockSizes.back()};
-  for (size_t i = blockSizes.size() - 1; i > 0; --i)
-    expandedShape.push_back(blockSizes[i] / blockSizes[i - 1]);
-  expandedShape.push_back(blockSizes.front());
-  return expandedShape;
-}
-
-/// Computes the expanded shape of each dim at its scaling block boundaries.
-/// Dims which are not expanded have an empty shape. Fails if a block scaled
-/// reduction dim cannot be expanded.
-static FailureOr<SmallVector<SmallVector<int64_t>>>
-computeExpandedShapes(ScaledContractOp op) {
-  SmallVector<utils::IteratorType> iterTypes = op.getIteratorTypesArray();
-  SmallVector<int64_t> loopRanges = op.getStaticLoopRanges();
-  unsigned numDims = iterTypes.size();
-
-  // Scaling block sizes of each dim. A scaling block spanning the whole dim
-  // needs no expansion.
-  SmallVector<SmallVector<int64_t>> scalingBlockSizes(numDims);
-  for (OpOperand *scale : op.getScaleOperands()) {
-    for (AffineExpr expr : op.getMatchingIndexingMap(scale).getResults()) {
-      auto [dim, blockSize] = getScaleDimAndBlockSize(expr);
-      if (blockSize > 1 && !isUniformScale(loopRanges[dim], blockSize))
-        scalingBlockSizes[dim].push_back(blockSize);
-    }
-  }
-
-  // Expand each block scaled dim at its scaling block boundaries. A parallel
-  // dim which cannot be expanded keeps its semi-affine scale map, but a
-  // reduction dim must be expanded to be contracted within scaling blocks.
-  SmallVector<SmallVector<int64_t>> expandedShapes(numDims);
-  for (unsigned dim = 0; dim < numDims; ++dim) {
-    if (scalingBlockSizes[dim].empty())
-      continue;
-    std::optional<SmallVector<int64_t>> expandedShape;
-    if (hasStaticOperandDims(op, dim))
-      expandedShape =
-          getExpandedShapeOfDim(loopRanges[dim], scalingBlockSizes[dim]);
-    if (!expandedShape) {
-      if (iterTypes[dim] == utils::IteratorType::reduction)
-        return failure();
-      continue;
-    }
-    expandedShapes[dim] = std::move(*expandedShape);
-  }
-  return expandedShapes;
-}
-
-/// Rewrites a scale map result in terms of the new iteration dims.
-static SmallVector<AffineExpr>
-expandScaleExpr(AffineExpr expr, ArrayRef<SmallVector<AffineExpr>> expandedDims,
-                ArrayRef<SmallVector<int64_t>> expandedShapes,
-                ArrayRef<int64_t> loopRanges) {
-  auto [dim, blockSize] = getScaleDimAndBlockSize(expr);
-  // A scaling block spanning the whole dim has a single scale.
-  if (isUniformScale(loopRanges[dim], blockSize))
-    return {getAffineConstantExpr(0, expr.getContext())};
-  if (expandedShapes[dim].empty()) {
-    AffineExpr dimExpr = expandedDims[dim].front();
-    return {blockSize == 1 ? dimExpr : dimExpr.floorDiv(blockSize)};
-  }
-
-  // Index the expanded dims outside the scaling block.
-  SmallVector<AffineExpr> newExprs;
-  int64_t numScales = loopRanges[dim] / blockSize;
-  for (auto [expandedDim, expandedSize] :
-       llvm::zip_equal(expandedDims[dim], expandedShapes[dim])) {
-    if (numScales == 1)
-      break;
-    newExprs.push_back(expandedDim);
-    numScales /= expandedSize;
-  }
-  return newExprs;
-}
-
 LogicalResult ExpandedScaledContract::compute(ScaledContractOp op) {
-  FailureOr<SmallVector<SmallVector<int64_t>>> shapes =
-      computeExpandedShapes(op);
-  if (failed(shapes))
+  FailureOr<ScaledContractionExpansion> expansion = expandScaledContraction(
+      op, op.getScaleOperands(), op.getDpsInitOperand(0));
+  if (failed(expansion))
     return failure();
-  expandedShapes = std::move(*shapes);
+  static_cast<ScaledContractionExpansion &>(*this) = std::move(*expansion);
 
-  MLIRContext *ctx = op.getContext();
   SmallVector<utils::IteratorType> iterTypes = op.getIteratorTypesArray();
-  SmallVector<int64_t> loopRanges = op.getStaticLoopRanges();
-  SmallVector<OpOperand *> scales = op.getScaleOperands();
-  unsigned numDims = iterTypes.size();
-
-  SmallVector<SmallVector<AffineExpr>> expandedDims(numDims);
-  SmallVector<utils::IteratorType> newIterTypes;
-  for (unsigned dim = 0; dim < numDims; ++dim) {
-    for (size_t i = 0, e = std::max<size_t>(expandedShapes[dim].size(), 1);
-         i < e; ++i) {
-      expandedDims[dim].push_back(getAffineDimExpr(newIterTypes.size(), ctx));
-      newIterTypes.push_back(iterTypes[dim]);
-    }
-  }
-  unsigned numNewDims = newIterTypes.size();
-
-  // Rewrite maps in the new iteration space. An operand dim expanded into
-  // multiple dims is reshaped according to the reassociation.
-  for (OpOperand &operand : op->getOpOperands()) {
-    bool isScale = llvm::is_contained(scales, &operand);
-    SmallVector<AffineExpr> results;
-    SmallVector<ReassociationIndices> reassociation;
-    for (AffineExpr expr : op.getMatchingIndexingMap(&operand).getResults()) {
-      SmallVector<AffineExpr> newExprs =
-          isScale
-              ? expandScaleExpr(expr, expandedDims, expandedShapes, loopRanges)
-              : expandedDims[cast<AffineDimExpr>(expr).getPosition()];
-      ReassociationIndices &group = reassociation.emplace_back();
-      for (AffineExpr newExpr : newExprs) {
-        group.push_back(results.size());
-        results.push_back(newExpr);
-      }
-    }
-    maps.push_back(AffineMap::get(numNewDims, 0, results, ctx));
-    reassociations.push_back(std::move(reassociation));
-  }
-
-  // Scales must be constant over the contracted dims. Reduction dims indexing
-  // scales are therefore reduced by the final accumulation instead.
-  AffineMap outMap = getMap(op.getDpsInitOperand(0));
-  SmallVector<AffineExpr> partialResultExprs(outMap.getResults());
-  SmallVector<bool> isContracted(numNewDims, false);
-  for (unsigned dim = 0; dim < numNewDims; ++dim) {
-    if (newIterTypes[dim] != utils::IteratorType::reduction)
-      continue;
-    bool isUsedByScale = llvm::any_of(scales, [&](OpOperand *scale) {
-      return getMap(scale).isFunctionOfDim(dim);
-    });
-    if (isUsedByScale)
-      partialResultExprs.push_back(getAffineDimExpr(dim, ctx));
-    else
-      isContracted[dim] = true;
-  }
-  if (!llvm::is_contained(isContracted, true))
-    return failure();
-
-  partialResultsMap = AffineMap::get(numNewDims, 0, partialResultExprs, ctx);
-  for (auto [iterType, contracted] :
-       llvm::zip_equal(newIterTypes, isContracted)) {
-    if (contracted) {
+  MLIRContext *ctx = op.getContext();
+  for (auto [dim, origDim] : llvm::enumerate(originalDims)) {
+    if (!partialResultsMap.isFunctionOfDim(dim)) {
       epilogueDims.push_back(getAffineConstantExpr(0, ctx));
       continue;
     }
     epilogueDims.push_back(getAffineDimExpr(epilogueIterTypes.size(), ctx));
-    epilogueIterTypes.push_back(iterType);
+    epilogueIterTypes.push_back(iterTypes[origDim]);
   }
   return success();
 }
@@ -7686,7 +7494,7 @@ ScaledContractOp::decomposeOperation(OpBuilder &b) {
   // Intermediate values use at least f32 such that narrow outputs are rounded
   // only once.
   auto outType = cast<FloatType>(getElementTypeOrSelf(output->get()));
-  FloatType computeType = outType.getWidth() > 32 ? outType : b.getF32Type();
+  FloatType computeType = getScaledContractionComputeType(outType);
 
   // Sizes of dims which are not expanded are taken from the first data operand
   // or output indexed by the dim.
