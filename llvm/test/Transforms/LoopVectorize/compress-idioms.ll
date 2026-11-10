@@ -1062,3 +1062,245 @@ for.inc:
 exit:
   ret void
 }
+
+; TODO: The bounds check could be removed in this case (as pointers are noalias).
+define void @test_compress_store_with_pointer(ptr writeonly noalias %init.dst, ptr readonly %src, i32 %c, i64 %n) {
+; CHECK-IC1-LABEL: define void @test_compress_store_with_pointer(
+; CHECK-IC1-SAME: ptr noalias writeonly [[INIT_DST:%.*]], ptr readonly [[SRC:%.*]], i32 [[C:%.*]], i64 [[N:%.*]]) {
+; CHECK-IC1-NEXT:  [[ENTRY:.*:]]
+; CHECK-IC1-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; CHECK-IC1-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_MEMCHECK:.*]]
+; CHECK-IC1:       [[VECTOR_MEMCHECK]]:
+; CHECK-IC1-NEXT:    [[TMP10:%.*]] = add i64 [[N]], -1
+; CHECK-IC1-NEXT:    [[MUL:%.*]] = call { i64, i1 } @llvm.umul.with.overflow.i64(i64 4, i64 [[TMP10]])
+; CHECK-IC1-NEXT:    [[MUL_RESULT:%.*]] = extractvalue { i64, i1 } [[MUL]], 0
+; CHECK-IC1-NEXT:    [[MUL_OVERFLOW:%.*]] = extractvalue { i64, i1 } [[MUL]], 1
+; CHECK-IC1-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[INIT_DST]], i64 [[MUL_RESULT]]
+; CHECK-IC1-NEXT:    [[TMP12:%.*]] = icmp ult ptr [[TMP11]], [[INIT_DST]]
+; CHECK-IC1-NEXT:    [[TMP20:%.*]] = or i1 [[TMP12]], [[MUL_OVERFLOW]]
+; CHECK-IC1-NEXT:    [[SCEV_CHECK_FREEZE:%.*]] = freeze i1 [[TMP20]]
+; CHECK-IC1-NEXT:    br i1 [[SCEV_CHECK_FREEZE]], label %[[SCALAR_PH]], label %[[VECTOR_MEMCHECK1:.*]]
+; CHECK-IC1:       [[VECTOR_MEMCHECK1]]:
+; CHECK-IC1-NEXT:    [[TMP0:%.*]] = shl i64 [[N]], 2
+; CHECK-IC1-NEXT:    [[TMP16:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP0]]
+; CHECK-IC1-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[INIT_DST]], i64 [[TMP0]]
+; CHECK-IC1-NEXT:    [[TMP14:%.*]] = freeze ptr [[INIT_DST]]
+; CHECK-IC1-NEXT:    [[TMP15:%.*]] = freeze ptr [[TMP1]]
+; CHECK-IC1-NEXT:    [[BOUND1:%.*]] = icmp ult ptr [[SRC]], [[TMP15]]
+; CHECK-IC1-NEXT:    [[BOUND2:%.*]] = icmp ult ptr [[TMP14]], [[TMP16]]
+; CHECK-IC1-NEXT:    [[FOUND_CONFLICT:%.*]] = and i1 [[BOUND1]], [[BOUND2]]
+; CHECK-IC1-NEXT:    br i1 [[FOUND_CONFLICT]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; CHECK-IC1:       [[VECTOR_PH]]:
+; CHECK-IC1-NEXT:    [[TMP3:%.*]] = and i64 [[N]], 3
+; CHECK-IC1-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP3]]
+; CHECK-IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[C]], i64 0
+; CHECK-IC1-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK-IC1:       [[VECTOR_BODY]]:
+; CHECK-IC1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-IC1-NEXT:    [[CONDITIONAL_IV:%.*]] = phi ptr [ [[INIT_DST]], %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-IC1-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-IC1-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP4]], align 4, !alias.scope [[META21:![0-9]+]], !noalias [[META24:![0-9]+]]
+; CHECK-IC1-NEXT:    [[TMP5:%.*]] = icmp slt <4 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
+; CHECK-IC1-NEXT:    call void @llvm.masked.compressstore.v4i32.p0(<4 x i32> [[WIDE_LOAD]], ptr align 4 [[CONDITIONAL_IV]], <4 x i1> [[TMP5]]), !alias.scope [[META24]]
+; CHECK-IC1-NEXT:    [[TMP6:%.*]] = zext <4 x i1> [[TMP5]] to <4 x i64>
+; CHECK-IC1-NEXT:    [[TMP7:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP6]])
+; CHECK-IC1-NEXT:    [[TMP8:%.*]] = shl i64 [[TMP7]], 2
+; CHECK-IC1-NEXT:    [[CONDITIONAL_STEP]] = getelementptr i8, ptr [[CONDITIONAL_IV]], i64 [[TMP8]]
+; CHECK-IC1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-IC1-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-IC1-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP26:![0-9]+]]
+; CHECK-IC1:       [[MIDDLE_BLOCK]]:
+; CHECK-IC1-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; CHECK-IC1-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
+; CHECK-IC1:       [[SCALAR_PH]]:
+;
+; CHECK-TF-LABEL: define void @test_compress_store_with_pointer(
+; CHECK-TF-SAME: ptr noalias writeonly [[INIT_DST:%.*]], ptr readonly [[SRC:%.*]], i32 [[C:%.*]], i64 [[N:%.*]]) {
+; CHECK-TF-NEXT:  [[ENTRY:.*:]]
+; CHECK-TF-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
+; CHECK-TF:       [[VECTOR_MEMCHECK]]:
+; CHECK-TF-NEXT:    [[TMP12:%.*]] = add i64 [[N]], -1
+; CHECK-TF-NEXT:    [[MUL:%.*]] = call { i64, i1 } @llvm.umul.with.overflow.i64(i64 4, i64 [[TMP12]])
+; CHECK-TF-NEXT:    [[MUL_RESULT:%.*]] = extractvalue { i64, i1 } [[MUL]], 0
+; CHECK-TF-NEXT:    [[MUL_OVERFLOW:%.*]] = extractvalue { i64, i1 } [[MUL]], 1
+; CHECK-TF-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[INIT_DST]], i64 [[MUL_RESULT]]
+; CHECK-TF-NEXT:    [[TMP14:%.*]] = icmp ult ptr [[TMP13]], [[INIT_DST]]
+; CHECK-TF-NEXT:    [[TMP22:%.*]] = or i1 [[TMP14]], [[MUL_OVERFLOW]]
+; CHECK-TF-NEXT:    [[SCEV_CHECK_FREEZE:%.*]] = freeze i1 [[TMP22]]
+; CHECK-TF-NEXT:    br i1 [[SCEV_CHECK_FREEZE]], label %[[SCALAR_PH:.*]], label %[[VECTOR_MEMCHECK1:.*]]
+; CHECK-TF:       [[VECTOR_MEMCHECK1]]:
+; CHECK-TF-NEXT:    [[TMP0:%.*]] = shl i64 [[N]], 2
+; CHECK-TF-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP0]]
+; CHECK-TF-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[INIT_DST]], i64 [[TMP0]]
+; CHECK-TF-NEXT:    [[TMP16:%.*]] = freeze ptr [[INIT_DST]]
+; CHECK-TF-NEXT:    [[TMP17:%.*]] = freeze ptr [[TMP1]]
+; CHECK-TF-NEXT:    [[BOUND1:%.*]] = icmp ult ptr [[SRC]], [[TMP17]]
+; CHECK-TF-NEXT:    [[BOUND2:%.*]] = icmp ult ptr [[TMP16]], [[TMP18]]
+; CHECK-TF-NEXT:    [[FOUND_CONFLICT:%.*]] = and i1 [[BOUND1]], [[BOUND2]]
+; CHECK-TF-NEXT:    br i1 [[FOUND_CONFLICT]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; CHECK-TF:       [[VECTOR_PH]]:
+; CHECK-TF-NEXT:    [[N_RND_UP:%.*]] = add i64 [[N]], 3
+; CHECK-TF-NEXT:    [[TMP3:%.*]] = and i64 [[N_RND_UP]], 3
+; CHECK-TF-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_RND_UP]], [[TMP3]]
+; CHECK-TF-NEXT:    [[TRIP_COUNT_MINUS_1:%.*]] = sub i64 [[N]], 1
+; CHECK-TF-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[TRIP_COUNT_MINUS_1]], i64 0
+; CHECK-TF-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
+; CHECK-TF-NEXT:    [[BROADCAST_SPLATINSERT2:%.*]] = insertelement <4 x i32> poison, i32 [[C]], i64 0
+; CHECK-TF-NEXT:    [[BROADCAST_SPLAT3:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT2]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-TF-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK-TF:       [[VECTOR_BODY]]:
+; CHECK-TF-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-TF-NEXT:    [[CONDITIONAL_IV:%.*]] = phi ptr [ [[INIT_DST]], %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-TF-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-TF-NEXT:    [[TMP4:%.*]] = icmp ule <4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
+; CHECK-TF-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-TF-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <4 x i32> @llvm.masked.load.v4i32.p0(ptr align 4 [[TMP5]], <4 x i1> [[TMP4]], <4 x i32> poison), !alias.scope [[META16:![0-9]+]], !noalias [[META19:![0-9]+]]
+; CHECK-TF-NEXT:    [[TMP6:%.*]] = icmp slt <4 x i32> [[WIDE_MASKED_LOAD]], [[BROADCAST_SPLAT3]]
+; CHECK-TF-NEXT:    [[TMP7:%.*]] = select <4 x i1> [[TMP4]], <4 x i1> [[TMP6]], <4 x i1> zeroinitializer
+; CHECK-TF-NEXT:    call void @llvm.masked.compressstore.v4i32.p0(<4 x i32> [[WIDE_MASKED_LOAD]], ptr align 4 [[CONDITIONAL_IV]], <4 x i1> [[TMP7]]), !alias.scope [[META19]]
+; CHECK-TF-NEXT:    [[TMP8:%.*]] = zext <4 x i1> [[TMP7]] to <4 x i64>
+; CHECK-TF-NEXT:    [[TMP9:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP8]])
+; CHECK-TF-NEXT:    [[TMP10:%.*]] = shl i64 [[TMP9]], 2
+; CHECK-TF-NEXT:    [[CONDITIONAL_STEP]] = getelementptr i8, ptr [[CONDITIONAL_IV]], i64 [[TMP10]]
+; CHECK-TF-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], 4
+; CHECK-TF-NEXT:    [[VEC_IND_NEXT]] = add nuw <4 x i64> [[VEC_IND]], splat (i64 4)
+; CHECK-TF-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-TF-NEXT:    br i1 [[TMP11]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP21:![0-9]+]]
+; CHECK-TF:       [[MIDDLE_BLOCK]]:
+; CHECK-TF-NEXT:    br [[EXIT:label %.*]]
+; CHECK-TF:       [[SCALAR_PH]]:
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %dst = phi ptr [ %init.dst, %entry ], [ %dst.1, %for.inc ]
+  %src.ptr = getelementptr inbounds i32, ptr %src, i64 %iv
+  %load.src = load i32, ptr %src.ptr, align 4
+  %cmp = icmp slt i32 %load.src, %c
+  br i1 %cmp, label %if.then, label %for.inc
+
+if.then:
+  %dst.inc = getelementptr inbounds i8, ptr %dst, i64 4
+  store i32 %load.src, ptr %dst, align 4
+  br label %for.inc
+
+for.inc:
+  %dst.1 = phi ptr [ %dst.inc, %if.then ], [ %dst, %for.body ]
+  %iv.next = add nuw nsw i64 %iv, 1
+  %exitcond.not = icmp eq i64 %iv.next, %n
+  br i1 %exitcond.not, label %exit, label %for.body
+
+exit:
+  ret void
+}
+
+define void @test_compress_store_may_alias(ptr %dst, ptr %src, i32 %c) {
+; CHECK-IC1-LABEL: define void @test_compress_store_may_alias(
+; CHECK-IC1-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]], i32 [[C:%.*]]) {
+; CHECK-IC1-NEXT:  [[ENTRY:.*:]]
+; CHECK-IC1-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
+; CHECK-IC1:       [[VECTOR_MEMCHECK]]:
+; CHECK-IC1-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[DST]], i64 16380
+; CHECK-IC1-NEXT:    [[TMP9:%.*]] = icmp ult ptr [[TMP8]], [[DST]]
+; CHECK-IC1-NEXT:    [[SCEV_CHECK_FREEZE:%.*]] = freeze i1 [[TMP9]]
+; CHECK-IC1-NEXT:    br i1 [[SCEV_CHECK_FREEZE]], label %[[SCALAR_PH:.*]], label %[[VECTOR_MEMCHECK1:.*]]
+; CHECK-IC1:       [[VECTOR_MEMCHECK1]]:
+; CHECK-IC1-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[SRC]], i64 16384
+; CHECK-IC1-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[DST]], i64 16384
+; CHECK-IC1-NEXT:    [[TMP10:%.*]] = freeze ptr [[DST]]
+; CHECK-IC1-NEXT:    [[TMP11:%.*]] = freeze ptr [[TMP0]]
+; CHECK-IC1-NEXT:    [[BOUND1:%.*]] = icmp ult ptr [[SRC]], [[TMP11]]
+; CHECK-IC1-NEXT:    [[BOUND2:%.*]] = icmp ult ptr [[TMP10]], [[TMP12]]
+; CHECK-IC1-NEXT:    [[FOUND_CONFLICT:%.*]] = and i1 [[BOUND1]], [[BOUND2]]
+; CHECK-IC1-NEXT:    br i1 [[FOUND_CONFLICT]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; CHECK-IC1:       [[VECTOR_PH]]:
+; CHECK-IC1-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[C]], i64 0
+; CHECK-IC1-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-IC1-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK-IC1:       [[VECTOR_BODY]]:
+; CHECK-IC1-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-IC1-NEXT:    [[CONDITIONAL_IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-IC1-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-IC1-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP2]], align 4, !alias.scope [[META28:![0-9]+]], !noalias [[META31:![0-9]+]]
+; CHECK-IC1-NEXT:    [[TMP3:%.*]] = icmp slt <4 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
+; CHECK-IC1-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[CONDITIONAL_IV]]
+; CHECK-IC1-NEXT:    call void @llvm.masked.compressstore.v4i32.p0(<4 x i32> [[WIDE_LOAD]], ptr align 4 [[TMP4]], <4 x i1> [[TMP3]]), !alias.scope [[META31]]
+; CHECK-IC1-NEXT:    [[TMP5:%.*]] = zext <4 x i1> [[TMP3]] to <4 x i64>
+; CHECK-IC1-NEXT:    [[TMP6:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP5]])
+; CHECK-IC1-NEXT:    [[CONDITIONAL_STEP]] = add i64 [[CONDITIONAL_IV]], [[TMP6]]
+; CHECK-IC1-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-IC1-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], 4096
+; CHECK-IC1-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP33:![0-9]+]]
+; CHECK-IC1:       [[MIDDLE_BLOCK]]:
+; CHECK-IC1-NEXT:    br [[EXIT:label %.*]]
+; CHECK-IC1:       [[SCALAR_PH]]:
+;
+; CHECK-TF-LABEL: define void @test_compress_store_may_alias(
+; CHECK-TF-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]], i32 [[C:%.*]]) {
+; CHECK-TF-NEXT:  [[ENTRY:.*:]]
+; CHECK-TF-NEXT:    br label %[[VECTOR_MEMCHECK:.*]]
+; CHECK-TF:       [[VECTOR_MEMCHECK]]:
+; CHECK-TF-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[DST]], i64 16380
+; CHECK-TF-NEXT:    [[TMP9:%.*]] = icmp ult ptr [[TMP8]], [[DST]]
+; CHECK-TF-NEXT:    [[SCEV_CHECK_FREEZE:%.*]] = freeze i1 [[TMP9]]
+; CHECK-TF-NEXT:    br i1 [[SCEV_CHECK_FREEZE]], label %[[SCALAR_PH:.*]], label %[[VECTOR_MEMCHECK1:.*]]
+; CHECK-TF:       [[VECTOR_MEMCHECK1]]:
+; CHECK-TF-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[SRC]], i64 16384
+; CHECK-TF-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[DST]], i64 16384
+; CHECK-TF-NEXT:    [[TMP10:%.*]] = freeze ptr [[DST]]
+; CHECK-TF-NEXT:    [[TMP11:%.*]] = freeze ptr [[TMP0]]
+; CHECK-TF-NEXT:    [[BOUND1:%.*]] = icmp ult ptr [[SRC]], [[TMP11]]
+; CHECK-TF-NEXT:    [[BOUND2:%.*]] = icmp ult ptr [[TMP10]], [[TMP12]]
+; CHECK-TF-NEXT:    [[FOUND_CONFLICT:%.*]] = and i1 [[BOUND1]], [[BOUND2]]
+; CHECK-TF-NEXT:    br i1 [[FOUND_CONFLICT]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; CHECK-TF:       [[VECTOR_PH]]:
+; CHECK-TF-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[C]], i64 0
+; CHECK-TF-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-TF-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK-TF:       [[VECTOR_BODY]]:
+; CHECK-TF-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-TF-NEXT:    [[CONDITIONAL_IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CONDITIONAL_STEP:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-TF-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
+; CHECK-TF-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP2]], align 4, !alias.scope [[META23:![0-9]+]], !noalias [[META26:![0-9]+]]
+; CHECK-TF-NEXT:    [[TMP3:%.*]] = icmp slt <4 x i32> [[WIDE_LOAD]], [[BROADCAST_SPLAT]]
+; CHECK-TF-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[CONDITIONAL_IV]]
+; CHECK-TF-NEXT:    call void @llvm.masked.compressstore.v4i32.p0(<4 x i32> [[WIDE_LOAD]], ptr align 4 [[TMP4]], <4 x i1> [[TMP3]]), !alias.scope [[META26]]
+; CHECK-TF-NEXT:    [[TMP5:%.*]] = zext <4 x i1> [[TMP3]] to <4 x i64>
+; CHECK-TF-NEXT:    [[TMP6:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP5]])
+; CHECK-TF-NEXT:    [[CONDITIONAL_STEP]] = add i64 [[CONDITIONAL_IV]], [[TMP6]]
+; CHECK-TF-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-TF-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], 4096
+; CHECK-TF-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP28:![0-9]+]]
+; CHECK-TF:       [[MIDDLE_BLOCK]]:
+; CHECK-TF-NEXT:    br [[EXIT:label %.*]]
+; CHECK-TF:       [[SCALAR_PH]]:
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %idx = phi i64 [ 0, %entry ], [ %idx.1, %for.inc ]
+  %src.ptr = getelementptr inbounds i32, ptr %src, i64 %iv
+  %load.src = load i32, ptr %src.ptr, align 4
+  %cmp = icmp slt i32 %load.src, %c
+  br i1 %cmp, label %if.then, label %for.inc
+
+if.then:
+  %dst.ptr = getelementptr inbounds i32, ptr %dst, i64 %idx
+  store i32 %load.src, ptr %dst.ptr, align 4
+  %idx.next = add nsw i64 %idx, 1
+  br label %for.inc
+
+for.inc:
+  %idx.1 = phi i64 [ %idx.next, %if.then ], [ %idx, %for.body ]
+  %iv.next = add nuw nsw i64 %iv, 1
+  %exitcond.not = icmp eq i64 %iv.next, 4096
+  br i1 %exitcond.not, label %exit, label %for.body
+
+exit:
+  ret void
+}

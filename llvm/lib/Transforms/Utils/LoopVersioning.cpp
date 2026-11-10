@@ -74,8 +74,9 @@ void LoopVersioning::versionLoop(
                                      VersionedLoop, AliasChecks, Exp2);
 
   SCEVExpander Exp(*SE, "scev.check");
-  SCEVRuntimeCheck =
-      Exp.expandCodeForPredicate(&Preds, RuntimeCheckBB->getTerminator());
+  SCEVRuntimeCheck = Exp.expandCodeForPredicate(
+      &Preds, RuntimeCheckBB->getTerminator(),
+      /*NeedsFreeze=*/RtPtrChecking.hasCompressedPtrs());
 
   IRBuilder<InstSimplifyFolder> Builder(
       *RuntimeCheckBB->getModule(),
