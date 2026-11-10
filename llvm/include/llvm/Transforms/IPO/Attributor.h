@@ -1361,17 +1361,29 @@ private:
   /// A map type from functions to informatio about it.
   DenseMap<const Function *, FunctionInfo *> FuncInfoMap;
 
+  /// The function last looked up in FuncInfoMap and its information.
+  const Function *LastFunction = nullptr;
+  FunctionInfo *LastFunctionInfo = nullptr;
+
   /// Return information about the function \p F, potentially by creating it.
   FunctionInfo &getFunctionInfo(const Function &F) {
-    auto [It, Inserted] = FuncInfoMap.try_emplace(&F);
-    if (!Inserted)
-      return *It->second;
+    // Most lookups are for the same function as the one before.
+    if (&F == LastFunction)
+      return *LastFunctionInfo;
 
-    // Initialization can grow the map, so don't keep a reference into it.
-    FunctionInfo *FI = new (Allocator) FunctionInfo();
-    It->second = FI;
-    initializeInformationCache(F, *FI);
-    return *FI;
+    auto [It, Inserted] = FuncInfoMap.try_emplace(&F);
+    if (Inserted) {
+      // Initialization can grow the map, so don't keep a reference into it.
+      FunctionInfo *FI = new (Allocator) FunctionInfo();
+      It->second = FI;
+      initializeInformationCache(F, *FI);
+      LastFunctionInfo = FI;
+    } else {
+      LastFunctionInfo = It->second;
+    }
+
+    LastFunction = &F;
+    return *LastFunctionInfo;
   }
 
   /// Vector of functions that might be callable indirectly, i.a., via a
