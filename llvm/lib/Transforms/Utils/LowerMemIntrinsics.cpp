@@ -1761,8 +1761,8 @@ void llvm::expandBoundedMemSetPattern(MemSetPatternInst *MemSet,
   //     store i32 7, ptr %dst
   //     br label %memset_pattern_done
   uint64_t TopSize = llvm::bit_floor(MaxCount);
-  MDNode *Weights = getExplicitlyUnknownBranchWeightsIfProfiled(
-      *MemSet->getFunction(), DEBUG_TYPE);
+  SmallVector<InstrProfValueData> MemSetPrefixSum =
+      getBoundedMemSetPrefixSum(*MemSet, MinCount, MaxCount, MinStoreCount);
   Instruction *InsertBefore = MemSet;
   for (uint64_t Size = TopSize; Size >= MinStoreCount; Size /= 2) {
     Instruction *StoreBefore = InsertBefore;
@@ -1770,13 +1770,15 @@ void llvm::expandBoundedMemSetPattern(MemSetPatternInst *MemSet,
       IRBuilder<> B(InsertBefore);
       Value *Cond = B.CreateICmpUGE(Count, ConstantInt::get(CountTy, Size),
                                     "count.ge" + Twine(Size));
+      MDNode *BranchWeights = getBoundedMemSetBranchWeights(
+          Size, MemSetPrefixSum, B.getContext(), *MemSet->getFunction());
       if (Size == MinStoreCount) {
         StoreBefore =
-            SplitBlockAndInsertIfThen(Cond, InsertBefore, false, Weights);
+            SplitBlockAndInsertIfThen(Cond, InsertBefore, false, BranchWeights);
       } else {
         Instruction *ElseTerm;
         SplitBlockAndInsertIfThenElse(Cond, InsertBefore, &StoreBefore,
-                                      &ElseTerm, Weights);
+                                      &ElseTerm, BranchWeights);
         ElseTerm->getParent()->setName("memset_pattern_lt" + Twine(Size));
         InsertBefore = ElseTerm;
       }
