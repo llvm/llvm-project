@@ -77,6 +77,9 @@ public:
   /// Remove the specified range of outputs.
   void removeOutputs(unsigned start, unsigned end);
 
+  /// Negate every output expression.
+  void negateOutputs();
+
   /// Given a MAF `other`, merges division variables such that both functions
   /// have the union of the division vars that exist in the functions.
   void mergeDivs(MultiAffineFunction &other);

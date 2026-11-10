@@ -328,14 +328,11 @@ SymbolicLexOpt IntegerRelation::findSymbolicIntegerLexMax() const {
                  symbolicIntegerLexMax(
                      flippedSymbolicIntegerLexMax.lexopt.getSpace());
   // Get lexmax by flipping range sign in the PWMA constraints.
-  for (auto &flippedPiece :
+  for (const PWMAFunction::Piece &flippedPiece :
        flippedSymbolicIntegerLexMax.lexopt.getAllPieces()) {
-    IntMatrix mat = flippedPiece.output.getOutputMatrix();
-    for (unsigned i = 0, e = mat.getNumRows(); i < e; i++)
-      mat.negateRow(i);
-    MultiAffineFunction maf(flippedPiece.output.getSpace(), mat);
-    PWMAFunction::Piece piece = {flippedPiece.domain, maf};
-    symbolicIntegerLexMax.lexopt.addPiece(piece);
+    MultiAffineFunction maf = flippedPiece.output;
+    maf.negateOutputs();
+    symbolicIntegerLexMax.lexopt.addPiece({flippedPiece.domain, maf});
   }
   symbolicIntegerLexMax.unboundedDomain =
       flippedSymbolicIntegerLexMax.unboundedDomain;
