@@ -1106,8 +1106,15 @@ void SimplexBase::markEmpty() {
 /// We add the inequality and mark it as restricted. We then try to make its
 /// sample value non-negative. If this is not possible, the tableau has become
 /// empty and we mark it as such.
+///
+/// Once the tableau is empty, the row that made it empty has a negative sample
+/// value, so pivoting no longer keeps the other restricted rows non-negative.
+/// Skip `restoreRow` while the tableau is empty so that rolling back past the
+/// conflicting constraint restores a consistent tableau.
 void Simplex::addInequality(ArrayRef<DynamicAPInt> coeffs) {
   unsigned conIndex = addRow(coeffs, /*makeRestricted=*/true);
+  if (empty)
+    return;
   LogicalResult result = restoreRow(con[conIndex]);
   if (result.failed())
     markEmpty();
