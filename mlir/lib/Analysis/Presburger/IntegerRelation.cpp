@@ -2601,35 +2601,13 @@ IntegerRelation IntegerRelation::rangeProduct(const IntegerRelation &rel) {
   assert(getNumDomainVars() == rel.getNumDomainVars() &&
          "Range product is only defined for relations with equal domains");
 
-  // explicit copy of `this`
+  // Extend `this` with the range variables of `rel` and `rel` with the range
+  // variables of `this`, then intersect them, which also merges their locals.
   IntegerRelation result = *this;
-  unsigned relRangeVarStart = rel.getVarKindOffset(VarKind::Range);
-  unsigned numThisRangeVars = getNumRangeVars();
-  unsigned numNewSymbolVars = result.getNumSymbolVars() - getNumSymbolVars();
-
   result.appendVar(VarKind::Range, rel.getNumRangeVars());
-
-  // Copy each equality from `rel` and update the copy to account for range
-  // variables from `this`. The `rel` equality is a list of coefficients of the
-  // variables from `rel`, and so the range variables need to be shifted right
-  // by the number of `this` range variables and symbols.
-  for (unsigned i = 0; i < rel.getNumEqualities(); ++i) {
-    SmallVector<DynamicAPInt> copy =
-        SmallVector<DynamicAPInt>(rel.getEquality(i));
-    copy.insert(copy.begin() + relRangeVarStart,
-                numThisRangeVars + numNewSymbolVars, DynamicAPInt(0));
-    result.addEquality(copy);
-  }
-
-  for (unsigned i = 0; i < rel.getNumInequalities(); ++i) {
-    SmallVector<DynamicAPInt> copy =
-        SmallVector<DynamicAPInt>(rel.getInequality(i));
-    copy.insert(copy.begin() + relRangeVarStart,
-                numThisRangeVars + numNewSymbolVars, DynamicAPInt(0));
-    result.addInequality(copy);
-  }
-
-  return result;
+  IntegerRelation other = rel;
+  other.insertVar(VarKind::Range, 0, getNumRangeVars());
+  return result.intersect(other);
 }
 
 void IntegerRelation::printSpace(raw_ostream &os) const {
