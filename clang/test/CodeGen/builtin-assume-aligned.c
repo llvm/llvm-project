@@ -114,3 +114,13 @@ int pr43638(int *a) {
   a = __builtin_assume_aligned(a, 4294967296);
 return a[0];
 }
+
+// GH63517: a null pointer constant converts to the 'const void *' parameter.
+// CHECK-LABEL: @test_null(
+// CHECK-NEXT:  entry:
+// CHECK-NEXT:    call void @llvm.assume(i1 true) [ "align"(ptr null, i64 8) ]
+// CHECK-NEXT:    ret ptr null
+//
+void *test_null(void) {
+  return __builtin_assume_aligned(0, 8);
+}

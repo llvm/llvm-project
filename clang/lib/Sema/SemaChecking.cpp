@@ -6934,12 +6934,13 @@ bool Sema::BuiltinAssumeAligned(CallExpr *TheCall) {
         DefaultFunctionArrayLvalueConversion(FirstArg);
     if (FirstArgResult.isInvalid())
       return true;
-    if (!FirstArgResult.get()->getType()->isPointerType()) {
-      Diag(TheCall->getBeginLoc(), diag::err_builtin_assume_aligned_invalid_arg)
-          << TheCall->getSourceRange();
+    FirstArg = FirstArgResult.get();
+    // Convert a non-pointer argument to the declared 'const void *' parameter.
+    if (!FirstArg->getType()->isPointerType() &&
+        convertArgumentToType(
+            FirstArg, Context.getPointerType(Context.VoidTy.withConst())))
       return true;
-    }
-    TheCall->setArg(0, FirstArgResult.get());
+    TheCall->setArg(0, FirstArg);
   }
 
   // The alignment must be a constant integer.

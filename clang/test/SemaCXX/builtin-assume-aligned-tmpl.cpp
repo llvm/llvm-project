@@ -111,3 +111,13 @@ void bar() { // expected-note {{'bar' declared here}} expected-note {{possible t
   // expected-error@-2 {{reference to overloaded function could not be resolved}}
 }
 }
+
+namespace GH63517 {
+template <typename T> void *dep(T t) {
+  return __builtin_assume_aligned(t, 8); // expected-error {{cannot initialize a parameter of type 'const void *' with an rvalue of type 'int'}}
+}
+void use() {
+  dep(nullptr);
+  dep(0); // expected-note {{in instantiation of function template specialization 'GH63517::dep<int>' requested here}}
+}
+}

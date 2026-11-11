@@ -156,3 +156,11 @@ void unresolvable_pointer_argument() {
   (void)__builtin_assume_aligned(ft, 8); // expected-error {{reference to overloaded function could not be resolved}}
 }
 }
+
+namespace GH63517 {
+constexpr void *n1 = __builtin_assume_aligned(nullptr, 16);
+constexpr void *n2 = __builtin_assume_aligned(0, 16);
+void f() {
+  (void)__builtin_assume_aligned(1, 16); // expected-error {{cannot initialize a parameter of type 'const void *' with an rvalue of type 'int'}}
+}
+}
