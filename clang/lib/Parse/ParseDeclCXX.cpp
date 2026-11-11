@@ -3223,6 +3223,26 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
     else if (ThisDecl && VS.getAbstractLoc().isValid())
       Actions.ActOnPureSpecifier(ThisDecl, VS.getAbstractLoc());
 
+    // Parse and attach the initializer of a static data member within its own
+    // evaluation context (cf. InitializerScopeRAII in ParseDecl.cpp), so that
+    // the immediate invocations created by the initialization are evaluated.
+    struct StaticDataMemberInitializerScopeRAII {
+      Sema &Actions;
+      VarDecl *VD;
+
+      StaticDataMemberInitializerScopeRAII(Sema &Actions, Decl *D)
+          : Actions(Actions), VD(dyn_cast_if_present<VarDecl>(D)) {
+        if (VD && VD->isInvalidDecl())
+          VD = nullptr;
+        if (VD)
+          Actions.ActOnCXXEnterDeclInitializer(/*S=*/nullptr, VD);
+      }
+      ~StaticDataMemberInitializerScopeRAII() {
+        if (VD)
+          Actions.ActOnCXXExitDeclInitializer(/*S=*/nullptr, VD);
+      }
+    };
+
     // Handle the initializer.
     if (HasInClassInit != ICIS_NoInit) {
       // The initializer was deferred; parse it and cache the tokens.
@@ -3244,6 +3264,7 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
         ParseCXXNonStaticMemberInitializer(ThisDecl);
     } else if (HasStaticInitializer) {
       // Normal initializer.
+      StaticDataMemberInitializerScopeRAII InitScope(Actions, ThisDecl);
       ExprResult Init = ParseCXXMemberInitializer(
           ThisDecl, DeclaratorInfo.isDeclarationOfFunction(), EqualLoc);
 
@@ -3254,9 +3275,11 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
       } else if (ThisDecl)
         Actions.AddInitializerToDecl(ThisDecl, Init.get(),
                                      EqualLoc.isInvalid());
-    } else if (ThisDecl && DeclaratorInfo.isStaticMember())
+    } else if (ThisDecl && DeclaratorInfo.isStaticMember()) {
       // No initializer.
+      StaticDataMemberInitializerScopeRAII InitScope(Actions, ThisDecl);
       Actions.ActOnUninitializedDecl(ThisDecl);
+    }
 
     if (ThisDecl) {
       if (!ThisDecl->isInvalidDecl()) {
@@ -3345,18 +3368,23 @@ ExprResult Parser::ParseCXXMemberInitializer(Decl *D, bool IsFunction,
 
   bool IsFieldInitialization = isa_and_present<FieldDecl>(D);
 
+  // A static data member is initialized in the context entered by the caller.
+  bool IsStaticDataMemberInitialization = isa_and_present<VarDecl>(D);
+
   EnterExpressionEvaluationContext Context(
       Actions,
       IsFieldInitialization
           ? Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed
           : Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
-      D);
+      D, Sema::ExpressionEvaluationContextRecord::EK_Other,
+      /*ShouldEnter=*/!IsStaticDataMemberInitialization);
 
   // CWG2760
   // Default member initializers used to initialize a base or member subobject
   // [...] are considered to be part of the function body
-  Actions.ExprEvalContexts.back().InImmediateEscalatingFunctionContext =
-      IsFieldInitialization;
+  if (!IsStaticDataMemberInitialization)
+    Actions.ExprEvalContexts.back().InImmediateEscalatingFunctionContext =
+        IsFieldInitialization;
 
   if (TryConsumeToken(tok::equal, EqualLoc)) {
     if (Tok.is(tok::kw_delete)) {

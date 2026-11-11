@@ -1138,6 +1138,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an issue where Clang would allow invoking consteval functions outside
   of a manifestly constant evaluated context. (#GH183415, #GH169139)
 
+- Fixed `consteval` functions being called at runtime from the initializer of a
+  static data member. (#GH157092)
+
 - A pack-index-specifier (`T...[N]`) is now treated as a non-deduced context,
   per C++26 [temp.deduct.type]. This fixes a crash when matching an explicit
   instantiation, explicit specialization, or call against a function template

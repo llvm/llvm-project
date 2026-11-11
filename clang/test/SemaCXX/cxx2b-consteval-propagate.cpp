@@ -613,6 +613,24 @@ namespace GH135281 {
 }
 #endif
 
+#if __cplusplus >= 202302L
+namespace GH157092 {
+  struct B {
+    const void* p;
+    consteval B() : p{this} {}
+  };
+  // Manifestly constant-evaluated, like a namespace-scope variable.
+  struct S {
+    inline static B b;
+    inline static B b2{};
+    inline static B b3 = {};
+    static constexpr B b4{};
+    static const B b5;
+  };
+  const B S::b5{};
+}
+#endif
+
 namespace GH145776 {
 
 void runtime_only() {}
