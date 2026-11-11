@@ -21,6 +21,28 @@
 
 #include "test_macros.h"
 
+struct for_each_test {
+  TEST_CONSTEXPR for_each_test(int c) : count(c) {}
+
+  // for_each functors only have to be move constructible
+  for_each_test(const for_each_test&)            = delete;
+  for_each_test(for_each_test&&)                 = default;
+  for_each_test& operator=(const for_each_test&) = delete;
+  for_each_test& operator=(for_each_test&&)      = delete;
+
+  int count;
+
+  template <class T>
+  TEST_CONSTEXPR_CXX14 void operator()(T) {
+    ++count;
+  }
+};
+
+struct large_for_each_test : for_each_test {
+  TEST_CONSTEXPR large_for_each_test(int i) : for_each_test(i) {}
+  char padding[512] = {};
+};
+
 template <class Container, class Converter>
 TEST_CONSTEXPR_CXX26 void test_node_container(Converter conv) {
   Container c;
@@ -67,6 +89,16 @@ TEST_CONSTEXPR_CXX26 void test_node_container(Converter conv) {
       assert(&i == &*std::next(c.begin(), invoke_count++));
     });
     assert(invoke_count == 1);
+  }
+  { // Make sure that the functor is passed arround properly
+    { // small functor
+      auto res = std::for_each(c.begin(), c.end(), for_each_test(0));
+      assert(res.count == 10);
+    }
+    { // large functor
+      auto res = std::for_each(c.begin(), c.end(), large_for_each_test(0));
+      assert(res.count == 10);
+    }
   }
 }
 
