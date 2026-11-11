@@ -203,6 +203,7 @@ public:
   NODE(parser, BlockDataStmt)
   NODE(parser, BlockSpecificationPart)
   NODE(parser, BlockStmt)
+  NODE(parser, BoundsBoundsSpec)
   NODE(parser, BoundsRemapping)
   NODE(parser, BoundsSpec)
   NODE(parser, Call)
