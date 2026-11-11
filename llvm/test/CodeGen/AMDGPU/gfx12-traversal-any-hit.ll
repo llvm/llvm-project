@@ -249,8 +249,8 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    ; in Loop: Header=BB0_9 Depth=1
 ; CHECK-NEXT:    v_cndmask_b32_e64 v13, 0, 0x80000000, s36
 ; CHECK-NEXT:    v_cndmask_b32_e64 v19, 3, 2, s36
-; CHECK-NEXT:    s_mov_b32 s10, exec_lo
 ; CHECK-NEXT:    v_or3_b32 v45, v30, v26, 0xfe000000
+; CHECK-NEXT:    s_mov_b32 s10, exec_lo
 ; CHECK-NEXT:    ; implicit-def: $vgpr41
 ; CHECK-NEXT:    ; implicit-def: $vgpr42
 ; CHECK-NEXT:    ; implicit-def: $vgpr46
@@ -371,8 +371,8 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    ; in Loop: Header=BB0_9 Depth=1
 ; CHECK-NEXT:    v_cndmask_b32_e64 v13, 0, 0x80000000, s37
 ; CHECK-NEXT:    v_cndmask_b32_e64 v30, 3, 2, s37
-; CHECK-NEXT:    s_mov_b32 s9, exec_lo
 ; CHECK-NEXT:    v_or3_b32 v45, v31, v38, 0xfe000000
+; CHECK-NEXT:    s_mov_b32 s9, exec_lo
 ; CHECK-NEXT:    ; implicit-def: $vgpr41
 ; CHECK-NEXT:    ; implicit-def: $vgpr42
 ; CHECK-NEXT:    ; implicit-def: $vgpr46
@@ -409,22 +409,22 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s36
 ; CHECK-NEXT:    v_dual_mov_b32 v40, v19 :: v_dual_mov_b32 v31, v19
-; CHECK-NEXT:    s_mov_b32 s8, 0
-; CHECK-NEXT:    s_and_saveexec_b32 s10, s9
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-NEXT:    s_xor_b32 s9, exec_lo, s10
+; CHECK-NEXT:    s_mov_b32 s10, 0
+; CHECK-NEXT:    s_and_saveexec_b32 s8, s9
+; CHECK-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; CHECK-NEXT:    s_xor_b32 s8, exec_lo, s8
 ; CHECK-NEXT:  ; %bb.36: ; %bb303
 ; CHECK-NEXT:    ; in Loop: Header=BB0_9 Depth=1
-; CHECK-NEXT:    s_mov_b32 s8, exec_lo
 ; CHECK-NEXT:    v_and_or_b32 v39, v65, 3, -8
 ; CHECK-NEXT:    v_dual_mov_b32 v19, 0 :: v_dual_mov_b32 v40, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v31, 0
+; CHECK-NEXT:    s_mov_b32 s10, exec_lo
 ; CHECK-NEXT:  ; %bb.37: ; %Flow29
 ; CHECK-NEXT:    ; in Loop: Header=BB0_9 Depth=1
 ; CHECK-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s9
+; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s8
 ; CHECK-NEXT:    v_mov_b32_e32 v30, v34
-; CHECK-NEXT:    s_or_not1_b32 s8, s8, exec_lo
+; CHECK-NEXT:    s_or_not1_b32 s8, s10, exec_lo
 ; CHECK-NEXT:  .LBB0_38: ; %Flow25
 ; CHECK-NEXT:    ; in Loop: Header=BB0_9 Depth=1
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s35
