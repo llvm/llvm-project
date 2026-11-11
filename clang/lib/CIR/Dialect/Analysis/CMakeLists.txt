@@ -1,6 +1,7 @@
 add_clang_library(MLIRCIRAnalysis
   CIRAliasAnalysis.cpp
   CIRBasicAliasAnalysis.cpp
+  CIRConstantFolding.cpp
   CIRFallOffAnalysis.cpp
   CIRPointsToAnalysis.cpp
 
@@ -11,5 +12,6 @@ add_clang_library(MLIRCIRAnalysis
   MLIRCIR
   MLIRIR
   MLIRAnalysisBase
+  MLIRControlFlowInterfaces
   MLIRSideEffectInterfaces
 )
