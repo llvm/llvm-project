@@ -38,16 +38,30 @@ struct for_each_test {
   }
 };
 
+struct large_for_each_test : for_each_test {
+  TEST_CONSTEXPR large_for_each_test(int i) : for_each_test(i) {}
+  char padding[512] = {};
+};
+
 struct Test {
   template <class Iter>
   TEST_CONSTEXPR_CXX20 void operator()() {
     int sizes[] = {0, 1, 6};
     for (const int size : sizes) {
-      int ia[]        = {0, 1, 2, 3, 4, 5};
-      for_each_test f = std::for_each(Iter(ia), Iter(ia + size), for_each_test(0));
-      assert(f.count == size);
-      for (int i = 0; i < size; ++i)
-        assert(ia[i] == static_cast<int>(i + 1));
+      {
+        int ia[]        = {0, 1, 2, 3, 4, 5};
+        for_each_test f = std::for_each(Iter(ia), Iter(ia + size), for_each_test(0));
+        assert(f.count == size);
+        for (int i = 0; i < size; ++i)
+          assert(ia[i] == static_cast<int>(i + 1));
+      }
+      {
+        int ia[]              = {0, 1, 2, 3, 4, 5};
+        large_for_each_test f = std::for_each(Iter(ia), Iter(ia + size), large_for_each_test(0));
+        assert(f.count == size);
+        for (int i = 0; i < size; ++i)
+          assert(ia[i] == static_cast<int>(i + 1));
+      }
     }
   }
 };
@@ -91,6 +105,15 @@ int main(int, char**) {
     int index = 0;
 
     std::for_each(d.begin(), d.end(), deque_test(d, index));
+
+    {
+      auto res = std::for_each(d.begin(), d.end(), for_each_test(0));
+      assert(res.count == size);
+    }
+    {
+      auto res = std::for_each(d.begin(), d.end(), large_for_each_test(0));
+      assert(res.count == size);
+    }
   }
 
   return 0;

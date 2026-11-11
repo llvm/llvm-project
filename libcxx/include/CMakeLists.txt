@@ -27,6 +27,7 @@ set(files
   __algorithm/for_each_n.h
   __algorithm/for_each_n_segment.h
   __algorithm/for_each_segment.h
+  __algorithm/forward_efficiently.h
   __algorithm/generate.h
   __algorithm/generate_n.h
   __algorithm/half_positive.h
@@ -631,6 +632,7 @@ set(files
   __memory/ranges_destroy.h
   __memory/ranges_uninitialized_algorithms.h
   __memory/raw_storage_iterator.h
+  __memory/replacable_object.h
   __memory/shared_count.h
   __memory/shared_ptr.h
   __memory/swap_allocator.h
