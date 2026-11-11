@@ -3000,7 +3000,7 @@ def find_arg_in_test(test_info, get_arg_to_check, arg_string, is_global):
         saw_line = False
         for line_info in test_info.ro_iterlines():
             line = line_info.line
-            if not line.startswith(";") and line.strip() != "":
+            if line.strip() and not line.lstrip().startswith(test_info.comment_prefix):
                 saw_line = True
             result = get_arg_to_check(line_info.args)
             if result:
