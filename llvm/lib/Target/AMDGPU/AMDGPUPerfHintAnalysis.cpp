@@ -50,6 +50,8 @@ public:
   bool runOnFunction(Function &F);
 
 private:
+  static constexpr unsigned LDSContentionThreshold = 50;
+
   struct MemAccessInfo {
     const Value *V = nullptr;
     const Value *Base = nullptr;
@@ -288,11 +290,11 @@ AMDGPUPerfHintAnalysis::FuncInfo *AMDGPUPerfHint::visit(const Function &F) {
     unsigned LDSCount = Counts.first;
     unsigned MatrixCount = Counts.second;
     if (UseCoExecScheduler && !FI.HasLDSContention && MatrixCount > 0 &&
-        LDSCount * 100 / MatrixCount >= CLOpts.lds_contention_threshold) {
+        LDSCount * 100 / MatrixCount >= LDSContentionThreshold) {
       LLVM_DEBUG(dbgs() << "Found cycle with LDS contention: " << LDSCount
                         << " LDS loads, " << MatrixCount << " matrix ops\n"
                         << "Threshold for LDS/MatrixOp ratio: "
-                        << CLOpts.lds_contention_threshold << "\n");
+                        << LDSContentionThreshold << "\n");
       FI.HasLDSContention = true;
     }
   }
@@ -361,11 +363,6 @@ bool AMDGPUPerfHint::needLimitWave(const AMDGPUOptions &CLOpts,
   return ((FI.MemInstCost + FI.IAMInstCost * CLOpts.indirect_access_weight +
            FI.LSMInstCost * CLOpts.large_stride_weight) *
           100 / FI.InstCost) > CLOpts.limit_wave_threshold;
-=======
-bool AMDGPUPerfHint::needLimitWave(const AMDGPUPerfHintAnalysis::FuncInfo &FI) {
-  return ((FI.MemInstCost + FI.IAMInstCost * IAWeight +
-           FI.LSMInstCost * LSWeight) * 100 / FI.InstCost) > LimitWaveThresh;
->>>>>>> b1f5ddfd117e (Formatting)
 }
 
 bool AMDGPUPerfHint::isGlobalAddr(const Value *V) const {

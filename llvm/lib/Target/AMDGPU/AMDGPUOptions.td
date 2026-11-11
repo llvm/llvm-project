@@ -123,8 +123,6 @@ defm : OptionalBoolField<"amdgpu-next-use-analysis-use-preheader-model",
 // AMDGPUPerfHintAnalysis.cpp
 defm : ValueField<"amdgpu-indirect-access-weight", "unsigned", "1000",
   "Indirect access memory instruction weight">;
-defm : ValueField<"amdgpu-lds-contention-threshold", "unsigned", "50",
-  "LDS contention threshold in %">;
 defm : ValueField<"amdgpu-large-stride-threshold", "unsigned", "64",
   "Large stride memory access threshold">;
 defm : ValueField<"amdgpu-large-stride-weight", "unsigned", "1000",
