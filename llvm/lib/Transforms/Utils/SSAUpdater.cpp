@@ -23,6 +23,7 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Use.h"
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Casting.h"
@@ -372,6 +373,19 @@ LoadAndStorePromoter(ArrayRef<const Instruction *> Insts,
   SSA.Initialize(SomeVal->getType(), BaseName);
 }
 
+/// Returns true if \p I defines the value of the memory, like a store, with the
+/// value getValueToUseForAlloca(I) instead of reading or writing it. That is
+/// the alloca itself and the lifetime markers: the memory is undefined after
+/// llvm.lifetime.end and before llvm.lifetime.start, as in mem2reg (see
+/// removeIntrinsicUsers in PromoteMemoryToRegister.cpp).
+static bool isAllocaValueDefinition(const Instruction *I) {
+  if (isa<AllocaInst>(I))
+    return true;
+  if (const auto *II = dyn_cast<IntrinsicInst>(I))
+    return II->isLifetimeStartOrEnd();
+  return false;
+}
+
 void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
   // First step: bucket up uses of the alloca by the block they occur in.
   // This is important because we have to handle multiple defs/uses in a block
@@ -401,9 +415,9 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
       if (StoreInst *SI = dyn_cast<StoreInst>(User)) {
         updateDebugInfo(SI);
         SSA.AddAvailableValue(BB, SI->getOperand(0));
-      } else if (auto *AI = dyn_cast<AllocaInst>(User)) {
+      } else if (isAllocaValueDefinition(User)) {
         // We treat AllocaInst as a store of an getValueToUseForAlloca value.
-        SSA.AddAvailableValue(BB, getValueToUseForAlloca(AI));
+        SSA.AddAvailableValue(BB, getValueToUseForAlloca(User));
       } else {
         // Otherwise it is a load, queue it to rewrite as a live-in load.
         LiveInLoads.push_back(cast<LoadInst>(User));
@@ -415,7 +429,7 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
     // Otherwise, check to see if this block is all loads.
     bool HasStore = false;
     for (Instruction *I : BlockUses) {
-      if (isa<StoreInst>(I) || isa<AllocaInst>(I)) {
+      if (isa<StoreInst>(I) || isAllocaValueDefinition(I)) {
         HasStore = true;
         break;
       }
@@ -463,10 +477,10 @@ void LoadAndStorePromoter::run(const SmallVectorImpl<Instruction *> &Insts) {
 
         // Remember that this is the active value in the block.
         StoredValue = SI->getOperand(0);
-      } else if (auto *AI = dyn_cast<AllocaInst>(I)) {
-        // Check if this an alloca, in which case we treat it as a store of
-        // getValueToUseForAlloca.
-        StoredValue = getValueToUseForAlloca(AI);
+      } else if (isAllocaValueDefinition(I)) {
+        // Check if this is an instruction that defines the value of the alloca,
+        // in which case we treat it as a store of getValueToUseForAlloca.
+        StoredValue = getValueToUseForAlloca(I);
       }
     }
 
