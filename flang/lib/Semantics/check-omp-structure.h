@@ -533,6 +533,8 @@ private:
   void CheckOrderedDependClause(std::optional<std::int64_t> orderedValue);
   void CheckReductionArraySection(
       const parser::OmpObjectList &ompObjectList, llvm::omp::Clause clauseId);
+  void CheckReductionStorageOverlap(
+      llvm::ArrayRef<const parser::OmpClause *> reductionClauses);
   void CheckArraySection(const parser::ArrayElement &arrayElement,
       const parser::Name &name, const llvm::omp::Clause clause);
   void CheckArraySectionStrides(const parser::DataRef &, llvm::omp::Clause);
