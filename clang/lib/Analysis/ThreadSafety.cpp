@@ -40,6 +40,7 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/Specifiers.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/ImmutableMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -611,8 +612,8 @@ void ThreadSafetyAnalyzer::addLock(FactSet &FSet, const FactEntry *Entry,
 
   // Check before/after constraints
   if (!Entry->asserted() && !Entry->declared()) {
-    GlobalBeforeSet->checkBeforeAfter(Entry->valueDecl(), FSet, *this,
-                                      Entry->loc(), Entry->getKind());
+    GlobalCache->BSet.checkBeforeAfter(Entry->valueDecl(), FSet, *this,
+                                       Entry->loc(), Entry->getKind());
   }
 
   if (const FactEntry *Cp = FSet.findLock(FactMan, *Entry)) {
@@ -790,9 +791,9 @@ bool threadSafety::isTrylockAttr(const Attr *A) {
   return isa<TryAcquireCapabilityAttr, TryAcquireCapabilityRangeAttr>(A);
 }
 
-/// The trylock attributes of \p D in declaration order.
-static auto trylockAttrs(const Decl *D) {
-  return llvm::make_filter_range(D->attrs(), isTrylockAttr);
+bool threadSafety::hasTrylockAttr(const Decl *D) {
+  return D->hasAttr<TryAcquireCapabilityAttr>() ||
+         D->hasAttr<TryAcquireCapabilityRangeAttr>();
 }
 
 /// Call \p F with trylock attribute \p A cast to its attribute class.
@@ -1612,7 +1613,7 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
       assert(inserted.second && "Are we visiting the same expression again?");
       if (isa<CXXConstructExpr>(Exp))
         Self = Placeholder;
-      if (TagT->getDecl()->getMostRecentDecl()->hasAttr<ScopedLockableAttr>())
+      if (isScopedLockable(TagT->getDecl()))
         Scp = CapabilityExpr(Placeholder, Exp->getType(), /*Neg=*/false);
     }
 
@@ -2536,6 +2537,7 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
 
   if (HasTrylockCall) {
     for (const CFGBlock *B : *SortedGraph) {
+      InlineExpansionCount = 0;
       TrylockRangeCondResult Cond;
       const SwitchCaseTable *Table;
       SmallVector<const CastExpr *, 2> SwitchCasts;
@@ -2551,6 +2553,11 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
     unsigned CurrBlockID = CurrBlock->getBlockID();
     CFGBlockInfo *CurrBlockInfo = &BlockInfo[CurrBlockID];
     PendingTrylockRanges EntryPending;
+
+    // Give each block its own inline expansion budget. A budget per function
+    // would run out in functions with many conditions and then silently stop
+    // recognizing the trylock checks in the remaining blocks.
+    InlineExpansionCount = 0;
 
     // Use the default initial lockset in case there are no predecessors.
     VisitedBlocks.insert(CurrBlock);
@@ -2746,14 +2753,16 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
 /// Each block in the CFG is traversed exactly once.
 void threadSafety::runThreadSafetyAnalysis(AnalysisDeclContext &AC,
                                            ThreadSafetyHandler &Handler,
-                                           BeforeSet **BSet) {
-  if (!*BSet)
-    *BSet = new BeforeSet;
-  ThreadSafetyAnalyzer Analyzer(Handler, *BSet);
+                                           ThreadSafetyCache **Cache) {
+  if (!*Cache)
+    *Cache = new ThreadSafetyCache;
+  ThreadSafetyAnalyzer Analyzer(Handler, *Cache);
   Analyzer.runAnalysis(AC);
 }
 
-void threadSafety::threadSafetyCleanup(BeforeSet *Cache) { delete Cache; }
+void threadSafety::threadSafetyCleanup(ThreadSafetyCache *Cache) {
+  delete Cache;
+}
 
 /// Helper function that returns a LockKind required for the given level
 /// of access.
