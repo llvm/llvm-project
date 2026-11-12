@@ -72,6 +72,15 @@ def SaturationModeAttr : EnumAttr<NVVM_Dialect, SaturationMode, "sat_mode"> {
 }];
 }
 
+def SaturationModeSatOrNone :
+  ConfinedAttr<SaturationModeAttr, [EnumAttrIsOneOf<SaturationModeAttr,
+                [SaturationModeNone, SaturationModeSat]>]>;
+
+def FPArithRoundingMode :
+  ConfinedAttr<FPRoundingModeAttr, [EnumAttrIsOneOf<FPRoundingModeAttr,
+                [FPRoundingModeNone, FPRoundingModeRM, FPRoundingModeRN,
+                 FPRoundingModeRP, FPRoundingModeRZ]>]>;
+
 //===----------------------------------------------------------------------===//
 // Memory space, scope, ordering and proxy enums
 //===----------------------------------------------------------------------===//
