@@ -2989,6 +2989,10 @@ public:
   /// \pre hasLayout(D)
   const ASTRecordLayout &getASTRecordLayout(const RecordDecl *D) const;
 
+  /// Records of this size or larger are diagnosed with err_struct_too_large;
+  /// their size in bits would not fit a signed 64-bit integer or size_t.
+  CharUnits getMaxRecordSize() const;
+
   /// Get or compute information about the layout of the specified
   /// Objective-C interface.
   const ASTRecordLayout &getASTObjCInterfaceLayout(const ObjCInterfaceDecl *D)
