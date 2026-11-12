@@ -129,7 +129,10 @@ ThreadSafetyAnalyzer::evaluateTrylockCmpConstSide(const Expr *ConstSide,
       ConstSide->getType()->isNullPtrType() ||
       ConstSide->getType()->isMemberPointerType()) {
     TrylockValueState EmptyState;
-    if (auto R = evaluatePureExprRange(ConstSide, EmptyState, RangeEvalCtx{})) {
+    const auto *BodyEscapedVars =
+        CurrentVerifier ? &CurrentVerifier->escapedVars() : nullptr;
+    if (auto R = evaluatePureExprRange(ConstSide, EmptyState,
+                                       RangeEvalCtx{BodyEscapedVars})) {
       llvm::APSInt K;
       if (R->isSingleValue(K) &&
           (!ConstSide->getType()->isMemberPointerType() ||
@@ -250,6 +253,10 @@ ThreadSafetyAnalyzer::evaluateTrylockRangeCondImpl(const Stmt *Cond,
   }
 
   if (const auto *DRE = dyn_cast<DeclRefExpr>(Cond)) {
+    if (CurrentVerifier &&
+        CurrentVerifier->escapedVars().contains(
+            cast<ValueDecl>(DRE->getDecl()->getCanonicalDecl())))
+      return {};
     const Expr *E = LocalVarMap.lookupExpr(DRE->getDecl(), C);
     return evaluateTrylockRangeCond(E, C, Depth + 1);
   }
