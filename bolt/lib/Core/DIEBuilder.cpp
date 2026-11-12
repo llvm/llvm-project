@@ -823,6 +823,33 @@ bool DIEBuilder::cloneExpression(const DataExtractor &Data,
   return DoesContainReference;
 }
 
+bool DIEBuilder::cloneLocListExpression(DWARFUnit &U, ArrayRef<uint8_t> Expr,
+                                        SmallVectorImpl<uint8_t> &Output) {
+  DataExtractor Data(Expr, U.isLittleEndian());
+  DWARFExpression Expression(Data, U.getAddressByteSize(),
+                             U.getFormParams().Format);
+  return cloneExpression(Data, Expression, U, Output,
+                         CloneExpressionStage::INIT);
+}
+
+void DIEBuilder::patchLocListExpression(DWARFUnit &U,
+                                        MutableArrayRef<uint8_t> Expr) {
+  SmallVector<uint8_t, 32> Buffer;
+  DataExtractor Data(Expr, U.isLittleEndian());
+  DWARFExpression Expression(Data, U.getAddressByteSize(),
+                             U.getFormParams().Format);
+  cloneExpression(Data, Expression, U, Buffer, CloneExpressionStage::PATCH);
+  // The expression is patched in place, and the offsets of everything after
+  // it are already computed, so its size must not change.
+  if (Buffer.size() != Expr.size()) {
+    BC.errs() << "BOLT-WARNING: [internal-dwarf-error]: cannot update base "
+                 "type references in a location list expression without "
+                 "changing its size.\n";
+    return;
+  }
+  llvm::copy(Buffer, Expr.begin());
+}
+
 void DIEBuilder::cloneBlockAttribute(
     DIE &Die, DWARFUnit &U,
     const DWARFAbbreviationDeclaration::AttributeSpec AttrSpec,
