@@ -84,15 +84,53 @@ public:
                         bool isPrivateExtern, bool includeInSymtab,
                         bool referencedDynamically);
 
+  // All symbols, in the order they were added. See EventKey for how that
+  // order is defined. Only complete outside a batch, see endBatch().
   ArrayRef<Symbol *> getSymbols() const { return symVector; }
   Symbol *find(llvm::CachedHashStringRef name);
   Symbol *find(StringRef name) { return find(llvm::CachedHashStringRef(name)); }
 
+  // Symbols are added from batches of input files, see parseLater(), and by
+  // the driver in between. Each addition is tagged with a key that says where
+  // it happened: the batch, the file and the position within the file, or a
+  // running counter for additions from the driver. Lists that have to come out
+  // in the order things happened (the symbols themselves, duplicate symbol
+  // diagnostics) are sorted by this key, so they no longer depend on the order
+  // in which the additions were actually performed.
+  using EventKey = uint64_t;
+  static EventKey makeEventKey(uint32_t batch, uint32_t file, uint32_t event) {
+    return (EventKey(batch) << 48) | (EventKey(file) << 24) | event;
+  }
+  // Mark the start and end of a batch. Symbols added by a batch are collected
+  // per shard and only merged into getSymbols() by endBatch(), in key order;
+  // the driver's additions before and after a batch get keys that sort before
+  // and after the batch's, and go straight onto the list.
+  void beginBatch() { ++batch; }
+  void endBatch();
+  // The key for additions from the current file event, per shard: the code
+  // that replays a file's symbols into a shard sets it before each event, and
+  // resets it to 0, "from the driver", when done.
+  void setCurrentEvent(size_t shard, EventKey key);
   static size_t shardIndex(llvm::CachedHashStringRef name) {
     return name.hash() >> (32 - shardBits);
   }
+  uint32_t currentBatch() const { return batch; }
   static constexpr unsigned shardBits = 6;
   static constexpr size_t numShards = 1 << shardBits;
+
+  // Reports all duplicate symbols recorded by addDefined(), in key order.
+  void reportDuplicateSymbols();
+
+  struct DuplicateSymbolDiag {
+    EventKey key;
+    const InputFile *file1;
+    const InputSection *isec1;
+    uint64_t value1;
+    const InputFile *file2;
+    const InputSection *isec2;
+    uint64_t value2;
+    const Symbol *sym;
+  };
 
 private:
   std::pair<Symbol *, bool> insert(llvm::CachedHashStringRef name,
@@ -109,7 +147,12 @@ private:
     // than an index into a list, so that the list order can be defined
     // independently of the map.
     llvm::DenseMap<llvm::CachedHashStringRef, Symbol *> map;
+    EventKey currentEvent = 0;
+    // Symbols added by the current batch, see endBatch().
+    std::vector<std::pair<EventKey, Symbol *>> pending;
+    std::vector<DuplicateSymbolDiag> dupSymDiags;
   };
+  EventKey nextKey(Shard &shard);
   std::array<Shard, numShards> shards;
   // Shard by the high bits of the hash: DenseMap picks buckets by the low
   // bits, so those have to stay evenly distributed within each shard.
@@ -117,7 +160,11 @@ private:
     return shards[shardIndex(name)];
   }
 
+  uint32_t batch = 0;
+  uint32_t driverCounter = 0;
+  // getSymbols()'s result, and the keys it is sorted by.
   std::vector<Symbol *> symVector;
+  std::vector<EventKey> symVectorKeys;
 };
 
 void reportPendingUndefinedSymbols();
