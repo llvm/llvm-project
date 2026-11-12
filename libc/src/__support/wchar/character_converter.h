@@ -156,6 +156,24 @@ LIBC_INLINE int CharacterConverter::push(char8_t utf8_byte) {
     state->bytes_stored++;
     if (state->bytes_stored == state->total_bytes) {
       state->conversion_state = MBConversionState::FULL;
+      // Reject overlong encodings
+      if (state->partial <= MAX_VALUE_PER_UTF8_LEN[state->total_bytes - 2]) {
+        clear();
+        return EILSEQ;
+      }
+      // Reject out-of-range code points
+      if (state->partial > MAX_VALUE_PER_UTF8_LEN[MAX_UTF8_LENGTH - 1]) {
+        clear();
+        return EILSEQ;
+      }
+      // Reject surrogates
+      const bool is_surrogate =
+          state->partial >= static_cast<char32_t>(UTF16_SURROGATE_START) &&
+          state->partial <= static_cast<char32_t>(UTF16_SURROGATE_END);
+      if (is_surrogate) {
+        clear();
+        return EILSEQ;
+      }
     }
     return 0;
   }
@@ -260,14 +278,6 @@ LIBC_INLINE ErrorOr<char16_t> CharacterConverter::pop_utf16() {
   if (state->total_bytes <= 3) {
     // no surrogates needed
     output = state->partial;
-    // disallow using UTF-8 or UTF-32 to encode unpaired surrogates
-    const bool is_surrogate =
-        output >= static_cast<char32_t>(UTF16_SURROGATE_START) &&
-        output <= static_cast<char32_t>(UTF16_SURROGATE_END);
-    if (is_surrogate) {
-      clear();
-      return Error(EILSEQ);
-    }
     clear();
   } else {
     if (isFull()) {
