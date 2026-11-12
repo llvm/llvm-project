@@ -332,9 +332,9 @@ define <2 x float> @ret_pow_nonneg_nonan_v2f32(<2 x float> nofpclass(nan ninf nz
 }
 
 define float @ret_pow_nsz__qnan_pzero__norm(float nofpclass(snan inf nzero sub norm) %base, float nofpclass(nan inf zero sub) %exp) {
-; CHECK-LABEL: define nofpclass(snan ninf nzero nsub nnorm) float @ret_pow_nsz__qnan_pzero__norm(
+; CHECK-LABEL: define nofpclass(snan nsub nnorm) float @ret_pow_nsz__qnan_pzero__norm(
 ; CHECK-SAME: float nofpclass(snan inf nzero sub norm) [[BASE:%.*]], float nofpclass(nan inf zero sub) [[EXP:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan ninf nzero nsub nnorm) float @llvm.pow.f32(float nofpclass(snan inf nzero sub norm) [[BASE]], float nofpclass(nan inf zero sub) [[EXP]]) #[[ATTR6]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan nsub nnorm) float @llvm.pow.f32(float nofpclass(snan inf nzero sub norm) [[BASE]], float nofpclass(nan inf zero sub) [[EXP]]) #[[ATTR6]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.pow.f32(float %base, float %exp)
