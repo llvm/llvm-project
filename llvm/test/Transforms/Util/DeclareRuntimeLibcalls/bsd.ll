@@ -509,6 +509,7 @@
 ; LINUX-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @truncf128(fp128) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare x86_fp80 @truncl(x86_fp80) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare ptr @wmemset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
 ; LINUX-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; LINUX-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; LINUX-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
@@ -976,6 +977,7 @@
 ; FREEBSD-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare x86_fp80 @truncl(x86_fp80) [[NOMEM_ATTRS]]
+; FREEBSD-NEXT: declare ptr @wmemset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
 ; FREEBSD-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; FREEBSD-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; FREEBSD-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
@@ -1422,6 +1424,7 @@
 ; OPENBSD-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare x86_fp80 @truncl(x86_fp80) [[NOMEM_ATTRS]]
+; OPENBSD-NEXT: declare ptr @wmemset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
 ; OPENBSD-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; OPENBSD-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; OPENBSD-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }

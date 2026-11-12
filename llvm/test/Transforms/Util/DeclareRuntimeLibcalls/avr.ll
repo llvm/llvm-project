@@ -343,6 +343,7 @@
 ; CHECK-NEXT: declare float @tgammaf(float) addrspace(1) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare double @trunc(double) addrspace(1) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare float @truncf(float) addrspace(1) [[NOMEM_ATTRS]]
+; CHECK-NEXT: declare ptr @wmemset(ptr returned writeonly, i16, i16) addrspace(1) [[ARGMEM_WRITE_ATTRS]]
 ; CHECK-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; CHECK-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; CHECK-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }

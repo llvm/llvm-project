@@ -455,6 +455,7 @@
 ; CHECK-NEXT: declare float @"#tgammaf"(float) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare double @"#trunc"(double) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare float @"#truncf"(float) [[NOMEM_ATTRS]]
+; CHECK-NEXT: declare ptr @"#wmemset"(ptr returned writeonly, i16, i64) [[ARGMEM_WRITE_ATTRS]]
 ; CHECK-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; CHECK-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; CHECK-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
