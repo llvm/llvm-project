@@ -68,7 +68,20 @@ define i32 @offset_less_than_stride(i64 %idx) {
 ; CHECK-SAME: i64 [[IDX:%.*]]) {
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds [[STRUCT1:%.*]], ptr @table1, i64 [[IDX]], i32 1
 ; CHECK-NEXT:    [[F:%.*]] = load ptr, ptr [[P]], align 8
-; CHECK-NEXT:    [[RES:%.*]] = call i32 [[F]]()
+; CHECK-NEXT:    switch i64 [[IDX]], label %[[DEFAULT_SWITCH_CASE_UNREACHABLE:.*]] [
+; CHECK-NEXT:      i64 0, label %[[CALL_0:.*]]
+; CHECK-NEXT:      i64 1, label %[[CALL_1:.*]]
+; CHECK-NEXT:    ], !prof [[PROF0]]
+; CHECK:       [[DEFAULT_SWITCH_CASE_UNREACHABLE]]:
+; CHECK-NEXT:    unreachable
+; CHECK:       [[CALL_0]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @func0()
+; CHECK-NEXT:    br label %[[DOTTAIL:.*]]
+; CHECK:       [[CALL_1]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @func1()
+; CHECK-NEXT:    br label %[[DOTTAIL]]
+; CHECK:       [[DOTTAIL]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ [[TMP1]], %[[CALL_0]] ], [ [[TMP2]], %[[CALL_1]] ]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
   %p = getelementptr inbounds %struct1, ptr @table1, i64 %idx, i32 1
