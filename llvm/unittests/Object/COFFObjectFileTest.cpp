@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Object/COFF.h"
+#include "llvm/ObjectYAML/yaml2obj.h"
+#include "llvm/Support/YAMLTraits.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 #include <vector>
@@ -48,4 +50,36 @@ TEST(COFFObjectFileTest, PESignatureOffsetOutOfBounds) {
         ObjOrErr.takeError(),
         FailedWithMessage("The end of the file was unexpectedly encountered"));
   }
+}
+
+// Check that a relocation table that does not fit in the file yields no
+// relocations.
+TEST(COFFObjectFileTest, RelocationsOutOfBounds) {
+  SmallString<0> Storage;
+  raw_svector_ostream OS(Storage);
+  yaml::Input YIn(R"(
+--- !COFF
+header:
+  Machine: IMAGE_FILE_MACHINE_AMD64
+sections:
+  - Name:            .data
+    Characteristics: [  ]
+    SectionData:     '00'
+    Relocations:
+      - VirtualAddress: 0
+        Type:           IMAGE_REL_AMD64_ADDR64
+symbols:         []
+)");
+  ASSERT_TRUE(yaml::convertYAML(YIn, OS, [](const Twine &Msg) {}));
+  auto *Header = reinterpret_cast<coff_section *>(Storage.data() +
+                                                  sizeof(coff_file_header));
+  // Start the relocation table at the end of the file.
+  Header->PointerToRelocations = Storage.size();
+
+  Expected<std::unique_ptr<COFFObjectFile>> ObjOrErr =
+      ObjectFile::createCOFFObjectFile(MemoryBufferRef(Storage, "dummyCOFF"));
+  ASSERT_THAT_EXPECTED(ObjOrErr, Succeeded());
+  Expected<const coff_section *> SecOrErr = (*ObjOrErr)->getSection(1);
+  ASSERT_THAT_EXPECTED(SecOrErr, Succeeded());
+  EXPECT_TRUE((*ObjOrErr)->getRelocations(*SecOrErr).empty());
 }
