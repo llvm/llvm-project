@@ -2,7 +2,7 @@ add_clang_library(MLIRCIRAnalysis
   CIRAliasAnalysis.cpp
   CIRBasicAliasAnalysis.cpp
   CIRConstantFolding.cpp
-  CIRFallOffAnalysis.cpp
+  CIRFunctionExitAnalysis.cpp
   CIRPointsToAnalysis.cpp
 
   DEPENDS
