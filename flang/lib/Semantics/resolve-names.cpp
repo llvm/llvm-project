@@ -2279,15 +2279,10 @@ void OmpVisitor::ProcessReductionSpecifier(
   Walk(std::get<std::optional<parser::OmpCombinerExpression>>(spec.t));
   Walk(clauses);
 
+  // This relies on the call to Walk(combiner-expression) above to create
+  // DeclTypeSpec instances for the types.
   if (!ignore) {
-    reductionDetails->AddDecl(declaratives_.back());
-
-    for (auto &type : std::get<parser::OmpTypeNameList>(spec.t).v) {
-      // The declTypeSpec can be null if there is some semantic error.
-      if (type.declTypeSpec) {
-        reductionDetails->AddType(*type.declTypeSpec);
-      }
-    }
+    reductionDetails->AddDecl(ompDecl);
   }
 
   if (ignore || !symbol) {
