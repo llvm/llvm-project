@@ -1806,13 +1806,13 @@ body:             |
   ; CHECK-NEXT: %maxnum:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
   ; CHECK-NEXT: %maxnum_nsz:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
   ; CHECK-NEXT: %minimum:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
-  ; CHECK-NEXT: %minimum_nsz:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %minimum_nsz:_ FPClasses:(nan ninf zero nsub nnorm) SignBitKnown:?
   ; CHECK-NEXT: %maximum:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
-  ; CHECK-NEXT: %maximum_nsz:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %maximum_nsz:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
   ; CHECK-NEXT: %minimumnum:_ FPClasses:(ninf nzero nsub nnorm) SignBitKnown:1
-  ; CHECK-NEXT: %minimumnum_nsz:_ FPClasses:(ninf nzero nsub nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %minimumnum_nsz:_ FPClasses:(ninf zero nsub nnorm) SignBitKnown:?
   ; CHECK-NEXT: %maximumnum:_ FPClasses:(pinf pzero psub pnorm) SignBitKnown:0
-  ; CHECK-NEXT: %maximumnum_nsz:_ FPClasses:(pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %maximumnum_nsz:_ FPClasses:(pinf zero psub pnorm) SignBitKnown:?
     %ptr:_(p0) = G_IMPLICIT_DEF
     %load0:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
     %load1:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
