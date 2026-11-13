@@ -1358,3 +1358,217 @@ func.func @vector_store_physical(%arg0 : memref<4xf32, #spirv.storage_class<Phys
 }
 
 }
+
+// -----
+
+// Emulated narrow integers occupy i32 components. Bitcasts must repack the
+// original element bits rather than reinterpret the widened representation.
+module attributes {spirv.target_env = #spirv.target_env<#spirv.vce<v1.0, [Shader], []>, #spirv.resource_limits<>>} {
+
+// CHECK-LABEL: func.func @bitcast_emulated_i8_to_i32(
+// CHECK-SAME: %[[ARG:.*]]: vector<4xi8>
+// CHECK-NEXT: %[[SOURCE:.*]] = builtin.unrealized_conversion_cast %[[ARG]] : vector<4xi8> to vector<4xi32>
+// CHECK-NEXT: %[[V0:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V1:.*]] = spirv.CompositeExtract %[[SOURCE]][0 : i32] : vector<4xi32>
+// CHECK-NEXT: %[[V2:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V3:.*]] = spirv.BitwiseAnd %[[V1]], %[[V2]] : i32
+// CHECK-NEXT: %[[V4:.*]] = spirv.BitwiseOr %[[V0]], %[[V3]] : i32
+// CHECK-NEXT: %[[V5:.*]] = spirv.CompositeExtract %[[SOURCE]][1 : i32] : vector<4xi32>
+// CHECK-NEXT: %[[V6:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V7:.*]] = spirv.BitwiseAnd %[[V5]], %[[V6]] : i32
+// CHECK-NEXT: %[[V8:.*]] = spirv.Constant 8 : i32
+// CHECK-NEXT: %[[V9:.*]] = spirv.ShiftLeftLogical %[[V7]], %[[V8]] : i32, i32
+// CHECK-NEXT: %[[V10:.*]] = spirv.BitwiseOr %[[V4]], %[[V9]] : i32
+// CHECK-NEXT: %[[V11:.*]] = spirv.CompositeExtract %[[SOURCE]][2 : i32] : vector<4xi32>
+// CHECK-NEXT: %[[V12:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V13:.*]] = spirv.BitwiseAnd %[[V11]], %[[V12]] : i32
+// CHECK-NEXT: %[[V14:.*]] = spirv.Constant 16 : i32
+// CHECK-NEXT: %[[V15:.*]] = spirv.ShiftLeftLogical %[[V13]], %[[V14]] : i32, i32
+// CHECK-NEXT: %[[V16:.*]] = spirv.BitwiseOr %[[V10]], %[[V15]] : i32
+// CHECK-NEXT: %[[V17:.*]] = spirv.CompositeExtract %[[SOURCE]][3 : i32] : vector<4xi32>
+// CHECK-NEXT: %[[V18:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V19:.*]] = spirv.BitwiseAnd %[[V17]], %[[V18]] : i32
+// CHECK-NEXT: %[[V20:.*]] = spirv.Constant 24 : i32
+// CHECK-NEXT: %[[V21:.*]] = spirv.ShiftLeftLogical %[[V19]], %[[V20]] : i32, i32
+// CHECK-NEXT: %[[V22:.*]] = spirv.BitwiseOr %[[V16]], %[[V21]] : i32
+// CHECK-NEXT: %[[V23:.*]] = builtin.unrealized_conversion_cast %[[V22]] : i32 to vector<1xi32>
+// CHECK-NEXT: return %[[V23]] : vector<1xi32>
+func.func @bitcast_emulated_i8_to_i32(%input: vector<4xi8>) -> vector<1xi32> {
+  %result = vector.bitcast %input : vector<4xi8> to vector<1xi32>
+  return %result : vector<1xi32>
+}
+
+}
+
+// -----
+
+module attributes {spirv.target_env = #spirv.target_env<#spirv.vce<v1.0, [Shader], []>, #spirv.resource_limits<>>} {
+
+// CHECK-LABEL: func.func @bitcast_emulated_i32_to_i8(
+// CHECK-SAME: %[[ARG:.*]]: vector<1xi32>
+// CHECK-NEXT: %[[SOURCE:.*]] = builtin.unrealized_conversion_cast %[[ARG]] : vector<1xi32> to i32
+// CHECK-NEXT: %[[V0:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V1:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V2:.*]] = spirv.BitwiseAnd %[[SOURCE]], %[[V1]] : i32
+// CHECK-NEXT: %[[V3:.*]] = spirv.BitwiseOr %[[V0]], %[[V2]] : i32
+// CHECK-NEXT: %[[V4:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V5:.*]] = spirv.Constant 8 : i32
+// CHECK-NEXT: %[[V6:.*]] = spirv.ShiftRightLogical %[[SOURCE]], %[[V5]] : i32, i32
+// CHECK-NEXT: %[[V7:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V8:.*]] = spirv.BitwiseAnd %[[V6]], %[[V7]] : i32
+// CHECK-NEXT: %[[V9:.*]] = spirv.BitwiseOr %[[V4]], %[[V8]] : i32
+// CHECK-NEXT: %[[V10:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V11:.*]] = spirv.Constant 16 : i32
+// CHECK-NEXT: %[[V12:.*]] = spirv.ShiftRightLogical %[[SOURCE]], %[[V11]] : i32, i32
+// CHECK-NEXT: %[[V13:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V14:.*]] = spirv.BitwiseAnd %[[V12]], %[[V13]] : i32
+// CHECK-NEXT: %[[V15:.*]] = spirv.BitwiseOr %[[V10]], %[[V14]] : i32
+// CHECK-NEXT: %[[V16:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V17:.*]] = spirv.Constant 24 : i32
+// CHECK-NEXT: %[[V18:.*]] = spirv.ShiftRightLogical %[[SOURCE]], %[[V17]] : i32, i32
+// CHECK-NEXT: %[[V19:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V20:.*]] = spirv.BitwiseAnd %[[V18]], %[[V19]] : i32
+// CHECK-NEXT: %[[V21:.*]] = spirv.BitwiseOr %[[V16]], %[[V20]] : i32
+// CHECK-NEXT: %[[V22:.*]] = spirv.CompositeConstruct %[[V3]], %[[V9]], %[[V15]], %[[V21]] : (i32, i32, i32, i32) -> vector<4xi32>
+// CHECK-NEXT: %[[V23:.*]] = builtin.unrealized_conversion_cast %[[V22]] : vector<4xi32> to vector<4xi8>
+// CHECK-NEXT: return %[[V23]] : vector<4xi8>
+func.func @bitcast_emulated_i32_to_i8(%input: vector<1xi32>) -> vector<4xi8> {
+  %result = vector.bitcast %input : vector<1xi32> to vector<4xi8>
+  return %result : vector<4xi8>
+}
+
+}
+
+// -----
+
+module attributes {spirv.target_env = #spirv.target_env<#spirv.vce<v1.0, [Shader], []>, #spirv.resource_limits<>>} {
+
+// CHECK-LABEL: func.func @bitcast_emulated_i16_to_i32(
+// CHECK-SAME: %[[ARG:.*]]: vector<2xi16>
+// CHECK-NEXT: %[[SOURCE:.*]] = builtin.unrealized_conversion_cast %[[ARG]] : vector<2xi16> to vector<2xi32>
+// CHECK-NEXT: %[[V0:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V1:.*]] = spirv.CompositeExtract %[[SOURCE]][0 : i32] : vector<2xi32>
+// CHECK-NEXT: %[[V2:.*]] = spirv.Constant 65535 : i32
+// CHECK-NEXT: %[[V3:.*]] = spirv.BitwiseAnd %[[V1]], %[[V2]] : i32
+// CHECK-NEXT: %[[V4:.*]] = spirv.BitwiseOr %[[V0]], %[[V3]] : i32
+// CHECK-NEXT: %[[V5:.*]] = spirv.CompositeExtract %[[SOURCE]][1 : i32] : vector<2xi32>
+// CHECK-NEXT: %[[V6:.*]] = spirv.Constant 65535 : i32
+// CHECK-NEXT: %[[V7:.*]] = spirv.BitwiseAnd %[[V5]], %[[V6]] : i32
+// CHECK-NEXT: %[[V8:.*]] = spirv.Constant 16 : i32
+// CHECK-NEXT: %[[V9:.*]] = spirv.ShiftLeftLogical %[[V7]], %[[V8]] : i32, i32
+// CHECK-NEXT: %[[V10:.*]] = spirv.BitwiseOr %[[V4]], %[[V9]] : i32
+// CHECK-NEXT: %[[V11:.*]] = builtin.unrealized_conversion_cast %[[V10]] : i32 to vector<1xi32>
+// CHECK-NEXT: return %[[V11]] : vector<1xi32>
+func.func @bitcast_emulated_i16_to_i32(%input: vector<2xi16>) -> vector<1xi32> {
+  %result = vector.bitcast %input : vector<2xi16> to vector<1xi32>
+  return %result : vector<1xi32>
+}
+
+}
+
+// -----
+
+module attributes {spirv.target_env = #spirv.target_env<#spirv.vce<v1.0, [Shader], []>, #spirv.resource_limits<>>} {
+
+// CHECK-LABEL: func.func @bitcast_emulated_i32_to_i16(
+// CHECK-SAME: %[[ARG:.*]]: vector<1xi32>
+// CHECK-NEXT: %[[SOURCE:.*]] = builtin.unrealized_conversion_cast %[[ARG]] : vector<1xi32> to i32
+// CHECK-NEXT: %[[V0:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V1:.*]] = spirv.Constant 65535 : i32
+// CHECK-NEXT: %[[V2:.*]] = spirv.BitwiseAnd %[[SOURCE]], %[[V1]] : i32
+// CHECK-NEXT: %[[V3:.*]] = spirv.BitwiseOr %[[V0]], %[[V2]] : i32
+// CHECK-NEXT: %[[V4:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V5:.*]] = spirv.Constant 16 : i32
+// CHECK-NEXT: %[[V6:.*]] = spirv.ShiftRightLogical %[[SOURCE]], %[[V5]] : i32, i32
+// CHECK-NEXT: %[[V7:.*]] = spirv.Constant 65535 : i32
+// CHECK-NEXT: %[[V8:.*]] = spirv.BitwiseAnd %[[V6]], %[[V7]] : i32
+// CHECK-NEXT: %[[V9:.*]] = spirv.BitwiseOr %[[V4]], %[[V8]] : i32
+// CHECK-NEXT: %[[V10:.*]] = spirv.CompositeConstruct %[[V3]], %[[V9]] : (i32, i32) -> vector<2xi32>
+// CHECK-NEXT: %[[V11:.*]] = builtin.unrealized_conversion_cast %[[V10]] : vector<2xi32> to vector<2xi16>
+// CHECK-NEXT: return %[[V11]] : vector<2xi16>
+func.func @bitcast_emulated_i32_to_i16(%input: vector<1xi32>) -> vector<2xi16> {
+  %result = vector.bitcast %input : vector<1xi32> to vector<2xi16>
+  return %result : vector<2xi16>
+}
+
+}
+
+// -----
+
+module attributes {spirv.target_env = #spirv.target_env<#spirv.vce<v1.0, [Shader], []>, #spirv.resource_limits<>>} {
+
+// CHECK-LABEL: func.func @bitcast_emulated_i8_to_i16(
+// CHECK-SAME: %[[ARG:.*]]: vector<4xi8>
+// CHECK-NEXT: %[[SOURCE:.*]] = builtin.unrealized_conversion_cast %[[ARG]] : vector<4xi8> to vector<4xi32>
+// CHECK-NEXT: %[[V0:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V1:.*]] = spirv.CompositeExtract %[[SOURCE]][0 : i32] : vector<4xi32>
+// CHECK-NEXT: %[[V2:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V3:.*]] = spirv.BitwiseAnd %[[V1]], %[[V2]] : i32
+// CHECK-NEXT: %[[V4:.*]] = spirv.BitwiseOr %[[V0]], %[[V3]] : i32
+// CHECK-NEXT: %[[V5:.*]] = spirv.CompositeExtract %[[SOURCE]][1 : i32] : vector<4xi32>
+// CHECK-NEXT: %[[V6:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V7:.*]] = spirv.BitwiseAnd %[[V5]], %[[V6]] : i32
+// CHECK-NEXT: %[[V8:.*]] = spirv.Constant 8 : i32
+// CHECK-NEXT: %[[V9:.*]] = spirv.ShiftLeftLogical %[[V7]], %[[V8]] : i32, i32
+// CHECK-NEXT: %[[V10:.*]] = spirv.BitwiseOr %[[V4]], %[[V9]] : i32
+// CHECK-NEXT: %[[V11:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V12:.*]] = spirv.CompositeExtract %[[SOURCE]][2 : i32] : vector<4xi32>
+// CHECK-NEXT: %[[V13:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V14:.*]] = spirv.BitwiseAnd %[[V12]], %[[V13]] : i32
+// CHECK-NEXT: %[[V15:.*]] = spirv.BitwiseOr %[[V11]], %[[V14]] : i32
+// CHECK-NEXT: %[[V16:.*]] = spirv.CompositeExtract %[[SOURCE]][3 : i32] : vector<4xi32>
+// CHECK-NEXT: %[[V17:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V18:.*]] = spirv.BitwiseAnd %[[V16]], %[[V17]] : i32
+// CHECK-NEXT: %[[V19:.*]] = spirv.Constant 8 : i32
+// CHECK-NEXT: %[[V20:.*]] = spirv.ShiftLeftLogical %[[V18]], %[[V19]] : i32, i32
+// CHECK-NEXT: %[[V21:.*]] = spirv.BitwiseOr %[[V15]], %[[V20]] : i32
+// CHECK-NEXT: %[[V22:.*]] = spirv.CompositeConstruct %[[V10]], %[[V21]] : (i32, i32) -> vector<2xi32>
+// CHECK-NEXT: %[[V23:.*]] = builtin.unrealized_conversion_cast %[[V22]] : vector<2xi32> to vector<2xi16>
+// CHECK-NEXT: return %[[V23]] : vector<2xi16>
+func.func @bitcast_emulated_i8_to_i16(%input: vector<4xi8>) -> vector<2xi16> {
+  %result = vector.bitcast %input : vector<4xi8> to vector<2xi16>
+  return %result : vector<2xi16>
+}
+
+}
+
+// -----
+
+module attributes {spirv.target_env = #spirv.target_env<#spirv.vce<v1.0, [Shader], []>, #spirv.resource_limits<>>} {
+
+// CHECK-LABEL: func.func @bitcast_emulated_i16_to_i8(
+// CHECK-SAME: %[[ARG:.*]]: vector<2xi16>
+// CHECK-NEXT: %[[SOURCE:.*]] = builtin.unrealized_conversion_cast %[[ARG]] : vector<2xi16> to vector<2xi32>
+// CHECK-NEXT: %[[V0:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V1:.*]] = spirv.CompositeExtract %[[SOURCE]][0 : i32] : vector<2xi32>
+// CHECK-NEXT: %[[V2:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V3:.*]] = spirv.BitwiseAnd %[[V1]], %[[V2]] : i32
+// CHECK-NEXT: %[[V4:.*]] = spirv.BitwiseOr %[[V0]], %[[V3]] : i32
+// CHECK-NEXT: %[[V5:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V6:.*]] = spirv.CompositeExtract %[[SOURCE]][0 : i32] : vector<2xi32>
+// CHECK-NEXT: %[[V7:.*]] = spirv.Constant 8 : i32
+// CHECK-NEXT: %[[V8:.*]] = spirv.ShiftRightLogical %[[V6]], %[[V7]] : i32, i32
+// CHECK-NEXT: %[[V9:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V10:.*]] = spirv.BitwiseAnd %[[V8]], %[[V9]] : i32
+// CHECK-NEXT: %[[V11:.*]] = spirv.BitwiseOr %[[V5]], %[[V10]] : i32
+// CHECK-NEXT: %[[V12:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V13:.*]] = spirv.CompositeExtract %[[SOURCE]][1 : i32] : vector<2xi32>
+// CHECK-NEXT: %[[V14:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V15:.*]] = spirv.BitwiseAnd %[[V13]], %[[V14]] : i32
+// CHECK-NEXT: %[[V16:.*]] = spirv.BitwiseOr %[[V12]], %[[V15]] : i32
+// CHECK-NEXT: %[[V17:.*]] = spirv.Constant 0 : i32
+// CHECK-NEXT: %[[V18:.*]] = spirv.CompositeExtract %[[SOURCE]][1 : i32] : vector<2xi32>
+// CHECK-NEXT: %[[V19:.*]] = spirv.Constant 8 : i32
+// CHECK-NEXT: %[[V20:.*]] = spirv.ShiftRightLogical %[[V18]], %[[V19]] : i32, i32
+// CHECK-NEXT: %[[V21:.*]] = spirv.Constant 255 : i32
+// CHECK-NEXT: %[[V22:.*]] = spirv.BitwiseAnd %[[V20]], %[[V21]] : i32
+// CHECK-NEXT: %[[V23:.*]] = spirv.BitwiseOr %[[V17]], %[[V22]] : i32
+// CHECK-NEXT: %[[V24:.*]] = spirv.CompositeConstruct %[[V4]], %[[V11]], %[[V16]], %[[V23]] : (i32, i32, i32, i32) -> vector<4xi32>
+// CHECK-NEXT: %[[V25:.*]] = builtin.unrealized_conversion_cast %[[V24]] : vector<4xi32> to vector<4xi8>
+// CHECK-NEXT: return %[[V25]] : vector<4xi8>
+func.func @bitcast_emulated_i16_to_i8(%input: vector<2xi16>) -> vector<4xi8> {
+  %result = vector.bitcast %input : vector<2xi16> to vector<4xi8>
+  return %result : vector<4xi8>
+}
+
+}
