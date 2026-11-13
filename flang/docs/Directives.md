@@ -127,8 +127,10 @@ contains
   argument) is not aligned either. On targets where an aligned heap allocation
   lowers to an ordinary `malloc` (Windows, GPU device code), a stand-in copy
   that is allocated on the heap only gets the allocator's alignment.
-  Not supported yet: `ALLOCATABLE` and `POINTER` variables and components,
-  `BIND(C)` and CUDA Fortran variables (an error is reported); a directive on
+  Not supported yet: `ALLOCATABLE` and `POINTER` variables, components of a
+  derived type (the directive is accepted among the components, after the
+  declaration of the one it names), `BIND(C)` and CUDA Fortran variables (an
+  error is reported); a directive on
   a variable in `COMMON` or `EQUIVALENCE` storage is ignored with a warning,
   and one on a dummy argument or function result is an error. The private
   copies made for OpenMP data-sharing clauses, OpenACC `private` and
