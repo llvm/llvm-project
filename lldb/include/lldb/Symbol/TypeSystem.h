@@ -120,9 +120,9 @@ public:
 
   // CompilerDeclContext functions
 
-  virtual std::vector<CompilerDecl>
-  DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
-                            const bool ignore_imported_decls);
+  virtual std::vector<CompilerDecl> DeclContextFindDeclByName(
+      void *opaque_decl_ctx, ConstString name, const bool ignore_imported_decls,
+      CompilerContextKind kinds = CompilerContextKind::Invalid);
 
   virtual ConstString DeclContextGetName(void *opaque_decl_ctx) = 0;
 

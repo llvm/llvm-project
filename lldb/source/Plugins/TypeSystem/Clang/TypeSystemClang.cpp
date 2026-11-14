@@ -9368,7 +9368,20 @@ Scalar TypeSystemClang::DeclGetConstantValue(void *opaque_decl) {
 // CompilerDeclContext functions
 
 std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
-    void *opaque_decl_ctx, ConstString name, const bool ignore_using_decls) {
+    void *opaque_decl_ctx, ConstString name, const bool ignore_using_decls,
+    CompilerContextKind kinds) {
+  // Helper function to match NamedDecls of requested kinds.
+  auto matches = [&](clang::NamedDecl *nd) {
+    IdentifierInfo *ii = nd->getIdentifier();
+    if (ii == nullptr || ii->getName() != name.GetStringRef())
+      return false;
+    if (kinds == CompilerContextKind::Invalid)
+      return true;
+    CompilerContextKind kind =
+        GetCompilerKind(nd->getKind(), llvm::dyn_cast<clang::DeclContext>(nd));
+    return (kind & kinds) != CompilerContextKind::Invalid;
+  };
+
   std::vector<CompilerDecl> found_decls;
   SymbolFile *symbol_file = GetSymbolFile();
   if (opaque_decl_ctx && symbol_file) {
@@ -9381,8 +9394,8 @@ std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
          decl_context = decl_context->getParent()) {
       search_queue.insert(std::make_pair(decl_context, decl_context));
 
-      for (auto it = search_queue.find(decl_context); it != search_queue.end();
-           it++) {
+      for (auto it = search_queue.lower_bound(decl_context);
+           it != search_queue.end() && it->first == decl_context; ++it) {
         if (!searched.insert(it->second).second)
           continue;
         symbol_file->ParseDeclsForContext(
@@ -9405,15 +9418,13 @@ std::vector<CompilerDecl> TypeSystemClang::DeclContextFindDeclByName(
               clang::Decl *target = usd->getTargetDecl();
               if (clang::NamedDecl *nd =
                       llvm::dyn_cast<clang::NamedDecl>(target)) {
-                IdentifierInfo *ii = nd->getIdentifier();
-                if (ii != nullptr && ii->getName() == name.AsCString(nullptr))
+                if (matches(nd))
                   found_decls.push_back(GetCompilerDecl(nd));
               }
             }
           } else if (clang::NamedDecl *nd =
                          llvm::dyn_cast<clang::NamedDecl>(child)) {
-            IdentifierInfo *ii = nd->getIdentifier();
-            if (ii != nullptr && ii->getName() == name.AsCString(nullptr))
+            if (matches(nd))
               found_decls.push_back(GetCompilerDecl(nd));
           }
         }
