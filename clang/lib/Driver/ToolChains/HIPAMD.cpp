@@ -131,7 +131,8 @@ void AMDGCN::Linker::constructLldCommand(Compilation &C, const JobAction &JA,
   TC.addProfileRTLibs(Args, LldArgs);
 
   // Link the sanitizer runtimes for the standalone LLD invocation.
-  if (TC.getSanitizerArgs(Args).needsReasanRt())
+  const SanitizerArgs &SanArgs = TC.getSanitizerArgs(Args);
+  if (SanArgs.needsReasanRt() && SanArgs.linkRuntimes())
     LldArgs.push_back(
         TC.getCompilerRTArgString(Args, "reasan", ToolChain::FT_Static));
 
