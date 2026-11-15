@@ -682,32 +682,12 @@ define <2 x double> @knownbits_lshr_subvector_uitofp(<4 x i32> %x)  {
 define <4 x i32> @knownbits_sadd_sat_shuffle_ashr(<4 x i32> %a0, <4 x i32> %a1) nounwind {
 ; X86-LABEL: knownbits_sadd_sat_shuffle_ashr:
 ; X86:       # %bb.0:
-; X86-NEXT:    vmovdqa {{.*#+}} xmm2 = [2147483647,4294967295,4294967295,2147483647]
-; X86-NEXT:    vpand %xmm2, %xmm0, %xmm0
-; X86-NEXT:    vpand %xmm2, %xmm1, %xmm1
-; X86-NEXT:    vpaddd %xmm1, %xmm0, %xmm2
-; X86-NEXT:    vpcmpeqd %xmm3, %xmm3, %xmm3
-; X86-NEXT:    vpxor %xmm3, %xmm2, %xmm3
-; X86-NEXT:    vpcmpgtd %xmm2, %xmm0, %xmm0
-; X86-NEXT:    vpxor %xmm0, %xmm1, %xmm0
-; X86-NEXT:    vblendvps %xmm0, %xmm3, %xmm2, %xmm0
-; X86-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[0,0,3,3]
-; X86-NEXT:    vpsrad $31, %xmm0, %xmm0
+; X86-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: knownbits_sadd_sat_shuffle_ashr:
 ; X64:       # %bb.0:
-; X64-NEXT:    vmovdqa {{.*#+}} xmm2 = [2147483647,4294967295,4294967295,2147483647]
-; X64-NEXT:    vpand %xmm2, %xmm0, %xmm0
-; X64-NEXT:    vpand %xmm2, %xmm1, %xmm1
-; X64-NEXT:    vpaddd %xmm1, %xmm0, %xmm2
-; X64-NEXT:    vpcmpeqd %xmm3, %xmm3, %xmm3
-; X64-NEXT:    vpxor %xmm3, %xmm2, %xmm3
-; X64-NEXT:    vpcmpgtd %xmm2, %xmm0, %xmm0
-; X64-NEXT:    vpxor %xmm0, %xmm1, %xmm0
-; X64-NEXT:    vblendvps %xmm0, %xmm3, %xmm2, %xmm0
-; X64-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[0,0,3,3]
-; X64-NEXT:    vpsrad $31, %xmm0, %xmm0
+; X64-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; X64-NEXT:    retq
   %x = and <4 x i32> %a0, <i32 2147483647, i32 -1, i32 -1, i32 2147483647>
   %y = and <4 x i32> %a1, <i32 2147483647, i32 -1, i32 -1, i32 2147483647>
@@ -720,28 +700,12 @@ define <4 x i32> @knownbits_sadd_sat_shuffle_ashr(<4 x i32> %a0, <4 x i32> %a1) 
 define <4 x i32> @knownbits_uadd_sat_shuffle_ashr(<4 x i32> %a0, <4 x i32> %a1) nounwind {
 ; X86-LABEL: knownbits_uadd_sat_shuffle_ashr:
 ; X86:       # %bb.0:
-; X86-NEXT:    vmovdqa {{.*#+}} xmm2 = [1073741824,0,0,1073741824]
-; X86-NEXT:    vpor %xmm2, %xmm0, %xmm0
-; X86-NEXT:    vpor %xmm2, %xmm1, %xmm1
-; X86-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
-; X86-NEXT:    vpxor %xmm2, %xmm1, %xmm2
-; X86-NEXT:    vpminud %xmm2, %xmm0, %xmm0
-; X86-NEXT:    vpaddd %xmm1, %xmm0, %xmm0
-; X86-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[0,0,3,3]
-; X86-NEXT:    vpsrad $31, %xmm0, %xmm0
+; X86-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: knownbits_uadd_sat_shuffle_ashr:
 ; X64:       # %bb.0:
-; X64-NEXT:    vmovdqa {{.*#+}} xmm2 = [1073741824,0,0,1073741824]
-; X64-NEXT:    vpor %xmm2, %xmm0, %xmm0
-; X64-NEXT:    vpor %xmm2, %xmm1, %xmm1
-; X64-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
-; X64-NEXT:    vpxor %xmm2, %xmm1, %xmm2
-; X64-NEXT:    vpminud %xmm2, %xmm0, %xmm0
-; X64-NEXT:    vpaddd %xmm1, %xmm0, %xmm0
-; X64-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[0,0,3,3]
-; X64-NEXT:    vpsrad $31, %xmm0, %xmm0
+; X64-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
 ; X64-NEXT:    retq
   %x = or <4 x i32> %a0, <i32 1073741824, i32 0, i32 0, i32 1073741824>
   %y = or <4 x i32> %a1, <i32 1073741824, i32 0, i32 0, i32 1073741824>
@@ -754,30 +718,12 @@ define <4 x i32> @knownbits_uadd_sat_shuffle_ashr(<4 x i32> %a0, <4 x i32> %a1) 
 define <4 x i32> @knownbits_ssub_sat_shuffle_ashr(<4 x i32> %a0, <4 x i32> %a1) nounwind {
 ; X86-LABEL: knownbits_ssub_sat_shuffle_ashr:
 ; X86:       # %bb.0:
-; X86-NEXT:    vpor {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
-; X86-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1, %xmm1
-; X86-NEXT:    vpsubd %xmm1, %xmm0, %xmm2
-; X86-NEXT:    vpcmpgtd %xmm0, %xmm1, %xmm0
-; X86-NEXT:    vpxor %xmm2, %xmm0, %xmm0
-; X86-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
-; X86-NEXT:    vpxor %xmm1, %xmm2, %xmm1
-; X86-NEXT:    vblendvps %xmm0, %xmm1, %xmm2, %xmm0
-; X86-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[0,0,3,3]
-; X86-NEXT:    vpsrad $31, %xmm0, %xmm0
+; X86-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: knownbits_ssub_sat_shuffle_ashr:
 ; X64:       # %bb.0:
-; X64-NEXT:    vpor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
-; X64-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm1
-; X64-NEXT:    vpsubd %xmm1, %xmm0, %xmm2
-; X64-NEXT:    vpcmpgtd %xmm0, %xmm1, %xmm0
-; X64-NEXT:    vpxor %xmm2, %xmm0, %xmm0
-; X64-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
-; X64-NEXT:    vpxor %xmm1, %xmm2, %xmm1
-; X64-NEXT:    vblendvps %xmm0, %xmm1, %xmm2, %xmm0
-; X64-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[0,0,3,3]
-; X64-NEXT:    vpsrad $31, %xmm0, %xmm0
+; X64-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
 ; X64-NEXT:    retq
   %x = or <4 x i32> %a0, <i32 -2147483648, i32 0, i32 0, i32 -2147483648>
   %y = and <4 x i32> %a1, <i32 2147483647, i32 -1, i32 -1, i32 2147483647>
