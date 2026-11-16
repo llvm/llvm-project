@@ -89,10 +89,10 @@ static void printImpl(const MCAsmInfo &MAI, raw_ostream &OS,
   case Mips::S_NEG:
     OS << "%neg";
     break;
-  case Mips::S_PCREL_HI16:
+  case Mips::S_PCREL_HI:
     OS << "%pcrel_hi";
     break;
-  case Mips::S_PCREL_LO16:
+  case Mips::S_PCREL_LO:
     OS << "%pcrel_lo";
     break;
   case Mips::S_TLSGD:
