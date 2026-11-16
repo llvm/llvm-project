@@ -4268,6 +4268,14 @@ SDValue AMDGPUTargetLowering::performIntrinsicWOChainCombine(
     SDValue Src = N->getOperand(1);
     return Src.isUndef() ? Src : SDValue();
   }
+  case Intrinsic::amdgcn_permlane16:
+  case Intrinsic::amdgcn_permlanex16: {
+    SDValue Old = N->getOperand(1);
+    if (!Old->isDivergent() && Old == N->getOperand(2) &&
+        !N->getConstantOperandVal(5) && !N->getConstantOperandVal(6))
+      return Old;
+    return SDValue();
+  }
   case Intrinsic::amdgcn_frexp_exp: {
     // frexp_exp (fneg x) -> frexp_exp x
     // frexp_exp (fabs x) -> frexp_exp x

@@ -6619,8 +6619,11 @@ bool AMDGPULegalizerInfo::legalizeLaneOp(LegalizerHelper &Helper,
 
   LLT IntTy = IsFloat ? LLT::integer(Size) : Ty;
   if (IsFloat) {
+    Register FloatSrc0 = Src0;
     Src0 = B.buildBitcast(IntTy, Src0).getReg(0);
-    if (Src1 && MRI.getType(Src1).getScalarType().isFloat())
+    if (Src1 == FloatSrc0)
+      Src1 = Src0;
+    else if (Src1 && MRI.getType(Src1).getScalarType().isFloat())
       Src1 = B.buildBitcast(IntTy, Src1).getReg(0);
     if (Src2 && MRI.getType(Src2).getScalarType().isFloat())
       Src2 = B.buildBitcast(IntTy, Src2).getReg(0);

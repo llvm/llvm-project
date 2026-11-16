@@ -66,6 +66,7 @@ public:
 
   bool isVgprRegBank(Register Reg) const;
   Register getAsVgpr(Register Reg) const;
+  Register getSgprCopySource(Register Reg) const;
 
   struct MinMaxMedOpc {
     unsigned Min, Max, Med;
@@ -108,6 +109,9 @@ public:
 
   bool matchCombine_mul24(MachineInstr &MI) const;
   void applyCombine_mul24(MachineInstr &MI) const;
+
+  bool matchUniformPermlane16(Register Old, Register Src, int64_t FetchInactive,
+                              int64_t BoundCtrl) const;
 
 private:
   SIModeRegisterDefaults getMode() const;
@@ -166,6 +170,30 @@ Register AMDGPURegBankCombinerImpl::getAsVgpr(Register Reg) const {
   Register VgprReg = B.buildCopy(MRI.getType(Reg), Reg).getReg(0);
   MRI.setRegBank(VgprReg, RBI.getRegBank(AMDGPU::VGPRRegBankID));
   return VgprReg;
+}
+
+Register AMDGPURegBankCombinerImpl::getSgprCopySource(Register Reg) const {
+  while (Reg.isVirtual()) {
+    const RegisterBank *RB = RBI.getRegBank(Reg, MRI, TRI);
+    if (RB && RB->getID() == AMDGPU::SGPRRegBankID)
+      return Reg;
+
+    const MachineInstr *Def = MRI.getVRegDef(Reg);
+    if (!Def || !Def->isCopy() || Def->getNumImplicitOperands() != 0 ||
+        Def->getOperand(1).getSubReg())
+      return Register();
+    Reg = Def->getOperand(1).getReg();
+  }
+  return Register();
+}
+
+bool AMDGPURegBankCombinerImpl::matchUniformPermlane16(
+    Register Old, Register Src, int64_t FetchInactive,
+    int64_t BoundCtrl) const {
+  if (FetchInactive || BoundCtrl)
+    return false;
+  Register SgprSrc = getSgprCopySource(Src);
+  return SgprSrc && SgprSrc == getSgprCopySource(Old);
 }
 
 AMDGPURegBankCombinerImpl::MinMaxMedOpc

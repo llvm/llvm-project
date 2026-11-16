@@ -140,6 +140,16 @@ def fmed3_intrinsic_to_clamp : GICombineRule<
          [{ return matchFPMed3ToClamp(*${fmed3}, ${matchinfo}); }]),
   (apply [{ applyClamp(*${fmed3}, ${matchinfo}); }])>;
 
+class fold_uniform_permlane<Intrinsic intr> : GICombineRule<
+  (defs root:$dst),
+  (match (intr $dst, $old, $src, $sel0, $sel1, $fi, $bc),
+         [{ return matchUniformPermlane16(${old}.getReg(), ${src}.getReg(),
+                                          ${fi}.getImm(), ${bc}.getImm()); }]),
+  (apply (GIReplaceReg $dst, $old))>;
+
+def fold_uniform_permlane16 : fold_uniform_permlane<int_amdgcn_permlane16>;
+def fold_uniform_permlanex16 : fold_uniform_permlane<int_amdgcn_permlanex16>;
+
 def remove_fcanonicalize : GICombineRule<
   (defs root:$fcanonicalize),
   (match (G_FCANONICALIZE $dst, $src):$fcanonicalize,
@@ -401,5 +411,6 @@ def AMDGPURegBankCombiner : GICombiner<
    identity_combines, redundant_and, constant_fold_cast_op,
    cast_of_cast_combines, sext_trunc, zext_of_shift_amount_combines,
    d16_load, minmax_to_minmax3_combines, redundant_sext_inreg,
-   redundant_zext_sext_inreg, redundant_aext_sext_inreg, mul24]> {
+   redundant_zext_sext_inreg, redundant_aext_sext_inreg, mul24,
+   fold_uniform_permlane16, fold_uniform_permlanex16]> {
 }
