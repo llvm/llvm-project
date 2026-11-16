@@ -33,8 +33,9 @@
 using namespace llvm;
 
 // Prepare value for the target space for it
-static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
-                                 MCContext &Ctx) {
+static unsigned adjustFixupValue(const MCFixup &Fixup,
+                                 const MCFixupKindInfo &KindInfo,
+                                 uint64_t Value, MCContext &Ctx) {
 
   unsigned Kind = Fixup.getKind();
 
@@ -80,22 +81,17 @@ static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
   case Mips::fixup_MICROMIPS_SUB:
     break;
   case Mips::fixup_Mips_PC16:
-    // The displacement is then divided by 4 to give us an 18 bit
-    // address range. Forcing a signed division because Value can be negative.
-    Value = (int64_t)Value / 4;
-    // We now check if Value can be encoded as a 16-bit signed immediate.
-    if (!isInt<16>(Value)) {
-      Ctx.reportError(Fixup.getLoc(), "out of range PC16 fixup");
-      return 0;
-    }
-    break;
   case Mips::fixup_MIPS_PC19_S2:
   case Mips::fixup_MICROMIPS_PC19_S2:
+  case Mips::fixup_MIPS_PC21_S2:
+  case Mips::fixup_MIPS_PC26_S2:
     // Forcing a signed division because Value can be negative.
     Value = (int64_t)Value / 4;
-    // We now check if Value can be encoded as a 19-bit signed immediate.
-    if (!isInt<19>(Value)) {
-      Ctx.reportError(Fixup.getLoc(), "out of range PC19 fixup");
+    // Check that Value fits in the fixup's signed field.
+    if (!isIntN(KindInfo.TargetSize, Value)) {
+      Ctx.reportError(Fixup.getLoc(), "out of range PC" +
+                                          Twine(unsigned(KindInfo.TargetSize)) +
+                                          " fixup");
       return 0;
     }
     break;
@@ -180,39 +176,15 @@ static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
       return 0;
     }
     break;
-  case Mips::fixup_MIPS_PC21_S2:
-    // Forcing a signed division because Value can be negative.
-    Value = (int64_t) Value / 4;
-    // We now check if Value can be encoded as a 21-bit signed immediate.
-    if (!isInt<21>(Value)) {
-      Ctx.reportError(Fixup.getLoc(), "out of range PC21 fixup");
-      return 0;
-    }
-    break;
-  case Mips::fixup_MIPS_PC26_S2:
-    // Forcing a signed division because Value can be negative.
-    Value = (int64_t) Value / 4;
-    // We now check if Value can be encoded as a 26-bit signed immediate.
-    if (!isInt<26>(Value)) {
-      Ctx.reportError(Fixup.getLoc(), "out of range PC26 fixup");
-      return 0;
-    }
-    break;
   case Mips::fixup_MICROMIPS_PC26_S1:
-    // Forcing a signed division because Value can be negative.
-    Value = (int64_t)Value / 2;
-    // We now check if Value can be encoded as a 26-bit signed immediate.
-    if (!isInt<26>(Value)) {
-      Ctx.reportError(Fixup.getLoc(), "out of range PC26 fixup");
-      return 0;
-    }
-    break;
   case Mips::fixup_MICROMIPS_PC21_S1:
     // Forcing a signed division because Value can be negative.
     Value = (int64_t)Value / 2;
-    // We now check if Value can be encoded as a 21-bit signed immediate.
-    if (!isInt<21>(Value)) {
-      Ctx.reportError(Fixup.getLoc(), "out of range PC21 fixup");
+    // Check that Value fits in the fixup's signed field.
+    if (!isIntN(KindInfo.TargetSize, Value)) {
+      Ctx.reportError(Fixup.getLoc(), "out of range PC" +
+                                          Twine(unsigned(KindInfo.TargetSize)) +
+                                          " fixup");
       return 0;
     }
     break;
@@ -434,11 +406,12 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
       return;
     }
   } else {
-    Value = adjustFixupValue(Fixup, Value, Ctx);
+    MCFixupKindInfo KindInfo = getFixupKindInfo(Kind);
+    Value = adjustFixupValue(Fixup, KindInfo, Value, Ctx);
     if (!Value)
       return; // Doesn't change encoding.
 
-    TargetSize = getFixupKindInfo(Kind).TargetSize;
+    TargetSize = KindInfo.TargetSize;
     switch ((unsigned)Kind) {
     case FK_Data_1:
       FullSize = 1;
