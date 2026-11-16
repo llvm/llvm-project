@@ -43,7 +43,7 @@ class NamedDecl;
 
 namespace lldb_private {
 class ClangExpressionDeclMap;
-class IRExecutionUnit;
+class ExternalSymbolResolver;
 class IRMemoryMap;
 }
 
@@ -74,8 +74,13 @@ public:
   ///     variables) should be resolved.  If not, only external functions
   ///     are resolved.
   ///
-  /// \param[in] execution_unit
-  ///     The holder for raw data associated with the expression.
+  /// \param[in] symbol_resolver
+  ///     Finds the load addresses of runtime functions that the rewritten IR
+  ///     calls.
+  ///
+  /// \param[in] target_sp
+  ///     The target the IR is being prepared for, used to compute the sizes
+  ///     and alignments of types. May be null.
   ///
   /// \param[in] error_stream
   ///     If non-NULL, a stream on which errors can be printed.
@@ -83,8 +88,8 @@ public:
   /// \param[in] func_name
   ///     The name of the function to prepare for execution in the target.
   IRForTarget(lldb_private::ClangExpressionDeclMap *decl_map, bool resolve_vars,
-              lldb_private::IRExecutionUnit &execution_unit,
-              lldb_private::Stream &error_stream,
+              lldb_private::ExternalSymbolResolver &symbol_resolver,
+              lldb::TargetSP target_sp, lldb_private::Stream &error_stream,
               lldb_private::ExecutionPolicy execution_policy,
               const char *func_name = "$__lldb_expr");
 
@@ -347,8 +352,10 @@ private:
   llvm::IntegerType *m_intptr_ty = nullptr;
   /// The stream on which errors should be printed.
   lldb_private::Stream &m_error_stream;
-  /// The execution unit containing the IR being created.
-  lldb_private::IRExecutionUnit &m_execution_unit;
+  /// Finds the load addresses of runtime functions that the rewritten IR calls.
+  lldb_private::ExternalSymbolResolver &m_symbol_resolver;
+  /// The target the IR is being prepared for. May be null.
+  lldb::TargetSP m_target_sp;
   /// True if the function's result in the AST is a pointer (see comments in
   /// ASTResultSynthesizer::SynthesizeBodyResult)
   bool m_result_is_pointer = false;
