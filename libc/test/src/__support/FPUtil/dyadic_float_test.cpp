@@ -127,6 +127,7 @@ TEST_EDGE_RANGES(LongDouble, long double);
 #ifdef LIBC_TYPES_HAS_FLOAT16
 TEST_EDGE_RANGES(Float16, float16);
 #endif
+TEST_EDGE_RANGES(SoftFloat16, LIBC_NAMESPACE::fputil::Float16);
 
 template <typename T> void check_generic_as_exceptions() {
   using Bits = LIBC_NAMESPACE::fputil::FPBits<T>;
