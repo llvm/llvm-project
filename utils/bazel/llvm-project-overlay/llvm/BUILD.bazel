@@ -4868,7 +4868,6 @@ cc_shared_library(
         ":Coroutines",
         ":Coverage",
         ":DTLTO",
-        ":DWARFCFIChecker",
         ":DWARFLinker",
         ":DWARFLinkerBase",
         ":DWARFLinkerParallel",
