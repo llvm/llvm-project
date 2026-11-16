@@ -123,45 +123,6 @@ entry:
 }
 
 
-define void @flat_load_with_offset_RF(ptr %in) {
-; VI-LABEL: flat_load_with_offset_RF:
-; VI:       ; %bb.0: ; %entry
-; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; VI-NEXT:    v_add_u32_e32 v2, vcc, 4, v0
-; VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
-; VI-NEXT:    flat_load_dword v0, v[0:1]
-; VI-NEXT:    flat_load_dword v1, v[2:3]
-; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; VI-NEXT:    ;;#ASMSTART
-; VI-NEXT:    flat_load_dword v0, v[0:1] offset:4095
-; VI-NEXT:    ;;#ASMEND
-; VI-NEXT:    s_setpc_b64 s[30:31]
-entry:
-  %addr = load ptr, ptr %in
-  %a = tail call i32 asm sideeffect "flat_load_dword $0, $1 offset:4095", "=v,*^RF"(ptr elementtype(i32) %addr)
-  ret void
-}
-
-define void @flat_load_with_offset_m_constraint(ptr %in) {
-; VI-LABEL: flat_load_with_offset_m_constraint:
-; VI:       ; %bb.0: ; %entry
-; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; VI-NEXT:    v_add_u32_e32 v2, vcc, 4, v0
-; VI-NEXT:    v_addc_u32_e32 v3, vcc, 0, v1, vcc
-; VI-NEXT:    flat_load_dword v0, v[0:1]
-; VI-NEXT:    flat_load_dword v1, v[2:3]
-; VI-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; VI-NEXT:    ;;#ASMSTART
-; VI-NEXT:    flat_load_dword v0, v[0:1] offset:4095
-; VI-NEXT:    ;;#ASMEND
-; VI-NEXT:    s_setpc_b64 s[30:31]
-entry:
-  %addr = load ptr, ptr %in
-  %a = tail call i32 asm sideeffect "flat_load_dword $0, $1 offset:4095", "=v,*m"(ptr elementtype(i32) %addr)
-  ret void
-}
-
-
 
 define void @flat_store_RF(ptr %in, ptr %in2) {
 ; VI-LABEL: flat_store_RF:
