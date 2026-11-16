@@ -6516,20 +6516,10 @@ LoopStrengthReduce::LoopStrengthReduce() : LoopPass(ID) {
 void LoopStrengthReduce::getAnalysisUsage(AnalysisUsage &AU) const {
   // We split critical edges, so we change the CFG.  However, we do update
   // many analyses if they are around.
-  AU.addPreservedID(LoopSimplifyID);
+  getLoopAnalysisUsage(AU);
 
-  AU.addRequired<LoopInfoWrapperPass>();
-  AU.addPreserved<LoopInfoWrapperPass>();
-  AU.addRequiredID(LoopSimplifyID);
-  AU.addRequired<DominatorTreeWrapperPass>();
-  AU.addPreserved<DominatorTreeWrapperPass>();
-  AU.addRequired<ScalarEvolutionWrapperPass>();
-  AU.addPreserved<ScalarEvolutionWrapperPass>();
   AU.addRequired<AssumptionCacheTracker>();
   AU.addRequired<TargetLibraryInfoWrapperPass>();
-  // Requiring LoopSimplify a second time here prevents IVUsers from running
-  // twice, since LoopSimplify was invalidated by running ScalarEvolution.
-  AU.addRequiredID(LoopSimplifyID);
   AU.addRequired<IVUsersWrapperPass>();
   AU.addPreserved<IVUsersWrapperPass>();
   AU.addRequired<TargetTransformInfoWrapperPass>();
@@ -7128,25 +7118,31 @@ static void DbgGatherSalvagableDVI(
         if (DbgVal.isKillLocation())
           continue;
 
+        // If none of the location ops is a non-alloca instruction, LSR cannot
+        // erase it, so this debug record will never need salvaging.
+        if (llvm::none_of(DbgVal.location_ops(), [](Value *LocOp) {
+              return isa_and_nonnull<Instruction>(LocOp) &&
+                     !isa<AllocaInst>(LocOp);
+            }))
+          continue;
+
         // Check that the location op SCEVs are suitable for translation to
         // DIExpression.
-        const auto &HasTranslatableLocationOps =
-            [&](const DbgVariableRecord &DbgValToTranslate) -> bool {
-          for (const auto LocOp : DbgValToTranslate.location_ops()) {
-            if (!LocOp)
-              return false;
-
-            if (!SE.isSCEVable(LocOp->getType()))
-              return false;
-
-            const SCEV *S = SE.getSCEV(LocOp);
-            if (SE.containsUndefs(S))
-              return false;
+        SmallVector<const SCEV *, 2> LocSCEVs;
+        bool Translatable = true;
+        for (const auto LocOp : DbgVal.location_ops()) {
+          if (!LocOp || !SE.isSCEVable(LocOp->getType())) {
+            Translatable = false;
+            break;
           }
-          return true;
-        };
-
-        if (!HasTranslatableLocationOps(DbgVal))
+          const SCEV *S = SE.getSCEV(LocOp);
+          if (SE.containsUndefs(S)) {
+            Translatable = false;
+            break;
+          }
+          LocSCEVs.push_back(S);
+        }
+        if (!Translatable)
           continue;
 
         std::unique_ptr<DVIRecoveryRec> NewRec =
@@ -7154,12 +7150,11 @@ static void DbgGatherSalvagableDVI(
         // Each location Op may need a SCEVDbgValueBuilder in order to recover
         // it. Pre-allocating a vector will enable quick lookups of the builder
         // later during the salvage.
-        NewRec->RecoveryExprs.resize(DbgVal.getNumVariableLocationOps());
-        for (const auto LocOp : DbgVal.location_ops()) {
-          NewRec->SCEVs.push_back(SE.getSCEV(LocOp));
+        NewRec->RecoveryExprs.resize(LocSCEVs.size());
+        NewRec->SCEVs = std::move(LocSCEVs);
+        NewRec->HadLocationArgList = DbgVal.hasArgList();
+        for (const auto LocOp : DbgVal.location_ops())
           NewRec->LocationOps.push_back(LocOp);
-          NewRec->HadLocationArgList = DbgVal.hasArgList();
-        }
         SalvageableDVISCEVs.push_back(std::move(NewRec));
       }
     }
@@ -7245,16 +7240,29 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   // up here, as otherwise rewriteLoopExitValues will bail due to the extra
   // uses.
   SmallVector<BasicBlock *, 4> ExitBlocks;
-  L->getUniqueExitBlocks(ExitBlocks);
-  for (BasicBlock *ExitBB : ExitBlocks)
-    Changed |= EliminateDuplicatePHINodes(ExitBB);
+  unsigned NumExitEdges = 0;
+  for (BasicBlock *BB : L->blocks()) {
+    for (BasicBlock *Succ : successors(BB)) {
+      if (!L->contains(Succ)) {
+        ++NumExitEdges;
+        if (!llvm::is_contained(ExitBlocks, Succ))
+          ExitBlocks.push_back(Succ);
+      }
+    }
+  }
+  for (BasicBlock *ExitBB : ExitBlocks) {
+    auto PhiIt = ExitBB->phis().begin();
+    if (PhiIt != ExitBB->phis().end() &&
+        std::next(PhiIt) != ExitBB->phis().end())
+      Changed |= EliminateDuplicatePHINodes(ExitBB);
+  }
 
   // LSR may at times remove all uses of an induction variable from a loop.
   // The only remaining use is the PHI in the exit block.
   // When this is the case, if the exit value of the IV can be calculated using
   // SCEV, we can replace the exit block PHI with the final value of the IV and
   // skip the updates in each loop iteration.
-  if (L->isRecursivelyLCSSAForm(DT, LI) && L->getExitBlock()) {
+  if (NumExitEdges == 1 && !ExitBlocks[0]->phis().empty()) {
     SmallVector<WeakTrackingVH, 16> DeadInsts;
     SCEVExpander Rewriter(SE, "lsr", true);
     int Rewrites = rewriteLoopExitValues(L, &LI, &TLI, &SE, &TTI, Rewriter, &DT,
@@ -7268,7 +7276,10 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
     }
   }
 
-  if (SalvageableDVIRecords.empty())
+  if (!Changed || SalvageableDVIRecords.empty() ||
+      llvm::none_of(SalvageableDVIRecords, [](const auto &Rec) {
+        return Rec->DbgRef->isKillLocation();
+      }))
     return Changed;
 
   // Obtain relevant IVs and attempt to rewrite the salvageable DVIs with
@@ -7327,12 +7338,11 @@ char LoopStrengthReduce::ID = 0;
 
 INITIALIZE_PASS_BEGIN(LoopStrengthReduce, "loop-reduce",
                       "Loop Strength Reduction", false, false)
-INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(ScalarEvolutionWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(AssumptionCacheTracker)
+INITIALIZE_PASS_DEPENDENCY(LoopPass)
 INITIALIZE_PASS_DEPENDENCY(IVUsersWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
-INITIALIZE_PASS_DEPENDENCY(LoopSimplify)
+INITIALIZE_PASS_DEPENDENCY(TargetLibraryInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass)
 INITIALIZE_PASS_END(LoopStrengthReduce, "loop-reduce",
                     "Loop Strength Reduction", false, false)
 

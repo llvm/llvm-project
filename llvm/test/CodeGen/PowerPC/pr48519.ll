@@ -100,34 +100,50 @@ bb9:                                              ; preds = %bb3, %bb1
 define void @func_48786() #0 {
 ; CHECK-LABEL: func_48786:
 ; CHECK:       # %bb.0: # %bb
-; CHECK-NEXT:    bc 12, 4*cr5+lt, .LBB2_3
-; CHECK-NEXT:  # %bb.1: # %bb4
 ; CHECK-NEXT:    ld r3, 0(r3)
 ; CHECK-NEXT:    cmpdi r3, 0
+; CHECK-NEXT:    mtctr r3
 ; CHECK-NEXT:    crnot 4*cr5+lt, eq
+; CHECK-NEXT:    b .LBB2_2
+; CHECK-NEXT:    .p2align 5
+; CHECK-NEXT:  .LBB2_1: # %bb10
+; CHECK-NEXT:    #
+; CHECK-NEXT:    bdzlr
+; CHECK-NEXT:  .LBB2_2: # %bb2
+; CHECK-NEXT:    #
+; CHECK-NEXT:    bc 12, 4*cr5+lt, .LBB2_1
+; CHECK-NEXT:  # %bb.3: # %bb4
+; CHECK-NEXT:    #
 ; CHECK-NEXT:    bc 4, 4*cr5+lt, .LBB2_5
-; CHECK-NEXT:  # %bb.2: # %bb8
+; CHECK-NEXT:  # %bb.4: # %bb8
+; CHECK-NEXT:    #
 ; CHECK-NEXT:    lhz r3, 0(r3)
 ; CHECK-NEXT:    sth r3, 0(0)
-; CHECK-NEXT:  .LBB2_3: # %bb10
-; CHECK-NEXT:    bclr 12, 4*cr5+lt, 0
-; CHECK-NEXT:  # %bb.4: # %bb12
+; CHECK-NEXT:    b .LBB2_1
 ; CHECK-NEXT:  .LBB2_5: # %bb15
 ;
 ; CHECK-P9-LABEL: func_48786:
 ; CHECK-P9:       # %bb.0: # %bb
-; CHECK-P9-NEXT:    bc 12, 4*cr5+lt, .LBB2_3
-; CHECK-P9-NEXT:  # %bb.1: # %bb4
 ; CHECK-P9-NEXT:    ld r3, 0(r3)
 ; CHECK-P9-NEXT:    cmpdi r3, 0
+; CHECK-P9-NEXT:    mtctr r3
 ; CHECK-P9-NEXT:    crnot 4*cr5+lt, eq
+; CHECK-P9-NEXT:    b .LBB2_2
+; CHECK-P9-NEXT:    .p2align 5
+; CHECK-P9-NEXT:  .LBB2_1: # %bb10
+; CHECK-P9-NEXT:    #
+; CHECK-P9-NEXT:    bdzlr
+; CHECK-P9-NEXT:  .LBB2_2: # %bb2
+; CHECK-P9-NEXT:    #
+; CHECK-P9-NEXT:    bc 12, 4*cr5+lt, .LBB2_1
+; CHECK-P9-NEXT:  # %bb.3: # %bb4
+; CHECK-P9-NEXT:    #
 ; CHECK-P9-NEXT:    bc 4, 4*cr5+lt, .LBB2_5
-; CHECK-P9-NEXT:  # %bb.2: # %bb8
+; CHECK-P9-NEXT:  # %bb.4: # %bb8
+; CHECK-P9-NEXT:    #
 ; CHECK-P9-NEXT:    lhz r3, 0(r3)
 ; CHECK-P9-NEXT:    sth r3, 0(0)
-; CHECK-P9-NEXT:  .LBB2_3: # %bb10
-; CHECK-P9-NEXT:    bclr 12, 4*cr5+lt, 0
-; CHECK-P9-NEXT:  # %bb.4: # %bb12
+; CHECK-P9-NEXT:    b .LBB2_1
 ; CHECK-P9-NEXT:  .LBB2_5: # %bb15
 bb:
   %i = load i64, ptr addrspace(11) undef, align 8
