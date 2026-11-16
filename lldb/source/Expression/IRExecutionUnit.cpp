@@ -42,16 +42,13 @@ IRExecutionUnit::IRExecutionUnit(std::unique_ptr<llvm::LLVMContext> &context_up,
                                  std::unique_ptr<llvm::Module> &module_up,
                                  ConstString &name,
                                  const lldb::TargetSP &target_sp,
-                                 const SymbolContext &sym_ctx,
+                                 ExternalSymbolResolver symbol_resolver,
                                  std::vector<std::string> &cpu_features)
     : IRMemoryMap(target_sp), m_context_up(std::move(context_up)),
       m_module_up(std::move(module_up)), m_module(m_module_up.get()),
       m_cpu_features(cpu_features), m_name(name),
-      m_external_symbol_resolver(
-          sym_ctx, m_module_up
-                       ? m_module_up->getDataLayout().getGlobalPrefix() == '_'
-                       : false),
-      m_did_jit(false), m_function_load_addr(LLDB_INVALID_ADDRESS),
+      m_external_symbol_resolver(std::move(symbol_resolver)), m_did_jit(false),
+      m_function_load_addr(LLDB_INVALID_ADDRESS),
       m_function_end_load_addr(LLDB_INVALID_ADDRESS),
       m_reported_allocations(false) {}
 
