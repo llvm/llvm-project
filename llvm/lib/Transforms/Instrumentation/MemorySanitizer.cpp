@@ -457,6 +457,7 @@ private:
   friend struct VarArgSystemZHelper;
   friend struct VarArgI386Helper;
   friend struct VarArgGenericHelper;
+  friend struct VarArgNoByValHelper;
 
   void initializeModule(Module &M);
   void initializeCallbacks(Module &M, const TargetLibraryInfo &TLI);
@@ -9725,7 +9726,7 @@ struct VarArgI386Helper : public VarArgStackModelHelperBase {
   }
 };
 
-/// Implementation of VarArgHelper that is used for ARM32, MIPS, RISCV,
+/// Implementation of VarArgHelper that is used for RISCV, Hexagon and
 /// LoongArch64.
 struct VarArgGenericHelper : public VarArgStackModelHelperBase {
   VarArgGenericHelper(Function &F, MemorySanitizer &MS,
@@ -9762,13 +9763,70 @@ struct VarArgGenericHelper : public VarArgStackModelHelperBase {
   }
 };
 
-// ARM32, Loongarch64, MIPS and RISCV share the same calling conventions
+/// Implementation of VarArgHelper that is used for ARM32 and MIPS.
+struct VarArgNoByValHelper : public VarArgStackModelHelperBase {
+
+  VarArgNoByValHelper(Function &F, MemorySanitizer &MS,
+                      MemorySanitizerVisitor &MSV, const unsigned VAListTagSize)
+      : VarArgStackModelHelperBase(F, MS, MSV, VAListTagSize) {}
+
+  void visitCallBase(CallBase &CB, IRBuilder<> &IRB) override {
+    unsigned VAArgBase = 0;
+    unsigned VAArgOffset = VAArgBase;
+    const DataLayout &DL = F.getDataLayout();
+    unsigned IntptrSize = DL.getTypeStoreSize(MS.IntptrTy);
+    Align StackAlign = DL.getStackAlignment().value_or(Align(2 * IntptrSize));
+    for (const auto &[ArgNo, A] : llvm::enumerate(CB.args())) {
+      bool IsFixed = ArgNo < CB.getFunctionType()->getNumParams();
+      uint64_t ArgSize = DL.getTypeAllocSize(A->getType());
+      Align ArgAlign = DL.getABITypeAlign(A->getType());
+      VAArgOffset = alignTo(VAArgOffset, Align(IntptrSize));
+      assert(!CB.paramHasAttr(ArgNo, Attribute::ByVal));
+      if (CB.paramHasAttr(ArgNo, Attribute::StructRet)) {
+        assert(A->getType()->isPointerTy());
+        assert(ArgNo == 0U);
+        VAArgOffset += IntptrSize;
+        VAArgBase = VAArgOffset;
+        continue;
+      }
+      if (ArgAlign < IntptrSize)
+        ArgAlign = Align(IntptrSize);
+      else if (ArgAlign > StackAlign)
+        ArgAlign = StackAlign;
+      VAArgOffset = alignTo(VAArgOffset, ArgAlign);
+      if (DL.isBigEndian() && ArgSize < IntptrSize) {
+        // Adjusting the shadow for argument with size < IntptrSize to match the
+        // placement of bits in big endian system
+        VAArgOffset += (IntptrSize - ArgSize);
+      }
+      Value *Base =
+          getShadowPtrForVAArgument(IRB, VAArgOffset - VAArgBase, ArgSize);
+      VAArgOffset += ArgSize;
+      if (IsFixed) {
+        VAArgBase = alignTo(VAArgOffset, IntptrSize);
+        continue;
+      }
+      if (!Base)
+        break;
+      IRB.CreateAlignedStore(MSV.getShadow(A), Base, kShadowTLSAlignment);
+    }
+
+    Constant *TotalVAArgSize =
+        ConstantInt::get(MS.IntptrTy, VAArgOffset - VAArgBase);
+    // Here using VAArgOverflowSizeTLS as VAArgSizeTLS to avoid creation of
+    // a new class member i.e. it is the total size of all VarArgs.
+    IRB.CreateStore(TotalVAArgSize, MS.VAArgOverflowSizeTLS);
+  }
+};
+
+// Loongarch64, Hexagon and RISCV share the same calling conventions
 // regarding VAArgs.
-using VarArgARM32Helper = VarArgGenericHelper;
 using VarArgRISCVHelper = VarArgGenericHelper;
-using VarArgMIPSHelper = VarArgGenericHelper;
 using VarArgLoongArch64Helper = VarArgGenericHelper;
 using VarArgHexagonHelper = VarArgGenericHelper;
+// ARM32 and MIPS share the same calling conventions regarding VAArgs.
+using VarArgARM32Helper = VarArgNoByValHelper;
+using VarArgMIPSHelper = VarArgNoByValHelper;
 
 /// A no-op implementation of VarArgHelper.
 struct VarArgNoOpHelper : public VarArgHelper {
