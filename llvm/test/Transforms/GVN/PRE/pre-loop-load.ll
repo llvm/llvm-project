@@ -1370,10 +1370,11 @@ define void @lzma_mf_bt4_skip(ptr %mf, ptr %buf, ptr %son, i1 %skip, i1 %inner.b
 ; CHECK-LABEL: @lzma_mf_bt4_skip(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[READ_POS_PTR:%.*]] = getelementptr i8, ptr [[MF:%.*]], i64 24
+; CHECK-NEXT:    [[READ_POS_PRE1:%.*]] = load i32, ptr [[READ_POS_PTR]], align 8
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[READ_POS:%.*]] = load i32, ptr [[READ_POS_PTR]], align 8
-; CHECK-NEXT:    br i1 [[SKIP:%.*]], label [[LATCH:%.*]], label [[BODY:%.*]]
+; CHECK-NEXT:    [[READ_POS:%.*]] = phi i32 [ [[READ_POS2:%.*]], [[LATCH:%.*]] ], [ [[READ_POS_PRE1]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    br i1 [[SKIP:%.*]], label [[LATCH]], label [[BODY:%.*]]
 ; CHECK:       body:
 ; CHECK-NEXT:    [[CUR:%.*]] = getelementptr inbounds nuw i8, ptr [[BUF:%.*]], i32 [[READ_POS]]
 ; CHECK-NEXT:    [[B0:%.*]] = load i8, ptr [[CUR]], align 1
@@ -1418,8 +1419,10 @@ define void @lzma_mf_bt4_skip(ptr %mf, ptr %buf, ptr %son, i1 %skip, i1 %inner.b
 ; CHECK-NEXT:    [[HASH_NEXT]] = add i32 [[HASH]], 1
 ; CHECK-NEXT:    br i1 [[INNER_BACK:%.*]], label [[INNER]], label [[INNER_EXIT:%.*]]
 ; CHECK:       inner.exit:
+; CHECK-NEXT:    [[READ_POS_PRE:%.*]] = load i32, ptr [[READ_POS_PTR]], align 8
 ; CHECK-NEXT:    br label [[LATCH]]
 ; CHECK:       latch:
+; CHECK-NEXT:    [[READ_POS2]] = phi i32 [ [[READ_POS_PRE]], [[INNER_EXIT]] ], [ [[READ_POS]], [[LOOP]] ]
 ; CHECK-NEXT:    br i1 [[DONE:%.*]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void

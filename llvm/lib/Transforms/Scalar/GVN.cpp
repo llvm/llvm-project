@@ -2359,7 +2359,8 @@ bool GVNPassImpl::performLoopLoadPRE(LoadInst *Load,
   // the same address unsafe to read again. Check every path between these two
   // points for an instruction that may deallocate the memory.
   if (LoadPtr->canBeFreed() &&
-      !willNotFreeBetween(Load, LoopBlock->getTerminator(), DT))
+      !willNotFreeBetween(Load, LoopBlock->getTerminator(), DT,
+                          Opts->gvn_max_instrs_to_check_for_free))
     return false;
 
   // TODO: Support critical edge splitting if blocker has more than 1 successor.

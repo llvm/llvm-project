@@ -123,6 +123,8 @@ defm : BoolField<"enable-split-backedge-in-load-pre", "false", "">;
 // This is based on IsValueFullyAvailableInBlockNumSpeculationsMax stat.
 defm : ValueField<"gvn-max-block-speculations", "uint32_t", "600",
   "Max number of blocks we're willing to speculate on (and recurse into) when deducing if a value is fully available or not in GVN">;
+defm : ValueField<"gvn-max-instrs-to-check-for-free", "unsigned", "200",
+  "Max number of instructions loop load PRE checks for a free between the header load and the reload">;
 defm : ValueField<"gvn-max-num-deps", "uint32_t", "100",
   "Max number of dependences to attempt Load PRE">;
 defm : ValueField<"gvn-max-num-insns", "uint32_t", "100",
