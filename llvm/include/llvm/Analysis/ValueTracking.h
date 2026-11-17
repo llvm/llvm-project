@@ -50,6 +50,10 @@ constexpr unsigned MaxAnalysisRecursionDepth = 6;
 /// getUnderlyingObject().
 constexpr unsigned MaxLookupSearchDepth = 10;
 
+/// Default maximum number of instructions to check between assume and context
+/// instruction in willNotFreeBetween().
+constexpr unsigned MaxInstrsToCheckForFree = 33;
+
 /// Determine which bits of V are known to be either zero or one and return
 /// them in the KnownZero/KnownOne bit sets.
 ///
@@ -648,10 +652,12 @@ inline bool isValidAssumeForContext(const Instruction *I,
 }
 
 /// Returns true, if no instruction between \p Assume and \p CtxI may free
-/// (including through synchronization).
-LLVM_ABI bool willNotFreeBetween(const Instruction *Assume,
-                                 const Instruction *CtxI,
-                                 const DominatorTree *DT = nullptr);
+/// (including through synchronization), checking at most \p MaxInstrsToCheck
+/// instructions.
+LLVM_ABI bool
+willNotFreeBetween(const Instruction *Assume, const Instruction *CtxI,
+                   const DominatorTree *DT = nullptr,
+                   unsigned MaxInstrsToCheck = MaxInstrsToCheckForFree);
 
 enum class OverflowResult {
   /// Always overflows in the direction of signed/unsigned min value.
