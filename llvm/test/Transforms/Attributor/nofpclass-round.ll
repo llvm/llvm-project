@@ -559,3 +559,18 @@ define float @ret_round_nozero_nonorm(float nofpclass(zero norm) %arg0) {
   %call = call float @llvm.round.f32(float %arg0)
   ret float %call
 }
+
+define float @ret_round_nsz__qnan_pzero(float nofpclass(snan inf nzero sub norm) %arg) {
+; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_round_nsz__qnan_pzero
+; CHECK-SAME: (float nofpclass(snan inf nzero sub norm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nzero sub norm) float @llvm.round.f32(float nofpclass(snan inf nzero sub norm) [[ARG]]) #[[ATTR2]]
+; CHECK-NEXT:    ret float [[CALL]]
+;
+; LIGHT-LABEL: define float @ret_round_nsz__qnan_pzero
+; LIGHT-SAME: (float nofpclass(snan inf nzero sub norm) [[ARG:%.*]]) #[[ATTR1]] {
+; LIGHT-NEXT:    [[CALL:%.*]] = call nsz float @llvm.round.f32(float nofpclass(snan inf nzero sub norm) [[ARG]]) #[[ATTR2]]
+; LIGHT-NEXT:    ret float [[CALL]]
+;
+  %call = call nsz float @llvm.round.f32(float %arg)
+  ret float %call
+}
