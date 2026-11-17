@@ -54,6 +54,7 @@
 
 #include "llvm/Transforms/Scalar/LoopStrengthReduce.h"
 #include "ScalarOptions.h"
+#include "llvm/Transforms/Scalar/LoopPassManager.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
@@ -7200,7 +7201,7 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
                                DominatorTree &DT, LoopInfo &LI,
                                const TargetTransformInfo &TTI,
                                AssumptionCache &AC, TargetLibraryInfo &TLI,
-                               MemorySSA *MSSA) {
+                               MemorySSA *MSSA, bool &ShouldDelete) {
   const ScalarOptions &Opts = getScalarOptions(*L);
 
   // Debug preservation - before we start removing anything identify which DVI
@@ -7240,15 +7241,20 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   // up here, as otherwise rewriteLoopExitValues will bail due to the extra
   // uses.
   SmallVector<BasicBlock *, 4> ExitBlocks;
+  SmallVector<BasicBlock *, 4> ExitingBlocks;
   unsigned NumExitEdges = 0;
   for (BasicBlock *BB : L->blocks()) {
+    bool IsExiting = false;
     for (BasicBlock *Succ : successors(BB)) {
       if (!L->contains(Succ)) {
         ++NumExitEdges;
+        IsExiting = true;
         if (!llvm::is_contained(ExitBlocks, Succ))
           ExitBlocks.push_back(Succ);
       }
     }
+    if (IsExiting)
+      ExitingBlocks.push_back(BB);
   }
   for (BasicBlock *ExitBB : ExitBlocks) {
     auto PhiIt = ExitBB->phis().begin();
@@ -7276,6 +7282,47 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
     }
   }
 
+  ShouldDelete = false;
+  if (Changed && ExitBlocks.size() <= 1) {
+    BasicBlock *Preheader = L->getLoopPreheader();
+    BasicBlock *ExitBlock = ExitBlocks.empty() ? nullptr : ExitBlocks[0];
+    if (Preheader &&
+        (!ExitBlock ||
+         (!ExitBlock->isEHPad() &&
+          llvm::all_of(predecessors(ExitBlock),
+                       [L](BasicBlock *P) { return L->contains(P); }))) &&
+        llvm::all_of(L->blocks(), [](const BasicBlock *BB) {
+          return llvm::none_of(*BB, [](const Instruction &I) {
+            return I.mayHaveSideEffects() && !I.isDroppable();
+          });
+        })) {
+      bool AllExitPHIsInvariant = true;
+      if (ExitBlock) {
+        for (PHINode &P : ExitBlock->phis()) {
+          Value *Incoming = P.getIncomingValueForBlock(ExitingBlocks[0]);
+          if (!llvm::all_of(ArrayRef(ExitingBlocks).slice(1),
+                            [&](BasicBlock *BB) {
+                              return Incoming == P.getIncomingValueForBlock(BB);
+                            })) {
+            AllExitPHIsInvariant = false;
+            break;
+          }
+          if (auto *I = dyn_cast<Instruction>(Incoming)) {
+            if (!L->makeLoopInvariant(I, Changed, Preheader->getTerminator(),
+                                      MSSAU.get(), &SE)) {
+              AllExitPHIsInvariant = false;
+              break;
+            }
+          }
+        }
+      }
+      if (AllExitPHIsInvariant && isLoopNestFinite(L, SE, LI))
+        ShouldDelete = true;
+    }
+  }
+  if (ShouldDelete)
+    return true;
+
   if (!Changed || SalvageableDVIRecords.empty() ||
       llvm::none_of(SalvageableDVIRecords, [](const auto &Rec) {
         return Rec->DbgRef->isKillLocation();
@@ -7300,7 +7347,7 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
   return Changed;
 }
 
-bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager & /*LPM*/) {
+bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager &LPM) {
   if (skipLoop(L))
     return false;
 
@@ -7318,15 +7365,32 @@ bool LoopStrengthReduce::runOnLoop(Loop *L, LPPassManager & /*LPM*/) {
   MemorySSA *MSSA = nullptr;
   if (MSSAAnalysis)
     MSSA = &MSSAAnalysis->getMSSA();
-  return ReduceLoopStrength(L, IU, SE, DT, LI, TTI, AC, TLI, MSSA);
+
+  bool ShouldDelete = false;
+  if (!ReduceLoopStrength(L, IU, SE, DT, LI, TTI, AC, TLI, MSSA, ShouldDelete))
+    return false;
+
+  if (ShouldDelete) {
+    deleteDeadLoop(L, &DT, &SE, &LI, MSSA);
+    LPM.markLoopAsDeleted(*L);
+  }
+  return true;
 }
 
 PreservedAnalyses LoopStrengthReducePass::run(Loop &L, LoopAnalysisManager &AM,
                                               LoopStandardAnalysisResults &AR,
-                                              LPMUpdater &) {
+                                              LPMUpdater &Updater) {
+  bool ShouldDelete = false;
   if (!ReduceLoopStrength(&L, AM.getResult<IVUsersAnalysis>(L, AR), AR.SE,
-                          AR.DT, AR.LI, AR.TTI, AR.AC, AR.TLI, AR.MSSA))
+                          AR.DT, AR.LI, AR.TTI, AR.AC, AR.TLI, AR.MSSA,
+                          ShouldDelete))
     return PreservedAnalyses::all();
+
+  if (ShouldDelete) {
+    std::string LoopName = std::string(L.getName());
+    deleteDeadLoop(&L, &AR.DT, &AR.SE, &AR.LI, AR.MSSA);
+    Updater.markLoopAsDeleted(L, LoopName);
+  }
 
   auto PA = getLoopPassPreservedAnalyses();
   if (AR.MSSA)
