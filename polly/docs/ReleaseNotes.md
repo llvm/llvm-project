@@ -20,6 +20,8 @@ branch.
 :::
 ::::
 
+- `-polly-tile-outer-bands` enables tiling of outer permutable bands by default.
+  Use `-polly-tile-outer-bands=false` to disable it.
 - Polly's options are passed to `opt` with `-plugin-arg=Polly,<option>`,
   whether Polly is linked into `opt` or loaded as a plugin, e.g.
   `opt -load-pass-plugin=LLVMPolly.so -plugin-arg=Polly,-polly-process-unprofitable`.
@@ -41,7 +43,3 @@ branch.
   vectorizer can vectorize each of them. This mainly affects time-iterated
   stencils such as jacobi-1d, jacobi-2d and heat-3d. It is enabled by default
   and can be disabled with `-polly-distribute-point-loops=false`.
-- Polly now tiles outer permutable bands with parameter-independent schedules,
-  including bands around already tiled inner loops. Register tiling and
-  prevectorization still apply only to innermost bands. Outer-band tiling is
-  enabled by default and can be disabled with `-polly-tile-outer-bands=false`.
