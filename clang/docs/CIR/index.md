@@ -40,6 +40,7 @@ ABILowering
 CleanupAndEHDesign
 CodeDuplication
 EmitPoints
+PointsToAnalysis
 ```
 
 ## RFCs
