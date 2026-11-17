@@ -474,6 +474,10 @@ bool TargetTransformInfo::canSaveCmp(Loop *L, CondBrInst **BI,
   return TTIImpl->canSaveCmp(L, BI, SE, LI, DT, AC, LibInfo);
 }
 
+bool TargetTransformInfo::preferNoSignedWrapOverReassociation() const {
+  return TTIImpl->preferNoSignedWrapOverReassociation();
+}
+
 TTI::AddressingModeKind
 TargetTransformInfo::getPreferredAddressingMode(const Loop *L,
                                                 ScalarEvolution *SE) const {
