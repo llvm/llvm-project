@@ -41,3 +41,7 @@ branch.
   vectorizer can vectorize each of them. This mainly affects time-iterated
   stencils such as jacobi-1d, jacobi-2d and heat-3d. It is enabled by default
   and can be disabled with `-polly-distribute-point-loops=false`.
+- Polly now tiles outer permutable bands with parameter-independent schedules,
+  including bands around already tiled inner loops. Register tiling and
+  prevectorization still apply only to innermost bands. Outer-band tiling is
+  enabled by default and can be disabled with `-polly-tile-outer-bands=false`.
