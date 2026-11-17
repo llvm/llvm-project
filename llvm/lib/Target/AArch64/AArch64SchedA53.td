@@ -103,21 +103,9 @@ def : WriteRes<WriteLD, [A53UnitLdSt]> { let Latency = 4; }
 def : WriteRes<WriteLDIdx, [A53UnitLdSt]> { let Latency = 4; }
 def : WriteRes<WriteLDHi, [A53UnitLdSt]> { let Latency = 4; }
 
-// Vector Load - Vector loads take 1-5 cycles to issue. For the WriteVecLd
-//               below, choosing the median of 3 which makes the latency 6.
-//               May model this more carefully in the future. The remaining
-//               A53WriteVLD# types represent the 1-5 cycle issues explicitly.
+// Vector Load
 def : WriteRes<WriteVLD, [A53UnitLdSt]> { let Latency = 6;
                                           let ReleaseAtCycles = [3]; }
-def A53WriteVLD1 : SchedWriteRes<[A53UnitLdSt]> { let Latency = 4; }
-def A53WriteVLD2 : SchedWriteRes<[A53UnitLdSt]> { let Latency = 5;
-                                                  let ReleaseAtCycles = [2]; }
-def A53WriteVLD3 : SchedWriteRes<[A53UnitLdSt]> { let Latency = 6;
-                                                  let ReleaseAtCycles = [3]; }
-def A53WriteVLD4 : SchedWriteRes<[A53UnitLdSt]> { let Latency = 7;
-                                                  let ReleaseAtCycles = [4]; }
-def A53WriteVLD5 : SchedWriteRes<[A53UnitLdSt]> { let Latency = 8;
-                                                  let ReleaseAtCycles = [5]; }
 
 // Pre/Post Indexing - Performed as part of address generation which is already
 //                     accounted for in the WriteST* latencies below
@@ -129,14 +117,9 @@ def : WriteRes<WriteSTP, [A53UnitLdSt]> { let Latency = 4; }
 def : WriteRes<WriteSTIdx, [A53UnitLdSt]> { let Latency = 4; }
 def : WriteRes<WriteSTX, [A53UnitLdSt]> { let Latency = 4; }
 
-// Vector Store - Similar to vector loads, can take 1-3 cycles to issue.
+// Vector Store
 def : WriteRes<WriteVST, [A53UnitLdSt]> { let Latency = 5;
                                           let ReleaseAtCycles = [2];}
-def A53WriteVST1 : SchedWriteRes<[A53UnitLdSt]> { let Latency = 4; }
-def A53WriteVST2 : SchedWriteRes<[A53UnitLdSt]> { let Latency = 5;
-                                                  let ReleaseAtCycles = [2]; }
-def A53WriteVST3 : SchedWriteRes<[A53UnitLdSt]> { let Latency = 6;
-                                                  let ReleaseAtCycles = [3]; }
 
 def : WriteRes<WriteAtomic, []> { let Unsupported = 1; }
 
@@ -568,82 +551,265 @@ def : ReadAdvance<ReadID, 1, [WriteImm,WriteI,
 def : InstRW<[WriteI], (instrs COPY)>;
 
 //---
-// Vector Loads
+// FP/ASIMD loads and stores
 //---
-def : InstRW<[A53WriteVLD1], (instregex "LD1i(8|16|32|64)$")>;
-def : InstRW<[A53WriteVLD1], (instregex "LD1Rv(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVLD1], (instregex "LD1Onev(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVLD2], (instregex "LD1Twov(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVLD3], (instregex "LD1Threev(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVLD4], (instregex "LD1Fourv(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[WriteAdr, A53WriteVLD1], (instregex "LD1i(8|16|32|64)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD1], (instregex "LD1Rv(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD1], (instregex "LD1Onev(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD2], (instregex "LD1Twov(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD3], (instregex "LD1Threev(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD4], (instregex "LD1Fourv(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
+// Measured on a Cortex-A53 (Raspberry Pi 3):
+// - A load moves 64 bits per cycle through the load/store unit, a store 128
+//   bits; ST3/ST4 take one more cycle. A misaligned access can take one more
+//   cycle, which is not known statically.
+// - For the same cycles the operation holds one FP/ASIMD datapath lane, so it
+//   pairs with a 64-bit operation but not with a Q-form. Loads that write
+//   several registers at once, replicate an element or insert into a lane
+//   hold both lanes.
+// - A loaded register is ready to an early reader two cycles after the last
+//   64-bit beat that carries it (D-form 3, Q-form 4, the second register of
+//   LDP D 4 and of LDP Q 6). A register list is one operand, so it gets the
+//   latency of its last register. Stores read their data late.
+// - The low 64 bits of a Q register arrive with the first beat: a reader of
+//   the low half only (the non-"2" widening forms) gets them one cycle
+//   earlier than the whole register, see A53ReadVLo. Measured for LDR/LDUR Q,
+//   LD1 of one Q register, the second register of LDP Q and LD1/LD2 of two Q
+//   registers. The first register of LDP Q gets no earlier low half.
+// - A pre/post-indexed base register is ready one cycle after the last access
+//   cycle, at most four.
+// - An access that takes more than one cycle, and a load that writes two
+//   registers, a lane or a replicated element, starts an issue group and
+//   nothing else issues until its last cycle, where one more instruction can
+//   pair with it: two micro-ops per cycle but the last.
+// None of these writes waits for older, longer operations (RetireOOO).
+class A53VLd<int cycles, int lanes, int lat>
+    : SchedWriteRes<!if(!eq(lanes, 1), [A53UnitLdSt, A53UnitFPALU],
+                        [A53UnitLdSt, A53UnitFP0, A53UnitFP1])> {
+  let Latency = lat;
+  let ReleaseAtCycles = !listsplat(cycles, !add(lanes, 1));
+  defvar alone = !not(!and(!eq(cycles, 1), !eq(lanes, 1)));
+  let NumMicroOps = !if(alone, !sub(!mul(2, cycles), 1), 1);
+  let BeginGroup = alone;
+  let RetireOOO = 1;
+}
+class A53VLdHi<int lat> : SchedWriteRes<[]> {
+  let Latency = lat;
+  let NumMicroOps = 0;
+  let RetireOOO = 1;
+}
+class A53VSt<int cycles> : SchedWriteRes<[A53UnitLdSt, A53UnitFPALU]> {
+  let Latency = 1;
+  let ReleaseAtCycles = [cycles, cycles];
+  let NumMicroOps = !sub(!mul(2, cycles), 1);
+  let BeginGroup = !gt(cycles, 1);
+  let RetireOOO = 1;
+}
+class A53WriteAdrN<int lat> : SchedWriteRes<[]> {
+  let Latency = lat;
+  let NumMicroOps = 0;
+  let RetireOOO = 1;
+}
 
-def : InstRW<[A53WriteVLD1], (instregex "LD2i(8|16|32|64)$")>;
-def : InstRW<[A53WriteVLD1], (instregex "LD2Rv(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVLD2], (instregex "LD2Twov(8b|4h|2s)$")>;
-def : InstRW<[A53WriteVLD4], (instregex "LD2Twov(16b|8h|4s|2d)$")>;
-def : InstRW<[WriteAdr, A53WriteVLD1], (instregex "LD2i(8|16|32|64)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD1], (instregex "LD2Rv(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD2], (instregex "LD2Twov(8b|4h|2s)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD4], (instregex "LD2Twov(16b|8h|4s|2d)_POST$")>;
+def A53WriteAdr2 : A53WriteAdrN<2>;
+def A53WriteAdr3 : A53WriteAdrN<3>;
+def A53WriteAdr4 : A53WriteAdrN<4>;
+def A53WriteVLd1x1L3 : A53VLd<1, 1, 3>;
+def A53WriteVLd1x2L3 : A53VLd<1, 2, 3>;
+def A53WriteVLd2x1L3 : A53VLd<2, 1, 3>;
+def A53WriteVLd2x1L4 : A53VLd<2, 1, 4>;
+def A53WriteVLd2x2L4 : A53VLd<2, 2, 4>;
+def A53WriteVLd3x2L5 : A53VLd<3, 2, 5>;
+def A53WriteVLd4x1L4 : A53VLd<4, 1, 4>;
+def A53WriteVLd4x2L6 : A53VLd<4, 2, 6>;
+def A53WriteVLd4x2L6Q : A53VLd<4, 2, 6>;
+def A53WriteVLd6x2L8 : A53VLd<6, 2, 8>;
+def A53WriteVLd8x2L10 : A53VLd<8, 2, 10>;
+def A53WriteVLdHiL3 : A53VLdHi<3>;
+def A53WriteVLdHiL4 : A53VLdHi<4>;
+def A53WriteVLdHiL6 : A53VLdHi<6>;
+// The reader of the low 64 bits of a Q register gets them one cycle early
+// from the loads that deliver them first (see above). Only early readers have
+// it: a read cannot take a different advance for different writes.
+def A53ReadVLo : SchedReadAdvance<1, [A53WriteVLd2x1L4, A53WriteVLdHiL6,
+                                      A53WriteVLd4x2L6Q]>;
+def A53WriteVSt1 : A53VSt<1>;
+def A53WriteVSt2 : A53VSt<2>;
+def A53WriteVSt3 : A53VSt<3>;
+def A53WriteVSt4 : A53VSt<4>;
+def A53WriteVSt5 : A53VSt<5>;
 
-def : InstRW<[A53WriteVLD2], (instregex "LD3i(8|16|32|64)$")>;
-def : InstRW<[A53WriteVLD2], (instregex "LD3Rv(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVLD4], (instregex "LD3Threev(8b|4h|2s|1d|16b|8h|4s)$")>;
-def : InstRW<[A53WriteVLD3], (instregex "LD3Threev2d$")>;
-def : InstRW<[WriteAdr, A53WriteVLD2], (instregex "LD3i(8|16|32|64)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD2], (instregex "LD3Rv(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD4], (instregex "LD3Threev(8b|4h|2s|1d|16b|8h|4s)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD3], (instregex "LD3Threev2d_POST$")>;
-
-def : InstRW<[A53WriteVLD2], (instregex "LD4i(8|16|32|64)$")>;
-def : InstRW<[A53WriteVLD2], (instregex "LD4Rv(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVLD5], (instregex "LD4Fourv(8b|4h|2s|1d|16b|8h|4s)$")>;
-def : InstRW<[A53WriteVLD4], (instregex "LD4Fourv(2d)$")>;
-def : InstRW<[WriteAdr, A53WriteVLD2], (instregex "LD4i(8|16|32|64)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD2], (instregex "LD4Rv(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD5], (instregex "LD4Fourv(8b|4h|2s|1d|16b|8h|4s)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVLD4], (instregex "LD4Fourv(2d)_POST$")>;
-
-//---
-// Vector Stores
-//---
-def : InstRW<[A53WriteVST1], (instregex "ST1i(8|16|32|64)$")>;
-def : InstRW<[A53WriteVST1], (instregex "ST1Onev(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVST1], (instregex "ST1Twov(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVST2], (instregex "ST1Threev(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[A53WriteVST2], (instregex "ST1Fourv(8b|4h|2s|1d|16b|8h|4s|2d)$")>;
-def : InstRW<[WriteAdr, A53WriteVST1], (instregex "ST1i(8|16|32|64)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST1], (instregex "ST1Onev(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST1], (instregex "ST1Twov(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST2], (instregex "ST1Threev(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST2], (instregex "ST1Fourv(8b|4h|2s|1d|16b|8h|4s|2d)_POST$")>;
-
-def : InstRW<[A53WriteVST1], (instregex "ST2i(8|16|32|64)$")>;
-def : InstRW<[A53WriteVST1], (instregex "ST2Twov(8b|4h|2s)$")>;
-def : InstRW<[A53WriteVST2], (instregex "ST2Twov(16b|8h|4s|2d)$")>;
-def : InstRW<[WriteAdr, A53WriteVST1], (instregex "ST2i(8|16|32|64)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST1], (instregex "ST2Twov(8b|4h|2s)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST2], (instregex "ST2Twov(16b|8h|4s|2d)_POST$")>;
-
-def : InstRW<[A53WriteVST2], (instregex "ST3i(8|16|32|64)$")>;
-def : InstRW<[A53WriteVST3], (instregex "ST3Threev(8b|4h|2s|1d|16b|8h|4s)$")>;
-def : InstRW<[A53WriteVST2], (instregex "ST3Threev(2d)$")>;
-def : InstRW<[WriteAdr, A53WriteVST2], (instregex "ST3i(8|16|32|64)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST3], (instregex "ST3Threev(8b|4h|2s|1d|16b|8h|4s)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST2], (instregex "ST3Threev(2d)_POST$")>;
-
-def : InstRW<[A53WriteVST2], (instregex "ST4i(8|16|32|64)$")>;
-def : InstRW<[A53WriteVST3], (instregex "ST4Fourv(8b|4h|2s|1d|16b|8h|4s)$")>;
-def : InstRW<[A53WriteVST2], (instregex "ST4Fourv(2d)$")>;
-def : InstRW<[WriteAdr, A53WriteVST2], (instregex "ST4i(8|16|32|64)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST3], (instregex "ST4Fourv(8b|4h|2s|1d|16b|8h|4s)_POST$")>;
-def : InstRW<[WriteAdr, A53WriteVST2], (instregex "ST4Fourv(2d)_POST$")>;
+def : InstRW<[A53WriteVLd1x1L3],
+      (instregex "^LDR[BHSD](ui|roW|roX|l)$", "^LDUR[BHSD]i$",
+                 "^LD1Onev(8b|4h|2s|1d)$")>;
+def : InstRW<[A53WriteAdr2, A53WriteVLd1x1L3],
+      (instregex "^LDR[BHSD](pre|post)$", "^LD1Onev(8b|4h|2s|1d)_POST$")>;
+def : InstRW<[A53WriteVLd2x1L4],
+      (instregex "^LDRQ(ui|roW|roX|l)$", "^LDURQi$",
+                 "^LD1Onev(16b|8h|4s|2d)$")>;
+def : InstRW<[A53WriteAdr3, A53WriteVLd2x1L4],
+      (instregex "^LDRQ(pre|post)$", "^LD1Onev(16b|8h|4s|2d)_POST$")>;
+def : InstRW<[A53WriteVLd1x2L3, A53WriteVLdHiL3], (instregex "^LDN?PSi$")>;
+def : InstRW<[A53WriteAdr2, A53WriteVLd1x2L3, A53WriteVLdHiL3],
+      (instregex "^LDPS(pre|post)$")>;
+def : InstRW<[A53WriteVLd2x1L3, A53WriteVLdHiL4], (instregex "^LDN?PDi$")>;
+def : InstRW<[A53WriteAdr3, A53WriteVLd2x1L3, A53WriteVLdHiL4],
+      (instregex "^LDPD(pre|post)$")>;
+def : InstRW<[A53WriteVLd4x1L4, A53WriteVLdHiL6], (instregex "^LDN?PQi$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd4x1L4, A53WriteVLdHiL6],
+      (instregex "^LDPQ(pre|post)$")>;
+def : InstRW<[A53WriteVLd2x2L4],
+      (instregex "^LD1Twov(8b|4h|2s|1d)$", "^LD2Twov(8b|4h|2s)$", "^LD2Rv1d$",
+                 "^LD2Rv2d$", "^LD3Rv2s$", "^LD3Rv4s$",
+                 "^LD4Rv2s$", "^LD4Rv4s$")>;
+def : InstRW<[A53WriteAdr3, A53WriteVLd2x2L4],
+      (instregex "^LD1Twov(8b|4h|2s|1d)_POST$", "^LD2Twov(8b|4h|2s)_POST$",
+                 "^LD2Rv1d_POST$", "^LD2Rv2d_POST$",
+                 "^LD3Rv2s_POST$", "^LD3Rv4s_POST$",
+                 "^LD4Rv2s_POST$", "^LD4Rv4s_POST$")>;
+def : InstRW<[A53WriteVLd4x2L6Q],
+      (instregex "^LD1Twov(16b|8h|4s|2d)$", "^LD2Twov(16b|8h|4s|2d)$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd4x2L6Q],
+      (instregex "^LD1Twov(16b|8h|4s|2d)_POST$",
+                 "^LD2Twov(16b|8h|4s|2d)_POST$")>;
+def : InstRW<[A53WriteVLd4x2L6],
+      (instregex "^LD1Fourv(8b|4h|2s|1d)$", "^LD4Fourv2s$",
+                 "^LD4Rv1d$", "^LD4Rv2d$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd4x2L6],
+      (instregex "^LD1Fourv(8b|4h|2s|1d)_POST$", "^LD4Fourv2s_POST$",
+                 "^LD4Rv1d_POST$", "^LD4Rv2d_POST$")>;
+def : InstRW<[A53WriteVLd3x2L5],
+      (instregex "^LD1Threev(8b|4h|2s|1d)$", "^LD3Threev2s$",
+                 "^LD3Rv1d$", "^LD3Rv2d$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd3x2L5],
+      (instregex "^LD1Threev(8b|4h|2s|1d)_POST$", "^LD3Threev2s_POST$",
+                 "^LD3Rv1d_POST$", "^LD3Rv2d_POST$")>;
+def : InstRW<[A53WriteVLd6x2L8],
+      (instregex "^LD1Threev(16b|8h|4s|2d)$", "^LD3Threev(4s|2d)$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd6x2L8],
+      (instregex "^LD1Threev(16b|8h|4s|2d)_POST$",
+                 "^LD3Threev(4s|2d)_POST$")>;
+def : InstRW<[A53WriteVLd8x2L10],
+      (instregex "^LD1Fourv(16b|8h|4s|2d)$", "^LD4Fourv(4s|2d)$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd8x2L10],
+      (instregex "^LD1Fourv(16b|8h|4s|2d)_POST$",
+                 "^LD4Fourv(4s|2d)_POST$")>;
+def : InstRW<[A53WriteVLd1x2L3],
+      (instregex "^LD1Rv8b$", "^LD1Rv16b$", "^LD1Rv4h$", "^LD1Rv8h$",
+                 "^LD1Rv2s$", "^LD1Rv4s$", "^LD1Rv1d$", "^LD1Rv2d$",
+                 "^LD2Rv8b$", "^LD2Rv16b$",
+                 "^LD2Rv4h$", "^LD2Rv8h$", "^LD2Rv2s$", "^LD2Rv4s$",
+                 "^LD3Rv8b$", "^LD3Rv16b$",
+                 "^LD3Rv4h$", "^LD3Rv8h$", "^LD4Rv8b$",
+                 "^LD4Rv16b$", "^LD4Rv4h$", "^LD4Rv8h$")>;
+def : InstRW<[A53WriteAdr2, A53WriteVLd1x2L3],
+      (instregex "^LD1Rv8b_POST$", "^LD1Rv16b_POST$", "^LD1Rv4h_POST$",
+                 "^LD1Rv8h_POST$", "^LD1Rv2s_POST$", "^LD1Rv4s_POST$",
+                 "^LD1Rv1d_POST$", "^LD1Rv2d_POST$",
+                 "^LD2Rv8b_POST$", "^LD2Rv16b_POST$", "^LD2Rv4h_POST$",
+                 "^LD2Rv8h_POST$", "^LD2Rv2s_POST$", "^LD2Rv4s_POST$",
+                 "^LD3Rv8b_POST$", "^LD3Rv16b_POST$", "^LD3Rv4h_POST$",
+                 "^LD3Rv8h_POST$",
+                 "^LD4Rv8b_POST$", "^LD4Rv16b_POST$", "^LD4Rv4h_POST$",
+                 "^LD4Rv8h_POST$")>;
+// LD3/LD4 that de-interleave byte or halfword elements take one more cycle.
+def A53WriteVLd4x2L6B : A53VLd<4, 2, 6>;
+def A53WriteVLd5x2L7B : A53VLd<5, 2, 7>;
+def A53WriteVLd7x2L9B : A53VLd<7, 2, 9>;
+def A53WriteVLd9x2L11B : A53VLd<9, 2, 11>;
+def : InstRW<[A53WriteVLd4x2L6B], (instregex "^LD3Threev(8b|4h)$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd4x2L6B],
+      (instregex "^LD3Threev(8b|4h)_POST$")>;
+def : InstRW<[A53WriteVLd7x2L9B], (instregex "^LD3Threev(16b|8h)$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd7x2L9B],
+      (instregex "^LD3Threev(16b|8h)_POST$")>;
+def : InstRW<[A53WriteVLd5x2L7B], (instregex "^LD4Fourv(8b|4h)$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd5x2L7B],
+      (instregex "^LD4Fourv(8b|4h)_POST$")>;
+def : InstRW<[A53WriteVLd9x2L11B], (instregex "^LD4Fourv(16b|8h)$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLd9x2L11B],
+      (instregex "^LD4Fourv(16b|8h)_POST$")>;
+// Single-lane loads (LD1-LD4 to one lane). They hold both lanes for one
+// cycle (LD2 of doublewords, LD3/LD4 of bytes, halfwords or words two, LD3
+// and LD4 of doublewords three and four). The loaded lanes are ready three
+// cycles later, four for bytes and halfwords, and for doublewords one more
+// per extra register. The tied destination is read two cycles late, so a
+// chain of lane loads into the same register only waits for the issue rate.
+def A53ReadLaneTied : SchedReadAdvance<2>;
+def A53WriteVLane1L3 : A53VLd<1, 2, 3>;
+def : InstRW<[A53WriteVLane1L3, A53ReadLaneTied],
+      (instregex "^LD1i32$", "^LD1i64$", "^LD2i32$")>;
+def : InstRW<[A53WriteAdr2, A53WriteVLane1L3, A53ReadLaneTied],
+      (instregex "^LD1i32_POST$", "^LD1i64_POST$", "^LD2i32_POST$")>;
+def A53WriteVLane1L4 : A53VLd<1, 2, 4>;
+def : InstRW<[A53WriteVLane1L4, A53ReadLaneTied],
+      (instregex "^LD1i8$", "^LD1i16$", "^LD2i8$", "^LD2i16$")>;
+def : InstRW<[A53WriteAdr2, A53WriteVLane1L4, A53ReadLaneTied],
+      (instregex "^LD1i8_POST$", "^LD1i16_POST$", "^LD2i8_POST$",
+                 "^LD2i16_POST$")>;
+def A53WriteVLane2L3 : A53VLd<2, 2, 3>;
+def : InstRW<[A53WriteVLane2L3, A53ReadLaneTied],
+      (instregex "^LD2i64$", "^LD3i32$", "^LD4i32$")>;
+def : InstRW<[A53WriteAdr3, A53WriteVLane2L3, A53ReadLaneTied],
+      (instregex "^LD2i64_POST$", "^LD3i32_POST$", "^LD4i32_POST$")>;
+def A53WriteVLane2L4 : A53VLd<2, 2, 4>;
+def : InstRW<[A53WriteVLane2L4, A53ReadLaneTied],
+      (instregex "^LD3i8$", "^LD3i16$", "^LD4i8$", "^LD4i16$")>;
+def : InstRW<[A53WriteAdr3, A53WriteVLane2L4, A53ReadLaneTied],
+      (instregex "^LD3i8_POST$", "^LD3i16_POST$", "^LD4i8_POST$",
+                 "^LD4i16_POST$")>;
+def A53WriteVLane3L4 : A53VLd<3, 2, 4>;
+def : InstRW<[A53WriteVLane3L4, A53ReadLaneTied],
+      (instregex "^LD3i64$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLane3L4, A53ReadLaneTied],
+      (instregex "^LD3i64_POST$")>;
+def A53WriteVLane4L5 : A53VLd<4, 2, 5>;
+def : InstRW<[A53WriteVLane4L5, A53ReadLaneTied],
+      (instregex "^LD4i64$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVLane4L5, A53ReadLaneTied],
+      (instregex "^LD4i64_POST$")>;
+def : InstRW<[A53WriteVSt1, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^STR[BHSDQ](ui|roW|roX)$", "^STUR[BHSDQ]i$",
+                 "^ST1Onev(8b|4h|2s|1d)$", "^ST1Onev(16b|8h|4s|2d)$",
+                 "^ST1Twov(8b|4h|2s|1d)$", "^ST2Twov(8b|4h|2s)$", "^ST1i8$",
+                 "^ST1i16$", "^ST1i32$", "^ST1i64$", "^ST2i8$", "^ST2i16$",
+                 "^ST2i32$", "^ST2i64$")>;
+def : InstRW<[A53WriteAdr2, A53WriteVSt1, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^STR[BHSDQ](pre|post)$", "^ST1Onev(8b|4h|2s|1d)_POST$",
+                 "^ST1Onev(16b|8h|4s|2d)_POST$", "^ST1Twov(8b|4h|2s|1d)_POST$",
+                 "^ST2Twov(8b|4h|2s)_POST$", "^ST1i8_POST$", "^ST1i16_POST$",
+                 "^ST1i32_POST$", "^ST1i64_POST$", "^ST2i8_POST$",
+                 "^ST2i16_POST$", "^ST2i32_POST$", "^ST2i64_POST$")>;
+def : InstRW<[A53WriteVSt1, A53ReadLate, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^STN?P[SD]i$")>;
+def : InstRW<[A53WriteAdr2, A53WriteVSt1, A53ReadLate, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^STP[SD](pre|post)$")>;
+def : InstRW<[A53WriteVSt2, A53ReadLate, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^STN?PQi$")>;
+def : InstRW<[A53WriteAdr3, A53WriteVSt2, A53ReadLate, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^STPQ(pre|post)$")>;
+def : InstRW<[A53WriteVSt2, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^ST1Twov(16b|8h|4s|2d)$", "^ST1Threev(8b|4h|2s|1d)$",
+                 "^ST1Fourv(8b|4h|2s|1d)$", "^ST2Twov(16b|8h|4s|2d)$",
+                 "^ST3i8$", "^ST3i16$", "^ST3i32$", "^ST4i8$", "^ST4i16$",
+                 "^ST4i32$")>;
+def : InstRW<[A53WriteAdr3, A53WriteVSt2, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^ST1Twov(16b|8h|4s|2d)_POST$",
+                 "^ST1Threev(8b|4h|2s|1d)_POST$",
+                 "^ST1Fourv(8b|4h|2s|1d)_POST$",
+                 "^ST2Twov(16b|8h|4s|2d)_POST$", "^ST3i8_POST$",
+                 "^ST3i16_POST$", "^ST3i32_POST$", "^ST4i8_POST$",
+                 "^ST4i16_POST$", "^ST4i32_POST$")>;
+def : InstRW<[A53WriteVSt3, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^ST1Threev(16b|8h|4s|2d)$", "^ST3Threev(8b|4h|2s)$",
+                 "^ST4Fourv(8b|4h|2s)$", "^ST3i64$", "^ST4i64$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVSt3, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^ST1Threev(16b|8h|4s|2d)_POST$",
+                 "^ST3Threev(8b|4h|2s)_POST$", "^ST4Fourv(8b|4h|2s)_POST$",
+                 "^ST3i64_POST$", "^ST4i64_POST$")>;
+def : InstRW<[A53WriteVSt4, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^ST1Fourv(16b|8h|4s|2d)$", "^ST3Threev(16b|8h|4s|2d)$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVSt4, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^ST1Fourv(16b|8h|4s|2d)_POST$",
+                 "^ST3Threev(16b|8h|4s|2d)_POST$")>;
+def : InstRW<[A53WriteVSt5, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^ST4Fourv(16b|8h|4s|2d)$")>;
+def : InstRW<[A53WriteAdr4, A53WriteVSt5, A53ReadLate, A53ReadEarly, A53ReadEarly],
+      (instregex "^ST4Fourv(16b|8h|4s|2d)_POST$")>;
 
 //---
 // Floating Point MAC, DIV, SQRT
@@ -838,8 +1004,11 @@ def : InstRW<[A53WriteAccD, A53ReadAcc2],
       (instregex "^[SU]ABAv(2i32|4i16|8i8)$",
                  "^[SU]ADALPv(2i32_v1i64|4i16_v2i32|8i8_v4i16)$")>;
 def : InstRW<[A53WriteAccQ, A53ReadAcc2],
-      (instregex "^[SU]ABAv(16i8|4i32|8i16)$", "^[SU]ABALv",
+      (instregex "^[SU]ABAv(16i8|4i32|8i16)$",
+                 "^[SU]ABALv(16i8_v8i16|8i16_v4i32|4i32_v2i64)$",
                  "^[SU]ADALPv(16i8_v8i16|4i32_v2i64|8i16_v4i32)$")>;
+def : InstRW<[A53WriteAccQ, A53ReadAcc2, A53ReadVLo, A53ReadVLo],
+      (instregex "^[SU]ABALv(8i8_v8i16|4i16_v4i32|2i32_v2i64)$")>;
 def : InstRW<[A53WriteAccQ], (instregex "^R(ADD|SUB)HNv")>;
 def : InstRW<[A53WriteFSel], (instregex "^FCSEL[HSD]rrr$")>;
 def : InstRW<[A53WriteFMov, A53ReadLate], (instregex "^FMOV[HSD]r$")>;
@@ -864,19 +1033,40 @@ def : InstRW<[A53WriteVecQ_4, A53ReadLate, A53ReadLate],
 // forms take both lanes. The narrows only take one, even when they read 128 bits
 // or write the upper half of a Q register. The scalar SQDMULL/SQDML[AS]L,
 // by-element or not, issue at most one per cycle.
-def : InstRW<[A53WriteIMulL], (instregex "^[SU]MULLv.*$")>;
+// The non-"2" forms read only the low half of their 64-bit sources, see
+// A53ReadVLo; the by-element forms only for the vector source.
+def : InstRW<[A53WriteIMulL, A53ReadVLo, A53ReadVLo],
+      (instregex "^[SU]MULLv(8i8_v8i16|4i16_v4i32|2i32_v2i64)$")>;
+def : InstRW<[A53WriteVecQ_4, A53ReadVLo, A53ReadVLo],
+      (instregex "^SQDMULLv(4i16_v4i32|2i32_v2i64)$")>;
+def : InstRW<[A53WriteIMulL, A53ReadVLo],
+      (instregex "^[SU]MULLv(4i16|2i32)_indexed$")>;
+def : InstRW<[A53WriteVecQ_4, A53ReadVLo],
+      (instregex "^SQDMULLv(4i16|2i32)_indexed$")>;
+def : InstRW<[A53WriteVecQ_4, ReadDefault, A53ReadVLo, A53ReadVLo],
+      (instregex "^SQDML[AS]Lv(4i16_v4i32|2i32_v2i64)$")>;
+def : InstRW<[A53WriteVecQ_4, ReadDefault, A53ReadVLo],
+      (instregex "^SQDML[AS]Lv(4i16|2i32)_indexed$")>;
+def : InstRW<[A53WriteIMulL],
+      (instregex "^[SU]MULLv(16i8_v8i16|8i16_v4i32|4i32_v2i64)$",
+                 "^[SU]MULLv(8i16|4i32)_indexed$")>;
 def : InstRW<[A53WriteVecQ_4],
-      (instregex "^SQDMULLv[248]i.*$",
-                 "^SQDML[AS]Lv[248]i.*$")>;
+      (instregex "^SQDMULLv(8i16_v4i32|4i32_v2i64)$",
+                 "^SQDMULLv(8i16|4i32)_indexed$",
+                 "^SQDML[AS]Lv(8i16_v4i32|4i32_v2i64|8i16_indexed|4i32_indexed)$")>;
 def : InstRW<[A53WriteVecD_4], (instregex "^([SU]QXTN|SQXTUN)v.*$")>;
 def : InstRW<[A53WriteVecRst_4],
       (instregex "^SQD(MULL|MLAL|MLSL)(i16|i32|v1i32_indexed|v1i64_indexed)$")>;
 def : InstRW<[A53WriteIVecD_2], (instregex "^XTNv.*$")>;
 // The widening add/subtract and absolute difference. The wide forms read their
 // wide source late: a chain through it costs 2 cycles.
-def : InstRW<[A53WriteIVecQ_3], (instregex "^[SU](ABDL|ADDL|SUBL)v.*$")>;
+def : InstRW<[A53WriteIVecQ_3, A53ReadVLo, A53ReadVLo],
+      (instregex "^[SU](ABDL|ADDL|SUBL)v(8i8_v8i16|4i16_v4i32|2i32_v2i64)$")>;
+def : InstRW<[A53WriteIVecQ_3], (instregex "^[SU](ABDL|ADDL|SUBL)v(16i8_v8i16|8i16_v4i32|4i32_v2i64)$")>;
+def : InstRW<[A53WriteIVecQ_3, A53ReadLate, A53ReadVLo],
+      (instregex "^[SU](ADD|SUB)Wv(8i8_v8i16|4i16_v4i32|2i32_v2i64)$")>;
 def : InstRW<[A53WriteIVecQ_3, A53ReadLate, A53ReadEarly],
-      (instregex "^[SU](ADD|SUB)Wv.*$")>;
+      (instregex "^[SU](ADD|SUB)Wv(16i8_v8i16|8i16_v4i32|4i32_v2i64)$")>;
 // Integer multiply-accumulate: the accumulator is the tied destination, so it
 // is the first read and the only one that forwards.
 def : InstRW<[A53WriteIMACD8, A53ReadIMACA8D], (instrs MLAv8i8, MLSv8i8)>;
@@ -891,7 +1081,13 @@ def : InstRW<[A53WriteIMACQ16, A53ReadIMACA16],
       (instrs MLAv8i16, MLSv8i16, MLAv8i16_indexed, MLSv8i16_indexed)>;
 def : InstRW<[A53WriteIMACQ32, A53ReadIMACA32],
       (instrs MLAv4i32, MLSv4i32, MLAv4i32_indexed, MLSv4i32_indexed)>;
-def : InstRW<[A53WriteIMACL, A53ReadIMACAL], (instregex "^[SU]ML[AS]Lv.*$")>;
+def : InstRW<[A53WriteIMACL, A53ReadIMACAL],
+      (instregex "^[SU]ML[AS]Lv(16i8_v8i16|8i16_v4i32|4i32_v2i64)$",
+                 "^[SU]ML[AS]Lv(8i16|4i32)_indexed$")>;
+def : InstRW<[A53WriteIMACL, A53ReadIMACAL, A53ReadVLo, A53ReadVLo],
+      (instregex "^[SU]ML[AS]Lv(8i8_v8i16|4i16_v4i32|2i32_v2i64)$")>;
+def : InstRW<[A53WriteIMACL, A53ReadIMACAL, A53ReadVLo],
+      (instregex "^[SU]ML[AS]Lv(4i16|2i32)_indexed$")>;
 def : InstRW<[A53WriteIVecQ_3], (instregex "^(ADD|SUB)HNv.*$")>;
 
 // ASIMD shifts. Plain shifts -- by immediate or by register, including the
@@ -910,7 +1106,9 @@ def : InstRW<[A53WriteIVecQ_2],
       (instregex "^SHLv(16i8|8i16|4i32|2i64)_shift$",
                  "^[SU]SHRv(16i8|8i16|4i32|2i64)_shift$",
                  "^[SU]SHLv(16i8|8i16|4i32|2i64)$",
-                 "^[SU]SHLLv.*_shift$")>;
+                 "^[SU]SHLLv(16i8|8i16|4i32)_shift$")>;
+def : InstRW<[A53WriteIVecQ_2, A53ReadVLo],
+      (instregex "^[SU]SHLLv(8i8|4i16|2i32)_shift$")>;
 def : InstRW<[A53WriteIVecD_2], (instregex "^SHRNv.*_shift$")>;
 def : InstRW<[A53WriteIVecD_3],
       (instregex "^[SU]RSHR(d|v8i8_shift|v4i16_shift|v2i32_shift)$",
@@ -984,8 +1182,9 @@ def : InstRW<[A53WriteVecQ_4, A53ReadLate, A53ReadLate],
 def : InstRW<[A53WriteIVecD_2],
       (instregex "^(CNT|RBIT)v8i8$")>;
 def : InstRW<[A53WriteIVecQ_2],
-      (instregex "^(CNT|RBIT)v16i8$",
-                 "^SHLLv.*$")>;
+      (instregex "^(CNT|RBIT)v16i8$", "^SHLLv(16i8|8i16|4i32)$")>;
+def : InstRW<[A53WriteIVecQ_2, A53ReadVLo],
+      (instregex "^SHLLv(8i8|4i16|2i32)$")>;
 def : InstRW<[A53WriteIVecD_3, A53ReadLate],
       (instregex "^CLZv(2i32|4i16|8i8)$")>;
 def : InstRW<[A53WriteIVecQ_3, A53ReadLate],
