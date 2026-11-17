@@ -165,6 +165,8 @@ public:
   LLVM_ABI bool isODRUniquingDebugTypes() const;
   LLVM_ABI void enableDebugTypeODRUniquing();
   LLVM_ABI void disableDebugTypeODRUniquing();
+  /// Returns the debug info ODR uniquer context. Only valid to call
+  /// if isODRUniquingDebugTypes returns true.
   LLVM_ABI DebugInfoODRUniquer *getDebugTypeODRUniquer();
 
   /// generateMachineFunctionNum - Get a unique number for MachineFunction

@@ -346,6 +346,8 @@ void LLVMContext::enableDebugTypeODRUniquing() {
 }
 
 DebugInfoODRUniquer *LLVMContext::getDebugTypeODRUniquer() {
+  assert(isODRUniquingDebugTypes() &&
+         "Expected isODRUniquingDebugTypes() check");
   return &*pImpl->ODRUniquer;
 }
 
