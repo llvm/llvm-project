@@ -385,9 +385,9 @@ define float @ret_ceil__no_psub_nnorm(float nofpclass(psub nnorm) %arg0) {
 }
 
 define float @ret_ceil_nsz__qnan_pzero(float nofpclass(snan inf nzero sub norm) %arg) {
-; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_ceil_nsz__qnan_pzero
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_ceil_nsz__qnan_pzero
 ; CHECK-SAME: (float nofpclass(snan inf nzero sub norm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nzero sub norm) float @llvm.ceil.f32(float nofpclass(snan inf nzero sub norm) [[ARG]]) #[[ATTR2]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.ceil.f32(float nofpclass(snan inf nzero sub norm) [[ARG]]) #[[ATTR2]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.ceil.f32(float %arg)

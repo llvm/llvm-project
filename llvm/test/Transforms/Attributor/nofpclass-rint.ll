@@ -345,9 +345,9 @@ define float @ret_rint_nopos_nozero_nonan(float nofpclass(pinf psub pnorm zero n
 }
 
 define float @ret_rint_nsz__qnan_pzero(float nofpclass(snan inf nzero sub norm) %arg) {
-; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_rint_nsz__qnan_pzero
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_rint_nsz__qnan_pzero
 ; CHECK-SAME: (float nofpclass(snan inf nzero sub norm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nzero sub norm) float @llvm.rint.f32(float nofpclass(snan inf nzero sub norm) [[ARG]]) #[[ATTR2]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.rint.f32(float nofpclass(snan inf nzero sub norm) [[ARG]]) #[[ATTR2]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.rint.f32(float %arg)
