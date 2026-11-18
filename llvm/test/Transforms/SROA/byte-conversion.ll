@@ -120,6 +120,26 @@ define b16 @extract_byte_from_byte_at_zero(b32 %x) {
   ret b16 %v
 }
 
+define b8 @extract_byte_from_byte_with_lifetime(b32 %x) {
+; LE-LABEL: define b8 @extract_byte_from_byte_with_lifetime(
+; LE-SAME: b32 [[X:%.*]]) {
+; LE-NEXT:    [[A_2_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 16
+; LE-NEXT:    ret b8 [[A_2_EXTRACT]]
+;
+; BE-LABEL: define b8 @extract_byte_from_byte_with_lifetime(
+; BE-SAME: b32 [[X:%.*]]) {
+; BE-NEXT:    [[A_2_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 8
+; BE-NEXT:    ret b8 [[A_2_EXTRACT]]
+;
+  %a = alloca b32, align 4
+  call void @llvm.lifetime.start.p0(ptr %a)
+  store b32 %x, ptr %a, align 4
+  %p = getelementptr i8, ptr %a, i64 2
+  %v = load b8, ptr %p, align 1
+  call void @llvm.lifetime.end.p0(ptr %a)
+  ret b8 %v
+}
+
 define float @extract_float_from_byte(b64 %x) {
 ; LE-LABEL: define float @extract_float_from_byte(
 ; LE-SAME: b64 [[X:%.*]]) {
@@ -511,6 +531,25 @@ define b32 @neg_insert_byte_into_byte_volatile(b32 %old, b8 %x) {
   ret b32 %v
 }
 
+; Types with padding bits can't be inserted or extracted.
+define b32 @neg_insert_b1_into_byte(b32 %old, b1 %x) {
+; CHECK-LABEL: define b32 @neg_insert_b1_into_byte(
+; CHECK-SAME: b32 [[OLD:%.*]], b1 [[X:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca b32, align 4
+; CHECK-NEXT:    store b32 [[OLD]], ptr [[A]], align 4
+; CHECK-NEXT:    [[A_1_P_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 1
+; CHECK-NEXT:    store b1 [[X]], ptr [[A_1_P_SROA_IDX]], align 1
+; CHECK-NEXT:    [[A_0_V:%.*]] = load b32, ptr [[A]], align 4
+; CHECK-NEXT:    ret b32 [[A_0_V]]
+;
+  %a = alloca b32, align 4
+  store b32 %old, ptr %a, align 4
+  %p = getelementptr i8, ptr %a, i64 1
+  store b1 %x, ptr %p, align 1
+  %v = load b32, ptr %a, align 4
+  ret b32 %v
+}
+
 define <2 x b64> @ptr_vector_to_byte_vector(<2 x ptr> %x) {
 ; CHECK-LABEL: define <2 x b64> @ptr_vector_to_byte_vector(
 ; CHECK-SAME: <2 x ptr> [[X:%.*]]) {
@@ -703,6 +742,45 @@ define void @memcpy_from_byte(b32 %x, ptr %dst) {
   %p = getelementptr i8, ptr %a, i64 1
   call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %p, i64 1, i1 false)
   ret void
+}
+
+define void @memmove_from_byte(b32 %x, ptr %dst) {
+; LE-LABEL: define void @memmove_from_byte(
+; LE-SAME: b32 [[X:%.*]], ptr [[DST:%.*]]) {
+; LE-NEXT:    [[A_1_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 8
+; LE-NEXT:    store b8 [[A_1_EXTRACT]], ptr [[DST]], align 1
+; LE-NEXT:    ret void
+;
+; BE-LABEL: define void @memmove_from_byte(
+; BE-SAME: b32 [[X:%.*]], ptr [[DST:%.*]]) {
+; BE-NEXT:    [[A_1_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 16
+; BE-NEXT:    store b8 [[A_1_EXTRACT]], ptr [[DST]], align 1
+; BE-NEXT:    ret void
+;
+  %a = alloca b32, align 4
+  store b32 %x, ptr %a, align 4
+  %p = getelementptr i8, ptr %a, i64 1
+  call void @llvm.memmove.p0.p0.i64(ptr %dst, ptr %p, i64 1, i1 false)
+  ret void
+}
+
+define b32 @memset_into_whole_byte(b8 %y) {
+; LE-LABEL: define b32 @memset_into_whole_byte(
+; LE-SAME: b8 [[Y:%.*]]) {
+; LE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 117901063, b8 [[Y]], i32 8
+; LE-NEXT:    ret b32 [[A_1_INSERT]]
+;
+; BE-LABEL: define b32 @memset_into_whole_byte(
+; BE-SAME: b8 [[Y:%.*]]) {
+; BE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 117901063, b8 [[Y]], i32 16
+; BE-NEXT:    ret b32 [[A_1_INSERT]]
+;
+  %a = alloca b32, align 4
+  call void @llvm.memset.p0.i64(ptr %a, i8 7, i64 4, i1 false)
+  %p = getelementptr i8, ptr %a, i64 1
+  store b8 %y, ptr %p, align 1
+  %v = load b32, ptr %a, align 4
+  ret b32 %v
 }
 
 define b32 @neg_memcpy_into_byte_volatile(b32 %x, ptr %src) {
