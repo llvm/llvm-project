@@ -256,86 +256,28 @@ define <4 x i32> @shuffle_v4i32_i8_mask(<4 x i32> %v, <4 x i8> %mask) nounwind {
 define <8 x i16> @shuffle_v8i16_i32_mask(<8 x i16> %v, <8 x i32> %mask) nounwind {
 ; LE-LABEL: shuffle_v8i16_i32_mask:
 ; LE:       // %bb.0:
-; LE-NEXT:    sub sp, sp, #16
-; LE-NEXT:    fmov w9, s1
-; LE-NEXT:    mov w8, v1.s[1]
-; LE-NEXT:    mov x10, sp
-; LE-NEXT:    str q0, [sp]
-; LE-NEXT:    mov x11, sp
-; LE-NEXT:    bfi x10, x9, #1, #3
-; LE-NEXT:    mov w9, v1.s[2]
-; LE-NEXT:    bfi x11, x8, #1, #3
-; LE-NEXT:    mov w8, v1.s[3]
-; LE-NEXT:    ldr h0, [x10]
-; LE-NEXT:    mov x10, sp
-; LE-NEXT:    ld1 { v0.h }[1], [x11]
-; LE-NEXT:    bfi x10, x9, #1, #3
-; LE-NEXT:    mov x9, sp
-; LE-NEXT:    bfi x9, x8, #1, #3
-; LE-NEXT:    mov w8, v2.s[1]
-; LE-NEXT:    ld1 { v0.h }[2], [x10]
-; LE-NEXT:    fmov w10, s2
-; LE-NEXT:    ld1 { v0.h }[3], [x9]
-; LE-NEXT:    mov x9, sp
-; LE-NEXT:    bfi x9, x10, #1, #3
-; LE-NEXT:    mov w10, v2.s[2]
-; LE-NEXT:    ld1 { v0.h }[4], [x9]
-; LE-NEXT:    mov x9, sp
-; LE-NEXT:    bfi x9, x8, #1, #3
-; LE-NEXT:    mov w8, v2.s[3]
-; LE-NEXT:    ld1 { v0.h }[5], [x9]
-; LE-NEXT:    mov x9, sp
-; LE-NEXT:    bfi x9, x10, #1, #3
-; LE-NEXT:    mov x10, sp
-; LE-NEXT:    bfi x10, x8, #1, #3
-; LE-NEXT:    ld1 { v0.h }[6], [x9]
-; LE-NEXT:    ld1 { v0.h }[7], [x10]
-; LE-NEXT:    add sp, sp, #16
+; LE-NEXT:    movi v3.16b, #2
+; LE-NEXT:    uzp1 v1.8h, v1.8h, v2.8h
+; LE-NEXT:    movi v2.8h, #1, lsl #8
+; LE-NEXT:    mla v2.8h, v1.8h, v3.8h
+; LE-NEXT:    tbl v0.16b, { v0.16b }, v2.16b
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: shuffle_v8i16_i32_mask:
 ; BE:       // %bb.0:
-; BE-NEXT:    sub sp, sp, #16
-; BE-NEXT:    rev64 v1.4s, v1.4s
-; BE-NEXT:    mov x10, sp
 ; BE-NEXT:    rev64 v2.4s, v2.4s
-; BE-NEXT:    str q0, [sp]
+; BE-NEXT:    rev64 v1.4s, v1.4s
+; BE-NEXT:    rev64 v0.8h, v0.8h
+; BE-NEXT:    movi v3.8h, #1, lsl #8
+; BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
-; BE-NEXT:    fmov w9, s1
-; BE-NEXT:    mov w8, v1.s[1]
-; BE-NEXT:    mov w11, v1.s[2]
-; BE-NEXT:    bfi x10, x9, #1, #3
-; BE-NEXT:    mov x9, sp
-; BE-NEXT:    bfi x9, x8, #1, #3
-; BE-NEXT:    mov w8, v1.s[3]
-; BE-NEXT:    ext v1.16b, v2.16b, v2.16b, #8
-; BE-NEXT:    ldr h0, [x10]
-; BE-NEXT:    ld1 { v0.h }[1], [x9]
-; BE-NEXT:    mov x9, sp
-; BE-NEXT:    bfi x9, x11, #1, #3
-; BE-NEXT:    fmov w10, s1
-; BE-NEXT:    ld1 { v0.h }[2], [x9]
-; BE-NEXT:    mov x9, sp
-; BE-NEXT:    bfi x9, x8, #1, #3
-; BE-NEXT:    mov w8, v1.s[1]
-; BE-NEXT:    ld1 { v0.h }[3], [x9]
-; BE-NEXT:    mov x9, sp
-; BE-NEXT:    bfi x9, x10, #1, #3
-; BE-NEXT:    mov w10, v1.s[2]
-; BE-NEXT:    ld1 { v0.h }[4], [x9]
-; BE-NEXT:    mov x9, sp
-; BE-NEXT:    bfi x9, x8, #1, #3
-; BE-NEXT:    mov w8, v1.s[3]
-; BE-NEXT:    ld1 { v0.h }[5], [x9]
-; BE-NEXT:    mov x9, sp
-; BE-NEXT:    bfi x9, x10, #1, #3
-; BE-NEXT:    mov x10, sp
-; BE-NEXT:    bfi x10, x8, #1, #3
-; BE-NEXT:    ld1 { v0.h }[6], [x9]
-; BE-NEXT:    ld1 { v0.h }[7], [x10]
+; BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; BE-NEXT:    uzp1 v1.8h, v1.8h, v2.8h
+; BE-NEXT:    movi v2.16b, #2
+; BE-NEXT:    mla v3.8h, v1.8h, v2.8h
+; BE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
 ; BE-NEXT:    rev64 v0.8h, v0.8h
 ; BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; BE-NEXT:    add sp, sp, #16
 ; BE-NEXT:    ret
   %res = call <8 x i16> @llvm.vector.shuffle.v8i16.v8i32(<8 x i16> %v, <8 x i32> %mask)
   ret <8 x i16> %res
@@ -344,152 +286,22 @@ define <8 x i16> @shuffle_v8i16_i32_mask(<8 x i16> %v, <8 x i32> %mask) nounwind
 define <16 x i8> @shuffle_v16i8_i16_mask(<16 x i8> %v, <16 x i16> %mask) nounwind {
 ; LE-LABEL: shuffle_v16i8_i16_mask:
 ; LE:       // %bb.0:
-; LE-NEXT:    sub sp, sp, #16
-; LE-NEXT:    umov w10, v2.h[0]
-; LE-NEXT:    umov w11, v1.h[0]
-; LE-NEXT:    mov x14, sp
-; LE-NEXT:    umov w12, v1.h[1]
-; LE-NEXT:    umov w13, v2.h[1]
-; LE-NEXT:    mov x15, sp
-; LE-NEXT:    umov w8, v2.h[2]
-; LE-NEXT:    umov w9, v1.h[2]
-; LE-NEXT:    mov x16, sp
-; LE-NEXT:    str q0, [sp]
-; LE-NEXT:    bfxil x14, x11, #0, #4
-; LE-NEXT:    bfxil x15, x10, #0, #4
-; LE-NEXT:    mov x10, sp
-; LE-NEXT:    bfxil x16, x12, #0, #4
-; LE-NEXT:    bfxil x10, x13, #0, #4
-; LE-NEXT:    umov w11, v2.h[3]
-; LE-NEXT:    ldr b0, [x14]
-; LE-NEXT:    ldr b3, [x15]
-; LE-NEXT:    umov w12, v1.h[3]
-; LE-NEXT:    mov x13, sp
-; LE-NEXT:    mov x14, sp
-; LE-NEXT:    mov x15, sp
-; LE-NEXT:    ld1 { v0.b }[1], [x16]
-; LE-NEXT:    ld1 { v3.b }[1], [x10]
-; LE-NEXT:    bfxil x13, x9, #0, #4
-; LE-NEXT:    bfxil x14, x8, #0, #4
-; LE-NEXT:    umov w8, v2.h[4]
-; LE-NEXT:    umov w9, v1.h[4]
-; LE-NEXT:    mov x10, sp
-; LE-NEXT:    bfxil x15, x11, #0, #4
-; LE-NEXT:    umov w11, v2.h[5]
-; LE-NEXT:    ld1 { v0.b }[2], [x13]
-; LE-NEXT:    ld1 { v3.b }[2], [x14]
-; LE-NEXT:    bfxil x10, x12, #0, #4
-; LE-NEXT:    umov w12, v1.h[5]
-; LE-NEXT:    mov x13, sp
-; LE-NEXT:    mov x14, sp
-; LE-NEXT:    bfxil x13, x9, #0, #4
-; LE-NEXT:    bfxil x14, x8, #0, #4
-; LE-NEXT:    umov w8, v2.h[6]
-; LE-NEXT:    ld1 { v0.b }[3], [x10]
-; LE-NEXT:    ld1 { v3.b }[3], [x15]
-; LE-NEXT:    umov w9, v1.h[6]
-; LE-NEXT:    mov x10, sp
-; LE-NEXT:    mov x15, sp
-; LE-NEXT:    bfxil x10, x12, #0, #4
-; LE-NEXT:    bfxil x15, x11, #0, #4
-; LE-NEXT:    umov w11, v2.h[7]
-; LE-NEXT:    ld1 { v0.b }[4], [x13]
-; LE-NEXT:    ld1 { v3.b }[4], [x14]
-; LE-NEXT:    umov w12, v1.h[7]
-; LE-NEXT:    mov x13, sp
-; LE-NEXT:    mov x14, sp
-; LE-NEXT:    bfxil x13, x9, #0, #4
-; LE-NEXT:    bfxil x14, x8, #0, #4
-; LE-NEXT:    mov x8, sp
-; LE-NEXT:    ld1 { v0.b }[5], [x10]
-; LE-NEXT:    ld1 { v3.b }[5], [x15]
-; LE-NEXT:    mov x9, sp
-; LE-NEXT:    bfxil x9, x12, #0, #4
-; LE-NEXT:    bfxil x8, x11, #0, #4
-; LE-NEXT:    ld1 { v0.b }[6], [x13]
-; LE-NEXT:    ld1 { v3.b }[6], [x14]
-; LE-NEXT:    ld1 { v0.b }[7], [x9]
-; LE-NEXT:    ld1 { v3.b }[7], [x8]
-; LE-NEXT:    zip1 v0.2d, v0.2d, v3.2d
-; LE-NEXT:    add sp, sp, #16
+; LE-NEXT:    uzp1 v1.16b, v1.16b, v2.16b
+; LE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
 ; LE-NEXT:    ret
 ;
 ; BE-LABEL: shuffle_v16i8_i16_mask:
 ; BE:       // %bb.0:
-; BE-NEXT:    sub sp, sp, #16
 ; BE-NEXT:    rev64 v2.8h, v2.8h
-; BE-NEXT:    rev64 v3.8h, v1.8h
-; BE-NEXT:    mov x14, sp
-; BE-NEXT:    mov x15, sp
-; BE-NEXT:    mov x16, sp
-; BE-NEXT:    str q0, [sp]
-; BE-NEXT:    ext v1.16b, v2.16b, v2.16b, #8
-; BE-NEXT:    ext v2.16b, v3.16b, v3.16b, #8
-; BE-NEXT:    umov w10, v1.h[0]
-; BE-NEXT:    umov w11, v2.h[0]
-; BE-NEXT:    umov w12, v2.h[1]
-; BE-NEXT:    umov w13, v1.h[1]
-; BE-NEXT:    umov w8, v1.h[2]
-; BE-NEXT:    umov w9, v2.h[2]
-; BE-NEXT:    bfxil x14, x11, #0, #4
-; BE-NEXT:    bfxil x15, x10, #0, #4
-; BE-NEXT:    mov x10, sp
-; BE-NEXT:    bfxil x16, x12, #0, #4
-; BE-NEXT:    bfxil x10, x13, #0, #4
-; BE-NEXT:    umov w11, v1.h[3]
-; BE-NEXT:    ldr b0, [x14]
-; BE-NEXT:    ldr b3, [x15]
-; BE-NEXT:    umov w12, v2.h[3]
-; BE-NEXT:    mov x13, sp
-; BE-NEXT:    mov x14, sp
-; BE-NEXT:    mov x15, sp
-; BE-NEXT:    ld1 { v0.b }[1], [x16]
-; BE-NEXT:    ld1 { v3.b }[1], [x10]
-; BE-NEXT:    bfxil x13, x9, #0, #4
-; BE-NEXT:    bfxil x14, x8, #0, #4
-; BE-NEXT:    umov w8, v1.h[4]
-; BE-NEXT:    umov w9, v2.h[4]
-; BE-NEXT:    mov x10, sp
-; BE-NEXT:    bfxil x15, x11, #0, #4
-; BE-NEXT:    umov w11, v1.h[5]
-; BE-NEXT:    ld1 { v0.b }[2], [x13]
-; BE-NEXT:    ld1 { v3.b }[2], [x14]
-; BE-NEXT:    bfxil x10, x12, #0, #4
-; BE-NEXT:    umov w12, v2.h[5]
-; BE-NEXT:    mov x13, sp
-; BE-NEXT:    mov x14, sp
-; BE-NEXT:    bfxil x13, x9, #0, #4
-; BE-NEXT:    bfxil x14, x8, #0, #4
-; BE-NEXT:    umov w8, v1.h[6]
-; BE-NEXT:    ld1 { v0.b }[3], [x10]
-; BE-NEXT:    ld1 { v3.b }[3], [x15]
-; BE-NEXT:    umov w9, v2.h[6]
-; BE-NEXT:    mov x10, sp
-; BE-NEXT:    mov x15, sp
-; BE-NEXT:    bfxil x10, x12, #0, #4
-; BE-NEXT:    bfxil x15, x11, #0, #4
-; BE-NEXT:    umov w11, v1.h[7]
-; BE-NEXT:    ld1 { v0.b }[4], [x13]
-; BE-NEXT:    ld1 { v3.b }[4], [x14]
-; BE-NEXT:    umov w12, v2.h[7]
-; BE-NEXT:    mov x13, sp
-; BE-NEXT:    mov x14, sp
-; BE-NEXT:    bfxil x13, x9, #0, #4
-; BE-NEXT:    bfxil x14, x8, #0, #4
-; BE-NEXT:    mov x8, sp
-; BE-NEXT:    ld1 { v0.b }[5], [x10]
-; BE-NEXT:    ld1 { v3.b }[5], [x15]
-; BE-NEXT:    mov x9, sp
-; BE-NEXT:    bfxil x9, x12, #0, #4
-; BE-NEXT:    bfxil x8, x11, #0, #4
-; BE-NEXT:    ld1 { v0.b }[6], [x13]
-; BE-NEXT:    ld1 { v3.b }[6], [x14]
-; BE-NEXT:    ld1 { v0.b }[7], [x9]
-; BE-NEXT:    ld1 { v3.b }[7], [x8]
-; BE-NEXT:    zip1 v0.2d, v0.2d, v3.2d
+; BE-NEXT:    rev64 v1.8h, v1.8h
+; BE-NEXT:    rev64 v0.16b, v0.16b
+; BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
+; BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
+; BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; BE-NEXT:    uzp1 v1.16b, v1.16b, v2.16b
+; BE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
 ; BE-NEXT:    rev64 v0.16b, v0.16b
 ; BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; BE-NEXT:    add sp, sp, #16
 ; BE-NEXT:    ret
   %res = call <16 x i8> @llvm.vector.shuffle.v16i8.v16i16(<16 x i8> %v, <16 x i16> %mask)
   ret <16 x i8> %res
@@ -626,43 +438,43 @@ define <32 x i8> @shuffle_v32i8(<32 x i8> %v, <32 x i8> %mask) nounwind {
 ; LE-NEXT:    stp q0, q1, [sp, #-1024]!
 ; LE-NEXT:    umov w8, v2.b[0]
 ; LE-NEXT:    umov w9, v2.b[1]
-; LE-NEXT:    stp q0, q1, [sp, #32]
 ; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q0, q1, [sp, #128]
 ; LE-NEXT:    umov w10, v2.b[2]
 ; LE-NEXT:    mov x11, sp
-; LE-NEXT:    stp q0, q1, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #192]
 ; LE-NEXT:    add x12, sp, #64
 ; LE-NEXT:    add x13, sp, #192
-; LE-NEXT:    stp q0, q1, [sp, #128]
-; LE-NEXT:    stp q0, q1, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #256]
+; LE-NEXT:    stp q0, q1, [sp, #320]
 ; LE-NEXT:    and x8, x8, #0x1f
 ; LE-NEXT:    and x9, x9, #0x1f
-; LE-NEXT:    stp q0, q1, [sp, #192]
-; LE-NEXT:    stp q0, q1, [sp, #224]
-; LE-NEXT:    stp q0, q1, [sp, #256]
-; LE-NEXT:    stp q0, q1, [sp, #288]
-; LE-NEXT:    stp q0, q1, [sp, #320]
-; LE-NEXT:    stp q0, q1, [sp, #352]
 ; LE-NEXT:    stp q0, q1, [sp, #384]
-; LE-NEXT:    stp q0, q1, [sp, #416]
 ; LE-NEXT:    stp q0, q1, [sp, #448]
-; LE-NEXT:    stp q0, q1, [sp, #480]
 ; LE-NEXT:    stp q0, q1, [sp, #512]
-; LE-NEXT:    stp q0, q1, [sp, #544]
 ; LE-NEXT:    stp q0, q1, [sp, #576]
-; LE-NEXT:    stp q0, q1, [sp, #608]
 ; LE-NEXT:    stp q0, q1, [sp, #640]
-; LE-NEXT:    stp q0, q1, [sp, #672]
 ; LE-NEXT:    stp q0, q1, [sp, #704]
-; LE-NEXT:    stp q0, q1, [sp, #736]
 ; LE-NEXT:    stp q0, q1, [sp, #768]
-; LE-NEXT:    stp q0, q1, [sp, #800]
 ; LE-NEXT:    stp q0, q1, [sp, #832]
-; LE-NEXT:    stp q0, q1, [sp, #864]
 ; LE-NEXT:    stp q0, q1, [sp, #896]
-; LE-NEXT:    stp q0, q1, [sp, #928]
 ; LE-NEXT:    stp q0, q1, [sp, #960]
 ; LE-NEXT:    stp q0, q1, [sp, #992]
+; LE-NEXT:    stp q0, q1, [sp, #32]
+; LE-NEXT:    stp q0, q1, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #224]
+; LE-NEXT:    stp q0, q1, [sp, #288]
+; LE-NEXT:    stp q0, q1, [sp, #352]
+; LE-NEXT:    stp q0, q1, [sp, #416]
+; LE-NEXT:    stp q0, q1, [sp, #480]
+; LE-NEXT:    stp q0, q1, [sp, #544]
+; LE-NEXT:    stp q0, q1, [sp, #608]
+; LE-NEXT:    stp q0, q1, [sp, #672]
+; LE-NEXT:    stp q0, q1, [sp, #736]
+; LE-NEXT:    stp q0, q1, [sp, #800]
+; LE-NEXT:    stp q0, q1, [sp, #864]
+; LE-NEXT:    stp q0, q1, [sp, #928]
 ; LE-NEXT:    ldr b0, [x11, x8]
 ; LE-NEXT:    add x8, x12, x9
 ; LE-NEXT:    umov w9, v2.b[3]
@@ -823,60 +635,60 @@ define <32 x i8> @shuffle_v32i8(<32 x i8> %v, <32 x i8> %mask) nounwind {
 ; BE-NEXT:    sub sp, sp, #1024
 ; BE-NEXT:    rev64 v3.16b, v3.16b
 ; BE-NEXT:    rev64 v2.16b, v2.16b
-; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q0, q1, [sp, #992]
 ; BE-NEXT:    stp q0, q1, [sp, #32]
 ; BE-NEXT:    add x18, sp, #992
 ; BE-NEXT:    add x0, sp, #608
-; BE-NEXT:    stp q0, q1, [sp, #64]
 ; BE-NEXT:    stp q0, q1, [sp, #96]
+; BE-NEXT:    stp q0, q1, [sp, #160]
 ; BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
 ; BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
-; BE-NEXT:    stp q0, q1, [sp, #128]
-; BE-NEXT:    stp q0, q1, [sp, #160]
-; BE-NEXT:    stp q0, q1, [sp, #192]
 ; BE-NEXT:    stp q0, q1, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #352]
+; BE-NEXT:    stp q0, q1, [sp, #416]
 ; BE-NEXT:    umov w16, v3.b[0]
 ; BE-NEXT:    umov w17, v3.b[8]
 ; BE-NEXT:    umov w13, v2.b[0]
 ; BE-NEXT:    umov w15, v3.b[1]
-; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    stp q0, q1, [sp, #480]
 ; BE-NEXT:    umov w14, v3.b[2]
-; BE-NEXT:    stp q0, q1, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #544]
 ; BE-NEXT:    umov w12, v3.b[3]
 ; BE-NEXT:    umov w11, v2.b[8]
-; BE-NEXT:    stp q0, q1, [sp, #320]
+; BE-NEXT:    stp q0, q1, [sp, #608]
 ; BE-NEXT:    umov w10, v3.b[9]
 ; BE-NEXT:    umov w9, v3.b[11]
-; BE-NEXT:    stp q0, q1, [sp, #352]
+; BE-NEXT:    stp q0, q1, [sp, #672]
 ; BE-NEXT:    and x16, x16, #0x1f
 ; BE-NEXT:    umov w8, v3.b[12]
-; BE-NEXT:    stp q0, q1, [sp, #384]
+; BE-NEXT:    stp q0, q1, [sp, #736]
 ; BE-NEXT:    and x15, x15, #0x1f
 ; BE-NEXT:    and x14, x14, #0x1f
-; BE-NEXT:    stp q0, q1, [sp, #416]
+; BE-NEXT:    stp q0, q1, [sp, #800]
 ; BE-NEXT:    and x12, x12, #0x1f
 ; BE-NEXT:    and x11, x11, #0x1f
-; BE-NEXT:    stp q0, q1, [sp, #448]
+; BE-NEXT:    stp q0, q1, [sp, #864]
 ; BE-NEXT:    and x10, x10, #0x1f
 ; BE-NEXT:    and x9, x9, #0x1f
-; BE-NEXT:    stp q0, q1, [sp, #480]
-; BE-NEXT:    and x8, x8, #0x1f
-; BE-NEXT:    stp q0, q1, [sp, #512]
-; BE-NEXT:    stp q0, q1, [sp, #544]
-; BE-NEXT:    stp q0, q1, [sp, #576]
-; BE-NEXT:    stp q0, q1, [sp, #608]
-; BE-NEXT:    stp q0, q1, [sp, #640]
-; BE-NEXT:    stp q0, q1, [sp, #672]
-; BE-NEXT:    stp q0, q1, [sp, #704]
-; BE-NEXT:    stp q0, q1, [sp, #736]
-; BE-NEXT:    stp q0, q1, [sp, #768]
-; BE-NEXT:    stp q0, q1, [sp, #800]
-; BE-NEXT:    stp q0, q1, [sp, #832]
-; BE-NEXT:    stp q0, q1, [sp, #864]
-; BE-NEXT:    stp q0, q1, [sp, #896]
 ; BE-NEXT:    stp q0, q1, [sp, #928]
+; BE-NEXT:    and x8, x8, #0x1f
+; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q0, q1, [sp, #64]
+; BE-NEXT:    stp q0, q1, [sp, #128]
+; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    stp q0, q1, [sp, #320]
+; BE-NEXT:    stp q0, q1, [sp, #384]
+; BE-NEXT:    stp q0, q1, [sp, #448]
+; BE-NEXT:    stp q0, q1, [sp, #512]
+; BE-NEXT:    stp q0, q1, [sp, #576]
+; BE-NEXT:    stp q0, q1, [sp, #640]
+; BE-NEXT:    stp q0, q1, [sp, #704]
+; BE-NEXT:    stp q0, q1, [sp, #768]
+; BE-NEXT:    stp q0, q1, [sp, #832]
+; BE-NEXT:    stp q0, q1, [sp, #896]
 ; BE-NEXT:    stp q0, q1, [sp, #960]
-; BE-NEXT:    stp q0, q1, [sp, #992]
 ; BE-NEXT:    ldr b0, [x18, x16]
 ; BE-NEXT:    and x16, x17, #0x1f
 ; BE-NEXT:    add x17, sp, #480
@@ -1036,45 +848,45 @@ define <16 x i16> @shuffle_v16i16(<16 x i16> %v, <16 x i16> %mask) nounwind {
 ; LE-NEXT:    add x4, sp, #64
 ; LE-NEXT:    umov w3, v2.h[2]
 ; LE-NEXT:    umov w2, v2.h[3]
-; LE-NEXT:    stp q0, q1, [sp, #32]
+; LE-NEXT:    stp q0, q1, [sp, #64]
 ; LE-NEXT:    umov w0, v2.h[5]
 ; LE-NEXT:    umov w5, v2.h[4]
-; LE-NEXT:    stp q0, q1, [sp, #64]
-; LE-NEXT:    stp q0, q1, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q0, q1, [sp, #192]
 ; LE-NEXT:    umov w17, v3.h[1]
 ; LE-NEXT:    umov w12, v3.h[5]
 ; LE-NEXT:    and x13, x13, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q0, q1, [sp, #256]
 ; LE-NEXT:    umov w14, v3.h[4]
-; LE-NEXT:    stp q0, q1, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #320]
 ; LE-NEXT:    add x4, x4, x13, lsl #1
 ; LE-NEXT:    and x13, x1, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #192]
+; LE-NEXT:    stp q0, q1, [sp, #384]
 ; LE-NEXT:    mov x1, sp
 ; LE-NEXT:    umov w15, v3.h[0]
-; LE-NEXT:    stp q0, q1, [sp, #224]
+; LE-NEXT:    stp q0, q1, [sp, #448]
 ; LE-NEXT:    and x0, x0, #0xf
 ; LE-NEXT:    umov w10, v3.h[6]
-; LE-NEXT:    stp q0, q1, [sp, #256]
+; LE-NEXT:    stp q0, q1, [sp, #480]
 ; LE-NEXT:    umov w11, v3.h[2]
 ; LE-NEXT:    umov w18, v2.h[6]
-; LE-NEXT:    stp q0, q1, [sp, #288]
+; LE-NEXT:    stp q0, q1, [sp, #32]
 ; LE-NEXT:    and x17, x17, #0xf
 ; LE-NEXT:    and x14, x14, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #320]
+; LE-NEXT:    stp q0, q1, [sp, #96]
 ; LE-NEXT:    and x15, x15, #0xf
 ; LE-NEXT:    and x12, x12, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #352]
+; LE-NEXT:    stp q0, q1, [sp, #160]
 ; LE-NEXT:    umov w8, v3.h[7]
 ; LE-NEXT:    umov w9, v3.h[3]
-; LE-NEXT:    stp q0, q1, [sp, #384]
+; LE-NEXT:    stp q0, q1, [sp, #224]
 ; LE-NEXT:    umov w16, v2.h[7]
 ; LE-NEXT:    and x18, x18, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #416]
+; LE-NEXT:    stp q0, q1, [sp, #288]
 ; LE-NEXT:    and x11, x11, #0xf
 ; LE-NEXT:    and x10, x10, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #448]
-; LE-NEXT:    stp q0, q1, [sp, #480]
+; LE-NEXT:    stp q0, q1, [sp, #352]
+; LE-NEXT:    stp q0, q1, [sp, #416]
 ; LE-NEXT:    and x9, x9, #0xf
 ; LE-NEXT:    and x8, x8, #0xf
 ; LE-NEXT:    ldr h0, [x1, x13, lsl #1]
@@ -1135,44 +947,44 @@ define <16 x i16> @shuffle_v16i16(<16 x i16> %v, <16 x i16> %mask) nounwind {
 ; BE-NEXT:    rev64 v3.8h, v3.8h
 ; BE-NEXT:    rev64 v2.8h, v2.8h
 ; BE-NEXT:    add x0, sp, #32
-; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q0, q1, [sp, #480]
 ; BE-NEXT:    add x1, sp, #96
 ; BE-NEXT:    stp q0, q1, [sp, #32]
-; BE-NEXT:    stp q0, q1, [sp, #64]
+; BE-NEXT:    stp q0, q1, [sp, #96]
 ; BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
 ; BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
-; BE-NEXT:    stp q0, q1, [sp, #96]
-; BE-NEXT:    stp q0, q1, [sp, #128]
 ; BE-NEXT:    stp q0, q1, [sp, #160]
-; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q0, q1, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #352]
 ; BE-NEXT:    umov w13, v3.h[1]
 ; BE-NEXT:    umov w15, v3.h[0]
 ; BE-NEXT:    umov w14, v2.h[0]
 ; BE-NEXT:    umov w16, v2.h[1]
 ; BE-NEXT:    umov w17, v3.h[2]
-; BE-NEXT:    stp q0, q1, [sp, #224]
-; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    stp q0, q1, [sp, #416]
+; BE-NEXT:    stp q0, q1, [sp]
 ; BE-NEXT:    umov w12, v2.h[2]
 ; BE-NEXT:    umov w11, v2.h[3]
-; BE-NEXT:    stp q0, q1, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #64]
 ; BE-NEXT:    umov w10, v2.h[4]
 ; BE-NEXT:    umov w9, v2.h[5]
 ; BE-NEXT:    and x18, x13, #0xf
-; BE-NEXT:    stp q0, q1, [sp, #320]
+; BE-NEXT:    stp q0, q1, [sp, #128]
 ; BE-NEXT:    and x15, x15, #0xf
-; BE-NEXT:    stp q0, q1, [sp, #352]
+; BE-NEXT:    stp q0, q1, [sp, #192]
 ; BE-NEXT:    add x18, x0, x18, lsl #1
 ; BE-NEXT:    add x0, sp, #480
-; BE-NEXT:    stp q0, q1, [sp, #384]
+; BE-NEXT:    stp q0, q1, [sp, #256]
 ; BE-NEXT:    and x16, x16, #0xf
 ; BE-NEXT:    and x14, x14, #0xf
-; BE-NEXT:    stp q0, q1, [sp, #416]
+; BE-NEXT:    stp q0, q1, [sp, #320]
 ; BE-NEXT:    umov w13, v3.h[3]
 ; BE-NEXT:    and x12, x12, #0xf
-; BE-NEXT:    stp q0, q1, [sp, #448]
+; BE-NEXT:    stp q0, q1, [sp, #384]
 ; BE-NEXT:    and x11, x11, #0xf
 ; BE-NEXT:    and x10, x10, #0xf
-; BE-NEXT:    stp q0, q1, [sp, #480]
+; BE-NEXT:    stp q0, q1, [sp, #448]
 ; BE-NEXT:    umov w8, v2.h[6]
 ; BE-NEXT:    and x9, x9, #0xf
 ; BE-NEXT:    ldr h0, [x0, x15, lsl #1]
@@ -1254,24 +1066,24 @@ define <8 x float> @shuffle_v8f32(<8 x float> %v, <8 x i32> %mask) nounwind {
 ; LE-NEXT:    stp q0, q1, [sp]
 ; LE-NEXT:    mov w9, v3.s[2]
 ; LE-NEXT:    mov w13, v2.s[2]
-; LE-NEXT:    stp q0, q1, [sp, #32]
+; LE-NEXT:    stp q0, q1, [sp, #64]
 ; LE-NEXT:    mov w12, v2.s[3]
 ; LE-NEXT:    add x16, sp, #128
 ; LE-NEXT:    and x8, x8, #0x7
-; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q0, q1, [sp, #128]
 ; LE-NEXT:    and x10, x10, #0x7
-; LE-NEXT:    stp q0, q1, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #192]
 ; LE-NEXT:    add x8, x14, x8, lsl #2
 ; LE-NEXT:    and x14, x15, #0x7
-; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q0, q1, [sp, #224]
 ; LE-NEXT:    mov x15, sp
 ; LE-NEXT:    and x11, x11, #0x7
-; LE-NEXT:    stp q0, q1, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #32]
 ; LE-NEXT:    and x13, x13, #0x7
 ; LE-NEXT:    and x9, x9, #0x7
-; LE-NEXT:    stp q0, q1, [sp, #192]
+; LE-NEXT:    stp q0, q1, [sp, #96]
 ; LE-NEXT:    ldr x29, [sp, #256] // 8-byte Reload
-; LE-NEXT:    stp q0, q1, [sp, #224]
+; LE-NEXT:    stp q0, q1, [sp, #160]
 ; LE-NEXT:    ldr s0, [x15, x14, lsl #2]
 ; LE-NEXT:    add x14, sp, #32
 ; LE-NEXT:    add x15, sp, #224
@@ -1304,22 +1116,22 @@ define <8 x float> @shuffle_v8f32(<8 x float> %v, <8 x i32> %mask) nounwind {
 ; BE-NEXT:    add x8, sp, #32
 ; BE-NEXT:    str x29, [sp, #256] // 8-byte Spill
 ; BE-NEXT:    add x10, sp, #224
-; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q0, q1, [sp, #224]
 ; BE-NEXT:    ldr x29, [sp, #256] // 8-byte Reload
 ; BE-NEXT:    stp q0, q1, [sp, #32]
 ; BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
 ; BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
-; BE-NEXT:    stp q0, q1, [sp, #64]
 ; BE-NEXT:    stp q0, q1, [sp, #96]
-; BE-NEXT:    stp q0, q1, [sp, #128]
 ; BE-NEXT:    stp q0, q1, [sp, #160]
+; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q0, q1, [sp, #64]
 ; BE-NEXT:    mov w9, v3.s[1]
 ; BE-NEXT:    mov w13, v2.s[1]
 ; BE-NEXT:    fmov w16, s3
 ; BE-NEXT:    mov w12, v2.s[2]
-; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q0, q1, [sp, #128]
 ; BE-NEXT:    mov w15, v3.s[2]
-; BE-NEXT:    stp q0, q1, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #192]
 ; BE-NEXT:    mov w11, v2.s[3]
 ; BE-NEXT:    mov w14, v3.s[3]
 ; BE-NEXT:    and x16, x16, #0x7
@@ -1368,43 +1180,34 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; LE-NEXT:    sub sp, sp, #1, lsl #12 // =4096
 ; LE-NEXT:    umov w16, v4.b[0]
 ; LE-NEXT:    umov w17, v4.b[8]
-; LE-NEXT:    stp q0, q1, [sp]
+; LE-NEXT:    stp q2, q3, [sp, #32]
 ; LE-NEXT:    umov w13, v5.b[0]
 ; LE-NEXT:    umov w15, v4.b[1]
-; LE-NEXT:    stp q2, q3, [sp, #32]
-; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q0, q1, [sp]
+; LE-NEXT:    stp q2, q3, [sp, #288]
 ; LE-NEXT:    umov w14, v4.b[2]
 ; LE-NEXT:    mov x18, sp
 ; LE-NEXT:    stp q0, q1, [sp, #256]
 ; LE-NEXT:    umov w12, v5.b[8]
 ; LE-NEXT:    umov w11, v6.b[0]
-; LE-NEXT:    stp q2, q3, [sp, #96]
+; LE-NEXT:    stp q2, q3, [sp, #544]
 ; LE-NEXT:    and x16, x16, #0x3f
 ; LE-NEXT:    umov w10, v7.b[0]
-; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q0, q1, [sp, #512]
 ; LE-NEXT:    and x15, x15, #0x3f
 ; LE-NEXT:    umov w9, v7.b[8]
-; LE-NEXT:    stp q2, q3, [sp, #160]
+; LE-NEXT:    stp q2, q3, [sp, #800]
 ; LE-NEXT:    and x14, x14, #0x3f
 ; LE-NEXT:    umov w8, v6.b[12]
-; LE-NEXT:    stp q0, q1, [sp, #192]
+; LE-NEXT:    stp q0, q1, [sp, #768]
 ; LE-NEXT:    and x12, x12, #0x3f
 ; LE-NEXT:    and x11, x11, #0x3f
-; LE-NEXT:    stp q2, q3, [sp, #288]
-; LE-NEXT:    and x10, x10, #0x3f
-; LE-NEXT:    stp q0, q1, [sp, #320]
-; LE-NEXT:    and x9, x9, #0x3f
 ; LE-NEXT:    str q3, [sp, #1072]
-; LE-NEXT:    and x8, x8, #0x3f
-; LE-NEXT:    stp q2, q3, [sp, #352]
-; LE-NEXT:    stp q0, q1, [sp, #512]
-; LE-NEXT:    stp q2, q3, [sp, #544]
-; LE-NEXT:    stp q0, q1, [sp, #576]
-; LE-NEXT:    stp q2, q3, [sp, #608]
-; LE-NEXT:    stp q0, q1, [sp, #768]
-; LE-NEXT:    stp q2, q3, [sp, #800]
+; LE-NEXT:    and x10, x10, #0x3f
 ; LE-NEXT:    str q2, [sp, #1056]
+; LE-NEXT:    and x9, x9, #0x3f
 ; LE-NEXT:    str q1, [sp, #1040]
+; LE-NEXT:    and x8, x8, #0x3f
 ; LE-NEXT:    str q0, [sp, #1024]
 ; LE-NEXT:    str q3, [sp, #1328]
 ; LE-NEXT:    str q2, [sp, #1312]
@@ -1455,18 +1258,13 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; LE-NEXT:    str q1, [sp, #3920]
 ; LE-NEXT:    str q0, [sp, #3904]
 ; LE-NEXT:    stp q2, q3, [sp, #224]
-; LE-NEXT:    stp q0, q1, [sp, #384]
-; LE-NEXT:    stp q2, q3, [sp, #416]
-; LE-NEXT:    stp q0, q1, [sp, #448]
+; LE-NEXT:    stp q0, q1, [sp, #192]
 ; LE-NEXT:    stp q2, q3, [sp, #480]
-; LE-NEXT:    stp q0, q1, [sp, #640]
-; LE-NEXT:    stp q2, q3, [sp, #672]
-; LE-NEXT:    stp q0, q1, [sp, #704]
+; LE-NEXT:    stp q0, q1, [sp, #448]
 ; LE-NEXT:    stp q2, q3, [sp, #736]
-; LE-NEXT:    stp q0, q1, [sp, #896]
-; LE-NEXT:    stp q2, q3, [sp, #928]
-; LE-NEXT:    stp q0, q1, [sp, #960]
+; LE-NEXT:    stp q0, q1, [sp, #704]
 ; LE-NEXT:    stp q2, q3, [sp, #992]
+; LE-NEXT:    stp q0, q1, [sp, #960]
 ; LE-NEXT:    str q3, [sp, #1264]
 ; LE-NEXT:    str q2, [sp, #1248]
 ; LE-NEXT:    str q1, [sp, #1232]
@@ -1515,6 +1313,14 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; LE-NEXT:    str q2, [sp, #4000]
 ; LE-NEXT:    str q1, [sp, #3984]
 ; LE-NEXT:    str q0, [sp, #3968]
+; LE-NEXT:    stp q2, q3, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q2, q3, [sp, #416]
+; LE-NEXT:    stp q0, q1, [sp, #384]
+; LE-NEXT:    stp q2, q3, [sp, #672]
+; LE-NEXT:    stp q0, q1, [sp, #640]
+; LE-NEXT:    stp q2, q3, [sp, #928]
+; LE-NEXT:    stp q0, q1, [sp, #896]
 ; LE-NEXT:    str q3, [sp, #1200]
 ; LE-NEXT:    str q2, [sp, #1184]
 ; LE-NEXT:    str q1, [sp, #1168]
@@ -1563,8 +1369,14 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; LE-NEXT:    str q2, [sp, #4064]
 ; LE-NEXT:    str q1, [sp, #4048]
 ; LE-NEXT:    str q0, [sp, #4032]
-; LE-NEXT:    stp q0, q1, [sp, #832]
+; LE-NEXT:    stp q2, q3, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q2, q3, [sp, #352]
+; LE-NEXT:    stp q0, q1, [sp, #320]
+; LE-NEXT:    stp q2, q3, [sp, #608]
+; LE-NEXT:    stp q0, q1, [sp, #576]
 ; LE-NEXT:    stp q2, q3, [sp, #864]
+; LE-NEXT:    stp q0, q1, [sp, #832]
 ; LE-NEXT:    str q3, [sp, #1136]
 ; LE-NEXT:    str q2, [sp, #1120]
 ; LE-NEXT:    str q1, [sp, #1104]
@@ -1926,58 +1738,38 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; BE-NEXT:    str q0, [sp, #4032]
 ; BE-NEXT:    ext v16.16b, v7.16b, v7.16b, #8
 ; BE-NEXT:    ext v7.16b, v6.16b, v6.16b, #8
-; BE-NEXT:    stp q0, q1, [sp]
-; BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
-; BE-NEXT:    stp q2, q3, [sp, #32]
-; BE-NEXT:    stp q0, q1, [sp, #64]
-; BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
 ; BE-NEXT:    stp q2, q3, [sp, #96]
+; BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
+; BE-NEXT:    stp q0, q1, [sp, #64]
+; BE-NEXT:    stp q2, q3, [sp, #352]
+; BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
+; BE-NEXT:    stp q0, q1, [sp, #320]
 ; BE-NEXT:    umov w16, v16.b[0]
 ; BE-NEXT:    umov w17, v16.b[8]
 ; BE-NEXT:    umov w13, v7.b[0]
 ; BE-NEXT:    umov w15, v16.b[1]
-; BE-NEXT:    stp q0, q1, [sp, #128]
+; BE-NEXT:    stp q2, q3, [sp, #608]
 ; BE-NEXT:    umov w14, v16.b[2]
-; BE-NEXT:    stp q2, q3, [sp, #160]
+; BE-NEXT:    stp q0, q1, [sp, #576]
 ; BE-NEXT:    umov w12, v7.b[8]
 ; BE-NEXT:    umov w11, v5.b[0]
-; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q2, q3, [sp, #864]
 ; BE-NEXT:    umov w10, v4.b[0]
 ; BE-NEXT:    umov w9, v4.b[8]
-; BE-NEXT:    stp q2, q3, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #832]
 ; BE-NEXT:    and x16, x16, #0x3f
 ; BE-NEXT:    umov w8, v4.b[11]
-; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    str q3, [sp, #1136]
 ; BE-NEXT:    and x15, x15, #0x3f
 ; BE-NEXT:    and x14, x14, #0x3f
-; BE-NEXT:    stp q2, q3, [sp, #288]
+; BE-NEXT:    str q2, [sp, #1120]
 ; BE-NEXT:    and x12, x12, #0x3f
 ; BE-NEXT:    and x11, x11, #0x3f
-; BE-NEXT:    stp q0, q1, [sp, #320]
+; BE-NEXT:    str q1, [sp, #1104]
 ; BE-NEXT:    and x10, x10, #0x3f
 ; BE-NEXT:    and x9, x9, #0x3f
-; BE-NEXT:    stp q2, q3, [sp, #352]
-; BE-NEXT:    and x8, x8, #0x3f
-; BE-NEXT:    stp q0, q1, [sp, #384]
-; BE-NEXT:    stp q2, q3, [sp, #416]
-; BE-NEXT:    stp q0, q1, [sp, #448]
-; BE-NEXT:    stp q2, q3, [sp, #480]
-; BE-NEXT:    stp q0, q1, [sp, #512]
-; BE-NEXT:    stp q2, q3, [sp, #544]
-; BE-NEXT:    stp q0, q1, [sp, #576]
-; BE-NEXT:    stp q2, q3, [sp, #608]
-; BE-NEXT:    stp q0, q1, [sp, #640]
-; BE-NEXT:    stp q2, q3, [sp, #672]
-; BE-NEXT:    stp q0, q1, [sp, #704]
-; BE-NEXT:    stp q2, q3, [sp, #736]
-; BE-NEXT:    stp q0, q1, [sp, #768]
-; BE-NEXT:    stp q2, q3, [sp, #800]
-; BE-NEXT:    stp q0, q1, [sp, #832]
-; BE-NEXT:    stp q2, q3, [sp, #864]
-; BE-NEXT:    str q3, [sp, #1136]
-; BE-NEXT:    str q2, [sp, #1120]
-; BE-NEXT:    str q1, [sp, #1104]
 ; BE-NEXT:    str q0, [sp, #1088]
+; BE-NEXT:    and x8, x8, #0x3f
 ; BE-NEXT:    str q3, [sp, #1392]
 ; BE-NEXT:    str q2, [sp, #1376]
 ; BE-NEXT:    str q1, [sp, #1360]
@@ -2022,8 +1814,14 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; BE-NEXT:    str q2, [sp, #4000]
 ; BE-NEXT:    str q1, [sp, #3984]
 ; BE-NEXT:    str q0, [sp, #3968]
-; BE-NEXT:    stp q0, q1, [sp, #896]
+; BE-NEXT:    stp q2, q3, [sp, #160]
+; BE-NEXT:    stp q0, q1, [sp, #128]
+; BE-NEXT:    stp q2, q3, [sp, #416]
+; BE-NEXT:    stp q0, q1, [sp, #384]
+; BE-NEXT:    stp q2, q3, [sp, #672]
+; BE-NEXT:    stp q0, q1, [sp, #640]
 ; BE-NEXT:    stp q2, q3, [sp, #928]
+; BE-NEXT:    stp q0, q1, [sp, #896]
 ; BE-NEXT:    str q3, [sp, #1200]
 ; BE-NEXT:    str q2, [sp, #1184]
 ; BE-NEXT:    str q1, [sp, #1168]
@@ -2072,8 +1870,14 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; BE-NEXT:    str q2, [sp, #3936]
 ; BE-NEXT:    str q1, [sp, #3920]
 ; BE-NEXT:    str q0, [sp, #3904]
-; BE-NEXT:    stp q0, q1, [sp, #960]
+; BE-NEXT:    stp q2, q3, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q2, q3, [sp, #480]
+; BE-NEXT:    stp q0, q1, [sp, #448]
+; BE-NEXT:    stp q2, q3, [sp, #736]
+; BE-NEXT:    stp q0, q1, [sp, #704]
 ; BE-NEXT:    stp q2, q3, [sp, #992]
+; BE-NEXT:    stp q0, q1, [sp, #960]
 ; BE-NEXT:    str q3, [sp, #1264]
 ; BE-NEXT:    str q2, [sp, #1248]
 ; BE-NEXT:    str q1, [sp, #1232]
@@ -2118,6 +1922,14 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; BE-NEXT:    str q2, [sp, #3808]
 ; BE-NEXT:    str q1, [sp, #3792]
 ; BE-NEXT:    str q0, [sp, #3776]
+; BE-NEXT:    stp q2, q3, [sp, #32]
+; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q2, q3, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    stp q2, q3, [sp, #544]
+; BE-NEXT:    stp q0, q1, [sp, #512]
+; BE-NEXT:    stp q2, q3, [sp, #800]
+; BE-NEXT:    stp q0, q1, [sp, #768]
 ; BE-NEXT:    str q3, [sp, #1072]
 ; BE-NEXT:    str q2, [sp, #1056]
 ; BE-NEXT:    str q1, [sp, #1040]
@@ -2484,42 +2296,31 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; LE-NEXT:    sub sp, sp, #2048
 ; LE-NEXT:    umov w12, v4.h[0]
 ; LE-NEXT:    umov w14, v4.h[4]
-; LE-NEXT:    stp q0, q1, [sp]
+; LE-NEXT:    stp q2, q3, [sp, #32]
 ; LE-NEXT:    umov w15, v5.h[0]
 ; LE-NEXT:    umov w16, v4.h[1]
-; LE-NEXT:    stp q2, q3, [sp, #32]
-; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q0, q1, [sp]
+; LE-NEXT:    stp q2, q3, [sp, #288]
 ; LE-NEXT:    umov w13, v4.h[2]
 ; LE-NEXT:    mov x17, sp
-; LE-NEXT:    stp q2, q3, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #256]
 ; LE-NEXT:    umov w11, v5.h[4]
 ; LE-NEXT:    umov w10, v6.h[0]
-; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q2, q3, [sp, #544]
 ; LE-NEXT:    and x12, x12, #0x1f
 ; LE-NEXT:    umov w18, v6.h[4]
-; LE-NEXT:    stp q2, q3, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #512]
 ; LE-NEXT:    umov w9, v7.h[0]
 ; LE-NEXT:    umov w8, v7.h[4]
-; LE-NEXT:    stp q0, q1, [sp, #192]
+; LE-NEXT:    stp q2, q3, [sp, #800]
 ; LE-NEXT:    and x13, x13, #0x1f
-; LE-NEXT:    stp q0, q1, [sp, #256]
+; LE-NEXT:    stp q0, q1, [sp, #768]
 ; LE-NEXT:    and x11, x11, #0x1f
 ; LE-NEXT:    and x10, x10, #0x1f
-; LE-NEXT:    stp q2, q3, [sp, #288]
-; LE-NEXT:    stp q0, q1, [sp, #320]
+; LE-NEXT:    str q3, [sp, #1072]
+; LE-NEXT:    str q2, [sp, #1056]
 ; LE-NEXT:    and x9, x9, #0x1f
 ; LE-NEXT:    and x8, x8, #0x1f
-; LE-NEXT:    stp q0, q1, [sp, #768]
-; LE-NEXT:    stp q2, q3, [sp, #800]
-; LE-NEXT:    str q3, [sp, #1072]
-; LE-NEXT:    stp q2, q3, [sp, #352]
-; LE-NEXT:    stp q0, q1, [sp, #384]
-; LE-NEXT:    stp q2, q3, [sp, #416]
-; LE-NEXT:    stp q0, q1, [sp, #448]
-; LE-NEXT:    stp q2, q3, [sp, #480]
-; LE-NEXT:    stp q0, q1, [sp, #512]
-; LE-NEXT:    stp q2, q3, [sp, #544]
-; LE-NEXT:    str q2, [sp, #1056]
 ; LE-NEXT:    str q1, [sp, #1040]
 ; LE-NEXT:    str q0, [sp, #1024]
 ; LE-NEXT:    str q3, [sp, #1328]
@@ -2539,14 +2340,13 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; LE-NEXT:    str q1, [sp, #1872]
 ; LE-NEXT:    str q0, [sp, #1856]
 ; LE-NEXT:    stp q2, q3, [sp, #224]
-; LE-NEXT:    stp q0, q1, [sp, #640]
-; LE-NEXT:    stp q2, q3, [sp, #672]
-; LE-NEXT:    stp q0, q1, [sp, #704]
+; LE-NEXT:    stp q0, q1, [sp, #192]
+; LE-NEXT:    stp q2, q3, [sp, #480]
+; LE-NEXT:    stp q0, q1, [sp, #448]
 ; LE-NEXT:    stp q2, q3, [sp, #736]
-; LE-NEXT:    stp q0, q1, [sp, #896]
-; LE-NEXT:    stp q2, q3, [sp, #928]
-; LE-NEXT:    stp q0, q1, [sp, #960]
+; LE-NEXT:    stp q0, q1, [sp, #704]
 ; LE-NEXT:    stp q2, q3, [sp, #992]
+; LE-NEXT:    stp q0, q1, [sp, #960]
 ; LE-NEXT:    str q3, [sp, #1264]
 ; LE-NEXT:    str q2, [sp, #1248]
 ; LE-NEXT:    str q1, [sp, #1232]
@@ -2563,6 +2363,14 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; LE-NEXT:    str q2, [sp, #1952]
 ; LE-NEXT:    str q1, [sp, #1936]
 ; LE-NEXT:    str q0, [sp, #1920]
+; LE-NEXT:    stp q2, q3, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q2, q3, [sp, #416]
+; LE-NEXT:    stp q0, q1, [sp, #384]
+; LE-NEXT:    stp q2, q3, [sp, #672]
+; LE-NEXT:    stp q0, q1, [sp, #640]
+; LE-NEXT:    stp q2, q3, [sp, #928]
+; LE-NEXT:    stp q0, q1, [sp, #896]
 ; LE-NEXT:    str q3, [sp, #1200]
 ; LE-NEXT:    str q2, [sp, #1184]
 ; LE-NEXT:    str q1, [sp, #1168]
@@ -2579,10 +2387,14 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; LE-NEXT:    str q2, [sp, #2016]
 ; LE-NEXT:    str q1, [sp, #2000]
 ; LE-NEXT:    str q0, [sp, #1984]
-; LE-NEXT:    stp q0, q1, [sp, #576]
+; LE-NEXT:    stp q2, q3, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q2, q3, [sp, #352]
+; LE-NEXT:    stp q0, q1, [sp, #320]
 ; LE-NEXT:    stp q2, q3, [sp, #608]
-; LE-NEXT:    stp q0, q1, [sp, #832]
+; LE-NEXT:    stp q0, q1, [sp, #576]
 ; LE-NEXT:    stp q2, q3, [sp, #864]
+; LE-NEXT:    stp q0, q1, [sp, #832]
 ; LE-NEXT:    str q3, [sp, #1136]
 ; LE-NEXT:    str q2, [sp, #1120]
 ; LE-NEXT:    str q1, [sp, #1104]
@@ -2752,67 +2564,35 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; BE-NEXT:    rev64 v4.8h, v4.8h
 ; BE-NEXT:    str q0, [sp, #1984]
 ; BE-NEXT:    ext v7.16b, v7.16b, v7.16b, #8
-; BE-NEXT:    stp q0, q1, [sp]
-; BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
-; BE-NEXT:    stp q2, q3, [sp, #32]
-; BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
-; BE-NEXT:    stp q0, q1, [sp, #64]
-; BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
 ; BE-NEXT:    stp q2, q3, [sp, #96]
+; BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
+; BE-NEXT:    stp q0, q1, [sp, #64]
+; BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
+; BE-NEXT:    stp q2, q3, [sp, #352]
+; BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
+; BE-NEXT:    stp q0, q1, [sp, #320]
 ; BE-NEXT:    umov w10, v7.h[0]
 ; BE-NEXT:    umov w11, v7.h[1]
 ; BE-NEXT:    umov w13, v7.h[4]
 ; BE-NEXT:    umov w12, v7.h[5]
-; BE-NEXT:    stp q0, q1, [sp, #128]
+; BE-NEXT:    stp q2, q3, [sp, #608]
 ; BE-NEXT:    umov w15, v7.h[6]
-; BE-NEXT:    stp q2, q3, [sp, #160]
+; BE-NEXT:    stp q0, q1, [sp, #576]
 ; BE-NEXT:    umov w16, v7.h[2]
 ; BE-NEXT:    umov w9, v6.h[0]
-; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q2, q3, [sp, #864]
 ; BE-NEXT:    umov w17, v5.h[0]
 ; BE-NEXT:    umov w8, v4.h[6]
-; BE-NEXT:    stp q2, q3, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #832]
 ; BE-NEXT:    and x10, x10, #0x1f
 ; BE-NEXT:    and x11, x11, #0x1f
-; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    str q3, [sp, #1136]
 ; BE-NEXT:    and x13, x13, #0x1f
 ; BE-NEXT:    and x12, x12, #0x1f
-; BE-NEXT:    stp q2, q3, [sp, #288]
-; BE-NEXT:    and x9, x9, #0x1f
-; BE-NEXT:    stp q0, q1, [sp, #320]
-; BE-NEXT:    and x8, x8, #0x1f
-; BE-NEXT:    stp q2, q3, [sp, #352]
-; BE-NEXT:    stp q0, q1, [sp, #384]
-; BE-NEXT:    stp q2, q3, [sp, #416]
-; BE-NEXT:    stp q0, q1, [sp, #448]
-; BE-NEXT:    stp q2, q3, [sp, #480]
-; BE-NEXT:    stp q0, q1, [sp, #512]
-; BE-NEXT:    stp q2, q3, [sp, #544]
-; BE-NEXT:    stp q0, q1, [sp, #576]
-; BE-NEXT:    stp q2, q3, [sp, #608]
-; BE-NEXT:    stp q0, q1, [sp, #640]
-; BE-NEXT:    stp q2, q3, [sp, #672]
-; BE-NEXT:    stp q0, q1, [sp, #704]
-; BE-NEXT:    stp q2, q3, [sp, #736]
-; BE-NEXT:    str q3, [sp, #1264]
-; BE-NEXT:    str q2, [sp, #1248]
-; BE-NEXT:    str q1, [sp, #1232]
-; BE-NEXT:    str q0, [sp, #1216]
-; BE-NEXT:    str q3, [sp, #1520]
-; BE-NEXT:    str q2, [sp, #1504]
-; BE-NEXT:    str q1, [sp, #1488]
-; BE-NEXT:    str q0, [sp, #1472]
-; BE-NEXT:    str q3, [sp, #1776]
-; BE-NEXT:    str q2, [sp, #1760]
-; BE-NEXT:    str q1, [sp, #1744]
-; BE-NEXT:    str q0, [sp, #1728]
-; BE-NEXT:    stp q0, q1, [sp, #768]
-; BE-NEXT:    stp q2, q3, [sp, #800]
-; BE-NEXT:    stp q0, q1, [sp, #832]
-; BE-NEXT:    stp q2, q3, [sp, #864]
-; BE-NEXT:    str q3, [sp, #1136]
 ; BE-NEXT:    str q2, [sp, #1120]
+; BE-NEXT:    and x9, x9, #0x1f
 ; BE-NEXT:    str q1, [sp, #1104]
+; BE-NEXT:    and x8, x8, #0x1f
 ; BE-NEXT:    str q0, [sp, #1088]
 ; BE-NEXT:    str q3, [sp, #1392]
 ; BE-NEXT:    str q2, [sp, #1376]
@@ -2826,8 +2606,14 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; BE-NEXT:    str q2, [sp, #1952]
 ; BE-NEXT:    str q1, [sp, #1936]
 ; BE-NEXT:    str q0, [sp, #1920]
-; BE-NEXT:    stp q0, q1, [sp, #896]
+; BE-NEXT:    stp q2, q3, [sp, #160]
+; BE-NEXT:    stp q0, q1, [sp, #128]
+; BE-NEXT:    stp q2, q3, [sp, #416]
+; BE-NEXT:    stp q0, q1, [sp, #384]
+; BE-NEXT:    stp q2, q3, [sp, #672]
+; BE-NEXT:    stp q0, q1, [sp, #640]
 ; BE-NEXT:    stp q2, q3, [sp, #928]
+; BE-NEXT:    stp q0, q1, [sp, #896]
 ; BE-NEXT:    str q3, [sp, #1200]
 ; BE-NEXT:    str q2, [sp, #1184]
 ; BE-NEXT:    str q1, [sp, #1168]
@@ -2844,8 +2630,34 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; BE-NEXT:    str q2, [sp, #1888]
 ; BE-NEXT:    str q1, [sp, #1872]
 ; BE-NEXT:    str q0, [sp, #1856]
-; BE-NEXT:    stp q0, q1, [sp, #960]
+; BE-NEXT:    stp q2, q3, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q2, q3, [sp, #480]
+; BE-NEXT:    stp q0, q1, [sp, #448]
+; BE-NEXT:    stp q2, q3, [sp, #736]
+; BE-NEXT:    stp q0, q1, [sp, #704]
 ; BE-NEXT:    stp q2, q3, [sp, #992]
+; BE-NEXT:    stp q0, q1, [sp, #960]
+; BE-NEXT:    str q3, [sp, #1264]
+; BE-NEXT:    str q2, [sp, #1248]
+; BE-NEXT:    str q1, [sp, #1232]
+; BE-NEXT:    str q0, [sp, #1216]
+; BE-NEXT:    str q3, [sp, #1520]
+; BE-NEXT:    str q2, [sp, #1504]
+; BE-NEXT:    str q1, [sp, #1488]
+; BE-NEXT:    str q0, [sp, #1472]
+; BE-NEXT:    str q3, [sp, #1776]
+; BE-NEXT:    str q2, [sp, #1760]
+; BE-NEXT:    str q1, [sp, #1744]
+; BE-NEXT:    str q0, [sp, #1728]
+; BE-NEXT:    stp q2, q3, [sp, #32]
+; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q2, q3, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    stp q2, q3, [sp, #544]
+; BE-NEXT:    stp q0, q1, [sp, #512]
+; BE-NEXT:    stp q2, q3, [sp, #800]
+; BE-NEXT:    stp q0, q1, [sp, #768]
 ; BE-NEXT:    str q3, [sp, #1072]
 ; BE-NEXT:    str q2, [sp, #1056]
 ; BE-NEXT:    str q1, [sp, #1040]
@@ -3027,67 +2839,67 @@ define <16 x i32> @shuffle_v16i32(<16 x i32> %v, <16 x i32> %mask) nounwind {
 ; LE-NEXT:    add x4, sp, #256
 ; LE-NEXT:    mov w3, v4.s[2]
 ; LE-NEXT:    fmov w5, s4
-; LE-NEXT:    stp q0, q1, [sp]
-; LE-NEXT:    mov w0, v5.s[1]
 ; LE-NEXT:    stp q2, q3, [sp, #32]
+; LE-NEXT:    mov w0, v5.s[1]
+; LE-NEXT:    stp q0, q1, [sp]
 ; LE-NEXT:    mov w17, v5.s[3]
-; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q2, q3, [sp, #288]
 ; LE-NEXT:    mov w18, v5.s[2]
 ; LE-NEXT:    fmov w1, s5
 ; LE-NEXT:    and x16, x16, #0xf
-; LE-NEXT:    stp q2, q3, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #256]
 ; LE-NEXT:    mov w12, v6.s[3]
-; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q2, q3, [sp, #544]
 ; LE-NEXT:    add x16, x4, x16, lsl #2
 ; LE-NEXT:    and x4, x5, #0xf
-; LE-NEXT:    stp q2, q3, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #512]
 ; LE-NEXT:    mov x5, sp
 ; LE-NEXT:    mov w13, v6.s[2]
-; LE-NEXT:    stp q0, q1, [sp, #192]
+; LE-NEXT:    stp q2, q3, [sp, #800]
 ; LE-NEXT:    mov w15, v6.s[1]
 ; LE-NEXT:    fmov w14, s6
-; LE-NEXT:    stp q2, q3, [sp, #224]
+; LE-NEXT:    stp q0, q1, [sp, #768]
 ; LE-NEXT:    and x2, x2, #0xf
 ; LE-NEXT:    and x3, x3, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #256]
+; LE-NEXT:    stp q2, q3, [sp, #864]
 ; LE-NEXT:    mov w8, v7.s[3]
 ; LE-NEXT:    mov w9, v7.s[2]
-; LE-NEXT:    stp q2, q3, [sp, #288]
+; LE-NEXT:    stp q0, q1, [sp, #832]
 ; LE-NEXT:    mov w11, v7.s[1]
 ; LE-NEXT:    fmov w10, s7
-; LE-NEXT:    stp q0, q1, [sp, #320]
+; LE-NEXT:    stp q2, q3, [sp, #224]
 ; LE-NEXT:    and x1, x1, #0xf
 ; LE-NEXT:    and x18, x18, #0xf
-; LE-NEXT:    stp q2, q3, [sp, #352]
+; LE-NEXT:    stp q0, q1, [sp, #192]
 ; LE-NEXT:    and x17, x17, #0xf
 ; LE-NEXT:    and x14, x14, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #384]
+; LE-NEXT:    stp q2, q3, [sp, #480]
 ; LE-NEXT:    and x15, x15, #0xf
 ; LE-NEXT:    and x13, x13, #0xf
-; LE-NEXT:    stp q2, q3, [sp, #416]
+; LE-NEXT:    stp q0, q1, [sp, #448]
 ; LE-NEXT:    and x12, x12, #0xf
 ; LE-NEXT:    and x11, x11, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #448]
+; LE-NEXT:    stp q2, q3, [sp, #736]
 ; LE-NEXT:    and x10, x10, #0xf
 ; LE-NEXT:    and x9, x9, #0xf
-; LE-NEXT:    stp q2, q3, [sp, #480]
-; LE-NEXT:    and x8, x8, #0xf
-; LE-NEXT:    stp q0, q1, [sp, #512]
-; LE-NEXT:    stp q2, q3, [sp, #544]
-; LE-NEXT:    stp q0, q1, [sp, #576]
-; LE-NEXT:    stp q2, q3, [sp, #608]
-; LE-NEXT:    stp q0, q1, [sp, #640]
-; LE-NEXT:    stp q2, q3, [sp, #672]
 ; LE-NEXT:    stp q0, q1, [sp, #704]
-; LE-NEXT:    stp q2, q3, [sp, #736]
-; LE-NEXT:    stp q0, q1, [sp, #768]
-; LE-NEXT:    stp q2, q3, [sp, #800]
-; LE-NEXT:    stp q0, q1, [sp, #832]
-; LE-NEXT:    stp q2, q3, [sp, #864]
-; LE-NEXT:    stp q0, q1, [sp, #896]
+; LE-NEXT:    and x8, x8, #0xf
 ; LE-NEXT:    stp q2, q3, [sp, #928]
-; LE-NEXT:    stp q0, q1, [sp, #960]
+; LE-NEXT:    stp q0, q1, [sp, #896]
+; LE-NEXT:    stp q2, q3, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q2, q3, [sp, #416]
+; LE-NEXT:    stp q0, q1, [sp, #384]
+; LE-NEXT:    stp q2, q3, [sp, #672]
+; LE-NEXT:    stp q0, q1, [sp, #640]
 ; LE-NEXT:    stp q2, q3, [sp, #992]
+; LE-NEXT:    stp q0, q1, [sp, #960]
+; LE-NEXT:    stp q2, q3, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q2, q3, [sp, #352]
+; LE-NEXT:    stp q0, q1, [sp, #320]
+; LE-NEXT:    stp q2, q3, [sp, #608]
+; LE-NEXT:    stp q0, q1, [sp, #576]
 ; LE-NEXT:    ldr s0, [x5, x4, lsl #2]
 ; LE-NEXT:    add x4, sp, #768
 ; LE-NEXT:    add x5, sp, #512
@@ -3143,17 +2955,17 @@ define <16 x i32> @shuffle_v16i32(<16 x i32> %v, <16 x i32> %mask) nounwind {
 ; BE-NEXT:    add x4, sp, #64
 ; BE-NEXT:    rev64 v4.4s, v4.4s
 ; BE-NEXT:    rev64 v5.4s, v5.4s
-; BE-NEXT:    stp q0, q1, [sp]
-; BE-NEXT:    stp q2, q3, [sp, #32]
-; BE-NEXT:    stp q0, q1, [sp, #64]
+; BE-NEXT:    stp q2, q3, [sp, #992]
+; BE-NEXT:    stp q0, q1, [sp, #960]
+; BE-NEXT:    stp q2, q3, [sp, #96]
 ; BE-NEXT:    ext v7.16b, v7.16b, v7.16b, #8
 ; BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
-; BE-NEXT:    stp q2, q3, [sp, #96]
+; BE-NEXT:    stp q0, q1, [sp, #64]
 ; BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
 ; BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
-; BE-NEXT:    stp q0, q1, [sp, #128]
-; BE-NEXT:    stp q2, q3, [sp, #160]
-; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q2, q3, [sp, #352]
+; BE-NEXT:    stp q0, q1, [sp, #320]
+; BE-NEXT:    stp q2, q3, [sp, #608]
 ; BE-NEXT:    mov w16, v7.s[1]
 ; BE-NEXT:    mov w2, v7.s[3]
 ; BE-NEXT:    mov w3, v7.s[2]
@@ -3161,57 +2973,57 @@ define <16 x i32> @shuffle_v16i32(<16 x i32> %v, <16 x i32> %mask) nounwind {
 ; BE-NEXT:    mov w17, v6.s[3]
 ; BE-NEXT:    mov w0, v6.s[1]
 ; BE-NEXT:    fmov w1, s6
-; BE-NEXT:    stp q2, q3, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #576]
 ; BE-NEXT:    mov w11, v4.s[1]
-; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    stp q2, q3, [sp, #928]
 ; BE-NEXT:    mov w15, v5.s[1]
 ; BE-NEXT:    mov w18, v6.s[2]
 ; BE-NEXT:    and x16, x16, #0xf
-; BE-NEXT:    stp q2, q3, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #896]
 ; BE-NEXT:    mov w8, v4.s[3]
-; BE-NEXT:    stp q0, q1, [sp, #320]
+; BE-NEXT:    stp q2, q3, [sp, #160]
 ; BE-NEXT:    add x16, x4, x16, lsl #2
 ; BE-NEXT:    and x4, x5, #0xf
-; BE-NEXT:    stp q2, q3, [sp, #352]
+; BE-NEXT:    stp q0, q1, [sp, #128]
 ; BE-NEXT:    add x5, sp, #960
 ; BE-NEXT:    mov w9, v4.s[2]
-; BE-NEXT:    stp q0, q1, [sp, #384]
+; BE-NEXT:    stp q2, q3, [sp, #416]
 ; BE-NEXT:    mov w12, v5.s[3]
 ; BE-NEXT:    mov w13, v5.s[2]
-; BE-NEXT:    stp q2, q3, [sp, #416]
+; BE-NEXT:    stp q0, q1, [sp, #384]
 ; BE-NEXT:    and x2, x2, #0xf
 ; BE-NEXT:    and x3, x3, #0xf
-; BE-NEXT:    stp q0, q1, [sp, #448]
+; BE-NEXT:    stp q2, q3, [sp, #672]
 ; BE-NEXT:    fmov w10, s4
 ; BE-NEXT:    fmov w14, s5
-; BE-NEXT:    stp q2, q3, [sp, #480]
+; BE-NEXT:    stp q0, q1, [sp, #640]
 ; BE-NEXT:    and x1, x1, #0xf
 ; BE-NEXT:    and x17, x17, #0xf
-; BE-NEXT:    stp q0, q1, [sp, #512]
+; BE-NEXT:    stp q2, q3, [sp, #864]
 ; BE-NEXT:    and x18, x18, #0xf
 ; BE-NEXT:    and x15, x15, #0xf
-; BE-NEXT:    stp q2, q3, [sp, #544]
+; BE-NEXT:    stp q0, q1, [sp, #832]
 ; BE-NEXT:    and x11, x11, #0xf
 ; BE-NEXT:    and x14, x14, #0xf
-; BE-NEXT:    stp q0, q1, [sp, #576]
+; BE-NEXT:    stp q2, q3, [sp, #224]
 ; BE-NEXT:    and x13, x13, #0xf
 ; BE-NEXT:    and x12, x12, #0xf
-; BE-NEXT:    stp q2, q3, [sp, #608]
+; BE-NEXT:    stp q0, q1, [sp, #192]
 ; BE-NEXT:    and x10, x10, #0xf
 ; BE-NEXT:    and x9, x9, #0xf
-; BE-NEXT:    stp q0, q1, [sp, #640]
+; BE-NEXT:    stp q2, q3, [sp, #480]
 ; BE-NEXT:    and x8, x8, #0xf
-; BE-NEXT:    stp q2, q3, [sp, #672]
-; BE-NEXT:    stp q0, q1, [sp, #704]
+; BE-NEXT:    stp q0, q1, [sp, #448]
 ; BE-NEXT:    stp q2, q3, [sp, #736]
-; BE-NEXT:    stp q0, q1, [sp, #768]
+; BE-NEXT:    stp q0, q1, [sp, #704]
+; BE-NEXT:    stp q2, q3, [sp, #32]
+; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q2, q3, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    stp q2, q3, [sp, #544]
+; BE-NEXT:    stp q0, q1, [sp, #512]
 ; BE-NEXT:    stp q2, q3, [sp, #800]
-; BE-NEXT:    stp q0, q1, [sp, #832]
-; BE-NEXT:    stp q2, q3, [sp, #864]
-; BE-NEXT:    stp q0, q1, [sp, #896]
-; BE-NEXT:    stp q2, q3, [sp, #928]
-; BE-NEXT:    stp q0, q1, [sp, #960]
-; BE-NEXT:    stp q2, q3, [sp, #992]
+; BE-NEXT:    stp q0, q1, [sp, #768]
 ; BE-NEXT:    ldr s0, [x5, x4, lsl #2]
 ; BE-NEXT:    add x4, sp, #576
 ; BE-NEXT:    add x5, sp, #320
@@ -3275,11 +3087,11 @@ define <4 x i64> @shuffle_v4i64(<4 x i64> %v, <4 x i64> %mask) nounwind {
 ; LE-NEXT:    stp q0, q1, [sp, #-128]!
 ; LE-NEXT:    mov x8, v3.d[1]
 ; LE-NEXT:    mov x9, v2.d[1]
-; LE-NEXT:    stp q0, q1, [sp, #32]
+; LE-NEXT:    stp q0, q1, [sp, #64]
 ; LE-NEXT:    fmov x11, d2
 ; LE-NEXT:    fmov x13, d3
-; LE-NEXT:    stp q0, q1, [sp, #64]
 ; LE-NEXT:    stp q0, q1, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #32]
 ; LE-NEXT:    mov x12, sp
 ; LE-NEXT:    add x10, sp, #32
 ; LE-NEXT:    and x11, x11, #0x3
@@ -3302,12 +3114,12 @@ define <4 x i64> @shuffle_v4i64(<4 x i64> %v, <4 x i64> %mask) nounwind {
 ; BE-NEXT:    sub sp, sp, #128
 ; BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
-; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q0, q1, [sp, #96]
 ; BE-NEXT:    stp q0, q1, [sp, #32]
 ; BE-NEXT:    add x11, sp, #96
 ; BE-NEXT:    add x10, sp, #64
+; BE-NEXT:    stp q0, q1, [sp]
 ; BE-NEXT:    stp q0, q1, [sp, #64]
-; BE-NEXT:    stp q0, q1, [sp, #96]
 ; BE-NEXT:    mov x8, v2.d[1]
 ; BE-NEXT:    mov x9, v3.d[1]
 ; BE-NEXT:    fmov x12, d3
@@ -3394,11 +3206,11 @@ define <8 x i32> @shuffle_v8i32_i8_mask(<8 x i32> %v, <8 x i8> %mask) nounwind {
 ; BE-NEXT:    rev64 v2.8b, v2.8b
 ; BE-NEXT:    str x29, [sp, #256] // 8-byte Spill
 ; BE-NEXT:    add x15, sp, #160
-; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q0, q1, [sp, #128]
 ; BE-NEXT:    add x16, sp, #128
 ; BE-NEXT:    ldr x29, [sp, #256] // 8-byte Reload
-; BE-NEXT:    stp q0, q1, [sp, #32]
-; BE-NEXT:    stp q0, q1, [sp, #64]
+; BE-NEXT:    stp q0, q1, [sp, #160]
+; BE-NEXT:    stp q0, q1, [sp, #192]
 ; BE-NEXT:    umov w8, v2.b[5]
 ; BE-NEXT:    umov w10, v2.b[4]
 ; BE-NEXT:    umov w12, v2.b[1]
@@ -3407,15 +3219,15 @@ define <8 x i32> @shuffle_v8i32_i8_mask(<8 x i32> %v, <8 x i8> %mask) nounwind {
 ; BE-NEXT:    umov w9, v2.b[3]
 ; BE-NEXT:    umov w11, v2.b[2]
 ; BE-NEXT:    umov w17, v2.b[0]
-; BE-NEXT:    stp q0, q1, [sp, #96]
-; BE-NEXT:    stp q0, q1, [sp, #128]
-; BE-NEXT:    stp q0, q1, [sp, #160]
+; BE-NEXT:    stp q0, q1, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q0, q1, [sp, #32]
 ; BE-NEXT:    and x8, x8, #0x7
 ; BE-NEXT:    and x10, x10, #0x7
-; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q0, q1, [sp, #64]
 ; BE-NEXT:    add x8, x15, x8, lsl #2
 ; BE-NEXT:    and x13, x13, #0x7
-; BE-NEXT:    stp q0, q1, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #96]
 ; BE-NEXT:    add x15, sp, #224
 ; BE-NEXT:    and x12, x12, #0x7
 ; BE-NEXT:    ldr s0, [x16, x10, lsl #2]
@@ -3464,11 +3276,11 @@ define <8 x i32> @shuffle_v8i32_i64_mask(<8 x i32> %v, <8 x i64> %mask) nounwind
 ; LE-NEXT:    fmov x17, d2
 ; LE-NEXT:    stp q0, q1, [sp]
 ; LE-NEXT:    fmov x11, d5
+; LE-NEXT:    stp q0, q1, [sp, #128]
 ; LE-NEXT:    add x10, sp, #32
-; LE-NEXT:    stp q0, q1, [sp, #32]
 ; LE-NEXT:    and x9, x9, #0x7
 ; LE-NEXT:    and x12, x12, #0x7
-; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q0, q1, [sp, #160]
 ; LE-NEXT:    add x9, x13, x9, lsl #2
 ; LE-NEXT:    add x13, sp, #96
 ; LE-NEXT:    and x14, x14, #0x7
@@ -3481,16 +3293,16 @@ define <8 x i32> @shuffle_v8i32_i64_mask(<8 x i32> %v, <8 x i64> %mask) nounwind
 ; LE-NEXT:    stp q0, q1, [sp, #96]
 ; LE-NEXT:    and x17, x17, #0x7
 ; LE-NEXT:    mov x18, sp
-; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q0, q1, [sp, #192]
 ; LE-NEXT:    and x11, x11, #0x7
 ; LE-NEXT:    add x8, x10, x8, lsl #2
-; LE-NEXT:    stp q0, q1, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #64]
 ; LE-NEXT:    add x10, sp, #224
 ; LE-NEXT:    add x16, sp, #160
-; LE-NEXT:    stp q0, q1, [sp, #192]
+; LE-NEXT:    stp q0, q1, [sp, #224]
 ; LE-NEXT:    and x15, x15, #0x7
 ; LE-NEXT:    ldr x29, [sp, #256] // 8-byte Reload
-; LE-NEXT:    stp q0, q1, [sp, #224]
+; LE-NEXT:    stp q0, q1, [sp, #32]
 ; LE-NEXT:    ldr s0, [x18, x17, lsl #2]
 ; LE-NEXT:    add x17, sp, #192
 ; LE-NEXT:    ldr s1, [x16, x13, lsl #2]
@@ -3513,27 +3325,27 @@ define <8 x i32> @shuffle_v8i32_i64_mask(<8 x i32> %v, <8 x i64> %mask) nounwind
 ; BE-NEXT:    str x29, [sp, #256] // 8-byte Spill
 ; BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
 ; BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
-; BE-NEXT:    stp q0, q1, [sp]
-; BE-NEXT:    stp q0, q1, [sp, #32]
+; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q0, q1, [sp, #64]
 ; BE-NEXT:    add x16, sp, #192
 ; BE-NEXT:    add x12, sp, #128
-; BE-NEXT:    stp q0, q1, [sp, #64]
+; BE-NEXT:    stp q0, q1, [sp, #224]
 ; BE-NEXT:    add x13, sp, #64
 ; BE-NEXT:    ldr x29, [sp, #256] // 8-byte Reload
 ; BE-NEXT:    mov x8, v2.d[1]
 ; BE-NEXT:    mov x9, v4.d[1]
 ; BE-NEXT:    fmov x15, d4
 ; BE-NEXT:    fmov x14, d2
-; BE-NEXT:    stp q0, q1, [sp, #96]
+; BE-NEXT:    stp q0, q1, [sp, #32]
 ; BE-NEXT:    fmov x11, d3
-; BE-NEXT:    stp q0, q1, [sp, #128]
+; BE-NEXT:    stp q0, q1, [sp]
 ; BE-NEXT:    mov x10, v3.d[1]
-; BE-NEXT:    stp q0, q1, [sp, #160]
+; BE-NEXT:    stp q0, q1, [sp, #128]
 ; BE-NEXT:    and x15, x15, #0x7
-; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q0, q1, [sp, #160]
 ; BE-NEXT:    and x8, x8, #0x7
 ; BE-NEXT:    and x9, x9, #0x7
-; BE-NEXT:    stp q0, q1, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #96]
 ; BE-NEXT:    and x14, x14, #0x7
 ; BE-NEXT:    add x8, x12, x8, lsl #2
 ; BE-NEXT:    ldr s0, [x16, x15, lsl #2]
@@ -3577,43 +3389,43 @@ define <32 x i8> @shuffle_v32i8_i16_mask(<32 x i8> %v, <32 x i16> %mask) nounwin
 ; LE-NEXT:    stp q0, q1, [sp, #-1024]!
 ; LE-NEXT:    umov w8, v2.h[0]
 ; LE-NEXT:    umov w9, v2.h[1]
-; LE-NEXT:    stp q0, q1, [sp, #32]
-; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q0, q1, [sp, #128]
+; LE-NEXT:    stp q0, q1, [sp, #256]
 ; LE-NEXT:    umov w10, v2.h[2]
 ; LE-NEXT:    mov x11, sp
-; LE-NEXT:    stp q0, q1, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #384]
 ; LE-NEXT:    add x12, sp, #128
 ; LE-NEXT:    add x13, sp, #384
-; LE-NEXT:    stp q0, q1, [sp, #128]
-; LE-NEXT:    stp q0, q1, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #512]
+; LE-NEXT:    stp q0, q1, [sp, #640]
 ; LE-NEXT:    and x8, x8, #0x1f
 ; LE-NEXT:    and x9, x9, #0x1f
-; LE-NEXT:    stp q0, q1, [sp, #192]
-; LE-NEXT:    stp q0, q1, [sp, #224]
-; LE-NEXT:    stp q0, q1, [sp, #256]
-; LE-NEXT:    stp q0, q1, [sp, #288]
-; LE-NEXT:    stp q0, q1, [sp, #320]
-; LE-NEXT:    stp q0, q1, [sp, #352]
-; LE-NEXT:    stp q0, q1, [sp, #384]
-; LE-NEXT:    stp q0, q1, [sp, #416]
-; LE-NEXT:    stp q0, q1, [sp, #448]
-; LE-NEXT:    stp q0, q1, [sp, #480]
-; LE-NEXT:    stp q0, q1, [sp, #512]
-; LE-NEXT:    stp q0, q1, [sp, #544]
-; LE-NEXT:    stp q0, q1, [sp, #576]
-; LE-NEXT:    stp q0, q1, [sp, #608]
-; LE-NEXT:    stp q0, q1, [sp, #640]
-; LE-NEXT:    stp q0, q1, [sp, #672]
-; LE-NEXT:    stp q0, q1, [sp, #704]
-; LE-NEXT:    stp q0, q1, [sp, #736]
 ; LE-NEXT:    stp q0, q1, [sp, #768]
-; LE-NEXT:    stp q0, q1, [sp, #800]
-; LE-NEXT:    stp q0, q1, [sp, #832]
-; LE-NEXT:    stp q0, q1, [sp, #864]
 ; LE-NEXT:    stp q0, q1, [sp, #896]
 ; LE-NEXT:    stp q0, q1, [sp, #928]
+; LE-NEXT:    stp q0, q1, [sp, #96]
+; LE-NEXT:    stp q0, q1, [sp, #224]
+; LE-NEXT:    stp q0, q1, [sp, #352]
+; LE-NEXT:    stp q0, q1, [sp, #480]
+; LE-NEXT:    stp q0, q1, [sp, #608]
+; LE-NEXT:    stp q0, q1, [sp, #736]
+; LE-NEXT:    stp q0, q1, [sp, #864]
 ; LE-NEXT:    stp q0, q1, [sp, #960]
+; LE-NEXT:    stp q0, q1, [sp, #64]
+; LE-NEXT:    stp q0, q1, [sp, #192]
+; LE-NEXT:    stp q0, q1, [sp, #320]
+; LE-NEXT:    stp q0, q1, [sp, #448]
+; LE-NEXT:    stp q0, q1, [sp, #576]
+; LE-NEXT:    stp q0, q1, [sp, #704]
+; LE-NEXT:    stp q0, q1, [sp, #832]
 ; LE-NEXT:    stp q0, q1, [sp, #992]
+; LE-NEXT:    stp q0, q1, [sp, #32]
+; LE-NEXT:    stp q0, q1, [sp, #160]
+; LE-NEXT:    stp q0, q1, [sp, #288]
+; LE-NEXT:    stp q0, q1, [sp, #416]
+; LE-NEXT:    stp q0, q1, [sp, #544]
+; LE-NEXT:    stp q0, q1, [sp, #672]
+; LE-NEXT:    stp q0, q1, [sp, #800]
 ; LE-NEXT:    ldr b0, [x11, x8]
 ; LE-NEXT:    add x8, x12, x9
 ; LE-NEXT:    umov w9, v2.h[3]
@@ -3774,50 +3586,50 @@ define <32 x i8> @shuffle_v32i8_i16_mask(<32 x i8> %v, <32 x i16> %mask) nounwin
 ; BE-NEXT:    sub sp, sp, #1024
 ; BE-NEXT:    rev64 v4.8h, v4.8h
 ; BE-NEXT:    rev64 v2.8h, v2.8h
-; BE-NEXT:    stp q0, q1, [sp]
-; BE-NEXT:    stp q0, q1, [sp, #32]
+; BE-NEXT:    stp q0, q1, [sp, #960]
+; BE-NEXT:    stp q0, q1, [sp, #64]
 ; BE-NEXT:    add x11, sp, #960
 ; BE-NEXT:    add x12, sp, #64
-; BE-NEXT:    stp q0, q1, [sp, #64]
+; BE-NEXT:    stp q0, q1, [sp, #192]
 ; BE-NEXT:    add x13, sp, #320
 ; BE-NEXT:    rev64 v5.8h, v5.8h
-; BE-NEXT:    stp q0, q1, [sp, #96]
+; BE-NEXT:    stp q0, q1, [sp, #320]
 ; BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
-; BE-NEXT:    stp q0, q1, [sp, #128]
+; BE-NEXT:    stp q0, q1, [sp, #448]
 ; BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
-; BE-NEXT:    stp q0, q1, [sp, #160]
-; BE-NEXT:    stp q0, q1, [sp, #192]
+; BE-NEXT:    stp q0, q1, [sp, #576]
+; BE-NEXT:    stp q0, q1, [sp, #704]
 ; BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
-; BE-NEXT:    stp q0, q1, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #832]
 ; BE-NEXT:    umov w8, v4.h[0]
 ; BE-NEXT:    umov w9, v4.h[1]
-; BE-NEXT:    stp q0, q1, [sp, #256]
-; BE-NEXT:    stp q0, q1, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #992]
+; BE-NEXT:    stp q0, q1, [sp, #32]
 ; BE-NEXT:    umov w10, v4.h[2]
-; BE-NEXT:    stp q0, q1, [sp, #320]
-; BE-NEXT:    stp q0, q1, [sp, #352]
-; BE-NEXT:    stp q0, q1, [sp, #384]
+; BE-NEXT:    stp q0, q1, [sp, #160]
+; BE-NEXT:    stp q0, q1, [sp, #288]
+; BE-NEXT:    stp q0, q1, [sp, #416]
 ; BE-NEXT:    and x8, x8, #0x1f
 ; BE-NEXT:    and x9, x9, #0x1f
-; BE-NEXT:    stp q0, q1, [sp, #416]
-; BE-NEXT:    stp q0, q1, [sp, #448]
-; BE-NEXT:    stp q0, q1, [sp, #480]
-; BE-NEXT:    stp q0, q1, [sp, #512]
 ; BE-NEXT:    stp q0, q1, [sp, #544]
-; BE-NEXT:    stp q0, q1, [sp, #576]
-; BE-NEXT:    stp q0, q1, [sp, #608]
-; BE-NEXT:    stp q0, q1, [sp, #640]
 ; BE-NEXT:    stp q0, q1, [sp, #672]
-; BE-NEXT:    stp q0, q1, [sp, #704]
-; BE-NEXT:    stp q0, q1, [sp, #736]
-; BE-NEXT:    stp q0, q1, [sp, #768]
 ; BE-NEXT:    stp q0, q1, [sp, #800]
-; BE-NEXT:    stp q0, q1, [sp, #832]
-; BE-NEXT:    stp q0, q1, [sp, #864]
+; BE-NEXT:    stp q0, q1, [sp]
+; BE-NEXT:    stp q0, q1, [sp, #128]
+; BE-NEXT:    stp q0, q1, [sp, #256]
+; BE-NEXT:    stp q0, q1, [sp, #384]
+; BE-NEXT:    stp q0, q1, [sp, #512]
+; BE-NEXT:    stp q0, q1, [sp, #640]
+; BE-NEXT:    stp q0, q1, [sp, #768]
 ; BE-NEXT:    stp q0, q1, [sp, #896]
 ; BE-NEXT:    stp q0, q1, [sp, #928]
-; BE-NEXT:    stp q0, q1, [sp, #960]
-; BE-NEXT:    stp q0, q1, [sp, #992]
+; BE-NEXT:    stp q0, q1, [sp, #96]
+; BE-NEXT:    stp q0, q1, [sp, #224]
+; BE-NEXT:    stp q0, q1, [sp, #352]
+; BE-NEXT:    stp q0, q1, [sp, #480]
+; BE-NEXT:    stp q0, q1, [sp, #608]
+; BE-NEXT:    stp q0, q1, [sp, #736]
+; BE-NEXT:    stp q0, q1, [sp, #864]
 ; BE-NEXT:    rev64 v1.8h, v3.8h
 ; BE-NEXT:    ldr b0, [x11, x8]
 ; BE-NEXT:    add x8, x12, x9
