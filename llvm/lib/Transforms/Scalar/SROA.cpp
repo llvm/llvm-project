@@ -3181,7 +3181,7 @@ public:
                                       Twine(BeginOffset) + ".");
 
     CanSROA &= visit(cast<Instruction>(OldUse->getUser()));
-    if (VecTy || IntTy)
+    if (VecTy || IntTy || ByteTy)
       assert(CanSROA);
     return CanSROA;
   }
