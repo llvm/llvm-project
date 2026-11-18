@@ -25,7 +25,10 @@ define <16 x i8> @shuffle_v16i8(<16 x i8> %v, <16 x i8> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v16i8:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    tbl z0.b, { z0.b }, z1.b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v16i8:
@@ -34,7 +37,7 @@ define <16 x i8> @shuffle_v16i8(<16 x i8> %v, <16 x i8> %mask) nounwind {
 ; SVE-BE-NEXT:    rev64 v0.16b, v0.16b
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-BE-NEXT:    tbl z0.b, { z0.b }, z1.b
 ; SVE-BE-NEXT:    rev64 v0.16b, v0.16b
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -67,22 +70,19 @@ define <8 x i16> @shuffle_v8i16(<8 x i16> %v, <8 x i16> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v8i16:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    movi v2.16b, #2
-; SVE-LE-NEXT:    mul v1.8h, v1.8h, v2.8h
-; SVE-LE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    tbl z0.h, { z0.h }, z1.h
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v8i16:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v1.8h, v1.8h
-; SVE-BE-NEXT:    movi v2.16b, #2
 ; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    mul v1.8h, v1.8h, v2.8h
-; SVE-BE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-BE-NEXT:    tbl z0.h, { z0.h }, z1.h
 ; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -119,26 +119,19 @@ define <4 x i32> @shuffle_v4i32(<4 x i32> %v, <4 x i32> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v4i32:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v2.16b, #4
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    dup v3.4s, w8
-; SVE-LE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    tbl z0.s, { z0.s }, z1.s
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v4i32:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movi v2.16b, #4
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    dup v3.4s, w8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z1.s
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -171,20 +164,17 @@ define <2 x i64> @shuffle_v2i64(<2 x i64> %v, <2 x i64> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v2i64:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    index z2.d, #0, #1
-; SVE-LE-NEXT:    ext v3.16b, v0.16b, v0.16b, #8
-; SVE-LE-NEXT:    cmeq v1.2d, v1.2d, v2.2d
-; SVE-LE-NEXT:    bif v0.16b, v3.16b, v1.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    tbl z0.d, { z0.d }, z1.d
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v2i64:
 ; SVE-BE:       // %bb.0:
-; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    index z2.d, #0, #1
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
-; SVE-BE-NEXT:    ext v3.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    cmeq v1.2d, v1.2d, v2.2d
-; SVE-BE-NEXT:    bif v0.16b, v3.16b, v1.16b
+; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; SVE-BE-NEXT:    tbl z0.d, { z0.d }, z1.d
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
   %res = call <2 x i64> @llvm.vector.shuffle.v2i64.v2i64(<2 x i64> %v, <2 x i64> %mask)
@@ -220,26 +210,19 @@ define <4 x float> @shuffle_v4f32(<4 x float> %v, <4 x i32> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v4f32:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v2.16b, #4
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    dup v3.4s, w8
-; SVE-LE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    tbl z0.s, { z0.s }, z1.s
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v4f32:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movi v2.16b, #4
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    dup v3.4s, w8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z1.s
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -272,22 +255,19 @@ define <8 x bfloat> @shuffle_v8bf16(<8 x bfloat> %v, <8 x i16> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v8bf16:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    movi v2.16b, #2
-; SVE-LE-NEXT:    mul v1.8h, v1.8h, v2.8h
-; SVE-LE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    tbl z0.h, { z0.h }, z1.h
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v8bf16:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v1.8h, v1.8h
-; SVE-BE-NEXT:    movi v2.16b, #2
 ; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    mul v1.8h, v1.8h, v2.8h
-; SVE-BE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-BE-NEXT:    tbl z0.h, { z0.h }, z1.h
 ; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -315,16 +295,17 @@ define <8 x i8> @shuffle_v8i8(<8 x i8> %v, <8 x i8> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v8i8:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $q0
-; SVE-LE-NEXT:    tbl v0.8b, { v0.16b }, v1.8b
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $z0
+; SVE-LE-NEXT:    // kill: def $d1 killed $d1 def $z1
+; SVE-LE-NEXT:    tbl z0.b, { z0.b }, z1.b
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v8i8:
 ; SVE-BE:       // %bb.0:
-; SVE-BE-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; SVE-BE-NEXT:    rev64 v1.8b, v1.8b
-; SVE-BE-NEXT:    rev64 v0.16b, v0.16b
-; SVE-BE-NEXT:    tbl v0.8b, { v0.16b }, v1.8b
+; SVE-BE-NEXT:    rev64 v0.8b, v0.8b
+; SVE-BE-NEXT:    tbl z0.b, { z0.b }, z1.b
 ; SVE-BE-NEXT:    rev64 v0.8b, v0.8b
 ; SVE-BE-NEXT:    ret
   %res = call <8 x i8> @llvm.vector.shuffle.v8i8.v8i8(<8 x i8> %v, <8 x i8> %mask)
@@ -354,21 +335,17 @@ define <4 x i16> @shuffle_v4i16(<4 x i16> %v, <4 x i16> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v4i16:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    movi v2.8b, #2
-; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $q0
-; SVE-LE-NEXT:    mul v1.4h, v1.4h, v2.4h
-; SVE-LE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-LE-NEXT:    tbl v0.8b, { v0.16b }, v1.8b
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $z0
+; SVE-LE-NEXT:    // kill: def $d1 killed $d1 def $z1
+; SVE-LE-NEXT:    tbl z0.h, { z0.h }, z1.h
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v4i16:
 ; SVE-BE:       // %bb.0:
-; SVE-BE-NEXT:    movi v2.8b, #2
 ; SVE-BE-NEXT:    rev64 v1.4h, v1.4h
 ; SVE-BE-NEXT:    rev64 v0.4h, v0.4h
-; SVE-BE-NEXT:    mul v1.4h, v1.4h, v2.4h
-; SVE-BE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-BE-NEXT:    tbl v0.8b, { v0.16b }, v1.8b
+; SVE-BE-NEXT:    tbl z0.h, { z0.h }, z1.h
 ; SVE-BE-NEXT:    rev64 v0.4h, v0.4h
 ; SVE-BE-NEXT:    ret
   %res = call <4 x i16> @llvm.vector.shuffle.v4i16.v4i16(<4 x i16> %v, <4 x i16> %mask)
@@ -402,25 +379,17 @@ define <2 x i32> @shuffle_v2i32(<2 x i32> %v, <2 x i32> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v2i32:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v2.8b, #4
-; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $q0
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    dup v3.2s, w8
-; SVE-LE-NEXT:    mla v3.2s, v1.2s, v2.2s
-; SVE-LE-NEXT:    tbl v0.8b, { v0.16b }, v3.8b
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $z0
+; SVE-LE-NEXT:    // kill: def $d1 killed $d1 def $z1
+; SVE-LE-NEXT:    tbl z0.s, { z0.s }, z1.s
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v2i32:
 ; SVE-BE:       // %bb.0:
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
 ; SVE-BE-NEXT:    rev64 v1.2s, v1.2s
-; SVE-BE-NEXT:    movi v2.8b, #4
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
 ; SVE-BE-NEXT:    rev64 v0.2s, v0.2s
-; SVE-BE-NEXT:    dup v3.2s, w8
-; SVE-BE-NEXT:    mla v3.2s, v1.2s, v2.2s
-; SVE-BE-NEXT:    tbl v0.8b, { v0.16b }, v3.8b
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z1.s
 ; SVE-BE-NEXT:    rev64 v0.2s, v0.2s
 ; SVE-BE-NEXT:    ret
   %res = call <2 x i32> @llvm.vector.shuffle.v2i32.v2i32(<2 x i32> %v, <2 x i32> %mask)
@@ -462,28 +431,20 @@ define <4 x i32> @shuffle_v4i32_i8_mask(<4 x i32> %v, <4 x i8> %mask) nounwind {
 ; SVE-LE-LABEL: shuffle_v4i32_i8_mask:
 ; SVE-LE:       // %bb.0:
 ; SVE-LE-NEXT:    bic v1.4h, #255, lsl #8
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v2.16b, #4
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    dup v3.4s, w8
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; SVE-LE-NEXT:    ushll v1.4s, v1.4h, #0
-; SVE-LE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-LE-NEXT:    tbl z0.s, { z0.s }, z1.s
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v4i32_i8_mask:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v1.4h, v1.4h
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movi v2.16b, #4
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    dup v3.4s, w8
 ; SVE-BE-NEXT:    bic v1.4h, #255, lsl #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ushll v1.4s, v1.4h, #0
-; SVE-BE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z1.s
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -520,26 +481,22 @@ define <8 x i16> @shuffle_v8i16_i32_mask(<8 x i16> %v, <8 x i32> %mask) nounwind
 ;
 ; SVE-LE-LABEL: shuffle_v8i16_i32_mask:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    movi v3.16b, #2
 ; SVE-LE-NEXT:    uzp1 v1.8h, v1.8h, v2.8h
-; SVE-LE-NEXT:    mul v1.8h, v1.8h, v3.8h
-; SVE-LE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    tbl z0.h, { z0.h }, z1.h
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v8i16_i32_mask:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v2.4s, v2.4s
 ; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
-; SVE-BE-NEXT:    movi v3.16b, #2
 ; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
 ; SVE-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    uzp1 v1.8h, v1.8h, v2.8h
-; SVE-BE-NEXT:    mul v1.8h, v1.8h, v3.8h
-; SVE-BE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-BE-NEXT:    tbl z0.h, { z0.h }, z1.h
 ; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -571,7 +528,9 @@ define <16 x i8> @shuffle_v16i8_i16_mask(<16 x i8> %v, <16 x i16> %mask) nounwin
 ; SVE-LE-LABEL: shuffle_v16i8_i16_mask:
 ; SVE-LE:       // %bb.0:
 ; SVE-LE-NEXT:    uzp1 v1.16b, v1.16b, v2.16b
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    tbl z0.b, { z0.b }, z1.b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v16i8_i16_mask:
@@ -583,7 +542,7 @@ define <16 x i8> @shuffle_v16i8_i16_mask(<16 x i8> %v, <16 x i16> %mask) nounwin
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    uzp1 v1.16b, v1.16b, v2.16b
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v1.16b
+; SVE-BE-NEXT:    tbl z0.b, { z0.b }, z1.b
 ; SVE-BE-NEXT:    rev64 v0.16b, v0.16b
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -660,67 +619,47 @@ define <8 x i32> @shuffle_v8i32(<8 x i32> %v, <8 x i32> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v8i32:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v4.16b, #4
 ; SVE-LE-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; SVE-LE-NEXT:    // kill: def $q2 killed $q2 def $z2
-; SVE-LE-NEXT:    movprfx z6, z2
+; SVE-LE-NEXT:    movprfx z4, z2
+; SVE-LE-NEXT:    sub z4.s, z4.s, #4 // =0x4
+; SVE-LE-NEXT:    movi v5.4s, #4
+; SVE-LE-NEXT:    movprfx z6, z3
 ; SVE-LE-NEXT:    sub z6.s, z6.s, #4 // =0x4
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    movprfx z7, z3
-; SVE-LE-NEXT:    sub z7.s, z7.s, #4 // =0x4
-; SVE-LE-NEXT:    dup v5.4s, w8
-; SVE-LE-NEXT:    mov v16.16b, v5.16b
-; SVE-LE-NEXT:    mov v17.16b, v5.16b
-; SVE-LE-NEXT:    mov v18.16b, v5.16b
-; SVE-LE-NEXT:    mla v5.4s, v7.4s, v4.4s
-; SVE-LE-NEXT:    mla v16.4s, v2.4s, v4.4s
-; SVE-LE-NEXT:    mla v17.4s, v6.4s, v4.4s
-; SVE-LE-NEXT:    mla v18.4s, v3.4s, v4.4s
-; SVE-LE-NEXT:    movi v4.4s, #4
-; SVE-LE-NEXT:    tbl v6.16b, { v0.16b }, v16.16b
-; SVE-LE-NEXT:    tbl v7.16b, { v1.16b }, v17.16b
-; SVE-LE-NEXT:    tbl v16.16b, { v0.16b }, v18.16b
-; SVE-LE-NEXT:    tbl v1.16b, { v1.16b }, v5.16b
-; SVE-LE-NEXT:    cmhi v0.4s, v4.4s, v2.4s
-; SVE-LE-NEXT:    cmhi v2.4s, v4.4s, v3.4s
-; SVE-LE-NEXT:    bsl v0.16b, v6.16b, v7.16b
-; SVE-LE-NEXT:    bit v1.16b, v16.16b, v2.16b
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    tbl z7.s, { z0.s }, z3.s
+; SVE-LE-NEXT:    tbl z4.s, { z1.s }, z4.s
+; SVE-LE-NEXT:    tbl z1.s, { z1.s }, z6.s
+; SVE-LE-NEXT:    tbl z6.s, { z0.s }, z2.s
+; SVE-LE-NEXT:    cmhi v0.4s, v5.4s, v2.4s
+; SVE-LE-NEXT:    cmhi v2.4s, v5.4s, v3.4s
+; SVE-LE-NEXT:    bsl v0.16b, v6.16b, v4.16b
+; SVE-LE-NEXT:    bit v1.16b, v7.16b, v2.16b
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v8i32:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v3.4s, v3.4s
 ; SVE-BE-NEXT:    rev64 v2.4s, v2.4s
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    movi v4.16b, #4
-; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
-; SVE-BE-NEXT:    dup v5.4s, w8
 ; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
+; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
+; SVE-BE-NEXT:    movi v5.4s, #4
 ; SVE-BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
 ; SVE-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
-; SVE-BE-NEXT:    mov v7.16b, v5.16b
-; SVE-BE-NEXT:    mov v17.16b, v5.16b
-; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
-; SVE-BE-NEXT:    movprfx z6, z3
+; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; SVE-BE-NEXT:    movprfx z4, z3
+; SVE-BE-NEXT:    sub z4.s, z4.s, #4 // =0x4
+; SVE-BE-NEXT:    movprfx z6, z2
 ; SVE-BE-NEXT:    sub z6.s, z6.s, #4 // =0x4
-; SVE-BE-NEXT:    movprfx z16, z2
-; SVE-BE-NEXT:    sub z16.s, z16.s, #4 // =0x4
-; SVE-BE-NEXT:    mla v17.4s, v3.4s, v4.4s
-; SVE-BE-NEXT:    mla v7.4s, v6.4s, v4.4s
-; SVE-BE-NEXT:    mov v6.16b, v5.16b
-; SVE-BE-NEXT:    mla v5.4s, v16.4s, v4.4s
-; SVE-BE-NEXT:    tbl v16.16b, { v0.16b }, v17.16b
-; SVE-BE-NEXT:    mla v6.4s, v2.4s, v4.4s
-; SVE-BE-NEXT:    movi v4.4s, #4
-; SVE-BE-NEXT:    tbl v7.16b, { v1.16b }, v7.16b
-; SVE-BE-NEXT:    tbl v1.16b, { v1.16b }, v5.16b
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v6.16b
-; SVE-BE-NEXT:    cmhi v3.4s, v4.4s, v3.4s
-; SVE-BE-NEXT:    cmhi v2.4s, v4.4s, v2.4s
-; SVE-BE-NEXT:    bsl v3.16b, v16.16b, v7.16b
+; SVE-BE-NEXT:    tbl z4.s, { z1.s }, z4.s
+; SVE-BE-NEXT:    tbl z1.s, { z1.s }, z6.s
+; SVE-BE-NEXT:    tbl z6.s, { z0.s }, z3.s
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z2.s
+; SVE-BE-NEXT:    cmhi v3.4s, v5.4s, v3.4s
+; SVE-BE-NEXT:    cmhi v2.4s, v5.4s, v2.4s
+; SVE-BE-NEXT:    bsl v3.16b, v6.16b, v4.16b
 ; SVE-BE-NEXT:    bif v0.16b, v1.16b, v2.16b
 ; SVE-BE-NEXT:    rev64 v1.4s, v3.4s
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
@@ -785,10 +724,12 @@ define <32 x i8> @shuffle_v32i8(<32 x i8> %v, <32 x i8> %mask) nounwind {
 ; SVE-LE-NEXT:    movi v5.16b, #16
 ; SVE-LE-NEXT:    movprfx z6, z3
 ; SVE-LE-NEXT:    sub z6.b, z6.b, #16 // =0x10
-; SVE-LE-NEXT:    tbl v7.16b, { v0.16b }, v3.16b
-; SVE-LE-NEXT:    tbl v4.16b, { v1.16b }, v4.16b
-; SVE-LE-NEXT:    tbl v1.16b, { v1.16b }, v6.16b
-; SVE-LE-NEXT:    tbl v6.16b, { v0.16b }, v2.16b
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    tbl z7.b, { z0.b }, z3.b
+; SVE-LE-NEXT:    tbl z4.b, { z1.b }, z4.b
+; SVE-LE-NEXT:    tbl z1.b, { z1.b }, z6.b
+; SVE-LE-NEXT:    tbl z6.b, { z0.b }, z2.b
 ; SVE-LE-NEXT:    cmhi v0.16b, v5.16b, v2.16b
 ; SVE-LE-NEXT:    cmhi v2.16b, v5.16b, v3.16b
 ; SVE-LE-NEXT:    bsl v0.16b, v6.16b, v4.16b
@@ -810,10 +751,10 @@ define <32 x i8> @shuffle_v32i8(<32 x i8> %v, <32 x i8> %mask) nounwind {
 ; SVE-BE-NEXT:    sub z4.b, z4.b, #16 // =0x10
 ; SVE-BE-NEXT:    movprfx z6, z2
 ; SVE-BE-NEXT:    sub z6.b, z6.b, #16 // =0x10
-; SVE-BE-NEXT:    tbl v4.16b, { v1.16b }, v4.16b
-; SVE-BE-NEXT:    tbl v1.16b, { v1.16b }, v6.16b
-; SVE-BE-NEXT:    tbl v6.16b, { v0.16b }, v3.16b
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v2.16b
+; SVE-BE-NEXT:    tbl z4.b, { z1.b }, z4.b
+; SVE-BE-NEXT:    tbl z1.b, { z1.b }, z6.b
+; SVE-BE-NEXT:    tbl z6.b, { z0.b }, z3.b
+; SVE-BE-NEXT:    tbl z0.b, { z0.b }, z2.b
 ; SVE-BE-NEXT:    cmhi v3.16b, v5.16b, v3.16b
 ; SVE-BE-NEXT:    cmhi v2.16b, v5.16b, v2.16b
 ; SVE-BE-NEXT:    bsl v3.16b, v6.16b, v4.16b
@@ -890,68 +831,52 @@ define <16 x i16> @shuffle_v16i16(<16 x i16> %v, <16 x i16> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v16i16:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    movi v4.16b, #2
 ; SVE-LE-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; SVE-LE-NEXT:    // kill: def $q2 killed $q2 def $z2
-; SVE-LE-NEXT:    movprfx z5, z2
-; SVE-LE-NEXT:    sub z5.h, z5.h, #8 // =0x8
+; SVE-LE-NEXT:    movprfx z4, z2
+; SVE-LE-NEXT:    sub z4.h, z4.h, #8 // =0x8
+; SVE-LE-NEXT:    movi v5.8h, #8
 ; SVE-LE-NEXT:    movprfx z6, z3
 ; SVE-LE-NEXT:    sub z6.h, z6.h, #8 // =0x8
-; SVE-LE-NEXT:    mul v7.8h, v2.8h, v4.8h
-; SVE-LE-NEXT:    mul v5.8h, v5.8h, v4.8h
-; SVE-LE-NEXT:    mul v16.8h, v3.8h, v4.8h
-; SVE-LE-NEXT:    mul v4.8h, v6.8h, v4.8h
-; SVE-LE-NEXT:    movi v6.8h, #8
-; SVE-LE-NEXT:    add z7.h, z7.h, #256 // =0x100
-; SVE-LE-NEXT:    add z5.h, z5.h, #256 // =0x100
-; SVE-LE-NEXT:    add z16.h, z16.h, #256 // =0x100
-; SVE-LE-NEXT:    add z4.h, z4.h, #256 // =0x100
-; SVE-LE-NEXT:    cmhi v2.8h, v6.8h, v2.8h
-; SVE-LE-NEXT:    cmhi v3.8h, v6.8h, v3.8h
-; SVE-LE-NEXT:    tbl v7.16b, { v0.16b }, v7.16b
-; SVE-LE-NEXT:    tbl v16.16b, { v0.16b }, v16.16b
-; SVE-LE-NEXT:    tbl v0.16b, { v1.16b }, v5.16b
-; SVE-LE-NEXT:    tbl v1.16b, { v1.16b }, v4.16b
-; SVE-LE-NEXT:    bit v0.16b, v7.16b, v2.16b
-; SVE-LE-NEXT:    bit v1.16b, v16.16b, v3.16b
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    tbl z7.h, { z0.h }, z3.h
+; SVE-LE-NEXT:    tbl z4.h, { z1.h }, z4.h
+; SVE-LE-NEXT:    tbl z1.h, { z1.h }, z6.h
+; SVE-LE-NEXT:    tbl z6.h, { z0.h }, z2.h
+; SVE-LE-NEXT:    cmhi v0.8h, v5.8h, v2.8h
+; SVE-LE-NEXT:    cmhi v2.8h, v5.8h, v3.8h
+; SVE-LE-NEXT:    bsl v0.16b, v6.16b, v4.16b
+; SVE-LE-NEXT:    bit v1.16b, v7.16b, v2.16b
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v16i16:
 ; SVE-BE:       // %bb.0:
-; SVE-BE-NEXT:    rev64 v2.8h, v2.8h
 ; SVE-BE-NEXT:    rev64 v3.8h, v3.8h
-; SVE-BE-NEXT:    movi v4.16b, #2
-; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
+; SVE-BE-NEXT:    rev64 v2.8h, v2.8h
 ; SVE-BE-NEXT:    rev64 v1.8h, v1.8h
-; SVE-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
+; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
+; SVE-BE-NEXT:    movi v5.8h, #8
 ; SVE-BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
-; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; SVE-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
-; SVE-BE-NEXT:    movprfx z5, z3
-; SVE-BE-NEXT:    sub z5.h, z5.h, #8 // =0x8
+; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; SVE-BE-NEXT:    movprfx z4, z3
+; SVE-BE-NEXT:    sub z4.h, z4.h, #8 // =0x8
 ; SVE-BE-NEXT:    movprfx z6, z2
 ; SVE-BE-NEXT:    sub z6.h, z6.h, #8 // =0x8
-; SVE-BE-NEXT:    mul v7.8h, v3.8h, v4.8h
-; SVE-BE-NEXT:    mul v16.8h, v2.8h, v4.8h
-; SVE-BE-NEXT:    mul v5.8h, v5.8h, v4.8h
-; SVE-BE-NEXT:    mul v4.8h, v6.8h, v4.8h
-; SVE-BE-NEXT:    movi v6.8h, #8
-; SVE-BE-NEXT:    add z7.h, z7.h, #256 // =0x100
-; SVE-BE-NEXT:    add z16.h, z16.h, #256 // =0x100
-; SVE-BE-NEXT:    add z5.h, z5.h, #256 // =0x100
-; SVE-BE-NEXT:    add z4.h, z4.h, #256 // =0x100
-; SVE-BE-NEXT:    tbl v7.16b, { v0.16b }, v7.16b
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v16.16b
-; SVE-BE-NEXT:    cmhi v3.8h, v6.8h, v3.8h
-; SVE-BE-NEXT:    cmhi v2.8h, v6.8h, v2.8h
-; SVE-BE-NEXT:    tbl v5.16b, { v1.16b }, v5.16b
-; SVE-BE-NEXT:    tbl v1.16b, { v1.16b }, v4.16b
-; SVE-BE-NEXT:    bsl v3.16b, v7.16b, v5.16b
+; SVE-BE-NEXT:    tbl z4.h, { z1.h }, z4.h
+; SVE-BE-NEXT:    tbl z1.h, { z1.h }, z6.h
+; SVE-BE-NEXT:    tbl z6.h, { z0.h }, z3.h
+; SVE-BE-NEXT:    tbl z0.h, { z0.h }, z2.h
+; SVE-BE-NEXT:    cmhi v3.8h, v5.8h, v3.8h
+; SVE-BE-NEXT:    cmhi v2.8h, v5.8h, v2.8h
+; SVE-BE-NEXT:    bsl v3.16b, v6.16b, v4.16b
 ; SVE-BE-NEXT:    bif v0.16b, v1.16b, v2.16b
-; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
 ; SVE-BE-NEXT:    rev64 v1.8h, v3.8h
-; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
+; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
   %res = call <16 x i16> @llvm.vector.shuffle(<16 x i16> %v, <16 x i16> %mask)
   ret <16 x i16> %res
@@ -1024,67 +949,47 @@ define <8 x float> @shuffle_v8f32(<8 x float> %v, <8 x i32> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v8f32:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v4.16b, #4
 ; SVE-LE-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; SVE-LE-NEXT:    // kill: def $q2 killed $q2 def $z2
-; SVE-LE-NEXT:    movprfx z6, z2
+; SVE-LE-NEXT:    movprfx z4, z2
+; SVE-LE-NEXT:    sub z4.s, z4.s, #4 // =0x4
+; SVE-LE-NEXT:    movi v5.4s, #4
+; SVE-LE-NEXT:    movprfx z6, z3
 ; SVE-LE-NEXT:    sub z6.s, z6.s, #4 // =0x4
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    movprfx z7, z3
-; SVE-LE-NEXT:    sub z7.s, z7.s, #4 // =0x4
-; SVE-LE-NEXT:    dup v5.4s, w8
-; SVE-LE-NEXT:    mov v16.16b, v5.16b
-; SVE-LE-NEXT:    mov v17.16b, v5.16b
-; SVE-LE-NEXT:    mov v18.16b, v5.16b
-; SVE-LE-NEXT:    mla v5.4s, v7.4s, v4.4s
-; SVE-LE-NEXT:    mla v16.4s, v2.4s, v4.4s
-; SVE-LE-NEXT:    mla v17.4s, v6.4s, v4.4s
-; SVE-LE-NEXT:    mla v18.4s, v3.4s, v4.4s
-; SVE-LE-NEXT:    movi v4.4s, #4
-; SVE-LE-NEXT:    tbl v6.16b, { v0.16b }, v16.16b
-; SVE-LE-NEXT:    tbl v7.16b, { v1.16b }, v17.16b
-; SVE-LE-NEXT:    tbl v16.16b, { v0.16b }, v18.16b
-; SVE-LE-NEXT:    tbl v1.16b, { v1.16b }, v5.16b
-; SVE-LE-NEXT:    cmhi v0.4s, v4.4s, v2.4s
-; SVE-LE-NEXT:    cmhi v2.4s, v4.4s, v3.4s
-; SVE-LE-NEXT:    bsl v0.16b, v6.16b, v7.16b
-; SVE-LE-NEXT:    bit v1.16b, v16.16b, v2.16b
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    tbl z7.s, { z0.s }, z3.s
+; SVE-LE-NEXT:    tbl z4.s, { z1.s }, z4.s
+; SVE-LE-NEXT:    tbl z1.s, { z1.s }, z6.s
+; SVE-LE-NEXT:    tbl z6.s, { z0.s }, z2.s
+; SVE-LE-NEXT:    cmhi v0.4s, v5.4s, v2.4s
+; SVE-LE-NEXT:    cmhi v2.4s, v5.4s, v3.4s
+; SVE-LE-NEXT:    bsl v0.16b, v6.16b, v4.16b
+; SVE-LE-NEXT:    bit v1.16b, v7.16b, v2.16b
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v8f32:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v2.4s, v2.4s
 ; SVE-BE-NEXT:    rev64 v3.4s, v3.4s
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    movi v4.16b, #4
-; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
-; SVE-BE-NEXT:    dup v5.4s, w8
 ; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
+; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
+; SVE-BE-NEXT:    movi v5.4s, #4
 ; SVE-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; SVE-BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
-; SVE-BE-NEXT:    mov v7.16b, v5.16b
-; SVE-BE-NEXT:    mov v17.16b, v5.16b
-; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
-; SVE-BE-NEXT:    movprfx z6, z2
+; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; SVE-BE-NEXT:    movprfx z4, z2
+; SVE-BE-NEXT:    sub z4.s, z4.s, #4 // =0x4
+; SVE-BE-NEXT:    movprfx z6, z3
 ; SVE-BE-NEXT:    sub z6.s, z6.s, #4 // =0x4
-; SVE-BE-NEXT:    movprfx z16, z3
-; SVE-BE-NEXT:    sub z16.s, z16.s, #4 // =0x4
-; SVE-BE-NEXT:    mla v17.4s, v2.4s, v4.4s
-; SVE-BE-NEXT:    mla v7.4s, v6.4s, v4.4s
-; SVE-BE-NEXT:    mov v6.16b, v5.16b
-; SVE-BE-NEXT:    mla v5.4s, v16.4s, v4.4s
-; SVE-BE-NEXT:    tbl v16.16b, { v0.16b }, v17.16b
-; SVE-BE-NEXT:    mla v6.4s, v3.4s, v4.4s
-; SVE-BE-NEXT:    movi v4.4s, #4
-; SVE-BE-NEXT:    tbl v7.16b, { v1.16b }, v7.16b
-; SVE-BE-NEXT:    tbl v1.16b, { v1.16b }, v5.16b
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v6.16b
-; SVE-BE-NEXT:    cmhi v2.4s, v4.4s, v2.4s
-; SVE-BE-NEXT:    cmhi v3.4s, v4.4s, v3.4s
-; SVE-BE-NEXT:    bsl v2.16b, v16.16b, v7.16b
+; SVE-BE-NEXT:    tbl z4.s, { z1.s }, z4.s
+; SVE-BE-NEXT:    tbl z1.s, { z1.s }, z6.s
+; SVE-BE-NEXT:    tbl z6.s, { z0.s }, z2.s
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z3.s
+; SVE-BE-NEXT:    cmhi v2.4s, v5.4s, v2.4s
+; SVE-BE-NEXT:    cmhi v3.4s, v5.4s, v3.4s
+; SVE-BE-NEXT:    bsl v2.16b, v6.16b, v4.16b
 ; SVE-BE-NEXT:    bif v0.16b, v1.16b, v3.16b
 ; SVE-BE-NEXT:    rev64 v1.4s, v2.4s
 ; SVE-BE-NEXT:    rev64 v2.4s, v0.4s
@@ -1267,40 +1172,44 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; SVE-LE:       // %bb.0:
 ; SVE-LE-NEXT:    str d12, [sp, #-48]! // 8-byte Folded Spill
 ; SVE-LE-NEXT:    // kill: def $q4 killed $q4 def $z4
-; SVE-LE-NEXT:    movi v16.16b, #16
-; SVE-LE-NEXT:    movprfx z17, z4
-; SVE-LE-NEXT:    sub z17.b, z17.b, #48 // =0x30
+; SVE-LE-NEXT:    movprfx z16, z4
+; SVE-LE-NEXT:    sub z16.b, z16.b, #48 // =0x30
+; SVE-LE-NEXT:    movi v17.16b, #16
 ; SVE-LE-NEXT:    movprfx z18, z4
 ; SVE-LE-NEXT:    sub z18.b, z18.b, #32 // =0x20
+; SVE-LE-NEXT:    // kill: def $q3 killed $q3 def $z3
+; SVE-LE-NEXT:    // kill: def $q2 killed $q2 def $z2
 ; SVE-LE-NEXT:    movprfx z19, z4
 ; SVE-LE-NEXT:    sub z19.b, z19.b, #16 // =0x10
 ; SVE-LE-NEXT:    // kill: def $q5 killed $q5 def $z5
-; SVE-LE-NEXT:    movprfx z21, z5
-; SVE-LE-NEXT:    sub z21.b, z21.b, #32 // =0x20
+; SVE-LE-NEXT:    movprfx z22, z5
+; SVE-LE-NEXT:    sub z22.b, z22.b, #32 // =0x20
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; SVE-LE-NEXT:    movprfx z20, z5
 ; SVE-LE-NEXT:    sub z20.b, z20.b, #48 // =0x30
-; SVE-LE-NEXT:    tbl v23.16b, { v0.16b }, v4.16b
-; SVE-LE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
+; SVE-LE-NEXT:    tbl z23.b, { z0.b }, z4.b
+; SVE-LE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
 ; SVE-LE-NEXT:    // kill: def $q7 killed $q7 def $z7
 ; SVE-LE-NEXT:    // kill: def $q6 killed $q6 def $z6
-; SVE-LE-NEXT:    movprfx z27, z5
-; SVE-LE-NEXT:    sub z27.b, z27.b, #16 // =0x10
-; SVE-LE-NEXT:    tbl v17.16b, { v3.16b }, v17.16b
-; SVE-LE-NEXT:    tbl v22.16b, { v2.16b }, v18.16b
-; SVE-LE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
-; SVE-LE-NEXT:    cmhi v18.16b, v16.16b, v18.16b
-; SVE-LE-NEXT:    cmhi v24.16b, v16.16b, v4.16b
-; SVE-LE-NEXT:    tbl v19.16b, { v1.16b }, v19.16b
-; SVE-LE-NEXT:    tbl v26.16b, { v2.16b }, v21.16b
-; SVE-LE-NEXT:    cmhi v21.16b, v16.16b, v21.16b
+; SVE-LE-NEXT:    movprfx z26, z5
+; SVE-LE-NEXT:    sub z26.b, z26.b, #16 // =0x10
+; SVE-LE-NEXT:    tbl z16.b, { z3.b }, z16.b
+; SVE-LE-NEXT:    tbl z21.b, { z2.b }, z18.b
 ; SVE-LE-NEXT:    movprfx z30, z6
 ; SVE-LE-NEXT:    sub z30.b, z30.b, #32 // =0x20
-; SVE-LE-NEXT:    movprfx z9, z6
+; SVE-LE-NEXT:    cmhi v18.16b, v17.16b, v18.16b
+; SVE-LE-NEXT:    cmhi v24.16b, v17.16b, v4.16b
+; SVE-LE-NEXT:    tbl z19.b, { z1.b }, z19.b
+; SVE-LE-NEXT:    tbl z27.b, { z2.b }, z22.b
+; SVE-LE-NEXT:    cmhi v22.16b, v17.16b, v22.16b
+; SVE-LE-NEXT:    movprfx z8, z6
+; SVE-LE-NEXT:    sub z8.b, z8.b, #16 // =0x10
+; SVE-LE-NEXT:    movprfx z9, z7
 ; SVE-LE-NEXT:    sub z9.b, z9.b, #16 // =0x10
-; SVE-LE-NEXT:    movprfx z10, z7
-; SVE-LE-NEXT:    sub z10.b, z10.b, #16 // =0x10
-; SVE-LE-NEXT:    tbl v20.16b, { v3.16b }, v20.16b
-; SVE-LE-NEXT:    bit v17.16b, v22.16b, v18.16b
+; SVE-LE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
+; SVE-LE-NEXT:    tbl z20.b, { z3.b }, z20.b
+; SVE-LE-NEXT:    bit v16.16b, v21.16b, v18.16b
 ; SVE-LE-NEXT:    mov v18.16b, v24.16b
 ; SVE-LE-NEXT:    movprfx z28, z6
 ; SVE-LE-NEXT:    sub z28.b, z28.b, #48 // =0x30
@@ -1308,43 +1217,43 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; SVE-LE-NEXT:    sub z31.b, z31.b, #48 // =0x30
 ; SVE-LE-NEXT:    movprfx z11, z7
 ; SVE-LE-NEXT:    sub z11.b, z11.b, #32 // =0x20
-; SVE-LE-NEXT:    cmhi v8.16b, v16.16b, v5.16b
-; SVE-LE-NEXT:    tbl v27.16b, { v1.16b }, v27.16b
-; SVE-LE-NEXT:    tbl v12.16b, { v2.16b }, v30.16b
-; SVE-LE-NEXT:    cmhi v30.16b, v16.16b, v30.16b
-; SVE-LE-NEXT:    tbl v9.16b, { v1.16b }, v9.16b
-; SVE-LE-NEXT:    tbl v1.16b, { v1.16b }, v10.16b
-; SVE-LE-NEXT:    cmhi v10.16b, v16.16b, v6.16b
+; SVE-LE-NEXT:    tbl z26.b, { z1.b }, z26.b
+; SVE-LE-NEXT:    cmhi v10.16b, v17.16b, v5.16b
+; SVE-LE-NEXT:    tbl z12.b, { z2.b }, z30.b
+; SVE-LE-NEXT:    cmhi v30.16b, v17.16b, v30.16b
+; SVE-LE-NEXT:    tbl z8.b, { z1.b }, z8.b
+; SVE-LE-NEXT:    tbl z1.b, { z1.b }, z9.b
+; SVE-LE-NEXT:    cmhi v9.16b, v17.16b, v6.16b
 ; SVE-LE-NEXT:    bsl v18.16b, v23.16b, v19.16b
-; SVE-LE-NEXT:    mov v19.16b, v21.16b
-; SVE-LE-NEXT:    tbl v29.16b, { v0.16b }, v5.16b
-; SVE-LE-NEXT:    tbl v28.16b, { v3.16b }, v28.16b
-; SVE-LE-NEXT:    tbl v3.16b, { v3.16b }, v31.16b
-; SVE-LE-NEXT:    tbl v31.16b, { v0.16b }, v6.16b
-; SVE-LE-NEXT:    tbl v2.16b, { v2.16b }, v11.16b
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v7.16b
+; SVE-LE-NEXT:    mov v19.16b, v22.16b
+; SVE-LE-NEXT:    tbl z29.b, { z0.b }, z5.b
+; SVE-LE-NEXT:    tbl z28.b, { z3.b }, z28.b
+; SVE-LE-NEXT:    tbl z3.b, { z3.b }, z31.b
+; SVE-LE-NEXT:    tbl z31.b, { z0.b }, z6.b
+; SVE-LE-NEXT:    tbl z2.b, { z2.b }, z11.b
+; SVE-LE-NEXT:    tbl z0.b, { z0.b }, z7.b
 ; SVE-LE-NEXT:    movi v25.16b, #32
-; SVE-LE-NEXT:    cmhi v11.16b, v16.16b, v11.16b
-; SVE-LE-NEXT:    cmhi v16.16b, v16.16b, v7.16b
-; SVE-LE-NEXT:    bsl v19.16b, v26.16b, v20.16b
-; SVE-LE-NEXT:    mov v20.16b, v8.16b
+; SVE-LE-NEXT:    cmhi v11.16b, v17.16b, v11.16b
+; SVE-LE-NEXT:    cmhi v17.16b, v17.16b, v7.16b
+; SVE-LE-NEXT:    bsl v19.16b, v27.16b, v20.16b
+; SVE-LE-NEXT:    mov v20.16b, v10.16b
 ; SVE-LE-NEXT:    mov v21.16b, v30.16b
-; SVE-LE-NEXT:    mov v22.16b, v10.16b
+; SVE-LE-NEXT:    mov v22.16b, v9.16b
 ; SVE-LE-NEXT:    bit v3.16b, v2.16b, v11.16b
-; SVE-LE-NEXT:    bsl v16.16b, v0.16b, v1.16b
+; SVE-LE-NEXT:    bsl v17.16b, v0.16b, v1.16b
 ; SVE-LE-NEXT:    cmhi v0.16b, v25.16b, v4.16b
-; SVE-LE-NEXT:    bsl v20.16b, v29.16b, v27.16b
+; SVE-LE-NEXT:    bsl v20.16b, v29.16b, v26.16b
 ; SVE-LE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
 ; SVE-LE-NEXT:    bsl v21.16b, v12.16b, v28.16b
-; SVE-LE-NEXT:    bsl v22.16b, v31.16b, v9.16b
+; SVE-LE-NEXT:    bsl v22.16b, v31.16b, v8.16b
 ; SVE-LE-NEXT:    cmhi v1.16b, v25.16b, v5.16b
 ; SVE-LE-NEXT:    cmhi v2.16b, v25.16b, v6.16b
 ; SVE-LE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
 ; SVE-LE-NEXT:    cmhi v4.16b, v25.16b, v7.16b
-; SVE-LE-NEXT:    bsl v0.16b, v18.16b, v17.16b
+; SVE-LE-NEXT:    bsl v0.16b, v18.16b, v16.16b
 ; SVE-LE-NEXT:    bsl v1.16b, v20.16b, v19.16b
 ; SVE-LE-NEXT:    bsl v2.16b, v22.16b, v21.16b
-; SVE-LE-NEXT:    bit v3.16b, v16.16b, v4.16b
+; SVE-LE-NEXT:    bit v3.16b, v17.16b, v4.16b
 ; SVE-LE-NEXT:    ldr d12, [sp], #48 // 8-byte Folded Reload
 ; SVE-LE-NEXT:    ret
 ;
@@ -1352,25 +1261,25 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    str d12, [sp, #-48]! // 8-byte Folded Spill
 ; SVE-BE-NEXT:    rev64 v7.16b, v7.16b
-; SVE-BE-NEXT:    rev64 v2.16b, v2.16b
-; SVE-BE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
-; SVE-BE-NEXT:    rev64 v3.16b, v3.16b
 ; SVE-BE-NEXT:    rev64 v6.16b, v6.16b
 ; SVE-BE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
-; SVE-BE-NEXT:    rev64 v0.16b, v0.16b
-; SVE-BE-NEXT:    rev64 v1.16b, v1.16b
+; SVE-BE-NEXT:    rev64 v2.16b, v2.16b
+; SVE-BE-NEXT:    rev64 v3.16b, v3.16b
+; SVE-BE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
 ; SVE-BE-NEXT:    rev64 v4.16b, v4.16b
 ; SVE-BE-NEXT:    rev64 v5.16b, v5.16b
+; SVE-BE-NEXT:    rev64 v0.16b, v0.16b
+; SVE-BE-NEXT:    rev64 v1.16b, v1.16b
 ; SVE-BE-NEXT:    movi v16.16b, #16
 ; SVE-BE-NEXT:    movi v25.16b, #32
 ; SVE-BE-NEXT:    ext v7.16b, v7.16b, v7.16b, #8
+; SVE-BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
 ; SVE-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; SVE-BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
-; SVE-BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
-; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
 ; SVE-BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
+; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    movprfx z17, z7
 ; SVE-BE-NEXT:    sub z17.b, z17.b, #48 // =0x30
 ; SVE-BE-NEXT:    movprfx z18, z7
@@ -1378,75 +1287,75 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; SVE-BE-NEXT:    movprfx z19, z7
 ; SVE-BE-NEXT:    sub z19.b, z19.b, #16 // =0x10
 ; SVE-BE-NEXT:    movprfx z21, z6
-; SVE-BE-NEXT:    sub z21.b, z21.b, #32 // =0x20
+; SVE-BE-NEXT:    sub z21.b, z21.b, #48 // =0x30
+; SVE-BE-NEXT:    movprfx z22, z6
+; SVE-BE-NEXT:    sub z22.b, z22.b, #32 // =0x20
 ; SVE-BE-NEXT:    cmhi v24.16b, v16.16b, v7.16b
-; SVE-BE-NEXT:    movprfx z20, z6
-; SVE-BE-NEXT:    sub z20.b, z20.b, #48 // =0x30
-; SVE-BE-NEXT:    tbl v22.16b, { v0.16b }, v7.16b
-; SVE-BE-NEXT:    movprfx z31, z4
-; SVE-BE-NEXT:    sub z31.b, z31.b, #48 // =0x30
-; SVE-BE-NEXT:    movprfx z9, z4
-; SVE-BE-NEXT:    sub z9.b, z9.b, #32 // =0x20
-; SVE-BE-NEXT:    tbl v17.16b, { v3.16b }, v17.16b
-; SVE-BE-NEXT:    tbl v23.16b, { v2.16b }, v18.16b
-; SVE-BE-NEXT:    cmhi v18.16b, v16.16b, v18.16b
-; SVE-BE-NEXT:    tbl v19.16b, { v1.16b }, v19.16b
 ; SVE-BE-NEXT:    movprfx z28, z5
 ; SVE-BE-NEXT:    sub z28.b, z28.b, #48 // =0x30
 ; SVE-BE-NEXT:    movprfx z30, z5
 ; SVE-BE-NEXT:    sub z30.b, z30.b, #32 // =0x20
-; SVE-BE-NEXT:    movprfx z10, z4
-; SVE-BE-NEXT:    sub z10.b, z10.b, #16 // =0x10
-; SVE-BE-NEXT:    tbl v26.16b, { v2.16b }, v21.16b
-; SVE-BE-NEXT:    cmhi v21.16b, v16.16b, v21.16b
-; SVE-BE-NEXT:    movprfx z27, z6
-; SVE-BE-NEXT:    sub z27.b, z27.b, #16 // =0x10
+; SVE-BE-NEXT:    movprfx z31, z4
+; SVE-BE-NEXT:    sub z31.b, z31.b, #48 // =0x30
+; SVE-BE-NEXT:    tbl z17.b, { z3.b }, z17.b
+; SVE-BE-NEXT:    tbl z23.b, { z2.b }, z18.b
+; SVE-BE-NEXT:    movprfx z8, z4
+; SVE-BE-NEXT:    sub z8.b, z8.b, #32 // =0x20
+; SVE-BE-NEXT:    movprfx z9, z4
+; SVE-BE-NEXT:    sub z9.b, z9.b, #16 // =0x10
+; SVE-BE-NEXT:    cmhi v18.16b, v16.16b, v18.16b
+; SVE-BE-NEXT:    movprfx z26, z6
+; SVE-BE-NEXT:    sub z26.b, z26.b, #16 // =0x10
 ; SVE-BE-NEXT:    movprfx z11, z5
 ; SVE-BE-NEXT:    sub z11.b, z11.b, #16 // =0x10
-; SVE-BE-NEXT:    tbl v20.16b, { v3.16b }, v20.16b
-; SVE-BE-NEXT:    bit v17.16b, v23.16b, v18.16b
-; SVE-BE-NEXT:    mov v18.16b, v24.16b
-; SVE-BE-NEXT:    tbl v29.16b, { v0.16b }, v6.16b
-; SVE-BE-NEXT:    tbl v28.16b, { v3.16b }, v28.16b
-; SVE-BE-NEXT:    tbl v12.16b, { v2.16b }, v30.16b
-; SVE-BE-NEXT:    tbl v3.16b, { v3.16b }, v31.16b
-; SVE-BE-NEXT:    tbl v31.16b, { v0.16b }, v5.16b
-; SVE-BE-NEXT:    tbl v2.16b, { v2.16b }, v9.16b
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v4.16b
-; SVE-BE-NEXT:    tbl v10.16b, { v1.16b }, v10.16b
-; SVE-BE-NEXT:    cmhi v8.16b, v16.16b, v6.16b
-; SVE-BE-NEXT:    tbl v27.16b, { v1.16b }, v27.16b
-; SVE-BE-NEXT:    tbl v1.16b, { v1.16b }, v11.16b
-; SVE-BE-NEXT:    cmhi v9.16b, v16.16b, v9.16b
+; SVE-BE-NEXT:    tbl z20.b, { z0.b }, z7.b
+; SVE-BE-NEXT:    tbl z19.b, { z1.b }, z19.b
+; SVE-BE-NEXT:    tbl z21.b, { z3.b }, z21.b
+; SVE-BE-NEXT:    tbl z27.b, { z2.b }, z22.b
+; SVE-BE-NEXT:    tbl z29.b, { z0.b }, z6.b
+; SVE-BE-NEXT:    tbl z28.b, { z3.b }, z28.b
+; SVE-BE-NEXT:    tbl z12.b, { z2.b }, z30.b
+; SVE-BE-NEXT:    tbl z3.b, { z3.b }, z31.b
+; SVE-BE-NEXT:    tbl z31.b, { z0.b }, z5.b
+; SVE-BE-NEXT:    tbl z2.b, { z2.b }, z8.b
+; SVE-BE-NEXT:    tbl z0.b, { z0.b }, z4.b
+; SVE-BE-NEXT:    tbl z9.b, { z1.b }, z9.b
+; SVE-BE-NEXT:    cmhi v22.16b, v16.16b, v22.16b
+; SVE-BE-NEXT:    tbl z26.b, { z1.b }, z26.b
+; SVE-BE-NEXT:    cmhi v10.16b, v16.16b, v6.16b
+; SVE-BE-NEXT:    tbl z1.b, { z1.b }, z11.b
+; SVE-BE-NEXT:    cmhi v8.16b, v16.16b, v8.16b
 ; SVE-BE-NEXT:    cmhi v11.16b, v16.16b, v4.16b
 ; SVE-BE-NEXT:    cmhi v30.16b, v16.16b, v30.16b
-; SVE-BE-NEXT:    bsl v18.16b, v22.16b, v19.16b
-; SVE-BE-NEXT:    mov v19.16b, v21.16b
+; SVE-BE-NEXT:    bit v17.16b, v23.16b, v18.16b
+; SVE-BE-NEXT:    mov v18.16b, v24.16b
 ; SVE-BE-NEXT:    cmhi v16.16b, v16.16b, v5.16b
 ; SVE-BE-NEXT:    cmhi v4.16b, v25.16b, v4.16b
+; SVE-BE-NEXT:    bif v2.16b, v3.16b, v8.16b
 ; SVE-BE-NEXT:    cmhi v7.16b, v25.16b, v7.16b
-; SVE-BE-NEXT:    bif v2.16b, v3.16b, v9.16b
-; SVE-BE-NEXT:    bif v0.16b, v10.16b, v11.16b
 ; SVE-BE-NEXT:    cmhi v6.16b, v25.16b, v6.16b
-; SVE-BE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
-; SVE-BE-NEXT:    bsl v19.16b, v26.16b, v20.16b
-; SVE-BE-NEXT:    mov v20.16b, v8.16b
+; SVE-BE-NEXT:    bif v0.16b, v9.16b, v11.16b
 ; SVE-BE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; SVE-BE-NEXT:    bsl v18.16b, v20.16b, v19.16b
+; SVE-BE-NEXT:    mov v19.16b, v22.16b
+; SVE-BE-NEXT:    mov v20.16b, v10.16b
+; SVE-BE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
 ; SVE-BE-NEXT:    mov v3.16b, v30.16b
 ; SVE-BE-NEXT:    bit v1.16b, v31.16b, v16.16b
 ; SVE-BE-NEXT:    cmhi v5.16b, v25.16b, v5.16b
+; SVE-BE-NEXT:    bsl v19.16b, v27.16b, v21.16b
+; SVE-BE-NEXT:    bsl v20.16b, v29.16b, v26.16b
 ; SVE-BE-NEXT:    bif v0.16b, v2.16b, v4.16b
+; SVE-BE-NEXT:    bsl v3.16b, v12.16b, v28.16b
 ; SVE-BE-NEXT:    mov v2.16b, v7.16b
 ; SVE-BE-NEXT:    mov v4.16b, v6.16b
-; SVE-BE-NEXT:    bsl v20.16b, v29.16b, v27.16b
-; SVE-BE-NEXT:    bsl v3.16b, v12.16b, v28.16b
 ; SVE-BE-NEXT:    bsl v2.16b, v18.16b, v17.16b
-; SVE-BE-NEXT:    rev64 v0.16b, v0.16b
 ; SVE-BE-NEXT:    bsl v4.16b, v20.16b, v19.16b
+; SVE-BE-NEXT:    rev64 v0.16b, v0.16b
 ; SVE-BE-NEXT:    bif v1.16b, v3.16b, v5.16b
-; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    rev64 v3.16b, v4.16b
 ; SVE-BE-NEXT:    rev64 v4.16b, v2.16b
+; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    rev64 v1.16b, v1.16b
 ; SVE-BE-NEXT:    ext v2.16b, v3.16b, v3.16b, #8
 ; SVE-BE-NEXT:    ext v3.16b, v4.16b, v4.16b, #8
@@ -1692,119 +1601,89 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; SVE-LE-LABEL: shuffle_v32i16:
 ; SVE-LE:       // %bb.0:
 ; SVE-LE-NEXT:    str d12, [sp, #-48]! // 8-byte Folded Spill
-; SVE-LE-NEXT:    movi v16.16b, #2
+; SVE-LE-NEXT:    // kill: def $q4 killed $q4 def $z4
+; SVE-LE-NEXT:    movprfx z16, z4
+; SVE-LE-NEXT:    sub z16.h, z16.h, #24 // =0x18
+; SVE-LE-NEXT:    movi v17.8h, #8
+; SVE-LE-NEXT:    movprfx z18, z4
+; SVE-LE-NEXT:    sub z18.h, z18.h, #16 // =0x10
+; SVE-LE-NEXT:    // kill: def $q3 killed $q3 def $z3
+; SVE-LE-NEXT:    // kill: def $q2 killed $q2 def $z2
+; SVE-LE-NEXT:    movprfx z19, z4
+; SVE-LE-NEXT:    sub z19.h, z19.h, #8 // =0x8
+; SVE-LE-NEXT:    // kill: def $q5 killed $q5 def $z5
+; SVE-LE-NEXT:    movprfx z22, z5
+; SVE-LE-NEXT:    sub z22.h, z22.h, #16 // =0x10
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    movprfx z20, z5
+; SVE-LE-NEXT:    sub z20.h, z20.h, #24 // =0x18
+; SVE-LE-NEXT:    tbl z23.h, { z0.h }, z4.h
+; SVE-LE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
 ; SVE-LE-NEXT:    // kill: def $q7 killed $q7 def $z7
 ; SVE-LE-NEXT:    // kill: def $q6 killed $q6 def $z6
-; SVE-LE-NEXT:    // kill: def $q5 killed $q5 def $z5
-; SVE-LE-NEXT:    // kill: def $q4 killed $q4 def $z4
-; SVE-LE-NEXT:    movprfx z18, z4
-; SVE-LE-NEXT:    sub z18.h, z18.h, #24 // =0x18
-; SVE-LE-NEXT:    movprfx z19, z5
-; SVE-LE-NEXT:    sub z19.h, z19.h, #24 // =0x18
-; SVE-LE-NEXT:    movprfx z23, z6
-; SVE-LE-NEXT:    sub z23.h, z23.h, #24 // =0x18
-; SVE-LE-NEXT:    movprfx z25, z7
-; SVE-LE-NEXT:    sub z25.h, z25.h, #24 // =0x18
-; SVE-LE-NEXT:    movprfx z17, z4
-; SVE-LE-NEXT:    sub z17.h, z17.h, #16 // =0x10
-; SVE-LE-NEXT:    movprfx z24, z5
-; SVE-LE-NEXT:    sub z24.h, z24.h, #16 // =0x10
-; SVE-LE-NEXT:    movprfx z27, z6
-; SVE-LE-NEXT:    sub z27.h, z27.h, #16 // =0x10
-; SVE-LE-NEXT:    movprfx z29, z7
-; SVE-LE-NEXT:    sub z29.h, z29.h, #16 // =0x10
-; SVE-LE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
-; SVE-LE-NEXT:    movprfx z21, z4
-; SVE-LE-NEXT:    sub z21.h, z21.h, #8 // =0x8
-; SVE-LE-NEXT:    movprfx z30, z5
-; SVE-LE-NEXT:    sub z30.h, z30.h, #8 // =0x8
-; SVE-LE-NEXT:    mul v18.8h, v18.8h, v16.8h
-; SVE-LE-NEXT:    mul v19.8h, v19.8h, v16.8h
-; SVE-LE-NEXT:    mul v23.8h, v23.8h, v16.8h
-; SVE-LE-NEXT:    mul v25.8h, v25.8h, v16.8h
-; SVE-LE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
+; SVE-LE-NEXT:    movprfx z26, z5
+; SVE-LE-NEXT:    sub z26.h, z26.h, #8 // =0x8
+; SVE-LE-NEXT:    tbl z16.h, { z3.h }, z16.h
+; SVE-LE-NEXT:    tbl z21.h, { z2.h }, z18.h
+; SVE-LE-NEXT:    movprfx z30, z6
+; SVE-LE-NEXT:    sub z30.h, z30.h, #16 // =0x10
+; SVE-LE-NEXT:    cmhi v18.8h, v17.8h, v18.8h
+; SVE-LE-NEXT:    cmhi v24.8h, v17.8h, v4.8h
+; SVE-LE-NEXT:    tbl z19.h, { z1.h }, z19.h
+; SVE-LE-NEXT:    tbl z27.h, { z2.h }, z22.h
+; SVE-LE-NEXT:    cmhi v22.8h, v17.8h, v22.8h
 ; SVE-LE-NEXT:    movprfx z8, z6
 ; SVE-LE-NEXT:    sub z8.h, z8.h, #8 // =0x8
-; SVE-LE-NEXT:    movprfx z10, z7
-; SVE-LE-NEXT:    sub z10.h, z10.h, #8 // =0x8
-; SVE-LE-NEXT:    mul v20.8h, v17.8h, v16.8h
-; SVE-LE-NEXT:    mul v28.8h, v24.8h, v16.8h
-; SVE-LE-NEXT:    mul v31.8h, v27.8h, v16.8h
-; SVE-LE-NEXT:    mul v9.8h, v29.8h, v16.8h
-; SVE-LE-NEXT:    mul v26.8h, v4.8h, v16.8h
-; SVE-LE-NEXT:    add z18.h, z18.h, #256 // =0x100
-; SVE-LE-NEXT:    add z19.h, z19.h, #256 // =0x100
-; SVE-LE-NEXT:    add z23.h, z23.h, #256 // =0x100
-; SVE-LE-NEXT:    add z25.h, z25.h, #256 // =0x100
-; SVE-LE-NEXT:    mul v21.8h, v21.8h, v16.8h
-; SVE-LE-NEXT:    mul v11.8h, v5.8h, v16.8h
-; SVE-LE-NEXT:    mul v30.8h, v30.8h, v16.8h
-; SVE-LE-NEXT:    mul v12.8h, v6.8h, v16.8h
-; SVE-LE-NEXT:    mul v8.8h, v8.8h, v16.8h
-; SVE-LE-NEXT:    tbl v18.16b, { v3.16b }, v18.16b
-; SVE-LE-NEXT:    tbl v19.16b, { v3.16b }, v19.16b
-; SVE-LE-NEXT:    tbl v23.16b, { v3.16b }, v23.16b
-; SVE-LE-NEXT:    tbl v3.16b, { v3.16b }, v25.16b
-; SVE-LE-NEXT:    mul v25.8h, v7.8h, v16.8h
-; SVE-LE-NEXT:    mul v16.8h, v10.8h, v16.8h
-; SVE-LE-NEXT:    movi v22.8h, #8
-; SVE-LE-NEXT:    add z20.h, z20.h, #256 // =0x100
-; SVE-LE-NEXT:    add z28.h, z28.h, #256 // =0x100
-; SVE-LE-NEXT:    add z31.h, z31.h, #256 // =0x100
-; SVE-LE-NEXT:    add z9.h, z9.h, #256 // =0x100
-; SVE-LE-NEXT:    add z26.h, z26.h, #256 // =0x100
-; SVE-LE-NEXT:    add z21.h, z21.h, #256 // =0x100
-; SVE-LE-NEXT:    add z11.h, z11.h, #256 // =0x100
-; SVE-LE-NEXT:    add z30.h, z30.h, #256 // =0x100
-; SVE-LE-NEXT:    add z12.h, z12.h, #256 // =0x100
-; SVE-LE-NEXT:    add z25.h, z25.h, #256 // =0x100
-; SVE-LE-NEXT:    add z8.h, z8.h, #256 // =0x100
-; SVE-LE-NEXT:    add z16.h, z16.h, #256 // =0x100
-; SVE-LE-NEXT:    tbl v20.16b, { v2.16b }, v20.16b
-; SVE-LE-NEXT:    cmhi v17.8h, v22.8h, v17.8h
-; SVE-LE-NEXT:    cmhi v10.8h, v22.8h, v4.8h
-; SVE-LE-NEXT:    tbl v28.16b, { v2.16b }, v28.16b
-; SVE-LE-NEXT:    tbl v31.16b, { v2.16b }, v31.16b
-; SVE-LE-NEXT:    tbl v2.16b, { v2.16b }, v9.16b
-; SVE-LE-NEXT:    movi v9.8h, #16
-; SVE-LE-NEXT:    tbl v26.16b, { v0.16b }, v26.16b
-; SVE-LE-NEXT:    tbl v21.16b, { v1.16b }, v21.16b
-; SVE-LE-NEXT:    cmhi v24.8h, v22.8h, v24.8h
-; SVE-LE-NEXT:    tbl v11.16b, { v0.16b }, v11.16b
-; SVE-LE-NEXT:    tbl v12.16b, { v0.16b }, v12.16b
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v25.16b
-; SVE-LE-NEXT:    cmhi v25.8h, v22.8h, v5.8h
-; SVE-LE-NEXT:    tbl v30.16b, { v1.16b }, v30.16b
-; SVE-LE-NEXT:    tbl v8.16b, { v1.16b }, v8.16b
-; SVE-LE-NEXT:    cmhi v27.8h, v22.8h, v27.8h
-; SVE-LE-NEXT:    tbl v1.16b, { v1.16b }, v16.16b
-; SVE-LE-NEXT:    cmhi v16.8h, v22.8h, v6.8h
-; SVE-LE-NEXT:    cmhi v29.8h, v22.8h, v29.8h
-; SVE-LE-NEXT:    cmhi v22.8h, v22.8h, v7.8h
-; SVE-LE-NEXT:    bsl v17.16b, v20.16b, v18.16b
-; SVE-LE-NEXT:    mov v18.16b, v10.16b
-; SVE-LE-NEXT:    mov v20.16b, v25.16b
-; SVE-LE-NEXT:    bit v19.16b, v28.16b, v24.16b
-; SVE-LE-NEXT:    bit v3.16b, v2.16b, v29.16b
-; SVE-LE-NEXT:    cmhi v2.8h, v9.8h, v4.8h
-; SVE-LE-NEXT:    bsl v16.16b, v12.16b, v8.16b
-; SVE-LE-NEXT:    mov v4.16b, v22.16b
-; SVE-LE-NEXT:    bsl v18.16b, v26.16b, v21.16b
-; SVE-LE-NEXT:    mov v21.16b, v27.16b
-; SVE-LE-NEXT:    bsl v20.16b, v11.16b, v30.16b
+; SVE-LE-NEXT:    movprfx z9, z7
+; SVE-LE-NEXT:    sub z9.h, z9.h, #8 // =0x8
+; SVE-LE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
+; SVE-LE-NEXT:    tbl z20.h, { z3.h }, z20.h
+; SVE-LE-NEXT:    bit v16.16b, v21.16b, v18.16b
+; SVE-LE-NEXT:    mov v18.16b, v24.16b
+; SVE-LE-NEXT:    movprfx z28, z6
+; SVE-LE-NEXT:    sub z28.h, z28.h, #24 // =0x18
+; SVE-LE-NEXT:    movprfx z31, z7
+; SVE-LE-NEXT:    sub z31.h, z31.h, #24 // =0x18
+; SVE-LE-NEXT:    movprfx z11, z7
+; SVE-LE-NEXT:    sub z11.h, z11.h, #16 // =0x10
+; SVE-LE-NEXT:    tbl z26.h, { z1.h }, z26.h
+; SVE-LE-NEXT:    cmhi v10.8h, v17.8h, v5.8h
+; SVE-LE-NEXT:    tbl z12.h, { z2.h }, z30.h
+; SVE-LE-NEXT:    cmhi v30.8h, v17.8h, v30.8h
+; SVE-LE-NEXT:    tbl z8.h, { z1.h }, z8.h
+; SVE-LE-NEXT:    tbl z1.h, { z1.h }, z9.h
+; SVE-LE-NEXT:    cmhi v9.8h, v17.8h, v6.8h
+; SVE-LE-NEXT:    bsl v18.16b, v23.16b, v19.16b
+; SVE-LE-NEXT:    mov v19.16b, v22.16b
+; SVE-LE-NEXT:    tbl z29.h, { z0.h }, z5.h
+; SVE-LE-NEXT:    tbl z28.h, { z3.h }, z28.h
+; SVE-LE-NEXT:    tbl z3.h, { z3.h }, z31.h
+; SVE-LE-NEXT:    tbl z31.h, { z0.h }, z6.h
+; SVE-LE-NEXT:    tbl z2.h, { z2.h }, z11.h
+; SVE-LE-NEXT:    tbl z0.h, { z0.h }, z7.h
+; SVE-LE-NEXT:    movi v25.8h, #16
+; SVE-LE-NEXT:    cmhi v11.8h, v17.8h, v11.8h
+; SVE-LE-NEXT:    cmhi v17.8h, v17.8h, v7.8h
+; SVE-LE-NEXT:    bsl v19.16b, v27.16b, v20.16b
+; SVE-LE-NEXT:    mov v20.16b, v10.16b
+; SVE-LE-NEXT:    mov v21.16b, v30.16b
+; SVE-LE-NEXT:    mov v22.16b, v9.16b
+; SVE-LE-NEXT:    bit v3.16b, v2.16b, v11.16b
+; SVE-LE-NEXT:    bsl v17.16b, v0.16b, v1.16b
+; SVE-LE-NEXT:    cmhi v0.8h, v25.8h, v4.8h
+; SVE-LE-NEXT:    bsl v20.16b, v29.16b, v26.16b
 ; SVE-LE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
-; SVE-LE-NEXT:    bsl v4.16b, v0.16b, v1.16b
-; SVE-LE-NEXT:    cmhi v1.8h, v9.8h, v5.8h
-; SVE-LE-NEXT:    cmhi v5.8h, v9.8h, v6.8h
-; SVE-LE-NEXT:    bsl v21.16b, v31.16b, v23.16b
-; SVE-LE-NEXT:    cmhi v6.8h, v9.8h, v7.8h
-; SVE-LE-NEXT:    mov v0.16b, v2.16b
+; SVE-LE-NEXT:    bsl v21.16b, v12.16b, v28.16b
+; SVE-LE-NEXT:    bsl v22.16b, v31.16b, v8.16b
+; SVE-LE-NEXT:    cmhi v1.8h, v25.8h, v5.8h
+; SVE-LE-NEXT:    cmhi v2.8h, v25.8h, v6.8h
 ; SVE-LE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
-; SVE-LE-NEXT:    mov v2.16b, v5.16b
+; SVE-LE-NEXT:    cmhi v4.8h, v25.8h, v7.8h
+; SVE-LE-NEXT:    bsl v0.16b, v18.16b, v16.16b
 ; SVE-LE-NEXT:    bsl v1.16b, v20.16b, v19.16b
-; SVE-LE-NEXT:    bsl v0.16b, v18.16b, v17.16b
-; SVE-LE-NEXT:    bit v3.16b, v4.16b, v6.16b
-; SVE-LE-NEXT:    bsl v2.16b, v16.16b, v21.16b
+; SVE-LE-NEXT:    bsl v2.16b, v22.16b, v21.16b
+; SVE-LE-NEXT:    bit v3.16b, v17.16b, v4.16b
 ; SVE-LE-NEXT:    ldr d12, [sp], #48 // 8-byte Folded Reload
 ; SVE-LE-NEXT:    ret
 ;
@@ -1812,136 +1691,105 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    str d12, [sp, #-48]! // 8-byte Folded Spill
 ; SVE-BE-NEXT:    rev64 v7.8h, v7.8h
-; SVE-BE-NEXT:    rev64 v16.8h, v6.8h
-; SVE-BE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
-; SVE-BE-NEXT:    rev64 v5.8h, v5.8h
-; SVE-BE-NEXT:    rev64 v17.8h, v1.8h
+; SVE-BE-NEXT:    rev64 v6.8h, v6.8h
 ; SVE-BE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
-; SVE-BE-NEXT:    rev64 v18.8h, v2.8h
-; SVE-BE-NEXT:    rev64 v21.8h, v3.8h
+; SVE-BE-NEXT:    rev64 v2.8h, v2.8h
+; SVE-BE-NEXT:    rev64 v3.8h, v3.8h
+; SVE-BE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
+; SVE-BE-NEXT:    rev64 v4.8h, v4.8h
+; SVE-BE-NEXT:    rev64 v5.8h, v5.8h
 ; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
-; SVE-BE-NEXT:    movi v3.8h, #8
-; SVE-BE-NEXT:    ext v6.16b, v7.16b, v7.16b, #8
-; SVE-BE-NEXT:    rev64 v7.8h, v4.8h
-; SVE-BE-NEXT:    ext v4.16b, v16.16b, v16.16b, #8
-; SVE-BE-NEXT:    ext v1.16b, v5.16b, v5.16b, #8
-; SVE-BE-NEXT:    movi v16.16b, #2
-; SVE-BE-NEXT:    ext v17.16b, v17.16b, v17.16b, #8
-; SVE-BE-NEXT:    ext v21.16b, v21.16b, v21.16b, #8
-; SVE-BE-NEXT:    ext v18.16b, v18.16b, v18.16b, #8
-; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    ext v2.16b, v7.16b, v7.16b, #8
-; SVE-BE-NEXT:    movprfx z20, z6
-; SVE-BE-NEXT:    sub z20.h, z20.h, #24 // =0x18
-; SVE-BE-NEXT:    movprfx z5, z4
-; SVE-BE-NEXT:    sub z5.h, z5.h, #24 // =0x18
-; SVE-BE-NEXT:    movprfx z23, z1
-; SVE-BE-NEXT:    sub z23.h, z23.h, #24 // =0x18
-; SVE-BE-NEXT:    movprfx z19, z6
-; SVE-BE-NEXT:    sub z19.h, z19.h, #16 // =0x10
-; SVE-BE-NEXT:    movprfx z22, z6
-; SVE-BE-NEXT:    sub z22.h, z22.h, #8 // =0x8
-; SVE-BE-NEXT:    movprfx z25, z4
-; SVE-BE-NEXT:    sub z25.h, z25.h, #16 // =0x10
-; SVE-BE-NEXT:    movprfx z27, z1
-; SVE-BE-NEXT:    sub z27.h, z27.h, #16 // =0x10
-; SVE-BE-NEXT:    movprfx z30, z4
-; SVE-BE-NEXT:    sub z30.h, z30.h, #8 // =0x8
-; SVE-BE-NEXT:    mul v7.8h, v20.8h, v16.8h
-; SVE-BE-NEXT:    mul v5.8h, v5.8h, v16.8h
-; SVE-BE-NEXT:    movprfx z8, z1
-; SVE-BE-NEXT:    sub z8.h, z8.h, #8 // =0x8
-; SVE-BE-NEXT:    movprfx z26, z2
-; SVE-BE-NEXT:    sub z26.h, z26.h, #24 // =0x18
-; SVE-BE-NEXT:    mul v23.8h, v23.8h, v16.8h
-; SVE-BE-NEXT:    movprfx z29, z2
-; SVE-BE-NEXT:    sub z29.h, z29.h, #16 // =0x10
-; SVE-BE-NEXT:    movprfx z10, z2
-; SVE-BE-NEXT:    sub z10.h, z10.h, #8 // =0x8
-; SVE-BE-NEXT:    mul v20.8h, v19.8h, v16.8h
-; SVE-BE-NEXT:    mul v24.8h, v6.8h, v16.8h
-; SVE-BE-NEXT:    mul v22.8h, v22.8h, v16.8h
-; SVE-BE-NEXT:    mul v28.8h, v25.8h, v16.8h
-; SVE-BE-NEXT:    mul v31.8h, v27.8h, v16.8h
-; SVE-BE-NEXT:    mul v26.8h, v26.8h, v16.8h
-; SVE-BE-NEXT:    add z7.h, z7.h, #256 // =0x100
-; SVE-BE-NEXT:    add z5.h, z5.h, #256 // =0x100
-; SVE-BE-NEXT:    add z23.h, z23.h, #256 // =0x100
-; SVE-BE-NEXT:    mul v9.8h, v29.8h, v16.8h
-; SVE-BE-NEXT:    mul v11.8h, v4.8h, v16.8h
-; SVE-BE-NEXT:    mul v30.8h, v30.8h, v16.8h
-; SVE-BE-NEXT:    mul v12.8h, v1.8h, v16.8h
-; SVE-BE-NEXT:    mul v8.8h, v8.8h, v16.8h
-; SVE-BE-NEXT:    tbl v7.16b, { v21.16b }, v7.16b
-; SVE-BE-NEXT:    tbl v5.16b, { v21.16b }, v5.16b
-; SVE-BE-NEXT:    add z20.h, z20.h, #256 // =0x100
-; SVE-BE-NEXT:    add z26.h, z26.h, #256 // =0x100
-; SVE-BE-NEXT:    tbl v23.16b, { v21.16b }, v23.16b
-; SVE-BE-NEXT:    add z24.h, z24.h, #256 // =0x100
-; SVE-BE-NEXT:    add z28.h, z28.h, #256 // =0x100
-; SVE-BE-NEXT:    add z31.h, z31.h, #256 // =0x100
-; SVE-BE-NEXT:    add z9.h, z9.h, #256 // =0x100
-; SVE-BE-NEXT:    add z11.h, z11.h, #256 // =0x100
-; SVE-BE-NEXT:    add z12.h, z12.h, #256 // =0x100
-; SVE-BE-NEXT:    add z22.h, z22.h, #256 // =0x100
-; SVE-BE-NEXT:    tbl v21.16b, { v21.16b }, v26.16b
-; SVE-BE-NEXT:    mul v26.8h, v2.8h, v16.8h
-; SVE-BE-NEXT:    mul v16.8h, v10.8h, v16.8h
-; SVE-BE-NEXT:    add z30.h, z30.h, #256 // =0x100
-; SVE-BE-NEXT:    add z8.h, z8.h, #256 // =0x100
-; SVE-BE-NEXT:    tbl v20.16b, { v18.16b }, v20.16b
-; SVE-BE-NEXT:    tbl v24.16b, { v0.16b }, v24.16b
-; SVE-BE-NEXT:    tbl v28.16b, { v18.16b }, v28.16b
-; SVE-BE-NEXT:    tbl v31.16b, { v18.16b }, v31.16b
-; SVE-BE-NEXT:    tbl v18.16b, { v18.16b }, v9.16b
-; SVE-BE-NEXT:    tbl v11.16b, { v0.16b }, v11.16b
-; SVE-BE-NEXT:    tbl v12.16b, { v0.16b }, v12.16b
-; SVE-BE-NEXT:    add z26.h, z26.h, #256 // =0x100
-; SVE-BE-NEXT:    add z16.h, z16.h, #256 // =0x100
-; SVE-BE-NEXT:    cmhi v19.8h, v3.8h, v19.8h
-; SVE-BE-NEXT:    cmhi v10.8h, v3.8h, v6.8h
-; SVE-BE-NEXT:    tbl v22.16b, { v17.16b }, v22.16b
-; SVE-BE-NEXT:    movi v9.8h, #16
-; SVE-BE-NEXT:    tbl v30.16b, { v17.16b }, v30.16b
-; SVE-BE-NEXT:    cmhi v29.8h, v3.8h, v29.8h
-; SVE-BE-NEXT:    cmhi v27.8h, v3.8h, v27.8h
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v26.16b
-; SVE-BE-NEXT:    tbl v16.16b, { v17.16b }, v16.16b
-; SVE-BE-NEXT:    cmhi v26.8h, v3.8h, v4.8h
-; SVE-BE-NEXT:    tbl v17.16b, { v17.16b }, v8.16b
-; SVE-BE-NEXT:    cmhi v8.8h, v3.8h, v2.8h
-; SVE-BE-NEXT:    cmhi v25.8h, v3.8h, v25.8h
-; SVE-BE-NEXT:    cmhi v3.8h, v3.8h, v1.8h
-; SVE-BE-NEXT:    bit v7.16b, v20.16b, v19.16b
-; SVE-BE-NEXT:    mov v19.16b, v10.16b
-; SVE-BE-NEXT:    mov v20.16b, v26.16b
-; SVE-BE-NEXT:    bif v18.16b, v21.16b, v29.16b
-; SVE-BE-NEXT:    cmhi v2.8h, v9.8h, v2.8h
-; SVE-BE-NEXT:    bif v0.16b, v16.16b, v8.16b
-; SVE-BE-NEXT:    mov v16.16b, v27.16b
-; SVE-BE-NEXT:    cmhi v6.8h, v9.8h, v6.8h
-; SVE-BE-NEXT:    bsl v19.16b, v24.16b, v22.16b
-; SVE-BE-NEXT:    bit v5.16b, v28.16b, v25.16b
-; SVE-BE-NEXT:    bsl v3.16b, v12.16b, v17.16b
-; SVE-BE-NEXT:    bsl v20.16b, v11.16b, v30.16b
-; SVE-BE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
-; SVE-BE-NEXT:    bsl v16.16b, v31.16b, v23.16b
-; SVE-BE-NEXT:    cmhi v4.8h, v9.8h, v4.8h
-; SVE-BE-NEXT:    cmhi v1.8h, v9.8h, v1.8h
-; SVE-BE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
-; SVE-BE-NEXT:    bif v0.16b, v18.16b, v2.16b
-; SVE-BE-NEXT:    mov v2.16b, v6.16b
-; SVE-BE-NEXT:    bsl v4.16b, v20.16b, v5.16b
-; SVE-BE-NEXT:    bsl v1.16b, v3.16b, v16.16b
-; SVE-BE-NEXT:    bsl v2.16b, v19.16b, v7.16b
-; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
-; SVE-BE-NEXT:    rev64 v3.8h, v4.8h
 ; SVE-BE-NEXT:    rev64 v1.8h, v1.8h
+; SVE-BE-NEXT:    movi v16.8h, #8
+; SVE-BE-NEXT:    movi v25.8h, #16
+; SVE-BE-NEXT:    ext v7.16b, v7.16b, v7.16b, #8
+; SVE-BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
+; SVE-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
+; SVE-BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
+; SVE-BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
+; SVE-BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
+; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
+; SVE-BE-NEXT:    movprfx z17, z7
+; SVE-BE-NEXT:    sub z17.h, z17.h, #24 // =0x18
+; SVE-BE-NEXT:    movprfx z18, z7
+; SVE-BE-NEXT:    sub z18.h, z18.h, #16 // =0x10
+; SVE-BE-NEXT:    movprfx z19, z7
+; SVE-BE-NEXT:    sub z19.h, z19.h, #8 // =0x8
+; SVE-BE-NEXT:    movprfx z21, z6
+; SVE-BE-NEXT:    sub z21.h, z21.h, #24 // =0x18
+; SVE-BE-NEXT:    movprfx z22, z6
+; SVE-BE-NEXT:    sub z22.h, z22.h, #16 // =0x10
+; SVE-BE-NEXT:    cmhi v24.8h, v16.8h, v7.8h
+; SVE-BE-NEXT:    movprfx z28, z5
+; SVE-BE-NEXT:    sub z28.h, z28.h, #24 // =0x18
+; SVE-BE-NEXT:    movprfx z30, z5
+; SVE-BE-NEXT:    sub z30.h, z30.h, #16 // =0x10
+; SVE-BE-NEXT:    movprfx z31, z4
+; SVE-BE-NEXT:    sub z31.h, z31.h, #24 // =0x18
+; SVE-BE-NEXT:    tbl z17.h, { z3.h }, z17.h
+; SVE-BE-NEXT:    tbl z23.h, { z2.h }, z18.h
+; SVE-BE-NEXT:    movprfx z8, z4
+; SVE-BE-NEXT:    sub z8.h, z8.h, #16 // =0x10
+; SVE-BE-NEXT:    movprfx z9, z4
+; SVE-BE-NEXT:    sub z9.h, z9.h, #8 // =0x8
+; SVE-BE-NEXT:    cmhi v18.8h, v16.8h, v18.8h
+; SVE-BE-NEXT:    movprfx z26, z6
+; SVE-BE-NEXT:    sub z26.h, z26.h, #8 // =0x8
+; SVE-BE-NEXT:    movprfx z11, z5
+; SVE-BE-NEXT:    sub z11.h, z11.h, #8 // =0x8
+; SVE-BE-NEXT:    tbl z20.h, { z0.h }, z7.h
+; SVE-BE-NEXT:    tbl z19.h, { z1.h }, z19.h
+; SVE-BE-NEXT:    tbl z21.h, { z3.h }, z21.h
+; SVE-BE-NEXT:    tbl z27.h, { z2.h }, z22.h
+; SVE-BE-NEXT:    tbl z29.h, { z0.h }, z6.h
+; SVE-BE-NEXT:    tbl z28.h, { z3.h }, z28.h
+; SVE-BE-NEXT:    tbl z12.h, { z2.h }, z30.h
+; SVE-BE-NEXT:    tbl z3.h, { z3.h }, z31.h
+; SVE-BE-NEXT:    tbl z31.h, { z0.h }, z5.h
+; SVE-BE-NEXT:    tbl z2.h, { z2.h }, z8.h
+; SVE-BE-NEXT:    tbl z0.h, { z0.h }, z4.h
+; SVE-BE-NEXT:    tbl z9.h, { z1.h }, z9.h
+; SVE-BE-NEXT:    cmhi v22.8h, v16.8h, v22.8h
+; SVE-BE-NEXT:    tbl z26.h, { z1.h }, z26.h
+; SVE-BE-NEXT:    cmhi v10.8h, v16.8h, v6.8h
+; SVE-BE-NEXT:    tbl z1.h, { z1.h }, z11.h
+; SVE-BE-NEXT:    cmhi v8.8h, v16.8h, v8.8h
+; SVE-BE-NEXT:    cmhi v11.8h, v16.8h, v4.8h
+; SVE-BE-NEXT:    cmhi v30.8h, v16.8h, v30.8h
+; SVE-BE-NEXT:    bit v17.16b, v23.16b, v18.16b
+; SVE-BE-NEXT:    mov v18.16b, v24.16b
+; SVE-BE-NEXT:    cmhi v16.8h, v16.8h, v5.8h
+; SVE-BE-NEXT:    cmhi v4.8h, v25.8h, v4.8h
+; SVE-BE-NEXT:    bif v2.16b, v3.16b, v8.16b
+; SVE-BE-NEXT:    cmhi v7.8h, v25.8h, v7.8h
+; SVE-BE-NEXT:    cmhi v6.8h, v25.8h, v6.8h
+; SVE-BE-NEXT:    bif v0.16b, v9.16b, v11.16b
+; SVE-BE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; SVE-BE-NEXT:    bsl v18.16b, v20.16b, v19.16b
+; SVE-BE-NEXT:    mov v19.16b, v22.16b
+; SVE-BE-NEXT:    mov v20.16b, v10.16b
+; SVE-BE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
+; SVE-BE-NEXT:    mov v3.16b, v30.16b
+; SVE-BE-NEXT:    bit v1.16b, v31.16b, v16.16b
+; SVE-BE-NEXT:    cmhi v5.8h, v25.8h, v5.8h
+; SVE-BE-NEXT:    bsl v19.16b, v27.16b, v21.16b
+; SVE-BE-NEXT:    bsl v20.16b, v29.16b, v26.16b
+; SVE-BE-NEXT:    bif v0.16b, v2.16b, v4.16b
+; SVE-BE-NEXT:    bsl v3.16b, v12.16b, v28.16b
+; SVE-BE-NEXT:    mov v2.16b, v7.16b
+; SVE-BE-NEXT:    mov v4.16b, v6.16b
+; SVE-BE-NEXT:    bsl v2.16b, v18.16b, v17.16b
+; SVE-BE-NEXT:    bsl v4.16b, v20.16b, v19.16b
+; SVE-BE-NEXT:    rev64 v0.8h, v0.8h
+; SVE-BE-NEXT:    bif v1.16b, v3.16b, v5.16b
+; SVE-BE-NEXT:    rev64 v3.8h, v4.8h
 ; SVE-BE-NEXT:    rev64 v4.8h, v2.8h
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; SVE-BE-NEXT:    rev64 v1.8h, v1.8h
 ; SVE-BE-NEXT:    ext v2.16b, v3.16b, v3.16b, #8
-; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v3.16b, v4.16b, v4.16b, #8
+; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ldr d12, [sp], #48 // 8-byte Folded Reload
 ; SVE-BE-NEXT:    ret
   %res = call <32 x i16> @llvm.vector.shuffle(<32 x i16> %v, <32 x i16> %mask)
@@ -2642,67 +2490,47 @@ define <8 x i32> @shuffle_v8i32_i8_mask(<8 x i32> %v, <8 x i8> %mask) nounwind {
 ; SVE-LE-LABEL: shuffle_v8i32_i8_mask:
 ; SVE-LE:       // %bb.0:
 ; SVE-LE-NEXT:    ushll v2.8h, v2.8b, #0
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v4.16b, #4
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    dup v5.4s, w8
+; SVE-LE-NEXT:    movi v5.4s, #4
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; SVE-LE-NEXT:    ushll2 v3.4s, v2.8h, #0
 ; SVE-LE-NEXT:    ushll v2.4s, v2.4h, #0
-; SVE-LE-NEXT:    mov v16.16b, v5.16b
-; SVE-LE-NEXT:    mov v17.16b, v5.16b
-; SVE-LE-NEXT:    mov v18.16b, v5.16b
-; SVE-LE-NEXT:    movprfx z6, z3
+; SVE-LE-NEXT:    movprfx z4, z3
+; SVE-LE-NEXT:    sub z4.s, z4.s, #4 // =0x4
+; SVE-LE-NEXT:    movprfx z6, z2
 ; SVE-LE-NEXT:    sub z6.s, z6.s, #4 // =0x4
-; SVE-LE-NEXT:    movprfx z7, z2
-; SVE-LE-NEXT:    sub z7.s, z7.s, #4 // =0x4
-; SVE-LE-NEXT:    mla v16.4s, v3.4s, v4.4s
-; SVE-LE-NEXT:    mla v18.4s, v2.4s, v4.4s
-; SVE-LE-NEXT:    mla v17.4s, v6.4s, v4.4s
-; SVE-LE-NEXT:    mla v5.4s, v7.4s, v4.4s
-; SVE-LE-NEXT:    movi v4.4s, #4
-; SVE-LE-NEXT:    tbl v6.16b, { v0.16b }, v16.16b
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v18.16b
-; SVE-LE-NEXT:    tbl v7.16b, { v1.16b }, v17.16b
-; SVE-LE-NEXT:    tbl v5.16b, { v1.16b }, v5.16b
-; SVE-LE-NEXT:    cmhi v1.4s, v4.4s, v3.4s
-; SVE-LE-NEXT:    cmhi v2.4s, v4.4s, v2.4s
-; SVE-LE-NEXT:    bsl v1.16b, v6.16b, v7.16b
-; SVE-LE-NEXT:    bif v0.16b, v5.16b, v2.16b
+; SVE-LE-NEXT:    tbl z4.s, { z1.s }, z4.s
+; SVE-LE-NEXT:    tbl z6.s, { z1.s }, z6.s
+; SVE-LE-NEXT:    tbl z1.s, { z0.s }, z3.s
+; SVE-LE-NEXT:    tbl z0.s, { z0.s }, z2.s
+; SVE-LE-NEXT:    cmhi v3.4s, v5.4s, v3.4s
+; SVE-LE-NEXT:    cmhi v2.4s, v5.4s, v2.4s
+; SVE-LE-NEXT:    bif v1.16b, v4.16b, v3.16b
+; SVE-LE-NEXT:    bif v0.16b, v6.16b, v2.16b
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v8i32_i8_mask:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v2.8b, v2.8b
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movi v4.16b, #4
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
 ; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
-; SVE-BE-NEXT:    dup v5.4s, w8
+; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
+; SVE-BE-NEXT:    movi v5.4s, #4
 ; SVE-BE-NEXT:    ushll v2.8h, v2.8b, #0
-; SVE-BE-NEXT:    mov v7.16b, v5.16b
-; SVE-BE-NEXT:    mov v17.16b, v5.16b
-; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
+; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ushll v3.4s, v2.4h, #0
 ; SVE-BE-NEXT:    ushll2 v2.4s, v2.8h, #0
-; SVE-BE-NEXT:    movprfx z6, z3
+; SVE-BE-NEXT:    movprfx z4, z3
+; SVE-BE-NEXT:    sub z4.s, z4.s, #4 // =0x4
+; SVE-BE-NEXT:    movprfx z6, z2
 ; SVE-BE-NEXT:    sub z6.s, z6.s, #4 // =0x4
-; SVE-BE-NEXT:    movprfx z16, z2
-; SVE-BE-NEXT:    sub z16.s, z16.s, #4 // =0x4
-; SVE-BE-NEXT:    mla v17.4s, v3.4s, v4.4s
-; SVE-BE-NEXT:    mla v7.4s, v6.4s, v4.4s
-; SVE-BE-NEXT:    mov v6.16b, v5.16b
-; SVE-BE-NEXT:    mla v5.4s, v16.4s, v4.4s
-; SVE-BE-NEXT:    tbl v16.16b, { v0.16b }, v17.16b
-; SVE-BE-NEXT:    mla v6.4s, v2.4s, v4.4s
-; SVE-BE-NEXT:    movi v4.4s, #4
-; SVE-BE-NEXT:    tbl v7.16b, { v1.16b }, v7.16b
-; SVE-BE-NEXT:    tbl v1.16b, { v1.16b }, v5.16b
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v6.16b
-; SVE-BE-NEXT:    cmhi v3.4s, v4.4s, v3.4s
-; SVE-BE-NEXT:    cmhi v2.4s, v4.4s, v2.4s
-; SVE-BE-NEXT:    bsl v3.16b, v16.16b, v7.16b
+; SVE-BE-NEXT:    tbl z4.s, { z1.s }, z4.s
+; SVE-BE-NEXT:    tbl z1.s, { z1.s }, z6.s
+; SVE-BE-NEXT:    tbl z6.s, { z0.s }, z3.s
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z2.s
+; SVE-BE-NEXT:    cmhi v3.4s, v5.4s, v3.4s
+; SVE-BE-NEXT:    cmhi v2.4s, v5.4s, v2.4s
+; SVE-BE-NEXT:    bsl v3.16b, v6.16b, v4.16b
 ; SVE-BE-NEXT:    bif v0.16b, v1.16b, v2.16b
 ; SVE-BE-NEXT:    rev64 v2.4s, v3.4s
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
@@ -2784,31 +2612,22 @@ define <8 x i32> @shuffle_v8i32_i64_mask(<8 x i32> %v, <8 x i64> %mask) nounwind
 ;
 ; SVE-LE-LABEL: shuffle_v8i32_i64_mask:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
 ; SVE-LE-NEXT:    uzp1 v2.4s, v2.4s, v3.4s
 ; SVE-LE-NEXT:    uzp1 v3.4s, v4.4s, v5.4s
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    movi v4.16b, #4
-; SVE-LE-NEXT:    dup v5.4s, w8
-; SVE-LE-NEXT:    movprfx z6, z2
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    movi v5.4s, #4
+; SVE-LE-NEXT:    movprfx z4, z2
+; SVE-LE-NEXT:    sub z4.s, z4.s, #4 // =0x4
+; SVE-LE-NEXT:    movprfx z6, z3
 ; SVE-LE-NEXT:    sub z6.s, z6.s, #4 // =0x4
-; SVE-LE-NEXT:    movprfx z7, z3
-; SVE-LE-NEXT:    sub z7.s, z7.s, #4 // =0x4
-; SVE-LE-NEXT:    mov v16.16b, v5.16b
-; SVE-LE-NEXT:    mov v17.16b, v5.16b
-; SVE-LE-NEXT:    mov v18.16b, v5.16b
-; SVE-LE-NEXT:    mla v5.4s, v7.4s, v4.4s
-; SVE-LE-NEXT:    mla v16.4s, v2.4s, v4.4s
-; SVE-LE-NEXT:    mla v17.4s, v6.4s, v4.4s
-; SVE-LE-NEXT:    mla v18.4s, v3.4s, v4.4s
-; SVE-LE-NEXT:    movi v4.4s, #4
-; SVE-LE-NEXT:    tbl v6.16b, { v0.16b }, v16.16b
-; SVE-LE-NEXT:    tbl v7.16b, { v1.16b }, v17.16b
-; SVE-LE-NEXT:    tbl v16.16b, { v0.16b }, v18.16b
-; SVE-LE-NEXT:    tbl v1.16b, { v1.16b }, v5.16b
-; SVE-LE-NEXT:    cmhi v0.4s, v4.4s, v2.4s
-; SVE-LE-NEXT:    cmhi v2.4s, v4.4s, v3.4s
-; SVE-LE-NEXT:    bsl v0.16b, v6.16b, v7.16b
+; SVE-LE-NEXT:    tbl z7.s, { z0.s }, z2.s
+; SVE-LE-NEXT:    tbl z16.s, { z0.s }, z3.s
+; SVE-LE-NEXT:    cmhi v0.4s, v5.4s, v2.4s
+; SVE-LE-NEXT:    cmhi v2.4s, v5.4s, v3.4s
+; SVE-LE-NEXT:    tbl z4.s, { z1.s }, z4.s
+; SVE-LE-NEXT:    tbl z1.s, { z1.s }, z6.s
+; SVE-LE-NEXT:    bsl v0.16b, v7.16b, v4.16b
 ; SVE-LE-NEXT:    bit v1.16b, v16.16b, v2.16b
 ; SVE-LE-NEXT:    ret
 ;
@@ -2816,39 +2635,27 @@ define <8 x i32> @shuffle_v8i32_i64_mask(<8 x i32> %v, <8 x i64> %mask) nounwind
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
 ; SVE-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
 ; SVE-BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
 ; SVE-BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
+; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
 ; SVE-BE-NEXT:    uzp1 v2.4s, v2.4s, v3.4s
-; SVE-BE-NEXT:    movi v3.16b, #4
 ; SVE-BE-NEXT:    uzp1 v4.4s, v4.4s, v5.4s
-; SVE-BE-NEXT:    dup v5.4s, w8
-; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    movprfx z7, z2
-; SVE-BE-NEXT:    sub z7.s, z7.s, #4 // =0x4
-; SVE-BE-NEXT:    mov v16.16b, v5.16b
-; SVE-BE-NEXT:    mov v17.16b, v5.16b
-; SVE-BE-NEXT:    movprfx z6, z4
+; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
+; SVE-BE-NEXT:    movi v5.4s, #4
+; SVE-BE-NEXT:    movprfx z6, z2
 ; SVE-BE-NEXT:    sub z6.s, z6.s, #4 // =0x4
-; SVE-BE-NEXT:    mov v18.16b, v5.16b
-; SVE-BE-NEXT:    mla v16.4s, v4.4s, v3.4s
-; SVE-BE-NEXT:    mla v5.4s, v7.4s, v3.4s
-; SVE-BE-NEXT:    mla v17.4s, v6.4s, v3.4s
-; SVE-BE-NEXT:    mla v18.4s, v2.4s, v3.4s
-; SVE-BE-NEXT:    movi v3.4s, #4
-; SVE-BE-NEXT:    tbl v6.16b, { v0.16b }, v16.16b
-; SVE-BE-NEXT:    cmhi v4.4s, v3.4s, v4.4s
-; SVE-BE-NEXT:    tbl v7.16b, { v1.16b }, v17.16b
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v18.16b
-; SVE-BE-NEXT:    tbl v1.16b, { v1.16b }, v5.16b
-; SVE-BE-NEXT:    cmhi v2.4s, v3.4s, v2.4s
-; SVE-BE-NEXT:    mov v3.16b, v4.16b
+; SVE-BE-NEXT:    movprfx z3, z4
+; SVE-BE-NEXT:    sub z3.s, z3.s, #4 // =0x4
+; SVE-BE-NEXT:    tbl z7.s, { z0.s }, z4.s
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z2.s
+; SVE-BE-NEXT:    cmhi v4.4s, v5.4s, v4.4s
+; SVE-BE-NEXT:    cmhi v2.4s, v5.4s, v2.4s
+; SVE-BE-NEXT:    tbl z3.s, { z1.s }, z3.s
+; SVE-BE-NEXT:    tbl z1.s, { z1.s }, z6.s
+; SVE-BE-NEXT:    bit v3.16b, v7.16b, v4.16b
 ; SVE-BE-NEXT:    bif v0.16b, v1.16b, v2.16b
-; SVE-BE-NEXT:    bsl v3.16b, v6.16b, v7.16b
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
 ; SVE-BE-NEXT:    rev64 v1.4s, v3.4s
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
@@ -2913,18 +2720,20 @@ define <32 x i8> @shuffle_v32i8_i16_mask(<32 x i8> %v, <32 x i16> %mask) nounwin
 ; SVE-LE:       // %bb.0:
 ; SVE-LE-NEXT:    uzp1 v2.16b, v2.16b, v3.16b
 ; SVE-LE-NEXT:    uzp1 v3.16b, v4.16b, v5.16b
-; SVE-LE-NEXT:    movi v4.16b, #16
-; SVE-LE-NEXT:    movprfx z5, z2
-; SVE-LE-NEXT:    sub z5.b, z5.b, #16 // =0x10
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    movi v5.16b, #16
+; SVE-LE-NEXT:    movprfx z4, z2
+; SVE-LE-NEXT:    sub z4.b, z4.b, #16 // =0x10
 ; SVE-LE-NEXT:    movprfx z6, z3
 ; SVE-LE-NEXT:    sub z6.b, z6.b, #16 // =0x10
-; SVE-LE-NEXT:    tbl v7.16b, { v0.16b }, v2.16b
-; SVE-LE-NEXT:    tbl v16.16b, { v0.16b }, v3.16b
-; SVE-LE-NEXT:    cmhi v0.16b, v4.16b, v2.16b
-; SVE-LE-NEXT:    cmhi v2.16b, v4.16b, v3.16b
-; SVE-LE-NEXT:    tbl v5.16b, { v1.16b }, v5.16b
-; SVE-LE-NEXT:    tbl v1.16b, { v1.16b }, v6.16b
-; SVE-LE-NEXT:    bsl v0.16b, v7.16b, v5.16b
+; SVE-LE-NEXT:    tbl z7.b, { z0.b }, z2.b
+; SVE-LE-NEXT:    tbl z16.b, { z0.b }, z3.b
+; SVE-LE-NEXT:    cmhi v0.16b, v5.16b, v2.16b
+; SVE-LE-NEXT:    cmhi v2.16b, v5.16b, v3.16b
+; SVE-LE-NEXT:    tbl z4.b, { z1.b }, z4.b
+; SVE-LE-NEXT:    tbl z1.b, { z1.b }, z6.b
+; SVE-LE-NEXT:    bsl v0.16b, v7.16b, v4.16b
 ; SVE-LE-NEXT:    bit v1.16b, v16.16b, v2.16b
 ; SVE-LE-NEXT:    ret
 ;
@@ -2943,20 +2752,19 @@ define <32 x i8> @shuffle_v32i8_i16_mask(<32 x i8> %v, <32 x i16> %mask) nounwin
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    uzp1 v2.16b, v2.16b, v3.16b
-; SVE-BE-NEXT:    movi v3.16b, #16
 ; SVE-BE-NEXT:    uzp1 v4.16b, v4.16b, v5.16b
+; SVE-BE-NEXT:    movi v5.16b, #16
 ; SVE-BE-NEXT:    movprfx z6, z2
 ; SVE-BE-NEXT:    sub z6.b, z6.b, #16 // =0x10
-; SVE-BE-NEXT:    movprfx z5, z4
-; SVE-BE-NEXT:    sub z5.b, z5.b, #16 // =0x10
-; SVE-BE-NEXT:    tbl v7.16b, { v0.16b }, v4.16b
-; SVE-BE-NEXT:    cmhi v4.16b, v3.16b, v4.16b
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v2.16b
-; SVE-BE-NEXT:    cmhi v2.16b, v3.16b, v2.16b
-; SVE-BE-NEXT:    tbl v5.16b, { v1.16b }, v5.16b
-; SVE-BE-NEXT:    tbl v1.16b, { v1.16b }, v6.16b
-; SVE-BE-NEXT:    mov v3.16b, v4.16b
-; SVE-BE-NEXT:    bsl v3.16b, v7.16b, v5.16b
+; SVE-BE-NEXT:    movprfx z3, z4
+; SVE-BE-NEXT:    sub z3.b, z3.b, #16 // =0x10
+; SVE-BE-NEXT:    tbl z7.b, { z0.b }, z4.b
+; SVE-BE-NEXT:    tbl z0.b, { z0.b }, z2.b
+; SVE-BE-NEXT:    cmhi v4.16b, v5.16b, v4.16b
+; SVE-BE-NEXT:    cmhi v2.16b, v5.16b, v2.16b
+; SVE-BE-NEXT:    tbl z3.b, { z1.b }, z3.b
+; SVE-BE-NEXT:    tbl z1.b, { z1.b }, z6.b
+; SVE-BE-NEXT:    bit v3.16b, v7.16b, v4.16b
 ; SVE-BE-NEXT:    bif v0.16b, v1.16b, v2.16b
 ; SVE-BE-NEXT:    rev64 v0.16b, v0.16b
 ; SVE-BE-NEXT:    rev64 v1.16b, v3.16b
@@ -3000,28 +2808,19 @@ define <2 x i16> @shuffle_v2i16(<2 x i16> %v, <2 x i16> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v2i16:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
 ; SVE-LE-NEXT:    // kill: def $d1 killed $d1 def $z1
-; SVE-LE-NEXT:    movi v2.8b, #4
-; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $q0
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $z0
 ; SVE-LE-NEXT:    and z1.s, z1.s, #0xffff
-; SVE-LE-NEXT:    dup v3.2s, w8
-; SVE-LE-NEXT:    mla v3.2s, v1.2s, v2.2s
-; SVE-LE-NEXT:    tbl v0.8b, { v0.16b }, v3.8b
+; SVE-LE-NEXT:    tbl z0.s, { z0.s }, z1.s
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v2i16:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v1.2s, v1.2s
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movi v2.8b, #4
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
 ; SVE-BE-NEXT:    rev64 v0.2s, v0.2s
-; SVE-BE-NEXT:    dup v3.2s, w8
 ; SVE-BE-NEXT:    and z1.s, z1.s, #0xffff
-; SVE-BE-NEXT:    mla v3.2s, v1.2s, v2.2s
-; SVE-BE-NEXT:    tbl v0.8b, { v0.16b }, v3.8b
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z1.s
 ; SVE-BE-NEXT:    rev64 v0.2s, v0.2s
 ; SVE-BE-NEXT:    ret
   %res = call <2 x i16> @llvm.vector.shuffle.v2i16.v2i16(<2 x i16> %v, <2 x i16> %mask)
@@ -3065,23 +2864,19 @@ define <4 x i8> @shuffle_v4i8(<4 x i8> %v, <4 x i8> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v4i8:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    movi v2.8b, #2
+; SVE-LE-NEXT:    // kill: def $d1 killed $d1 def $z1
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $z0
 ; SVE-LE-NEXT:    bic v1.4h, #255, lsl #8
-; SVE-LE-NEXT:    // kill: def $d0 killed $d0 def $q0
-; SVE-LE-NEXT:    mul v1.4h, v1.4h, v2.4h
-; SVE-LE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-LE-NEXT:    tbl v0.8b, { v0.16b }, v1.8b
+; SVE-LE-NEXT:    tbl z0.h, { z0.h }, z1.h
+; SVE-LE-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v4i8:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v1.4h, v1.4h
-; SVE-BE-NEXT:    movi v2.8b, #2
 ; SVE-BE-NEXT:    rev64 v0.4h, v0.4h
 ; SVE-BE-NEXT:    bic v1.4h, #255, lsl #8
-; SVE-BE-NEXT:    mul v1.4h, v1.4h, v2.4h
-; SVE-BE-NEXT:    add z1.h, z1.h, #256 // =0x100
-; SVE-BE-NEXT:    tbl v0.8b, { v0.16b }, v1.8b
+; SVE-BE-NEXT:    tbl z0.h, { z0.h }, z1.h
 ; SVE-BE-NEXT:    rev64 v0.4h, v0.4h
 ; SVE-BE-NEXT:    ret
   %res = call <4 x i8> @llvm.vector.shuffle.v4i8.v4i8(<4 x i8> %v, <4 x i8> %mask)
@@ -3117,26 +2912,19 @@ define <3 x i32> @shuffle_v3i32(<3 x i32> %v, <3 x i32> %mask) nounwind {
 ;
 ; SVE-LE-LABEL: shuffle_v3i32:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v2.16b, #4
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    dup v3.4s, w8
-; SVE-LE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    tbl z0.s, { z0.s }, z1.s
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v3i32:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movi v2.16b, #4
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    dup v3.4s, w8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z1.s
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -3173,26 +2961,19 @@ define <4 x i24> @shuffle_v4i24_i32_mask(<4 x i24> %v, <4 x i32> %mask) nounwind
 ;
 ; SVE-LE-LABEL: shuffle_v4i24_i32_mask:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v2.16b, #4
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    dup v3.4s, w8
-; SVE-LE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-LE-NEXT:    tbl z0.s, { z0.s }, z1.s
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v4i24_i32_mask:
 ; SVE-BE:       // %bb.0:
 ; SVE-BE-NEXT:    rev64 v1.4s, v1.4s
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movi v2.16b, #4
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    dup v3.4s, w8
 ; SVE-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    mla v3.4s, v1.4s, v2.4s
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v3.16b
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z1.s
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; SVE-BE-NEXT:    ret
@@ -3256,27 +3037,18 @@ define i32 @shuffle_v4i32_demanded_mask(<4 x i32> %v, i32 %mask0, i32 %mask1, i3
 ;
 ; SVE-LE-LABEL: shuffle_v4i32_demanded_mask:
 ; SVE-LE:       // %bb.0:
-; SVE-LE-NEXT:    mov w8, #256 // =0x100
-; SVE-LE-NEXT:    movi v1.16b, #4
-; SVE-LE-NEXT:    fmov s3, w0
-; SVE-LE-NEXT:    movk w8, #770, lsl #16
-; SVE-LE-NEXT:    dup v2.4s, w8
-; SVE-LE-NEXT:    mla v2.4s, v3.4s, v1.4s
-; SVE-LE-NEXT:    tbl v0.16b, { v0.16b }, v2.16b
+; SVE-LE-NEXT:    fmov s1, w0
+; SVE-LE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-LE-NEXT:    tbl z0.s, { z0.s }, z1.s
 ; SVE-LE-NEXT:    fmov w0, s0
 ; SVE-LE-NEXT:    ret
 ;
 ; SVE-BE-LABEL: shuffle_v4i32_demanded_mask:
 ; SVE-BE:       // %bb.0:
-; SVE-BE-NEXT:    mov w8, #256 // =0x100
-; SVE-BE-NEXT:    movi v1.16b, #4
 ; SVE-BE-NEXT:    rev64 v0.4s, v0.4s
-; SVE-BE-NEXT:    movk w8, #770, lsl #16
-; SVE-BE-NEXT:    fmov s3, w0
-; SVE-BE-NEXT:    dup v2.4s, w8
+; SVE-BE-NEXT:    fmov s1, w0
 ; SVE-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
-; SVE-BE-NEXT:    mla v2.4s, v3.4s, v1.4s
-; SVE-BE-NEXT:    tbl v0.16b, { v0.16b }, v2.16b
+; SVE-BE-NEXT:    tbl z0.s, { z0.s }, z1.s
 ; SVE-BE-NEXT:    fmov w0, s0
 ; SVE-BE-NEXT:    ret
   %a = insertelement <4 x i32> poison, i32 %mask0, i64 0
