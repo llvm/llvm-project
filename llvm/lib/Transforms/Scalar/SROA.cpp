@@ -2276,7 +2276,7 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
 static VectorType *checkVectorTypesForPromotion(
     Partition &P, const DataLayout &DL,
     SmallVectorImpl<VectorType *> &CandidateTys, bool HaveCommonEltTy,
-    Type *CommonEltTy, bool HaveVecPtrTy, bool HaveVecByteTy,
+    Type *CommonEltTy, bool HaveVecPtrTy, bool HaveByteTy,
     bool HaveCommonVecPtrTy, VectorType *CommonVecPtrTy, unsigned VScale) {
   // If we didn't find a vector type, nothing to do here.
   if (CandidateTys.empty())
@@ -2295,10 +2295,11 @@ static VectorType *checkVectorTypesForPromotion(
     CandidateTys.clear();
     CandidateTys.push_back(CommonVecPtrTy);
   } else if (!HaveCommonEltTy && !HaveVecPtrTy) {
-    // Integer-ify vector types. If any of them holds bytes, use byte vectors
-    // instead, as integers drop pointer provenance and per-bit poison.
+    // Integer-ify vector types. If the partition is accessed with bytes, use
+    // byte vectors instead, as integers drop pointer provenance and per-bit
+    // poison.
     for (VectorType *&VTy : CandidateTys) {
-      if (HaveVecByteTy)
+      if (HaveByteTy)
         VTy = cast<VectorType>(VTy->getWithNewType(
             Type::getByteNTy(VTy->getContext(), VTy->getScalarSizeInBits())));
       else if (!VTy->getElementType()->isIntegerTy())
@@ -2351,6 +2352,12 @@ static VectorType *checkVectorTypesForPromotion(
     }
 #endif
     CandidateTys.resize(1);
+    // If the partition is also accessed with bytes, use a byte vector instead,
+    // as integers drop pointer provenance and per-bit poison.
+    VectorType *&VTy = CandidateTys.front();
+    if (HaveByteTy && VTy->getElementType()->isIntegerTy())
+      VTy = cast<VectorType>(VTy->getWithNewType(
+          Type::getByteNTy(VTy->getContext(), VTy->getScalarSizeInBits())));
   }
 
   // FIXME: hack. Do we have a named constant for this?
@@ -2388,7 +2395,7 @@ static VectorType *createAndCheckVectorTypesForPromotion(
     function_ref<void(Type *)> CheckCandidateType, Partition &P,
     const DataLayout &DL, SmallVectorImpl<VectorType *> &CandidateTys,
     bool &HaveCommonEltTy, Type *&CommonEltTy, bool &HaveVecPtrTy,
-    bool &HaveVecByteTy, bool &HaveCommonVecPtrTy, VectorType *&CommonVecPtrTy,
+    bool &HaveByteTy, bool &HaveCommonVecPtrTy, VectorType *&CommonVecPtrTy,
     unsigned VScale) {
   [[maybe_unused]] VectorType *OriginalElt =
       CandidateTysCopy.size() ? CandidateTysCopy[0] : nullptr;
@@ -2416,7 +2423,7 @@ static VectorType *createAndCheckVectorTypesForPromotion(
 
   return checkVectorTypesForPromotion(
       P, DL, CandidateTys, HaveCommonEltTy, CommonEltTy, HaveVecPtrTy,
-      HaveVecByteTy, HaveCommonVecPtrTy, CommonVecPtrTy, VScale);
+      HaveByteTy, HaveCommonVecPtrTy, CommonVecPtrTy, VScale);
 }
 
 /// Test whether the given alloca partitioning and range of slices can be
@@ -2438,7 +2445,7 @@ static VectorType *isVectorPromotionViable(Partition &P, const DataLayout &DL,
   Type *CommonEltTy = nullptr;
   VectorType *CommonVecPtrTy = nullptr;
   bool HaveVecPtrTy = false;
-  bool HaveVecByteTy = false;
+  bool HaveByteTy = false;
   bool HaveCommonEltTy = true;
   bool HaveCommonVecPtrTy = true;
   auto CheckCandidateType = [&](Type *Ty) {
@@ -2467,9 +2474,6 @@ static VectorType *isVectorPromotionViable(Partition &P, const DataLayout &DL,
         else if (CommonVecPtrTy != VTy)
           HaveCommonVecPtrTy = false;
       }
-
-      if (EltTy->isByteTy())
-        HaveVecByteTy = true;
     }
   };
 
@@ -2484,6 +2488,8 @@ static VectorType *isVectorPromotionViable(Partition &P, const DataLayout &DL,
       continue;
 
     auto CandTy = Ty->getScalarType();
+    if (CandTy->isByteTy())
+      HaveByteTy = true;
     if (CandTy->isPointerTy() && (S.beginOffset() != P.beginOffset() ||
                                   S.endOffset() != P.endOffset())) {
       DeferredTys.insert(Ty);
@@ -2499,14 +2505,14 @@ static VectorType *isVectorPromotionViable(Partition &P, const DataLayout &DL,
   SmallVector<VectorType *, 4> CandidateTysCopy = CandidateTys;
   if (auto *VTy = createAndCheckVectorTypesForPromotion(
           LoadStoreTys, CandidateTysCopy, CheckCandidateType, P, DL,
-          CandidateTys, HaveCommonEltTy, CommonEltTy, HaveVecPtrTy,
-          HaveVecByteTy, HaveCommonVecPtrTy, CommonVecPtrTy, VScale))
+          CandidateTys, HaveCommonEltTy, CommonEltTy, HaveVecPtrTy, HaveByteTy,
+          HaveCommonVecPtrTy, CommonVecPtrTy, VScale))
     return VTy;
 
   CandidateTys.clear();
   return createAndCheckVectorTypesForPromotion(
       DeferredTys, CandidateTysCopy, CheckCandidateType, P, DL, CandidateTys,
-      HaveCommonEltTy, CommonEltTy, HaveVecPtrTy, HaveVecByteTy,
+      HaveCommonEltTy, CommonEltTy, HaveVecPtrTy, HaveByteTy,
       HaveCommonVecPtrTy, CommonVecPtrTy, VScale);
 }
 
