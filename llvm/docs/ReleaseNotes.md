@@ -325,6 +325,10 @@ Makes programs 10x faster by doing Special New Thing.
   how PGO profile use annotates instrumentable functions missing from the
   profile (`cold` sets `entry_count = 0` and `cold`; `hot` sets `hot`).
 
+- GlobalDCE has a new `drop-assumes` option, enabled late in the optimization
+  pipeline. With it, globals whose only uses feed `llvm.assume` are removed
+  together with those uses, so they are no longer emitted into the object file.
+
 ### Changes to Vectorizers
 
 ### Changes to the AArch64 Backend
