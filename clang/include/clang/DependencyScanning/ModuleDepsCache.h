@@ -21,11 +21,13 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/BLAKE3.h"
+#include <atomic>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
 #include <string>
+#include <vector>
 
 namespace clang {
 class CompilerInvocation;
@@ -77,24 +79,56 @@ private:
 /// The \c InvocationModuleDeps of each compiler invocation (modulo per-TU
 /// options) the scanner has seen.
 ///
+/// The \c InvocationModuleDeps of an invocation is pruned as a whole. An
+/// invocation is idle when no translation unit is being scanned with it, i.e.
+/// when its \c InvocationModuleDeps isn't held outside of the cache. Only idle
+/// invocations are pruned, least recently used first, and only once the cache
+/// has more of them than it keeps around (see \c pruneInvocations()).
+///
 /// This class is thread-safe.
 class ModuleDepsCache {
 public:
+  /// \p PeakNumWorkers is the peak number of workers that existed at the same
+  /// time, maintained by the owner of the cache.
+  explicit ModuleDepsCache(const std::atomic<unsigned> &PeakNumWorkers)
+      : PeakNumWorkers(PeakNumWorkers) {}
+
   /// Returns the \c InvocationModuleDeps of \p Invocation in
   /// \p WorkingDirectory, creating it if necessary. The per-TU options of
-  /// \p Invocation are expected to be reset already.
+  /// \p Invocation are expected to be reset already. It is guaranteed
+  /// to stay in the cache while the returned pointer (or a copy of it) is
+  /// alive.
   std::shared_ptr<InvocationModuleDeps>
   getOrCreate(const CompilerInvocation &Invocation, StringRef WorkingDirectory);
 
+  /// Returns the number of invocations in the cache, for testing purposes.
+  size_t getNumInvocations();
+
 private:
   using InvocationKey = llvm::BLAKE3Result<16>;
+
+  struct InvocationEntry {
+    std::shared_ptr<InvocationModuleDeps> Deps;
+    /// The value of \c UseCounter when \c Deps was last returned.
+    uint64_t LastUse = 0;
+  };
 
   /// Identifies \p Invocation in \p WorkingDirectory.
   static InvocationKey getKey(const CompilerInvocation &Invocation,
                               StringRef WorkingDirectory);
 
+  /// Removes the least recently used idle invocations, until only as many of
+  /// them as allowed are left. Their \c InvocationModuleDeps are moved into
+  /// \p Pruned, so that they can be destroyed without holding the lock.
+  void
+  pruneInvocations(std::vector<std::shared_ptr<InvocationModuleDeps>> &Pruned);
+
   std::mutex Mutex;
-  std::map<InvocationKey, std::shared_ptr<InvocationModuleDeps>> Invocations;
+  std::map<InvocationKey, InvocationEntry> Invocations;
+  /// Incremented each time an \c InvocationModuleDeps is returned.
+  uint64_t UseCounter = 0;
+  /// The peak number of workers that existed at the same time.
+  const std::atomic<unsigned> &PeakNumWorkers;
 };
 
 } // namespace dependencies
