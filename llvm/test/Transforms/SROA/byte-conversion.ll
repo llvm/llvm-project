@@ -625,60 +625,83 @@ define b64 @ptr_store_int_vector_and_byte_loads(ptr %x) {
 }
 
 define b32 @memcpy_into_byte(b32 %x, ptr %src) {
-; CHECK-LABEL: define b32 @memcpy_into_byte(
-; CHECK-SAME: b32 [[X:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[A_1_COPYLOAD:%.*]] = load b16, ptr [[SRC]], align 1
-; CHECK-NEXT:    [[TMP2:%.*]] = bitinsert b32 [[X]], b16 [[A_1_COPYLOAD]], i32 8
-; CHECK-NEXT:    ret b32 [[TMP2]]
+; LE-LABEL: define b32 @memcpy_into_byte(
+; LE-SAME: b32 [[X:%.*]], ptr [[SRC:%.*]]) {
+; LE-NEXT:    [[A_1_COPYLOAD:%.*]] = load b8, ptr [[SRC]], align 1
+; LE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 [[X]], b8 [[A_1_COPYLOAD]], i32 8
+; LE-NEXT:    ret b32 [[A_1_INSERT]]
+;
+; BE-LABEL: define b32 @memcpy_into_byte(
+; BE-SAME: b32 [[X:%.*]], ptr [[SRC:%.*]]) {
+; BE-NEXT:    [[A_1_COPYLOAD:%.*]] = load b8, ptr [[SRC]], align 1
+; BE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 [[X]], b8 [[A_1_COPYLOAD]], i32 16
+; BE-NEXT:    ret b32 [[A_1_INSERT]]
 ;
   %a = alloca b32, align 4
   store b32 %x, ptr %a, align 4
   %p = getelementptr i8, ptr %a, i64 1
-  call void @llvm.memcpy.p0.p0.i64(ptr %p, ptr %src, i64 2, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %p, ptr %src, i64 1, i1 false)
   %v = load b32, ptr %a, align 4
   ret b32 %v
 }
 
 define b32 @memmove_into_byte(b32 %x, ptr %src) {
-; CHECK-LABEL: define b32 @memmove_into_byte(
-; CHECK-SAME: b32 [[X:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[A_1_COPYLOAD:%.*]] = load b16, ptr [[SRC]], align 1
-; CHECK-NEXT:    [[TMP2:%.*]] = bitinsert b32 [[X]], b16 [[A_1_COPYLOAD]], i32 8
-; CHECK-NEXT:    ret b32 [[TMP2]]
+; LE-LABEL: define b32 @memmove_into_byte(
+; LE-SAME: b32 [[X:%.*]], ptr [[SRC:%.*]]) {
+; LE-NEXT:    [[A_1_COPYLOAD:%.*]] = load b8, ptr [[SRC]], align 1
+; LE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 [[X]], b8 [[A_1_COPYLOAD]], i32 8
+; LE-NEXT:    ret b32 [[A_1_INSERT]]
+;
+; BE-LABEL: define b32 @memmove_into_byte(
+; BE-SAME: b32 [[X:%.*]], ptr [[SRC:%.*]]) {
+; BE-NEXT:    [[A_1_COPYLOAD:%.*]] = load b8, ptr [[SRC]], align 1
+; BE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 [[X]], b8 [[A_1_COPYLOAD]], i32 16
+; BE-NEXT:    ret b32 [[A_1_INSERT]]
 ;
   %a = alloca b32, align 4
   store b32 %x, ptr %a, align 4
   %p = getelementptr i8, ptr %a, i64 1
-  call void @llvm.memmove.p0.p0.i64(ptr %p, ptr %src, i64 2, i1 false)
+  call void @llvm.memmove.p0.p0.i64(ptr %p, ptr %src, i64 1, i1 false)
   %v = load b32, ptr %a, align 4
   ret b32 %v
 }
 
 define b32 @memset_into_byte(b32 %x) {
-; CHECK-LABEL: define b32 @memset_into_byte(
-; CHECK-SAME: b32 [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP2:%.*]] = bitinsert b32 [[X]], i16 1799, i32 8
-; CHECK-NEXT:    ret b32 [[TMP2]]
+; LE-LABEL: define b32 @memset_into_byte(
+; LE-SAME: b32 [[X:%.*]]) {
+; LE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 [[X]], i8 7, i32 8
+; LE-NEXT:    ret b32 [[A_1_INSERT]]
+;
+; BE-LABEL: define b32 @memset_into_byte(
+; BE-SAME: b32 [[X:%.*]]) {
+; BE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 [[X]], i8 7, i32 16
+; BE-NEXT:    ret b32 [[A_1_INSERT]]
 ;
   %a = alloca b32, align 4
   store b32 %x, ptr %a, align 4
   %p = getelementptr i8, ptr %a, i64 1
-  call void @llvm.memset.p0.i64(ptr %p, i8 7, i64 2, i1 false)
+  call void @llvm.memset.p0.i64(ptr %p, i8 7, i64 1, i1 false)
   %v = load b32, ptr %a, align 4
   ret b32 %v
 }
 
 define void @memcpy_from_byte(b32 %x, ptr %dst) {
-; CHECK-LABEL: define void @memcpy_from_byte(
-; CHECK-SAME: b32 [[X:%.*]], ptr [[DST:%.*]]) {
-; CHECK-NEXT:    [[A_1_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 8
-; CHECK-NEXT:    store b16 [[A_1_EXTRACT]], ptr [[DST]], align 1
-; CHECK-NEXT:    ret void
+; LE-LABEL: define void @memcpy_from_byte(
+; LE-SAME: b32 [[X:%.*]], ptr [[DST:%.*]]) {
+; LE-NEXT:    [[A_1_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 8
+; LE-NEXT:    store b8 [[A_1_EXTRACT]], ptr [[DST]], align 1
+; LE-NEXT:    ret void
+;
+; BE-LABEL: define void @memcpy_from_byte(
+; BE-SAME: b32 [[X:%.*]], ptr [[DST:%.*]]) {
+; BE-NEXT:    [[A_1_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 16
+; BE-NEXT:    store b8 [[A_1_EXTRACT]], ptr [[DST]], align 1
+; BE-NEXT:    ret void
 ;
   %a = alloca b32, align 4
   store b32 %x, ptr %a, align 4
   %p = getelementptr i8, ptr %a, i64 1
-  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %p, i64 2, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %p, i64 1, i1 false)
   ret void
 }
 
