@@ -387,8 +387,9 @@ void SizeClassAllocator64<Config>::init(s32 ReleaseToOsInterval)
   if (Config::getEnableContiguousRegions()) {
     ReservedMemoryT ReservedMemory = {};
     // Reserve the space required for the Primary.
-    CHECK(ReservedMemory.create(/*Addr=*/0U, RegionSize * NumClasses,
-                                "scudo:primary_reserve"));
+    CHECK(ReservedMemory.create(
+        /*Addr=*/0U, RegionSize * NumClasses,
+        SCUDO_FUCHSIA ? "scudo:primary" : "scudo:primary_reserve"));
     const uptr PrimaryBase = ReservedMemory.getBase();
 
     for (uptr I = 0; I < NumClasses; I++) {
@@ -742,9 +743,10 @@ u16 SizeClassAllocator64<Config>::populateFreeListAndPopBlocks(
   if (!Config::getEnableContiguousRegions() &&
       !Region->MemMapInfo.MemMap.isAllocated()) {
     ReservedMemoryT ReservedMemory;
-    if (UNLIKELY(!ReservedMemory.create(/*Addr=*/0U, RegionSize,
-                                        "scudo:primary_reserve",
-                                        MAP_ALLOWNOMEM))) {
+    if (UNLIKELY(!ReservedMemory.create(
+            /*Addr=*/0U, RegionSize,
+            SCUDO_FUCHSIA ? "scudo:primary" : "scudo:primary_reserve",
+            MAP_ALLOWNOMEM))) {
       Printf("Can't reserve pages for size class %zu.\n",
              getSizeByClassId(ClassId));
       return 0U;
