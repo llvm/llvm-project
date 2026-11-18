@@ -176,8 +176,9 @@ define b8 @extract_byte_from_ptr(ptr %x) {
   ret b8 %v
 }
 
-define b8 @extract_byte_from_int(i32 %x) {
-; LE-LABEL: define b8 @extract_byte_from_int(
+; Integer stores are split, so the byte load isn't byte widened.
+define b8 @neg_extract_byte_from_int(i32 %x) {
+; LE-LABEL: define b8 @neg_extract_byte_from_int(
 ; LE-SAME: i32 [[X:%.*]]) {
 ; LE-NEXT:    [[A_SROA_0_0_EXTRACT_TRUNC:%.*]] = trunc i32 [[X]] to i8
 ; LE-NEXT:    [[A_SROA_1_0_EXTRACT_SHIFT:%.*]] = lshr i32 [[X]], 8
@@ -187,7 +188,7 @@ define b8 @extract_byte_from_int(i32 %x) {
 ; LE-NEXT:    [[A_SROA_2_0_EXTRACT_TRUNC:%.*]] = trunc i32 [[A_SROA_2_0_EXTRACT_SHIFT]] to i16
 ; LE-NEXT:    ret b8 [[TMP1]]
 ;
-; BE-LABEL: define b8 @extract_byte_from_int(
+; BE-LABEL: define b8 @neg_extract_byte_from_int(
 ; BE-SAME: i32 [[X:%.*]]) {
 ; BE-NEXT:    [[A_SROA_0_0_EXTRACT_SHIFT:%.*]] = lshr i32 [[X]], 24
 ; BE-NEXT:    [[A_SROA_0_0_EXTRACT_TRUNC:%.*]] = trunc i32 [[A_SROA_0_0_EXTRACT_SHIFT]] to i8
@@ -309,8 +310,8 @@ else:
 }
 
 ; Integer accesses to a byte alloca don't carry byte values.
-define i8 @neg_extract_int_from_int(i32 %x) {
-; LE-LABEL: define i8 @neg_extract_int_from_int(
+define i8 @neg_extract_int_from_int_in_byte_alloca(i32 %x) {
+; LE-LABEL: define i8 @neg_extract_int_from_int_in_byte_alloca(
 ; LE-SAME: i32 [[X:%.*]]) {
 ; LE-NEXT:    [[A_SROA_0_0_EXTRACT_TRUNC:%.*]] = trunc i32 [[X]] to i16
 ; LE-NEXT:    [[A_SROA_1_0_EXTRACT_SHIFT:%.*]] = lshr i32 [[X]], 16
@@ -319,7 +320,7 @@ define i8 @neg_extract_int_from_int(i32 %x) {
 ; LE-NEXT:    [[A_SROA_2_0_EXTRACT_TRUNC:%.*]] = trunc i32 [[A_SROA_2_0_EXTRACT_SHIFT]] to i8
 ; LE-NEXT:    ret i8 [[A_SROA_1_0_EXTRACT_TRUNC]]
 ;
-; BE-LABEL: define i8 @neg_extract_int_from_int(
+; BE-LABEL: define i8 @neg_extract_int_from_int_in_byte_alloca(
 ; BE-SAME: i32 [[X:%.*]]) {
 ; BE-NEXT:    [[A_SROA_0_0_EXTRACT_SHIFT:%.*]] = lshr i32 [[X]], 16
 ; BE-NEXT:    [[A_SROA_0_0_EXTRACT_TRUNC:%.*]] = trunc i32 [[A_SROA_0_0_EXTRACT_SHIFT]] to i16
@@ -432,14 +433,14 @@ define i32 @insert_byte_load_int(b32 %old, b8 %x) {
   ret i32 %v
 }
 
-define b128 @struct_as_byte(ptr %x, i64 %y) {
-; LE-LABEL: define b128 @struct_as_byte(
+define b128 @insert_ptr_and_int_into_byte(ptr %x, i64 %y) {
+; LE-LABEL: define b128 @insert_ptr_and_int_into_byte(
 ; LE-SAME: ptr [[X:%.*]], i64 [[Y:%.*]]) {
 ; LE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b128 undef, ptr [[X]], i32 0
 ; LE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_0_0_INSERT]], i64 [[Y]], i32 64
 ; LE-NEXT:    ret b128 [[A_SROA_0_8_INSERT]]
 ;
-; BE-LABEL: define b128 @struct_as_byte(
+; BE-LABEL: define b128 @insert_ptr_and_int_into_byte(
 ; BE-SAME: ptr [[X:%.*]], i64 [[Y:%.*]]) {
 ; BE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b128 undef, ptr [[X]], i32 64
 ; BE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_0_0_INSERT]], i64 [[Y]], i32 0
@@ -453,14 +454,14 @@ define b128 @struct_as_byte(ptr %x, i64 %y) {
   ret b128 %v
 }
 
-define b64 @two_byte_stores(b32 %x, b32 %y) {
-; LE-LABEL: define b64 @two_byte_stores(
+define b64 @insert_two_bytes_into_byte(b32 %x, b32 %y) {
+; LE-LABEL: define b64 @insert_two_bytes_into_byte(
 ; LE-SAME: b32 [[X:%.*]], b32 [[Y:%.*]]) {
 ; LE-NEXT:    [[A_0_INSERT:%.*]] = bitinsert b64 undef, b32 [[X]], i32 0
 ; LE-NEXT:    [[A_4_INSERT:%.*]] = bitinsert b64 [[A_0_INSERT]], b32 [[Y]], i32 32
 ; LE-NEXT:    ret b64 [[A_4_INSERT]]
 ;
-; BE-LABEL: define b64 @two_byte_stores(
+; BE-LABEL: define b64 @insert_two_bytes_into_byte(
 ; BE-SAME: b32 [[X:%.*]], b32 [[Y:%.*]]) {
 ; BE-NEXT:    [[A_0_INSERT:%.*]] = bitinsert b64 undef, b32 [[X]], i32 32
 ; BE-NEXT:    [[A_4_INSERT:%.*]] = bitinsert b64 [[A_0_INSERT]], b32 [[Y]], i32 0
@@ -606,8 +607,8 @@ define b32 @insert_byte_into_int_vector(<4 x i32> %x, b32 %y) {
 }
 
 ; Integer vectors don't keep provenance.
-define b64 @int_vector_and_byte_loads(ptr %x) {
-; CHECK-LABEL: define b64 @int_vector_and_byte_loads(
+define b64 @ptr_store_int_vector_and_byte_loads(ptr %x) {
+; CHECK-LABEL: define b64 @ptr_store_int_vector_and_byte_loads(
 ; CHECK-SAME: ptr [[X:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = bitcast ptr [[X]] to <2 x b32>
 ; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x b32> [[TMP1]] to <2 x i32>
