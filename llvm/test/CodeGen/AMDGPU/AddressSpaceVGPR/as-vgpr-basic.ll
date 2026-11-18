@@ -528,7 +528,7 @@ define i32 @can_fold_to_sextload16(ptr addrspace(13) inreg %ptr) {
 ; GFX12-NEXT:    s_lshr_b32 m0, s0, 2
 ; GFX12-NEXT:    v_movrels_b32_e32 v0, v0
 ; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-NEXT:    v_bfe_i32 v0, v0, 0, 16
+; GFX12-NEXT:    v_cvt_i32_i16_e32 v0, v0.l
 ; GFX12-NEXT:    s_setpc_b64 s[30:31]
   %ld = load i32, ptr addrspace(13) %ptr, align 4
   %shl = shl i32 %ld, 16
