@@ -589,6 +589,23 @@ define b16 @extract_byte_from_byte_vector_across_elements(<4 x b8> %x) {
   ret b16 %v
 }
 
+define b32 @insert_byte_into_int_vector(<4 x i32> %x, b32 %y) {
+; CHECK-LABEL: define b32 @insert_byte_into_int_vector(
+; CHECK-SAME: <4 x i32> [[X:%.*]], b32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b32 [[Y]] to i32
+; CHECK-NEXT:    [[A_4_VEC_INSERT:%.*]] = insertelement <4 x i32> [[X]], i32 [[TMP1]], i64 1
+; CHECK-NEXT:    [[A_4_VEC_EXTRACT:%.*]] = extractelement <4 x i32> [[A_4_VEC_INSERT]], i64 1
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast i32 [[A_4_VEC_EXTRACT]] to b32
+; CHECK-NEXT:    ret b32 [[TMP2]]
+;
+  %a = alloca <4 x i32>, align 16
+  store <4 x i32> %x, ptr %a, align 16
+  %p = getelementptr i8, ptr %a, i64 4
+  store b32 %y, ptr %p, align 4
+  %v = load b32, ptr %p, align 4
+  ret b32 %v
+}
+
 ; Integer vectors don't keep provenance.
 define b64 @int_vector_and_byte_loads(ptr %x) {
 ; CHECK-LABEL: define b64 @int_vector_and_byte_loads(
