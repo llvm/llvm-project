@@ -985,8 +985,9 @@ void *MapAllocator<Config>::allocate(const Options &Options, uptr Size,
 
   ReservedMemoryT ReservedMemory;
   const uptr MapSize = RoundedSize + 2 * getGuardPageSize();
-  if (UNLIKELY(!ReservedMemory.create(/*Addr=*/0U, MapSize, nullptr,
-                                      MAP_ALLOWNOMEM))) {
+  if (UNLIKELY(!ReservedMemory.create(
+          /*Addr=*/0U, MapSize, SCUDO_FUCHSIA ? "scudo:secondary" : nullptr,
+          MAP_ALLOWNOMEM))) {
     return nullptr;
   }
 
