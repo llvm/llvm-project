@@ -854,13 +854,16 @@ GetBaseExplainingValue(const Instruction::Operand &operand,
     return base_and_offset;
   }
   case Instruction::Operand::Type::Register: {
-    const RegisterInfo *info =
-        register_context.GetRegisterInfoByName(operand.m_register);
+    const RegisterDescriptor *info =
+        register_context.GetRegisterByName(operand.m_register);
     if (!info) {
       return std::make_pair(nullptr, 0);
     }
     RegisterValue reg_value;
-    if (!register_context.ReadRegister(info, reg_value)) {
+    if (llvm::errorToBool(
+            register_context
+                .ReadRegister((info ? info->id : LLDB_INVALID_REGNUM))
+                .moveInto(reg_value))) {
       return std::make_pair(nullptr, 0);
     }
     if (reg_value.GetAsUInt64() == value) {
@@ -1096,8 +1099,8 @@ lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, llvm::StringRef reg,
 
   using namespace OperandMatchers;
 
-  const RegisterInfo *reg_info =
-      frame.GetRegisterContext()->GetRegisterInfoByName(reg);
+  const RegisterDescriptor *reg_info =
+      frame.GetRegisterContext()->GetRegisterByName(reg);
   if (!reg_info) {
     return ValueObjectSP();
   }
@@ -1140,8 +1143,8 @@ lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, llvm::StringRef reg,
         continue;
       }
 
-      const RegisterInfo *return_register_info =
-          frame.GetRegisterContext()->GetRegisterInfoByName(
+      const RegisterDescriptor *return_register_info =
+          frame.GetRegisterContext()->GetRegisterByName(
               return_register_name);
       if (!return_register_info) {
         continue;
@@ -1186,8 +1189,11 @@ lldb::ValueObjectSP DoGuessValueAt(StackFrame &frame, llvm::StringRef reg,
         }
         CompilerType return_type = function_type.GetFunctionReturnType();
         RegisterValue return_value;
-        if (!frame.GetRegisterContext()->ReadRegister(return_register_info,
-                                                      return_value)) {
+        if (llvm::errorToBool(frame.GetRegisterContext()
+                                  ->ReadRegister((return_register_info
+                                                      ? return_register_info->id
+                                                      : LLDB_INVALID_REGNUM))
+                                  .moveInto(return_value))) {
           break;
         }
         std::string name_str(

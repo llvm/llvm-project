@@ -103,8 +103,8 @@ uint32_t ABIAArch64::GetGenericNum(llvm::StringRef name) {
       .Default(LLDB_INVALID_REGNUM);
 }
 
-static void addPartialRegisters(
-    std::vector<lldb_private::DynamicRegisterInfo::Register> &regs,
+static void
+addPartialRegisters(std::vector<lldb_private::RegisterDefinition> &regs,
     llvm::ArrayRef<std::optional<uint32_t>> full_reg_indices,
     uint32_t full_reg_size, const char *partial_reg_format,
     uint32_t partial_reg_size, lldb::Encoding encoding, lldb::Format format) {
@@ -113,7 +113,7 @@ static void addPartialRegisters(
     if (!full_reg_index || regs[*full_reg_index].byte_size != full_reg_size)
       return;
 
-    lldb_private::DynamicRegisterInfo::Register partial_reg{
+    lldb_private::RegisterDefinition partial_reg{
         llvm::formatv(partial_reg_format, it.index()).str(),
         "",
         "supplementary registers",
@@ -132,7 +132,7 @@ static void addPartialRegisters(
 }
 
 void ABIAArch64::AugmentRegisterInfo(
-    std::vector<lldb_private::DynamicRegisterInfo::Register> &regs) {
+    std::vector<lldb_private::RegisterDefinition> &regs) {
   lldb_private::MCBasedABI::AugmentRegisterInfo(regs);
 
   std::array<std::optional<uint32_t>, 32> x_regs;
@@ -141,7 +141,7 @@ void ABIAArch64::AugmentRegisterInfo(
   std::optional<uint32_t> z_byte_size;
 
   for (auto it : llvm::enumerate(regs)) {
-    lldb_private::DynamicRegisterInfo::Register &info = it.value();
+    lldb_private::RegisterDefinition &info = it.value();
     // GDB sends x31 as "sp".  Add the "x31" alt_name for convenience.
     if (info.name == "sp" && info.alt_name.empty())
       info.alt_name = "x31";
