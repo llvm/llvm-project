@@ -505,8 +505,10 @@ bool M68kDAGToDAGISel::matchAddressBase(SDValue N, M68kISelAddressMode &AM) {
       // A frame index can't be the base of an indexed mode: the frame offset
       // would have to fit the 8-bit displacement. When a register is added
       // to it, use the frame object's address as an ordinary base register
-      // instead. A constant that didn't fit the displacement stays out of
-      // the indexed modes, and AddrType::ARID takes it as a displacement.
+      // instead. A constant only gets here when it didn't fit this mode's
+      // displacement, and it keeps the frame index base, so the indexed
+      // modes reject the address. If it fits 16 bits, AddrType::ARID takes
+      // it as its displacement. If not, matchADD never lets it get this far.
       if (AM.hasFrameIndex() && !isa<ConstantSDNode>(N)) {
         AM.BaseType = M68kISelAddressMode::Base::RegBase;
         AM.BaseReg = CurDAG->getFrameIndex(
@@ -631,6 +633,17 @@ bool M68kDAGToDAGISel::matchAddress(SDValue N, M68kISelAddressMode &AM) {
 
 bool M68kDAGToDAGISel::matchADD(SDValue &N, M68kISelAddressMode &AM,
                                 unsigned Depth) {
+  // A frame index plus a constant that doesn't fit a 16-bit displacement has
+  // no addressing mode: the constant can't be the displacement, and with a
+  // frame index base it can't be the index either. Fail, so that the caller
+  // takes the whole node as a base register: the address is computed (LEA of
+  // the frame object, then an add of the constant) and accessed as (An).
+  for (unsigned I = 0; I != 2; ++I)
+    if (isa<FrameIndexSDNode>(N.getOperand(I)))
+      if (auto *C = dyn_cast<ConstantSDNode>(N.getOperand(1 - I)))
+        if (!isInt<16>(AM.Disp + C->getSExtValue()))
+          return false;
+
   // Add an artificial use to this node so that we can keep track of
   // it if it gets CSE'd with a different node.
   HandleSDNode Handle(N);
