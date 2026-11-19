@@ -30,6 +30,7 @@
 #ifdef CLANG_INCLUDE_TESTS
 namespace cir::test {
 void registerTestCIRAliasAnalysisPass();
+void registerTestCIRFunctionExitAnalysisPass();
 void registerTestCIRPointsToAnalysisPass();
 } // namespace cir::test
 
@@ -53,6 +54,7 @@ int main(int argc, char **argv) {
 
 #ifdef CLANG_INCLUDE_TESTS
   cir::test::registerTestCIRAliasAnalysisPass();
+  cir::test::registerTestCIRFunctionExitAnalysisPass();
   cir::test::registerTestCIRPointsToAnalysisPass();
   mlir::test::registerTestOpenACC();
 #endif
@@ -92,10 +94,6 @@ int main(int argc, char **argv) {
 
   ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
     return mlir::createGotoSolverPass();
-  });
-
-  ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
-    return mlir::createFunctionExitAnalysisPass();
   });
 
   ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
