@@ -61,6 +61,7 @@ class BssSection;
 class BuildIdSection;
 class EhFrameHeader;
 class EhFrameSection;
+struct FgkaslrContext;
 class GdbIndexSection;
 class GnuHashTableSection;
 class GotPltSection;
@@ -136,6 +137,9 @@ enum class ARMVFPArgKind { Default, Base, VFP, ToolChain };
 
 // For -z noseparate-code, -z separate-code and -z separate-loadable-segments.
 enum class SeparateSegmentKind { None, Code, Loadable };
+
+// For --fgkaslr-policy.
+enum class FgkaslrPolicy { Callgraph, Ffd, Sequential };
 
 // For -z *stack
 enum class GnuStackKind { None, Exec, NoExec };
@@ -433,6 +437,10 @@ struct Config {
   bool zCombreloc;
   bool zCopyreloc;
   bool zDynamicUndefined;
+  bool zFgkaslr = false;
+  FgkaslrPolicy fgkaslrPolicy = FgkaslrPolicy::Callgraph;
+  llvm::SmallVector<llvm::GlobPattern, 0> fgkaslrPin;
+  llvm::StringRef fgkaslrOrder;
   bool zForceBti;
   bool zForceIbt;
   bool zGlobal;
@@ -651,6 +659,7 @@ struct InStruct {
   std::unique_ptr<SyntheticSection> riscvAttributes;
   std::unique_ptr<SyntheticSection> dynDbg;
   std::unique_ptr<SyntheticSection> dynDbgNote;
+  std::unique_ptr<SyntheticSection> fgkaslrMeta;
 };
 
 struct Ctx : CommonLinkerContext {
@@ -785,6 +794,9 @@ struct Ctx : CommonLinkerContext {
   llvm::DenseSet<std::pair<const Symbol *, uint64_t>> ppc64noTocRelax;
 
   Ctx();
+  ~Ctx();
+
+  std::unique_ptr<FgkaslrContext> fgkaslr;
 
   llvm::raw_fd_ostream openAuxiliaryFile(llvm::StringRef, std::error_code &);
 

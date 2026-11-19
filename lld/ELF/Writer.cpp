@@ -12,6 +12,7 @@
 #include "BPSectionOrderer.h"
 #include "CallGraphSort.h"
 #include "Config.h"
+#include "FGKaslr.h"
 #include "InputFiles.h"
 #include "LinkerScript.h"
 #include "MapFile.h"
@@ -2039,6 +2040,9 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
   if (ctx.in.mipsGot)
     ctx.in.mipsGot->build();
 
+  if (ctx.arg.zFgkaslr)
+    fgkaslrCreateChunks(ctx);
+
   removeUnusedSyntheticSections(ctx);
   ctx.script->diagnoseOrphanHandling();
   ctx.script->diagnoseMissingSGSectionAddress();
@@ -2090,6 +2094,11 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
     }
     if (ctx.arg.emachine == EM_RISCV)
       addPhdrForSection(SHT_RISCV_ATTRIBUTES, PT_RISCV_ATTRIBUTES, PF_R);
+    if (ctx.arg.zFgkaslr &&
+        llvm::none_of(ctx.phdrs, [](const std::unique_ptr<PhdrEntry> &p) {
+          return p->p_type == PT_GNU_FGKASLR;
+        }))
+      addPhdrForSection(SHT_GNU_FGKASLR, PT_GNU_FGKASLR, PF_R);
     ctx.out.programHeaders->size = sizeof(Elf_Phdr) * ctx.phdrs.size();
 
     // Find the TLS segment. This happens before the section layout loop so that
@@ -2188,7 +2197,7 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
   // Relaxation to delete inter-basic block jumps created by basic block
   // sections. Run after ctx.in.symTab is finalized as optimizeBasicBlockJumps
   // can relax jump instructions based on symbol offset.
-  if (ctx.arg.optimizeBBJumps)
+  if (ctx.arg.optimizeBBJumps && !ctx.arg.zFgkaslr)
     optimizeBasicBlockJumps();
 
   // Fill other section headers. The dynamic table is finalized
@@ -2196,6 +2205,9 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
   // of finalizing other sections.
   for (OutputSection *sec : ctx.outputSections)
     sec->finalize(ctx);
+
+  if (ctx.arg.zFgkaslr)
+    fgkaslrFinalize<ELFT>(ctx);
 
   ctx.script->checkFinalScriptConditions();
 
@@ -2718,6 +2730,20 @@ template <class ELFT> void Writer<ELFT>::setPhdrs() {
       if (!p->hasLMA)
         p->p_paddr = first->getLMA() + ctx.in.armExidx->outSecOff;
       return;
+    }
+
+    if (p->p_type == PT_GNU_FGKASLR) {
+      if (first) {
+        p->p_offset = first->offset;
+        p->p_filesz = last->offset - first->offset;
+        if (last->type != SHT_NOBITS)
+          p->p_filesz += last->size;
+        p->p_vaddr = 0;
+        p->p_paddr = 0;
+        p->p_memsz = 0;
+        p->p_align = 8;
+      }
+      continue;
     }
 
     if (first) {

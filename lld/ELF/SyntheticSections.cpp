@@ -17,6 +17,7 @@
 #include "Config.h"
 #include "DWARF.h"
 #include "EhFrame.h"
+#include "FGKaslr.h"
 #include "InputFiles.h"
 #include "LinkerScript.h"
 #include "OutputSections.h"
@@ -4696,6 +4697,11 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
       ctx.in.dynDbgNote = std::make_unique<DynamicDebugNote>(ctx);
       add(*ctx.in.dynDbgNote);
     }
+  }
+
+  if (ctx.arg.zFgkaslr) {
+    ctx.in.fgkaslrMeta = createFgkaslrMetaSection(ctx);
+    add(*ctx.in.fgkaslrMeta);
   }
 }
 

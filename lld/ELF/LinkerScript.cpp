@@ -12,6 +12,7 @@
 
 #include "LinkerScript.h"
 #include "Config.h"
+#include "FGKaslr.h"
 #include "InputFiles.h"
 #include "InputSection.h"
 #include "OutputSections.h"
@@ -1145,7 +1146,7 @@ void LinkerScript::diagnoseOrphanHandling() const {
   for (const InputSectionBase *sec : orphanSections) {
     // .relro_padding is inserted before DATA_SEGMENT_RELRO_END, if present,
     // automatically. The section is not supposed to be specified by scripts.
-    if (sec == ctx.in.relroPadding.get())
+    if (sec == ctx.in.relroPadding.get() || sec == ctx.in.fgkaslrMeta.get())
       continue;
     // Input SHT_REL[A] retained by --emit-relocs are ignored by
     // computeInputSections(). Don't warn/error.
@@ -1309,6 +1310,7 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
   sec->size = 0;
   if (sec->firstInOverlay)
     state->overlaySize = 0;
+  fgkaslrBeginAssignText(ctx, sec);
 
   bool synthesizeAlign =
       ctx.arg.relocatable && ctx.arg.relax && (sec->flags & SHF_EXECINSTR) &&
@@ -1319,6 +1321,11 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
   for (SectionCommand *cmd : sec->commands) {
     // This handles the assignments to symbol or to the dot.
     if (auto *assign = dyn_cast<SymbolAssignment>(cmd)) {
+      if (assign->isFgkaslrStart) {
+        const uint64_t pos = dot;
+        fgkaslrAlignRandStart(ctx, sec, dot);
+        expandOutputSection(dot - pos);
+      }
       assign->addr = dot;
       assignSymbol(assign, true);
       assign->size = dot - assign->addr;
@@ -1337,7 +1344,20 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
     // It calculates and assigns the offsets for each section and also
     // updates the output section size.
 
-    auto &sections = cast<InputSectionDescription>(cmd)->sections;
+    auto *isd = cast<InputSectionDescription>(cmd);
+    if (isd->isFgkaslrFirstChunk) {
+      const uint64_t pos = dot;
+      fgkaslrAlignRandStart(ctx, sec, dot);
+      expandOutputSection(dot - pos);
+    }
+    uint64_t chunkStart = 0;
+    if (isd->isFgkaslrChunk) {
+      const uint64_t pos = dot;
+      dot = alignToPowerOf2(dot, FGK_GRANULE);
+      expandOutputSection(dot - pos);
+      chunkStart = dot;
+    }
+    auto &sections = isd->sections;
     for (InputSection *isec : sections) {
       assert(isec->getParent() == sec);
       if (isa<PotentialSpillSection>(isec))
@@ -1354,6 +1374,17 @@ bool LinkerScript::assignOffsets(OutputSection *sec) {
       // SIZEOF works correctly in the case below:
       // .foo { *(.aaa) a = SIZEOF(.foo); *(.bbb) }
       expandOutputSection(dot - pos);
+    }
+    if (isd->isFgkaslrChunk) {
+      uint64_t contentEnd = dot;
+      uint64_t contentLen = std::max<uint64_t>(1, contentEnd - chunkStart);
+      uint64_t chunkEnd =
+          chunkStart + alignToPowerOf2(contentLen + 16, FGK_GRANULE);
+      dot = chunkEnd;
+      expandOutputSection(chunkEnd - contentEnd);
+      fgkaslrRecordChunkLayout(ctx, isd->fgkaslrSlotIdx, sections,
+                               chunkStart - sec->addr, contentEnd - sec->addr,
+                               chunkEnd - sec->addr);
     }
   }
 

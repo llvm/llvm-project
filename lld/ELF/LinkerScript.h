@@ -113,6 +113,9 @@ struct SymbolAssignment : SectionCommand {
   // This assignment references DATA_SEGMENT_RELRO_END.
   bool dataSegmentRelroEnd = false;
 
+  // Marks __fgkaslr_start so pinned head trap-pads to 4 KiB before evaluation.
+  bool isFgkaslrStart = false;
+
   unsigned symOrder;
 
   // Holds file name and line number for error reporting.
@@ -253,6 +256,12 @@ public:
   // SectionPatterns can be filtered with the INPUT_SECTION_FLAGS command.
   uint64_t withFlags;
   uint64_t withoutFlags;
+
+  // FG-KASLR chunk metadata when this ISD represents one 4 KiB-granular chunk.
+  bool isFgkaslrChunk = false;
+  bool isFgkaslrFirstChunk = false;
+  uint32_t fgkaslrSlotIdx = UINT32_MAX;
+  uint32_t fgkaslrCanonicalIdx = UINT32_MAX;
 };
 
 // Represents BYTE(), SHORT(), LONG(), or QUAD().

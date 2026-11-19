@@ -24,6 +24,7 @@
 
 #include "Driver.h"
 #include "Config.h"
+#include "FGKaslr.h"
 #include "ICF.h"
 #include "InputFiles.h"
 #include "InputSection.h"
@@ -96,6 +97,7 @@ ELFSyncStream elf::InternalErr(Ctx &ctx, const uint8_t *buf) {
 }
 
 Ctx::Ctx() : driver(*this) {}
+Ctx::~Ctx() = default;
 
 llvm::raw_fd_ostream Ctx::openAuxiliaryFile(llvm::StringRef filename,
                                             std::error_code &ec) {
@@ -1667,6 +1669,27 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   }
   ctx.arg.zCombreloc = getZFlag(args, "combreloc", "nocombreloc", true);
   ctx.arg.zCopyreloc = getZFlag(args, "copyreloc", "nocopyreloc", true);
+  ctx.arg.zFgkaslr = getZFlag(args, "fgkaslr", "nofgkaslr", false);
+  for (opt::Arg *arg : args.filtered(OPT_fgkaslr_pin)) {
+    if (Expected<GlobPattern> pat = GlobPattern::create(arg->getValue()))
+      ctx.arg.fgkaslrPin.emplace_back(std::move(*pat));
+    else
+      ErrAlways(ctx) << arg->getSpelling() << ": " << pat.takeError() << ": "
+                     << arg->getValue();
+  }
+  if (auto *arg = args.getLastArg(OPT_fgkaslr_policy)) {
+    StringRef v = arg->getValue();
+    if (v == "callgraph")
+      ctx.arg.fgkaslrPolicy = FgkaslrPolicy::Callgraph;
+    else if (v == "ffd")
+      ctx.arg.fgkaslrPolicy = FgkaslrPolicy::Ffd;
+    else if (v == "sequential")
+      ctx.arg.fgkaslrPolicy = FgkaslrPolicy::Sequential;
+    else
+      ErrAlways(ctx) << arg->getSpelling() << ": unknown policy '" << v
+                     << "' (expected callgraph, ffd, or sequential)";
+  }
+  ctx.arg.fgkaslrOrder = args.getLastArgValue(OPT_fgkaslr_order);
   ctx.arg.zForceBti = hasZOption(args, "force-bti");
   ctx.arg.zForceIbt = hasZOption(args, "force-ibt");
   ctx.arg.zZicfilp = getZZicfilp(ctx, args);
@@ -1705,8 +1728,9 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.zWxneeded = hasZOption(args, "wxneeded");
   setUnresolvedSymbolPolicy(ctx, args);
   ctx.arg.power10Stubs = args.getLastArgValue(OPT_power10_stubs_eq) != "no";
-  ctx.arg.branchToBranch = args.hasFlag(
-      OPT_branch_to_branch, OPT_no_branch_to_branch, ctx.arg.optimize >= 2);
+  ctx.arg.branchToBranch =
+      args.hasFlag(OPT_branch_to_branch, OPT_no_branch_to_branch,
+                   ctx.arg.optimize >= 2 && !ctx.arg.zFgkaslr);
 
   if (opt::Arg *arg = args.getLastArg(OPT_eb, OPT_el)) {
     if (arg->getOption().matches(OPT_eb))
@@ -2108,6 +2132,14 @@ static void setConfigs(Ctx &ctx, opt::InputArgList &args) {
   if (ctx.arg.outputFile.empty())
     ctx.arg.outputFile = "a.out";
 
+  if (ctx.arg.zFgkaslr) {
+    if (ctx.arg.relocatable)
+      ErrAlways(ctx) << "-z fgkaslr may not be used with -r";
+    else if (!ctx.arg.is64 || !ctx.arg.isLE)
+      ErrAlways(ctx) << "-z fgkaslr requires 64-bit little-endian ELF";
+    else if (m != EM_X86_64 && m != EM_AARCH64 && m != EM_RISCV)
+      ErrAlways(ctx) << "-z fgkaslr is not supported on this target";
+  }
 }
 
 static bool isFormatBinary(Ctx &ctx, StringRef s) {

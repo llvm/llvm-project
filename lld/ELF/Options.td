@@ -256,6 +256,18 @@ defm fatal_warnings: B<"fatal-warnings",
     "Treat warnings as errors",
     "Do not treat warnings as errors (default)">;
 
+defm fgkaslr_order: EEq<"fgkaslr-order",
+    "Emit FG-KASLR canonical chunks in the slot order specified by <file>">,
+    MetaVarName<"<file>">;
+
+defm fgkaslr_pin: EEq<"fgkaslr-pin",
+    "Pin matching .text input sections outside the FG-KASLR randomized region">,
+    MetaVarName<"<glob>">;
+
+defm fgkaslr_policy: EEq<"fgkaslr-policy",
+    "FG-KASLR chunk packing policy (callgraph, ffd, sequential)">,
+    MetaVarName<"<policy>">;
+
 defm filter: Eq<"filter", "Set DT_FILTER field to the specified name">;
 
 defm fini: Eq<"fini", "Specify a finalizer function">, MetaVarName<"<symbol>">;

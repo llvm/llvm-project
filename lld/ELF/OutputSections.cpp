@@ -8,6 +8,7 @@
 
 #include "OutputSections.h"
 #include "Config.h"
+#include "FGKaslr.h"
 #include "InputFiles.h"
 #include "LinkerScript.h"
 #include "Symbols.h"
@@ -534,7 +535,12 @@ void OutputSection::writeTo(Ctx &ctx, uint8_t *buf, parallel::TaskGroup &tg) {
   ArrayRef<InputSection *> sections = getInputSections(*this, storage);
   std::array<uint8_t, 4> filler = getFiller(ctx);
   bool nonZeroFiller = read32(ctx, filler.data()) != 0;
-  if (nonZeroFiller)
+  bool isFgkaslrText = fgkaslrIsTextSec(ctx, this);
+  if (isFgkaslrText)
+    fgkaslrFillGap(ctx, buf, 0,
+                   sections.empty() ? size : sections[0]->outSecOff, filler,
+                   nonZeroFiller, false);
+  else if (nonZeroFiller)
     fill(buf, sections.empty() ? size : sections[0]->outSecOff, filler);
 
   auto fn = [=, &ctx](size_t begin, size_t end) {
@@ -553,7 +559,17 @@ void OutputSection::writeTo(Ctx &ctx, uint8_t *buf, parallel::TaskGroup &tg) {
         convertArmInstructionstoBE8(ctx, isec, buf + isec->outSecOff);
 
       // Fill gaps between sections.
-      if (nonZeroFiller) {
+      if (isFgkaslrText) {
+        uint64_t startOff = isec->outSecOff + isec->getSize();
+        uint64_t endOff =
+            (i + 1 == numSections) ? size : sections[i + 1]->outSecOff;
+        if (isec->nopFiller && startOff < endOff) {
+          assert(ctx.target->nopInstrs);
+          nopInstrFill(ctx, buf + startOff, endOff - startOff);
+        }
+        fgkaslrFillGap(ctx, buf, startOff, endOff, filler, nonZeroFiller,
+                       isec->nopFiller);
+      } else if (nonZeroFiller) {
         uint8_t *start = buf + isec->outSecOff + isec->getSize();
         uint8_t *end;
         if (i + 1 == numSections)

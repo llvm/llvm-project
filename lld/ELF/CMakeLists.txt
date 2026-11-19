@@ -43,6 +43,7 @@ add_lld_library(lldELF
   Driver.cpp
   DriverUtils.cpp
   EhFrame.cpp
+  FGKaslr.cpp
   ICF.cpp
   InputFiles.cpp
   InputSection.cpp
