@@ -156,8 +156,8 @@ contains
   end subroutine
 end module review_2_3
 
-! Eugene, 2026-11-20: n1 is an exact match but n2 is selected (FIXME: fixed by llvm#244377).
-! CHECK: CALL n2(y)
+! Eugene, 2026-11-20: n1 is an exact match and is selected (before llvm#244377, n2 was).
+! CHECK: CALL n1(y)
 module review_2_4
   type :: t
   contains
