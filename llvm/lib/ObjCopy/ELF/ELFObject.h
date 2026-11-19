@@ -551,6 +551,8 @@ public:
   replaceSectionReferences(const DenseMap<SectionBase *, SectionBase *> &);
   virtual bool hasContents() const { return false; }
   virtual ArrayRef<uint8_t> getContents() const { return {}; }
+  virtual const SectionBase *getLinkSection() const { return nullptr; }
+  virtual bool setOwnedContents(std::vector<uint8_t>) { return false; }
   // Notify the section that it is subject to removal.
   virtual void onRemove();
 
@@ -605,6 +607,7 @@ class Section : public SectionBase {
   MAKE_SEC_WRITER_FRIEND
 
   ArrayRef<uint8_t> Contents;
+  std::vector<uint8_t> OwnedData;
   SectionBase *LinkSection = nullptr;
   bool HasSymTabLink = false;
 
@@ -616,12 +619,21 @@ public:
   Error removeSectionReferences(
       bool AllowBrokenLinks,
       function_ref<bool(const SectionBase *)> ToRemove) override;
+  void replaceSectionReferences(
+      const DenseMap<SectionBase *, SectionBase *> &FromTo) override;
   Error initialize(SectionTableRef SecTable) override;
   void finalize() override;
   bool hasContents() const override {
     return Type != ELF::SHT_NOBITS && Type != ELF::SHT_NULL;
   }
   ArrayRef<uint8_t> getContents() const override { return Contents; }
+  const SectionBase *getLinkSection() const override { return LinkSection; }
+  bool setOwnedContents(std::vector<uint8_t> Data) override {
+    OwnedData = std::move(Data);
+    Contents = OwnedData;
+    Size = Contents.size();
+    return true;
+  }
 
   void restoreSymTabLink(SymbolTableSection &SymTab) override;
 };
@@ -659,6 +671,11 @@ public:
   Error accept(MutableSectionVisitor &Visitor) override;
   bool hasContents() const override { return true; }
   ArrayRef<uint8_t> getContents() const override { return Data; }
+  bool setOwnedContents(std::vector<uint8_t> NewData) override {
+    Data = std::move(NewData);
+    Size = Data.size();
+    return true;
+  }
 };
 
 class CompressedSection : public SectionBase {
@@ -765,6 +782,7 @@ struct Symbol {
   SectionBase *DefinedIn = nullptr;
   SymbolShndxType ShndxType;
   uint32_t Index;
+  uint32_t OriginalIndex = UINT32_MAX;
   std::string Name;
   uint32_t NameIndex;
   uint64_t Size;
@@ -833,6 +851,11 @@ public:
   // An 'empty' symbol table still contains a null symbol.
   bool empty() const { return Symbols.size() == 1; }
   bool indicesChanged() const { return IndicesChanged; }
+  ArrayRef<std::unique_ptr<Symbol>> getSymbols() const { return Symbols; }
+  void recordOriginalIndices() {
+    for (std::unique_ptr<Symbol> &Sym : Symbols)
+      Sym->OriginalIndex = Sym->Index;
+  }
   void setShndxTable(SectionIndexSection *ShndxTable) {
     SectionIndexTable = ShndxTable;
   }

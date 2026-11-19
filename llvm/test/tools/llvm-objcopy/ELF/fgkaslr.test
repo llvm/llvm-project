@@ -1,0 +1,244 @@
+## Test llvm-objcopy handling of FG-KASLR sections:
+## 1. --only-keep-debug preserves SHT_GNU_FGKASLR and SHT_GNU_FGKASLR_RELA.
+## 2. --strip-all keeps .gnu.fgkaslr (covered by PT_GNU_FGKASLR) and drops
+##    .gnu.fgkaslr.rela.
+## 3. Rewriting .symtab (removing sections, stripping symbols, localizing
+##    globals) updates .symtab's sectref.size in .gnu.fgkaslr, remaps surviving
+##    .symtab entries in .gnu.fgkaslr.rela, drops stripped entries, keeps
+##    entries sorted by r_offset, and updates sh_link on .gnu.fgkaslr.rela.
+
+# RUN: rm -rf %t && split-file %s %t
+# RUN: %python %t/gen.py %t/base.yaml %t/in.yaml
+# RUN: yaml2obj %t/in.yaml -o %t/in.elf
+
+## 1. --only-keep-debug keeps both FG-KASLR sections intact (not SHT_NOBITS).
+# RUN: llvm-objcopy --only-keep-debug %t/in.elf %t/dbg.elf
+# RUN: llvm-readelf -S -l %t/dbg.elf | FileCheck %s --check-prefix=DBG
+# RUN: %python %t/check.py %t/dbg.elf --mode=debug
+
+# DBG: .text             NOBITS
+# DBG: .gnu.fgkaslr      FGKASLR
+# DBG: .gnu.fgkaslr.rela FGKASLR_RELA
+# DBG: GNU_FGKASLR
+
+## 2. --strip-all keeps .gnu.fgkaslr via PT_GNU_FGKASLR and drops .gnu.fgkaslr.rela.
+# RUN: llvm-objcopy --strip-all %t/in.elf %t/strip.elf
+# RUN: llvm-readelf -S -l %t/strip.elf | FileCheck %s --check-prefix=STRIP
+
+# STRIP:     .gnu.fgkaslr      FGKASLR
+# STRIP-NOT: .gnu.fgkaslr.rela
+# STRIP-NOT: .symtab
+# STRIP:     GNU_FGKASLR
+
+## 3. Symbol table rewrite remaps/drops/sorts .symtab FG-KASLR relocations and
+##    updates .symtab sectref.size in .gnu.fgkaslr.
+# RUN: llvm-objcopy --remove-section=.modinfo -w \
+# RUN:   --strip-unneeded-symbol='__mod_device_table__*' \
+# RUN:   --localize-symbol=func_b %t/in.elf %t/mod.elf
+# RUN: %python %t/check.py %t/mod.elf --mode=rewritten
+
+#--- base.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:      0x1000
+    AddressAlign: 0x1000
+    Content:      'C3909090C3909090C3909090'
+  - Name:         .modinfo
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x2000
+    AddressAlign: 1
+    Content:      '6C6963656E73653D47504C00'
+  - Name:         .debug_info
+    Type:         SHT_PROGBITS
+    AddressAlign: 1
+    Content:      '00000000000000000000000000000000'
+  - Name:         .gnu.fgkaslr
+    Type:         SHT_GNU_FGKASLR
+    Flags:        [ SHF_ALLOC ]
+    AddressAlign: 8
+    Content:      '__META_HEX__'
+  - Name:         .gnu.fgkaslr.rela
+    Type:         SHT_GNU_FGKASLR_RELA
+    Link:         .gnu.fgkaslr
+    EntSize:      24
+    AddressAlign: 8
+    Content:      '__RELA_HEX__'
+Symbols:
+  - Name:    local_fn
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x1000
+    Size:    4
+  - Name:    modinfo_sym
+    Type:    STT_OBJECT
+    Section: .modinfo
+    Value:   0x2000
+    Size:    12
+  - Name:    __mod_device_table__pci
+    Type:    STT_OBJECT
+    Section: .text
+    Value:   0x1000
+    Size:    4
+  - Name:    func_a
+    Type:    STT_FUNC
+    Binding: STB_GLOBAL
+    Section: .text
+    Value:   0x1004
+    Size:    4
+  - Name:    func_b
+    Type:    STT_FUNC
+    Binding: STB_GLOBAL
+    Section: .text
+    Value:   0x1008
+    Size:    4
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_R, PF_X ]
+    VAddr:    0x1000
+    PAddr:    0x1000
+    Align:    0x1000
+    FirstSec: .text
+    LastSec:  .modinfo
+  - Type:     PT_GNU_FGKASLR
+    Flags:    [ PF_R ]
+    VAddr:    0x0
+    PAddr:    0x0
+    MemSize:  0x0
+    Align:    0x8
+    FirstSec: .gnu.fgkaslr
+    LastSec:  .gnu.fgkaslr
+
+#--- gen.py
+import struct
+import sys
+
+HDR = struct.Struct('<IHHIIQQQIIIIQQQQQQQQ32s32s')
+CHUNK = struct.Struct('<II')
+SECTREF = struct.Struct('<IIQQ')
+RELA = struct.Struct('<QQq')
+
+
+def r_info(tchunk, sectref, kind):
+    return (tchunk << 32) | ((sectref & 0xFFFFFF) << 8) | (kind & 0xFF)
+
+
+strtab = b'\x00.text\x00.symtab\x00.debug_info\x00'
+if len(strtab) % 8:
+    strtab += b'\x00' * (8 - (len(strtab) % 8))
+
+chunks = CHUNK.pack(0, 1)
+# Input symbols: 0=null, 1=local_fn, 2=modinfo_sym, 3=__mod_device_table__pci,
+# 4=func_a, 5=func_b -> 6 * 24 = 144 bytes.
+sectrefs = b''.join([
+    SECTREF.pack(1, 1, 0x1000, 12),    # 0: .text
+    SECTREF.pack(7, 0, 0, 6 * 24),     # 1: .symtab
+    SECTREF.pack(15, 0, 0, 16),        # 2: .debug_info
+])
+
+chunks_off = HDR.size
+sectrefs_off = chunks_off + len(chunks)
+sorted_off = sectrefs_off + len(sectrefs)
+strtab_off = sorted_off
+
+hdr = HDR.pack(
+    0x524B4746, 1, 0, 1, 0,
+    0x1000, 0x1000, 0,
+    1, 3, 0, 0,
+    chunks_off, sectrefs_off, sorted_off, strtab_off, len(strtab),
+    0, 0, 0,
+    b'\x00' * 32, b'\x00' * 32,
+)
+meta = hdr + chunks + sectrefs + strtab
+
+# .gnu.fgkaslr.rela entries:
+# Symtab (sectref=1) st_value (offset +8) for symbols 1, 3, 4, 5, plus
+# .debug_info (sectref=2) at offset 8.
+rela = b''.join([
+    RELA.pack(1 * 24 + 8, r_info(0, 1, 1), 0x1000),  # local_fn
+    RELA.pack(3 * 24 + 8, r_info(0, 1, 1), 0x1000),  # __mod_device_table__pci (stripped)
+    RELA.pack(4 * 24 + 8, r_info(0, 1, 1), 0x1004),  # func_a
+    RELA.pack(5 * 24 + 8, r_info(0, 1, 1), 0x1008),  # func_b (localized -> moves before func_a!)
+    RELA.pack(8, r_info(0, 2, 1), 0x1004),           # .debug_info+8
+])
+
+with open(sys.argv[1], 'r') as f:
+    txt = f.read()
+txt = txt.replace('__META_HEX__', meta.hex()).replace('__RELA_HEX__', rela.hex())
+with open(sys.argv[2], 'w') as f:
+    f.write(txt)
+
+#--- check.py
+import struct
+import sys
+
+with open(sys.argv[1], 'rb') as f:
+    data = f.read()
+mode = sys.argv[2].split('=')[1]
+
+e_phoff, e_shoff = struct.unpack_from('<QQ', data, 32)
+e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx = struct.unpack_from('<HHHHH', data, 54)
+
+SHDR = struct.Struct('<IIQQQQIIQQ')
+PHDR = struct.Struct('<IIQQQQQQ')
+shdrs = [SHDR.unpack_from(data, e_shoff + i * e_shentsize) for i in range(e_shnum)]
+phdrs = [PHDR.unpack_from(data, e_phoff + i * e_phentsize) for i in range(e_phnum)]
+shstr = data[shdrs[e_shstrndx][4]:shdrs[e_shstrndx][4] + shdrs[e_shstrndx][5]]
+
+
+def sname(sh):
+    end = shstr.index(0, sh[0])
+    return shstr[sh[0]:end].decode()
+
+
+by_name = {sname(sh): (idx, sh) for idx, sh in enumerate(shdrs)}
+meta_idx, meta_sh = by_name['.gnu.fgkaslr']
+rela_idx, rela_sh = by_name['.gnu.fgkaslr.rela']
+symtab_idx, symtab_sh = by_name['.symtab']
+
+# Verify sh_link of .gnu.fgkaslr.rela points to .gnu.fgkaslr's current index.
+assert rela_sh[6] == meta_idx, f'sh_link {rela_sh[6]} != {meta_idx}'
+
+# Verify PT_GNU_FGKASLR covers .gnu.fgkaslr.
+fgk_ph = [p for p in phdrs if p[0] == 0x6474F555]
+assert len(fgk_ph) == 1
+assert fgk_ph[0][2] == meta_sh[4] and fgk_ph[0][5] == meta_sh[5]
+
+meta = data[meta_sh[4]:meta_sh[4] + meta_sh[5]]
+sectrefs_off = struct.unpack_from('<Q', meta, 64)[0]
+symtab_sr_size = struct.unpack_from('<Q', meta, sectrefs_off + 1 * 24 + 16)[0]
+assert symtab_sr_size == symtab_sh[5], f'sectref.size {symtab_sr_size} != sh_size {symtab_sh[5]}'
+
+RELA = struct.Struct('<QQq')
+relas = [RELA.unpack_from(data, rela_sh[4] + i * 24) for i in range(rela_sh[5] // 24)]
+
+if mode == 'debug':
+    assert symtab_sr_size == 6 * 24
+    assert len(relas) == 5
+    sys.exit(0)
+
+# Rewritten mode:
+# modinfo_sym (in removed .modinfo) and __mod_device_table__pci were dropped,
+# leaving 4 symbols: 0=null, 1=local_fn (0x1000), 2=func_b (localized, 0x1008),
+# 3=func_a (global, 0x1004).
+assert symtab_sh[5] == 4 * 24, f'unexpected symtab size {symtab_sh[5]}'
+SYM = struct.Struct('<IBBHQQ')
+syms = [SYM.unpack_from(data, symtab_sh[4] + i * 24) for i in range(4)]
+assert [s[4] for s in syms] == [0, 0x1000, 0x1008, 0x1004], [s[4] for s in syms]
+
+# Expect 4 FG-KASLR rela entries: 3 for .symtab (sorted by r_offset!) + 1 for .debug_info.
+assert len(relas) == 4, relas
+sym_relas = [r for r in relas if ((r[1] >> 8) & 0xFFFFFF) == 1]
+dbg_relas = [r for r in relas if ((r[1] >> 8) & 0xFFFFFF) == 2]
+assert len(sym_relas) == 3 and len(dbg_relas) == 1
+assert [r[0] for r in sym_relas] == [1 * 24 + 8, 2 * 24 + 8, 3 * 24 + 8], sym_relas
+assert [r[2] for r in sym_relas] == [0x1000, 0x1008, 0x1004], sym_relas
+assert dbg_relas[0][0] == 8 and dbg_relas[0][2] == 0x1004

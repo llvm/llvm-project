@@ -1076,6 +1076,12 @@ Error Section::removeSectionReferences(
   return Error::success();
 }
 
+void Section::replaceSectionReferences(
+    const DenseMap<SectionBase *, SectionBase *> &FromTo) {
+  if (SectionBase *To = FromTo.lookup(LinkSection))
+    LinkSection = To;
+}
+
 void GroupSection::finalize() {
   this->Info = Sym ? Sym->Index : 0;
   this->Link = SymTab ? SymTab->Index : 0;
@@ -1643,6 +1649,7 @@ Error ELFBuilder<ELFT>::initSymbolTable(SymbolTableSection *SymTab) {
     SymTab->addSymbol(*Name, Sym.getBinding(), Sym.getType(), DefSection,
                       Sym.getValue(), Sym.st_other, Sym.st_shndx, Sym.st_size);
   }
+  SymTab->recordOriginalIndices();
 
   return Error::success();
 }

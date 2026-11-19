@@ -780,6 +780,179 @@ static Error verifyNoteSection(StringRef Name, endianness Endianness,
   return Error::success();
 }
 
+static Error updateFgkaslrSymtab(Object &Obj, ElfType OutputElfType) {
+  if (OutputElfType != ELFT_ELF64LE)
+    return Error::success();
+
+  SectionBase *MetaSec = nullptr;
+  for (SectionBase &Sec : Obj.sections()) {
+    if (Sec.Type == SHT_GNU_FGKASLR && Sec.hasContents()) {
+      MetaSec = &Sec;
+      break;
+    }
+  }
+  if (!MetaSec)
+    return Error::success();
+
+  ArrayRef<uint8_t> Meta = MetaSec->getContents();
+  constexpr size_t FgkHdrSize = 184;
+  constexpr size_t FgkSectrefSize = 24;
+  constexpr size_t FgkRelaSize = 24;
+  constexpr size_t Elf64SymSize = 24;
+  constexpr uint32_t FgkMagic = 0x524b4746u;
+
+  if (Meta.size() < FgkHdrSize)
+    return Error::success();
+  uint32_t Magic = support::endian::read32le(Meta.data());
+  uint16_t Version = support::endian::read16le(Meta.data() + 4);
+  if (Magic != FgkMagic || Version != 1)
+    return Error::success();
+
+  uint32_t NumSectrefs = support::endian::read32le(Meta.data() + 44);
+  uint64_t SectrefsOff = support::endian::read64le(Meta.data() + 64);
+  uint64_t StrtabOff = support::endian::read64le(Meta.data() + 80);
+  uint64_t StrtabSize = support::endian::read64le(Meta.data() + 88);
+
+  if (SectrefsOff > Meta.size() ||
+      uint64_t(NumSectrefs) * FgkSectrefSize > Meta.size() - SectrefsOff ||
+      StrtabOff > Meta.size() || StrtabSize > Meta.size() - StrtabOff)
+    return Error::success();
+
+  StringRef Strtab(reinterpret_cast<const char *>(Meta.data() + StrtabOff),
+                   StrtabSize);
+  StringRef SymtabName =
+      Obj.SymbolTable ? StringRef(Obj.SymbolTable->Name) : StringRef(".symtab");
+
+  uint32_t SymtabSrIdx = UINT32_MAX;
+  for (uint32_t I = 0; I < NumSectrefs; ++I) {
+    const uint8_t *Sr = Meta.data() + SectrefsOff + I * FgkSectrefSize;
+    uint32_t NameOff = support::endian::read32le(Sr);
+    if (NameOff >= StrtabSize)
+      continue;
+    StringRef Tail = Strtab.substr(NameOff);
+    size_t Nul = Tail.find('\0');
+    if (Nul == StringRef::npos)
+      continue;
+    StringRef Name = Tail.substr(0, Nul);
+    if (Name == ".symtab" || Name == SymtabName) {
+      SymtabSrIdx = I;
+      break;
+    }
+  }
+  if (SymtabSrIdx == UINT32_MAX)
+    return Error::success();
+
+  SmallVector<SectionBase *, 2> RelaSecs;
+  for (SectionBase &Sec : Obj.sections()) {
+    if (Sec.Type == SHT_GNU_FGKASLR_RELA && Sec.hasContents()) {
+      if (!Sec.getLinkSection() || Sec.getLinkSection() == MetaSec)
+        RelaSecs.push_back(&Sec);
+    }
+  }
+
+  // If .symtab was stripped completely (e.g. --strip-all) and no file-only
+  // FG-KASLR relocation section remains, leave .gnu.fgkaslr untouched.
+  if (!Obj.SymbolTable && RelaSecs.empty())
+    return Error::success();
+
+  uint64_t NewSymTabSize =
+      Obj.SymbolTable ? Obj.SymbolTable->getSymbols().size() * Elf64SymSize : 0;
+  size_t SrSizeOff = SectrefsOff + SymtabSrIdx * FgkSectrefSize + 16;
+  uint64_t OldSymTabSize = support::endian::read64le(Meta.data() + SrSizeOff);
+  bool SymTabChanged = !Obj.SymbolTable || OldSymTabSize != NewSymTabSize ||
+                       Obj.SymbolTable->indicesChanged();
+  if (!SymTabChanged)
+    return Error::success();
+
+  if (OldSymTabSize != NewSymTabSize) {
+    std::vector<uint8_t> NewMeta(Meta.begin(), Meta.end());
+    support::endian::write64le(NewMeta.data() + SrSizeOff, NewSymTabSize);
+    MetaSec->setOwnedContents(std::move(NewMeta));
+    if (MetaSec->ParentSegment) {
+      if (Error E = Obj.updateSectionData(*MetaSec, MetaSec->getContents()))
+        return E;
+    }
+  }
+
+  if (RelaSecs.empty())
+    return Error::success();
+
+  DenseMap<uint32_t, uint32_t> OldToNew;
+  if (Obj.SymbolTable) {
+    for (const std::unique_ptr<Symbol> &Sym : Obj.SymbolTable->getSymbols())
+      if (Sym->OriginalIndex != UINT32_MAX)
+        OldToNew[Sym->OriginalIndex] = Sym->Index;
+  }
+
+  for (SectionBase *RelaSec : RelaSecs) {
+    ArrayRef<uint8_t> Rela = RelaSec->getContents();
+    if (Rela.size() % FgkRelaSize != 0)
+      continue;
+
+    struct RawRela {
+      uint64_t Offset;
+      uint64_t Info;
+      uint64_t Addend;
+      uint32_t sectref() const { return (Info >> 8) & 0xffffffu; }
+    };
+
+    SmallVector<RawRela, 0> OutEntries;
+    size_t Count = Rela.size() / FgkRelaSize;
+    OutEntries.reserve(Count);
+
+    for (size_t I = 0; I < Count; ++I) {
+      const uint8_t *P = Rela.data() + I * FgkRelaSize;
+      RawRela E{support::endian::read64le(P), support::endian::read64le(P + 8),
+                support::endian::read64le(P + 16)};
+      if (E.sectref() != SymtabSrIdx) {
+        OutEntries.push_back(E);
+        continue;
+      }
+      uint64_t OldSymIdx = E.Offset / Elf64SymSize;
+      if (OldSymIdx > UINT32_MAX)
+        continue;
+      auto It = OldToNew.find(static_cast<uint32_t>(OldSymIdx));
+      if (It == OldToNew.end())
+        continue;
+      E.Offset =
+          uint64_t(It->second) * Elf64SymSize + (E.Offset % Elf64SymSize);
+      OutEntries.push_back(E);
+    }
+
+    // Re-sort any contiguous slice targeting .symtab by r_offset in case
+    // symbol localization/globalization changed relative symbol order.
+    for (size_t I = 0; I < OutEntries.size();) {
+      if (OutEntries[I].sectref() != SymtabSrIdx) {
+        ++I;
+        continue;
+      }
+      size_t J = I + 1;
+      while (J < OutEntries.size() && OutEntries[J].sectref() == SymtabSrIdx)
+        ++J;
+      llvm::stable_sort(MutableArrayRef<RawRela>(OutEntries).slice(I, J - I),
+                        [](const RawRela &A, const RawRela &B) {
+                          return A.Offset < B.Offset;
+                        });
+      I = J;
+    }
+
+    std::vector<uint8_t> NewRela(OutEntries.size() * FgkRelaSize);
+    for (size_t I = 0; I < OutEntries.size(); ++I) {
+      uint8_t *P = NewRela.data() + I * FgkRelaSize;
+      support::endian::write64le(P, OutEntries[I].Offset);
+      support::endian::write64le(P + 8, OutEntries[I].Info);
+      support::endian::write64le(P + 16, OutEntries[I].Addend);
+    }
+    RelaSec->setOwnedContents(std::move(NewRela));
+    if (RelaSec->ParentSegment) {
+      if (Error E = Obj.updateSectionData(*RelaSec, RelaSec->getContents()))
+        return E;
+    }
+  }
+
+  return Error::success();
+}
+
 // This function handles the high level operations of GNU objcopy including
 // handling command line options. It's important to outline certain properties
 // we expect to hold of the command line operations. Any operation that "keeps"
@@ -905,7 +1078,8 @@ static Error handleArgs(const CommonConfig &Config, const ELFConfig &ELFConfig,
 
   if (Config.OnlyKeepDebug)
     for (auto &Sec : Obj.sections())
-      if (Sec.Flags & SHF_ALLOC && Sec.Type != SHT_NOTE)
+      if (Sec.Flags & SHF_ALLOC && Sec.Type != SHT_NOTE &&
+          Sec.Type != SHT_GNU_FGKASLR && Sec.Type != SHT_GNU_FGKASLR_RELA)
         Sec.Type = SHT_NOBITS;
 
   endianness E = OutputElfType == ELFT_ELF32LE || OutputElfType == ELFT_ELF64LE
@@ -1037,6 +1211,10 @@ static Error handleArgs(const CommonConfig &Config, const ELFConfig &ELFConfig,
 
   if (ELFConfig.EntryExpr)
     Obj.Entry = ELFConfig.EntryExpr(Obj.Entry);
+
+  if (Error E = updateFgkaslrSymtab(Obj, OutputElfType))
+    return createFileError(Config.InputFilename, std::move(E));
+
   return Error::success();
 }
 
