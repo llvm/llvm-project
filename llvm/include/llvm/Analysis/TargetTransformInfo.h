@@ -1367,11 +1367,11 @@ public:
 
   /// Additional information about an operand's possible values.
   enum OperandValueKind {
-    OK_AnyValue,               // Operand can have any value.
-    OK_UniformValue,           // Operand is uniform (splat of a value).
-    OK_UniformConstantValue,   // Operand is uniform constant.
-    OK_IndexVecConstantValue,  // Operand is an index vector (0, 1, ...)
-    OK_NonUniformConstantValue // Operand is a non uniform constant value.
+    OK_AnyValue,                // Operand can have any value.
+    OK_UniformValue,            // Operand is uniform (splat of a value).
+    OK_UniformConstantValue,    // Operand is uniform constant.
+    OK_NonUniformConstantValue, // Operand is a non uniform constant value.
+    OK_IndexVecConstantValue    // Operand is an index vector (0, 1, ...)
   };
 
   /// Additional properties of an operand's values.

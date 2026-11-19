@@ -1071,7 +1071,9 @@ TargetTransformInfo::getOperandInfo(ArrayRef<Value *> Ops) {
     return false;
   });
   const bool IsIndexVec = all_of(enumerate(Ops), [&](const auto &Data) {
-    auto *CI = llvm::dyn_cast<llvm::ConstantInt>(Data.value());
+    if (isa<UndefValue>(Data.value()))
+      return true;
+    auto *CI = dyn_cast<ConstantInt>(Data.value());
     return CI && CI->getLimitedValue() == Data.index();
   });
 
