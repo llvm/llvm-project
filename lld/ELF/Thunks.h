@@ -34,6 +34,7 @@ public:
 
   virtual uint32_t size() = 0;
   virtual void writeTo(uint8_t *buf) = 0;
+  virtual void recordFgkaslrRelocs(const ThunkSection &) {}
 
   // All Thunks must define at least one symbol, known as the thunk target
   // symbol, so that we can redirect relocations to it. The thunk may define

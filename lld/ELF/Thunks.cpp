@@ -22,6 +22,7 @@
 
 #include "Thunks.h"
 #include "Config.h"
+#include "FGKaslr.h"
 #include "InputFiles.h"
 #include "InputSection.h"
 #include "OutputSections.h"
@@ -61,9 +62,13 @@ public:
   bool getMayUseShortThunk();
   void writeTo(uint8_t *buf) override;
   bool needsSyntheticLandingPad() override;
+  void recordFgkaslrRelocs(const ThunkSection &isec) override;
 
 protected:
   bool mayNeedLandingPad;
+  virtual void recordLongFgkaslrRelocs(const ThunkSection &isec,
+                                       const Symbol &targetSym,
+                                       int64_t targetAddend) = 0;
 
 private:
   bool mayUseShortThunk = true;
@@ -87,6 +92,9 @@ public:
 private:
   void writeLong(uint8_t *buf) override;
   void addLongMapSyms() override;
+  void recordLongFgkaslrRelocs(const ThunkSection &isec,
+                               const Symbol &targetSym,
+                               int64_t targetAddend) override;
   ThunkSection *tsec = nullptr;
 };
 
@@ -101,6 +109,9 @@ public:
 
 private:
   void writeLong(uint8_t *buf) override;
+  void recordLongFgkaslrRelocs(const ThunkSection &isec,
+                               const Symbol &targetSym,
+                               int64_t targetAddend) override;
 };
 
 class AArch64ADRPThunk final : public AArch64Thunk {
@@ -113,6 +124,9 @@ public:
 
 private:
   void writeLong(uint8_t *buf) override;
+  void recordLongFgkaslrRelocs(const ThunkSection &isec,
+                               const Symbol &targetSym,
+                               int64_t targetAddend) override;
 };
 
 // AArch64 BTI Landing Pad
@@ -128,6 +142,7 @@ public:
   uint32_t size() override { return getMayUseShortThunk() ? 4 : 8; }
   void addSymbols(ThunkSection &isec) override;
   void writeTo(uint8_t *buf) override;
+  void recordFgkaslrRelocs(const ThunkSection &isec) override;
 
 private:
   bool getMayUseShortThunk();
@@ -639,10 +654,25 @@ bool AArch64Thunk::getMayUseShortThunk() {
     return false;
   uint64_t s = getDestVA();
   uint64_t p = getThunkTargetSym()->getVA(ctx);
-  mayUseShortThunk = llvm::isInt<28>(s - p);
+  mayUseShortThunk =
+      llvm::isInt<28>(s - p) &&
+      (!ctx.arg.zFgkaslr ||
+       fgkaslrCanUseShortThunk(ctx, *getThunkTargetSym()->section, destination,
+                               addend));
   if (!mayUseShortThunk)
     addLongMapSyms();
   return mayUseShortThunk;
+}
+
+void AArch64Thunk::recordFgkaslrRelocs(const ThunkSection &isec) {
+  if (getMayUseShortThunk()) {
+    fgkaslrRecordThunkReloc(ctx, isec, offset, FGK_AARCH64_JUMP26, destination,
+                            addend);
+    return;
+  }
+  const Symbol &targetSym = mayNeedLandingPad ? *landingPad : destination;
+  int64_t targetAddend = mayNeedLandingPad ? 0 : addend;
+  recordLongFgkaslrRelocs(isec, targetSym, targetAddend);
 }
 
 void AArch64Thunk::writeTo(uint8_t *buf) {
@@ -693,6 +723,22 @@ void AArch64ABSLongThunk::addLongMapSyms() {
   alignment = 8;
 }
 
+void AArch64ABSLongThunk::recordLongFgkaslrRelocs(const ThunkSection &isec,
+                                                  const Symbol &targetSym,
+                                                  int64_t targetAddend) {
+  uint64_t targetVA = targetSym.isInPlt(ctx)
+                          ? targetSym.getPltVA(ctx)
+                          : targetSym.getVA(ctx, targetAddend);
+  uint32_t tc =
+      targetSym.isInPlt(ctx)
+          ? FGK_CHUNK_NONE
+          : fgkaslrTargetChunk(ctx, &targetSym, targetAddend, targetVA);
+  if (fgkaslrGetSectionChunk(ctx, &isec) != FGK_CHUNK_NONE ||
+      tc != FGK_CHUNK_NONE)
+    Err(ctx) << "-z fgkaslr: absolute AArch64 long thunk cannot reside in or "
+                "target randomized .text";
+}
+
 void AArch64ABSXOLongThunk::writeLong(uint8_t *buf) {
   const uint8_t data[] = {
       0x10, 0x00, 0x80, 0xd2, // movz x16, :abs_g0_nc:S, lsl #0
@@ -716,6 +762,22 @@ void AArch64ABSXOLongThunk::addSymbols(ThunkSection &sec) {
   addSymbol(ctx.saver.save("__AArch64AbsXOLongThunk_" + destination.getName()),
             STT_FUNC, 0, sec);
   addSymbol("$x", STT_NOTYPE, 0, sec);
+}
+
+void AArch64ABSXOLongThunk::recordLongFgkaslrRelocs(const ThunkSection &isec,
+                                                    const Symbol &targetSym,
+                                                    int64_t targetAddend) {
+  uint64_t targetVA = targetSym.isInPlt(ctx)
+                          ? targetSym.getPltVA(ctx)
+                          : targetSym.getVA(ctx, targetAddend);
+  uint32_t tc =
+      targetSym.isInPlt(ctx)
+          ? FGK_CHUNK_NONE
+          : fgkaslrTargetChunk(ctx, &targetSym, targetAddend, targetVA);
+  if (fgkaslrGetSectionChunk(ctx, &isec) != FGK_CHUNK_NONE ||
+      tc != FGK_CHUNK_NONE)
+    Err(ctx) << "-z fgkaslr: execute-only AArch64 MOVW thunk cannot reside in "
+                "or target randomized .text";
 }
 
 // This Thunk has a maximum range of 4Gb, this is sufficient for all programs
@@ -744,6 +806,13 @@ void AArch64ADRPThunk::addSymbols(ThunkSection &isec) {
   addSymbol(ctx.saver.save("__AArch64ADRPThunk_" + destination.getName()),
             STT_FUNC, 0, isec);
   addSymbol("$x", STT_NOTYPE, 0, isec);
+}
+
+void AArch64ADRPThunk::recordLongFgkaslrRelocs(const ThunkSection &isec,
+                                               const Symbol &targetSym,
+                                               int64_t targetAddend) {
+  fgkaslrRecordThunkReloc(ctx, isec, offset, FGK_AARCH64_ADR_PREL_PG_HI21,
+                          targetSym, targetAddend);
 }
 
 void AArch64BTILandingPadThunk::addSymbols(ThunkSection &isec) {
@@ -785,6 +854,12 @@ void AArch64BTILandingPadThunk::writeLong(uint8_t *buf) {
   write32(ctx, buf, 0xd503245f);     // BTI c
   write32(ctx, buf + 4, 0x14000000); // B S
   ctx.target->relocateNoSym(buf + 4, R_AARCH64_CALL26, s - p);
+}
+
+void AArch64BTILandingPadThunk::recordFgkaslrRelocs(const ThunkSection &isec) {
+  if (!getMayUseShortThunk())
+    fgkaslrRecordThunkReloc(ctx, isec, offset + 4, FGK_AARCH64_JUMP26,
+                            destination, addend);
 }
 
 // ARM Target Thunks
@@ -1606,7 +1681,8 @@ static std::unique_ptr<Thunk> addThunkAArch64(Ctx &ctx, const InputSection &sec,
   bool mayNeedLandingPad =
       (ctx.arg.andFeatures & GNU_PROPERTY_AARCH64_FEATURE_1_BTI) &&
       !isAArch64BTILandingPad(ctx, s, a);
-  if (ctx.arg.picThunk)
+  if (ctx.arg.picThunk ||
+      (ctx.arg.zFgkaslr && !(sec.getParent()->flags & SHF_AARCH64_PURECODE)))
     return std::make_unique<AArch64ADRPThunk>(ctx, s, a, mayNeedLandingPad);
   if (sec.getParent()->flags & SHF_AARCH64_PURECODE)
     return std::make_unique<AArch64ABSXOLongThunk>(ctx, s, a,

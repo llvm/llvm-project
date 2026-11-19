@@ -6,6 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "Config.h"
+#include "FGKaslr.h"
 #include "InputFiles.h"
 #include "OutputSections.h"
 #include "RelocScan.h"
@@ -109,10 +111,11 @@ private:
 
 struct AArch64Relaxer {
   Ctx &ctx;
+  const InputSection &sec;
   SmallPtrSet<Symbol *, 32> unsafeToRelaxAdrpLdr;
 
-  AArch64Relaxer(Ctx &ctx, ArrayRef<Relocation> relocs, uint64_t secAddr,
-                 uint8_t *buf);
+  AArch64Relaxer(Ctx &ctx, const InputSection &sec, ArrayRef<Relocation> relocs,
+                 uint64_t secAddr, uint8_t *buf);
   bool tryRelaxAdrpAdd(const Relocation &adrpRel, const Relocation &addRel,
                        uint64_t secAddr, uint8_t *buf) const;
   bool tryRelaxAdrpLdr(const Relocation &adrpRel, const Relocation &ldrRel,
@@ -581,6 +584,10 @@ bool AArch64::needsThunk(RelExpr expr, RelType type, const InputFile *file,
   if (type != R_AARCH64_CALL26 && type != R_AARCH64_JUMP26 &&
       type != R_AARCH64_PLT32)
     return false;
+  if (ctx.arg.zFgkaslr &&
+      (type == R_AARCH64_CALL26 || type == R_AARCH64_JUMP26) &&
+      fgkaslrNeedsCrossChunkThunk(ctx, branchAddr, s, a))
+    return true;
   uint64_t dst = expr == R_PLT_PC ? s.getPltVA(ctx) : s.getVA(ctx, a);
   return !inBranchRange(type, branchAddr, dst);
 }
@@ -982,9 +989,10 @@ void AArch64::relaxTlsIeToLe(uint8_t *loc, const Relocation &rel,
   llvm_unreachable("invalid relocation for TLS IE to LE relaxation");
 }
 
-AArch64Relaxer::AArch64Relaxer(Ctx &ctx, ArrayRef<Relocation> relocs,
-                               uint64_t secAddr, uint8_t *buf)
-    : ctx(ctx) {
+AArch64Relaxer::AArch64Relaxer(Ctx &ctx, const InputSection &sec,
+                               ArrayRef<Relocation> relocs, uint64_t secAddr,
+                               uint8_t *buf)
+    : ctx(ctx), sec(sec) {
   if (!ctx.arg.relax)
     return;
   // For a given symbol R_AARCH64_ADR_GOT_PAGE and R_AARCH64_LD64_GOT_LO12_NC
@@ -1041,6 +1049,8 @@ bool AArch64Relaxer::tryRelaxAdrpAdd(const Relocation &adrpRel,
     return false;
 
   Symbol &sym = *adrpRel.sym;
+  if (ctx.arg.zFgkaslr && !fgkaslrSameChunk(ctx, &sec, sym, adrpRel.addend))
+    return false;
   // Check if the address difference is within 1MiB range.
   int64_t val = sym.getVA(ctx) - (secAddr + addRel.offset);
   if (val < -1024 * 1024 || val >= 1024 * 1024)
@@ -1087,6 +1097,8 @@ bool AArch64Relaxer::isLegalAdrpLdrRelaxationCandidate(
     return false;
 
   Symbol &sym = *adrpRel.sym;
+  if (ctx.arg.zFgkaslr && !fgkaslrSameChunk(ctx, &sec, sym, adrpRel.addend))
+    return false;
   // GOT references to absolute symbols can't be relaxed to use ADRP/ADD in
   // position-independent code because these instructions produce a relative
   // address.
@@ -1155,7 +1167,7 @@ static bool needsGotForMemtag(const Relocation &rel) {
 void AArch64::relocateAlloc(InputSection &sec, uint8_t *buf) const {
   uint64_t secAddr = sec.getOutputSection()->addr + sec.outSecOff;
   const ArrayRef<Relocation> relocs = sec.relocs();
-  AArch64Relaxer relaxer(ctx, relocs, secAddr, buf);
+  AArch64Relaxer relaxer(ctx, sec, relocs, secAddr, buf);
   for (size_t i = 0, size = relocs.size(); i != size; ++i) {
     const Relocation &rel = relocs[i];
     if (rel.expr == R_NONE) // See finalizeAddressDependentContent()

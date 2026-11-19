@@ -27,6 +27,7 @@
 
 #include "Relocations.h"
 #include "Config.h"
+#include "FGKaslr.h"
 #include "InputFiles.h"
 #include "LinkerScript.h"
 #include "OutputSections.h"
@@ -1472,9 +1473,29 @@ static void forEachInputSectionDescription(
   for (OutputSection *os : outputSections) {
     if (!(os->flags & SHF_ALLOC) || !(os->flags & SHF_EXECINSTR))
       continue;
+    SmallVector<InputSectionDescription *, 0> isds;
     for (SectionCommand *bc : os->commands)
       if (auto *isd = dyn_cast<InputSectionDescription>(bc))
+        isds.push_back(isd);
+    for (size_t i = 0; i < isds.size();) {
+      if (!isds[i]->isFgkaslrChunk) {
+        fn(os, isds[i]);
+        ++i;
+        continue;
+      }
+      size_t j = i;
+      while (j < isds.size() && isds[j]->isFgkaslrChunk)
+        ++j;
+      SmallVector<InputSectionDescription *, 0> chunkIsds(isds.begin() + i,
+                                                          isds.begin() + j);
+      llvm::sort(chunkIsds, [](const InputSectionDescription *a,
+                               const InputSectionDescription *b) {
+        return a->fgkaslrCanonicalIdx < b->fgkaslrCanonicalIdx;
+      });
+      for (InputSectionDescription *isd : chunkIsds)
         fn(os, isd);
+      i = j;
+    }
   }
 }
 
@@ -1801,7 +1822,8 @@ ThunkSection *ThunkCreator::addThunkSection(OutputSection *os,
     uint64_t isdSize = isd->sections.back()->outSecOff +
                        isd->sections.back()->getSize() -
                        isd->sections.front()->outSecOff;
-    if (os->size > ctx.target->getThunkSectionSpacing() && isdSize > 4096)
+    if (!isd->isFgkaslrChunk &&
+        os->size > ctx.target->getThunkSectionSpacing() && isdSize > 4096)
       ts->roundUpSizeForErrata = true;
   }
   isd->thunkSections.push_back({ts, pass});
@@ -1815,6 +1837,10 @@ static bool isThunkSectionCompatible(InputSection *source, Thunk &thunk) {
     return true;
 
   SectionBase *target = thunk.getThunkTargetSym()->section;
+  Ctx &ctx = source->getCtx();
+  if (ctx.arg.zFgkaslr && fgkaslrGetSectionChunk(ctx, source) !=
+                              fgkaslrGetSectionChunk(ctx, target))
+    return false;
   OutputSection *sourceOS = source->getOutputSection();
   OutputSection *targetOS = target->getOutputSection();
   assert(sourceOS && targetOS);
@@ -1993,8 +2019,9 @@ bool ThunkCreator::createThunks(uint32_t pass,
           }
 
         for (auto &p : isd->thunkSections) {
-          // Sort in pass 0, which creates most thunks.
-          if (pass == 0)
+          // Sort in pass 0, which creates most thunks. Keep intra-chunk thunk
+          // order invariant across --fgkaslr-order chunk permutations.
+          if (pass == 0 && !isd->isFgkaslrChunk)
             p.first->sortByDestination();
           addressesChanged |= p.first->assignOffsets();
         }

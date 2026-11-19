@@ -1234,6 +1234,7 @@ public:
   InputSection *getTargetInputSection() const;
   bool assignOffsets();
   void sortByDestination();
+  void recordFgkaslrRelocs() const;
 
   // When true, round up reported size of section to 4 KiB. See comment
   // in addThunkSection() for more details.

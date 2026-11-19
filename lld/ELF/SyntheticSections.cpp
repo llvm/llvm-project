@@ -4188,6 +4188,11 @@ bool ThunkSection::assignOffsets() {
   return changed;
 }
 
+void ThunkSection::recordFgkaslrRelocs() const {
+  for (Thunk *t : thunks)
+    t->recordFgkaslrRelocs(*this);
+}
+
 // If linking position-dependent code then the table will store the addresses
 // directly in the binary so the section has type SHT_PROGBITS. If linking
 // position-independent code the section has type SHT_NOBITS since it will be

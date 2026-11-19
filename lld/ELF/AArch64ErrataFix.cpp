@@ -26,6 +26,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AArch64ErrataFix.h"
+#include "FGKaslr.h"
 #include "InputFiles.h"
 #include "LinkerScript.h"
 #include "OutputSections.h"
@@ -397,9 +398,12 @@ Patch843419Section::Patch843419Section(Ctx &ctx, InputSection *p, uint64_t off,
                        SHF_ALLOC | SHF_EXECINSTR, 4),
       patchee(p), patcheeOffset(off) {
   this->parent = p->getParent();
+  uint64_t nameAddr = ctx.arg.zFgkaslr
+                          ? fgkaslrGetCanonicalVA(ctx, p, patcheeOffset)
+                          : getLDSTAddr();
   patchSym = addSyntheticLocal(
-      ctx, ctx.saver.save("__CortexA53843419_" + utohexstr(getLDSTAddr())),
-      STT_FUNC, 0, getSize(), *this);
+      ctx, ctx.saver.save("__CortexA53843419_" + utohexstr(nameAddr)), STT_FUNC,
+      0, getSize(), *this);
   addSyntheticLocal(ctx, ctx.saver.save("$x"), STT_NOTYPE, 0, 0, *this);
   int64_t retToPatcheeSymOffset =
       getLDSTAddr() - p->getVA(patcheeCodeSym->value) + 4;
@@ -642,8 +646,31 @@ bool AArch64Err843419Patcher::createFixes() {
   for (OutputSection *os : ctx.outputSections) {
     if (!(os->flags & SHF_ALLOC) || !(os->flags & SHF_EXECINSTR))
       continue;
+    SmallVector<InputSectionDescription *, 0> isds;
     for (SectionCommand *cmd : os->commands)
-      if (auto *isd = dyn_cast<InputSectionDescription>(cmd)) {
+      if (auto *isd = dyn_cast<InputSectionDescription>(cmd))
+        isds.push_back(isd);
+    for (size_t i = 0; i < isds.size();) {
+      if (!isds[i]->isFgkaslrChunk) {
+        std::vector<Patch843419Section *> patches =
+            patchInputSectionDescription(*isds[i]);
+        if (!patches.empty()) {
+          insertPatches(*isds[i], patches);
+          addressesChanged = true;
+        }
+        ++i;
+        continue;
+      }
+      size_t j = i;
+      while (j < isds.size() && isds[j]->isFgkaslrChunk)
+        ++j;
+      SmallVector<InputSectionDescription *, 0> chunkIsds(isds.begin() + i,
+                                                          isds.begin() + j);
+      llvm::sort(chunkIsds, [](const InputSectionDescription *a,
+                               const InputSectionDescription *b) {
+        return a->fgkaslrCanonicalIdx < b->fgkaslrCanonicalIdx;
+      });
+      for (InputSectionDescription *isd : chunkIsds) {
         std::vector<Patch843419Section *> patches =
             patchInputSectionDescription(*isd);
         if (!patches.empty()) {
@@ -651,6 +678,8 @@ bool AArch64Err843419Patcher::createFixes() {
           addressesChanged = true;
         }
       }
+      i = j;
+    }
   }
   return addressesChanged;
 }

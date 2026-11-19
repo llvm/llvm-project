@@ -25,6 +25,7 @@ class OutputSection;
 class SectionBase;
 class Symbol;
 class SyntheticSection;
+class ThunkSection;
 
 // Normative FG-KASLR v1 metadata constants (design sections 7 and 8).
 constexpr uint32_t FGK_MAGIC = 0x524b4746u; // "FGKR"
@@ -91,6 +92,14 @@ enum FgkCompanionKind : uint8_t {
 
 constexpr uint8_t FGK_CF_BIG_ENDIAN = 0x1;
 
+struct FgkaslrThunkReloc {
+  const ThunkSection *tsec;
+  uint64_t offsetInThunkSec;
+  uint8_t kind;
+  const Symbol *dest;
+  int64_t addend;
+};
+
 struct FgkaslrSlotInfo {
   uint32_t canonicalIdx = 0;
   uint32_t firstGranule = 0;
@@ -111,6 +120,7 @@ struct FgkaslrContext {
 
   llvm::SmallVector<FgkaslrSlotInfo, 0> slots;
   llvm::DenseMap<const SectionBase *, uint32_t> sectionToChunk;
+  llvm::SmallVector<FgkaslrThunkReloc, 0> thunkRelocs;
 };
 
 std::unique_ptr<SyntheticSection> createFgkaslrMetaSection(Ctx &ctx);
@@ -133,9 +143,22 @@ void fgkaslrFillGap(const Ctx &ctx, uint8_t *secBuf, uint64_t gapStartOff,
                     bool defaultNonZero, bool nopFiller);
 
 uint32_t fgkaslrGetSectionChunk(const Ctx &ctx, const SectionBase *sec);
+uint64_t fgkaslrGetCanonicalVA(const Ctx &ctx, const InputSection *isec,
+                               uint64_t off);
 uint32_t fgkaslrGetChunkOfVA(const Ctx &ctx, uint64_t va);
 uint32_t fgkaslrTargetChunk(const Ctx &ctx, const Symbol *sym, int64_t addend,
                             uint64_t targetVA);
+bool fgkaslrSameChunk(Ctx &ctx, const SectionBase *placeSec, const Symbol &sym,
+                      int64_t addend);
+
+bool fgkaslrNeedsCrossChunkThunk(Ctx &ctx, uint64_t branchAddr, const Symbol &s,
+                                 int64_t a);
+bool fgkaslrCanUseShortThunk(Ctx &ctx, const SectionBase &thunkSec,
+                             const Symbol &dest, int64_t addend);
+void fgkaslrClearThunkRelocs(Ctx &ctx);
+void fgkaslrRecordThunkReloc(Ctx &ctx, const ThunkSection &tsec,
+                             uint64_t offInThunkSec, uint8_t kind,
+                             const Symbol &dest, int64_t addend);
 
 template <class ELFT> void fgkaslrFinalize(Ctx &ctx);
 } // namespace lld::elf

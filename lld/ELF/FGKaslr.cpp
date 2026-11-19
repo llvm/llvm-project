@@ -164,6 +164,14 @@ static bool isPcRelForGraph(uint16_t emachine, RelType type) {
            type == R_X86_64_REX_GOTPCRELX ||
            type == R_X86_64_CODE_4_GOTPCRELX || type == R_X86_64_PC8 ||
            type == R_X86_64_PC16 || type == R_X86_64_PC64;
+  case EM_AARCH64:
+    return type == R_AARCH64_PREL64 || type == R_AARCH64_PREL32 ||
+           type == R_AARCH64_PREL16 || type == R_AARCH64_LD_PREL_LO19 ||
+           type == R_AARCH64_ADR_PREL_LO21 ||
+           type == R_AARCH64_ADR_PREL_PG_HI21 ||
+           type == R_AARCH64_ADR_PREL_PG_HI21_NC || type == R_AARCH64_TSTBR14 ||
+           type == R_AARCH64_CONDBR19 || type == R_AARCH64_JUMP26 ||
+           type == R_AARCH64_CALL26 || type == R_AARCH64_PLT32;
   default:
     return false;
   }
@@ -173,6 +181,10 @@ static bool isShortPcRel(uint16_t emachine, RelType type) {
   switch (emachine) {
   case EM_X86_64:
     return type == R_X86_64_PC8 || type == R_X86_64_PC16;
+  case EM_AARCH64:
+    return type == R_AARCH64_PREL16 || type == R_AARCH64_LD_PREL_LO19 ||
+           type == R_AARCH64_ADR_PREL_LO21 || type == R_AARCH64_TSTBR14 ||
+           type == R_AARCH64_CONDBR19;
   default:
     return false;
   }
@@ -914,6 +926,21 @@ uint32_t elf::fgkaslrGetSectionChunk(const Ctx &ctx, const SectionBase *sec) {
   return it != ctx.fgkaslr->sectionToChunk.end() ? it->second : FGK_CHUNK_NONE;
 }
 
+uint64_t elf::fgkaslrGetCanonicalVA(const Ctx &ctx, const InputSection *isec,
+                                    uint64_t off) {
+  uint32_t slotIdx = fgkaslrGetSectionChunk(ctx, isec);
+  if (slotIdx == FGK_CHUNK_NONE)
+    return isec->getVA(off);
+  const FgkaslrContext &fgk = *ctx.fgkaslr;
+  uint32_t myCanon = fgk.slots[slotIdx].canonicalIdx;
+  uint64_t canonGranules = 0;
+  for (const FgkaslrSlotInfo &s : fgk.slots)
+    if (s.canonicalIdx < myCanon)
+      canonGranules += s.ngranules;
+  uint64_t offInChunk = isec->outSecOff - fgk.slots[slotIdx].startOff + off;
+  return fgk.randStartVA + (canonGranules << FGK_GRANULE_SHIFT) + offInChunk;
+}
+
 // Half-open chunk lookup by canonical VA (used for place VA lookup and BYADDR).
 uint32_t elf::fgkaslrGetChunkOfVA(const Ctx &ctx, uint64_t va) {
   if (!ctx.fgkaslr || !ctx.fgkaslr->active)
@@ -972,9 +999,15 @@ uint32_t elf::fgkaslrTargetChunk(const Ctx &ctx, const Symbol *sym,
   return FGK_CHUNK_NONE;
 }
 
-// Metadata & Packed Stream Emission ------------------------------------------
+bool elf::fgkaslrSameChunk(Ctx &ctx, const SectionBase *placeSec,
+                           const Symbol &sym, int64_t addend) {
+  if (!ctx.fgkaslr || !ctx.fgkaslr->active)
+    return true;
+  uint32_t pc = fgkaslrGetSectionChunk(ctx, placeSec);
+  uint32_t tc = fgkaslrTargetChunk(ctx, &sym, addend, sym.getVA(ctx, addend));
+  return pc == tc;
+}
 
-namespace {
 static bool fitsWorstCaseRange(const FgkaslrContext &fgk, uint64_t srcVA,
                                uint32_t srcChunk, uint64_t dstVA,
                                uint32_t dstChunk, int64_t minDisp,
@@ -992,8 +1025,56 @@ static bool fitsWorstCaseRange(const FgkaslrContext &fgk, uint64_t srcVA,
   return worstMin >= minDisp && worstMax <= maxDisp;
 }
 
+bool elf::fgkaslrNeedsCrossChunkThunk(Ctx &ctx, uint64_t branchAddr,
+                                      const Symbol &s, int64_t a) {
+  if (!ctx.fgkaslr || !ctx.fgkaslr->active || s.isUndefined())
+    return false;
+  const FgkaslrContext &fgk = *ctx.fgkaslr;
+  uint32_t callerChunk = fgkaslrGetChunkOfVA(ctx, branchAddr);
+  uint64_t dst = s.isInPlt(ctx) ? s.getPltVA(ctx) : s.getVA(ctx, a);
+  uint32_t targetChunk =
+      s.isInPlt(ctx) ? FGK_CHUNK_NONE : fgkaslrTargetChunk(ctx, &s, a, dst);
+  if (callerChunk == targetChunk)
+    return false;
+  return !fitsWorstCaseRange(fgk, branchAddr, callerChunk, dst, targetChunk,
+                             -(1LL << 27), (1LL << 27) - 4);
+}
+
+bool elf::fgkaslrCanUseShortThunk(Ctx &ctx, const SectionBase &thunkSec,
+                                  const Symbol &dest, int64_t addend) {
+  if (!ctx.fgkaslr || !ctx.fgkaslr->active)
+    return true;
+  const FgkaslrContext &fgk = *ctx.fgkaslr;
+  uint32_t thunkChunk = fgkaslrGetSectionChunk(ctx, &thunkSec);
+  uint64_t srcVA = thunkSec.getOutputSection()->addr +
+                   cast<InputSection>(thunkSec).outSecOff;
+  uint64_t dstVA =
+      dest.isInPlt(ctx) ? dest.getPltVA(ctx) : dest.getVA(ctx, addend);
+  uint32_t dstChunk = dest.isInPlt(ctx)
+                          ? FGK_CHUNK_NONE
+                          : fgkaslrTargetChunk(ctx, &dest, addend, dstVA);
+  return fitsWorstCaseRange(fgk, srcVA, thunkChunk, dstVA, dstChunk,
+                            -(1LL << 27), (1LL << 27) - 4);
+}
+
+void elf::fgkaslrClearThunkRelocs(Ctx &ctx) {
+  if (ctx.fgkaslr)
+    ctx.fgkaslr->thunkRelocs.clear();
+}
+
+void elf::fgkaslrRecordThunkReloc(Ctx &ctx, const ThunkSection &tsec,
+                                  uint64_t offInThunkSec, uint8_t kind,
+                                  const Symbol &dest, int64_t addend) {
+  if (ctx.fgkaslr && ctx.fgkaslr->active)
+    ctx.fgkaslr->thunkRelocs.push_back(
+        {&tsec, offInThunkSec, kind, &dest, addend});
+}
+
+// Metadata & Packed Stream Emission ------------------------------------------
+
+namespace {
 static uint8_t abs64RelocKind(uint16_t em) {
-  return em == EM_X86_64 ? FGK_ABS64 : FGK_NONE;
+  return (em == EM_X86_64 || em == EM_AARCH64) ? FGK_ABS64 : FGK_NONE;
 }
 
 static unsigned relocWidth(uint8_t kind) {
@@ -1004,6 +1085,10 @@ static unsigned relocWidth(uint8_t kind) {
   case FGK_ABS32:
   case FGK_REL32:
   case FGK_X86_64_32S:
+  case FGK_AARCH64_ADR_PREL_PG_HI21:
+  case FGK_AARCH64_ADR_PREL_PG_HI21_NC:
+  case FGK_AARCH64_JUMP26:
+  case FGK_AARCH64_CALL26:
     return 4;
   default:
     return 0;
@@ -1011,7 +1096,17 @@ static unsigned relocWidth(uint8_t kind) {
 }
 
 static bool isRelocPcRel(uint8_t kind) {
-  return kind == FGK_REL32 || kind == FGK_REL64;
+  switch (kind) {
+  case FGK_REL32:
+  case FGK_REL64:
+  case FGK_AARCH64_ADR_PREL_PG_HI21:
+  case FGK_AARCH64_ADR_PREL_PG_HI21_NC:
+  case FGK_AARCH64_JUMP26:
+  case FGK_AARCH64_CALL26:
+    return true;
+  default:
+    return false;
+  }
 }
 
 static unsigned fieldKindWidth(uint8_t fk) {
@@ -1091,6 +1186,12 @@ static bool checkPcRelWorstCaseRange(Ctx &ctx, const FgkaslrContext &fgk,
   if (kind == FGK_REL32) {
     minDisp = -(1LL << 31);
     maxDisp = (1LL << 31) - 1;
+  } else if (kind == FGK_AARCH64_ADR_PREL_PG_HI21) {
+    minDisp = -(1LL << 32) + FGK_GRANULE;
+    maxDisp = (1LL << 32) - FGK_GRANULE;
+  } else if (kind == FGK_AARCH64_CALL26 || kind == FGK_AARCH64_JUMP26) {
+    minDisp = -(1LL << 27);
+    maxDisp = (1LL << 27) - 4;
   } else {
     return true;
   }
@@ -1199,8 +1300,11 @@ static void renderOutputSectionSlice(Ctx &ctx, OutputSection *osec,
           continue;
         uint64_t val = isec->getRelocTargetVA(ctx, rel, isecVA + rel.offset);
         // Table fields are 32-bit or 64-bit data words.
-        bool is64Rel = ctx.arg.emachine == EM_X86_64 &&
-                       (rel.type == R_X86_64_64 || rel.type == R_X86_64_PC64);
+        bool is64Rel =
+            (ctx.arg.emachine == EM_X86_64 &&
+             (rel.type == R_X86_64_64 || rel.type == R_X86_64_PC64)) ||
+            (ctx.arg.emachine == EM_AARCH64 &&
+             (rel.type == R_AARCH64_ABS64 || rel.type == R_AARCH64_PREL64));
         if (is64Rel) {
           if (rel.offset + 8 <= secSize)
             write64le(tmp.data() + rel.offset, val);
@@ -1735,6 +1839,163 @@ static bool classifyAllocReloc(Ctx &ctx, const InputSectionBase &sec,
 
     outTargetVA = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
     outTChunk = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, outTargetVA);
+    if (outKind == FGK_ABS32 && outTChunk != FGK_CHUNK_NONE &&
+        outTargetVA > 0xffffffffull) {
+      Err(ctx) << sec.getLocation(rel.offset)
+               << ": -z fgkaslr: 32-bit absolute relocation target 0x"
+               << utohexstr(outTargetVA) << " exceeds 32-bit unsigned range";
+      return false;
+    }
+    return true;
+  }
+
+  if (em == EM_AARCH64) {
+    if (ctx.target->usesOnlyLowPageBits(rel.type) ||
+        rel.type == R_AARCH64_NONE || rel.type == R_AARCH64_LD64_GOT_LO12_NC)
+      return true;
+
+    if (rel.expr == RE_AARCH64_GOT_PAGE_PC ||
+        rel.expr == RE_AARCH64_TLSDESC_PAGE) {
+      outKind = FGK_AARCH64_ADR_PREL_PG_HI21;
+      outTargetVA = (rel.expr == RE_AARCH64_TLSDESC_PAGE)
+                        ? (ctx.in.got->getTlsDescAddr(*rel.sym) + rel.addend)
+                        : (rel.sym->getGotVA(ctx) + rel.addend);
+      outTChunk = FGK_CHUNK_NONE;
+      return true;
+    }
+    if (rel.expr == R_GOT_PC) {
+      if (rel.type == R_AARCH64_GOT_LD_PREL19) {
+        if (fgkaslrGetSectionChunk(ctx, &sec) != FGK_CHUNK_NONE) {
+          Err(ctx) << sec.getLocation(rel.offset)
+                   << ": -z fgkaslr: narrow PC-relative relocation " << rel.type
+                   << " cannot cross chunks";
+          return false;
+        }
+        return true;
+      }
+      outKind = FGK_REL32;
+      outTargetVA = rel.sym->getGotVA(ctx) + rel.addend;
+      outTChunk = FGK_CHUNK_NONE;
+      return true;
+    }
+    if (rel.expr == R_PLT_PC) {
+      if (rel.type == R_AARCH64_CALL26)
+        outKind = FGK_AARCH64_CALL26;
+      else if (rel.type == R_AARCH64_JUMP26)
+        outKind = FGK_AARCH64_JUMP26;
+      else if (rel.type == R_AARCH64_PLT32)
+        outKind = FGK_REL32;
+      else {
+        if (fgkaslrGetSectionChunk(ctx, &sec) != FGK_CHUNK_NONE) {
+          Err(ctx) << sec.getLocation(rel.offset)
+                   << ": -z fgkaslr: narrow PC-relative relocation " << rel.type
+                   << " cannot cross chunks";
+          return false;
+        }
+        return true;
+      }
+      outTargetVA = rel.sym->getPltVA(ctx) + rel.addend;
+      outTChunk = FGK_CHUNK_NONE;
+      return true;
+    }
+
+    // On AArch64, PC-relative references to undefined weak symbols resolve to
+    // p + const (moving with p), so their displacement is invariant.
+    if ((rel.expr == R_PC || rel.expr == RE_AARCH64_PAGE_PC) && rel.sym &&
+        rel.sym->isUndefined())
+      return true;
+
+    switch (rel.type) {
+    case R_AARCH64_ABS64:
+      outKind = FGK_ABS64;
+      break;
+    case R_AARCH64_ABS32:
+      outKind = FGK_ABS32;
+      break;
+    case R_AARCH64_PREL64:
+      outKind = FGK_REL64;
+      break;
+    case R_AARCH64_PREL32:
+    case R_AARCH64_PLT32:
+      outKind = FGK_REL32;
+      break;
+    case R_AARCH64_ADR_PREL_PG_HI21:
+      outKind = FGK_AARCH64_ADR_PREL_PG_HI21;
+      break;
+    case R_AARCH64_ADR_PREL_PG_HI21_NC:
+      outKind = FGK_AARCH64_ADR_PREL_PG_HI21_NC;
+      break;
+    case R_AARCH64_JUMP26:
+      outKind = FGK_AARCH64_JUMP26;
+      break;
+    case R_AARCH64_CALL26:
+      outKind = FGK_AARCH64_CALL26;
+      break;
+    case R_AARCH64_PREL16:
+    case R_AARCH64_ADR_PREL_LO21:
+    case R_AARCH64_CONDBR19:
+    case R_AARCH64_LD_PREL_LO19:
+    case R_AARCH64_TSTBR14:
+    case R_AARCH64_MOVW_PREL_G0:
+    case R_AARCH64_MOVW_PREL_G0_NC:
+    case R_AARCH64_MOVW_PREL_G1:
+    case R_AARCH64_MOVW_PREL_G1_NC:
+    case R_AARCH64_MOVW_PREL_G2:
+    case R_AARCH64_MOVW_PREL_G2_NC:
+    case R_AARCH64_MOVW_PREL_G3: {
+      uint64_t t = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+      uint32_t tc = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, t);
+      uint32_t pc = fgkaslrGetSectionChunk(ctx, &sec);
+      if (pc != tc) {
+        Err(ctx) << sec.getLocation(rel.offset)
+                 << ": -z fgkaslr: narrow PC-relative relocation " << rel.type
+                 << " cannot cross chunks";
+        return false;
+      }
+      return true;
+    }
+    case R_AARCH64_MOVW_UABS_G0:
+    case R_AARCH64_MOVW_UABS_G0_NC:
+    case R_AARCH64_MOVW_UABS_G1:
+    case R_AARCH64_MOVW_UABS_G1_NC:
+    case R_AARCH64_MOVW_UABS_G2:
+    case R_AARCH64_MOVW_UABS_G2_NC:
+    case R_AARCH64_MOVW_UABS_G3:
+    case R_AARCH64_MOVW_SABS_G0:
+    case R_AARCH64_MOVW_SABS_G1:
+    case R_AARCH64_MOVW_SABS_G2: {
+      uint64_t t = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+      if (fgkaslrTargetChunk(ctx, rel.sym, rel.addend, t) != FGK_CHUNK_NONE) {
+        Err(ctx) << sec.getLocation(rel.offset)
+                 << ": -z fgkaslr: MOVW relocation " << rel.type
+                 << " cannot target randomized .text";
+        return false;
+      }
+      return true;
+    }
+    case R_AARCH64_ABS16: {
+      uint64_t t = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+      if (fgkaslrTargetChunk(ctx, rel.sym, rel.addend, t) != FGK_CHUNK_NONE) {
+        Err(ctx) << sec.getLocation(rel.offset)
+                 << ": -z fgkaslr: narrow R_AARCH64_ABS16 cannot target "
+                    "randomized .text";
+        return false;
+      }
+      return true;
+    }
+    default:
+      return true;
+    }
+
+    outTargetVA = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+    outTChunk = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, outTargetVA);
+    if (outKind == FGK_ABS32 && outTChunk != FGK_CHUNK_NONE &&
+        outTargetVA > 0xffffffffull) {
+      Err(ctx) << sec.getLocation(rel.offset)
+               << ": -z fgkaslr: 32-bit absolute relocation target 0x"
+               << utohexstr(outTargetVA) << " exceeds 32-bit unsigned range";
+      return false;
+    }
     return true;
   }
 
@@ -1760,9 +2021,13 @@ static bool winHits(uint64_t lo, uint64_t wlen, uint64_t a, uint64_t alen) {
 static bool packNeedsTargets(const FgkaslrContext &fgk, uint8_t kind,
                              uint32_t tchunk, uint64_t target,
                              uint64_t placeVA) {
-  (void)kind;
   (void)placeVA;
   uint64_t lo = target, wlen = 1;
+  if (kind == FGK_AARCH64_ADR_PREL_PG_HI21 ||
+      kind == FGK_AARCH64_ADR_PREL_PG_HI21_NC) {
+    lo = target & ~0xfffull;
+    wlen = 0x1000;
+  }
 
   if (tchunk == FGK_CHUNK_NONE)
     return winHits(lo, wlen, fgk.randStartVA, fgk.randSize - FGK_GUARD);
@@ -1936,6 +2201,11 @@ static void scanNonAllocSectionRelocs(Ctx &ctx, InputSection &sec,
         kind = FGK_ABS32;
       else if (type == R_X86_64_32S)
         kind = FGK_X86_64_32S;
+    } else if (em == EM_AARCH64) {
+      if (type == R_AARCH64_ABS64)
+        kind = FGK_ABS64;
+      else if (type == R_AARCH64_ABS32)
+        kind = FGK_ABS32;
     }
     if (!kind)
       continue;
@@ -2249,6 +2519,43 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
         }
       }
     }
+  }
+
+  // 4. Emit FG relocations for range-extension Thunks.
+  fgkaslrClearThunkRelocs(ctx);
+  for (OutputSection *osec : ctx.outputSections) {
+    if (!(osec->flags & SHF_EXECINSTR))
+      continue;
+    for (SectionCommand *cmd : osec->commands) {
+      auto *isd = dyn_cast<InputSectionDescription>(cmd);
+      if (!isd)
+        continue;
+      for (auto &[ts, _] : isd->thunkSections)
+        ts->recordFgkaslrRelocs();
+    }
+  }
+  for (const FgkaslrThunkReloc &tr : fgk.thunkRelocs) {
+    OutputSection *osec = tr.tsec->getParent();
+    if (!osec)
+      continue;
+    uint32_t pc = fgkaslrGetSectionChunk(ctx, tr.tsec);
+    uint64_t placeOff = tr.tsec->outSecOff + tr.offsetInThunkSec;
+    uint64_t placeVA = osec->addr + placeOff;
+    uint64_t targetVA = tr.dest->isInPlt(ctx) ? tr.dest->getPltVA(ctx)
+                                              : tr.dest->getVA(ctx, tr.addend);
+    uint32_t tc = tr.dest->isInPlt(ctx)
+                      ? FGK_CHUNK_NONE
+                      : fgkaslrTargetChunk(ctx, tr.dest, tr.addend, targetVA);
+    bool pcRel = isRelocPcRel(tr.kind);
+    bool moves = pcRel ? (pc != tc) : (tc != FGK_CHUNK_NONE);
+    if (!moves)
+      continue;
+    if (pcRel &&
+        !checkPcRelWorstCaseRange(ctx, fgk, tr.tsec, tr.offsetInThunkSec,
+                                  placeVA, pc, targetVA, tc, tr.kind))
+      return;
+    RawFgEntry ent{osec, placeOff, tr.kind, tc, targetVA, placeVA};
+    runtimeEntries.push_back(ent);
   }
 
   // 5. Dynamic relocations (.rela.dyn / .init.rela.dyn / .rela.plt) and RELR.
