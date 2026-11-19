@@ -819,7 +819,9 @@ static void GetArgsAndEnv(char ***argv, char ***envp) {
   *envp = __ps_strings->ps_envstr;
 #  else  // SANITIZER_FREEBSD
 #    if !SANITIZER_GO
-  if (&__libc_stack_end) {
+  // On PA-RISC the stack grows up, and argv and envp lie below
+  // __libc_stack_end rather than above it. Read them from /proc instead.
+  if (!SANITIZER_HPPA && &__libc_stack_end) {
     uptr *stack_end = (uptr *)__libc_stack_end;
     // Linux/sparc64 needs an adjustment, cf. glibc
     // sysdeps/sparc/sparc{32,64}/dl-machine.h (DL_STACK_END).
