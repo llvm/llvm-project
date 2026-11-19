@@ -416,6 +416,21 @@ void StructType::complete(ArrayRef<Type> members, bool packed,
     llvm_unreachable("failed to complete struct");
 }
 
+LogicalResult
+StructType::completeChecked(function_ref<mlir::InFlightDiagnostic()> emitError,
+                            ArrayRef<Type> members, bool packed,
+                            ArrayRef<RecordMemberKind> memberKinds) {
+  assert(getName() && "anonymous records are complete when built");
+  if (failed(verifyInvariants(emitError, members, getName(),
+                              /*incomplete=*/false, packed, memberKinds,
+                              isClass())))
+    return failure();
+  if (failed(mutate(members, packed, memberKinds)))
+    return emitError() << "record '" << getName().getValue()
+                       << "' redefined with a different body";
+  return success();
+}
+
 bool StructType::isLayoutIdentical(const StructType &other) {
   if (getImpl() == other.getImpl())
     return true;
@@ -612,6 +627,20 @@ void UnionType::complete(ArrayRef<Type> members, bool packed,
          "invalid union completion");
   if (mutate(members, packed, padding, memberKinds).failed())
     llvm_unreachable("failed to complete union");
+}
+
+LogicalResult UnionType::completeChecked(
+    function_ref<mlir::InFlightDiagnostic()> emitError, ArrayRef<Type> members,
+    bool packed, mlir::Type padding, ArrayRef<RecordMemberKind> memberKinds) {
+  assert(getName() && "anonymous records are complete when built");
+  if (failed(verifyInvariants(emitError, members, getName(),
+                              /*incomplete=*/false, packed, padding,
+                              memberKinds)))
+    return failure();
+  if (failed(mutate(members, packed, padding, memberKinds)))
+    return emitError() << "record '" << getName().getValue()
+                       << "' redefined with a different body";
+  return success();
 }
 
 mlir::Type
