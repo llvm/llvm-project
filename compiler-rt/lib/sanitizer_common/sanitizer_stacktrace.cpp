@@ -22,7 +22,7 @@ namespace __sanitizer {
 uptr StackTrace::GetNextInstructionPc(uptr pc) {
 #if defined(__aarch64__)
   return STRIP_PAC_PC((void *)pc) + 4;
-#elif defined(__sparc__) || defined(__mips__)
+#elif defined(__sparc__) || defined(__mips__) || SANITIZER_HPPA
   return pc + 8;
 #elif SANITIZER_RISCV64
   // Current check order is 4 -> 2 -> 6 -> 8
