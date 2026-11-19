@@ -47,6 +47,23 @@ with_pred global_with_pred;
 // CIR-DAG: cir.global external @global_with_pred = #cir.zero : !rec_with_pred align(2)
 // LLVM-DAG: @global_with_pred = global %struct.with_pred zeroinitializer, align 2
 
-// TODO: Add functions that take and return fixed-length SVE types once CIR
-// calling-convention lowering coerces them to scalable vectors for AArch64,
-// as classic codegen does.
+fixed_int32_t id_fixed_int32(fixed_int32_t v) { return v; }
+// LLVM-LABEL: define{{.*}} <vscale x 4 x i32> @id_fixed_int32(
+// LLVM-SAME:  <vscale x 4 x i32> noundef %{{[^)]+}})
+// LLVM: call <16 x i32> @llvm.vector.extract.v16i32.nxv4i32
+// LLVM: call <vscale x 4 x i32> @llvm.vector.insert.nxv4i32.v16i32
+
+fixed_float64_t id_fixed_float64(fixed_float64_t v) { return v; }
+// LLVM-LABEL: define{{.*}} <vscale x 2 x double> @id_fixed_float64(
+// LLVM-SAME:  <vscale x 2 x double> noundef %{{[^)]+}})
+// LLVM: call <8 x double> @llvm.vector.extract.v8f64.nxv2f64
+// LLVM: call <vscale x 2 x double> @llvm.vector.insert.nxv2f64.v8f64
+
+fixed_bool_t id_fixed_bool(fixed_bool_t p) { return p; }
+// LLVM-LABEL: define{{.*}} <vscale x 16 x i1> @id_fixed_bool(
+// LLVM-SAME:  <vscale x 16 x i1> noundef %{{[^)]+}})
+// LLVM: bitcast <vscale x 16 x i1> %{{.*}} to <vscale x 2 x i8>
+// LLVM: call <8 x i8> @llvm.vector.extract.v8i8.nxv2i8
+// LLVM: call <vscale x 2 x i8> @llvm.vector.insert.nxv2i8.v8i8
+// LLVM: bitcast <vscale x 2 x i8> %{{.*}} to <vscale x 16 x i1>
+
