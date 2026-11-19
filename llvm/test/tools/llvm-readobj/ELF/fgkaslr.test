@@ -1,0 +1,46 @@
+## Test llvm-readobj and llvm-readelf support for SHT_GNU_FGKASLR,
+## SHT_GNU_FGKASLR_RELA, and PT_GNU_FGKASLR.
+
+# RUN: yaml2obj %s -o %t.o
+# RUN: llvm-readobj --section-headers --program-headers %t.o | FileCheck %s --check-prefix=LLVM
+# RUN: llvm-readelf --section-headers --program-headers %t.o | FileCheck %s --check-prefix=GNU
+
+# LLVM:      Name: .gnu.fgkaslr
+# LLVM-NEXT: Type: SHT_GNU_FGKASLR (0x6FFFFFF3)
+# LLVM:      Name: .gnu.fgkaslr.rela
+# LLVM-NEXT: Type: SHT_GNU_FGKASLR_RELA (0x6FFFFFF2)
+# LLVM:      ProgramHeaders [
+# LLVM:        Type: PT_GNU_FGKASLR (0x6474F555)
+
+# GNU:      .gnu.fgkaslr      FGKASLR
+# GNU-NEXT: .gnu.fgkaslr.rela FGKASLR_RELA
+# GNU:      Program Headers:
+# GNU-NEXT:   Type        Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+# GNU-NEXT:   GNU_FGKASLR {{.*}}   0x0000000000000000 0x0000000000000000 0x000008 0x000000 R   0x8
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+Sections:
+  - Name:         .gnu.fgkaslr
+    Type:         SHT_GNU_FGKASLR
+    AddressAlign: 8
+    Content:      '46474B5201000C00'
+  - Name:         .gnu.fgkaslr.rela
+    Type:         SHT_GNU_FGKASLR_RELA
+    Link:         .gnu.fgkaslr
+    EntSize:      24
+    AddressAlign: 8
+    Content:      ''
+ProgramHeaders:
+  - Type:     PT_GNU_FGKASLR
+    Flags:    [ PF_R ]
+    VAddr:    0x0
+    PAddr:    0x0
+    MemSize:  0x0
+    Align:    0x8
+    FirstSec: .gnu.fgkaslr
+    LastSec:  .gnu.fgkaslr

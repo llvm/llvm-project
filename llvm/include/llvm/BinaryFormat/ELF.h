@@ -1201,15 +1201,17 @@ enum : unsigned {
   SHT_LLVM_DYNDBG_ELF = 0x6fff4c10,         // LLVM Dynamic Debugging ELF.
   // Android's experimental support for SHT_RELR sections.
   // https://android.googlesource.com/platform/bionic/+/b7feec74547f84559a1467aca02708ff61346d2a/libc/include/elf.h#512
-  SHT_ANDROID_RELR = 0x6fffff00,   // Relocation entries; only offsets.
-  SHT_GNU_SFRAME = 0x6ffffff4,     // GNU SFrame stack trace format.
-  SHT_GNU_ATTRIBUTES = 0x6ffffff5, // Object attributes.
-  SHT_GNU_HASH = 0x6ffffff6,       // GNU-style hash table.
-  SHT_GNU_verdef = 0x6ffffffd,     // GNU version definitions.
-  SHT_GNU_verneed = 0x6ffffffe,    // GNU version references.
-  SHT_GNU_versym = 0x6fffffff,     // GNU symbol versions table.
-  SHT_HIOS = 0x6fffffff,           // Highest operating system-specific type.
-  SHT_LOPROC = 0x70000000,         // Lowest processor arch-specific type.
+  SHT_ANDROID_RELR = 0x6fffff00,     // Relocation entries; only offsets.
+  SHT_GNU_FGKASLR_RELA = 0x6ffffff2, // FG-KASLR file-only relocations.
+  SHT_GNU_FGKASLR = 0x6ffffff3,      // FG-KASLR metadata and packed stream.
+  SHT_GNU_SFRAME = 0x6ffffff4,       // GNU SFrame stack trace format.
+  SHT_GNU_ATTRIBUTES = 0x6ffffff5,   // Object attributes.
+  SHT_GNU_HASH = 0x6ffffff6,         // GNU-style hash table.
+  SHT_GNU_verdef = 0x6ffffffd,       // GNU version definitions.
+  SHT_GNU_verneed = 0x6ffffffe,      // GNU version references.
+  SHT_GNU_versym = 0x6fffffff,       // GNU symbol versions table.
+  SHT_HIOS = 0x6fffffff,             // Highest operating system-specific type.
+  SHT_LOPROC = 0x70000000,           // Lowest processor arch-specific type.
   // Fixme: All this is duplicated in MCSectionELF. Why??
   // Exception Index table
   SHT_ARM_EXIDX = 0x70000001U,
@@ -1594,6 +1596,7 @@ enum {
   PT_GNU_RELRO = 0x6474e552,    // Read-only after relocation.
   PT_GNU_PROPERTY = 0x6474e553, // .note.gnu.property notes sections.
   PT_GNU_SFRAME = 0x6474e554,   // GNU SFrame stack trace format.
+  PT_GNU_FGKASLR = 0x6474f555,  // FG-KASLR runtime metadata segment.
 
   PT_OPENBSD_MUTABLE = 0x65a3dbe5,   // Like bss, but not immutable.
   PT_OPENBSD_RANDOMIZE = 0x65a3dbe6, // Fill with random data.

@@ -69,6 +69,7 @@ void ScalarEnumerationTraits<ELFYAML::ELF_PT>::enumeration(
   ECase(PT_GNU_RELRO);
   ECase(PT_GNU_PROPERTY);
   ECase(PT_GNU_SFRAME);
+  ECase(PT_GNU_FGKASLR);
 #undef ECase
   IO.enumFallback<Hex32>(Value);
 }
@@ -682,6 +683,8 @@ void ScalarEnumerationTraits<ELFYAML::ELF_SHT>::enumeration(
   ECase(SHT_LLVM_LTO);
   ECase(SHT_LLVM_CALL_GRAPH);
   ECase(SHT_LLVM_DYNDBG_ELF);
+  ECase(SHT_GNU_FGKASLR_RELA);
+  ECase(SHT_GNU_FGKASLR);
   ECase(SHT_GNU_SFRAME);
   ECase(SHT_GNU_ATTRIBUTES);
   ECase(SHT_GNU_HASH);
