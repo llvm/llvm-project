@@ -469,7 +469,9 @@ Instruction *NaryReassociatePass::tryReassociateBinaryOp(Value *LHS, Value *RHS,
         return NewI;
     }
   }
-  return tryDistributeMul(LHS, RHS, I);
+  if (auto *NewI = tryDistributeMul(LHS, RHS, I))
+    return NewI;
+  return tryReassociateShlAdd(LHS, RHS, I);
 }
 
 Instruction *NaryReassociatePass::tryDistributeMul(Value *LHS, Value *RHS,
@@ -488,6 +490,26 @@ Instruction *NaryReassociatePass::tryDistributeMul(Value *LHS, Value *RHS,
   if (!BMul)
     return nullptr;
   auto *NewI = BinaryOperator::CreateAdd(AMul, BMul, "", I->getIterator());
+  NewI->setDebugLoc(I->getDebugLoc());
+  NewI->takeName(I);
+  return NewI;
+}
+
+Instruction *NaryReassociatePass::tryReassociateShlAdd(Value *LHS, Value *RHS,
+                                                       BinaryOperator *I) {
+  Value *X = nullptr;
+  const APInt *C1 = nullptr, *C2 = nullptr;
+  if (I->getOpcode() != Instruction::Add ||
+      !match(LHS, m_Shl(m_Value(X), m_APInt(C1))) || !match(RHS, m_APInt(C2)) ||
+      !C1->ult(C1->getBitWidth()) || C2->countr_zero() < C1->getZExtValue())
+    return nullptr;
+  auto *C3 = ConstantInt::get(I->getType(), C2->lshr(*C1));
+  auto *Sum = findClosestMatchingDominator(
+      SE->getAddExpr(SE->getSCEV(X), SE->getSCEV(C3)), I);
+  if (!Sum)
+    return nullptr;
+  auto *NewI = BinaryOperator::CreateShl(
+      Sum, ConstantInt::get(I->getType(), *C1), "", I->getIterator());
   NewI->setDebugLoc(I->getDebugLoc());
   NewI->takeName(I);
   return NewI;
