@@ -1609,6 +1609,34 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
       !scanDynRelaSec(ctx.in.relaPlt.get()))
     return;
 
+  // Per-chunk SHT_RELR address words.
+  auto scanRelrSec = [&](RelrBaseSection *baseSec) {
+    if (!baseSec || !baseSec->isNeeded() || !baseSec->getParent())
+      return;
+    auto *relrSec = static_cast<RelrSection<ELFT> *>(baseSec);
+    OutputSection *osec = relrSec->getParent();
+    ArrayRef<typename ELFT::Relr> words = relrSec->getRelrRelocs();
+    for (size_t j = 0; j < words.size(); ++j) {
+      uint64_t val = words[j];
+      if (val & 1)
+        continue; // bitmap or padding word
+      uint32_t c = fgkaslrGetChunkOfVA(ctx, val);
+      if (c != FGK_CHUNK_NONE) {
+        uint64_t entryOff = relrSec->outSecOff + j * 8;
+        RawFgEntry ent;
+        ent.osec = osec;
+        ent.offset = entryOff;
+        ent.placeVA = osec->addr + entryOff;
+        ent.kind = abs64RelocKind(em);
+        ent.tchunk = c;
+        ent.target = val;
+        runtimeEntries.push_back(ent);
+      }
+    }
+  };
+  scanRelrSec(ctx.in.relrDyn.get());
+  scanRelrSec(ctx.in.relrAuthDyn.get());
+
   // 4. Symbol tables: .dynsym (runtime) and .symtab (file-only).
   auto scanSymTab = [&](SymbolTableBaseSection *stab, bool isRuntime) {
     if (!stab || !stab->isNeeded() || !stab->getParent())

@@ -1940,6 +1940,11 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
   // For each leading relocation, find following ones that can be folded
   // as a bitmap and fold them.
   for (size_t i = 0, e = relocs.size(); i != e;) {
+    // Under -z fgkaslr, confine each RELR group to a single chunk so moving a
+    // chunk only requires fixing up its group's leading address word.
+    uint32_t groupChunk = ctx.arg.zFgkaslr
+                              ? fgkaslrGetChunkOfVA(ctx, offsets[i])
+                              : FGK_CHUNK_NONE;
     // Add a leading relocation.
     relrRelocs.push_back(Elf_Relr(offsets[i]));
     uint64_t base = offsets[i] + wordsize;
@@ -1949,6 +1954,9 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
     for (;;) {
       uint64_t bitmap = 0;
       for (; i != e; ++i) {
+        if (ctx.arg.zFgkaslr &&
+            fgkaslrGetChunkOfVA(ctx, offsets[i]) != groupChunk)
+          break;
         uint64_t d = offsets[i] - base;
         if (d >= nBits * wordsize || d % wordsize)
           break;

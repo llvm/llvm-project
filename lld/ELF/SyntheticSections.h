@@ -638,6 +638,7 @@ public:
   void writeTo(uint8_t *buf) override {
     memcpy(buf, relrRelocs.data(), getSize());
   }
+  ArrayRef<Elf_Relr> getRelrRelocs() const { return relrRelocs; }
 
 private:
   SmallVector<Elf_Relr, 0> relrRelocs;
