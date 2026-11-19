@@ -20,8 +20,10 @@
 namespace lld::elf {
 struct Ctx;
 class InputSection;
+class InputSectionBase;
 class OutputSection;
 class SectionBase;
+class Symbol;
 class SyntheticSection;
 
 // Normative FG-KASLR v1 metadata constants.
@@ -33,6 +35,38 @@ constexpr uint32_t FGK_PRNG_CHACHA20_FY_V1 = 1;
 constexpr uint32_t FGK_SR_ALLOC = 0x1;
 constexpr uint32_t FGK_CHUNK_NONE = 0xffffffffu;
 constexpr uint64_t FGK_GUARD = 16;
+
+// Single FG-KASLR relocation namespace (design §7.6): transformations that are
+// identical across architectures share a single FGK_* kind, and each kind is
+// defined in terms of its architecture ELF psABI (e_machine, r_type) tuple(s).
+enum FgkRelocKind : uint8_t {
+  FGK_NONE = 0x00,
+
+  // Cross-architecture transformations
+  FGK_ABS64 = 0x01, // (EM_X86_64=62, R_X86_64_64=1), (EM_AARCH64=183,
+                    // R_AARCH64_ABS64=257), (EM_RISCV=243, R_RISCV_64=2)
+  FGK_ABS32 = 0x02, // (EM_X86_64=62, R_X86_64_32=10), (EM_AARCH64=183,
+                    // R_AARCH64_ABS32=258), (EM_RISCV=243, R_RISCV_32=1)
+  FGK_REL64 = 0x03, // (EM_X86_64=62, R_X86_64_PC64=24), (EM_AARCH64=183,
+                    // R_AARCH64_PREL64=260)
+  FGK_REL32 =
+      0x04, // (EM_X86_64=62, R_X86_64_PC32=2), (EM_AARCH64=183,
+            // R_AARCH64_PREL32=261), (EM_RISCV=243, R_RISCV_32_PCREL=57)
+
+  // x86-64 (EM_X86_64 = 62)
+  FGK_X86_64_32S = 0x10, // (EM_X86_64 = 62, R_X86_64_32S = 11)
+
+  // AArch64 (EM_AARCH64 = 183)
+  FGK_AARCH64_ADR_PREL_PG_HI21 =
+      0x20, // (EM_AARCH64 = 183, R_AARCH64_ADR_PREL_PG_HI21 = 275)
+  FGK_AARCH64_ADR_PREL_PG_HI21_NC =
+      0x21, // (EM_AARCH64 = 183, R_AARCH64_ADR_PREL_PG_HI21_NC = 276)
+  FGK_AARCH64_JUMP26 = 0x22, // (EM_AARCH64 = 183, R_AARCH64_JUMP26 = 282)
+  FGK_AARCH64_CALL26 = 0x23, // (EM_AARCH64 = 183, R_AARCH64_CALL26 = 283)
+
+  // RISC-V (EM_RISCV = 243)
+  FGK_RISCV_PCREL_HI20 = 0x40, // (EM_RISCV = 243, R_RISCV_PCREL_HI20 = 23)
+};
 
 struct FgkaslrSlotInfo {
   uint32_t canonicalIdx = 0;
@@ -57,6 +91,7 @@ struct FgkaslrContext {
 };
 
 std::unique_ptr<SyntheticSection> createFgkaslrMetaSection(Ctx &ctx);
+std::unique_ptr<SyntheticSection> createFgkaslrRelaSection(Ctx &ctx);
 
 void fgkaslrCreateChunks(Ctx &ctx);
 
@@ -73,6 +108,11 @@ void fgkaslrFillGap(const Ctx &ctx, uint8_t *secBuf, uint64_t gapStartOff,
                     uint64_t gapEndOff,
                     const std::array<uint8_t, 4> &defaultFiller,
                     bool defaultNonZero, bool nopFiller);
+
+uint32_t fgkaslrGetSectionChunk(const Ctx &ctx, const SectionBase *sec);
+uint32_t fgkaslrGetChunkOfVA(const Ctx &ctx, uint64_t va);
+uint32_t fgkaslrTargetChunk(const Ctx &ctx, const Symbol *sym, int64_t addend,
+                            uint64_t targetVA);
 
 template <class ELFT> void fgkaslrFinalize(Ctx &ctx);
 } // namespace lld::elf

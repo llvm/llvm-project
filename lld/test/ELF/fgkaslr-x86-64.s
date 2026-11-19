@@ -7,6 +7,7 @@
 # RUN: llvm-readelf -S -l -s out.callgraph | FileCheck %s --check-prefix=ELF
 
 # ELF:      .gnu.fgkaslr      FGKASLR      0000000000000000 {{[0-9a-f]+}} {{[0-9a-f]+}} 00   0   0  8
+# ELF-NEXT: .gnu.fgkaslr.rela FGKASLR_RELA 0000000000000000 {{[0-9a-f]+}} {{[0-9a-f]+}} 18 {{[1-9][0-9]*}}   0  8
 # ELF:      GNU_FGKASLR 0x{{[0-9a-f]+}} 0x0000000000000000 0x0000000000000000 0x{{[0-9a-f]+}} 0x000000 R 0x8
 # ELF:      0000000000101000 {{.*}} __fgkaslr_start
 # ELF:      0000000000104000 {{.*}} __fgkaslr_end
@@ -59,6 +60,10 @@
 
 # RUN: not ld.lld -pie -z notext -z fgkaslr -T bad-interior.lds main.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR-INT
 # ERR-INT: error: {{.*}} -z fgkaslr: symbol or location assignment 'mid_sym' is not allowed inside [__fgkaslr_start, __fgkaslr_end)
+
+# RUN: llvm-mc -filetype=obj -triple=x86_64-unknown-linux-gnu narrow.s -o narrow.o
+# RUN: not ld.lld -z fgkaslr --fgkaslr-policy=sequential narrow.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERR-NARROW
+# ERR-NARROW: error: {{.*}} -z fgkaslr: narrow PC-relative relocation R_X86_64_PC8 cannot cross chunks
 
 #--- main.s
 .section .text.head, "ax", @progbits
@@ -170,4 +175,24 @@ _start:
   ret
 .section .text.bigalign, "ax", @progbits
 .balign 8192
+  ret
+
+#--- narrow.s
+.section .text.entry, "ax", @progbits
+.globl _start
+_start:
+  ret
+.section .text.n1, "ax", @progbits
+.globl n1
+n1:
+  .rept 4079
+  nop
+  .endr
+  .byte n2 - .
+.section .text.n2, "ax", @progbits
+.globl n2
+n2:
+  .rept 3000
+  nop
+  .endr
   ret

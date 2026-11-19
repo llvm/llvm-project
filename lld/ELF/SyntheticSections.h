@@ -422,6 +422,7 @@ public:
   uint64_t getOffset() const;
   uint32_t getSymIndex(SymbolTableBaseSection *symTab) const;
   bool needsDynSymIndex() const { return isAgainstSymbol; }
+  RelExpr getExpr() const { return expr; }
 
   /// Computes the addend of the dynamic relocation. Note that this is not the
   /// same as the #addend member variable as it may also include the symbol
@@ -534,6 +535,12 @@ public:
   }
   size_t getRelativeRelocCount() const { return numRelativeRelocs; }
   void finalizeContents() override;
+  void ensureRelsComputed() {
+    if (!relsComputed) {
+      computeRels();
+      relsComputed = true;
+    }
+  }
 
   int32_t dynamicTag, sizeDynamicTag;
   SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
@@ -541,6 +548,7 @@ public:
 protected:
   void mergeRels();
   void computeRels();
+  bool relsComputed = false;
   // Used when parallel relocation scanning adds relocations. The elements
   // will be classified into relativeRelocs or relocs by mergeRels().
   SmallVector<SmallVector<DynamicReloc, 0>, 0> relocsVec;

@@ -66,6 +66,26 @@ public:
   SmallVector<uint8_t, 0> data;
 };
 
+class FgkaslrRelaSection final : public SyntheticSection {
+public:
+  FgkaslrRelaSection(Ctx &ctx)
+      : SyntheticSection(ctx, ".gnu.fgkaslr.rela", SHT_GNU_FGKASLR_RELA, 0, 8) {
+    entsize = sizeof(Elf64_Rela);
+  }
+
+  bool isNeeded() const override {
+    return ctx.fgkaslr && ctx.fgkaslr->active &&
+           ctx.arg.strip != StripPolicy::All;
+  }
+  size_t getSize() const override { return data.size(); }
+  void writeTo(uint8_t *buf) override {
+    if (!data.empty())
+      memcpy(buf, data.data(), data.size());
+  }
+
+  SmallVector<uint8_t, 0> data;
+};
+
 // Packing helpers ------------------------------------------------------------
 
 constexpr uint64_t kChunkMinPad = 16;
@@ -144,7 +164,6 @@ static bool isPcRelForGraph(uint16_t emachine, RelType type) {
            type == R_X86_64_REX_GOTPCRELX ||
            type == R_X86_64_CODE_4_GOTPCRELX || type == R_X86_64_PC8 ||
            type == R_X86_64_PC16 || type == R_X86_64_PC64;
-  case EM_AARCH64:
   default:
     return false;
   }
@@ -479,6 +498,10 @@ static bool matchesPin(const Ctx &ctx, StringRef name) {
 
 std::unique_ptr<SyntheticSection> elf::createFgkaslrMetaSection(Ctx &ctx) {
   return std::make_unique<FgkaslrMetaSection>(ctx);
+}
+
+std::unique_ptr<SyntheticSection> elf::createFgkaslrRelaSection(Ctx &ctx) {
+  return std::make_unique<FgkaslrRelaSection>(ctx);
 }
 
 uint64_t elf::fgkaslrTrapUnit(const Ctx &ctx) {
@@ -884,18 +907,780 @@ void elf::fgkaslrFillGap(const Ctx &ctx, uint8_t *secBuf, uint64_t gapStartOff,
     fillDefault(trapHi, gapEndOff);
 }
 
+uint32_t elf::fgkaslrGetSectionChunk(const Ctx &ctx, const SectionBase *sec) {
+  if (!ctx.fgkaslr || !ctx.fgkaslr->active || !sec)
+    return FGK_CHUNK_NONE;
+  auto it = ctx.fgkaslr->sectionToChunk.find(sec);
+  return it != ctx.fgkaslr->sectionToChunk.end() ? it->second : FGK_CHUNK_NONE;
+}
+
+// Half-open chunk lookup by canonical VA (used for place VA lookup and BYADDR).
+uint32_t elf::fgkaslrGetChunkOfVA(const Ctx &ctx, uint64_t va) {
+  if (!ctx.fgkaslr || !ctx.fgkaslr->active)
+    return FGK_CHUNK_NONE;
+  const FgkaslrContext &fgk = *ctx.fgkaslr;
+  if (va < fgk.randStartVA || va - fgk.randStartVA >= fgk.randSize)
+    return FGK_CHUNK_NONE;
+  uint64_t off = va - fgk.textSec->addr;
+  // Binary search slots by endOff.
+  auto it = llvm::upper_bound(
+      fgk.slots, off,
+      [](uint64_t o, const FgkaslrSlotInfo &s) { return o < s.endOff; });
+  if (it == fgk.slots.end())
+    return FGK_CHUNK_NONE;
+  return static_cast<uint32_t>(it - fgk.slots.begin());
+}
+
+// Anchor+offset target lookup (design §9): if S is defined in a randomized
+// input section, return its chunk regardless of A; otherwise look up S + A
+// within each chunk's [startOff, contentEndOff] (excluding the >=16-byte trap
+// pad so biased references to pinned tail start resolve to FGK_CHUNK_NONE).
+uint32_t elf::fgkaslrTargetChunk(const Ctx &ctx, const Symbol *sym,
+                                 int64_t addend, uint64_t targetVA) {
+  if (!ctx.fgkaslr || !ctx.fgkaslr->active)
+    return FGK_CHUNK_NONE;
+  const FgkaslrContext &fgk = *ctx.fgkaslr;
+  if (sym) {
+    if (sym->isUndefined())
+      return FGK_CHUNK_NONE;
+    if (auto *ds = dyn_cast<Defined>(sym)) {
+      if (ds->section) {
+        uint32_t c = fgkaslrGetSectionChunk(ctx, ds->section);
+        if (c != FGK_CHUNK_NONE)
+          return c;
+        // If S is defined in a distinct input section outside randomized chunks
+        // (e.g. a pinned .text input section or .rodata input section), only
+        // anchor+offset via an OutputSection/script symbol (like _text) or
+        // large cross-section offset can enter [randStartVA, randEndVA).
+        // Checking [startOff, contentEndOff] handles both cleanly: a biased
+        // reference to pinned tail start lands in the 16-byte trap guard
+        // (> contentEndOff) and returns FGK_CHUNK_NONE.
+      }
+    }
+  }
+
+  if (targetVA < fgk.randStartVA || targetVA - fgk.randStartVA >= fgk.randSize)
+    return FGK_CHUNK_NONE;
+  uint64_t off = targetVA - fgk.textSec->addr;
+  auto it = llvm::upper_bound(
+      fgk.slots, off,
+      [](uint64_t o, const FgkaslrSlotInfo &s) { return o < s.endOff; });
+  if (it == fgk.slots.end())
+    return FGK_CHUNK_NONE;
+  if (off >= it->startOff && off <= it->contentEndOff)
+    return static_cast<uint32_t>(it - fgk.slots.begin());
+  return FGK_CHUNK_NONE;
+}
+
+// Metadata & Packed Stream Emission ------------------------------------------
+
+namespace {
+static bool fitsWorstCaseRange(const FgkaslrContext &fgk, uint64_t srcVA,
+                               uint32_t srcChunk, uint64_t dstVA,
+                               uint32_t dstChunk, int64_t minDisp,
+                               int64_t maxDisp) {
+  if (srcChunk == dstChunk)
+    return true;
+  uint64_t rLo = fgk.randStartVA;
+  uint64_t rHi = fgk.randStartVA + fgk.randSize - 1;
+  uint64_t cLo = srcChunk != FGK_CHUNK_NONE ? rLo : srcVA;
+  uint64_t cHi = srcChunk != FGK_CHUNK_NONE ? rHi : srcVA;
+  uint64_t tLo = dstChunk != FGK_CHUNK_NONE ? rLo : dstVA;
+  uint64_t tHi = dstChunk != FGK_CHUNK_NONE ? rHi : dstVA;
+  int64_t worstMin = static_cast<int64_t>(tLo - cHi);
+  int64_t worstMax = static_cast<int64_t>(tHi - cLo);
+  return worstMin >= minDisp && worstMax <= maxDisp;
+}
+
+static uint8_t abs64RelocKind(uint16_t em) {
+  return em == EM_X86_64 ? FGK_ABS64 : FGK_NONE;
+}
+
+static unsigned relocWidth(uint8_t kind) {
+  switch (kind) {
+  case FGK_ABS64:
+  case FGK_REL64:
+    return 8;
+  case FGK_ABS32:
+  case FGK_REL32:
+  case FGK_X86_64_32S:
+    return 4;
+  default:
+    return 0;
+  }
+}
+
+static bool isRelocPcRel(uint8_t kind) {
+  return kind == FGK_REL32 || kind == FGK_REL64;
+}
+
+struct RawFgEntry {
+  OutputSection *osec = nullptr;
+  uint64_t offset = 0;
+  uint8_t kind = FGK_NONE;
+  uint32_t tchunk = FGK_CHUNK_NONE;
+  uint64_t target = 0;
+  uint64_t placeVA = 0;
+};
+
+static bool checkPcRelWorstCaseRange(Ctx &ctx, const FgkaslrContext &fgk,
+                                     const InputSectionBase *placeSec,
+                                     uint64_t placeOff, uint64_t placeVA,
+                                     uint32_t pc, uint64_t targetVA,
+                                     uint32_t tc, uint8_t kind) {
+  if (pc == tc)
+    return true;
+  int64_t minDisp = INT64_MIN, maxDisp = INT64_MAX;
+  if (kind == FGK_REL32) {
+    minDisp = -(1LL << 31);
+    maxDisp = (1LL << 31) - 1;
+  } else {
+    return true;
+  }
+
+  if (!fitsWorstCaseRange(fgk, placeVA, pc, targetVA, tc, minDisp, maxDisp)) {
+    if (placeSec)
+      Err(ctx) << placeSec->getLocation(placeOff)
+               << ": -z fgkaslr: cross-chunk PC-relative relocation may "
+                  "overflow under chunk permutation";
+    else
+      Err(ctx) << "-z fgkaslr: cross-chunk PC-relative relocation at 0x"
+               << utohexstr(placeVA) << " may overflow under chunk permutation";
+    return false;
+  }
+  return true;
+}
+
+static bool overlapsRandRegion(const FgkaslrContext &fgk, uint64_t start,
+                               uint64_t end) {
+  return start < fgk.randStartVA + fgk.randSize && end > fgk.randStartVA;
+}
+static bool classifyAllocReloc(Ctx &ctx, const InputSectionBase &sec,
+                               const Relocation &rel, uint64_t placeVA,
+                               uint8_t &outKind, int64_t &outPlaceAdj,
+                               uint64_t &outTargetVA, uint32_t &outTChunk) {
+  outKind = FGK_NONE;
+  outPlaceAdj = 0;
+  outTargetVA = 0;
+  outTChunk = FGK_CHUNK_NONE;
+
+  switch (rel.expr) {
+  case R_NONE:
+  case R_RELAX_HINT:
+  case R_SIZE:
+  case R_TPREL:
+  case R_TPREL_NEG:
+  case R_DTPREL:
+  case R_GOT_OFF:
+  case R_TLSLD_GOT_OFF:
+  case R_TLSGD_GOT:
+  case R_TLSLD_GOT:
+  case R_TLSDESC:
+    return true;
+  default:
+    break;
+  }
+
+  uint16_t em = ctx.arg.emachine;
+
+  if (em == EM_X86_64) {
+    if (rel.type == R_X86_64_NONE || rel.type == R_X86_64_SIZE32 ||
+        rel.type == R_X86_64_SIZE64 || rel.type == R_X86_64_DTPOFF32 ||
+        rel.type == R_X86_64_DTPOFF64 || rel.type == R_X86_64_TPOFF32 ||
+        rel.type == R_X86_64_TPOFF64)
+      return true;
+
+    if (rel.expr == R_RELAX_GOT_PC) {
+      ArrayRef<uint8_t> raw = sec.contentMaybeDecompress();
+      if (rel.offset >= 2 && rel.offset < raw.size() &&
+          raw[rel.offset - 2] == 0xff && raw[rel.offset - 1] == 0x25) {
+        // jmp *foo@GOTPCREL(%rip) -> jmp foo; nop (imm32 at rel.offset - 1)
+        outPlaceAdj = -1;
+      }
+      outKind = FGK_REL32;
+      outTargetVA = rel.sym->getVA(ctx, rel.addend);
+      outTChunk = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, outTargetVA);
+      return true;
+    }
+    if (rel.expr == R_RELAX_GOT_PC_NOPIC) {
+      outKind = FGK_X86_64_32S;
+      outTargetVA = rel.sym->getVA(ctx, rel.addend + 4);
+      outTChunk = fgkaslrTargetChunk(ctx, rel.sym, rel.addend + 4, outTargetVA);
+      return true;
+    }
+    if (rel.expr == R_GOT_PC || rel.expr == R_GOTONLY_PC ||
+        rel.expr == R_GOTPLTONLY_PC || rel.expr == R_GOTPLT_PC ||
+        rel.expr == R_TLSGD_PC || rel.expr == R_TLSLD_PC ||
+        rel.expr == R_TLSDESC_PC) {
+      outKind = (rel.type == R_X86_64_PC64 || rel.type == R_X86_64_GOTPC64)
+                    ? FGK_REL64
+                    : FGK_REL32;
+      outTargetVA = placeVA + sec.getRelocTargetVA(ctx, rel, placeVA);
+      outTChunk = FGK_CHUNK_NONE;
+      return true;
+    }
+    if (rel.expr == R_PLT_PC) {
+      outKind = FGK_REL32;
+      outTargetVA = rel.sym->getPltVA(ctx) + rel.addend;
+      outTChunk = FGK_CHUNK_NONE;
+      return true;
+    }
+
+    switch (rel.type) {
+    case R_X86_64_64:
+      outKind = FGK_ABS64;
+      break;
+    case R_X86_64_32:
+      outKind = FGK_ABS32;
+      break;
+    case R_X86_64_32S:
+      outKind = FGK_X86_64_32S;
+      break;
+    case R_X86_64_PC64:
+      outKind = FGK_REL64;
+      break;
+    case R_X86_64_PC32:
+    case R_X86_64_PLT32:
+      outKind = FGK_REL32;
+      break;
+    case R_X86_64_8:
+    case R_X86_64_16: {
+      uint64_t t = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+      if (fgkaslrTargetChunk(ctx, rel.sym, rel.addend, t) != FGK_CHUNK_NONE) {
+        Err(ctx) << sec.getLocation(rel.offset)
+                 << ": -z fgkaslr: narrow absolute relocation " << rel.type
+                 << " cannot target randomized .text";
+        return false;
+      }
+      return true;
+    }
+    case R_X86_64_PC8:
+    case R_X86_64_PC16: {
+      uint64_t t = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+      uint32_t tc = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, t);
+      uint32_t pc = fgkaslrGetSectionChunk(ctx, &sec);
+      if (pc != tc) {
+        Err(ctx) << sec.getLocation(rel.offset)
+                 << ": -z fgkaslr: narrow PC-relative relocation " << rel.type
+                 << " cannot cross chunks";
+        return false;
+      }
+      return true;
+    }
+    default:
+      return true;
+    }
+
+    outTargetVA = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+    outTChunk = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, outTargetVA);
+    return true;
+  }
+  return true;
+}
+
+// Packed runtime stream encoder (design §7.9, matching fgkpack.c) ------------
+
+struct PackEnt {
+  uint32_t sectref;
+  uint8_t kind;
+  uint8_t targets;
+  uint32_t tchunk;
+  uint64_t offset;
+  uint64_t target;
+  uint64_t placeVA;
+};
+
+static bool winHits(uint64_t lo, uint64_t wlen, uint64_t a, uint64_t alen) {
+  return (a - lo) < wlen || (lo - a) < alen;
+}
+
+static bool packNeedsTargets(const FgkaslrContext &fgk, uint8_t kind,
+                             uint32_t tchunk, uint64_t target,
+                             uint64_t placeVA) {
+  (void)kind;
+  (void)placeVA;
+  uint64_t lo = target, wlen = 1;
+
+  if (tchunk == FGK_CHUNK_NONE)
+    return winHits(lo, wlen, fgk.randStartVA, fgk.randSize - FGK_GUARD);
+
+  const FgkaslrSlotInfo &slot = fgk.slots[tchunk];
+  uint64_t cStart =
+      fgk.randStartVA + (uint64_t(slot.firstGranule) << FGK_GRANULE_SHIFT);
+  uint64_t cLen = uint64_t(slot.ngranules) << FGK_GRANULE_SHIFT;
+  return !winHits(lo, wlen, cStart - FGK_GUARD, cLen + 2 * FGK_GUARD);
+}
+
+static int ctz7(uint64_t v) {
+  if (!v)
+    return 7;
+  return std::min<int>(7, llvm::countr_zero(v));
+}
+
+static void putUleb(SmallVectorImpl<uint8_t> &out, uint64_t v) {
+  uint8_t buf[16];
+  unsigned n = encodeULEB128(v, buf);
+  out.append(buf, buf + n);
+}
+
+static void putSleb(SmallVectorImpl<uint8_t> &out, int64_t v) {
+  uint8_t buf[16];
+  unsigned n = encodeSLEB128(v, buf);
+  out.append(buf, buf + n);
+}
+
+static bool encodePackedStream(Ctx &ctx, const FgkaslrContext &fgk,
+                               SmallVectorImpl<PackEnt> &ents,
+                               SmallVectorImpl<uint8_t> &out) {
+  uint32_t nchunks = fgk.slots.size();
+  auto tkey = [nchunks](uint32_t c) -> uint64_t {
+    return c == FGK_CHUNK_NONE ? nchunks : c;
+  };
+
+  for (PackEnt &e : ents)
+    e.targets =
+        packNeedsTargets(fgk, e.kind, e.tchunk, e.target, e.placeVA) ? 1 : 0;
+
+  llvm::sort(ents, [&](const PackEnt &a, const PackEnt &b) {
+    if (a.sectref != b.sectref)
+      return a.sectref < b.sectref;
+    if (a.kind != b.kind)
+      return a.kind < b.kind;
+    if (a.targets != b.targets)
+      return a.targets < b.targets;
+    uint64_t ta = tkey(a.tchunk), tb = tkey(b.tchunk);
+    if (ta != tb)
+      return ta < tb;
+    return a.offset < b.offset;
+  });
+
+  // Check for overlapping runtime places across all blocks/groups.
+  {
+    struct Place {
+      uint32_t sr;
+      uint64_t off;
+      uint32_t w;
+    };
+    SmallVector<Place, 0> places;
+    places.reserve(ents.size());
+    for (const PackEnt &e : ents)
+      places.push_back({e.sectref, e.offset, relocWidth(e.kind)});
+    llvm::sort(places, [](const Place &a, const Place &b) {
+      return std::tie(a.sr, a.off) < std::tie(b.sr, b.off);
+    });
+    for (size_t i = 1; i < places.size(); ++i) {
+      if (places[i].sr == places[i - 1].sr &&
+          places[i].off < places[i - 1].off + places[i - 1].w) {
+        Err(ctx) << "-z fgkaslr: overlapping runtime FG relocations in sectref "
+                 << places[i].sr << " at offset 0x" << utohexstr(places[i].off);
+        return false;
+      }
+    }
+  }
+
+  for (size_t i = 0, n = ents.size(); i < n;) {
+    uint8_t kind = ents[i].kind;
+    uint8_t tg = ents[i].targets;
+    unsigned shift = 7;
+    uint64_t ngroups = 0;
+
+    size_t j = i;
+    for (; j < n && ents[j].sectref == ents[i].sectref &&
+           ents[j].kind == kind && ents[j].targets == tg;
+         ++j) {
+      shift = std::min<unsigned>(shift, ctz7(ents[j].offset));
+      if (j == i || tkey(ents[j].tchunk) != tkey(ents[j - 1].tchunk))
+        ++ngroups;
+    }
+
+    putUleb(out, ents[i].sectref);
+    out.push_back(kind);
+    out.push_back(static_cast<uint8_t>(shift | (tg ? 0x08 : 0)));
+    putUleb(out, ngroups);
+
+    uint64_t tPrev = ~uint64_t(0);
+    for (size_t k = i; k < j;) {
+      uint64_t t = tkey(ents[k].tchunk);
+      size_t m = k;
+      while (m < j && tkey(ents[m].tchunk) == t)
+        ++m;
+      uint64_t count = m - k;
+
+      putUleb(out, t - tPrev);
+      putUleb(out, count);
+      tPrev = t;
+
+      uint64_t offPrev = 0;
+      uint64_t tp =
+          (t == nchunks)
+              ? (fgk.randStartVA + fgk.randSize)
+              : (fgk.randStartVA +
+                 (uint64_t(fgk.slots[t].firstGranule) << FGK_GRANULE_SHIFT));
+      for (size_t x = k; x < m; ++x) {
+        putUleb(out, (ents[x].offset - offPrev) >> shift);
+        offPrev = ents[x].offset;
+        if (tg) {
+          putSleb(out, static_cast<int64_t>(ents[x].target - tp));
+          tp = ents[x].target;
+        }
+      }
+      k = m;
+    }
+    i = j;
+  }
+  return true;
+}
+
+template <class ELFT, class RelTy>
+static void scanNonAllocSectionRelocs(Ctx &ctx, InputSection &sec,
+                                      SmallVectorImpl<RawFgEntry> &fileEntries,
+                                      Relocs<RelTy> rels) {
+  OutputSection *osec = sec.getParent();
+  const bool isDebug = isDebugSection(sec);
+  const bool isDebugLine = isDebug && sec.name == ".debug_line";
+  const bool checkTombstone =
+      isDebug || llvm::any_of(ctx.arg.deadRelocInNonAlloc, [&](const auto &p) {
+        return p.first.match(sec.name);
+      });
+
+  const InputFile *file = sec.file;
+  uint16_t em = ctx.arg.emachine;
+
+  for (const RelTy &rel : rels) {
+    RelType type = rel.getType(ctx.arg.isMips64EL);
+    uint64_t offset = rel.r_offset;
+    if (offset >= sec.getSize())
+      continue;
+    Symbol &sym = file->getRelocTargetSym(rel);
+    int64_t addend = getAddend<ELFT>(rel);
+    if (!RelTy::HasAddend)
+      addend += ctx.target->getImplicitAddend(
+          sec.contentMaybeDecompress().data() + offset, type);
+
+    if (checkTombstone) {
+      auto *ds = dyn_cast<Defined>(&sym);
+      if (!ds || !ds->section || !ds->section->isLive() ||
+          (ds->folded && !isDebugLine))
+        continue;
+    }
+
+    uint8_t kind = FGK_NONE;
+    if (em == EM_X86_64) {
+      if (type == R_X86_64_64)
+        kind = FGK_ABS64;
+      else if (type == R_X86_64_32)
+        kind = FGK_ABS32;
+      else if (type == R_X86_64_32S)
+        kind = FGK_X86_64_32S;
+    }
+    if (!kind)
+      continue;
+
+    uint64_t T = sym.getVA(ctx, addend);
+    uint32_t tc = fgkaslrTargetChunk(ctx, &sym, addend, T);
+    if (tc == FGK_CHUNK_NONE)
+      continue;
+    if (kind == FGK_ABS32 && T > 0xffffffffull) {
+      Err(ctx) << sec.getLocation(offset)
+               << ": -z fgkaslr: 32-bit absolute relocation target 0x"
+               << utohexstr(T) << " exceeds 32-bit unsigned range";
+      continue;
+    }
+
+    RawFgEntry ent;
+    ent.osec = osec;
+    ent.offset = sec.outSecOff + offset;
+    ent.kind = kind;
+    ent.tchunk = tc;
+    ent.target = T;
+    fileEntries.push_back(ent);
+  }
+}
+} // namespace
+
 template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
   if (!ctx.fgkaslr || !ctx.fgkaslr->active)
     return;
   FgkaslrContext &fgk = *ctx.fgkaslr;
   auto *metaSec = static_cast<FgkaslrMetaSection *>(ctx.in.fgkaslrMeta.get());
+  auto *relaSec = static_cast<FgkaslrRelaSection *>(ctx.in.fgkaslrRela.get());
   if (!metaSec || !metaSec->getParent())
     return;
 
-  SmallVector<OutputSection *, 1> sectrefSecs{fgk.textSec};
+  // Validate __fgkaslr_seed if defined.
+  uint64_t seedVaddr = 0;
+  if (Symbol *seedSym = ctx.symtab->find("__fgkaslr_seed")) {
+    if (auto *ds = dyn_cast<Defined>(seedSym)) {
+      OutputSection *os =
+          ds->section ? ds->section->getOutputSection() : nullptr;
+      uint64_t va = ds->getVA(ctx);
+      if (!os || !(os->flags & SHF_ALLOC) || os->type == SHT_NOBITS ||
+          ds->size != 32 || overlapsRandRegion(fgk, va, va + 32)) {
+        Err(ctx) << "-z fgkaslr: __fgkaslr_seed must be a 32-byte SHF_ALLOC "
+                    "PROGBITS object outside the randomized region";
+        return;
+      }
+      seedVaddr = va;
+    }
+  }
+
+  SmallVector<RawFgEntry, 0> runtimeEntries;
+  SmallVector<RawFgEntry, 0> fileEntries;
+  uint16_t em = ctx.arg.emachine;
+
+  auto addRuntimeCandidate = [&](RawFgEntry ent) {
+    bool moves = isRelocPcRel(ent.kind)
+                     ? (fgkaslrGetChunkOfVA(ctx, ent.placeVA) != ent.tchunk)
+                     : (ent.tchunk != FGK_CHUNK_NONE);
+    if (moves)
+      runtimeEntries.push_back(ent);
+  };
+
+  // 1. Scan SHF_ALLOC InputSections and non-SHF_ALLOC InputSections (.debug_*).
+  for (OutputSection *osec : ctx.outputSections) {
+    if (osec == metaSec->getParent() ||
+        (relaSec && osec == relaSec->getParent()))
+      continue;
+
+    if (osec->flags & SHF_ALLOC) {
+      for (SectionCommand *cmd : osec->commands) {
+        auto *isd = dyn_cast<InputSectionDescription>(cmd);
+        if (!isd)
+          continue;
+        for (InputSection *isec : isd->sections) {
+          if (isec == ctx.in.ehFrame.get() || isec == ctx.in.ehFrameHdr.get())
+            continue;
+
+          ArrayRef<Relocation> rels = isec->relocs();
+          uint32_t pc = fgkaslrGetSectionChunk(ctx, isec);
+          for (size_t ri = 0; ri < rels.size(); ++ri) {
+            const Relocation &rel = rels[ri];
+            if (rel.expr == R_NONE || rel.expr == R_RELAX_HINT)
+              continue;
+
+            // GOTOFF64 (sym + a - gotVA): .got never moves, so fold to
+            // FGK_ABS64 with effective canonical target T - gotVA.
+            if (rel.expr == R_GOTREL && em == EM_X86_64 &&
+                rel.type == R_X86_64_GOTOFF64) {
+              uint64_t T = rel.sym->getVA(ctx, rel.addend);
+              uint32_t tc = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, T);
+              if (tc != FGK_CHUNK_NONE) {
+                uint64_t off = isec->outSecOff + rel.offset;
+                RawFgEntry ent{osec,
+                               off,
+                               FGK_ABS64,
+                               tc,
+                               T - ctx.in.got->getVA(),
+                               osec->addr + off};
+                addRuntimeCandidate(ent);
+              }
+              continue;
+            }
+
+            uint64_t origPlaceVA = osec->addr + isec->outSecOff + rel.offset;
+            uint8_t kind = FGK_NONE;
+            int64_t placeAdj = 0;
+            uint64_t targetVA = 0;
+            uint32_t tc = FGK_CHUNK_NONE;
+            if (!classifyAllocReloc(ctx, *isec, rel, origPlaceVA, kind,
+                                    placeAdj, targetVA, tc))
+              return;
+            if (!kind)
+              continue;
+
+            uint64_t finalOff = static_cast<uint64_t>(
+                int64_t(isec->outSecOff + rel.offset) + placeAdj);
+            uint64_t finalPlaceVA = osec->addr + finalOff;
+
+            if (isRelocPcRel(kind) &&
+                !checkPcRelWorstCaseRange(ctx, fgk, isec, rel.offset,
+                                          finalPlaceVA, pc, targetVA, tc, kind))
+              return;
+
+            RawFgEntry ent{osec, finalOff, kind, tc, targetVA, finalPlaceVA};
+            addRuntimeCandidate(ent);
+          }
+        }
+      }
+    } else {
+      if (osec->flags & SHF_COMPRESSED)
+        continue;
+      for (SectionCommand *cmd : osec->commands) {
+        auto *isd = dyn_cast<InputSectionDescription>(cmd);
+        if (!isd)
+          continue;
+        for (InputSection *isec : isd->sections) {
+          if (isa<SyntheticSection>(isec))
+            continue;
+          invokeOnRelocs(*isec, scanNonAllocSectionRelocs<ELFT>, ctx, *isec,
+                         fileEntries);
+        }
+      }
+    }
+  }
+
+  // 2. Scan .eh_frame relocations (CIE personality, FDE initial_location,
+  // LSDA).
+  if (ctx.in.ehFrame && ctx.in.ehFrame->isNeeded() &&
+      ctx.in.ehFrame->getParent()) {
+    OutputSection *ehOutSec = ctx.in.ehFrame->getParent();
+    uint64_t ehBaseOff = ctx.in.ehFrame->outSecOff;
+    for (EhInputSection *ehSec : ctx.in.ehFrame->sections) {
+      if (!ehSec->isLive())
+        continue;
+      for (const Relocation &rel : ehSec->relocs()) {
+        if (rel.expr == R_NONE)
+          continue;
+        uint64_t placeOff = ehBaseOff + rel.offset;
+        uint64_t placeVA = ehOutSec->addr + placeOff;
+        uint8_t kind = FGK_NONE;
+        int64_t placeAdj = 0;
+        uint64_t targetVA = 0;
+        uint32_t tc = FGK_CHUNK_NONE;
+        if (!classifyAllocReloc(ctx, *ehSec, rel, placeVA, kind, placeAdj,
+                                targetVA, tc))
+          return;
+        if (!kind)
+          continue;
+        if (isRelocPcRel(kind) &&
+            !checkPcRelWorstCaseRange(ctx, fgk, ehSec, rel.offset, placeVA,
+                                      FGK_CHUNK_NONE, targetVA, tc, kind))
+          return;
+        if (tc != FGK_CHUNK_NONE)
+          runtimeEntries.push_back(
+              {ehOutSec, placeOff, kind, tc, targetVA, placeVA});
+      }
+    }
+  }
+
+  // 3. Dynamic relocations (.rela.dyn / .init.rela.dyn / .rela.plt).
+  auto scanDynRelaSec = [&](RelocationBaseSection *dynSec) -> bool {
+    if (!dynSec || !dynSec->isNeeded() || !dynSec->getParent())
+      return true;
+    if (!ctx.arg.isRela) {
+      Err(ctx) << "-z fgkaslr: SHT_REL dynamic relocations are not supported";
+      return false;
+    }
+    dynSec->ensureRelsComputed();
+    OutputSection *osec = dynSec->getParent();
+    size_t idx = 0;
+    for (const DynamicReloc &dr : llvm::concat<const DynamicReloc>(
+             dynSec->relativeRelocs, dynSec->relocs)) {
+      uint64_t entryOff = dynSec->outSecOff + idx * sizeof(Elf64_Rela);
+      ++idx;
+
+      uint32_t pc = dr.inputSec ? fgkaslrGetSectionChunk(ctx, dr.inputSec)
+                                : fgkaslrGetChunkOfVA(ctx, dr.r_offset);
+      if (pc != FGK_CHUNK_NONE) {
+        RawFgEntry ent;
+        ent.osec = osec;
+        ent.offset = entryOff;
+        ent.placeVA = osec->addr + entryOff;
+        ent.kind = abs64RelocKind(em);
+        ent.tchunk = pc;
+        ent.target = dr.r_offset;
+        runtimeEntries.push_back(ent);
+      }
+
+      if (dr.needsDynSymIndex())
+        continue;
+      if (dr.getExpr() != R_ABS && dr.getExpr() != R_ADDEND)
+        continue;
+      uint64_t addVA = static_cast<uint64_t>(dr.addend);
+      const Symbol *sym = (dr.sym == ctx.dummySym) ? nullptr : dr.sym;
+      uint32_t tc = fgkaslrTargetChunk(
+          ctx, sym, sym ? (dr.addend - int64_t(sym->getVA(ctx))) : dr.addend,
+          addVA);
+      if (tc != FGK_CHUNK_NONE) {
+        RawFgEntry ent;
+        ent.osec = osec;
+        ent.offset = entryOff + 16;
+        ent.placeVA = osec->addr + entryOff + 16;
+        ent.kind = abs64RelocKind(em);
+        ent.tchunk = tc;
+        ent.target = addVA;
+        runtimeEntries.push_back(ent);
+      }
+    }
+    return true;
+  };
+
+  if (!scanDynRelaSec(ctx.in.relaDyn.get()) ||
+      !scanDynRelaSec(ctx.in.relaPlt.get()))
+    return;
+
+  // 4. Symbol tables: .dynsym (runtime) and .symtab (file-only).
+  auto scanSymTab = [&](SymbolTableBaseSection *stab, bool isRuntime) {
+    if (!stab || !stab->isNeeded() || !stab->getParent())
+      return;
+    OutputSection *osec = stab->getParent();
+    ArrayRef<SymbolTableEntry> syms = stab->getSymbols();
+    for (size_t i = 0; i < syms.size(); ++i) {
+      Symbol *sym = syms[i].sym;
+      auto *ds = dyn_cast<Defined>(sym);
+      if (!ds || !ds->section)
+        continue;
+      uint32_t tc = fgkaslrGetSectionChunk(ctx, ds->section);
+      if (tc == FGK_CHUNK_NONE)
+        continue;
+      uint64_t stValOff = stab->outSecOff + (i + 1) * sizeof(Elf64_Sym) + 8;
+      uint64_t stVal = ds->getVA(ctx);
+      RawFgEntry ent;
+      ent.osec = osec;
+      ent.offset = stValOff;
+      ent.placeVA = isRuntime ? (osec->addr + stValOff) : 0;
+      ent.kind = abs64RelocKind(em);
+      ent.tchunk = tc;
+      ent.target = stVal;
+      if (isRuntime)
+        runtimeEntries.push_back(ent);
+      else
+        fileEntries.push_back(ent);
+    }
+  };
+  scanSymTab(ctx.in.dynSymTab.get(), /*isRuntime=*/true);
+  scanSymTab(ctx.in.symTab.get(), /*isRuntime=*/false);
+
+  if (errCount(ctx))
+    return;
+
+  // 5. Build sectref table ([0] = .text, then referenced SHF_ALLOC sections,
+  //    then referenced non-SHF_ALLOC sections).
+  DenseSet<OutputSection *> refSet;
+  refSet.insert(fgk.textSec);
+  for (const RawFgEntry &e : runtimeEntries)
+    refSet.insert(e.osec);
+  if (relaSec && relaSec->isNeeded())
+    for (const RawFgEntry &e : fileEntries)
+      refSet.insert(e.osec);
+
+  SmallVector<OutputSection *, 0> allocSecs, nonAllocSecs;
+  for (OutputSection *osec : ctx.outputSections) {
+    if (osec == fgk.textSec || !refSet.contains(osec))
+      continue;
+    if (osec->flags & SHF_ALLOC)
+      allocSecs.push_back(osec);
+    else
+      nonAllocSecs.push_back(osec);
+  }
+
+  SmallVector<OutputSection *, 0> sectrefSecs;
+  sectrefSecs.push_back(fgk.textSec);
+  sectrefSecs.append(allocSecs.begin(), allocSecs.end());
+  sectrefSecs.append(nonAllocSecs.begin(), nonAllocSecs.end());
+  if (sectrefSecs.size() > 0x1000000) {
+    Err(ctx) << "-z fgkaslr: too many referenced output sections ("
+             << sectrefSecs.size() << " > 16777216)";
+    return;
+  }
+
+  DenseMap<const OutputSection *, uint32_t> secToRef;
+  for (uint32_t i = 0; i < sectrefSecs.size(); ++i)
+    secToRef[sectrefSecs[i]] = i;
+
   SmallVector<uint8_t, 0> strtab;
   strtab.push_back(0);
-  SmallVector<uint32_t, 1> sectrefNameOffs(sectrefSecs.size());
+  SmallVector<uint32_t, 0> sectrefNameOffs(sectrefSecs.size());
   for (uint32_t i = 0; i < sectrefSecs.size(); ++i) {
     sectrefNameOffs[i] = strtab.size();
     StringRef name = sectrefSecs[i]->name;
@@ -903,12 +1688,27 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
     strtab.push_back(0);
   }
 
+  SmallVector<PackEnt, 0> packInput;
+  packInput.reserve(runtimeEntries.size());
+  for (const RawFgEntry &e : runtimeEntries) {
+    packInput.push_back({secToRef.lookup(e.osec), e.kind, 0, e.tchunk, e.offset,
+                         e.target, e.placeVA});
+  }
+  SmallVector<uint8_t, 0> packedBytes;
+  if (!packInput.empty() &&
+      !encodePackedStream(ctx, fgk, packInput, packedBytes))
+    return;
+
   constexpr uint64_t kHdrSize = 184;
   uint64_t chunksOff = kHdrSize;
   uint64_t sectrefsOff = chunksOff + uint64_t(fgk.slots.size()) * 8;
   uint64_t sortedOff = sectrefsOff + uint64_t(sectrefSecs.size()) * 24;
   uint64_t strtabOff = sortedOff;
-  uint64_t totalMetaSize = alignTo(strtabOff + strtab.size(), 8);
+  uint64_t afterStrtab = strtabOff + strtab.size();
+  uint64_t packedOff = packedBytes.empty() ? 0 : alignTo(afterStrtab, 8);
+  uint64_t totalMetaSize = packedBytes.empty()
+                               ? alignTo(afterStrtab, 8)
+                               : (packedOff + packedBytes.size());
 
   metaSec->data.assign(totalMetaSize, 0);
   uint8_t *hdr = metaSec->data.data();
@@ -919,7 +1719,7 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
   write32le(hdr + 12, 0); // rand_sectref (.text is sectref 0)
   write64le(hdr + 16, fgk.randStartVA);
   write64le(hdr + 24, fgk.randSize);
-  write64le(hdr + 32, 0); // seed_vaddr
+  write64le(hdr + 32, seedVaddr);
   write32le(hdr + 40, fgk.slots.size());
   write32le(hdr + 44, sectrefSecs.size());
   write32le(hdr + 48, 0); // nsorted
@@ -929,6 +1729,9 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
   write64le(hdr + 72, sortedOff);
   write64le(hdr + 80, strtabOff);
   write64le(hdr + 88, strtab.size());
+  write64le(hdr + 96, packedOff);
+  write64le(hdr + 104, packedBytes.size());
+  write64le(hdr + 112, packInput.size());
 
   uint8_t *cp = metaSec->data.data() + chunksOff;
   for (const FgkaslrSlotInfo &slot : fgk.slots) {
@@ -949,8 +1752,57 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
   }
 
   memcpy(metaSec->data.data() + strtabOff, strtab.data(), strtab.size());
+  if (!packedBytes.empty())
+    memcpy(metaSec->data.data() + packedOff, packedBytes.data(),
+           packedBytes.size());
+
   metaSec->getParent()->size = metaSec->getSize();
   metaSec->getParent()->addralign = 8;
+
+  // 9. Assemble file-only .gnu.fgkaslr.rela sorted by (sectref, r_offset).
+  if (relaSec && relaSec->isNeeded() && relaSec->getParent()) {
+    struct FileRela {
+      uint32_t sr;
+      RawFgEntry ent;
+    };
+    SmallVector<FileRela, 0> frelas;
+    frelas.reserve(fileEntries.size());
+    for (const RawFgEntry &e : fileEntries)
+      frelas.push_back({secToRef.lookup(e.osec), e});
+    llvm::sort(frelas, [](const FileRela &a, const FileRela &b) {
+      return std::tie(a.sr, a.ent.offset) < std::tie(b.sr, b.ent.offset);
+    });
+
+    for (size_t i = 1; i < frelas.size(); ++i) {
+      if (frelas[i].sr == frelas[i - 1].sr &&
+          frelas[i].ent.offset <
+              frelas[i - 1].ent.offset + relocWidth(frelas[i - 1].ent.kind)) {
+        Err(ctx) << "-z fgkaslr: overlapping file-only FG relocations in "
+                 << frelas[i].ent.osec->name << " at offset 0x"
+                 << utohexstr(frelas[i].ent.offset);
+        return;
+      }
+    }
+
+    relaSec->data.assign(frelas.size() * 24, 0);
+    uint8_t *rp = relaSec->data.data();
+    for (const FileRela &fr : frelas) {
+      uint64_t rInfo = (uint64_t(fr.ent.tchunk) << 32) |
+                       ((uint64_t(fr.sr) & 0xffffffull) << 8) |
+                       uint64_t(fr.ent.kind);
+      write64le(rp + 0, fr.ent.offset);
+      write64le(rp + 8, rInfo);
+      write64le(rp + 16, fr.ent.target);
+      rp += 24;
+    }
+
+    OutputSection *relaOut = relaSec->getParent();
+    relaOut->size = relaSec->getSize();
+    relaOut->entsize = sizeof(Elf64_Rela);
+    relaOut->link = metaSec->getParent()->sectionIndex;
+    relaOut->info = 0;
+    relaOut->addralign = 8;
+  }
 }
 
 template void elf::fgkaslrFinalize<ELF32LE>(Ctx &);

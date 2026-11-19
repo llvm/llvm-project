@@ -1146,7 +1146,8 @@ void LinkerScript::diagnoseOrphanHandling() const {
   for (const InputSectionBase *sec : orphanSections) {
     // .relro_padding is inserted before DATA_SEGMENT_RELRO_END, if present,
     // automatically. The section is not supposed to be specified by scripts.
-    if (sec == ctx.in.relroPadding.get() || sec == ctx.in.fgkaslrMeta.get())
+    if (sec == ctx.in.relroPadding.get() || sec == ctx.in.fgkaslrMeta.get() ||
+        sec == ctx.in.fgkaslrRela.get())
       continue;
     // Input SHT_REL[A] retained by --emit-relocs are ignored by
     // computeInputSections(). Don't warn/error.

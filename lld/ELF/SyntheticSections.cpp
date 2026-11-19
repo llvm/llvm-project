@@ -1599,7 +1599,7 @@ RelocationSection<ELFT>::RelocationSection(Ctx &ctx, StringRef name,
 }
 
 template <class ELFT> void RelocationSection<ELFT>::writeTo(uint8_t *buf) {
-  computeRels();
+  ensureRelsComputed();
   // Write relative relocations first for DT_REL[A]COUNT.
   for (const DynamicReloc &rel :
        llvm::concat<const DynamicReloc>(relativeRelocs, relocs)) {
@@ -4702,6 +4702,8 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
   if (ctx.arg.zFgkaslr) {
     ctx.in.fgkaslrMeta = createFgkaslrMetaSection(ctx);
     add(*ctx.in.fgkaslrMeta);
+    ctx.in.fgkaslrRela = createFgkaslrRelaSection(ctx);
+    add(*ctx.in.fgkaslrRela);
   }
 }
 

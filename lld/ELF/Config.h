@@ -660,6 +660,7 @@ struct InStruct {
   std::unique_ptr<SyntheticSection> dynDbg;
   std::unique_ptr<SyntheticSection> dynDbgNote;
   std::unique_ptr<SyntheticSection> fgkaslrMeta;
+  std::unique_ptr<SyntheticSection> fgkaslrRela;
 };
 
 struct Ctx : CommonLinkerContext {
