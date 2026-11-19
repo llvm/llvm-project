@@ -95,14 +95,6 @@ static cl::opt<bool> ComplexDeinterleavingEnabled(
 /// 4x vector interleaving mask would be <0, 2, 1, 3>).
 static bool isInterleavingMask(ArrayRef<int> Mask);
 
-/// Checks the given mask, and determines whether said mask is deinterleaving.
-///
-/// To be deinterleaving, a mask must increment in steps of 2, and either start
-/// with 0 or 1.
-/// (e.g. an 8x vector deinterleaving mask would be either <0, 2, 4, 6> or
-/// <1, 3, 5, 7>).
-static bool isDeinterleavingMask(ArrayRef<int> Mask);
-
 /// Returns true if the operation is a negation of V, and it works for both
 /// integers and floats.
 static bool isNeg(Value *V);
@@ -580,18 +572,6 @@ static bool isInterleavingMask(ArrayRef<int> Mask) {
   for (int Idx = 0; Idx < HalfNumElements; ++Idx) {
     int MaskIdx = Idx * 2;
     if (Mask[MaskIdx] != Idx || Mask[MaskIdx + 1] != (Idx + HalfNumElements))
-      return false;
-  }
-
-  return true;
-}
-
-static bool isDeinterleavingMask(ArrayRef<int> Mask) {
-  int Offset = Mask[0];
-  int HalfNumElements = Mask.size() / 2;
-
-  for (int Idx = 1; Idx < HalfNumElements; ++Idx) {
-    if (Mask[Idx] != (Idx * 2) + Offset)
       return false;
   }
 
@@ -2098,12 +2078,14 @@ ComplexDeinterleavingGraph::identifyDeinterleave(ComplexValues &Vals) {
 
   ArrayRef<int> RealMask = RealShuffle->getShuffleMask();
   ArrayRef<int> ImagMask = ImagShuffle->getShuffleMask();
-  if (!isDeinterleavingMask(RealMask) || !isDeinterleavingMask(ImagMask)) {
+  unsigned RealIndex, ImagIndex;
+  if (!ShuffleVectorInst::isDeInterleaveMaskOfFactor(RealMask, 2, RealIndex) ||
+      !ShuffleVectorInst::isDeInterleaveMaskOfFactor(ImagMask, 2, ImagIndex)) {
     LLVM_DEBUG(dbgs() << " - Masks are not deinterleaving.\n");
     return nullptr;
   }
 
-  if (RealMask[0] != 0 || ImagMask[0] != 1) {
+  if (RealIndex != 0 || ImagIndex != 1) {
     LLVM_DEBUG(dbgs() << " - Masks do not have the correct initial value.\n");
     return nullptr;
   }
