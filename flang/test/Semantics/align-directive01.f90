@@ -213,11 +213,8 @@ contains
   ! part that mentions it, other than NAMELIST (see above).
   subroutine implicit_names()
     !dir$ align(64) :: save_only, data_only, volatile_only
-    !WARNING: !DIR$ ALIGN on 'save_only' is not yet implemented and was ignored [-Wignored-directive]
     save save_only
-    !WARNING: !DIR$ ALIGN on 'data_only' is not yet implemented and was ignored [-Wignored-directive]
     data data_only /1.0/
-    !WARNING: !DIR$ ALIGN on 'volatile_only' is not yet implemented and was ignored [-Wignored-directive]
     volatile volatile_only
     !WARNING: !DIR$ ALIGN is ignored for 'common_only' because it is in COMMON or EQUIVALENCE storage [-Wignored-directive]
     !dir$ align(64) :: common_only
@@ -229,7 +226,6 @@ contains
   subroutine implicit_rule()
     implicit integer(a-z)
     !dir$ align(64) :: by_rule
-    !WARNING: !DIR$ ALIGN on 'by_rule' is not yet implemented and was ignored [-Wignored-directive]
     dimension by_rule(4)
   end subroutine
   subroutine no_implicit()
@@ -242,9 +238,7 @@ contains
   subroutine host_names()
     !WARNING: !DIR$ ALIGN is ignored for 'ok_intel' because it is not declared in this specification part [-Wignored-directive]
     !dir$ align(64) :: ok_module, ok_after, ok_intel
-    !WARNING: !DIR$ ALIGN on 'ok_module' is not yet implemented and was ignored [-Wignored-directive]
     dimension ok_module(4)
-    !WARNING: !DIR$ ALIGN on 'ok_after' is not yet implemented and was ignored [-Wignored-directive]
     save ok_after
     volatile ok_intel
   end subroutine
