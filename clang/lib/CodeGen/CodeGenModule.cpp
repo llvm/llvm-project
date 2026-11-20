@@ -3755,6 +3755,7 @@ void CodeGenModule::SetInternalFunctionAttributes(GlobalDecl GD,
                                                   const CGFunctionInfo &FI) {
   SetLLVMFunctionAttributes(GD, FI, F, /*IsThunk=*/false);
   SetLLVMFunctionAttributesForDefinition(GD, F);
+  addDefinitionFunctionAttributes(GD, *F);
 
   F->setLinkage(llvm::Function::InternalLinkage);
 
@@ -7247,6 +7248,8 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     maybeSetTrivialComdat(*D, *Fn);
   }
 
+  addDefinitionFunctionAttributes(GD, *Fn);
+
   if (!tryEmitCUDADeviceInvalidFunctionBody(GD, Fn))
     CodeGenFunction(*this).GenerateCode(GD, Fn, FI);
 
@@ -9280,6 +9283,7 @@ CodeGenModule::getOrCreateMSVCGlobalDeleteWrapper(const FunctionDecl *GlobOD) {
         getTypes().arrangeGlobalDeclaration(GlobalDecl(GlobOD)), EmptyFn,
         /*IsThunk=*/false);
     SetLLVMFunctionAttributesForDefinition(GlobalDecl(GlobOD), EmptyFn);
+    addDefinitionFunctionAttributes(GlobalDecl(GlobOD), *EmptyFn);
     getTargetCodeGenInfo().setTargetAttributes(GlobOD, EmptyFn, *this);
     auto *BB = llvm::BasicBlock::Create(LLVMCtx, "", EmptyFn);
     llvm::Function *TrapFn =
@@ -9357,6 +9361,7 @@ void CodeGenModule::emitGlobalDeleteForwardingBodies() {
         GlobDelFn, /*IsThunk=*/false);
     SetLLVMFunctionAttributesForDefinition(GlobalDecl(OperatorDeleteFD),
                                            GlobDelFn);
+    addDefinitionFunctionAttributes(GlobalDecl(OperatorDeleteFD), *GlobDelFn);
     getTargetCodeGenInfo().setTargetAttributes(OperatorDeleteFD, GlobDelFn,
                                                *this);
   }
