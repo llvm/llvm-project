@@ -488,10 +488,10 @@ bool __llvm_ctx_profile_fetch(ProfileWriter &Writer) {
       __sanitizer::atomic_load_relaxed(&AllFunctionsData));
   for (; Pos; Pos = Pos->Next) {
     const auto *CR = Pos->CtxRoot;
-    if (!CR && canBeRoot(CR)) {
-      const auto *FP = Pos->FlatCtx;
-      Writer.writeFlat(FP->guid(), FP->counters(), FP->counters_size());
-    }
+    if (CR && canBeRoot(CR))
+      continue;
+    const auto *FP = Pos->FlatCtx;
+    Writer.writeFlat(FP->guid(), FP->counters(), FP->counters_size());
   }
   Writer.endFlatSection();
   return true;
