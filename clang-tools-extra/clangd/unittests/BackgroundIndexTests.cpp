@@ -452,6 +452,56 @@ TEST_F(BackgroundIndexTest, NestedTemplateInstantiationBaseOfMultiFile) {
   EXPECT_THAT(transitiveImplementations(Idx, "Erm"), Contains("B"));
 }
 
+TEST_F(BackgroundIndexTest, TemplateInstantiationBaseOfSharedByFiles) {
+  // Classes in two files of the same TU derive from Inherit<First>. Each file
+  // must keep its own copy of the instantiation: if only user.hpp (where it is
+  // first used) kept it, removing Battler would lose Beatrice's chain too,
+  // since main.cpp is unchanged and not indexed again.
+  MockFS FS;
+  FS.Files[testPath("root/header.hpp")] = R"cpp(
+    #pragma once
+    class First {};
+    template <typename T> struct Inherit : T {};
+  )cpp";
+  FS.Files[testPath("root/user.hpp")] = R"cpp(
+    #pragma once
+    #include "header.hpp"
+    class Battler : Inherit<First> {};
+  )cpp";
+  FS.Files[testPath("root/main.cpp")] = R"cpp(
+    #include "user.hpp"
+    class Beatrice : Inherit<First> {};
+  )cpp";
+
+  llvm::StringMap<std::string> Storage;
+  size_t CacheHits = 0;
+  MemoryShardStorage MSS(Storage, CacheHits);
+  {
+    OverlayCDB CDB(/*Base=*/nullptr);
+    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                        /*Opts=*/{});
+    indexTUsInOrder(Idx, CDB, {"root/main.cpp"});
+    EXPECT_THAT(transitiveImplementations(Idx, "First"),
+                AllOf(Contains("Beatrice"), Contains("Battler")));
+  }
+
+  // Stop using Inherit<First> in user.hpp. On restart, main.cpp's TU is indexed
+  // again, but only user.hpp is collected; the shards of the unchanged files,
+  // including main.cpp, are loaded from storage.
+  FS.Files[testPath("root/user.hpp")] = R"cpp(
+    #pragma once
+    #include "header.hpp"
+  )cpp";
+  {
+    OverlayCDB CDB(/*Base=*/nullptr);
+    BackgroundIndex Idx(FS, CDB, [&](llvm::StringRef) { return &MSS; },
+                        /*Opts=*/{});
+    indexTUsInOrder(Idx, CDB, {"root/main.cpp"});
+    EXPECT_THAT(transitiveImplementations(Idx, "First"),
+                AllOf(Contains("Beatrice"), Not(Contains("Battler"))));
+  }
+}
+
 TEST_F(BackgroundIndexTest, MainFileRefs) {
   MockFS FS;
   FS.Files[testPath("root/A.h")] = R"cpp(
