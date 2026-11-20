@@ -2556,6 +2556,103 @@ Constant *ConstantExpr::getIntToPtr(Constant *C, Type *DstTy,
   return getFoldedCast(Instruction::IntToPtr, C, DstTy, OnlyIfReduced);
 }
 
+/// Return the pointer of type \p Ty with all bits zero,
+/// `inttoptr (i8 0 to Ty)`, or a splat of it for a vector.
+static Constant *getZeroPointer(Type *Ty) {
+  if (auto *VTy = dyn_cast<VectorType>(Ty))
+    return ConstantVector::getSplat(VTy->getElementCount(),
+                                    getZeroPointer(VTy->getElementType()));
+  // The key refers to the operand, so the operand must outlive it.
+  Constant *Zero = ConstantInt::get(Type::getInt8Ty(Ty->getContext()), 0);
+  ConstantExprKeyType Key(Instruction::IntToPtr, Zero);
+  return Ty->getContext().pImpl->ExprConstants.getOrCreate(Ty, Key);
+}
+
+/// Fold the cast \p Opc of \p C to \p Ty if the null pointer value in \p DL
+/// gives the result. For a vector, the value of all elements must be the same.
+/// Return nullptr otherwise.
+static Constant *foldNullPointerCast(Instruction::CastOps Opc, Constant *C,
+                                     Type *Ty, const DataLayout &DL) {
+  if (Opc == Instruction::IntToPtr) {
+    const APInt *Value = nullptr;
+    if (!match(C, m_APInt(Value)))
+      return nullptr;
+    APInt NullValue = DL.getNullPtrValue(Ty->getPointerAddressSpace());
+    APInt PtrValue = Value->zextOrTrunc(NullValue.getBitWidth());
+    if (PtrValue == NullValue)
+      return ConstantPointerNull::get(Ty);
+    if (PtrValue.isZero())
+      return getZeroPointer(Ty);
+    return nullptr;
+  }
+
+  // ptrtoaddr and ptrtoint. A vector folds like its splat value, so the
+  // elements of a zeroinitializer are null pointers.
+  if (C->getType()->isVectorTy()) {
+    C = C->getSplatValue();
+    if (!C)
+      return nullptr;
+  }
+  if (match(C, m_IntToPtr(m_Zero())))
+    return Constant::getNullValue(Ty);
+  if (isa<ConstantPointerNull>(C)) {
+    APInt NullValue =
+        DL.getNullPtrValue(C->getType()->getPointerAddressSpace());
+    return ConstantInt::get(Ty,
+                            NullValue.zextOrTrunc(Ty->getScalarSizeInBits()));
+  }
+  return nullptr;
+}
+
+static Constant *getPointerIntCast(Instruction::CastOps Opc, Constant *C,
+                                   Type *Ty, const DataLayout &DL) {
+  assert(CastInst::castIsValid(Opc, C, Ty) && "Invalid constantexpr cast!");
+  if (Constant *Res = foldNullPointerCast(Opc, C, Ty, DL))
+    return Res;
+
+  // Fold the elements of a fixed vector one by one, as the folder without a
+  // DataLayout does.
+  if (auto *VTy = dyn_cast<FixedVectorType>(Ty)) {
+    Type *IdxTy = Type::getInt32Ty(C->getContext());
+    SmallVector<Constant *, 16> Elts;
+    for (unsigned I = 0, E = VTy->getNumElements(); I != E; ++I) {
+      Constant *Elt =
+          ConstantExpr::getExtractElement(C, ConstantInt::get(IdxTy, I));
+      Elts.push_back(getPointerIntCast(Opc, Elt, VTy->getElementType(), DL));
+    }
+    return ConstantVector::get(Elts);
+  }
+
+  return ConstantExpr::getCast(Opc, C, Ty);
+}
+
+Constant *ConstantExpr::getPtrToAddr(const DataLayout &DL, Constant *C,
+                                     Type *Ty) {
+  return getPointerIntCast(Instruction::PtrToAddr, C, Ty, DL);
+}
+
+Constant *ConstantExpr::getPtrToInt(const DataLayout &DL, Constant *C,
+                                    Type *Ty) {
+  return getPointerIntCast(Instruction::PtrToInt, C, Ty, DL);
+}
+
+Constant *ConstantExpr::getIntToPtr(const DataLayout &DL, Constant *C,
+                                    Type *Ty) {
+  return getPointerIntCast(Instruction::IntToPtr, C, Ty, DL);
+}
+
+Constant *ConstantExpr::getCast(const DataLayout &DL, unsigned Opcode,
+                                Constant *C, Type *Ty) {
+  switch (Opcode) {
+  case Instruction::PtrToAddr:
+  case Instruction::PtrToInt:
+  case Instruction::IntToPtr:
+    return getPointerIntCast(Instruction::CastOps(Opcode), C, Ty, DL);
+  default:
+    return getCast(Opcode, C, Ty);
+  }
+}
+
 Constant *ConstantExpr::getBitCast(Constant *C, Type *DstTy,
                                    bool OnlyIfReduced) {
   assert(CastInst::castIsValid(Instruction::BitCast, C, DstTy) &&
