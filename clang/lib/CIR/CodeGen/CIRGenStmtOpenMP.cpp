@@ -132,11 +132,11 @@ emitParallelClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
   ce.emitIf(clauseOps, llvm::omp::Directive::OMPD_parallel);
   ce.emitNumThreads(clauseOps);
   ce.emitProcBind(clauseOps);
-  return ce.emitNYI</*supported=*/OMPIfClause, OMPNumThreadsClause,
+  return ce.emitNYI</*supported=*/OMPIfClause, OMPNumThreadsClause, OMPPrivateClause,
                     OMPProcBindClause, OMPSharedClause>(
       /*nyi=*/OpenMPNYIClauseList<OMPAllocateClause, OMPCopyinClause,
                                   OMPDefaultClause, OMPFirstprivateClause,
-                                  OMPPrivateClause, OMPReductionClause>{},
+                                  OMPReductionClause>{},
       llvm::omp::Directive::OMPD_parallel);
 }
 
