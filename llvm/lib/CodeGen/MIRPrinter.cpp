@@ -41,6 +41,7 @@
 #include "llvm/CodeGenTypes/LowLevelType.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DebugLoc.h"
+#include "llvm/IR/DebugLocConversion.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRPrintingPasses.h"
 #include "llvm/IR/InlineAsm.h"
@@ -961,7 +962,12 @@ static void printMI(raw_ostream &OS, MFPrintState &State,
   if (PrintLocations) {
     if (const DebugLoc &DL = MI.getDebugLoc()) {
       OS << LS << "debug-location ";
-      DL->printAsOperand(OS, State.MST);
+      if (State.MST.needsDLConversion()) {
+        FLDebugLoc FLDL = State.MST.getDLConversionMap().getDebugLoc(&MI);
+        FLDL.printAsOperand(OS, &MI.getMF()->getFunction(), State.MST);
+      } else {
+        DL->printAsOperand(OS, State.MST);
+      }
     }
   }
 
