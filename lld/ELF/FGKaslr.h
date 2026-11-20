@@ -21,9 +21,12 @@ namespace lld::elf {
 struct Ctx;
 class InputSection;
 class InputSectionBase;
+class InputSectionDescription;
 class OutputSection;
 class SectionBase;
+struct SectionCommand;
 class Symbol;
+struct SymbolAssignment;
 class SyntheticSection;
 class ThunkSection;
 
@@ -121,12 +124,28 @@ struct FgkaslrContext {
   llvm::SmallVector<FgkaslrSlotInfo, 0> slots;
   llvm::DenseMap<const SectionBase *, uint32_t> sectionToChunk;
   llvm::SmallVector<FgkaslrThunkReloc, 0> thunkRelocs;
+
+  // State retained so the randomized region can be re-packed once RISC-V
+  // linker relaxation has converged (design §6.2).
+  llvm::SmallVector<llvm::SmallVector<InputSection *, 1>, 0> groups;
+  llvm::SmallVector<SectionCommand *, 0> headCmds;
+  llvm::SmallVector<SectionCommand *, 0> tailCmds;
+  InputSectionDescription *pinIsd = nullptr;
+  SymbolAssignment *startAssign = nullptr;
+  SymbolAssignment *endAssign = nullptr;
+  // A post-relaxation re-pack is still due.
+  bool repackPending = false;
+  // The chunk layout was replaced; order-dependent content must be redone.
+  bool reordered = false;
+  // Relaxation pass at which the post-repack relaxation round started.
+  int relaxPassBase = 0;
 };
 
 std::unique_ptr<SyntheticSection> createFgkaslrMetaSection(Ctx &ctx);
 std::unique_ptr<SyntheticSection> createFgkaslrRelaSection(Ctx &ctx);
 
 void fgkaslrCreateChunks(Ctx &ctx);
+void fgkaslrRepackChunks(Ctx &ctx);
 
 uint64_t fgkaslrTrapUnit(const Ctx &ctx);
 void fgkaslrBeginAssignText(Ctx &ctx, OutputSection *sec);

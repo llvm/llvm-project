@@ -172,6 +172,12 @@ static bool isPcRelForGraph(uint16_t emachine, RelType type) {
            type == R_AARCH64_ADR_PREL_PG_HI21_NC || type == R_AARCH64_TSTBR14 ||
            type == R_AARCH64_CONDBR19 || type == R_AARCH64_JUMP26 ||
            type == R_AARCH64_CALL26 || type == R_AARCH64_PLT32;
+  case EM_RISCV:
+    return type == R_RISCV_JAL || type == R_RISCV_BRANCH ||
+           type == R_RISCV_RVC_JUMP || type == R_RISCV_RVC_BRANCH ||
+           type == R_RISCV_CALL || type == R_RISCV_CALL_PLT ||
+           type == R_RISCV_PCREL_HI20 || type == R_RISCV_32_PCREL ||
+           type == R_RISCV_PLT32;
   default:
     return false;
   }
@@ -185,6 +191,9 @@ static bool isShortPcRel(uint16_t emachine, RelType type) {
     return type == R_AARCH64_PREL16 || type == R_AARCH64_LD_PREL_LO19 ||
            type == R_AARCH64_ADR_PREL_LO21 || type == R_AARCH64_TSTBR14 ||
            type == R_AARCH64_CONDBR19;
+  case EM_RISCV:
+    return type == R_RISCV_JAL || type == R_RISCV_BRANCH ||
+           type == R_RISCV_RVC_JUMP || type == R_RISCV_RVC_BRANCH;
   default:
     return false;
   }
@@ -225,6 +234,23 @@ buildRefEdges(const Ctx &ctx, ArrayRef<Group> groups,
         ++weightMap[key];
         if (isShortPcRel(ctx.arg.emachine, rel.type))
           mustSet.insert(key);
+      }
+      // On RISC-V, ensure %pcrel_lo stays in the same chunk as its %pcrel_hi.
+      if (ctx.arg.emachine == EM_RISCV) {
+        for (const Relocation &rel : s->relocs()) {
+          if (rel.type != R_RISCV_PCREL_LO12_I &&
+              rel.type != R_RISCV_PCREL_LO12_S)
+            continue;
+          auto *ds = dyn_cast_or_null<Defined>(rel.sym);
+          if (!ds || !ds->section)
+            continue;
+          auto it = secToGroup.find(ds->section);
+          if (it != secToGroup.end() && it->second != ga) {
+            uint32_t u = std::min(ga, it->second);
+            uint32_t v = std::max(ga, it->second);
+            mustSet.insert((uint64_t(u) << 32) | v);
+          }
+        }
       }
     }
   }
@@ -274,24 +300,53 @@ buildMustLinkItems(size_t numGroups,
   return items;
 }
 
-static SmallVector<PackedChunk, 0> packSequential(ArrayRef<Group> groups) {
+// Pack groups in link order. Each must-link item in `items` is widened to the
+// contiguous range of groups it spans, and ranges are placed as units, so that
+// groups which must share a chunk are never split across a chunk boundary. The
+// initial packing passes no items (cross-chunk narrow references are diagnosed
+// later); the post-relaxation re-pack passes all of them.
+static SmallVector<PackedChunk, 0>
+packSequential(ArrayRef<Group> groups,
+               ArrayRef<SmallVector<uint32_t, 2>> items) {
+  SmallVector<uint32_t, 0> rangeEnd(groups.size());
+  for (uint32_t gi = 0; gi < groups.size(); ++gi)
+    rangeEnd[gi] = gi;
+  for (const auto &it : items)
+    rangeEnd[it.front()] = std::max(rangeEnd[it.front()], it.back());
+
   SmallVector<PackedChunk, 0> chunks;
-  for (uint32_t gi = 0; gi < groups.size(); ++gi) {
+  for (uint32_t lo = 0; lo < groups.size();) {
+    uint32_t hi = rangeEnd[lo];
+    for (uint32_t gi = lo + 1; gi <= hi; ++gi)
+      hi = std::max(hi, rangeEnd[gi]);
+    auto placeUnit = [&](uint64_t off) {
+      for (uint32_t gi = lo; gi <= hi; ++gi)
+        off = placeGroup(groups[gi], off);
+      return off;
+    };
+    auto addMembers = [&](PackedChunk &c) {
+      for (uint32_t gi = lo; gi <= hi; ++gi)
+        c.members.push_back(gi);
+    };
+    bool placed = false;
     if (!chunks.empty()) {
       PackedChunk &cur = chunks.back();
-      uint64_t end = placeGroup(groups[gi], cur.content);
+      uint64_t end = placeUnit(cur.content);
       if (end + kChunkMinPad <= uint64_t(cur.ngranules) * FGK_GRANULE) {
-        cur.members.push_back(gi);
+        addMembers(cur);
         cur.content = end;
-        continue;
+        placed = true;
       }
     }
-    uint64_t end = placeGroup(groups[gi], 0);
-    PackedChunk next;
-    next.members.push_back(gi);
-    next.content = end;
-    next.ngranules = calcGranules(end, kChunkMinPad);
-    chunks.push_back(std::move(next));
+    if (!placed) {
+      uint64_t end = placeUnit(0);
+      PackedChunk next;
+      addMembers(next);
+      next.content = end;
+      next.ngranules = calcGranules(end, kChunkMinPad);
+      chunks.push_back(std::move(next));
+    }
+    lo = hi + 1;
   }
   return chunks;
 }
@@ -529,6 +584,111 @@ uint64_t elf::fgkaslrTrapUnit(const Ctx &ctx) {
   }
 }
 
+// Pack fgk.groups into chunks, apply --fgkaslr-order to the final packing, and
+// install the resulting slot InputSectionDescriptions into .text. `extraMust`
+// adds must-link pairs on top of those derived from the input relocations.
+static bool packAndInstall(Ctx &ctx, FgkaslrContext &fgk,
+                           ArrayRef<std::pair<uint32_t, uint32_t>> extraMust,
+                           bool repack) {
+  ArrayRef<Group> groups = fgk.groups;
+  SmallVector<WeightedEdge, 0> edges;
+  SmallVector<std::pair<uint32_t, uint32_t>, 0> must;
+  buildRefEdges(ctx, groups, edges, must);
+  if (!extraMust.empty()) {
+    must.append(extraMust.begin(), extraMust.end());
+    llvm::sort(must);
+    must.erase(llvm::unique(must), must.end());
+  }
+  auto mustItems = buildMustLinkItems(groups.size(), must);
+
+  SmallVector<PackedChunk, 0> canonChunks;
+  switch (ctx.arg.fgkaslrPolicy) {
+  case FgkaslrPolicy::Sequential:
+    canonChunks =
+        packSequential(groups, repack ? ArrayRef(mustItems)
+                                      : ArrayRef<SmallVector<uint32_t, 2>>());
+    break;
+  case FgkaslrPolicy::Ffd:
+    canonChunks = binpackFfd(groups, mustItems);
+    break;
+  case FgkaslrPolicy::Callgraph:
+    canonChunks = packCallgraph(groups, edges, mustItems);
+    break;
+  }
+
+  uint32_t nchunks = canonChunks.size();
+  SmallVector<uint32_t, 0> slotOrder(nchunks);
+  for (uint32_t i = 0; i < nchunks; ++i)
+    slotOrder[i] = i;
+
+  bool applyOrder = repack || !fgk.repackPending;
+  if (applyOrder && !ctx.arg.fgkaslrOrder.empty()) {
+    ErrorOr<std::unique_ptr<MemoryBuffer>> mbOrErr =
+        MemoryBuffer::getFile(ctx.arg.fgkaslrOrder);
+    if (!mbOrErr) {
+      ErrAlways(ctx) << "--fgkaslr-order=" << ctx.arg.fgkaslrOrder << ": "
+                     << mbOrErr.getError().message();
+      return false;
+    }
+    slotOrder.clear();
+    SmallVector<bool, 0> seen(nchunks, false);
+    for (StringRef rawLine : args::getLines((*mbOrErr)->getMemBufferRef())) {
+      StringRef line = rawLine.split('#').first.trim();
+      if (line.empty())
+        continue;
+      uint32_t idx = 0;
+      if (!to_integer(line, idx, 10) || idx >= nchunks || seen[idx]) {
+        ErrAlways(ctx) << "--fgkaslr-order=" << ctx.arg.fgkaslrOrder
+                       << ": not a valid permutation of 0.." << (nchunks - 1);
+        return false;
+      }
+      seen[idx] = true;
+      slotOrder.push_back(idx);
+    }
+    if (slotOrder.size() != nchunks) {
+      ErrAlways(ctx) << "--fgkaslr-order=" << ctx.arg.fgkaslrOrder
+                     << ": expected " << nchunks << " chunk indices, got "
+                     << slotOrder.size();
+      return false;
+    }
+  }
+
+  // Rebuild .text commands with pinned head, [__fgkaslr_start], chunk ISDs,
+  // [__fgkaslr_end], and pinned tail.
+  SmallVector<SectionCommand *, 0> newCmds;
+  newCmds.append(fgk.headCmds.begin(), fgk.headCmds.end());
+  if (fgk.pinIsd)
+    newCmds.push_back(fgk.pinIsd);
+  if (fgk.startAssign)
+    newCmds.push_back(fgk.startAssign);
+
+  fgk.slots.assign(nchunks, FgkaslrSlotInfo());
+  fgk.sectionToChunk.clear();
+  for (uint32_t s = 0; s < nchunks; ++s) {
+    uint32_t canonIdx = slotOrder[s];
+    auto *isd = make<InputSectionDescription>("");
+    isd->isFgkaslrChunk = true;
+    isd->isFgkaslrFirstChunk = (s == 0 && !fgk.startAssign);
+    isd->fgkaslrSlotIdx = s;
+    isd->fgkaslrCanonicalIdx = canonIdx;
+    for (uint32_t gi : canonChunks[canonIdx].members) {
+      for (InputSection *isec : groups[gi]) {
+        isd->sections.push_back(isec);
+        fgk.sectionToChunk[isec] = s;
+      }
+    }
+    fgk.slots[s].canonicalIdx = canonIdx;
+    newCmds.push_back(isd);
+  }
+
+  if (fgk.endAssign)
+    newCmds.push_back(fgk.endAssign);
+  newCmds.append(fgk.tailCmds.begin(), fgk.tailCmds.end());
+
+  fgk.textSec->commands = std::move(newCmds);
+  return true;
+}
+
 void elf::fgkaslrCreateChunks(Ctx &ctx) {
   ctx.fgkaslr = std::make_unique<FgkaslrContext>();
   FgkaslrContext &fgk = *ctx.fgkaslr;
@@ -735,100 +895,67 @@ void elf::fgkaslrCreateChunks(Ctx &ctx) {
     }
   }
 
-  SmallVector<WeightedEdge, 0> edges;
-  SmallVector<std::pair<uint32_t, uint32_t>, 0> must;
-  buildRefEdges(ctx, groups, edges, must);
-  auto mustItems = buildMustLinkItems(groups.size(), must);
-
-  SmallVector<PackedChunk, 0> canonChunks;
-  switch (ctx.arg.fgkaslrPolicy) {
-  case FgkaslrPolicy::Sequential:
-    canonChunks = packSequential(groups);
-    break;
-  case FgkaslrPolicy::Ffd:
-    canonChunks = binpackFfd(groups, mustItems);
-    break;
-  case FgkaslrPolicy::Callgraph:
-    canonChunks = packCallgraph(groups, edges, mustItems);
-    break;
-  }
-
-  uint32_t nchunks = canonChunks.size();
-  SmallVector<uint32_t, 0> slotOrder(nchunks);
-  for (uint32_t i = 0; i < nchunks; ++i)
-    slotOrder[i] = i;
-
-  if (!ctx.arg.fgkaslrOrder.empty()) {
-    ErrorOr<std::unique_ptr<MemoryBuffer>> mbOrErr =
-        MemoryBuffer::getFile(ctx.arg.fgkaslrOrder);
-    if (!mbOrErr) {
-      ErrAlways(ctx) << "--fgkaslr-order=" << ctx.arg.fgkaslrOrder << ": "
-                     << mbOrErr.getError().message();
-      return;
-    }
-    slotOrder.clear();
-    SmallVector<bool, 0> seen(nchunks, false);
-    for (StringRef rawLine : args::getLines((*mbOrErr)->getMemBufferRef())) {
-      StringRef line = rawLine.split('#').first.trim();
-      if (line.empty())
-        continue;
-      uint32_t idx = 0;
-      if (!to_integer(line, idx, 10) || idx >= nchunks || seen[idx]) {
-        ErrAlways(ctx) << "--fgkaslr-order=" << ctx.arg.fgkaslrOrder
-                       << ": not a valid permutation of 0.." << (nchunks - 1);
-        return;
-      }
-      seen[idx] = true;
-      slotOrder.push_back(idx);
-    }
-    if (slotOrder.size() != nchunks) {
-      ErrAlways(ctx) << "--fgkaslr-order=" << ctx.arg.fgkaslrOrder
-                     << ": expected " << nchunks << " chunk indices, got "
-                     << slotOrder.size();
-      return;
-    }
-  }
-
-  // Rebuild .text commands with pinned head, [__fgkaslr_start], chunk ISDs,
-  // [__fgkaslr_end], and pinned tail.
-  SmallVector<SectionCommand *, 0> newCmds;
-  newCmds.append(headCmds.begin(), headCmds.end());
-  if (!pinnedSections.empty()) {
-    auto *pinIsd = make<InputSectionDescription>("");
-    pinIsd->sections = std::move(pinnedSections);
-    newCmds.push_back(pinIsd);
-  }
-  if (startAssign) {
+  fgk.groups = std::move(groups);
+  fgk.headCmds = std::move(headCmds);
+  fgk.tailCmds = std::move(tailCmds);
+  fgk.startAssign = startAssign;
+  fgk.endAssign = endAssign;
+  if (startAssign)
     startAssign->isFgkaslrStart = true;
-    newCmds.push_back(startAssign);
+  if (!pinnedSections.empty()) {
+    fgk.pinIsd = make<InputSectionDescription>("");
+    fgk.pinIsd->sections = std::move(pinnedSections);
   }
+  fgk.textSec = textSec;
 
-  fgk.slots.resize(nchunks);
-  for (uint32_t s = 0; s < nchunks; ++s) {
-    uint32_t canonIdx = slotOrder[s];
-    auto *isd = make<InputSectionDescription>("");
-    isd->isFgkaslrChunk = true;
-    isd->isFgkaslrFirstChunk = (s == 0 && !startAssign);
-    isd->fgkaslrSlotIdx = s;
-    isd->fgkaslrCanonicalIdx = canonIdx;
-    for (uint32_t gi : canonChunks[canonIdx].members) {
-      for (InputSection *isec : groups[gi]) {
-        isd->sections.push_back(isec);
-        fgk.sectionToChunk[isec] = s;
+  // RISC-V linker relaxation shrinks code within chunks after this initial
+  // packing, which is based on unrelaxed section sizes. Re-pack once
+  // relaxation has converged (fgkaslrRepackChunks), and only apply
+  // --fgkaslr-order to that final packing.
+  fgk.repackPending = ctx.arg.emachine == EM_RISCV;
+  if (!packAndInstall(ctx, fgk, {}, /*repack=*/false))
+    return;
+
+  textSec->addralign = std::max<uint32_t>(textSec->addralign, FGK_GRANULE);
+  fgk.active = true;
+}
+
+// Called by RISCV::relaxOnce once relaxation of the initial packing has
+// converged. Re-pack the randomized region using the relaxed section sizes,
+// keeping every caller/callee pair whose call was relaxed to JAL or C.J in the
+// same chunk, since those encodings cannot be fixed up across chunks.
+void elf::fgkaslrRepackChunks(Ctx &ctx) {
+  FgkaslrContext &fgk = *ctx.fgkaslr;
+  fgk.repackPending = false;
+
+  DenseMap<const SectionBase *, uint32_t> secToGroup;
+  for (uint32_t gi = 0; gi < fgk.groups.size(); ++gi)
+    for (InputSection *s : fgk.groups[gi])
+      secToGroup[s] = gi;
+
+  SmallVector<std::pair<uint32_t, uint32_t>, 0> relaxedMust;
+  for (uint32_t ga = 0; ga < fgk.groups.size(); ++ga) {
+    for (InputSection *s : fgk.groups[ga]) {
+      if (!s->relaxAux || !s->relaxAux->relocTypes)
+        continue;
+      for (auto [i, rel] : llvm::enumerate(s->relocs())) {
+        RelType t = s->relaxAux->relocTypes[i];
+        if (t != R_RISCV_JAL && t != R_RISCV_RVC_JUMP)
+          continue;
+        auto *ds = dyn_cast_or_null<Defined>(rel.sym);
+        if (!ds || !ds->section)
+          continue;
+        auto it = secToGroup.find(ds->section);
+        if (it == secToGroup.end() || it->second == ga)
+          continue;
+        relaxedMust.emplace_back(std::min(ga, it->second),
+                                 std::max(ga, it->second));
       }
     }
-    fgk.slots[s].canonicalIdx = canonIdx;
-    newCmds.push_back(isd);
   }
 
-  if (endAssign)
-    newCmds.push_back(endAssign);
-  newCmds.append(tailCmds.begin(), tailCmds.end());
-
-  textSec->commands = std::move(newCmds);
-  textSec->addralign = std::max<uint32_t>(textSec->addralign, FGK_GRANULE);
-  fgk.textSec = textSec;
-  fgk.active = true;
+  packAndInstall(ctx, fgk, relaxedMust, /*repack=*/true);
+  fgk.reordered = true;
 }
 
 void elf::fgkaslrBeginAssignText(Ctx &ctx, OutputSection *sec) {
@@ -1074,7 +1201,8 @@ void elf::fgkaslrRecordThunkReloc(Ctx &ctx, const ThunkSection &tsec,
 
 namespace {
 static uint8_t abs64RelocKind(uint16_t em) {
-  return (em == EM_X86_64 || em == EM_AARCH64) ? FGK_ABS64 : FGK_NONE;
+  return (em == EM_X86_64 || em == EM_AARCH64 || em == EM_RISCV) ? FGK_ABS64
+                                                                 : FGK_NONE;
 }
 
 static unsigned relocWidth(uint8_t kind) {
@@ -1089,6 +1217,7 @@ static unsigned relocWidth(uint8_t kind) {
   case FGK_AARCH64_ADR_PREL_PG_HI21_NC:
   case FGK_AARCH64_JUMP26:
   case FGK_AARCH64_CALL26:
+  case FGK_RISCV_PCREL_HI20:
     return 4;
   default:
     return 0;
@@ -1103,6 +1232,7 @@ static bool isRelocPcRel(uint8_t kind) {
   case FGK_AARCH64_ADR_PREL_PG_HI21_NC:
   case FGK_AARCH64_JUMP26:
   case FGK_AARCH64_CALL26:
+  case FGK_RISCV_PCREL_HI20:
     return true;
   default:
     return false;
@@ -1186,6 +1316,9 @@ static bool checkPcRelWorstCaseRange(Ctx &ctx, const FgkaslrContext &fgk,
   if (kind == FGK_REL32) {
     minDisp = -(1LL << 31);
     maxDisp = (1LL << 31) - 1;
+  } else if (kind == FGK_RISCV_PCREL_HI20) {
+    minDisp = -(1LL << 31) - 0x800;
+    maxDisp = (1LL << 31) - 0x801;
   } else if (kind == FGK_AARCH64_ADR_PREL_PG_HI21) {
     minDisp = -(1LL << 32) + FGK_GRANULE;
     maxDisp = (1LL << 32) - FGK_GRANULE;
@@ -1298,13 +1431,35 @@ static void renderOutputSectionSlice(Ctx &ctx, OutputSection *osec,
         if (rel.expr == R_NONE || rel.expr == R_RELAX_HINT ||
             rel.offset >= secSize)
           continue;
+        if (ctx.arg.emachine == EM_RISCV && rel.expr == RE_RISCV_ADD) {
+          uint64_t v = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+          if (rel.type == R_RISCV_ADD32 || rel.type == R_RISCV_SET32) {
+            if (rel.offset + 4 <= secSize)
+              write32le(tmp.data() + rel.offset,
+                        read32le(tmp.data() + rel.offset) + uint32_t(v));
+          } else if (rel.type == R_RISCV_SUB32) {
+            if (rel.offset + 4 <= secSize)
+              write32le(tmp.data() + rel.offset,
+                        read32le(tmp.data() + rel.offset) - uint32_t(v));
+          } else if (rel.type == R_RISCV_ADD64) {
+            if (rel.offset + 8 <= secSize)
+              write64le(tmp.data() + rel.offset,
+                        read64le(tmp.data() + rel.offset) + v);
+          } else if (rel.type == R_RISCV_SUB64) {
+            if (rel.offset + 8 <= secSize)
+              write64le(tmp.data() + rel.offset,
+                        read64le(tmp.data() + rel.offset) - v);
+          }
+          continue;
+        }
         uint64_t val = isec->getRelocTargetVA(ctx, rel, isecVA + rel.offset);
         // Table fields are 32-bit or 64-bit data words.
         bool is64Rel =
             (ctx.arg.emachine == EM_X86_64 &&
              (rel.type == R_X86_64_64 || rel.type == R_X86_64_PC64)) ||
             (ctx.arg.emachine == EM_AARCH64 &&
-             (rel.type == R_AARCH64_ABS64 || rel.type == R_AARCH64_PREL64));
+             (rel.type == R_AARCH64_ABS64 || rel.type == R_AARCH64_PREL64)) ||
+            (ctx.arg.emachine == EM_RISCV && rel.type == R_RISCV_64);
         if (is64Rel) {
           if (rel.offset + 8 <= secSize)
             write64le(tmp.data() + rel.offset, val);
@@ -1690,12 +1845,21 @@ static bool collectTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
         (n[1] == 'a' || n[1] == 'd' || n[1] == 't' || n[1] == 'x') &&
         (n.size() == 2 || n[2] == '.'))
       return true;
+    if (ctx.arg.emachine == EM_RISCV &&
+        (n.starts_with("$d") || n.starts_with("$x")))
+      return true;
     return false;
   };
   auto checkSymInterior = [&](const Symbol *sym) {
     auto *ds = dyn_cast_or_null<Defined>(sym);
     if (!ds || !ds->section || !ds->section->isLive() || ds->isSection() ||
         ds->type == STT_FILE || isMappingSym(sym->getName()))
+      return true;
+    // RISC-V assemblers keep local .L temporaries (e.g. LLVM's ".L0 ") that
+    // anchor %pcrel_lo and ADD/SUB symbol differences, such as the place of a
+    // ".long sym - ." table field. They are not referenced by name.
+    if (ctx.arg.emachine == EM_RISCV && ds->isLocal() &&
+        sym->getName().starts_with(".L"))
       return true;
     OutputSection *os = ds->section->getOutputSection();
     if (!os || !(os->flags & SHF_ALLOC))
@@ -1999,6 +2163,111 @@ static bool classifyAllocReloc(Ctx &ctx, const InputSectionBase &sec,
     return true;
   }
 
+  if (em == EM_RISCV) {
+    if (rel.type == R_RISCV_NONE || rel.type == R_RISCV_ALIGN ||
+        rel.type == R_RISCV_RELAX || rel.type == R_RISCV_LO12_I ||
+        rel.type == R_RISCV_LO12_S)
+      return true;
+
+    if (rel.type == R_RISCV_PCREL_LO12_I || rel.type == R_RISCV_PCREL_LO12_S) {
+      if (auto *ds = dyn_cast_or_null<Defined>(rel.sym)) {
+        if (fgkaslrGetSectionChunk(ctx, &sec) !=
+            fgkaslrGetSectionChunk(ctx, ds->section)) {
+          Err(ctx) << sec.getLocation(rel.offset)
+                   << ": -z fgkaslr: RISC-V %pcrel_lo is not in the same chunk "
+                      "as its %pcrel_hi";
+          return false;
+        }
+      }
+      return true;
+    }
+
+    if (rel.expr == R_GOT_PC) {
+      outKind =
+          (rel.type == R_RISCV_GOT32_PCREL) ? FGK_REL32 : FGK_RISCV_PCREL_HI20;
+      outTargetVA = rel.sym->getGotVA(ctx) + rel.addend;
+      outTChunk = FGK_CHUNK_NONE;
+      return true;
+    }
+    if (rel.expr == R_PLT_PC) {
+      if (rel.type == R_RISCV_PLT32)
+        outKind = FGK_REL32;
+      else if (rel.type == R_RISCV_CALL || rel.type == R_RISCV_CALL_PLT)
+        outKind = FGK_RISCV_PCREL_HI20;
+      else {
+        if (fgkaslrGetSectionChunk(ctx, &sec) != FGK_CHUNK_NONE) {
+          Err(ctx) << sec.getLocation(rel.offset)
+                   << ": -z fgkaslr: narrow PC-relative relocation " << rel.type
+                   << " cannot cross chunks";
+          return false;
+        }
+        return true;
+      }
+      outTargetVA = rel.sym->getPltVA(ctx) + rel.addend;
+      outTChunk = FGK_CHUNK_NONE;
+      return true;
+    }
+    if (rel.expr == R_PC && rel.sym && rel.sym->isUndefined())
+      return true;
+
+    switch (rel.type) {
+    case R_RISCV_32:
+      outKind = FGK_ABS32;
+      break;
+    case R_RISCV_64:
+      outKind = FGK_ABS64;
+      break;
+    case R_RISCV_32_PCREL:
+    case R_RISCV_PLT32:
+      outKind = FGK_REL32;
+      break;
+    case R_RISCV_PCREL_HI20:
+    case R_RISCV_CALL:
+    case R_RISCV_CALL_PLT:
+      // Under 4 KiB chunks, the paired JALR / %pcrel_lo low-12 immediate is
+      // invariant; only the 4-byte AUIPC at +0 needs FGK_RISCV_PCREL_HI20.
+      outKind = FGK_RISCV_PCREL_HI20;
+      break;
+    case R_RISCV_HI20: {
+      uint64_t t = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+      if (fgkaslrTargetChunk(ctx, rel.sym, rel.addend, t) != FGK_CHUNK_NONE) {
+        Err(ctx) << sec.getLocation(rel.offset)
+                 << ": -z fgkaslr: R_RISCV_HI20 cannot target randomized .text";
+        return false;
+      }
+      return true;
+    }
+    case R_RISCV_JAL:
+    case R_RISCV_BRANCH:
+    case R_RISCV_RVC_JUMP:
+    case R_RISCV_RVC_BRANCH: {
+      uint64_t t = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+      uint32_t tc = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, t);
+      uint32_t pc = fgkaslrGetSectionChunk(ctx, &sec);
+      if (pc != tc) {
+        Err(ctx) << sec.getLocation(rel.offset)
+                 << ": -z fgkaslr: narrow PC-relative relocation " << rel.type
+                 << " cannot cross chunks";
+        return false;
+      }
+      return true;
+    }
+    default:
+      return true;
+    }
+
+    outTargetVA = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+    outTChunk = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, outTargetVA);
+    if (outKind == FGK_ABS32 && outTChunk != FGK_CHUNK_NONE &&
+        outTargetVA > 0xffffffffull) {
+      Err(ctx) << sec.getLocation(rel.offset)
+               << ": -z fgkaslr: 32-bit absolute relocation target 0x"
+               << utohexstr(outTargetVA) << " exceeds 32-bit unsigned range";
+      return false;
+    }
+    return true;
+  }
+
   return true;
 }
 
@@ -2021,11 +2290,13 @@ static bool winHits(uint64_t lo, uint64_t wlen, uint64_t a, uint64_t alen) {
 static bool packNeedsTargets(const FgkaslrContext &fgk, uint8_t kind,
                              uint32_t tchunk, uint64_t target,
                              uint64_t placeVA) {
-  (void)placeVA;
   uint64_t lo = target, wlen = 1;
   if (kind == FGK_AARCH64_ADR_PREL_PG_HI21 ||
       kind == FGK_AARCH64_ADR_PREL_PG_HI21_NC) {
     lo = target & ~0xfffull;
+    wlen = 0x1000;
+  } else if (kind == FGK_RISCV_PCREL_HI20) {
+    lo = ((target - placeVA + 0x800) & ~0xfffull) + placeVA - 0x800;
     wlen = 0x1000;
   }
 
@@ -2193,6 +2464,54 @@ static void scanNonAllocSectionRelocs(Ctx &ctx, InputSection &sec,
         continue;
     }
 
+    // RISC-V paired ADD/SET + SUB relocations in non-alloc sections (e.g.
+    // DWARF): intra-chunk pairs cancel; cross-chunk differences are rejected.
+    if (em == EM_RISCV &&
+        (type == R_RISCV_ADD8 || type == R_RISCV_SUB8 ||
+         type == R_RISCV_ADD16 || type == R_RISCV_SUB16 ||
+         type == R_RISCV_ADD32 || type == R_RISCV_SUB32 ||
+         type == R_RISCV_ADD64 || type == R_RISCV_SUB64 ||
+         type == R_RISCV_SET6 || type == R_RISCV_SUB6 || type == R_RISCV_SET8 ||
+         type == R_RISCV_SET16 || type == R_RISCV_SET32 ||
+         type == R_RISCV_SET_ULEB128 || type == R_RISCV_SUB_ULEB128)) {
+      if (type == R_RISCV_ADD8 || type == R_RISCV_ADD16 ||
+          type == R_RISCV_ADD32 || type == R_RISCV_ADD64 ||
+          type == R_RISCV_SET6 || type == R_RISCV_SET8 ||
+          type == R_RISCV_SET16 || type == R_RISCV_SET32 ||
+          type == R_RISCV_SET_ULEB128) {
+        RelType expectedSub =
+            (type == R_RISCV_SET_ULEB128) ? R_RISCV_SUB_ULEB128
+            : (type == R_RISCV_ADD64)     ? R_RISCV_SUB64
+            : (type == R_RISCV_ADD32 || type == R_RISCV_SET32) ? R_RISCV_SUB32
+            : (type == R_RISCV_ADD16 || type == R_RISCV_SET16) ? R_RISCV_SUB16
+            : (type == R_RISCV_ADD8 || type == R_RISCV_SET8)   ? R_RISCV_SUB8
+                                                               : R_RISCV_SUB6;
+        auto nextIt = std::next(it);
+        if (nextIt != end && nextIt->r_offset == offset &&
+            nextIt->getType(false) == expectedSub) {
+          Symbol &subSym = file->getRelocTargetSym(*nextIt);
+          int64_t subAddend = getAddend<ELFT>(*nextIt);
+          auto *dsAdd = dyn_cast<Defined>(&sym);
+          auto *dsSub = dyn_cast<Defined>(&subSym);
+          if (!checkTombstone ||
+              (dsSub && dsSub->section && dsSub->section->isLive() &&
+               (!dsAdd || !dsAdd->folded || isDebugLine) &&
+               (!dsSub->folded || isDebugLine))) {
+            uint32_t tc =
+                fgkaslrTargetChunk(ctx, &sym, addend, sym.getVA(ctx, addend));
+            uint32_t bc = fgkaslrTargetChunk(ctx, &subSym, subAddend,
+                                             subSym.getVA(ctx, subAddend));
+            if (tc != bc)
+              Err(ctx) << sec.getLocation(offset)
+                       << ": -z fgkaslr: difference relocation in " << sec.name
+                       << " crosses chunks";
+          }
+          ++it;
+        }
+      }
+      continue;
+    }
+
     uint8_t kind = FGK_NONE;
     if (em == EM_X86_64) {
       if (type == R_X86_64_64)
@@ -2205,6 +2524,11 @@ static void scanNonAllocSectionRelocs(Ctx &ctx, InputSection &sec,
       if (type == R_AARCH64_ABS64)
         kind = FGK_ABS64;
       else if (type == R_AARCH64_ABS32)
+        kind = FGK_ABS32;
+    } else if (em == EM_RISCV) {
+      if (type == R_RISCV_64)
+        kind = FGK_ABS64;
+      else if (type == R_RISCV_32)
         kind = FGK_ABS32;
     }
     if (!kind)
@@ -2421,6 +2745,122 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
             uint64_t origPlaceOff = isec->outSecOff + rel.offset;
             uint64_t origPlaceVA = osec->addr + origPlaceOff;
 
+            // RISC-V paired ADD/SUB in SHF_ALLOC sections (e.g. jump tables
+            // and `.long target - .` kernel tables).
+            if (em == EM_RISCV && rel.expr == RE_RISCV_ADD) {
+              if (rel.type == R_RISCV_ADD32 || rel.type == R_RISCV_SET32 ||
+                  rel.type == R_RISCV_ADD64) {
+                bool is64 = (rel.type == R_RISCV_ADD64);
+                RelType subType = is64 ? R_RISCV_SUB64 : R_RISCV_SUB32;
+                if (ri + 1 < rels.size() && rels[ri + 1].offset == rel.offset &&
+                    rels[ri + 1].type == subType) {
+                  const Relocation &sub = rels[ri + 1];
+                  uint64_t T =
+                      rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+                  uint64_t B =
+                      sub.sym ? sub.sym->getVA(ctx, sub.addend) : sub.addend;
+                  uint32_t tc = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, T);
+                  uint32_t bc = fgkaslrTargetChunk(ctx, sub.sym, sub.addend, B);
+                  ++ri;
+                  if (is64) {
+                    if (tc == bc)
+                      continue;
+                    if (bc != FGK_CHUNK_NONE) {
+                      Err(ctx) << isec->getLocation(rel.offset)
+                               << ": -z fgkaslr: difference relocation in "
+                               << isec->name << " crosses chunks";
+                      return;
+                    }
+                    RawFgEntry ent{osec, origPlaceOff, FGK_ABS64,
+                                   tc,   T - B,        origPlaceVA};
+                    if (!addRuntimeCandidate(isec, rel.offset, ent, false))
+                      return;
+                    continue;
+                  }
+                  if (tc == bc &&
+                      (pc != FGK_CHUNK_NONE || bc != FGK_CHUNK_NONE))
+                    continue;
+                  if (bc != pc) {
+                    Err(ctx) << isec->getLocation(rel.offset)
+                             << ": -z fgkaslr: difference relocation in "
+                             << isec->name << " crosses chunks";
+                    return;
+                  }
+                  // B moves with P (dB == dP, including both pinned). If this
+                  // hits a SOFF32/UOFF32 BYADDR field relative to td.base == B,
+                  // record tc for BYADDR verification and omit the per-entry FG
+                  // relocation; otherwise fold `(T + dT) - (B + dP)` into
+                  // FGK_REL32 with effective target `T + (P - B)`.
+                  if (pc == FGK_CHUNK_NONE) {
+                    if (const TableRange *tr =
+                            findTableRange(osec, origPlaceOff, 4)) {
+                      const FgkTableDesc &td = tables[tr->tableIdx];
+                      if (tr->compIdx < 0 && origPlaceOff >= tr->lo &&
+                          (origPlaceOff - tr->lo) % td.entsize + 4 <=
+                              td.entsize) {
+                        uint64_t ei = (origPlaceOff - tr->lo) / td.entsize;
+                        uint64_t fo = (origPlaceOff - tr->lo) % td.entsize;
+                        bool handledSoff = false;
+                        for (uint32_t fi = 0; fi < td.fields.size(); ++fi) {
+                          const FgkFieldDesc &fd = td.fields[fi];
+                          if (fd.offset == fo &&
+                              (fd.kind == FGK_FK_SOFF32 ||
+                               fd.kind == FGK_FK_UOFF32) &&
+                              (fd.flags & FGK_FF_BYADDR) && B == td.base) {
+                            byAddrRelocChunks[makeByAddrKey(tr->tableIdx, ei,
+                                                            fi)] = tc;
+                            handledSoff = true;
+                            break;
+                          }
+                        }
+                        if (handledSoff)
+                          continue;
+                      }
+                    }
+                  }
+                  uint64_t effTarget = T + (origPlaceVA - B);
+                  if (!checkPcRelWorstCaseRange(ctx, fgk, isec, rel.offset,
+                                                origPlaceVA, pc, effTarget, tc,
+                                                FGK_REL32))
+                    return;
+                  RawFgEntry ent{osec, origPlaceOff, FGK_REL32,
+                                 tc,   effTarget,    origPlaceVA};
+                  if (!addRuntimeCandidate(isec, rel.offset, ent,
+                                           origPlaceVA == B))
+                    return;
+                  continue;
+                }
+              }
+              if (rel.type == R_RISCV_ADD8 || rel.type == R_RISCV_ADD16 ||
+                  rel.type == R_RISCV_SET6 || rel.type == R_RISCV_SET8 ||
+                  rel.type == R_RISCV_SET16) {
+                RelType subType =
+                    (rel.type == R_RISCV_ADD8 || rel.type == R_RISCV_SET8)
+                        ? R_RISCV_SUB8
+                    : (rel.type == R_RISCV_ADD16 || rel.type == R_RISCV_SET16)
+                        ? R_RISCV_SUB16
+                        : R_RISCV_SUB6;
+                if (ri + 1 < rels.size() && rels[ri + 1].offset == rel.offset &&
+                    rels[ri + 1].type == subType) {
+                  const Relocation &sub = rels[ri + 1];
+                  uint32_t tc = fgkaslrTargetChunk(
+                      ctx, rel.sym, rel.addend,
+                      rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend);
+                  uint32_t bc = fgkaslrTargetChunk(
+                      ctx, sub.sym, sub.addend,
+                      sub.sym ? sub.sym->getVA(ctx, sub.addend) : sub.addend);
+                  if (tc != bc) {
+                    Err(ctx) << isec->getLocation(rel.offset)
+                             << ": -z fgkaslr: difference relocation in "
+                             << isec->name << " crosses chunks";
+                    return;
+                  }
+                  ++ri;
+                }
+              }
+              continue;
+            }
+
             // GOTOFF64 (sym + a - gotVA): .got never moves, so fold to
             // FGK_ABS64 with effective canonical target T - gotVA.
             if (rel.expr == R_GOTREL && em == EM_X86_64 &&
@@ -2498,6 +2938,23 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
         const Relocation &rel = rels[ri];
         if (rel.expr == R_NONE)
           continue;
+        if (em == EM_RISCV && rel.expr == RE_RISCV_ADD) {
+          if (ri + 1 < rels.size() && rels[ri + 1].offset == rel.offset) {
+            const Relocation &sub = rels[ri + 1];
+            uint64_t T = rel.sym ? rel.sym->getVA(ctx, rel.addend) : rel.addend;
+            uint64_t B = sub.sym ? sub.sym->getVA(ctx, sub.addend) : sub.addend;
+            uint32_t tc = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, T);
+            uint32_t bc = fgkaslrTargetChunk(ctx, sub.sym, sub.addend, B);
+            if (tc != bc) {
+              Err(ctx) << ehSec->getLocation(rel.offset)
+                       << ": -z fgkaslr: difference relocation in .eh_frame "
+                          "crosses chunks";
+              return;
+            }
+            ++ri;
+          }
+          continue;
+        }
         uint64_t placeOff = ehBaseOff + rel.offset;
         uint64_t placeVA = ehOutSec->addr + placeOff;
         uint8_t kind = FGK_NONE;

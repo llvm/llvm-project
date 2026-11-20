@@ -6,6 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "Config.h"
+#include "FGKaslr.h"
 #include "InputFiles.h"
 #include "OutputSections.h"
 #include "RelocScan.h"
@@ -934,6 +936,17 @@ static void relaxCall(Ctx &ctx, const InputSection &sec, size_t i, uint64_t loc,
                       Relocation &r, uint32_t &remove) {
   const bool rvc = getEFlags(ctx, sec.file) & EF_RISCV_RVC;
   const Symbol &sym = *r.sym;
+  if (ctx.arg.zFgkaslr) {
+    uint32_t pc = fgkaslrGetSectionChunk(ctx, &sec);
+    uint32_t tc =
+        r.expr == R_PLT_PC
+            ? FGK_CHUNK_NONE
+            : fgkaslrTargetChunk(ctx, &sym, r.addend, sym.getVA(ctx, r.addend));
+    if (pc != tc) {
+      remove = 0;
+      return;
+    }
+  }
   const uint64_t insnPair = read64le(sec.content().data() + r.offset);
   const uint32_t rd = extractBits(insnPair, 32 + 11, 32 + 7);
   const uint64_t dest =
@@ -991,6 +1004,10 @@ static void relaxTlsLe(Ctx &ctx, const InputSection &sec, size_t i,
 
 static void relaxHi20Lo12(Ctx &ctx, const InputSection &sec, size_t i,
                           uint64_t loc, Relocation &r, uint32_t &remove) {
+  if (ctx.arg.zFgkaslr &&
+      fgkaslrTargetChunk(ctx, r.sym, r.addend, r.sym->getVA(ctx, r.addend)) !=
+          FGK_CHUNK_NONE)
+    return;
 
   // Fold into use of x0+offset
   if (isInt<12>(r.sym->getVA(ctx, r.addend))) {
@@ -1145,6 +1162,16 @@ bool RISCV::relaxOnce(int pass) const {
   if (pass == 0)
     initSymbolAnchors(ctx);
 
+  // With -z fgkaslr, relaxCall and relaxHi20Lo12 only relax references whose
+  // place and target are in the same chunk (or both outside the randomized
+  // region), so randomized sections are relaxed like any other. Once the
+  // initial packing has converged, the region is re-packed using the relaxed
+  // section sizes and relaxation restarts from a fresh pass count, so that
+  // newly co-located calls may still be relaxed.
+  FgkaslrContext *fgk =
+      ctx.fgkaslr && ctx.fgkaslr->active ? ctx.fgkaslr.get() : nullptr;
+  const int relaxPass = fgk ? pass - fgk->relaxPassBase : pass;
+
   SmallVector<InputSection *, 0> storage;
   bool changed = false;
   for (OutputSection *osec : ctx.outputSections) {
@@ -1152,7 +1179,12 @@ bool RISCV::relaxOnce(int pass) const {
       continue;
     for (InputSection *sec : getInputSections(*osec, storage))
       if (sec->relaxAux)
-        changed |= relax(ctx, pass, *sec);
+        changed |= relax(ctx, relaxPass, *sec);
+  }
+  if (!changed && fgk && fgk->repackPending) {
+    fgkaslrRepackChunks(ctx);
+    fgk->relaxPassBase = pass + 1;
+    return true;
   }
   return changed;
 }

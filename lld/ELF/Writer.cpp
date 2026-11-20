@@ -1534,6 +1534,9 @@ template <class ELFT> void Writer<ELFT>::finalizeAddressDependentContent() {
                        : ctx.target->relaxOnce(pass);
     bool spilled = ctx.script->spillSections();
     changed |= spilled;
+    // FG-KASLR may have re-packed the randomized chunks (RISC-V relaxation).
+    bool reordered = spilled || (ctx.fgkaslr &&
+                                 std::exchange(ctx.fgkaslr->reordered, false));
     ++pass;
 
     // With Thunk Size much smaller than branch range we expect to
@@ -1620,8 +1623,8 @@ template <class ELFT> void Writer<ELFT>::finalizeAddressDependentContent() {
                    << " does not converge";
         break;
       }
-    } else if (spilled) {
-      // Spilling can change relative section order.
+    } else if (reordered) {
+      // Spilling or chunk re-packing can change relative section order.
       finalizeOrderDependentContent();
     }
     // Break to avoid duplicate diagnostics from the loop.
