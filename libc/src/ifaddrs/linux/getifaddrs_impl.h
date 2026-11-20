@@ -16,12 +16,16 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/net_if_macros.h"
+#include "hdr/netinet_in_macros.h"
 #include "hdr/offsetof_macros.h"
 #include "hdr/stdint_proxy.h"
 #include "hdr/sys_socket_macros.h"
 #include "hdr/types/sa_family_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/struct_ifaddrs.h"
 #include "hdr/types/struct_sockaddr.h"
+#include "hdr/types/struct_sockaddr_in.h"
+#include "hdr/types/struct_sockaddr_in6.h"
 #include "src/__support/CPP/scope.h"
 #include "src/__support/CPP/span.h"
 #include "src/__support/CPP/string_view.h"
@@ -29,10 +33,12 @@
 #include "src/__support/checked_ptr.h"
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
+#include "src/__support/libc_assert.h"
 #include "src/__support/math_extras.h"
 #include "src/__support/net/linux/netlink.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 
+#include <linux/if_addr.h>
 #include <linux/if_link.h>
 #include <linux/if_packet.h>
 #include <linux/netdevice.h>
@@ -71,6 +77,8 @@ static_assert(offsetof(SockAddrLL, sll_addr) ==
 union SockAddrStorage {
   struct sockaddr sa;
   SockAddrLL ll;
+  struct sockaddr_in in;
+  struct sockaddr_in6 in6;
 };
 
 /// The data of a single element of the list. Addresses with sa_family ==
@@ -151,6 +159,146 @@ LIBC_INLINE ErrorOr<void> add_link(struct nlmsghdr &nh, IfAddrsStore &store) {
   return {};
 }
 
+/// Stores an IPv4 or IPv6 address from an IFA_* attribute in `dst`, unless
+/// its size doesn't match the address family.
+LIBC_INLINE void set_inet_address(SockAddrStorage &dst,
+                                  const struct ifaddrmsg &ifam,
+                                  cpp::span<const uint8_t> addr) {
+  if (ifam.ifa_family == AF_INET) {
+    if (addr.size() != sizeof(dst.in.sin_addr))
+      return;
+    dst.in = {};
+    dst.in.sin_family = AF_INET;
+    inline_memcpy(&dst.in.sin_addr, addr.data(), addr.size());
+    return;
+  }
+
+  LIBC_ASSERT(ifam.ifa_family == AF_INET6);
+  if (addr.size() != sizeof(dst.in6.sin6_addr))
+    return;
+  dst.in6 = {};
+  dst.in6.sin6_family = AF_INET6;
+  inline_memcpy(&dst.in6.sin6_addr, addr.data(), addr.size());
+  // Link-local addresses are only unique within a link, so they're only
+  // usable together with the interface index.
+  if (IN6_IS_ADDR_LINKLOCAL(&dst.in6.sin6_addr) ||
+      IN6_IS_ADDR_MC_LINKLOCAL(&dst.in6.sin6_addr))
+    dst.in6.sin6_scope_id = ifam.ifa_index;
+}
+
+/// Stores the netmask corresponding to the prefix length of the address in
+/// `dst`.
+LIBC_INLINE void set_netmask(SockAddrStorage &dst,
+                             const struct ifaddrmsg &ifam) {
+  LIBC_ASSERT(ifam.ifa_family == AF_INET || ifam.ifa_family == AF_INET6);
+  uint8_t mask[16] = {};
+  size_t size = ifam.ifa_family == AF_INET ? 4 : 16;
+  size_t prefixlen = ifam.ifa_prefixlen;
+  if (prefixlen > size * 8)
+    prefixlen = size * 8;
+  for (size_t i = 0; i < prefixlen / 8; ++i)
+    mask[i] = 0xff;
+  if (prefixlen % 8 != 0)
+    mask[prefixlen / 8] = static_cast<uint8_t>(0xff << (8 - prefixlen % 8));
+  set_inet_address(dst, ifam, {mask, size});
+}
+
+/// Returns the entry of the interface with the given index, or nullptr if
+/// there isn't one. The interface entries come first in the store, so we only
+/// need to look at the first `num_links` entries.
+LIBC_INLINE const IfAddrsEntry *find_link(IfAddrsStore &store, size_t num_links,
+                                          unsigned int index) {
+  size_t i = 0;
+  for (const IfAddrsEntry &entry : store) {
+    if (i++ == num_links)
+      break;
+    if (entry.index == index)
+      return &entry;
+  }
+  return nullptr;
+}
+
+/// Adds an (AF_INET or AF_INET6) entry for the address described by an
+/// RTM_NEWADDR message. The entry gets its name and flags from the interface it
+/// belongs to. If we don't know about the interface, we set `consistent` to
+/// false.
+LIBC_INLINE ErrorOr<void> add_address(struct nlmsghdr &nh, IfAddrsStore &store,
+                                      size_t num_links, bool &consistent) {
+  // We'll discard this dump and retry, but dump() must still drain to
+  // NLMSG_DONE.
+  if (!consistent)
+    return {};
+
+  auto *ifam = get_nlmsg_header<struct ifaddrmsg>(nh);
+  if (!ifam || (ifam->ifa_family != AF_INET && ifam->ifa_family != AF_INET6))
+    return {};
+
+  const IfAddrsEntry *link = find_link(store, num_links, ifam->ifa_index);
+  if (!link) {
+    // The interface must have appeared after we got the list of interfaces.
+    consistent = false;
+    return {};
+  }
+
+  IfAddrsEntry entry = {};
+  entry.index = ifam->ifa_index;
+  entry.flags = link->flags;
+  inline_memcpy(entry.name, link->name, sizeof(entry.name));
+
+  SockAddrStorage address = {};
+  for_each_rtattr(IFA_RTA(ifam), IFA_PAYLOAD(&nh),
+                  [&](unsigned short type, cpp::span<const uint8_t> payload) {
+                    switch (type) {
+                    case IFA_ADDRESS:
+                      set_inet_address(address, *ifam, payload);
+                      break;
+                    case IFA_LOCAL:
+                      set_inet_address(entry.addr, *ifam, payload);
+                      break;
+                    case IFA_BROADCAST:
+                      set_inet_address(entry.ifu, *ifam, payload);
+                      break;
+                    case IFA_LABEL: {
+                      // An IPv4 address can have a label (e.g. "eth0:1"), which
+                      // we use instead of the interface name.
+                      cpp::string_view label = parse_ifname(payload);
+                      inline_memcpy(entry.name, label.data(), label.size());
+                      entry.name[label.size()] = '\0';
+                      break;
+                    }
+                    }
+                  });
+
+  // For peer/point-to-point addresses, IFA_LOCAL is the local address and
+  // IFA_ADDRESS is the address of the other end. Otherwise, IFA_LOCAL is either
+  // missing or the same as IFA_ADDRESS. Like other implementations, we leave
+  // ifa_flags unchanged and populate ifa_ifu purely from the attributes
+  // (without checking IFF_BROADCAST or IFF_POINTOPOINT): IFA_BROADCAST wins if
+  // present, otherwise IFA_ADDRESS is reported whenever IFA_LOCAL is also
+  // present. In particular, an IFF_BROADCAST interface without IFA_BROADCAST
+  // gets its own address (or peer) in ifa_ifu, and an IFF_POINTOPOINT interface
+  // with IFA_BROADCAST gets the broadcast address rather than the peer.
+  if (entry.addr.sa.sa_family == AF_UNSPEC) {
+    if (address.sa.sa_family == AF_UNSPEC)
+      return {};
+    entry.addr = address;
+  } else if (entry.ifu.sa.sa_family == AF_UNSPEC) {
+    entry.ifu = address;
+  }
+  set_netmask(entry.netmask, *ifam);
+
+  if (!store.push_back(entry))
+    return Error(ENOMEM);
+  return {};
+}
+
+LIBC_INLINE size_t count_entries(IfAddrsStore &store) {
+  size_t count = 0;
+  for ([[maybe_unused]] const IfAddrsEntry &entry : store)
+    ++count;
+  return count;
+}
+
 LIBC_INLINE struct sockaddr *get_sockaddr(SockAddrStorage &addr) {
   return addr.sa.sa_family == AF_UNSPEC ? nullptr : &addr.sa;
 }
@@ -158,9 +306,7 @@ LIBC_INLINE struct sockaddr *get_sockaddr(SockAddrStorage &addr) {
 /// Copies the entries into a single allocation, which freeifaddrs can free
 /// with a single delete[].
 LIBC_INLINE ErrorOr<struct ifaddrs *> build_ifaddrs_list(IfAddrsStore &store) {
-  size_t count = 0;
-  for ([[maybe_unused]] const IfAddrsEntry &entry : store)
-    ++count;
+  size_t count = count_entries(store);
   if (count == 0)
     return nullptr;
 
@@ -217,6 +363,17 @@ template <typename Policy> LIBC_INLINE ErrorOr<struct ifaddrs *> getifaddrs() {
     if (!res.has_value())
       return Error(res.error());
     if (*res == DumpResult::Interrupted)
+      continue;
+
+    size_t num_links = detail::count_entries(store);
+    bool consistent = true;
+    res = sock.dump(
+        RTM_GETADDR, ifaddrmsg{}, RTM_NEWADDR, [&](struct nlmsghdr &nh) {
+          return detail::add_address(nh, store, num_links, consistent);
+        });
+    if (!res.has_value())
+      return Error(res.error());
+    if (*res == DumpResult::Interrupted || !consistent)
       continue;
 
     if (ErrorOr<void> close_res = sock.close(); !close_res.has_value())

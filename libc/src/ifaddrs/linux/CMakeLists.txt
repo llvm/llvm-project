@@ -5,12 +5,16 @@ add_header_library(
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.net_if_macros
+    libc.hdr.netinet_in_macros
     libc.hdr.offsetof_macros
     libc.hdr.stdint_proxy
     libc.hdr.sys_socket_macros
     libc.hdr.types.sa_family_t
+    libc.hdr.types.size_t
     libc.hdr.types.struct_ifaddrs
     libc.hdr.types.struct_sockaddr
+    libc.hdr.types.struct_sockaddr_in
+    libc.hdr.types.struct_sockaddr_in6
     libc.include.sys_socket
     libc.src.__support.CPP.scope
     libc.src.__support.CPP.span
@@ -19,6 +23,7 @@ add_header_library(
     libc.src.__support.checked_ptr
     libc.src.__support.common
     libc.src.__support.error_or
+    libc.src.__support.libc_assert
     libc.src.__support.math_extras
     libc.src.__support.net.linux.netlink
     libc.src.string.memory_utils.inline_memcpy
