@@ -828,12 +828,44 @@ __tid = 8
 # endif
 	.text
 	PROC __kmp_invoke_microtask
+# if KMP_OS_DARWIN || (defined(__thumb__) && !KMP_OS_WINDOWS)
+# define KMP_ARM_FP_R7 1
+# define FP r7
+#else
+# define KMP_ARM_FP_R7 0
+# define FP r11
+#endif
+	// In both cases the saved FP is 8*4 bytes above sp
+# define FPOFF 8*4
 # if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
 	.fnstart
+#  if KMP_ARM_FP_R7
+	.save	{r4-r7,lr}
+	.save	{r8-r11}
+#  else
 	.save	{r4-r11,lr}
+#  endif
 	.pad	#4
 # endif
 
+# if KMP_ARM_FP_R7
+	// Push r7 next to lr so that r7 points to a frame record (the saved
+	// r7 followed by lr). Pushing one extra register (r3) to keep the
+	// stack aligned for when we call pkfn below
+	push	{r4-r7,lr}
+	KMP_CFI_DEF_OFFSET 5*4
+	KMP_CFI_OFFSET lr, -4
+	KMP_CFI_OFFSET r7, -8
+	KMP_CFI_OFFSET r6, -12
+	KMP_CFI_OFFSET r5, -16
+	KMP_CFI_OFFSET r4, -20
+	push	{r3,r8-r11}
+	KMP_CFI_DEF_OFFSET 10*4
+	KMP_CFI_OFFSET r11, -24
+	KMP_CFI_OFFSET r10, -28
+	KMP_CFI_OFFSET r9, -32
+	KMP_CFI_OFFSET r8, -36
+# else
 	// Pushing one extra register (r3) to keep the stack aligned
 	// for when we call pkfn below
 	push	{r3-r11,lr}
@@ -847,19 +879,13 @@ __tid = 8
 	KMP_CFI_OFFSET r6, -28
 	KMP_CFI_OFFSET r5, -32
 	KMP_CFI_OFFSET r4, -36
+# endif
 	// Load p_argv and &exit_frame
 	ldr	r4, [sp, #10*4]
 # if OMPT_SUPPORT
 	ldr	r5, [sp, #11*4]
 # endif
 
-# if KMP_OS_DARWIN || (defined(__thumb__) && !KMP_OS_WINDOWS)
-# define FP r7
-# define FPOFF 4*4
-#else
-# define FP r11
-# define FPOFF 8*4
-#endif
 # if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
 	.setfp	FP, sp, #FPOFF
 # endif
@@ -927,7 +953,18 @@ KMP_LABEL(kmp_1):
 	mov	r1, #0
 	str	r1, [r10]
 # endif
+# if KMP_ARM_FP_R7
+	pop	{r3,r8-r11}
+	KMP_CFI_DEF_OFFSET 5*4
+	KMP_CFI_RESTORE r8
+	KMP_CFI_RESTORE r9
+	KMP_CFI_RESTORE r10
+	KMP_CFI_RESTORE r11
+	pop	{r4-r7,pc}
+# else
 	pop	{r3-r11,pc}
+# endif
+# undef KMP_ARM_FP_R7
 # if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
 	.fnend
 # endif
