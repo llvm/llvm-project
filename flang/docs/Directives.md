@@ -110,7 +110,9 @@ contains
   of the named variables; `!dir$ attributes align : n :: name-list` is an
   accepted alternative spelling for compatibility with other compilers. `n`
   must be a power of two no greater than 2**28. The directive appears in the
-  specification part of the scoping unit that declares the variables and
+  specification part of the scoping unit that declares the variables, before
+  or after their declarations; it does not declare a name, and a name that
+  the specification part does not declare is an error. It
   applies to local variables (including automatic arrays and `SAVE`d
   variables) and to module variables; the alignment of a module variable is
   recorded in the module file. The effective alignment is never lower than the
@@ -127,12 +129,13 @@ contains
   argument) is not aligned either. On targets where an aligned heap allocation
   lowers to an ordinary `malloc` (Windows, GPU device code), a stand-in copy
   that is allocated on the heap only gets the allocator's alignment.
-  Not supported yet: `ALLOCATABLE` and `POINTER` variables, components of a
-  derived type (the directive is accepted among the components, after the
-  declaration of the one it names), `BIND(C)` and CUDA Fortran variables (an
-  error is reported); a directive on
+  Not supported yet: `ALLOCATABLE` and `POINTER` variables and components
+  (the directive is ignored with a warning), other components of a derived
+  type, `BIND(C)` and CUDA Fortran variables (an error is reported). Among
+  the components of a derived type the directive names a component that is
+  already declared. A directive on
   a variable in `COMMON` or `EQUIVALENCE` storage is ignored with a warning,
-  and one on a dummy argument or function result is an error. The private
+  and one on a dummy argument, function result or coarray is an error. The private
   copies made for OpenMP data-sharing clauses, OpenACC `private` and
   `firstprivate` clauses and `DO CONCURRENT` locality specifiers do not honor
   the directive yet; lowering emits a warning for them. A COFF object file
