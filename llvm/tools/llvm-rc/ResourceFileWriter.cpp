@@ -109,6 +109,35 @@ static bool stripQuotes(StringRef &Str, bool &IsLongString) {
   return true;
 }
 
+// Strips outer quotes and unescapes RC filename tokens. Path separator
+// normalization is deferred to loadFile().
+static std::string extractFilename(StringRef FilenameToken) {
+  bool IsLongString;
+  if (!stripQuotes(FilenameToken, IsLongString))
+    return std::string(FilenameToken);
+
+  // RC filename strings are not full C string literals: single backslashes
+  // followed by letters (e.g., "\n" or "\v" in "theme\vista\icon.ico") must
+  // remain literal path characters, while doubled backslashes ("\\") and
+  // RC-escaped quotes ("""") collapse to a single character.
+  constexpr StringLiteral EscapedBackslash("\\\\");
+  constexpr StringLiteral EscapedQuote("\"\"");
+
+  std::string Filename;
+  Filename.reserve(FilenameToken.size());
+  while (!FilenameToken.empty()) {
+    if (FilenameToken.consume_front(EscapedBackslash)) {
+      Filename.push_back('\\');
+    } else if (FilenameToken.consume_front(EscapedQuote)) {
+      Filename.push_back('"');
+    } else {
+      Filename.push_back(FilenameToken.front());
+      FilenameToken = FilenameToken.drop_front();
+    }
+  }
+  return Filename;
+}
+
 static UTF16 cp1252ToUnicode(unsigned char C) {
   static const UTF16 Map80[] = {
       0x20ac, 0x0081, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021,
@@ -400,10 +429,7 @@ void ResourceFileWriter::writeRCInt(RCInt Value) {
 }
 
 Error ResourceFileWriter::appendFile(StringRef Filename) {
-  bool IsLong;
-  stripQuotes(Filename, IsLong);
-
-  auto File = loadFile(Filename);
+  auto File = loadFile(extractFilename(Filename));
   if (!File)
     return File.takeError();
 
@@ -710,11 +736,7 @@ Error ResourceFileWriter::writeAcceleratorsBody(const RCResource *Base) {
 // --- BitmapResource helpers. --- //
 
 Error ResourceFileWriter::writeBitmapBody(const RCResource *Base) {
-  StringRef Filename = cast<BitmapResource>(Base)->BitmapLoc;
-  bool IsLong;
-  stripQuotes(Filename, IsLong);
-
-  auto File = loadFile(Filename);
+  auto File = loadFile(extractFilename(cast<BitmapResource>(Base)->BitmapLoc));
   if (!File)
     return File.takeError();
 
@@ -889,9 +911,7 @@ Error ResourceFileWriter::visitIconOrCursorResource(const RCResource *Base) {
     Type = IconCursorGroupType::Cursor;
   }
 
-  bool IsLong;
-  stripQuotes(FileStr, IsLong);
-  auto File = loadFile(FileStr);
+  auto File = loadFile(extractFilename(FileStr));
 
   if (!File)
     return File.takeError();
@@ -1562,59 +1582,75 @@ Error ResourceFileWriter::writeVersionInfoBody(const RCResource *Base) {
 
 Expected<std::unique_ptr<MemoryBuffer>>
 ResourceFileWriter::loadFile(StringRef File) const {
-  SmallString<128> Path;
-  SmallString<128> Cwd;
+  auto FindFile = [&](StringRef Candidate) -> std::optional<std::string> {
+    SmallString<128> Path;
+    SmallString<128> Cwd;
 
-  auto Open = [&](StringRef Resolved) {
-    auto Buffer = MemoryBuffer::getFile(Resolved, /*IsText=*/false,
-                                        /*RequiresNullTerminator=*/false);
-    if (Buffer && Params.ShowIncludes)
-      errs() << "Note: including file: " << Resolved << "\n";
-    return errorOrToExpected(std::move(Buffer));
+    // 0. The file path is absolute or has a root directory, so we shouldn't
+    // try to append it on top of other base directories. (An absolute path
+    // must have a root directory, but e.g. the path "\dir\file" on windows
+    // isn't considered absolute, but it does have a root directory. As long as
+    // sys::path::append doesn't handle appending an absolute path or a path
+    // starting with a root directory on top of a base, we must handle this
+    // case separately at the top. C++17's path::append handles that case
+    // properly though, so if using that to append paths below, this early
+    // exception case could be removed.)
+    if (sys::path::has_root_directory(Candidate)) {
+      if (sys::fs::exists(Candidate))
+        return std::string(Candidate);
+      return std::nullopt;
+    }
+
+    // 1. The current working directory.
+    sys::fs::current_path(Cwd);
+    Path.assign(Cwd.begin(), Cwd.end());
+    sys::path::append(Path, Candidate);
+    if (sys::fs::exists(Path))
+      return std::string(Path);
+
+    // 2. The directory of the input resource file, if it is different from
+    // the current working directory.
+    StringRef InputFileDir = sys::path::parent_path(Params.InputFilePath);
+    Path.assign(InputFileDir.begin(), InputFileDir.end());
+    sys::path::append(Path, Candidate);
+    if (sys::fs::exists(Path))
+      return std::string(Path);
+
+    // 3. All of the include directories specified on the command line.
+    for (StringRef ForceInclude : Params.Include) {
+      Path.assign(ForceInclude.begin(), ForceInclude.end());
+      sys::path::append(Path, Candidate);
+      if (sys::fs::exists(Path))
+        return std::string(Path);
+    }
+
+    if (!Params.NoInclude) {
+      if (auto Result = llvm::sys::Process::FindInEnvPath("INCLUDE", Candidate))
+        return *Result;
+    }
+
+    return std::nullopt;
   };
 
-  // 0. The file path is absolute or has a root directory, so we shouldn't
-  // try to append it on top of other base directories. (An absolute path
-  // must have a root directory, but e.g. the path "\dir\file" on windows
-  // isn't considered absolute, but it does have a root directory. As long as
-  // sys::path::append doesn't handle appending an absolute path or a path
-  // starting with a root directory on top of a base, we must handle this
-  // case separately at the top. C++17's path::append handles that case
-  // properly though, so if using that to append paths below, this early
-  // exception case could be removed.)
-  if (sys::path::has_root_directory(File))
-    return Open(File);
-
-  // 1. The current working directory.
-  sys::fs::current_path(Cwd);
-  Path.assign(Cwd.begin(), Cwd.end());
-  sys::path::append(Path, File);
-  if (sys::fs::exists(Path))
-    return Open(Path);
-
-  // 2. The directory of the input resource file, if it is different from the
-  // current working directory.
-  StringRef InputFileDir = sys::path::parent_path(Params.InputFilePath);
-  Path.assign(InputFileDir.begin(), InputFileDir.end());
-  sys::path::append(Path, File);
-  if (sys::fs::exists(Path))
-    return Open(Path);
-
-  // 3. All of the include directories specified on the command line.
-  for (StringRef ForceInclude : Params.Include) {
-    Path.assign(ForceInclude.begin(), ForceInclude.end());
-    sys::path::append(Path, File);
-    if (sys::fs::exists(Path))
-      return Open(Path);
+  // Try the verbatim path first so literal '\' filenames on POSIX still work.
+  // If not found on POSIX hosts, fall back to treating '\' as a '/' separator
+  // for cross-compiling Windows resource scripts.
+  std::optional<std::string> Resolved = FindFile(File);
+  if (!Resolved && !sys::path::is_style_windows(sys::path::Style::native) &&
+      File.contains('\\')) {
+    Resolved =
+        FindFile(sys::path::convert_to_slash(File, sys::path::Style::windows));
   }
 
-  if (!Params.NoInclude) {
-    if (auto Result = llvm::sys::Process::FindInEnvPath("INCLUDE", File))
-      return Open(*Result);
-  }
+  if (!Resolved)
+    return make_error<StringError>("error : file not found : " + Twine(File),
+                                   inconvertibleErrorCode());
 
-  return make_error<StringError>("error : file not found : " + Twine(File),
-                                 inconvertibleErrorCode());
+  auto Buffer = MemoryBuffer::getFile(*Resolved, /*IsText=*/false,
+                                      /*RequiresNullTerminator=*/false);
+  if (Buffer && Params.ShowIncludes)
+    errs() << "Note: including file: " << *Resolved << "\n";
+  return errorOrToExpected(std::move(Buffer));
 }
 
 } // namespace rc

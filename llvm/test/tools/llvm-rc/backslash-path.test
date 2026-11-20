@@ -1,0 +1,33 @@
+; Verify Windows backslash path separators (both single '\' and escaped '\\')
+; resolve across BITMAP, ICON, and user/RCDATA resources on all hosts without
+; treating sequences like '\n' or '\v' as C character escapes.
+
+; RUN: rm -rf %t
+; RUN: mkdir -p %t/vista
+; RUN: cp %p/Inputs/icon-png.ico %t/vista/icon-png.ico
+; RUN: cp %p/Inputs/webpage1.html %t/vista/webpage1.html
+
+; RUN: llvm-rc -no-preprocess /showIncludes /FO %t/backslash-path.res \
+; RUN:   /I %p/Inputs /I %t -- %p/Inputs/backslash-path.rc 2> %t/includes.txt
+; RUN: llvm-readobj %t/backslash-path.res | FileCheck %s
+; RUN: FileCheck --check-prefix=INCLUDES --input-file=%t/includes.txt %s
+
+; CHECK: Resource type (int): BITMAP (ID 2)
+; CHECK-NEXT: Resource name (int): 1
+; CHECK: Resource type (int): BITMAP (ID 2)
+; CHECK-NEXT: Resource name (int): 2
+; CHECK: Resource type (int): BITMAP (ID 2)
+; CHECK-NEXT: Resource name (int): 3
+; CHECK: Resource type (int): ICON (ID 3)
+; CHECK: Resource type (int): GROUP_ICON (ID 14)
+; CHECK-NEXT: Resource name (int): 4
+; CHECK: Resource type (int): RCDATA (ID 10)
+; CHECK-NEXT: Resource name (int): 5
+
+; INCLUDES-NOT: //nested_bitmap.bmp
+; INCLUDES-NOT: \\nested_bitmap.bmp
+; INCLUDES: Note: including file: {{.*}}nested{{/|\\}}nested_bitmap.bmp
+; INCLUDES: Note: including file: {{.*}}nested{{/|\\}}nested_bitmap.bmp
+; INCLUDES: Note: including file: {{.*}}nested{{/|\\}}nested_bitmap.bmp
+; INCLUDES: Note: including file: {{.*}}vista{{/|\\}}icon-png.ico
+; INCLUDES: Note: including file: {{.*}}vista{{/|\\}}webpage1.html
