@@ -21,3 +21,9 @@ int test['\{' == 123 ? 1 : -1]; // expected-warning {{non-standard escape}}
 int test['\[' == 91 ? 1 : -1]; // expected-warning {{non-standard escape}}
 int test['\%' == 37 ? 1 : -1]; // expected-warning {{non-standard escape}}
 const char *format = "abc \m def"; // expected-warning{{unknown escape sequence '\m'}}
+#define Y\U00110000Z() "Y\U00110000Z is an identifier" // expected-warning {{ISO C99 requires whitespace after the macro name}} \
+                                                       // expected-note {{previous definition is here}}
+#define Y\U00110001Z() "Y\U00110001Z is an identifier" // expected-warning {{ISO C99 requires whitespace after the macro name}} \
+                                                       // expected-warning {{'Y' macro redefined}}
+Y\U00110000Z() // expected-error {{character <0x110000> not allowed in an identifier}}
+YZ() // expected-error {{expected function body after function declarator}}
