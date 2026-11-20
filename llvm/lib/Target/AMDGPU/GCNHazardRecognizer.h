@@ -16,6 +16,7 @@
 #include "AMDGPUCoExecInfo.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/ScheduleHazardRecognizer.h"
 #include "llvm/CodeGen/TargetSchedule.h"
@@ -61,6 +62,11 @@ private:
   // called.
   MachineInstr *CurrCycleInstr;
   std::list<MachineInstr*> EmittedInstrs;
+
+  // Register units written by TRANS instructions, computed on first use (empty
+  // before), and the duplicates inserted by fixTransResultHazard.
+  BitVector TransResultDefUnits;
+  SmallPtrSet<const MachineInstr *, 16> TransResultDuplicates;
 
   // WMMA co-execution hazards are only resolved by VALU-pipe activity (VALU
   // ops or V_NOPs), never by S_NOPs, so track those instructions separately
@@ -248,6 +254,9 @@ private:
   bool fixSetRegMode(MachineInstr *MI);
   bool fixTDM(MachineInstr *MI);
   bool fixTransF16ToPartialVGPRWriteHazard(MachineInstr *MI);
+  bool fixTransResultHazard(MachineInstr *MI);
+  void padTransResult(MachineInstr *MI, MachineInstr *Producer,
+                      unsigned NumDups, unsigned NumNops);
 
   /// Wait states before \p Consumer may read \p Reg, holding \p Producer's
   /// result, as srcC if \p IsSrcC or as srcA/srcB otherwise.

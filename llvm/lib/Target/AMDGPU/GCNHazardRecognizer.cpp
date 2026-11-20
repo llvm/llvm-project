@@ -866,14 +866,15 @@ void GCNHazardRecognizer::RecedeCycle() {
 
 enum HazardFnResult { HazardFound, HazardExpired, NoHazardFound };
 
-// Search for a hazard in a block and its predecessors.
+// Search for a hazard in a block and its predecessors. Returns the instruction
+// for which \p IsHazard returned HazardFound and the state at it.
 template <typename StateT>
-static bool
-hasHazard(StateT InitialState,
-          function_ref<HazardFnResult(StateT &, const MachineInstr &)> IsHazard,
-          function_ref<void(StateT &, const MachineInstr &)> UpdateState,
-          const MachineBasicBlock *InitialMBB,
-          MachineBasicBlock::const_reverse_instr_iterator InitialI) {
+static std::optional<std::pair<const MachineInstr *, StateT>> findHazard(
+    StateT InitialState,
+    function_ref<HazardFnResult(StateT &, const MachineInstr &)> IsHazard,
+    function_ref<void(StateT &, const MachineInstr &)> UpdateState,
+    const MachineBasicBlock *InitialMBB,
+    MachineBasicBlock::const_reverse_instr_iterator InitialI) {
   struct StateMapKey {
     SmallVectorImpl<StateT> *States;
     size_t Idx;
@@ -914,7 +915,7 @@ hasHazard(StateT InitialState,
 
       auto Result = IsHazard(State, *I);
       if (Result == HazardFound)
-        return true;
+        return std::pair(&*I, State);
       if (Result == HazardExpired) {
         Expired = true;
         break;
@@ -948,7 +949,18 @@ hasHazard(StateT InitialState,
     I = MBB->instr_rbegin();
   }
 
-  return false;
+  return std::nullopt;
+}
+
+template <typename StateT>
+static bool
+hasHazard(StateT InitialState,
+          function_ref<HazardFnResult(StateT &, const MachineInstr &)> IsHazard,
+          function_ref<void(StateT &, const MachineInstr &)> UpdateState,
+          const MachineBasicBlock *InitialMBB,
+          MachineBasicBlock::const_reverse_instr_iterator InitialI) {
+  return findHazard(InitialState, IsHazard, UpdateState, InitialMBB, InitialI)
+      .has_value();
 }
 
 // Number of trailing terminators of \p Pred not executed on the edge to \p MBB:
@@ -1976,6 +1988,8 @@ void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
     fixTDM(MI);
   if (ST.hasTransF16ToPartialVGPRWriteHazard())
     fixTransF16ToPartialVGPRWriteHazard(MI);
+  if (ST.hasTransResultHazard())
+    fixTransResultHazard(MI);
 }
 
 static bool isVCmpXWritesExec(const SIInstrInfo &TII, const SIRegisterInfo &TRI,
@@ -4672,4 +4686,306 @@ bool GCNHazardRecognizer::fixTransF16ToPartialVGPRWriteHazard(
       .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
 
   return true;
+}
+
+// trans-result-hazard: a VALU instruction reading the result of a TRANS
+// instruction can get the old value of the register. After a TRANS producer,
+// 3 TRANS and then 5 VALU instructions, or a va_vdst(0) wait, must come before
+// any instruction that reads its result:
+//
+//   v_exp_f32 v27, v103   ; producer
+//   <3 TRANS>
+//   <5 VALU>
+//   v_mov_b32 v92, v27    ; consumer
+//
+// An instruction that only writes the result is treated as a consumer too, as
+// a precaution.
+//
+// The hazard does not expire with distance, so the search from a consumer only
+// stops at enough padding, at a va_vdst(0) wait, or where the consumer's
+// registers are fully redefined. Existing instructions count.
+// Missing TRANS are added as duplicates of the producer right after it: a
+// duplicate writes the same value to the same register, so it needs no free
+// register, and it is not a producer for this hazard. Missing VALU are added as
+// V_NOPs, right after the duplicates if all needed TRANS are duplicates, else
+// before the consumer. A producer that cannot be duplicated gets
+// s_wait_alu depctr_va_vdst(0) instead.
+static constexpr unsigned TransResultNumTrans = 3;
+static constexpr unsigned TransResultNumVALU = 5;
+
+// Inserts NumDups duplicates right after Producer and NumNops V_NOPs: right
+// after the duplicates if they are all the needed TRANS, else before MI.
+void GCNHazardRecognizer::padTransResult(MachineInstr *MI,
+                                         MachineInstr *Producer,
+                                         unsigned NumDups, unsigned NumNops) {
+  MachineBasicBlock *NopMBB = MI->getParent();
+  MachineBasicBlock::iterator NopPos = MI->getIterator();
+  DebugLoc NopDL = MI->getDebugLoc();
+  if (NumDups > 0) {
+    Producer->clearKillInfo();
+    MachineFunction &ProducerMF = *Producer->getMF();
+    // Each duplicate goes right after the producer, so the first one inserted
+    // ends up last.
+    MachineInstr *Last = nullptr;
+    for (unsigned K = 0; K < NumDups; ++K) {
+      MachineInstr *Dup = ProducerMF.CloneMachineInstr(Producer);
+      Producer->getParent()->insertAfter(Producer->getIterator(), Dup);
+      TransResultDuplicates.insert(Dup);
+      if (!Last)
+        Last = Dup;
+    }
+    // If all needed TRANS are duplicates, V_NOPs right after them serve every
+    // consumer of the producer, not only MI.
+    if (NumDups == TransResultNumTrans) {
+      NopMBB = Last->getParent();
+      NopPos = std::next(Last->getIterator());
+      NopDL = Producer->getDebugLoc();
+    }
+  }
+  for (unsigned K = 0; K < NumNops; ++K)
+    BuildMI(*NopMBB, NopPos, NopDL, TII.get(AMDGPU::V_NOP_e32));
+}
+
+bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
+  // Nothing reads a register after the end of the program.
+  unsigned Opc = MI->getOpcode();
+  if (MI->isMetaInstruction() || Opc == AMDGPU::S_ENDPGM ||
+      Opc == AMDGPU::S_ENDPGM_SAVED || TransResultDuplicates.contains(MI))
+    return false;
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+
+  // The VGPR result of a TRANS instruction, or none.
+  auto GetTransDef = [&](const MachineInstr &I) -> MCRegister {
+    if (!SIInstrInfo::isTRANS(I))
+      return MCRegister();
+    const MachineOperand *Dst = TII.getNamedOperand(I, AMDGPU::OpName::vdst);
+    if (!Dst || !Dst->isReg() || !TRI.isVGPR(MRI, Dst->getReg()))
+      return MCRegister();
+    return Dst->getReg().asMCReg();
+  };
+
+  // The result of a TRANS that counts as padding after a producer: a VGPR of
+  // at most 32 bits. A producer can only be duplicated if it is one.
+  auto GetPaddingTransDef = [&](const MachineInstr &I) -> MCRegister {
+    MCRegister Def = GetTransDef(I);
+    return Def && TRI.getRegSizeInBits(Def, MRI) <= 32 ? Def : MCRegister();
+  };
+
+  // Empty until computed: after that it has one bit per register unit.
+  if (TransResultDefUnits.empty()) {
+    TransResultDefUnits.resize(TRI.getNumRegUnits());
+    for (const MachineBasicBlock &MBB : MF)
+      for (const MachineInstr &I : MBB.instrs())
+        if (MCRegister Def = GetTransDef(I))
+          for (MCRegUnit Unit : TRI.regunits(Def))
+            TransResultDefUnits.set(static_cast<unsigned>(Unit));
+  }
+  if (TransResultDefUnits.none())
+    return false;
+
+  // The register units of MI that a TRANS may have written, each with its bit
+  // index in the state. Calls and inline asm may access any register.
+  bool AccessesAll = MI->isCall() || MI->isInlineAsm();
+  SmallDenseMap<MCRegUnit, unsigned, 16> UnitBits;
+  if (!AccessesAll) {
+    for (const MachineOperand &Op : MI->operands()) {
+      if (!Op.isReg() || !Op.getReg() || !TRI.isVGPR(MRI, Op.getReg()))
+        continue;
+      for (MCRegUnit Unit : TRI.regunits(Op.getReg().asMCReg()))
+        if (TransResultDefUnits.test(static_cast<unsigned>(Unit)))
+          UnitBits.try_emplace(Unit, UnitBits.size());
+    }
+    if (UnitBits.empty())
+      return false;
+    if (UnitBits.size() > 64)
+      AccessesAll = true;
+  }
+
+  // The bits of MI's units that Reg covers.
+  auto GetUnitMask = [&](MCRegister Reg) {
+    uint64_t Mask = 0;
+    for (MCRegUnit Unit : TRI.regunits(Reg)) {
+      // Most units are never written by a TRANS: skip the lookup for them.
+      if (!TransResultDefUnits.test(static_cast<unsigned>(Unit)))
+        continue;
+      auto It = UnitBits.find(Unit);
+      if (It != UnitBits.end())
+        Mask |= uint64_t(1) << It->second;
+    }
+    return Mask;
+  };
+
+  struct State {
+    // VALU between the visited instruction and MI, saturated.
+    unsigned NumVALU = 0;
+    // Padding TRANS with at least TransResultNumVALU VALU between them and MI,
+    // saturated. With TransResultNumTrans of them, any older producer is
+    // padded.
+    unsigned NumCompleteTrans = 0;
+    // Padding TRANS between the visited instruction and MI, saturated. Dist[K]
+    // is the number of VALU between MI and the K-th of them, counted from the
+    // visited instruction. For example, at P in
+    //
+    //   P, T1, T2, V, V, V, V, T3, MI
+    //
+    // NumTrans is 3 and Dist is {5, 5, 0}. Between T1 and MI are 6 VALU (a
+    // TRANS is a VALU too), saturated to 5; between T2 and MI are 5; between
+    // T3 and MI there are none.
+    unsigned NumTrans = 0;
+    std::array<unsigned, TransResultNumTrans> Dist = {};
+
+    // The first NumExposed of MI's register units are exposed.
+    explicit State(unsigned NumExposed)
+        : Exposed(maskTrailingOnes<uint64_t>(NumExposed)) {}
+
+    bool anyExposed(uint64_t Mask = ~uint64_t(0)) const {
+      return Exposed & Mask;
+    }
+    void markRedefined(uint64_t Mask) { Exposed &= ~Mask; }
+
+    // Count a VALU met by the backward walk.
+    void addVALU() { NumVALU = std::min(NumVALU + 1, TransResultNumVALU); }
+
+    // Count a padding TRANS met by the backward walk. It is also a VALU.
+    void addPaddingTrans() {
+      if (NumVALU >= TransResultNumVALU)
+        NumCompleteTrans = std::min(NumCompleteTrans + 1, TransResultNumTrans);
+      // Shift Dist right by one: this TRANS becomes Dist[0], the farthest one
+      // drops out. A producer met later needs the TRANS nearest to it, which
+      // are the last ones met. Shifting rather than a ring buffer keeps Dist in
+      // one order, so equal states compare equal.
+      std::copy_backward(Dist.begin(), std::prev(Dist.end()), Dist.end());
+      Dist[0] = NumVALU;
+      NumTrans = std::min(NumTrans + 1, TransResultNumTrans);
+      addVALU();
+    }
+
+    // The cheapest fix for a producer found in this state: the pair (number of
+    // duplicates of the producer, number of V_NOPs).
+    // - Duplicates are inserted right after the producer.
+    // - V_NOPs are inserted after the closing TRANS: the third TRANS after the
+    //   producer, duplicates included, which 5 VALU must follow.
+    //
+    // For every possible number of duplicates D the overall number of inserted
+    // instructions is computed, and the smallest one is chosen; on a tie, the
+    // one with fewer duplicates. D affects which TRANS is the closing TRANS
+    // and the number of VALU after it.
+    //
+    // More duplicates can mean fewer instructions, because an earlier closing
+    // TRANS has more VALU after it. Here one duplicate P' replaces 5 V_NOPs
+    // (inserted instructions are in brackets, closing TRANS ends with |):
+    //
+    //   Original: P, T1, T2, V, V, V, V, T3, MI
+    //   D = 0:    P, T1, T2, V, V, V, V, T3|, [5 x V_NOP], MI
+    //   D = 1:    P, [P'], T1, T2|, V, V, V, V, T3, MI
+    std::pair<unsigned, unsigned> getCheapestFix() const {
+      unsigned D = TransResultNumTrans - NumTrans;
+      std::pair<unsigned, unsigned> Best = {D, getNumNops(D)};
+      while (++D <= TransResultNumTrans) {
+        unsigned Nops = getNumNops(D);
+        // D ascends, so on a tie the fix with fewer duplicates stays.
+        if (D + Nops < Best.first + Best.second)
+          Best = {D, Nops};
+      }
+      return Best;
+    }
+
+    // The V_NOPs needed for a producer found in this state with D duplicates
+    // of the producer. At least 3 TRANS must follow the producer, duplicates
+    // included.
+    unsigned getNumNops(unsigned D = 0) const {
+      assert(D + NumTrans >= TransResultNumTrans);
+      unsigned NumVALUAfterClosing = D == TransResultNumTrans
+                                         ? NumVALU
+                                         : Dist[TransResultNumTrans - D - 1];
+      return TransResultNumVALU -
+             std::min(NumVALUAfterClosing, TransResultNumVALU);
+    }
+
+    static unsigned getHashValue(const State &S) {
+      return hash_combine(S.NumVALU, S.NumCompleteTrans, S.NumTrans,
+                          hash_combine_range(S.Dist), S.Exposed);
+    }
+    static bool isEqual(const State &LHS, const State &RHS) {
+      return LHS.NumVALU == RHS.NumVALU &&
+             LHS.NumCompleteTrans == RHS.NumCompleteTrans &&
+             LHS.NumTrans == RHS.NumTrans && LHS.Dist == RHS.Dist &&
+             LHS.Exposed == RHS.Exposed;
+    }
+
+  private:
+    // Bit I is set while the unit with index I in UnitBits is exposed to MI:
+    // no instruction between the visited one and MI writes it. A plain 64-bit
+    // mask keeps the state cheap to copy, hash and compare: the search copies
+    // it at every block boundary. An MI with more than 64 such units is rare
+    // and handled as accessing every register.
+    uint64_t Exposed = 0;
+  };
+
+  auto IsHazardFn = [&](State &S, const MachineInstr &I) {
+    if (S.NumCompleteTrans >= TransResultNumTrans ||
+        (!AccessesAll && !S.anyExposed()) ||
+        (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
+         AMDGPU::DepCtr::decodeFieldVaVdst(
+             static_cast<unsigned>(I.getOperand(0).getImm())) == 0))
+      return HazardExpired;
+
+    MCRegister Def = GetTransDef(I);
+    if (Def && !TransResultDuplicates.contains(&I) &&
+        (AccessesAll || S.anyExposed(GetUnitMask(Def))))
+      return HazardFound;
+    return NoHazardFound;
+  };
+
+  auto UpdateStateFn = [&](State &S, const MachineInstr &I) {
+    // A redefinition hides any older TRANS result. A duplicate writes the
+    // producer's value, so it does not hide the producer.
+    if (!AccessesAll && !TransResultDuplicates.contains(&I))
+      for (const MachineOperand &Op : I.all_defs())
+        if (Op.getReg().isPhysical())
+          S.markRedefined(GetUnitMask(Op.getReg().asMCReg()));
+
+    if (SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/false)) {
+      if (GetPaddingTransDef(I).isValid())
+        S.addPaddingTrans();
+      else
+        S.addVALU();
+    }
+  };
+
+  State S(AccessesAll ? 0 : UnitBits.size());
+  MachineBasicBlock *MBB = MI->getParent();
+  bool Changed = false;
+
+  // Each round fixes the nearest unfixed producer on one path to MI. The
+  // inserted duplicates and V_NOPs make the search expire before reaching it,
+  // so the next round finds a producer on another path, if any.
+  while (auto Hit = findHazard<State>(S, IsHazardFn, UpdateStateFn, MBB,
+                                      std::next(MI->getReverseIterator()))) {
+    Changed = true;
+    const auto &[Producer, Found] = *Hit;
+    MCRegister ProducerDef = GetPaddingTransDef(*Producer);
+    // A bundled producer is not duplicated: the duplicate would need to join
+    // the bundle.
+    bool CanDuplicate = ProducerDef && !Producer->isBundled() &&
+                        !Producer->readsRegister(ProducerDef, &TRI);
+    // Without duplicates, V_NOPs help only if 3 TRANS already follow the
+    // producer. Otherwise use the wait, which resolves every TRANS result.
+    // The wait also covers producers padded in earlier rounds, so their
+    // padding may be unneeded for MI. This happens only when producers on
+    // different paths to MI need different fixes, which is rare.
+    if (!CanDuplicate && Found.NumTrans < TransResultNumTrans) {
+      BuildMI(*MBB, MI, MI->getDebugLoc(), TII.get(AMDGPU::S_WAITCNT_DEPCTR))
+          .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
+      break;
+    }
+
+    auto [NumDups, NumNops] = CanDuplicate ? Found.getCheapestFix()
+                                           : std::pair(0u, Found.getNumNops());
+    // The search only provides const instructions. The producer is in the
+    // function being fixed, so it can be changed.
+    padTransResult(MI, const_cast<MachineInstr *>(Producer), NumDups, NumNops);
+  }
+  return Changed;
 }
