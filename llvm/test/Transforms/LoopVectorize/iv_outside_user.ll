@@ -1053,6 +1053,10 @@ define ptr @gep_by_step_with_different_element_type(ptr %start, i64 %n) {
 ; VEC-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; VEC-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], {{!llvm.loop ![0-9]+}}
 ; VEC:       [[MIDDLE_BLOCK]]:
+; VEC-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[START]], i64 16
+; VEC-NEXT:    [[TMP6:%.*]] = sub nuw i64 [[N_VEC]], 1
+; VEC-NEXT:    [[TMP7:%.*]] = shl i64 [[TMP6]], 2
+; VEC-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP5]], i64 [[TMP7]]
 ; VEC-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; VEC-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; VEC:       [[SCALAR_PH]]:
@@ -1069,7 +1073,7 @@ define ptr @gep_by_step_with_different_element_type(ptr %start, i64 %n) {
 ; VEC-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; VEC-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], {{!llvm.loop ![0-9]+}}
 ; VEC:       [[EXIT]]:
-; VEC-NEXT:    [[Q_LCSSA:%.*]] = phi ptr [ [[Q]], %[[LOOP]] ], [ [[TMP2]], %[[MIDDLE_BLOCK]] ]
+; VEC-NEXT:    [[Q_LCSSA:%.*]] = phi ptr [ [[Q]], %[[LOOP]] ], [ [[TMP8]], %[[MIDDLE_BLOCK]] ]
 ; VEC-NEXT:    ret ptr [[Q_LCSSA]]
 ;
 ; INTERLEAVE-LABEL: define ptr @gep_by_step_with_different_element_type(
@@ -1095,6 +1099,10 @@ define ptr @gep_by_step_with_different_element_type(ptr %start, i64 %n) {
 ; INTERLEAVE-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; INTERLEAVE-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], {{!llvm.loop ![0-9]+}}
 ; INTERLEAVE:       [[MIDDLE_BLOCK]]:
+; INTERLEAVE-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[START]], i64 16
+; INTERLEAVE-NEXT:    [[TMP7:%.*]] = sub nuw i64 [[N_VEC]], 1
+; INTERLEAVE-NEXT:    [[TMP8:%.*]] = shl i64 [[TMP7]], 2
+; INTERLEAVE-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP6]], i64 [[TMP8]]
 ; INTERLEAVE-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; INTERLEAVE-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
 ; INTERLEAVE:       [[SCALAR_PH]]:
@@ -1111,7 +1119,7 @@ define ptr @gep_by_step_with_different_element_type(ptr %start, i64 %n) {
 ; INTERLEAVE-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; INTERLEAVE-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], {{!llvm.loop ![0-9]+}}
 ; INTERLEAVE:       [[EXIT]]:
-; INTERLEAVE-NEXT:    [[Q_LCSSA:%.*]] = phi ptr [ [[Q]], %[[LOOP]] ], [ [[TMP2]], %[[MIDDLE_BLOCK]] ]
+; INTERLEAVE-NEXT:    [[Q_LCSSA:%.*]] = phi ptr [ [[Q]], %[[LOOP]] ], [ [[TMP9]], %[[MIDDLE_BLOCK]] ]
 ; INTERLEAVE-NEXT:    ret ptr [[Q_LCSSA]]
 ;
 ; TAILFOLD-LABEL: define ptr @gep_by_step_with_different_element_type(
@@ -1122,8 +1130,6 @@ define ptr @gep_by_step_with_different_element_type(ptr %start, i64 %n) {
 ; TAILFOLD-NEXT:    [[N_RND_UP:%.*]] = add i64 [[N]], 1
 ; TAILFOLD-NEXT:    [[TMP0:%.*]] = and i64 [[N_RND_UP]], 1
 ; TAILFOLD-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_RND_UP]], [[TMP0]]
-; TAILFOLD-NEXT:    [[TMP1:%.*]] = shl i64 [[N]], 2
-; TAILFOLD-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[START]], i64 [[TMP1]]
 ; TAILFOLD-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; TAILFOLD:       [[VECTOR_BODY]]:
 ; TAILFOLD-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_STORE_CONTINUE3:.*]] ]
@@ -1148,6 +1154,10 @@ define ptr @gep_by_step_with_different_element_type(ptr %start, i64 %n) {
 ; TAILFOLD-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; TAILFOLD-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], {{!llvm.loop ![0-9]+}}
 ; TAILFOLD:       [[MIDDLE_BLOCK]]:
+; TAILFOLD-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[START]], i64 16
+; TAILFOLD-NEXT:    [[TMP10:%.*]] = sub nuw i64 [[N]], 1
+; TAILFOLD-NEXT:    [[TMP8:%.*]] = shl i64 [[TMP10]], 2
+; TAILFOLD-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP9]], i64 [[TMP8]]
 ; TAILFOLD-NEXT:    br label %[[EXIT:.*]]
 ; TAILFOLD:       [[EXIT]]:
 ; TAILFOLD-NEXT:    ret ptr [[TMP2]]
