@@ -37,6 +37,10 @@ defm : OptionalBoolField<"branch-folder-hoist-common-code",
 defm : OptionalBoolField<"branch-folder-reorder-blocks",
   "Override basic-block reordering in the BranchFolding pass">;
 defm : OptionalBoolField<"tail-merge", "">;
+// Replacing a tail with a branch saves code if the tail is longer than that.
+defm : ValueField<"tail-merge-noreturn-size", "unsigned", "2",
+  "Min number of instructions, including the call, to tail-merge blocks "
+  "ending in a noreturn call (0 disables)">;
 // Heuristic for tail merging (and, inversely, tail duplication).
 defm : OptionalValueField<"tail-merge-size", "unsigned",
   "Min number of instructions to consider tail merging">;
