@@ -35,6 +35,19 @@ end subroutine
 ! CHECK: %[[A:.*]] = fir.alloca !fir.array<?xf32>, %{{.*}} <{alignment = 64 : i64, bindc_name = "a", uniq_name = "_QFtest_automaticEa"}>
 ! CHECK: hlfir.declare %[[A]]({{.*}}) {{.*}}uniq_name("_QFtest_automaticEa")
 
+! An implicitly typed variable that a specification statement declares.
+subroutine test_implicit()
+  !dir$ align(64) :: v, w
+  dimension v(10)
+  save w
+  call use_real(v)
+  call use_scalar(w)
+end subroutine
+! CHECK-LABEL: func.func @_QPtest_implicit
+! CHECK: %[[V:.*]] = fir.alloca !fir.array<10xf32> <{alignment = 64 : i64, bindc_name = "v", uniq_name = "_QFtest_implicitEv"}>
+! CHECK: hlfir.declare %[[V]]({{.*}}) {{.*}}uniq_name("_QFtest_implicitEv")
+! CHECK: fir.address_of(@_QFtest_implicitEw)
+
 subroutine test_save()
   !dir$ align(16) :: s
   integer, save :: s(4)
@@ -109,4 +122,5 @@ end subroutine
 ! CHECK-DAG: fir.global @_QMalign_modEmodvar <{alignment = 128 : i64}> : !fir.array<100xf32>
 ! CHECK-DAG: fir.global @_QMalign_modEsmall_align <{alignment = 64 : i64}> : !fir.array<100xf32>
 ! CHECK-DAG: fir.global @_QMalign_modEscalar_var <{alignment = 32 : i64}> : f64
+! CHECK-DAG: fir.global internal @_QFtest_implicitEw <{alignment = 64 : i64}> : f32
 ! CHECK-DAG: fir.global internal @_QFtest_saveEs <{alignment = 64 : i64}> : !fir.array<4xi32>
