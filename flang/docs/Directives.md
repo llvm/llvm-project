@@ -112,7 +112,11 @@ contains
   must be a power of two no greater than 2**28. The directive appears in the
   specification part of the scoping unit that declares the variables, before
   or after their declarations; it does not declare a name, and a name that
-  the specification part does not declare is an error. It
+  the specification part does not declare is an error. In particular, an
+  implicitly typed variable can be named only if a statement of the
+  specification part mentions it (`DIMENSION` or `SAVE`, for example): a
+  variable whose first appearance is in the executable part, or that appears
+  only in a `NAMELIST` group, cannot be aligned without a declaration. It
   applies to local variables (including automatic arrays and `SAVE`d
   variables) and to module variables; the alignment of a module variable is
   recorded in the module file. The effective alignment is never lower than the
