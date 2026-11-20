@@ -1053,6 +1053,24 @@ Constant *CastGEPIndices(Type *SrcElemTy, ArrayRef<Constant *> Ops,
   return ConstantFoldConstant(C, DL, TLI);
 }
 
+/// Return true if \p C is a pointer, or a vector of pointers, with all bits
+/// zero.
+bool isZeroPointer(const Constant *C, const DataLayout &DL) {
+  // A vector is zero if its splat value is, so the elements of a
+  // zeroinitializer are null pointers.
+  if (C->getType()->isVectorTy()) {
+    C = C->getSplatValue();
+    if (!C)
+      return false;
+  }
+  if (isa<ConstantPointerNull>(C))
+    return DL.getNullPtrValue(C->getType()->getPointerAddressSpace()).isZero();
+  // The zero pointer of an address space whose null pointer is not zero.
+  const auto *CE = dyn_cast<ConstantExpr>(C);
+  return CE && CE->getOpcode() == Instruction::IntToPtr &&
+         CE->getOperand(0)->isNullValue();
+}
+
 /// If we can symbolically evaluate the GEP constant expression, do so.
 Constant *SymbolicallyEvaluateGEP(const GEPOperator *GEP,
                                   ArrayRef<Constant *> Ops,
@@ -1126,14 +1144,14 @@ Constant *SymbolicallyEvaluateGEP(const GEPOperator *GEP,
     }
   }
 
-  if ((Ptr->isNullValue() || BaseIntVal != 0) &&
+  if ((isZeroPointer(Ptr, DL) || BaseIntVal != 0) &&
       !DL.mustNotIntroduceIntToPtr(Ptr->getType())) {
 
     // If the index size is smaller than the pointer size, add to the low
     // bits only.
     BaseIntVal.insertBits(BaseIntVal.trunc(BitWidth) + Offset, 0);
     Constant *C = ConstantInt::get(Ptr->getContext(), BaseIntVal);
-    return ConstantExpr::getIntToPtr(C, ResTy);
+    return ConstantExpr::getIntToPtr(DL, C, ResTy);
   }
 
   // Try to infer inbounds for GEPs of globals.
@@ -1706,7 +1724,8 @@ Constant *llvm::ConstantFoldCastOperand(unsigned Opcode, Constant *C,
         APInt BaseOffset(BitWidth, 0);
         auto *Base = cast<Constant>(GEP->stripAndAccumulateConstantOffsets(
             DL, BaseOffset, /*AllowNonInbounds=*/true));
-        if (Base->isNullValue()) {
+        // The base must have all bits zero. Null need not be zero.
+        if (isZeroPointer(Base, DL)) {
           FoldedValue = ConstantInt::get(CE->getContext(), BaseOffset);
         } else {
           // ptrtoint/ptrtoaddr (gep i8, Ptr, (sub 0, V))
@@ -1720,7 +1739,7 @@ Constant *llvm::ConstantFoldCastOperand(unsigned Opcode, Constant *C,
                 Sub->getOpcode() == Instruction::Sub &&
                 Sub->getOperand(0)->isNullValue())
               FoldedValue = ConstantExpr::getSub(
-                  ConstantExpr::getCast(Opcode, Ptr, IntIdxTy),
+                  ConstantExpr::getCast(DL, Opcode, Ptr, IntIdxTy),
                   Sub->getOperand(1));
           }
         }
@@ -1749,7 +1768,7 @@ Constant *llvm::ConstantFoldCastOperand(unsigned Opcode, Constant *C,
   }
 
   if (ConstantExpr::isDesirableCastOp(Opcode))
-    return ConstantExpr::getCast(Opcode, C, DestTy);
+    return ConstantExpr::getCast(DL, Opcode, C, DestTy);
   return ConstantFoldCastInstruction(Opcode, C, DestTy);
 }
 
