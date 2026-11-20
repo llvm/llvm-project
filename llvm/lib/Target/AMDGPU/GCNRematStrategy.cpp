@@ -197,6 +197,15 @@ void GCNRematStrategy::RematTargets::addRP(const BitVector &UpdateRegions,
   }
 }
 
+void GCNRematStrategy::RematTargets::addRPMargin(
+    const GCNRegPressure &MarginRP) {
+  for (unsigned I : seq(RPTargets.size())) {
+    if (!ExcessRP[I])
+      continue;
+    RPTargets[I].addRP(MarginRP);
+  }
+}
+
 bool GCNRematStrategy::RematTargets::updateAndVerifyRPTargets(
     const BitVector &UpdateRegions) {
   bool TooOptimistic = false;
@@ -447,11 +456,13 @@ void GCNRematStrategy::rematerializeFor(
 
       // Must happen before the save is applied below.
       updateExtendedDeps(Cand, Targets);
+      LLVM_DEBUG(dbgs() << "RP targets extended: " << Targets.print());
 
       // Adjust RP targets. The save is guaranteed in regions in which the
       // register is live-through and unused but optimistic in all other regions
       // where the register is live.
       Targets.updateRPTargets(Cand.Live, Cand.RPSave);
+      LLVM_DEBUG(dbgs() << "RP targets updated: " << Targets.print());
       RecomputeRP |= Cand.UnpredictableRPSave;
       if (!Cand.ExtendedDeps.empty())
         RecomputeRP |= Cand.Live;
