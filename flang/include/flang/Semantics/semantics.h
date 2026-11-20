@@ -393,6 +393,25 @@ public:
     return accObjectDuplicates_.count(o) != 0;
   }
 
+  // Compiler directives that apply to a symbol. Name resolution records where
+  // such a directive names the symbol, so that a later check can point at the
+  // directive. The location is kept here, not in the symbol, because few
+  // symbols are named in a directive.
+  ENUM_CLASS(SymbolDirective, Align)
+  void NoteSymbolDirective(const Symbol &symbol, SymbolDirective directive,
+      parser::CharBlock source) {
+    // Keeps the first location when a directive names the symbol again.
+    symbolDirectiveSources_.emplace(std::make_pair(&symbol, directive), source);
+  }
+  std::optional<parser::CharBlock> GetSymbolDirectiveSource(
+      const Symbol &symbol, SymbolDirective directive) const {
+    auto iter{symbolDirectiveSources_.find(std::make_pair(&symbol, directive))};
+    if (iter != symbolDirectiveSources_.end()) {
+      return iter->second;
+    }
+    return std::nullopt;
+  }
+
   void DumpSymbols(llvm::raw_ostream &);
 
   // Top-level ProgramTrees are owned by the SemanticsContext for persistence.
@@ -477,6 +496,8 @@ private:
   UnorderedSymbolSet isDefined_;
   UnorderedSymbolSet isUsed_;
   std::set<const parser::AccObject *> accObjectDuplicates_;
+  std::map<std::pair<const Symbol *, SymbolDirective>, parser::CharBlock>
+      symbolDirectiveSources_;
   bool anyOpenACCDataMapping_{false};
   std::unique_ptr<omp::SemanticOverrides> ompOverrides_;
   std::list<ProgramTree> programTrees_;
