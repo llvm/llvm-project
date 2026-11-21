@@ -1468,18 +1468,8 @@ Constant *llvm::ConstantFoldCompareInstOperands(unsigned IntPredicate,
     return ConstantFoldCompareInstOperands(Predicate, Ops1, Ops0, DL, TLI);
   }
 
-  if (CmpInst::isFPPredicate(Predicate)) {
-    // Flush any denormal constant float input according to denormal handling
-    // mode.
-    Ops0 = FlushFPConstant(Ops0, CtxF, /*IsOutput=*/false);
-    if (!Ops0)
-      return nullptr;
-    Ops1 = FlushFPConstant(Ops1, CtxF, /*IsOutput=*/false);
-    if (!Ops1)
-      return nullptr;
-  }
-
-  return ConstantFoldCompareInstruction(Predicate, Ops0, Ops1);
+  DenormalMode DM = getDenormMode(Ops0->getType(), nullptr, CtxF);
+  return ConstantFoldCompareInstruction(Predicate, Ops0, Ops1, DM);
 }
 
 Constant *llvm::ConstantFoldUnaryOpOperand(unsigned Opcode, Constant *Op,
@@ -1491,7 +1481,8 @@ Constant *llvm::ConstantFoldUnaryOpOperand(unsigned Opcode, Constant *Op,
 
 Constant *llvm::ConstantFoldBinaryOpOperands(unsigned Opcode, Constant *LHS,
                                              Constant *RHS,
-                                             const DataLayout &DL) {
+                                             const DataLayout &DL,
+                                             DenormalMode DenormMode) {
   assert(Instruction::isBinaryOp(Opcode));
   if (isa<ConstantExpr>(LHS) || isa<ConstantExpr>(RHS))
     if (Constant *C = SymbolicallyEvaluateBinop(Opcode, LHS, RHS, DL))
@@ -1499,26 +1490,7 @@ Constant *llvm::ConstantFoldBinaryOpOperands(unsigned Opcode, Constant *LHS,
 
   if (ConstantExpr::isDesirableBinOp(Opcode))
     return ConstantExpr::get(Opcode, LHS, RHS);
-  return ConstantFoldBinaryInstruction(Opcode, LHS, RHS);
-}
-
-static ConstantFP *flushDenormalConstant(Type *Ty, const APFloat &APF,
-                                         DenormalMode::DenormalModeKind Mode) {
-  switch (Mode) {
-  case DenormalMode::Dynamic:
-    return nullptr;
-  case DenormalMode::IEEE:
-    return ConstantFP::get(Ty, APF);
-  case DenormalMode::PreserveSign:
-    return ConstantFP::get(
-        Ty, APFloat::getZero(APF.getSemantics(), APF.isNegative()));
-  case DenormalMode::PositiveZero:
-    return ConstantFP::get(Ty, APFloat::getZero(APF.getSemantics(), false));
-  default:
-    break;
-  }
-
-  llvm_unreachable("unknown denormal mode");
+  return ConstantFoldBinaryInstruction(Opcode, LHS, RHS, DenormMode);
 }
 
 /// Return the instruction's function, or \p CtxF if it is unavailable.
@@ -1533,12 +1505,16 @@ static const Function *getCtxFunc(const Instruction *CtxI,
 /// Return the denormal mode for a floating-point operation at \p CtxI or in
 /// \p CtxF, falling back to Dynamic if neither function is available or the
 /// type is not floating-point.
-static DenormalMode getDenormMode(Type *Ty, const Instruction *CtxI,
-                                  const Function *CtxF) {
+DenormalMode llvm::getDenormMode(Type *Ty, const Instruction *CtxI,
+                                 const Function *CtxF) {
   const Function *F = getCtxFunc(CtxI, CtxF);
   if (!F || !Ty->isFPOrFPVectorTy())
     return DenormalMode::getDynamic();
   return F->getDenormalMode(Ty->getScalarType()->getFltSemantics());
+}
+
+DenormalMode llvm::getDenormMode(const Instruction &I) {
+  return getDenormMode(I.getType(), &I);
 }
 
 static Constant *tryFoldFPConst(Type *Ty, FPOp Opcode, ArrayRef<APFloat> Args,
@@ -1547,100 +1523,11 @@ static Constant *tryFoldFPConst(Type *Ty, FPOp Opcode, ArrayRef<APFloat> Args,
   return llvm::tryFoldFPConst(Ty, Opcode, Args, getDenormMode(Ty, CtxI, CtxF));
 }
 
-static ConstantFP *
-flushDenormalConstantFP(ConstantFP *CFP, const Function *CtxF, bool IsOutput) {
-  const APFloat &APF = CFP->getValueAPF();
-  if (!APF.isDenormal())
-    return CFP;
-
-  DenormalMode Mode = getDenormMode(CFP->getType(), nullptr, CtxF);
-  return flushDenormalConstant(CFP->getType(), APF,
-                               IsOutput ? Mode.Output : Mode.Input);
-}
-
-Constant *llvm::FlushFPConstant(Constant *Operand, const Function *CtxF,
-                                bool IsOutput) {
-  if (ConstantFP *CFP = dyn_cast<ConstantFP>(Operand))
-    return flushDenormalConstantFP(CFP, CtxF, IsOutput);
-
-  if (isa<ConstantAggregateZero, UndefValue>(Operand))
-    return Operand;
-
-  Type *Ty = Operand->getType();
-  VectorType *VecTy = dyn_cast<VectorType>(Ty);
-  if (VecTy) {
-    if (auto *Splat = dyn_cast_or_null<ConstantFP>(Operand->getSplatValue())) {
-      ConstantFP *Folded = flushDenormalConstantFP(Splat, CtxF, IsOutput);
-      if (!Folded)
-        return nullptr;
-      return ConstantVector::getSplat(VecTy->getElementCount(), Folded);
-    }
-
-    Ty = VecTy->getElementType();
-  }
-
-  if (isa<ConstantExpr>(Operand))
-    return Operand;
-
-  if (const auto *CV = dyn_cast<ConstantVector>(Operand)) {
-    SmallVector<Constant *, 16> NewElts;
-    for (unsigned i = 0, e = CV->getNumOperands(); i != e; ++i) {
-      Constant *Element = CV->getAggregateElement(i);
-      if (isa<UndefValue>(Element)) {
-        NewElts.push_back(Element);
-        continue;
-      }
-
-      ConstantFP *CFP = dyn_cast<ConstantFP>(Element);
-      if (!CFP)
-        return nullptr;
-
-      ConstantFP *Folded = flushDenormalConstantFP(CFP, CtxF, IsOutput);
-      if (!Folded)
-        return nullptr;
-      NewElts.push_back(Folded);
-    }
-
-    return ConstantVector::get(NewElts);
-  }
-
-  if (const auto *CDV = dyn_cast<ConstantDataVector>(Operand)) {
-    SmallVector<Constant *, 16> NewElts;
-    for (unsigned I = 0, E = CDV->getNumElements(); I < E; ++I) {
-      const APFloat &Elt = CDV->getElementAsAPFloat(I);
-      if (!Elt.isDenormal()) {
-        NewElts.push_back(ConstantFP::get(Ty, Elt));
-      } else {
-        DenormalMode Mode = getDenormMode(Ty, nullptr, CtxF);
-        ConstantFP *Folded =
-            flushDenormalConstant(Ty, Elt, IsOutput ? Mode.Output : Mode.Input);
-        if (!Folded)
-          return nullptr;
-        NewElts.push_back(Folded);
-      }
-    }
-
-    return ConstantVector::get(NewElts);
-  }
-
-  return nullptr;
-}
-
 Constant *llvm::ConstantFoldFPInstOperands(unsigned Opcode, Constant *LHS,
                                            Constant *RHS, const DataLayout &DL,
                                            const Instruction *I,
                                            bool AllowNonDeterministic) {
   if (Instruction::isBinaryOp(Opcode)) {
-    // Flush denormal inputs if needed.
-    Constant *Op0 =
-        FlushFPConstant(LHS, I->getFunction(), /* IsOutput */ false);
-    if (!Op0)
-      return nullptr;
-    Constant *Op1 =
-        FlushFPConstant(RHS, I->getFunction(), /* IsOutput */ false);
-    if (!Op1)
-      return nullptr;
-
     // If nsz or an algebraic FMF flag is set, the result of the FP operation
     // may change due to future optimization. Don't constant fold them if
     // non-deterministic results are not allowed.
@@ -1650,25 +1537,14 @@ Constant *llvm::ConstantFoldFPInstOperands(unsigned Opcode, Constant *LHS,
             FP->hasAllowContract() || FP->hasAllowReciprocal())
           return nullptr;
 
-    // Calculate constant result.
-    Constant *C = ConstantFoldBinaryOpOperands(Opcode, Op0, Op1, DL);
-    if (!C)
-      return nullptr;
-
-    // Flush denormal output if needed.
-    C = FlushFPConstant(C, I->getFunction(), /* IsOutput */ true);
-    if (!C)
-      return nullptr;
-
+    DenormalMode DM = getDenormMode(LHS->getType(), I);
+    Constant *C = ConstantFoldBinaryOpOperands(Opcode, LHS, RHS, DL, DM);
     // The precise NaN value is non-deterministic.
-    if (!AllowNonDeterministic && C->isNaN())
+    if (!AllowNonDeterministic && C && C->isNaN())
       return nullptr;
-
     return C;
   }
-  // If instruction lacks a parent/function and the denormal mode cannot be
-  // determined, use the default (IEEE).
-  return ConstantFoldBinaryOpOperands(Opcode, LHS, RHS, DL);
+  return nullptr;
 }
 
 Constant *llvm::ConstantFoldCastOperand(unsigned Opcode, Constant *C,

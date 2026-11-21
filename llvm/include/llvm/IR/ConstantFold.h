@@ -88,10 +88,12 @@ LLVM_ABI Constant *ConstantFoldInsertValueInstruction(Constant *Agg,
                                                       Constant *Val,
                                                       ArrayRef<unsigned> Idxs);
 LLVM_ABI Constant *ConstantFoldUnaryInstruction(unsigned Opcode, Constant *V);
-LLVM_ABI Constant *ConstantFoldBinaryInstruction(unsigned Opcode, Constant *V1,
-                                                 Constant *V2);
-LLVM_ABI Constant *ConstantFoldCompareInstruction(CmpInst::Predicate Predicate,
-                                                  Constant *C1, Constant *C2);
+LLVM_ABI Constant *ConstantFoldBinaryInstruction(
+    unsigned Opcode, Constant *C1, Constant *C2,
+    DenormalMode Denormals = DenormalMode::getDynamic());
+LLVM_ABI Constant *ConstantFoldCompareInstruction(
+    CmpInst::Predicate Predicate, Constant *C1, Constant *C2,
+    DenormalMode Denormals = DenormalMode::getDynamic());
 LLVM_ABI Constant *
 ConstantFoldGetElementPtr(Type *Ty, Constant *C,
                           std::optional<ConstantRange> InRange,
