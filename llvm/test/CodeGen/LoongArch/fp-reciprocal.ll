@@ -73,9 +73,7 @@ define double @f64_reciprocal(double %a) nounwind {
 ;
 ; LA64NOSIMD-LABEL: f64_reciprocal:
 ; LA64NOSIMD:       # %bb.0:
-; LA64NOSIMD-NEXT:    lu52i.d $a0, $zero, 1023
-; LA64NOSIMD-NEXT:    movgr2fr.d $fa1, $a0
-; LA64NOSIMD-NEXT:    fdiv.d $fa0, $fa1, $fa0
+; LA64NOSIMD-NEXT:    frecip.d $fa0, $fa0
 ; LA64NOSIMD-NEXT:    ret
   %1 = fdiv double 1.0, %a
   ret double %1
