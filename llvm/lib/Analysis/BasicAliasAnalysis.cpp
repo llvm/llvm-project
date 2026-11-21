@@ -604,8 +604,9 @@ struct BasicAAResult::DecomposedGEP {
   SmallVector<VariableGEPIndex, 4> VarIndices;
   // Nowrap flags common to all GEP operations involved in expression.
   GEPNoWrapFlags NWFlags = GEPNoWrapFlags::all();
-  // True if every GEP involved is nusw and the constant offset was computed
-  // without signed overflow. The pointer then equals
+  // True if every GEP involved is nusw, the constant offset was computed
+  // without signed overflow, and the terms of every index removed because its
+  // scales cancelled were nsw and cancel exactly. The pointer then equals
   // Base + Offset + sum(Scale * V) without wrapping, rather than only modulo
   // the index width, provided that every Scale * V is nsw.
   bool IsExact = true;
@@ -804,7 +805,15 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,
         if ((Decomposed.VarIndices[i].Val.V == LE.Val.V ||
              areBothVScale(Decomposed.VarIndices[i].Val.V, LE.Val.V)) &&
             Decomposed.VarIndices[i].Val.hasSameCastsAs(LE.Val)) {
-          Scale += Decomposed.VarIndices[i].Scale;
+          bool Overflow;
+          Scale = Scale.sadd_ov(Decomposed.VarIndices[i].Scale, Overflow);
+          // If the scales cancel, the entry is removed below. Unless both
+          // terms are nsw and the scales cancel without overflow, the sum of
+          // the terms may be a non-zero multiple of 2^BW, which is lost with
+          // the entry.
+          if (Scale.isZero())
+            Decomposed.IsExact &=
+                LE.IsNSW && Decomposed.VarIndices[i].IsNSW && !Overflow;
           // We cannot guarantee no-wrap for the merge.
           LE.IsNSW = LE.IsNUW = false;
           Decomposed.VarIndices.erase(Decomposed.VarIndices.begin() + i);
@@ -1959,6 +1968,9 @@ void BasicAAResult::subtractDecomposedGEPs(DecomposedGEP &DestGEP,
         Dest.Scale -= Src.Scale;
         Dest.IsNSW = false;
       } else {
+        // Unless both terms are nsw, their difference may be a non-zero
+        // multiple of 2^BW, which is lost with the entry.
+        DestGEP.IsExact &= Dest.IsNSW && Src.IsNSW;
         DestGEP.VarIndices.erase(DestGEP.VarIndices.begin() + I.index());
       }
       Found = true;

@@ -127,3 +127,110 @@ define void @constant_offset_heuristic_may_wrap(ptr %p, i32 %x) {
   load i64, ptr %g2
   ret void
 }
+
+; %a2 is %z + (2^63 - 1) without nsw, which is 2^64 less than that sum for
+; z == 2^63 - 1. Subtracting the decompositions cancels z, and that multiple of
+; 2^64 with it. %g2 is %h for x == -1537228672809129301 and y == x - 1.
+; CHECK-LABEL: Function: gcd_cancelled_index_may_wrap
+; CHECK: MayAlias: i8* %g2, i8* %h
+define void @gcd_cancelled_index_may_wrap(ptr %p, i64 %z, i64 %x, i64 %y) {
+  %a2 = add i64 %z, 9223372036854775807
+  %mx = mul nsw i64 %x, 3
+  %my = mul nsw i64 %y, 3
+  %g0 = getelementptr nusw i8, ptr %p, i64 %z
+  %g1 = getelementptr nusw i8, ptr %g0, i64 %mx
+  %g2 = getelementptr nusw i8, ptr %g1, i64 %my
+  %h = getelementptr nusw i8, ptr %p, i64 %a2
+  load i8, ptr %g2
+  load i8, ptr %h
+  ret void
+}
+
+; With nsw on the add, z cancels exactly.
+; CHECK-LABEL: Function: gcd_cancelled_index_nsw
+; CHECK: NoAlias: i8* %g2, i8* %h
+define void @gcd_cancelled_index_nsw(ptr %p, i64 %z, i64 %x, i64 %y) {
+  %a2 = add nsw i64 %z, 9223372036854775807
+  %mx = mul nsw i64 %x, 3
+  %my = mul nsw i64 %y, 3
+  %g0 = getelementptr nusw i8, ptr %p, i64 %z
+  %g1 = getelementptr nusw i8, ptr %g0, i64 %mx
+  %g2 = getelementptr nusw i8, ptr %g1, i64 %my
+  %h = getelementptr nusw i8, ptr %p, i64 %a2
+  load i8, ptr %g2
+  load i8, ptr %h
+  ret void
+}
+
+; The same within one decomposition: merging %a2 and %mz == -z cancels z. %g3
+; is %p for z == 2^63 - 1, x == 1537228672809129301 and y == x + 1.
+; CHECK-LABEL: Function: gcd_merged_index_may_wrap
+; CHECK: MayAlias: i8* %g3, i8* %p
+define void @gcd_merged_index_may_wrap(ptr %p, i64 %z, i64 %x, i64 %y) {
+  %a2 = add i64 %z, 9223372036854775807
+  %mz = mul nsw i64 %z, -1
+  %mx = mul nsw i64 %x, 3
+  %my = mul nsw i64 %y, 3
+  %g0 = getelementptr nusw i8, ptr %p, i64 %mx
+  %g1 = getelementptr nusw i8, ptr %g0, i64 %my
+  %g2 = getelementptr nusw i8, ptr %g1, i64 %a2
+  %g3 = getelementptr nusw i8, ptr %g2, i64 %mz
+  load i8, ptr %g3
+  load i8, ptr %p
+  ret void
+}
+
+; CHECK-LABEL: Function: gcd_merged_index_nsw
+; CHECK: NoAlias: i8* %g3, i8* %p
+define void @gcd_merged_index_nsw(ptr %p, i64 %z, i64 %x, i64 %y) {
+  %a2 = add nsw i64 %z, 9223372036854775807
+  %mz = mul nsw i64 %z, -1
+  %mx = mul nsw i64 %x, 3
+  %my = mul nsw i64 %y, 3
+  %g0 = getelementptr nusw i8, ptr %p, i64 %mx
+  %g1 = getelementptr nusw i8, ptr %g0, i64 %my
+  %g2 = getelementptr nusw i8, ptr %g1, i64 %a2
+  %g3 = getelementptr nusw i8, ptr %g2, i64 %mz
+  load i8, ptr %g3
+  load i8, ptr %p
+  ret void
+}
+
+; Both multiplications by INT64_MIN are nsw for x == 1, but the scales sum to
+; -2^64, not to 0. %g4 is %h for x == 1 and a == b == 3074457345618258602.
+; CHECK-LABEL: Function: gcd_merged_scales_overflow
+; CHECK: MayAlias: i8* %g4, i8* %h
+define void @gcd_merged_scales_overflow(ptr %p, i64 %x, i64 %a, i64 %b) {
+  %mx = mul nsw i64 %x, -9223372036854775808
+  %ma = mul nsw i64 %a, 3
+  %mb = mul nsw i64 %b, 3
+  %g1 = getelementptr nusw i8, ptr %p, i64 %ma
+  %g2 = getelementptr nusw i8, ptr %g1, i64 %mx
+  %g3 = getelementptr nusw i8, ptr %g2, i64 %mb
+  %g4 = getelementptr nusw i8, ptr %g3, i64 %mx
+  %h = getelementptr nusw i8, ptr %p, i64 -4
+  load i8, ptr %g4
+  load i8, ptr %h
+  ret void
+}
+
+; A cancelled index affects the two-index rules in the same way. %a2 is
+; %z + (2^63 - 3) without nsw, and %g3 is %h + 6 for z == 2^63 - 1,
+; x == -1537228672809129301 and y == -x.
+; CHECK-LABEL: Function: minabs_cancelled_index_may_wrap
+; CHECK: MayAlias: i8* %g3, i64* %h
+define void @minabs_cancelled_index_may_wrap(ptr %p, i64 %z, i64 %x, i64 %y) {
+  %c = icmp ne i64 %x, %y
+  call void @llvm.assume(i1 %c)
+  %a2 = add i64 %z, 9223372036854775805
+  %mx = mul nsw i64 %x, 6
+  %my = mul nsw i64 %y, -6
+  %g0 = getelementptr nusw i8, ptr %p, i64 %z
+  %g1 = getelementptr nusw i8, ptr %g0, i64 %mx
+  %g2 = getelementptr nusw i8, ptr %g1, i64 9223372036854775807
+  %g3 = getelementptr nusw i8, ptr %g2, i64 %my
+  %h = getelementptr nusw i8, ptr %p, i64 %a2
+  load i8, ptr %g3
+  load i64, ptr %h
+  ret void
+}
