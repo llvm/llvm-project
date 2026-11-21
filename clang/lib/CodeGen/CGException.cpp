@@ -69,6 +69,8 @@ llvm::FunctionCallee CodeGenModule::getTerminateFn() {
   } else if (getLangOpts().ObjC &&
              getLangOpts().ObjCRuntime.hasTerminate())
     name = "objc_terminate";
+  else if (const FunctionDecl *FD = getAsmLabeledLibFunction("abort"))
+    name = getMangledName(GlobalDecl(FD));
   else
     name = "abort";
   return CreateRuntimeFunction(FTy, name);
@@ -1442,6 +1444,7 @@ llvm::BasicBlock *CodeGenFunction::getTerminateLandingPad() {
   llvm::CallInst *terminateCall =
       CGM.getCXXABI().emitTerminateForUnexpectedException(*this, Exn);
   terminateCall->setDoesNotReturn();
+  CGM.noteLibFunctionCall(terminateCall);
   Builder.CreateUnreachable();
 
   // Restore the saved insertion state.
@@ -1466,6 +1469,7 @@ llvm::BasicBlock *CodeGenFunction::getTerminateHandler() {
   llvm::CallInst *terminateCall =
       CGM.getCXXABI().emitTerminateForUnexpectedException(*this, Exn);
   terminateCall->setDoesNotReturn();
+  CGM.noteLibFunctionCall(terminateCall);
   Builder.CreateUnreachable();
 
   // Restore the saved insertion state.
@@ -1501,6 +1505,7 @@ llvm::BasicBlock *CodeGenFunction::getTerminateFunclet() {
   llvm::CallInst *terminateCall =
       CGM.getCXXABI().emitTerminateForUnexpectedException(*this, nullptr);
   terminateCall->setDoesNotReturn();
+  CGM.noteLibFunctionCall(terminateCall);
   Builder.CreateUnreachable();
 
   // Restore the saved insertion state.
