@@ -580,7 +580,6 @@ define void @merge_chain_with_noalias_store(ptr %p, ptr noalias %q, i64 %x, i64 
 ; CHECK-NEXT:    [[INSERT_FIRST:%.*]] = and i64 [[X]], 1
 ; CHECK-NEXT:    [[KEEP_FIRST:%.*]] = and i64 [[OLD]], -2
 ; CHECK-NEXT:    [[FIRST:%.*]] = or disjoint i64 [[KEEP_FIRST]], [[INSERT_FIRST]]
-; CHECK-NEXT:    store i64 [[FIRST]], ptr [[P]], align 8
 ; CHECK-NEXT:    [[SHIFTED:%.*]] = shl i64 [[Y]], 1
 ; CHECK-NEXT:    [[INSERT_LAST:%.*]] = and i64 [[SHIFTED]], 2
 ; CHECK-NEXT:    [[KEEP_LAST:%.*]] = and i64 [[FIRST]], -3
