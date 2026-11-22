@@ -76,7 +76,8 @@ struct ClonedCodeInfo {
 
   /// This is set to true if the cloned code contains a 'dynamic' alloca.
   /// Dynamic allocas are allocas that are either not in the entry block or they
-  /// are in the entry block but are not a constant size.
+  /// are in the entry block but are not a constant size or are used with
+  /// inalloca.
   bool ContainsDynamicAllocas = false;
 
   /// All cloned call sites that have operand bundles attached are appended to
@@ -272,6 +273,16 @@ CloneAndPruneFunctionInto(Function *NewFunc, const Function *OldFunc,
                           SmallVectorImpl<ReturnInst *> &Returns,
                           const char *NameSuffix, ClonedCodeInfo &CodeInfo);
 
+/// Like CloneAndPruneFunctionInto, but moves the body of \p OldFunc into
+/// \p NewFunc instead of copying it, with \p ArgValues replacing its
+/// arguments. \p OldFunc is left with an unreachable body, so it must have no
+/// other uses that can be reached. \p OnBlockMerged is called when a block is
+/// merged into its predecessor.
+LLVM_ABI void moveAndPruneFunctionInto(
+    Function *NewFunc, Function *OldFunc, ArrayRef<Value *> ArgValues,
+    SmallVectorImpl<ReturnInst *> &Returns, ClonedCodeInfo &CodeInfo,
+    function_ref<void(BasicBlock *, BasicBlock *)> OnBlockMerged = nullptr);
+
 /// This class captures the data input to the InlineFunction call, and records
 /// the auxiliary results produced by it.
 class InlineFunctionInfo {
@@ -306,11 +317,21 @@ public:
   /// for regular inlining, but not for inlining from sample profile loader.
   bool UpdateProfile;
 
+  /// The callee is deleted after this call is inlined, so its body may be
+  /// moved into the caller instead of cloned. The call must be the only live
+  /// use of the callee. This is not cleared by reset().
+  bool CalleeDeletedAfterInlining = false;
+
+  /// InlineFunction sets this if it moved the body of the callee into the
+  /// caller, leaving the callee with an unreachable body.
+  bool CalleeBodyMoved = false;
+
   void reset() {
     StaticAllocas.clear();
     InlinedCallSites.clear();
     ConvergenceControlToken = nullptr;
     CallSiteEHPad = nullptr;
+    CalleeBodyMoved = false;
   }
 };
 
