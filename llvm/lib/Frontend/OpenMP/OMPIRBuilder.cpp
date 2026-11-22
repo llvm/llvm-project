@@ -13382,6 +13382,10 @@ void OffloadEntriesInfoManager::registerDeviceGlobalVarEntryInfo(
         Entry.setVarSize(VarSize);
         Entry.setLinkage(Linkage);
       }
+      // The tracked global may have been replaced by one of a different type
+      // and erased, which clears the handle; adopt the re-registered one.
+      if (!Entry.getAddress())
+        Entry.setAddress(Addr);
       return;
     }
     if (Flags == OffloadEntriesInfoManager::OMPTargetGlobalVarEntryIndirect ||
