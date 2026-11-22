@@ -23,18 +23,18 @@ while.end:
 define i32 @caller(i32 %Base, i32 %Power) {
 ; CHECK-LABEL: define i32 @caller
 ; CHECK-SAME: (i32 [[BASE:%.*]], i32 [[POWER:%.*]]) {
-; CHECK-NEXT:    [[ISZERO_I:%.*]] = icmp eq i32 [[POWER]], 0
-; CHECK-NEXT:    br i1 [[ISZERO_I]], label [[POW_EXIT:%.*]], label [[WHILE_BODY_I:%.*]]
-; CHECK:       while.body.i:
-; CHECK-NEXT:    [[VAL_I:%.*]] = phi i32 [ [[MUL_I:%.*]], [[WHILE_BODY_I]] ], [ 1, [[TMP0:%.*]] ]
-; CHECK-NEXT:    [[POWER_PHI_I:%.*]] = phi i32 [ [[DEC_I:%.*]], [[WHILE_BODY_I]] ], [ [[POWER]], [[TMP0]] ]
-; CHECK-NEXT:    [[DEC_I]] = add i32 [[POWER_PHI_I]], -1
-; CHECK-NEXT:    [[MUL_I]] = mul i32 [[VAL_I]], [[BASE]]
-; CHECK-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[DEC_I]], 0
-; CHECK-NEXT:    br i1 [[TOBOOL_NOT_I]], label [[POW_EXIT]], label [[WHILE_BODY_I]]
+; CHECK-NEXT:    [[ISZERO:%.*]] = icmp eq i32 [[POWER]], 0
+; CHECK-NEXT:    br i1 [[ISZERO]], label [[POW_EXIT:%.*]], label [[WHILE_BODY:%.*]]
+; CHECK:       while.body:
+; CHECK-NEXT:    [[VAL:%.*]] = phi i32 [ [[MUL:%.*]], [[WHILE_BODY]] ], [ 1, [[TMP0:%.*]] ]
+; CHECK-NEXT:    [[POWER_PHI:%.*]] = phi i32 [ [[DEC:%.*]], [[WHILE_BODY]] ], [ [[POWER]], [[TMP0]] ]
+; CHECK-NEXT:    [[DEC]] = add i32 [[POWER_PHI]], -1
+; CHECK-NEXT:    [[MUL]] = mul i32 [[VAL]], [[BASE]]
+; CHECK-NEXT:    [[TOBOOL_NOT:%.*]] = icmp eq i32 [[DEC]], 0
+; CHECK-NEXT:    br i1 [[TOBOOL_NOT]], label [[POW_EXIT]], label [[WHILE_BODY]]
 ; CHECK:       pow.exit:
-; CHECK-NEXT:    [[RES_I:%.*]] = phi i32 [ 1, [[TMP0]] ], [ [[MUL_I]], [[WHILE_BODY_I]] ]
-; CHECK-NEXT:    ret i32 [[RES_I]]
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ 1, [[TMP0]] ], [ [[MUL]], [[WHILE_BODY]] ]
+; CHECK-NEXT:    ret i32 [[RES]]
 ;
   %res = call i32 @pow(i32 %Base, i32 %Power)
   ret i32 %res

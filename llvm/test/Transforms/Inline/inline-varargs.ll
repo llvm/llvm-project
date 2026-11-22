@@ -16,7 +16,7 @@ define void @thunk_caller(ptr %p) {
   ret void
 }
 ; CHECK-LABEL: define void @thunk_caller(ptr %p)
-; CHECK: call void (ptr, ...) @ext_method(ptr nonnull %this_adj.i, i32 42)
+; CHECK: call void (ptr, ...) @ext_method(ptr nonnull %this_adj, i32 42)
 
 define signext i16 @test_callee_2(...) {
   %res = musttail call signext i16 (...) @vararg_fn(...) #0

@@ -8,19 +8,19 @@
 
 ; CHECK: define i32 @test2
 ; CHECK-NEXT: entry:
-; CHECK:      %k.addr.i = alloca i32, align 4
-; CHECK:      %k2.i = alloca i32, align 4
+; CHECK:      %k.addr = alloca i32, align 4
+; CHECK:      %k2 = alloca i32, align 4
 ; CHECK:      %0 = load i32, ptr @global_var, align 4, !dbg !9
-; CHECK:      store i32 %0, ptr %k.addr.i, align 4
-; CHECK-NEXT: #dbg_value(ptr %k.addr.i, ![[KVAR:[0-9]+]], !DIExpression(), ![[KLINE:[0-9]+]]
-; CHECK-NEXT: #dbg_value(ptr %k2.i, ![[K2VAR:[0-9]+]], !DIExpression(), ![[GLINE:[0-9]+]]
-; CHECK-NEXT: %1 = load i32, ptr %k.addr.i, align 4,
+; CHECK:      store i32 %0, ptr %k.addr, align 4
+; CHECK-NEXT: #dbg_value(ptr %k.addr, ![[KVAR:[0-9]+]], !DIExpression(), ![[KLINE:[0-9]+]]
+; CHECK-NEXT: #dbg_value(ptr %k2, ![[K2VAR:[0-9]+]], !DIExpression(), ![[GLINE:[0-9]+]]
+; CHECK-NEXT: %1 = load i32, ptr %k.addr, align 4,
 ;;
 ;; dbg.values in this block should be remapped to the local load, but also
 ;; the Argument to the calling test2 function.
 ;;
-; CHECK: if.then.i:
-; CHECK-NEXT: %3 = load i32, ptr %k2.i,
+; CHECK: if.then:
+; CHECK-NEXT: %3 = load i32, ptr %k2,
 ; CHECK-NEXT: #dbg_value(i32 %3, ![[KVAR]], !DIExpression(), ![[KLINE]]
 ; CHECK-NEXT: #dbg_value(i32 %foo, ![[K2VAR]], !DIExpression(), ![[GLINE]]
 ;
@@ -28,8 +28,8 @@
 ;; referring to the @global_var load in the entry block. Check that we clone
 ;; from the terminator correctly.
 ;
-; CHECK: if.end.i:
-; CHECK-NEXT:  store i32 0, ptr %retval.i, align 4,
+; CHECK: if.end:
+; CHECK-NEXT:  store i32 0, ptr %retval, align 4,
 ; CHECK-NEXT:  #dbg_value(i32 0, ![[KVAR]], !DIExpression(), ![[KLINE]]
 ; CHECK-NEXT:  #dbg_value(i32 %0, ![[K2VAR]], !DIExpression(), ![[GLINE]]
 ; CHECK-NEXT:  br label %test.exit,
@@ -40,7 +40,7 @@
 ; CHECK: test.exit:
 ; CHECK-NEXT: #dbg_value(i32 %0, ![[KVAR]], !DIExpression(), ![[KLINE]]
 ; CHECK-NEXT: #dbg_value(i32 %bar, ![[K2VAR]], !DIExpression(), ![[GLINE]]
-; CHECK-NEXT: %4 = load i32, ptr %retval.i, align 4,
+; CHECK-NEXT: %4 = load i32, ptr %retval, align 4,
 ; CHECK-NEXT: #dbg_value(i32 1, ![[KVAR]], !DIExpression(), ![[KLINE]]
 ; CHECK-NEXT: #dbg_value(i32 1, ![[K2VAR]], !DIExpression(), ![[GLINE]]
 ;

@@ -40,7 +40,7 @@ lpad:
   resume i32 %lp
 }
 ; CHECK: define void @outer_multiple_resume()
-; CHECK: %lp.i = landingpad
+; CHECK: %lp{{.*}} = landingpad
 ; CHECK-NEXT: catch ptr @exception_inner
 ; CHECK-NEXT: catch ptr @exception_outer
 ; Check that there isn't another "catch" clause:
@@ -74,7 +74,7 @@ lpad:
   resume i32 %lp
 }
 ; CHECK: define void @outer_resume_and_call()
-; CHECK: %lp.i = landingpad
+; CHECK: %lp{{.*}} = landingpad
 ; CHECK-NEXT: catch ptr @exception_inner
 ; CHECK-NEXT: catch ptr @exception_outer
 ; Check that there isn't another "catch" clause:
@@ -111,7 +111,7 @@ lpad:
   resume i32 %lp
 }
 ; CHECK: define void @outer_no_resume_or_call()
-; CHECK: %lp.i = landingpad
+; CHECK: %lp{{.*}} = landingpad
 ; CHECK-NEXT: catch ptr @exception_inner
 ; CHECK-NEXT: catch ptr @exception_outer
 ; Check that there isn't another "catch" clause:
