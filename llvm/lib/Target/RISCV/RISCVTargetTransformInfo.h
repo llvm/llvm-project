@@ -58,15 +58,6 @@ class RISCVTTIImpl final : public BasicTTIImplBase<RISCVTTIImpl> {
   InstructionCost getRISCVInstructionCost(ArrayRef<unsigned> OpCodes, MVT VT,
                                           TTI::TargetCostKind CostKind) const;
 
-  /// This function calculates the costs for one or more RVV opcodes based
-  /// on the type and the cost kind.
-  /// \param Opcodes A list of opcodes of the RVV instruction to evaluate.
-  /// \param Tp The Type associated with the RVV instructions. Will be legalized
-  /// and the result multiplied by the legalization cost;
-  /// \param CostKind The type of cost to compute.
-  InstructionCost getRISCVInstructionCost(ArrayRef<unsigned> OpCodes, Type *Tp,
-                                          TTI::TargetCostKind CostKind) const;
-
   // Return the cost of generating a PC relative address
   InstructionCost
   getStaticDataAddrGenerationCost(const TTI::TargetCostKind CostKind) const;
@@ -75,6 +66,10 @@ class RISCVTTIImpl final : public BasicTTIImplBase<RISCVTTIImpl> {
   /// type.
   InstructionCost getConstantPoolLoadCost(Type *Ty,
                                           TTI::TargetCostKind CostKind) const;
+
+  std::optional<InstructionCost>
+  getIndexVectorCost(Type *Ty, std::pair<InstructionCost, MVT> LT,
+                     TTI::TargetCostKind CostKind) const;
 
   /// If this shuffle can be lowered as a masked slide pair (at worst),
   /// return a cost for it.
@@ -102,7 +97,9 @@ public:
 
   /// Return the cost of materializing an immediate for a value operand of
   /// a store instruction.
-  InstructionCost getStoreImmCost(Type *VecTy, TTI::OperandValueInfo OpInfo,
+  InstructionCost getStoreImmCost(Type *VecTy,
+                                  std::pair<InstructionCost, MVT> LT,
+                                  TTI::OperandValueInfo OpInfo,
                                   TTI::TargetCostKind CostKind) const;
 
   InstructionCost getIntImmCost(const APInt &Imm, Type *Ty,
