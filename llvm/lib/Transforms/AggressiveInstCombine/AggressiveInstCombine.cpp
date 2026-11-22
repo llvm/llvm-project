@@ -22,6 +22,7 @@
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/GlobalsModRef.h"
+#include "llvm/Analysis/MemorySSA.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -2149,19 +2150,57 @@ public:
 };
 } // namespace
 
+static bool isLoadAvailable(LoadInst &Load, StoreInst &Store, AliasAnalysis &AA,
+                            DominatorTree &DT,
+                            std::unique_ptr<MemorySSA> &MSSA) {
+  if (!MSSA)
+    MSSA = std::make_unique<MemorySSA>(*Store.getFunction(), &AA, &DT);
+  MemoryUseOrDef *LoadAccess = MSSA->getMemoryAccess(&Load);
+  auto *StoreAccess =
+      dyn_cast_or_null<MemoryDef>(MSSA->getMemoryAccess(&Store));
+  if (!LoadAccess || !StoreAccess)
+    return false;
+
+  // Start before the store itself. A clobber that dominates the load proves
+  // that its value is still available at the store.
+  MemoryLocation Loc = MemoryLocation::get(&Load).getWithoutAATags();
+  MemoryAccess *Clobber = MSSA->getWalker()->getClobberingMemoryAccess(
+      StoreAccess->getDefiningAccess(), Loc);
+  return MSSA->dominates(Clobber, LoadAccess);
+}
+
 static std::optional<BitRange>
 selectStoreUpdateRange(StoreInst &Store, const AccessRange &Access,
-                       const PreservationCheckValues &PreservationValues) {
+                       const PreservationCheckValues &PreservationValues,
+                       AliasAnalysis &AA, DominatorTree &DT,
+                       std::unique_ptr<MemorySSA> &MSSA) {
+  const auto Updates = computeStoreUpdates(Store, Access.Bits);
+  if (Updates.empty())
+    return std::nullopt;
+
   // Look up the value recorded for this access by a load or an earlier store
   // in the current block.
   if (Value *ValueBeforeStore = PreservationValues.lookup(Access)) {
-    const auto Updates = computeStoreUpdates(Store, Access.Bits);
     auto Local = llvm::find_if(Updates, [&](const StoreUpdate &Match) {
       return Match.PreservedValue == ValueBeforeStore;
     });
     if (Local != Updates.end() && Local->Update)
       return Local->Update;
   }
+
+  // If the records in this block yield no candidate, try the first simple
+  // load of the store's address.
+  for (const StoreUpdate &Match : Updates) {
+    auto *Load = dyn_cast<LoadInst>(Match.PreservedValue);
+    if (!Load || !Load->isSimple() ||
+        Load->getPointerOperand() != Store.getPointerOperand())
+      continue;
+    if (Load->getParent() == Store.getParent() || !Match.Update ||
+        !isLoadAvailable(*Load, Store, AA, DT, MSSA))
+      return std::nullopt;
+    return Match.Update;
+  }
+
   return std::nullopt;
 }
 
@@ -2170,7 +2209,9 @@ selectStoreUpdateRange(StoreInst &Store, const AccessRange &Access,
 // not form a candidate.
 static void collectStoreChain(StoreInst &Store, const DataLayout &DL,
                               CurrentStoreChains &CurrentChains,
-                              PreservationCheckValues &PreservationValues) {
+                              PreservationCheckValues &PreservationValues,
+                              AliasAnalysis &AA, DominatorTree &DT,
+                              std::unique_ptr<MemorySSA> &MSSA) {
   auto CurrentAccess = getAccessRange(Store, DL);
   if (!CurrentAccess) {
     CurrentChains.finalizeOnModRef(Store);
@@ -2178,8 +2219,8 @@ static void collectStoreChain(StoreInst &Store, const DataLayout &DL,
     return;
   }
 
-  const auto Update =
-      selectStoreUpdateRange(Store, *CurrentAccess, PreservationValues);
+  const auto Update = selectStoreUpdateRange(Store, *CurrentAccess,
+                                             PreservationValues, AA, DT, MSSA);
   if (Update)
     CurrentChains.add(StoreChain{CurrentAccess->Base,
                                  CurrentAccess->Bits,
@@ -2241,13 +2282,16 @@ static bool mergeStoreChain(const StoreChain &Chain) {
 /// contiguous bit range and the last store covers the full access.
 ///
 /// Within each basic block, collect stores with a common base and overlapping
-/// accesses. Use prior memory values to identify the updated bits, and end
-/// chains at interfering accesses. Split candidates at overlapping updates in
-/// program order and at gaps in address order.
+/// accesses. Identify the updated bits using local memory values or a load in
+/// a predecessor proved available by MemorySSA. End chains at interfering
+/// accesses. Split candidates at overlapping updates in program order and at
+/// gaps in address order.
 static bool foldStoreChains(Function &F, AliasAnalysis &AA, DominatorTree &DT) {
   const DataLayout &DL = F.getDataLayout();
   BatchAAResults BatchAA(AA);
   SmallVector<StoreChain, 4> Chains;
+  std::unique_ptr<MemorySSA> MSSA;
+
   for (BasicBlock &BB : F) {
     if (!DT.isReachableFromEntry(&BB))
       continue;
@@ -2274,6 +2318,9 @@ static bool foldStoreChains(Function &F, AliasAnalysis &AA, DominatorTree &DT) {
     }
     CurrentChains.finalizeAll();
   }
+
+  // Finish clobber queries before applying the store folds.
+  MSSA.reset();
 
   bool Changed = false;
   for (const StoreChain &Chain : splitStoreChainsByContiguity(Chains))
