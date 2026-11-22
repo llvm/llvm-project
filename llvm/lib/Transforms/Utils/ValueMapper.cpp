@@ -180,6 +180,12 @@ private:
   ValueToValueMapTy &getVM() { return *MCs[CurrentMCID].VM; }
   ValueMaterializer *getMaterializer() { return MCs[CurrentMCID].Materializer; }
 
+  /// Return true if a value that maps to itself does not need to be stored in
+  /// the map.
+  bool skipIdentityEntries() {
+    return (Flags & RF_NoModuleLevelChanges) && !getMaterializer();
+  }
+
   Value *mapBlockAddress(const BlockAddress &BA);
 
   /// Map metadata that doesn't require visiting operands.
@@ -356,6 +362,8 @@ Value *Mapper::mapValue(const Value *V) {
   if (isa<GlobalValue>(V)) {
     if (Flags & RF_NullMapMissingGlobalValues)
       return nullptr;
+    if (skipIdentityEntries())
+      return const_cast<Value *>(V);
     return getVM()[V] = const_cast<Value *>(V);
   }
 
@@ -434,6 +442,11 @@ Value *Mapper::mapValue(const Value *V) {
   Constant *C = const_cast<Constant*>(dyn_cast<Constant>(V));
   if (!C)
     return nullptr;
+
+  // Constants without operands also map to themselves unless their type is
+  // remapped.
+  if (isa<ConstantData>(C) && !TypeMapper && skipIdentityEntries())
+    return C;
 
   if (BlockAddress *BA = dyn_cast<BlockAddress>(C))
     return mapBlockAddress(*BA);
