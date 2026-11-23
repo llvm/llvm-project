@@ -1,6 +1,7 @@
 // RUN: %clang_cc1 -fopenmp -triple x86_64-linux-gnu -fclangir %s -verify -emit-cir -o -
 
 void clash(void);
+int globalX = 10;
 
 void do_things() {
   int i;
@@ -9,6 +10,10 @@ void do_things() {
   int a, b;
   // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP PARALLEL 'firstprivate' clause}}
 #pragma omp parallel shared(a) firstprivate(b)
+  {}
+  
+// expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP private clause with global variable.}}
+#pragma omp parallel private(globalX) 
   {}
 
   // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP SINGLE 'copyprivate' clause}}

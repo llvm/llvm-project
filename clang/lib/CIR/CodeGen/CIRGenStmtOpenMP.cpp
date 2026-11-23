@@ -25,6 +25,11 @@
 using namespace clang;
 using namespace clang::CIRGen;
 
+static mlir::omp::PrivateClauseOp emitScalarPrivatizer(CIRGenModule &cgm,
+                                                       mlir::Location loc,
+                                                       llvm::StringRef baseName,
+                                                       mlir::Type elemTy);
+
 mlir::LogicalResult
 CIRGenFunction::emitOMPScopeDirective(const OMPScopeDirective &s) {
   getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP OMPScopeDirective");
@@ -173,16 +178,18 @@ static mlir::LogicalResult
 emitParallelClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
                     CIRGenBuilderTy &builder, mlir::Location loc,
                     llvm::ArrayRef<const OMPClause *> clauses,
-                    mlir::omp::ParallelOperands &clauseOps) {
+                    mlir::omp::ParallelOperands &clauseOps,
+                    llvm::SmallVector<const VarDecl *> &emittedAsPrivate) {
   OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
   ce.emitIf(clauseOps, llvm::omp::Directive::OMPD_parallel);
   ce.emitNumThreads(clauseOps);
+  ce.emitPrivate(clauseOps, emittedAsPrivate, emitScalarPrivatizer);
   ce.emitProcBind(clauseOps);
   return ce.emitNYI</*supported=*/OMPIfClause, OMPNumThreadsClause,
-                    OMPProcBindClause, OMPSharedClause>(
+                    OMPPrivateClause, OMPProcBindClause, OMPSharedClause>(
       /*nyi=*/OpenMPNYIClauseList<OMPAllocateClause, OMPCopyinClause,
                                   OMPDefaultClause, OMPFirstprivateClause,
-                                  OMPPrivateClause, OMPReductionClause>{},
+                                  OMPReductionClause>{},
       llvm::omp::Directive::OMPD_parallel);
 }
 
@@ -218,6 +225,7 @@ static mlir::LogicalResult emitParallelOp(
     omp::ConstructQueue::const_iterator item, mlir::Location begin,
     mlir::Location end, const mlir::omp::ParallelOperands &clauseOps,
     llvm::function_ref<mlir::LogicalResult()> emitBody,
+    llvm::SmallVector<const VarDecl *> &emittedAsPrivate,
     bool isComposite = false,
     llvm::ArrayRef<std::pair<const VarDecl *, Address>> counterMolds = {}) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
@@ -244,6 +252,18 @@ static mlir::LogicalResult emitParallelOp(
   mlir::Block &block = parallelOp.getRegion().emplaceBlock();
   for (auto &counterMold : counterMolds)
     block.addArgument(counterMold.second.getPointer().getType(), begin);
+
+  for (auto varAddr : clauseOps.privateVars)
+    block.addArgument(varAddr.getType(), varAddr.getLoc());
+
+  llvm::SmallVector<CIRGenFunction::DeclMapRevertingRAII> guards;
+  guards.reserve(emittedAsPrivate.size());
+  for (auto [idx, vd] : llvm::enumerate(emittedAsPrivate)) {
+    Address origAddr = cgf.getAddrOfLocalVar(vd);
+    guards.emplace_back(cgf, vd);
+    mlir::Value blockSSA = block.getArgument(idx);
+    cgf.replaceAddrOfLocalVar(vd, Address(blockSSA, origAddr.getAlignment()));
+  }
 
   mlir::LogicalResult res = emitOMPRegionBody<mlir::omp::TerminatorOp>(
       cgf, block, begin, end, [&]() -> mlir::LogicalResult {
@@ -286,13 +306,14 @@ static mlir::LogicalResult emitParallel(
     return mlir::failure();
 
   mlir::omp::ParallelOperands parallelOps;
-  if (mlir::failed(emitParallelClauses(cgf, cgf.getCIRGenModule(),
-                                       cgf.getBuilder(), begin,
-                                       parallelItem->clauses, parallelOps)))
+  llvm::SmallVector<const VarDecl *> emittedAsPrivate;
+  if (mlir::failed(emitParallelClauses(
+          cgf, cgf.getCIRGenModule(), cgf.getBuilder(), begin,
+          parallelItem->clauses, parallelOps, emittedAsPrivate)))
     return mlir::failure();
 
   return emitParallelOp(cgf, s, queue, parallelItem, begin, end, parallelOps,
-                        emitBody);
+                        emitBody, emittedAsPrivate);
 }
 
 /// Evaluates the clauses allowed on an omp.teams leaf; none are supported
@@ -906,8 +927,10 @@ emitOMPDistributeParallelFor(CIRGenFunction &cgf, const DirectiveTy &s,
   if (mlir::failed(checkSynthesizedClauses(cgf, s, parallelItem)))
     return mlir::failure();
   mlir::omp::ParallelOperands parallelOps;
+  llvm::SmallVector<const VarDecl *> emittedAsPrivate;
   if (mlir::failed(emitParallelClauses(cgf, cgm, builder, loc,
-                                       parallelItem->clauses, parallelOps)))
+                                       parallelItem->clauses, parallelOps,
+                                       emittedAsPrivate)))
     return mlir::failure();
 
   if (mlir::failed(checkSynthesizedClauses(cgf, s, forItem)))
@@ -948,7 +971,7 @@ emitOMPDistributeParallelFor(CIRGenFunction &cgf, const DirectiveTy &s,
         return emitOMPDistributeParallelForLoop(cgf, s, distributeOps,
                                                 wsloopOps);
       },
-      /*isComposite=*/true, counterMolds);
+      emittedAsPrivate, /*isComposite=*/true, counterMolds);
 }
 
 mlir::LogicalResult
@@ -1199,8 +1222,10 @@ mlir::LogicalResult CIRGenFunction::emitOMPParallelMasterDirective(
     return mlir::failure();
 
   mlir::omp::ParallelOperands clauseOps;
+  llvm::SmallVector<const VarDecl *> emittedAsPrivate;
   if (mlir::failed(emitParallelClauses(*this, getCIRGenModule(), builder, begin,
-                                       parallelItem->clauses, clauseOps)))
+                                       parallelItem->clauses, clauseOps,
+                                       emittedAsPrivate)))
     return mlir::failure();
 
   return emitParallelOp(
@@ -1208,7 +1233,8 @@ mlir::LogicalResult CIRGenFunction::emitOMPParallelMasterDirective(
       [&]() -> mlir::LogicalResult {
         const CapturedStmt *cs = s.getCapturedStmt(llvm::omp::OMPD_parallel);
         return emitMasterOp(*this, begin, end, cs->getCapturedStmt());
-      });
+      },
+      emittedAsPrivate);
 }
 mlir::LogicalResult CIRGenFunction::emitOMPParallelSectionsDirective(
     const OMPParallelSectionsDirective &s) {
