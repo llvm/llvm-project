@@ -69,6 +69,9 @@ public:
                         int *BytesAdded = nullptr) const override;
   bool
   reverseBranchCondition(SmallVectorImpl<MachineOperand> &Cond) const override;
+  bool invertCompare(MachineInstr &MI) const override;
+  bool canInvertConditionUse(const MachineOperand &MO) const override;
+  void invertConditionUse(MachineOperand &MO) const override;
 };
 
 } // namespace llvm

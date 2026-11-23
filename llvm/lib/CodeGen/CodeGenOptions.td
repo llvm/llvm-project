@@ -200,6 +200,8 @@ defm : BoolField<"machine-cse-aggressive", "false",
 // Threshold to avoid excessive cost to compute isProfitableToCSE.
 defm : ValueField<"machine-cse-csuses-threshold", "int", "1024",
   "Threshold for the size of CSUses">;
+defm : BoolField<"machine-cse-inverted-compares", "true",
+  "Eliminate compares computing the inverse of an available compare by inverting their users">;
 
 // MachineCombiner.cpp
 defm : BoolField<"machine-combiner-dump-subst-intrs", "false",
