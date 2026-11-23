@@ -70,7 +70,7 @@ define ptr @test_chr_with_coro_id(ptr %i) !prof !14 {
 ; CHECK-NEXT:    call void @foo()
 ; CHECK-NEXT:    br label [[BB_CORO_ID]]
 ; CHECK:       bb.coro.id:
-; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id(i32 0, ptr null, ptr nonnull @f, ptr nonnull @f.resumers)
+; CHECK-NEXT:    [[ID:%.*]] = call token @llvm.coro.id.p0(i32 0, ptr null, ptr nonnull @f, ptr nonnull @f.resumers)
 ; CHECK-NEXT:    [[NEED_DYN_ALLOC:%.*]] = call i1 @llvm.coro.alloc(token [[ID]])
 ; CHECK-NEXT:    br i1 [[NEED_DYN_ALLOC]], label [[BB_CORO_DYN_ALLOC:%.*]], label [[BB_CORO_BEGIN:%.*]]
 ; CHECK:       bb.coro.dyn.alloc:
@@ -78,7 +78,7 @@ define ptr @test_chr_with_coro_id(ptr %i) !prof !14 {
 ; CHECK-NEXT:    br label [[BB_CORO_BEGIN]]
 ; CHECK:       bb.coro.begin:
 ; CHECK-NEXT:    [[PHI:%.*]] = phi ptr [ null, [[BB_CORO_ID]] ], [ [[ALLOC]], [[BB_CORO_DYN_ALLOC]] ]
-; CHECK-NEXT:    [[HDL:%.*]] = call noalias nonnull ptr @llvm.coro.begin(token [[ID]], ptr [[PHI]])
+; CHECK-NEXT:    [[HDL:%.*]] = call noalias nonnull ptr @llvm.coro.begin.p0(token [[ID]], ptr [[PHI]])
 ; CHECK-NEXT:    ret ptr [[HDL]]
 ;
 entry:

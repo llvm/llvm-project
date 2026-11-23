@@ -83,7 +83,7 @@ void f() {
 
   // CHECK: [[Cleanup]]:
   // CHECK: call void @_ZNSt16coroutine_traitsIJvEE12promise_typeD1Ev(
-  // CHECK: %[[Mem0:.+]] = call ptr @llvm.coro.free(
+  // CHECK: %[[Mem0:.+]] = call ptr @llvm.coro.free.p0(
   // CHECK: %[[SIZE:.+]] = call i64 @llvm.coro.size.i64()
   // CHECK: call void @_ZdlPvm(ptr allocptr noundef %[[Mem0]], i64 noundef %[[SIZE]])
 
