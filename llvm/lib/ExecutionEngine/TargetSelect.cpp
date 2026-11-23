@@ -47,10 +47,11 @@ TargetMachine *EngineBuilder::selectTarget(const Triple &TargetTriple,
   // Adjust the triple to match what the user requested.
   const Target *TheTarget = nullptr;
   if (!MArch.empty()) {
-    auto I = find_if(TargetRegistry::targets(),
-                     [&](const Target &T) { return MArch == T.getName(); });
+    auto Targets = TargetRegistry::targets();
+    auto I =
+        find_if(Targets, [&](const Target &T) { return MArch == T.getName(); });
 
-    if (I == TargetRegistry::targets().end()) {
+    if (I == Targets.end()) {
       if (ErrorStr)
         *ErrorStr = "No available targets are compatible with this -march, "
                     "see -version for the available targets.\n";
