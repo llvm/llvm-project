@@ -1039,6 +1039,7 @@ static bool relax(Ctx &ctx, int pass, InputSection &sec) {
   bool changed = false;
   ArrayRef<SymbolAnchor> sa = ArrayRef(aux.anchors);
   uint64_t delta = 0;
+  uint32_t prevPassDelta = 0;
   bool tlsdescRelax = false, toLeShortForm = false;
 
   std::fill_n(aux.relocTypes.get(), relocs.size(), R_RISCV_NONE);
@@ -1046,6 +1047,7 @@ static bool relax(Ctx &ctx, int pass, InputSection &sec) {
   for (auto [i, r] : llvm::enumerate(relocs)) {
     const uint64_t loc = secAddr + r.offset - delta;
     uint32_t &cur = aux.relocDeltas[i], remove = 0;
+    uint32_t prevPassCur = cur;
     switch (r.type) {
     case R_RISCV_ALIGN: {
       const uint64_t nextLoc = loc + r.addend;
@@ -1068,9 +1070,9 @@ static bool relax(Ctx &ctx, int pass, InputSection &sec) {
     case R_RISCV_CALL_PLT:
       // Prevent oscillation between states by disallowing the increment of
       // `remove` after a few passes. The previous `remove` value is
-      // `cur-delta`.
+      // `prevPassCur - prevPassDelta`.
       if (relaxable(relocs, i)) {
-        remove = pass < 4 ? 6 : cur - delta;
+        remove = pass < 4 ? 6 : prevPassCur - prevPassDelta;
         relaxCall(ctx, sec, i, loc, r, remove);
       }
       break;
@@ -1118,6 +1120,7 @@ static bool relax(Ctx &ctx, int pass, InputSection &sec) {
       cur = delta;
       changed = true;
     }
+    prevPassDelta = prevPassCur;
   }
 
   for (const SymbolAnchor &a : sa) {
