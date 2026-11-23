@@ -1277,11 +1277,18 @@ std::unique_ptr<CompilerInstance> CompilerInstance::cloneForModuleCompileImpl(
   Instance.createSourceManager();
   SourceManager &SourceMgr = Instance.getSourceManager();
 
+  // Note that this module is part of the module build stack, so that we
+  // can detect cycles in the module graph.
   if (ThreadSafeConfig) {
-    // Detecting cycles in the module graph is responsibility of the client.
+    // The import locations belong to the source managers of other instances,
+    // which this one may outlive and which other threads may be using. Only
+    // keep the module names.
+    for (const auto &Entry : getSourceManager().getModuleBuildStack())
+      SourceMgr.pushModuleBuildStack(
+          Entry.first, FullSourceLoc(SourceLocation(), SourceMgr));
+    SourceMgr.pushModuleBuildStack(ModuleName,
+                                   FullSourceLoc(SourceLocation(), SourceMgr));
   } else {
-    // Note that this module is part of the module build stack, so that we
-    // can detect cycles in the module graph.
     SourceMgr.setModuleBuildStack(getSourceManager().getModuleBuildStack());
     SourceMgr.pushModuleBuildStack(
         ModuleName, FullSourceLoc(ImportLoc, getSourceManager()));
