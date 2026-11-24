@@ -45,9 +45,14 @@ module m
   !dir$ align(16) :: alloc_stmt
   real :: alloc_stmt(:)
   allocatable :: alloc_stmt
+  ! Neither are BIND(C) variables.
+  !WARNING: !DIR$ ALIGN is not yet implemented for BIND(C) variable 'bc' and was ignored [-Wignored-directive]
   !dir$ align(16) :: bc
-  !ERROR: !DIR$ ALIGN is not yet supported for BIND(C) variable 'bc'
   real, bind(c) :: bc
+  !WARNING: !DIR$ ALIGN is not yet implemented for BIND(C) variable 'bc_stmt' and was ignored [-Wignored-directive]
+  !dir$ align(16) :: bc_stmt
+  real :: bc_stmt
+  bind(c) :: bc_stmt
   ! A coarray is an error even when it is ALLOCATABLE.
   !dir$ align(16) :: co, alloc_co
   !ERROR: !DIR$ ALIGN may not apply to coarray 'co'

@@ -1,0 +1,22 @@
+! RUN: %flang_fc1 -fdebug-dump-symbols %s 2>&1 | FileCheck %s
+! A !DIR$ ALIGN request on a CUDA Fortran variable is ignored and leaves
+! nothing behind, whether the variable has its CUDA data attribute explicitly
+! or gets it implicitly as a local variable of a device subprogram.
+
+module align_cuda_m
+  !dir$ align(64) :: dv, da
+  real, device :: dv(10)
+  real, device, allocatable :: da(:)
+contains
+  attributes(device) subroutine dev()
+    !dir$ align(64) :: lv, la
+    real :: lv(10)
+    real, allocatable :: la(:)
+    block
+      !dir$ align(64) :: bv
+      real :: bv(10)
+    end block
+  end subroutine
+end module
+
+! CHECK-NOT: alignment:

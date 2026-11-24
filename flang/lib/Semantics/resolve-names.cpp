@@ -11211,6 +11211,23 @@ void ResolveNamesVisitor::FinishSpecificationPart(
   specPartState_.alignRequests.clear();
 }
 
+// True when the objects of the scope, which is that of a subprogram or of a
+// BLOCK construct in one, implicitly get the CUDA DEVICE attribute.
+static bool InCUDADeviceSubprogram(const Scope &scope) {
+  const Symbol *symbol{scope.kind() == Scope::Kind::BlockConstruct
+          ? GetProgramUnitContaining(scope).GetSymbol()
+          : scope.GetSymbol()};
+  if (const auto *details{
+          symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
+    if (auto attrs{details->cudaSubprogramAttrs()}) {
+      return *attrs == common::CUDASubprogramAttrs::Device ||
+          *attrs == common::CUDASubprogramAttrs::Global ||
+          *attrs == common::CUDASubprogramAttrs::Grid_Global;
+    }
+  }
+  return false;
+}
+
 // Record a !DIR$ ALIGN request on an object declared in the current scope.
 // A request that is ignored is not recorded, so that neither lowering nor
 // the module file sees it. A request on an object that the directive may not
@@ -11234,12 +11251,16 @@ void ResolveNamesVisitor::ApplyAlignDirective(
         "'%s' already has a different !DIR$ ALIGN alignment"_err_en_US);
     return;
   }
+  bool isAllocatableOrPointer{IsAllocatableOrPointer(symbol)};
   bool mayNotApply{IsDummy(symbol) || IsFunctionResult(symbol) ||
-      evaluate::IsCoarray(symbol) || object->cudaDataAttr()};
+      IsNamedConstant(symbol) || evaluate::IsCoarray(symbol) ||
+      symbol.test(Symbol::Flag::CrayPointee) ||
+      (symbol.owner().IsDerivedType() && !isAllocatableOrPointer)};
   if (!mayNotApply) {
     // The placement of an object in COMMON or EQUIVALENCE storage is fixed
-    // by storage association, and the storage of an ALLOCATABLE or POINTER
-    // object is not aligned yet.
+    // by storage association. The storage of a CUDA Fortran variable, of a
+    // BIND(C) variable, and of an ALLOCATABLE or POINTER object is not
+    // aligned yet.
     if (FindCommonBlockContaining(symbol) || FindEquivalenceSet(symbol)) {
       if (isFirstRequest) {
         context().Warn(common::UsageWarning::IgnoredDirective, name.source,
@@ -11247,7 +11268,23 @@ void ResolveNamesVisitor::ApplyAlignDirective(
             name.source);
       }
       return;
-    } else if (IsAllocatableOrPointer(symbol)) {
+    } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
+      // A local variable of a device subprogram gets the DEVICE attribute
+      // implicitly, after the specification part.
+      if (isFirstRequest) {
+        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
+            "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US,
+            name.source);
+      }
+      return;
+    } else if (symbol.attrs().test(Attr::BIND_C)) {
+      if (isFirstRequest) {
+        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
+            "!DIR$ ALIGN is not yet implemented for BIND(C) variable '%s' and was ignored"_warn_en_US,
+            name.source);
+      }
+      return;
+    } else if (isAllocatableOrPointer) {
       if (isFirstRequest) {
         context().Warn(common::UsageWarning::IgnoredDirective, name.source,
             "!DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER '%s' and was ignored"_warn_en_US,

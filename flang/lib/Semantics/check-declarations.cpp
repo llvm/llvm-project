@@ -833,14 +833,6 @@ void CheckHelper::CheckObjectEntity(
       messages_.Say(
           "!DIR$ ALIGN may not apply to named constant '%s'"_err_en_US,
           symbol.name());
-    } else if (symbol.attrs().test(Attr::BIND_C)) {
-      messages_.Say(
-          "!DIR$ ALIGN is not yet supported for BIND(C) variable '%s'"_err_en_US,
-          symbol.name());
-    } else if (details.cudaDataAttr()) {
-      messages_.Say(
-          "!DIR$ ALIGN is not yet supported for CUDA Fortran variable '%s'"_err_en_US,
-          symbol.name());
     } else if (evaluate::IsCoarray(symbol)) {
       messages_.Say(
           "!DIR$ ALIGN may not apply to coarray '%s'"_err_en_US, symbol.name());

@@ -4,9 +4,10 @@
 
 module m
   !dir$ align(64) :: a
-  !dir$ align(32) :: al, cm, eq
+  !dir$ align(32) :: al, cm, eq, bc
   real :: a(10), cm, eq, eq2
   real, allocatable :: al(:)
+  real, bind(c) :: bc
   common /blk/ cm
   equivalence (eq, eq2)
 end module
