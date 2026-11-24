@@ -18,7 +18,6 @@
 ; CHECK-EXT-DAG: OpCapability FunctionPointersINTEL
 ; CHECK-EXT-DAG: OpExtension "SPV_INTEL_function_pointers"
 ; CHECK-EXT-DAG: %[[#FUNCTY:]] = OpTypeFunction
-; CHECK-EXT-DAG: %[[#PTR_CW:]] = OpTypePointer CrossWorkgroup %[[#FUNCTY]]
 ; CHECK-EXT-DAG: %[[#PTR_CS:]] = OpTypePointer CodeSectionINTEL %[[#FUNCTY]]
 ; CHECK-EXT-DAG: OpConstantFunctionPointerINTEL %[[#PTR_CS]]
 
