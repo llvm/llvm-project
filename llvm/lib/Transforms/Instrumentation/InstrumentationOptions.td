@@ -672,8 +672,13 @@ defm : BoolField<"pgo-treat-unknown-as-cold", "false",
   "For cold function instrumentation, treat count unknown(e.g. unprofiled) functions as cold">;
 defm : BoolField<"pgo-treat-zero-mismatch-as-cold", "false",
   "Treat functions with all-zero mismatched profile counters as cold during PGO profile use">;
-defm : BoolField<"pgo-use-treat-unknown-as-cold", "true",
-  "Treat unprofiled functions as cold during PGO profile use">;
+defm : EnumField<"pgo-use-missing-func", "PGOMissingFuncBehavior",
+  "PGOMissingFuncBehavior::None",
+  "none,cold,hot",
+  ["PGOMissingFuncBehavior::None", "PGOMissingFuncBehavior::Cold",
+   "PGOMissingFuncBehavior::Hot"],
+  "How PGO profile use treats instrumentable functions missing from the profile "
+  "(none: leave unannotated, cold: mark cold with entry count 0, hot: mark hot)">;
 defm : BoolField<"pgo-verify-bfi", "false",
   "Print out mismatched BFI counts after setting profile metadata The print is enabled under -Rpass-analysis=pgo, or internal option -pass-remarks-analysis=pgo">;
 defm : ValueField<"pgo-verify-bfi-cutoff", "unsigned", "5",
