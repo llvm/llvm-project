@@ -458,7 +458,23 @@ bool SIRegisterInfo::isChainScratchRegister(Register VGPR) {
 const TargetRegisterClass *
 SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
                                           const MachineFunction &MF) const {
-  if (!ST.hasMAIInsts() || !(isVGPRClass(RC) || isAGPRClass(RC)))
+  if (!isVGPRClass(RC) && !isAGPRClass(RC))
+    return RC;
+
+  // Widen a restricted VGPR class (e.g. VGPR_32_Lo256) to the largest VGPR
+  // superclass that is legal for the subtarget.
+  if (isVGPRClass(RC)) {
+    const TargetRegisterClass *Widest = RC;
+    for (unsigned SuperID : RC->superclasses()) {
+      const TargetRegisterClass *SuperRC = getRegClass(SuperID);
+      if (SuperRC->isAllocatable() && isVGPRClass(SuperRC) &&
+          SuperRC->hasSubClass(Widest))
+        Widest = SuperRC;
+    }
+    RC = Widest;
+  }
+
+  if (!ST.hasMAIInsts())
     return RC;
 
   const TargetRegisterClass *AVRC = nullptr;

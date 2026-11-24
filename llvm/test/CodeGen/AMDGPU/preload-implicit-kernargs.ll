@@ -519,11 +519,11 @@ define amdgpu_kernel void @preload_block_count_xyz(ptr addrspace(1) inreg %out) 
 ; GFX942-NEXT:    .p2align 8
 ; GFX942-NEXT:  ; %bb.2:
 ; GFX942-NEXT:  .LBB11_0:
-; GFX942-NEXT:    v_mov_b32_e32 v3, 0
-; GFX942-NEXT:    v_mov_b32_e32 v0, s4
-; GFX942-NEXT:    v_mov_b32_e32 v1, s5
-; GFX942-NEXT:    v_mov_b32_e32 v2, s6
-; GFX942-NEXT:    global_store_dwordx3 v3, v[0:2], s[2:3]
+; GFX942-NEXT:    v_mov_b32_e32 v0, 0
+; GFX942-NEXT:    v_mov_b32_e32 v2, s4
+; GFX942-NEXT:    v_mov_b32_e32 v3, s5
+; GFX942-NEXT:    v_mov_b32_e32 v4, s6
+; GFX942-NEXT:    global_store_dwordx3 v0, v[2:4], s[2:3]
 ; GFX942-NEXT:    s_endpgm
 ;
 ; GFX90a-LABEL: preload_block_count_xyz:
@@ -535,11 +535,11 @@ define amdgpu_kernel void @preload_block_count_xyz(ptr addrspace(1) inreg %out) 
 ; GFX90a-NEXT:    .p2align 8
 ; GFX90a-NEXT:  ; %bb.2:
 ; GFX90a-NEXT:  .LBB11_0:
-; GFX90a-NEXT:    v_mov_b32_e32 v3, 0
-; GFX90a-NEXT:    v_mov_b32_e32 v0, s10
-; GFX90a-NEXT:    v_mov_b32_e32 v1, s11
-; GFX90a-NEXT:    v_mov_b32_e32 v2, s12
-; GFX90a-NEXT:    global_store_dwordx3 v3, v[0:2], s[8:9]
+; GFX90a-NEXT:    v_mov_b32_e32 v0, 0
+; GFX90a-NEXT:    v_mov_b32_e32 v2, s10
+; GFX90a-NEXT:    v_mov_b32_e32 v3, s11
+; GFX90a-NEXT:    v_mov_b32_e32 v4, s12
+; GFX90a-NEXT:    global_store_dwordx3 v0, v[2:4], s[8:9]
 ; GFX90a-NEXT:    s_endpgm
 ;
 ; GFX1250-LABEL: preload_block_count_xyz:
@@ -732,11 +732,11 @@ define amdgpu_kernel void @preload_workgroup_size_xyz(ptr addrspace(1) inreg %ou
 ; GFX942-NEXT:    s_lshr_b32 s0, s7, 16
 ; GFX942-NEXT:    s_and_b32 s1, s7, 0xffff
 ; GFX942-NEXT:    s_and_b32 s4, s8, 0xffff
-; GFX942-NEXT:    v_mov_b32_e32 v3, 0
-; GFX942-NEXT:    v_mov_b32_e32 v0, s1
-; GFX942-NEXT:    v_mov_b32_e32 v1, s0
-; GFX942-NEXT:    v_mov_b32_e32 v2, s4
-; GFX942-NEXT:    global_store_dwordx3 v3, v[0:2], s[2:3]
+; GFX942-NEXT:    v_mov_b32_e32 v0, 0
+; GFX942-NEXT:    v_mov_b32_e32 v2, s1
+; GFX942-NEXT:    v_mov_b32_e32 v3, s0
+; GFX942-NEXT:    v_mov_b32_e32 v4, s4
+; GFX942-NEXT:    global_store_dwordx3 v0, v[2:4], s[2:3]
 ; GFX942-NEXT:    s_endpgm
 ;
 ; GFX90a-LABEL: preload_workgroup_size_xyz:
@@ -752,11 +752,11 @@ define amdgpu_kernel void @preload_workgroup_size_xyz(ptr addrspace(1) inreg %ou
 ; GFX90a-NEXT:    s_lshr_b32 s0, s13, 16
 ; GFX90a-NEXT:    s_and_b32 s1, s13, 0xffff
 ; GFX90a-NEXT:    s_and_b32 s2, s14, 0xffff
-; GFX90a-NEXT:    v_mov_b32_e32 v3, 0
-; GFX90a-NEXT:    v_mov_b32_e32 v0, s1
-; GFX90a-NEXT:    v_mov_b32_e32 v1, s0
-; GFX90a-NEXT:    v_mov_b32_e32 v2, s2
-; GFX90a-NEXT:    global_store_dwordx3 v3, v[0:2], s[8:9]
+; GFX90a-NEXT:    v_mov_b32_e32 v0, 0
+; GFX90a-NEXT:    v_mov_b32_e32 v2, s1
+; GFX90a-NEXT:    v_mov_b32_e32 v3, s0
+; GFX90a-NEXT:    v_mov_b32_e32 v4, s2
+; GFX90a-NEXT:    global_store_dwordx3 v0, v[2:4], s[8:9]
 ; GFX90a-NEXT:    s_endpgm
 ;
 ; GFX1250-LABEL: preload_workgroup_size_xyz:
@@ -955,11 +955,11 @@ define amdgpu_kernel void @preloadremainder_xyz(ptr addrspace(1) inreg %out) #0 
 ; GFX942-NEXT:    s_lshr_b32 s0, s9, 16
 ; GFX942-NEXT:    s_lshr_b32 s1, s8, 16
 ; GFX942-NEXT:    s_and_b32 s4, s9, 0xffff
-; GFX942-NEXT:    v_mov_b32_e32 v3, 0
-; GFX942-NEXT:    v_mov_b32_e32 v0, s1
-; GFX942-NEXT:    v_mov_b32_e32 v1, s4
-; GFX942-NEXT:    v_mov_b32_e32 v2, s0
-; GFX942-NEXT:    global_store_dwordx3 v3, v[0:2], s[2:3]
+; GFX942-NEXT:    v_mov_b32_e32 v0, 0
+; GFX942-NEXT:    v_mov_b32_e32 v2, s1
+; GFX942-NEXT:    v_mov_b32_e32 v3, s4
+; GFX942-NEXT:    v_mov_b32_e32 v4, s0
+; GFX942-NEXT:    global_store_dwordx3 v0, v[2:4], s[2:3]
 ; GFX942-NEXT:    s_endpgm
 ;
 ; GFX90a-LABEL: preloadremainder_xyz:
@@ -973,11 +973,11 @@ define amdgpu_kernel void @preloadremainder_xyz(ptr addrspace(1) inreg %out) #0 
 ; GFX90a-NEXT:    s_lshr_b32 s0, s15, 16
 ; GFX90a-NEXT:    s_lshr_b32 s1, s14, 16
 ; GFX90a-NEXT:    s_and_b32 s2, s15, 0xffff
-; GFX90a-NEXT:    v_mov_b32_e32 v3, 0
-; GFX90a-NEXT:    v_mov_b32_e32 v0, s1
-; GFX90a-NEXT:    v_mov_b32_e32 v1, s2
-; GFX90a-NEXT:    v_mov_b32_e32 v2, s0
-; GFX90a-NEXT:    global_store_dwordx3 v3, v[0:2], s[8:9]
+; GFX90a-NEXT:    v_mov_b32_e32 v0, 0
+; GFX90a-NEXT:    v_mov_b32_e32 v2, s1
+; GFX90a-NEXT:    v_mov_b32_e32 v3, s2
+; GFX90a-NEXT:    v_mov_b32_e32 v4, s0
+; GFX90a-NEXT:    global_store_dwordx3 v0, v[2:4], s[8:9]
 ; GFX90a-NEXT:    s_endpgm
 ;
 ; GFX1250-LABEL: preloadremainder_xyz:
@@ -1119,11 +1119,11 @@ define amdgpu_kernel void @preload_block_count_z_workgroup_size_z_remainder_z(pt
 ; GFX942-NEXT:  .LBB22_0:
 ; GFX942-NEXT:    s_lshr_b32 s0, s9, 16
 ; GFX942-NEXT:    s_and_b32 s1, s8, 0xffff
-; GFX942-NEXT:    v_mov_b32_e32 v3, 0
-; GFX942-NEXT:    v_mov_b32_e32 v0, s6
-; GFX942-NEXT:    v_mov_b32_e32 v1, s1
-; GFX942-NEXT:    v_mov_b32_e32 v2, s0
-; GFX942-NEXT:    global_store_dwordx3 v3, v[0:2], s[2:3]
+; GFX942-NEXT:    v_mov_b32_e32 v0, 0
+; GFX942-NEXT:    v_mov_b32_e32 v2, s6
+; GFX942-NEXT:    v_mov_b32_e32 v3, s1
+; GFX942-NEXT:    v_mov_b32_e32 v4, s0
+; GFX942-NEXT:    global_store_dwordx3 v0, v[2:4], s[2:3]
 ; GFX942-NEXT:    s_endpgm
 ;
 ; GFX90a-LABEL: preload_block_count_z_workgroup_size_z_remainder_z:
@@ -1136,11 +1136,11 @@ define amdgpu_kernel void @preload_block_count_z_workgroup_size_z_remainder_z(pt
 ; GFX90a-NEXT:  .LBB22_0:
 ; GFX90a-NEXT:    s_lshr_b32 s0, s15, 16
 ; GFX90a-NEXT:    s_and_b32 s1, s14, 0xffff
-; GFX90a-NEXT:    v_mov_b32_e32 v3, 0
-; GFX90a-NEXT:    v_mov_b32_e32 v0, s12
-; GFX90a-NEXT:    v_mov_b32_e32 v1, s1
-; GFX90a-NEXT:    v_mov_b32_e32 v2, s0
-; GFX90a-NEXT:    global_store_dwordx3 v3, v[0:2], s[8:9]
+; GFX90a-NEXT:    v_mov_b32_e32 v0, 0
+; GFX90a-NEXT:    v_mov_b32_e32 v2, s12
+; GFX90a-NEXT:    v_mov_b32_e32 v3, s1
+; GFX90a-NEXT:    v_mov_b32_e32 v4, s0
+; GFX90a-NEXT:    global_store_dwordx3 v0, v[2:4], s[8:9]
 ; GFX90a-NEXT:    s_endpgm
 ;
 ; GFX1250-LABEL: preload_block_count_z_workgroup_size_z_remainder_z:
