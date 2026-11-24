@@ -590,8 +590,7 @@ define i32 @rhs_undemanded_low_bits_negative_unknown_lhs(i32 %x) {
 define i32 @rhs_undemanded_low_bits_nonconst(i32 %x, i32 %y) {
 ; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst(
 ; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 4
-; CHECK-NEXT:    [[OR:%.*]] = or i32 [[Y:%.*]], 15
-; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[OR]]
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[OR:%.*]]
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[ADD]], -16
 ; CHECK-NEXT:    ret i32 [[AND]]
 ;
@@ -619,10 +618,9 @@ define i32 @rhs_undemanded_low_bits_nonconst_commuted(i32 %x, i32 %y) {
 define i32 @rhs_undemanded_low_bits_nonconst_mask(i32 %x, i32 %y) {
 ; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_mask(
 ; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 5
-; CHECK-NEXT:    [[MASK:%.*]] = and i32 [[Y:%.*]], 63
+; CHECK-NEXT:    [[MASK:%.*]] = and i32 [[Y:%.*]], 32
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[MASK]]
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[ADD]], -32
-; CHECK-NEXT:    ret i32 [[AND]]
+; CHECK-NEXT:    ret i32 [[ADD]]
 ;
   %shl = shl i32 %x, 5
   %mask = and i32 %y, 63
@@ -634,10 +632,9 @@ define i32 @rhs_undemanded_low_bits_nonconst_mask(i32 %x, i32 %y) {
 define i32 @rhs_undemanded_low_bits_nonconst_both_low_zero(i32 %x, i32 %y) {
 ; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_both_low_zero(
 ; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 5
-; CHECK-NEXT:    [[MASK:%.*]] = and i32 [[Y:%.*]], 124
+; CHECK-NEXT:    [[MASK:%.*]] = and i32 [[Y:%.*]], 96
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[MASK]]
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[ADD]], -32
-; CHECK-NEXT:    ret i32 [[AND]]
+; CHECK-NEXT:    ret i32 [[ADD]]
 ;
   %shl = shl i32 %x, 5
   %mask = and i32 %y, 124
@@ -653,7 +650,7 @@ define i32 @rhs_undemanded_low_bits_nonconst_multiuse(i32 %x, i32 %y) {
 ; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X:%.*]], 4
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[Y:%.*]], 15
 ; CHECK-NEXT:    call void @use(i32 [[OR]])
-; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[OR]]
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[SHL]], [[Y]]
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[ADD]], -16
 ; CHECK-NEXT:    ret i32 [[AND]]
 ;
@@ -668,8 +665,7 @@ define i32 @rhs_undemanded_low_bits_nonconst_multiuse(i32 %x, i32 %y) {
 define <2 x i32> @rhs_undemanded_low_bits_nonconst_vector(<2 x i32> %x, <2 x i32> %y) {
 ; CHECK-LABEL: @rhs_undemanded_low_bits_nonconst_vector(
 ; CHECK-NEXT:    [[SHL:%.*]] = shl <2 x i32> [[X:%.*]], splat (i32 4)
-; CHECK-NEXT:    [[OR:%.*]] = or <2 x i32> [[Y:%.*]], splat (i32 15)
-; CHECK-NEXT:    [[ADD:%.*]] = add <2 x i32> [[SHL]], [[OR]]
+; CHECK-NEXT:    [[ADD:%.*]] = add <2 x i32> [[SHL]], [[OR:%.*]]
 ; CHECK-NEXT:    [[AND:%.*]] = and <2 x i32> [[ADD]], splat (i32 -16)
 ; CHECK-NEXT:    ret <2 x i32> [[AND]]
 ;

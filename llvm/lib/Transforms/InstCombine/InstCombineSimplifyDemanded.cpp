@@ -615,7 +615,9 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
     unsigned NtzLHS = (~DemandedMask & LHSKnown.Zero).countr_one();
     APInt DemandedFromRHS = DemandedFromOps;
     DemandedFromRHS.clearLowBits(NtzLHS);
-    if (ShrinkDemandedConstant(I, 1, DemandedFromRHS))
+    if (ShrinkDemandedConstant(I, 1, DemandedFromRHS) ||
+        (NtzLHS != 0 &&
+         SimplifyDemandedBits(I, 1, DemandedFromRHS, RHSKnown, Q, Depth + 1)))
       return disableWrapFlagsBasedOnUnusedHighBits(I, NLZ);
 
     // If we are known to be adding zeros to every bit below
