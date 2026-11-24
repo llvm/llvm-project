@@ -22,6 +22,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BasicAliasAnalysis.h"
+#include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/InstSimplifyFolder.h"
 #include "llvm/Analysis/Loads.h"
@@ -6502,7 +6503,7 @@ bool VectorCombine::narrowVectorFPOps(Instruction &I) {
 
   auto *WideVecTy = cast<VectorType>(Trunc->getOperand(0)->getType());
 
-  SmallVector<Instruction *, 16> ToRebuild;
+  SmallVector<Value *, 16> ToRebuild;
 
   InstructionCost OldCost = 0;
   InstructionCost NewCost = 0;
@@ -6532,6 +6533,11 @@ bool VectorCombine::narrowVectorFPOps(Instruction &I) {
         NewCost += Cost;
 
       ToRebuild.push_back(Ext);
+      continue;
+    }
+
+    if (auto *C = dyn_cast<Constant>(V)) {
+      ToRebuild.push_back(C);
       continue;
     }
 
@@ -6592,29 +6598,41 @@ bool VectorCombine::narrowVectorFPOps(Instruction &I) {
 
   DenseMap<Value *, Value *> Replacements;
 
-  for (Instruction *Inst : llvm::reverse(ToRebuild)) {
-    Builder.SetInsertPoint(Inst);
+  for (Value *Old : llvm::reverse(ToRebuild)) {
+    if (Instruction *Inst = dyn_cast<Instruction>(Old)) {
+      Builder.SetInsertPoint(Inst);
+    }
 
     Value *NewInst = nullptr;
-    if (auto *BO = dyn_cast<BinaryOperator>(Inst)) {
+    if (auto *BO = dyn_cast<BinaryOperator>(Old)) {
       Value *LHS = Replacements.lookup(BO->getOperand(0));
       Value *RHS = Replacements.lookup(BO->getOperand(1));
 
       NewInst = Builder.CreateBinOp(BO->getOpcode(), LHS, RHS);
+      // TODO: cleanup
       if (auto *NewBO = dyn_cast<Instruction>(NewInst))
         NewBO->copyFastMathFlags(BO);
-    } else if (auto *UO = dyn_cast<UnaryOperator>(Inst)) {
+    } else if (auto *UO = dyn_cast<UnaryOperator>(Old)) {
       Value *Op = Replacements.lookup(UO->getOperand(0));
 
       NewInst = Builder.CreateUnOp(UO->getOpcode(), Op);
       if (auto *NewUO = dyn_cast<Instruction>(NewInst))
         NewUO->copyFastMathFlags(UO);
-    } else if (auto *Ext = dyn_cast<FPExtInst>(Inst)) {
+    } else if (auto *Ext = dyn_cast<FPExtInst>(Old)) {
       NewInst = Ext->getOperand(0);
+    } else if (auto *C = dyn_cast<Constant>(Old)) {
+      // Check that constant can be represented in narrow type exactly
+      PreservedCastFlags RHSFlags;
+      Constant *NarrowC = getLosslessInvCast(C, NarrowVecTy, Instruction::FPExt,
+                                             *DL, &RHSFlags);
+      if (!NarrowC)
+        return false;
+      // No need to visit the narrowed constant
+      Replacements[Old] = NarrowC;
     }
 
     if (NewInst) {
-      Replacements[Inst] = NewInst;
+      Replacements[Old] = NewInst;
       Worklist.pushValue(NewInst);
     }
   }

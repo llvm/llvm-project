@@ -100,13 +100,14 @@ define <vscale x 8 x half> @narrow_bin_bin(<vscale x 8 x half> %a, <vscale x 8 x
   ret <vscale x 8 x half> %result
 }
 
-; Deeper chain: (a + b) * (c + d)
+; Deeper chain: (a + b) * 2.0 * (c + d)
 define <vscale x 8 x half> @narrow_deeper_chain(<vscale x 8 x half> %a, <vscale x 8 x half> %b, <vscale x 8 x half> %c, <vscale x 8 x half> %d) #0 {
 ; CHECK-LABEL: define <vscale x 8 x half> @narrow_deeper_chain(
 ; CHECK-SAME: <vscale x 8 x half> [[A:%.*]], <vscale x 8 x half> [[B:%.*]], <vscale x 8 x half> [[C:%.*]], <vscale x 8 x half> [[D:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[ADD1:%.*]] = fadd reassoc <vscale x 8 x half> [[A]], [[B]]
-; CHECK-NEXT:    [[ADD2:%.*]] = fadd reassoc <vscale x 8 x half> [[C]], [[D]]
-; CHECK-NEXT:    [[RESULT:%.*]] = fmul reassoc <vscale x 8 x half> [[ADD1]], [[ADD2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = fadd reassoc <vscale x 8 x half> [[A]], [[B]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fadd reassoc <vscale x 8 x half> [[C]], [[D]]
+; CHECK-NEXT:    [[TMP3:%.*]] = fmul reassoc <vscale x 8 x half> [[TMP1]], splat (half 2.000000e+00)
+; CHECK-NEXT:    [[RESULT:%.*]] = fmul reassoc <vscale x 8 x half> [[TMP3]], [[TMP2]]
 ; CHECK-NEXT:    ret <vscale x 8 x half> [[RESULT]]
 ;
   %ext.a = fpext reassoc <vscale x 8 x half> %a to <vscale x 8 x float>
@@ -115,8 +116,9 @@ define <vscale x 8 x half> @narrow_deeper_chain(<vscale x 8 x half> %a, <vscale 
   %ext.d = fpext reassoc <vscale x 8 x half> %d to <vscale x 8 x float>
   %add1 = fadd reassoc <vscale x 8 x float> %ext.a, %ext.b
   %add2 = fadd reassoc <vscale x 8 x float> %ext.c, %ext.d
-  %mul = fmul reassoc <vscale x 8 x float> %add1, %add2
-  %result = fptrunc reassoc <vscale x 8 x float> %mul to <vscale x 8 x half>
+  %mul1 = fmul reassoc <vscale x 8 x float> %add1, splat (float 2.000000e+00)
+  %mul2 = fmul reassoc <vscale x 8 x float> %mul1, %add2
+  %result = fptrunc reassoc <vscale x 8 x float> %mul2 to <vscale x 8 x half>
   ret <vscale x 8 x half> %result
 }
 
