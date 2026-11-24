@@ -2597,6 +2597,10 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         return false;
       auto *InstA = A.getContextInst();
       auto *InstB = B.getContextInst();
+      // Check the uses of an instruction's operands before the instruction.
+      if (InstA == InstB)
+        return A.Ty == FactOrCheck::EntryTy::UseCheck &&
+               B.Ty != FactOrCheck::EntryTy::UseCheck;
       return InstA->comesBefore(InstB);
     }
     return A.NumIn < B.NumIn;

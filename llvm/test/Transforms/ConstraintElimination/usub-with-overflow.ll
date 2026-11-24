@@ -299,12 +299,11 @@ define void @usub_operand_cmp_in_later_block(i8 %a) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[DOM:%.*]]
 ; CHECK:       t:
-; CHECK-NEXT:    [[TMP0:%.*]] = sub nuw i1 [[C:%.*]], false
-; CHECK-NEXT:    call void @use_i1(i1 [[TMP0]])
+; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    ret void
 ; CHECK:       dom:
-; CHECK-NEXT:    [[C]] = icmp ult i8 [[A:%.*]], 10
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[A:%.*]], 10
 ; CHECK-NEXT:    br i1 [[C]], label [[T:%.*]], label [[EXIT:%.*]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
@@ -368,14 +367,13 @@ define void @usub_struct_user_operand_cmp_in_later_block(i8 %a) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[DOM:%.*]]
 ; CHECK:       t:
-; CHECK-NEXT:    [[TMP0:%.*]] = sub nuw i1 [[C:%.*]], false
 ; CHECK-NEXT:    [[WO:%.*]] = call { i1, i1 } @llvm.usub.with.overflow.i1(i1 true, i1 false)
 ; CHECK-NEXT:    call void @use_struct_i1({ i1, i1 } [[WO]])
-; CHECK-NEXT:    call void @use_i1(i1 [[TMP0]])
+; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    call void @use_i1(i1 true)
 ; CHECK-NEXT:    ret void
 ; CHECK:       dom:
-; CHECK-NEXT:    [[C]] = icmp ult i8 [[A:%.*]], 10
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[A:%.*]], 10
 ; CHECK-NEXT:    br i1 [[C]], label [[T:%.*]], label [[EXIT:%.*]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
