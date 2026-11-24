@@ -869,8 +869,11 @@ KnownFPClass KnownFPClass::fma_neg_square(const KnownFPClass &KnownSquared_,
   KnownFPClass NegSquared = neg_square(KnownSquared, DenormalMode::getIEEE());
   KnownFPClass Known = fadd_impl(NegSquared, KnownAddend, /*IsFMA=*/true);
 
-  if (KnownAddend.isKnownNever(fcPosInf | fcNan) &&
-      NegSquared.isKnownNever(fcNan))
+  // A NaN can only arise from non-NaN inputs via fma(-inf, -(-inf), +inf) and
+  // fma(+inf, -(+inf), +inf).
+  if (KnownSquared.isKnownNeverNaN() && KnownAddend.isKnownNeverNaN() &&
+      (KnownSquared.isKnownNeverInfinity() ||
+       KnownAddend.isKnownNeverPosInfinity()))
     Known.knownNot(fcNan);
 
   Known.propagateNonSNaN(KnownSquared, KnownAddend);
