@@ -3474,18 +3474,26 @@ auto ExpressionAnalyzer::ResolveGeneric(const Symbol &symbol,
     // not depend on the order of the specifics.
     const auto &matches{
         nonElementalMatches.empty() ? elementalMatches : nonElementalMatches};
+    // The best match is one that no other match beats, and the call is
+    // ambiguous when another match ties with it. Comparing every pair, rather
+    // than each match with the best so far, keeps the result independent of the
+    // order of the specifics: a PASS and a NOPASS candidate can tie without the
+    // ties being transitive.
     const Match *best{nullptr};
-    bool ambiguous{false};
     for (const Match &match : matches) {
-      int cmp{best ? CompareCudaMatchingDistance(match.distance, best->distance)
-                   : -1};
-      if (cmp < 0) {
+      if (std::none_of(matches.begin(), matches.end(), [&](const Match &other) {
+            return CompareCudaMatchingDistance(other.distance, match.distance) <
+                0;
+          })) {
         best = &match;
-        ambiguous = false;
-      } else if (cmp == 0) {
-        ambiguous = true;
+        break;
       }
     }
+    bool ambiguous{best &&
+        std::any_of(matches.begin(), matches.end(), [&](const Match &other) {
+          return &other != best &&
+              CompareCudaMatchingDistance(other.distance, best->distance) == 0;
+        })};
     if (ambiguous) {
       // 16.9.144(6): a bare NULL() is not allowed as an actual
       // argument to a generic procedure if the specific procedure

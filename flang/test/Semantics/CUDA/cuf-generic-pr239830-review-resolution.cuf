@@ -3,7 +3,8 @@
 ! The specific that each example given on llvm/llvm-project#239830 and the related PRs resolves to,
 ! read from the unparsed call. The examples that are reported as ambiguous are in
 ! cuf-generic-pr239830-review-examples.cuf. A comment that says FIXME marks a result that differs
-! from flang 22.1.2 and is addressed or discussed elsewhere.
+! from flang 22.1.2 and is addressed or discussed elsewhere. The three specifics of the second review,
+! which are ambiguous in every order, are in cuf-generic-pr239830-review-examples.cuf.
 
 ! Eugene, 2026-11-15: a MANAGED actual with a PASS binding sa and a NOPASS binding sb; sa is selected, as in flang 22.1.2 and nvfortran.
 ! CHECK: CALL sa(v,mg)
@@ -117,44 +118,6 @@ contains
     call v%g(p=null(), n=mn)
   end subroutine
 end module review_2_1
-
-! Eugene, 2026-11-20: three specifics; g4 and g6 resolve to sa, the other orders are ambiguous (FIXME: order dependent).
-! CHECK: CALL sa(v,m,w)
-! CHECK: CALL sa(v,m,w)
-module review_2_3
-  type t
-  contains
-    procedure :: sa, sc
-    procedure, nopass :: sb
-    generic :: g1 => sa, sb, sc
-    generic :: g2 => sa, sc, sb
-    generic :: g3 => sb, sa, sc
-    generic :: g4 => sb, sc, sa
-    generic :: g5 => sc, sa, sb
-    generic :: g6 => sc, sb, sa
-  end type
-contains
-  subroutine sa(this, x, y)
-    class(t) :: this
-    type(*) :: x(*)
-    real, device :: y(:)
-  end subroutine
-  subroutine sb(x, y)
-    real :: x(:, :)
-    real, device :: y(:)
-  end subroutine
-  subroutine sc(this, x, y)
-    class(t) :: this
-    type(*) :: x(*)
-    real :: y(:)
-  end subroutine
-  subroutine test(v, m, w)
-    type(t) :: v
-    real, managed :: m(4, 4), w(4)
-    call v%g4(m, w)
-    call v%g6(m, w)
-  end subroutine
-end module review_2_3
 
 ! Eugene, 2026-11-20: n1 is an exact match and is selected (before llvm#244377, n2 was).
 ! CHECK: CALL n1(y)

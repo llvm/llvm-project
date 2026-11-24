@@ -77,7 +77,7 @@ contains
 end module review_2_2
 
 ! Eugene on llvm#239830, 2026-11-20: three specifics in six orders; sa/sb tie and sc is worse. Flang 22.1.2 selects sb in all six; this PR is order dependent (llvm#244662 makes it consistent).
-! Result: g1, g2 and g5 ambiguous; g3, g4 and g6 resolve to sa (FIXME: order dependent; llvm#244662).
+! Result: all six ambiguous, whatever the order (22.1.2 selects sb in all six).
 module review_2_3
   type t
   contains
@@ -112,10 +112,13 @@ contains
     call v%g1(m, w)
     !ERROR: The actual arguments to the generic procedure 'g2' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
     call v%g2(m, w)
+    !ERROR: The actual arguments to the generic procedure 'g3' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
     call v%g3(m, w)
+    !ERROR: The actual arguments to the generic procedure 'g4' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
     call v%g4(m, w)
     !ERROR: The actual arguments to the generic procedure 'g5' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
     call v%g5(m, w)
+    !ERROR: The actual arguments to the generic procedure 'g6' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
     call v%g6(m, w)
   end subroutine
 end module review_2_3

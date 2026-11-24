@@ -1,0 +1,53 @@
+! RUN: %python %S/../test_errors.py %s %flang_fc1
+
+! A PASS and a NOPASS candidate that match their other arguments equally well
+! cannot be told apart, however the specifics are declared. sa (PASS) and sb
+! (NOPASS) tie with other arguments at distances [0,0], and sc (PASS) is worse,
+! [0,2]. Before, the candidates were compared one at a time, and when sb was
+! declared before sc and sc before sa, sa won over sc and the tie with sb was
+! never noticed. Each of the six declaration orders reports the ambiguity.
+module order_independence
+  type :: t
+  contains
+    procedure :: a => sa
+    procedure, nopass :: b => sb
+    procedure :: c => sc
+    generic :: g1 => a, b, c
+    generic :: g2 => a, c, b
+    generic :: g3 => b, a, c
+    generic :: g4 => b, c, a
+    generic :: g5 => c, a, b
+    generic :: g6 => c, b, a
+  end type
+contains
+  subroutine sa(x, p, n)
+    class(t) :: x
+    integer, pointer :: p
+    integer, managed :: n
+  end subroutine
+  subroutine sb(p, n)
+    real, pointer :: p
+    integer, managed :: n
+  end subroutine
+  subroutine sc(x, p, n)
+    class(t) :: x
+    logical, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: mn
+    !ERROR: The actual arguments to the generic procedure 'g1' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
+    call v%g1(null(), mn)
+    !ERROR: The actual arguments to the generic procedure 'g2' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
+    call v%g2(null(), mn)
+    !ERROR: The actual arguments to the generic procedure 'g3' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
+    call v%g3(null(), mn)
+    !ERROR: The actual arguments to the generic procedure 'g4' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
+    call v%g4(null(), mn)
+    !ERROR: The actual arguments to the generic procedure 'g5' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
+    call v%g5(null(), mn)
+    !ERROR: The actual arguments to the generic procedure 'g6' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
+    call v%g6(null(), mn)
+  end subroutine
+end module
