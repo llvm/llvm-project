@@ -413,6 +413,16 @@ public:
     }
     return std::nullopt;
   }
+  // A copy of a symbol is checked like the original, so it gets the same
+  // directive locations. Identical messages are then emitted only once.
+  void CopySymbolDirectives(const Symbol &from, const Symbol &to) {
+    for (std::size_t j{0}; j < SymbolDirective_enumSize; ++j) {
+      auto directive{static_cast<SymbolDirective>(j)};
+      if (auto source{GetSymbolDirectiveSource(from, directive)}) {
+        NoteSymbolDirective(to, directive, *source);
+      }
+    }
+  }
 
   void DumpSymbols(llvm::raw_ostream &);
 
