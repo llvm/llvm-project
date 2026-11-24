@@ -1304,11 +1304,26 @@ template <class LP> void ObjFile::scanLazy() {
   auto *buf = reinterpret_cast<const uint8_t *>(mb.getBufferStart());
   auto *hdr = reinterpret_cast<const Header *>(mb.getBufferStart());
 
-  compatArch =
-      compatArch && (archiveName.empty() ? compatWithTargetArch(this, hdr)
-                                         : hasCompatArch(hdr));
+  // An archive member with an incompatible architecture is not diagnosed here,
+  // as most such members are never needed. It still records the symbols it
+  // defines, so that it gets extracted, and diagnosed when it is parsed, if one
+  // of them is needed. Its references are ignored: it cannot contribute
+  // anything to the link, so it must not pull in other members.
+  bool onlyDefineds = false;
   if (!compatArch)
     return;
+  if (archiveName.empty()) {
+    if (!(compatArch = compatWithTargetArch(this, hdr)))
+      return;
+  } else if (!hasCompatArch(hdr)) {
+    // Only a lazy member is kept, and a file of another word size cannot be
+    // read with this layout.
+    if (!lazy || hdr->magic != LP::magic) {
+      compatArch = false;
+      return;
+    }
+    onlyDefineds = true;
+  }
 
   const load_command *cmd = findCommand(hdr, LC_SYMTAB);
   if (!cmd)
@@ -1325,9 +1340,9 @@ template <class LP> void ObjFile::scanLazy() {
       // TODO: Bound checking
       lazyDefineds.push_back(
           {CachedHashStringRef(strtab + sym.n_strx), static_cast<uint32_t>(i)});
-      if ((sym.n_type & N_TYPE) == N_INDR)
+      if ((sym.n_type & N_TYPE) == N_INDR && !onlyDefineds)
         lazyUndefineds.push_back(CachedHashStringRef(strtab + sym.n_value));
-    } else if (isUndef(sym)) {
+    } else if (isUndef(sym) && !onlyDefineds) {
       lazyUndefineds.push_back(CachedHashStringRef(strtab + sym.n_strx));
     }
   }
