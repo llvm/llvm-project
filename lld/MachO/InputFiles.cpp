@@ -2786,7 +2786,8 @@ static void parseBatch(ArrayRef<InputFile *> files) {
       else if (auto *dysym = dyn_cast<DylibSymbol>(s))
         priorEntries[sh].push_back(
             {name,
-             {nullptr, static_cast<uint8_t>(dysym->isWeakDef() ? 1 : 2), true}});
+             {nullptr, static_cast<uint8_t>(dysym->isWeakDef() ? 1 : 2),
+              true}});
       else if (isa<LazyObject>(s))
         priorEntries[sh].push_back({name, {s->getFile(), 2, true}});
     }
