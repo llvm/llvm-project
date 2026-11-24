@@ -81,13 +81,14 @@ public:
   bool large = false; // Whether to use sdata8 encoding.
   size_t size = 0;
 
-private:
   struct FdeData {
     int64_t pcRel;
     int64_t fdeVARel;
   };
-  template <class Fn> void forEachFde(Fn fn);
   SmallVector<FdeData, 0> getFdeData();
+
+private:
+  template <class Fn> void forEachFde(Fn fn);
 };
 
 class GotSection final : public SyntheticSection {

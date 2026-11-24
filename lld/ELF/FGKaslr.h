@@ -26,7 +26,7 @@ class SectionBase;
 class Symbol;
 class SyntheticSection;
 
-// Normative FG-KASLR v1 metadata constants.
+// Normative FG-KASLR v1 metadata constants (design sections 7 and 8).
 constexpr uint32_t FGK_MAGIC = 0x524b4746u; // "FGKR"
 constexpr uint16_t FGK_VERSION = 1;
 constexpr uint32_t FGK_GRANULE_SHIFT = 12;
@@ -67,6 +67,29 @@ enum FgkRelocKind : uint8_t {
   // RISC-V (EM_RISCV = 243)
   FGK_RISCV_PCREL_HI20 = 0x40, // (EM_RISCV = 243, R_RISCV_PCREL_HI20 = 23)
 };
+
+constexpr uint32_t FGK_IN_TABLE_MAGIC = 0x544b4746u; // "FGKT"
+constexpr uint16_t FGK_IN_TABLE_VER = 1;
+
+enum FgkFieldKind : uint8_t {
+  FGK_FK_REL32 = 1,
+  FGK_FK_SOFF32 = 2,
+  FGK_FK_UOFF32 = 3,
+  FGK_FK_ABS32 = 4,
+  FGK_FK_ABS64 = 5,
+};
+
+constexpr uint8_t FGK_FF_KEY = 0x1;
+constexpr uint8_t FGK_FF_BYADDR = 0x2;
+
+enum FgkCompanionKind : uint8_t {
+  FGK_CK_PARALLEL = 1,
+  FGK_CK_ULEB_RECORDS = 2,
+  FGK_CK_SAMPLED_OFFSETS = 3,
+  FGK_CK_INDEX_REMAP = 4,
+};
+
+constexpr uint8_t FGK_CF_BIG_ENDIAN = 0x1;
 
 struct FgkaslrSlotInfo {
   uint32_t canonicalIdx = 0;

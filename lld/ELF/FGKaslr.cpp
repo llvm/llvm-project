@@ -1014,6 +1014,63 @@ static bool isRelocPcRel(uint8_t kind) {
   return kind == FGK_REL32 || kind == FGK_REL64;
 }
 
+static unsigned fieldKindWidth(uint8_t fk) {
+  switch (fk) {
+  case FGK_FK_REL32:
+  case FGK_FK_SOFF32:
+  case FGK_FK_UOFF32:
+  case FGK_FK_ABS32:
+    return 4;
+  case FGK_FK_ABS64:
+    return 8;
+  default:
+    return 0;
+  }
+}
+
+static bool fieldMatchesReloc(uint8_t fk, uint8_t kind) {
+  switch (fk) {
+  case FGK_FK_REL32:
+    return kind == FGK_REL32;
+  case FGK_FK_ABS32:
+    return kind == FGK_ABS32 || kind == FGK_X86_64_32S;
+  case FGK_FK_ABS64:
+    return kind == FGK_ABS64;
+  default:
+    return false;
+  }
+}
+
+struct FgkFieldDesc {
+  uint16_t offset;
+  uint8_t kind;
+  uint8_t flags;
+};
+
+struct FgkCompanionDesc {
+  OutputSection *osec;
+  uint64_t offset;
+  uint64_t size;
+  uint8_t kind;
+  uint8_t width;
+  uint8_t flags;
+  uint8_t strideLog2;
+  uint32_t entsize;
+  uint32_t stream;
+};
+
+struct FgkTableDesc {
+  OutputSection *osec = nullptr;
+  uint64_t offset = 0;
+  uint64_t count = 0;
+  uint32_t entsize = 0;
+  uint64_t base = 0;
+  bool hasKey = false;
+  bool isEhFrameHdr = false;
+  SmallVector<FgkFieldDesc, 4> fields;
+  SmallVector<FgkCompanionDesc, 4> companions;
+};
+
 struct RawFgEntry {
   OutputSection *osec = nullptr;
   uint64_t offset = 0;
@@ -1051,10 +1108,515 @@ static bool checkPcRelWorstCaseRange(Ctx &ctx, const FgkaslrContext &fgk,
   return true;
 }
 
+static OutputSection *findAllocSectionForRange(const Ctx &ctx, uint64_t start,
+                                               uint64_t end) {
+  for (OutputSection *osec : ctx.outputSections) {
+    if (!(osec->flags & SHF_ALLOC) || osec->type == SHT_NOBITS ||
+        osec->size == 0)
+      continue;
+    if (start >= osec->addr && end <= osec->addr + osec->size)
+      return osec;
+  }
+  return nullptr;
+}
+
 static bool overlapsRandRegion(const FgkaslrContext &fgk, uint64_t start,
                                uint64_t end) {
   return start < fgk.randStartVA + fgk.randSize && end > fgk.randStartVA;
 }
+
+// Render canonical bytes of [sliceStart, sliceEnd) inside `osec` into `out`.
+template <class ELFT>
+static void renderOutputSectionSlice(Ctx &ctx, OutputSection *osec,
+                                     uint64_t sliceOff, uint64_t sliceSize,
+                                     MutableArrayRef<uint8_t> out) {
+  memset(out.data(), 0, sliceSize);
+  uint64_t sliceEnd = sliceOff + sliceSize;
+
+  if (ctx.in.ehFrameHdr && ctx.in.ehFrameHdr->isNeeded() &&
+      ctx.in.ehFrameHdr->getParent() == osec) {
+    uint64_t secOff = ctx.in.ehFrameHdr->outSecOff;
+    uint64_t secSize = ctx.in.ehFrameHdr->getSize();
+    if (secOff < sliceEnd && secOff + secSize > sliceOff) {
+      std::vector<uint8_t> tmp(secSize, 0);
+      ctx.in.ehFrameHdr->writeTo(tmp.data());
+      uint64_t copyLo = std::max(sliceOff, secOff);
+      uint64_t copyHi = std::min(sliceEnd, secOff + secSize);
+      memcpy(out.data() + (copyLo - sliceOff), tmp.data() + (copyLo - secOff),
+             copyHi - copyLo);
+    }
+  }
+
+  for (SectionCommand *cmd : osec->commands) {
+    if (auto *bc = dyn_cast<ByteCommand>(cmd)) {
+      if (bc->offset + bc->size <= sliceOff || bc->offset >= sliceEnd)
+        continue;
+      uint8_t tmp[8] = {};
+      uint64_t val = bc->expression().getValue();
+      switch (bc->size) {
+      case 1:
+        tmp[0] = static_cast<uint8_t>(val);
+        break;
+      case 2:
+        write16le(tmp, val);
+        break;
+      case 4:
+        write32le(tmp, val);
+        break;
+      case 8:
+        write64le(tmp, val);
+        break;
+      }
+      uint64_t copyLo = std::max(sliceOff, uint64_t(bc->offset));
+      uint64_t copyHi = std::min(sliceEnd, uint64_t(bc->offset) + bc->size);
+      memcpy(out.data() + (copyLo - sliceOff),
+             tmp + (copyLo - uint64_t(bc->offset)), copyHi - copyLo);
+      continue;
+    }
+
+    auto *isd = dyn_cast<InputSectionDescription>(cmd);
+    if (!isd)
+      continue;
+    for (InputSection *isec : isd->sections) {
+      uint64_t secOff = isec->outSecOff;
+      uint64_t secSize = isec->getSize();
+      if (secSize == 0 || secOff + secSize <= sliceOff || secOff >= sliceEnd)
+        continue;
+      if (isa<SyntheticSection>(isec))
+        continue;
+      std::vector<uint8_t> tmp(secSize, 0);
+      ArrayRef<uint8_t> raw = isec->contentMaybeDecompress();
+      if (!raw.empty())
+        memcpy(tmp.data(), raw.data(), std::min<size_t>(raw.size(), secSize));
+      uint64_t isecVA = osec->addr + secOff;
+      // Apply static relocations into tmp without triggering getErrorPlace on a
+      // temporary buffer.
+      ArrayRef<Relocation> rels = isec->relocs();
+      for (size_t ri = 0; ri < rels.size(); ++ri) {
+        const Relocation &rel = rels[ri];
+        if (rel.expr == R_NONE || rel.expr == R_RELAX_HINT ||
+            rel.offset >= secSize)
+          continue;
+        uint64_t val = isec->getRelocTargetVA(ctx, rel, isecVA + rel.offset);
+        // Table fields are 32-bit or 64-bit data words.
+        bool is64Rel = ctx.arg.emachine == EM_X86_64 &&
+                       (rel.type == R_X86_64_64 || rel.type == R_X86_64_PC64);
+        if (is64Rel) {
+          if (rel.offset + 8 <= secSize)
+            write64le(tmp.data() + rel.offset, val);
+        } else if (rel.offset + 4 <= secSize) {
+          write32le(tmp.data() + rel.offset, static_cast<uint32_t>(val));
+        }
+      }
+      uint64_t copyLo = std::max(sliceOff, secOff);
+      uint64_t copyHi = std::min(sliceEnd, secOff + secSize);
+      memcpy(out.data() + (copyLo - sliceOff), tmp.data() + (copyLo - secOff),
+             copyHi - copyLo);
+    }
+  }
+}
+
+template <class ELFT>
+static bool collectTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
+                                    SmallVectorImpl<FgkTableDesc> &tables) {
+  // Render [__fgkaslr_tables_start, __fgkaslr_tables_end) bytes in section
+  // order. Evaluating raw input relocations via relocateNonAlloc handles both
+  // RELR and RELA (--no-apply-dynamic-relocs) links uniformly.
+  SmallVector<uint8_t, 0> rawBytes;
+  Symbol *startSym = ctx.symtab->find("__fgkaslr_tables_start");
+  Symbol *endSym = ctx.symtab->find("__fgkaslr_tables_end");
+  auto *startDef = dyn_cast_or_null<Defined>(startSym);
+  auto *endDef = dyn_cast_or_null<Defined>(endSym);
+  if ((startSym && !startDef) || (endSym && !endDef) ||
+      (!startDef != !endDef)) {
+    Err(ctx) << "-z fgkaslr: __fgkaslr_tables_start and __fgkaslr_tables_end "
+                "must both be defined";
+    return false;
+  }
+  if (startDef && endDef) {
+    uint64_t tabStart = startDef->getVA(ctx);
+    uint64_t tabEnd = endDef->getVA(ctx);
+    if (tabEnd < tabStart) {
+      Err(ctx) << "-z fgkaslr: __fgkaslr_tables_end (0x" << utohexstr(tabEnd)
+               << ") < __fgkaslr_tables_start (0x" << utohexstr(tabStart)
+               << ")";
+      return false;
+    }
+    OutputSection *startOS =
+        startDef->section ? startDef->section->getOutputSection() : nullptr;
+    OutputSection *endOS =
+        endDef->section ? endDef->section->getOutputSection() : nullptr;
+    if (tabStart == tabEnd) {
+      if (!startOS || startOS != endOS || !(startOS->flags & SHF_ALLOC) ||
+          startOS->type == SHT_NOBITS ||
+          (startOS == fgk.textSec && tabStart >= fgk.randStartVA &&
+           tabStart < fgk.randStartVA + fgk.randSize)) {
+        Err(ctx) << "-z fgkaslr: [__fgkaslr_tables_start, __fgkaslr_tables_end)"
+                    " must lie within one non-randomized SHF_ALLOC PROGBITS "
+                    "output section";
+        return false;
+      }
+    } else {
+      OutputSection *tabSec = findAllocSectionForRange(ctx, tabStart, tabEnd);
+      if (!tabSec || startOS != tabSec || endOS != tabSec ||
+          overlapsRandRegion(fgk, tabStart, tabEnd)) {
+        Err(ctx) << "-z fgkaslr: [__fgkaslr_tables_start, __fgkaslr_tables_end)"
+                    " must lie within one non-randomized SHF_ALLOC PROGBITS "
+                    "output section";
+        return false;
+      }
+      uint64_t sliceOff = tabStart - tabSec->addr;
+      uint64_t sliceSize = tabEnd - tabStart;
+      uint64_t sliceEnd = sliceOff + sliceSize;
+      rawBytes.resize(sliceSize, 0);
+
+      for (SectionCommand *cmd : tabSec->commands) {
+        if (auto *bc = dyn_cast<ByteCommand>(cmd)) {
+          if (bc->offset + bc->size <= sliceOff || bc->offset >= sliceEnd)
+            continue;
+          uint8_t tmp[8] = {};
+          uint64_t val = bc->expression().getValue();
+          switch (bc->size) {
+          case 1:
+            tmp[0] = static_cast<uint8_t>(val);
+            break;
+          case 2:
+            write16le(tmp, val);
+            break;
+          case 4:
+            write32le(tmp, val);
+            break;
+          case 8:
+            write64le(tmp, val);
+            break;
+          }
+          uint64_t copyLo = std::max(sliceOff, uint64_t(bc->offset));
+          uint64_t copyHi = std::min(sliceEnd, uint64_t(bc->offset) + bc->size);
+          memcpy(rawBytes.data() + (copyLo - sliceOff),
+                 tmp + (copyLo - uint64_t(bc->offset)), copyHi - copyLo);
+        } else if (auto *isd = dyn_cast<InputSectionDescription>(cmd)) {
+          for (InputSection *isec : isd->sections) {
+            uint64_t secOff = isec->outSecOff;
+            uint64_t secSize = isec->getSize();
+            if (secSize == 0 || secOff + secSize <= sliceOff ||
+                secOff >= sliceEnd || isa<SyntheticSection>(isec))
+              continue;
+            std::vector<uint8_t> tmp(secSize, 0);
+            ArrayRef<uint8_t> content = isec->contentMaybeDecompress();
+            if (!content.empty())
+              memcpy(tmp.data(), content.data(),
+                     std::min<size_t>(content.size(), secSize));
+            invokeOnRelocs(*isec, isec->relocateNonAlloc<ELFT>, ctx,
+                           tmp.data());
+            uint64_t copyLo = std::max(sliceOff, secOff);
+            uint64_t copyHi = std::min(sliceEnd, secOff + secSize);
+            memcpy(rawBytes.data() + (copyLo - sliceOff),
+                   tmp.data() + (copyLo - secOff), copyHi - copyLo);
+          }
+        }
+      }
+    }
+  }
+
+  size_t pos = 0;
+  while (pos < rawBytes.size()) {
+    if (pos + 8 <= rawBytes.size() && read64le(rawBytes.data() + pos) == 0) {
+      pos += 8;
+      continue;
+    }
+    if (rawBytes.size() - pos < 40) {
+      Err(ctx) << "-z fgkaslr: truncated FG-KASLR table descriptor record";
+      return false;
+    }
+    const uint8_t *p = rawBytes.data() + pos;
+    uint32_t magic = read32le(p + 0);
+    uint16_t version = read16le(p + 4);
+    uint16_t flags = read16le(p + 6);
+    uint64_t start = read64le(p + 8);
+    uint64_t end = read64le(p + 16);
+    uint64_t base = read64le(p + 24);
+    uint32_t entsize = read32le(p + 32);
+    uint16_t nfields = read16le(p + 36);
+    uint16_t ncompanions = read16le(p + 38);
+
+    if (magic != FGK_IN_TABLE_MAGIC || version != FGK_IN_TABLE_VER ||
+        flags != 0) {
+      Err(ctx) << "-z fgkaslr: invalid FG-KASLR table descriptor header "
+                  "(magic=0x"
+               << utohexstr(magic) << ", version=" << version
+               << ", flags=" << flags << ")";
+      return false;
+    }
+
+    size_t fieldsBytes = alignTo(size_t(nfields) * 4, 8);
+    size_t recSize = 40 + fieldsBytes + size_t(ncompanions) * 24;
+    if (rawBytes.size() - pos < recSize) {
+      Err(ctx) << "-z fgkaslr: truncated FG-KASLR table descriptor payload";
+      return false;
+    }
+
+    for (size_t pad = size_t(nfields) * 4; pad < fieldsBytes; ++pad) {
+      if (p[40 + pad] != 0) {
+        Err(ctx) << "-z fgkaslr: non-zero padding in FG-KASLR table descriptor";
+        return false;
+      }
+    }
+
+    pos += recSize;
+    if (start == end)
+      continue;
+    if (end < start) {
+      Err(ctx) << "-z fgkaslr: FG-KASLR table descriptor has end < start";
+      return false;
+    }
+    if (entsize == 0 || (end - start) % entsize != 0) {
+      Err(ctx) << "-z fgkaslr: FG-KASLR table size (0x"
+               << utohexstr(end - start) << ") is not a multiple of entsize ("
+               << entsize << ")";
+      return false;
+    }
+    OutputSection *priSec = findAllocSectionForRange(ctx, start, end);
+    if (!priSec || overlapsRandRegion(fgk, start, end)) {
+      Err(ctx) << "-z fgkaslr: FG-KASLR table range [0x" << utohexstr(start)
+               << ", 0x" << utohexstr(end)
+               << ") must lie within one non-randomized SHF_ALLOC PROGBITS "
+                  "output section";
+      return false;
+    }
+
+    FgkTableDesc td;
+    td.osec = priSec;
+    td.offset = start - priSec->addr;
+    td.entsize = entsize;
+    td.count = (end - start) / entsize;
+    td.base = base;
+
+    if (nfields == 0) {
+      Err(ctx) << "-z fgkaslr: FG-KASLR table descriptor has 0 fields";
+      return false;
+    }
+
+    bool usesBase = false;
+    bool hasByAddr = false;
+    uint32_t keyCount = 0;
+    const uint8_t *fp = p + 40;
+    for (uint16_t fi = 0; fi < nfields; ++fi, fp += 4) {
+      FgkFieldDesc fd{read16le(fp + 0), fp[2], fp[3]};
+      unsigned fw = fieldKindWidth(fd.kind);
+      if (fw == 0 || (fd.flags & ~(FGK_FF_KEY | FGK_FF_BYADDR)) != 0 ||
+          uint64_t(fd.offset) + fw > entsize) {
+        Err(ctx) << "-z fgkaslr: invalid field descriptor in FG-KASLR table "
+                    "descriptor";
+        return false;
+      }
+      if (fd.flags & FGK_FF_KEY)
+        ++keyCount;
+      if (fd.flags & FGK_FF_BYADDR)
+        hasByAddr = true;
+      if (fd.kind == FGK_FK_SOFF32 || fd.kind == FGK_FK_UOFF32)
+        usesBase = true;
+      for (const FgkFieldDesc &prev : td.fields) {
+        unsigned pw = fieldKindWidth(prev.kind);
+        if (fd.offset < prev.offset + pw && prev.offset < fd.offset + fw) {
+          Err(ctx) << "-z fgkaslr: overlapping fields in FG-KASLR table "
+                      "descriptor";
+          return false;
+        }
+      }
+      td.fields.push_back(fd);
+    }
+
+    if (keyCount > 1) {
+      Err(ctx) << "-z fgkaslr: multiple FGK_FF_KEY fields in table descriptor";
+      return false;
+    }
+    td.hasKey = (keyCount == 1);
+    if (!td.hasKey && (ncompanions != 0 || !hasByAddr)) {
+      Err(ctx) << "-z fgkaslr: unsorted table descriptor requires "
+                  "ncompanions == 0 and at least one BYADDR field";
+      return false;
+    }
+    if (usesBase && base >= fgk.randStartVA &&
+        base < fgk.randStartVA + fgk.randSize) {
+      Err(ctx) << "-z fgkaslr: table descriptor base 0x" << utohexstr(base)
+               << " lies inside the randomized region";
+      return false;
+    }
+
+    const uint8_t *cp = p + 40 + fieldsBytes;
+    for (uint16_t ci = 0; ci < ncompanions; ++ci, cp += 24) {
+      uint64_t cStart = read64le(cp + 0);
+      uint64_t cEnd = read64le(cp + 8);
+      uint8_t cKind = cp[16];
+      uint8_t cWidth = cp[17];
+      uint8_t cFlags = cp[18];
+      uint8_t cStrideLog2 = cp[19];
+      uint16_t cEntsize = read16le(cp + 20);
+      uint16_t cStream = read16le(cp + 22);
+
+      if (cEnd < cStart) {
+        Err(ctx) << "-z fgkaslr: companion has end < start";
+        return false;
+      }
+      OutputSection *compSec = findAllocSectionForRange(ctx, cStart, cEnd);
+      if (!compSec || overlapsRandRegion(fgk, cStart, cEnd)) {
+        Err(ctx) << "-z fgkaslr: companion range [0x" << utohexstr(cStart)
+                 << ", 0x" << utohexstr(cEnd)
+                 << ") must lie within one non-randomized SHF_ALLOC PROGBITS "
+                    "output section";
+        return false;
+      }
+      if (cFlags & ~FGK_CF_BIG_ENDIAN) {
+        Err(ctx) << "-z fgkaslr: invalid companion flags";
+        return false;
+      }
+      uint64_t cSize = cEnd - cStart;
+      switch (cKind) {
+      case FGK_CK_PARALLEL:
+        if (cEntsize == 0 || cSize != td.count * cEntsize) {
+          Err(ctx) << "-z fgkaslr: PARALLEL companion size mismatch";
+          return false;
+        }
+        break;
+      case FGK_CK_ULEB_RECORDS:
+        if (cSize < td.count || cSize > 0xffffffffull) {
+          Err(ctx) << "-z fgkaslr: invalid ULEB_RECORDS companion size";
+          return false;
+        }
+        break;
+      case FGK_CK_SAMPLED_OFFSETS: {
+        if (cWidth < 1 || cWidth > 8 || cStrideLog2 > 31 ||
+            cStream >= ncompanions) {
+          Err(ctx) << "-z fgkaslr: invalid SAMPLED_OFFSETS companion";
+          return false;
+        }
+        uint64_t stride = 1ull << cStrideLog2;
+        uint64_t expected = (td.count + stride - 1) >> cStrideLog2;
+        if (cSize != expected * cWidth) {
+          Err(ctx) << "-z fgkaslr: SAMPLED_OFFSETS companion size mismatch";
+          return false;
+        }
+        break;
+      }
+      case FGK_CK_INDEX_REMAP:
+        if (cWidth < 1 || cWidth > 8 || cSize % cWidth != 0) {
+          Err(ctx) << "-z fgkaslr: invalid INDEX_REMAP companion";
+          return false;
+        }
+        break;
+      default:
+        Err(ctx) << "-z fgkaslr: unknown companion kind " << int(cKind);
+        return false;
+      }
+
+      td.companions.push_back({compSec, cStart - compSec->addr, cSize, cKind,
+                               cWidth, cFlags, cStrideLog2, cEntsize, cStream});
+    }
+
+    for (const FgkCompanionDesc &cd : td.companions) {
+      if (cd.kind == FGK_CK_SAMPLED_OFFSETS &&
+          td.companions[cd.stream].kind != FGK_CK_ULEB_RECORDS) {
+        Err(ctx) << "-z fgkaslr: SAMPLED_OFFSETS stream does not reference a "
+                    "ULEB_RECORDS companion";
+        return false;
+      }
+    }
+
+    tables.push_back(std::move(td));
+  }
+
+  // Synthesize .eh_frame_hdr sorted-table descriptor when present and
+  // non-empty.
+  if (ctx.in.ehFrameHdr && ctx.in.ehFrameHdr->isNeeded() &&
+      ctx.in.ehFrameHdr->getParent()) {
+    auto fdes = ctx.in.ehFrameHdr->getFdeData();
+    if (!fdes.empty()) {
+      if (ctx.in.ehFrameHdr->large) {
+        Err(ctx) << "-z fgkaslr: 64-bit .eh_frame_hdr is not supported";
+        return false;
+      }
+      FgkTableDesc ehTd;
+      ehTd.osec = ctx.in.ehFrameHdr->getParent();
+      ehTd.offset = ctx.in.ehFrameHdr->outSecOff + 12;
+      ehTd.entsize = 8;
+      ehTd.count = fdes.size();
+      ehTd.base = ctx.in.ehFrameHdr->getVA();
+      ehTd.hasKey = true;
+      ehTd.isEhFrameHdr = true;
+      ehTd.fields.push_back({0, FGK_FK_SOFF32, FGK_FF_KEY | FGK_FF_BYADDR});
+      tables.push_back(std::move(ehTd));
+    }
+  }
+
+  // Check pairwise disjointness of all primary and companion ranges.
+  struct AddrRange {
+    uint64_t lo;
+    uint64_t hi;
+    bool sorted;
+  };
+  SmallVector<AddrRange, 0> ranges;
+  for (const FgkTableDesc &td : tables) {
+    uint64_t lo = td.osec->addr + td.offset;
+    uint64_t hi = lo + td.count * td.entsize;
+    if (lo < hi)
+      ranges.push_back({lo, hi, td.hasKey});
+    for (const FgkCompanionDesc &cd : td.companions) {
+      uint64_t clo = cd.osec->addr + cd.offset;
+      uint64_t chi = clo + cd.size;
+      if (clo < chi)
+        ranges.push_back({clo, chi, td.hasKey});
+    }
+  }
+  llvm::sort(ranges, [](const AddrRange &a, const AddrRange &b) {
+    return std::tie(a.lo, a.hi) < std::tie(b.lo, b.hi);
+  });
+  for (size_t i = 1; i < ranges.size(); ++i) {
+    if (ranges[i].lo < ranges[i - 1].hi) {
+      Err(ctx) << "-z fgkaslr: overlapping table ranges at 0x"
+               << utohexstr(ranges[i].lo);
+      return false;
+    }
+  }
+
+  // Reject symbols defined strictly inside sorted table ranges (entries move).
+  // Skip AArch64/Arm/RISC-V psABI mapping symbols ($d, $x, $a, $t, etc.),
+  // STT_SECTION, STT_FILE, and SHN_ABS (matching fgkaslr-annotate.c).
+  auto isMappingSym = [&](StringRef n) {
+    if (n.size() >= 2 && n[0] == '$' &&
+        (n[1] == 'a' || n[1] == 'd' || n[1] == 't' || n[1] == 'x') &&
+        (n.size() == 2 || n[2] == '.'))
+      return true;
+    return false;
+  };
+  auto checkSymInterior = [&](const Symbol *sym) {
+    auto *ds = dyn_cast_or_null<Defined>(sym);
+    if (!ds || !ds->section || !ds->section->isLive() || ds->isSection() ||
+        ds->type == STT_FILE || isMappingSym(sym->getName()))
+      return true;
+    OutputSection *os = ds->section->getOutputSection();
+    if (!os || !(os->flags & SHF_ALLOC))
+      return true;
+    uint64_t va = ds->getVA(ctx);
+    auto it = llvm::upper_bound(
+        ranges, va, [](uint64_t v, const AddrRange &r) { return v < r.hi; });
+    if (it != ranges.end() && it->sorted && va > it->lo && va < it->hi) {
+      Err(ctx) << "-z fgkaslr: symbol '" << sym->getName() << "' (0x"
+               << utohexstr(va) << ") is defined inside a sorted table";
+      return false;
+    }
+    return true;
+  };
+  for (Symbol *sym : ctx.symtab->getSymbols())
+    if (!checkSymInterior(sym))
+      return false;
+  if (ctx.in.symTab)
+    for (const SymbolTableEntry &ste : ctx.in.symTab->getSymbols())
+      if (!checkSymInterior(ste.sym))
+        return false;
+
+  return true;
+}
+
 static bool classifyAllocReloc(Ctx &ctx, const InputSectionBase &sec,
                                const Relocation &rel, uint64_t placeVA,
                                uint8_t &outKind, int64_t &outPlaceAdj,
@@ -1175,6 +1737,7 @@ static bool classifyAllocReloc(Ctx &ctx, const InputSectionBase &sec,
     outTChunk = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, outTargetVA);
     return true;
   }
+
   return true;
 }
 
@@ -1346,7 +1909,8 @@ static void scanNonAllocSectionRelocs(Ctx &ctx, InputSection &sec,
   const InputFile *file = sec.file;
   uint16_t em = ctx.arg.emachine;
 
-  for (const RelTy &rel : rels) {
+  for (auto it = rels.begin(), end = rels.end(); it != end; ++it) {
+    const RelTy &rel = *it;
     RelType type = rel.getType(ctx.arg.isMips64EL);
     uint64_t offset = rel.r_offset;
     if (offset >= sec.getSize())
@@ -1424,19 +1988,143 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
     }
   }
 
-  SmallVector<RawFgEntry, 0> runtimeEntries;
-  SmallVector<RawFgEntry, 0> fileEntries;
-  uint16_t em = ctx.arg.emachine;
+  // 1. Collect and validate table descriptors ([__fgkaslr_tables_start,
+  //    __fgkaslr_tables_end) + synthesized .eh_frame_hdr).
+  SmallVector<FgkTableDesc, 0> tables;
+  if (!collectTableDescriptors<ELFT>(ctx, fgk, tables))
+    return;
 
-  auto addRuntimeCandidate = [&](RawFgEntry ent) {
-    bool moves = isRelocPcRel(ent.kind)
-                     ? (fgkaslrGetChunkOfVA(ctx, ent.placeVA) != ent.tchunk)
-                     : (ent.tchunk != FGK_CHUNK_NONE);
-    if (moves)
-      runtimeEntries.push_back(ent);
+  // Build quick lookup of table ranges in SHF_ALLOC OutputSections.
+  struct TableRange {
+    OutputSection *osec;
+    uint64_t lo;
+    uint64_t hi;
+    uint32_t tableIdx;
+    int32_t compIdx; // -1 for primary
+  };
+  SmallVector<TableRange, 0> tableRanges;
+  for (uint32_t ti = 0; ti < tables.size(); ++ti) {
+    const FgkTableDesc &td = tables[ti];
+    tableRanges.push_back(
+        {td.osec, td.offset, td.offset + td.count * td.entsize, ti, -1});
+    for (uint32_t ci = 0; ci < td.companions.size(); ++ci) {
+      const FgkCompanionDesc &cd = td.companions[ci];
+      tableRanges.push_back(
+          {cd.osec, cd.offset, cd.offset + cd.size, ti, int32_t(ci)});
+    }
+  }
+  llvm::sort(tableRanges, [](const TableRange &a, const TableRange &b) {
+    if (a.osec->sectionIndex != b.osec->sectionIndex)
+      return a.osec->sectionIndex < b.osec->sectionIndex;
+    return a.lo < b.lo;
+  });
+
+  auto findTableRange = [&](OutputSection *osec, uint64_t off,
+                            unsigned w) -> const TableRange * {
+    for (const TableRange &tr : tableRanges) {
+      if (tr.osec != osec)
+        continue;
+      if (off + w > tr.lo && off < tr.hi)
+        return &tr;
+    }
+    return nullptr;
   };
 
-  // 1. Scan SHF_ALLOC InputSections and non-SHF_ALLOC InputSections (.debug_*).
+  // Map (tableIdx, entryIdx, fieldIdx) -> reloc target chunk for BYADDR
+  // cross-check.
+  DenseMap<uint64_t, uint32_t> byAddrRelocChunks;
+  auto makeByAddrKey = [](uint32_t ti, uint64_t ei, uint32_t fi) -> uint64_t {
+    return (uint64_t(ti) << 40) | ((ei & 0xffffffffull) << 8) | (fi & 0xffu);
+  };
+
+  SmallVector<RawFgEntry, 0> runtimeEntries;
+  SmallVector<RawFgEntry, 0> fileEntries;
+
+  uint16_t em = ctx.arg.emachine;
+
+  // Helper to process a candidate runtime entry against table descriptors.
+  auto addRuntimeCandidate = [&](const InputSectionBase *placeSec,
+                                 uint64_t inSecOff, RawFgEntry ent,
+                                 bool isStaticPcRelEvenIfFixed) -> bool {
+    unsigned w = relocWidth(ent.kind);
+    const TableRange *tr = findTableRange(ent.osec, ent.offset, w);
+    bool pcRel = isRelocPcRel(ent.kind);
+    bool moves = pcRel ? (fgkaslrGetChunkOfVA(ctx, ent.placeVA) != ent.tchunk)
+                       : (ent.tchunk != FGK_CHUNK_NONE);
+    if (tr) {
+      const FgkTableDesc &td = tables[tr->tableIdx];
+      if (tr->compIdx >= 0) {
+        const FgkCompanionDesc &cd = td.companions[tr->compIdx];
+        if (moves || (td.hasKey && isStaticPcRelEvenIfFixed)) {
+          if (cd.kind != FGK_CK_PARALLEL || pcRel || isStaticPcRelEvenIfFixed ||
+              ent.offset < tr->lo ||
+              (ent.offset - tr->lo) % cd.entsize + w > cd.entsize) {
+            Err(ctx) << (placeSec ? placeSec->getLocation(inSecOff)
+                                  : std::string("<synthetic>"))
+                     << ": -z fgkaslr: invalid relocation inside table "
+                        "companion";
+            return false;
+          }
+        }
+      } else {
+        if (ent.offset < tr->lo ||
+            (ent.offset - tr->lo) % td.entsize + w > td.entsize) {
+          if (moves || (td.hasKey && isStaticPcRelEvenIfFixed)) {
+            Err(ctx) << (placeSec ? placeSec->getLocation(inSecOff)
+                                  : std::string("<synthetic>"))
+                     << ": -z fgkaslr: relocation straddles table entries";
+            return false;
+          }
+        } else {
+          uint64_t ei = (ent.offset - tr->lo) / td.entsize;
+          uint64_t fo = (ent.offset - tr->lo) % td.entsize;
+          int matchedField = -1;
+          for (uint32_t fi = 0; fi < td.fields.size(); ++fi) {
+            const FgkFieldDesc &fd = td.fields[fi];
+            unsigned fw = fieldKindWidth(fd.kind);
+            if (fo < fd.offset + fw && fd.offset < fo + w) {
+              matchedField = static_cast<int>(fi);
+              break;
+            }
+          }
+          if (matchedField < 0) {
+            if (td.hasKey && (pcRel || isStaticPcRelEvenIfFixed)) {
+              Err(ctx) << (placeSec ? placeSec->getLocation(inSecOff)
+                                    : std::string("<synthetic>"))
+                       << ": -z fgkaslr: PC-relative relocation in unlisted "
+                          "field of sorted table";
+              return false;
+            }
+          } else {
+            const FgkFieldDesc &fd = td.fields[matchedField];
+            if (fd.offset != fo || fieldKindWidth(fd.kind) != w ||
+                !fieldMatchesReloc(fd.kind, ent.kind)) {
+              Err(ctx) << (placeSec ? placeSec->getLocation(inSecOff)
+                                    : std::string("<synthetic>"))
+                       << ": -z fgkaslr: relocation does not match declared "
+                          "table field";
+              return false;
+            }
+            if (fd.flags & FGK_FF_BYADDR) {
+              byAddrRelocChunks[makeByAddrKey(tr->tableIdx, ei, matchedField)] =
+                  ent.tchunk;
+              // BYADDR field is fixed up by the table descriptor; omit FG
+              // reloc.
+              return true;
+            }
+          }
+        }
+      }
+    }
+
+    if (moves)
+      runtimeEntries.push_back(ent);
+    return true;
+  };
+
+  // 2. Scan SHF_ALLOC sections (regular InputSections, Patch843419Sections,
+  //    GotSection constants, RELR/RELA in-place addends) and non-SHF_ALLOC
+  //    InputSections (.debug_*).
   for (OutputSection *osec : ctx.outputSections) {
     if (osec == metaSec->getParent() ||
         (relaSec && osec == relaSec->getParent()))
@@ -1448,6 +2136,8 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
         if (!isd)
           continue;
         for (InputSection *isec : isd->sections) {
+          // EhFrameSection relocations live in EhInputSection::rels, handled
+          // below; ThunkSections are handled via fgk.thunkRelocs below.
           if (isec == ctx.in.ehFrame.get() || isec == ctx.in.ehFrameHdr.get())
             continue;
 
@@ -1458,6 +2148,9 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
             if (rel.expr == R_NONE || rel.expr == R_RELAX_HINT)
               continue;
 
+            uint64_t origPlaceOff = isec->outSecOff + rel.offset;
+            uint64_t origPlaceVA = osec->addr + origPlaceOff;
+
             // GOTOFF64 (sym + a - gotVA): .got never moves, so fold to
             // FGK_ABS64 with effective canonical target T - gotVA.
             if (rel.expr == R_GOTREL && em == EM_X86_64 &&
@@ -1465,19 +2158,18 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
               uint64_t T = rel.sym->getVA(ctx, rel.addend);
               uint32_t tc = fgkaslrTargetChunk(ctx, rel.sym, rel.addend, T);
               if (tc != FGK_CHUNK_NONE) {
-                uint64_t off = isec->outSecOff + rel.offset;
                 RawFgEntry ent{osec,
-                               off,
+                               origPlaceOff,
                                FGK_ABS64,
                                tc,
                                T - ctx.in.got->getVA(),
-                               osec->addr + off};
-                addRuntimeCandidate(ent);
+                               origPlaceVA};
+                if (!addRuntimeCandidate(isec, rel.offset, ent, false))
+                  return;
               }
               continue;
             }
 
-            uint64_t origPlaceVA = osec->addr + isec->outSecOff + rel.offset;
             uint8_t kind = FGK_NONE;
             int64_t placeAdj = 0;
             uint64_t targetVA = 0;
@@ -1488,21 +2180,24 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
             if (!kind)
               continue;
 
-            uint64_t finalOff = static_cast<uint64_t>(
-                int64_t(isec->outSecOff + rel.offset) + placeAdj);
+            uint64_t finalOff =
+                static_cast<uint64_t>(int64_t(origPlaceOff) + placeAdj);
             uint64_t finalPlaceVA = osec->addr + finalOff;
+            bool pcRel = isRelocPcRel(kind);
 
-            if (isRelocPcRel(kind) &&
+            if (pcRel &&
                 !checkPcRelWorstCaseRange(ctx, fgk, isec, rel.offset,
                                           finalPlaceVA, pc, targetVA, tc, kind))
               return;
 
             RawFgEntry ent{osec, finalOff, kind, tc, targetVA, finalPlaceVA};
-            addRuntimeCandidate(ent);
+            if (!addRuntimeCandidate(isec, rel.offset, ent, pcRel))
+              return;
           }
         }
       }
     } else {
+      // Non-SHF_ALLOC output sections (e.g. .debug_*). Skip compressed debug.
       if (osec->flags & SHF_COMPRESSED)
         continue;
       for (SectionCommand *cmd : osec->commands) {
@@ -1519,7 +2214,7 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
     }
   }
 
-  // 2. Scan .eh_frame relocations (CIE personality, FDE initial_location,
+  // 3. Scan .eh_frame relocations (CIE personality, FDE initial_location,
   // LSDA).
   if (ctx.in.ehFrame && ctx.in.ehFrame->isNeeded() &&
       ctx.in.ehFrame->getParent()) {
@@ -1528,7 +2223,9 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
     for (EhInputSection *ehSec : ctx.in.ehFrame->sections) {
       if (!ehSec->isLive())
         continue;
-      for (const Relocation &rel : ehSec->relocs()) {
+      ArrayRef<Relocation> rels = ehSec->relocs();
+      for (size_t ri = 0; ri < rels.size(); ++ri) {
+        const Relocation &rel = rels[ri];
         if (rel.expr == R_NONE)
           continue;
         uint64_t placeOff = ehBaseOff + rel.offset;
@@ -1546,14 +2243,28 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
             !checkPcRelWorstCaseRange(ctx, fgk, ehSec, rel.offset, placeVA,
                                       FGK_CHUNK_NONE, targetVA, tc, kind))
           return;
-        if (tc != FGK_CHUNK_NONE)
-          runtimeEntries.push_back(
-              {ehOutSec, placeOff, kind, tc, targetVA, placeVA});
+        if (tc != FGK_CHUNK_NONE) {
+          RawFgEntry ent{ehOutSec, placeOff, kind, tc, targetVA, placeVA};
+          runtimeEntries.push_back(ent);
+        }
       }
     }
   }
 
-  // 3. Dynamic relocations (.rela.dyn / .init.rela.dyn / .rela.plt).
+  // 5. Dynamic relocations (.rela.dyn / .init.rela.dyn / .rela.plt) and RELR.
+  uint8_t abs64Kind = abs64RelocKind(em);
+  auto checkNoTableOverlapWithDynReloc = [&](uint64_t rOffset) -> bool {
+    OutputSection *os = findAllocSectionForRange(ctx, rOffset, rOffset + 1);
+    if (!os)
+      return true;
+    if (findTableRange(os, rOffset - os->addr, 8)) {
+      Err(ctx) << "-z fgkaslr: dynamic relocation at 0x" << utohexstr(rOffset)
+               << " overlaps a declared FG-KASLR table";
+      return false;
+    }
+    return true;
+  };
+
   auto scanDynRelaSec = [&](RelocationBaseSection *dynSec) -> bool {
     if (!dynSec || !dynSec->isNeeded() || !dynSec->getParent())
       return true;
@@ -1568,20 +2279,21 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
              dynSec->relativeRelocs, dynSec->relocs)) {
       uint64_t entryOff = dynSec->outSecOff + idx * sizeof(Elf64_Rela);
       ++idx;
+      if (!checkNoTableOverlapWithDynReloc(dr.r_offset))
+        return false;
 
+      // r_offset (+0): if relocated place lies in a randomized chunk c, fix up
+      // r_offset with the architecture's 64-bit absolute relocation type.
       uint32_t pc = dr.inputSec ? fgkaslrGetSectionChunk(ctx, dr.inputSec)
                                 : fgkaslrGetChunkOfVA(ctx, dr.r_offset);
       if (pc != FGK_CHUNK_NONE) {
-        RawFgEntry ent;
-        ent.osec = osec;
-        ent.offset = entryOff;
-        ent.placeVA = osec->addr + entryOff;
-        ent.kind = abs64RelocKind(em);
-        ent.tchunk = pc;
-        ent.target = dr.r_offset;
+        RawFgEntry ent{osec, entryOff,    abs64Kind,
+                       pc,   dr.r_offset, osec->addr + entryOff};
         runtimeEntries.push_back(ent);
       }
 
+      // r_addend (+16): skip symbolic dynamic relocations against symbol 0
+      // (undefined weak) or against .dynsym (handled via .dynsym st_value).
       if (dr.needsDynSymIndex())
         continue;
       if (dr.getExpr() != R_ABS && dr.getExpr() != R_ADDEND)
@@ -1592,13 +2304,8 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
           ctx, sym, sym ? (dr.addend - int64_t(sym->getVA(ctx))) : dr.addend,
           addVA);
       if (tc != FGK_CHUNK_NONE) {
-        RawFgEntry ent;
-        ent.osec = osec;
-        ent.offset = entryOff + 16;
-        ent.placeVA = osec->addr + entryOff + 16;
-        ent.kind = abs64RelocKind(em);
-        ent.tchunk = tc;
-        ent.target = addVA;
+        RawFgEntry ent{osec, entryOff + 16, abs64Kind,
+                       tc,   addVA,         osec->addr + entryOff + 16};
         runtimeEntries.push_back(ent);
       }
     }
@@ -1610,10 +2317,13 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
     return;
 
   // Per-chunk SHT_RELR address words.
-  auto scanRelrSec = [&](RelrBaseSection *baseSec) {
+  auto scanRelrSec = [&](RelrBaseSection *baseSec) -> bool {
     if (!baseSec || !baseSec->isNeeded() || !baseSec->getParent())
-      return;
+      return true;
     auto *relrSec = static_cast<RelrSection<ELFT> *>(baseSec);
+    for (const RelativeReloc &rr : relrSec->relocs)
+      if (!checkNoTableOverlapWithDynReloc(rr.getOffset()))
+        return false;
     OutputSection *osec = relrSec->getParent();
     ArrayRef<typename ELFT::Relr> words = relrSec->getRelrRelocs();
     for (size_t j = 0; j < words.size(); ++j) {
@@ -1623,21 +2333,19 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
       uint32_t c = fgkaslrGetChunkOfVA(ctx, val);
       if (c != FGK_CHUNK_NONE) {
         uint64_t entryOff = relrSec->outSecOff + j * 8;
-        RawFgEntry ent;
-        ent.osec = osec;
-        ent.offset = entryOff;
-        ent.placeVA = osec->addr + entryOff;
-        ent.kind = abs64RelocKind(em);
-        ent.tchunk = c;
-        ent.target = val;
+        RawFgEntry ent{osec, entryOff, abs64Kind,
+                       c,    val,      osec->addr + entryOff};
         runtimeEntries.push_back(ent);
       }
     }
+    return true;
   };
-  scanRelrSec(ctx.in.relrDyn.get());
-  scanRelrSec(ctx.in.relrAuthDyn.get());
 
-  // 4. Symbol tables: .dynsym (runtime) and .symtab (file-only).
+  if (!scanRelrSec(ctx.in.relrDyn.get()) ||
+      !scanRelrSec(ctx.in.relrAuthDyn.get()))
+    return;
+
+  // 6. Symbol tables: .dynsym (runtime) and .symtab (file-only).
   auto scanSymTab = [&](SymbolTableBaseSection *stab, bool isRuntime) {
     if (!stab || !stab->isNeeded() || !stab->getParent())
       return;
@@ -1651,15 +2359,12 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
       uint32_t tc = fgkaslrGetSectionChunk(ctx, ds->section);
       if (tc == FGK_CHUNK_NONE)
         continue;
+      // Symbol index i + 1 (index 0 is STN_UNDEF); Elf64_Sym::st_value is at
+      // +8.
       uint64_t stValOff = stab->outSecOff + (i + 1) * sizeof(Elf64_Sym) + 8;
       uint64_t stVal = ds->getVA(ctx);
-      RawFgEntry ent;
-      ent.osec = osec;
-      ent.offset = stValOff;
-      ent.placeVA = isRuntime ? (osec->addr + stValOff) : 0;
-      ent.kind = abs64RelocKind(em);
-      ent.tchunk = tc;
-      ent.target = stVal;
+      RawFgEntry ent{osec, stValOff, abs64Kind,
+                     tc,   stVal,    isRuntime ? (osec->addr + stValOff) : 0};
       if (isRuntime)
         runtimeEntries.push_back(ent);
       else
@@ -1669,13 +2374,81 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
   scanSymTab(ctx.in.dynSymTab.get(), /*isRuntime=*/true);
   scanSymTab(ctx.in.symTab.get(), /*isRuntime=*/false);
 
+  // 7. Verify BYADDR fields on all table descriptors against canonical bytes
+  //    and static-relocation target chunks.
+  for (uint32_t ti = 0; ti < tables.size(); ++ti) {
+    const FgkTableDesc &td = tables[ti];
+    if (td.count == 0)
+      continue;
+    bool anyByAddr = llvm::any_of(td.fields, [](const FgkFieldDesc &f) {
+      return (f.flags & FGK_FF_BYADDR) != 0;
+    });
+    if (!anyByAddr)
+      continue;
+
+    uint64_t byteLen = td.count * td.entsize;
+    std::vector<uint8_t> buf(byteLen, 0);
+    renderOutputSectionSlice<ELFT>(ctx, td.osec, td.offset, byteLen, buf);
+    uint64_t tabVA = td.osec->addr + td.offset;
+
+    for (uint64_t ei = 0; ei < td.count; ++ei) {
+      const uint8_t *entPtr = buf.data() + ei * td.entsize;
+      uint64_t entVA = tabVA + ei * td.entsize;
+      for (uint32_t fi = 0; fi < td.fields.size(); ++fi) {
+        const FgkFieldDesc &fd = td.fields[fi];
+        if (!(fd.flags & FGK_FF_BYADDR))
+          continue;
+        uint64_t fieldVA = entVA + fd.offset;
+        uint64_t T = 0;
+        switch (fd.kind) {
+        case FGK_FK_REL32:
+          T = fieldVA +
+              static_cast<uint64_t>(static_cast<int64_t>(
+                  static_cast<int32_t>(read32le(entPtr + fd.offset))));
+          break;
+        case FGK_FK_SOFF32:
+          T = td.base +
+              static_cast<uint64_t>(static_cast<int64_t>(
+                  static_cast<int32_t>(read32le(entPtr + fd.offset))));
+          break;
+        case FGK_FK_UOFF32:
+          T = td.base + read32le(entPtr + fd.offset);
+          break;
+        case FGK_FK_ABS32:
+          T = read32le(entPtr + fd.offset);
+          break;
+        case FGK_FK_ABS64:
+          T = read64le(entPtr + fd.offset);
+          break;
+        }
+        uint32_t addrChunk = fgkaslrGetChunkOfVA(ctx, T);
+        auto it = byAddrRelocChunks.find(makeByAddrKey(ti, ei, fi));
+        if (it != byAddrRelocChunks.end() && it->second != addrChunk) {
+          Err(ctx) << "-z fgkaslr: BYADDR field at 0x" << utohexstr(fieldVA)
+                   << " in " << td.osec->name << " decodes to 0x"
+                   << utohexstr(T) << " (chunk " << int(addrChunk)
+                   << "), mismatching relocation target chunk "
+                   << int(it->second);
+          return;
+        }
+      }
+    }
+  }
+
   if (errCount(ctx))
     return;
 
-  // 5. Build sectref table ([0] = .text, then referenced SHF_ALLOC sections,
-  //    then referenced non-SHF_ALLOC sections).
+  // 8. Build sectref table:
+  //    [0] = .text (rand_sectref)
+  //    then other referenced SHF_ALLOC OutputSections in sectionIndex order
+  //    then referenced non-SHF_ALLOC OutputSections in sectionIndex order.
   DenseSet<OutputSection *> refSet;
   refSet.insert(fgk.textSec);
+  for (const FgkTableDesc &td : tables) {
+    refSet.insert(td.osec);
+    for (const FgkCompanionDesc &cd : td.companions)
+      refSet.insert(cd.osec);
+  }
   for (const RawFgEntry &e : runtimeEntries)
     refSet.insert(e.osec);
   if (relaSec && relaSec->isNeeded())
@@ -1697,8 +2470,7 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
   sectrefSecs.append(allocSecs.begin(), allocSecs.end());
   sectrefSecs.append(nonAllocSecs.begin(), nonAllocSecs.end());
   if (sectrefSecs.size() > 0x1000000) {
-    Err(ctx) << "-z fgkaslr: too many referenced output sections ("
-             << sectrefSecs.size() << " > 16777216)";
+    Err(ctx) << "-z fgkaslr: too many referenced sections (> 16777216)";
     return;
   }
 
@@ -1706,6 +2478,7 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
   for (uint32_t i = 0; i < sectrefSecs.size(); ++i)
     secToRef[sectrefSecs[i]] = i;
 
+  // Build .gnu.fgkaslr string table (strtab[0] == '\0').
   SmallVector<uint8_t, 0> strtab;
   strtab.push_back(0);
   SmallVector<uint32_t, 0> sectrefNameOffs(sectrefSecs.size());
@@ -1716,22 +2489,61 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
     strtab.push_back(0);
   }
 
+  // Encode packed runtime stream.
   SmallVector<PackEnt, 0> packInput;
   packInput.reserve(runtimeEntries.size());
-  for (const RawFgEntry &e : runtimeEntries) {
+  for (const RawFgEntry &e : runtimeEntries)
     packInput.push_back({secToRef.lookup(e.osec), e.kind, 0, e.tchunk, e.offset,
                          e.target, e.placeVA});
-  }
   SmallVector<uint8_t, 0> packedBytes;
   if (!packInput.empty() &&
       !encodePackedStream(ctx, fgk, packInput, packedBytes))
     return;
 
+  // Serialize sorted/unsorted table descriptors.
+  SmallVector<uint8_t, 0> sortedBytes;
+  for (const FgkTableDesc &td : tables) {
+    size_t baseOff = sortedBytes.size();
+    size_t fieldsLen = alignTo(td.fields.size() * 4, 8);
+    size_t recLen = 40 + fieldsLen + td.companions.size() * 32;
+    sortedBytes.resize(baseOff + recLen, 0);
+    uint8_t *p = sortedBytes.data() + baseOff;
+    write32le(p + 0, secToRef.lookup(td.osec));
+    write32le(p + 4, td.entsize);
+    write64le(p + 8, td.offset);
+    write64le(p + 16, td.count);
+    write64le(p + 24, td.base);
+    write32le(p + 32, td.fields.size());
+    write32le(p + 36, td.companions.size());
+    uint8_t *fp = p + 40;
+    for (const FgkFieldDesc &fd : td.fields) {
+      write16le(fp + 0, fd.offset);
+      fp[2] = fd.kind;
+      fp[3] = fd.flags;
+      fp += 4;
+    }
+    uint8_t *cp = p + 40 + fieldsLen;
+    for (const FgkCompanionDesc &cd : td.companions) {
+      write32le(cp + 0, secToRef.lookup(cd.osec));
+      cp[4] = cd.kind;
+      cp[5] = cd.width;
+      cp[6] = cd.flags;
+      cp[7] = cd.strideLog2;
+      write64le(cp + 8, cd.offset);
+      write64le(cp + 16, cd.size);
+      write32le(cp + 24, cd.entsize);
+      write32le(cp + 28, cd.stream);
+      cp += 32;
+    }
+  }
+
+  // Assemble .gnu.fgkaslr (184-byte struct fgk_hdr + chunks + sectrefs + sorted
+  // + strtab + [8-byte align] + packed).
   constexpr uint64_t kHdrSize = 184;
   uint64_t chunksOff = kHdrSize;
   uint64_t sectrefsOff = chunksOff + uint64_t(fgk.slots.size()) * 8;
   uint64_t sortedOff = sectrefsOff + uint64_t(sectrefSecs.size()) * 24;
-  uint64_t strtabOff = sortedOff;
+  uint64_t strtabOff = sortedOff + sortedBytes.size();
   uint64_t afterStrtab = strtabOff + strtab.size();
   uint64_t packedOff = packedBytes.empty() ? 0 : alignTo(afterStrtab, 8);
   uint64_t totalMetaSize = packedBytes.empty()
@@ -1750,7 +2562,7 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
   write64le(hdr + 32, seedVaddr);
   write32le(hdr + 40, fgk.slots.size());
   write32le(hdr + 44, sectrefSecs.size());
-  write32le(hdr + 48, 0); // nsorted
+  write32le(hdr + 48, tables.size());
   write32le(hdr + 52, 0); // reserved
   write64le(hdr + 56, chunksOff);
   write64le(hdr + 64, sectrefsOff);
@@ -1760,6 +2572,7 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
   write64le(hdr + 96, packedOff);
   write64le(hdr + 104, packedBytes.size());
   write64le(hdr + 112, packInput.size());
+  // applied_seed[32] at +120 and canon_digest[32] at +152 remain zero.
 
   uint8_t *cp = metaSec->data.data() + chunksOff;
   for (const FgkaslrSlotInfo &slot : fgk.slots) {
@@ -1779,6 +2592,9 @@ template <class ELFT> void elf::fgkaslrFinalize(Ctx &ctx) {
     sp += 24;
   }
 
+  if (!sortedBytes.empty())
+    memcpy(metaSec->data.data() + sortedOff, sortedBytes.data(),
+           sortedBytes.size());
   memcpy(metaSec->data.data() + strtabOff, strtab.data(), strtab.size());
   if (!packedBytes.empty())
     memcpy(metaSec->data.data() + packedOff, packedBytes.data(),
