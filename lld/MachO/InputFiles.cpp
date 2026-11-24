@@ -772,10 +772,10 @@ static bool isExternalDefined(const NList &sym, const InputSection *isec,
 // isExternalDefined()) go through the symbol table and need their name hashed;
 // the far more numerous local ones do not, so they take the plain name.
 template <class NList>
-static macho::Symbol *createDefined(const NList &sym, StringRef name,
-                                    InputSection *isec, uint64_t value,
-                                    uint64_t size, bool forceHidden,
-                                    const CachedHashStringRef *hashedName = nullptr) {
+static macho::Symbol *
+createDefined(const NList &sym, StringRef name, InputSection *isec,
+              uint64_t value, uint64_t size, bool forceHidden,
+              const CachedHashStringRef *hashedName = nullptr) {
   // Symbol scope is determined by sym.n_type & (N_EXT | N_PEXT):
   // N_EXT: Global symbols. These go in the symbol table during the link,
   //        and also in the export table of the output so that the dynamic
@@ -1112,9 +1112,8 @@ void ObjFile::parseSymbols(ArrayRef<typename LP::nlist> nList) {
   nonSectionSymbols = {};
 
   for (const PendingDefined &p : pendingDefineds) {
-    symbols[p.symIndex] =
-        createDefined(nList[p.symIndex], p.name.val(), p.isec, p.value, p.size,
-                      forceHidden, &p.name);
+    symbols[p.symIndex] = createDefined(nList[p.symIndex], p.name.val(), p.isec,
+                                        p.value, p.size, forceHidden, &p.name);
   }
   pendingDefineds = {};
 
