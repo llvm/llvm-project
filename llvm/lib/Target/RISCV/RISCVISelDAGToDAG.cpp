@@ -3498,6 +3498,18 @@ bool RISCVDAGToDAGISel::SelectInlineAsmMemoryOperand(
     SDValue Op0, Op1;
     [[maybe_unused]] bool Found = SelectAddrRegImm(Op, Op0, Op1);
     assert(Found && "SelectAddrRegImm should always succeed");
+    // If the stack is big, don't put the frame index directly in the asm.
+    // Use an ADDI to get the address into a register first.
+    const MachineFunction &MF = CurDAG->getMachineFunction();
+    if (isa<FrameIndexSDNode>(Op0) &&
+        !isInt<11>(MF.getFrameInfo().estimateStackSize(MF))) {
+      SDLoc DL(Op);
+      MVT XLenVT = Subtarget->getXLenVT();
+      Op0 = SDValue(
+          CurDAG->getMachineNode(RISCV::ADDI, DL, XLenVT, Op0,
+                                 CurDAG->getTargetConstant(0, DL, XLenVT)),
+          0);
+    }
     OutOps.push_back(Op0);
     OutOps.push_back(Op1);
     return false;
