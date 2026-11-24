@@ -622,8 +622,7 @@ static bool isSafeToRunPerTeam(mlir::Operation *op) {
 /// depends on: every op directly in the target's body (not nested in another
 /// op of the body) whose result is used, directly or transitively, anywhere
 /// in the `fir.do_concurrent` wrapper \p loop. Declarations and the loop
-/// itself are excluded; the walk stops at declarations, which only rename
-/// mapped variables.
+/// itself are never in the result.
 ///
 /// For a loop alone in a user target these are typically the loop's bound
 /// computations, e.g. for `do concurrent (i = 1:nn)`:
@@ -635,17 +634,33 @@ static bool isSafeToRunPerTeam(mlir::Operation *op) {
 /// (Because `%n` reads memory, canEmitTeamsInTarget rejects this loop and the
 /// pass uses the `parallel do` fallback; see its condition 4.)
 ///
+/// By default the walk stops at declarations: a declaration the loop uses is
+/// used in place (it is not re-evaluated in omp.parallel), so the ops that
+/// compute its shape or type parameters are not dependencies to re-evaluate.
+/// With \p lookThroughDeclarations, the walk continues into the operands of
+/// such declarations and returns those ops too, e.g. for an explicit-shape
+/// dummy `a(n)` that the loop uses:
+///
+///   %n     = fir.load %arg5 : !fir.ref<i32>       // returned only with
+///   %ext   = fir.convert %n : (i32) -> index      //   lookThroughDeclarations
+///   %shape = fir.shape %ext : (index) -> !fir.shape<1>
+///   %a:2   = hlfir.declare %arg3(%shape) ...       // never returned
+///
 /// Used both to decide whether the teams nest may be emitted
-/// (canEmitTeamsInTarget) and to re-evaluate these computations inside
-/// omp.parallel (cloneTargetBodyValuesIntoParallel), so the two always agree
-/// on the set.
+/// (canEmitTeamsInTarget, which looks through declarations) and to
+/// re-evaluate the loop's own computations inside omp.parallel
+/// (cloneTargetBodyValuesIntoParallel, which does not). Sharing the walk keeps
+/// the two consistent: every op that is cloned has also been checked.
 static llvm::SmallVector<mlir::Operation *>
 collectTargetBodyDependencies(fir::DoConcurrentOp loop,
-                              mlir::omp::TargetOp targetOp) {
-  auto isBodyDependency = [&](mlir::Operation *op) {
+                              mlir::omp::TargetOp targetOp,
+                              bool lookThroughDeclarations = false) {
+  auto isInTargetBody = [&](mlir::Operation *op) {
     return op && op->getParentOp() == targetOp.getOperation() &&
-           op != loop.getOperation() &&
-           !mlir::isa<hlfir::DeclareOp, fir::DeclareOp>(op);
+           op != loop.getOperation();
+  };
+  auto isDeclaration = [](mlir::Operation *op) {
+    return mlir::isa<hlfir::DeclareOp, fir::DeclareOp>(op);
   };
 
   llvm::SetVector<mlir::Operation *> deps;
@@ -660,10 +675,22 @@ collectTargetBodyDependencies(fir::DoConcurrentOp loop,
   mlir::visitUsedValuesDefinedAbove(
       loop->getRegions(),
       [&](mlir::OpOperand *operand) { worklist.push_back(operand->get()); });
+  // Declarations already visited when looking through them. They are tracked
+  // separately because they are never part of the result.
+  llvm::SmallPtrSet<mlir::Operation *, 8> visitedDeclarations;
   while (!worklist.empty()) {
     mlir::Operation *def = worklist.pop_back_val().getDefiningOp();
-    if (!isBodyDependency(def) || !deps.insert(def))
+    if (!isInTargetBody(def))
       continue;
+    if (isDeclaration(def)) {
+      // Stop here, unless asked to look through the declaration. Then follow
+      // its operands (shape, type parameters, ...), which were computed in
+      // the target body before the loop, without returning the declaration.
+      if (!lookThroughDeclarations || !visitedDeclarations.insert(def).second)
+        continue;
+    } else if (!deps.insert(def)) {
+      continue;
+    }
     for (mlir::Value operand : def->getOperands())
       worklist.push_back(operand);
   }
@@ -734,10 +761,13 @@ getLoopVariableStorageOps(fir::DoConcurrentOp loop) {
 ///      users is the loop, a declaration, or another such op (unused ops must
 ///      be constants). In addition, each such op must be safe to run once per
 ///      team (`isSafeToRunPerTeam`);
-///   4. the computations the loop depends on (typically its bounds) have no
-///      memory effects, so they can be re-evaluated per thread inside
-///      omp.parallel; a bound that reads memory (e.g. a mapped `nn`) falls
-///      back to `parallel do` until bounds are host-evaluated;
+///   4. the computations the loop depends on (typically its bounds), and
+///      those computing the shape or type parameters of the declarations the
+///      loop uses, have no memory effects. A bound that reads memory (e.g. a
+///      mapped `nn`) would be re-read per thread inside omp.parallel; an
+///      extent loaded for an explicit-shape dummy `a(n)` that the loop uses
+///      hits a device-link miscompile (see the comment in the code). Both
+///      fall back to `parallel do` for now;
 ///   5. ops in the `fir.do_concurrent` wrapper other than the loop variables'
 ///      storage have no memory effects (or are declarations) and do not use
 ///      that storage, so they can be moved into omp.parallel.
@@ -801,7 +831,8 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
     // For example, a `fir.load` of an extent feeding the shape of an
     // explicit-shape dummy array's declaration passes. (A `fir.load` feeding
     // the loop's own bound also passes this condition but is rejected by
-    // condition 4 below.)
+    // condition 4 below, and so is the extent's `fir.load` if the loop uses
+    // that array.)
     for (mlir::Operation *user : op.getUsers()) {
       mlir::Operation *userInBody = body.findAncestorOpInBlock(*user);
       if (userInBody == loop.getOperation() ||
@@ -812,9 +843,13 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
     servesLoop.insert(&op);
   }
 
-  // Condition 4: the computations the loop depends on must not read (or
-  // otherwise touch) memory. In the teams nest they are re-evaluated by
-  // every thread inside omp.parallel (cloneTargetBodyValuesIntoParallel),
+  // Condition 4: the computations the loop depends on, including those that
+  // compute the shape or type parameters of a declaration the loop uses, must
+  // not read (or otherwise touch) memory. There are two reasons, one for each
+  // kind of dependency.
+  //
+  // (a) The loop's own computations (typically its bounds) are re-evaluated
+  // by every thread inside omp.parallel (cloneTargetBodyValuesIntoParallel),
   // and threads start at different times. If such a computation read memory,
   // a thread that starts late could observe a write made by an iteration
   // another thread already executed, e.g.
@@ -828,9 +863,41 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
   // fix is to evaluate such bounds on the host and pass them as `host_eval`
   // operands of the target, as lowering does for `!$omp target` +
   // `!$omp teams distribute parallel do`; until then, fall back.
-  for (mlir::Operation *dep : collectTargetBodyDependencies(loop, targetOp))
-    if (!mlir::isMemoryEffectFree(dep))
+  //
+  // (b) A declaration the loop uses stays in the target body, before
+  // omp.teams, and is not re-evaluated. Its inputs are not a race: for an
+  // explicit-shape dummy `a(n, m)` the loads read by-copy snapshots of `n`
+  // and `m` taken on entry to the procedure, which the loop cannot change.
+  // But values computed before omp.teams and used inside omp.parallel (here
+  // the extents of `a`, which give the stride between its columns) are
+  // miscompiled by the GPU device link when the device code is not
+  // optimized beforehand, which is the case for flang without a -O flag:
+  //
+  //   !$omp target map(tofrom: a) map(to: n, m)
+  //   do concurrent (j = 1:4000)      ! constant bounds: (a) does not apply
+  //     a(1, j) = real(j)             ! uses the extent `n` as the stride
+  //   end do
+  //
+  // OpenMPIRBuilder passes such values to the parallel region in memory from
+  // __kmpc_alloc_shared. OpenMPOpt then turns the generic kernel into an SPMD
+  // kernel but leaves those allocations unguarded while guarding the stores
+  // into them, so every thread except thread 0 reads an uninitialized
+  // extent: only one column per team is written correctly. Hand-written
+  // OpenMP with a statement inside `!$omp teams` before
+  // `!$omp distribute parallel do` is miscompiled the same way, so this is
+  // not specific to this pass; the `parallel do` fallback produces correct
+  // results for the same programs. Values that are constants (e.g. the
+  // shape of `a(100)`) are not affected, and are still allowed. Until the
+  // OpenMPOpt issue is fixed, or the target is emitted as an SPMD kernel
+  // with host-evaluated bounds, fall back when a declaration the loop uses
+  // depends on a memory read.
+  for (mlir::Operation *dep : collectTargetBodyDependencies(
+           loop, targetOp, /*lookThroughDeclarations=*/true))
+    if (!mlir::isMemoryEffectFree(dep)) {
+      LLVM_DEBUG(llvm::dbgs() << *dep << " is not MemoryEffectFree\n");
+      LLVM_DEBUG(llvm::dbgs() << "Falling back to parallel do\n");
       return false;
+    }
 
   // Condition 5: the `fir.do_concurrent` wrapper must not contain ops that
   // cannot be moved into omp.parallel.

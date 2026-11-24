@@ -24,21 +24,34 @@ program do_concurrent_in_target
   logical :: flag
   nn = n
 
-  ! Teams nest: the loop is alone in the target; the upper bound is read from
-  ! a mapped variable inside the target region.
+  ! Fallback: the loop is alone in the target, but its upper bound is read
+  ! from a mapped variable inside the target region. Re-reading it in every
+  ! thread could observe a write made by an iteration, so the conversion uses
+  ! the parallel do nest, which reads it once.
   a = 0
   !$omp target map(tofrom: a) map(to: nn)
   do concurrent (i = 1:nn)
     a(i) = a(i) + 1
   end do
   !$omp end target
-  print *, "teams, bound from mapped variable:", sum(a)
+  print *, "fallback, bound from mapped variable:", sum(a)
 
-  ! Teams nest in a subroutine with an explicit-shape dummy array: both the
+  ! Fallback in a subroutine with an explicit-shape dummy array: both the
   ! loop bound and the array's shape come from a mapped dummy argument.
   a = 0
   call add_index(a, n)
-  print *, "teams, explicit-shape dummy:", sum(a)
+  print *, "fallback, explicit-shape dummy:", sum(a)
+
+  ! Fallback: an explicit-shape 2-D dummy array with constant loop bounds.
+  ! The array's extents are loaded in the target body, and the loop uses the
+  ! first extent as the stride between columns. A teams nest would compute
+  ! the extents before omp.teams and pass them into the parallel region,
+  ! which the device link miscompiles without optimization (only one column
+  ! per team came out right), so the conversion uses the parallel do nest.
+  c = 0
+  call set_first_row(c, 100, 100)
+  print *, "fallback, explicit-shape 2-D dummy, constant bounds:", &
+      count([(c(1, j) == j, j = 1, 100)])
 
   ! Teams nest with a LOCAL variable. Each iteration writes its own value to
   ! `t` and reads it back; a shared `t` would mix up iterations. The values
@@ -128,6 +141,16 @@ program do_concurrent_in_target
   !$omp end target
   print *, "fallback, loop inside sequential do:", sum(a)
 contains
+  subroutine set_first_row(v, rows, cols)
+    integer :: rows, cols, j
+    real :: v(rows, cols)
+    !$omp target map(tofrom: v) map(to: rows, cols)
+    do concurrent (j = 1:100)
+      v(1, j) = j
+    end do
+    !$omp end target
+  end subroutine
+
   subroutine add_index(v, m)
     integer :: m, i
     real :: v(m)
@@ -139,8 +162,9 @@ contains
   end subroutine
 end program
 
-! CHECK: teams, bound from mapped variable: 10000.
-! CHECK: teams, explicit-shape dummy: 20000.
+! CHECK: fallback, bound from mapped variable: 10000.
+! CHECK: fallback, explicit-shape dummy: 20000.
+! CHECK: fallback, explicit-shape 2-D dummy, constant bounds: 100
 ! CHECK: teams, local: 59996.
 ! CHECK: teams, local_init: 60000.
 ! CHECK: teams, 2-D: 10000.

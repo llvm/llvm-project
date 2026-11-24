@@ -1,9 +1,10 @@
 ! Tests the conversion of a `do concurrent` loop that is already inside a
 ! user-written `!$omp target` region, when apart from the loop the region
 ! only contains variable declarations (and the code computing their shapes)
-! and constants, and the loop's bounds do not read memory. (A bound that reads
-! memory, e.g. a mapped `n`, gets the `parallel do` fallback for now; see
-! in_target_fallback.f90.)
+! and constants, and neither the loop's bounds nor the shapes of the arrays it
+! uses read memory. (A bound that reads memory, e.g. a mapped `n`, or an
+! explicit-shape array `a(n)` used by the loop, gets the `parallel do`
+! fallback for now; see in_target_fallback.f90.)
 !
 ! With -fdo-concurrent-to-openmp=device, the pass must not create a new
 ! (nested) omp.target. Instead it emits the `teams distribute parallel do`
@@ -93,28 +94,27 @@ end subroutine
 ! CHECK:           omp.terminator
 ! CHECK-NEXT:    } {omp.combined}
 
-! Explicit-shape dummy array with constant loop bounds: the extent `n` is
-! loaded in the target body only to build the shape of `a`'s declaration.
-! Code that only feeds a declaration is allowed before omp.teams (lowering
-! emits the same code for the hand-written `!$omp target` +
-! `!$omp teams distribute parallel do`), so this gets the teams nest.
-subroutine explicit_shape_dummy(a, n)
+! Explicit-shape dummy array `b(n)` that the loop does not use: the extent `n`
+! is loaded in the target body only to build the shape of `b`'s declaration.
+! Nothing computed from it reaches omp.parallel, so the load may stay before
+! omp.teams and the loop gets the teams nest. (If the loop used `b`, the pass
+! would fall back to `parallel do`; see explicit_shape_const_bounds in
+! in_target_fallback.f90.)
+subroutine explicit_shape_unused_by_loop(a, b, n)
   implicit none
   integer :: n, i
-  real :: a(n)
-  !$omp target map(tofrom: a) map(to: n)
+  real :: a(100), b(n)
+  !$omp target map(tofrom: a, b) map(to: n)
   do concurrent (i = 1:100)
     a(i) = a(i) + real(i)
   end do
   !$omp end target
 end subroutine
 
-! CHECK-LABEL: func.func @_QPexplicit_shape_dummy
+! CHECK-LABEL: func.func @_QPexplicit_shape_unused_by_loop
 ! CHECK:         omp.target kernel_type(generic)
-! CHECK:           %[[EXT:.*]] = fir.load %{{.*}} : !fir.ref<i32>
-! CHECK:           %[[SHAPE:.*]] = fir.shape %{{.*}} : (index) -> !fir.shape<1>
-! CHECK:           hlfir.declare %{{.*}}(%[[SHAPE]]) {{.*}}uniq_name("_QFexplicit_shape_dummyEa")
-! CHECK:           hlfir.declare %{{.*}} {{.*}}uniq_name("_QFexplicit_shape_dummyEn")
+! CHECK:           fir.load %{{.*}} : !fir.ref<i32>
+! CHECK:           hlfir.declare %{{.*}}(%{{.*}}) {{.*}}uniq_name("_QFexplicit_shape_unused_by_loopEb")
 ! CHECK-NOT:       fir.load
 ! CHECK-NOT:       omp.target
 ! CHECK:           omp.teams {
