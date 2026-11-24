@@ -39,7 +39,8 @@ public:
   /// Returns the gpu module being serialized.
   gpu::GPUModuleOp getGPUModuleOp();
 
-  /// Compiles to native code using `ocloc` (API or tool).
+  /// Compiles to native code using `ocloc` (API or tool), or the Level Zero
+  /// driver if `ocloc` is not found.
   FailureOr<SmallVector<char, 0>> compileToBinary(StringRef asmStr,
                                                   StringRef inputFormat);
 
