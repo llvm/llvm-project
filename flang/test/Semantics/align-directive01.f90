@@ -76,10 +76,10 @@ module m
   !ERROR: 'not_declared' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
   !dir$ align(64) :: not_declared
   ! Among the components of a derived type, the directive names a component
-  ! that is already declared.
+  ! that is already declared. Components are not supported yet.
   type t
-    !ERROR: !DIR$ ALIGN is not supported for component 'comp', which is neither ALLOCATABLE nor POINTER
     real :: comp(8)
+    !WARNING: !DIR$ ALIGN is not yet implemented for component 'comp' and was ignored [-Wignored-directive]
     !dir$ align(64) :: comp
     real, allocatable :: acomp(:)
     !WARNING: !DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER 'acomp' and was ignored [-Wignored-directive]

@@ -839,11 +839,6 @@ void CheckHelper::CheckObjectEntity(
     } else if (symbol.test(Symbol::Flag::CrayPointee)) {
       messages_.Say("!DIR$ ALIGN may not apply to Cray pointee '%s'"_err_en_US,
           symbol.name());
-    } else if (isComponent) {
-      // The layout of a derived type does not take the request into account.
-      messages_.Say(
-          "!DIR$ ALIGN is not supported for component '%s', which is neither ALLOCATABLE nor POINTER"_err_en_US,
-          symbol.name());
     } else {
       // Accepted, but lowering does not act on it yet.
       Warn(common::UsageWarning::IgnoredDirective,

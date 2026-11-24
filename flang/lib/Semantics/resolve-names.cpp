@@ -11254,13 +11254,13 @@ void ResolveNamesVisitor::ApplyAlignDirective(
   bool isAllocatableOrPointer{IsAllocatableOrPointer(symbol)};
   bool mayNotApply{IsDummy(symbol) || IsFunctionResult(symbol) ||
       IsNamedConstant(symbol) || evaluate::IsCoarray(symbol) ||
-      symbol.test(Symbol::Flag::CrayPointee) ||
-      (symbol.owner().IsDerivedType() && !isAllocatableOrPointer)};
+      symbol.test(Symbol::Flag::CrayPointee)};
   if (!mayNotApply) {
     // The placement of an object in COMMON or EQUIVALENCE storage is fixed
     // by storage association. The storage of a CUDA Fortran variable, of a
     // BIND(C) variable, and of an ALLOCATABLE or POINTER object is not
-    // aligned yet.
+    // aligned yet. Neither is a component: the layout of a derived type
+    // does not take the request into account yet.
     if (FindCommonBlockContaining(symbol) || FindEquivalenceSet(symbol)) {
       if (isFirstRequest) {
         context().Warn(common::UsageWarning::IgnoredDirective, name.source,
@@ -11288,6 +11288,13 @@ void ResolveNamesVisitor::ApplyAlignDirective(
       if (isFirstRequest) {
         context().Warn(common::UsageWarning::IgnoredDirective, name.source,
             "!DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER '%s' and was ignored"_warn_en_US,
+            name.source);
+      }
+      return;
+    } else if (symbol.owner().IsDerivedType()) {
+      if (isFirstRequest) {
+        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
+            "!DIR$ ALIGN is not yet implemented for component '%s' and was ignored"_warn_en_US,
             name.source);
       }
       return;

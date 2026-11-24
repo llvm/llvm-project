@@ -10,6 +10,12 @@ module m
   real, bind(c) :: bc
   common /blk/ cm
   equivalence (eq, eq2)
+  type t
+    real :: comp(8)
+    !dir$ align(32) :: comp
+    real, allocatable :: acomp(:)
+    !dir$ align(32) :: acomp
+  end type
 end module
 
 ! CHECK: a, PUBLIC {{.*}}alignment: 64
