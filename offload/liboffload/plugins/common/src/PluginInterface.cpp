@@ -603,59 +603,6 @@ Expected<void *> GenericDeviceTy::dataAlloc(int64_t Size, ol_alloc_type_t Kind,
   return Alloc;
 }
 
-void GenericDeviceTy::recordAllocation(void *DevicePtr, int64_t Size,
-                                       ol_alloc_type_t Kind) {
-  if (!OMPX_TrackAllocationTraces)
-    return;
-
-  std::string StackTrace;
-  llvm::raw_string_ostream OS(StackTrace);
-  llvm::sys::PrintStackTrace(OS);
-
-  AllocationTraceInfoTy *ATI = new AllocationTraceInfoTy();
-  ATI->AllocationTrace = std::move(StackTrace);
-  ATI->DevicePtr = DevicePtr;
-  ATI->Size = Size;
-  ATI->Kind = Kind;
-
-  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
-  auto *&MapATI = (*AllocationTraceMap)[DevicePtr];
-  ATI->LastAllocationInfo = MapATI;
-  MapATI = ATI;
-}
-
-void GenericDeviceTy::recordDeallocation(void *DevicePtr,
-                                         ol_alloc_type_t Kind) {
-  if (!OMPX_TrackAllocationTraces)
-    return;
-
-  AllocationTraceInfoTy *ATI = nullptr;
-  {
-    auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
-    ATI = (*AllocationTraceMap)[DevicePtr];
-  }
-
-  std::string StackTrace;
-  llvm::raw_string_ostream OS(StackTrace);
-  llvm::sys::PrintStackTrace(OS);
-
-  if (!ATI)
-    ErrorReporter::reportDeallocationOfNonAllocatedPtr(DevicePtr, Kind, ATI,
-                                                       StackTrace);
-
-  // ATI is not null, thus we can lock it to inspect and modify it further.
-  std::lock_guard<std::mutex> LG(ATI->Lock);
-  if (!ATI->DeallocationTrace.empty())
-    ErrorReporter::reportDeallocationOfDeallocatedPtr(DevicePtr, Kind, ATI,
-                                                      StackTrace);
-
-  if (ATI->Kind != Kind)
-    ErrorReporter::reportDeallocationOfWrongPtrKind(DevicePtr, Kind, ATI,
-                                                    StackTrace);
-
-  ATI->DeallocationTrace = std::move(StackTrace);
-}
-
 Error GenericDeviceTy::dataDelete(void *TgtPtr, ol_alloc_type_t Kind,
                                   GenericProfilerTy *ProfilerPtr) {
   GenericProfilerTy &Profiler = ProfilerPtr ? *ProfilerPtr : getNoOpProfiler();
@@ -758,7 +705,18 @@ Error PluginContextTy::initAsyncInfo(GenericDeviceTy &Device,
   return Err;
 }
 
+PluginContextTy::PluginContextTy(GenericPluginTy &Plugin,
+                                 llvm::ArrayRef<GenericDeviceTy *> Devices)
+    : Plugin(Plugin), Devices(Devices.begin(), Devices.end()) {
+  // Leaked deliberately, see ContextTraceInfoTy.
+  if (Plugin.OMPX_TrackAllocationTraces)
+    TraceInfo = new ContextTraceInfoTy(this, Devices);
+}
+
 PluginContextTy::~PluginContextTy() {
+  if (TraceInfo)
+    Plugin.recordContextDestruction(*TraceInfo);
+
   assert(DeviceMemoryManagers.empty() && !HostMemoryManager.Manager &&
          "plugin context destroyed before its memory pools were released");
   for (auto &DeviceMemoryManager : DeviceMemoryManagers)
@@ -769,7 +727,8 @@ PluginContextTy::~PluginContextTy() {
 MemoryManagerTy *
 PluginContextTy::getDeviceMemoryManagerFor(GenericDeviceTy &Device,
                                            ol_alloc_type_t Kind) {
-  if (Device.OMPX_TrackAllocationTraces)
+  // Pooled memory would hide allocations and deallocations from the traces.
+  if (TraceInfo)
     return nullptr;
 
   assert((Kind == OL_ALLOC_TYPE_DEVICE || Kind == OL_ALLOC_TYPE_MANAGED) &&
@@ -805,7 +764,8 @@ PluginContextTy::getDeviceMemoryManagerFor(GenericDeviceTy &Device,
 MemoryManagerTy *PluginContextTy::getHostMemoryManager() {
   if (Devices.empty())
     return nullptr;
-  if (Devices.front()->OMPX_TrackAllocationTraces)
+  // Pooled memory would hide allocations and deallocations from the traces.
+  if (TraceInfo)
     return nullptr;
 
   std::lock_guard<std::mutex> Lock(MemoryManagersMutex);
@@ -855,7 +815,8 @@ Expected<void *> PluginContextTy::allocate(GenericDeviceTy &Device,
 
   if (*AllocOrErr) {
     AllocsRegistry.add(*AllocOrErr, Size, Kind, &Device);
-    Device.recordAllocation(*AllocOrErr, Size, Kind);
+    if (TraceInfo)
+      Plugin.recordAllocation(*AllocOrErr, Size, Kind, *TraceInfo);
   }
 
   return AllocOrErr;
@@ -870,14 +831,8 @@ Expected<void *> PluginContextTy::allocateImpl(GenericDeviceTy &Device,
 }
 
 Error PluginContextTy::deallocate(void *Ptr, GenericProfilerTy *ProfilerPtr) {
-  // If allocation tracing is enabled, record the deallocation first.
-  // This way, concurrent frees of the same pointer will hit
-  // reportDeallocationOfDeallocatedPtr as expected.
-  // TODO: remove this once trace info is moved out of the device.
-  if (auto LiveOrErr = AllocsRegistry.find(Ptr); !LiveOrErr)
-    consumeError(LiveOrErr.takeError());
-  else if (LiveOrErr->Base == Ptr)
-    LiveOrErr->Device->recordDeallocation(Ptr, LiveOrErr->Kind);
+  if (TraceInfo)
+    Plugin.recordDeallocation(Ptr, /*ExpectedKind=*/std::nullopt, *TraceInfo);
 
   auto InfoOrErr = AllocsRegistry.remove(Ptr);
   if (!InfoOrErr)
@@ -1030,6 +985,111 @@ Expected<bool> GenericDeviceTy::isAccessiblePtr(const void *Ptr, size_t Size) {
 
 void GenericDeviceTy::setDeviceUidFromVendorUid(StringRef VendorUid) {
   DeviceUid = std::string(Plugin.getName()) + "-" + std::string(VendorUid);
+}
+
+void GenericPluginTy::recordAllocation(void *Ptr, int64_t Size,
+                                       ol_alloc_type_t Kind,
+                                       ContextTraceInfoTy &Context) {
+  assert(OMPX_TrackAllocationTraces && "allocation traces are not tracked");
+
+  std::string StackTrace;
+  llvm::raw_string_ostream OS(StackTrace);
+  llvm::sys::PrintStackTrace(OS);
+
+  AllocationTraceInfoTy *ATI = new AllocationTraceInfoTy();
+  ATI->AllocationTrace = std::move(StackTrace);
+  ATI->DevicePtr = Ptr;
+  ATI->Size = Size;
+  ATI->Kind = Kind;
+
+  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+  auto *&MapATI = (*AllocationTraceMap)[{Ptr, &Context}];
+  ATI->LastAllocationInfo = MapATI;
+  MapATI = ATI;
+}
+
+void GenericPluginTy::recordDeallocation(
+    void *Ptr, std::optional<ol_alloc_type_t> ExpectedKind,
+    ContextTraceInfoTy &Context) {
+  assert(OMPX_TrackAllocationTraces && "allocation traces are not tracked");
+
+  AllocationTraceInfoTy *ATI = nullptr;
+  {
+    auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+    ATI = AllocationTraceMap->lookup({Ptr, &Context});
+  }
+
+  std::string StackTrace;
+  llvm::raw_string_ostream OS(StackTrace);
+  llvm::sys::PrintStackTrace(OS);
+
+  if (!ATI)
+    ErrorReporter::reportDeallocationOfNonAllocatedPtr(Ptr, ExpectedKind, ATI,
+                                                       StackTrace);
+
+  // ATI is not null, thus we can lock it to inspect and modify it further.
+  std::lock_guard<std::mutex> LG(ATI->Lock);
+  if (!ATI->DeallocationTrace.empty())
+    ErrorReporter::reportDeallocationOfDeallocatedPtr(Ptr, ATI->Kind, ATI,
+                                                      StackTrace);
+
+  if (ExpectedKind && ATI->Kind != *ExpectedKind)
+    ErrorReporter::reportDeallocationOfWrongPtrKind(Ptr, *ExpectedKind, ATI,
+                                                    StackTrace);
+
+  ATI->DeallocationTrace = std::move(StackTrace);
+}
+
+void GenericPluginTy::recordContextDestruction(ContextTraceInfoTy &Context) {
+  assert(OMPX_TrackAllocationTraces && "allocation traces are not tracked");
+
+  // Error reports walk the traces from other threads (e.g. a fault handler)
+  // while holding this lock, so a context cannot die in the middle of one.
+  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+  Context.Alive.store(false);
+}
+
+/// Whether \p Device may access the allocations of the context identified by
+/// \p Context, alive or not.
+static bool mayAccessAllocationsOf(GenericDeviceTy &Device,
+                                   const ContextTraceInfoTy &Context) {
+  return Context.Devices.contains(&Device);
+}
+
+AllocationTraceInfoTy *
+GenericPluginTy::getAllocationTraceInfoForAddr(GenericDeviceTy &Device,
+                                               void *DevicePtr) {
+  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+  for (auto &[Key, ATI] : *AllocationTraceMap) {
+    auto [Ptr, Context] = Key;
+    if (mayAccessAllocationsOf(Device, *Context) && Ptr <= DevicePtr &&
+        utils::advancePtr(Ptr, ATI->Size) > DevicePtr)
+      return ATI;
+  }
+  return nullptr;
+}
+
+AllocationTraceInfoTy *GenericPluginTy::getClosestAllocationTraceInfoForAddr(
+    GenericDeviceTy &Device, void *DevicePtr, uintptr_t &Distance) {
+  Distance = 0;
+  if (auto *ATI = getAllocationTraceInfoForAddr(Device, DevicePtr))
+    return ATI;
+
+  AllocationTraceInfoTy *ATI = nullptr;
+  uintptr_t DevicePtrI = uintptr_t(DevicePtr);
+  auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
+  for (auto &[Key, ItATI] : *AllocationTraceMap) {
+    if (!mayAccessAllocationsOf(Device, *Key.second))
+      continue;
+    uintptr_t Begin = uintptr_t(ItATI->DevicePtr);
+    uintptr_t End = Begin + ItATI->Size - 1;
+    uintptr_t ItDistance = std::min(Begin - DevicePtrI, DevicePtrI - End);
+    if (ATI && ItDistance > Distance)
+      continue;
+    ATI = ItATI;
+    Distance = ItDistance;
+  }
+  return ATI;
 }
 
 Error GenericPluginTy::init(GenericProfilerTy *ProfilerPtr) {
