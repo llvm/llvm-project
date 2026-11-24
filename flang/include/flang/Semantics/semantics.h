@@ -397,11 +397,13 @@ public:
   // such a directive names the symbol, so that a later check can point at the
   // directive. The location is kept here, not in the symbol, because few
   // symbols are named in a directive.
-  ENUM_CLASS(SymbolDirective, Align)
+  ENUM_CLASS(SymbolDirective, Align, IgnoreTKR)
   void NoteSymbolDirective(const Symbol &symbol, SymbolDirective directive,
       parser::CharBlock source) {
-    // Keeps the first location when a directive names the symbol again.
-    symbolDirectiveSources_.emplace(std::make_pair(&symbol, directive), source);
+    // When a directive names the symbol again, the later location is kept:
+    // a later !DIR$ IGNORE_TKR replaces an earlier one.
+    symbolDirectiveSources_.insert_or_assign(
+        std::make_pair(&symbol, directive), source);
   }
   std::optional<parser::CharBlock> GetSymbolDirectiveSource(
       const Symbol &symbol, SymbolDirective directive) const {
