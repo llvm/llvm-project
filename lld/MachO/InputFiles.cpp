@@ -230,9 +230,8 @@ template <class Header> static bool hasCompatArch(const Header *hdr) {
 template <class Header>
 static bool compatWithTargetArch(const InputFile *file, const Header *hdr) {
   if (!hasCompatArch(hdr)) {
-    bool isArm64e =
-        hdr->cputype == CPU_TYPE_ARM64 &&
-        (hdr->cpusubtype & ~CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E;
+    bool isArm64e = hdr->cputype == CPU_TYPE_ARM64 &&
+                    (hdr->cpusubtype & ~CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E;
     Architecture arch =
         getArchitectureFromCpuType(hdr->cputype, hdr->cpusubtype);
     StringRef archName = isArm64e ? getArm64eArchName(hdr->cpusubtype)
