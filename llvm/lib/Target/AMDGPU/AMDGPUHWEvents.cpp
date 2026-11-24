@@ -11,6 +11,7 @@
 #include "SIInstrInfo.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
 
 namespace llvm {
@@ -23,20 +24,21 @@ LLVM_DUMP_METHOD void HWEvents::dump() const { dbgs() << *this << "\n"; }
 static HWEvents getExpertSchedulingEventType(const MachineInstr &Inst,
                                              const SIInstrInfo &TII) {
   if (TII.isVALU(Inst, /*AllowLDSDMA=*/false)) {
-    // Core/Side-, DP-, XDL- and TRANS-MACC VALU instructions complete
-    // out-of-order with respect to each other, so each of these classes
-    // has its own event.
-
-    if (TII.isXDL(Inst))
-      return HWEvents::VGPR_XDL_READ | HWEvents::VGPR_XDL_WRITE;
-
-    if (TII.isTRANS(Inst))
+    switch (TII.getVALUCompletionGroup(Inst)) {
+    case CompletionCoreSide:
+      return HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_CSMACC_WRITE;
+    case CompletionTrans:
       return HWEvents::VGPR_TRANS_READ | HWEvents::VGPR_TRANS_WRITE;
-
-    if (AMDGPU::isDPMACCInstruction(Inst.getOpcode()))
+    case CompletionDP:
       return HWEvents::VGPR_DPMACC_READ | HWEvents::VGPR_DPMACC_WRITE;
-
-    return HWEvents::VGPR_CSMACC_READ | HWEvents::VGPR_CSMACC_WRITE;
+    case CompletionXDL:
+      return HWEvents::VGPR_XDL_READ | HWEvents::VGPR_XDL_WRITE;
+    case CompletionUnordered:
+      return HWEvents::VGPR_UNORDERED_READ | HWEvents::VGPR_UNORDERED_WRITE;
+    case CompletionDPOrCoreSide:
+      llvm_unreachable("resolved by getVALUCompletionGroup");
+    }
+    llvm_unreachable("invalid VALU completion group");
   }
 
   // FLAT and LDS instructions may read their VGPR sources out-of-order
