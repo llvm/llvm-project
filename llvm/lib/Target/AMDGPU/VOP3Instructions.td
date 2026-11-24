@@ -191,7 +191,8 @@ defm V_FMA_F32 : VOP3Inst_VOPD <"v_fma_f32", VOP3_Profile<VOP_F32_F32_F32_F32>, 
 let SubtargetPredicate = HasLerpInst in
   defm V_LERP_U8 : VOP3Inst <"v_lerp_u8", VOP3_Profile<VOP_I32_I32_I32_I32>, int_amdgcn_lerp>;
 
-let SchedRW = [WriteIntMul], GFX1250BlockingCycles = 4, HasGFX1250BlockingCycles = true in {
+let SchedRW = [WriteIntMul], GFX125xCompletion = CompletionDPOrCoreSide,
+    GFX1250BlockingCycles = 4, HasGFX1250BlockingCycles = true in {
   let SubtargetPredicate = HasMadU32Inst in
     defm V_MAD_U32 : VOP3Inst <"v_mad_u32", V_MAD_U32_PROF>;
   let SubtargetPredicate = HasMadNC64_32Insts in {
@@ -219,14 +220,15 @@ defm V_MAX_F64 : VOP3Inst <"v_max_f64", VOP3_Profile<VOP_F64_F64_F64>, fmaxnum_l
 } // End SubtargetPredicate = NotHasIEEEMinimumMaximumInsts
 } // End SchedRW = [WriteDoubleAdd], GFX1250BlockingCycles = 32, HasGFX1250BlockingCycles = true
 
-let SchedRW = [WriteIntMul], GFX1250BlockingCycles = 4, HasGFX1250BlockingCycles = true in {
+let SchedRW = [WriteIntMul], GFX125xCompletion = CompletionDPOrCoreSide,
+    GFX1250BlockingCycles = 4, HasGFX1250BlockingCycles = true in {
 let CoexecOlder = CoexecC, CoexecYounger64BitAndMul32 = CoexecA, CoexecOlder64BitAndMul32 = CoexecB in
 defm V_MUL_LO_U32 : VOP3Inst <"v_mul_lo_u32", V_MUL_PROF<VOP_I32_I32_I32>, DivergentBinFrag<mul>>;
 let CoexecOlder = CoexecC, CoexecYounger64BitAndMul32 = CoexecA, CoexecOlder64BitAndMul32 = CoexecB in
 defm V_MUL_HI_U32 : VOP3Inst <"v_mul_hi_u32", V_MUL_PROF<VOP_I32_I32_I32>, mulhu>;
 let CoexecOlder = CoexecC, CoexecOlder64BitAndMul32 = CoexecB in
 defm V_MUL_HI_I32 : VOP3Inst <"v_mul_hi_i32", V_MUL_PROF<VOP_I32_I32_I32>, mulhs>;
-} // End SchedRW = [WriteIntMul], GFX1250BlockingCycles = 4, HasGFX1250BlockingCycles = true
+} // End SchedRW = [WriteIntMul], GFX125xCompletion = CompletionDPOrCoreSide, GFX1250BlockingCycles = 4, HasGFX1250BlockingCycles = true
 
 let SchedRW = [WriteIntMul] in {
 let CoexecOlder = CoexecC, CoexecYounger64BitAndMul32 = CoexecA, CoexecOlder64BitAndMul32 = CoexecB in
@@ -246,12 +248,13 @@ defm V_MAXIMUM_F64 : VOP3Inst <"v_maximum_f64", VOP3_Profile<VOP_F64_F64_F64>, f
 } // End SubtargetPredicate = HasIEEEMinimumMaximumInsts, ReadsModeReg = 0, AddedComplexity = 1
 
 let SubtargetPredicate = HasMinMaxI64Insts, SchedRW = [WriteDoubleAdd],
-    GFX1250BlockingCycles = 32, HasGFX1250BlockingCycles = true in {
+    GFX125xCompletion = CompletionDP, GFX1250BlockingCycles = 32,
+    HasGFX1250BlockingCycles = true in {
 defm V_MAX_I64 : VOP3Inst <"v_max_i64", VOP_I64_I64_I64_DPP, smax>;
 defm V_MAX_U64 : VOP3Inst <"v_max_u64", VOP_I64_I64_I64_DPP, umax>;
 defm V_MIN_I64 : VOP3Inst <"v_min_i64", VOP_I64_I64_I64_DPP, smin>;
 defm V_MIN_U64 : VOP3Inst <"v_min_u64", VOP_I64_I64_I64_DPP, umin>;
-} // End SubtargetPredicate = HasMinMaxI64Insts, SchedRW = [WriteDoubleAdd], GFX1250BlockingCycles = 32, HasGFX1250BlockingCycles = true
+} // End SubtargetPredicate = HasMinMaxI64Insts, SchedRW = [WriteDoubleAdd], GFX125xCompletion = CompletionDP, GFX1250BlockingCycles = 32, HasGFX1250BlockingCycles = true
 
 } // End isReMaterializable = 1
 
@@ -407,10 +410,11 @@ let SchedRW = [Write64Bit] in {
   defm V_ASHR_I64 : VOP3Inst <"v_ashr_i64", VOP3_Profile<VOP_I64_I64_I32>, csra_64>;
   } // End SubtargetPredicate = isGFX6GFX7
 
-  let SubtargetPredicate = isGFX8Plus, GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true in {
+  let SubtargetPredicate = isGFX8Plus, GFX125xCompletion = CompletionDPOrCoreSide,
+      GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true in {
   defm V_LSHRREV_B64 : VOP3Inst <"v_lshrrev_b64", VOP3_Profile<VOP_I64_I32_I64>, clshr_rev_64>;
   defm V_ASHRREV_I64 : VOP3Inst <"v_ashrrev_i64", VOP3_Profile<VOP_I64_I32_I64>, cashr_rev_64>;
-  } // End SubtargetPredicate = isGFX8Plus, GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true
+  } // End SubtargetPredicate = isGFX8Plus, GFX125xCompletion = CompletionDPOrCoreSide, GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true
 
   let SubtargetPredicate = isGFX8GFX9GFX10GFX11, GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true in {
   let CoexecYounger64BitAndMul32 = CoexecA in
@@ -459,7 +463,9 @@ let SubtargetPredicate = HasMqsadInsts in
   defm V_MQSAD_U32_U8 : VOP3Inst <"v_mqsad_u32_u8", VOPProfileMQSAD>;
 } // End Constraints = "@earlyclobber $vdst", SchedRW = [WriteQuarterRate32], GFX1250BlockingCycles = 4, HasGFX1250BlockingCycles = true
 
-let isCommutable = 1, SchedRW = [WriteIntMul, WriteSALUDummy], GFX1250BlockingCycles = 4, HasGFX1250BlockingCycles = true in {
+let isCommutable = 1, SchedRW = [WriteIntMul, WriteSALUDummy],
+    GFX125xCompletion = CompletionDPOrCoreSide, GFX1250BlockingCycles = 4,
+    HasGFX1250BlockingCycles = true in {
   let SubtargetPredicate = isGFX7Plus in {
     let CoexecYounger64BitAndMul32 = CoexecA in
     defm V_MAD_U64_U32 : VOP3Inst <"v_mad_u64_u32", VOP3b_I64_I1_I32_I32_I64_DPP, null_frag, [NotHasMADIntraFwdBug]>;
@@ -861,8 +867,9 @@ defm V_LSHL_OR_B32 : VOP3Inst <"v_lshl_or_b32", VOP3_Profile<VOP_I32_I32_I32_I32
 
 // V_LSHL_ADD_U64: D0.u64 = (S0.u64 << S1.u[2:0]) + S2.u64
 // src0 is shifted left by 0-4 (use "0" to get ADD_U64).
-let SubtargetPredicate = HasLshlAddU64Inst, GFX1250BlockingCycles = 2,
-    HasGFX1250BlockingCycles = true, isReMaterializable = 1 in
+let SubtargetPredicate = HasLshlAddU64Inst, GFX125xCompletion = CompletionDPOrCoreSide,
+    GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true,
+    isReMaterializable = 1 in
 let CoexecOlder = CoexecC in
 defm V_LSHL_ADD_U64 : VOP3Inst <"v_lshl_add_u64", V_LSHL_ADD_U64_PROF>;
 
