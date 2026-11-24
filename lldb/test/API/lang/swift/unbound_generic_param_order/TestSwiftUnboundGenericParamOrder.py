@@ -7,7 +7,6 @@ import lldbsuite.test.lldbutil as lldbutil
 class TestSwiftUnboundGenericParamOrder(TestBase):
     @requireNotEmbeddedSwift
     @swiftTest
-    @expectedFailureAll(debug_info=["pdb"])
     def test_canonical_metadata_order(self):
         """Sanity check: the metadata is listed in signature order."""
         self.build()
@@ -18,7 +17,6 @@ class TestSwiftUnboundGenericParamOrder(TestBase):
 
     @requireNotEmbeddedSwift
     @swiftTest
-    @expectedFailureAll(debug_info=["pdb"])
     def test_metadata_out_of_order(self):
         """The context's generic parameters are passed to the expression in
         signature order, regardless of the order the frame lists their
@@ -32,7 +30,6 @@ class TestSwiftUnboundGenericParamOrder(TestBase):
 
     @requireNotEmbeddedSwift
     @swiftTest
-    @expectedFailureAll(debug_info=["pdb"])
     def test_metadata_out_of_order_struct(self):
         """Same as test_metadata_out_of_order, with a mutating method."""
         self.build()
