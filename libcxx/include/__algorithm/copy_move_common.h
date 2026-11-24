@@ -86,24 +86,23 @@ template <class _InIter, class _OutIter>
 struct __can_rewrap
     : integral_constant<bool, is_copy_constructible<_InIter>::value && is_copy_constructible<_OutIter>::value> {};
 
-// When _InIter and _Sent have the same type, check random-access category/concept rather than sized_sentinel_for:
-// classic std::copy only requires Cpp17InputIterator, which allows pre-C++20 iterator wrappers with an unconstrained
-// operator- that do not specialize disable_sized_sentinel_for (mirroring std::distance).
+// True when `__last - __first` is valid and O(1).
+// If `_InIter` and `_Sent` are the same type, the caller may be a classic algorithm, whose iterators can declare an
+// unconstrained `operator-` that is ill-formed to instantiate. `sized_sentinel_for` is true for those, so check for
+// random access instead, as `std::distance` does. Distinct types only come from `ranges::` algorithms.
+#if _LIBCPP_STD_VER >= 20
 template <class _InIter, class _Sent>
-struct __has_random_access_distance
+struct __has_constant_time_distance
     : integral_constant<bool,
-                        is_same<_InIter, _Sent>::value ? (__has_random_access_iterator_category<_InIter>::value
-#if _LIBCPP_STD_VER >= 20
-                                                          || random_access_iterator<_InIter>
-#endif
-                                                          )
-#if _LIBCPP_STD_VER >= 20
-                                                       : sized_sentinel_for<_Sent, _InIter>
+                        is_same_v<_InIter, _Sent>
+                            ? (__has_random_access_iterator_category<_InIter>::value || random_access_iterator<_InIter>)
+                            : sized_sentinel_for<_Sent, _InIter> > {};
 #else
-                                                       : false
-#endif
-                        > {
+template <class _InIter, class _Sent>
+struct __has_constant_time_distance
+    : integral_constant<bool, is_same<_InIter, _Sent>::value && __has_random_access_iterator_category<_InIter>::value> {
 };
+#endif
 
 // If _OutIter is a bounded or user-defined contiguous iterator, we can only unwrap it up front when the input range's
 // length is known in O(1); otherwise keep _OutIter wrapped so the element-by-element loop checks bounds before each
@@ -113,7 +112,7 @@ struct __can_unwrap_copy_move
     : integral_constant< bool,
                          __can_rewrap<_InIter, _OutIter>::value &&
                              (!__unwrap_iter_may_strip_checks<_OutIter>::value ||
-                              __has_random_access_distance<_InIter, _Sent>::value)> {};
+                              __has_constant_time_distance<_InIter, _Sent>::value)> {};
 
 template <class _Algorithm,
           bool _IsBackward = false,
