@@ -533,3 +533,18 @@ template <class> requires ([]<class... Ts> -> Ts {}()) void f();
 template void f<void>();
 // expected-error@-1 {{explicit instantiation of undefined function template 'f'}}
 }
+
+namespace CapturedParamInConstraint {
+// Instantiating the generic lambda while checking the constraint maps 'f' to a
+// copy of it, which the lambda's body must not name.
+template <typename F>
+constexpr auto negate(int, int v, F &f) {
+  return [&](auto a) { return !f(a); }(v);
+}
+
+template <typename F>
+  requires requires(F f) { negate(0, 1, f); }
+constexpr bool run(F f) { return negate(0, 1, f); }
+
+static_assert(run([](int i) { return i == 2; }));
+}

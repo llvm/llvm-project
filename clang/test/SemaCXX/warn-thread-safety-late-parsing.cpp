@@ -158,4 +158,4 @@ template <typename T> void block_scope_in_template() {
 }
 template void block_scope_in_template<int>();
 auto generic_lambda_pointee =
-    [](auto, void (*)(Mutex *r) RELEASE(r)) {}; // late-error{{'release_capability' attribute in a template cannot name pointee function parameter 'r'}}
+    [](auto, void (*)(Mutex *r) RELEASE(r)) {};

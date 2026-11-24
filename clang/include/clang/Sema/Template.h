@@ -16,6 +16,7 @@
 #include "clang/AST/DeclVisitor.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/AST/Type.h"
+#include "clang/AST/TypeLoc.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -423,12 +424,10 @@ enum class TemplateSubstitutionKind : char {
     /// lookup will search our outer scope.
     bool CombineWithOuterScope;
 
-    /// Whether the parameters of a function prototype substituted in this
-    /// scope are mapped in it, so that they outlast the substitution, rather
-    /// than in a scope of their own (see
-    /// TemplateInstantiator::TransformFunctionProtoType). A lambda or block
-    /// expression needs them for its body, a declarator for its attributes.
-    bool MapsPrototypeParams = false;
+    /// Whether this scope is being used to instantiate a lambda or block
+    /// expression, in which case it should be reused for instantiating the
+    /// lambda's FunctionProtoType.
+    bool InstantiatingLambdaOrBlock = false;
 
     /// If non-NULL, the template parameter pack that has been
     /// partially substituted per C++0x [temp.arg.explicit]p9.
@@ -445,10 +444,10 @@ enum class TemplateSubstitutionKind : char {
 
   public:
     LocalInstantiationScope(Sema &SemaRef, bool CombineWithOuterScope = false,
-                            bool MapsPrototypeParams = false)
+                            bool InstantiatingLambdaOrBlock = false)
         : SemaRef(SemaRef), Outer(SemaRef.CurrentInstantiationScope),
           CombineWithOuterScope(CombineWithOuterScope),
-          MapsPrototypeParams(MapsPrototypeParams) {
+          InstantiatingLambdaOrBlock(InstantiatingLambdaOrBlock) {
       SemaRef.CurrentInstantiationScope = this;
     }
 
@@ -582,9 +581,52 @@ enum class TemplateSubstitutionKind : char {
     /// Determine whether D is a pack expansion created in this scope.
     bool isLocalPackExpansion(const Decl *D);
 
-    /// Determine whether the parameters of a prototype substituted in this
-    /// scope are mapped in it rather than in a scope of their own.
-    bool mapsPrototypeParams() const { return MapsPrototypeParams; }
+    /// Determine whether this scope is for instantiating a lambda or block.
+    bool isLambdaOrBlock() const { return InstantiatingLambdaOrBlock; }
+  };
+
+  /// Maps the parameters of the prototype in a declarator's type to their
+  /// instantiations, since the scope that maps them exists only while the
+  /// prototype is substituted. They may be needed later: in the declaration of
+  /// a function, and in the attributes of any declarator, such as 'h' in
+  /// 'void (*cb)(T *h) REQUIRES(h->mu)'.
+  class PrototypeParamMap {
+    FunctionProtoTypeLoc Proto;
+
+    /// A record of how a parameter is mapped: to one declaration, or to an
+    /// argument pack, which may be of one declaration as well.
+    struct MappedParam {
+      bool IsArgumentPack = false;
+      SmallVector<Decl *, 1> Decls;
+    };
+
+    /// How each parameter is mapped, once the prototype is substituted.
+    SmallVector<MappedParam, 4> Params;
+
+  public:
+    /// Create an empty map for the attributes of \p Tmpl, to be filled by the
+    /// substitution of its type (see Sema::SubstType).
+    explicit PrototypeParamMap(const DeclaratorDecl *Tmpl);
+
+    /// Create an empty map for \p Proto, to be filled by its substitution.
+    explicit PrototypeParamMap(FunctionProtoTypeLoc Proto) : Proto(Proto) {}
+
+    /// The prototype whose parameters are mapped. Null if there is none.
+    FunctionProtoTypeLoc getPrototype() const { return Proto; }
+
+    /// Whether the prototype has been substituted, or has no parameters to map.
+    bool isSubstituted() const { return Params.size() == Proto.getNumParams(); }
+
+    /// Note that \p TL has been substituted, with its parameters mapped in
+    /// \p Scope. Does nothing unless it is the prototype.
+    void noteSubstituted(FunctionProtoTypeLoc TL,
+                         LocalInstantiationScope &Scope);
+
+    /// Map \p Old in \p Scope, the parameters of the prototype or of that of
+    /// another declaration of the same type. If the prototype has not been
+    /// substituted, it is its own instantiation.
+    void mapParams(ArrayRef<ParmVarDecl *> Old,
+                   LocalInstantiationScope &Scope) const;
   };
 
   class TemplateDeclInstantiator

@@ -157,6 +157,7 @@ enum class OverloadCandidateParamOrder : char;
 enum OverloadCandidateRewriteKind : unsigned;
 class OverloadCandidateSet;
 class Preprocessor;
+class PrototypeParamMap;
 struct APINotesSelectorDiagnosticState;
 struct ResolvedAllocation;
 class SemaAMDGPU;
@@ -14088,7 +14089,8 @@ public:
   TypeSourceInfo *SubstType(TypeSourceInfo *T,
                             const MultiLevelTemplateArgumentList &TemplateArgs,
                             SourceLocation Loc, DeclarationName Entity,
-                            bool AllowDeducedTST = false);
+                            bool AllowDeducedTST = false,
+                            PrototypeParamMap *ProtoParams = nullptr);
 
   QualType SubstType(QualType T,
                      const MultiLevelTemplateArgumentList &TemplateArgs,
@@ -14097,7 +14099,8 @@ public:
 
   TypeSourceInfo *SubstType(TypeLoc TL,
                             const MultiLevelTemplateArgumentList &TemplateArgs,
-                            SourceLocation Loc, DeclarationName Entity);
+                            SourceLocation Loc, DeclarationName Entity,
+                            PrototypeParamMap *ProtoParams = nullptr);
 
   TypeSourceInfo *
   SubstFriendType(TypeSourceInfo *TSI,
@@ -14135,7 +14138,8 @@ public:
       SourceLocation Loc, DeclarationName Entity, CXXRecordDecl *ThisContext,
       Qualifiers ThisTypeQuals, bool EvaluateConstraints = true,
       const FunctionDecl *Fn = nullptr,
-      LateInstantiatedAttrVec *ParamAttrs = nullptr);
+      LateInstantiatedAttrVec *ParamAttrs = nullptr,
+      PrototypeParamMap *ProtoParams = nullptr);
 
   /// Substitute into a function parameter. If \p LateAttrs is given, its
   /// late-parsed attributes are deferred there, since they may name a
@@ -14524,7 +14528,8 @@ public:
   void InstantiateAttrs(const MultiLevelTemplateArgumentList &TemplateArgs,
                         const Decl *Pattern, Decl *Inst,
                         LateInstantiatedAttrVec *LateAttrs = nullptr,
-                        LocalInstantiationScope *OuterMostScope = nullptr);
+                        LocalInstantiationScope *OuterMostScope = nullptr,
+                        const PrototypeParamMap *ProtoParams = nullptr);
 
   /// Instantiate the attributes that \ref InstantiateAttrs deferred to \p
   /// LateAttrs, and attach them to their declarations. They are instantiated
@@ -14533,18 +14538,6 @@ public:
   void InstantiateLateAttrs(const MultiLevelTemplateArgumentList &TemplateArgs,
                             LateInstantiatedAttrVec &LateAttrs,
                             LocalInstantiationScope *OuterMostScope);
-
-  /// An attribute on a declarator may name a parameter of the prototype in its
-  /// type, such as 'h' in 'void (*cb)(T *h) REQUIRES(h->mu)'. If \p Tmpl has
-  /// one, enter a scope in \p Scope that keeps those parameters mapped from
-  /// the substitution of the type until the attributes are instantiated (see
-  /// InstantiateAttrs), and also maps those of the earlier redeclarations
-  /// whose attributes \p Tmpl inherits. Substitute the type and instantiate
-  /// the attributes while it is entered.
-  void
-  enterPrototypeParamScope(const Decl *Tmpl,
-                           const MultiLevelTemplateArgumentList &TemplateArgs,
-                           std::optional<LocalInstantiationScope> &Scope);
 
   /// Update instantiation attributes after template was late parsed.
   ///
@@ -14625,7 +14618,8 @@ public:
                              DeclContext *Owner,
                              LocalInstantiationScope *StartingScope,
                              bool InstantiatingVarTemplate = false,
-                             VarTemplateSpecializationDecl *PrevVTSD = nullptr);
+                             VarTemplateSpecializationDecl *PrevVTSD = nullptr,
+                             const PrototypeParamMap *ProtoParams = nullptr);
 
   /// Instantiate the initializer of a variable.
   void InstantiateVariableInitializer(

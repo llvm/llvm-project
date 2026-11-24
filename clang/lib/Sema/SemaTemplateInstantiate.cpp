@@ -1347,6 +1347,9 @@ namespace {
     Sema::LateInstantiatedAttrVec *FunctionParmAttrs = nullptr;
     LocalInstantiationScope *FunctionParmAttrScope = nullptr;
 
+    // If set, records how the parameters of its prototype are instantiated.
+    PrototypeParamMap *ProtoParams = nullptr;
+
     bool instantiateMissingDeclsToScopeForConcepts(Decl *D);
 
   public:
@@ -1370,6 +1373,8 @@ namespace {
       FunctionParmAttrs = Attrs;
       FunctionParmAttrScope = SemaRef.CurrentInstantiationScope;
     }
+
+    void setPrototypeParamMap(PrototypeParamMap *Map) { ProtoParams = Map; }
 
     void setEvaluateConstraints(bool B) {
       EvaluateConstraints = B;
@@ -1827,7 +1832,7 @@ namespace {
       if (SemaRef.RebuildingImmediateInvocation)
         return E;
       LocalInstantiationScope Scope(SemaRef, /*CombineWithOuterScope=*/true,
-                                    /*MapsPrototypeParams=*/true);
+                                    /*InstantiatingLambdaOrBlock=*/true);
       llvm::SaveAndRestore RAII(EvaluateConstraints, EvaluateLambdaConstraint);
 
       return inherited::TransformLambdaExpr(E);
@@ -1835,7 +1840,7 @@ namespace {
 
     ExprResult TransformBlockExpr(BlockExpr *E) {
       LocalInstantiationScope Scope(SemaRef, /*CombineWithOuterScope=*/true,
-                                    /*MapsPrototypeParams=*/true);
+                                    /*InstantiatingLambdaOrBlock=*/true);
       return inherited::TransformBlockExpr(E);
     }
 
@@ -2524,17 +2529,23 @@ QualType TemplateInstantiator::TransformFunctionProtoType(TypeLocBuilder &TLB,
                                  CXXRecordDecl *ThisContext,
                                  Qualifiers ThisTypeQuals,
                                  Fn TransformExceptionSpec) {
-  // The parameters are mapped in a scope of their own, unless the current
-  // scope was pushed to map them: by TransformLambdaExpr for a lambda or block,
-  // whose body names them, or by Sema::enterPrototypeParamScope for a
-  // declarator whose attributes may.
+  // If this is a lambda or block, the transformation MUST be done in the
+  // CurrentInstantiationScope since it introduces a mapping of
+  // the original to the newly created transformed parameters.
+  //
+  // In that case, TemplateInstantiator::TransformLambdaExpr will
+  // have already pushed a scope for this prototype, so don't create
+  // a second one.
   LocalInstantiationScope *Current = getSema().CurrentInstantiationScope;
   std::optional<LocalInstantiationScope> Scope;
-  if (!Current || !Current->mapsPrototypeParams())
+  if (!Current || !Current->isLambdaOrBlock())
     Scope.emplace(SemaRef, /*CombineWithOuterScope=*/true);
 
-  return inherited::TransformFunctionProtoType(
+  QualType Result = inherited::TransformFunctionProtoType(
       TLB, TL, ThisContext, ThisTypeQuals, TransformExceptionSpec);
+  if (ProtoParams && !Result.isNull())
+    ProtoParams->noteSubstituted(TL, *SemaRef.CurrentInstantiationScope);
+  return Result;
 }
 
 ParmVarDecl *TemplateInstantiator::TransformFunctionTypeParam(
@@ -2988,19 +2999,22 @@ TemplateInstantiator::TransformNestedRequirement(
 TypeSourceInfo *Sema::SubstType(TypeSourceInfo *T,
                                 const MultiLevelTemplateArgumentList &Args,
                                 SourceLocation Loc, DeclarationName Entity,
-                                bool AllowDeducedTST) {
+                                bool AllowDeducedTST,
+                                PrototypeParamMap *ProtoParams) {
   if (!T->getType()->isInstantiationDependentType() &&
       !T->getType()->isVariablyModifiedType())
     return T;
 
   TemplateInstantiator Instantiator(*this, Args, Loc, Entity);
+  Instantiator.setPrototypeParamMap(ProtoParams);
   return AllowDeducedTST ? Instantiator.TransformTypeWithDeducedTST(T)
                          : Instantiator.TransformType(T);
 }
 
 TypeSourceInfo *Sema::SubstType(TypeLoc TL,
                                 const MultiLevelTemplateArgumentList &Args,
-                                SourceLocation Loc, DeclarationName Entity) {
+                                SourceLocation Loc, DeclarationName Entity,
+                                PrototypeParamMap *ProtoParams) {
   if (TL.getType().isNull())
     return nullptr;
 
@@ -3014,6 +3028,7 @@ TypeSourceInfo *Sema::SubstType(TypeLoc TL,
   }
 
   TemplateInstantiator Instantiator(*this, Args, Loc, Entity);
+  Instantiator.setPrototypeParamMap(ProtoParams);
   TypeLocBuilder TLB;
   TLB.reserve(TL.getFullDataSize());
   QualType Result = Instantiator.TransformType(TLB, TL);
@@ -3068,13 +3083,14 @@ TypeSourceInfo *Sema::SubstFunctionDeclType(
     TypeSourceInfo *T, const MultiLevelTemplateArgumentList &Args,
     SourceLocation Loc, DeclarationName Entity, CXXRecordDecl *ThisContext,
     Qualifiers ThisTypeQuals, bool EvaluateConstraints, const FunctionDecl *Fn,
-    LateInstantiatedAttrVec *ParamAttrs) {
+    LateInstantiatedAttrVec *ParamAttrs, PrototypeParamMap *ProtoParams) {
   if (!NeedsInstantiationAsFunctionType(T))
     return T;
 
   TemplateInstantiator Instantiator(*this, Args, Loc, Entity);
   Instantiator.setEvaluateConstraints(EvaluateConstraints);
   Instantiator.deferFunctionParmAttrs(Fn, ParamAttrs);
+  Instantiator.setPrototypeParamMap(ProtoParams);
 
   TypeLocBuilder TLB;
 
@@ -3265,21 +3281,16 @@ ParmVarDecl *Sema::SubstParmVarDecl(
     bool EvaluateConstraint, LateInstantiatedAttrVec *LateAttrs) {
   TypeSourceInfo *OldTSI = OldParm->getTypeSourceInfo();
   TypeSourceInfo *NewTSI = nullptr;
-
-  // The parameter is mapped in the current scope, its prototype's. Its own
-  // attributes may name a parameter of a prototype in its type, which are
-  // mapped in a scope of their own that lasts until they are instantiated.
-  LocalInstantiationScope *ParmScope = CurrentInstantiationScope;
-  std::optional<LocalInstantiationScope> ProtoScope;
-  enterPrototypeParamScope(OldParm, TemplateArgs, ProtoScope);
+  PrototypeParamMap ProtoParams(OldParm);
 
   TypeLoc OldTL = OldTSI->getTypeLoc();
   if (PackExpansionTypeLoc ExpansionTL = OldTL.getAs<PackExpansionTypeLoc>()) {
 
     // We have a function parameter pack. Substitute into the pattern of the
     // expansion.
-    NewTSI = SubstType(ExpansionTL.getPatternLoc(), TemplateArgs,
-                       OldParm->getLocation(), OldParm->getDeclName());
+    NewTSI =
+        SubstType(ExpansionTL.getPatternLoc(), TemplateArgs,
+                  OldParm->getLocation(), OldParm->getDeclName(), &ProtoParams);
     if (!NewTSI)
       return nullptr;
 
@@ -3301,7 +3312,8 @@ ParmVarDecl *Sema::SubstParmVarDecl(
     }
   } else {
     NewTSI = SubstType(OldTSI, TemplateArgs, OldParm->getLocation(),
-                       OldParm->getDeclName());
+                       OldParm->getDeclName(), /*AllowDeducedTST=*/false,
+                       &ProtoParams);
   }
 
   if (!NewTSI)
@@ -3367,10 +3379,10 @@ ParmVarDecl *Sema::SubstParmVarDecl(
 
   if (OldParm->isParameterPack() && !NewParm->isParameterPack()) {
     // Add the new parameter to the instantiated parameter pack.
-    ParmScope->InstantiatedLocalPackArg(OldParm, NewParm);
+    CurrentInstantiationScope->InstantiatedLocalPackArg(OldParm, NewParm);
   } else {
     // Introduce an Old -> New mapping
-    ParmScope->InstantiatedLocal(OldParm, NewParm);
+    CurrentInstantiationScope->InstantiatedLocal(OldParm, NewParm);
   }
 
   // A parameter that is not a function's own, such as one of a function
@@ -3384,7 +3396,8 @@ ParmVarDecl *Sema::SubstParmVarDecl(
   NewParm->setScopeInfo(OldParm->getFunctionScopeDepth(),
                         OldParm->getFunctionScopeIndex() + indexAdjustment);
 
-  InstantiateAttrs(TemplateArgs, OldParm, NewParm, LateAttrs, ParmScope);
+  InstantiateAttrs(TemplateArgs, OldParm, NewParm, LateAttrs,
+                   CurrentInstantiationScope, &ProtoParams);
 
   NewParm->deduceParmAddressSpace(Context);
 
