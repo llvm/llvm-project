@@ -401,5 +401,39 @@ exit:
   ret void
 }
 
+define void @usub_operand_cmp_dom_first(i8 %a) {
+; CHECK-LABEL: @usub_operand_cmp_dom_first(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[DOM:%.*]]
+; CHECK:       dom:
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i8 [[A:%.*]], 10
+; CHECK-NEXT:    br i1 [[C]], label [[T:%.*]], label [[EXIT:%.*]]
+; CHECK:       t:
+; CHECK-NEXT:    call void @use_i1(i1 true)
+; CHECK-NEXT:    call void @use_i1(i1 true)
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %dom
+
+dom:
+  %c = icmp ult i8 %a, 10
+  br i1 %c, label %t, label %exit
+
+t:
+  %wo = call { i1, i1 } @llvm.usub.with.overflow.i1(i1 %c, i1 false)
+  %r = extractvalue { i1, i1 } %wo, 0
+  call void @use_i1(i1 %r)
+  %wo.2 = call { i1, i1 } @llvm.usub.with.overflow.i1(i1 %c, i1 false)
+  %r.2 = extractvalue { i1, i1 } %wo.2, 0
+  call void @use_i1(i1 %r.2)
+  ret void
+
+exit:
+  ret void
+}
+
 declare void @use_i1(i1)
 declare void @use_struct_i1({ i1, i1 })
