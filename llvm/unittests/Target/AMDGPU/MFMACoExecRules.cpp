@@ -118,7 +118,7 @@ static unsigned getFirstStage(const CoExecInfo &Info, CoExecMaskT Mask) {
 }
 
 TEST_F(AMDGPUMFMACoExecRules, StartStages) {
-  using Stages = std::array<unsigned, 5>;
+  using Stages = std::array<unsigned, 6>;
   struct Case {
     unsigned Opcode;
     Stages Expected;
@@ -140,39 +140,39 @@ TEST_F(AMDGPUMFMACoExecRules, StartStages) {
       {*GFX950TM,
        GFX950ST,
        {
-           {V_MFMA_F32_16X16X32_BF16_e64, {1, 2, 2, 4, 8}},
-           {V_MFMA_F32_32X32X16_BF16_e64, {1, 2, 2, 8, 12}},
-           {V_MFMA_F32_16X16X128_F8F6F4_f8_f8_e64, {1, 2, 3, 8, 12}},
-           {V_MFMA_F32_32X32X64_F8F6F4_f8_f8_e64, {1, 2, 3, 16, 20}},
-           {V_SMFMAC_F32_16X16X64_F16_e64, {1, 2, 3, 4, 8}},
-           {V_SMFMAC_F32_32X32X32_F16_e64, {1, 3, 3, 8, 12}},
-           {V_MFMA_F64_16X16X4F64_e64, {1, 1, 18, 16, 19}},
-           {V_MFMA_F32_4X4X4F16_e64, {1, 1, 1, 2, 5}},
-           {V_MFMA_F32_16X16X16F16_e64, {1, 1, 1, 4, 7}},
-           {V_MFMA_F32_32X32X8F16_e64, {1, 1, 1, 8, 11}},
-           {V_MFMA_F32_32X32X4F16_e64, {1, 1, 1, 16, 19}},
-           {V_SMFMAC_F32_16X16X32_F16_e64, {1, 2, 2, 4, 7}},
-           {V_SMFMAC_F32_32X32X16_F16_e64, {1, 2, 2, 8, 11}},
-           {V_MFMA_F32_4X4X1F32_e64, {1, 1, 4, 2, 5}},
-           {V_MFMA_F32_16X16X4F32_e64, {1, 1, 10, 8, 11}},
-           {V_MFMA_F32_32X32X2F32_e64, {1, 1, 18, 16, 19}},
-           {V_MFMA_F64_4X4X4F64_e64, {1, 1, 6, 4, 7}},
+           {V_MFMA_F32_16X16X32_BF16_e64, {1, 2, 2, 4, 7, 8}},
+           {V_MFMA_F32_32X32X16_BF16_e64, {1, 2, 2, 8, 11, 12}},
+           {V_MFMA_F32_16X16X128_F8F6F4_f8_f8_e64, {1, 2, 3, 8, 11, 12}},
+           {V_MFMA_F32_32X32X64_F8F6F4_f8_f8_e64, {1, 2, 3, 16, 19, 20}},
+           {V_SMFMAC_F32_16X16X64_F16_e64, {1, 2, 3, 4, 7, 8}},
+           {V_SMFMAC_F32_32X32X32_F16_e64, {1, 3, 3, 8, 11, 12}},
+           {V_MFMA_F64_16X16X4F64_e64, {1, 1, 18, 16, 18, 19}},
+           {V_MFMA_F32_4X4X4F16_e64, {1, 1, 1, 2, 4, 5}},
+           {V_MFMA_F32_16X16X16F16_e64, {1, 1, 1, 4, 6, 7}},
+           {V_MFMA_F32_32X32X8F16_e64, {1, 1, 1, 8, 10, 11}},
+           {V_MFMA_F32_32X32X4F16_e64, {1, 1, 1, 16, 18, 19}},
+           {V_SMFMAC_F32_16X16X32_F16_e64, {1, 2, 2, 4, 6, 7}},
+           {V_SMFMAC_F32_32X32X16_F16_e64, {1, 2, 2, 8, 10, 11}},
+           {V_MFMA_F32_4X4X1F32_e64, {1, 1, 4, 2, 4, 5}},
+           {V_MFMA_F32_16X16X4F32_e64, {1, 1, 10, 8, 10, 11}},
+           {V_MFMA_F32_32X32X2F32_e64, {1, 1, 18, 16, 18, 19}},
+           {V_MFMA_F64_4X4X4F64_e64, {1, 1, 6, 4, 6, 7}},
        }},
       {*GFX942TM,
        GFX942ST,
        {
-           {V_MFMA_F64_16X16X4F64_e64, {1, 1, 10, 8, 11}},
-           {V_MFMA_F32_4X4X4F16_e64, {1, 1, 1, 2, 5}},
-           {V_MFMA_F32_16X16X16F16_e64, {1, 1, 1, 4, 7}},
-           {V_MFMA_F32_16X16X8XF32_e64, {1, 1, 1, 4, 7}},
-           {V_MFMA_F32_32X32X8F16_e64, {1, 1, 1, 8, 11}},
-           {V_MFMA_F32_32X32X4F16_e64, {1, 1, 1, 16, 19}},
-           {V_SMFMAC_F32_16X16X32_F16_e64, {1, 2, 2, 4, 7}},
-           {V_SMFMAC_F32_32X32X16_F16_e64, {1, 2, 2, 8, 11}},
-           {V_MFMA_F32_4X4X1F32_e64, {1, 1, 4, 2, 5}},
-           {V_MFMA_F32_16X16X4F32_e64, {1, 1, 10, 8, 11}},
-           {V_MFMA_F32_32X32X2F32_e64, {1, 1, 18, 16, 19}},
-           {V_MFMA_F64_4X4X4F64_e64, {1, 1, 6, 4, 7}},
+           {V_MFMA_F64_16X16X4F64_e64, {1, 1, 10, 8, 10, 11}},
+           {V_MFMA_F32_4X4X4F16_e64, {1, 1, 1, 2, 4, 5}},
+           {V_MFMA_F32_16X16X16F16_e64, {1, 1, 1, 4, 6, 7}},
+           {V_MFMA_F32_16X16X8XF32_e64, {1, 1, 1, 4, 6, 7}},
+           {V_MFMA_F32_32X32X8F16_e64, {1, 1, 1, 8, 10, 11}},
+           {V_MFMA_F32_32X32X4F16_e64, {1, 1, 1, 16, 18, 19}},
+           {V_SMFMAC_F32_16X16X32_F16_e64, {1, 2, 2, 4, 6, 7}},
+           {V_SMFMAC_F32_32X32X16_F16_e64, {1, 2, 2, 8, 10, 11}},
+           {V_MFMA_F32_4X4X1F32_e64, {1, 1, 4, 2, 4, 5}},
+           {V_MFMA_F32_16X16X4F32_e64, {1, 1, 10, 8, 10, 11}},
+           {V_MFMA_F32_32X32X2F32_e64, {1, 1, 18, 16, 18, 19}},
+           {V_MFMA_F64_4X4X4F64_e64, {1, 1, 6, 4, 6, 7}},
        }},
   };
   for (const TargetCases &G : Groups) {
@@ -181,7 +181,9 @@ TEST_F(AMDGPUMFMACoExecRules, StartStages) {
       Stages Actual = {getFirstStage(Info, CoExecMask::SALU),
                        getFirstStage(Info, CoExecMask::DS | CoExecMask::VMEM),
                        getFirstStage(Info, CoExecMask::VALU),
-                       getFirstStage(Info, CoExecMask::WMMA), Info.TotalWindow};
+                       getFirstStage(Info, CoExecMask::WMMA),
+                       getFirstStage(Info, CoExecMask::PK_F32),
+                       Info.TotalWindow};
       EXPECT_EQ(Actual, C.Expected)
           << G.TM.getTargetTriple().str() << ": "
           << G.TM.getMCInstrInfo()->getName(C.Opcode).str();
@@ -195,7 +197,7 @@ TEST_F(AMDGPUMFMACoExecRules, StartStages) {
 TEST_F(AMDGPUMFMACoExecRules, CoExecMaskClasses) {
   for (StringRef TT : {"amdgpu9.42-amd-amdhsa", "amdgpu9.50-amd-amdhsa"}) {
     checkCoExecMasks(
-        TT, {{CoExecMask::VALU,
+        TT, {{CoExecMask::PK_F32,
               {V_PK_ADD_F32, V_PK_FMA_F32, V_PK_MOV_B32, V_PK_MUL_F32}},
              {CoExecMask::VALU, {V_PK_ADD_F16}}});
   }
