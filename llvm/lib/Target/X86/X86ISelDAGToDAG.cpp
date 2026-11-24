@@ -165,6 +165,10 @@ namespace {
     /// Disable direct TLS access through segment registers.
     bool IndirectTlsSegRefs;
 
+    /// Virtual registers defined in already selected blocks by an instruction
+    /// that zeroes the upper 32 bits.
+    SmallDenseSet<Register, 16> Def32VRegs;
+
   public:
     X86DAGToDAGISel() = delete;
 
@@ -180,6 +184,7 @@ namespace {
 
       // OptFor[Min]Size are used in pattern predicates that isel is matching.
       OptForMinSize = MF.getFunction().hasMinSize();
+      Def32VRegs.clear();
       bool Changed = SelectionDAGISel::runOnMachineFunction(MF);
 
       // The models arrive in any order, so check for a mix after selection.
@@ -538,15 +543,21 @@ namespace {
 
     // Any instruction that defines a 32-bit result zeroes the upper 32 bits of
     // the 64-bit register. Truncate can be lowered to EXTRACT_SUBREG.
-    // CopyFromReg may be copying from a truncate. AssertSext/AssertZext/
-    // AssertAlign aren't saying anything about the upper 32 bits. FREEZE may
-    // be coming from a truncate. BitScan fall through values may not zero the
-    // upper bits correctly. Called from the def32 PatLeaf in tablegen.
+    // CopyFromReg may be copying from a truncate, unless its virtual register
+    // was recorded in Def32VRegs. AssertSext/AssertZext/AssertAlign generate
+    // no code, so look through them. FREEZE may be coming from a truncate.
+    // BitScan fall through values may not zero the upper bits correctly.
+    // Called from the def32 PatLeaf in tablegen.
     bool isDef32(SDNode *N) const {
       unsigned Opc = N->getOpcode();
+      if (Opc == ISD::AssertSext || Opc == ISD::AssertZext ||
+          Opc == ISD::AssertAlign)
+        return isDef32(N->getOperand(0).getNode());
+      if (Opc == ISD::CopyFromReg) {
+        Register Reg = cast<RegisterSDNode>(N->getOperand(1))->getReg();
+        return Reg.isVirtual() && Def32VRegs.contains(Reg);
+      }
       return Opc != ISD::TRUNCATE && Opc != TargetOpcode::EXTRACT_SUBREG &&
-             Opc != ISD::CopyFromReg && Opc != ISD::AssertSext &&
-             Opc != ISD::AssertZext && Opc != ISD::AssertAlign &&
              Opc != ISD::FREEZE &&
              !((Opc == X86ISD::BSF || Opc == X86ISD::BSR) &&
                !N->getOperand(0).isUndef() &&
@@ -1913,6 +1924,33 @@ void X86DAGToDAGISel::PostprocessISelDAG() {
 
   if (MadeChange)
     CurDAG->RemoveDeadNodes();
+
+  // Record virtual registers that pass an i32 with zeroed upper 32 bits to
+  // other blocks. Any X86 instruction that writes a 32-bit register zeroes
+  // them, except BSF/BSR, which may leave the destination unchanged. Skip CMOV,
+  // which X86CmovConversion may turn into a branch, and pseudos expanded by a
+  // custom inserter, which may become control flow.
+  for (SDNode &N : CurDAG->allnodes()) {
+    if (N.getOpcode() != ISD::CopyToReg)
+      continue;
+    Register Reg = cast<RegisterSDNode>(N.getOperand(1))->getReg();
+    SDValue Val = N.getOperand(2);
+    if (!Reg.isVirtual() || Val.getValueType() != MVT::i32)
+      continue;
+    bool Def32;
+    if (Val.isMachineOpcode()) {
+      unsigned Opc = Val.getMachineOpcode();
+      const MCInstrDesc &Desc = TII->get(Opc);
+      Def32 = Opc > TargetOpcode::GENERIC_OP_END &&
+              Val.getResNo() < Desc.getNumDefs() &&
+              !Desc.usesCustomInsertionHook() && !X86::isBSF(Opc) &&
+              !X86::isBSR(Opc) && !X86::isCMOVCC(Opc) && !X86::isCFCMOVCC(Opc);
+    } else {
+      Def32 = Val.getOpcode() == ISD::CopyFromReg && isDef32(Val.getNode());
+    }
+    if (Def32)
+      Def32VRegs.insert(Reg);
+  }
 }
 
 
