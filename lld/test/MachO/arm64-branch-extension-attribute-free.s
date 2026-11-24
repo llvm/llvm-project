@@ -10,7 +10,7 @@
 # RUN:   | FileCheck %s
 
 # CHECK-LABEL: SYMBOL TABLE:
-# CHECK-DAG: [[#%x, THUNK:]] l O __TEXT,__asm .hidden _target_lo.thunk.0
+# CHECK-DAG: [[#%x, THUNK:]] l O __TEXT,__asm _target_lo.thunk.0
 # CHECK-DAG: [[#%x, TARGET_HI:]] g O __TEXT,__asm _target_hi
 # CHECK-LABEL: Disassembly of section __TEXT,__asm:
 # CHECK-DAG: [[#THUNK]] <_target_lo.thunk.0>:

@@ -574,7 +574,7 @@ private:
   bool promoteOutOfRangeDirectCalls();
   bool isLayoutValid();
   void instantiateExtension(BranchExtension &extension, StringRef name,
-                            bool externalSymbol);
+                            bool includeInSymtab);
   void finalize();
 };
 
@@ -933,24 +933,15 @@ bool BranchExtensionPlanner::isLayoutValid() {
 
 void BranchExtensionPlanner::instantiateExtension(BranchExtension &extension,
                                                   StringRef name,
-                                                  bool externalSymbol) {
+                                                  bool includeInSymtab) {
   auto *section = extension.boundary.section;
   auto *isec = makeSyntheticInputSection(segment.name, section->name);
   isec->parent = section;
-  Defined *sym;
-  if (externalSymbol)
-    sym = symtab->addDefined(
-        name, /*file=*/nullptr, isec, /*value=*/0, /*size=*/extension.size(),
-        /*isWeakDef=*/false, /*isPrivateExtern=*/true,
-        /*isReferencedDynamically=*/false, /*noDeadStrip=*/false,
-        /*isWeakDefCanBeHidden=*/false);
-  else
-    sym = make<Defined>(
-        name, /*file=*/nullptr, isec, /*value=*/0, /*size=*/extension.size(),
-        /*isWeakDef=*/false, /*isExternal=*/false,
-        /*isPrivateExtern=*/true, /*includeInSymtab=*/true,
-        /*isReferencedDynamically=*/false, /*noDeadStrip=*/false,
-        /*canOverrideWeakDef=*/false);
+  auto *sym = make<Defined>(
+      name, /*file=*/nullptr, isec, /*value=*/0, /*size=*/extension.size(),
+      /*isWeakDef=*/false, /*isExternal=*/false, /*isPrivateExtern=*/false,
+      includeInSymtab, /*isReferencedDynamically=*/false,
+      /*noDeadStrip=*/false, /*isWeakDefCanBeHidden=*/false);
   sym->used = true;
   sym->branchExtensionThunk = true;
   extension.isec = isec;
@@ -991,7 +982,8 @@ void BranchExtensionPlanner::finalize() {
       nameStorage += extension->extender.getSuffix();
       nameStorage += Twine(sequence++).str();
       StringRef name = saver().save(StringRef(nameStorage));
-      instantiateExtension(*extension, name, external);
+      instantiateExtension(*extension, name,
+                           !isPrivateLabel(targetSym->getName()));
     }
   }
 
