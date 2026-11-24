@@ -6,8 +6,6 @@
 target datalayout = "e-m:e-p:64:64-p1:16:16-i64:64-i128:128-n32:64-S128"
 
 ; The canonical IV is i16, the index type of address space 1.
-; FIXME: The latch compares the EVL-based IV against the rounded-up vector
-; trip count.
 define void @canonical_iv_narrower_than_i32(ptr addrspace(1) %A, ptr addrspace(1) %end) {
 ; CHECK-LABEL: define void @canonical_iv_narrower_than_i32(
 ; CHECK-SAME: ptr addrspace(1) [[A:%.*]], ptr addrspace(1) [[END:%.*]]) #[[ATTR0:[0-9]+]] {
@@ -28,6 +26,7 @@ define void @canonical_iv_narrower_than_i32(ptr addrspace(1) %A, ptr addrspace(1
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i16 [[N_RND_UP]], [[N_MOD_VF]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX1:%.*]] = phi i16 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i16 [ 0, %[[VECTOR_PH]] ], [ [[CURRENT_ITERATION_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[AVL:%.*]] = phi i16 [ [[TMP3]], %[[VECTOR_PH]] ], [ [[AVL_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP7:%.*]] = call i32 @llvm.experimental.get.vector.length.i16(i16 [[AVL]], i32 4, i1 true)
@@ -37,7 +36,8 @@ define void @canonical_iv_narrower_than_i32(ptr addrspace(1) %A, ptr addrspace(1
 ; CHECK-NEXT:    [[TMP9:%.*]] = trunc i32 [[TMP7]] to i16
 ; CHECK-NEXT:    [[CURRENT_ITERATION_NEXT]] = add i16 [[TMP9]], [[INDEX]]
 ; CHECK-NEXT:    [[AVL_NEXT]] = sub nuw i16 [[AVL]], [[TMP9]]
-; CHECK-NEXT:    [[TMP10:%.*]] = icmp eq i16 [[CURRENT_ITERATION_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    [[INDEX_NEXT]] = add i16 [[INDEX1]], [[TMP5]]
+; CHECK-NEXT:    [[TMP10:%.*]] = icmp eq i16 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    br label %[[EXIT:.*]]
