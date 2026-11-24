@@ -127,8 +127,11 @@ contains
     !dir$ align(64) :: dim_only
     !WARNING: !DIR$ ALIGN on 'dim_only' is not yet implemented and was ignored [-Wignored-directive]
     dimension dim_only(4)
-    ! A name that first appears in the executable part, or only in a NAMELIST
-    ! group, is not declared in the specification part.
+    ! The names of the directive are resolved at the end of the specification
+    ! part. A name that first appears in the executable part is not declared
+    ! by then. Neither is a name that appears only in a NAMELIST group,
+    ! because the objects of a NAMELIST group are resolved after the
+    ! executable part.
     !ERROR: 'exec_only' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
     !dir$ align(64) :: exec_only
     !ERROR: 'nml_only' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
@@ -159,8 +162,8 @@ contains
       outer = 1.0
     end block
   end subroutine
-  ! An implicitly typed name is declared by any statement of the
-  ! specification part that mentions it.
+  ! An implicitly typed name is declared by a statement of the specification
+  ! part that mentions it, other than NAMELIST (see above).
   subroutine implicit_names()
     !dir$ align(64) :: save_only, data_only, volatile_only
     !WARNING: !DIR$ ALIGN on 'save_only' is not yet implemented and was ignored [-Wignored-directive]
