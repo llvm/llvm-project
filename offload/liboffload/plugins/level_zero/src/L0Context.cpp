@@ -63,37 +63,41 @@ Error LevelZeroPluginContextTy::initAllocators() {
 
 Expected<void *>
 LevelZeroPluginContextTy::allocateImpl(GenericDeviceTy &Device, int64_t Size,
-                                       ol_alloc_type_t Kind, size_t Alignment,
+                                       DeviceAllocTypeTy Kind, size_t Alignment,
                                        GenericProfilerTy * /*ProfilerPtr*/) {
-  MemAllocatorTy *Allocator = nullptr;
-  if (Kind == OL_ALLOC_TYPE_HOST) {
-    Allocator = &HostAllocator;
-  } else {
-    auto &L0Device = static_cast<L0DeviceTy &>(Device);
-    auto It = DeviceAllocators.find(&L0Device);
-    if (It == DeviceAllocators.end())
-      return Plugin::error(ErrorCode::INVALID_DEVICE,
-                           "device is not part of this context");
-    Allocator = It->second.get();
-  }
-  return Allocator->alloc(Size, Alignment, Kind, /*Offset=*/0,
-                          /*UserAlloc=*/true, /*DevMalloc=*/false,
-                          /*MemAdvice=*/
-                          std::numeric_limits<uint32_t>::max(),
-                          AllocOptionTy::ALLOC_OPT_NONE);
+  auto It = DeviceAllocators.find(&static_cast<L0DeviceTy &>(Device));
+  if (It == DeviceAllocators.end())
+    return Plugin::error(ErrorCode::INVALID_DEVICE,
+                         "device is not part of this context");
+  return It->second->alloc(Size, Alignment, toAllocType(Kind), /*Offset=*/0,
+                           /*UserAlloc=*/true, /*DevMalloc=*/false,
+                           /*MemAdvice=*/
+                           std::numeric_limits<uint32_t>::max(),
+                           AllocOptionTy::ALLOC_OPT_NONE);
 }
 
 Error LevelZeroPluginContextTy::deallocateImpl(
-    GenericDeviceTy &Device, void *Ptr, ol_alloc_type_t Kind,
+    GenericDeviceTy &Device, void *Ptr, DeviceAllocTypeTy /*Kind*/,
     GenericProfilerTy * /*ProfilerPtr*/) {
-  if (Kind == OL_ALLOC_TYPE_HOST)
-    return HostAllocator.dealloc(Ptr);
-  auto &L0Device = static_cast<L0DeviceTy &>(Device);
-  auto It = DeviceAllocators.find(&L0Device);
+  auto It = DeviceAllocators.find(&static_cast<L0DeviceTy &>(Device));
   if (It == DeviceAllocators.end())
     return Plugin::error(ErrorCode::INVALID_DEVICE,
                          "device is not part of this context");
   return It->second->dealloc(Ptr);
+}
+
+Expected<void *> LevelZeroPluginContextTy::allocateHostImpl(int64_t Size,
+                                                            size_t Alignment) {
+  // Host memory of a ze_context is accessible from all of its devices.
+  return HostAllocator.alloc(Size, Alignment, OL_ALLOC_TYPE_HOST, /*Offset=*/0,
+                             /*UserAlloc=*/true, /*DevMalloc=*/false,
+                             /*MemAdvice=*/
+                             std::numeric_limits<uint32_t>::max(),
+                             AllocOptionTy::ALLOC_OPT_NONE);
+}
+
+Error LevelZeroPluginContextTy::deallocateHostImpl(void *Ptr) {
+  return HostAllocator.dealloc(Ptr);
 }
 
 } // namespace llvm::offload::plugin

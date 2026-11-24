@@ -49,11 +49,14 @@ public:
                           AsyncInfoWrapperTy &AsyncInfoWrapper) override;
 
   llvm::Expected<void *> allocateImpl(GenericDeviceTy &Device, int64_t Size,
-                                      ol_alloc_type_t Kind, size_t Alignment,
+                                      DeviceAllocTypeTy Kind, size_t Alignment,
                                       GenericProfilerTy *ProfilerPtr) override;
   llvm::Error deallocateImpl(GenericDeviceTy &Device, void *Ptr,
-                             ol_alloc_type_t Kind,
+                             DeviceAllocTypeTy Kind,
                              GenericProfilerTy *ProfilerPtr) override;
+  llvm::Expected<void *> allocateHostImpl(int64_t Size,
+                                          size_t Alignment) override;
+  llvm::Error deallocateHostImpl(void *Ptr) override;
 
   Expected<void *> getNativeHandle() override { return ZeContext; }
 
