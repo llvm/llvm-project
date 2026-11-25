@@ -301,9 +301,10 @@ protected:
   const FunctionSamples *findOrphanedRoot(const FunctionSamples &CallerFS,
                                           const LineLocation &Loc,
                                           StringRef Name) const;
-  /// Load missing roots referenced by IR inline frames before annotation.
-  /// Prefer nested profiles and batch reads by inline depth.
-  std::error_code readInlineFunctionProfiles(const Module &M);
+  /// Load missing roots referenced by IR inline frames before matching or
+  /// annotation. Prefer nested profiles and batch reads by inline depth.
+  /// Matching also needs roots when the caller's recorded locations are stale.
+  std::error_code readInlineFunctionProfiles(const Module &M, bool ForMatching);
   // Present only when annotation owns incremental reads. Remember negative
   // lookups too: different inline sites can refer to the same absent root.
   mutable std::optional<DenseSet<StringRef>> AttemptedInlineRoots;
@@ -666,7 +667,8 @@ SampleProfileLoader::findOrphanedRoot(const FunctionSamples &CallerFS,
   // may have no descriptor in this module. Check its hash when one is present.
   if (FunctionSamples::ProfileIsProbeBased) {
     const PseudoProbeDescriptor *Desc = ProbeManager->getDesc(Root->getGUID());
-    if (Desc && ProbeManager->profileIsHashMismatched(*Desc, *Root))
+    if (Desc && ProbeManager->profileIsHashMismatched(*Desc, *Root) &&
+        !Root->hasIRToProfileLocationMap())
       return nullptr;
   }
   return Root;
@@ -2087,7 +2089,8 @@ void SampleProfileLoader::removePseudoProbeInstsDiscriminator(Module &M) {
 }
 
 std::error_code
-SampleProfileLoader::readInlineFunctionProfiles(const Module &M) {
+SampleProfileLoader::readInlineFunctionProfiles(const Module &M,
+                                                bool ForMatching) {
   struct Frame {
     const FunctionSamples *Samples;
     const DILocation *Location;
@@ -2154,7 +2157,7 @@ SampleProfileLoader::readInlineFunctionProfiles(const Module &M) {
       // A known caller without this target cannot use its root for annotation.
       // An unknown caller must not hide deeper frames: it may itself be inlined
       // later, acquiring a nested profile in its new caller.
-      if (Parent) {
+      if (Parent && !ForMatching) {
         auto Targets = Parent->findCallTargetMapAt(Site.Location);
         if (!Targets || Targets->find(getRepInFormat(Name)) == Targets->end())
           continue;
@@ -2234,7 +2237,8 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
         (Opts.sample_profile_top_down_load && Opts.use_profiled_call_graph) ||
         Reader->getRemapper()) {
       size_t Before = Reader->getProfiles().size();
-      if (std::error_code EC = readInlineFunctionProfiles(M)) {
+      if (std::error_code EC =
+              readInlineFunctionProfiles(M, SalvageStaleProfile)) {
         M.getContext().diagnose(DiagnosticInfoSampleProfile(
             Filename, "profile reading failed: " + EC.message()));
         return false;
