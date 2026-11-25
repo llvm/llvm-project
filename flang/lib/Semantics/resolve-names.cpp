@@ -11218,15 +11218,16 @@ void ResolveNamesVisitor::FinishSpecificationPart(
 }
 
 // Resolve the names of the !DIR$ ALIGN directives among the components of a
-// derived type now that every component has been declared. The type must
-// declare the name itself.
+// derived type now that every component has been declared. The type
+// definition must declare the name itself; an inherited component does not
+// qualify.
 void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
   for (const auto &[value, name] : componentAlignRequests_) {
     if (auto iter{currScope().find(name->source)}; iter != currScope().end()) {
       ApplyAlignDirective(*name, *iter->second, value);
     } else {
       Say(*name,
-          "'%s' must be a component of this derived type to be aligned with !DIR$ ALIGN"_err_en_US);
+          "'%s' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN"_err_en_US);
     }
   }
   componentAlignRequests_.clear();

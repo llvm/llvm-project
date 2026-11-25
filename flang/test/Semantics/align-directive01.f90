@@ -96,22 +96,47 @@ module m
     !WARNING: !DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER 'alater' and was ignored [-Wignored-directive]
     !dir$ align(64) :: alater
     real, allocatable :: alater(:)
-    !ERROR: 'ok_module' must be a component of this derived type to be aligned with !DIR$ ALIGN
+    !ERROR: 'ok_module' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN
     !dir$ align(64) :: ok_module
     procedure(), pointer, nopass :: pcomp
     !ERROR: 'pcomp' must be a variable to be aligned with !DIR$ ALIGN
     !dir$ align(64) :: pcomp
     !ERROR: 'bound' must be a variable to be aligned with !DIR$ ALIGN
     !dir$ align(64) :: bound
+    !ERROR: 'gen' must be a variable to be aligned with !DIR$ ALIGN
+    !dir$ align(64) :: gen
   contains
     procedure, nopass :: bound => sub
+    generic :: gen => bound
   end type
-  ! A type that has no type-bound procedure part.
+  ! A type that has no type-bound procedure part. A component of a later
+  ! type does not count.
   type t2
-    !ERROR: 'ok_module' must be a component of this derived type to be aligned with !DIR$ ALIGN
+    !ERROR: 'ok_module' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN
     !dir$ align(64) :: ok_module
+    !ERROR: 'c3' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN
+    !dir$ align(64) :: c3
     real :: c2
   end type
+  ! The parent component is declared by the extended type, an inherited
+  ! component is not.
+  type, extends(t2) :: t3
+    !WARNING: !DIR$ ALIGN is not yet implemented for component 't2' and was ignored [-Wignored-directive]
+    !dir$ align(64) :: t2
+    !ERROR: 'c2' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN
+    !dir$ align(64) :: c2
+    real :: c3
+  end type
+  type pdt(k, n)
+    integer, kind :: k
+    integer, len :: n
+    !ERROR: 'k' must be a variable to be aligned with !DIR$ ALIGN
+    !ERROR: 'n' must be a variable to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is not yet implemented for component 'pc' and was ignored [-Wignored-directive]
+    !dir$ align(64) :: k, n, pc
+    real(k) :: pc(n)
+  end type
+  type(pdt(4, 8)) :: instance
   !ERROR: 'sub' must be a variable to be aligned with !DIR$ ALIGN
   !dir$ align(64) :: sub
 contains
@@ -223,7 +248,7 @@ contains
   end function
 end module
 
-! A directive after the last program unit is parsed as a trailing part of
-! that unit, outside its specification part.
+! A directive after the last program unit is not in a specification part
+! either.
 !ERROR: !DIR$ ALIGN directive must appear in the specification part
 !dir$ align(64) :: y
