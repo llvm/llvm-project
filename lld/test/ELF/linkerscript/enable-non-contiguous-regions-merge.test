@@ -1,0 +1,23 @@
+# REQUIRES: x86
+
+## Regression test for a use-after-free when a MergeSyntheticSection copies its
+## potential spill list. Each distinct entsize gets its own synthetic section,
+## whose list is inserted into the spill list map. 32 sections grow the map from
+## 32 to 64 entries, which reallocates it for any doubling growth policy. The
+## stale read is only caught by ASan.
+
+# RUN: rm -rf %t && split-file %s %t && cd %t
+# RUN: llvm-mc -filetype=obj -triple=x86_64 a.s -o a.o
+# RUN: ld.lld -T a.ld a.o -o a --enable-non-contiguous-regions
+
+#--- a.ld
+SECTIONS {
+  .first : { *(.rodata.*) }
+  .second : { *(.rodata.*) }
+}
+
+#--- a.s
+.irp n,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32
+.section .rodata.\n,"aM",@progbits,\n
+.fill \n,1,0
+.endr
