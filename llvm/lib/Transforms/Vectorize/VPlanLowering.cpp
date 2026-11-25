@@ -341,11 +341,16 @@ expandVPWidenIntOrFpInduction(VPWidenIntOrFpInductionRecipe *WidenIVR,
     if (NWFlags.HasSpeculativeNSW &&
         match(WidenIVR->getStepValue(), m_APInt(Step)) &&
         (!VFxUF.isScalable() || MaxVScale)) {
-      bool Overflow;
       unsigned Multiplier =
           VFxUF.getKnownMinValue() * (VFxUF.isScalable() ? *MaxVScale : 1);
-      (void)Step->smul_ov(APInt(Step->getBitWidth(), Multiplier), Overflow);
-      if (!Overflow)
+      unsigned BW =
+          std::max<unsigned>(Step->getBitWidth(), sizeof(unsigned) * CHAR_BIT);
+      bool Overflow;
+      APInt Prod = Step->sext(BW).smul_ov(APInt(BW, Multiplier), Overflow);
+      // The product is computed in a possibly wider type, so also check that
+      // it fits in the type of the induction.
+      if (!Overflow && Prod.isSignedIntN(Step->getBitWidth()) &&
+          !Step->isMinSignedValue())
         NWFlags = NWFlags.fromSpeculativeNoSignedWrap();
     }
 

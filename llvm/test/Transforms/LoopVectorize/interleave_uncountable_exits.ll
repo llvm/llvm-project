@@ -178,7 +178,7 @@ define void @loop_contains_store_i8_iv(ptr dereferenceable(40) noalias %array, p
 ; VF4IC2:       [[VECTOR_BODY]]:
 ; VF4IC2-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
 ; VF4IC2-NEXT:    [[VEC_IND:%.*]] = phi <4 x i8> [ <i8 0, i8 1, i8 2, i8 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY_INTERIM]] ]
-; VF4IC2-NEXT:    [[STEP_ADD:%.*]] = add nuw nsw <4 x i8> [[VEC_IND]], splat (i8 4)
+; VF4IC2-NEXT:    [[STEP_ADD:%.*]] = add nuw <4 x i8> [[VEC_IND]], splat (i8 4)
 ; VF4IC2-NEXT:    [[TMP0:%.*]] = trunc i32 [[INDEX]] to i8
 ; VF4IC2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[PRED]], i8 [[TMP0]]
 ; VF4IC2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 4
