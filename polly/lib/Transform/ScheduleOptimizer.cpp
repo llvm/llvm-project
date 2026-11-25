@@ -55,7 +55,6 @@
 #include "polly/ScopInfo.h"
 #include "polly/Support/ISLOStream.h"
 #include "polly/Support/ISLTools.h"
-#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
@@ -592,16 +591,9 @@ static bool isOneTimeParentBandNode(isl::schedule_node Node) {
 /// Check whether an outer band has a tileable child and a parameter-independent
 /// schedule over a subtree without anchored nodes.
 static bool isTileableOuterBand(isl::schedule_node Node) {
-  auto Child = Node.child(0);
-  if (Child.isa<isl::schedule_node_mark>()) {
-    std::string Name = Child.as<isl::schedule_node_mark>().get_id().get_name();
-    // Tile markers wrap an already tiled inner band. Point markers are not
-    // accepted, so the tile band inserted by tileNode is not tiled again.
-    if (Name != "1st level tiling - Tiles" &&
-        Name != "2nd level tiling - Tiles" && Name != "Register tiling - Tiles")
-      return false;
+  isl::schedule_node Child = Node.child(0);
+  while (Child.isa<isl::schedule_node_mark>())
     Child = Child.child(0);
-  }
   if (!Child.isa<isl::schedule_node_sequence>() &&
       !Child.isa<isl::schedule_node_set>() &&
       !Child.isa<isl::schedule_node_band>())
@@ -609,7 +601,7 @@ static bool isTileableOuterBand(isl::schedule_node Node) {
 
   // isl cannot tile a band above an extension node, as inserted by the
   // optimization of matrix multiplications.
-  if (isl_schedule_node_is_subtree_anchored(Node.get()) != isl_bool_false)
+  if (!Node.is_subtree_anchored().is_false())
     return false;
 
   // If the schedule of the band depends on parameters, the statements in it are
@@ -620,10 +612,9 @@ static bool isTileableOuterBand(isl::schedule_node Node) {
   isl::union_map Partial = isl::union_map::from(
       Node.as<isl::schedule_node_band>().get_partial_schedule());
   isl::map_list Maps = Partial.get_map_list();
-  isl::size NumMaps = Maps.size();
-  if (NumMaps.is_error())
+  if (Maps.is_null())
     return false;
-  for (auto [i, Map] : llvm::enumerate(Maps)) {
+  for (isl::map Map : Maps) {
     isl::size NumParams = Map.dim(isl::dim::param);
     if (NumParams.is_error() ||
         !Map.involves_dims(isl::dim::param, 0, unsignedFromIslSize(NumParams))
@@ -755,6 +746,7 @@ ScheduleTreeOptimizer::optimizeBand(__isl_take isl_schedule_node *NodeArg,
   if (!isTileableBandNode(Node))
     return Node.release();
 
+  isl::size Depth = Node.get_tree_depth();
   bool IsInnermost = isSimpleInnermostBand(Node);
   if (OAI->Postopts)
     Node = applyTileBandOpt(Node, IsInnermost);
@@ -770,7 +762,14 @@ ScheduleTreeOptimizer::optimizeBand(__isl_take isl_schedule_node *NodeArg,
       return (isl::schedule_node()).release();
   }
 
-  return Node.release();
+  // Resume the bottom-up traversal at the root of the transformed subtree so
+  // it visits the original parent after processing this band.
+  isl::size NewDepth = Node.get_tree_depth();
+  if (Depth.is_error() || NewDepth.is_error())
+    return nullptr;
+  return Node
+      .ancestor(unsignedFromIslSize(NewDepth) - unsignedFromIslSize(Depth))
+      .release();
 }
 
 isl::schedule
