@@ -78,7 +78,7 @@ int main(int argc, char* argv[], char* arge[]) {
   //
   // MINGW:      [[TYPE_OF_FOUR:![0-9]+]] = distinct !DICompositeType
   // MINGW-SAME:     tag: DW_TAG_class_type
-  // MINGW-SAME:     name: "<lambda0>"
+  // MINGW-SAME:     name: "<lambda2>"
   // MINGW-SAME:     identifier: "_ZTSZ4mainE3$_2"
   // MINGW-SAME:     )
 
