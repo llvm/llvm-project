@@ -17,6 +17,7 @@
 ; CHECK-NEXT:   expand-ir-insts<O0>
 ; CHECK-NEXT:   atomic-expand
 ; CHECK-NEXT:   riscv-zacas-abi-fix
+; CHECK-NEXT:   riscv-expand-f16-fma
 ; CHECK-NEXT:   gc-lowering
 ; CHECK-NEXT: shadow-stack-gc-lowering
 ; CHECK-NEXT: function

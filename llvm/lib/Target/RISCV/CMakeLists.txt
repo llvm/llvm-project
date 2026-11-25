@@ -43,6 +43,7 @@ add_llvm_target(RISCVCodeGen
   RISCVCodeGenPrepare.cpp
   RISCVConstantPoolValue.cpp
   RISCVDeadRegisterDefinitions.cpp
+  RISCVExpandF16FMA.cpp
   RISCVExpandPseudoAtomics.cpp
   RISCVExpandPseudoBase.cpp
   RISCVExpandPseudoPostRA.cpp
