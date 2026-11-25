@@ -408,11 +408,43 @@ foreach FPTy = [F32, F64, F80, F128, PPCF128] in {
   }
   def FDIM_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type, FPTy.Type]>;
 
+  let Emittable = false in {
+  def ACOSH_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type]>;
+  def EXPM1_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type]>;
+  def LOG1P_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type]>;
+  def LOGB_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type]>;
+  def ASINH_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type]>;
+  def ATANH_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type]>;
+  def ERF_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type]>;
+  def ILOGB_#FPTy.Suffix : ErrnoMathLibcall<Int, [FPTy.Type]>;
+  def HYPOT_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type, FPTy.Type]>;
+  def NEXTAFTER_#FPTy.Suffix
+      : ErrnoMathLibcall<FPTy.Type, [FPTy.Type, FPTy.Type]>;
+  def FABS_#FPTy.Suffix : PureLibcall<FPTy.Type, [FPTy.Type]>;
+  } // Emittable = false
+
   def CABS_#FPTy.Suffix : RuntimeLibcall<NoneType, []>;
 }
 
 def SINCOS_STRET_F32 : RuntimeLibcall<CFltPair, [Flt]>;
 def SINCOS_STRET_F64 : RuntimeLibcall<CDblPair, [Dbl]>;
+
+let Emittable = false in {
+def SINCOSPI_STRET_F32 : RuntimeLibcall<CFltPair, [Flt]>;
+def SINCOSPI_STRET_F64 : RuntimeLibcall<CDblPair, [Dbl]>;
+def SINPI_F32 : ErrnoMathLibcall<Flt, [Flt]>;
+def SINPI_F64 : ErrnoMathLibcall<Dbl, [Dbl]>;
+def COSPI_F32 : ErrnoMathLibcall<Flt, [Flt]>;
+def COSPI_F64 : ErrnoMathLibcall<Dbl, [Dbl]>;
+
+// int __nvvm_reflect(const char *)
+def NVVM_REFLECT : RuntimeLibcall<Int, [Ptr]> {
+  let FnAttrs = [NoUnwind];
+  let Memory = NoMemory;
+  let RetAttrs = [NoUndef];
+  let ParamAttrs = [[NoUndef]];
+}
+} // Emittable = false
 
 foreach FPTy = [F32, F64, F80, F128, PPCF128] in {
   def POW_#FPTy.Suffix : ErrnoMathLibcall<FPTy.Type, [FPTy.Type, FPTy.Type]>;
@@ -2851,17 +2883,23 @@ defset list<RuntimeLibcallImpl> LLVMClientRuntimeImpls = {
 defset list<RuntimeLibcallImpl> LibmCoreImpls = {
 // Unless specified, all of these have been available since C99.
 defm acos : LibmLibcallImpls;
+defm acosh : LibmLibcallImpls;
 defm asin : LibmLibcallImpls;
+defm asinh : LibmLibcallImpls;
 defm atan : LibmLibcallImpls;
 defm atan2 : LibmLibcallImpls;
+defm atanh : LibmLibcallImpls;
 defm cbrt : LibmLibcallImpls;
 defm ceil : LibmLibcallImpls;
 defm copysign : LibmLibcallImpls;
 defm cos : LibmLibcallImpls;
 defm cosh : LibmLibcallImpls;
+defm erf : LibmLibcallImpls;
 defm exp : LibmLibcallImpls;
 defm exp10 : LibmLibcallImpls; // C23
 defm exp2 : LibmLibcallImpls;
+defm expm1 : LibmLibcallImpls;
+defm fabs : LibmLibcallImpls;
 defm fdim : LibmLibcallImpls;
 defm floor : LibmLibcallImpls;
 defm fma : LibmLibcallImpls;
@@ -2873,17 +2911,22 @@ defm fminimum : LibmLibcallImpls; // C23
 defm fminimum_num : LibmLibcallImpls; // C23
 defm fmod : LibmLibcallImpls<"REM">;
 defm frexp : LibmLibcallImpls;
+defm hypot : LibmLibcallImpls;
+defm ilogb : LibmLibcallImpls;
 defm ldexp : LibmLibcallImpls;
 defm llrint : LibmLibcallImpls;
 defm llround : LibmLibcallImpls;
 defm log : LibmLibcallImpls;
 defm log10 : LibmLibcallImpls;
+defm log1p : LibmLibcallImpls;
 defm log2 : LibmLibcallImpls;
+defm logb : LibmLibcallImpls;
 defm lrint : LibmLibcallImpls;
 defm lround : LibmLibcallImpls;
 defm modf : LibmLibcallImpls;
 defm nan : LibmLibcallImpls;
 defm nearbyint : LibmLibcallImpls;
+defm nextafter : LibmLibcallImpls;
 defm nexttoward : LibmLibcallImpls;
 defm pow : LibmLibcallImpls;
 defm remainder : LibmLibcallImpls;
@@ -2960,6 +3003,14 @@ def __stack_chk_fail : RuntimeLibcallImpl<STACKPROTECTOR_CHECK_FAIL>;
 // systems.
 ///
 // --------------------------------------------------------------------
+
+def __cospi : RuntimeLibcallImpl<COSPI_F64>;
+def __cospif : RuntimeLibcallImpl<COSPI_F32>;
+def __sinpi : RuntimeLibcallImpl<SINPI_F64>;
+def __sinpif : RuntimeLibcallImpl<SINPI_F32>;
+def __sincospi_stret : RuntimeLibcallImpl<SINCOSPI_STRET_F64>;
+def __sincospif_stret : RuntimeLibcallImpl<SINCOSPI_STRET_F32>;
+def __nvvm_reflect : RuntimeLibcallImpl<NVVM_REFLECT>;
 
 def __2_YAPAXI_Z : RuntimeLibcallImpl<MSVC_NEW_INT, "??2@YAPAXI@Z">;
 def __2_YAPAXIABUnothrow_t_std___Z
@@ -3592,7 +3643,9 @@ defvar CompilerRtLibgccImpls_core =
 
 // TODO: Guessing sincospi added at same time as sincos_stret
 defvar DarwinSinCosStret = LibcallImpls<(add __sincosf_stret, __sincos_stret,
-                                             __sincospif, __sincospi),
+                                             __sincospif, __sincospi,
+                                             __sincospif_stret, __sincospi_stret,
+                                             __sinpif, __sinpi, __cospif, __cospi),
                                         darwinHasSinCosStret>;
 defvar DarwinExp10 = LibcallImpls<(add __exp10f, __exp10), darwinHasExp10>;
 
