@@ -26,6 +26,11 @@ class CIR_AttrConstraint<code attr, string summary = "">
 
 def CIR_AnyIntAttr : CIR_AttrConstraint<"::cir::IntAttr", "integer attribute">;
 
+def CIR_AnySIntAttr : Attr<And<[
+  CIR_IsAttrPred<"::cir::IntAttr">,
+  CPred<"::mlir::cast<::cir::IntAttr>($_self).isSigned()">
+]>, "signed integer attribute">;
+
 //===----------------------------------------------------------------------===//
 // FPAttr constraints
 //===----------------------------------------------------------------------===//
@@ -97,8 +102,8 @@ class CIR_TypedArrayAttrOrNullBase<Attr element, string summary>
   string defaultValue = "::mlir::ArrayAttr()";
 }
 
-def CIR_IntArrayAttr : CIR_TypedArrayAttrBase<CIR_AnyIntAttr,
-   "integer array attribute">;
+def CIR_SIntArrayAttr : CIR_TypedArrayAttrBase<CIR_AnySIntAttr,
+   "signed integer array attribute">;
 
 def CIR_IntOrGlobalAddressArrayAttr
     : CIR_TypedArrayAttrBase<CIR_AnyIntOrGlobalAddressAttr,

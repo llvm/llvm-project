@@ -57,3 +57,24 @@ module  {
   // CHECK-SAME: #cir.int<4> : !s32i]> : !cir.vector<4 x !s32i>
   // CHECK-NEXT: cir.return %[[RES]] : !cir.vector<4 x !s32i>
 }
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+
+module  {
+  cir.func @no_fold_shuffle_to_matrix() -> !cir.matrix<2 x 2 x !s32i> {
+    %vec_1 = cir.const #cir.const_vector<[#cir.int<1> : !s32i, #cir.int<3> : !s32i]> : !cir.vector<2 x !s32i>
+    %vec_2 = cir.const #cir.const_vector<[#cir.int<2> : !s32i, #cir.int<4> : !s32i]> : !cir.vector<2 x !s32i>
+    %new_mat = cir.vec.shuffle(%vec_1, %vec_2 : !cir.vector<2 x !s32i>) [#cir.int<0> : !s64i, #cir.int<1> : !s64i,
+      #cir.int<2> : !s64i, #cir.int<7> : !s64i] : !cir.matrix<2 x 2 x !s32i>
+    cir.return %new_mat : !cir.matrix<2 x 2 x !s32i>
+  }
+
+  // The verifier does not check the indices of a matrix result, so the
+  // shuffle is not folded.
+  // CHECK-LABEL: cir.func{{.*}} @no_fold_shuffle_to_matrix
+  // CHECK: %[[RES:.*]] = cir.vec.shuffle(%{{.*}}, %{{.*}} : !cir.vector<2 x !s32i>)
+  // CHECK-NEXT: cir.return %[[RES]] : !cir.matrix<2 x 2 x !s32i>
+}
