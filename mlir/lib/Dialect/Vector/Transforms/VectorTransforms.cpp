@@ -1489,6 +1489,24 @@ private:
   const bool force32BitVectorIndices;
 };
 
+/// Removes mask from masked vector.contract.
+struct RemoveMaskFromContractionOp final
+    : public OpRewritePattern<vector::ContractionOp> {
+  using Base::Base;
+
+  LogicalResult matchAndRewrite(vector::ContractionOp contractOp,
+                                PatternRewriter &rewriter) const override {
+    auto iface = dyn_cast<MaskableOpInterface>(contractOp.getOperation());
+    if (!iface.isMasked())
+      return failure();
+
+    auto maskingOp = iface.getMaskingOp();
+    rewriter.moveOpBefore(contractOp, maskingOp);
+    rewriter.replaceOp(maskingOp, contractOp);
+    return success();
+  }
+};
+
 /// Conversion pattern for a `vector.create_mask` (0-D and 1-D only).
 class VectorCreateMaskOpConversion
     : public OpRewritePattern<vector::CreateMaskOp> {
@@ -2460,6 +2478,11 @@ void mlir::vector::populateVectorMaskMaterializationPatterns(
                MaterializeTransferMask<vector::TransferWriteOp>>(
       patterns.getContext(), force32BitVectorIndices, benefit);
   patterns.add<FoldI1Select>(patterns.getContext(), benefit);
+}
+
+void mlir::vector::populateVectorRemoveMaskFromComputeOpsPatterns(
+    RewritePatternSet &patterns, PatternBenefit benefit) {
+  patterns.add<RemoveMaskFromContractionOp>(patterns.getContext(), benefit);
 }
 
 void mlir::vector::populateDropUnitDimWithShapeCastPatterns(
