@@ -1762,22 +1762,22 @@ void PPCLinuxAsmPrinter::emitGNUAttributes(Module &M) {
   if (!LongDoubleType)
     return;
 
-  // TODO: Support emitting soft-fp and hard double/single attributes.
+  // TODO: Support emitting the hard single-precision attribute.
+  unsigned FP = M.getFloatABI() == FloatABI::Soft
+                    ? Val_GNU_Power_ABI_SoftFloat_DP
+                    : Val_GNU_Power_ABI_HardFloat_DP;
   switch (*parseLongDoubleFormat(LongDoubleType->getString())) {
   case LongDoubleFormat::PPCDoubleDouble:
     OutStreamer->emitGNUAttribute(Tag_GNU_Power_ABI_FP,
-                                  Val_GNU_Power_ABI_HardFloat_DP |
-                                      Val_GNU_Power_ABI_LDBL_IBM128);
+                                  FP | Val_GNU_Power_ABI_LDBL_IBM128);
     break;
   case LongDoubleFormat::IEEEquad:
     OutStreamer->emitGNUAttribute(Tag_GNU_Power_ABI_FP,
-                                  Val_GNU_Power_ABI_HardFloat_DP |
-                                      Val_GNU_Power_ABI_LDBL_IEEE128);
+                                  FP | Val_GNU_Power_ABI_LDBL_IEEE128);
     break;
   case LongDoubleFormat::IEEEdouble:
     OutStreamer->emitGNUAttribute(Tag_GNU_Power_ABI_FP,
-                                  Val_GNU_Power_ABI_HardFloat_DP |
-                                      Val_GNU_Power_ABI_LDBL_64);
+                                  FP | Val_GNU_Power_ABI_LDBL_64);
     break;
   default:
     break;
