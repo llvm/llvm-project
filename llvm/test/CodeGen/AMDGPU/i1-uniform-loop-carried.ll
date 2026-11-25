@@ -33,12 +33,12 @@ define amdgpu_kernel void @uniform_loop_live_side(ptr addrspace(1) %buf) {
 ; GFX12-NEXT:    s_or_b32 exec_lo, exec_lo, s9
 ; GFX12-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX12-NEXT:    s_and_not1_b32 s5, s5, exec_lo
-; GFX12-NEXT:    s_and_b32 s8, s8, exec_lo
-; GFX12-NEXT:    s_and_not1_b32 s3, s3, exec_lo
 ; GFX12-NEXT:    s_and_b32 s7, s7, exec_lo
+; GFX12-NEXT:    s_and_not1_b32 s3, s3, exec_lo
+; GFX12-NEXT:    s_and_b32 s8, s8, exec_lo
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-NEXT:    s_or_b32 s5, s5, s8
-; GFX12-NEXT:    s_or_b32 s3, s3, s7
+; GFX12-NEXT:    s_or_b32 s5, s5, s7
+; GFX12-NEXT:    s_or_b32 s3, s3, s8
 ; GFX12-NEXT:  .LBB0_3: ; %latch
 ; GFX12-NEXT:    ; in Loop: Header=BB0_4 Depth=1
 ; GFX12-NEXT:    s_or_b32 exec_lo, exec_lo, s6
@@ -54,9 +54,9 @@ define amdgpu_kernel void @uniform_loop_live_side(ptr addrspace(1) %buf) {
 ; GFX12-NEXT:    ; in Loop: Header=BB0_4 Depth=1
 ; GFX12-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-NEXT:    v_add_nc_u32_e32 v4, s4, v3
-; GFX12-NEXT:    s_mov_b32 s8, 0
+; GFX12-NEXT:    s_mov_b32 s7, 0
 ; GFX12-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-NEXT:    s_mov_b32 s7, s3
+; GFX12-NEXT:    s_mov_b32 s8, s3
 ; GFX12-NEXT:    s_mov_b32 s9, exec_lo
 ; GFX12-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
 ; GFX12-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
@@ -73,8 +73,8 @@ define amdgpu_kernel void @uniform_loop_live_side(ptr addrspace(1) %buf) {
 ; GFX12-NEXT:  ; %bb.6: ; %then.hit
 ; GFX12-NEXT:    ; in Loop: Header=BB0_4 Depth=1
 ; GFX12-NEXT:    v_add_nc_u32_e32 v2, v2, v4
-; GFX12-NEXT:    s_or_b32 s7, s3, exec_lo
-; GFX12-NEXT:    s_mov_b32 s8, exec_lo
+; GFX12-NEXT:    s_mov_b32 s7, exec_lo
+; GFX12-NEXT:    s_or_b32 s8, s3, exec_lo
 ; GFX12-NEXT:    s_branch .LBB0_2
 ; GFX12-NEXT:  .LBB0_7: ; %exit
 ; GFX12-NEXT:    s_wait_loadcnt 0x0
