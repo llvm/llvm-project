@@ -15,6 +15,9 @@ module m
     !dir$ align(32) :: comp
     real, allocatable :: acomp(:)
     !dir$ align(32) :: acomp
+    !dir$ align(32) :: later, alater
+    real :: later(8)
+    real, allocatable :: alater(:)
   end type
 end module
 

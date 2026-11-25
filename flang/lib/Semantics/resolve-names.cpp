@@ -2420,6 +2420,7 @@ public:
   void Post(const parser::AssignStmt &);
   void Post(const parser::AssignedGotoStmt &);
   void Post(const parser::CompilerDirective &);
+  void Post(const parser::EndTypeStmt &);
 
   bool Pre(const parser::SectionSubscript &);
 
@@ -2455,6 +2456,11 @@ private:
   std::optional<Symbol::Flag> expectedProcFlag_;
   std::optional<SourceName> prevImportStmt_;
   Scope &topScope_;
+  // !DIR$ ALIGN requests among the components of the derived type being
+  // defined, resolved at its END TYPE statement since the declaration of a
+  // component may follow the directive
+  std::vector<std::pair<std::uint64_t, const parser::Name *>>
+      componentAlignRequests_;
 
   void PreSpecificationConstruct(const parser::SpecificationConstruct &);
   void EarlyDummyTypeDeclaration(
@@ -11211,6 +11217,21 @@ void ResolveNamesVisitor::FinishSpecificationPart(
   specPartState_.alignRequests.clear();
 }
 
+// Resolve the names of the !DIR$ ALIGN directives among the components of a
+// derived type now that every component has been declared. The type must
+// declare the name itself.
+void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
+  for (const auto &[value, name] : componentAlignRequests_) {
+    if (auto iter{currScope().find(name->source)}; iter != currScope().end()) {
+      ApplyAlignDirective(*name, *iter->second, value);
+    } else {
+      Say(*name,
+          "'%s' must be a component of this derived type to be aligned with !DIR$ ALIGN"_err_en_US);
+    }
+  }
+  componentAlignRequests_.clear();
+}
+
 // True when the objects of the scope, which is that of a subprogram or of a
 // BLOCK construct in one, implicitly get the CUDA DEVICE attribute.
 static bool InCUDADeviceSubprogram(const Scope &scope) {
@@ -11688,20 +11709,14 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
           static_cast<std::intmax_t>(maxAlignment));
       return;
     }
+    // The declaration of a name may follow the directive, so the names are
+    // resolved later: at the END TYPE statement among the components of a
+    // derived type, and otherwise at the end of the specification part.
+    auto &requests{currScope().IsDerivedType() ? componentAlignRequests_
+                                               : specPartState_.alignRequests};
     for (const parser::Name &name :
         std::get<std::list<parser::Name>>(align->t)) {
-      if (!currScope().IsDerivedType()) {
-        // The declaration of the name may follow the directive.
-        specPartState_.alignRequests.emplace_back(value, &name);
-      } else if (auto iter{currScope().find(name.source)};
-          iter != currScope().end()) {
-        ApplyAlignDirective(name, *iter->second, value);
-      } else {
-        // Among the components of a derived type, the directive can only
-        // name a component that is already declared.
-        Say(name,
-            "'%s' must be a previously declared component of this derived type to be aligned with !DIR$ ALIGN"_err_en_US);
-      }
+      requests.emplace_back(value, &name);
     }
   } else if (const auto *inlineAlways{
                  std::get_if<parser::CompilerDirective::InlineAlways>(&x.u)}) {

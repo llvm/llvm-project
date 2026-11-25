@@ -76,7 +76,8 @@ module m
   !ERROR: 'not_declared' must be declared in this scoping unit to be aligned with !DIR$ ALIGN
   !dir$ align(64) :: not_declared
   ! Among the components of a derived type, the directive names a component
-  ! that is already declared. Components are not supported yet.
+  ! of the type, declared before or after it. Components are not supported
+  ! yet.
   type t
     real :: comp(8)
     !WARNING: !DIR$ ALIGN is not yet implemented for component 'comp' and was ignored [-Wignored-directive]
@@ -89,14 +90,27 @@ module m
     !ERROR: !DIR$ ALIGN may not apply to coarray 'ccomp'
     real, allocatable :: ccomp[:]
     !dir$ align(64) :: ccomp
-    !ERROR: 'later' must be a previously declared component of this derived type to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is not yet implemented for component 'later' and was ignored [-Wignored-directive]
     !dir$ align(64) :: later
     real :: later
-    !ERROR: 'ok_module' must be a previously declared component of this derived type to be aligned with !DIR$ ALIGN
+    !WARNING: !DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER 'alater' and was ignored [-Wignored-directive]
+    !dir$ align(64) :: alater
+    real, allocatable :: alater(:)
+    !ERROR: 'ok_module' must be a component of this derived type to be aligned with !DIR$ ALIGN
     !dir$ align(64) :: ok_module
     procedure(), pointer, nopass :: pcomp
     !ERROR: 'pcomp' must be a variable to be aligned with !DIR$ ALIGN
     !dir$ align(64) :: pcomp
+    !ERROR: 'bound' must be a variable to be aligned with !DIR$ ALIGN
+    !dir$ align(64) :: bound
+  contains
+    procedure, nopass :: bound => sub
+  end type
+  ! A type that has no type-bound procedure part.
+  type t2
+    !ERROR: 'ok_module' must be a component of this derived type to be aligned with !DIR$ ALIGN
+    !dir$ align(64) :: ok_module
+    real :: c2
   end type
   !ERROR: 'sub' must be a variable to be aligned with !DIR$ ALIGN
   !dir$ align(64) :: sub
