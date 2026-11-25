@@ -233,10 +233,8 @@ findRequiredDelayInstr(MachineBasicBlock &MBB,
   if ((Opc != SP::TAIL_CALL && Opc != SP::TAIL_CALLri) || slot == MBB.begin())
     return MBB.end();
 
-  MachineBasicBlock::iterator J = slot;
-  do {
-    --J;
-  } while (J->isMetaInstruction() && J != MBB.begin());
+  MachineBasicBlock::iterator J =
+      skipMetaInstructionsBackward(std::prev(slot), MBB.begin());
 
   if (J->getOpcode() == SP::RESTORErr || J->getOpcode() == SP::RESTOREri)
     return J;

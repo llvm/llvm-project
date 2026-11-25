@@ -998,9 +998,8 @@ void X86AsmPrinter::LowerPATCHABLE_OP(const MachineInstr &MI,
 
   NoAutoPaddingScope NoPadScope(*OutStreamer);
 
-  auto NextMI = std::find_if(std::next(MI.getIterator()),
-                             MI.getParent()->end().getInstrIterator(),
-                             [](auto &II) { return !II.isMetaInstruction(); });
+  auto NextMI = skipMetaInstructionsForward(std::next(MI.getIterator()),
+                                            MI.getParent()->instr_end());
 
   SmallString<256> Code;
   unsigned MinSize = MI.getOperand(0).getImm();

@@ -3631,9 +3631,8 @@ bool SIInsertWaitcnts::run() {
 
     // TODO: Could insert earlier and schedule more liberally with operations
     // that only use caller preserved registers.
-    MachineBasicBlock::iterator I = EntryBB.begin();
-    while (I != EntryBB.end() && I->isMetaInstruction())
-      ++I;
+    MachineBasicBlock::iterator I =
+        skipMetaInstructionsForward(EntryBB.begin(), EntryBB.end());
 
     if (ST.hasExtendedWaitCounts()) {
       BuildMI(EntryBB, I, DebugLoc(), TII.get(AMDGPU::S_WAIT_LOADCNT_DSCNT))
@@ -3804,9 +3803,8 @@ bool SIInsertWaitcnts::run() {
     // and to allow calls between function with different expert scheduling
     // settings, disable it around calls and before returns.
 
-    MachineBasicBlock::iterator I = EntryBB.begin();
-    while (I != EntryBB.end() && I->isMetaInstruction())
-      ++I;
+    MachineBasicBlock::iterator I =
+        skipMetaInstructionsForward(EntryBB.begin(), EntryBB.end());
     setSchedulingMode(EntryBB, I, true);
 
     for (MachineInstr *MI : CallInsts) {
