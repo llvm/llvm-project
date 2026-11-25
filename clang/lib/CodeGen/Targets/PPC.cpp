@@ -612,8 +612,11 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
   bool isI64 = Ty->isIntegerType() && getContext().getTypeSize(Ty) == 64;
   bool isInt = !Ty->isFloatingType();
   bool isF64 = Ty->isFloatingType() && getContext().getTypeSize(Ty) == 64;
-  bool isPPC_FP128InFPRs =
-      !IsSoftFloatABI && CGF.ConvertType(Ty)->isPPC_FP128Ty();
+  bool isPPC_FP128 = CGF.ConvertType(Ty)->isPPC_FP128Ty();
+  bool isPPC_FP128InFPRs = !IsSoftFloatABI && isPPC_FP128;
+  // With soft float, a ppc_fp128 takes four consecutive GPRs or none, and a
+  // word-aligned overflow slot.
+  bool isPPC_FP128InGPRs = IsSoftFloatABI && isPPC_FP128;
 
   // All aggregates are passed indirectly?  That doesn't seem consistent
   // with the argument-lowering code.
@@ -621,7 +624,7 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
 
   CGBuilderTy &Builder = CGF.Builder;
 
-  // The calling convention either uses 1-2 GPRs or 1 FPR.
+  // An argument uses 1, 2 or 4 GPRs, or 1 or 2 FPRs.
   Address NumRegsAddr = Address::invalid();
   if (isInt || IsSoftFloatABI) {
     NumRegsAddr = Builder.CreateStructGEP(VAList, 0, "gpr");
@@ -637,11 +640,15 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
     NumRegs = Builder.CreateAnd(NumRegs, Builder.getInt8((uint8_t) ~1U));
   }
 
-  // A ppc_fp128 uses two registers, and won't be split between registers and
-  // the stack.
-  llvm::Value *CC = Builder.CreateICmpULT(
-      NumRegs, Builder.getInt8(OverflowLimit - (isPPC_FP128InFPRs ? 1 : 0)),
-      "cond");
+  // A ppc_fp128 uses two FPRs or four GPRs, and won't be split between
+  // registers and the stack.
+  unsigned RegLimit = OverflowLimit;
+  if (isPPC_FP128InFPRs)
+    RegLimit -= 1;
+  else if (isPPC_FP128InGPRs)
+    RegLimit -= 3;
+  llvm::Value *CC =
+      Builder.CreateICmpULT(NumRegs, Builder.getInt8(RegLimit), "cond");
 
   llvm::BasicBlock *UsingRegs = CGF.createBasicBlock("using_regs");
   llvm::BasicBlock *UsingOverflow = CGF.createBasicBlock("using_overflow");
@@ -719,7 +726,7 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
     // Because ppc_fp128 is passed as 2 f64 values, the alignment is only 8.
     if (isPPC_FP128InFPRs)
       Align = CharUnits::fromQuantity(8);
-    if (isIndirect)
+    if (isIndirect || isPPC_FP128InGPRs)
       Align = OverflowAreaAlign;
 
     if (Align > OverflowAreaAlign) {
