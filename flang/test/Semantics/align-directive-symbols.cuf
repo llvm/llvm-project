@@ -1,4 +1,4 @@
-! RUN: %flang_fc1 -fdebug-dump-symbols %s 2>&1 | FileCheck %s
+! RUN: %flang_fc1 -fdebug-dump-symbols %s 2>&1 | FileCheck %s --implicit-check-not=alignment:
 ! A !DIR$ ALIGN request on a CUDA Fortran variable is ignored and leaves
 ! nothing behind, whether the variable has its CUDA data attribute explicitly
 ! or gets it implicitly as a local variable of a device subprogram.
@@ -19,4 +19,8 @@ contains
   end subroutine
 end module
 
-! CHECK-NOT: alignment:
+! CHECK: da, ALLOCATABLE, PUBLIC size={{[0-9]+}} offset={{[0-9]+}}: ObjectEntity type: REAL(4) shape: : cudaDataAttr: Device{{$}}
+! CHECK: dv, PUBLIC size={{[0-9]+}} offset={{[0-9]+}}: ObjectEntity type: REAL(4) shape: 1_8:10_8 cudaDataAttr: Device{{$}}
+! CHECK: la, ALLOCATABLE size={{[0-9]+}} offset={{[0-9]+}}: ObjectEntity type: REAL(4) shape: : cudaDataAttr: Device{{$}}
+! CHECK: lv size={{[0-9]+}} offset={{[0-9]+}}: ObjectEntity type: REAL(4) shape: 1_8:10_8 cudaDataAttr: Device{{$}}
+! CHECK: bv size={{[0-9]+}} offset={{[0-9]+}}: ObjectEntity type: REAL(4) shape: 1_8:10_8 cudaDataAttr: Device{{$}}
