@@ -938,6 +938,8 @@ AArch64FrameLowering::findScratchNonCalleeSaveRegister(MachineBasicBlock *MBB,
 bool AArch64FrameLowering::canUseAsPrologue(
     const MachineBasicBlock &MBB) const {
   const MachineFunction *MF = MBB.getParent();
+  if (!enableShrinkWrapping(*MF))
+    return false;
   if (MF->usesWindowsUnwindInfo() && !enableWindowsCFIShrinkWrapping(*MF))
     return false;
 
@@ -977,6 +979,13 @@ bool AArch64FrameLowering::canUseAsPrologue(
       return false;
 
   return true;
+}
+
+bool AArch64FrameLowering::enableShrinkWrapping(
+    const MachineFunction &MF) const {
+  // Returns that bypass the shrink-wrapped frame still need to pop incoming
+  // stack arguments, but they won't get an epilogue.
+  return MF.getInfo<AArch64FunctionInfo>()->getArgumentStackToRestore() == 0;
 }
 
 bool AArch64FrameLowering::enableWindowsCFIShrinkWrapping(
