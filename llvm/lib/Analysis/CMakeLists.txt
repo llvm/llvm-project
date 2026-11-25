@@ -178,6 +178,7 @@ add_llvm_component_library(LLVMAnalysis
   ScopedNoAliasAA.cpp
   ValueLattice.cpp
   ValueLatticeUtils.cpp
+  ValueLifetime.cpp
   ValueTracking.cpp
   ValueTrackingFP.cpp
   VectorUtils.cpp
