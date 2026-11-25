@@ -1004,13 +1004,13 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; NEON-LE-LABEL: shuffle_v64i8:
 ; NEON-LE:       // %bb.0:
 ; NEON-LE-NEXT:    str d12, [sp, #-48]! // 8-byte Folded Spill
-; NEON-LE-NEXT:    movi v16.16b, #48
-; NEON-LE-NEXT:    movi v17.16b, #32
+; NEON-LE-NEXT:    movi v16.16b, #32
+; NEON-LE-NEXT:    movi v17.16b, #48
 ; NEON-LE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
 ; NEON-LE-NEXT:    movi v18.16b, #16
 ; NEON-LE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
 ; NEON-LE-NEXT:    tbl v24.16b, { v0.16b }, v4.16b
-; NEON-LE-NEXT:    tbl v30.16b, { v0.16b }, v5.16b
+; NEON-LE-NEXT:    tbl v8.16b, { v0.16b }, v5.16b
 ; NEON-LE-NEXT:    sub v19.16b, v4.16b, v16.16b
 ; NEON-LE-NEXT:    sub v20.16b, v4.16b, v17.16b
 ; NEON-LE-NEXT:    sub v22.16b, v5.16b, v16.16b
@@ -1019,57 +1019,57 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; NEON-LE-NEXT:    cmhi v25.16b, v18.16b, v4.16b
 ; NEON-LE-NEXT:    sub v29.16b, v6.16b, v16.16b
 ; NEON-LE-NEXT:    sub v31.16b, v6.16b, v17.16b
-; NEON-LE-NEXT:    sub v16.16b, v7.16b, v16.16b
-; NEON-LE-NEXT:    tbl v19.16b, { v3.16b }, v19.16b
-; NEON-LE-NEXT:    tbl v26.16b, { v2.16b }, v20.16b
-; NEON-LE-NEXT:    cmhi v20.16b, v18.16b, v20.16b
-; NEON-LE-NEXT:    sub v11.16b, v7.16b, v17.16b
+; NEON-LE-NEXT:    sub v17.16b, v7.16b, v17.16b
+; NEON-LE-NEXT:    cmhi v26.16b, v18.16b, v19.16b
+; NEON-LE-NEXT:    tbl v20.16b, { v3.16b }, v20.16b
+; NEON-LE-NEXT:    tbl v19.16b, { v2.16b }, v19.16b
+; NEON-LE-NEXT:    sub v12.16b, v7.16b, v16.16b
 ; NEON-LE-NEXT:    sub v28.16b, v5.16b, v18.16b
 ; NEON-LE-NEXT:    sub v9.16b, v6.16b, v18.16b
 ; NEON-LE-NEXT:    sub v10.16b, v7.16b, v18.16b
 ; NEON-LE-NEXT:    tbl v21.16b, { v1.16b }, v21.16b
-; NEON-LE-NEXT:    tbl v22.16b, { v3.16b }, v22.16b
-; NEON-LE-NEXT:    tbl v27.16b, { v2.16b }, v23.16b
-; NEON-LE-NEXT:    cmhi v23.16b, v18.16b, v23.16b
-; NEON-LE-NEXT:    tbl v29.16b, { v3.16b }, v29.16b
-; NEON-LE-NEXT:    tbl v12.16b, { v2.16b }, v31.16b
-; NEON-LE-NEXT:    tbl v3.16b, { v3.16b }, v16.16b
-; NEON-LE-NEXT:    tbl v2.16b, { v2.16b }, v11.16b
-; NEON-LE-NEXT:    bit v19.16b, v26.16b, v20.16b
+; NEON-LE-NEXT:    cmhi v27.16b, v18.16b, v22.16b
+; NEON-LE-NEXT:    tbl v23.16b, { v3.16b }, v23.16b
+; NEON-LE-NEXT:    tbl v22.16b, { v2.16b }, v22.16b
+; NEON-LE-NEXT:    cmhi v11.16b, v18.16b, v29.16b
+; NEON-LE-NEXT:    tbl v31.16b, { v3.16b }, v31.16b
+; NEON-LE-NEXT:    tbl v29.16b, { v2.16b }, v29.16b
+; NEON-LE-NEXT:    tbl v3.16b, { v3.16b }, v17.16b
+; NEON-LE-NEXT:    tbl v2.16b, { v2.16b }, v12.16b
+; NEON-LE-NEXT:    bif v19.16b, v20.16b, v26.16b
 ; NEON-LE-NEXT:    mov v20.16b, v25.16b
-; NEON-LE-NEXT:    cmhi v8.16b, v18.16b, v5.16b
+; NEON-LE-NEXT:    cmhi v30.16b, v18.16b, v5.16b
 ; NEON-LE-NEXT:    tbl v28.16b, { v1.16b }, v28.16b
-; NEON-LE-NEXT:    cmhi v31.16b, v18.16b, v31.16b
 ; NEON-LE-NEXT:    tbl v9.16b, { v1.16b }, v9.16b
 ; NEON-LE-NEXT:    tbl v1.16b, { v1.16b }, v10.16b
 ; NEON-LE-NEXT:    cmhi v10.16b, v18.16b, v6.16b
-; NEON-LE-NEXT:    cmhi v11.16b, v18.16b, v11.16b
+; NEON-LE-NEXT:    cmhi v12.16b, v18.16b, v12.16b
 ; NEON-LE-NEXT:    cmhi v18.16b, v18.16b, v7.16b
-; NEON-LE-NEXT:    tbl v16.16b, { v0.16b }, v6.16b
+; NEON-LE-NEXT:    tbl v17.16b, { v0.16b }, v6.16b
 ; NEON-LE-NEXT:    tbl v0.16b, { v0.16b }, v7.16b
 ; NEON-LE-NEXT:    bsl v20.16b, v24.16b, v21.16b
-; NEON-LE-NEXT:    mov v21.16b, v23.16b
-; NEON-LE-NEXT:    mov v23.16b, v31.16b
-; NEON-LE-NEXT:    bit v3.16b, v2.16b, v11.16b
-; NEON-LE-NEXT:    cmhi v2.16b, v17.16b, v4.16b
+; NEON-LE-NEXT:    mov v21.16b, v27.16b
+; NEON-LE-NEXT:    bit v3.16b, v2.16b, v12.16b
+; NEON-LE-NEXT:    cmhi v2.16b, v16.16b, v4.16b
 ; NEON-LE-NEXT:    mov v4.16b, v18.16b
-; NEON-LE-NEXT:    bsl v21.16b, v27.16b, v22.16b
-; NEON-LE-NEXT:    mov v22.16b, v8.16b
-; NEON-LE-NEXT:    bsl v23.16b, v12.16b, v29.16b
-; NEON-LE-NEXT:    bif v16.16b, v9.16b, v10.16b
-; NEON-LE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; NEON-LE-NEXT:    bsl v21.16b, v22.16b, v23.16b
+; NEON-LE-NEXT:    mov v22.16b, v30.16b
+; NEON-LE-NEXT:    mov v23.16b, v11.16b
+; NEON-LE-NEXT:    bif v17.16b, v9.16b, v10.16b
 ; NEON-LE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
 ; NEON-LE-NEXT:    bsl v4.16b, v0.16b, v1.16b
-; NEON-LE-NEXT:    cmhi v1.16b, v17.16b, v5.16b
-; NEON-LE-NEXT:    cmhi v5.16b, v17.16b, v6.16b
-; NEON-LE-NEXT:    bsl v22.16b, v30.16b, v28.16b
-; NEON-LE-NEXT:    cmhi v6.16b, v17.16b, v7.16b
+; NEON-LE-NEXT:    cmhi v1.16b, v16.16b, v5.16b
+; NEON-LE-NEXT:    cmhi v5.16b, v16.16b, v6.16b
+; NEON-LE-NEXT:    bsl v22.16b, v8.16b, v28.16b
+; NEON-LE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; NEON-LE-NEXT:    bsl v23.16b, v29.16b, v31.16b
+; NEON-LE-NEXT:    cmhi v6.16b, v16.16b, v7.16b
 ; NEON-LE-NEXT:    mov v0.16b, v2.16b
 ; NEON-LE-NEXT:    mov v2.16b, v5.16b
 ; NEON-LE-NEXT:    bsl v0.16b, v20.16b, v19.16b
 ; NEON-LE-NEXT:    bsl v1.16b, v22.16b, v21.16b
 ; NEON-LE-NEXT:    bit v3.16b, v4.16b, v6.16b
-; NEON-LE-NEXT:    bsl v2.16b, v16.16b, v23.16b
+; NEON-LE-NEXT:    bsl v2.16b, v17.16b, v23.16b
 ; NEON-LE-NEXT:    ldr d12, [sp], #48 // 8-byte Folded Reload
 ; NEON-LE-NEXT:    ret
 ;
@@ -1077,21 +1077,21 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; NEON-BE:       // %bb.0:
 ; NEON-BE-NEXT:    str d12, [sp, #-48]! // 8-byte Folded Spill
 ; NEON-BE-NEXT:    rev64 v7.16b, v7.16b
-; NEON-BE-NEXT:    rev64 v2.16b, v2.16b
-; NEON-BE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
 ; NEON-BE-NEXT:    rev64 v3.16b, v3.16b
+; NEON-BE-NEXT:    stp d11, d10, [sp, #16] // 16-byte Folded Spill
+; NEON-BE-NEXT:    rev64 v2.16b, v2.16b
 ; NEON-BE-NEXT:    rev64 v6.16b, v6.16b
 ; NEON-BE-NEXT:    stp d9, d8, [sp, #32] // 16-byte Folded Spill
-; NEON-BE-NEXT:    movi v16.16b, #48
-; NEON-BE-NEXT:    movi v17.16b, #32
+; NEON-BE-NEXT:    movi v16.16b, #32
+; NEON-BE-NEXT:    movi v17.16b, #48
 ; NEON-BE-NEXT:    rev64 v0.16b, v0.16b
 ; NEON-BE-NEXT:    rev64 v5.16b, v5.16b
 ; NEON-BE-NEXT:    rev64 v1.16b, v1.16b
 ; NEON-BE-NEXT:    rev64 v4.16b, v4.16b
 ; NEON-BE-NEXT:    ext v7.16b, v7.16b, v7.16b, #8
 ; NEON-BE-NEXT:    movi v18.16b, #16
-; NEON-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; NEON-BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
+; NEON-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
 ; NEON-BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
 ; NEON-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; NEON-BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
@@ -1100,59 +1100,59 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; NEON-BE-NEXT:    sub v19.16b, v7.16b, v16.16b
 ; NEON-BE-NEXT:    sub v20.16b, v7.16b, v17.16b
 ; NEON-BE-NEXT:    sub v21.16b, v7.16b, v18.16b
-; NEON-BE-NEXT:    sub v23.16b, v6.16b, v17.16b
-; NEON-BE-NEXT:    cmhi v26.16b, v18.16b, v7.16b
 ; NEON-BE-NEXT:    sub v22.16b, v6.16b, v16.16b
-; NEON-BE-NEXT:    tbl v25.16b, { v0.16b }, v7.16b
+; NEON-BE-NEXT:    cmhi v25.16b, v18.16b, v7.16b
+; NEON-BE-NEXT:    sub v23.16b, v6.16b, v17.16b
+; NEON-BE-NEXT:    tbl v26.16b, { v0.16b }, v7.16b
 ; NEON-BE-NEXT:    sub v28.16b, v6.16b, v18.16b
-; NEON-BE-NEXT:    tbl v30.16b, { v0.16b }, v6.16b
-; NEON-BE-NEXT:    tbl v19.16b, { v3.16b }, v19.16b
-; NEON-BE-NEXT:    tbl v24.16b, { v2.16b }, v20.16b
-; NEON-BE-NEXT:    cmhi v20.16b, v18.16b, v20.16b
+; NEON-BE-NEXT:    tbl v8.16b, { v0.16b }, v6.16b
+; NEON-BE-NEXT:    cmhi v24.16b, v18.16b, v19.16b
+; NEON-BE-NEXT:    tbl v20.16b, { v3.16b }, v20.16b
+; NEON-BE-NEXT:    tbl v19.16b, { v2.16b }, v19.16b
 ; NEON-BE-NEXT:    tbl v21.16b, { v1.16b }, v21.16b
-; NEON-BE-NEXT:    sub v29.16b, v5.16b, v16.16b
-; NEON-BE-NEXT:    sub v31.16b, v5.16b, v17.16b
-; NEON-BE-NEXT:    sub v16.16b, v4.16b, v16.16b
-; NEON-BE-NEXT:    sub v9.16b, v4.16b, v17.16b
+; NEON-BE-NEXT:    sub v29.16b, v5.16b, v17.16b
+; NEON-BE-NEXT:    sub v31.16b, v5.16b, v16.16b
+; NEON-BE-NEXT:    sub v17.16b, v4.16b, v17.16b
+; NEON-BE-NEXT:    sub v9.16b, v4.16b, v16.16b
 ; NEON-BE-NEXT:    sub v10.16b, v4.16b, v18.16b
-; NEON-BE-NEXT:    tbl v27.16b, { v2.16b }, v23.16b
-; NEON-BE-NEXT:    cmhi v23.16b, v18.16b, v23.16b
+; NEON-BE-NEXT:    cmhi v27.16b, v18.16b, v22.16b
 ; NEON-BE-NEXT:    sub v11.16b, v5.16b, v18.16b
-; NEON-BE-NEXT:    bit v19.16b, v24.16b, v20.16b
-; NEON-BE-NEXT:    mov v20.16b, v26.16b
-; NEON-BE-NEXT:    tbl v22.16b, { v3.16b }, v22.16b
+; NEON-BE-NEXT:    tbl v23.16b, { v3.16b }, v23.16b
+; NEON-BE-NEXT:    bif v19.16b, v20.16b, v24.16b
+; NEON-BE-NEXT:    mov v20.16b, v25.16b
+; NEON-BE-NEXT:    tbl v22.16b, { v2.16b }, v22.16b
 ; NEON-BE-NEXT:    tbl v29.16b, { v3.16b }, v29.16b
 ; NEON-BE-NEXT:    tbl v12.16b, { v2.16b }, v31.16b
-; NEON-BE-NEXT:    tbl v3.16b, { v3.16b }, v16.16b
-; NEON-BE-NEXT:    tbl v16.16b, { v0.16b }, v5.16b
+; NEON-BE-NEXT:    tbl v3.16b, { v3.16b }, v17.16b
+; NEON-BE-NEXT:    tbl v17.16b, { v0.16b }, v5.16b
 ; NEON-BE-NEXT:    tbl v2.16b, { v2.16b }, v9.16b
 ; NEON-BE-NEXT:    tbl v0.16b, { v0.16b }, v4.16b
 ; NEON-BE-NEXT:    tbl v10.16b, { v1.16b }, v10.16b
-; NEON-BE-NEXT:    cmhi v8.16b, v18.16b, v6.16b
+; NEON-BE-NEXT:    cmhi v30.16b, v18.16b, v6.16b
 ; NEON-BE-NEXT:    tbl v28.16b, { v1.16b }, v28.16b
 ; NEON-BE-NEXT:    tbl v1.16b, { v1.16b }, v11.16b
 ; NEON-BE-NEXT:    cmhi v9.16b, v18.16b, v9.16b
 ; NEON-BE-NEXT:    cmhi v11.16b, v18.16b, v4.16b
 ; NEON-BE-NEXT:    cmhi v31.16b, v18.16b, v31.16b
-; NEON-BE-NEXT:    bsl v20.16b, v25.16b, v21.16b
-; NEON-BE-NEXT:    mov v21.16b, v23.16b
+; NEON-BE-NEXT:    bsl v20.16b, v26.16b, v21.16b
+; NEON-BE-NEXT:    mov v21.16b, v27.16b
 ; NEON-BE-NEXT:    cmhi v18.16b, v18.16b, v5.16b
-; NEON-BE-NEXT:    cmhi v4.16b, v17.16b, v4.16b
-; NEON-BE-NEXT:    cmhi v7.16b, v17.16b, v7.16b
+; NEON-BE-NEXT:    cmhi v4.16b, v16.16b, v4.16b
+; NEON-BE-NEXT:    cmhi v7.16b, v16.16b, v7.16b
 ; NEON-BE-NEXT:    bif v2.16b, v3.16b, v9.16b
 ; NEON-BE-NEXT:    bif v0.16b, v10.16b, v11.16b
-; NEON-BE-NEXT:    cmhi v6.16b, v17.16b, v6.16b
+; NEON-BE-NEXT:    cmhi v6.16b, v16.16b, v6.16b
 ; NEON-BE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
-; NEON-BE-NEXT:    bsl v21.16b, v27.16b, v22.16b
-; NEON-BE-NEXT:    mov v22.16b, v8.16b
-; NEON-BE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; NEON-BE-NEXT:    bsl v21.16b, v22.16b, v23.16b
+; NEON-BE-NEXT:    mov v22.16b, v30.16b
 ; NEON-BE-NEXT:    mov v3.16b, v31.16b
-; NEON-BE-NEXT:    bit v1.16b, v16.16b, v18.16b
-; NEON-BE-NEXT:    cmhi v5.16b, v17.16b, v5.16b
+; NEON-BE-NEXT:    bit v1.16b, v17.16b, v18.16b
+; NEON-BE-NEXT:    cmhi v5.16b, v16.16b, v5.16b
 ; NEON-BE-NEXT:    bif v0.16b, v2.16b, v4.16b
 ; NEON-BE-NEXT:    mov v2.16b, v7.16b
 ; NEON-BE-NEXT:    mov v4.16b, v6.16b
-; NEON-BE-NEXT:    bsl v22.16b, v30.16b, v28.16b
+; NEON-BE-NEXT:    bsl v22.16b, v8.16b, v28.16b
+; NEON-BE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
 ; NEON-BE-NEXT:    bsl v3.16b, v12.16b, v29.16b
 ; NEON-BE-NEXT:    bsl v2.16b, v20.16b, v19.16b
 ; NEON-BE-NEXT:    rev64 v0.16b, v0.16b
