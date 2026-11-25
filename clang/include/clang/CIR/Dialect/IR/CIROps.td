@@ -7118,7 +7118,7 @@ def CIR_VecShuffleOp : CIR_Op<"vec.shuffle", [
   let description = [{
     The `cir.vec.shuffle` operation implements the documented form of Clang's
     `__builtin_shufflevector`, where the indices of the shuffled result are
-    integer constants.
+    signed integer constants.
 
     The two input vectors, which must have the same type, are concatenated.
     Each of the integer constant arguments is interpreted as an index into that
@@ -7139,7 +7139,7 @@ def CIR_VecShuffleOp : CIR_Op<"vec.shuffle", [
   let arguments = (ins
     CIR_AnyVectorOrMatrixType:$vec1,
     CIR_AnyVectorOrMatrixType:$vec2,
-    CIR_IntArrayAttr:$indices
+    CIR_SIntArrayAttr:$indices
   );
 
   let results = (outs CIR_AnyVectorOrMatrixType:$result);

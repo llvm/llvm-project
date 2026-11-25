@@ -4425,19 +4425,97 @@ LogicalResult cir::InsertMemberOp::verify() {
 // Vector folding helpers
 //===----------------------------------------------------------------------===//
 
-/// Whether every element of \p vec is an \p AttrTy literal. The folders do not
-/// evaluate other elements, such as undef or poison.
-template <typename AttrTy>
+/// Whether every element of \p vec is a literal of one of \p AttrTys. The
+/// folders do not evaluate other elements, such as undef or poison.
+template <typename... AttrTys>
 static bool hasOnlyLiteralElements(cir::ConstVectorAttr vec) {
-  return llvm::all_of(vec.getElts(), llvm::IsaPred<AttrTy>);
+  return llvm::all_of(vec.getElts(), llvm::IsaPred<AttrTys...>);
 }
 
-/// A true vector comparison element has all bits set and a false one all bits
-/// clear. For a 1-bit element type, these are 1 and 0.
-static cir::IntAttr getVecCmpResultElement(cir::IntType ty, bool cmpResult) {
-  unsigned width = ty.getWidth();
+/// The value of an integer or bool literal. A bool is a 1-bit integer.
+static llvm::APInt getIntOrBoolValue(mlir::Attribute attr) {
+  if (auto boolAttr = mlir::dyn_cast<cir::BoolAttr>(attr))
+    return llvm::APInt(1, boolAttr.getValue());
+  return mlir::cast<cir::IntAttr>(attr).getValue();
+}
+
+/// A true vector comparison element is `true` or has all bits set, and a false
+/// one is `false` or has all bits clear. For a 1-bit element type, these are 1
+/// and 0.
+static mlir::Attribute getVecCmpResultElement(mlir::Type ty, bool cmpResult) {
+  if (mlir::isa<cir::BoolType>(ty))
+    return cir::BoolAttr::get(ty.getContext(), cmpResult);
+  unsigned width = mlir::cast<cir::IntType>(ty).getWidth();
   return cir::IntAttr::get(ty, cmpResult ? llvm::APInt::getAllOnes(width)
                                          : llvm::APInt::getZero(width));
+}
+
+/// Evaluates the integer comparison \p kind of \p lhs and \p rhs.
+static bool evaluateIntCmp(cir::CmpOpKind kind, const llvm::APInt &lhs,
+                           const llvm::APInt &rhs, bool isUnsigned) {
+  switch (kind) {
+  case cir::CmpOpKind::lt:
+    return isUnsigned ? lhs.ult(rhs) : lhs.slt(rhs);
+  case cir::CmpOpKind::le:
+    return isUnsigned ? lhs.ule(rhs) : lhs.sle(rhs);
+  case cir::CmpOpKind::gt:
+    return isUnsigned ? lhs.ugt(rhs) : lhs.sgt(rhs);
+  case cir::CmpOpKind::ge:
+    return isUnsigned ? lhs.uge(rhs) : lhs.sge(rhs);
+  case cir::CmpOpKind::eq:
+    return lhs == rhs;
+  case cir::CmpOpKind::ne:
+    return lhs != rhs;
+  case cir::CmpOpKind::one:
+  case cir::CmpOpKind::uno:
+    break;
+  }
+  llvm_unreachable("floating-point comparison kind on integers");
+}
+
+/// Evaluates the floating-point comparison \p kind of \p lhs and \p rhs.
+static bool evaluateFPCmp(cir::FCmpOpKind kind, const llvm::APFloat &lhs,
+                          const llvm::APFloat &rhs) {
+  llvm::APFloat::cmpResult cr = lhs.compare(rhs);
+  bool unordered = cr == llvm::APFloat::cmpUnordered;
+  bool eq = cr == llvm::APFloat::cmpEqual;
+  bool lt = cr == llvm::APFloat::cmpLessThan;
+  bool gt = cr == llvm::APFloat::cmpGreaterThan;
+  switch (kind) {
+  case cir::FCmpOpKind::_false:
+    return false;
+  case cir::FCmpOpKind::oeq:
+    return eq;
+  case cir::FCmpOpKind::ogt:
+    return gt;
+  case cir::FCmpOpKind::oge:
+    return gt || eq;
+  case cir::FCmpOpKind::olt:
+    return lt;
+  case cir::FCmpOpKind::ole:
+    return lt || eq;
+  case cir::FCmpOpKind::one:
+    return lt || gt;
+  case cir::FCmpOpKind::ord:
+    return !unordered;
+  case cir::FCmpOpKind::ueq:
+    return unordered || eq;
+  case cir::FCmpOpKind::ugt:
+    return unordered || gt;
+  case cir::FCmpOpKind::uge:
+    return unordered || gt || eq;
+  case cir::FCmpOpKind::ult:
+    return unordered || lt;
+  case cir::FCmpOpKind::ule:
+    return unordered || lt || eq;
+  case cir::FCmpOpKind::une:
+    return unordered || lt || gt;
+  case cir::FCmpOpKind::uno:
+    return unordered;
+  case cir::FCmpOpKind::_true:
+    return true;
+  }
+  llvm_unreachable("unknown floating-point comparison kind");
 }
 
 //===----------------------------------------------------------------------===//
@@ -4526,85 +4604,21 @@ OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
   if (!lhsVecAttr || !rhsVecAttr)
     return {};
 
-  mlir::Type inputElemTy =
-      mlir::cast<cir::VectorType>(lhsVecAttr.getType()).getElementType();
-  auto IntTy = mlir::dyn_cast<cir::IntType>(inputElemTy);
-  // FIXME: Fold vectors of bool too?
-  if (!IntTy)
+  if (!hasOnlyLiteralElements<cir::IntAttr, cir::BoolAttr>(lhsVecAttr) ||
+      !hasOnlyLiteralElements<cir::IntAttr, cir::BoolAttr>(rhsVecAttr))
     return {};
 
-  // FIXME: Fold to a bool vector result too?
-  auto resultElemTy = mlir::dyn_cast<cir::IntType>(getType().getElementType());
-  if (!resultElemTy)
-    return {};
-
-  if (!hasOnlyLiteralElements<cir::IntAttr>(lhsVecAttr) ||
-      !hasOnlyLiteralElements<cir::IntAttr>(rhsVecAttr))
-    return {};
-
-  cir::CmpOpKind opKind = adaptor.getKind();
-  mlir::ArrayAttr lhsVecElhs = lhsVecAttr.getElts();
-  mlir::ArrayAttr rhsVecElhs = rhsVecAttr.getElts();
-  uint64_t vecSize = lhsVecElhs.size();
-
-  SmallVector<mlir::Attribute, 16> elements(vecSize);
-  bool isUnsignedInt = IntTy.isUnsigned();
-  for (uint64_t i = 0; i < vecSize; i++) {
-    mlir::Attribute lhsAttr = lhsVecElhs[i];
-    mlir::Attribute rhsAttr = rhsVecElhs[i];
-    bool cmpResult = false;
-    switch (opKind) {
-    case cir::CmpOpKind::lt: {
-      if (isUnsignedInt)
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() <
-                    mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
-      else
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() <
-                    mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      break;
-    }
-    case cir::CmpOpKind::le: {
-      if (isUnsignedInt)
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() <=
-                    mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
-      else
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() <=
-                    mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      break;
-    }
-    case cir::CmpOpKind::gt: {
-      if (isUnsignedInt)
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() >
-                    mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
-      else
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() >
-                    mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      break;
-    }
-    case cir::CmpOpKind::ge: {
-      if (isUnsignedInt)
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() >=
-                    mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
-      else
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() >=
-                    mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      break;
-    }
-    case cir::CmpOpKind::eq:
-      cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getValue() ==
-                  mlir::cast<cir::IntAttr>(rhsAttr).getValue();
-      break;
-    case cir::CmpOpKind::ne:
-      cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getValue() !=
-                  mlir::cast<cir::IntAttr>(rhsAttr).getValue();
-      break;
-    case cir::CmpOpKind::one:
-    case cir::CmpOpKind::uno: {
-      llvm_unreachable("Should not reach fp-only comparison kinds here");
-    }
-    }
-
-    elements[i] = getVecCmpResultElement(resultElemTy, cmpResult);
+  // A bool compares as an unsigned 1-bit integer.
+  auto inputIntTy = mlir::dyn_cast<cir::IntType>(
+      mlir::cast<cir::VectorType>(lhsVecAttr.getType()).getElementType());
+  bool isUnsigned = !inputIntTy || inputIntTy.isUnsigned();
+  mlir::Type resultElemTy = getType().getElementType();
+  SmallVector<mlir::Attribute, 16> elements;
+  for (auto [lhs, rhs] :
+       llvm::zip_equal(lhsVecAttr.getElts(), rhsVecAttr.getElts())) {
+    bool cmpResult = evaluateIntCmp(getKind(), getIntOrBoolValue(lhs),
+                                    getIntOrBoolValue(rhs), isUnsigned);
+    elements.push_back(getVecCmpResultElement(resultElemTy, cmpResult));
   }
 
   return cir::ConstVectorAttr::get(
@@ -4625,11 +4639,7 @@ OpFoldResult cir::VecFCmpOp::fold(FoldAdaptor adaptor) {
   if (cir::FenvAttr fenv = getFenvAttr(); fenv && !fenv.canIgnoreExceptions())
     return {};
 
-  // FIXME: Fold to a bool vector result too?
-  auto resultElemTy = mlir::dyn_cast<cir::IntType>(getType().getElementType());
-  if (!resultElemTy)
-    return {};
-
+  mlir::Type resultElemTy = getType().getElementType();
   cir::FCmpOpKind kind = getKind();
   if (kind == cir::FCmpOpKind::_true || kind == cir::FCmpOpKind::_false) {
     // A scalable vector cannot be a constant vector.
@@ -4654,69 +4664,11 @@ OpFoldResult cir::VecFCmpOp::fold(FoldAdaptor adaptor) {
       !hasOnlyLiteralElements<cir::FPAttr>(rhsVecAttr))
     return {};
 
-  mlir::ArrayAttr lhsElts = lhsVecAttr.getElts();
-  mlir::ArrayAttr rhsElts = rhsVecAttr.getElts();
-  uint64_t vecSize = lhsElts.size();
   SmallVector<mlir::Attribute, 16> elements;
-  elements.reserve(vecSize);
-  for (auto [lhsElt, rhsElt] : llvm::zip_equal(lhsElts, rhsElts)) {
-    auto lhsFP = mlir::cast<cir::FPAttr>(lhsElt);
-    auto rhsFP = mlir::cast<cir::FPAttr>(rhsElt);
-
-    llvm::APFloat::cmpResult cr = lhsFP.getValue().compare(rhsFP.getValue());
-    bool unordered = cr == llvm::APFloat::cmpUnordered;
-    bool eq = cr == llvm::APFloat::cmpEqual;
-    bool lt = cr == llvm::APFloat::cmpLessThan;
-    bool gt = cr == llvm::APFloat::cmpGreaterThan;
-    bool cmpResult = false;
-    switch (kind) {
-    case cir::FCmpOpKind::oeq:
-      cmpResult = eq;
-      break;
-    case cir::FCmpOpKind::ogt:
-      cmpResult = gt;
-      break;
-    case cir::FCmpOpKind::oge:
-      cmpResult = gt || eq;
-      break;
-    case cir::FCmpOpKind::olt:
-      cmpResult = lt;
-      break;
-    case cir::FCmpOpKind::ole:
-      cmpResult = lt || eq;
-      break;
-    case cir::FCmpOpKind::one:
-      cmpResult = lt || gt;
-      break;
-    case cir::FCmpOpKind::ord:
-      cmpResult = !unordered;
-      break;
-    case cir::FCmpOpKind::ueq:
-      cmpResult = unordered || eq;
-      break;
-    case cir::FCmpOpKind::ugt:
-      cmpResult = unordered || gt;
-      break;
-    case cir::FCmpOpKind::uge:
-      cmpResult = unordered || gt || eq;
-      break;
-    case cir::FCmpOpKind::ult:
-      cmpResult = unordered || lt;
-      break;
-    case cir::FCmpOpKind::ule:
-      cmpResult = unordered || lt || eq;
-      break;
-    case cir::FCmpOpKind::une:
-      cmpResult = unordered || lt || gt;
-      break;
-    case cir::FCmpOpKind::uno:
-      cmpResult = unordered;
-      break;
-    case cir::FCmpOpKind::_true:
-    case cir::FCmpOpKind::_false:
-      llvm_unreachable("Op kind have been handled already");
-    }
-
+  for (auto [lhsFP, rhsFP] :
+       llvm::zip_equal(lhsVecAttr.getElts().getAsRange<cir::FPAttr>(),
+                       rhsVecAttr.getElts().getAsRange<cir::FPAttr>())) {
+    bool cmpResult = evaluateFPCmp(kind, lhsFP.getValue(), rhsFP.getValue());
     elements.push_back(getVecCmpResultElement(resultElemTy, cmpResult));
   }
 
@@ -4736,6 +4688,11 @@ OpFoldResult cir::VecShuffleOp::fold(FoldAdaptor adaptor) {
   if (!vec1Attr || !vec2Attr)
     return {};
 
+  // The verifier does not range-check the indices of a matrix result.
+  auto resultTy = mlir::dyn_cast<cir::VectorType>(getType());
+  if (!resultTy)
+    return {};
+
   mlir::Type vec1ElemTy =
       mlir::cast<cir::VectorType>(vec1Attr.getType()).getElementType();
 
@@ -4748,19 +4705,19 @@ OpFoldResult cir::VecShuffleOp::fold(FoldAdaptor adaptor) {
 
   uint64_t vec1Size = vec1Elts.size();
   for (const auto &idxAttr : indicesElts.getAsRange<cir::IntAttr>()) {
-    if (idxAttr.getSInt() == -1) {
+    llvm::APInt idx = idxAttr.getValue();
+    if (idx.isAllOnes()) {
       elements.push_back(cir::UndefAttr::get(vec1ElemTy));
       continue;
     }
 
-    uint64_t idxValue = idxAttr.getUInt();
+    uint64_t idxValue = idx.getZExtValue();
     elements.push_back(idxValue < vec1Size ? vec1Elts[idxValue]
                                            : vec2Elts[idxValue - vec1Size]);
   }
 
   return cir::ConstVectorAttr::get(
-      mlir::cast<cir::VectorType>(getType()),
-      mlir::ArrayAttr::get(getContext(), elements));
+      resultTy, mlir::ArrayAttr::get(getContext(), elements));
 }
 
 LogicalResult cir::VecShuffleOp::verify() {
@@ -4789,10 +4746,12 @@ LogicalResult cir::VecShuffleOp::verify() {
 
   const uint64_t maxValidIndex =
       vec1Ty.getFixedSize() + vec2Ty.getFixedSize() - 1;
-  if (llvm::any_of(
-          getIndices().getAsRange<cir::IntAttr>(), [&](cir::IntAttr idxAttr) {
-            return idxAttr.getSInt() != -1 && idxAttr.getUInt() > maxValidIndex;
-          })) {
+  // An index of -1 means that the result element does not matter.
+  auto isOutOfRange = [&](cir::IntAttr idxAttr) {
+    llvm::APInt idx = idxAttr.getValue();
+    return !idx.isAllOnes() && idx.ugt(maxValidIndex);
+  };
+  if (llvm::any_of(getIndices().getAsRange<cir::IntAttr>(), isOutOfRange)) {
     return emitOpError() << ": index for __builtin_shufflevector must be "
                             "less than the total number of vector elements";
   }
@@ -4823,8 +4782,8 @@ OpFoldResult cir::VecShuffleDynamicOp::fold(FoldAdaptor adaptor) {
 
     const uint64_t maskBits = llvm::NextPowerOf2(numElements - 1) - 1;
     for (const auto &idxAttr : indicesElts.getAsRange<cir::IntAttr>()) {
-      uint64_t idxValue = idxAttr.getUInt();
-      uint64_t newIdx = idxValue & maskBits;
+      // Mask before narrowing: an index can be wider than 64 bits.
+      uint64_t newIdx = (idxAttr.getValue() & maskBits).getZExtValue();
       // The mask rounds the element count up to a power of two, so a masked
       // index can still be out of range.
       if (newIdx >= numElements)
@@ -4867,33 +4826,22 @@ LogicalResult cir::VecTernaryOp::verify() {
 }
 
 OpFoldResult cir::VecTernaryOp::fold(FoldAdaptor adaptor) {
-  mlir::Attribute cond = adaptor.getCond();
-  mlir::Attribute lhs = adaptor.getLhs();
-  mlir::Attribute rhs = adaptor.getRhs();
-
-  if (!mlir::isa_and_nonnull<cir::ConstVectorAttr>(cond) ||
-      !mlir::isa_and_nonnull<cir::ConstVectorAttr>(lhs) ||
-      !mlir::isa_and_nonnull<cir::ConstVectorAttr>(rhs))
+  auto condVec =
+      mlir::dyn_cast_if_present<cir::ConstVectorAttr>(adaptor.getCond());
+  auto lhsVec =
+      mlir::dyn_cast_if_present<cir::ConstVectorAttr>(adaptor.getLhs());
+  auto rhsVec =
+      mlir::dyn_cast_if_present<cir::ConstVectorAttr>(adaptor.getRhs());
+  if (!condVec || !lhsVec || !rhsVec)
     return {};
-  auto condVec = mlir::cast<cir::ConstVectorAttr>(cond);
-  auto lhsVec = mlir::cast<cir::ConstVectorAttr>(lhs);
-  auto rhsVec = mlir::cast<cir::ConstVectorAttr>(rhs);
-  // FIXME: Fold a vector of bool condition too?
-  if (!hasOnlyLiteralElements<cir::IntAttr>(condVec))
+  if (!hasOnlyLiteralElements<cir::IntAttr, cir::BoolAttr>(condVec))
     return {};
-
-  mlir::ArrayAttr condElts = condVec.getElts();
 
   SmallVector<mlir::Attribute, 16> elements;
-  elements.reserve(condElts.size());
-
-  for (const auto &[idx, condAttr] :
-       llvm::enumerate(condElts.getAsRange<cir::IntAttr>())) {
-    if (condAttr.getSInt()) {
-      elements.push_back(lhsVec.getElts()[idx]);
-    } else {
-      elements.push_back(rhsVec.getElts()[idx]);
-    }
+  for (auto [cond, lhs, rhs] :
+       llvm::zip_equal(condVec.getElts(), lhsVec.getElts(), rhsVec.getElts())) {
+    bool isTrue = !getIntOrBoolValue(cond).isZero();
+    elements.push_back(isTrue ? lhs : rhs);
   }
 
   cir::VectorType vecTy = getLhs().getType();
