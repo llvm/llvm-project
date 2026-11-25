@@ -1398,11 +1398,7 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   // value profiling data about the 2 sizes.
   if (auto *SI = dyn_cast<SelectInst>(MemsetLen))
     setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
-  AAMDNodes AATags = MemSet->getAAMetadata();
-  if (auto *SrcSizeC = dyn_cast<ConstantInt>(SrcSize))
-    AATags = AATags.shift(SrcSizeC->getZExtValue());
-  else
-    AATags.TBAAStruct = nullptr;
+  AAMDNodes AATags = MemSet->getAAMetadata().shift(SrcSize);
   AATags = AATags.extendTo(MemsetLen);
   Instruction *NewMemSet = createMemSet(
       Builder, Builder.CreatePtrAdd(Dest, SrcSize), MemSet->getOperand(1),
