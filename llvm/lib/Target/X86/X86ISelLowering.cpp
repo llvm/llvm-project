@@ -2623,16 +2623,18 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
 
   // Partial reductions that map onto the dot product instructions:
   //   vpdpbusd / vpdpwssd (AVX512-VNNI, AVX-VNNI)
-  //   vpdpbssd / vpdpbuud (AVX-VNNI-INT8, AVX10.2)
-  //   vpdpwsud / vpdpwuud (AVX-VNNI-INT16, AVX10.2)
+  //   vpdpbssd / vpdpbuud (AVX-VNNI-INT8, AVX10_V1_AUX)
+  //   vpdpwsud / vpdpwuud (AVX-VNNI-INT16, AVX10_V1_AUX)
   //   vdpbf16ps (AVX512-BF16)
   //   vdpphps (AVX10.2)
   // 512-bit shapes are split in two when only the VEX encoding is available.
   // Without VNNI, the signed i16 dot product uses pmaddwd + paddd instead.
   if (!Subtarget.useSoftFloat()) {
     bool HasVNNI = Subtarget.hasVNNI() || Subtarget.hasAVXVNNI();
-    bool HasVNNIINT8 = Subtarget.hasAVXVNNIINT8() || Subtarget.hasAVX10_2();
-    bool HasVNNIINT16 = Subtarget.hasAVXVNNIINT16() || Subtarget.hasAVX10_2();
+    bool HasVNNIINT8 =
+        Subtarget.hasAVXVNNIINT8() || Subtarget.hasAVX10_V1_AUX();
+    bool HasVNNIINT16 =
+        Subtarget.hasAVXVNNIINT16() || Subtarget.hasAVX10_V1_AUX();
     for (MVT AccVT : {MVT::v4i32, MVT::v8i32, MVT::v16i32}) {
       if (AccVT == MVT::v16i32 && !Subtarget.useAVX512Regs())
         break;
@@ -35041,14 +35043,14 @@ static SDValue LowerPARTIAL_REDUCE_MLA(SDValue Op,
       HasVEX = Subtarget.hasAVXVNNI();
     } else {
       Opc = X86ISD::VPDPWSUD;
-      Has512 = Subtarget.hasAVX10_2();
+      Has512 = Subtarget.hasAVX10_V1_AUX();
       HasVEX = Subtarget.hasAVXVNNIINT16();
     }
     break;
   case ISD::PARTIAL_REDUCE_SMLA:
     if (IsI8) {
       Opc = X86ISD::VPDPBSSD;
-      Has512 = Subtarget.hasAVX10_2();
+      Has512 = Subtarget.hasAVX10_V1_AUX();
       HasVEX = Subtarget.hasAVXVNNIINT8();
     } else {
       Opc = X86ISD::VPDPWSSD;
@@ -35058,7 +35060,7 @@ static SDValue LowerPARTIAL_REDUCE_MLA(SDValue Op,
     break;
   case ISD::PARTIAL_REDUCE_UMLA:
     Opc = IsI8 ? X86ISD::VPDPBUUD : X86ISD::VPDPWUUD;
-    Has512 = Subtarget.hasAVX10_2();
+    Has512 = Subtarget.hasAVX10_V1_AUX();
     HasVEX = IsI8 ? Subtarget.hasAVXVNNIINT8() : Subtarget.hasAVXVNNIINT16();
     break;
   }

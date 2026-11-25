@@ -1103,51 +1103,51 @@ let Features = "avx512vnni", Attributes = [NoThrow, Const, Constexpr, RequiredVe
   def vpdpwssds512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<32, short>, _Vector<32, short>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
   def vpdpbssd128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<16, char>, _Vector<16, char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
   def vpdpbssd256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<32, char>, _Vector<32, char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
   def vpdpbssds128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<16, char>, _Vector<16, char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
   def vpdpbssds256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<32, char>, _Vector<32, char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
   def vpdpbsud128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<16, char>, _Vector<16, unsigned char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
   def vpdpbsud256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<32, char>, _Vector<32, unsigned char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
   def vpdpbsuds128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<16, char>, _Vector<16, unsigned char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
   def vpdpbsuds256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<32, char>, _Vector<32, unsigned char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
   def vpdpbuud128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<16, unsigned char>, _Vector<16, unsigned char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
   def vpdpbuud256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<32, unsigned char>, _Vector<32, unsigned char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
   def vpdpbuuds128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<16, unsigned char>, _Vector<16, unsigned char>)">;
 }
 
-let Features = "avxvnniint8|avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint8|avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
   def vpdpbuuds256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<32, unsigned char>, _Vector<32, unsigned char>)">;
 }
 
@@ -4240,6 +4240,9 @@ let Features = "avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<256>
 
 let Features = "avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<512>] in {
   def vdpphps512 : X86Builtin<"_Vector<16, float>(_Vector<16, float>, _Vector<32, _Float16>, _Vector<32, _Float16>)">;
+}
+
+let Features = "avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<512>] in {
   def vpdpbssd512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<64, char>, _Vector<64, char>)">;
   def vpdpbssds512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<64, char>, _Vector<64, char>)">;
   def vpdpbsud512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<64, char>, _Vector<64, unsigned char>)">;
@@ -4248,7 +4251,7 @@ let Features = "avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<512>
   def vpdpbuuds512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<64, unsigned char>, _Vector<64, unsigned char>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vpdpwsud512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<32, short>, _Vector<32, unsigned short>)">;
   def vpdpwsuds512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<32, short>, _Vector<32, unsigned short>)">;
   def vpdpwusd512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<32, unsigned short>, _Vector<32, short>)">;
@@ -4261,51 +4264,51 @@ let Features = "avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<512>
   def mpsadbw512 : X86Builtin<"_Vector<32, short>(_Vector<64, char>, _Vector<64, char>, _Constant char)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vpdpwsud128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<8, short>, _Vector<8, unsigned short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vpdpwsud256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<16, short>, _Vector<16, unsigned short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vpdpwsuds128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<8, short>, _Vector<8, unsigned short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vpdpwsuds256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<16, short>, _Vector<16, unsigned short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vpdpwusd128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<8, unsigned short>, _Vector<8, short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vpdpwusd256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<16, unsigned short>, _Vector<16, short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vpdpwusds128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<8, unsigned short>, _Vector<8, short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vpdpwusds256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<16, unsigned short>, _Vector<16, short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vpdpwuud128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<8, unsigned short>, _Vector<8, unsigned short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vpdpwuud256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<16, unsigned short>, _Vector<16, unsigned short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vpdpwuuds128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<8, unsigned short>, _Vector<8, unsigned short>)">;
 }
 
-let Features = "avxvnniint16|avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avxvnniint16|avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vpdpwuuds256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<16, unsigned short>, _Vector<16, unsigned short>)">;
 }
 
@@ -4707,171 +4710,171 @@ let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvttps2iubs512_mask : X86Builtin<"_Vector<16, unsigned int>(_Vector<16, float>, _Vector<16, unsigned int>, unsigned short, _Constant int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
   def vcvt2ps2phx128_mask : X86Builtin<"_Vector<8, _Float16>(_Vector<4, float>, _Vector<4, float>, _Vector<8, _Float16>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
   def vcvt2ps2phx256_mask : X86Builtin<"_Vector<16, _Float16>(_Vector<8, float>, _Vector<8, float>, _Vector<16, _Float16>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, Const, RequiredVectorWidth<512>] in {
   def vcvt2ps2phx512_mask : X86Builtin<"_Vector<32, _Float16>(_Vector<16, float>, _Vector<16, float>, _Vector<32, _Float16>, unsigned int, _Constant int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvtbiasph2bf8_128_mask : X86Builtin<"_Vector<16, char>(_Vector<16, char>, _Vector<8, _Float16>, _Vector<16, char>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvtbiasph2bf8_256_mask : X86Builtin<"_Vector<16, char>(_Vector<32, char>, _Vector<16, _Float16>, _Vector<16, char>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvtbiasph2bf8_512_mask : X86Builtin<"_Vector<32, char>(_Vector<64, char>, _Vector<32, _Float16>, _Vector<32, char>, unsigned int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvtbiasph2bf8s_128_mask : X86Builtin<"_Vector<16, char>(_Vector<16, char>, _Vector<8, _Float16>, _Vector<16, char>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvtbiasph2bf8s_256_mask : X86Builtin<"_Vector<16, char>(_Vector<32, char>, _Vector<16, _Float16>, _Vector<16, char>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvtbiasph2bf8s_512_mask : X86Builtin<"_Vector<32, char>(_Vector<64, char>, _Vector<32, _Float16>, _Vector<32, char>, unsigned int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvtbiasph2hf8_128_mask : X86Builtin<"_Vector<16, char>(_Vector<16, char>, _Vector<8, _Float16>, _Vector<16, char>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvtbiasph2hf8_256_mask : X86Builtin<"_Vector<16, char>(_Vector<32, char>, _Vector<16, _Float16>, _Vector<16, char>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvtbiasph2hf8_512_mask : X86Builtin<"_Vector<32, char>(_Vector<64, char>, _Vector<32, _Float16>, _Vector<32, char>, unsigned int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvtbiasph2hf8s_128_mask : X86Builtin<"_Vector<16, char>(_Vector<16, char>, _Vector<8, _Float16>, _Vector<16, char>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvtbiasph2hf8s_256_mask : X86Builtin<"_Vector<16, char>(_Vector<32, char>, _Vector<16, _Float16>, _Vector<16, char>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvtbiasph2hf8s_512_mask : X86Builtin<"_Vector<32, char>(_Vector<64, char>, _Vector<32, _Float16>, _Vector<32, char>, unsigned int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvt2ph2bf8_128 : X86Builtin<"_Vector<16, char>(_Vector<8, _Float16>, _Vector<8, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvt2ph2bf8_256 : X86Builtin<"_Vector<32, char>(_Vector<16, _Float16>, _Vector<16, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvt2ph2bf8_512 : X86Builtin<"_Vector<64, char>(_Vector<32, _Float16>, _Vector<32, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvt2ph2bf8s_128 : X86Builtin<"_Vector<16, char>(_Vector<8, _Float16>, _Vector<8, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvt2ph2bf8s_256 : X86Builtin<"_Vector<32, char>(_Vector<16, _Float16>, _Vector<16, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvt2ph2bf8s_512 : X86Builtin<"_Vector<64, char>(_Vector<32, _Float16>, _Vector<32, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvt2ph2hf8_128 : X86Builtin<"_Vector<16, char>(_Vector<8, _Float16>, _Vector<8, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvt2ph2hf8_256 : X86Builtin<"_Vector<32, char>(_Vector<16, _Float16>, _Vector<16, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvt2ph2hf8_512 : X86Builtin<"_Vector<64, char>(_Vector<32, _Float16>, _Vector<32, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvt2ph2hf8s_128 : X86Builtin<"_Vector<16, char>(_Vector<8, _Float16>, _Vector<8, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvt2ph2hf8s_256 : X86Builtin<"_Vector<32, char>(_Vector<16, _Float16>, _Vector<16, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvt2ph2hf8s_512 : X86Builtin<"_Vector<64, char>(_Vector<32, _Float16>, _Vector<32, _Float16>)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvthf8_2ph128_mask : X86Builtin<"_Vector<8, _Float16>(_Vector<16, char>, _Vector<8, _Float16>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvthf8_2ph256_mask : X86Builtin<"_Vector<16, _Float16>(_Vector<16, char>, _Vector<16, _Float16>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvthf8_2ph512_mask : X86Builtin<"_Vector<32, _Float16>(_Vector<32, char>, _Vector<32, _Float16>, unsigned int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvtph2bf8_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, _Float16>, _Vector<16, char>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvtph2bf8_256_mask : X86Builtin<"_Vector<16, char>(_Vector<16, _Float16>, _Vector<16, char>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvtph2bf8_512_mask : X86Builtin<"_Vector<32, char>(_Vector<32, _Float16>, _Vector<32, char>, unsigned int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvtph2bf8s_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, _Float16>, _Vector<16, char>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvtph2bf8s_256_mask : X86Builtin<"_Vector<16, char>(_Vector<16, _Float16>, _Vector<16, char>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvtph2bf8s_512_mask : X86Builtin<"_Vector<32, char>(_Vector<32, _Float16>, _Vector<32, char>, unsigned int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvtph2hf8_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, _Float16>, _Vector<16, char>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvtph2hf8_256_mask : X86Builtin<"_Vector<16, char>(_Vector<16, _Float16>, _Vector<16, char>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvtph2hf8_512_mask : X86Builtin<"_Vector<32, char>(_Vector<32, _Float16>, _Vector<32, char>, unsigned int)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<128>] in {
   def vcvtph2hf8s_128_mask : X86Builtin<"_Vector<16, char>(_Vector<8, _Float16>, _Vector<16, char>, unsigned char)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<256>] in {
   def vcvtph2hf8s_256_mask : X86Builtin<"_Vector<16, char>(_Vector<16, _Float16>, _Vector<16, char>, unsigned short)">;
 }
 
-let Features = "avx10.2", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+let Features = "avx10v1aux", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def vcvtph2hf8s_512_mask : X86Builtin<"_Vector<32, char>(_Vector<32, _Float16>, _Vector<32, char>, unsigned int)">;
 }
 

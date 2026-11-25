@@ -292,6 +292,8 @@ bool X86TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
     } else if (Feature == "+avx10.2") {
       HasAVX10_2 = true;
       HasFullBFloat16 = true;
+    } else if (Feature == "+avx10v1aux") {
+      HasAVX10_V1_AUX = true;
     } else if (Feature == "+avx10v2aux") {
       HasAVX10_V2_AUX = true;
     } else if (Feature == "+avx512cd") {
@@ -855,6 +857,8 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__AVX10_2__");
     Builder.defineMacro("__AVX10_2_512__");
   }
+  if (HasAVX10_V1_AUX)
+    Builder.defineMacro("__AVX10_V1_AUX__");
   if (HasAVX10_V2_AUX)
     Builder.defineMacro("__AVX10_V2_AUX__");
   if (HasAVX512CD)
@@ -1110,6 +1114,7 @@ bool X86TargetInfo::isValidFeatureName(StringRef Name) const {
       .Case("avx", true)
       .Case("avx10.1", true)
       .Case("avx10.2", true)
+      .Case("avx10v1aux", true)
       .Case("avx10v2aux", true)
       .Case("avx2", true)
       .Case("avx512f", true)
@@ -1234,6 +1239,7 @@ bool X86TargetInfo::hasFeature(StringRef Feature) const {
       .Case("avx", SSELevel >= AVX)
       .Case("avx10.1", HasAVX10_1)
       .Case("avx10.2", HasAVX10_2)
+      .Case("avx10v1aux", HasAVX10_V1_AUX)
       .Case("avx10v2aux", HasAVX10_V2_AUX)
       .Case("avx2", SSELevel >= AVX2)
       .Case("avx512f", SSELevel >= AVX512F)

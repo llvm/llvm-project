@@ -183,15 +183,17 @@ set(x86_files
   amxintrin.h
   amxmovrsintrin.h
   avx10_2_512bf16intrin.h
-  avx10_2_512convertintrin.h
   avx10_2_512minmaxintrin.h
   avx10_2_512niintrin.h
   avx10_2_512satcvtdsintrin.h
   avx10_2_512satcvtintrin.h
+  avx10_2_512convertintrin.h
+  avx10_2convertintrin.h
+  avx10v1aux_512intrin.h
+  avx10v1auxintrin.h
   avx10v2aux_512intrin.h
   avx10v2auxintrin.h
   avx10_2bf16intrin.h
-  avx10_2convertintrin.h
   avx10_2copyintrin.h
   avx10_2minmaxintrin.h
   avx10_2niintrin.h

@@ -223,6 +223,7 @@
 #define bit_APXF          0x00200000
 
 /* Features in %ecx for leaf 0x24 sub-leaf 1 */
+#define bit_AVX10_V1_AUX 0x00000004
 #define bit_AVX10_V2_AUX 0x00000008
 
 /* Features in %ecx for leaf 7 sub-leaf 1 */
