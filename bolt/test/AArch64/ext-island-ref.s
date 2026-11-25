@@ -6,10 +6,12 @@
 // RUN: llvm-bolt %t.exe -o %t.bolt -lite=false
 // RUN: llvm-objdump -d -j .text %t.bolt | FileCheck %s
 
-// CHECK: deadbeef
-// CHECK-NEXT: deadbeef
-// CHECK-NEXT: [[#%x,ADDR:]]: deadbeef
-// CHECK-NEXT: deadbeef
+// CHECK: <funcWithIsland>:
+// CHECK-NEXT: ret
+// CHECK-NEXT: .word 0xdeadbeef
+// CHECK-NEXT: .word 0xdeadbeef
+// CHECK-NEXT: [[#%x,ADDR:]]: ef be ad de .word 0xdeadbeef
+// CHECK-NEXT: .word 0xdeadbeef
 // CHECK: <func>:
 // CHECK-NEXT: ldr	x0, 0x[[#ADDR]]
 // CHECK-NEXT: ret
