@@ -386,9 +386,9 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; XOP-NEXT:    vpperm %xmm9, %xmm12, %xmm0, %xmm9
 ; XOP-NEXT:    vinsertf128 $1, %xmm11, %ymm9, %ymm9
 ; XOP-NEXT:    vbroadcastss {{.*#+}} xmm11 = [16,16,16,16,16,16,16,16]
-; XOP-NEXT:    vpcomltuw %xmm11, %xmm10, %xmm13
-; XOP-NEXT:    vpcomltuw %xmm11, %xmm2, %xmm14
-; XOP-NEXT:    vinsertf128 $1, %xmm13, %ymm14, %ymm13
+; XOP-NEXT:    vpcomltuw %xmm11, %xmm2, %xmm13
+; XOP-NEXT:    vpcomltuw %xmm11, %xmm10, %xmm14
+; XOP-NEXT:    vinsertf128 $1, %xmm14, %ymm13, %ymm13
 ; XOP-NEXT:    vpsubw %xmm11, %xmm10, %xmm10
 ; XOP-NEXT:    vpmacsww %xmm4, %xmm5, %xmm10, %xmm10
 ; XOP-NEXT:    vextractf128 $1, %ymm1, %xmm14
@@ -401,9 +401,9 @@ define <32 x i16> @shuffle_v32i16(<32 x i16> %v, <32 x i16> %mask) nounwind {
 ; XOP-NEXT:    vpperm %xmm8, %xmm12, %xmm0, %xmm8
 ; XOP-NEXT:    vpperm %xmm6, %xmm12, %xmm0, %xmm0
 ; XOP-NEXT:    vinsertf128 $1, %xmm8, %ymm0, %ymm0
-; XOP-NEXT:    vpcomltuw %xmm11, %xmm7, %xmm6
-; XOP-NEXT:    vpcomltuw %xmm11, %xmm3, %xmm8
-; XOP-NEXT:    vinsertf128 $1, %xmm6, %ymm8, %ymm6
+; XOP-NEXT:    vpcomltuw %xmm11, %xmm3, %xmm6
+; XOP-NEXT:    vpcomltuw %xmm11, %xmm7, %xmm8
+; XOP-NEXT:    vinsertf128 $1, %xmm8, %ymm6, %ymm6
 ; XOP-NEXT:    vpsubw %xmm11, %xmm7, %xmm7
 ; XOP-NEXT:    vpmacsww %xmm4, %xmm5, %xmm7, %xmm7
 ; XOP-NEXT:    vpperm %xmm7, %xmm14, %xmm1, %xmm7
@@ -664,9 +664,9 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; XOP-NEXT:    vpperm %xmm2, %xmm5, %xmm0, %xmm7
 ; XOP-NEXT:    vinsertf128 $1, %xmm6, %ymm7, %ymm6
 ; XOP-NEXT:    vbroadcastss {{.*#+}} xmm7 = [32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32]
-; XOP-NEXT:    vpcomltub %xmm7, %xmm4, %xmm8
-; XOP-NEXT:    vpcomltub %xmm7, %xmm2, %xmm9
-; XOP-NEXT:    vinsertf128 $1, %xmm8, %ymm9, %ymm8
+; XOP-NEXT:    vpcomltub %xmm7, %xmm2, %xmm8
+; XOP-NEXT:    vpcomltub %xmm7, %xmm4, %xmm9
+; XOP-NEXT:    vinsertf128 $1, %xmm9, %ymm8, %ymm8
 ; XOP-NEXT:    vpsubb %xmm7, %xmm4, %xmm4
 ; XOP-NEXT:    vextractf128 $1, %ymm1, %xmm9
 ; XOP-NEXT:    vpperm %xmm4, %xmm9, %xmm1, %xmm4
@@ -678,9 +678,9 @@ define <64 x i8> @shuffle_v64i8(<64 x i8> %v, <64 x i8> %mask) nounwind {
 ; XOP-NEXT:    vpperm %xmm4, %xmm5, %xmm0, %xmm6
 ; XOP-NEXT:    vpperm %xmm3, %xmm5, %xmm0, %xmm0
 ; XOP-NEXT:    vinsertf128 $1, %xmm6, %ymm0, %ymm0
-; XOP-NEXT:    vpcomltub %xmm7, %xmm4, %xmm5
-; XOP-NEXT:    vpcomltub %xmm7, %xmm3, %xmm6
-; XOP-NEXT:    vinsertf128 $1, %xmm5, %ymm6, %ymm5
+; XOP-NEXT:    vpcomltub %xmm7, %xmm3, %xmm5
+; XOP-NEXT:    vpcomltub %xmm7, %xmm4, %xmm6
+; XOP-NEXT:    vinsertf128 $1, %xmm6, %ymm5, %ymm5
 ; XOP-NEXT:    vpsubb %xmm7, %xmm4, %xmm4
 ; XOP-NEXT:    vpperm %xmm4, %xmm9, %xmm1, %xmm4
 ; XOP-NEXT:    vpsubb %xmm7, %xmm3, %xmm3
@@ -1295,9 +1295,9 @@ define <32 x half> @shuffle_v32f16(<32 x half> %v, <32 x i16> %mask) nounwind {
 ; XOP-NEXT:    vpperm %xmm9, %xmm12, %xmm0, %xmm9
 ; XOP-NEXT:    vinsertf128 $1, %xmm11, %ymm9, %ymm9
 ; XOP-NEXT:    vbroadcastss {{.*#+}} xmm11 = [16,16,16,16,16,16,16,16]
-; XOP-NEXT:    vpcomltuw %xmm11, %xmm10, %xmm13
-; XOP-NEXT:    vpcomltuw %xmm11, %xmm2, %xmm14
-; XOP-NEXT:    vinsertf128 $1, %xmm13, %ymm14, %ymm13
+; XOP-NEXT:    vpcomltuw %xmm11, %xmm2, %xmm13
+; XOP-NEXT:    vpcomltuw %xmm11, %xmm10, %xmm14
+; XOP-NEXT:    vinsertf128 $1, %xmm14, %ymm13, %ymm13
 ; XOP-NEXT:    vpsubw %xmm11, %xmm10, %xmm10
 ; XOP-NEXT:    vpmacsww %xmm4, %xmm5, %xmm10, %xmm10
 ; XOP-NEXT:    vextractf128 $1, %ymm1, %xmm14
@@ -1310,9 +1310,9 @@ define <32 x half> @shuffle_v32f16(<32 x half> %v, <32 x i16> %mask) nounwind {
 ; XOP-NEXT:    vpperm %xmm8, %xmm12, %xmm0, %xmm8
 ; XOP-NEXT:    vpperm %xmm6, %xmm12, %xmm0, %xmm0
 ; XOP-NEXT:    vinsertf128 $1, %xmm8, %ymm0, %ymm0
-; XOP-NEXT:    vpcomltuw %xmm11, %xmm7, %xmm6
-; XOP-NEXT:    vpcomltuw %xmm11, %xmm3, %xmm8
-; XOP-NEXT:    vinsertf128 $1, %xmm6, %ymm8, %ymm6
+; XOP-NEXT:    vpcomltuw %xmm11, %xmm3, %xmm6
+; XOP-NEXT:    vpcomltuw %xmm11, %xmm7, %xmm8
+; XOP-NEXT:    vinsertf128 $1, %xmm8, %ymm6, %ymm6
 ; XOP-NEXT:    vpsubw %xmm11, %xmm7, %xmm7
 ; XOP-NEXT:    vpmacsww %xmm4, %xmm5, %xmm7, %xmm7
 ; XOP-NEXT:    vpperm %xmm7, %xmm14, %xmm1, %xmm7

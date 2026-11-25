@@ -138,6 +138,7 @@ define <2 x bfloat> @test_vcvt_bf16_f64(<2 x double> %v) nounwind readnone ssp {
 ; CHECK-SD-NEXT:    fcvtxn v0.2s, v0.2d
 ; CHECK-SD-NEXT:    movi.4s v1, #1
 ; CHECK-SD-NEXT:    movi.4s v2, #127, msl #8
+; CHECK-SD-NEXT:    mov.d v0[1], v0[0]
 ; CHECK-SD-NEXT:    ushr.4s v3, v0, #16
 ; CHECK-SD-NEXT:    add.4s v2, v0, v2
 ; CHECK-SD-NEXT:    and.16b v1, v3, v1
@@ -150,9 +151,13 @@ define <2 x bfloat> @test_vcvt_bf16_f64(<2 x double> %v) nounwind readnone ssp {
 ;
 ; CHECK-FI-LABEL: test_vcvt_bf16_f64:
 ; CHECK-FI:       // %bb.0:
-; CHECK-FI-NEXT:    fcvtxn v1.2s, v0.2d
+; CHECK-FI-NEXT:    // implicit-def: $d2
+; CHECK-FI-NEXT:    // implicit-def: $q1
+; CHECK-FI-NEXT:    fmov d1, d2
+; CHECK-FI-NEXT:    fcvtxn v2.2s, v0.2d
 ; CHECK-FI-NEXT:    // implicit-def: $q0
-; CHECK-FI-NEXT:    fmov d0, d1
+; CHECK-FI-NEXT:    fmov d0, d2
+; CHECK-FI-NEXT:    mov.d v0[1], v1[0]
 ; CHECK-FI-NEXT:    ushr.4s v1, v0, #16
 ; CHECK-FI-NEXT:    movi.4s v2, #1
 ; CHECK-FI-NEXT:    and.16b v1, v1, v2

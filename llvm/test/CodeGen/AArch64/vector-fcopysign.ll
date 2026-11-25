@@ -285,9 +285,10 @@ define <4 x bfloat> @test_copysign_v4bf16_v4f32(<4 x bfloat> %a, <4 x float> %b)
 define <4 x bfloat> @test_copysign_v4bf16_v4f64(<4 x bfloat> %a, <4 x double> %b) #0 {
 ; CHECK-LABEL: test_copysign_v4bf16_v4f64:
 ; CHECK:       ; %bb.0:
+; CHECK-NEXT:    fcvtxn v2.2s, v2.2d
 ; CHECK-NEXT:    fcvtxn v1.2s, v1.2d
 ; CHECK-NEXT:    movi.4s v3, #127, msl #8
-; CHECK-NEXT:    fcvtxn2 v1.4s, v2.2d
+; CHECK-NEXT:    mov.d v1[1], v2[0]
 ; CHECK-NEXT:    movi.4s v2, #1
 ; CHECK-NEXT:    ushr.4s v4, v1, #16
 ; CHECK-NEXT:    add.4s v3, v1, v3

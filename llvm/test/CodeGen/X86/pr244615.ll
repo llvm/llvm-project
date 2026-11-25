@@ -15,8 +15,9 @@ define void @PR244615(ptr %pa, ptr %pb, ptr %po, i32 %junk) optsize {
 ; SSE2-NEXT:    pinsrw $0, %eax, %xmm1
 ; SSE2-NEXT:    pxor %xmm2, %xmm2
 ; SSE2-NEXT:    pcmpeqw %xmm1, %xmm2
+; SSE2-NEXT:    movzwl (%rsi), %ecx
 ; SSE2-NEXT:    movd %eax, %xmm1
-; SSE2-NEXT:    pinsrw $1, (%rsi), %xmm1
+; SSE2-NEXT:    pinsrw $1, %ecx, %xmm1
 ; SSE2-NEXT:    pand %xmm2, %xmm1
 ; SSE2-NEXT:    pandn %xmm0, %xmm2
 ; SSE2-NEXT:    por %xmm1, %xmm2
