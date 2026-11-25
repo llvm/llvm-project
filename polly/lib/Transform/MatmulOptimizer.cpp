@@ -819,15 +819,15 @@ static void setPackedArrayAllocation(ScopArrayInfo *SAI,
 
 /// Bound each packed array dimension by one plus the maximum index reached by
 /// Access on Domain, without exceeding the corresponding tile size.
-static std::vector<unsigned> getPackedArraySizes(isl::map Access,
-                                                 isl::set Domain,
-                                                 ArrayRef<unsigned> TileSizes) {
-  std::vector<unsigned> Sizes(TileSizes.begin(), TileSizes.end());
+static SmallVector<unsigned, 3>
+getPackedArraySizes(isl::map Access, isl::set Domain,
+                    ArrayRef<unsigned> TileSizes) {
+  SmallVector<unsigned, 3> Sizes(TileSizes);
   isl::set Accessed = Access.intersect_domain(Domain).range();
   for (unsigned i = 0; i < Sizes.size(); ++i) {
     isl::val Max = Accessed.dim_max_val(i);
     if (Max.is_null())
-      return Sizes;
+      continue;
     if (Max.is_int() && Max.is_nonneg() && Max.lt(Sizes[i]))
       Sizes[i] = Max.get_num_si() + 1;
   }
@@ -838,27 +838,32 @@ static std::vector<unsigned> getPackedArraySizes(isl::map Access,
 static ScopArrayInfo *createPackedArray(Scop *S, Type *ElementType,
                                         const char *Name,
                                         ArrayRef<unsigned> Bounds) {
-  // Retrieve the shared buffer without comparing operand-specific bounds.
-  ScopArrayInfo *Array = S->createScopArrayInfo(ElementType, Name, {});
-  std::vector<uint64_t> Sizes(Bounds.begin(), Bounds.end());
-  const DataLayout &DL = S->getFunction().getParent()->getDataLayout();
-  uint64_t AccessElemSize = DL.getTypeAllocSize(ElementType);
-  uint64_t ArrayElemSize = Array->getElemSizeInBytes();
-  if (ArrayElemSize && AccessElemSize % ArrayElemSize == 0)
-    Sizes.back() *= AccessElemSize / ArrayElemSize;
-
-  auto *SizeType = Type::getInt64Ty(S->getSE()->getContext());
-  std::vector<const SCEV *> SCEVSizes;
-  for (unsigned I = 0; I < Sizes.size(); ++I) {
-    if (I < Array->getNumberOfDimensions()) {
-      if (auto *Known =
+  SmallVector<uint64_t, 3> Sizes(Bounds.begin(), Bounds.end());
+  ScopArrayInfo *Array = S->getArrayInfoByName(Name);
+  if (Array) {
+    Array->updateElementType(ElementType);
+    const DataLayout &DL = S->getFunction().getParent()->getDataLayout();
+    uint64_t AccessElemSize = DL.getTypeAllocSize(ElementType);
+    uint64_t ArrayElemSize = Array->getElemSizeInBytes();
+    if (ArrayElemSize && AccessElemSize % ArrayElemSize == 0)
+      Sizes.back() *= AccessElemSize / ArrayElemSize;
+    for (unsigned I = 0; I < Array->getNumberOfDimensions(); ++I) {
+      if (const auto *Known =
               dyn_cast_or_null<SCEVConstant>(Array->getDimensionSize(I)))
         Sizes[I] = std::max(Sizes[I], Known->getAPInt().getZExtValue());
     }
-    SCEVSizes.push_back(Sizes[I] ? S->getSE()->getConstant(SizeType, Sizes[I])
-                                 : nullptr);
   }
-  Array->updateSizes(SCEVSizes, false /* CheckConsistency */);
+
+  IntegerType *SizeType = Type::getInt64Ty(S->getSE()->getContext());
+  SmallVector<const SCEV *, 3> SCEVSizes;
+  for (uint64_t Size : Sizes)
+    SCEVSizes.push_back(Size ? S->getSE()->getConstant(SizeType, Size)
+                             : nullptr);
+  if (Array)
+    Array->updateSizes(SCEVSizes, false /* CheckConsistency */);
+  else
+    Array = S->getOrCreateScopArrayInfo(nullptr, ElementType, SCEVSizes,
+                                        MemoryKind::Array, Name);
   setPackedArrayAllocation(Array, Sizes);
   return Array;
 }
@@ -876,7 +881,7 @@ static isl::schedule_node optimizePackedB(isl::schedule_node Node,
   unsigned SecondDimSize = MacroParams.Kc;
   unsigned ThirdDimSize = MicroParams.Nr;
   isl::map AccRelPackedB = getMatMulAccRel(MapOldIndVar, 3, 7);
-  std::vector<unsigned> Sizes = getPackedArraySizes(
+  SmallVector<unsigned, 3> Sizes = getPackedArraySizes(
       AccRelPackedB, Domain, {FirstDimSize, SecondDimSize, ThirdDimSize});
   ScopArrayInfo *PackedB =
       createPackedArray(S, MMI.B->getElementType(), "Packed_B", Sizes);
@@ -916,7 +921,7 @@ static isl::schedule_node optimizePackedA(isl::schedule_node Node, ScopStmt *,
   unsigned SecondDimSize = MacroParams.Kc;
   unsigned ThirdDimSize = MicroParams.Mr;
   isl::map AccRelPackedA = getMatMulAccRel(MapOldIndVar, 4, 6);
-  std::vector<unsigned> Sizes = getPackedArraySizes(
+  SmallVector<unsigned, 3> Sizes = getPackedArraySizes(
       AccRelPackedA, Domain, {FirstDimSize, SecondDimSize, ThirdDimSize});
   ScopArrayInfo *PackedA = createPackedArray(
       Stmt->getParent(), MMI.A->getElementType(), "Packed_A", Sizes);
