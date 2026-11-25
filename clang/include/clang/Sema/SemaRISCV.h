@@ -41,6 +41,12 @@ public:
 
   bool isValidRVVBitcast(QualType srcType, QualType destType);
 
+  /// Return \p CC, or the riscv_vls_cc implied by the riscv_rvv_vector_bits
+  /// types in the signature. Diagnoses conflicts at \p Loc.
+  CallingConv getImpliedVLSCallingConv(CallingConv CC, QualType RetTy,
+                                       ArrayRef<QualType> ParamTys,
+                                       SourceLocation Loc);
+
   void handleInterruptAttr(Decl *D, const ParsedAttr &AL);
   bool isAliasValid(unsigned BuiltinID, llvm::StringRef AliasName);
   bool isValidFMVExtension(StringRef Ext);
