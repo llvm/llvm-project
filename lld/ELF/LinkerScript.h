@@ -434,8 +434,6 @@ public:
   // A list of symbols referenced by the script.
   SmallVector<llvm::StringRef, 0> referencedSymbols;
 
-  // Symbols defined with --defsym. GNU ld treats them as defined before linker
-  // script commands are processed, so PROVIDE directives cannot override them.
   llvm::StringSet<> defsymSymbols;
 
   // Used to implement INSERT [AFTER|BEFORE]. Contains output sections that need

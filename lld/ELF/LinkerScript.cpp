@@ -1969,15 +1969,13 @@ void LinkerScript::addScriptReferencedSymbolsToSymTable() {
 }
 
 bool LinkerScript::shouldAddProvideSym(StringRef symName) {
+  if (defsymSymbols.contains(symName))
+    return false;
+
   // This function is called before and after garbage collection. To prevent
   // undefined references from the RHS, the result of this function for a
   // symbol must be the same for each call. We use unusedProvideSyms to not
   // change the return value of a demoted symbol.
-  // Symbols defined with --defsym are considered defined before linker script
-  // commands are processed (GNU ld behavior), so a PROVIDE directive never
-  // defines such a symbol.
-  if (defsymSymbols.contains(symName))
-    return false;
   Symbol *sym = ctx.symtab->find(symName);
   if (!sym)
     return false;

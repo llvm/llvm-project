@@ -1,8 +1,7 @@
 # REQUIRES: x86
 
-## A symbol defined by --defsym takes precedence over a PROVIDE directive and
-## its value is used in linker script expressions, regardless of whether -T
-## or --defsym comes first on the command line (GNU ld compatible).
+## With --defsym on either side of -T, the section size uses the command-line
+## value. With no --defsym, it uses the value from PROVIDE.
 
 # RUN: rm -rf %t && split-file %s %t && cd %t
 # RUN: llvm-mc -filetype=obj -triple=x86_64-pc-linux a.s -o a.o
