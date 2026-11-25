@@ -344,9 +344,10 @@ protected:
   const FunctionSamples *findOrphanedRoot(const FunctionSamples &CallerFS,
                                           const LineLocation &Loc,
                                           StringRef Name) const;
-  /// Load missing roots referenced by IR inline frames before annotation.
-  /// Prefer nested profiles and batch reads by inline depth.
-  std::error_code readInlineFunctionProfiles(const Module &M);
+  /// Load missing roots referenced by IR inline frames before matching or
+  /// annotation. Prefer nested profiles and batch reads by inline depth.
+  /// Matching also needs roots when the caller's recorded locations are stale.
+  std::error_code readInlineFunctionProfiles(const Module &M, bool ForMatching);
   void findExternalInlineCandidate(CallBase *CB, const FunctionSamples *Samples,
                                    DenseSet<GlobalValue::GUID> &InlinedGUIDs,
                                    uint64_t Threshold);
@@ -646,7 +647,7 @@ SampleProfileLoader::findFunctionSamples(const Instruction &Inst) const {
 /// \p Loc of \p CallerFS. Pre-link may have inlined and deleted a function
 /// whose profile the pre-inliner kept top-level. Require no definition in this
 /// module and check the call-site count before reusing the root. Retrieving
-/// a root does not by itself justify reusing its sample counts.
+/// a root for matching does not by itself justify reusing its sample counts.
 const FunctionSamples *
 SampleProfileLoader::findOrphanedRoot(const FunctionSamples &CallerFS,
                                       const LineLocation &Loc,
@@ -674,7 +675,8 @@ SampleProfileLoader::findOrphanedRoot(const FunctionSamples &CallerFS,
   // may have no descriptor in this module. Check its hash when one is present.
   if (FunctionSamples::ProfileIsProbeBased) {
     const PseudoProbeDescriptor *Desc = ProbeManager->getDesc(Root->getGUID());
-    if (Desc && ProbeManager->profileIsHashMismatched(*Desc, *Root))
+    if (Desc && ProbeManager->profileIsHashMismatched(*Desc, *Root) &&
+        !Root->hasIRToProfileLocationMap())
       return nullptr;
   }
   return Root;
@@ -2045,7 +2047,8 @@ void SampleProfileLoader::removePseudoProbeInstsDiscriminator(Module &M) {
 }
 
 std::error_code
-SampleProfileLoader::readInlineFunctionProfiles(const Module &M) {
+SampleProfileLoader::readInlineFunctionProfiles(const Module &M,
+                                                bool ForMatching) {
   if (Reader->getFormat() != SPF_Ext_Binary || Reader->profileIsCS())
     return sampleprof_error::success;
 
@@ -2112,7 +2115,7 @@ SampleProfileLoader::readInlineFunctionProfiles(const Module &M) {
       // A known caller without this target cannot use its root for annotation.
       // An unknown caller must not hide deeper frames: it may itself be inlined
       // later, acquiring a nested profile in its new caller.
-      if (Parent) {
+      if (Parent && !ForMatching) {
         auto Targets = Parent->findCallTargetMapAt(Loc);
         if (!Targets || Targets->find(getRepInFormat(Name)) == Targets->end())
           continue;
@@ -2178,11 +2181,14 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
   }
 
   // Inline frames can outlive their standalone Function. Load their missing
-  // roots before annotation, which separately checks whether to reuse them.
-  if (PreserveOrphanedInlines &&
-      LTOPhase == ThinOrFullLTOPhase::ThinLTOPostLink) {
+  // roots before either consumer runs; matching and annotation have different
+  // rules for using a root, but share the same selective retrieval.
+  if ((PreserveOrphanedInlines &&
+       LTOPhase == ThinOrFullLTOPhase::ThinLTOPostLink) ||
+      SalvageStaleProfile) {
     size_t Before = Reader->getProfiles().size();
-    if (std::error_code EC = readInlineFunctionProfiles(M)) {
+    if (std::error_code EC =
+            readInlineFunctionProfiles(M, SalvageStaleProfile)) {
       M.getContext().diagnose(DiagnosticInfoSampleProfile(
           Filename, "profile reading failed: " + EC.message()));
       return false;
