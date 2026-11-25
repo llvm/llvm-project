@@ -213,6 +213,7 @@ def Vector_ContractionOp :
     Type getAccType() { return getAcc().getType(); }
     Type getResultType() { return getResult().getType(); }
     SmallVector<StringRef> getTraitAttrNames();
+    // TODO: remove, there's only one user.
     static unsigned getAccOperandIndex() { return 2; }
 
     llvm::SmallVector<::mlir::AffineMap, 4> getIndexingMapsArray() {
