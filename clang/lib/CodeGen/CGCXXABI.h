@@ -486,8 +486,8 @@ public:
   /// Build a virtual function pointer in the ABI-specific way.
   virtual CGCallee getVirtualFunctionPointer(CodeGenFunction &CGF,
                                              GlobalDecl GD, Address This,
-                                             llvm::Type *Ty,
-                                             SourceLocation Loc) = 0;
+                                             llvm::Type *Ty, SourceLocation Loc,
+                                             const CallExpr *CE) = 0;
 
   using DeleteOrMemberCallExpr =
       llvm::PointerUnion<const CXXDeleteExpr *, const CXXMemberCallExpr *>;
