@@ -520,6 +520,8 @@ def CIR_ArrayType : CIR_Type<"Array", "array", [
       return ::cir::isSized(getElementType());
     }
   }];
+
+  let genVerifyDecl = 1;
 }
 
 //===----------------------------------------------------------------------===//
