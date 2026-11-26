@@ -104,7 +104,7 @@ define amdgpu_kernel void @bfe_i32_arg_imm_arg(ptr addrspace(1) %out, i32 %src0,
 ; GFX6-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
 ; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX6-NEXT:    s_lshl_b32 s3, s3, 16
-; GFX6-NEXT:    s_or_b32 s3, 59, s3
+; GFX6-NEXT:    s_or_b32 s3, 27, s3
 ; GFX6-NEXT:    s_bfe_i32 s3, s2, s3
 ; GFX6-NEXT:    s_mov_b32 s2, -1
 ; GFX6-NEXT:    v_mov_b32_e32 v0, s3
@@ -970,6 +970,44 @@ define amdgpu_kernel void @sext_in_reg_i2_bfe_offset_1(ptr addrspace(1) %out, pt
   %shl = shl i32 %x, 30
   %shr = ashr i32 %shl, 30
   %bfe = call i32 @llvm.amdgcn.sbfe.i32(i32 %shr, i32 1, i32 2)
+  store i32 %bfe, ptr addrspace(1) %out, align 4
+  ret void
+}
+
+; Only the low 5 bits of the offset are used.
+define i32 @v_bfe_i32_offset_72_width_8(i32 %src) {
+; GFX6-LABEL: v_bfe_i32_offset_72_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_bfe_i32 v0, v0, 8, 8
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+  %bfe = call i32 @llvm.amdgcn.sbfe.i32(i32 %src, i32 72, i32 8)
+  ret i32 %bfe
+}
+
+define i32 @v_bfe_i32_offset_32_width_8(i32 %src) {
+; GFX6-LABEL: v_bfe_i32_offset_32_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_bfe_i32 v0, v0, 0, 8
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+  %bfe = call i32 @llvm.amdgcn.sbfe.i32(i32 %src, i32 32, i32 8)
+  ret i32 %bfe
+}
+
+define amdgpu_kernel void @s_bfe_i32_offset_72_width_8(ptr addrspace(1) %out, i32 %src) {
+; GFX6-LABEL: s_bfe_i32_offset_72_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_load_dword s3, s[4:5], 0x2
+; GFX6-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GFX6-NEXT:    s_mov_b32 s2, -1
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    s_bfe_i32 s3, s3, 0x80008
+; GFX6-NEXT:    v_mov_b32_e32 v0, s3
+; GFX6-NEXT:    s_mov_b32 s3, 0xf000
+; GFX6-NEXT:    buffer_store_dword v0, off, s[0:3], 0
+; GFX6-NEXT:    s_endpgm
+  %bfe = call i32 @llvm.amdgcn.sbfe.i32(i32 %src, i32 72, i32 8)
   store i32 %bfe, ptr addrspace(1) %out, align 4
   ret void
 }

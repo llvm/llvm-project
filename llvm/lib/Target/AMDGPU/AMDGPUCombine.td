@@ -367,6 +367,21 @@ def expand_promoted_fmed3 : GICombineRule<
 
 } // End Predicates = [NotHasMed3_16]
 
+// Only the low 5 bits of a 32-bit bitfield extract offset are used. Replace a
+// constant offset of 32 or more with its low 5 bits.
+class bfe_constant_offset<dag pat> : GICombineRule<
+  (defs root:$bfe),
+  (match pat:$bfe,
+         [{ return Helper.matchBFEConstantOffset(*${bfe}); }]),
+  (apply [{ Helper.applyBFEConstantOffset(*${bfe}); }])>;
+
+def bfe_constant_offset_combines : GICombineGroup<[
+  bfe_constant_offset<(int_amdgcn_sbfe $dst, $src, $offset, $width)>,
+  bfe_constant_offset<(int_amdgcn_ubfe $dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_SBFX $dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_UBFX $dst, $src, $offset, $width)>
+]>;
+
 // Combines which should only apply on SI/CI
 def gfx6gfx7_combines : GICombineGroup<[fcmp_select_to_fmin_fmax_legacy]>;
 
@@ -390,7 +405,8 @@ def AMDGPUPostLegalizerCombiner: GICombiner<
    fold_fabs_fptrunc, rcp_sqrt_to_rsq, fdiv_by_sqrt_to_rsq_f16,
    sign_extension_in_reg, smulu64, trunc_lshr16_to_unmerge,
    binop_s64_with_s32_mask_combines, combine_or_s64_s32,
-   fold_carry_into_addsub_combines, simplify_demanded_bits]> {
+   fold_carry_into_addsub_combines, simplify_demanded_bits,
+   bfe_constant_offset_combines]> {
   let CombineAllMethodName = "tryCombineAllImpl";
 }
 
