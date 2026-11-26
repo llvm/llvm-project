@@ -1001,6 +1001,17 @@ bool VPlanTransforms::createHeaderPhiRecipes(
     return false;
   }
 
+  // Prepare start value for a first-order recurrence phi.
+  auto *VectorPH = cast<VPBasicBlock>(HeaderVPBB->getPredecessors()[0]);
+  VPBuilder PHBuilder(VectorPH);
+  for (VPFirstOrderRecurrencePHIRecipe &FOR :
+       make_isa_range<VPFirstOrderRecurrencePHIRecipe>(HeaderVPBB->phis())) {
+    VPValue *StartV = PHBuilder.createNaryOp(
+        VPInstruction::FORStartVector, {FOR.getStartValue(), &Plan.getVF()},
+        FOR.getDebugLoc(), "vector.recur.init");
+    FOR.setStartValue(StartV);
+  }
+
   // Skip renaming resume phi recipes, if any header phi has been removed.
   if (range_size(HeaderVPBB->phis()) !=
       range_size(Plan.getScalarPreheader()->phis()))
