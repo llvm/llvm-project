@@ -378,9 +378,10 @@ BoundaryTable::BoundaryTable(ArrayRef<OutputSection *> sections,
     if (!osec->isNeeded())
       continue;
     va = alignToPowerOf2(va, osec->align);
+    const auto &attrs = osecAttrs.at(osec);
     auto *section = dyn_cast<ConcatOutputSection>(osec);
-    if (!section || !osecAttrs.lookup(osec).containsBranchSource) {
-      va += osecAttrs.lookup(osec).size;
+    if (!section || !attrs.containsBranchSource) {
+      va += attrs.size;
       continue;
     }
     uint64_t sectionVA = va;
@@ -553,7 +554,7 @@ private:
     for (auto *osec : segment.getSections())
       if (auto *section = dyn_cast<ConcatOutputSection>(osec);
           section && section->isNeeded() &&
-          osecAttrs.lookup(osec).containsBranchSource)
+          osecAttrs.at(osec).containsBranchSource)
         fn(section);
   }
 
@@ -699,8 +700,9 @@ void BranchExtensionPlanner::evaluateLayout(
     va = alignToPowerOf2(va, osec->align);
     uint64_t sectionVA = va;
     osec->addr = sectionVA;
-    if (!osecAttrs.lookup(osec).containsBranchSource) {
-      va += osecAttrs.lookup(osec).size;
+    const auto &attrs = osecAttrs.at(osec);
+    if (!attrs.containsBranchSource) {
+      va += attrs.size;
       continue;
     }
 
@@ -1164,7 +1166,7 @@ bool OutputSegment::needsBranchExtension(
   for (const OutputSection *osec : sections) {
     if (!osec->isNeeded())
       continue;
-    auto attrs = osecAttrs.lookup(osec);
+    const auto &attrs = osecAttrs.at(osec);
     canHostExtenders |= attrs.containsBranchSource;
     endVA = alignToPowerOf2(endVA, osec->align);
     uint64_t sectionVA = endVA;
@@ -1245,7 +1247,7 @@ void OutputSegment::finalize(const OutputSectionAttributesMap *osecAttrs) {
   if (osecAttrs) {
     // Finalize the branch-source sections deferred by Writer.
     for (OutputSection *osec : sections) {
-      if (!osec->isNeeded() || !osecAttrs->lookup(osec).containsBranchSource)
+      if (!osec->isNeeded() || !osecAttrs->at(osec).containsBranchSource)
         continue;
       if (auto *section = dyn_cast<ConcatOutputSection>(osec))
         section->finalizeContents();
@@ -1259,7 +1261,7 @@ void OutputSegment::finalize(const OutputSectionAttributesMap *osecAttrs) {
       continue;
     sectionAddr = alignToPowerOf2(sectionAddr, osec->align);
     sectionFileOff = alignToPowerOf2(sectionFileOff, osec->align);
-    if (planExtenders && osecAttrs->lookup(osec).containsBranchSource)
+    if (planExtenders && osecAttrs->at(osec).containsBranchSource)
       assert(osec->addr == sectionAddr);
     osec->addr = sectionAddr;
     osec->fileOff = isZeroFill(osec->flags) ? 0 : sectionFileOff;
