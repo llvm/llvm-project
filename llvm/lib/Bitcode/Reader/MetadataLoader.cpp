@@ -2615,43 +2615,47 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     // Assign the metadata number now, so that we don't have to use forward
     // references for ourself.
     MetadataList.assignValue(NewFLMD, NextMetadataNo);
-    // Scopes
-    uint64_t NumScopes = Record[CurrentRecord++];
-    // Check we have enough remaining records for NumScopes and 2 more sizes.
-    if (NumRecords - CurrentRecord < NumScopes + 2)
-      return error("Invalid record");
-    // NB: Keeping the FwdRefs array as a raw pointer won't work if this
-    // function recurses from here or if the root array otherwise ends up being
-    // written to.
-    SmallVectorImpl<uint64_t> *ScopeFwdRefs = nullptr;
-    for (uint64_t ScopeIdx = 0; ScopeIdx < NumScopes; ++ScopeIdx) {
-      uint64_t Scope = Record[CurrentRecord++];
-      auto *ScopeMD = getMD(Scope);
-      // If the Scope metadata has already been loaded then use it, otherwise
-      // track the forward reference.
-      if (auto *ScopeNode = dyn_cast<DILocalScope>(ScopeMD)) {
-        NewFLMD->Scopes.push_back(FLScope(ScopeNode));
-      } else {
-        if (!ScopeFwdRefs) {
-          FLMDScopeMetadataIDs.push_back({NewFLMD, {}});
-          ScopeFwdRefs = &FLMDScopeMetadataIDs.back().second;
-          ScopeFwdRefs->resize_for_overwrite(NumScopes);
+    // We don't represent SrcLocs or Scopes for nodebug contexts; we can simply
+    // skip reading them.
+    if (!IsNonDebug) {
+      // Scopes
+      uint64_t NumScopes = Record[CurrentRecord++];
+      // Check we have enough remaining records for NumScopes and 2 more sizes.
+      if (NumRecords - CurrentRecord < NumScopes + 2)
+        return error("Invalid record");
+      // NB: Keeping the FwdRefs array as a raw pointer won't work if this
+      // function recurses from here or if the root array otherwise ends up
+      // being written to.
+      SmallVectorImpl<uint64_t> *ScopeFwdRefs = nullptr;
+      for (uint64_t ScopeIdx = 0; ScopeIdx < NumScopes; ++ScopeIdx) {
+        uint64_t Scope = Record[CurrentRecord++];
+        auto *ScopeMD = getMD(Scope);
+        // If the Scope metadata has already been loaded then use it, otherwise
+        // track the forward reference.
+        if (auto *ScopeNode = dyn_cast<DILocalScope>(ScopeMD)) {
+          NewFLMD->Scopes.push_back(FLScope(ScopeNode));
+        } else {
+          if (!ScopeFwdRefs) {
+            FLMDScopeMetadataIDs.push_back({NewFLMD, {}});
+            ScopeFwdRefs = &FLMDScopeMetadataIDs.back().second;
+            ScopeFwdRefs->resize_for_overwrite(NumScopes);
+          }
+          (*ScopeFwdRefs)[ScopeIdx] = Scope;
+          NewFLMD->Scopes.push_back(FLScope(nullptr));
         }
-        (*ScopeFwdRefs)[ScopeIdx] = Scope;
-        NewFLMD->Scopes.push_back(FLScope(nullptr));
       }
-    }
-    // SrcLocs
-    uint64_t NumSrcLocs = Record[CurrentRecord++];
-    // Check we have enough remaining records for NumSrcLocs and 1 more size.
-    if (NumRecords - CurrentRecord < (NumSrcLocs * 3) + 1)
-      return error("Invalid record");
-    for (uint64_t SrcLocIdx = 0; SrcLocIdx < NumSrcLocs; ++SrcLocIdx) {
-      uint32_t Line = Record[CurrentRecord++];
-      uint16_t Column = Record[CurrentRecord++];
-      uint16_t RawScopeIdx = Record[CurrentRecord++];
-      NewFLMD->SrcLocs.push_back(
-          FLSrcLoc(Line, Column, FLIndex<FLScope>::fromRaw(RawScopeIdx)));
+      // SrcLocs
+      uint64_t NumSrcLocs = Record[CurrentRecord++];
+      // Check we have enough remaining records for NumSrcLocs and 1 more size.
+      if (NumRecords - CurrentRecord < (NumSrcLocs * 3) + 1)
+        return error("Invalid record");
+      for (uint64_t SrcLocIdx = 0; SrcLocIdx < NumSrcLocs; ++SrcLocIdx) {
+        uint32_t Line = Record[CurrentRecord++];
+        uint16_t Column = Record[CurrentRecord++];
+        uint16_t RawScopeIdx = Record[CurrentRecord++];
+        NewFLMD->SrcLocs.push_back(
+            FLSrcLoc(Line, Column, FLIndex<FLScope>::fromRaw(RawScopeIdx)));
+      }
     }
     // InlinedCalls
     uint64_t NumInlinedCalls = Record[CurrentRecord++];

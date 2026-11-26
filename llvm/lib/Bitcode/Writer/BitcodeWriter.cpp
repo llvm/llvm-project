@@ -1919,18 +1919,24 @@ void ModuleBitcodeWriter::writeMDFunctionLocalContext(
   const uint64_t Version = 1 << 1;
   Record.push_back((uint64_t)N->isNonDebug() | Version);
   // Also do not record MaxAtomGroup, as it is a transient field.
-  // Print each array separately, leading with a length-field.
-  // Scopes
-  Record.push_back(N->getScopes().size());
-  for (const FLScope &Scope : N->getScopes())
-    Record.push_back(VE.getMetadataID(Scope.get()));
-  // SrcLocs
-  Record.push_back(N->getSrcLocs().size());
-  for (const FLSrcLoc &SrcLoc : N->getSrcLocs()) {
-    Record.push_back(SrcLoc.Line);
-    Record.push_back(SrcLoc.Column);
-    // Raw FLIndex is more efficiently encoded than the underlying value.
-    Record.push_back(SrcLoc.ScopeIdx.asRaw());
+  // Print each array separately, leading with a length-field. Since we have no
+  // abbreviation, each record uses the default VBR6, and therefore we aim to
+  // keep the representation simple here, writing each field separately.
+
+  // We don't write Scopes or SrcLocs for nodebug contexts.
+  if (!N->isNonDebug()) {
+    // Scopes
+    Record.push_back(N->getScopes().size());
+    for (const FLScope &Scope : N->getScopes())
+      Record.push_back(VE.getMetadataID(Scope.get()));
+    // SrcLocs
+    Record.push_back(N->getSrcLocs().size());
+    for (const FLSrcLoc &SrcLoc : N->getSrcLocs()) {
+      Record.push_back(SrcLoc.Line);
+      Record.push_back(SrcLoc.Column);
+      // Raw FLIndex is more efficiently encoded than the underlying value.
+      Record.push_back(SrcLoc.ScopeIdx.asRaw());
+    }
   }
   // InlinedCalls
   Record.push_back(N->getInlinedCalls().size());
