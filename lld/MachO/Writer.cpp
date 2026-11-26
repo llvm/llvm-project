@@ -1238,9 +1238,9 @@ void Writer::finalizeAddresses() {
     parallelForEach(segmentAttrs, [](auto &entry) {
       entry.first->computeOsecAttrs(entry.second);
     });
-    for (const auto &[seg, attrs] : segmentAttrs)
+    for (auto &[seg, attrs] : segmentAttrs)
       for (OutputSection *osec : seg->getSections())
-        osecAttrs[osec] = attrs.lookup(osec);
+        osecAttrs[osec] = std::move(attrs[osec]);
   }
 
   // Finalize concat sections without branch sources before assigning addresses:

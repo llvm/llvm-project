@@ -38,8 +38,15 @@ constexpr const char text[] = "__TEXT";
 
 class OutputSection;
 class InputSection;
+struct CallChunk;
 
 struct OutputSectionAttributes {
+  // Defined where CallChunk is complete.
+  OutputSectionAttributes();
+  OutputSectionAttributes(OutputSectionAttributes &&);
+  OutputSectionAttributes &operator=(OutputSectionAttributes &&);
+  ~OutputSectionAttributes();
+
   uint64_t size = 0;
   // These flags answer two questions without relying on section attributes:
   // 1. Should this section count as code when estimating the branch span?
@@ -50,6 +57,8 @@ struct OutputSectionAttributes {
   bool containsBranchTarget = false;
   // __objc_stubs never set this flag by design
   bool containsBranchSource = false;
+  // The section's calls, by chunk of inputs.
+  std::vector<CallChunk> callChunks;
 };
 using OutputSectionAttributesMap =
     llvm::DenseMap<const OutputSection *, OutputSectionAttributes>;

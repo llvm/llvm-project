@@ -22,6 +22,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallString.h"
@@ -36,6 +37,7 @@
 #include "llvm/Support/TimeProfiler.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cassert>
 #include <cstddef>
@@ -43,8 +45,8 @@
 #include <memory>
 #include <optional>
 #include <tuple>
-#include <type_traits>
 #include <utility>
+#include <vector>
 
 using namespace llvm;
 using namespace llvm::MachO;
@@ -541,7 +543,7 @@ public:
 private:
   OutputSegment &segment;
   BoundaryTable boundaries;
-  BumpPtrAllocator callsiteAllocator;
+  SpecificBumpPtrAllocator<CallSite> callsiteAllocator;
   SmallVector<std::unique_ptr<Callee>, 0> callees;
   // Identifies branch-source sections that can host extenders and provides
   // fixed sizes for other sections when evaluating tentative layouts.
@@ -583,68 +585,137 @@ private:
                             bool includeInSymtab);
   void finalize();
 };
+} // namespace
 
-// Bind branch targets and collect their callsites once. Identity and callsite
+namespace lld::macho {
+constexpr size_t numShards = 32;
+static size_t getInputsPerChunk(size_t numInputs) {
+  return std::max<size_t>(numInputs / (4 * parallel::getThreadCount()), 4096);
+}
+
+// The planner needs the segment's branch calls grouped by callee: one Callee
+// per target, holding all of its callsites. Both finding the calls and
+// grouping them run in parallel.
+//
+// computeOsecAttrs() finds the calls. It reads the inputs in chunks, each on
+// its own thread, and leaves every chunk's calls in its section's attributes.
+//
+// The planner's constructor groups them. Two threads must never create the
+// same callee, so callees are divided among numShards shards, and each shard
+// is grouped on its own thread with its own map and no locks. A call's shard
+// is taken from a hash of its callee: every call to a callee then has the same
+// shard, and callees spread evenly over the shards. So that a shard's thread
+// can read just its own calls, each chunk keeps one list of calls per shard.
+//
+// Callee order, each callee's symbol and its callsite order all follow the
+// order in which the calls were found, the scan order. A shard reads its
+// calls chunk by chunk, which is scan order, so the first call it sees for a
+// callee is the first in the whole scan. A final sort puts the callees in the
+// order of their first calls.
+struct CallChunk {
+  // Each shard's calls in scan order, each with the position of its input in
+  // the chunk.
+  std::array<SmallVector<std::pair<CallSite, uint32_t>, 0>, numShards>
+      shardCalls;
+};
+
+OutputSectionAttributes::OutputSectionAttributes() = default;
+OutputSectionAttributes::OutputSectionAttributes(OutputSectionAttributes &&) =
+    default;
+OutputSectionAttributes &
+OutputSectionAttributes::operator=(OutputSectionAttributes &&) = default;
+OutputSectionAttributes::~OutputSectionAttributes() = default;
+} // namespace lld::macho
+
+namespace {
+// Group the segment's branch calls by callee, once. Identity and callsite
 // locations survive retries; addresses and routes belong to each proposal.
 BranchExtensionPlanner::BranchExtensionPlanner(
     OutputSegment &segment, const OutputSectionAttributesMap &osecAttrs)
     : segment(segment), boundaries(segment.getSections(), osecAttrs),
       osecAttrs(osecAttrs) {
-  static_assert(std::is_trivially_destructible_v<CallSite>);
-  // Stage calls in one temporary vector so we can allocate each callee's
-  // callsite array at its final size, avoiding repeated allocation and copying
-  // as individual callee vectors grow. This trades higher peak memory usage
-  // for less allocation churn and allows parallel initialization of the final
-  // arrays. Recorded indices preserve callsite order.
-  struct PendingCall {
-    // The `index`-th callsite of `callee` defined by `isec` and `reloc`
-    Callee *callee;
-    ConcatInputSection *isec;
-    Relocation *reloc;
-    size_t index;
-  };
-  SmallVector<PendingCall, 0> pendingCalls;
-  DenseMap<CalleeKey, std::pair<Callee *, size_t>> calleesByKey;
+  SmallVector<const CallChunk *, 0> callChunks;
   for (auto *osec : segment.getSections()) {
-    auto *section = dyn_cast<ConcatOutputSection>(osec);
-    if (!section || !section->isNeeded())
+    if (!osec->isNeeded())
       continue;
-    uint64_t offset = 0;
-    for (auto *isec : section->inputs) {
-      // ConcatOutputSections that cannot contain extenders defer input layout
-      // until finalization, and evaluateLayout() skips their inputs. Initialize
-      // their offsets here so planning can resolve their callsites and callees.
-      // For sections that can contain extenders, evaluateLayout() replaces
-      // them.
-      isec->outSecOff = alignToPowerOf2(offset, isec->align);
-      offset = isec->outSecOff + isec->getSize();
-      // Visit calls in address order, the order parseRelocations() stores
-      // relocations in: the first call to a callee decides which symbol
-      // represents it, and callees and callsites are planned in visit order.
-      for (Relocation &reloc : isec->relocs) {
-        if (!target->hasAttr(reloc.type, RelocAttrBits::BRANCH))
-          continue;
-        Symbol *sym = cast<Symbol *>(reloc.referent);
-        auto &[callee, count] =
-            calleesByKey[makeCalleeKey(sym, reloc.getAddend())];
-        if (!callee) {
-          callees.push_back(std::make_unique<Callee>(sym, reloc.getAddend()));
-          callee = callees.back().get();
-        }
-        pendingCalls.push_back({callee, isec, &reloc, count++});
+    const auto &attrs = osecAttrs.at(osec);
+    if (attrs.containsBranchSource)
+      for (const auto &callChunk : attrs.callChunks)
+        callChunks.push_back(&callChunk);
+  }
+
+  // Each shard owns a contiguous range of the callsite storage.
+  std::array<size_t, numShards> shardBase;
+  size_t numCalls = 0;
+  for (size_t shard = 0; shard != numShards; ++shard) {
+    shardBase[shard] = numCalls;
+    for (const auto *callChunk : callChunks)
+      numCalls += callChunk->shardCalls[shard].size();
+  }
+  CallSite *storage = callsiteAllocator.Allocate(numCalls);
+
+  struct PendingCallee {
+    std::unique_ptr<Callee> callee;
+    // Locates the callee's first call in scan order: by chunk and input, then
+    // position in the input's relocation list.
+    uint32_t firstChunk;
+    uint32_t firstInputIndex;
+    const Relocation *firstReloc;
+    size_t numCallsites = 0;
+  };
+  // A MapVector is used for speed. It keeps a shard's callees in the order
+  // the shard first saw them, and planning is faster with their callsites laid
+  // out in that order.
+  using PendingCalleeMap = MapVector<CalleeKey, PendingCallee>;
+  std::array<PendingCalleeMap, numShards> shardCallees;
+  parallelFor(0, numShards, [&](size_t shard) {
+    PendingCalleeMap pendingCallees;
+    // Find the shard's callees, and count each callee's callsites.
+    for (auto [chunkIndex, callChunk] : enumerate(callChunks)) {
+      for (const auto &[callsite, inputIndex] : callChunk->shardCalls[shard]) {
+        auto *sym = cast<Symbol *>(callsite.reloc.referent);
+        int64_t addend = callsite.reloc.getAddend();
+        auto &pending = pendingCallees[makeCalleeKey(sym, addend)];
+        if (!pending.callee)
+          pending = {std::make_unique<Callee>(sym, addend),
+                     uint32_t(chunkIndex), inputIndex, &callsite.reloc};
+        ++pending.numCallsites;
       }
     }
-  }
-
-  for (auto &[callee, callsiteCount] : make_second_range(calleesByKey)) {
-    CallSite *storage = callsiteAllocator.Allocate<CallSite>(callsiteCount);
-    callee->callsites = {storage, callsiteCount};
-  }
-
-  parallelForEach(pendingCalls, [](const PendingCall &call) {
-    new (call.callee->callsites.data() + call.index)
-        CallSite{*call.isec, *call.reloc};
+    // Give each callee its part of the callsite storage, now that its size is
+    // known, and start its count again for the callsites to be filled in.
+    CallSite *next = storage + shardBase[shard];
+    for (auto &pending : make_second_range(pendingCallees)) {
+      pending.callee->callsites = {next, pending.numCallsites};
+      next += pending.numCallsites;
+      pending.numCallsites = 0;
+    }
+    // Fill in the callsites. A callee's count is the position of its next one.
+    for (const auto *callChunk : callChunks) {
+      for (const auto &callsite :
+           make_first_range(callChunk->shardCalls[shard])) {
+        auto &pending = pendingCallees[makeCalleeKey(
+            cast<Symbol *>(callsite.reloc.referent),
+            callsite.reloc.getAddend())];
+        new (pending.callee->callsites.data() + pending.numCallsites)
+            CallSite(callsite);
+        ++pending.numCallsites;
+      }
+    }
+    shardCallees[shard] = std::move(pendingCallees);
   });
+
+  SmallVector<PendingCallee, 0> allCallees;
+  for (auto &pendingCallees : shardCallees)
+    for (auto &pending : make_second_range(pendingCallees))
+      allCallees.push_back(std::move(pending));
+  parallelSort(allCallees, [](const PendingCallee &a, const PendingCallee &b) {
+    return std::tie(a.firstChunk, a.firstInputIndex, a.firstReloc) <
+           std::tie(b.firstChunk, b.firstInputIndex, b.firstReloc);
+  });
+  callees.reserve(allCallees.size());
+  for (auto &pending : allCallees)
+    callees.push_back(std::move(pending.callee));
 }
 
 // Resolve callees against the current layout, including stubs anywhere in the
@@ -1184,55 +1255,101 @@ bool OutputSegment::needsBranchExtension(
          span > target->forwardBranchRange;
 }
 
-void OutputSegment::computeOsecAttrs(OutputSectionAttributesMap &osecAttrs) {
-  TimeTraceScope timeScope("Compute section sizes and branch endpoints");
-  struct SectionBucket {
-    const OutputSection *section;
-    OutputSectionAttributes attrs;
-    DenseSet<const OutputSection *> branchTargets;
-  };
-
-  SmallVector<SectionBucket, 0> buckets;
-  buckets.reserve(sections.size());
-  for (const OutputSection *osec : sections)
+// The output sections that the scanned branches target.
+static DenseSet<const OutputSection *>
+findBranchTargets(ArrayRef<OutputSection *> sections,
+                  const OutputSectionAttributesMap &osecAttrs) {
+  SmallVector<const CallChunk *, 0> callChunks;
+  for (const auto *osec : sections)
     if (osec->isNeeded())
-      buckets.push_back({osec, {}, {}});
-
-  // Each worker owns its section's size, source flag, and target set.
-  parallelForEach(buckets, [](SectionBucket &bucket) {
-    auto *section = dyn_cast<ConcatOutputSection>(bucket.section);
-    if (!section) {
-      bucket.attrs.size = bucket.section->getSize();
-      return;
-    }
-
-    uint64_t size = 0;
-    for (const auto *isec : section->inputs) {
-      size = alignToPowerOf2(size, isec->align) + isec->getSize();
-      for (const auto &reloc : isec->relocs) {
-        if (!target->hasAttr(reloc.type, RelocAttrBits::BRANCH))
-          continue;
-
-        bucket.attrs.containsBranchSource = true;
-        Symbol *sym = cast<Symbol *>(reloc.referent);
-        if (sym->isInStubs() && reloc.getAddend() == 0) {
-          bucket.branchTargets.insert(in.stubs);
+      for (const auto &callChunk : osecAttrs.at(osec).callChunks)
+        callChunks.push_back(&callChunk);
+  SmallVector<DenseSet<const OutputSection *>, 0> chunkTargets(
+      callChunks.size());
+  parallelFor(0, callChunks.size(), [&](size_t chunkIndex) {
+    for (const auto &calls : callChunks[chunkIndex]->shardCalls) {
+      for (const auto &callsite : make_first_range(calls)) {
+        auto *sym = cast<Symbol *>(callsite.reloc.referent);
+        if (sym->isInStubs() && callsite.reloc.getAddend() == 0) {
+          chunkTargets[chunkIndex].insert(in.stubs);
         } else if (auto *defined = dyn_cast<Defined>(sym)) {
           if (auto *targetIsec = defined->isec())
-            bucket.branchTargets.insert(targetIsec->parent);
+            chunkTargets[chunkIndex].insert(targetIsec->parent);
         }
       }
     }
-    bucket.attrs.size = size;
   });
 
-  // Populate attributes before merging cross-section target flags.
-  osecAttrs.reserve(buckets.size());
-  for (const SectionBucket &bucket : buckets)
-    osecAttrs[bucket.section] = bucket.attrs;
-  for (const SectionBucket &bucket : buckets)
-    for (const OutputSection *osec : bucket.branchTargets)
-      osecAttrs[osec].containsBranchTarget = true;
+  DenseSet<const OutputSection *> targets;
+  for (const auto &set : chunkTargets)
+    targets.insert(set.begin(), set.end());
+  return targets;
+}
+
+void OutputSegment::computeOsecAttrs(OutputSectionAttributesMap &osecAttrs) {
+  TimeTraceScope timeScope("Compute section sizes and branch endpoints");
+  // Compute each section's size and cut its inputs into chunks.
+  SmallVector<std::pair<CallChunk *, ArrayRef<ConcatInputSection *>>, 0>
+      callChunks;
+  for (const auto *osec : sections) {
+    if (!osec->isNeeded())
+      continue;
+    auto &attrs = osecAttrs[osec];
+    auto *section = dyn_cast<ConcatOutputSection>(osec);
+    if (!section) {
+      attrs.size = osec->getSize();
+      continue;
+    }
+    for (const auto *isec : section->inputs)
+      attrs.size = alignToPowerOf2(attrs.size, isec->align) + isec->getSize();
+
+    ArrayRef<ConcatInputSection *> inputs = section->inputs;
+    size_t inputsPerChunk = getInputsPerChunk(inputs.size());
+    attrs.callChunks.resize(divideCeil(inputs.size(), inputsPerChunk));
+    for (auto &callChunk : attrs.callChunks) {
+      size_t numInputs = std::min(inputs.size(), inputsPerChunk);
+      callChunks.push_back({&callChunk, inputs.take_front(numInputs)});
+      inputs = inputs.drop_front(numInputs);
+    }
+  }
+
+  parallelFor(0, callChunks.size(), [&](size_t chunkIndex) {
+    // Add each of the chunk's calls to the list of its callee's shard, in scan
+    // order, that is input by input and by offset within an input.
+    auto [callChunk, inputs] = callChunks[chunkIndex];
+    uint32_t inputIndex = 0;
+    for (auto *isec : inputs) {
+      // Visit calls in address order, the order parseRelocations() stores
+      // relocations in: the first call to a callee decides which symbol
+      // represents it, and callees and callsites are planned in visit order.
+      for (auto &reloc : isec->relocs) {
+        if (!target->hasAttr(reloc.type, RelocAttrBits::BRANCH))
+          continue;
+        CalleeKey calleeKey =
+            makeCalleeKey(cast<Symbol *>(reloc.referent), reloc.getAddend());
+        // See the comment above CallChunk for why calls are sharded by callee.
+        // The top bits of the hash are used to avoid collisions in the DenseMap
+        // inside pendingCallees in BranchExtensionPlanner's constructor.
+        uint32_t hash = DenseMapInfo<CalleeKey>::getHashValue(calleeKey);
+        uint32_t shard = hash >> (32 - countr_zero(numShards));
+        callChunk->shardCalls[shard].push_back({{*isec, reloc}, inputIndex});
+      }
+      ++inputIndex;
+    }
+  });
+
+  for (const auto *osec : sections) {
+    if (!osec->isNeeded())
+      continue;
+    auto &attrs = osecAttrs[osec];
+    attrs.containsBranchSource =
+        any_of(attrs.callChunks, [](const CallChunk &callChunk) {
+          return any_of(callChunk.shardCalls,
+                        [](const auto &calls) { return !calls.empty(); });
+        });
+  }
+  for (const auto *osec : findBranchTargets(sections, osecAttrs))
+    osecAttrs[osec].containsBranchTarget = true;
 }
 
 void OutputSegment::finalize(const OutputSectionAttributesMap *osecAttrs) {
