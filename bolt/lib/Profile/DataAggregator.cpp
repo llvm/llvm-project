@@ -96,11 +96,16 @@ cl::opt<bool> IgnoreBuildID(
         "continue even if build-ids in input binary and perf.data mismatch"),
     cl::init(false), cl::cat(AggregatorCategory));
 
-static cl::opt<bool> IgnoreInterruptLBR(
-    "ignore-interrupt-lbr",
+static cl::opt<bool> IgnoreInterruptBRStack(
+    "ignore-interrupt-brstack",
     cl::desc(
         "ignore brstack entries representing asynchronous kernel interrupts"),
     cl::init(true), cl::cat(AggregatorCategory));
+
+static cl::alias
+    IgnoreInterruptLBR("ignore-interrupt-lbr",
+                       cl::desc("Alias for --ignore-interrupt-brstack"),
+                       cl::aliasopt(IgnoreInterruptBRStack), cl::NotHidden);
 
 static cl::opt<unsigned long long> MaxSamples(
     "max-samples", cl::init(-1ULL),
@@ -749,7 +754,7 @@ Error DataAggregator::parsePerfData() {
     // of whether they are due to system calls or due to
     // interrupts. Therefore, we cannot ignore interrupt
     // in Linux kernel mode.
-    opts::IgnoreInterruptLBR = false;
+    opts::IgnoreInterruptBRStack = false;
   } else {
     Jobs.emplace_back("mmap events", &MMapEventsPPI,
                       &DataAggregator::parseMMapEvents);
@@ -1736,7 +1741,7 @@ std::error_code DataAggregator::parsePreAggregatedRecord() {
 }
 
 bool DataAggregator::ignoreKernelInterrupt(BRStackEntry &BRStack) const {
-  return opts::IgnoreInterruptLBR &&
+  return opts::IgnoreInterruptBRStack &&
          (BRStack.From >= KernelBaseAddr || BRStack.To >= KernelBaseAddr);
 }
 
