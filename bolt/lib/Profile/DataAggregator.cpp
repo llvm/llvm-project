@@ -2576,7 +2576,14 @@ std::error_code DataAggregator::writeFdataFile(StringRef OutputFilename) const {
   if (BAT)
     OutFile << "boltedcollection\n";
   if (opts::BasicAggregation) {
-    OutFile << "no_lbr";
+    // LEGACY-HEADER-TO-REMOVE
+    // Emit the legacy profile header if the user forces its emission using
+    // the `--legacy-profile-headers` cmdline option.
+    if (opts::LegacyProfileHeaders)
+      OutFile << "no_lbr";
+    else
+      OutFile << "no_brstack";
+
     for (const StringMapEntry<EmptyStringSetTag> &Entry : EventNames)
       OutFile << " " << Entry.getKey();
     OutFile << "\n";
@@ -2789,7 +2796,10 @@ std::error_code DataAggregator::writeBATYAML(BinaryContext &BC,
   }
 
   // Write the profile.
-  yaml::Output Out(OutFile, nullptr, 0);
+  // LEGACY-HEADER-TO-REMOVE
+  yaml::bolt::ProfileYAMLContext Ctx;
+  Ctx.UseLegacyHeaders = opts::LegacyProfileHeaders;
+  yaml::Output Out(OutFile, &Ctx, 0);
   Out << BP;
   return std::error_code();
 }

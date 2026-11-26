@@ -23,6 +23,13 @@ namespace llvm {
 namespace yaml {
 
 namespace bolt {
+
+// LEGACY-HEADER-TO-REMOVE
+// Controls whether the old/new terms are used when writing YAML profiles.
+struct ProfileYAMLContext {
+  bool UseLegacyHeaders{false};
+};
+
 struct CallSiteInfo {
   llvm::yaml::Hex32 Offset{0};
   uint32_t DestId{0};
@@ -230,7 +237,24 @@ LLVM_YAML_STRONG_TYPEDEF(uint16_t, PROFILE_PF)
 
 template <> struct ScalarBitSetTraits<PROFILE_PF> {
   static void bitset(IO &io, PROFILE_PF &value) {
-    io.bitSetCase(value, "lbr", BinaryFunction::PF_BRANCH);
+    // LEGACY-HEADER-TO-REMOVE
+    // Accept both the old and new terminology when reading YAML profiles.
+    // Only accept old terminology when writing YAML profiles if the legacy
+    // headers are being used (as indicated by the option). This is to be
+    // removed when lbr is removed and should only accept `brstack`.
+    if (!io.outputting()) {
+      io.bitSetCase(value, "brstack", BinaryFunction::PF_BRANCH);
+      // Enable "lbr" to be read and parsed in the same way as "brstack".
+      io.bitSetCase(value, "lbr", BinaryFunction::PF_BRANCH);
+    } else {
+      auto *Ctx = static_cast<bolt::ProfileYAMLContext *>(io.getContext());
+      // If legacy headers are not used, then assume brstack terms.
+      if (Ctx && Ctx->UseLegacyHeaders)
+        io.bitSetCase(value, "lbr", BinaryFunction::PF_BRANCH);
+      else
+        io.bitSetCase(value, "brstack", BinaryFunction::PF_BRANCH);
+    }
+
     io.bitSetCase(value, "sample", BinaryFunction::PF_BASIC);
     io.bitSetCase(value, "memevent", BinaryFunction::PF_MEMEVENT);
   }
