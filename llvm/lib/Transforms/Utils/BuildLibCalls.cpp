@@ -766,6 +766,17 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
     Changed |= setRetDoesNotAlias(F);
     Changed |= setWillReturn(F);
     break;
+  case LibFunc_cheriot_heap_allocate:
+    Changed |= setAllocFamily(F, "cheriot_heap_allocate");
+    Changed |= setAllocKind(F, AllocFnKind::Alloc | AllocFnKind::Zeroed);
+    Changed |= setAllocSize(F, 2, std::nullopt);
+    Changed |= setRetDoesNotAlias(F);
+    break;
+  case LibFunc_cheriot_heap_free:
+    Changed |= setAllocFamily(F, "cheriot_heap_allocate");
+    Changed |= setAllocKind(F, AllocFnKind::Free);
+    Changed |= setAllocatedPointerParam(F, 1);
+    break;
   case LibFunc_chmod:
   case LibFunc_chown:
     Changed |= setRetAndArgsNoUndef(F);
@@ -774,6 +785,9 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
     Changed |= setOnlyReadsMemory(F, 0);
     break;
   case LibFunc_ctermid:
+    Changed |= setRetAndArgsNoUndef(F);
+    Changed |= setDoesNotThrow(F);
+    break;
   case LibFunc_clearerr:
   case LibFunc_closedir:
     Changed |= setRetAndArgsNoUndef(F);
@@ -1350,7 +1364,6 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
   case LibFunc_scalbnf:
   case LibFunc_scalbnl:
   case LibFunc_sin:
-  case LibFunc_sincospif_stret:
   case LibFunc_sinf:
   case LibFunc_sinh:
   case LibFunc_sinhf:
@@ -1421,6 +1434,8 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
   case LibFunc_roundevenl:
   case LibFunc_sincos_stret:
   case LibFunc_sincosf_stret:
+  case LibFunc_sincospi_stret:
+  case LibFunc_sincospif_stret:
   case LibFunc_toascii:
   case LibFunc_trunc:
   case LibFunc_truncf:
@@ -1459,7 +1474,7 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
   }
   // We have to do this step after AllocKind has been inferred on functions so
   // we can reliably identify free-like and realloc-like functions.
-  if (!isLibFreeFunction(&F, TheLibFunc) && !isReallocLikeFn(&F))
+  if (!isFreeLikeFn(&F) && !isReallocLikeFn(&F))
     Changed |= setDoesNotFreeMemory(F);
   return Changed;
 }
