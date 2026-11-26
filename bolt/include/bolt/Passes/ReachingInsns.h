@@ -30,7 +30,7 @@ public:
   virtual ~ReachingInsns() {}
 
   bool isInLoop(const BinaryBasicBlock &BB) {
-    const MCInst *First = BB.begin() != BB.end() ? &*BB.begin() : nullptr;
+    const MCInst *First = BB.getFirstNonPseudoInstr();
     assert(First && "This analysis does not work for empty BB");
     return ((*this->getStateAt(BB))[this->ExprToIdx[First]]);
   }
