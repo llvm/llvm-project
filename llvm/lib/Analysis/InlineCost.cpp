@@ -3108,8 +3108,12 @@ std::optional<InlineResult> llvm::getAttributeBasedInliningDecision(
     return InlineResult::failure("conflicting target features");
 
   // Calls to functions with always-inline attributes should be inlined
-  // whenever possible.
-  if (Call.hasFnAttr(Attribute::AlwaysInline)) {
+  // whenever possible. Calls that re-enter the callee's SCC after it was
+  // inlined from outside are left to the cost model instead; inlining them
+  // unconditionally copies the SCC once per simple path through it.
+  if (Call.hasFnAttr(Attribute::AlwaysInline) &&
+      !Call.hasFnAttr(
+          InlineConstants::FunctionInlineCostMultiplierAttributeName)) {
     if (Call.getAttributes().hasFnAttr(Attribute::NoInline))
       return InlineResult::failure("noinline call site attribute");
 
