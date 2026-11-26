@@ -950,7 +950,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       .moreElementsIf(isSmallOddVector(0), oneMoreElement(0))
       .clampScalarOrElt(0, S32, MaxScalar)
       .widenScalarToNextPow2(0, 32)
-      .clampMaxNumElements(0, S32, 16);
+      .clampMaxNumElements(0, S32, 16)
+      .scalarize(0);
 
   // An alloca in the VGPR ("as memory") address space is diagnosed; see
   // legalizeFrameIndexVGPR.

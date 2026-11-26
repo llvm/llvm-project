@@ -919,12 +919,14 @@ body: |
   bb.0:
 
     ; CHECK-LABEL: name: test_freeze_v2s1024
-    ; CHECK: [[DEF:%[0-9]+]]:_(<2 x s1024>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[FREEZE:%[0-9]+]]:_(<2 x s1024>) = G_FREEZE [[DEF]]
-    ; CHECK-NEXT: S_NOP 0, implicit [[FREEZE]](<2 x s1024>)
+    ; CHECK: [[DEF:%[0-9]+]]:_(s1024) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[FREEZE:%[0-9]+]]:_(s1024) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE1:%[0-9]+]]:_(s1024) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[FREEZE]](s1024), implicit [[FREEZE1]](s1024)
     %0:_(<2 x s1024>) = G_IMPLICIT_DEF
     %1:_(<2 x s1024>) = G_FREEZE %0
-    S_NOP 0, implicit %1
+    %2:_(s1024), %3:_(s1024) = G_UNMERGE_VALUES %1
+    S_NOP 0, implicit %2, implicit %3
 ...
 
 ---
@@ -934,10 +936,112 @@ body: |
   bb.0:
 
     ; CHECK-LABEL: name: test_freeze_v3s1024
-    ; CHECK: [[DEF:%[0-9]+]]:_(<3 x s1024>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[FREEZE:%[0-9]+]]:_(<3 x s1024>) = G_FREEZE [[DEF]]
-    ; CHECK-NEXT: S_NOP 0, implicit [[FREEZE]](<3 x s1024>)
+    ; CHECK: [[DEF:%[0-9]+]]:_(s1024) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[FREEZE:%[0-9]+]]:_(s1024) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE1:%[0-9]+]]:_(s1024) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE2:%[0-9]+]]:_(s1024) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[FREEZE]](s1024), implicit [[FREEZE1]](s1024), implicit [[FREEZE2]](s1024)
     %0:_(<3 x s1024>) = G_IMPLICIT_DEF
     %1:_(<3 x s1024>) = G_FREEZE %0
-    S_NOP 0, implicit %1
+    %2:_(s1024), %3:_(s1024), %4:_(s1024) = G_UNMERGE_VALUES %1
+    S_NOP 0, implicit %2, implicit %3, implicit %4
+...
+
+---
+
+name: test_freeze_v2s96
+body: |
+  bb.0:
+
+    ; CHECK-LABEL: name: test_freeze_v2s96
+    ; CHECK: [[DEF:%[0-9]+]]:_(s96) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[FREEZE:%[0-9]+]]:_(s96) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE1:%[0-9]+]]:_(s96) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[FREEZE]](s96), implicit [[FREEZE1]](s96)
+    %0:_(<2 x s96>) = G_IMPLICIT_DEF
+    %1:_(<2 x s96>) = G_FREEZE %0
+    %2:_(s96), %3:_(s96) = G_UNMERGE_VALUES %1
+    S_NOP 0, implicit %2, implicit %3
+...
+
+---
+
+name: test_freeze_v3s128
+body: |
+  bb.0:
+
+    ; CHECK-LABEL: name: test_freeze_v3s128
+    ; CHECK: [[DEF:%[0-9]+]]:_(s128) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[FREEZE:%[0-9]+]]:_(s128) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE1:%[0-9]+]]:_(s128) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE2:%[0-9]+]]:_(s128) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[FREEZE]](s128), implicit [[FREEZE1]](s128), implicit [[FREEZE2]](s128)
+    %0:_(<3 x s128>) = G_IMPLICIT_DEF
+    %1:_(<3 x s128>) = G_FREEZE %0
+    %2:_(s128), %3:_(s128), %4:_(s128) = G_UNMERGE_VALUES %1
+    S_NOP 0, implicit %2, implicit %3, implicit %4
+...
+
+---
+
+name: test_freeze_v2s160
+body: |
+  bb.0:
+
+    ; CHECK-LABEL: name: test_freeze_v2s160
+    ; CHECK: [[DEF:%[0-9]+]]:_(s160) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[FREEZE:%[0-9]+]]:_(s160) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE1:%[0-9]+]]:_(s160) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[FREEZE]](s160), implicit [[FREEZE1]](s160)
+    %0:_(<2 x s160>) = G_IMPLICIT_DEF
+    %1:_(<2 x s160>) = G_FREEZE %0
+    %2:_(s160), %3:_(s160) = G_UNMERGE_VALUES %1
+    S_NOP 0, implicit %2, implicit %3
+...
+
+---
+
+name: test_freeze_v32s64
+body: |
+  bb.0:
+
+    ; CHECK-LABEL: name: test_freeze_v32s64
+    ; CHECK: [[DEF:%[0-9]+]]:_(s64) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[FREEZE:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE1:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE2:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE3:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE4:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE5:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE6:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE7:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE8:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE9:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE10:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE11:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE12:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE13:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE14:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE15:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE16:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE17:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE18:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE19:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE20:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE21:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE22:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE23:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE24:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE25:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE26:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE27:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE28:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE29:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE30:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: [[FREEZE31:%[0-9]+]]:_(s64) = G_FREEZE [[DEF]]
+    ; CHECK-NEXT: S_NOP 0, implicit [[FREEZE]](s64), implicit [[FREEZE1]](s64), implicit [[FREEZE2]](s64), implicit [[FREEZE3]](s64), implicit [[FREEZE4]](s64), implicit [[FREEZE5]](s64), implicit [[FREEZE6]](s64), implicit [[FREEZE7]](s64), implicit [[FREEZE8]](s64), implicit [[FREEZE9]](s64), implicit [[FREEZE10]](s64), implicit [[FREEZE11]](s64), implicit [[FREEZE12]](s64), implicit [[FREEZE13]](s64), implicit [[FREEZE14]](s64), implicit [[FREEZE15]](s64), implicit [[FREEZE16]](s64), implicit [[FREEZE17]](s64), implicit [[FREEZE18]](s64), implicit [[FREEZE19]](s64), implicit [[FREEZE20]](s64), implicit [[FREEZE21]](s64), implicit [[FREEZE22]](s64), implicit [[FREEZE23]](s64), implicit [[FREEZE24]](s64), implicit [[FREEZE25]](s64), implicit [[FREEZE26]](s64), implicit [[FREEZE27]](s64), implicit [[FREEZE28]](s64), implicit [[FREEZE29]](s64), implicit [[FREEZE30]](s64), implicit [[FREEZE31]](s64)
+    %0:_(<32 x s64>) = G_IMPLICIT_DEF
+    %1:_(<32 x s64>) = G_FREEZE %0
+    %2:_(s64), %3:_(s64), %4:_(s64), %5:_(s64), %6:_(s64), %7:_(s64), %8:_(s64), %9:_(s64), %10:_(s64), %11:_(s64), %12:_(s64), %13:_(s64), %14:_(s64), %15:_(s64), %16:_(s64), %17:_(s64), %18:_(s64), %19:_(s64), %20:_(s64), %21:_(s64), %22:_(s64), %23:_(s64), %24:_(s64), %25:_(s64), %26:_(s64), %27:_(s64), %28:_(s64), %29:_(s64), %30:_(s64), %31:_(s64), %32:_(s64), %33:_(s64) = G_UNMERGE_VALUES %1
+    S_NOP 0, implicit %2, implicit %3, implicit %4, implicit %5, implicit %6, implicit %7, implicit %8, implicit %9, implicit %10, implicit %11, implicit %12, implicit %13, implicit %14, implicit %15, implicit %16, implicit %17, implicit %18, implicit %19, implicit %20, implicit %21, implicit %22, implicit %23, implicit %24, implicit %25, implicit %26, implicit %27, implicit %28, implicit %29, implicit %30, implicit %31, implicit %32, implicit %33
 ...
