@@ -42,6 +42,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -367,7 +368,8 @@ private:
   friend class BranchExtensionPlanner;
   // Search coarse boundaries before the full table to concentrate extensions at
   // shared boundaries for locality.
-  SmallVector<InputSectionBoundary, 0> boundaries;
+  SpecificBumpPtrAllocator<InputSectionBoundary> boundaryAllocator;
+  MutableArrayRef<InputSectionBoundary> boundaries;
   // A flat table storing each isec's VA under the proposed layout, to avoid
   // scattered memory accesses during planning.
   SmallVector<uint64_t, 0> isecVAs;
@@ -389,17 +391,38 @@ BoundaryTable::BoundaryTable(ArrayRef<OutputSection *> sections,
   // extensions are reserved so the candidate set stays stable across retries.
   // The backend controls spacing; searches fall back to all input boundaries
   // when no coarse candidate fits, preserving placements in narrow ranges.
+  SmallVector<ConcatOutputSection *, 2> extenderHostOsecs;
   size_t numIsecs = 0;
-  for (auto *osec : sections)
-    if (auto *section = dyn_cast<ConcatOutputSection>(osec);
-        section && section->isNeeded() &&
-        osecAttrs.at(osec).containsBranchSource)
-      numIsecs += section->inputs.size();
+  for (auto *osec : sections) {
+    if (!osec->isNeeded() || !osecAttrs.at(osec).containsBranchSource)
+      continue;
+    // Only a ConcatOutputSection can contain a branch source.
+    auto *section = cast<ConcatOutputSection>(osec);
+    extenderHostOsecs.push_back(section);
+    numIsecs += section->inputs.size();
+  }
+
+  boundaries = {boundaryAllocator.Allocate(numIsecs), numIsecs};
+  // Zero the table first, on one thread: threads faulting its pages in at the
+  // same time contend with each other.
+  std::memset(static_cast<void *>(boundaries.data()), 0,
+              numIsecs * sizeof(InputSectionBoundary));
   isecVAs.resize(numIsecs);
-  boundaries.reserve(numIsecs);
+  size_t firstBoundary = 0;
+  for (auto *section : extenderHostOsecs) {
+    parallelFor(0, section->inputs.size(), [&](size_t i) {
+      // For performance, borrow outSecOff to hold the input's position in the
+      // boundary table.
+      section->inputs[i]->outSecOff = firstBoundary + i;
+      new (&boundaries[firstBoundary + i]) InputSectionBoundary(
+          section, section->inputs[i], isecVAs[firstBoundary + i]);
+    });
+    firstBoundary += section->inputs.size();
+  }
 
   uint64_t va = sections.front()->parent->addr;
   uint64_t lastVA = va;
+  size_t index = 0;
   for (auto *osec : sections) {
     if (!osec->isNeeded())
       continue;
@@ -411,19 +434,17 @@ BoundaryTable::BoundaryTable(ArrayRef<OutputSection *> sections,
       continue;
     }
     uint64_t sectionVA = va;
-    for (auto *isec : section->inputs) {
-      // For performance, borrow outSecOff to hold the input's position in the
-      // boundary table.
-      isec->outSecOff = boundaries.size();
-      boundaries.emplace_back(section, isec, isecVAs[boundaries.size()]);
-      va = sectionVA + alignToPowerOf2(va - sectionVA, isec->align) +
-           isec->getSize();
+    for (const auto &boundary :
+         boundaries.slice(index, section->inputs.size())) {
+      va = sectionVA + alignToPowerOf2(va - sectionVA, boundary.isecAlign) +
+           boundary.isecSize;
       if (coarseBoundaryIndices.empty() ||
           va - lastVA >= target->coarseBoundarySpacing) {
-        coarseBoundaryIndices.push_back(boundaries.size() - 1);
+        coarseBoundaryIndices.push_back(&boundary - boundaries.begin());
         lastVA = va;
       }
     }
+    index += section->inputs.size();
   }
   assert(!boundaries.empty() && "segment must contain a code input section");
   if (coarseBoundaryIndices.back() != boundaries.size() - 1)
