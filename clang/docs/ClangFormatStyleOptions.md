@@ -5779,6 +5779,18 @@ the configuration (without a prefix: `Auto`).
     }
     ```
 
+  - `NI_NonAnonymous` (in configuration: `NonAnonymous`)
+    Indent in Non-anonymous namespaces.
+
+    ```c++
+    namespace out {
+      int i;
+      namespace {
+      int i;
+      }
+    }
+    ```
+
 
 
 (namespacemacros)=
