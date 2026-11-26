@@ -16218,6 +16218,33 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   for (const auto &[Predicate, LHS, RHS] : GuardsToProcess)
     CollectCondition(Predicate, LHS, RHS, Guards.RewriteMap, DivGuards);
 
+  // A guard LHS == RHS with non-constant operands makes them interchangeable,
+  // but the rewrites above are keyed on a single expression, so a fact
+  // collected for one operand is not applied when rewriting the other. Give
+  // both operands the same rewrite, combining the facts known for either. This
+  // needs all guards collected: facts may come from guards after the equality.
+  auto Contains = [](const SCEV *Root, const SCEV *S) {
+    return SCEVExprContains(Root, [S](const SCEV *E) { return E == S; });
+  };
+  for (const auto &[Predicate, LHS, RHS] : GuardsToProcess) {
+    // A constant operand is always the RHS here, see above.
+    if (Predicate != CmpInst::ICMP_EQ || !LHS->getType()->isIntegerTy() ||
+        isa<SCEVConstant>(RHS) || Contains(LHS, RHS) || Contains(RHS, LHS))
+      continue;
+    const SCEV *LHSRewritten = Guards.RewriteMap.lookup_or(LHS, LHS);
+    const SCEV *To = Guards.RewriteMap.lookup_or(RHS, RHS);
+    if (LHSRewritten != LHS) {
+      // Apply the facts known for RHS to the rewrite of LHS.
+      LoopGuards RHSFacts(SE);
+      RHSFacts.RewriteMap[LHS] = To;
+      To = RHSFacts.rewrite(LHSRewritten);
+    }
+    // An expression that already had a rewrite is in ExprsToRewrite.
+    for (const SCEV *From : {LHS, RHS})
+      if (From != To && Guards.RewriteMap.insert_or_assign(From, To).second)
+        ExprsToRewrite.push_back(From);
+  }
+
   // Apply divisibility information last. This ensures it is applied to the
   // outermost expression after other rewrites for the given value.
   for (const auto &[K, Divisor] : Multiples) {
