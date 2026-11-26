@@ -110,4 +110,6 @@
 // Any other linker name means GNU style, so a misread '-link' is a clear error.
 // RUN: not clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --dry-run \
 // RUN:   --linker-path=/tools/my-msvc-link %t.o -link -out:%t.exe 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=GNU
+// RUN:   | FileCheck %s --check-prefix=UNKNOWN-LINKER
+
+// UNKNOWN-LINKER: error: unable to find library -link
