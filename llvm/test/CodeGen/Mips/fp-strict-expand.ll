@@ -40,19 +40,10 @@ define void @uitofp_f32_i32_unused(i32 %a) #0 {
 ;
 ; MIPS64-LABEL: uitofp_f32_i32_unused:
 ; MIPS64:       # %bb.0:
-; MIPS64-NEXT:    daddiu $sp, $sp, -16
-; MIPS64-NEXT:    .cfi_def_cfa_offset 16
-; MIPS64-NEXT:    lui $1, 17200
-; MIPS64-NEXT:    sw $1, 8($sp)
-; MIPS64-NEXT:    sll $2, $4, 0
-; MIPS64-NEXT:    sw $2, 12($sp)
-; MIPS64-NEXT:    mtc1 $zero, $f0
-; MIPS64-NEXT:    mthc1 $1, $f0
-; MIPS64-NEXT:    ldc1 $f1, 8($sp)
-; MIPS64-NEXT:    sub.d $f0, $f1, $f0
-; MIPS64-NEXT:    cvt.s.d $f0, $f0
+; MIPS64-NEXT:    dext $1, $4, 0, 32
+; MIPS64-NEXT:    dmtc1 $1, $f0
 ; MIPS64-NEXT:    jr $ra
-; MIPS64-NEXT:    daddiu $sp, $sp, 16
+; MIPS64-NEXT:    cvt.s.l $f0, $f0
   %r = call float @llvm.experimental.constrained.uitofp.f32.i32(i32 %a, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
   ret void
 }
