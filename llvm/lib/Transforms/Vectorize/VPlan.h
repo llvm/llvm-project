@@ -1424,6 +1424,10 @@ public:
     /// the identity value for the reduction and an integer indicating the
     /// scaling factor.
     ReductionStartVector,
+    /// Start vector for first-order recurrences with 2 operands: the original
+    /// start value and the number of lanes N. Produces a poison vector with the
+    /// start value at lane N - 1. For scalar VFs, produces the start value.
+    FORStartVector,
     /// Extracts a single lane (first operand) from a set of vector operands.
     /// The lane specifies an index into a vector formed by combining all vector
     /// operands (all operands after the first one).

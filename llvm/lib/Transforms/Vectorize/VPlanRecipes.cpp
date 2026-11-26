@@ -578,6 +578,11 @@ Type *llvm::computeScalarTypeForInstruction(unsigned Opcode,
     // vector and must match in type; operand 2 is the scaling factor.
     AssertOperandType(1, Op0Ty);
     return Op0Ty;
+  case VPInstruction::FORStartVector:
+    // Operand 0 is the start value; operand 1 is the number of lanes.
+    assert(Operands[1]->getScalarType()->isIntegerTy() &&
+           "expected integer operand");
+    return Op0Ty;
   case VPInstruction::ExtractLane: {
     assert(Operands.size() >= 2 && "ExtractLane requires a lane operand and "
                                    "at least one source vector operand");
@@ -727,6 +732,7 @@ unsigned VPInstruction::getNumOperandsForOpcode() const {
   case VPInstruction::WideIVStep:
   case VPInstruction::ResumeForEpilogue:
   case VPInstruction::ExtractVectorForPart:
+  case VPInstruction::FORStartVector:
     return 2;
   case Instruction::InsertElement:
   case Instruction::Select:
@@ -1013,6 +1019,20 @@ Value *VPInstruction::generate(VPTransformState &State,
     auto *Iden = Builder.CreateVectorSplat(VF, State.get(getOperand(1), true));
     return Builder.CreateInsertElement(Iden, State.get(getOperand(0), true),
                                        Builder.getInt64(0));
+  }
+  case VPInstruction::FORStartVector: {
+    Value *Start = State.get(getOperand(0), /*IsScalar=*/true);
+    if (State.VF.isScalar())
+      return Start;
+    // TODO: Use the type of the second operand as index type.
+    Type *IdxTy = Builder.getInt32Ty();
+    Value *NumLanes = Builder.CreateZExtOrTrunc(
+        State.get(getOperand(1), /*IsScalar=*/true), IdxTy);
+    // TODO: Set nowrap flag for LastIdx.
+    Value *LastIdx = Builder.CreateSub(NumLanes, ConstantInt::get(IdxTy, 1));
+    return Builder.CreateInsertElement(
+        PoisonValue::get(VectorType::get(Start->getType(), State.VF)), Start,
+        LastIdx, Name);
   }
   case VPInstruction::ComputeReductionResult: {
     assert(GenerateSingleScalar &&
@@ -1829,6 +1849,7 @@ bool VPInstruction::opcodeMayReadOrWriteFromMemory() const {
   case VPInstruction::WidePtrAdd:
   case VPInstruction::StepVector:
   case VPInstruction::ReductionStartVector:
+  case VPInstruction::FORStartVector:
   case VPInstruction::Reverse:
   case VPInstruction::Unpack:
   case VPInstruction::NumActiveLanes:
@@ -1867,6 +1888,7 @@ bool VPInstruction::usesFirstLaneOnly(const VPValue *Op) const {
   case VPInstruction::Broadcast:
   case VPInstruction::Intrinsic:
   case VPInstruction::ReductionStartVector:
+  case VPInstruction::FORStartVector:
   case VPInstruction::ResumeForEpilogue:
   case VPInstruction::BuildVector:
     return true;
@@ -2000,6 +2022,9 @@ void VPInstruction::printRecipe(raw_ostream &O, const Twine &Indent,
     break;
   case VPInstruction::ReductionStartVector:
     O << "reduction-start-vector";
+    break;
+  case VPInstruction::FORStartVector:
+    O << "first-order start-vector";
     break;
   case VPInstruction::ResumeForEpilogue:
     O << "resume-for-epilogue";
