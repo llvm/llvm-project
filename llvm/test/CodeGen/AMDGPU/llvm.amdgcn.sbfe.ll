@@ -553,6 +553,14 @@ define amdgpu_kernel void @bfe_i32_width_32(ptr addrspace(1) %out) #0 {
   ret void
 }
 
+; Only the low 5 bits of the offset are used.
+; GCN-LABEL: {{^}}bfe_i32_offset_72_width_8:
+; GCN: v_bfe_i32 v0, v0, 8, 8
+define i32 @bfe_i32_offset_72_width_8(i32 %in) #0 {
+  %bfe = call i32 @llvm.amdgcn.sbfe.i32(i32 %in, i32 72, i32 8)
+  ret i32 %bfe
+}
+
 declare i32 @llvm.amdgcn.sbfe.i32(i32, i32, i32) #1
 
 attributes #0 = { nounwind }

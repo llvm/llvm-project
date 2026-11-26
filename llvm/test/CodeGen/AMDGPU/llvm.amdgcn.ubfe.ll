@@ -1165,3 +1165,20 @@ define i32 @bfe_u32_offset_0_width_24_ashr(i32 %in) #0 {
   %bfe = call i32 @llvm.amdgcn.ubfe.i32(i32 %shr, i32 0, i32 24)
   ret i32 %bfe
 }
+
+; Only the low 5 bits of the offset are used.
+define i32 @bfe_u32_offset_72_width_8(i32 %in) #0 {
+; SI-LABEL: bfe_u32_offset_72_width_8:
+; SI:       ; %bb.0:
+; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SI-NEXT:    v_bfe_u32 v0, v0, 8, 8
+; SI-NEXT:    s_setpc_b64 s[30:31]
+;
+; VI-LABEL: bfe_u32_offset_72_width_8:
+; VI:       ; %bb.0:
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; VI-NEXT:    v_bfe_u32 v0, v0, 8, 8
+; VI-NEXT:    s_setpc_b64 s[30:31]
+  %bfe = call i32 @llvm.amdgcn.ubfe.i32(i32 %in, i32 72, i32 8)
+  ret i32 %bfe
+}
