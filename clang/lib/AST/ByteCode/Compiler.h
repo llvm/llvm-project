@@ -39,6 +39,7 @@ template <class Emitter> class SourceLocScope;
 template <class Emitter> class LoopScope;
 template <class Emitter> class SwitchScope;
 template <class Emitter> class LocOverrideScope;
+template <class Emitter> class RegisterLocalScope;
 
 template <class Emitter> class Compiler;
 struct InitLink {
@@ -353,6 +354,10 @@ protected:
   /// Allocates a space storing a local given its type.
   UnsignedOrNone allocateLocal(DeclOrExpr Decl, QualType Ty = QualType(),
                                ScopeKind = ScopeKind::Block);
+  /// Like allocateLocal(), but doesn't add the local to a scope. The caller
+  /// registers it once it's constructed.
+  std::optional<Scope::Local> allocateLocalUnscoped(DeclOrExpr Decl,
+                                                    QualType Ty = QualType());
   UnsignedOrNone allocateTemporary(const Expr *E);
 
 private:
@@ -368,6 +373,7 @@ private:
   friend class LoopScope<Emitter>;
   friend class SwitchScope<Emitter>;
   friend class LocOverrideScope<Emitter>;
+  friend class RegisterLocalScope<Emitter>;
 
   /// Emits a zero initializer.
   bool visitZeroInitializer(PrimType T, QualType QT, const Expr *E);

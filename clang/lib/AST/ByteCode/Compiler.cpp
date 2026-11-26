@@ -60,6 +60,20 @@ static bool exceedsArraySizeLimit(const LangOptions &LangOpts,
   return Limit != 0 && NumElems > Limit;
 }
 
+template <class Emitter> class RegisterLocalScope {
+public:
+  RegisterLocalScope(Compiler<Emitter> *Ctx, Scope::Local Local,
+                     ScopeKind VarScope = ScopeKind::Block)
+      : Ctx(Ctx), Local(Local), VarScope(VarScope) {}
+
+  ~RegisterLocalScope() { Ctx->VarScope->addForScopeKind(Local, VarScope); }
+
+private:
+  Compiler<Emitter> *Ctx;
+  const Scope::Local Local;
+  const ScopeKind VarScope;
+};
+
 /// Scope chain managing the variable lifetimes.
 template <class Emitter> class VariableScope {
 public:
@@ -3664,19 +3678,20 @@ bool Compiler<Emitter>::VisitMaterializeTemporaryExpr(
   if (!this->checkLiteralType(Inner))
     return false;
 
-  if (UnsignedOrNone LocalIndex =
-          allocateLocal(E, Inner->getType(), VarScope)) {
-    InitLinkScope<Emitter> ILS(this, InitLink::Temp(*LocalIndex));
+  std::optional<Scope::Local> Local =
+      allocateLocalUnscoped(E, Inner->getType());
+  if (!Local)
+    return false;
+  RegisterLocalScope<Emitter> RLS(this, *Local, VarScope);
 
-    if (!this->VarScope->LocalsAlwaysEnabled &&
-        !this->emitEnableLocal(*LocalIndex, E))
-      return false;
+  InitLinkScope<Emitter> ILS(this, InitLink::Temp(Local->Offset));
+  if (!this->VarScope->LocalsAlwaysEnabled &&
+      !this->emitEnableLocal(Local->Offset, E))
+    return false;
 
-    if (!this->emitGetPtrLocal(*LocalIndex, E))
-      return false;
-    return this->visitInitializer(Inner);
-  }
-  return false;
+  if (!this->emitGetPtrLocal(Local->Offset, E))
+    return false;
+  return this->visitInitializer(Inner);
 }
 
 template <class Emitter>
@@ -5104,14 +5119,15 @@ template <class Emitter> bool Compiler<Emitter>::visit(const Expr *E) {
 
   // Create local variable to hold the return value.
   if (!E->isGLValue() && !canClassify(E->getType())) {
-    UnsignedOrNone LocalIndex = allocateLocal(
-        stripDerivedToBaseCasts(E), QualType(), ScopeKind::FullExpression);
-    if (!LocalIndex)
+    std::optional<Scope::Local> Local =
+        allocateLocalUnscoped(stripDerivedToBaseCasts(E));
+    if (!Local)
       return false;
+    RegisterLocalScope<Emitter> RLS(this, *Local, ScopeKind::FullExpression);
 
-    if (!this->emitGetPtrLocal(*LocalIndex, E))
+    InitLinkScope<Emitter> ILS(this, InitLink::Temp(Local->Offset));
+    if (!this->emitGetPtrLocal(Local->Offset, E))
       return false;
-    InitLinkScope<Emitter> ILS(this, InitLink::Temp(*LocalIndex));
     return this->visitInitializer(E);
   }
 
@@ -5516,6 +5532,16 @@ unsigned Compiler<Emitter>::allocateLocalPrimitive(DeclOrExpr Src, PrimType Ty,
 template <class Emitter>
 UnsignedOrNone Compiler<Emitter>::allocateLocal(DeclOrExpr Src, QualType Ty,
                                                 ScopeKind SC) {
+  std::optional<Scope::Local> Local = allocateLocalUnscoped(Src, Ty);
+  if (!Local)
+    return std::nullopt;
+  VarScope->addForScopeKind(*Local, SC);
+  return Local->Offset;
+}
+
+template <class Emitter>
+std::optional<Scope::Local>
+Compiler<Emitter>::allocateLocalUnscoped(DeclOrExpr Src, QualType Ty) {
   const ValueDecl *Key = nullptr;
   const Expr *Init = nullptr;
   bool IsTemporary = false;
@@ -5540,8 +5566,7 @@ UnsignedOrNone Compiler<Emitter>::allocateLocal(DeclOrExpr Src, QualType Ty,
   Scope::Local Local = this->createLocal(D, this->VariablesAreConstexprUnknown);
   if (Key)
     Locals.insert({Key, Local});
-  VarScope->addForScopeKind(Local, SC);
-  return Local.Offset;
+  return Local;
 }
 
 template <class Emitter>
@@ -5838,17 +5863,15 @@ VarCreationState Compiler<Emitter>::visitVarDecl(const VarDecl *VD,
     return this->emitSetLocal(*VarT, Offset, VD);
   }
   // Local composite variables.
-  if (UnsignedOrNone Offset =
-          this->allocateLocal(VD, VarTy, ScopeKind::Block)) {
-    if (!Init)
-      return true;
-
-    if (!this->emitGetPtrLocal(*Offset, Init))
-      return false;
-
-    return visitInitializerPop(Init);
-  }
-  return false;
+  std::optional<Scope::Local> Local = this->allocateLocalUnscoped(VD, VarTy);
+  if (!Local)
+    return false;
+  RegisterLocalScope<Emitter> RLS(this, *Local, ScopeKind::Block);
+  if (!Init)
+    return true;
+  if (!this->emitGetPtrLocal(Local->Offset, Init))
+    return false;
+  return this->visitInitializerPop(Init);
 }
 
 template <class Emitter>
