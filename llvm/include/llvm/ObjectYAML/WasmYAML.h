@@ -563,7 +563,7 @@ template <> struct ScalarEnumerationTraits<WasmYAML::FeaturePolicyPrefix> {
 };
 
 template <> struct ScalarEnumerationTraits<WasmYAML::BranchHint> {
-  static void enumeration(IO &IO, WasmYAML::BranchHint &BranchHint);
+  LLVM_ABI static void enumeration(IO &IO, WasmYAML::BranchHint &BranchHint);
 };
 
 template <> struct MappingTraits<WasmYAML::FeatureEntry> {
