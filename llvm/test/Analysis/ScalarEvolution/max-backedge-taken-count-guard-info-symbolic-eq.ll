@@ -10,7 +10,7 @@ define void @facts_on_lhs(i64 %len0, i64 %len1) {
 ; CHECK-LABEL: 'facts_on_lhs'
 ; CHECK-NEXT:  Determining loop execution counts for: @facts_on_lhs
 ; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + %len1)
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 98
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + %len1)
 ; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
@@ -41,7 +41,7 @@ define void @facts_on_rhs(i64 %len0, i64 %len1) {
 ; CHECK-LABEL: 'facts_on_rhs'
 ; CHECK-NEXT:  Determining loop execution counts for: @facts_on_rhs
 ; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + %len0)
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 98
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + %len0)
 ; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
@@ -103,7 +103,7 @@ define void @facts_on_both_count_to_lhs(i64 %len0, i64 %len1) {
 ; CHECK-LABEL: 'facts_on_both_count_to_lhs'
 ; CHECK-NEXT:  Determining loop execution counts for: @facts_on_both_count_to_lhs
 ; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + %len0)
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 48
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + %len0)
 ; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
