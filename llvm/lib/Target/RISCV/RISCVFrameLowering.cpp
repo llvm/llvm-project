@@ -1938,12 +1938,9 @@ static MCRegister getRVVBaseRegister(const RISCVRegisterInfo &TRI,
   return BaseReg;
 }
 
-// Describe DW_AT_frame_base in terms of the CFA rather than the raw frame
-// register. The frame register (s0 or sp) is only valid between the end of
-// the prologue and the point in the epilogue where it is restored, so a
-// register-based frame base makes every DW_OP_fbreg local unreadable once the
-// epilogue has reloaded s0. The CFA is recovered from the CFI, which stays
-// correct through the whole function.
+// Express the frame base as "CFA + constant" rather than as the frame register
+// itself, so DW_OP_fbreg locals stay readable in the epilogue after s0/sp has
+// been restored.
 TargetFrameLowering::DwarfFrameBase
 RISCVFrameLowering::getDwarfFrameBase(const MachineFunction &MF) const {
   const RISCVRegisterInfo *RI = STI.getRegisterInfo();
