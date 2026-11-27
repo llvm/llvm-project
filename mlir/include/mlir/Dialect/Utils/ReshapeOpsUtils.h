@@ -126,9 +126,8 @@ OpFoldResult foldReshapeOp(ReshapeOpTy reshapeOp,
   if (srcType != resultType)
     return nullptr;
 
-  if (llvm::count_if(srcType.getShape(), ShapedType::isDynamic) < 2) {
+  if (llvm::count_if(srcType.getShape(), ShapedType::isDynamic) < 2)
     return reshapeSrcOp.getSrc();
-  }
 
   // Fold producer-consumer reshape ops when they are perfect inverses of each
   // other:
@@ -143,13 +142,12 @@ OpFoldResult foldReshapeOp(ReshapeOpTy reshapeOp,
   // despite multiple dynamic dimensions.
   if (srcType.getRank() < reshapeSrcOp.getResultType().getRank())
     return reshapeSrcOp.getSrc();
-  if (llvm::all_of(reassociations, [&](auto reInd) {
+  if (llvm::all_of(reassociations, [&](ReassociationIndicesRef reInd) {
         ArrayRef<int64_t> srcSlice =
             srcType.getShape().slice(reInd.front(), reInd.size());
         return llvm::count_if(srcSlice, ShapedType::isDynamic) < 2;
-      })) {
+      }))
     return reshapeSrcOp.getSrc();
-  }
   return nullptr;
 }
 
