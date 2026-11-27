@@ -158,6 +158,15 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // FixR5900 - Enable R5900 short loop erratum fix.
   bool FixR5900;
 
+  // UseLLSC - Use ll and sc for atomic operations and sync for fences. The
+  // processors that have them set this. MIPS I and the R5900 do not, but it
+  // can be given for them when the kernel emulates these instructions.
+  bool UseLLSC = false;
+
+  // UseSync - Use sync for fences. The processors that have it set this, and
+  // UseLLSC implies it.
+  bool UseSync = false;
+
   // UseSmallSection - Small section is used.
   bool UseSmallSection;
 
@@ -331,6 +340,8 @@ public:
   bool isR5900() const { return IsR5900; }
   bool isLoongson2E() const { return IsLoongson2E; }
   bool isLoongson2F() const { return IsLoongson2F; }
+  bool useLLSC() const { return UseLLSC; }
+  bool useSync() const { return UseSync; }
   bool fixR5900() const { return FixR5900; }
 
   bool isLittle() const { return IsLittle; }
