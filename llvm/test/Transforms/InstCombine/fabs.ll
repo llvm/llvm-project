@@ -1476,7 +1476,9 @@ define float @test_fabs_nsz_used_by_deopt_bundle_of_fabs(float %x, float %y) {
 
 define float @test_fabs_nsz_call_nofpclass_pzero(float %x) {
 ; CHECK-LABEL: @test_fabs_nsz_call_nofpclass_pzero(
-; CHECK-NEXT:    [[SEL:%.*]] = call nnan float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[X]]
+; CHECK-NEXT:    [[SEL:%.*]] = select nnan i1 [[CMP]], float [[NEG]], float [[X]]
 ; CHECK-NEXT:    [[R:%.*]] = call nsz float @use_float(float nofpclass(pzero) [[SEL]])
 ; CHECK-NEXT:    ret float [[R]]
 ;

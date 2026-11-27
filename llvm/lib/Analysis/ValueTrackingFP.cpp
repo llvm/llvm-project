@@ -1785,9 +1785,17 @@ static bool hasSpecialNszSemantics(const Instruction *I) {
 
 bool llvm::canIgnoreSignBitOfZero(const Use &U) {
   auto *User = cast<Instruction>(U.getUser());
-  // Operand bundle operands are not floating-point inputs of the call.
-  if (auto *CB = dyn_cast<CallBase>(User); CB && !CB->isArgOperand(&U))
-    return false;
+  if (auto *CB = dyn_cast<CallBase>(User)) {
+    // Operand bundle operands are not floating-point inputs of the call.
+    if (!CB->isArgOperand(&U))
+      return false;
+    // If the parameter excludes only one of the zeros, the other sign makes
+    // the argument poison.
+    FPClassTest NoZero =
+        CB->getParamNoFPClass(CB->getArgOperandNo(&U)) & fcZero;
+    if (NoZero != fcNone && NoZero != fcZero)
+      return false;
+  }
 
   if (auto *FPOp = dyn_cast<FPMathOperator>(User)) {
     if (FPOp->hasNoSignedZeros() && !hasSpecialNszSemantics(User))

@@ -407,7 +407,8 @@ define float @nsz_call_arg_with_deopt_bundle(float %x, float %y) {
 define float @nsz_call_nofpclass_nzero(float %x) {
 ; CHECK-LABEL: define float @nsz_call_nofpclass_nzero(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = call nsz float @func(float nofpclass(nzero) [[X]])
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @func(float nofpclass(nzero) [[Z]])
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %z = fadd float %x, 0.000000e+00
@@ -418,7 +419,8 @@ define float @nsz_call_nofpclass_nzero(float %x) {
 define float @nsz_call_callee_nofpclass_nzero(float %x) {
 ; CHECK-LABEL: define float @nsz_call_callee_nofpclass_nzero(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = call nsz float @func_nofpclass_nzero(float [[X]])
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @func_nofpclass_nzero(float [[Z]])
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %z = fadd float %x, 0.000000e+00
@@ -429,7 +431,8 @@ define float @nsz_call_callee_nofpclass_nzero(float %x) {
 define i32 @lrint_nofpclass_nzero(float %x) {
 ; CHECK-LABEL: define i32 @lrint_nofpclass_nzero(
 ; CHECK-SAME: float [[X:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.lrint.i32.f32(float nofpclass(nzero) [[X]])
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.lrint.i32.f32(float nofpclass(nzero) [[Z]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %z = fadd float %x, 0.000000e+00
