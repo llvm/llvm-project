@@ -13,7 +13,7 @@
 #include "llvm/CodeGen/AccelTable.h"
 #include "DwarfCompileUnit.h"
 #include "DwarfUnit.h"
-#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/Dwarf.h"
@@ -196,10 +196,12 @@ class Dwarf5AccelTableWriter : public AccelTableWriter {
   };
 
   Header Header;
-  /// FoldingSet that uniques the abbreviations.
-  FoldingSet<DebugNamesAbbrev> AbbreviationsSet;
+  /// The number of each abbreviation, by getAbbrevKey().
+  DenseMap<uint64_t, uint32_t> AbbrevNumbers;
   /// Vector containing DebugNames abbreviations for iteration in order.
   SmallVector<DebugNamesAbbrev *, 5> AbbreviationsVector;
+  /// The size of the entries using each abbreviation of AbbreviationsVector.
+  SmallVector<uint32_t, 5> AbbrevEntrySizes;
   /// The bump allocator to use when creating DIEAbbrev objects in the uniqued
   /// storage container.
   BumpPtrAllocator Alloc;
@@ -215,14 +217,18 @@ class Dwarf5AccelTableWriter : public AccelTableWriter {
   /// Offsets of the lists of entries of each name, relative to EntryPool, in
   /// bucket order.
   SmallVector<uint64_t, 0> EntryListOffsets;
-  /// Offsets of the entries, relative to EntryPool, for DW_IDX_parent.
-  DenseMap<OffsetAndUnitID, uint64_t> DIEOffsetToAccelEntryOffset;
   // Indicates if this module is built with Split Dwarf enabled.
   bool IsSplitDwarf = false;
-  /// Stores the DIE offsets which are indexed by this table.
-  DenseSet<OffsetAndUnitID> IndexedOffsets;
+  /// The DIEs indexed by this table, and the offset in the entry pool of the
+  /// first entry of each of them, once it is known.
+  DenseMap<OffsetAndUnitID, uint64_t> EntryOffsets;
+  static constexpr uint64_t NoOffset = std::numeric_limits<uint64_t>::max();
 
+  /// Number the abbreviations of the entries, and compute the entry pool
+  /// offsets of the list of entries of each name and of the first entry of
+  /// each DIE.
   void populateAbbrevsMap();
+  uint32_t getAbbrevEntrySize(const DebugNamesAbbrev &Abbrev) const;
 
   void emitCUList() const;
   void emitTUList() const;
@@ -231,8 +237,6 @@ class Dwarf5AccelTableWriter : public AccelTableWriter {
   void emitOffsets() const;
   void emitAbbrevs() const;
   void emitEntry(const DWARF5AccelTableData &Entry);
-  uint64_t getEntrySize(const DWARF5AccelTableData &Entry) const;
-  void computeEntryOffsets();
   void emitData();
 
 public:
@@ -428,7 +432,7 @@ DWARF5AccelTableData::getDefiningParentDieOffset(const DIE &Die) {
 }
 
 static std::optional<dwarf::Form>
-getFormForIdxParent(const DenseSet<OffsetAndUnitID> &IndexedOffsets,
+getFormForIdxParent(const DenseMap<OffsetAndUnitID, uint64_t> &IndexedOffsets,
                     std::optional<OffsetAndUnitID> ParentOffset) {
   // No parent information
   if (!ParentOffset)
@@ -448,34 +452,67 @@ void DebugNamesAbbrev::Profile(FoldingSetNodeID &ID) const {
   }
 }
 
+/// \returns a key identifying the abbreviation of the entries of tag \p Tag,
+/// with the unit attribute \p UnitEncoding and the form \p ParentForm of
+/// DW_IDX_parent, if any: the abbreviations differ only by these.
+static uint64_t
+getAbbrevKey(unsigned Tag,
+             std::optional<DebugNamesAbbrev::AttributeEncoding> UnitEncoding,
+             std::optional<dwarf::Form> ParentForm) {
+  assert(Tag <= UINT16_MAX && "Tag does not fit in the key");
+  uint64_t Key = uint64_t(Tag) << 48;
+  if (UnitEncoding) {
+    // Index and Form are 16-bit values, and the index of a unit is never 0.
+    assert(UnitEncoding->Index != 0 && "Unexpected unit index attribute");
+    Key |= uint64_t(UnitEncoding->Index) << 32;
+    Key |= uint64_t(UnitEncoding->Form) << 16;
+  }
+  if (ParentForm)
+    Key |= *ParentForm;
+  return Key;
+}
+
 void Dwarf5AccelTableWriter::populateAbbrevsMap() {
+  EntryListOffsets.reserve(Contents.getUniqueNameCount());
+  uint64_t Offset = 0;
   for (auto &Bucket : Contents.getBuckets()) {
     for (auto *Hash : Bucket) {
+      EntryListOffsets.push_back(Offset);
       for (auto *Value : Hash->getValues<DWARF5AccelTableData *>()) {
         std::optional<DWARF5AccelTable::UnitIndexAndEncoding> EntryRet =
             getIndexForEntry(*Value);
         std::optional<dwarf::Form> MaybeParentForm = getFormForIdxParent(
-            IndexedOffsets, Value->getParentDieOffsetAndUnitID());
-        DebugNamesAbbrev Abbrev(Value->getDieTag());
+            EntryOffsets, Value->getParentDieOffsetAndUnitID());
+        std::optional<DebugNamesAbbrev::AttributeEncoding> UnitEncoding;
         if (EntryRet)
-          Abbrev.addAttribute(EntryRet->Encoding);
-        Abbrev.addAttribute({dwarf::DW_IDX_die_offset, dwarf::DW_FORM_ref4});
-        if (MaybeParentForm)
-          Abbrev.addAttribute({dwarf::DW_IDX_parent, *MaybeParentForm});
-        FoldingSetNodeID ID;
-        Abbrev.Profile(ID);
-        FoldingSetInsertToken Token;
-        if (DebugNamesAbbrev *Existing = AbbreviationsSet.lookup(ID, Token)) {
-          Value->setAbbrevNumber(Existing->getNumber());
-          continue;
+          UnitEncoding = EntryRet->Encoding;
+        auto [It, Inserted] = AbbrevNumbers.try_emplace(
+            getAbbrevKey(Value->getDieTag(), UnitEncoding, MaybeParentForm));
+        if (Inserted) {
+          DebugNamesAbbrev *NewAbbrev =
+              new (Alloc) DebugNamesAbbrev(Value->getDieTag());
+          if (UnitEncoding)
+            NewAbbrev->addAttribute(*UnitEncoding);
+          NewAbbrev->addAttribute(
+              {dwarf::DW_IDX_die_offset, dwarf::DW_FORM_ref4});
+          if (MaybeParentForm)
+            NewAbbrev->addAttribute({dwarf::DW_IDX_parent, *MaybeParentForm});
+          AbbreviationsVector.push_back(NewAbbrev);
+          NewAbbrev->setNumber(AbbreviationsVector.size());
+          AbbrevEntrySizes.push_back(getAbbrevEntrySize(*NewAbbrev));
+          It->second = NewAbbrev->getNumber();
         }
-        DebugNamesAbbrev *NewAbbrev =
-            new (Alloc) DebugNamesAbbrev(std::move(Abbrev));
-        AbbreviationsVector.push_back(NewAbbrev);
-        NewAbbrev->setNumber(AbbreviationsVector.size());
-        AbbreviationsSet.insert(NewAbbrev, Token);
-        Value->setAbbrevNumber(NewAbbrev->getNumber());
+        Value->setAbbrevNumber(It->second);
+
+        // Entries are emitted in this order: remember the offset of the first
+        // entry of each DIE, for DW_IDX_parent references.
+        uint64_t &EntryOffset =
+            EntryOffsets.find(Value->getDieOffsetAndUnitID())->second;
+        if (EntryOffset == NoOffset)
+          EntryOffset = Offset;
+        Offset += AbbrevEntrySizes[It->second - 1];
       }
+      Offset += 1; // End of list
     }
   }
 }
@@ -582,8 +619,8 @@ void Dwarf5AccelTableWriter::emitEntry(const DWARF5AccelTableData &Entry) {
     case dwarf::DW_IDX_parent: {
       if (AttrEnc.Form == dwarf::Form::DW_FORM_flag_present)
         break;
-      auto It = DIEOffsetToAccelEntryOffset.find(*MaybeParentOffset);
-      assert(It != DIEOffsetToAccelEntryOffset.end());
+      auto It = EntryOffsets.find(*MaybeParentOffset);
+      assert(It != EntryOffsets.end() && It->second != NoOffset);
       Asm->emitInt32(It->second);
       break;
     }
@@ -593,20 +630,15 @@ void Dwarf5AccelTableWriter::emitEntry(const DWARF5AccelTableData &Entry) {
   }
 }
 
-uint64_t
-Dwarf5AccelTableWriter::getEntrySize(const DWARF5AccelTableData &Entry) const {
-  unsigned AbbrevIndex = Entry.getAbbrevNumber() - 1;
-  assert(AbbrevIndex < AbbreviationsVector.size());
-  DebugNamesAbbrev *Abbrev = AbbreviationsVector[AbbrevIndex];
-  uint64_t Size = getULEB128Size(Entry.getAbbrevNumber());
-  std::optional<DWARF5AccelTable::UnitIndexAndEncoding> EntryRet =
-      getIndexForEntry(Entry);
-  for (const auto &AttrEnc : Abbrev->getAttributes()) {
+uint32_t Dwarf5AccelTableWriter::getAbbrevEntrySize(
+    const DebugNamesAbbrev &Abbrev) const {
+  uint32_t Size = getULEB128Size(Abbrev.getNumber());
+  for (const auto &AttrEnc : Abbrev.getAttributes()) {
     switch (AttrEnc.Index) {
     case dwarf::DW_IDX_compile_unit:
     case dwarf::DW_IDX_type_unit:
-      Size += DIEInteger(EntryRet->Index)
-                  .sizeOf(Asm->getDwarfFormParams(), AttrEnc.Form);
+      // The unit index forms have a fixed size.
+      Size += DIEInteger(0).sizeOf(Asm->getDwarfFormParams(), AttrEnc.Form);
       break;
     case dwarf::DW_IDX_die_offset:
       Size += 4;
@@ -620,24 +652,6 @@ Dwarf5AccelTableWriter::getEntrySize(const DWARF5AccelTableData &Entry) const {
     }
   }
   return Size;
-}
-
-void Dwarf5AccelTableWriter::computeEntryOffsets() {
-  // Pre-compute the entry pool offsets of the entry lists, and of the entries
-  // for DW_IDX_parent references.
-  EntryListOffsets.reserve(Contents.getUniqueNameCount());
-  uint64_t Offset = 0;
-  for (auto &Bucket : Contents.getBuckets()) {
-    for (auto *Hash : Bucket) {
-      EntryListOffsets.push_back(Offset);
-      for (const auto *Value : Hash->getValues<DWARF5AccelTableData *>()) {
-        DIEOffsetToAccelEntryOffset.try_emplace(Value->getDieOffsetAndUnitID(),
-                                                Offset);
-        Offset += getEntrySize(*Value);
-      }
-      Offset += 1; // End of list
-    }
-  }
 }
 
 void Dwarf5AccelTableWriter::emitData() {
@@ -668,16 +682,20 @@ Dwarf5AccelTableWriter::Dwarf5AccelTableWriter(
       getIndexForEntry(std::move(getIndexForEntry)),
       IsSplitDwarf(IsSplitDwarf) {
 
+  size_t NumEntries = 0;
+  for (auto &Bucket : Contents.getBuckets())
+    for (auto *Hash : Bucket)
+      NumEntries += Hash->Values.size();
+  EntryOffsets.reserve(NumEntries);
   for (auto &Bucket : Contents.getBuckets())
     for (auto *Hash : Bucket)
       for (auto *Value : Hash->getValues<DWARF5AccelTableData *>())
-        IndexedOffsets.insert(Value->getDieOffsetAndUnitID());
+        EntryOffsets.try_emplace(Value->getDieOffsetAndUnitID(), NoOffset);
 
   populateAbbrevsMap();
 }
 
 void Dwarf5AccelTableWriter::emit() {
-  computeEntryOffsets();
   Header.emit(*this);
   emitCUList();
   emitTUList();

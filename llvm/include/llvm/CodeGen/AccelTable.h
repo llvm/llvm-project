@@ -272,7 +272,10 @@ struct OffsetAndUnitID {
 
 template <> struct DenseMapInfo<OffsetAndUnitID> {
   static unsigned getHashValue(const OffsetAndUnitID &Val) {
-    return (unsigned)llvm::hash_combine(Val.offset(), Val.unitID(), Val.IsTU);
+    return detail::combineHashValue(
+        DenseMapInfo<uint64_t>::getHashValue(Val.offset()),
+        DenseMapInfo<uint64_t>::getHashValue(uint64_t(Val.unitID()) << 1 |
+                                             Val.isTU()));
   }
   static bool isEqual(const OffsetAndUnitID &LHS, const OffsetAndUnitID &RHS) {
     return LHS.offset() == RHS.offset() && LHS.unitID() == RHS.unitID() &&
