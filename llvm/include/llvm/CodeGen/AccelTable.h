@@ -144,7 +144,6 @@ public:
     DwarfStringPoolEntryRef Name;
     uint32_t HashValue;
     std::vector<AccelTableData *> Values;
-    MCSymbol *Sym;
 
     /// Get all AccelTableData cast as a `T`.
     template <typename T = AccelTableData *> auto getValues() const {
@@ -182,7 +181,7 @@ protected:
   AccelTableBase(HashFn *Hash) : Hash(Hash) {}
 
 public:
-  LLVM_ABI void finalize(AsmPrinter *Asm, StringRef Prefix);
+  LLVM_ABI void finalize();
   ArrayRef<HashList> getBuckets() const { return Buckets; }
   uint32_t getBucketCount() const { return BucketCount; }
   uint32_t getUniqueHashCount() const { return UniqueHashCount; }
@@ -440,7 +439,8 @@ emitAppleAccelTableImpl(AsmPrinter *Asm, AccelTableBase &Contents,
 
 /// Emit an Apple Accelerator Table consisting of entries in the specified
 /// AccelTable. The DataT template parameter should be derived from
-/// AppleAccelTableData.
+/// AppleAccelTableData. \p SecBegin must label the start of the table: the
+/// offsets of the hash data are relative to it.
 template <typename DataT>
 void emitAppleAccelTable(AsmPrinter *Asm, AccelTable<DataT> &Contents,
                          StringRef Prefix, const MCSymbol *SecBegin) {

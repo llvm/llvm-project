@@ -38,7 +38,7 @@ protected:
                     /*DefiningParentOffset=*/std::nullopt,
                     /*DieTag=*/dwarf::DW_TAG_variable, /*UnitID=*/0,
                     /*IsTU=*/false);
-    Table.finalize(TestPrinter->getAP(), "names");
+    Table.finalize();
 
     std::vector<std::vector<StringRef>> Order;
     for (const AccelTableBase::HashList &Bucket : Table.getBuckets()) {
