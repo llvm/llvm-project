@@ -13,6 +13,7 @@
 #include "Symbols.h"
 #include "lld/Common/LLVM.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/TinyPtrVector.h"
 
 #include <limits>
@@ -48,14 +49,9 @@ struct OutputSectionAttributes {
   ~OutputSectionAttributes();
 
   uint64_t size = 0;
-  // These flags answer two questions without relying on section attributes:
-  // 1. Should this section count as code when estimating the branch span?
-  //    Either flag being true is sufficient.
-  // 2. Can this section host extenders, and does it contain branches that
-  //    may need extensions? Only branch-source sections qualify; their
-  //    input-section boundaries are eligible insertion points.
-  bool containsBranchTarget = false;
-  // __objc_stubs never set this flag by design
+  // Whether this section contains branches that may need extensions. Only such
+  // sections can host extenders; their input-section boundaries are eligible
+  // insertion points. __objc_stubs never set this flag by design.
   bool containsBranchSource = false;
   // The section's calls, by chunk of inputs.
   std::vector<CallChunk> callChunks;
@@ -90,6 +86,11 @@ public:
   llvm::TinyPtrVector<Defined *> segmentEndSymbols;
 
 private:
+  bool
+  codeSpanExceedsBranchRange(const OutputSectionAttributesMap &osecAttrs,
+                             llvm::function_ref<bool(const OutputSection *)>
+                                 containsBranchTarget) const;
+
   std::vector<OutputSection *> sections;
 };
 

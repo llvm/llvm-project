@@ -1398,37 +1398,6 @@ void ConcatOutputSection::finalizeContents() {
   }
 }
 
-bool OutputSegment::needsBranchExtension(
-    const OutputSectionAttributesMap &osecAttrs) const {
-  assert(target->needsBranchExtension());
-  // Estimate branch space from the start of fist section to the
-  // end of the last section which contains both a branch source or
-  // branch target, including everything between them.
-  bool canHostExtenders = false;
-  uint64_t firstCodeVA = UINT64_MAX;
-  uint64_t lastCodeEndVA = 0;
-  uint64_t endVA = addr;
-  for (const OutputSection *osec : sections) {
-    if (!osec->isNeeded())
-      continue;
-    const auto &attrs = osecAttrs.at(osec);
-    canHostExtenders |= attrs.containsBranchSource;
-    endVA = alignToPowerOf2(endVA, osec->align);
-    uint64_t sectionVA = endVA;
-    endVA += attrs.size;
-    if (attrs.containsBranchSource || attrs.containsBranchTarget) {
-      firstCodeVA = std::min(firstCodeVA, sectionVA);
-      lastCodeEndVA = endVA;
-    }
-  }
-  if (!canHostExtenders || firstCodeVA == UINT64_MAX)
-    return false;
-  // Include intervening data and alignment, but not data outside the code span.
-  uint64_t span = lastCodeEndVA - firstCodeVA;
-  return span > target->backwardBranchRange ||
-         span > target->forwardBranchRange;
-}
-
 // The output sections that the scanned branches target.
 static DenseSet<const OutputSection *>
 findBranchTargets(ArrayRef<OutputSection *> sections,
@@ -1458,6 +1427,63 @@ findBranchTargets(ArrayRef<OutputSection *> sections,
   for (const auto &set : chunkTargets)
     targets.insert(set.begin(), set.end());
   return targets;
+}
+
+// Estimate branch space from the start of the first section to the end of the
+// last section which contains a branch source or branch target, including
+// everything between them.
+bool OutputSegment::codeSpanExceedsBranchRange(
+    const OutputSectionAttributesMap &osecAttrs,
+    function_ref<bool(const OutputSection *)> containsBranchTarget) const {
+  uint64_t firstCodeVA = UINT64_MAX;
+  uint64_t lastCodeEndVA = 0;
+  uint64_t endVA = addr;
+  for (const OutputSection *osec : sections) {
+    if (!osec->isNeeded())
+      continue;
+    const auto &attrs = osecAttrs.at(osec);
+    endVA = alignToPowerOf2(endVA, osec->align);
+    uint64_t sectionVA = endVA;
+    endVA += attrs.size;
+    if (attrs.containsBranchSource || containsBranchTarget(osec)) {
+      firstCodeVA = std::min(firstCodeVA, sectionVA);
+      lastCodeEndVA = endVA;
+    }
+  }
+  uint64_t span = lastCodeEndVA - firstCodeVA;
+  return span > target->backwardBranchRange ||
+         span > target->forwardBranchRange;
+}
+
+bool OutputSegment::needsBranchExtension(
+    const OutputSectionAttributesMap &osecAttrs) const {
+  assert(target->needsBranchExtension());
+  if (none_of(sections, [&](const OutputSection *osec) {
+        return osec->isNeeded() && osecAttrs.at(osec).containsBranchSource;
+      }))
+    return false;
+
+  // Fast path for binaries with a large __text: if the sections with branch
+  // sources exceed the branch range on their own, the branch targets need not
+  // be scanned for.
+  if (codeSpanExceedsBranchRange(osecAttrs, [](const OutputSection *) {
+        // No section is taken to contain a branch target.
+        return false;
+      }))
+    return true;
+  // Fast path for small binaries: if the whole segment is within the branch
+  // range, the branch targets need not be scanned for either.
+  if (!codeSpanExceedsBranchRange(osecAttrs, [](const OutputSection *) {
+        // Every section is taken to contain a branch target.
+        return true;
+      }))
+    return false;
+  // Slow path for everything in between: finding the branch targets takes a
+  // scan of every branch.
+  auto branchTargets = findBranchTargets(sections, osecAttrs);
+  return codeSpanExceedsBranchRange(osecAttrs, [&](const OutputSection *osec) {
+    return branchTargets.contains(osec);
+  });
 }
 
 void OutputSegment::computeOsecAttrs(OutputSectionAttributesMap &osecAttrs) {
@@ -1523,8 +1549,6 @@ void OutputSegment::computeOsecAttrs(OutputSectionAttributesMap &osecAttrs) {
                         [](const auto &calls) { return !calls.empty(); });
         });
   }
-  for (const auto *osec : findBranchTargets(sections, osecAttrs))
-    osecAttrs[osec].containsBranchTarget = true;
 }
 
 void OutputSegment::finalize(const OutputSectionAttributesMap *osecAttrs) {
