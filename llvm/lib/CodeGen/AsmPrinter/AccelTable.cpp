@@ -43,13 +43,19 @@ void AccelTableBase::computeBucketCount() {
 
 void AccelTableBase::finalize(AsmPrinter *Asm, StringRef Prefix) {
   // Create the individual hash data outputs.
+  SmallVector<std::pair<uint64_t, AccelTableData *>, 0> SortedValues;
   for (auto &E : Entries) {
+    std::vector<AccelTableData *> &Values = E.second.Values;
+    if (Values.size() < 2)
+      continue;
+    // Sort the values by order(), which is computed once per value.
+    SortedValues.clear();
+    for (AccelTableData *Value : Values)
+      SortedValues.emplace_back(Value->order(), Value);
+    llvm::stable_sort(SortedValues, llvm::less_first());
+    llvm::copy(make_second_range(SortedValues), Values.begin());
     // Unique the entries.
-    llvm::stable_sort(E.second.Values,
-                      [](const AccelTableData *A, const AccelTableData *B) {
-                        return *A < *B;
-                      });
-    E.second.Values.erase(llvm::unique(E.second.Values), E.second.Values.end());
+    Values.erase(llvm::unique(Values), Values.end());
   }
 
   // Figure out how many buckets we need, then compute the bucket contents and

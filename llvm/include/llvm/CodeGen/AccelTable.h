@@ -128,6 +128,8 @@ public:
 #endif
 protected:
   virtual uint64_t order() const = 0;
+
+  friend class AccelTableBase;
 };
 
 /// A base class holding non-template-dependant functionality of the AccelTable
