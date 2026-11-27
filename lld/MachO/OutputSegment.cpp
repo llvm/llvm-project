@@ -1012,11 +1012,16 @@ void BranchExtensionPlanner::computeCallsitesToVisit() {
 void BranchExtensionPlanner::computeCalleesToPlan() {
   // Planning does nothing for a callee with no callsites to visit and no stale
   // extensions to clear, which is most callees.
+  SmallVector<char, 0> toPlan(callees.size());
+  parallelFor(0, callees.size(), [&](size_t i) {
+    const auto &callee = *callees[i];
+    toPlan[i] = callee.extensionsBegin != callee.extensionsEnd ||
+                callee.farLowerEnd != 0 ||
+                callee.farUpperBegin != callee.callsites.size();
+  });
   calleesToPlan.clear();
-  for (auto *callee : callees)
-    if (callee->extensionsBegin != callee->extensionsEnd ||
-        callee->farLowerEnd != 0 ||
-        callee->farUpperBegin != callee->callsites.size())
+  for (auto [callee, selected] : zip(callees, toPlan))
+    if (selected)
       calleesToPlan.push_back(callee);
   // Sorting the few callees planned in each proposal is cheaper than sorting
   // every callee once. Their keys are copied out first: a comparison would
