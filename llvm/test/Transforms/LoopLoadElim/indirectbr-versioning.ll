@@ -9,54 +9,20 @@
 define void @indirectbr_in_loop(ptr %A, ptr %B, ptr %C, i64 %N, i64 %idx) {
 ; CHECK-LABEL: define void @indirectbr_in_loop(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[C:%.*]], i64 [[N:%.*]], i64 [[IDX:%.*]]) {
-; CHECK-NEXT:  [[LOOP_LVER_CHECK:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = shl i64 [[N]], 2
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[TMP0]], 4
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP1]]
-; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[C]], i64 [[TMP0]]
-; CHECK-NEXT:    [[BOUND0:%.*]] = icmp ult ptr [[A]], [[SCEVGEP1]]
-; CHECK-NEXT:    [[BOUND1:%.*]] = icmp ult ptr [[C]], [[SCEVGEP]]
-; CHECK-NEXT:    [[FOUND_CONFLICT:%.*]] = and i1 [[BOUND0]], [[BOUND1]]
-; CHECK-NEXT:    br i1 [[FOUND_CONFLICT]], label %[[LOOP_PH_LVER_ORIG:.*]], label %[[LOOP_PH:.*]]
-; CHECK:       [[LOOP_PH_LVER_ORIG]]:
-; CHECK-NEXT:    br label %[[LOOP_LVER_ORIG:.*]]
-; CHECK:       [[LOOP_LVER_ORIG]]:
-; CHECK-NEXT:    [[IV_LVER_ORIG:%.*]] = phi i64 [ 0, %[[LOOP_PH_LVER_ORIG]] ], [ [[IV_NEXT_LVER_ORIG:%.*]], %[[LATCH_LVER_ORIG:.*]] ]
-; CHECK-NEXT:    [[IV_NEXT_LVER_ORIG]] = add nuw nsw i64 [[IV_LVER_ORIG]], 1
-; CHECK-NEXT:    [[GEP_A_NEXT_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_NEXT_LVER_ORIG]]
-; CHECK-NEXT:    [[GEP_B_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV_LVER_ORIG]]
-; CHECK-NEXT:    [[GEP_C_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IV_LVER_ORIG]]
-; CHECK-NEXT:    [[GEP_A_LVER_ORIG:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_LVER_ORIG]]
-; CHECK-NEXT:    [[B_LVER_ORIG:%.*]] = load i32, ptr [[GEP_B_LVER_ORIG]], align 4
-; CHECK-NEXT:    [[A_P1_LVER_ORIG:%.*]] = add i32 [[B_LVER_ORIG]], 2
-; CHECK-NEXT:    store i32 [[A_P1_LVER_ORIG]], ptr [[GEP_A_NEXT_LVER_ORIG]], align 4
-; CHECK-NEXT:    [[A_LVER_ORIG:%.*]] = load i32, ptr [[GEP_A_LVER_ORIG]], align 4
-; CHECK-NEXT:    [[MUL_LVER_ORIG:%.*]] = mul i32 [[A_LVER_ORIG]], 2
-; CHECK-NEXT:    store i32 [[MUL_LVER_ORIG]], ptr [[GEP_C_LVER_ORIG]], align 4
-; CHECK-NEXT:    [[GEP_TBL_LVER_ORIG:%.*]] = getelementptr inbounds [2 x ptr], ptr @tbl, i64 0, i64 [[IDX]]
-; CHECK-NEXT:    [[ADDR_LVER_ORIG:%.*]] = load ptr, ptr [[GEP_TBL_LVER_ORIG]], align 8
-; CHECK-NEXT:    indirectbr ptr [[ADDR_LVER_ORIG]], [label %[[K_LVER_ORIG:.*]], label %[[LATCH_LVER_ORIG]]]
-; CHECK:       [[K_LVER_ORIG]]:
-; CHECK-NEXT:    br label %[[LATCH_LVER_ORIG]]
-; CHECK:       [[LATCH_LVER_ORIG]]:
-; CHECK-NEXT:    [[EC_LVER_ORIG:%.*]] = icmp eq i64 [[IV_NEXT_LVER_ORIG]], [[N]]
-; CHECK-NEXT:    br i1 [[EC_LVER_ORIG]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP_LVER_ORIG]]
-; CHECK:       [[LOOP_PH]]:
-; CHECK-NEXT:    [[LOAD_INITIAL:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:  [[LOOP_PH:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[STORE_FORWARDED:%.*]] = phi i32 [ [[LOAD_INITIAL]], %[[LOOP_PH]] ], [ [[A_P1:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[LOOP_PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[LOOP_PH]] ], [ [[IV_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[GEP_A_NEXT:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    [[GEP_C:%.*]] = getelementptr inbounds i32, ptr [[C]], i64 [[IV]]
 ; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[GEP_B]], align 4
-; CHECK-NEXT:    [[A_P1]] = add i32 [[B]], 2
+; CHECK-NEXT:    [[A_P1:%.*]] = add i32 [[B]], 2
 ; CHECK-NEXT:    store i32 [[A_P1]], ptr [[GEP_A_NEXT]], align 4
 ; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[GEP_A]], align 4
-; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[STORE_FORWARDED]], 2
+; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[A]], 2
 ; CHECK-NEXT:    store i32 [[MUL]], ptr [[GEP_C]], align 4
 ; CHECK-NEXT:    [[GEP_TBL:%.*]] = getelementptr inbounds [2 x ptr], ptr @tbl, i64 0, i64 [[IDX]]
 ; CHECK-NEXT:    [[ADDR:%.*]] = load ptr, ptr [[GEP_TBL]], align 8
@@ -66,11 +32,7 @@ define void @indirectbr_in_loop(ptr %A, ptr %B, ptr %C, i64 %N, i64 %idx) {
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT_LOOPEXIT2:.*]], label %[[LOOP]]
-; CHECK:       [[EXIT_LOOPEXIT]]:
-; CHECK-NEXT:    br label %[[EXIT:.*]]
 ; CHECK:       [[EXIT_LOOPEXIT2]]:
-; CHECK-NEXT:    br label %[[EXIT]]
-; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
 entry:
