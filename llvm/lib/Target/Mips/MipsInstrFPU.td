@@ -201,6 +201,7 @@ class MFC1_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC,
   InstSE<(outs DstRC:$rt), (ins SrcRC:$fs), !strconcat(opstr, "\t$rt, $fs"),
          [(set DstRC:$rt, (OpNode SrcRC:$fs))], FrmFR, opstr>, HARDFLOAT {
   let isMoveReg = 1;
+  let isCopMove = 1;
 }
 
 class MTC1_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC,
@@ -208,6 +209,7 @@ class MTC1_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC,
   InstSE<(outs DstRC:$fs), (ins SrcRC:$rt), !strconcat(opstr, "\t$rt, $fs"),
          [(set DstRC:$fs, (OpNode SrcRC:$rt))], FrmFR, opstr>, HARDFLOAT {
   let isMoveReg = 1;
+  let isCopMove = 1;
 }
 
 class MTC1_64_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC> :
