@@ -353,6 +353,9 @@ public:
   /// language plugin supports, in language type order.
   static std::vector<Language *> GetAllLanguageInstances();
 
+  /// Increases whenever the list of plugins changes.
+  static uint64_t GetLanguagePluginsGeneration();
+
   // LanguageRuntime
   static bool RegisterPlugin(
       llvm::StringRef name, llvm::StringRef description,
