@@ -251,7 +251,10 @@ public:
   // Subclasses should define:
   // static constexpr Atom Atoms[];
 
-  virtual void emit(AsmPrinter *Asm) const = 0;
+  /// Store the value of each atom of this entry in \p Values, in the order
+  /// of the Atoms of the subclass. Each value is emitted with the size of the
+  /// form of its atom.
+  virtual void getAtomValues(MutableArrayRef<uint64_t> Values) const = 0;
 
   static uint32_t hash(StringRef Buffer) { return djbHash(Buffer); }
 };
@@ -473,7 +476,7 @@ class LLVM_ABI AppleAccelTableOffsetData : public AppleAccelTableData {
 public:
   AppleAccelTableOffsetData(const DIE &D) : Die(D) {}
 
-  void emit(AsmPrinter *Asm) const override;
+  void getAtomValues(MutableArrayRef<uint64_t> Values) const override;
 
   static constexpr Atom Atoms[] = {
       Atom(dwarf::DW_ATOM_die_offset, dwarf::DW_FORM_data4)};
@@ -492,7 +495,7 @@ class LLVM_ABI AppleAccelTableTypeData : public AppleAccelTableOffsetData {
 public:
   AppleAccelTableTypeData(const DIE &D) : AppleAccelTableOffsetData(D) {}
 
-  void emit(AsmPrinter *Asm) const override;
+  void getAtomValues(MutableArrayRef<uint64_t> Values) const override;
 
   static constexpr Atom Atoms[] = {
       Atom(dwarf::DW_ATOM_die_offset, dwarf::DW_FORM_data4),
@@ -510,7 +513,7 @@ class LLVM_ABI AppleAccelTableStaticOffsetData : public AppleAccelTableData {
 public:
   AppleAccelTableStaticOffsetData(uint32_t Offset) : Offset(Offset) {}
 
-  void emit(AsmPrinter *Asm) const override;
+  void getAtomValues(MutableArrayRef<uint64_t> Values) const override;
 
   static constexpr Atom Atoms[] = {
       Atom(dwarf::DW_ATOM_die_offset, dwarf::DW_FORM_data4)};
@@ -536,7 +539,7 @@ public:
         QualifiedNameHash(QualifiedNameHash), Tag(Tag),
         ObjCClassIsImplementation(ObjCClassIsImplementation) {}
 
-  void emit(AsmPrinter *Asm) const override;
+  void getAtomValues(MutableArrayRef<uint64_t> Values) const override;
 
   static constexpr Atom Atoms[] = {
       Atom(dwarf::DW_ATOM_die_offset, dwarf::DW_FORM_data4),
