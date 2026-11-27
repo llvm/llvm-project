@@ -164,6 +164,21 @@ auto expectedConvertingConstructor() {
       hasDeclaration(cxxConstructorDecl(expectedConvertingConstructorDecl())));
 }
 
+// Copy and move assignments are handled by the framework.
+auto expectedAssignment() {
+  return cxxOperatorCallExpr(
+      hasOverloadedOperatorName("="), argumentCountIs(2),
+      callee(cxxMethodDecl(ofClass(expectedClass()),
+                           unless(anyOf(isCopyAssignmentOperator(),
+                                        isMoveAssignmentOperator())))));
+}
+
+// `operator=(const unexpected<G> &)` and `operator=(unexpected<G> &&)`.
+auto expectedErrorAssignment() {
+  return cxxOperatorCallExpr(expectedAssignment(),
+                             hasArgument(1, hasUnexpectedType()));
+}
+
 /// Ensures that `E` is mapped to a `BoolValue` and returns its formula.
 const Formula &forceBoolValue(Environment &Env, const Expr &E) {
   auto *Value = Env.get<BoolValue>(E);
@@ -319,7 +334,29 @@ void transferConvertingConstructor(const CXXConstructExpr *E,
     constructExpected(*E, *HasValueVal, State.Env);
 }
 
-// FIXME: Model the assignments and `swap`.
+void assignExpected(const CXXOperatorCallExpr &E, BoolValue &HasValueVal,
+                    Environment &Env) {
+  auto *Loc = Env.get<RecordStorageLocation>(*E.getArg(0));
+  if (Loc == nullptr)
+    return;
+  setHasValue(Loc, HasValueVal, Env);
+  // Assign a storage location for the whole expression.
+  Env.setStorageLocation(E, *Loc);
+}
+
+void transferValueAssignment(const CXXOperatorCallExpr *E,
+                             const MatchFinder::MatchResult &,
+                             LatticeTransferState &State) {
+  assignExpected(*E, State.Env.getBoolLiteralValue(true), State.Env);
+}
+
+void transferErrorAssignment(const CXXOperatorCallExpr *E,
+                             const MatchFinder::MatchResult &,
+                             LatticeTransferState &State) {
+  assignExpected(*E, State.Env.getBoolLiteralValue(false), State.Env);
+}
+
+// FIXME: Model `swap`.
 auto buildTransferMatchSwitch() {
   return CFGMatchSwitchBuilder<LatticeTransferState>()
       // expected::has_value, expected::operator bool
@@ -348,6 +385,12 @@ auto buildTransferMatchSwitch() {
       // expected::expected (value, default, in place)
       .CaseOfCFGStmt<CXXConstructExpr>(expectedConstructor(),
                                        transferValueConstructor)
+      // expected::operator= (unexpected)
+      .CaseOfCFGStmt<CXXOperatorCallExpr>(expectedErrorAssignment(),
+                                          transferErrorAssignment)
+      // expected::operator= (value)
+      .CaseOfCFGStmt<CXXOperatorCallExpr>(expectedAssignment(),
+                                          transferValueAssignment)
       .Build();
 }
 
