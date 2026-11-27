@@ -2497,6 +2497,9 @@ const Init *FieldInit::getBit(unsigned Bit) const {
 
 const Init *FieldInit::resolveReferences(Resolver &R) const {
   const Init *NewRec = Rec->resolveReferences(R);
+  // A field of an unset record is unset.
+  if (isa<UnsetInit>(NewRec))
+    return NewRec;
   if (NewRec != Rec)
     return FieldInit::get(NewRec, FieldName)->Fold(R.getCurrentRecord());
   return this;
