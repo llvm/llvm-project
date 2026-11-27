@@ -542,7 +542,8 @@ static void emitAtomicCmpXchg(CIRGenFunction &cgf, AtomicExpr *e, bool isWeak,
       cir::MemOrderAttr::get(&cgf.getMLIRContext(), successOrder),
       cir::MemOrderAttr::get(&cgf.getMLIRContext(), failureOrder),
       cir::SyncScopeKindAttr::get(&cgf.getMLIRContext(), scope),
-      builder.getI64IntegerAttr(ptr.getAlignment().getAsAlign().value()));
+      cir::AlignmentAttr::getOrEmpty(&cgf.getMLIRContext(),
+                                     ptr.getAlignment().getAsAlign().value()));
 
   cmpxchg.setIsVolatile(e->isVolatile());
   cmpxchg.setWeak(isWeak);
@@ -789,8 +790,8 @@ static void emitAtomicOp(CIRGenFunction &cgf, AtomicExpr *expr, Address dest,
     assert(!cir::MissingFeatures::atomicSyncScopeID());
 
     builder.createStore(loc, loadVal1, ptr, expr->isVolatile(),
-                        /*isNontemporal=*/false,
-                        /*align=*/mlir::IntegerAttr{}, scopeAttr, orderAttr);
+                        /*isNontemporal=*/false, cir::AlignmentAttr{},
+                        scopeAttr, orderAttr);
     return;
   }
 
@@ -929,7 +930,8 @@ static void emitAtomicOp(CIRGenFunction &cgf, AtomicExpr *expr, Address dest,
   case AtomicExpr::AO__atomic_test_and_set: {
     auto op = cir::AtomicTestAndSetOp::create(
         builder, loc, ptr.getPointer(), order,
-        builder.getI64IntegerAttr(ptr.getAlignment().getQuantity()),
+        cir::AlignmentAttr::getOrEmpty(builder.getContext(),
+                                       ptr.getAlignment().getQuantity()),
         expr->isVolatile());
     builder.createStore(loc, op, dest);
     return;
@@ -938,7 +940,8 @@ static void emitAtomicOp(CIRGenFunction &cgf, AtomicExpr *expr, Address dest,
   case AtomicExpr::AO__atomic_clear: {
     cir::AtomicClearOp::create(
         builder, loc, ptr.getPointer(), order,
-        builder.getI64IntegerAttr(ptr.getAlignment().getQuantity()),
+        cir::AlignmentAttr::getOrEmpty(builder.getContext(),
+                                       ptr.getAlignment().getQuantity()),
         expr->isVolatile());
     return;
   }

@@ -589,7 +589,7 @@ void cir::printOmittedTerminatorRegion(mlir::OpAsmPrinter &printer,
 
 void cir::AllocaOp::build(mlir::OpBuilder &odsBuilder,
                           mlir::OperationState &odsState, mlir::Type addr,
-                          llvm::StringRef name, mlir::IntegerAttr alignment) {
+                          llvm::StringRef name, cir::AlignmentAttr alignment) {
   odsState.addAttribute(getNameAttrName(odsState.name),
                         odsBuilder.getStringAttr(name));
   if (alignment) {
@@ -3192,15 +3192,17 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
     int64_t value;
     if (parseAlignmentBody(value).failed())
       return failure();
-    state.addAttribute(alignmentNameAttr, builder.getI64IntegerAttr(value));
+    state.addAttribute(alignmentNameAttr, cir::AlignmentAttr::getOrEmpty(
+                                              builder.getContext(), value));
   }
 
   if (parser.parseOptionalKeyword(preferredAlignmentNameAttr).succeeded()) {
     int64_t value;
     if (parseAlignmentBody(value).failed())
       return failure();
-    state.addAttribute(preferredAlignmentNameAttr,
-                       builder.getI64IntegerAttr(value));
+    state.addAttribute(
+        preferredAlignmentNameAttr,
+        cir::AlignmentAttr::getOrEmpty(builder.getContext(), value));
   }
 
   // Default to external linkage if no keyword is provided.
@@ -3521,11 +3523,12 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
     ::printComdatName(p, getComdatAttr());
   }
 
-  if (getAlignment())
-    p << " alignment(" << *getAlignment() << ')';
+  if (getAlignmentAttr())
+    p << " alignment(" << getAlignmentAttr().getAlign() << ')';
 
-  if (getPreferredAlignment())
-    p << " preferred_alignment(" << *getPreferredAlignment() << ')';
+  if (getPreferredAlignmentAttr())
+    p << " preferred_alignment(" << getPreferredAlignmentAttr().getAlign()
+      << ')';
 
   if (getLinkage() != GlobalLinkageKind::ExternalLinkage)
     p << ' ' << stringifyGlobalLinkageKind(getLinkage());

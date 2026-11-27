@@ -987,9 +987,10 @@ static void enterNewDeleteCleanup(CIRGenFunction &cgf, const CXXNewExpr *e,
         v = castOp.getSrc();
       }
       cir::AllocaOp alloca = v.getDefiningOp<cir::AllocaOp>();
+      cir::AlignmentAttr alignment = alloca.getAlignment();
       return RValue::get(cgf.getBuilder().createAlignedLoad(
           alloca.getLoc(), alloca.getAllocaType(), alloca,
-          llvm::MaybeAlign(alloca.getAlignment())));
+          alignment ? llvm::MaybeAlign(alignment.getAlign()) : std::nullopt));
     }
   };
   typedef CallDeleteDuringNew<ConditionalCleanupTraits> ConditionalCleanup;

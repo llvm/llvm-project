@@ -470,8 +470,8 @@ static void emitAtomicLockRelease(CIRGenFunction &cgf, const CallExpr *e) {
   auto scopeAttr = cir::SyncScopeKindAttr::get(&cgf.getMLIRContext(),
                                                cir::SyncScopeKind::System);
   builder.createStore(loc, zero, destAddr, /*isVolatile=*/false,
-                      /*isNontemporal=*/false,
-                      /*align=*/mlir::IntegerAttr{}, scopeAttr, orderAttr);
+                      /*isNontemporal=*/false, cir::AlignmentAttr{}, scopeAttr,
+                      orderAttr);
 }
 
 static void emitAtomicFenceOp(CIRGenFunction &cgf, const CallExpr *expr,
@@ -2669,7 +2669,8 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
 
     cir::ClearPaddingOp::create(
         builder, loc, addr.getPointer(),
-        builder.getI64IntegerAttr(addr.getAlignment().getQuantity()),
+        cir::AlignmentAttr::getOrEmpty(builder.getContext(),
+                                       addr.getAlignment().getQuantity()),
         mlir::ArrayAttr::get(&getMLIRContext(), paddingLocs));
     return RValue::get(nullptr);
   }

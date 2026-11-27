@@ -44,9 +44,11 @@ void OpenACCRecipeBuilderBase::makeAllocaCopy(mlir::Location loc,
 
   mlir::Type itrTy = cgf.cgm.convertType(cgf.getContext().UnsignedLongLongTy);
   auto itrPtrTy = cir::PointerType::get(itrTy);
-  mlir::IntegerAttr itrAlign =
-      cgf.cgm.getSize(cgf.getContext().getTypeAlignInChars(
-          cgf.getContext().UnsignedLongLongTy));
+  auto itrAlign = cir::AlignmentAttr::getOrEmpty(
+      &cgf.getMLIRContext(),
+      cgf.getContext()
+          .getTypeAlignInChars(cgf.getContext().UnsignedLongLongTy)
+          .getQuantity());
 
   auto loopBuilder = [&]() {
     auto itr = cir::AllocaOp::create(builder, loc, itrPtrTy, "itr", itrAlign);
@@ -223,9 +225,11 @@ std::pair<mlir::Value, mlir::Value> OpenACCRecipeBuilderBase::createBoundsLoop(
 
   mlir::Type itrTy = cgf.cgm.convertType(cgf.getContext().UnsignedLongLongTy);
   auto itrPtrTy = cir::PointerType::get(itrTy);
-  mlir::IntegerAttr itrAlign =
-      cgf.cgm.getSize(cgf.getContext().getTypeAlignInChars(
-          cgf.getContext().UnsignedLongLongTy));
+  auto itrAlign = cir::AlignmentAttr::getOrEmpty(
+      &cgf.getMLIRContext(),
+      cgf.getContext()
+          .getTypeAlignInChars(cgf.getContext().UnsignedLongLongTy)
+          .getQuantity());
   auto idxType = mlir::IndexType::get(&cgf.getMLIRContext());
 
   auto doSubscriptOp = [&](mlir::Value subVal,
@@ -614,7 +618,9 @@ void OpenACCRecipeBuilderBase::createReductionRecipeCombiner(
     mlir::Value zero =
         builder.getConstInt(loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), 0);
     mlir::Value itr = cir::AllocaOp::create(
-        builder, loc, itrPtrTy, "itr", cgf.cgm.getSize(cgf.getPointerAlign()));
+        builder, loc, itrPtrTy, "itr",
+        cir::AlignmentAttr::getOrEmpty(&cgf.getMLIRContext(),
+                                       cgf.getPointerAlign().getQuantity()));
     builder.CIRBaseBuilderTy::createStore(loc, zero, itr);
 
     builder.setInsertionPointAfter(builder.createFor(

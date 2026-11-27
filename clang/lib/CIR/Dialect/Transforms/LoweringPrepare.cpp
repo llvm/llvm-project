@@ -1726,7 +1726,7 @@ void LoweringPreparePass::emitGuardedInit(CIRBaseBuilderTy &builder,
     auto bytePtrTy = cir::PointerType::get(builder.getSIntNTy(8));
     mlir::Value bytePtr = builder.createBitcast(guardPtr, bytePtrTy);
     mlir::Value guardLoad = builder.createAlignedLoad(
-        globalOp.getLoc(), bytePtr, *guard.getAlignment());
+        globalOp.getLoc(), bytePtr, guard.getAlignmentValue());
 
     // Itanium ABI:
     //   An implementation supporting thread-safety on multiprocessor
@@ -2206,7 +2206,7 @@ cir::IfOp LoweringPreparePass::buildInitGuardCheck(CIRBaseBuilderTy &builder,
         getGuard, cir::PointerType::get(builder.getSIntNTy(8)));
 
   mlir::Value guardLoad =
-      builder.createAlignedLoad(loc, getGuardValue, *guard.getAlignment());
+      builder.createAlignedLoad(loc, getGuardValue, guard.getAlignmentValue());
   auto zero = builder.getConstantInt(loc, builder.getSIntNTy(8), 0);
   cir::CmpOp compare =
       builder.createCompare(loc, cir::CmpOpKind::eq, guardLoad, zero);
@@ -2650,7 +2650,7 @@ cir::GlobalOp LoweringPreparePass::getOrCreateConstAggregateGlobal(
   // First, check globals we've already discovered for this base name.
   for (cir::GlobalOp gv : versions) {
     if (gv.getSymType() == ty && gv.getInitialValue() == constant &&
-        gv.getAlignment() == alignment)
+        gv.getAlignmentValue() == alignment)
       return gv;
   }
 
@@ -2674,7 +2674,7 @@ cir::GlobalOp LoweringPreparePass::getOrCreateConstAggregateGlobal(
     versions.push_back(existingGv);
     if (existingGv.getSymType() == ty &&
         existingGv.getInitialValue() == constant &&
-        existingGv.getAlignment() == alignment)
+        existingGv.getAlignmentValue() == alignment)
       return existingGv;
     ++version;
   }
@@ -2756,7 +2756,7 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
   // Check for existing globals and create a new global with a unique name
   // if no match is found.
   cir::GlobalOp gv = getOrCreateConstAggregateGlobal(
-      builder, op.getLoc(), baseName, ty, constant, alloca.getAlignment());
+      builder, op.getLoc(), baseName, ty, constant, alloca.getAlignmentValue());
 
   // Now replace the store with get_global + copy.
   builder.setInsertionPoint(op);
@@ -2770,11 +2770,13 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
 
   cir::CIRDataLayout dataLayout(mlirModule);
   uint64_t naturalAlign = dataLayout.getTypeLanguageAlignment(ty);
-  if (alloca.getAlignment() != naturalAlign)
-    copyOp.setDstAlignment(alloca.getAlignment());
-  uint64_t srcAlign = gv.getAlignment().value_or(naturalAlign);
+  if (alloca.getAlignmentValue() != naturalAlign)
+    copyOp.setDstAlignmentAttr(alloca.getAlignment());
+  uint64_t srcAlign =
+      gv.getAlignmentAttr() ? gv.getAlignmentAttr().getAlign() : naturalAlign;
   if (srcAlign != naturalAlign)
-    copyOp.setSrcAlignment(srcAlign);
+    copyOp.setSrcAlignmentAttr(
+        cir::AlignmentAttr::getOrEmpty(op->getContext(), srcAlign));
 
   // Erase the original store.
   op.erase();
@@ -3470,7 +3472,10 @@ void LoweringPreparePass::buildCUDARegisterVars(cir::CIRBaseBuilderTy &builder,
       auto varSize = ConstantOp::create(
           builder, loc, IntAttr::get(sizeTy, size.getFixedValue()));
       auto align = ConstantOp::create(
-          builder, loc, IntAttr::get(intTy, global.getAlignment().value_or(1)));
+          builder, loc,
+          IntAttr::get(intTy, global.getAlignmentAttr()
+                                  ? global.getAlignmentAttr().getAlign()
+                                  : 1));
       builder.createCallOp(
           loc, cudaRegisterManagedVar,
           {fatbinHandle, managedPtr, hostVar, deviceName, varSize, align});
