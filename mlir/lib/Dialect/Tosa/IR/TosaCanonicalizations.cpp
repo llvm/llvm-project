@@ -2149,7 +2149,7 @@ OpFoldResult ReshapeOp::fold(FoldAdaptor adaptor) {
     return getResult();
   }
 
-  // Cannot create an ElementsAttr from non-int/float/index types
+  // Cannot create an ElementsAttr from non-int/float/index types.
   if (!inputTy.getElementType().isIntOrIndexOrFloat())
     return {};
 
