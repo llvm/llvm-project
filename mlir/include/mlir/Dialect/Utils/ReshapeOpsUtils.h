@@ -95,6 +95,14 @@ LogicalResult verifyReassociationIndicesNotEmpty(ReshapeOpTy op) {
   return success();
 }
 
+/// Returns `attr` reshaped to `newType`, which must hold as many elements as
+/// `attr`. Supports `DenseElementsAttr` and `DenseResourceElementsAttr`. A
+/// resource keeps its handle, so its data is not copied. Returns null if `attr`
+/// is null or of another kind, if `newType` has a dynamic shape, or if the
+/// element types differ, as for a quantized constant stored in its storage
+/// type.
+ElementsAttr reshapeElementsAttr(Attribute attr, ShapedType newType);
+
 template <typename ReshapeOpTy, typename InverseReshapeOpTy>
 OpFoldResult foldReshapeOp(ReshapeOpTy reshapeOp,
                            ArrayRef<Attribute> operands) {
@@ -102,14 +110,16 @@ OpFoldResult foldReshapeOp(ReshapeOpTy reshapeOp,
   if (reshapeOp.getSrcType() == reshapeOp.getType())
     return reshapeOp.getSrc();
 
-  // Reshape of a constant can be replaced with a new constant, but only when
-  // the result type has a static shape. DenseElementsAttr::reshape requires
-  // a static shape to preserve the element count invariant.
-  if (auto elements = dyn_cast_or_null<DenseElementsAttr>(operands.front())) {
-    auto resultType = cast<ShapedType>(reshapeOp.getResult().getType());
-    if (resultType.hasStaticShape())
-      return elements.reshape(resultType);
-  }
+  // Reshape of a constant can be replaced with a new constant. Don't fold the
+  // reshape of a resource with other uses: each constant would hold its own
+  // copy of the bytes after lowering.
+  Attribute source = operands.front();
+  if (isa_and_present<DenseResourceElementsAttr>(source) &&
+      !reshapeOp.getSrc().hasOneUse())
+    return nullptr;
+  if (ElementsAttr reshaped =
+          reshapeElementsAttr(source, reshapeOp.getResultType()))
+    return reshaped;
 
   // Fold if the producer reshape source has the same shape with at most 1
   // dynamic dimension.
