@@ -1785,6 +1785,10 @@ static bool hasSpecialNszSemantics(const Instruction *I) {
 
 bool llvm::canIgnoreSignBitOfZero(const Use &U) {
   auto *User = cast<Instruction>(U.getUser());
+  // Operand bundle operands are not floating-point inputs of the call.
+  if (auto *CB = dyn_cast<CallBase>(User); CB && !CB->isArgOperand(&U))
+    return false;
+
   if (auto *FPOp = dyn_cast<FPMathOperator>(User)) {
     if (FPOp->hasNoSignedZeros() && !hasSpecialNszSemantics(User))
       return true;
@@ -1844,6 +1848,10 @@ bool llvm::canIgnoreSignBitOfZero(const Use &U) {
 
 bool llvm::canIgnoreSignBitOfNaN(const Use &U) {
   auto *User = cast<Instruction>(U.getUser());
+  // Operand bundle operands are not floating-point inputs of the call.
+  if (auto *CB = dyn_cast<CallBase>(User); CB && !CB->isArgOperand(&U))
+    return false;
+
   if (auto *FPOp = dyn_cast<FPMathOperator>(User)) {
     if (FPOp->hasNoNaNs())
       return true;

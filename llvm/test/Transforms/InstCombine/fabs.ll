@@ -1444,7 +1444,9 @@ define nofpclass(nan) float @test_fabs_used_by_ret_nofpclass_nan(float %x) {
 
 define float @test_fabs_nsz_used_by_deopt_bundle_of_nnan_call(float %x, float %y) {
 ; CHECK-LABEL: @test_fabs_nsz_used_by_deopt_bundle_of_nnan_call(
-; CHECK-NEXT:    [[SEL:%.*]] = call nsz float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[X]]
+; CHECK-NEXT:    [[SEL:%.*]] = select nsz i1 [[CMP]], float [[X]], float [[NEG]]
 ; CHECK-NEXT:    [[R:%.*]] = call nnan float @llvm.fma.f32(float [[Y:%.*]], float [[Y]], float [[Y]]) [ "deopt"(float [[SEL]]) ]
 ; CHECK-NEXT:    ret float [[R]]
 ;
@@ -1457,7 +1459,9 @@ define float @test_fabs_nsz_used_by_deopt_bundle_of_nnan_call(float %x, float %y
 
 define float @test_fabs_nsz_used_by_deopt_bundle_of_fabs(float %x, float %y) {
 ; CHECK-LABEL: @test_fabs_nsz_used_by_deopt_bundle_of_fabs(
-; CHECK-NEXT:    [[SEL:%.*]] = call nsz float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[X]]
+; CHECK-NEXT:    [[SEL:%.*]] = select nsz i1 [[CMP]], float [[X]], float [[NEG]]
 ; CHECK-NEXT:    [[R:%.*]] = call float @llvm.fabs.f32(float [[Y:%.*]]) [ "deopt"(float [[SEL]]) ]
 ; CHECK-NEXT:    ret float [[R]]
 ;

@@ -366,7 +366,8 @@ define float @nsz_vector_reduce_fmax(<4 x float> %x) {
 define float @nsz_call_deopt_bundle(float %x, float %y) {
 ; CHECK-LABEL: define float @nsz_call_deopt_bundle(
 ; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = call nsz float @func(float [[Y]]) [ "deopt"(float [[X]]) ]
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @func(float [[Y]]) [ "deopt"(float [[Z]]) ]
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %z = fadd float %x, 0.000000e+00
@@ -377,7 +378,8 @@ define float @nsz_call_deopt_bundle(float %x, float %y) {
 define float @fabs_deopt_bundle(float %x, float %y) {
 ; CHECK-LABEL: define float @fabs_deopt_bundle(
 ; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = call float @llvm.fabs.f32(float [[Y]]) [ "deopt"(float [[X]]) ]
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call float @llvm.fabs.f32(float [[Y]]) [ "deopt"(float [[Z]]) ]
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %z = fadd float %x, 0.000000e+00
