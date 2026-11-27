@@ -23,10 +23,9 @@ define void @swap_8bytes(ptr %x, ptr %y) nounwind {
 ;
 ; BE32-LABEL: define void @swap_8bytes(
 ; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0:[0-9]+]] {
-; BE32-NEXT:    [[TMP:%.*]] = alloca [2 x i32], align 4
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 8, i1 false)
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b32>, ptr [[X]], align 1
 ; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 8, i1 false)
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 8, i1 false)
+; BE32-NEXT:    store <2 x b32> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
 ; BE32-NEXT:    ret void
 ;
   %tmp = alloca [2 x i32]
@@ -74,13 +73,27 @@ define void @swap_16bytes(ptr %x, ptr %y) nounwind {
 ;
 ;
 ;
-; CHECK-LABEL: define void @swap_16bytes(
-; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @swap_16bytes(
+; DEFAULT-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 1
+; DEFAULT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @swap_16bytes(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @swap_16bytes(
+; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[X]], align 1
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca [2 x i64]
   call void @llvm.memcpy.p0.p0.i64(ptr %tmp, ptr %x, i64 16, i1 false)
@@ -93,13 +106,28 @@ define void @swap_32bytes(ptr %x, ptr %y) nounwind {
 ;
 ;
 ;
-; CHECK-LABEL: define void @swap_32bytes(
-; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca [4 x i64], align 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 32, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 32, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 32, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @swap_32bytes(
+; DEFAULT-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b64>, ptr [[X]], align 1
+; DEFAULT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 32, i1 false)
+; DEFAULT-NEXT:    store <4 x b64> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @swap_32bytes(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca [4 x i64], align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 32, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 32, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 32, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @swap_32bytes(
+; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP:%.*]] = alloca [4 x i64], align 8
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 32, i1 false)
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 32, i1 false)
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 32, i1 false)
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca [4 x i64]
   call void @llvm.memcpy.p0.p0.i64(ptr %tmp, ptr %x, i64 32, i1 false)
@@ -129,13 +157,27 @@ define void @swap_mixed_struct(ptr %x, ptr %y) nounwind {
 ;
 ;
 ;
-; CHECK-LABEL: define void @swap_mixed_struct(
-; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca { ptr, i64 }, align 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @swap_mixed_struct(
+; DEFAULT-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 1
+; DEFAULT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @swap_mixed_struct(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca { ptr, i64 }, align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @swap_mixed_struct(
+; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[X]], align 1
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca { ptr, i64 }
   call void @llvm.memcpy.p0.p0.i64(ptr %tmp, ptr %x, i64 16, i1 false)
@@ -165,12 +207,22 @@ define void @memset_then_copy_16bytes(ptr %x) nounwind {
 ;
 ;
 ;
-; CHECK-LABEL: define void @memset_then_copy_16bytes(
-; CHECK-SAME: ptr [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP]], i8 0, i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @memset_then_copy_16bytes(
+; DEFAULT-SAME: ptr [[X:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    store <2 x b64> splat (b64 0), ptr [[X]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @memset_then_copy_16bytes(
+; NOBYTEVEC-SAME: ptr [[X:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP]], i8 0, i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @memset_then_copy_16bytes(
+; BE32-SAME: ptr [[X:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    store <4 x b32> splat (b32 0), ptr [[X]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca [2 x i64]
   call void @llvm.memset.p0.i64(ptr %tmp, i8 0, i64 16, i1 false)
@@ -210,14 +262,34 @@ define void @copy_halves_in(ptr %d, ptr %a, ptr %b) nounwind {
 ;
 ;
 ;
-; CHECK-LABEL: define void @copy_halves_in(
-; CHECK-SAME: ptr [[D:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[A]], i64 8, i1 false)
-; CHECK-NEXT:    [[TMP_8:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i64 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP_8]], ptr [[B]], i64 8, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @copy_halves_in(
+; DEFAULT-SAME: ptr [[D:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD1:%.*]] = load b64, ptr [[A]], align 1
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_VEC_INSERT:%.*]] = insertelement <2 x b64> undef, b64 [[TMP_SROA_0_0_COPYLOAD1]], i64 0
+; DEFAULT-NEXT:    [[TMP_SROA_0_8_COPYLOAD:%.*]] = load b64, ptr [[B]], align 1
+; DEFAULT-NEXT:    [[TMP_SROA_0_8_VEC_INSERT:%.*]] = insertelement <2 x b64> [[TMP_SROA_0_0_VEC_INSERT]], b64 [[TMP_SROA_0_8_COPYLOAD]], i64 1
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_8_VEC_INSERT]], ptr [[D]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @copy_halves_in(
+; NOBYTEVEC-SAME: ptr [[D:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[A]], i64 8, i1 false)
+; NOBYTEVEC-NEXT:    [[TMP_8:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i64 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP_8]], ptr [[B]], i64 8, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @copy_halves_in(
+; BE32-SAME: ptr [[D:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD1:%.*]] = load <2 x b32>, ptr [[A]], align 1
+; BE32-NEXT:    [[TMP_SROA_0_0_VEC_EXPAND:%.*]] = shufflevector <2 x b32> [[TMP_SROA_0_0_COPYLOAD1]], <2 x b32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; BE32-NEXT:    [[TMP_SROA_0_0_VECBLEND:%.*]] = shufflevector <4 x b32> [[TMP_SROA_0_0_VEC_EXPAND]], <4 x b32> undef, <4 x i32> <i32 0, i32 1, i32 6, i32 7>
+; BE32-NEXT:    [[TMP_SROA_0_8_COPYLOAD:%.*]] = load <2 x b32>, ptr [[B]], align 1
+; BE32-NEXT:    [[TMP_SROA_0_8_VEC_EXPAND:%.*]] = shufflevector <2 x b32> [[TMP_SROA_0_8_COPYLOAD]], <2 x b32> poison, <4 x i32> <i32 poison, i32 poison, i32 0, i32 1>
+; BE32-NEXT:    [[TMP_SROA_0_8_VECBLEND:%.*]] = shufflevector <4 x b32> [[TMP_SROA_0_8_VEC_EXPAND]], <4 x b32> [[TMP_SROA_0_0_VECBLEND]], <4 x i32> <i32 4, i32 5, i32 2, i32 3>
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_8_VECBLEND]], ptr [[D]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca [2 x i64]
   call void @llvm.memcpy.p0.p0.i64(ptr %tmp, ptr %a, i64 8, i1 false)
@@ -231,14 +303,32 @@ define void @copy_halves_out(ptr %a, ptr %d, ptr %e) nounwind {
 ;
 ;
 ;
-; CHECK-LABEL: define void @copy_halves_out(
-; CHECK-SAME: ptr [[A:%.*]], ptr [[D:%.*]], ptr [[E:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[A]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[TMP]], i64 8, i1 false)
-; CHECK-NEXT:    [[TMP_8:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i64 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[E]], ptr [[TMP_8]], i64 8, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @copy_halves_out(
+; DEFAULT-SAME: ptr [[A:%.*]], ptr [[D:%.*]], ptr [[E:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[A]], align 1
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_VEC_EXTRACT:%.*]] = extractelement <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], i64 0
+; DEFAULT-NEXT:    store b64 [[TMP_SROA_0_0_VEC_EXTRACT]], ptr [[D]], align 1
+; DEFAULT-NEXT:    [[TMP_SROA_0_8_VEC_EXTRACT:%.*]] = extractelement <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], i64 1
+; DEFAULT-NEXT:    store b64 [[TMP_SROA_0_8_VEC_EXTRACT]], ptr [[E]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @copy_halves_out(
+; NOBYTEVEC-SAME: ptr [[A:%.*]], ptr [[D:%.*]], ptr [[E:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[A]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[TMP]], i64 8, i1 false)
+; NOBYTEVEC-NEXT:    [[TMP_8:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i64 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[E]], ptr [[TMP_8]], i64 8, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @copy_halves_out(
+; BE32-SAME: ptr [[A:%.*]], ptr [[D:%.*]], ptr [[E:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[A]], align 1
+; BE32-NEXT:    [[TMP_SROA_0_0_VEC_EXTRACT:%.*]] = shufflevector <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], <4 x b32> poison, <2 x i32> <i32 0, i32 1>
+; BE32-NEXT:    store <2 x b32> [[TMP_SROA_0_0_VEC_EXTRACT]], ptr [[D]], align 1
+; BE32-NEXT:    [[TMP_SROA_0_8_VEC_EXTRACT:%.*]] = shufflevector <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], <4 x b32> poison, <2 x i32> <i32 2, i32 3>
+; BE32-NEXT:    store <2 x b32> [[TMP_SROA_0_8_VEC_EXTRACT]], ptr [[E]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca [2 x i64]
   call void @llvm.memcpy.p0.p0.i64(ptr %tmp, ptr %a, i64 16, i1 false)
@@ -271,13 +361,28 @@ define void @copy_32bytes_out_middle(ptr %a, ptr %d) nounwind {
 ;
 ;
 ;
-; CHECK-LABEL: define void @copy_32bytes_out_middle(
-; CHECK-SAME: ptr [[A:%.*]], ptr [[D:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca [4 x i64], align 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[A]], i64 32, i1 false)
-; CHECK-NEXT:    [[TMP_8:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i64 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[TMP_8]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @copy_32bytes_out_middle(
+; DEFAULT-SAME: ptr [[A:%.*]], ptr [[D:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b64>, ptr [[A]], align 1
+; DEFAULT-NEXT:    [[TMP_SROA_0_8_VEC_EXTRACT:%.*]] = shufflevector <4 x b64> [[TMP_SROA_0_0_COPYLOAD]], <4 x b64> poison, <2 x i32> <i32 1, i32 2>
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_8_VEC_EXTRACT]], ptr [[D]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @copy_32bytes_out_middle(
+; NOBYTEVEC-SAME: ptr [[A:%.*]], ptr [[D:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca [4 x i64], align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[A]], i64 32, i1 false)
+; NOBYTEVEC-NEXT:    [[TMP_8:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i64 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[TMP_8]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @copy_32bytes_out_middle(
+; BE32-SAME: ptr [[A:%.*]], ptr [[D:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP:%.*]] = alloca [4 x i64], align 8
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[A]], i64 32, i1 false)
+; BE32-NEXT:    [[TMP_8:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i64 8
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[TMP_8]], i64 16, i1 false)
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca [4 x i64]
   call void @llvm.memcpy.p0.p0.i64(ptr %tmp, ptr %a, i64 32, i1 false)
@@ -318,11 +423,9 @@ define void @copy_16bytes_memset_middle(ptr %a, ptr %d) nounwind {
 ;
 ; BE32-LABEL: define void @copy_16bytes_memset_middle(
 ; BE32-SAME: ptr [[A:%.*]], ptr [[D:%.*]]) #[[ATTR0]] {
-; BE32-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[A]], i64 16, i1 false)
-; BE32-NEXT:    [[TMP_4_TMP_4_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[TMP]], i32 4
-; BE32-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[TMP_4_TMP_4_SROA_IDX]], i8 0, i64 8, i1 false)
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[TMP]], i64 16, i1 false)
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[A]], align 1
+; BE32-NEXT:    [[TMP_SROA_0_4_VECBLEND:%.*]] = shufflevector <4 x b32> <b32 poison, b32 0, b32 0, b32 poison>, <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], <4 x i32> <i32 4, i32 1, i32 2, i32 7>
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_4_VECBLEND]], ptr [[D]], align 1
 ; BE32-NEXT:    ret void
 ;
   %tmp = alloca [2 x i64]
@@ -442,13 +545,27 @@ define void @swap_16bytes_memmove(ptr %x, ptr %y) nounwind {
 ;
 ;
 ;
-; CHECK-LABEL: define void @swap_16bytes_memmove(
-; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
-; CHECK-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @swap_16bytes_memmove(
+; DEFAULT-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 1
+; DEFAULT-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @swap_16bytes_memmove(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @swap_16bytes_memmove(
+; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[X]], align 1
+; BE32-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca [2 x i64]
   call void @llvm.memmove.p0.p0.i64(ptr %tmp, ptr %x, i64 16, i1 false)
@@ -490,13 +607,27 @@ define void @swap_v4f32(ptr %x, ptr %y) nounwind {
 }
 
 define void @swap_i124(ptr %x, ptr %y) nounwind {
-; CHECK-LABEL: define void @swap_i124(
-; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca i124, align 8
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @swap_i124(
+; DEFAULT-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 1
+; DEFAULT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @swap_i124(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca i124, align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @swap_i124(
+; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[X]], align 1
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca i124
   call void @llvm.memcpy.p0.p0.i64(ptr %tmp, ptr %x, i64 16, i1 false)
@@ -506,13 +637,27 @@ define void @swap_i124(ptr %x, ptr %y) nounwind {
 }
 
 define void @swap_v3i32(ptr %x, ptr %y) nounwind {
-; CHECK-LABEL: define void @swap_v3i32(
-; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca <3 x i32>, align 16
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @swap_v3i32(
+; DEFAULT-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 1
+; DEFAULT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @swap_v3i32(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca <3 x i32>, align 16
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @swap_v3i32(
+; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[X]], align 1
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca <3 x i32>
   call void @llvm.memcpy.p0.p0.i64(ptr %tmp, ptr %x, i64 16, i1 false)
@@ -526,27 +671,37 @@ define i32 @copy_out_partition_at_4(ptr %x, ptr %y) nounwind {
 ;
 ;
 ;
-; P64-LABEL: define i32 @copy_out_partition_at_4(
-; P64-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; P64-NEXT:    [[TMP_SROA_2:%.*]] = alloca [16 x i8], align 4
-; P64-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load i32, ptr [[X]], align 1
-; P64-NEXT:    [[TMP_SROA_2_0_X_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
-; P64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP_SROA_2]], ptr align 1 [[TMP_SROA_2_0_X_SROA_IDX]], i64 16, i1 false)
-; P64-NEXT:    [[TMP_SROA_3_0_X_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 20
-; P64-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_3_0_X_SROA_IDX]], align 1
-; P64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[Y]], ptr align 4 [[TMP_SROA_2]], i64 16, i1 false)
-; P64-NEXT:    [[R:%.*]] = add i32 [[TMP_SROA_0_0_COPYLOAD]], [[TMP_SROA_3_0_COPYLOAD]]
-; P64-NEXT:    ret i32 [[R]]
+; DEFAULT-LABEL: define i32 @copy_out_partition_at_4(
+; DEFAULT-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load i32, ptr [[X]], align 1
+; DEFAULT-NEXT:    [[TMP_SROA_2_0_X_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; DEFAULT-NEXT:    [[TMP_SROA_2_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[TMP_SROA_2_0_X_SROA_IDX]], align 1
+; DEFAULT-NEXT:    [[TMP_SROA_3_0_X_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 20
+; DEFAULT-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_3_0_X_SROA_IDX]], align 1
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_2_0_COPYLOAD]], ptr [[Y]], align 1
+; DEFAULT-NEXT:    [[R:%.*]] = add i32 [[TMP_SROA_0_0_COPYLOAD]], [[TMP_SROA_3_0_COPYLOAD]]
+; DEFAULT-NEXT:    ret i32 [[R]]
+;
+; NOBYTEVEC-LABEL: define i32 @copy_out_partition_at_4(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP_SROA_2:%.*]] = alloca [16 x i8], align 4
+; NOBYTEVEC-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load i32, ptr [[X]], align 1
+; NOBYTEVEC-NEXT:    [[TMP_SROA_2_0_X_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 4
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP_SROA_2]], ptr align 1 [[TMP_SROA_2_0_X_SROA_IDX]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    [[TMP_SROA_3_0_X_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[X]], i64 20
+; NOBYTEVEC-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_3_0_X_SROA_IDX]], align 1
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[Y]], ptr align 4 [[TMP_SROA_2]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    [[R:%.*]] = add i32 [[TMP_SROA_0_0_COPYLOAD]], [[TMP_SROA_3_0_COPYLOAD]]
+; NOBYTEVEC-NEXT:    ret i32 [[R]]
 ;
 ; BE32-LABEL: define i32 @copy_out_partition_at_4(
 ; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; BE32-NEXT:    [[TMP_SROA_2:%.*]] = alloca [16 x i8], align 4
 ; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load i32, ptr [[X]], align 1
 ; BE32-NEXT:    [[TMP_SROA_2_0_X_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[X]], i32 4
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP_SROA_2]], ptr align 1 [[TMP_SROA_2_0_X_SROA_IDX]], i64 16, i1 false)
+; BE32-NEXT:    [[TMP_SROA_2_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[TMP_SROA_2_0_X_SROA_IDX]], align 1
 ; BE32-NEXT:    [[TMP_SROA_3_0_X_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[X]], i32 20
 ; BE32-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_3_0_X_SROA_IDX]], align 1
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[Y]], ptr align 4 [[TMP_SROA_2]], i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_2_0_COPYLOAD]], ptr [[Y]], align 1
 ; BE32-NEXT:    [[R:%.*]] = add i32 [[TMP_SROA_0_0_COPYLOAD]], [[TMP_SROA_3_0_COPYLOAD]]
 ; BE32-NEXT:    ret i32 [[R]]
 ;
@@ -562,29 +717,42 @@ define i32 @copy_out_partition_at_4(ptr %x, ptr %y) nounwind {
 }
 
 define i64 @copy_through_temp_load_ptr(ptr %s) nounwind {
-; P64-LABEL: define i64 @copy_through_temp_load_ptr(
-; P64-SAME: ptr [[S:%.*]]) #[[ATTR0]] {
-; P64-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load ptr, ptr [[S]], align 1
-; P64-NEXT:    [[TMP_SROA_2_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 8
-; P64-NEXT:    [[TMP_SROA_2_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_2_0_S_SROA_IDX]], align 1
-; P64-NEXT:    [[TMP_SROA_3_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 12
-; P64-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_3_0_S_SROA_IDX]], align 1
-; P64-NEXT:    call void @llvm.memset.p0.i64(ptr [[S]], i8 0, i64 16, i1 false)
-; P64-NEXT:    [[V:%.*]] = load i64, ptr [[TMP_SROA_0_0_COPYLOAD]], align 8
-; P64-NEXT:    [[I_EXT:%.*]] = zext i32 [[TMP_SROA_2_0_COPYLOAD]] to i64
-; P64-NEXT:    [[R:%.*]] = add i64 [[V]], [[I_EXT]]
-; P64-NEXT:    ret i64 [[R]]
+; DEFAULT-LABEL: define i64 @copy_through_temp_load_ptr(
+; DEFAULT-SAME: ptr [[S:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[S]], align 1
+; DEFAULT-NEXT:    call void @llvm.memset.p0.i64(ptr [[S]], i8 0, i64 16, i1 false)
+; DEFAULT-NEXT:    [[TMP1:%.*]] = bitcast <2 x b64> [[TMP_SROA_0_0_COPYLOAD]] to <4 x i32>
+; DEFAULT-NEXT:    [[LOCAL_SROA_0_0_VEC_EXTRACT:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
+; DEFAULT-NEXT:    [[TMP2:%.*]] = bitcast <2 x i32> [[LOCAL_SROA_0_0_VEC_EXTRACT]] to i64
+; DEFAULT-NEXT:    [[TMP3:%.*]] = inttoptr i64 [[TMP2]] to ptr
+; DEFAULT-NEXT:    [[LOCAL_SROA_0_8_VEC_EXTRACT:%.*]] = extractelement <4 x i32> [[TMP1]], i64 2
+; DEFAULT-NEXT:    [[V:%.*]] = load i64, ptr [[TMP3]], align 8
+; DEFAULT-NEXT:    [[I_EXT:%.*]] = zext i32 [[LOCAL_SROA_0_8_VEC_EXTRACT]] to i64
+; DEFAULT-NEXT:    [[R:%.*]] = add i64 [[V]], [[I_EXT]]
+; DEFAULT-NEXT:    ret i64 [[R]]
+;
+; NOBYTEVEC-LABEL: define i64 @copy_through_temp_load_ptr(
+; NOBYTEVEC-SAME: ptr [[S:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load ptr, ptr [[S]], align 1
+; NOBYTEVEC-NEXT:    [[TMP_SROA_2_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 8
+; NOBYTEVEC-NEXT:    [[TMP_SROA_2_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_2_0_S_SROA_IDX]], align 1
+; NOBYTEVEC-NEXT:    [[TMP_SROA_3_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 12
+; NOBYTEVEC-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_3_0_S_SROA_IDX]], align 1
+; NOBYTEVEC-NEXT:    call void @llvm.memset.p0.i64(ptr [[S]], i8 0, i64 16, i1 false)
+; NOBYTEVEC-NEXT:    [[V:%.*]] = load i64, ptr [[TMP_SROA_0_0_COPYLOAD]], align 8
+; NOBYTEVEC-NEXT:    [[I_EXT:%.*]] = zext i32 [[TMP_SROA_2_0_COPYLOAD]] to i64
+; NOBYTEVEC-NEXT:    [[R:%.*]] = add i64 [[V]], [[I_EXT]]
+; NOBYTEVEC-NEXT:    ret i64 [[R]]
 ;
 ; BE32-LABEL: define i64 @copy_through_temp_load_ptr(
 ; BE32-SAME: ptr [[S:%.*]]) #[[ATTR0]] {
-; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load ptr, ptr [[S]], align 1
-; BE32-NEXT:    [[TMP_SROA_2_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i32 4
-; BE32-NEXT:    [[TMP_SROA_2_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_2_0_S_SROA_IDX]], align 1
-; BE32-NEXT:    [[TMP_SROA_3_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i32 8
-; BE32-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_3_0_S_SROA_IDX]], align 1
-; BE32-NEXT:    [[TMP_SROA_4_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i32 12
-; BE32-NEXT:    [[TMP_SROA_4_0_COPYLOAD:%.*]] = load i32, ptr [[TMP_SROA_4_0_S_SROA_IDX]], align 1
+; BE32-NEXT:    [[LOCAL_SROA_0:%.*]] = alloca <4 x b32>, align 16
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD1:%.*]] = load <4 x b32>, ptr [[S]], align 1
 ; BE32-NEXT:    call void @llvm.memset.p0.i64(ptr [[S]], i8 0, i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_COPYLOAD1]], ptr [[LOCAL_SROA_0]], align 16
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load ptr, ptr [[LOCAL_SROA_0]], align 16
+; BE32-NEXT:    [[LOCAL_SROA_0_8_LOCAL_8_SROA_IDX2:%.*]] = getelementptr inbounds i8, ptr [[LOCAL_SROA_0]], i32 8
+; BE32-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[LOCAL_SROA_0_8_LOCAL_8_SROA_IDX2]], align 8
 ; BE32-NEXT:    [[V:%.*]] = load i64, ptr [[TMP_SROA_0_0_COPYLOAD]], align 8
 ; BE32-NEXT:    [[I_EXT:%.*]] = zext i32 [[TMP_SROA_3_0_COPYLOAD]] to i64
 ; BE32-NEXT:    [[R:%.*]] = add i64 [[V]], [[I_EXT]]
@@ -648,23 +816,30 @@ define i64 @copy_through_temp_load_ptr_reversed(ptr %s) nounwind {
 }
 
 define ptr @copy_through_temp_load_ptr_only(ptr noalias %s) nounwind {
-; P64-LABEL: define ptr @copy_through_temp_load_ptr_only(
-; P64-SAME: ptr noalias [[S:%.*]]) #[[ATTR0]] {
-; P64-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load ptr, ptr [[S]], align 1
-; P64-NEXT:    [[TMP_SROA_2_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 8
-; P64-NEXT:    [[TMP_SROA_2_0_COPYLOAD:%.*]] = load i64, ptr [[TMP_SROA_2_0_S_SROA_IDX]], align 1
-; P64-NEXT:    call void @llvm.memset.p0.i64(ptr [[S]], i8 0, i64 16, i1 false)
-; P64-NEXT:    ret ptr [[TMP_SROA_0_0_COPYLOAD]]
+; DEFAULT-LABEL: define ptr @copy_through_temp_load_ptr_only(
+; DEFAULT-SAME: ptr noalias [[S:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[LOCAL_SROA_0:%.*]] = alloca <2 x b64>, align 16
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[S]], align 1
+; DEFAULT-NEXT:    call void @llvm.memset.p0.i64(ptr [[S]], i8 0, i64 16, i1 false)
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], ptr [[LOCAL_SROA_0]], align 16
+; DEFAULT-NEXT:    [[LOCAL_SROA_0_0_LOCAL_SROA_0_0_P:%.*]] = load ptr, ptr [[LOCAL_SROA_0]], align 16
+; DEFAULT-NEXT:    ret ptr [[LOCAL_SROA_0_0_LOCAL_SROA_0_0_P]]
+;
+; NOBYTEVEC-LABEL: define ptr @copy_through_temp_load_ptr_only(
+; NOBYTEVEC-SAME: ptr noalias [[S:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load ptr, ptr [[S]], align 1
+; NOBYTEVEC-NEXT:    [[TMP_SROA_2_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 8
+; NOBYTEVEC-NEXT:    [[TMP_SROA_2_0_COPYLOAD:%.*]] = load i64, ptr [[TMP_SROA_2_0_S_SROA_IDX]], align 1
+; NOBYTEVEC-NEXT:    call void @llvm.memset.p0.i64(ptr [[S]], i8 0, i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret ptr [[TMP_SROA_0_0_COPYLOAD]]
 ;
 ; BE32-LABEL: define ptr @copy_through_temp_load_ptr_only(
 ; BE32-SAME: ptr noalias [[S:%.*]]) #[[ATTR0]] {
-; BE32-NEXT:    [[LOCAL_SROA_2:%.*]] = alloca [12 x i8], align 4
-; BE32-NEXT:    [[TMP_SROA_2:%.*]] = alloca [12 x i8], align 4
-; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load ptr, ptr [[S]], align 1
-; BE32-NEXT:    [[TMP_SROA_2_0_S_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[S]], i32 4
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[TMP_SROA_2]], ptr align 1 [[TMP_SROA_2_0_S_SROA_IDX]], i64 12, i1 false)
+; BE32-NEXT:    [[LOCAL_SROA_0:%.*]] = alloca <4 x b32>, align 16
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD1:%.*]] = load <4 x b32>, ptr [[S]], align 1
 ; BE32-NEXT:    call void @llvm.memset.p0.i64(ptr [[S]], i8 0, i64 16, i1 false)
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[LOCAL_SROA_2]], ptr align 4 [[TMP_SROA_2]], i64 12, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_COPYLOAD1]], ptr [[LOCAL_SROA_0]], align 16
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load ptr, ptr [[LOCAL_SROA_0]], align 16
 ; BE32-NEXT:    ret ptr [[TMP_SROA_0_0_COPYLOAD]]
 ;
   %local = alloca [2 x i64]
@@ -677,32 +852,42 @@ define ptr @copy_through_temp_load_ptr_only(ptr noalias %s) nounwind {
 }
 
 define i64 @copy_40bytes_out_split_tail(ptr %a, ptr %d, ptr %e) nounwind {
-; P64-LABEL: define i64 @copy_40bytes_out_split_tail(
-; P64-SAME: ptr [[A:%.*]], ptr [[D:%.*]], ptr [[E:%.*]]) #[[ATTR0]] {
-; P64-NEXT:    [[TMP_SROA_2:%.*]] = alloca [2 x i64], align 8
-; P64-NEXT:    [[TMP_SROA_3:%.*]] = alloca [2 x i64], align 8
-; P64-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load i64, ptr [[A]], align 1
-; P64-NEXT:    [[TMP_SROA_2_0_A_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
-; P64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP_SROA_2]], ptr align 1 [[TMP_SROA_2_0_A_SROA_IDX]], i64 16, i1 false)
-; P64-NEXT:    [[TMP_SROA_3_0_A_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 24
-; P64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP_SROA_3]], ptr align 1 [[TMP_SROA_3_0_A_SROA_IDX]], i64 16, i1 false)
-; P64-NEXT:    call void @llvm.memset.p0.i64(ptr [[A]], i8 0, i64 40, i1 false)
-; P64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[D]], ptr align 8 [[TMP_SROA_2]], i64 16, i1 false)
-; P64-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[E]], ptr align 8 [[TMP_SROA_3]], i64 16, i1 false)
-; P64-NEXT:    ret i64 [[TMP_SROA_0_0_COPYLOAD]]
+; DEFAULT-LABEL: define i64 @copy_40bytes_out_split_tail(
+; DEFAULT-SAME: ptr [[A:%.*]], ptr [[D:%.*]], ptr [[E:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load i64, ptr [[A]], align 1
+; DEFAULT-NEXT:    [[TMP_SROA_2_0_A_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; DEFAULT-NEXT:    [[TMP_SROA_2_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[TMP_SROA_2_0_A_SROA_IDX]], align 1
+; DEFAULT-NEXT:    [[TMP_SROA_3_0_A_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 24
+; DEFAULT-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[TMP_SROA_3_0_A_SROA_IDX]], align 1
+; DEFAULT-NEXT:    call void @llvm.memset.p0.i64(ptr [[A]], i8 0, i64 40, i1 false)
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_2_0_COPYLOAD]], ptr [[D]], align 1
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_3_0_COPYLOAD]], ptr [[E]], align 1
+; DEFAULT-NEXT:    ret i64 [[TMP_SROA_0_0_COPYLOAD]]
+;
+; NOBYTEVEC-LABEL: define i64 @copy_40bytes_out_split_tail(
+; NOBYTEVEC-SAME: ptr [[A:%.*]], ptr [[D:%.*]], ptr [[E:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP_SROA_2:%.*]] = alloca [2 x i64], align 8
+; NOBYTEVEC-NEXT:    [[TMP_SROA_3:%.*]] = alloca [2 x i64], align 8
+; NOBYTEVEC-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load i64, ptr [[A]], align 1
+; NOBYTEVEC-NEXT:    [[TMP_SROA_2_0_A_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP_SROA_2]], ptr align 1 [[TMP_SROA_2_0_A_SROA_IDX]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    [[TMP_SROA_3_0_A_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 24
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP_SROA_3]], ptr align 1 [[TMP_SROA_3_0_A_SROA_IDX]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memset.p0.i64(ptr [[A]], i8 0, i64 40, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[D]], ptr align 8 [[TMP_SROA_2]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[E]], ptr align 8 [[TMP_SROA_3]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret i64 [[TMP_SROA_0_0_COPYLOAD]]
 ;
 ; BE32-LABEL: define i64 @copy_40bytes_out_split_tail(
 ; BE32-SAME: ptr [[A:%.*]], ptr [[D:%.*]], ptr [[E:%.*]]) #[[ATTR0]] {
-; BE32-NEXT:    [[TMP_SROA_2:%.*]] = alloca [2 x i64], align 8
-; BE32-NEXT:    [[TMP_SROA_3:%.*]] = alloca [2 x i64], align 8
 ; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load i64, ptr [[A]], align 1
 ; BE32-NEXT:    [[TMP_SROA_2_0_A_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i32 8
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP_SROA_2]], ptr align 1 [[TMP_SROA_2_0_A_SROA_IDX]], i64 16, i1 false)
+; BE32-NEXT:    [[TMP_SROA_2_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[TMP_SROA_2_0_A_SROA_IDX]], align 1
 ; BE32-NEXT:    [[TMP_SROA_3_0_A_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i32 24
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP_SROA_3]], ptr align 1 [[TMP_SROA_3_0_A_SROA_IDX]], i64 16, i1 false)
+; BE32-NEXT:    [[TMP_SROA_3_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[TMP_SROA_3_0_A_SROA_IDX]], align 1
 ; BE32-NEXT:    call void @llvm.memset.p0.i64(ptr [[A]], i8 0, i64 40, i1 false)
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[D]], ptr align 8 [[TMP_SROA_2]], i64 16, i1 false)
-; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[E]], ptr align 8 [[TMP_SROA_3]], i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_2_0_COPYLOAD]], ptr [[D]], align 1
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_3_0_COPYLOAD]], ptr [[E]], align 1
 ; BE32-NEXT:    ret i64 [[TMP_SROA_0_0_COPYLOAD]]
 ;
   %tmp = alloca [5 x i64]
@@ -717,13 +902,27 @@ define i64 @copy_40bytes_out_split_tail(ptr %a, ptr %d, ptr %e) nounwind {
 }
 
 define void @swap_x86_fp80(ptr %x, ptr %y) nounwind {
-; CHECK-LABEL: define void @swap_x86_fp80(
-; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca x86_fp80, align 16
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @swap_x86_fp80(
+; DEFAULT-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 1
+; DEFAULT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @swap_x86_fp80(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca x86_fp80, align 16
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @swap_x86_fp80(
+; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[X]], align 1
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca x86_fp80
   call void @llvm.memcpy.p0.p0.i64(ptr %tmp, ptr %x, i64 16, i1 false)
@@ -733,13 +932,27 @@ define void @swap_x86_fp80(ptr %x, ptr %y) nounwind {
 }
 
 define void @swap_16bytes_memcpy_inline(ptr %x, ptr %y) nounwind {
-; CHECK-LABEL: define void @swap_16bytes_memcpy_inline(
-; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
-; CHECK-NEXT:    call void @llvm.memcpy.inline.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.inline.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @swap_16bytes_memcpy_inline(
+; DEFAULT-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 1
+; DEFAULT-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @swap_16bytes_memcpy_inline(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.inline.p0.p0.i64(ptr [[TMP]], ptr [[X]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.inline.p0.p0.i64(ptr [[Y]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @swap_16bytes_memcpy_inline(
+; BE32-SAME: ptr [[X:%.*]], ptr [[Y:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_COPYLOAD:%.*]] = load <4 x b32>, ptr [[X]], align 1
+; BE32-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[Y]], i64 16, i1 false)
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_COPYLOAD]], ptr [[Y]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca [2 x i64]
   call void @llvm.memcpy.inline.p0.p0.i64(ptr %tmp, ptr %x, i64 16, i1 false)
@@ -749,18 +962,35 @@ define void @swap_16bytes_memcpy_inline(ptr %x, ptr %y) nounwind {
 }
 
 define void @memset_var_then_copy_16bytes(ptr %x, i8 %v) nounwind {
-; CHECK-LABEL: define void @memset_var_then_copy_16bytes(
-; CHECK-SAME: ptr [[X:%.*]], i8 [[V:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP]], i8 [[V]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[TMP]], i64 16, i1 false)
-; CHECK-NEXT:    ret void
+; DEFAULT-LABEL: define void @memset_var_then_copy_16bytes(
+; DEFAULT-SAME: ptr [[X:%.*]], i8 [[V:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_ZEXT:%.*]] = zext i8 [[V]] to i64
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_ISPLAT:%.*]] = mul i64 [[TMP_SROA_0_0_ZEXT]], 72340172838076673
+; DEFAULT-NEXT:    [[TMP1:%.*]] = bitcast i64 [[TMP_SROA_0_0_ISPLAT]] to b64
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_VSPLAT_SPLATINSERT:%.*]] = insertelement <2 x b64> poison, b64 [[TMP1]], i64 0
+; DEFAULT-NEXT:    [[TMP_SROA_0_0_VSPLAT_SPLAT:%.*]] = shufflevector <2 x b64> [[TMP_SROA_0_0_VSPLAT_SPLATINSERT]], <2 x b64> poison, <2 x i32> zeroinitializer
+; DEFAULT-NEXT:    store <2 x b64> [[TMP_SROA_0_0_VSPLAT_SPLAT]], ptr [[X]], align 1
+; DEFAULT-NEXT:    ret void
+;
+; NOBYTEVEC-LABEL: define void @memset_var_then_copy_16bytes(
+; NOBYTEVEC-SAME: ptr [[X:%.*]], i8 [[V:%.*]]) #[[ATTR0]] {
+; NOBYTEVEC-NEXT:    [[TMP:%.*]] = alloca [2 x i64], align 8
+; NOBYTEVEC-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP]], i8 [[V]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[X]], ptr [[TMP]], i64 16, i1 false)
+; NOBYTEVEC-NEXT:    ret void
+;
+; BE32-LABEL: define void @memset_var_then_copy_16bytes(
+; BE32-SAME: ptr [[X:%.*]], i8 [[V:%.*]]) #[[ATTR0]] {
+; BE32-NEXT:    [[TMP_SROA_0_0_ZEXT:%.*]] = zext i8 [[V]] to i32
+; BE32-NEXT:    [[TMP_SROA_0_0_ISPLAT:%.*]] = mul i32 [[TMP_SROA_0_0_ZEXT]], 16843009
+; BE32-NEXT:    [[TMP1:%.*]] = bitcast i32 [[TMP_SROA_0_0_ISPLAT]] to b32
+; BE32-NEXT:    [[TMP_SROA_0_0_VSPLAT_SPLATINSERT:%.*]] = insertelement <4 x b32> poison, b32 [[TMP1]], i64 0
+; BE32-NEXT:    [[TMP_SROA_0_0_VSPLAT_SPLAT:%.*]] = shufflevector <4 x b32> [[TMP_SROA_0_0_VSPLAT_SPLATINSERT]], <4 x b32> poison, <4 x i32> zeroinitializer
+; BE32-NEXT:    store <4 x b32> [[TMP_SROA_0_0_VSPLAT_SPLAT]], ptr [[X]], align 1
+; BE32-NEXT:    ret void
 ;
   %tmp = alloca [2 x i64]
   call void @llvm.memset.p0.i64(ptr %tmp, i8 %v, i64 16, i1 false)
   call void @llvm.memcpy.p0.p0.i64(ptr %x, ptr %tmp, i64 16, i1 false)
   ret void
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; DEFAULT: {{.*}}
-; NOBYTEVEC: {{.*}}

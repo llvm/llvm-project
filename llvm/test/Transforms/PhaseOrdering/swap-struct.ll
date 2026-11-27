@@ -7,12 +7,9 @@ define void @swap_i64x2(ptr noundef nonnull align 8 dereferenceable(16) %x, ptr 
 ; CHECK-LABEL: define void @swap_i64x2(
 ; CHECK-SAME: ptr nofree noundef nonnull align 8 captures(none) dereferenceable(16) [[X:%.*]], ptr nofree noundef nonnull align 8 captures(none) dereferenceable(16) [[Y:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[T:%.*]] = alloca [2 x i64], align 8
-; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[T]])
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) [[T]], ptr noundef nonnull align 8 dereferenceable(16) [[X]], i64 16, i1 false)
+; CHECK-NEXT:    [[T_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 8
 ; CHECK-NEXT:    tail call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) [[X]], ptr noundef nonnull align 8 dereferenceable(16) [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) [[Y]], ptr noundef nonnull align 8 dereferenceable(16) [[T]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[T]])
+; CHECK-NEXT:    store <2 x b64> [[T_SROA_0_0_COPYLOAD]], ptr [[Y]], align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -29,12 +26,9 @@ define void @swap_ptr_i64(ptr noundef nonnull align 8 dereferenceable(16) %x, pt
 ; CHECK-LABEL: define void @swap_ptr_i64(
 ; CHECK-SAME: ptr nofree noundef nonnull align 8 captures(none) dereferenceable(16) [[X:%.*]], ptr nofree noundef nonnull align 8 captures(none) dereferenceable(16) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[T:%.*]] = alloca { ptr, i64 }, align 8
-; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[T]])
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) [[T]], ptr noundef nonnull align 8 dereferenceable(16) [[X]], i64 16, i1 false)
+; CHECK-NEXT:    [[T_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 8
 ; CHECK-NEXT:    tail call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) [[X]], ptr noundef nonnull align 8 dereferenceable(16) [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) [[Y]], ptr noundef nonnull align 8 dereferenceable(16) [[T]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[T]])
+; CHECK-NEXT:    store <2 x b64> [[T_SROA_0_0_COPYLOAD]], ptr [[Y]], align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -51,12 +45,9 @@ define void @swap_padded(ptr noundef nonnull align 8 dereferenceable(16) %x, ptr
 ; CHECK-LABEL: define void @swap_padded(
 ; CHECK-SAME: ptr nofree noundef nonnull align 8 captures(none) dereferenceable(16) [[X:%.*]], ptr nofree noundef nonnull align 8 captures(none) dereferenceable(16) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[T:%.*]] = alloca { i64, i32 }, align 8
-; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[T]])
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) [[T]], ptr noundef nonnull align 8 dereferenceable(16) [[X]], i64 16, i1 false)
+; CHECK-NEXT:    [[T_SROA_0_0_COPYLOAD:%.*]] = load <2 x b64>, ptr [[X]], align 8
 ; CHECK-NEXT:    tail call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) [[X]], ptr noundef nonnull align 8 dereferenceable(16) [[Y]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 8 dereferenceable(16) [[Y]], ptr noundef nonnull align 8 dereferenceable(16) [[T]], i64 16, i1 false)
-; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr nonnull [[T]])
+; CHECK-NEXT:    store <2 x b64> [[T_SROA_0_0_COPYLOAD]], ptr [[Y]], align 8
 ; CHECK-NEXT:    ret void
 ;
 entry:

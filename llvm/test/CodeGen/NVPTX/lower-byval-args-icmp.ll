@@ -21,17 +21,8 @@ define ptx_kernel void @icmp_unused(ptr byval(%S) align 8 %arg) {
 ;
 ; PTX-LABEL: icmp_unused(
 ; PTX:       {
-; PTX-NEXT:    .local .align 8 .b8 __local_depot0[16];
-; PTX-NEXT:    .reg .b64 %SP;
-; PTX-NEXT:    .reg .b64 %SPL;
-; PTX-NEXT:    .reg .b64 %rd<3>;
 ; PTX-EMPTY:
 ; PTX-NEXT:  // %bb.0:
-; PTX-NEXT:    mov.b64 %SPL, __local_depot0;
-; PTX-NEXT:    ld.param.b64 %rd1, [icmp_unused_param_0+8];
-; PTX-NEXT:    st.local.b64 [%SPL+8], %rd1;
-; PTX-NEXT:    ld.param.b64 %rd2, [icmp_unused_param_0];
-; PTX-NEXT:    st.local.b64 [%SPL], %rd2;
 ; PTX-NEXT:    ret;
   %cmp = icmp eq ptr %arg, null
   ret void
