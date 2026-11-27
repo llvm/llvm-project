@@ -201,7 +201,8 @@ Example:
 
 #### Non-brstack mode format
 
-Requires `no_lbr` header followed by an optional event name:
+Use `no_brstack` for basic-sample profiles, optionally followed by
+space-separated event names. The legacy `no_lbr` header is also accepted:
 
 ```
 no_lbr <event_name>
@@ -237,6 +238,9 @@ Structured profile format with block-level granularity. More resilient to
 binary changes and supports stale profile matching.
 
 #### Schema
+
+By default, `brstack` is emitted for the branch-profile flag. The legacy `lbr`
+flag is also accepted on input and is emitted with `--legacy-profile-headers`.
 
 Defined in `ProfileYAMLMapping.h`:
 
