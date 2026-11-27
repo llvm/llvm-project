@@ -84,11 +84,13 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/DebugInfo/BTF/BTF.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicsBPF.h"
+#include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/Type.h"
@@ -1050,8 +1052,13 @@ DIType *BPFAbstractMemberAccess::computeTypeAccess(CallInst *Call,
 
 static GlobalVariable *getOrCreateAmaGlobal(Module &M, DIType *Root,
                                             IntegerType *ValueType,
-                                            StringRef RelocSuffix) {
-  const std::string Prefix = ("llvm." + Root->getName()).str();
+                                            StringRef RelocSuffix,
+                                            StringRef Imm32) {
+  std::string Prefix = ("llvm." + Root->getName()).str();
+  // Keep Imm32 in the name, so that globals with and without it stay distinct
+  // after modules are linked together.
+  if (!Imm32.empty())
+    Prefix += ("." + Imm32).str();
   std::string Name = (Twine(Prefix) + RelocSuffix).str();
   for (unsigned N = 1; GlobalValue *Existing = M.getNamedValue(Name); ++N) {
     auto *GV = dyn_cast<GlobalVariable>(Existing);
@@ -1068,6 +1075,8 @@ static GlobalVariable *getOrCreateAmaGlobal(Module &M, DIType *Root,
   auto *GV = new GlobalVariable(M, ValueType, false,
                                 GlobalValue::ExternalLinkage, nullptr, Name);
   GV->addAttribute(BPFCoreSharedInfo::AmaAttr);
+  if (!Imm32.empty())
+    GV->addAttribute(BPFCoreSharedInfo::EnumValueImm32Attr, Imm32);
   GV->setMetadata(LLVMContext::MD_preserve_access_index, Root);
   return GV;
 }
@@ -1089,11 +1098,32 @@ bool BPFAbstractMemberAccess::transformGEPChain(CallInst *Call,
       return false;
   }
 
+  // Clang gives the call a range when the enum value is converted to a type
+  // of at most 32 bits. Keep the value in the range of int or unsigned int
+  // with a 32-bit immediate, so that the conversion can go away.
+  std::optional<ConstantRange> Range;
+  StringRef Imm32;
+  if (IsFieldInfo && CInfo.AccessIndex == BTF::ENUM_VALUE)
+    if (std::optional<ConstantRange> CallRange = Call->getRange()) {
+      ConstantRange Full32 = ConstantRange::getFull(32);
+      if (Full32.signExtend(64).contains(*CallRange)) {
+        Range = Full32.signExtend(64);
+        Imm32 = "signed";
+      } else if (Full32.zeroExtend(64).contains(*CallRange)) {
+        Range = Full32.zeroExtend(64);
+        Imm32 = "unsigned";
+      }
+    }
+
   BasicBlock *BB = Call->getParent();
   auto *ValueType = IsFieldInfo ? cast<IntegerType>(Call->getType())
                                 : Type::getInt64Ty(Call->getContext());
-  auto *GV = getOrCreateAmaGlobal(*M, Root, ValueType, RelocSuffix);
+  auto *GV = getOrCreateAmaGlobal(*M, Root, ValueType, RelocSuffix, Imm32);
   Instruction *Input = new LoadInst(ValueType, GV, "", Call->getIterator());
+  if (Range)
+    Input->setMetadata(LLVMContext::MD_range,
+                       MDBuilder(Call->getContext())
+                           .createRange(Range->getLower(), Range->getUpper()));
   if (!IsFieldInfo) {
     auto *GEP = GetElementPtrInst::Create(Type::getInt8Ty(Call->getContext()),
                                           Base, Input);
@@ -1145,6 +1175,8 @@ bool BPFAbstractMemberAccess::transformGEPChain(CallInst *Call,
   // representing a relocation is used.
   Instruction *PassThroughInst =
       BPFCoreSharedInfo::insertPassThrough(M, BB, Input, Call);
+  if (Range)
+    cast<CallInst>(PassThroughInst)->addRangeRetAttr(*Range);
   Call->replaceAllUsesWith(PassThroughInst);
   Call->eraseFromParent();
 
