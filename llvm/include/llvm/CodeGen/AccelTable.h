@@ -17,6 +17,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/CodeGen/DIE.h"
 #include "llvm/CodeGen/DwarfStringPoolEntry.h"
@@ -100,6 +101,10 @@
 ///
 /// An Apple Accelerator Table can be serialized by calling emitAppleAccelTable
 /// function.
+///
+/// The tables are emitted either through an AsmPrinter, or into a buffer when
+/// the offsets of all strings and units are known, without going through the
+/// MC layer. Both use the same encoder and produce the same bytes.
 
 namespace llvm {
 
@@ -455,6 +460,23 @@ void emitAppleAccelTable(AsmPrinter *Asm, AccelTable<DataT> &Contents,
 }
 
 LLVM_ABI void
+emitAppleAccelTableImpl(SmallVectorImpl<char> &Buffer,
+                        llvm::endianness Endianness, AccelTableBase &Contents,
+                        ArrayRef<AppleAccelTableData::Atom> Atoms);
+
+/// Append an Apple Accelerator Table consisting of entries in the specified
+/// AccelTable to \p Buffer, without going through the MC layer. The string
+/// offsets of the entries must be known. The DataT template parameter should
+/// be derived from AppleAccelTableData.
+template <typename DataT>
+void emitAppleAccelTable(SmallVectorImpl<char> &Buffer,
+                         llvm::endianness Endianness,
+                         AccelTable<DataT> &Contents) {
+  static_assert(std::is_convertible<DataT *, AppleAccelTableData *>::value);
+  emitAppleAccelTableImpl(Buffer, Endianness, Contents, DataT::Atoms);
+}
+
+LLVM_ABI void
 emitDWARF5AccelTable(AsmPrinter *Asm, DWARF5AccelTable &Contents,
                      const DwarfDebug &DD,
                      ArrayRef<std::unique_ptr<DwarfCompileUnit>> CUs);
@@ -466,6 +488,17 @@ emitDWARF5AccelTable(AsmPrinter *Asm, DWARF5AccelTable &Contents,
 LLVM_ABI void emitDWARF5AccelTable(
     AsmPrinter *Asm, DWARF5AccelTable &Contents,
     ArrayRef<std::variant<MCSymbol *, uint64_t>> CUs,
+    llvm::function_ref<std::optional<DWARF5AccelTable::UnitIndexAndEncoding>(
+        const DWARF5AccelTableData &)>
+        getIndexForEntry);
+
+/// Append a 32-bit DWARF v5 Accelerator Table consisting of entries in the
+/// specified AccelTable to \p Buffer, without going through the MC layer.
+/// \p CUs contains the offsets of the compilation units, and the string
+/// offsets of the entries must be known.
+LLVM_ABI void emitDWARF5AccelTable(
+    SmallVectorImpl<char> &Buffer, llvm::endianness Endianness,
+    DWARF5AccelTable &Contents, ArrayRef<uint64_t> CUs,
     llvm::function_ref<std::optional<DWARF5AccelTable::UnitIndexAndEncoding>(
         const DWARF5AccelTableData &)>
         getIndexForEntry);

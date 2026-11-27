@@ -369,10 +369,10 @@ protected:
   void emitCommonSectionsAndWriteCompileUnitsToTheOutput();
 
   /// Emit apple accelerator sections.
-  void emitAppleAcceleratorSections(const Triple &TargetTriple);
+  void emitAppleAcceleratorSections();
 
   /// Emit .debug_names section.
-  void emitDWARFv5DebugNamesSection(const Triple &TargetTriple);
+  void emitDWARFv5DebugNamesSection();
 
   /// Emit string sections.
   void emitStringSections();

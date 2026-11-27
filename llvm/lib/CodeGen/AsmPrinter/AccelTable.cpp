@@ -21,6 +21,7 @@
 #include "llvm/CodeGen/DIE.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbol.h"
+#include "llvm/Support/EndianStream.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
@@ -81,9 +82,9 @@ void AccelTableBase::finalize() {
 
 namespace {
 /// The accelerator table writers below are templates over their output, which
-/// provides the functions of AsmPrinterOutput. AsmPrinterOutput emits through
-/// an AsmPrinter: string and unit offsets are relocated where the target needs
-/// it.
+/// is one of two classes providing the same functions. AsmPrinterOutput emits
+/// through an AsmPrinter: string and unit offsets are relocated where the
+/// target needs it.
 class AsmPrinterOutput {
 public:
   using Label = MCSymbol *;
@@ -129,6 +130,90 @@ public:
 
 private:
   AsmPrinter *const Asm;
+};
+
+/// BufferOutput writes the tables into a buffer, when the offsets of all the
+/// strings and units are known, without going through the MC layer. It writes
+/// 32-bit DWARF, and patches the two forward label differences of .debug_names
+/// (the unit length and the abbreviation table size) in finish().
+class BufferOutput {
+public:
+  /// A label is an index in LabelOffsets.
+  using Label = unsigned;
+
+  BufferOutput(SmallVectorImpl<char> &Buffer, llvm::endianness Endianness)
+      : Buffer(Buffer), Start(Buffer.size()), Endianness(Endianness) {}
+
+  void finish() {
+    for (auto [Offset, Hi, Lo] : Fixups)
+      support::endian::write32(Buffer.data() + Offset,
+                               LabelOffsets[Hi] - LabelOffsets[Lo], Endianness);
+  }
+
+  dwarf::FormParams getFormParams() const { return {5, 4, dwarf::DWARF32}; }
+
+  void addComment(const Twine &) {}
+  void emitInt8(uint8_t Value) { Buffer.push_back(Value); }
+  void emitInt16(uint16_t Value) { write(Value); }
+  void emitInt32(uint32_t Value) { write(Value); }
+  void emitIntValue(uint64_t Value, unsigned Size) {
+    assert(isUIntN(8 * Size, Value) && "Value does not fit");
+    switch (Size) {
+    case 1:
+      return emitInt8(Value);
+    case 2:
+      return emitInt16(Value);
+    case 4:
+      return emitInt32(Value);
+    }
+    assert(Size == 8 && "Unsupported integer size");
+    write(Value);
+  }
+  void emitULEB128(uint64_t Value, const char * = nullptr) {
+    appendLEB128<LEB128Sign::Unsigned>(Buffer, Value);
+  }
+  void emitBytes(StringRef Data) { Buffer.append(Data.begin(), Data.end()); }
+  void emitDwarfStringOffset(DwarfStringPoolEntryRef String) {
+    emitIntValue(String.getOffset(), sizeof(uint32_t));
+  }
+  void emitDwarfSymbolReference(const MCSymbol *) {
+    llvm_unreachable("Symbols cannot be written into a buffer");
+  }
+  void emitDwarfLengthOrOffset(uint64_t Value) {
+    emitIntValue(Value, sizeof(uint32_t));
+  }
+  Label emitDwarfUnitLength(const Twine &, const Twine &) {
+    Label End = createLabel(""), Begin = createLabel("");
+    emitLabelDifference(End, Begin, sizeof(uint32_t));
+    emitLabel(Begin);
+    return End;
+  }
+  void emitValueToAlignment(Align Alignment) {
+    Buffer.resize(Start + alignTo(Buffer.size() - Start, Alignment));
+  }
+
+  Label createLabel(const Twine &) {
+    LabelOffsets.push_back(0);
+    return LabelOffsets.size() - 1;
+  }
+  void emitLabel(Label L) { LabelOffsets[L] = Buffer.size(); }
+  void emitLabelDifference(Label Hi, Label Lo, unsigned Size) {
+    assert(Size == sizeof(uint32_t) && "Unsupported label difference size");
+    Fixups.push_back({Buffer.size(), Hi, Lo});
+    emitInt32(0);
+  }
+
+private:
+  template <typename T> void write(T Value) {
+    support::endian::write(Buffer, Value, Endianness);
+  }
+
+  SmallVectorImpl<char> &Buffer;
+  const size_t Start;
+  const llvm::endianness Endianness;
+  SmallVector<uint64_t, 4> LabelOffsets;
+  /// The label differences to write: their offset in Buffer and their labels.
+  SmallVector<std::tuple<size_t, Label, Label>, 2> Fixups;
 };
 
 /// Base class for writing out Accelerator tables. It holds the common
@@ -802,6 +887,15 @@ void llvm::emitAppleAccelTableImpl(AsmPrinter *Asm, AccelTableBase &Contents,
   AppleAccelTableWriter<AsmPrinterOutput>(Out, Contents, Atoms).emit();
 }
 
+void llvm::emitAppleAccelTableImpl(SmallVectorImpl<char> &Buffer,
+                                   llvm::endianness Endianness,
+                                   AccelTableBase &Contents,
+                                   ArrayRef<AppleAccelTableData::Atom> Atoms) {
+  Contents.finalize();
+  BufferOutput Out(Buffer, Endianness);
+  AppleAccelTableWriter<BufferOutput>(Out, Contents, Atoms).emit();
+}
+
 void llvm::emitDWARF5AccelTable(
     AsmPrinter *Asm, DWARF5AccelTable &Contents, const DwarfDebug &DD,
     ArrayRef<std::unique_ptr<DwarfCompileUnit>> CUs) {
@@ -883,6 +977,23 @@ void llvm::emitDWARF5AccelTable(
   Dwarf5AccelTableWriter<AsmPrinterOutput>(Out, Contents, CUs, TypeUnits,
                                            getIndexForEntry, false)
       .emit();
+}
+
+void llvm::emitDWARF5AccelTable(
+    SmallVectorImpl<char> &Buffer, llvm::endianness Endianness,
+    DWARF5AccelTable &Contents, ArrayRef<uint64_t> CUs,
+    llvm::function_ref<std::optional<DWARF5AccelTable::UnitIndexAndEncoding>(
+        const DWARF5AccelTableData &)>
+        getIndexForEntry) {
+  std::vector<std::variant<MCSymbol *, uint64_t>> CompUnits(CUs.begin(),
+                                                            CUs.end());
+  Contents.finalize();
+  BufferOutput Out(Buffer, Endianness);
+  Dwarf5AccelTableWriter<BufferOutput>(Out, Contents, CompUnits,
+                                       /*TypeUnits=*/{}, getIndexForEntry,
+                                       false)
+      .emit();
+  Out.finish();
 }
 
 void AppleAccelTableOffsetData::getAtomValues(
