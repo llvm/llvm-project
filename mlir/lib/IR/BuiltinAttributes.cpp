@@ -1101,9 +1101,6 @@ static DenseElementsAttr getWithType(DenseElementsAttr attr, ShapedType type) {
   return DenseElementsAttr::getFromRawBuffer(type, attr.getRawData());
 }
 
-/// Return a new DenseElementsAttr that has the same data as the current
-/// attribute, but has been reshaped to 'newType'. The new type must have the
-/// same total number of elements as well as element type.
 DenseElementsAttr DenseElementsAttr::reshape(ShapedType newType) {
   ShapedType curType = getType();
   if (curType == newType)
