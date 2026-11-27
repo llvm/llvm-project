@@ -1973,6 +1973,50 @@ func.func @expand_shape_splat_constant_dynamic_result(%n: index) -> tensor<?xi32
 
 // -----
 
+func.func @expand_shape_dense_resource() -> tensor<2x4x2xi32> {
+  %c0 = arith.constant dense_resource<__elided__> : tensor<2x8xi32>
+  %0 = tensor.expand_shape %c0 [[0], [1, 2]] output_shape [2, 4, 2]
+      : tensor<2x8xi32> into tensor<2x4x2xi32>
+  return %0 : tensor<2x4x2xi32>
+}
+// CHECK-LABEL: @expand_shape_dense_resource
+//       CHECK:   %[[CST:.*]] = arith.constant dense_resource<__elided__> : tensor<2x4x2xi32>
+//   CHECK-NOT:   tensor.expand_shape
+//       CHECK:   return %[[CST]]
+
+// -----
+
+func.func @collapse_shape_dense_resource() -> tensor<2x8xi32> {
+  %c0 = arith.constant dense_resource<__elided__> : tensor<2x4x2xi32>
+  %0 = tensor.collapse_shape %c0 [[0], [1, 2]]
+      : tensor<2x4x2xi32> into tensor<2x8xi32>
+  return %0 : tensor<2x8xi32>
+}
+// CHECK-LABEL: @collapse_shape_dense_resource
+//       CHECK:   %[[CST:.*]] = arith.constant dense_resource<__elided__> : tensor<2x8xi32>
+//   CHECK-NOT:   tensor.collapse_shape
+//       CHECK:   return %[[CST]]
+
+// -----
+
+// A quantized constant stores its values in the storage type, so a reshape of
+// it doesn't fold into a constant of the quantized result type.
+func.func @collapse_shape_quantized_constant_no_fold()
+    -> tensor<3x!quant.uniform<i8:f32, 1.0>> {
+  %0 = "tosa.const"() <{values = dense<[[1, 2, 3]]> : tensor<1x3xi8>}>
+      : () -> tensor<1x3x!quant.uniform<i8:f32, 1.0>>
+  %1 = tensor.collapse_shape %0 [[0, 1]]
+      : tensor<1x3x!quant.uniform<i8:f32, 1.0>>
+      into tensor<3x!quant.uniform<i8:f32, 1.0>>
+  return %1 : tensor<3x!quant.uniform<i8:f32, 1.0>>
+}
+// CHECK-LABEL: @collapse_shape_quantized_constant_no_fold
+//       CHECK:   %[[CST:.*]] = tosa.const values(dense<{{\[\[}}1, 2, 3]]> : tensor<1x3xi8>)
+//       CHECK:   %[[RES:.*]] = tensor.collapse_shape %[[CST]]
+//       CHECK:   return %[[RES]]
+
+// -----
+
 // CHECK-LABEL: func @fold_rank
 func.func @fold_rank() -> (index) {
   %const_0 = arith.constant dense<[[[1, -2, 1, 36]], [[0, 2, -1, 64]]]>
