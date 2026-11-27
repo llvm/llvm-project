@@ -180,11 +180,12 @@ TEST(LibraryOptionsTest, Parser) {
 TEST(LibraryOptionsTest, ToolArgs) {
   BumpPtrAllocator Alloc;
   TestLibraryOptions O;
-  auto Parse = [&](std::vector<const char *> Argv) {
+  auto Parse = [&](std::vector<const char *> Argv, bool Forward = false) {
     Argv.insert(Argv.begin(), "prog");
     SmallVector<StringRef> Inputs;
-    std::string Err = toString(
-        opt::parseToolArgs(O, Argv.size(), Argv.data(), Alloc, Inputs));
+    std::string Err =
+        toString(opt::parseToolArgs(O, Argv.size(), Argv.data(), Alloc, Inputs,
+                                    Forward ? &Inputs : nullptr));
     return Err + "|" + join(Inputs, " ");
   };
   EXPECT_EQ(Parse({"a", "-lib-count", "5", "b", "--", "-lib-enable"}),
@@ -194,6 +195,7 @@ TEST(LibraryOptionsTest, ToolArgs) {
   EXPECT_EQ(Parse({"-lib-countt=1"}),
             "unknown argument '-lib-countt=1', did you mean '-lib-count=1'?|");
   EXPECT_EQ(Parse({"-lib-count=x"}), "invalid value 'x' in '-lib-count=x'|");
+  EXPECT_EQ(Parse({"-x", "a", "-lib-count=2"}, true), "|-x a");
 }
 
 // A static RegisterLibraryOptions connects the struct to
