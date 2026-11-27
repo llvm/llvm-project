@@ -48,11 +48,11 @@ protected:
   Location loc;
   llvm::StringMap<unsigned> recordNames;
 
-  mlir::IntegerAttr getAlignOne(mlir::MLIRContext *ctx) {
+  cir::AlignmentAttr getAlignOne(mlir::MLIRContext *ctx) {
     // Note that mlir::IntegerType is used instead of cir::IntType here because
     // we don't need sign information for this to be useful, so keep it simple.
     clang::CharUnits align = clang::CharUnits::One();
-    return b.getI64IntegerAttr(align.getQuantity());
+    return cir::AlignmentAttr::getOrEmpty(b.getContext(), align.getQuantity());
   }
 
   mlir::StringAttr getUniqueRecordName(const std::string &baseName) {

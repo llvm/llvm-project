@@ -402,12 +402,16 @@ lowerMemTransferOp(CIROp op, typename CIROp::Adaptor adaptor,
                    mlir::ConversionPatternRewriter &rewriter) {
   mlir::ArrayAttr argAttrs;
   if (op.getDstAlignment() || op.getSrcAlignment()) {
-    mlir::NamedAttribute dstAlignAttr = rewriter.getNamedAttr(
-        mlir::LLVM::LLVMDialect::getAlignAttrName(),
-        rewriter.getI64IntegerAttr(op.getDstAlignment().value_or(1)));
-    mlir::NamedAttribute srcAlignAttr = rewriter.getNamedAttr(
-        mlir::LLVM::LLVMDialect::getAlignAttrName(),
-        rewriter.getI64IntegerAttr(op.getSrcAlignment().value_or(1)));
+    uint64_t dstAlign =
+        op.getDstAlignment() ? op.getDstAlignment()->getAlign() : 1;
+    uint64_t srcAlign =
+        op.getSrcAlignment() ? op.getSrcAlignment()->getAlign() : 1;
+    mlir::NamedAttribute dstAlignAttr =
+        rewriter.getNamedAttr(mlir::LLVM::LLVMDialect::getAlignAttrName(),
+                              rewriter.getI64IntegerAttr(dstAlign));
+    mlir::NamedAttribute srcAlignAttr =
+        rewriter.getNamedAttr(mlir::LLVM::LLVMDialect::getAlignAttrName(),
+                              rewriter.getI64IntegerAttr(srcAlign));
     argAttrs = rewriter.getArrayAttr({
         /*dst_attrs=*/rewriter.getDictionaryAttr({dstAlignAttr}),
         /*src_attrs=*/rewriter.getDictionaryAttr({srcAlignAttr}),
@@ -441,7 +445,7 @@ mlir::LogicalResult CIRToLLVMMemSetOpLowering::matchAndRewrite(
     mlir::ConversionPatternRewriter &rewriter) const {
 
   // Capture the alignment before the replace erases `op`.
-  mlir::Attribute alignAttr = op.getAlignmentAttr();
+  cir::AlignmentAttr alignAttr = op.getAlignmentAttr();
   auto memset = rewriter.replaceOpWithNewOp<mlir::LLVM::MemsetOp>(
       op, adaptor.getDst(), adaptor.getVal(), adaptor.getLen(),
       /*isVolatile=*/false);
@@ -451,8 +455,8 @@ mlir::LogicalResult CIRToLLVMMemSetOpLowering::matchAndRewrite(
     llvm::SmallVector<mlir::Attribute> attrs{memset.getNumOperands(),
                                              rewriter.getDictionaryAttr({})};
     llvm::SmallVector<mlir::NamedAttribute> destAttrs;
-    destAttrs.push_back(
-        {mlir::LLVM::LLVMDialect::getAlignAttrName(), alignAttr});
+    destAttrs.push_back({mlir::LLVM::LLVMDialect::getAlignAttrName(),
+                         rewriter.getI64IntegerAttr(alignAttr.getAlign())});
     attrs[memset.odsIndex_dst] = rewriter.getDictionaryAttr(destAttrs);
 
     auto arrayAttr = rewriter.getArrayAttr(attrs);
@@ -1597,7 +1601,7 @@ mlir::LogicalResult CIRToLLVMAtomicCmpXchgOpLowering::matchAndRewrite(
       getLLVMSyncScope(op.getSyncScope(),
                        op->getParentOfType<mlir::ModuleOp>()));
 
-  cmpxchg.setAlignment(adaptor.getAlignment());
+  cmpxchg.setAlignment(op.getAlignmentValue());
   cmpxchg.setWeak(adaptor.getWeak());
   cmpxchg.setVolatile_(adaptor.getIsVolatile());
   forwardAMDGPUNoPrivateAddrSpace(op, cmpxchg, adaptor.getPtr());
@@ -1621,10 +1625,11 @@ mlir::LogicalResult CIRToLLVMAtomicXchgOpLowering::matchAndRewrite(
       op.getSyncScope(), op->getParentOfType<mlir::ModuleOp>());
   // Create the new op first: the forward helpers read `op`, which the
   // replace below erases immediately.
+  std::optional<cir::AlignmentAttr> alignment = adaptor.getAlignment();
   auto xchg = mlir::LLVM::AtomicRMWOp::create(
       rewriter, op.getLoc(), mlir::LLVM::AtomicBinOp::xchg, adaptor.getPtr(),
       adaptor.getVal(), llvmOrder, llvmSyncScope,
-      adaptor.getAlignment().value_or(0), op.getIsVolatile());
+      alignment ? alignment->getAlign() : 0, op.getIsVolatile());
   forwardAMDGPUAtomicOptionMarkers(op, xchg);
   forwardAMDGPUNoPrivateAddrSpace(op, xchg, adaptor.getPtr());
   rewriter.replaceOp(op, xchg);
@@ -1640,10 +1645,11 @@ mlir::LogicalResult CIRToLLVMAtomicTestAndSetOpLowering::matchAndRewrite(
 
   auto one = mlir::LLVM::ConstantOp::create(rewriter, op.getLoc(),
                                             rewriter.getI8Type(), 1);
+  std::optional<cir::AlignmentAttr> alignment = adaptor.getAlignment();
   auto rmw = mlir::LLVM::AtomicRMWOp::create(
       rewriter, op.getLoc(), mlir::LLVM::AtomicBinOp::xchg, adaptor.getPtr(),
       one, llvmOrder, /*syncscope=*/llvm::StringRef(),
-      adaptor.getAlignment().value_or(0), op.getIsVolatile());
+      alignment ? alignment->getAlign() : 0, op.getIsVolatile());
 
   auto zero = mlir::LLVM::ConstantOp::create(rewriter, op.getLoc(),
                                              rewriter.getI8Type(), 0);
@@ -1662,9 +1668,10 @@ mlir::LogicalResult CIRToLLVMAtomicClearOpLowering::matchAndRewrite(
   mlir::LLVM::AtomicOrdering llvmOrder = getLLVMMemOrder(op.getMemOrder());
   auto zero = mlir::LLVM::ConstantOp::create(rewriter, op.getLoc(),
                                              rewriter.getI8Type(), 0);
+  std::optional<cir::AlignmentAttr> alignment = adaptor.getAlignment();
   auto store = mlir::LLVM::StoreOp::create(
       rewriter, op.getLoc(), zero, adaptor.getPtr(),
-      adaptor.getAlignment().value_or(0), op.getIsVolatile(),
+      alignment ? alignment->getAlign() : 0, op.getIsVolatile(),
       /*isNonTemporal=*/false, /*isInvariantGroup=*/false, llvmOrder);
 
   rewriter.replaceOp(op, store);
@@ -1827,9 +1834,10 @@ mlir::LogicalResult CIRToLLVMAtomicFetchOpLowering::matchAndRewrite(
       op.getSyncScope(), op->getParentOfType<mlir::ModuleOp>());
   mlir::LLVM::AtomicBinOp llvmBinOp =
       getLLVMAtomicBinOp(op.getBinop(), isInt, isSignedInt);
+  std::optional<cir::AlignmentAttr> alignment = adaptor.getAlignment();
   auto rmwVal = mlir::LLVM::AtomicRMWOp::create(
       rewriter, op.getLoc(), llvmBinOp, adaptor.getPtr(), adaptor.getVal(),
-      llvmOrder, llvmSyncScope, adaptor.getAlignment().value_or(0),
+      llvmOrder, llvmSyncScope, alignment ? alignment->getAlign() : 0,
       op.getIsVolatile());
 
   forwardAMDGPUAtomicOptionMarkers(op, rmwVal);
@@ -2510,8 +2518,8 @@ mlir::LogicalResult CIRToLLVMAllocaOpLowering::matchAndRewrite(
 
   assert(!cir::MissingFeatures::addressSpace());
 
-  rewriter.replaceOpWithNewOp<mlir::LLVM::AllocaOp>(op, resultTy, elementTy,
-                                                    size, op.getAlignment());
+  rewriter.replaceOpWithNewOp<mlir::LLVM::AllocaOp>(
+      op, resultTy, elementTy, size, op.getAlignmentValue());
 
   return mlir::success();
 }
@@ -2964,12 +2972,20 @@ mlir::LogicalResult CIRToLLVMCopyOpLowering::matchAndRewrite(
   uint64_t srcTypeAlign = cirDataLayout.getTypeLanguageAlignment(
       op.getSrc().getType().getPointee());
 
-  mlir::NamedAttribute dstAlignAttr = rewriter.getNamedAttr(
-      mlir::LLVM::LLVMDialect::getAlignAttrName(),
-      rewriter.getI64IntegerAttr(op.getDstAlignment().value_or(dstTypeAlign)));
-  mlir::NamedAttribute srcAlignAttr = rewriter.getNamedAttr(
-      mlir::LLVM::LLVMDialect::getAlignAttrName(),
-      rewriter.getI64IntegerAttr(op.getSrcAlignment().value_or(srcTypeAlign)));
+  auto getAlignValue = [](std::optional<cir::AlignmentAttr> alignAttr,
+                          uint64_t typeAlign) -> uint64_t {
+    if (alignAttr)
+      return alignAttr->getAlign();
+    return typeAlign;
+  };
+  mlir::NamedAttribute dstAlignAttr =
+      rewriter.getNamedAttr(mlir::LLVM::LLVMDialect::getAlignAttrName(),
+                            rewriter.getI64IntegerAttr(getAlignValue(
+                                op.getDstAlignment(), dstTypeAlign)));
+  mlir::NamedAttribute srcAlignAttr =
+      rewriter.getNamedAttr(mlir::LLVM::LLVMDialect::getAlignAttrName(),
+                            rewriter.getI64IntegerAttr(getAlignValue(
+                                op.getSrcAlignment(), srcTypeAlign)));
   mlir::ArrayAttr argAttrs = rewriter.getArrayAttr({
       /*dst_attrs=*/rewriter.getDictionaryAttr({dstAlignAttr}),
       /*src_attrs=*/rewriter.getDictionaryAttr({srcAlignAttr}),
@@ -2992,9 +3008,10 @@ mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(
   if (!llvmTy)
     return emitTypeConversionError(op, op.getType());
   mlir::LLVM::AtomicOrdering ordering = getLLVMMemOrder(op.getMemOrder());
-  std::optional<size_t> opAlign = op.getAlignment();
-  unsigned alignment = (unsigned)opAlign.value_or(
-      getMemoryFallbackAlignment(op, op.getType(), llvmTy, dataLayout));
+  std::optional<cir::AlignmentAttr> opAlign = op.getAlignment();
+  unsigned alignment = opAlign ? opAlign->getAlign()
+                               : getMemoryFallbackAlignment(op, op.getType(),
+                                                            llvmTy, dataLayout);
 
   assert(!cir::MissingFeatures::lowerModeOptLevel());
 
@@ -3029,9 +3046,9 @@ cir::direct::CIRToLLVMVecMaskedLoadOpLowering::matchAndRewrite(
            << "NYI: lowering masked load of a type with no memory "
               "representation";
 
-  std::optional<size_t> opAlign = op.getAlignment();
+  std::optional<cir::AlignmentAttr> opAlign = op.getAlignment();
   unsigned alignment =
-      (unsigned)opAlign.value_or(dataLayout.getTypeABIAlignment(llvmResTy));
+      opAlign ? opAlign->getAlign() : dataLayout.getTypeABIAlignment(llvmResTy);
 
   auto newLoad = mlir::LLVM::MaskedLoadOp::create(
       rewriter, op.getLoc(), llvmResTy, adaptor.getAddr(), adaptor.getMask(),
@@ -3051,9 +3068,10 @@ mlir::LogicalResult CIRToLLVMStoreOpLowering::matchAndRewrite(
   if (!llvmTy)
     return op.emitError()
            << "NYI: lowering store of a type with no memory representation";
-  std::optional<size_t> opAlign = op.getAlignment();
-  unsigned alignment = (unsigned)opAlign.value_or(
-      getMemoryFallbackAlignment(op, valueType, llvmTy, dataLayout));
+  std::optional<cir::AlignmentAttr> opAlign = op.getAlignment();
+  unsigned alignment =
+      opAlign ? opAlign->getAlign()
+              : getMemoryFallbackAlignment(op, valueType, llvmTy, dataLayout);
 
   assert(!cir::MissingFeatures::lowerModeOptLevel());
 
@@ -3576,7 +3594,9 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
   fn.setVisibility_(
       lowerCIRVisibilityToLLVMVisibility(op.getGlobalVisibility()));
 
-  fn.setAlignment(op.getAlignment());
+  std::optional<cir::AlignmentAttr> alignment = op.getAlignment();
+  fn.setAlignment(alignment ? std::optional<uint64_t>(alignment->getAlign())
+                            : std::nullopt);
   assert(!MissingFeatures::opFuncPreferredAlignment());
 
   symbolTables.getSymbolTable(symTabOp).remove(op);
@@ -3706,7 +3726,7 @@ CIRToLLVMGlobalOpLowering::setupRegionInitializedLLVMGlobalOp(
   bool isDsoLocal = op.getDsoLocal();
   mlir::LLVM::ThreadLocalMode threadLocalMode =
       convertTlsModelAttrToLLVM(op.getTlsModelAttr());
-  uint64_t alignment = op.getAlignment().value_or(0);
+  const uint64_t alignment = op.getAlignmentValue();
   mlir::LLVM::Linkage linkage = convertLinkage(op.getLinkage());
   std::string symbol = op.getSymName().str();
 
@@ -4090,7 +4110,7 @@ mlir::LogicalResult CIRToLLVMGlobalOpLowering::matchAndRewrite(
   const bool isDsoLocal = op.getDsoLocal();
   mlir::LLVM::ThreadLocalMode threadLocalMode =
       convertTlsModelAttrToLLVM(op.getTlsModelAttr());
-  const uint64_t alignment = op.getAlignment().value_or(0);
+  const uint64_t alignment = op.getAlignmentValue();
   const mlir::LLVM::Linkage linkage = convertLinkage(op.getLinkage());
   const StringRef symbol = op.getSymName();
   SmallVector<mlir::NamedAttribute> attributes =
@@ -7618,8 +7638,8 @@ mlir::LogicalResult CIRToLLVMSetBitfieldOpLowering::matchAndRewrite(
     assert(storageSize > size && "Invalid bitfield size.");
 
     mlir::Value val = mlir::LLVM::LoadOp::create(
-        rewriter, op.getLoc(), intType, adaptor.getAddr(), op.getAlignment(),
-        op.getIsVolatile());
+        rewriter, op.getLoc(), intType, adaptor.getAddr(),
+        op.getAlignmentValue(), op.getIsVolatile());
 
     srcVal =
         createAnd(rewriter, srcVal, llvm::APInt::getLowBitsSet(srcWidth, size));
@@ -7635,7 +7655,7 @@ mlir::LogicalResult CIRToLLVMSetBitfieldOpLowering::matchAndRewrite(
   }
 
   mlir::LLVM::StoreOp::create(rewriter, op.getLoc(), srcVal, adaptor.getAddr(),
-                              op.getAlignment(), op.getIsVolatile());
+                              op.getAlignmentValue(), op.getIsVolatile());
 
   mlir::Type resultTy = getTypeConverter()->convertType(op.getType());
 
@@ -7713,7 +7733,7 @@ mlir::LogicalResult CIRToLLVMGetBitfieldOpLowering::matchAndRewrite(
       computeBitfieldIntType(storageType, context, storageSize);
 
   mlir::Value val = mlir::LLVM::LoadOp::create(
-      rewriter, op.getLoc(), intType, adaptor.getAddr(), op.getAlignment(),
+      rewriter, op.getLoc(), intType, adaptor.getAddr(), op.getAlignmentValue(),
       op.getIsVolatile());
   val = mlir::LLVM::BitcastOp::create(rewriter, op.getLoc(), intType, val);
 
@@ -8128,7 +8148,7 @@ mlir::LogicalResult CIRToLLVMClearPaddingOpLowering::matchAndRewrite(
 
   mlir::Value inputPtr = adaptor.getArg();
   for (mlir::Attribute attr : op.getPadding())
-    clearPadding(rewriter, op.getLoc(), inputPtr, op.getAlignment(),
+    clearPadding(rewriter, op.getLoc(), inputPtr, op.getAlignmentValue(),
                  cast<cir::OffsetPairAttr>(attr));
 
   rewriter.eraseOp(op);

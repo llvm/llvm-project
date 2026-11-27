@@ -252,6 +252,21 @@ defvar CIR_VolatileOrAtomicAccessDecl = [{
   }
 }];
 
+// Declares alignment helpers on ops with a CIR_AlignmentAttr.
+defvar CIR_AlignmentDecls = [{
+  /// Set the alignment attribute from a plain integer.
+  void setAlignment(uint64_t align) {
+    getProperties().alignment =
+        cir::AlignmentAttr::getOrEmpty(this->getContext(), align);
+  }
+
+  /// Returns the alignment integer value or 0 if the attribute is not set.
+  uint64_t getAlignmentValue() {
+    auto attr = getProperties().alignment;
+    return attr ? attr.getAlign() : 0;
+  }
+}];
+
 //===----------------------------------------------------------------------===//
 // CastOp
 //===----------------------------------------------------------------------===//
@@ -876,7 +891,7 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
     UnitAttr:$constant,
     UnitAttr:$cleanup_dest_slot,
     UnitAttr:$return_slot,
-    ConfinedAttr<I64Attr, [IntMinValue<1>]>:$alignment
+    CIR_AlignmentAttr:$alignment
   );
 
   let results = (outs Res<CIR_PointerType, "",
@@ -886,11 +901,11 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
   let builders = [
     OpBuilder<(ins "mlir::Type":$addr,
                    "llvm::StringRef":$name,
-                   "mlir::IntegerAttr":$alignment)>,
+                   "cir::AlignmentAttr":$alignment)>,
 
     OpBuilder<(ins "mlir::Type":$addr,
                    "llvm::StringRef":$name,
-                   "mlir::IntegerAttr":$alignment,
+                   "cir::AlignmentAttr":$alignment,
                    "mlir::Value":$dynAllocSize),
     [{
       if (dynAllocSize)
@@ -899,7 +914,7 @@ def CIR_AllocaOp : CIR_Op<"alloca", [
     }]>
   ];
 
-  let extraClassDeclaration = [{
+  let extraClassDeclaration = CIR_AlignmentDecls # [{
     mlir::Type getAllocaType() {
       return mlir::cast<cir::PointerType>(getAddr().getType()).getPointee();
     }
@@ -975,7 +990,7 @@ def CIR_LoadOp : CIR_Op<"load", [
                        UnitAttr:$isDeref,
                        UnitAttr:$is_volatile,
                        UnitAttr:$is_nontemporal,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
                        OptionalAttr<CIR_MemOrderAttr>:$mem_order,
                        UnitAttr:$invariant,
@@ -998,18 +1013,18 @@ def CIR_LoadOp : CIR_Op<"load", [
     OpBuilder<(ins "mlir::Value":$addr), [{
       build($_builder, $_state, addr, /*isDeref=*/false,
             /*is_volatile=*/false, /*is_nontemporal=*/false,
-            /*alignment=*/mlir::IntegerAttr{}, cir::SyncScopeKindAttr{},
+            /*alignment=*/cir::AlignmentAttr{}, cir::SyncScopeKindAttr{},
             cir::MemOrderAttr{}, /*invariant=*/false, /*tbaa=*/{});
     }]>,
     OpBuilder<(ins "mlir::Type":$result, "mlir::Value":$addr), [{
       build($_builder, $_state, result, addr, /*isDeref=*/false,
             /*is_volatile=*/false, /*is_nontemporal=*/false,
-            /*alignment=*/mlir::IntegerAttr{}, cir::SyncScopeKindAttr{},
+            /*alignment=*/cir::AlignmentAttr{}, cir::SyncScopeKindAttr{},
             cir::MemOrderAttr{}, /*invariant=*/false, /*tbaa=*/{});
     }]>
   ];
 
-  let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
+  let extraClassDeclaration = !strconcat(CIR_VolatileOrAtomicAccessDecl, CIR_AlignmentDecls);
   let customLLVMLoweringConstructorDecl =
     LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
@@ -1044,7 +1059,7 @@ def CIR_VecMaskedLoadOp : CIR_Op<"vec.masked_load"> {
     Arg<CIR_PointerType, "base address (points to element type)", [MemRead]>:$addr,
     CIR_VectorType:$mask,
     CIR_VectorType:$pass_thru,
-    OptionalAttr<IntValidAlignment<I64Attr>>:$alignment
+    OptionalAttr<CIR_AlignmentAttr>:$alignment
   );
 
   let results = (outs CIR_AnyType:$result);
@@ -1101,7 +1116,7 @@ def CIR_StoreOp : CIR_Op<"store", [
                            [MemWrite]>:$addr,
                        UnitAttr:$is_volatile,
                        UnitAttr:$is_nontemporal,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        OptionalAttr<CIR_SyncScopeKindAttr>:$sync_scope,
                        OptionalAttr<CIR_MemOrderAttr>:$mem_order,
                        OptionalAttr<CIR_TBAATagAttr>:$tbaa);
@@ -1121,13 +1136,13 @@ def CIR_StoreOp : CIR_Op<"store", [
     OpBuilder<(ins "mlir::Value":$value, "mlir::Value":$addr), [{
       build($_builder, $_state, value, addr, /*is_volatile=*/mlir::UnitAttr(),
             /*is_nontemporal=*/mlir::UnitAttr(),
-            /*alignment=*/mlir::IntegerAttr(),
+            /*alignment=*/cir::AlignmentAttr(),
             /*sync_scope=*/cir::SyncScopeKindAttr(),
             /*mem_order=*/cir::MemOrderAttr(), /*tbaa=*/cir::TBAATagAttr());
     }]>
   ];
 
-  let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
+  let extraClassDeclaration = !strconcat(CIR_VolatileOrAtomicAccessDecl, CIR_AlignmentDecls);
   let customLLVMLoweringConstructorDecl =
     LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
@@ -3782,7 +3797,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        UnitProp:$dso_local,
                        UnitAttr:$unnamed_addr,
                        OptionalAttr<CIR_DynamicInitGuardAttr>:$dynamic_init_guard,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        OptionalAttr<ASTVarDeclInterface>:$ast,
                        OptionalAttr<CIR_DynamicInitInfoAttr>:$dynamic_init_info,
                        OptionalAttr<StrAttr>:$section,
@@ -3827,7 +3842,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     attr-dict
   }];
 
-  let extraClassDeclaration = [{
+  let extraClassDeclaration = CIR_AlignmentDecls # [{
     bool isDeclaration() {
       // Aliases are always definitions.
       if (getAliasee())
@@ -4348,7 +4363,7 @@ def CIR_SetBitfieldOp : CIR_Op<"set_bitfield"> {
     Arg<CIR_PointerType, "the address to store the value", [MemWrite]>:$addr,
     CIR_AnyType:$src,
     CIR_BitfieldInfoAttr:$bitfield_info,
-    DefaultValuedOptionalAttr<I64Attr, "0">:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -4377,9 +4392,13 @@ def CIR_SetBitfieldOp : CIR_Op<"set_bitfield"> {
         BitfieldInfoAttr::get($_builder.getContext(),
                               name, storage_type,
                               size, offset, is_signed);
-      build($_builder, $_state, type, addr, src, info, alignment, is_volatile);
+      cir::AlignmentAttr alignAttr =
+          cir::AlignmentAttr::getOrEmpty($_builder.getContext(), alignment);
+      build($_builder, $_state, type, addr, src, info, alignAttr, is_volatile);
     }]>
   ];
+
+  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 //===----------------------------------------------------------------------===//
@@ -4439,7 +4458,7 @@ def CIR_GetBitfieldOp : CIR_Op<"get_bitfield", [
   let arguments = (ins
     Arg<CIR_PointerType, "the address to load from">:$addr,
     CIR_BitfieldInfoAttr:$bitfield_info,
-    DefaultValuedOptionalAttr<I64Attr, "0">:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
     );
 
@@ -4467,9 +4486,13 @@ def CIR_GetBitfieldOp : CIR_Op<"get_bitfield", [
         BitfieldInfoAttr::get($_builder.getContext(),
                               name, storage_type,
                               size, offset, is_signed);
-      build($_builder, $_state, type, addr, info, alignment, is_volatile);
+      cir::AlignmentAttr alignAttr =
+          cir::AlignmentAttr::getOrEmpty($_builder.getContext(), alignment);
+      build($_builder, $_state, type, addr, info, alignAttr, is_volatile);
     }]>
   ];
+
+  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 //===----------------------------------------------------------------------===//
@@ -4869,8 +4892,8 @@ def CIR_FuncOp : CIR_Op<"func", [
     >:$calling_conv,
     OptionalAttr<StrAttr>:$sym_visibility,
     OptionalAttr<StrAttr>:$comdat,
-    OptionalAttr<I64Attr>:$alignment,
-    OptionalAttr<I64Attr>:$preferred_alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$preferred_alignment,
     OptionalAttr<DictArrayAttr>:$arg_attrs,
     OptionalAttr<DictArrayAttr>:$res_attrs,
     OptionalAttr<FlatSymbolRefAttr>:$aliasee,
@@ -4896,7 +4919,7 @@ def CIR_FuncOp : CIR_Op<"func", [
     CArg<"cir::CallingConv", "cir::CallingConv::C">:$callingConv)
   >];
 
-  let extraClassDeclaration = [{
+  let extraClassDeclaration = CIR_AlignmentDecls # [{
     /// Returns the region on the current operation that is callable. This may
     /// return null in the case of an external callable object, e.g. an external
     /// function.
@@ -4949,7 +4972,7 @@ def CIR_FuncOp : CIR_Op<"func", [
     /// trivial default constructor, copy/move constructor, copy/move assignment,
     /// or destructor.
     bool isCxxTrivialMemberFunction();
-}];
+  }];
 
   let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
@@ -6019,8 +6042,8 @@ def CIR_CopyOp : CIR_Op<"copy",[
   let arguments = (ins
       Arg<CIR_PointerType, "", [MemWrite]>:$dst,
       Arg<CIR_PointerType, "", [MemRead]>:$src,
-      OptionalAttr<I64Attr>:$dst_alignment,
-      OptionalAttr<I64Attr>:$src_alignment,
+      OptionalAttr<CIR_AlignmentAttr>:$dst_alignment,
+      OptionalAttr<CIR_AlignmentAttr>:$src_alignment,
       UnitAttr:$is_volatile,
       UnitAttr:$skip_tail_padding,
       OptionalAttr<CIR_TBAAStructFieldArrayAttr>:$tbaa_struct
@@ -6038,8 +6061,8 @@ def CIR_CopyOp : CIR_Op<"copy",[
 
   let builders = [
     OpBuilder<(ins "mlir::Value":$dst, "mlir::Value":$src,
-                   "mlir::IntegerAttr":$dst_alignment,
-                   "mlir::IntegerAttr":$src_alignment,
+                   "cir::AlignmentAttr":$dst_alignment,
+                   "cir::AlignmentAttr":$src_alignment,
                    CArg<"bool", "false">:$is_volatile,
                    CArg<"bool", "false">:$skip_tail_padding), [{
       build($_builder, $_state, dst, src, dst_alignment, src_alignment,
@@ -6105,8 +6128,8 @@ def CIR_MemCpyOp : CIR_MemOp<"libc.memcpy"> {
 
   let arguments = !con(commonArgs, (ins
     CIR_AnyFundamentalUIntType:$len,
-    OptionalAttr<I64Attr>:$dst_alignment,
-    OptionalAttr<I64Attr>:$src_alignment
+    OptionalAttr<CIR_AlignmentAttr>:$dst_alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$src_alignment
   ));
 
   let assemblyFormat = [{
@@ -6140,8 +6163,8 @@ def CIR_MemMoveOp : CIR_MemOp<"libc.memmove"> {
 
   let arguments = !con(commonArgs, (ins
     CIR_AnyFundamentalUIntType:$len,
-    OptionalAttr<I64Attr>:$dst_alignment,
-    OptionalAttr<I64Attr>:$src_alignment
+    OptionalAttr<CIR_AlignmentAttr>:$dst_alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$src_alignment
   ));
 
   let assemblyFormat = [{
@@ -6179,7 +6202,7 @@ def CIR_MemSetOp : CIR_Op<"libc.memset"> {
 
   let arguments = (ins
     Arg<CIR_VoidPtrType, "", [MemWrite]>:$dst,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     CIR_UInt8:$val,
     CIR_AnyFundamentalUIntType:$len
   );
@@ -10838,7 +10861,7 @@ def CIR_AtomicFetchOp : CIR_Op<"atomic.fetch", [
     CIR_AtomicFetchKindAttr:$binop,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
     Arg<CIR_SyncScopeKindAttr, "synchronization scope">:$sync_scope,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile,
     UnitAttr:$fetch_first
   );
@@ -10866,6 +10889,8 @@ def CIR_AtomicFetchOp : CIR_Op<"atomic.fetch", [
                                   mlir::Value rmwVal, bool isInt,
                                   bool isSigned) const;
   }];
+
+  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 def CIR_AtomicXchgOp : CIR_Op<"atomic.xchg", [
@@ -10896,7 +10921,7 @@ def CIR_AtomicXchgOp : CIR_Op<"atomic.xchg", [
     CIR_AnyType:$val,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
     CIR_SyncScopeKindAttr:$sync_scope,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -10963,7 +10988,7 @@ def CIR_AtomicCmpXchgOp : CIR_Op<"atomic.cmpxchg", [
                        Arg<CIR_MemOrderAttr, "success memory order">:$succ_order,
                        Arg<CIR_MemOrderAttr, "failure memory order">:$fail_order,
                        CIR_SyncScopeKindAttr:$sync_scope,
-                       OptionalAttr<I64Attr>:$alignment,
+                       OptionalAttr<CIR_AlignmentAttr>:$alignment,
                        UnitAttr:$weak,
                        UnitAttr:$is_volatile);
 
@@ -10976,6 +11001,8 @@ def CIR_AtomicCmpXchgOp : CIR_Op<"atomic.cmpxchg", [
     (`volatile` $is_volatile^)?
     `:` functional-type(operands, results) attr-dict
   }];
+
+  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 def CIR_AtomicTestAndSetOp : CIR_Op<"atomic.test_and_set"> {
@@ -10998,7 +11025,7 @@ def CIR_AtomicTestAndSetOp : CIR_Op<"atomic.test_and_set"> {
   let arguments = (ins
     Arg<CIR_PtrToType<CIR_SInt8>, "", [MemRead, MemWrite]>:$ptr,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -11010,6 +11037,8 @@ def CIR_AtomicTestAndSetOp : CIR_Op<"atomic.test_and_set"> {
     (`volatile` $is_volatile^)?
     `:` qualified(type($ptr)) `->` qualified(type($result)) attr-dict
   }];
+
+  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 def CIR_AtomicClearOp : CIR_Op<"atomic.clear"> {
@@ -11030,7 +11059,7 @@ def CIR_AtomicClearOp : CIR_Op<"atomic.clear"> {
   let arguments = (ins
     Arg<CIR_PtrToType<CIR_SInt8>, "", [MemRead, MemWrite]>:$ptr,
     Arg<CIR_MemOrderAttr, "memory order">:$mem_order,
-    OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<CIR_AlignmentAttr>:$alignment,
     UnitAttr:$is_volatile
   );
 
@@ -11040,6 +11069,8 @@ def CIR_AtomicClearOp : CIR_Op<"atomic.clear"> {
     (`volatile` $is_volatile^)?
     `:` qualified(type($ptr)) attr-dict
   }];
+
+  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 def CIR_AtomicFenceOp : CIR_Op<"atomic.fence"> {
@@ -11294,7 +11325,7 @@ def CIR_ClearPaddingOp : CIR_Op<"clear_padding", []> {
 
   let arguments = (ins
       Arg<CIR_PointerType, "", [MemWrite]> : $arg,
-      ConfinedAttr<I64Attr, [IntMinValue<1>]>:$alignment,
+      CIR_AlignmentAttr:$alignment,
       CIR_TypedArrayAttrBase<CIR_OffsetPairAttr,
                              "array of padding locations">:$padding
       );
@@ -11303,6 +11334,8 @@ def CIR_ClearPaddingOp : CIR_Op<"clear_padding", []> {
     `(` `align` `(` $alignment `)` $arg `,`
         $padding `)` `:` type($arg) `->` `(` `)` attr-dict
   }];
+
+  let extraClassDeclaration = CIR_AlignmentDecls;
 }
 
 include "clang/CIR/Dialect/IR/CIRStdOps.td"
