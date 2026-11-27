@@ -116,6 +116,14 @@ def GotoElimination : CIRPass<"cir-goto-elimination", "mlir::ModuleOp"> {
     interfaces describe. A goto whose `cir.label` is in the same region becomes
     a `cir.br` to the label's block.
 
+    Any other goto stores the label's id in a per-function slot. It leaves
+    each region between it and the closest region that also holds the label
+    through its normal exit: `cir.break` out of loops and switches, `cir.yield`
+    out of cleanup scopes, and a branch to the final `cir.yield` of if, scope,
+    try and catch regions. After each op the goto leaves, a `cir.switch.flat`
+    on the slot routes it onward. Cleanups and catch handlers run as they
+    would for the goto.
+
     Gotos this cannot route yet are left for `cir-goto-solver`. A label that no
     remaining goto names and whose address is not taken is erased. A label's
     address is taken by a `cir.block_address` op, or by a block address
@@ -126,6 +134,8 @@ def GotoElimination : CIRPass<"cir-goto-elimination", "mlir::ModuleOp"> {
   let statistics = [
     Statistic<"numSameRegionGotos", "same-region-gotos",
               "Gotos replaced with a branch in the same region">,
+    Statistic<"numOutwardGotos", "outward-gotos",
+              "Gotos routed out of enclosing regions to their label">,
     Statistic<"numErasedLabels", "erased-labels",
               "Labels erased because nothing refers to them">,
   ];
