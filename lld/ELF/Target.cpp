@@ -39,6 +39,10 @@ using namespace lld;
 using namespace lld::elf;
 
 std::string elf::toStr(Ctx &ctx, RelType type) {
+  // The upper 24 bits of a SPARC V9 relocation type hold data, such as the
+  // secondary addend of R_SPARC_OLO10.
+  if (ctx.arg.emachine == EM_SPARCV9)
+    type = type & 0xff;
   StringRef s = getELFRelocationTypeName(ctx.arg.emachine, type);
   if (s == "Unknown")
     return ("Unknown (" + Twine(type) + ")").str();
