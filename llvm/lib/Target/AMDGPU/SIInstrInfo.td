@@ -1326,6 +1326,7 @@ def D16 : NamedBitOperand<"d16">;
 def LWE : NamedBitOperand<"lwe">;
 def exp_compr : NamedBitOperand<"compr", "ExpCompr">;
 def exp_vm : NamedBitOperand<"vm", "ExpVM">;
+def exp_done : NamedBitOperand<"done", "Done">;
 
 // The MTBUF format modifier, as in "s[0:3], s1 format:[BUF_FMT_32_FLOAT]".
 def format : CustomOperand<1, "Format", i8> {
