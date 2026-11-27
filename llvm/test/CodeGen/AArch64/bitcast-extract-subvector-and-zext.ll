@@ -38,13 +38,10 @@ define i32 @and_bitcast_extract_subvector_zext(<32 x i8> %a, <32 x i8> %b) {
 ; LE:       // %bb.0:
 ; LE-NEXT:    adrp x8, .LCPI0_0
 ; LE-NEXT:    cmeq v0.16b, v0.16b, v2.16b
-; LE-NEXT:    ldr q1, [x8, :lo12:.LCPI0_0]
-; LE-NEXT:    and v0.16b, v0.16b, v1.16b
-; LE-NEXT:    addp v0.16b, v0.16b, v0.16b
-; LE-NEXT:    addp v0.16b, v0.16b, v0.16b
-; LE-NEXT:    addp v0.16b, v0.16b, v0.16b
-; LE-NEXT:    umov w8, v0.h[0]
-; LE-NEXT:    and w0, w8, #0xff
+; LE-NEXT:    ldr d1, [x8, :lo12:.LCPI0_0]
+; LE-NEXT:    and v0.8b, v0.8b, v1.8b
+; LE-NEXT:    addv b0, v0.8b
+; LE-NEXT:    fmov w0, s0
 ; LE-NEXT:    ret
   %c = icmp eq <32 x i8> %a, %b
   %s = shufflevector <32 x i1> %c, <32 x i1> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
@@ -81,13 +78,10 @@ define i16 @and_bitcast_extract_subvector_aext(<32 x i8> %a, <32 x i8> %b) {
 ; LE:       // %bb.0:
 ; LE-NEXT:    adrp x8, .LCPI1_0
 ; LE-NEXT:    cmeq v0.16b, v0.16b, v2.16b
-; LE-NEXT:    ldr q1, [x8, :lo12:.LCPI1_0]
-; LE-NEXT:    and v0.16b, v0.16b, v1.16b
-; LE-NEXT:    addp v0.16b, v0.16b, v0.16b
-; LE-NEXT:    addp v0.16b, v0.16b, v0.16b
-; LE-NEXT:    addp v0.16b, v0.16b, v0.16b
-; LE-NEXT:    umov w8, v0.h[0]
-; LE-NEXT:    and w0, w8, #0xff
+; LE-NEXT:    ldr d1, [x8, :lo12:.LCPI1_0]
+; LE-NEXT:    and v0.8b, v0.8b, v1.8b
+; LE-NEXT:    addv b0, v0.8b
+; LE-NEXT:    fmov w0, s0
 ; LE-NEXT:    ret
   %cmp = icmp eq <32 x i8> %a, %b
   %sh = shufflevector <32 x i1> %cmp, <32 x i1> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
