@@ -20,6 +20,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Object/Binary.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Errc.h"
@@ -45,127 +46,79 @@ using namespace llvm;
 using namespace llvm::object;
 using namespace clang;
 
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
+
 static void PrintVersion(raw_ostream &OS) {
   OS << clang::getClangToolFullVersion("clang-offload-bundler") << '\n';
 }
 
+static const char Overview[] =
+    "A tool to bundle several input files of the specified type <type> \n"
+    "referring to the same source file but different targets into a single \n"
+    "one. The resulting file can also be unbundled into different files by \n"
+    "this tool if -unbundle is provided.\n";
+
 int main(int argc, const char **argv) {
-
-  // Mark all our options with this category, everything else (except for
-  // -version and -help) will be hidden.
-  cl::OptionCategory
-    ClangOffloadBundlerCategory("clang-offload-bundler options");
-  cl::list<std::string>
-    InputFileNames("input",
-                   cl::desc("Input file."
-                            " Can be specified multiple times "
-                            "for multiple input files."),
-                   cl::cat(ClangOffloadBundlerCategory));
-  cl::list<std::string>
-    InputFileNamesDeprecatedOpt("inputs", cl::CommaSeparated,
-                                cl::desc("[<input file>,...] (deprecated)"),
-                                cl::cat(ClangOffloadBundlerCategory));
-  cl::list<std::string>
-    OutputFileNames("output",
-                    cl::desc("Output file."
-                             " Can be specified multiple times "
-                             "for multiple output files."),
-                    cl::cat(ClangOffloadBundlerCategory));
-  cl::list<std::string>
-    OutputFileNamesDeprecatedOpt("outputs", cl::CommaSeparated,
-                                 cl::desc("[<output file>,...] (deprecated)"),
-                                 cl::cat(ClangOffloadBundlerCategory));
-  cl::list<std::string>
-    TargetNames("targets", cl::CommaSeparated,
-                cl::desc("[<offload kind>-<target triple>,...]"),
-                cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<std::string> FilesType(
-      "type", cl::Required,
-      cl::desc("Type of the files to be bundled/unbundled.\n"
-               "Current supported types are:\n"
-               "  i    - cpp-output\n"
-               "  ii   - c++-cpp-output\n"
-               "  cui  - cuda-cpp-output\n"
-               "  hipi - hip-cpp-output\n"
-               "  d    - dependency\n"
-               "  ll   - llvm\n"
-               "  bc   - llvm-bc\n"
-               "  s    - assembler\n"
-               "  o    - object\n"
-               "  a    - archive of objects\n"
-               "  gch  - precompiled-header\n"
-               "  ast  - clang AST file"),
-      cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<bool>
-    Unbundle("unbundle",
-             cl::desc("Unbundle bundled file into several output files.\n"),
-             cl::init(false), cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<bool>
-    ListBundleIDs("list", cl::desc("List bundle IDs in the bundled file.\n"),
-                  cl::init(false), cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<bool> PrintExternalCommands(
-    "###",
-    cl::desc("Print any external commands that are to be executed "
-             "instead of actually executing them - for testing purposes.\n"),
-    cl::init(false), cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<bool>
-    AllowMissingBundles("allow-missing-bundles",
-                        cl::desc("Create empty files if bundles are missing "
-                                 "when unbundling.\n"),
-                        cl::init(false), cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<unsigned>
-    BundleAlignment("bundle-align",
-                    cl::desc("Alignment of bundle for binary files"),
-                    cl::init(1), cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<bool> CheckInputArchive(
-      "check-input-archive",
-      cl::desc("Check if input heterogeneous archive is "
-               "valid in terms of TargetID rules.\n"),
-      cl::init(false), cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<bool> HipOpenmpCompatible(
-    "hip-openmp-compatible",
-    cl::desc("Treat hip and hipv4 offload kinds as "
-             "compatible with openmp kind, and vice versa.\n"),
-    cl::init(false), cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<bool> Compress("compress",
-                         cl::desc("Compress output file when bundling.\n"),
-                         cl::init(false), cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<bool> Verbose("verbose", cl::desc("Print debug information.\n"),
-                        cl::init(false), cl::cat(ClangOffloadBundlerCategory));
-  cl::opt<int> CompressionLevel(
-      "compression-level", cl::desc("Specify the compression level (integer)"),
-      cl::value_desc("n"), cl::cat(ClangOffloadBundlerCategory));
-
-  // Process commandline options and report errors
   sys::PrintStackTraceOnErrorSignal(argv[0]);
 
-  cl::HideUnrelatedOptions(ClangOffloadBundlerCategory);
-  cl::SetVersionPrinter(PrintVersion);
-  cl::LibraryOptionsContext LibraryOptions;
-  cl::parseCommandLineOptions(
-      LibraryOptions, ArrayRef(argv, argc),
-      "A tool to bundle several input files of the specified type <type> \n"
-      "referring to the same source file but different targets into a single \n"
-      "one. The resulting file can also be unbundled into different files by \n"
-      "this tool if -unbundle is provided.\n");
+  auto reportError = [argv](Error E) {
+    logAllUnhandledErrors(std::move(E), WithColor::error(errs(), argv[0]));
+    return 1;
+  };
 
-  /// Class to store bundler options in standard (non-cl::opt) data structures
-  // Avoid using cl::opt variables after these assignments when possible
+  BumpPtrAllocator Alloc;
+  ClangOffloadBundlerOptions Opts;
+  SmallVector<StringRef> Inputs;
+  if (Error E = opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs))
+    return reportError(std::move(E));
+  if (!Inputs.empty())
+    return reportError(createStringError(
+        errc::invalid_argument, "unexpected argument '" + Inputs[0] + "'"));
+  if (Opts.help) {
+    ClangOffloadBundlerOptions::optTable().printHelp(
+        outs(), "clang-offload-bundler [options]", Overview);
+    return 0;
+  }
+  if (Opts.version) {
+    PrintVersion(outs());
+    return 0;
+  }
+
+  SmallVector<const char *> LibArgv = {argv[0]};
+  for (StringRef Arg : Opts.mllvm)
+    LibArgv.push_back(Arg.data());
+  cl::LibraryOptionsContext LibraryOptions;
+  cl::parseCommandLineOptions(LibraryOptions, LibArgv);
+
+  if (Opts.type.empty())
+    return reportError(createStringError(
+        errc::invalid_argument,
+        "for the --type option: must be specified at least once!"));
+  std::vector<std::string> InputFileNames(Opts.input.begin(), Opts.input.end());
+  std::vector<std::string> OutputFileNames(Opts.output.begin(),
+                                           Opts.output.end());
+  std::vector<std::string> TargetNames(Opts.targets.begin(),
+                                       Opts.targets.end());
+  bool Unbundle = Opts.unbundle;
+  bool ListBundleIDs = Opts.list_bundle_ids;
+
   OffloadBundlerConfig BundlerConfig;
-  BundlerConfig.AllowMissingBundles = AllowMissingBundles;
-  BundlerConfig.CheckInputArchive = CheckInputArchive;
-  BundlerConfig.PrintExternalCommands = PrintExternalCommands;
-  BundlerConfig.HipOpenmpCompatible = HipOpenmpCompatible;
-  BundlerConfig.BundleAlignment = BundleAlignment;
-  BundlerConfig.FilesType = FilesType;
+  BundlerConfig.AllowMissingBundles = Opts.allow_missing_bundles;
+  BundlerConfig.CheckInputArchive = Opts.check_input_archive;
+  BundlerConfig.PrintExternalCommands = Opts.print_external_commands;
+  BundlerConfig.HipOpenmpCompatible = Opts.hip_openmp_compatible;
+  BundlerConfig.BundleAlignment = Opts.bundle_align;
+  BundlerConfig.FilesType = Opts.type;
   BundlerConfig.ObjcopyPath = "";
   // Do not override the default value Compress and Verbose in BundlerConfig.
-  if (Compress.getNumOccurrences() > 0)
-    BundlerConfig.Compress = Compress;
-  if (Verbose.getNumOccurrences() > 0)
-    BundlerConfig.Verbose = Verbose;
-  if (CompressionLevel.getNumOccurrences() > 0)
-    BundlerConfig.CompressionLevel = CompressionLevel;
+  if (Opts.compress)
+    BundlerConfig.Compress = true;
+  if (Opts.verbose)
+    BundlerConfig.Verbose = true;
+  if (Opts.compression_level)
+    BundlerConfig.CompressionLevel = *Opts.compression_level;
 
   BundlerConfig.TargetNames.assign(TargetNames.begin(), TargetNames.end());
   BundlerConfig.InputFileNames.assign(InputFileNames.begin(),
@@ -178,11 +131,6 @@ int main(int argc, const char **argv) {
 
   /// Whether not having host target is allowed.
   BundlerConfig.AllowNoHost = false;
-
-  auto reportError = [argv](Error E) {
-    logAllUnhandledErrors(std::move(E), WithColor::error(errs(), argv[0]));
-    return 1;
-  };
 
   auto doWork = [&](std::function<llvm::Error()> Work) {
     if (llvm::Error Err = Work()) {
@@ -214,36 +162,32 @@ int main(int argc, const char **argv) {
   else
     BundlerConfig.ObjcopyPath = *Objcopy;
 
-  if (InputFileNames.getNumOccurrences() != 0 &&
-      InputFileNamesDeprecatedOpt.getNumOccurrences() != 0) {
+  if (!Opts.input.empty() && !Opts.inputs.empty()) {
     return reportError(createStringError(
         errc::invalid_argument,
         "-inputs and -input cannot be used together, use only -input instead"));
   }
 
-  if (InputFileNamesDeprecatedOpt.size()) {
+  if (!Opts.inputs.empty()) {
     warningOS() << "-inputs is deprecated, use -input instead\n";
     // temporary hack to support -inputs
     std::vector<std::string> &s = InputFileNames;
-    s.insert(s.end(), InputFileNamesDeprecatedOpt.begin(),
-             InputFileNamesDeprecatedOpt.end());
+    s.insert(s.end(), Opts.inputs.begin(), Opts.inputs.end());
   }
   BundlerConfig.InputFileNames.assign(InputFileNames.begin(),
                                       InputFileNames.end());
 
-  if (OutputFileNames.getNumOccurrences() != 0 &&
-      OutputFileNamesDeprecatedOpt.getNumOccurrences() != 0) {
+  if (!Opts.output.empty() && !Opts.outputs.empty()) {
     return reportError(createStringError(errc::invalid_argument,
                                          "-outputs and -output cannot be used "
                                          "together, use only -output instead"));
   }
 
-  if (OutputFileNamesDeprecatedOpt.size()) {
+  if (!Opts.outputs.empty()) {
     warningOS() << "-outputs is deprecated, use -output instead\n";
     // temporary hack to support -outputs
     std::vector<std::string> &s = OutputFileNames;
-    s.insert(s.end(), OutputFileNamesDeprecatedOpt.begin(),
-             OutputFileNamesDeprecatedOpt.end());
+    s.insert(s.end(), Opts.outputs.begin(), Opts.outputs.end());
   }
   BundlerConfig.OutputFileNames.assign(OutputFileNames.begin(),
                                        OutputFileNames.end());
@@ -291,7 +235,7 @@ int main(int argc, const char **argv) {
         createStringError(errc::invalid_argument, "no output file specified!"));
   }
 
-  if (TargetNames.getNumOccurrences() == 0) {
+  if (Opts.targets.empty()) {
     return reportError(createStringError(
         errc::invalid_argument,
         "for the --targets option: must be specified at least once!"));
