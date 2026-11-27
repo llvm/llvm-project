@@ -52,40 +52,12 @@ using namespace llvm;
 using namespace llvm::opt;
 using namespace llvm::object;
 
-// Various tools (e.g., llc and opt) duplicate this series of declarations for
-// options related to passes and remarks.
-static cl::opt<bool> RemarksWithHotness(
-    "pass-remarks-with-hotness",
-    cl::desc("With PGO, include profile count in optimization remarks"),
-    cl::Hidden);
-
-static cl::opt<std::optional<uint64_t>, false, remarks::HotnessThresholdParser>
-    RemarksHotnessThreshold(
-        "pass-remarks-hotness-threshold",
-        cl::desc("Minimum profile count required for "
-                 "an optimization remark to be output. "
-                 "Use 'auto' to apply the threshold from profile summary."),
-        cl::value_desc("N or 'auto'"), cl::init(0), cl::Hidden);
-
-static cl::opt<std::string>
-    RemarksFilename("pass-remarks-output",
-                    cl::desc("Output filename for pass remarks"),
-                    cl::value_desc("filename"));
-
-static cl::opt<std::string>
-    RemarksPasses("pass-remarks-filter",
-                  cl::desc("Only record optimization remarks from passes whose "
-                           "names match the given regular expression"),
-                  cl::value_desc("regex"));
-
-static cl::opt<std::string> RemarksFormat(
-    "pass-remarks-format",
-    cl::desc("The format used for serializing remarks (default: YAML)"),
-    cl::value_desc("format"), cl::init("yaml"));
-
-static cl::list<std::string>
-    PassPlugins("load-pass-plugin",
-                cl::desc("Load passes from plugin library"));
+static bool RemarksWithHotness;
+static std::optional<uint64_t> RemarksHotnessThreshold = 0;
+static std::string RemarksFilename;
+static std::string RemarksPasses;
+static std::string RemarksFormat;
+static std::vector<std::string> PassPlugins;
 
 static void printVersion(raw_ostream &OS) {
   OS << clang::getClangToolFullVersion("clang-nvlink-wrapper") << '\n';
@@ -102,7 +74,7 @@ static std::list<SmallString<128>> TempFiles;
 
 namespace {
 // Must not overlap with llvm::opt::DriverFlag.
-enum WrapperFlags { WrapperOnlyOption = (1 << 4) };
+enum WrapperFlags { WrapperOnlyOption = (1 << 4), LLVMOption = (1 << 5) };
 
 enum ID {
   OPT_INVALID = 0, // This is not an option ID.
@@ -813,7 +785,9 @@ int main(int argc, char **argv) {
         outs(), "clang-nvlink-wrapper [options] <options to passed to nvlink>",
         "A utility that wraps around the NVIDIA 'nvlink' linker.\n"
         "This enables static linking and LTO handling for NVPTX targets.",
-        Args.hasArg(OPT_help_hidden), Args.hasArg(OPT_help_hidden));
+        /*FlagsToInclude=*/0,
+        /*FlagsToExclude=*/Args.hasArg(OPT_help_hidden) ? 0 : HelpHidden,
+        Args.hasArg(OPT_help_hidden));
     return EXIT_SUCCESS;
   }
 
@@ -821,10 +795,33 @@ int main(int argc, char **argv) {
     printVersion(outs());
 
   // This forwards '-mllvm' arguments to LLVM if present.
-  SmallVector<const char *> NewArgv = {argv[0]};
+  SmallVector<const char *> LLVMArgv;
   for (const opt::Arg *Arg : Args.filtered(OPT_mllvm))
-    NewArgv.push_back(Arg->getValue());
+    LLVMArgv.push_back(Arg->getValue());
   for (const opt::Arg *Arg : Args.filtered(OPT_plugin_opt))
+    LLVMArgv.push_back(Arg->getValue());
+  unsigned MissingIndex, MissingCount;
+  InputArgList LLVMArgs =
+      Tbl.ParseArgs(LLVMArgv, MissingIndex, MissingCount, LLVMOption);
+  if (MissingCount)
+    reportError(createStringError(LLVMArgs.getArgString(MissingIndex) +
+                                  Twine(": missing argument")));
+  RemarksWithHotness = LLVMArgs.hasArg(OPT_pass_remarks_with_hotness);
+  if (const opt::Arg *Arg =
+          LLVMArgs.getLastArg(OPT_pass_remarks_hotness_threshold)) {
+    Expected<std::optional<uint64_t>> Threshold =
+        remarks::parseHotnessThresholdOption(Arg->getValue());
+    if (!Threshold)
+      reportError(Threshold.takeError());
+    RemarksHotnessThreshold = *Threshold;
+  }
+  RemarksFilename = LLVMArgs.getLastArgValue(OPT_pass_remarks_output);
+  RemarksPasses = LLVMArgs.getLastArgValue(OPT_pass_remarks_filter);
+  RemarksFormat = LLVMArgs.getLastArgValue(OPT_pass_remarks_format, "yaml");
+  PassPlugins = LLVMArgs.getAllArgValues(OPT_load_pass_plugin);
+
+  SmallVector<const char *> NewArgv = {argv[0]};
+  for (const opt::Arg *Arg : LLVMArgs.filtered(OPT_UNKNOWN, OPT_INPUT))
     NewArgv.push_back(Arg->getValue());
   cl::LibraryOptionsContext LibraryOptions;
   cl::parseCommandLineOptions(LibraryOptions, codegen::getToolOptions(),
