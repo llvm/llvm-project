@@ -1060,6 +1060,12 @@ namespace llvm {
   /// v8iX Hi --> <4, 4, 5, 5, 6, 6, 7, 7>
   void createSplat2ShuffleMask(MVT VT, SmallVectorImpl<int> &Mask, bool Lo);
 
+  /// Fold ISD::MGATHER from a small constant global LUT into a variable
+  /// permute (ISD::VECTOR_SHUFFLE_VAR). Returns empty if the gather cannot be
+  /// folded.
+  SDValue tryCombineLutGatherToPermute(SDNode *N, SelectionDAG &DAG,
+                                       const X86Subtarget &Subtarget);
+
 } // end namespace llvm
 
 #endif // LLVM_LIB_TARGET_X86_X86ISELLOWERING_H
