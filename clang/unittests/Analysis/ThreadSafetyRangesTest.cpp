@@ -641,4 +641,91 @@ TEST_F(ThreadSafetyRangesTest, ExtractPureStmtExprAndScanVars) {
   EXPECT_TRUE(Modified.contains(Vars["d"]));
 }
 
+TEST_F(ThreadSafetyRangesTest, AddRangeSets) {
+  QualType Int = ctx().IntTy;
+  QualType UChar = ctx().UnsignedCharTy;
+  EXPECT_THAT(intervals(addRangeSets(range(Int, 1, 3), range(Int, 10, 20),
+                                     /*Subtract=*/false, Int, ctx())),
+              ElementsAre(Pair(11, 23)));
+  EXPECT_THAT(intervals(addRangeSets(range(Int, 10, 20), range(Int, 1, 3),
+                                     /*Subtract=*/true, Int, ctx())),
+              ElementsAre(Pair(7, 19)));
+  // Unsigned wrap-around.
+  EXPECT_THAT(intervals(addRangeSets(range(UChar, 250, 255), range(UChar, 2, 5),
+                                     /*Subtract=*/false, UChar, ctx())),
+              ElementsAre(Pair(0, 4), Pair(252, 255)));
+  EXPECT_TRUE(
+      addRangeSets(IntRangeSet(), range(Int, 0, 5), false, Int, ctx()).empty());
+}
+
+TEST_F(ThreadSafetyRangesTest, MulDivRemShrAndRangeSets) {
+  QualType Int = ctx().IntTy;
+  QualType UInt = ctx().UnsignedIntTy;
+  QualType UChar = ctx().UnsignedCharTy;
+  QualType ULL = ctx().UnsignedLongLongTy;
+
+  // Multiplication by constant (positive, negative, zero, overflow).
+  auto M1 = mulRangeSetByConst(range(Int, -2, 5), val(3), Int, ctx());
+  ASSERT_TRUE(M1);
+  EXPECT_THAT(intervals(*M1), ElementsAre(Pair(-6, 15)));
+  auto M2 = mulRangeSetByConst(range(Int, -2, 5), val(-3), Int, ctx());
+  ASSERT_TRUE(M2);
+  EXPECT_THAT(intervals(*M2), ElementsAre(Pair(-15, 6)));
+  auto M0 = mulRangeSetByConst(range(Int, -2, 5), val(0), Int, ctx());
+  ASSERT_TRUE(M0);
+  EXPECT_THAT(intervals(*M0), ElementsAre(Pair(0, 0)));
+  EXPECT_FALSE(
+      mulRangeSetByConst(range(Int, 0, INT32_MAX), val(2), Int, ctx()));
+
+  // Division by constant (normal, unknown dividend, divide by 0, INT_MIN / -1).
+  auto D1 = divRangeSetByConst(range(UChar, 0, 255), val(10), Int, ctx());
+  ASSERT_TRUE(D1);
+  EXPECT_THAT(intervals(*D1), ElementsAre(Pair(0, 25)));
+  auto D2 = divRangeSetByConst(std::nullopt, val(10), Int, ctx());
+  ASSERT_TRUE(D2);
+  EXPECT_THAT(intervals(*D2),
+              ElementsAre(Pair(INT32_MIN / 10, INT32_MAX / 10)));
+  EXPECT_FALSE(divRangeSetByConst(range(Int, 0, 10), val(0), Int, ctx()));
+  EXPECT_FALSE(divRangeSetByConst(std::nullopt, val(-1), Int, ctx()));
+
+  // Remainder by constant (unsigned, signed, narrowed, divide by 0, INT_MIN %
+  // -1).
+  auto R1 = remRangeSetByConst(std::nullopt, val(10), UInt, ctx());
+  ASSERT_TRUE(R1);
+  EXPECT_THAT(intervals(*R1), ElementsAre(Pair(0, 9)));
+  auto R2 = remRangeSetByConst(std::nullopt, val(10), Int, ctx());
+  ASSERT_TRUE(R2);
+  EXPECT_THAT(intervals(*R2), ElementsAre(Pair(-9, 9)));
+  auto R3 = remRangeSetByConst(range(Int, 0, 5), val(10), Int, ctx());
+  ASSERT_TRUE(R3);
+  EXPECT_THAT(intervals(*R3), ElementsAre(Pair(0, 5)));
+  EXPECT_FALSE(remRangeSetByConst(std::nullopt, val(0), Int, ctx()));
+  EXPECT_FALSE(remRangeSetByConst(std::nullopt, val(-1), Int, ctx()));
+  // 64-bit unsigned remainder.
+  auto R64 = remRangeSetByConst(std::nullopt, llvm::APSInt::getUnsigned(100),
+                                ULL, ctx());
+  ASSERT_TRUE(R64);
+  EXPECT_THAT(intervals(*R64), ElementsAre(Pair(0, 99)));
+
+  // Right shift by constant (unsigned, signed, invalid shifts).
+  auto S1 = shrRangeSetByConst(std::nullopt, val(24), UInt, ctx());
+  ASSERT_TRUE(S1);
+  EXPECT_THAT(intervals(*S1), ElementsAre(Pair(0, 255)));
+  auto S2 = shrRangeSetByConst(range(Int, -16, 15), val(2), Int, ctx());
+  ASSERT_TRUE(S2);
+  EXPECT_THAT(intervals(*S2), ElementsAre(Pair(-4, 3)));
+  EXPECT_FALSE(shrRangeSetByConst(std::nullopt, val(-1), UInt, ctx()));
+  EXPECT_FALSE(shrRangeSetByConst(std::nullopt, val(32), UInt, ctx()));
+
+  // Bitwise AND with non-negative operand.
+  auto A1 = andRangeSets(std::nullopt, range(Int, 0, 255), Int, ctx());
+  ASSERT_TRUE(A1);
+  EXPECT_THAT(intervals(*A1), ElementsAre(Pair(0, 255)));
+  auto A2 = andRangeSets(range(Int, 0, 15), range(Int, 0, 255), Int, ctx());
+  ASSERT_TRUE(A2);
+  EXPECT_THAT(intervals(*A2), ElementsAre(Pair(0, 15)));
+  // Negative operands cannot be bounded above by 0..Hi.
+  EXPECT_FALSE(andRangeSets(range(Int, -5, 5), std::nullopt, Int, ctx()));
+}
+
 } // namespace

@@ -150,6 +150,23 @@ IntRangeSet addConstToRangeSet(const IntRangeSet &Src, llvm::APSInt K,
                                const ASTContext &Ctx);
 IntRangeSet subRangeSetFromConst(llvm::APSInt K, const IntRangeSet &Src,
                                  QualType ResTy, const ASTContext &Ctx);
+IntRangeSet addRangeSets(const IntRangeSet &L, const IntRangeSet &R,
+                         bool Subtract, QualType ResTy, const ASTContext &Ctx);
+std::optional<IntRangeSet> mulRangeSetByConst(const IntRangeSet &Src,
+                                              llvm::APSInt K, QualType ResTy,
+                                              const ASTContext &Ctx);
+std::optional<IntRangeSet>
+divRangeSetByConst(const std::optional<IntRangeSet> &Src, llvm::APSInt K,
+                   QualType ResTy, const ASTContext &Ctx);
+std::optional<IntRangeSet>
+remRangeSetByConst(const std::optional<IntRangeSet> &Src, llvm::APSInt K,
+                   QualType ResTy, const ASTContext &Ctx);
+std::optional<IntRangeSet>
+shrRangeSetByConst(const std::optional<IntRangeSet> &Src, llvm::APSInt K,
+                   QualType ResTy, const ASTContext &Ctx);
+std::optional<IntRangeSet> andRangeSets(const std::optional<IntRangeSet> &L,
+                                        const std::optional<IntRangeSet> &R,
+                                        QualType ResTy, const ASTContext &Ctx);
 IntRangeSet truncateToBitField(const IntRangeSet &Src, unsigned BitWidth,
                                QualType FieldTy, const IntDomain &DstDom,
                                const ASTContext &Ctx);

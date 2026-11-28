@@ -9866,6 +9866,12 @@ Expected<Attr *> ASTImporter::Import(const Attr *FromAttr) {
                   From->args_size());
     break;
   }
+  case attr::ReturnRange: {
+    const auto *From = cast<ReturnRangeAttr>(FromAttr);
+    AI.importAttr(From, AI.importArg(From->getMinValue()).value(),
+                  AI.importArg(From->getMaxValue()).value());
+    break;
+  }
   case attr::TryAcquireCapabilityRange: {
     const auto *From = cast<TryAcquireCapabilityRangeAttr>(FromAttr);
     AI.importAttr(From, AI.importArg(From->getFirstSuccessValue()).value(),

@@ -1206,6 +1206,32 @@ return paths indicating failure.
   }];
 }
 
+def ReturnRangeDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "return_range";
+  let Content = [{
+Specifies an inclusive range `[min, max]` of values that a function, function
+pointer, or function reference may return. The return type must be a
+non-boolean integer or unscoped enumeration type. Both `min` and `max` must be
+integer constant expressions whose values fit in a signed or unsigned 64-bit
+integer (`INT64_MIN` to `UINT64_MAX`), satisfy `min <= max`, and lie within
+the representable range of the return type.
+
+When a function with this attribute is defined, Clang's `-Wreturn-range`
+analysis checks each reachable `return` statement and warns if the returned
+value is outside `[min, max]` or if it cannot verify that the returned value
+lies within `[min, max]`. At call sites, range-based analyses such as
+`try_acquire_capability_range` and `try_acquire_shared_capability_range` use
+the declared return range to narrow the possible return values of calls to the
+annotated function. This attribute is strictly for static analysis and does not
+affect code generation.
+
+At most one `return_range` attribute may appear on a declaration, and
+redeclarations that specify `return_range` must use identical bounds (or omit
+the attribute to inherit it from earlier declarations).
+  }];
+}
+
 def TryAcquireCapabilityRangeDocs : Documentation {
   let Category = DocCatFunction;
   let Heading = "try_acquire_capability_range, try_acquire_shared_capability_range";

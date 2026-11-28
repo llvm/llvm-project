@@ -25,6 +25,7 @@
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/Mangle.h"
 #include "clang/AST/Type.h"
+#include "clang/Analysis/Analyses/ReturnRange.h"
 #include "clang/Analysis/Analyses/ThreadSafety.h"
 #include "clang/Basic/CharInfo.h"
 #include "clang/Basic/Cuda.h"
@@ -655,6 +656,128 @@ static bool checkTryAcquireCapabilityRangeBounds(Sema &S, const Decl *D,
                                                   FirstVal, LastVal);
 }
 
+static bool checkReturnRangeValueDeclIsFunPtr(Sema &S, const ValueDecl *VD,
+                                              const AttributeCommonInfo &A,
+                                              bool AllowUndeduced = true) {
+  QualType T = VD->getType().getNonReferenceType();
+  if (T->isDependentType() || (AllowUndeduced && T->isUndeducedType()) ||
+      T->isFunctionPointerType() || T->isFunctionType())
+    return true;
+  S.Diag(A.getLoc(), diag::warn_return_range_not_on_fun_ptr)
+      << A << (isa<FieldDecl>(VD) ? 1 : 0);
+  return false;
+}
+
+static bool checkReturnRangeArg(Sema &S, const AttributeCommonInfo &AL,
+                                Expr *Arg, unsigned ArgNum,
+                                std::optional<llvm::APSInt> &Val) {
+  if (!Arg->isTypeDependent() &&
+      (Arg->getType()->isBooleanType() ||
+       !Arg->getType()->isIntegralOrUnscopedEnumerationType())) {
+    S.Diag(AL.getLoc(), diag::err_attribute_argument_n_type)
+        << AL << ArgNum << AANT_ArgumentIntegerConstant
+        << Arg->getSourceRange();
+    return false;
+  }
+
+  if (Arg->isTypeDependent() || Arg->isValueDependent())
+    return true;
+
+  markThreadSafetyConstantArgReferenced(S, Arg);
+  Val = threadSafety::getIntegralOrEnumConstantExpr(Arg, S.Context);
+  if (!Val) {
+    S.Diag(AL.getLoc(), diag::err_attribute_argument_n_type)
+        << AL << ArgNum << AANT_ArgumentIntegerConstant
+        << Arg->getSourceRange();
+    return false;
+  }
+
+  if (!returnRange::fitsIn64BitInt(*Val)) {
+    S.Diag(AL.getLoc(), diag::err_return_range_bound_too_wide)
+        << AL << toString(*Val, 10) << Arg->getSourceRange();
+    return false;
+  }
+
+  return true;
+}
+
+static bool checkReturnRangeReturnType(Sema &S, const Decl *D,
+                                       const AttributeCommonInfo &AL,
+                                       const Expr *MinExpr, const Expr *MaxExpr,
+                                       std::optional<llvm::APSInt> MinVal,
+                                       std::optional<llvm::APSInt> MaxVal) {
+  QualType RetTy = getThreadSafetyAttrReturnType(D);
+  if (RetTy.isNull() || RetTy->isDependentType() || RetTy->isUndeducedType())
+    return true;
+  if (!returnRange::isReturnRangeReturnType(RetTy)) {
+    S.Diag(AL.getLoc(), diag::warn_return_range_return_type) << AL << RetTy;
+    return false;
+  }
+  if (MinVal && MaxVal) {
+    if (const auto *ED = RetTy->getAsEnumDecl(); ED && !ED->isComplete())
+      return true;
+    unsigned Width = S.Context.getIntWidth(RetTy);
+    bool IsUnsigned = !RetTy->isSignedIntegerOrEnumerationType();
+    llvm::APSInt TypeMin = llvm::APSInt::getMinValue(Width, IsUnsigned);
+    llvm::APSInt TypeMax = llvm::APSInt::getMaxValue(Width, IsUnsigned);
+    if (llvm::APSInt::compareValues(*MinVal, TypeMin) < 0 ||
+        llvm::APSInt::compareValues(*MaxVal, TypeMax) > 0) {
+      S.Diag(AL.getLoc(), diag::warn_return_range_bound_outside_return_type)
+          << AL << toString(*MinVal, 10) << toString(*MaxVal, 10) << RetTy
+          << MinExpr->getSourceRange() << MaxExpr->getSourceRange();
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool checkReturnRangeBounds(Sema &S, const Decl *D,
+                                   const AttributeCommonInfo &AL, Expr *MinExpr,
+                                   Expr *MaxExpr) {
+  std::optional<llvm::APSInt> MinVal, MaxVal;
+  if (!checkReturnRangeArg(S, AL, MinExpr, 1, MinVal) ||
+      !checkReturnRangeArg(S, AL, MaxExpr, 2, MaxVal))
+    return false;
+
+  if (MinVal && MaxVal && llvm::APSInt::compareValues(*MinVal, *MaxVal) > 0) {
+    S.Diag(AL.getLoc(), diag::err_return_range_empty)
+        << AL << toString(*MinVal, 10) << toString(*MaxVal, 10)
+        << MinExpr->getSourceRange() << MaxExpr->getSourceRange();
+    return false;
+  }
+
+  return checkReturnRangeReturnType(S, D, AL, MinExpr, MaxExpr, MinVal, MaxVal);
+}
+
+static std::optional<bool>
+areIdenticalReturnRangeAttrs(const ReturnRangeAttr *A1,
+                             const ReturnRangeAttr *A2, const ASTContext &Ctx) {
+  auto R1 = returnRange::getReturnRangeBounds(A1, Ctx);
+  auto R2 = returnRange::getReturnRangeBounds(A2, Ctx);
+  if (!R1 || !R2)
+    return std::nullopt;
+  return llvm::APSInt::isSameValue(R1->first, R2->first) &&
+         llvm::APSInt::isSameValue(R1->second, R2->second);
+}
+
+static void checkTryAcquireRangeOverlapWithReturnRange(
+    Sema &S, const TryAcquireCapabilityRangeAttr *TACR,
+    const ReturnRangeAttr *RR) {
+  auto TR = threadSafety::getTrylockSuccessRange(TACR, S.Context);
+  auto R = returnRange::getReturnRangeBounds(RR, S.Context);
+  if (!TR || !R)
+    return;
+  if (llvm::APSInt::compareValues(TR->second, R->first) < 0 ||
+      llvm::APSInt::compareValues(TR->first, R->second) > 0) {
+    S.Diag(TACR->getLocation(),
+           diag::warn_thread_attribute_range_disjoint_from_return_range)
+        << TACR << toString(TR->first, 10) << toString(TR->second, 10)
+        << toString(R->first, 10) << toString(R->second, 10)
+        << TACR->getFirstSuccessValue()->getSourceRange()
+        << TACR->getLastSuccessValue()->getSourceRange();
+  }
+}
+
 static const Expr *stripTryAcquireCapWrapper(const Expr *E,
                                              bool StripAddrDeref = true) {
   while (E) {
@@ -1081,22 +1204,146 @@ public:
 };
 } // namespace
 
-void Sema::checkInstantiatedTryAcquireRedecls(const Decl *Old, Decl *New) {
+static void checkInstantiatedReturnRangeAttrs(Sema &S, Decl *D) {
+  SmallVector<const FunctionDecl *, 4> Redecls = getPatternRedecls(D);
+  SmallVector<std::pair<unsigned, ReturnRangeAttr *>, 4> RRAttrs;
+  for (Attr *A : D->getAttrs())
+    if (auto *RR = dyn_cast<ReturnRangeAttr>(A))
+      RRAttrs.emplace_back(getAttrOrigin(RR, Redecls), RR);
+  if (RRAttrs.size() <= 1)
+    return;
+  llvm::stable_sort(RRAttrs, llvm::less_first());
+  const ReturnRangeAttr *Accepted = RRAttrs.front().second;
+  llvm::SmallPtrSet<const Attr *, 4> ToErase;
+  for (auto [Origin, RR] : ArrayRef(RRAttrs).drop_front()) {
+    std::optional<bool> Identical =
+        areIdenticalReturnRangeAttrs(Accepted, RR, S.Context);
+    if (Identical && !*Identical) {
+      S.Diag(RR->getLocation(), diag::warn_return_range_conflicting_redecl)
+          << RR;
+      S.Diag(Accepted->getLocation(), diag::note_previous_attribute);
+    }
+    // Keep only the earliest accepted return_range attribute on D.
+    ToErase.insert(RR);
+  }
+  if (!ToErase.empty())
+    llvm::erase_if(D->getAttrs(),
+                   [&](const Attr *A) { return ToErase.contains(A); });
+}
+
+void Sema::checkInstantiatedTryAcquireRedecls(const Decl *Old, Decl *New,
+                                              unsigned NewAttrsStartIdx) {
   TrylockAttrCheckTrap Trap(*this, /*Enable=*/true);
   checkConflictingTryAcquireRedecls(Old, New);
+  checkConflictingReturnRangeRedecls(Old, New);
+  checkTryAcquireReturnRangeOverlap(Old, New, NewAttrsStartIdx);
+}
+
+bool Sema::checkConflictingReturnRangeRedecl(const Decl *Old, Decl *New,
+                                             const ReturnRangeAttr *NewAttr) {
+  if (!Old || !New || !NewAttr || !Old->hasAttrs())
+    return false;
+  const auto *OldAttr = Old->getAttr<ReturnRangeAttr>();
+  if (!OldAttr || (Old == New && !OldAttr->isInherited()))
+    return false;
+  std::optional<bool> Identical =
+      areIdenticalReturnRangeAttrs(OldAttr, NewAttr, Context);
+  if (!Identical || *Identical)
+    return false;
+  Diag(NewAttr->getLocation(), diag::warn_return_range_conflicting_redecl)
+      << NewAttr;
+  Diag(OldAttr->getLocation(), diag::note_previous_attribute);
+  return true;
+}
+
+void Sema::checkConflictingReturnRangeRedecls(const Decl *Old, Decl *New) {
+  if (!Old || !New || !New->hasAttrs())
+    return;
+  // Old == New for the first declaration of an instantiated specialization or
+  // when propagating template redeclaration attributes onto an instantiation.
+  if (Old == New) {
+    checkInstantiatedReturnRangeAttrs(*this, New);
+    return;
+  }
+  if (!Old->hasAttrs())
+    return;
+  AttrVec &NewAttrs = New->getAttrs();
+  for (unsigned I = 0; I < NewAttrs.size();) {
+    const auto *RR = dyn_cast<ReturnRangeAttr>(NewAttrs[I]);
+    if (!RR || RR->isInherited()) {
+      ++I;
+      continue;
+    }
+    if (checkConflictingReturnRangeRedecl(Old, New, RR)) {
+      NewAttrs.erase(NewAttrs.begin() + I);
+      continue;
+    }
+    ++I;
+  }
+}
+
+void Sema::checkTryAcquireReturnRangeOverlap(const Decl *Old, const Decl *New,
+                                             unsigned NewAttrsStartIdx) {
+  if (!New || !New->hasAttrs())
+    return;
+  const AttrVec &Attrs = New->getAttrs();
+  const ReturnRangeAttr *RR = nullptr;
+  unsigned RRIdx = 0;
+  for (unsigned I = 0; I < Attrs.size(); ++I) {
+    if (const auto *Cand = dyn_cast<ReturnRangeAttr>(Attrs[I])) {
+      RR = Cand;
+      RRIdx = I;
+      break;
+    }
+  }
+  if (!RR)
+    return;
+  if (Old == New) {
+    for (unsigned I = 0; I < Attrs.size(); ++I) {
+      const auto *TACR = dyn_cast<TryAcquireCapabilityRangeAttr>(Attrs[I]);
+      if (!TACR)
+        continue;
+      if (I < NewAttrsStartIdx && RRIdx < NewAttrsStartIdx)
+        continue;
+      checkTryAcquireRangeOverlapWithReturnRange(*this, TACR, RR);
+    }
+    return;
+  }
+  bool OldHadRR = Old && Old->hasAttr<ReturnRangeAttr>();
+  for (const auto *TACR :
+       New->specific_attrs<TryAcquireCapabilityRangeAttr>()) {
+    bool NewTACRWithOldRR = !TACR->isInherited() && RR->isInherited();
+    bool NewRRWithOldTACR =
+        TACR->isInherited() && !RR->isInherited() && !OldHadRR;
+    if (NewTACRWithOldRR || NewRRWithOldTACR)
+      checkTryAcquireRangeOverlapWithReturnRange(*this, TACR, RR);
+  }
 }
 
 bool Sema::checkInstantiatedThreadSafetyAttrs(const Decl *D, const Attr *A) {
   if (!isa<AssertCapabilityAttr, AcquireCapabilityAttr,
            TryAcquireCapabilityAttr, TryAcquireCapabilityRangeAttr,
            ReleaseCapabilityAttr, RequiresCapabilityAttr, LocksExcludedAttr,
-           LockReturnedAttr>(A))
+           LockReturnedAttr, ReturnRangeAttr>(A))
     return true;
 
-  // An invalid trylock attribute must not make template argument deduction
-  // fail, since annotations must not affect overload resolution.
+  // An invalid trylock or return_range attribute must not make template
+  // argument deduction fail, since annotations must not affect overload
+  // resolution.
   TrylockAttrCheckTrap Trap(
-      *this, isa<TryAcquireCapabilityAttr, TryAcquireCapabilityRangeAttr>(A));
+      *this, isa<TryAcquireCapabilityAttr, TryAcquireCapabilityRangeAttr,
+                 ReturnRangeAttr>(A));
+
+  if (const auto *RR = dyn_cast<ReturnRangeAttr>(A)) {
+    if (const auto *VD = dyn_cast<ValueDecl>(D); VD && !isa<FunctionDecl>(VD))
+      if (!checkReturnRangeValueDeclIsFunPtr(*this, VD, *RR))
+        return false;
+    if (RR->getMinValue() && RR->getMaxValue() &&
+        !checkReturnRangeBounds(*this, D, *RR, RR->getMinValue(),
+                                RR->getMaxValue()))
+      return false;
+    return true;
+  }
 
   if (const auto *TAC = dyn_cast<TryAcquireCapabilityAttr>(A)) {
     if (!checkTryAcquireCapabilitySuccessValue(
@@ -1207,6 +1454,34 @@ void Sema::checkDeducedFunctionThreadSafetyAttrs(Decl *D) {
             });
       });
     }
+  }
+
+  // Perform deferred subject and return type checks for return_range
+  // attributes now that D's type has been deduced.
+  bool HasInvalidReturnRange = false;
+  for (const Decl *Redecl : D->getCanonicalDecl()->redecls()) {
+    const auto *RR = Redecl->getAttr<ReturnRangeAttr>();
+    if (!RR || (RR->isInherited() && !Redecl->isFirstDecl()))
+      continue;
+    if (HasInvalidReturnRange)
+      break;
+    if (const auto *VD = dyn_cast<ValueDecl>(D); VD && !isa<FunctionDecl>(VD)) {
+      if (!checkReturnRangeValueDeclIsFunPtr(*this, VD, *RR,
+                                             /*AllowUndeduced=*/false)) {
+        HasInvalidReturnRange = true;
+        break;
+      }
+    }
+    std::optional<llvm::APSInt> MinVal, MaxVal;
+    if (auto Range = returnRange::getReturnRangeBounds(RR, Context))
+      std::tie(MinVal, MaxVal) = *Range;
+    if (!checkReturnRangeReturnType(*this, D, *RR, RR->getMinValue(),
+                                    RR->getMaxValue(), MinVal, MaxVal))
+      HasInvalidReturnRange = true;
+  }
+  if (HasInvalidReturnRange) {
+    for (Decl *Redecl : D->redecls())
+      Redecl->dropAttr<ReturnRangeAttr>();
   }
 }
 
@@ -7656,6 +7931,38 @@ static void handleTryAcquireCapabilityAttr(Sema &S, Decl *D,
     if (S.checkConflictingTryAcquireRedecl(Prev, D, NewAttr))
       return;
   D->addAttr(NewAttr);
+  if (const auto *TACR = dyn_cast<TryAcquireCapabilityRangeAttr>(NewAttr))
+    if (const auto *RR = D->getAttr<ReturnRangeAttr>())
+      checkTryAcquireRangeOverlapWithReturnRange(S, TACR, RR);
+}
+
+static void handleReturnRangeAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
+  if (const auto *VD = dyn_cast<ValueDecl>(D); VD && !isa<FunctionDecl>(VD))
+    if (!checkReturnRangeValueDeclIsFunPtr(S, VD, AL))
+      return;
+
+  if (!AL.checkExactlyNumArgs(S, 2))
+    return;
+
+  if (!checkReturnRangeBounds(S, D, AL, AL.getArgAsExpr(0), AL.getArgAsExpr(1)))
+    return;
+
+  if (const auto *Existing = D->getAttr<ReturnRangeAttr>()) {
+    if (!Existing->isInherited()) {
+      S.Diag(AL.getLoc(), diag::warn_return_range_duplicate_attr) << AL;
+      S.Diag(Existing->getLocation(), diag::note_previous_attribute);
+      return;
+    }
+  }
+
+  auto *NewAttr = ::new (S.Context)
+      ReturnRangeAttr(S.Context, AL, AL.getArgAsExpr(0), AL.getArgAsExpr(1));
+  if (const Decl *Prev = D->getPreviousDecl())
+    if (S.checkConflictingReturnRangeRedecl(Prev, D, NewAttr))
+      return;
+  D->addAttr(NewAttr);
+  for (const auto *TACR : D->specific_attrs<TryAcquireCapabilityRangeAttr>())
+    checkTryAcquireRangeOverlapWithReturnRange(S, TACR, NewAttr);
 }
 
 static void handleReleaseCapabilityAttr(Sema &S, Decl *D,
@@ -9146,6 +9453,9 @@ ProcessDeclAttribute(Sema &S, Decl *D, const ParsedAttr &AL,
   case ParsedAttr::AT_TryAcquireCapability:
   case ParsedAttr::AT_TryAcquireCapabilityRange:
     handleTryAcquireCapabilityAttr(S, D, AL);
+    break;
+  case ParsedAttr::AT_ReturnRange:
+    handleReturnRangeAttr(S, D, AL);
     break;
 
   // Consumed analysis attributes.

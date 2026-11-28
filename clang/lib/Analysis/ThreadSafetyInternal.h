@@ -19,6 +19,7 @@
 #include "clang/AST/Decl.h"
 #include "clang/AST/Expr.h"
 #include "clang/Analysis/Analyses/PostOrderCFGView.h"
+#include "clang/Analysis/Analyses/ReturnRange.h"
 #include "clang/Analysis/Analyses/ThreadSafety.h"
 #include "clang/Analysis/Analyses/ThreadSafetyCommon.h"
 #include "clang/Analysis/Analyses/ThreadSafetyTIL.h"
@@ -1001,6 +1002,7 @@ static constexpr unsigned MaxEvalSteps = 2048;
 class LLVM_LIBRARY_VISIBILITY ThreadSafetyAnalyzer {
   friend class BuildLockset;
   friend class TrylockBodyVerifier;
+  friend class ReturnRangeVerifier;
   friend class ReturnValueForker;
   friend class BeforeSet;
 
@@ -1267,8 +1269,9 @@ public:
                           CapExprSet &SharedCaps);
   void addTrylockFacts(FactSet &FSet, const CapExprSet &ExclusiveCaps,
                        const CapExprSet &SharedCaps, SourceLocation Loc);
-  std::optional<IntRangeSet> getTrylockSuccessSet(const Attr *A,
-                                                  const IntDomain &Dom) const;
+  std::optional<IntRangeSet>
+  getTrylockSuccessSet(const Attr *A, const IntDomain &Dom,
+                       const NamedDecl *Callee = nullptr) const;
   std::optional<IntRangeSet>
   getCombinedTrylockSuccessSet(const Attr *A, const Expr *CallExp,
                                const NamedDecl *Callee, const IntDomain &Dom,
@@ -1279,6 +1282,10 @@ public:
 
   std::optional<IntDomain> getScalarDomain(QualType Ty) const;
   IntDomain getTrylockCallDomain(const CallExpr *CallExp) const;
+  /// The possible return values of \p CallExp in \p Dom, narrowed by any
+  /// return_range attribute on its callee.
+  IntRangeSet getTrylockCallRange(const CallExpr *CallExp,
+                                  const IntDomain &Dom) const;
   bool isTrackableLocalVar(
       const ValueDecl *VD,
       const llvm::SmallPtrSetImpl<const ValueDecl *> &EscapedVars) const;
@@ -1350,6 +1357,16 @@ public:
   void constrainLeafCondition(TrylockValueState &State, const Expr *Cond,
                               bool WantTrue, const RangeEvalCtx &EC,
                               unsigned Depth = 0);
+  void constrainValueStateOnEdge(
+      TrylockValueState &State, const CFGBlock *PredBlock,
+      const CFGBlock *CurrBlock,
+      const llvm::SmallPtrSetImpl<const ValueDecl *> &EscapedVars,
+      const llvm::DenseSet<const BinaryOperator *> &ValueLogicalOps);
+  void constrainValueStateOnEdgeImpl(
+      TrylockValueState &State, const CFGBlock *PredBlock,
+      const CFGBlock *CurrBlock,
+      const llvm::SmallPtrSetImpl<const ValueDecl *> &EscapedVars,
+      const llvm::DenseSet<const BinaryOperator *> &ValueLogicalOps);
   void constrainCastCondition(const CastExpr *CE, TrylockValueState &State,
                               bool WantTrue, const RangeEvalCtx &EC,
                               unsigned Depth);
@@ -1812,9 +1829,6 @@ private:
   void constrainValueStateOnEdge(TrylockValueState &State,
                                  const CFGBlock *PredBlock,
                                  const CFGBlock *CurrBlock);
-  void constrainValueStateOnEdgeImpl(TrylockValueState &State,
-                                     const CFGBlock *PredBlock,
-                                     const CFGBlock *CurrBlock);
   void pruneOutOfScopeVars(TrylockValueState &State, const CFGBlock *B);
   bool trylockDefMayAcquire(const TrylockValueState &State, const Expr *DefE,
                             LocalVarContext DefCtx, QualType Ty,

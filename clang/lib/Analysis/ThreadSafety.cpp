@@ -416,7 +416,8 @@ void LocalVariableMap::traverseCFG(CFG *CFGraph,
                                    std::vector<CFGBlockInfo> &BlockInfo,
                                    const NamedDecl *D) {
   PostOrderCFGView::CFGBlockSet VisitedBlocks(CFGraph);
-  const bool RecordModifiedVars = D && hasTrylockAttr(D);
+  const bool RecordModifiedVars =
+      D && (hasTrylockAttr(D) || D->hasAttr<ReturnRangeAttr>());
   if (RecordModifiedVars)
     BlockModifiedVars.assign(CFGraph->getNumBlockIDs(), {});
   if (const auto *FD = dyn_cast_or_null<FunctionDecl>(D)) {
@@ -1057,8 +1058,8 @@ void ThreadSafetyAnalyzer::addTrylockFacts(FactSet &FSet,
 /// with the trylock attribute \p A acquires the capabilities named by \p A, or
 /// std::nullopt if the success value(s) of \p A cannot be evaluated.
 std::optional<ThreadSafetyAnalyzer::IntRangeSet>
-ThreadSafetyAnalyzer::getTrylockSuccessSet(const Attr *A,
-                                           const IntDomain &Dom) const {
+ThreadSafetyAnalyzer::getTrylockSuccessSet(const Attr *A, const IntDomain &Dom,
+                                           const NamedDecl *Callee) const {
   if (const auto *TA = dyn_cast<TryAcquireCapabilityAttr>(A)) {
     auto SuccessVal =
         getIntegralOrEnumConstantExpr(TA->getSuccessValue(), *ASTCtx);
@@ -1070,7 +1071,13 @@ ThreadSafetyAnalyzer::getTrylockSuccessSet(const Attr *A,
       getTrylockSuccessRange(cast<TryAcquireCapabilityRangeAttr>(A), *ASTCtx);
   if (!Range)
     return std::nullopt;
-  return IntRangeSet::closedRange(Dom, Range->first, Range->second);
+  IntRangeSet Succ = IntRangeSet::closedRange(Dom, Range->first, Range->second);
+  if (Callee) {
+    if (auto RR = returnRange::getDeclReturnRange(Callee, *ASTCtx))
+      Succ =
+          Succ.intersect(IntRangeSet::closedRange(Dom, RR->first, RR->second));
+  }
+  return Succ;
 }
 
 static bool isTrylockReturnType(QualType Ty) {
@@ -1101,7 +1108,7 @@ ThreadSafetyAnalyzer::getCombinedTrylockSuccessSet(const Attr *A,
                                                    const NamedDecl *Callee,
                                                    const IntDomain &Dom,
                                                    bool ExactInt) {
-  auto SuccSet = getTrylockSuccessSet(A, Dom);
+  auto SuccSet = getTrylockSuccessSet(A, Dom, Callee);
   if (!SuccSet)
     return std::nullopt;
   const bool Shared = isSharedTrylockAttr(A);
@@ -1125,7 +1132,7 @@ ThreadSafetyAnalyzer::getCombinedTrylockSuccessSet(const Attr *A,
           });
         }))
       continue;
-    if (auto OtherSuccSet = getTrylockSuccessSet(Other, Dom))
+    if (auto OtherSuccSet = getTrylockSuccessSet(Other, Dom, Callee))
       *SuccSet = SuccSet->unionWith(*OtherSuccSet);
   }
   return SuccSet;
@@ -1157,6 +1164,17 @@ ThreadSafetyAnalyzer::getTrylockCallDomain(const CallExpr *CallExp) const {
   return IntDomain::forType(ASTCtx->BoolTy, *ASTCtx);
 }
 
+ThreadSafetyAnalyzer::IntRangeSet
+ThreadSafetyAnalyzer::getTrylockCallRange(const CallExpr *CallExp,
+                                          const IntDomain &Dom) const {
+  if (auto RR = returnRange::getCallReturnRange(CallExp, *ASTCtx)) {
+    IntRangeSet R = IntRangeSet::closedRange(Dom, RR->first, RR->second);
+    if (!R.empty())
+      return R;
+  }
+  return IntRangeSet::full(Dom);
+}
+
 /// Find the lockset that holds on the edge between PredBlock
 /// and CurrBlock.  The edge set is the exit set of PredBlock (passed
 /// as the ExitSet parameter) plus any trylocks, which are conditionally held.
@@ -1181,8 +1199,10 @@ void ThreadSafetyAnalyzer::getEdgeLockset(
   IntRangeSet EdgeSet;
   bool IsShortCircuitConfluence = false;
   if (Table) {
-    EdgeSet = mapRangeBackwardThroughBijectiveCasts(
-        getSwitchEdgeSet(*Table, CurrBlock), SwitchCasts, Cond.Dom, *ASTCtx);
+    EdgeSet =
+        mapRangeBackwardThroughBijectiveCasts(
+            getSwitchEdgeSet(*Table, CurrBlock), SwitchCasts, Cond.Dom, *ASTCtx)
+            .intersect(getTrylockCallRange(Cond.Call, Cond.Dom));
   } else {
     auto [IsTrue, IsFalse] = getBranchEdgeKinds(PredBlock, CurrBlock);
     if (IsTrue)
@@ -1310,11 +1330,14 @@ void ThreadSafetyAnalyzer::getTerminatorTrylockCaps(
     return;
   SmallVector<IntRangeSet, 4> BranchSets;
   if (Table) {
+    IntRangeSet CallVals = getTrylockCallRange(Cond.Call, Cond.Dom);
     for (const auto &[CS, CaseSet] : Table->CaseSets)
       BranchSets.push_back(mapRangeBackwardThroughBijectiveCasts(
-          CaseSet, SwitchCasts, Cond.Dom, *ASTCtx));
+                               CaseSet, SwitchCasts, Cond.Dom, *ASTCtx)
+                               .intersect(CallVals));
     BranchSets.push_back(mapRangeBackwardThroughBijectiveCasts(
-        Table->DefaultSet, SwitchCasts, Cond.Dom, *ASTCtx));
+                             Table->DefaultSet, SwitchCasts, Cond.Dom, *ASTCtx)
+                             .intersect(CallVals));
   } else {
     BranchSets.push_back(std::move(Cond.TrueSet));
     BranchSets.push_back(std::move(Cond.FalseSet));

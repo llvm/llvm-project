@@ -457,152 +457,8 @@ bool TrylockBodyVerifier::factSetsEquivalent(const FactSet &A,
 void TrylockBodyVerifier::constrainValueStateOnEdge(TrylockValueState &State,
                                                     const CFGBlock *PredBlock,
                                                     const CFGBlock *CurrBlock) {
-  constrainValueStateOnEdgeImpl(State, PredBlock, CurrBlock);
-  // The condition of a statement terminator is consumed by the edge. Drop its
-  // range to keep the value state small.
-  const Stmt *Term = PredBlock->getTerminatorStmt();
-  if (!State.Infeasible && Term) {
-    if (isa<IfStmt, WhileStmt, DoStmt, ForStmt, SwitchStmt>(Term)) {
-      if (const auto *Cond = dyn_cast_or_null<Expr>(
-              PredBlock->getTerminatorCondition(/*Strip=*/false)))
-        State.ExprRanges.erase(stripNoOpExprWrappers(Cond));
-    } else if (const auto *TermBO = dyn_cast<BinaryOperator>(Term);
-               TermBO && TermBO->isLogicalOp() &&
-               State.ExprRanges.size() > 16) {
-      if (const auto *RawCond =
-              dyn_cast_or_null<Expr>(PredBlock->getTerminatorCondition())) {
-        const Expr *LeafCond = stripNoOpExprWrappers(RawCond);
-        while (const auto *BO = dyn_cast<BinaryOperator>(LeafCond)) {
-          if (!BO->isLogicalOp())
-            break;
-          LeafCond = stripNoOpExprWrappers(BO->getRHS());
-        }
-        State.ExprRanges.erase(LeafCond);
-      }
-    }
-  }
-}
-
-void TrylockBodyVerifier::constrainValueStateOnEdgeImpl(
-    TrylockValueState &State, const CFGBlock *PredBlock,
-    const CFGBlock *CurrBlock) {
-  if (State.Infeasible)
-    return;
-
-  const Stmt *Term = PredBlock->getTerminatorStmt();
-  if (!Term || isa<IndirectGotoStmt>(Term))
-    return;
-
-  if (const auto *SS = dyn_cast<SwitchStmt>(Term)) {
-    const Expr *Cond = SS->getCond();
-    auto CondDom =
-        Cond ? Analyzer.getScalarDomain(Cond->getType()) : std::nullopt;
-    if (!CondDom)
-      return;
-    const SwitchCaseTable &Table = Analyzer.getSwitchCaseTable(SS, *CondDom);
-    if (!Table.Valid)
-      return;
-    const IntRangeSet CondEdgeSet = getSwitchEdgeSet(Table, CurrBlock);
-
-    SmallVector<const CastExpr *, 2> SwitchCasts;
-    const Expr *SubE = Cond;
-    const ValueDecl *VD = nullptr;
-    while (SubE) {
-      if ((VD = Analyzer.extractTrackableVarExpr(SubE, EscapedVars)))
-        break;
-      SubE = Analyzer.skipValuePreservingWrappers(SubE, /*C=*/nullptr,
-                                                  /*IgnoreSideEffects=*/false);
-      const auto *CE = dyn_cast_or_null<CastExpr>(SubE);
-      if (!CE || !isBijectiveReinterpretCast(CE, *Analyzer.ASTCtx))
-        break;
-      SwitchCasts.push_back(CE);
-      SubE = CE->getSubExpr();
-    }
-    if (VD) {
-      if (auto VarDom = Analyzer.getScalarDomain(VD->getType())) {
-        IntRangeSet MappedEdge = mapRangeBackwardThroughBijectiveCasts(
-            CondEdgeSet, SwitchCasts, *VarDom, *Analyzer.ASTCtx);
-        restrictVarRange(State, VD, *VarDom, MappedEdge);
-        if (State.Infeasible)
-          return;
-      }
-    }
-    const Expr *StrippedCond = stripNoOpExprWrappers(Cond);
-    IntRangeSet CondEdge = CondEdgeSet;
-    if (auto Cur = Analyzer.evaluatePureExprRange(StrippedCond, State,
-                                                  RangeEvalCtx{&EscapedVars}))
-      CondEdge = CondEdge.intersect(*Cur);
-    if (CondEdge.empty()) {
-      State.Infeasible = true;
-      return;
-    }
-    State.ExprRanges[StrippedCond] = std::move(CondEdge);
-    return;
-  }
-
-  const auto *RawCond =
-      dyn_cast_or_null<Expr>(PredBlock->getTerminatorCondition());
-  if (!RawCond)
-    return;
-
-  auto [MatchesTrue, MatchesFalse] = getBranchEdgeKinds(PredBlock, CurrBlock);
-  if (MatchesTrue == MatchesFalse)
-    return;
-
-  bool TakeTrue = MatchesTrue;
-  if (const auto *TermBO = dyn_cast<BinaryOperator>(Term)) {
-    const BinaryOperator *TargetBO = nullptr;
-    if (CurrBlock) {
-      for (const CFGElement &BI : *CurrBlock) {
-        if (std::optional<CFGStmt> CS = BI.getAs<CFGStmt>()) {
-          if (const auto *ConfBO = dyn_cast<BinaryOperator>(CS->getStmt());
-              ConfBO && ConfBO->getOpcode() == TermBO->getOpcode())
-            TargetBO = ConfBO;
-          break;
-        }
-      }
-    }
-    if (!TargetBO && ValueLogicalOps.contains(TermBO))
-      TargetBO = TermBO;
-    if (TargetBO) {
-      if (TermBO->getOpcode() == BO_LAnd && !TakeTrue)
-        State.ShortCircuitedOps[TargetBO] = false;
-      else if (TermBO->getOpcode() == BO_LOr && TakeTrue)
-        State.ShortCircuitedOps[TargetBO] = true;
-    }
-  }
-
-  const Expr *StrippedRaw = stripNoOpExprWrappers(RawCond);
-  if (const auto *StrippedBO = dyn_cast<BinaryOperator>(StrippedRaw);
-      StrippedBO && StrippedBO->isLogicalOp()) {
-    if (auto It = State.ShortCircuitedOps.find(StrippedBO);
-        It != State.ShortCircuitedOps.end()) {
-      if (It->second != TakeTrue)
-        State.Infeasible = true;
-      return;
-    }
-  }
-  // Unlike IfStmt/WhileStmt/ForStmt (whose condition is lowered with
-  // VisitLogicalOperator so PredBlock only evaluates the rightmost leaf),
-  // CFGBuilder::VisitDoStmt calls addStmt(D->getCond()), so PredBlock is the
-  // confluence block of the full DoStmt condition.
-  if (isa<DoStmt>(Term)) {
-    Analyzer.constrainLeafCondition(State, StrippedRaw, TakeTrue,
-                                    RangeEvalCtx{&EscapedVars});
-    return;
-  }
-
-  // In Clang's linearized CFG, PredBlock evaluated the rightmost leaf of any
-  // top-level && / || chain in RawCond.
-  const Expr *LeafCond = StrippedRaw;
-  while (const auto *BO = dyn_cast<BinaryOperator>(LeafCond)) {
-    if (!BO->isLogicalOp())
-      break;
-    LeafCond = stripNoOpExprWrappers(BO->getRHS());
-  }
-
-  Analyzer.constrainLeafCondition(State, LeafCond, TakeTrue,
-                                  RangeEvalCtx{&EscapedVars});
+  Analyzer.constrainValueStateOnEdge(State, PredBlock, CurrBlock, EscapedVars,
+                                     ValueLogicalOps);
 }
 
 void TrylockBodyVerifier::materializeNarrowedTrylocks(
@@ -689,7 +545,9 @@ void TrylockBodyVerifier::materializeNarrowedTrylocks(
     IntDomain EvalDom =
         PreservesExactInt ? Analyzer.getTrylockCallDomain(CallExp) : *VarDom;
     if (PreservesExactInt)
-      CallRange = reprojectRangeSet(CallRange, EvalDom);
+      CallRange =
+          reprojectRangeSet(CallRange, EvalDom)
+              .intersect(Analyzer.getTrylockCallRange(CallExp, EvalDom));
     for (const Attr *A : trylockAttrs(Callee)) {
       if (!trylockAttrAppliesTo(A, CallExp->getType()))
         continue;
@@ -1179,15 +1037,17 @@ void TrylockBodyVerifier::updateValueStateForStmtImpl(TrylockValueState &State,
                                                 RangeEvalCtx{&EscapedVars});
         auto R = Analyzer.evaluatePureExprRange(BO->getRHS(), State,
                                                 RangeEvalCtx{&EscapedVars});
-        llvm::APSInt LV, RV;
-        if (L && R && L->isSingleValue(LV) && R->isSingleValue(RV) &&
+        if (L && R &&
             (BO->getOpcode() == BO_AddAssign ||
              BO->getOpcode() == BO_SubAssign)) {
-          llvm::APSInt ResV = *foldIntBinOp(
-              BinaryOperator::getOpForCompoundAssignment(BO->getOpcode()), LV,
-              RV, VD->getType(), *Analyzer.ASTCtx);
-          State.VarRanges[VD] = IntRangeSet::single(
-              *Analyzer.getScalarDomain(VD->getType()), ResV);
+          bool Sub = BO->getOpcode() == BO_SubAssign;
+          llvm::APSInt RV;
+          IntRangeSet Updated =
+              R->isSingleValue(RV)
+                  ? addConstToRangeSet(*L, RV, Sub, VD->getType(),
+                                       *Analyzer.ASTCtx)
+                  : addRangeSets(*L, *R, Sub, VD->getType(), *Analyzer.ASTCtx);
+          State.VarRanges[VD] = std::move(Updated);
           return;
         }
       }
@@ -1212,20 +1072,15 @@ void TrylockBodyVerifier::updateValueStateForStmtImpl(TrylockValueState &State,
     if (Analyzer.isTrackableLocalVar(VD, EscapedVars) &&
         VD->getType()->isIntegralOrEnumerationType()) {
       if (auto It = State.VarRanges.find(VD); It != State.VarRanges.end()) {
-        llvm::APSInt V;
-        if (It->second.isSingleValue(V)) {
-          llvm::APSInt Trunc = *foldIntBinOp(
-              UO->isIncrementOp() ? BO_Add : BO_Sub, V, llvm::APSInt::get(1),
-              VD->getType(), *Analyzer.ASTCtx);
-          auto VarDom = *Analyzer.getScalarDomain(VD->getType());
-          if (UO->isPrefix())
-            State.ExprRanges[stripNoOpExprWrappers(UO)] =
-                IntRangeSet::single(VarDom, Trunc);
-          else
-            State.ExprRanges[stripNoOpExprWrappers(UO)] = It->second;
-          State.VarRanges[VD] = IntRangeSet::single(VarDom, Trunc);
-          return;
-        }
+        IntRangeSet Updated = addConstToRangeSet(
+            It->second, llvm::APSInt::get(1), /*Subtract=*/!UO->isIncrementOp(),
+            VD->getType(), *Analyzer.ASTCtx);
+        if (UO->isPrefix())
+          State.ExprRanges[stripNoOpExprWrappers(UO)] = Updated;
+        else
+          State.ExprRanges[stripNoOpExprWrappers(UO)] = It->second;
+        State.VarRanges[VD] = std::move(Updated);
+        return;
       }
     }
     State.VarRanges.erase(VD);
@@ -1817,7 +1672,7 @@ void ReturnValueForker::forkCall(const CallExpr *CE, LocalVarContext Ctx,
     for (const Attr *A : trylockAttrs(Callee)) {
       if (!trylockAttrAppliesTo(A, CE->getType()))
         continue;
-      auto SuccSet = Analyzer.getTrylockSuccessSet(A, *CallDom);
+      auto SuccSet = Analyzer.getTrylockSuccessSet(A, *CallDom, Callee);
       if (!SuccSet) {
         Verifier.ReturnEvalExhausted = true;
         return;
@@ -1848,10 +1703,10 @@ void ReturnValueForker::forkCall(const CallExpr *CE, LocalVarContext Ctx,
     }
   }
 
-  // The values that the branches that have been taken allow.
-  std::optional<IntRangeSet> Allowed;
+  // The values that the callee's return_range and taken branches allow.
+  IntRangeSet Allowed = Analyzer.getTrylockCallRange(CE, *CallDom);
   if (auto It = State.ExprRanges.find(CE); It != State.ExprRanges.end())
-    Allowed = reprojectRangeSet(It->second, *CallDom);
+    Allowed = Allowed.intersect(reprojectRangeSet(It->second, *CallDom));
 
   const SourceLocation CallLoc = CE->getExprLoc();
   ForkList DoneForks, TodoForks;
@@ -1860,7 +1715,7 @@ void ReturnValueForker::forkCall(const CallExpr *CE, LocalVarContext Ctx,
     // the same variable, has already been forked.
     if (F.Bindings.contains(CE))
       DoneForks.push_back(std::move(F));
-    else if (bind(F, CE, Allowed ? *Allowed : IntRangeSet::full(*CallDom)))
+    else if (bind(F, CE, Allowed))
       TodoForks.push_back(std::move(F));
   }
   if (!TodoForks.empty()) {
@@ -2631,7 +2486,7 @@ bool ThreadSafetyAnalyzer::addTrylockExitSpecs(
     RetDom = getScalarDomain(FuncReturnType);
   std::optional<IntRangeSet> SuccSet;
   if (RetDom)
-    SuccSet = getTrylockSuccessSet(Attr, *RetDom);
+    SuccSet = getTrylockSuccessSet(Attr, *RetDom, D);
   if (!SuccSet)
     return false;
   RetDomOut = *RetDom;
@@ -3488,11 +3343,17 @@ void TrylockBodyVerifier::addLoopPendingTrylocks(
       continue;
     SmallVector<IntRangeSet, 4> BranchSets;
     if (Table) {
+      IntRangeSet CallVals =
+          Analyzer.getTrylockCallRange(CondRes.Call, CondRes.Dom);
       for (const auto &[CS, CaseSet] : Table->CaseSets)
-        BranchSets.push_back(mapRangeBackwardThroughBijectiveCasts(
-            CaseSet, SwitchCasts, CondRes.Dom, *Analyzer.ASTCtx));
-      BranchSets.push_back(mapRangeBackwardThroughBijectiveCasts(
-          Table->DefaultSet, SwitchCasts, CondRes.Dom, *Analyzer.ASTCtx));
+        BranchSets.push_back(
+            mapRangeBackwardThroughBijectiveCasts(CaseSet, SwitchCasts,
+                                                  CondRes.Dom, *Analyzer.ASTCtx)
+                .intersect(CallVals));
+      BranchSets.push_back(
+          mapRangeBackwardThroughBijectiveCasts(Table->DefaultSet, SwitchCasts,
+                                                CondRes.Dom, *Analyzer.ASTCtx)
+              .intersect(CallVals));
     } else {
       BranchSets.push_back(CondRes.TrueSet);
       BranchSets.push_back(CondRes.FalseSet);

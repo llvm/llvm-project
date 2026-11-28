@@ -40,6 +40,8 @@ class  __attribute__((lockable)) Mutex {
   bool TryLock() __attribute__((exclusive_trylock_function(true)));
   bool ReaderTryLock() __attribute__((shared_trylock_function(true)));
   int TryLockRange() __attribute__((try_acquire_capability_range(0, 1)));
+  int TryLockErrno() __attribute__((return_range(-4095, 0),
+                                    try_acquire_capability_range(0, 0)));
   int ReaderTryLockRange() __attribute__((try_acquire_shared_capability_range(0, 1)));
   void *TryLockPtrOrErr()
       __attribute__((try_acquire_capability_range(0, (__UINTPTR_TYPE__)-4096)));
@@ -376,6 +378,21 @@ int sls_trylock_impl_with_pch_helper(int r)
   if (sls_is_zero(r))
     return 0; // beta-warning{{expecting mutex 'sls_mu' to be held at the end of function}}
   return 1;
+}
+
+void sls_return_range_from_pch() {
+  if (sls_mu.TryLockErrno() >= 0) {
+    pch_protected = 1;
+    sls_mu.Unlock();
+  }
+}
+
+int sls_return_range_check_pch() __attribute__((return_range(-4095, 0))) {
+  return sls_mu.TryLockErrno();
+}
+
+int sls_return_range_bad_pch() __attribute__((return_range(1, 10))) {
+  return sls_mu.TryLockErrno(); // expected-warning{{returning value outside declared 'return_range' [1, 10]}}
 }
 
 #endif

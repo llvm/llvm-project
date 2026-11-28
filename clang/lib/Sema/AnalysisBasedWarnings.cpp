@@ -33,6 +33,7 @@
 #include "clang/Analysis/Analyses/Consumed.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeSafety.h"
 #include "clang/Analysis/Analyses/ReachableCode.h"
+#include "clang/Analysis/Analyses/ReturnRange.h"
 #include "clang/Analysis/Analyses/ThreadSafety.h"
 #include "clang/Analysis/Analyses/UninitializedValues.h"
 #include "clang/Analysis/Analyses/UnsafeBufferUsage.h"
@@ -3230,6 +3231,11 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
   AC.getCFGBuildOptions().AddCXXDefaultInitExprInCtors = true;
 
   bool EnableLifetimeSafetyAnalysis = lifetimes::IsLifetimeSafetyEnabled(S, D);
+  bool EnableReturnRangeAnalysis =
+      D->hasAttr<ReturnRangeAttr>() &&
+      (!Diags.isIgnored(diag::warn_return_range_out_of_bounds,
+                        D->getBeginLoc()) ||
+       !Diags.isIgnored(diag::warn_return_range_unverified, D->getBeginLoc()));
 
   // Force that certain expressions appear as CFGElements in the CFG.  This
   // is used to speed up various analyses.
@@ -3238,8 +3244,10 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
   // expect to always be CFGElements and then fill in the BuildOptions
   // appropriately.  This is essentially a layering violation.
   if (P.enableCheckUnreachable || P.enableThreadSafetyAnalysis ||
-      P.enableConsumedAnalysis || EnableLifetimeSafetyAnalysis) {
-    // Unreachable code analysis and thread safety require a linearized CFG.
+      P.enableConsumedAnalysis || EnableLifetimeSafetyAnalysis ||
+      EnableReturnRangeAnalysis) {
+    // Unreachable code analysis, thread safety, and return range analysis
+    // require a linearized CFG.
     AC.getCFGBuildOptions().setAllAlwaysAdd();
   } else {
     AC.getCFGBuildOptions()
@@ -3305,6 +3313,43 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
     threadSafety::runThreadSafetyAnalysis(AC, Reporter,
                                           &S.ThreadSafetyDeclCache);
     Reporter.emitDiagnostics();
+  }
+
+  // Check return_range annotations on the function body.
+  if (EnableReturnRangeAnalysis) {
+    class SemaReturnRangeHandler final
+        : public returnRange::ReturnRangeHandler {
+      Sema &S;
+
+    public:
+      explicit SemaReturnRangeHandler(Sema &S) : S(S) {}
+
+      void handleReturnOutsideRange(SourceLocation Loc,
+                                    const llvm::APSInt &DeclMin,
+                                    const llvm::APSInt &DeclMax,
+                                    std::optional<llvm::APSInt> SingleVal,
+                                    SourceLocation AttrLoc) override {
+        if (SingleVal)
+          S.Diag(Loc, diag::warn_return_range_out_of_bounds)
+              << toString(*SingleVal, 10) << /*HasSingleVal=*/1
+              << toString(DeclMin, 10) << toString(DeclMax, 10);
+        else
+          S.Diag(Loc, diag::warn_return_range_out_of_bounds)
+              << "" << /*HasSingleVal=*/0 << toString(DeclMin, 10)
+              << toString(DeclMax, 10);
+      }
+
+      void handleReturnUnverified(SourceLocation Loc,
+                                  const llvm::APSInt &DeclMin,
+                                  const llvm::APSInt &DeclMax,
+                                  SourceLocation AttrLoc) override {
+        S.Diag(Loc, diag::warn_return_range_unverified)
+            << toString(DeclMin, 10) << toString(DeclMax, 10);
+      }
+    };
+
+    SemaReturnRangeHandler Reporter(S);
+    returnRange::runReturnRangeAnalysis(AC, Reporter, &S.ThreadSafetyDeclCache);
   }
 
   // Check for violations of consumed properties.

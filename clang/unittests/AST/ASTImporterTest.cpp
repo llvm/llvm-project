@@ -8316,6 +8316,14 @@ TEST_P(ImportAttributes, ImportTryAcquireSharedCapabilityRange) {
                 ToShared->getLastSuccessValue());
 }
 
+TEST_P(ImportAttributes, ImportReturnRange) {
+  ReturnRangeAttr *FromAttr, *ToAttr;
+  importAttr<FunctionDecl>("int test() __attribute__((return_range(-10, 10)));",
+                           FromAttr, ToAttr);
+  checkImported(FromAttr->getMinValue(), ToAttr->getMinValue());
+  checkImported(FromAttr->getMaxValue(), ToAttr->getMaxValue());
+}
+
 TEST_P(ImportAttributes, ImportReleaseCapability) {
   ReleaseCapabilityAttr *FromAttr, *ToAttr;
   importAttr<FunctionDecl>(

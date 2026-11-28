@@ -586,6 +586,212 @@ threadSafety::subRangeSetFromConst(llvm::APSInt K,
                                  /*SubtractK=*/false, ResTy, Ctx);
 }
 
+ThreadSafetyAnalyzer::IntRangeSet
+threadSafety::addRangeSets(const ThreadSafetyAnalyzer::IntRangeSet &L,
+                           const ThreadSafetyAnalyzer::IntRangeSet &R,
+                           bool Subtract, QualType ResTy,
+                           const ASTContext &Ctx) {
+  if (L.empty() || R.empty())
+    return {};
+  unsigned W =
+      std::max({Ctx.getIntWidth(ResTy), L.ranges().front().getBitWidth(),
+                R.ranges().front().getBitWidth(), 62u}) +
+      3;
+  IntDomain WideDom{W,
+                    llvm::APSInt(llvm::APInt::getSignedMinValue(W - 1).sext(W),
+                                 /*isUnsigned=*/false),
+                    llvm::APSInt(llvm::APInt::getSignedMaxValue(W - 1).sext(W),
+                                 /*isUnsigned=*/false)};
+  IntRangeSet Sum;
+  for (const auto &[LLo, LHi] : L.ranges()) {
+    llvm::APSInt LLoW = LLo.extend(W), LHiW = LHi.extend(W);
+    LLoW.setIsUnsigned(false);
+    LHiW.setIsUnsigned(false);
+    for (const auto &[RLo, RHi] : R.ranges()) {
+      llvm::APSInt RLoW = RLo.extend(W), RHiW = RHi.extend(W);
+      RLoW.setIsUnsigned(false);
+      RHiW.setIsUnsigned(false);
+      llvm::APSInt NewLo = Subtract ? (LLoW - RHiW) : (LLoW + RLoW);
+      llvm::APSInt NewHi = Subtract ? (LHiW - RLoW) : (LHiW + RHiW);
+      Sum = Sum.unionWith(IntRangeSet::closedRange(WideDom, NewLo, NewHi));
+    }
+  }
+  IntRangeSet Res = castIntegralRangeSet(Sum, ResTy, Ctx);
+  Res.widen(MaxStateRangeIntervals);
+  return Res;
+}
+
+std::optional<ThreadSafetyAnalyzer::IntRangeSet>
+threadSafety::mulRangeSetByConst(const ThreadSafetyAnalyzer::IntRangeSet &Src,
+                                 llvm::APSInt K, QualType ResTy,
+                                 const ASTContext &Ctx) {
+  if (Src.empty())
+    return IntRangeSet{};
+  IntDomain ResDom = IntDomain::forType(ResTy, Ctx);
+  K = truncToType(K, ResTy, Ctx);
+  if (K.isZero())
+    return IntRangeSet::single(ResDom, llvm::APSInt::get(0));
+  unsigned W = std::max({Ctx.getIntWidth(ResTy),
+                         Src.ranges().front().getBitWidth(), 62u}) *
+                   2 +
+               4;
+  llvm::APSInt KW = K.extend(W);
+  KW.setIsUnsigned(false);
+  IntRangeSet Res;
+  for (const auto &[Lo, Hi] : Src.ranges()) {
+    llvm::APSInt LoW = Lo.extend(W), HiW = Hi.extend(W);
+    LoW.setIsUnsigned(false);
+    HiW.setIsUnsigned(false);
+    llvm::APSInt P1 = LoW * KW;
+    llvm::APSInt P2 = HiW * KW;
+    if (P1.sgt(P2))
+      std::swap(P1, P2);
+    if (llvm::APSInt::compareValues(P1, ResDom.Lo) < 0 ||
+        llvm::APSInt::compareValues(P2, ResDom.Hi) > 0)
+      return std::nullopt;
+    Res = Res.unionWith(IntRangeSet::closedRange(ResDom, P1, P2));
+  }
+  Res.widen(MaxStateRangeIntervals);
+  return Res;
+}
+
+std::optional<ThreadSafetyAnalyzer::IntRangeSet>
+threadSafety::divRangeSetByConst(
+    const std::optional<ThreadSafetyAnalyzer::IntRangeSet> &SrcOpt,
+    llvm::APSInt K, QualType ResTy, const ASTContext &Ctx) {
+  IntDomain ResDom = IntDomain::forType(ResTy, Ctx);
+  K = truncToType(K, ResTy, Ctx);
+  if (K.isZero())
+    return std::nullopt;
+  IntRangeSet Src =
+      SrcOpt ? reprojectRangeSet(*SrcOpt, ResDom) : IntRangeSet::full(ResDom);
+  if (Src.empty())
+    return IntRangeSet{};
+  // Avoid signed INT_MIN / -1 undefined behavior.
+  if (K.isSigned() && K.isAllOnes() && Src.intersects(ResDom.Lo, ResDom.Lo))
+    return std::nullopt;
+  unsigned W = std::max(ResDom.BitWidth, 64u) + 3;
+  llvm::APSInt KW = K.extend(W);
+  KW.setIsUnsigned(false);
+  IntRangeSet Res;
+  for (const auto &[Lo, Hi] : Src.ranges()) {
+    llvm::APSInt LoW = Lo.extend(W), HiW = Hi.extend(W);
+    LoW.setIsUnsigned(false);
+    HiW.setIsUnsigned(false);
+    llvm::APSInt Q1 = LoW / KW;
+    llvm::APSInt Q2 = HiW / KW;
+    if (Q1.sgt(Q2))
+      std::swap(Q1, Q2);
+    Res = Res.unionWith(IntRangeSet::closedRange(ResDom, Q1, Q2));
+  }
+  if (IntRangeSet::full(ResDom).subsetOfSet(Res))
+    return std::nullopt;
+  Res.widen(MaxStateRangeIntervals);
+  return Res;
+}
+
+std::optional<ThreadSafetyAnalyzer::IntRangeSet>
+threadSafety::remRangeSetByConst(
+    const std::optional<ThreadSafetyAnalyzer::IntRangeSet> &SrcOpt,
+    llvm::APSInt K, QualType ResTy, const ASTContext &Ctx) {
+  IntDomain ResDom = IntDomain::forType(ResTy, Ctx);
+  K = truncToType(K, ResTy, Ctx);
+  if (K.isZero())
+    return std::nullopt;
+  // Avoid signed INT_MIN % -1 undefined behavior.
+  if (K.isSigned() && K.isAllOnes() &&
+      (!SrcOpt ||
+       reprojectRangeSet(*SrcOpt, ResDom).intersects(ResDom.Lo, ResDom.Lo)))
+    return std::nullopt;
+  unsigned W = std::max(ResDom.BitWidth, 64u) + 3;
+  llvm::APSInt KW = K.extend(W);
+  KW.setIsUnsigned(false);
+  llvm::APSInt AbsK = KW.isNegative() ? -KW : KW;
+  llvm::APSInt MaxRem = decAPSInt(AbsK);
+  llvm::APSInt Zero(llvm::APInt::getZero(W), /*isUnsigned=*/false);
+
+  bool NonNeg = ResTy->isUnsignedIntegerOrEnumerationType();
+  bool NonPos = false;
+  if (SrcOpt) {
+    IntRangeSet Src = reprojectRangeSet(*SrcOpt, ResDom);
+    if (Src.empty())
+      return IntRangeSet{};
+    if (llvm::APSInt::compareValues(Src.ranges().front().Lo, Zero) >= 0)
+      NonNeg = true;
+    else if (llvm::APSInt::compareValues(Src.ranges().back().Hi, Zero) <= 0)
+      NonPos = true;
+  }
+
+  llvm::APSInt Lo = NonNeg ? Zero : -MaxRem;
+  llvm::APSInt Hi = NonPos ? Zero : MaxRem;
+  if (SrcOpt) {
+    IntRangeSet Src = reprojectRangeSet(*SrcOpt, ResDom);
+    if (NonNeg && llvm::APSInt::compareValues(Src.ranges().back().Hi, Hi) < 0)
+      Hi = Src.ranges().back().Hi.extend(W);
+    if (NonPos && llvm::APSInt::compareValues(Src.ranges().front().Lo, Lo) > 0)
+      Lo = Src.ranges().front().Lo.extend(W);
+  }
+  IntRangeSet Res = IntRangeSet::closedRange(ResDom, Lo, Hi);
+  if (IntRangeSet::full(ResDom).subsetOfSet(Res))
+    return std::nullopt;
+  return Res;
+}
+
+std::optional<ThreadSafetyAnalyzer::IntRangeSet>
+threadSafety::shrRangeSetByConst(
+    const std::optional<ThreadSafetyAnalyzer::IntRangeSet> &SrcOpt,
+    llvm::APSInt K, QualType ResTy, const ASTContext &Ctx) {
+  unsigned Width = Ctx.getIntWidth(ResTy);
+  if (K.isNegative() || K.ugt(Width - 1))
+    return std::nullopt;
+  unsigned Shift = static_cast<unsigned>(K.getZExtValue());
+  IntDomain ResDom = IntDomain::forType(ResTy, Ctx);
+  IntRangeSet Src =
+      SrcOpt ? reprojectRangeSet(*SrcOpt, ResDom) : IntRangeSet::full(ResDom);
+  if (Src.empty())
+    return IntRangeSet{};
+  IntRangeSet Res;
+  for (const auto &[Lo, Hi] : Src.ranges()) {
+    llvm::APSInt SLo = truncToType(Lo, ResTy, Ctx) >> Shift;
+    llvm::APSInt SHi = truncToType(Hi, ResTy, Ctx) >> Shift;
+    if (llvm::APSInt::compareValues(SLo, SHi) > 0)
+      std::swap(SLo, SHi);
+    Res = Res.unionWith(IntRangeSet::closedRange(ResDom, SLo, SHi));
+  }
+  if (IntRangeSet::full(ResDom).subsetOfSet(Res))
+    return std::nullopt;
+  Res.widen(MaxStateRangeIntervals);
+  return Res;
+}
+
+std::optional<ThreadSafetyAnalyzer::IntRangeSet> threadSafety::andRangeSets(
+    const std::optional<ThreadSafetyAnalyzer::IntRangeSet> &L,
+    const std::optional<ThreadSafetyAnalyzer::IntRangeSet> &R, QualType ResTy,
+    const ASTContext &Ctx) {
+  IntDomain ResDom = IntDomain::forType(ResTy, Ctx);
+  llvm::APSInt Zero = llvm::APSInt::get(0);
+  std::optional<llvm::APSInt> Upper;
+  auto ConsiderNonNeg = [&](const std::optional<IntRangeSet> &Side) {
+    if (!Side || Side->empty())
+      return;
+    IntRangeSet Mapped = reprojectRangeSet(*Side, ResDom);
+    if (Mapped.empty() ||
+        llvm::APSInt::compareValues(Mapped.ranges().front().Lo, Zero) < 0)
+      return;
+    const llvm::APSInt &Hi = Mapped.ranges().back().Hi;
+    if (!Upper || llvm::APSInt::compareValues(Hi, *Upper) < 0)
+      Upper = Hi;
+  };
+  ConsiderNonNeg(L);
+  ConsiderNonNeg(R);
+  if (!Upper)
+    return std::nullopt;
+  IntRangeSet Res = IntRangeSet::closedRange(ResDom, Zero, *Upper);
+  if (IntRangeSet::full(ResDom).subsetOfSet(Res))
+    return std::nullopt;
+  return Res;
+}
+
 /// Whether applyCast() can compute the values of the cast \p CE from the
 /// values of its operand.
 bool threadSafety::isRangeMappableCast(const CastExpr *CE) {

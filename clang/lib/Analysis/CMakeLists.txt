@@ -31,6 +31,7 @@ add_clang_library(clangAnalysis
   ProgramPoint.cpp
   ReachableCode.cpp
   RetainSummaryManager.cpp
+  ReturnRange.cpp
   ThreadSafety.cpp
   ThreadSafetyCommon.cpp
   ThreadSafetyLogical.cpp

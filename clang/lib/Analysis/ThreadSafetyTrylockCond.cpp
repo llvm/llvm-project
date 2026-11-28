@@ -167,6 +167,7 @@ ThreadSafetyAnalyzer::evaluateTrylockBinaryCondCmp(
   if (!Callee)
     return {};
   IntDomain Dom = getTrylockCallDomain(SubCall);
+  IntRangeSet CallVals = getTrylockCallRange(SubCall, Dom);
   IntRangeSet CmpTrue = IntRangeSet::forComparison(Dom, SideOp, *K);
   IntRangeSet NonZero = IntRangeSet::truthSet(Dom, true);
   IntRangeSet Zero = IntRangeSet::truthSet(Dom, false);
@@ -175,7 +176,8 @@ ThreadSafetyAnalyzer::evaluateTrylockBinaryCondCmp(
            .intersect(IntRangeSet::forComparison(*ResDom, SideOp, *K))
            .empty())
     TrueSet = TrueSet.unionWith(Zero);
-  IntRangeSet FalseSet = TrueSet.complement(Dom);
+  IntRangeSet FalseSet = TrueSet.complement(Dom).intersect(CallVals);
+  TrueSet = TrueSet.intersect(CallVals);
   return {SubCall,
           Callee,
           SubCtx,
@@ -274,8 +276,11 @@ ThreadSafetyAnalyzer::evaluateTrylockRangeCondImpl(const Stmt *Cond,
 
     if (const NamedDecl *Callee = getTrylockCallee(CallExp)) {
       IntDomain Dom = getTrylockCallDomain(CallExp);
-      IntRangeSet FalseSet = IntRangeSet::truthSet(Dom, false);
-      IntRangeSet TrueSet = IntRangeSet::truthSet(Dom, true);
+      IntRangeSet CallVals = getTrylockCallRange(CallExp, Dom);
+      IntRangeSet FalseSet =
+          CallVals.intersect(IntRangeSet::truthSet(Dom, false));
+      IntRangeSet TrueSet =
+          CallVals.intersect(IntRangeSet::truthSet(Dom, true));
       return {CallExp,
               Callee,
               C,
@@ -381,10 +386,12 @@ ThreadSafetyAnalyzer::evaluateTrylockCmpCond(const BinaryOperator *BOP,
                                    : getScalarDomain(CallSide->getType());
       if (!CastDom)
         return {};
-      IntRangeSet TrueSet = mapRangeBackwardThroughBijectiveCasts(
+      IntRangeSet CallVals = getTrylockCallRange(CallExp, Dom);
+      IntRangeSet RawTrue = mapRangeBackwardThroughBijectiveCasts(
           IntRangeSet::forComparison(*CastDom, CmpOp, *ConstVal), Casts, Dom,
           *ASTCtx);
-      IntRangeSet FalseSet = TrueSet.complement(Dom);
+      IntRangeSet TrueSet = RawTrue.intersect(CallVals);
+      IntRangeSet FalseSet = RawTrue.complement(Dom).intersect(CallVals);
       return {CallExp,
               Callee,
               CallCtx,
@@ -444,18 +451,18 @@ ThreadSafetyAnalyzer::evaluateTrylockLogicalOpCond(const BinaryOperator *BOP,
   if (!RHSRes.Call) {
     if (!LHSRes.Call || stmtContainsExpr(BOP->getRHS(), LHSRes.Call))
       return {};
-    IntRangeSet FullDom = IntRangeSet::full(LHSRes.Dom);
+    IntRangeSet CallVals = getTrylockCallRange(LHSRes.Call, LHSRes.Dom);
     if (BOP->getOpcode() == BO_LAnd)
-      LHSRes.FalseSet = std::move(FullDom);
+      LHSRes.FalseSet = std::move(CallVals);
     else
-      LHSRes.TrueSet = std::move(FullDom);
+      LHSRes.TrueSet = std::move(CallVals);
     return LHSRes;
   }
-  IntRangeSet FullDom = IntRangeSet::full(RHSRes.Dom);
+  IntRangeSet CallVals = getTrylockCallRange(RHSRes.Call, RHSRes.Dom);
   const IntRangeSet &LHSTrue =
-      (LHSRes.Call == RHSRes.Call) ? LHSRes.TrueSet : FullDom;
+      (LHSRes.Call == RHSRes.Call) ? LHSRes.TrueSet : CallVals;
   const IntRangeSet &LHSFalse =
-      (LHSRes.Call == RHSRes.Call) ? LHSRes.FalseSet : FullDom;
+      (LHSRes.Call == RHSRes.Call) ? LHSRes.FalseSet : CallVals;
   if (BOP->getOpcode() == BO_LAnd) {
     RHSRes.TrueSet = LHSTrue.intersect(RHSRes.TrueSet);
     RHSRes.FalseSet = LHSFalse.unionWith(RHSRes.FalseSet);
@@ -510,9 +517,9 @@ ThreadSafetyAnalyzer::evaluateTerminatorTrylockCond(const Stmt *Cond,
         BOP->getOpcode() == BO_LAnd ? LHSRes.FalseSet : LHSRes.TrueSet);
   } else if (!stmtContainsExpr(BOP->getRHS(), Res.Call)) {
     if (BOP->getOpcode() == BO_LAnd)
-      Res.FalseSet = IntRangeSet::full(Res.Dom);
+      Res.FalseSet = getTrylockCallRange(Res.Call, Res.Dom);
     else
-      Res.TrueSet = IntRangeSet::full(Res.Dom);
+      Res.TrueSet = getTrylockCallRange(Res.Call, Res.Dom);
   }
   return Res;
 }

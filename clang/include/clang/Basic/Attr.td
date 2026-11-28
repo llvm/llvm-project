@@ -4297,6 +4297,15 @@ def TryAcquireCapability : InheritableAttr {
   let Documentation = [TryAcquireCapabilityDocs];
 }
 
+def ReturnRange : InheritableAttr {
+  let Spellings = [Clang<"return_range">];
+  let Subjects = SubjectList<[Function, Var, Field]>;
+  let TemplateDependent = 1;
+  let ParseArgumentsAsUnevaluated = 1;
+  let Args = [ExprArgument<"MinValue">, ExprArgument<"MaxValue">];
+  let Documentation = [ReturnRangeDocs];
+}
+
 def TryAcquireCapabilityRange : InheritableAttr {
   let Spellings = [Clang<"try_acquire_capability_range", 0>,
                    Clang<"try_acquire_shared_capability_range", 0>];
