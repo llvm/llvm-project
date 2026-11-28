@@ -23,12 +23,7 @@
 namespace llvm {
 // Forward declarations.
 class AnalysisUsage;
-class GStore;
-class LegalizerInfo;
-class MachineBasicBlock;
 class MachineInstr;
-class TargetLowering;
-struct LegalityQuery;
 class MachineRegisterInfo;
 namespace GISelAddressing {
 /// Helper struct to store a base, index and offset that forms an address
@@ -88,8 +83,8 @@ public:
 
 class LoadStoreOptPass : public RequiredPassInfoMixin<LoadStoreOptPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getRequiredProperties() const {
     return MachineFunctionProperties().setIsSSA();

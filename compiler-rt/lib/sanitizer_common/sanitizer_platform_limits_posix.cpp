@@ -69,25 +69,26 @@
 #endif
 
 #if SANITIZER_LINUX
-#include <malloc.h>
-#include <mntent.h>
-#include <netinet/ether.h>
-#include <sys/sysinfo.h>
-#include <sys/vt.h>
-#include <linux/cdrom.h>
-#include <linux/fd.h>
-#include <linux/filter.h>
-#if SANITIZER_ANDROID
-#include <linux/fs.h>
-#endif
-#include <linux/hdreg.h>
-#include <linux/input.h>
-#include <linux/ioctl.h>
-#include <linux/soundcard.h>
-#include <linux/sysctl.h>
-#include <linux/utsname.h>
-#include <linux/posix_types.h>
-#include <net/if_arp.h>
+#    include <ftw.h>
+#    include <linux/cdrom.h>
+#    include <linux/fd.h>
+#    include <linux/filter.h>
+#    include <malloc.h>
+#    include <mntent.h>
+#    include <netinet/ether.h>
+#    include <sys/sysinfo.h>
+#    include <sys/vt.h>
+#    if SANITIZER_ANDROID
+#      include <linux/fs.h>
+#    endif
+#    include <linux/hdreg.h>
+#    include <linux/input.h>
+#    include <linux/ioctl.h>
+#    include <linux/posix_types.h>
+#    include <linux/soundcard.h>
+#    include <linux/sysctl.h>
+#    include <linux/utsname.h>
+#    include <net/if_arp.h>
 #endif
 
 #if SANITIZER_IOS
@@ -195,6 +196,10 @@ typedef struct user_fpregs elf_fpregset_t;
 #    if HAVE_RPC_XDR_H
 #      include <tirpc/rpc/xdr.h>
 #    endif
+#  endif
+
+#  if SANITIZER_GLIBC && __GLIBC_PREREQ(2, 28)
+#    include <threads.h>
 #  endif
 
 // Include these after system headers to avoid name clashes and ambiguities.
@@ -308,7 +313,7 @@ namespace __sanitizer {
 #define SIZEOF_STRUCT_USTAT 32
 #    elif defined(__arm__) || defined(__i386__) || defined(__mips__) ||    \
         defined(__powerpc__) || defined(__s390__) || defined(__sparc__) || \
-        defined(__hexagon__) || defined(__alpha__)
+        defined(__hexagon__) || defined(__alpha__) || defined(__hppa__)
 #      define SIZEOF_STRUCT_USTAT 20
 #    elif defined(__loongarch__)
   // Not used. The minimum Glibc version available for LoongArch is 2.36
@@ -1021,6 +1026,12 @@ unsigned struct_ElfW_Phdr_sz = sizeof(Elf_Phdr);
 
   const int si_SEGV_MAPERR = SEGV_MAPERR;
   const int si_SEGV_ACCERR = SEGV_ACCERR;
+
+#  if SANITIZER_INTERCEPT_C11_THREADS
+  const int threads_mtx_plain = mtx_plain;
+  const int threads_mtx_recursive = mtx_recursive;
+  const int threads_mtx_timed = mtx_timed;
+#  endif
 } // namespace __sanitizer
 
 using namespace __sanitizer;
@@ -1177,7 +1188,7 @@ CHECK_STRUCT_SIZE_AND_OFFSET(sigaction, sa_mask);
 CHECK_STRUCT_SIZE_AND_OFFSET(sigaction, sa_flags);
 #endif
 #  if SANITIZER_LINUX && (!SANITIZER_ANDROID || !SANITIZER_MIPS32) && \
-      !defined(__alpha__)
+      !defined(__alpha__) && !defined(__hppa__)
 CHECK_STRUCT_SIZE_AND_OFFSET(sigaction, sa_restorer);
 #endif
 
@@ -1239,6 +1250,10 @@ CHECK_SIZE_AND_OFFSET(tm, tm_zone);
 #  endif
 
 #  if SANITIZER_LINUX
+CHECK_TYPE_SIZE(FTW);
+CHECK_SIZE_AND_OFFSET(FTW, base);
+CHECK_SIZE_AND_OFFSET(FTW, level);
+
 CHECK_TYPE_SIZE(mntent);
 CHECK_SIZE_AND_OFFSET(mntent, mnt_fsname);
 CHECK_SIZE_AND_OFFSET(mntent, mnt_dir);
@@ -1405,5 +1420,11 @@ CHECK_TYPE_SIZE(sem_t);
 #if SANITIZER_LINUX && defined(__arm__)
 COMPILER_CHECK(ARM_VFPREGS_SIZE == ARM_VFPREGS_SIZE_ASAN);
 #endif
+
+#  if SANITIZER_INTERCEPT_C11_THREADS
+COMPILER_CHECK(thrd_success == 0);
+COMPILER_CHECK(sizeof(thrd_t) == sizeof(pthread_t));
+COMPILER_CHECK(sizeof(tss_t) == sizeof(unsigned));
+#  endif
 
 #endif // SANITIZER_LINUX || SANITIZER_FREEBSD || SANITIZER_APPLE
