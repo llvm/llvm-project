@@ -7465,6 +7465,23 @@ bool AArch64TargetLowering::isVectorLoadExtDesirable(SDValue ExtVal) const {
          PreExtScalarVT == MVT::i32 || PreExtScalarVT == MVT::i64;
 }
 
+TargetLoweringBase::LegalizeAction AArch64TargetLowering::getCustomLoadAction(
+    EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace, unsigned ExtType,
+    bool Atomic) const {
+  // Unless LowerLOAD uses SVE for them, extending loads of these small vectors
+  // are lowered by tryLowerSmallVectorExtLoad, which rejects under-aligned
+  // loads when strict alignment is required. Expand those, so that the DAG
+  // combiner doesn't create loads that can't be selected.
+  if ((MemVT == MVT::v2i8 || MemVT == MVT::v4i8 || MemVT == MVT::v2i16) &&
+      Subtarget->requiresStrictAlign() &&
+      Alignment < Align(MemVT.getStoreSize().getFixedValue())) {
+    bool OverrideNEON = !Subtarget->isNeonAvailable() || MemVT == MVT::v2i8;
+    if (!useSVEForFixedLengthVectorVT(ValVT, OverrideNEON))
+      return Expand;
+  }
+  return Custom;
+}
+
 static unsigned getGatherVecOpcode(bool IsScaled, bool IsSigned,
                                    bool NeedsExtend) {
   std::map<std::tuple<bool, bool, bool>, unsigned> AddrModes = {
