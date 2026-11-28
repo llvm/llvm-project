@@ -1951,7 +1951,6 @@ func.func @do_not_fuse_mixed_signedness() {
 
 // The second loop writes A[i + 1], which iteration i + 1 of the first loop also
 // writes, so the loops must not fuse.
-// FIXME: The loops are fused.
 
 func.func @do_not_fuse_write_after_write(%A: memref<5xi32>) {
   %c0 = arith.constant 0 : index
@@ -1973,9 +1972,8 @@ func.func @do_not_fuse_write_after_write(%A: memref<5xi32>) {
 // CHECK-LABEL: func @do_not_fuse_write_after_write
 // CHECK:        scf.parallel
 // CHECK:          memref.store
+// CHECK:        scf.parallel
 // CHECK:          memref.store
-// CHECK:          scf.reduce
-// CHECK-NOT:    scf.parallel
 
 // -----
 
@@ -2009,7 +2007,6 @@ func.func @fuse_write_after_write_same_index(%A: memref<4xi32>) {
 
 // func.call has unknown memory effects and may write A, so the loops must not
 // fuse.
-// FIXME: The loops are fused.
 
 func.func private @set(memref<4xi32>, index)
 
@@ -2033,6 +2030,60 @@ func.func @do_not_fuse_unknown_effects(%A: memref<4xi32>, %B: memref<4xi32>) {
 // CHECK-LABEL: func @do_not_fuse_unknown_effects
 // CHECK:        scf.parallel
 // CHECK:          func.call @set
+// CHECK:        scf.parallel
 // CHECK:          memref.load
-// CHECK:          scf.reduce
+
+// -----
+
+// Different ops that write the same element still fuse.
+
+func.func @fuse_write_after_write_different_ops(%A: memref<4xi32>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c4 = arith.constant 4 : index
+  %one = arith.constant 1 : i32
+  %two = arith.constant dense<2> : vector<1xi32>
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    memref.store %one, %A[%i] : memref<4xi32>
+    scf.reduce
+  }
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    vector.store %two, %A[%i] : memref<4xi32>, vector<1xi32>
+    scf.reduce
+  }
+  return
+}
+// CHECK-LABEL: func @fuse_write_after_write_different_ops
+// CHECK:        scf.parallel ([[I:%.*]]) =
+// CHECK-NEXT:     memref.store {{.*}}{{\[}}[[I]]{{\]}}
+// CHECK-NEXT:     vector.store {{.*}}{{\[}}[[I]]{{\]}}
+// CHECK-NEXT:     scf.reduce
+// CHECK-NEXT:   }
 // CHECK-NOT:    scf.parallel
+
+// -----
+
+// Different ops that write different elements must not fuse.
+
+func.func @do_not_fuse_write_after_write_different_ops(%A: memref<5xi32>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c4 = arith.constant 4 : index
+  %one = arith.constant 1 : i32
+  %two = arith.constant dense<2> : vector<1xi32>
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    memref.store %one, %A[%i] : memref<5xi32>
+    scf.reduce
+  }
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    %ip1 = arith.addi %i, %c1 : index
+    vector.store %two, %A[%ip1] : memref<5xi32>, vector<1xi32>
+    scf.reduce
+  }
+  return
+}
+// CHECK-LABEL: func @do_not_fuse_write_after_write_different_ops
+// CHECK:        scf.parallel
+// CHECK:          memref.store
+// CHECK:        scf.parallel
+// CHECK:          vector.store
