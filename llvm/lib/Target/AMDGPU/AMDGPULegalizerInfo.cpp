@@ -1363,9 +1363,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       .scalarSameSizeAs(1, 0);
 
   getActionDefinitionsBuilder(G_PTRMASK)
-    .legalIf(all(sameSize(0, 1), typeInSet(1, {S64, S32})))
-    .scalarSameSizeAs(1, 0)
-    .scalarize(0);
+      .legalIf(all(sameSize(0, 1), typeInSet(1, {S64, S32})))
+      .customFor({{RsrcPtr, LLT::scalar(48)}})
+      .scalarSameSizeAs(1, 0)
+      .scalarize(0);
 
   auto &CmpBuilder =
     getActionDefinitionsBuilder(G_ICMP)
@@ -2383,6 +2384,8 @@ bool AMDGPULegalizerInfo::legalizeCustom(
   switch (MI.getOpcode()) {
   case TargetOpcode::G_ADDRSPACE_CAST:
     return legalizeAddrSpaceCast(MI, MRI, B);
+  case TargetOpcode::G_PTRMASK:
+    return legalizePtrMask(MI, MRI, B);
   case TargetOpcode::G_FRAME_INDEX:
     return legalizeFrameIndexVGPR(MI, B);
   case TargetOpcode::G_INTRINSIC_ROUNDEVEN:
@@ -2783,6 +2786,31 @@ bool AMDGPULegalizerInfo::legalizeAddrSpaceCast(
   // Invalid casts are poison.
   // TODO: Should return poison
   B.buildUndef(Dst);
+  MI.eraseFromParent();
+  return true;
+}
+
+bool AMDGPULegalizerInfo::legalizePtrMask(MachineInstr &MI,
+                                          MachineRegisterInfo &MRI,
+                                          MachineIRBuilder &B) const {
+  Register DstReg = MI.getOperand(0).getReg();
+  Register PtrReg = MI.getOperand(1).getReg();
+  Register MaskReg = MI.getOperand(2).getReg();
+  LLT MaskTy = MRI.getType(MaskReg);
+  assert(MRI.getType(DstReg) == LLT::pointer(AMDGPUAS::BUFFER_RESOURCE, 128) &&
+         MaskTy.isScalar() && MaskTy.getSizeInBits() == 48);
+
+  // Buffer resource pointers (p8) have a 128-bit representation and a 48-bit
+  // index, so llvm.ptrmask masks the low 48 bits and preserves bits [127:48].
+  // Pad bits [63:48] of the mask with ones and leave the high 64 bits
+  // untouched. ANYEXT is valid because the OR overwrites bits [63:48].
+  const LLT Mask64Ty = MaskTy.changeElementSize(64);
+  auto Unmerge = B.buildUnmerge(Mask64Ty, PtrReg);
+  auto Mask64 = B.buildAnyExt(Mask64Ty, MaskReg);
+  auto HighOnes = B.buildConstant(Mask64Ty, ~maskTrailingOnes<uint64_t>(48));
+  auto PaddedMask = B.buildOr(Mask64Ty, Mask64, HighOnes);
+  auto MaskedLo = B.buildAnd(Mask64Ty, Unmerge.getReg(0), PaddedMask);
+  B.buildMergeValues(DstReg, {MaskedLo.getReg(0), Unmerge.getReg(1)});
   MI.eraseFromParent();
   return true;
 }
