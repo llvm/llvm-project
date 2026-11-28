@@ -1225,9 +1225,7 @@ define i32 @ashr_multiuse(i32 %x) {
 
 define i64 @shl_add_ashr_exact_const(i64 %x) {
 ; CHECK-LABEL: @shl_add_ashr_exact_const(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i64 [[X:%.*]], 3
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i64 [[SHL]], -8
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i64 [[ADD]], 3
+; CHECK-NEXT:    [[R:%.*]] = add nsw i64 [[X:%.*]], -1
 ; CHECK-NEXT:    ret i64 [[R]]
 ;
   %shl = shl nsw i64 %x, 3
@@ -1241,9 +1239,7 @@ define i64 @shl_add_ashr_exact_const(i64 %x) {
 define i64 @shl_add_ashr_exact_const_sext(i32 %x) {
 ; CHECK-LABEL: @shl_add_ashr_exact_const_sext(
 ; CHECK-NEXT:    [[EXT:%.*]] = sext i32 [[X:%.*]] to i64
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i64 [[EXT]], 3
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i64 [[SHL]], -8
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i64 [[ADD]], 3
+; CHECK-NEXT:    [[R:%.*]] = add nsw i64 [[EXT]], -1
 ; CHECK-NEXT:    ret i64 [[R]]
 ;
   %ext = sext i32 %x to i64
@@ -1255,9 +1251,7 @@ define i64 @shl_add_ashr_exact_const_sext(i32 %x) {
 
 define i8 @shl_add_ashr_exact_const_positive(i8 %x) {
 ; CHECK-LABEL: @shl_add_ashr_exact_const_positive(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 2
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], 60
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 2
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], 15
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nsw i8 %x, 2
@@ -1279,9 +1273,7 @@ define i8 @shl_add_ashr_exact_const_smin(i8 %x) {
 
 define i8 @shl_add_ashr_exact_const_max_shift(i8 %x) {
 ; CHECK-LABEL: @shl_add_ashr_exact_const_max_shift(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 6
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], 64
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 6
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], 1
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nsw i8 %x, 6
@@ -1294,9 +1286,7 @@ define i8 @shl_add_ashr_exact_const_max_shift(i8 %x) {
 
 define i8 @shl_add_ashr_const_not_exact(i8 %x) {
 ; CHECK-LABEL: @shl_add_ashr_const_not_exact(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 2
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], -8
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 2
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], -2
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nsw i8 %x, 2
@@ -1309,9 +1299,7 @@ define i8 @shl_add_ashr_const_not_exact(i8 %x) {
 
 define i8 @shl_add_ashr_const_not_multiple(i8 %x) {
 ; CHECK-LABEL: @shl_add_ashr_const_not_multiple(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 2
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], -8
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 2
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], -2
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nsw i8 %x, 2
@@ -1322,9 +1310,7 @@ define i8 @shl_add_ashr_const_not_multiple(i8 %x) {
 
 define i8 @shl_add_ashr_const_smax(i8 %x) {
 ; CHECK-LABEL: @shl_add_ashr_const_smax(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 2
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], 124
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 2
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], 31
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nsw i8 %x, 2
@@ -1347,9 +1333,7 @@ define i8 @shl_add_ashr_const_small(i8 %x) {
 
 define <2 x i8> @shl_add_ashr_exact_const_splat(<2 x i8> %x) {
 ; CHECK-LABEL: @shl_add_ashr_exact_const_splat(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw <2 x i8> [[X:%.*]], splat (i8 3)
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw <2 x i8> [[SHL]], splat (i8 -16)
-; CHECK-NEXT:    [[R:%.*]] = ashr exact <2 x i8> [[ADD]], splat (i8 3)
+; CHECK-NEXT:    [[R:%.*]] = add nsw <2 x i8> [[X:%.*]], splat (i8 -2)
 ; CHECK-NEXT:    ret <2 x i8> [[R]]
 ;
   %shl = shl nsw <2 x i8> %x, splat (i8 3)
@@ -1360,9 +1344,7 @@ define <2 x i8> @shl_add_ashr_exact_const_splat(<2 x i8> %x) {
 
 define <2 x i8> @shl_add_ashr_const_nonsplat_addend(<2 x i8> %x) {
 ; CHECK-LABEL: @shl_add_ashr_const_nonsplat_addend(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw <2 x i8> [[X:%.*]], splat (i8 3)
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw <2 x i8> [[SHL]], <i8 -16, i8 40>
-; CHECK-NEXT:    [[R:%.*]] = ashr exact <2 x i8> [[ADD]], splat (i8 3)
+; CHECK-NEXT:    [[R:%.*]] = add nsw <2 x i8> [[X:%.*]], <i8 -2, i8 5>
 ; CHECK-NEXT:    ret <2 x i8> [[R]]
 ;
   %shl = shl nsw <2 x i8> %x, splat (i8 3)
@@ -1373,9 +1355,8 @@ define <2 x i8> @shl_add_ashr_const_nonsplat_addend(<2 x i8> %x) {
 
 define i32 @shl_add_ashr(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_add_ashr(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[ADD]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = add nsw i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1386,10 +1367,9 @@ define i32 @shl_add_ashr(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_add_ashr_comm(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_add_ashr_comm(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
 ; CHECK-NEXT:    [[Y2:%.*]] = mul i32 [[Y:%.*]], [[Y]]
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[Y2]], [[SHL]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[ADD]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y2]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = add nsw i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1403,9 +1383,8 @@ define i32 @shl_add_ashr_comm(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_add_ashr_flag_preservation(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_add_ashr_flag_preservation(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[ADD:%.*]] = add nuw nsw i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i32 [[ADD]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr exact i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1418,9 +1397,7 @@ define i32 @shl_add_ashr_flag_preservation(i32 %x, i32 %c, i32 %y) {
 
 define i8 @shl_nuw_add_ashr_const(i8 %x) {
 ; CHECK-LABEL: @shl_nuw_add_ashr_const(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nuw nsw i8 [[X:%.*]], 2
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], -8
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 2
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], -2
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nuw nsw i8 %x, 2
@@ -1435,8 +1412,7 @@ define i8 @shl_add_ashr_use_shl(i8 %x) {
 ; CHECK-LABEL: @shl_add_ashr_use_shl(
 ; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 2
 ; CHECK-NEXT:    call void @use8(i8 [[SHL]])
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], -8
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 2
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X]], -2
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nsw i8 %x, 2
@@ -1456,7 +1432,7 @@ define i64 @shl_add_ashr_const_use_add(i32 %x) {
 ; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i64 [[EXT]], 3
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i64 [[SHL]], -8
 ; CHECK-NEXT:    call void @use64(i64 [[ADD]])
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i64 [[ADD]], 3
+; CHECK-NEXT:    [[R:%.*]] = add nsw i64 [[EXT]], -1
 ; CHECK-NEXT:    ret i64 [[R]]
 ;
   %ext = sext i32 %x to i64

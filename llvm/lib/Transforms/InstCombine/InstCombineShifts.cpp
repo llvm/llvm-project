@@ -1953,6 +1953,22 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
     }
   }
 
+  // The low bits of a left-shifted value are zero, so they do not carry into
+  // the bits that survive the right shift:
+  // ((X << nsw Z) add nsw Y) >>s Z --> X add nsw (Y >>s Z)
+  // With a constant Y the new shift is folded away, so this does not add an
+  // instruction even if the old add stays around for another user.
+  Value *X, *Y;
+  if (match(Op0,
+            m_c_NSWAdd(m_NSWShl(m_Value(X), m_Specific(Op1)), m_Value(Y))) &&
+      (Op0->hasOneUse() || match(Y, m_ImmConstant()))) {
+    Value *NewAShr = Builder.CreateAShr(Y, Op1, "", I.isExact());
+    auto *NewAdd = BinaryOperator::CreateNSWAdd(X, NewAShr);
+    NewAdd->setHasNoUnsignedWrap(
+        cast<OverflowingBinaryOperator>(Op0)->hasNoUnsignedWrap());
+    return NewAdd;
+  }
+
   const SimplifyQuery Q = SQ.getWithInstruction(&I);
   if (setShiftFlags(I, Q))
     return &I;
@@ -1960,7 +1976,6 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
   // Prefer `-(x & 1)` over `(x << (bitwidth(x)-1)) a>> (bitwidth(x)-1)`
   // as the pattern to splat the lowest bit.
   // FIXME: iff X is already masked, we don't need the one-use check.
-  Value *X;
   if (match(Op1, m_SpecificIntAllowPoison(BitWidth - 1)) &&
       match(Op0, m_OneUse(m_Shl(m_Value(X),
                                 m_SpecificIntAllowPoison(BitWidth - 1))))) {
