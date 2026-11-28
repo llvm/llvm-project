@@ -9,7 +9,6 @@
 define i32 @extract_i8(i8 %x, i8 %amt) {
 ; CHECK-LABEL: extract_i8:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    zext.b a0, a0
 ; CHECK-NEXT:    bext a0, a0, a1
 ; CHECK-NEXT:    ret
 ;
@@ -26,19 +25,10 @@ define i32 @extract_i8(i8 %x, i8 %amt) {
 }
 
 define i32 @extract_i16(i16 %x, i16 %amt) {
-; RV32-LABEL: extract_i16:
-; RV32:       # %bb.0:
-; RV32-NEXT:    slli a0, a0, 16
-; RV32-NEXT:    srli a0, a0, 16
-; RV32-NEXT:    bext a0, a0, a1
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: extract_i16:
-; RV64:       # %bb.0:
-; RV64-NEXT:    slli a0, a0, 48
-; RV64-NEXT:    srli a0, a0, 48
-; RV64-NEXT:    bext a0, a0, a1
-; RV64-NEXT:    ret
+; CHECK-LABEL: extract_i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    bext a0, a0, a1
+; CHECK-NEXT:    ret
 ;
 ; NOZBS-LABEL: extract_i16:
 ; NOZBS:       # %bb.0:
@@ -72,19 +62,10 @@ define i32 @extract_i32(i32 %x, i32 %amt) {
 
 ; Demanded-bit simplification can turn an arithmetic shift into a logical one.
 define i32 @extract_signed_i16(i16 %x, i16 %amt) {
-; RV32-LABEL: extract_signed_i16:
-; RV32:       # %bb.0:
-; RV32-NEXT:    slli a0, a0, 16
-; RV32-NEXT:    srli a0, a0, 16
-; RV32-NEXT:    bext a0, a0, a1
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: extract_signed_i16:
-; RV64:       # %bb.0:
-; RV64-NEXT:    slli a0, a0, 48
-; RV64-NEXT:    srli a0, a0, 48
-; RV64-NEXT:    bext a0, a0, a1
-; RV64-NEXT:    ret
+; CHECK-LABEL: extract_signed_i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    bext a0, a0, a1
+; CHECK-NEXT:    ret
 ;
 ; NOZBS-LABEL: extract_signed_i16:
 ; NOZBS:       # %bb.0:
@@ -101,17 +82,28 @@ define i32 @extract_signed_i16(i16 %x, i16 %amt) {
 
 ; Exercise the truncate form when the bit is consumed by a branch.
 define i32 @extract_trunc_i8(i8 %x, i8 %amt, ptr %p) {
-; CHECK-LABEL: extract_trunc_i8:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    zext.b a0, a0
-; CHECK-NEXT:    bext a0, a0, a1
-; CHECK-NEXT:    beqz a0, .LBB4_2
-; CHECK-NEXT:  # %bb.1: # %taken
-; CHECK-NEXT:    li a0, 7
-; CHECK-NEXT:    sw a0, 0(a2)
-; CHECK-NEXT:  .LBB4_2: # %exit
-; CHECK-NEXT:    li a0, 0
-; CHECK-NEXT:    ret
+; RV32-LABEL: extract_trunc_i8:
+; RV32:       # %bb.0:
+; RV32-NEXT:    zext.b a0, a0
+; RV32-NEXT:    bext a0, a0, a1
+; RV32-NEXT:    beqz a0, .LBB4_2
+; RV32-NEXT:  # %bb.1: # %taken
+; RV32-NEXT:    li a0, 7
+; RV32-NEXT:    sw a0, 0(a2)
+; RV32-NEXT:  .LBB4_2: # %exit
+; RV32-NEXT:    li a0, 0
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: extract_trunc_i8:
+; RV64:       # %bb.0:
+; RV64-NEXT:    bext a0, a0, a1
+; RV64-NEXT:    beqz a0, .LBB4_2
+; RV64-NEXT:  # %bb.1: # %taken
+; RV64-NEXT:    li a0, 7
+; RV64-NEXT:    sw a0, 0(a2)
+; RV64-NEXT:  .LBB4_2: # %exit
+; RV64-NEXT:    li a0, 0
+; RV64-NEXT:    ret
 ;
 ; NOZBS-LABEL: extract_trunc_i8:
 ; NOZBS:       # %bb.0:
@@ -166,21 +158,11 @@ define i1 @extract_trunc_ret_i16(i16 %x, i16 %amt) {
 ; Masked indices have defined wraparound within the narrow source width.
 ; Keep the index mask: a BEXT by itself masks by XLEN, not by 16.
 define i32 @extract_masked_i16(i16 %x, i16 %amt) {
-; RV32-LABEL: extract_masked_i16:
-; RV32:       # %bb.0:
-; RV32-NEXT:    slli a0, a0, 16
-; RV32-NEXT:    srli a0, a0, 16
-; RV32-NEXT:    andi a1, a1, 15
-; RV32-NEXT:    bext a0, a0, a1
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: extract_masked_i16:
-; RV64:       # %bb.0:
-; RV64-NEXT:    slli a0, a0, 48
-; RV64-NEXT:    srli a0, a0, 48
-; RV64-NEXT:    andi a1, a1, 15
-; RV64-NEXT:    bext a0, a0, a1
-; RV64-NEXT:    ret
+; CHECK-LABEL: extract_masked_i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    andi a1, a1, 15
+; CHECK-NEXT:    bext a0, a0, a1
+; CHECK-NEXT:    ret
 ;
 ; NOZBS-LABEL: extract_masked_i16:
 ; NOZBS:       # %bb.0:
