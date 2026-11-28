@@ -311,4 +311,22 @@ define void @load_sext_v32i32i64(ptr %ap, ptr %b) #0 {
   ret void
 }
 
+; Under-aligned loads with strict alignment.
+define <4 x i32> @load_zext_v4i16i32_strict_align(ptr %ap) vscale_range(2,0) #1 {
+; CHECK-LABEL: load_zext_v4i16i32_strict_align:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ldrh w8, [x0, #2]
+; CHECK-NEXT:    ldr h0, [x0]
+; CHECK-NEXT:    mov v0.s[1], w8
+; CHECK-NEXT:    ldrh w8, [x0, #4]
+; CHECK-NEXT:    mov v0.s[2], w8
+; CHECK-NEXT:    ldrh w8, [x0, #6]
+; CHECK-NEXT:    mov v0.s[3], w8
+; CHECK-NEXT:    ret
+  %a = load <4 x i16>, ptr %ap, align 2
+  %val = zext <4 x i16> %a to <4 x i32>
+  ret <4 x i32> %val
+}
+
 attributes #0 = { "target-features"="+sve" }
+attributes #1 = { "target-features"="+sve,+strict-align" }
