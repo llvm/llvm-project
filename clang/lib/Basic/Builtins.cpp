@@ -169,9 +169,20 @@ static bool builtinIsSupported(const llvm::StringTable &Strings,
   /* GnuMode Unsupported */
   if (!LangOpts.GNUMode && (BuiltinInfo.Langs & GNU_LANG))
     return false;
-  /* MSMode Unsupported */
-  if (!LangOpts.MicrosoftExt && (BuiltinInfo.Langs & MS_LANG))
-    return false;
+  /* MSOrBorlandMode Unsupported.  A builtin that is available in either mode
+     carries both MS_LANG and BORLAND_LANG. */
+  if ((BuiltinInfo.Langs & (MS_LANG | BORLAND_LANG)) ==
+      (MS_LANG | BORLAND_LANG)) {
+    if (!LangOpts.MicrosoftExt && !LangOpts.Borland)
+      return false;
+  } else {
+    /* MSMode Unsupported */
+    if (!LangOpts.MicrosoftExt && (BuiltinInfo.Langs & MS_LANG))
+      return false;
+    /* BorlandMode Unsupported */
+    if (!LangOpts.Borland && (BuiltinInfo.Langs & BORLAND_LANG))
+      return false;
+  }
   /* HLSLMode Unsupported */
   if (!LangOpts.HLSL && (BuiltinInfo.Langs & HLSL_LANG))
     return false;
