@@ -1946,3 +1946,93 @@ func.func @do_not_fuse_mixed_signedness() {
 // CHECK-LABEL: func @do_not_fuse_mixed_signedness
 // CHECK:        scf.parallel unsigned (
 // CHECK:        scf.parallel (
+
+// -----
+
+// The second loop writes A[i + 1], which iteration i + 1 of the first loop also
+// writes, so the loops must not fuse.
+// FIXME: The loops are fused.
+
+func.func @do_not_fuse_write_after_write(%A: memref<5xi32>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c4 = arith.constant 4 : index
+  %one = arith.constant 1 : i32
+  %two = arith.constant 2 : i32
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    memref.store %one, %A[%i] : memref<5xi32>
+    scf.reduce
+  }
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    %ip1 = arith.addi %i, %c1 : index
+    memref.store %two, %A[%ip1] : memref<5xi32>
+    scf.reduce
+  }
+  return
+}
+// CHECK-LABEL: func @do_not_fuse_write_after_write
+// CHECK:        scf.parallel
+// CHECK:          memref.store
+// CHECK:          memref.store
+// CHECK:          scf.reduce
+// CHECK-NOT:    scf.parallel
+
+// -----
+
+// Both loops write A[i], so the second write still wins after fusion.
+
+func.func @fuse_write_after_write_same_index(%A: memref<4xi32>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c4 = arith.constant 4 : index
+  %one = arith.constant 1 : i32
+  %two = arith.constant 2 : i32
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    memref.store %one, %A[%i] : memref<4xi32>
+    scf.reduce
+  }
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    memref.store %two, %A[%i] : memref<4xi32>
+    scf.reduce
+  }
+  return
+}
+// CHECK-LABEL: func @fuse_write_after_write_same_index
+// CHECK:        scf.parallel ([[I:%.*]]) =
+// CHECK-NEXT:     memref.store {{.*}}{{\[}}[[I]]{{\]}}
+// CHECK-NEXT:     memref.store {{.*}}{{\[}}[[I]]{{\]}}
+// CHECK-NEXT:     scf.reduce
+// CHECK-NEXT:   }
+// CHECK-NOT:    scf.parallel
+
+// -----
+
+// func.call has unknown memory effects and may write A, so the loops must not
+// fuse.
+// FIXME: The loops are fused.
+
+func.func private @set(memref<4xi32>, index)
+
+func.func @do_not_fuse_unknown_effects(%A: memref<4xi32>, %B: memref<4xi32>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c3 = arith.constant 3 : index
+  %c4 = arith.constant 4 : index
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    func.call @set(%A, %i) : (memref<4xi32>, index) -> ()
+    scf.reduce
+  }
+  scf.parallel (%i) = (%c0) to (%c4) step (%c1) {
+    %j = arith.subi %c3, %i : index
+    %v = memref.load %A[%j] : memref<4xi32>
+    memref.store %v, %B[%i] : memref<4xi32>
+    scf.reduce
+  }
+  return
+}
+// CHECK-LABEL: func @do_not_fuse_unknown_effects
+// CHECK:        scf.parallel
+// CHECK:          func.call @set
+// CHECK:          memref.load
+// CHECK:          scf.reduce
+// CHECK-NOT:    scf.parallel
