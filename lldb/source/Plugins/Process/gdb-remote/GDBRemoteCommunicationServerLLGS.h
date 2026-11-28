@@ -37,8 +37,8 @@ class GDBRemoteCommunicationServerLLGS
 public:
   // Constructors and Destructors
   GDBRemoteCommunicationServerLLGS(
-      MainLoop &mainloop,
-      NativeProcessProtocol::Manager &process_manager);
+      MainLoop &mainloop, NativeProcessProtocol::Manager &process_manager,
+      llvm::StringRef name);
 
   void SetLaunchInfo(const ProcessLaunchInfo &info);
 
@@ -83,6 +83,8 @@ public:
       lldb_server::LLDBServerAcceleratorPlugin &plugin) {
     m_connection_accelerator_plugin = &plugin;
   }
+
+  NativeProcessProtocol *GetCurrentProcess() { return m_current_process; }
 
   // NativeProcessProtocol::NativeDelegate overrides
   void InitializeDelegate(NativeProcessProtocol *process) override;
