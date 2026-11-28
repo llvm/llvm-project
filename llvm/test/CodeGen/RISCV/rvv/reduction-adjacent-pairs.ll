@@ -8,20 +8,16 @@
 define i64 @add_pair23(<4 x i64> %x) {
 ; RV32-LABEL: add_pair23:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a0, 32
-; RV32-NEXT:    vsetivli zero, 1, e64, m2, ta, ma
-; RV32-NEXT:    vslidedown.vi v10, v8, 2
-; RV32-NEXT:    vsrl.vx v12, v10, a0
-; RV32-NEXT:    vmv.x.s a1, v12
-; RV32-NEXT:    vmv.x.s a2, v10
-; RV32-NEXT:    vslidedown.vi v8, v8, 3
-; RV32-NEXT:    vmv.x.s a3, v8
-; RV32-NEXT:    vsrl.vx v8, v8, a0
-; RV32-NEXT:    vmv.x.s a4, v8
-; RV32-NEXT:    add a0, a2, a3
-; RV32-NEXT:    add a1, a1, a4
-; RV32-NEXT:    sltu a2, a0, a2
-; RV32-NEXT:    add a1, a1, a2
+; RV32-NEXT:    vsetivli zero, 2, e64, m2, ta, ma
+; RV32-NEXT:    vslidedown.vi v8, v8, 2
+; RV32-NEXT:    vmv.s.x v9, zero
+; RV32-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV32-NEXT:    vredsum.vs v8, v8, v9
+; RV32-NEXT:    vmv.x.s a0, v8
+; RV32-NEXT:    li a1, 32
+; RV32-NEXT:    vsetivli zero, 1, e64, m1, ta, ma
+; RV32-NEXT:    vsrl.vx v8, v8, a1
+; RV32-NEXT:    vmv.x.s a1, v8
 ; RV32-NEXT:    ret
 ;
 ; RV64-V128-LABEL: add_pair23:
@@ -62,47 +58,26 @@ define i64 @add_pair23(<4 x i64> %x) {
 define i64 @add_pair45(<8 x i64> %x) {
 ; RV32-LABEL: add_pair45:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a0, 32
-; RV32-NEXT:    vsetivli zero, 1, e64, m4, ta, ma
-; RV32-NEXT:    vslidedown.vi v12, v8, 5
+; RV32-NEXT:    vsetivli zero, 2, e64, m4, ta, ma
 ; RV32-NEXT:    vslidedown.vi v8, v8, 4
-; RV32-NEXT:    vsrl.vx v16, v12, a0
-; RV32-NEXT:    vsrl.vx v20, v8, a0
-; RV32-NEXT:    vmv.x.s a1, v16
-; RV32-NEXT:    vmv.x.s a2, v12
+; RV32-NEXT:    vmv.s.x v9, zero
+; RV32-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV32-NEXT:    vredsum.vs v8, v8, v9
 ; RV32-NEXT:    vmv.x.s a0, v8
-; RV32-NEXT:    vmv.x.s a3, v20
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    add a1, a1, a3
-; RV32-NEXT:    sltu a2, a0, a2
-; RV32-NEXT:    add a1, a1, a2
+; RV32-NEXT:    li a1, 32
+; RV32-NEXT:    vsetivli zero, 1, e64, m1, ta, ma
+; RV32-NEXT:    vsrl.vx v8, v8, a1
+; RV32-NEXT:    vmv.x.s a1, v8
 ; RV32-NEXT:    ret
 ;
 ; RV64-V128-LABEL: add_pair45:
 ; RV64-V128:       # %bb.0:
-; RV64-V128-NEXT:    addi sp, sp, -128
-; RV64-V128-NEXT:    .cfi_def_cfa_offset 128
-; RV64-V128-NEXT:    sd ra, 120(sp) # 8-byte Folded Spill
-; RV64-V128-NEXT:    sd s0, 112(sp) # 8-byte Folded Spill
-; RV64-V128-NEXT:    .cfi_offset ra, -8
-; RV64-V128-NEXT:    .cfi_offset s0, -16
-; RV64-V128-NEXT:    addi s0, sp, 128
-; RV64-V128-NEXT:    .cfi_def_cfa s0, 0
-; RV64-V128-NEXT:    andi sp, sp, -64
-; RV64-V128-NEXT:    mv a0, sp
-; RV64-V128-NEXT:    vsetivli zero, 8, e64, m4, ta, ma
-; RV64-V128-NEXT:    vse64.v v8, (a0)
-; RV64-V128-NEXT:    ld a0, 32(sp)
-; RV64-V128-NEXT:    ld a1, 40(sp)
-; RV64-V128-NEXT:    add a0, a0, a1
-; RV64-V128-NEXT:    addi sp, s0, -128
-; RV64-V128-NEXT:    .cfi_def_cfa sp, 128
-; RV64-V128-NEXT:    ld ra, 120(sp) # 8-byte Folded Reload
-; RV64-V128-NEXT:    ld s0, 112(sp) # 8-byte Folded Reload
-; RV64-V128-NEXT:    .cfi_restore ra
-; RV64-V128-NEXT:    .cfi_restore s0
-; RV64-V128-NEXT:    addi sp, sp, 128
-; RV64-V128-NEXT:    .cfi_def_cfa_offset 0
+; RV64-V128-NEXT:    vsetivli zero, 2, e64, m4, ta, ma
+; RV64-V128-NEXT:    vslidedown.vi v8, v8, 4
+; RV64-V128-NEXT:    vmv.s.x v9, zero
+; RV64-V128-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV64-V128-NEXT:    vredsum.vs v8, v8, v9
+; RV64-V128-NEXT:    vmv.x.s a0, v8
 ; RV64-V128-NEXT:    ret
 ;
 ; RV64-V256-LABEL: add_pair45:
@@ -133,74 +108,36 @@ define i64 @add_pair45(<8 x i64> %x) {
 define i64 @add_pair89(<16 x i64> %x) {
 ; RV32-LABEL: add_pair89:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    li a0, 32
-; RV32-NEXT:    vsetivli zero, 1, e64, m8, ta, ma
-; RV32-NEXT:    vslidedown.vi v16, v8, 8
-; RV32-NEXT:    vslidedown.vi v8, v8, 9
-; RV32-NEXT:    vsrl.vx v24, v16, a0
-; RV32-NEXT:    vsrl.vx v0, v8, a0
-; RV32-NEXT:    vmv.x.s a1, v24
-; RV32-NEXT:    vmv.x.s a2, v16
+; RV32-NEXT:    vsetivli zero, 2, e64, m8, ta, ma
+; RV32-NEXT:    vslidedown.vi v8, v8, 8
+; RV32-NEXT:    vmv.s.x v9, zero
+; RV32-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV32-NEXT:    vredsum.vs v8, v8, v9
 ; RV32-NEXT:    vmv.x.s a0, v8
-; RV32-NEXT:    vmv.x.s a3, v0
-; RV32-NEXT:    add a0, a2, a0
-; RV32-NEXT:    add a1, a1, a3
-; RV32-NEXT:    sltu a2, a0, a2
-; RV32-NEXT:    add a1, a1, a2
+; RV32-NEXT:    li a1, 32
+; RV32-NEXT:    vsetivli zero, 1, e64, m1, ta, ma
+; RV32-NEXT:    vsrl.vx v8, v8, a1
+; RV32-NEXT:    vmv.x.s a1, v8
 ; RV32-NEXT:    ret
 ;
 ; RV64-V128-LABEL: add_pair89:
 ; RV64-V128:       # %bb.0:
-; RV64-V128-NEXT:    addi sp, sp, -256
-; RV64-V128-NEXT:    .cfi_def_cfa_offset 256
-; RV64-V128-NEXT:    sd ra, 248(sp) # 8-byte Folded Spill
-; RV64-V128-NEXT:    sd s0, 240(sp) # 8-byte Folded Spill
-; RV64-V128-NEXT:    .cfi_offset ra, -8
-; RV64-V128-NEXT:    .cfi_offset s0, -16
-; RV64-V128-NEXT:    addi s0, sp, 256
-; RV64-V128-NEXT:    .cfi_def_cfa s0, 0
-; RV64-V128-NEXT:    andi sp, sp, -128
-; RV64-V128-NEXT:    mv a0, sp
-; RV64-V128-NEXT:    vsetivli zero, 16, e64, m8, ta, ma
-; RV64-V128-NEXT:    vse64.v v8, (a0)
-; RV64-V128-NEXT:    ld a0, 64(sp)
-; RV64-V128-NEXT:    ld a1, 72(sp)
-; RV64-V128-NEXT:    add a0, a0, a1
-; RV64-V128-NEXT:    addi sp, s0, -256
-; RV64-V128-NEXT:    .cfi_def_cfa sp, 256
-; RV64-V128-NEXT:    ld ra, 248(sp) # 8-byte Folded Reload
-; RV64-V128-NEXT:    ld s0, 240(sp) # 8-byte Folded Reload
-; RV64-V128-NEXT:    .cfi_restore ra
-; RV64-V128-NEXT:    .cfi_restore s0
-; RV64-V128-NEXT:    addi sp, sp, 256
-; RV64-V128-NEXT:    .cfi_def_cfa_offset 0
+; RV64-V128-NEXT:    vsetivli zero, 2, e64, m8, ta, ma
+; RV64-V128-NEXT:    vslidedown.vi v8, v8, 8
+; RV64-V128-NEXT:    vmv.s.x v9, zero
+; RV64-V128-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV64-V128-NEXT:    vredsum.vs v8, v8, v9
+; RV64-V128-NEXT:    vmv.x.s a0, v8
 ; RV64-V128-NEXT:    ret
 ;
 ; RV64-V256-LABEL: add_pair89:
 ; RV64-V256:       # %bb.0:
-; RV64-V256-NEXT:    addi sp, sp, -256
-; RV64-V256-NEXT:    .cfi_def_cfa_offset 256
-; RV64-V256-NEXT:    sd ra, 248(sp) # 8-byte Folded Spill
-; RV64-V256-NEXT:    sd s0, 240(sp) # 8-byte Folded Spill
-; RV64-V256-NEXT:    .cfi_offset ra, -8
-; RV64-V256-NEXT:    .cfi_offset s0, -16
-; RV64-V256-NEXT:    addi s0, sp, 256
-; RV64-V256-NEXT:    .cfi_def_cfa s0, 0
-; RV64-V256-NEXT:    andi sp, sp, -128
-; RV64-V256-NEXT:    mv a0, sp
-; RV64-V256-NEXT:    vsetivli zero, 16, e64, m4, ta, ma
-; RV64-V256-NEXT:    vse64.v v8, (a0)
-; RV64-V256-NEXT:    ld a0, 64(sp)
-; RV64-V256-NEXT:    ld a1, 72(sp)
-; RV64-V256-NEXT:    add a0, a0, a1
-; RV64-V256-NEXT:    addi sp, s0, -256
-; RV64-V256-NEXT:    .cfi_def_cfa sp, 256
-; RV64-V256-NEXT:    ld ra, 248(sp) # 8-byte Folded Reload
-; RV64-V256-NEXT:    ld s0, 240(sp) # 8-byte Folded Reload
-; RV64-V256-NEXT:    .cfi_restore ra
-; RV64-V256-NEXT:    .cfi_restore s0
-; RV64-V256-NEXT:    addi sp, sp, 256
-; RV64-V256-NEXT:    .cfi_def_cfa_offset 0
+; RV64-V256-NEXT:    vsetivli zero, 2, e64, m4, ta, ma
+; RV64-V256-NEXT:    vslidedown.vi v8, v8, 8
+; RV64-V256-NEXT:    vmv.s.x v9, zero
+; RV64-V256-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV64-V256-NEXT:    vredsum.vs v8, v8, v9
+; RV64-V256-NEXT:    vmv.x.s a0, v8
 ; RV64-V256-NEXT:    ret
 ;
 ; RV64-EXACT-LABEL: add_pair89:
