@@ -1025,3 +1025,55 @@ loop:
 exit:
   ret void
 }
+
+; Versioning %s == 1 changes the step of %gep.A, which then needs a wrap
+; predicate, but only the start of %gep.B, which keeps nw.
+define void @versioned_stride_in_step_and_start(ptr %A, ptr %B, i64 %s, i64 %n) {
+; CHECK-LABEL: 'versioned_stride_in_step_and_start'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.A = getelementptr nuw { i32, i32 }, ptr %A, i64 %mul
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.B = getelementptr nuw { i32, i32 }, ptr %B.s, i64 %iv
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %A High: (-4 + (8 * %n) + %A))
+; CHECK-NEXT:            Member: {%A,+,8}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: (8 + %B) High: (4 + (8 * %n) + %B))
+; CHECK-NEXT:            Member: {(8 + %B),+,8}<nuw><%loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-NEXT:      Equal predicate: %s == 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+; CHECK-NEXT:      [PSE] %gep.B = getelementptr nuw { i32, i32 }, ptr %B.s, i64 %iv:
+; CHECK-NEXT:        {((8 * %s)<nuw> + %B)<nuw>,+,8}<nuw><%loop>
+; CHECK-NEXT:        --> {(8 + %B),+,8}<nuw><%loop>
+; CHECK-NEXT:      [PSE] %gep.A = getelementptr nuw { i32, i32 }, ptr %A, i64 %mul:
+; CHECK-NEXT:        {%A,+,(8 * %s)<nuw>}<nuw><%loop>
+; CHECK-NEXT:        --> {%A,+,8}<nuw><%loop>
+;
+entry:
+  %B.s = getelementptr nuw { i32, i32 }, ptr %B, i64 %s
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.B = getelementptr nuw { i32, i32 }, ptr %B.s, i64 %iv
+  %l = load i32, ptr %gep.B
+  %mul = mul nuw nsw i64 %iv, %s
+  %gep.A = getelementptr nuw { i32, i32 }, ptr %A, i64 %mul
+  store i32 %l, ptr %gep.A
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
