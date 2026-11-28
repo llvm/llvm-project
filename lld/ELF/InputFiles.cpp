@@ -734,6 +734,14 @@ bool ObjFile<ELFT>::shouldMerge(const Elf_Shdr &sec, StringRef name) {
   if (sec.sh_size == 0)
     return false;
 
+  // A SHF_LINK_ORDER section is tied to its linked-to section (it is placed
+  // and discarded with it), which merging would lose. Such sections are
+  // typically tables of relocated fixed-size records that only use sh_entsize
+  // to describe the record size, e.g. `.section __ex_table,"aMo",@progbits,
+  // 12,sym`.
+  if (sec.sh_flags & SHF_LINK_ORDER)
+    return false;
+
   // Check for sh_entsize. The ELF spec is not clear about the zero
   // sh_entsize. It says that "the member [sh_entsize] contains 0 if
   // the section does not hold a table of fixed-size entries". We know
