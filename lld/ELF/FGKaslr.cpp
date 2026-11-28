@@ -1475,6 +1475,238 @@ static void renderOutputSectionSlice(Ctx &ctx, OutputSection *osec,
   }
 }
 
+// Infer table descriptors (design §7.8) for allocated input sections that
+// declare a fixed record size through sh_entsize, so that applications need no
+// explicit descriptor for them:
+//
+//  - A maximal run of such sections, contiguous within one output section and
+//    sharing sh_entsize, is a table of sh_entsize-byte records.
+//  - Its fields are the record offsets that carry a 32-bit place-relative
+//    relocation in every record (R_X86_64_PC32/PLT32, R_AARCH64_PREL32/PLT32,
+//    R_RISCV_32_PCREL/PLT32, or a RISC-V ADD32/SUB32 pair subtracting the
+//    place). Every field is fixed up by address (FGK_FF_BYADDR), which requires
+//    each field's decoded target to lie in the chunk of its relocation target.
+//  - If the sections are SHF_LINK_ORDER, the linker has sorted their records by
+//    the position of the linked-to sections, so the table is sorted, and the
+//    field at record offset 0 becomes its key (FGK_FF_KEY): it must target the
+//    chunk of each record's linked-to section.
+//
+// Tables that don't refer to randomized text need no descriptor, and sections
+// covered by an explicit descriptor are skipped. If an unsorted
+// candidate does not meet these conditions, it is left to per-relocation FG
+// relocations, which is always correct. A sorted (SHF_LINK_ORDER) candidate
+// that cannot be described is an error, as its records would no longer be in
+// address order after the permutation.
+static bool inferTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
+                                  SmallVectorImpl<FgkTableDesc> &tables) {
+  struct Range {
+    OutputSection *osec;
+    uint64_t lo, hi;
+  };
+  SmallVector<Range, 0> explicitRanges;
+  for (const FgkTableDesc &td : tables) {
+    explicitRanges.push_back(
+        {td.osec, td.offset, td.offset + td.count * td.entsize});
+    for (const FgkCompanionDesc &cd : td.companions)
+      explicitRanges.push_back({cd.osec, cd.offset, cd.offset + cd.size});
+  }
+  auto coveredExplicitly = [&](const InputSection *isec) {
+    uint64_t lo = isec->outSecOff, hi = lo + isec->getSize();
+    return llvm::any_of(explicitRanges, [&](const Range &r) {
+      return r.osec == isec->getParent() && lo < r.hi && r.lo < hi;
+    });
+  };
+  auto isCandidate = [&](const InputSection *isec) {
+    return !isa<SyntheticSection>(isec) && isec->type == SHT_PROGBITS &&
+           (isec->flags & SHF_ALLOC) && !(isec->flags & SHF_EXECINSTR) &&
+           isec->entsize != 0 && isec->getSize() != 0 &&
+           isec->getSize() % isec->entsize == 0 &&
+           ((isec->flags & SHF_LINK_ORDER) || !isec->relocs().empty()) &&
+           !coveredExplicitly(isec);
+  };
+
+  const uint16_t em = ctx.arg.emachine;
+  auto isRel32 = [&](RelType t) {
+    switch (em) {
+    case EM_X86_64:
+      return t == R_X86_64_PC32 || t == R_X86_64_PLT32;
+    case EM_AARCH64:
+      return t == R_AARCH64_PREL32 || t == R_AARCH64_PLT32;
+    case EM_RISCV:
+      return t == R_RISCV_32_PCREL || t == R_RISCV_PLT32;
+    default:
+      return false;
+    }
+  };
+
+  // Derive the fields of the run [secs], or explain why it can't be described.
+  auto describe = [&](OutputSection *osec, ArrayRef<InputSection *> secs,
+                      uint64_t lo, uint32_t entsize, bool sorted,
+                      FgkTableDesc &td, std::string &why) {
+    uint64_t count =
+        (secs.back()->outSecOff + secs.back()->getSize() - lo) / entsize;
+    SmallVector<uint64_t, 8> fieldCount(entsize, 0);
+    SmallVector<uint64_t, 8> lastRecord(entsize, UINT64_MAX);
+    bool refersToRandomized = false;
+    for (InputSection *isec : secs) {
+      uint32_t depChunk = FGK_CHUNK_NONE;
+      if (sorted) {
+        InputSection *dep = isec->getLinkOrderDep();
+        if (!dep) {
+          why = "SHF_LINK_ORDER section without a linked-to section";
+          return false;
+        }
+        depChunk = fgkaslrGetSectionChunk(ctx, dep);
+      }
+      ArrayRef<Relocation> rels = isec->relocs();
+      for (size_t ri = 0; ri < rels.size(); ++ri) {
+        const Relocation &rel = rels[ri];
+        uint64_t placeOff = isec->outSecOff + rel.offset;
+        uint64_t placeVA = osec->addr + placeOff;
+        uint64_t rec = (placeOff - lo) / entsize;
+        uint64_t fo = (placeOff - lo) % entsize;
+        const Symbol *sym = rel.sym;
+        int64_t addend = rel.addend;
+        if (em == EM_RISCV && rel.type == R_RISCV_ADD32) {
+          // `.long sym - .`: ADD32 sym paired with SUB32 of the place.
+          if (ri + 1 >= rels.size() || rels[ri + 1].type != R_RISCV_SUB32 ||
+              rels[ri + 1].offset != rel.offset || !rels[ri + 1].sym ||
+              rels[ri + 1].sym->getVA(ctx, rels[ri + 1].addend) != placeVA) {
+            why = "ADD32 not paired with a SUB32 of the place";
+            return false;
+          }
+          ++ri;
+        } else if (!isRel32(rel.type)) {
+          why = "relocation type is not a 32-bit place-relative field";
+          return false;
+        }
+        auto *ds = dyn_cast_or_null<Defined>(sym);
+        if (!ds || sym->isPreemptible ||
+            (ds->section && !ds->section->isLive())) {
+          why = "field does not reference a non-preemptible defined symbol";
+          return false;
+        }
+        if (fo + 4 > entsize) {
+          why = "field straddles two records";
+          return false;
+        }
+        if (lastRecord[fo] == rec) {
+          why = "two relocations at the same field";
+          return false;
+        }
+        lastRecord[fo] = rec;
+        ++fieldCount[fo];
+        uint64_t target = sym->getVA(ctx, addend);
+        uint32_t tc = fgkaslrTargetChunk(ctx, sym, addend, target);
+        refersToRandomized |= tc != FGK_CHUNK_NONE;
+        if (fgkaslrGetChunkOfVA(ctx, target) != tc) {
+          why = "field target at 0x" + utohexstr(target) +
+                " is not attributable to its chunk by address";
+          return false;
+        }
+        if (sorted && fo == 0 && tc != depChunk) {
+          why = "key at 0x" + utohexstr(placeVA) +
+                " is not in the chunk of its linked-to section";
+          return false;
+        }
+      }
+    }
+    if (!refersToRandomized) {
+      // Nothing in the table moves, so it needs neither a descriptor nor FG
+      // relocations.
+      why.clear();
+      return false;
+    }
+    td.osec = osec;
+    td.offset = lo;
+    td.entsize = entsize;
+    td.count = count;
+    td.hasKey = sorted;
+    for (uint32_t fo = 0; fo < entsize; ++fo) {
+      if (fieldCount[fo] == 0)
+        continue;
+      if (fieldCount[fo] != count) {
+        why = "field at record offset " + std::to_string(fo) +
+              " is not relocated in every record";
+        return false;
+      }
+      if (!td.fields.empty() && fo < td.fields.back().offset + 4u) {
+        why = "overlapping fields";
+        return false;
+      }
+      uint8_t flags = FGK_FF_BYADDR | (sorted && fo == 0 ? FGK_FF_KEY : 0);
+      td.fields.push_back({uint16_t(fo), FGK_FK_REL32, flags});
+    }
+    if (td.fields.empty() || (sorted && td.fields.front().offset != 0)) {
+      why = sorted ? "no relocated key at record offset 0"
+                   : "no relocated fields";
+      return false;
+    }
+    return true;
+  };
+
+  for (OutputSection *osec : ctx.outputSections) {
+    if (!(osec->flags & SHF_ALLOC) || osec->type != SHT_PROGBITS ||
+        osec == fgk.textSec)
+      continue;
+    SmallVector<InputSection *, 0> run;
+    size_t linkOrderTotal = 0;
+    auto flush = [&]() -> bool {
+      if (run.empty())
+        return true;
+      bool sorted = run.front()->flags & SHF_LINK_ORDER;
+      uint64_t lo = run.front()->outSecOff;
+      uint32_t entsize = run.front()->entsize;
+      FgkTableDesc td;
+      std::string why;
+      bool ok = describe(osec, run, lo, entsize, sorted, td, why);
+      if (sorted && (ok || why.empty()) && run.size() != linkOrderTotal) {
+        ok = false;
+        why = "its records are not contiguous in " + osec->name.str();
+      }
+      if (ok) {
+        tables.push_back(std::move(td));
+      } else if (sorted && !why.empty()) {
+        Err(ctx) << "-z fgkaslr: cannot describe SHF_LINK_ORDER table "
+                 << run.front() << ": " << why;
+        return false;
+      }
+      run.clear();
+      return true;
+    };
+    for (SectionCommand *cmd : osec->commands)
+      if (auto *isd = dyn_cast<InputSectionDescription>(cmd))
+        for (InputSection *isec : isd->sections)
+          if (isCandidate(isec) && (isec->flags & SHF_LINK_ORDER))
+            ++linkOrderTotal;
+    for (SectionCommand *cmd : osec->commands) {
+      auto *isd = dyn_cast<InputSectionDescription>(cmd);
+      if (!isd)
+        continue;
+      for (InputSection *isec : isd->sections) {
+        if (isec->getSize() == 0)
+          continue;
+        if (!isCandidate(isec)) {
+          if (!flush())
+            return false;
+          continue;
+        }
+        if (!run.empty() &&
+            (isec->entsize != run.front()->entsize ||
+             (isec->flags & SHF_LINK_ORDER) !=
+                 (run.front()->flags & SHF_LINK_ORDER) ||
+             isec->outSecOff != run.back()->outSecOff + run.back()->getSize()))
+          if (!flush())
+            return false;
+        run.push_back(isec);
+      }
+    }
+    if (!flush())
+      return false;
+  }
+  return true;
+}
+
 template <class ELFT>
 static bool collectTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
                                     SmallVectorImpl<FgkTableDesc> &tables) {
@@ -1783,6 +2015,9 @@ static bool collectTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
 
     tables.push_back(std::move(td));
   }
+
+  if (!inferTableDescriptors(ctx, fgk, tables))
+    return false;
 
   // Synthesize .eh_frame_hdr sorted-table descriptor when present and
   // non-empty.
