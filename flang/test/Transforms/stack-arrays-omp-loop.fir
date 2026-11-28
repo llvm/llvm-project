@@ -6,8 +6,6 @@ func.func private @use(!fir.ref<!fir.char<1,?>>)
 // The body of an omp.loop_nest runs once per iteration. A stack allocation
 // whose size is only known in the body must give its stack space back at the
 // end of every iteration.
-// FIXME: No stack save/restore is added, so the stack grows with every
-// iteration.
 func.func @omp_loop_nest_size_inside(%n: index) {
   %c1 = arith.constant 1 : index
   %c10 = arith.constant 10 : index
@@ -28,10 +26,10 @@ func.func @omp_loop_nest_size_inside(%n: index) {
 }
 // CHECK-LABEL: func.func @omp_loop_nest_size_inside(
 // CHECK:         omp.loop_nest
-// CHECK-NOT:         llvm.intr.stacksave
+// CHECK:           %[[SP:.*]] = llvm.intr.stacksave : !llvm.ptr
 // CHECK:           fir.alloca !fir.char<1,?>
 // CHECK:           fir.call @use
-// CHECK-NOT:         llvm.intr.stackrestore
+// CHECK:           llvm.intr.stackrestore %[[SP]] : !llvm.ptr
 // CHECK:           omp.yield
 
 // The size is known before the loop: the allocation is hoisted to the
