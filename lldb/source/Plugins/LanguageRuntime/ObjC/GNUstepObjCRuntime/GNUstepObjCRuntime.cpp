@@ -35,7 +35,6 @@
 #include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
-#include "lldb/Utility/RegularExpression.h"
 #include "lldb/Utility/StructuredData.h"
 #include "lldb/ValueObject/ValueObject.h"
 
@@ -45,7 +44,6 @@
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/Regex.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 
@@ -1236,6 +1234,66 @@ bool GNUstepObjCRuntime::IsRuntimeInternalAddress(lldb::addr_t addr) {
   return resolved.GetModule() == m_objc_module_sp;
 }
 
+bool GNUstepObjCRuntime::ParseIvarOffsetSymbol(llvm::StringRef symbol,
+                                               llvm::StringRef &class_name,
+                                               llvm::StringRef &ivar_name) {
+  // __objc_ivar_offset_<Class>.<ivar>.<mangled type encoding> (CGObjCGNU.cpp).
+  // Neither a class nor an ivar name can contain a '.', so the first two
+  // components are unambiguous however the encoding is spelled - and the
+  // encoding itself is not needed to identify the ivar.
+  static constexpr llvm::StringLiteral g_ivar_prefix("__objc_ivar_offset_");
+  if (!symbol.consume_front(g_ivar_prefix))
+    return false;
+
+  std::tie(class_name, ivar_name) = symbol.split('.');
+  // The gnustep-2.x spelling always carries the encoding, so a name with no
+  // second '.' is not one: it is either the v1 ABI's two-component form or
+  // the `__objc_ivar_offset_value_` variant, neither of which this runtime
+  // handles. Rejecting them degrades to the behaviour before this fallback
+  // existed rather than resolving to a wrong address.
+  if (ivar_name.find('.') == llvm::StringRef::npos)
+    return false;
+  ivar_name = ivar_name.split('.').first;
+  return !class_name.empty() && !ivar_name.empty();
+}
+
+addr_t GNUstepObjCRuntime::LookupRuntimeSymbol(llvm::StringRef symbol) {
+
+  // An expression that touches an ivar emits a reference to the runtime's
+  // offset variable. Normally the inferior exports it and the JIT resolves it
+  // from the symbol table; this is the fallback for when it does not - a
+  // stripped module, a @private ivar given hidden visibility, or a class built
+  // at run time that never had a symbol at all.
+  llvm::StringRef class_name, ivar_name;
+  if (ParseIvarOffsetSymbol(symbol, class_name, ivar_name)) {
+    const ConstString ivar(ivar_name);
+    ClassDescriptorSP descriptor_sp =
+        GetClassDescriptorByName(ConstString(class_name));
+    // clang emits the symbol for the class that declares the ivar, so the
+    // walk is belt and braces; bound it, as the chain comes from memory.
+    for (uint32_t depth = 0;
+         descriptor_sp &&
+         depth < GNUstepObjCClassDescriptor::g_max_superclass_depth;
+         ++depth, descriptor_sp = descriptor_sp->GetSuperclass()) {
+      const addr_t offset_addr =
+          static_cast<GNUstepObjCClassDescriptor *>(descriptor_sp.get())
+              ->GetIVarOffsetAddress(ivar);
+      if (offset_addr != LLDB_INVALID_ADDRESS)
+        return offset_addr;
+    }
+    return LLDB_INVALID_ADDRESS;
+  }
+
+  // Only ivar offsets. Apple's equivalent also resolves OBJC_CLASS_$_, but
+  // there is nothing here to answer with: an expression referencing a class
+  // emits `._OBJC_REF_CLASS_<name>` (SymbolForClassRef, CGObjCGNU.cpp), a
+  // pointer variable the JIT loads the class out of - not the class symbol
+  // itself - and if that variable is absent there is no address to hand back.
+  // Resolving it by name would also be circular, since the name-to-ISA map is
+  // built by sweeping exactly the class symbols that would be missing.
+  return LLDB_INVALID_ADDRESS;
+}
+
 llvm::StringRef GNUstepObjCRuntime::GetClassSymbolPrefix() {
   // clang mangles the public runtime symbols with a leading "._" on every
   // object format except COFF, which uses "$_" (CGObjCGNU.cpp).
@@ -1247,35 +1305,91 @@ llvm::StringRef GNUstepObjCRuntime::GetClassSymbolPrefix() {
 void GNUstepObjCRuntime::AddClassesFromModule(const ModuleSP &module_sp) {
   if (!module_sp || !m_process)
     return;
+  Symtab *symtab = module_sp->GetSymtab();
+  if (!symtab)
+    return;
 
   // The gnustep-2.x ABI emits every compiled class as a `<prefix>OBJC_CLASS_`
   // data symbol whose address is the class object itself (the ISA of its
   // instances), so the map can be seeded from symbol tables alone - without
   // running any code in the inferior. Classes created dynamically at runtime
   // are handled by the create-on-miss path in GetClassDescriptorFromISA.
+  // Collect first, so the symbol table is not held across memory reads.
   const llvm::StringRef prefix = GetClassSymbolPrefix();
-  RegularExpression regex("^" + llvm::Regex::escape(prefix));
-  SymbolContextList sc_list;
-  module_sp->FindSymbolsMatchingRegExAndType(regex, eSymbolTypeAny, sc_list);
-
   Target &target = GetTargetRef();
-  for (const SymbolContext &sc : sc_list) {
-    if (!sc.symbol)
+  std::vector<std::pair<addr_t, ConstString>> classes;
+  {
+    std::lock_guard<std::recursive_mutex> guard(symtab->GetMutex());
+    const size_t num_symbols = symtab->GetNumSymbols();
+    for (size_t i = 0; i < num_symbols; ++i) {
+      const Symbol *symbol = symtab->SymbolAtIndex(i);
+      // Preferring the mangled name avoids demangling every C++ symbol in
+      // the module just to find out it is not a class.
+      llvm::StringRef name =
+          symbol->GetMangled().GetName(Mangled::ePreferMangled).GetStringRef();
+      if (!name.consume_front(prefix) || name.empty())
+        continue;
+      const addr_t isa = symbol->GetAddress().GetLoadAddress(&target);
+      if (isa != 0 && isa != LLDB_INVALID_ADDRESS)
+        classes.emplace_back(isa, ConstString(name));
+    }
+  }
+
+  for (const auto &[isa, name] : classes) {
+    // An image unloaded and another mapped at the same address can leave its
+    // classes' ISAs in the map under the old names, so only an entry for this
+    // same class is current.
+    if (ClassDescriptorSP cached =
+            ObjCLanguageRuntime::GetClassDescriptorFromISA(isa);
+        cached && cached->GetClassName() == name)
       continue;
-    const addr_t isa = sc.symbol->GetAddress().GetLoadAddress(&target);
-    if (isa == 0 || isa == LLDB_INVALID_ADDRESS || ISAIsCached(isa))
-      continue;
-    llvm::StringRef name = sc.symbol->GetName().GetStringRef();
-    name.consume_front(prefix);
     auto descriptor_sp = std::make_shared<GNUstepObjCClassDescriptor>(
         m_process->shared_from_this(), isa);
-    // Before the runtime resolves a class its superclass pointer and instance
-    // size are not yet meaningful - and a dlopen'd image is swept before its
-    // __objc_load has run - so caching one then would pin an empty class
-    // permanently. Leave it to be read when it is next looked up by ISA.
-    if (descriptor_sp->IsValid() && descriptor_sp->IsResolved())
-      AddClass(isa, descriptor_sp, name.str().c_str());
+    if (!descriptor_sp->IsValid())
+      continue;
+    // A descriptor is a snapshot taken when it was built, and the map holds
+    // it for the life of the process. Before the runtime resolves a class its
+    // superclass pointer and instance size are not yet meaningful - and a
+    // dlopen'd image is swept before its __objc_load has run - so caching one
+    // then would pin an empty class permanently. Remember it by name instead,
+    // and look again when something asks for it.
+    if (descriptor_sp->IsResolved())
+      AddClass(isa, descriptor_sp, name.GetCString());
+    else
+      m_unresolved_classes[name] = isa;
   }
+}
+
+ObjCLanguageRuntime::ObjCISA GNUstepObjCRuntime::GetISA(ConstString name) {
+  if (ObjCISA isa = ObjCLanguageRuntime::GetISA(name))
+    return isa;
+  // A class that was not yet resolved when its module was swept. Resolving
+  // it is up to the runtime, which does so lazily, so only a lookup can tell
+  // whether it has happened since.
+  auto it = m_unresolved_classes.find(name);
+  if (it == m_unresolved_classes.end())
+    return 0;
+  const ObjCISA isa = it->second;
+  ClassDescriptorSP descriptor_sp = GetClassDescriptorFromISA(isa);
+  // The image may have been unloaded and the address reused since.
+  if (!descriptor_sp || descriptor_sp->GetClassName() != name) {
+    m_unresolved_classes.erase(name);
+    return 0;
+  }
+  if (!static_cast<GNUstepObjCClassDescriptor *>(descriptor_sp.get())
+           ->IsResolved())
+    return 0;
+  m_unresolved_classes.erase(name);
+  return isa;
+}
+
+ObjCLanguageRuntime::ClassDescriptorSP
+GNUstepObjCRuntime::GetClassDescriptorByName(ConstString name) {
+  // Unlike GetClassDescriptorFromClassName, this goes through GetISA, so it
+  // also finds a class that was not yet resolved when its module was swept.
+  if (ObjCISA isa = GetISA(name))
+    return GetClassDescriptorFromISA(isa);
+  return ClassDescriptorSP();
 }
 
 bool GNUstepObjCRuntime::GetIRPasses(
@@ -1297,6 +1411,33 @@ GNUstepObjCRuntime::GetClassDescriptor(ValueObject &in_value) {
       m_tagged_pointer_vendor_up->IsPossibleTaggedPointer(ptr))
     return m_tagged_pointer_vendor_up->GetClassDescriptor(ptr);
   return ObjCLanguageRuntime::GetClassDescriptor(in_value);
+}
+
+size_t GNUstepObjCRuntime::GetByteOffsetForIvar(CompilerType &parent_qual_type,
+                                                const char *ivar_name) {
+  // An instance is allocated behind a reference-count word, and libobjc2
+  // aligns each ivar with that word included (objc_compute_ivar_offsets,
+  // ivar.c). An ivar needing more than pointer alignment therefore sits at a
+  // different offset than laying the class out as a plain struct would give,
+  // and only the runtime's own metadata knows which. Offsets are absolute, so
+  // a superclass's ivar needs no adjustment.
+  if (auto ivar = GNUstepObjCClassDescriptor::FindIvar(
+          GetClassDescriptorByName(ConstString(parent_qual_type.GetTypeName())),
+          ConstString(ivar_name)))
+    return ivar->m_offset;
+  return LLDB_INVALID_IVAR_OFFSET;
+}
+
+std::optional<uint64_t>
+GNUstepObjCRuntime::GetTypeBitSize(const CompilerType &compiler_type) {
+  ClassDescriptorSP descriptor_sp =
+      GetClassDescriptorByName(ConstString(compiler_type.GetTypeName()));
+  if (!descriptor_sp || !descriptor_sp->IsValid())
+    return std::nullopt;
+  const uint64_t instance_size = descriptor_sp->GetInstanceSize();
+  if (instance_size == 0)
+    return std::nullopt;
+  return instance_size * 8;
 }
 
 ObjCLanguageRuntime::EncodingToTypeSP GNUstepObjCRuntime::GetEncodingToType() {

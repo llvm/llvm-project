@@ -14,7 +14,11 @@
 #include "lldb/lldb-forward.h"
 #include "lldb/lldb-types.h"
 
+#include <functional>
+#include <mutex>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace lldb_private {
 
@@ -70,7 +74,7 @@ public:
     return false;
   }
 
-  uint64_t GetInstanceSize() override { return m_instance_size; }
+  uint64_t GetInstanceSize() override;
 
   ObjCLanguageRuntime::ObjCISA GetISA() override { return m_isa; }
 
@@ -93,7 +97,77 @@ public:
   /// producer (associate.m).
   bool IsKVO() override { return m_is_hidden; }
 
+  size_t GetNumIVars() override;
+
+  iVarDescriptor GetIVarAtIndex(size_t idx) override;
+
+  /// Address of the runtime's offset variable for \p ivar_name, or
+  /// LLDB_INVALID_ADDRESS. Distinct from iVarDescriptor::m_offset, which is
+  /// the value that address holds.
+  lldb::addr_t GetIVarOffsetAddress(ConstString ivar_name);
+
+  /// Whether \p type, realized from an ivar's encoding, can stand for an ivar
+  /// of \p ivar_size bytes. Encodings omit vector, _BitInt and member-pointer
+  /// members and packing, so the recorded size is the check: exact for
+  /// clang's v2 metadata (\p size_is_exact), an upper bound for the legacy
+  /// ABI. A size of zero says nothing.
+  static bool RealizedTypeFitsIvar(const CompilerType &type, uint64_t ivar_size,
+                                   bool size_is_exact);
+
+  /// The longest superclass chain followed. Chains are read from inferior
+  /// memory, so they are bounded rather than trusted to end.
+  static constexpr uint32_t g_max_superclass_depth = 256;
+
+  /// The ivar named \p name of \p class_sp or one of its superclasses.
+  static std::optional<iVarDescriptor>
+  FindIvar(ObjCLanguageRuntime::ClassDescriptorSP class_sp, ConstString name);
+
 protected:
+  /// One entry of libobjc2's `objc_ivar_list`, as read from memory. The type
+  /// is kept as its encoding here; turning it into a CompilerType needs the
+  /// runtime, which this class deliberately does not depend on.
+  struct RawIvar {
+    ConstString name;
+    std::string type_encoding;
+    int32_t offset = 0;
+    uint32_t size = 0;
+    /// Address of the `int` the runtime keeps the offset in. libobjc2 stores
+    /// a pointer rather than the value so it can rewrite the offset in place,
+    /// and that address is what Describe reports and what an expression's
+    /// `__objc_ivar_offset_*` global has to resolve to when the inferior
+    /// exports no symbol for it.
+    lldb::addr_t offset_ptr = 0;
+    /// The runtime's `objc_ivar_flags`.
+    uint32_t flags = 0;
+    /// Part of a run of bitfields sharing one storage unit. libobjc2 gives
+    /// each the unit's offset and size (ivar.c), so none has a type of its
+    /// own that could be laid out there.
+    bool in_bitfield_run = false;
+  };
+
+  /// Reads this class's own ivars, or an empty list if the class has none or
+  /// its metadata is not yet trustworthy. Pure memory reads.
+  ///
+  /// objc_resolve_class sets `objc_class_flag_resolved` before
+  /// objc_compute_ivar_offsets runs (class_table.c), and until then the
+  /// offsets aren't object-relative. The computation grows instance_size ivar
+  /// by ivar from the superclass's, so the list is checked against the size
+  /// as it is now, read again and returned in \p instance_size.
+  std::vector<RawIvar> ReadIvarList(uint64_t *instance_size = nullptr) const;
+
+  /// Re-reads instance_size until a consistent ivar list has been read: a
+  /// size read part-way through objc_compute_ivar_offsets is too small, and
+  /// the descriptor outlives the stop it was read at.
+  /// Requires m_ivars_mutex.
+  void RefreshInstanceSize();
+
+  /// Realized ivars, filled on first use. Not cached while the class is
+  /// unresolved: a descriptor lives in the runtime's ISA map for the life of
+  /// the process, so caching an unresolved class's ivars would pin
+  /// class-relative offsets forever.
+  /// Requires m_ivars_mutex.
+  void GetIVarInformation();
+
   /// Parse `struct objc_class` at m_isa. Called from the constructor; sets
   /// m_valid only if the structure passes the consistency checks that keep a
   /// stray pointer into readable memory from being reported as a class.
@@ -109,6 +183,16 @@ protected:
   bool m_is_hidden = false;
   bool m_resolved = false;
   bool m_valid = false;
+
+  std::vector<iVarDescriptor> m_ivars;
+  /// Parallel to m_ivars: where the runtime keeps each ivar's offset.
+  std::vector<lldb::addr_t> m_ivar_offset_addrs;
+  bool m_ivars_filled = false;
+  /// Guards the three above, and m_instance_size once the descriptor is
+  /// shared. Recursive because realizing an ivar's type can
+  /// re-enter this runtime; the list is published only once it is complete,
+  /// so a re-entrant reader sees either nothing or all of it.
+  std::recursive_mutex m_ivars_mutex;
 };
 
 /// Class descriptor for libobjc2 "small objects" (tagged pointers). The
