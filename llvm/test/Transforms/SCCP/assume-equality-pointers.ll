@@ -164,14 +164,15 @@ else:
 define ptr @assume_pointers_equality_maybe_different_provenance_7(ptr %x, i64 %i, i1 %c) {
 ; CHECK-LABEL: define ptr @assume_pointers_equality_maybe_different_provenance_7(
 ; CHECK-SAME: ptr [[X:%.*]], i64 [[I:%.*]], i1 [[C:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br i1 [[C]], label %[[MERGE:.*]], label %[[IF:.*]]
 ; CHECK:       [[IF]]:
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr [[X]], i64 [[I]]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[P]], inttoptr (i64 8 to ptr)
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[MERGE]], label %[[EXIT:.*]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    ret ptr inttoptr (i64 8 to ptr)
+; CHECK-NEXT:    [[PHI:%.*]] = phi ptr [ poison, %[[ENTRY]] ], [ [[P]], %[[IF]] ]
+; CHECK-NEXT:    ret ptr [[PHI]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret ptr null
 ;
