@@ -50,9 +50,135 @@ class TestGNUstepDataFormatters(TestBase):
         )
 
     @skipIf(debug_info=["pdb"])  # CodeView cannot describe Objective-C
-    def test_others(self):
-        """nil and a custom object."""
+    def test_numbers(self):
+        """Tagged and boxed numbers print their value with a type prefix."""
         self.stop_at_end()
+        self.expect("frame variable -d run-target boolYes", substrs=["YES"])
+        self.expect("frame variable -d run-target smallInt", substrs=["(int)5"])
+        self.expect("frame variable -d run-target taggedInt", substrs=["(long)123456"])
+        self.expect("frame variable -d run-target negativeInt", substrs=["(long)-99"])
+        self.expect(
+            "frame variable -d run-target longLong",
+            substrs=["(long)9223372036854775807"],
+        )
+        self.expect(
+            "frame variable -d run-target unsignedLongLong",
+            substrs=["(int128_t)18446744073709551615"],
+        )
+        self.expect("frame variable -d run-target floatNumber", substrs=["(float)1.5"])
+        self.expect(
+            "frame variable -d run-target doubleNumber", substrs=["(double)3.14159"]
+        )
+        self.expect("frame variable -d run-target heapDouble", substrs=["(double)0.1"])
+        # Nor are a boxed number's.
+        self.expect("expression -- heapDouble", matching=False, substrs=["isa ="])
+
+    @skipIf(debug_info=["pdb"])  # CodeView cannot describe Objective-C
+    def test_collections(self):
+        """Collections summarize their count and expose elements as children."""
+        self.stop_at_end()
+        self.expect(
+            "frame variable -d run-target emptyArray", substrs=['@"0 elements"']
+        )
+        self.expect("frame variable -d run-target fruits", substrs=['@"3 elements"'])
+        self.expect(
+            "frame variable -d run-target mutableArray", substrs=['@"4 elements"']
+        )
+        self.expect("frame variable -d run-target nested", substrs=['@"2 elements"'])
+        self.expect(
+            "frame variable -d run-target emptyDict", substrs=["0 key/value pairs"]
+        )
+        self.expect(
+            "frame variable -d run-target person", substrs=["3 key/value pairs"]
+        )
+        self.expect(
+            "frame variable -d run-target mutableDict", substrs=["4 key/value pairs"]
+        )
+        self.expect("frame variable -d run-target colors", substrs=["3 elements"])
+        self.expect("frame variable -d run-target mutableSet", substrs=["4 elements"])
+        self.expect("frame variable -d run-target counted", substrs=["2 elements"])
+
+        # Children.
+        self.expect(
+            "frame variable -d run-target fruits[0] fruits[1] fruits[2]",
+            substrs=['@"apple"', '@"banana"', '@"cherry"'],
+        )
+        self.expect("frame variable -d run-target nested[0]", substrs=['@"3 elements"'])
+        fruits = self.frame().FindVariable("fruits", lldb.eDynamicCanRunTarget)
+        dereferenced = fruits.Dereference()
+        self.assertTrue(dereferenced.IsValid())
+        self.assertEqual(dereferenced.GetNumChildren(), 3)
+        # Dictionary entries are key/value pairs; order is hash order, so
+        # look at the whole set of entries.
+        self.expect(
+            "frame variable -d run-target person[0] person[1] person[2]",
+            # @30 lands in a tagged NSSmallInt (only -1..12 are boxed
+            # singletons), which prints as a long.
+            substrs=[
+                "key = ",
+                "value = ",
+                '@"name"',
+                '@"John Doe"',
+                '@"age"',
+                "(long)30",
+                '@"skills"',
+                '@"2 elements"',
+            ],
+            ordered=False,
+        )
+        self.expect(
+            "frame variable -d run-target colors[0] colors[1] colors[2]",
+            substrs=['@"red"', '@"green"', '@"blue"'],
+            ordered=False,
+        )
+
+    @skipIf(debug_info=["pdb"])  # CodeView cannot describe Objective-C
+    def test_custom_collection_children(self):
+        self.stop_at_end()
+        for name, sentinel in (
+            ("userArray", 41),
+            ("userDictionary", 42),
+            ("userSet", 43),
+        ):
+            with self.subTest(name=name):
+                # The abstract Foundation registration still matches the
+                # static type, but its synthetic creator must decline.
+                value = self.frame().FindVariable(name, lldb.eNoDynamicValues)
+                self.assertTrue(value.IsValid())
+                raw_count = value.GetNonSyntheticValue().GetNumChildren()
+                self.assertGreater(raw_count, 0)
+                self.assertEqual(value.GetNumChildren(), raw_count)
+                value = value.GetDynamicValue(lldb.eDynamicCanRunTarget)
+                child = value.GetChildMemberWithName("sentinel")
+                self.assertSuccess(child.GetError())
+                self.assertEqual(child.GetValueAsSigned(-1), sentinel)
+
+    @skipIf(debug_info=["pdb"])  # CodeView cannot describe Objective-C
+    def test_sparse_dictionary(self):
+        """A table with far more buckets than entries still has children."""
+        self.stop_at_end()
+        roomy = self.frame().FindVariable("roomyDict", lldb.eDynamicCanRunTarget)
+        self.assertTrue(roomy.IsValid())
+        self.assertEqual(roomy.GetNumChildren(), 2)
+        self.expect(
+            "frame variable -d run-target roomyDict[0] roomyDict[1]",
+            substrs=['@"one"', '@"two"', "(int)1", "(int)2"],
+            ordered=False,
+        )
+
+    @skipIf(debug_info=["pdb"])  # CodeView cannot describe Objective-C
+    def test_others(self):
+        """NSData, NSDate, NSNull, nil and a custom object."""
+        self.stop_at_end()
+        self.expect("frame variable -d run-target data", substrs=["12 bytes"])
+        self.expect("expression -- data", matching=False, substrs=["isa ="])
+        self.expect(
+            "frame variable -d run-target epoch", substrs=["1970-01-01 00:00:00 UTC"]
+        )
+        self.expect(
+            "frame variable -d run-target someDate", substrs=["2023-11-14 22:13:20 UTC"]
+        )
+        self.expect("frame variable -d run-target null", substrs=["<null>"])
         self.expect("frame variable -d run-target nilObject", substrs=["nil"])
         # A custom class: dynamic type plus formatted ivars, and its class
         # object is not itself presented as an instance.
@@ -65,6 +191,10 @@ class TestGNUstepDataFormatters(TestBase):
             substrs=[
                 "owner = ",
                 '@"Jane"',
+                "balance = ",
+                "(double)1234.5",
+                "tags = ",
+                '@"2 elements"',
             ],
         )
         self.expect(
@@ -117,6 +247,20 @@ class TestGNUstepDataFormatters(TestBase):
             lldb.eDynamicCanRunTarget
         )
         self.assertEqual(greeting.GetSummary(), '@"Hi"')
+        number = frame.FindVariable("taggedInt").GetDynamicValue(
+            lldb.eDynamicCanRunTarget
+        )
+        self.assertEqual(number.GetSummary(), "(long)123456")
+        fruits = frame.FindVariable("fruits").GetDynamicValue(lldb.eDynamicCanRunTarget)
+        self.assertEqual(fruits.GetSummary(), '@"3 elements"')
+        self.assertEqual(fruits.GetNumChildren(), 3)
+        first = fruits.GetChildAtIndex(0).GetDynamicValue(lldb.eDynamicCanRunTarget)
+        self.assertEqual(first.GetSummary(), '@"apple"')
+        person = frame.FindVariable("person").GetDynamicValue(lldb.eDynamicCanRunTarget)
+        self.assertEqual(person.GetNumChildren(), 3)
+        pair = person.GetChildAtIndex(0)
+        self.assertEqual(pair.GetChildMemberWithName("key").GetName(), "key")
+        self.assertEqual(pair.GetNumChildren(), 2)
 
     @skipIf(debug_info=["pdb"])  # CodeView cannot describe Objective-C
     def test_po(self):

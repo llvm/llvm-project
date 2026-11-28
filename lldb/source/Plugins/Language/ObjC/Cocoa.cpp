@@ -455,9 +455,10 @@ bool lldb_private::formatters::NSNumberSummaryProvider(
 
   if (!runtime)
     return false;
-  // This reads Apple's Foundation layout, which gnustep-base does not share.
+  // gnustep-base lays its classes out differently and names them
+  // differently; hand those over.
   if (llvm::isa<GNUstepObjCRuntime>(runtime))
-    return false;
+    return GNUstepNSNumberSummaryProvider(valobj, stream, options);
 
   ObjCLanguageRuntime::ClassDescriptorSP descriptor(
       runtime->GetClassDescriptor(valobj));
@@ -926,9 +927,10 @@ bool lldb_private::formatters::NSDateSummaryProvider(
 
   if (!runtime)
     return false;
-  // This reads Apple's Foundation layout, which gnustep-base does not share.
+  // gnustep-base lays its classes out differently and names them
+  // differently; hand those over.
   if (llvm::isa<GNUstepObjCRuntime>(runtime))
-    return false;
+    return GNUstepNSDateSummaryProvider(valobj, stream, options);
 
   ObjCLanguageRuntime::ClassDescriptorSP descriptor(
       runtime->GetClassDescriptor(valobj));
@@ -1092,9 +1094,10 @@ bool lldb_private::formatters::NSDataSummaryProvider(
 
   if (!runtime)
     return false;
-  // This reads Apple's Foundation layout, which gnustep-base does not share.
+  // gnustep-base lays its classes out differently and names them
+  // differently; hand those over.
   if (llvm::isa<GNUstepObjCRuntime>(runtime))
-    return false;
+    return GNUstepNSDataSummaryProvider(valobj, stream, options);
 
   ObjCLanguageRuntime::ClassDescriptorSP descriptor(
       runtime->GetClassDescriptor(valobj));
