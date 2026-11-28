@@ -123,7 +123,7 @@ define double @loop_acc_fadd_extra_use(ptr %p, i64 %n, ptr %o) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM1:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV3:%.*]] = mul nuw i64 [[IV]], 3
 ; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV3]]
 ; CHECK-NEXT:    [[L0:%.*]] = load double, ptr [[P0]], align 8
@@ -140,33 +140,33 @@ define double @loop_acc_fadd_extra_use(ptr %p, i64 %n, ptr %o) {
 ; CHECK-NEXT:    [[C6:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 6), align 8
 ; CHECK-NEXT:    [[C7:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 7), align 8
 ; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 8), align 8
-; CHECK-NEXT:    [[A00:%.*]] = fmul fast double [[L0]], [[C0]]
-; CHECK-NEXT:    [[A01:%.*]] = fmul fast double [[L1]], [[C1]]
-; CHECK-NEXT:    [[A02:%.*]] = fadd fast double [[A01]], [[A00]]
+; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L0]], [[C0]]
+; CHECK-NEXT:    [[D02:%.*]] = fmul fast double [[L1]], [[C1]]
+; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
 ; CHECK-NEXT:    [[A03:%.*]] = fmul fast double [[L2]], [[C2]]
-; CHECK-NEXT:    [[A:%.*]] = fadd fast double [[A02]], [[A03]]
-; CHECK-NEXT:    [[B00:%.*]] = fmul fast double [[L0]], [[C3]]
-; CHECK-NEXT:    [[B01:%.*]] = fmul fast double [[L1]], [[C4]]
-; CHECK-NEXT:    [[B02:%.*]] = fadd fast double [[B01]], [[B00]]
-; CHECK-NEXT:    [[B03:%.*]] = fmul fast double [[L2]], [[C5]]
-; CHECK-NEXT:    [[B:%.*]] = fadd fast double [[B02]], [[B03]]
+; CHECK-NEXT:    [[A:%.*]] = fadd fast double [[D]], [[A03]]
+; CHECK-NEXT:    [[SB:%.*]] = fmul fast double [[L0]], [[C3]]
+; CHECK-NEXT:    [[T1:%.*]] = fmul fast double [[L1]], [[C4]]
+; CHECK-NEXT:    [[T2:%.*]] = fadd fast double [[T1]], [[SB]]
+; CHECK-NEXT:    [[SD:%.*]] = fmul fast double [[L2]], [[C5]]
+; CHECK-NEXT:    [[SUM:%.*]] = fadd fast double [[T2]], [[SD]]
 ; CHECK-NEXT:    [[D00:%.*]] = fmul fast double [[L0]], [[C6]]
 ; CHECK-NEXT:    [[D01:%.*]] = fmul fast double [[L1]], [[C7]]
-; CHECK-NEXT:    [[D02:%.*]] = fadd fast double [[D01]], [[D00]]
-; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L2]], [[C8]]
-; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
+; CHECK-NEXT:    [[D2:%.*]] = fadd fast double [[D01]], [[D00]]
+; CHECK-NEXT:    [[D3:%.*]] = fmul fast double [[L2]], [[C8]]
+; CHECK-NEXT:    [[D1:%.*]] = fadd fast double [[D2]], [[D3]]
 ; CHECK-NEXT:    [[SA:%.*]] = fmul double [[A]], [[A]]
-; CHECK-NEXT:    [[T1:%.*]] = fadd fast double [[SA]], [[ACC]]
-; CHECK-NEXT:    [[SB:%.*]] = fmul double [[B]], [[B]]
-; CHECK-NEXT:    [[T2:%.*]] = fadd fast double [[T1]], [[SB]]
-; CHECK-NEXT:    [[SD:%.*]] = fmul double [[D]], [[D]]
-; CHECK-NEXT:    [[SUM]] = fadd fast double [[T2]], [[SD]]
+; CHECK-NEXT:    [[T3:%.*]] = fadd fast double [[SA]], [[ACC]]
+; CHECK-NEXT:    [[SB1:%.*]] = fmul double [[SUM]], [[SUM]]
+; CHECK-NEXT:    [[T4:%.*]] = fadd fast double [[T3]], [[SB1]]
+; CHECK-NEXT:    [[SD1:%.*]] = fmul double [[D1]], [[D1]]
+; CHECK-NEXT:    [[SUM1]] = fadd fast double [[T4]], [[SD1]]
 ; CHECK-NEXT:    store double [[ACC]], ptr [[O]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i64 [[IV]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[RES:%.*]] = phi double [ [[SUM]], %[[LOOP]] ]
+; CHECK-NEXT:    [[RES:%.*]] = phi double [ [[SUM1]], %[[LOOP]] ]
 ; CHECK-NEXT:    ret double [[RES]]
 ;
 entry:
@@ -248,11 +248,11 @@ define double @loop_acc_fadd_leftover(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[C6:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 6), align 8
 ; CHECK-NEXT:    [[C7:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 7), align 8
 ; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 8), align 8
-; CHECK-NEXT:    [[A00:%.*]] = fmul fast double [[L0]], [[C0]]
-; CHECK-NEXT:    [[A01:%.*]] = fmul fast double [[L1]], [[C1]]
-; CHECK-NEXT:    [[A02:%.*]] = fadd fast double [[A01]], [[A00]]
-; CHECK-NEXT:    [[A03:%.*]] = fmul fast double [[L2]], [[C2]]
-; CHECK-NEXT:    [[F:%.*]] = fadd fast double [[A02]], [[A03]]
+; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L0]], [[C0]]
+; CHECK-NEXT:    [[D02:%.*]] = fmul fast double [[L1]], [[C1]]
+; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
+; CHECK-NEXT:    [[F:%.*]] = fmul fast double [[L2]], [[C2]]
+; CHECK-NEXT:    [[F1:%.*]] = fadd fast double [[D]], [[F]]
 ; CHECK-NEXT:    [[B00:%.*]] = fmul fast double [[L0]], [[C3]]
 ; CHECK-NEXT:    [[B01:%.*]] = fmul fast double [[L1]], [[C4]]
 ; CHECK-NEXT:    [[B02:%.*]] = fadd fast double [[B01]], [[B00]]
@@ -260,17 +260,17 @@ define double @loop_acc_fadd_leftover(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[B:%.*]] = fadd fast double [[B02]], [[B03]]
 ; CHECK-NEXT:    [[D00:%.*]] = fmul fast double [[L0]], [[C6]]
 ; CHECK-NEXT:    [[D01:%.*]] = fmul fast double [[L1]], [[C7]]
-; CHECK-NEXT:    [[D02:%.*]] = fadd fast double [[D01]], [[D00]]
-; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L2]], [[C8]]
-; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
-; CHECK-NEXT:    [[E:%.*]] = fadd fast double [[F]], [[B]]
-; CHECK-NEXT:    [[F1:%.*]] = fadd fast double [[D]], [[F]]
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x double> poison, double [[F]], i64 0
+; CHECK-NEXT:    [[D2:%.*]] = fadd fast double [[D01]], [[D00]]
+; CHECK-NEXT:    [[D3:%.*]] = fmul fast double [[L2]], [[C8]]
+; CHECK-NEXT:    [[D1:%.*]] = fadd fast double [[D2]], [[D3]]
+; CHECK-NEXT:    [[E:%.*]] = fadd fast double [[F1]], [[B]]
+; CHECK-NEXT:    [[F2:%.*]] = fadd fast double [[D1]], [[F1]]
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x double> poison, double [[F1]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x double> [[TMP0]], double [[B]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x double> [[TMP1]], double [[D]], i64 2
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x double> [[TMP1]], double [[D1]], i64 2
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x double> [[TMP2]], double [[E]], i64 3
 ; CHECK-NEXT:    [[TMP4:%.*]] = fmul <4 x double> [[TMP3]], [[TMP3]]
-; CHECK-NEXT:    [[SF1:%.*]] = fmul double [[F1]], [[F1]]
+; CHECK-NEXT:    [[SF1:%.*]] = fmul double [[F2]], [[F2]]
 ; CHECK-NEXT:    [[T4:%.*]] = call fast double @llvm.vector.reduce.fadd.v4f64(double 0.000000e+00, <4 x double> [[TMP4]])
 ; CHECK-NEXT:    [[SUM:%.*]] = fadd fast double [[T4]], [[SF1]]
 ; CHECK-NEXT:    [[OP_RDX1]] = fadd fast double [[SUM]], [[ACC]]
@@ -413,27 +413,27 @@ define double @root_stored(ptr %p, i64 %n, ptr %o) {
 ; CHECK-NEXT:    [[C6:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 6), align 8
 ; CHECK-NEXT:    [[C7:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 7), align 8
 ; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 8), align 8
-; CHECK-NEXT:    [[A00:%.*]] = fmul fast double [[L0]], [[C0]]
-; CHECK-NEXT:    [[A01:%.*]] = fmul fast double [[L1]], [[C1]]
-; CHECK-NEXT:    [[A02:%.*]] = fadd fast double [[A01]], [[A00]]
+; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L0]], [[C0]]
+; CHECK-NEXT:    [[D02:%.*]] = fmul fast double [[L1]], [[C1]]
+; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
 ; CHECK-NEXT:    [[A03:%.*]] = fmul fast double [[L2]], [[C2]]
-; CHECK-NEXT:    [[A:%.*]] = fadd fast double [[A02]], [[A03]]
-; CHECK-NEXT:    [[B00:%.*]] = fmul fast double [[L0]], [[C3]]
-; CHECK-NEXT:    [[B01:%.*]] = fmul fast double [[L1]], [[C4]]
-; CHECK-NEXT:    [[B02:%.*]] = fadd fast double [[B01]], [[B00]]
+; CHECK-NEXT:    [[A:%.*]] = fadd fast double [[D]], [[A03]]
+; CHECK-NEXT:    [[SB:%.*]] = fmul fast double [[L0]], [[C3]]
+; CHECK-NEXT:    [[T1:%.*]] = fmul fast double [[L1]], [[C4]]
+; CHECK-NEXT:    [[T2:%.*]] = fadd fast double [[T1]], [[SB]]
 ; CHECK-NEXT:    [[B03:%.*]] = fmul fast double [[L2]], [[C5]]
-; CHECK-NEXT:    [[B:%.*]] = fadd fast double [[B02]], [[B03]]
+; CHECK-NEXT:    [[B:%.*]] = fadd fast double [[T2]], [[B03]]
 ; CHECK-NEXT:    [[D00:%.*]] = fmul fast double [[L0]], [[C6]]
 ; CHECK-NEXT:    [[D01:%.*]] = fmul fast double [[L1]], [[C7]]
-; CHECK-NEXT:    [[D02:%.*]] = fadd fast double [[D01]], [[D00]]
-; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L2]], [[C8]]
-; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
+; CHECK-NEXT:    [[D2:%.*]] = fadd fast double [[D01]], [[D00]]
+; CHECK-NEXT:    [[D3:%.*]] = fmul fast double [[L2]], [[C8]]
+; CHECK-NEXT:    [[D1:%.*]] = fadd fast double [[D2]], [[D3]]
 ; CHECK-NEXT:    [[SA:%.*]] = fmul double [[A]], [[A]]
-; CHECK-NEXT:    [[T1:%.*]] = fadd fast double [[SA]], [[ACC]]
-; CHECK-NEXT:    [[SB:%.*]] = fmul double [[B]], [[B]]
-; CHECK-NEXT:    [[T2:%.*]] = fadd fast double [[T1]], [[SB]]
-; CHECK-NEXT:    [[SD:%.*]] = fmul double [[D]], [[D]]
-; CHECK-NEXT:    [[TMP23]] = fadd fast double [[T2]], [[SD]]
+; CHECK-NEXT:    [[T3:%.*]] = fadd fast double [[SA]], [[ACC]]
+; CHECK-NEXT:    [[SB1:%.*]] = fmul double [[B]], [[B]]
+; CHECK-NEXT:    [[T4:%.*]] = fadd fast double [[T3]], [[SB1]]
+; CHECK-NEXT:    [[SD:%.*]] = fmul double [[D1]], [[D1]]
+; CHECK-NEXT:    [[TMP23]] = fadd fast double [[T4]], [[SD]]
 ; CHECK-NEXT:    store double [[TMP23]], ptr [[O]], align 8
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i64 [[IV]], [[N]]
@@ -504,7 +504,7 @@ define double @two_exit_phis(ptr %p, i64 %n, i1 %c) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM1:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[ACC:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[SUM:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[IV3:%.*]] = mul nuw i64 [[IV]], 3
 ; CHECK-NEXT:    [[P0:%.*]] = getelementptr double, ptr [[P]], i64 [[IV3]]
 ; CHECK-NEXT:    [[L0:%.*]] = load double, ptr [[P0]], align 8
@@ -521,33 +521,33 @@ define double @two_exit_phis(ptr %p, i64 %n, i1 %c) {
 ; CHECK-NEXT:    [[C6:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 6), align 8
 ; CHECK-NEXT:    [[C7:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 7), align 8
 ; CHECK-NEXT:    [[C8:%.*]] = load double, ptr getelementptr (double, ptr @cst, i64 8), align 8
-; CHECK-NEXT:    [[SD:%.*]] = fmul fast double [[L0]], [[C0]]
-; CHECK-NEXT:    [[T2:%.*]] = fmul fast double [[L1]], [[C1]]
-; CHECK-NEXT:    [[SUM:%.*]] = fadd fast double [[T2]], [[SD]]
+; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L0]], [[C0]]
+; CHECK-NEXT:    [[D02:%.*]] = fmul fast double [[L1]], [[C1]]
+; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
 ; CHECK-NEXT:    [[A03:%.*]] = fmul fast double [[L2]], [[C2]]
-; CHECK-NEXT:    [[A:%.*]] = fadd fast double [[SUM]], [[A03]]
-; CHECK-NEXT:    [[B00:%.*]] = fmul fast double [[L0]], [[C3]]
-; CHECK-NEXT:    [[B01:%.*]] = fmul fast double [[L1]], [[C4]]
-; CHECK-NEXT:    [[B02:%.*]] = fadd fast double [[B01]], [[B00]]
-; CHECK-NEXT:    [[B03:%.*]] = fmul fast double [[L2]], [[C5]]
-; CHECK-NEXT:    [[B:%.*]] = fadd fast double [[B02]], [[B03]]
+; CHECK-NEXT:    [[A:%.*]] = fadd fast double [[D]], [[A03]]
+; CHECK-NEXT:    [[SB:%.*]] = fmul fast double [[L0]], [[C3]]
+; CHECK-NEXT:    [[T1:%.*]] = fmul fast double [[L1]], [[C4]]
+; CHECK-NEXT:    [[T3:%.*]] = fadd fast double [[T1]], [[SB]]
+; CHECK-NEXT:    [[SD1:%.*]] = fmul fast double [[L2]], [[C5]]
+; CHECK-NEXT:    [[SUM1:%.*]] = fadd fast double [[T3]], [[SD1]]
 ; CHECK-NEXT:    [[D00:%.*]] = fmul fast double [[L0]], [[C6]]
 ; CHECK-NEXT:    [[D01:%.*]] = fmul fast double [[L1]], [[C7]]
-; CHECK-NEXT:    [[D02:%.*]] = fadd fast double [[D01]], [[D00]]
-; CHECK-NEXT:    [[D03:%.*]] = fmul fast double [[L2]], [[C8]]
-; CHECK-NEXT:    [[D:%.*]] = fadd fast double [[D02]], [[D03]]
+; CHECK-NEXT:    [[D2:%.*]] = fadd fast double [[D01]], [[D00]]
+; CHECK-NEXT:    [[D3:%.*]] = fmul fast double [[L2]], [[C8]]
+; CHECK-NEXT:    [[D1:%.*]] = fadd fast double [[D2]], [[D3]]
 ; CHECK-NEXT:    [[SA:%.*]] = fmul double [[A]], [[A]]
-; CHECK-NEXT:    [[T1:%.*]] = fadd fast double [[SA]], [[ACC]]
-; CHECK-NEXT:    [[SB:%.*]] = fmul double [[B]], [[B]]
-; CHECK-NEXT:    [[T3:%.*]] = fadd fast double [[T1]], [[SB]]
-; CHECK-NEXT:    [[SD1:%.*]] = fmul double [[D]], [[D]]
-; CHECK-NEXT:    [[SUM1]] = fadd fast double [[T3]], [[SD1]]
+; CHECK-NEXT:    [[T4:%.*]] = fadd fast double [[SA]], [[ACC]]
+; CHECK-NEXT:    [[SB1:%.*]] = fmul double [[SUM1]], [[SUM1]]
+; CHECK-NEXT:    [[T2:%.*]] = fadd fast double [[T4]], [[SB1]]
+; CHECK-NEXT:    [[SD:%.*]] = fmul double [[D1]], [[D1]]
+; CHECK-NEXT:    [[SUM]] = fadd fast double [[T2]], [[SD]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i64 [[IV]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[TMP23:%.*]] = phi double [ [[SUM1]], %[[LOOP]] ]
-; CHECK-NEXT:    [[TMP24:%.*]] = phi double [ [[SUM1]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP23:%.*]] = phi double [ [[SUM]], %[[LOOP]] ]
+; CHECK-NEXT:    [[TMP24:%.*]] = phi double [ [[SUM]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[R:%.*]] = fadd double [[TMP23]], [[TMP24]]
 ; CHECK-NEXT:    ret double [[R]]
 ;

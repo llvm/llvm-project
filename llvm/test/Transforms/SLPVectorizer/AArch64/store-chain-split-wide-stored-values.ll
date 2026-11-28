@@ -32,40 +32,140 @@ define void @test(ptr noalias %d, ptr noalias %dct) {
 ; SPLIT-LABEL: define void @test(
 ; SPLIT-SAME: ptr noalias [[D:%.*]], ptr noalias [[DCT:%.*]]) {
 ; SPLIT-NEXT:  [[ENTRY:.*:]]
-; SPLIT-NEXT:    [[TMP0:%.*]] = load <16 x i16>, ptr [[D]], align 2
-; SPLIT-NEXT:    [[TMP1:%.*]] = shufflevector <16 x i16> [[TMP0]], <16 x i16> poison, <4 x i32> <i32 0, i32 4, i32 8, i32 12>
-; SPLIT-NEXT:    [[TMP2:%.*]] = sext <4 x i16> [[TMP1]] to <4 x i32>
-; SPLIT-NEXT:    [[TMP3:%.*]] = shufflevector <16 x i16> [[TMP0]], <16 x i16> poison, <4 x i32> <i32 3, i32 7, i32 11, i32 15>
-; SPLIT-NEXT:    [[TMP4:%.*]] = sext <4 x i16> [[TMP3]] to <4 x i32>
-; SPLIT-NEXT:    [[TMP5:%.*]] = shufflevector <16 x i16> [[TMP0]], <16 x i16> poison, <8 x i32> <i32 2, i32 6, i32 10, i32 14, i32 1, i32 5, i32 9, i32 13>
-; SPLIT-NEXT:    [[TMP6:%.*]] = sext <8 x i16> [[TMP5]] to <8 x i32>
-; SPLIT-NEXT:    [[TMP7:%.*]] = sub nsw <4 x i32> [[TMP2]], [[TMP4]]
-; SPLIT-NEXT:    [[TMP8:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> poison, <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 0, i32 1, i32 2, i32 3>
-; SPLIT-NEXT:    [[TMP9:%.*]] = add nsw <8 x i32> [[TMP6]], [[TMP8]]
-; SPLIT-NEXT:    [[TMP10:%.*]] = sub nsw <8 x i32> [[TMP6]], [[TMP8]]
-; SPLIT-NEXT:    [[TMP11:%.*]] = shufflevector <8 x i32> [[TMP9]], <8 x i32> [[TMP10]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
-; SPLIT-NEXT:    [[TMP12:%.*]] = shufflevector <4 x i32> [[TMP4]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; SPLIT-NEXT:    [[TMP13:%.*]] = shufflevector <4 x i32> [[TMP7]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; SPLIT-NEXT:    [[TMP14:%.*]] = shufflevector <4 x i32> [[TMP4]], <4 x i32> [[TMP7]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
-; SPLIT-NEXT:    [[TMP15:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; SPLIT-NEXT:    [[TMP16:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> [[TMP7]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
-; SPLIT-NEXT:    [[TMP17:%.*]] = freeze <8 x i32> [[TMP14]]
-; SPLIT-NEXT:    [[TMP18:%.*]] = shufflevector <8 x i32> [[TMP16]], <8 x i32> [[TMP17]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
-; SPLIT-NEXT:    [[TMP19:%.*]] = add nsw <8 x i32> [[TMP17]], [[TMP18]]
-; SPLIT-NEXT:    [[TMP20:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
-; SPLIT-NEXT:    [[TMP21:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
-; SPLIT-NEXT:    [[TMP22:%.*]] = freeze <8 x i32> [[TMP20]]
-; SPLIT-NEXT:    [[TMP23:%.*]] = shufflevector <8 x i32> [[TMP21]], <8 x i32> [[TMP22]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
-; SPLIT-NEXT:    [[TMP24:%.*]] = add nsw <8 x i32> [[TMP22]], [[TMP23]]
-; SPLIT-NEXT:    [[TMP25:%.*]] = add nsw <8 x i32> [[TMP11]], [[TMP19]]
-; SPLIT-NEXT:    [[TMP26:%.*]] = trunc <8 x i32> [[TMP25]] to <8 x i16>
-; SPLIT-NEXT:    [[TMP27:%.*]] = shufflevector <8 x i32> [[TMP19]], <8 x i32> [[TMP13]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
-; SPLIT-NEXT:    [[TMP28:%.*]] = sub nsw <8 x i32> [[TMP27]], [[TMP24]]
-; SPLIT-NEXT:    [[TMP29:%.*]] = trunc <8 x i32> [[TMP28]] to <8 x i16>
-; SPLIT-NEXT:    [[TMP30:%.*]] = shufflevector <8 x i16> [[TMP26]], <8 x i16> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; SPLIT-NEXT:    [[TMP31:%.*]] = shufflevector <8 x i16> [[TMP29]], <8 x i16> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
-; SPLIT-NEXT:    [[TMP32:%.*]] = shufflevector <16 x i16> [[TMP30]], <16 x i16> [[TMP31]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
-; SPLIT-NEXT:    store <16 x i16> [[TMP32]], ptr [[DCT]], align 2
+; SPLIT-NEXT:    [[TMP0:%.*]] = load i16, ptr [[D]], align 2
+; SPLIT-NEXT:    [[CONV:%.*]] = sext i16 [[TMP0]] to i32
+; SPLIT-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 6
+; SPLIT-NEXT:    [[TMP1:%.*]] = load i16, ptr [[ARRAYIDX4]], align 2
+; SPLIT-NEXT:    [[CONV5:%.*]] = sext i16 [[TMP1]] to i32
+; SPLIT-NEXT:    [[ADD6:%.*]] = add nsw i32 [[CONV5]], [[CONV]]
+; SPLIT-NEXT:    [[ARRAYIDX10:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 2
+; SPLIT-NEXT:    [[TMP2:%.*]] = load i16, ptr [[ARRAYIDX10]], align 2
+; SPLIT-NEXT:    [[CONV11:%.*]] = sext i16 [[TMP2]] to i32
+; SPLIT-NEXT:    [[ARRAYIDX15:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 4
+; SPLIT-NEXT:    [[TMP3:%.*]] = load i16, ptr [[ARRAYIDX15]], align 2
+; SPLIT-NEXT:    [[CONV16:%.*]] = sext i16 [[TMP3]] to i32
+; SPLIT-NEXT:    [[ADD17:%.*]] = add nsw i32 [[CONV16]], [[CONV11]]
+; SPLIT-NEXT:    [[SUB:%.*]] = sub nsw i32 [[CONV]], [[CONV5]]
+; SPLIT-NEXT:    [[SUB38:%.*]] = sub nsw i32 [[CONV11]], [[CONV16]]
+; SPLIT-NEXT:    [[ADD39:%.*]] = add nsw i32 [[ADD17]], [[ADD6]]
+; SPLIT-NEXT:    [[CONV40:%.*]] = trunc i32 [[ADD39]] to i16
+; SPLIT-NEXT:    store i16 [[CONV40]], ptr [[DCT]], align 2
+; SPLIT-NEXT:    [[MUL44:%.*]] = shl nsw i32 [[SUB]], 1
+; SPLIT-NEXT:    [[ADD45:%.*]] = add nsw i32 [[SUB38]], [[MUL44]]
+; SPLIT-NEXT:    [[CONV46:%.*]] = trunc i32 [[ADD45]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX49:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 8
+; SPLIT-NEXT:    store i16 [[CONV46]], ptr [[ARRAYIDX49]], align 2
+; SPLIT-NEXT:    [[SUB50:%.*]] = sub nsw i32 [[ADD6]], [[ADD17]]
+; SPLIT-NEXT:    [[CONV51:%.*]] = trunc i32 [[SUB50]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX54:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 16
+; SPLIT-NEXT:    store i16 [[CONV51]], ptr [[ARRAYIDX54]], align 2
+; SPLIT-NEXT:    [[MUL55:%.*]] = shl nsw i32 [[SUB38]], 1
+; SPLIT-NEXT:    [[SUB56:%.*]] = sub nsw i32 [[SUB]], [[MUL55]]
+; SPLIT-NEXT:    [[CONV57:%.*]] = trunc i32 [[SUB56]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX60:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 24
+; SPLIT-NEXT:    store i16 [[CONV57]], ptr [[ARRAYIDX60]], align 2
+; SPLIT-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 8
+; SPLIT-NEXT:    [[TMP4:%.*]] = load i16, ptr [[ARRAYIDX_1]], align 2
+; SPLIT-NEXT:    [[CONV_1:%.*]] = sext i16 [[TMP4]] to i32
+; SPLIT-NEXT:    [[ARRAYIDX4_1:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 14
+; SPLIT-NEXT:    [[TMP5:%.*]] = load i16, ptr [[ARRAYIDX4_1]], align 2
+; SPLIT-NEXT:    [[CONV5_1:%.*]] = sext i16 [[TMP5]] to i32
+; SPLIT-NEXT:    [[ADD6_1:%.*]] = add nsw i32 [[CONV5_1]], [[CONV_1]]
+; SPLIT-NEXT:    [[ARRAYIDX10_1:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 10
+; SPLIT-NEXT:    [[TMP6:%.*]] = load i16, ptr [[ARRAYIDX10_1]], align 2
+; SPLIT-NEXT:    [[CONV11_1:%.*]] = sext i16 [[TMP6]] to i32
+; SPLIT-NEXT:    [[ARRAYIDX15_1:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 12
+; SPLIT-NEXT:    [[TMP7:%.*]] = load i16, ptr [[ARRAYIDX15_1]], align 2
+; SPLIT-NEXT:    [[CONV16_1:%.*]] = sext i16 [[TMP7]] to i32
+; SPLIT-NEXT:    [[ADD17_1:%.*]] = add nsw i32 [[CONV16_1]], [[CONV11_1]]
+; SPLIT-NEXT:    [[SUB_1:%.*]] = sub nsw i32 [[CONV_1]], [[CONV5_1]]
+; SPLIT-NEXT:    [[SUB38_1:%.*]] = sub nsw i32 [[CONV11_1]], [[CONV16_1]]
+; SPLIT-NEXT:    [[ADD39_1:%.*]] = add nsw i32 [[ADD17_1]], [[ADD6_1]]
+; SPLIT-NEXT:    [[CONV40_1:%.*]] = trunc i32 [[ADD39_1]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX43_1:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 2
+; SPLIT-NEXT:    store i16 [[CONV40_1]], ptr [[ARRAYIDX43_1]], align 2
+; SPLIT-NEXT:    [[MUL44_1:%.*]] = shl nsw i32 [[SUB_1]], 1
+; SPLIT-NEXT:    [[ADD45_1:%.*]] = add nsw i32 [[SUB38_1]], [[MUL44_1]]
+; SPLIT-NEXT:    [[CONV46_1:%.*]] = trunc i32 [[ADD45_1]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX49_1:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 10
+; SPLIT-NEXT:    store i16 [[CONV46_1]], ptr [[ARRAYIDX49_1]], align 2
+; SPLIT-NEXT:    [[SUB50_1:%.*]] = sub nsw i32 [[ADD6_1]], [[ADD17_1]]
+; SPLIT-NEXT:    [[CONV51_1:%.*]] = trunc i32 [[SUB50_1]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX54_1:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 18
+; SPLIT-NEXT:    store i16 [[CONV51_1]], ptr [[ARRAYIDX54_1]], align 2
+; SPLIT-NEXT:    [[MUL55_1:%.*]] = shl nsw i32 [[SUB38_1]], 1
+; SPLIT-NEXT:    [[SUB56_1:%.*]] = sub nsw i32 [[SUB_1]], [[MUL55_1]]
+; SPLIT-NEXT:    [[CONV57_1:%.*]] = trunc i32 [[SUB56_1]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX60_1:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 26
+; SPLIT-NEXT:    store i16 [[CONV57_1]], ptr [[ARRAYIDX60_1]], align 2
+; SPLIT-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 16
+; SPLIT-NEXT:    [[TMP8:%.*]] = load i16, ptr [[ARRAYIDX_2]], align 2
+; SPLIT-NEXT:    [[CONV_2:%.*]] = sext i16 [[TMP8]] to i32
+; SPLIT-NEXT:    [[ARRAYIDX4_2:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 22
+; SPLIT-NEXT:    [[TMP9:%.*]] = load i16, ptr [[ARRAYIDX4_2]], align 2
+; SPLIT-NEXT:    [[CONV5_2:%.*]] = sext i16 [[TMP9]] to i32
+; SPLIT-NEXT:    [[ADD6_2:%.*]] = add nsw i32 [[CONV5_2]], [[CONV_2]]
+; SPLIT-NEXT:    [[ARRAYIDX10_2:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 18
+; SPLIT-NEXT:    [[TMP10:%.*]] = load i16, ptr [[ARRAYIDX10_2]], align 2
+; SPLIT-NEXT:    [[CONV11_2:%.*]] = sext i16 [[TMP10]] to i32
+; SPLIT-NEXT:    [[ARRAYIDX15_2:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 20
+; SPLIT-NEXT:    [[TMP11:%.*]] = load i16, ptr [[ARRAYIDX15_2]], align 2
+; SPLIT-NEXT:    [[CONV16_2:%.*]] = sext i16 [[TMP11]] to i32
+; SPLIT-NEXT:    [[ADD17_2:%.*]] = add nsw i32 [[CONV16_2]], [[CONV11_2]]
+; SPLIT-NEXT:    [[SUB_2:%.*]] = sub nsw i32 [[CONV_2]], [[CONV5_2]]
+; SPLIT-NEXT:    [[SUB38_2:%.*]] = sub nsw i32 [[CONV11_2]], [[CONV16_2]]
+; SPLIT-NEXT:    [[ADD39_2:%.*]] = add nsw i32 [[ADD17_2]], [[ADD6_2]]
+; SPLIT-NEXT:    [[CONV40_2:%.*]] = trunc i32 [[ADD39_2]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX43_2:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 4
+; SPLIT-NEXT:    store i16 [[CONV40_2]], ptr [[ARRAYIDX43_2]], align 2
+; SPLIT-NEXT:    [[MUL44_2:%.*]] = shl nsw i32 [[SUB_2]], 1
+; SPLIT-NEXT:    [[ADD45_2:%.*]] = add nsw i32 [[SUB38_2]], [[MUL44_2]]
+; SPLIT-NEXT:    [[CONV46_2:%.*]] = trunc i32 [[ADD45_2]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX49_2:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 12
+; SPLIT-NEXT:    store i16 [[CONV46_2]], ptr [[ARRAYIDX49_2]], align 2
+; SPLIT-NEXT:    [[SUB50_2:%.*]] = sub nsw i32 [[ADD6_2]], [[ADD17_2]]
+; SPLIT-NEXT:    [[CONV51_2:%.*]] = trunc i32 [[SUB50_2]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX54_2:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 20
+; SPLIT-NEXT:    store i16 [[CONV51_2]], ptr [[ARRAYIDX54_2]], align 2
+; SPLIT-NEXT:    [[MUL55_2:%.*]] = shl nsw i32 [[SUB38_2]], 1
+; SPLIT-NEXT:    [[SUB56_2:%.*]] = sub nsw i32 [[SUB_2]], [[MUL55_2]]
+; SPLIT-NEXT:    [[CONV57_2:%.*]] = trunc i32 [[SUB56_2]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX60_2:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 28
+; SPLIT-NEXT:    store i16 [[CONV57_2]], ptr [[ARRAYIDX60_2]], align 2
+; SPLIT-NEXT:    [[ARRAYIDX_3:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 24
+; SPLIT-NEXT:    [[TMP12:%.*]] = load i16, ptr [[ARRAYIDX_3]], align 2
+; SPLIT-NEXT:    [[CONV_3:%.*]] = sext i16 [[TMP12]] to i32
+; SPLIT-NEXT:    [[ARRAYIDX4_3:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 30
+; SPLIT-NEXT:    [[TMP13:%.*]] = load i16, ptr [[ARRAYIDX4_3]], align 2
+; SPLIT-NEXT:    [[CONV5_3:%.*]] = sext i16 [[TMP13]] to i32
+; SPLIT-NEXT:    [[ADD6_3:%.*]] = add nsw i32 [[CONV5_3]], [[CONV_3]]
+; SPLIT-NEXT:    [[ARRAYIDX10_3:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 26
+; SPLIT-NEXT:    [[TMP14:%.*]] = load i16, ptr [[ARRAYIDX10_3]], align 2
+; SPLIT-NEXT:    [[CONV11_3:%.*]] = sext i16 [[TMP14]] to i32
+; SPLIT-NEXT:    [[ARRAYIDX15_3:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 28
+; SPLIT-NEXT:    [[TMP15:%.*]] = load i16, ptr [[ARRAYIDX15_3]], align 2
+; SPLIT-NEXT:    [[CONV16_3:%.*]] = sext i16 [[TMP15]] to i32
+; SPLIT-NEXT:    [[ADD17_3:%.*]] = add nsw i32 [[CONV16_3]], [[CONV11_3]]
+; SPLIT-NEXT:    [[SUB_3:%.*]] = sub nsw i32 [[CONV_3]], [[CONV5_3]]
+; SPLIT-NEXT:    [[SUB38_3:%.*]] = sub nsw i32 [[CONV11_3]], [[CONV16_3]]
+; SPLIT-NEXT:    [[ADD39_3:%.*]] = add nsw i32 [[ADD17_3]], [[ADD6_3]]
+; SPLIT-NEXT:    [[CONV40_3:%.*]] = trunc i32 [[ADD39_3]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX43_3:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 6
+; SPLIT-NEXT:    store i16 [[CONV40_3]], ptr [[ARRAYIDX43_3]], align 2
+; SPLIT-NEXT:    [[MUL44_3:%.*]] = shl nsw i32 [[SUB_3]], 1
+; SPLIT-NEXT:    [[ADD45_3:%.*]] = add nsw i32 [[SUB38_3]], [[MUL44_3]]
+; SPLIT-NEXT:    [[CONV46_3:%.*]] = trunc i32 [[ADD45_3]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX49_3:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 14
+; SPLIT-NEXT:    store i16 [[CONV46_3]], ptr [[ARRAYIDX49_3]], align 2
+; SPLIT-NEXT:    [[SUB50_3:%.*]] = sub nsw i32 [[ADD6_3]], [[ADD17_3]]
+; SPLIT-NEXT:    [[CONV51_3:%.*]] = trunc i32 [[SUB50_3]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX54_3:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 22
+; SPLIT-NEXT:    store i16 [[CONV51_3]], ptr [[ARRAYIDX54_3]], align 2
+; SPLIT-NEXT:    [[MUL55_3:%.*]] = shl nsw i32 [[SUB38_3]], 1
+; SPLIT-NEXT:    [[SUB56_3:%.*]] = sub nsw i32 [[SUB_3]], [[MUL55_3]]
+; SPLIT-NEXT:    [[CONV57_3:%.*]] = trunc i32 [[SUB56_3]] to i16
+; SPLIT-NEXT:    [[ARRAYIDX60_3:%.*]] = getelementptr inbounds nuw i8, ptr [[DCT]], i64 30
+; SPLIT-NEXT:    store i16 [[CONV57_3]], ptr [[ARRAYIDX60_3]], align 2
 ; SPLIT-NEXT:    ret void
 ;
 entry:
@@ -203,5 +303,84 @@ entry:
   %conv57.3 = trunc i32 %sub56.3 to i16
   %arrayidx60.3 = getelementptr inbounds nuw i8, ptr %dct, i64 30
   store i16 %conv57.3, ptr %arrayidx60.3, align 2
+  ret void
+}
+
+; Both trees are profitable, the split one is cheaper.
+
+define void @split_cheaper(ptr noalias %a, ptr noalias %b, ptr noalias %out) {
+; CHECK-LABEL: define void @split_cheaper(
+; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
+; CHECK-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = sub <4 x i32> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; CHECK-NEXT:    store <8 x i32> [[TMP6]], ptr [[PO0]], align 4
+; CHECK-NEXT:    ret void
+;
+; SPLIT-LABEL: define void @split_cheaper(
+; SPLIT-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
+; SPLIT-NEXT:  [[ENTRY:.*:]]
+; SPLIT-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
+; SPLIT-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
+; SPLIT-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; SPLIT-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
+; SPLIT-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
+; SPLIT-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]
+; SPLIT-NEXT:    [[TMP3:%.*]] = sub <4 x i32> [[TMP0]], [[TMP1]]
+; SPLIT-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SPLIT-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SPLIT-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; SPLIT-NEXT:    store <8 x i32> [[TMP6]], ptr [[PO0]], align 4
+; SPLIT-NEXT:    ret void
+;
+entry:
+  %pa0 = getelementptr inbounds i32, ptr %a, i64 0
+  %a0 = load i32, ptr %pa0, align 4
+  %pb0 = getelementptr inbounds i32, ptr %b, i64 0
+  %b0 = load i32, ptr %pb0, align 4
+  %pa1 = getelementptr inbounds i32, ptr %a, i64 1
+  %a1 = load i32, ptr %pa1, align 4
+  %pb1 = getelementptr inbounds i32, ptr %b, i64 1
+  %b1 = load i32, ptr %pb1, align 4
+  %pa2 = getelementptr inbounds i32, ptr %a, i64 2
+  %a2 = load i32, ptr %pa2, align 4
+  %pb2 = getelementptr inbounds i32, ptr %b, i64 2
+  %b2 = load i32, ptr %pb2, align 4
+  %pa3 = getelementptr inbounds i32, ptr %a, i64 3
+  %a3 = load i32, ptr %pa3, align 4
+  %pb3 = getelementptr inbounds i32, ptr %b, i64 3
+  %b3 = load i32, ptr %pb3, align 4
+  %s0 = add i32 %a0, %b0
+  %s1 = add i32 %a1, %b1
+  %s2 = add i32 %a2, %b2
+  %s3 = add i32 %a3, %b3
+  %d0 = sub i32 %a0, %b0
+  %d1 = sub i32 %a1, %b1
+  %d2 = sub i32 %a2, %b2
+  %d3 = sub i32 %a3, %b3
+  %po0 = getelementptr inbounds i32, ptr %out, i64 0
+  store i32 %s0, ptr %po0, align 4
+  %po1 = getelementptr inbounds i32, ptr %out, i64 1
+  store i32 %s1, ptr %po1, align 4
+  %po2 = getelementptr inbounds i32, ptr %out, i64 2
+  store i32 %s2, ptr %po2, align 4
+  %po3 = getelementptr inbounds i32, ptr %out, i64 3
+  store i32 %s3, ptr %po3, align 4
+  %po4 = getelementptr inbounds i32, ptr %out, i64 4
+  store i32 %d0, ptr %po4, align 4
+  %po5 = getelementptr inbounds i32, ptr %out, i64 5
+  store i32 %d1, ptr %po5, align 4
+  %po6 = getelementptr inbounds i32, ptr %out, i64 6
+  store i32 %d2, ptr %po6, align 4
+  %po7 = getelementptr inbounds i32, ptr %out, i64 7
+  store i32 %d3, ptr %po7, align 4
   ret void
 }

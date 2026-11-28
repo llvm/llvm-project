@@ -5,26 +5,53 @@ define i1 @or_reduction_nonzero(ptr %p) {
 ; CHECK-LABEL: define i1 @or_reduction_nonzero(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = load <16 x i8>, ptr [[P]], align 1
-; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 0, i32 8>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 1, i32 9>
-; CHECK-NEXT:    [[TMP3:%.*]] = or <2 x i8> [[TMP18]], [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 2, i32 10>
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 3, i32 11>
-; CHECK-NEXT:    [[TMP6:%.*]] = or <2 x i8> [[TMP4]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 4, i32 12>
-; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 5, i32 13>
-; CHECK-NEXT:    [[TMP9:%.*]] = or <2 x i8> [[TMP7]], [[TMP8]]
-; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 6, i32 14>
-; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 7, i32 15>
-; CHECK-NEXT:    [[TMP12:%.*]] = or <2 x i8> [[TMP10]], [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = or <2 x i8> [[TMP3]], [[TMP6]]
-; CHECK-NEXT:    [[TMP14:%.*]] = or <2 x i8> [[TMP9]], [[TMP12]]
-; CHECK-NEXT:    [[TMP15:%.*]] = or <2 x i8> [[TMP13]], [[TMP14]]
-; CHECK-NEXT:    [[TMP16:%.*]] = extractelement <2 x i8> [[TMP15]], i64 0
-; CHECK-NEXT:    [[TMP17:%.*]] = extractelement <2 x i8> [[TMP15]], i64 1
+; CHECK-NEXT:    [[TMP16:%.*]] = load i8, ptr [[P]], align 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP17:%.*]] = load i8, ptr [[P1]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 2
+; CHECK-NEXT:    [[V2:%.*]] = load i8, ptr [[P2]], align 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 3
+; CHECK-NEXT:    [[V3:%.*]] = load i8, ptr [[P3]], align 1
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 4
+; CHECK-NEXT:    [[V4:%.*]] = load i8, ptr [[P4]], align 1
+; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 5
+; CHECK-NEXT:    [[V5:%.*]] = load i8, ptr [[P5]], align 1
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 6
+; CHECK-NEXT:    [[V6:%.*]] = load i8, ptr [[P6]], align 1
+; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 7
+; CHECK-NEXT:    [[V7:%.*]] = load i8, ptr [[P7]], align 1
+; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 8
+; CHECK-NEXT:    [[V8:%.*]] = load i8, ptr [[P8]], align 1
+; CHECK-NEXT:    [[P9:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 9
+; CHECK-NEXT:    [[V9:%.*]] = load i8, ptr [[P9]], align 1
+; CHECK-NEXT:    [[P10:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 10
+; CHECK-NEXT:    [[V10:%.*]] = load i8, ptr [[P10]], align 1
+; CHECK-NEXT:    [[P11:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 11
+; CHECK-NEXT:    [[V11:%.*]] = load i8, ptr [[P11]], align 1
+; CHECK-NEXT:    [[P12:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 12
+; CHECK-NEXT:    [[V12:%.*]] = load i8, ptr [[P12]], align 1
+; CHECK-NEXT:    [[P13:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 13
+; CHECK-NEXT:    [[V13:%.*]] = load i8, ptr [[P13]], align 1
+; CHECK-NEXT:    [[P14:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 14
+; CHECK-NEXT:    [[V14:%.*]] = load i8, ptr [[P14]], align 1
+; CHECK-NEXT:    [[P15:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 15
+; CHECK-NEXT:    [[V15:%.*]] = load i8, ptr [[P15]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = or i8 [[TMP16]], [[TMP17]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[TMP1]], 0
+; CHECK-NEXT:    [[O23:%.*]] = or i8 [[V2]], [[V3]]
+; CHECK-NEXT:    [[O45:%.*]] = or i8 [[V4]], [[V5]]
+; CHECK-NEXT:    [[O67:%.*]] = or i8 [[V6]], [[V7]]
+; CHECK-NEXT:    [[O89:%.*]] = or i8 [[V8]], [[V9]]
+; CHECK-NEXT:    [[O1011:%.*]] = or i8 [[V10]], [[V11]]
+; CHECK-NEXT:    [[O1213:%.*]] = or i8 [[V12]], [[V13]]
+; CHECK-NEXT:    [[O1415:%.*]] = or i8 [[V14]], [[V15]]
+; CHECK-NEXT:    [[O0123:%.*]] = or i8 [[TMP1]], [[O23]]
+; CHECK-NEXT:    [[O4567:%.*]] = or i8 [[O45]], [[O67]]
+; CHECK-NEXT:    [[O891011:%.*]] = or i8 [[O89]], [[O1011]]
+; CHECK-NEXT:    [[O12131415:%.*]] = or i8 [[O1213]], [[O1415]]
+; CHECK-NEXT:    [[O07:%.*]] = or i8 [[O0123]], [[O4567]]
+; CHECK-NEXT:    [[O815:%.*]] = or i8 [[O891011]], [[O12131415]]
+; CHECK-NEXT:    [[O:%.*]] = or i8 [[O07]], [[O815]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[O]], 0
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
 entry:
@@ -82,26 +109,53 @@ define i1 @or_reduction_zero(ptr %p) {
 ; CHECK-LABEL: define i1 @or_reduction_zero(
 ; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = load <16 x i8>, ptr [[P]], align 1
-; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 0, i32 8>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 1, i32 9>
-; CHECK-NEXT:    [[TMP3:%.*]] = or <2 x i8> [[TMP18]], [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 2, i32 10>
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 3, i32 11>
-; CHECK-NEXT:    [[TMP6:%.*]] = or <2 x i8> [[TMP4]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 4, i32 12>
-; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 5, i32 13>
-; CHECK-NEXT:    [[TMP9:%.*]] = or <2 x i8> [[TMP7]], [[TMP8]]
-; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 6, i32 14>
-; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 7, i32 15>
-; CHECK-NEXT:    [[TMP12:%.*]] = or <2 x i8> [[TMP10]], [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = or <2 x i8> [[TMP3]], [[TMP6]]
-; CHECK-NEXT:    [[TMP14:%.*]] = or <2 x i8> [[TMP9]], [[TMP12]]
-; CHECK-NEXT:    [[TMP15:%.*]] = or <2 x i8> [[TMP13]], [[TMP14]]
-; CHECK-NEXT:    [[TMP16:%.*]] = extractelement <2 x i8> [[TMP15]], i64 0
-; CHECK-NEXT:    [[TMP17:%.*]] = extractelement <2 x i8> [[TMP15]], i64 1
+; CHECK-NEXT:    [[TMP16:%.*]] = load i8, ptr [[P]], align 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP17:%.*]] = load i8, ptr [[P1]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 2
+; CHECK-NEXT:    [[V2:%.*]] = load i8, ptr [[P2]], align 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 3
+; CHECK-NEXT:    [[V3:%.*]] = load i8, ptr [[P3]], align 1
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 4
+; CHECK-NEXT:    [[V4:%.*]] = load i8, ptr [[P4]], align 1
+; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 5
+; CHECK-NEXT:    [[V5:%.*]] = load i8, ptr [[P5]], align 1
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 6
+; CHECK-NEXT:    [[V6:%.*]] = load i8, ptr [[P6]], align 1
+; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 7
+; CHECK-NEXT:    [[V7:%.*]] = load i8, ptr [[P7]], align 1
+; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 8
+; CHECK-NEXT:    [[V8:%.*]] = load i8, ptr [[P8]], align 1
+; CHECK-NEXT:    [[P9:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 9
+; CHECK-NEXT:    [[V9:%.*]] = load i8, ptr [[P9]], align 1
+; CHECK-NEXT:    [[P10:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 10
+; CHECK-NEXT:    [[V10:%.*]] = load i8, ptr [[P10]], align 1
+; CHECK-NEXT:    [[P11:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 11
+; CHECK-NEXT:    [[V11:%.*]] = load i8, ptr [[P11]], align 1
+; CHECK-NEXT:    [[P12:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 12
+; CHECK-NEXT:    [[V12:%.*]] = load i8, ptr [[P12]], align 1
+; CHECK-NEXT:    [[P13:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 13
+; CHECK-NEXT:    [[V13:%.*]] = load i8, ptr [[P13]], align 1
+; CHECK-NEXT:    [[P14:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 14
+; CHECK-NEXT:    [[V14:%.*]] = load i8, ptr [[P14]], align 1
+; CHECK-NEXT:    [[P15:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 15
+; CHECK-NEXT:    [[V15:%.*]] = load i8, ptr [[P15]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = or i8 [[TMP16]], [[TMP17]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[TMP1]], 0
+; CHECK-NEXT:    [[O23:%.*]] = or i8 [[V2]], [[V3]]
+; CHECK-NEXT:    [[O45:%.*]] = or i8 [[V4]], [[V5]]
+; CHECK-NEXT:    [[O67:%.*]] = or i8 [[V6]], [[V7]]
+; CHECK-NEXT:    [[O89:%.*]] = or i8 [[V8]], [[V9]]
+; CHECK-NEXT:    [[O1011:%.*]] = or i8 [[V10]], [[V11]]
+; CHECK-NEXT:    [[O1213:%.*]] = or i8 [[V12]], [[V13]]
+; CHECK-NEXT:    [[O1415:%.*]] = or i8 [[V14]], [[V15]]
+; CHECK-NEXT:    [[O0123:%.*]] = or i8 [[TMP1]], [[O23]]
+; CHECK-NEXT:    [[O4567:%.*]] = or i8 [[O45]], [[O67]]
+; CHECK-NEXT:    [[O891011:%.*]] = or i8 [[O89]], [[O1011]]
+; CHECK-NEXT:    [[O12131415:%.*]] = or i8 [[O1213]], [[O1415]]
+; CHECK-NEXT:    [[O07:%.*]] = or i8 [[O0123]], [[O4567]]
+; CHECK-NEXT:    [[O815:%.*]] = or i8 [[O891011]], [[O12131415]]
+; CHECK-NEXT:    [[O:%.*]] = or i8 [[O07]], [[O815]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[O]], 0
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
 entry:
@@ -159,27 +213,54 @@ define i1 @or_reduction_nonzero_multiuse(ptr %p, ptr %out) {
 ; CHECK-LABEL: define i1 @or_reduction_nonzero_multiuse(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = load <16 x i8>, ptr [[P]], align 1
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 0, i32 8>
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 1, i32 9>
-; CHECK-NEXT:    [[TMP3:%.*]] = or <2 x i8> [[TMP1]], [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 2, i32 10>
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 3, i32 11>
-; CHECK-NEXT:    [[TMP6:%.*]] = or <2 x i8> [[TMP4]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 4, i32 12>
-; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 5, i32 13>
-; CHECK-NEXT:    [[TMP9:%.*]] = or <2 x i8> [[TMP7]], [[TMP8]]
-; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 6, i32 14>
-; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <16 x i8> [[TMP0]], <16 x i8> poison, <2 x i32> <i32 7, i32 15>
-; CHECK-NEXT:    [[TMP12:%.*]] = or <2 x i8> [[TMP10]], [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = or <2 x i8> [[TMP3]], [[TMP6]]
-; CHECK-NEXT:    [[TMP14:%.*]] = or <2 x i8> [[TMP9]], [[TMP12]]
-; CHECK-NEXT:    [[TMP15:%.*]] = or <2 x i8> [[TMP13]], [[TMP14]]
-; CHECK-NEXT:    [[TMP16:%.*]] = extractelement <2 x i8> [[TMP15]], i64 0
-; CHECK-NEXT:    [[TMP17:%.*]] = extractelement <2 x i8> [[TMP15]], i64 1
+; CHECK-NEXT:    [[TMP16:%.*]] = load i8, ptr [[P]], align 1
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 1
+; CHECK-NEXT:    [[TMP17:%.*]] = load i8, ptr [[P1]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 2
+; CHECK-NEXT:    [[V2:%.*]] = load i8, ptr [[P2]], align 1
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 3
+; CHECK-NEXT:    [[V3:%.*]] = load i8, ptr [[P3]], align 1
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 4
+; CHECK-NEXT:    [[V4:%.*]] = load i8, ptr [[P4]], align 1
+; CHECK-NEXT:    [[P5:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 5
+; CHECK-NEXT:    [[V5:%.*]] = load i8, ptr [[P5]], align 1
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 6
+; CHECK-NEXT:    [[V6:%.*]] = load i8, ptr [[P6]], align 1
+; CHECK-NEXT:    [[P7:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 7
+; CHECK-NEXT:    [[V7:%.*]] = load i8, ptr [[P7]], align 1
+; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 8
+; CHECK-NEXT:    [[V8:%.*]] = load i8, ptr [[P8]], align 1
+; CHECK-NEXT:    [[P9:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 9
+; CHECK-NEXT:    [[V9:%.*]] = load i8, ptr [[P9]], align 1
+; CHECK-NEXT:    [[P10:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 10
+; CHECK-NEXT:    [[V10:%.*]] = load i8, ptr [[P10]], align 1
+; CHECK-NEXT:    [[P11:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 11
+; CHECK-NEXT:    [[V11:%.*]] = load i8, ptr [[P11]], align 1
+; CHECK-NEXT:    [[P12:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 12
+; CHECK-NEXT:    [[V12:%.*]] = load i8, ptr [[P12]], align 1
+; CHECK-NEXT:    [[P13:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 13
+; CHECK-NEXT:    [[V13:%.*]] = load i8, ptr [[P13]], align 1
+; CHECK-NEXT:    [[P14:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 14
+; CHECK-NEXT:    [[V14:%.*]] = load i8, ptr [[P14]], align 1
+; CHECK-NEXT:    [[P15:%.*]] = getelementptr inbounds i8, ptr [[P]], i32 15
+; CHECK-NEXT:    [[V15:%.*]] = load i8, ptr [[P15]], align 1
 ; CHECK-NEXT:    [[O:%.*]] = or i8 [[TMP16]], [[TMP17]]
-; CHECK-NEXT:    store i8 [[O]], ptr [[OUT]], align 1
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[O]], 0
+; CHECK-NEXT:    [[O23:%.*]] = or i8 [[V2]], [[V3]]
+; CHECK-NEXT:    [[O45:%.*]] = or i8 [[V4]], [[V5]]
+; CHECK-NEXT:    [[O67:%.*]] = or i8 [[V6]], [[V7]]
+; CHECK-NEXT:    [[O89:%.*]] = or i8 [[V8]], [[V9]]
+; CHECK-NEXT:    [[O1011:%.*]] = or i8 [[V10]], [[V11]]
+; CHECK-NEXT:    [[O1213:%.*]] = or i8 [[V12]], [[V13]]
+; CHECK-NEXT:    [[O1415:%.*]] = or i8 [[V14]], [[V15]]
+; CHECK-NEXT:    [[O0123:%.*]] = or i8 [[O]], [[O23]]
+; CHECK-NEXT:    [[O4567:%.*]] = or i8 [[O45]], [[O67]]
+; CHECK-NEXT:    [[O891011:%.*]] = or i8 [[O89]], [[O1011]]
+; CHECK-NEXT:    [[O12131415:%.*]] = or i8 [[O1213]], [[O1415]]
+; CHECK-NEXT:    [[O07:%.*]] = or i8 [[O0123]], [[O4567]]
+; CHECK-NEXT:    [[O815:%.*]] = or i8 [[O891011]], [[O12131415]]
+; CHECK-NEXT:    [[O1:%.*]] = or i8 [[O07]], [[O815]]
+; CHECK-NEXT:    store i8 [[O1]], ptr [[OUT]], align 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[O1]], 0
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
 entry:
