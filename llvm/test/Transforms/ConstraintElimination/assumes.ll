@@ -790,3 +790,145 @@ exit:
   call void @llvm.assume(i1 %p)
   ret void
 }
+
+define void @cond_used_by_and_with_cmp_feeding_assume(i8 %a, i8 %b) {
+; CHECK-LABEL: @cond_used_by_and_with_cmp_feeding_assume(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ult i8 [[A:%.*]], 10
+; CHECK-NEXT:    br i1 [[C_1]], label [[THEN:%.*]], label [[EXIT:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[C_2:%.*]] = icmp ult i8 [[A]], 20
+; CHECK-NEXT:    [[C_4:%.*]] = icmp ult i8 [[B:%.*]], 5
+; CHECK-NEXT:    [[AND:%.*]] = and i1 [[C_2]], [[C_4]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AND]])
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %c.1 = icmp ult i8 %a, 10
+  br i1 %c.1, label %then, label %exit
+
+then:
+  %c.2 = icmp ult i8 %a, 20
+  %c.4 = icmp ult i8 %b, 5
+  %and = and i1 %c.2, %c.4
+  call void @llvm.assume(i1 %and)
+  ret void
+
+exit:
+  ret void
+}
+
+define void @cond_used_by_select_and_with_cmp_feeding_assume(i8 %a, i8 %b) {
+; CHECK-LABEL: @cond_used_by_select_and_with_cmp_feeding_assume(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ult i8 [[A:%.*]], 10
+; CHECK-NEXT:    br i1 [[C_1]], label [[THEN:%.*]], label [[EXIT:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[C_2:%.*]] = icmp ult i8 [[A]], 20
+; CHECK-NEXT:    [[C_4:%.*]] = icmp ult i8 [[B:%.*]], 5
+; CHECK-NEXT:    [[AND:%.*]] = select i1 [[C_4]], i1 [[C_2]], i1 false
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AND]])
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %c.1 = icmp ult i8 %a, 10
+  br i1 %c.1, label %then, label %exit
+
+then:
+  %c.2 = icmp ult i8 %a, 20
+  %c.4 = icmp ult i8 %b, 5
+  %and = select i1 %c.4, i1 %c.2, i1 false
+  call void @llvm.assume(i1 %and)
+  ret void
+
+exit:
+  ret void
+}
+
+define void @cond_used_by_or_with_cmp_feeding_assume(i8 %a, i8 %b) {
+; CHECK-LABEL: @cond_used_by_or_with_cmp_feeding_assume(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ult i8 [[A:%.*]], 10
+; CHECK-NEXT:    br i1 [[C_1]], label [[THEN:%.*]], label [[EXIT:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[C_2:%.*]] = icmp ult i8 [[A]], 20
+; CHECK-NEXT:    [[C_4:%.*]] = icmp ult i8 [[B:%.*]], 5
+; CHECK-NEXT:    [[OR:%.*]] = or i1 [[C_4]], [[C_2]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[OR]])
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %c.1 = icmp ult i8 %a, 10
+  br i1 %c.1, label %then, label %exit
+
+then:
+  %c.2 = icmp ult i8 %a, 20
+  %c.4 = icmp ult i8 %b, 5
+  %or = or i1 %c.4, %c.2
+  call void @llvm.assume(i1 %or)
+  ret void
+
+exit:
+  ret void
+}
+
+define i1 @cond_used_by_and_with_cmp_feeding_assume_and_other_user(i8 %a, i8 %b) {
+; CHECK-LABEL: @cond_used_by_and_with_cmp_feeding_assume_and_other_user(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ult i8 [[A:%.*]], 10
+; CHECK-NEXT:    br i1 [[C_1]], label [[THEN:%.*]], label [[EXIT:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[C_4:%.*]] = icmp ult i8 [[B:%.*]], 5
+; CHECK-NEXT:    [[AND:%.*]] = and i1 true, [[C_4]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AND]])
+; CHECK-NEXT:    ret i1 [[AND]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %c.1 = icmp ult i8 %a, 10
+  br i1 %c.1, label %then, label %exit
+
+then:
+  %c.2 = icmp ult i8 %a, 20
+  %c.4 = icmp ult i8 %b, 5
+  %and = and i1 %c.2, %c.4
+  call void @llvm.assume(i1 %and)
+  ret i1 %and
+
+exit:
+  ret i1 false
+}
+
+define void @false_cond_in_assume_after_may_unwind(i8 %a) {
+; CHECK-LABEL: @false_cond_in_assume_after_may_unwind(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ult i8 [[A:%.*]], 10
+; CHECK-NEXT:    br i1 [[C_1]], label [[THEN:%.*]], label [[EXIT:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    call void @may_unwind()
+; CHECK-NEXT:    [[C_2:%.*]] = icmp ugt i8 [[A]], 20
+; CHECK-NEXT:    call void @llvm.assume(i1 [[C_2]])
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %c.1 = icmp ult i8 %a, 10
+  br i1 %c.1, label %then, label %exit
+
+then:
+  call void @may_unwind()
+  %c.2 = icmp ugt i8 %a, 20
+  call void @llvm.assume(i1 %c.2)
+  ret void
+
+exit:
+  ret void
+}
