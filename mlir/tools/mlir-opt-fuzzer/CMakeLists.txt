@@ -15,3 +15,11 @@ mlir_target_link_libraries(mlir-opt-fuzzer
   MLIRRegisterAllPasses
   MLIRSupport
 )
+
+set(MLIR_OPT_FUZZER_MUTATOR_LIBS "" CACHE STRING
+    "Extra mutator libraries linked into mlir-opt-fuzzer; must be wrapped \
+in -Wl,--whole-archive ... -Wl,--no-whole-archive (weak refs do not \
+extract archive members)")
+if(MLIR_OPT_FUZZER_MUTATOR_LIBS)
+  target_link_libraries(mlir-opt-fuzzer PRIVATE ${MLIR_OPT_FUZZER_MUTATOR_LIBS})
+endif()
