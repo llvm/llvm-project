@@ -36,13 +36,20 @@ static constexpr auto BuiltinInfos = Builtin::MakeInfos<NumBuiltins>({
 });
 
 static constexpr llvm::StringLiteral ValidCPUNames[] = {
-    {"mips1"},      {"mips2"},     {"mips3"},    {"mips4"},    {"mips5"},
-    {"mips32"},     {"mips32r2"},  {"mips32r3"}, {"mips32r5"}, {"mips32r6"},
-    {"mips64"},     {"mips64r2"},  {"mips64r3"}, {"mips64r5"}, {"mips64r6"},
-    {"octeon"},     {"octeon+"},   {"p5600"},    {"r5900"},    {"i6400"},
-    {"i6500"},      {"r2000"},     {"r3000"},    {"r6000"},    {"r4000"},
-    {"r4400"},      {"r4600"},     {"orion"},    {"r4700"},    {"vr4300"},
-    {"loongson2e"}, {"loongson2f"}};
+    {"mips1"},      {"mips2"},      {"mips3"},      {"mips4"},    {"mips5"},
+    {"mips32"},     {"mips32r2"},   {"mips32r3"},   {"mips32r5"}, {"mips32r6"},
+    {"mips64"},     {"mips64r2"},   {"mips64r3"},   {"mips64r5"}, {"mips64r6"},
+    {"octeon"},     {"octeon+"},    {"p5600"},      {"r5900"},    {"i6400"},
+    {"i6500"},      {"r2000"},      {"r3000"},      {"r6000"},    {"r4000"},
+    {"r4400"},      {"r4600"},      {"orion"},      {"r4700"},    {"vr4300"},
+    {"loongson2e"}, {"loongson2f"}, {"r8000"},      {"r10000"},   {"r12000"},
+    {"r14000"},     {"r16000"},     {"vr5000"},     {"rm7000"},   {"24kf2_1"},
+    {"24kf"},       {"24kf1_1"},    {"24kfx"},      {"24kx"},     {"24kef2_1"},
+    {"24kef"},      {"24kef1_1"},   {"24kefx"},     {"24kex"},    {"34kf2_1"},
+    {"34kf"},       {"34kf1_1"},    {"34kfx"},      {"34kx"},     {"1004kf2_1"},
+    {"1004kf"},     {"1004kf1_1"},  {"interaptiv"}, {"74kf2_1"},  {"74kf"},
+    {"74kf1_1"},    {"74kfx"},      {"74kx"},       {"74kf3_2"},  {"5kf"},
+    {"20kc"},       {"sr71000"},    {"xlp"},        {"p6600"}};
 
 bool MipsTargetInfo::isValidCPUName(StringRef Name) const {
   return llvm::is_contained(ValidCPUNames, Name);
@@ -58,7 +65,32 @@ StringRef MipsTargetInfo::getISAForCPU(StringRef CPU) {
       .Cases({"r2000", "r3000"}, "mips1")
       .Case("r6000", "mips2")
       .Cases({"r4000", "r4400", "r4600", "orion", "r4700", "vr4300"}, "mips3")
+      .Cases(
+          {"r8000", "r10000", "r12000", "r14000", "r16000", "vr5000", "rm7000"},
+          "mips4")
+      .Cases({"24kf2_1",   "24kf",    "24kf1_1",   "24kfx",      "24kx",
+              "24kef2_1",  "24kef",   "24kef1_1",  "24kefx",     "24kex",
+              "34kf2_1",   "34kf",    "34kf1_1",   "34kfx",      "34kx",
+              "1004kf2_1", "1004kf",  "1004kf1_1", "interaptiv", "74kf2_1",
+              "74kf",      "74kf1_1", "74kfx",     "74kx",       "74kf3_2"},
+             "mips32r2")
+      .Cases({"5kf", "20kc", "sr71000"}, "mips64")
+      .Cases({"xlp"}, "mips64r2")
+      .Cases({"p6600"}, "mips64r6")
       .Default(CPU);
+}
+
+void MipsTargetInfo::setASEsForCPU(StringRef CPU,
+                                   llvm::StringMap<bool> &Features) {
+  if (llvm::is_contained(
+          {"74kf2_1", "74kf", "74kf1_1", "74kfx", "74kx", "74kf3_2"}, CPU))
+    Features["dspr2"] = Features["dsp"] = true;
+  else if (llvm::is_contained({"24kef2_1", "24kef", "24kef1_1", "24kefx",
+                               "24kex", "34kf2_1", "34kf", "34kf1_1", "34kfx",
+                               "34kx", "1004kf2_1", "1004kf", "1004kf1_1",
+                               "interaptiv"},
+                              CPU))
+    Features["dsp"] = true;
 }
 
 // Clang does not expand the features implied by a CPU feature, so p5600,
