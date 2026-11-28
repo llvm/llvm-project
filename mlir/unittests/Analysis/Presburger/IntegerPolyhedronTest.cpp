@@ -1499,3 +1499,20 @@ TEST(IntegerPolyhedronTest, truncateEqualityRegressionTest) {
   set.truncate(snapshot);
   EXPECT_EQ(set.getNumEqualities(), 0u);
 }
+
+TEST(IntegerPolyhedronTest, unionBoundingBoxDivisor) {
+  // The lower bounds of d0 are s0 floordiv 8 and (2 * s0) floordiv 8, which
+  // cannot be compared, so the box falls back to the constant bounds of d0;
+  // these must be scaled by the divisor 8.
+  IntegerPolyhedron poly = parseIntegerPolyhedron(
+      "(d0)[s0] : (8 * d0 - s0 + 7 >= 0, -8 * d0 + s0 >= 0, d0 >= 0, "
+      "-d0 + 10 >= 0)");
+  IntegerPolyhedron other = parseIntegerPolyhedron(
+      "(d0)[s0] : (8 * d0 - 2 * s0 + 7 >= 0, -8 * d0 + 2 * s0 >= 0, "
+      "d0 >= 0, -d0 + 20 >= 0)");
+  ASSERT_TRUE(poly.containsPoint({10, 80}));
+  ASSERT_TRUE(other.containsPoint({20, 80}));
+  ASSERT_TRUE(succeeded(poly.unionBoundingBox(other)));
+  EXPECT_TRUE(poly.containsPoint({10, 80}));
+  EXPECT_TRUE(poly.containsPoint({20, 80}));
+}
