@@ -1951,7 +1951,6 @@ func.func @do_not_fuse_mixed_signedness() {
 
 // The second loop writes A[i + 1], which iteration i + 1 of the first loop also
 // writes, so the loops must not fuse.
-// FIXME: The loops are fused.
 
 func.func @do_not_fuse_write_after_write(%A: memref<5xi32>) {
   %c0 = arith.constant 0 : index
@@ -1973,9 +1972,8 @@ func.func @do_not_fuse_write_after_write(%A: memref<5xi32>) {
 // CHECK-LABEL: func @do_not_fuse_write_after_write
 // CHECK:        scf.parallel
 // CHECK:          memref.store
+// CHECK:        scf.parallel
 // CHECK:          memref.store
-// CHECK:          scf.reduce
-// CHECK-NOT:    scf.parallel
 
 // -----
 
@@ -2009,7 +2007,6 @@ func.func @fuse_write_after_write_same_index(%A: memref<4xi32>) {
 
 // func.call has unknown memory effects and may write A, so the loops must not
 // fuse.
-// FIXME: The loops are fused.
 
 func.func private @set(memref<4xi32>, index)
 
@@ -2033,6 +2030,5 @@ func.func @do_not_fuse_unknown_effects(%A: memref<4xi32>, %B: memref<4xi32>) {
 // CHECK-LABEL: func @do_not_fuse_unknown_effects
 // CHECK:        scf.parallel
 // CHECK:          func.call @set
+// CHECK:        scf.parallel
 // CHECK:          memref.load
-// CHECK:          scf.reduce
-// CHECK-NOT:    scf.parallel
