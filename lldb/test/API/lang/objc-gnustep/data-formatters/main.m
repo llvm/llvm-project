@@ -1,9 +1,10 @@
 // Every local below is a distinct concrete gnustep-base class, so the data
 // formatters for strings in all their storage forms, boxed and tagged
-// numbers, data, dates and NSNull each get exercised, plus a custom object.
-// The collections are also sent messages and described with `po`.
+// numbers, arrays, dictionaries, sets, data, dates and NSNull each get
+// exercised, plus a custom object.
 
 #import <Foundation/Foundation.h>
+#import <objc/runtime.h>
 
 // Takes the locals below so they stay in use. Not NSLog: logging isn't what
 // is tested here, and gnustep-base's NSLog crashes on some MinGW stacks.
@@ -29,6 +30,30 @@ static void Use(NSString *format, ...) { (void)format; }
 - (NSString *)description {
   return [NSString stringWithFormat:@"<Account %@: %@>", owner, balance];
 }
+@end
+
+@interface DebugArray : NSArray {
+@public
+  int sentinel;
+}
+@end
+@implementation DebugArray
+@end
+
+@interface DebugDictionary : NSDictionary {
+@public
+  int sentinel;
+}
+@end
+@implementation DebugDictionary
+@end
+
+@interface DebugSet : NSSet {
+@public
+  int sentinel;
+}
+@end
+@implementation DebugSet
 @end
 
 int main(int argc, const char *argv[]) {
@@ -87,6 +112,13 @@ int main(int argc, const char *argv[]) {
         [NSMutableDictionary dictionaryWithCapacity:1000];
     roomyDict[@"one"] = @1;
     roomyDict[@"two"] = @2;
+
+    NSArray *userArray = class_createInstance(objc_getClass("DebugArray"), 0);
+    ((DebugArray *)userArray)->sentinel = 41;
+    NSDictionary *userDictionary = class_createInstance(objc_getClass("DebugDictionary"), 0);
+    ((DebugDictionary *)userDictionary)->sentinel = 42;
+    NSSet *userSet = class_createInstance(objc_getClass("DebugSet"), 0);
+    ((DebugSet *)userSet)->sentinel = 43;
 
     // Other value types.
     NSData *data = [@"Hello, data!"
