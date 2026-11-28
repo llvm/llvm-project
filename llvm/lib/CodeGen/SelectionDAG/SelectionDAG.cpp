@@ -9199,6 +9199,11 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
     case ISD::SMIN:
       // fold op(arg1, poison) -> poison, fold op(poison, arg2) -> poison.
       return N2.getOpcode() == ISD::POISON ? N2 : N1;
+    case ISD::ROTL:
+    case ISD::ROTR:
+      // fold op(arg1, poison) -> poison, fold op(poison, arg2) -> poison.
+      // NOTE: N2 ValueType might not match VT.
+      return getPOISON(VT);
     }
   }
 
