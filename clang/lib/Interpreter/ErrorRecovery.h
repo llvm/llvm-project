@@ -194,21 +194,18 @@ class PTUMutationActions;
 /// checkpoint taken before each PTU began.
 class PTUCheckpointLedger {
   const ASTContext &Ctx;
-  llvm::SmallVector<llvm::SlabCheckPoint, 16> CheckpointBeforePTU;
+  llvm::SmallVector<int64_t, 16> CheckpointBeforePTU;
   llvm::BitVector Dead;
-
-  bool isAfter(const void *Ptr, PTUID ID) const {
-    return Ctx.getAllocator().isAfterCheckpoint(Ptr, CheckpointBeforePTU[ID]);
-  }
 
 public:
   explicit PTUCheckpointLedger(const ASTContext &Ctx) : Ctx(Ctx) {}
 
   /// Called once, right before parsing PTU \p ID begins.
-  void recordCheckpoint(PTUID ID, llvm::SlabCheckPoint CP) {
+  void recordCheckpoint(PTUID ID) {
     assert(ID == CheckpointBeforePTU.size() &&
            "PTUs must be recorded in order");
-    CheckpointBeforePTU.push_back(CP);
+    CheckpointBeforePTU.push_back(Ctx.getAllocator().identifyKnownObject(
+        Ctx.getAllocator().Allocate(sizeof(int), alignof(int))));
     Dead.push_back(false);
   }
 
@@ -217,26 +214,8 @@ public:
     assert(ID < CheckpointBeforePTU.size());
     assert(!Dead[ID] &&
            "querying provenance against a PTU that no longer exists");
-    return isAfter(Ptr, ID);
-  }
-
-  /// The PTU that allocated \p Ptr, or nullopt if it predates the oldest
-  /// recorded checkpoint. The newest ID whose checkpoint \p Ptr is after.
-  std::optional<PTUID> attribute(const void *Ptr) const {
-    size_t Lo = 0, Hi = CheckpointBeforePTU.size();
-    std::optional<PTUID> Result;
-    while (Lo < Hi) {
-      size_t Mid = Lo + (Hi - Lo) / 2;
-      if (isAfter(Ptr, Mid)) {
-        Result = static_cast<PTUID>(Mid);
-        Lo = Mid + 1;
-      } else {
-        Hi = Mid;
-      }
-    }
-    assert((!Result || !Dead[*Result]) &&
-           "Ptr belongs to a PTU that was already rolled back");
-    return Result;
+    return Ctx.getAllocator().identifyKnownObject(Ptr) >=
+           CheckpointBeforePTU[ID];
   }
 
   /// FIXME: Pop back CheckpointBeforePTU once memory restoration is supported.
@@ -345,7 +324,7 @@ struct PTUStateInfo {
 
   llvm::MapVector<const Decl *, MutationRecord> Mutations;
 
-  llvm::SmallPtrSet<const Decl *, 4> ImplicitDecls;
+  llvm::SmallPtrSet<const Decl *, 4> ImplicitlyGeneratedDecls;
 
   /// Set exactly when AddedCXXImplicitMember fires this PTU.
   bool HadImplicitCXXMember = false;
@@ -489,9 +468,9 @@ public:
   PTUID currentID() const { return current().ID; }
   bool hasOpenPTU() const { return !PTUStack.empty(); }
 
-  void beginPTU(llvm::SlabCheckPoint CP) {
+  void beginPTU() {
     PTUID ID = NextID++;
-    PTUSlabCheckpoints.recordCheckpoint(ID, CP);
+    PTUSlabCheckpoints.recordCheckpoint(ID);
     PTUStack.emplace_back(ID);
   }
 
@@ -516,7 +495,7 @@ private:
   }
 };
 
-// Once place to revert Sema specific cache.
+// // Once place to revert Sema specific cache.
 class SemaCacheReverter {
   Sema &SemaRef;
   IncrementalStateTracker &Tracker;
@@ -603,11 +582,7 @@ private:
   IncrementalStateTracker &Tracker;
 
   template <typename TemplateT, typename SpecT>
-  void noteTemplateDeclMutation(const TemplateT *TD, const SpecT *Spec,
-                                DeclShape S);
-
-  void noteExceptionSpecMutation(const FunctionDecl *FD,
-                                 MutationKind K = MutationKind::ExceptionSpec);
+  void noteTemplateDeclMutation(const TemplateT *TD, const SpecT *Spec);
 
   void noteDefinitionInstantiated(const Decl *D);
 
@@ -645,7 +620,8 @@ public:
   void ResolvedExceptionSpec(const FunctionDecl *FD) override {}
 
   /// A function's return type has been deduced.
-  void DeducedReturnType(const FunctionDecl *FD, QualType ReturnType) override {}
+  void DeducedReturnType(const FunctionDecl *FD, QualType ReturnType) override {
+  }
 
   /// A virtual destructor's operator delete has been resolved.
   void ResolvedOperatorDelete(const CXXDestructorDecl *DD,
@@ -667,7 +643,7 @@ public:
 
   /// An implicit member got a definition.
   void CompletedImplicitDefinition(const FunctionDecl *D) override {
-    noteDefinitionInstantiated(D);
+    // noteDefinitionInstantiated(D);
   }
 
   /// The instantiation of a templated function or variable was
@@ -676,14 +652,10 @@ public:
   void InstantiationRequested(const ValueDecl *D) override;
 
   /// A templated variable's definition was implicitly instantiated.
-  void VariableDefinitionInstantiated(const VarDecl *D) override {
-    noteDefinitionInstantiated(D);
-  }
+  void VariableDefinitionInstantiated(const VarDecl *D) override {}
 
   /// A function template's definition was instantiated.
-  void FunctionDefinitionInstantiated(const FunctionDecl *D) override {
-    noteDefinitionInstantiated(D);
-  }
+  void FunctionDefinitionInstantiated(const FunctionDecl *D) override {}
 
   /// A default argument was instantiated.
   void DefaultArgumentInstantiated(const ParmVarDecl *D) override {}

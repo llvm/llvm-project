@@ -46,7 +46,6 @@ private:
   MutationRecord *Rec = nullptr;
 
   llvm::SmallPtrSet<const Decl *, 16> RepairedChains;
-  // llvm::SmallPtrSet<const DeclContext *, 8> RepairedLexicalContexts;
 
   bool isFromThisPTU(const void *Ptr) const {
     return Tracker.isFromThisPTU(Ptr, ID);
@@ -150,11 +149,6 @@ private:
       cast<CXXRecordDecl>(I)->DefinitionData = nullptr;
   }
 
-  void detachCommonBase(const RedeclarableTemplateDecl *RT) {
-    for (const auto *R : RT->redecls())
-      R->Common = nullptr;
-  }
-
   void repairLexicalChain(DeclContext *DC) {
     Decl *Prev = nullptr;
     for (Decl *Cur = DC->FirstDecl; Cur; Cur = Cur->getNextDeclInContext()) {
@@ -171,16 +165,6 @@ private:
     }
   }
 
-  void forgetMangledNames(std::initializer_list<GlobalDecl> GDs) {
-    if (!CodeGen)
-      return;
-    // TODO: Codegen mangle name cleanup need to handle.
-  }
-
-  void forgetMangledNames(NamedDecl *ND) {
-    forgetMangledNames({GlobalDecl(ND)});
-  }
-
   void unlinkCommon(NamedDecl *ND) {
     removeFromLookups(ND);
 
@@ -191,61 +175,44 @@ private:
     detachFromDCLookup(ND);
   }
 
+  class ScopedMutationRecord {
+    MutationRecord *&Rec;
+    MutationRecord *OldRec;
+
+  public:
+    ScopedMutationRecord(MutationRecord *&Rec, MutationRecord *R)
+        : Rec(Rec), OldRec(Rec) {
+      Rec = R;
+    }
+
+    ~ScopedMutationRecord() { Rec = OldRec; }
+
+    ScopedMutationRecord(const ScopedMutationRecord &) = delete;
+    ScopedMutationRecord &operator=(const ScopedMutationRecord &) = delete;
+  };
+
   void VisitDeclContext(DeclContext *DC) {
+    ScopedMutationRecord Guard(Rec, nullptr);
     for (Decl *D : llvm::SmallVector<Decl *, 8>(DC->decls()))
       Visit(D);
     repairLexicalChain(DC);
   }
-  
 
-  void revertDefinitionArrival(VarDecl *VD) {
-    VD->setInit(nullptr);
-    VD->setInvalidDecl(false);
-  }
+  template <typename T>
+  void removeSpec(llvm::FoldingSetVector<T> &FSV,
+                  llvm::function_ref<bool(const void *)> ShouldStop) {
+    SmallVector<T *, 8> Remaining;
 
-  void revertDefinitionArrival(FunctionDecl *FD) {
-    FD->setBody(nullptr);
-    // Reset the body state so a later PTU sees this as not instantiated.
-    FD->setWillHaveBody(false);
+    for (T &Node : FSV) {
+      if (ShouldStop(&Node))
+        break;
+      Remaining.push_back(&Node);
+    }
 
-    // The reverted body may have caused a substitution failure to mark
-    // the function invalid. Clear that state as well.
-    FD->setInvalidDecl(false);
-  }
+    FSV.clear();
 
-  void revertDefinitionArrival(EnumDecl *ED) {
-    // Undo EnumDecl::completeDefinition() writes. PromotionType and both
-    // bit-count fields are always overwritten during completion, so they can
-    // be reset unconditionally.
-    ED->setPromotionType(QualType());
-    // resetEnumBits(*ED);
-    // EnumDecl::setNumPositiveBits/setNumNegativeBits -- private.
-    // ED->setNumPositiveBits(0);
-    // ED->setNumNegativeBits(0);
-
-    // completeDefinition() only sets IntegerType for non-fixed enums. A fixed
-    // enum may already have an IntegerType from its forward declaration, which
-    // must be preserved.
-    if (!ED->isFixed())
-      ED->setIntegerType(QualType());
-    ED->setCompleteDefinition(false);
-    ED->setBeingDefined(false);
-  }
-  void revertDefinitionArrival(CXXRecordDecl *RD) {
-    // 1. DefinitionData pointer -- back to null.
-    RD->DefinitionData = nullptr;
-
-    // 2. DeclContext member list -- back to empty.
-    RD->FirstDecl = nullptr;
-    RD->LastDecl = nullptr;
-    DeclContext *Primary = RD->getPrimaryContext();
-    if (StoredDeclsMap *Map = Primary->getLookupPtr())
-      Map->clear();
-
-    // 3. TagDecl completion bits -- back to "never started". Flipped by
-    // startDefinition()/completeDefinition().
-    RD->setBeingDefined(false);
-    RD->setCompleteDefinition(false);
+    for (T *Node : Remaining)
+      FSV.insert(Node);
   }
 
 public:
@@ -288,9 +255,8 @@ public:
   }
 
   void restoreDecl(Decl *D, MutationRecord &R) {
-    Rec = &R;
+    ScopedMutationRecord Guard(Rec, &R);
     Visit(D);
-    Rec = nullptr;
   }
 
   void VisitDecl(Decl *D) {
@@ -308,8 +274,8 @@ public:
   void VisitNamespaceDecl(NamespaceDecl *D);
   void VisitCXXRecordDecl(CXXRecordDecl *RD);
   void VisitFunctionDecl(FunctionDecl *FD);
-  void VisitCXXConstructorDecl(CXXConstructorDecl *D);
-  void VisitCXXDestructorDecl(CXXDestructorDecl *D);
+  // void VisitCXXConstructorDecl(CXXConstructorDecl *D);
+  // void VisitCXXDestructorDecl(CXXDestructorDecl *D);
   void VisitVarDecl(VarDecl *VD);
   void VisitEnumDecl(EnumDecl *ED);
   void VisitClassTemplateDecl(ClassTemplateDecl *CTD);
@@ -601,9 +567,18 @@ void PTUStateInfo::verifyMutations(PTUMutationActions &Actions) {
 static bool isReachableFromThisTU(const Decl *D,
                                   const TranslationUnitDecl *ThisTU) {
   const DeclContext *DC = D->getLexicalDeclContext();
-  for (; DC; DC = DC->getLexicalParent())
-    if (DC == ThisTU)
-      return DC->containsDecl(const_cast<Decl *>(D));
+
+  for (; DC; DC = DC->getLexicalParent()) {
+    if (DC->containsDecl(const_cast<Decl *>(D))) {
+      const DeclContext *Parent = DC;
+
+      while (Parent && !Parent->isTranslationUnit())
+        Parent = Parent->getLexicalParent();
+
+      return Parent == ThisTU;
+    }
+  }
+
   return false;
 }
 
@@ -645,114 +620,25 @@ void PTUMutationActions::VisitDeclContext(const DeclContext *DC) {
 }
 
 void PTUMutationActions::VisitCXXRecordDecl(const CXXRecordDecl *RD) {
-  MutationRecord &Rec = Record();
-
-  if (Rec.has(MutationKind::DefinitionInstantiate) ||
-      Rec.has(MutationKind::DefinitionData)) {
-    Tracker.commitFootprint(
-        RD, MutationKind::DefinitionData, CurrentID(),
-        ASTDeclUnmerger::createDefinitionDataFootprint(*RD));
-
-    if (Rec.has(MutationKind::DefinitionInstantiate)) {
-      if (RD->getMemberSpecializationInfo())
-        VisitDeclContext(cast<DeclContext>(RD));
-    }
-  }
-
-  if (Rec.has(MutationKind::SpecInfo)) {
-    const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
-    if (Spec) {
-      Tracker.commitFootprint(
-          Spec, MutationKind::SpecInfo, CurrentID(),
-          ASTDeclUnmerger::createFootprint<SpecializationFootprint>(*Spec));
-      /// Member declarations are instantiated eagerly with the class
-      /// definition, egardless of TSK; only their definitions are deferred.
-      ///
-      /// Walk them here so each member’s MemberSpecializationInfo is tracked as
-      /// soon as it is created.
-      bool IsNew = Tracker.isFromCurrentPTU(Spec);
-      if (IsNew && Spec->getSpecializationKind() == TSK_ImplicitInstantiation)
-        VisitDeclContext(cast<DeclContext>(Spec));
-      // FIXME: Remove syncSweepTracking from all places
-      // (SpecInfo/MemberSpecInfo) once the missing notifier
-      // (ASTMutationListener) is added for (SpecInfo/MemberSpecInfo).
-      syncSweepTracking(Spec, DeclShape::Class,
-                        uint32_t(MutationKind::SpecInfo), IsNew);
-    }
-  }
-
-  if (Rec.has(MutationKind::MemberSpecInfo)) {
-    if (RD->getMemberSpecializationInfo()) {
-      Tracker.commitFootprint(
-          RD, MutationKind::MemberSpecInfo, CurrentID(),
-          ASTDeclUnmerger::createFootprint<MemberSpecializationFootprint>(*RD));
-      syncSweepTracking(RD, DeclShape::Class,
-                        uint32_t(MutationKind::MemberSpecInfo),
-                        Tracker.isFromCurrentPTU(RD));
-    }
-  }
+  // TODO
 }
 
 void PTUMutationActions::VisitFunctionDecl(const FunctionDecl *FD) {
-  MutationRecord &Rec = Record();
-  if (Rec.has(MutationKind::SpecInfo)) {
-    assert(FD->getTemplateSpecializationKind() != TSK_Undeclared &&
-           "SpecInfoChanged on a function with no specialization info");
-    Tracker.commitFootprint(
-        FD, MutationKind::SpecInfo, CurrentID(),
-        ASTDeclUnmerger::createFootprint<FunctionSpecializationFootprint>(*FD));
-    syncSweepTracking(FD, DeclShape::Function, uint32_t(MutationKind::SpecInfo),
-                      Tracker.isFromCurrentPTU(FD));
-  }
 
-  if (Rec.has(MutationKind::MemberSpecInfo)) {
-    if (FD->getMemberSpecializationInfo()) {
-      Tracker.commitFootprint(
-          FD, MutationKind::MemberSpecInfo, CurrentID(),
-          ASTDeclUnmerger::createFootprint<MemberSpecializationFootprint>(*FD));
-      syncSweepTracking(FD, DeclShape::Function,
-                        uint32_t(MutationKind::MemberSpecInfo),
-                        Tracker.isFromCurrentPTU(FD));
-    }
-  }
+  // TODO
 }
 
 void PTUMutationActions::VisitVarDecl(const VarDecl *VD) {
-  MutationRecord &Rec = Record();
-
-  if (Rec.has(MutationKind::SpecInfo)) {
-    const auto *Spec = cast<VarTemplateSpecializationDecl>(VD);
-    Tracker.commitFootprint(
-        Spec, MutationKind::SpecInfo, CurrentID(),
-        ASTDeclUnmerger::createFootprint<VarSpecializationFootprint>(*Spec));
-    syncSweepTracking(Spec, DeclShape::Var, uint32_t(MutationKind::SpecInfo),
-                      Tracker.isFromCurrentPTU(Spec));
-  }
-
-  if (Rec.has(MutationKind::MemberSpecInfo)) {
-    if (VD->getMemberSpecializationInfo()) {
-      Tracker.commitFootprint(
-          VD, MutationKind::MemberSpecInfo, CurrentID(),
-          ASTDeclUnmerger::createFootprint<MemberSpecializationFootprint>(*VD));
-      syncSweepTracking(VD, DeclShape::Var,
-                        uint32_t(MutationKind::MemberSpecInfo),
-                        Tracker.isFromCurrentPTU(VD));
-    }
-  }
+  // TODO
 }
 
 void PTUMutationActions::VisitEnumDecl(const EnumDecl *ED) {
-  MutationRecord &Rec = Record();
-  if (Rec.has(MutationKind::MemberSpecInfo)) {
-    if (ED->getMemberSpecializationInfo()) {
-      Tracker.commitFootprint(
-          ED, MutationKind::MemberSpecInfo, CurrentID(),
-          ASTDeclUnmerger::createFootprint<MemberSpecializationFootprint>(*ED));
-      syncSweepTracking(ED, DeclShape::Enum,
-                        uint32_t(MutationKind::MemberSpecInfo),
-                        Tracker.isFromCurrentPTU(ED));
-    }
-  }
+  // TODO
+}
+
+void PTUMutationActions::VisitRedeclarableTemplateDecl(
+    const RedeclarableTemplateDecl *RT) {
+  // TODO
 }
 
 void PTUMutationActions::commitDecl(const Decl *D, MutationRecord *R) {
@@ -806,19 +692,21 @@ void PTUMutationActions::commit(TranslationUnitDecl *ThisTU) {
   for (auto &[D, Rec] : Cur.Mutations)
     commitDecl(D, &Rec);
 
-  // 4. Cur.ImplicitDecls: Declarations created by this PTU. Register them for
+  // 4. Cur.ImplicitlyGeneratedDecls: Declarations created by this PTU. Register
+  // them for
   //    tracking if they have mutation-sensitive state that can be modified by
   //    later PTUs.
   //
   // commitDecl: Decides what to do with declarations created by the current
   // PTU, such as whether a declaration needs to be tracked or not.
-  for (const Decl *D : Cur.ImplicitDecls) {
-    if (isReachableFromThisTU(D, ThisTU))
-      continue;
-    if (shouldRecurseInto(D))
-      VisitDeclContext(cast<DeclContext>(D));
-    commitDecl(D, nullptr);
-  }
+  // FIXME: Uncomment once we handle restoration of Implicit Decl.
+  // for (const Decl *D : Cur.ImplicitlyGeneratedDecls) {
+  //   if (isReachableFromThisTU(D, ThisTU))
+  //     continue;
+  //   if (shouldRecurseInto(D))
+  //     VisitDeclContext(cast<DeclContext>(D));
+  //   commitDecl(D, nullptr);
+  // }
 
   // Iterate over all declarations in this TU and register them whether they
   // need explicit tracking.
@@ -854,8 +742,10 @@ void ASTDeclUnmerger::VisitNamespaceDecl(NamespaceDecl *D) {
 
 void ASTDeclUnmerger::VisitCXXRecordDecl(CXXRecordDecl *RD) {
   if (isDiscarded(RD)) {
-    VisitDeclContext(RD);
-    unlinkCommon(RD);
+    if (!RD->getDescribedClassTemplate()) {
+      VisitDeclContext(RD);
+      unlinkCommon(RD);
+    }
     if (CXXRecordDecl *Def = RD->getDefinition();
         Def && RD->getPreviousDecl() && isFromThisPTU(Def))
       detachDefData(Def);
@@ -867,45 +757,12 @@ void ASTDeclUnmerger::VisitCXXRecordDecl(CXXRecordDecl *RD) {
     return;
 
   // else perform restoration of decl state.
-  if (Record().has(MutationKind::DefinitionInstantiate) ||
-      Record().has(MutationKind::DefinitionData)) {
-    if (Record().has(MutationKind::DefinitionInstantiate)) {
-      revertDefinitionArrival(RD);
-    } else if (const auto *Restored =
-                   Tracker.getFootprints().mostRecent<DefinitionDataFootprint>(
-                       RD, MutationKind::DefinitionData)) {
-      restoreDefinitionDataFootprint(*Restored, *RD);
-    }
-  }
-
-  if (Record().has(MutationKind::SpecInfo)) {
-    // Only a specialization can carry this kind; a plain CXXRecordDecl
-    // reaching here means a note*() wrapper passed the wrong kind.
-    auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
-    assert(Spec && "SpecializationAdded noted on a non-specialization");
-    if (const SpecializationFootprint *Restored =
-            Tracker.getFootprints().mostRecent<SpecializationFootprint>(
-                Spec, MutationKind::SpecInfo))
-      restoreFootprint<SpecializationFootprint>(*Restored, *Spec);
-    Actions.trackForSweep(Spec, uint32_t(MutationKind::SpecInfo));
-  }
-
-  if (Record().has(MutationKind::MemberSpecInfo)) {
-    // A nested member of a class template – its MSI kind or
-    // point-of-instantiation changed.
-    assert(RD->getMemberSpecializationInfo());
-    if (const MemberSpecializationFootprint *Restored =
-            Tracker.getFootprints().mostRecent<MemberSpecializationFootprint>(
-                RD, MutationKind::MemberSpecInfo))
-      restoreFootprint<MemberSpecializationFootprint>(*Restored, *RD);
-    Actions.trackForSweep(RD, uint32_t(MutationKind::MemberSpecInfo));
-  }
 }
 
 void ASTDeclUnmerger::VisitFunctionDecl(FunctionDecl *FD) {
   // unlink Discarded decl.
   if (isDiscarded(FD)) {
-    forgetMangledNames(FD);
+    // forgetMangledNames(FD);
     unlinkCommon(FD);
     unlinkRedeclChain(FD);
     return;
@@ -915,82 +772,13 @@ void ASTDeclUnmerger::VisitFunctionDecl(FunctionDecl *FD) {
     return;
 
   // Restore decl state.
-
-  if (Record().has(MutationKind::DefinitionInstantiate)) {
-    if (CXXConstructorDecl *Ctor = dyn_cast<CXXConstructorDecl>(FD)) {
-      forgetMangledNames({GlobalDecl(Ctor, Ctor_Complete),
-                          GlobalDecl(Ctor, Ctor_Base),
-                          GlobalDecl(Ctor, Ctor_Comdat)});
-    } else if (CXXDestructorDecl *Dtor = dyn_cast<CXXDestructorDecl>(FD)) {
-      forgetMangledNames(
-          {GlobalDecl(Dtor, Dtor_Deleting), GlobalDecl(Dtor, Dtor_Complete),
-           GlobalDecl(Dtor, Dtor_Base), GlobalDecl(Dtor, Dtor_Comdat)});
-    }
-    revertDefinitionArrival(FD);
-    if (auto *MD = dyn_cast<CXXMethodDecl>(FD); MD && MD->isVirtual())
-      SemaCache.restoreVTableUsed(MD->getParent());
-  }
-
-  if (Record().has(MutationKind::SpecInfo)) {
-    // A function template specialization is a plain FunctionDecl carrying
-    // FunctionTemplateSpecializationInfo.
-    assert(FD->getTemplateSpecializationKind() != TSK_Undeclared &&
-           "SpecInfoChanged on a function with no specialization info");
-    if (const auto *Restored =
-            Tracker.getFootprints().mostRecent<FunctionSpecializationFootprint>(
-                FD, MutationKind::SpecInfo))
-      restoreFootprint<FunctionSpecializationFootprint>(*Restored, *FD);
-    FD->setInstantiationIsPending(false);
-    Actions.trackForSweep(FD, uint32_t(MutationKind::SpecInfo));
-  }
-
-  if (Record().has(MutationKind::MemberSpecInfo)) {
-    assert(FD->getMemberSpecializationInfo());
-    if (const auto *Restored =
-            Tracker.getFootprints().mostRecent<MemberSpecializationFootprint>(
-                FD, MutationKind::MemberSpecInfo))
-      restoreFootprint<MemberSpecializationFootprint>(*Restored, *FD);
-    FD->setInstantiationIsPending(false);
-    Actions.trackForSweep(FD, uint32_t(MutationKind::MemberSpecInfo));
-  }
-}
-
-void ASTDeclUnmerger::VisitCXXConstructorDecl(CXXConstructorDecl *D) {
-  // Unlinking discared Decl.
-  if (isDiscarded(D)) {
-    forgetMangledNames({GlobalDecl(D, Ctor_Complete), GlobalDecl(D, Ctor_Base),
-                        GlobalDecl(D, Ctor_Comdat)});
-    unlinkCommon(D);
-    unlinkRedeclChain<FunctionDecl>(D);
-    return;
-  }
-
-  // Restore decl.
-  if (hasRecord())
-    VisitFunctionDecl(D);
-}
-
-void ASTDeclUnmerger::VisitCXXDestructorDecl(CXXDestructorDecl *D) {
-  // Unlinking discared Decl.
-  if (isDiscarded(D)) {
-    forgetMangledNames({GlobalDecl(D, Dtor_Deleting),
-                        GlobalDecl(D, Dtor_Complete), GlobalDecl(D, Dtor_Base),
-                        GlobalDecl(D, Dtor_Comdat)});
-    unlinkCommon(D);
-    unlinkRedeclChain<FunctionDecl>(D);
-    return;
-  }
-
-  // Restore decl.
-  if (hasRecord())
-    VisitFunctionDecl(D);
 }
 
 void ASTDeclUnmerger::VisitVarDecl(VarDecl *VD) {
   // Unlinking discared Decl.
   if (isDiscarded(VD)) {
-    if (!isa<ParmVarDecl>(VD) && !VD->getDeclContext()->isDependentContext())
-      forgetMangledNames(VD);
+    // if (!isa<ParmVarDecl>(VD) && !VD->getDeclContext()->isDependentContext())
+    //   forgetMangledNames(VD);
     unlinkCommon(VD);
     unlinkRedeclChain(VD);
     return;
@@ -999,30 +787,7 @@ void ASTDeclUnmerger::VisitVarDecl(VarDecl *VD) {
   if (!hasRecord())
     return;
 
-  // Restore decl.
-
-  if (Record().has(MutationKind::DefinitionInstantiate)) {
-    revertDefinitionArrival(VD);
-    forgetMangledNames(VD);
-  }
-
-  if (Record().has(MutationKind::SpecInfo)) {
-    auto *Spec = cast<VarTemplateSpecializationDecl>(VD);
-    if (const auto *Restored =
-            Tracker.getFootprints().mostRecent<VarSpecializationFootprint>(
-                Spec, MutationKind::SpecInfo))
-      restoreFootprint<VarSpecializationFootprint>(*Restored, *Spec);
-    Actions.trackForSweep(VD, uint32_t(MutationKind::SpecInfo));
-  }
-
-  if (Record().has(MutationKind::MemberSpecInfo)) {
-    assert(VD->getMemberSpecializationInfo());
-    if (const auto *Restored =
-            Tracker.getFootprints().mostRecent<MemberSpecializationFootprint>(
-                VD, MutationKind::MemberSpecInfo))
-      restoreFootprint<MemberSpecializationFootprint>(*Restored, *VD);
-    Actions.trackForSweep(VD, uint32_t(MutationKind::MemberSpecInfo));
-  }
+  // Restore decl state.
 }
 
 void ASTDeclUnmerger::VisitEnumDecl(EnumDecl *ED) {
@@ -1037,27 +802,7 @@ void ASTDeclUnmerger::VisitEnumDecl(EnumDecl *ED) {
   if (!hasRecord())
     return;
 
-  // Restore Decl state.
-  if (Record().has(MutationKind::TypeForDecl)) {
-    // for (const TagDecl *Redecl : ED->redecls()) {
-    //   const auto *Last = Tracker.getFootprints().mostRecent<const Type *>(
-    //       Redecl, MutationKind::TypeForDecl);
-    //   TODO: need to handle?
-    // }
-  }
-
-  if (Record().has(MutationKind::DefinitionInstantiate))
-    revertDefinitionArrival(ED);
-
-  if (Record().has(MutationKind::MemberSpecInfo)) {
-    assert(ED->getMemberSpecializationInfo());
-    if (const auto *Restored =
-            Tracker.getFootprints().mostRecent<MemberSpecializationFootprint>(
-                ED, MutationKind::MemberSpecInfo))
-      restoreFootprint<MemberSpecializationFootprint>(*Restored, *ED);
-
-    Actions.trackForSweep(ED, uint32_t(MutationKind::MemberSpecInfo));
-  }
+  // Restore decl state.
 }
 
 void ASTDeclUnmerger::VisitClassTemplateDecl(ClassTemplateDecl *CT) {
@@ -1084,13 +829,18 @@ void ASTDeclUnmerger::VisitClassTemplateDecl(ClassTemplateDecl *CT) {
   // Restore Decl.
   if (Record().has(MutationKind::SpecializationAdded)) {
     auto &Specs = CT->getSpecializations();
-    while (!Specs.empty()) {
-      auto It = Specs.end();
-      --It;
-      if (!Tracker.isFromThisPTU(&*It, ID))
-        break;
-      Specs.pop_back();
-    }
+    llvm::dbgs() << "Specs B ; " << Specs.size() << "\n";
+    removeSpec(Specs, [&](const void *Ptr) -> bool {
+      return Tracker.isFromThisPTU(Ptr, ID);
+    });
+    llvm::dbgs() << "Specs E ; " << Specs.size() << "\n";
+    // while (!Specs.empty()) {
+    //   auto It = Specs.end();
+    //   --It;
+    //   if (!Tracker.isFromThisPTU(&*It, ID))
+    //     break;
+    //   Specs.pop_back();
+    // }
   }
 }
 
@@ -1113,16 +863,6 @@ void ASTDeclUnmerger::VisitFunctionTemplateDecl(FunctionTemplateDecl *FTD) {
     return;
 
   // Restore Decl.
-  if (Record().has(MutationKind::SpecializationAdded)) {
-    auto &Specs = FTD->getSpecializations();
-    while (!Specs.empty()) {
-      auto It = Specs.end();
-      --It;
-      if (!Tracker.isFromThisPTU(It->getFunction(), ID))
-        break;
-      Specs.pop_back();
-    }
-  }
 }
 
 void ASTDeclUnmerger::VisitVarTemplateDecl(VarTemplateDecl *VTD) {
@@ -1145,16 +885,6 @@ void ASTDeclUnmerger::VisitVarTemplateDecl(VarTemplateDecl *VTD) {
     return;
 
   // Restore Decl.
-  if (Record().has(MutationKind::SpecializationAdded)) {
-    auto &Specs = VTD->getSpecializations();
-    while (!Specs.empty()) {
-      auto It = Specs.end();
-      --It;
-      if (!Tracker.isFromThisPTU(&*It, ID))
-        break;
-      Specs.pop_back();
-    }
-  }
 }
 
 void ASTDeclUnmerger::VisitNamespaceAliasDecl(NamespaceAliasDecl *D) {
@@ -1164,6 +894,8 @@ void ASTDeclUnmerger::VisitNamespaceAliasDecl(NamespaceAliasDecl *D) {
     unlinkRedeclChain(D);
     return;
   }
+
+  // Restore decl;
 }
 
 void ASTDeclUnmerger::VisitTypedefNameDecl(TypedefNameDecl *D) {
@@ -1173,6 +905,8 @@ void ASTDeclUnmerger::VisitTypedefNameDecl(TypedefNameDecl *D) {
     unlinkRedeclChain(D);
     return;
   }
+
+  // Restore decl;
 }
 
 void ASTDeclUnmerger::VisitUsingShadowDecl(UsingShadowDecl *D) {
@@ -1182,6 +916,8 @@ void ASTDeclUnmerger::VisitUsingShadowDecl(UsingShadowDecl *D) {
     unlinkRedeclChain(D);
     return;
   }
+
+  // Restore decl;
 }
 
 void SemaCacheReverter::restoreSpecialMemberCache(PTUID ID) {
@@ -1192,7 +928,8 @@ void SemaCacheReverter::restoreSpecialMemberCache(PTUID ID) {
   llvm::SmallVector<Sema::SpecialMemberCacheKey, 8> ToRemove;
   for (auto &Entry : SemaRef.SpecialMemberCache) {
     CXXMethodDecl *MD = Entry.second.getMethod();
-    if (MD && (Tracker.isFromThisPTU(MD, ID) || Cur.ImplicitDecls.contains(MD)))
+    if (MD && (Tracker.isFromThisPTU(MD, ID) ||
+               Cur.ImplicitlyGeneratedDecls.contains(MD)))
       ToRemove.push_back(Entry.first);
   }
   for (const auto &Key : ToRemove)
@@ -1246,7 +983,8 @@ void PTUMutationActions::restore(TranslationUnitDecl *ThisTU) {
   for (auto &[D, Rec] : Cur.Mutations)
     Umerger.restoreDecl(const_cast<Decl *>(D), Rec);
 
-  // 3. Cur.ImplicitDecls: Declarations created by this PTU. Unlink them from
+  // 3. Cur.ImplicitlyGeneratedDecls: Declarations created by this PTU. Unlink
+  // them from
   //    the compiler's shared state.
   //
   //    This is the counterpart to the commit, but
@@ -1257,18 +995,20 @@ void PTUMutationActions::restore(TranslationUnitDecl *ThisTU) {
   // and DeclContext lookup structures, or restoring declaration state (e.g.,
   // CXXRecordDecl::DefinitionData).
 
-  for (const Decl *D : Cur.ImplicitDecls) {
-    if (isReachableFromThisTU(D, ThisTU))
-      continue;
-    Umerger.Visit(const_cast<Decl *>(D));
-  }
+  // FIXME: Uncomment once we handle restoration of Implicit Decl.
+  //   for (const Decl *D : Cur.ImplicitlyGeneratedDecls) {
+  //     if (isReachableFromThisTU(D, ThisTU))
+  //       continue;
+  //     Umerger.Visit(const_cast<Decl *>(D));
+  //   }
 
   Umerger.Visit(ThisTU);
 
   // SpecialMemberCache stores the CXXMethodDecl* from a previous
   // LookupSpecialMember() call. If it was created by a PTU being rolled back,
   // the cache entry is stale, so remove it here.
-  SemaCache.restoreSpecialMemberCache(ID);
+  // FIXME: Uncomment once we handle restoration of CXXRecordDecl.
+  // SemaCache.restoreSpecialMemberCache(ID);
 
   // Must be last: Cur/ID/ThisTU refer to data owned by this PTU, and
   // popCurrentPTU() destroys that entry. This runs for both committed and
@@ -1308,73 +1048,24 @@ void PTUMutationActions::restore(TranslationUnitDecl *ThisTU) {
 /// previous state.
 
 void PTUMutationRecorder::CompletedTagDefinition(const TagDecl *D) {
-  if (!D->isDefinedOutsideFunctionOrMethod())
-    return; // ordinary local class -- structurally unreachable by any other
-            // PTU
-
-  PTUStateInfo &Cur = Tracker.current();
-  if (Tracker.isFromThisPTU(D, Tracker.currentID())) {
-    if (D->isImplicit())
-      Cur.ImplicitDecls.insert(D);
-    return;
-  }
-
-  DeclShape S = classifyShape(D);
-  if (false)
-    Cur.noteMutated(D, S, MutationKind::DefinitionInstantiate);
-
-  /// Handle this for MemberSpec because the notifier does not guarantee whether
-  /// it fires before or after the mutation. We cannot reliably compare the
-  /// state here, so mutation detection is deferred to the verification layer.
-  if (S == DeclShape::Enum) {
-    if (const EnumDecl *ED = dyn_cast<EnumDecl>(D);
-        ED && ED->getMemberSpecializationInfo())
-      Cur.noteMutated(D, S, MutationKind::MemberSpecInfo);
-  } else if (S == DeclShape::Class) {
-    if (const CXXRecordDecl *RD = dyn_cast<CXXRecordDecl>(D);
-        RD && RD->getMemberSpecializationInfo())
-      Cur.noteMutated(D, S, MutationKind::MemberSpecInfo);
-    if (isa<ClassTemplateSpecializationDecl>(D))
-      Cur.noteMutated(D, S, MutationKind::SpecInfo);
-  }
+  // TODO;
 }
 
 void PTUMutationRecorder::AddedVisibleDecl(const DeclContext *DC,
                                            const Decl *D) {
-  PTUStateInfo &Cur = Tracker.current();
-  if (D->isImplicit())
-    Cur.ImplicitDecls.insert(D);
-
-  if (Tracker.isFromThisPTU(DC, Cur.ID) || Cur.TouchedDCs.contains(DC))
-    return;
-
-  Cur.TouchedDCs.insert(DC);
+  // TODO;
 }
 
 void PTUMutationRecorder::AddedCXXImplicitMember(const CXXRecordDecl *RD,
                                                  const Decl *D) {
-  if (!RD->isDefinedOutsideFunctionOrMethod())
-    return; // ordinary local class -- structurally unreachable by any other
-            // PTU
-
-  PTUStateInfo &Cur = Tracker.current();
-
-  if (D->isImplicit())
-    Cur.ImplicitDecls.insert(D);
-
-  // cover only not from this ptu.
-  if (Tracker.isFromThisPTU(RD, Cur.ID))
-    return;
-
-  Cur.noteMutated(RD, DeclShape::Class, MutationKind::DefinitionData);
+  // TODO;
 }
 
 template <typename TemplateT, typename SpecT>
 void PTUMutationRecorder::noteTemplateDeclMutation(const TemplateT *TD,
-                                                   const SpecT *Spec,
-                                                   DeclShape S) {
+                                                   const SpecT *Spec) {
   PTUStateInfo &Cur = Tracker.current();
-  Cur.ImplicitDecls.insert(Spec);
+  Cur.ImplicitlyGeneratedDecls.insert(Spec);
 
   if (Tracker.isFromThisPTU(TD, Cur.ID))
     return;
@@ -1384,17 +1075,17 @@ void PTUMutationRecorder::noteTemplateDeclMutation(const TemplateT *TD,
 
 void PTUMutationRecorder::AddedCXXTemplateSpecialization(
     const ClassTemplateDecl *TD, const ClassTemplateSpecializationDecl *D) {
-  noteTemplateDeclMutation(TD, D, DeclShape::Class);
+  noteTemplateDeclMutation(TD, D);
 }
 
 void PTUMutationRecorder::AddedCXXTemplateSpecialization(
     const VarTemplateDecl *TD, const VarTemplateSpecializationDecl *D) {
-  noteTemplateDeclMutation(TD, D, DeclShape::Var);
+  // TODO
 }
 
 void PTUMutationRecorder::AddedCXXTemplateSpecialization(
     const FunctionTemplateDecl *TD, const FunctionDecl *D) {
-  noteTemplateDeclMutation(TD, D, DeclShape::Function);
+  // TODO
 }
 
 void PTUMutationRecorder::noteDefinitionInstantiated(const Decl *D) {
@@ -1407,52 +1098,11 @@ void PTUMutationRecorder::noteDefinitionInstantiated(const Decl *D) {
     const auto *VD = dyn_cast<VarDecl>(D);
     if (VD && VD->getPreviousDecl() &&
         !Tracker.isFromThisPTU(VD->getCanonicalDecl(), Cur.ID))
-      Cur.ImplicitDecls.insert(D);
+      Cur.ImplicitlyGeneratedDecls.insert(D);
     return;
   }
 
   Cur.noteMutated(D, classifyShape(D), MutationKind::DefinitionInstantiate);
-}
-
-/// InstantiationRequested fires when Sema decides a template entity needs
-/// instantiating -- before the instantiation actually happens.
-void PTUMutationRecorder::InstantiationRequested(const ValueDecl *D) {
-  PTUStateInfo &Cur = Tracker.current();
-
-  if (Tracker.isFromThisPTU(D, Cur.ID)) {
-    // Created this PTU -- the creation path covers it, no mutation to note.
-    // But an implicitly-created decl may never be appended to any lexical
-    // chain, so walkTU would never see it. Record it here as the
-    // only path that will.
-    if (D->isImplicit())
-      Cur.ImplicitDecls.insert(D);
-    return;
-  }
-
-  DeclShape S;
-  MutationKind K = MutationKind::None;
-
-  if (const auto *FD = dyn_cast<FunctionDecl>(D)) {
-    S = DeclShape::Function;
-    if (FD->getMemberSpecializationInfo())
-      K = MutationKind::MemberSpecInfo;
-    else if (FD->getTemplateSpecializationKind() != TSK_Undeclared)
-      K = MutationKind::SpecInfo;
-    else
-      return; // neither -- nothing this notifier can be about
-  } else if (const auto *VD = dyn_cast<VarDecl>(D)) {
-    S = DeclShape::Var;
-    if (VD->getMemberSpecializationInfo())
-      K = MutationKind::MemberSpecInfo;
-    else if (isa<VarTemplateSpecializationDecl>(VD))
-      K = MutationKind::SpecInfo;
-    else
-      return;
-  } else {
-    return; // no other ValueDecl kind participates in instantiation
-  }
-
-  Cur.noteMutated(D, S, K);
 }
 
 // Remove all entries for each (Owner, Kind) key written by this PTU.
