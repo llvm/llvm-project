@@ -47,6 +47,7 @@ private:
   // Index of the highest set bit; __x must not be 0.
   static constexpr size_t __last_bit(__word_type __x) noexcept { return __word_bits - 1 - std::__countl_zero(__x); }
 
+  // Words that name at least one slot.
   static constexpr size_t __live_words(size_t __cap) noexcept { return (__cap + __word_bits - 1) / __word_bits; }
 
   // The bits of word __w that name slots below __cap.
@@ -55,13 +56,15 @@ private:
   }
 
 public:
-  // One more than __live_words when __cap % 64 == 0: the bit at index __cap always exists and is 0.
-  static constexpr size_t __words_for(size_t __cap) noexcept { return __cap / __word_bits + 1; }
+  // The live words, plus a zero word when they have no padding bit: the bit at index __cap always exists and is 0.
+  static constexpr size_t __total_words(size_t __cap) noexcept {
+    return __live_words(__cap) + size_t(__cap % __word_bits == 0);
+  }
 
   // Starts the lifetime of the words: call it on fresh words too. Leaves __size_ to the caller.
   static constexpr void __reset(_Block& __b) noexcept {
     const size_t __cap = __b.__capacity_;
-    for (size_t __w = 0; __w != __words_for(__cap); ++__w) {
+    for (size_t __w = 0; __w != __total_words(__cap); ++__w) {
       std::__construct_at(std::__to_address(__b.__words_ + __w), __word_type(0));
     }
 
@@ -97,7 +100,7 @@ public:
     __b.__words_[__w]        = __word;
     __b.__live_summary_ |= __word_type(1) << __w;
     // A word that fills loses its free-summary bit. __w is a live word, so its valid bits are the low
-    // __cap - __w * __word_bits (all 64 below the last word).
+    // __cap - __w * __word_bits (all __word_bits below the last word).
     const bool __filled = __word == __low_bits(__cap - __w * __word_bits);
     __b.__free_summary_ &= ~(__word_type(__filled) << __w);
   }
@@ -166,7 +169,7 @@ public:
     size_t __count             = 0;
     __word_type __live_summary = 0;
     __word_type __free_summary = 0;
-    for (size_t __w = 0; __w != __words_for(__cap); ++__w) {
+    for (size_t __w = 0; __w != __total_words(__cap); ++__w) {
       const __word_type __word       = __b.__words_[__w];
       const __word_type __valid_bits = __valid_mask(__cap, __w); // not __valid: a SAL macro in the Windows SDK
       if ((__word & ~__valid_bits) != 0) {

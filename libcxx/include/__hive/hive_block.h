@@ -35,15 +35,16 @@ struct __hive_block {
   using __word_type _LIBCPP_NODEBUG     = uint64_t;
   using __word_pointer _LIBCPP_NODEBUG  = __rebind_pointer_t<_VoidPtr, __word_type>;
 
-  // One summary word over 64 live words.
-  static constexpr size_t __max_capacity = 64 * 64;
+  // One summary word with a bit per live word. The word is 64 bits on every target, not size_t: its width sets this
+  // limit, which block_capacity_hard_limits() reports.
+  static constexpr size_t __max_capacity = numeric_limits<__word_type>::digits * numeric_limits<__word_type>::digits;
   static_assert(__max_capacity <= numeric_limits<__index_type>::max());
 
   constexpr __hive_block(__word_pointer __words, __slot_pointer __slots, __index_type __cap) noexcept
       : __words_(__words), __slots_(__slots), __capacity_(__cap) {}
 
   // ++, * and an emplace that does not fill the block touch only the fields up to __free_summary_ (the first 48 bytes
-  // with raw pointers), so keep them first.
+  // with 64-bit raw pointers), so keep them first.
   __block_pointer __next_ = nullptr;
   __word_pointer __words_;
   __slot_pointer __slots_;

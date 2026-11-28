@@ -45,7 +45,7 @@ struct __hive_block_capacity {
 
   // The size of the words in units, which is where the slots start.
   static constexpr size_t __word_units(size_t __cap) noexcept {
-    return __units(__hive_bitmap<__block_type>::__words_for(__cap) * sizeof(__word_type));
+    return __units(__hive_bitmap<__block_type>::__total_words(__cap) * sizeof(__word_type));
   }
 
   // __cap * sizeof(_Tp) must not wrap: true for every capacity that __fits.
@@ -55,7 +55,7 @@ struct __hive_block_capacity {
 
   // The words of the largest block plus the padding after the words and after the slots.
   static constexpr size_t __max_overhead =
-      __hive_bitmap<__block_type>::__words_for(__block_type::__max_capacity) * sizeof(__word_type) + 2 * __align;
+      __hive_bitmap<__block_type>::__total_words(__block_type::__max_capacity) * sizeof(__word_type) + 2 * __align;
 
   // The most bytes one allocation can be asked for: what size_t and the allocator's size_type can both count.
   // [hive.overview]/5.3 bounds the maximum hard limit by allocator_traits::max_size(), which takes an allocator object
