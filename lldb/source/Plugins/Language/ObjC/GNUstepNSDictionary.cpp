@@ -67,15 +67,61 @@ std::optional<Field> FindField(const CompilerType &type, llvm::StringRef name) {
   return std::nullopt;
 }
 
-/// Reads just the element count.
-std::optional<uint64_t> ReadNodeCount(ValueObject &valobj) {
-  ValueObjectSP map_sp = GNUstepGetIvar(valobj, "map");
-  if (!map_sp)
+/// A GNUstep collection's GSIMap table starts with a zone pointer, two
+/// uintptr_t counts and the bucket pointer. The complete table is eight
+/// pointer-sized words in gnustep-base's dictionary and set instantiations.
+struct MapHeader {
+  uint64_t node_count;
+  uint64_t bucket_count;
+  addr_t buckets;
+};
+
+/// Use the runtime ivar location only for the known Foundation classes and
+/// when the runtime reports the expected table size. In particular, a PDB
+/// may describe _GSIMapTable without giving LLDB an Objective-C class with a
+/// named 'map' child.
+std::optional<MapHeader> ReadRuntimeMapHeader(ValueObject &valobj,
+                                              bool want_value) {
+  if (want_value
+          ? !GNUstepClassMatches(valobj, {"GSDictionary", "GSMutableDictionary",
+                                          "GSCachedDictionary"})
+          : !GNUstepClassMatches(valobj,
+                                 {"GSSet", "GSMutableSet", "GSCountedSet"}))
     return std::nullopt;
-  ValueObjectSP count_sp = map_sp->GetChildMemberWithName("nodeCount");
-  if (!count_sp)
+  ProcessSP process_sp = valobj.GetProcessSP();
+  if (!process_sp)
     return std::nullopt;
-  return count_sp->GetValueAsUnsigned(0);
+  const uint32_t ptr_size = process_sp->GetAddressByteSize();
+  if (ptr_size != 4 && ptr_size != 8)
+    return std::nullopt;
+  auto map = GNUstepGetIvarAddress(valobj, "map", 8 * ptr_size);
+  if (!map || *map >= LLDB_INVALID_ADDRESS - 4 * ptr_size)
+    return std::nullopt;
+
+  uint8_t bytes[4 * sizeof(uint64_t)];
+  Status error;
+  const size_t size = 4 * ptr_size;
+  if (process_sp->ReadMemory(*map, bytes, size, error) != size || error.Fail())
+    return std::nullopt;
+  DataExtractor data(bytes, size, process_sp->GetByteOrder(), ptr_size);
+  lldb::offset_t offset = ptr_size; // skip zone
+  return MapHeader{data.GetAddress(&offset), data.GetAddress(&offset),
+                   data.GetAddress(&offset)};
+}
+
+std::optional<uint64_t> ReadNodeCount(ValueObject &valobj, bool want_value) {
+  if (ValueObjectSP map_sp = GNUstepGetIvar(valobj, "map")) {
+    if (ValueObjectSP count = map_sp->GetChildMemberWithName("nodeCount")) {
+      bool success = false;
+      uint64_t value = count->GetValueAsUnsigned(0, &success);
+      if (success)
+        return value;
+      return std::nullopt;
+    }
+  }
+  if (auto header = ReadRuntimeMapHeader(valobj, want_value))
+    return header->node_count;
+  return std::nullopt;
 }
 
 /// Walks the map's buckets on demand, in bucket order (which is hash order,
@@ -89,23 +135,34 @@ public:
   /// Reads the table header. Returns false if \p valobj has no readable map.
   bool Init(ValueObject &valobj, bool want_value) {
     *this = MapWalker();
-    ValueObjectSP map_sp = GNUstepGetIvar(valobj, "map");
-    if (!map_sp)
-      return false;
-    ValueObjectSP count_sp = map_sp->GetChildMemberWithName("nodeCount");
-    ValueObjectSP bucket_count_sp =
-        map_sp->GetChildMemberWithName("bucketCount");
-    ValueObjectSP buckets_sp = map_sp->GetChildMemberWithName("buckets");
-    if (!count_sp || !bucket_count_sp || !buckets_sp)
-      return false;
     ProcessSP process_sp = valobj.GetProcessSP();
     if (!process_sp)
       return false;
     m_process_wp = process_sp;
     m_ptr_size = process_sp->GetAddressByteSize();
-    m_node_count = count_sp->GetValueAsUnsigned(0);
-    m_bucket_count = bucket_count_sp->GetValueAsUnsigned(0);
-    m_buckets = buckets_sp->GetValueAsUnsigned(0);
+    ValueObjectSP map_sp = GNUstepGetIvar(valobj, "map");
+    ValueObjectSP count_sp, bucket_count_sp, buckets_sp;
+    if (map_sp) {
+      count_sp = map_sp->GetChildMemberWithName("nodeCount");
+      bucket_count_sp = map_sp->GetChildMemberWithName("bucketCount");
+      buckets_sp = map_sp->GetChildMemberWithName("buckets");
+    }
+    const bool has_named_fields = count_sp && bucket_count_sp && buckets_sp;
+    if (has_named_fields) {
+      bool count_ok = false, bucket_count_ok = false, buckets_ok = false;
+      m_node_count = count_sp->GetValueAsUnsigned(0, &count_ok);
+      m_bucket_count = bucket_count_sp->GetValueAsUnsigned(0, &bucket_count_ok);
+      m_buckets = buckets_sp->GetValueAsUnsigned(0, &buckets_ok);
+      if (!count_ok || !bucket_count_ok || !buckets_ok)
+        return false;
+    } else {
+      auto header = ReadRuntimeMapHeader(valobj, want_value);
+      if (!header)
+        return false;
+      m_node_count = header->node_count;
+      m_bucket_count = header->bucket_count;
+      m_buckets = header->buckets;
+    }
     if (m_node_count == 0)
       return true;
     // The counts are inferior data, so a garbage header must not turn into
@@ -115,6 +172,18 @@ public:
     if (m_bucket_count == 0 || m_bucket_count > g_max_buckets ||
         m_node_count > g_max_buckets || m_buckets == 0)
       return false;
+
+    if (!has_named_fields) {
+      // These Foundation instantiations do not use GSI_MAP_NODE_CLASS.
+      // They have one pointer-sized key, and dictionaries also have a value.
+      m_bucket_stride = 2 * m_ptr_size;
+      m_first_node_offset = m_ptr_size;
+      m_next_offset = 0;
+      m_key_offset = m_ptr_size;
+      m_value_offset = want_value ? 2 * m_ptr_size : 0;
+      m_want_value = want_value;
+      return true;
+    }
 
     // GSIBucket is { nodeCount, firstNode }; a node is { nextInBucket, key
     // [, value] }, where the key and value are unions of pointer-sized
@@ -370,7 +439,7 @@ bool lldb_private::formatters::GNUstepNSDictionarySummaryProvider(
     ValueObject &valobj, Stream &stream, const TypeSummaryOptions &options) {
   if (!IsGNUstepObjCRuntime(valobj))
     return false;
-  std::optional<uint64_t> count = ReadNodeCount(valobj);
+  std::optional<uint64_t> count = ReadNodeCount(valobj, /*want_value=*/true);
   if (!count)
     return false;
   stream.Printf("%" PRIu64 " key/value pair%s", *count, *count == 1 ? "" : "s");
@@ -381,7 +450,7 @@ bool lldb_private::formatters::GNUstepNSSetSummaryProvider(
     ValueObject &valobj, Stream &stream, const TypeSummaryOptions &options) {
   if (!IsGNUstepObjCRuntime(valobj))
     return false;
-  std::optional<uint64_t> count = ReadNodeCount(valobj);
+  std::optional<uint64_t> count = ReadNodeCount(valobj, /*want_value=*/false);
   if (!count)
     return false;
   stream.Printf("%" PRIu64 " element%s", *count, *count == 1 ? "" : "s");

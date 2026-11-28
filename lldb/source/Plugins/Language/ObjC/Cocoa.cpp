@@ -800,9 +800,9 @@ bool lldb_private::formatters::NSURLSummaryProvider(
 
   if (!runtime)
     return false;
-  // This reads Apple's Foundation layout, which gnustep-base does not share.
+  // gnustep-base lays its classes out differently; hand those over.
   if (llvm::isa<GNUstepObjCRuntime>(runtime))
-    return false;
+    return GNUstepNSURLSummaryProvider(valobj, stream, options);
 
   ObjCLanguageRuntime::ClassDescriptorSP descriptor(
       runtime->GetClassDescriptor(valobj));

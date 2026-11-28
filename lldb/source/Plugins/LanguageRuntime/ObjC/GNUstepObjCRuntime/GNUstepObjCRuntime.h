@@ -128,10 +128,28 @@ public:
 
   ClassDescriptorSP GetClassDescriptorFromISA(ObjCISA isa) override;
 
+  ObjCISA GetISA(ConstString name) override;
+
+  /// The class named \p name, including one swept before the runtime had
+  /// resolved it.
+  ClassDescriptorSP GetClassDescriptorByName(ConstString name);
+
   /// Realizes libobjc2's type encodings, which is what makes the ivar and
   /// method metadata usable as types. Built on first use and kept, because
   /// the types it returns are only valid in the AST it created them in.
   EncodingToTypeSP GetEncodingToType() override;
+
+  /// Byte offset of ivar \p ivar_name within \p parent_qual_type, or
+  /// LLDB_INVALID_IVAR_OFFSET. Without this the offset comes from laying the
+  /// class out as a plain struct, which libobjc2's does not match.
+  size_t GetByteOffsetForIvar(CompilerType &parent_qual_type,
+                              const char *ivar_name) override;
+
+  /// Size of an Objective-C class in bits: libobjc2's `instance_size`, once
+  /// the class is resolved. The inherited estimate, the end of the class's
+  /// own last ivar, misses inherited ivars and trailing padding.
+  std::optional<uint64_t>
+  GetTypeBitSize(const CompilerType &compiler_type) override;
 
   /// Lazily-built FunctionCaller for a utility function that resolves a
   /// method implementation via libobjc2's
@@ -161,6 +179,19 @@ public:
   /// string is gone by the time a debugger sees it. No code is run in the
   /// inferior to find it.
   ConstString GetSelectorName(lldb::addr_t sel_addr);
+
+  /// Address of the runtime variable a JIT'd expression's symbol refers to,
+  /// for the ivar-offset symbols the gnustep-2.x ABI emits; other symbols are
+  /// not answered. Only consulted after the inferior's own symbol table has
+  /// been tried.
+  lldb::addr_t LookupRuntimeSymbol(llvm::StringRef name) override;
+
+  /// Splits `__objc_ivar_offset_<Class>.<ivar>.<mangled type encoding>` into
+  /// its class and ivar names, false if \p symbol is not one. Static so it can
+  /// be tested without a process.
+  static bool ParseIvarOffsetSymbol(llvm::StringRef symbol,
+                                    llvm::StringRef &class_name,
+                                    llvm::StringRef &ivar_name);
 
 protected:
   /// Drops everything cached from looking symbols up in \p module_list, so
@@ -252,6 +283,10 @@ protected:
   /// the next update is not kept alive for it.
   std::vector<lldb::ModuleWP> m_pending_modules;
   bool m_swept_all_modules = false;
+
+  /// Classes whose symbol was swept before the runtime resolved them, by
+  /// name. GetISA retries them on demand.
+  llvm::DenseMap<ConstString, ObjCISA> m_unresolved_classes;
 
   /// Set when new modules arrive; cleared once the ISA-to-descriptor map has
   /// been refreshed, so the symbol sweep only reruns after module changes.
