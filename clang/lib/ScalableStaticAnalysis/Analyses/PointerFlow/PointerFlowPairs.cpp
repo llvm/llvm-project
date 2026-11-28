@@ -157,7 +157,8 @@ bool findUntypedPairsInDecl(const Decl *D,
 ///
 /// - suppose 'LHS' has type 'int *',
 ///   - it finds in '(LHS, nullptr)' one pair '(LHS, nullptr)'.
-bool matchPtrOrArrPairs(const PointerFlowPairMatcher &Matcher, PointerFlowPair Pair,
+bool matchPtrOrArrPairs(const PointerFlowPairMatcher &Matcher,
+                        PointerFlowPair Pair,
                         llvm::SmallVectorImpl<PointerFlowPair> &Result);
 } // namespace
 
@@ -258,7 +259,8 @@ bool matchInitializerListForRecordArrayRecursive(
   return false;
 }
 
-bool matchPtrOrArrPairs(const PointerFlowPairMatcher &Matcher, PointerFlowPair Pair,
+bool matchPtrOrArrPairs(const PointerFlowPairMatcher &Matcher,
+                        PointerFlowPair Pair,
                         llvm::SmallVectorImpl<PointerFlowPair> &Result) {
   // - Base case: `RHS` is not a InitListExpr;
   // - Call `matchInitializerListForRecordDeclRecursive` to handle
