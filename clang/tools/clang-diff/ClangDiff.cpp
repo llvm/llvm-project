@@ -11,14 +11,12 @@
 //
 //===----------------------------------------------------------------------===//
 
-#define OPTIONS_STRUCT_DECL
-#include "Opts.inc"
-
 #include "clang/Tooling/ASTDiff/ASTDiff.h"
 #include "clang/Tooling/CommonOptionsParser.h"
 #include "clang/Tooling/Tooling.h"
 #include "llvm/Option/OptionsStruct.h"
 
+#define OPTIONS_STRUCT_DECL
 #define OPTIONS_STRUCT_DEFS
 #include "Opts.inc"
 
