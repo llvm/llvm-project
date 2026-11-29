@@ -35,11 +35,13 @@
 
 namespace llvm {
 class AssumptionCache;
+class BasicBlock;
 class BatchAAResults;
 class CallInst;
 class Constant;
 class DataLayout;
 class DebugLoc;
+class DominatorTree;
 class InsertElementInst;
 class Instruction;
 class IRBuilderBase;
@@ -139,42 +141,43 @@ Intrinsic::ID isEquivalentIntrinsicID(Intrinsic::ID LHS, Intrinsic::ID RHS);
 
 /// Returns true if \p CI accesses only the memory of its arguments and has the
 /// vector variants or, for \p ReVec, calls the vector function.
-bool isVectorizableArgMemCall(const CallInst *CI, const TargetLibraryInfo *TLI,
+bool isVectorizableArgMemCall(const CallInst *CI, const TargetLibraryInfo &TLI,
                               bool ReVec);
 
 /// Returns the unmasked vector variant of \p CI for \p VF elements, none for
-/// the nobuiltin call. For the known lane calls \p VL, the variant, taking the
-/// trailing arguments as linear scalars of the first lane, is preferred if
-/// these arguments advance by the linear steps across the lanes. Otherwise, the
-/// variant with all the arguments vectorized is returned, which may be wider
-/// than \p VF for the non-power-of-2 \p VF of the calls without memory
-/// accesses. The calls of the vector function use the vector function of the
-/// same scalar function, which processes all the elements.
+/// the nobuiltin or vararg call. For the known lane calls \p VL, the variant,
+/// taking the trailing arguments as linear scalars of the first lane, is
+/// preferred if \p AllowLinear is set and these arguments advance by the linear
+/// steps across the lanes. Otherwise, the variant with all the arguments
+/// vectorized is returned, which may be wider than \p VF for the non-power-of-2
+/// \p VF of the calls without memory accesses. The calls of the vector function
+/// use the vector function of the same scalar function, which processes all the
+/// elements.
 std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
                                            ArrayRef<Value *> VL,
                                            ScalarEvolution &SE,
-                                           const TargetLibraryInfo *TLI);
+                                           const TargetLibraryInfo &TLI,
+                                           bool AllowLinear = true);
 
 /// Returns the number of the leading calls of \p VL, which form the widest
-/// power-of-2 part with the vector variant of \p CI, if the remaining calls are
-/// covered by such parts of at least 2 calls too. Returns 0 otherwise.
-unsigned getCallVariantPartVF(const CallInst *CI, ArrayRef<Value *> VL,
-                              ScalarEvolution &SE,
-                              const TargetLibraryInfo *TLI);
+/// power-of-2 part with a vector variant, if the remaining calls are covered
+/// by such parts of at least 2 calls too. Returns 0 otherwise.
+unsigned getCallVariantPartVF(ArrayRef<Value *> VL, ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI);
 
 /// Returns the number of the leading arguments of the calls \p VL with the main
 /// call \p CI, vectorized for the vector variant. The remaining linear
 /// arguments are passed as the scalars of the first lane.
 unsigned getNumVectorCallArgs(const CallInst *CI, ArrayRef<Value *> VL,
                               ScalarEvolution &SE,
-                              const TargetLibraryInfo *TLI);
+                              const TargetLibraryInfo &TLI);
 
-/// Returns true if the linear pointer arguments of the vector variant
-/// \p Variant may overlap in some of the calls \p VL. The vector function may
+/// Returns true if the pointer arguments of the calls \p VL with the main call
+/// \p CI may overlap in some of the writing calls. The vector function may
 /// write the results in the order, different from the scalar function.
-bool mayOverlapLinearPointers(const VFInfo &Variant, ArrayRef<Value *> VL,
-                              BatchAAResults &BatchAA,
-                              const TargetLibraryInfo *TLI);
+bool mayOverlapCallPointers(const CallInst *CI, ArrayRef<Value *> VL,
+                            BatchAAResults &BatchAA,
+                            const TargetLibraryInfo &TLI);
 
 /// Returns the mask, widening \p VF lanes to \p PaddedVF lanes. The padded
 /// lanes repeat the first lane, since the vector function may require
@@ -354,6 +357,19 @@ Value *createInsertVector(
 /// Generates subvector extract.
 Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
                            unsigned SubVecVF, unsigned Index);
+
+/// \returns true if \p InsertPt dominates all the uses of \p I from the block
+/// of \p InsertPt. Returns false if \p I precedes \p InsertPt and has too many
+/// uses to check.
+bool dominatesAllUses(const DominatorTree &DT, const Instruction &InsertPt,
+                      const Instruction &I);
+
+/// \returns the division of \p X by \p Y in the block \p BB, paired with the
+/// remainder \p Opcode of the same operands, for which \p Pred holds, or
+/// nullptr.
+Instruction *findPairedDivision(unsigned Opcode, Value *X, Value *Y,
+                                const BasicBlock *BB,
+                                function_ref<bool(Instruction *)> Pred);
 
 /// Specifies the way the mask should be analyzed for undefs/poisonous elements
 /// in the shuffle mask.

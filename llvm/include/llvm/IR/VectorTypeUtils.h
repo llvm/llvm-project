@@ -70,7 +70,8 @@ inline Type *toScalarizedTy(Type *Ty) {
 }
 
 /// A helper for converting the return and parameter types of the function type
-/// \p FTy to scalarized types.
+/// \p FTy to scalarized types. Note: Only unpacked literal struct types are
+/// supported.
 LLVM_ABI FunctionType *toScalarizedFunctionTy(FunctionType *FTy);
 
 /// Returns true if `Ty` is a vector type or a struct of vector types where all
