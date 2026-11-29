@@ -442,12 +442,6 @@ public:
     return Candidate.getRootNodeTypeWithNoCast();
   }
 
-  /// Checks if the root graph node can be emitted with narrower bitwidth at
-  /// codegen and returns it signedness, if so.
-  bool isSignedMinBitwidthRootNode() const {
-    return Candidate.MinBWs.at(&Candidate.getRootNode()).second;
-  }
-
   /// Returns reduction type after minbitdth analysis.
   FixedVectorType *getReductionType() const {
     if (Candidate.ReductionBitWidth == 0 ||
@@ -3907,6 +3901,12 @@ private:
     /// Returns the scalars of the root node.
     ArrayRef<Value *> getRootNodeScalars() const {
       return getRootNode().Scalars;
+    }
+
+    /// Checks if the root graph node can be emitted with narrower bitwidth at
+    /// codegen and returns it signedness, if so.
+    bool isSignedMinBitwidthRootNode() const {
+      return MinBWs.at(&getRootNode()).second;
     }
 
     /// Returns the type/is-signed info for the root node in the graph without
@@ -35040,7 +35040,7 @@ public:
           if (VectorizedRoot->getType()->getScalarType() != NarrowTy) {
             VectorizedRoot = Builder.CreateIntCast(
                 VectorizedRoot, getWidenedType(NarrowTy, VF),
-                V.isSignedMinBitwidthRootNode());
+                V.Candidate.isSignedMinBitwidthRootNode());
             ++NumVectorInstructions;
           }
           SmallVector<Constant *> ShiftConsts(VF, ConstantInt::get(WideTy, 0));
@@ -35092,7 +35092,8 @@ public:
                 ? SameValuesCounter.front().second
                 : 1,
             RedScalarTy != ScalarTy->getScalarType()
-                ? NarrowedLeafShifts.empty() && V.isSignedMinBitwidthRootNode()
+                ? NarrowedLeafShifts.empty() &&
+                      V.Candidate.isSignedMinBitwidthRootNode()
                 : true,
             V.isReducedBitcastRoot() || V.isReducedCmpBitcastRoot() ||
                 !VectorizedRoot->getType()->isVectorTy(),
@@ -36543,7 +36544,7 @@ private:
     if (VTy->getElementType() != ScalarTy) {
       VectorizedValue = Builder.CreateIntCast(
           VectorizedValue, getWidenedType(ScalarTy, VTy->getNumElements()),
-          R.isSignedMinBitwidthRootNode());
+          R.Candidate.isSignedMinBitwidthRootNode());
     }
     assert(TrackedToOrig.size() == VTy->getNumElements() &&
            "Expected the original value for each lane.");
