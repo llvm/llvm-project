@@ -15,11 +15,11 @@ using namespace lldb_private;
 using namespace lldb_private::formatters;
 
 //
-// We are supporting two versions of libc++ std::atomic
+// We are supporting three versions of libc++ std::atomic
 //
 // Given std::atomic<int> i;
 //
-// The previous version of std::atomic was laid out like this
+// 1. The oldest version of std::atomic was laid out like this
 //
 // (lldb) frame var -L -R i
 // 0x00007ffeefbff9a0: (std::__1::atomic<int>) i = {
@@ -30,7 +30,9 @@ using namespace lldb_private::formatters;
 //    }
 // }
 //
-// In this case we need to obtain __a_ and the current version is laid out as so
+// In this case we need to obtain __a_.
+//
+// 2. The next version wrapped the value in __cxx_atomic_impl
 //
 // (lldb) frame var -L -R i
 // 0x00007ffeefbff9b0: (std::__1::atomic<int>) i = {
@@ -45,27 +47,56 @@ using namespace lldb_private::formatters;
 //    }
 //}
 //
-// In this case we need to obtain __a_value
+// In this case we need to obtain __a_value.
 //
-// The below method covers both cases and returns the relevant member as a
+// 3. The current version has the same layout as 2, but the members are renamed
+//
+// (lldb) frame var -L -R i
+// 0x00007ffeefbff9b0: (std::__1::atomic<int>) i = {
+// 0x00007ffeefbff9b0:   std::__1::__atomic_base<int, true> = {
+// 0x00007ffeefbff9b0:     std::__1::__atomic_base<int, false> = {
+// 0x00007ffeefbff9b0:       __atomic_impl_ = {
+// 0x00007ffeefbff9b0:         std::__1::__cxx_atomic_base_impl<int> = {
+// 0x00007ffeefbff9b0:           __atomic_value_ = 5
+//                }
+//          }
+//       }
+//    }
+//}
+//
+// In this case we need to obtain __atomic_value_. With GCC-style atomics the
+// innermost member is named __value_ instead.
+//
+// The below method covers all cases and returns the relevant member as a
 // ValueObjectSP
 //
-ValueObjectSP
-lldb_private::formatters::GetLibCxxAtomicValue(ValueObject &valobj) {
+static ValueObjectSP
+GetFirstChildMemberWithName(ValueObject &valobj,
+                            std::initializer_list<llvm::StringRef> names) {
+  for (llvm::StringRef name : names)
+    if (ValueObjectSP child = valobj.GetChildMemberWithName(name))
+      return child;
+  return {};
+}
+
+static ValueObjectSP GetLibCxxAtomicImpl(ValueObject &valobj) {
   ValueObjectSP non_sythetic = valobj.GetNonSyntheticValue();
   if (!non_sythetic)
     return {};
+  return GetFirstChildMemberWithName(*non_sythetic, {"__atomic_impl_", "__a_"});
+}
 
-  ValueObjectSP member__a_ = non_sythetic->GetChildMemberWithName("__a_");
-  if (!member__a_)
+ValueObjectSP
+lldb_private::formatters::GetLibCxxAtomicValue(ValueObject &valobj) {
+  ValueObjectSP atomic_impl = GetLibCxxAtomicImpl(valobj);
+  if (!atomic_impl)
     return {};
 
-  ValueObjectSP member__a_value =
-      member__a_->GetChildMemberWithName("__a_value");
-  if (!member__a_value)
-    return member__a_;
+  if (ValueObjectSP atomic_value = GetFirstChildMemberWithName(
+          *atomic_impl, {"__atomic_value_", "__value_", "__a_value"}))
+    return atomic_value;
 
-  return member__a_value;
+  return atomic_impl;
 }
 
 bool lldb_private::formatters::LibCxxAtomicSummaryProvider(
@@ -148,7 +179,5 @@ lldb_private::formatters::LibcxxAtomicSyntheticFrontEndCreator(
 }
 
 bool lldb_private::formatters::IsLibCxxAtomic(ValueObject &valobj) {
-  if (auto valobj_sp = valobj.GetNonSyntheticValue())
-    return valobj_sp->GetChildMemberWithName("__a_") != nullptr;
-  return false;
+  return GetLibCxxAtomicImpl(valobj) != nullptr;
 }
