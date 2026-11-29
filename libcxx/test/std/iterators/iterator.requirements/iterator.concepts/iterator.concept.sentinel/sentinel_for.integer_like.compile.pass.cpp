@@ -34,7 +34,7 @@ struct FwdIter {
   FwdIter& operator++();
   FwdIter operator++(int);
 
-  friend bool operator==(const FwdIter&, const FwdIter&);
+  friend bool operator==(const FwdIter&, const FwdIter&) { return true; }
 };
 
 static_assert(std::forward_iterator<FwdIter<OmniConv>>);
