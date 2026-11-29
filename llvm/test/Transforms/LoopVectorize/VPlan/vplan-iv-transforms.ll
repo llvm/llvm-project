@@ -372,53 +372,30 @@ exit:
 define i32 @early_exit_two_ivs_via_latch_phis(i32 %n, i32 %w, ptr %count.out) {
 ; CHECK-LABEL: VPlan for loop in 'early_exit_two_ivs_via_latch_phis'
 ; CHECK:  VPlan 'Initial VPlan for VF={8},UF>=1' {
-; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
-; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
-; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
-; CHECK-NEXT:  Live-in ir<%n> = original trip-count
+; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF * UF
+; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = vector-trip-count
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    EMIT vp<[[VP2:%[0-9]+]]> = EXPAND SCEV (1 + (((-1 + (4 smax %w))<nsw> /u 4) umin_seq (-1 + %n)))<nuw><nsw>
 ; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
-; CHECK-NEXT:    vp<[[VP3:%[0-9]+]]> = DERIVED-IV ir<%n> + vp<[[VP2]]> * ir<-1>
-; CHECK-NEXT:    vp<[[VP4:%[0-9]+]]> = DERIVED-IV ir<0> + vp<[[VP2]]> * ir<4>
+; CHECK-NEXT:    vp<[[VP3:%[0-9]+]]> = DERIVED-IV ir<%n> + vp<[[VP1]]> * ir<-1>
+; CHECK-NEXT:    vp<[[VP4:%[0-9]+]]> = DERIVED-IV ir<0> + vp<[[VP1]]> * ir<4>
 ; CHECK-NEXT:  Successor(s): vector loop
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  <x1> vector loop: {
 ; CHECK-NEXT:  vp<[[VP5:%[0-9]+]]> = CANONICAL-IV
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
-; CHECK-NEXT:      ir<%cnt> = WIDEN-INDUCTION nsw ir<%n>, ir<-1>, vp<[[VP0]]>
-; CHECK-NEXT:      ir<%x> = WIDEN-INDUCTION nsw ir<0>, ir<4>, vp<[[VP0]]>
-; CHECK-NEXT:      WIDEN ir<%x.next> = add nsw ir<%x>, ir<4>
-; CHECK-NEXT:      WIDEN ir<%c> = icmp sge ir<%x.next>, ir<%w>
-; CHECK-NEXT:      EMIT vp<[[VP6:%[0-9]+]]> = freeze ir<%c>
-; CHECK-NEXT:      EMIT vp<[[VP7:%[0-9]+]]> = any-of vp<[[VP6]]>
-; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP5]]>, vp<[[VP1]]>
-; CHECK-NEXT:      EMIT vp<[[VP8:%[0-9]+]]> = icmp eq vp<%index.next>, vp<[[VP2]]>
-; CHECK-NEXT:      EMIT branch-on-two-conds vp<[[VP7]]>, vp<[[VP8]]>
+; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP5]]>, vp<[[VP0]]>
+; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP1]]>
 ; CHECK-NEXT:    No successors
 ; CHECK-NEXT:  }
-; CHECK-NEXT:  Successor(s): vector.early.exit, middle.block
+; CHECK-NEXT:  Successor(s): middle.block
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  middle.block:
-; CHECK-NEXT:    EMIT vp<%cmp.n> = icmp eq ir<%n>, vp<[[VP2]]>
-; CHECK-NEXT:    EMIT branch-on-cond vp<%cmp.n>
-; CHECK-NEXT:  Successor(s): ir-bb<exit>, scalar.ph
-; CHECK-EMPTY:
-; CHECK-NEXT:  vector.early.exit:
-; CHECK-NEXT:    WIDEN ir<%cnt.next> = add nsw ir<%cnt>, ir<-1>
-; CHECK-NEXT:    EMIT vp<%first.active.lane> = first-active-lane vp<[[VP6]]>
-; CHECK-NEXT:    EMIT vp<%early.exit.value> = extract-lane vp<%first.active.lane>, ir<%x.next>
-; CHECK-NEXT:    EMIT vp<%early.exit.value>.1 = extract-lane vp<%first.active.lane>, ir<%cnt.next>
-; CHECK-NEXT:  Successor(s): ir-bb<exit>
-; CHECK-EMPTY:
-; CHECK-NEXT:  ir-bb<exit>:
-; CHECK-NEXT:    IR   %res.x = phi i32 [ %x.next, %loop.header ], [ %x.latch, %loop.latch ] (extra operands: vp<[[VP4]]> from middle.block, vp<%early.exit.value> from vector.early.exit)
-; CHECK-NEXT:    IR   %res.cnt = phi i32 [ %cnt.next, %loop.header ], [ 0, %loop.latch ] (extra operands: ir<0> from middle.block, vp<%early.exit.value>.1 from vector.early.exit)
-; CHECK-NEXT:    IR   store i32 %res.cnt, ptr %count.out, align 4
-; CHECK-NEXT:  No successors
+; CHECK-NEXT:  Successor(s): scalar.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  scalar.ph:
 ; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP3]]>, middle.block ], [ ir<%n>, ir-bb<entry> ]
