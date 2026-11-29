@@ -1,5 +1,12 @@
 // RUN: mlir-opt %s -convert-vector-to-llvm="enable-x86" | mlir-opt | FileCheck %s
 
+// CHECK-LABEL: ace_bsr_init(
+// CHECK: llvm.call_intrinsic "llvm.x86.acev1.bsrinit"() : () -> ()
+func.func @ace_bsr_init() {
+  x86.ace.bsr_init
+  return
+}
+
 // CHECK-LABEL: ace_mulf8_bf8(
 // CHECK: llvm.call_intrinsic "llvm.x86.tilezero.internal"
 // CHECK: llvm.call_intrinsic "llvm.x86.acev1.top4mxbf8ps.internal"
