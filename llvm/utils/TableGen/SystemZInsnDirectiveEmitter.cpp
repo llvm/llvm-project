@@ -104,8 +104,8 @@ static void emitInsnDirectiveMatchTable(const RecordKeeper &RK,
   OS << "constexpr unsigned MAX_INSN_OPERANDNUM = " << MaxOperandCount << ";\n";
   OS << "\n";
   OS << "struct InsnMatchEntry {\n";
-  OS << "  StringRef Format;\n";
-  OS << "  uint64_t Opcode;\n";
+  OS << "  char Format[6];\n";
+  OS << "  uint32_t Opcode;\n";
   OS << "  uint32_t NumOperands;\n";
   OS << "  uint32_t NumOptionalOperands;\n";
   OS << "  MatchClassKind OperandKinds[MAX_INSN_OPERANDNUM];\n";
@@ -120,13 +120,13 @@ static void emitInsnDirectiveMatchTable(const RecordKeeper &RK,
   OS << "  }\n";
   OS << "  bool operator()(const InsnMatchEntry &LHS,\n";
   OS << "                  const InsnMatchEntry &RHS) {\n";
-  OS << "    return LHS.Format < RHS.Format;\n";
+  OS << "    return StringRef(LHS.Format) < StringRef(RHS.Format);\n";
   OS << "  }\n";
   OS << "};\n";
   OS << "\n";
   OS << "/* Format, Opcode, NumOperands, NumOptionalOperands, OperandKinds "
         "*/\n";
-  OS << "static InsnMatchEntry InsnMatchTable[] = {\n";
+  OS << "constexpr InsnMatchEntry InsnMatchTable[] = {\n";
   for (const InsnMatchEntry &Entry : Entries) {
     OS << "  {\"" << Entry.Format << "\", " << Entry.Opcode << ", "
        << Entry.OperandKinds.size() << ", " << Entry.NumOptionalOperands
