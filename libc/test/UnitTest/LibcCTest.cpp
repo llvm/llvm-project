@@ -14,7 +14,12 @@
 #include "test/UnitTest/LibcCTest.h"
 #include "test/UnitTest/Test.h"
 
-#if defined(LIBC_COPT_TEST_USE_GTEST) || defined(LIBC_COPT_TEST_USE_PIGWEED)
+#if defined(LIBC_COPT_TEST_USE_ZXTEST)
+
+// With zxtest, LibcCTest.h uses zxtest's native C test frontend directly and
+// does not need C++ registration glue here.
+
+#elif defined(LIBC_COPT_TEST_USE_GTEST) || defined(LIBC_COPT_TEST_USE_PIGWEED)
 
 #include <string>
 #include <string_view>
@@ -46,10 +51,6 @@ extern "C" void libc_c_test_fail(const char *cond, int expected,
       << "Expected (" << cond << ") to be " << (expected ? "true" : "false");
 }
 
-#elif defined(LIBC_COPT_TEST_USE_ZXTEST)
-
-#error "LibcCTest does not support LIBC_COPT_TEST_USE_ZXTEST"
-
 #else
 
 namespace {
@@ -73,4 +74,6 @@ extern "C" void libc_c_test_fail(const char *cond, int expected,
 
 #endif
 
+#ifndef LIBC_COPT_TEST_USE_ZXTEST
 extern "C" void libc_c_test_anchor() {}
+#endif
