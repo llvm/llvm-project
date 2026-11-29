@@ -98,6 +98,156 @@ vsqrtph           %zmm16, %zmm19 {k1}{z}
 vsqrtph           (%rax), %zmm19 {k1}{z}
 vsqrtph           (%rax){1to32}, %zmm19 {k1}{z}
 
+vfmadd132ph        %zmm16, %zmm17, %zmm19
+vfmadd132ph        (%rax), %zmm17, %zmm19
+vfmadd132ph        (%rax){1to32}, %zmm17, %zmm19
+vfmadd132ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmadd132ph        (%rax), %zmm17, %zmm19 {k1}
+vfmadd132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmadd132ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmadd132ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmadd132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmadd213ph        %zmm16, %zmm17, %zmm19
+vfmadd213ph        (%rax), %zmm17, %zmm19
+vfmadd213ph        (%rax){1to32}, %zmm17, %zmm19
+vfmadd213ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmadd213ph        (%rax), %zmm17, %zmm19 {k1}
+vfmadd213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmadd213ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmadd213ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmadd213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmadd231ph        %zmm16, %zmm17, %zmm19
+vfmadd231ph        (%rax), %zmm17, %zmm19
+vfmadd231ph        (%rax){1to32}, %zmm17, %zmm19
+vfmadd231ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmadd231ph        (%rax), %zmm17, %zmm19 {k1}
+vfmadd231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmadd231ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmadd231ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmadd231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmsub132ph        %zmm16, %zmm17, %zmm19
+vfmsub132ph        (%rax), %zmm17, %zmm19
+vfmsub132ph        (%rax){1to32}, %zmm17, %zmm19
+vfmsub132ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmsub132ph        (%rax), %zmm17, %zmm19 {k1}
+vfmsub132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmsub132ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmsub132ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmsub132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmsub213ph        %zmm16, %zmm17, %zmm19
+vfmsub213ph        (%rax), %zmm17, %zmm19
+vfmsub213ph        (%rax){1to32}, %zmm17, %zmm19
+vfmsub213ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmsub213ph        (%rax), %zmm17, %zmm19 {k1}
+vfmsub213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmsub213ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmsub213ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmsub213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmsub231ph        %zmm16, %zmm17, %zmm19
+vfmsub231ph        (%rax), %zmm17, %zmm19
+vfmsub231ph        (%rax){1to32}, %zmm17, %zmm19
+vfmsub231ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmsub231ph        (%rax), %zmm17, %zmm19 {k1}
+vfmsub231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmsub231ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmsub231ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmsub231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfnmadd132ph        %zmm16, %zmm17, %zmm19
+vfnmadd132ph        (%rax), %zmm17, %zmm19
+vfnmadd132ph        (%rax){1to32}, %zmm17, %zmm19
+vfnmadd132ph        %zmm16, %zmm17, %zmm19 {k1}
+vfnmadd132ph        (%rax), %zmm17, %zmm19 {k1}
+vfnmadd132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfnmadd132ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfnmadd132ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfnmadd132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfnmadd213ph        %zmm16, %zmm17, %zmm19
+vfnmadd213ph        (%rax), %zmm17, %zmm19
+vfnmadd213ph        (%rax){1to32}, %zmm17, %zmm19
+vfnmadd213ph        %zmm16, %zmm17, %zmm19 {k1}
+vfnmadd213ph        (%rax), %zmm17, %zmm19 {k1}
+vfnmadd213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfnmadd213ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfnmadd213ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfnmadd213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfnmadd231ph        %zmm16, %zmm17, %zmm19
+vfnmadd231ph        (%rax), %zmm17, %zmm19
+vfnmadd231ph        (%rax){1to32}, %zmm17, %zmm19
+vfnmadd231ph        %zmm16, %zmm17, %zmm19 {k1}
+vfnmadd231ph        (%rax), %zmm17, %zmm19 {k1}
+vfnmadd231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfnmadd231ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfnmadd231ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfnmadd231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmaddsub132ph        %zmm16, %zmm17, %zmm19
+vfmaddsub132ph        (%rax), %zmm17, %zmm19
+vfmaddsub132ph        (%rax){1to32}, %zmm17, %zmm19
+vfmaddsub132ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmaddsub132ph        (%rax), %zmm17, %zmm19 {k1}
+vfmaddsub132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmaddsub132ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmaddsub132ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmaddsub132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmaddsub213ph        %zmm16, %zmm17, %zmm19
+vfmaddsub213ph        (%rax), %zmm17, %zmm19
+vfmaddsub213ph        (%rax){1to32}, %zmm17, %zmm19
+vfmaddsub213ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmaddsub213ph        (%rax), %zmm17, %zmm19 {k1}
+vfmaddsub213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmaddsub213ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmaddsub213ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmaddsub213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmaddsub231ph        %zmm16, %zmm17, %zmm19
+vfmaddsub231ph        (%rax), %zmm17, %zmm19
+vfmaddsub231ph        (%rax){1to32}, %zmm17, %zmm19
+vfmaddsub231ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmaddsub231ph        (%rax), %zmm17, %zmm19 {k1}
+vfmaddsub231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmaddsub231ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmaddsub231ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmaddsub231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmsubadd132ph        %zmm16, %zmm17, %zmm19
+vfmsubadd132ph        (%rax), %zmm17, %zmm19
+vfmsubadd132ph        (%rax){1to32}, %zmm17, %zmm19
+vfmsubadd132ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmsubadd132ph        (%rax), %zmm17, %zmm19 {k1}
+vfmsubadd132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmsubadd132ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmsubadd132ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmsubadd132ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmsubadd213ph        %zmm16, %zmm17, %zmm19
+vfmsubadd213ph        (%rax), %zmm17, %zmm19
+vfmsubadd213ph        (%rax){1to32}, %zmm17, %zmm19
+vfmsubadd213ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmsubadd213ph        (%rax), %zmm17, %zmm19 {k1}
+vfmsubadd213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmsubadd213ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmsubadd213ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmsubadd213ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
+vfmsubadd231ph        %zmm16, %zmm17, %zmm19
+vfmsubadd231ph        (%rax), %zmm17, %zmm19
+vfmsubadd231ph        (%rax){1to32}, %zmm17, %zmm19
+vfmsubadd231ph        %zmm16, %zmm17, %zmm19 {k1}
+vfmsubadd231ph        (%rax), %zmm17, %zmm19 {k1}
+vfmsubadd231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}
+vfmsubadd231ph        %zmm16, %zmm17, %zmm19 {k1}{z}
+vfmsubadd231ph        (%rax), %zmm17, %zmm19 {k1}{z}
+vfmsubadd231ph        (%rax){1to32}, %zmm17, %zmm19 {k1}{z}
+
 # CHECK:      Instruction Info:
 # CHECK-NEXT: [1]: #uOps
 # CHECK-NEXT: [2]: Latency
@@ -194,6 +344,141 @@ vsqrtph           (%rax){1to32}, %zmm19 {k1}{z}
 # CHECK-NEXT:  3      29    28.00                       vsqrtph	%zmm16, %zmm19 {%k1} {z}
 # CHECK-NEXT:  4      36    28.00   *                   vsqrtph	(%rax), %zmm19 {%k1} {z}
 # CHECK-NEXT:  4      36    28.00   *                   vsqrtph	(%rax){1to32}, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmadd132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmadd132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmadd132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmadd213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmadd213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmadd213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmadd231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmadd231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmadd231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsub231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsub231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsub231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfnmadd132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfnmadd132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfnmadd132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfnmadd213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfnmadd213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfnmadd213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfnmadd231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfnmadd231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfnmadd231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfnmadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmaddsub132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmaddsub132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmaddsub132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmaddsub213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmaddsub213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmaddsub213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmaddsub231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmaddsub231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmaddsub231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmaddsub231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsubadd132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsubadd132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsubadd132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsubadd213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsubadd213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsubadd213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      5     0.50                        vfmsubadd231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  1      5     0.50                        vfmsubadd231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      5     0.50                        vfmsubadd231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  2      10    0.50    *                   vfmsubadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SBDivider
@@ -207,7 +492,7 @@ vsqrtph           (%rax){1to32}, %zmm19 {k1}{z}
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]
-# CHECK-NEXT:  -     504.00 67.50  46.50   -     9.00   29.00  29.00
+# CHECK-NEXT:  -     504.00 135.00 114.00  -     9.00   74.00  74.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]  Instructions:
@@ -298,3 +583,138 @@ vsqrtph           (%rax){1to32}, %zmm19 {k1}{z}
 # CHECK-NEXT:  -     28.00  2.50    -      -     0.50    -      -     vsqrtph	%zmm16, %zmm19 {%k1} {z}
 # CHECK-NEXT:  -     28.00  2.50    -      -     0.50   0.50   0.50   vsqrtph	(%rax), %zmm19 {%k1} {z}
 # CHECK-NEXT:  -     28.00  2.50    -      -     0.50   0.50   0.50   vsqrtph	(%rax){1to32}, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmadd231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsub231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsub231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfnmadd132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfnmadd132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfnmadd132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfnmadd213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfnmadd213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfnmadd213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfnmadd231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfnmadd231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfnmadd231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfnmadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmaddsub132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmaddsub132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmaddsub132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmaddsub213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmaddsub213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmaddsub213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmaddsub231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmaddsub231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmaddsub231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmaddsub231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsubadd132ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd132ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd132ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsubadd132ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd132ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsubadd132ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd132ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd132ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsubadd213ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd213ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd213ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsubadd213ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd213ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsubadd213ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd213ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd213ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsubadd231ph	%zmm16, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd231ph	(%rax), %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd231ph	(%rax){1to32}, %zmm17, %zmm19
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsubadd231ph	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd231ph	(%rax), %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -      -      -     vfmsubadd231ph	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd231ph	(%rax), %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  -      -     0.50   0.50    -      -     0.50   0.50   vfmsubadd231ph	(%rax){1to32}, %zmm17, %zmm19 {%k1} {z}
