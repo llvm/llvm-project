@@ -69,9 +69,9 @@ struct PointerFlowPair {
                   "Visitor(const ValueDecl *, bool, Args...) must return T");
     static_assert(std::is_invocable_r_v<T, F, const Expr *, Args...>,
                   "Visitor(const Expr *, Args...) must return T");
-    if (const auto *VD = LHS.dyn_cast<const ValueDecl *>())
+    if (const auto *VD = dyn_cast_if_present<const ValueDecl *>(LHS))
       return Visitor(VD, IsLHSRet, ExtraArgs...);
-    return Visitor(LHS.dyn_cast<const Expr *>(), ExtraArgs...);
+    return Visitor(dyn_cast_if_present<const Expr *>(LHS), ExtraArgs...);
   }
 };
 
