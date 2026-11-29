@@ -11434,22 +11434,22 @@ static SDValue lowerShuffleAsBitBlend(const SDLoc &DL, MVT VT, SDValue V1,
   unsigned EltSizeInBIts = VT.getScalarSizeInBits();
   APInt Zero = APInt::getZero(EltSizeInBIts);
   APInt AllOnes = APInt::getAllOnes(EltSizeInBIts);
-  APInt DemandedV1 = APInt::getZero(Mask.size());
-  APInt DemandedV2 = APInt::getZero(Mask.size());
+  APInt UndemandedV1 = APInt::getZero(Mask.size());
+  APInt UndemandedV2 = APInt::getZero(Mask.size());
   SmallVector<APInt, 16> MaskOps;
   for (int I = 0, Size = Mask.size(); I < Size; ++I) {
     if (Mask[I] >= 0 && Mask[I] != I && Mask[I] != I + Size)
       return SDValue(); // Shuffled input!
     if (0 <= Mask[I] && Mask[I] < Size)
-      DemandedV1.setBit(Mask[I]);
+      UndemandedV2.setBit(Mask[I]);
     else if (Size <= Mask[I])
-      DemandedV2.setBit(Mask[I] - Size);
+      UndemandedV1.setBit(Mask[I] - Size);
     MaskOps.push_back(Mask[I] < Size ? AllOnes : Zero);
   }
   SDValue V1Mask = getConstVector(MaskOps, VT, DAG, DL);
-  // Freeze inputs to prevent AND(poison,0) -> poison folds.
-  V1 = DAG.getFreeze(V1, DemandedV1, UndefPoisonKind::PoisonOnly);
-  V2 = DAG.getFreeze(V2, DemandedV2, UndefPoisonKind::PoisonOnly);
+  // Freeze undemanded inputs to prevent AND(poison,0) -> poison folds.
+  V1 = DAG.getFreeze(V1, UndemandedV1, UndefPoisonKind::PoisonOnly);
+  V2 = DAG.getFreeze(V2, UndemandedV2, UndefPoisonKind::PoisonOnly);
   return getBitSelect(DL, VT, V1, V2, V1Mask, DAG);
 }
 
