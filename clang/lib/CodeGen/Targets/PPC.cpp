@@ -507,6 +507,9 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
   // FPRs, which need not start at an even register, or a doubleword-aligned
   // overflow slot.
   bool isPPCF128 = !IsSoftFloatABI && isIBMLongDouble;
+  // With soft float, it takes four consecutive GPRs or none, and a
+  // word-aligned overflow slot.
+  unsigned GPRBlock = IsSoftFloatABI && isIBMLongDouble ? 4 : 0;
 
   // All aggregates are passed indirectly?  That doesn't seem consistent
   // with the argument-lowering code.
@@ -531,6 +534,8 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
   }
 
   unsigned RegLimit = OverflowLimit - (isPPCF128 ? 1 : 0);
+  if (GPRBlock)
+    RegLimit -= GPRBlock - 1;
   llvm::Value *CC =
       Builder.CreateICmpULT(NumRegs, Builder.getInt8(RegLimit), "cond");
 
@@ -572,7 +577,8 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
 
     // Increase the used-register count.
     bool TwoRegs = isI64 || (isF64 && IsSoftFloatABI) || isPPCF128;
-    NumRegs = Builder.CreateAdd(NumRegs, Builder.getInt8(TwoRegs ? 2 : 1));
+    unsigned UsedRegs = GPRBlock ? GPRBlock : TwoRegs ? 2 : 1;
+    NumRegs = Builder.CreateAdd(NumRegs, Builder.getInt8(UsedRegs));
     Builder.CreateStore(NumRegs, NumRegsAddr);
 
     CGF.EmitBranch(Cont);
@@ -604,6 +610,8 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
     CharUnits Align = CGF.getContext().getTypeAlignInChars(Ty);
     if (isPPCF128)
       Align = CharUnits::fromQuantity(8);
+    else if (GPRBlock)
+      Align = OverflowAreaAlign;
     if (Align > OverflowAreaAlign) {
       llvm::Value *Ptr = OverflowArea.emitRawPointer(CGF);
       OverflowArea = Address(emitRoundPointerUpToAlignment(CGF, Ptr, Align),
