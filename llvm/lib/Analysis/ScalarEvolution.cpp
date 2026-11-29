@@ -13480,20 +13480,21 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
         Stride = getUMaxExpr(Stride, getOne(Stride->getType()));
       }
     }
-  } else if (NoWrap && !Invert) {
-    IVMayOverflow = false;
   } else {
     // Avoid proven overflow cases: this will ensure that the backedge taken
-    // count will not generate any unsigned overflow.
-    // Inverted comparisons see RHS as it was before pointer normalization.
-    const SCEV *OverflowRHS = Invert ? OrigRHS : RHS;
+    // count will not generate any unsigned overflow. NoWrap does not make this
+    // check redundant: IVMayOverflow also guards End + (Stride - 1) below. Use
+    // RHS as it was before pointer normalization.
     IVMayOverflow =
-        canIVOverflowOnLT(OverflowRHS, GuardedStride, IsSigned, Invert) &&
-        canIVOverflowOnLT(applyLoopGuards(OverflowRHS, Guards), GuardedStride,
+        canIVOverflowOnLT(OrigRHS, GuardedStride, IsSigned, Invert) &&
+        canIVOverflowOnLT(applyLoopGuards(OrigRHS, Guards), GuardedStride,
                           IsSigned, Invert);
-    // An increasing IV that may overflow can still get a predicated count
-    // (below); inverted (greater-than) loops keep the no-wrap requirement.
-    if (IVMayOverflow && !NoWrap && (Invert || !AllowPredicates))
+    // An increasing IV with a constant stride that may overflow can still get
+    // a predicated count (below). Inverted (greater-than) loops keep the
+    // no-wrap requirement, and an unknown stride would only give a vacuous
+    // RHS limit.
+    if (IVMayOverflow && !NoWrap &&
+        (Invert || !AllowPredicates || !isa<SCEVConstant>(Stride)))
       return getCouldNotCompute();
   }
 
@@ -13508,8 +13509,10 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
 
   // Add a predicate to ensure RHS does not exceed the maximum value
   // that can be represented without overflow, given the stride. This assumes
-  // an increasing IV, so it is never used for inverted comparisons.
+  // an increasing IV with a constant stride (checked above).
   if (!Invert && !NoWrap && IVMayOverflow) {
+    assert(AllowPredicates && isa<SCEVConstant>(Stride) &&
+           "an overflowing IV without a usable RHS limit returned above");
     unsigned BitWidth = getTypeSizeInBits(RHS->getType());
     const SCEV *One = getOne(Stride->getType());
     const SCEV *StrideMinusOne = getMinusSCEV(Stride, One);
