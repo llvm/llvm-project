@@ -741,12 +741,10 @@ ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
     return getProbeWeight(Inst);
 
   if (IsAdaptingPresplitCoro) {
-    // Only the bool variant of llvm.coro.await.suspend.* gets a weight here.
-    // For the void and handle variants, llvm.coro.suspend is in the same
-    // block, getCoroSuspendWeight gives the block weight, and
-    // getCoroAwaitSuspendWeight returns unknown. We send all variants here,
-    // including an invoked .handle, so that their source line samples are
-    // never used.
+    // Only the "llvm.coro.await.suspend.bool" gets a weight here.
+    // For the "*.void" and "*.handle" variants, the instruction
+    // llvm.coro.suspend is in the same block, getCoroSuspendWeight gives the
+    // block weight, and getCoroAwaitSuspendWeight returns unknown.
     const auto *CB = dyn_cast<CallBase>(&Inst);
     if (CB && isCoroAwaitSuspend(*CB))
       return getCoroAwaitSuspendWeight(*CB);
@@ -916,26 +914,24 @@ uint64_t SampleProfileLoader::getCoroWrapperSamples(
   return queryCoroWrapperSamples(AwaitSuspendCB, *WrapperFn);
 }
 
-// The wrapper samples count how many times await_suspend runs. For the void
-// and handle variants, each run suspends the coroutine, so this function gives
-// the wrapper samples to llvm.coro.suspend. For the bool variant,
-// await_suspend can return false and not suspend, so the wrapper samples are
-// only an upper bound of the suspend count. In that case,
-// getCoroAwaitSuspendWeight gives the wrapper samples to the await_suspend
-// block, and weight propagation computes the llvm.coro.suspend block.
+// The wrapper samples count how many times await_suspend runs. This function
+// gives the wrapper samples to llvm.coro.suspend.
+//
+// For the void and handle variants, each run suspends the coroutine, so the
+// wrapper samples are the suspend count.
+//
+// For the bool variant, await_suspend can return false and not suspend, so the
+// wrapper samples are only an upper bound of the suspend count.
+// We use the upper bound. Then the block of llvm.coro.suspend gets the same
+// weight as the block of llvm.coro.await.suspend.bool (see
+// getCoroAwaitSuspendWeight), and the flow stays balanced. The cost is that
+// the edge for "await_suspend returns false" gets weight 0.
 ErrorOr<uint64_t>
 SampleProfileLoader::getCoroSuspendWeight(const IntrinsicInst &CSI) const {
   bool IsFinal = isFinalCoroSuspend(CSI);
   const CallBase *AwaitSuspendCB = findCoroAwaitSuspend(CSI);
   uint64_t WrapperSamples =
       AwaitSuspendCB ? getCoroWrapperSamples(*AwaitSuspendCB) : 0;
-
-  if (AwaitSuspendCB && AwaitSuspendCB->getParent() != CSI.getParent()) {
-    // If await_suspend never runs, the coroutine never suspends here.
-    if (WrapperSamples == 0 && !IsFinal)
-      return 0;
-    return std::error_code();
-  }
 
   if (WrapperSamples > 0)
     return WrapperSamples;
@@ -945,19 +941,15 @@ SampleProfileLoader::getCoroSuspendWeight(const IntrinsicInst &CSI) const {
   return 0;
 }
 
-// Give the wrapper samples to llvm.coro.await.suspend.* only when
-// llvm.coro.suspend is in another block (the bool variant). Otherwise
-// getCoroSuspendWeight gives the weight of the block.
-//
-// Each block that holds an llvm.coro.save belongs to one co_await: the block
-// ends with the switch on llvm.coro.suspend (void and handle variants) or with
-// the branch on the await_suspend result (bool variant). So the llvm.coro.save
-// in the block of AwaitSuspendCB leads to the llvm.coro.suspend of the same
-// co_await.
+// Give the wrapper samples to "llvm.coro.await.suspend.bool" only when
+// llvm.coro.suspend is in another block. Otherwise the getCoroSuspendWeight
+// function gives the weight of the block.
 ErrorOr<uint64_t> SampleProfileLoader::getCoroAwaitSuspendWeight(
     const CallBase &AwaitSuspendCB) const {
   const IntrinsicInst *CSI =
       findCoroSuspendFromSaveBlock(*AwaitSuspendCB.getParent());
+  // If CSI in the same block as AwaitSuspendCB, we do not need to query the
+  // wrapper samples here.
   if (!CSI || CSI->getParent() == AwaitSuspendCB.getParent())
     return std::error_code();
 
