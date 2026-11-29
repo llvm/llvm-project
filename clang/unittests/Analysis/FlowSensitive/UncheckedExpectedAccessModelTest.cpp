@@ -1385,6 +1385,83 @@ TEST_P(UncheckedExpectedAccessTest, ConstructNestedUnchecked) {
   )");
 }
 
+// `std::expected<bool, E>` is built from another `std::expected` by the
+// converting constructor, not from the value `bool(e)`.
+TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpected) {
+  // `tl::expected<bool, E>` is built from `bool(e)`.
+  if (GetParam().NamespaceName != "std")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(std::expected<int, int> src) {
+      if (!src)
+        return;
+      std::expected<bool, long> dst(src);
+      *dst;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(std::expected<int, int> src) {
+      if (!src)
+        return;
+      std::expected<bool, long> dst(std::move(src));
+      *dst;
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(std::expected<int, int> src) {
+      std::expected<bool, long> dst;
+      if (!src)
+        return;
+      dst = src;
+      *dst;
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpectedUnchecked) {
+  // `tl::expected<bool, E>` is built from `bool(e)`.
+  if (GetParam().NamespaceName != "std")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(std::expected<int, int> src) {
+      std::expected<bool, long> dst(src);
+      *dst; // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target() {
+      std::expected<int, int> src(std::unexpect, 1);
+      std::expected<bool, long> dst(src);
+      dst.value(); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(std::expected<int, int> src) {
+      std::expected<bool, long> dst;
+      dst = src;
+      *dst; // [[unsafe]]
+    }
+  )");
+}
+
 TEST_P(UncheckedExpectedAccessTest, ConstructThenAssignUnexpected) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"

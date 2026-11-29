@@ -876,13 +876,15 @@ template <class T>
 using __remove_cvref_t = typename __remove_cvref_impl<T>::type;
 
 // Whether `T` can be constructed from `expected<U, G>`, in which case the
-// converting constructors from `expected<U, G>` are disabled.
+// converting constructors from `expected<U, G>` are disabled. As in the
+// standard, `bool` is an exception.
 template <class T, class U, class G>
 constexpr bool __cons_from_expected =
-    __is_constructible(T, expected<U, G> &) ||
-    __is_constructible(T, expected<U, G>) ||
-    __is_constructible(T, const expected<U, G> &) ||
-    __is_constructible(T, const expected<U, G>);
+    !__is_same(__remove_cvref_t<T>, bool) &&
+    (__is_constructible(T, expected<U, G> &) ||
+     __is_constructible(T, expected<U, G>) ||
+     __is_constructible(T, const expected<U, G> &) ||
+     __is_constructible(T, const expected<U, G>));
 
 template <class T, class E> class expected {
 public:
@@ -908,7 +910,10 @@ public:
     requires(!__is_same(__remove_cvref_t<U>, expected) &&
              !__is_same(__remove_cvref_t<U>, in_place_t) &&
              !__is_same(__remove_cvref_t<U>, unexpect_t) &&
-             !__is_unexpected<__remove_cvref_t<U>> && __is_constructible(T, U))
+             !__is_unexpected<__remove_cvref_t<U>> &&
+             __is_constructible(T, U) &&
+             (!__is_same(__remove_cvref_t<T>, bool) ||
+              !__is_expected<__remove_cvref_t<U>>))
   expected(U &&v);
 
   template <class G> expected(const unexpected<G> &e);
