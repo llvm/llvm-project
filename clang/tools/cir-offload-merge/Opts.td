@@ -1,7 +1,7 @@
-include "llvm/Option/OptParser.td"
+include "llvm/Option/LibraryOptions.td"
 
-def combine : Flag<["-", "--"], "combine">, HelpText<"Combine CIR inputs">;
-def help : Flag<["-", "--"], "help">, HelpText<"Display available options">;
-def o : Separate<["-", "--"], "o">, MetaVarName<"<filename>">,
-  HelpText<"Output CIR file">;
-def : Joined<["-", "--"], "o=">, Alias<o>;
+def CIROffloadMergeOptions : OptionsStruct<"">;
+
+defm : BoolField<"combine", "false", "Combine CIR inputs">;
+defm : BoolField<"help", "false", "Display available options">;
+defm : ValueField<"o", "StringRef", "\"-\"", "Output CIR file">, MetaVarName<"<filename>">;

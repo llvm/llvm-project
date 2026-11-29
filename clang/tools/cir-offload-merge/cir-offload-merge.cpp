@@ -23,8 +23,7 @@
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/InitAllDialects.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/Option/ArgList.h"
-#include "llvm/Option/OptTable.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/InitLLVM.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/WithColor.h"
@@ -32,25 +31,9 @@
 #include <optional>
 #include <string>
 
-namespace {
-using namespace llvm::opt;
-enum ID {
-  OPT_INVALID = 0,
-#define OPTION(...) LLVM_MAKE_OPT_ID(__VA_ARGS__),
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
 #include "Opts.inc"
-#undef OPTION
-};
-
-#define OPTTABLE_CODE
-#include "Opts.inc"
-
-class CIROffloadMergeOptTable : public OptTable {
-public:
-  CIROffloadMergeOptTable() : OptTable(optionTables()) {
-    setDashDashParsing(true);
-  }
-};
-} // namespace
 
 // The host/device role and language of a module come from the LangOptions
 // that CIRGen records in cir.lowering_options.
@@ -86,13 +69,13 @@ static void setOffloadAttrs(mlir::ModuleOp moduleOp, llvm::StringRef name,
 
 static mlir::OwningOpRef<mlir::ModuleOp>
 combineInputs(mlir::MLIRContext &context,
-              llvm::ArrayRef<std::string> InputFileNames) {
+              llvm::ArrayRef<llvm::StringRef> InputFileNames) {
   mlir::Location unknownLoc = mlir::UnknownLoc::get(&context);
   mlir::OwningOpRef<mlir::ModuleOp> hostModule;
   llvm::SmallVector<mlir::OwningOpRef<mlir::ModuleOp>> deviceModules;
   std::optional<bool> isHIP;
 
-  for (const std::string &fileName : InputFileNames) {
+  for (llvm::StringRef fileName : InputFileNames) {
     mlir::OwningOpRef<mlir::ModuleOp> moduleOp =
         mlir::parseSourceFile<mlir::ModuleOp>(fileName,
                                               mlir::ParserConfig(&context));
@@ -174,22 +157,20 @@ static int writeModuleToOutput(mlir::ModuleOp moduleOp,
 int main(int argc, char **argv) {
   llvm::InitLLVM y(argc, argv);
   llvm::BumpPtrAllocator Alloc;
-  llvm::StringSaver Saver(Alloc);
-  CIROffloadMergeOptTable Tbl;
-  llvm::opt::InputArgList Args =
-      Tbl.parseArgs(argc, argv, OPT_UNKNOWN, Saver, [](llvm::StringRef Msg) {
-        llvm::WithColor::error(llvm::errs(), "cir-offload-merge")
-            << Msg << '\n';
-        exit(1);
-      });
-  if (Args.hasArg(OPT_help)) {
-    Tbl.printHelp(llvm::outs(), "cir-offload-merge [options] <input files>",
-                  "CIR host-device offload merge");
+  CIROffloadMergeOptions Opts;
+  llvm::SmallVector<llvm::StringRef> InputFileNames;
+  if (llvm::Error E =
+          llvm::opt::parseToolArgs(Opts, argc, argv, Alloc, InputFileNames)) {
+    llvm::WithColor::error(llvm::errs(), "cir-offload-merge")
+        << llvm::toString(std::move(E)) << '\n';
+    return 1;
+  }
+  if (Opts.help) {
+    CIROffloadMergeOptions::optTable().printHelp(
+        llvm::outs(), "cir-offload-merge [options] <input files>",
+        "CIR host-device offload merge");
     return 0;
   }
-  bool Combine = Args.hasArg(OPT_combine);
-  std::vector<std::string> InputFileNames = Args.getAllArgValues(OPT_INPUT);
-  std::string OutputFileName = Args.getLastArgValue(OPT_o, "-").str();
 
   mlir::DialectRegistry registry;
   cir::registerAllDialects(registry);
@@ -197,7 +178,7 @@ int main(int argc, char **argv) {
   context.loadDialect<cir::CIRDialect>();
   mlir::Location unknownLoc = mlir::UnknownLoc::get(&context);
 
-  if (!Combine) {
+  if (!Opts.combine) {
     mlir::emitError(unknownLoc, "expected -combine");
     return 1;
   }
@@ -215,5 +196,5 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  return writeModuleToOutput(*container, OutputFileName);
+  return writeModuleToOutput(*container, Opts.o);
 }
