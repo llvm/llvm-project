@@ -132,6 +132,17 @@ getRootOpAndMask(vector::TransferWriteOp writeOp) {
   return {maskOp, maskOp.getMask()};
 }
 
+/// Replaces `writeOp` and the `vector.mask` around it, if any, with `results`.
+/// `writeOp` goes first, as the conversion driver expects the matched op itself
+/// to be replaced.
+void replaceWriteOp(ConversionPatternRewriter &rewriter,
+                    vector::TransferWriteOp writeOp, ValueRange results) {
+  Operation *maskOp = writeOp.isMasked() ? writeOp.getMaskingOp() : nullptr;
+  rewriter.replaceOp(writeOp, results);
+  if (maskOp)
+    rewriter.replaceOp(maskOp, results);
+}
+
 /// Extracts a mask for an SME sub-tile from the mask of a larger vector type.
 Value extractSMEMask(OpBuilder &builder, Location loc, Value mask,
                      SMESubTile smeTile) {
@@ -384,11 +395,10 @@ struct LegalizeTransferWriteOpsByDecomposition
         destTensorOrMemref = smeWrite.getResult();
     }
 
-    if (writeOp.hasPureTensorSemantics())
-      rewriter.replaceOp(rootOp, destTensorOrMemref);
-    else
-      rewriter.eraseOp(rootOp);
-
+    replaceWriteOp(rewriter, writeOp,
+                   writeOp.hasPureTensorSemantics()
+                       ? ValueRange(destTensorOrMemref)
+                       : ValueRange());
     return success();
   }
 };
@@ -525,7 +535,7 @@ struct LegalizeMultiTileTransferWriteAsStoreLoop
               ArrayRef<bool>(writeOp.getInBoundsValues()).drop_front()));
     }
 
-    rewriter.eraseOp(rootOp);
+    replaceWriteOp(rewriter, writeOp, {});
     return success();
   }
 };
