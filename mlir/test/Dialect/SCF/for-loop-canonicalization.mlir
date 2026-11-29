@@ -420,3 +420,17 @@ module {
     return
   }
 }
+
+// -----
+
+// Nested floor/mod expressions introduce many local variables during
+// affine.min simplification; ensure Fourier-Motzkin projection stays bounded.
+
+// CHECK-LABEL: func.func @affine_min_fm_explosion(
+//       CHECK:   %[[RES:.*]] = affine.min #{{.*}}()[%{{.*}}]
+//       CHECK:   return %[[RES]] : index
+#map_fm_explosion = affine_map<()[s0] -> ((s0 - (s0 mod 9) floordiv 3 + (((s0 mod 9) floordiv 3) floordiv 2) * 2 - (s0 mod 16) floordiv 4 + (((s0 mod 16) floordiv 4) floordiv 3) * 3 - (s0 mod 25) floordiv 5 + (((s0 mod 25) floordiv 5) floordiv 4) * 4 - (s0 mod 36) floordiv 6 + (((s0 mod 36) floordiv 6) floordiv 5) * 5 - (s0 mod 49) floordiv 7) floordiv 2 + (((s0 mod 49) floordiv 7) floordiv 6) * 3, 0)>
+func.func @affine_min_fm_explosion(%arg0: index) -> index {
+  %0 = affine.min #map_fm_explosion()[%arg0]
+  return %0 : index
+}
