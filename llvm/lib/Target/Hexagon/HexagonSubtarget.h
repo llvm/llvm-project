@@ -19,6 +19,7 @@
 #include "HexagonInstrInfo.h"
 #include "HexagonRegisterInfo.h"
 #include "HexagonSelectionDAGInfo.h"
+#include "llvm/ADT/BoolOrDefault.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/ScheduleDAGMutation.h"
@@ -27,8 +28,12 @@
 #include "llvm/Support/Alignment.h"
 #include <bitset>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
+
+#define OPTIONS_STRUCT_DECL
+#include "HexagonOptions.inc"
 
 #define GET_SUBTARGETINFO_HEADER
 #include "HexagonGenSubtargetInfo.inc"
@@ -43,6 +48,8 @@ class TargetMachine;
 class Triple;
 
 class HexagonSubtarget : public HexagonGenSubtargetInfo {
+  const HexagonOptions &CLOpts;
+
   virtual void anchor();
 
   bool UseHVX64BOps = false;
@@ -57,6 +64,7 @@ class HexagonSubtarget : public HexagonGenSubtargetInfo {
   bool UseNewValueStores = false;
   bool UseSmallData = false;
   bool UseZRegOps = false;
+  bool UseHMXOps = false;
   bool UseHLXOps = false;
   bool UseHVXIEEEFPOps = false;
   bool UseHVXQFloatOps = false;
@@ -88,6 +96,9 @@ public:
   struct HVXMemLatencyMutation : public ScheduleDAGMutation {
     void apply(ScheduleDAGInstrs *DAG) override;
   };
+  struct HMXActivateWeightMutation : public ScheduleDAGMutation {
+    void apply(ScheduleDAGInstrs *DAG) override;
+  };
   struct CallMutation : public ScheduleDAGMutation {
     void apply(ScheduleDAGInstrs *DAG) override;
   private:
@@ -95,6 +106,12 @@ public:
           const SUnit &Inst1, const SUnit &Inst2) const;
   };
   struct BankConflictMutation : public ScheduleDAGMutation {
+    void apply(ScheduleDAGInstrs *DAG) override;
+  };
+  bool mayHaveBankConflict(const MachineInstr &MI0, const MachineInstr &MI1,
+                           const HexagonInstrInfo &HII,
+                           bool IgnoreSameLine = true) const;
+  struct HLXPseudoMutation : public ScheduleDAGMutation {
     void apply(ScheduleDAGInstrs *DAG) override;
   };
 
@@ -118,6 +135,7 @@ public:
                    const TargetMachine &TM);
 
   const Triple &getTargetTriple() const { return TargetTriple; }
+  const HexagonOptions &getCLOpts() const { return CLOpts; }
   bool isEnvironmentMusl() const {
     return TargetTriple.getEnvironment() == Triple::Musl;
   }
@@ -273,6 +291,7 @@ public:
   bool useNewValueStores() const { return UseNewValueStores; }
   bool useSmallData() const { return UseSmallData; }
   bool useZRegOps() const { return UseZRegOps; }
+  bool useHMXOps() const { return UseHMXOps; }
   bool useHLXOps() const { return UseHLXOps; }
   bool useHLX2048BOps() const {
     return UseHLXOps && HexagonProcFamily == HLX2048B;
@@ -429,10 +448,11 @@ public:
 
   Intrinsic::ID getIntrinsicId(unsigned Opc) const;
 
-private:
   // Helper function responsible for increasing the latency only.
   int updateLatency(MachineInstr &SrcInst, MachineInstr &DstInst,
                     bool IsArtificial, int Latency) const;
+
+private:
   void restoreLatency(SUnit *Src, SUnit *Dst) const;
   void changeLatency(SUnit *Src, SUnit *Dst, unsigned Lat) const;
   bool isBestZeroLatency(SUnit *Src, SUnit *Dst, const HexagonInstrInfo *TII,

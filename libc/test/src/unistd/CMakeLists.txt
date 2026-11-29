@@ -133,7 +133,6 @@ add_libc_test(
     libc.hdr.fcntl_macros
     libc.hdr.sys_stat_macros
     libc.src.__support.CPP.string_view
-    libc.src.__support.c_string
     libc.src.fcntl.open
     libc.src.unistd.close
     libc.src.unistd.copy_file_range
@@ -1052,11 +1051,13 @@ add_libc_test(
   SRCS
     syscall_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.sys_stat_macros
     libc.include.unistd
     libc.hdr.fcntl_macros
     libc.include.sys_syscall
-    libc.src.unistd.__llvm_libc_syscall
+    libc.src.unistd.getpid
+    libc.src.unistd.syscall
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )
