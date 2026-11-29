@@ -55,39 +55,39 @@ struct __cxx_atomic_base_impl {
 
   _LIBCPP_CONSTEXPR __cxx_atomic_base_impl(_Tp __value) _NOEXCEPT : __value_(std::__clear_padding_if_needed(__value)) {}
 
-  void __atomic_init(_Tp __val) volatile {
+  void __init(_Tp __val) volatile {
     std::__clear_padding_if_needed(__val);
     __atomic_assign_volatile(__value_, __val);
   }
 
-  void __atomic_init(_Tp __val) {
+  void __init(_Tp __val) {
     std::__clear_padding_if_needed(__val);
     __value_ = __val;
   }
 
-  void __atomic_store(_Tp __val, memory_order __order) volatile {
+  void __store(_Tp __val, memory_order __order) volatile {
     std::__clear_padding_if_needed(__val);
     ::__atomic_store(std::addressof(__value_), std::addressof(__val), std::__to_gcc_order(__order));
   }
 
-  void __atomic_store(_Tp __val, memory_order __order) {
+  void __store(_Tp __val, memory_order __order) {
     std::__clear_padding_if_needed(__val);
     ::__atomic_store(std::addressof(__value_), std::addressof(__val), std::__to_gcc_order(__order));
   }
 
-  _Tp __atomic_load(memory_order __order) const volatile {
+  _Tp __load(memory_order __order) const volatile {
     _Tp __ret;
     ::__atomic_load(std::addressof(__value_), std::addressof(__ret), std::__to_gcc_order(__order));
     return __ret;
   }
 
-  _Tp __atomic_load(memory_order __order) const {
+  _Tp __load(memory_order __order) const {
     _Tp __ret;
     ::__atomic_load(std::addressof(__value_), std::addressof(__ret), std::__to_gcc_order(__order));
     return __ret;
   }
 
-  _Tp __atomic_exchange(_Tp __value, memory_order __order) volatile {
+  _Tp __exchange(_Tp __value, memory_order __order) volatile {
     _Tp __ret;
     std::__clear_padding_if_needed(__value);
     ::__atomic_exchange(
@@ -95,7 +95,7 @@ struct __cxx_atomic_base_impl {
     return __ret;
   }
 
-  _Tp __atomic_exchange(_Tp __value, memory_order __order) {
+  _Tp __exchange(_Tp __value, memory_order __order) {
     _Tp __ret;
     std::__clear_padding_if_needed(__value);
     ::__atomic_exchange(
@@ -103,8 +103,8 @@ struct __cxx_atomic_base_impl {
     return __ret;
   }
 
-  bool __atomic_compare_exchange_strong(
-      _Tp* __expected, _Tp __value, memory_order __success, memory_order __failure) volatile {
+  bool
+  __compare_exchange_strong(_Tp* __expected, _Tp __value, memory_order __success, memory_order __failure) volatile {
     return std::__atomic_cas_with_clear_padding(
         __expected, __value, [this, __success, __failure](_Tp* __expected_or_copy, _Tp __value_maybe_padding_cleared) {
           return ::__atomic_compare_exchange(
@@ -117,7 +117,7 @@ struct __cxx_atomic_base_impl {
         });
   }
 
-  bool __atomic_compare_exchange_strong(_Tp* __expected, _Tp __value, memory_order __success, memory_order __failure) {
+  bool __compare_exchange_strong(_Tp* __expected, _Tp __value, memory_order __success, memory_order __failure) {
     return std::__atomic_cas_with_clear_padding(
         __expected, __value, [this, __success, __failure](_Tp* __expected_or_copy, _Tp __value_maybe_padding_cleared) {
           return ::__atomic_compare_exchange(
@@ -130,8 +130,7 @@ struct __cxx_atomic_base_impl {
         });
   }
 
-  bool __atomic_compare_exchange_weak(
-      _Tp* __expected, _Tp __value, memory_order __success, memory_order __failure) volatile {
+  bool __compare_exchange_weak(_Tp* __expected, _Tp __value, memory_order __success, memory_order __failure) volatile {
     return std::__atomic_cas_with_clear_padding(
         __expected, __value, [this, __success, __failure](_Tp* __expected_or_copy, _Tp __value_maybe_padding_cleared) {
           return ::__atomic_compare_exchange(
@@ -144,7 +143,7 @@ struct __cxx_atomic_base_impl {
         });
   }
 
-  bool __atomic_compare_exchange_weak(_Tp* __expected, _Tp __value, memory_order __success, memory_order __failure) {
+  bool __compare_exchange_weak(_Tp* __expected, _Tp __value, memory_order __success, memory_order __failure) {
     return std::__atomic_cas_with_clear_padding(
         __expected, __value, [this, __success, __failure](_Tp* __expected_or_copy, _Tp __value_maybe_padding_cleared) {
           return ::__atomic_compare_exchange(
@@ -158,101 +157,101 @@ struct __cxx_atomic_base_impl {
   }
 
   template <typename _Td>
-  _Tp __atomic_fetch_add(_Td __delta, memory_order __order) volatile {
+  _Tp __fetch_add(_Td __delta, memory_order __order) volatile {
     return ::__atomic_fetch_add(
         std::addressof(__value_), __delta * __skip_amt<_Tp>::value, std::__to_gcc_order(__order));
   }
 
   template <typename _Td>
-  _Tp __atomic_fetch_add(_Td __delta, memory_order __order) {
+  _Tp __fetch_add(_Td __delta, memory_order __order) {
     return ::__atomic_fetch_add(
         std::addressof(__value_), __delta * __skip_amt<_Tp>::value, std::__to_gcc_order(__order));
   }
 
   template <typename _Td>
-  _Tp __atomic_fetch_sub(_Td __delta, memory_order __order) volatile {
+  _Tp __fetch_sub(_Td __delta, memory_order __order) volatile {
     return ::__atomic_fetch_sub(
         std::addressof(__value_), __delta * __skip_amt<_Tp>::value, std::__to_gcc_order(__order));
   }
 
   template <typename _Td>
-  _Tp __atomic_fetch_sub(_Td __delta, memory_order __order) {
+  _Tp __fetch_sub(_Td __delta, memory_order __order) {
     return ::__atomic_fetch_sub(
         std::addressof(__value_), __delta * __skip_amt<_Tp>::value, std::__to_gcc_order(__order));
   }
 
-  _Tp __atomic_fetch_and(_Tp __pattern, memory_order __order) volatile {
+  _Tp __fetch_and(_Tp __pattern, memory_order __order) volatile {
     return ::__atomic_fetch_and(std::addressof(__value_), __pattern, std::__to_gcc_order(__order));
   }
 
-  _Tp __atomic_fetch_and(_Tp __pattern, memory_order __order) {
+  _Tp __fetch_and(_Tp __pattern, memory_order __order) {
     return ::__atomic_fetch_and(std::addressof(__value_), __pattern, std::__to_gcc_order(__order));
   }
 
-  _Tp __atomic_fetch_or(_Tp __pattern, memory_order __order) volatile {
+  _Tp __fetch_or(_Tp __pattern, memory_order __order) volatile {
     return ::__atomic_fetch_or(std::addressof(__value_), __pattern, std::__to_gcc_order(__order));
   }
 
-  _Tp __atomic_fetch_or(_Tp __pattern, memory_order __order) {
+  _Tp __fetch_or(_Tp __pattern, memory_order __order) {
     return ::__atomic_fetch_or(std::addressof(__value_), __pattern, std::__to_gcc_order(__order));
   }
 
-  _Tp __atomic_fetch_xor(_Tp __pattern, memory_order __order) volatile {
+  _Tp __fetch_xor(_Tp __pattern, memory_order __order) volatile {
     return ::__atomic_fetch_xor(std::addressof(__value_), __pattern, std::__to_gcc_order(__order));
   }
 
-  _Tp __atomic_fetch_xor(_Tp __pattern, memory_order __order) {
+  _Tp __fetch_xor(_Tp __pattern, memory_order __order) {
     return ::__atomic_fetch_xor(std::addressof(__value_), __pattern, std::__to_gcc_order(__order));
   }
 
-  _Tp __atomic_fetch_max(_Tp __val, memory_order __order) volatile {
+  _Tp __fetch_max(_Tp __val, memory_order __order) volatile {
 #if __has_builtin(__atomic_fetch_max)
     return ::__atomic_fetch_max(std::addressof(__value_), __val, std::__to_gcc_order(__order));
 #else
-    _Tp __ret = this->__atomic_load(memory_order_relaxed);
+    _Tp __ret = this->__load(memory_order_relaxed);
     _Tp __value;
     do {
       __value = __ret > __val ? __ret : __val;
-    } while (!this->__atomic_compare_exchange_weak(std::addressof(__ret), __value, __order, memory_order_relaxed));
+    } while (!this->__compare_exchange_weak(std::addressof(__ret), __value, __order, memory_order_relaxed));
     return __ret;
 #endif
   }
 
-  _Tp __atomic_fetch_max(_Tp __val, memory_order __order) {
+  _Tp __fetch_max(_Tp __val, memory_order __order) {
 #if __has_builtin(__atomic_fetch_max)
     return ::__atomic_fetch_max(std::addressof(__value_), __val, std::__to_gcc_order(__order));
 #else
-    _Tp __ret = this->__atomic_load(memory_order_relaxed);
+    _Tp __ret = this->__load(memory_order_relaxed);
     _Tp __value;
     do {
       __value = __ret > __val ? __ret : __val;
-    } while (!this->__atomic_compare_exchange_weak(std::addressof(__ret), __value, __order, memory_order_relaxed));
+    } while (!this->__compare_exchange_weak(std::addressof(__ret), __value, __order, memory_order_relaxed));
     return __ret;
 #endif
   }
 
-  _Tp __atomic_fetch_min(_Tp __val, memory_order __order) volatile {
+  _Tp __fetch_min(_Tp __val, memory_order __order) volatile {
 #if __has_builtin(__atomic_fetch_min)
     return ::__atomic_fetch_min(std::addressof(__value_), __val, std::__to_gcc_order(__order));
 #else
-    _Tp __ret = this->__atomic_load(memory_order_relaxed);
+    _Tp __ret = this->__load(memory_order_relaxed);
     _Tp __value;
     do {
       __value = __ret < __val ? __ret : __val;
-    } while (!this->__atomic_compare_exchange_weak(std::addressof(__ret), __value, __order, memory_order_relaxed));
+    } while (!this->__compare_exchange_weak(std::addressof(__ret), __value, __order, memory_order_relaxed));
     return __ret;
 #endif
   }
 
-  _Tp __atomic_fetch_min(_Tp __val, memory_order __order) {
+  _Tp __fetch_min(_Tp __val, memory_order __order) {
 #if __has_builtin(__atomic_fetch_min)
     return ::__atomic_fetch_min(std::addressof(__value_), __val, std::__to_gcc_order(__order));
 #else
-    _Tp __ret = this->__atomic_load(memory_order_relaxed);
+    _Tp __ret = this->__load(memory_order_relaxed);
     _Tp __value;
     do {
       __value = __ret < __val ? __ret : __val;
-    } while (!this->__atomic_compare_exchange_weak(std::addressof(__ret), __value, __order, memory_order_relaxed));
+    } while (!this->__compare_exchange_weak(std::addressof(__ret), __value, __order, memory_order_relaxed));
     return __ret;
 #endif
   }

@@ -25,19 +25,15 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 struct atomic_flag {
   __cxx_atomic_impl<bool> __atomic_impl_;
 
-  bool test(memory_order __m = memory_order_seq_cst) const volatile _NOEXCEPT {
-    return __atomic_impl_.__atomic_load(__m);
-  }
-  bool test(memory_order __m = memory_order_seq_cst) const _NOEXCEPT { return __atomic_impl_.__atomic_load(__m); }
+  bool test(memory_order __m = memory_order_seq_cst) const volatile _NOEXCEPT { return __atomic_impl_.__load(__m); }
+  bool test(memory_order __m = memory_order_seq_cst) const _NOEXCEPT { return __atomic_impl_.__load(__m); }
 
   bool test_and_set(memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return __atomic_impl_.__atomic_exchange(true, __m);
+    return __atomic_impl_.__exchange(true, __m);
   }
-  bool test_and_set(memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return __atomic_impl_.__atomic_exchange(true, __m);
-  }
-  void clear(memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT { __atomic_impl_.__atomic_store(false, __m); }
-  void clear(memory_order __m = memory_order_seq_cst) _NOEXCEPT { __atomic_impl_.__atomic_store(false, __m); }
+  bool test_and_set(memory_order __m = memory_order_seq_cst) _NOEXCEPT { return __atomic_impl_.__exchange(true, __m); }
+  void clear(memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT { __atomic_impl_.__store(false, __m); }
+  void clear(memory_order __m = memory_order_seq_cst) _NOEXCEPT { __atomic_impl_.__store(false, __m); }
 
 #if _LIBCPP_STD_VER >= 20
   void wait(bool __v, memory_order __m = memory_order_seq_cst) const volatile noexcept {
@@ -68,12 +64,10 @@ template <>
 struct __atomic_waitable_traits<atomic_flag> {
   using __value_type _LIBCPP_NODEBUG = bool;
 
-  static bool __atomic_load(const atomic_flag& __a, memory_order __order) {
-    return __a.__atomic_impl_.__atomic_load(__order);
-  }
+  static bool __atomic_load(const atomic_flag& __a, memory_order __order) { return __a.__atomic_impl_.__load(__order); }
 
   static bool __atomic_load(const volatile atomic_flag& __a, memory_order __order) {
-    return __a.__atomic_impl_.__atomic_load(__order);
+    return __a.__atomic_impl_.__load(__order);
   }
 
   static const __cxx_atomic_impl<bool>* __atomic_contention_address(const atomic_flag& __a) {

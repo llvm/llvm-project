@@ -59,54 +59,54 @@ struct __atomic_base // false
   }
   void store(_Tp __d, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT
       _LIBCPP_CHECK_STORE_MEMORY_ORDER(__m) {
-    __atomic_impl_.__atomic_store(__d, __m);
+    __atomic_impl_.__store(__d, __m);
   }
   void store(_Tp __d, memory_order __m = memory_order_seq_cst) _NOEXCEPT _LIBCPP_CHECK_STORE_MEMORY_ORDER(__m) {
-    __atomic_impl_.__atomic_store(__d, __m);
+    __atomic_impl_.__store(__d, __m);
   }
   [[__nodiscard__]] _Tp load(memory_order __m = memory_order_seq_cst) const volatile _NOEXCEPT
       _LIBCPP_CHECK_LOAD_MEMORY_ORDER(__m) {
-    return __atomic_impl_.__atomic_load(__m);
+    return __atomic_impl_.__load(__m);
   }
   [[__nodiscard__]] _Tp load(memory_order __m = memory_order_seq_cst) const _NOEXCEPT
       _LIBCPP_CHECK_LOAD_MEMORY_ORDER(__m) {
-    return __atomic_impl_.__atomic_load(__m);
+    return __atomic_impl_.__load(__m);
   }
   operator _Tp() const volatile _NOEXCEPT { return load(); }
   operator _Tp() const _NOEXCEPT { return load(); }
   _Tp exchange(_Tp __d, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return __atomic_impl_.__atomic_exchange(__d, __m);
+    return __atomic_impl_.__exchange(__d, __m);
   }
   _Tp exchange(_Tp __d, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return __atomic_impl_.__atomic_exchange(__d, __m);
+    return __atomic_impl_.__exchange(__d, __m);
   }
   bool compare_exchange_weak(_Tp& __e, _Tp __d, memory_order __s, memory_order __f) volatile _NOEXCEPT
       _LIBCPP_CHECK_EXCHANGE_MEMORY_ORDER(__s, __f) {
-    return __atomic_impl_.__atomic_compare_exchange_weak(std::addressof(__e), __d, __s, __f);
+    return __atomic_impl_.__compare_exchange_weak(std::addressof(__e), __d, __s, __f);
   }
   bool compare_exchange_weak(_Tp& __e, _Tp __d, memory_order __s, memory_order __f) _NOEXCEPT
       _LIBCPP_CHECK_EXCHANGE_MEMORY_ORDER(__s, __f) {
-    return __atomic_impl_.__atomic_compare_exchange_weak(std::addressof(__e), __d, __s, __f);
+    return __atomic_impl_.__compare_exchange_weak(std::addressof(__e), __d, __s, __f);
   }
   bool compare_exchange_strong(_Tp& __e, _Tp __d, memory_order __s, memory_order __f) volatile _NOEXCEPT
       _LIBCPP_CHECK_EXCHANGE_MEMORY_ORDER(__s, __f) {
-    return __atomic_impl_.__atomic_compare_exchange_strong(std::addressof(__e), __d, __s, __f);
+    return __atomic_impl_.__compare_exchange_strong(std::addressof(__e), __d, __s, __f);
   }
   bool compare_exchange_strong(_Tp& __e, _Tp __d, memory_order __s, memory_order __f) _NOEXCEPT
       _LIBCPP_CHECK_EXCHANGE_MEMORY_ORDER(__s, __f) {
-    return __atomic_impl_.__atomic_compare_exchange_strong(std::addressof(__e), __d, __s, __f);
+    return __atomic_impl_.__compare_exchange_strong(std::addressof(__e), __d, __s, __f);
   }
   bool compare_exchange_weak(_Tp& __e, _Tp __d, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return __atomic_impl_.__atomic_compare_exchange_weak(std::addressof(__e), __d, __m, __m);
+    return __atomic_impl_.__compare_exchange_weak(std::addressof(__e), __d, __m, __m);
   }
   bool compare_exchange_weak(_Tp& __e, _Tp __d, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return __atomic_impl_.__atomic_compare_exchange_weak(std::addressof(__e), __d, __m, __m);
+    return __atomic_impl_.__compare_exchange_weak(std::addressof(__e), __d, __m, __m);
   }
   bool compare_exchange_strong(_Tp& __e, _Tp __d, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return __atomic_impl_.__atomic_compare_exchange_strong(std::addressof(__e), __d, __m, __m);
+    return __atomic_impl_.__compare_exchange_strong(std::addressof(__e), __d, __m, __m);
   }
   bool compare_exchange_strong(_Tp& __e, _Tp __d, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return __atomic_impl_.__atomic_compare_exchange_strong(std::addressof(__e), __d, __m, __m);
+    return __atomic_impl_.__compare_exchange_strong(std::addressof(__e), __d, __m, __m);
   }
 
 #if _LIBCPP_STD_VER >= 20
@@ -144,47 +144,47 @@ struct __atomic_base<_Tp, true> : public __atomic_base<_Tp, false> {
   _LIBCPP_CONSTEXPR __atomic_base(_Tp __d) _NOEXCEPT : __base(__d) {}
 
   _Tp fetch_add(_Tp __op, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_add(__op, __m);
+    return this->__atomic_impl_.__fetch_add(__op, __m);
   }
   _Tp fetch_add(_Tp __op, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_add(__op, __m);
+    return this->__atomic_impl_.__fetch_add(__op, __m);
   }
   _Tp fetch_sub(_Tp __op, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_sub(__op, __m);
+    return this->__atomic_impl_.__fetch_sub(__op, __m);
   }
   _Tp fetch_sub(_Tp __op, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_sub(__op, __m);
+    return this->__atomic_impl_.__fetch_sub(__op, __m);
   }
   _Tp fetch_and(_Tp __op, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_and(__op, __m);
+    return this->__atomic_impl_.__fetch_and(__op, __m);
   }
   _Tp fetch_and(_Tp __op, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_and(__op, __m);
+    return this->__atomic_impl_.__fetch_and(__op, __m);
   }
   _Tp fetch_or(_Tp __op, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_or(__op, __m);
+    return this->__atomic_impl_.__fetch_or(__op, __m);
   }
   _Tp fetch_or(_Tp __op, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_or(__op, __m);
+    return this->__atomic_impl_.__fetch_or(__op, __m);
   }
   _Tp fetch_xor(_Tp __op, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_xor(__op, __m);
+    return this->__atomic_impl_.__fetch_xor(__op, __m);
   }
   _Tp fetch_xor(_Tp __op, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_xor(__op, __m);
+    return this->__atomic_impl_.__fetch_xor(__op, __m);
   }
 #if _LIBCPP_STD_VER >= 26
   _Tp fetch_max(_Tp __op, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_max(__op, __m);
+    return this->__atomic_impl_.__fetch_max(__op, __m);
   }
   _Tp fetch_max(_Tp __op, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_max(__op, __m);
+    return this->__atomic_impl_.__fetch_max(__op, __m);
   }
   _Tp fetch_min(_Tp __op, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_min(__op, __m);
+    return this->__atomic_impl_.__fetch_min(__op, __m);
   }
   _Tp fetch_min(_Tp __op, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
-    return this->__atomic_impl_.__atomic_fetch_min(__op, __m);
+    return this->__atomic_impl_.__fetch_min(__op, __m);
   }
 #endif
 
@@ -294,46 +294,46 @@ struct atomic<_Tp*> : public __atomic_base<_Tp*> {
   _Tp* fetch_add(ptrdiff_t __op, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
     // __atomic_fetch_add accepts function pointers, guard against them.
     static_assert(!is_function<__remove_pointer_t<_Tp> >::value, "Pointer to function isn't allowed");
-    return this->__atomic_impl_.__atomic_fetch_add(__op, __m);
+    return this->__atomic_impl_.__fetch_add(__op, __m);
   }
 
   _Tp* fetch_add(ptrdiff_t __op, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
     // __atomic_fetch_add accepts function pointers, guard against them.
     static_assert(!is_function<__remove_pointer_t<_Tp> >::value, "Pointer to function isn't allowed");
-    return this->__atomic_impl_.__atomic_fetch_add(__op, __m);
+    return this->__atomic_impl_.__fetch_add(__op, __m);
   }
 
   _Tp* fetch_sub(ptrdiff_t __op, memory_order __m = memory_order_seq_cst) volatile _NOEXCEPT {
     // __atomic_fetch_sub accepts function pointers, guard against them.
     static_assert(!is_function<__remove_pointer_t<_Tp> >::value, "Pointer to function isn't allowed");
-    return this->__atomic_impl_.__atomic_fetch_sub(__op, __m);
+    return this->__atomic_impl_.__fetch_sub(__op, __m);
   }
 
   _Tp* fetch_sub(ptrdiff_t __op, memory_order __m = memory_order_seq_cst) _NOEXCEPT {
     // __atomic_fetch_sub accepts function pointers, guard against them.
     static_assert(!is_function<__remove_pointer_t<_Tp> >::value, "Pointer to function isn't allowed");
-    return this->__atomic_impl_.__atomic_fetch_sub(__op, __m);
+    return this->__atomic_impl_.__fetch_sub(__op, __m);
   }
 
 #if _LIBCPP_STD_VER >= 26
   _Tp* fetch_max(_Tp* __op, memory_order __m = memory_order_seq_cst) volatile noexcept {
     static_assert(!is_function<__remove_pointer_t<_Tp> >::value, "Pointer to function isn't allowed");
-    return this->__atomic_impl_.__atomic_fetch_max(__op, __m);
+    return this->__atomic_impl_.__fetch_max(__op, __m);
   }
 
   _Tp* fetch_max(_Tp* __op, memory_order __m = memory_order_seq_cst) noexcept {
     static_assert(!is_function<__remove_pointer_t<_Tp> >::value, "Pointer to function isn't allowed");
-    return this->__atomic_impl_.__atomic_fetch_max(__op, __m);
+    return this->__atomic_impl_.__fetch_max(__op, __m);
   }
 
   _Tp* fetch_min(_Tp* __op, memory_order __m = memory_order_seq_cst) volatile noexcept {
     static_assert(!is_function<__remove_pointer_t<_Tp> >::value, "Pointer to function isn't allowed");
-    return this->__atomic_impl_.__atomic_fetch_min(__op, __m);
+    return this->__atomic_impl_.__fetch_min(__op, __m);
   }
 
   _Tp* fetch_min(_Tp* __op, memory_order __m = memory_order_seq_cst) noexcept {
     static_assert(!is_function<__remove_pointer_t<_Tp> >::value, "Pointer to function isn't allowed");
-    return this->__atomic_impl_.__atomic_fetch_min(__op, __m);
+    return this->__atomic_impl_.__fetch_min(__op, __m);
   }
 #endif
 
@@ -382,7 +382,7 @@ private:
   template <class _This>
   static _Tp __fetch_add(_This&& __self, _Tp __operand, memory_order __m) {
     auto __builtin_op = [](auto __a, auto __builtin_operand, auto __order) {
-      return __a->__atomic_fetch_add(__builtin_operand, __order);
+      return __a->__fetch_add(__builtin_operand, __order);
     };
     auto __plus = [](auto __a, auto __b) { return __a + __b; };
     return __rmw_op(std::forward<_This>(__self), __operand, __m, __plus, __builtin_op);
@@ -391,7 +391,7 @@ private:
   template <class _This>
   static _Tp __fetch_sub(_This&& __self, _Tp __operand, memory_order __m) {
     auto __builtin_op = [](auto __a, auto __builtin_operand, auto __order) {
-      return __a->__atomic_fetch_sub(__builtin_operand, __order);
+      return __a->__fetch_sub(__builtin_operand, __order);
     };
     auto __minus = [](auto __a, auto __b) { return __a - __b; };
     return __rmw_op(std::forward<_This>(__self), __operand, __m, __minus, __builtin_op);
@@ -472,12 +472,12 @@ template <class _Tp>
 template <class _Tp>
 _LIBCPP_DEPRECATED_IN_CXX20 void
 atomic_init(volatile atomic<_Tp>* __o, typename atomic<_Tp>::value_type __d) _NOEXCEPT {
-  __o->__atomic_impl_.__atomic_init(__d);
+  __o->__atomic_impl_.__init(__d);
 }
 
 template <class _Tp>
 _LIBCPP_DEPRECATED_IN_CXX20 void atomic_init(atomic<_Tp>* __o, typename atomic<_Tp>::value_type __d) _NOEXCEPT {
-  __o->__atomic_impl_.__atomic_init(__d);
+  __o->__atomic_impl_.__init(__d);
 }
 
 // atomic_store
