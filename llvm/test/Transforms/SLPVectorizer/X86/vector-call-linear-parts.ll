@@ -528,6 +528,62 @@ define void @array_param(ptr noalias %r, [2 x float] %a, [2 x float] %b) {
   ret void
 }
 
+; The calls with the structure results are vectorized without the split node.
+define void @struct_ret_parts(ptr noalias %x, ptr noalias %r, ptr noalias %q) {
+; CHECK-LABEL: define void @struct_ret_parts(
+; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]], ptr noalias [[Q:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; CHECK-NEXT:    [[R2P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 2
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x float>, ptr [[X]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = call { <2 x float>, <2 x float> } @vfoo_lpair2(<2 x float> [[TMP1]])
+; CHECK-NEXT:    [[TMP3:%.*]] = extractvalue { <2 x float>, <2 x float> } [[TMP2]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = extractvalue { <2 x float>, <2 x float> } [[TMP2]], 1
+; CHECK-NEXT:    store <2 x float> [[TMP3]], ptr [[R]], align 4
+; CHECK-NEXT:    [[TMP5:%.*]] = load <2 x float>, ptr [[X2P]], align 4
+; CHECK-NEXT:    [[TMP6:%.*]] = call { <2 x float>, <2 x float> } @vfoo_lpair2(<2 x float> [[TMP5]])
+; CHECK-NEXT:    [[TMP7:%.*]] = extractvalue { <2 x float>, <2 x float> } [[TMP6]], 0
+; CHECK-NEXT:    [[TMP8:%.*]] = extractvalue { <2 x float>, <2 x float> } [[TMP6]], 1
+; CHECK-NEXT:    store <2 x float> [[TMP7]], ptr [[R2P]], align 4
+; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <2 x float> [[TMP4]], <2 x float> [[TMP8]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    store <4 x float> [[TMP9]], ptr [[Q]], align 4
+; CHECK-NEXT:    ret void
+;
+  %x1p = getelementptr inbounds float, ptr %x, i64 1
+  %x2p = getelementptr inbounds float, ptr %x, i64 2
+  %x3p = getelementptr inbounds float, ptr %x, i64 3
+  %x0 = load float, ptr %x, align 4
+  %x1 = load float, ptr %x1p, align 4
+  %x2 = load float, ptr %x2p, align 4
+  %x3 = load float, ptr %x3p, align 4
+  %p0 = call { float, float } @foo_lpair(float %x0) #8
+  %p1 = call { float, float } @foo_lpair(float %x1) #8
+  %p2 = call { float, float } @foo_lpair(float %x2) #8
+  %p3 = call { float, float } @foo_lpair(float %x3) #8
+  %e0 = extractvalue { float, float } %p0, 0
+  %e1 = extractvalue { float, float } %p1, 0
+  %e2 = extractvalue { float, float } %p2, 0
+  %e3 = extractvalue { float, float } %p3, 0
+  %f0 = extractvalue { float, float } %p0, 1
+  %f1 = extractvalue { float, float } %p1, 1
+  %f2 = extractvalue { float, float } %p2, 1
+  %f3 = extractvalue { float, float } %p3, 1
+  %r1p = getelementptr inbounds float, ptr %r, i64 1
+  %r2p = getelementptr inbounds float, ptr %r, i64 2
+  %r3p = getelementptr inbounds float, ptr %r, i64 3
+  %q1p = getelementptr inbounds float, ptr %q, i64 1
+  %q2p = getelementptr inbounds float, ptr %q, i64 2
+  %q3p = getelementptr inbounds float, ptr %q, i64 3
+  store float %e0, ptr %r, align 4
+  store float %e1, ptr %r1p, align 4
+  store float %e2, ptr %r2p, align 4
+  store float %e3, ptr %r3p, align 4
+  store float %f0, ptr %q, align 4
+  store float %f1, ptr %q1p, align 4
+  store float %f2, ptr %q2p, align 4
+  store float %f3, ptr %q3p, align 4
+  ret void
+}
+
 declare void @sincosf(float, ptr, ptr)
 declare float @modff(float, ptr)
 declare <4 x float> @vldexpf4(<4 x float>, i32)
@@ -541,6 +597,8 @@ declare void @vsincosf2(<2 x float>, ptr, ptr)
 declare <4 x float> @vmodff4(<4 x float>, ptr)
 declare <4 x float> @vlin4(<4 x float>, i64)
 declare <4 x float> @vmodff4a(<4 x float>, ptr)
+declare { float, float } @foo_lpair(float)
+declare { <2 x float>, <2 x float> } @vfoo_lpair2(<2 x float>)
 
 attributes #0 = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "vector-function-abi-variant"="_ZGV_LLVM_N2vl4l4_sincosf(vsincosf2)" }
 attributes #1 = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "vector-function-abi-variant"="_ZGV_LLVM_N4vl4_modff(vmodff4)" }
@@ -550,3 +608,4 @@ attributes #4 = { nounwind willreturn memory(none) "vector-function-abi-variant"
 attributes #5 = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "vector-function-abi-variant"="_ZGV_LLVM_N4vl4l4_sincosf(vsincosf4)" }
 attributes #6 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGV_LLVM_N2v_foo_pair(vfoo_pair2)" }
 attributes #7 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGV_LLVM_N2v_foo_hfa(vfoo_hfa)" }
+attributes #8 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGV_LLVM_N2v_foo_lpair(vfoo_lpair2)" }
