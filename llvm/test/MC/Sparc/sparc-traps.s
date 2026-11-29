@@ -4,10 +4,18 @@
         ! CHECK: ta 82           ! encoding: [0x91,0xd0,0x20,0x52]
         ! CHECK: ta %g1 + %i2    ! encoding: [0x91,0xd0,0x40,0x1a]
         ! CHECK: ta %i5 + 41     ! encoding: [0x91,0xd7,0x60,0x29]
+        ! CHECK: ta %g1 + -64    ! encoding: [0x91,0xd0,0x60,0xc0]
+        ! CHECK: ta %g1 + -64    ! encoding: [0x91,0xd0,0x60,0xc0]
+        ! CHECK: ta %g1 + -128   ! encoding: [0x91,0xd0,0x60,0x80]
+        ! CHECK: ta %g0 + -1     ! encoding: [0x91,0xd0,0x20,0xff]
         ta %i5
         ta 82
         ta %g1 + %i2
         ta %i5 + 41
+        ta %g1 - 0x40
+        ta %g1 + -64
+        ta %g1 - 0x80
+        ta %g0 + -1
 
         ! CHECK: tn %i5          ! encoding: [0x81,0xd0,0x00,0x1d]
         ! CHECK: tn 82           ! encoding: [0x81,0xd0,0x20,0x52]

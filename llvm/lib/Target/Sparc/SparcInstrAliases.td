@@ -234,10 +234,10 @@ multiclass int_cond_alias<string cond, int condVal> {
 
   // t<cond> %icc, imm => t<cond> %icc, G0 + imm
   def : InstAlias<!strconcat(!strconcat("t", cond), " %icc, $imm"),
-                  (TICCri G0, trapnum:$imm, condVal)>,
+                  (TICCri G0, utrapnum:$imm, condVal)>,
                   Requires<[HasV9]>;
   def : InstAlias<!strconcat(!strconcat("t", cond), " %ncc, $imm"),
-                  (TICCri G0, trapnum:$imm, condVal)>,
+                  (TICCri G0, utrapnum:$imm, condVal)>,
                   Requires<[HasV9, Is32Bit]>;
 
   // t<cond> %icc, rs1 + imm
@@ -250,10 +250,10 @@ multiclass int_cond_alias<string cond, int condVal> {
 
   // t<cond> %xcc, imm => t<cond> %xcc, G0 + imm
   def : InstAlias<!strconcat(!strconcat("t", cond), " %xcc, $imm"),
-                  (TXCCri G0, trapnum:$imm, condVal)>,
+                  (TXCCri G0, utrapnum:$imm, condVal)>,
                   Requires<[HasV9]>;
   def : InstAlias<!strconcat(!strconcat("t", cond), " %ncc, $imm"),
-                  (TXCCri G0, trapnum:$imm, condVal)>,
+                  (TXCCri G0, utrapnum:$imm, condVal)>,
                   Requires<[HasV9, Is64Bit]>;
 
   // t<cond> %xcc, rs1 + imm
@@ -266,7 +266,7 @@ multiclass int_cond_alias<string cond, int condVal> {
 
   // t<cond> imm => t<cond> G0 + imm
   def : InstAlias<!strconcat(!strconcat("t", cond), " $imm"),
-                  (TRAPri G0, trapnum:$imm, condVal)>;
+                  (TRAPri G0, utrapnum:$imm, condVal)>;
 
   // t<cond> rs1 + imm => t<cond> rs1 + imm
   def : InstAlias<!strconcat(!strconcat("t", cond), " $rs1 + $imm"),
