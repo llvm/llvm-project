@@ -104,6 +104,8 @@ bool ARMWinEHFrame::runOnFunction(Function &F) {
               Twine(StackAlign.value()) +
               "-byte aligned and it cannot be realigned",
           Pinned->getDebugLoc()));
+      // Keep it a fixed stack object, so that codegen still gets to the end.
+      AI->setAlignment(StackAlign);
     }
   }
 
