@@ -3921,6 +3921,17 @@ void populateIRCore(nb::module_ &m) {
             Args:
               message: The error message to emit.)")
       .def(
+          "emit_warning",
+          [](PyLocation &self, std::string message) {
+            mlirEmitWarning(self, message.c_str());
+          },
+          "message"_a,
+          R"(
+            Emits a warning diagnostic at this location.
+
+            Args:
+              message: The warning message to emit.)")
+      .def(
           "emit_remark",
           [](PyLocation &self, PyRemarkKind kind, const std::string &remarkName,
              const std::string &category, const std::string &subCategory,
