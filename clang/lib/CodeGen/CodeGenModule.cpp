@@ -5059,6 +5059,34 @@ void CodeGenModule::EmitGlobal(GlobalDecl GD) {
     }
   }
 
+  // Diagnose distinct definitions with the same mangled name.
+  StringRef MangledName = getMangledName(GD);
+  auto [It, Inserted] = ClaimedDefinitions.try_emplace(MangledName, GD);
+
+  if (!Inserted &&
+      !getLangOpts().isCompatibleWith(LangOptions::ClangABI::Ver23)) {
+    const Decl *PrevD = It->second.getCanonicalDecl().getDecl();
+    const Decl *CurD = GD.getCanonicalDecl().getDecl();
+    const auto *PrevFD = dyn_cast<FunctionDecl>(It->second.getDecl());
+    const auto *CurFD = dyn_cast<FunctionDecl>(GD.getDecl());
+
+    if (PrevD != CurD &&
+        (!PrevFD || (!PrevFD->isMultiVersion() &&
+                     getContext().GetGVALinkageForFunction(PrevFD) !=
+                         GVA_AvailableExternally)) &&
+        (!CurFD || (!CurFD->isMultiVersion() &&
+                    getContext().GetGVALinkageForFunction(CurFD) !=
+                        GVA_AvailableExternally))) {
+      if (DiagnosedConflictingDefinitions.insert(GD).second) {
+        Diags.Report(Global->getLocation(), diag::err_duplicate_mangled_name)
+            << MangledName;
+        Diags.Report(It->second.getDecl()->getLocation(),
+                     diag::note_previous_definition);
+      }
+      return;
+    }
+  }
+
   // Defer code generation to first use when possible, e.g. if this is an inline
   // function. If the global must always be emitted, do it eagerly if possible
   // to benefit from cache locality.
@@ -5077,7 +5105,6 @@ void CodeGenModule::EmitGlobal(GlobalDecl GD) {
     CXXGlobalInits.push_back(nullptr);
   }
 
-  StringRef MangledName = getMangledName(GD);
   if (GetGlobalValue(MangledName) != nullptr) {
     // The value has already been used and should therefore be emitted.
     addDeferredDeclToEmit(GD);

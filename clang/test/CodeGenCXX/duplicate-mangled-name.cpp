@@ -26,9 +26,7 @@ struct T {
 
 // We expect no warnings here, as there is only declaration of _ZN2nm3abcE
 // global, no definitions.
-extern "C" {
-  int _ZN2nm3abcE;
-}
+extern "C" int _ZN2nm3abcE;
 
 namespace nm {
   float abc = 2;
