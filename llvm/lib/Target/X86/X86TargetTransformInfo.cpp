@@ -4805,6 +4805,13 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::IS_FPCLASS, MVT::v2f64,   {  1,  1,  1,  1 } }, // vfpclasspd
     { ISD::IS_FPCLASS, MVT::f32,     {  1,  1,  1,  1 } }, // vfpclassss
     { ISD::IS_FPCLASS, MVT::f64,     {  1,  1,  1,  1 } }, // vfpclasssd
+    { ISD::IS_FPCLASS, MVT::v32f16,  {  1,  1,  1,  1 } }, // vfpclassph
+    { ISD::IS_FPCLASS, MVT::v16f16,  {  1,  1,  1,  1 } }, // vfpclassph
+    { ISD::IS_FPCLASS, MVT::v8f16,   {  1,  1,  1,  1 } }, // vfpclassph
+    { ISD::IS_FPCLASS, MVT::f16,     {  1,  1,  1,  1 } }, // vfpclasssh
+    { ISD::IS_FPCLASS, MVT::v32bf16, {  1,  1,  1,  1 } }, // vfpclassbf16
+    { ISD::IS_FPCLASS, MVT::v16bf16, {  1,  1,  1,  1 } }, // vfpclassbf16
+    { ISD::IS_FPCLASS, MVT::v8bf16,  {  1,  1,  1,  1 } }, // vfpclassbf16
   };
   static const CostKindTblEntry GLMCostTbl[] = {
     { ISD::FSQRT,      MVT::f32,     { 19, 20, 1, 1 } }, // sqrtss
