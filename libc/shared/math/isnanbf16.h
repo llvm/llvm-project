@@ -7,8 +7,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// This file will be used for shared_math_test.cpp and
-/// shared_math_constexpr_test.cpp
+/// Shared isnanbf16 function
 ///
 //===----------------------------------------------------------------------===//
 

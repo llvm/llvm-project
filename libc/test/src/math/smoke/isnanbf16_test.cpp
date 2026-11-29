@@ -6,13 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 ///
-/// \brief
+/// \file
 /// This file contains unit tests for isnanbf16.
 ///
 //===----------------------------------------------------------------------===//
 
-#include "IsNanTest.h"
 #include "src/__support/FPUtil/bfloat16.h"
+#include "test/src/math/smoke/IsNanTest.h"
 
 #include "src/math/isnanbf16.h"
 
