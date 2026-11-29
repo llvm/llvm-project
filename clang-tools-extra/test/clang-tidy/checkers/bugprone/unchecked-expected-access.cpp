@@ -938,3 +938,42 @@ template <class Exp> int forward_without_check(Exp &&e) {
 int instantiate_forward_without_check(std::expected<int, int> e) {
   return forward_without_check(e);
 }
+
+// Calls through a function pointer. The framework initializes the
+// "has_value" property of a returned expected only for calls with a direct
+// callee.
+
+int function_pointer_checked_on_one_branch(std::expected<int, int> (*fp)(),
+                                           bool cond) {
+  auto e = fp();
+  if (cond) {
+    if (!e)
+      return 0;
+  }
+  if (cond)
+    return *e;
+  return 0;
+}
+
+int function_pointer_checked(std::expected<int, int> (*fp)()) {
+  auto e = fp();
+  if (e)
+    return *e;
+  return 0;
+}
+
+int function_pointer_unchecked(std::expected<int, int> (*fp)()) {
+  return *fp();
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+}
+
+int function_pointer_unchecked_after_branch(std::expected<int, int> (*fp)(),
+                                            bool cond) {
+  auto e = fp();
+  if (cond) {
+    if (!e)
+      return 0;
+  }
+  return *e;
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+}

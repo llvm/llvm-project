@@ -184,6 +184,8 @@ auto stdForwardCall() {
                   argumentCountIs(1), hasArgument(0, hasExpectedType()));
 }
 
+auto isCallReturningExpected() { return callExpr(hasExpectedType()); }
+
 /// Ensures that `E` is mapped to a `BoolValue` and returns its formula.
 const Formula &forceBoolValue(Environment &Env, const Expr &E) {
   auto *Value = Env.get<BoolValue>(E);
@@ -365,6 +367,16 @@ void transferStdForwardCall(const CallExpr *E, const MatchFinder::MatchResult &,
     State.Env.setStorageLocation(*E, *Loc);
 }
 
+void transferCallReturningExpected(const CallExpr *E,
+                                   const MatchFinder::MatchResult &,
+                                   LatticeTransferState &State) {
+  // The framework initializes "has_value" only for calls with a direct callee.
+  RecordStorageLocation *Loc = E->isPRValue()
+                                   ? &State.Env.getResultObjectLocation(*E)
+                                   : State.Env.get<RecordStorageLocation>(*E);
+  getHasValue(State.Env, Loc);
+}
+
 // FIXME: Model `swap`.
 auto buildTransferMatchSwitch() {
   return CFGMatchSwitchBuilder<LatticeTransferState>()
@@ -407,6 +419,9 @@ auto buildTransferMatchSwitch() {
                                           transferValueAssignment)
       // std::forward
       .CaseOfCFGStmt<CallExpr>(stdForwardCall(), transferStdForwardCall)
+      // other cases of returning expected
+      .CaseOfCFGStmt<CallExpr>(isCallReturningExpected(),
+                               transferCallReturningExpected)
       .Build();
 }
 

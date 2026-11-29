@@ -373,3 +373,42 @@ template <class Exp> int map_impl_like(Exp &&exp) {
 int instantiate_map_impl_like(tl::expected<int, int> e) {
   return map_impl_like(e);
 }
+
+// Calls through a function pointer. The framework initializes the
+// "has_value" property of a returned expected only for calls with a direct
+// callee.
+
+int function_pointer_checked_on_one_branch(tl::expected<int, int> (*fp)(),
+                                           bool cond) {
+  auto e = fp();
+  if (cond) {
+    if (!e)
+      return 0;
+  }
+  if (cond)
+    return *e;
+  return 0;
+}
+
+int function_pointer_checked(tl::expected<int, int> (*fp)()) {
+  auto e = fp();
+  if (e)
+    return *e;
+  return 0;
+}
+
+int function_pointer_unchecked(tl::expected<int, int> (*fp)()) {
+  return *fp();
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'tl::expected' value [bugprone-unchecked-expected-access]
+}
+
+int function_pointer_unchecked_after_branch(tl::expected<int, int> (*fp)(),
+                                            bool cond) {
+  auto e = fp();
+  if (cond) {
+    if (!e)
+      return 0;
+  }
+  return *e;
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'tl::expected' value [bugprone-unchecked-expected-access]
+}
