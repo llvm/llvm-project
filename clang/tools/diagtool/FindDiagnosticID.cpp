@@ -9,8 +9,7 @@
 #include "DiagTool.h"
 #include "DiagnosticNames.h"
 #include "clang/Basic/AllDiagnostics.h"
-#include "llvm/Option/ArgList.h"
-#include "llvm/Option/OptTable.h"
+#include "llvm/Option/OptionsStruct.h"
 #include <optional>
 
 DEF_DIAGTOOL("find-diagnostic-id", "Print the id of the given diagnostic",
@@ -19,25 +18,9 @@ DEF_DIAGTOOL("find-diagnostic-id", "Print the id of the given diagnostic",
 using namespace clang;
 using namespace diagtool;
 
-namespace {
-using namespace llvm::opt;
-enum ID {
-  OPT_INVALID = 0,
-#define OPTION(...) LLVM_MAKE_OPT_ID(__VA_ARGS__),
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
 #include "Opts.inc"
-#undef OPTION
-};
-
-#define OPTTABLE_CODE
-#include "Opts.inc"
-
-class FindDiagnosticIDOptTable : public OptTable {
-public:
-  FindDiagnosticIDOptTable() : OptTable(optionTables()) {
-    setDashDashParsing(true);
-  }
-};
-} // namespace
 
 static StringRef getNameFromID(StringRef Name) {
   int DiagID;
@@ -66,20 +49,19 @@ int FindDiagnosticID::run(unsigned int argc, char **argv,
     Args.push_back(A);
 
   llvm::BumpPtrAllocator Alloc;
-  llvm::StringSaver Saver(Alloc);
-  FindDiagnosticIDOptTable Tbl;
-  llvm::opt::InputArgList InputArgs =
-      Tbl.parseArgs(Args.size(), const_cast<char **>(Args.data()), OPT_UNKNOWN,
-                    Saver, [](StringRef Msg) {
-                      llvm::errs() << "error: " << Msg << '\n';
-                      exit(1);
-                    });
-  if (InputArgs.hasArg(OPT_help)) {
-    Tbl.printHelp(OS, "diagtool find-diagnostic-id [options] <diagnostic-name>",
-                  "Diagnostic ID mapping utility");
+  FindDiagnosticIDOptions Opts;
+  SmallVector<StringRef, 1> Inputs;
+  if (llvm::Error E = llvm::opt::parseToolArgs(Opts, Args.size(), Args.data(),
+                                               Alloc, Inputs)) {
+    llvm::errs() << "error: " << toString(std::move(E)) << '\n';
+    return 1;
+  }
+  if (Opts.help) {
+    FindDiagnosticIDOptions::optTable().printHelp(
+        OS, "diagtool find-diagnostic-id [options] <diagnostic-name>",
+        "Diagnostic ID mapping utility");
     return 0;
   }
-  std::vector<std::string> Inputs = InputArgs.getAllArgValues(OPT_INPUT);
   if (Inputs.size() != 1) {
     llvm::errs() << "error: expected exactly one <diagnostic-name>\n";
     return 1;

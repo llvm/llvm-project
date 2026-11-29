@@ -1,3 +1,5 @@
-include "llvm/Option/OptParser.td"
+include "llvm/Option/LibraryOptions.td"
 
-def help : Flag<["-", "--"], "help">, HelpText<"Display available options">;
+def FindDiagnosticIDOptions : OptionsStruct<"">;
+
+defm : BoolField<"help", "false", "Display available options">;
