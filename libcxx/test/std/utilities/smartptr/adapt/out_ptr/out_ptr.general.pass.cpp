@@ -216,7 +216,6 @@ void test_get_int_void_p_nullptr() {
 
       delete p;
     }));
-
     assert(sPtr == nullptr);
   }
 }
