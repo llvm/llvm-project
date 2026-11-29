@@ -2653,6 +2653,14 @@ static Instruction *foldAddSubSelect(SelectInst &SI,
       //        select C, (add X, Y), (sub X, Z)
       Value *NegVal; // Compute -Z
       if (SI.getType()->isFPOrFPVectorTy()) {
+        // If a denormal Z may be flushed to +0.0, negating it does not negate
+        // the flushed value, which changes the result sign for X == -0.0.
+        if (!SubOp->hasNoSignedZeros() &&
+            SI.getFunction()
+                ->getDenormalMode(
+                    SI.getType()->getScalarType()->getFltSemantics())
+                .inputsMayBePositiveZero())
+          return nullptr;
         NegVal = Builder.CreateFNeg(SubOp->getOperand(1));
         if (Instruction *NegInst = dyn_cast<Instruction>(NegVal)) {
           FastMathFlags Flags = AddOp->getFastMathFlags();

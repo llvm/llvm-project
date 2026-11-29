@@ -3401,7 +3401,14 @@ Instruction *InstCombinerImpl::visitFSub(BinaryOperator &I) {
   // X - C --> X + (-C)
   // But don't transform constant expressions because there's an inverse fold
   // for X + (-Y) --> X - Y.
-  if (match(Op1, m_ImmConstant(C)))
+  // If a denormal C may be flushed to +0.0, negating it does not negate the
+  // flushed value, which changes the sign of the result for X == -0.0.
+  if (match(Op1, m_ImmConstant(C)) &&
+      (I.hasNoSignedZeros() ||
+       match(C, m_CheckedFp([](auto &V) { return !V.isDenormal(); })) ||
+       !I.getFunction()
+            ->getDenormalMode(I.getType()->getScalarType()->getFltSemantics())
+            .inputsMayBePositiveZero()))
     if (Constant *NegC = ConstantFoldUnaryOpOperand(Instruction::FNeg, C, DL))
       return BinaryOperator::CreateFAddFMF(Op0, NegC, &I);
 
