@@ -601,11 +601,7 @@ namespace {
     bool shrinkAndImmediate(SDNode *N);
     bool isMaskZeroExtended(SDNode *N) const;
     bool tryShiftAmountMod(SDNode *N);
-    bool selectBMI2ShiftAmount(SDValue N, unsigned Width, SDValue &Amt);
-    template <unsigned Width>
-    bool selectBMI2ShiftAmount(SDValue N, SDValue &Amt) {
-      return selectBMI2ShiftAmount(N, Width, Amt);
-    }
+    bool selectBMI2ShiftAmount(SDNode *Parent, SDValue N, SDValue &Amt);
     bool tryShrinkShlLogicImm(SDNode *N);
     bool tryVPTERNLOG(SDNode *N);
     bool matchVPTERNLOG(SDNode *Root, SDNode *ParentA, SDNode *ParentB,
@@ -4710,7 +4706,7 @@ MachineSDNode *X86DAGToDAGISel::emitPCMPESTR(unsigned ROpc, unsigned MOpc,
   return CNode;
 }
 
-bool X86DAGToDAGISel::selectBMI2ShiftAmount(SDValue N, unsigned Width,
+bool X86DAGToDAGISel::selectBMI2ShiftAmount(SDNode *Parent, SDValue N,
                                             SDValue &Amt) {
   // Keep a shared truncate for expanded wide shifts to avoid extending live
   // ranges.
@@ -4718,10 +4714,10 @@ bool X86DAGToDAGISel::selectBMI2ShiftAmount(SDValue N, unsigned Width,
     return false;
 
   SDValue Src;
-  if (!selectShiftAmountMask(N, Width, Src))
+  MVT VT = Parent->getSimpleValueType(0);
+  if (!selectShiftAmountMask(N, VT.getSizeInBits(), Src))
     return false;
 
-  MVT VT = Width == 64 ? MVT::i64 : MVT::i32;
   MVT SrcVT = Src.getSimpleValueType();
   SDLoc DL(N);
   if (SrcVT == VT) {
