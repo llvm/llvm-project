@@ -6,40 +6,78 @@
 //
 //===----------------------------------------------------------------------===//
 
-// UNSUPPORTED: c++03, c++11, c++14, c++17, c++20
+// REQUIRES: std-at-least-c++20
 
-// <ranges>
+// template<input_or_output_iterator I, sentinel_for<I> S>
+//   constexpr void ranges::advance(I& i, S bound);
+// template<input_or_output_iterator I>
+//   constexpr void ranges::advance(I& i, iter_difference_t<I> n);
 
-// std::ranges::advance
+// LWG4510: calling ranges::advance with an integer second argument must not be
+// ambiguous when the difference type also satisfies the sentinel requirements.
+// https://cplusplus.github.io/LWG/issue4510
+// https://github.com/llvm/llvm-project/issues/175091
 
-// Regression test for https://github.com/llvm/llvm-project/issues/175091
-// LWG4510: https://cplusplus.github.io/LWG/issue4510
-
-#include <ranges>
 #include <cassert>
+#include <concepts>
+#include <iterator>
 
-struct T {
-  constexpr T(int) {}
-  constexpr T(const auto&) {}
-  friend constexpr bool operator==(T, T) { return true; }
+// OmniConv is constructible from anything and has a hidden-friend operator==.
+struct OmniConv {
+  constexpr OmniConv(const auto&) {}
+  friend constexpr bool operator==(OmniConv, OmniConv) { return true; }
 };
 
-int main() {
+// Reproducer from LWG4510. FwdIter<OmniConv> has OmniConv as an associated
+// class, so comparing FwdIter<OmniConv> with int finds OmniConv's operator==
+// via ADL. Before LWG4510, int therefore modeled sentinel_for<FwdIter<OmniConv>>
+// and the sentinel and the difference_type overloads were ambiguous.
+template <class T>
+struct FwdIter {
+  using value_type      = T;
+  using difference_type = int;
+
+  T* ptr_ = nullptr;
+
+  constexpr T& operator*() const { return *ptr_; }
+  constexpr FwdIter& operator++() {
+    ++ptr_;
+    return *this;
+  }
+  constexpr FwdIter operator++(int) {
+    FwdIter tmp = *this;
+    ++ptr_;
+    return tmp;
+  }
+
+  friend constexpr bool operator==(const FwdIter& x, const FwdIter& y) { return x.ptr_ == y.ptr_; }
+};
+
+static_assert(std::forward_iterator<FwdIter<OmniConv>>);
+
+constexpr bool test() {
   {
-    int buffer[10];
-    int* it = buffer;
-  
+    int buffer[10] = {};
+    int* it        = buffer;
     std::ranges::advance(it, 3);
-  
     assert(it == buffer + 3);
   }
 
-  // LWG4510 Reproducer: Test with type T that has a conversion constructor 
-  // and an operator==, which previously caused ambiguity in ranges::advance.
   {
-    T t{0};
-    T* it = &t;
-    std::ranges::advance(it, 0); 
-    assert(it == &t);
+    OmniConv o[2] = {0, 0};
+    FwdIter<OmniConv> it{o};
+    std::ranges::advance(it, 0);
+    assert(it == FwdIter<OmniConv>{o});
+    std::ranges::advance(it, 1);
+    assert(it == FwdIter<OmniConv>{o + 1});
   }
+
+  return true;
+}
+
+int main(int, char**) {
+  test();
+  static_assert(test());
+
+  return 0;
 }
