@@ -237,7 +237,10 @@ DWARFExpression lldb_private::npdb::MakeVFrameRelLocationExpression(
         stream.PutSLEB128(offset);
         stream.PutHex8(llvm::dwarf::DW_OP_plus);
 
-        register_kind = eRegisterKindLLDB;
+        // The registers embedded above by EmitVFrameEvaluationDWARFExpression
+        // are DWARF register numbers (see ResolveDWARFRegisterNum() in
+        // PdbFPOProgramToDWARFExpression.cpp), not LLDB-kind ones.
+        register_kind = eRegisterKindDWARF;
 
         return true;
       });
@@ -262,7 +265,8 @@ DWARFExpression lldb_private::npdb::MakeVFrameRelIndirLocationExpression(
         stream.PutSLEB128(offset_in_udt);
         stream.PutHex8(llvm::dwarf::DW_OP_plus);
 
-        register_kind = eRegisterKindLLDB;
+        // See the matching comment in MakeVFrameRelLocationExpression().
+        register_kind = eRegisterKindDWARF;
 
         return true;
       });
