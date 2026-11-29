@@ -184,7 +184,7 @@ body:             |
     ; CHECK: $eax = MOVZX32rm16
     $ax = ROL16ri killed $ax, 8, implicit-def dead $eflags
     $ecx = MOVZX32rr16 killed $ax
-    ; CHECK: $ecx = MOVZX32rr16
+    ; CHECK: $ecx = MOV32rr $eax
     RET64 $ecx
 
 ...
