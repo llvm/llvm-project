@@ -169,6 +169,9 @@ public:
   /// region with only 'use_device_addr') do not pay for creating, querying,
   /// and destroying a queue. Returns nullptr if the queue cannot be created.
   ol_queue_handle_t getQueue() {
+    // This does not have to be thread-safe, as the AsyncInfoTy instance
+    // is owned by the current thread and the state if not shared between
+    // threads.
     if (!Queue)
       createQueue();
     return Queue;
