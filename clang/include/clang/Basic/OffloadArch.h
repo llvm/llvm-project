@@ -121,8 +121,8 @@ public:
   }
 };
 
-const char *OffloadArchToString(OffloadArch A);
-const char *OffloadArchToVirtualArchString(OffloadArch A);
+llvm::StringRef OffloadArchToString(OffloadArch A);
+llvm::StringRef OffloadArchToVirtualArchString(OffloadArch A);
 
 // Convert a string to an OffloadArch. Returns an Unknown OffloadArch if the
 // string is not recognized.

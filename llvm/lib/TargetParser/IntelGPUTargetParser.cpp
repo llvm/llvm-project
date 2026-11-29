@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/TargetParser/IntelGPUTargetParser.h"
+#include "llvm/ADT/Enum.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -125,18 +126,13 @@ constexpr DeviceIGCATarget DeviceIGCATargets[] = {
 // igca_20c, igca_20ca, igca_20r and igca_20ra for xe-pvc. Which of them are
 // valid is decided by the IGCATarget constructor, so the rule is in one place.
 // The names are string literals, so getIGCATargetName() can return them.
-struct IGCATargetNameEntry {
-  const char *Name;
-  uint16_t Target;
-  IGCAFeatureSet FeatureSet;
-};
 #define IGCA_TARGET_NAMES(TARGET)                                              \
-  {"igca_" #TARGET, TARGET, IGCAFeatureSet::Core},                             \
-      {"igca_" #TARGET "c", TARGET, IGCAFeatureSet::Compute},                  \
-      {"igca_" #TARGET "ca", TARGET, IGCAFeatureSet::ComputeExact},            \
-      {"igca_" #TARGET "r", TARGET, IGCAFeatureSet::Render},                   \
-      {"igca_" #TARGET "ra", TARGET, IGCAFeatureSet::RenderExact},
-constexpr IGCATargetNameEntry IGCATargetNames[] = {
+  {{"igca_" #TARGET}, {TARGET, IGCAFeatureSet::Core}},                         \
+      {{"igca_" #TARGET "c"}, {TARGET, IGCAFeatureSet::Compute}},              \
+      {{"igca_" #TARGET "ca"}, {TARGET, IGCAFeatureSet::ComputeExact}},        \
+      {{"igca_" #TARGET "r"}, {TARGET, IGCAFeatureSet::Render}},               \
+      {{"igca_" #TARGET "ra"}, {TARGET, IGCAFeatureSet::RenderExact}},
+constexpr EnumStringDef<DeviceIGCATarget> IGCATargetNameDefs[] = {
 #define INTEL_GPU(NAME, KIND, MAJOR, MINOR, IGCA_TARGET, IGCA_FEATURE_SETS)    \
   IGCA_TARGET_NAMES(IGCA_TARGET)
 #define INTEL_GPU_COMPAT(NAME, KIND, IGCA_TARGET, IGCA_FEATURE_SETS)           \
@@ -144,6 +140,7 @@ constexpr IGCATargetNameEntry IGCATargetNames[] = {
 #include "llvm/TargetParser/IntelGPUTargetParser.def"
 };
 #undef IGCA_TARGET_NAMES
+constexpr auto IGCATargetNames = BUILD_ENUM_STRINGS(IGCATargetNameDefs);
 } // namespace
 
 /// \return true if a device with the IGCA feature set \p DeviceFeatureSet can
@@ -185,16 +182,17 @@ bool llvm::IntelGPU::IGCATarget::isKnownIGCATarget(uint32_t Packed) {
 }
 
 IGCATarget llvm::IntelGPU::parseIGCATarget(StringRef MaybeTarget) {
-  for (const IGCATargetNameEntry &E : IGCATargetNames)
-    if (MaybeTarget == E.Name)
-      return IGCATarget(E.Target, E.FeatureSet);
+  for (const auto &E : IGCATargetNames)
+    if (MaybeTarget == E.name())
+      return IGCATarget(E.value().Target, E.value().FeatureSet);
   return IGCATarget::invalid();
 }
 
 StringRef llvm::IntelGPU::getIGCATargetName(IGCATarget T) {
-  for (const IGCATargetNameEntry &E : IGCATargetNames)
-    if (E.Target == T.getTarget() && E.FeatureSet == T.getFeatureSet())
-      return E.Name;
+  for (const auto &E : IGCATargetNames)
+    if (E.value().Target == T.getTarget() &&
+        E.value().FeatureSet == T.getFeatureSet())
+      return E.name();
   return "";
 }
 
