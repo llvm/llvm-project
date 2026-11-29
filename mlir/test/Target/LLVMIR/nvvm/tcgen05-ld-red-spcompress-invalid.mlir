@@ -21,3 +21,12 @@ llvm.func @tcgen05_ld_red_spcompress_metadata_mismatch(%addr : !llvm.ptr<6>) {
   %m, %d, %r = nvvm.tcgen05.ld.red.spcompress min %addr nan = true : i32, vector<32xf32>, f32
   llvm.return
 }
+
+// -----
+
+// nan only applies to the reduction, so it requires the redVal result.
+llvm.func @tcgen05_ld_red_spcompress_nan_without_redval(%addr : !llvm.ptr<6>) {
+  // expected-error @below {{'nvvm.tcgen05.ld.red.spcompress' op nan requires the reduction result redVal}}
+  %m, %d = nvvm.tcgen05.ld.red.spcompress min %addr nan = true : i32, vector<2xf32>
+  llvm.return
+}

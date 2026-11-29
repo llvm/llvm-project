@@ -5757,15 +5757,6 @@ def NVVM_Tcgen05LdRedOp : NVVM_Op<"tcgen05.ld.red",
 defvar Tcgen05LdRedKindAttr = ConfinedAttr<ReductionKindAttr,
     [EnumAttrIsOneOf<ReductionKindAttr, [ReductionKindMin, ReductionKindMax]>]>;
 
-// Metadata is a bundle of ceil(num / 32) 32-bit registers: i32 or a vector of
-// i32. A single-register bundle may be either i32 or vector<1xi32>.
-defvar Tcgen05LdSPCompressMetadataType = AnyTypeOf<[I32,
-    FixedVectorOfRankAndLengthAndType<[1], [1, 2, 4], [I32]>]>;
-
-// Compressed data holds num / 2 f32 elements, where num is x4, ..., x128.
-defvar Tcgen05LdSPCompressDataType =
-    FixedVectorOfRankAndLengthAndType<[1], [2, 4, 8, 16, 32, 64], [F32]>;
-
 def NVVM_Tcgen05LdRedSPCompressOp : NVVM_Op<"tcgen05.ld.red.spcompress",
                                             [NVVMRequiresSMa<[107]>]> {
   let summary =
@@ -5777,9 +5768,13 @@ def NVVM_Tcgen05LdRedSPCompressOp : NVVM_Op<"tcgen05.ld.red.spcompress",
     DefaultValuedAttr<BoolAttr, "false">:$nan
   );
 
-  let results = (outs Tcgen05LdSPCompressMetadataType:$metadata,
-                      Tcgen05LdSPCompressDataType:$data,
-                      Optional<F32>:$redVal);
+  let results = (outs
+    // ceil(num / 32) 32-bit registers; a single one may be i32 or vector<1xi32>.
+    AnyTypeOf<[I32, FixedVectorOfRankAndLengthAndType<[1], [1, 2, 4], [I32]>]>:$metadata,
+    // num / 2 f32 elements, where num is x4, ..., x128.
+    FixedVectorOfRankAndLengthAndType<[1], [2, 4, 8, 16, 32, 64], [F32]>:$data,
+    Optional<F32>:$redVal
+  );
 
   let assemblyFormat = [{
     enum($op) $addr oilist(`abs` `=` $abs | `nan` `=` $nan) attr-dict

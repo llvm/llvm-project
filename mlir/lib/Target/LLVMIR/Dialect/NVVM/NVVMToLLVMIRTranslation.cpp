@@ -636,8 +636,8 @@ void NVVM::SparseCompressOp::lowerToLLVMIR(Operation &op,
 
 // Emits a call to a tcgen05.ld{.red}.spcompress intrinsic. The intrinsics are
 // overloaded on their result types, so the result struct is built from the
-// op's results: {metadata, data[, redVal]}. A single-register metadata bundle
-// is always returned as i32 by the intrinsic.
+// op's results: {metadata, data[, redVal]}. If metadata is vector<1xi32>, the
+// intrinsic still returns it as i32, and the caller bitcasts it back.
 static llvm::Value *createTcgen05LdSPCompressCall(
     llvm::Intrinsic::ID id, ArrayRef<llvm::Value *> args, Operation &op,
     LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {

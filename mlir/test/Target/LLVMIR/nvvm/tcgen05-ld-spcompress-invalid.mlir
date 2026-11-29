@@ -29,11 +29,3 @@ llvm.func @nvvm_tcgen05_ld_spcompress_metadata_too_small(%addr : !llvm.ptr<6>) {
   %m, %d = nvvm.tcgen05.ld.red.spcompress max %addr abs = true : vector<2xi32>, vector<64xf32>
   llvm.return
 }
-
-// -----
-
-llvm.func @nvvm_tcgen05_ld_spcompress_nan_without_redval(%addr : !llvm.ptr<6>) {
-  // expected-error@+1 {{'nvvm.tcgen05.ld.red.spcompress' op nan requires the reduction result redVal}}
-  %m, %d = nvvm.tcgen05.ld.red.spcompress min %addr nan = true : i32, vector<2xf32>
-  llvm.return
-}
