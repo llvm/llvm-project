@@ -26,6 +26,7 @@
 ...
 ---
 name: load_or_zero
+noVRegs: false
 body: |
   ; CHECK-LABEL: name: load_or_zero
   ; CHECK: bb.0 (%ir-block.0):
@@ -40,6 +41,7 @@ body: |
 ...
 ---
 name: load_or_zero_nohint
+noVRegs: false
 body: |
   ; CHECK-LABEL: name: load_or_zero_nohint
   ; CHECK: bb.0 (%ir-block.0):

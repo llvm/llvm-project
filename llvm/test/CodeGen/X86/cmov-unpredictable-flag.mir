@@ -45,6 +45,7 @@
 ...
 ---
 name: simplified_eflags
+noVRegs: false
 body: |
   ; CHECK-LABEL: name: simplified_eflags
   ; CHECK: bb.0 (%ir-block.0):
@@ -60,6 +61,7 @@ body: |
 ...
 ---
 name: double_cmov
+noVRegs: false
 body: |
   ; CHECK-LABEL: name: double_cmov
   ; CHECK: bb.0 (%ir-block.0):
@@ -77,6 +79,7 @@ body: |
 ...
 ---
 name: constant_to_register
+noVRegs: false
 body: |
   ; CHECK-LABEL: name: constant_to_register
   ; CHECK: bb.0 (%ir-block.0):
@@ -91,6 +94,7 @@ body: |
 ...
 ---
 name: cttz_add
+noVRegs: false
 body: |
   ; CHECK-LABEL: name: cttz_add
   ; CHECK: bb.0 (%ir-block.0):
@@ -101,7 +105,7 @@ body: |
   ; CHECK-NEXT:   [[BSF32rr:%[0-9]+]]:gr32 = BSF32rr [[DEF]], [[COPY]], implicit-def dead $eflags
   ; CHECK-NEXT:   TEST32rr [[COPY]], [[COPY]], implicit-def $eflags
   ; CHECK-NEXT:   [[MOV32ri:%[0-9]+]]:gr32 = MOV32ri 32
-  ; CHECK-NEXT:   [[CMOV32rr:%[0-9]+]]:gr32 = unpredictable CMOV32rr [[MOV32ri]], killed [[BSF32rr]], 5, implicit $eflags
+  ; CHECK-NEXT:   [[CMOV32rr:%[0-9]+]]:gr32 = unpredictable CMOV32rr [[MOV32ri]], [[BSF32rr]], 5, implicit $eflags
   ; CHECK-NEXT:   [[INC32r:%[0-9]+]]:gr32 = INC32r [[CMOV32rr]], implicit-def dead $eflags
   ; CHECK-NEXT:   $eax = COPY [[INC32r]]
   ; CHECK-NEXT:   RET 0, $eax
