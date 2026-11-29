@@ -39,8 +39,9 @@ class raw_ostream;
 /// We always_inline all operations; removing these results in a 1.5x
 /// performance slowdown.
 ///
-/// When isLarge returns true, a SlowMPInt is held in the union. If isSmall
-/// returns true, the int64_t is held. We don't have a separate field for
+/// Values that fit in int64_t are always stored in ValSmall (isSmall() returns
+/// true); ValLarge (isLarge() returns true) is only held when the value
+/// requires more than 64 signed bits. We don't have a separate field for
 /// indicating this, and instead "steal" memory from ValLarge when it is not in
 /// use because we know that the memory layout of APInt is such that BitWidth
 /// doesn't overlap with ValSmall (see static_assert_layout). Using std::variant
@@ -59,6 +60,8 @@ class DynamicAPInt {
   }
   LLVM_ATTRIBUTE_ALWAYS_INLINE void
   initLarge(const detail::SlowDynamicAPInt &O) {
+    assert(!O.Val.isSingleWord() && O.Val.getSignificantBits() > 64 &&
+           "values fitting in int64_t must use the small representation!");
     if (LLVM_LIKELY(isSmall())) {
       // The data in memory could be in an arbitrary state, not necessarily
       // corresponding to any valid state of ValLarge; we cannot call any member
@@ -74,9 +77,18 @@ class DynamicAPInt {
     }
   }
 
+  /// Store values that fit in int64_t in the small representation so
+  /// subsequent operations use the fast path and equal values produce equal
+  /// hashes.
   LLVM_ATTRIBUTE_ALWAYS_INLINE explicit DynamicAPInt(
-      const detail::SlowDynamicAPInt &Val)
-      : ValLarge(Val) {}
+      const detail::SlowDynamicAPInt &Val) {
+    if (Val.Val.isSingleWord() || Val.Val.getSignificantBits() <= 64) {
+      ValSmall = Val.Val.getSExtValue();
+      ValLarge.Val.BitWidth = 0;
+    } else {
+      new (&ValLarge) detail::SlowDynamicAPInt(Val);
+    }
+  }
   LLVM_ATTRIBUTE_ALWAYS_INLINE constexpr bool isSmall() const {
     return ValLarge.Val.BitWidth == 0;
   }
@@ -101,11 +113,6 @@ class DynamicAPInt {
            "getLarge should only be called when the value stored is large!");
     return ValLarge;
   }
-  LLVM_ATTRIBUTE_ALWAYS_INLINE detail::SlowDynamicAPInt &getLarge() {
-    assert(isLarge() &&
-           "getLarge should only be called when the value stored is large!");
-    return ValLarge;
-  }
   explicit operator detail::SlowDynamicAPInt() const {
     if (isSmall())
       return detail::SlowDynamicAPInt(getSmall());
@@ -118,7 +125,7 @@ public:
     ValLarge.Val.BitWidth = 0;
   }
   LLVM_ATTRIBUTE_ALWAYS_INLINE explicit DynamicAPInt(const APInt &Val) {
-    if (Val.getBitWidth() <= 64) {
+    if (Val.isSingleWord() || Val.getSignificantBits() <= 64) {
       ValSmall = Val.getSExtValue();
       ValLarge.Val.BitWidth = 0;
     } else {
@@ -265,13 +272,17 @@ LLVM_ATTRIBUTE_ALWAYS_INLINE bool
 DynamicAPInt::operator==(const DynamicAPInt &O) const {
   if (LLVM_LIKELY(isSmall() && O.isSmall()))
     return getSmall() == O.getSmall();
-  return detail::SlowDynamicAPInt(*this) == detail::SlowDynamicAPInt(O);
+  if (isSmall() != O.isSmall())
+    return false;
+  return getLarge() == O.getLarge();
 }
 LLVM_ATTRIBUTE_ALWAYS_INLINE bool
 DynamicAPInt::operator!=(const DynamicAPInt &O) const {
   if (LLVM_LIKELY(isSmall() && O.isSmall()))
     return getSmall() != O.getSmall();
-  return detail::SlowDynamicAPInt(*this) != detail::SlowDynamicAPInt(O);
+  if (isSmall() != O.isSmall())
+    return true;
+  return getLarge() != O.getLarge();
 }
 LLVM_ATTRIBUTE_ALWAYS_INLINE bool
 DynamicAPInt::operator>(const DynamicAPInt &O) const {
@@ -414,7 +425,10 @@ LLVM_ATTRIBUTE_ALWAYS_INLINE DynamicAPInt lcm(const DynamicAPInt &A,
                                               const DynamicAPInt &B) {
   DynamicAPInt X = abs(A);
   DynamicAPInt Y = abs(B);
-  return (X * Y) / gcd(X, Y);
+  if (X == 0 || Y == 0)
+    return DynamicAPInt(0);
+  // Dividing first keeps the intermediate value no larger than the result.
+  return (X / gcd(X, Y)) * Y;
 }
 
 /// This operation cannot overflow.
@@ -594,12 +608,12 @@ LLVM_ATTRIBUTE_ALWAYS_INLINE DynamicAPInt operator%(int64_t A,
 LLVM_ATTRIBUTE_ALWAYS_INLINE bool operator==(const DynamicAPInt &A, int64_t B) {
   if (LLVM_LIKELY(A.isSmall()))
     return A.getSmall() == B;
-  return A.getLarge() == B;
+  return false;
 }
 LLVM_ATTRIBUTE_ALWAYS_INLINE bool operator!=(const DynamicAPInt &A, int64_t B) {
   if (LLVM_LIKELY(A.isSmall()))
     return A.getSmall() != B;
-  return A.getLarge() != B;
+  return true;
 }
 LLVM_ATTRIBUTE_ALWAYS_INLINE bool operator>(const DynamicAPInt &A, int64_t B) {
   if (LLVM_LIKELY(A.isSmall()))
@@ -624,12 +638,12 @@ LLVM_ATTRIBUTE_ALWAYS_INLINE bool operator>=(const DynamicAPInt &A, int64_t B) {
 LLVM_ATTRIBUTE_ALWAYS_INLINE bool operator==(int64_t A, const DynamicAPInt &B) {
   if (LLVM_LIKELY(B.isSmall()))
     return A == B.getSmall();
-  return A == B.getLarge();
+  return false;
 }
 LLVM_ATTRIBUTE_ALWAYS_INLINE bool operator!=(int64_t A, const DynamicAPInt &B) {
   if (LLVM_LIKELY(B.isSmall()))
     return A != B.getSmall();
-  return A != B.getLarge();
+  return true;
 }
 LLVM_ATTRIBUTE_ALWAYS_INLINE bool operator>(int64_t A, const DynamicAPInt &B) {
   if (LLVM_LIKELY(B.isSmall()))

@@ -7,8 +7,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/ADT/DynamicAPInt.h"
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SlowDynamicAPInt.h"
 #include "gtest/gtest.h"
+#include <limits>
 
 using namespace llvm;
 
@@ -32,6 +35,8 @@ public:
 TYPED_TEST_SUITE(IntTest, TypeList, TypeNames);
 
 TYPED_TEST(IntTest, ValueInit) {
+  APInt ZeroWidth = APInt::getZeroWidth();
+  EXPECT_EQ(TypeParam(ZeroWidth), TypeParam(0));
   APInt Large(65, 0, true);
   Large.setBit(64);
   TypeParam DynLarge(1ll << 63);
@@ -207,4 +212,114 @@ TYPED_TEST(IntTest, floorCeilModAbsLcmGcd) {
     EXPECT_EQ(lcm(15 * Y, 6 * Y), 30 * Y);
   }
 }
+
+TYPED_TEST(IntTest, HashConsistency) {
+  // Equal values must produce identical hashes regardless of how they were
+  // constructed or whether intermediate operations expanded the internal APInt
+  // bit width.
+  constexpr int64_t Min64 = std::numeric_limits<int64_t>::min();
+  constexpr int64_t Max64 = std::numeric_limits<int64_t>::max();
+  TypeParam FromZeroWidth(APInt::getZeroWidth());
+  TypeParam Big = TypeParam(int64_t(1) << 62) * 4;
+  TypeParam DivBack = Big / 4;
+  TypeParam SubBack = Big - Big + 5;
+  TypeParam FromWideAPInt(APInt(128, 7));
+  // -INT64_MIN overflows int64_t into APInt (+2^63); negating again or
+  // subtracting 1 returns values at the int64_t boundaries.
+  TypeParam MinBack = -(-TypeParam(Min64));
+  TypeParam MaxBack = (-TypeParam(Min64)) - 1;
+
+  EXPECT_EQ(FromZeroWidth, TypeParam(0));
+  EXPECT_EQ(DivBack, TypeParam(int64_t(1) << 62));
+  EXPECT_EQ(SubBack, TypeParam(5));
+  EXPECT_EQ(FromWideAPInt, TypeParam(7));
+  EXPECT_EQ(MinBack, TypeParam(Min64));
+  EXPECT_EQ(MaxBack, TypeParam(Max64));
+
+  EXPECT_EQ(hash_value(FromZeroWidth), hash_value(TypeParam(0)));
+  EXPECT_EQ(hash_value(DivBack), hash_value(TypeParam(int64_t(1) << 62)));
+  EXPECT_EQ(hash_value(SubBack), hash_value(TypeParam(5)));
+  EXPECT_EQ(hash_value(FromWideAPInt), hash_value(TypeParam(7)));
+  EXPECT_EQ(hash_value(MinBack), hash_value(TypeParam(Min64)));
+  EXPECT_EQ(hash_value(MaxBack), hash_value(TypeParam(Max64)));
+
+  // Large values (> 64 significant bits) with different internal APInt widths:
+  // -2^64 in 65 bits vs. 128 bits vs. 256 bits.
+  APInt Neg2Pow64Bits65(65, 0, true);
+  Neg2Pow64Bits65.setBit(64);
+  TypeParam LargeNeg65(Neg2Pow64Bits65);
+  TypeParam LargeNeg128 = TypeParam(Min64) * 2;
+  TypeParam LargeNeg256 = (LargeNeg128 * LargeNeg128) / LargeNeg128;
+  EXPECT_EQ(LargeNeg65, LargeNeg128);
+  EXPECT_EQ(LargeNeg128, LargeNeg256);
+  EXPECT_EQ(hash_value(LargeNeg65), hash_value(LargeNeg128));
+  EXPECT_EQ(hash_value(LargeNeg128), hash_value(LargeNeg256));
+
+  // +2^65 in 128 bits vs. 192 bits vs. 256 bits.
+  TypeParam LargePos128 = TypeParam(int64_t(1) << 62) * 8;
+  TypeParam LargePos192(APInt(192, 1) << 65);
+  TypeParam LargePos256 = (LargePos128 * LargePos128) / LargePos128;
+  EXPECT_EQ(LargePos128, LargePos192);
+  EXPECT_EQ(LargePos128, LargePos256);
+  EXPECT_EQ(hash_value(LargePos128), hash_value(LargePos192));
+  EXPECT_EQ(hash_value(LargePos128), hash_value(LargePos256));
+
+  // Word-boundary significant bit counts: -2^127 (128 sig bits) and +2^127
+  // (129 sig bits) across 128/129-bit and 256-bit widths.
+  TypeParam Min128(APInt::getSignedMinValue(128));
+  TypeParam Min128Wide(APInt::getSignedMinValue(128).sext(256));
+  TypeParam Pos2Pow127 = -Min128;
+  TypeParam Pos2Pow127Wide(APInt(129, 1).shl(127).sext(320));
+  EXPECT_EQ(Min128, Min128Wide);
+  EXPECT_EQ(Pos2Pow127, Pos2Pow127Wide);
+  EXPECT_EQ(hash_value(Min128), hash_value(Min128Wide));
+  EXPECT_EQ(hash_value(Pos2Pow127), hash_value(Pos2Pow127Wide));
+}
+
+TYPED_TEST(IntTest, LcmZeroAndLargeProduct) {
+  // The product of the operands does not fit in 64 bits, but the LCM does.
+  TypeParam A(int64_t(3) << 40);
+  TypeParam B(int64_t(5) << 40);
+  EXPECT_EQ(lcm(A, B), TypeParam(int64_t(15) << 40));
+  EXPECT_EQ(lcm(TypeParam(0), B), TypeParam(0));
+  EXPECT_EQ(lcm(A, TypeParam(0)), TypeParam(0));
+  EXPECT_EQ(lcm(TypeParam(0), TypeParam(0)), TypeParam(0));
+  EXPECT_EQ(lcm(TypeParam(-4), TypeParam(6)), TypeParam(12));
+}
+
+TEST(DynamicAPIntTest, DenseMapLookupAfterOverflow) {
+  // DenseMap<ArrayRef<DynamicAPInt>, ...> hashes elements via hash_value.
+  // Looking up an equal row whose entries have undergone intermediate 64-bit
+  // or 128-bit overflows must match the existing key rather than missing or
+  // inserting a duplicate entry.
+  constexpr int64_t Min64 = std::numeric_limits<int64_t>::min();
+  constexpr int64_t Max64 = std::numeric_limits<int64_t>::max();
+  DynamicAPInt Big = DynamicAPInt(int64_t(1) << 62) * 4;
+  DynamicAPInt Large128 = DynamicAPInt(int64_t(1) << 62) * 8;
+  DynamicAPInt Large256 = (Large128 * Large128) / Large128;
+
+  SmallVector<DynamicAPInt, 6> DirectKey = {DynamicAPInt(int64_t(1) << 62),
+                                            DynamicAPInt(5),
+                                            DynamicAPInt(7),
+                                            DynamicAPInt(Min64),
+                                            DynamicAPInt(Max64),
+                                            Large128};
+  SmallVector<DynamicAPInt, 6> OverflowedKey = {Big / 4,
+                                                Big - Big + 5,
+                                                DynamicAPInt(APInt(128, 7)),
+                                                -(-DynamicAPInt(Min64)),
+                                                (-DynamicAPInt(Min64)) - 1,
+                                                Large256};
+  ASSERT_EQ(ArrayRef<DynamicAPInt>(DirectKey),
+            ArrayRef<DynamicAPInt>(OverflowedKey));
+
+  DenseMap<ArrayRef<DynamicAPInt>, int> Map;
+  Map.insert({ArrayRef<DynamicAPInt>(DirectKey), 42});
+  auto It = Map.find(ArrayRef<DynamicAPInt>(OverflowedKey));
+  ASSERT_NE(It, Map.end());
+  EXPECT_EQ(It->second, 42);
+  EXPECT_FALSE(Map.insert({ArrayRef<DynamicAPInt>(OverflowedKey), 99}).second);
+  EXPECT_EQ(Map.size(), 1u);
+}
+
 } // namespace
