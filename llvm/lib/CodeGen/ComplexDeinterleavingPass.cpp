@@ -691,25 +691,16 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
 
   bool NoSignedZeros = true;
 
-  auto ProcessMulAdd = [&](Product Mul, Addend Add, bool CheckAdd,
-                           SmallVectorImpl<Product> &Muls, Addend &Addend) {
-    Muls.push_back(Mul);
-    if (CheckAdd) {
-      if (auto AddI = dyn_cast<Instruction>(Add.first)) {
-        auto Op = AddI->getOpcode();
-        if (AddI->hasOneUse() &&
-            (Op == Instruction::FMul || Op == Instruction::Mul)) {
-          Muls.emplace_back(
-              GetProduct(AddI->getOperand(0), AddI->getOperand(1), Add.second));
-          return;
-        }
-      }
-    }
-    Addend = Add;
+  // A decomposition of the real or imaginary part into a multiplication and
+  // an addend. The addend is null if there is none.
+  struct MulAdd {
+    Product Mul;
+    Addend Add;
   };
 
+  // Find the ways to decompose I into a multiplication and an addend.
   auto ProcessInst = [&](Instruction *I, bool IsPositive,
-                         SmallVectorImpl<Product> &Muls, Addend &Addend) {
+                         SmallVectorImpl<MulAdd> &Decomps) {
     // Values that have other users must not be folded into this computation.
     // Below the top level, leave them to identifyNode so that the node is
     // shared with the other users.
@@ -730,8 +721,9 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
       // only be +0.0 if the sign of zero is insignificant for the products.
       if (isa<FPMathOperator>(I) && !I->getFastMathFlags().noSignedZeros())
         NoSignedZeros = false;
-      Muls.push_back(
-          GetProduct(I->getOperand(0), I->getOperand(1), IsPositive));
+      Decomps.push_back(
+          {GetProduct(I->getOperand(0), I->getOperand(1), IsPositive),
+           {nullptr, true}});
       return true;
     }
 
@@ -747,10 +739,9 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
       NoSignedZeros = false;
     }
     if (auto II = getFMAOrMulAdd(I)) {
-      ProcessMulAdd(
-          GetProduct(II->getArgOperand(0), II->getArgOperand(1), IsPositive),
-          GetAddend(II->getArgOperand(2), IsPositive),
-          II->getFastMathFlags().allowReassoc(), Muls, Addend);
+      Decomps.push_back(
+          {GetProduct(II->getArgOperand(0), II->getArgOperand(1), IsPositive),
+           GetAddend(II->getArgOperand(2), IsPositive)});
       return true;
     }
 
@@ -765,29 +756,31 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
       IsSub = true;
     else
       return false;
+    auto IsMul = [](Value *V) {
+      auto *MulI = dyn_cast<Instruction>(V);
+      if (!MulI || !MulI->hasOneUse())
+        return false;
+      unsigned Opcode = MulI->getOpcode();
+      return Opcode == Instruction::FMul || Opcode == Instruction::Mul;
+    };
+    // Either operand can be the multiplication, with the other one as the
+    // addend. If both are multiplications, the addend is matched as a
+    // multiplication without an addend in the next level.
     Value *Op0 = I->getOperand(0);
     Value *Op1 = I->getOperand(1);
-    if (auto I0 = dyn_cast<Instruction>(Op0)) {
-      unsigned Opcode0 = I0->getOpcode();
-      if (I0->hasOneUse() &&
-          (Opcode0 == Instruction::FMul || Opcode0 == Instruction::Mul)) {
-        ProcessMulAdd(
-            GetProduct(I0->getOperand(0), I0->getOperand(1), IsPositive),
-            GetAddend(Op1, IsPositive ^ IsSub), true, Muls, Addend);
-        return true;
-      }
+    if (IsMul(Op0)) {
+      auto *I0 = cast<Instruction>(Op0);
+      Decomps.push_back(
+          {GetProduct(I0->getOperand(0), I0->getOperand(1), IsPositive),
+           GetAddend(Op1, IsPositive ^ IsSub)});
     }
-    if (auto I1 = dyn_cast<Instruction>(Op1)) {
-      unsigned Opcode1 = I1->getOpcode();
-      if (I1->hasOneUse() &&
-          (Opcode1 == Instruction::FMul || Opcode1 == Instruction::Mul)) {
-        ProcessMulAdd(GetProduct(I1->getOperand(0), I1->getOperand(1),
-                                 IsPositive ^ IsSub),
-                      GetAddend(Op0, IsPositive), false, Muls, Addend);
-        return true;
-      }
+    if (IsMul(Op1)) {
+      auto *I1 = cast<Instruction>(Op1);
+      Decomps.push_back(
+          {GetProduct(I1->getOperand(0), I1->getOperand(1), IsPositive ^ IsSub),
+           GetAddend(Op0, IsPositive)});
     }
-    return false;
+    return !Decomps.empty();
   };
 
   auto MatchCommons = [&](PartialMulNode *PN, CompositeNode *CN,
@@ -871,12 +864,10 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     return CN;
   };
 
-  SmallVector<Product, 2> RealMuls{};
-  SmallVector<Product, 2> ImagMuls{};
-  Addend RealAddend{nullptr, true};
-  Addend ImagAddend{nullptr, true};
-  if (!ProcessInst(Real, RealPositive, RealMuls, RealAddend) ||
-      !ProcessInst(Imag, ImagPositive, ImagMuls, ImagAddend)) {
+  SmallVector<MulAdd, 2> RealDecomps;
+  SmallVector<MulAdd, 2> ImagDecomps;
+  if (!ProcessInst(Real, RealPositive, RealDecomps) ||
+      !ProcessInst(Imag, ImagPositive, ImagDecomps)) {
     LLVM_DEBUG(
         dbgs() << "  - Failed to match PartialMul in Real/Imag terms.\n");
     if (PN && RealPositive == ImagPositive) {
@@ -893,9 +884,6 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     }
     return nullptr;
   }
-  assert(RealMuls.size() > 0 && ImagMuls.size() > 0);
-  if (RealMuls.size() != ImagMuls.size())
-    return nullptr;
 
   auto ForeachMatch = [&](Product RealMul, Product ImagMul, PartialMulNode *PN,
                           auto &&cb) -> CompositeNode * {
@@ -955,17 +943,18 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     return nullptr;
   };
 
-  if (RealMuls.size() == 1) {
+  auto MatchMulAdd = [&](const MulAdd &RealDecomp,
+                         const MulAdd &ImagDecomp) -> CompositeNode * {
+    const Addend &RealAddend = RealDecomp.Add;
+    const Addend &ImagAddend = ImagDecomp.Add;
     if (!RealAddend.first && !ImagAddend.first) {
-      return ForeachMatch(RealMuls[0], ImagMuls[0], PN,
-                          [&](PartialMulNode *PN) {
-                            return MatchCommons(PN, nullptr, RealAddend.second);
-                          });
+      return ForeachMatch(
+          RealDecomp.Mul, ImagDecomp.Mul, PN,
+          [&](PartialMulNode *PN) { return MatchCommons(PN, nullptr, true); });
     }
     if (!RealAddend.first || !ImagAddend.first) {
       return nullptr;
     }
-    assert(RealAddend.first && ImagAddend.first);
     if (!isa<Instruction>(RealAddend.first) ||
         !isa<Instruction>(ImagAddend.first)) {
       if (RealAddend.second != ImagAddend.second)
@@ -973,25 +962,26 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
       auto CN = identifyNode(RealAddend.first, ImagAddend.first);
       if (!CN)
         return nullptr;
-      return ForeachMatch(RealMuls[0], ImagMuls[0], PN,
+      return ForeachMatch(RealDecomp.Mul, ImagDecomp.Mul, PN,
                           [&](PartialMulNode *PN) {
                             return MatchCommons(PN, CN, RealAddend.second);
                           });
     }
-    return ForeachMatch(RealMuls[0], ImagMuls[0], PN, [&](PartialMulNode *PN) {
-      return identifyPartialMul(cast<Instruction>(RealAddend.first),
-                                cast<Instruction>(ImagAddend.first),
-                                RealAddend.second, ImagAddend.second, PN);
-    });
-  } else {
-    assert(RealMuls.size() == 2);
-    assert(!RealAddend.first && !ImagAddend.first);
-    return ForeachMatch(RealMuls[0], ImagMuls[0], PN, [&](PartialMulNode *PN) {
-      return ForeachMatch(
-          RealMuls[1], ImagMuls[1], PN,
-          [&](PartialMulNode *PN) { return MatchCommons(PN, nullptr, true); });
-    });
+    return ForeachMatch(
+        RealDecomp.Mul, ImagDecomp.Mul, PN, [&](PartialMulNode *PN) {
+          return identifyPartialMul(cast<Instruction>(RealAddend.first),
+                                    cast<Instruction>(ImagAddend.first),
+                                    RealAddend.second, ImagAddend.second, PN);
+        });
+  };
+
+  for (auto &RealDecomp : RealDecomps) {
+    for (auto &ImagDecomp : ImagDecomps) {
+      if (auto CN = MatchMulAdd(RealDecomp, ImagDecomp))
+        return CN;
+    }
   }
+  return nullptr;
 }
 
 ComplexDeinterleavingGraph::CompositeNode *

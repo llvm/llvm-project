@@ -432,6 +432,63 @@ entry:
   ret <4 x double> %interleaved.vec
 }
 
+; a * conj(b), with the multiplications paired across the real and imaginary parts
+define <4 x double> @mul_conj_crossed(<4 x double> %a, <4 x double> %b) {
+; CHECK-LABEL: mul_conj_crossed:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    movi v4.2d, #0000000000000000
+; CHECK-NEXT:    fneg v4.2d, v4.2d
+; CHECK-NEXT:    mov v5.16b, v4.16b
+; CHECK-NEXT:    fcmla v4.2d, v3.2d, v1.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v2.2d, v0.2d, #0
+; CHECK-NEXT:    fcmla v4.2d, v3.2d, v1.2d, #270
+; CHECK-NEXT:    fcmla v5.2d, v2.2d, v0.2d, #270
+; CHECK-NEXT:    mov v1.16b, v4.16b
+; CHECK-NEXT:    mov v0.16b, v5.16b
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %m0 = fmul contract <2 x double> %ai, %bi
+  %m1 = fmul contract <2 x double> %ar, %br
+  %r = fadd contract <2 x double> %m0, %m1
+  %m2 = fmul contract <2 x double> %ai, %br
+  %m3 = fmul contract <2 x double> %ar, %bi
+  %i = fsub contract <2 x double> %m2, %m3
+  %s = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %s
+}
+
+; a * b, with only the imaginary part computed with fmuladd
+define <4 x double> @mul_mismatched_shape(<4 x double> %a, <4 x double> %b) {
+; CHECK-LABEL: mul_mismatched_shape:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    movi v4.2d, #0000000000000000
+; CHECK-NEXT:    fneg v4.2d, v4.2d
+; CHECK-NEXT:    mov v5.16b, v4.16b
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v3.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v4.2d, v1.2d, v3.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    mov v1.16b, v4.16b
+; CHECK-NEXT:    mov v0.16b, v5.16b
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %m0 = fmul contract <2 x double> %ar, %br
+  %m1 = fmul contract <2 x double> %ai, %bi
+  %r = fsub contract <2 x double> %m0, %m1
+  %m3 = fmul contract <2 x double> %ai, %br
+  %i = call contract <2 x double> @llvm.fmuladd.v2f64(<2 x double> %ar, <2 x double> %bi, <2 x double> %m3)
+  %s = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %s
+}
+
 declare <2 x double> @llvm.copysign.v2f64(<2 x double>, <2 x double>)
 
 ; a * b + c computed as a.r * b + (a.i * b + c), with the real part of the inner
@@ -505,3 +562,4 @@ entry:
   %interleaved.vec = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
   ret <4 x double> %interleaved.vec
 }
+declare <2 x double> @llvm.fmuladd.v2f64(<2 x double>, <2 x double>, <2 x double>)
