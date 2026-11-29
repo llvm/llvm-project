@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --pretty-json --extra-arg -std=c++20 --output=%t --doxygen --format=json --executor=standalone %S/../Inputs/compound-constraints.cpp
+// RUN: clang-doc --pretty-json --extra-arg -std=c++20 --output=%t --doxygen --format=json --executor=standalone %S/../Inputs/compound-constraints.cpp --
 // RUN: FileCheck %s < %t/json/GlobalNamespace/index.json
 
 // CHECK:         "Name": "One",

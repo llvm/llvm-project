@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --pretty-json --output=%t --format=json --executor=standalone %S/../Inputs/inheritance.cpp
+// RUN: clang-doc --pretty-json --output=%t --format=json --executor=standalone %S/../Inputs/inheritance.cpp --
 // RUN: FileCheck %s < %t/json/GlobalNamespace/_ZTV7MyClass.json
 
 // CHECK:       "Bases": [

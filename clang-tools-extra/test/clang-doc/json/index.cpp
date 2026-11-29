@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --format=json --pretty-json --output=%t --executor=standalone %S/../Inputs/index.cpp
+// RUN: clang-doc --format=json --pretty-json --output=%t --executor=standalone %S/../Inputs/index.cpp --
 // RUN: FileCheck %s < %t/json/index.json -check-prefix=CHECK-JSON
 
 // CHECK-JSON:       "Index": [

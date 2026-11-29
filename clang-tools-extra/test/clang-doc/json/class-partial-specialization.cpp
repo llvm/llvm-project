@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --pretty-json --output=%t --format=json --executor=standalone %S/../Inputs/class-partial-specialization.cpp
+// RUN: clang-doc --pretty-json --output=%t --format=json --executor=standalone %S/../Inputs/class-partial-specialization.cpp --
 // RUN: FileCheck %s < %t/json/GlobalNamespace/_ZTV7MyClassIPT_E.json
 
 // CHECK:      "MangledName": "_ZTV7MyClassIPT_E",

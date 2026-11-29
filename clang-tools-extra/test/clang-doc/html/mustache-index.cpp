@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --format=html --doxygen --output=%t --executor=standalone %S/../Inputs/mustache-index.cpp
+// RUN: clang-doc --format=html --doxygen --output=%t --executor=standalone %S/../Inputs/mustache-index.cpp --
 // RUN: FileCheck %s < %t/html/GlobalNamespace/index.html
 
 // CHECK:       <summary class="sidebar-section">

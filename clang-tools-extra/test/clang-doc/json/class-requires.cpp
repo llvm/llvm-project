@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --pretty-json --extra-arg -std=c++20 --output=%t --format=json --executor=standalone %S/../Inputs/class-requires.cpp
+// RUN: clang-doc --pretty-json --extra-arg -std=c++20 --output=%t --format=json --executor=standalone %S/../Inputs/class-requires.cpp --
 // RUN: FileCheck %s < %t/json/GlobalNamespace/_ZTV7MyClass.json
 
 // CHECK:       "Name": "MyClass",

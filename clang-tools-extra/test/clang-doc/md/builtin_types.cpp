@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --doxygen --executor=standalone %S/../Inputs/builtin_types.cpp --output=%t --format=md
+// RUN: clang-doc --doxygen --executor=standalone %S/../Inputs/builtin_types.cpp --output=%t --format=md --
 // RUN: FileCheck %s < %t/md/GlobalNamespace/index.md --check-prefix=MD
 
 // MD: # Global Namespace

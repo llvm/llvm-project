@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --pretty-json --doxygen --output=%t --format=json --executor=standalone %S/../Inputs/enum.cpp
+// RUN: clang-doc --pretty-json --doxygen --output=%t --format=json --executor=standalone %S/../Inputs/enum.cpp --
 // RUN: FileCheck %s < %t/json/GlobalNamespace/index.json --check-prefix=JSON-INDEX
 // RUN: FileCheck %s < %t/json/Vehicles/index.json --check-prefix=JSON-VEHICLES-INDEX
 

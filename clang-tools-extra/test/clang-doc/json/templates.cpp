@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --pretty-json --doxygen --executor=standalone %S/../Inputs/templates.cpp -output=%t/docs --format=html
+// RUN: clang-doc --pretty-json --doxygen --executor=standalone %S/../Inputs/templates.cpp -output=%t/docs --format=html --
 // RUN: FileCheck %s < %t/docs/json/GlobalNamespace/index.json --check-prefix=JSON
 
 // JSON:           "Name": "ParamPackFunction",

@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --extra-arg -std=c++20 --output=%t --doxygen --format=html --executor=standalone %S/../Inputs/compound-constraints.cpp
+// RUN: clang-doc --extra-arg -std=c++20 --output=%t --doxygen --format=html --executor=standalone %S/../Inputs/compound-constraints.cpp --
 // RUN: FileCheck %s < %t/html/GlobalNamespace/index.html -check-prefix=CHECK-HTML
 
 // CHECK-HTML:          <a class="sidebar-item" href="#Concepts">Concepts</a>

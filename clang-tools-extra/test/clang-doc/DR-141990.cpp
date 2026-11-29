@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc -output=%t %s 2>&1 | FileCheck %s --implicit-check-not="{{warning|error}}"
+// RUN: clang-doc -output=%t %s -- 2>&1 | FileCheck %s --implicit-check-not="{{warning|error}}"
 
 // COM: This case triggered an assertion before #141990:
 // COM: clang-doc: llvm-project/clang/lib/AST/Decl.cpp:2985:

@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --doxygen --executor=standalone %S/../Inputs/templates.cpp -output=%t/docs --format=md
+// RUN: clang-doc --doxygen --executor=standalone %S/../Inputs/templates.cpp -output=%t/docs --format=md --
 // RUN: FileCheck %s --check-prefix=MD < %t/docs/md/GlobalNamespace/index.md
 
 // MD: # Global Namespace

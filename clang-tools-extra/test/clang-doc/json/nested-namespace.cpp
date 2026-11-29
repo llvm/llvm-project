@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --pretty-json --output=%t --format=json --executor=standalone %S/../Inputs/nested-namespace.cpp
+// RUN: clang-doc --pretty-json --output=%t --format=json --executor=standalone %S/../Inputs/nested-namespace.cpp --
 // RUN: FileCheck %s < %t/json/nested/index.json --check-prefix=NESTED
 // RUN: FileCheck %s < %t/json/nested/inner/index.json --check-prefix=INNER
 

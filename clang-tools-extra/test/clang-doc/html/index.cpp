@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --format=html --pretty-json --output=%t --executor=standalone %S/../Inputs/index.cpp
+// RUN: clang-doc --format=html --pretty-json --output=%t --executor=standalone %S/../Inputs/index.cpp --
 // RUN: FileCheck %s < %t/html/index.html -check-prefix=CHECK-HTML
 
 // CHECK-HTML:         <main>

@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --output=%t --format=html --executor=standalone %S/../Inputs/class-specialization.cpp
+// RUN: clang-doc --output=%t --format=html --executor=standalone %S/../Inputs/class-specialization.cpp --
 // RUN: FileCheck %s < %t/html/GlobalNamespace/index.html --check-prefix=HTML-NAMESPACE
 
 // HTML-NAMESPACE:      <section id="Records" class="section-container">

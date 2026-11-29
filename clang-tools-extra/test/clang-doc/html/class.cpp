@@ -1,5 +1,5 @@
 // RUN: rm -rf %t && mkdir -p %t
-// RUN: clang-doc --output=%t --format=html --executor=standalone %S/../Inputs/class.cpp
+// RUN: clang-doc --output=%t --format=html --executor=standalone %S/../Inputs/class.cpp --
 // RUN: FileCheck %s < %t/html/GlobalNamespace/_ZTV7MyClass.html -check-prefix=HTML
 
 // HTML:              <a class="sidebar-item" href="#Records">Records</a>
