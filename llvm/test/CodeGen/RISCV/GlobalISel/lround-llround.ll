@@ -21,12 +21,7 @@ define i32 @lround_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: lround_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call lroundf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail lroundf
 ;
 ; RV64I-LABEL: lround_f32:
 ; RV64I:       # %bb.0:
@@ -53,12 +48,7 @@ define i32 @lround_f64(double %a) nounwind {
 ;
 ; RV32I-LABEL: lround_f64:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call lround
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail lround
 ;
 ; RV64I-LABEL: lround_f64:
 ; RV64I:       # %bb.0:
@@ -98,12 +88,7 @@ define i64 @llround_f32(float %a) nounwind {
 ;
 ; RV64I-LABEL: llround_f32:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call llroundf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail llroundf
   %r = call i64 @llvm.llround.f32(float %a)
   ret i64 %r
 }
@@ -134,12 +119,7 @@ define i64 @llround_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: llround_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call llround
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail llround
   %r = call i64 @llvm.llround.f64(double %a)
   ret i64 %r
 }
@@ -225,12 +205,7 @@ define i64 @llround_f128(fp128 %a) nounwind {
 ;
 ; RV64IFD-LABEL: llround_f128:
 ; RV64IFD:       # %bb.0:
-; RV64IFD-NEXT:    addi sp, sp, -16
-; RV64IFD-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFD-NEXT:    call llroundl
-; RV64IFD-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFD-NEXT:    addi sp, sp, 16
-; RV64IFD-NEXT:    ret
+; RV64IFD-NEXT:    tail llroundl
 ;
 ; RV32I-LABEL: llround_f128:
 ; RV32I:       # %bb.0:
@@ -252,12 +227,7 @@ define i64 @llround_f128(fp128 %a) nounwind {
 ;
 ; RV64I-LABEL: llround_f128:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call llroundl
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail llroundl
   %r = call i64 @llvm.llround.f128(fp128 %a)
   ret i64 %r
 }

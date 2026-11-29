@@ -39,11 +39,8 @@ define void @f2(ptr noundef %x) #0 {
   ; GISEL: bb.1 (%ir-block.0):
   ; GISEL-NEXT:   liveins: $x10
   ; GISEL-NEXT: {{  $}}
-  ; GISEL-NEXT:   [[COPY:%[0-9]+]]:gprjalrnonx7 = COPY $x10
-  ; GISEL-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
-  ; GISEL-NEXT:   PseudoCALLIndirect [[COPY]], csr_ilp32_lp64, implicit-def dead $x1, cfi-type 12345678
-  ; GISEL-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
-  ; GISEL-NEXT:   PseudoRET
+  ; GISEL-NEXT:   [[COPY:%[0-9]+]]:gprtcnonx7 = COPY $x10
+  ; GISEL-NEXT:   PseudoTAILIndirect [[COPY]], csr_ilp32_lp64, implicit $x2, cfi-type 12345678
   tail call void %x() [ "kcfi"(i32 12345678) ]
   ret void
 }

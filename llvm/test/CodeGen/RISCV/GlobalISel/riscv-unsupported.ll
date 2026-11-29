@@ -38,11 +38,3 @@ define void @musttail_vararg(i32 %x, ...) {
   ret void
 }
 
-declare { i64, i64, i64 } @sret_demoted_callee()
-
-define { i64, i64, i64 } @musttail_sret_demoted() {
-; CHECK: remark: {{.*}} unable to translate instruction: call
-; CHECK-LABEL: warning: Instruction selection used fallback path for musttail_sret_demoted
-  %r = musttail call { i64, i64, i64 } @sret_demoted_callee()
-  ret { i64, i64, i64 } %r
-}

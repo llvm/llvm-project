@@ -14,8 +14,8 @@ declare ghccc void @ghccc_callee()
 define i64 @musttail_stack_args(i64 %p0, i64 %p1, i64 %p2, i64 %p3, i64 %p4, i64 %p5, i64 %p6, i64 %p7, i64 %p8, i64 %p9) nounwind {
 ; CHECK-LABEL: musttail_stack_args:
 ; RV64-O2:       sd zero, 0(sp)
-; RV32-O2-DAG:   sw zero, 32(sp)
-; RV32-O2-DAG:   sw zero, 36(sp)
+; RV32-O2-DAG:   sw zero, 48(sp)
+; RV32-O2-DAG:   sw zero, 52(sp)
 ; CHECK-NOT:     call callee_stack_i64
 ; CHECK:         tail callee_stack_i64
 ; CHECK-NOT:     ret

@@ -17,12 +17,7 @@ define i32 @lrint_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: lrint_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call lrintf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail lrintf
 ;
 ; RV64I-LABEL: lrint_f32:
 ; RV64I:       # %bb.0:
@@ -49,12 +44,7 @@ define i32 @lrint_f64(double %a) nounwind {
 ;
 ; RV32I-LABEL: lrint_f64:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call lrint
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail lrint
 ;
 ; RV64I-LABEL: lrint_f64:
 ; RV64I:       # %bb.0:
@@ -94,12 +84,7 @@ define i64 @llrint_f32(float %a) nounwind {
 ;
 ; RV64I-LABEL: llrint_f32:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call llrintf
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail llrintf
   %r = call i64 @llvm.llrint.f32(float %a)
   ret i64 %r
 }
@@ -130,12 +115,7 @@ define i64 @llrint_f64(double %a) nounwind {
 ;
 ; RV64I-LABEL: llrint_f64:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call llrint
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail llrint
   %r = call i64 @llvm.llrint.f64(double %a)
   ret i64 %r
 }
@@ -221,12 +201,7 @@ define i64 @llrint_f128(fp128 %a) nounwind {
 ;
 ; RV64IFD-LABEL: llrint_f128:
 ; RV64IFD:       # %bb.0:
-; RV64IFD-NEXT:    addi sp, sp, -16
-; RV64IFD-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64IFD-NEXT:    call llrintl
-; RV64IFD-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IFD-NEXT:    addi sp, sp, 16
-; RV64IFD-NEXT:    ret
+; RV64IFD-NEXT:    tail llrintl
 ;
 ; RV32I-LABEL: llrint_f128:
 ; RV32I:       # %bb.0:
@@ -248,12 +223,7 @@ define i64 @llrint_f128(fp128 %a) nounwind {
 ;
 ; RV64I-LABEL: llrint_f128:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi sp, sp, -16
-; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    call llrintl
-; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64I-NEXT:    addi sp, sp, 16
-; RV64I-NEXT:    ret
+; RV64I-NEXT:    tail llrintl
   %r = call i64 @llvm.llrint.f128(fp128 %a)
   ret i64 %r
 }
