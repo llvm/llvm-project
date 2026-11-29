@@ -2771,7 +2771,6 @@ static Constant *computePointerICmp(CmpPredicate Pred, Value *LHS, Value *RHS,
                                     const SimplifyQuery &Q) {
   assert(LHS->getType() == RHS->getType() && "Must have same types");
   const DataLayout &DL = Q.DL;
-  const TargetLibraryInfo *TLI = Q.TLI;
 
   // We fold equality and unsigned predicates on pointer comparisons, but forbid
   // signed predicates since a GEP with inbounds could cross the sign boundary.
@@ -2861,9 +2860,9 @@ static Constant *computePointerICmp(CmpPredicate Pred, Value *LHS, Value *RHS,
     // the other operand can not be based on the alloc - if it were, then
     // the cmp itself would be a capture.
     Value *MI = nullptr;
-    if (isAllocLikeFn(LHS, TLI) && llvm::isKnownNonZero(RHS, Q))
+    if (isAllocLikeFn(LHS) && llvm::isKnownNonZero(RHS, Q))
       MI = LHS;
-    else if (isAllocLikeFn(RHS, TLI) && llvm::isKnownNonZero(LHS, Q))
+    else if (isAllocLikeFn(RHS) && llvm::isKnownNonZero(LHS, Q))
       MI = RHS;
     if (MI) {
       // FIXME: This is incorrect, see PR54002. While we can assume that the
@@ -3321,6 +3320,29 @@ static Value *simplifyICmpWithBinOpOnLHS(CmpPredicate Pred, BinaryOperator *LBO,
     }
   }
 
+  // (x+C1)/C2 <= x for C1 < C2.
+  // This holds even if the addition overflows. Assume arithmetic modulo
+  // M, then when overflow occurs the numerator is `x+C1-M` or equivalently
+  // `C1-(M-x)`. Because `x < M`, we have that `C1-(M-x) < C1 < C2`. Hence the
+  // result of the division on overflow is always 0, and `0 <= x`.
+  //
+  // If the addition does not overflow, the unrounded result of the division
+  // is the sum of x/C2 (at most x) and C1/C2 (less than one because C1<C2).
+  // Their sum is therefore strictly less than x+1, and rounding down to
+  // an integer gives a value of at most x.
+  //
+  // Additionally, the division might be represented as a shift.
+  const APInt *C1, *C2;
+  if ((match(LBO, m_UDiv(m_Add(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
+       C1->ult(*C2)) ||
+      (match(LBO, m_LShr(m_Add(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
+       C1->ult(APInt(C2->getBitWidth(), 1) << *C2))) {
+    if (Pred == ICmpInst::ICMP_UGT)
+      return getFalse(ITy);
+    if (Pred == ICmpInst::ICMP_ULE)
+      return getTrue(ITy);
+  }
+
   // (x*C1)/C2 <= x for C1 <= C2.
   // This holds even if the multiplication overflows: Assume that x != 0 and
   // arithmetic is modulo M. For overflow to occur we must have C1 >= M/x and
@@ -3330,7 +3352,6 @@ static Value *simplifyICmpWithBinOpOnLHS(CmpPredicate Pred, BinaryOperator *LBO,
   // as shifts:
   // (x*C1)>>C2 <= x for C1 < 2**C2.
   // (x<<C1)/C2 <= x for 2**C1 < C2.
-  const APInt *C1, *C2;
   if ((match(LBO, m_UDiv(m_Mul(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
        C1->ule(*C2)) ||
       (match(LBO, m_LShr(m_Mul(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
@@ -8101,9 +8122,9 @@ static bool replaceAndRecursivelySimplifyImpl(
   // If we have an explicit value to collapse to, do that round of the
   // simplification loop by hand initially.
   if (SimpleV) {
-    for (User *U : I->users())
+    for (Instruction *U : I->users())
       if (U != I)
-        Worklist.insert(cast<Instruction>(U));
+        Worklist.insert(U);
 
     // Replace the instruction with its simplified value.
     I->replaceAllUsesWith(SimpleV);
@@ -8131,8 +8152,8 @@ static bool replaceAndRecursivelySimplifyImpl(
     // Stash away all the uses of the old instruction so we can check them for
     // recursive simplifications after a RAUW. This is cheaper than checking all
     // uses of To on the recursive step in most cases.
-    for (User *U : I->users())
-      Worklist.insert(cast<Instruction>(U));
+    for (Instruction *U : I->users())
+      Worklist.insert(U);
 
     // Replace the instruction with its simplified value.
     I->replaceAllUsesWith(SimpleV);
