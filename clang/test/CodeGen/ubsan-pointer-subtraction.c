@@ -19,10 +19,8 @@
 
 // -fsanitize=pointer-subtraction checks that the byte distance between two
 // pointers is an exact multiple of the element size. The check is emitted in
-// every runtime mode and also under -fdefined-pointer-subtraction. In recover
-// mode the division is a plain sdiv, so a recovered report does not leave a
-// poison result behind; in abort and trap modes a failed check never returns,
-// so the division stays exact.
+// every runtime mode and also under -fdefined-pointer-subtraction. The sdiv
+// drops exact only in recover mode and under -fdefined-pointer-subtraction.
 
 typedef struct { int x, y; } A; // sizeof(A) == 8
 
