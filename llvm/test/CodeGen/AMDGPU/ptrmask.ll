@@ -6,6 +6,101 @@
 ; RUN: llc -global-isel=0 -mtriple=amdgpu11.00-mesa-mesa3d -amdgpu-enable-delay-alu=0 -o - %s | FileCheck -check-prefixes=GCN,GFX10PLUS,GFX11,GFX11-SDAG %s
 ; RUN: llc -global-isel=1 -mtriple=amdgpu11.00-mesa-mesa3d -amdgpu-enable-delay-alu=0 -o - %s | FileCheck -check-prefixes=GCN,GFX10PLUS,GFX11,GFX11-GISEL %s
 
+define ptr @v_ptrmask_flat_variable_i64(ptr %ptr, i64 %mask) {
+; GFX9-SDAG-LABEL: v_ptrmask_flat_variable_i64:
+; GFX9-SDAG:       ; %bb.0:
+; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-SDAG-NEXT:    v_and_b32_e32 v1, v1, v3
+; GFX9-SDAG-NEXT:    v_and_b32_e32 v0, v0, v2
+; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-GISEL-LABEL: v_ptrmask_flat_variable_i64:
+; GFX9-GISEL:       ; %bb.0:
+; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-GISEL-NEXT:    v_and_b32_e32 v0, v0, v2
+; GFX9-GISEL-NEXT:    v_and_b32_e32 v1, v1, v3
+; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10PLUS-LABEL: v_ptrmask_flat_variable_i64:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10PLUS-NEXT:    v_and_b32_e32 v0, v0, v2
+; GFX10PLUS-NEXT:    v_and_b32_e32 v1, v1, v3
+; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+  %masked = call ptr @llvm.ptrmask.p0.i64(ptr %ptr, i64 %mask)
+  ret ptr %masked
+}
+
+define ptr @v_ptrmask_flat_uniform_mask_i64(ptr %ptr, i64 inreg %mask) {
+; GFX9-SDAG-LABEL: v_ptrmask_flat_uniform_mask_i64:
+; GFX9-SDAG:       ; %bb.0:
+; GFX9-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-SDAG-NEXT:    v_and_b32_e32 v1, s17, v1
+; GFX9-SDAG-NEXT:    v_and_b32_e32 v0, s16, v0
+; GFX9-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-GISEL-LABEL: v_ptrmask_flat_uniform_mask_i64:
+; GFX9-GISEL:       ; %bb.0:
+; GFX9-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v2, s16
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v3, s17
+; GFX9-GISEL-NEXT:    v_and_b32_e32 v0, v0, v2
+; GFX9-GISEL-NEXT:    v_and_b32_e32 v1, v1, v3
+; GFX9-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-SDAG-LABEL: v_ptrmask_flat_uniform_mask_i64:
+; GFX10-SDAG:       ; %bb.0:
+; GFX10-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-SDAG-NEXT:    v_and_b32_e32 v0, s16, v0
+; GFX10-SDAG-NEXT:    v_and_b32_e32 v1, s17, v1
+; GFX10-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-GISEL-LABEL: v_ptrmask_flat_uniform_mask_i64:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v2, s16
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v3, s17
+; GFX10-GISEL-NEXT:    v_and_b32_e32 v0, v0, v2
+; GFX10-GISEL-NEXT:    v_and_b32_e32 v1, v1, v3
+; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-SDAG-LABEL: v_ptrmask_flat_uniform_mask_i64:
+; GFX11-SDAG:       ; %bb.0:
+; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_and_b32_e32 v0, s0, v0
+; GFX11-SDAG-NEXT:    v_and_b32_e32 v1, s1, v1
+; GFX11-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-LABEL: v_ptrmask_flat_uniform_mask_i64:
+; GFX11-GISEL:       ; %bb.0:
+; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v2, s0
+; GFX11-GISEL-NEXT:    v_and_b32_e32 v1, v1, v3
+; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, v0, v2
+; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+  %masked = call ptr @llvm.ptrmask.p0.i64(ptr %ptr, i64 %mask)
+  ret ptr %masked
+}
+
+define amdgpu_ps ptr @s_ptrmask_flat_variable_i64(ptr inreg %ptr, i64 inreg %mask) {
+; GFX9-LABEL: s_ptrmask_flat_variable_i64:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_and_b64 s[0:1], s[2:3], s[4:5]
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX10-LABEL: s_ptrmask_flat_variable_i64:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_and_b64 s[0:1], s[2:3], s[4:5]
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: s_ptrmask_flat_variable_i64:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_and_b64 s[0:1], s[0:1], s[2:3]
+; GFX11-NEXT:    ; return to shader part epilog
+  %masked = call ptr @llvm.ptrmask.p0.i64(ptr %ptr, i64 %mask)
+  ret ptr %masked
+}
+
 define ptr addrspace(1) @v_ptrmask_global_variable_i64(ptr addrspace(1) %ptr, i64 %mask) {
 ; GFX9-SDAG-LABEL: v_ptrmask_global_variable_i64:
 ; GFX9-SDAG:       ; %bb.0:
