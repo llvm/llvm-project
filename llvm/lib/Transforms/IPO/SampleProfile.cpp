@@ -500,6 +500,9 @@ protected:
   bool isKnownZeroNonFinalCoroSuspendFor(const BasicBlock *SuspendEntryBB,
                                          const BasicBlock *ReadyBB) const;
   ErrorOr<uint64_t> getCoroSuspendWeight(const IntrinsicInst &CSI) const;
+  ErrorOr<uint64_t>
+  getCoroAwaitSuspendWeight(const CallBase &AwaitSuspendCB) const;
+  uint64_t getCoroWrapperSamples(const CallBase &AwaitSuspendCB) const;
   uint64_t queryCoroWrapperSamples(const CallBase &AwaitSuspendCB,
                                    const Function &WrapperFn) const;
   const FunctionSamples *lookupCoroCloneSamples(const Function &F,
@@ -665,11 +668,88 @@ void SampleProfileLoaderBaseImpl<Function>::computeDominanceAndLoopInfo(
 }
 } // namespace llvm
 
+// The helpers below check intrinsic IDs instead of using CoroInstr.h, because
+// the Coroutines library depends on IPO.
+
+/// Return true if \p CB calls or invokes llvm.coro.await.suspend.void, .bool,
+/// or .handle. The three intrinsics have the same wrapper argument.
+static bool isCoroAwaitSuspend(const CallBase &CB) {
+  const Function *Callee = CB.getCalledFunction();
+  if (!Callee)
+    return false;
+  switch (Callee->getIntrinsicID()) {
+  case Intrinsic::coro_await_suspend_void:
+  case Intrinsic::coro_await_suspend_bool:
+  case Intrinsic::coro_await_suspend_handle:
+    return true;
+  default:
+    return false;
+  }
+}
+
+static bool isFinalCoroSuspend(const IntrinsicInst &Suspend) {
+  const auto *CI = dyn_cast<ConstantInt>(Suspend.getArgOperand(1));
+  return CI && CI->isOne();
+}
+
+/// Return the llvm.coro.save call that \p Suspend uses, or nullptr if
+/// \p Suspend uses "token none".
+static const IntrinsicInst *getCoroSave(const IntrinsicInst &Suspend) {
+  const auto *Save = dyn_cast<IntrinsicInst>(Suspend.getArgOperand(0));
+  if (Save && Save->getIntrinsicID() == Intrinsic::coro_save)
+    return Save;
+  return nullptr;
+}
+
+/// Clang puts llvm.coro.save and llvm.coro.await.suspend.* in the same block.
+/// For the void and handle variants, llvm.coro.suspend is in the same block
+/// too. For the bool variant, llvm.coro.suspend is in a successor block,
+/// because await_suspend can return false and cancel the suspension. A token
+/// cannot go through a PHI, so the save token always leads to that block.
+/// Return the llvm.coro.await.suspend.* call of \p Suspend, or nullptr.
+static const CallBase *findCoroAwaitSuspend(const IntrinsicInst &Suspend) {
+  const BasicBlock *BB = Suspend.getParent();
+  const IntrinsicInst *Save = getCoroSave(Suspend);
+  if (Save)
+    BB = Save->getParent();
+  for (const Instruction &I : *BB) {
+    const auto *CB = dyn_cast<CallBase>(&I);
+    if (CB && isCoroAwaitSuspend(*CB))
+      return CB;
+  }
+  return nullptr;
+}
+
+/// Return the llvm.coro.suspend that uses an llvm.coro.save in \p BB, or
+/// nullptr. \p BB is the block that calls await_suspend.
+static const IntrinsicInst *findCoroSuspendFromSaveBlock(const BasicBlock &BB) {
+  for (const Instruction &I : BB) {
+    const auto *Save = dyn_cast<IntrinsicInst>(&I);
+    if (!Save || Save->getIntrinsicID() != Intrinsic::coro_save)
+      continue;
+    for (const User *U : Save->users()) {
+      const auto *Suspend = dyn_cast<IntrinsicInst>(U);
+      if (Suspend && Suspend->getIntrinsicID() == Intrinsic::coro_suspend)
+        return Suspend;
+    }
+  }
+  return nullptr;
+}
+
 ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
   if (FunctionSamples::ProfileIsProbeBased)
     return getProbeWeight(Inst);
 
   if (IsAdaptingPresplitCoro) {
+    // Only the bool variant of llvm.coro.await.suspend.* gets a weight here.
+    // For the void and handle variants, llvm.coro.suspend is in the same
+    // block, getCoroSuspendWeight gives the block weight, and
+    // getCoroAwaitSuspendWeight returns unknown. We send all variants here,
+    // including an invoked .handle, so that their source line samples are
+    // never used.
+    const auto *CB = dyn_cast<CallBase>(&Inst);
+    if (CB && isCoroAwaitSuspend(*CB))
+      return getCoroAwaitSuspendWeight(*CB);
     if (const auto *II = dyn_cast<IntrinsicInst>(&Inst)) {
       if (II->getIntrinsicID() == Intrinsic::coro_suspend)
         return getCoroSuspendWeight(*II);
@@ -828,27 +908,33 @@ SampleProfileLoader::queryCoroWrapperSamples(const CallBase &AwaitSuspendCB,
   return InlineSamples;
 }
 
+uint64_t SampleProfileLoader::getCoroWrapperSamples(
+    const CallBase &AwaitSuspendCB) const {
+  const auto *WrapperFn = dyn_cast<Function>(AwaitSuspendCB.getArgOperand(2));
+  if (!WrapperFn)
+    return 0;
+  return queryCoroWrapperSamples(AwaitSuspendCB, *WrapperFn);
+}
+
+// The wrapper samples count how many times await_suspend runs. For the void
+// and handle variants, each run suspends the coroutine, so this function gives
+// the wrapper samples to llvm.coro.suspend. For the bool variant,
+// await_suspend can return false and not suspend, so the wrapper samples are
+// only an upper bound of the suspend count. In that case,
+// getCoroAwaitSuspendWeight gives the wrapper samples to the await_suspend
+// block, and weight propagation computes the llvm.coro.suspend block.
 ErrorOr<uint64_t>
 SampleProfileLoader::getCoroSuspendWeight(const IntrinsicInst &CSI) const {
-  bool IsFinal = false;
-  if (const auto *CI = dyn_cast<ConstantInt>(CSI.getArgOperand(1)))
-    IsFinal = CI->isOne();
+  bool IsFinal = isFinalCoroSuspend(CSI);
+  const CallBase *AwaitSuspendCB = findCoroAwaitSuspend(CSI);
+  uint64_t WrapperSamples =
+      AwaitSuspendCB ? getCoroWrapperSamples(*AwaitSuspendCB) : 0;
 
-  uint64_t WrapperSamples = 0;
-  for (const Instruction &I : *CSI.getParent()) {
-    const auto *CB = dyn_cast<CallBase>(&I);
-    if (!CB)
-      continue;
-    const Function *Callee = CB->getCalledFunction();
-    if (!Callee)
-      continue;
-    if (Callee->getIntrinsicID() != Intrinsic::coro_await_suspend_void)
-      continue;
-    const auto *WrapperFn = dyn_cast<Function>(CB->getArgOperand(2));
-    if (!WrapperFn)
-      continue;
-    uint64_t Count = queryCoroWrapperSamples(*CB, *WrapperFn);
-    WrapperSamples = std::max(WrapperSamples, Count);
+  if (AwaitSuspendCB && AwaitSuspendCB->getParent() != CSI.getParent()) {
+    // If await_suspend never runs, the coroutine never suspends here.
+    if (WrapperSamples == 0 && !IsFinal)
+      return 0;
+    return std::error_code();
   }
 
   if (WrapperSamples > 0)
@@ -859,42 +945,94 @@ SampleProfileLoader::getCoroSuspendWeight(const IntrinsicInst &CSI) const {
   return 0;
 }
 
-// In this pattern, the wrapper profile gives the suspend block a known
-// zero weight:
+// Give the wrapper samples to llvm.coro.await.suspend.* only when
+// llvm.coro.suspend is in another block (the bool variant). Otherwise
+// getCoroSuspendWeight gives the weight of the block.
 //
-// cleanupBB:
-//   br i1 %call, label %ReadyBB, label %SuspendEntryBB
+// Each block that holds an llvm.coro.save belongs to one co_await: the block
+// ends with the switch on llvm.coro.suspend (void and handle variants) or with
+// the branch on the await_suspend result (bool variant). So the llvm.coro.save
+// in the block of AwaitSuspendCB leads to the llvm.coro.suspend of the same
+// co_await.
+ErrorOr<uint64_t> SampleProfileLoader::getCoroAwaitSuspendWeight(
+    const CallBase &AwaitSuspendCB) const {
+  const IntrinsicInst *CSI =
+      findCoroSuspendFromSaveBlock(*AwaitSuspendCB.getParent());
+  if (!CSI || CSI->getParent() == AwaitSuspendCB.getParent())
+    return std::error_code();
+
+  uint64_t WrapperSamples = getCoroWrapperSamples(AwaitSuspendCB);
+  if (WrapperSamples > 0)
+    return WrapperSamples;
+
+  if (isFinalCoroSuspend(*CSI))
+    return std::error_code();
+  return 0;
+}
+
+// When the await_suspend wrapper has no samples, the co_await never suspended,
+// so all flow at the await_ready branch must go to ReadyBB. The caller uses
+// this function to find that branch and sets the weight of the edge to
+// SuspendEntryBB to zero.
 //
-// SuspendEntryBB:        ; Visited, BlockWeights[SuspBB] == 0
-//   %1 = call token @llvm.coro.save(ptr null)
+// The void and handle variants (llvm.coro.await.suspend.void or .handle):
+//
+// AwaitReadyBB:
+//   br i1 %ready, label %ReadyBB, label %SuspendEntryBB
+//
+// SuspendEntryBB:        ; Visited, BlockWeights[SuspendEntryBB] == 0
+//   %save = call token @llvm.coro.save(ptr null)
 //   call void @llvm.coro.await.suspend.void(..., ptr @__await_suspend_wrapper)
-//   %2 = call i8 @llvm.coro.suspend(token %1, i1 false)
-//   switch i8 %2, label %coro.ret [
+//   %sp = call i8 @llvm.coro.suspend(token %save, i1 false)
+//   switch i8 %sp, label %coro.ret [
 //     i8 0, label %ReadyBB
-//     i8 1, label %...
+//     i8 1, label %CleanupBB
 //   ]
 //
 // ReadyBB:
 //
-// Return true if SuspendEntryBB has a known zero weight and ends with a
-// non-final coro.suspend switch whose case 0 jumps to ReadyBB.
+// The bool variant (llvm.coro.await.suspend.bool). await_suspend can return
+// false and cancel the suspension, so llvm.coro.suspend and the switch are in
+// SuspendBB, a successor of SuspendEntryBB:
+//
+// AwaitReadyBB:
+//   br i1 %ready, label %ReadyBB, label %SuspendEntryBB
+//
+// SuspendEntryBB:        ; Visited, BlockWeights[SuspendEntryBB] == 0
+//   %save = call token @llvm.coro.save(ptr null)
+//   %r = call i1 @llvm.coro.await.suspend.bool(
+//            ..., ptr @__await_suspend_wrapper)
+//   br i1 %r, label %SuspendBB, label %ReadyBB
+//
+// SuspendBB:
+//   %sp = call i8 @llvm.coro.suspend(token %save, i1 false)
+//   switch i8 %sp, label %coro.ret [
+//     i8 0, label %ReadyBB
+//     i8 1, label %CleanupBB
+//   ]
+//
+// ReadyBB:
+//
+// Return true if all of these are true:
+// 1. SuspendEntryBB holds the llvm.coro.save of a non-final llvm.coro.suspend.
+// 2. SuspendEntryBB is visited and has a known zero weight.
+// 3. The switch on that llvm.coro.suspend jumps to ReadyBB on case 0.
 bool SampleProfileLoader::isKnownZeroNonFinalCoroSuspendFor(
     const BasicBlock *SuspendEntryBB, const BasicBlock *ReadyBB) const {
-  const BasicBlock *SuspBB = SuspendEntryBB;
-  const auto *SW = dyn_cast<SwitchInst>(SuspBB->getTerminator());
-  if (!SW)
+  // The suspend entry block is the block that holds llvm.coro.save. If
+  // SuspendEntryBB has no llvm.coro.save, it is not a suspend entry block.
+  const IntrinsicInst *CSI = findCoroSuspendFromSaveBlock(*SuspendEntryBB);
+  if (!CSI || isFinalCoroSuspend(*CSI))
     return false;
-  if (!VisitedBlocks.count(SuspBB) || BlockWeights.lookup(SuspBB) != 0)
-    // Check the suspend block is visited and has a known zero weight.
+  // Check the suspend entry block is visited and has a known zero weight.
+  if (!VisitedBlocks.count(SuspendEntryBB) ||
+      BlockWeights.lookup(SuspendEntryBB) != 0)
     return false;
-  const auto *CSI = dyn_cast<IntrinsicInst>(SW->getCondition());
-  if (!CSI || CSI->getIntrinsicID() != Intrinsic::coro_suspend)
+  const auto *SW = dyn_cast<SwitchInst>(CSI->getParent()->getTerminator());
+  if (!SW || SW->getCondition() != CSI)
     return false;
-  if (const auto *FinalCI = dyn_cast<ConstantInt>(CSI->getArgOperand(1)))
-    if (FinalCI->isOne())
-      return false;
   auto *CaseIndexZero =
-      ConstantInt::get(Type::getInt8Ty(SuspBB->getContext()), 0);
+      ConstantInt::get(Type::getInt8Ty(SuspendEntryBB->getContext()), 0);
   auto CaseZero = SW->findCaseValue(CaseIndexZero);
   return CaseZero != SW->case_end() && CaseZero->getCaseSuccessor() == ReadyBB;
 }
@@ -1965,20 +2103,33 @@ void SampleProfileLoader::generateMDProfMetadata(Function &F) {
 
     bool HasKnownZeroCoroFastPath = false;
     if (IsAdaptingPresplitCoro) {
-      // The suspend wrapper samples show the true execution counts. When the
-      // wrapper sample count is 0 (evaluated by
-      // isKnownZeroNonFinalCoroSuspendFor), set the "suspend-then-ready" path
-      // weight to zero to send all profile flow to the "ready" path.
-      if (isa<CondBrInst>(TI) && TI->getNumSuccessors() == 2) {
+      if (isa<CondBrInst>(TI) && TI->getNumSuccessors() == 2 &&
+          TI->getSuccessor(0) != TI->getSuccessor(1)) {
+        // The suspend wrapper samples show the true execution counts. When the
+        // wrapper sample count is 0, we know the coroutine never suspended.
+        //
+        // Find the await_ready branch of a co_await whose await_suspend wrapper
+        // has no samples, and send all profile flow to the ready block.
+        //
+        // The successor that holds llvm.coro.save is the suspend entry block.
+        // The other successor is the ready block. Clang emits
+        // "br i1 %ready, label %ReadyBB, label %SuspendEntryBB", so we check
+        // successor 1 first. If an earlier pass can swap the successors, so we
+        // also check successor 0.
         const BasicBlock *Succ0 = TI->getSuccessor(0);
         const BasicBlock *Succ1 = TI->getSuccessor(1);
-        if (Succ0 != Succ1) {
-          if (isKnownZeroNonFinalCoroSuspendFor(Succ1, Succ0)) {
-            if (Weights[0] == 0)
-              Weights[0] = 1;
-            Weights[1] = 0;
-            HasKnownZeroCoroFastPath = true;
-          }
+        if (isKnownZeroNonFinalCoroSuspendFor(Succ1, Succ0)) {
+          // Succ1 holds llvm.coro.save, so Succ1 is the suspend entry block.
+          if (Weights[0] == 0)
+            Weights[0] = 1;
+          Weights[1] = 0;
+          HasKnownZeroCoroFastPath = true;
+        } else if (isKnownZeroNonFinalCoroSuspendFor(Succ0, Succ1)) {
+          // Succ0 holds llvm.coro.save, so Succ0 is the suspend entry block.
+          if (Weights[1] == 0)
+            Weights[1] = 1;
+          Weights[0] = 0;
+          HasKnownZeroCoroFastPath = true;
         }
       } else if (const auto *SW = dyn_cast<SwitchInst>(TI)) {
         // For the actual suspend switch instruction, the default edge to the
@@ -1996,6 +2147,7 @@ void SampleProfileLoader::generateMDProfMetadata(Function &F) {
                     dyn_cast<ConstantInt>(CSI->getArgOperand(1)))
               IsFinal = FinalCI->isOne();
             if (!IsFinal)
+              // Set the default edge weight to 0.
               Weights[0] = 0;
           }
         }
