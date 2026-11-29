@@ -54192,49 +54192,47 @@ static SDValue combineAnd(SDNode *N, SelectionDAG &DAG,
     if (SDValue Res = combineX86ShufflesRecursively(Op, DAG, Subtarget))
       return Res;
 
-    // If either operand is a constant mask, then only the elements that aren't
-    // zero are actually demanded by the other operand.
-    auto GetDemandedMasks = [&](SDValue Op) {
+    // If either operand is a constant mask, then only the bits that aren't
+    // zero are actually demanded by the other operand. We must still demand
+    // the elements where the mask is zero to prevent AND(poison,0) -> poison.
+    auto GetDemandedBits = [&](SDValue Op) {
       APInt UndefElts;
       SmallVector<APInt> EltBits;
       int NumElts = VT.getVectorNumElements();
       int EltSizeInBits = VT.getScalarSizeInBits();
       APInt DemandedBits = APInt::getAllOnes(EltSizeInBits);
-      APInt DemandedElts = APInt::getAllOnes(NumElts);
       if (getTargetConstantBitsFromNode(Op, EltSizeInBits, UndefElts,
                                         EltBits)) {
         DemandedBits.clearAllBits();
-        DemandedElts.clearAllBits();
         for (int I = 0; I != NumElts; ++I) {
           if (UndefElts[I]) {
             // We can't assume an undef src element gives an undef dst - the
             // other src might be zero.
             DemandedBits.setAllBits();
-            DemandedElts.setBit(I);
-          } else if (!EltBits[I].isZero()) {
+          } else {
             DemandedBits |= EltBits[I];
-            DemandedElts.setBit(I);
           }
         }
       }
-      return std::make_pair(DemandedBits, DemandedElts);
+      return DemandedBits;
     };
-    APInt Bits0, Elts0;
-    APInt Bits1, Elts1;
-    std::tie(Bits0, Elts0) = GetDemandedMasks(N1);
-    std::tie(Bits1, Elts1) = GetDemandedMasks(N0);
+    APInt DemandedElts = APInt::getAllOnes(VT.getVectorNumElements());
+    APInt Bits0 = GetDemandedBits(N1);
+    APInt Bits1 = GetDemandedBits(N0);
 
-    if (TLI.SimplifyDemandedVectorElts(N0, Elts0, DCI) ||
-        TLI.SimplifyDemandedVectorElts(N1, Elts1, DCI) ||
-        TLI.SimplifyDemandedBits(N0, Bits0, Elts0, DCI) ||
-        TLI.SimplifyDemandedBits(N1, Bits1, Elts1, DCI)) {
+    if (TLI.SimplifyDemandedVectorElts(N0, DemandedElts, DCI) ||
+        TLI.SimplifyDemandedVectorElts(N1, DemandedElts, DCI) ||
+        TLI.SimplifyDemandedBits(N0, Bits0, DemandedElts, DCI) ||
+        TLI.SimplifyDemandedBits(N1, Bits1, DemandedElts, DCI)) {
       if (N->getOpcode() != ISD::DELETED_NODE)
         DCI.AddToWorklist(N);
       return SDValue(N, 0);
     }
 
-    SDValue NewN0 = TLI.SimplifyMultipleUseDemandedBits(N0, Bits0, Elts0, DAG);
-    SDValue NewN1 = TLI.SimplifyMultipleUseDemandedBits(N1, Bits1, Elts1, DAG);
+    SDValue NewN0 =
+        TLI.SimplifyMultipleUseDemandedBits(N0, Bits0, DemandedElts, DAG);
+    SDValue NewN1 =
+        TLI.SimplifyMultipleUseDemandedBits(N1, Bits1, DemandedElts, DAG);
     if (NewN0 || NewN1)
       return DAG.getNode(ISD::AND, dl, VT, NewN0 ? NewN0 : N0,
                          NewN1 ? NewN1 : N1);
