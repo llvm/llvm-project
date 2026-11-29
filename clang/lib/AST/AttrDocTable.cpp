@@ -13,15 +13,18 @@
 #include "clang/AST/Attr.h"
 #include "llvm/ADT/StringRef.h"
 
-#include "AttrDocTable.inc"
-
-static const llvm::StringRef AttrDoc[] = {
-#define ATTR(NAME) AttrDoc_##NAME,
-#include "clang/Basic/AttrList.inc"
-};
-
 llvm::StringRef clang::Attr::getDocumentation(clang::attr::Kind K) {
-  if (K < (int)std::size(AttrDoc))
-    return AttrDoc[K];
+  static constexpr struct {
+#define ATTR_DOC_STR(ATTR, STR) char ATTR[sizeof(STR)] = STR;
+#include "AttrDocTable.inc"
+  } StrTab;
+
+  static constexpr uint32_t Offsets[] = {
+#define ATTR(NAME) offsetof(decltype(StrTab), NAME),
+#include "clang/Basic/AttrList.inc"
+  };
+
+  if (K < (int)std::size(Offsets))
+    return llvm::StringRef((const char *)&StrTab + Offsets[K]);
   return "";
 }
