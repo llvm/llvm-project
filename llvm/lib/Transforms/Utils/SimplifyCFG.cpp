@@ -3159,8 +3159,7 @@ static Value *isSafeToSpeculateStore(Instruction *I, BasicBlock *BrBB,
 
     if (auto *LI = dyn_cast<LoadInst>(&CurI)) {
       if (LI->getPointerOperand() == StorePtr && LI->getType() == StoreTy &&
-          LI->isSimple() && LI->getAlign() >= StoreToHoist->getAlign() &&
-          !LI->hasPoisonGeneratingMetadata()) {
+          LI->isSimple() && LI->getAlign() >= StoreToHoist->getAlign()) {
         Value *Obj = getUnderlyingObject(StorePtr);
         bool ExplicitlyDereferenceableOnly;
         // The dereferenceability query here is only required to satisfy the
@@ -3432,6 +3431,8 @@ bool SimplifyCFGOpt::speculativelyExecuteBB(CondBrInst *BI,
     Value *FalseV = SpeculatedStoreValue;
     if (Invert)
       std::swap(TrueV, FalseV);
+    if (auto *LI = dyn_cast<LoadInst>(PreviousStoreAccess))
+      LI->dropPoisonGeneratingMetadata();
     Value *S = Builder.CreateSelect(
         BrCond, TrueV, FalseV, "spec.store.select", BI);
     Sel = cast<Instruction>(S);

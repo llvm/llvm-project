@@ -482,16 +482,16 @@ ret.end:
   ret void
 }
 
-; load below has a poison-generating metadata. If reuse it as the value of the
-; speculated store when `%c` is false then we need to drop the metadata, or we
-; just don't use as the value of `%a` when `%c` is false.
+; The load below has poison-generating metadata. When we reuse it as the value
+; of the speculated store when `%c` is false, we need to drop the metadata, as
+; the load would otherwise return poison instead of the value in memory.
 define i32 @load_with_poison_metadata(i1 %c, i32 %b) {
 ; CHECK-LABEL: @load_with_poison_metadata(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    store i32 -1, ptr [[A]], align 4
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4, !range [[RNG1:![0-9]+]]
-; CHECK-NEXT:    [[SPEC_STORE_SELECT:%.*]] = select i1 [[C:%.*]], i32 [[B:%.*]], i32 -1
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    [[SPEC_STORE_SELECT:%.*]] = select i1 [[C:%.*]], i32 [[B:%.*]], i32 [[V]]
 ; CHECK-NEXT:    store i32 [[SPEC_STORE_SELECT]], ptr [[A]], align 4
 ; CHECK-NEXT:    [[R:%.*]] = load i32, ptr [[A]], align 4
 ; CHECK-NEXT:    ret i32 [[R]]
