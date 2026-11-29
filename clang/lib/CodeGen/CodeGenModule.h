@@ -420,6 +420,9 @@ private:
   /// yet.
   llvm::DenseMap<StringRef, GlobalDecl> DeferredDecls;
 
+  /// Mangled definitions seen so far to diagnose duplicates.
+  llvm::DenseMap<StringRef, GlobalDecl> ClaimedDefinitions;
+
   llvm::StringSet<llvm::BumpPtrAllocator> DeferredResolversToEmit;
 
   /// This is a list of deferred decls which we have seen that *are* actually
