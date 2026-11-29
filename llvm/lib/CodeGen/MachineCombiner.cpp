@@ -489,16 +489,20 @@ insertDeleteInstructions(MachineBasicBlock *MBB, MachineInstr &MI,
     auto NextDel = DelInstrs.begin();
     for (MachineInstr &I :
          llvm::make_range((*NextDel)->getIterator(), MI.getIterator())) {
-      if (NextDel != DelInstrs.end() && &I == *NextDel) {
+      if (&I == *NextDel) {
         ++NextDel;
         for (const MachineOperand &MO : I.all_uses())
           if (MO.getReg().isPhysical() && !MO.isUndef())
             PhysUses.insert(MO.getReg());
         continue;
       }
+      if (I.isDebugInstr())
+        continue;
       for (Register Reg : PhysUses)
         I.clearRegisterKills(Reg, TRI);
     }
+    assert(NextDel == std::prev(DelInstrs.end()) &&
+           "expected deleted chain in block order");
   }
 
   for (auto *InstrPtr : InsInstrs)
@@ -555,6 +559,9 @@ bool MachineCombinerImpl::combineInstructions(MachineBasicBlock *MBB) {
   // block resources are cached apart from the trace and are recomputed unless
   // the trace is updated incrementally, which keeps large blocks linear.
   auto RevisitFusedFMA = [&](MachineInstr &NewRoot) {
+    if (!NewRoot.getFlag(MachineInstr::MIFlag::FmReassoc) ||
+        !NewRoot.getFlag(MachineInstr::MIFlag::FmNsz))
+      return;
     std::optional<TargetInstrInfo::FMAChainLinkInfo> Info =
         TII->getFMAChainLinkInfo(NewRoot);
     if (!Info || !Info->isFused())
