@@ -149,6 +149,80 @@ vmulph          %ymm16, %ymm17, %ymm19 {k1}{z}
 vmulph          (%rax), %ymm17, %ymm19 {k1}{z}
 vmulph          (%rax){1to16}, %ymm17, %ymm19 {k1}{z}
 
+vcmpph            $0, %xmm16, %xmm17, %k2
+vcmpph            $0, (%rax), %xmm17, %k2
+vcmpph            $0, (%rax){1to8}, %xmm17, %k2
+vcmpph            $0, %xmm16, %xmm17, %k2 {%k1}
+vcmpph            $0, (%rax), %xmm17, %k2 {%k1}
+vcmpph            $0, (%rax){1to8}, %xmm17, %k2 {%k1}
+
+vcmpph            $0, %ymm16, %ymm17, %k2
+vcmpph            $0, (%rax), %ymm17, %k2
+vcmpph            $0, (%rax){1to16}, %ymm17, %k2
+vcmpph            $0, %ymm16, %ymm17, %k2 {%k1}
+vcmpph            $0, (%rax), %ymm17, %k2 {%k1}
+vcmpph            $0, (%rax){1to16}, %ymm17, %k2 {%k1}
+
+vmaxph            %xmm16, %xmm17, %xmm19
+vmaxph            (%rax), %xmm17, %xmm19
+vmaxph            (%rax){1to8}, %xmm17, %xmm19
+vmaxph            %xmm16, %xmm17, %xmm19 {k1}
+vmaxph            (%rax), %xmm17, %xmm19 {k1}
+vmaxph            (%rax){1to8}, %xmm17, %xmm19 {k1}
+vmaxph            %xmm16, %xmm17, %xmm19 {k1}{z}
+vmaxph            (%rax), %xmm17, %xmm19 {k1}{z}
+vmaxph            (%rax){1to8}, %xmm17, %xmm19 {k1}{z}
+
+vmaxph            %ymm16, %ymm17, %ymm19
+vmaxph            (%rax), %ymm17, %ymm19
+vmaxph            (%rax){1to16}, %ymm17, %ymm19
+vmaxph            %ymm16, %ymm17, %ymm19 {k1}
+vmaxph            (%rax), %ymm17, %ymm19 {k1}
+vmaxph            (%rax){1to16}, %ymm17, %ymm19 {k1}
+vmaxph            %ymm16, %ymm17, %ymm19 {k1}{z}
+vmaxph            (%rax), %ymm17, %ymm19 {k1}{z}
+vmaxph            (%rax){1to16}, %ymm17, %ymm19 {k1}{z}
+
+vminph            %xmm16, %xmm17, %xmm19
+vminph            (%rax), %xmm17, %xmm19
+vminph            (%rax){1to8}, %xmm17, %xmm19
+vminph            %xmm16, %xmm17, %xmm19 {k1}
+vminph            (%rax), %xmm17, %xmm19 {k1}
+vminph            (%rax){1to8}, %xmm17, %xmm19 {k1}
+vminph            %xmm16, %xmm17, %xmm19 {k1}{z}
+vminph            (%rax), %xmm17, %xmm19 {k1}{z}
+vminph            (%rax){1to8}, %xmm17, %xmm19 {k1}{z}
+
+vminph            %ymm16, %ymm17, %ymm19
+vminph            (%rax), %ymm17, %ymm19
+vminph            (%rax){1to16}, %ymm17, %ymm19
+vminph            %ymm16, %ymm17, %ymm19 {k1}
+vminph            (%rax), %ymm17, %ymm19 {k1}
+vminph            (%rax){1to16}, %ymm17, %ymm19 {k1}
+vminph            %ymm16, %ymm17, %ymm19 {k1}{z}
+vminph            (%rax), %ymm17, %ymm19 {k1}{z}
+vminph            (%rax){1to16}, %ymm17, %ymm19 {k1}{z}
+
+vsqrtph           %xmm16, %xmm19
+vsqrtph           (%rax), %xmm19
+vsqrtph           (%rax){1to8}, %xmm19
+vsqrtph           %xmm16, %xmm19 {k1}
+vsqrtph           (%rax), %xmm19 {k1}
+vsqrtph           (%rax){1to8}, %xmm19 {k1}
+vsqrtph           %xmm16, %xmm19 {k1}{z}
+vsqrtph           (%rax), %xmm19 {k1}{z}
+vsqrtph           (%rax){1to8}, %xmm19 {k1}{z}
+
+vsqrtph           %ymm16, %ymm19
+vsqrtph           (%rax), %ymm19
+vsqrtph           (%rax){1to16}, %ymm19
+vsqrtph           %ymm16, %ymm19 {k1}
+vsqrtph           (%rax), %ymm19 {k1}
+vsqrtph           (%rax){1to16}, %ymm19 {k1}
+vsqrtph           %ymm16, %ymm19 {k1}{z}
+vsqrtph           (%rax), %ymm19 {k1}{z}
+vsqrtph           (%rax){1to16}, %ymm19 {k1}{z}
+
 # CHECK:      Instruction Info:
 # CHECK-NEXT: [1]: #uOps
 # CHECK-NEXT: [2]: Latency
@@ -290,6 +364,72 @@ vmulph          (%rax){1to16}, %ymm17, %ymm19 {k1}{z}
 # CHECK-NEXT:  1      5     1.00                        vmulph	%ymm16, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  2      12    1.00    *                   vmulph	(%rax), %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  2      12    1.00    *                   vmulph	(%rax){1to16}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  1      3     1.00                        vcmpeqph	%xmm16, %xmm17, %k2
+# CHECK-NEXT:  2      9     1.00    *                   vcmpeqph	(%rax), %xmm17, %k2
+# CHECK-NEXT:  2      9     1.00    *                   vcmpeqph	(%rax){1to8}, %xmm17, %k2
+# CHECK-NEXT:  1      3     1.00                        vcmpeqph	%xmm16, %xmm17, %k2 {%k1}
+# CHECK-NEXT:  2      9     1.00    *                   vcmpeqph	(%rax), %xmm17, %k2 {%k1}
+# CHECK-NEXT:  2      9     1.00    *                   vcmpeqph	(%rax){1to8}, %xmm17, %k2 {%k1}
+# CHECK-NEXT:  1      3     1.00                        vcmpeqph	%ymm16, %ymm17, %k2
+# CHECK-NEXT:  2      10    1.00    *                   vcmpeqph	(%rax), %ymm17, %k2
+# CHECK-NEXT:  2      10    1.00    *                   vcmpeqph	(%rax){1to16}, %ymm17, %k2
+# CHECK-NEXT:  1      3     1.00                        vcmpeqph	%ymm16, %ymm17, %k2 {%k1}
+# CHECK-NEXT:  2      10    1.00    *                   vcmpeqph	(%rax), %ymm17, %k2 {%k1}
+# CHECK-NEXT:  2      10    1.00    *                   vcmpeqph	(%rax){1to16}, %ymm17, %k2 {%k1}
+# CHECK-NEXT:  1      3     1.00                        vmaxph	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  2      9     1.00    *                   vmaxph	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  2      9     1.00    *                   vmaxph	(%rax){1to8}, %xmm17, %xmm19
+# CHECK-NEXT:  1      3     1.00                        vmaxph	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      9     1.00    *                   vmaxph	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      9     1.00    *                   vmaxph	(%rax){1to8}, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      3     1.00                        vmaxph	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      9     1.00    *                   vmaxph	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      9     1.00    *                   vmaxph	(%rax){1to8}, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      3     1.00                        vmaxph	%ymm16, %ymm17, %ymm19
+# CHECK-NEXT:  2      10    1.00    *                   vmaxph	(%rax), %ymm17, %ymm19
+# CHECK-NEXT:  2      10    1.00    *                   vmaxph	(%rax){1to16}, %ymm17, %ymm19
+# CHECK-NEXT:  1      3     1.00                        vmaxph	%ymm16, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  2      10    1.00    *                   vmaxph	(%rax), %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  2      10    1.00    *                   vmaxph	(%rax){1to16}, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  1      3     1.00                        vmaxph	%ymm16, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  2      10    1.00    *                   vmaxph	(%rax), %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  2      10    1.00    *                   vmaxph	(%rax){1to16}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  1      3     1.00                        vminph	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  2      9     1.00    *                   vminph	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  2      9     1.00    *                   vminph	(%rax){1to8}, %xmm17, %xmm19
+# CHECK-NEXT:  1      3     1.00                        vminph	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      9     1.00    *                   vminph	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  2      9     1.00    *                   vminph	(%rax){1to8}, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      3     1.00                        vminph	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      9     1.00    *                   vminph	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      9     1.00    *                   vminph	(%rax){1to8}, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      3     1.00                        vminph	%ymm16, %ymm17, %ymm19
+# CHECK-NEXT:  2      10    1.00    *                   vminph	(%rax), %ymm17, %ymm19
+# CHECK-NEXT:  2      10    1.00    *                   vminph	(%rax){1to16}, %ymm17, %ymm19
+# CHECK-NEXT:  1      3     1.00                        vminph	%ymm16, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  2      10    1.00    *                   vminph	(%rax), %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  2      10    1.00    *                   vminph	(%rax){1to16}, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  1      3     1.00                        vminph	%ymm16, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  2      10    1.00    *                   vminph	(%rax), %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  2      10    1.00    *                   vminph	(%rax){1to16}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  1      14    14.00                       vsqrtph	%xmm16, %xmm19
+# CHECK-NEXT:  2      20    14.00   *                   vsqrtph	(%rax), %xmm19
+# CHECK-NEXT:  2      20    14.00   *                   vsqrtph	(%rax){1to8}, %xmm19
+# CHECK-NEXT:  1      14    14.00                       vsqrtph	%xmm16, %xmm19 {%k1}
+# CHECK-NEXT:  2      20    14.00   *                   vsqrtph	(%rax), %xmm19 {%k1}
+# CHECK-NEXT:  2      20    14.00   *                   vsqrtph	(%rax){1to8}, %xmm19 {%k1}
+# CHECK-NEXT:  1      14    14.00                       vsqrtph	%xmm16, %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      20    14.00   *                   vsqrtph	(%rax), %xmm19 {%k1} {z}
+# CHECK-NEXT:  2      20    14.00   *                   vsqrtph	(%rax){1to8}, %xmm19 {%k1} {z}
+# CHECK-NEXT:  3      29    28.00                       vsqrtph	%ymm16, %ymm19
+# CHECK-NEXT:  4      36    28.00   *                   vsqrtph	(%rax), %ymm19
+# CHECK-NEXT:  4      36    28.00   *                   vsqrtph	(%rax){1to16}, %ymm19
+# CHECK-NEXT:  3      29    28.00                       vsqrtph	%ymm16, %ymm19 {%k1}
+# CHECK-NEXT:  4      36    28.00   *                   vsqrtph	(%rax), %ymm19 {%k1}
+# CHECK-NEXT:  4      36    28.00   *                   vsqrtph	(%rax){1to16}, %ymm19 {%k1}
+# CHECK-NEXT:  3      29    28.00                       vsqrtph	%ymm16, %ymm19 {%k1} {z}
+# CHECK-NEXT:  4      36    28.00   *                   vsqrtph	(%rax), %ymm19 {%k1} {z}
+# CHECK-NEXT:  4      36    28.00   *                   vsqrtph	(%rax){1to16}, %ymm19 {%k1} {z}
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - SBDivider
@@ -303,7 +443,7 @@ vmulph          (%rax){1to16}, %ymm17, %ymm19 {k1}{z}
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]
-# CHECK-NEXT:  -     462.00 88.50  57.00   -     4.50   42.00  42.00
+# CHECK-NEXT:  -     840.00 120.00 105.00  -     9.00   64.00  64.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]  Instructions:
@@ -439,3 +579,69 @@ vmulph          (%rax){1to16}, %ymm17, %ymm19 {k1}{z}
 # CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vmulph	%ymm16, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  -      -     1.00    -      -      -     0.50   0.50   vmulph	(%rax), %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  -      -     1.00    -      -      -     0.50   0.50   vmulph	(%rax){1to16}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vcmpeqph	%xmm16, %xmm17, %k2
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vcmpeqph	(%rax), %xmm17, %k2
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vcmpeqph	(%rax){1to8}, %xmm17, %k2
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vcmpeqph	%xmm16, %xmm17, %k2 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vcmpeqph	(%rax), %xmm17, %k2 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vcmpeqph	(%rax){1to8}, %xmm17, %k2 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vcmpeqph	%ymm16, %ymm17, %k2
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vcmpeqph	(%rax), %ymm17, %k2
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vcmpeqph	(%rax){1to16}, %ymm17, %k2
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vcmpeqph	%ymm16, %ymm17, %k2 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vcmpeqph	(%rax), %ymm17, %k2 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vcmpeqph	(%rax){1to16}, %ymm17, %k2 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vmaxph	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax){1to8}, %xmm17, %xmm19
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vmaxph	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax){1to8}, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vmaxph	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax){1to8}, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vmaxph	%ymm16, %ymm17, %ymm19
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax), %ymm17, %ymm19
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax){1to16}, %ymm17, %ymm19
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vmaxph	%ymm16, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax), %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax){1to16}, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vmaxph	%ymm16, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax), %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vmaxph	(%rax){1to16}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vminph	%xmm16, %xmm17, %xmm19
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax), %xmm17, %xmm19
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax){1to8}, %xmm17, %xmm19
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vminph	%xmm16, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax), %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax){1to8}, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vminph	%xmm16, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax), %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax){1to8}, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vminph	%ymm16, %ymm17, %ymm19
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax), %ymm17, %ymm19
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax){1to16}, %ymm17, %ymm19
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vminph	%ymm16, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax), %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax){1to16}, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  -      -      -     1.00    -      -      -      -     vminph	%ymm16, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax), %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  -      -      -     1.00    -      -     0.50   0.50   vminph	(%rax){1to16}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  -     14.00  1.00    -      -      -      -      -     vsqrtph	%xmm16, %xmm19
+# CHECK-NEXT:  -     14.00  1.00    -      -      -     0.50   0.50   vsqrtph	(%rax), %xmm19
+# CHECK-NEXT:  -     14.00  1.00    -      -      -     0.50   0.50   vsqrtph	(%rax){1to8}, %xmm19
+# CHECK-NEXT:  -     14.00  1.00    -      -      -      -      -     vsqrtph	%xmm16, %xmm19 {%k1}
+# CHECK-NEXT:  -     14.00  1.00    -      -      -     0.50   0.50   vsqrtph	(%rax), %xmm19 {%k1}
+# CHECK-NEXT:  -     14.00  1.00    -      -      -     0.50   0.50   vsqrtph	(%rax){1to8}, %xmm19 {%k1}
+# CHECK-NEXT:  -     14.00  1.00    -      -      -      -      -     vsqrtph	%xmm16, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -     14.00  1.00    -      -      -     0.50   0.50   vsqrtph	(%rax), %xmm19 {%k1} {z}
+# CHECK-NEXT:  -     14.00  1.00    -      -      -     0.50   0.50   vsqrtph	(%rax){1to8}, %xmm19 {%k1} {z}
+# CHECK-NEXT:  -     28.00  2.50    -      -     0.50    -      -     vsqrtph	%ymm16, %ymm19
+# CHECK-NEXT:  -     28.00  2.50    -      -     0.50   0.50   0.50   vsqrtph	(%rax), %ymm19
+# CHECK-NEXT:  -     28.00  2.50    -      -     0.50   0.50   0.50   vsqrtph	(%rax){1to16}, %ymm19
+# CHECK-NEXT:  -     28.00  2.50    -      -     0.50    -      -     vsqrtph	%ymm16, %ymm19 {%k1}
+# CHECK-NEXT:  -     28.00  2.50    -      -     0.50   0.50   0.50   vsqrtph	(%rax), %ymm19 {%k1}
+# CHECK-NEXT:  -     28.00  2.50    -      -     0.50   0.50   0.50   vsqrtph	(%rax){1to16}, %ymm19 {%k1}
+# CHECK-NEXT:  -     28.00  2.50    -      -     0.50    -      -     vsqrtph	%ymm16, %ymm19 {%k1} {z}
+# CHECK-NEXT:  -     28.00  2.50    -      -     0.50   0.50   0.50   vsqrtph	(%rax), %ymm19 {%k1} {z}
+# CHECK-NEXT:  -     28.00  2.50    -      -     0.50   0.50   0.50   vsqrtph	(%rax){1to16}, %ymm19 {%k1} {z}
