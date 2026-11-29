@@ -13481,15 +13481,20 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
       }
     }
   } 
-  else if (NoWrap) {
+  else if (NoWrap && !Invert) {
     IVMayOverflow = false;
   } else {
     // Avoid proven overflow cases: this will ensure that the backedge taken
     // count will not generate any unsigned overflow.
-    IVMayOverflow = canIVOverflowOnLT(RHS, GuardedStride, IsSigned, Invert) &&
-                    canIVOverflowOnLT(applyLoopGuards(RHS, Guards),
-                                      GuardedStride, IsSigned, Invert);
-    if (IVMayOverflow && !AllowPredicates)
+    // Inverted comparisons see RHS as it was before pointer normalization.
+    const SCEV *OverflowRHS = Invert ? OrigRHS : RHS;
+    IVMayOverflow =
+        canIVOverflowOnLT(OverflowRHS, GuardedStride, IsSigned, Invert) &&
+        canIVOverflowOnLT(applyLoopGuards(OverflowRHS, Guards), GuardedStride,
+                          IsSigned, Invert);
+    // An increasing IV that may overflow can still get a predicated count
+    // (below); inverted (greater-than) loops keep the no-wrap requirement.
+    if (IVMayOverflow && !NoWrap && (Invert || !AllowPredicates))
       return getCouldNotCompute();
   }
   
@@ -13504,8 +13509,9 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
   // Note that we have not yet proved RHS invariant (in general).
 
   // Add a predicate to ensure RHS does not exceed the maximum value
-  // that can be represented without overflow, given the stride.
-  if (!NoWrap && IVMayOverflow) {
+  // that can be represented without overflow, given the stride. This assumes
+  // an increasing IV, so it is never used for inverted comparisons.
+  if (!Invert && !NoWrap && IVMayOverflow) {
     unsigned BitWidth = getTypeSizeInBits(RHS->getType());
     const SCEV *One = getOne(Stride->getType());
     const SCEV *StrideMinusOne = getMinusSCEV(Stride, One);
