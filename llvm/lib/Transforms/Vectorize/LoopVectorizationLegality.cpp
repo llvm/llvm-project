@@ -936,10 +936,12 @@ bool LoopVectorizationLegality::canVectorizeInstr(Instruction &I) {
 
     // As a last resort, coerce the PHI to a AddRec expression
     // and re-try classifying it a an induction PHI.
-    if (std::optional<InductionDescriptor> AssumedID =
-            InductionDescriptor::getInductionDescriptor(Phi, TheLoop, PSE,
-                                                        true))
-      ID = AssumedID;
+    std::optional<InductionDescriptor> AssumedID =
+        InductionDescriptor::getInductionDescriptor(Phi, TheLoop, PSE,
+                                                    /*Assume=*/true);
+    assert((!ID || AssumedID) &&
+           "Assume=true must classify every PHI the non-assuming call did");
+    ID = std::move(AssumedID);
     if (ID && !isDisallowedStridedPointerInduction(*ID, Opts)) {
       addInductionPhi(Phi, *ID);
       return true;
