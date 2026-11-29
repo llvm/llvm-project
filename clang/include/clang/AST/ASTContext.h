@@ -3181,6 +3181,10 @@ public:
   /// those qualifiers are also ignored in the 'similarity' check.
   bool hasSimilarType(QualType T1, QualType T2) const;
 
+  /// Determine whether two types are layout-compatible
+  /// ([basic.types.general]).
+  bool isLayoutCompatible(QualType T1, QualType T2) const;
+
   /// Determine if two types are similar, ignoring only CVR qualifiers.
   bool hasCvrSimilarType(QualType T1, QualType T2);
 
