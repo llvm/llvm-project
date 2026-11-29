@@ -977,3 +977,42 @@ int function_pointer_unchecked_after_branch(std::expected<int, int> (*fp)(),
   return *e;
   // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
 }
+
+// Calls returning a reference. The framework creates no storage location for
+// them if the callee has no body.
+
+int function_pointer_returning_reference_checked_on_one_branch(
+    std::expected<int, int> &(*fp)(), bool cond) {
+  auto e = fp();
+  if (cond) {
+    if (!e)
+      return 0;
+  }
+  if (cond)
+    return *e;
+  return 0;
+}
+
+std::expected<int, int> &get_ref();
+
+int call_returning_reference_checked_on_one_branch(bool cond) {
+  auto e = get_ref();
+  if (cond) {
+    if (!e)
+      return 0;
+  }
+  if (cond)
+    return *e;
+  return 0;
+}
+
+int function_pointer_returning_reference_unchecked_after_branch(
+    std::expected<int, int> &(*fp)(), bool cond) {
+  auto e = fp();
+  if (cond) {
+    if (!e)
+      return 0;
+  }
+  return *e;
+  // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: unchecked access to 'std::expected' value [bugprone-unchecked-expected-access]
+}

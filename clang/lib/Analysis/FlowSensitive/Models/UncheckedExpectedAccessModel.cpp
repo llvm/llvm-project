@@ -370,10 +370,18 @@ void transferStdForwardCall(const CallExpr *E, const MatchFinder::MatchResult &,
 void transferCallReturningExpected(const CallExpr *E,
                                    const MatchFinder::MatchResult &,
                                    LatticeTransferState &State) {
-  // The framework initializes "has_value" only for calls with a direct callee.
-  RecordStorageLocation *Loc = E->isPRValue()
-                                   ? &State.Env.getResultObjectLocation(*E)
-                                   : State.Env.get<RecordStorageLocation>(*E);
+  // The framework initializes "has_value" only for prvalues returned by calls
+  // with a direct callee.
+  RecordStorageLocation *Loc = nullptr;
+  if (E->isPRValue()) {
+    Loc = &State.Env.getResultObjectLocation(*E);
+  } else {
+    Loc = State.Env.get<RecordStorageLocation>(*E);
+    if (Loc == nullptr) {
+      Loc = &cast<RecordStorageLocation>(State.Env.createStorageLocation(*E));
+      State.Env.setStorageLocation(*E, *Loc);
+    }
+  }
   getHasValue(State.Env, Loc);
 }
 
