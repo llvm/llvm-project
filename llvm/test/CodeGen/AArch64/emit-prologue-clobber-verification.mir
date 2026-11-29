@@ -8,7 +8,6 @@
 # Use this to check we catch that the prologue clobbers live registers.
 # CHECK: live register clobbered by inserted prologue instructions
 name: x16_x17_clobbered_on_fn_entry
-tracksRegLiveness: true
 frameInfo:
   isFrameAddressTaken: true
 stack:
