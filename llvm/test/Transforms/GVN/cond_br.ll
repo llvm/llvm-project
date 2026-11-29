@@ -122,8 +122,7 @@ define i32 @switch_case_live(i32 %x, ptr %p) {
 ; CHECK-NEXT:    call void @clobber()
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    ret i32 [[V]]
+; CHECK-NEXT:    ret i32 5
 ; CHECK:       [[OUT]]:
 ; CHECK-NEXT:    ret i32 0
 ;
@@ -175,8 +174,7 @@ define i32 @switch_default_live(ptr %p) {
 ; CHECK:       [[DEF]]:
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    ret i32 [[V]]
+; CHECK-NEXT:    ret i32 5
 ;
 entry:
   store i32 5, ptr %p
@@ -208,17 +206,19 @@ define i32 @switch_dead_edges_merged(i32 %x, ptr %p) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[X]], 3
 ; CHECK-NEXT:    br i1 [[C]], label %[[SW:.*]], label %[[OUT:.*]]
 ; CHECK:       [[SW]]:
-; CHECK-NEXT:    switch i32 3, label %[[JOIN:.*]] [
+; CHECK-NEXT:    switch i32 3, label %[[SW_JOIN_CRIT_EDGE:.*]] [
 ; CHECK-NEXT:      i32 3, label %[[A:.*]]
-; CHECK-NEXT:      i32 4, label %[[JOIN]]
+; CHECK-NEXT:      i32 4, label %[[SW_JOIN_CRIT_EDGE]]
 ; CHECK-NEXT:    ]
+; CHECK:       [[SW_JOIN_CRIT_EDGE]]:
+; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    br label %[[JOIN:.*]]
 ; CHECK:       [[A]]:
 ; CHECK-NEXT:    store i32 1, ptr [[P]], align 4
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[PHI:%.*]] = phi i32 [ 1, %[[A]] ], [ 2, %[[SW]] ], [ 2, %[[SW]] ]
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[R:%.*]] = add i32 [[PHI]], [[V]]
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[V_PRE]], %[[SW_JOIN_CRIT_EDGE]] ], [ 1, %[[A]] ]
+; CHECK-NEXT:    [[R:%.*]] = add i32 1, [[V]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ; CHECK:       [[OUT]]:
 ; CHECK-NEXT:    ret i32 0
@@ -260,8 +260,7 @@ define i32 @switch_live_dest_shared(ptr %p) {
 ; CHECK:       [[DEF]]:
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[PHI:%.*]] = phi i32 [ 1, %[[A]] ], [ 2, %[[DEF]] ]
-; CHECK-NEXT:    ret i32 [[PHI]]
+; CHECK-NEXT:    ret i32 1
 ;
 entry:
   switch i32 4, label %def [
@@ -283,17 +282,17 @@ join:
 define i32 @switch_dead_backedge(ptr %p) {
 ; CHECK-LABEL: define i32 @switch_dead_backedge(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
-; CHECK-NEXT:    store i32 [[IV]], ptr [[P]], align 4
+; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    switch i32 3, label %[[EXIT:.*]] [
-; CHECK-NEXT:      i32 4, label %[[LOOP]]
+; CHECK-NEXT:      i32 4, label %[[LOOP_LOOP_CRIT_EDGE:.*]]
 ; CHECK-NEXT:    ]
+; CHECK:       [[LOOP_LOOP_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret i32 [[IV]]
+; CHECK-NEXT:    ret i32 0
 ;
 entry:
   br label %loop
@@ -317,16 +316,19 @@ define i32 @switch_same_phi_values(i32 %x, ptr %p) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[X]], 3
 ; CHECK-NEXT:    br i1 [[C]], label %[[SW:.*]], label %[[OUT:.*]]
 ; CHECK:       [[SW]]:
-; CHECK-NEXT:    switch i32 3, label %[[JOIN:.*]] [
+; CHECK-NEXT:    switch i32 3, label %[[SW_JOIN_CRIT_EDGE:.*]] [
 ; CHECK-NEXT:      i32 3, label %[[A:.*]]
-; CHECK-NEXT:      i32 4, label %[[JOIN]]
-; CHECK-NEXT:      i32 5, label %[[JOIN]]
+; CHECK-NEXT:      i32 4, label %[[SW_JOIN_CRIT_EDGE]]
+; CHECK-NEXT:      i32 5, label %[[SW_JOIN_CRIT_EDGE]]
 ; CHECK-NEXT:    ]
+; CHECK:       [[SW_JOIN_CRIT_EDGE]]:
+; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    br label %[[JOIN:.*]]
 ; CHECK:       [[A]]:
 ; CHECK-NEXT:    store i32 1, ptr [[P]], align 4
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[V_PRE]], %[[SW_JOIN_CRIT_EDGE]] ], [ 1, %[[A]] ]
 ; CHECK-NEXT:    [[R:%.*]] = add i32 2, [[V]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ; CHECK:       [[OUT]]:
@@ -354,18 +356,18 @@ out:
 define i32 @switch_dup_backedges(ptr %p) {
 ; CHECK-LABEL: define i32 @switch_dup_backedges(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[V:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[N:%.*]], %[[LOOP]] ], [ [[N]], %[[LOOP]] ]
-; CHECK-NEXT:    [[N]] = add i32 [[V]], 1
-; CHECK-NEXT:    store i32 [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    switch i32 3, label %[[EXIT:.*]] [
-; CHECK-NEXT:      i32 4, label %[[LOOP]]
-; CHECK-NEXT:      i32 5, label %[[LOOP]]
+; CHECK-NEXT:      i32 4, label %[[LOOP_LOOP_CRIT_EDGE:.*]]
+; CHECK-NEXT:      i32 5, label %[[LOOP_LOOP_CRIT_EDGE]]
 ; CHECK-NEXT:    ]
+; CHECK:       [[LOOP_LOOP_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret i32 [[V]]
+; CHECK-NEXT:    ret i32 0
 ;
 entry:
   br label %loop
@@ -386,18 +388,20 @@ define i32 @switch_nested_outer_header(ptr %p, i1 %b) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[OUTER:.*]]
 ; CHECK:       [[OUTER]]:
-; CHECK-NEXT:    [[O:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[O_N:%.*]], %[[INNER:.*]] ], [ [[O_N]], %[[INNER]] ], [ [[O_N]], %[[LATCH:.*]] ]
+; CHECK-NEXT:    [[O:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ poison, %[[INNER_OUTER_CRIT_EDGE:.*]] ], [ [[O_N:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[O_N]] = add i32 [[O]], 1
-; CHECK-NEXT:    br label %[[INNER]]
+; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[OUTER]] ], [ [[I_N:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[I_N]] = add i32 [[I]], 1
-; CHECK-NEXT:    store i32 [[I]], ptr [[P]], align 4
+; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
 ; CHECK-NEXT:    switch i32 9, label %[[LATCH]] [
-; CHECK-NEXT:      i32 1, label %[[OUTER]]
-; CHECK-NEXT:      i32 2, label %[[OUTER]]
-; CHECK-NEXT:      i32 3, label %[[INNER]]
+; CHECK-NEXT:      i32 1, label %[[INNER_OUTER_CRIT_EDGE]]
+; CHECK-NEXT:      i32 2, label %[[INNER_OUTER_CRIT_EDGE]]
+; CHECK-NEXT:      i32 3, label %[[INNER_INNER_CRIT_EDGE:.*]]
 ; CHECK-NEXT:    ]
+; CHECK:       [[INNER_INNER_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[INNER]]
+; CHECK:       [[INNER_OUTER_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[OUTER]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    br i1 [[B]], label %[[OUTER]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
@@ -434,25 +438,25 @@ define i32 @switch_many_dead_succs(i32 %x, ptr %p) {
 ; CHECK-NEXT:      i32 1, label %[[LIVE:.*]]
 ; CHECK-NEXT:      i32 2, label %[[LIVE]]
 ; CHECK-NEXT:      i32 3, label %[[D]]
-; CHECK-NEXT:      i32 4, label %[[E:.*]]
-; CHECK-NEXT:      i32 5, label %[[E]]
-; CHECK-NEXT:      i32 6, label %[[JOIN:.*]]
+; CHECK-NEXT:      i32 4, label %[[SW_E_CRIT_EDGE:.*]]
+; CHECK-NEXT:      i32 5, label %[[SW_E_CRIT_EDGE]]
+; CHECK-NEXT:      i32 6, label %[[SW_JOIN_CRIT_EDGE:.*]]
 ; CHECK-NEXT:    ]
+; CHECK:       [[SW_JOIN_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[JOIN:.*]]
+; CHECK:       [[SW_E_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[E:.*]]
 ; CHECK:       [[LIVE]]:
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[D]]:
 ; CHECK-NEXT:    call void @clobber()
 ; CHECK-NEXT:    br label %[[E]]
 ; CHECK:       [[E]]:
-; CHECK-NEXT:    [[PE:%.*]] = phi i32 [ 10, %[[D]] ], [ 11, %[[SW]] ], [ 11, %[[SW]] ]
+; CHECK-NEXT:    [[PE:%.*]] = phi i32 [ poison, %[[D]] ], [ 11, %[[SW_E_CRIT_EDGE]] ]
 ; CHECK-NEXT:    call void @clobber()
-; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[V:%.*]] = phi i32 [ 7, %[[LIVE]] ], [ [[V_PRE]], %[[E]] ], [ 7, %[[SW]] ]
-; CHECK-NEXT:    [[PJ:%.*]] = phi i32 [ 1, %[[LIVE]] ], [ [[PE]], %[[E]] ], [ 3, %[[SW]] ]
-; CHECK-NEXT:    [[R:%.*]] = add i32 [[PJ]], [[V]]
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 8
 ; CHECK:       [[OUT]]:
 ; CHECK-NEXT:    ret i32 0
 ;
@@ -493,13 +497,19 @@ define i32 @switch_dead_exit_edge_rewritten(i1 %c) {
 ; CHECK:       [[HEADER]]:
 ; CHECK-NEXT:    switch i32 4, label %[[LATCH:.*]] [
 ; CHECK-NEXT:      i32 0, label %[[LATCH]]
-; CHECK-NEXT:      i32 1, label %[[EXIT1:.*]]
+; CHECK-NEXT:      i32 1, label %[[HEADER_EXIT1_CRIT_EDGE:.*]]
 ; CHECK-NEXT:      i32 4, label %[[EXIT2:.*]]
 ; CHECK-NEXT:    ]
+; CHECK:       [[HEADER_EXIT1_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[EXIT1:.*]]
 ; CHECK:       [[LATCH]]:
-; CHECK-NEXT:    br i1 [[C]], label %[[EXIT1]], label %[[HEADER]]
+; CHECK-NEXT:    br i1 [[C]], label %[[EXIT1SPLIT:.*]], label %[[LATCH_HEADER_CRIT_EDGE:.*]]
+; CHECK:       [[LATCH_HEADER_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[HEADER]]
+; CHECK:       [[EXIT1SPLIT]]:
+; CHECK-NEXT:    br label %[[EXIT1]]
 ; CHECK:       [[EXIT1]]:
-; CHECK-NEXT:    [[R:%.*]] = phi i32 [ 1, %[[HEADER]] ], [ 2, %[[LATCH]] ]
+; CHECK-NEXT:    [[R:%.*]] = phi i32 [ 1, %[[HEADER_EXIT1_CRIT_EDGE]] ], [ poison, %[[EXIT1SPLIT]] ]
 ; CHECK-NEXT:    ret i32 [[R]]
 ; CHECK:       [[EXIT2]]:
 ; CHECK-NEXT:    ret i32 0
