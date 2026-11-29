@@ -864,25 +864,31 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
     return CN;
   };
 
+  // Below the top level, the real and imaginary parts can also be matched
+  // as a whole and used as the accumulator.
+  auto MatchAsAccumulator = [&]() -> CompositeNode * {
+    if (!PN || RealPositive != ImagPositive)
+      return nullptr;
+    auto CN = identifyNode(Real, Imag);
+    if (!CN) {
+      LLVM_DEBUG(dbgs() << "  - Failed to match Addends " << *Real << " / "
+                        << *Imag << ".\n");
+      return nullptr;
+    }
+    LLVM_DEBUG({
+      dbgs() << "  - Addends matched:\n";
+      CN->dump();
+    });
+    return MatchCommons(PN, CN, RealPositive);
+  };
+
   SmallVector<MulAdd, 2> RealDecomps;
   SmallVector<MulAdd, 2> ImagDecomps;
   if (!ProcessInst(Real, RealPositive, RealDecomps) ||
       !ProcessInst(Imag, ImagPositive, ImagDecomps)) {
     LLVM_DEBUG(
         dbgs() << "  - Failed to match PartialMul in Real/Imag terms.\n");
-    if (PN && RealPositive == ImagPositive) {
-      auto CN = identifyNode(Real, Imag);
-      if (CN) {
-        LLVM_DEBUG({
-          dbgs() << "  - Addends matched:\n";
-          CN->dump();
-        });
-        return MatchCommons(PN, CN, RealPositive);
-      }
-      LLVM_DEBUG(dbgs() << "  - Failed to match Addends " << *Real << " / "
-                        << *Imag << ".\n");
-    }
-    return nullptr;
+    return MatchAsAccumulator();
   }
 
   auto ForeachMatch = [&](Product RealMul, Product ImagMul, PartialMulNode *PN,
@@ -981,7 +987,9 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
         return CN;
     }
   }
-  return nullptr;
+  // The multiplications may not be complex multiplications (e.g. by a
+  // splat), so try matching the real and imaginary parts as a whole too.
+  return MatchAsAccumulator();
 }
 
 ComplexDeinterleavingGraph::CompositeNode *

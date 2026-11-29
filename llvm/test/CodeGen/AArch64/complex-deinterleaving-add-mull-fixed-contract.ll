@@ -489,6 +489,52 @@ entry:
   ret <4 x double> %s
 }
 
+; a * b + (c - s.real * d) with s a splat, where s.real * d is not a complex
+; multiplication
+define <4 x double> @mul_add_splat_mul(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d, [2 x double] %sc) {
+; CHECK-LABEL: mul_add_splat_mul:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    ldr d16, [sp]
+; CHECK-NEXT:    fmls v5.2d, v7.2d, v16.d[0]
+; CHECK-NEXT:    fmls v4.2d, v6.2d, v16.d[0]
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #0
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #0
+; CHECK-NEXT:    fcmla v4.2d, v0.2d, v2.2d, #90
+; CHECK-NEXT:    fcmla v5.2d, v1.2d, v3.2d, #90
+; CHECK-NEXT:    mov v0.16b, v4.16b
+; CHECK-NEXT:    mov v1.16b, v5.16b
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x double> %b, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %cr = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %ci = shufflevector <4 x double> %c, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %dr = shufflevector <4 x double> %d, <4 x double> poison, <2 x i32> <i32 0, i32 2>
+  %di = shufflevector <4 x double> %d, <4 x double> poison, <2 x i32> <i32 1, i32 3>
+  %s.r = extractvalue [2 x double] %sc, 0
+  %s.i = extractvalue [2 x double] %sc, 1
+  %s.r.ins = insertelement <2 x double> poison, double %s.r, i64 0
+  %sr = shufflevector <2 x double> %s.r.ins, <2 x double> poison, <2 x i32> zeroinitializer
+  %s.i.ins = insertelement <2 x double> poison, double %s.i, i64 0
+  %si = shufflevector <2 x double> %s.i.ins, <2 x double> poison, <2 x i32> zeroinitializer
+  %xr0 = fmul contract <2 x double> %sr, %dr
+  %xr = fsub contract <2 x double> %cr, %xr0
+  %xi0 = fmul contract <2 x double> %sr, %di
+  %xi = fsub contract <2 x double> %ci, %xi0
+  %m0 = fmul contract <2 x double> %ar, %br
+  %r0 = fadd contract <2 x double> %xr, %m0
+  %m1 = fmul contract <2 x double> %ai, %bi
+  %r = fsub contract <2 x double> %r0, %m1
+  %m2 = fmul contract <2 x double> %ar, %bi
+  %i0 = fadd contract <2 x double> %xi, %m2
+  %m3 = fmul contract <2 x double> %ai, %br
+  %i = fadd contract <2 x double> %i0, %m3
+  %s = shufflevector <2 x double> %r, <2 x double> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x double> %s
+}
+
 declare <2 x double> @llvm.copysign.v2f64(<2 x double>, <2 x double>)
 
 ; a * b + c computed as a.r * b + (a.i * b + c), with the real part of the inner
