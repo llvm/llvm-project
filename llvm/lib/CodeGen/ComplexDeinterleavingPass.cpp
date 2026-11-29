@@ -791,18 +791,28 @@ ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
         continue;
       auto Common0 = PN0->Common;
       auto RealCommon0 = PN0->IsCommonReal();
-      for (auto PN1 = PN0->Prev; PN1; PN1 = PN1->Prev) {
-        if (PN1->CommonNode)
-          continue;
-        auto Common1 = PN1->Common;
-        if (RealCommon0 == PN1->IsCommonReal())
-          continue;
-        if (auto CommonNode = (RealCommon0 ? identifyNode(Common0, Common1)
-                                           : identifyNode(Common1, Common0))) {
-          PN0->CommonNode = CommonNode;
-          PN1->CommonNode = CommonNode;
-          break;
+      // Pair the common value with one from another multiplication that is
+      // not paired yet. The common values of the multiplications that are
+      // already paired can be used as well since each multiplication only
+      // uses one part of the pair.
+      for (bool Reuse : {false, true}) {
+        for (auto PN1 = PN; PN1; PN1 = PN1->Prev) {
+          if (PN1 == PN0 || (PN1->CommonNode != nullptr) != Reuse)
+            continue;
+          auto Common1 = PN1->Common;
+          if (RealCommon0 == PN1->IsCommonReal())
+            continue;
+          if (auto CommonNode =
+                  (RealCommon0 ? identifyNode(Common0, Common1)
+                               : identifyNode(Common1, Common0))) {
+            PN0->CommonNode = CommonNode;
+            if (!PN1->CommonNode)
+              PN1->CommonNode = CommonNode;
+            break;
+          }
         }
+        if (PN0->CommonNode)
+          break;
       }
       if (!PN0->CommonNode) {
         auto PoisonCommon = PoisonValue::get(Common0->getType());
