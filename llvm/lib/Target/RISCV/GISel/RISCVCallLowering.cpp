@@ -765,10 +765,11 @@ bool RISCVCallLowering::isEligibleForTailCallOptimization(
   return true;
 }
 
-bool RISCVCallLowering::lowerTailCall(
-    MachineIRBuilder &MIRBuilder, CallLoweringInfo &Info,
-    SmallVectorImpl<ArgInfo> &SplitArgInfos,
-    SmallVectorImpl<CCValAssign> &ArgLocs, CCState &ArgCCInfo) const {
+bool RISCVCallLowering::lowerTailCall(MachineIRBuilder &MIRBuilder,
+                                      CallLoweringInfo &Info,
+                                      SmallVectorImpl<ArgInfo> &SplitArgInfos,
+                                      SmallVectorImpl<CCValAssign> &ArgLocs,
+                                      CCState &ArgCCInfo) const {
   MachineFunction &MF = MIRBuilder.getMF();
   const RISCVSubtarget &Subtarget = MF.getSubtarget<RISCVSubtarget>();
   const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
