@@ -15,9 +15,7 @@
 // This is defined as a simple macro in Test.h so that it exists for platforms
 // that don't use our test infrastructure. It's redefined here to call the
 // build-system-specific helper function below.
-#ifdef libc_make_test_file_path
 #undef libc_make_test_file_path
-#endif // libc_make_test_file_path
 
 // This is defined as a macro here to avoid namespace issues.
 #define libc_make_test_file_path(file_name)                                    \
