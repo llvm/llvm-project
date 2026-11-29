@@ -54,7 +54,40 @@ MCInst Thumb2InstrInfo::getNop() const {
 }
 
 unsigned Thumb2InstrInfo::getUnindexedOpcode(unsigned Opc) const {
-  // FIXME
+  switch (Opc) {
+  default:
+    break;
+  case ARM::t2LDR_PRE:
+  case ARM::t2LDR_POST:
+    return ARM::t2LDRi8;
+  case ARM::t2LDRB_PRE:
+  case ARM::t2LDRB_POST:
+    return ARM::t2LDRBi8;
+  case ARM::t2LDRH_PRE:
+  case ARM::t2LDRH_POST:
+    return ARM::t2LDRHi8;
+  case ARM::t2LDRSB_PRE:
+  case ARM::t2LDRSB_POST:
+    return ARM::t2LDRSBi8;
+  case ARM::t2LDRSH_PRE:
+  case ARM::t2LDRSH_POST:
+    return ARM::t2LDRSHi8;
+  case ARM::t2STR_PRE:
+  case ARM::t2STR_POST:
+    return ARM::t2STRi8;
+  case ARM::t2STRB_PRE:
+  case ARM::t2STRB_POST:
+    return ARM::t2STRBi8;
+  case ARM::t2STRH_PRE:
+  case ARM::t2STRH_POST:
+    return ARM::t2STRHi8;
+  case ARM::t2LDRD_PRE:
+  case ARM::t2LDRD_POST:
+    return ARM::t2LDRDi8;
+  case ARM::t2STRD_PRE:
+  case ARM::t2STRD_POST:
+    return ARM::t2STRDi8;
+  }
   return 0;
 }
 
