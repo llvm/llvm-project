@@ -176,6 +176,12 @@ static bool Analyze_CC_Sparc64_Full(bool IsReturn, unsigned &ValNo, MVT &ValVT,
     Reg = State.AllocateReg(ArgDs);
     State.AllocateReg(ArgIs); // Shadow allocation.
   } else if (LocVT == MVT::f128) {
+    // Its I register shadow counterpart is odd-numbered at the moment, pad it.
+    if ((State.getFirstUnallocated(ArgIs) - SP::I0) % 2 != 0) {
+      State.AllocateReg(ArgIs);
+      State.AllocateReg(ArgDs); // Shadow allocation for the I register padding.
+    }
+
     // Promote long doubles to %q0-%q28. (Which LLVM calls Q0-Q7).
     Reg = State.AllocateReg(ArgQs);
     // Shadow allocation.

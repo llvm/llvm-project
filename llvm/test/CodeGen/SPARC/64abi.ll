@@ -482,6 +482,17 @@ entry:
   ret i64 %0
 }
 
+declare void @receive_mixed_args(i64, fp128, i64)
+
+; CHECK-LABEL: test_fp128_mixed_args:
+; CHECK-DAG:   mov    1, %o0
+; CHECK-DAG:   mov    3, %o4
+; CHECK:       call receive_mixed_args
+define void @test_fp128_mixed_args() nounwind {
+  call void @receive_mixed_args(i64 1, fp128 2.0, i64 3)
+  ret void
+}
+
 declare i64 @receive_i128(i64 %a, i128 %b)
 
 ; CHECK-LABEL: test_i128_args:
