@@ -1462,6 +1462,59 @@ TEST_P(UncheckedExpectedAccessTest, ConstructBoolFromExpectedUnchecked) {
   )");
 }
 
+TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpected) {
+  // `tl::expected<void, E>` has no `value()`.
+  if (GetParam().NamespaceName != "std")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(std::expected<void, int> src) {
+      if (!src)
+        return;
+      std::expected<void, long> dst(src);
+      dst.value();
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(std::expected<void, int> src) {
+      if (!src)
+        return;
+      std::expected<void, long> dst(std::move(src));
+      dst.value();
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, ConstructVoidFromExpectedUnchecked) {
+  // `tl::expected<void, E>` has no `value()`.
+  if (GetParam().NamespaceName != "std")
+    GTEST_SKIP();
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(std::expected<void, int> src) {
+      std::expected<void, long> dst(src);
+      dst.value(); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target() {
+      std::expected<void, int> src(std::unexpect, 1);
+      std::expected<void, long> dst(src);
+      dst.value(); // [[unsafe]]
+    }
+  )");
+}
+
 TEST_P(UncheckedExpectedAccessTest, ConstructThenAssignUnexpected) {
   ExpectDiagnosticsFor(R"(
     #include "unchecked_expected_access_test.h"
