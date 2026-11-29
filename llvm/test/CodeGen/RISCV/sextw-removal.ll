@@ -1707,7 +1707,6 @@ define signext i32 @sra_loop(i32 signext %x, i64 %sh, i64 %n) {
 ; CHECK-NEXT:    sra a0, a0, a1
 ; CHECK-NEXT:    bltu a3, a2, .LBB28_1
 ; CHECK-NEXT:  # %bb.2: # %exit
-; CHECK-NEXT:    sext.w a0, a0
 ; CHECK-NEXT:    ret
 ;
 ; NOREMOVAL-LABEL: sra_loop:
@@ -1751,7 +1750,6 @@ define signext i32 @sra_loaded_loop(ptr %p, i64 %sh, i64 %n) {
 ; CHECK-NEXT:    sra a0, a0, a1
 ; CHECK-NEXT:    bltu a3, a2, .LBB29_1
 ; CHECK-NEXT:  # %bb.2: # %exit
-; CHECK-NEXT:    sext.w a0, a0
 ; CHECK-NEXT:    ret
 ;
 ; NOREMOVAL-LABEL: sra_loaded_loop:
