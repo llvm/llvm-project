@@ -56,10 +56,10 @@ define void @output_positivezero() denormal_fpenv(positivezero|ieee) {
 ; CHECK-NEXT: Entering function: preservesign
 ; CHECK-NEXT:   %mul = call float @llvm.vp.reduce.fmul.v4f32(float f0x80800000, <4 x float> <float 5.000000e-01, float poison, float 2.000000e+00, float poison>, <4 x i1> <i1 true, i1 false, i1 true, i1 poison>, i32 3) => float -0.000000e+00
 ; CHECK-NEXT:   %mul_bits = bitcast float %mul to i32 => i32 -2147483648
-; CHECK-NEXT:   %add = call float @llvm.vp.reduce.fadd.v4f32(float f0x00C00000, <4 x float> <float f0x80800000, float poison, float f0x00800000, float poison>, <4 x i1> <i1 true, i1 false, i1 true, i1 poison>, i32 3) => float 0x00800000
-; CHECK-NEXT:   %add_bits = bitcast float %add to i32 => i32 8388608
-; CHECK-NEXT:   %plain = call float @llvm.vector.reduce.fmul.v2f32(float f0x00800000, <2 x float> <float 5.000000e-01, float 2.000000e+00>) => float 0.000000e+00
-; CHECK-NEXT:   %plain_bits = bitcast float %plain to i32 => i32 0
+; CHECK-NEXT:   %add = call float @llvm.vp.reduce.fadd.v4f32(float f0x00C00000, <4 x float> <float f0x80800000, float poison, float f0x00800000, float poison>, <4 x i1> <i1 true, i1 false, i1 true, i1 poison>, i32 3) => float 0x00C00000
+; CHECK-NEXT:   %add_bits = bitcast float %add to i32 => i32 12582912
+; CHECK-NEXT:   %plain = call float @llvm.vector.reduce.fmul.v2f32(float f0x00800000, <2 x float> <float 5.000000e-01, float 2.000000e+00>) => float 0x00800000
+; CHECK-NEXT:   %plain_bits = bitcast float %plain to i32 => i32 8388608
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: preservesign
 ; CHECK-NEXT:   call void @preservesign()
@@ -82,14 +82,14 @@ define void @output_positivezero() denormal_fpenv(positivezero|ieee) {
 ; CHECK-NEXT: Entering function: output_flush
 ; CHECK-NEXT:   %mul_1 = call float @llvm.vp.reduce.fmul.v2f32(float f0x80800000, <2 x float> <float 5.000000e-01, float 2.000000e+00>, <2 x i1> splat (i1 true), i32 2) => float -0.000000e+00
 ; CHECK-NEXT:   %bits_1 = bitcast float %mul_1 to i32 => i32 -2147483648
-; CHECK-NEXT:   %mul_2 = call float @llvm.vp.reduce.fmul.v2f32(float f0x80800000, <2 x float> <float 5.000000e-01, float 2.000000e+00>, <2 x i1> splat (i1 true), i32 2) => float 0x80800000
-; CHECK-NEXT:   %bits_2 = bitcast float %mul_2 to i32 => i32 -2139095040
+; CHECK-NEXT:   %mul_2 = call float @llvm.vp.reduce.fmul.v2f32(float f0x80800000, <2 x float> <float 5.000000e-01, float 2.000000e+00>, <2 x i1> splat (i1 true), i32 2) => float -0.000000e+00
+; CHECK-NEXT:   %bits_2 = bitcast float %mul_2 to i32 => i32 -2147483648
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: output_flush
 ; CHECK-NEXT:   call void @output_flush()
 ; CHECK-NEXT: Entering function: output_positivezero
-; CHECK-NEXT:   %mul_1 = call float @llvm.vp.reduce.fmul.v2f32(float f0x80800000, <2 x float> <float 5.000000e-01, float 2.000000e+00>, <2 x i1> splat (i1 true), i32 2) => float 0x80800000
-; CHECK-NEXT:   %bits_1 = bitcast float %mul_1 to i32 => i32 -2139095040
+; CHECK-NEXT:   %mul_1 = call float @llvm.vp.reduce.fmul.v2f32(float f0x80800000, <2 x float> <float 5.000000e-01, float 2.000000e+00>, <2 x i1> splat (i1 true), i32 2) => float 0.000000e+00
+; CHECK-NEXT:   %bits_1 = bitcast float %mul_1 to i32 => i32 0
 ; CHECK-NEXT:   %mul_2 = call float @llvm.vp.reduce.fmul.v2f32(float f0x80800000, <2 x float> <float 5.000000e-01, float 2.000000e+00>, <2 x i1> splat (i1 true), i32 2) => float 0.000000e+00
 ; CHECK-NEXT:   %bits_2 = bitcast float %mul_2 to i32 => i32 0
 ; CHECK-NEXT:   ret void
