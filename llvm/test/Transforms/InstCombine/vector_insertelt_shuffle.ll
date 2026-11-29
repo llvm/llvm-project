@@ -740,9 +740,7 @@ define <2 x i1> @reconstruct_phis_nnan(<2 x float> %a, <2 x float> %b, i1 %cond)
 ; CHECK:       other:
 ; CHECK-NEXT:    br label [[MERGE]]
 ; CHECK:       merge:
-; CHECK-NEXT:    [[V1_MERGED:%.*]] = phi <2 x float> [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[B:%.*]], [[OTHER]] ]
-; CHECK-NEXT:    [[ISNAN:%.*]] = fcmp uno <2 x float> [[V1_MERGED]], zeroinitializer
-; CHECK-NEXT:    ret <2 x i1> [[ISNAN]]
+; CHECK-NEXT:    ret <2 x i1> zeroinitializer
 ;
 entry:
   %a0 = extractelement <2 x float> %a, i64 0

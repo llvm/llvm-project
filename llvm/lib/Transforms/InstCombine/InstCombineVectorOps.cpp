@@ -25,6 +25,7 @@
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DerivedTypes.h"
+#include "llvm/IR/FMF.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
@@ -1837,6 +1838,12 @@ static Value *foldInsEltOfExtractedPhis(InsertElementInst &IE,
   Builder.SetInsertPoint(First);
   PHINode *Phi = Builder.CreatePHI(VecTy, First->getNumIncomingValues(),
                                    IE.getName() + ".merged");
+  if (isa<FPMathOperator>(Phi)) {
+    FastMathFlags CommonFMF = First->getFastMathFlags();
+    for (PHINode *ScalarPhi : drop_begin(Phis))
+      CommonFMF &= ScalarPhi->getFastMathFlags();
+    Phi->copyFastMathFlags(CommonFMF);
+  }
   for (BasicBlock *Pred : First->blocks())
     Phi->addIncoming(Incoming.lookup(Pred), Pred);
   return Phi;
