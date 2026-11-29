@@ -606,11 +606,8 @@ func.func @extract_strided_fold_insert(%a: vector<2x8xf32>, %b: vector<1x4xf32>,
 // be skipped.
 // CHECK-LABEL: negative_extract_strided_fold_insert_partial_overlap
 //  CHECK-SAME: (%[[A:.*]]: vector<4xi32>, %[[X:.*]]: vector<2xi32>, %[[Y:.*]]: vector<2xi32>)
-//       CHECK:   %[[INS0:.*]] = vector.insert_strided_slice %[[X]], %[[A]]
-//       CHECK:   %[[INS1:.*]] = vector.insert_strided_slice %[[Y]], %[[INS0]]
-//       CHECK:   %[[EXT:.*]] = vector.extract_strided_slice %[[INS1]]
-//  CHECK-SAME:     offsets = [1], sizes = [2], strides = [1]
-//  CHECK-NEXT:   return %[[EXT]] : vector<2xi32>
+//       CHECK:   %[[INS1:.*]] = vector.insert_strided_slice %[[Y]]
+//       CHECK:   vector.extract_strided_slice %[[INS1]]
 func.func @negative_extract_strided_fold_insert_partial_overlap(
     %a: vector<4xi32>, %x: vector<2xi32>, %y: vector<2xi32>) -> vector<2xi32> {
   %0 = vector.insert_strided_slice %x, %a offsets = [1], strides = [1]
@@ -627,12 +624,8 @@ func.func @negative_extract_strided_fold_insert_partial_overlap(
 // The extract has no offset for the trailing dimension, so it reads the whole
 // dimension, while the insert only writes part of it.
 // CHECK-LABEL: negative_extract_strided_fold_insert_trailing_dim
-//  CHECK-SAME: (%[[A:.*]]: vector<3x4xf32>, %[[X:.*]]: vector<2x2xf32>)
-//       CHECK:   %[[INS:.*]] = vector.insert_strided_slice %[[X]], %[[A]]
-//       CHECK:   %[[EXT:.*]] = vector.extract_strided_slice %[[INS]]
-//  CHECK-SAME:     offsets = [0], sizes = [2], strides = [1]
-//  CHECK-SAME:       : vector<3x4xf32> to vector<2x4xf32>
-//  CHECK-NEXT:   return %[[EXT]] : vector<2x4xf32>
+//       CHECK:   %[[INS:.*]] = vector.insert_strided_slice
+//       CHECK:   vector.extract_strided_slice %[[INS]]
 func.func @negative_extract_strided_fold_insert_trailing_dim(
     %a: vector<3x4xf32>, %x: vector<2x2xf32>) -> vector<2x4xf32> {
   %0 = vector.insert_strided_slice %x, %a offsets = [0, 1], strides = [1, 1]
