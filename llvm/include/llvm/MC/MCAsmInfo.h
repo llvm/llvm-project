@@ -92,6 +92,10 @@ protected:
   /// True if target is little endian.  Default is true.
   bool IsLittleEndian = true;
 
+  /// Feature that indicates mixed-endian byte order.
+  // Should multiple features be required at some point, switch to an ArrayRef.
+  std::optional<unsigned> CompInstByteOrderFeature;
+
   /// True if target stack grow up.  Default is false.
   bool StackGrowsUp = false;
 
@@ -221,6 +225,9 @@ protected:
 
   void (*SpecifierExprPrintFn)(const MCAsmInfo &, raw_ostream &,
                                const MCSpecifierExpr &) = nullptr;
+
+  bool (*SpecifierExprEvaluateFn)(const MCSpecifierExpr &E, MCValue &Res,
+                                  const MCAssembler *Asm) = nullptr;
 
   //===--- Data Emission Directives -------------------------------------===//
 
@@ -374,6 +381,15 @@ protected:
   /// .debug_* sections.
   bool DwarfUsesRelocationsAcrossSections = true;
 
+  /// The optional specifier to use for the personality symbol references.
+  /// Darwin-only.
+  uint16_t DwarfPersonalitySymbolSpec = 0;
+
+  /// Non-zero if DWARF personality symbol reference relocations should have a
+  /// constant addend instead of being PC-relative when a symbol specifier is
+  /// used to refer to personality symbols. Darwin-only.
+  int DwarfPersonalitySymbolsAbsOff = 0;
+
   /// True if DWARF FDE symbol reference relocations should be replaced by an
   /// absolute difference.
   bool DwarfFDESymbolsUseAbsDiff = false;
@@ -478,6 +494,12 @@ public:
   /// True if the target is little endian.
   bool isLittleEndian() const { return IsLittleEndian; }
 
+  /// True if the instruction is stored in multiple halfwords, with
+  /// the high-order half appearing first in memory regardless of target
+  /// endianness, to distinguish it from instructions occupying only one
+  /// halfword. Examples are the Thumb variant of Arm, microMIPS, and nanoMIPS.
+  bool usesCompInstByteOrder(const MCSubtargetInfo &STI) const;
+
   /// True if target stack grow up.
   bool isStackGrowthDirectionUp() const { return StackGrowsUp; }
 
@@ -493,9 +515,9 @@ public:
   const char *getData64bitsDirective() const { return Data64bitsDirective; }
   bool supportsSignedData() const { return SupportsSignedData; }
 
-  virtual const MCExpr *getExprForPersonalitySymbol(const MCSymbol *Sym,
-                                                    unsigned Encoding,
-                                                    MCStreamer &Streamer) const;
+  const MCExpr *getExprForPersonalitySymbol(const MCSymbol *Sym,
+                                            unsigned Encoding,
+                                            MCStreamer &Streamer) const;
 
   const MCExpr *getExprForFDESymbol(const MCSymbol *Sym, unsigned Encoding,
                                     MCStreamer &Streamer) const;
@@ -757,16 +779,8 @@ public:
   std::optional<uint32_t> getSpecifierForName(StringRef Name) const;
 
   void printExpr(raw_ostream &, const MCExpr &) const;
-  virtual bool evaluateAsRelocatableImpl(const MCSpecifierExpr &, MCValue &Res,
-                                         const MCAssembler *Asm) const;
-
-  /// True if the instruction is stored in multiple halfwords, with
-  /// the high-order half appearing first in memory regardless of target
-  /// endianness, to distinguish it from instructions occupying only one
-  /// halfword. Examples are the Thumb variant of Arm, microMIPS, and nanoMIPS.
-  virtual bool usesCompInstByteOrder(const MCSubtargetInfo &STI) const {
-    return false;
-  }
+  bool evaluateAsRelocatableImpl(const MCSpecifierExpr &, MCValue &Res,
+                                 const MCAssembler *Asm) const;
 };
 
 } // end namespace llvm
