@@ -1237,7 +1237,8 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
             CB, InstrProfValueKind::IPVK_IndirectCallTarget,
             std::numeric_limits<uint32_t>::max(), TotalCount);
         MDNode *Weights = nullptr;
-        if (ValueData.empty() || TotalCount == 0) {
+        if (ProfcheckDisableMetadataFixes || ValueData.empty() ||
+            TotalCount == 0) {
           Weights = MDB.createLikelyBranchWeights();
         } else {
           GlobalValue::GUID TargetGUID = cast<GlobalValue>(TheFn)->getGUID();
@@ -1584,7 +1585,7 @@ void DevirtModule::applyICallBranchFunnel(VTableSlotInfo &SlotInfo,
       llvm::append_range(Args, CB.args());
 
       CallBase *NewCS = nullptr;
-      if (!JT.isDeclaration()) {
+      if (!JT.isDeclaration() && !ProfcheckDisableMetadataFixes) {
         // Accumulate the call frequencies of the original call site, and use
         // that as total entry count for the funnel function.
         auto &F = *CB.getCaller();
