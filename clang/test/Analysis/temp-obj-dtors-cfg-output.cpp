@@ -523,9 +523,9 @@ const C &bar3(bool coin) {
 // CHECK:     Succs (1): B10
 // CHECK:   [B1]
 // CHECK:     1: int b;
-// CHECK:     2: [B7.5].~A() (Implicit destructor)
-// CHECK:     3: [B7.5] (Lifetime ends)
-// CHECK:     4: [B1.1] (Lifetime ends)
+// CHECK:     2: [B1.1] (Lifetime ends)
+// CHECK:     3: [B7.5].~A() (Implicit destructor)
+// CHECK:     4: [B7.5] (Lifetime ends)
 // CHECK:     Preds (2): B2 B3
 // CHECK:     Succs (1): B0
 // CHECK:   [B2]
@@ -816,7 +816,9 @@ const C &bar3(bool coin) {
 // CHECK:   [B1]
 // CHECK:     1: ~B() (Temporary object destructor)
 // CHECK:     2: int b;
-// CHECK:     3: [B10.4].~A() (Implicit destructor)
+// CHECK:     3: [B1.2] (Lifetime ends)
+// CHECK:     4: [B10.4].~A() (Implicit destructor)
+// CHECK:     5: [B10.4] (Lifetime ends)
 // CHECK:     Preds (2): B2 B3
 // CHECK:     Succs (1): B0
 // CHECK:   [B2]
@@ -954,7 +956,9 @@ const C &bar3(bool coin) {
 // CHECK:     Succs (1): B7
 // CHECK:   [B1]
 // CHECK:     1: int b;
-// CHECK:     2: [B4.5].~A() (Implicit destructor)
+// CHECK:     2: [B1.1] (Lifetime ends)
+// CHECK:     3: [B4.5].~A() (Implicit destructor)
+// CHECK:     4: [B4.5] (Lifetime ends)
 // CHECK:     Preds (2): B2 B3
 // CHECK:     Succs (1): B0
 // CHECK:   [B2]
@@ -1018,7 +1022,9 @@ const C &bar3(bool coin) {
 // CHECK:     Succs (1): B12
 // CHECK:   [B1]
 // CHECK:     1: int b;
-// CHECK:     2: [B9.4].~A() (Implicit destructor)
+// CHECK:     2: [B1.1] (Lifetime ends)
+// CHECK:     3: [B9.4].~A() (Implicit destructor)
+// CHECK:     4: [B9.4] (Lifetime ends)
 // CHECK:     Preds (2): B2 B3
 // CHECK:     Succs (1): B0
 // CHECK:   [B2]
@@ -1140,9 +1146,9 @@ const C &bar3(bool coin) {
 // CHECK:     7: (FullExprCleanup collected 1 MTE: [B1.3])
 // CHECK:     8: ~A() (Temporary object destructor)
 // CHECK:     9: int b;
-// CHECK:    10: [B1.6].~A() (Implicit destructor)
-// CHECK:    11: [B1.6] (Lifetime ends)
-// CHECK:    12: [B1.9] (Lifetime ends)
+// CHECK:    10: [B1.9] (Lifetime ends)
+// CHECK:    11: [B1.6].~A() (Implicit destructor)
+// CHECK:    12: [B1.6] (Lifetime ends)
 // CHECK:     Preds (1): B2
 // CHECK:     Succs (1): B0
 // CHECK:   [B0 (EXIT)]
@@ -1167,9 +1173,9 @@ const C &bar3(bool coin) {
 // CHECK:    13: (FullExprCleanup collected 1 MTE: [B1.10])
 // CHECK:    14: ~A() (Temporary object destructor)
 // CHECK:    15: int b;
-// CHECK:    16: [B1.5].~A() (Implicit destructor)
-// CHECK:    17: [B1.5] (Lifetime ends)
-// CHECK:    18: [B1.15] (Lifetime ends)
+// CHECK:    16: [B1.15] (Lifetime ends)
+// CHECK:    17: [B1.5].~A() (Implicit destructor)
+// CHECK:    18: [B1.5] (Lifetime ends)
 // CHECK:     Preds (1): B2
 // CHECK:     Succs (1): B0
 // CHECK:   [B0 (EXIT)]
@@ -1190,9 +1196,9 @@ const C &bar3(bool coin) {
 // CHECK:     9: (FullExprCleanup collected 1 MTE: [B1.5])
 // CHECK:    10: ~A() (Temporary object destructor)
 // CHECK:    11: int b;
-// CHECK:    12: [B1.8].~A() (Implicit destructor)
-// CHECK:    13: [B1.8] (Lifetime ends)
-// CHECK:    14: [B1.11] (Lifetime ends)
+// CHECK:    12: [B1.11] (Lifetime ends)
+// CHECK:    13: [B1.8].~A() (Implicit destructor)
+// CHECK:    14: [B1.8] (Lifetime ends)
 // CHECK:     Preds (1): B2
 // CHECK:     Succs (1): B0
 // CHECK:   [B0 (EXIT)]
@@ -1221,9 +1227,9 @@ const C &bar3(bool coin) {
 // CHECK:    17: (FullExprCleanup collected 1 MTE: [B1.14])
 // CHECK:    18: ~A() (Temporary object destructor)
 // CHECK:    19: int b;
-// CHECK:    20: [B1.7].~A() (Implicit destructor)
-// CHECK:    21: [B1.7] (Lifetime ends)
-// CHECK:    22: [B1.19] (Lifetime ends)
+// CHECK:    20: [B1.19] (Lifetime ends)
+// CHECK:    21: [B1.7].~A() (Implicit destructor)
+// CHECK:    22: [B1.7] (Lifetime ends)
 // CHECK:     Preds (1): B2
 // CHECK:     Succs (1): B0
 // CHECK:   [B0 (EXIT)]

@@ -63,9 +63,9 @@ extern const bool UV;
 // CHECK:       10: const A &c = A();
 // CHECK:       11: [B1.10].~A() (Implicit destructor)
 // CHECK:       12: [B1.10] (Lifetime ends)
-// CHECK:       13: [B1.2].~A() (Implicit destructor)
-// CHECK:       14: [B1.2] (Lifetime ends)
-// CHECK-NEXT:  15: [B1.5] (Lifetime ends)
+// CHECK:       13: [B1.5] (Lifetime ends)
+// CHECK:       14: [B1.2].~A() (Implicit destructor)
+// CHECK:       15: [B1.2] (Lifetime ends)
 // CHECK-NEXT:   Preds (1): B2
 // CHECK-NEXT:   Succs (1): B0
 // CHECK:      [B0 (EXIT)]
@@ -380,9 +380,9 @@ void test_aggregate_with_nontrivial_own_destructor() {
 // WARNINGS-NEXT:   3:  (CXXConstructExpr, A[0])
 // ANALYZER-NEXT:   3:  (CXXConstructExpr, [B1.4], A[0])
 // CHECK-NEXT:   4: A b[0];
-// CHECK-NEXT:   5: [B1.2].~A[2]() (Implicit destructor)
-// CHECK-NEXT:   6: [B1.2] (Lifetime ends)
-// CHECK-NEXT:   7: [B1.4] (Lifetime ends)
+// CHECK-NEXT:   5:  [B1.4] (Lifetime ends)
+// CHECK-NEXT:   6: [B1.2].~A[2]() (Implicit destructor)
+// CHECK-NEXT:   7: [B1.2] (Lifetime ends)
 // CHECK-NEXT:   Preds (1): B2
 // CHECK-NEXT:   Succs (1): B0
 // CHECK:      [B0 (EXIT)]

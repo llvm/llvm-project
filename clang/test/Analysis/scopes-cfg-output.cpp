@@ -39,9 +39,9 @@ extern const bool UV;
 // CHECK-NEXT:   3: A a[2];
 // CHECK-NEXT:   4:  (CXXConstructExpr, [B1.5], A[0])
 // CHECK-NEXT:   5: A b[0];
-// CHECK-NEXT:   6: [B1.3].~A[2]() (Implicit destructor)
-// CHECK-NEXT:   7: [B1.3] (Lifetime ends)
-// CHECK-NEXT:   8: [B1.5] (Lifetime ends)
+// CHECK-NEXT:   6: [B1.5] (Lifetime ends)
+// CHECK-NEXT:   7: [B1.3].~A[2]() (Implicit destructor)
+// CHECK-NEXT:   8: [B1.3] (Lifetime ends)
 // CHECK-NEXT:   9: CFGScopeEnd(a)
 // CHECK-NEXT:   Preds (1): B2
 // CHECK-NEXT:   Succs (1): B0
