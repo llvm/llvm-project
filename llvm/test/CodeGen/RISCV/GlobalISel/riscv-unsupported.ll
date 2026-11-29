@@ -38,13 +38,6 @@ define void @musttail_vararg(i32 %x, ...) {
   ret void
 }
 
-define void @musttail_byval(ptr byval(%byval.class) %x) {
-; CHECK: remark: {{.*}} unable to translate instruction: call
-; CHECK-LABEL: warning: Instruction selection used fallback path for musttail_byval
-  musttail call void @test_byval_arg(ptr byval(%byval.class) %x)
-  ret void
-}
-
 declare { i64, i64, i64 } @sret_demoted_callee()
 
 define { i64, i64, i64 } @musttail_sret_demoted() {

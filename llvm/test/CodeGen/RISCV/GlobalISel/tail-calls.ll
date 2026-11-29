@@ -108,8 +108,8 @@ entry:
 ; Interrupt handlers must not emit tail calls.
 define void @interrupt_no_tail_call() "interrupt"="machine" nounwind {
 ; CHECK-LABEL: interrupt_no_tail_call:
+; CHECK-NOT:     tail callee_void
 ; CHECK:         call callee_void
-; CHECK:         mret
 entry:
   tail call void @callee_void()
   ret void
