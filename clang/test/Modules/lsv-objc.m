@@ -2,15 +2,15 @@
 // RUN: split-file %s %t
 
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -I %t -x objective-c -emit-module -fmodule-name=MyLibrary %t/module.modulemap -o %t/MyLibrary-no-lsv.pcm
-// RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -I %t -fmodule-file=MyLibrary=%t/MyLibrary-no-lsv.pcm %t/base.m -verify
-// RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -I %t -fmodule-file=MyLibrary=%t/MyLibrary-no-lsv.pcm %t/extras.m -verify
-// RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -I %t -fmodule-file=MyLibrary=%t/MyLibrary-no-lsv.pcm %t/module.m -verify
+// RUN: %clang_cc1 -Wundeclared-selector -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -I %t -fmodule-file=MyLibrary=%t/MyLibrary-no-lsv.pcm %t/base.m -verify
+// RUN: %clang_cc1 -Wundeclared-selector -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -I %t -fmodule-file=MyLibrary=%t/MyLibrary-no-lsv.pcm %t/extras.m -verify
+// RUN: %clang_cc1 -Wundeclared-selector -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -I %t -fmodule-file=MyLibrary=%t/MyLibrary-no-lsv.pcm %t/module.m -verify
 
 // RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -fmodules-local-submodule-visibility -I %t -x objective-c -emit-module -fmodule-name=MyLibrary %t/module.modulemap -o %t/MyLibrary-lsv.pcm
-// RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -fmodules-local-submodule-visibility -I %t -fmodule-file=MyLibrary=%t/MyLibrary-lsv.pcm -x objective-c -emit-module -fmodule-name=M %t/module.modulemap -o %t/M.pcm -verify
-// RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -fmodules-local-submodule-visibility -I %t -fmodule-file=MyLibrary=%t/MyLibrary-lsv.pcm -fmodule-file=M=%t/M.pcm %t/M.m -verify
-// RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -fmodules-local-submodule-visibility -I %t -fmodule-file=MyLibrary=%t/MyLibrary-lsv.pcm -fmodule-file=M=%t/M.pcm %t/A.m -verify
-// RUN: %clang_cc1 -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -fmodules-local-submodule-visibility -I %t -fmodule-file=MyLibrary=%t/MyLibrary-lsv.pcm -fmodule-file=M=%t/M.pcm %t/B.m -verify
+// RUN: %clang_cc1 -Wundeclared-selector -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -fmodules-local-submodule-visibility -I %t -fmodule-file=MyLibrary=%t/MyLibrary-lsv.pcm -x objective-c -emit-module -fmodule-name=M %t/module.modulemap -o %t/M.pcm -verify
+// RUN: %clang_cc1 -Wundeclared-selector -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -fmodules-local-submodule-visibility -I %t -fmodule-file=MyLibrary=%t/MyLibrary-lsv.pcm -fmodule-file=M=%t/M.pcm %t/M.m -verify
+// RUN: %clang_cc1 -Wundeclared-selector -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -fmodules-local-submodule-visibility -I %t -fmodule-file=MyLibrary=%t/MyLibrary-lsv.pcm -fmodule-file=M=%t/M.pcm %t/A.m -verify
+// RUN: %clang_cc1 -Wundeclared-selector -fmodules -fno-implicit-modules -fmodule-map-file=%t/module.modulemap -fmodules-local-submodule-visibility -I %t -fmodule-file=MyLibrary=%t/MyLibrary-lsv.pcm -fmodule-file=M=%t/M.pcm %t/B.m -verify
 
 //--- module.modulemap
 module MyLibrary {
@@ -109,6 +109,33 @@ static inline void test_typed_class_A(void) {
   MyObject.extensionClassProperty = 0;
 }
 
+static inline void test_id_A(id object) {
+  [object interfaceMethod];
+  [object categoryMethod];
+  [object extraCategoryMethod];
+  [object extensionMethod];
+}
+
+static inline void test_class_A(Class cls) {
+  [cls interfaceClassMethod];
+  [cls categoryClassMethod];
+  [cls extraCategoryClassMethod];
+  [cls extensionClassMethod];
+}
+
+static inline void test_selector_A(void) {
+  SEL selectors[] = {
+    @selector(interfaceMethod),
+    @selector(categoryMethod),
+    @selector(extraCategoryMethod),
+    @selector(extensionMethod),
+    @selector(interfaceClassMethod),
+    @selector(categoryClassMethod),
+    @selector(extraCategoryClassMethod),
+    @selector(extensionClassMethod),
+  };
+}
+
 //--- B.h
 #import <MyObject.h>
 
@@ -131,6 +158,33 @@ static inline void test_typed_class_B(void) {
   [MyObject extensionClassMethod]; // expected-warning {{class method '+extensionClassMethod' not found}}
   MyObject.interfaceClassProperty = 0;
   MyObject.categoryClassProperty = 0;
+}
+
+static inline void test_id_B(id object) {
+  [object interfaceMethod];
+  [object categoryMethod];
+  [object extraCategoryMethod]; // expected-warning {{instance method '-extraCategoryMethod' not found}}
+  [object extensionMethod]; // expected-warning {{instance method '-extensionMethod' not found}}
+}
+
+static inline void test_class_B(Class cls) {
+  [cls interfaceClassMethod];
+  [cls categoryClassMethod];
+  [cls extraCategoryClassMethod]; // expected-warning {{class method '+extraCategoryClassMethod' not found}}
+  [cls extensionClassMethod]; // expected-warning {{class method '+extensionClassMethod' not found}}
+}
+
+static inline void test_selector_B(void) {
+  SEL selectors[] = {
+    @selector(interfaceMethod),
+    @selector(categoryMethod),
+    @selector(extraCategoryMethod), // expected-warning {{undeclared selector 'extraCategoryMethod'}}
+    @selector(extensionMethod), // expected-warning {{undeclared selector 'extensionMethod'}}
+    @selector(interfaceClassMethod),
+    @selector(categoryClassMethod),
+    @selector(extraCategoryClassMethod), // expected-warning {{undeclared selector 'extraCategoryClassMethod'}}
+    @selector(extensionClassMethod), // expected-warning {{undeclared selector 'extensionClassMethod'}}
+  };
 }
 
 //--- base.m
@@ -176,6 +230,33 @@ void test_typed_class(void) {
   MyObject.extensionClassProperty = 0; // expected-error {{property 'extensionClassProperty' not found on object of type 'MyObject'}}
 }
 
+void test_id(id object) {
+  [object interfaceMethod];
+  [object categoryMethod];
+  [object extraCategoryMethod]; // expected-warning {{instance method '-extraCategoryMethod' not found}}
+  [object extensionMethod]; // expected-warning {{instance method '-extensionMethod' not found}}
+}
+
+void test_class(Class cls) {
+  [cls interfaceClassMethod];
+  [cls categoryClassMethod];
+  [cls extraCategoryClassMethod]; // expected-warning {{class method '+extraCategoryClassMethod' not found}}
+  [cls extensionClassMethod]; // expected-warning {{class method '+extensionClassMethod' not found}}
+}
+
+void test_selector(void) {
+  SEL selectors[] = {
+    @selector(interfaceMethod),
+    @selector(categoryMethod),
+    @selector(extraCategoryMethod), // expected-warning {{undeclared selector 'extraCategoryMethod'}}
+    @selector(extensionMethod), // expected-warning {{undeclared selector 'extensionMethod'}}
+    @selector(interfaceClassMethod),
+    @selector(categoryClassMethod),
+    @selector(extraCategoryClassMethod), // expected-warning {{undeclared selector 'extraCategoryClassMethod'}}
+    @selector(extensionClassMethod), // expected-warning {{undeclared selector 'extensionClassMethod'}}
+  };
+}
+
 //--- extras.m
 #import <MyObject+Extras.h>
 
@@ -213,6 +294,33 @@ void test_typed_class(void) {
   MyObject.categoryClassProperty = 0;
   MyObject.extraCategoryClassProperty = 0;
   MyObject.extensionClassProperty = 0;
+}
+
+void test_id(id object) {
+  [object interfaceMethod];
+  [object categoryMethod];
+  [object extraCategoryMethod];
+  [object extensionMethod];
+}
+
+void test_class(Class cls) {
+  [cls interfaceClassMethod];
+  [cls categoryClassMethod];
+  [cls extraCategoryClassMethod];
+  [cls extensionClassMethod];
+}
+
+void test_selector(void) {
+  SEL selectors[] = {
+    @selector(interfaceMethod),
+    @selector(categoryMethod),
+    @selector(extraCategoryMethod),
+    @selector(extensionMethod),
+    @selector(interfaceClassMethod),
+    @selector(categoryClassMethod),
+    @selector(extraCategoryClassMethod),
+    @selector(extensionClassMethod),
+  };
 }
 
 //--- module.m
@@ -254,6 +362,33 @@ void test_typed_class(void) {
   MyObject.extensionClassProperty = 0;
 }
 
+void test_id(id object) {
+  [object interfaceMethod];
+  [object categoryMethod];
+  [object extraCategoryMethod];
+  [object extensionMethod];
+}
+
+void test_class(Class cls) {
+  [cls interfaceClassMethod];
+  [cls categoryClassMethod];
+  [cls extraCategoryClassMethod];
+  [cls extensionClassMethod];
+}
+
+void test_selector(void) {
+  SEL selectors[] = {
+    @selector(interfaceMethod),
+    @selector(categoryMethod),
+    @selector(extraCategoryMethod),
+    @selector(extensionMethod),
+    @selector(interfaceClassMethod),
+    @selector(categoryClassMethod),
+    @selector(extraCategoryClassMethod),
+    @selector(extensionClassMethod),
+  };
+}
+
 //--- M.m
 @import M;
 
@@ -293,6 +428,33 @@ void test_typed_class(void) {
   MyObject.extensionClassProperty = 0;
 }
 
+void test_id(id object) {
+  [object interfaceMethod];
+  [object categoryMethod];
+  [object extraCategoryMethod];
+  [object extensionMethod];
+}
+
+void test_class(Class cls) {
+  [cls interfaceClassMethod];
+  [cls categoryClassMethod];
+  [cls extraCategoryClassMethod];
+  [cls extensionClassMethod];
+}
+
+void test_selector(void) {
+  SEL selectors[] = {
+    @selector(interfaceMethod),
+    @selector(categoryMethod),
+    @selector(extraCategoryMethod),
+    @selector(extensionMethod),
+    @selector(interfaceClassMethod),
+    @selector(categoryClassMethod),
+    @selector(extraCategoryClassMethod),
+    @selector(extensionClassMethod),
+  };
+}
+
 //--- A.m
 #import <A.h>
 
@@ -330,6 +492,33 @@ void test_typed_class(void) {
   MyObject.categoryClassProperty = 0;
   MyObject.extraCategoryClassProperty = 0;
   MyObject.extensionClassProperty = 0;
+}
+
+void test_id(id object) {
+  [object interfaceMethod];
+  [object categoryMethod];
+  [object extraCategoryMethod];
+  [object extensionMethod];
+}
+
+void test_class(Class cls) {
+  [cls interfaceClassMethod];
+  [cls categoryClassMethod];
+  [cls extraCategoryClassMethod];
+  [cls extensionClassMethod];
+}
+
+void test_selector(void) {
+  SEL selectors[] = {
+    @selector(interfaceMethod),
+    @selector(categoryMethod),
+    @selector(extraCategoryMethod),
+    @selector(extensionMethod),
+    @selector(interfaceClassMethod),
+    @selector(categoryClassMethod),
+    @selector(extraCategoryClassMethod),
+    @selector(extensionClassMethod),
+  };
 }
 
 //--- B.m
@@ -373,4 +562,31 @@ void test_typed_class(void) {
   MyObject.categoryClassProperty = 0;
   MyObject.extraCategoryClassProperty = 0; // expected-error {{property 'extraCategoryClassProperty' not found on object of type 'MyObject'}}
   MyObject.extensionClassProperty = 0; // expected-error {{property 'extensionClassProperty' not found on object of type 'MyObject'}}
+}
+
+void test_id(id object) {
+  [object interfaceMethod];
+  [object categoryMethod];
+  [object extraCategoryMethod]; // expected-warning {{instance method '-extraCategoryMethod' not found}}
+  [object extensionMethod]; // expected-warning {{instance method '-extensionMethod' not found}}
+}
+
+void test_class(Class cls) {
+  [cls interfaceClassMethod];
+  [cls categoryClassMethod];
+  [cls extraCategoryClassMethod]; // expected-warning {{class method '+extraCategoryClassMethod' not found}}
+  [cls extensionClassMethod]; // expected-warning {{class method '+extensionClassMethod' not found}}
+}
+
+void test_selector(void) {
+  SEL selectors[] = {
+    @selector(interfaceMethod),
+    @selector(categoryMethod),
+    @selector(extraCategoryMethod), // expected-warning {{undeclared selector 'extraCategoryMethod'}}
+    @selector(extensionMethod), // expected-warning {{undeclared selector 'extensionMethod'}}
+    @selector(interfaceClassMethod),
+    @selector(categoryClassMethod),
+    @selector(extraCategoryClassMethod), // expected-warning {{undeclared selector 'extraCategoryClassMethod'}}
+    @selector(extensionClassMethod), // expected-warning {{undeclared selector 'extensionClassMethod'}}
+  };
 }
