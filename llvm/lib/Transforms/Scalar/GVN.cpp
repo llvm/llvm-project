@@ -2585,11 +2585,9 @@ static Instruction *findInvariantGroupValue(LoadInst *L, DominatorTree &DT) {
       if (!I || I == L || !DT.dominates(I, MostDominatingInstruction))
         continue;
 
-      // Add bitcasts and zero GEPs to queue.
-      // TODO: Should drop bitcast?
-      if (isa<BitCastInst>(I) ||
-          (isa<GetElementPtrInst>(I) &&
-           cast<GetElementPtrInst>(I)->hasAllZeroIndices())) {
+      // Add zero GEPs to queue.
+      if (isa<GetElementPtrInst>(I) &&
+          cast<GetElementPtrInst>(I)->hasAllZeroIndices()) {
         PointerUsesQueue.push_back(I);
         continue;
       }
