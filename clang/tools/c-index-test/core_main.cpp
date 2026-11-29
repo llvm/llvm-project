@@ -20,8 +20,7 @@
 #include "clang/Serialization/ASTReader.h"
 #include "clang/Serialization/ObjectFilePCHContainerReader.h"
 #include "clang/UnifiedSymbolResolution/USRGeneration.h"
-#include "llvm/Option/ArgList.h"
-#include "llvm/Option/OptTable.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/PrettyStackTrace.h"
@@ -38,24 +37,9 @@ using namespace llvm;
 extern "C" int indextest_core_main(int argc, const char **argv);
 extern "C" int indextest_perform_shell_execution(const char *command_line);
 
-namespace {
-
-using namespace llvm::opt;
-enum ID {
-  OPT_INVALID = 0,
-#define OPTION(...) LLVM_MAKE_OPT_ID(__VA_ARGS__),
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
 #include "Opts.inc"
-#undef OPTION
-};
-
-#define OPTTABLE_CODE
-#include "Opts.inc"
-
-class IndexTestCoreOptTable : public OptTable {
-public:
-  IndexTestCoreOptTable() : OptTable(optionTables()) {}
-};
-} // anonymous namespace
 
 static void printSymbolInfo(SymbolInfo SymInfo, raw_ostream &OS);
 static void printSymbolNameAndUSR(const Decl *D, ASTContext &Ctx,
@@ -341,42 +325,38 @@ int indextest_core_main(int argc, const char **argv) {
   }
 
   BumpPtrAllocator Alloc;
-  StringSaver Saver(Alloc);
-  IndexTestCoreOptTable Tbl;
-  opt::InputArgList Args = Tbl.parseArgs(argc, const_cast<char **>(argv),
-                                         OPT_UNKNOWN, Saver, [](StringRef Msg) {
-                                           errs() << "error: " << Msg << '\n';
-                                           exit(1);
-                                         });
-  if (Args.hasArg(OPT_help)) {
-    Tbl.printHelp(outs(), "c-index-test core [options]", "index-test-core");
+  IndexTestCoreOptions Opts;
+  SmallVector<StringRef, 0> Inputs;
+  if (Error E = opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs)) {
+    errs() << "error: " << toString(std::move(E)) << '\n';
+    return 1;
+  }
+  if (Opts.help) {
+    IndexTestCoreOptions::optTable().printHelp(
+        outs(), "c-index-test core [options]", "index-test-core");
     outs() << "\nAdd \"-- <compiler arguments>\" at the end to setup the "
               "compiler invocation\n";
     return 0;
   }
-  if (const opt::Arg *A = Args.getLastArg(OPT_INPUT)) {
-    errs() << "error: unexpected positional argument '" << A->getAsString(Args)
-           << "'\n";
+  if (!Inputs.empty()) {
+    errs() << "error: unexpected positional argument '" << Inputs[0] << "'\n";
     return 1;
   }
 
-  if (!Args.hasArg(OPT_print_source_symbols)) {
+  if (!Opts.print_source_symbols) {
     errs() << "error: action required; pass '-help' for options\n";
     return 1;
   }
 
-  std::string ModuleFilePath = Args.getLastArgValue(OPT_module_file).str();
-  if (!ModuleFilePath.empty()) {
-    return printSourceSymbolsFromModule(
-        ModuleFilePath, Args.getLastArgValue(OPT_fmodule_format, "raw"));
-  }
+  if (!Opts.module_file.empty())
+    return printSourceSymbolsFromModule(Opts.module_file, Opts.fmodule_format);
   if (CompArgs.empty()) {
     errs() << "error: missing compiler args; pass '-- <compiler arguments>'\n";
     return 1;
   }
-  return printSourceSymbols(
-      Executable.c_str(), CompArgs, Args.hasArg(OPT_dump_imported_module_files),
-      Args.hasArg(OPT_include_locals), Args.hasArg(OPT_ignore_macros));
+  return printSourceSymbols(Executable.c_str(), CompArgs,
+                            Opts.dump_imported_module_files,
+                            Opts.include_locals, Opts.ignore_macros);
 }
 
 //===----------------------------------------------------------------------===//

@@ -1,16 +1,11 @@
-include "llvm/Option/OptParser.td"
+include "llvm/Option/LibraryOptions.td"
 
-class F<string name, string help> : Flag<["-", "--"], name>, HelpText<help>;
+def IndexTestCoreOptions : OptionsStruct<"">;
 
-multiclass Eq<string name, string help> {
-  def NAME : Separate<["-", "--"], name>, HelpText<help>;
-  def : Joined<["-", "--"], name #"=">, Alias<!cast<Separate>(NAME)>;
-}
-
-def dump_imported_module_files : F<"dump-imported-module-files", "Print symbols and input files from imported modules">;
-defm fmodule_format : Eq<"fmodule-format", "Container format for clang modules and PCH, 'raw' or 'obj'">, MetaVarName<"<format>">;
-def help : F<"help", "Display available options">;
-def ignore_macros : F<"ignore-macros", "Skip indexing macros">;
-def include_locals : F<"include-locals", "Print local symbols">;
-defm module_file : Eq<"module-file", "Path to module file to print symbols from">, MetaVarName<"<file>">;
-def print_source_symbols : F<"print-source-symbols", "Print symbols from source">;
+defm : BoolField<"dump-imported-module-files", "false", "Print symbols and input files from imported modules">;
+defm : ValueField<"fmodule-format", "StringRef", "\"raw\"", "Container format for clang modules and PCH, 'raw' or 'obj'">, MetaVarName<"<format>">;
+defm : BoolField<"help", "false", "Display available options">;
+defm : BoolField<"ignore-macros", "false", "Skip indexing macros">;
+defm : BoolField<"include-locals", "false", "Print local symbols">;
+defm : ValueField<"module-file", "StringRef", "", "Path to module file to print symbols from">, MetaVarName<"<file>">;
+defm : BoolField<"print-source-symbols", "false", "Print symbols from source">;
