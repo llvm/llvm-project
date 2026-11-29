@@ -124,6 +124,13 @@ features cannot lower the translation-unit ABI level;
   floating-point fields in floating-point registers.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH39500) (#GH214840)
 
+- On SPARC64, a vector field of a struct is now passed and returned in
+  floating-point registers, like a floating-point field of the same size,
+  matching GCC. Clang previously used integer registers.
+
+- On 32-bit SPARC, an integer vector of less than 4 bytes is now returned in
+  the low bits of `%f0`, matching GCC.
+
 - `-fpack-struct` without a value now packs every struct, union and class,
   as if declared with `__attribute__((packed))`, and `#pragma pack` has no
   effect, matching GCC. It was previously the same as `-fpack-struct=1`, which
@@ -551,6 +558,16 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Added `-fpass-plugin-arg=<plugin>,<arg>`, which passes `<arg>` to the pass
   plugin named `<plugin>`, as `opt -plugin-arg=<plugin>,<arg>` does. It reaches
   plugins loaded with `-fpass-plugin=` and statically linked ones such as Polly.
+
+- Added `-mapp-regs` and `-mno-app-regs` for SPARC, matching GCC.
+  `-mno-app-regs` reserves the application registers `%g2`, `%g3` and `%g4`,
+  like `-ffixed-g2 -ffixed-g3 -ffixed-g4`. `-mapp-regs` is the default.
+  (#GH18525)
+
+- Added `-mllsc` and `-mno-llsc` for MIPS, matching GCC. `-mllsc` uses `ll`
+  and `sc` for atomic operations, also on MIPS I and the R5900, where Linux
+  emulates them, and is the default on Linux. `-mno-llsc` uses library calls
+  for atomic operations on any ISA.
 
 ### Deprecated Compiler Flags
 
@@ -1817,6 +1834,39 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   directly instead of through `gcc`, and host include directories are no
   longer searched.
 
+#### MIPS Support
+
+- `__mips` and `_MIPS_ISA` are now set from the ISA level, matching GCC. For
+  `-march=mips1` to `-march=mips5`, `__mips` is now 1 to 5 instead of 32 or 64,
+  and `_MIPS_ISA` follows it. `__mips_isa_rev` is now only defined for MIPS32,
+  MIPS64 and later. `__mips64` is still based on the ABI. `_MIPS_SPFPSET` is
+  now 16 before MIPS32 with 32-bit FPRs.
+
+- Clang now defines more of the MIPS macros GCC defines, such as `_R3000`,
+  `_R4000`, `_LANGUAGE_C`, `_MIPS_TUNE`, `__mips_no_madd4` and
+  `__mips_strict_alignment`.
+
+- MIPS I and the R5900, which have no `ll` and `sc`, no longer report any
+  atomics as lock-free, so atomic operations on them become library calls,
+  unless `-mllsc` is used. The `+forced-atomics` target feature makes
+  native-width atomics lock-free there instead, so atomic loads and stores
+  are inline and the other atomic operations become `__sync` library calls.
+  The `__GCC_HAVE_SYNC_COMPARE_AND_SWAP_*` macros are now only defined when
+  `ll` and `sc` are used.
+
+- Added the `r2000`, `r3000`, `r6000`, `r4000`, `r4400`, `r4600`, `orion`,
+  `r4700`, `vr4300`, `loongson2e` and `loongson2f` CPUs.
+
+- Unaligned accesses are now allowed by default on all MIPS R6 CPUs, unless
+  strict alignment is requested.
+
+- `__builtin_eh_return_data_regno` now gives `$4` to `$7`, or `$4` and `$5`
+  in MIPS16 code, matching GCC. It returned -1 for 2 and 3 before.
+
+- On big-endian MIPS, `va_arg` of a vector smaller than an argument slot now
+  reads it from the start of the slot, where it is passed, matching GCC.
+  (#GH247461)
+
 #### RISC-V Support
 
 - Added CodeGen support for the ACLIC v0.20 `preemptible` and `push-pop`
@@ -1836,6 +1886,39 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   CPU will be selected from `-mcpu`.
 
 - The handling of __int128 arguments with the LP64E ABI now matches gcc.
+
+#### SPARC Support
+
+- With `-msoft-float`, Clang now defines `_SOFT_FLOAT` instead of
+  `SOFT_FLOAT`, matching GCC.
+
+- On 32-bit SPARC, 64-bit atomics are now lock-free for V9 CPUs in V8+ mode,
+  matching GCC. Plain V8 CPUs without the CASA instruction no longer report
+  any atomics as lock-free, so atomic operations on them become library calls.
+  The LEON and Myriad 2 CPUs with CASA keep lock-free atomics up to 32 bits.
+  `__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8` is now only defined in V8+ mode, and the
+  1, 2 and 4 byte variants are now also defined for the LEON and Myriad 2 CPUs
+  with CASA. (#GH81711)
+
+- Clang now takes the list of SPARC CPUs and their default features from the
+  backend. This adds the `generic`, `v7`, `myriad2`, `myriad2.1`, `myriad2.2`
+  and `myriad2.3` CPUs. The Myriad 2 CPUs now define `__leon__`, and `v7` does
+  not define the V8 macros, matching GCC. The `sparclite`, `f934`,
+  `sparclite86x`, `sparclet`, `tsc701`, `supersparc` and `hypersparc` CPUs now
+  define the same CPU macros as GCC, such as `__sparclite__` and
+  `__supersparc__`. The `cypress`, `f930` and `leon3v7` CPUs were added.
+
+- `-mfsmuld` and `-mno-fsmuld` now take effect. Before, they were ignored, so
+  `-mno-fsmuld` still used `fsmuld`.
+
+- The `-A` flag passed to an external assembler is now picked from the CPU's
+  features, matching GCC. `ultrasparc` now gets `-Av9a` or `-Av8plusa`,
+  `ultrasparc3` gets `-Av9b` or `-Av8plusb`, `niagara4` gets `-Asparc4`, `v7`
+  gets `-Av7` and `myriad2` gets `-Aleon`. `-mvis*` and `-mv8plus` now also
+  change it.
+
+- With the integrated assembler, `-Wa,-A<arch>` now sets the matching CPU
+  features for all the `-A` options GNU as accepts.
 
 #### CUDA/HIP Language Changes
 
@@ -1920,6 +2003,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   sets `errno`, so it implements the macro only when `errno` need not be set
   for a domain error (`math_errhandling & MATH_ERRNO` is zero, as with
   `-fno-math-errno`).
+
+- MIPS and SPARC now support constrained floating point. `-frounding-math`
+  and `-ffp-exception-behavior=strict` are honored instead of being
+  overridden with a warning, and floating-point operations are no longer
+  constant folded under them. (#GH225927)
 
 ### Fixed Point Support in Clang
 

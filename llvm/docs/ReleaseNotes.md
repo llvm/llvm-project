@@ -443,6 +443,72 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the MIPS Backend
 
+* Many fixes for MIPS I and other CPUs before MIPS32, covering f64 loads,
+  stores and spills, FP to integer conversions, `sqrt`, use of odd FPRs for
+  single precision, and the load delay slot, FPU delay slot and HI/LO hazards.
+  Fewer nops are put after FPU moves and between `lwl` and `lwr`. The
+  assembler also accepts more of the GNU as instruction forms and macros for
+  these CPUs, including `rol`/`ror` and `drol`/`dror`, and the `.l` rounding
+  instructions now require MIPS III or MIPS32r2.
+* In `.set reorder` mode, the integrated assembler now inserts the nops that
+  load delay slots, coprocessor moves, FP compares and HI/LO hazards need
+  before MIPS32, as GNU as does. This also applies to inline assembly.
+* O32 now defaults to 32-bit FPRs before MIPS32r2, as GCC does. With
+  `-mcpu=mips3`, `mips4` or `mips64`, O32 code previously used 64-bit FPRs.
+  `-mattr=-fp64` (Clang's `-mfp32`) and `.module fp=32` no longer turn
+  MIPS III, MIPS IV and MIPS64 into MIPS II or MIPS32, and are now an error
+  instead of an assertion failure on MIPS32r6 and MIPS64r6. `-gp64` no longer
+  does this either. `+fp64` is now rejected on MIPS I and MIPS II, and
+  `+fpxx` on MIPS I.
+* Added the `llsc` feature (Clang's `-mllsc`), which uses `ll` and `sc` for
+  atomic operations and `sync` for fences, also on MIPS I and the R5900.
+  Without it, atomic operations are library calls.
+* Added the `forced-atomics` feature, which makes native-width atomics
+  lock-free on CPUs without `ll` and `sc`. Atomic loads and stores are then
+  plain loads and stores, and the other atomic operations become `__sync`
+  library calls.
+* On the R5900, FP compares that may see a NaN now use the soft-float library
+  calls, since the FPU has no NaN.
+* `llvm.trap` now uses `teq $0, $0` on MIPS II and later.
+* On MIPS64, unsigned i32 to FP conversions now use `cvt.s.l` and `cvt.d.l`.
+* The signed `div`, `rem`, `ddiv` and `drem` macros check for overflow again.
+* `musttail` calls are now always made as tail calls, not only with
+  `-mips-tail-calls`. Tail calls to functions that may be preempted are now
+  only ruled out in N32 and N64 PIC code.
+* Interrupt handlers now save `$ac1`-`$ac3` with the DSP ASE.
+* The assembler now accepts numeric targets in the conditional branch macros,
+  and odd FPRs in single-precision loads, stores and moves with
+  `-mno-odd-spreg` and 32-bit FPRs.
+* In FP32 mode, 4-byte aligned f64 loads and stores now use two `lwc1` or
+  `swc1` instead of going through the stack.
+* `llvm.eh.return` is now supported in MIPS16 mode.
+* Inline `memcpy` and `memset` now use 64-bit loads and stores on MIPS III
+  and MIPS IV with N32 and N64.
+* Improved support for constrained floating point, including compares,
+  conversions, and arithmetic on microMIPS, MIPS16 and R5900.
+  `llvm.get.rounding` and `llvm.set.rounding` are now supported. Constrained
+  operations without a matching instruction are no longer turned into
+  non-strict ones.
+* FP compares on MIPS R6 now produce 0/1 booleans like integer compares,
+  fixing wrong results from inverted compares.
+* `-mips-compact-branches=never` (Clang's `-mcompact-branches=never`) is now
+  honored for calls on R6.
+* In PIC code, the integrated assembler now uses the local GOT sequence for
+  `la` and `jal` of a local symbol defined later in the file, as GNU as does.
+* Fixed miscompiles and crashes in atomic min/max before MIPS IV, double-word
+  shifts, O32 f32 stack arguments, MSA constant splats on big-endian, inline
+  asm operands bound to `$0`-`$31`, `fneg` in legacy abs mode, branch
+  expansion, microMIPS tail call delay slots, `llvm.is.fpclass` on microMIPS
+  R6, the `%a` inline asm modifier on a register, MSA selects with a constant
+  arm, MSA f64 to f16 conversions, the R5900 `sqrt.s` encoding and short loop
+  check, the EPC, Status, HI and LO saves in interrupt handlers, `ctc1` and
+  the FP condition codes, double arguments with FastISel and 64-bit FPRs,
+  microMIPS FP64 copies and spills, indirect variadic calls with GlobalISel,
+  and the `li.d` constant after a `li.s`.
+* The disassembler now decodes the microMIPS `ldc1`, `sdc1` and `c.cond.d`
+  with 64-bit FPRs.
+* GlobalISel now falls back to SelectionDAG with soft-float.
+
 ### Changes to the PowerPC Backend
 
 ### Changes to the RISC-V Backend
@@ -484,6 +550,64 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=chipsalliance-veer-eh1` for the CHIPS Alliance VeeR EH1
   processor, with a scheduling model.
 * The behavior of i128 arguments with the LP64E ABI now matches gcc.
+
+### Changes to the SPARC Backend
+
+* Added support for constrained floating point, with FSR use and FP
+  exceptions modeled on FP instructions.
+* Added 64-bit atomics for 32-bit V9 code in V8+ mode, matching GCC.
+* Integer vectors are now passed and returned like a `float` or `double` of
+  the same size, matching GCC, instead of one register per element. This
+  breaks compatibility with objects built by earlier versions of LLVM.
+* With soft-float on 32-bit SPARC, `long double` is now passed by reference
+  and returned in memory, and the fp128 library calls are now the `_Q_*`
+  routines, as with an FPU. This breaks compatibility with objects built by
+  earlier versions of LLVM.
+* Added a `v8` feature, which the V8 and V9 CPUs have. Without it, as on `v7`,
+  the V8-only instructions are rejected, integer multiply and divide become
+  library calls, and a nop is put between an FP instruction and an FBfcc that
+  follows it. The SPARClite and SPARClet CPUs have the V8 multiply
+  instructions but not divide. The `soft-mul-div` feature is deprecated.
+* Added the `cypress`, `f930` and `leon3v7` CPUs.
+* Added the IMA and FJFMAU instructions, the rest of the VIS 3 instructions,
+  and the SPARClite and SPARClet instructions.
+* Single-thread fences, such as `atomic_signal_fence`, are now only a
+  compiler barrier, as in GCC.
+* Without VIS3, 64-bit overflow multiplies and 64 to 128-bit widening
+  multiplies are now expanded inline instead of calling `__multi3`, as GCC
+  does.
+* On V8, there are now three instructions between a write to `%y` and the
+  next instruction that reads it, as GCC does.
+* Inline asm operands and clobbers of `%f32`-`%f62` now work. They are
+  rejected on V8. The `f` and `e` constraints are now rejected with
+  soft-float, as GCC does, instead of crashing.
+* PIC code now uses GOTDATA_OP relocations for address loads, as GCC does.
+  This fixes glibc's `ld.so` built with Clang on Linux sparc64.
+* Non-PIC code with `-mcmodel=medany` or `large` now uses `%lm` for the low
+  32 bits of an address, as GCC does, so links no longer fail for data above
+  4 GiB.
+* The DWARF location of thread-local variables now uses a DTP-relative
+  offset, so gdb can read them.
+* Fixed miscompiles in 32-bit returns of values demoted to sret (such as
+  fp128), underaligned i64 loads and stores, leaf procedure CFI and live-ins,
+  leaf procedures with reserved `%l` registers, unsigned to FP conversions of
+  0 when rounding down, and strict fp128 compares. Fixed a crash on a byte
+  swap or bit reverse of v2i32.
+* The assembler now emits relocations for symbolic immediates instead of
+  crashing. Register names are now case-sensitive like GNU as, out-of-range
+  `%rN` names are rejected, and bad register names get clearer errors. On V8,
+  the V9-only register names and the `%fcc` forms of the FP compares are now
+  rejected, as GNU as does. Added the `%r_disp8`, `%r_disp16`, `%r_disp64`,
+  `%r_plt32`, `%r_plt64`, `%h34` and `%l34` relocation specifiers.
+  `%lo(sym)+N` now gives `R_SPARC_OLO10` instead of `%lo(sym+N)`. Addresses
+  and trap numbers can now be written with the immediate first, as in
+  `[10+%o0]`. Out-of-range trap numbers and branch displacements are now
+  errors, and `%asr1`-`%asr31` are rejected on V7. Trap numbers are now
+  printed in full, `wrpr` is printed in its short forms, and the immediates
+  of `movr` and `movcc` are now disassembled as signed. The reserved register
+  conditions are now invalid encodings instead of crashing the disassembler.
+* The CPU and feature tables are now generated from TableGen into a SPARC
+  TargetParser, which Clang also uses.
 
 ### Changes to the WebAssembly Backend
 
@@ -698,6 +822,14 @@ Makes programs 10x faster by doing Special New Thing.
 * `llvm-profgen` now supports ARM Instrumentation Trace Macrocell (ITM) data
   trace decoding using the OpenCSD library. The minimum required OpenCSD version
   has been updated from 1.5.4 to 1.8.4.
+
+* `llvm-objdump` now infers V9 and VIS features from the SPARC ELF header, so
+  it can disassemble those instructions in 32-bit objects without `--mcpu` or
+  `--mattr`. It likewise infers the R5900 feature from the MIPS ELF header, and
+  no longer aborts on MIPS objects with `e_flags` values it does not know.
+
+* `llvm-readobj` and `llvm-readelf` now print the SPARC `STT_REGISTER` symbol
+  type and name the `R_SPARC_JMP_IREL` relocation.
 
 ### Changes to LLDB
 
