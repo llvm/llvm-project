@@ -990,8 +990,6 @@ Function *CodeExtractor::constructFunctionDeclaration(
       //  These are not really attributes.
       case Attribute::None:
       case Attribute::EndAttrKinds:
-      case Attribute::EmptyKey:
-      case Attribute::TombstoneKey:
       case Attribute::DeadOnReturn:
         llvm_unreachable("Not a function attribute");
       }

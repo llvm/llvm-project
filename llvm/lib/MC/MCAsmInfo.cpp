@@ -19,6 +19,7 @@
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCStreamer.h"
+#include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/MCValue.h"
 #include "llvm/Support/Casting.h"
 
@@ -36,6 +37,12 @@ MCAsmInfo::MCAsmInfo(const MCTargetOptions &Options) : TargetOptions(Options) {
 
 MCAsmInfo::~MCAsmInfo() = default;
 
+bool MCAsmInfo::usesCompInstByteOrder(const MCSubtargetInfo &STI) const {
+  if (CompInstByteOrderFeature)
+    return STI.hasFeature(*CompInstByteOrderFeature);
+  return false;
+}
+
 unsigned MCAsmInfo::getAsmMacroMaxNestingDepth() const {
   return getMCCLOptions(TargetOptions).asm_macro_max_nesting_depth;
 }
@@ -48,6 +55,21 @@ const MCExpr *
 MCAsmInfo::getExprForPersonalitySymbol(const MCSymbol *Sym,
                                        unsigned Encoding,
                                        MCStreamer &Streamer) const {
+  if (DwarfPersonalitySymbolSpec) {
+    MCContext &Context = Streamer.getContext();
+    const MCExpr *Res =
+        MCSymbolRefExpr::create(Sym, DwarfPersonalitySymbolSpec, Context);
+    if (DwarfPersonalitySymbolsAbsOff) {
+      const MCExpr *Off =
+          MCConstantExpr::create(DwarfPersonalitySymbolsAbsOff, Context);
+      return MCBinaryExpr::createAdd(Res, Off, Context);
+    }
+
+    MCSymbol *PCSym = Context.createTempSymbol();
+    Streamer.emitLabel(PCSym);
+    const MCExpr *PC = MCSymbolRefExpr::create(PCSym, Context);
+    return MCBinaryExpr::createSub(Res, PC, Context);
+  }
   return getExprForFDESymbol(Sym, Encoding, Streamer);
 }
 
