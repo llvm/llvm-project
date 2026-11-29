@@ -13480,8 +13480,7 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
         Stride = getUMaxExpr(Stride, getOne(Stride->getType()));
       }
     }
-  } 
-  else if (NoWrap && !Invert) {
+  } else if (NoWrap && !Invert) {
     IVMayOverflow = false;
   } else {
     // Avoid proven overflow cases: this will ensure that the backedge taken
@@ -13497,7 +13496,6 @@ ScalarEvolution::howManyLessThans(const SCEV *LHS, const SCEV *RHS,
     if (IVMayOverflow && !NoWrap && (Invert || !AllowPredicates))
       return getCouldNotCompute();
   }
-  
 
   // On all paths just preceeding, we established the following invariant:
   //   IV can be assumed not to overflow up to and including the exiting
