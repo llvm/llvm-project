@@ -117,7 +117,6 @@ static StatementMatcher makeCastsMatcher() {
 void OSObjectCStyleCastChecker::checkASTCodeBody(const Decl *D,
                                                  AnalysisManager &AM,
                                                  BugReporter &BR) const {
-
   AnalysisDeclContext *ADC = AM.getAnalysisDeclContext(D);
 
   auto Matches = match(CastsM, *D->getBody(), AM.getASTContext());
