@@ -427,10 +427,6 @@ public:
   /// with runtime alias checks). When true, CFG analyses must not be preserved.
   bool isCFGChanged() const { return CFGChanged; }
 
-  TreeEntry &getRootNode() { return Candidate.getRootNode(); }
-
-  const TreeEntry &getRootNode() const { return Candidate.getRootNode(); }
-
   /// Returns the lane the given value is vectorized to in the root node.
   unsigned findRootLaneForValue(Value *V) const {
     return Candidate.getRootNode().findLaneForValue(V);
@@ -34043,10 +34039,11 @@ public:
       InstructionCost AccVecCost =
           HorVecCost - RdxOpCost + getAccumulationCost(FMF, VectorTy, ScalarTy);
       Loop *L = LI.getLoopFor(Phi->getParent());
-      InstructionCost Delta = AccVecCost * R.getLoopNestScale(L) -
-                              HorVecCost * R.getScaleToLoopIterations(
-                                               R.getRootNode(), nullptr, Root) +
-                              getExitCost(FMF, L);
+      InstructionCost Delta =
+          AccVecCost * R.getLoopNestScale(L) -
+          HorVecCost * R.getScaleToLoopIterations(R.Candidate.getRootNode(),
+                                                  nullptr, Root) +
+          getExitCost(FMF, L);
       LLVM_DEBUG(dbgs() << "SLP: Loop accumulator cost delta " << Delta
                         << "\n");
       return Delta;
@@ -35083,7 +35080,8 @@ public:
         Type *ScalarTy = VL.front()->getType();
         Type *VecTy = VectorizedRoot->getType();
         Type *RedScalarTy = VecTy->getScalarType();
-        TTI::CastContextHint RootCtx = V.getCastContextHint(V.getRootNode());
+        TTI::CastContextHint RootCtx =
+            V.getCastContextHint(V.Candidate.getRootNode());
         // A group of negated reduced values (from an fsub/fneg in the chain)
         // is subtracted in the final combine.
         VectorValuesAndScales.emplace_back(
@@ -35598,11 +35596,11 @@ public:
              "Expected floating point types for ordered reduction");
       Builder.SetCurrentDebugLocation(
           cast<Instruction>(ReductionRoot)->getDebugLoc());
-      VectorizedTree =
-          createSingleOp(Builder, *TTI, V.getCastContextHint(V.getRootNode()),
-                         SuccessRoot, /*Scale=*/1,
-                         /*IsSigned=*/false, DestTy,
-                         /*ReducedInTree=*/false, VectorizedTree);
+      VectorizedTree = createSingleOp(
+          Builder, *TTI, V.getCastContextHint(V.Candidate.getRootNode()),
+          SuccessRoot, /*Scale=*/1,
+          /*IsSigned=*/false, DestTy,
+          /*ReducedInTree=*/false, VectorizedTree);
 
       // Fold trailing scalars [SuccessStart+SuccessWidth, N).
       for (Value *RdxVal :
@@ -35735,7 +35733,7 @@ private:
     // Applies only when the whole reduction is a single vector part.
     if (NarrowedLeafShifts.size() != VL.size() || VF != VL.size() ||
         !VectorValuesAndScales.empty() ||
-        !R.getRootNode().ReuseShuffleIndices.empty())
+        !R.Candidate.getRootNode().ReuseShuffleIndices.empty())
       return nullptr;
     if (Match == BoolBitmask::None)
       return nullptr;
@@ -35957,8 +35955,9 @@ private:
           BoolBitmask Match =
               VectorValuesAndScales.empty() &&
                       NarrowedLeafShifts.size() == ReduxWidth &&
-                      R.getRootNode().getVectorFactor() == ReduxWidth &&
-                      R.getRootNode().ReuseShuffleIndices.empty()
+                      R.Candidate.getRootNode().getVectorFactor() ==
+                          ReduxWidth &&
+                      R.Candidate.getRootNode().ReuseShuffleIndices.empty()
                   ? isBoolBitmaskRdx(RdxKind, NarrowedLeafShifts, DL)
                   : BoolBitmask::None;
           if (Match != BoolBitmask::None) {
@@ -36013,9 +36012,10 @@ private:
                     (RdxKind == RecurKind::And || RdxKind == RecurKind::Or)) ||
                    (RdxKind == RecurKind::Add && !ScalarTy->isIntegerTy(1)))) {
                 VectorCost =
-                    getI1ReductionCost(RdxKind, *TTI, VectorTy, ScalarTy,
-                                       R.getCastContextHint(R.getRootNode()),
-                                       CostKind)
+                    getI1ReductionCost(
+                        RdxKind, *TTI, VectorTy, ScalarTy,
+                        R.getCastContextHint(R.Candidate.getRootNode()),
+                        CostKind)
                         .first;
               } else {
                 VectorCost = TTI->getArithmeticReductionCost(
