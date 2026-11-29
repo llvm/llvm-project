@@ -8,7 +8,7 @@
 declare <8 x i64> @ext(<8 x i64>)
 
 define <8 x i64> @wrap(<8 x i64> %a) {
-; CHECK-LABEL: $iexit_thunk$cdecl$m64$m64:
+; CHECK-LABEL: $iexit_thunk$cdecl$m64$m64a64:
 ; CHECK:         .seh_endprologue
 ; CHECK-NEXT:    sub x0, sp, #240
 ; CHECK-NEXT:    and sp, x0, #0xffffffffffffffc0
