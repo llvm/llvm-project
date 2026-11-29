@@ -220,9 +220,11 @@ static Value *findFinalIVValue(const Loop &L, const PHINode &IndVar,
 std::optional<Loop::LoopBounds>
 Loop::LoopBounds::getBounds(const Loop &L, PHINode &IndVar,
                             ScalarEvolution &SE) {
-  InductionDescriptor IndDesc;
-  if (!InductionDescriptor::isInductionPHI(&IndVar, &L, &SE, IndDesc))
+  std::optional<InductionDescriptor> MaybeIndDesc =
+      InductionDescriptor::getInductionDescriptor(&IndVar, &L, &SE);
+  if (!MaybeIndDesc)
     return std::nullopt;
+  const InductionDescriptor &IndDesc = *MaybeIndDesc;
 
   Value *InitialIVValue = IndDesc.getStartValue();
   Instruction *StepInst = IndDesc.getInductionBinOp();
@@ -323,8 +325,7 @@ PHINode *Loop::getInductionVariable(ScalarEvolution &SE) const {
   Value *LatchCmpOp1 = CmpInst->getOperand(1);
 
   for (PHINode &IndVar : Header->phis()) {
-    InductionDescriptor IndDesc;
-    if (!InductionDescriptor::isInductionPHI(&IndVar, this, &SE, IndDesc))
+    if (!InductionDescriptor::getInductionDescriptor(&IndVar, this, &SE))
       continue;
 
     BasicBlock *Latch = getLoopLatch();
@@ -348,12 +349,12 @@ PHINode *Loop::getInductionVariable(ScalarEvolution &SE) const {
   return nullptr;
 }
 
-bool Loop::getInductionDescriptor(ScalarEvolution &SE,
-                                  InductionDescriptor &IndDesc) const {
+std::optional<InductionDescriptor>
+Loop::getInductionDescriptor(ScalarEvolution &SE) const {
   if (PHINode *IndVar = getInductionVariable(SE))
-    return InductionDescriptor::isInductionPHI(IndVar, this, &SE, IndDesc);
+    return InductionDescriptor::getInductionDescriptor(IndVar, this, &SE);
 
-  return false;
+  return std::nullopt;
 }
 
 bool Loop::isAuxiliaryInductionVariable(PHINode &AuxIndVar,
@@ -368,9 +369,11 @@ bool Loop::isAuxiliaryInductionVariable(PHINode &AuxIndVar,
     if (!contains(I))
       return false;
 
-  InductionDescriptor IndDesc;
-  if (!InductionDescriptor::isInductionPHI(&AuxIndVar, this, &SE, IndDesc))
+  std::optional<InductionDescriptor> MaybeIndDesc =
+      InductionDescriptor::getInductionDescriptor(&AuxIndVar, this, &SE);
+  if (!MaybeIndDesc)
     return false;
+  const InductionDescriptor &IndDesc = *MaybeIndDesc;
 
   // The step instruction opcode should be add or sub.
   if (IndDesc.getInductionOpcode() != Instruction::Add &&
@@ -424,9 +427,10 @@ CondBrInst *Loop::getLoopGuardBranch() const {
 }
 
 bool Loop::isCanonical(ScalarEvolution &SE) const {
-  InductionDescriptor IndDesc;
-  if (!getInductionDescriptor(SE, IndDesc))
+  std::optional<InductionDescriptor> MaybeIndDesc = getInductionDescriptor(SE);
+  if (!MaybeIndDesc)
     return false;
+  const InductionDescriptor &IndDesc = *MaybeIndDesc;
 
   ConstantInt *Init = dyn_cast_or_null<ConstantInt>(IndDesc.getStartValue());
   if (!Init || !Init->isZero())

@@ -5267,9 +5267,10 @@ static const Loop *isIntegerLoopHeaderPHI(const PHINode *PN, LoopInfo &LI) {
 //    will return the pair {NewAddRec, SmallPredsVec} where:
 //         NewAddRec = {%Start,+,%Step}
 //         SmallPredsVec = {P1, P2, P3} as follows:
-//           P1(WrapPred): AR: {trunc(%Start),+,(trunc %Step)}<nsw> Flags: <nssw>
-//           P2(EqualPred): %Start == (sext i32 (trunc i64 %Start to i32) to i64)
-//           P3(EqualPred): %Step == (sext i32 (trunc i64 %Step to i32) to i64)
+//           P1(WrapPred): AR: {trunc(%Start),+,(trunc %Step)}<nsw> Flags:
+//           <nssw> P2(EqualPred): %Start == (sext i32 (trunc i64 %Start to i32)
+//           to i64) P3(EqualPred): %Step == (sext i32 (trunc i64 %Step to i32)
+//           to i64)
 //    The returned pair means that SymbolicPHI can be rewritten into NewAddRec
 //    under the predicates {P1,P2,P3}.
 //    This predicated rewrite will be cached in PredicatedSCEVRewrites:
@@ -5280,10 +5281,10 @@ static const Loop *isIntegerLoopHeaderPHI(const PHINode *PN, LoopInfo &LI) {
 // 1) Extend the Induction descriptor to also support inductions that involve
 //    casts: When needed (namely, when we are called in the context of the
 //    vectorizer induction analysis), a Set of cast instructions will be
-//    populated by this method, and provided back to isInductionPHI. This is
-//    needed to allow the vectorizer to properly record them to be ignored by
-//    the cost model and to avoid vectorizing them (otherwise these casts,
-//    which are redundant under the runtime overflow checks, will be
+//    populated by this method, and provided back to getInductionDescriptor.
+//    This is needed to allow the vectorizer to properly record them to be
+//    ignored by the cost model and to avoid vectorizing them (otherwise these
+//    casts, which are redundant under the runtime overflow checks, will be
 //    vectorized, which can be costly).
 //
 // 2) Support additional induction/PHISCEV patterns: We also want to support

@@ -1776,14 +1776,15 @@ MDNode *llvm::getUnrollMetadataForLoop(const Loop *L, StringRef Name) {
 std::optional<RecurrenceDescriptor>
 llvm::canParallelizeReductionWhenUnrolling(PHINode &Phi, Loop *L,
                                            ScalarEvolution *SE) {
-  RecurrenceDescriptor RdxDesc;
-  if (!RecurrenceDescriptor::isReductionPHI(&Phi, L, RdxDesc,
-                                            /*DemandedBits=*/nullptr,
-                                            /*AC=*/nullptr, /*DT=*/nullptr, SE))
+  std::optional<RecurrenceDescriptor> RdxDesc =
+      RecurrenceDescriptor::getReductionDescriptor(
+          &Phi, L, /*DemandedBits=*/nullptr,
+          /*AC=*/nullptr, /*DT=*/nullptr, SE);
+  if (!RdxDesc)
     return std::nullopt;
-  if (RdxDesc.hasUsesOutsideReductionChain())
+  if (RdxDesc->hasUsesOutsideReductionChain())
     return std::nullopt;
-  RecurKind RK = RdxDesc.getRecurrenceKind();
+  RecurKind RK = RdxDesc->getRecurrenceKind();
   static const auto ValidRKs = {
       RecurKind::Add,         RecurKind::Mul,      RecurKind::Or,
       RecurKind::And,         RecurKind::Xor,      RecurKind::SMin,
@@ -1797,10 +1798,10 @@ llvm::canParallelizeReductionWhenUnrolling(PHINode &Phi, Loop *L,
   if (!any_of(ValidRKs, equal_to(RK)))
     return std::nullopt;
 
-  if (RdxDesc.hasExactFPMath())
+  if (RdxDesc->hasExactFPMath())
     return std::nullopt;
 
-  if (RdxDesc.IntermediateStore)
+  if (RdxDesc->IntermediateStore)
     return std::nullopt;
 
   BasicBlock *Latch = L->getLoopLatch();

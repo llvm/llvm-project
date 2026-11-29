@@ -18,6 +18,7 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/Support/Compiler.h"
+#include <optional>
 
 namespace llvm {
 
@@ -80,8 +81,8 @@ enum class RecurKind {
 
 /// The RecurrenceDescriptor is used to identify recurrences variables in a
 /// loop. Reduction is a special case of recurrence that has uses of the
-/// recurrence variable outside the loop. The method isReductionPHI identifies
-/// reductions that are basic recurrences.
+/// recurrence variable outside the loop. The method getReductionDescriptor
+/// identifies reductions that are basic recurrences.
 ///
 /// Basic recurrences are defined as the summation, product, OR, AND, XOR, min,
 /// or max of a set of terms. For example: for(i=0; i<n; i++) { total +=
@@ -198,25 +199,26 @@ public:
   /// Returns the opcode corresponding to the RecurrenceKind.
   LLVM_ABI static unsigned getOpcode(RecurKind Kind);
 
-  /// Returns true if Phi is a reduction of type Kind and adds it to the
-  /// RecurrenceDescriptor. If either \p DB is non-null or \p AC and \p DT are
+  /// Returns the RecurrenceDescriptor if Phi is a reduction of type Kind, and
+  /// std::nullopt otherwise. If either \p DB is non-null or \p AC and \p DT are
   /// non-null, the minimal bit width needed to compute the reduction will be
   /// computed.
-  LLVM_ABI static bool
-  AddReductionVar(PHINode *Phi, RecurKind Kind, Loop *TheLoop,
-                  RecurrenceDescriptor &RedDes, DemandedBits *DB = nullptr,
-                  AssumptionCache *AC = nullptr, DominatorTree *DT = nullptr,
-                  ScalarEvolution *SE = nullptr);
+  LLVM_ABI static std::optional<RecurrenceDescriptor>
+  getReductionDescriptorOfKind(PHINode *Phi, RecurKind Kind, Loop *TheLoop,
+                               DemandedBits *DB = nullptr,
+                               AssumptionCache *AC = nullptr,
+                               DominatorTree *DT = nullptr,
+                               ScalarEvolution *SE = nullptr);
 
-  /// Returns true if Phi is a reduction in TheLoop. The RecurrenceDescriptor
-  /// is returned in RedDes. If either \p DB is non-null or \p AC and \p DT are
+  /// Returns the RecurrenceDescriptor if Phi is a reduction in TheLoop, and
+  /// std::nullopt otherwise. If either \p DB is non-null or \p AC and \p DT are
   /// non-null, the minimal bit width needed to compute the reduction will be
   /// computed. If \p SE is non-null, store instructions to loop invariant
   /// addresses are processed.
-  LLVM_ABI static bool
-  isReductionPHI(PHINode *Phi, Loop *TheLoop, RecurrenceDescriptor &RedDes,
-                 DemandedBits *DB = nullptr, AssumptionCache *AC = nullptr,
-                 DominatorTree *DT = nullptr, ScalarEvolution *SE = nullptr);
+  LLVM_ABI static std::optional<RecurrenceDescriptor> getReductionDescriptor(
+      PHINode *Phi, Loop *TheLoop, DemandedBits *DB = nullptr,
+      AssumptionCache *AC = nullptr, DominatorTree *DT = nullptr,
+      ScalarEvolution *SE = nullptr);
 
   /// Returns true if Phi is a fixed-order recurrence. A fixed-order recurrence
   /// is a non-reduction recurrence relation in which the value of the
@@ -352,7 +354,8 @@ public:
 
   /// Reductions may store temporary or final result to an invariant address.
   /// If there is such a store in the loop then, after successfull run of
-  /// AddReductionVar method, this field will be assigned the last met store.
+  /// getReductionDescriptorOfKind method, this field will be assigned the last
+  /// met store.
   StoreInst *IntermediateStore = nullptr;
 
 private:
@@ -411,41 +414,34 @@ public:
   BinaryOperator *getInductionBinOp() const { return InductionBinOp; }
   LLVM_ABI std::optional<APInt> getConstStepValue() const;
 
-  /// Returns true if \p Phi is an induction in the loop \p L. If \p Phi is an
-  /// induction, the induction descriptor \p D will contain the data describing
-  /// this induction. Since Induction Phis can only be present inside loop
-  /// headers, the function will assert if it is passed a Phi whose parent is
-  /// not the loop header. If by some other means the caller has a better SCEV
-  /// expression for \p Phi than the one returned by the ScalarEvolution
-  /// analysis, it can be passed through \p Expr. If the def-use chain
-  /// associated with the phi includes casts (that we know we can ignore
-  /// under proper runtime checks), they are passed through \p CastsToIgnore.
-  /// SCEV predicates checking potential overflow for \p Phi to be an induction,
-  /// if any, are passed via \p NoWrapPreds and recorded.
-  LLVM_ABI static bool
-  isInductionPHI(PHINode *Phi, const Loop *L, ScalarEvolution *SE,
-                 InductionDescriptor &D,
-                 ArrayRef<const SCEVPredicate *> NoWrapPreds = {},
-                 const SCEV *Expr = nullptr,
-                 SmallVectorImpl<Instruction *> *CastsToIgnore = nullptr);
+  /// Returns the induction descriptor describing \p Phi if it is an induction
+  /// in the loop \p L, and std::nullopt otherwise. Since Induction Phis can
+  /// only be present inside loop headers, the function will assert if it is
+  /// passed a Phi whose parent is not the loop header. If by some other means
+  /// the caller has a better SCEV expression for \p Phi than the one returned
+  /// by the ScalarEvolution analysis, it can be passed through \p Expr. If the
+  /// def-use chain associated with the phi includes casts (that we know we can
+  /// ignore under proper runtime checks), they are passed through
+  /// \p CastsToIgnore. SCEV predicates checking potential overflow for \p Phi
+  /// to be an induction, if any, are passed via \p NoWrapPreds and recorded.
+  LLVM_ABI static std::optional<InductionDescriptor> getInductionDescriptor(
+      PHINode *Phi, const Loop *L, ScalarEvolution *SE,
+      ArrayRef<const SCEVPredicate *> NoWrapPreds = {},
+      const SCEV *Expr = nullptr,
+      SmallVectorImpl<Instruction *> *CastsToIgnore = nullptr);
 
-  /// Returns true if \p Phi is a floating point induction in the loop \p L.
-  /// If \p Phi is an induction, the induction descriptor \p D will contain
-  /// the data describing this induction.
-  LLVM_ABI static bool isFPInductionPHI(PHINode *Phi, const Loop *L,
-                                        ScalarEvolution *SE,
-                                        InductionDescriptor &D);
+  /// Returns the induction descriptor describing \p Phi if it is a floating
+  /// point induction in the loop \p L, and std::nullopt otherwise.
+  LLVM_ABI static std::optional<InductionDescriptor>
+  getFPInductionDescriptor(PHINode *Phi, const Loop *L, ScalarEvolution *SE);
 
-  /// Returns true if \p Phi is a loop \p L induction, in the context associated
-  /// with the run-time predicate of PSE. If \p Assume is true, this can add
-  /// further SCEV predicates to \p PSE in order to prove that \p Phi is an
-  /// induction.
-  /// If \p Phi is an induction, \p D will contain the data describing this
-  /// induction.
-  LLVM_ABI static bool isInductionPHI(PHINode *Phi, const Loop *L,
-                                      PredicatedScalarEvolution &PSE,
-                                      InductionDescriptor &D,
-                                      bool Assume = false);
+  /// Returns the induction descriptor describing \p Phi if it is a loop \p L
+  /// induction, in the context associated with the run-time predicate of PSE,
+  /// and std::nullopt otherwise. If \p Assume is true, this can add further
+  /// SCEV predicates to \p PSE in order to prove that \p Phi is an induction.
+  LLVM_ABI static std::optional<InductionDescriptor>
+  getInductionDescriptor(PHINode *Phi, const Loop *L,
+                         PredicatedScalarEvolution &PSE, bool Assume = false);
 
   /// Returns floating-point induction operator that does not allow
   /// reassociation (transforming the induction requires an override of normal
@@ -474,7 +470,7 @@ public:
   }
 
 private:
-  /// Private constructor - used by \c isInductionPHI and
+  /// Private constructor - used by \c getInductionDescriptor and
   /// \c getCanonicalIntInduction.
   InductionDescriptor(Value *Start, InductionKind K, const SCEV *Step,
                       BinaryOperator *InductionBinOp = nullptr,
@@ -503,12 +499,11 @@ class ConditionalInductionDescriptor {
 public:
   ConditionalInductionDescriptor() = default;
 
-  /// Returns true if \p PN is a conditional induction variable in the loop
-  /// \p L. If it is, \p Desc will contain the data describing the PHI.
-  LLVM_ABI static bool
-  isConditionalInductionPHI(PHINode *PN, const Loop *L,
-                            ConditionalInductionDescriptor &Desc,
-                            ScalarEvolution &SE);
+  /// Returns the descriptor describing \p PN if it is a conditional induction
+  /// variable in the loop \p L, and std::nullopt otherwise.
+  LLVM_ABI static std::optional<ConditionalInductionDescriptor>
+  getConditionalInductionDescriptor(PHINode *PN, const Loop *L,
+                                    ScalarEvolution &SE);
 
   /// Returns the header PHI described by this descriptor.
   PHINode *getHeaderPHI() const { return HeaderPHI; }

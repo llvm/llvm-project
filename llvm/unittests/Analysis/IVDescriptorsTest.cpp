@@ -83,10 +83,9 @@ for.end:
         EXPECT_NE(L, nullptr);
         PHINode *Inst_i = dyn_cast<PHINode>(&Header->front());
         assert(Inst_i->getName() == "i");
-        InductionDescriptor IndDesc;
-        bool IsInductionPHI =
-            InductionDescriptor::isInductionPHI(Inst_i, L, &SE, IndDesc);
-        EXPECT_TRUE(IsInductionPHI);
+        std::optional<InductionDescriptor> IndDesc =
+            InductionDescriptor::getInductionDescriptor(Inst_i, L, &SE);
+        ASSERT_TRUE(IndDesc.has_value());
         Instruction *Inst_inc = nullptr;
         BasicBlock::iterator BBI = Header->begin();
         do {
@@ -95,8 +94,8 @@ for.end:
           ++BBI;
         } while (!Inst_inc);
         assert(Inst_inc->getName() == "inc");
-        EXPECT_EQ(IndDesc.getInductionBinOp(), Inst_inc);
-        EXPECT_EQ(IndDesc.getExactFPMathInst(), nullptr);
+        EXPECT_EQ(IndDesc->getInductionBinOp(), Inst_inc);
+        EXPECT_EQ(IndDesc->getExactFPMathInst(), nullptr);
       });
 }
 
@@ -159,10 +158,9 @@ TEST(IVDescriptorsTest, LoopWithPtrToInt) {
         EXPECT_NE(L, nullptr);
         PHINode *Inst_i = dyn_cast<PHINode>(&Header->front());
         assert(Inst_i->getName() == "tmp30");
-        InductionDescriptor IndDesc;
-        bool IsInductionPHI =
-            InductionDescriptor::isInductionPHI(Inst_i, L, &SE, IndDesc);
-        EXPECT_TRUE(IsInductionPHI);
+        std::optional<InductionDescriptor> IndDesc =
+            InductionDescriptor::getInductionDescriptor(Inst_i, L, &SE);
+        ASSERT_TRUE(IndDesc.has_value());
       });
 }
 
@@ -206,10 +204,10 @@ for.end:
         ++BBI;
         PHINode *Phi = dyn_cast<PHINode>(&*BBI);
         assert(Phi->getName() == "fmin");
-        RecurrenceDescriptor Rdx;
-        bool IsRdxPhi = RecurrenceDescriptor::isReductionPHI(Phi, L, Rdx);
-        EXPECT_TRUE(IsRdxPhi);
-        RecurKind Kind = Rdx.getRecurrenceKind();
+        std::optional<RecurrenceDescriptor> Rdx =
+            RecurrenceDescriptor::getReductionDescriptor(Phi, L);
+        ASSERT_TRUE(Rdx.has_value());
+        RecurKind Kind = Rdx->getRecurrenceKind();
         EXPECT_EQ(Kind, RecurKind::FMin);
       });
 }
@@ -254,10 +252,10 @@ for.end:
         ++BBI;
         PHINode *Phi = dyn_cast<PHINode>(&*BBI);
         assert(Phi->getName() == "fmax");
-        RecurrenceDescriptor Rdx;
-        bool IsRdxPhi = RecurrenceDescriptor::isReductionPHI(Phi, L, Rdx);
-        EXPECT_TRUE(IsRdxPhi);
-        RecurKind Kind = Rdx.getRecurrenceKind();
+        std::optional<RecurrenceDescriptor> Rdx =
+            RecurrenceDescriptor::getReductionDescriptor(Phi, L);
+        ASSERT_TRUE(Rdx.has_value());
+        RecurKind Kind = Rdx->getRecurrenceKind();
         EXPECT_EQ(Kind, RecurKind::FMax);
       });
 }
@@ -322,23 +320,22 @@ TEST(IVDescriptorsTest, UnsupportedFindLastPhi) {
         ret i64 %result.3
     })");
 
-  runWithLoopInfoAndSE(*M, "unsupported_find_last_phi",
-                       [&](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
-                         Function::iterator FI = F.begin();
-                         // First basic block is entry - skip it.
-                         BasicBlock *Header = &*(++FI);
-                         assert(Header->getName() == "loop");
-                         Loop *L = LI.getLoopFor(Header);
-                         EXPECT_NE(L, nullptr);
-                         BasicBlock::iterator BBI = Header->begin();
-                         PHINode *Phi = dyn_cast<PHINode>(&*BBI);
-                         EXPECT_NE(Phi, nullptr);
-                         EXPECT_EQ(Phi->getName(), "result.0");
-                         RecurrenceDescriptor Rdx;
-                         bool IsRdxPhi =
-                             RecurrenceDescriptor::isReductionPHI(Phi, L, Rdx);
-                         EXPECT_FALSE(IsRdxPhi);
-                       });
+  runWithLoopInfoAndSE(
+      *M, "unsupported_find_last_phi",
+      [&](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+        Function::iterator FI = F.begin();
+        // First basic block is entry - skip it.
+        BasicBlock *Header = &*(++FI);
+        assert(Header->getName() == "loop");
+        Loop *L = LI.getLoopFor(Header);
+        EXPECT_NE(L, nullptr);
+        BasicBlock::iterator BBI = Header->begin();
+        PHINode *Phi = dyn_cast<PHINode>(&*BBI);
+        EXPECT_NE(Phi, nullptr);
+        EXPECT_EQ(Phi->getName(), "result.0");
+        EXPECT_FALSE(
+            RecurrenceDescriptor::getReductionDescriptor(Phi, L).has_value());
+      });
 }
 
 // This tests that a min/max recurrence with a vector-typed phi is recognized.
@@ -380,15 +377,15 @@ for.end:
         ++BBI;
         PHINode *Phi = dyn_cast<PHINode>(&*BBI);
         assert(Phi->getName() == "smax");
-        RecurrenceDescriptor Rdx;
-        bool IsRdxPhi = RecurrenceDescriptor::isReductionPHI(Phi, L, Rdx);
-        EXPECT_TRUE(IsRdxPhi);
-        RecurKind Kind = Rdx.getRecurrenceKind();
+        std::optional<RecurrenceDescriptor> Rdx =
+            RecurrenceDescriptor::getReductionDescriptor(Phi, L);
+        ASSERT_TRUE(Rdx.has_value());
+        RecurKind Kind = Rdx->getRecurrenceKind();
         EXPECT_EQ(Kind, RecurKind::SMax);
       });
 }
 
-// Make sure isReductionPHI doesn't crash when SE is not passed to it.
+// Make sure getReductionDescriptor doesn't crash when SE is not passed to it.
 TEST(IVDescriptorsTest, InvariantStoreNoSCEV) {
   // Parse the module.
   LLVMContext Context;
@@ -413,24 +410,23 @@ TEST(IVDescriptorsTest, InvariantStoreNoSCEV) {
       ret void
     })");
 
-  runWithLoopInfoAndSE(*M, "smax_with_invariant_store_user",
-                       [&](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
-                         Function::iterator FI = F.begin();
-                         // First basic block is entry - skip it.
-                         BasicBlock *Header = &*(++FI);
-                         assert(Header->getName() == "loop");
-                         Loop *L = LI.getLoopFor(Header);
-                         EXPECT_NE(L, nullptr);
-                         BasicBlock::iterator BBI = Header->begin();
-                         ++BBI;
-                         PHINode *Phi = dyn_cast<PHINode>(&*BBI);
-                         EXPECT_NE(Phi, nullptr);
-                         EXPECT_EQ(Phi->getName(), "max");
-                         RecurrenceDescriptor Rdx;
-                         bool IsRdxPhi =
-                             RecurrenceDescriptor::isReductionPHI(Phi, L, Rdx);
-                         EXPECT_FALSE(IsRdxPhi);
-                       });
+  runWithLoopInfoAndSE(
+      *M, "smax_with_invariant_store_user",
+      [&](Function &F, LoopInfo &LI, ScalarEvolution &SE) {
+        Function::iterator FI = F.begin();
+        // First basic block is entry - skip it.
+        BasicBlock *Header = &*(++FI);
+        assert(Header->getName() == "loop");
+        Loop *L = LI.getLoopFor(Header);
+        EXPECT_NE(L, nullptr);
+        BasicBlock::iterator BBI = Header->begin();
+        ++BBI;
+        PHINode *Phi = dyn_cast<PHINode>(&*BBI);
+        EXPECT_NE(Phi, nullptr);
+        EXPECT_EQ(Phi->getName(), "max");
+        EXPECT_FALSE(
+            RecurrenceDescriptor::getReductionDescriptor(Phi, L).has_value());
+      });
 }
 
 static Instruction *getInstructionByName(Function &F, StringRef Name) {
@@ -486,11 +482,11 @@ for.end:
         Instruction *StepInst = getInstructionByName(F, "inc");
 
         // Check the conditional induction descriptor.
-        ConditionalInductionDescriptor Desc;
-        bool IsConditionalInductionPhi =
-            ConditionalInductionDescriptor::isConditionalInductionPHI(
-                cast<PHINode>(Phi), L, Desc, SE);
-        EXPECT_TRUE(IsConditionalInductionPhi);
+        std::optional<ConditionalInductionDescriptor> MaybeDesc =
+            ConditionalInductionDescriptor::getConditionalInductionDescriptor(
+                cast<PHINode>(Phi), L, SE);
+        ASSERT_TRUE(MaybeDesc.has_value());
+        const ConditionalInductionDescriptor &Desc = *MaybeDesc;
         EXPECT_EQ(Desc.getHeaderPHI(), Phi);
         EXPECT_EQ(Desc.getBackedgePHI(), BackedgePhi);
         EXPECT_EQ(Desc.getStepInst(), StepInst);
@@ -550,11 +546,11 @@ for.end:
         Instruction *BackedgePhi = getInstructionByName(F, "conditional.next");
         Instruction *StepInst = getInstructionByName(F, "inc");
 
-        ConditionalInductionDescriptor Desc;
-        bool IsConditionalInductionPhi =
-            ConditionalInductionDescriptor::isConditionalInductionPHI(
-                cast<PHINode>(Phi), L, Desc, SE);
-        EXPECT_TRUE(IsConditionalInductionPhi);
+        std::optional<ConditionalInductionDescriptor> MaybeDesc =
+            ConditionalInductionDescriptor::getConditionalInductionDescriptor(
+                cast<PHINode>(Phi), L, SE);
+        ASSERT_TRUE(MaybeDesc.has_value());
+        const ConditionalInductionDescriptor &Desc = *MaybeDesc;
 
         EXPECT_EQ(Desc.getHeaderPHI(), Phi);
         EXPECT_EQ(Desc.getBackedgePHI(), BackedgePhi);
@@ -613,11 +609,10 @@ for.end:
         Instruction *Phi = getInstructionByName(F, "conditional");
 
         // Check the conditional induction descriptor.
-        ConditionalInductionDescriptor Desc;
-        bool IsConditionalInductionPhi =
-            ConditionalInductionDescriptor::isConditionalInductionPHI(
-                cast<PHINode>(Phi), L, Desc, SE);
-        EXPECT_FALSE(IsConditionalInductionPhi);
+        EXPECT_FALSE(
+            ConditionalInductionDescriptor::getConditionalInductionDescriptor(
+                cast<PHINode>(Phi), L, SE)
+                .has_value());
       });
 }
 
@@ -663,11 +658,11 @@ for.end:
         Instruction *BackedgePhi = getInstructionByName(F, "conditional.next");
         Instruction *StepInst = getInstructionByName(F, "dec");
 
-        ConditionalInductionDescriptor Desc;
-        bool IsConditionalInductionPhi =
-            ConditionalInductionDescriptor::isConditionalInductionPHI(
-                cast<PHINode>(Phi), L, Desc, SE);
-        EXPECT_TRUE(IsConditionalInductionPhi);
+        std::optional<ConditionalInductionDescriptor> MaybeDesc =
+            ConditionalInductionDescriptor::getConditionalInductionDescriptor(
+                cast<PHINode>(Phi), L, SE);
+        ASSERT_TRUE(MaybeDesc.has_value());
+        const ConditionalInductionDescriptor &Desc = *MaybeDesc;
 
         EXPECT_EQ(Desc.getHeaderPHI(), Phi);
         EXPECT_EQ(Desc.getBackedgePHI(), BackedgePhi);

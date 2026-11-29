@@ -1114,8 +1114,9 @@ static Value *followLCSSA(Value *SV) {
 static bool checkReductionKind(Loop *L, PHINode *PHI,
                                SmallVectorImpl<Instruction *> &HasNoWrapInsts,
                                SmallVectorImpl<Instruction *> &HasNoInfInsts) {
-  RecurrenceDescriptor RD;
-  if (RecurrenceDescriptor::isReductionPHI(PHI, L, RD)) {
+  if (std::optional<RecurrenceDescriptor> MaybeRD =
+          RecurrenceDescriptor::getReductionDescriptor(PHI, L)) {
+    const RecurrenceDescriptor &RD = *MaybeRD;
     // Detect floating point reduction only when it can be reordered.
     if (RD.getExactFPMathInst() != nullptr)
       return false;
@@ -1374,8 +1375,9 @@ bool LoopInterchangeLegality::checkInductionsAndReductions(Loop *OuterLoop) {
   Loop *InnerLoop = ChildLoop(OuterLoop);
   for (Loop *CurLoop = OuterLoop; CurLoop; CurLoop = ChildLoop(CurLoop)) {
     for (PHINode &PHI : CurLoop->getHeader()->phis()) {
-      InductionDescriptor ID;
-      if (InductionDescriptor::isInductionPHI(&PHI, CurLoop, SE, ID)) {
+      if (std::optional<InductionDescriptor> MaybeID =
+              InductionDescriptor::getInductionDescriptor(&PHI, CurLoop, SE)) {
+        const InductionDescriptor &ID = *MaybeID;
         if (CurLoop == InnerLoop) {
           const SCEV *Step = ID.getStep();
           if (!SE->isLoopInvariant(Step, OuterLoop))

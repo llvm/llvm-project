@@ -142,9 +142,11 @@ bool CanonicalizeFreezeInLoopsImpl::run() {
   SmallSetVector<FrozenIndPHIInfo, 4> Candidates;
 
   for (auto &PHI : L->getHeader()->phis()) {
-    InductionDescriptor ID;
-    if (!InductionDescriptor::isInductionPHI(&PHI, L, &SE, ID))
+    std::optional<InductionDescriptor> MaybeID =
+        InductionDescriptor::getInductionDescriptor(&PHI, L, &SE);
+    if (!MaybeID)
       continue;
+    const InductionDescriptor &ID = *MaybeID;
 
     LLVM_DEBUG(dbgs() << "canonfr: PHI: " << PHI << "\n");
     FrozenIndPHIInfo Info(&PHI, ID.getInductionBinOp());

@@ -1842,18 +1842,18 @@ static bool canLoopBeDeleted(Loop *L,
   return true;
 }
 
-/// Checks if it is safe to call InductionDescriptor::isInductionPHI for \p Phi,
-/// and returns true if this Phi is an induction phi in the loop. When
-/// isInductionPHI returns true, \p ID will be also be set by isInductionPHI.
-static bool checkIsIndPhi(PHINode *Phi, Loop *L, ScalarEvolution *SE,
-                          InductionDescriptor &ID) {
+/// Checks if it is safe to call InductionDescriptor::getInductionDescriptor for
+/// \p Phi, and returns the descriptor of the induction if this Phi is an
+/// induction phi in the loop, and std::nullopt otherwise.
+static std::optional<InductionDescriptor>
+getIndPhiDescriptor(PHINode *Phi, Loop *L, ScalarEvolution *SE) {
   if (!Phi)
-    return false;
+    return std::nullopt;
   if (!L->getLoopPreheader())
-    return false;
+    return std::nullopt;
   if (Phi->getParent() != L->getHeader())
-    return false;
-  return InductionDescriptor::isInductionPHI(Phi, L, SE, ID);
+    return std::nullopt;
+  return InductionDescriptor::getInductionDescriptor(Phi, L, SE);
 }
 
 static bool collectOperandExitValues(Instruction *Inst, Loop *L,
@@ -1938,10 +1938,11 @@ int llvm::rewriteLoopExitValues(Loop *L, LoopInfo *LI, TargetLibraryInfo *TLI,
         // The exit value can be replaced with the final value when it is cheap
         // to do so.
         if (ReplaceExitValue == UnusedIndVarInLoop) {
-          InductionDescriptor ID;
+          std::optional<InductionDescriptor> ID;
           PHINode *IndPhi = dyn_cast<PHINode>(Inst);
           if (IndPhi) {
-            if (!checkIsIndPhi(IndPhi, L, SE, ID))
+            ID = getIndPhiDescriptor(IndPhi, L, SE);
+            if (!ID)
               continue;
             // This is an induction PHI. Check that the only users are PHI
             // nodes, and induction variable update binary operators.
@@ -1949,7 +1950,7 @@ int llvm::rewriteLoopExitValues(Loop *L, LoopInfo *LI, TargetLibraryInfo *TLI,
                   if (!isa<PHINode>(U) && !isa<BinaryOperator>(U))
                     return true;
                   BinaryOperator *B = dyn_cast<BinaryOperator>(U);
-                  if (B && B != ID.getInductionBinOp())
+                  if (B && B != ID->getInductionBinOp())
                     return true;
                   return false;
                 }))
@@ -1962,12 +1963,13 @@ int llvm::rewriteLoopExitValues(Loop *L, LoopInfo *LI, TargetLibraryInfo *TLI,
               continue;
             if (llvm::any_of(Inst->users(), [&](User *U) {
                   PHINode *Phi = dyn_cast<PHINode>(U);
-                  if (Phi != PN && !checkIsIndPhi(Phi, L, SE, ID))
-                    return true;
-                  return false;
+                  if (Phi == PN)
+                    return false;
+                  ID = getIndPhiDescriptor(Phi, L, SE);
+                  return !ID;
                 }))
               continue;
-            if (B != ID.getInductionBinOp())
+            if (!ID || B != ID->getInductionBinOp())
               continue;
           }
         }

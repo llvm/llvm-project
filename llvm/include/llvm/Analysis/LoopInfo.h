@@ -255,10 +255,10 @@ public:
   /// zero and increments by one each time through the loop (but it can be).
   LLVM_ABI PHINode *getInductionVariable(ScalarEvolution &SE) const;
 
-  /// Get the loop induction descriptor for the loop induction variable. Return
-  /// true if the loop induction variable is found.
-  LLVM_ABI bool getInductionDescriptor(ScalarEvolution &SE,
-                                       InductionDescriptor &IndDesc) const;
+  /// Get the loop induction descriptor for the loop induction variable, or
+  /// std::nullopt if the loop induction variable is not found.
+  LLVM_ABI std::optional<InductionDescriptor>
+  getInductionDescriptor(ScalarEvolution &SE) const;
 
   /// Return true if the given PHINode \p AuxIndVar is
   /// - in the loop header

@@ -94,9 +94,9 @@ protected:
       Inductions.clear();
       // handleUncountableEarlyExits requires induction phi recipes.
       for (PHINode &Phi : LoopHeader->phis()) {
-        InductionDescriptor ID;
-        if (InductionDescriptor::isInductionPHI(&Phi, L, PSE, ID))
-          Inductions[&Phi] = ID;
+        if (std::optional<InductionDescriptor> ID =
+                InductionDescriptor::getInductionDescriptor(&Phi, L, PSE))
+          Inductions[&Phi] = *ID;
       }
       VPDominatorTree VPDT(*Plan);
       VPlanTransforms::createHeaderPhiRecipes(

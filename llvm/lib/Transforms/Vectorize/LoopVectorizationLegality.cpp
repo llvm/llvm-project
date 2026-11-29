@@ -790,12 +790,13 @@ bool LoopVectorizationLegality::setupOuterLoopInductions() {
 
   // Returns true if a given Phi is a supported induction.
   auto IsSupportedPhi = [&](PHINode &Phi) -> bool {
-    InductionDescriptor ID;
-    if (InductionDescriptor::isInductionPHI(&Phi, TheLoop, PSE, ID) &&
-        (ID.getKind() == InductionDescriptor::IK_IntInduction ||
-         ID.getKind() == InductionDescriptor::IK_PtrInduction) &&
-        !isDisallowedStridedPointerInduction(ID, Opts)) {
-      addInductionPhi(&Phi, ID);
+    std::optional<InductionDescriptor> ID =
+        InductionDescriptor::getInductionDescriptor(&Phi, TheLoop, PSE);
+    if (ID &&
+        (ID->getKind() == InductionDescriptor::IK_IntInduction ||
+         ID->getKind() == InductionDescriptor::IK_PtrInduction) &&
+        !isDisallowedStridedPointerInduction(*ID, Opts)) {
+      addInductionPhi(&Phi, *ID);
       return true;
     }
     // Bail out for any Phi in the outer loop header that is not a supported
@@ -900,32 +901,32 @@ bool LoopVectorizationLegality::canVectorizeInstr(Instruction &I) {
       return false;
     }
 
-    RecurrenceDescriptor RedDes;
-    if (RecurrenceDescriptor::isReductionPHI(Phi, TheLoop, RedDes, DB, AC, DT,
-                                             PSE.getSE())) {
-      Requirements->addExactFPMathInst(RedDes.getExactFPMathInst());
-      assert((!RedDes.hasUsesOutsideReductionChain() ||
+    if (std::optional<RecurrenceDescriptor> RedDes =
+            RecurrenceDescriptor::getReductionDescriptor(Phi, TheLoop, DB, AC,
+                                                         DT, PSE.getSE())) {
+      Requirements->addExactFPMathInst(RedDes->getExactFPMathInst());
+      assert((!RedDes->hasUsesOutsideReductionChain() ||
               RecurrenceDescriptor::isMinMaxRecurrenceKind(
-                  RedDes.getRecurrenceKind())) &&
+                  RedDes->getRecurrenceKind())) &&
              "Only min/max recurrences are allowed to have multiple uses "
              "currently");
-      Reductions[Phi] = std::move(RedDes);
+      Reductions[Phi] = std::move(*RedDes);
       return true;
     }
 
-    InductionDescriptor ID;
-    if (InductionDescriptor::isInductionPHI(Phi, TheLoop, PSE, ID) &&
-        !isDisallowedStridedPointerInduction(ID, Opts)) {
-      addInductionPhi(Phi, ID);
-      Requirements->addExactFPMathInst(ID.getExactFPMathInst());
+    std::optional<InductionDescriptor> ID =
+        InductionDescriptor::getInductionDescriptor(Phi, TheLoop, PSE);
+    if (ID && !isDisallowedStridedPointerInduction(*ID, Opts)) {
+      addInductionPhi(Phi, *ID);
+      Requirements->addExactFPMathInst(ID->getExactFPMathInst());
       return true;
     }
 
-    ConditionalInductionDescriptor CondID;
-    if (Opts.lv_compressing_patterns &&
-        ConditionalInductionDescriptor::isConditionalInductionPHI(
-            Phi, TheLoop, CondID, *PSE.getSE())) {
-      return addConditionalInduction(Phi, CondID);
+    if (Opts.lv_compressing_patterns) {
+      if (std::optional<ConditionalInductionDescriptor> CondID =
+              ConditionalInductionDescriptor::getConditionalInductionDescriptor(
+                  Phi, TheLoop, *PSE.getSE()))
+        return addConditionalInduction(Phi, *CondID);
     }
 
     if (RecurrenceDescriptor::isFixedOrderRecurrence(Phi, TheLoop, DT)) {
@@ -935,13 +936,16 @@ bool LoopVectorizationLegality::canVectorizeInstr(Instruction &I) {
 
     // As a last resort, coerce the PHI to a AddRec expression
     // and re-try classifying it a an induction PHI.
-    if (InductionDescriptor::isInductionPHI(Phi, TheLoop, PSE, ID, true) &&
-        !isDisallowedStridedPointerInduction(ID, Opts)) {
-      addInductionPhi(Phi, ID);
+    if (std::optional<InductionDescriptor> AssumedID =
+            InductionDescriptor::getInductionDescriptor(Phi, TheLoop, PSE,
+                                                        true))
+      ID = AssumedID;
+    if (ID && !isDisallowedStridedPointerInduction(*ID, Opts)) {
+      addInductionPhi(Phi, *ID);
       return true;
     }
 
-    if (isDisallowedStridedPointerInduction(ID, Opts)) {
+    if (ID && isDisallowedStridedPointerInduction(*ID, Opts)) {
       reportVectorizationFailure("Found a disallowed pointer induction",
                                  "pointer induction with a non-constant step "
                                  "could not be vectorized",
