@@ -1388,39 +1388,30 @@ void IslNodeBuilder::allocateNewArrays(BBPair StartExitBlocks) {
            "The size of the outermost dimension is used to declare newly "
            "created arrays that require memory allocation.");
 
-    Type *NewArrayType = nullptr;
+    Type *NewArrayType = SAI->getElementType();
 
-    // Get the size of the array = size(dim_1)*...*size(dim_n)
-    uint64_t ArraySizeInt = 1;
+    // Build the array type from the innermost dimension outwards.
     for (int i = SAI->getNumberOfDimensions() - 1; i >= 0; i--) {
       auto *DimSize = SAI->getDimensionSize(i);
       unsigned UnsignedDimSize = static_cast<const SCEVConstant *>(DimSize)
                                      ->getAPInt()
                                      .getLimitedValue();
 
-      if (!NewArrayType)
-        NewArrayType = SAI->getElementType();
-
       NewArrayType = ArrayType::get(NewArrayType, UnsignedDimSize);
-      ArraySizeInt *= UnsignedDimSize;
     }
 
     if (SAI->isOnHeap()) {
-      LLVMContext &Ctx = NewArrayType->getContext();
-
-      // Get the IntPtrTy from the Datalayout
-      auto IntPtrTy = DL.getIntPtrType(Ctx);
-
-      // Get the size of the element type in bits
-      unsigned Size = SAI->getElemSizeInBytes();
+      // Use the default address space index width for size_t, as in
+      // TargetLibraryInfoImpl::getSizeTSize.
+      IntegerType *SizeTy = DL.getIndexType(NewArrayType->getContext(), 0);
+      auto *AllocSize =
+          ConstantInt::get(SizeTy, DL.getTypeAllocSize(NewArrayType));
 
       // Insert the malloc call at polly.start
       BasicBlock *StartBlock = std::get<0>(StartExitBlocks);
       Builder.SetInsertPoint(StartBlock->getTerminator()->getIterator());
-      auto *CreatedArray = Builder.CreateMalloc(
-          IntPtrTy, ConstantInt::get(Type::getInt64Ty(Ctx), Size),
-          ConstantInt::get(Type::getInt64Ty(Ctx), ArraySizeInt), nullptr,
-          SAI->getName());
+      auto *CreatedArray = Builder.CreateMalloc(SizeTy, AllocSize, nullptr,
+                                                nullptr, SAI->getName());
 
       SAI->setBasePtr(CreatedArray);
 

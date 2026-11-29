@@ -1,5 +1,13 @@
 ; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb -plugin-arg=Polly,-polly-print-scops '-passes=polly-custom<import-jscop>' -plugin-arg=Polly,-polly-print-import-jscop -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -disable-output < %s | FileCheck %s
 ; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb '-passes=polly-custom<import-jscop;codegen>' -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -S < %s | FileCheck %s --check-prefix=CODEGEN
+; RUN: opt %loadNPMPolly -mtriple=i386-unknown-linux-gnu -data-layout=e-p:32:32 \
+; RUN:   -plugin-arg=Polly,-polly-stmt-granularity=bb '-passes=polly-custom<import-jscop;codegen>' \
+; RUN:   -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -verify-each -S < %s | \
+; RUN:   FileCheck %s --check-prefix=I386 --implicit-check-not=@malloc --implicit-check-not=polly.start
+;
+; E requires 432537600000 bytes. Keep the original loop on i386.
+; I386-LABEL: define void @create_arrays_heap(
+; I386: store double
 ;
 ; #define Ni 1056
 ; #define Nj 1056
