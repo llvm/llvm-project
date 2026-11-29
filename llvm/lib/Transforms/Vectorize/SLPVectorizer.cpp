@@ -354,7 +354,8 @@ public:
   /// node with the different opcodes in the halves.
   bool canSplitStoredValues(ArrayRef<Value *> Stores) const {
     if (Candidate.VectorizableTree.empty() ||
-        Candidate.getRootNode().isGather() || getRootNodeScalars() != Stores)
+        Candidate.getRootNode().isGather() ||
+        Candidate.getRootNodeScalars() != Stores)
       return false;
     const TreeEntry *E = getOperandEntry(&Candidate.getRootNode(), 0);
     bool IsCast = E->State == TreeEntry::Vectorize && !E->isAltShuffle() &&
@@ -430,11 +431,6 @@ public:
 
   const TreeEntry &getRootNode() const { return Candidate.getRootNode(); }
 
-  /// Returns the scalars of the root node.
-  ArrayRef<Value *> getRootNodeScalars() const {
-    return Candidate.getRootNode().Scalars;
-  }
-
   /// Returns the lane the given value is vectorized to in the root node.
   unsigned findRootLaneForValue(Value *V) const {
     return Candidate.getRootNode().findLaneForValue(V);
@@ -455,14 +451,15 @@ public:
   /// Returns reduction type after minbitdth analysis.
   FixedVectorType *getReductionType() const {
     if (Candidate.ReductionBitWidth == 0 ||
-        !getRootNodeScalars().front()->getType()->isIntegerTy() ||
+        !Candidate.getRootNodeScalars().front()->getType()->isIntegerTy() ||
         Candidate.ReductionBitWidth >=
-            DL->getTypeSizeInBits(getRootNodeScalars().front()->getType()))
+            DL->getTypeSizeInBits(
+                Candidate.getRootNodeScalars().front()->getType()))
       return cast<FixedVectorType>(
-          getWidenedType(getRootNodeScalars().front()->getType(),
+          getWidenedType(Candidate.getRootNodeScalars().front()->getType(),
                          Candidate.getRootNode().getVectorFactor()));
     return cast<FixedVectorType>(getWidenedType(
-        IntegerType::get(getRootNodeScalars().front()->getContext(),
+        IntegerType::get(Candidate.getRootNodeScalars().front()->getContext(),
                          Candidate.ReductionBitWidth),
         Candidate.getRootNode().getVectorFactor()));
   }
@@ -3905,6 +3902,11 @@ private:
       assert(!VectorizableTree.empty() &&
              "No graph to get the first node from");
       return *VectorizableTree.front();
+    }
+
+    /// Returns the scalars of the root node.
+    ArrayRef<Value *> getRootNodeScalars() const {
+      return getRootNode().Scalars;
     }
 
     /// Returns the type/is-signed info for the root node in the graph without
@@ -7419,7 +7421,7 @@ bool BoUpSLP::isProfitableToReorder() const {
     // gather load node
     if (Candidate.getRootNode().hasState() &&
         Candidate.getRootNode().getOpcode() == Instruction::PHI &&
-        getRootNodeScalars().size() == TinyVF &&
+        Candidate.getRootNodeScalars().size() == TinyVF &&
         Candidate.getRootNode().getNumOperands() > PhiOpsLimit)
       return false;
     // Single node, which require reorder - skip.
@@ -7468,7 +7470,7 @@ bool BoUpSLP::isProfitableToReorder() const {
         if (all_of(TE->Scalars, IsaPred<Constant, PHINode>) ||
             all_of(TE->Scalars, IsaPred<BinaryOperator, PHINode>))
           continue;
-        if (getRootNodeScalars().size() == TinyVF &&
+        if (Candidate.getRootNodeScalars().size() == TinyVF &&
             any_of(TE->Scalars, IsaPred<PHINode, GEPOperator>))
           continue;
         return true;
@@ -7492,7 +7494,7 @@ bool BoUpSLP::isProfitableToReorder() const {
            static_cast<unsigned>(count_if(TE->Scalars, IsaPred<PHINode>)) <
                TE->Scalars.size() / 2))
         return true;
-      if (getRootNodeScalars().size() == TinyVF &&
+      if (Candidate.getRootNodeScalars().size() == TinyVF &&
           TE->getNumOperands() > PhiOpsLimit)
         return false;
       HasPhis = true;
@@ -15907,7 +15909,7 @@ void BoUpSLP::transformNodes() {
     constexpr unsigned SmallTree = 3;
     constexpr unsigned SmallVF = 2;
     if ((Candidate.VectorizableTree.size() <= SmallTree &&
-         getRootNodeScalars().size() == SmallVF) ||
+         Candidate.getRootNodeScalars().size() == SmallVF) ||
         (Candidate.VectorizableTree.size() <= 2 && isReductionTree()))
       return;
 
@@ -20602,7 +20604,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   }
   const unsigned MinVF = getMinVF(Sz);
   if (Cost >= -getCostThreshold() &&
-      getRootNodeScalars().size() * PartLimit <= MinVF &&
+      Candidate.getRootNodeScalars().size() * PartLimit <= MinVF &&
       (!Candidate.getRootNode().hasState() ||
        (Candidate.getRootNode().getOpcode() != Instruction::Store &&
         LI->getLoopFor(Candidate.getRootNode().getMainOp()->getParent()))))
@@ -21086,7 +21088,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       Candidate.getRootNode().getVectorFactor() == 2 &&
       getCostThreshold() == 0 &&
       (!Opts.slp_revec ||
-       !isa<VectorType>(getRootNodeScalars().front()->getType()));
+       !isa<VectorType>(Candidate.getRootNodeScalars().front()->getType()));
   const Loop *InstCountLoop = nullptr;
   if (ApplyInstCountVeto && Opts.slp_cost_loop_trip_count != 0 &&
       Candidate.getRootNode().hasState())
@@ -21355,7 +21357,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
       Candidate.getRootNode().getVectorFactor() == 2 &&
       getCostThreshold() == 0 &&
       (!Opts.slp_revec ||
-       !isa<VectorType>(getRootNodeScalars().front()->getType()))) {
+       !isa<VectorType>(Candidate.getRootNodeScalars().front()->getType()))) {
     // Loop containing the tree root; null for flat code or disabled
     // loop-aware modeling. Shared by both calls below.
     const Loop *TreeLoop = nullptr;
@@ -21738,7 +21740,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
         // better ordering info of PHIs, being vectorized currently.
         bool IsProfitablePHIUser =
             (KeepScalar || (ScalarCost - ExtraCost <= TTI::TCC_Basic &&
-                            getRootNodeScalars().size() > 2)) &&
+                            Candidate.getRootNodeScalars().size() > 2)) &&
             Candidate.getRootNode().hasState() &&
             Candidate.getRootNode().getOpcode() == Instruction::PHI &&
             !Inst->hasNUsesOrMore(UsesLimit) &&
@@ -28497,11 +28499,12 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
              (IE->UserTreeIndex.UserTE == &Candidate.getRootNode() &&
               IE->UserTreeIndex.EdgeIdx == UINT_MAX))) &&
           !(Candidate.getRootNode().State == TreeEntry::SplitVectorize &&
-            IE->UserTreeIndex && is_contained(getRootNodeScalars(), I)) &&
+            IE->UserTreeIndex &&
+            is_contained(Candidate.getRootNodeScalars(), I)) &&
           !(Candidate.GatheredLoadsEntriesFirst.has_value() &&
             IE->Idx >= *Candidate.GatheredLoadsEntriesFirst &&
             Candidate.getRootNode().isGather() &&
-            is_contained(getRootNodeScalars(), I)) &&
+            is_contained(Candidate.getRootNodeScalars(), I)) &&
           !(!Candidate.getRootNode().isGather() &&
             Candidate.getRootNode().isCopyableElement(I)) &&
           // Dropped narrowed reduction chain instructions may still use
@@ -30874,7 +30877,7 @@ void BoUpSLP::computeMinimumValueSizes() {
   // modify.
   // Add reduction ops sizes, if any.
   if (isReductionTree() &&
-      isa<IntegerType>(getRootNodeScalars().front()->getType())) {
+      isa<IntegerType>(Candidate.getRootNodeScalars().front()->getType())) {
     // Convert vector_reduce_add(ZExt(<n x i1>)) to ZExtOrTrunc(ctpop(bitcast <n
     // x i1> to in)).
     if (all_of(make_isa_range<Instruction>(Candidate.UserIgnoreSet),
@@ -30927,9 +30930,9 @@ void BoUpSLP::computeMinimumValueSizes() {
   while (NodeIdx < Candidate.VectorizableTree.size()) {
     ArrayRef<Value *> TreeRoot = Candidate.VectorizableTree[NodeIdx]->Scalars;
     unsigned Limit = 2;
-    if (IsTopRoot &&
-        Candidate.ReductionBitWidth ==
-            DL->getTypeSizeInBits(getRootNodeScalars().front()->getType()))
+    if (IsTopRoot && Candidate.ReductionBitWidth ==
+                         DL->getTypeSizeInBits(
+                             Candidate.getRootNodeScalars().front()->getType()))
       Limit = 3;
     unsigned MaxBitWidth = ComputeMaxBitWidth(
         *Candidate.VectorizableTree[NodeIdx], IsTopRoot,
@@ -36535,7 +36538,7 @@ private:
     assert(IsSupportedHorRdxIdentityOp &&
            "The optimization of matched scalar identity horizontal reductions "
            "must be supported.");
-    Type *ScalarTy = R.getRootNodeScalars().front()->getType();
+    Type *ScalarTy = R.Candidate.getRootNodeScalars().front()->getType();
     auto *VTy = cast<FixedVectorType>(VectorizedValue->getType());
     if (VTy->getElementType() != ScalarTy) {
       VectorizedValue = Builder.CreateIntCast(
