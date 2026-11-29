@@ -353,10 +353,10 @@ public:
   /// looking through the vectorized cast node, are vectorized as the alternate
   /// node with the different opcodes in the halves.
   bool canSplitStoredValues(ArrayRef<Value *> Stores) const {
-    if (Candidate.VectorizableTree.empty() || getRootNode().isGather() ||
-        getRootNodeScalars() != Stores)
+    if (Candidate.VectorizableTree.empty() ||
+        Candidate.getRootNode().isGather() || getRootNodeScalars() != Stores)
       return false;
-    const TreeEntry *E = getOperandEntry(&getRootNode(), 0);
+    const TreeEntry *E = getOperandEntry(&Candidate.getRootNode(), 0);
     bool IsCast = E->State == TreeEntry::Vectorize && !E->isAltShuffle() &&
                   E->getMainOp()->isCast();
     if (IsCast)
@@ -431,11 +431,13 @@ public:
   const TreeEntry &getRootNode() const { return Candidate.getRootNode(); }
 
   /// Returns the scalars of the root node.
-  ArrayRef<Value *> getRootNodeScalars() const { return getRootNode().Scalars; }
+  ArrayRef<Value *> getRootNodeScalars() const {
+    return Candidate.getRootNode().Scalars;
+  }
 
   /// Returns the lane the given value is vectorized to in the root node.
   unsigned findRootLaneForValue(Value *V) const {
-    return getRootNode().findLaneForValue(V);
+    return Candidate.getRootNode().findLaneForValue(V);
   }
 
   /// Returns the type/is-signed info for the root node in the graph without
@@ -447,7 +449,7 @@ public:
   /// Checks if the root graph node can be emitted with narrower bitwidth at
   /// codegen and returns it signedness, if so.
   bool isSignedMinBitwidthRootNode() const {
-    return Candidate.MinBWs.at(&getRootNode()).second;
+    return Candidate.MinBWs.at(&Candidate.getRootNode()).second;
   }
 
   /// Returns reduction type after minbitdth analysis.
@@ -7558,12 +7560,12 @@ void BoUpSLP::reorderTopToBottom() {
              }))
     return;
   // Compute IgnoreReorder once - it depends only on UserIgnoreSet and
-  // getRootNode(), which do not change during this loop.
+  // Candidate.getRootNode(), which do not change during this loop.
   const bool IgnoreReorder =
-      !isReductionTree() && getRootNode().hasState() &&
-      (getRootNode().getOpcode() == Instruction::InsertElement ||
-       getRootNode().getOpcode() == Instruction::InsertValue ||
-       getRootNode().getOpcode() == Instruction::Store);
+      !isReductionTree() && Candidate.getRootNode().hasState() &&
+      (Candidate.getRootNode().getOpcode() == Instruction::InsertElement ||
+       Candidate.getRootNode().getOpcode() == Instruction::InsertValue ||
+       Candidate.getRootNode().getOpcode() == Instruction::Store);
   // The operand subtrees of a blended load and of a revec shufflevector build
   // the masks in the lane order of the user scalars, so they are not reordered
   // with the graph.
@@ -15254,8 +15256,8 @@ void BoUpSLP::transformNodes() {
   // maps the reduced values to the lanes by the root scalars. Put the distinct
   // sub-fields of the same wider scalar in the natural order to emit them
   // without a permutation.
-  if (isReductionTree() && getRootNode().isGather() &&
-      getRootNode().ReuseShuffleIndices.empty())
+  if (isReductionTree() && Candidate.getRootNode().isGather() &&
+      Candidate.getRootNode().ReuseShuffleIndices.empty())
     if (std::optional<std::tuple<Value *, unsigned, SmallVector<int>>> Fields =
             matchGatheredExtractedFields(Candidate.getRootNode().Scalars,
                                          *DL)) {
@@ -15909,7 +15911,7 @@ void BoUpSLP::transformNodes() {
         (Candidate.VectorizableTree.size() <= 2 && isReductionTree()))
       return;
 
-    if (getRootNode().isNonPowOf2Vec() &&
+    if (Candidate.getRootNode().isNonPowOf2Vec() &&
         getCanonicalGraphSize() != getTreeSize() && isReductionTree() &&
         getCanonicalGraphSize() <= SmallTree &&
         count_if(ArrayRef(Candidate.VectorizableTree)
@@ -20870,9 +20872,9 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     Worklist.emplace(Candidate.VectorizableTree[Idx].get(), P);
 
   // Narrow store trees with non-profitable immediate values - exit.
-  if (!isReductionTree() && getRootNode().getVectorFactor() < MinVF &&
-      getRootNode().hasState() &&
-      getRootNode().getOpcode() == Instruction::Store &&
+  if (!isReductionTree() && Candidate.getRootNode().getVectorFactor() < MinVF &&
+      Candidate.getRootNode().hasState() &&
+      Candidate.getRootNode().getOpcode() == Instruction::Store &&
       (Worklist.top().first->Idx == 0 || Worklist.top().first->Idx == 1))
     return Cost;
 
@@ -21947,7 +21949,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   // Add the cost for reduced value resize (if required).
   if (Candidate.ReductionBitWidth != 0) {
     assert(isReductionTree() && "Expected reduction tree.");
-    const TreeEntry &E = getRootNode();
+    const TreeEntry &E = Candidate.getRootNode();
     auto It = Candidate.MinBWs.find(&E);
     if (It != Candidate.MinBWs.end() &&
         It->second.first != Candidate.ReductionBitWidth) {
@@ -30645,10 +30647,10 @@ void BoUpSLP::computeMinimumValueSizes() {
 
   // We only attempt to truncate integer expressions.
   bool IsStoreOrInsertElt =
-      getRootNode().hasState() &&
-      (getRootNode().getOpcode() == Instruction::Store ||
-       getRootNode().getOpcode() == Instruction::InsertElement ||
-       getRootNode().getOpcode() == Instruction::InsertValue);
+      Candidate.getRootNode().hasState() &&
+      (Candidate.getRootNode().getOpcode() == Instruction::Store ||
+       Candidate.getRootNode().getOpcode() == Instruction::InsertElement ||
+       Candidate.getRootNode().getOpcode() == Instruction::InsertValue);
   if ((IsStoreOrInsertElt || isReductionTree()) &&
       Candidate.ExtraBitWidthNodes.size() <= 1 &&
       (!Candidate.CastMaxMinBWSizes ||
