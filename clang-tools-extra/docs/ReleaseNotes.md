@@ -137,6 +137,10 @@ infrastructure are described first, followed by tool-specific sections.
 
 ### Improvements to clang-tidy
 
+- Fixed a false positive in `readability-uppercase-literal-suffix` for
+  user-defined literals in default member initializers of classes with
+  user-provided constructors.
+
 - Improved {program}`check_clang_tidy.py` by adding support of
   `-std=cXX-or-earlier` values, mirroring the existing `-std=cXX-or-later`.
   New construct expands to the given standard and every earlier one.
