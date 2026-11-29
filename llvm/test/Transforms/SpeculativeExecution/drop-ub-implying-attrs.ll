@@ -22,7 +22,7 @@ declare void @not_speculatable(ptr)
 define i32 @hoist_call_drops_noundef_arg() {
 ; CHECK-LABEL: define i32 @hoist_call_drops_noundef_arg() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    call void @callee(ptr noundef nonnull null)
+; CHECK-NEXT:    call void @callee(ptr nonnull null)
 ; CHECK-NEXT:    br i1 false, label %[[THEN:.*]], label %[[END:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    br label %[[END]]
@@ -46,7 +46,7 @@ define void @hoist_call_drops_ret_and_arg_attrs(i1 %cond, i32 %x) {
 ; CHECK-LABEL: define void @hoist_call_drops_ret_and_arg_attrs(
 ; CHECK-SAME: i1 [[COND:%.*]], i32 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[R:%.*]] = call noundef i32 @speculatable_i32(i32 noundef [[X]]), !range [[RNG0:![0-9]+]]
+; CHECK-NEXT:    [[R:%.*]] = call i32 @speculatable_i32(i32 [[X]]), !range [[RNG0:![0-9]+]]
 ; CHECK-NEXT:    br i1 [[COND]], label %[[THEN:.*]], label %[[END:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    call void @use(i32 [[R]])
