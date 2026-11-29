@@ -733,6 +733,66 @@ end:
 }
 declare void @side_effect()
 
+define <2 x i1> @reconstruct_phis_nnan(<2 x float> %a, <2 x float> %b, i1 %cond) {
+; CHECK-LABEL: @reconstruct_phis_nnan(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[MERGE:%.*]], label [[OTHER:%.*]]
+; CHECK:       other:
+; CHECK-NEXT:    br label [[MERGE]]
+; CHECK:       merge:
+; CHECK-NEXT:    [[V1_MERGED:%.*]] = phi <2 x float> [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[B:%.*]], [[OTHER]] ]
+; CHECK-NEXT:    [[ISNAN:%.*]] = fcmp uno <2 x float> [[V1_MERGED]], zeroinitializer
+; CHECK-NEXT:    ret <2 x i1> [[ISNAN]]
+;
+entry:
+  %a0 = extractelement <2 x float> %a, i64 0
+  %a1 = extractelement <2 x float> %a, i64 1
+  br i1 %cond, label %merge, label %other
+
+other:
+  %b0 = extractelement <2 x float> %b, i64 0
+  %b1 = extractelement <2 x float> %b, i64 1
+  br label %merge
+
+merge:
+  %p0 = phi nnan float [ %a0, %entry ], [ %b0, %other ]
+  %p1 = phi nnan float [ %a1, %entry ], [ %b1, %other ]
+  %v0 = insertelement <2 x float> poison, float %p0, i64 0
+  %v1 = insertelement <2 x float> %v0, float %p1, i64 1
+  %isnan = fcmp uno <2 x float> %v1, zeroinitializer
+  ret <2 x i1> %isnan
+}
+
+define <2 x i1> @reconstruct_phis_nnan_one_lane(<2 x float> %a, <2 x float> %b, i1 %cond) {
+; CHECK-LABEL: @reconstruct_phis_nnan_one_lane(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[MERGE:%.*]], label [[OTHER:%.*]]
+; CHECK:       other:
+; CHECK-NEXT:    br label [[MERGE]]
+; CHECK:       merge:
+; CHECK-NEXT:    [[V1_MERGED:%.*]] = phi <2 x float> [ [[A:%.*]], [[ENTRY:%.*]] ], [ [[B:%.*]], [[OTHER]] ]
+; CHECK-NEXT:    [[ISNAN:%.*]] = fcmp uno <2 x float> [[V1_MERGED]], zeroinitializer
+; CHECK-NEXT:    ret <2 x i1> [[ISNAN]]
+;
+entry:
+  %a0 = extractelement <2 x float> %a, i64 0
+  %a1 = extractelement <2 x float> %a, i64 1
+  br i1 %cond, label %merge, label %other
+
+other:
+  %b0 = extractelement <2 x float> %b, i64 0
+  %b1 = extractelement <2 x float> %b, i64 1
+  br label %merge
+
+merge:
+  %p0 = phi float [ %a0, %entry ], [ %b0, %other ]
+  %p1 = phi nnan float [ %a1, %entry ], [ %b1, %other ]
+  %v0 = insertelement <2 x float> poison, float %p0, i64 0
+  %v1 = insertelement <2 x float> %v0, float %p1, i64 1
+  %isnan = fcmp uno <2 x float> %v1, zeroinitializer
+  ret <2 x i1> %isnan
+}
+
 declare void @use_word(i32)
 declare void @use_scalar(i8)
 declare void @use_partial(<4 x i8>)
