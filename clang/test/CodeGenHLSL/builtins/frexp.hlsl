@@ -12,9 +12,10 @@
 // SPVCHECK: define hidden [[FN_TYPE:spir_func ]]noundef nofpclass(nan inf) float @{{.*}}test_frexp_f{{.*}}(
 // CHECK:      [[BITS:%.*]] = bitcast float %X to i32
 // CHECK:      [[EXPBITS:%.*]] = and i32 [[BITS]], 2139095040
-// CHECK:      and i32 [[BITS]], -2139095041
+// CHECK:      and i32 [[BITS]], 8388607
 // CHECK:      or {{.*}}i32 {{.*}}, 1056964608
-// CHECK:      [[MANT:%.*]] = select {{.*}}, float %X, float {{.*}}
+// CHECK:      [[ABS:%.*]] = {{.*}}call {{.*}}float @llvm.fabs.f32({{.*}}float {{.*}}%X)
+// CHECK:      [[MANT:%.*]] = select {{.*}}, float [[ABS]], float {{.*}}
 // CHECK:      lshr {{.*}}i32 [[EXPBITS]], 23
 // CHECK:      sitofp {{.*}}i32 {{.*}} to float
 // CHECK:      [[EXP:%.*]] = select {{.*}}, float 0.000000e+00, float {{.*}}
@@ -25,9 +26,10 @@ float test_frexp_f(float X, out float E) { return frexp(X, E); }
 // CHECK: define hidden [[FN_TYPE]]noundef nofpclass(nan inf) <2 x float> @{{.*}}test_frexp_f2{{.*}}(
 // CHECK:      [[BITS:%.*]] = bitcast <2 x float> %X to <2 x i32>
 // CHECK:      [[EXPBITS:%.*]] = and <2 x i32> [[BITS]], splat (i32 2139095040)
-// CHECK:      and <2 x i32> [[BITS]], splat (i32 -2139095041)
+// CHECK:      and <2 x i32> [[BITS]], splat (i32 8388607)
 // CHECK:      or {{.*}}<2 x i32> {{.*}}, splat (i32 1056964608)
-// CHECK:      [[MANT:%.*]] = select {{.*}}, <2 x float> %X, <2 x float> {{.*}}
+// CHECK:      [[ABS:%.*]] = {{.*}}call {{.*}}<2 x float> @llvm.fabs.v2f32({{.*}}<2 x float> {{.*}}%X)
+// CHECK:      [[MANT:%.*]] = select {{.*}}, <2 x float> [[ABS]], <2 x float> {{.*}}
 // CHECK:      lshr {{.*}}<2 x i32> [[EXPBITS]], splat (i32 23)
 // CHECK:      sitofp {{.*}}<2 x i32> {{.*}} to <2 x float>
 // CHECK:      [[EXP:%.*]] = select {{.*}}, <2 x float> zeroinitializer, <2 x float> {{.*}}
@@ -38,9 +40,10 @@ float2 test_frexp_f2(float2 X, out float2 E) { return frexp(X, E); }
 // CHECK: define hidden [[FN_TYPE]]noundef nofpclass(nan inf) <3 x float> @{{.*}}test_frexp_f3{{.*}}(
 // CHECK:      [[BITS:%.*]] = bitcast <3 x float> %X to <3 x i32>
 // CHECK:      [[EXPBITS:%.*]] = and <3 x i32> [[BITS]], splat (i32 2139095040)
-// CHECK:      and <3 x i32> [[BITS]], splat (i32 -2139095041)
+// CHECK:      and <3 x i32> [[BITS]], splat (i32 8388607)
 // CHECK:      or {{.*}}<3 x i32> {{.*}}, splat (i32 1056964608)
-// CHECK:      [[MANT:%.*]] = select {{.*}}, <3 x float> %X, <3 x float> {{.*}}
+// CHECK:      [[ABS:%.*]] = {{.*}}call {{.*}}<3 x float> @llvm.fabs.v3f32({{.*}}<3 x float> {{.*}}%X)
+// CHECK:      [[MANT:%.*]] = select {{.*}}, <3 x float> [[ABS]], <3 x float> {{.*}}
 // CHECK:      lshr {{.*}}<3 x i32> [[EXPBITS]], splat (i32 23)
 // CHECK:      sitofp {{.*}}<3 x i32> {{.*}} to <3 x float>
 // CHECK:      [[EXP:%.*]] = select {{.*}}, <3 x float> zeroinitializer, <3 x float> {{.*}}
@@ -51,9 +54,10 @@ float3 test_frexp_f3(float3 X, out float3 E) { return frexp(X, E); }
 // CHECK: define hidden [[FN_TYPE]]noundef nofpclass(nan inf) <4 x float> @{{.*}}test_frexp_f4{{.*}}(
 // CHECK:      [[BITS:%.*]] = bitcast <4 x float> %X to <4 x i32>
 // CHECK:      [[EXPBITS:%.*]] = and <4 x i32> [[BITS]], splat (i32 2139095040)
-// CHECK:      and <4 x i32> [[BITS]], splat (i32 -2139095041)
+// CHECK:      and <4 x i32> [[BITS]], splat (i32 8388607)
 // CHECK:      or {{.*}}<4 x i32> {{.*}}, splat (i32 1056964608)
-// CHECK:      [[MANT:%.*]] = select {{.*}}, <4 x float> %X, <4 x float> {{.*}}
+// CHECK:      [[ABS:%.*]] = {{.*}}call {{.*}}<4 x float> @llvm.fabs.v4f32({{.*}}<4 x float> {{.*}}%X)
+// CHECK:      [[MANT:%.*]] = select {{.*}}, <4 x float> [[ABS]], <4 x float> {{.*}}
 // CHECK:      lshr {{.*}}<4 x i32> [[EXPBITS]], splat (i32 23)
 // CHECK:      sitofp {{.*}}<4 x i32> {{.*}} to <4 x float>
 // CHECK:      [[EXP:%.*]] = select {{.*}}, <4 x float> zeroinitializer, <4 x float> {{.*}}
@@ -64,9 +68,10 @@ float4 test_frexp_f4(float4 X, out float4 E) { return frexp(X, E); }
 // CHECK: define hidden [[FN_TYPE]]noundef nofpclass(nan inf) <5 x float> @{{.*}}test_frexp_f5{{.*}}(
 // CHECK:      [[BITS:%.*]] = bitcast <5 x float> %X to <5 x i32>
 // CHECK:      [[EXPBITS:%.*]] = and <5 x i32> [[BITS]], splat (i32 2139095040)
-// CHECK:      and <5 x i32> [[BITS]], splat (i32 -2139095041)
+// CHECK:      and <5 x i32> [[BITS]], splat (i32 8388607)
 // CHECK:      or {{.*}}<5 x i32> {{.*}}, splat (i32 1056964608)
-// CHECK:      [[MANT:%.*]] = select {{.*}}, <5 x float> %X, <5 x float> {{.*}}
+// CHECK:      [[ABS:%.*]] = {{.*}}call {{.*}}<5 x float> @llvm.fabs.v5f32({{.*}}<5 x float> {{.*}}%X)
+// CHECK:      [[MANT:%.*]] = select {{.*}}, <5 x float> [[ABS]], <5 x float> {{.*}}
 // CHECK:      lshr {{.*}}<5 x i32> [[EXPBITS]], splat (i32 23)
 // CHECK:      sitofp {{.*}}<5 x i32> {{.*}} to <5 x float>
 // CHECK:      [[EXP:%.*]] = select {{.*}}, <5 x float> zeroinitializer, <5 x float> {{.*}}
