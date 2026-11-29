@@ -355,48 +355,6 @@ SmallVector<Value> x86::amx::TileMulIOp::getIntrinsicOperands(
   return intrinsicOperands;
 }
 
-LogicalResult x86::amx::TileMovRowOp::verify() {
-  AMXTileType tileType = getTileType();
-
-  if (failed(verifyTileSize(*this, tileType)))
-    return failure();
-
-  Type tileElemTy = tileType.getElementType();
-  if (!tileElemTy.isF32() && !tileElemTy.isInteger(32))
-    return emitOpError("unsupported tile element type");
-
-  // Verify the row index if it is a constant.
-  if (auto rowIdx = getRowIndex().getDefiningOp<arith::ConstantIntOp>()) {
-    int64_t row = rowIdx.value();
-
-    if (row < 0 || row >= tileType.getDimSize(0))
-      return emitOpError("row index ")
-             << row << " is out of bounds for tile with "
-             << tileType.getDimSize(0) << " rows";
-  }
-
-  // Verify the rows operand if it is a constant.
-  if (auto rows = getRows().getDefiningOp<arith::ConstantIntOp>()) {
-    if (rows.value() != tileType.getDimSize(0))
-      return emitOpError("rows operand (")
-             << rows.value() << ") does not match tile row dimension ("
-             << tileType.getDimSize(0) << ")";
-  }
-
-  // Verify the colsb operand if it is a constant.
-  if (auto colsb = getColsb().getDefiningOp<arith::ConstantIntOp>()) {
-    unsigned expectedColsb =
-        tileType.getDimSize(1) * tileElemTy.getIntOrFloatBitWidth() / 8;
-
-    if (colsb.value() != expectedColsb)
-      return emitOpError("colsb operand (")
-             << colsb.value() << ") does not match tile column size in bytes ("
-             << expectedColsb << ")";
-  }
-
-  return success();
-}
-
 LogicalResult x86::ace::TileMulFOutProdOp::verify() {
   VectorType lhsType = cast<VectorType>(getLhs().getType());
   VectorType rhsType = cast<VectorType>(getRhs().getType());
