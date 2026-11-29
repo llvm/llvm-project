@@ -221,8 +221,6 @@ void test_get_int_void_p_nullptr() {
   }
 }
 
-void test_regression_helper(long**) {}
-
 void test_regression_out_ptr() {
   // https://wg21.link/out.ptr#1
   // https://llvm.org/PR246558
@@ -233,7 +231,8 @@ void test_regression_out_ptr() {
 
   struct B {
     A a;
-    B() { test_regression_helper(std::out_ptr<long*>(a)); }
+    void f(long**) {}
+    B() { f(std::out_ptr<long*>(a)); }
   };
 }
 
