@@ -3880,6 +3880,9 @@ bool         __builtin_stdc_has_single_bit(T value);
 unsigned int __builtin_stdc_bit_width(T value);
 T            __builtin_stdc_bit_floor(T value);
 T            __builtin_stdc_bit_ceil(T value);
+T            __builtin_stdc_rotate_left(T value, unsigned int count);
+T            __builtin_stdc_rotate_right(T value, unsigned int count);
+void         __builtin_stdc_memreverse8(size_t n, unsigned char *ptr);
 ```
 
 where `T` is any unsigned integer type except `bool` and enumeration types,
