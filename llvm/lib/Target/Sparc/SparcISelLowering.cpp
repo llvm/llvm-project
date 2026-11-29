@@ -35,6 +35,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Module.h"
+#include "llvm/MC/MCRegister.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
 using namespace llvm;
@@ -46,6 +47,12 @@ using namespace llvm;
 
 static const MCPhysReg ArgIs[] = {SP::I0, SP::I1, SP::I2,
                                   SP::I3, SP::I4, SP::I5};
+
+static const MCPhysReg ArgFsCCHalf[] = {
+    SP::F0,  SP::F1,  SP::F2,  SP::F3,  SP::F4,  SP::F5,  SP::F6,  SP::F7,
+    SP::F8,  SP::F9,  SP::F10, SP::F11, SP::F12, SP::F13, SP::F14, SP::F15,
+    SP::F16, SP::F17, SP::F18, SP::F19, SP::F20, SP::F21, SP::F22, SP::F23,
+    SP::F24, SP::F25, SP::F26, SP::F27, SP::F28, SP::F29, SP::F30, SP::F31};
 
 static const MCPhysReg ArgFs[] = {
     SP::F1,  SP::F3,  SP::F5,  SP::F7,  SP::F9,  SP::F11, SP::F13, SP::F15,
@@ -158,7 +165,7 @@ static bool Analyze_CC_Sparc64_Full(bool IsReturn, unsigned &ValNo, MVT &ValVT,
   if (LocVT == MVT::i64) {
     // Promote integers to %i0-%i5.
     if (ArgFlags.isSplit() &&
-        ((State.getFirstUnallocated(ArgIs) - SP::I0) % 2 != 0)) {
+        ((ArgIs[State.getFirstUnallocated(ArgIs)] - SP::I0) % 2 != 0)) {
       // We are receiving a split i128, pad so we have an even-numbered
       // integer register.
       State.AllocateReg(ArgIs);
@@ -177,16 +184,23 @@ static bool Analyze_CC_Sparc64_Full(bool IsReturn, unsigned &ValNo, MVT &ValVT,
     State.AllocateReg(ArgIs); // Shadow allocation.
   } else if (LocVT == MVT::f128) {
     // Its I register shadow counterpart is odd-numbered at the moment, pad it.
-    if ((State.getFirstUnallocated(ArgIs) - SP::I0) % 2 != 0) {
+    if ((ArgIs[State.getFirstUnallocated(ArgIs)] - SP::I0) % 2 != 0) {
       State.AllocateReg(ArgIs);
-      State.AllocateReg(ArgDs); // Shadow allocation for the I register padding.
     }
 
     // Promote long doubles to %q0-%q28. (Which LLVM calls Q0-Q7).
     Reg = State.AllocateReg(ArgQs);
+
+    // Pad the D registers too to prevent its use.
+    MCRegister CorrespondingDReg = SP::D0 + (Reg - SP::Q0) * 2;
+    if (CorrespondingDReg != SP::D0 &&
+        !State.isAllocated(CorrespondingDReg - 1))
+      State.AllocateReg(CorrespondingDReg - 1);
+
     // Shadow allocation.
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 2; i++) {
       State.AllocateReg(ArgIs);
+    }
   }
 
   // Promote to register when possible, otherwise use the stack slot.
@@ -221,23 +235,36 @@ static bool Analyze_CC_Sparc64_Half(bool IsReturn, unsigned &ValNo, MVT &ValVT,
 
   if (LocVT == MVT::f32 && Offset < 16*8) {
     // Promote floats to %f0-%f31.
-    State.addLoc(CCValAssign::getReg(ValNo, ValVT, SP::F0 + Offset/4,
-                                     LocVT, LocInfo));
+    MCRegister Reg = State.AllocateReg(ArgFsCCHalf);
+    State.addLoc(CCValAssign::getReg(ValNo, ValVT, Reg, LocVT, LocInfo));
+
+    if ((Reg - SP::F0) % 2 == 0)
+      State.AllocateReg(ArgIs); // Shadow allocation.
+
     return true;
   }
 
   if (LocVT == MVT::i32 && Offset < 6*8) {
     // Promote integers to %i0-%i5, using half the register.
-    unsigned Reg = SP::I0 + Offset/8;
+    // Here we need to split every 64-bit integer registers into its lower/upper
+    // halves, so we need some additional tracking beyond what the State
+    // provides.
+    MCRegister FirstUnallocatedReg = ArgIs[State.getFirstUnallocated(ArgIs)];
+    bool NeedNewReg = FirstUnallocatedReg == SP::I0 || Offset % 8 == 0;
+    MCRegister Reg = NeedNewReg ? State.AllocateReg(ArgIs)
+                                : MCRegister(FirstUnallocatedReg - 1);
+
     LocVT = MVT::i64;
     LocInfo = CCValAssign::AExt;
 
     // Set the Custom bit if this i32 goes in the high bits of a register.
-    if (Offset % 8 == 0)
-      State.addLoc(CCValAssign::getCustomReg(ValNo, ValVT, Reg,
-                                             LocVT, LocInfo));
+    if (NeedNewReg)
+      State.addLoc(
+          CCValAssign::getCustomReg(ValNo, ValVT, Reg, LocVT, LocInfo));
     else
       State.addLoc(CCValAssign::getReg(ValNo, ValVT, Reg, LocVT, LocInfo));
+
+    State.AllocateReg(ArgFsCCHalf); // Shadow allocation.
     return true;
   }
 

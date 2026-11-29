@@ -289,6 +289,28 @@ define void @call_inreg_ii(ptr %p, i32 %i1, i32 %i2) {
   ret void
 }
 
+; CHECK-LABEL: inreg_fi_i64:
+; CHECK: mov %i1, %i0
+define i64 @inreg_fi_i64(float inreg %f, i32 inreg %i, i64 %x) nounwind {
+  ret i64 %x
+}
+
+; CHECK-LABEL: call_inreg_fi_i64:
+; HARD: ld {{.*}}, %f0
+; HARD: mov 2, %o0
+; HARD: mov 3, %o1
+; SOFT: sethi 0, %i0
+; SOFT: or %i0, 2, %i0
+; SOFT: sethi 1040384, %i1
+; SOFT: or %i1, 0, %i1
+; SOFT: sllx %i1, 32, %i1
+; SOFT: or %i1, %i0, %o0
+; CHECK: call inreg_fi_i64
+define void @call_inreg_fi_i64() nounwind {
+  call void @inreg_fi_i64(float inreg 1.0, i32 inreg 2, i64 3)
+  ret void
+}
+
 ; This is not a C struct, the i32 member uses 8 bytes, but the float only 4.
 ; CHECK-LABEL: ret_i32_float_pair:
 ; CHECK: ld [%i2], %i0
