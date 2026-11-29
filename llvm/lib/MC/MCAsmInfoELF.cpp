@@ -206,7 +206,7 @@ void MCAsmInfoELF::printSwitchToSection(const MCSection &Section,
     OS << "0x" << Twine::utohexstr(Sec.Type);
 
   if (Sec.EntrySize) {
-    assert((Sec.Flags & ELF::SHF_MERGE) ||
+    assert((Sec.Flags & (ELF::SHF_MERGE | ELF::SHF_LINK_ORDER)) ||
            Sec.Type == ELF::SHT_LLVM_CFI_JUMP_TABLE);
     OS << "," << Sec.EntrySize;
   }

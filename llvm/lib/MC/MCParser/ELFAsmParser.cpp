@@ -568,9 +568,22 @@ bool ELFAsmParser::parseSectionArguments(bool IsPush, SMLoc loc) {
         return TokError("expected end of directive");
     }
 
-    if (Mergeable || TypeName == "llvm_cfi_jump_table")
+    if (Mergeable || TypeName == "llvm_cfi_jump_table") {
       if (parseMergeSize(Size))
         return true;
+    } else if ((Flags & ELF::SHF_LINK_ORDER) && L.is(AsmToken::Comma)) {
+      // A SHF_LINK_ORDER section may optionally give its entry size before the
+      // linked-to symbol, at the same position as for SHF_MERGE sections, for
+      // tables of fixed-size records: .section name,"ao",@progbits,entsize,sym
+      // A zero is the linked-to operand (no linked-to section), which may be
+      // followed by a group or unique ID, and a non-zero integer is not a valid
+      // linked-to operand.
+      AsmToken Next[2];
+      if (L.peekTokens(Next) == 2 && Next[0].is(AsmToken::Integer) &&
+          Next[0].getIntVal() != 0 && Next[1].is(AsmToken::Comma))
+        if (parseMergeSize(Size))
+          return true;
+    }
     if (Flags & ELF::SHF_LINK_ORDER)
       if (parseLinkedToSym(LinkedToSym))
         return true;
