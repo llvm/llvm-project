@@ -195,6 +195,24 @@ void test_replace_nullptr_with_int_p() {
   }
 }
 
+void test_regression_helper(long**) {}
+
+void test_regression_inout_ptr() {
+  // https://wg21.link/inout.ptr#1
+  // https://llvm.org/PR246558
+  struct A {
+    A() {};
+    A(long*) {};
+
+    long* get() { return nullptr; };
+  };
+
+  struct B {
+    A a;
+    B() { test_regression_helper(std::inout_ptr<long*>(a)); }
+  };
+}
+
 int main(int, char**) {
   test_replace_int_p();
   test_replace_int_p_with_nullptr();

@@ -216,8 +216,25 @@ void test_get_int_void_p_nullptr() {
 
       delete p;
     }));
+
     assert(sPtr == nullptr);
   }
+}
+
+void test_regression_helper(long**) {}
+
+void test_regression_out_ptr() {
+  // https://wg21.link/out.ptr#1
+  // https://llvm.org/PR246558
+  struct A {
+    A() {};
+    A(long*) {};
+  };
+
+  struct B {
+    A a;
+    B() { test_regression_helper(std::out_ptr<long*>(a)); }
+  };
 }
 
 int main(int, char**) {
