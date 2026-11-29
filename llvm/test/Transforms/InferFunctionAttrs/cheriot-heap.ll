@@ -18,3 +18,6 @@ declare i32 @_Z9heap_freeU19__sealed_capabilityP24AllocatorCapabilityStatePv(ptr
 
 ; CHERIOT-DAG: attributes [[HEAP_ALLOCATE]] = { nofree allockind("alloc,zeroed") allocsize(2) "alloc-family"="cheriot_heap_allocate" }
 ; CHERIOT-DAG: attributes [[HEAP_FREE]] = { allockind("free") "alloc-family"="cheriot_heap_allocate" }
+
+!llvm.module.flags = !{!0}
+!0 = !{i32 1, !"target-abi", !"cheriot"}
