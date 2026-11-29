@@ -28,8 +28,7 @@
 
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
-#include "llvm/Option/ArgList.h"
-#include "llvm/Option/OptTable.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -40,23 +39,9 @@
 
 using namespace clang;
 
-namespace {
-using namespace llvm::opt;
-enum OptID {
-  OPT_INVALID = 0,
-#define OPTION(...) LLVM_MAKE_OPT_ID(__VA_ARGS__),
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
 #include "Opts.inc"
-#undef OPTION
-};
-
-#define OPTTABLE_CODE
-#include "Opts.inc"
-
-class ImportTestOptTable : public OptTable {
-public:
-  ImportTestOptTable() : OptTable(optionTables()) {}
-};
-} // namespace
 
 static std::vector<std::string> ClangArgs;
 static std::string Input;
@@ -164,7 +149,7 @@ std::unique_ptr<CompilerInstance> BuildCompilerInstance() {
 
   {
     using namespace driver::types;
-    ID Id = lookupTypeForTypeSpecifier(Input.c_str());
+    driver::types::ID Id = lookupTypeForTypeSpecifier(Input.c_str());
     assert(Id != TY_INVALID);
     if (isCXX(Id)) {
       Inv->getLangOpts().CPlusPlus = true;
@@ -352,47 +337,37 @@ int main(int argc, const char **argv) {
   llvm::sys::PrintStackTraceOnErrorSignal(argv[0], DisableCrashReporting);
 
   llvm::BumpPtrAllocator Alloc;
-  llvm::StringSaver Saver(Alloc);
-  ImportTestOptTable Tbl;
-  llvm::opt::InputArgList Args =
-      Tbl.parseArgs(argc, const_cast<char **>(argv), OPT_UNKNOWN, Saver,
-                    [](llvm::StringRef Msg) {
-                      llvm::errs() << "error: " << Msg << "\n";
-                      exit(1);
-                    });
-  if (Args.hasArg(OPT_help)) {
-    Tbl.printHelp(llvm::outs(), "clang-import-test [options]",
-                  "ASTImporter/ExternalASTSource testbed");
-    return 0;
-  }
-  if (const llvm::opt::Arg *A = Args.getLastArg(OPT_INPUT)) {
-    llvm::errs() << "error: unexpected positional argument '"
-                 << A->getAsString(Args) << "'\n";
+  ImportTestOptions Opts;
+  llvm::SmallVector<llvm::StringRef, 0> Inputs;
+  if (llvm::Error E =
+          llvm::opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs)) {
+    llvm::errs() << "error: " << llvm::toString(std::move(E)) << "\n";
     return 1;
   }
-  const llvm::opt::Arg *ExpressionArg = Args.getLastArg(OPT_expression);
-  if (!ExpressionArg) {
+  if (Opts.help) {
+    ImportTestOptions::optTable().printHelp(
+        llvm::outs(), "clang-import-test [options]",
+        "ASTImporter/ExternalASTSource testbed");
+    return 0;
+  }
+  if (!Inputs.empty()) {
+    llvm::errs() << "error: unexpected positional argument '" << Inputs[0]
+                 << "'\n";
+    return 1;
+  }
+  if (Opts.expression.empty()) {
     llvm::errs() << "error: -expression must be specified\n";
     return 1;
   }
-  std::string Expression = ExpressionArg->getValue();
-  std::vector<std::string> Imports = Args.getAllArgValues(OPT_import);
-  bool Direct = Args.hasArg(OPT_direct);
-  bool UseOrigins = Args.hasArg(OPT_use_origins);
-  for (const llvm::opt::Arg *A : Args.filtered(OPT_Xcc)) {
-    llvm::SmallVector<llvm::StringRef> Parts;
-    llvm::StringRef(A->getValue()).split(Parts, ',');
-    for (llvm::StringRef Part : Parts)
-      ClangArgs.push_back(Part.str());
-  }
-  Input = Args.getLastArgValue(OPT_x, "c++").str();
-  ObjCARC = Args.hasArg(OPT_objc_arc);
-  bool DumpAST = Args.hasArg(OPT_dump_ast);
-  bool DumpIR = Args.hasArg(OPT_dump_ir);
+  ClangArgs.assign(Opts.Xcc.begin(), Opts.Xcc.end());
+  Input = Opts.x.str();
+  ObjCARC = Opts.objc_arc;
+  bool Direct = Opts.direct;
+  bool UseOrigins = Opts.use_origins;
 
   std::vector<CIAndOrigins> ImportCIs;
-  for (auto I : Imports) {
-    llvm::Expected<CIAndOrigins> ImportCI = Parse(I, {}, false, false);
+  for (llvm::StringRef I : Opts.import) {
+    llvm::Expected<CIAndOrigins> ImportCI = Parse(I.str(), {}, false, false);
     if (auto E = ImportCI.takeError()) {
       llvm::errs() << "error: " << llvm::toString(std::move(E)) << "\n";
       exit(-1);
@@ -409,9 +384,9 @@ int main(int argc, const char **argv) {
   if (UseOrigins)
     for (auto &ImportCI : ImportCIs)
       IndirectCIs.push_back(std::move(ImportCI));
-  llvm::Expected<CIAndOrigins> ExpressionCI =
-      Parse(Expression, (Direct && !UseOrigins) ? ImportCIs : IndirectCIs,
-            DumpAST, DumpIR);
+  llvm::Expected<CIAndOrigins> ExpressionCI = Parse(
+      Opts.expression.str(), (Direct && !UseOrigins) ? ImportCIs : IndirectCIs,
+      Opts.dump_ast, Opts.dump_ir);
   if (auto E = ExpressionCI.takeError()) {
     llvm::errs() << "error: " << llvm::toString(std::move(E)) << "\n";
     exit(-1);
