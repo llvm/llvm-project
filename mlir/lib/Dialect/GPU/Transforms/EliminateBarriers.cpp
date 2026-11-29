@@ -15,6 +15,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/GPU/Transforms/Passes.h"
@@ -522,6 +523,15 @@ static bool mayAlias(Value first, Value second) {
     LDBG(DEBUG_TYPE_ALIAS, 1) << "-> do alias!";
     return true;
   }
+
+  // A select forwards one of its operands, so its result may alias whatever
+  // either of them may alias.
+  if (auto select = first.getDefiningOp<arith::SelectOp>())
+    return mayAlias(select.getTrueValue(), second) ||
+           mayAlias(select.getFalseValue(), second);
+  if (auto select = second.getDefiningOp<arith::SelectOp>())
+    return mayAlias(first, select.getTrueValue()) ||
+           mayAlias(first, select.getFalseValue());
 
   // Different globals cannot alias.
   if (auto globFirst = first.getDefiningOp<memref::GetGlobalOp>()) {
