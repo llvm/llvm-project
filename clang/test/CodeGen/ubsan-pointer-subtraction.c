@@ -19,9 +19,10 @@
 
 // -fsanitize=pointer-subtraction checks that the byte distance between two
 // pointers is an exact multiple of the element size. The check is emitted in
-// every runtime mode and also under -fdefined-pointer-subtraction. While it is
-// on, the division is a plain sdiv, so a recovered report does not leave a
-// poison result behind.
+// every runtime mode and also under -fdefined-pointer-subtraction. In recover
+// mode the division is a plain sdiv, so a recovered report does not leave a
+// poison result behind; in abort and trap modes a failed check never returns,
+// so the division stays exact.
 
 typedef struct { int x, y; } A; // sizeof(A) == 8
 
@@ -45,7 +46,7 @@ typedef struct { int x, y; } A; // sizeof(A) == 8
 // ABORT-NEXT:    call void @__ubsan_handle_pointer_subtraction_abort(ptr @[[GLOB0:[0-9]+]], i64 [[SUB_PTR_SUB]], i64 8) #[[ATTR2:[0-9]+]], !nosanitize [[META1]]
 // ABORT-NEXT:    unreachable, !nosanitize [[META1]]
 // ABORT:       [[CONT]]:
-// ABORT-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 8
+// ABORT-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 8
 // ABORT-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // RECOVER-LABEL: define dso_local i64 @f_const(
@@ -89,7 +90,7 @@ typedef struct { int x, y; } A; // sizeof(A) == 8
 // TRAP-NEXT:    call void @llvm.ubsantrap(i8 27) #[[ATTR2:[0-9]+]], !nosanitize [[META1]]
 // TRAP-NEXT:    unreachable, !nosanitize [[META1]]
 // TRAP:       [[CONT]]:
-// TRAP-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 8
+// TRAP-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 8
 // TRAP-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // MIN-LABEL: define dso_local i64 @f_const(
@@ -111,7 +112,7 @@ typedef struct { int x, y; } A; // sizeof(A) == 8
 // MIN-NEXT:    call void @__ubsan_handle_pointer_subtraction_minimal_abort() #[[ATTR2:[0-9]+]], !nosanitize [[META1]]
 // MIN-NEXT:    unreachable, !nosanitize [[META1]]
 // MIN:       [[CONT]]:
-// MIN-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 8
+// MIN-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 8
 // MIN-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // DEFINED-LABEL: define dso_local i64 @f_const(
@@ -165,7 +166,7 @@ long f_const(A *a, A *b) { return a - b; }
 // ABORT-NEXT:    call void @__ubsan_handle_pointer_subtraction_abort(ptr @[[GLOB1:[0-9]+]], i64 [[SUB_PTR_SUB]], i64 [[TMP6]]) #[[ATTR2]], !nosanitize [[META1]]
 // ABORT-NEXT:    unreachable, !nosanitize [[META1]]
 // ABORT:       [[CONT]]:
-// ABORT-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], [[TMP6]]
+// ABORT-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], [[TMP6]]
 // ABORT-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // RECOVER-LABEL: define dso_local i64 @f_vla(
@@ -223,7 +224,7 @@ long f_const(A *a, A *b) { return a - b; }
 // TRAP-NEXT:    call void @llvm.ubsantrap(i8 27) #[[ATTR2]], !nosanitize [[META1]]
 // TRAP-NEXT:    unreachable, !nosanitize [[META1]]
 // TRAP:       [[CONT]]:
-// TRAP-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], [[TMP6]]
+// TRAP-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], [[TMP6]]
 // TRAP-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // MIN-LABEL: define dso_local i64 @f_vla(
@@ -252,7 +253,7 @@ long f_const(A *a, A *b) { return a - b; }
 // MIN-NEXT:    call void @__ubsan_handle_pointer_subtraction_minimal_abort() #[[ATTR2]], !nosanitize [[META1]]
 // MIN-NEXT:    unreachable, !nosanitize [[META1]]
 // MIN:       [[CONT]]:
-// MIN-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], [[TMP6]]
+// MIN-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], [[TMP6]]
 // MIN-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // DEFINED-LABEL: define dso_local i64 @f_vla(
@@ -309,7 +310,7 @@ long f_vla(int n, int (*a)[n], int (*b)[n]) { return a - b; }
 // ABORT-NEXT:    call void @__ubsan_handle_pointer_subtraction_abort(ptr @[[GLOB2:[0-9]+]], i64 [[SUB_PTR_SUB]], i64 4) #[[ATTR2]], !nosanitize [[META1]]
 // ABORT-NEXT:    unreachable, !nosanitize [[META1]]
 // ABORT:       [[CONT]]:
-// ABORT-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 4
+// ABORT-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 4
 // ABORT-NEXT:    [[CONV:%.*]] = inttoptr i64 [[SUB_PTR_DIV]] to ptr
 // ABORT-NEXT:    store ptr [[CONV]], ptr [[P_ADDR]], align 8
 // ABORT-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[P_ADDR]], align 8
@@ -359,7 +360,7 @@ long f_vla(int n, int (*a)[n], int (*b)[n]) { return a - b; }
 // TRAP-NEXT:    call void @llvm.ubsantrap(i8 27) #[[ATTR2]], !nosanitize [[META1]]
 // TRAP-NEXT:    unreachable, !nosanitize [[META1]]
 // TRAP:       [[CONT]]:
-// TRAP-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 4
+// TRAP-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 4
 // TRAP-NEXT:    [[CONV:%.*]] = inttoptr i64 [[SUB_PTR_DIV]] to ptr
 // TRAP-NEXT:    store ptr [[CONV]], ptr [[P_ADDR]], align 8
 // TRAP-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[P_ADDR]], align 8
@@ -384,7 +385,7 @@ long f_vla(int n, int (*a)[n], int (*b)[n]) { return a - b; }
 // MIN-NEXT:    call void @__ubsan_handle_pointer_subtraction_minimal_abort() #[[ATTR2]], !nosanitize [[META1]]
 // MIN-NEXT:    unreachable, !nosanitize [[META1]]
 // MIN:       [[CONT]]:
-// MIN-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 4
+// MIN-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 4
 // MIN-NEXT:    [[CONV:%.*]] = inttoptr i64 [[SUB_PTR_DIV]] to ptr
 // MIN-NEXT:    store ptr [[CONV]], ptr [[P_ADDR]], align 8
 // MIN-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[P_ADDR]], align 8
@@ -655,7 +656,7 @@ struct E {};
 // ABORT-NEXT:    [[SUB_PTR_LHS_CAST:%.*]] = ptrtoaddr ptr [[TMP0]] to i64
 // ABORT-NEXT:    [[SUB_PTR_RHS_CAST:%.*]] = ptrtoaddr ptr [[TMP1]] to i64
 // ABORT-NEXT:    [[SUB_PTR_SUB:%.*]] = sub i64 [[SUB_PTR_LHS_CAST]], [[SUB_PTR_RHS_CAST]]
-// ABORT-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 0
+// ABORT-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 0
 // ABORT-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // RECOVER-LABEL: define dso_local i64 @f_zero(
@@ -670,7 +671,7 @@ struct E {};
 // RECOVER-NEXT:    [[SUB_PTR_LHS_CAST:%.*]] = ptrtoaddr ptr [[TMP0]] to i64
 // RECOVER-NEXT:    [[SUB_PTR_RHS_CAST:%.*]] = ptrtoaddr ptr [[TMP1]] to i64
 // RECOVER-NEXT:    [[SUB_PTR_SUB:%.*]] = sub i64 [[SUB_PTR_LHS_CAST]], [[SUB_PTR_RHS_CAST]]
-// RECOVER-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 0
+// RECOVER-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 0
 // RECOVER-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // TRAP-LABEL: define dso_local i64 @f_zero(
@@ -685,7 +686,7 @@ struct E {};
 // TRAP-NEXT:    [[SUB_PTR_LHS_CAST:%.*]] = ptrtoaddr ptr [[TMP0]] to i64
 // TRAP-NEXT:    [[SUB_PTR_RHS_CAST:%.*]] = ptrtoaddr ptr [[TMP1]] to i64
 // TRAP-NEXT:    [[SUB_PTR_SUB:%.*]] = sub i64 [[SUB_PTR_LHS_CAST]], [[SUB_PTR_RHS_CAST]]
-// TRAP-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 0
+// TRAP-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 0
 // TRAP-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // MIN-LABEL: define dso_local i64 @f_zero(
@@ -700,7 +701,7 @@ struct E {};
 // MIN-NEXT:    [[SUB_PTR_LHS_CAST:%.*]] = ptrtoaddr ptr [[TMP0]] to i64
 // MIN-NEXT:    [[SUB_PTR_RHS_CAST:%.*]] = ptrtoaddr ptr [[TMP1]] to i64
 // MIN-NEXT:    [[SUB_PTR_SUB:%.*]] = sub i64 [[SUB_PTR_LHS_CAST]], [[SUB_PTR_RHS_CAST]]
-// MIN-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv i64 [[SUB_PTR_SUB]], 0
+// MIN-NEXT:    [[SUB_PTR_DIV:%.*]] = sdiv exact i64 [[SUB_PTR_SUB]], 0
 // MIN-NEXT:    ret i64 [[SUB_PTR_DIV]]
 //
 // DEFINED-LABEL: define dso_local i64 @f_zero(

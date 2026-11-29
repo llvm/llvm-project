@@ -5067,9 +5067,10 @@ Value *ScalarExprEmitter::EmitSub(const BinOpInfo &op) {
   // byte distance is an exact multiple of the element size. Zero-sized element
   // types (a GNU extension) have no meaningful multiple, so don't emit a
   // remainder by zero for them.
-  bool CheckSubtraction = CGF.SanOpts.has(SanitizerKind::PointerSubtraction);
   auto *ConstDivisor = dyn_cast<llvm::ConstantInt>(divisor);
-  if (CheckSubtraction && !(ConstDivisor && ConstDivisor->isZero())) {
+  bool CheckSubtraction = CGF.SanOpts.has(SanitizerKind::PointerSubtraction) &&
+                          !(ConstDivisor && ConstDivisor->isZero());
+  if (CheckSubtraction) {
     auto CheckOrdinal = SanitizerKind::SO_PointerSubtraction;
     auto CheckHandler = SanitizerHandler::PointerSubtraction;
     SanitizerDebugLocation SanScope(&CGF, {CheckOrdinal}, CheckHandler);
@@ -5085,7 +5086,12 @@ Value *ScalarExprEmitter::EmitSub(const BinOpInfo &op) {
                   DynamicArgs);
   }
 
-  if (CGF.getLangOpts().StablePointerSubtraction || CheckSubtraction)
+  const CodeGenOptions &CGOpts = CGF.CGM.getCodeGenOpts();
+  bool CheckIsRecoverable =
+      CheckSubtraction &&
+      !CGOpts.SanitizeTrap.has(SanitizerKind::PointerSubtraction) &&
+      CGOpts.SanitizeRecover.has(SanitizerKind::PointerSubtraction);
+  if (CGF.getLangOpts().StablePointerSubtraction || CheckIsRecoverable)
     return Builder.CreateSDiv(diffInChars, divisor, "sub.ptr.div");
   // Otherwise, do a full sdiv. This uses the "exact" form of sdiv, since
   // pointer difference in C is only defined in the case where both operands
