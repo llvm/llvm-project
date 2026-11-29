@@ -2773,6 +2773,116 @@ static void ClearPadding(CodeGenFunction &CGF, Address Src,
   }
 }
 
+/// __builtin_is_pointer_interconvertible_with_class and
+/// __builtin_is_corresponding_member on pointers to members that are not
+/// constants: compare each pointer with the members the trait accepts.
+static RValue emitMemberPointerTrait(CodeGenFunction &CGF, const CallExpr *E,
+                                     bool Corresponding) {
+  ASTContext &Ctx = CGF.getContext();
+  unsigned N = Corresponding ? 2 : 1;
+  const MemberPointerType *Types[2] = {};
+  const CXXRecordDecl *Classes[2] = {};
+  llvm::Value *Values[2] = {};
+  for (unsigned I = 0; I != N; ++I) {
+    Types[I] = E->getArg(I)->getType()->castAs<MemberPointerType>();
+    Classes[I] = Types[I]->getMostRecentCXXRecordDecl()->getDefinition();
+    Values[I] = CGF.EmitScalarExpr(E->getArg(I));
+  }
+
+  // The data members that a pointer of the I'th type can point to, with
+  // their offsets in the class: the named, non-bit-field members of the
+  // class's standard-layout base with fields, including those of its
+  // anonymous structs and unions.
+  using Candidate = std::pair<const ValueDecl *, CharUnits>;
+  auto Candidates = [&](unsigned I) {
+    SmallVector<Candidate, 8> Out;
+    const CXXRecordDecl *RD = Classes[I];
+    if (!Types[I]->isMemberDataPointer() || !RD || RD->isInvalidDecl() ||
+        !RD->isStandardLayout())
+      return Out;
+    // The offset of the base with fields. A standard-layout class has no
+    // virtual bases and at most one base subobject of each type.
+    const CXXRecordDecl *Owner = RD->getStandardLayoutBaseWithFields();
+    CharUnits BaseOffset = CharUnits::Zero();
+    for (const CXXRecordDecl *Cur = RD;
+         Cur->getCanonicalDecl() != Owner->getCanonicalDecl();) {
+      for (const CXXBaseSpecifier &BS : Cur->bases()) {
+        const CXXRecordDecl *Base = BS.getType()->getAsCXXRecordDecl();
+        if (Base->getCanonicalDecl() == Owner->getCanonicalDecl() ||
+            Base->isDerivedFrom(Owner)) {
+          BaseOffset += Ctx.getASTRecordLayout(Cur).getBaseClassOffset(Base);
+          Cur = Base;
+          break;
+        }
+      }
+    }
+    QualType Pointee = Types[I]->getPointeeType();
+    for (const Decl *D : Owner->decls()) {
+      const FieldDecl *FD = nullptr;
+      if (const auto *IFD = dyn_cast<IndirectFieldDecl>(D))
+        FD = IFD->getAnonField();
+      else if ((FD = dyn_cast<FieldDecl>(D)) && !FD->getDeclName())
+        continue;
+      if (FD && !FD->isBitField() &&
+          Ctx.hasSameUnqualifiedType(FD->getType(), Pointee)) {
+        const auto *VD = cast<ValueDecl>(D);
+        Out.push_back(
+            {VD, BaseOffset + Ctx.toCharUnitsFromBits(Ctx.getFieldOffset(VD))});
+      }
+    }
+    return Out;
+  };
+  // Whether the I'th pointer points to the member at Offset.
+  CGCXXABI &ABI = CGF.CGM.getCXXABI();
+  auto PointsTo = [&](unsigned I, CharUnits Offset) {
+    llvm::Constant *MP = ABI.EmitMemberDataPointer(Types[I], Offset);
+    return ABI.EmitMemberPointerComparison(CGF, Values[I], MP, Types[I],
+                                           /*Inequality=*/false);
+  };
+  llvm::Value *Result = nullptr;
+  auto Add = [&](llvm::Value *V) {
+    Result = Result ? CGF.Builder.CreateOr(Result, V) : V;
+  };
+
+  // Members at the same offset have the same pointer to member value, so
+  // compare with each offset once.
+  SmallVector<Candidate, 8> C0 = Candidates(0);
+  if (!Corresponding) {
+    llvm::SmallDenseSet<int64_t, 8> Seen;
+    for (auto [D, Offset] : C0)
+      if (Ctx.isPointerInterconvertibleWithClass(Classes[0], D) &&
+          Seen.insert(Offset.getQuantity()).second)
+        Add(PointsTo(0, Offset));
+    return RValue::get(Result ? Result : CGF.Builder.getFalse());
+  }
+  // Corresponding members have the same field indices, down any chain of
+  // anonymous members.
+  auto Position = [](const ValueDecl *D) {
+    SmallVector<unsigned, 4> Pos;
+    if (const auto *IFD = dyn_cast<IndirectFieldDecl>(D))
+      for (const NamedDecl *ND : IFD->chain())
+        Pos.push_back(cast<FieldDecl>(ND)->getFieldIndex());
+    else
+      Pos.push_back(cast<FieldDecl>(D)->getFieldIndex());
+    return Pos;
+  };
+  SmallVector<Candidate, 8> C1 = Candidates(1);
+  llvm::SmallDenseSet<std::pair<int64_t, int64_t>, 8> Seen;
+  for (auto [D0, Offset0] : C0) {
+    SmallVector<unsigned, 4> Pos = Position(D0);
+    for (auto [D1, Offset1] : C1) {
+      if (Position(D1) != Pos ||
+          !Ctx.isCorrespondingMember(Classes[0], D0, Classes[1], D1) ||
+          !Seen.insert({Offset0.getQuantity(), Offset1.getQuantity()}).second)
+        continue;
+      llvm::Value *Points0 = PointsTo(0, Offset0);
+      llvm::Value *Points1 = PointsTo(1, Offset1);
+      Add(CGF.Builder.CreateAnd(Points0, Points1));
+    }
+  }
+  return RValue::get(Result ? Result : CGF.Builder.getFalse());
+}
+
 RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
                                         const CallExpr *E,
                                         ReturnValueSlot ReturnValue) {
@@ -6093,6 +6203,11 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     EmitBuiltinNewDeleteCall(
         E->getCallee()->getType()->castAs<FunctionProtoType>(), E, true);
     return RValue::get(nullptr);
+
+  case Builtin::BI__builtin_is_pointer_interconvertible_with_class:
+  case Builtin::BI__builtin_is_corresponding_member:
+    return emitMemberPointerTrait(
+        *this, E, BuiltinID == Builtin::BI__builtin_is_corresponding_member);
 
   case Builtin::BI__builtin_is_aligned:
     return EmitBuiltinIsAligned(E);

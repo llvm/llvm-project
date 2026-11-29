@@ -17650,6 +17650,31 @@ bool IntExprEvaluator::VisitBuiltinCallExpr(const CallExpr *E,
       return Success(*result, E);
     return false;
 
+  case Builtin::BI__builtin_is_pointer_interconvertible_with_class:
+  case Builtin::BI__builtin_is_corresponding_member: {
+    const CXXRecordDecl *Classes[2] = {};
+    const ValueDecl *Members[2] = {};
+    for (unsigned I = 0, N = E->getNumArgs(); I != N; ++I) {
+      Classes[I] = E->getArg(I)
+                       ->getType()
+                       ->castAs<MemberPointerType>()
+                       ->getMostRecentCXXRecordDecl();
+      MemberPtr MP;
+      if (!EvaluateMemberPointer(E->getArg(I), MP, Info))
+        return false;
+      // After a cast to a pointer to member of a base class, the member is
+      // one of a derived class, not one of the pointer's class.
+      Members[I] = MP.isDerivedMember() ? nullptr : MP.getDecl();
+    }
+    const ASTContext &Ctx = Info.Ctx;
+    if (BuiltinOp == Builtin::BI__builtin_is_corresponding_member)
+      return Success(Ctx.isCorrespondingMember(Classes[0], Members[0],
+                                               Classes[1], Members[1]),
+                     E);
+    return Success(
+        Ctx.isPointerInterconvertibleWithClass(Classes[0], Members[0]), E);
+  }
+
   case Builtin::BI__builtin_ctz:
   case Builtin::BI__builtin_ctzl:
   case Builtin::BI__builtin_ctzll:

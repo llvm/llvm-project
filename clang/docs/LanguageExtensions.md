@@ -2200,6 +2200,32 @@ static_assert(__builtin_structured_binding_size(S) == 2);
 static_assert(get_binding<1>(S{}) == 42);
 ```
 
+### `__builtin_is_pointer_interconvertible_with_class` and `__builtin_is_corresponding_member` (C++)
+
+`__builtin_is_pointer_interconvertible_with_class(m)` and
+`__builtin_is_corresponding_member(m1, m2)` take pointers to members and return
+what `std::is_pointer_interconvertible_with_class` and
+`std::is_corresponding_member` ([meta.member]) return for them. The class that
+each trait checks is the class in the type of the pointer to member, which must
+be complete. GCC provides the same builtins.
+
+```c++
+struct A { int x; int y; };
+struct B { int p; int q; };
+static_assert(__builtin_is_pointer_interconvertible_with_class(&A::x));
+static_assert(!__builtin_is_pointer_interconvertible_with_class(&A::y));
+static_assert(__builtin_is_corresponding_member(&A::y, &B::q));
+```
+
+Both builtins can be used in constant expressions and at run time. Where the
+standard leaves a question open, they follow GCC: an unnamed bit-field counts
+as a first member, and a member of an anonymous struct corresponds to the
+member at the same position in an anonymous struct at the same position in the
+other class, if both are in the common initial sequence of those anonymous
+structs. A member of an anonymous union does not correspond to any member (GCC
+rejects that case), and a union that is not standard-layout is not
+pointer-interconvertible with its members (GCC says it is).
+
 ## Blocks
 
 The syntax and high-level language feature description is in

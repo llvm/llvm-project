@@ -2347,6 +2347,36 @@ static ExprResult BuiltinIsWithinLifetime(Sema &S, CallExpr *TheCall) {
   return TheCall;
 }
 
+/// Check a call to __builtin_is_pointer_interconvertible_with_class (one
+/// argument) or __builtin_is_corresponding_member (two arguments). Each
+/// argument is a pointer to member of a complete class.
+static ExprResult BuiltinMemberPointerTrait(Sema &S, CallExpr *TheCall,
+                                            unsigned NumArgs) {
+  if (S.checkArgCount(TheCall, NumArgs))
+    return ExprError();
+
+  for (unsigned I = 0; I != NumArgs; ++I) {
+    ExprResult Arg = S.DefaultFunctionArrayLvalueConversion(TheCall->getArg(I));
+    if (Arg.isInvalid())
+      return ExprError();
+    TheCall->setArg(I, Arg.get());
+    QualType ArgTy = Arg.get()->getType();
+    SourceLocation Loc = Arg.get()->getExprLoc();
+    const auto *MPT = ArgTy->getAs<MemberPointerType>();
+    if (!MPT) {
+      S.Diag(Loc, diag::err_builtin_member_pointer_trait_arg)
+          << TheCall->getDirectCallee() << ArgTy << Arg.get()->getSourceRange();
+      return ExprError();
+    }
+    CXXRecordDecl *RD = MPT->getMostRecentCXXRecordDecl();
+    if (S.RequireCompleteType(Loc, S.Context.getCanonicalTagType(RD),
+                              diag::err_incomplete_type) ||
+        S.RequireCompleteType(Loc, ArgTy, diag::err_incomplete_type))
+      return ExprError();
+  }
+  return TheCall;
+}
+
 static ExprResult BuiltinTriviallyRelocate(Sema &S, CallExpr *TheCall) {
   if (S.checkArgCount(TheCall, 3))
     return ExprError();
@@ -3502,6 +3532,10 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
     return BuiltinLaunder(*this, TheCall);
   case Builtin::BI__builtin_is_within_lifetime:
     return BuiltinIsWithinLifetime(*this, TheCall);
+  case Builtin::BI__builtin_is_pointer_interconvertible_with_class:
+    return BuiltinMemberPointerTrait(*this, TheCall, 1);
+  case Builtin::BI__builtin_is_corresponding_member:
+    return BuiltinMemberPointerTrait(*this, TheCall, 2);
   case Builtin::BI__builtin_trivially_relocate:
     return BuiltinTriviallyRelocate(*this, TheCall);
   case Builtin::BI__builtin_clear_padding: {

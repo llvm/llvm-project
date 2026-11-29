@@ -13567,6 +13567,8 @@ def err_builtin_assume_aligned_invalid_arg : Error<
 def err_builtin_is_within_lifetime_invalid_arg : Error<
   "%select{non-|function }0pointer argument to '__builtin_is_within_lifetime' "
   "is not allowed">;
+def err_builtin_member_pointer_trait_arg : Error<
+  "argument to %0 must be a pointer to member, not %1">;
 
 // A multi-component builtin type diagnostic. The first component broadly
 // selects a scalar or container type (scalar, vector or matrix). The second
