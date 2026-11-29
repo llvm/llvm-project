@@ -1120,7 +1120,13 @@ SCEVExpander::getAddRecExprPHILiterally(const SCEVAddRecExpr *Normalized,
       Builder.CreatePHI(ExpandTy, pred_size(Header), Twine(IVName) + ".iv");
 
   // Create the step instructions and populate the PHI.
+  SmallPtrSet<BasicBlock *, 4> PredSeen;
   for (BasicBlock *Pred : predecessors(Header)) {
+    if (!PredSeen.insert(Pred).second) {
+      PN->addIncoming(PN->getIncomingValueForBlock(Pred), Pred);
+      continue;
+    }
+
     // Add a start value.
     if (!L->contains(Pred)) {
       PN->addIncoming(StartV, Pred);
