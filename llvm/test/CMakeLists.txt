@@ -198,7 +198,7 @@ if (TARGET Ciao)
 endif()
 
 if (LLVM_ENABLE_ONDISK_CAS AND LLVM_ENABLE_PIC)
-  list(APPEND LLVM_TEST_DEPENDS CASPluginTest CASPluginTestNoValidation)
+  list(APPEND LLVM_TEST_DEPENDS CASPluginTest)
 endif()
 
 if(LLVM_INCLUDE_EXAMPLES)
