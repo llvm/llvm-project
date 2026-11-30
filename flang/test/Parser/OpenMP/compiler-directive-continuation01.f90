@@ -67,6 +67,13 @@ end
 ! that is immediately followed by the continued text, with no white space or
 ! ampersand in between (https://github.com/llvm/llvm-project/issues/198771).
 ! CHECK-LABEL: {{SUBROUTINE|subroutine}} mixed_form4
+! CHECK-E:{{^}}      i = 1&
+! CHECK-E:{{^}}!$    +10 &
+! CHECK-E:{{^}}!$   &+100&
+! CHECK-E:{{^}}!$   &+ 1000&
+! CHECK-E:{{^}}     &+ 10000&
+! CHECK-E:{{^}}!$   & +100000&
+! CHECK-E:{{^}}     & +1000000
 ! CHECK-OMP: i=1111111_4
 ! CHECK-NO-OMP: i=1010001_4
 subroutine mixed_form4()
@@ -82,6 +89,9 @@ end subroutine
 
 ! Same, but continuing a conditional compilation line.
 ! CHECK-LABEL: {{SUBROUTINE|subroutine}} mixed_form5
+! CHECK-E:{{^}}!$    i = 1&
+! CHECK-E:{{^}}!$   &+10&
+! CHECK-E:{{^}}!$   &*2
 ! CHECK-OMP: i=21_4
 ! CHECK-NO-OMP-NOT: i=21_4
 subroutine mixed_form5()
@@ -93,6 +103,8 @@ end subroutine
 ! An initial line still needs white space after the sentinel, so these
 ! are comments.
 ! CHECK-LABEL: {{SUBROUTINE|subroutine}} initial_line
+! CHECK-E-NOT: i = 5
+! CHECK-E-NOT: j = 6
 ! CHECK-OMP-NOT: i=5_4
 ! CHECK-OMP-NOT: j=6_4
 subroutine initial_line()
@@ -101,6 +113,7 @@ subroutine initial_line()
 end subroutine
 
 ! Comment lines between continued conditional compilation lines.
+! No -E check: -E turns comments into blank lines, which breaks continuation.
 ! CHECK-LABEL: {{SUBROUTINE|subroutine}} cond_comment
 ! CHECK-OMP: i=5_4
 subroutine cond_comment()
@@ -111,6 +124,7 @@ subroutine cond_comment()
 end subroutine
 
 ! Same as above, but with blanks between the sentinel and the comment.
+! No -E check: -E turns comments into blank lines, which breaks continuation.
 ! CHECK-LABEL: {{SUBROUTINE|subroutine}} cond_comment_blanks
 ! CHECK-OMP: i=7_4
 subroutine cond_comment_blanks()
@@ -122,6 +136,8 @@ end subroutine
 
 ! Digits following the sentinel on a continuation line.
 ! CHECK-LABEL: {{SUBROUTINE|subroutine}} digits
+! CHECK-E:{{^}}      i = 12&
+! CHECK-E:{{^}}!$   &34&
 ! CHECK-OMP: i=1234_4
 ! CHECK-NO-OMP: i=12_4
 subroutine digits()
@@ -133,6 +149,7 @@ end subroutine
 ! A name longer than any sentinel following the sentinel on a continuation
 ! line.
 ! CHECK-LABEL: {{SUBROUTINE|subroutine}} longname
+! CHECK-E:{{^}}!$   &+abcdefghij &
 ! CHECK-OMP: i=1_4+abcdefghij
 ! CHECK-NO-OMP: i=1_4{{$}}
 subroutine longname()
@@ -144,6 +161,7 @@ end subroutine
 
 ! A digit following the sentinel on an initial line: this is a comment.
 ! CHECK-LABEL: {{SUBROUTINE|subroutine}} initial_digit
+! CHECK-E-NOT: k = 7
 ! CHECK-OMP-NOT: k=7_4
 subroutine initial_digit()
 !$1 k = 7
