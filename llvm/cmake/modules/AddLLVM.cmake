@@ -471,6 +471,15 @@ if (NOT DEFINED LLVM_LINKER_DETECTED AND NOT WIN32)
       message(STATUS "Linker detection: unknown")
     endif()
   endif()
+
+  if("${CMAKE_SYSTEM_NAME}" MATCHES "Darwin")
+    include(CheckLinkerFlag)
+    # Linkers that support Darwin allow a setting to internalize all symbol exports,
+    # aiding in reducing binary size and often is applicable for executables.
+    check_linker_flag(C "-Wl,-no_exported_symbols" LLVM_LINKER_SUPPORTS_NO_EXPORTED_SYMBOLS)
+  else()
+    set(LLVM_LINKER_SUPPORTS_NO_EXPORTED_SYMBOLS OFF CACHE INTERNAL "")
+  endif()
 endif()
 
 function(add_link_opts target_name)
