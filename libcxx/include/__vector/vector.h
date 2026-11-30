@@ -711,14 +711,21 @@ private:
   // per-element bounds checks. This only relies on the vector's own invariants, never on positions passed in by users.
   //
   // With the pointer-based layout, current compilers can only use this for single-byte element types (see
-  // https://llvm.org/PR101372); with the size-based layout, it works for all types.
+  // https://llvm.org/PR101372), so the assumption is only added where it removes checks today: with the size-based
+  // layout, or with single-byte element types.
+  // TODO: Remove the restriction on the element size once https://llvm.org/PR101372 is fixed.
   _LIBCPP_CONSTEXPR_SINCE_CXX20 _LIBCPP_HIDE_FROM_ABI void __assume_valid_bounds() const _NOEXCEPT {
-    auto __begin = std::__to_address(__layout_.__begin_ptr());
-    auto __end   = std::__to_address(__layout_.__end_ptr());
-    auto __cap   = std::__to_address(__layout_.__capacity_ptr());
-    _LIBCPP_ASSERT_INTERNAL(__begin <= __end && __end <= __cap, "vector: begin, end and capacity are inconsistent");
-    std::__assume(__begin <= __end);
-    std::__assume(__end <= __cap);
+#  ifndef _LIBCPP_ABI_VECTOR_LAYOUT_SIZE_BASED
+    if _LIBCPP_CONSTEXPR (sizeof(value_type) == 1)
+#  endif
+    {
+      auto __begin = std::__to_address(__layout_.__begin_ptr());
+      auto __end   = std::__to_address(__layout_.__end_ptr());
+      auto __cap   = std::__to_address(__layout_.__capacity_ptr());
+      _LIBCPP_ASSERT_INTERNAL(__begin <= __end && __end <= __cap, "vector: begin, end and capacity are inconsistent");
+      std::__assume(__begin <= __end);
+      std::__assume(__end <= __cap);
+    }
   }
 #endif
 
