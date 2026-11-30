@@ -3366,7 +3366,7 @@ calculates the offset (in bytes) to a given member of the given type.
 **Syntax**:
 
 ```c++
-consteval size_t __builtin_offsetof(type-name, member-designator);
+constexpr size_t __builtin_offsetof(type-name, member-designator);
 ```
 
 **Example of Use**:
