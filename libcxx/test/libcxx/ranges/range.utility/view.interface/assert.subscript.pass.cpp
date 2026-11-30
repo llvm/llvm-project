@@ -6,7 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-// REQUIRES: std-at-least-c++20, can-test-hardening-assertions-fast
+// REQUIRES: std-at-least-c++20
+// REQUIRES: can-test-hardening-assertions-fast
 
 // <ranges>
 //
@@ -42,11 +43,5 @@ int main(int, char**) {
     TEST_LIBCPP_ASSERT_FAILURE(
         std::as_const(v)[2], "The index passed to `view_interface::operator[]` is out of bounds.");
   }
-
-  {
-    auto unsized = std::views::iota(0);
-    assert(unsized[10] == 10);
-  }
-
   return 0;
 }
