@@ -55,7 +55,8 @@ Specifies the encoding of the input file. Valid arguments are:
 - `S` (current locale's character set)
 - `utf8` (UTF-8)
 The default is `--encoding=S`, unless a {option}`--unicode` value other than
-`--unicode=locale` is used, in which case the default is `--encoding=utf8`.
+`--unicode=default/locale` is used, in which case the default is
+`--encoding=utf8`.
 :::
 
 :::{option} --help, -h
@@ -118,13 +119,13 @@ $ llvm-strings -t x test.o
 
 :::{option} --unicode=<unicode>, -U
 Specifies how non-ASCII characters are handled. Valid arguments are:
-- `default`
+- `d`/`default`
 - `utf8` (UTF-8)
-- `invalid` (non-ASCII characters are considered nonprintable)
-- `locale` (current locale's character set)
-- `escape` (code point printed in `\u00a0` notation)
-- `hex` (UTF-8 byte representation printed in `<0xc2a0>` notation)
-- `highlight` (as `escape`, but highlighted)
+- `i`/`invalid` (non-ASCII characters are considered nonprintable)
+- `l`/`locale` (current locale's character set)
+- `e`/`escape` (code point printed in `\u00a0` notation)
+- `x`/`hex` (UTF-8 byte representation printed in `<0xc2a0>` notation)
+- `h`/`highlight` (as `escape`, but highlighted)
 
 The default, or `--unicode=default`, is `--unicode=locale` if
 {option}`--encoding=S` is used, otherwise `--unicode=utf8`.

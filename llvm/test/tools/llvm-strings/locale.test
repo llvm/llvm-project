@@ -63,13 +63,13 @@ RUN: %if locale-ja_JP.ISO2022-JP %{ env LANG=ja_JP.ISO2022-JP \
 RUN: llvm-strings -eutf8 -Ulocale %t | FileCheck --match-full-lines --strict-whitespace --check-prefixes CHECK-OUT-ISO2022-JP %s %} \
 RUN: %else %{ echo ja_JP.ISO2022-JP locale not supported, skipping test %}
 
-CHECK-OUT-US-ASCII:Hello\U0001F603
-CHECK-OUT-US-ASCII:\u3053\u3093\u306B\u3061\u306F
-CHECK-OUT-ISO8859-1:Hello\U0001F603
-CHECK-OUT-ISO8859-1:\u3053\u3093\u306B\u3061\u306F
+CHECK-OUT-US-ASCII:Hello\U0001f603
+CHECK-OUT-US-ASCII:\u3053\u3093\u306b\u3061\u306f
+CHECK-OUT-ISO8859-1:Hello\U0001f603
+CHECK-OUT-ISO8859-1:\u3053\u3093\u306b\u3061\u306f
 CHECK-OUT-UTF-8:Hello{{\xf0\x9f\x98\x83}}
 CHECK-OUT-UTF-8:{{\xe3\x81\x93\xe3\x82\x93\xe3\x81\xab\xe3\x81\xa1\xe3\x81\xaf}}
-CHECK-OUT-SJIS:Hello\U0001F603
+CHECK-OUT-SJIS:Hello\U0001f603
 CHECK-OUT-SJIS:{{\x82\xb1\x82\xf1\x82\xc9\x82\xbf\x82\xcd}}
-CHECK-OUT-ISO2022-JP:Hello\U0001F603
+CHECK-OUT-ISO2022-JP:Hello\U0001f603
 CHECK-OUT-ISO2022-JP:{{\x1b}}$B$3$s$K$A$O{{\x1b}}(B

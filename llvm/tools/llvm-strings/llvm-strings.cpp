@@ -313,9 +313,9 @@ struct CharSet {
                       Unicode == Unicode::Highlight ? ColorMode::Auto
                                                     : ColorMode::Disable);
         if (Ch <= 0xFFFF)
-          COS << "\\u" << utohexstr(Ch, false, 4);
+          COS << "\\u" << utohexstr(Ch, true, 4);
         else
-          COS << "\\U" << utohexstr(Ch, false, 8);
+          COS << "\\U" << utohexstr(Ch, true, 8);
         return;
       }
 
@@ -454,15 +454,9 @@ struct CharSet {
     }
 
     static void writeChar(raw_ostream &OS, UTF32 Ch) {
-      if (Ch >= 0x80 && Unicode == Unicode::Locale) {
-        char Buf[MB_LEN_MAX];
-        std::mbstate_t OutMBState{};
-        const size_t BytesWritten = crtomb(Buf, Ch, &OutMBState);
-        if (BytesWritten != (size_t)-1) {
-          OS << StringRef(Buf, BytesWritten);
-          return;
-        }
-      }
+      assert(Unicode != Unicode::Locale &&
+             "MultiByteStateless should not write strings once character at a "
+             "time with --unicode=locale");
       Base::writeChar(OS, Ch);
     }
 
@@ -587,8 +581,20 @@ struct CharSet {
       while (Cur != End) {
         UTF32 UCh;
         UTF32 *UTF32Next = &UCh;
-        ConvertUTF8toUTF32(&Cur, End, &UTF32Next, &UCh + 1, strictConversion);
+        [[maybe_unused]] const auto Res = ConvertUTF8toUTF32(
+            &Cur, End, &UTF32Next, &UCh + 1, strictConversion);
+        assert((Res == conversionOK || Res == targetExhausted) &&
+               "If a string was initially valid, it cannot to become invalid "
+               "when re-reading");
         writeChar(OS, UCh);
+      }
+    }
+
+    void endString(raw_ostream &OS) {
+      if (Unicode == Unicode::Locale) {
+        MultiByteStateful::endString(OS);
+      } else {
+        Base::endString(OS);
       }
     }
   };
@@ -881,12 +887,18 @@ int main(int argc, char **argv) {
   if (UnicodeArg) {
     auto UnicodeVal =
         llvm::StringSwitch<std::optional<enum Unicode>>(UnicodeArg->getValue())
+            .Case("d", Unicode)
             .Case("default", Unicode)
             .Case("utf8", Unicode::Utf8)
+            .Case("i", Unicode::Invalid)
             .Case("invalid", Unicode::Invalid)
+            .Case("l", Unicode::Locale)
             .Case("locale", Unicode::Locale)
+            .Case("e", Unicode::Escape)
             .Case("escape", Unicode::Escape)
+            .Case("x", Unicode::Hex)
             .Case("hex", Unicode::Hex)
+            .Case("h", Unicode::Highlight)
             .Case("highlight", Unicode::Highlight)
             .Default(std::nullopt);
     if (!UnicodeVal)
