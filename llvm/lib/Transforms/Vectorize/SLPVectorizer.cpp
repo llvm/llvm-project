@@ -462,9 +462,6 @@ public:
     return Candidate.isReducedCmpBitcastRoot();
   }
 
-  /// Returns true if the tree is a reduction tree.
-  bool isReductionTree() const { return Candidate.isReductionTree(); }
-
   /// Builds external uses of the vectorized scalars, i.e. the list of
   /// vectorized scalars to be extracted, their lanes and their scalar users. \p
   /// ExternallyUsedValues contains additional list of external uses to handle
@@ -2336,6 +2333,18 @@ public:
       return UI && isDeleted(UI);
     });
   }
+
+  /// Checks that every instruction appears once in the list and if not, packs
+  /// them, building \p ReuseShuffleIndices mask and mutating \p VL. The list of
+  /// unique scalars is extended by poison values to the whole register size.
+  ///
+  /// \returns false if \p VL could not be uniquified, in which case \p VL is
+  /// unchanged and \p ReuseShuffleIndices is empty.
+  bool tryToFindDuplicates(
+      const VectorizeOptions &Opts, SmallVectorImpl<Value *> &VL,
+      SmallVectorImpl<int> &ReuseShuffleIndices, const TargetTransformInfo &TTI,
+      const TargetLibraryInfo &TLI, const InstructionsState &S,
+      const EdgeInfo &UserTreeIdx, bool BuildGatherOnly = true) const;
 
   /// Checks if it is legal and profitable to build SplitVectorize node for the
   /// given \p VL.
@@ -10242,20 +10251,11 @@ public:
 };
 } // namespace
 
-/// Checks that every instruction appears once in the list and if not, packs
-/// them, building \p ReuseShuffleIndices mask and mutating \p VL. The list of
-/// unique scalars is extended by poison values to the whole register size.
-///
-/// \returns false if \p VL could not be uniquified, in which case \p VL is
-/// unchanged and \p ReuseShuffleIndices is empty.
-static bool tryToFindDuplicates(const VectorizeOptions &Opts,
-                                SmallVectorImpl<Value *> &VL,
-                                SmallVectorImpl<int> &ReuseShuffleIndices,
-                                const TargetTransformInfo &TTI,
-                                const TargetLibraryInfo &TLI,
-                                const InstructionsState &S,
-                                const BoUpSLP::EdgeInfo &UserTreeIdx,
-                                const BoUpSLP &R, bool BuildGatherOnly = true) {
+bool BoUpSLP::tryToFindDuplicates(
+    const VectorizeOptions &Opts, SmallVectorImpl<Value *> &VL,
+    SmallVectorImpl<int> &ReuseShuffleIndices, const TargetTransformInfo &TTI,
+    const TargetLibraryInfo &TLI, const InstructionsState &S,
+    const EdgeInfo &UserTreeIdx, bool BuildGatherOnly) const {
   // TODO: Reordering of struct types is not supported.
   if (isa<StructType>(getValueType(VL.front(), Opts.slp_revec))) {
     LLVM_DEBUG(dbgs() << "SLP: struct type in bundle.\n");
@@ -10345,19 +10345,19 @@ static bool tryToFindDuplicates(const VectorizeOptions &Opts,
       return std::make_pair(false, false);
     auto GetLoadsState = [&](ArrayRef<Value *> Loads) {
       assert(S && S.getOpcode() == Instruction::Load && "Expected load.");
-      BoUpSLP::OrdersType Order;
+      OrdersType Order;
       SmallVector<Value *> PointerOps;
-      BoUpSLP::StridedPtrInfo SPtrInfo;
-      return R.canVectorizeLoads(Loads, S.getMainOp(), Order, PointerOps,
-                                 SPtrInfo);
+      StridedPtrInfo SPtrInfo;
+      return canVectorizeLoads(Loads, S.getMainOp(), Order, PointerOps,
+                               SPtrInfo);
     };
     auto CheckLoads = [&](ArrayRef<Value *> Loads, bool IncludeGather) {
-      BoUpSLP::LoadsState Res = GetLoadsState(Loads);
-      return (IncludeGather && Res == BoUpSLP::LoadsState::Gather) ||
-             Res == BoUpSLP::LoadsState::ScatterVectorize ||
-             Res == BoUpSLP::LoadsState::StridedVectorize ||
-             Res == BoUpSLP::LoadsState::CompressVectorize ||
-             Res == BoUpSLP::LoadsState::BlendedLoadVectorize;
+      LoadsState Res = GetLoadsState(Loads);
+      return (IncludeGather && Res == LoadsState::Gather) ||
+             Res == LoadsState::ScatterVectorize ||
+             Res == LoadsState::StridedVectorize ||
+             Res == LoadsState::CompressVectorize ||
+             Res == LoadsState::BlendedLoadVectorize;
     };
     // Operand of the root tree entry on the vectorize path: always pack the
     // scalars (PackProfitable=true). Choose between keeping the original VL
@@ -10387,8 +10387,8 @@ static bool tryToFindDuplicates(const VectorizeOptions &Opts,
     auto *VecTy = cast<VectorType>(getWidenedType(ScalarTy, VL.size()));
     auto *UniquesVecTy =
         cast<VectorType>(getWidenedType(ScalarTy, NumUniqueScalarValues));
-    const unsigned NumParts = R.getNumberOfParts(VecTy, ScalarTy);
-    const unsigned UniquesNumParts = R.getNumberOfParts(UniquesVecTy, ScalarTy);
+    const unsigned NumParts = getNumberOfParts(VecTy, ScalarTy);
+    const unsigned UniquesNumParts = getNumberOfParts(UniquesVecTy, ScalarTy);
     // No need to schedule scalars and only single register used? Use original
     // scalars, do not pack.
     if (!RequireScheduling) {
@@ -10401,7 +10401,7 @@ static bool tryToFindDuplicates(const VectorizeOptions &Opts,
           UniquesNumParts <= NumParts)
         return std::make_pair(true, false);
     }
-    const TTI::TargetCostKind CostKind = R.getCostKind();
+    const TTI::TargetCostKind CostKind = getCostKind();
     InstructionCost ReusesCost = getShuffleCost(
         TTI, TTI::SK_PermuteSingleSrc, VecTy, CostKind,
         NumUniqueScalarValues > VL.size() / 2 ? ArrayRef<int>()
@@ -10434,7 +10434,7 @@ static bool tryToFindDuplicates(const VectorizeOptions &Opts,
     if (S && S.getOpcode() == Instruction::Load) {
       // The poison lanes are covered by a single wide load, nothing to pack.
       if (any_of(VL, IsaPred<PoisonValue>) &&
-          GetLoadsState(VL) == BoUpSLP::LoadsState::Vectorize)
+          GetLoadsState(VL) == LoadsState::Vectorize)
         return std::make_pair(true, true);
       bool UniquesVectorized =
           CheckLoads(UniqueValues, /*IncludeGather=*/false);
@@ -10443,7 +10443,7 @@ static bool tryToFindDuplicates(const VectorizeOptions &Opts,
         // The unique loads are consecutive: pack them unless the masked
         // gather of the originals is cheaper than the wide load + reshuffle.
         if (UseOriginal &&
-            GetLoadsState(UniqueValues) == BoUpSLP::LoadsState::Vectorize) {
+            GetLoadsState(UniqueValues) == LoadsState::Vectorize) {
           auto *LI0 = cast<LoadInst>(S.getMainOp());
           InstructionCost PackCost =
               ReusesCost + TTI.getMemoryOpCost(
@@ -10461,7 +10461,7 @@ static bool tryToFindDuplicates(const VectorizeOptions &Opts,
       }
     }
     bool CanSkipBVCost =
-        (!BuildGatherOnly && !RequireScheduling) || R.hasSameNode(S, VL);
+        (!BuildGatherOnly && !RequireScheduling) || hasSameNode(S, VL);
     InstructionCost InsertsCost =
         CanSkipBVCost
             ? InstructionCost(TTI::TCC_Free)
@@ -10489,7 +10489,7 @@ static bool tryToFindDuplicates(const VectorizeOptions &Opts,
       if (S && S.getOpcode() != Instruction::Load) {
         unsigned EltBits =
             S.getMainOp()->getDataLayout().getTypeSizeInBits(ScalarTy);
-        unsigned MinVF = R.getMinVF(EltBits);
+        unsigned MinVF = getMinVF(EltBits);
         auto RegWidth = [&](unsigned N) {
           return std::max(
               getFullVectorNumberOfElements(TTI, ScalarTy, N, Opts.slp_revec),
@@ -10536,7 +10536,7 @@ static bool tryToFindDuplicates(const VectorizeOptions &Opts,
     }
     InstructionCost CostDiff = UniquesCost - InsertsCost;
     if (CostDiff < TTI::TCC_Expensive ||
-        (R.getTreeSize() == 0 && R.isReductionTree() &&
+        (getTreeSize() == 0 && Candidate.isReductionTree() &&
          CostDiff == TTI::TCC_Expensive))
       return std::make_pair(S && (!S.isAltShuffle() || !BuildGatherOnly),
                             false);
@@ -12849,7 +12849,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
     }
     if (Legality.tryToFindDuplicates())
       (void)tryToFindDuplicates(Opts, VL, ReuseShuffleIndices, *TTI, *TLI, S,
-                                UserTreeIdx, *this);
+                                UserTreeIdx);
 
     newGatherTreeEntry(VL, S, UserTreeIdx, ReuseShuffleIndices);
     return;
@@ -12890,7 +12890,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
 
   // Check that every instruction appears once in this bundle.
   if (!tryToFindDuplicates(Opts, VL, ReuseShuffleIndices, *TTI, *TLI, S,
-                           UserTreeIdx, *this, /*BuildGatherOnly=*/false)) {
+                           UserTreeIdx, /*BuildGatherOnly=*/false)) {
     newGatherTreeEntry(VL, S, UserTreeIdx, ReuseShuffleIndices);
     return;
   }
@@ -16852,7 +16852,7 @@ public:
     // credited back for the gathers directly feeding the reduction.
     // Instructions vectorized elsewhere are skipped: their scalar cost is
     // already a part of the scalar baseline.
-    if (R.isReductionTree() &&
+    if (R.Candidate.isReductionTree() &&
         (!E.UserTreeIndex || E.UserTreeIndex.UserTE->Idx == 0)) {
       auto GetScalarCost = [&](Instruction *I) {
         return isa<CastInst>(I)
