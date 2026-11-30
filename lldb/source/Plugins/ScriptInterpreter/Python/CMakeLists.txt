@@ -97,16 +97,10 @@ if (LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
     PUBLIC ${PYTHON_SABI_LIBRARY_DIRS})
 else()
   if (WIN32 AND LLDB_ENABLE_PYTHON_LIMITED_API)
-    if (MINGW)
-      if (NOT Python3_SABI_LIBRARIES)
-        message(SEND_ERROR "LLDB_ENABLE_PYTHON_LIMITED_API on MinGW requires the Python stable ABI library (libpython3.dll.a)")
-      endif()
-      set(python_link_libs ${Python3_SABI_LIBRARIES})
-    else()
-      # On Windows in MSVC mode, with the limited API, the Python import
-      # library is selected via #pragma comment(lib, ...) in pyconfig.h
-      # based on Py_LIMITED_API.
+    if (NOT TARGET Python3::SABIModule)
+      message(SEND_ERROR "LLDB_ENABLE_PYTHON_LIMITED_API on Windows requires the Python stable ABI library ((lib)python3)")
     endif()
+    set(python_link_libs Python3::SABIModule)
   else()
     # On all other platforms, always link Python3_LIBRARIES explicitly.
     set(python_link_libs ${Python3_LIBRARIES})
