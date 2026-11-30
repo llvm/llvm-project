@@ -810,14 +810,14 @@ ConstraintSatisfactionChecker::SubstitutionInTemplateArguments(
 
   // We don't want the template argument substitution into parameter
   // mappings to preserve the outer depths.
+  // Note that sometimes the substitution succeeds even with a SFINAE failure.
+  // Access-control failures are diagnosed as SFINAE, so check the trap as well
+  // to avoid treating the constraint as satisfied.
+  // See https://github.com/llvm/llvm-project/issues/246008.
   if (S.SubstTemplateArgumentsInParameterMapping(
           Constraint.getParameterMapping(), Constraint.getBeginLoc(), MLTAL,
           SubstArgs) ||
       Trap.hasErrorOccurred()) {
-    // Access-control failures are diagnosed as SFINAE, so they don't make
-    // SubstTemplateArgumentsInParameterMapping return true. Check the trap
-    // as well, otherwise the constraint is incorrectly treated as satisfied.
-    // See https://github.com/llvm/llvm-project/issues/246008.
     Satisfaction.IsSatisfied = false;
     if (Trap.hasErrorOccurred())
       consumeSFINAEFailure(Info, Satisfaction);
