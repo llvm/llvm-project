@@ -1953,6 +1953,24 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
     }
   }
 
+  // An arithmetic shift distributes over bitwise logic, and shifting
+  // X << nsw Z back right gives X:
+  // ((X << nsw Z) bitop Y) >>s Z --> X bitop (Y >>s Z)
+  Value *X, *Y;
+  if (match(Op0, m_OneUse(m_c_BitwiseLogic(
+                     m_NSWShl(m_Value(X), m_Specific(Op1)), m_Value(Y))))) {
+    auto *Op0BO = cast<BinaryOperator>(Op0);
+    // The low bits of the 'and' are zero whatever Y is, so 'exact' on the old
+    // shift says nothing about the bits shifted out of Y.
+    Value *NewAShr = Builder.CreateAShr(
+        Y, Op1, "", I.isExact() && Op0BO->getOpcode() != Instruction::And);
+    auto *NewBinOp = BinaryOperator::Create(Op0BO->getOpcode(), X, NewAShr);
+    if (auto *Disjoint = dyn_cast<PossiblyDisjointInst>(Op0))
+      cast<PossiblyDisjointInst>(NewBinOp)->setIsDisjoint(
+          Disjoint->isDisjoint());
+    return NewBinOp;
+  }
+
   const SimplifyQuery Q = SQ.getWithInstruction(&I);
   if (setShiftFlags(I, Q))
     return &I;
@@ -1960,7 +1978,6 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
   // Prefer `-(x & 1)` over `(x << (bitwidth(x)-1)) a>> (bitwidth(x)-1)`
   // as the pattern to splat the lowest bit.
   // FIXME: iff X is already masked, we don't need the one-use check.
-  Value *X;
   if (match(Op1, m_SpecificIntAllowPoison(BitWidth - 1)) &&
       match(Op0, m_OneUse(m_Shl(m_Value(X),
                                 m_SpecificIntAllowPoison(BitWidth - 1))))) {

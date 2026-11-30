@@ -1225,9 +1225,8 @@ define i32 @ashr_multiuse(i32 %x) {
 
 define i32 @shl_or_ashr(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_or_ashr(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[OR:%.*]] = or i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[OR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = or i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1238,9 +1237,8 @@ define i32 @shl_or_ashr(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_xor_ashr(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_xor_ashr(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[XOR:%.*]] = xor i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[XOR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = xor i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1251,9 +1249,8 @@ define i32 @shl_xor_ashr(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_and_ashr(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_and_ashr(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[AND]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = and i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1264,10 +1261,9 @@ define i32 @shl_and_ashr(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_or_ashr_comm(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_or_ashr_comm(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
 ; CHECK-NEXT:    [[Y2:%.*]] = mul i32 [[Y:%.*]], [[Y]]
-; CHECK-NEXT:    [[OR:%.*]] = or i32 [[Y2]], [[SHL]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[OR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y2]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = or i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1279,10 +1275,9 @@ define i32 @shl_or_ashr_comm(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_xor_ashr_comm(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_xor_ashr_comm(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
 ; CHECK-NEXT:    [[Y2:%.*]] = mul i32 [[Y:%.*]], [[Y]]
-; CHECK-NEXT:    [[XOR:%.*]] = xor i32 [[Y2]], [[SHL]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[XOR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y2]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = xor i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1294,10 +1289,9 @@ define i32 @shl_xor_ashr_comm(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_and_ashr_comm(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_and_ashr_comm(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
 ; CHECK-NEXT:    [[Y2:%.*]] = mul i32 [[Y:%.*]], [[Y]]
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[Y2]], [[SHL]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[AND]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y2]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = and i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1311,9 +1305,8 @@ define i32 @shl_and_ashr_comm(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_or_ashr_exact(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_or_ashr_exact(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[OR:%.*]] = or i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i32 [[OR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr exact i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = or i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1324,9 +1317,8 @@ define i32 @shl_or_ashr_exact(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_xor_ashr_exact(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_xor_ashr_exact(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[XOR:%.*]] = xor i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i32 [[XOR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr exact i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = xor i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1340,9 +1332,8 @@ define i32 @shl_xor_ashr_exact(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_and_ashr_exact(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_and_ashr_exact(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i32 [[AND]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = and i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1355,9 +1346,8 @@ define i32 @shl_and_ashr_exact(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_or_disjoint_ashr(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_or_disjoint_ashr(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[OR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = or disjoint i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1368,9 +1358,8 @@ define i32 @shl_or_disjoint_ashr(i32 %x, i32 %c, i32 %y) {
 
 define i32 @shl_or_disjoint_ashr_exact(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_or_disjoint_ashr_exact(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i32 [[OR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr exact i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = or disjoint i32 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
@@ -1381,9 +1370,8 @@ define i32 @shl_or_disjoint_ashr_exact(i32 %x, i32 %c, i32 %y) {
 
 define i8 @shl_nuw_nsw_xor_ashr(i8 %x, i8 %c, i8 %y) {
 ; CHECK-LABEL: @shl_nuw_nsw_xor_ashr(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nuw nsw i8 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[XOR:%.*]] = xor i8 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i8 [[XOR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i8 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nuw nsw i8 %x, %c
@@ -1394,9 +1382,8 @@ define i8 @shl_nuw_nsw_xor_ashr(i8 %x, i8 %c, i8 %y) {
 
 define i8 @shl_or_ashr_const_amount(i8 %x, i8 %y) {
 ; CHECK-LABEL: @shl_or_ashr_const_amount(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 3
-; CHECK-NEXT:    [[OR:%.*]] = or i8 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i8 [[OR]], 3
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i8 [[Y:%.*]], 3
+; CHECK-NEXT:    [[R:%.*]] = or i8 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nsw i8 %x, 3
@@ -1407,9 +1394,8 @@ define i8 @shl_or_ashr_const_amount(i8 %x, i8 %y) {
 
 define i8 @shl_and_ashr_max_amount(i8 %x, i8 %y) {
 ; CHECK-LABEL: @shl_and_ashr_max_amount(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 7
-; CHECK-NEXT:    [[AND:%.*]] = and i8 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[AND]], 7
+; CHECK-NEXT:    [[ISNEG:%.*]] = icmp slt i8 [[Y:%.*]], 0
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[ISNEG]], i8 [[X:%.*]], i8 0
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nsw i8 %x, 7
@@ -1420,9 +1406,8 @@ define i8 @shl_and_ashr_max_amount(i8 %x, i8 %y) {
 
 define i8 @shl_xor_ashr_const_operand(i8 %x, i8 %c) {
 ; CHECK-LABEL: @shl_xor_ashr_const_operand(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[XOR:%.*]] = xor i8 [[SHL]], 42
-; CHECK-NEXT:    [[R:%.*]] = ashr i8 [[XOR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = lshr i8 42, [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret i8 [[R]]
 ;
   %shl = shl nsw i8 %x, %c
@@ -1433,9 +1418,8 @@ define i8 @shl_xor_ashr_const_operand(i8 %x, i8 %c) {
 
 define <2 x i8> @shl_xor_ashr_splat(<2 x i8> %x, <2 x i8> %y) {
 ; CHECK-LABEL: @shl_xor_ashr_splat(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw <2 x i8> [[X:%.*]], splat (i8 3)
-; CHECK-NEXT:    [[XOR:%.*]] = xor <2 x i8> [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr <2 x i8> [[XOR]], splat (i8 3)
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr <2 x i8> [[Y:%.*]], splat (i8 3)
+; CHECK-NEXT:    [[R:%.*]] = xor <2 x i8> [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret <2 x i8> [[R]]
 ;
   %shl = shl nsw <2 x i8> %x, splat (i8 3)
@@ -1446,9 +1430,8 @@ define <2 x i8> @shl_xor_ashr_splat(<2 x i8> %x, <2 x i8> %y) {
 
 define <2 x i8> @shl_and_ashr_vec(<2 x i8> %x, <2 x i8> %c, <2 x i8> %y) {
 ; CHECK-LABEL: @shl_and_ashr_vec(
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw <2 x i8> [[X:%.*]], [[C:%.*]]
-; CHECK-NEXT:    [[AND:%.*]] = and <2 x i8> [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr <2 x i8> [[AND]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr <2 x i8> [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = and <2 x i8> [[X:%.*]], [[TMP1]]
 ; CHECK-NEXT:    ret <2 x i8> [[R]]
 ;
   %shl = shl nsw <2 x i8> %x, %c
@@ -1463,8 +1446,8 @@ define i32 @shl_or_ashr_use_shl(i32 %x, i32 %c, i32 %y) {
 ; CHECK-LABEL: @shl_or_ashr_use_shl(
 ; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
 ; CHECK-NEXT:    call void @use(i32 [[SHL]])
-; CHECK-NEXT:    [[OR:%.*]] = or i32 [[SHL]], [[Y:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[OR]], [[C]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y:%.*]], [[C]]
+; CHECK-NEXT:    [[R:%.*]] = or i32 [[X]], [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %shl = shl nsw i32 %x, %c
