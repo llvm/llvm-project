@@ -1,4 +1,5 @@
-## Check that ignoring a function removes its previously registered entry patch.
+## Check that ignoring a function after it is selected for patching preserves
+## its original entry and that other required entry patches are still applied.
 
 # RUN: llvm-mc -triple=aarch64 -filetype=obj %s -o %t.o
 # RUN: ld.lld --emit-relocs -e _start %t.o -o %t.exe
@@ -33,8 +34,6 @@ patched_target:
   ret
   .size patched_target, .-patched_target
 
-## This function is too short for a 12-byte trampoline. Scanning its original
-## instructions after ignoring it forces ignored_target to stay at its address.
   .globl source
   .type source, %function
 source:

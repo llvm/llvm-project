@@ -22,6 +22,7 @@
 #include "bolt/Utils/CommandLineOpts.h"
 #include "bolt/Utils/NameResolver.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/CommandLine.h"
 
 namespace opts {
@@ -70,6 +71,10 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
     FillerSize = BC.computeCodeSize(Seq.begin(), Seq.end());
   }
 
+  // Defer creating entry patches until all functions have been checked. If an
+  // entry cannot be patched, we ignore the entire function. Scanning its
+  // external references can also invalidate pending patches for other functions.
+  std::vector<Patch> PendingPatches;
   for (auto &BFI : BC.getBinaryFunctions()) {
     BinaryFunction &Function = BFI.second;
 
@@ -82,10 +87,6 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
         !Function.needsPatch() && Function.getSize() < PatchThreshold)
       continue;
 
-    // List of patches for function entries. We either successfully patch
-    // all entries or, if we cannot patch one or more, do no patch any and
-    // mark the function as ignorable.
-    std::vector<Patch> PendingPatches;
 
     uint64_t NextValidByte = 0; // offset of the byte past the last patch
     bool Success = Function.forEachEntryPoint([&](uint64_t Offset,
@@ -106,7 +107,7 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
       }
 
       const uint64_t PatchAddress = Function.getAddress() + Offset;
-      Patch P{Symbol, PatchAddress};
+      Patch P{&Function, Symbol, PatchAddress};
 
       if (BC.isX86()) {
         uint64_t OverwriteLength =
@@ -132,37 +133,38 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
       Function.setIgnored();
       continue;
     }
-
-    for (Patch &Patch : PendingPatches) {
-      // Add instruction patch to the binary.
-      InstructionListType Instructions;
-      BC.MIB->createLongTailCall(Instructions, Patch.Symbol, BC.Ctx.get());
-
-      if (BC.isX86()) {
-        assert(Patch.PaddingAfter % FillerSize == 0 &&
-               "Padding must be multiple of filler size.");
-        llvm::MCInst Inst;
-        BC.MIB->createBreakpoint(Inst);
-        Instructions.resize(
-            Instructions.size() + Patch.PaddingAfter / FillerSize, Inst);
-      }
-
-      BinaryFunction *PatchFunction = BC.createInstructionPatch(
-          Patch.Address, Instructions,
-          NameResolver::append(Patch.Symbol->getName(), ".org.0"), &Function);
-      if (BC.usesBTI())
-        BC.MIB->applyBTIFixupToSymbol(BC, Patch.Symbol, Instructions.back());
-
-      // Verify the size requirements.
-      uint64_t HotSize, ColdSize;
-      std::tie(HotSize, ColdSize) = BC.calculateEmittedSize(*PatchFunction);
-      assert(!ColdSize && "unexpected cold code");
-      assert(HotSize <= PatchSize + Patch.PaddingAfter &&
-             "max patch size exceeded");
-    }
   }
-  // Remove all entry patches marked for removal.
-  BC.removePatchEntries();
+
+  for (const Patch &Patch : PendingPatches) {
+    // A later scan may have forced this function to stay in place.
+    if (!BC.shouldEmit(*Patch.Function))
+      continue;
+
+    InstructionListType Instructions;
+    BC.MIB->createLongTailCall(Instructions, Patch.Symbol, BC.Ctx.get());
+
+    if (BC.isX86()) {
+      assert(Patch.PaddingAfter % FillerSize == 0 &&
+             "Padding must be multiple of filler size.");
+      llvm::MCInst Inst;
+      BC.MIB->createBreakpoint(Inst);
+      Instructions.resize(Instructions.size() + Patch.PaddingAfter / FillerSize,
+                          Inst);
+    }
+
+    BinaryFunction *PatchFunction = BC.createInstructionPatch(
+        Patch.Address, Instructions,
+        NameResolver::append(Patch.Symbol->getName(), ".org.0"));
+    if (BC.usesBTI())
+      BC.MIB->applyBTIFixupToSymbol(BC, Patch.Symbol, Instructions.back());
+
+    // Verify the size requirements.
+    uint64_t HotSize, ColdSize;
+    std::tie(HotSize, ColdSize) = BC.calculateEmittedSize(*PatchFunction);
+    assert(!ColdSize && "unexpected cold code");
+    assert(HotSize <= PatchSize + Patch.PaddingAfter &&
+           "max patch size exceeded");
+  }
   return Error::success();
 }
 
