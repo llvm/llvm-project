@@ -2118,28 +2118,24 @@ public:
         }
 
     // Skip initializers evaluated at compile time, except for the functions
-    // their values refer to.
-    auto IsConstantInitialized = [&](const Decl *D) {
-      const auto *VD = dyn_cast<VarDecl>(D);
-      return VD && VD->isUsableInConstantExpressions(S.Context);
-    };
-    if (llvm::any_of(DS->decls(), IsConstantInitialized)) {
-      for (auto *D : DS->decls()) {
-        auto *VD = dyn_cast<VarDecl>(D);
-        if (!VD)
-          continue;
-        if (!IsConstantInitialized(VD)) {
-          if (Expr *Init = VD->getInit())
-            this->Visit(Init);
-        } else if (Expr *Init = VD->getInit()) {
+    // their values refer to. Other children, such as array bounds, are still
+    // visited.
+    llvm::SmallPtrSet<const Stmt *, 4> SkippedInits;
+    for (auto *D : DS->decls())
+      if (auto *VD = dyn_cast<VarDecl>(D);
+          VD && VD->isUsableInConstantExpressions(S.Context))
+        if (Expr *Init = VD->getInit()) {
+          SkippedInits.insert(Init);
           if (const APValue *Value = VD->evaluateValue())
             visitFunctionsInValue(*Value, Init->getBeginLoc());
         }
-      }
+    if (SkippedInits.empty()) {
+      Inherited::VisitDeclStmt(DS);
       return;
     }
-
-    Inherited::VisitDeclStmt(DS);
+    for (Stmt *Child : DS->children())
+      if (Child && !SkippedInits.contains(Child))
+        this->Visit(Child);
   }
   void checkVar(VarDecl *VD) {
     assert(VD->isFileVarDecl() &&

@@ -1,5 +1,5 @@
 // RUN: %clang_cc1 -triple nvptx64-nvidia-cuda -aux-triple x86_64-unknown-linux-gnu \
-// RUN:   -fcuda-is-device -x cuda -std=c++20 -fsyntax-only -verify %s
+// RUN:   -fcuda-is-device -x cuda -std=c++20 -fsyntax-only -verify=expected,cuda %s
 // RUN: %clang_cc1 -triple amdgcn-amd-amdhsa -target-cpu gfx906 -aux-triple x86_64-unknown-linux-gnu \
 // RUN:   -fcuda-is-device -x hip -std=c++20 -fsyntax-only -verify %s
 
@@ -7,7 +7,7 @@
 
 #include "Inputs/cuda.h"
 
-void host_fn(); // expected-note 2 {{'host_fn' declared here}}
+void host_fn(); // expected-note 3 {{'host_fn' declared here}}
 
 constexpr int cf(bool b) {
   if (b)
@@ -60,4 +60,23 @@ __device__ int global_constexpr_pointer(bool b) {
 __device__ int pointer_in_struct(bool b) {
   constexpr HoldsPointer h{&cp}; // expected-note {{called by 'pointer_in_struct'}}
   return h.fp(b);
+}
+
+__device__ int backing;
+constexpr int vb(bool b) {
+  if (b)
+    host_fn(); // expected-error {{reference to __host__ function 'host_fn' in __host__ __device__ function}}
+  return 4;
+}
+__host__ __device__ void vla_bound(bool b) { // expected-note {{declared here}}
+  // cuda-error@+4 {{cannot use variable-length arrays in __host__ __device__ functions}}
+  // expected-warning@+3 {{variable length arrays in C++ are a Clang extension}}
+  // expected-note@+2 {{function parameter 'b' with unknown value cannot be used in a constant expression}}
+  // expected-note@+1 {{called by 'vla_bound'}}
+  int &ref = backing, arr[vb(b)];
+  (void)ref;
+  (void)arr;
+}
+__global__ void vla_kernel() {
+  vla_bound(true); // expected-note {{which is called by 'vla_kernel'}}
 }
