@@ -113,10 +113,10 @@ static void emitInsnDirectiveMatchTable(const RecordKeeper &RK,
   OS << "\n";
   OS << "struct CompareInsn {\n";
   OS << "  bool operator()(const InsnMatchEntry &LHS, StringRef RHS) {\n";
-  OS << "    return LHS.Format < RHS;\n";
+  OS << "    return StringRef(LHS.Format) < RHS;\n";
   OS << "  }\n";
   OS << "  bool operator()(StringRef LHS, const InsnMatchEntry &RHS) {\n";
-  OS << "    return LHS < RHS.Format;\n";
+  OS << "    return LHS < StringRef(RHS.Format);\n";
   OS << "  }\n";
   OS << "  bool operator()(const InsnMatchEntry &LHS,\n";
   OS << "                  const InsnMatchEntry &RHS) {\n";
