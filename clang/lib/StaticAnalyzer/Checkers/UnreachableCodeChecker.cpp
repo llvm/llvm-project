@@ -134,8 +134,7 @@ void UnreachableCodeChecker::checkEndAnalysis(ExplodedGraph &G,
                (CE->getBuiltinCallee() == Builtin::BI__builtin_unreachable ||
                 CE->isBuiltinAssumeFalse(Eng.getContext()));
       };
-      bool foundUnreachable = llvm::any_of(*CB, IsUnreachableMarker);
-      if (foundUnreachable)
+      if (llvm::any_of(*CB, IsUnreachableMarker))
         continue;
     }
 
