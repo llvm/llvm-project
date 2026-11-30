@@ -86,8 +86,7 @@ struct DepCollectorPPCallbacks : public PPCallbacks {
         /*IsModuleFile=*/false,
         /*IsDirectModuleImport=*/false,
         /*IsMissing=*/true);
-    // Return true to silence the file not found diagnostic.
-    return true;
+    return false;
   }
 
   void InclusionDirective(SourceLocation HashLoc, const Token &IncludeTok,

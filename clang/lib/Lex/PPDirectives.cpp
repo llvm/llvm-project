@@ -4137,9 +4137,10 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
       this->LookupEmbedFile(Filename, isAngled, /*OpenFile=*/true);
   if (!MaybeFileRef) {
     // could not find file
-    if (Callbacks && Callbacks->EmbedFileNotFound(Filename)) {
+    if (Callbacks && Callbacks->EmbedFileNotFound(Filename))
       return;
-    }
+    if (SuppressIncludeNotFoundError)
+      return;
     Diag(FilenameTok, diag::err_pp_file_not_found) << Filename;
     return;
   }
