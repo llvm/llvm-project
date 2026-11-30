@@ -2257,22 +2257,6 @@ void GlobalScheduler::generateAutoAndPredicates(MachineFunction &Fn) {
           (Def3 && HLV->isUsedWithin(MIStart, MIEnd, Reg3, Use, &Exception)))
         continue;
 
-      // The compares will define DestPred in their packet. Nothing between
-      // them and the AND may read or write DestPred, otherwise it would see
-      // or clobber the new value.
-      bool DestPredTouched = false;
-      for (auto I = MIStart; I != MII; ++I) {
-        if (I->isBundle() || &*I == Def1 || &*I == Def2 || &*I == Def3)
-          continue;
-        if (I->readsRegister(DestPred, TRI) ||
-            I->modifiesRegister(DestPred, TRI)) {
-          DestPredTouched = true;
-          break;
-        }
-      }
-      if (DestPredTouched)
-        continue;
-
       // Check some special conditions which makes auto-and not possible
       if (failsSpecialConditions(&*MIStart, DestPred))
         continue;
