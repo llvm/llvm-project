@@ -43,6 +43,43 @@ add_compiler_rt_runtime(clang_rt.ubsan_minimal
   LINK_LIBS ${UBSAN_DYNAMIC_LIBS}
   PARENT_TARGET ubsan-minimal)
 
+# For spirv64, produce a combined bitcode file alongside the static archive.
+# -mlink-builtin-bitcode expects raw LLVM IR and cannot unpack a static archive,
+# so we use llvm-link to merge the archive members into a single .bc file.
+foreach(arch ${UBSAN_SUPPORTED_ARCH})
+  if(NOT "${arch}" MATCHES "^spirv64")
+    continue()
+  endif()
+  find_program(LLVM_LINK llvm-link
+    PATHS ${LLVM_TOOLS_BINARY_DIR}
+    NO_DEFAULT_PATH)
+  if(NOT LLVM_LINK)
+    message(WARNING
+      "llvm-link not found (LLVM_TOOLS_BINARY_DIR='${LLVM_TOOLS_BINARY_DIR}'); "
+      "skipping libclang_rt.ubsan_minimal.bc for ${arch}")
+    continue()
+  endif()
+  get_compiler_rt_output_dir(${arch} UBSAN_MINIMAL_OUTPUT_DIR)
+  set_output_name(UBSAN_MINIMAL_OUTPUT_NAME clang_rt.ubsan_minimal ${arch})
+  set(UBSAN_MINIMAL_BC_OUTPUT
+    "${UBSAN_MINIMAL_OUTPUT_DIR}/lib${UBSAN_MINIMAL_OUTPUT_NAME}.bc")
+  add_custom_command(
+    OUTPUT "${UBSAN_MINIMAL_BC_OUTPUT}"
+    COMMAND "${LLVM_LINK}"
+            "$<TARGET_FILE:clang_rt.ubsan_minimal-${arch}>"
+            -o "${UBSAN_MINIMAL_BC_OUTPUT}"
+    DEPENDS clang_rt.ubsan_minimal-${arch}
+    COMMENT "Linking lib${UBSAN_MINIMAL_OUTPUT_NAME}.bc"
+    VERBATIM)
+  add_custom_target(clang_rt.ubsan_minimal-${arch}-bc ALL
+    DEPENDS "${UBSAN_MINIMAL_BC_OUTPUT}")
+  add_dependencies(ubsan-minimal clang_rt.ubsan_minimal-${arch}-bc)
+  get_compiler_rt_install_dir(${arch} UBSAN_MINIMAL_INSTALL_DIR)
+  install(FILES "${UBSAN_MINIMAL_BC_OUTPUT}"
+    DESTINATION "${UBSAN_MINIMAL_INSTALL_DIR}"
+    COMPONENT clang_rt.ubsan_minimal-${arch})
+endforeach()
+
 if (SANITIZER_USE_SYMBOLS AND NOT APPLE)
   set(ARCHS_FOR_SYMBOLS ${UBSAN_SUPPORTED_ARCH})
   list(REMOVE_ITEM ARCHS_FOR_SYMBOLS i386 i686)
