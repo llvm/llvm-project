@@ -3089,6 +3089,12 @@ public:
     return Idx == 0 ? getOperand(0) : getOperand(Idx * 2 - isNormalized());
   }
 
+  /// Returns an iterator range over the incoming values.
+  auto incoming_values() const {
+    return map_range(index_range(0, getNumIncomingValues()),
+                     [this](size_t Idx) { return getIncomingValue(Idx); });
+  }
+
   /// Return mask number \p Idx.
   VPValue *getMask(unsigned Idx) const {
     assert((Idx > 0 || !isNormalized()) && "First index has no mask!");
@@ -3100,6 +3106,18 @@ public:
     assert((Idx > 0 || !isNormalized()) && "First index has no mask!");
     assert(V->getScalarType()->isIntegerTy(1) && "Mask must be an i1 (vector)");
     Idx == 0 ? setOperand(1, V) : setOperand(Idx * 2 + !isNormalized(), V);
+  }
+
+  /// Returns an iterator range over the masks.
+  auto masks() const {
+    return map_range(index_range(0, getNumIncomingValues()),
+                     [this](size_t Idx) { return getMask(Idx); });
+  }
+
+  /// Returns an iterator range over pairs of incoming values and corresponding
+  /// masks. Only works on non-normalized blends.
+  auto incoming_values_and_masks() const {
+    return zip_equal(incoming_values(), masks());
   }
 
   void execute(VPTransformState &State) override {

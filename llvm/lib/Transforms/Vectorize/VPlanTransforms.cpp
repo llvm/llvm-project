@@ -1988,14 +1988,14 @@ static void simplifyBlends(VPlan &Plan) {
         continue;
 
       // BLEND X/M, false, ..., false -> M && X
-      auto NonFalse = make_filter_range(
-          seq<unsigned>(Blend.getNumIncomingValues()), [&Blend](unsigned I) {
-            return !match(Blend.getIncomingValue(I), m_False());
+      auto NonFalse =
+          make_filter_range(Blend.incoming_values_and_masks(), [](auto X) {
+            return !match(std::get<0>(X), m_False());
           });
       if (hasSingleElement(NonFalse)) {
-        unsigned I = *NonFalse.begin();
-        Blend.replaceAllUsesWith(VPBuilder(&Blend).createLogicalAnd(
-            Blend.getMask(I), Blend.getIncomingValue(I), Blend.getDebugLoc()));
+        auto [X, M] = *NonFalse.begin();
+        Blend.replaceAllUsesWith(
+            VPBuilder(&Blend).createLogicalAnd(M, X, Blend.getDebugLoc()));
         Blend.eraseFromParent();
         continue;
       }
