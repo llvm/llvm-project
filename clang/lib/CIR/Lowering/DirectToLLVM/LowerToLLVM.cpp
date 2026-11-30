@@ -5464,13 +5464,24 @@ private:
   }
 
   Fields createVectorize(const Fields &props, bool &hasTransforms) const {
+    mlir::BoolAttr vectorize = hints.getVectorizeEnable();
+    bool vectorizeOn = vectorize && vectorize.getValue();
+    bool vectorizeOff = vectorize && !vectorize.getValue();
+
     mlir::BoolAttr predicate = hints.getVectorizePredicate();
     mlir::BoolAttr scalable = hints.getVectorizeScalable();
     uint32_t width = hints.getVectorizeWidth();
-    bool enabled = hints.getVectorizeEnable() || predicate || scalable ||
+
+    // Vectorization that is explicitly disabled has no other vectorization
+    // hints that apply, and it is kept in the properties of what follows.
+    if (vectorizeOff) {
+      Fields newProps = props;
+      newProps.vectorizeDisable = boolAttr(true);
+      return createUnrollAndJam(newProps, hasTransforms);
+    }
+
+    bool enabled = vectorizeOn || predicate || scalable ||
                    hints.getInterleaveCount() != 0 || width != 0;
-    // Classic codegen can also be asked to disable vectorization, which CIR
-    // codegen does not support yet.
     if (!enabled)
       return createUnrollAndJam(props, hasTransforms);
 
@@ -5494,8 +5505,8 @@ private:
     //    explicitly requested fixed-width vectorization, i.e.
     //    vectorize.scalable.enable is false.
     bool vectorizeEnabled = false;
-    if (hints.getVectorizeEnable() || (predicateEnabled && width != 1) ||
-        width > 1 || (scalable && scalable.getValue()) ||
+    if (vectorizeOn || (predicateEnabled && width != 1) || width > 1 ||
+        (scalable && scalable.getValue()) ||
         (scalable && !scalable.getValue() && width != 1)) {
       vectorizeEnabled = true;
       args.vectorizeDisable = boolAttr(false);
