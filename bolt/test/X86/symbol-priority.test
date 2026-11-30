@@ -51,15 +51,15 @@ Symbols:
     Section: .text
     Value: 0x400000
     Size: 0
-  - Name: global_other
-    Type: STT_NOTYPE
-    Binding: STB_GLOBAL
-    Section: .text
-    Value: 0x400000
-    Size: 1
   - Name: local_other
     Type: STT_OBJECT
     Binding: STB_LOCAL
+    Section: .text
+    Value: 0x400000
+    Size: 1
+  - Name: global_other
+    Type: STT_NOTYPE
+    Binding: STB_GLOBAL
     Section: .text
     Value: 0x400000
     Size: 1
