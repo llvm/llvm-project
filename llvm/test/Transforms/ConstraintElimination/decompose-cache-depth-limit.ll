@@ -3,7 +3,10 @@
 ; RUN: opt -passes=constraint-elimination -S %s | FileCheck %s
 ; RUN: opt -passes=constraint-elimination -stats -disable-output %s 2>&1 | FileCheck %s --check-prefix=STATS
 
-; STATS: 2618368 constraint-elimination - Number of doesHold queries cut off by the nesting depth limit
+; Decompositions cut off by the doesHold depth limit are cached per depth, so
+; the number of cut-off queries stays small, rather than growing exponentially
+; with the length of the chain below.
+; STATS: {{^ *[0-9][0-9]?}} constraint-elimination - Number of doesHold queries cut off by the nesting depth limit
 
 define i1 @f(i64 %z, i64 %q, i64 %b) {
 ; CHECK-LABEL: define i1 @f(
