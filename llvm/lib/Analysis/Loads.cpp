@@ -328,8 +328,7 @@ bool llvm::isDereferenceableAndAlignedInLoop(
     const SCEV *PtrSCEV, Align Alignment, const SCEV *EltSizeSCEV,
     const Loop *L, ScalarEvolution &SE, DominatorTree &DT, AssumptionCache *AC,
     SmallVectorImpl<const SCEVPredicate *> *Predicates) {
-  bool IsInvariant = SE.isLoopInvariant(PtrSCEV, L);
-  if (!IsInvariant) {
+  if (!SE.isLoopInvariant(PtrSCEV, L)) {
     auto *AddRec = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
     // Check to see if we have a repeating access pattern and it's possible
     // to prove all accesses are well aligned.
