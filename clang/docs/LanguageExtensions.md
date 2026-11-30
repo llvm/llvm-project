@@ -4710,8 +4710,8 @@ fall into one of the specified floating-point classes.
 **Syntax**:
 
 ```c++
-constexpr int        __builtin_isfpclass(fp_type expr, int mask);
-constexpr int_vector __builtin_isfpclass(fp_vector expr, int mask);
+constexpr int __builtin_isfpclass(fp_type expr, int mask);
+int_vector    __builtin_isfpclass(fp_vector expr, int mask);
 ```
 
 **Example of use**:
