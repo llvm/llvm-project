@@ -1858,6 +1858,7 @@ def note_unsatisfied_trait
     : Note<"%0 is not %enum_select<TraitName>{"
            "%TriviallyRelocatable{trivially relocatable}|"
            "%TriviallyCopyable{trivially copyable}|"
+           "%TriviallyCopyConstructible{trivially copy constructible}|"
            "%Empty{empty}|"
            "%StandardLayout{standard-layout}|"
            "%Aggregate{aggregate}|"
@@ -1880,6 +1881,8 @@ def note_unsatisfied_trait_reason
            "%NTRField{has a non-trivially-relocatable member %1 of type %2}|"
            "%NTCBase{has a non-trivially-copyable base %1}|"
            "%NTCField{has a non-trivially-copyable member %1 of type %2}|"
+           "%NTCCBase{has a non-trivially-copy-constructible base %1}|"
+           "%NTCCField{has a non-trivially-copy-constructible member %1 of type %2}|"
            "%NonEmptyMember{has a non-static data member %1 of type %2}|"
            "%PolymorphicType{is a polymorphic type}|"
            "%VirtualFunction{has a virtual function %1}|"
@@ -1897,6 +1900,8 @@ def note_unsatisfied_trait_reason
            "%UserDeclaredCtr{has a user-declared constructor}|"
            "%InheritedCtr{has an inherited constructor}|"
            "%DeletedCtr{has a deleted %select{copy|move}1 "
+           "constructor}|"
+           "%InaccessibleCtr{has an inaccessible %select{copy|move}1 "
            "constructor}|"
            "%UserProvidedAssign{has a user provided %select{copy|move}1 "
            "assignment operator}|"
@@ -11712,6 +11717,8 @@ def err_x86_builtin_invalid_scale : Error<
   "scale argument must be 1, 2, 4, or 8">;
 def err_x86_builtin_tile_arg_duplicate : Error<
   "tile arguments must refer to different tiles">;
+def err_x86_builtin_invalid_scale_group : Error<
+  "scale group argument must have bits 2, 5, 6, and 7 clear">;
 
 def err_builtin_target_unsupported : Error<
   "builtin is not supported on this target">;
