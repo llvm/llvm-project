@@ -125,3 +125,50 @@ define i64 @test4(ptr %ptr) {
   %val = load atomic volatile i64, ptr %ptr seq_cst, align 8
   ret i64 %val
 }
+
+define <2 x i64> @vzext_movl_add_atomic_load_i64(ptr %p, <2 x i64> %y) {
+; SSE42-LABEL: vzext_movl_add_atomic_load_i64:
+; SSE42:       # %bb.0:
+; SSE42-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; SSE42-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; SSE42-NEXT:    paddq %xmm1, %xmm0
+; SSE42-NEXT:    retl
+;
+; NOSSE-LABEL: vzext_movl_add_atomic_load_i64:
+; NOSSE:       # %bb.0:
+; NOSSE-NEXT:    pushl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_offset 8
+; NOSSE-NEXT:    .cfi_offset %ebp, -8
+; NOSSE-NEXT:    movl %esp, %ebp
+; NOSSE-NEXT:    .cfi_def_cfa_register %ebp
+; NOSSE-NEXT:    pushl %edi
+; NOSSE-NEXT:    pushl %esi
+; NOSSE-NEXT:    andl $-8, %esp
+; NOSSE-NEXT:    subl $8, %esp
+; NOSSE-NEXT:    .cfi_offset %esi, -16
+; NOSSE-NEXT:    .cfi_offset %edi, -12
+; NOSSE-NEXT:    movl 8(%ebp), %eax
+; NOSSE-NEXT:    movl 24(%ebp), %ecx
+; NOSSE-NEXT:    movl 28(%ebp), %edx
+; NOSSE-NEXT:    movl 12(%ebp), %esi
+; NOSSE-NEXT:    fildll (%esi)
+; NOSSE-NEXT:    fistpll (%esp)
+; NOSSE-NEXT:    movl (%esp), %esi
+; NOSSE-NEXT:    movl {{[0-9]+}}(%esp), %edi
+; NOSSE-NEXT:    addl 16(%ebp), %esi
+; NOSSE-NEXT:    adcl 20(%ebp), %edi
+; NOSSE-NEXT:    movl %edx, 12(%eax)
+; NOSSE-NEXT:    movl %ecx, 8(%eax)
+; NOSSE-NEXT:    movl %esi, (%eax)
+; NOSSE-NEXT:    movl %edi, 4(%eax)
+; NOSSE-NEXT:    leal -8(%ebp), %esp
+; NOSSE-NEXT:    popl %esi
+; NOSSE-NEXT:    popl %edi
+; NOSSE-NEXT:    popl %ebp
+; NOSSE-NEXT:    .cfi_def_cfa %esp, 4
+; NOSSE-NEXT:    retl $4
+  %a = load atomic i64, ptr %p seq_cst, align 8
+  %v = insertelement <2 x i64> zeroinitializer, i64 %a, i64 0
+  %r = add <2 x i64> %v, %y
+  ret <2 x i64> %r
+}
