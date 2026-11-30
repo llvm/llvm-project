@@ -12,7 +12,7 @@ liveins:
   - { reg: '$eax' }
   - { reg: '$ebp' }
 # CHECK:       debugValueSubstitutions:
-# CHECK-NAME:  - { srcinst: 1, srcop: 0, dstinst: 2, dstop: 0, subreg: 0 }
+# CHECK-NEXT:  - { srcinst: 1, srcop: 0, dstinst: 2, dstop: 0, subreg: 0 }
 body:             |
   bb.0:
     liveins: $eax, $ebp

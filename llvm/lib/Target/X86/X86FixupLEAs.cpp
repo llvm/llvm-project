@@ -73,8 +73,8 @@ class FixupLEAsImpl {
   void processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
                                  MachineBasicBlock &MBB, bool OptIncDec);
 
-  /// Given a slow LEA MI, build the instruction that adds the displacement to
-  /// its destination, inserted before MI.
+  /// Build and return the instruction that adds the displacement of the LEA
+  /// MI to its destination, inserted before MI. Requires mayHaveOffset().
   MachineInstr *buildOffsetAdd(MachineInstr &MI, MachineBasicBlock &MBB,
                                bool OptIncDec) const;
 
@@ -858,12 +858,14 @@ void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
     // add instructions:
     // 1.lea (%base,%index,1), %base => add %index,%base
     // 2.lea (%base,%index,1), %index => add %base,%index
-    if (mayHaveOffset(Offset))
+    if (mayHaveOffset(Offset)) {
+      // lea D(%r,%r,1) is turned into lea D(,%r,2) above; adding D first
+      // here would double it.
+      assert(BaseReg != IndexReg && "lea D(%r,%r,1) is handled above");
       // 3.lea D(%base,%index,1), %base => add D,%base; add %index,%base
-      // The displacement is added first so that only one add waits for a late
-      // index (or base).
+      // Add D first so only one add waits for the other operand.
       buildOffsetAdd(MI, MBB, OptIncDec);
-
+    }
     unsigned NewOpc = getADDrrFromLEA(MI.getOpcode());
     if (DestReg != BaseReg)
       std::swap(BaseReg, IndexReg);
@@ -898,7 +900,6 @@ void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
       NewMI = buildOffsetAdd(MI, MBB, OptIncDec);
   }
 
-  // If either replacement succeeded above, replace the instruction.
   if (NewMI) {
     MBB.getParent()->substituteDebugValuesForInst(*I, *NewMI, 1);
     MBB.erase(I);
