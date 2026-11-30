@@ -5,6 +5,11 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// fast clang_vector based strcmp implementation.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC_STRING_MEMORY_UTILS_GENERIC_INLINE_STRCMP_H
 #define LLVM_LIBC_SRC_STRING_MEMORY_UTILS_GENERIC_INLINE_STRCMP_H
@@ -20,8 +25,6 @@
 #include "src/__support/macros/optimization.h"
 
 #include <stddef.h>
-
-#if LIBC_HAS_VECTOR_TYPE
 
 namespace LIBC_NAMESPACE_DECL {
 namespace clang_vector {
@@ -217,7 +220,5 @@ LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE int strcmp(const char *left,
 
 } // namespace clang_vector
 } // namespace LIBC_NAMESPACE_DECL
-
-#endif // LIBC_HAS_VECTOR_TYPE
 
 #endif // LLVM_LIBC_SRC_STRING_MEMORY_UTILS_GENERIC_INLINE_STRCMP_H
