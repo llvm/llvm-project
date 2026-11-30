@@ -141,6 +141,8 @@ static bool getARMLoadDeprecationInfo(MCInst &MI, const MCSubtargetInfo &STI,
 #define GET_SUBTARGETINFO_MC_DESC
 #include "ARMGenSubtargetInfo.inc"
 
+ArrayRef<MCInstrDesc> ARM_MC::getMCInstrDescs() { return ARMDescs.Insts; }
+
 #define OPTIONS_STRUCT_DEFS
 #include "ARMMCOptions.inc"
 
