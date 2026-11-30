@@ -744,7 +744,6 @@ define amdgpu_ps i16 @s_fshr_v2i8(i16 inreg %lhs.arg, i16 inreg %rhs.arg, i16 in
 ; GFX6-NEXT:    s_lshl_b32 s3, s3, s4
 ; GFX6-NEXT:    s_lshr_b32 s1, s1, s2
 ; GFX6-NEXT:    s_or_b32 s1, s3, s1
-; GFX6-NEXT:    s_and_b32 s1, s1, 0xff
 ; GFX6-NEXT:    s_and_b32 s0, s0, 0xff
 ; GFX6-NEXT:    s_lshl_b32 s1, s1, 8
 ; GFX6-NEXT:    s_or_b32 s0, s0, s1
@@ -878,7 +877,6 @@ define i16 @v_fshr_v2i8(i16 %lhs.arg, i16 %rhs.arg, i16 %amt.arg) {
 ; GFX6-NEXT:    v_lshlrev_b32_e32 v3, v4, v3
 ; GFX6-NEXT:    v_lshrrev_b32_e32 v1, v2, v1
 ; GFX6-NEXT:    v_or_b32_e32 v1, v3, v1
-; GFX6-NEXT:    v_and_b32_e32 v1, 0xff, v1
 ; GFX6-NEXT:    v_and_b32_e32 v0, 0xff, v0
 ; GFX6-NEXT:    v_lshlrev_b32_e32 v1, 8, v1
 ; GFX6-NEXT:    v_or_b32_e32 v0, v0, v1
@@ -1899,112 +1897,112 @@ define amdgpu_ps i48 @s_fshr_v2i24(i48 inreg %lhs.arg, i48 inreg %rhs.arg, i48 i
 ; GFX6-LABEL: s_fshr_v2i24:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    v_cvt_f32_ubyte0_e32 v0, 24
-; GFX6-NEXT:    v_rcp_iflag_f32_e32 v0, v0
 ; GFX6-NEXT:    s_bfe_u32 s9, s0, 0x80008
+; GFX6-NEXT:    v_rcp_iflag_f32_e32 v0, v0
+; GFX6-NEXT:    s_lshr_b32 s6, s0, 16
 ; GFX6-NEXT:    s_lshr_b32 s7, s1, 8
 ; GFX6-NEXT:    s_and_b32 s8, s0, 0xff
 ; GFX6-NEXT:    s_lshl_b32 s9, s9, 8
-; GFX6-NEXT:    s_and_b32 s1, s1, 0xff
-; GFX6-NEXT:    s_lshr_b32 s6, s0, 16
-; GFX6-NEXT:    s_or_b32 s8, s8, s9
 ; GFX6-NEXT:    s_lshr_b64 s[0:1], s[0:1], 24
-; GFX6-NEXT:    s_lshr_b32 s9, s3, 8
-; GFX6-NEXT:    s_and_b32 s3, s3, 0xff
-; GFX6-NEXT:    v_mul_f32_e32 v0, 0x4f7ffffe, v0
-; GFX6-NEXT:    s_and_b32 s1, s7, 0xff
-; GFX6-NEXT:    s_lshr_b32 s7, s2, 16
-; GFX6-NEXT:    s_and_b32 s10, s2, 0xff
 ; GFX6-NEXT:    s_bfe_u32 s11, s2, 0x80008
-; GFX6-NEXT:    s_lshr_b64 s[2:3], s[2:3], 24
+; GFX6-NEXT:    s_or_b32 s8, s8, s9
+; GFX6-NEXT:    s_and_b32 s9, 0xffff, s0
+; GFX6-NEXT:    s_lshr_b32 s0, s2, 16
+; GFX6-NEXT:    s_and_b32 s1, s2, 0xff
+; GFX6-NEXT:    s_lshl_b32 s11, s11, 8
+; GFX6-NEXT:    s_or_b32 s1, s1, s11
+; GFX6-NEXT:    s_and_b32 s0, s0, 0xff
+; GFX6-NEXT:    s_and_b32 s1, 0xffff, s1
+; GFX6-NEXT:    s_lshl_b32 s0, s0, 16
+; GFX6-NEXT:    v_mul_f32_e32 v0, 0x4f7ffffe, v0
+; GFX6-NEXT:    s_lshr_b32 s10, s3, 8
+; GFX6-NEXT:    s_or_b32 s11, s1, s0
+; GFX6-NEXT:    s_lshr_b64 s[0:1], s[2:3], 24
 ; GFX6-NEXT:    v_cvt_u32_f32_e32 v0, v0
-; GFX6-NEXT:    s_lshl_b32 s11, s11, 8
-; GFX6-NEXT:    s_and_b32 s3, s9, 0xff
-; GFX6-NEXT:    s_or_b32 s10, s10, s11
-; GFX6-NEXT:    s_lshl_b32 s3, s3, 16
-; GFX6-NEXT:    s_bfe_u32 s11, s4, 0x80008
-; GFX6-NEXT:    s_or_b32 s9, s2, s3
-; GFX6-NEXT:    s_and_b32 s3, s4, 0xff
-; GFX6-NEXT:    s_lshl_b32 s11, s11, 8
-; GFX6-NEXT:    s_or_b32 s3, s3, s11
-; GFX6-NEXT:    v_readfirstlane_b32 s11, v0
-; GFX6-NEXT:    s_mul_i32 s12, s11, 0xffffffe8
-; GFX6-NEXT:    s_and_b32 s7, s7, 0xff
-; GFX6-NEXT:    s_lshr_b32 s2, s4, 16
+; GFX6-NEXT:    s_and_b32 s1, s10, 0xff
+; GFX6-NEXT:    s_and_b32 s0, 0xffff, s0
+; GFX6-NEXT:    s_lshl_b32 s1, s1, 16
+; GFX6-NEXT:    s_bfe_u32 s10, s4, 0x80008
+; GFX6-NEXT:    s_or_b32 s2, s0, s1
+; GFX6-NEXT:    s_and_b32 s1, s4, 0xff
+; GFX6-NEXT:    s_lshl_b32 s10, s10, 8
+; GFX6-NEXT:    s_or_b32 s1, s1, s10
+; GFX6-NEXT:    v_readfirstlane_b32 s10, v0
+; GFX6-NEXT:    s_mul_i32 s12, s10, 0xffffffe8
+; GFX6-NEXT:    s_lshr_b32 s0, s4, 16
 ; GFX6-NEXT:    v_mul_hi_u32 v0, v0, s12
-; GFX6-NEXT:    s_and_b32 s10, 0xffff, s10
-; GFX6-NEXT:    s_lshl_b32 s7, s7, 16
-; GFX6-NEXT:    s_and_b32 s2, s2, 0xff
-; GFX6-NEXT:    s_or_b32 s7, s10, s7
-; GFX6-NEXT:    s_lshr_b32 s10, s5, 8
-; GFX6-NEXT:    s_and_b32 s3, 0xffff, s3
-; GFX6-NEXT:    s_lshl_b32 s2, s2, 16
-; GFX6-NEXT:    s_and_b32 s5, s5, 0xff
-; GFX6-NEXT:    s_or_b32 s12, s3, s2
-; GFX6-NEXT:    s_lshr_b64 s[2:3], s[4:5], 24
+; GFX6-NEXT:    s_and_b32 s0, s0, 0xff
+; GFX6-NEXT:    s_and_b32 s1, 0xffff, s1
+; GFX6-NEXT:    s_lshl_b32 s0, s0, 16
+; GFX6-NEXT:    s_lshr_b32 s3, s5, 8
+; GFX6-NEXT:    s_or_b32 s12, s1, s0
+; GFX6-NEXT:    s_lshr_b64 s[0:1], s[4:5], 24
+; GFX6-NEXT:    s_and_b32 s1, s3, 0xff
 ; GFX6-NEXT:    v_readfirstlane_b32 s3, v0
-; GFX6-NEXT:    s_add_i32 s3, s11, s3
+; GFX6-NEXT:    s_add_i32 s3, s10, s3
 ; GFX6-NEXT:    v_mov_b32_e32 v0, s3
 ; GFX6-NEXT:    v_mul_hi_u32 v0, s12, v0
-; GFX6-NEXT:    s_and_b32 s4, s10, 0xff
-; GFX6-NEXT:    s_lshl_b32 s4, s4, 16
-; GFX6-NEXT:    s_or_b32 s2, s2, s4
-; GFX6-NEXT:    v_readfirstlane_b32 s4, v0
-; GFX6-NEXT:    s_mulk_i32 s4, 0xffe8
+; GFX6-NEXT:    s_and_b32 s0, 0xffff, s0
+; GFX6-NEXT:    s_lshl_b32 s1, s1, 16
+; GFX6-NEXT:    s_or_b32 s0, s0, s1
+; GFX6-NEXT:    v_readfirstlane_b32 s1, v0
+; GFX6-NEXT:    s_mulk_i32 s1, 0xffe8
 ; GFX6-NEXT:    s_and_b32 s6, s6, 0xff
 ; GFX6-NEXT:    s_and_b32 s8, 0xffff, s8
-; GFX6-NEXT:    s_add_i32 s12, s12, s4
+; GFX6-NEXT:    s_and_b32 s7, s7, 0xff
+; GFX6-NEXT:    s_add_i32 s12, s12, s1
 ; GFX6-NEXT:    s_cmp_ge_u32 s12, 24
+; GFX6-NEXT:    s_cselect_b32 s1, 1, 0
+; GFX6-NEXT:    s_sub_i32 s4, s12, 24
+; GFX6-NEXT:    s_cmp_lg_u32 s1, 0
+; GFX6-NEXT:    s_cselect_b32 s1, s4, s12
+; GFX6-NEXT:    s_cmp_ge_u32 s1, 24
 ; GFX6-NEXT:    s_cselect_b32 s4, 1, 0
-; GFX6-NEXT:    s_sub_i32 s5, s12, 24
-; GFX6-NEXT:    s_cmp_lg_u32 s4, 0
-; GFX6-NEXT:    s_cselect_b32 s4, s5, s12
-; GFX6-NEXT:    s_cmp_ge_u32 s4, 24
-; GFX6-NEXT:    s_cselect_b32 s5, 1, 0
-; GFX6-NEXT:    s_sub_i32 s10, s4, 24
+; GFX6-NEXT:    s_sub_i32 s5, s1, 24
 ; GFX6-NEXT:    v_mov_b32_e32 v0, s3
-; GFX6-NEXT:    s_cmp_lg_u32 s5, 0
-; GFX6-NEXT:    v_mul_hi_u32 v0, s2, v0
-; GFX6-NEXT:    s_cselect_b32 s4, s10, s4
-; GFX6-NEXT:    s_lshl_b32 s6, s6, 17
-; GFX6-NEXT:    s_lshl_b32 s8, s8, 1
-; GFX6-NEXT:    s_sub_i32 s5, 23, s4
-; GFX6-NEXT:    s_or_b32 s6, s6, s8
-; GFX6-NEXT:    s_lshl_b32 s3, s6, s5
-; GFX6-NEXT:    s_lshr_b32 s4, s7, s4
-; GFX6-NEXT:    s_or_b32 s3, s3, s4
-; GFX6-NEXT:    v_readfirstlane_b32 s4, v0
-; GFX6-NEXT:    s_mulk_i32 s4, 0xffe8
-; GFX6-NEXT:    s_add_i32 s2, s2, s4
-; GFX6-NEXT:    s_cmp_ge_u32 s2, 24
-; GFX6-NEXT:    s_cselect_b32 s4, 1, 0
-; GFX6-NEXT:    s_sub_i32 s5, s2, 24
 ; GFX6-NEXT:    s_cmp_lg_u32 s4, 0
-; GFX6-NEXT:    s_cselect_b32 s2, s5, s2
-; GFX6-NEXT:    s_cmp_ge_u32 s2, 24
-; GFX6-NEXT:    s_cselect_b32 s4, 1, 0
-; GFX6-NEXT:    s_sub_i32 s5, s2, 24
-; GFX6-NEXT:    s_cmp_lg_u32 s4, 0
-; GFX6-NEXT:    s_cselect_b32 s2, s5, s2
-; GFX6-NEXT:    s_lshl_b32 s1, s1, 17
-; GFX6-NEXT:    s_lshl_b32 s0, s0, 1
-; GFX6-NEXT:    s_sub_i32 s4, 23, s2
-; GFX6-NEXT:    s_or_b32 s0, s1, s0
-; GFX6-NEXT:    s_lshl_b32 s0, s0, s4
-; GFX6-NEXT:    s_lshr_b32 s1, s9, s2
-; GFX6-NEXT:    s_bfe_u32 s2, s3, 0x80008
-; GFX6-NEXT:    s_or_b32 s1, s0, s1
-; GFX6-NEXT:    s_and_b32 s0, s3, 0xff
-; GFX6-NEXT:    s_lshl_b32 s2, s2, 8
-; GFX6-NEXT:    s_or_b32 s0, s0, s2
-; GFX6-NEXT:    s_bfe_u32 s2, s3, 0x80010
-; GFX6-NEXT:    s_lshl_b32 s2, s2, 16
-; GFX6-NEXT:    s_or_b32 s0, s0, s2
-; GFX6-NEXT:    s_lshl_b32 s2, s1, 24
-; GFX6-NEXT:    s_or_b32 s0, s0, s2
-; GFX6-NEXT:    s_bfe_u32 s2, s1, 0x80008
+; GFX6-NEXT:    v_mul_hi_u32 v0, s0, v0
+; GFX6-NEXT:    s_cselect_b32 s1, s5, s1
+; GFX6-NEXT:    s_lshl_b32 s5, s6, 17
+; GFX6-NEXT:    s_lshl_b32 s6, s8, 1
+; GFX6-NEXT:    s_sub_i32 s4, 23, s1
+; GFX6-NEXT:    s_or_b32 s5, s5, s6
+; GFX6-NEXT:    s_lshl_b32 s3, s5, s4
+; GFX6-NEXT:    s_lshr_b32 s1, s11, s1
+; GFX6-NEXT:    s_or_b32 s1, s3, s1
+; GFX6-NEXT:    v_readfirstlane_b32 s3, v0
+; GFX6-NEXT:    s_mulk_i32 s3, 0xffe8
+; GFX6-NEXT:    s_add_i32 s0, s0, s3
+; GFX6-NEXT:    s_cmp_ge_u32 s0, 24
+; GFX6-NEXT:    s_cselect_b32 s3, 1, 0
+; GFX6-NEXT:    s_sub_i32 s4, s0, 24
+; GFX6-NEXT:    s_cmp_lg_u32 s3, 0
+; GFX6-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX6-NEXT:    s_cmp_ge_u32 s0, 24
+; GFX6-NEXT:    s_cselect_b32 s3, 1, 0
+; GFX6-NEXT:    s_sub_i32 s4, s0, 24
+; GFX6-NEXT:    s_cmp_lg_u32 s3, 0
+; GFX6-NEXT:    s_cselect_b32 s0, s4, s0
+; GFX6-NEXT:    s_lshl_b32 s4, s7, 17
+; GFX6-NEXT:    s_lshl_b32 s5, s9, 1
+; GFX6-NEXT:    s_sub_i32 s3, 23, s0
+; GFX6-NEXT:    s_or_b32 s4, s4, s5
+; GFX6-NEXT:    s_lshl_b32 s3, s4, s3
+; GFX6-NEXT:    s_lshr_b32 s0, s2, s0
+; GFX6-NEXT:    s_or_b32 s2, s3, s0
+; GFX6-NEXT:    s_bfe_u32 s3, s1, 0x80008
+; GFX6-NEXT:    s_and_b32 s0, s1, 0xff
+; GFX6-NEXT:    s_lshl_b32 s3, s3, 8
 ; GFX6-NEXT:    s_bfe_u32 s1, s1, 0x80010
-; GFX6-NEXT:    s_lshl_b32 s1, s1, 8
-; GFX6-NEXT:    s_or_b32 s1, s2, s1
+; GFX6-NEXT:    s_or_b32 s0, s0, s3
+; GFX6-NEXT:    s_lshl_b32 s1, s1, 16
+; GFX6-NEXT:    s_or_b32 s0, s0, s1
+; GFX6-NEXT:    s_lshl_b32 s1, s2, 24
+; GFX6-NEXT:    s_or_b32 s0, s0, s1
+; GFX6-NEXT:    s_bfe_u32 s1, s2, 0x80008
+; GFX6-NEXT:    s_bfe_u32 s2, s2, 0x80010
+; GFX6-NEXT:    s_lshl_b32 s2, s2, 8
+; GFX6-NEXT:    s_or_b32 s1, s1, s2
 ; GFX6-NEXT:    ; return to shader part epilog
 ;
 ; GFX8-LABEL: s_fshr_v2i24:
@@ -4976,8 +4974,8 @@ define <4 x half> @v_fshr_v4i16(<4 x i16> %lhs, <4 x i16> %rhs, <4 x i16> %amt) 
 define amdgpu_ps i64 @s_fshr_i64(i64 inreg %lhs, i64 inreg %rhs, i64 inreg %amt) {
 ; GCN-LABEL: s_fshr_i64:
 ; GCN:       ; %bb.0:
-; GCN-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GCN-NEXT:    s_not_b32 s5, s4
+; GCN-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GCN-NEXT:    s_lshl_b64 s[0:1], s[0:1], s5
 ; GCN-NEXT:    s_lshr_b64 s[2:3], s[2:3], s4
 ; GCN-NEXT:    s_or_b64 s[0:1], s[0:1], s[2:3]
@@ -4985,8 +4983,8 @@ define amdgpu_ps i64 @s_fshr_i64(i64 inreg %lhs, i64 inreg %rhs, i64 inreg %amt)
 ;
 ; GFX11-LABEL: s_fshr_i64:
 ; GFX11:       ; %bb.0:
-; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX11-NEXT:    s_not_b32 s5, s4
+; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX11-NEXT:    s_lshr_b64 s[2:3], s[2:3], s4
 ; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], s5
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
@@ -5234,8 +5232,8 @@ define i64 @v_fshr_i64_48(i64 %lhs, i64 %rhs) {
 define amdgpu_ps <2 x float> @v_fshr_i64_ssv(i64 inreg %lhs, i64 inreg %rhs, i64 %amt) {
 ; GFX6-LABEL: v_fshr_i64_ssv:
 ; GFX6:       ; %bb.0:
-; GFX6-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX6-NEXT:    v_not_b32_e32 v1, v0
+; GFX6-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX6-NEXT:    v_lshl_b64 v[1:2], s[0:1], v1
 ; GFX6-NEXT:    v_lshr_b64 v[3:4], s[2:3], v0
 ; GFX6-NEXT:    v_or_b32_e32 v0, v1, v3
@@ -5244,8 +5242,8 @@ define amdgpu_ps <2 x float> @v_fshr_i64_ssv(i64 inreg %lhs, i64 inreg %rhs, i64
 ;
 ; GFX8-LABEL: v_fshr_i64_ssv:
 ; GFX8:       ; %bb.0:
-; GFX8-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX8-NEXT:    v_not_b32_e32 v1, v0
+; GFX8-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX8-NEXT:    v_lshlrev_b64 v[1:2], v1, s[0:1]
 ; GFX8-NEXT:    v_lshrrev_b64 v[3:4], v0, s[2:3]
 ; GFX8-NEXT:    v_or_b32_e32 v0, v1, v3
@@ -5291,8 +5289,8 @@ define amdgpu_ps <2 x float> @v_fshr_i64_ssv(i64 inreg %lhs, i64 inreg %rhs, i64
 define amdgpu_ps <2 x float> @v_fshr_i64_svs(i64 inreg %lhs, i64 %rhs, i64 inreg %amt) {
 ; GFX6-LABEL: v_fshr_i64_svs:
 ; GFX6:       ; %bb.0:
-; GFX6-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX6-NEXT:    s_not_b32 s3, s2
+; GFX6-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX6-NEXT:    s_lshl_b64 s[0:1], s[0:1], s3
 ; GFX6-NEXT:    v_lshr_b64 v[0:1], v[0:1], s2
 ; GFX6-NEXT:    v_mov_b32_e32 v3, s1
@@ -5303,8 +5301,8 @@ define amdgpu_ps <2 x float> @v_fshr_i64_svs(i64 inreg %lhs, i64 %rhs, i64 inreg
 ;
 ; GFX8-LABEL: v_fshr_i64_svs:
 ; GFX8:       ; %bb.0:
-; GFX8-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX8-NEXT:    s_not_b32 s3, s2
+; GFX8-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX8-NEXT:    s_lshl_b64 s[0:1], s[0:1], s3
 ; GFX8-NEXT:    v_lshrrev_b64 v[0:1], s2, v[0:1]
 ; GFX8-NEXT:    v_mov_b32_e32 v3, s1
@@ -5315,8 +5313,8 @@ define amdgpu_ps <2 x float> @v_fshr_i64_svs(i64 inreg %lhs, i64 %rhs, i64 inreg
 ;
 ; GFX11-LABEL: v_fshr_i64_svs:
 ; GFX11:       ; %bb.0:
-; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX11-NEXT:    s_not_b32 s3, s2
+; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX11-NEXT:    v_lshrrev_b64 v[0:1], s2, v[0:1]
 ; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], s3
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
@@ -5421,13 +5419,13 @@ define amdgpu_ps <2 x float> @v_fshr_i64_vss(i64 %lhs, i64 inreg %rhs, i64 inreg
 define amdgpu_ps <2 x i64> @s_fshr_v2i64(<2 x i64> inreg %lhs, <2 x i64> inreg %rhs, <2 x i64> inreg %amt) {
 ; GCN-LABEL: s_fshr_v2i64:
 ; GCN:       ; %bb.0:
-; GCN-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GCN-NEXT:    s_not_b32 s9, s8
+; GCN-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GCN-NEXT:    s_lshl_b64 s[0:1], s[0:1], s9
 ; GCN-NEXT:    s_lshr_b64 s[4:5], s[4:5], s8
 ; GCN-NEXT:    s_or_b64 s[0:1], s[0:1], s[4:5]
-; GCN-NEXT:    s_lshl_b64 s[2:3], s[2:3], 1
 ; GCN-NEXT:    s_not_b32 s4, s10
+; GCN-NEXT:    s_lshl_b64 s[2:3], s[2:3], 1
 ; GCN-NEXT:    s_lshl_b64 s[2:3], s[2:3], s4
 ; GCN-NEXT:    s_lshr_b64 s[4:5], s[6:7], s10
 ; GCN-NEXT:    s_or_b64 s[2:3], s[2:3], s[4:5]
@@ -5435,8 +5433,8 @@ define amdgpu_ps <2 x i64> @s_fshr_v2i64(<2 x i64> inreg %lhs, <2 x i64> inreg %
 ;
 ; GFX11-LABEL: s_fshr_v2i64:
 ; GFX11:       ; %bb.0:
-; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX11-NEXT:    s_not_b32 s9, s8
+; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
 ; GFX11-NEXT:    s_lshl_b64 s[2:3], s[2:3], 1
 ; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], s9
 ; GFX11-NEXT:    s_not_b32 s9, s10
@@ -5619,27 +5617,27 @@ define amdgpu_ps i128 @s_fshr_i128(i128 inreg %lhs, i128 inreg %rhs, i128 inreg 
 ;
 ; GFX11-LABEL: s_fshr_i128:
 ; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_lshl_b64 s[10:11], s[0:1], 1
 ; GFX11-NEXT:    s_lshl_b64 s[2:3], s[2:3], 1
-; GFX11-NEXT:    s_lshr_b32 s9, s1, 31
-; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
-; GFX11-NEXT:    s_or_b32 s2, s2, s9
-; GFX11-NEXT:    s_and_not1_b32 s9, 0x7f, s8
-; GFX11-NEXT:    s_not_b32 s14, s8
-; GFX11-NEXT:    s_sub_i32 s16, s9, 64
-; GFX11-NEXT:    s_sub_i32 s10, 64, s9
-; GFX11-NEXT:    s_cmp_lt_u32 s9, 64
+; GFX11-NEXT:    s_lshr_b32 s0, s1, 31
+; GFX11-NEXT:    s_and_not1_b32 s1, 0x7f, s8
+; GFX11-NEXT:    s_not_b32 s9, s8
+; GFX11-NEXT:    s_or_b32 s2, s2, s0
+; GFX11-NEXT:    s_sub_i32 s16, s1, 64
+; GFX11-NEXT:    s_sub_i32 s0, 64, s1
+; GFX11-NEXT:    s_cmp_lt_u32 s1, 64
 ; GFX11-NEXT:    s_cselect_b32 s17, 1, 0
-; GFX11-NEXT:    s_cmp_eq_u32 s9, 0
-; GFX11-NEXT:    s_cselect_b32 s9, 1, 0
-; GFX11-NEXT:    s_lshr_b64 s[10:11], s[0:1], s10
-; GFX11-NEXT:    s_lshl_b64 s[12:13], s[2:3], s14
-; GFX11-NEXT:    s_lshl_b64 s[14:15], s[0:1], s14
-; GFX11-NEXT:    s_or_b64 s[10:11], s[10:11], s[12:13]
-; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], s16
+; GFX11-NEXT:    s_cmp_eq_u32 s1, 0
+; GFX11-NEXT:    s_cselect_b32 s18, 1, 0
+; GFX11-NEXT:    s_lshr_b64 s[0:1], s[10:11], s0
+; GFX11-NEXT:    s_lshl_b64 s[12:13], s[2:3], s9
+; GFX11-NEXT:    s_lshl_b64 s[14:15], s[10:11], s9
+; GFX11-NEXT:    s_or_b64 s[0:1], s[0:1], s[12:13]
+; GFX11-NEXT:    s_lshl_b64 s[10:11], s[10:11], s16
 ; GFX11-NEXT:    s_cmp_lg_u32 s17, 0
 ; GFX11-NEXT:    s_cselect_b64 s[12:13], s[14:15], 0
-; GFX11-NEXT:    s_cselect_b64 s[0:1], s[10:11], s[0:1]
-; GFX11-NEXT:    s_cmp_lg_u32 s9, 0
+; GFX11-NEXT:    s_cselect_b64 s[0:1], s[0:1], s[10:11]
+; GFX11-NEXT:    s_cmp_lg_u32 s18, 0
 ; GFX11-NEXT:    s_cselect_b64 s[2:3], s[2:3], s[0:1]
 ; GFX11-NEXT:    s_and_b32 s0, s8, 0x7f
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
@@ -5761,8 +5759,8 @@ define i128 @v_fshr_i128(i128 %lhs, i128 %rhs, i128 %amt) {
 ; GFX6-LABEL: v_fshr_i128:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-NEXT:    v_lshl_b64 v[2:3], v[2:3], 1
 ; GFX6-NEXT:    v_not_b32_e32 v13, v8
+; GFX6-NEXT:    v_lshl_b64 v[2:3], v[2:3], 1
 ; GFX6-NEXT:    v_lshl_b64 v[9:10], v[0:1], 1
 ; GFX6-NEXT:    v_lshrrev_b32_e32 v0, 31, v1
 ; GFX6-NEXT:    v_and_b32_e32 v15, 0x7f, v13
@@ -5809,8 +5807,8 @@ define i128 @v_fshr_i128(i128 %lhs, i128 %rhs, i128 %amt) {
 ; GFX8-LABEL: v_fshr_i128:
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX8-NEXT:    v_lshlrev_b64 v[2:3], 1, v[2:3]
 ; GFX8-NEXT:    v_not_b32_e32 v13, v8
+; GFX8-NEXT:    v_lshlrev_b64 v[2:3], 1, v[2:3]
 ; GFX8-NEXT:    v_lshlrev_b64 v[9:10], 1, v[0:1]
 ; GFX8-NEXT:    v_lshrrev_b32_e32 v0, 31, v1
 ; GFX8-NEXT:    v_and_b32_e32 v15, 0x7f, v13
@@ -6377,29 +6375,29 @@ define amdgpu_ps <4 x float> @v_fshr_i128_svs(i128 inreg %lhs, i128 %rhs, i128 i
 ;
 ; GFX11-LABEL: v_fshr_i128_svs:
 ; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_lshl_b64 s[6:7], s[0:1], 1
 ; GFX11-NEXT:    s_lshl_b64 s[2:3], s[2:3], 1
-; GFX11-NEXT:    s_lshr_b32 s5, s1, 31
-; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
-; GFX11-NEXT:    s_or_b32 s2, s2, s5
-; GFX11-NEXT:    s_and_not1_b32 s5, 0x7f, s4
-; GFX11-NEXT:    s_not_b32 s10, s4
-; GFX11-NEXT:    s_sub_i32 s12, s5, 64
-; GFX11-NEXT:    s_sub_i32 s6, 64, s5
-; GFX11-NEXT:    s_cmp_lt_u32 s5, 64
+; GFX11-NEXT:    s_lshr_b32 s0, s1, 31
+; GFX11-NEXT:    s_and_not1_b32 s1, 0x7f, s4
+; GFX11-NEXT:    s_not_b32 s5, s4
+; GFX11-NEXT:    s_or_b32 s2, s2, s0
+; GFX11-NEXT:    s_sub_i32 s12, s1, 64
+; GFX11-NEXT:    s_sub_i32 s0, 64, s1
+; GFX11-NEXT:    s_cmp_lt_u32 s1, 64
 ; GFX11-NEXT:    v_lshrrev_b64 v[4:5], s4, v[0:1]
 ; GFX11-NEXT:    s_cselect_b32 s13, 1, 0
-; GFX11-NEXT:    s_cmp_eq_u32 s5, 0
+; GFX11-NEXT:    s_cmp_eq_u32 s1, 0
 ; GFX11-NEXT:    v_lshrrev_b64 v[8:9], s4, v[2:3]
-; GFX11-NEXT:    s_cselect_b32 s5, 1, 0
-; GFX11-NEXT:    s_lshr_b64 s[6:7], s[0:1], s6
-; GFX11-NEXT:    s_lshl_b64 s[8:9], s[2:3], s10
-; GFX11-NEXT:    s_lshl_b64 s[10:11], s[0:1], s10
-; GFX11-NEXT:    s_or_b64 s[6:7], s[6:7], s[8:9]
-; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], s12
+; GFX11-NEXT:    s_cselect_b32 s14, 1, 0
+; GFX11-NEXT:    s_lshr_b64 s[0:1], s[6:7], s0
+; GFX11-NEXT:    s_lshl_b64 s[8:9], s[2:3], s5
+; GFX11-NEXT:    s_lshl_b64 s[10:11], s[6:7], s5
+; GFX11-NEXT:    s_or_b64 s[0:1], s[0:1], s[8:9]
+; GFX11-NEXT:    s_lshl_b64 s[6:7], s[6:7], s12
 ; GFX11-NEXT:    s_cmp_lg_u32 s13, 0
 ; GFX11-NEXT:    s_cselect_b64 s[8:9], s[10:11], 0
-; GFX11-NEXT:    s_cselect_b64 s[0:1], s[6:7], s[0:1]
-; GFX11-NEXT:    s_cmp_lg_u32 s5, 0
+; GFX11-NEXT:    s_cselect_b64 s[0:1], s[0:1], s[6:7]
+; GFX11-NEXT:    s_cmp_lg_u32 s14, 0
 ; GFX11-NEXT:    s_cselect_b64 s[0:1], s[2:3], s[0:1]
 ; GFX11-NEXT:    s_and_b32 s2, s4, 0x7f
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
@@ -6559,9 +6557,9 @@ define amdgpu_ps <4 x float> @v_fshr_i128_vss(i128 %lhs, i128 inreg %rhs, i128 i
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    v_lshl_b64 v[2:3], v[2:3], 1
 ; GFX6-NEXT:    s_andn2_b32 s6, 0x7f, s4
+; GFX6-NEXT:    s_not_b32 s5, s4
 ; GFX6-NEXT:    v_lshl_b64 v[4:5], v[0:1], 1
 ; GFX6-NEXT:    v_lshrrev_b32_e32 v0, 31, v1
-; GFX6-NEXT:    s_not_b32 s5, s4
 ; GFX6-NEXT:    s_sub_i32 s7, s6, 64
 ; GFX6-NEXT:    s_sub_i32 s8, 64, s6
 ; GFX6-NEXT:    v_or_b32_e32 v2, v2, v0
@@ -6618,9 +6616,9 @@ define amdgpu_ps <4 x float> @v_fshr_i128_vss(i128 %lhs, i128 inreg %rhs, i128 i
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    v_lshlrev_b64 v[2:3], 1, v[2:3]
 ; GFX8-NEXT:    s_andn2_b32 s6, 0x7f, s4
+; GFX8-NEXT:    s_not_b32 s5, s4
 ; GFX8-NEXT:    v_lshlrev_b64 v[4:5], 1, v[0:1]
 ; GFX8-NEXT:    v_lshrrev_b32_e32 v0, 31, v1
-; GFX8-NEXT:    s_not_b32 s5, s4
 ; GFX8-NEXT:    s_sub_i32 s7, s6, 64
 ; GFX8-NEXT:    s_sub_i32 s8, 64, s6
 ; GFX8-NEXT:    v_or_b32_e32 v2, v2, v0
@@ -7050,27 +7048,27 @@ define amdgpu_ps <2 x i128> @s_fshr_v2i128(<2 x i128> inreg %lhs, <2 x i128> inr
 ;
 ; GFX11-LABEL: s_fshr_v2i128:
 ; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_lshl_b64 s[18:19], s[0:1], 1
 ; GFX11-NEXT:    s_lshl_b64 s[2:3], s[2:3], 1
-; GFX11-NEXT:    s_lshr_b32 s17, s1, 31
-; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], 1
-; GFX11-NEXT:    s_or_b32 s2, s2, s17
-; GFX11-NEXT:    s_and_not1_b32 s17, 0x7f, s16
-; GFX11-NEXT:    s_not_b32 s21, s16
-; GFX11-NEXT:    s_sub_i32 s26, s17, 64
-; GFX11-NEXT:    s_sub_i32 s18, 64, s17
-; GFX11-NEXT:    s_cmp_lt_u32 s17, 64
+; GFX11-NEXT:    s_lshr_b32 s0, s1, 31
+; GFX11-NEXT:    s_and_not1_b32 s1, 0x7f, s16
+; GFX11-NEXT:    s_not_b32 s17, s16
+; GFX11-NEXT:    s_or_b32 s2, s2, s0
+; GFX11-NEXT:    s_sub_i32 s21, s1, 64
+; GFX11-NEXT:    s_sub_i32 s0, 64, s1
+; GFX11-NEXT:    s_cmp_lt_u32 s1, 64
+; GFX11-NEXT:    s_cselect_b32 s26, 1, 0
+; GFX11-NEXT:    s_cmp_eq_u32 s1, 0
 ; GFX11-NEXT:    s_cselect_b32 s27, 1, 0
-; GFX11-NEXT:    s_cmp_eq_u32 s17, 0
-; GFX11-NEXT:    s_cselect_b32 s17, 1, 0
-; GFX11-NEXT:    s_lshr_b64 s[18:19], s[0:1], s18
-; GFX11-NEXT:    s_lshl_b64 s[22:23], s[2:3], s21
-; GFX11-NEXT:    s_lshl_b64 s[24:25], s[0:1], s21
-; GFX11-NEXT:    s_or_b64 s[18:19], s[18:19], s[22:23]
-; GFX11-NEXT:    s_lshl_b64 s[0:1], s[0:1], s26
-; GFX11-NEXT:    s_cmp_lg_u32 s27, 0
+; GFX11-NEXT:    s_lshr_b64 s[0:1], s[18:19], s0
+; GFX11-NEXT:    s_lshl_b64 s[22:23], s[2:3], s17
+; GFX11-NEXT:    s_lshl_b64 s[24:25], s[18:19], s17
+; GFX11-NEXT:    s_or_b64 s[0:1], s[0:1], s[22:23]
+; GFX11-NEXT:    s_lshl_b64 s[18:19], s[18:19], s21
+; GFX11-NEXT:    s_cmp_lg_u32 s26, 0
 ; GFX11-NEXT:    s_cselect_b64 s[22:23], s[24:25], 0
-; GFX11-NEXT:    s_cselect_b64 s[0:1], s[18:19], s[0:1]
-; GFX11-NEXT:    s_cmp_lg_u32 s17, 0
+; GFX11-NEXT:    s_cselect_b64 s[0:1], s[0:1], s[18:19]
+; GFX11-NEXT:    s_cmp_lg_u32 s27, 0
 ; GFX11-NEXT:    s_cselect_b64 s[2:3], s[2:3], s[0:1]
 ; GFX11-NEXT:    s_and_b32 s0, s16, 0x7f
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
@@ -7093,26 +7091,26 @@ define amdgpu_ps <2 x i128> @s_fshr_v2i128(<2 x i128> inreg %lhs, <2 x i128> inr
 ; GFX11-NEXT:    s_cselect_b64 s[8:9], s[16:17], 0
 ; GFX11-NEXT:    s_lshl_b64 s[6:7], s[6:7], 1
 ; GFX11-NEXT:    s_or_b64 s[2:3], s[2:3], s[8:9]
-; GFX11-NEXT:    s_lshr_b32 s8, s5, 31
+; GFX11-NEXT:    s_lshl_b64 s[8:9], s[4:5], 1
+; GFX11-NEXT:    s_lshr_b32 s4, s5, 31
+; GFX11-NEXT:    s_and_not1_b32 s5, 0x7f, s20
 ; GFX11-NEXT:    s_or_b64 s[0:1], s[22:23], s[0:1]
-; GFX11-NEXT:    s_or_b32 s6, s6, s8
-; GFX11-NEXT:    s_and_not1_b32 s8, 0x7f, s20
-; GFX11-NEXT:    s_lshl_b64 s[4:5], s[4:5], 1
 ; GFX11-NEXT:    s_not_b32 s16, s20
-; GFX11-NEXT:    s_sub_i32 s18, s8, 64
-; GFX11-NEXT:    s_sub_i32 s9, 64, s8
-; GFX11-NEXT:    s_cmp_lt_u32 s8, 64
+; GFX11-NEXT:    s_or_b32 s6, s6, s4
+; GFX11-NEXT:    s_sub_i32 s18, s5, 64
+; GFX11-NEXT:    s_sub_i32 s4, 64, s5
+; GFX11-NEXT:    s_cmp_lt_u32 s5, 64
 ; GFX11-NEXT:    s_cselect_b32 s19, 1, 0
-; GFX11-NEXT:    s_cmp_eq_u32 s8, 0
+; GFX11-NEXT:    s_cmp_eq_u32 s5, 0
 ; GFX11-NEXT:    s_cselect_b32 s21, 1, 0
-; GFX11-NEXT:    s_lshr_b64 s[8:9], s[4:5], s9
+; GFX11-NEXT:    s_lshr_b64 s[4:5], s[8:9], s4
 ; GFX11-NEXT:    s_lshl_b64 s[10:11], s[6:7], s16
-; GFX11-NEXT:    s_lshl_b64 s[16:17], s[4:5], s16
-; GFX11-NEXT:    s_or_b64 s[8:9], s[8:9], s[10:11]
-; GFX11-NEXT:    s_lshl_b64 s[4:5], s[4:5], s18
+; GFX11-NEXT:    s_lshl_b64 s[16:17], s[8:9], s16
+; GFX11-NEXT:    s_or_b64 s[4:5], s[4:5], s[10:11]
+; GFX11-NEXT:    s_lshl_b64 s[8:9], s[8:9], s18
 ; GFX11-NEXT:    s_cmp_lg_u32 s19, 0
 ; GFX11-NEXT:    s_cselect_b64 s[10:11], s[16:17], 0
-; GFX11-NEXT:    s_cselect_b64 s[4:5], s[8:9], s[4:5]
+; GFX11-NEXT:    s_cselect_b64 s[4:5], s[4:5], s[8:9]
 ; GFX11-NEXT:    s_cmp_lg_u32 s21, 0
 ; GFX11-NEXT:    s_cselect_b64 s[6:7], s[6:7], s[4:5]
 ; GFX11-NEXT:    s_and_b32 s4, s20, 0x7f
@@ -7319,69 +7317,69 @@ define <2 x i128> @v_fshr_v2i128(<2 x i128> %lhs, <2 x i128> %rhs, <2 x i128> %a
 ; GFX6-LABEL: v_fshr_v2i128:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-NEXT:    v_lshl_b64 v[2:3], v[2:3], 1
 ; GFX6-NEXT:    v_not_b32_e32 v19, v16
-; GFX6-NEXT:    v_lshl_b64 v[17:18], v[0:1], 1
-; GFX6-NEXT:    v_lshrrev_b32_e32 v0, 31, v1
+; GFX6-NEXT:    v_lshl_b64 v[2:3], v[2:3], 1
+; GFX6-NEXT:    v_lshrrev_b32_e32 v17, 31, v1
+; GFX6-NEXT:    v_lshl_b64 v[0:1], v[0:1], 1
 ; GFX6-NEXT:    v_and_b32_e32 v23, 0x7f, v19
-; GFX6-NEXT:    v_or_b32_e32 v2, v2, v0
-; GFX6-NEXT:    v_sub_i32_e32 v0, vcc, 64, v23
-; GFX6-NEXT:    v_lshr_b64 v[0:1], v[17:18], v0
+; GFX6-NEXT:    v_or_b32_e32 v2, v2, v17
+; GFX6-NEXT:    v_sub_i32_e32 v17, vcc, 64, v23
+; GFX6-NEXT:    v_lshr_b64 v[17:18], v[0:1], v17
 ; GFX6-NEXT:    v_lshl_b64 v[21:22], v[2:3], v19
 ; GFX6-NEXT:    v_and_b32_e32 v26, 0x7f, v16
-; GFX6-NEXT:    v_or_b32_e32 v24, v0, v21
-; GFX6-NEXT:    v_sub_i32_e32 v0, vcc, 64, v26
-; GFX6-NEXT:    v_or_b32_e32 v25, v1, v22
-; GFX6-NEXT:    v_lshl_b64 v[0:1], v[10:11], v0
+; GFX6-NEXT:    v_or_b32_e32 v24, v17, v21
+; GFX6-NEXT:    v_sub_i32_e32 v17, vcc, 64, v26
+; GFX6-NEXT:    v_or_b32_e32 v25, v18, v22
+; GFX6-NEXT:    v_lshl_b64 v[17:18], v[10:11], v17
 ; GFX6-NEXT:    v_lshr_b64 v[21:22], v[8:9], v16
 ; GFX6-NEXT:    v_subrev_i32_e32 v27, vcc, 64, v23
-; GFX6-NEXT:    v_or_b32_e32 v21, v21, v0
-; GFX6-NEXT:    v_or_b32_e32 v22, v22, v1
-; GFX6-NEXT:    v_lshl_b64 v[0:1], v[17:18], v19
-; GFX6-NEXT:    v_lshl_b64 v[17:18], v[17:18], v27
+; GFX6-NEXT:    v_or_b32_e32 v21, v21, v17
+; GFX6-NEXT:    v_or_b32_e32 v22, v22, v18
+; GFX6-NEXT:    v_lshl_b64 v[17:18], v[0:1], v19
+; GFX6-NEXT:    v_lshl_b64 v[0:1], v[0:1], v27
 ; GFX6-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v23
-; GFX6-NEXT:    v_cndmask_b32_e32 v19, 0, v0, vcc
-; GFX6-NEXT:    v_cndmask_b32_e32 v0, v17, v24, vcc
-; GFX6-NEXT:    v_cndmask_b32_e32 v17, v18, v25, vcc
+; GFX6-NEXT:    v_cndmask_b32_e32 v0, v0, v24, vcc
+; GFX6-NEXT:    v_cndmask_b32_e32 v1, v1, v25, vcc
 ; GFX6-NEXT:    v_cmp_eq_u32_e64 s[4:5], 0, v23
-; GFX6-NEXT:    v_cndmask_b32_e64 v18, v0, v2, s[4:5]
-; GFX6-NEXT:    v_cndmask_b32_e64 v17, v17, v3, s[4:5]
+; GFX6-NEXT:    v_cndmask_b32_e64 v2, v0, v2, s[4:5]
+; GFX6-NEXT:    v_cndmask_b32_e64 v3, v1, v3, s[4:5]
 ; GFX6-NEXT:    v_subrev_i32_e64 v0, s[4:5], 64, v26
-; GFX6-NEXT:    v_lshr_b64 v[2:3], v[10:11], v0
+; GFX6-NEXT:    v_lshr_b64 v[0:1], v[10:11], v0
 ; GFX6-NEXT:    v_cmp_gt_u32_e64 s[4:5], 64, v26
-; GFX6-NEXT:    v_cndmask_b32_e64 v2, v2, v21, s[4:5]
-; GFX6-NEXT:    v_cndmask_b32_e32 v21, 0, v1, vcc
+; GFX6-NEXT:    v_cndmask_b32_e32 v17, 0, v17, vcc
+; GFX6-NEXT:    v_cndmask_b32_e64 v19, v0, v21, s[4:5]
+; GFX6-NEXT:    v_cndmask_b32_e64 v21, v1, v22, s[4:5]
+; GFX6-NEXT:    v_cndmask_b32_e32 v18, 0, v18, vcc
 ; GFX6-NEXT:    v_lshr_b64 v[0:1], v[10:11], v16
 ; GFX6-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v26
-; GFX6-NEXT:    v_cndmask_b32_e64 v3, v3, v22, s[4:5]
-; GFX6-NEXT:    v_cndmask_b32_e32 v2, v2, v8, vcc
-; GFX6-NEXT:    v_cndmask_b32_e64 v8, 0, v0, s[4:5]
-; GFX6-NEXT:    v_cndmask_b32_e32 v3, v3, v9, vcc
-; GFX6-NEXT:    v_or_b32_e32 v0, v19, v2
-; GFX6-NEXT:    v_or_b32_e32 v2, v18, v8
+; GFX6-NEXT:    v_cndmask_b32_e32 v8, v19, v8, vcc
+; GFX6-NEXT:    v_cndmask_b32_e32 v9, v21, v9, vcc
+; GFX6-NEXT:    v_cndmask_b32_e64 v10, 0, v0, s[4:5]
+; GFX6-NEXT:    v_or_b32_e32 v0, v17, v8
+; GFX6-NEXT:    v_not_b32_e32 v17, v20
 ; GFX6-NEXT:    v_lshl_b64 v[6:7], v[6:7], 1
-; GFX6-NEXT:    v_not_b32_e32 v18, v20
 ; GFX6-NEXT:    v_cndmask_b32_e64 v16, 0, v1, s[4:5]
-; GFX6-NEXT:    v_or_b32_e32 v1, v21, v3
+; GFX6-NEXT:    v_or_b32_e32 v1, v18, v9
 ; GFX6-NEXT:    v_lshl_b64 v[8:9], v[4:5], 1
-; GFX6-NEXT:    v_lshrrev_b32_e32 v3, 31, v5
-; GFX6-NEXT:    v_and_b32_e32 v19, 0x7f, v18
-; GFX6-NEXT:    v_or_b32_e32 v6, v6, v3
-; GFX6-NEXT:    v_sub_i32_e32 v3, vcc, 64, v19
-; GFX6-NEXT:    v_lshr_b64 v[4:5], v[8:9], v3
-; GFX6-NEXT:    v_lshl_b64 v[10:11], v[6:7], v18
-; GFX6-NEXT:    v_or_b32_e32 v3, v17, v16
-; GFX6-NEXT:    v_subrev_i32_e32 v16, vcc, 64, v19
+; GFX6-NEXT:    v_lshrrev_b32_e32 v4, 31, v5
+; GFX6-NEXT:    v_and_b32_e32 v18, 0x7f, v17
+; GFX6-NEXT:    v_or_b32_e32 v6, v6, v4
+; GFX6-NEXT:    v_sub_i32_e32 v4, vcc, 64, v18
+; GFX6-NEXT:    v_or_b32_e32 v2, v2, v10
+; GFX6-NEXT:    v_lshr_b64 v[4:5], v[8:9], v4
+; GFX6-NEXT:    v_lshl_b64 v[10:11], v[6:7], v17
+; GFX6-NEXT:    v_or_b32_e32 v3, v3, v16
+; GFX6-NEXT:    v_subrev_i32_e32 v16, vcc, 64, v18
 ; GFX6-NEXT:    v_or_b32_e32 v10, v4, v10
 ; GFX6-NEXT:    v_or_b32_e32 v11, v5, v11
-; GFX6-NEXT:    v_lshl_b64 v[4:5], v[8:9], v18
+; GFX6-NEXT:    v_lshl_b64 v[4:5], v[8:9], v17
 ; GFX6-NEXT:    v_lshl_b64 v[8:9], v[8:9], v16
-; GFX6-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v19
+; GFX6-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v18
 ; GFX6-NEXT:    v_cndmask_b32_e32 v16, 0, v4, vcc
 ; GFX6-NEXT:    v_cndmask_b32_e32 v17, 0, v5, vcc
 ; GFX6-NEXT:    v_cndmask_b32_e32 v4, v8, v10, vcc
 ; GFX6-NEXT:    v_cndmask_b32_e32 v5, v9, v11, vcc
-; GFX6-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v19
+; GFX6-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v18
 ; GFX6-NEXT:    v_and_b32_e32 v10, 0x7f, v20
 ; GFX6-NEXT:    v_cndmask_b32_e32 v8, v4, v6, vcc
 ; GFX6-NEXT:    v_cndmask_b32_e32 v9, v5, v7, vcc
@@ -7410,69 +7408,69 @@ define <2 x i128> @v_fshr_v2i128(<2 x i128> %lhs, <2 x i128> %rhs, <2 x i128> %a
 ; GFX8-LABEL: v_fshr_v2i128:
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX8-NEXT:    v_lshlrev_b64 v[2:3], 1, v[2:3]
 ; GFX8-NEXT:    v_not_b32_e32 v19, v16
-; GFX8-NEXT:    v_lshlrev_b64 v[17:18], 1, v[0:1]
-; GFX8-NEXT:    v_lshrrev_b32_e32 v0, 31, v1
+; GFX8-NEXT:    v_lshlrev_b64 v[2:3], 1, v[2:3]
+; GFX8-NEXT:    v_lshrrev_b32_e32 v17, 31, v1
+; GFX8-NEXT:    v_lshlrev_b64 v[0:1], 1, v[0:1]
 ; GFX8-NEXT:    v_and_b32_e32 v23, 0x7f, v19
-; GFX8-NEXT:    v_or_b32_e32 v2, v2, v0
-; GFX8-NEXT:    v_sub_u32_e32 v0, vcc, 64, v23
-; GFX8-NEXT:    v_lshrrev_b64 v[0:1], v0, v[17:18]
+; GFX8-NEXT:    v_or_b32_e32 v2, v2, v17
+; GFX8-NEXT:    v_sub_u32_e32 v17, vcc, 64, v23
+; GFX8-NEXT:    v_lshrrev_b64 v[17:18], v17, v[0:1]
 ; GFX8-NEXT:    v_lshlrev_b64 v[21:22], v19, v[2:3]
 ; GFX8-NEXT:    v_and_b32_e32 v26, 0x7f, v16
-; GFX8-NEXT:    v_or_b32_e32 v24, v0, v21
-; GFX8-NEXT:    v_sub_u32_e32 v0, vcc, 64, v26
-; GFX8-NEXT:    v_or_b32_e32 v25, v1, v22
-; GFX8-NEXT:    v_lshlrev_b64 v[0:1], v0, v[10:11]
+; GFX8-NEXT:    v_or_b32_e32 v24, v17, v21
+; GFX8-NEXT:    v_sub_u32_e32 v17, vcc, 64, v26
+; GFX8-NEXT:    v_or_b32_e32 v25, v18, v22
+; GFX8-NEXT:    v_lshlrev_b64 v[17:18], v17, v[10:11]
 ; GFX8-NEXT:    v_lshrrev_b64 v[21:22], v16, v[8:9]
 ; GFX8-NEXT:    v_subrev_u32_e32 v27, vcc, 64, v23
-; GFX8-NEXT:    v_or_b32_e32 v21, v21, v0
-; GFX8-NEXT:    v_or_b32_e32 v22, v22, v1
-; GFX8-NEXT:    v_lshlrev_b64 v[0:1], v19, v[17:18]
-; GFX8-NEXT:    v_lshlrev_b64 v[17:18], v27, v[17:18]
+; GFX8-NEXT:    v_or_b32_e32 v21, v21, v17
+; GFX8-NEXT:    v_or_b32_e32 v22, v22, v18
+; GFX8-NEXT:    v_lshlrev_b64 v[17:18], v19, v[0:1]
+; GFX8-NEXT:    v_lshlrev_b64 v[0:1], v27, v[0:1]
 ; GFX8-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v23
-; GFX8-NEXT:    v_cndmask_b32_e32 v19, 0, v0, vcc
-; GFX8-NEXT:    v_cndmask_b32_e32 v0, v17, v24, vcc
-; GFX8-NEXT:    v_cndmask_b32_e32 v17, v18, v25, vcc
+; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v24, vcc
+; GFX8-NEXT:    v_cndmask_b32_e32 v1, v1, v25, vcc
 ; GFX8-NEXT:    v_cmp_eq_u32_e64 s[4:5], 0, v23
-; GFX8-NEXT:    v_cndmask_b32_e64 v18, v0, v2, s[4:5]
-; GFX8-NEXT:    v_cndmask_b32_e64 v17, v17, v3, s[4:5]
+; GFX8-NEXT:    v_cndmask_b32_e64 v2, v0, v2, s[4:5]
+; GFX8-NEXT:    v_cndmask_b32_e64 v3, v1, v3, s[4:5]
 ; GFX8-NEXT:    v_subrev_u32_e64 v0, s[4:5], 64, v26
-; GFX8-NEXT:    v_lshrrev_b64 v[2:3], v0, v[10:11]
+; GFX8-NEXT:    v_lshrrev_b64 v[0:1], v0, v[10:11]
 ; GFX8-NEXT:    v_cmp_gt_u32_e64 s[4:5], 64, v26
-; GFX8-NEXT:    v_cndmask_b32_e64 v2, v2, v21, s[4:5]
-; GFX8-NEXT:    v_cndmask_b32_e32 v21, 0, v1, vcc
+; GFX8-NEXT:    v_cndmask_b32_e32 v17, 0, v17, vcc
+; GFX8-NEXT:    v_cndmask_b32_e64 v19, v0, v21, s[4:5]
+; GFX8-NEXT:    v_cndmask_b32_e64 v21, v1, v22, s[4:5]
+; GFX8-NEXT:    v_cndmask_b32_e32 v18, 0, v18, vcc
 ; GFX8-NEXT:    v_lshrrev_b64 v[0:1], v16, v[10:11]
 ; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v26
-; GFX8-NEXT:    v_cndmask_b32_e64 v3, v3, v22, s[4:5]
-; GFX8-NEXT:    v_cndmask_b32_e32 v2, v2, v8, vcc
-; GFX8-NEXT:    v_cndmask_b32_e64 v8, 0, v0, s[4:5]
-; GFX8-NEXT:    v_cndmask_b32_e32 v3, v3, v9, vcc
-; GFX8-NEXT:    v_or_b32_e32 v0, v19, v2
-; GFX8-NEXT:    v_or_b32_e32 v2, v18, v8
+; GFX8-NEXT:    v_cndmask_b32_e32 v8, v19, v8, vcc
+; GFX8-NEXT:    v_cndmask_b32_e32 v9, v21, v9, vcc
+; GFX8-NEXT:    v_cndmask_b32_e64 v10, 0, v0, s[4:5]
+; GFX8-NEXT:    v_or_b32_e32 v0, v17, v8
+; GFX8-NEXT:    v_not_b32_e32 v17, v20
 ; GFX8-NEXT:    v_lshlrev_b64 v[6:7], 1, v[6:7]
-; GFX8-NEXT:    v_not_b32_e32 v18, v20
 ; GFX8-NEXT:    v_cndmask_b32_e64 v16, 0, v1, s[4:5]
-; GFX8-NEXT:    v_or_b32_e32 v1, v21, v3
+; GFX8-NEXT:    v_or_b32_e32 v1, v18, v9
 ; GFX8-NEXT:    v_lshlrev_b64 v[8:9], 1, v[4:5]
-; GFX8-NEXT:    v_lshrrev_b32_e32 v3, 31, v5
-; GFX8-NEXT:    v_and_b32_e32 v19, 0x7f, v18
-; GFX8-NEXT:    v_or_b32_e32 v6, v6, v3
-; GFX8-NEXT:    v_sub_u32_e32 v3, vcc, 64, v19
-; GFX8-NEXT:    v_lshrrev_b64 v[4:5], v3, v[8:9]
-; GFX8-NEXT:    v_lshlrev_b64 v[10:11], v18, v[6:7]
-; GFX8-NEXT:    v_or_b32_e32 v3, v17, v16
-; GFX8-NEXT:    v_subrev_u32_e32 v16, vcc, 64, v19
+; GFX8-NEXT:    v_lshrrev_b32_e32 v4, 31, v5
+; GFX8-NEXT:    v_and_b32_e32 v18, 0x7f, v17
+; GFX8-NEXT:    v_or_b32_e32 v6, v6, v4
+; GFX8-NEXT:    v_sub_u32_e32 v4, vcc, 64, v18
+; GFX8-NEXT:    v_or_b32_e32 v2, v2, v10
+; GFX8-NEXT:    v_lshrrev_b64 v[4:5], v4, v[8:9]
+; GFX8-NEXT:    v_lshlrev_b64 v[10:11], v17, v[6:7]
+; GFX8-NEXT:    v_or_b32_e32 v3, v3, v16
+; GFX8-NEXT:    v_subrev_u32_e32 v16, vcc, 64, v18
 ; GFX8-NEXT:    v_or_b32_e32 v10, v4, v10
 ; GFX8-NEXT:    v_or_b32_e32 v11, v5, v11
-; GFX8-NEXT:    v_lshlrev_b64 v[4:5], v18, v[8:9]
+; GFX8-NEXT:    v_lshlrev_b64 v[4:5], v17, v[8:9]
 ; GFX8-NEXT:    v_lshlrev_b64 v[8:9], v16, v[8:9]
-; GFX8-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v19
+; GFX8-NEXT:    v_cmp_gt_u32_e32 vcc, 64, v18
 ; GFX8-NEXT:    v_cndmask_b32_e32 v16, 0, v4, vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v17, 0, v5, vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v4, v8, v10, vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v5, v9, v11, vcc
-; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v19
+; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v18
 ; GFX8-NEXT:    v_and_b32_e32 v10, 0x7f, v20
 ; GFX8-NEXT:    v_cndmask_b32_e32 v8, v4, v6, vcc
 ; GFX8-NEXT:    v_cndmask_b32_e32 v9, v5, v7, vcc
