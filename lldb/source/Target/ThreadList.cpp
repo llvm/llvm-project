@@ -103,37 +103,42 @@ ThreadSP ThreadList::GetThreadAtIndex(uint32_t idx, bool can_update) {
   return thread_sp;
 }
 
+void ThreadList::AddThread(const ThreadSP &thread_sp) {
+  std::lock_guard<std::recursive_mutex> guard(GetMutex());
+  ThreadCollection::AddThread(thread_sp);
+  m_tid_to_index.clear();
+}
+
+void ThreadList::AddThreadSortedByIndexID(const ThreadSP &thread_sp) {
+  std::lock_guard<std::recursive_mutex> guard(GetMutex());
+  ThreadCollection::AddThreadSortedByIndexID(thread_sp);
+  m_tid_to_index.clear();
+}
+
+void ThreadList::InsertThread(const ThreadSP &thread_sp, uint32_t idx) {
+  std::lock_guard<std::recursive_mutex> guard(GetMutex());
+  ThreadCollection::InsertThread(thread_sp, idx);
+  m_tid_to_index.clear();
+}
+
 ThreadSP ThreadList::FindThreadByID(lldb::tid_t tid, bool can_update) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
 
   if (can_update)
     m_process.UpdateThreadListIfNeeded();
 
-  if (std::optional<uint32_t> idx = FindThreadIndexByID(tid))
-    return m_threads[*idx];
-  return ThreadSP();
-}
-
-std::optional<uint32_t> ThreadList::FindThreadIndexByID(lldb::tid_t tid) {
-  const uint32_t num_threads = m_threads.size();
-  auto pos = m_tid_to_index.find(tid);
-  if (pos != m_tid_to_index.end() && pos->second < num_threads &&
-      m_threads[pos->second]->GetID() == tid)
-    return pos->second;
-
-  // The index has no usable entry for this ID: find the thread with a linear
-  // scan, then rebuild the index so that later lookups are fast. Keep the
-  // first thread for each ID, as the scan does.
-  for (uint32_t idx = 0; idx < num_threads; ++idx) {
-    if (m_threads[idx]->GetID() != tid)
-      continue;
-    m_tid_to_index.clear();
+  if (m_tid_to_index.empty()) {
+    const uint32_t num_threads = m_threads.size();
     m_tid_to_index.reserve(num_threads);
-    for (uint32_t i = 0; i < num_threads; ++i)
-      m_tid_to_index.try_emplace(m_threads[i]->GetID(), i);
-    return idx;
+    // try_emplace keeps the first thread with a given ID.
+    for (uint32_t idx = 0; idx < num_threads; ++idx)
+      m_tid_to_index.try_emplace(m_threads[idx]->GetID(), idx);
   }
-  return std::nullopt;
+
+  auto pos = m_tid_to_index.find(tid);
+  if (pos == m_tid_to_index.end())
+    return ThreadSP();
+  return m_threads[pos->second];
 }
 
 ThreadSP ThreadList::FindThreadByProtocolID(lldb::tid_t tid, bool can_update) {

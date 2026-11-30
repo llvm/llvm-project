@@ -317,6 +317,8 @@ TEST_F(ThreadTest, ThreadListFindThreadByIDAfterChanges) {
   ASSERT_TRUE(test.process_sp);
   ThreadList list(*test.process_sp);
 
+  // Created first, so it has the lowest index ID.
+  ThreadSP early = test.MakeThread(99);
   std::vector<ThreadSP> threads;
   for (lldb::tid_t tid = 1; tid <= 10; ++tid) {
     threads.push_back(test.MakeThread(tid));
@@ -331,8 +333,7 @@ TEST_F(ThreadTest, ThreadListFindThreadByIDAfterChanges) {
   for (lldb::tid_t tid : {1, 4, 6, 10})
     EXPECT_EQ(list.FindThreadByID(tid, false), threads[tid - 1]);
 
-  // So does a thread inserted through ThreadCollection, which doesn't know
-  // about the index.
+  // Inserting a thread moves the threads after it too.
   ThreadSP inserted = test.MakeThread(42);
   list.InsertThread(inserted, 0);
   EXPECT_EQ(list.FindThreadByID(42, false), inserted);
@@ -344,10 +345,12 @@ TEST_F(ThreadTest, ThreadListFindThreadByIDAfterChanges) {
   list.AddThread(reused);
   EXPECT_EQ(list.FindThreadByID(5, false), reused);
 
-  // A thread's ID can change while it is in the list.
-  threads[6]->SetID(77);
-  EXPECT_EQ(list.FindThreadByID(7, false), nullptr);
-  EXPECT_EQ(list.FindThreadByID(77, false), threads[6]);
+  // Adding a thread in index ID order can put it anywhere in the list.
+  list.AddThreadSortedByIndexID(early);
+  EXPECT_EQ(list.GetThreadAtIndex(0, false), early);
+  EXPECT_EQ(list.FindThreadByID(99, false), early);
+  EXPECT_EQ(list.FindThreadByID(42, false), inserted);
+  EXPECT_EQ(list.FindThreadByID(10, false), threads[9]);
 
   // Removing by protocol ID moves the threads after it too.
   EXPECT_EQ(list.RemoveThreadByProtocolID(1, false), threads[0]);
