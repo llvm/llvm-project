@@ -76,12 +76,7 @@ private:
   /// progress through the index for resource-specific queries.
   struct MemEffectsCache {
     SmallVector<Operation *> writes;
-    struct ReadState {
-      Operation *lastScanned = nullptr;
-      unsigned nextWrite = 0;
-      bool blocked = false;
-    };
-    DenseMap<Operation *, ReadState> reads;
+    DenseMap<Operation *, unsigned> nextWrite;
     Operation *lastScanned = nullptr;
   };
 
@@ -211,27 +206,11 @@ bool CSEDriver::hasOtherSideEffectingOpInBetween(Operation *fromOp,
     });
   };
 
-  auto &read = cache.reads[fromOp];
-  if (rewriter.getListener()) {
-    if (read.blocked)
-      return true;
-    Operation *nextOp =
-        read.lastScanned ? read.lastScanned : fromOp->getNextNode();
-    for (Operation *op = nextOp; op != toOp; op = op->getNextNode()) {
-      if (canConflict(getEffects(op))) {
-        read.blocked = true;
-        return true;
-      }
-    }
-    read.lastScanned = toOp->getPrevNode();
-    return false;
-  }
-
   auto isBefore = [](Operation *a, Operation *b) {
     return a->isBeforeInBlock(b);
   };
   auto first = llvm::upper_bound(cache.writes, fromOp, isBefore);
-  unsigned &nextWrite = read.nextWrite;
+  unsigned &nextWrite = cache.nextWrite[fromOp];
   nextWrite = std::max(nextWrite, unsigned(first - cache.writes.begin()));
   for (; nextWrite < cache.writes.size(); ++nextWrite)
     if (canConflict(getEffects(cache.writes[nextWrite])))
