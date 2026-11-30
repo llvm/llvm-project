@@ -6087,6 +6087,9 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
             vputils::getSCEVExprForVPValue(Addr, CostCtx.PSE, CostCtx.L);
         if (isa<SCEVCouldNotCompute>(PtrSCEV))
           return false;
+        // Ensure the address can be computed in the vector preheader.
+        if (!SE.isAvailableAtLoopEntry(PtrSCEV, CostCtx.L))
+          return false;
         const DataLayout &DL = Plan.getDataLayout();
         Type *ScalarTy = VPI->getScalarType();
         APInt EltSize(DL.getIndexTypeSizeInBits(Addr->getScalarType()),
@@ -6095,13 +6098,19 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
 
         if (mustSuppressSpeculation(LI))
           return false;
+        // Prove the simplified address is safe to load from, including that
+        // its base is non-poison and any offset is a suitably aligned constant.
         if (!isDereferenceableAndAlignedInLoop(PtrSCEV, LI.getAlign(),
                                                SE.getConstant(EltSize),
                                                CostCtx.L, SE, DT, AC))
           return false;
+        // Use the proven-safe SCEV address, not Addr, which may still be poison
+        // because of flags on operations eliminated by SCEV simplification.
+        VPValue *SafeAddr =
+            vputils::getOrCreateVPValueForSCEVExpr(Plan, PtrSCEV);
         auto *Recipe = VPBuilder::createSingleScalarOp(
-            VPI->getOpcode(), VPI->operandsWithoutMask(), /*Mask=*/nullptr,
-            *VPI, *VPI, VPI->getDebugLoc(), &LI);
+            VPI->getOpcode(), {SafeAddr}, /*Mask=*/nullptr, *VPI, *VPI,
+            VPI->getDebugLoc(), ScalarTy, &LI);
         Recipe->insertBefore(VPI);
         return ReplaceWith(VPI, Recipe);
       });

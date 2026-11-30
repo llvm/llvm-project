@@ -128,9 +128,9 @@ define void @deref_param_in_range(ptr noalias %out, ptr noalias %cond, ptr noali
 ; FIXED-LABEL: define void @deref_param_in_range(
 ; FIXED-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[COND:%.*]], ptr noalias nonnull align 4 dereferenceable(16) [[TABLE:%.*]]) #[[ATTR0:[0-9]+]] {
 ; FIXED-NEXT:  [[ENTRY:.*:]]
+; FIXED-NEXT:    [[TMP0:%.*]] = getelementptr nuw i8, ptr [[TABLE]], i64 12
 ; FIXED-NEXT:    br label %[[VECTOR_PH:.*]]
 ; FIXED:       [[VECTOR_PH]]:
-; FIXED-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[TABLE]], i64 3
 ; FIXED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; FIXED:       [[VECTOR_BODY]]:
 ; FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -154,6 +154,7 @@ define void @deref_param_in_range(ptr noalias %out, ptr noalias %cond, ptr noali
 ; SCALABLE-LABEL: define void @deref_param_in_range(
 ; SCALABLE-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[COND:%.*]], ptr noalias nonnull align 4 dereferenceable(16) [[TABLE:%.*]]) #[[ATTR0:[0-9]+]] {
 ; SCALABLE-NEXT:  [[VECTOR_PH:.*:]]
+; SCALABLE-NEXT:    [[TMP3:%.*]] = getelementptr nuw i8, ptr [[TABLE]], i64 12
 ; SCALABLE-NEXT:    br label %[[VECTOR_PH1:.*]]
 ; SCALABLE:       [[VECTOR_PH1]]:
 ; SCALABLE-NEXT:    [[TMP4:%.*]] = call i64 @llvm.vscale.i64()
@@ -162,7 +163,6 @@ define void @deref_param_in_range(ptr noalias %out, ptr noalias %cond, ptr noali
 ; SCALABLE-NEXT:    [[N_RND_UP:%.*]] = add i64 16, [[TMP9]]
 ; SCALABLE-NEXT:    [[N_MOD_VF:%.*]] = urem i64 [[N_RND_UP]], [[TMP2]]
 ; SCALABLE-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_RND_UP]], [[N_MOD_VF]]
-; SCALABLE-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[TABLE]], i64 3
 ; SCALABLE-NEXT:    [[TMP10:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
 ; SCALABLE-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP2]], i64 0
 ; SCALABLE-NEXT:    [[BROADCAST_SPLAT1:%.*]] = shufflevector <vscale x 2 x i64> [[BROADCAST_SPLATINSERT1]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
@@ -513,6 +513,106 @@ latch:
   %iv.next = add nuw nsw i64 %iv, 1
   %ec = icmp eq i64 %iv.next, %n
   br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The inbounds GEP chain can be poison.
+; Speculation must load from the simplified, dereferenceable base.
+define void @cancelled_inbounds_offsets(ptr noalias %out, ptr noalias %cond, ptr noalias noundef align 4 dereferenceable(4) %table, i64 noundef %offset) nofree {
+; FIXED-LABEL: define void @cancelled_inbounds_offsets(
+; FIXED-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[COND:%.*]], ptr noalias noundef align 4 dereferenceable(4) [[TABLE:%.*]], i64 noundef [[OFFSET:%.*]]) #[[ATTR0]] {
+; FIXED-NEXT:  [[ENTRY:.*:]]
+; FIXED-NEXT:    [[NEG_OFFSET:%.*]] = sub i64 0, [[OFFSET]]
+; FIXED-NEXT:    [[AWAY:%.*]] = getelementptr inbounds i8, ptr [[TABLE]], i64 [[OFFSET]]
+; FIXED-NEXT:    [[BACK:%.*]] = getelementptr inbounds i8, ptr [[AWAY]], i64 [[NEG_OFFSET]]
+; FIXED-NEXT:    br label %[[VECTOR_PH:.*]]
+; FIXED:       [[VECTOR_PH]]:
+; FIXED-NEXT:    br label %[[VECTOR_BODY:.*]]
+; FIXED:       [[VECTOR_BODY]]:
+; FIXED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; FIXED-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[COND]], i64 [[INDEX]]
+; FIXED-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i32>, ptr [[TMP0]], align 4
+; FIXED-NEXT:    [[TMP1:%.*]] = icmp ne <2 x i32> [[WIDE_LOAD]], zeroinitializer
+; FIXED-NEXT:    [[TMP2:%.*]] = load i32, ptr [[TABLE]], align 4
+; FIXED-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i32> poison, i32 [[TMP2]], i64 0
+; FIXED-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i32> [[BROADCAST_SPLATINSERT]], <2 x i32> poison, <2 x i32> zeroinitializer
+; FIXED-NEXT:    [[PREDPHI:%.*]] = select <2 x i1> [[TMP1]], <2 x i32> [[BROADCAST_SPLAT]], <2 x i32> zeroinitializer
+; FIXED-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 [[INDEX]]
+; FIXED-NEXT:    store <2 x i32> [[PREDPHI]], ptr [[TMP3]], align 4
+; FIXED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
+; FIXED-NEXT:    [[TMP4:%.*]] = icmp eq i64 [[INDEX_NEXT]], 16
+; FIXED-NEXT:    br i1 [[TMP4]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; FIXED:       [[MIDDLE_BLOCK]]:
+; FIXED-NEXT:    br label %[[EXIT:.*]]
+; FIXED:       [[EXIT]]:
+; FIXED-NEXT:    ret void
+;
+; SCALABLE-LABEL: define void @cancelled_inbounds_offsets(
+; SCALABLE-SAME: ptr noalias [[OUT:%.*]], ptr noalias [[COND:%.*]], ptr noalias noundef align 4 dereferenceable(4) [[TABLE:%.*]], i64 noundef [[OFFSET:%.*]]) #[[ATTR0]] {
+; SCALABLE-NEXT:  [[ENTRY:.*:]]
+; SCALABLE-NEXT:    [[NEG_OFFSET:%.*]] = sub i64 0, [[OFFSET]]
+; SCALABLE-NEXT:    [[AWAY:%.*]] = getelementptr inbounds i8, ptr [[TABLE]], i64 [[OFFSET]]
+; SCALABLE-NEXT:    [[BACK:%.*]] = getelementptr inbounds i8, ptr [[AWAY]], i64 [[NEG_OFFSET]]
+; SCALABLE-NEXT:    br label %[[VECTOR_PH:.*]]
+; SCALABLE:       [[VECTOR_PH]]:
+; SCALABLE-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
+; SCALABLE-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[TMP0]], 1
+; SCALABLE-NEXT:    [[TMP2:%.*]] = sub i64 [[TMP1]], 1
+; SCALABLE-NEXT:    [[N_RND_UP:%.*]] = add i64 16, [[TMP2]]
+; SCALABLE-NEXT:    [[N_MOD_VF:%.*]] = urem i64 [[N_RND_UP]], [[TMP1]]
+; SCALABLE-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_RND_UP]], [[N_MOD_VF]]
+; SCALABLE-NEXT:    [[TMP3:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
+; SCALABLE-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP1]], i64 0
+; SCALABLE-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[BROADCAST_SPLATINSERT]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
+; SCALABLE-NEXT:    br label %[[VECTOR_BODY:.*]]
+; SCALABLE:       [[VECTOR_BODY]]:
+; SCALABLE-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; SCALABLE-NEXT:    [[VEC_IND:%.*]] = phi <vscale x 2 x i64> [ [[TMP3]], %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; SCALABLE-NEXT:    [[TMP4:%.*]] = icmp ule <vscale x 2 x i64> [[VEC_IND]], splat (i64 15)
+; SCALABLE-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i32, ptr [[COND]], i64 [[INDEX]]
+; SCALABLE-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 2 x i32> @llvm.masked.load.nxv2i32.p0(ptr align 4 [[TMP5]], <vscale x 2 x i1> [[TMP4]], <vscale x 2 x i32> poison)
+; SCALABLE-NEXT:    [[TMP6:%.*]] = icmp ne <vscale x 2 x i32> [[WIDE_MASKED_LOAD]], zeroinitializer
+; SCALABLE-NEXT:    [[TMP7:%.*]] = load i32, ptr [[TABLE]], align 4
+; SCALABLE-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <vscale x 2 x i32> poison, i32 [[TMP7]], i64 0
+; SCALABLE-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <vscale x 2 x i32> [[BROADCAST_SPLATINSERT1]], <vscale x 2 x i32> poison, <vscale x 2 x i32> zeroinitializer
+; SCALABLE-NEXT:    [[PREDPHI:%.*]] = select <vscale x 2 x i1> [[TMP6]], <vscale x 2 x i32> [[BROADCAST_SPLAT2]], <vscale x 2 x i32> zeroinitializer
+; SCALABLE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 [[INDEX]]
+; SCALABLE-NEXT:    call void @llvm.masked.store.nxv2i32.p0(<vscale x 2 x i32> [[PREDPHI]], ptr align 4 [[TMP8]], <vscale x 2 x i1> [[TMP4]])
+; SCALABLE-NEXT:    [[INDEX_NEXT]] = add i64 [[INDEX]], [[TMP1]]
+; SCALABLE-NEXT:    [[VEC_IND_NEXT]] = add nuw <vscale x 2 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
+; SCALABLE-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; SCALABLE-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; SCALABLE:       [[MIDDLE_BLOCK]]:
+; SCALABLE-NEXT:    br label %[[EXIT:.*]]
+; SCALABLE:       [[EXIT]]:
+; SCALABLE-NEXT:    ret void
+;
+entry:
+  %neg.offset = sub i64 0, %offset
+  %away = getelementptr inbounds i8, ptr %table, i64 %offset
+  %back = getelementptr inbounds i8, ptr %away, i64 %neg.offset
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %cond.gep = getelementptr inbounds i32, ptr %cond, i64 %iv
+  %c = load i32, ptr %cond.gep, align 4
+  %cmp = icmp ne i32 %c, 0
+  br i1 %cmp, label %if.then, label %latch
+
+if.then:
+  %value = load i32, ptr %back, align 4
+  br label %latch
+
+latch:
+  %result = phi i32 [ %value, %if.then ], [ 0, %loop ]
+  %out.gep = getelementptr inbounds i32, ptr %out, i64 %iv
+  store i32 %result, ptr %out.gep, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %done = icmp eq i64 %iv.next, 16
+  br i1 %done, label %exit, label %loop
 
 exit:
   ret void
