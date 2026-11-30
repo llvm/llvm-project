@@ -678,9 +678,19 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
     SRCS
       fdopen_test.cpp
     DEPENDS
+      libc.hdr.errno_macros
       libc.hdr.fcntl_macros
+      libc.hdr.stdint_proxy
+      libc.hdr.stdio_macros
       libc.hdr.sys_stat_macros
+      libc.hdr.types.FILE
+      libc.hdr.types.off_t
+      libc.hdr.types.size_t
+      libc.hdr.types.ssize_t
+      libc.src.__support.CPP.new
       libc.src.__support.CPP.scope
+      libc.src.__support.alloc_checker
+      libc.src.__support.libc_errno
       libc.src.fcntl.fcntl
       libc.src.fcntl.open
       libc.src.stdio.fclose
@@ -688,6 +698,10 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
       libc.src.stdio.fgets
       libc.src.stdio.fputs
       libc.src.unistd.close
+      libc.src.unistd.lseek
+      libc.src.unistd.pipe
+      libc.src.unistd.read
+      libc.src.unistd.write
       libc.test.UnitTest.ErrnoCheckingTest
       libc.test.UnitTest.ErrnoSetterMatcher
   )
