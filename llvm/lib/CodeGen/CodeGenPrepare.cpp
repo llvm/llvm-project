@@ -994,7 +994,7 @@ static void replaceAllUsesWith(Value *Old, Value *New,
     for (Instruction::user_iterator UI = OldI->user_begin(),
                                     E = OldI->user_end();
          UI != E; ++UI) {
-      Instruction *User = cast<Instruction>(*UI);
+      Instruction *User = *UI;
       if (IsHuge)
         FreshBBs.insert(User->getParent());
     }
@@ -1266,7 +1266,7 @@ static bool SinkCast(CastInst *CI) {
   for (Instruction::user_iterator UI = CI->user_begin(), E = CI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Figure out which BB this cast is used in.  For PHI's this is the
     // appropriate predecessor block.
@@ -1776,7 +1776,7 @@ static bool sinkCmpExpression(CmpInst *Cmp, const TargetLowering &TLI,
   for (Instruction::user_iterator UI = Cmp->user_begin(), E = Cmp->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
@@ -2206,7 +2206,7 @@ static bool sinkAndCmp0Expression(Instruction *AndI, const TargetLowering &TLI,
 
   // Nothing to do for single use in same basic block.
   if (AndI->hasOneUse() &&
-      AndI->getParent() == cast<Instruction>(*AndI->user_begin())->getParent())
+      AndI->getParent() == (*AndI->user_begin())->getParent())
     return false;
 
   // Try to avoid cases where sinking/duplicating is likely to increase register
@@ -2238,7 +2238,7 @@ static bool sinkAndCmp0Expression(Instruction *AndI, const TargetLowering &TLI,
   for (Instruction::user_iterator UI = AndI->user_begin(), E = AndI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
@@ -2299,7 +2299,7 @@ SinkShiftAndTruncate(BinaryOperator *ShiftI, Instruction *User, ConstantInt *CI,
        TruncUI != TruncE;) {
 
     Use &TruncTheUse = TruncUI.getUse();
-    Instruction *TruncUser = cast<Instruction>(*TruncUI);
+    Instruction *TruncUser = *TruncUI;
     // Preincrement use iterator so we don't invalidate it.
 
     ++TruncUI;
@@ -2394,7 +2394,7 @@ static bool OptimizeExtractBits(BinaryOperator *ShiftI, ConstantInt *CI,
                                   E = ShiftI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
 
@@ -4778,10 +4778,10 @@ bool TypePromotionHelper::canGetThrough(const Instruction *Inst,
   //          poisoned value                    regular value
   // It should be OK since undef covers valid value.
   if (Inst->getOpcode() == Instruction::Shl && Inst->hasOneUse()) {
-    const auto *ExtInst = cast<const Instruction>(*Inst->user_begin());
+    const auto *ExtInst = *Inst->user_begin();
     if (ExtInst->hasOneUse()) {
-      const auto *AndInst = dyn_cast<const Instruction>(*ExtInst->user_begin());
-      if (AndInst && AndInst->getOpcode() == Instruction::And) {
+      const auto *AndInst = *ExtInst->user_begin();
+      if (AndInst->getOpcode() == Instruction::And) {
         const auto *Cst = dyn_cast<ConstantInt>(AndInst->getOperand(1));
         if (Cst &&
             Cst->getValue().isIntN(Inst->getType()->getIntegerBitWidth()))
@@ -7266,8 +7266,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
     return false;
 
   // Skip loads we've already transformed.
-  if (Load->hasOneUse() &&
-      InsertedInsts.count(cast<Instruction>(*Load->user_begin())))
+  if (Load->hasOneUse() && InsertedInsts.count(*Load->user_begin()))
     return false;
 
   // Look at all uses of Load, looking through phis, to determine how many bits
@@ -8324,7 +8323,7 @@ bool CodeGenPrepare::optimizeExtractElementInst(Instruction *Inst) {
   // If the transition has more than one use, assume this is not going to be
   // beneficial.
   while (Inst->hasOneUse()) {
-    Instruction *ToBePromoted = cast<Instruction>(*Inst->user_begin());
+    Instruction *ToBePromoted = *Inst->user_begin();
     LLVM_DEBUG(dbgs() << "Use: " << *ToBePromoted << '\n');
 
     if (ToBePromoted->getParent() != Parent) {

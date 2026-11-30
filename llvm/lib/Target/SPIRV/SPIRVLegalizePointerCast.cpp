@@ -828,8 +828,8 @@ class SPIRVLegalizePointerCastImpl {
 
     IRBuilder<> B(*II->getModule());
     std::vector<Value *> Users;
-    for (Use &U : II->uses())
-      Users.push_back(U.getUser());
+    for (Instruction *U : II->users())
+      Users.push_back(U);
 
     for (Value *User : Users) {
       if (LoadInst *LI = dyn_cast<LoadInst>(User)) {

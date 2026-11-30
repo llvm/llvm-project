@@ -2520,7 +2520,7 @@ static std::optional<Instruction *> instCombineXorSVECmpCC(InstCombiner &IC,
                                                            IntrinsicInst &II) {
   if (!II.hasOneUse())
     return std::nullopt;
-  auto *User = cast<Instruction>(*II.user_begin());
+  auto *User = *II.user_begin();
   if (!match(User, m_c_Xor(m_Specific(&II), m_Specific(II.getOperand(0)))))
     return std::nullopt;
 

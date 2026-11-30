@@ -297,8 +297,7 @@ void SjLjEHPrepareImpl::lowerAcrossUnwindEdges(Function &F,
       // current block. Ignore them quickly.
       if (Inst.use_empty())
         continue;
-      if (Inst.hasOneUse() &&
-          cast<Instruction>(Inst.user_back())->getParent() == &BB &&
+      if (Inst.hasOneUse() && Inst.user_back()->getParent() == &BB &&
           !isa<PHINode>(Inst.user_back()))
         continue;
 
