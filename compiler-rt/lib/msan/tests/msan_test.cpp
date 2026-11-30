@@ -2158,9 +2158,26 @@ TEST(MemorySanitizer, wmemset) {
 }
 
 TEST(MemorySanitizer, mbtowc) {
-  const char *x = "abc";
   wchar_t wx;
-  int res = mbtowc(&wx, x, 3);
+  int res = mbtowc(&wx, "abc", 0);
+  EXPECT_EQ(res, -1);
+  EXPECT_POISONED(wx);
+
+  res = mbtowc(&wx, "\377", 1);
+  EXPECT_EQ(res, -1);
+  EXPECT_POISONED(wx);
+
+  res = mbtowc(&wx, nullptr, 3);
+  EXPECT_EQ(res, 0);
+  EXPECT_POISONED(wx);
+
+  res = mbtowc(&wx, "", 1);
+  EXPECT_EQ(res, 0);
+  EXPECT_NOT_POISONED(wx);
+
+  __msan_poison(&wx, sizeof(wx));
+  const char *x = "abc";
+  res = mbtowc(&wx, x, 3);
   EXPECT_GT(res, 0);
   EXPECT_NOT_POISONED(wx);
 }
@@ -2182,6 +2199,11 @@ TEST(MemorySanitizer, mbrtowc) {
   EXPECT_EQ(res, 0ULL);
   EXPECT_POISONED(wc);
 
+  res = mbrtowc(&wc, "", 1, &mbs);
+  EXPECT_EQ(res, 0ULL);
+  EXPECT_NOT_POISONED(wc);
+
+  __msan_poison(&wc, sizeof(wc));
   res = mbrtowc(&wc, "abc", 3, &mbs);
   EXPECT_GT(res, 0ULL);
   EXPECT_NOT_POISONED(wc);
