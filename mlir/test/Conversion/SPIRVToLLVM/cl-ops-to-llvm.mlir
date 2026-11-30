@@ -1,4 +1,7 @@
 // RUN: mlir-opt -convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt -convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
+
+// CHECK: llvm.func spir_funccc @printf(!llvm.ptr, ...) -> i32 attributes {no_unwind, will_return}
 
 //===----------------------------------------------------------------------===//
 // Unary floating-point OpenCL ops mapped to LLVM intrinsics
@@ -110,6 +113,23 @@ spirv.func @cl_integer(%arg0: i32, %arg1: i32) "None" {
   %3 = spirv.CL.u_min %arg0, %arg1 : i32
   // CHECK: "llvm.intr.abs"(%{{.*}}) <{is_int_min_poison = false}> : (i32) -> i32
   %4 = spirv.CL.s_abs %arg0 : i32
+  // CHECK: llvm.intr.sadd.sat(%{{.*}}, %{{.*}}) : (i32, i32) -> i32
+  %5 = spirv.CL.s_add_sat %arg0, %arg1 : i32
+  // CHECK: llvm.intr.uadd.sat(%{{.*}}, %{{.*}}) : (i32, i32) -> i32
+  %6 = spirv.CL.u_add_sat %arg0, %arg1 : i32
+  // CHECK: llvm.intr.ssub.sat(%{{.*}}, %{{.*}}) : (i32, i32) -> i32
+  %7 = spirv.CL.s_sub_sat %arg0, %arg1 : i32
+  // CHECK: llvm.intr.usub.sat(%{{.*}}, %{{.*}}) : (i32, i32) -> i32
+  %8 = spirv.CL.u_sub_sat %arg0, %arg1 : i32
+  spirv.Return
+}
+
+// CHECK-LABEL: @cl_sat_vector
+spirv.func @cl_sat_vector(%arg0: vector<3xi16>, %arg1: vector<3xi16>) "None" {
+  // CHECK: llvm.intr.sadd.sat(%{{.*}}, %{{.*}}) : (vector<3xi16>, vector<3xi16>) -> vector<3xi16>
+  %0 = spirv.CL.s_add_sat %arg0, %arg1 : vector<3xi16>
+  // CHECK: llvm.intr.usub.sat(%{{.*}}, %{{.*}}) : (vector<3xi16>, vector<3xi16>) -> vector<3xi16>
+  %1 = spirv.CL.u_sub_sat %arg0, %arg1 : vector<3xi16>
   spirv.Return
 }
 
@@ -204,5 +224,18 @@ spirv.func @sincos_vector(%x: vector<3xf16>, %p: !spirv.ptr<vector<3xf16>, Cross
   // CHECK: %[[COS:.*]] = llvm.extractvalue %[[SINCOS]][1] : !llvm.struct<(vector<3xf16>, vector<3xf16>)>
   // CHECK: llvm.store %[[COS]], %{{.*}} : vector<3xf16>, !llvm.ptr
   %0 = spirv.CL.sincos %x, %p : vector<3xf16>, !spirv.ptr<vector<3xf16>, CrossWorkgroup> -> vector<3xf16>
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.printf
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @cl_printf
+spirv.func @cl_printf(%fmt: !spirv.ptr<i8, UniformConstant>, %arg0: i32, %arg1: f32) "None" {
+  // CHECK: llvm.call spir_funccc @printf(%{{.*}}, %{{.*}}, %{{.*}}) vararg(!llvm.func<i32 (ptr, ...)>) {no_unwind, will_return} : (!llvm.ptr, i32, f32) -> i32
+  %0 = spirv.CL.printf %fmt %arg0, %arg1 : !spirv.ptr<i8, UniformConstant>, i32, f32 -> i32
+  // CHECK: llvm.call spir_funccc @printf(%{{.*}}) vararg(!llvm.func<i32 (ptr, ...)>) {no_unwind, will_return} : (!llvm.ptr) -> i32
+  %1 = spirv.CL.printf %fmt : !spirv.ptr<i8, UniformConstant> -> i32
   spirv.Return
 }

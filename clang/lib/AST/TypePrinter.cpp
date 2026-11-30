@@ -29,8 +29,6 @@
 #include "clang/Basic/IdentifierTable.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/LangOptions.h"
-#include "clang/Basic/SourceLocation.h"
-#include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Specifiers.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
@@ -280,6 +278,7 @@ bool TypePrinter::canPrefixQualifiers(const Type *T,
     case Type::Vector:
     case Type::ExtVector:
     case Type::ConstantMatrix:
+    case Type::CooperativeMatrix:
     case Type::DependentSizedMatrix:
     case Type::FunctionProto:
     case Type::FunctionNoProto:
@@ -889,6 +888,20 @@ void TypePrinter::printConstantMatrixAfter(const ConstantMatrixType *T,
     printHLSLMatrixAfter(T, OS);
     return;
   }
+  printAfter(T->getElementType(), OS);
+}
+
+void TypePrinter::printCooperativeMatrixBefore(const CooperativeMatrixType *T,
+                                               raw_ostream &OS) {
+  printBefore(T->getElementType(), OS);
+  OS << " __attribute__((coop_mat(";
+  OS << T->getScope() << ", " << T->getNumRows() << ", ";
+  OS << T->getNumColumns() << ", " << T->getUse();
+  OS << ")))";
+}
+
+void TypePrinter::printCooperativeMatrixAfter(const CooperativeMatrixType *T,
+                                              raw_ostream &OS) {
   printAfter(T->getElementType(), OS);
 }
 
@@ -2063,11 +2076,6 @@ void TypePrinter::printAttributedAfter(const AttributedType *T,
   case attr::ArmOut:
   case attr::ArmInOut:
   case attr::ArmPreserves:
-  case attr::RISCVIn:
-  case attr::RISCVOut:
-  case attr::RISCVInOut:
-  case attr::RISCVPreserves:
-  case attr::RISCVNew:
   case attr::NonBlocking:
   case attr::NonAllocating:
   case attr::Blocking:
@@ -2142,6 +2150,9 @@ void TypePrinter::printAttributedAfter(const AttributedType *T,
     break;
   case attr::ExtVectorType:
     OS << "ext_vector_type";
+    break;
+  case attr::CoopMatrixType:
+    OS << "coop_mat";
     break;
   case attr::CFISalt:
     OS << "cfi_salt(\"" << cast<CFISaltAttr>(T->getAttr())->getSalt() << "\")";
