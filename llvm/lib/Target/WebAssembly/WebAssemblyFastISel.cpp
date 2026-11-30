@@ -19,6 +19,7 @@
 #include "Utils/WasmAddressSpaces.h"
 #include "WebAssemblyMachineFunctionInfo.h"
 #include "WebAssemblySubtarget.h"
+#include "WebAssemblyTargetMachine.h"
 #include "WebAssemblyUtilities.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
 #include "llvm/CodeGen/FastISel.h"
@@ -846,6 +847,11 @@ bool WebAssemblyFastISel::selectCall(const Instruction *I) {
 
   bool IsDirect = Func != nullptr;
   if (!IsDirect && isa<ConstantExpr>(Call->getCalledOperand()))
+    return false;
+
+  // In PIC mode, calls to non-DSO-local functions go through the GOT, which
+  // isn't supported here.
+  if (IsDirect && TLI.isPositionIndependent() && !TM.shouldAssumeDSOLocal(Func))
     return false;
 
   FunctionType *FuncTy = Call->getFunctionType();
