@@ -952,7 +952,7 @@ static bool alreadyExecutedAtLeastOneLoopIteration(const ExplodedNode *N,
   }
 
   // Keep looking for a block edge.
-  auto HasExecutedIteration = [&](const ExplodedNode *Pred) {
+  auto HasExecutedIteration = [FCS](const ExplodedNode *Pred) {
     return alreadyExecutedAtLeastOneLoopIteration(Pred, FCS);
   };
   return llvm::any_of(N->preds(), HasExecutedIteration);
