@@ -26,6 +26,7 @@ namespace __asan {
 
 struct AsanInterceptorContext {
   const char *interceptor_name;
+  uptr caller_pc;
 };
 
 // We implement ACCESS_MEMORY_RANGE, ASAN_READ_RANGE,
@@ -55,7 +56,8 @@ struct AsanInterceptorContext {
       }                                                                    \
       if (!suppressed) {                                                   \
         GET_CURRENT_PC_BP_SP;                                              \
-        ReportGenericError(pc, bp, sp, __bad, isWrite, __size, 0, false);  \
+        ReportGenericError(pc, bp, sp, __bad, isWrite, __size, 0, false,   \
+                           _ctx ? _ctx->caller_pc : GET_CALLER_PC());      \
       }                                                                    \
     }                                                                      \
   } while (0)
