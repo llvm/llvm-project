@@ -201,6 +201,7 @@ class MFC1_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC,
   InstSE<(outs DstRC:$rt), (ins SrcRC:$fs), !strconcat(opstr, "\t$rt, $fs"),
          [(set DstRC:$rt, (OpNode SrcRC:$fs))], FrmFR, opstr>, HARDFLOAT {
   let isMoveReg = 1;
+  let isCopMove = 1;
 }
 
 class MTC1_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC,
@@ -208,6 +209,7 @@ class MTC1_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC,
   InstSE<(outs DstRC:$fs), (ins SrcRC:$rt), !strconcat(opstr, "\t$rt, $fs"),
          [(set DstRC:$fs, (OpNode SrcRC:$rt))], FrmFR, opstr>, HARDFLOAT {
   let isMoveReg = 1;
+  let isCopMove = 1;
 }
 
 class MTC1_64_FT<string opstr, RegisterOperand DstRC, RegisterOperand SrcRC> :
@@ -589,7 +591,10 @@ let DecoderNamespace = "MipsFP64", mayRaiseFPException = 1, Uses = [FCR31] in {
   }
 }
 
-let isPseudo = 1, isCodeGenOnly = 1 in {
+// These expand to an MTC1 or DMTC1 and a CVT, which uses the rounding mode
+// and may raise an exception.
+let isPseudo = 1, isCodeGenOnly = 1, mayRaiseFPException = 1,
+    Uses = [FCR31] in {
   def PseudoCVT_S_W : ABSS_FT<"", FGR32Opnd, GPR32Opnd>;
   let Predicates = [IsNotSingleFloat] in {
     def PseudoCVT_D32_W : ABSS_FT<"", AFGR64Opnd, GPR32Opnd>;
