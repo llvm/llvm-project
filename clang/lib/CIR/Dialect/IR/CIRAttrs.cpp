@@ -1284,7 +1284,19 @@ Attribute TBAAStructAttr::parse(AsmParser &parser, Type odsType) {
 
   if (parser.parseGreater())
     return {};
-  return TBAAStructAttr::get(parser.getContext(), id, members);
+  return TBAAStructAttr::getChecked(
+      [&] { return parser.emitError(parser.getNameLoc()); },
+      parser.getContext(), id, members);
+}
+
+LogicalResult
+TBAAStructAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                       llvm::StringRef id, ArrayRef<TBAAMemberAttr> members) {
+  for (auto [prev, next] : llvm::zip(members, llvm::drop_begin(members)))
+    if (next.getOffset() < prev.getOffset())
+      return emitError() << "expected the member offsets of TBAA struct '" << id
+                         << "' to be non-decreasing";
+  return success();
 }
 
 LogicalResult TBAATagAttr::verify(function_ref<InFlightDiagnostic()> emitError,
@@ -1298,5 +1310,36 @@ LogicalResult TBAATagAttr::verify(function_ref<InFlightDiagnostic()> emitError,
   if (!mlir::isa<TBAAStructAttr>(base) && (base != access || offset != 0))
     return emitError() << "expected a non-struct base to match the access "
                           "type at offset zero";
+
+  // Walk the access path like the LLVM TBAA verifier; the access type must be
+  // on it.
+  mlir::Attribute node = base;
+  uint64_t remaining = offset;
+  while (auto record = mlir::dyn_cast<TBAAStructAttr>(node)) {
+    ArrayRef<TBAAMemberAttr> members = record.getMembers();
+    auto it = llvm::upper_bound(members, remaining,
+                                [](uint64_t off, TBAAMemberAttr member) {
+                                  return off < member.getOffset();
+                                });
+    if (it == members.begin())
+      return emitError() << "TBAA struct '" << record.getId()
+                         << "' has no member at offset " << remaining;
+    --it;
+    remaining -= it->getOffset();
+    node = it->getTypeDesc();
+  }
+  if (remaining != 0)
+    return emitError() << "TBAA access offset " << offset
+                       << " does not point at the start of a scalar member";
+  while (node != access) {
+    auto scalar = mlir::dyn_cast<TBAAScalarAttr>(node);
+    if (!scalar)
+      return emitError() << "TBAA access type is not on the access path of "
+                            "the base type at offset "
+                         << offset;
+    node = scalar.getParent()
+               ? mlir::Attribute(scalar.getParent())
+               : TBAAOmnipotentCharAttr::get(scalar.getContext());
+  }
   return success();
 }

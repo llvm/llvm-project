@@ -130,8 +130,7 @@ class CIRGenTBAA {
 
   /// Creates a scalar type descriptor; a null \p parent means omnipotent char.
   cir::TBAAScalarAttr createScalarTypeNode(llvm::StringRef name,
-                                           cir::TBAAScalarAttr parent,
-                                           uint64_t size);
+                                           cir::TBAAScalarAttr parent);
 
   /// Returns the type descriptor of the given type, without caching.
   mlir::Attribute getTypeInfoHelper(const clang::Type *ty);

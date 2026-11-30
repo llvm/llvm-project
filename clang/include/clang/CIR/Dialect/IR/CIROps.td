@@ -962,6 +962,8 @@ def CIR_LoadOp : CIR_Op<"load", [
   ];
 
   let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
   // FIXME: add verifier.
 }
@@ -1079,6 +1081,8 @@ def CIR_StoreOp : CIR_Op<"store", [
   ];
 
   let extraClassDeclaration = CIR_VolatileOrAtomicAccessDecl;
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
 
   // FIXME: add verifier.
 }

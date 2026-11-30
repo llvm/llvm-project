@@ -42,9 +42,9 @@ def CIR_TBAAOmnipotentCharAttr
 def CIR_TBAAScalarAttr : CIR_Attr<"TBAAScalar", "tbaa_scalar"> {
   let summary = "TBAA type descriptor for a scalar type";
   let description = [{
-    Describes a scalar type named `id` whose objects are `size` bytes wide.
-    The optional `parent` must be another scalar type descriptor; when absent,
-    the parent is the omnipotent char type.
+    Describes a scalar type named `id`. The optional `parent` must be another
+    scalar type descriptor; when absent, the parent is the omnipotent char
+    type.
 
     The descriptor intentionally does not refer to a CIR type: it describes the
     source-level type of the access, which must survive passes that rewrite
@@ -52,19 +52,18 @@ def CIR_TBAAScalarAttr : CIR_Attr<"TBAAScalar", "tbaa_scalar"> {
 
     Example:
     ```mlir
-    #tbaa_int = #cir.tbaa_scalar<id = "int", size = 4>
-    #tbaa_any_ptr = #cir.tbaa_scalar<id = "any pointer", size = 8>
-    #tbaa_p1_int = #cir.tbaa_scalar<id = "p1 int", size = 8,
-                                    parent = #tbaa_any_ptr>
+    #tbaa_int = #cir.tbaa_scalar<id = "int">
+    #tbaa_any_ptr = #cir.tbaa_scalar<id = "any pointer">
+    #tbaa_p1_int = #cir.tbaa_scalar<id = "p1 int", parent = #tbaa_any_ptr>
     ```
   }];
 
-  let parameters = (ins StringRefParameter<>:$id, "uint64_t":$size,
+  let parameters = (ins StringRefParameter<>:$id,
                         OptionalParameter<"cir::TBAAScalarAttr">:$parent);
 
   let builders = [
-    AttrBuilder<(ins "llvm::StringRef":$id, "uint64_t":$size), [{
-      return $_get($_ctxt, id, size, /*parent=*/cir::TBAAScalarAttr());
+    AttrBuilder<(ins "llvm::StringRef":$id), [{
+      return $_get($_ctxt, id, /*parent=*/cir::TBAAScalarAttr());
     }]>
   ];
 
@@ -102,8 +101,8 @@ def CIR_TBAAStructAttr : CIR_Attr<"TBAAStruct", "tbaa_struct"> {
 
     Example:
     ```mlir
-    #tbaa_int = #cir.tbaa_scalar<id = "int", size = 4>
-    #tbaa_long = #cir.tbaa_scalar<id = "long", size = 8>
+    #tbaa_int = #cir.tbaa_scalar<id = "int">
+    #tbaa_long = #cir.tbaa_scalar<id = "long">
     #tbaa_S = #cir.tbaa_struct<"_ZTS1S", [<#tbaa_int, 0>, <#tbaa_long, 8>]>
     ```
   }];
@@ -111,6 +110,7 @@ def CIR_TBAAStructAttr : CIR_Attr<"TBAAStruct", "tbaa_struct"> {
   let parameters = (ins StringRefParameter<>:$id,
                         ArrayRefParameter<"cir::TBAAMemberAttr">:$members);
   let hasCustomAssemblyFormat = 1;
+  let genVerifyDecl = 1;
   let canHaveIllegalCXXABIType = 0;
 }
 
@@ -132,7 +132,7 @@ def CIR_TBAATagAttr : CIR_Attr<"TBAATag", "tbaa_tag"> {
 
     Example:
     ```mlir
-    #tbaa_int = #cir.tbaa_scalar<id = "int", size = 4>
+    #tbaa_int = #cir.tbaa_scalar<id = "int">
     #tbaa_S = #cir.tbaa_struct<"_ZTS1S", [<#tbaa_int, 0>, <#tbaa_int, 4>]>
     // Access to `int`.
     #tag0 = #cir.tbaa_tag<base = #tbaa_int, access = #tbaa_int, offset = 0>

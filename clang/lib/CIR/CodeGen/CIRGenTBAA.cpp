@@ -40,11 +40,11 @@ CIRGenTBAA::CIRGenTBAA(mlir::MLIRContext &mlirContext, ASTContext &astContext,
 
 CIRGenTBAA::~CIRGenTBAA() = default;
 
-cir::TBAAScalarAttr CIRGenTBAA::createScalarTypeNode(StringRef name,
-                                                     cir::TBAAScalarAttr parent,
-                                                     uint64_t size) {
+cir::TBAAScalarAttr
+CIRGenTBAA::createScalarTypeNode(StringRef name, cir::TBAAScalarAttr parent) {
+  // The new struct-path format would also record the size of the type.
   assert(!cir::MissingFeatures::tbaaNewStructPath());
-  return cir::TBAAScalarAttr::get(&mlirContext, name, size, parent);
+  return cir::TBAAScalarAttr::get(&mlirContext, name, parent);
 }
 
 cir::TBAAOmnipotentCharAttr CIRGenTBAA::getChar() {
@@ -59,16 +59,11 @@ cir::TBAAScalarAttr CIRGenTBAA::getAnyPtr(unsigned ptrDepth) {
   // hierarchy: any pointer <- any p2 pointer <- any p3 pointer <- ...
   if (anyPtrs.size() < ptrDepth) {
     anyPtrs.reserve(ptrDepth);
-    uint64_t size =
-        astContext
-            .toCharUnitsFromBits(
-                astContext.getTargetInfo().getPointerWidth(LangAS::Default))
-            .getQuantity();
     if (anyPtrs.empty())
-      anyPtrs.push_back(createScalarTypeNode("any pointer", {}, size));
+      anyPtrs.push_back(createScalarTypeNode("any pointer", {}));
     for (size_t idx = anyPtrs.size(); idx < ptrDepth; ++idx) {
       std::string name = ("any p" + llvm::Twine(idx + 1) + " pointer").str();
-      anyPtrs.push_back(createScalarTypeNode(name, anyPtrs[idx - 1], size));
+      anyPtrs.push_back(createScalarTypeNode(name, anyPtrs[idx - 1]));
     }
   }
 
@@ -85,8 +80,6 @@ static StringRef getTypeDescriptorName(mlir::Attribute typeDesc) {
 }
 
 mlir::Attribute CIRGenTBAA::getTypeInfoHelper(const clang::Type *ty) {
-  uint64_t size = astContext.getTypeSizeInChars(ty).getQuantity();
-
   // Handle builtin types.
   if (const auto *bty = dyn_cast<BuiltinType>(ty)) {
     switch (bty->getKind()) {
@@ -145,7 +138,7 @@ mlir::Attribute CIRGenTBAA::getTypeInfoHelper(const clang::Type *ty) {
     // treating wchar_t, char16_t, and char32_t as distinct from their
     // "underlying types".
     default:
-      return createScalarTypeNode(bty->getName(features), {}, size);
+      return createScalarTypeNode(bty->getName(features), {});
     }
   }
 
@@ -207,7 +200,7 @@ mlir::Attribute CIRGenTBAA::getTypeInfoHelper(const clang::Type *ty) {
     outName += std::to_string(ptrDepth);
     outName += " ";
     outName += tyName;
-    return createScalarTypeNode(outName, getAnyPtr(ptrDepth), size);
+    return createScalarTypeNode(outName, getAnyPtr(ptrDepth));
   }
 
   // Accesses to matrix types are accesses to objects of their element types.
@@ -236,7 +229,7 @@ mlir::Attribute CIRGenTBAA::getTypeInfoHelper(const clang::Type *ty) {
     SmallString<256> outName;
     llvm::raw_svector_ostream out(outName);
     cxxABI.getMangleContext().mangleCanonicalTypeName(QualType(ety, 0), out);
-    return createScalarTypeNode(outName, {}, size);
+    return createScalarTypeNode(outName, {});
   }
 
   if (const auto *eit = dyn_cast<BitIntType>(ty)) {
@@ -245,7 +238,7 @@ mlir::Attribute CIRGenTBAA::getTypeInfoHelper(const clang::Type *ty) {
     // Don't specify signed/unsigned since integer types can alias despite sign
     // differences.
     out << "_BitInt(" << eit->getNumBits() << ')';
-    return createScalarTypeNode(outName, {}, size);
+    return createScalarTypeNode(outName, {});
   }
 
   // For now, handle any other kind of type conservatively.

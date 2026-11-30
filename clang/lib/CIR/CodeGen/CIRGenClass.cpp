@@ -1134,6 +1134,11 @@ void CIRGenFunction::emitImplicitAssignmentOperatorBody(FunctionArgList &args) {
 
   cgm.setFuncInfoAttr(cast<cir::FuncOp>(curFn), assignOp);
 
+  // Callers may access the operands through a may_alias type the body cannot
+  // see, so a trivial assignment gets no access tags.
+  if (assignOp->isTrivial())
+    emitTBAATags = false;
+
   assert(!cir::MissingFeatures::incrementProfileCounter());
   assert(!cir::MissingFeatures::runCleanupsScope());
 

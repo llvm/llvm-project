@@ -5,10 +5,10 @@
 !s64i = !cir.int<s, 64>
 
 #char = #cir.tbaa_omnipotent_char
-#int = #cir.tbaa_scalar<id = "int", size = 4>
-#long = #cir.tbaa_scalar<id = "long", size = 8>
-#any_ptr = #cir.tbaa_scalar<id = "any pointer", size = 8>
-#p1_int = #cir.tbaa_scalar<id = "p1 int", size = 8, parent = #any_ptr>
+#int = #cir.tbaa_scalar<id = "int">
+#long = #cir.tbaa_scalar<id = "long">
+#any_ptr = #cir.tbaa_scalar<id = "any pointer">
+#p1_int = #cir.tbaa_scalar<id = "p1 int", parent = #any_ptr>
 #S = #cir.tbaa_struct<"_ZTS1S", [<#int, 0>, <#long, 8>]>
 #int_tag = #cir.tbaa_tag<base = #int, access = #int, offset = 0>
 

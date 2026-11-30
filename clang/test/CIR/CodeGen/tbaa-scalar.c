@@ -15,16 +15,16 @@
 // NO-TBAA-NOT: tbaa(
 
 // CIR-DAG: #[[CHAR:.*]] = #cir.tbaa_omnipotent_char
-// CIR-DAG: #[[INT:.*]] = #cir.tbaa_scalar<id = "int", size = 4>
-// CIR-DAG: #[[LONG:.*]] = #cir.tbaa_scalar<id = "long", size = 8>
-// CIR-DAG: #[[LLONG:.*]] = #cir.tbaa_scalar<id = "long long", size = 8>
-// CIR-DAG: #[[FLOAT:.*]] = #cir.tbaa_scalar<id = "float", size = 4>
-// CIR-DAG: #[[BOOL:.*]] = #cir.tbaa_scalar<id = "_Bool", size = 1>
-// CIR-DAG: #[[BITINT:.*]] = #cir.tbaa_scalar<id = "_BitInt(17)", size = 4>
-// CIR-DAG: #[[ANYPTR:.*]] = #cir.tbaa_scalar<id = "any pointer", size = 8>
-// CIR-DAG: #[[ANYP2:.*]] = #cir.tbaa_scalar<id = "any p2 pointer", size = 8, parent = #[[ANYPTR]]>
-// CIR-DAG: #[[P1INT:.*]] = #cir.tbaa_scalar<id = "p1 int", size = 8, parent = #[[ANYPTR]]>
-// CIR-DAG: #[[P2INT:.*]] = #cir.tbaa_scalar<id = "p2 int", size = 8, parent = #[[ANYP2]]>
+// CIR-DAG: #[[INT:.*]] = #cir.tbaa_scalar<id = "int">
+// CIR-DAG: #[[LONG:.*]] = #cir.tbaa_scalar<id = "long">
+// CIR-DAG: #[[LLONG:.*]] = #cir.tbaa_scalar<id = "long long">
+// CIR-DAG: #[[FLOAT:.*]] = #cir.tbaa_scalar<id = "float">
+// CIR-DAG: #[[BOOL:.*]] = #cir.tbaa_scalar<id = "_Bool">
+// CIR-DAG: #[[BITINT:.*]] = #cir.tbaa_scalar<id = "_BitInt(17)">
+// CIR-DAG: #[[ANYPTR:.*]] = #cir.tbaa_scalar<id = "any pointer">
+// CIR-DAG: #[[ANYP2:.*]] = #cir.tbaa_scalar<id = "any p2 pointer", parent = #[[ANYPTR]]>
+// CIR-DAG: #[[P1INT:.*]] = #cir.tbaa_scalar<id = "p1 int", parent = #[[ANYPTR]]>
+// CIR-DAG: #[[P2INT:.*]] = #cir.tbaa_scalar<id = "p2 int", parent = #[[ANYP2]]>
 // CIR-DAG: #[[CHAR_TAG:.*]] = #cir.tbaa_tag<base = #[[CHAR]], access = #[[CHAR]], offset = 0>
 // CIR-DAG: #[[INT_TAG:.*]] = #cir.tbaa_tag<base = #[[INT]], access = #[[INT]], offset = 0>
 // CIR-DAG: #[[LONG_TAG:.*]] = #cir.tbaa_tag<base = #[[LONG]], access = #[[LONG]], offset = 0>
@@ -135,6 +135,23 @@ long arrays(long *p, int i) {
 // LLVM: load i64, ptr %{{.*}}, align 8, !tbaa [[LONG_TAG]]
 // LLVM: store i64 %{{.*}}, ptr %{{.*}}, align 8, !tbaa [[LONG_TAG]]
 // LLVM: load i64, ptr %{{.*}}, align 16, !tbaa [[LONG_TAG]]
+
+union U { int i; float f; };
+
+// Pointer arithmetic keeps the TBAA information of its base pointer, so the
+// union member is still accessed as omnipotent char.
+void pointerArithmetic(union U *u, long *p, int i) {
+  *(&u->i + 0) = 1;
+  *(p + i) = 2;
+}
+
+// CIR-LABEL: cir.func {{.*}}@pointerArithmetic
+// CIR: cir.store {{.*}} : !s32i, !cir.ptr<!s32i> tbaa(#[[CHAR_TAG]])
+// CIR: cir.store {{.*}} : !s64i, !cir.ptr<!s64i> tbaa(#[[LONG_TAG]])
+
+// LLVM-LABEL: define {{.*}}void @pointerArithmetic(
+// LLVM: store i32 1, ptr %{{.*}}, align 4, !tbaa [[CHAR_TAG]]
+// LLVM: store i64 2, ptr %{{.*}}, align 8, !tbaa [[LONG_TAG]]
 
 // __builtin_bit_cast reads the source object through an omnipotent char
 // access.

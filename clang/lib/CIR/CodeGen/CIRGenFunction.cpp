@@ -547,8 +547,8 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
     cir::StoreOp store = builder.CIRBaseBuilderTy::createStore(
         fnBodyBegin, paramVal, addr.getPointer());
     if (hasScalarEvaluationKind(paramVar->getType()))
-      cgm.decorateOperationWithTBAA(store,
-                                    cgm.getTBAAAccessInfo(paramVar->getType()));
+      decorateOperationWithTBAA(store,
+                                cgm.getTBAAAccessInfo(paramVar->getType()));
 
     if (paramVar->hasAttr<AnnotateAttr>())
       emitVarAnnotations(paramVar, addr.getPointer());

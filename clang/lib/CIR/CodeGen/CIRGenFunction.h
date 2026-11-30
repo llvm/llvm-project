@@ -306,6 +306,16 @@ public:
   const CIRGenFunctionInfo *curFnInfo = nullptr;
   QualType fnRetTy;
 
+  /// Whether loads and stores in this function get TBAA access tags.
+  bool emitTBAATags = true;
+
+  /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op,
+  /// unless this function does not emit TBAA access tags.
+  void decorateOperationWithTBAA(mlir::Operation *op, TBAAAccessInfo tbaaInfo) {
+    if (emitTBAATags)
+      cgm.decorateOperationWithTBAA(op, tbaaInfo);
+  }
+
   /// The current function or global initializer that is generated code for.
   /// This is usually a cir::FuncOp, but it can also be a cir::GlobalOp for
   /// global initializers.
@@ -2579,6 +2589,13 @@ public:
   /// into the address of a local variable.  In such a case, it's quite
   /// reasonable to just ignore the returned alignment when it isn't from an
   /// explicit source.
+  /// Emits `pointer +/- index` for the pointer arithmetic expression \p expr.
+  mlir::Value emitPointerArithmetic(const BinaryOperator *expr,
+                                    const Expr *pointerOperand,
+                                    mlir::Value pointer,
+                                    const Expr *indexOperand, mlir::Value index,
+                                    bool isSubtraction);
+
   Address emitPointerWithAlignment(const clang::Expr *expr,
                                    LValueBaseInfo *baseInfo = nullptr,
                                    TBAAAccessInfo *tbaaInfo = nullptr);

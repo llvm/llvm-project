@@ -123,6 +123,43 @@ Address CIRGenFunction::emitAddrOfFieldStorage(Address base,
   return Address(addr, base.getAlignment().alignmentAtOffset(offset));
 }
 
+static CharUnits getArrayElementAlign(CharUnits arrayAlign, mlir::Value idx,
+                                      CharUnits eltSize);
+
+/// Emits the address of `pointer +/- index`, keeping the base info and TBAA
+/// info of the pointer operand.
+static Address emitPointerArithmeticAddress(CIRGenFunction &cgf,
+                                            const BinaryOperator *bo,
+                                            LValueBaseInfo *baseInfo,
+                                            TBAAAccessInfo *tbaaInfo) {
+  assert(bo->isAdditiveOp() && "Expect an addition or subtraction.");
+  const Expr *pointerOperand = bo->getLHS();
+  const Expr *indexOperand = bo->getRHS();
+  bool isSubtraction = bo->getOpcode() == BO_Sub;
+
+  Address baseAddr = Address::invalid();
+  mlir::Value index;
+  // In a subtraction, the LHS is always the pointer. Keep the evaluation
+  // order of the operands.
+  if (!isSubtraction && !pointerOperand->getType()->isAnyPointerType()) {
+    std::swap(pointerOperand, indexOperand);
+    index = cgf.emitScalarExpr(indexOperand);
+    baseAddr = cgf.emitPointerWithAlignment(pointerOperand, baseInfo, tbaaInfo);
+  } else {
+    baseAddr = cgf.emitPointerWithAlignment(pointerOperand, baseInfo, tbaaInfo);
+    index = cgf.emitScalarExpr(indexOperand);
+  }
+
+  mlir::Value result =
+      cgf.emitPointerArithmetic(bo, pointerOperand, baseAddr.getPointer(),
+                                indexOperand, index, isSubtraction);
+  QualType pointeeTy = bo->getType()->getPointeeType();
+  CharUnits align =
+      getArrayElementAlign(baseAddr.getAlignment(), index,
+                           cgf.getContext().getTypeSizeInChars(pointeeTy));
+  return Address(result, cgf.convertTypeForMem(pointeeTy), align);
+}
+
 /// Given an expression of pointer type, try to
 /// derive a more accurate bound on the alignment of the pointer.
 Address CIRGenFunction::emitPointerWithAlignment(const Expr *expr,
@@ -321,6 +358,11 @@ Address CIRGenFunction::emitPointerWithAlignment(const Expr *expr,
     }
     }
   }
+
+  // Pointer arithmetic: pointer +/- index.
+  if (const auto *bo = dyn_cast<BinaryOperator>(expr))
+    if (bo->isAdditiveOp())
+      return emitPointerArithmeticAddress(*this, bo, baseInfo, tbaaInfo);
 
   // Otherwise, use the alignment of the type.
   return makeNaturalAddressForPointer(
@@ -562,7 +604,7 @@ void CIRGenFunction::emitStoreOfScalar(mlir::Value value, Address addr,
   assert(currSrcLoc && "must pass in source location");
   cir::StoreOp store = builder.createStore(getLoc(*currSrcLoc), value, addr,
                                            isVolatile, isNontemporal);
-  cgm.decorateOperationWithTBAA(store, tbaaInfo);
+  decorateOperationWithTBAA(store, tbaaInfo);
 }
 
 mlir::Value CIRGenFunction::emitStoreThroughBitfieldLValue(RValue src,
@@ -840,7 +882,7 @@ mlir::Value CIRGenFunction::emitLoadOfScalar(Address addr, bool isVolatile,
 
   cir::LoadOp loadOp =
       builder.createLoad(getLoc(loc), addr, isVolatile, isNontemporal);
-  cgm.decorateOperationWithTBAA(loadOp, tbaaInfo);
+  decorateOperationWithTBAA(loadOp, tbaaInfo);
 
   // Types with a boolean representation that are not the builtin bool (an enum
   // whose underlying type is bool, or a _BitInt(1)) need no register/memory
@@ -3092,7 +3134,7 @@ Address CIRGenFunction::emitLoadOfReference(LValue refLVal, mlir::Location loc,
   cir::LoadOp load =
       cir::LoadOp::create(builder, loc, refLVal.getAddress().getElementType(),
                           refLVal.getAddress().getPointer());
-  cgm.decorateOperationWithTBAA(load, refLVal.getTBAAInfo());
+  decorateOperationWithTBAA(load, refLVal.getTBAAInfo());
 
   QualType pointeeType = refLVal.getType()->getPointeeType();
   if (pointeeTBAAInfo)

@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-llvm-passes -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s -check-prefix=CIR
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-llvm-passes -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefix=LLVM
+// RUN: FileCheck --input-file=%t-cir.ll %s -check-prefixes=LLVM,CIR-LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-llvm-passes -emit-llvm %s -o %t.ll
 // RUN: FileCheck --input-file=%t.ll %s -check-prefix=LLVM
 
@@ -18,13 +18,13 @@ struct WithRef { int &r; };
 enum class Color : short { Red };
 
 // CIR-DAG: #[[CHAR:.*]] = #cir.tbaa_omnipotent_char
-// CIR-DAG: #[[INT:.*]] = #cir.tbaa_scalar<id = "int", size = 4>
-// CIR-DAG: #[[LONG:.*]] = #cir.tbaa_scalar<id = "long", size = 8>
-// CIR-DAG: #[[SHORT:.*]] = #cir.tbaa_scalar<id = "short", size = 2>
-// CIR-DAG: #[[FLOAT:.*]] = #cir.tbaa_scalar<id = "float", size = 4>
-// CIR-DAG: #[[COLOR:.*]] = #cir.tbaa_scalar<id = "_ZTS5Color", size = 2>
-// CIR-DAG: #[[ANYPTR:.*]] = #cir.tbaa_scalar<id = "any pointer", size = 8>
-// CIR-DAG: #[[P1INT:.*]] = #cir.tbaa_scalar<id = "p1 int", size = 8, parent = #[[ANYPTR]]>
+// CIR-DAG: #[[INT:.*]] = #cir.tbaa_scalar<id = "int">
+// CIR-DAG: #[[LONG:.*]] = #cir.tbaa_scalar<id = "long">
+// CIR-DAG: #[[SHORT:.*]] = #cir.tbaa_scalar<id = "short">
+// CIR-DAG: #[[FLOAT:.*]] = #cir.tbaa_scalar<id = "float">
+// CIR-DAG: #[[COLOR:.*]] = #cir.tbaa_scalar<id = "_ZTS5Color">
+// CIR-DAG: #[[ANYPTR:.*]] = #cir.tbaa_scalar<id = "any pointer">
+// CIR-DAG: #[[P1INT:.*]] = #cir.tbaa_scalar<id = "p1 int", parent = #[[ANYPTR]]>
 // CIR-DAG: #[[INNER:.*]] = #cir.tbaa_struct<"_ZTS5Inner", [<#[[SHORT]], 0>, <#[[FLOAT]], 4>]>
 // CIR-DAG: #[[S:.*]] = #cir.tbaa_struct<"_ZTS1S", [<#[[INT]], 0>, <#[[LONG]], 8>, <#[[INNER]], 16>, <#[[CHAR]], 24>]>
 // CIR-DAG: #[[BASE:.*]] = #cir.tbaa_struct<"_ZTS4Base", [<#[[INT]], 0>]>
@@ -41,8 +41,8 @@ enum class Color : short { Red };
 // CIR-DAG: #[[DERIVED_D_TAG:.*]] = #cir.tbaa_tag<base = #[[DERIVED]], access = #[[LONG]], offset = 8>
 // CIR-DAG: #[[WITHREF_R_TAG:.*]] = #cir.tbaa_tag<base = #[[WITHREF]], access = #[[P1INT]], offset = 0>
 
-// NO-PATH-DAG: #[[NP_INT:.*]] = #cir.tbaa_scalar<id = "int", size = 4>
-// NO-PATH-DAG: #[[NP_LONG:.*]] = #cir.tbaa_scalar<id = "long", size = 8>
+// NO-PATH-DAG: #[[NP_INT:.*]] = #cir.tbaa_scalar<id = "int">
+// NO-PATH-DAG: #[[NP_LONG:.*]] = #cir.tbaa_scalar<id = "long">
 // NO-PATH-DAG: #[[NP_INT_TAG:.*]] = #cir.tbaa_tag<base = #[[NP_INT]], access = #[[NP_INT]], offset = 0>
 // NO-PATH-DAG: #[[NP_LONG_TAG:.*]] = #cir.tbaa_tag<base = #[[NP_LONG]], access = #[[NP_LONG]], offset = 0>
 
@@ -143,6 +143,21 @@ void enums(Color *c) {
 // LLVM-LABEL: define {{.*}}void @_Z5enumsP5Color(
 // LLVM: store i16 0, ptr %{{.*}}, align 2, !tbaa [[COLOR_TAG:![0-9]+]]
 // LLVM: store i32 0, ptr %{{.*}}, align 4, !tbaa [[CHAR_TAG]]
+
+// The body of a trivial assignment operator gets no access tags: a caller may
+// access the operands through a may_alias type, which the body cannot see.
+struct T { int x; };
+void assign(T *a, T *b) { *a = *b; }
+
+// CIR-LABEL: cir.func {{.*}}@_ZN1TaSERKS_(
+// CIR: cir.get_member
+// CIR-NEXT: cir.load align(4) %{{.*}} : !cir.ptr<!s32i>, !s32i{{( loc.*)?$}}
+// CIR-NEXT: cir.get_member
+// CIR-NEXT: cir.store align(4) %{{.*}}, %{{.*}} : !s32i, !cir.ptr<!s32i>{{( loc.*)?$}}
+
+// CIR-LLVM-LABEL: define {{.*}}@_ZN1TaSERKS_(
+// CIR-LLVM: load i32, ptr %{{.*}}, align 4{{$}}
+// CIR-LLVM: store i32 %{{.*}}, ptr %{{.*}}, align 4{{$}}
 
 // LLVM-DAG: [[ROOT:![0-9]+]] = !{!"Simple C++ TBAA"}
 // LLVM-DAG: [[CHAR:![0-9]+]] = !{!"omnipotent char", [[ROOT]], i64 0}
