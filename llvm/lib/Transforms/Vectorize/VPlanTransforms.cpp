@@ -1850,35 +1850,20 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(reverse(*VPBB))) {
-      // Narrow loads that are single scalars regardless of their users: a
-      // scalar load and a broadcast are cheaper than a gather.
-      if (auto *LoadR = dyn_cast<VPWidenLoadRecipe>(&R)) {
-        if (!vputils::isSingleScalar(LoadR))
-          continue;
-        auto *Clone = new VPReplicateRecipe(
-            &LoadR->getIngredient(), {LoadR->getAddr()},
-            /*IsSingleScalar=*/true,
-            /*Mask=*/nullptr, {}, *LoadR, LoadR->getDebugLoc());
-        Clone->insertBefore(LoadR);
-        LoadR->replaceAllUsesWith(Clone);
-        LoadR->eraseFromParent();
-        continue;
-      }
       if (!isa<VPWidenRecipe, VPWidenGEPRecipe, VPReplicateRecipe,
-               VPWidenIntrinsicRecipe>(&R))
+               VPWidenIntrinsicRecipe, VPWidenLoadRecipe>(&R))
         continue;
       auto *RepR = dyn_cast<VPReplicateRecipe>(&R);
       if (RepR && (RepR->isSingleScalar() || RepR->isPredicated()))
         continue;
 
-      auto *RepOrWidenR = cast<VPRecipeWithIRFlags>(&R);
       if (RepR && RepR->getOpcode() == Instruction::Store &&
           vputils::isSingleScalar(RepR->getOperand(1))) {
         auto *Clone = new VPReplicateRecipe(
-            RepOrWidenR->getUnderlyingInstr(), RepOrWidenR->operands(),
+            RepR->getUnderlyingInstr(), RepR->operands(),
             true /*IsSingleScalar*/, nullptr /*Mask*/, *RepR /*Flags*/,
             *RepR /*Metadata*/, RepR->getDebugLoc());
-        Clone->insertBefore(RepOrWidenR);
+        Clone->insertBefore(RepR);
         VPBuilder Builder(Clone);
         VPValue *ExtractOp = Clone->getOperand(0);
         if (vputils::isUniformAcrossVFsAndUFs(RepR->getOperand(1)))
@@ -1892,7 +1877,7 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
       }
 
       // Narrow llvm.masked.{u,s}{div,rem} intrinsics with a safe divisor.
-      if (auto *IntrR = dyn_cast<VPWidenIntrinsicRecipe>(RepOrWidenR)) {
+      if (auto *IntrR = dyn_cast<VPWidenIntrinsicRecipe>(&R)) {
         if (!vputils::onlyFirstLaneUsed(IntrR))
           continue;
         auto Opc = getUnmaskedDivRemOpcode(IntrR->getVectorIntrinsicID());
@@ -1912,8 +1897,8 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
 
       // Skip recipes that aren't single scalars or have no underlying
       // instruction to create a single-scalar recipe from.
-      if (!RepOrWidenR->getUnderlyingValue() ||
-          !vputils::isSingleScalar(RepOrWidenR))
+      VPValue *Def = R.getVPSingleValue();
+      if (!Def->getUnderlyingValue() || !vputils::isSingleScalar(Def))
         continue;
 
       // Predicate to check if a user of Op introduces extra broadcasts.
@@ -1930,11 +1915,14 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
         };
       };
 
-      if (any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
-          none_of(RepOrWidenR->operands(), [&](VPValue *Op) {
-            if (any_of(
-                    make_filter_range(Op->users(), not_equal_to(RepOrWidenR)),
-                    IntroducesBCastOf(Op)))
+      // A scalar load and a broadcast are cheaper than a gather, so narrow
+      // single-scalar loads regardless of their users.
+      if (!isa<VPWidenLoadRecipe>(&R) &&
+          any_of(Def->users(), IntroducesBCastOf(Def)) &&
+          none_of(R.operands(), [&](VPValue *Op) {
+            if (any_of(make_filter_range(Op->users(),
+                                         not_equal_to(cast<VPUser>(&R))),
+                       IntroducesBCastOf(Op)))
               return false;
             // Non-constant live-ins require broadcasts, while constants do not
             // need explicit broadcasts.
@@ -1950,15 +1938,16 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
           }))
         continue;
 
+      auto *FlagsR = dyn_cast<VPRecipeWithIRFlags>(&R);
       auto *Clone = VPBuilder::createSingleScalarOp(
-          vputils::getOpcode(RepOrWidenR), RepOrWidenR->operands(),
-          /*Mask=*/nullptr, *RepOrWidenR, getMetadataOf(RepOrWidenR),
-          DebugLoc::getUnknown(), RepOrWidenR->getScalarType(),
-          RepOrWidenR->getUnderlyingInstr());
-      Clone->insertBefore(RepOrWidenR);
-      RepOrWidenR->replaceAllUsesWith(Clone);
-      if (vputils::isDeadRecipe(*RepOrWidenR))
-        RepOrWidenR->eraseFromParent();
+          vputils::getOpcode(Def), R.operands(),
+          /*Mask=*/nullptr, FlagsR ? VPIRFlags(*FlagsR) : VPIRFlags(),
+          getMetadataOf(&R), DebugLoc::getUnknown(), Def->getScalarType(),
+          cast<Instruction>(Def->getUnderlyingValue()));
+      Clone->insertBefore(&R);
+      Def->replaceAllUsesWith(Clone);
+      if (vputils::isDeadRecipe(R))
+        R.eraseFromParent();
     }
   }
 }
