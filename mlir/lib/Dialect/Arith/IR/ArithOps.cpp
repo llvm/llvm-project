@@ -466,16 +466,17 @@ Value mlir::arith::getZeroConstant(OpBuilder &builder, Location loc,
 // AddIOp
 //===----------------------------------------------------------------------===//
 
-// Recompose a dividend from its signed quotient and remainder. Both
-// operations must use the same dividend and divisor.
-static Value recomposeSignedDividend(Value product, Value remainder) {
+// Recompose a dividend from its quotient and remainder. Both operations must
+// have matching signedness and use the same dividend and divisor.
+template <typename DivOp, typename RemOp>
+static Value recomposeDividend(Value product, Value remainder) {
   auto mul = product.getDefiningOp<arith::MulIOp>();
-  auto rem = remainder.getDefiningOp<arith::RemSIOp>();
+  auto rem = remainder.getDefiningOp<RemOp>();
   if (!mul || !rem)
     return {};
 
   for (unsigned i = 0; i != 2; ++i) {
-    auto div = mul->getOperand(i).getDefiningOp<arith::DivSIOp>();
+    auto div = mul->getOperand(i).getDefiningOp<DivOp>();
     if (div && div.getLhs() == rem.getLhs() && div.getRhs() == rem.getRhs() &&
         mul->getOperand(1 - i) == rem.getRhs())
       return rem.getLhs();
@@ -499,9 +500,15 @@ OpFoldResult arith::AddIOp::fold(FoldAdaptor adaptor) {
       return sub.getLhs();
 
   // addi(muli(divsi(x, d), d), remsi(x, d)) -> x
-  if (Value dividend = recomposeSignedDividend(getLhs(), getRhs()))
+  if (Value dividend = recomposeDividend<DivSIOp, RemSIOp>(getLhs(), getRhs()))
     return dividend;
-  if (Value dividend = recomposeSignedDividend(getRhs(), getLhs()))
+  if (Value dividend = recomposeDividend<DivSIOp, RemSIOp>(getRhs(), getLhs()))
+    return dividend;
+
+  // addi(muli(divui(x, d), d), remui(x, d)) -> x
+  if (Value dividend = recomposeDividend<DivUIOp, RemUIOp>(getLhs(), getRhs()))
+    return dividend;
+  if (Value dividend = recomposeDividend<DivUIOp, RemUIOp>(getRhs(), getLhs()))
     return dividend;
 
   return constFoldBinaryOp<IntegerAttr>(

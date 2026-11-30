@@ -5792,3 +5792,73 @@ func.func @recompose_signed_dividend_floor_division(%x: i32, %d: i32) -> i32 {
   %sum = arith.addi %m, %r : i32
   return %sum : i32
 }
+
+// -----
+
+// CHECK-LABEL: @recompose_unsigned_dividend_operand_orders
+// CHECK-NEXT: return %arg0, %arg0, %arg0, %arg0
+func.func @recompose_unsigned_dividend_operand_orders(%x: i32, %d: i32) -> (i32, i32, i32, i32) {
+  %q = arith.divui %x, %d : i32
+  %r = arith.remui %x, %d : i32
+  %qd = arith.muli %q, %d : i32
+  %dq = arith.muli %d, %q : i32
+  %sum0 = arith.addi %qd, %r : i32
+  %sum1 = arith.addi %dq, %r : i32
+  %sum2 = arith.addi %r, %qd : i32
+  %sum3 = arith.addi %r, %dq : i32
+  return %sum0, %sum1, %sum2, %sum3 : i32, i32, i32, i32
+}
+
+// -----
+
+// CHECK-LABEL: @recompose_unsigned_dividend_types
+// CHECK-NEXT: return %arg0, %arg2, %arg4
+func.func @recompose_unsigned_dividend_types(%x: index, %d: index, %vx: vector<4xi32>, %vd: vector<4xi32>, %tx: tensor<?xi32>, %td: tensor<?xi32>) -> (index, vector<4xi32>, tensor<?xi32>) {
+  %q = arith.divui %x, %d : index
+  %m = arith.muli %q, %d : index
+  %r = arith.remui %x, %d : index
+  %sum = arith.addi %m, %r : index
+  %vq = arith.divui %vx, %vd : vector<4xi32>
+  %vm = arith.muli %vq, %vd : vector<4xi32>
+  %vr = arith.remui %vx, %vd : vector<4xi32>
+  %vsum = arith.addi %vm, %vr : vector<4xi32>
+  %tq = arith.divui %tx, %td : tensor<?xi32>
+  %tm = arith.muli %tq, %td : tensor<?xi32>
+  %tr = arith.remui %tx, %td : tensor<?xi32>
+  %tsum = arith.addi %tm, %tr : tensor<?xi32>
+  return %sum, %vsum, %tsum : index, vector<4xi32>, tensor<?xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @recompose_unsigned_dividend_flags
+// CHECK-NEXT: return %arg0, %arg0, %arg0
+func.func @recompose_unsigned_dividend_flags(%x: i32, %d: i32) -> (i32, i32, i32) {
+  %q = arith.divui %x, %d : i32
+  %q_exact = arith.divui %x, %d exact : i32
+  %r = arith.remui %x, %d : i32
+  %m_exact = arith.muli %q_exact, %d : i32
+  %sum_exact = arith.addi %m_exact, %r : i32
+  %m_nsw = arith.muli %q, %d overflow<nsw> : i32
+  %sum_nsw = arith.addi %m_nsw, %r overflow<nsw> : i32
+  %m_nuw = arith.muli %q, %d overflow<nuw> : i32
+  %sum_nuw = arith.addi %m_nuw, %r overflow<nuw> : i32
+  return %sum_exact, %sum_nsw, %sum_nuw : i32, i32, i32
+}
+
+// -----
+
+// CHECK-LABEL: @recompose_unsigned_dividend_mismatched_operands
+// CHECK-COUNT-3: arith.addi
+func.func @recompose_unsigned_dividend_mismatched_operands(%x: i32, %d: i32, %other: i32) -> (i32, i32, i32) {
+  %q = arith.divui %x, %d : i32
+  %m = arith.muli %q, %d : i32
+  %r_other_x = arith.remui %other, %d : i32
+  %sum_other_x = arith.addi %m, %r_other_x : i32
+  %r_other_d = arith.remui %x, %other : i32
+  %sum_other_d = arith.addi %m, %r_other_d : i32
+  %r = arith.remui %x, %d : i32
+  %m_other = arith.muli %q, %other : i32
+  %sum_other_m = arith.addi %m_other, %r : i32
+  return %sum_other_x, %sum_other_d, %sum_other_m : i32, i32, i32
+}
