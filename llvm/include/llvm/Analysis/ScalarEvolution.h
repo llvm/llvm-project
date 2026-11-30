@@ -167,9 +167,11 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
            SCEVFlags::FlagsNoWrapMask;
   }
 
+  /// Returns a pair of expression and use-specific flags respectively.
+  SCEVFlagsPair getNoWrapFlagsPair() const;
+
   /// Returns the flags safe to propagate in folds established based on the
-  /// flags in \p CheckedFlags. Expression flags are dropped if they do not
-  /// contain all of \p CheckedFlags themselves.
+  /// flags in \p CheckedFlags.
   SCEVFlagsPair getFlagsToPropagate(SCEVFlags CheckedFlags) const;
 
   bool operator==(const SCEVUseT &RHS) const {
@@ -224,6 +226,9 @@ struct SCEVFlagsPair {
   constexpr SCEVFlagsPair(SCEVFlags ExprFlags = SCEVFlags::FlagNone,
                           SCEVFlags UseFlags = SCEVFlags::FlagNone)
       : ExprFlags(ExprFlags), UseFlags(UseFlags) {}
+
+  /// Returns the combination of the expression and use-specific flags.
+  SCEVFlags getCombinedFlags() const { return ExprFlags | UseFlags; }
 };
 
 /// Provide PointerLikeTypeTraits for SCEVUse, so it can be used with
