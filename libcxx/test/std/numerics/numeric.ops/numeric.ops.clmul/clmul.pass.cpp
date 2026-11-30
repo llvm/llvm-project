@@ -8,8 +8,10 @@
 
 // REQUIRES: std-at-least-c++29
 
-// <numeric>
-// [numeric.clmul]
+// template<class T>
+//   constexpr wide_result<T> widening_clmul(T x, T y) noexcept;
+// template<class T>
+//   constexpr T clmul(T x, T y) noexcept;
 
 #include <cassert>
 #include <limits>
