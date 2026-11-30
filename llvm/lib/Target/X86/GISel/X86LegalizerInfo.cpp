@@ -767,7 +767,25 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
       CstIdxs.emplace_back(UndefValue::get(Type::getIntNTy(Ctx, DstTySize)));
       continue;
     }
-    return false;
+
+    if (!Subtarget.hasSSE41() || DstTy != LLT::fixed_vector(16, 8))
+      return false;
+
+    // The inputs fit in registers. Leave undef lanes untouched.
+    Register Vec = MIRBuilder.buildUndef(DstTy).getReg(0);
+    for (unsigned Lane = 0, End = BuildVector.getNumSources(); Lane != End;
+         ++Lane) {
+      Register Byte = BuildVector.getSourceReg(Lane);
+      if (getOpcodeDef<GImplicitDef>(Byte, MRI))
+        continue;
+      auto Word = MIRBuilder.buildAnyExt(LLT::scalar(32), Byte);
+      Vec = MIRBuilder.buildInstr(X86::G_PINSRB, {DstTy}, {Vec, Word})
+                .addImm(Lane)
+                .getReg(0);
+    }
+    MIRBuilder.buildCopy(Dst, Vec);
+    MI.eraseFromParent();
+    return true;
   }
 
   Constant *ConstVal = ConstantVector::get(CstIdxs);
