@@ -1702,26 +1702,6 @@ static Value *simplifyAndOfICmpsWithAdd(ICmpInst *Op0, ICmpInst *Op1,
   return nullptr;
 }
 
-/// Try to simplify and/or of icmp with ctpop intrinsic.
-static Value *simplifyAndOrOfICmpsWithCtpop(ICmpInst *Cmp0, ICmpInst *Cmp1,
-                                            bool IsAnd) {
-  CmpPredicate Pred0, Pred1;
-  Value *X;
-  const APInt *C;
-  if (!match(Cmp0, m_ICmp(Pred0, m_Ctpop(m_Value(X)), m_APInt(C))) ||
-      !match(Cmp1, m_ICmp(Pred1, m_Specific(X), m_ZeroInt())) || C->isZero())
-    return nullptr;
-
-  // (ctpop(X) == C) || (X != 0) --> X != 0 where C > 0
-  if (!IsAnd && Pred0 == ICmpInst::ICMP_EQ && Pred1 == ICmpInst::ICMP_NE)
-    return Cmp1;
-  // (ctpop(X) != C) && (X == 0) --> X == 0 where C > 0
-  if (IsAnd && Pred0 == ICmpInst::ICMP_NE && Pred1 == ICmpInst::ICMP_EQ)
-    return Cmp1;
-
-  return nullptr;
-}
-
 static Value *simplifyAndOfICmps(ICmpInst *Op0, ICmpInst *Op1,
                                  const SimplifyQuery &Q) {
   if (Value *X = simplifyUnsignedRangeCheck(Op0, Op1, /*IsAnd=*/true, Q))
@@ -1730,11 +1710,6 @@ static Value *simplifyAndOfICmps(ICmpInst *Op0, ICmpInst *Op1,
     return X;
 
   if (Value *X = simplifyAndOrOfICmpsWithConstants(Op0, Op1, true))
-    return X;
-
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op0, Op1, true))
-    return X;
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op1, Op0, true))
     return X;
 
   if (Value *X = simplifyAndOfICmpsWithAdd(Op0, Op1, Q.IIQ))
@@ -1800,11 +1775,6 @@ static Value *simplifyOrOfICmps(ICmpInst *Op0, ICmpInst *Op1,
     return X;
 
   if (Value *X = simplifyAndOrOfICmpsWithConstants(Op0, Op1, false))
-    return X;
-
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op0, Op1, false))
-    return X;
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op1, Op0, false))
     return X;
 
   if (Value *X = simplifyOrOfICmpsWithAdd(Op0, Op1, Q.IIQ))
@@ -4584,40 +4554,32 @@ static Value *simplifyWithOpsReplaced(Value *V,
     }
 
     if (auto *II = dyn_cast<IntrinsicInst>(I)) {
-      // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
-      // `ucmp(x, x)` becomes `0`.
-      if ((II->getIntrinsicID() == Intrinsic::scmp ||
-           II->getIntrinsicID() == Intrinsic::ucmp) &&
-          NewOps[0] == NewOps[1]) {
+      auto WithFlagsDropped = [&](Value *Res) -> Value * {
         if (II->hasPoisonGeneratingAnnotations()) {
           if (!DropFlags)
             return nullptr;
 
           DropFlags->push_back(II);
         }
+        return Res;
+      };
 
-        return ConstantInt::get(I->getType(), 0);
-      }
+      // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
+      // `ucmp(x, x)` becomes `0`.
+      if ((II->getIntrinsicID() == Intrinsic::scmp ||
+           II->getIntrinsicID() == Intrinsic::ucmp) &&
+          NewOps[0] == NewOps[1])
+        return WithFlagsDropped(ConstantInt::get(I->getType(), 0));
 
       if (auto *MMI = dyn_cast<MinMaxIntrinsic>(II)) {
         const APInt Identity = MMI->getIdentity();
 
-        Value *Result = nullptr;
         if (match(NewOps[0], m_SpecificInt(Identity)))
-          Result = NewOps[1];
-        else if (match(NewOps[1], m_SpecificInt(Identity)))
-          Result = NewOps[0];
-
-        if (Result) {
-          if (II->hasPoisonGeneratingAnnotations()) {
-            if (!DropFlags)
-              return nullptr;
-
-            DropFlags->push_back(II);
-          }
-
-          return Result;
-        }
+          return WithFlagsDropped(NewOps[1]);
+        if (match(NewOps[1], m_SpecificInt(Identity)))
+          return WithFlagsDropped(NewOps[0]);
+        if (NewOps[0] == NewOps[1])
+          return WithFlagsDropped(NewOps[0]);
       }
     }
 
@@ -4667,9 +4629,12 @@ static Value *simplifyWithOpsReplaced(Value *V,
   if (!AllowRefinement) {
     auto *II = dyn_cast<IntrinsicInst>(I);
     if (canCreatePoison(cast<Operator>(I), !DropFlags)) {
-      // abs cannot create poison if the value is known to never be int_min.
+      // abs cannot create poison if the value is known to never be int_min,
+      // and it has not poison-generating attributes.
       if (II && II->getIntrinsicID() == Intrinsic::abs) {
-        if (!ConstOps[0]->isNotMinSignedValue())
+        if (!ConstOps[0]->isNotMinSignedValue() ||
+            II->hasPoisonGeneratingAttributes() ||
+            II->hasPoisonGeneratingMetadata())
           return nullptr;
       } else
         return nullptr;
@@ -4819,14 +4784,6 @@ static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
   if (PeekedThroughSelectShuffle)
     return nullptr;
 
-  // (X == Y) ? X : max/min(X, Y) --> max/min(X, Y)
-  if (Pred == CmpInst::ICMP_EQ)
-    return MMI;
-
-  // (X != Y) ? X : max/min(X, Y) --> X
-  if (Pred == CmpInst::ICMP_NE)
-    return X;
-
   // (X <  Y) ? X : max(X, Y) --> X
   // (X <= Y) ? X : max(X, Y) --> X
   // (X >  Y) ? X : min(X, Y) --> X
@@ -4958,16 +4915,6 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
       if (match(CmpLHS, m_URem(m_Specific(ShAmt), m_SpecificInt(BW))))
         return FalseVal;
     }
-
-    // X == 0 ? abs(X) : -abs(X) --> -abs(X)
-    // X == 0 ? -abs(X) : abs(X) --> abs(X)
-    if (match(TrueVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))) &&
-        match(FalseVal, m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))))
-      return FalseVal;
-    if (match(TrueVal,
-              m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))) &&
-        match(FalseVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))))
-      return FalseVal;
   }
 
   // If we have a scalar equality comparison, then we know the value in one of
