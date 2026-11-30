@@ -2176,7 +2176,7 @@ TEST(MemorySanitizer, mbtowc) {
   EXPECT_NOT_POISONED(wx);
 
   __msan_poison(&wx, sizeof(wx));
-  const char *x = "abc";
+  const char* x = "abc";
   res = mbtowc(&wx, x, 3);
   EXPECT_GT(res, 0);
   EXPECT_NOT_POISONED(wx);
