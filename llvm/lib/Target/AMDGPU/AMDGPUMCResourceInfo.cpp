@@ -182,6 +182,9 @@ const MCExpr *MCResourceInfo::flattenedCycleExpr(
         OutContext);
   }
 
+  // The normalized shape is max(<constant>, <unresolved symbol>...) for the
+  // counts and or(...) for the flags, with the constants folded into the first
+  // operand. If no unresolved symbol is left, it is just the constant.
   Args.front() = MCConstantExpr::create(ConstantValue, OutContext);
   if (Args.size() == 1)
     return Args.front();
