@@ -27,7 +27,7 @@ contains
     type(t) :: obj
     integer, pointer :: ip
     real, pointer :: rp
-    ! F2023 16.9.155p6 requires MOLD= when type information is needed to
+    ! F2023 16.9.155 p6 requires MOLD= when type information is needed to
     ! resolve a generic reference. Check both binding orders and a keyword.
     !ERROR: The actual arguments to the generic procedure 'choose' matched multiple specific procedures, perhaps due to use of NULL() without MOLD= or an actual procedure with an implicit interface
     call obj%choose(null())
