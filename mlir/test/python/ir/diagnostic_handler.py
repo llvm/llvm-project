@@ -90,6 +90,24 @@ def testDiagnosticCallback():
     assert not handler.had_error
 
 
+# CHECK-LABEL: TEST: testDiagnosticCallbackWarning
+@run
+def testDiagnosticCallbackWarning():
+    ctx = Context()
+
+    def callback(d):
+        # CHECK: DIAGNOSTIC: message='foobar', severity=DiagnosticSeverity.WARNING, loc=loc(unknown)
+        print(
+            f"DIAGNOSTIC: message='{d.message}', severity={d.severity}, loc={d.location}"
+        )
+        return True
+
+    handler = ctx.attach_diagnostic_handler(callback)
+    loc = Location.unknown(ctx)
+    loc.emit_warning("foobar")
+    assert not handler.had_error
+
+
 # CHECK-LABEL: TEST: testDiagnosticEmptyNotes
 # TODO: Come up with a way to inject a diagnostic with notes from this API.
 @run
