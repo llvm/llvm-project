@@ -1930,7 +1930,8 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
       llvm::Value *FullyCovered = createSPIRVInputLoad(
           B, CGM.getModule(), B.getInt1Ty(), Semantic->getAttrName()->getName(),
           llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-          /* FullyCoveredEXT */ 5264, InterpMode);
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::FullyCoveredEXT),
+          InterpMode);
       return B.CreateZExt(FullyCovered, Type);
     }
     // The inner coverage is not part of the signature and is read with a
