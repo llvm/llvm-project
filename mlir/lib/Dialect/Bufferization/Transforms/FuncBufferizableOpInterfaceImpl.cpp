@@ -53,21 +53,32 @@ void FuncAnalysisState::startFunctionAnalysis(FuncOp funcOp) {
 #endif // NDEBUG
 }
 
-// Note: this is a local adaptor to unify TensorType and TensorLikeType code
-// paths that both work with BufferizationOptions.
-static mlir::Attribute
-getDefaultMemorySpace(const BufferizationOptions &options,
-                      TensorLikeType type) {
-  if (isa<TensorType>(type)) {
-    return *options.defaultMemorySpaceFn(type);
-  }
-  return nullptr;
+/// Return the memory space for the index-th function result. Emits an error on
+/// `funcOp` and returns failure if `options.defaultMemorySpaceFn` returns
+/// std::nullopt.
+static FailureOr<Attribute>
+getFunctionResultMemorySpace(FuncOp funcOp, int64_t index,
+                             const BufferizationOptions &options) {
+  auto type =
+      dyn_cast<TensorLikeType>(funcOp.getFunctionType().getResult(index));
+  assert(type && "expected TensorLikeType");
+
+  if (!isa<TensorType>(type))
+    return Attribute();
+
+  auto memorySpace = options.defaultMemorySpaceFn(type);
+  if (!memorySpace)
+    return funcOp.emitError("could not infer memory space for result #")
+           << index;
+  return *memorySpace;
 }
 
 /// Return the index-th bufferized function argument type. This assumes that the
 /// specified argument is a tensor. If the tensor is ranked, a layout map may be
-/// specified by the user (as per `options.functionArgTypeConverterFn`).
-static BufferLikeType
+/// specified by the user (as per `options.functionArgTypeConverterFn`). Emits
+/// an error on `funcOp` and returns failure if `options.defaultMemorySpaceFn`
+/// returns std::nullopt.
+static FailureOr<BufferLikeType>
 getBufferizedFunctionArgType(FuncOp funcOp, int64_t index,
                              const BufferizationOptions &options) {
   auto type =
@@ -76,8 +87,12 @@ getBufferizedFunctionArgType(FuncOp funcOp, int64_t index,
 
   // Note: For builtin tensors there is additional logic related to layout.
   if (auto tensorType = dyn_cast<TensorType>(type)) {
-    BufferLikeType memrefType = options.functionArgTypeConverterFn(
-        type, *options.defaultMemorySpaceFn(type), funcOp, options);
+    auto memorySpace = options.defaultMemorySpaceFn(type);
+    if (!memorySpace)
+      return funcOp.emitError("could not infer memory space for argument #")
+             << index;
+    BufferLikeType memrefType =
+        options.functionArgTypeConverterFn(type, *memorySpace, funcOp, options);
 
     auto layoutAttr = funcOp.getArgAttrOfType<MemRefLayoutAttrInterface>(
         index, BufferizationDialect::kBufferLayoutAttrName);
@@ -253,20 +268,22 @@ struct CallOpInterface
     // Reuse the cached symbol tables from the bufferization state.
     FuncOp funcOp = getCalledFunction(callOp, state.getSymbolTables());
     assert(funcOp && "expected CallOp to a FuncOp");
+    int64_t resultIdx = cast<OpResult>(value).getResultNumber();
 
     // If the callee was already bufferized, we can directly take the type from
     // its signature.
     FunctionType funcType = funcOp.getFunctionType();
-    Type resultType =
-        funcType.getResult(cast<OpResult>(value).getResultNumber());
+    Type resultType = funcType.getResult(resultIdx);
     if (auto bufferizedType = dyn_cast<BufferLikeType>(resultType))
       return bufferizedType;
 
     // Otherwise, call the type converter to compute the bufferized type.
     auto tensorType = cast<TensorLikeType>(resultType);
-    return cast<BufferLikeType>(options.functionArgTypeConverterFn(
-        tensorType, getDefaultMemorySpace(options, tensorType), funcOp,
-        options));
+    auto memorySpace = getFunctionResultMemorySpace(funcOp, resultIdx, options);
+    if (failed(memorySpace))
+      return failure();
+    return options.functionArgTypeConverterFn(tensorType, *memorySpace, funcOp,
+                                              options);
   }
 
   /// All function arguments are writable. It is the responsibility of the
@@ -464,8 +481,11 @@ struct FuncOpInterface
     for (const auto &it : llvm::enumerate(funcType.getInputs())) {
       Type argType = it.value();
       if (isa<TensorLikeType>(argType)) {
-        argTypes.push_back(
-            getBufferizedFunctionArgType(funcOp, it.index(), options));
+        auto bufferizedArgType =
+            getBufferizedFunctionArgType(funcOp, it.index(), options);
+        if (failed(bufferizedArgType))
+          return failure();
+        argTypes.push_back(*bufferizedArgType);
         continue;
       }
       argTypes.push_back(argType);
@@ -473,11 +493,13 @@ struct FuncOpInterface
 
     // Compute the result types.
     SmallVector<Type> retTypes;
-    for (Type resultType : funcType.getResults()) {
+    for (auto [index, resultType] : llvm::enumerate(funcType.getResults())) {
       if (auto tensorType = dyn_cast<TensorLikeType>(resultType)) {
+        auto memorySpace = getFunctionResultMemorySpace(funcOp, index, options);
+        if (failed(memorySpace))
+          return failure();
         BufferLikeType resultType = options.functionArgTypeConverterFn(
-            tensorType, getDefaultMemorySpace(options, tensorType), funcOp,
-            options);
+            tensorType, *memorySpace, funcOp, options);
         retTypes.push_back(resultType);
         continue;
       }
