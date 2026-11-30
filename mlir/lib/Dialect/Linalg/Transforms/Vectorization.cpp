@@ -3069,9 +3069,25 @@ vectorizeAsInsertSliceOp(RewriterBase &rewriter, tensor::InsertSliceOp sliceOp,
                               rewriter.getContext());
   }
 
-  Operation *write = vector::createWriteOrMaskedWrite(
-      rewriter, loc, read, sliceOp.getDest(), writeIndices,
-      /*useInBoundsInsteadOfMasking=*/false, writeMap);
+  // Mask off the lanes past the slice, which hold padding. The slice fits in
+  // the destination, so the rest is in bounds.
+  Operation *write = vector::TransferWriteOp::create(
+      rewriter, loc, read, sliceOp.getDest(), writeIndices, writeMap,
+      SmallVector<bool>(vecType.getRank(), true));
+  SmallVector<OpFoldResult> sliceSizes;
+  bool needsMask = false;
+  for (auto [resultDim, vecDim] :
+       llvm::zip_equal(resultDimsForSourceDims, vecType.getShape())) {
+    OpFoldResult size = sliceOp.getMixedSizes()[resultDim];
+    needsMask |= getConstantIntValue(size) != vecDim;
+    sliceSizes.push_back(size);
+  }
+  if (needsMask) {
+    Value mask = vector::CreateMaskOp::create(
+        rewriter, loc, VectorType::get(vecShape, rewriter.getI1Type()),
+        sliceSizes);
+    write = vector::maskOperation(rewriter, write, mask);
+  }
 
   // 4. Finalize
   newResults.push_back(write->getResult(0));

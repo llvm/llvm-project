@@ -72,9 +72,8 @@ func.func private @insert_slice_dynamic_src_dim(%source: tensor<?x3x?x1xi32>, %s
 // CHECK:           %[[MASK:.*]] = vector.create_mask %[[D0]], %[[C_1]] : vector<8x1xi1>
 // CHECK:           %[[READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[SRC_SLICE]][%[[C_0_1]], %[[C_0_1]]], %[[PAD]] {{.*}} : tensor<?x1xi32>, vector<8x1xi32> } : vector<8x1xi1> -> vector<8x1xi32>
 // CHECK:           %[[C_0_2:.*]] = arith.constant 0 : index
-// CHECK:           %[[C_5_2:.*]] = arith.constant 5 : index
 // CHECK:           %[[C_1_1:.*]] = arith.constant 1 : index
-// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[C_5_2]], %[[C_1_1]] : vector<8x1xi1>
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[SIZE]], %[[C_1_1]] : vector<8x1xi1>
 // CHECK:           %[[RES:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[INIT]][%[[C_0_2]], %[[C_2]]]  {in_bounds = [true, true]} : vector<8x1xi32>, tensor<5x3xi32> } : vector<8x1xi1> -> tensor<5x3xi32>
 // CHECK:           return %[[RES]] : tensor<5x3xi32>
 
@@ -118,7 +117,9 @@ func.func private @insert_slice_dynamic_src_dim_non_leading_unit_dim_dropped(
 
 /// 3. Write
 // Dim 1 is dropped, so the source dims map to result dims 0 and 2.
-// CHECK:           %[[RES:.*]] = vector.transfer_write %[[READ]], %[[INIT]][%{{.*}}, %{{.*}}, %{{.*}}] {{.*}}permutation_map = #[[$MAP_0_2]]{{.*}} : vector<8x4xi32>, tensor<8x1x4xi32>
+// CHECK:           %[[C4_1:.*]] = arith.constant 4 : index
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[SIZE]], %[[C4_1]] : vector<8x4xi1>
+// CHECK:           %[[RES:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[INIT]][%{{.*}}, %{{.*}}, %{{.*}}] {{.*}}permutation_map = #[[$MAP_0_2]]{{.*}} : vector<8x4xi32>, tensor<8x1x4xi32> } : vector<8x4xi1> -> tensor<8x1x4xi32>
 // CHECK:           return %[[RES]] : tensor<8x1x4xi32>
 
  module attributes {transform.with_named_sequence} {
@@ -160,7 +161,9 @@ func.func private @insert_slice_dynamic_src_dim_leading_unit_dim_dropped(
 /// 3. Write
 // Dim 0 is dropped, so the source dims are already the trailing result dims.
 // CHECK-NOT:       permutation_map
-// CHECK:           %[[RES:.*]] = vector.transfer_write %[[READ]], %[[INIT]][%{{.*}}, %{{.*}}, %{{.*}}] {{.*}} : vector<8x4xi32>, tensor<1x8x4xi32>
+// CHECK:           %[[C4_1:.*]] = arith.constant 4 : index
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[SIZE]], %[[C4_1]] : vector<8x4xi1>
+// CHECK:           %[[RES:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[INIT]][%{{.*}}, %{{.*}}, %{{.*}}] {{.*}} : vector<8x4xi32>, tensor<1x8x4xi32> } : vector<8x4xi1> -> tensor<1x8x4xi32>
 // CHECK:           return %[[RES]] : tensor<1x8x4xi32>
 
  module attributes {transform.with_named_sequence} {
@@ -203,7 +206,9 @@ func.func private @insert_slice_dynamic_src_dim_trailing_unit_dim_dropped(
 
 /// 3. Write
 // Dim 2 is dropped, so the source dims map to result dims 0 and 1.
-// CHECK:           %[[RES:.*]] = vector.transfer_write %[[READ]], %[[INIT]][%{{.*}}, %{{.*}}, %{{.*}}] {{.*}}permutation_map = #[[$MAP_0_1]]{{.*}} : vector<8x4xi32>, tensor<8x4x1xi32>
+// CHECK:           %[[C4_1:.*]] = arith.constant 4 : index
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[SIZE]], %[[C4_1]] : vector<8x4xi1>
+// CHECK:           %[[RES:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[INIT]][%{{.*}}, %{{.*}}, %{{.*}}] {{.*}}permutation_map = #[[$MAP_0_1]]{{.*}} : vector<8x4xi32>, tensor<8x4x1xi32> } : vector<8x4xi1> -> tensor<8x4x1xi32>
 // CHECK:           return %[[RES]] : tensor<8x4x1xi32>
 
  module attributes {transform.with_named_sequence} {
@@ -246,7 +251,9 @@ func.func private @insert_slice_dynamic_src_dim_leading_and_trailing_unit_dims_d
 
 /// 3. Write
 // Dims 0 and 3 are dropped, so the source dims map to result dims 1 and 2.
-// CHECK:           %[[RES:.*]] = vector.transfer_write %[[READ]], %[[INIT]][%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}] {{.*}}permutation_map = #[[$MAP_1_2]]{{.*}} : vector<8x4xi32>, tensor<1x8x4x1xi32>
+// CHECK:           %[[C4_1:.*]] = arith.constant 4 : index
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[SIZE]], %[[C4_1]] : vector<8x4xi1>
+// CHECK:           %[[RES:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[INIT]][%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}] {{.*}}permutation_map = #[[$MAP_1_2]]{{.*}} : vector<8x4xi32>, tensor<1x8x4x1xi32> } : vector<8x4xi1> -> tensor<1x8x4x1xi32>
 // CHECK:           return %[[RES]] : tensor<1x8x4x1xi32>
 
  module attributes {transform.with_named_sequence} {
@@ -286,10 +293,9 @@ func.func private @insert_slice_dynamic_dest_dim(%source: tensor<?x3x?x1xi32>, %
 // CHECK:           %[[READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[SRC_SLICE]][%[[C_0_1]], %[[C_0_1]]], %[[PAD]] {{.*}} : tensor<5x1xi32>, vector<8x1xi32> } : vector<8x1xi1> -> vector<8x1xi32>
 
 // CHECK:           %[[C_0_2:.*]] = arith.constant 0 : index
-// CHECK:           %[[C_0_3:.*]] = arith.constant 0 : index
-// CHECK:           %[[DIM_0:.*]] = tensor.dim %[[INIT]], %[[C_0_3]] : tensor<?x3xi32>
+// CHECK:           %[[C_5_1:.*]] = arith.constant 5 : index
 // CHECK:           %[[C_1_1:.*]] = arith.constant 1 : index
-// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[DIM_0]], %[[C_1_1]] : vector<8x1xi1>
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[C_5_1]], %[[C_1_1]] : vector<8x1xi1>
 
 // CHECK:           %[[RES:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[INIT]][%[[C_0_2]], %[[C_2]]]  {in_bounds = [true, true]} : vector<8x1xi32>, tensor<?x3xi32> } : vector<8x1xi1> -> tensor<?x3xi32>
 // CHECK:           return %[[RES]] : tensor<?x3xi32>
@@ -332,11 +338,8 @@ func.func private @insert_slice_dynamic_source_and_dest_dim(%source: tensor<?x3x
 // CHECK:           %[[READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[SRC_SLICE]][%[[C0_1]], %[[C0_1]]], %[[PAD]] {{.*}} : tensor<?x1xi32>, vector<8x1xi32> } : vector<8x1xi1> -> vector<8x1xi32>
 
 // CHECK:           %[[C_0_3:.*]] = arith.constant 0 : index
-// CHECK:           %[[C_0_4:.*]] = arith.constant 0 : index
-// CHECK:           %[[DIM_1:.*]] = tensor.dim %[[INIT]], %[[C_0_4]] : tensor<?x3xi32>
-
 // CHECK:           %[[C_1_1:.*]] = arith.constant 1 : index
-// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[DIM_1]], %[[C_1_1]] : vector<8x1xi1>
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[SIZE]], %[[C_1_1]] : vector<8x1xi1>
 
 // CHECK:           %[[RES:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[INIT]][%[[C_0_3]], %[[C_2]]]  {in_bounds = [true, true]} : vector<8x1xi32>, tensor<?x3xi32> } : vector<8x1xi1> -> tensor<?x3xi32>
 
@@ -361,9 +364,9 @@ func.func private @insert_slice_constant_non_zero_offset(
   return %res : tensor<8xi32>
 }
 // CHECK-LABEL:   func.func private @insert_slice_constant_non_zero_offset(
+// CHECK-SAME:      %{{.*}}: tensor<?xi32>, %{{.*}}: tensor<8xi32>, %[[SIZE:.*]]: index)
 // CHECK:           %[[READ:.*]] = vector.mask %{{.*}} { vector.transfer_read
-// CHECK:           %[[C_2:.*]] = arith.constant 2 : index
-// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[C_2]] : vector<4xi1>
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[SIZE]] : vector<4xi1>
 // CHECK:           vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]]
 
  module attributes {transform.with_named_sequence} {
@@ -414,7 +417,7 @@ func.func private @insert_slice_vector_matches_dest_non_zero_offset(
 // -----
 
 // One of the destination dimensions is dynamic and the the corresponding
-// insert index is != 0. Make sure that the mask is computed correctly (note arith.subi in the output).
+// insert index is != 0. Make sure that the mask is computed correctly.
 
 func.func private @insert_slice_non_zero_offset_for_dyn_dim(%source: tensor<?x3x?x1xi32>, %size: index) -> tensor<?x3xi32> {
   %c2 = arith.constant 2 : index
@@ -439,11 +442,9 @@ func.func private @insert_slice_non_zero_offset_for_dyn_dim(%source: tensor<?x3x
 
 /// Mask for the write operatoin
 // CHECK:           %[[CST_0:.*]] = arith.constant 0 : index
-// CHECK:           %[[CST_1:.*]] = arith.constant 0 : index
-// CHECK:           %[[OUT_DIM_0:.*]] = tensor.dim %[[INIT]], %[[CST_1]] : tensor<?x3xi32>
-// CHECK:           %[[LB:.*]] = arith.subi %[[OUT_DIM_0]], %[[CST_2]] : index
-// CHECK:           %[[CST_3:.*]] = arith.constant 3 : index
-// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[LB]], %[[CST_3]] : vector<8x1xi1>
+// CHECK:           %[[CST_6:.*]] = arith.constant 6 : index
+// CHECK:           %[[CST_1:.*]] = arith.constant 1 : index
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[CST_6]], %[[CST_1]] : vector<8x1xi1>
 
 /// Write Op
 // CHECK:           vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[INIT]]
@@ -485,11 +486,8 @@ func.func private @insert_slice_non_leading_unit_dim_dropped_dynamic_dest_dim(
 // CHECK:           %[[READ:.*]] = vector.mask %[[MASK_READ]] { vector.transfer_read %[[SRC]][%[[C_0_1]], %[[C_0_1]]], %[[PAD]] {in_bounds = [true, true]} : tensor<?x4xi32>, vector<1x4xi32> } : vector<1x4xi1> -> vector<1x4xi32>
 // CHECK:           %[[C_0_3:.*]] = arith.constant 0 : index
 // CHECK:           %[[C_0_4:.*]] = arith.constant 0 : index
-// CHECK:           %[[C_0_5:.*]] = arith.constant 0 : index
-// CHECK:           %[[DEST_DIM_0:.*]] = tensor.dim %[[DEST]], %[[C_0_5]] : tensor<?x1x4xi32>
-// CHECK:           %[[SIZE_0:.*]] = arith.subi %[[DEST_DIM_0]], %[[OFFSET]] : index
 // CHECK:           %[[C_4_1:.*]] = arith.constant 4 : index
-// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[SIZE_0]], %[[C_4_1]] : vector<1x4xi1>
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[SIZE]], %[[C_4_1]] : vector<1x4xi1>
 // CHECK:           %[[RES:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[DEST]][%[[OFFSET]], %[[C_0_3]], %[[C_0_4]]] {in_bounds = [true, true], permutation_map = #[[$MAP_D0_D2]]} : vector<1x4xi32>, tensor<?x1x4xi32> } : vector<1x4xi1> -> tensor<?x1x4xi32>
 // CHECK:           return %[[RES]] : tensor<?x1x4xi32>
 
@@ -505,7 +503,7 @@ func.func private @insert_slice_non_leading_unit_dim_dropped_dynamic_dest_dim(
 
 /// The leading unit dim is dropped and the insert index for result dim 1 is
 /// != 0. The source has fewer dims than the result, so each mask size must be
-/// computed from the result dim and the index of that same dim (8 - 6, 8 - 0).
+/// the slice size of the result dim it is written to (2, 2).
 
 func.func private @insert_slice_leading_unit_dim_dropped_non_zero_offset(
     %source: tensor<2x2xi32>, %dest: tensor<1x8x8xi32>) -> tensor<1x8x8xi32> {
@@ -527,8 +525,8 @@ func.func private @insert_slice_leading_unit_dim_dropped_non_zero_offset(
 // CHECK:           %[[C_6:.*]] = arith.constant 6 : index
 // CHECK:           %[[C_0_3:.*]] = arith.constant 0 : index
 // CHECK:           %[[C_2_2:.*]] = arith.constant 2 : index
-// CHECK:           %[[C_8_1:.*]] = arith.constant 8 : index
-// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[C_2_2]], %[[C_8_1]] : vector<4x2xi1>
+// CHECK:           %[[C_2_3:.*]] = arith.constant 2 : index
+// CHECK:           %[[MASK_WRITE:.*]] = vector.create_mask %[[C_2_2]], %[[C_2_3]] : vector<4x2xi1>
 // CHECK:           %[[RES:.*]] = vector.mask %[[MASK_WRITE]] { vector.transfer_write %[[READ]], %[[DEST]][%[[C_0_2]], %[[C_6]], %[[C_0_3]]] {in_bounds = [true, true]} : vector<4x2xi32>, tensor<1x8x8xi32> } : vector<4x2xi1> -> tensor<1x8x8xi32>
 // CHECK:           return %[[RES]] : tensor<1x8x8xi32>
 
