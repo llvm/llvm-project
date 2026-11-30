@@ -2194,7 +2194,6 @@ public:
   ScalarEvolution *SE;
 
   unsigned OpWidth;
-  ConstantInt *StepSizeCI;
   const SCEV *LoadBaseEv;
   Type *OperandType;
 };

@@ -117,6 +117,13 @@ features cannot lower the translation-unit ABI level;
   narrower than a slot, rather than left-justified the way a small struct is.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH212340)
 
+- On SPARC64, a union, or a struct with a packed field (which includes any
+  struct declared with `__attribute__((packed))`), is now passed and returned
+  in integer registers, matching GCC. So are the structs and base classes
+  nested in such a struct. Clang previously passed and returned their
+  floating-point fields in floating-point registers.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH39500) (#GH214840)
+
 - On MIPS, a `_Complex` value with an integer element type is now returned packed
   into a single integer register when it fits in one, matching GCC. A `_Complex char` or
   `_Complex short`, and on N32/N64 also a `_Complex int`, is no longer returned
@@ -1360,6 +1367,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   serialized PCH/AST files and `-Wunused-local-typedef` diagnostics
   non-reproducible across runs. (#GH209639)
 
+- Fixed temporaries in a default argument being destroyed too late when the
+  default argument was instantiated in one module or PCH and used from another.
+  (#GH68702)
+
 - `FunctionDecl::getReturnTypeSourceRange()` now returns correct source
   location of a trailing return type. (#GH162649)
 
@@ -1815,6 +1826,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   this release.
 - Added parsing and semantic support for `dims` modifier in `num_teams`,
   `thread_limit` and `num_threads` clauses for OpenMP 6.1 or later.
+- Array shaping expressions can now be the base of array sections in the `to`
+  and `from` clauses of `target update`. (#GH136294)
 - Map-type-modifying modifiers applied to a list item with a user-defined mapper
   are now propagated onto the maps the mapper expands to.
 - Mapping of expressions with base-pointers through a user-defined mapper (e.g.

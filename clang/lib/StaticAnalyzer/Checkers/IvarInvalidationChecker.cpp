@@ -37,6 +37,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/StringRef.h"
 
 using namespace clang;
 using namespace ento;
@@ -221,9 +222,9 @@ public:
 };
 
 static bool isInvalidationMethod(const ObjCMethodDecl *M, bool LookForPartial) {
-  StringRef Wanted = LookForPartial
-                         ? "objc_instance_variable_invalidator_partial"
-                         : "objc_instance_variable_invalidator";
+  llvm::StringRef Wanted = LookForPartial
+                               ? "objc_instance_variable_invalidator_partial"
+                               : "objc_instance_variable_invalidator";
   auto IsWantedAnnotation = [Wanted](const AnnotateAttr *Ann) {
     return Ann->getAnnotation() == Wanted;
   };
