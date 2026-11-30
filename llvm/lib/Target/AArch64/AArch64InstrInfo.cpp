@@ -8000,6 +8000,42 @@ static bool getMaddPatterns(MachineInstr &Root,
   return Found;
 }
 
+std::optional<TargetInstrInfo::FMAChainLinkInfo>
+AArch64InstrInfo::getFMAChainLinkInfo(const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  default:
+    return std::nullopt;
+  // Rd = Rn * Rm + Ra.
+  case AArch64::FMADDSrrr:
+    return FMAChainLinkInfo{AArch64::FADDSrr, AArch64::FMULSrr, 3};
+  case AArch64::FMADDDrrr:
+    return FMAChainLinkInfo{AArch64::FADDDrr, AArch64::FMULDrr, 3};
+  // Vd += Vn * Vm.
+  case AArch64::FMLAv1i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDSrr, AArch64::FMULv1i32_indexed, 1};
+  case AArch64::FMLAv1i64_indexed:
+    return FMAChainLinkInfo{AArch64::FADDDrr, AArch64::FMULv1i64_indexed, 1};
+  case AArch64::FMLAv2f32:
+    return FMAChainLinkInfo{AArch64::FADDv2f32, AArch64::FMULv2f32, 1};
+  case AArch64::FMLAv4f32:
+    return FMAChainLinkInfo{AArch64::FADDv4f32, AArch64::FMULv4f32, 1};
+  case AArch64::FMLAv2f64:
+    return FMAChainLinkInfo{AArch64::FADDv2f64, AArch64::FMULv2f64, 1};
+  case AArch64::FMLAv2i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv2f32, AArch64::FMULv2i32_indexed, 1};
+  case AArch64::FMLAv4i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv4f32, AArch64::FMULv4i32_indexed, 1};
+  case AArch64::FMLAv2i64_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv2f64, AArch64::FMULv2i64_indexed, 1};
+  case AArch64::FADDSrr:
+  case AArch64::FADDDrr:
+  case AArch64::FADDv2f32:
+  case AArch64::FADDv4f32:
+  case AArch64::FADDv2f64:
+    return FMAChainLinkInfo{MI.getOpcode(), 0, -1};
+  }
+}
+
 bool AArch64InstrInfo::isAccumulationOpcode(unsigned Opcode) const {
   switch (Opcode) {
   default:
@@ -12203,7 +12239,6 @@ namespace {
 class AArch64PipelinerLoopInfo : public TargetInstrInfo::PipelinerLoopInfo {
   MachineFunction *MF;
   const TargetInstrInfo *TII;
-  const TargetRegisterInfo *TRI;
   MachineRegisterInfo &MRI;
 
   /// The block of the loop
@@ -12233,8 +12268,7 @@ public:
                            Register Init, bool IsUpdatePriorComp,
                            const SmallVectorImpl<MachineOperand> &Cond)
       : MF(Comp->getParent()->getParent()),
-        TII(MF->getSubtarget().getInstrInfo()),
-        TRI(MF->getSubtarget().getRegisterInfo()), MRI(MF->getRegInfo()),
+        TII(MF->getSubtarget().getInstrInfo()), MRI(MF->getRegInfo()),
         LoopBB(LoopBB), CondBranch(CondBranch), Comp(Comp),
         CompCounterOprNum(CompCounterOprNum), Update(Update),
         UpdateCounterOprNum(UpdateCounterOprNum), Init(Init),
