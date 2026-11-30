@@ -592,6 +592,22 @@ gpu.module @test {
 }
 
 // -----
+// Four replicas of a 24-element dim expanded to 3x8: they all go on the outer
+// new dim, even though it has only 3 elements.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @shape_cast_collapse_replicated_uneven(
+// CHECK: %[[CST:.*]] = arith.constant {layout_result_0 = #xegpu.layout<sg_layout = [2, 4, 1], sg_data = [8, 3, 8]>}
+// CHECK: vector.shape_cast %[[CST]] {layout_result_0 = #xegpu.layout<sg_layout = [2, 4], sg_data = [8, 24]>} : vector<16x3x8xf16> to vector<16x24xf16>
+  gpu.func @shape_cast_collapse_replicated_uneven(%dst: memref<16x24xf16>) kernel {
+    %cst = arith.constant dense<0.0> : vector<16x3x8xf16>
+    %cast = vector.shape_cast %cst : vector<16x3x8xf16> to vector<16x24xf16>
+    %desc = xegpu.create_nd_tdesc %dst : memref<16x24xf16> -> !xegpu.tensor_desc<16x24xf16>
+    xegpu.store_nd %cast, %desc[0, 0] <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [8, 24]>}> : vector<16x24xf16>, !xegpu.tensor_desc<16x24xf16>
+    gpu.return
+  }
+}
+
+// -----
 // shape_cast collapse [2, 16] -> [32] with sg_layout=[4], sg_data=[4]:
 // the 4 subgroups wrap around onto the fast innermost dim.
 gpu.module @test {

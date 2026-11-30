@@ -734,13 +734,12 @@ DistributeLayoutAttr LayoutAttr::expandDim(int64_t dim,
   int64_t origInstDataDim = instData.empty() ? 1 : instData[dim];
 
   // Distribute `total` over the new dims, at most `dimSizeCap[i]` on dim i.
-  // Fill from the innermost dim, or from the outermost if `outermostFirst`.
-  auto spread = [&](int64_t total, ArrayRef<int64_t> dimSizeCap,
-                    bool outermostFirst = false) -> SmallVector<int64_t> {
+  // Fill from the innermost dim.
+  auto spread = [&](int64_t total,
+                    ArrayRef<int64_t> dimSizeCap) -> SmallVector<int64_t> {
     SmallVector<int64_t> out(expCount, 1);
     int64_t remaining = total;
-    for (int64_t step = 0; step < expCount; ++step) {
-      int64_t i = outermostFirst ? step : expCount - 1 - step;
+    for (int64_t i = expCount - 1; i >= 0; --i) {
       if (remaining == 1)
         break;
       int64_t take = std::min(remaining, dimSizeCap[i]);
@@ -773,9 +772,9 @@ DistributeLayoutAttr LayoutAttr::expandDim(int64_t dim,
   // - Split dim: the shape_cast must keep which subgroup owns each element,
   //   and filling from the innermost dim does that.
   // - Replicated dim (sg_data spans the whole dim): every subgroup holds all
-  //   of it, so the replicas could sit on any of the new dims. Put them on the
-  //   outermost dims (capped by the dim sizes): later ops usually reduce or
-  //   slice away the inner dims, where a replica would look like a split.
+  //   of it, so the replicas could sit on any of the new dims. As a heuristic,
+  //   put them all on the outermost one: the inner dims are often reduced, and
+  //   replicas there would make the reduction split them across subgroups.
   bool sgDataReplicated =
       hasSgData && origSgDataDim == computeProduct(targetShape);
   SmallVector<int64_t> expSgData(expCount, 1);
@@ -785,12 +784,15 @@ DistributeLayoutAttr LayoutAttr::expandDim(int64_t dim,
   }
   SmallVector<int64_t> expSgLayout(expCount, 1);
   if (hasSgLayout) {
-    SmallVector<int64_t> dimSizeCap(targetShape.begin(), targetShape.end());
-    if (hasSgData && !sgDataReplicated)
-      for (int64_t i = 0; i < expCount; ++i)
-        dimSizeCap[i] /= expSgData[i];
-    expSgLayout = spread(origSgLayoutDim, dimSizeCap,
-                         /*outermostFirst=*/sgDataReplicated);
+    if (sgDataReplicated) {
+      expSgLayout[0] = origSgLayoutDim;
+    } else {
+      SmallVector<int64_t> dimSizeCap(targetShape.begin(), targetShape.end());
+      if (hasSgData)
+        for (int64_t i = 0; i < expCount; ++i)
+          dimSizeCap[i] /= expSgData[i];
+      expSgLayout = spread(origSgLayoutDim, dimSizeCap);
+    }
     splice(sgLayout, expSgLayout);
   }
 
