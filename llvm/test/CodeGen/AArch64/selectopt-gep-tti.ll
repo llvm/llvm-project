@@ -10,26 +10,17 @@ define ptr @test_gep_follower(ptr %a.begin, ptr %b.begin, ptr %a.end, ptr %out) 
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[A:%.*]] = phi ptr [ [[A_BEGIN]], %[[ENTRY]] ], [ [[A_NEXT:%.*]], %[[SELECT_END:.*]] ]
-; CHECK-NEXT:    [[B:%.*]] = phi ptr [ [[B_BEGIN]], %[[ENTRY]] ], [ [[B_NEXT:%.*]], %[[SELECT_END]] ]
+; CHECK-NEXT:    [[A:%.*]] = phi ptr [ [[A_BEGIN]], %[[ENTRY]] ], [ [[A_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[B:%.*]] = phi ptr [ [[B_BEGIN]], %[[ENTRY]] ], [ [[B_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[X:%.*]] = load double, ptr [[A]], align 8
 ; CHECK-NEXT:    [[Y:%.*]] = load double, ptr [[B]], align 8
 ; CHECK-NEXT:    [[C:%.*]] = fcmp olt double [[X]], [[Y]]
+; CHECK-NEXT:    [[V:%.*]] = select i1 [[C]], double [[X]], double [[Y]], !prof [[PROF1:![0-9]+]]
 ; CHECK-NEXT:    [[A_STEP:%.*]] = zext i1 [[C]] to i64
+; CHECK-NEXT:    [[A_NEXT]] = getelementptr inbounds double, ptr [[A]], i64 [[A_STEP]]
 ; CHECK-NEXT:    [[NOT_C:%.*]] = xor i1 [[C]], true
 ; CHECK-NEXT:    [[B_STEP:%.*]] = zext i1 [[NOT_C]] to i64
-; CHECK-NEXT:    [[C_FROZEN:%.*]] = freeze i1 [[C]]
-; CHECK-NEXT:    br i1 [[C_FROZEN]], label %[[SELECT_TRUE_SINK:.*]], label %[[SELECT_FALSE_SINK:.*]], !prof [[PROF1:![0-9]+]]
-; CHECK:       [[SELECT_TRUE_SINK]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_FALSE_SINK]]:
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds double, ptr [[B]], i64 1
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[V:%.*]] = phi double [ [[X]], %[[SELECT_TRUE_SINK]] ], [ [[Y]], %[[SELECT_FALSE_SINK]] ]
-; CHECK-NEXT:    [[A_NEXT]] = phi ptr [ [[TMP0]], %[[SELECT_TRUE_SINK]] ], [ [[A]], %[[SELECT_FALSE_SINK]] ]
-; CHECK-NEXT:    [[B_NEXT]] = phi ptr [ [[B]], %[[SELECT_TRUE_SINK]] ], [ [[TMP1]], %[[SELECT_FALSE_SINK]] ]
+; CHECK-NEXT:    [[B_NEXT]] = getelementptr inbounds double, ptr [[B]], i64 [[B_STEP]]
 ; CHECK-NEXT:    store double [[V]], ptr [[OUT]], align 8
 ; CHECK-NEXT:    [[MORE:%.*]] = icmp ne ptr [[A_NEXT]], [[A_END]]
 ; CHECK-NEXT:    br i1 [[MORE]], label %[[LOOP]], label %[[EXIT:.*]], !prof [[PROF2:![0-9]+]]

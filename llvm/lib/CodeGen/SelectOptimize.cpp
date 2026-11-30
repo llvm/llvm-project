@@ -789,7 +789,7 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
   // Check if the instruction is SelectLike or might be part of SelectLike
   // expression, put information into SelectInfo and return the iterator to the
   // inserted position.
-  auto ProcessSelectInfo = [&SelectInfo, &SeenCmp](Instruction *I) {
+  auto ProcessSelectInfo = [this, &SelectInfo, &SeenCmp](Instruction *I) {
     if (auto *Cmp = dyn_cast<CmpInst>(I)) {
       SeenCmp.insert(Cmp);
       return SelectInfo.end();
@@ -838,8 +838,12 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     // A GEP(Y, Aux(C)) with a single index, where Aux(C) is ZExt/SExt of an i1
     // condition C or a sign-bit shift, can also be treated like a select, with
     // condition C and values GEP(Y, 1) (GEP(Y, -1) for SExt/AShr) and Y.
+    // Group members other than the leader are not checked with
+    // shouldTreatInstructionLikeSelect, so check it here to let targets opt
+    // in to GEP select-likes.
     if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
-      if (GEP->getNumIndices() != 1)
+      if (GEP->getNumIndices() != 1 ||
+          !TTI->shouldTreatInstructionLikeSelect(GEP))
         return SelectInfo.end();
       Value *Idx = GEP->getOperand(1);
       auto It = SelectInfo.find(Idx);
