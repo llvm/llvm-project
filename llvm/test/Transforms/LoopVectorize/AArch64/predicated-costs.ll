@@ -424,16 +424,86 @@ exit:
 }
 
 ; The predicated udiv uses the induction %j, which is generated per lane by
-; SCALAR-STEPS.
-; TODO: No extracts are needed for %j, which makes vectorization profitable.
+; SCALAR-STEPS. No extracts are needed for %j, which makes vectorization
+; profitable.
 define void @predicated_udiv_scalar_steps_operand(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-LABEL: define void @predicated_udiv_scalar_steps_operand(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 1, [[N_VEC]]
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[PRED_UDIV_CONTINUE7:.*]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = add nuw i64 1, [[INDEX]]
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[TMP3]], i64 16
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <2 x i64>, ptr [[TMP3]], align 8
+; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <2 x i64>, ptr [[TMP4]], align 8
+; CHECK-NEXT:    [[TMP5:%.*]] = icmp ne <2 x i64> [[WIDE_LOAD]], zeroinitializer
+; CHECK-NEXT:    [[TMP6:%.*]] = icmp ne <2 x i64> [[WIDE_LOAD1]], zeroinitializer
+; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <2 x i1> [[TMP5]], i64 0
+; CHECK-NEXT:    br i1 [[TMP7]], label %[[PRED_UDIV_IF:.*]], label %[[PRED_UDIV_CONTINUE:.*]]
+; CHECK:       [[PRED_UDIV_IF]]:
+; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 0
+; CHECK-NEXT:    [[TMP9:%.*]] = udiv i64 [[TMP2]], [[TMP8]]
+; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x i64> poison, i64 [[TMP9]], i64 0
+; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE]]
+; CHECK:       [[PRED_UDIV_CONTINUE]]:
+; CHECK-NEXT:    [[TMP11:%.*]] = phi <2 x i64> [ poison, %[[VECTOR_BODY]] ], [ [[TMP10]], %[[PRED_UDIV_IF]] ]
+; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <2 x i1> [[TMP5]], i64 1
+; CHECK-NEXT:    br i1 [[TMP12]], label %[[PRED_UDIV_IF2:.*]], label %[[PRED_UDIV_CONTINUE3:.*]]
+; CHECK:       [[PRED_UDIV_IF2]]:
+; CHECK-NEXT:    [[TMP13:%.*]] = add i64 [[TMP2]], 1
+; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <2 x i64> [[WIDE_LOAD]], i64 1
+; CHECK-NEXT:    [[TMP15:%.*]] = udiv i64 [[TMP13]], [[TMP14]]
+; CHECK-NEXT:    [[TMP16:%.*]] = insertelement <2 x i64> [[TMP11]], i64 [[TMP15]], i64 1
+; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE3]]
+; CHECK:       [[PRED_UDIV_CONTINUE3]]:
+; CHECK-NEXT:    [[TMP17:%.*]] = phi <2 x i64> [ [[TMP11]], %[[PRED_UDIV_CONTINUE]] ], [ [[TMP16]], %[[PRED_UDIV_IF2]] ]
+; CHECK-NEXT:    [[TMP18:%.*]] = extractelement <2 x i1> [[TMP6]], i64 0
+; CHECK-NEXT:    br i1 [[TMP18]], label %[[PRED_UDIV_IF4:.*]], label %[[PRED_UDIV_CONTINUE5:.*]]
+; CHECK:       [[PRED_UDIV_IF4]]:
+; CHECK-NEXT:    [[TMP19:%.*]] = add i64 [[TMP2]], 2
+; CHECK-NEXT:    [[TMP20:%.*]] = extractelement <2 x i64> [[WIDE_LOAD1]], i64 0
+; CHECK-NEXT:    [[TMP21:%.*]] = udiv i64 [[TMP19]], [[TMP20]]
+; CHECK-NEXT:    [[TMP22:%.*]] = insertelement <2 x i64> poison, i64 [[TMP21]], i64 0
+; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE5]]
+; CHECK:       [[PRED_UDIV_CONTINUE5]]:
+; CHECK-NEXT:    [[TMP23:%.*]] = phi <2 x i64> [ poison, %[[PRED_UDIV_CONTINUE3]] ], [ [[TMP22]], %[[PRED_UDIV_IF4]] ]
+; CHECK-NEXT:    [[TMP24:%.*]] = extractelement <2 x i1> [[TMP6]], i64 1
+; CHECK-NEXT:    br i1 [[TMP24]], label %[[PRED_UDIV_IF6:.*]], label %[[PRED_UDIV_CONTINUE7]]
+; CHECK:       [[PRED_UDIV_IF6]]:
+; CHECK-NEXT:    [[TMP25:%.*]] = add i64 [[TMP2]], 3
+; CHECK-NEXT:    [[TMP26:%.*]] = extractelement <2 x i64> [[WIDE_LOAD1]], i64 1
+; CHECK-NEXT:    [[TMP27:%.*]] = udiv i64 [[TMP25]], [[TMP26]]
+; CHECK-NEXT:    [[TMP28:%.*]] = insertelement <2 x i64> [[TMP23]], i64 [[TMP27]], i64 1
+; CHECK-NEXT:    br label %[[PRED_UDIV_CONTINUE7]]
+; CHECK:       [[PRED_UDIV_CONTINUE7]]:
+; CHECK-NEXT:    [[TMP29:%.*]] = phi <2 x i64> [ [[TMP23]], %[[PRED_UDIV_CONTINUE5]] ], [ [[TMP28]], %[[PRED_UDIV_IF6]] ]
+; CHECK-NEXT:    [[PREDPHI:%.*]] = select <2 x i1> [[TMP5]], <2 x i64> [[TMP17]], <2 x i64> zeroinitializer
+; CHECK-NEXT:    [[PREDPHI8:%.*]] = select <2 x i1> [[TMP6]], <2 x i64> [[TMP29]], <2 x i64> zeroinitializer
+; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[INDEX]]
+; CHECK-NEXT:    [[TMP31:%.*]] = getelementptr inbounds i8, ptr [[TMP30]], i64 16
+; CHECK-NEXT:    store <2 x i64> [[PREDPHI]], ptr [[TMP30]], align 8
+; CHECK-NEXT:    store <2 x i64> [[PREDPHI8]], ptr [[TMP31]], align 8
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP32:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP32]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP16:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; CHECK:       [[SCALAR_PH]]:
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; CHECK-NEXT:    [[BC_RESUME_VAL9:%.*]] = phi i64 [ [[TMP1]], %[[MIDDLE_BLOCK]] ], [ 1, %[[ENTRY]] ]
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 1, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LOOP_LATCH]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[BC_RESUME_VAL9]], %[[SCALAR_PH]] ], [ [[J_NEXT:%.*]], %[[LOOP_LATCH]] ]
 ; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds i64, ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    [[Y:%.*]] = load i64, ptr [[GEP_B]], align 8
 ; CHECK-NEXT:    [[C:%.*]] = icmp ne i64 [[Y]], 0
@@ -448,7 +518,7 @@ define void @predicated_udiv_scalar_steps_operand(ptr noalias %a, ptr noalias %b
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP_HEADER]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP_HEADER]], !llvm.loop [[LOOP17:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -499,4 +569,6 @@ exit:
 ; CHECK: [[LOOP13]] = distinct !{[[LOOP13]], [[META7]], [[META8]]}
 ; CHECK: [[LOOP14]] = distinct !{[[LOOP14]], [[META8]], [[META7]]}
 ; CHECK: [[PROF15]] = !{!"branch_weights", i32 0, i32 1}
+; CHECK: [[LOOP16]] = distinct !{[[LOOP16]], [[META7]], [[META8]]}
+; CHECK: [[LOOP17]] = distinct !{[[LOOP17]], [[META8]], [[META7]]}
 ;.
