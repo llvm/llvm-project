@@ -1,5 +1,5 @@
 ; NOTE: Test that -64bit-mode,+64bit-mode,+uintr restores UINTR correctly.
-; Regression test for https://github.com/llvm/llvm-project/issues/241375
+; Regression test for PR241375
 ;
 ; RUN: llc < %s -mtriple=x86_64-unknown-linux-gnu \
 ; RUN:   -mattr=-64bit-mode,+64bit-mode,+uintr | FileCheck %s --check-prefix=RESTORED
