@@ -33837,11 +33837,13 @@ static bool isSupportedFPAtomicType(Type *Ty) {
 
 TargetLoweringBase::AtomicExpansionKind
 AArch64TargetLowering::shouldCastAtomicLoadInIR(LoadInst *LI) const {
-  if (Subtarget->hasFPARMv8() && isSupportedFPAtomicType(LI->getType())) {
+  if (isSupportedFPAtomicType(LI->getType())) {
     switch (LI->getOrdering()) {
     case AtomicOrdering::Unordered:
     case AtomicOrdering::Monotonic:
-      return AtomicExpansionKind::None;
+      if (Subtarget->hasFPARMv8())
+        return AtomicExpansionKind::None;
+      break;
     case AtomicOrdering::Acquire:
       if (Subtarget->hasRCPC3() && Subtarget->isNeonAvailable())
         return AtomicExpansionKind::None;
@@ -33861,12 +33863,13 @@ AArch64TargetLowering::shouldCastAtomicStoreInIR(StoreInst *SI) const {
   if (SI->getMetadata(LLVMContext::MD_mem_cache_hint))
     return TargetLowering::shouldCastAtomicStoreInIR(SI);
 
-  if (Subtarget->hasFPARMv8() &&
-      isSupportedFPAtomicType(SI->getValueOperand()->getType())) {
+  if (isSupportedFPAtomicType(SI->getValueOperand()->getType())) {
     switch (SI->getOrdering()) {
     case AtomicOrdering::Unordered:
     case AtomicOrdering::Monotonic:
-      return AtomicExpansionKind::None;
+      if (Subtarget->hasFPARMv8())
+        return AtomicExpansionKind::None;
+      break;
     case AtomicOrdering::Release:
     case AtomicOrdering::SequentiallyConsistent:
       if (Subtarget->hasRCPC3() && Subtarget->isNeonAvailable())
