@@ -47022,6 +47022,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::SETCC:
   case X86ISD::SETCC_CARRY:
     return true;
+  case X86ISD::PCMPGT:
   case X86ISD::VSHLI:
   case X86ISD::VSRAI:
   case X86ISD::VSRLI: {
@@ -47062,6 +47063,15 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
            (!DemandedRHS ||
             DAG.isGuaranteedNotToBeUndefOrPoison(Op.getOperand(1), DemandedRHS,
                                                  Kind, Depth + 1));
+  }
+  case X86ISD::PSADBW: {
+    unsigned NumSrcElts =
+        Op.getOperand(0).getValueType().getVectorNumElements();
+    APInt DemandedSrcElts = APIntOps::ScaleBitMask(DemandedElts, NumSrcElts);
+    return DAG.isGuaranteedNotToBeUndefOrPoison(
+               Op.getOperand(0), DemandedSrcElts, Kind, Depth + 1) &&
+           DAG.isGuaranteedNotToBeUndefOrPoison(
+               Op.getOperand(1), DemandedSrcElts, Kind, Depth + 1);
   }
   case X86ISD::INSERTPS:
   case X86ISD::BLENDI:

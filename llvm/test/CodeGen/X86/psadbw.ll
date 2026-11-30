@@ -171,7 +171,6 @@ define <2 x double> @combine_psadbw_uitofp_knownbits(<16 x i8> %a0) nounwind {
   ret <2 x double> %cvt
 }
 
-; FIXME: X86ISD::PSADBW isGuaranteedNotToBeUndefOrPoison handling
 define <2 x i64> @vzext_movl_psadbw(ptr %p) {
 ; X86-SSE-LABEL: vzext_movl_psadbw:
 ; X86-SSE:       # %bb.0:
@@ -183,10 +182,9 @@ define <2 x i64> @vzext_movl_psadbw(ptr %p) {
 ;
 ; X64-SSE-LABEL: vzext_movl_psadbw:
 ; X64-SSE:       # %bb.0:
-; X64-SSE-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
-; X64-SSE-NEXT:    pxor %xmm1, %xmm1
-; X64-SSE-NEXT:    psadbw %xmm0, %xmm1
-; X64-SSE-NEXT:    movq {{.*#+}} xmm0 = xmm1[0],zero
+; X64-SSE-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; X64-SSE-NEXT:    pxor %xmm0, %xmm0
+; X64-SSE-NEXT:    psadbw %xmm1, %xmm0
 ; X64-SSE-NEXT:    retq
 ;
 ; AVX2-LABEL: vzext_movl_psadbw:
@@ -194,7 +192,6 @@ define <2 x i64> @vzext_movl_psadbw(ptr %p) {
 ; AVX2-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
 ; AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
 ; AVX2-NEXT:    vpsadbw %xmm1, %xmm0, %xmm0
-; AVX2-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; AVX2-NEXT:    retq
   %a = load i64, ptr %p, align 8
   %v = insertelement <2 x i64> <i64 poison, i64 0>, i64 %a, i64 0

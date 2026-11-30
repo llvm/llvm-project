@@ -923,43 +923,20 @@ define i32 @PR22415(double %a0) {
   ret i32 %5
 }
 
-; FIXME: Missing ISD::HADD/HSUB poison handling
 define <4 x i32> @vzext_movl_phaddd(<4 x i32> %x) {
-; SSSE3-LABEL: vzext_movl_phaddd:
-; SSSE3:       # %bb.0:
-; SSSE3-NEXT:    phaddd %xmm0, %xmm0
-; SSSE3-NEXT:    xorps %xmm1, %xmm1
-; SSSE3-NEXT:    movss {{.*#+}} xmm1 = xmm0[0],xmm1[1,2,3]
-; SSSE3-NEXT:    movaps %xmm1, %xmm0
-; SSSE3-NEXT:    retq
+; SSE-LABEL: vzext_movl_phaddd:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movq {{.*#+}} xmm0 = xmm0[0],zero
+; SSE-NEXT:    pxor %xmm1, %xmm1
+; SSE-NEXT:    phaddd %xmm1, %xmm0
+; SSE-NEXT:    retq
 ;
-; SSE41-LABEL: vzext_movl_phaddd:
-; SSE41:       # %bb.0:
-; SSE41-NEXT:    phaddd %xmm0, %xmm0
-; SSE41-NEXT:    pxor %xmm1, %xmm1
-; SSE41-NEXT:    pblendw {{.*#+}} xmm0 = xmm0[0,1],xmm1[2,3,4,5,6,7]
-; SSE41-NEXT:    retq
-;
-; AVX1-LABEL: vzext_movl_phaddd:
-; AVX1:       # %bb.0:
-; AVX1-NEXT:    vphaddd %xmm0, %xmm0, %xmm0
-; AVX1-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; AVX1-NEXT:    vpblendw {{.*#+}} xmm0 = xmm0[0,1],xmm1[2,3,4,5,6,7]
-; AVX1-NEXT:    retq
-;
-; AVX2-LABEL: vzext_movl_phaddd:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vphaddd %xmm0, %xmm0, %xmm0
-; AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; AVX2-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
-; AVX2-NEXT:    retq
-;
-; AVX512F-LABEL: vzext_movl_phaddd:
-; AVX512F:       # %bb.0:
-; AVX512F-NEXT:    vphaddd %xmm0, %xmm0, %xmm0
-; AVX512F-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; AVX512F-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
-; AVX512F-NEXT:    retq
+; AVX-LABEL: vzext_movl_phaddd:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
+; AVX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vphaddd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
   %lo = shufflevector <4 x i32> %x, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 4, i32 4>
   %h = call <4 x i32> @llvm.x86.ssse3.phadd.d.128(<4 x i32> %lo, <4 x i32> zeroinitializer)
   %r = shufflevector <4 x i32> %h, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 4, i32 4>
