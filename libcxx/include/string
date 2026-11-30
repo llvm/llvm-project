@@ -3896,17 +3896,16 @@ _LIBCPP_HIDE_FROM_ABI constexpr _String __integer_to_string(_Integer __val) {
 #        define _LIBCPP_TO_STRING_SYMBOL(_MANGLED_ARG)                                                                 \
           _LIBCPP_TOSTRING(__USER_LABEL_PREFIX__)                                                                      \
           "_ZNSt" _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE_LEN)                                                          \
-              _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE) "9to_stringEv" _MANGLED_ARG
+              _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE) "9to_stringE" _MANGLED_ARG
 
 // These functions are aliases to std::to_(w)string(), which are parts of the ABI.
 
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(int) __asm__(_LIBCPP_TO_STRING_SYMBOL("i"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(unsigned int) __asm__(_LIBCPP_TO_STRING_SYMBOL("j"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(long) __asm__(_LIBCPP_TO_STRING_SYMBOL("l"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(unsigned long) __asm__(_LIBCPP_TO_STRING_SYMBOL("m"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(long long) __asm__(_LIBCPP_TO_STRING_SYMBOL("x"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string
-__to_string(unsigned long long) __asm__(_LIBCPP_TO_STRING_SYMBOL("y"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(int) __asm__(_LIBCPP_TO_STRING_SYMBOL("i"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(unsigned int) __asm__(_LIBCPP_TO_STRING_SYMBOL("j"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(long) __asm__(_LIBCPP_TO_STRING_SYMBOL("l"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(unsigned long) __asm__(_LIBCPP_TO_STRING_SYMBOL("m"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(long long) __asm__(_LIBCPP_TO_STRING_SYMBOL("x"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(unsigned long long) __asm__(_LIBCPP_TO_STRING_SYMBOL("y"));
 
 #        undef _LIBCPP_TO_STRING_SYMBOL
 
@@ -3915,14 +3914,14 @@ __to_string(unsigned long long) __asm__(_LIBCPP_TO_STRING_SYMBOL("y"));
 #          define _LIBCPP_TO_WSTRING_SYMBOL(_MANGLED_ARG)                                                              \
             _LIBCPP_TOSTRING(__USER_LABEL_PREFIX__)                                                                    \
             "_ZNSt" _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE_LEN)                                                        \
-                _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE) "10to_wstringEv" _MANGLED_ARG
+                _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE) "10to_wstringE" _MANGLED_ARG
 
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(int) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("i"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(unsigned int) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("j"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("l"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(unsigned long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("m"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(long long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("x"));
-[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI wstring
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(int) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("i"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(unsigned int) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("j"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("l"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(unsigned long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("m"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI wstring __to_wstring(long long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("x"));
+[[nodiscard]] _LIBCPP_EXPORTED_FROM_ABI wstring
 __to_wstring(unsigned long long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("y"));
 
 #          undef _LIBCPP_TO_WSTRING_SYMBOL
