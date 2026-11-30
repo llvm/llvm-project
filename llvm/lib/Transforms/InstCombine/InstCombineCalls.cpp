@@ -3514,8 +3514,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
 
       APFloat Scaled = scalbn(APFloat::getOne(FPTy), static_cast<int>(ConstExp),
                               APFloat::rmNearestTiesToEven);
-      if (!Scaled.isZero() && !Scaled.isInfinity()) {
-        // Skip overflow and underflow cases.
+      if (!Scaled.isZero() && !Scaled.isInfinity() &&
+          (!Scaled.isDenormal() || inputDenormalIsIEEE(F, Src->getType()))) {
+        // Skip overflow and underflow cases, and subnormal scale factors that
+        // may be flushed to zero.
         Constant *FPConst = ConstantFP::get(Src->getType(), Scaled);
         return BinaryOperator::CreateFMulFMF(Src, FPConst, II);
       }
