@@ -14,7 +14,6 @@
 
 #include "clang/Basic/TargetOptions.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
-#include "llvm/TargetParser/Triple.h"
 
 using namespace clang;
 using namespace clang::CIRGen;
