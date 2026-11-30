@@ -1048,6 +1048,10 @@ Symtab *Module::GetSymtab(bool can_create) {
 }
 
 uint32_t Module::GetSymtabState() {
+  // An object file that hasn't been loaded has no symbol table, so don't load
+  // it.
+  if (!m_did_load_objfile.load())
+    return eSymtabStateNone;
   if (ObjectFile *objfile = GetObjectFile())
     if (Symtab *symtab = objfile->GetSymtab(/*can_create=*/false))
       return symtab->GetState();
@@ -1294,6 +1298,12 @@ SectionList *Module::GetSectionList() {
 
 LockedPtr<ObjectFile> Module::GetObjectFileLocked() {
   return LockedPtr<ObjectFile>(m_mutex, GetObjectFile());
+}
+
+Address Module::GetObjectFileEntryPointAddress() {
+  if (ObjectFile *object_file = GetObjectFile())
+    return object_file->GetEntryPointAddress();
+  return Address();
 }
 
 LockedPtr<SectionList> Module::GetSectionListLocked() {

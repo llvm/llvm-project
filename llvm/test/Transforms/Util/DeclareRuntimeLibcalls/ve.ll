@@ -72,7 +72,7 @@
 ; CHECK-NEXT: declare void @__atomic_store_2(ptr captures(none), i16 zeroext, i32 signext) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare void @__atomic_store_4(ptr captures(none), i32 zeroext, i32 signext) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare void @__atomic_store_8(ptr captures(none), i64, i32 signext) [[ATOMIC_ATTRS]]
-; CHECK-NEXT: declare void @__clear_cache(ptr, ptr)
+; CHECK-NEXT: declare void @__clear_cache(ptr captures(none), ptr captures(none)) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare signext i32 @__clzdi2(i64) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare signext i32 @__clzsi2(i32 zeroext) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare signext i32 @__clzti2(i128) [[NOMEM_ATTRS]]
@@ -285,6 +285,7 @@
 ; CHECK-NEXT: declare zeroext i16 @__sync_lock_test_and_set_2(ptr captures(none), i16 zeroext) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare zeroext i32 @__sync_lock_test_and_set_4(ptr captures(none), i32 zeroext) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare i64 @__sync_lock_test_and_set_8(ptr captures(none), i64) [[ATOMIC_ATTRS]]
+; CHECK-NEXT: declare void @__sync_synchronize() [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare zeroext i8 @__sync_val_compare_and_swap_1(ptr captures(none), i8 zeroext, i8 zeroext) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare i128 @__sync_val_compare_and_swap_16(ptr captures(none), i128, i128) [[ATOMIC_ATTRS]]
 ; CHECK-NEXT: declare zeroext i16 @__sync_val_compare_and_swap_2(ptr captures(none), i16 zeroext, i16 zeroext) [[ATOMIC_ATTRS]]
