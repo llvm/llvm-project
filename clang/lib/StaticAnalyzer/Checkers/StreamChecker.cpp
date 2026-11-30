@@ -140,11 +140,17 @@ struct StreamState {
   /// input-output" errors.
   IODirection NextAllowedIODir;
 
+  /// Indicates if an known open call was encountered during analysis on the
+  /// stream. If yes resource leak (stream not closed) errors can be reported.
+  /// If `false` the stream was added with a different operation and the
+  /// function is probably not responsible to close it.
+  bool KnownOpen;
+
   StreamState(const FnDescription *L, KindTy S, const StreamErrorState &ES,
-              bool IsFilePositionIndeterminate, IODirection Dir)
+              bool IsFilePositionIndeterminate, IODirection Dir, bool KnownOpen)
       : LastOperation(L), State(S), ErrorState(ES),
         FilePositionIndeterminate(IsFilePositionIndeterminate),
-        NextAllowedIODir(Dir) {
+        NextAllowedIODir(Dir), KnownOpen(KnownOpen) {
     assert((!ES.isFEof() || !IsFilePositionIndeterminate) &&
            "FilePositionIndeterminate should be false in FEof case.");
     assert((State == Opened || ErrorState.isNoError()) &&
@@ -164,26 +170,28 @@ struct StreamState {
            NextAllowedIODir == X.NextAllowedIODir;
   }
 
-  static StreamState getOpened(const FnDescription *L,
+  static StreamState getOpened(const FnDescription *L, bool KnownOpen,
                                IODirection Dir = IODirection::Any) {
-    return StreamState{L, Opened, ErrorNone, false, Dir};
+    return StreamState{L, Opened, ErrorNone, false, Dir, KnownOpen};
   }
-  static StreamState getOpened(const FnDescription *L,
+  static StreamState getOpened(const FnDescription *L, bool KnownOpen,
                                const StreamErrorState &ES,
                                bool IsFilePositionIndeterminate) {
-    return StreamState{L, Opened, ES, IsFilePositionIndeterminate,
-                       IODirection::Any};
+    return StreamState{
+        L,        Opened, ES, IsFilePositionIndeterminate, IODirection::Any,
+        KnownOpen};
   }
-  static StreamState getOpened(const FnDescription *L, IODirection Access,
-                               const StreamErrorState &ES,
+  static StreamState getOpened(const FnDescription *L, bool KnownOpen,
+                               IODirection Dir, const StreamErrorState &ES,
                                bool IsFilePositionIndeterminate) {
-    return StreamState{L, Opened, ES, IsFilePositionIndeterminate, Access};
+    return StreamState{L,   Opened,   ES, IsFilePositionIndeterminate,
+                       Dir, KnownOpen};
   }
   static StreamState getClosed(const FnDescription *L) {
-    return StreamState{L, Closed, {}, false, IODirection::Any};
+    return StreamState{L, Closed, {}, false, IODirection::Any, false};
   }
   static StreamState getOpenFailed(const FnDescription *L) {
-    return StreamState{L, OpenFailed, {}, false, IODirection::Any};
+    return StreamState{L, OpenFailed, {}, false, IODirection::Any, false};
   }
 
   LLVM_DUMP_METHOD void dump() const { dumpToStream(llvm::errs()); }
@@ -195,6 +203,7 @@ struct StreamState {
     ErrorState.Profile(ID);
     ID.AddBoolean(FilePositionIndeterminate);
     ID.Add(NextAllowedIODir);
+    ID.AddBoolean(KnownOpen);
   }
 };
 
@@ -690,23 +699,31 @@ struct StreamOperationEvaluator {
     ;
   }
 
-  bool Init(const FnDescription *Desc, const CallEvent &Call, CheckerContext &C,
-            ProgramStateRef State) {
+  ProgramStateRef Init(const FnDescription *Desc, const CallEvent &Call,
+                       CheckerContext &C, bool AddUnknownStreamState = true) {
     StreamSym = getStreamArg(Desc, Call).getAsSymbol();
     if (!StreamSym)
-      return false;
-    SS = State->get<StreamMap>(StreamSym);
-    if (!SS)
-      return false;
-    NewES = SS->ErrorState;
+      return nullptr;
     CE = dyn_cast_or_null<CallExpr>(Call.getOriginExpr());
     if (!CE)
-      return false;
+      return nullptr;
+    ProgramStateRef State = C.getState();
+    SS = State->get<StreamMap>(StreamSym);
+    if (!SS) {
+      if (AddUnknownStreamState) {
+        State = State->set<StreamMap>(StreamSym,
+                                      StreamState::getOpened(Desc, false));
+        SS = State->get<StreamMap>(StreamSym);
+      } else {
+        return nullptr;
+      }
+    }
+    NewES = SS->ErrorState;
     Elem = Call.getCFGElementRef();
 
     assertStreamStateOpened(SS);
 
-    return true;
+    return State;
   }
 
   bool isStreamEof() const { return SS->ErrorState == ErrorFEof; }
@@ -714,6 +731,8 @@ struct StreamOperationEvaluator {
   NonLoc getZeroVal(const CallEvent &Call) {
     return *SVB.makeZeroVal(Call.getResultType()).getAs<NonLoc>();
   }
+
+  bool getKnownOpen() const { return SS->KnownOpen; }
 
   ProgramStateRef setStreamState(ProgramStateRef State,
                                  const StreamState &NewSS) {
@@ -987,7 +1006,7 @@ void StreamChecker::evalFopen(const FnDescription *Desc, const CallEvent &Call,
       C.getConstraintManager().assumeDual(State, RetVal);
 
   StateNotNull =
-      StateNotNull->set<StreamMap>(RetSym, StreamState::getOpened(Desc));
+      StateNotNull->set<StreamMap>(RetSym, StreamState::getOpened(Desc, true));
   StateNull =
       StateNull->set<StreamMap>(RetSym, StreamState::getOpenFailed(Desc));
 
@@ -1030,10 +1049,6 @@ void StreamChecker::evalFreopen(const FnDescription *Desc,
   if (!StreamSym)
     return;
 
-  // Do not handle untracked stream. It is probably escaped.
-  if (!State->get<StreamMap>(StreamSym))
-    return;
-
   // Generate state for non-failed case.
   // Return value is the passed stream pointer.
   // According to the documentations, the stream is closed first
@@ -1046,8 +1061,8 @@ void StreamChecker::evalFreopen(const FnDescription *Desc,
       State->BindExpr(CE, C.getStackFrame(),
                       C.getSValBuilder().makeNullWithType(CE->getType()));
 
-  StateRetNotNull =
-      StateRetNotNull->set<StreamMap>(StreamSym, StreamState::getOpened(Desc));
+  StateRetNotNull = StateRetNotNull->set<StreamMap>(
+      StreamSym, StreamState::getOpened(Desc, true));
   StateRetNull =
       StateRetNull->set<StreamMap>(StreamSym, StreamState::getOpenFailed(Desc));
 
@@ -1058,9 +1073,9 @@ void StreamChecker::evalFreopen(const FnDescription *Desc,
 
 void StreamChecker::evalFclose(const FnDescription *Desc, const CallEvent &Call,
                                CheckerContext &C) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   // Close the File Descriptor.
@@ -1194,9 +1209,9 @@ tryToInvalidateFReadBufferByElements(ProgramStateRef State, CheckerContext &C,
 void StreamChecker::evalFreadFwrite(const FnDescription *Desc,
                                     const CallEvent &Call, CheckerContext &C,
                                     bool IsFread) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   std::optional<NonLoc> SizeVal = Call.getArgSVal(1).getAs<NonLoc>();
@@ -1236,9 +1251,9 @@ void StreamChecker::evalFreadFwrite(const FnDescription *Desc,
     ProgramStateRef StateNotFailed =
         State->BindExpr(E.CE, C.getStackFrame(), *NMembVal);
     StateNotFailed = E.setStreamState(
-        StateNotFailed,
-        StreamState::getOpened(Desc, IsFread ? IODirection::Input
-                                             : IODirection::Output));
+        StateNotFailed, StreamState::getOpened(Desc, E.getKnownOpen(),
+                                               IsFread ? IODirection::Input
+                                                       : IODirection::Output));
     C.addTransition(StateNotFailed);
   }
 
@@ -1262,7 +1277,8 @@ void StreamChecker::evalFreadFwrite(const FnDescription *Desc,
   // If a (non-EOF) error occurs, the resulting value of the file position
   // indicator for the stream is indeterminate.
   StateFailed = E.setStreamState(
-      StateFailed, StreamState::getOpened(Desc, NewES, !NewES.isFEof()));
+      StateFailed,
+      StreamState::getOpened(Desc, E.getKnownOpen(), NewES, !NewES.isFEof()));
   C.addTransition(StateFailed, E.getFailureNoteTag(this, C));
 }
 
@@ -1271,9 +1287,9 @@ void StreamChecker::evalFgetx(const FnDescription *Desc, const CallEvent &Call,
   // `fgetc` returns the read character on success, otherwise returns EOF.
   // `fgets` returns the read buffer address on success, otherwise returns NULL.
 
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   if (!E.isStreamEof()) {
@@ -1295,7 +1311,8 @@ void StreamChecker::evalFgetx(const FnDescription *Desc, const CallEvent &Call,
       if (!StateNotFailed)
         return;
       StateNotFailed = E.setStreamState(
-          StateNotFailed, StreamState::getOpened(Desc, IODirection::Input));
+          StateNotFailed,
+          StreamState::getOpened(Desc, E.getKnownOpen(), IODirection::Input));
       C.addTransition(StateNotFailed);
     } else {
       // Generate a transition for the success state of `fgets`.
@@ -1306,7 +1323,8 @@ void StreamChecker::evalFgetx(const FnDescription *Desc, const CallEvent &Call,
       ProgramStateRef StateNotFailed =
           State->BindExpr(E.CE, C.getStackFrame(), *GetBuf);
       StateNotFailed = E.setStreamState(
-          StateNotFailed, StreamState::getOpened(Desc, IODirection::Input));
+          StateNotFailed,
+          StreamState::getOpened(Desc, E.getKnownOpen(), IODirection::Input));
       C.addTransition(StateNotFailed);
     }
   }
@@ -1323,7 +1341,8 @@ void StreamChecker::evalFgetx(const FnDescription *Desc, const CallEvent &Call,
   StreamErrorState NewES =
       E.isStreamEof() ? ErrorFEof : ErrorFEof | ErrorFError;
   StateFailed = E.setStreamState(
-      StateFailed, StreamState::getOpened(Desc, NewES, !NewES.isFEof()));
+      StateFailed,
+      StreamState::getOpened(Desc, E.getKnownOpen(), NewES, !NewES.isFEof()));
   C.addTransition(StateFailed, E.getFailureNoteTag(this, C));
 }
 
@@ -1332,9 +1351,9 @@ void StreamChecker::evalFputx(const FnDescription *Desc, const CallEvent &Call,
   // `fputc` returns the written character on success, otherwise returns EOF.
   // `fputs` returns a nonnegative value on success, otherwise returns EOF.
 
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   if (IsSingleChar) {
@@ -1345,7 +1364,8 @@ void StreamChecker::evalFputx(const FnDescription *Desc, const CallEvent &Call,
     ProgramStateRef StateNotFailed =
         State->BindExpr(E.CE, C.getStackFrame(), *PutVal);
     StateNotFailed = E.setStreamState(
-        StateNotFailed, StreamState::getOpened(Desc, IODirection::Output));
+        StateNotFailed,
+        StreamState::getOpened(Desc, E.getKnownOpen(), IODirection::Output));
     C.addTransition(StateNotFailed);
   } else {
     // Generate a transition for the success state of `fputs`.
@@ -1357,7 +1377,8 @@ void StreamChecker::evalFputx(const FnDescription *Desc, const CallEvent &Call,
     if (!StateNotFailed)
       return;
     StateNotFailed = E.setStreamState(
-        StateNotFailed, StreamState::getOpened(Desc, IODirection::Output));
+        StateNotFailed,
+        StreamState::getOpened(Desc, E.getKnownOpen(), IODirection::Output));
     C.addTransition(StateNotFailed);
   }
 
@@ -1368,7 +1389,8 @@ void StreamChecker::evalFputx(const FnDescription *Desc, const CallEvent &Call,
   // position indicator for the stream is indeterminate.
   ProgramStateRef StateFailed = E.bindReturnValue(State, C, *EofVal);
   StateFailed = E.setStreamState(
-      StateFailed, StreamState::getOpened(Desc, ErrorFError, true));
+      StateFailed,
+      StreamState::getOpened(Desc, E.getKnownOpen(), ErrorFError, true));
   C.addTransition(StateFailed, E.getFailureNoteTag(this, C));
 }
 
@@ -1378,9 +1400,9 @@ void StreamChecker::evalFprintf(const FnDescription *Desc,
   if (Call.getNumArgs() < 2)
     return;
 
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();
@@ -1396,7 +1418,8 @@ void StreamChecker::evalFprintf(const FnDescription *Desc,
   std::tie(StateNotFailed, StateFailed) = State->assume(*Cond);
 
   StateNotFailed = E.setStreamState(
-      StateNotFailed, StreamState::getOpened(Desc, IODirection::Output));
+      StateNotFailed,
+      StreamState::getOpened(Desc, E.getKnownOpen(), IODirection::Output));
   C.addTransition(StateNotFailed);
 
   if (!PedanticMode)
@@ -1405,7 +1428,8 @@ void StreamChecker::evalFprintf(const FnDescription *Desc,
   // Add transition for the failed state. The resulting value of the file
   // position indicator for the stream is indeterminate.
   StateFailed = E.setStreamState(
-      StateFailed, StreamState::getOpened(Desc, ErrorFError, true));
+      StateFailed,
+      StreamState::getOpened(Desc, E.getKnownOpen(), ErrorFError, true));
   C.addTransition(StateFailed, E.getFailureNoteTag(this, C));
 }
 
@@ -1414,9 +1438,9 @@ void StreamChecker::evalFscanf(const FnDescription *Desc, const CallEvent &Call,
   if (Call.getNumArgs() < 2)
     return;
 
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   // Add the success state.
@@ -1432,7 +1456,8 @@ void StreamChecker::evalFscanf(const FnDescription *Desc, const CallEvent &Call,
     ProgramStateRef StateNotFailed =
         State->BindExpr(E.CE, C.getStackFrame(), RetVal);
     StateNotFailed = E.setStreamState(
-        StateNotFailed, StreamState::getOpened(Desc, IODirection::Input));
+        StateNotFailed,
+        StreamState::getOpened(Desc, E.getKnownOpen(), IODirection::Input));
     StateNotFailed =
         E.assumeBinOpNN(StateNotFailed, BO_GE, RetVal, E.getZeroVal(Call));
     if (!StateNotFailed)
@@ -1460,15 +1485,16 @@ void StreamChecker::evalFscanf(const FnDescription *Desc, const CallEvent &Call,
   StreamErrorState NewES =
       E.isStreamEof() ? ErrorFEof : ErrorNone | ErrorFEof | ErrorFError;
   StateFailed = E.setStreamState(
-      StateFailed, StreamState::getOpened(Desc, NewES, !NewES.isFEof()));
+      StateFailed,
+      StreamState::getOpened(Desc, E.getKnownOpen(), NewES, !NewES.isFEof()));
   C.addTransition(StateFailed, E.getFailureNoteTag(this, C));
 }
 
 void StreamChecker::evalUngetc(const FnDescription *Desc, const CallEvent &Call,
                                CheckerContext &C) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C, false);
+  if (!State)
     return;
 
   // Generate a transition for the success state.
@@ -1477,9 +1503,9 @@ void StreamChecker::evalUngetc(const FnDescription *Desc, const CallEvent &Call,
     return;
   ProgramStateRef StateNotFailed = E.bindReturnValue(State, C, *PutVal);
   StateNotFailed = E.setStreamState(
-      StateNotFailed,
-      StreamState::getOpened(Desc, E.SS->NextAllowedIODir, E.SS->ErrorState,
-                             E.SS->FilePositionIndeterminate));
+      StateNotFailed, StreamState::getOpened(
+                          Desc, E.getKnownOpen(), E.SS->NextAllowedIODir,
+                          E.SS->ErrorState, E.SS->FilePositionIndeterminate));
   C.addTransition(StateNotFailed);
 
   // Add transition for the failed state.
@@ -1490,18 +1516,18 @@ void StreamChecker::evalUngetc(const FnDescription *Desc, const CallEvent &Call,
   // new states may be similar).
   ProgramStateRef StateFailed = E.bindReturnValue(State, C, *EofVal);
   StateFailed = E.setStreamState(
-      StateFailed,
-      StreamState::getOpened(Desc, E.SS->NextAllowedIODir, E.SS->ErrorState,
-                             E.SS->FilePositionIndeterminate));
+      StateFailed, StreamState::getOpened(
+                       Desc, E.getKnownOpen(), E.SS->NextAllowedIODir,
+                       E.SS->ErrorState, E.SS->FilePositionIndeterminate));
   C.addTransition(StateFailed);
 }
 
 void StreamChecker::evalGetdelim(const FnDescription *Desc,
                                  const CallEvent &Call,
                                  CheckerContext &C) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   // Upon successful completion, the getline() and getdelim() functions shall
@@ -1519,7 +1545,8 @@ void StreamChecker::evalGetdelim(const FnDescription *Desc,
     NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();
     ProgramStateRef StateNotFailed = E.bindReturnValue(State, C, RetVal);
     StateNotFailed = E.setStreamState(
-        StateNotFailed, StreamState::getOpened(Desc, IODirection::Input));
+        StateNotFailed,
+        StreamState::getOpened(Desc, E.getKnownOpen(), IODirection::Input));
     StateNotFailed =
         E.assumeBinOpNN(StateNotFailed, BO_GE, RetVal, E.getZeroVal(Call));
 
@@ -1550,7 +1577,8 @@ void StreamChecker::evalGetdelim(const FnDescription *Desc,
   StreamErrorState NewES =
       E.isStreamEof() ? ErrorFEof : ErrorFEof | ErrorFError;
   StateFailed = E.setStreamState(
-      StateFailed, StreamState::getOpened(Desc, NewES, !NewES.isFEof()));
+      StateFailed,
+      StreamState::getOpened(Desc, E.getKnownOpen(), NewES, !NewES.isFEof()));
   // On failure, the content of the buffer is undefined.
   if (auto NewLinePtr = getPointeeVal(Call.getArgSVal(0), State))
     StateFailed =
@@ -1573,16 +1601,16 @@ void StreamChecker::preFseek(const FnDescription *Desc, const CallEvent &Call,
 
 void StreamChecker::evalFseek(const FnDescription *Desc, const CallEvent &Call,
                               CheckerContext &C) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   // Add success state.
   ProgramStateRef StateNotFailed = E.bindReturnValue(State, C, 0);
   // No failure: Reset the state to opened with no error.
-  StateNotFailed =
-      E.setStreamState(StateNotFailed, StreamState::getOpened(Desc));
+  StateNotFailed = E.setStreamState(
+      StateNotFailed, StreamState::getOpened(Desc, E.getKnownOpen()));
   C.addTransition(StateNotFailed);
 
   if (!PedanticMode)
@@ -1596,16 +1624,17 @@ void StreamChecker::evalFseek(const FnDescription *Desc, const CallEvent &Call,
   // should not occur.
   ProgramStateRef StateFailed = E.bindReturnValue(State, C, -1);
   StateFailed = E.setStreamState(
-      StateFailed, StreamState::getOpened(Desc, ErrorNone | ErrorFError, true));
+      StateFailed, StreamState::getOpened(Desc, E.getKnownOpen(),
+                                          ErrorNone | ErrorFError, true));
   C.addTransition(StateFailed, E.getFailureNoteTag(this, C));
 }
 
 void StreamChecker::evalFgetpos(const FnDescription *Desc,
                                 const CallEvent &Call,
                                 CheckerContext &C) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C, false);
+  if (!State)
     return;
 
   ProgramStateRef StateNotFailed, StateFailed;
@@ -1622,16 +1651,17 @@ void StreamChecker::evalFgetpos(const FnDescription *Desc,
 void StreamChecker::evalFsetpos(const FnDescription *Desc,
                                 const CallEvent &Call,
                                 CheckerContext &C) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   ProgramStateRef StateNotFailed, StateFailed;
   std::tie(StateFailed, StateNotFailed) = E.makeRetValAndAssumeDual(State, C);
 
   StateNotFailed = E.setStreamState(
-      StateNotFailed, StreamState::getOpened(Desc, IODirection::Any));
+      StateNotFailed,
+      StreamState::getOpened(Desc, E.getKnownOpen(), IODirection::Any));
   C.addTransition(StateNotFailed);
 
   if (!PedanticMode)
@@ -1642,16 +1672,17 @@ void StreamChecker::evalFsetpos(const FnDescription *Desc,
   // But we can assume that it is dangerous to make a next I/O operation after
   // the position was not set correctly (similar to 'fseek').
   StateFailed = E.setStreamState(
-      StateFailed, StreamState::getOpened(Desc, ErrorNone | ErrorFError, true));
+      StateFailed, StreamState::getOpened(Desc, E.getKnownOpen(),
+                                          ErrorNone | ErrorFError, true));
 
   C.addTransition(StateFailed, E.getFailureNoteTag(this, C));
 }
 
 void StreamChecker::evalFtell(const FnDescription *Desc, const CallEvent &Call,
                               CheckerContext &C) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C, false);
+  if (!State)
     return;
 
   NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();
@@ -1673,13 +1704,13 @@ void StreamChecker::evalFtell(const FnDescription *Desc, const CallEvent &Call,
 
 void StreamChecker::evalRewind(const FnDescription *Desc, const CallEvent &Call,
                                CheckerContext &C) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C, false);
+  if (!State)
     return;
 
-  State =
-      E.setStreamState(State, StreamState::getOpened(Desc, IODirection::Any));
+  State = E.setStreamState(
+      State, StreamState::getOpened(Desc, E.getKnownOpen(), IODirection::Any));
   C.addTransition(State);
 }
 
@@ -1733,7 +1764,7 @@ void StreamChecker::evalFflush(const FnDescription *Desc, const CallEvent &Call,
         if (!NewES)
           NewES = ErrorNone;
         StateNotFailed = StateNotFailed->set<StreamMap>(
-            Sym, StreamState::getOpened(Desc, NewES, false));
+            Sym, StreamState::getOpened(Desc, SS->KnownOpen, NewES, false));
       };
 
   if (StateNotNull && !StateNull) {
@@ -1766,24 +1797,25 @@ void StreamChecker::evalFflush(const FnDescription *Desc, const CallEvent &Call,
 void StreamChecker::evalClearerr(const FnDescription *Desc,
                                  const CallEvent &Call,
                                  CheckerContext &C) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C);
+  if (!State)
     return;
 
   // FilePositionIndeterminate and NextAllowedIODir is not changed.
   State = E.setStreamState(
-      State, StreamState::getOpened(Desc, E.SS->NextAllowedIODir, ErrorNone,
-                                    E.SS->FilePositionIndeterminate));
+      State,
+      StreamState::getOpened(Desc, E.getKnownOpen(), E.SS->NextAllowedIODir,
+                             ErrorNone, E.SS->FilePositionIndeterminate));
   C.addTransition(State);
 }
 
 void StreamChecker::evalFeofFerror(const FnDescription *Desc,
                                    const CallEvent &Call, CheckerContext &C,
                                    const StreamErrorState &ErrorKind) const {
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C, false);
+  if (!State)
     return;
 
   if (E.SS->ErrorState & ErrorKind) {
@@ -1793,10 +1825,10 @@ void StreamChecker::evalFeofFerror(const FnDescription *Desc,
     ProgramStateRef TrueState =
         bindAndAssumeTrue(State, C, E.CE, E.Elem.value());
     C.addTransition(E.setStreamState(
-        TrueState,
-        StreamState::getOpened(Desc, E.SS->NextAllowedIODir, ErrorKind,
-                               E.SS->FilePositionIndeterminate &&
-                                   !ErrorKind.isFEof())));
+        TrueState, StreamState::getOpened(Desc, E.getKnownOpen(),
+                                          E.SS->NextAllowedIODir, ErrorKind,
+                                          E.SS->FilePositionIndeterminate &&
+                                              !ErrorKind.isFEof())));
   }
   if (StreamErrorState NewES = E.SS->ErrorState & (~ErrorKind)) {
     // Execution path(s) with ErrorKind not set.
@@ -1804,9 +1836,9 @@ void StreamChecker::evalFeofFerror(const FnDescription *Desc,
     // New error state is everything before minus ErrorKind.
     ProgramStateRef FalseState = E.bindReturnValue(State, C, 0);
     C.addTransition(E.setStreamState(
-        FalseState, StreamState::getOpened(Desc, E.SS->NextAllowedIODir, NewES,
-                                           E.SS->FilePositionIndeterminate &&
-                                               !NewES.isFEof())));
+        FalseState, StreamState::getOpened(
+                        Desc, E.getKnownOpen(), E.SS->NextAllowedIODir, NewES,
+                        E.SS->FilePositionIndeterminate && !NewES.isFEof())));
   }
 }
 
@@ -1821,9 +1853,9 @@ void StreamChecker::evalFileno(const FnDescription *Desc, const CallEvent &Call,
   // The stream error states are not modified by 'fileno', and 'errno' is also
   // left unchanged (so this evalCall does not invalidate it, but we have a
   // custom evalCall instead of the default that would invalidate it).
-  ProgramStateRef State = C.getState();
   StreamOperationEvaluator E(C);
-  if (!E.Init(Desc, Call, C, State))
+  ProgramStateRef State = E.Init(Desc, Call, C, false);
+  if (!State)
     return;
 
   NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();
@@ -1855,8 +1887,9 @@ void StreamChecker::evalSetFeofFerror(const FnDescription *Desc,
   const StreamState *SS = State->get<StreamMap>(StreamSym);
   assert(SS && "Stream should be tracked by the checker.");
   State = State->set<StreamMap>(
-      StreamSym, StreamState::getOpened(SS->LastOperation, SS->NextAllowedIODir,
-                                        ErrorKind, Indeterminate));
+      StreamSym,
+      StreamState::getOpened(SS->LastOperation, SS->KnownOpen,
+                             SS->NextAllowedIODir, ErrorKind, Indeterminate));
   C.addTransition(State);
 }
 
@@ -2002,7 +2035,8 @@ ProgramStateRef StreamChecker::ensureNoFilePositionIndeterminate(
       R->markInteresting(Sym);
       C.emitReport(std::move(R));
       return State->set<StreamMap>(
-          Sym, StreamState::getOpened(SS->LastOperation, ErrorFEof, false));
+          Sym, StreamState::getOpened(SS->LastOperation, SS->KnownOpen,
+                                      SS->NextAllowedIODir, ErrorFEof, false));
     }
 
     // Known or unknown error state without FEOF possible.
@@ -2149,7 +2183,7 @@ void StreamChecker::checkDeadSymbols(SymbolReaper &SymReaper,
     const StreamState &SS = I.second;
     if (!SymReaper.isDead(Sym))
       continue;
-    if (SS.isOpened())
+    if (SS.isOpened() && SS.KnownOpen)
       LeakedSyms.push_back(Sym);
     State = State->remove<StreamMap>(Sym);
   }
