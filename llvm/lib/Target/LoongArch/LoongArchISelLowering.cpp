@@ -7449,12 +7449,11 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
 
     // Match the two masked byte shifts before i32 is promoted to i64.
     using namespace SDPatternMatch;
-    SDValue X, Y;
+    SDValue X;
     if (sd_match(N, m_Or(m_And(m_Srl(m_Value(X), m_SpecificInt(8)),
                                m_SpecificInt(0x00ff00ff)),
-                         m_And(m_Shl(m_Value(Y), m_SpecificInt(8)),
-                               m_SpecificInt(0xff00ff00)))) &&
-        X == Y) {
+                         m_And(m_Shl(m_Deferred(X), m_SpecificInt(8)),
+                               m_SpecificInt(0xff00ff00))))) {
       SDValue BSwap = DAG.getNode(ISD::BSWAP, DL, MVT::i32, X);
       return DAG.getNode(ISD::ROTR, DL, MVT::i32, BSwap,
                          DAG.getConstant(16, DL, MVT::i32));
