@@ -3868,18 +3868,20 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
   if (!(ValTy->isIntOrIntVectorTy() || ValTy->isFPOrFPVectorTy()))
     return BaseT::getCmpSelInstrCost(Opcode, ValTy, CondTy, VecPred, CostKind,
                                      Op1Info, Op2Info, I);
+  Value *X;
   // Subtracting one sets the borrow flag when the input is zero.
   // The select uses that flag, so no separate comparison is needed.
   if (auto *ICmp = dyn_cast_or_null<ICmpInst>(I);
       ICmp && CostKind == TTI::TCK_RecipThroughput &&
       (ValTy->isIntegerTy(32) || (ValTy->isIntegerTy(64) && ST->is64Bit())) &&
-      Opcode == Instruction::ICmp && ICmp->getPredicate() == VecPred &&
-      VecPred == CmpInst::ICMP_EQ && ICmp->getOperand(0)->getType() == ValTy &&
-      CondTy && CondTy->isIntegerTy(1) &&
-      match(ICmp->getOperand(1), m_Zero())) {
-    const SelectInst *Select =
-        ICmp->hasOneUse() ? dyn_cast<SelectInst>(*I->user_begin()) : nullptr;
-    if (Select && Select->getCondition() == ICmp &&
+      Opcode == Instruction::ICmp && VecPred == CmpInst::ICMP_EQ && CondTy &&
+      CondTy->isIntegerTy(1) &&
+      match(ICmp, m_SpecificICmp(VecPred, m_Value(X), m_Zero())) &&
+      X->getType() == ValTy) {
+    const auto *Select = dyn_cast_or_null<SelectInst>(
+        ICmp->hasOneUse() ? *I->user_begin() : nullptr);
+    if (Select &&
+        match(Select, m_Select(m_Specific(ICmp), m_Value(), m_Value())) &&
         Select->getParent() == ICmp->getParent()) {
       const BinaryOperator *Decr =
           dyn_cast<BinaryOperator>(Select->getFalseValue());
