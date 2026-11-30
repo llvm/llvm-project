@@ -2217,8 +2217,18 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
     if (Current.ParameterCount > 1)
       NestedBlockIndent = std::max(NestedBlockIndent, State.Column + 1);
   } else {
-    NewIndent = IndentationAndAlignment(std::max(
-                    CurrentState.LastSpace, CurrentState.StartOfFunctionCall)) +
+    // With a break after the open bracket, the contents are indented relative
+    // to the enclosing indentation, so the column in StartOfFunctionCall does
+    // not apply to them.
+    const bool BreakAfterOpenParen = Style.AlignAfterOpenBracket &&
+                                     Style.BreakAfterOpenBracketFunction &&
+                                     Current.is(tok::l_paren);
+    unsigned EnclosingIndent = CurrentState.LastSpace;
+    if (!BreakAfterOpenParen) {
+      EnclosingIndent =
+          std::max(EnclosingIndent, CurrentState.StartOfFunctionCall);
+    }
+    NewIndent = IndentationAndAlignment(EnclosingIndent) +
                 Style.ContinuationIndentWidth;
 
     if (Style.isTableGen() && Current.is(TT_TableGenDAGArgOpenerToBreak) &&
@@ -2406,7 +2416,11 @@ void ContinuationIndenter::moveStateToNewBlock(LineState &State, bool NewLine) {
                                    State.Stack.back().LastSpace,
                                    /*AvoidBinPacking=*/true, NoLineBreak));
   State.Stack.back().NestedBlockIndent = NestedBlockIndent;
-  State.Stack.back().BreakBeforeParameter = true;
+  // Preserve the input's line breaks in short enums with no column limit
+  // instead of forcing each enumerator onto its own line.
+  State.Stack.back().BreakBeforeParameter =
+      Style.ColumnLimit != 0 || !Style.AllowShortEnumsOnASingleLine ||
+      State.NextToken->isNot(TT_EnumLBrace);
 }
 
 static unsigned getLastLineEndColumn(StringRef Text, unsigned StartColumn,
