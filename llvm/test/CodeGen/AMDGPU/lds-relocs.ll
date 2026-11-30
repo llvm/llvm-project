@@ -3,6 +3,7 @@
 
 @lds.external = external unnamed_addr addrspace(3) global [0 x i32]
 @lds.defined = unnamed_addr addrspace(3) global [8 x i32] poison, align 8
+@gds.external = external unnamed_addr addrspace(2) global i32
 
 ; ELF:      Relocations [
 ; ELF-NEXT:   Section (3) .rel.text {
@@ -30,6 +31,16 @@
 ; ELF-NEXT:   Other: 0
 ; ELF-NEXT:   Section: Processor Specific (0xFF00)
 ; ELF-NEXT: }
+
+; Only LDS globals get a relocation.
+; GCN-LABEL: {{^}}test_gds_external:
+; GCN: v_mov_b32_e32 [[ADDR:v[0-9]+]], 0 ;
+; GCN: s_mov_b32 m0, 4 ;
+; GCN: ds_write_b32 [[ADDR]], v{{[0-9]+}} gds ;
+define amdgpu_gs void @test_gds_external(i32 %val) {
+  store i32 %val, ptr addrspace(2) @gds.external
+  ret void
+}
 
 ; GCN-LABEL: {{^}}test_basic:
 ; GCN: v_mov_b32_e32 v1, lds.external@abs32@lo ; encoding: [0xff,0x02,0x02,0x7e,A,A,A,A]
