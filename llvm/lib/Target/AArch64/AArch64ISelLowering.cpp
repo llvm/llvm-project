@@ -24120,6 +24120,11 @@ static SDValue trySQDMULHCombine(SDNode *N, SelectionDAG &DAG) {
   if (Mul.getOpcode() != ISD::MUL)
     return SDValue();
 
+  // sqdmulh uses the full product, so the multiply must not wrap.
+  if (DestVT.getScalarSizeInBits() < 2 * ScalarType.getFixedSizeInBits() &&
+      !Mul->getFlags().hasNoSignedWrap())
+    return SDValue();
+
   SDValue SExt0 = Mul.getOperand(0);
   SDValue SExt1 = Mul.getOperand(1);
 
