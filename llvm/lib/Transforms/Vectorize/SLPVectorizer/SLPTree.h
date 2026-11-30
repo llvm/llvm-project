@@ -768,7 +768,7 @@ public:
     return ListOfKnonwnNonVectorizableLoads.contains(hash_value(VL));
   }
 
-  OptimizationRemarkEmitter *getORE() { return ORE; }
+  OptimizationRemarkEmitter *getORE() const { return ORE; }
 
   /// This structure holds any data we need about the edges being traversed
   /// during buildTreeRec(). We keep track of:
