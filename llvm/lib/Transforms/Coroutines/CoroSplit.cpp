@@ -1962,7 +1962,6 @@ void coro::AnyRetconABI::splitCoroutine(Function &F, coro::Shape &Shape,
       // Place it before the first suspend.
       ReturnBB =
           BasicBlock::Create(F.getContext(), "coro.return", &F, NewSuspendBB);
-      Shape.RetconLowering.ReturnBlock = ReturnBB;
 
       IRBuilder<> Builder(ReturnBB);
 

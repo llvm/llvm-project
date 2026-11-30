@@ -171,8 +171,7 @@ bool IVUsers::AddUsersIfInteresting(Instruction *I) {
     return false;
 
   SmallPtrSet<Instruction *, 4> UniqueUsers;
-  for (Use &U : I->uses()) {
-    Instruction *User = cast<Instruction>(U.getUser());
+  for (Instruction *User : I->users()) {
     if (!UniqueUsers.insert(User).second)
       continue;
 

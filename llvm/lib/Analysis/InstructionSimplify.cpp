@@ -1702,26 +1702,6 @@ static Value *simplifyAndOfICmpsWithAdd(ICmpInst *Op0, ICmpInst *Op1,
   return nullptr;
 }
 
-/// Try to simplify and/or of icmp with ctpop intrinsic.
-static Value *simplifyAndOrOfICmpsWithCtpop(ICmpInst *Cmp0, ICmpInst *Cmp1,
-                                            bool IsAnd) {
-  CmpPredicate Pred0, Pred1;
-  Value *X;
-  const APInt *C;
-  if (!match(Cmp0, m_ICmp(Pred0, m_Ctpop(m_Value(X)), m_APInt(C))) ||
-      !match(Cmp1, m_ICmp(Pred1, m_Specific(X), m_ZeroInt())) || C->isZero())
-    return nullptr;
-
-  // (ctpop(X) == C) || (X != 0) --> X != 0 where C > 0
-  if (!IsAnd && Pred0 == ICmpInst::ICMP_EQ && Pred1 == ICmpInst::ICMP_NE)
-    return Cmp1;
-  // (ctpop(X) != C) && (X == 0) --> X == 0 where C > 0
-  if (IsAnd && Pred0 == ICmpInst::ICMP_NE && Pred1 == ICmpInst::ICMP_EQ)
-    return Cmp1;
-
-  return nullptr;
-}
-
 static Value *simplifyAndOfICmps(ICmpInst *Op0, ICmpInst *Op1,
                                  const SimplifyQuery &Q) {
   if (Value *X = simplifyUnsignedRangeCheck(Op0, Op1, /*IsAnd=*/true, Q))
@@ -1730,11 +1710,6 @@ static Value *simplifyAndOfICmps(ICmpInst *Op0, ICmpInst *Op1,
     return X;
 
   if (Value *X = simplifyAndOrOfICmpsWithConstants(Op0, Op1, true))
-    return X;
-
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op0, Op1, true))
-    return X;
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op1, Op0, true))
     return X;
 
   if (Value *X = simplifyAndOfICmpsWithAdd(Op0, Op1, Q.IIQ))
@@ -1800,11 +1775,6 @@ static Value *simplifyOrOfICmps(ICmpInst *Op0, ICmpInst *Op1,
     return X;
 
   if (Value *X = simplifyAndOrOfICmpsWithConstants(Op0, Op1, false))
-    return X;
-
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op0, Op1, false))
-    return X;
-  if (Value *X = simplifyAndOrOfICmpsWithCtpop(Op1, Op0, false))
     return X;
 
   if (Value *X = simplifyOrOfICmpsWithAdd(Op0, Op1, Q.IIQ))
@@ -3320,6 +3290,29 @@ static Value *simplifyICmpWithBinOpOnLHS(CmpPredicate Pred, BinaryOperator *LBO,
     }
   }
 
+  // (x+C1)/C2 <= x for C1 < C2.
+  // This holds even if the addition overflows. Assume arithmetic modulo
+  // M, then when overflow occurs the numerator is `x+C1-M` or equivalently
+  // `C1-(M-x)`. Because `x < M`, we have that `C1-(M-x) < C1 < C2`. Hence the
+  // result of the division on overflow is always 0, and `0 <= x`.
+  //
+  // If the addition does not overflow, the unrounded result of the division
+  // is the sum of x/C2 (at most x) and C1/C2 (less than one because C1<C2).
+  // Their sum is therefore strictly less than x+1, and rounding down to
+  // an integer gives a value of at most x.
+  //
+  // Additionally, the division might be represented as a shift.
+  const APInt *C1, *C2;
+  if ((match(LBO, m_UDiv(m_Add(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
+       C1->ult(*C2)) ||
+      (match(LBO, m_LShr(m_Add(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
+       C1->ult(APInt(C2->getBitWidth(), 1) << *C2))) {
+    if (Pred == ICmpInst::ICMP_UGT)
+      return getFalse(ITy);
+    if (Pred == ICmpInst::ICMP_ULE)
+      return getTrue(ITy);
+  }
+
   // (x*C1)/C2 <= x for C1 <= C2.
   // This holds even if the multiplication overflows: Assume that x != 0 and
   // arithmetic is modulo M. For overflow to occur we must have C1 >= M/x and
@@ -3329,7 +3322,6 @@ static Value *simplifyICmpWithBinOpOnLHS(CmpPredicate Pred, BinaryOperator *LBO,
   // as shifts:
   // (x*C1)>>C2 <= x for C1 < 2**C2.
   // (x<<C1)/C2 <= x for 2**C1 < C2.
-  const APInt *C1, *C2;
   if ((match(LBO, m_UDiv(m_Mul(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
        C1->ule(*C2)) ||
       (match(LBO, m_LShr(m_Mul(m_Specific(RHS), m_APInt(C1)), m_APInt(C2))) &&
@@ -4344,6 +4336,8 @@ static Value *simplifyFCmpInst(CmpPredicate Pred, Value *LHS, Value *RHS,
       // The ordered relationship and min/maxnum or min/maximumnum guarantee
       // that we do not have NaN constants, so ordered/unordered preds are
       // handled the same.
+      // FIXME: minnum/maxnum may return a NaN for an sNaN operand, so these
+      // folds may be inconsistent with other uses of the minnum/maxnum.
       switch (Pred) {
       case FCmpInst::FCMP_OEQ:
       case FCmpInst::FCMP_UEQ:
@@ -4373,8 +4367,12 @@ static Value *simplifyFCmpInst(CmpPredicate Pred, Value *LHS, Value *RHS,
         // maxnum(X, GreaterC) <= C --> false
         // maxnum(X, GreaterC) <  C --> false
         return ConstantInt::get(RetTy, !IsMax);
+      case FCmpInst::FCMP_ORD:
+      case FCmpInst::FCMP_UNO:
+        // Reachable because minnum/maxnum may return a NaN for an sNaN operand.
+        break;
       default:
-        // TRUE/FALSE/ORD/UNO should be handled before this.
+        // TRUE/FALSE should be handled before this.
         llvm_unreachable("Unexpected fcmp predicate");
       }
     }
@@ -4507,6 +4505,11 @@ static Value *simplifyWithOpsReplaced(Value *V,
     // a constant for a potentially poison value. To avoid this, implement only
     // a few non-refining but profitable transforms here.
 
+    // Replacement values are non-poison by assumption.
+    auto IsAssumedNonPoison = [&](Value *V) {
+      return any_of(Ops, [=](const auto &Rep) { return Rep.second == V; });
+    };
+
     if (auto *BO = dyn_cast<BinaryOperator>(I)) {
       unsigned Opcode = BO->getOpcode();
       // id op x -> x, x op id -> x
@@ -4537,8 +4540,7 @@ static Value *simplifyWithOpsReplaced(Value *V,
       // by assumption and this case never wraps, so nowrap flags can be
       // ignored.
       if ((Opcode == Instruction::Sub || Opcode == Instruction::Xor) &&
-          NewOps[0] == NewOps[1] &&
-          any_of(Ops, [=](const auto &Rep) { return NewOps[0] == Rep.second; }))
+          NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
         return Constant::getNullValue(I->getType());
 
       // If we are substituting an absorber constant into a binop and extra
@@ -4556,40 +4558,32 @@ static Value *simplifyWithOpsReplaced(Value *V,
     }
 
     if (auto *II = dyn_cast<IntrinsicInst>(I)) {
-      // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
-      // `ucmp(x, x)` becomes `0`.
-      if ((II->getIntrinsicID() == Intrinsic::scmp ||
-           II->getIntrinsicID() == Intrinsic::ucmp) &&
-          NewOps[0] == NewOps[1]) {
+      auto WithFlagsDropped = [&](Value *Res) -> Value * {
         if (II->hasPoisonGeneratingAnnotations()) {
           if (!DropFlags)
             return nullptr;
 
           DropFlags->push_back(II);
         }
+        return Res;
+      };
 
-        return ConstantInt::get(I->getType(), 0);
-      }
+      // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
+      // `ucmp(x, x)` becomes `0`.
+      if ((II->getIntrinsicID() == Intrinsic::scmp ||
+           II->getIntrinsicID() == Intrinsic::ucmp) &&
+          NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
+        return WithFlagsDropped(ConstantInt::get(I->getType(), 0));
 
       if (auto *MMI = dyn_cast<MinMaxIntrinsic>(II)) {
         const APInt Identity = MMI->getIdentity();
 
-        Value *Result = nullptr;
         if (match(NewOps[0], m_SpecificInt(Identity)))
-          Result = NewOps[1];
-        else if (match(NewOps[1], m_SpecificInt(Identity)))
-          Result = NewOps[0];
-
-        if (Result) {
-          if (II->hasPoisonGeneratingAnnotations()) {
-            if (!DropFlags)
-              return nullptr;
-
-            DropFlags->push_back(II);
-          }
-
-          return Result;
-        }
+          return WithFlagsDropped(NewOps[1]);
+        if (match(NewOps[1], m_SpecificInt(Identity)))
+          return WithFlagsDropped(NewOps[0]);
+        if (NewOps[0] == NewOps[1])
+          return WithFlagsDropped(NewOps[0]);
       }
     }
 
@@ -4639,9 +4633,12 @@ static Value *simplifyWithOpsReplaced(Value *V,
   if (!AllowRefinement) {
     auto *II = dyn_cast<IntrinsicInst>(I);
     if (canCreatePoison(cast<Operator>(I), !DropFlags)) {
-      // abs cannot create poison if the value is known to never be int_min.
+      // abs cannot create poison if the value is known to never be int_min,
+      // and it has not poison-generating attributes.
       if (II && II->getIntrinsicID() == Intrinsic::abs) {
-        if (!ConstOps[0]->isNotMinSignedValue())
+        if (!ConstOps[0]->isNotMinSignedValue() ||
+            II->hasPoisonGeneratingAttributes() ||
+            II->hasPoisonGeneratingMetadata())
           return nullptr;
       } else
         return nullptr;
@@ -4791,14 +4788,6 @@ static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
   if (PeekedThroughSelectShuffle)
     return nullptr;
 
-  // (X == Y) ? X : max/min(X, Y) --> max/min(X, Y)
-  if (Pred == CmpInst::ICMP_EQ)
-    return MMI;
-
-  // (X != Y) ? X : max/min(X, Y) --> X
-  if (Pred == CmpInst::ICMP_NE)
-    return X;
-
   // (X <  Y) ? X : max(X, Y) --> X
   // (X <= Y) ? X : max(X, Y) --> X
   // (X >  Y) ? X : min(X, Y) --> X
@@ -4930,16 +4919,6 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
       if (match(CmpLHS, m_URem(m_Specific(ShAmt), m_SpecificInt(BW))))
         return FalseVal;
     }
-
-    // X == 0 ? abs(X) : -abs(X) --> -abs(X)
-    // X == 0 ? -abs(X) : abs(X) --> abs(X)
-    if (match(TrueVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))) &&
-        match(FalseVal, m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))))
-      return FalseVal;
-    if (match(TrueVal,
-              m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))) &&
-        match(FalseVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))))
-      return FalseVal;
   }
 
   // If we have a scalar equality comparison, then we know the value in one of
@@ -7370,6 +7349,13 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     break;
   case Intrinsic::ldexp:
     return simplifyLdexp(Op0, Op1, Q, false);
+  case Intrinsic::fptrunc_round:
+    // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
+    // Only match with the default rounding mode.
+    if (match(Op0, m_FPExt(m_Value())))
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, Q,
+                              RecursionLimit);
+    break;
   case Intrinsic::copysign:
     // copysign X, X --> X
     if (Op0 == Op1)

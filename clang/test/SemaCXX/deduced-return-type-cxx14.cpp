@@ -799,3 +799,16 @@ template <typename> alignas (enum a{}) // expected-error {{cannot be defined in 
                    // expected-error {{destructor must be a non-static member function}} \
                    // expected-error {{destructor cannot be declared as a template}}
 }
+
+namespace GH114124 {
+struct a {
+  template <int X>
+  static auto f() { // expected-note {{'f<0>' declared here}}
+    if constexpr (X == 0) // cxx14-warning {{constexpr if is a C++17 extension}}
+      return int{};
+    else
+      return char{};
+  }
+  enum class e : decltype(f<0>()) { A };  // expected-error {{function 'f<0>' with deduced return type cannot be used before it is defined}}
+};
+}

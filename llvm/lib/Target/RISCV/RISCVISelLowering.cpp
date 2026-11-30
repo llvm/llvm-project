@@ -31534,7 +31534,10 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::And || Op == Instruction::Or ||
       Op == Instruction::Xor || Op == Instruction::InsertElement ||
       Op == Instruction::ShuffleVector || Op == Instruction::Load ||
-      Op == Instruction::Freeze || Op == Instruction::Store)
+      Op == Instruction::Freeze || Op == Instruction::Store ||
+      Op == Instruction::Mul || Op == Instruction::SDiv ||
+      Op == Instruction::UDiv || Op == Instruction::SRem ||
+      Op == Instruction::URem)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {
