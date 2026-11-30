@@ -917,15 +917,18 @@ uint64_t SampleProfileLoader::getCoroWrapperSamples(
 // The wrapper samples count how many times await_suspend runs. This function
 // gives the wrapper samples to llvm.coro.suspend.
 //
-// For the void and handle variants, each run suspends the coroutine, so the
-// wrapper samples are the suspend count.
+// For the "*.void" and "*.handle" variants, each run suspends the coroutine, so
+// the wrapper samples are the suspend count.
 //
-// For the bool variant, await_suspend can return false and not suspend, so the
-// wrapper samples are only an upper bound of the suspend count.
-// We use the upper bound. Then the block of llvm.coro.suspend gets the same
-// weight as the block of llvm.coro.await.suspend.bool (see
-// getCoroAwaitSuspendWeight), and the flow stays balanced. The cost is that
-// the edge for "await_suspend returns false" gets weight 0.
+// For the "*.bool" variant, await_suspend can return false and not suspend, so
+// the wrapper samples are only an upper bound of the suspend count. The profile
+// does not tell how many runs returned false. So we give half of the wrapper
+// samples (rounded up) to the block of llvm.coro.suspend. The block of
+// llvm.coro.await.suspend.bool gets all the wrapper samples (see
+// getCoroAwaitSuspendWeight), so the branch on the await_suspend result gets a
+// 50/50 split, the same as when there is no profile. The flow stays balanced:
+// the ready block gets one half from the "await_suspend returns false" edge and
+// the other half from the resume edge of the suspend switch.
 ErrorOr<uint64_t>
 SampleProfileLoader::getCoroSuspendWeight(const IntrinsicInst &CSI) const {
   bool IsFinal = isFinalCoroSuspend(CSI);
@@ -933,8 +936,13 @@ SampleProfileLoader::getCoroSuspendWeight(const IntrinsicInst &CSI) const {
   uint64_t WrapperSamples =
       AwaitSuspendCB ? getCoroWrapperSamples(*AwaitSuspendCB) : 0;
 
-  if (WrapperSamples > 0)
+  if (WrapperSamples > 0) {
+    // The bool variant: llvm.coro.suspend is in a successor of the block that
+    // calls await_suspend.
+    if (AwaitSuspendCB->getParent() != CSI.getParent())
+      return divideCeil(WrapperSamples, 2);
     return WrapperSamples;
+  }
 
   if (IsFinal)
     return std::error_code();

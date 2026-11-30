@@ -9,8 +9,8 @@
 ;   llvm.coro.suspend in a successor of the block that calls await_suspend.
 ;   The wrapper samples weight the block that calls await_suspend, so the
 ;   await_ready branch goes to the suspend path. The wrapper samples are only
-;   an upper bound of the suspend count, but they also weight llvm.coro.suspend,
-;   so the branch on the await_suspend result goes to the suspend path.
+;   an upper bound of the suspend count, so llvm.coro.suspend gets half of
+;   them and the branch on the await_suspend result gets a 50/50 split.
 ; - bool0: await_suspend returns bool and its wrapper has no samples. The
 ;   co_await never suspends, so all flow at the await_ready branch goes to the
 ;   ready path.
@@ -26,7 +26,7 @@
 
 ; CHECK-DAG: ![[ENTRY_PROF]] = !{!"function_entry_count", i64 101}
 ; CHECK-DAG: ![[BOOL1_BR]] = !{!"branch_weights", i32 2, i32 101}
-; CHECK-DAG: ![[BOOL1_SUSPEND_BR]] = !{!"branch_weights", i32 101, i32 1}
+; CHECK-DAG: ![[BOOL1_SUSPEND_BR]] = !{!"branch_weights", i32 51, i32 51}
 ; CHECK-DAG: ![[BOOL0_BR]] = !{!"branch_weights", i32 101, i32 0}
 ; CHECK-DAG: ![[HANDLE_BR]] = !{!"branch_weights", i32 1, i32 101}
 
