@@ -25,7 +25,6 @@
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
-#include "llvm/ADT/APSInt.h"
 #include "llvm/Support/MathExtras.h"
 
 #include "CIROpDefinitions.h"
