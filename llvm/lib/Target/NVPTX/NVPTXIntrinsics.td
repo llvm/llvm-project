@@ -536,20 +536,15 @@ multiclass CP_ASYNC_BULK_S2G_INTR<bit has_ch> {
 
   defvar ins_dag = !con((ins ADDR:$dst, ADDR:$src, B32:$size),
                         !if(has_ch, (ins B64:$ch), (ins)));
-  defvar ins_dag_bm = !con((ins ADDR:$dst, ADDR:$src, B32:$size),
-                           !if(has_ch, (ins B64:$ch), (ins)),
-                           (ins B16:$mask));
+  defvar ins_dag_bm = !con(ins_dag, (ins B16:$mask));
   
-  defvar asm = CpAsyncBulkStr<0, has_ch>.S2G # " [$dst], [$src], $size"
-               # !if(has_ch, ", $ch", "") # ";";
-  defvar asm_bm = CpAsyncBulkStr<0, has_ch, 1>.S2G # " [$dst], [$src], $size"
-                  # !if(has_ch, ", $ch", "") # ", $mask;";
+  defvar common_arg_asm = " [$dst], [$src], $size" # !if(has_ch, ", $ch", "");
+  defvar asm = CpAsyncBulkStr<0, has_ch>.S2G # common_arg_asm # ";";
+  defvar asm_bm = CpAsyncBulkStr<0, has_ch, 1>.S2G # common_arg_asm # ", $mask;";
   
   defvar pattern = !con((intr addr:$dst, addr:$src, i32:$size),
                         !if(has_ch, (intr i64:$ch, -1), (intr (i64 srcvalue), 0)));
-  defvar pattern_bm = !con((intr_bm addr:$dst, addr:$src, i32:$size),
-                           !if(has_ch, (intr_bm i64:$ch, -1), (intr_bm (i64 srcvalue), 0)),
-                           (intr_bm i16:$mask));
+  defvar pattern_bm = !setdagop(!con(pattern, (intr i16:$mask)), intr_bm);
 
   def "" : NVPTXInst<(outs), ins_dag, asm, [pattern]>, Requires<[PTX80, SM90]>;
 
