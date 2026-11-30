@@ -867,8 +867,8 @@ exit:
 }
 
 ; Note: Since the trip-count is unknown the wrap flags on the conditional increment is used to determine this is safe to vectorize.
-define void @test_compress_store_with_extended_index_with_nuw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
-; CHECK-IC1-LABEL: define void @test_compress_store_with_extended_index_with_nuw_unknown_tc(
+define void @test_compress_store_with_zero_extended_index_with_nuw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
+; CHECK-IC1-LABEL: define void @test_compress_store_with_zero_extended_index_with_nuw_unknown_tc(
 ; CHECK-IC1-SAME: ptr noalias writeonly [[DST:%.*]], ptr readonly [[SRC:%.*]], i32 [[C:%.*]], i64 [[N:%.*]]) {
 ; CHECK-IC1-NEXT:  [[ENTRY:.*:]]
 ; CHECK-IC1-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
@@ -899,7 +899,7 @@ define void @test_compress_store_with_extended_index_with_nuw_unknown_tc(ptr wri
 ; CHECK-IC1-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
 ; CHECK-IC1:       [[SCALAR_PH]]:
 ;
-; CHECK-TF-LABEL: define void @test_compress_store_with_extended_index_with_nuw_unknown_tc(
+; CHECK-TF-LABEL: define void @test_compress_store_with_zero_extended_index_with_nuw_unknown_tc(
 ; CHECK-TF-SAME: ptr noalias writeonly [[DST:%.*]], ptr readonly [[SRC:%.*]], i32 [[C:%.*]], i64 [[N:%.*]]) {
 ; CHECK-TF-NEXT:  [[ENTRY:.*:]]
 ; CHECK-TF-NEXT:    br label %[[VECTOR_PH:.*]]
@@ -965,8 +965,8 @@ exit:
   ret void
 }
 
-define void @test_compress_store_with_extended_index_with_nsw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
-; CHECK-IC1-LABEL: define void @test_compress_store_with_extended_index_with_nsw_unknown_tc(
+define void @test_compress_store_with_sign_extended_index_with_nsw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
+; CHECK-IC1-LABEL: define void @test_compress_store_with_sign_extended_index_with_nsw_unknown_tc(
 ; CHECK-IC1-SAME: ptr noalias writeonly [[DST:%.*]], ptr readonly [[SRC:%.*]], i32 [[C:%.*]], i64 [[N:%.*]]) {
 ; CHECK-IC1-NEXT:  [[ENTRY:.*:]]
 ; CHECK-IC1-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
@@ -997,7 +997,7 @@ define void @test_compress_store_with_extended_index_with_nsw_unknown_tc(ptr wri
 ; CHECK-IC1-NEXT:    br i1 [[CMP_N]], [[EXIT:label %.*]], label %[[SCALAR_PH]]
 ; CHECK-IC1:       [[SCALAR_PH]]:
 ;
-; CHECK-TF-LABEL: define void @test_compress_store_with_extended_index_with_nsw_unknown_tc(
+; CHECK-TF-LABEL: define void @test_compress_store_with_sign_extended_index_with_nsw_unknown_tc(
 ; CHECK-TF-SAME: ptr noalias writeonly [[DST:%.*]], ptr readonly [[SRC:%.*]], i32 [[C:%.*]], i64 [[N:%.*]]) {
 ; CHECK-TF-NEXT:  [[ENTRY:.*:]]
 ; CHECK-TF-NEXT:    br label %[[VECTOR_PH:.*]]

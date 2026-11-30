@@ -467,7 +467,7 @@ exit:
 ; CHECK: loop not vectorized: Unsupported user of conditional induction found
 
 ; Negative test: Unsigned conditional increment requires zext that won't fold away with only `nsw`.
-define void @test_compress_store_with_extended_index_with_nuw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
+define void @test_compress_store_with_zero_extended_index_with_nsw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
 entry:
   br label %for.body
 
@@ -499,7 +499,7 @@ exit:
 ; CHECK: loop not vectorized: Unsupported user of conditional induction found
 
 ; Negative test: Signed conditional increment requires sext that won't fold away with only `nuw`.
-define void @test_compress_store_with_extended_index_with_nsw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
+define void @test_compress_store_with_sign_extended_index_with_nuw_unknown_tc(ptr writeonly noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
 entry:
   br label %for.body
 
