@@ -8693,6 +8693,38 @@ static int getUnderlyingExtractedFromVec(SDValue &ExtractedFromVec,
   return Idx;
 }
 
+/// Returns true if element \p Idx of vector \p V is known to be undefined.
+static bool isUndefVectorElt(SDValue V, unsigned Idx, unsigned Depth = 0) {
+  if (V.isUndef())
+    return true;
+  if (Depth >= SelectionDAG::MaxRecursionDepth)
+    return false;
+  switch (V.getOpcode()) {
+  case ISD::SCALAR_TO_VECTOR:
+    return Idx != 0;
+  case ISD::INSERT_VECTOR_ELT: {
+    auto *InsIdx = dyn_cast<ConstantSDNode>(V.getOperand(2));
+    if (!InsIdx)
+      return false;
+    if (InsIdx->getAPIntValue() == Idx)
+      return V.getOperand(1).isUndef();
+    return isUndefVectorElt(V.getOperand(0), Idx, Depth + 1);
+  }
+  case ISD::BITCAST: {
+    // An element of a bitcast from wider elements is a part of one of them.
+    EVT SrcVT = V.getOperand(0).getValueType();
+    unsigned NumElts = V.getValueType().getVectorNumElements();
+    if (!SrcVT.isFixedLengthVector() ||
+        NumElts % SrcVT.getVectorNumElements() != 0)
+      return false;
+    unsigned Scale = NumElts / SrcVT.getVectorNumElements();
+    return isUndefVectorElt(V.getOperand(0), Idx / Scale, Depth + 1);
+  }
+  default:
+    return false;
+  }
+}
+
 static SDValue buildFromShuffleMostly(SDValue Op, const SDLoc &DL,
                                       SelectionDAG &DAG) {
   MVT VT = Op.getSimpleValueType();
@@ -8730,6 +8762,10 @@ static SDValue buildFromShuffleMostly(SDValue Op, const SDLoc &DL,
     if (!isa<ConstantSDNode>(ExtIdx))
       return SDValue();
     int Idx = getUnderlyingExtractedFromVec(ExtractedFromVec, ExtIdx);
+
+    // An undefined element needs neither a shuffle source nor an insert.
+    if (Idx >= 0 && isUndefVectorElt(ExtractedFromVec, Idx))
+      continue;
 
     // Quit if extracted from vector of different type.
     if (ExtractedFromVec.getValueType() != VT)
@@ -9889,7 +9925,12 @@ X86TargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
     return SDValue();
   }
 
-  // If element VT is < 32 bits, convert it to inserts into a zero vector.
+  // If element VT is < 32 bits, convert it to a shuffle with few inserts or to
+  // inserts into a zero vector.
+  if ((EVTBits == 8 && NumElems == 16) || (EltVT == MVT::i16 && NumElems == 8))
+    if (SDValue Sh = buildFromShuffleMostly(Op, dl, DAG))
+      return Sh;
+
   if (EVTBits == 8 && NumElems == 16)
     if (SDValue V = LowerBuildVectorv16i8(Op, dl, NonZeroMask, NumNonZero,
                                           NumZero, DAG, Subtarget))
@@ -45274,6 +45315,19 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
       return TLO.CombineTo(Op, TLO.DAG.getNode(Opc, SDLoc(Op), VT, NewLHS,
                                                NewRHS, Op.getOperand(2)));
     }
+    break;
+  }
+  case X86ISD::PINSRB:
+  case X86ISD::PINSRW: {
+    // The inserted element is not taken from the vector operand.
+    unsigned Idx = Op.getConstantOperandVal(2);
+    assert(Idx < DemandedElts.getBitWidth() && "Out of range insertion index");
+    APInt DemandedVecElts = DemandedElts;
+    DemandedVecElts.clearBit(Idx);
+    APInt VecUndef, VecZero;
+    if (SimplifyDemandedVectorElts(Op.getOperand(0), DemandedVecElts, VecUndef,
+                                   VecZero, TLO, Depth + 1))
+      return true;
     break;
   }
   case X86ISD::PSADBW: {
