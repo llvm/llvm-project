@@ -5800,7 +5800,12 @@ void InstCombinerImpl::tryToSinkInstructionDbgVariableRecords(
 }
 
 bool InstCombinerImpl::run() {
-  while (!Worklist.isEmpty()) {
+  while (!Worklist.isEmpty() || !PendingPHICSEBlocks.empty()) {
+    if (Worklist.isEmpty()) {
+      deduplicatePHIs();
+      continue;
+    }
+
     // Walk deferred instructions in reverse order, and push them to the
     // worklist, which means they'll end up popped from the worklist in-order.
     while (Instruction *I = Worklist.popDeferred()) {

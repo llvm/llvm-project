@@ -1392,6 +1392,25 @@ static Value *foldDependentIVs(PHINode &PN, IRBuilderBase &Builder) {
 
 // PHINode simplification
 //
+void InstCombinerImpl::deduplicatePHIs() {
+  for (BasicBlock *BB : PendingPHICSEBlocks) {
+    SmallPtrSet<PHINode *, 8> ToRemove;
+    if (!EliminateDuplicatePHINodes(BB, ToRemove))
+      continue;
+
+    NumPHICSEs += ToRemove.size();
+    // The utility has replaced the uses of the duplicate PHIs. Revisit
+    // those users so the worklist can simplify them in this iteration.
+    for (PHINode &PN : make_early_inc_range(BB->phis())) {
+      if (ToRemove.contains(&PN))
+        eraseInstFromFunction(PN);
+      else
+        Worklist.pushUsersToWorkList(PN);
+    }
+  }
+  PendingPHICSEBlocks.clear();
+}
+
 Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
   if (Value *V = simplifyInstruction(&PN, SQ.getWithInstruction(&PN)))
     return replaceInstUsesWith(PN, V);
@@ -1572,19 +1591,17 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
     append_range(Res.first->second, PN.blocks());
   }
 
-  // Is there an identical PHI node in this basic block?
-  for (PHINode &IdenticalPN : PN.getParent()->phis()) {
-    // Ignore the PHI node itself.
-    if (&IdenticalPN == &PN)
-      continue;
-    // Note that even though we've just canonicalized this PHI, due to the
-    // worklist visitation order, there are no guarantess that *every* PHI
-    // has been canonicalized, so we can't just compare operands ranges.
-    if (!PN.isIdenticalToWhenDefined(&IdenticalPN))
-      continue;
-    // Just use that PHI instead then.
-    ++NumPHICSEs;
-    return replaceInstUsesWith(PN, &IdenticalPN);
+  // Bound the per-PHI search. For larger blocks, deduplicate after the
+  // worklist has had a chance to canonicalize the incoming block order.
+  if (!hasNItemsOrLess(PN.getParent()->phis(), 32)) {
+    PendingPHICSEBlocks.insert(PN.getParent());
+  } else {
+    for (PHINode &IdenticalPN : PN.getParent()->phis()) {
+      if (&IdenticalPN == &PN || !PN.isIdenticalToWhenDefined(&IdenticalPN))
+        continue;
+      ++NumPHICSEs;
+      return replaceInstUsesWith(PN, &IdenticalPN);
+    }
   }
 
   // If this is an integer PHI and we know that it has an illegal type, see if

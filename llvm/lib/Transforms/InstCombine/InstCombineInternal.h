@@ -17,6 +17,7 @@
 
 #include "InstCombineCLOptions.h"
 #include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/Analysis/TargetFolder.h"
@@ -223,6 +224,10 @@ public:
   convertOrOfShiftsToFunnelShift(Instruction &Or);
 
 private:
+  SmallSetVector<BasicBlock *, 8> PendingPHICSEBlocks;
+
+  void deduplicatePHIs();
+
   bool annotateAnyAllocSite(CallBase &Call, const TargetLibraryInfo *TLI);
   bool isDesirableIntType(unsigned BitWidth) const;
   bool shouldChangeType(unsigned FromBitWidth, unsigned ToBitWidth) const;
