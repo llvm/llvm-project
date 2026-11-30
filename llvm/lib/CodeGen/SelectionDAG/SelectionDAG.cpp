@@ -6011,9 +6011,10 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
             }
             return false;
           }
-        } else {
-          return IsSafe(Cst);
+          return true;
         }
+
+        return IsSafe(Cst);
       }
     }
     break;
