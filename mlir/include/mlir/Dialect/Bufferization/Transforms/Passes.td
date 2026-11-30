@@ -287,7 +287,7 @@ def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
 
     A pass created with `LowerDeallocationsOptions` builds the deallocation of
     a buffer, and the value that identifies its allocation, with the functions
-    of the options instead of `memref.dealloc` and
+    of the options, which default to `memref.dealloc` and
     `memref.extract_aligned_pointer_as_index`.
   }];
 

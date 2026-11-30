@@ -34,26 +34,41 @@ using DeallocHelperMap = llvm::DenseMap<Operation *, func::FuncOp>;
 // Options struct for LowerDeallocations pass.
 // Note: defined only here, not in tablegen.
 struct LowerDeallocationsOptions {
-  /// Deallocation function: Generate the deallocation of a buffer.
+  /// Deallocation function: Generate the deallocation of a buffer. Fails if
+  /// the buffer cannot be deallocated.
   using DeallocationFn =
       std::function<LogicalResult(OpBuilder &, Location, Value)>;
 
   /// Allocation id function: Generate an `index` value that identifies the
   /// allocation a buffer belongs to. The values generated for two buffers must
-  /// be equal if and only if the buffers belong to the same allocation.
+  /// be equal if and only if the buffers belong to the same allocation. Fails
+  /// if the allocation cannot be identified.
   using AllocationIdFn =
       std::function<FailureOr<Value>(OpBuilder &, Location, Value)>;
 
   /// Deallocation function; used to deallocate the buffers that a
-  /// `bufferization.dealloc` deallocates. If not set, memref.dealloc is used
-  /// and a buffer that is not a memref is not supported.
-  DeallocationFn deallocationFn = nullptr;
+  /// `bufferization.dealloc` deallocates.
+  /// Default memref.dealloc is used, which fails for a buffer that is not a
+  /// memref.
+  DeallocationFn deallocationFn = [](OpBuilder &builder, Location loc,
+                                     Value buffer) -> LogicalResult {
+    if (!isa<BaseMemRefType>(buffer.getType()))
+      return failure();
+    memref::DeallocOp::create(builder, loc, buffer);
+    return success();
+  };
 
   /// Allocation id function; used to check at runtime whether two buffers of a
-  /// `bufferization.dealloc` belong to the same allocation. If not set,
-  /// memref.extract_aligned_pointer_as_index is used and a buffer that is not
-  /// a memref is not supported.
-  AllocationIdFn allocationIdFn = nullptr;
+  /// `bufferization.dealloc` belong to the same allocation.
+  /// Default memref.extract_aligned_pointer_as_index is used, which fails for
+  /// a buffer that is not a memref.
+  AllocationIdFn allocationIdFn = [](OpBuilder &builder, Location loc,
+                                     Value buffer) -> FailureOr<Value> {
+    if (!isa<BaseMemRefType>(buffer.getType()))
+      return failure();
+    return memref::ExtractAlignedPointerAsIndexOp::create(builder, loc, buffer)
+        .getResult();
+  };
 };
 
 /// Creates a pass that lowers `bufferization.dealloc` operations with the

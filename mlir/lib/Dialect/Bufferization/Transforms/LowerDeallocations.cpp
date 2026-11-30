@@ -40,8 +40,8 @@ namespace {
 /// refer to the documentation of the member functions of this class.
 ///
 /// The deallocation and the allocation id of a buffer are built by the
-/// functions of `LowerDeallocationsOptions` where they are set, instead of
-/// memref dealloc and memref extract_aligned_pointer_as_index.
+/// functions of `LowerDeallocationsOptions`, by default memref dealloc and
+/// memref extract_aligned_pointer_as_index.
 class DeallocOpConversion
     : public OpConversionPattern<bufferization::DeallocOp> {
 
@@ -54,14 +54,7 @@ class DeallocOpConversion
                                   /*withElseRegion=*/false);
     OpBuilder::InsertionGuard guard(rewriter);
     rewriter.setInsertionPointToStart(&ifOp.getThenRegion().front());
-    LogicalResult result = failure();
-    if (options.deallocationFn) {
-      result = options.deallocationFn(rewriter, op->getLoc(), buffer);
-    } else if (isa<BaseMemRefType>(buffer.getType())) {
-      memref::DeallocOp::create(rewriter, op->getLoc(), buffer);
-      result = success();
-    }
-    if (failed(result))
+    if (failed(options.deallocationFn(rewriter, op->getLoc(), buffer)))
       return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
         diag << "cannot deallocate a buffer of type " << buffer.getType();
       });
@@ -72,13 +65,8 @@ class DeallocOpConversion
   /// Fails, notifying a match failure of `op`, if it cannot be built.
   FailureOr<Value> buildAllocationId(PatternRewriter &rewriter, Operation *op,
                                      Value buffer) const {
-    FailureOr<Value> allocationId = failure();
-    if (options.allocationIdFn)
-      allocationId = options.allocationIdFn(rewriter, op->getLoc(), buffer);
-    else if (isa<BaseMemRefType>(buffer.getType()))
-      allocationId = memref::ExtractAlignedPointerAsIndexOp::create(
-                         rewriter, op->getLoc(), buffer)
-                         .getResult();
+    FailureOr<Value> allocationId =
+        options.allocationIdFn(rewriter, op->getLoc(), buffer);
     if (failed(allocationId))
       return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
         diag << "cannot identify the allocation of a buffer of type "
@@ -474,8 +462,7 @@ struct LowerDeallocationsPass
                            scf::SCFDialect, func::FuncDialect>();
     target.addIllegalOp<bufferization::DeallocOp>();
     // The functions of the options may build operations of any dialect.
-    if (options.deallocationFn || options.allocationIdFn)
-      target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
+    target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
 
     if (failed(applyPartialConversion(getOperation(), target,
                                       std::move(patterns))))
