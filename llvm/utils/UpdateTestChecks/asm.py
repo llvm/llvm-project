@@ -572,11 +572,6 @@ def scrub_asm_loongarch(asm, args):
 # used to alter function body in some way, for example, remove trailing spaces.
 # Function regex is used to match function name, body, etc. in raw llc output.
 def get_run_handler(triple):
-    riscv_function_re = (
-        ASM_FUNCTION_RISCV_MACHO_RE
-        if triple.endswith("macho")
-        else ASM_FUNCTION_RISCV_RE
-    )
     target_handlers = {
         "i686": (scrub_asm_x86, ASM_FUNCTION_X86_RE),
         "x86": (scrub_asm_x86, ASM_FUNCTION_X86_RE),
@@ -618,8 +613,10 @@ def get_run_handler(triple):
         "ppc32": (scrub_asm_powerpc, ASM_FUNCTION_PPC_RE),
         "ppc64": (scrub_asm_powerpc, ASM_FUNCTION_PPC_RE),
         "powerpc": (scrub_asm_powerpc, ASM_FUNCTION_PPC_RE),
-        "riscv32": (scrub_asm_riscv, riscv_function_re),
-        "riscv64": (scrub_asm_riscv, riscv_function_re),
+        "riscv32": (scrub_asm_riscv, ASM_FUNCTION_RISCV_RE),
+        "riscv32-apple-macho": (scrub_asm_riscv, ASM_FUNCTION_RISCV_MACHO_RE),
+        "riscv32-apple-none-macho": (scrub_asm_riscv, ASM_FUNCTION_RISCV_MACHO_RE),
+        "riscv64": (scrub_asm_riscv, ASM_FUNCTION_RISCV_RE),
         "lanai": (scrub_asm_lanai, ASM_FUNCTION_LANAI_RE),
         "sparc": (scrub_asm_sparc, ASM_FUNCTION_SPARC_RE),
         "spirv": (scrub_asm_spirv, ASM_FUNCTION_SPIRV_RE),
