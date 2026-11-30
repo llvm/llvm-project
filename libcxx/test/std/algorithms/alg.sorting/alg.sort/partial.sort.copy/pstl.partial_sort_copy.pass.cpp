@@ -25,12 +25,12 @@
 #include <numeric>
 #include <type_traits>
 #include <random>
-#include <vector>
 
 #include "test_execution_policies.h"
 #include "test_iterators.h"
 #include "test_macros.h"
 #include "type_algorithms.h"
+#include "MoveOnly.h"
 
 EXECUTION_POLICY_SFINAE_TEST(partial_sort_copy);
 
@@ -38,7 +38,7 @@ static_assert(sfinae_test_partial_sort_copy<int, int*, int*, int*, int*>);
 static_assert(!sfinae_test_partial_sort_copy<std::execution::parallel_policy, int*, int*, int*, int*>);
 
 template <class Iter1, class Iter2>
-struct Test {
+struct TestInt {
   template <class ExecutionPolicy>
   void operator()(ExecutionPolicy&& policy) {
     { // Check the return type
@@ -105,18 +105,49 @@ struct Test {
       assert(r[3] == -1);
       assert(r[4] == -1);
     }
-    { // Check large input
+    { // Check large inputs and outputs (combinatorially)
 #ifndef TEST_HAS_NO_RANDOM_DEVICE
-      std::vector<int> a(1000);
-      std::iota(std::begin(a), std::end(a), 0);
-      std::shuffle(std::begin(a), std::end(a), std::mt19937_64(std::random_device{}()));
-      std::vector<int> r(100, -1);
-      auto it = std::partial_sort_copy(
-          policy, Iter1(a.data()), Iter1(a.data() + a.size()), Iter2(r.data()), Iter2(r.data() + r.size()));
-      assert(it == Iter2(r.data() + r.size()));
-      for (int i = 0; i != 100; ++i)
-        assert(r[i] == i);
+      int a[1000]         = {0};
+      int r[std::size(a)] = {0};
+      std::mt19937_64 rnd{std::random_device{}()};
+      for (size_t n : {0, 1, 2, 3, 4, 5, 10, 20, 30, 40, 50, 100, 500, 1000}) {
+        for (size_t m : {0, 1, 2, 3, 4, 5, 10, 20, 30, 40, 50, 100, 500, 1000}) {
+          std::iota(std::begin(a), std::begin(a) + n, 0);
+          std::shuffle(std::begin(a), std::begin(a) + n, rnd);
+
+          auto it = std::partial_sort_copy(
+              policy, Iter1(std::begin(a)), Iter1(std::begin(a) + n), Iter2(std::begin(r)), Iter2(std::begin(r) + m));
+          assert(it == Iter2(std::begin(r) + std::min(n, m)));
+
+          std::sort(std::begin(a), std::begin(a) + n);
+          assert(std::equal(std::begin(a), std::begin(a) + std::min(n, m), std::begin(r)));
+        }
+      }
 #endif
+    }
+  }
+};
+
+template <class Iter1, class Iter2>
+struct TestMoveOnly {
+  template <class ExecutionPolicy>
+  void operator()(ExecutionPolicy&& policy) {
+    { // Check the return type
+      int a[]      = {1};
+      MoveOnly r[] = {0};
+      auto ret     = std::partial_sort_copy(
+          policy, Iter1(std::begin(a)), Iter1(std::end(a)), Iter2(std::begin(r)), Iter2(std::end(r)));
+      static_assert(std::is_same_v< decltype(ret), Iter2>);
+    }
+    { // Check that sorting into MoveOnly target is supported
+      int a[]                  = {3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9};
+      MoveOnly r[std::size(a)] = {};
+      auto ret                 = std::partial_sort_copy(
+          policy, Iter1(std::begin(a)), Iter1(std::end(a)), Iter2(std::begin(r)), Iter2(std::end(r)));
+      assert(ret == Iter2(std::end(r)));
+      std::sort(std::begin(a), std::end(a));
+      for (size_t i = 0; i < std::size(a); ++i)
+        assert(r[i] == MoveOnly{a[i]});
     }
   }
 };
@@ -126,8 +157,13 @@ int main(int, char**) {
                     using Iter = typename decltype(v)::type;
                     types::for_each(
                         types::random_access_iterator_list<int*>{},
-                        TestIteratorWithPolicies<types::partial_instantiation<Test, Iter>::template apply>{});
+                        TestIteratorWithPolicies<types::partial_instantiation<TestInt, Iter>::template apply>{});
                   }});
-
+  types::for_each(types::forward_iterator_list<const int*>{}, types::apply_type_identity{[](auto v) {
+                    using Iter = typename decltype(v)::type;
+                    types::for_each(
+                        types::random_access_iterator_list<MoveOnly*>{},
+                        TestIteratorWithPolicies<types::partial_instantiation<TestMoveOnly, Iter>::template apply>{});
+                  }});
   return 0;
 }
