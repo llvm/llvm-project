@@ -1162,21 +1162,15 @@ static bool hasConflictingSize(const DICompositeType *CT,
   Metadata *ExistingSize = CT->getRawSizeInBits();
   if (!ExistingSize || !SizeInBits || ExistingSize == SizeInBits)
     return false;
-  auto getConstantSize = [](const Metadata *MD) -> std::optional<uint64_t> {
-    if (const auto *CMD = dyn_cast<ConstantAsMetadata>(MD))
-      if (const auto *CI = dyn_cast_or_null<ConstantInt>(CMD->getValue()))
-        return CI->getZExtValue();
-    return std::nullopt;
-  };
-  std::optional<uint64_t> ExistingConst = getConstantSize(ExistingSize);
-  std::optional<uint64_t> IncomingConst = getConstantSize(SizeInBits);
+  auto *ExistingCI = mdconst::dyn_extract<ConstantInt>(ExistingSize);
+  auto *IncomingCI = mdconst::dyn_extract<ConstantInt>(SizeInBits);
   // Forward declarations commonly encode an unspecified size as ConstantInt(0)
   // rather than nullptr; treat 0 as unspecified so they still unique/mutate.
-  if ((ExistingConst && *ExistingConst == 0) ||
-      (IncomingConst && *IncomingConst == 0))
+  if ((ExistingCI && ExistingCI->isZero()) ||
+      (IncomingCI && IncomingCI->isZero()))
     return false;
-  if (ExistingConst && IncomingConst)
-    return *ExistingConst != *IncomingConst;
+  if (ExistingCI && IncomingCI)
+    return ExistingCI->getZExtValue() != IncomingCI->getZExtValue();
   return true;
 }
 
