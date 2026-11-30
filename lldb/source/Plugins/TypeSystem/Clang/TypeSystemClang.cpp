@@ -4340,6 +4340,7 @@ TypeSystemClang::GetTypeClass(lldb::opaque_compiler_type_t type) {
 
   // Matrix types that we're not sure how to display at the moment.
   case clang::Type::ConstantMatrix:
+  case clang::Type::CooperativeMatrix:
   case clang::Type::DependentSizedMatrix:
     break;
 
@@ -5235,6 +5236,7 @@ lldb::Encoding TypeSystemClang::GetEncoding(lldb::opaque_compiler_type_t type) {
     break;
 
   case clang::Type::ConstantMatrix:
+  case clang::Type::CooperativeMatrix:
   case clang::Type::DependentSizedMatrix:
     break;
 
@@ -5408,6 +5410,7 @@ lldb::Format TypeSystemClang::GetFormat(lldb::opaque_compiler_type_t type) {
 
   // Matrix types we're not sure how to display yet.
   case clang::Type::ConstantMatrix:
+  case clang::Type::CooperativeMatrix:
   case clang::Type::DependentSizedMatrix:
     break;
 
@@ -6549,7 +6552,6 @@ llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
                 getASTContext().getTypeInfo(ivar_qual_type.getTypePtr());
 
             child.byte_size = ivar_type_info.Width / 8;
-            child.byte_offset = 0;
             child.is_base_class = true;
 
             return with_type(GetType(ivar_qual_type));
@@ -6655,7 +6657,6 @@ llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
         if (!size_or_err)
           return size_or_err.takeError();
         child.byte_size = *size_or_err;
-        child.byte_offset = 0;
         return with_type(pointee_clang_type);
       }
     }
@@ -6728,7 +6729,6 @@ llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
       if (!size_or_err)
         return size_or_err.takeError();
       child.byte_size = *size_or_err;
-      child.byte_offset = 0;
       return with_type(pointee_clang_type);
     }
     break;
@@ -6757,7 +6757,6 @@ llvm::Expected<ChildTypeInfo> TypeSystemClang::GetChildAtIndex(
       if (!size_or_err)
         return size_or_err.takeError();
       child.byte_size = *size_or_err;
-      child.byte_offset = 0;
       return with_type(pointee_clang_type);
     }
   } break;

@@ -1199,3 +1199,19 @@ define i1 @abs_cmp_ugt_poison_multiuse(i32 %x) {
   %cmp = icmp ugt i32 %x.abs, 31
   ret i1 %cmp
 }
+
+; Variant of InstSimplify test, which can be folded in InstCombine by dropping
+; the range.
+define i32 @select_abs_of_abs_eq_range(i32 %x) {
+; CHECK-LABEL: @select_abs_of_abs_eq_range(
+; CHECK-NEXT:    [[ABS2:%.*]] = call i32 @llvm.abs.i32(i32 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[ABS:%.*]] = sub nsw i32 0, [[ABS2]]
+; CHECK-NEXT:    ret i32 [[ABS]]
+;
+  %abs = call i32 @llvm.abs.i32(i32 %x, i1 false)
+  %abs2 = call range(i32 1, 123) i32 @llvm.abs.i32(i32 %x, i1 false)
+  %neg = sub i32 0, %abs2
+  %cmp = icmp eq i32 %x, 0
+  %sel = select i1 %cmp, i32 %abs, i32 %neg
+  ret i32 %sel
+}
