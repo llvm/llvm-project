@@ -426,9 +426,8 @@ define i64 @setcc_fold_slt_no_simm12(i64 %x) {
 ; CHECK-LABEL: setcc_fold_slt_no_simm12:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lu12i.w $a1, -1
-; CHECK-NEXT:    ori $a1, $a1, 2047
-; CHECK-NEXT:    slt $a0, $a0, $a1
-; CHECK-NEXT:    xori $a0, $a0, 1
+; CHECK-NEXT:    ori $a1, $a1, 2046
+; CHECK-NEXT:    slt $a0, $a1, $a0
 ; CHECK-NEXT:    sub.d $a0, $zero, $a0
 ; CHECK-NEXT:    ret
   %c = icmp slt i64 %x, -2049
@@ -444,8 +443,7 @@ define i64 @setcc_fold_slt_no_simm12(i64 %x) {
 define i64 @setcc_fold_slt_one(i64 %x) {
 ; CHECK-LABEL: setcc_fold_slt_one:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    slti $a0, $a0, 1
-; CHECK-NEXT:    xori $a0, $a0, 1
+; CHECK-NEXT:    slt $a0, $zero, $a0
 ; CHECK-NEXT:    sub.d $a0, $zero, $a0
 ; CHECK-NEXT:    ret
   %c = icmp slt i64 %x, 1

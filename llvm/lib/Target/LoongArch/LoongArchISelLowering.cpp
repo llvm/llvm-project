@@ -7876,6 +7876,25 @@ static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
     } else if (auto *CRHS = dyn_cast<ConstantSDNode>(Cmp.getOperand(1))) {
       APInt C = CRHS->getAPIntValue();
       APInt C1 = C + 1;
+      // (xor (setcc x, C, setlt), 1) -> (setcc C - 1, x, setlt).
+      // This avoids materializing C and emitting an extra xori when C does
+      // not fit simm12.  C == INT_MIN makes the compare always true.
+      if (CC == ISD::SETLT) {
+        if (C == APInt::getSignedMinValue(C.getBitWidth()))
+          return DAG.getBoolConstant(true, DL, VT, CmpVT);
+        if (!C.isSignedIntN(12) || C == 1)
+          return DAG.getSetCC(DL, VT, DAG.getConstant(C - 1, DL, CmpVT),
+                              Cmp.getOperand(0), ISD::SETLT);
+      }
+      // (xor (setcc x, C, setult), 1) -> (setcc C - 1, x, setult).
+      // C == 0 makes the compare always true.
+      if (CC == ISD::SETULT) {
+        if (C.isZero())
+          return DAG.getBoolConstant(true, DL, VT, CmpVT);
+        if (!C.isSignedIntN(12) || C == 1)
+          return DAG.getSetCC(DL, VT, DAG.getConstant(C - 1, DL, CmpVT),
+                              Cmp.getOperand(0), ISD::SETULT);
+      }
       // (xor (setcc x, C, setgt), 1) -> (setcc x, C + 1, setlt)
       // Even when C + 1 does not fit simm12 the compare can materialize the
       // constant, which is still better than materializing C and emitting an
