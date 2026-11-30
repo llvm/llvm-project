@@ -4609,12 +4609,12 @@ standard library functions that require compiler support. These have the same
 effect as the corresponding C++ standard library function, but are usually
 available in older C++ versions or even in C mode.
 
-| Signature                                                 | Standard function                                                                           | C mode | C++ mode |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------ | -------- |
-| `constexpr T *__builtin_launder(T *);`                    | [`std::launder`](https://en.cppreference.com/cpp/utility/launder)                           | all    | all      |
-| `constexpr To __builtin_bit_cast(type-id To, From from);` | [`std::bit_cast`](https://en.cppreference.com/cpp/numeric/bit_cast)                         | none   | all      |
-| `constexpr bool __builtin_is_constant_evaluated();`       | [`std::is_constant_evaluated`](https://en.cppreference.com/cpp/types/is_constant_evaluated) | none   | all      |
-| `consteval bool __builtin_is_within_lifetime(T *);`       | [`std::is_within_lifetime`](https://en.cppreference.com/cpp/types/is_within_lifetime)       | none   | C++20    |
+| Signature                                                 | Standard function            | C mode | C++ mode |
+| --------------------------------------------------------- | ---------------------------- | ------ | -------- |
+| `constexpr T *__builtin_launder(T *);`                    | `std::launder`               | all    | all      |
+| `constexpr To __builtin_bit_cast(type-id To, From from);` | `std::bit_cast`              | none   | all      |
+| `constexpr bool __builtin_is_constant_evaluated();`       | `std::is_constant_evaluated` | none   | all      |
+| `consteval bool __builtin_is_within_lifetime(T *);`       | `std::is_within_lifetime`    | none   | C++20    |
 
 ### Multiprecision Arithmetic Builtins
 
