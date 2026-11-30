@@ -1883,17 +1883,16 @@ isNoWrap(PredicatedScalarEvolution &PSE, const SCEVAddRecExpr *AR, Value *Ptr,
       return true;
   }
 
-  auto IsAddRecStrideNoWrap = [](std::optional<int64_t> Stride, Function *F,
-                                 unsigned AddrSpace) {
-    // If the null pointer is undefined, then a access sequence which would
-    // otherwise access it can be assumed not to unsigned wrap.  Note that
-    // this assumes the object in memory is aligned to the natural
-    // alignment.
-    return !NullPointerIsDefined(F, AddrSpace) && (Stride == 1 || Stride == -1);
-  };
+  // If the null pointer is undefined, then a access sequence which would
+  // otherwise access it can be assumed not to unsigned wrap.  Note that
+  // this assumes the object in memory is aligned to the natural
+  // alignment.
+  Function *F = L->getHeader()->getParent();
+  unsigned AddrSpace = AR->getType()->getPointerAddressSpace();
+  auto IsAddRecStrideNoWrap =
+      !NullPointerIsDefined(F, AddrSpace) && (Stride == 1 || Stride == -1);
 
-  if (IsAddRecStrideNoWrap(Stride, L->getHeader()->getParent(),
-                           AR->getType()->getPointerAddressSpace()))
+  if (IsAddRecStrideNoWrap)
     return true;
 
   ScalarEvolution &SE = *PSE.getSE();
