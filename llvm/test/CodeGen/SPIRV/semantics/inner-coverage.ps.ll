@@ -1,10 +1,10 @@
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv1.6-vulkan1.3-pixel --spirv-ext=+SPV_EXT_fragment_fully_covered %s -o - | FileCheck %s
-; RUN: not llc -O0 -mtriple=spirv1.6-vulkan1.3-pixel %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERROR
+; RUN: not llc -O0 -mtriple=spirv1.6-vulkan1.3-pixel %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CHECK-ERROR
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv1.6-vulkan1.3-pixel --spirv-ext=+SPV_EXT_fragment_fully_covered %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 
 ; The FullyCoveredEXT built-in requires the FragmentFullyCoveredEXT capability,
 ; which is enabled by the SPV_EXT_fragment_fully_covered extension.
-; ERROR: LLVM ERROR: FullyCoveredEXT requires the following SPIR-V extension: SPV_EXT_fragment_fully_covered
+; CHECK-ERROR: LLVM ERROR: FullyCoveredEXT requires the following SPIR-V extension: SPV_EXT_fragment_fully_covered
 
 ; CHECK-DAG: OpCapability FragmentFullyCoveredEXT
 ; CHECK-DAG: OpExtension "SPV_EXT_fragment_fully_covered"
