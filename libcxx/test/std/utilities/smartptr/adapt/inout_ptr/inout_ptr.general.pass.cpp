@@ -196,7 +196,7 @@ void test_replace_nullptr_with_int_p() {
 }
 
 void test_regression_inout_ptr() {
-  // https://wg21.link/inout.ptr#1
+  // [inout.ptr]/1; ensure that we do not instantiate `POINTER_OF(Smart)` when `is_void_v<Pointer>` is `false`.
   // https://llvm.org/PR246558
   struct A {
     A() {};
