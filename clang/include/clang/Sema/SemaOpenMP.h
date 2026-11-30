@@ -354,6 +354,10 @@ public:
   /// the end of a compilation unit.
   void DiagnoseUnterminatedOpenMPDeclareTarget();
 
+  /// Mark vtables used for mapped classes that were incomplete when their map
+  /// clause was checked. Returns true if any vtable was marked.
+  bool markDeferredOffloadVTables();
+
   /// Searches for the provided declaration name for OpenMP declare target
   /// directive.
   NamedDecl *lookupOpenMPDeclareTargetName(Scope *CurScope,
@@ -1544,6 +1548,10 @@ private:
 
   /// Number of nested '#pragma omp declare target' directives.
   SmallVector<DeclareTargetContextInfo, 4> DeclareTargetNesting;
+
+  /// Mapped classes incomplete when their map clause was checked.
+  SmallVector<std::pair<CXXRecordDecl *, SourceLocation>, 4>
+      DeferredOffloadVTables;
 
   /// Initialization of data-sharing attributes stack.
   void InitDataSharingAttributesStack();

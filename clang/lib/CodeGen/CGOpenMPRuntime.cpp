@@ -1865,7 +1865,7 @@ void CGOpenMPRuntime::registerVTableOffloadEntry(llvm::GlobalVariable *VTable,
 void CGOpenMPRuntime::emitAndRegisterVTable(CodeGenModule &CGM,
                                             CXXRecordDecl *CXXRecord,
                                             const VarDecl *VD) {
-  assert(CXXRecord && CXXRecord->hasDefinition() &&
+  assert(CXXRecord && CXXRecord->isCompleteDefinition() &&
          CXXRecord->isDynamicClass() && "expected a dynamic class");
   // Register C++ VTable to OpenMP Offload Entry if it's a new
   // CXXRecordDecl.

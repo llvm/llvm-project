@@ -1274,6 +1274,7 @@ OMPMapClause::CreateEmpty(const ASTContext &C,
 
 std::pair<CXXRecordDecl *, const VarDecl *>
 OMPMapClause::getVTableDecl(const Expr *E) {
+  assert(E && "expected non-null map expression");
   QualType VDTy = E->getType();
   CXXRecordDecl *CXXRecord = nullptr;
   if (const auto *RefType = VDTy->getAs<LValueReferenceType>())
@@ -1287,7 +1288,7 @@ OMPMapClause::getVTableDecl(const Expr *E) {
   if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
     // Handle BindingDecls by redirecting to their DecompositionDecl.
     if (const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl()))
-      VD = cast<VarDecl>(BD->getDecomposedDecl());
+      VD = BD->getDecomposedDecl();
     else
       VD = dyn_cast<VarDecl>(DRE->getDecl());
   } else if (const auto *MRE = dyn_cast<MemberExpr>(E)) {
@@ -1301,7 +1302,10 @@ static void
 forEachOffloadVTableImpl(CXXRecordDecl *RD,
                          llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Visited,
                          llvm::function_ref<void(CXXRecordDecl *)> Fn) {
-  if (!RD || !RD->hasDefinition() || !RD->isDynamicClass() ||
+  if (!RD)
+    return;
+  RD = RD->getDefinition();
+  if (!RD || !RD->isCompleteDefinition() || !RD->isDynamicClass() ||
       !Visited.insert(RD).second)
     return;
   Fn(RD);

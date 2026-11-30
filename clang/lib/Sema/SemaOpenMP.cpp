@@ -26000,14 +26000,28 @@ OMPClause *SemaOpenMP::ActOnOpenMPMapClause(
 
   // CodeGen emits the vtables of mapped dynamic classes for offloading, so
   // mark them used; the MS ABI needs this to set up deleting destructors.
-  for (const Expr *E : MVLI.ProcessedVarList) {
-    auto [RD, VD] = OMPMapClause::getVTableDecl(E);
-    if (!VD)
-      continue;
-    OMPMapClause::forEachOffloadVTable(RD, [&](CXXRecordDecl *Class) {
-      SemaRef.MarkVTableUsed(E->getExprLoc(), Class,
-                             /*DefinitionRequired=*/true);
-    });
+  OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
+  if ((isOpenMPTargetExecutionDirective(DKind) || DKind == OMPD_target_data ||
+       (getLangOpts().OpenMPIsTargetDevice &&
+        isOpenMPTargetDataManagementDirective(DKind))) &&
+      !SemaRef.CurContext->isDependentContext() &&
+      !SemaRef.isUnevaluatedContext()) {
+    for (const Expr *E : MVLI.ProcessedVarList) {
+      auto [RD, VD] = OMPMapClause::getVTableDecl(E);
+      if (!VD || !RD)
+        continue;
+      const CXXRecordDecl *Def = RD->getDefinition();
+      if (!Def || !Def->isCompleteDefinition()) {
+        DeferredOffloadVTables.emplace_back(RD->getCanonicalDecl(),
+                                            E->getExprLoc());
+        continue;
+      }
+      OMPMapClause::forEachOffloadVTable(RD, [&](CXXRecordDecl *Class) {
+        SemaRef.MarkVTableUsed(E->getExprLoc(), Class,
+                               /*DefinitionRequired=*/false,
+                               /*ForOpenMPOffload=*/true);
+      });
+    }
   }
 
   // We need to produce a map clause even if we don't have variables so that
@@ -26017,6 +26031,28 @@ OMPClause *SemaOpenMP::ActOnOpenMPMapClause(
       MVLI.VarComponents, MVLI.UDMapperList, IteratorModifier, Modifiers,
       ModifiersLoc, MapperIdScopeSpec.getWithLocInContext(getASTContext()),
       MapperId, MapType, IsMapTypeImplicit, MapLoc);
+}
+
+bool SemaOpenMP::markDeferredOffloadVTables() {
+  if (DeferredOffloadVTables.empty())
+    return false;
+  bool MarkedAny = false;
+  decltype(DeferredOffloadVTables) StillIncomplete;
+  for (const auto &Entry : DeferredOffloadVTables) {
+    CXXRecordDecl *Def = Entry.first->getDefinition();
+    if (!Def || !Def->isCompleteDefinition()) {
+      StillIncomplete.push_back(Entry);
+      continue;
+    }
+    SourceLocation Loc = Entry.second;
+    OMPMapClause::forEachOffloadVTable(Def, [&](CXXRecordDecl *Class) {
+      SemaRef.MarkVTableUsed(Loc, Class, /*DefinitionRequired=*/false,
+                             /*ForOpenMPOffload=*/true);
+      MarkedAny = true;
+    });
+  }
+  DeferredOffloadVTables = std::move(StillIncomplete);
+  return MarkedAny;
 }
 
 QualType SemaOpenMP::ActOnOpenMPDeclareReductionType(SourceLocation TyLoc,

@@ -14,12 +14,17 @@ class Member { public: virtual ~Member(); };
 class Holder { public: virtual ~Holder(); Member M; };
 class Base { public: virtual ~Base(); };
 class Derived : public Base { public: ~Derived() override; };
+// Incomplete when mapped through a pointer; defined after the map clause.
+class Late;
+template <class T> class Tmpl { public: virtual ~Tmpl(); };
 
 extern Implicit I;
 extern Explicit E;
 extern Pointee *P;
 extern Holder H;
 extern Derived D;
+extern Late *L;
+extern Tmpl<int> *T;
 
 // MS-DAG: @"??_7Implicit@@6B@" = alias
 // MS-DAG: @"??_7Explicit@@6B@" = alias
@@ -35,6 +40,10 @@ extern Derived D;
 // MS-DAG: define {{.*}}@"??_GMember@@{{[^"]*}}"(
 // MS-DAG: define {{.*}}@"??_GDerived@@{{[^"]*}}"(
 // MS-DAG: define {{.*}}@"??_GBase@@{{[^"]*}}"(
+// MS-DAG: @"??_7Late@@6B@" = alias
+// MS-DAG: @"??_7?$Tmpl@H@@6B@" = alias
+// MS-DAG: define {{.*}}@"??_GLate@@{{[^"]*}}"(
+// MS-DAG: define {{.*}}@"??_G?$Tmpl@H@@{{[^"]*}}"(
 
 // ITANIUM-DAG: @.offloading.entry.{{.*}}_ZTV8Implicit_l{{[0-9]+}}addr =
 // ITANIUM-DAG: @.offloading.entry.{{.*}}_ZTV8Explicit_l{{[0-9]+}}addr =
@@ -43,6 +52,8 @@ extern Derived D;
 // ITANIUM-DAG: @.offloading.entry.{{.*}}_ZTV6Member_l{{[0-9]+}}addr =
 // ITANIUM-DAG: @.offloading.entry.{{.*}}_ZTV7Derived_l{{[0-9]+}}addr =
 // ITANIUM-DAG: @.offloading.entry.{{.*}}_ZTV4Base_l{{[0-9]+}}addr =
+// ITANIUM-DAG: @.offloading.entry.{{.*}}_ZTV4Late_l{{[0-9]+}}addr =
+// ITANIUM-DAG: @.offloading.entry.{{.*}}_ZTV4TmplIiE_l{{[0-9]+}}addr =
 void test() {
 #pragma omp target
   I;
@@ -54,4 +65,12 @@ void test() {
   H;
 #pragma omp target map(D)
   D;
+#pragma omp target map(L)
+  L;
+#pragma omp target map(T)
+  T;
 }
+
+class Late { public: virtual ~Late(); };
+// Needs a complete type, so Tmpl<int> is instantiated here.
+void instantiate() { (void)sizeof(Tmpl<int>); }
