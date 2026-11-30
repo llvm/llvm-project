@@ -1837,14 +1837,15 @@ public:
     // with NOPs and then reorder it away.
     // We fix this by moving the CFI instruction just before any NOPs.
     auto I = Instructions.lower_bound(Offset);
+    // Offset can point to the end of the function if there are any trailing
+    // CFIs after the last instruction. These don't affect unwinding, but
+    // compilers can still generate them sometimes.
     if (Offset == getSize()) {
       assert(I == Instructions.end() && "unexpected iterator value");
-      // Sometimes compiler issues restore_state after all instructions
-      // in the function (even after nop).
-      --I;
-      Offset = I->first;
+    } else {
+      assert(I != Instructions.end() && I->first == Offset &&
+             "CFI pointing to unknown instruction");
     }
-    assert(I->first == Offset && "CFI pointing to unknown instruction");
     // When dealing with RememberState, we place this CFI in FrameInstructions.
     // We want to ensure RememberState and RestoreState CFIs are in the same
     // list in order to properly populate the StateStack.
@@ -1854,10 +1855,9 @@ public:
       return;
     }
 
-    --I;
-    while (I != Instructions.begin() && BC.MIB->isNoop(I->second)) {
-      Offset = I->first;
+    while (I != Instructions.begin() && BC.MIB->isNoop(std::prev(I)->second)) {
       --I;
+      Offset = I->first;
     }
     OffsetToCFI.emplace(Offset, FrameInstructions.size());
     FrameInstructions.emplace_back(std::forward<MCCFIInstruction>(Inst));

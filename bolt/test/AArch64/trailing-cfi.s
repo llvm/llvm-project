@@ -11,7 +11,8 @@
 // OBJDUMP-LABEL: 0000000000400000 <main>:
 // OBJDUMP-NEXT: 400000: ret
 
-// EHFRAME: 0x400000: CFA=WSP: W19=same
+// EHFRAME:      0x400000: CFA=WSP
+// EHFRAME-NEXT: 0x400004: CFA=WSP: W19=same
 
   .globl main
   .type main,@function
