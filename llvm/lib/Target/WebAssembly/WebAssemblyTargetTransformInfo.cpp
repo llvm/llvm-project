@@ -122,7 +122,7 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
   auto SrcVT = SrcTy.getSimpleVT();
 
   if (I && I->hasOneUser()) {
-    auto *SingleUser = cast<Instruction>(*I->user_begin());
+    auto *SingleUser = *I->user_begin();
     int UserISD = TLI->InstructionOpcodeToISD(SingleUser->getOpcode());
 
     // extmul_low support

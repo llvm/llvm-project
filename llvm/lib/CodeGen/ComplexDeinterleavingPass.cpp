@@ -1005,7 +1005,7 @@ ComplexDeinterleavingGraph::identifyDotProduct(Value *V) {
   }
 
   auto *Inst = cast<Instruction>(V);
-  auto *RealUser = cast<Instruction>(*Inst->user_begin());
+  auto *RealUser = *Inst->user_begin();
 
   CompositeNode *CN =
       prepareCompositeNode(ComplexDeinterleavingOperation::CDot, Inst, nullptr);
