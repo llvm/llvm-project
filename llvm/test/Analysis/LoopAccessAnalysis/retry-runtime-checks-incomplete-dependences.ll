@@ -93,7 +93,6 @@ exit:
   ret void
 }
 
-
 ; Store through a forked pointer. If not all dependences are recorded, its two
 ; forks are in different dependence sets when retrying.
 define void @forked_store_with_unknown_deps(ptr %a, ptr %b, ptr %c, ptr %x, i64 %offset, i64 %n) {
@@ -172,44 +171,39 @@ define void @forked_store_with_unknown_deps(ptr %a, ptr %b, ptr %c, ptr %x, i64 
 ; INCOMPLETE-NEXT:      Check 0:
 ; INCOMPLETE-NEXT:        Comparing group GRP0:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
-; INCOMPLETE-NEXT:        Against group GRP1:
-; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
+; INCOMPLETE-NEXT:        Against group GRP2:
+; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
 ; INCOMPLETE-NEXT:      Check 1:
 ; INCOMPLETE-NEXT:        Comparing group GRP0:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
-; INCOMPLETE-NEXT:        Against group GRP2:
-; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
+; INCOMPLETE-NEXT:        Against group GRP3:
+; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
 ; INCOMPLETE-NEXT:      Check 2:
 ; INCOMPLETE-NEXT:        Comparing group GRP0:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
-; INCOMPLETE-NEXT:        Against group GRP3:
-; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
-; INCOMPLETE-NEXT:      Check 3:
-; INCOMPLETE-NEXT:        Comparing group GRP0:
-; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP4:
 ; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
-; INCOMPLETE-NEXT:      Check 4:
+; INCOMPLETE-NEXT:      Check 3:
 ; INCOMPLETE-NEXT:        Comparing group GRP1:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP2:
 ; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
-; INCOMPLETE-NEXT:      Check 5:
+; INCOMPLETE-NEXT:      Check 4:
 ; INCOMPLETE-NEXT:        Comparing group GRP1:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP3:
 ; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
-; INCOMPLETE-NEXT:      Check 6:
+; INCOMPLETE-NEXT:      Check 5:
 ; INCOMPLETE-NEXT:        Comparing group GRP1:
 ; INCOMPLETE-NEXT:          %sel.ptr = select i1 %cmp, ptr %gep.a, ptr %gep.b
 ; INCOMPLETE-NEXT:        Against group GRP4:
 ; INCOMPLETE-NEXT:          %gep.x.off = getelementptr inbounds i32, ptr %x, i64 %iv.off
-; INCOMPLETE-NEXT:      Check 7:
+; INCOMPLETE-NEXT:      Check 6:
 ; INCOMPLETE-NEXT:        Comparing group GRP2:
 ; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
 ; INCOMPLETE-NEXT:        Against group GRP3:
 ; INCOMPLETE-NEXT:          %gep.c = getelementptr inbounds i32, ptr %c, i64 %iv
-; INCOMPLETE-NEXT:      Check 8:
+; INCOMPLETE-NEXT:      Check 7:
 ; INCOMPLETE-NEXT:        Comparing group GRP2:
 ; INCOMPLETE-NEXT:          %gep.x = getelementptr inbounds i32, ptr %x, i64 %iv
 ; INCOMPLETE-NEXT:        Against group GRP4:
