@@ -983,7 +983,7 @@ define float @fsub_pos_denormal_dapz(float %x) denormal_fpenv(ieee|positivezero)
 ; CHECK-NEXT:    [[R:%.*]] = fsub float [[X:%.*]], 1.401300e-45
 ; CHECK-NEXT:    ret float [[R]]
 ;
-  %r = fsub float %x, 0x36A0000000000000
+  %r = fsub float %x, f0x00000001
   ret float %r
 }
 
@@ -992,7 +992,25 @@ define float @fsub_neg_denormal_dapz(float %x) denormal_fpenv(ieee|positivezero)
 ; CHECK-NEXT:    [[R:%.*]] = fsub float [[X:%.*]], -1.401300e-45
 ; CHECK-NEXT:    ret float [[R]]
 ;
-  %r = fsub float %x, 0xB6A0000000000000
+  %r = fsub float %x, f0x80000001
+  ret float %r
+}
+
+define float @fsub_pos_max_denormal_dapz(float %x) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @fsub_pos_max_denormal_dapz(
+; CHECK-NEXT:    [[R:%.*]] = fsub float [[X:%.*]], f0x007FFFFF
+; CHECK-NEXT:    ret float [[R]]
+;
+  %r = fsub float %x, f0x007FFFFF
+  ret float %r
+}
+
+define float @fsub_neg_max_denormal_dapz(float %x) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @fsub_neg_max_denormal_dapz(
+; CHECK-NEXT:    [[R:%.*]] = fsub float [[X:%.*]], f0x807FFFFF
+; CHECK-NEXT:    ret float [[R]]
+;
+  %r = fsub float %x, f0x807FFFFF
   ret float %r
 }
 
@@ -1001,7 +1019,7 @@ define float @fsub_denormal_dynamic(float %x) denormal_fpenv(dynamic|dynamic) {
 ; CHECK-NEXT:    [[R:%.*]] = fsub float [[X:%.*]], 1.401300e-45
 ; CHECK-NEXT:    ret float [[R]]
 ;
-  %r = fsub float %x, 0x36A0000000000000
+  %r = fsub float %x, f0x00000001
   ret float %r
 }
 
@@ -1010,7 +1028,7 @@ define <2 x float> @fsub_denormal_dapz_vec(<2 x float> %x) denormal_fpenv(ieee|p
 ; CHECK-NEXT:    [[R:%.*]] = fsub <2 x float> [[X:%.*]], <float poison, float 1.401300e-45>
 ; CHECK-NEXT:    ret <2 x float> [[R]]
 ;
-  %r = fsub <2 x float> %x, <float poison, float 0x36A0000000000000>
+  %r = fsub <2 x float> %x, <float poison, float f0x00000001>
   ret <2 x float> %r
 }
 
@@ -1019,7 +1037,7 @@ define <vscale x 2 x float> @fsub_denormal_dapz_scalable_vec(<vscale x 2 x float
 ; CHECK-NEXT:    [[R:%.*]] = fsub <vscale x 2 x float> [[X:%.*]], splat (float 1.401300e-45)
 ; CHECK-NEXT:    ret <vscale x 2 x float> [[R]]
 ;
-  %r = fsub <vscale x 2 x float> %x, splat (float 0x36A0000000000000)
+  %r = fsub <vscale x 2 x float> %x, splat (float f0x00000001)
   ret <vscale x 2 x float> %r
 }
 
@@ -1030,7 +1048,7 @@ define float @fsub_denormal_dapz_nsz(float %x) denormal_fpenv(ieee|positivezero)
 ; CHECK-NEXT:    [[R:%.*]] = fadd nsz float [[X:%.*]], -1.401300e-45
 ; CHECK-NEXT:    ret float [[R]]
 ;
-  %r = fsub nsz float %x, 0x36A0000000000000
+  %r = fsub nsz float %x, f0x00000001
   ret float %r
 }
 
@@ -1042,6 +1060,24 @@ define float @fsub_normal_dapz(float %x) denormal_fpenv(ieee|positivezero) {
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %r = fsub float %x, 1.0
+  ret float %r
+}
+
+define float @fsub_pos_min_normal_dynamic(float %x) denormal_fpenv(dynamic|dynamic) {
+; CHECK-LABEL: @fsub_pos_min_normal_dynamic(
+; CHECK-NEXT:    [[R:%.*]] = fadd float [[X:%.*]], f0x80800000
+; CHECK-NEXT:    ret float [[R]]
+;
+  %r = fsub float %x, f0x00800000
+  ret float %r
+}
+
+define float @fsub_neg_min_normal_dynamic(float %x) denormal_fpenv(dynamic|dynamic) {
+; CHECK-LABEL: @fsub_neg_min_normal_dynamic(
+; CHECK-NEXT:    [[R:%.*]] = fadd float [[X:%.*]], f0x00800000
+; CHECK-NEXT:    ret float [[R]]
+;
+  %r = fsub float %x, f0x80800000
   ret float %r
 }
 
@@ -1079,7 +1115,7 @@ define double @fsub_denormal_dapz_other_type(double %x) denormal_fpenv(float: ie
 ; CHECK-NEXT:    [[R:%.*]] = fadd double [[X:%.*]], -4.940660e-324
 ; CHECK-NEXT:    ret double [[R]]
 ;
-  %r = fsub double %x, 4.940656e-324
+  %r = fsub double %x, f0x0000000000000001
   ret double %r
 }
 
@@ -1091,7 +1127,7 @@ define float @fsub_denormal_ieee(float %x) {
 ; CHECK-NEXT:    [[R:%.*]] = fadd float [[X:%.*]], -1.401300e-45
 ; CHECK-NEXT:    ret float [[R]]
 ;
-  %r = fsub float %x, 0x36A0000000000000
+  %r = fsub float %x, f0x00000001
   ret float %r
 }
 
@@ -1100,7 +1136,7 @@ define float @fsub_denormal_daz(float %x) denormal_fpenv(preservesign) {
 ; CHECK-NEXT:    [[R:%.*]] = fadd float [[X:%.*]], -1.401300e-45
 ; CHECK-NEXT:    ret float [[R]]
 ;
-  %r = fsub float %x, 0x36A0000000000000
+  %r = fsub float %x, f0x00000001
   ret float %r
 }
 
@@ -1109,7 +1145,7 @@ define float @fsub_denormal_ftpz(float %x) denormal_fpenv(positivezero|ieee) {
 ; CHECK-NEXT:    [[R:%.*]] = fadd float [[X:%.*]], -1.401300e-45
 ; CHECK-NEXT:    ret float [[R]]
 ;
-  %r = fsub float %x, 0x36A0000000000000
+  %r = fsub float %x, f0x00000001
   ret float %r
 }
 
@@ -1123,7 +1159,7 @@ define float @select_fadd_fsub_denormal_dapz(i1 %c, float %x, float %y) denormal
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %a = fadd float %x, %y
-  %s = fsub float %x, 0x36A0000000000000
+  %s = fsub float %x, f0x00000001
   %r = select i1 %c, float %a, float %s
   ret float %r
 }
