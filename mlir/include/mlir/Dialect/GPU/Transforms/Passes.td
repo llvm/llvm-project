@@ -54,7 +54,7 @@ def GpuMapParallelLoopsPass
 }
 
 def GpuEliminateBarriers
-    : Pass<"gpu-eliminate-barriers", "mlir::func::FuncOp"> {
+    : InterfacePass<"gpu-eliminate-barriers", "mlir::FunctionOpInterface"> {
   let summary = "Erase unnecessary barriers";
   let description = [{
     Barrier elimination pass. If a barrier does not enforce any conflicting
