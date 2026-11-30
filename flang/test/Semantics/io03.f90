@@ -27,6 +27,7 @@
   read(*)
   read*, jj
   read(*, *) jj
+  !ERROR: A positional format or namelist must follow a unit without UNIT=
   read(unit=*, *) jj
   read(*, fmt=*) jj
   read(*, '(I4)') jj

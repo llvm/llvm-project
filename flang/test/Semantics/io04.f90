@@ -29,7 +29,9 @@
   write(unit=*) 'Ok'
   write(unit=iunit)
   write(unit=junit)
+  !ERROR: A positional format or namelist must follow a unit without UNIT=
   write(unit=iunit, *)
+  !ERROR: A positional format or namelist must follow a unit without UNIT=
   write(unit=junit, *)
   write(10)
   write(unit=10) 'Ok'
@@ -42,6 +44,7 @@
   write(internal_file, fmt=1) 'Ok'
   write(internal_file, nnn)
   write(internal_file, nml=nnn)
+  !ERROR: A positional format or namelist must follow a unit without UNIT=
   write(unit=internal_file, *)
   write(fmt=*, unit=internal_file)
   write(10, advance='yes', fmt=1) 'Ok'

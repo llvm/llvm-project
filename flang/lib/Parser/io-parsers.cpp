@@ -34,6 +34,22 @@ TYPE_PARSER(construct<IoUnit>(variable / lookAhead(space / ",);\n"_ch)) ||
 TYPE_PARSER(construct<FileUnitNumber>(
     scalarIntExpr / (lookAhead(space >> ",)"_ch) || atEndOfStmt)))
 
+static FileUnitNumber FileUnitWithKeyword(FileUnitNumber &&unit) {
+  unit.hasUnitKeyword = true;
+  return std::move(unit);
+}
+
+static IoUnit IoUnitWithKeyword(IoUnit &&unit) {
+  unit.hasUnitKeyword = true;
+  return std::move(unit);
+}
+
+constexpr auto fileUnitSpec{
+    applyFunction(FileUnitWithKeyword, "UNIT =" >> fileUnitNumber) ||
+    fileUnitNumber};
+constexpr auto ioUnitWithOptionalKeyword{
+    applyFunction(IoUnitWithKeyword, "UNIT =" >> ioUnit) || ioUnit};
+
 // R1204 open-stmt -> OPEN ( connect-spec-list )
 TYPE_CONTEXT_PARSER("OPEN statement"_en_US,
     construct<OpenStmt>(
@@ -64,7 +80,7 @@ constexpr auto fileNameExpr{scalarDefaultCharExpr};
 constexpr auto statusExpr{construct<StatusExpr>(scalarDefaultCharExpr)};
 constexpr auto errLabel{construct<ErrLabel>(label)};
 
-TYPE_PARSER(first(construct<ConnectSpec>(maybe("UNIT ="_tok) >> fileUnitNumber),
+TYPE_PARSER(first(construct<ConnectSpec>(fileUnitSpec),
     construct<ConnectSpec>(construct<ConnectSpec::CharExpr>(
         "ACCESS =" >> pure(ConnectSpec::CharExpr::Kind::Access),
         scalarDefaultCharExpr)),
@@ -137,8 +153,7 @@ TYPE_PARSER(first(construct<ConnectSpec>(maybe("UNIT ="_tok) >> fileUnitNumber),
 //         [UNIT =] file-unit-number | IOSTAT = scalar-int-variable |
 //         IOMSG = iomsg-variable | ERR = label |
 //         STATUS = scalar-default-char-expr
-constexpr auto closeSpec{first(
-    construct<CloseStmt::CloseSpec>(maybe("UNIT ="_tok) >> fileUnitNumber),
+constexpr auto closeSpec{first(construct<CloseStmt::CloseSpec>(fileUnitSpec),
     construct<CloseStmt::CloseSpec>("IOSTAT =" >> statVariable),
     construct<CloseStmt::CloseSpec>("IOMSG =" >> msgVariable),
     construct<CloseStmt::CloseSpec>("ERR =" >> errLabel),
@@ -162,8 +177,8 @@ constexpr auto inputItemList{
     optionalList(inputItem)};
 
 TYPE_CONTEXT_PARSER("READ statement"_en_US,
-    construct<ReadStmt>("READ (" >>
-            construct<std::optional<IoUnit>>(maybe("UNIT ="_tok) >> ioUnit),
+    construct<ReadStmt>(
+        "READ (" >> construct<std::optional<IoUnit>>(ioUnitWithOptionalKeyword),
         "," >> construct<std::optional<Format>>(format),
         defaulted("," >> nonemptyList(ioControlSpec)) / ")", inputItemList) ||
         construct<ReadStmt>(
@@ -254,7 +269,7 @@ constexpr auto outputItemList{
 
 TYPE_CONTEXT_PARSER("WRITE statement"_en_US,
     construct<WriteStmt>("WRITE (" >>
-            construct<std::optional<IoUnit>>(maybe("UNIT ="_tok) >> ioUnit),
+            construct<std::optional<IoUnit>>(ioUnitWithOptionalKeyword),
         "," >> construct<std::optional<Format>>(format),
         defaulted("," >> nonemptyList(ioControlSpec)) / ")", outputItemList) ||
         construct<WriteStmt>(
@@ -310,7 +325,7 @@ TYPE_CONTEXT_PARSER("WAIT statement"_en_US,
 //         IOSTAT = scalar-int-variable
 constexpr auto idExpr{construct<IdExpr>(scalarIntExpr)};
 
-TYPE_PARSER(first(construct<WaitSpec>(maybe("UNIT ="_tok) >> fileUnitNumber),
+TYPE_PARSER(first(construct<WaitSpec>(fileUnitSpec),
     construct<WaitSpec>("END =" >> endLabel),
     construct<WaitSpec>("EOR =" >> eorLabel),
     construct<WaitSpec>("ERR =" >> errLabel),
@@ -344,8 +359,7 @@ TYPE_CONTEXT_PARSER("REWIND statement"_en_US,
 // R1229 flush-spec ->
 //         [UNIT =] file-unit-number | IOSTAT = scalar-int-variable |
 //         IOMSG = iomsg-variable | ERR = label
-TYPE_PARSER(
-    construct<PositionOrFlushSpec>(maybe("UNIT ="_tok) >> fileUnitNumber) ||
+TYPE_PARSER(construct<PositionOrFlushSpec>(fileUnitSpec) ||
     construct<PositionOrFlushSpec>("IOMSG =" >> msgVariable) ||
     construct<PositionOrFlushSpec>("IOSTAT =" >> statVariable) ||
     construct<PositionOrFlushSpec>("ERR =" >> errLabel))
@@ -387,7 +401,7 @@ TYPE_CONTEXT_PARSER("FLUSH statement"_en_US,
 //         @ | CARRIAGECONTROL = scalar-default-char-variable
 //           | CONVERT = scalar-default-char-variable
 //           | DISPOSE = scalar-default-char-variable
-TYPE_PARSER(first(construct<InquireSpec>(maybe("UNIT ="_tok) >> fileUnitNumber),
+TYPE_PARSER(first(construct<InquireSpec>(fileUnitSpec),
     construct<InquireSpec>("FILE =" >> fileNameExpr),
     construct<InquireSpec>(
         "ACCESS =" >> construct<InquireSpec::CharVar>(
