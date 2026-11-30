@@ -11261,6 +11261,7 @@ cc_library(
         "include/mlir/Dialect/OpenACCMPCommon/Interfaces/AtomicInterfaces.h",
         "include/mlir/Dialect/OpenACCMPCommon/Interfaces/OpenACCMPOpsInterfaces.h",
     ],
+    features = ["-parse_headers"],
     includes = ["include"],
     deps = [
         ":ArithDialect",
