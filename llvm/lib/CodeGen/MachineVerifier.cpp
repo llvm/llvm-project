@@ -2727,7 +2727,8 @@ MachineVerifier::visitMachineOperand(const MachineOperand *MO, unsigned MONum) {
     if (!Reg)
       return;
 
-    // TODO: verify that physreg earlyclobber ops are not used.
+    // FIXME: verify physreg earlyclobber uses as well, once all backends
+    // are fixed.
     // Check that an early-clobber def does not clobber any untied input in the
     // instruction. Skip those checks for physical registers, as it might be
     // expected for the register to be clobbered. E.g. because the vreg was
