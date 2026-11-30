@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Interfaces/InferIntRangeInterface.h"
+#include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/MLIRContext.h"
 #include "mlir/Interfaces/Utils/InferIntRangeCommon.h"
 #include "llvm/ADT/APInt.h"
 #include <array>
@@ -262,4 +264,38 @@ TEST(IntRangeInference, SignedCeilDivMinDividend) {
         intrange::inferCeilDivS(interval),
         ConstantIntRanges::fromSigned((min + 1).sdiv(two), -min.sdiv(two)));
   }
+}
+
+TEST(IntRangeAttrs, StorageBitwidth) {
+  MLIRContext context;
+  Type i32 = IntegerType::get(&context, 32);
+  Type index = IndexType::get(&context);
+  Type f32 = Float32Type::get(&context);
+  Type vecI32 = VectorType::get({2}, i32);
+  Type vecF32 = VectorType::get({2}, f32);
+
+  EXPECT_EQ(ConstantIntRanges::getStorageBitwidth(i32), 32u);
+  EXPECT_EQ(ConstantIntRanges::getStorageBitwidth(index),
+            IndexType::kInternalStorageBitWidth);
+  EXPECT_EQ(ConstantIntRanges::getStorageBitwidth(f32), 0u);
+  EXPECT_EQ(ConstantIntRanges::getStorageBitwidth(vecI32), 32u);
+  EXPECT_EQ(ConstantIntRanges::getStorageBitwidth(vecF32), 0u);
+  EXPECT_EQ(
+      ConstantIntRanges::getStorageBitwidth(RankedTensorType::get({4}, i32)),
+      32u);
+  EXPECT_EQ(ConstantIntRanges::getStorageBitwidth(UnrankedTensorType::get(i32)),
+            32u);
+  EXPECT_EQ(
+      ConstantIntRanges::getStorageBitwidth(RankedTensorType::get({4}, vecI32)),
+      32u);
+  EXPECT_EQ(
+      ConstantIntRanges::getStorageBitwidth(RankedTensorType::get({4}, vecF32)),
+      0u);
+  EXPECT_EQ(ConstantIntRanges::getStorageBitwidth(MemRefType::get({4}, i32)),
+            0u);
+  EXPECT_EQ(
+      ConstantIntRanges::getStorageBitwidth(UnrankedMemRefType::get(i32, 0)),
+      0u);
+  EXPECT_EQ(ConstantIntRanges::getStorageBitwidth(MemRefType::get({4}, vecI32)),
+            0u);
 }

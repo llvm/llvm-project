@@ -153,17 +153,19 @@ func.func @from_elements_empty(%i: index) -> i8 {
 
 // -----
 
-// Tensors with non-integer/index elements (e.g., vectors) fall back to the
-// maximal range instead of forwarding ranges of mismatched bitwidth.
+// Ranges propagate through tensors with integer vector elements. Extracted
+// constant vectors fold to constants, while tensor-of-vector values are not
+// materialized as dense constants.
 
-// CHECK-LABEL: @tensor_of_vector
-// CHECK: %[[e0:.+]] = tensor.extract
-// CHECK: %[[e1:.+]] = tensor.extract
-// CHECK: %[[e2:.+]] = tensor.extract
-// CHECK: %[[sum0:.+]] = arith.addi %[[e0]], %[[e1]] : vector<2xi32>
-// CHECK: %[[sum1:.+]] = arith.addi %[[sum0]], %[[e2]] : vector<2xi32>
-// CHECK: return %[[sum1]]
-func.func @tensor_of_vector(%t: tensor<4xvector<2xi32>>, %i: index) -> vector<2xi32> {
+// CHECK-LABEL: @tensor_of_vector_constant
+// CHECK-DAG: %[[c1:.+]] = arith.constant dense<1> : vector<2xi32>
+// CHECK-DAG: %[[c2:.+]] = arith.constant dense<2> : vector<2xi32>
+// CHECK: %[[splat:.+]] = tensor.splat %[[c1]] : tensor<4xvector<2xi32>>
+// CHECK: %[[ins:.+]] = tensor.insert %[[c1]] into %{{.*}} : tensor<4xvector<2xi32>>
+// CHECK: %[[e1:.+]] = tensor.extract %[[ins]]
+// CHECK: %[[sum:.+]] = arith.addi %[[c2]], %[[e1]] : vector<2xi32>
+// CHECK: return %[[splat]], %[[sum]]
+func.func @tensor_of_vector_constant(%t: tensor<4xvector<2xi32>>, %i: index) -> (tensor<4xvector<2xi32>>, vector<2xi32>) {
   %c0 = arith.constant 0 : index
   %c1 = arith.constant dense<1> : vector<2xi32>
   %0 = tensor.splat %c1 : tensor<4xvector<2xi32>>
@@ -172,9 +174,43 @@ func.func @tensor_of_vector(%t: tensor<4xvector<2xi32>>, %i: index) -> vector<2x
   %e0 = tensor.extract %0[%i] : tensor<4xvector<2xi32>>
   %e1 = tensor.extract %1[%i] : tensor<4xvector<2xi32>>
   %e2 = tensor.extract %2[%c0] : tensor<1xvector<2xi32>>
-  %sum0 = arith.addi %e0, %e1 : vector<2xi32>
-  %sum1 = arith.addi %sum0, %e2 : vector<2xi32>
-  return %sum1 : vector<2xi32>
+  %sum0 = arith.addi %e0, %e2 : vector<2xi32>
+  %sum1 = arith.addi %sum0, %e1 : vector<2xi32>
+  return %0, %sum1 : tensor<4xvector<2xi32>>, vector<2xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @tensor_of_vector_bounds
+// CHECK: %[[e0:.+]] = tensor.extract
+// CHECK: %[[r0:.+]] = test.reflect_bounds <umin = 1 : ui32, umax = 12 : ui32, smin = 1 : si32, smax = 12 : si32> %[[e0]]
+// CHECK: %[[e1:.+]] = tensor.extract
+// CHECK: %[[r1:.+]] = test.reflect_bounds <umin = 1 : ui32, umax = 7 : ui32, smin = 1 : si32, smax = 7 : si32> %[[e1]]
+// CHECK: return %[[r0]], %[[r1]]
+func.func @tensor_of_vector_bounds(%i: index, %j: index, %n: index) -> (vector<2xi32>, vector<2xi32>) {
+  %0 = test.with_bounds <umin = 1 : ui32, umax = 2 : ui32, smin = 1 : si32, smax = 2 : si32> : vector<2xi32>
+  %1 = test.with_bounds <umin = 5 : ui32, umax = 7 : ui32, smin = 5 : si32, smax = 7 : si32> : vector<2xi32>
+  %2 = test.with_bounds <umin = 10 : ui32, umax = 12 : ui32, smin = 10 : si32, smax = 12 : si32> : vector<2xi32>
+  %splat = tensor.splat %0[%n] : tensor<?xvector<2xi32>>
+  %ins = tensor.insert %2 into %splat[%i] : tensor<?xvector<2xi32>>
+  %e0 = tensor.extract %ins[%j] : tensor<?xvector<2xi32>>
+  %r0 = test.reflect_bounds %e0 : vector<2xi32>
+  %from = tensor.from_elements %0, %1 : tensor<2xvector<2xi32>>
+  %e1 = tensor.extract %from[%i] : tensor<2xvector<2xi32>>
+  %r1 = test.reflect_bounds %e1 : vector<2xi32>
+  return %r0, %r1 : vector<2xi32>, vector<2xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @tensor_of_float_vector
+// CHECK: %[[e:.+]] = tensor.extract
+// CHECK: return %[[e]]
+func.func @tensor_of_float_vector(%t: tensor<4xvector<2xf32>>, %i: index) -> vector<2xf32> {
+  %c1 = arith.constant dense<1.0> : vector<2xf32>
+  %0 = tensor.insert %c1 into %t[%i] : tensor<4xvector<2xf32>>
+  %e = tensor.extract %0[%i] : tensor<4xvector<2xf32>>
+  return %e : vector<2xf32>
 }
 
 // -----

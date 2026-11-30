@@ -1407,11 +1407,6 @@ void ExtractOp::getAsmResultNames(
 
 void ExtractOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
                                   SetIntRangeFn setResultRanges) {
-  if (!getResult().getType().isIntOrIndex()) {
-    setResultRanges(getResult(),
-                    IntegerValueRange::getMaxRange(getResult()).getValue());
-    return;
-  }
   setResultRanges(getResult(), argRanges.front());
 }
 
@@ -1514,9 +1509,8 @@ void FromElementsOp::getAsmResultNames(
 
 void FromElementsOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
                                        SetIntRangeFn setResultRanges) {
-  // Empty tensors have no element ranges to union, and non-integer/index
-  // elements (e.g., vectors) may differ in storage bitwidth from the tensor.
-  if (argRanges.empty() || !getType().getElementType().isIntOrIndex()) {
+  if (argRanges.empty()) {
+    // TODO: Return an empty/poison range once ConstantIntRanges models poison.
     setResultRanges(getResult(),
                     IntegerValueRange::getMaxRange(getResult()).getValue());
     return;
@@ -1708,11 +1702,6 @@ void InsertOp::getAsmResultNames(
 
 void InsertOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
                                  SetIntRangeFn setResultRanges) {
-  if (!getType().getElementType().isIntOrIndex()) {
-    setResultRanges(getResult(),
-                    IntegerValueRange::getMaxRange(getResult()).getValue());
-    return;
-  }
   setResultRanges(getResult(), argRanges[0].rangeUnion(argRanges[1]));
 }
 
@@ -4135,11 +4124,6 @@ void SplatOp::getAsmResultNames(
 
 void SplatOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
                                 SetIntRangeFn setResultRanges) {
-  if (!getType().getElementType().isIntOrIndex()) {
-    setResultRanges(getResult(),
-                    IntegerValueRange::getMaxRange(getResult()).getValue());
-    return;
-  }
   setResultRanges(getResult(), argRanges.front());
 }
 

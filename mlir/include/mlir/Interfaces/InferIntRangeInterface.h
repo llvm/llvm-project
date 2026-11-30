@@ -52,9 +52,11 @@ public:
   const APInt &smax() const;
 
   /// Return the bitwidth that should be used for integer ranges describing
-  /// `type`. For concrete integer types, this is their bitwidth, for `index`,
-  /// this is the internal storage bitwidth of `index` attributes, and for
-  /// non-integer types this is 0.
+  /// `type`, unwrapping nested value-semantics shaped types (such as tensors
+  /// and vectors) to their scalar element type. For concrete integer types,
+  /// this is their bitwidth, for `index`, this is the internal storage bitwidth
+  /// of `index` attributes, and for non-integer or non-value-semantics types
+  /// (such as `memref`) this is 0.
   static unsigned getStorageBitwidth(Type type);
 
   /// Create a `ConstantIntRanges` with the maximum bounds for the width
