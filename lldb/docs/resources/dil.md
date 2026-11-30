@@ -190,10 +190,10 @@ running code in the target (and potentially changing the program state) when it
 is not necessary, it is better for users to use either `v` or `expr` explicitly,
 and avoid `dwim-print` or `p`.
 
-`target variable` now also uses DIL and can be used to evaluate expressions that
+`target variable` also uses DIL and can be used to evaluate expressions that
 include global variables without running the program. If the program was launched
-and there is a current stack frame, DIL called from `target variable` will not
-look up local variables and use only the target as evaluation context.
+and there is a current stack frame, DIL will still use only the target as
+evaluation context and will not look up local variables.
 
 ### User options and flags to control using DIL
 
