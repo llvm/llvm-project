@@ -2,13 +2,16 @@
 ; RUN: opt -passes=constraint-elimination -S %s | FileCheck %s
 
 declare void @use(i1)
+declare void @llvm.assume(i1)
 
-define void @iv_known_non_negative_iv_constant_trip_count_uge() {
-; CHECK-LABEL: @iv_known_non_negative_iv_constant_trip_count_uge(
+define void @iv_known_non_negative_iv_constant_bound_uge(i8 %start) {
+; CHECK-LABEL: @iv_known_non_negative_iv_constant_bound_uge(
 ; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[START_POS:%.*]] = icmp sge i8 [[START:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[START_POS]])
 ; CHECK-NEXT:    br label [[LOOP_HEADER:%.*]]
 ; CHECK:       loop.header:
-; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp uge i8 [[IV]], 2
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP_LATCH]], label [[EXIT_1:%.*]]
 ; CHECK:       loop.latch:
@@ -22,10 +25,12 @@ define void @iv_known_non_negative_iv_constant_trip_count_uge() {
 ; CHECK-NEXT:    ret void
 ;
 entry:
+  %start.pos = icmp sge i8 %start, 0
+  call void @llvm.assume(i1 %start.pos)
   br label %loop.header
 
 loop.header:
-  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %iv = phi i8 [ %start, %entry ], [ %iv.next, %loop.latch ]
   %cmp = icmp uge i8 %iv, 2
   br i1 %cmp, label %loop.latch, label %exit.1
 
@@ -140,7 +145,7 @@ define void @iv_known_non_negative_iv_variable_trip_count_ugt(i8 %N) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP_HEADER:%.*]]
 ; CHECK:       loop.header:
-; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ 1, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i8 [[IV]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP_LATCH]], label [[EXIT_1:%.*]]
 ; CHECK:       loop.latch:
@@ -159,7 +164,7 @@ entry:
   br label %loop.header
 
 loop.header:
-  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %iv = phi i8 [ 1, %entry ], [ %iv.next, %loop.latch ]
   %cmp = icmp ugt i8 %iv, %N
   br i1 %cmp, label %loop.latch, label %exit.1
 

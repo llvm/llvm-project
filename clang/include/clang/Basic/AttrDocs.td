@@ -1485,6 +1485,52 @@ See the OpenCL documentation for some more complete examples.
   }];
 }
 
+def CoopMatrixTypeDocs : Documentation {
+  let Category = DocCatType;
+  let Heading = "coop_mat";
+  let Content = [{
+The `coop_mat` attribute declares an OpenCL cooperative matrix type. Cooperative
+matrix operations are distributed across a set of invocations, such as a
+subgroup, allowing the implementation to optimize matrix multiply operations.
+
+The attribute is applied to a scalar numerical component type and takes four
+arguments:
+
+```c
+__attribute__((coop_mat(scope, rows, columns, use)))
+```
+- scope specifies the memory scope of the cooperative matrix.
+  Only one of the OpenCL memory scopes (memory_scope_sub_group) is supported for cooperative matrix.
+- rows specifies the number of rows in the matrix. It must be a constant expression.
+- columns specifies the number of columns in the matrix. It must be a constant expression.
+- use specifies the operand role of the matrix in coop_mat_muladd. It must be one of:
+  CLK_COOPERATIVE_MATRIX_A
+  CLK_COOPERATIVE_MATRIX_B
+  CLK_COOPERATIVE_MATRIX_ACCUMULATOR
+
+The coop_mat attribute can be used to declare local variables, function parameters, and function return values. Cooperative matrix types must not be used as kernel arguments.
+
+```c
+float vmat1 __attribute__((coop_mat(
+    memory_scope_sub_group,
+    8,
+    8,
+    CLK_COOPERATIVE_MATRIX_A)));
+
+typedef half chmat44 __attribute__((coop_mat(
+    memory_scope_sub_group,
+    4,
+    4,
+    CLK_COOPERATIVE_MATRIX_B)));
+chmat44 vmat2;
+```
+See [OpenCL C cl_khr_cooperative_matrix extension](https://github.com/KhronosGroup/OpenCL-Docs/pull/1627)
+for more details about the cooperative matrix usage and limitations.
+The OpenCL cooperative matrix extension is experimental, and its specification is still in draft form.
+This implementation and its interfaces may change.
+  }];
+}
+
 def DiagnoseIfDocs : Documentation {
   let Category = DocCatFunction;
   let Content = [{
@@ -3087,11 +3133,54 @@ so it is not a constant expression, and if -g is specified, its value is
 relocated. An enum defined in a struct or union with the attribute does not
 get the attribute.
 
-Where a constant is required, e.g., in an array bound, a case label, an array
-designator, the initializer of a global, static local or constexpr variable or
-an `"i"` operand of inline asm, the enumerator is not relocated and its value in
-the local enum is used. This is diagnosed by `-Wbpf-enum-not-relocated`, an
-error by default; `-Wno-error=` or `#pragma clang diagnostic` allows such a use.
+Where a constant is required, e.g., in an array bound, an array designator, the
+initializer of a global, static local or constexpr variable or an `"i"` operand
+of inline asm, the enumerator is not relocated and its value in the local enum
+is used. This is diagnosed by `-Wbpf-enum-not-relocated`, an error by default;
+`-Wno-error=` or `#pragma clang diagnostic` allows such a use.
+
+A case label of a switch is relocated, so that `case A:` behaves like
+`if (cond == A)`: the switch condition is compared with the relocated values
+before the other case labels, in source order. A relocated case label is not
+checked for duplicates or overlaps, since its value is only known at load time,
+e.g., two `case A:` labels are not diagnosed, and the second one is never taken.
+The values in the local enum are used for the other checks, e.g., `-Wswitch`.
+Without -g, or in a nodebug function, the values in the local enum are compared
+in the same way.
+
+If an enumerator does not exist in the kernel, libbpf poisons the instruction
+that loads its relocated value, and the verifier rejects the program if that
+instruction is reachable. A relocated case label is compared before the switch,
+so the program is rejected if the switch is reachable. An explicit
+`__builtin_preserve_enum_value()` call is relocated in a case label in the same
+way, so a case label can check whether an enumerator exists, e.g., with
+libbpf's `bpf_core_enum_value_exists()`:
+
+```c
+switch (x) {
+case A:
+  return 2;
+case bpf_core_enum_value_exists(enum E, B) ? B : -1:
+  return 1;
+default:
+  return 0;
+}
+```
+
+The relocated value of `B` is only loaded if `B` exists, and otherwise the case
+compares `x` with `-1`, so `-1` should not be a value of `x`. The local value of
+an explicit call, i.e., 1 for `bpf_core_enum_value_exists()` and the value in
+the local enum for `bpf_core_enum_value()`, is used for the checks above. An
+explicit call requires -g, as elsewhere.
+
+The `default:` label handles the enumerators that the kernel has but the local
+enum does not. `-fbpf-no-enum-reloc=` below is not an alternative for an enum
+whose values differ between kernels, since it disables the relocation for all
+enumerators of the enum.
+
+`-fbpf-no-enum-reloc=<enum>[,<enum>...]` disables the relocation for the named
+enums, or the typedef names of anonymous enums: their enumerators are always
+constants, as if the enums did not have the attribute.
 
 The macro `__BPF_FEATURE_ENUM_PRESERVE_ACCESS_INDEX` is defined if the
 attribute is supported on enum declarations.
@@ -3312,12 +3401,21 @@ the backend to generate appropriate function entry/exit code so that it can be
 used directly as an interrupt service routine.
 
 Permissible values for this parameter are `machine`, `supervisor`,
-`rnmi`, `qci-nest`, `qci-nonest`, `SiFive-CLIC-preemptible`, and
-`SiFive-CLIC-stack-swap`. If there is no parameter, then it defaults to
-`machine`.
+`rnmi`, `preemptible`, `push-pop`, `qci-nest`, `qci-nonest`,
+`SiFive-CLIC-preemptible`, and `SiFive-CLIC-stack-swap`. If there is no
+parameter, then it defaults to `machine`.
 
 The `rnmi` value is used for resumable non-maskable interrupts. It requires the
 standard Smrnmi extension.
+
+The `preemptible` and `push-pop` values are used with the ACLIC fast Interrupt
+extensions. The `preemptible` value requires `Smnip` for machine-mode
+interrupts or `Ssnip` for supervisor-mode interrupts. It saves the interrupt
+status and exception PC before re-enabling interrupts. The `push-pop` value
+requires `Smip` for machine-mode interrupts or `Ssip` for supervisor-mode
+interrupts. It assumes that `a0`-`a5` were saved by the interrupt trap and
+returns with `mipopret` or `sipopret`. These values may be combined with each
+other and with either `machine` or `supervisor`.
 
 The `qci-nest` and `qci-nonest` values require Qualcomm's Xqciint extension
 and are used for Machine-mode Interrupts and Machine-mode Non-maskable
@@ -3342,6 +3440,7 @@ to be emitted. In case of repeated declarations, the last one prevails.
 References:
 - [GCC RISC-V Attributes](https://gcc.gnu.org/onlinedocs/gcc/RISC-V-Function-Attributes.html)
 - [The RISC-V Instruction Set Manual Volume II: Privileged Architecture Version 1.10](https://docs.riscv.org/reference/isa/v1.10/_attachments/riscv-privileged.pdf)
+- [RISC-V Fast Interrupt v0.20](https://github.com/riscv/riscv-fast-interrupt/releases/tag/v0.20)
 - [Xqci extension v0.13](https://github.com/quic/riscv-unified-db/releases/tag/Xqci-0.13.0)
 - [SiFive Interrupt Cookbook Version 1.2](https://sifive.cdn.prismic.io/sifive/d1984d2b-c9b9-4c91-8de0-d68a5e64fa0f_sifive-interrupt-cookbook-v1p2.pdf)
   }];
@@ -6979,6 +7078,22 @@ the ABI. This variant aims to pass fixed-length vectors via vector registers,
 if possible, rather than through general-purpose registers.}];
 }
 
+def HexagonHLXVectorStackLimitDocs : Documentation {
+  let Category = DocCatFunction;
+  let Content = [{
+The ``hlx_vector_stack_limit`` attribute (Hexagon only) sets a limit, in bytes,
+on the HLX vector stack frame of a function. HLX vectors that are stored on the
+stack are placed on a separate stack in VTCM. If the function needs a larger
+vector stack frame, the compiler reports an error.
+
+The attribute overrides the limit set with ``-fhlx-vector-stack-limit=<bytes>``.
+
+.. code-block:: c
+
+  void foo(void) __attribute__((hlx_vector_stack_limit(8192)));
+  }];
+}
+
 def PreferredNameDocs : Documentation {
   let Category = DocCatDecl;
   let Content = [{
@@ -9790,8 +9905,13 @@ Currently supported built-ins:
 * `PointSize`: the GLSL equivalent is `gl_PointSize`. Must be a scalar
   `float`, or a `half` when native 16-bit types are not enabled (it is then
   treated as `float`). Can be used as a vertex or mesh shader output, or as a
-  hull, domain or geometry shader input or output. It cannot be used in a pixel
-  shader.
+  hull, domain or geometry shader input or output. It can be declared as a
+  pixel shader input, so that a pixel shader can reuse the vertex shader's
+  output struct, but Vulkan does not allow the pixel shader to use it.
+  Compilation fails if a read of the value survives optimization. At `-O0`,
+  it also fails for an unread struct field, because the entry point copies
+  every field of the struct. An unread scalar input compiles at every
+  optimization level. It cannot be a pixel shader output.
 
 A declaration annotated with `[[vk::builtin]]` does not take part in
 `vk::location` assignment, and cannot also be annotated with `[[vk::location]]`.
