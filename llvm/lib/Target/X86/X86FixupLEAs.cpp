@@ -766,7 +766,8 @@ MachineInstr *FixupLEAsImpl::buildOffsetAdd(MachineInstr &MI,
             .addReg(DestReg);
     LLVM_DEBUG(AddMI->dump(););
     return AddMI;
-  } else if (Offset.isImm() && Offset.getImm() == 128) {
+  }
+  if (Offset.isImm() && Offset.getImm() == 128) {
     // ADD of +128 needs a 32-bit immediate, while SUB of -128 fits the
     // sign-extended 8-bit form, three bytes shorter. EFLAGS is dead
     // (checked by the caller), so the different flag results don't matter.
@@ -777,15 +778,14 @@ MachineInstr *FixupLEAsImpl::buildOffsetAdd(MachineInstr &MI,
             .addImm(-128);
     LLVM_DEBUG(AddMI->dump(););
     return AddMI;
-  } else {
-    unsigned NewOpc = getADDriFromLEA(MI.getOpcode(), Offset);
-    MachineInstr *AddMI =
-        BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(NewOpc), DestReg)
-            .addReg(DestReg)
-            .add(Offset);
-    LLVM_DEBUG(AddMI->dump(););
-    return AddMI;
   }
+  unsigned NewOpc = getADDriFromLEA(MI.getOpcode(), Offset);
+  MachineInstr *AddMI =
+      BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(NewOpc), DestReg)
+          .addReg(DestReg)
+          .add(Offset);
+  LLVM_DEBUG(AddMI->dump(););
+  return AddMI;
 }
 
 void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
