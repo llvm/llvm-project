@@ -482,7 +482,8 @@ void DeclarationNameInfo::printName(raw_ostream &OS, PrintingPolicy Policy) cons
       else if (Name.getNameKind() == DeclarationName::CXXConversionFunctionName)
         OS << "operator ";
       Policy.adjustForCPlusPlus();
-      Policy.SuppressScope = true;
+      if (Name.getNameKind() != DeclarationName::CXXConversionFunctionName)
+        Policy.SuppressScope = true;
       OS << TInfo->getType().getAsString(Policy);
     } else
       Name.print(OS, Policy);

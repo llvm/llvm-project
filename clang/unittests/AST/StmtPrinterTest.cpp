@@ -204,6 +204,24 @@ TEST(StmtPrinter, TestCXXConversionDeclExplicit) {
     // WRONG; Should be: (a & b).operator void *()
 }
 
+TEST(StmtPrinter, TestCXXConversionQualified) {
+  ASSERT_TRUE(PrintedStmtCXXMatches(StdVer::CXX98,
+                                    "namespace ns { struct A {}; }"
+                                    "template <class T>"
+                                    "void f(T t) { t.operator ns::A(); }",
+                                    FunctionBodyMatcher("f"),
+                                    "t.operator ns::A()"));
+}
+
+TEST(StmtPrinter, TestCXXConversionTemplateQualified) {
+  ASSERT_TRUE(
+      PrintedStmtCXXMatches(StdVer::CXX98,
+                            "namespace ns { template<class T> struct A {}; }"
+                            "template <class T>"
+                            "void f(T t) { t.operator ns::A<T>(); }",
+                            FunctionBodyMatcher("f"), "t.operator ns::A<T>()"));
+}
+
 TEST(StmtPrinter, TestCXXLamda) {
   ASSERT_TRUE(PrintedStmtCXXMatches(StdVer::CXX11,
     "void A() {"
