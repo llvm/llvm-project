@@ -329,3 +329,66 @@ define <4 x bfloat> @negzero_v4bf16(<4 x bfloat> %a) {
 ; CHECK-NEXT:    ret
   ret <4 x bfloat> <bfloat -0.0, bfloat -0.0, bfloat -0.0, bfloat -0.0>
 }
+
+define <4 x i32> @repeated_half_v4i32(i32 %a, i32 %b) {
+; CHECK-SD-LABEL: repeated_half_v4i32:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    fmov s0, w0
+; CHECK-SD-NEXT:    mov v0.s[1], w1
+; CHECK-SD-NEXT:    mov v0.d[1], v0.d[0]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: repeated_half_v4i32:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    fmov s0, w0
+; CHECK-GI-NEXT:    mov v0.s[1], w1
+; CHECK-GI-NEXT:    mov v0.s[2], w0
+; CHECK-GI-NEXT:    mov v0.s[3], w1
+; CHECK-GI-NEXT:    ret
+  %v0 = insertelement <4 x i32> poison, i32 %a, i64 0
+  %v1 = insertelement <4 x i32> %v0, i32 %b, i64 1
+  %v2 = insertelement <4 x i32> %v1, i32 %a, i64 2
+  %v3 = insertelement <4 x i32> %v2, i32 %b, i64 3
+  ret <4 x i32> %v3
+}
+
+define <8 x i16> @repeated_half_undef_v8i16(i16 %a, i16 %b, i16 %c, i16 %d) {
+; CHECK-SD-LABEL: repeated_half_undef_v8i16:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    fmov s0, w0
+; CHECK-SD-NEXT:    mov v0.h[1], w1
+; CHECK-SD-NEXT:    mov v0.h[2], w2
+; CHECK-SD-NEXT:    mov v0.h[3], w3
+; CHECK-SD-NEXT:    mov v0.d[1], v0.d[0]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: repeated_half_undef_v8i16:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    fmov s0, w0
+; CHECK-GI-NEXT:    mov v0.h[1], w1
+; CHECK-GI-NEXT:    mov v0.h[2], w2
+; CHECK-GI-NEXT:    mov v0.h[3], w3
+; CHECK-GI-NEXT:    mov v0.h[4], w0
+; CHECK-GI-NEXT:    mov v0.h[6], w2
+; CHECK-GI-NEXT:    mov v0.h[7], w3
+; CHECK-GI-NEXT:    ret
+  %v0 = insertelement <8 x i16> poison, i16 %a, i64 0
+  %v1 = insertelement <8 x i16> %v0, i16 %b, i64 1
+  %v2 = insertelement <8 x i16> %v1, i16 %c, i64 2
+  %v3 = insertelement <8 x i16> %v2, i16 %d, i64 3
+  %v4 = insertelement <8 x i16> %v3, i16 %a, i64 4
+  %v6 = insertelement <8 x i16> %v4, i16 %c, i64 6
+  %v7 = insertelement <8 x i16> %v6, i16 %d, i64 7
+  ret <8 x i16> %v7
+}
+
+define <8 x i16> @undef_upper_half_v8i16(i16 %a, i16 %b) {
+; CHECK-LABEL: undef_upper_half_v8i16:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fmov s0, w0
+; CHECK-NEXT:    mov v0.h[1], w1
+; CHECK-NEXT:    ret
+  %v0 = insertelement <8 x i16> poison, i16 %a, i64 0
+  %v1 = insertelement <8 x i16> %v0, i16 %b, i64 1
+  ret <8 x i16> %v1
+}

@@ -17643,6 +17643,28 @@ SDValue AArch64TargetLowering::LowerBUILD_VECTOR(SDValue Op,
     }
   }
 
+  // If the upper half of a 128-bit vector repeats the lower half, build the
+  // lower half and duplicate it, e.g. (a, b, a, b) is (a, b) twice. Undef upper
+  // lanes repeat anything, but an all-undef upper half needs no copy.
+  if (VT.is128BitVector()) {
+    unsigned Half = NumElts / 2;
+    auto IsRepeatedLane = [&](unsigned I) {
+      SDValue Hi = Op.getOperand(I + Half);
+      return Hi.isUndef() || Hi == Op.getOperand(I);
+    };
+    auto IsDefinedHiLane = [&](unsigned I) {
+      return !Op.getOperand(I + Half).isUndef();
+    };
+    if (all_of(seq(Half), IsRepeatedLane) &&
+        any_of(seq(Half), IsDefinedHiLane)) {
+      EVT HalfVT = VT.getHalfNumVectorElementsVT(*DAG.getContext());
+      SDValue Lo = DAG.getBuildVector(HalfVT, DL, Op->ops().take_front(Half));
+      if (SDValue LoweredLo = LowerBUILD_VECTOR(Lo, DAG))
+        Lo = LoweredLo;
+      return DAG.getNode(ISD::CONCAT_VECTORS, DL, VT, Lo, Lo);
+    }
+  }
+
   // If all else fails, just use a sequence of INSERT_VECTOR_ELT when we
   // know the default expansion would otherwise fall back on something even
   // worse. For a vector with one or two non-undef values, that's
