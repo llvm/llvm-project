@@ -835,7 +835,7 @@ void MergeFunctions::writeThunk(Function *F, Function *G) {
   ++NumThunksWritten;
 }
 
-// Whether F may be replaced by an alias to G.
+// Whether F and G may be merged by replacing G with an alias to F.
 static bool canCreateAliasFor(const IPOOptions &Opts, Function *F,
                               Function *G) {
   if (!Opts.mergefunc_use_aliases || !F->hasGlobalUnnamedAddr() ||
@@ -845,6 +845,8 @@ static bool canCreateAliasFor(const IPOOptions &Opts, Function *F,
   // We should only see linkages supported by aliases here
   assert(F->hasLocalLinkage() || F->hasExternalLinkage() ||
          F->hasWeakLinkage() || F->hasLinkOnceLinkage());
+  assert(G->hasLocalLinkage() || G->hasExternalLinkage() ||
+         G->hasWeakLinkage() || G->hasLinkOnceLinkage());
   return true;
 }
 
