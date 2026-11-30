@@ -2016,8 +2016,16 @@ public:
   }
 
   void visitUsedDecl(SourceLocation Loc, Decl *D) {
-    if (isa<VarDecl>(D))
+    if (auto *VD = dyn_cast<VarDecl>(D)) {
+      // Functions that a constant variable refers to can be called through
+      // its value.
+      VarDecl *InitDecl = VD->getInitializingDeclaration();
+      if (InitDecl && InitDecl->hasGlobalStorage() &&
+          InitDecl->isUsableInConstantExpressions(S.Context))
+        if (const APValue *Value = InitDecl->evaluateValue())
+          visitFunctionsInValue(*Value, Loc);
       return;
+    }
     if (auto *FD = dyn_cast<FunctionDecl>(D))
       checkFunc(Loc, FD);
     else
@@ -2049,11 +2057,49 @@ public:
     }
   }
 
-  // Skip constant expressions evaluated at compile time.
+  // A value computed at compile time can still refer to functions that are
+  // called at run time, for example through a function pointer.
+  void visitFunctionsInValue(const APValue &V, SourceLocation Loc) {
+    switch (V.getKind()) {
+    case APValue::LValue:
+      if (const auto *VD = V.getLValueBase().dyn_cast<const ValueDecl *>())
+        if (const auto *FD = dyn_cast<FunctionDecl>(VD))
+          asImpl().visitUsedDecl(Loc, const_cast<FunctionDecl *>(FD));
+      break;
+    case APValue::MemberPointer:
+      if (const auto *FD =
+              dyn_cast_or_null<FunctionDecl>(V.getMemberPointerDecl()))
+        asImpl().visitUsedDecl(Loc, const_cast<FunctionDecl *>(FD));
+      break;
+    case APValue::Struct:
+      for (unsigned I = 0, N = V.getStructNumBases(); I != N; ++I)
+        visitFunctionsInValue(V.getStructBase(I), Loc);
+      for (unsigned I = 0, N = V.getStructNumFields(); I != N; ++I)
+        visitFunctionsInValue(V.getStructField(I), Loc);
+      break;
+    case APValue::Union:
+      visitFunctionsInValue(V.getUnionValue(), Loc);
+      break;
+    case APValue::Array:
+      for (unsigned I = 0, N = V.getArrayInitializedElts(); I != N; ++I)
+        visitFunctionsInValue(V.getArrayInitializedElt(I), Loc);
+      if (V.hasArrayFiller())
+        visitFunctionsInValue(V.getArrayFiller(), Loc);
+      break;
+    default:
+      break;
+    }
+  }
+
+  // Skip constant expressions evaluated at compile time, except for the
+  // functions their values refer to.
   void VisitConstantExpr(ConstantExpr *E) {
     if (E->getResultStorageKind() != ConstantResultStorageKind::None ||
-        E->isImmediateInvocation())
+        E->isImmediateInvocation()) {
+      if (E->hasAPValueResult())
+        visitFunctionsInValue(E->getAPValueResult(), E->getBeginLoc());
       return;
+    }
     Inherited::VisitConstantExpr(E);
   }
 
@@ -2071,16 +2117,25 @@ public:
               asImpl().visitUsedDecl(Dtor->getLocation(), Dtor);
         }
 
-    // Skip initializers evaluated at compile time.
+    // Skip initializers evaluated at compile time, except for the functions
+    // their values refer to.
     auto IsConstantInitialized = [&](const Decl *D) {
       const auto *VD = dyn_cast<VarDecl>(D);
       return VD && VD->isUsableInConstantExpressions(S.Context);
     };
     if (llvm::any_of(DS->decls(), IsConstantInitialized)) {
-      for (auto *D : DS->decls())
-        if (auto *VD = dyn_cast<VarDecl>(D); VD && !IsConstantInitialized(VD))
+      for (auto *D : DS->decls()) {
+        auto *VD = dyn_cast<VarDecl>(D);
+        if (!VD)
+          continue;
+        if (!IsConstantInitialized(VD)) {
           if (Expr *Init = VD->getInit())
             this->Visit(Init);
+        } else if (Expr *Init = VD->getInit()) {
+          if (const APValue *Value = VD->evaluateValue())
+            visitFunctionsInValue(*Value, Init->getBeginLoc());
+        }
+      }
       return;
     }
 
