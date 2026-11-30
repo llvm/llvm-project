@@ -1,13 +1,12 @@
 // RUN: fir-opt --flang-algebraic-simplification %s | FileCheck %s
-// RUN: fir-opt --flang-algebraic-simplification="keep-negative-complex-powi=false" %s | FileCheck %s --check-prefix=ALL
+// RUN: fir-opt --flang-algebraic-simplification="keep-negative-complex-powi=false" %s | FileCheck %s --check-prefix=ALL --implicit-check-not=complex.powi
 
 // A complex power with a negative constant exponent stays a power. The other
 // powers are still simplified.
 
-// ALL-NOT: complex.powi
-
 // CHECK-LABEL: func.func @negative_exponent(
-// CHECK: complex.powi %{{.*}}, %c-2_i32 fastmath<contract> : complex<f64>, i32
+// CHECK: %[[C:.*]] = arith.constant -2 : i32
+// CHECK: complex.powi %{{.*}}, %[[C]] fastmath<contract> : complex<f64>, i32
 // CHECK-NOT: complex.div
 // CHECK: return
 // ALL-LABEL: func.func @negative_exponent(
@@ -22,7 +21,8 @@ func.func @negative_exponent(%a: !fir.ref<complex<f64>>, %b: !fir.ref<complex<f6
 }
 
 // CHECK-LABEL: func.func @negative_i64_exponent(
-// CHECK: complex.powi %{{.*}}, %c-3_i64 : complex<f32>, i64
+// CHECK: %[[C:.*]] = arith.constant -3 : i64
+// CHECK: complex.powi %{{.*}}, %[[C]] : complex<f32>, i64
 // CHECK-NOT: complex.div
 // CHECK: return
 func.func @negative_i64_exponent(%a: !fir.ref<complex<f32>>, %b: !fir.ref<complex<f32>>) {

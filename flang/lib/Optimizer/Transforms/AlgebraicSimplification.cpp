@@ -28,8 +28,10 @@ using namespace mlir;
 namespace {
 struct AlgebraicSimplification
     : public fir::impl::AlgebraicSimplificationBase<AlgebraicSimplification> {
-  AlgebraicSimplification(const GreedyRewriteConfig &rewriteConfig) {
+  AlgebraicSimplification(const GreedyRewriteConfig &rewriteConfig,
+                          bool keepNegativeComplexPowi = true) {
     config = rewriteConfig;
+    this->keepNegativeComplexPowi = keepNegativeComplexPowi;
   }
 
   void runOnOperation() override;
@@ -90,7 +92,9 @@ std::unique_ptr<mlir::Pass> fir::createAlgebraicSimplificationPass() {
   return std::make_unique<AlgebraicSimplification>(GreedyRewriteConfig());
 }
 
-std::unique_ptr<mlir::Pass> fir::createAlgebraicSimplificationPass(
-    const mlir::GreedyRewriteConfig &config) {
-  return std::make_unique<AlgebraicSimplification>(config);
+std::unique_ptr<mlir::Pass>
+fir::createAlgebraicSimplificationPass(const mlir::GreedyRewriteConfig &config,
+                                       bool keepNegativeComplexPowi) {
+  return std::make_unique<AlgebraicSimplification>(config,
+                                                   keepNegativeComplexPowi);
 }
