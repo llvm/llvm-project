@@ -235,3 +235,35 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK: store ptr %[[START]],
 // CHECK: call void @__tgt_target_data_update_mapper({{.*}}ptr @.offload_sizes, ptr @.offload_maptypes,
 // CHECK: ret void
+
+// -----
+
+// Selecting one element in every dimension is contiguous whatever the strides,
+// so no descriptor is needed. The size must still be zero for an unallocated
+// descriptor, as the descriptor's first-dimension count would be.
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  llvm.func @single_element_update(%descriptor: !llvm.ptr, %i: i64, %j: i64, %stride0: i64, %stride1: i64) {
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c3 = llvm.mlir.constant(3 : i64) : i64
+    %b0 = omp.map.bounds lower_bound(%i : i64) upper_bound(%i : i64) extent(%c3 : i64) stride(%stride0 : i64) start_idx(%c1 : i64) stride_in_bytes(true)
+    %b1 = omp.map.bounds lower_bound(%j : i64) upper_bound(%j : i64) extent(%c3 : i64) stride(%stride1 : i64) start_idx(%c1 : i64) stride_in_bytes(true)
+    %to = omp.map.info var_ptr(%descriptor : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<2 x array<3 x i64>>)>) map_clauses(to) capture(ByRef) var_ptr_ptr(%descriptor : !llvm.ptr, i32) bounds(%b0, %b1) -> !llvm.ptr
+    omp.target_update map_entries(%to : !llvm.ptr)
+    llvm.return
+  }
+}
+
+// CHECK: @.offload_maptypes = {{.*}}[1 x i64] [i64 1]
+// CHECK-LABEL: define void @single_element_update(
+// CHECK-SAME: ptr %[[DESC:.*]], i64 %{{.*}}, i64 %{{.*}}, i64 %{{.*}}, i64 %{{.*}})
+// CHECK-NOT: %struct.descriptor_dim
+// CHECK: %[[ELEM:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64
+// CHECK: %[[SIZE:.*]] = select i1 %{{.*}}, i64 0, i64 %{{.*}}
+// CHECK: %[[BASE:.*]] = load ptr, ptr %[[DESC]]
+// CHECK-NEXT: %[[IS_NULL:.*]] = icmp eq ptr %[[BASE]], null
+// CHECK-NEXT: %[[GUARDED_SIZE:.*]] = select i1 %[[IS_NULL]], i64 0, i64 %[[SIZE]]
+// CHECK-NOT: %struct.descriptor_dim
+// CHECK: store ptr %[[ELEM]],
+// CHECK: store i64 %[[GUARDED_SIZE]],
+// CHECK: call void @__tgt_target_data_update_mapper({{.*}}ptr @.offload_maptypes,
+// CHECK: ret void
