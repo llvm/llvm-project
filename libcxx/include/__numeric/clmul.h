@@ -23,12 +23,12 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <__unsigned_integer _Tp>
-[[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr _Tp clmul(_Tp __x, _Tp __y) noexcept {
+[[nodiscard]] constexpr _Tp clmul(_Tp __x, _Tp __y) noexcept {
   return __builtin_elementwise_clmul(__x, __y);
 }
 
 template <__unsigned_integer _Tp>
-[[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr wide_result<_Tp> widening_clmul(_Tp __x, _Tp __y) noexcept {
+[[nodiscard]] constexpr wide_result<_Tp> widening_clmul(_Tp __x, _Tp __y) noexcept {
   using _Wide           = wide_result<_Tp>::_Wide;
   constexpr int __width = numeric_limits<_Tp>::digits;
 
