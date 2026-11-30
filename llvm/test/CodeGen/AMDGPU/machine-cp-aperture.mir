@@ -7,7 +7,6 @@
 # intermediate unless the target can copy the whole aperture to a VGPR pair.
 ---
 name: shared_base_to_vgpr
-tracksRegLiveness: true
 body: |
   bb.0:
     ; CHECK-LABEL: name: shared_base_to_vgpr
@@ -23,7 +22,6 @@ body: |
 ...
 ---
 name: shared_base_to_sgpr
-tracksRegLiveness: true
 body: |
   bb.0:
     ; CHECK-LABEL: name: shared_base_to_sgpr
@@ -37,7 +35,6 @@ body: |
 ...
 ---
 name: scalar_pair_to_vgpr
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $sgpr10_sgpr11
