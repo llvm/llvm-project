@@ -171,16 +171,18 @@ public:
       // If getTrue(False)Value() return nullptr, it means we are dealing with
       // select-like instructions on the branch where the actual computation is
       // happening. In that case the cost is equal to the cost of computation +
-      // cost of non-dependant on condition operand
-      InstructionCost Cost =
-          isa<GetElementPtrInst>(I)
-              ? TTI->getInstructionCost(I, TargetTransformInfo::TCK_Latency)
-              : TTI->getArithmeticInstrCost(
-                    getI()->getOpcode(), I->getType(),
-                    TargetTransformInfo::TCK_Latency,
-                    {TargetTransformInfo::OK_AnyValue,
-                     TargetTransformInfo::OP_None},
-                    {TTI::OK_UniformConstantValue, TTI::OP_PowerOf2});
+      // cost of non-dependant on condition operand. A GEP feeding the PHI
+      // can't be folded into an addressing mode, so cost it as an add.
+      unsigned Opcode = getI()->getOpcode();
+      Type *Ty = I->getType();
+      if (isa<GetElementPtrInst>(I)) {
+        Opcode = Instruction::Add;
+        Ty = I->getDataLayout().getIndexType(Ty);
+      }
+      InstructionCost Cost = TTI->getArithmeticInstrCost(
+          Opcode, Ty, TargetTransformInfo::TCK_Latency,
+          {TargetTransformInfo::OK_AnyValue, TargetTransformInfo::OP_None},
+          {TTI::OK_UniformConstantValue, TTI::OP_PowerOf2});
       auto TotalCost = Scaled64::get(Cost.getValue());
       if (auto *OpI = dyn_cast<Instruction>(I->getOperand(1 - CondIdx))) {
         auto It = InstCostMap.find(OpI);

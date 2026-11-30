@@ -1224,19 +1224,19 @@ define ptr @test_gep_leader(ptr %a.begin, ptr %b.begin, ptr %a.end) !prof !1 {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[A:%.*]] = phi ptr [ [[A_BEGIN:%.*]], [[ENTRY:%.*]] ], [ [[A_NEXT:%.*]], [[SELECT_END:%.*]] ]
 ; CHECK-NEXT:    [[B:%.*]] = phi ptr [ [[B_BEGIN:%.*]], [[ENTRY]] ], [ [[B_NEXT:%.*]], [[SELECT_END]] ]
-; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[A]], align 4
-; CHECK-NEXT:    [[Y:%.*]] = load i32, ptr [[B]], align 4
-; CHECK-NEXT:    [[C:%.*]] = icmp ult i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[X:%.*]] = load double, ptr [[A]], align 8
+; CHECK-NEXT:    [[Y:%.*]] = load double, ptr [[B]], align 8
+; CHECK-NEXT:    [[C:%.*]] = fcmp olt double [[X]], [[Y]]
 ; CHECK-NEXT:    [[A_STEP:%.*]] = zext i1 [[C]] to i64
 ; CHECK-NEXT:    [[NOT_C:%.*]] = xor i1 [[C]], true
 ; CHECK-NEXT:    [[B_STEP:%.*]] = zext i1 [[NOT_C]] to i64
 ; CHECK-NEXT:    [[C_FROZEN:%.*]] = freeze i1 [[C]]
 ; CHECK-NEXT:    br i1 [[C_FROZEN]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_FALSE_SINK:%.*]], !prof [[PROF4:![0-9]+]]
 ; CHECK:       select.true.sink:
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 1
+; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
 ; CHECK-NEXT:    br label [[SELECT_END]]
 ; CHECK:       select.false.sink:
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 1
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds double, ptr [[B]], i64 1
 ; CHECK-NEXT:    br label [[SELECT_END]]
 ; CHECK:       select.end:
 ; CHECK-NEXT:    [[A_NEXT]] = phi ptr [ [[TMP0]], [[SELECT_TRUE_SINK]] ], [ [[A]], [[SELECT_FALSE_SINK]] ]
@@ -1252,14 +1252,14 @@ entry:
 loop:
   %a = phi ptr [ %a.begin, %entry ], [ %a.next, %loop ]
   %b = phi ptr [ %b.begin, %entry ], [ %b.next, %loop ]
-  %x = load i32, ptr %a, align 4
-  %y = load i32, ptr %b, align 4
-  %c = icmp ult i32 %x, %y
+  %x = load double, ptr %a, align 8
+  %y = load double, ptr %b, align 8
+  %c = fcmp olt double %x, %y
   %a.step = zext i1 %c to i64
-  %a.next = getelementptr inbounds i32, ptr %a, i64 %a.step
+  %a.next = getelementptr inbounds double, ptr %a, i64 %a.step
   %not.c = xor i1 %c, true
   %b.step = zext i1 %not.c to i64
-  %b.next = getelementptr inbounds i32, ptr %b, i64 %b.step
+  %b.next = getelementptr inbounds double, ptr %b, i64 %b.step
   %more = icmp ne ptr %a.next, %a.end
   br i1 %more, label %loop, label %exit, !prof !0
 
