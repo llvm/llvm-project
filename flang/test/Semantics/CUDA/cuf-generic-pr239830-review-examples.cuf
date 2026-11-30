@@ -48,7 +48,10 @@ contains
   end subroutine
 end module review_2_1
 
-! Eugene on llvm#239830, 2026-11-20: the distances read [2, 3] in each specific although each actual differs.
+! Eugene on llvm#239830, 2026-11-20: a is at distance 2 from sa and 3 from sb, and b the other way
+! round, so neither specific is better for both actuals and the call is ambiguous. The distances are
+! compared in the dummy order of each specific, where both lists read [2, 3], so the tie is found by
+! comparing the distances of different actuals.
 ! Result: ambiguous.
 module review_2_2
   type :: t
