@@ -54,6 +54,7 @@ SystemZMCAsmInfoGOFF::SystemZMCAsmInfoGOFF(const Triple &TT,
   IsLittleEndian = false;
   MaxInstLength = 6;
   SupportsDebugInformation = true;
+  DwarfSectionOffSpecifierExpr = SystemZ::S_QCon;
 
   initializeAtSpecifiers(atSpecifiers);
 
@@ -79,21 +80,11 @@ SystemZMCAsmInfoGOFF::SystemZMCAsmInfoGOFF(const Triple &TT,
     MAI.printExpr(OS, *Expr.getSubExpr());
     OS << ')';
   };
-}
-
-const MCExpr *SystemZMCAsmInfoGOFF::getDwarfSectionOffsetExpr(
-    const MCSymbol *Sym, uint64_t Offset, MCContext &Ctx) const {
-  const MCExpr *Expr = MCSpecifierExpr::create(Sym, SystemZ::S_QCon, Ctx);
-  if (Offset)
-    Expr =
-        MCBinaryExpr::createAdd(Expr, MCConstantExpr::create(Offset, Ctx), Ctx);
-  return Expr;
-}
-
-bool SystemZMCAsmInfoGOFF::evaluateAsRelocatableImpl(
-    const MCSpecifierExpr &Expr, MCValue &Res, const MCAssembler *Asm) const {
-  if (!Expr.getSubExpr()->evaluateAsRelocatable(Res, Asm))
-    return false;
-  Res.setSpecifier(Expr.getSpecifier());
-  return true;
+  SpecifierExprEvaluateFn = [](const MCSpecifierExpr &Expr, MCValue &Res,
+                               const MCAssembler *Asm) {
+    if (!Expr.getSubExpr()->evaluateAsRelocatable(Res, Asm))
+      return false;
+    Res.setSpecifier(Expr.getSpecifier());
+    return true;
+  };
 }
