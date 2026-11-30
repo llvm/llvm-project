@@ -36,6 +36,10 @@ public:
   /// \param[in] thread_sp
   ///     The thread this frame belongs to.
   ///
+  /// \param[in] frame_list_idx
+  ///     The index of the frame in its frame list. Used as the CFA if the
+  ///     script object provides neither a PC nor a CFA.
+  ///
   /// \param[in] scripted_thread_interface_sp
   ///     The scripted thread interface (needed for ScriptedThread
   ///     compatibility). Can be nullptr for frames on real threads.
@@ -50,7 +54,7 @@ public:
   ///     An Expected containing the ScriptedFrame shared pointer if successful,
   ///     otherwise an error.
   static llvm::Expected<std::shared_ptr<ScriptedFrame>>
-  Create(lldb::ThreadSP thread_sp,
+  Create(lldb::ThreadSP thread_sp, uint32_t frame_list_idx,
          lldb::ScriptedThreadInterfaceSP scripted_thread_interface_sp,
          StructuredData::DictionarySP args_sp,
          StructuredData::Generic *script_object = nullptr);
