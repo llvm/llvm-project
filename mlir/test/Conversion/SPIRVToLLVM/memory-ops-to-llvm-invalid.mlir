@@ -41,6 +41,13 @@ spirv.func @copy_memory_unsupported_source_mask(%arg0: !spirv.ptr<f32, StorageBu
 
 // -----
 
+spirv.module Logical GLSL450 {
+  // expected-error@+1 {{failed to legalize operation 'spirv.GlobalVariable' that was explicitly marked illegal}}
+  spirv.GlobalVariable @untyped_var data_type(f32) : !spirv.untyped_ptr<Private>
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // spirv.Load and spirv.Store
 //===----------------------------------------------------------------------===//
