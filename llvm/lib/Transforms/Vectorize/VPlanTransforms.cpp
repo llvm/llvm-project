@@ -1995,7 +1995,7 @@ static void simplifyBlends(VPlan &Plan) {
       if (hasSingleElement(NonFalse)) {
         unsigned I = *NonFalse.begin();
         Blend.replaceAllUsesWith(VPBuilder(&Blend).createLogicalAnd(
-            Blend.getMask(I), Blend.getIncomingValue(I)));
+            Blend.getMask(I), Blend.getIncomingValue(I), Blend.getDebugLoc()));
         Blend.eraseFromParent();
         continue;
       }
