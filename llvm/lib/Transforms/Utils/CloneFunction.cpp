@@ -707,7 +707,8 @@ void PruningFunctionCloner::CloneBlock(
 }
 
 static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
-                                                Function::iterator Begin) {
+                                                Function::iterator Begin,
+                                                ClonedCodeInfo &CodeInfo) {
   // Simplify conditional branches and switches with a constant operand. We try
   // to prune these out when cloning, but if the simplification required
   // looking through PHI nodes, those are only available after forming the full
@@ -731,6 +732,11 @@ static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
     for (BasicBlock &BB : make_range(Begin, NewFunc->end()))
       if (!ReachableBlocks.contains(&BB))
         UnreachableBlocks.push_back(&BB);
+    if (!CodeInfo.OriginallyIndirectCalls.empty())
+      for (BasicBlock *BB : UnreachableBlocks)
+        for (Instruction &I : *BB)
+          if (isa<CallBase>(&I))
+            CodeInfo.removeOriginallyIndirectCall(&I);
     DeleteDeadBlocks(UnreachableBlocks);
   }
 
@@ -952,6 +958,7 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
         NewI->replaceAllUsesWith(V);
 
         if (isInstructionTriviallyDead(NewI)) {
+          CodeInfo.removeOriginallyIndirectCall(NewI);
           NewI->eraseFromParent();
         } else {
           // Did not erase it? Restore the new instruction into VMap previously
@@ -977,7 +984,7 @@ void llvm::CloneAndPruneIntoFromInst(Function *NewFunc, const Function *OldFunc,
     }
   }
 
-  foldPrunedTerminatorsAndMergeBlocks(NewFunc, Begin);
+  foldPrunedTerminatorsAndMergeBlocks(NewFunc, Begin, CodeInfo);
 
   // Make a final pass over the basic blocks from the old function to gather
   // any return instructions which survived folding. We have to do this here

@@ -556,8 +556,7 @@ static Value *getUnwindDestToken(Instruction *EHPad,
 /// it rewrites them to be invokes that jump to InvokeDest and fills in the PHI
 /// nodes in that block with the values specified in InvokeDestPHIValues.
 static BasicBlock *HandleCallsInBlockInlinedThroughInvoke(
-    BasicBlock *BB, BasicBlock *UnwindEdge,
-    SmallSetVector<const Value *, 4> &OriginallyIndirectCalls,
+    BasicBlock *BB, BasicBlock *UnwindEdge, ClonedCodeInfo &InlinedCodeInfo,
     UnwindDestMemoTy *FuncletUnwindMap = nullptr) {
   for (Instruction &I : llvm::make_early_inc_range(*BB)) {
     // We only need to check for function calls: inlined invoke
@@ -603,10 +602,10 @@ static BasicBlock *HandleCallsInBlockInlinedThroughInvoke(
 #endif // NDEBUG
     }
 
-    bool WasIndirect = OriginallyIndirectCalls.remove(CI);
+    bool WasIndirect = InlinedCodeInfo.removeOriginallyIndirectCall(CI);
     changeToInvokeAndSplitBasicBlock(CI, UnwindEdge);
     if (WasIndirect)
-      OriginallyIndirectCalls.insert(BB->getTerminator());
+      InlinedCodeInfo.OriginallyIndirectCalls.insert(BB->getTerminator());
     return BB;
   }
   return nullptr;
@@ -653,8 +652,7 @@ static void HandleInlinedLandingPad(InvokeInst *II, BasicBlock *FirstNewBlock,
        BB != E; ++BB) {
     if (InlinedCodeInfo.ContainsCalls)
       if (BasicBlock *NewBB = HandleCallsInBlockInlinedThroughInvoke(
-              &*BB, Invoke.getOuterResumeDest(),
-              InlinedCodeInfo.OriginallyIndirectCalls))
+              &*BB, Invoke.getOuterResumeDest(), InlinedCodeInfo))
         // Update any PHI nodes in the exceptional block to indicate that there
         // is now a new entry in them.
         Invoke.addIncomingPHIValuesFor(NewBB);
@@ -788,8 +786,7 @@ static void HandleInlinedEHPad(InvokeInst *II, BasicBlock *FirstNewBlock,
                             E = Caller->end();
          BB != E; ++BB)
       if (BasicBlock *NewBB = HandleCallsInBlockInlinedThroughInvoke(
-              &*BB, UnwindDest, InlinedCodeInfo.OriginallyIndirectCalls,
-              &FuncletUnwindMap))
+              &*BB, UnwindDest, InlinedCodeInfo, &FuncletUnwindMap))
         // Update any PHI nodes in the exceptional block to indicate that there
         // is now a new entry in them.
         UpdatePHINodes(NewBB);
@@ -1080,7 +1077,8 @@ static void PropagateInlinedFromMetadata(CallBase &CB, StringRef CalledFuncName,
 
 /// Bundle operands of the inlined function must be added to inlined call sites.
 static void PropagateOperandBundles(Function::iterator InlinedBB,
-                                    Instruction *CallSiteEHPad) {
+                                    Instruction *CallSiteEHPad,
+                                    ClonedCodeInfo &InlinedFunctionInfo) {
   for (Instruction &II : llvm::make_early_inc_range(*InlinedBB)) {
     CallBase *I = dyn_cast<CallBase>(&II);
     if (!I)
@@ -1103,6 +1101,7 @@ static void PropagateOperandBundles(Function::iterator InlinedBB,
     Instruction *NewInst = CallBase::Create(I, OpBundles, I->getIterator());
     NewInst->takeName(I);
     I->replaceAllUsesWith(NewInst);
+    InlinedFunctionInfo.replaceOriginallyIndirectCall(I, NewInst);
     I->eraseFromParent();
   }
 }
@@ -2257,7 +2256,8 @@ void llvm::updateProfileCallee(
 ///    not an unsafeClaimRV call.
 static void
 inlineRetainOrClaimRVCalls(CallBase &CB, objcarc::ARCInstKind RVCallKind,
-                           const SmallVectorImpl<ReturnInst *> &Returns) {
+                           const SmallVectorImpl<ReturnInst *> &Returns,
+                           ClonedCodeInfo &InlinedFunctionInfo) {
   assert(objcarc::isRetainOrClaimRV(RVCallKind) && "unexpected ARC function");
   bool IsUnsafeClaimRV = RVCallKind == objcarc::ARCInstKind::UnsafeClaimRV;
 
@@ -2312,6 +2312,7 @@ inlineRetainOrClaimRVCalls(CallBase &CB, objcarc::ARCInstKind RVCallKind,
           CI, LLVMContext::OB_clang_arc_attachedcall, OB, CI->getIterator());
       NewCall->copyMetadata(*CI);
       CI->replaceAllUsesWith(NewCall);
+      InlinedFunctionInfo.replaceOriginallyIndirectCall(CI, NewCall);
       CI->eraseFromParent();
       InsertRetainCall = false;
       break;
@@ -2855,7 +2856,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // Insert retainRV/clainRV runtime calls.
     objcarc::ARCInstKind RVCallKind = objcarc::getAttachedARCFunctionKind(&CB);
     if (RVCallKind != objcarc::ARCInstKind::None)
-      inlineRetainOrClaimRVCalls(CB, RVCallKind, Returns);
+      inlineRetainOrClaimRVCalls(CB, RVCallKind, Returns, InlinedFunctionInfo);
 
     // Updated caller/callee profiles only when requested. For sample loader
     // inlining, the context-sensitive inlinee profile doesn't need to be
@@ -2921,6 +2922,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
         // this even if the call returns void.
         ICS->replaceAllUsesWith(NewI);
 
+        InlinedFunctionInfo.replaceOriginallyIndirectCall(ICS, NewI);
         VH = nullptr;
         ICS->eraseFromParent();
       }
@@ -3094,6 +3096,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
           NewCI->setAttributes(Attrs);
           NewCI->setCallingConv(CI->getCallingConv());
           CI->replaceAllUsesWith(NewCI);
+          InlinedFunctionInfo.replaceOriginallyIndirectCall(CI, NewCI);
           CI->eraseFromParent();
           CI = NewCI;
         }
@@ -3212,7 +3215,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
                             E = Caller->end();
          BB != E; ++BB) {
       // Add bundle operands to inlined call sites.
-      PropagateOperandBundles(BB, IFI.CallSiteEHPad);
+      PropagateOperandBundles(BB, IFI.CallSiteEHPad, InlinedFunctionInfo);
 
       // It is problematic if the inlinee has a cleanupret which unwinds to
       // caller and we inline it into a call site which doesn't unwind but into
@@ -3338,7 +3341,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // was originally an indirect call (it may have become a direct call
     // during inlining).
     if (TrackInlineHistory ||
-        InlinedFunctionInfo.OriginallyIndirectCalls.contains(ICB)) {
+        InlinedFunctionInfo.isOriginallyIndirectCall(ICB)) {
       // !inline_history is {Callee, CB.inline_history, ICB.inline_history}.
       // Metadata nodes may be null if the referenced function was erased from
       // the module.
