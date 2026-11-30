@@ -5915,7 +5915,7 @@ VPRecipeWithIRFlags *VPRecipeBuilder::tryToWiden(VPInstruction *VPI) {
   case Instruction::BitInsert:
   case Instruction::BitExtract:
     return new VPWidenRecipe(*I, VPI->operandsWithoutMask(), *VPI, *VPI,
-                             VPI->getDebugLoc());
+                             VPI->getDebugLoc(), VPI->getScalarType());
   };
 }
 
