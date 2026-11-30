@@ -18,7 +18,10 @@ define float @foo(float %arg) {
 ; XQCCMP32-NEXT:    fmv.s fa0, fs0
 ; XQCCMP32-NEXT:    flw fs0, 12(sp) # 4-byte Folded Reload
 ; XQCCMP32-NEXT:    .cfi_restore fs0
-; XQCCMP32-NEXT:    qc.cm.popret {ra}, 32
+; XQCCMP32-NEXT:    qc.cm.pop {ra}, 32
+; XQCCMP32-NEXT:    .cfi_restore ra
+; XQCCMP32-NEXT:    .cfi_def_cfa_offset 0
+; XQCCMP32-NEXT:    ret
 ;
 ; XQCCMP64-LABEL: foo:
 ; XQCCMP64:       # %bb.0: # %entry
@@ -32,7 +35,10 @@ define float @foo(float %arg) {
 ; XQCCMP64-NEXT:    fmv.s fa0, fs0
 ; XQCCMP64-NEXT:    flw fs0, 12(sp) # 4-byte Folded Reload
 ; XQCCMP64-NEXT:    .cfi_restore fs0
-; XQCCMP64-NEXT:    qc.cm.popret {ra}, 32
+; XQCCMP64-NEXT:    qc.cm.pop {ra}, 32
+; XQCCMP64-NEXT:    .cfi_restore ra
+; XQCCMP64-NEXT:    .cfi_def_cfa_offset 0
+; XQCCMP64-NEXT:    ret
 entry:
   call void @callee()
   ret float %arg

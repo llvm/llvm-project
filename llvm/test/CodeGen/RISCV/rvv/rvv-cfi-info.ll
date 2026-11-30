@@ -206,7 +206,10 @@ define riscv_vector_cc <vscale x 1 x i32> @test_vector_callee_cfi(<vscale x 1 x 
 ; OMIT-FP-ZCMP-NEXT:    .cfi_restore v5
 ; OMIT-FP-ZCMP-NEXT:    .cfi_restore v6
 ; OMIT-FP-ZCMP-NEXT:    .cfi_restore v7
-; OMIT-FP-ZCMP-NEXT:    cm.popret {ra, s0-s1}, 48
+; OMIT-FP-ZCMP-NEXT:    cm.pop {ra, s0-s1}, 48
+; OMIT-FP-ZCMP-NEXT:    .cfi_restore s1
+; OMIT-FP-ZCMP-NEXT:    .cfi_def_cfa_offset 0
+; OMIT-FP-ZCMP-NEXT:    ret
 ;
 ; NO-OMIT-FP-ZCMP-LABEL: test_vector_callee_cfi:
 ; NO-OMIT-FP-ZCMP:       # %bb.0: # %entry

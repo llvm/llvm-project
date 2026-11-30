@@ -32,6 +32,12 @@ define i32 @printSomething(ptr %arr, i32 %len) #0 {
 ; RV32-NEXT:  .LBB0_3: # %for.cond.cleanup
 ; RV32-NEXT:    mv a0, s0
 ; RV32-NEXT:    cm.pop {ra, s0-s3}, 32
+; RV32-NEXT:    .cfi_restore ra
+; RV32-NEXT:    .cfi_restore s0
+; RV32-NEXT:    .cfi_restore s1
+; RV32-NEXT:    .cfi_restore s2
+; RV32-NEXT:    .cfi_restore s3
+; RV32-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-NEXT:    sspopchk ra
 ; RV32-NEXT:    ret
 entry:
