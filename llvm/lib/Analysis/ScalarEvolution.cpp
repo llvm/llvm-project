@@ -947,6 +947,13 @@ public:
     return !Changed ? Expr : SE.getAddExpr(Operands, Expr->getNoWrapFlags());
   }
 
+  SCEVUse visitAddRecExpr(SCEVUseT<const SCEVAddRecExpr *> Expr) {
+    // Rewriting the pointer start does not change its value, so keep all flags.
+    SmallVector<SCEVUse> Operands(Expr->operands());
+    Operands[0] = visit(Expr->getStart());
+    return SE.getAddRecExpr(Operands, Expr->getLoop(), Expr->getNoWrapFlags());
+  }
+
   const SCEV *visitUnknown(const SCEVUnknown *Expr) {
     assert(Expr->getType()->isPointerTy() &&
            "Should only reach pointer-typed SCEVUnknown's.");
@@ -10176,13 +10183,8 @@ SCEVUse ScalarEvolution::computeSCEVAtScope(const SCEV *V, const Loop *L) {
       for (++i; i != e; ++i)
         NewOps.push_back(getSCEVAtScope(AddRec->getOperand(i), L));
 
-      // nw does not depend on the start, so only keep it if no other operand
-      // changed.
       const SCEV *FoldedRec = getAddRecExpr(
-          NewOps, AddRec->getLoop(),
-          equal(drop_begin(NewOps), drop_begin(AddRec->operands()))
-              ? AddRec->getNoWrapFlags(SCEV::FlagNW)
-              : SCEV::FlagNone);
+          NewOps, AddRec->getLoop(), AddRec->getNoWrapFlagsForNewOps(NewOps));
       AddRec = dyn_cast<SCEVAddRecExpr>(FoldedRec);
       // The addrec may be folded to a nonrecurrence, for example, if the
       // induction variable is multiplied by zero after constant folding. Go
