@@ -76,12 +76,12 @@ static bool shouldGenerateNote(llvm::raw_string_ostream &os,
       }
 
       if (PrevV.getCount() > CurrV.getCount())
-        os << "Reference count decremented.";
+        os << "Reference count decremented";
       else
-        os << "Reference count incremented.";
+        os << "Reference count incremented";
 
       if (unsigned Count = CurrV.getCount())
-        os << " The object now has a +" << Count << " retain count.";
+        os << "; the object now has a +" << Count << " retain count";
 
       return true;
 
@@ -89,9 +89,10 @@ static bool shouldGenerateNote(llvm::raw_string_ostream &os,
       if (CurrV.getIvarAccessHistory() ==
               RefVal::IvarAccessHistory::ReleasedAfterDirectAccess &&
           CurrV.getIvarAccessHistory() != PrevV.getIvarAccessHistory()) {
-        os << "Strong instance variable relinquished. ";
+        os << "Strong instance variable relinquished; object released";
+      } else {
+        os << "Object released";
       }
-      os << "Object released.";
       return true;
 
     case RefVal::ReturnedOwned:
@@ -501,16 +502,14 @@ RefCountReportVisitor::VisitNode(const ExplodedNode *N, BugReporterContext &BRC,
     if (const CallExpr *CE = dyn_cast<CallExpr>(S)) {
       // Iterate through the parameter expressions and see if the symbol
       // was ever passed as an argument.
-      for (auto AI = CE->arg_begin(), AE = CE->arg_end(); AI != AE; ++AI) {
-
+      auto IsTrackedSymbol = [&](const Expr *Arg) {
         // Retrieve the value of the argument.  Is it the symbol
         // we are interested in?
-        if (CurrSt->getSValAsScalarOrLoc(*AI, SF).getAsLocSymbol() != Sym)
-          continue;
-
-        // We have an argument.  Get the effect!
+        return CurrSt->getSValAsScalarOrLoc(Arg, SF).getAsLocSymbol() == Sym;
+      };
+      // We have an argument.  Get the effect!
+      if (llvm::any_of(CE->arguments(), IsTrackedSymbol))
         DeallocSent = true;
-      }
     } else if (const ObjCMessageExpr *ME = dyn_cast<ObjCMessageExpr>(S)) {
       if (const Expr *R = ME->getInstanceReceiver()) {
         if (CurrSt->getSValAsScalarOrLoc(R, SF).getAsLocSymbol() == Sym) {
@@ -745,8 +744,8 @@ RefLeakReportVisitor::getEndPath(const ExplodedNode *EndN,
         } else {
           os << "whose name ('" << MD->getSelector().getAsString()
              << "') does not start with "
-                "'copy', 'mutableCopy', 'alloc' or 'new'."
-                "  This violates the naming convention rules"
+                "'copy', 'mutableCopy', 'alloc' or 'new';"
+                " violating the naming convention rules"
                 " given in the Memory Management Guide for Cocoa";
         }
       } else {
@@ -754,7 +753,7 @@ RefLeakReportVisitor::getEndPath(const ExplodedNode *EndN,
         ObjKind K = RV->getObjKind();
         if (K == ObjKind::ObjC || K == ObjKind::CF) {
           os << "whose name ('" << *FD
-             << "') does not contain 'Copy' or 'Create'.  This violates the "
+             << "') does not contain 'Copy' or 'Create'; violating the "
                 "naming convention rules given in the Memory Management Guide "
                 "for Core Foundation";
         } else if (RV->getObjKind() == ObjKind::OS) {
