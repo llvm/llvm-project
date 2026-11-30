@@ -17,6 +17,7 @@
 #include "mlir/Dialect/LLVMIR/NVVMAttributes.h"
 #include "mlir/Dialect/LLVMIR/NVVMDialectDecl.h"
 #include "mlir/Dialect/LLVMIR/NVVMIntrinsicLowering.h"
+#include "mlir/Dialect/LLVMIR/NVVMRequiresSMTraits.h"
 
 #define GET_OP_CLASSES
 #include "mlir/Dialect/LLVMIR/NVVMArithOps.h.inc"
