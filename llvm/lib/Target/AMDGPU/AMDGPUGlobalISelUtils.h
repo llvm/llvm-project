@@ -16,9 +16,7 @@
 namespace llvm {
 
 class MachineRegisterInfo;
-class GCNSubtarget;
 class GISelValueTracking;
-class LLT;
 class MachineFunction;
 class MachineInstr;
 class MachineIRBuilder;
@@ -44,7 +42,6 @@ getBaseWithConstantOffset(MachineRegisterInfo &MRI, Register Reg,
 // reg class after instruction-select, don't search for all of them.
 class IntrinsicLaneMaskAnalyzer {
   SmallDenseSet<Register, 8> S32S64LaneMask;
-  MachineRegisterInfo &MRI;
 
 public:
   IntrinsicLaneMaskAnalyzer(MachineFunction &MF);
