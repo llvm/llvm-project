@@ -29,6 +29,11 @@ constexpr bool test() {
   assert(WT(T(1), T(0)) > WT(T(0), T(~T(0))));
   assert(WT(T(~T(0)), T(~T(0))) > WT(T(0), T(0)));
 
+  ASSERT_SAME_TYPE(decltype(std::clmul(T(0), T(0))), T);
+  ASSERT_NOEXCEPT(std::clmul(T(0), T(0)));
+  ASSERT_SAME_TYPE(decltype(std::widening_clmul(T(0), T(0))), WT);
+  ASSERT_NOEXCEPT(std::widening_clmul(T(0), T(0)));
+
   if constexpr (width == 8) {
     assert(std::clmul(T(0), T(0)) == T(0));
     assert(std::widening_clmul(T(0), T(0)) == WT(T(0), T(0)));
