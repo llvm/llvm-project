@@ -1568,7 +1568,8 @@ TODO: fill in this section
 ## Declaring a Library's Options in TableGen
 
 A library can declare its options in a `.td` file instead of as `cl::opt` globals.
-`llvm-tblgen -gen-opt-parser-defs` generates a struct with a member per option, the table that parses them, and the hooks through which `cl::ParseCommandLineOptions` parses them and `-help-hidden` lists them.
+`llvm-tblgen -gen-opt-parser-defs` generates a struct with a member per option, the table that parses them, and the hooks through which `cl::parseCommandLineOptions` parses them into a `cl::LibraryOptionsContext` and `-help-hidden` lists them.
+`cl::ParseCommandLineOptions`, which takes no context, does not recognize them.
 
 ```text
 include "llvm/Option/LibraryOptions.td"
@@ -1581,6 +1582,7 @@ defm : ValueField<"foo-path", "StringRef", "\"-\"", "The input path">;
 ```
 
 The struct is in namespace `llvm` unless the def names another, as in `OptionsStruct<"mlir">`.
+A tool's `OptionsStruct<"">` is in an anonymous namespace.
 A member is named after its option, `enable_foo` for `-enable-foo`; a named `defm` such as `defm threshold` names it `threshold`.
 `OptionsStruct<prefix = "foo-">` drops that prefix from member names, so `-foo-path` sets `path`.
 
@@ -1591,6 +1593,7 @@ A reader applies a `cl::list_init` default to an empty list, since a given optio
 An `OptionalBoolField` is a `BoolOrDefault` that stays `Default` unless the option is given, replacing `cl::boolOrDefault`; read it with `valueOr(X, Default)`.
 An `EnumField` maps each of its comma-separated values to an enumerator, replacing `cl::values`: `defm : EnumField<"foo-mode", "FooMode", "FooMode::Fast", "fast,safe", ["FooMode::Fast", "FooMode::Safe"], "The mode">;` accepts `-foo-mode=fast` and `-foo-mode=safe`.
 An `EnumListField` is a `ListField` whose values map to enumerators as in an `EnumField`.
+A `RepeatedField` is an `ArrayRef` to which each occurrence appends its whole value, commas included, replacing a `cl::list` without `cl::CommaSeparated`.
 A `FlagOrEnumField` takes one more argument, the enumerator the bare option selects, replacing `cl::ValueOptional`: with `"FooMode::Fast"`, `-foo-mode` sets `FooMode::Fast`, and `-foo-mode safe` does not consume `safe`.
 A `DefaultOnOffField` is a `BoolOrDefault` set by `=Default`, `=Enable`, or `=Disable`.
 Both accept `--` for `-`.
@@ -1599,8 +1602,13 @@ Only `-help-hidden` lists the options, like `cl::Hidden`.
 A default is the member's C++ initializer, so `"\"-\""` initializes `foo_path` to `"-"`.
 An `OptionalValueField` or `OptionalEnumField` takes no default; its `std::optional` member stays `std::nullopt` unless the option is given, replacing `getNumOccurrences()`.
 The header declares the struct after including what the member defaults need, and one source file defines it and registers it with `cl::`.
+Options that only some tools accept, such as those that `mc::getMCTargetOptions` reads, are not registered: a function returns a function-local `opt::LibraryOptionsParser`, and each such tool passes it to the `cl::parseCommandLineOptions` overload that takes tool options.
 
 The library then lists `FooOptionsTableGen` under `DEPENDS` and `Option` under `LINK_COMPONENTS`.
 A library that otherwise needs only `llvm-min-tblgen` sets `LLVM_TABLEGEN_PROJECT` to `LLVM_HEADERS` before its `llvm_tablegen()` call, so that its sources need not wait for `llvm-tblgen`.
-Code reads `FooOptions::Global.enable_foo`, the instance the command line sets.
+Code reads `C.get<FooOptions>().enable_foo` from the context `C` that the tool parsed its command line into, usually through an `LLVMContext`.
 Keep the header in `lib/`, as private as the `static cl::opt` it replaces; another library that needs a value calls a function or takes a parameter.
+
+A tool can declare its own options the same way and, including `llvm/Option/OptionsStruct.h`, parse its command line without `cl::`.
+`opt::parseToolArgs(Opts, argc, argv, Alloc, Inputs)` expands response files, sets the members of `Opts`, whose strings refer to `argv` or `Alloc`, and collects the positional arguments, and every argument after `--`, in `Inputs`.
+`T::optTable().printHelp` prints the tool's help.
