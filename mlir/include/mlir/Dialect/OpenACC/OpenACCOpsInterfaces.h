@@ -17,27 +17,31 @@
 #define MLIR_DIALECT_OPENACC_OPENACCOPSINTERFACES_H
 
 #include "mlir/IR/BuiltinAttributes.h"
+#include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/SmallVector.h"
 
 namespace mlir {
 class OpOperand;
 
 namespace acc {
+LLVM_ENABLE_BITMASK_ENUMS_IN_NAMESPACE();
 
-/// Where the stored bits come from.
-enum class StoredSourceKind {
-  Operand,  // directly from an operand, e.g. fir.store %operand to %loc
-  Contents, // bits loaded from an address operand, e.g. a swap
-  Symbol,   // a symbol, or the bits loaded from that symbol
-  Unknown   // a source this operation cannot name
+/// Where the stored bits come from. `Contents` is one dereference, so
+/// `Operand | Contents` is the memory identified by an operand and
+/// `Symbol | Contents` is the data of a symbol. `Symbol` alone is the
+/// symbol's address.
+enum class StoredSourceKind : uint8_t {
+  Unknown = 0,       // a source this operation cannot name
+  Operand = 1 << 0,  // the SSA value of an operand, e.g. fir.store
+  Contents = 1 << 1, // one dereference of Operand or Symbol
+  Symbol = 1 << 2,   // a symbol's address
+  LLVM_MARK_AS_BITMASK_ENUM(Symbol)
 };
 
 struct StoredSource {
   StoredSourceKind kind = StoredSourceKind::Unknown;
-  OpOperand *operand = nullptr; // Operand or Contents
-  SymbolRefAttr symbol = {};    // Symbol
-  // For Symbol, true means the symbol's contents.
-  bool dereferenced = false;
+  OpOperand *operand = nullptr; // set when Operand is set
+  SymbolRefAttr symbol = {};    // set when Symbol is set
 };
 
 /// Null destination means an unknown place.
@@ -49,7 +53,6 @@ struct StoredValue {
   StoredSource source;
   llvm::SmallVector<StoreLocation, 1> locations;
 };
-
 } // namespace acc
 } // namespace mlir
 

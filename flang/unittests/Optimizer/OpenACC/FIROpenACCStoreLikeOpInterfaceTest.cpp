@@ -39,12 +39,12 @@ struct AddrAndOffsetOp
 
   // %addr and %offset are both stored into %dest.
   void getStoredValues(SmallVectorImpl<acc::StoredValue> &stored) {
-    stored.push_back({{acc::StoredSourceKind::Operand,
-                          &getOperation()->getOpOperand(0), {}, false},
-        {acc::StoreLocation{&getOperation()->getOpOperand(2)}}});
-    stored.push_back({{acc::StoredSourceKind::Operand,
-                          &getOperation()->getOpOperand(1), {}, false},
-        {acc::StoreLocation{&getOperation()->getOpOperand(2)}}});
+    stored.push_back(
+        {{acc::StoredSourceKind::Operand, &getOperation()->getOpOperand(0), {}},
+            {acc::StoreLocation{&getOperation()->getOpOperand(2)}}});
+    stored.push_back(
+        {{acc::StoredSourceKind::Operand, &getOperation()->getOpOperand(1), {}},
+            {acc::StoreLocation{&getOperation()->getOpOperand(2)}}});
   }
 };
 
@@ -63,12 +63,12 @@ struct StoreAToBAndBToCOp
 
   // %a is stored into %b, and the pointer value %b is stored into %c.
   void getStoredValues(SmallVectorImpl<acc::StoredValue> &stored) {
-    stored.push_back({{acc::StoredSourceKind::Operand,
-                          &getOperation()->getOpOperand(0), {}, false},
-        {acc::StoreLocation{&getOperation()->getOpOperand(1)}}});
-    stored.push_back({{acc::StoredSourceKind::Operand,
-                          &getOperation()->getOpOperand(1), {}, false},
-        {acc::StoreLocation{&getOperation()->getOpOperand(2)}}});
+    stored.push_back(
+        {{acc::StoredSourceKind::Operand, &getOperation()->getOpOperand(0), {}},
+            {acc::StoreLocation{&getOperation()->getOpOperand(1)}}});
+    stored.push_back(
+        {{acc::StoredSourceKind::Operand, &getOperation()->getOpOperand(1), {}},
+            {acc::StoreLocation{&getOperation()->getOpOperand(2)}}});
   }
 };
 
@@ -86,11 +86,11 @@ struct PtrSwapOp : public Op<PtrSwapOp, acc::StoreLikeOpInterface::Trait> {
 
   // Each cell is written with the other cell's contents, not the pointer value.
   void getStoredValues(SmallVectorImpl<acc::StoredValue> &stored) {
-    stored.push_back({{acc::StoredSourceKind::Contents,
-                          &getOperation()->getOpOperand(0), {}, false},
+    const auto contents =
+        acc::StoredSourceKind::Operand | acc::StoredSourceKind::Contents;
+    stored.push_back({{contents, &getOperation()->getOpOperand(0), {}},
         {acc::StoreLocation{&getOperation()->getOpOperand(1)}}});
-    stored.push_back({{acc::StoredSourceKind::Contents,
-                          &getOperation()->getOpOperand(1), {}, false},
+    stored.push_back({{contents, &getOperation()->getOpOperand(1), {}},
         {acc::StoreLocation{&getOperation()->getOpOperand(0)}}});
   }
 };
@@ -112,8 +112,8 @@ struct StoreGlobalBaseOp
   // The stored bits are the contents of @symbol.
   void getStoredValues(SmallVectorImpl<acc::StoredValue> &stored) {
     stored.push_back(
-        {{acc::StoredSourceKind::Symbol, nullptr,
-             getOperation()->getAttrOfType<SymbolRefAttr>("symbol"), true},
+        {{acc::StoredSourceKind::Symbol | acc::StoredSourceKind::Contents,
+             nullptr, getOperation()->getAttrOfType<SymbolRefAttr>("symbol")},
             {acc::StoreLocation{&getOperation()->getOpOperand(0)}}});
   }
 };
@@ -132,7 +132,7 @@ struct StoreUnknownOp
 
   // The operation stores into %dest but cannot name the source.
   void getStoredValues(SmallVectorImpl<acc::StoredValue> &stored) {
-    stored.push_back({{acc::StoredSourceKind::Unknown, nullptr, {}, false},
+    stored.push_back({{acc::StoredSourceKind::Unknown, nullptr, {}},
         {acc::StoreLocation{&getOperation()->getOpOperand(0)}}});
   }
 };
@@ -157,12 +157,10 @@ OpTy buildOp(OpBuilder &builder, Location loc, Args &&...args) {
 }
 
 void expectStored(const acc::StoredValue &stored, acc::StoredSourceKind kind,
-    OpOperand *operand, SymbolRefAttr symbol, bool dereferenced,
-    OpOperand *destination) {
+    OpOperand *operand, SymbolRefAttr symbol, OpOperand *destination) {
   EXPECT_EQ(stored.source.kind, kind);
   EXPECT_EQ(stored.source.operand, operand);
   EXPECT_EQ(stored.source.symbol, symbol);
-  EXPECT_EQ(stored.source.dereferenced, dereferenced);
   ASSERT_EQ(stored.locations.size(), 1u);
   EXPECT_EQ(stored.locations[0].destination, destination);
 }
@@ -190,14 +188,14 @@ struct FIROpenACCStoreLikeOpInterfaceTest : public testing::Test {
 
 TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreOperand) {
   // Production model. fir.store writes the SSA value of its value operand
-  // through its memref operand. The report names that value as Operand, with
-  // dereferenced false, and names the memref as the only destination. The
-  // memref is where the bits go; it is not itself a stored source.
+  // through its memref operand. The report names that value as Operand and
+  // names the memref as the only destination. The memref is where the bits
+  // go; it is not itself a stored source.
   //
   //   func.func @store_operand(%v: i32, %p: !fir.ref<i32>) {
   //     fir.store %v to %p : !fir.ref<i32>
   //   }
-  //   {Operand, %v, dereferenced=false} -> {%p}
+  //   {Operand, %v} -> {%p}
   Type i32 = IntegerType::get(&context, 32);
   Block *entry = addFunc("store_operand", {i32, fir::ReferenceType::get(i32)});
   OpBuilder builder(entry, entry->begin());
@@ -210,23 +208,23 @@ TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreOperand) {
   iface.getStoredValues(stored);
   ASSERT_EQ(stored.size(), 1u);
   expectStored(stored[0], acc::StoredSourceKind::Operand,
-      &store.getValueMutable(), {}, false, &store.getMemrefMutable());
+      &store.getValueMutable(), {}, &store.getMemrefMutable());
 }
 
 TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreAddrAndOffset) {
   // One operation can store several SSA values into one destination. %addr and
   // %offset are each an Operand entry, and both locations name %dest. This is
-  // the shape of writing a base and a displacement into one slot. Contents
-  // would mean the memory behind %addr was copied; here the pointer value and
-  // the offset value are what is written.
+  // the shape of writing a base and a displacement into one slot.
+  // Operand|Contents would mean the memory behind %addr was copied; here the
+  // pointer value and the offset value are what is written.
   //
   //   func.func @store_addr_and_offset(
   //       %addr: !fir.ref<i32>, %offset: i32, %dest: !fir.ref<i32>) {
   //     "storelike.addr_and_offset"(%addr, %offset, %dest)
   //         : (!fir.ref<i32>, i32, !fir.ref<i32>) -> ()
   //   }
-  //   {Operand, %addr, dereferenced=false} -> {%dest}
-  //   {Operand, %offset, dereferenced=false} -> {%dest}
+  //   {Operand, %addr} -> {%dest}
+  //   {Operand, %offset} -> {%dest}
   Type i32 = IntegerType::get(&context, 32);
   auto refTy = fir::ReferenceType::get(i32);
   Block *entry = addFunc("store_addr_and_offset", {refTy, i32, refTy});
@@ -240,10 +238,10 @@ TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreAddrAndOffset) {
   iface.getStoredValues(stored);
   ASSERT_EQ(stored.size(), 2u);
   expectStored(stored[0], acc::StoredSourceKind::Operand,
-      &op.getOperation()->getOpOperand(0), {}, false,
+      &op.getOperation()->getOpOperand(0), {},
       &op.getOperation()->getOpOperand(2));
   expectStored(stored[1], acc::StoredSourceKind::Operand,
-      &op.getOperation()->getOpOperand(1), {}, false,
+      &op.getOperation()->getOpOperand(1), {},
       &op.getOperation()->getOpOperand(2));
 }
 
@@ -258,8 +256,8 @@ TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreAToBAndBToC) {
   //     "storelike.a_to_b_b_to_c"(%a, %b, %c)
   //         : (i32, !fir.ref<i32>, !fir.llvm_ptr<!fir.ref<i32>>) -> ()
   //   }
-  //   {Operand, %a, dereferenced=false} -> {%b}
-  //   {Operand, %b, dereferenced=false} -> {%c}
+  //   {Operand, %a} -> {%b}
+  //   {Operand, %b} -> {%c}
   // fir.ref cannot wrap another fir.ref. fir.llvm_ptr is the double
   // indirection.
   Type i32 = IntegerType::get(&context, 32);
@@ -276,24 +274,24 @@ TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreAToBAndBToC) {
   iface.getStoredValues(stored);
   ASSERT_EQ(stored.size(), 2u);
   expectStored(stored[0], acc::StoredSourceKind::Operand,
-      &op.getOperation()->getOpOperand(0), {}, false,
+      &op.getOperation()->getOpOperand(0), {},
       &op.getOperation()->getOpOperand(1));
   expectStored(stored[1], acc::StoredSourceKind::Operand,
-      &op.getOperation()->getOpOperand(1), {}, false,
+      &op.getOperation()->getOpOperand(1), {},
       &op.getOperation()->getOpOperand(2));
 }
 
 TEST_F(FIROpenACCStoreLikeOpInterfaceTest, PtrSwap) {
-  // Contents means the bits loaded from an address operand are stored. Each
-  // cell is the source of one entry and the destination of the other, so the
-  // pointer SSA values themselves are not stored sources. Operand here would
-  // claim each pointer value was written into the other cell.
+  // Operand|Contents is one dereference of an address operand. Each cell is
+  // the source of one entry and the destination of the other, so the pointer
+  // SSA values themselves are not stored sources. Operand alone would claim
+  // each pointer value was written into the other cell.
   //
   //   func.func @ptr_swap(%a: !fir.ref<i32>, %b: !fir.ref<i32>) {
   //     "storelike.ptr_swap"(%a, %b) : (!fir.ref<i32>, !fir.ref<i32>) -> ()
   //   }
-  //   {Contents, %a, dereferenced=false} -> {%b}
-  //   {Contents, %b, dereferenced=false} -> {%a}
+  //   {Operand|Contents, %a} -> {%b}
+  //   {Operand|Contents, %b} -> {%a}
   auto refTy = fir::ReferenceType::get(IntegerType::get(&context, 32));
   Block *entry = addFunc("ptr_swap", {refTy, refTy});
   OpBuilder builder(entry, entry->begin());
@@ -305,24 +303,23 @@ TEST_F(FIROpenACCStoreLikeOpInterfaceTest, PtrSwap) {
   SmallVector<acc::StoredValue> stored;
   iface.getStoredValues(stored);
   ASSERT_EQ(stored.size(), 2u);
-  expectStored(stored[0], acc::StoredSourceKind::Contents,
-      &op.getOperation()->getOpOperand(0), {}, false,
+  const auto contents =
+      acc::StoredSourceKind::Operand | acc::StoredSourceKind::Contents;
+  expectStored(stored[0], contents, &op.getOperation()->getOpOperand(0), {},
       &op.getOperation()->getOpOperand(1));
-  expectStored(stored[1], acc::StoredSourceKind::Contents,
-      &op.getOperation()->getOpOperand(1), {}, false,
+  expectStored(stored[1], contents, &op.getOperation()->getOpOperand(1), {},
       &op.getOperation()->getOpOperand(0));
 }
 
 TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreGlobalBase) {
-  // The source can be a symbol attribute rather than an SSA operand, so the
-  // operand pointer stays null. dereferenced is true because the stored bits
-  // are the contents of @g. A store of the address of @g would use the same
-  // Symbol kind with dereferenced false. The only destination is %dest.
+  // Symbol|Contents is the data of the symbol. Symbol alone is the symbol's
+  // address. The operand pointer stays null, and the only destination is
+  // %dest.
   //
   //   func.func @store_global_base(%dest: !fir.ref<i32>) {
   //     "storelike.global_base"(%dest) {symbol = @g} : (!fir.ref<i32>) -> ()
   //   }
-  //   {Symbol, @g, dereferenced=true} -> {%dest}
+  //   {Symbol|Contents, @g} -> {%dest}
   auto refTy = fir::ReferenceType::get(IntegerType::get(&context, 32));
   Block *entry = addFunc("store_global_base", {refTy});
   OpBuilder builder(entry, entry->begin());
@@ -335,8 +332,9 @@ TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreGlobalBase) {
   SmallVector<acc::StoredValue> stored;
   iface.getStoredValues(stored);
   ASSERT_EQ(stored.size(), 1u);
-  expectStored(stored[0], acc::StoredSourceKind::Symbol, nullptr, symbol,
-      /*dereferenced=*/true, &op.getOperation()->getOpOperand(0));
+  expectStored(stored[0],
+      acc::StoredSourceKind::Symbol | acc::StoredSourceKind::Contents, nullptr,
+      symbol, &op.getOperation()->getOpOperand(0));
 }
 
 TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreUnknown) {
@@ -348,7 +346,7 @@ TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreUnknown) {
   //   func.func @store_unknown(%dest: !fir.ref<i32>) {
   //     "storelike.unknown"(%dest) : (!fir.ref<i32>) -> ()
   //   }
-  //   {Unknown, dereferenced=false} -> {%dest}
+  //   {Unknown} -> {%dest}
   auto refTy = fir::ReferenceType::get(IntegerType::get(&context, 32));
   Block *entry = addFunc("store_unknown", {refTy});
   OpBuilder builder(entry, entry->begin());
@@ -360,7 +358,7 @@ TEST_F(FIROpenACCStoreLikeOpInterfaceTest, StoreUnknown) {
   SmallVector<acc::StoredValue> stored;
   iface.getStoredValues(stored);
   ASSERT_EQ(stored.size(), 1u);
-  expectStored(stored[0], acc::StoredSourceKind::Unknown, nullptr, {}, false,
+  expectStored(stored[0], acc::StoredSourceKind::Unknown, nullptr, {},
       &op.getOperation()->getOpOperand(0));
 }
 

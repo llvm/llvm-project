@@ -194,8 +194,8 @@ def StoreLikeOpInterface : OpInterface<"StoreLikeOpInterface"> {
 
   let description = [{
     Names the bits an operation stores and the operands that receive them.
-    The source is an SSA operand, the contents of an address operand, a
-    symbol, or a source the operation cannot name.
+    The source is an SSA operand, one dereference of an operand or symbol,
+    a symbol's address, or a source the operation cannot name.
   }];
 
   let methods = [

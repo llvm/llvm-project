@@ -66,11 +66,9 @@ struct StoreLikeModel
   getStoredValues(mlir::Operation *op,
                   llvm::SmallVectorImpl<mlir::acc::StoredValue> &stored) const {
     auto store = mlir::cast<fir::StoreOp>(op);
-    stored.push_back({{mlir::acc::StoredSourceKind::Operand,
-                       &store.getValueMutable(),
-                       {},
-                       false},
-                      {mlir::acc::StoreLocation{&store.getMemrefMutable()}}});
+    stored.push_back(
+        {{mlir::acc::StoredSourceKind::Operand, &store.getValueMutable(), {}},
+         {mlir::acc::StoreLocation{&store.getMemrefMutable()}}});
   }
 };
 
