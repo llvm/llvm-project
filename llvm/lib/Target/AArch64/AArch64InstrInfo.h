@@ -488,6 +488,9 @@ public:
   /// into a destination register.
   bool isAccumulationOpcode(unsigned Opcode) const override;
 
+  std::optional<FMAChainLinkInfo>
+  getFMAChainLinkInfo(const MachineInstr &MI) const override;
+
   /// Returns an opcode which defines the accumulator used by \P Opcode.
   unsigned getAccumulationStartOpcode(unsigned Opcode) const override;
 
@@ -619,6 +622,11 @@ protected:
   isCopyLikeInstrImpl(const MachineInstr &MI) const override;
 
 private:
+  /// Returns the size of \p MI, excluding the LFI deferred LR guard that may
+  /// be flushed before a control-flow instruction (added by
+  /// getInstSizeInBytes).
+  unsigned getInstSizeInBytesNoGuard(const MachineInstr &MI) const;
+
   /// Sets the offsets on outlined instructions in \p MBB which use SP
   /// so that they will be valid post-outlining.
   ///
