@@ -1657,6 +1657,7 @@ module attributes {transform.with_named_sequence} {
 // This linalg.generic has no outs, so the vectorizer must reject it before
 // expanding affine.apply. Printing the result keeps the generic live during
 // greedy rewriting.
+
 // CHECK-LABEL: func.func @negative_vectorize_no_inits(
 // CHECK-NEXT:    linalg.generic
 // CHECK:         %[[NEXT:.*]] = affine.apply
