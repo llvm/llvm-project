@@ -440,13 +440,7 @@ define void @test_memcpy_covers_memset(ptr noalias %dst, ptr %src, i32 %size) {
 ; CHECK-LABEL: @test_memcpy_covers_memset(
 ; CHECK-NEXT:    [[COVERS:%.*]] = icmp uge i32 [[SIZE:%.*]], 256
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[COVERS]])
-; CHECK-NEXT:    [[TMP1:%.*]] = zext i32 [[SIZE]] to i64
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp ule i64 200, [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = sub i64 200, [[TMP1]]
-; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP2]], i64 0, i64 [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[DST:%.*]], i64 [[TMP1]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP5]], i8 0, i64 [[TMP4]], i1 false)
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr [[DST]], ptr [[SRC:%.*]], i32 [[SIZE]], i1 false)
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr [[DST:%.*]], ptr [[SRC:%.*]], i32 [[SIZE]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
   %covers = icmp uge i32 %size, 256

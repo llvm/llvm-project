@@ -8,17 +8,13 @@ define void @hot_and_cold(ptr noalias %dst, ptr %hot_src, ptr %cold_src, i64 ran
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br i1 [[COND]], label %[[HOT:.*]], label %[[COLD:.*]], !prof [[PROF15:![0-9]+]]
 ; CHECK:       [[HOT]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp ule i64 30, [[N]]
-; CHECK-NEXT:    [[TMP1:%.*]] = sub i64 30, [[N]]
-; CHECK-NEXT:    [[TMP2:%.*]] = select i1 [[TMP0]], i64 0, i64 [[TMP1]], !prof [[PROF16:![0-9]+]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[DST]], i64 [[N]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP3]], i8 0, i64 [[TMP2]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST]], i8 0, i64 30, i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[HOT_SRC]], i64 [[N]], i1 false)
 ; CHECK-NEXT:    ret void
 ; CHECK:       [[COLD]]:
 ; CHECK-NEXT:    [[TMP4:%.*]] = icmp ule i64 30, [[N]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = sub i64 30, [[N]]
-; CHECK-NEXT:    [[TMP6:%.*]] = select i1 [[TMP4]], i64 0, i64 [[TMP5]], !prof [[PROF16]]
+; CHECK-NEXT:    [[TMP6:%.*]] = select i1 [[TMP4]], i64 0, i64 [[TMP5]], !prof [[PROF16:![0-9]+]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[DST]], i64 [[N]]
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP7]], i8 0, i64 [[TMP6]], i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[COLD_SRC]], i64 [[N]], i1 false)
