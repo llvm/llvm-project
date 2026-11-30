@@ -72,7 +72,7 @@ end subroutine
 ! CHECK:           %[[VAL_5:.*]] = arith.constant 1 : i32
 ! CHECK:           %[[VAL_9:.*]] = fir.declare %{{.*}}uniq_name({{.*}}lb") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
 ! CHECK:           %[[VAL_10:.*]] = fir.declare %{{.*}}uniq_name({{.*}}ub") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
-! CHECK:           %[[VAL_12:.*]] = fir.declare %{{.*}}uniq_name({{.*}}i") : (!fir.ref<i32>) -> !fir.ref<i32>
+! CHECK:           %[[VAL_12:.*]] = fir.declare %{{.*}}scope %{{.*}} uniq_name({{.*}}i") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
 ! CHECK:           %[[VAL_13:.*]] = fir.declare %{{.*}}uniq_name({{.*}}st") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
 ! CHECK:           %[[VAL_14:.*]] = fir.load %[[VAL_9]] : !fir.ref<i32>
 ! CHECK:           %[[VAL_16:.*]] = fir.load %[[VAL_10]] : !fir.ref<i32>
@@ -104,8 +104,8 @@ end subroutine
 ! CHECK:           %[[VAL_9:.*]] = fir.alloca f32
 ! CHECK:           %[[VAL_11:.*]] = fir.declare %{{.*}}uniq_name({{.*}}lb") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
 ! CHECK:           %[[VAL_12:.*]] = fir.declare %{{.*}}uniq_name({{.*}}ub") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
-! CHECK:           %[[VAL_14:.*]] = fir.declare %{{.*}}uniq_name({{.*}}i") : (!fir.ref<i32>) -> !fir.ref<i32>
-! CHECK:           %[[VAL_16:.*]] = fir.declare %{{.*}}uniq_name({{.*}}ii") : (!fir.ref<f32>) -> !fir.ref<f32>
+! CHECK:           %[[VAL_14:.*]] = fir.declare %{{.*}}scope %{{.*}} uniq_name({{.*}}i") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+! CHECK:           %[[VAL_16:.*]] = fir.declare %{{.*}}scope %{{.*}} uniq_name({{.*}}ii") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
 ! CHECK:           %[[VAL_17:.*]] = fir.declare %{{.*}}uniq_name({{.*}}st") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
 ! CHECK:           scf.execute_region no_inline {
 ! CHECK:             %[[VAL_18:.*]] = fir.load %[[VAL_11]] : !fir.ref<i32>
@@ -143,7 +143,7 @@ end subroutine
 ! CHECK:           %[[VAL_5:.*]] = arith.constant 1 : i32
 ! CHECK:           %[[VAL_11:.*]] = fir.declare %{{.*}}uniq_name({{.*}}lb") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
 ! CHECK:           %[[VAL_12:.*]] = fir.declare %{{.*}}uniq_name({{.*}}ub") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
-! CHECK:           %[[VAL_14:.*]] = fir.declare %{{.*}}uniq_name({{.*}}i") : (!fir.ref<i32>) -> !fir.ref<i32>
+! CHECK:           %[[VAL_14:.*]] = fir.declare %{{.*}}scope %{{.*}} uniq_name({{.*}}i") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
 ! CHECK:           %[[VAL_15:.*]] = fir.declare %{{.*}}uniq_name({{.*}}st") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
 ! CHECK:           %[[VAL_16:.*]] = fir.load %[[VAL_11]] : !fir.ref<i32>
 ! CHECK:           %[[VAL_18:.*]] = fir.load %[[VAL_12]] : !fir.ref<i32>

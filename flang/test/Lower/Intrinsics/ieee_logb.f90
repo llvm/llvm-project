@@ -6,7 +6,7 @@ subroutine out(x)
   integer, parameter :: k = 8
 
   ! CHECK:     %[[V_59:[0-9]+]] = fir.alloca f64 <{bindc_name = "r", uniq_name = "_QFoutEr"}>
-  ! CHECK:     %[[V_60:[0-9]+]] = fir.declare %[[V_59]] uniq_name("_QFoutEr") : (!fir.ref<f64>) -> !fir.ref<f64>
+  ! CHECK:     %[[V_60:[0-9]+]] = fir.declare %[[V_59]] scope %{{.*}} uniq_name("_QFoutEr") : (!fir.ref<f64>, !fir.dscope) -> !fir.ref<f64>
   ! CHECK:     %[[V_61:[0-9]+]] = fir.declare %arg0 dummy_scope %{{[0-9]+}} arg {{[0-9]+}} uniq_name("_QFoutEx") : (!fir.ref<f64>, !fir.dscope) -> !fir.ref<f64>
   real(k) :: x, r
 
