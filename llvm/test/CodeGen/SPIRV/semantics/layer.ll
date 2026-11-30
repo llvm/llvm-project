@@ -2,6 +2,7 @@
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-vertex -spirv-ext=+SPV_EXT_shader_viewport_index_layer %t/vertex.ll -o - | FileCheck %s --check-prefix=VS
 ; RUN: not llc -O0 -mtriple=spirv-unknown-vulkan1.3-vertex %t/vertex.ll -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERROR
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-pixel %t/pixel.ll -o - | FileCheck %s --check-prefix=PS --implicit-check-not=OpExtension
+; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-library %t/no-vertex.ll -o - | FileCheck %s --check-prefix=NOVS --implicit-check-not=OpExtension --implicit-check-not=ShaderViewportIndexLayerEXT
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-vertex -spirv-ext=+SPV_EXT_shader_viewport_index_layer %t/vertex.ll -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-pixel %t/pixel.ll -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 
@@ -19,6 +20,14 @@
 ; PS-DAG: OpDecorate %[[#LAYER:]] BuiltIn Layer
 ; PS-DAG: OpDecorate %[[#LAYER]] Flat
 ; PS-DAG: %[[#LAYER]] = OpVariable %[[#]] Input
+
+; Only vertex and tessellation outputs need ShaderViewportIndexLayerEXT. Any
+; other writer, such as a geometry shader, uses Geometry. Geometry entry points
+; are not supported by the backend yet, so this writes it from a function in a
+; module without a vertex or tessellation entry point.
+; NOVS-DAG: OpCapability Geometry
+; NOVS-DAG: OpDecorate %[[#LAYER:]] BuiltIn Layer
+; NOVS-DAG: %[[#LAYER]] = OpVariable %[[#]] Output
 
 ;--- vertex.ll
 @SV_Position = external hidden thread_local addrspace(8) global <4 x float>, !spirv.Decorations !0
@@ -58,3 +67,15 @@ attributes #0 = { "hlsl.shader"="pixel" }
 !2 = !{i32 14}
 !3 = !{!4}
 !4 = !{i32 30, i32 0}
+
+;--- no-vertex.ll
+@SV_RenderTargetArrayIndex = external hidden thread_local addrspace(8) global i32, !spirv.Decorations !0
+
+define void @write_layer() {
+entry:
+  store i32 1, ptr addrspace(8) @SV_RenderTargetArrayIndex, align 4
+  ret void
+}
+
+!0 = !{!1}
+!1 = !{i32 11, i32 9}

@@ -1184,7 +1184,7 @@ static bool isDecoratingOutputVariable(const MachineInstr &MI) {
 // Returns true if the module containing MI has an HLSL vertex, hull or
 // domain shader entry point. Outputs of these stages need
 // ShaderViewportIndexLayerEXT to write ViewportIndex or Layer, while a geometry
-// shader writes them with the base MultiViewport capability.
+// shader writes them with the base MultiViewport or Geometry capability.
 static bool hasVertexOrTessellationEntryPoint(const MachineInstr &MI) {
   return llvm::any_of(
       *MI.getMF()->getFunction().getParent(), [](const Function &F) {
@@ -1243,7 +1243,8 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
     case SPIRV::BuiltIn::ViewportIndex:
     case SPIRV::BuiltIn::Layer:
       // Only vertex and tessellation outputs need the extension. Geometry
-      // outputs and fragment inputs use the base capability.
+      // outputs and fragment inputs use the base MultiViewport (ViewportIndex)
+      // or Geometry (Layer) capability.
       if (isDecoratingOutputVariable(MI) &&
           hasVertexOrTessellationEntryPoint(MI)) {
         if (!ST.canUseExtension(
