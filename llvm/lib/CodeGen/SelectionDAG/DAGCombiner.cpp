@@ -17972,7 +17972,6 @@ SDValue DAGCombiner::visitTRUNCATE(SDNode *N) {
     return SDValue();
 
   // Fold extract-and-trunc into a narrow extract. For example:
-  // targets:
   //   i64 x = EXTRACT_VECTOR_ELT(v2i64 val, i32 1)
   //   i32 y = TRUNCATE(i64 x)
   //        -- becomes --
