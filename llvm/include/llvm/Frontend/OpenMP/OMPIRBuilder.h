@@ -3054,6 +3054,10 @@ public:
     bool HasMapper = false;
     /// The total number of pointers passed to the runtime library.
     unsigned NumberOfPtrs = 0u;
+    /// If the offloading arrays contain dynamic segments, the total number of
+    /// pointers as an i64 value. NumberOfPtrs then counts only the static
+    /// entries, which come first.
+    Value *RuntimeNumberOfPtrs = nullptr;
 
     bool EmitDebug = false;
 
@@ -3070,12 +3074,14 @@ public:
       RTArgs = TargetDataRTArgs();
       HasMapper = false;
       NumberOfPtrs = 0u;
+      RuntimeNumberOfPtrs = nullptr;
     }
     /// Return true if the current target data information has valid arrays.
     bool isValid() {
       return RTArgs.BasePointersArray && RTArgs.PointersArray &&
              RTArgs.SizesArray && RTArgs.MapTypesArray &&
-             (!HasMapper || RTArgs.MappersArray) && NumberOfPtrs;
+             (!HasMapper || RTArgs.MappersArray) &&
+             (NumberOfPtrs || RuntimeNumberOfPtrs);
     }
     bool requiresDevicePointerInfo() { return RequiresDevicePointerInfo; }
     bool separateBeginEndCalls() { return SeparateBeginEndCalls; }
@@ -3132,12 +3138,12 @@ public:
     MapHasAttachPtrArrayTy HasAttachPtr;
     StructNonContiguousInfo NonContigInfo;
 
-    /// Represents a group of mapper sub-components produced by an `iterator`
-    /// modifier on a `declare mapper`'s map clause: the component count is
-    /// only known at runtime, so these are pushed one at a time via
-    /// __tgt_push_mapper_component from inside a generated loop, rather than
-    /// being added to the arrays above. Only consumed by
-    /// emitUserDefinedMapper; emitOffloadingArrays ignores this field.
+    /// Represents a group of map entries produced by an `iterator` modifier:
+    /// the entry count is only known at runtime, so the entries are generated
+    /// one at a time from inside a generated loop. emitUserDefinedMapper
+    /// pushes them via __tgt_push_mapper_component; emitOffloadingArrays
+    /// stores them after the entries above in runtime-sized arrays, so there
+    /// they must not be MEMBER_OF another entry.
     struct DynamicSegment {
       /// Runtime (i64) trip count for this segment.
       Value *Count = nullptr;
@@ -3157,6 +3163,9 @@ public:
       /// underlying map clause carries one (mirrors CustomMapperCB for the
       /// statically-known components above).
       Function *ChildMapperFn = nullptr;
+      /// Map name of every entry in the segment, if any. Only consumed by
+      /// emitOffloadingArrays.
+      Constant *Name = nullptr;
     };
     SmallVector<DynamicSegment, 0> DynamicSegments;
 
@@ -3271,6 +3280,14 @@ public:
   /// return nullptr by reference. Accepts a reference to a MapInfosTy object
   /// that contains information generated for mappable clauses,
   /// including base pointers, pointers, sizes, map types, user-defined mappers.
+  ///
+  /// If \p CombinedInfo has dynamic segments, the arrays are sized at run time
+  /// and allocated at \p CodeGenIP, so the caller must release them after the
+  /// runtime call, e.g. with stacksave/stackrestore. The entries of the
+  /// segments are stored in loops, so code generation continues at the
+  /// insertion point of Builder, which is in a new block. This is only
+  /// supported for contiguous entries that do not need device pointer
+  /// information, and the arrays must not be used for the end call of a region.
   LLVM_ABI Error emitOffloadingArrays(
       InsertPointTy AllocaIP, InsertPointTy CodeGenIP, MapInfosTy &CombinedInfo,
       TargetDataInfo &Info, CustomMapperCallbackTy CustomMapperCB,
