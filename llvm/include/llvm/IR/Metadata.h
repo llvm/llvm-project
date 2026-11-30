@@ -818,6 +818,14 @@ struct AAMDNodes {
   LLVM_ABI static MDNode *extendToTBAA(MDNode *TBAA,
                                        std::optional<uint64_t> Len);
 
+  // Resize tbaa.struct Metadata node, which applies to an access of PrevLen
+  // bytes, to apply to a series of bytes of length Len. A size of std::nullopt
+  // denotes an unknown size. Returns nullptr if the node cannot describe the
+  // resized access.
+  LLVM_ABI static MDNode *
+  extendToTBAAStruct(MDNode *TBAAStruct, std::optional<uint64_t> Len,
+                     std::optional<uint64_t> PrevLen = std::nullopt);
+
   /// Given two sets of AAMDNodes that apply to the same pointer,
   /// give the best AAMDNodes that are compatible with both (i.e. a set of
   /// nodes whose allowable aliasing conclusions are a subset of those
@@ -854,23 +862,27 @@ struct AAMDNodes {
 
   /// Create a new AAMDNode that describes this AAMDNode after extending it to
   /// apply to a series of bytes of length Len. A size of std::nullopt denotes
-  /// an unknown size.
-  AAMDNodes extendTo(std::optional<uint64_t> Len) const {
+  /// an unknown size. \p PrevLen is the size of the access this AAMDNode
+  /// previously described, if known; it lets !tbaa.struct be kept when the
+  /// access does not grow, even if it ends in padding.
+  AAMDNodes extendTo(std::optional<uint64_t> Len,
+                     std::optional<uint64_t> PrevLen = std::nullopt) const {
     AAMDNodes Result;
     Result.TBAA = TBAA ? extendToTBAA(TBAA, Len) : nullptr;
-    // tbaa.struct contains (offset, size, type) triples. Extending the length
-    // of the tbaa.struct doesn't require changing this (though more information
-    // could be provided by adding more triples at subsequent lengths).
-    Result.TBAAStruct = TBAAStruct;
+    Result.TBAAStruct =
+        TBAAStruct ? extendToTBAAStruct(TBAAStruct, Len, PrevLen) : nullptr;
     Result.Scope = Scope;
     Result.NoAlias = NoAlias;
     Result.NoAliasAddrSpace = NoAliasAddrSpace;
     return Result;
   }
 
-  /// Like extendTo(std::optional<uint64_t>), using the value of \p Size if it
-  /// is a constant integer and an unknown size otherwise.
-  LLVM_ABI AAMDNodes extendTo(Value *Size) const;
+  /// Like extendTo(std::optional<uint64_t>, std::optional<uint64_t>), using
+  /// the values of \p Size and \p PrevSize if they are constant integers and
+  /// unknown sizes otherwise. A null \p PrevSize denotes an unknown size. If
+  /// \p Size and \p PrevSize are the same value, !tbaa.struct is kept even if
+  /// that value is not a constant.
+  LLVM_ABI AAMDNodes extendTo(Value *Size, Value *PrevSize = nullptr) const;
 
   /// Given two sets of AAMDNodes applying to potentially different locations,
   /// determine the best AAMDNodes that apply to both.
@@ -890,6 +902,11 @@ struct AAMDNodes {
   LLVM_ABI AAMDNodes adjustForAccess(size_t Offset, Type *AccessTy,
                                      const DataLayout &DL);
   LLVM_ABI AAMDNodes adjustForAccess(size_t Offset, unsigned AccessSize);
+
+private:
+  /// Return the zero-extended value of \p V if it is a constant integer that
+  /// fits in 64 bits, and std::nullopt otherwise (including if \p V is null).
+  static std::optional<uint64_t> getZExtConstant(Value *V);
 };
 
 // Specialize DenseMapInfo for AAMDNodes.

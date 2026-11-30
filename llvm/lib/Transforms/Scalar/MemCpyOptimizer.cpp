@@ -690,12 +690,11 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
         UseMemMove = true;
 
       IRBuilder<> Builder(P);
-      TypeSize StoreSize = DL.getTypeStoreSize(T);
-      Value *Size = Builder.CreateTypeSize(Builder.getInt64Ty(), StoreSize);
+      Value *Size =
+          Builder.CreateTypeSize(Builder.getInt64Ty(), DL.getTypeStoreSize(T));
+      // The memcpy accesses exactly the bytes of the load and store, so their
+      // metadata applies to it unchanged.
       AAMDNodes AATags = LI->getAAMetadata().merge(SI->getAAMetadata());
-      AATags = StoreSize.isScalable()
-                   ? AATags.extendTo(std::nullopt)
-                   : AATags.extendTo(StoreSize.getFixedValue());
       Instruction *M;
       if (UseMemMove)
         M = Builder.CreateMemMove(SI->getPointerOperand(), SI->getAlign(),
@@ -820,9 +819,11 @@ bool MemCpyOptPass::processStore(StoreInst *SI, BasicBlock::iterator &BBI) {
     return false;
 
   IRBuilder<> Builder(SI);
-  AAMDNodes AATags = SI->getAAMetadata().extendTo(Size.getFixedValue());
+  // The memset writes exactly the bytes of the store, so its metadata applies
+  // unchanged.
   auto *M = Builder.CreateMemSet(SI->getPointerOperand(), ByteVal, Size,
-                                 SI->getAlign(), /*isVolatile=*/false, AATags);
+                                 SI->getAlign(), /*isVolatile=*/false,
+                                 SI->getAAMetadata());
   M->copyMetadata(*SI, LLVMContext::MD_DIAssignID);
 
   LLVM_DEBUG(dbgs() << "Promoting " << *SI << " to " << *M << "\n");
@@ -1267,7 +1268,7 @@ bool MemCpyOptPass::processMemCpyMemCpyDependence(MemCpyInst *M,
   // example we could be moving from movaps -> movq on x86.
   AAMDNodes AATags =
       M->getAAMetadata().merge(MDep->getAAMetadata().shift(MForwardOffset));
-  AATags = AATags.extendTo(CopyLength);
+  AATags = AATags.extendTo(CopyLength, /*PrevSize=*/M->getLength());
 
   Instruction *NewM;
   if (UseMemMove)
@@ -1398,8 +1399,10 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   // value profiling data about the 2 sizes.
   if (auto *SI = dyn_cast<SelectInst>(MemsetLen))
     setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+  // The new memset covers exactly the part of the old memset not overwritten
+  // by the memcpy.
   AAMDNodes AATags = MemSet->getAAMetadata().shift(SrcSize);
-  AATags = AATags.extendTo(MemsetLen);
+  AATags = AATags.extendTo(MemsetLen, /*PrevSize=*/MemsetLen);
   Instruction *NewMemSet = createMemSet(
       Builder, Builder.CreatePtrAdd(Dest, SrcSize), MemSet->getOperand(1),
       MemsetLen, Alignment, MemSet->isForceInlined(), AATags);
@@ -1527,7 +1530,16 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
       Align = commonAlignment(*Align, -MOffset);
     AATags = AATags.shift(-MOffset);
   }
-  AATags = AATags.extendTo(CopySize);
+  // The memcpy's metadata describes MemCpy->getLength() bytes, minus whatever
+  // was shifted off the front. A negative offset implies constant sizes.
+  if (MOffset >= 0) {
+    AATags = AATags.extendTo(CopySize, /*PrevSize=*/MemCpy->getLength());
+  } else {
+    uint64_t OrigLen = cast<ConstantInt>(MemCpy->getLength())->getZExtValue();
+    uint64_t Shift = -MOffset;
+    AATags = AATags.extendTo(cast<ConstantInt>(CopySize)->getZExtValue(),
+                             /*PrevLen=*/OrigLen > Shift ? OrigLen - Shift : 0);
+  }
   Instruction *NewM =
       createMemSet(Builder, DestPtr, MemSet->getOperand(1), CopySize, Align,
                    MemCpy->isForceInlined(), AATags);

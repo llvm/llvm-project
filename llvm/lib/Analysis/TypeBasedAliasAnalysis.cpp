@@ -117,6 +117,7 @@
 #include "llvm/Support/Casting.h"
 #include <cassert>
 #include <cstdint>
+#include <limits>
 
 using namespace llvm;
 
@@ -819,16 +820,72 @@ MDNode *AAMDNodes::extendToTBAA(MDNode *MD, std::optional<uint64_t> Len) {
   return MDNode::get(MD->getContext(), NextNodes);
 }
 
-AAMDNodes AAMDNodes::shift(Value *Offset) const {
-  if (auto *CI = dyn_cast<ConstantInt>(Offset))
-    return shift(CI->getValue().tryZExtValue());
-  return shift(std::nullopt);
+MDNode *AAMDNodes::extendToTBAAStruct(MDNode *MD, std::optional<uint64_t> Len,
+                                      std::optional<uint64_t> PrevLen) {
+  // Bytes not covered by any (offset, size, type) triple of a tbaa.struct
+  // node are padding, so the node cannot describe bytes added by growing the
+  // access.
+  if (!Len || *Len == 0 || (PrevLen && *Len > *PrevLen))
+    return nullptr;
+
+  uint64_t End = 0;
+  for (size_t I = 0, E = MD->getNumOperands(); I + 2 < E; I += 3) {
+    std::optional<uint64_t> FieldOffset =
+        getTBAAStructFieldAsInt64(MD->getOperand(I));
+    std::optional<uint64_t> FieldSize =
+        getTBAAStructFieldAsInt64(MD->getOperand(I + 1));
+    if (!FieldOffset || !FieldSize ||
+        *FieldSize > std::numeric_limits<uint64_t>::max() - *FieldOffset)
+      return nullptr;
+    End = std::max(End, *FieldOffset + *FieldSize);
+  }
+  // Without knowing the original access size we cannot tell whether bytes
+  // past the last triple were padding or are newly covered by the resized
+  // access, so drop the node if the access may extend past the last triple.
+  if (!PrevLen && *Len > End)
+    return nullptr;
+  if (*Len >= End)
+    return MD;
+
+  // The access was shrunk: drop the triples past the end of the access and
+  // truncate any triple that straddles it.
+  SmallVector<Metadata *, 6> Sub;
+  for (size_t I = 0, E = MD->getNumOperands(); I + 2 < E; I += 3) {
+    ConstantInt *InnerOffset = mdconst::extract<ConstantInt>(MD->getOperand(I));
+    ConstantInt *InnerSize =
+        mdconst::extract<ConstantInt>(MD->getOperand(I + 1));
+    uint64_t FieldOffset = InnerOffset->getZExtValue();
+    uint64_t FieldSize = InnerSize->getZExtValue();
+    if (FieldOffset >= *Len)
+      continue;
+    Sub.push_back(MD->getOperand(I));
+    if (FieldSize > *Len - FieldOffset)
+      Sub.push_back(ConstantAsMetadata::get(
+          ConstantInt::get(InnerSize->getType(), *Len - FieldOffset)));
+    else
+      Sub.push_back(MD->getOperand(I + 1));
+    Sub.push_back(MD->getOperand(I + 2));
+  }
+  return MDNode::get(MD->getContext(), Sub);
 }
 
-AAMDNodes AAMDNodes::extendTo(Value *Size) const {
-  if (auto *CI = dyn_cast<ConstantInt>(Size))
-    return extendTo(CI->getValue().tryZExtValue());
-  return extendTo(std::nullopt);
+std::optional<uint64_t> AAMDNodes::getZExtConstant(Value *V) {
+  if (auto *CI = dyn_cast_or_null<ConstantInt>(V))
+    return CI->getValue().tryZExtValue();
+  return std::nullopt;
+}
+
+AAMDNodes AAMDNodes::shift(Value *Offset) const {
+  return shift(getZExtConstant(Offset));
+}
+
+AAMDNodes AAMDNodes::extendTo(Value *Size, Value *PrevSize) const {
+  AAMDNodes Result = extendTo(getZExtConstant(Size), getZExtConstant(PrevSize));
+  // If the size is unchanged, the tbaa.struct still describes the access, even
+  // if that size is not a constant.
+  if (Size == PrevSize && !getZExtConstant(Size))
+    Result.TBAAStruct = TBAAStruct;
+  return Result;
 }
 
 AAMDNodes AAMDNodes::adjustForAccess(unsigned AccessSize) {

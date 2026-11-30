@@ -72,7 +72,8 @@ define void @memcpy_to_memset_neg_offset_tbaa_struct(ptr noalias %dst) {
 }
 
 ; The memset only covers the second half of the copied aggregate, so the
-; aggregate !tbaa tag no longer describes it and must be dropped.
+; aggregate !tbaa tag no longer describes it and must be dropped. The shifted
+; !tbaa.struct is kept: its trailing 4 bytes were padding in the original copy.
 define void @memcpy_to_memset_neg_offset_aggregate_tbaa(ptr noalias %dst) {
 ; CHECK-LABEL: define void @memcpy_to_memset_neg_offset_aggregate_tbaa(
 ; CHECK-SAME: ptr noalias [[DST:%.*]]) {
@@ -198,6 +199,116 @@ define void @memcpy_from_const_global_to_memset_tbaa(ptr noalias %dst) {
   ret void
 }
 
+; Merging two memsets that each carry !tbaa.struct must drop it: kept as-is it
+; would only describe the first 16 bytes, marking the rest as padding.
+define void @merge_memsets_drop_tbaa_struct(ptr %p) {
+; CHECK-LABEL: define void @merge_memsets_drop_tbaa_struct(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 32, i1 false), !tbaa [[TBAA25:![0-9]+]]
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memset.p0.i64(ptr align 8 %p, i8 0, i64 16, i1 false), !tbaa !24, !tbaa.struct !28
+  %p1 = getelementptr inbounds i8, ptr %p, i64 16
+  call void @llvm.memset.p0.i64(ptr align 8 %p1, i8 0, i64 16, i1 false), !tbaa !24, !tbaa.struct !28
+  ret void
+}
+
+; Shrinking a memcpy to the memset'd prefix must clip !tbaa.struct to the new
+; size and resize !tbaa.
+define void @memcpy_to_memset_shrink_tbaa_struct(ptr noalias %dst) {
+; CHECK-LABEL: define void @memcpy_to_memset_shrink_tbaa_struct(
+; CHECK-SAME: ptr noalias [[DST:%.*]]) {
+; CHECK-NEXT:    [[TMP:%.*]] = alloca [32 x i8], align 8
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP]], i8 0, i64 8, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST]], i8 0, i64 8, i1 false), !tbaa [[TBAA27:![0-9]+]], !tbaa.struct [[TBAA_STRUCT28:![0-9]+]]
+; CHECK-NEXT:    ret void
+;
+  %tmp = alloca [32 x i8], align 8
+  call void @llvm.memset.p0.i64(ptr align 8 %tmp, i8 0, i64 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst, ptr align 8 %tmp, i64 16, i1 false), !tbaa !24, !tbaa.struct !28
+  ret void
+}
+
+; Same, but the new size ends in the middle of a field, which is truncated.
+define void @memcpy_to_memset_shrink_tbaa_struct_straddle(ptr noalias %dst) {
+; CHECK-LABEL: define void @memcpy_to_memset_shrink_tbaa_struct_straddle(
+; CHECK-SAME: ptr noalias [[DST:%.*]]) {
+; CHECK-NEXT:    [[TMP:%.*]] = alloca [32 x i8], align 8
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP]], i8 0, i64 4, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST]], i8 0, i64 4, i1 false), !tbaa [[TBAA29:![0-9]+]], !tbaa.struct [[TBAA_STRUCT30:![0-9]+]]
+; CHECK-NEXT:    ret void
+;
+  %tmp = alloca [32 x i8], align 8
+  call void @llvm.memset.p0.i64(ptr align 8 %tmp, i8 0, i64 4, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst, ptr align 8 %tmp, i64 16, i1 false), !tbaa !24, !tbaa.struct !28
+  ret void
+}
+
+; The size is not a constant, but it is unchanged, so !tbaa.struct is kept. The
+; sized !tbaa tag is dropped since its new size is unknown.
+define void @memcpy_to_memset_var_size_tbaa_struct(ptr noalias %dst1, ptr noalias %dst2, i64 %n) {
+; CHECK-LABEL: define void @memcpy_to_memset_var_size_tbaa_struct(
+; CHECK-SAME: ptr noalias [[DST1:%.*]], ptr noalias [[DST2:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST1]], i8 0, i64 [[N]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST2]], i8 0, i64 [[N]], i1 false), !tbaa.struct [[TBAA_STRUCT31:![0-9]+]]
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memset.p0.i64(ptr align 8 %dst1, i8 0, i64 %n, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst2, ptr align 8 %dst1, i64 %n, i1 false), !tbaa !24, !tbaa.struct !28
+  ret void
+}
+
+; The new memset covers exactly the rest of the old one, so the shifted
+; !tbaa.struct is kept even though its size is not a constant.
+define void @memset_memcpy_tail_var_size_tbaa_struct(ptr noalias %dst, ptr noalias %src, i64 %n) {
+; CHECK-LABEL: define void @memset_memcpy_tail_var_size_tbaa_struct(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ule i64 [[N]], 8
+; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 [[N]], 8
+; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP4]], i8 0, i64 [[TMP3]], i1 false), !tbaa.struct [[TBAA_STRUCT24]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[DST]], ptr align 8 [[SRC]], i64 8, i1 false)
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memset.p0.i64(ptr align 8 %dst, i8 0, i64 %n, i1 false), !tbaa.struct !12
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst, ptr align 8 %src, i64 8, i1 false)
+  ret void
+}
+
+; The new-format !tbaa tag still has the old memset's size after the shift, so
+; it must be resized to the tail's size.
+define void @memset_memcpy_tail_resize_tbaa(ptr noalias %dst, ptr noalias %src) {
+; CHECK-LABEL: define void @memset_memcpy_tail_resize_tbaa(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP1]], i8 0, i64 8, i1 false), !tbaa [[TBAA9]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[DST]], ptr align 8 [[SRC]], i64 8, i1 false)
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memset.p0.i64(ptr align 8 %dst, i8 0, i64 16, i1 false), !tbaa !22
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst, ptr align 8 %src, i64 8, i1 false)
+  ret void
+}
+
+; Same, but the tail's size is unknown, so the sized !tbaa tag is dropped.
+define void @memset_memcpy_tail_var_size_drop_tbaa(ptr noalias %dst, ptr noalias %src, i64 %n) {
+; CHECK-LABEL: define void @memset_memcpy_tail_var_size_drop_tbaa(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp ule i64 [[N]], 8
+; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 [[N]], 8
+; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 8
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[DST]], ptr align 8 [[SRC]], i64 8, i1 false)
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memset.p0.i64(ptr align 8 %dst, i8 0, i64 %n, i1 false), !tbaa !22
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %dst, ptr align 8 %src, i64 8, i1 false)
+  ret void
+}
+
 !0 = !{!"Simple C++ TBAA"}
 !1 = !{!"omnipotent char", !0, i64 0}
 !2 = !{!"Simple C++ TBAANew"}
@@ -251,4 +362,11 @@ define void @memcpy_from_const_global_to_memset_tbaa(ptr noalias %dst) {
 ; CHECK: [[TBAA_STRUCT22]] = !{i64 0, i64 8, [[TBAA0]], i64 8, i64 8, [[TBAA0]]}
 ; CHECK: [[META23]] = !{[[META5]], [[META8]]}
 ; CHECK: [[TBAA_STRUCT24]] = !{i64 0, i64 8, [[TBAA0]]}
+; CHECK: [[TBAA25]] = !{[[META26:![0-9]+]], [[META26]], i64 0, i64 32}
+; CHECK: [[META26]] = !{[[META11]], i64 16, !"_ZTS4Pair", [[META10]], i64 0, i64 8, [[META19]], i64 8, i64 4}
+; CHECK: [[TBAA27]] = !{[[META26]], [[META26]], i64 0, i64 8}
+; CHECK: [[TBAA_STRUCT28]] = !{i64 0, i64 8, [[TBAA9]]}
+; CHECK: [[TBAA29]] = !{[[META26]], [[META26]], i64 0, i64 4}
+; CHECK: [[TBAA_STRUCT30]] = !{i64 0, i64 4, [[TBAA9]]}
+; CHECK: [[TBAA_STRUCT31]] = !{i64 0, i64 8, [[TBAA9]], i64 8, i64 4, [[META18]]}
 ;.
