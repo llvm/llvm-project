@@ -2248,8 +2248,18 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     }
   }
 
-  if (isSignedMinMaxCmpKnownTrue(Pred, A, B, Info))
+  if (isSignedMinMaxCmpKnownTrue(Pred, A, B, Info)) {
+    if (!DebugCounter::shouldExecute(EliminatedCounter))
+      return std::nullopt;
+
+    LLVM_DEBUG({
+      dbgs() << "Condition ";
+      dumpUnpackedICmp(dbgs(), Pred, A, B);
+      dbgs() << " implied by signed min/max operand deomposition\n";
+      Info.getCS(/*IsSigned*/ true).dump();
+    });
     return true;
+  }
 
   return std::nullopt;
 }
