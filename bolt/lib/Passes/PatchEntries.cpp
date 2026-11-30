@@ -73,7 +73,8 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
 
   // Defer creating entry patches until all functions have been checked. If an
   // entry cannot be patched, we ignore the entire function. Scanning its
-  // external references can also invalidate pending patches for other functions.
+  // external references can also invalidate pending patches for other
+  // functions.
   std::vector<Patch> PendingPatches;
   for (auto &BFI : BC.getBinaryFunctions()) {
     BinaryFunction &Function = BFI.second;
@@ -86,7 +87,6 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
     if (!opts::ForcePatch && !Function.hasEHRanges() &&
         !Function.needsPatch() && Function.getSize() < PatchThreshold)
       continue;
-
 
     uint64_t NextValidByte = 0; // offset of the byte past the last patch
     bool Success = Function.forEachEntryPoint([&](uint64_t Offset,
