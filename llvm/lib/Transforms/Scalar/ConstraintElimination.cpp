@@ -2171,7 +2171,7 @@ static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
       return !R.empty() && R.back().Id <= Value2Index.size() &&
              Info.getCS(/*Signed=*/true).isConditionImpliedInSubSystem(R);
     };
-    if ((MM->getIntrinsicID() == Intrinsic::smax) == (Coefficient > 0)
+    if (((MM->getIntrinsicID() == Intrinsic::smax) == (Coefficient > 0))
             ? IsKnown(MM->getLHS()) && IsKnown(MM->getRHS())
             : IsKnown(MM->getLHS()) || IsKnown(MM->getRHS()))
       return true;
