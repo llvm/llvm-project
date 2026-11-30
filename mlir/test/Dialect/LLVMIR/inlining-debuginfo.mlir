@@ -10,11 +10,11 @@ llvm.func @with_byval_arg(%ptr : !llvm.ptr { llvm.byval = f64 }) {
 // CHECK-LABEL: llvm.func @test_byval
 llvm.func @test_byval() {
   // CHECK: %[[COPY:.+]] = llvm.alloca %{{.+}} x f64
-  // CHECK-SAME: loc(#[[$LOC:.+]])
-  // CHECK: %[[ORIG:.+]] = llvm.call @foo() : () -> !llvm.ptr loc(#[[$LOC]])
+  // CHECK-SAME: loc(#[[LOC:.+]])
+  // CHECK: %[[ORIG:.+]] = llvm.call @foo() : () -> !llvm.ptr loc(#[[LOC]])
   %0 = llvm.call @foo() : () -> !llvm.ptr loc("inlining-debuginfo.mlir":14:2)
   // CHECK: "llvm.intr.memcpy"(%[[COPY]], %[[ORIG]]
-  // CHECK-SAME: loc(#[[$LOC]])
+  // CHECK-SAME: loc(#[[LOC]])
   llvm.call @with_byval_arg(%0) : (!llvm.ptr) -> ()
   llvm.return
 }
@@ -55,7 +55,7 @@ llvm.func @caller_without_scope() {
   llvm.return
 } loc(unknown)
 
-// CHECK-DAG: #[[$LOC]] = loc("inlining-debuginfo.mlir":14:2)
+// CHECK-DAG: #[[LOC]] = loc("inlining-debuginfo.mlir":14:2)
 // CHECK-DAG: loc("<unknown>":0:0)
 
 // LLVM-DAG: ![[$INLINED]] = !DILocation(line: 0, scope: ![[$CALLER]])
