@@ -298,9 +298,8 @@ static bool is2XLenScalar(Type *OrigTy, const DataLayout &DL, unsigned XLen) {
   if (!OrigTy)
     return false;
 
-  // Floating-point reals use aggregate-style, memory-layout ordering under
-  // the base integer calling convention.
-  if (!OrigTy->isIntegerTy() && !OrigTy->isPointerTy())
+  if (!OrigTy->isIntegerTy() && !OrigTy->isFloatingPointTy() &&
+      !OrigTy->isPointerTy())
     return false;
 
   return DL.getTypeAllocSize(OrigTy) == (2 * XLen) / 8;

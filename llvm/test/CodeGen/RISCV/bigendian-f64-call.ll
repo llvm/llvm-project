@@ -3,8 +3,6 @@
 ; RUN: llc -mtriple=riscv32be -target-abi=ilp32 -mattr=+d -verify-machineinstrs < %s | FileCheck -check-prefix=RV32BE %s
 
 ; Test f64 calls with the D extension available but using the base integer ABI.
-; The fadd case forces GPR-to-FPR and FPR-to-GPR conversion, making RV32BE
-; memory-layout observable.
 
 declare double @external_func(double, double)
 
@@ -71,16 +69,16 @@ define double @test_f64_call_with_fadd(double %a, double %b) {
 ; RV32BE-NEXT:    .cfi_def_cfa_offset 16
 ; RV32BE-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32BE-NEXT:    .cfi_offset ra, -4
-; RV32BE-NEXT:    sw a2, 0(sp)
-; RV32BE-NEXT:    sw a3, 4(sp)
+; RV32BE-NEXT:    sw a3, 0(sp)
+; RV32BE-NEXT:    sw a2, 4(sp)
 ; RV32BE-NEXT:    fld fa5, 0(sp)
-; RV32BE-NEXT:    sw a0, 0(sp)
-; RV32BE-NEXT:    sw a1, 4(sp)
+; RV32BE-NEXT:    sw a1, 0(sp)
+; RV32BE-NEXT:    sw a0, 4(sp)
 ; RV32BE-NEXT:    fld fa4, 0(sp)
 ; RV32BE-NEXT:    fadd.d fa5, fa4, fa5
 ; RV32BE-NEXT:    fsd fa5, 0(sp)
-; RV32BE-NEXT:    lw a0, 0(sp)
-; RV32BE-NEXT:    lw a1, 4(sp)
+; RV32BE-NEXT:    lw a1, 0(sp)
+; RV32BE-NEXT:    lw a0, 4(sp)
 ; RV32BE-NEXT:    mv a2, a0
 ; RV32BE-NEXT:    mv a3, a1
 ; RV32BE-NEXT:    call external_func
@@ -94,13 +92,16 @@ define double @test_f64_call_with_fadd(double %a, double %b) {
   ret double %result
 }
 
-; Floating-point values use memory-layout ordering under the base integer
-; calling convention. On RV32BE, the high word is therefore in the
-; lower-numbered GPR.
+; Under the base integer calling convention on RV32BE, a named f64 uses the
+; lower-numbered GPR for its low word and the next GPR for its high word.
+; If only a7 is available, it holds the low word and the high word is on the stack.
 define i32 @bitcast_f64_low(double %x) {
+; RV32LE-LABEL: bitcast_f64_low:
+; RV32LE:       # %bb.0:
+; RV32LE-NEXT:    ret
+;
 ; RV32BE-LABEL: bitcast_f64_low:
 ; RV32BE:       # %bb.0:
-; RV32BE-NEXT:    mv a0, a1
 ; RV32BE-NEXT:    ret
   %bits = bitcast double %x to i64
   %low = trunc i64 %bits to i32
@@ -108,8 +109,14 @@ define i32 @bitcast_f64_low(double %x) {
 }
 
 define i32 @bitcast_f64_high(double %x) {
+; RV32LE-LABEL: bitcast_f64_high:
+; RV32LE:       # %bb.0:
+; RV32LE-NEXT:    mv a0, a1
+; RV32LE-NEXT:    ret
+;
 ; RV32BE-LABEL: bitcast_f64_high:
 ; RV32BE:       # %bb.0:
+; RV32BE-NEXT:    mv a0, a1
 ; RV32BE-NEXT:    ret
   %bits = bitcast double %x to i64
   %shift = lshr i64 %bits, 32
@@ -118,22 +125,32 @@ define i32 @bitcast_f64_high(double %x) {
 }
 
 define i32 @bitcast_split_f64_low(i32 %a0, i32 %a1, i32 %a2, i32 %a3,
-                                  i32 %a4, i32 %a5, i32 %a6, double %x) {
+; RV32LE-LABEL: bitcast_split_f64_low:
+; RV32LE:       # %bb.0:
+; RV32LE-NEXT:    mv a0, a7
+; RV32LE-NEXT:    ret
+;
 ; RV32BE-LABEL: bitcast_split_f64_low:
 ; RV32BE:       # %bb.0:
-; RV32BE-NEXT:    lw a0, 0(sp)
+; RV32BE-NEXT:    mv a0, a7
 ; RV32BE-NEXT:    ret
+                                  i32 %a4, i32 %a5, i32 %a6, double %x) {
   %bits = bitcast double %x to i64
   %low = trunc i64 %bits to i32
   ret i32 %low
 }
 
 define i32 @bitcast_split_f64_high(i32 %a0, i32 %a1, i32 %a2, i32 %a3,
-                                   i32 %a4, i32 %a5, i32 %a6, double %x) {
+; RV32LE-LABEL: bitcast_split_f64_high:
+; RV32LE:       # %bb.0:
+; RV32LE-NEXT:    lw a0, 0(sp)
+; RV32LE-NEXT:    ret
+;
 ; RV32BE-LABEL: bitcast_split_f64_high:
 ; RV32BE:       # %bb.0:
-; RV32BE-NEXT:    mv a0, a7
+; RV32BE-NEXT:    lw a0, 0(sp)
 ; RV32BE-NEXT:    ret
+                                   i32 %a4, i32 %a5, i32 %a6, double %x) {
   %bits = bitcast double %x to i64
   %shift = lshr i64 %bits, 32
   %high = trunc i64 %shift to i32

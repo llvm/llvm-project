@@ -28908,9 +28908,7 @@ static bool is2XLenScalarType(const Type *Ty, const DataLayout &DL,
   if (!Ty)
     return false;
 
-  // Floating-point reals use aggregate-style, memory-layout ordering under
-  // the base integer calling convention.
-  if (!Ty->isIntegerTy() && !Ty->isPointerTy())
+  if (!Ty->isIntegerTy() && !Ty->isFloatingPointTy() && !Ty->isPointerTy())
     return false;
 
   return DL.getTypeAllocSize(const_cast<Type *>(Ty)) == (2 * XLen) / 8;
@@ -29091,11 +29089,6 @@ static SDValue unpackF64OnRV32DSoftABI(SelectionDAG &DAG, SDValue Chain,
     RegInfo.addLiveIn(HiVA.getLocReg(), HiVReg);
     Hi = DAG.getCopyFromReg(Chain, DL, HiVReg, MVT::i32);
   }
-
-  // For big-endian, swap the order of Lo and Hi when building the pair.
-  const RISCVSubtarget &Subtarget = DAG.getSubtarget<RISCVSubtarget>();
-  if (!Subtarget.isLittleEndian())
-    std::swap(Lo, Hi);
 
   return DAG.getNode(RISCVISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
 }
@@ -29545,7 +29538,9 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
       SDValue Hi = SplitF64.getValue(1);
 
       // For big-endian, swap the order of Lo and Hi when passing.
-      if (!Subtarget.isLittleEndian())
+      // Anonymous variadic arguments use memory-layout ordering so that
+      // spilling argument registers preserves the va_arg stack layout.
+      if (!Subtarget.isLittleEndian() && Flags.isVarArg())
         std::swap(Lo, Hi);
 
       Register RegLo = VA.getLocReg();
@@ -29947,11 +29942,8 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
       Chain = RetValue2.getValue(1);
       Glue = RetValue2.getValue(2);
 
-      // For big-endian, swap the order when building the pair.
       SDValue Lo = RetValue;
       SDValue Hi = RetValue2;
-      if (!Subtarget.isLittleEndian())
-        std::swap(Lo, Hi);
 
       RetValue = DAG.getNode(RISCVISD::BuildPairF64, DL, MVT::f64, Lo, Hi);
     } else if (VA.getLocVT() == MVT::i32 &&
@@ -30032,10 +30024,6 @@ RISCVTargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
                                      DAG.getVTList(MVT::i32, MVT::i32), Val);
       SDValue Lo = SplitF64.getValue(0);
       SDValue Hi = SplitF64.getValue(1);
-
-      // For big-endian, swap the order of Lo and Hi when returning.
-      if (!Subtarget.isLittleEndian())
-        std::swap(Lo, Hi);
 
       Register RegLo = VA.getLocReg();
       Register RegHi = RVLocs[++i].getLocReg();

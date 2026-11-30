@@ -6,9 +6,8 @@
 ; but soft-float ABI. This configuration triggers the special handling for
 ; big-endian.
 
-; Under the base integer calling convention, floating-point reals use
-; aggregate-style memory-layout ordering. Thus, on RV32BE, an f64 value has
-; its high word in the lower-numbered GPR and its low word in the next GPR.
+; Under the base integer calling convention on RV32BE, the first named f64
+; argument has its low word in a0 and its high word, including the sign  bit, in a1.
 
 define double @fneg(double %a) nounwind {
 ; RV32IFD-LE-LABEL: fneg:
@@ -20,7 +19,7 @@ define double @fneg(double %a) nounwind {
 ; RV32IFD-BE-LABEL: fneg:
 ; RV32IFD-BE:       # %bb.0:
 ; RV32IFD-BE-NEXT:    lui a2, 524288
-; RV32IFD-BE-NEXT:    xor a0, a0, a2
+; RV32IFD-BE-NEXT:    xor a1, a1, a2
 ; RV32IFD-BE-NEXT:    ret
   %1 = fneg double %a
   ret double %1
@@ -35,8 +34,8 @@ define double @fabs(double %a) nounwind {
 ;
 ; RV32IFD-BE-LABEL: fabs:
 ; RV32IFD-BE:       # %bb.0:
-; RV32IFD-BE-NEXT:    slli a0, a0, 1
-; RV32IFD-BE-NEXT:    srli a0, a0, 1
+; RV32IFD-BE-NEXT:    slli a1, a1, 1
+; RV32IFD-BE-NEXT:    srli a1, a1, 1
 ; RV32IFD-BE-NEXT:    ret
   %1 = call double @llvm.fabs.f64(double %a)
   ret double %1
@@ -62,16 +61,16 @@ define double @fcopysign(double %a, double %b) nounwind {
 ; RV32IFD-BE-LABEL: fcopysign:
 ; RV32IFD-BE:       # %bb.0:
 ; RV32IFD-BE-NEXT:    addi sp, sp, -16
-; RV32IFD-BE-NEXT:    sw a2, 8(sp)
-; RV32IFD-BE-NEXT:    sw a3, 12(sp)
+; RV32IFD-BE-NEXT:    sw a3, 8(sp)
+; RV32IFD-BE-NEXT:    sw a2, 12(sp)
 ; RV32IFD-BE-NEXT:    fld fa5, 8(sp)
-; RV32IFD-BE-NEXT:    sw a0, 8(sp)
-; RV32IFD-BE-NEXT:    sw a1, 12(sp)
+; RV32IFD-BE-NEXT:    sw a1, 8(sp)
+; RV32IFD-BE-NEXT:    sw a0, 12(sp)
 ; RV32IFD-BE-NEXT:    fld fa4, 8(sp)
 ; RV32IFD-BE-NEXT:    fsgnj.d fa5, fa4, fa5
 ; RV32IFD-BE-NEXT:    fsd fa5, 8(sp)
-; RV32IFD-BE-NEXT:    lw a0, 8(sp)
-; RV32IFD-BE-NEXT:    lw a1, 12(sp)
+; RV32IFD-BE-NEXT:    lw a1, 8(sp)
+; RV32IFD-BE-NEXT:    lw a0, 12(sp)
 ; RV32IFD-BE-NEXT:    addi sp, sp, 16
 ; RV32IFD-BE-NEXT:    ret
   %1 = call double @llvm.copysign.f64(double %a, double %b)

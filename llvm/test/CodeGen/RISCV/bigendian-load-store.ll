@@ -262,9 +262,8 @@ define double @load_double(ptr %p) {
 ;
 ; RV32BE-LABEL: load_double:
 ; RV32BE:       # %bb.0:
-; RV32BE-NEXT:    lw a2, 0(a0)
-; RV32BE-NEXT:    lw a1, 4(a0)
-; RV32BE-NEXT:    mv a0, a2
+; RV32BE-NEXT:    lw a1, 0(a0)
+; RV32BE-NEXT:    lw a0, 4(a0)
 ; RV32BE-NEXT:    ret
 ;
 ; RV64LE-LABEL: load_double:
@@ -289,8 +288,8 @@ define void @store_double(ptr %p, double %v) {
 ;
 ; RV32BE-LABEL: store_double:
 ; RV32BE:       # %bb.0:
-; RV32BE-NEXT:    sw a1, 0(a0)
-; RV32BE-NEXT:    sw a2, 4(a0)
+; RV32BE-NEXT:    sw a2, 0(a0)
+; RV32BE-NEXT:    sw a1, 4(a0)
 ; RV32BE-NEXT:    ret
 ;
 ; RV64LE-LABEL: store_double:
@@ -373,9 +372,6 @@ define i64 @bitcast_f64_to_i64(double %x) {
 ;
 ; RV32BE-LABEL: bitcast_f64_to_i64:
 ; RV32BE:       # %bb.0:
-; RV32BE-NEXT:    mv a2, a1
-; RV32BE-NEXT:    mv a1, a0
-; RV32BE-NEXT:    mv a0, a2
 ; RV32BE-NEXT:    ret
 ;
 ; RV64LE-LABEL: bitcast_f64_to_i64:
@@ -397,9 +393,6 @@ define double @bitcast_i64_to_f64(i64 %x) {
 ;
 ; RV32BE-LABEL: bitcast_i64_to_f64:
 ; RV32BE:       # %bb.0:
-; RV32BE-NEXT:    mv a2, a0
-; RV32BE-NEXT:    mv a0, a1
-; RV32BE-NEXT:    mv a1, a2
 ; RV32BE-NEXT:    ret
 ;
 ; RV64LE-LABEL: bitcast_i64_to_f64:
