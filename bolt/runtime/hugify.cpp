@@ -169,21 +169,29 @@ extern "C" void __bolt_hugify_self_impl() {
 }
 
 /// This is hooking ELF's entry, it needs to save all machine state.
+#if defined(__aarch64__) || defined(__arm64__)
+// The loader can call or jump here. Define the entry in assembly so the
+// compiler cannot put its own landing pad or signing instruction first.
+asm(".pushsection .text,\"ax\",%progbits\n"
+    ".p2align 2\n"
+    ".globl __bolt_hugify_self\n"
+    ".hidden __bolt_hugify_self\n"
+    ".type __bolt_hugify_self,%function\n"
+    "__bolt_hugify_self:\n"
+    "hint #38\n" // bti jc
+    SAVE_ALL "bl __bolt_hugify_self_impl\n" RESTORE_ALL
+    "adrp x16, __bolt_hugify_start_program\n"
+    "add x16, x16, #:lo12:__bolt_hugify_start_program\n"
+    "br x16\n"
+    ".size __bolt_hugify_self, .-__bolt_hugify_self\n"
+    ".popsection\n");
+#else
 extern "C" __attribute((naked)) void __bolt_hugify_self() {
   // clang-format off
-#if defined(__x86_64__)
   __asm__ __volatile__(SAVE_ALL "call __bolt_hugify_self_impl\n" RESTORE_ALL
                                 "jmp __bolt_hugify_start_program\n"
                                 :::);
-#elif defined(__aarch64__) || defined(__arm64__)
-  __asm__ __volatile__(SAVE_ALL "bl __bolt_hugify_self_impl\n" RESTORE_ALL
-                                "adrp x16, __bolt_hugify_start_program\n"
-                                "add x16, x16, #:lo12:__bolt_hugify_start_program\n"
-                                "br x16\n"
-                                :::);
-#else
-  __exit(1);
-#endif
   // clang-format on
 }
+#endif
 #endif

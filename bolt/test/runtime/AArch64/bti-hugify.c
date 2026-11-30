@@ -1,4 +1,6 @@
-// Make sure that during the Hugify pass BOLT adds a BTI instruction to _start.
+// Make sure that the startup code of --hugify has BTI landing pads: the entry
+// of the runtime library, the trampoline it jumps to, and _start are all
+// reached by indirect branches.
 
 #include <stdio.h>
 
@@ -29,8 +31,20 @@ CHECK-OBJDUMP: <_start>:
 CHECK-OBJDUMP-NEXT: bti
 
 CHECK-OBJDUMP: <__bolt_hugify_start_program>:
+CHECK-OBJDUMP-NEXT: bti c
 CHECK-OBJDUMP-NEXT: adrp x16, 0x[[#%x,ADRP:]]
 CHECK-OBJDUMP-NEXT: add x16, x16, #0x[[#%x,ADD:]]
 CHECK-OBJDUMP-NEXT: br x16
+
+## The ELF entry point is the entry of the runtime library.
+RUN: llvm-readelf -h %t.nopie.bolt > %t.nopie.txt
+RUN: llvm-objdump -d --no-show-raw-insn %t.nopie.bolt >> %t.nopie.txt
+RUN: FileCheck %s -check-prefix=CHECK-ENTRY --input-file=%t.nopie.txt
+RUN: llvm-readelf -h %t.pie.bolt > %t.pie.txt
+RUN: llvm-objdump -d --no-show-raw-insn %t.pie.bolt >> %t.pie.txt
+RUN: FileCheck %s -check-prefix=CHECK-ENTRY --input-file=%t.pie.txt
+
+CHECK-ENTRY: Entry point address: 0x[[#%x,ENTRY:]]
+CHECK-ENTRY: {{^ *}}[[#ENTRY]]: bti jc{{$}}
 
 */
