@@ -3863,10 +3863,31 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
     unsigned Opcode, Type *ValTy, Type *CondTy, CmpInst::Predicate VecPred,
     TTI::TargetCostKind CostKind, TTI::OperandValueInfo Op1Info,
     TTI::OperandValueInfo Op2Info, const Instruction *I) const {
+  using namespace PatternMatch;
   // Early out if this type isn't scalar/vector integer/float.
   if (!(ValTy->isIntOrIntVectorTy() || ValTy->isFPOrFPVectorTy()))
     return BaseT::getCmpSelInstrCost(Opcode, ValTy, CondTy, VecPred, CostKind,
                                      Op1Info, Op2Info, I);
+  // Subtracting one sets the borrow flag when the input is zero.
+  // The select uses that flag, so no separate comparison is needed.
+  if (auto *ICmp = dyn_cast_or_null<ICmpInst>(I);
+      ICmp && CostKind == TTI::TCK_RecipThroughput &&
+      (ValTy->isIntegerTy(32) || (ValTy->isIntegerTy(64) && ST->is64Bit())) &&
+      Opcode == Instruction::ICmp && ICmp->getPredicate() == VecPred &&
+      VecPred == CmpInst::ICMP_EQ && ICmp->getOperand(0)->getType() == ValTy &&
+      CondTy && CondTy->isIntegerTy(1) &&
+      match(ICmp->getOperand(1), m_Zero())) {
+    const SelectInst *Select =
+        ICmp->hasOneUse() ? dyn_cast<SelectInst>(*I->user_begin()) : nullptr;
+    if (Select && Select->getCondition() == ICmp &&
+        Select->getParent() == ICmp->getParent()) {
+      const BinaryOperator *Decr =
+          dyn_cast<BinaryOperator>(Select->getFalseValue());
+      if (Decr && Decr->hasOneUse() && Decr->getParent() == ICmp->getParent() &&
+          match(Decr, m_Add(m_Specific(ICmp->getOperand(0)), m_AllOnes())))
+        return TTI::TCC_Free;
+    }
+  }
 
   // Legalize the type.
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(ValTy);
