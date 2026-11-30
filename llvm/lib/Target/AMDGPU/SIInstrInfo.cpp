@@ -5389,9 +5389,12 @@ bool SIInstrInfo::isMaskedByExec(Register Reg, const MachineInstr &Use,
     return true;
 
   // Recurse into an operand, which must be a whole register to say anything
-  // about the whole lane mask.
+  // about the whole lane mask. A constant zero has no bits set for inactive
+  // lanes, so it is trivially masked. Any other immediate may set them.
   auto Recurse = [&](unsigned OpIdx) {
     const MachineOperand &MO = Def->getOperand(OpIdx);
+    if (std::optional<int64_t> Imm = getImmOrMaterializedImm(MRI, MO))
+      return *Imm == 0;
     return MO.isReg() && !MO.getSubReg() &&
            isMaskedByExec(MO.getReg(), Use, MRI, Depth + 1);
   };
@@ -5403,10 +5406,9 @@ bool SIInstrInfo::isMaskedByExec(Register Reg, const MachineInstr &Use,
     return true;
   if (Opc == LMC.AndN2Opc && Recurse(1))
     return true;
-  if ((Opc == LMC.OrOpc || Opc == LMC.XorOpc) && Recurse(1) && Recurse(2))
+  if ((Opc == LMC.OrOpc || Opc == LMC.XorOpc || Opc == LMC.CSelectOpc) &&
+      Recurse(1) && Recurse(2))
     return true;
-  // TODO: Sometimes we encounter "reg = S_CSELECT -1, 0". If Reg has no other
-  // uses this could be optimized to "reg = S_CSELECT $exec, 0".
 
   return false;
 }
