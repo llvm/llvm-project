@@ -95,6 +95,5 @@ _EXTRA_DATA = {
         "NativePDB/typedefs.test",
         "NativePDB/unknown-udt-decl.ll",
         "NativePDB/variables.test",
-        "PDB/func-symbols.test",
     ]
 ]
