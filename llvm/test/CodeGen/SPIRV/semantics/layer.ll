@@ -1,20 +1,33 @@
 ; RUN: split-file %s %t
+; An unversioned spirv triple targets SPIR-V 1.4, where writing Layer from a
+; vertex shader needs SPV_EXT_shader_viewport_index_layer.
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-vertex -spirv-ext=+SPV_EXT_shader_viewport_index_layer %t/vertex.ll -o - | FileCheck %s --check-prefix=VS
 ; RUN: not llc -O0 -mtriple=spirv-unknown-vulkan1.3-vertex %t/vertex.ll -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERROR
+; SPIR-V 1.5 promoted it to the core ShaderLayer capability, so the extension is
+; not used even when it is available.
+; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv1.5-unknown-vulkan1.2-vertex %t/vertex.ll -o - | FileCheck %s --check-prefix=VS-CORE --implicit-check-not=OpExtension --implicit-check-not=ShaderViewportIndexLayerEXT
+; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv1.6-unknown-vulkan1.3-vertex -spirv-ext=+SPV_EXT_shader_viewport_index_layer %t/vertex.ll -o - | FileCheck %s --check-prefix=VS-CORE --implicit-check-not=OpExtension --implicit-check-not=ShaderViewportIndexLayerEXT
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-pixel %t/pixel.ll -o - | FileCheck %s --check-prefix=PS --implicit-check-not=OpExtension
 ; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv-unknown-vulkan1.3-library %t/no-vertex.ll -o - | FileCheck %s --check-prefix=NOVS --implicit-check-not=OpExtension --implicit-check-not=ShaderViewportIndexLayerEXT
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-vertex -spirv-ext=+SPV_EXT_shader_viewport_index_layer %t/vertex.ll -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv1.5-unknown-vulkan1.2-vertex %t/vertex.ll -o - -filetype=obj | spirv-val --target-env vulkan1.2 %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-vertex %t/vertex.ll -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan1.3-pixel %t/pixel.ll -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 
 ; SV_RenderTargetArrayIndex is lowered to the Layer built-in. Writing it
-; from a vertex shader requires ShaderViewportIndexLayerEXT, while reading it
-; in a fragment shader requires Geometry.
+; from a vertex shader requires ShaderViewportIndexLayerEXT before SPIR-V 1.5
+; and ShaderLayer from SPIR-V 1.5, while reading it in a fragment shader
+; requires Geometry.
 
 ; VS-DAG: OpCapability ShaderViewportIndexLayerEXT
 ; VS-DAG: OpExtension "SPV_EXT_shader_viewport_index_layer"
 ; VS-DAG: OpDecorate %[[#LAYER:]] BuiltIn Layer
 ; VS-DAG: %[[#LAYER]] = OpVariable %[[#]] Output
 ; ERROR: LLVM ERROR: Writing ViewportIndex or Layer requires the following SPIR-V extension: SPV_EXT_shader_viewport_index_layer
+
+; VS-CORE-DAG: OpCapability ShaderLayer
+; VS-CORE-DAG: OpDecorate %[[#LAYER:]] BuiltIn Layer
+; VS-CORE-DAG: %[[#LAYER]] = OpVariable %[[#]] Output
 
 ; PS-DAG: OpCapability Geometry
 ; PS-DAG: OpDecorate %[[#LAYER:]] BuiltIn Layer
