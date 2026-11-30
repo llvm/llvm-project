@@ -4,20 +4,20 @@
 ; RUN: llc -mtriple=amdgpu9.00 < %s | FileCheck %s
 
 ; This checks for a bug where uniform control flow can result in multiple
-; v_cmp results being combined together with s_and_b64, s_or_b64 and s_xor_b64,
+; v_cmp results being combined together with s_and_b64, s_or_b64 and a NOT,
 ; using the resulting mask in s_cbranch_vccnz
 ; without ensuring that the resulting mask has bits clear for inactive lanes.
-; The problematic case is s_xor_b64, as, unlike the other ops, it can actually
+; The problematic case is the NOT, as, unlike the other ops, it can actually
 ; set bits for inactive lanes.
 ;
-; The check for an s_xor_b64 is just to check that this test tests what it is
-; supposed to test. If the s_xor_b64 disappears due to some other case, it does
-; not necessarily mean that the bug has reappeared.
+; The check for an s_orn2_b64 is just to check that this test tests what it is
+; supposed to test. If the s_orn2_b64 disappears due to some other case, it
+; does not necessarily mean that the bug has reappeared.
 ;
 ; The check for "s_and_b64 vcc, exec, something" checks that the bug is fixed.
 
 ; CHECK: {{^}}main:
-; CHECK: s_xor_b64
+; CHECK: s_orn2_b64
 ; CHECK: s_and_b64 vcc, exec,
 
 define amdgpu_cs void @main(i32 inreg %arg) {
