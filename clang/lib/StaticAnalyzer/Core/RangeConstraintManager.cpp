@@ -1704,7 +1704,6 @@ private:
   BasicValueFactory &ValueFactory;
   RangeSet::Factory &RangeFactory;
   ProgramStateRef State;
-  /// Memoized ranges for State, or null to infer without memoization.
   SymbolRangeMap &Cache;
 };
 
