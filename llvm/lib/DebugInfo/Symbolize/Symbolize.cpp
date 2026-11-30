@@ -806,27 +806,34 @@ LLVMSymbolizer::getOrCreateModuleInfo(StringRef ModuleName) {
   }
 
   if (!Context && CoffObject) {
-    const codeview::DebugInfo *DebugInfo;
-    StringRef PDBFileName;
-    auto EC = CoffObject->getDebugPDBInfo(DebugInfo, PDBFileName);
     // Use DWARF if there're DWARF sections.
     bool HasDwarf =
-        llvm::any_of(Objects.first->sections(), [](SectionRef Section) -> bool {
+        llvm::any_of(Objects.second->sections(), [](SectionRef Section) -> bool {
           if (Expected<StringRef> SectionName = Section.getName())
             return SectionName.get() == ".debug_info";
           return false;
         });
-    if (!EC && !HasDwarf && DebugInfo != nullptr && !PDBFileName.empty()) {
-      using namespace pdb;
-      std::unique_ptr<IPDBSession> Session;
-
-      if (auto Err = loadDataForEXE(ReaderType, Objects.first->getFileName(),
-                                    Session)) {
+    if (!HasDwarf) {
+      const codeview::DebugInfo *DebugInfo = nullptr;
+      StringRef PDBFileName;
+      if (Error PDBInfoErr =
+              CoffObject->getDebugPDBInfo(DebugInfo, PDBFileName)) {
         Modules.emplace(ModuleName, std::unique_ptr<SymbolizableModule>());
-        // Return along the PDB filename to provide more context
-        return createFileError(PDBFileName, std::move(Err));
+        return createFileError(Objects.first->getFileName(),
+                               std::move(PDBInfoErr));
       }
-      Context.reset(new PDBContext(*CoffObject, std::move(Session)));
+      if (DebugInfo != nullptr && !PDBFileName.empty()) {
+        using namespace pdb;
+        std::unique_ptr<IPDBSession> Session;
+
+        if (auto Err = loadDataForEXE(ReaderType, Objects.first->getFileName(),
+                                      Session)) {
+          Modules.emplace(ModuleName, std::unique_ptr<SymbolizableModule>());
+          // Return along the PDB filename to provide more context
+          return createFileError(PDBFileName, std::move(Err));
+        }
+        Context.reset(new PDBContext(*CoffObject, std::move(Session)));
+      }
     }
   }
   if (!Context)

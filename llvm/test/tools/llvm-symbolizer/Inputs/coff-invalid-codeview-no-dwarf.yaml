@@ -1,0 +1,24 @@
+--- !COFF
+OptionalHeader:
+  ImageBase: 5368709120
+  SectionAlignment: 4096
+  FileAlignment: 512
+  Debug:
+    RelativeVirtualAddress: 4096
+    Size: 28
+header:
+  Machine: IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ IMAGE_FILE_EXECUTABLE_IMAGE, IMAGE_FILE_LARGE_ADDRESS_AWARE ]
+sections:
+  - Name: .rdata
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 4096
+    VirtualSize: 28
+    SectionData: 000000000000000000000000020000001C000000FFFFFFFF00000000
+  - Name: .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 20480
+    VirtualSize: 1
+    SectionData: C3
+symbols: []
+...

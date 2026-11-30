@@ -34,7 +34,10 @@ class ObjectFile;
 /// Parses a build ID from a hex string.
 LLVM_ABI BuildID parseBuildID(StringRef Str);
 
-/// Returns the build ID, if any, contained in the given object file.
+/// Returns the build ID, if any, contained in the given object file. For a PE
+/// image, this is the raw RSDS GUID from the first CodeView debug entry,
+/// without its age or PDB path. The returned reference is valid only while the
+/// object file's underlying buffer remains alive.
 LLVM_ABI BuildIDRef getBuildID(const ObjectFile *Obj);
 
 /// BuildIDFetcher searches local cache directories for debug info.

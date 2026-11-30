@@ -14,6 +14,7 @@
 
 #include "llvm/Object/BuildID.h"
 
+#include "llvm/Object/COFF.h"
 #include "llvm/Object/ELFObjectFile.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
@@ -57,6 +58,18 @@ template <typename ELFT> BuildIDRef getBuildID(const ELFFile<ELFT> &Obj) {
   return {};
 }
 
+BuildIDRef getBuildID(const COFFObjectFile &Obj) {
+  const codeview::DebugInfo *Info = nullptr;
+  StringRef PDBFileName;
+  if (Error E = Obj.getDebugPDBInfo(Info, PDBFileName)) {
+    consumeError(std::move(E));
+    return {};
+  }
+  if (Info && Info->Signature.CVSignature == OMF::Signature::PDB70)
+    return Info->PDB70.Signature;
+  return {};
+}
+
 } // namespace
 
 BuildID llvm::object::parseBuildID(StringRef Str) {
@@ -69,6 +82,8 @@ BuildID llvm::object::parseBuildID(StringRef Str) {
 }
 
 BuildIDRef llvm::object::getBuildID(const ObjectFile *Obj) {
+  if (auto *O = dyn_cast<COFFObjectFile>(Obj))
+    return ::getBuildID(*O);
   if (auto *O = dyn_cast<ELFObjectFile<ELF32LE>>(Obj))
     return ::getBuildID(O->getELFFile());
   if (auto *O = dyn_cast<ELFObjectFile<ELF32BE>>(Obj))

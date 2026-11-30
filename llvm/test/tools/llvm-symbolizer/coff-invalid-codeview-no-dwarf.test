@@ -1,0 +1,5 @@
+RUN: yaml2obj %S/Inputs/coff-invalid-codeview-no-dwarf.yaml -o %t.exe
+RUN: not llvm-symbolizer 0x5000 --relative-address --obj=%t.exe 2>&1 \
+RUN:     | FileCheck %s
+
+CHECK: error: {{.*}}RVA 0xffffffff for PDB info not found
