@@ -840,14 +840,10 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
       if (GEP->getNumIndices() != 1)
         return SelectInfo.end();
       Value *Idx = GEP->getOperand(1);
-      Value *X;
-      if (!(match(Idx, m_OneUse(m_ZExtOrSExt(m_Value(X)))) &&
-            X->getType()->isIntegerTy(1)) &&
-          !(match(Idx, m_OneUse(m_Shr(m_Value(X), m_ConstantInt(Shift)))) &&
-            X->getType()->getIntegerBitWidth() == Shift->getZExtValue() + 1))
-        return SelectInfo.end();
       auto It = SelectInfo.find(Idx);
-      if (It == SelectInfo.end() || !It->second.IsAuxiliary)
+      if (It == SelectInfo.end() || !It->second.IsAuxiliary ||
+          !Idx->hasOneUse() ||
+          !isa<ZExtInst, SExtInst, LShrOperator, AShrOperator>(Idx))
         return SelectInfo.end();
       return SelectInfo
           .insert({I, {It->second.Cond, false, It->second.IsInverted, 1}})
