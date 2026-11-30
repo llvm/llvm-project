@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "CIRABIClassifier.h"
+#include "TargetLowering/LowerModule.h"
 
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "llvm/TargetParser/Triple.h"
@@ -43,16 +44,19 @@ private:
 
 const llvm::abi::TargetInfo &AMDGPUABIClassifier::getTargetInfo(cir::FuncOp) {
   if (!target) {
-    // HIP passes a generic pointer kernel argument as a global one.
-    auto langOpts = modOp->getAttrOfType<cir::LoweringOptionsAttr>(
-        cir::CIRDialect::getLoweringOptionsAttrName());
+    std::unique_ptr<cir::LowerModule> lowerModule =
+        cir::createLowerModule(modOp);
+    const clang::LangOptions &langOpts = lowerModule->getLangOpts();
+    bool isSPIRV = lowerModule->hasTarget() &&
+                   lowerModule->getTarget().getTriple().isSPIRV();
     llvm::abi::AMDGPUABIOptions opts;
-    opts.CoerceGenericPtrArgToGlobal = langOpts && langOpts.getHip();
+    // A generic pointer kernel argument is passed as a global one in HIP, and
+    // in any device compile for SPIR-V.
+    opts.CoerceGenericPtrArgToGlobal =
+        isSPIRV ? langOpts.isTargetDevice() : langOpts.HIP;
     // AMDGCN-flavored SPIR-V uses the Function, UniformConstant and Generic
     // storage classes.
-    auto triple = mlir::dyn_cast_if_present<mlir::StringAttr>(
-        modOp->getAttr(cir::CIRDialect::getTripleAttrName()));
-    if (triple && llvm::Triple(triple.getValue()).isSPIRV()) {
+    if (isSPIRV) {
       opts.PrivateAddrSpace = 0;
       opts.ConstantAddrSpace = 2;
       opts.GenericAddrSpace = 4;
