@@ -416,8 +416,14 @@ def SPIRV_INTELConstantFunctionPointerOp : SPIRV_IntelVendorOp<"ConstantFunction
   );
 
   let results = (outs
-    SPIRV_AnyPtr:$result
+    Type<And<[SPIRV_IsPtrType,
+              CPred<"::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                    ".getStorageClass() == "
+                    "::mlir::spirv::StorageClass::CodeSectionINTEL">]>,
+         "pointer in the CodeSectionINTEL storage class">:$result
   );
+
+  let hasVerifier = 0;
 
   let autogenSerialization = 0;
 

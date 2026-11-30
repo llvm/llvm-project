@@ -292,7 +292,7 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Fun
 
 spirv.module Physical64 OpenCL {
   spirv.func @function_pointer_wrong_storage_class() "None" {
-    // expected-error @+1 {{result must have the CodeSectionINTEL storage class}}
+    // expected-error @+1 {{result #0 must be pointer in the CodeSectionINTEL storage class, but got '!spirv.ptr<() -> (), Function>'}}
     %0 = spirv.INTEL.ConstantFunctionPointer @function_pointer_wrong_storage_class : !spirv.ptr<() -> (), Function>
     spirv.Return
   }
