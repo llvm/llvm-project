@@ -66,30 +66,18 @@ def Bufferization_BufferLikeTypeInterface
 
   let methods = [
     InterfaceMethod<[{
-        Returns whether this instance of the type says how its values are
-        deallocated and identified, by `genFree` and `genIdentity`, which may
-        be called only where this holds.
-      }],
-      /*retTy=*/"bool",
-      /*methodName=*/"supportsDeallocation",
-      /*args=*/(ins),
-      /*methodBody=*/"",
-      /*defaultImplementation=*/"return false;"
-    >,
-    InterfaceMethod<[{
         Builds the deallocation of `buffer`, a value of this type that a
         `bufferization.dealloc` deallocates. Which values of the type may be
         deallocated is the type's to say; for a builtin memref it is the
-        originally allocated memref, as for `memref.dealloc`.
+        originally allocated memref, as for `memref.dealloc`. Returns failure,
+        the default, if the type does not say how its values are deallocated.
       }],
-      /*retTy=*/"void",
+      /*retTy=*/"::mlir::LogicalResult",
       /*methodName=*/"genFree",
       /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
                     "::mlir::Value":$buffer),
       /*methodBody=*/"",
-      /*defaultImplementation=*/[{
-        llvm_unreachable("genFree not implemented");
-      }]
+      /*defaultImplementation=*/"return ::mlir::failure();"
     >,
     InterfaceMethod<[{
         Builds an `index` that the lowering of `bufferization.dealloc`
@@ -99,15 +87,15 @@ def Bufferization_BufferLikeTypeInterface
         different allocations. Identities are compared across buffer types. A
         builtin memref's identity is its aligned pointer, so two views of one
         allocation whose aligned pointers differ have different identities.
+        Returns failure, the default, if the type does not say how its values
+        are identified.
       }],
-      /*retTy=*/"::mlir::Value",
+      /*retTy=*/"::mlir::FailureOr<::mlir::Value>",
       /*methodName=*/"genIdentity",
       /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
                     "::mlir::Value":$buffer),
       /*methodBody=*/"",
-      /*defaultImplementation=*/[{
-        llvm_unreachable("genIdentity not implemented");
-      }]
+      /*defaultImplementation=*/"return ::mlir::failure();"
     >
   ];
 }

@@ -475,18 +475,17 @@ static Value castToBuiltinMemRef(OpBuilder &builder, Location loc,
       .getResult(0);
 }
 
-bool TestMemrefType::supportsDeallocation() const { return true; }
-
-void TestMemrefType::genFree(::mlir::OpBuilder &builder, ::mlir::Location loc,
-                             ::mlir::Value buffer) const {
+::mlir::LogicalResult TestMemrefType::genFree(::mlir::OpBuilder &builder,
+                                              ::mlir::Location loc,
+                                              ::mlir::Value buffer) const {
   Value memref = castToBuiltinMemRef(builder, loc, buffer);
-  cast<::mlir::bufferization::BufferLikeType>(memref.getType())
+  return cast<::mlir::bufferization::BufferLikeType>(memref.getType())
       .genFree(builder, loc, memref);
 }
 
-::mlir::Value TestMemrefType::genIdentity(::mlir::OpBuilder &builder,
-                                          ::mlir::Location loc,
-                                          ::mlir::Value buffer) const {
+::mlir::FailureOr<::mlir::Value>
+TestMemrefType::genIdentity(::mlir::OpBuilder &builder, ::mlir::Location loc,
+                            ::mlir::Value buffer) const {
   Value memref = castToBuiltinMemRef(builder, loc, buffer);
   return cast<::mlir::bufferization::BufferLikeType>(memref.getType())
       .genIdentity(builder, loc, memref);

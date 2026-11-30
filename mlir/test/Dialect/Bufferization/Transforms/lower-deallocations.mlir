@@ -198,15 +198,16 @@ module @conversion_nest_module_dealloc_helper {
 
 // -----
 
-// A dealloc of a buffer-like value whose type does not say how it is
-// deallocated and identified is not lowered.
+// A dealloc with a buffer-like value whose type does not say how it is
+// deallocated and identified is not lowered. The retained value's type refuses
+// after the memref's identity is built.
 
-func.func @conversion_buffer_like_dealloc(%arg0: !test.test_unshaped<f32>,
+func.func @conversion_buffer_like_dealloc(%arg0: memref<2xf32>,
                                           %arg1: i1,
                                           %arg2: !test.test_unshaped<f32>)
     -> i1 {
   // expected-error@+1 {{failed to legalize operation 'bufferization.dealloc' that was explicitly marked illegal}}
-  %0 = bufferization.dealloc (%arg0 : !test.test_unshaped<f32>) if (%arg1)
+  %0 = bufferization.dealloc (%arg0 : memref<2xf32>) if (%arg1)
     retain (%arg2 : !test.test_unshaped<f32>)
   return %0 : i1
 }

@@ -485,7 +485,7 @@ def TestTensorType : Test_Type<"TestTensor",
 // type and layout: it is deallocated and identified as that memref.
 def TestMemrefType : Test_Type<"TestMemref",
     [DeclareTypeInterfaceMethods<Bufferization_BufferLikeTypeInterface,
-        ["supportsDeallocation", "genFree", "genIdentity"]>,
+        ["genFree", "genIdentity"]>,
      ShapedTypeInterface]> {
   let mnemonic = "test_memref";
   let parameters = (ins

@@ -387,8 +387,8 @@ make deallocations conditional and check whether two buffers come from the same
 allocation at runtime (when the `buffer-deallocation-simplification` pass wasn't
 able to determine it statically). The check compares the identities the
 buffers' types build (`BufferLikeType::genIdentity`), which is the aligned
-pointer for a MemRef. A dealloc with an operand whose type does not support
-deallocation (`BufferLikeType::supportsDeallocation`) is not lowered.
+pointer for a MemRef. A dealloc with an operand whose type does not say how
+its values are deallocated or identified is not lowered.
 
 The same lowering of the `bufferization.dealloc` operation is also part of the
 `-convert-bufferization-to-memref` conversion pass which also lowers all the

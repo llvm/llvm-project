@@ -30,22 +30,35 @@ namespace bufferization {
 using namespace mlir;
 
 /// Builds an `scf.if` on `cond` whose block deallocates `buffer`, as the
-/// buffer's type says.
-static void buildConditionalFree(OpBuilder &builder, Location loc, Value cond,
-                                 Value buffer) {
-  auto ifOp = scf::IfOp::create(builder, loc, cond, /*withElseRegion=*/false);
-  OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToStart(&ifOp.getThenRegion().front());
-  cast<bufferization::BufferLikeType>(buffer.getType())
-      .genFree(builder, loc, buffer);
+/// buffer's type says. Fails, notifying a match failure of `op`, if the type
+/// does not say.
+static LogicalResult buildConditionalFree(PatternRewriter &rewriter,
+                                          Operation *op, Value cond,
+                                          Value buffer) {
+  auto ifOp = scf::IfOp::create(rewriter, op->getLoc(), cond,
+                                /*withElseRegion=*/false);
+  OpBuilder::InsertionGuard guard(rewriter);
+  rewriter.setInsertionPointToStart(&ifOp.getThenRegion().front());
+  auto type = cast<bufferization::BufferLikeType>(buffer.getType());
+  if (failed(type.genFree(rewriter, op->getLoc(), buffer)))
+    return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
+      diag << "type " << type << " does not say how its values are deallocated";
+    });
+  return success();
 }
 
 /// Builds the identity of the allocation `buffer` belongs to, as the buffer's
-/// type says.
-static Value buildIdentity(OpBuilder &builder, Location loc, Value buffer) {
-  Value identity = cast<bufferization::BufferLikeType>(buffer.getType())
-                       .genIdentity(builder, loc, buffer);
-  assert(identity.getType().isIndex() && "expected an index identity");
+/// type says. Fails, notifying a match failure of `op`, if the type does not
+/// say.
+static FailureOr<Value> buildIdentity(PatternRewriter &rewriter, Operation *op,
+                                      Value buffer) {
+  auto type = cast<bufferization::BufferLikeType>(buffer.getType());
+  FailureOr<Value> identity = type.genIdentity(rewriter, op->getLoc(), buffer);
+  if (failed(identity))
+    return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
+      diag << "type " << type << " does not say how its values are identified";
+    });
+  assert(identity->getType().isIndex() && "expected an index identity");
   return identity;
 }
 
@@ -83,8 +96,9 @@ class DeallocOpConversion
     assert(adaptor.getMemrefs().size() == 1 && "expected only one memref");
     assert(adaptor.getRetained().empty() && "expected no retained memrefs");
 
-    buildConditionalFree(rewriter, op.getLoc(), adaptor.getConditions()[0],
-                         adaptor.getMemrefs()[0]);
+    if (failed(buildConditionalFree(rewriter, op, adaptor.getConditions()[0],
+                                    adaptor.getMemrefs()[0])))
+      return failure();
     rewriter.eraseOp(op);
     return success();
   }
@@ -127,13 +141,17 @@ class DeallocOpConversion
     // Compute the base pointer indices, compare all retained indices to the
     // memref index to check if they alias.
     SmallVector<Value> doesNotAliasList;
-    Value memrefAsIdx =
-        buildIdentity(rewriter, op->getLoc(), adaptor.getMemrefs()[0]);
+    FailureOr<Value> memrefAsIdx =
+        buildIdentity(rewriter, op, adaptor.getMemrefs()[0]);
+    if (failed(memrefAsIdx))
+      return failure();
     for (Value retained : adaptor.getRetained()) {
-      Value retainedAsIdx = buildIdentity(rewriter, op->getLoc(), retained);
+      FailureOr<Value> retainedAsIdx = buildIdentity(rewriter, op, retained);
+      if (failed(retainedAsIdx))
+        return failure();
       Value doesNotAlias = arith::CmpIOp::create(rewriter, op->getLoc(),
                                                  arith::CmpIPredicate::ne,
-                                                 memrefAsIdx, retainedAsIdx);
+                                                 *memrefAsIdx, *retainedAsIdx);
       doesNotAliasList.push_back(doesNotAlias);
     }
 
@@ -147,8 +165,9 @@ class DeallocOpConversion
     Value shouldDealloc = arith::AndIOp::create(rewriter, op->getLoc(), prev,
                                                 adaptor.getConditions()[0]);
 
-    buildConditionalFree(rewriter, op.getLoc(), shouldDealloc,
-                         adaptor.getMemrefs()[0]);
+    if (failed(buildConditionalFree(rewriter, op, shouldDealloc,
+                                    adaptor.getMemrefs()[0])))
+      return failure();
 
     // Compute the replacement values for the dealloc operation results. This
     // inserts an already canonicalized form of
@@ -266,8 +285,10 @@ class DeallocOpConversion
     // Extract the base pointers of the memrefs as indices to check for aliasing
     // at runtime.
     for (auto [i, toDealloc] : llvm::enumerate(adaptor.getMemrefs())) {
-      Value memrefAsIdx = buildIdentity(rewriter, op.getLoc(), toDealloc);
-      memref::StoreOp::create(rewriter, op.getLoc(), memrefAsIdx,
+      FailureOr<Value> memrefAsIdx = buildIdentity(rewriter, op, toDealloc);
+      if (failed(memrefAsIdx))
+        return failure();
+      memref::StoreOp::create(rewriter, op.getLoc(), *memrefAsIdx,
                               toDeallocMemref, getConstValue(i));
     }
 
@@ -276,8 +297,10 @@ class DeallocOpConversion
                               getConstValue(i));
 
     for (auto [i, toRetain] : llvm::enumerate(adaptor.getRetained())) {
-      Value memrefAsIdx = buildIdentity(rewriter, op.getLoc(), toRetain);
-      memref::StoreOp::create(rewriter, op.getLoc(), memrefAsIdx,
+      FailureOr<Value> memrefAsIdx = buildIdentity(rewriter, op, toRetain);
+      if (failed(memrefAsIdx))
+        return failure();
+      memref::StoreOp::create(rewriter, op.getLoc(), *memrefAsIdx,
                               toRetainMemref, getConstValue(i));
     }
 
@@ -326,8 +349,9 @@ class DeallocOpConversion
       Value idxValue = getConstValue(i);
       Value shouldDealloc = memref::LoadOp::create(
           rewriter, op.getLoc(), deallocCondsMemref, idxValue);
-      buildConditionalFree(rewriter, op.getLoc(), shouldDealloc,
-                           adaptor.getMemrefs()[i]);
+      if (failed(buildConditionalFree(rewriter, op, shouldDealloc,
+                                      adaptor.getMemrefs()[i])))
+        return failure();
     }
 
     SmallVector<Value> replacements;
@@ -368,17 +392,6 @@ public:
           op, SmallVector<Value>(adaptor.getRetained().size(), falseVal));
       return success();
     }
-
-    // Every operand's type is asked before anything is built, so that a
-    // refusal leaves the IR as it was.
-    for (Value buffer :
-         llvm::concat<Value>(adaptor.getMemrefs(), adaptor.getRetained()))
-      if (!cast<bufferization::BufferLikeType>(buffer.getType())
-               .supportsDeallocation())
-        return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
-          diag << "type " << buffer.getType()
-               << " does not say how its values are deallocated";
-        });
 
     if (adaptor.getMemrefs().size() == 1 && adaptor.getRetained().empty())
       return rewriteOneMemrefNoRetainCase(op, adaptor, rewriter);

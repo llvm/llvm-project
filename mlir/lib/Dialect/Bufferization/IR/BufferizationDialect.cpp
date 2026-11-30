@@ -61,19 +61,20 @@ template <typename MemRef>
 struct BuiltinMemRefExternalModel
     : BufferLikeType::ExternalModel<BuiltinMemRefExternalModel<MemRef>,
                                     MemRef> {
-  bool supportsDeallocation(Type type) const { return true; }
-
-  void genFree(Type type, OpBuilder &builder, Location loc,
-               Value buffer) const {
+  LogicalResult genFree(Type type, OpBuilder &builder, Location loc,
+                        Value buffer) const {
     memref::DeallocOp::create(builder, loc, buffer);
+    return success();
   }
 
   /// A memref's identity is its aligned pointer, so a view that moves the
   /// aligned pointer, such as a `memref.view` at a byte offset, is not
   /// recognized as its allocation.
-  Value genIdentity(Type type, OpBuilder &builder, Location loc,
-                    Value buffer) const {
-    return memref::ExtractAlignedPointerAsIndexOp::create(builder, loc, buffer);
+  FailureOr<Value> genIdentity(Type type, OpBuilder &builder, Location loc,
+                               Value buffer) const {
+    Value identity =
+        memref::ExtractAlignedPointerAsIndexOp::create(builder, loc, buffer);
+    return identity;
   }
 };
 } // namespace
