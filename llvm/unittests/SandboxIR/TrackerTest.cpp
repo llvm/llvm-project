@@ -2129,6 +2129,7 @@ define i32 @foo(i32 %arg0, i32 %arg1) {
   std::string Str;
   raw_string_ostream OS(Str);
 
+  // A save() with no IR changes.
   Ctx.save();
   Str.clear();
   Ctx.getTracker().print(OS);
@@ -2136,28 +2137,46 @@ define i32 @foo(i32 %arg0, i32 %arg1) {
 <Snapshot 0>
 )DUMP");
 
+  // Second save() back-to-back with no IR changes in between.
   Ctx.save();
   Str.clear();
   Ctx.getTracker().print(OS);
   EXPECT_EQ("\n" + Str, R"DUMP(
 <Snapshot 0>
+<Snapshot 1>
 )DUMP");
 
+  // Print after an IR change.
   Add0->moveAfter(Add1);
   Str.clear();
   Ctx.getTracker().print(OS);
   EXPECT_EQ("\n" + Str, R"DUMP(
 <Snapshot 0>
+<Snapshot 1>
 0. MoveInstr
 )DUMP");
 
+  // Save after the last IR change.
   Ctx.save();
   Str.clear();
   Ctx.getTracker().print(OS);
   EXPECT_EQ("\n" + Str, R"DUMP(
 <Snapshot 0>
-0. MoveInstr
 <Snapshot 1>
+0. MoveInstr
+<Snapshot 2>
+)DUMP");
+
+  // A second back-to-back save() with no IR changes in between.
+  Ctx.save();
+  Str.clear();
+  Ctx.getTracker().print(OS);
+  EXPECT_EQ("\n" + Str, R"DUMP(
+<Snapshot 0>
+<Snapshot 1>
+0. MoveInstr
+<Snapshot 2>
+<Snapshot 3>
 )DUMP");
 
   Ctx.revert(true);

@@ -388,18 +388,20 @@ void Tracker::accept(bool AcceptAll) {
 #ifndef NDEBUG
 void Tracker::print(raw_ostream &OS) const {
   unsigned SnapshotCnt = 0;
-  auto PrintSnapshot = [&SnapshotCnt, &OS]() {
-    OS << "<Snapshot " << SnapshotCnt++ << ">\n";
+  // Prints all snapshots before ChangeIdx.
+  auto PrintSnapshotsBefore = [&SnapshotCnt, &OS, this](unsigned ChangeIdx) {
+    for (auto ItFirst = find(Snapshots, ChangeIdx), It = ItFirst;
+         It != Snapshots.end() && *It == *ItFirst; ++It)
+      OS << "<Snapshot " << SnapshotCnt++ << ">\n";
   };
   for (auto [Idx, ChangePtr] : enumerate(Changes)) {
-    if (find(Snapshots, Idx) != Snapshots.end())
-      PrintSnapshot();
+    PrintSnapshotsBefore(Idx);
     OS << Idx << ". ";
     ChangePtr->dump(OS);
     OS << "\n";
   }
-  if (!Snapshots.empty() && Snapshots.back() == Changes.size())
-    PrintSnapshot();
+  if (!Snapshots.empty())
+    PrintSnapshotsBefore(Changes.size());
 }
 
 void Tracker::dump() const {
