@@ -2775,9 +2775,14 @@ StmtResult Parser::ParseOpenMPDeclarativeOrExecutableDirective(
       SmallVector<Stmt *, 4> Variants;
       bool HasError = false;
       // Variants without an associated statement run one shared copy of it,
-      // parsed once after them in the enclosing scope.
-      bool HasSharedStmt =
-          AnyVariantTakesStmt && (AnyVariantSharesStmt || !HasOtherwise);
+      // parsed once after them in the enclosing scope. In a sub-statement it
+      // is shared even if no variant takes it, so it stays in the body.
+      bool AllowsStandalone =
+          (StmtCtx & ParsedStmtContext::AllowStandaloneOpenMPDirectives) !=
+          ParsedStmtContext();
+      bool HasSharedStmt = AnyVariantTakesStmt
+                               ? AnyVariantSharesStmt || !HasOtherwise
+                               : !AllowsStandalone;
       for (unsigned I : llvm::seq<unsigned>(NumVariants)) {
         if (HasSharedStmt && I == NumClauses) {
           Variants.push_back(Actions.ActOnNullStmt(Loc).get());

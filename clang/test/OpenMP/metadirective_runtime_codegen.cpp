@@ -428,6 +428,21 @@ void shared_label(int a, int b) {
   }
 }
 
+// The statement stays in the 'if' body when no variant takes it.
+// CHECK-LABEL: define {{.*}}void @_Z7if_bodyii(
+// CHECK:       if.then:
+// CHECK:       omp.metadirective.stmt{{[0-9]*}}:
+// CHECK-NEXT:  store i32 1, ptr %x
+// CHECK:       if.end:
+// CHECK-NOT:   store i32 1
+// CHECK:       ret void
+void if_body(int c, int a) {
+  int x = 0;
+  if (c)
+#pragma omp metadirective when(user={condition(a)}: nothing)
+    x = 1;
+}
+
 // Instantiated template. Kept last: the instantiation may be emitted at the
 // end of the file.
 // CHECK-LABEL: define {{.*}}void @_Z4tmplIiEvT_(

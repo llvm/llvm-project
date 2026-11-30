@@ -3876,6 +3876,14 @@ StmtResult SemaOpenMP::ActOnOpenMPMetaDirective(
   bool HasImplicitOtherwise = Variants.size() == TraitInfos.size() + 1;
   assert((HasImplicitOtherwise || Variants.size() == TraitInfos.size()) &&
          "Expected one variant per metadirective clause");
+  [[maybe_unused]] auto TakesStmt = [](const Stmt *V) {
+    const auto *D = dyn_cast<OMPExecutableDirective>(V);
+    return D && !D->isStandaloneDirective();
+  };
+  assert((SharedStmt ? !llvm::all_of(Variants, TakesStmt)
+                     : llvm::all_of(Variants, TakesStmt) ||
+                           llvm::none_of(Variants, TakesStmt)) &&
+         "Expected a shared statement only for variants that do not take one");
   SmallVector<OMPTraitInfo *, 4> AllTraitInfos(TraitInfos);
   if (HasImplicitOtherwise)
     AllTraitInfos.push_back(&getASTContext().getNewOMPTraitInfo());

@@ -838,8 +838,12 @@ void StmtPrinter::VisitOMPMetaDirective(OMPMetaDirective *Node) {
     OS << ')';
   }
   OS << NL;
-  // Print the statement once, from a variant that has it. If none has it,
-  // the statement follows the metadirective.
+  // Print the statement once. If neither a variant nor the metadirective
+  // holds it, it follows the metadirective.
+  if (Stmt *Shared = Node->getSharedStmt()) {
+    PrintStmt(Shared);
+    return;
+  }
   for (OMPExecutableDirective *D :
        llvm::make_isa_range<OMPExecutableDirective>(Variants)) {
     if (D->isStandaloneDirective())

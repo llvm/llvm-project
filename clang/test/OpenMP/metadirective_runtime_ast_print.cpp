@@ -100,4 +100,22 @@ void named_critical(int flag) {
   bar();
 }
 
+// The statement stays in the 'if' body when no variant takes it.
+// CHECK-LABEL: void if_body(int c, int a) {
+// CHECK-NEXT: int x = 0;
+// CHECK-NEXT: if (c)
+// CHECK-NEXT: #pragma omp metadirective when(user={condition(a)}: )
+// CHECK-NEXT: x = 1;
+// CHECK-NEXT: else
+// CHECK-NEXT: x = 2;
+// CHECK-NEXT: }
+void if_body(int c, int a) {
+  int x = 0;
+  if (c)
+#pragma omp metadirective when(user={condition(a)}: nothing)
+    x = 1;
+  else
+    x = 2;
+}
+
 #endif
