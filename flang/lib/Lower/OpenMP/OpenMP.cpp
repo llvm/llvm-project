@@ -1197,6 +1197,15 @@ static void threadPrivatizeVars(lower::AbstractConverter &converter,
   llvm::SetVector<const semantics::Symbol *> commonSyms;
   for (std::size_t i = 0; i < threadprivateSyms.size(); i++) {
     const semantics::Symbol *sym = threadprivateSyms[i];
+    // Variables declared in nested BLOCK constructs have no binding yet. Their
+    // threadprivate operations are generated when the BLOCK is instantiated.
+    // Already instantiated variables from enclosing BLOCKs still need to be
+    // rebound inside this parallel region.
+    if (sym->GetUltimate().owner().kind() ==
+            semantics::Scope::Kind::BlockConstruct &&
+        !converter.getSymbolAddress(*sym))
+      continue;
+
     mlir::Value symThreadprivateValue;
     // The variable may be used more than once, and each reference has one
     // symbol with the same name. Only do once for references of one variable.
@@ -5423,6 +5432,12 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDo(
   // Operands evaluated outside omp.parallel are destroyed once, after it.
   lower::StatementContext parallelStmtCtx;
 
+  // DISTRIBUTE encloses PARALLEL in the source, so its clauses are evaluated
+  // before omp.parallel, even though omp.distribute is nested inside it.
+  mlir::omp::DistributeOperands distributeClauseOps;
+  genDistributeClauses(converter, semaCtx, parallelStmtCtx,
+                       distributeItem->clauses, loc, distributeClauseOps);
+
   // Create parent omp.parallel first.
   mlir::omp::ParallelOperands parallelClauseOps;
   llvm::SmallVector<Object> parallelReductionObjects;
@@ -5450,10 +5465,6 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDo(
       converter.getStateStack(), eval, llvm::omp::Directive::OMPD_parallel};
 
   // Clause processing.
-  mlir::omp::DistributeOperands distributeClauseOps;
-  genDistributeClauses(converter, semaCtx, stmtCtx, distributeItem->clauses,
-                       loc, distributeClauseOps);
-
   mlir::omp::WsloopOperands wsloopClauseOps;
   llvm::SmallVector<Object> wsloopReductionObjects;
   llvm::SmallVector<const semantics::Symbol *> wsloopLinearSyms;
@@ -5508,6 +5519,12 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDoSimd(
   // Operands evaluated outside omp.parallel are destroyed once, after it.
   lower::StatementContext parallelStmtCtx;
 
+  // DISTRIBUTE encloses PARALLEL in the source, so its clauses are evaluated
+  // before omp.parallel, even though omp.distribute is nested inside it.
+  mlir::omp::DistributeOperands distributeClauseOps;
+  genDistributeClauses(converter, semaCtx, parallelStmtCtx,
+                       distributeItem->clauses, loc, distributeClauseOps);
+
   // Create parent omp.parallel first.
   mlir::omp::ParallelOperands parallelClauseOps;
   llvm::SmallVector<Object> parallelReductionObjects;
@@ -5538,10 +5555,6 @@ static mlir::omp::DistributeOp genCompositeDistributeParallelDoSimd(
   // Use a shared cache so that both wsloop and simd produce the same SSA
   // values for array/box reduction variables. See genCompositeDoSimd.
   llvm::DenseMap<const semantics::Symbol *, mlir::Value> reductionVarCache;
-
-  mlir::omp::DistributeOperands distributeClauseOps;
-  genDistributeClauses(converter, semaCtx, stmtCtx, distributeItem->clauses,
-                       loc, distributeClauseOps);
 
   mlir::omp::WsloopOperands wsloopClauseOps;
   llvm::SmallVector<Object> wsloopReductionObjects;
