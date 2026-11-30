@@ -1922,8 +1922,8 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
     break;
   case llvm::dxbc::PSV::SemanticKind::InnerCoverage:
     assert(Stage == llvm::Triple::Pixel &&
-           "SV_InnerCoverage is in an unavailable stage and should have been "
-           "diagnosed by Sema");
+           "SV_InnerCoverage is not available in this stage and should have "
+           "been diagnosed by Sema");
     if (CGM.getTarget().getTriple().isSPIRV()) {
       // FullyCoveredEXT is a boolean, but SV_InnerCoverage is an integer where
       // only bit 0 is set when the pixel is fully covered.
