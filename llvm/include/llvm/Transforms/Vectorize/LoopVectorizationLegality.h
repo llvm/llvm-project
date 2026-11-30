@@ -130,7 +130,9 @@ public:
     /// has a valid cost and is not restricted by fixed-length dependence
     /// distances).
     SK_AlwaysScalable = 2,
-    /// Fixed-width VF is preferred.
+    /// Prefer fixed-width vectors, but do not disable scalable vectorization.
+    /// Inferred when the user requests a fixed-width UserVF and no other hint
+    /// or option specifies scalability.
     SK_PreferFixedWidth = 3
   };
 
