@@ -234,6 +234,7 @@ bool AMDGPUDAGToDAGISel::fp16SrcZerosHighBits(unsigned Opc) const {
   case AMDGPUISD::FMIN3:
   case AMDGPUISD::FMAX3:
   case AMDGPUISD::FMED3:
+  case ISD::FMAD:
   case AMDGPUISD::FMAD_FTZ:
   case AMDGPUISD::RCP:
   case AMDGPUISD::RSQ:
@@ -246,7 +247,6 @@ bool AMDGPUDAGToDAGISel::fp16SrcZerosHighBits(unsigned Opc) const {
     // TODO: If we had the source node we could see if the source was fma/mad
     return Subtarget->getGeneration() == AMDGPUSubtarget::VOLCANIC_ISLANDS;
   case ISD::FMA:
-  case ISD::FMAD:
   case AMDGPUISD::DIV_FIXUP:
     return Subtarget->getGeneration() == AMDGPUSubtarget::VOLCANIC_ISLANDS;
   default:
