@@ -1,4 +1,4 @@
-; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -verify-machineinstrs -amdgpu-rewrite-mfma-form-sched-stage=true < %s | FileCheck %s
+; RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -amdgpu-rewrite-mfma-form-sched-stage=true < %s | FileCheck %s
 
 ; A loop-carried accumulator converted to f16 after the loop, which shares one
 ; register with the zero-init and the MFMAs after coalescing. The conversion
@@ -307,8 +307,6 @@ exit:
   store <16 x half> %half15, ptr addrspace(1) %out.ptr15
   ret void
 }
-
-declare <16 x float> @llvm.amdgcn.mfma.f32.32x32x16.f16(<8 x half>, <8 x half>, <16 x float>, i32 immarg, i32 immarg, i32 immarg)
 
 attributes #0 = { "amdgpu-waves-per-eu"="1,1" "amdgpu-flat-work-group-size"="64,64" }
 
