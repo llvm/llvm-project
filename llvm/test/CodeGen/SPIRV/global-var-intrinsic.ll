@@ -8,6 +8,7 @@
 ; Test passes if use of "-verify-machineinstrs" doesn't lead to crash.
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers -spirv-emit-init-fini-kernel=false %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_function_pointers -spirv-emit-init-fini-kernel=false %s -o - -filetype=obj | spirv-val %}
+; CHECK: OpName %[[#]] "key"
 ; CHECK: OpFunction
 
 ; RUN: not llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown -spirv-emit-init-fini-kernel=false %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=CHECK-ERROR
@@ -16,6 +17,8 @@
 @ptr_0 = dso_local global ptr null, align 4
 @ptr_1 = dso_local global ptr null, align 4
 @llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @_GLOBAL__sub_I_example.cpp, ptr null }]
+@key = addrspace(1) global i32 undef
+@llvm.global_dtors = appending global [1 x { i32, ptr, ptr addrspace(1) }] [{ i32, ptr, ptr addrspace(1) } { i32 65535, ptr @_GLOBAL__sub_I_example.cpp, ptr addrspace(1) @key }]
 
 define internal spir_func void @__cxx_global_var_init() {
 entry:

@@ -3064,13 +3064,13 @@ static bool isUseListGlobal(StringRef Name) {
 }
 
 // Returns true for module-level globals that should not have SPIR-V intrinsics
-// emitted (use-list globals plus llvm.global.annotations).
+// emitted (use-list globals, ctor/dtor lists and llvm.global.annotations).
 static bool isArtificialGlobal(StringRef Name) {
-  return isUseListGlobal(Name) || Name == "llvm.global.annotations";
+  return isUseListGlobal(Name) || Name == "llvm.global_ctors" ||
+         Name == "llvm.global_dtors" || Name == "llvm.global.annotations";
 }
 
-// Returns true if every use of GV traces back to llvm.compiler.used or
-// llvm.used.
+// Returns true if every use of GV traces back to an artificial global.
 static bool hasOnlyArtificialUses(const GlobalVariable &GV) {
   SmallPtrSet<const Value *, 8> Visited;
   SmallVector<const Value *> Stack(GV.users());
@@ -3079,7 +3079,7 @@ static bool hasOnlyArtificialUses(const GlobalVariable &GV) {
     if (!Visited.insert(V).second)
       continue;
     if (const auto *GVUser = dyn_cast<GlobalVariable>(V)) {
-      if (!isUseListGlobal(GVUser->getName()))
+      if (!isArtificialGlobal(GVUser->getName()))
         return false;
       continue;
     }
@@ -3213,7 +3213,7 @@ void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
         Intrinsic::spv_init_global, {GV.getType(), Ty}, {&GV, Const});
     InitInst->setArgOperand(1, InitOp);
   }
-  // Globals with only use-list references have no real function uses. Emit
+  // Globals with only artificial references have no real function uses. Emit
   // spv_unref_global so buildGlobalVariable is called for them.
   if (!Init && hasOnlyArtificialUses(GV))
     B.CreateIntrinsic(Intrinsic::spv_unref_global, GV.getType(), &GV);
