@@ -41,6 +41,9 @@ class Type;
 class Value;
 class VectorType;
 
+#define SVE_UNPACK_ONCE 4
+#define SVE_UNPACK_TWICE 16
+
 class AArch64TTIImpl final : public BasicTTIImplBase<AArch64TTIImpl> {
   using BaseT = BasicTTIImplBase<AArch64TTIImpl>;
   using TTI = TargetTransformInfo;

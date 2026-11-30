@@ -4067,8 +4067,6 @@ static InstructionCost getPackUnpackCost(EVT DstVT, EVT SrcVT) {
   // instead of multiple layers of [s|u]unpk[lo|hi].
   // We use the unpacks in cases where the destination type is illegal and
   // requires splitting of the input, even if the input type itself is legal.
-  const unsigned int SVE_UNPACK_ONCE = 4;
-  const unsigned int SVE_UNPACK_TWICE = 16;
   bool IsSrcUnpacked = isUnpackedVectorVT(SrcVT);
   bool IsDstUnpacked = isUnpackedVectorVT(DstVT);
 
@@ -4305,8 +4303,6 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
   // requires splitting of the input, even if the input type itself is legal.
   const unsigned int SVE_EXT_COST = 1;
   const unsigned int SVE_FCVT_COST = 1;
-  const unsigned int SVE_UNPACK_ONCE = 4;
-  const unsigned int SVE_UNPACK_TWICE = 16;
 
   // We have to estimate a cost of fixed length operation upon
   // SVE registers(operations) with the number of registers required
@@ -4332,12 +4328,6 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
       InstructionCost PackUnpackCost =
           getPackUnpackCost(TLI->getValueType(DL, DstScalabeTy),
                             TLI->getValueType(DL, SrcScalabeTy));
-      LLVM_DEBUG(
-          dbgs() << "\n"
-                 << "New Function Return Val: "
-                 << getPackUnpackCost(TLI->getValueType(DL, DstScalabeTy),
-                                      TLI->getValueType(DL, SrcScalabeTy))
-                 << "\n");
       return LT.first * (ConversionCost + PackUnpackCost);
     }
     return LT.first * ConversionCost;
