@@ -789,7 +789,7 @@ void CheckHelper::CheckAssumedTypeEntity( // C709
 void CheckHelper::AttachDirectiveSource(parser::Message *message,
     const Symbol &symbol, SemanticsContext::SymbolDirective directive) {
   if (!message) {
-    return; // the warning is disabled
+    return; // no error was reported, or the warning is disabled
   }
   auto source{context_.GetSymbolDirectiveSource(symbol, directive)};
   bool isIgnoreTKR{directive == SemanticsContext::SymbolDirective::IgnoreTKR};
@@ -1031,6 +1031,15 @@ void CheckHelper::CheckObjectEntity(
         AttachDirectiveSource(
             message, symbol, SemanticsContext::SymbolDirective::IgnoreTKR);
       }};
+      // A message about the R flag points at the directive that set it. When
+      // the directive that names the dummy argument did not, the directive
+      // without names did, and that one is noted on the subprogram.
+      auto atRankDirective{[&](parser::Message *message) {
+        bool isNamed{details.ignoreTKR().test(common::IgnoreTKR::Rank)};
+        AttachDirectiveSource(message,
+            isNamed || !ownerSymbol ? symbol : *ownerSymbol,
+            SemanticsContext::SymbolDirective::IgnoreTKR);
+      }};
       if (!InInterface() && !inModuleProc) {
         atDirective(messages_.Say(
             "!DIR$ IGNORE_TKR may apply only in an interface or a module procedure"_err_en_US));
@@ -1058,10 +1067,10 @@ void CheckHelper::CheckObjectEntity(
             atDirective(Warn(common::UsageWarning::IgnoreTKRUsage,
                 "!DIR$ IGNORE_TKR(R) is not meaningful for an assumed-rank array"_warn_en_US));
           } else if (inExplicitExternalInterface) {
-            atDirective(Warn(common::UsageWarning::IgnoreTKRUsage,
+            atRankDirective(Warn(common::UsageWarning::IgnoreTKRUsage,
                 "!DIR$ IGNORE_TKR(R) should not apply to a dummy argument passed via descriptor"_warn_en_US));
           } else {
-            atDirective(messages_.Say(
+            atRankDirective(messages_.Say(
                 "!DIR$ IGNORE_TKR(R) may not apply to a dummy argument passed via descriptor"_err_en_US));
           }
         }
