@@ -887,19 +887,13 @@ int main(int argc, char **argv) {
   if (UnicodeArg) {
     auto UnicodeVal =
         llvm::StringSwitch<std::optional<enum Unicode>>(UnicodeArg->getValue())
-            .Case("d", Unicode)
-            .Case("default", Unicode)
+            .Cases({"d", "default"}, Unicode)
             .Case("utf8", Unicode::Utf8)
-            .Case("i", Unicode::Invalid)
-            .Case("invalid", Unicode::Invalid)
-            .Case("l", Unicode::Locale)
-            .Case("locale", Unicode::Locale)
-            .Case("e", Unicode::Escape)
-            .Case("escape", Unicode::Escape)
-            .Case("x", Unicode::Hex)
-            .Case("hex", Unicode::Hex)
-            .Case("h", Unicode::Highlight)
-            .Case("highlight", Unicode::Highlight)
+            .Cases({"i", "invalid"}, Unicode::Invalid)
+            .Cases({"l", "locale"}, Unicode::Locale)
+            .Cases({"e", "escape"}, Unicode::Escape)
+            .Cases({"x", "hex"}, Unicode::Hex)
+            .Cases({"h", "highlight"}, Unicode::Highlight)
             .Default(std::nullopt);
     if (!UnicodeVal)
       invalidArgValue(UnicodeArg);
