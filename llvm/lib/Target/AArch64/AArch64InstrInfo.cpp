@@ -11717,14 +11717,15 @@ void AArch64InstrInfo::buildOutlinedFrame(
       It = MBB.insert(It, STRXpre);
 
       if (FI->needsDwarfUnwindInfo(MF)) {
-        CFIInstBuilder CFIBuilder(MBB, std::next(It), MachineInstr::FrameSetup);
+        CFIInstBuilder SetupCFIBuilder(MBB, std::next(It),
+                                       MachineInstr::FrameSetup);
 
         // Add a CFI saying the stack was moved 16 B down.
-        CFIBuilder.buildDefCFAOffset(16);
+        SetupCFIBuilder.buildDefCFAOffset(16);
 
         // Add a CFI saying that the LR that we want to find is now 16 B higher
         // than before.
-        CFIBuilder.buildOffset(AArch64::LR, -16);
+        SetupCFIBuilder.buildOffset(AArch64::LR, -16);
       }
 
       // Insert a restore before the terminator for the function.
@@ -11737,10 +11738,10 @@ void AArch64InstrInfo::buildOutlinedFrame(
 
       // Add the necessary CFI instructions to the epilogue if they are needed.
       if (FI->needsAsyncDwarfUnwindInfo(MF)) {
-        CFIInstBuilder CFIBuilder(MBB, std::next(Et),
-                                  MachineInstr::FrameDestroy);
-        CFIBuilder.buildDefCFAOffset(0);
-        CFIBuilder.buildRestore(AArch64::LR);
+        CFIInstBuilder DestroyCFIBuilder(MBB, std::next(Et),
+                                         MachineInstr::FrameDestroy);
+        DestroyCFIBuilder.buildDefCFAOffset(0);
+        DestroyCFIBuilder.buildRestore(AArch64::LR);
       }
     }
   }
