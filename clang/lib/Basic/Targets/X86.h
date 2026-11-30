@@ -17,6 +17,7 @@
 #include "clang/Basic/BitmaskEnum.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Basic/TargetOptions.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/TargetParser/Triple.h"
@@ -140,6 +141,7 @@ class LLVM_LIBRARY_VISIBILITY X86TargetInfo : public TargetInfo {
   bool HasAMXFP8 = false;
   bool HasAMXMOVRS = false;
   bool HasAMXAVX512 = false;
+  bool HasACEV1 = false;
   bool HasSERIALIZE = false;
   bool HasTSXLDTRK = false;
   bool HasUSERMSR = false;
@@ -246,6 +248,11 @@ public:
     }
 
     return false;
+  }
+
+  bool validateLocalRegisterVariable(StringRef RegName) const override {
+    return !llvm::is_contained(
+        {"argp", "flags", "fpcr", "fpsr", "dirflag", "frame"}, RegName);
   }
 
   bool validateOutputSize(const llvm::StringMap<bool> &FeatureMap,

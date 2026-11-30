@@ -45,7 +45,6 @@
 namespace llvm {
 
 class BasicBlock;
-class BlockAddress;
 class DataLayout;
 class DebugLoc;
 struct DenormalMode;
@@ -1339,6 +1338,10 @@ public:
   const std::vector<LandingPadInfo> &getLandingPads() const {
     return LandingPads;
   }
+
+  /// Forget the landing pads: a target turned them into ordinary blocks and
+  /// there is no exception table to emit.
+  void clearLandingPads() { LandingPads.clear(); }
 
   /// Provide the begin and end labels of an invoke style call and associate it
   /// with a try landing pad block.
