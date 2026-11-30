@@ -10,6 +10,7 @@
 #define LLDB_TARGET_THREADLIST_H
 
 #include <mutex>
+#include <optional>
 #include <vector>
 
 #include "lldb/Target/Thread.h"
@@ -90,6 +91,9 @@ public:
   // index assigned
   lldb::ThreadSP GetThreadAtIndex(uint32_t idx, bool can_update = true);
 
+  /// Returns the first thread whose ID is \a tid, or an empty ThreadSP. Takes
+  /// constant time on average, so looking up every thread by ID is linear in
+  /// the number of threads rather than quadratic.
   lldb::ThreadSP FindThreadByID(lldb::tid_t tid, bool can_update = true);
 
   lldb::ThreadSP FindThreadByProtocolID(lldb::tid_t tid,
@@ -179,6 +183,20 @@ protected:
 
 private:
   ThreadList() = delete;
+
+  /// Returns the index in m_threads of the first thread whose ID is \a tid.
+  /// An entry in m_tid_to_index is only used after checking it against
+  /// m_threads. When there is no usable entry, this falls back to a linear
+  /// scan and, if that finds the thread, rebuilds m_tid_to_index. The caller
+  /// must hold GetMutex().
+  std::optional<uint32_t> FindThreadIndexByID(lldb::tid_t tid);
+
+  /// Maps a thread ID to the index of the first thread with that ID in
+  /// m_threads. This is a hint, not a source of truth: ThreadList clears it
+  /// whenever it changes m_threads itself, and changes it doesn't see (such as
+  /// ThreadCollection::AddThread or Thread::SetID) are caught by the check in
+  /// FindThreadIndexByID.
+  llvm::DenseMap<lldb::tid_t, uint32_t> m_tid_to_index;
 };
 
 } // namespace lldb_private
