@@ -1258,7 +1258,18 @@ bool IsAccessible(const Symbol &original, const Scope &scope) {
   const Symbol &ultimate{original.GetUltimate()};
   if (ultimate.attrs().test(Attr::PRIVATE)) {
     const Scope *module{FindModuleContaining(ultimate.owner())};
-    return !module || module->Contains(scope);
+    if (!module || module->Contains(scope)) {
+      return true;
+    }
+    // A hermetic module file embeds a copy of each module that it depends on,
+    // in a global scope of its own. A PRIVATE entity of such a copy is
+    // accessible in the module that the copy stands for and in its
+    // submodules. The copy is recognized by its name alone, so an embedded
+    // copy that is out of date is not told apart from a current one.
+    const Scope *scopeModule{FindModuleContaining(scope)};
+    return scopeModule && module->parent().IsGlobal() &&
+        &module->parent() != &scope.context().globalScope() &&
+        module->GetName() == scopeModule->GetName();
   } else {
     return true;
   }

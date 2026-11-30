@@ -169,11 +169,12 @@ static bool WasDefined(const SemanticsContext &context, const Symbol &symbol) {
 }
 
 // The scopes of a module file are not checked for unused or undefined
-// entities. A submodule that is being compiled is: its ancestors are read
-// from module files, so it is nested in the scope of one.
-static bool IsCompiledScope(const Scope &scope) {
-  return !scope.parent().IsModuleFile() ||
-      (scope.IsSubmodule() && !scope.IsModuleFile());
+// entities, except for its submodules: a submodule that is being compiled is
+// nested in the scopes of its ancestors, which are read from module files.
+// A submodule that was itself read from a module file is visited only to
+// reach a descendant that is being compiled.
+static bool ShouldVisitScope(const Scope &scope) {
+  return !scope.parent().IsModuleFile() || scope.IsSubmodule();
 }
 
 static void WarnUndefinedFunctionResult(
@@ -200,7 +201,7 @@ static void WarnUndefinedFunctionResult(
     }
   }
   for (const Scope &child : scope.children()) {
-    if (IsCompiledScope(child)) {
+    if (ShouldVisitScope(child)) {
       WarnUndefinedFunctionResult(context, child);
     }
   }
@@ -237,7 +238,7 @@ static void WarnUnusedOrUndefinedLocal(
     }
   }
   for (const Scope &child : scope.children()) {
-    if (IsCompiledScope(child)) {
+    if (ShouldVisitScope(child)) {
       WarnUnusedOrUndefinedLocal(context, child);
     }
   }
