@@ -324,13 +324,9 @@ struct LLVMTypeRestorer {
            hasDecoration(MI, SPIRV::Decoration::ArrayStride);
   }
 
-  // Shaders get no CPacked, so offsets off the natural layout imply packing.
-  bool isPacked(const MachineInstr &MI, ArrayRef<Type *> Elems) const {
-    if (hasDecoration(MI, SPIRV::Decoration::CPacked))
-      return true;
-    StructType *STy = StructType::get(Ctx, Elems);
+  bool matchesOffsets(const MachineInstr &MI, StructType *STy) const {
     if (!STy->isSized())
-      return false;
+      return true;
     const StructLayout *SL = DL.getStructLayout(STy);
     for (const MachineInstr &Use :
          MRI.use_nodbg_instructions(MI.getOperand(0).getReg())) {
@@ -338,11 +334,40 @@ struct LLVMTypeRestorer {
           Use.getOperand(2).getImm() != SPIRV::Decoration::Offset)
         continue;
       uint64_t Idx = Use.getOperand(1).getImm();
-      if (Idx < Elems.size() &&
+      if (Idx < STy->getNumElements() &&
           SL->getElementOffset(Idx) != uint64_t(Use.getOperand(3).getImm()))
-        return true;
+        return false;
     }
-    return false;
+    return true;
+  }
+
+  // Shaders get no CPacked, so the offsets pick the layout. Returns nullopt if
+  // neither layout matches them.
+  std::optional<bool> isPacked(const MachineInstr &MI,
+                               ArrayRef<Type *> Elems) const {
+    if (hasDecoration(MI, SPIRV::Decoration::CPacked))
+      return true;
+    if (matchesOffsets(MI, StructType::get(Ctx, Elems, /*isPacked=*/false)))
+      return false;
+    if (matchesOffsets(MI, StructType::get(Ctx, Elems, /*isPacked=*/true)))
+      return true;
+    return std::nullopt;
+  }
+
+  // Named structs are keyed by their IR type, which the embedded module keeps.
+  // spirv.Layout structs reuse the name with their own offsets.
+  StructType *getNamedStruct(const MachineInstr &MI, size_t NumElems) const {
+    for (const MachineInstr &Use :
+         MRI.use_nodbg_instructions(MI.getOperand(0).getReg())) {
+      if (Use.getOpcode() != SPIRV::OpName)
+        continue;
+      StructType *STy = StructType::getTypeByName(Ctx, getStringImm(Use, 1));
+      return STy && !STy->isOpaque() && STy->getNumElements() == NumElems &&
+                     matchesOffsets(MI, STy)
+                 ? STy
+                 : nullptr;
+    }
+    return nullptr;
   }
 
   Type *getOperandType(const MachineOperand &MO) {
@@ -438,13 +463,20 @@ struct LLVMTypeRestorer {
             return nullptr;
         }
       }
-      bool Packed = isPacked(MI, Elems);
-      Type *STy = StructType::get(Ctx, Elems, Packed);
+      std::optional<bool> Packed = isPacked(MI, Elems);
+      // Type lookups never reach Block structs: buffer blocks wrap their
+      // element in StructType::create and push constant blocks are rekeyed by
+      // their vkbuffer handle.
+      Type *STy = nullptr;
+      if (!hasDecoration(MI, SPIRV::Decoration::Block)) {
+        if (StructType *Named = getNamedStruct(MI, Elems.size()))
+          STy = Named;
+        else if (Packed)
+          STy = StructType::get(Ctx, Elems, *Packed);
+      }
       // Distinct OpTypeStructs may share members, keep their keys apart.
-      // Block structs come from StructType::create, never share theirs.
-      if (hasDecoration(MI, SPIRV::Decoration::Block) ||
-          !StructTypes.insert({STy, hasExplicitLayout(MI)}).second)
-        STy = StructType::create(Ctx, Elems, "", Packed);
+      if (!STy || !StructTypes.insert({STy, hasExplicitLayout(MI)}).second)
+        STy = StructType::create(Ctx, Elems, "", Packed.value_or(true));
       return STy;
     }
     case SPIRV::OpTypeFunction: {
