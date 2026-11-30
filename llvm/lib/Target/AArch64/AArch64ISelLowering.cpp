@@ -15900,7 +15900,9 @@ static SDValue tryToConvertShuffleOfTbl2ToTbl4(SDValue Op,
 
   SmallVector<SDValue, 16> TBLMaskParts(16, SDValue());
   for (unsigned I = 0; I < 16; I++) {
-    if (ShuffleMask[I] < 16)
+    if (ShuffleMask[I] < 0)
+      TBLMaskParts[I] = DAG.getConstant(255, DL, MVT::i32);
+    else if (ShuffleMask[I] < 16)
       TBLMaskParts[I] = Mask1.getOperand(ShuffleMask[I]);
     else {
       auto *C = dyn_cast<ConstantSDNode>(Mask2.getOperand(ShuffleMask[I] - 16));
