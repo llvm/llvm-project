@@ -34,7 +34,6 @@
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/OpImplementation.h"
 #include "mlir/IR/PatternMatch.h"
-#include "mlir/IR/RegionKindInterface.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/IR/ValueRange.h"
 #include "mlir/Interfaces/SubsetOpInterface.h"
@@ -8771,16 +8770,6 @@ struct FoldSelectIntoMaskedLoad final : OpRewritePattern<arith::SelectOp> {
     // A rewrite scoped to the select's region cannot update an enclosing load.
     if (load->getParentRegion() != select->getParentRegion())
       return failure();
-
-    // In an enclosing graph, the old passthrough may be the only dependency
-    // ordering a write before the load. Check up to the nearest isolated op.
-    for (Region *region = load->getParentRegion(); region;
-         region = region->getParentRegion()) {
-      if (mayBeGraphRegion(*region))
-        return failure();
-      if (region->getParentOp()->hasTrait<OpTrait::IsIsolatedFromAbove>())
-        break;
-    }
 
     // Keep the load in place so it cannot cross a write to the same memory.
     // Check availability at the load or at its enclosing operation in the
