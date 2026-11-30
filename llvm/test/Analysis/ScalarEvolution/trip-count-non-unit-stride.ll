@@ -439,3 +439,66 @@ loop:
 exit:
   ret void
 }
+
+; Two exits, no wrap flags on the compared IV {512,+,2}: only the predicated
+; query computes the early exit's count. The predicate %target ule -2 excludes
+; %target == UINT_MAX, where the IV would wrap before reaching %target. The
+; latch exit keeps its unpredicated count, combined with umin_seq.
+define i32 @test_early_exit_ult_offset_noflags(i32 %n, i32 %target) {
+; CHECK-LABEL: 'test_early_exit_ult_offset_noflags'
+; CHECK-NEXT:  Classifying expressions for: @test_early_exit_ult_offset_noflags
+; CHECK-NEXT:    %iv = phi i32 [ %iv.next, %loop.latch ], [ 0, %entry ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><%loop.header> U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop.header: Computable }
+; CHECK-NEXT:    %shl = shl i32 %iv, 1
+; CHECK-NEXT:    --> {0,+,2}<%loop.header> U: [0,-1) S: [-2147483648,2147483647) Exits: <<Unknown>> LoopDispositions: { %loop.header: Computable }
+; CHECK-NEXT:    %add = add i32 %shl, 512
+; CHECK-NEXT:    --> {512,+,2}<%loop.header> U: [0,-1) S: [-2147483648,2147483647) Exits: <<Unknown>> LoopDispositions: { %loop.header: Computable }
+; CHECK-NEXT:    %iv.next = add nuw i32 %iv, 1
+; CHECK-NEXT:    --> {1,+,1}<nw><%loop.header> U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop.header: Computable }
+; CHECK-NEXT:  Determining loop execution counts for: @test_early_exit_ult_offset_noflags
+; CHECK-NEXT:  Loop %loop.header: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:    exit count for loop.header: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    predicated exit count for loop.header: ((-511 + (512 umax %target)) /u 2)
+; CHECK-NEXT:     Predicates:
+; CHECK-NEXT:      Compare predicate: %target ule) -2
+; CHECK-EMPTY:
+; CHECK-NEXT:    exit count for loop.latch: (-1 + %n)
+; CHECK-NEXT:  Loop %loop.header: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %loop.header: symbolic max backedge-taken count is (-1 + %n)
+; CHECK-NEXT:    symbolic max exit count for loop.header: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    predicated symbolic max exit count for loop.header: ((-511 + (512 umax %target)) /u 2)
+; CHECK-NEXT:     Predicates:
+; CHECK-NEXT:      Compare predicate: %target ule) -2
+; CHECK-EMPTY:
+; CHECK-NEXT:    symbolic max exit count for loop.latch: (-1 + %n)
+; CHECK-NEXT:  Loop %loop.header: Predicated backedge-taken count is (((-511 + (512 umax %target)) /u 2) umin_seq (-1 + %n))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %target ule) -2
+; CHECK-NEXT:  Loop %loop.header: Predicated constant max backedge-taken count is i32 2147483391
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %target ule) -2
+; CHECK-NEXT:  Loop %loop.header: Predicated symbolic max backedge-taken count is (((-511 + (512 umax %target)) /u 2) umin_seq (-1 + %n))
+; CHECK-NEXT:   Predicates:
+; CHECK-NEXT:      Compare predicate: %target ule) -2
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i32 [ %iv.next, %loop.latch ], [ 0, %entry ]
+  %shl = shl i32 %iv, 1
+  %add = add i32 %shl, 512
+  %cmp = icmp ult i32 %add, %target
+  br i1 %cmp, label %loop.latch, label %exit.early
+
+loop.latch:
+  %iv.next = add nuw i32 %iv, 1
+  %exitcond = icmp eq i32 %iv.next, %n
+  br i1 %exitcond, label %exit, label %loop.header
+
+exit.early:
+  ret i32 %iv
+
+exit:
+  ret i32 %n
+}
