@@ -346,8 +346,10 @@ static Value deriveStaticUpperBound(Value upperBound,
     Value rhsBound = deriveStaticUpperBound(multiplyOp.getOperand(1), rewriter);
     if (!rhsBound)
       return {};
-    auto lhs = cast<arith::ConstantIndexOp>(lhsBound.getDefiningOp());
-    auto rhs = cast<arith::ConstantIndexOp>(rhsBound.getDefiningOp());
+    auto lhs = lhsBound.getDefiningOp<arith::ConstantIndexOp>();
+    auto rhs = rhsBound.getDefiningOp<arith::ConstantIndexOp>();
+    if (!lhs || !rhs)
+      return {};
     // Assumptions about the upper bound of minimum computations no longer
     // work if multiplied by mixed signs, so abort in this case.
     if ((lhs.value() < 0) != (rhs.value() < 0))
