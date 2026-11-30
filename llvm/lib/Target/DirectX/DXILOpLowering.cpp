@@ -522,7 +522,7 @@ public:
       assert(OldResult->hasOneUse() &&
              isa<ExtractValueInst>(*OldResult->user_begin()) &&
              "Expected only use to be extract of first element");
-      OldResult = cast<Instruction>(*OldResult->user_begin());
+      OldResult = *OldResult->user_begin();
       OldTy = ST->getElementType(0);
     }
 

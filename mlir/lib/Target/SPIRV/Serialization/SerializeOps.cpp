@@ -475,7 +475,7 @@ LogicalResult Serializer::encodeDebugInfoGraphInst(spirv::GraphARMOp op,
   operands.push_back(stringID);
 
   if (failed(encodeExtensionInstruction(
-          nullptr, extDebugInfo,
+          nullptr, extGraphDebugInfo,
           static_cast<uint32_t>(GraphDebugInfoExtInst::DebugGraph), operands,
           graphsDebugInfo)))
     return failure();
@@ -515,7 +515,7 @@ Serializer::encodeDebugInfoOperationInst(uint32_t debugGraphID,
   operands.append(instructionIDs);
 
   if (failed(encodeExtensionInstruction(
-          nullptr, extDebugInfo,
+          nullptr, extGraphDebugInfo,
           static_cast<uint32_t>(GraphDebugInfoExtInst::DebugOperation),
           operands, graphsDebugInfo)))
     return failure();
@@ -545,7 +545,7 @@ LogicalResult Serializer::encodeDebugInfoTensorInst(Value tensor) {
   operands.push_back(stringID);
 
   if (failed(encodeExtensionInstruction(
-          nullptr, extDebugInfo,
+          nullptr, extGraphDebugInfo,
           static_cast<uint32_t>(GraphDebugInfoExtInst::DebugTensor), operands,
           graphsDebugInfo)))
     return failure();

@@ -214,8 +214,8 @@ LogicalResult spirv::Deserializer::processInstruction(
     if (setIt == extendedInstSets.end())
       return emitError(unknownLoc, "undefined set <id> in OpExtInst");
     StringRef setName = setIt->second;
-    if (setName == extDebugInfo)
-      return processDebugInfoExtInst(operands, deferInstructions);
+    if (setName == extGraphDebugInfo)
+      return processGraphDebugInfoExtInst(operands, deferInstructions);
     if (setName == extShaderDebugInfo100 || setName == extShaderDebugInfo200)
       return processShaderDebugInfoExtInst(operands);
     // SPV_KHR_non_semantic_info allows ignoring all NonSemantic.* sets.
@@ -453,8 +453,8 @@ LogicalResult spirv::Deserializer::processUndef(ArrayRef<uint32_t> operands) {
 }
 
 LogicalResult
-spirv::Deserializer::processDebugInfoExtInst(ArrayRef<uint32_t> operands,
-                                             bool deferInstructions) {
+spirv::Deserializer::processGraphDebugInfoExtInst(ArrayRef<uint32_t> operands,
+                                                  bool deferInstructions) {
   if (deferInstructions) {
     deferredInstructions.emplace_back(spirv::Opcode::OpExtInst, operands);
     return success();

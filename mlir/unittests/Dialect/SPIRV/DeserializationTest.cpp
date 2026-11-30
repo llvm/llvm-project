@@ -87,8 +87,8 @@ protected:
     return extInstSetID;
   }
 
-  uint32_t addDebugInfoExtInstImport() {
-    return addExtInstImport(spirv::extDebugInfo);
+  uint32_t addGraphDebugInfoExtInstImport() {
+    return addExtInstImport(spirv::extGraphDebugInfo);
   }
 
   uint32_t addVoidType() {
@@ -399,9 +399,9 @@ TEST_F(DeserializationTest, OpExtInstMissingOperands) {
                    "result <id>, set <id> and instruction opcode");
 }
 
-TEST_F(DeserializationTest, DebugInfoExtInstMissingOperands) {
+TEST_F(DeserializationTest, GraphDebugInfoExtInstMissingOperands) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t voidType = addVoidType();
   addInstruction(
@@ -415,7 +415,7 @@ TEST_F(DeserializationTest, DebugInfoExtInstMissingOperands) {
 
 TEST_F(DeserializationTest, DebugOperationMissingInstructionIDs) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t voidType = addVoidType();
   addInstruction(
@@ -429,9 +429,9 @@ TEST_F(DeserializationTest, DebugOperationMissingInstructionIDs) {
       "DebugOperation must have graph, string and instruction IDs");
 }
 
-TEST_F(DeserializationTest, DebugInfoExtInstNonVoidResultType) {
+TEST_F(DeserializationTest, GraphDebugInfoExtInstNonVoidResultType) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t boolType = addBoolType();
   addInstruction(
@@ -444,9 +444,9 @@ TEST_F(DeserializationTest, DebugInfoExtInstNonVoidResultType) {
   expectDiagnostic("DebugInfo instructions must have OpTypeVoid result type");
 }
 
-TEST_F(DeserializationTest, DebugInfoExtInstUnknownOpcode) {
+TEST_F(DeserializationTest, GraphDebugInfoExtInstUnknownOpcode) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t voidType = addVoidType();
   addInstruction(spirv::Opcode::OpExtInst,

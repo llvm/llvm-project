@@ -53,6 +53,7 @@ libc_test_library(
         "ExecuteFunction.h",
         "LibcTest.h",
         "Test.h",
+        "TestFilePath.h",
     ],
     deps = [
         ":string_utils",
