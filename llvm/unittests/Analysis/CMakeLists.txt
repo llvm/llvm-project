@@ -23,6 +23,7 @@ set(ANALYSIS_TEST_SOURCES
   CaptureTrackingTest.cpp
   CFGTest.cpp
   CGSCCPassManagerTest.cpp
+  ConstantFoldingTest.cpp
   ConstraintSystemTest.cpp
   CtxProfAnalysisTest.cpp
   CycleInfoTest.cpp

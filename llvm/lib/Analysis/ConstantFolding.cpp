@@ -1524,7 +1524,10 @@ static ConstantFP *flushDenormalConstant(Type *Ty, const APFloat &APF,
 /// Return the instruction's function, or \p CtxF if it is unavailable.
 static const Function *getCtxFunc(const Instruction *CtxI,
                                   const Function *CtxF) {
-  return CtxI && CtxI->getParent() ? CtxI->getFunction() : CtxF;
+  if (CtxI && CtxI->getParent())
+    if (const Function *F = CtxI->getFunction())
+      return F;
+  return CtxF;
 }
 
 /// Return the denormal mode for a floating-point operation at \p CtxI or in
@@ -5030,9 +5033,10 @@ Constant *llvm::ConstantFoldIntrinsic(Intrinsic::ID ID,
            Ty, ArrayRef<Value *>((Value *const *)Ops.data(), Ops.size()))))
     return nullptr;
   if (auto *FVTy = dyn_cast<FixedVectorType>(Ty))
-    return ConstantFoldFixedVectorCall("", ID, FVTy, Ops, DL, nullptr, nullptr,
-                                       CtxF);
-  return ConstantFoldScalarCall("", ID, Ty, Ops, nullptr, nullptr, CtxF);
+    return ConstantFoldFixedVectorCall("", ID, FVTy, Ops, DL, /*TLI=*/nullptr,
+                                       /*Call=*/nullptr, CtxF);
+  return ConstantFoldScalarCall("", ID, Ty, Ops, /*TLI=*/nullptr,
+                                /*Call=*/nullptr, CtxF);
 }
 
 Constant *llvm::ConstantFoldCall(const CallBase *Call, Function *F,
