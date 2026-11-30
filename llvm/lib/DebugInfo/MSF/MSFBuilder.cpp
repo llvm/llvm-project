@@ -63,13 +63,8 @@ Error MSFBuilder::setBlockMapAddr(uint32_t Addr) {
   if (Addr == BlockMapAddr)
     return Error::success();
 
-  if (Addr >= FreeBlocks.size()) {
-    if (!IsGrowable)
-      return make_error<MSFError>(msf_error_code::insufficient_buffer,
-                                  "Cannot grow the number of blocks");
-    if (auto EC = growFreeBlocks(uint64_t(Addr) + 1))
-      return EC;
-  }
+  if (auto EC = growFreeBlocks(uint64_t(Addr) + 1))
+    return EC;
 
   if (!isBlockFree(Addr))
     return make_error<MSFError>(
@@ -108,6 +103,12 @@ Error MSFBuilder::growFreeBlocks(uint64_t MinBlockCount,
   if (NewBlockCount == OldBlockCount)
     return Error::success();
 
+  // OldBlockCount is only ever 0 during the initial reservation, in which case
+  // we permit growing even if IsGrowable is false.
+  if (!IsGrowable && OldBlockCount != 0)
+    return make_error<MSFError>(msf_error_code::insufficient_buffer,
+                                "Cannot grow the number of blocks");
+
   const uint64_t FirstFpm = OldBlockCount == 0
                                 ? kFreePageMap0Block
                                 : alignTo(OldBlockCount, BlockSize, 1);
@@ -139,9 +140,6 @@ Error MSFBuilder::allocateBlocks(uint32_t NumBlocks,
 
   uint32_t NumFreeBlocks = FreeBlocks.count();
   if (NumFreeBlocks < NumBlocks) {
-    if (!IsGrowable)
-      return make_error<MSFError>(msf_error_code::insufficient_buffer,
-                                  "There are no free Blocks in the file");
     if (auto EC = growFreeBlocks(FreeBlocks.size(), NumBlocks - NumFreeBlocks))
       return EC;
   }
