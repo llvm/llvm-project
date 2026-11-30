@@ -1864,6 +1864,27 @@ func.func @dead_load(%base: memref<?xf32>, %indices: vector<16xi32>,
   iterator_types = ["parallel", "parallel", "reduction"]
 }
 
+// The first input and the accumulator use the same zero value. Only the
+// accumulator is replaced.
+
+// CHECK-LABEL: func @contraction_zero_lhs_and_acc
+//  CHECK-SAME:   %[[B:[0-9a-zA-Z]+]]: vector<2x2xi8>
+//  CHECK-SAME:   %[[C:[0-9a-zA-Z]+]]: vector<2x2xi8>
+//       CHECK:   %[[ZERO:.*]] = arith.constant dense<0> : vector<2x2xi8>
+//   CHECK-NOT:   arith.addi
+//       CHECK:   %[[D:.*]] = vector.contract {{.*}} %[[ZERO]], %[[B]], %[[C]]
+//   CHECK-NOT:   arith.addi
+//       CHECK:   return %[[D]]
+func.func @contraction_zero_lhs_and_acc(%b: vector<2x2xi8>, %c: vector<2x2xi8>)
+  -> vector<2x2xi8>
+{
+  %zero = arith.constant dense<0>: vector<2x2xi8>
+  %0 = vector.contract #contraction_trait0 %zero, %b, %zero:
+    vector<2x2xi8>, vector<2x2xi8> into vector<2x2xi8>
+  %1 = arith.addi %0, %c: vector<2x2xi8>
+  return %1: vector<2x2xi8>
+}
+
 // CHECK-LABEL: func @contractions
 //  CHECK-SAME:   %[[A:[0-9a-zA-Z]+]]: vector<2x3xf32>
 //  CHECK-SAME:   %[[B:[0-9a-zA-Z]+]]: vector<3x4xf32>
