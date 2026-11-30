@@ -387,16 +387,22 @@ static void fixupVFUsersForEVL(VPlan &Plan, VPValue &EVL) {
   bool ContainsFORs =
       any_of(Header->phis(), IsaPred<VPFirstOrderRecurrencePHIRecipe>);
   if (ContainsFORs) {
-    // TODO: Use VPInstruction::ExplicitVectorLength to get maximum EVL.
-    VPValue *MaxEVL = &Plan.getVF();
-    // Emit VPScalarCastRecipe in preheader if VF is not a 32 bits integer.
-    VPBuilder Builder(LoopRegion->getPreheaderVPBB());
-    MaxEVL = Builder.createScalarZExtOrTrunc(
-        MaxEVL, Type::getInt32Ty(Plan.getContext()), DebugLoc::getUnknown());
-
-    Builder.setInsertPoint(Header->getFirstNonPhi());
+    // Create a scalar phi to track the previous EVL.
+    VPBuilder Builder(Header->getFirstNonPhi());
     VPValue *PrevEVL = Builder.createScalarPhi(
-        {MaxEVL, &EVL}, DebugLoc::getUnknown(), "prev.evl");
+        {Plan.getConstantInt(EVL.getScalarType(), 1), &EVL},
+        DebugLoc::getUnknown(), "prev.evl");
+
+    // Place the start value at lane 0 since the splice uses lane PrevEVL - 1 of
+    // the recurrence in the first iteration.
+    for (VPFirstOrderRecurrencePHIRecipe &FOR :
+         make_isa_range<VPFirstOrderRecurrencePHIRecipe>(Header->phis())) {
+      auto *StartV = cast<VPInstruction>(FOR.getStartValue());
+      assert(StartV->getOpcode() == VPInstruction::FORStartVector &&
+             "expected FORStartVector as start value");
+      StartV->setOperand(
+          1, Plan.getConstantInt(StartV->getOperand(1)->getScalarType(), 1));
+    }
 
     for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
              vp_depth_first_deep(Plan.getVectorLoopRegion()->getEntry()))) {

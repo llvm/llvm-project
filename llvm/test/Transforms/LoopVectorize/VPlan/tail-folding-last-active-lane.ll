@@ -264,6 +264,7 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.ph:
 ; CHECK-NEXT:    EMIT vp<%trip.count.minus.1> = sub ir<%n>, ir<1>
+; CHECK-NEXT:    EMIT vp<%vector.recur.init> = first-order start-vector ir<0>, vp<[[VP0]]>
 ; CHECK-NEXT:    EMIT vp<[[VP3:%[0-9]+]]> = broadcast vp<%trip.count.minus.1>
 ; CHECK-NEXT:  Successor(s): vector loop
 ; CHECK-EMPTY:
@@ -271,7 +272,7 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; CHECK-NEXT:  vp<[[VP4:%[0-9]+]]> = CANONICAL-IV
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
-; CHECK-NEXT:      FIRST-ORDER-RECURRENCE-PHI ir<%prev> = phi ir<0>, ir<%x>
+; CHECK-NEXT:      FIRST-ORDER-RECURRENCE-PHI ir<%prev> = phi vp<%vector.recur.init>, ir<%x>
 ; CHECK-NEXT:      EMIT vp<[[VP6:%[0-9]+]]> = WIDEN-CANONICAL-INDUCTION nuw vp<[[VP4]]>
 ; CHECK-NEXT:      EMIT vp<[[VP7:%[0-9]+]]> = icmp ule vp<[[VP6]]>, vp<[[VP3]]>
 ; CHECK-NEXT:      vp<[[VP8:%[0-9]+]]> = SCALAR-STEPS vp<[[VP4]]>, ir<1>, vp<[[VP0]]>
@@ -325,6 +326,7 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; ALM-EMPTY:
 ; ALM-NEXT:  vector.ph:
 ; ALM-NEXT:    EMIT vp<%trip.count.minus.1> = sub ir<%n>, ir<1>
+; ALM-NEXT:    EMIT vp<%vector.recur.init> = first-order start-vector ir<0>, vp<[[VP0]]>
 ; ALM-NEXT:    EMIT vp<%active.lane.mask.entry> = wide active lane mask ir<0>, ir<%n>, ir<1>
 ; ALM-NEXT:    EMIT vp<%extract.entry.alm.part> = extract-vector-for-part vp<%active.lane.mask.entry>, ir<0>
 ; ALM-NEXT:    EMIT-SCALAR vp<%trip.count.minus.vf> = call i64 @llvm.usub.sat(ir<%n>, vp<[[VP1]]>)
@@ -335,7 +337,7 @@ define i32 @first_order_recurrence(ptr noalias %a, ptr noalias %b, i64 %n) {
 ; ALM-EMPTY:
 ; ALM-NEXT:    vector.body:
 ; ALM-NEXT:      ACTIVE-LANE-MASK-PHI vp<[[VP5:%[0-9]+]]> = phi vp<%extract.entry.alm.part>, vp<%extract.next.alm.part>
-; ALM-NEXT:      FIRST-ORDER-RECURRENCE-PHI ir<%prev> = phi ir<0>, ir<%x>
+; ALM-NEXT:      FIRST-ORDER-RECURRENCE-PHI ir<%prev> = phi vp<%vector.recur.init>, ir<%x>
 ; ALM-NEXT:      vp<[[VP6:%[0-9]+]]> = SCALAR-STEPS vp<[[VP3]]>, ir<1>, vp<[[VP0]]>
 ; ALM-NEXT:      CLONE ir<%gep.a> = getelementptr inbounds ir<%a>, vp<[[VP6]]>
 ; ALM-NEXT:      vp<[[VP7:%[0-9]+]]> = vector-pointer inbounds i32, ir<%gep.a>, ir<1>
