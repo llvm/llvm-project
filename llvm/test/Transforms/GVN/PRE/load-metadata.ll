@@ -63,12 +63,142 @@ block4:
 }
 
 
+define ptr @ptr_metadata(ptr %p, ptr %q, i1 %C) {
+; CHECK-LABEL: define ptr @ptr_metadata(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[BLOCK1:.*:]]
+; CHECK-NEXT:    br i1 [[C]], label %[[BLOCK2:.*]], label %[[BLOCK3:.*]]
+; CHECK:       [[BLOCK2]]:
+; CHECK-NEXT:    [[PRE_PRE:%.*]] = load ptr, ptr [[P]], align 8, !nontemporal [[META3:![0-9]+]], !nonnull [[META4:![0-9]+]], !dereferenceable [[META5:![0-9]+]], !align [[META5]], !noundef [[META4]], !noalias.addrspace [[META6:![0-9]+]]
+; CHECK-NEXT:    br label %[[BLOCK4:.*]]
+; CHECK:       [[BLOCK3]]:
+; CHECK-NEXT:    store ptr [[Q]], ptr [[P]], align 8
+; CHECK-NEXT:    br label %[[BLOCK4]]
+; CHECK:       [[BLOCK4]]:
+; CHECK-NEXT:    [[PRE:%.*]] = phi ptr [ [[Q]], %[[BLOCK3]] ], [ [[PRE_PRE]], %[[BLOCK2]] ]
+; CHECK-NEXT:    ret ptr [[PRE]]
+;
+block1:
+  br i1 %C, label %block2, label %block3
+
+block2:
+  br label %block4
+
+block3:
+  store ptr %q, ptr %p
+  br label %block4
+
+block4:
+  %PRE = load ptr, ptr %p, !nonnull !2, !align !3, !dereferenceable !3, !noundef !2, !nontemporal !4, !noalias.addrspace !5
+  ret ptr %PRE
+}
+
+declare void @may_throw() memory(none)
+
+define ptr @ptr_metadata_speculative(ptr dereferenceable(8) align 8 %p, ptr %q, i1 %C) {
+; CHECK-LABEL: define ptr @ptr_metadata_speculative(
+; CHECK-SAME: ptr align 8 dereferenceable(8) [[P:%.*]], ptr [[Q:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[BLOCK1:.*:]]
+; CHECK-NEXT:    br i1 [[C]], label %[[BLOCK2:.*]], label %[[BLOCK3:.*]]
+; CHECK:       [[BLOCK2]]:
+; CHECK-NEXT:    [[PRE_PRE:%.*]] = load ptr, ptr [[P]], align 8, !nontemporal [[META3]], !nonnull [[META4]], !align [[META5]], !noalias.addrspace [[META6]]
+; CHECK-NEXT:    br label %[[BLOCK4:.*]]
+; CHECK:       [[BLOCK3]]:
+; CHECK-NEXT:    store ptr [[Q]], ptr [[P]], align 8
+; CHECK-NEXT:    br label %[[BLOCK4]]
+; CHECK:       [[BLOCK4]]:
+; CHECK-NEXT:    [[PRE:%.*]] = phi ptr [ [[Q]], %[[BLOCK3]] ], [ [[PRE_PRE]], %[[BLOCK2]] ]
+; CHECK-NEXT:    call void @may_throw()
+; CHECK-NEXT:    ret ptr [[PRE]]
+;
+block1:
+  br i1 %C, label %block2, label %block3
+
+block2:
+  br label %block4
+
+block3:
+  store ptr %q, ptr %p
+  br label %block4
+
+block4:
+  call void @may_throw()
+  %PRE = load ptr, ptr %p, !nonnull !2, !align !3, !dereferenceable !3, !noundef !2, !nontemporal !4, !noalias.addrspace !5
+  ret ptr %PRE
+}
+
+declare void @clobber() nofree
+
+define i32 @loop_load_pre(ptr %p) {
+; CHECK-LABEL: define i32 @loop_load_pre(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[X_PRE1:%.*]] = load i32, ptr [[P]], align 4, !nontemporal [[META3]]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[X:%.*]] = phi i32 [ [[X_PRE1]], %[[ENTRY]] ], [ [[X2:%.*]], %[[BACKEDGE:.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[BACKEDGE]] ]
+; CHECK-NEXT:    [[COND:%.*]] = icmp ne i32 [[X]], 0
+; CHECK-NEXT:    br i1 [[COND]], label %[[HOT_PATH:.*]], label %[[COLD_PATH:.*]]
+; CHECK:       [[HOT_PATH]]:
+; CHECK-NEXT:    br label %[[BACKEDGE]]
+; CHECK:       [[COLD_PATH]]:
+; CHECK-NEXT:    call void @clobber()
+; CHECK-NEXT:    [[X_PRE:%.*]] = load i32, ptr [[P]], align 4, !nontemporal [[META3]], !llvm.mem.parallel_loop_access [[META7:![0-9]+]], !llvm.access.group [[ACC_GRP9:![0-9]+]]
+; CHECK-NEXT:    br label %[[BACKEDGE]]
+; CHECK:       [[BACKEDGE]]:
+; CHECK-NEXT:    [[X2]] = phi i32 [ [[X_PRE]], %[[COLD_PATH]] ], [ [[X]], %[[HOT_PATH]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], [[X]]
+; CHECK-NEXT:    [[LOOP_COND:%.*]] = icmp ult i32 [[IV_NEXT]], 1000
+; CHECK-NEXT:    br i1 [[LOOP_COND]], label %[[LOOP]], label %[[EXIT:.*]], !llvm.loop [[META7]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i32 [[X]]
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %backedge ]
+  %x = load i32, ptr %p, !noundef !2, !nontemporal !4, !llvm.access.group !6, !llvm.mem.parallel_loop_access !7
+  %cond = icmp ne i32 %x, 0
+  br i1 %cond, label %hot_path, label %cold_path
+
+hot_path:
+  br label %backedge
+
+cold_path:
+  call void @clobber()
+  br label %backedge
+
+backedge:
+  %iv.next = add i32 %iv, %x
+  %loop.cond = icmp ult i32 %iv.next, 1000
+  br i1 %loop.cond, label %loop, label %exit, !llvm.loop !7
+
+exit:
+  ret i32 %x
+}
+
 !0 = !{i32 40, i32 100}
 !1 = !{!"magic ptr"}
+!2 = !{}
+!3 = !{i64 8}
+!4 = !{i32 1}
+!5 = !{i32 5, i32 6}
+!6 = distinct !{}
+!7 = distinct !{!7, !8}
+!8 = !{!"llvm.loop.parallel_accesses", !6}
 ;.
 ; CHECK: [[RNG0]] = !{i32 40, i32 100}
 ; CHECK: [[META1]] = !{!"magic ptr"}
 ; CHECK: [[META2]] = !{i32 3}
+; CHECK: [[META3]] = !{i32 1}
+; CHECK: [[META4]] = !{}
+; CHECK: [[META5]] = !{i64 8}
+; CHECK: [[META6]] = !{i32 5, i32 6}
+; CHECK: [[META7]] = distinct !{[[META7]], [[META8:![0-9]+]]}
+; CHECK: [[META8]] = !{!"llvm.loop.parallel_accesses", [[ACC_GRP9]]}
+; CHECK: [[ACC_GRP9]] = distinct !{}
 ;.
 ;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
 ; MDEP: {{.*}}

@@ -433,7 +433,8 @@ private:
   void eliminatePartiallyRedundantLoad(
       LoadInst *Load, AvailValInBlkVect &ValuesPerBlock,
       MapVector<BasicBlock *, Value *> &AvailableLoads,
-      MapVector<BasicBlock *, LoadInst *> *CriticalEdgePredAndLoad);
+      MapVector<BasicBlock *, LoadInst *> *CriticalEdgePredAndLoad,
+      bool IsSpeculative);
 
   // Other helper routines.
   bool processInstruction(Instruction *I);
@@ -1913,7 +1914,8 @@ LoadInst *GVNPassImpl::findLoadToHoistIntoPred(BasicBlock *Pred,
 void GVNPassImpl::eliminatePartiallyRedundantLoad(
     LoadInst *Load, AvailValInBlkVect &ValuesPerBlock,
     MapVector<BasicBlock *, Value *> &AvailableLoads,
-    MapVector<BasicBlock *, LoadInst *> *CriticalEdgePredAndLoad) {
+    MapVector<BasicBlock *, LoadInst *> *CriticalEdgePredAndLoad,
+    bool IsSpeculative) {
   for (const auto &AvailableLoad : AvailableLoads) {
     BasicBlock *UnavailableBlock = AvailableLoad.first;
     Value *LoadPtr = AvailableLoad.second;
@@ -1932,23 +1934,19 @@ void GVNPassImpl::eliminatePartiallyRedundantLoad(
         MSSAU->insertUse(cast<MemoryUse>(NewAccess), /*RenameUses=*/true);
     }
 
-    // Transfer the old load's AA tags to the new load.
-    AAMDNodes Tags = Load->getAAMetadata();
-    if (Tags)
-      NewLoad->setAAMetadata(Tags);
-
-    if (auto *MD = Load->getMetadata(LLVMContext::MD_invariant_load))
-      NewLoad->setMetadata(LLVMContext::MD_invariant_load, MD);
-    if (auto *InvGroupMD = Load->getMetadata(LLVMContext::MD_invariant_group))
-      NewLoad->setMetadata(LLVMContext::MD_invariant_group, InvGroupMD);
-    if (auto *RangeMD = Load->getMetadata(LLVMContext::MD_range))
-      NewLoad->setMetadata(LLVMContext::MD_range, RangeMD);
-    if (auto *NoFPClassMD = Load->getMetadata(LLVMContext::MD_nofpclass))
-      NewLoad->setMetadata(LLVMContext::MD_nofpclass, NoFPClassMD);
-
-    if (auto *AccessMD = Load->getMetadata(LLVMContext::MD_access_group))
-      if (LI->getLoopFor(Load->getParent()) == LI->getLoopFor(UnavailableBlock))
-        NewLoad->setMetadata(LLVMContext::MD_access_group, AccessMD);
+    copyMetadataForLoad(*NewLoad, *Load);
+    if (IsSpeculative) {
+      NewLoad->dropUBImplyingAttrsAndMetadata(
+          {LLVMContext::MD_invariant_load, LLVMContext::MD_invariant_group,
+           LLVMContext::MD_access_group,
+           LLVMContext::MD_mem_parallel_loop_access,
+           LLVMContext::MD_nontemporal});
+      NewLoad->setAAMetadata(Load->getAAMetadata());
+    }
+    if (LI->getLoopFor(Load->getParent()) != LI->getLoopFor(UnavailableBlock)) {
+      NewLoad->setMetadata(LLVMContext::MD_access_group, nullptr);
+      NewLoad->setMetadata(LLVMContext::MD_mem_parallel_loop_access, nullptr);
+    }
 
     // We do not propagate the old load's debug location, because the new
     // load now lives in a different BB, and we want to avoid a jumpy line
@@ -2248,7 +2246,8 @@ bool GVNPassImpl::performLoadPRE(LoadInst *Load,
   }
 
   eliminatePartiallyRedundantLoad(Load, ValuesPerBlock, PredLoads,
-                                  &CriticalEdgePredAndLoad);
+                                  &CriticalEdgePredAndLoad,
+                                  MustEnsureSafetyOfSpeculativeExecution);
   ++NumPRELoad;
   return true;
 }
@@ -2349,7 +2348,8 @@ bool GVNPassImpl::performLoopLoadPRE(LoadInst *Load,
 
   LLVM_DEBUG(dbgs() << "GVN REMOVING PRE LOOP LOAD: " << *Load << '\n');
   eliminatePartiallyRedundantLoad(Load, ValuesPerBlock, AvailableLoads,
-                                  /*CriticalEdgePredAndLoad*/ nullptr);
+                                  /*CriticalEdgePredAndLoad*/ nullptr,
+                                  /*IsSpeculative=*/true);
   ++NumPRELoopLoad;
   return true;
 }
