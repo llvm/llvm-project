@@ -1071,8 +1071,10 @@ Value *LowerTypeTestsModule::lowerTypeTestCall(Metadata *TypeId, CallInst *CI,
       }
 
   MDBuilder MDB(M.getContext());
-  IRBuilder<> ThenB(SplitBlockAndInsertIfThen(OffsetInRange, CI, false,
-                                              MDB.createLikelyBranchWeights()));
+  IRBuilder<> ThenB(SplitBlockAndInsertIfThen(
+      OffsetInRange, CI, false,
+      ProfcheckDisableMetadataFixes ? nullptr
+                                    : MDB.createLikelyBranchWeights()));
 
   // Now that we know that the offset is in range and aligned, load the
   // appropriate bit from the bitset.
