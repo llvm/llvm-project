@@ -426,6 +426,12 @@ static unsigned ComputeCommonTailLength(MachineBasicBlock *MBB1,
     I2 = MBBI2;
   }
 
+  // Sharing a tail that contains probes but no real code can leave those
+  // probes in an empty or branch-only block. The two suffixes match apart
+  // from skipped debug and CFI instructions, so checking one is sufficient.
+  if (TailLen && hasProbesWithoutRealCode(I1, MBB1->end()))
+    return 0;
+
   return TailLen;
 }
 

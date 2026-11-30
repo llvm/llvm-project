@@ -5,8 +5,8 @@
 # RUN: FileCheck %s --input-file=%t
 # RUN: FileCheck %s --check-prefix=TAIL --input-file=%t
 
-# Each common tail must exceed the default tail-merge threshold. Otherwise
-# these cases do not exercise detaching real instructions from distinct probes.
+# Use long enough tails to trigger merging at the default threshold in the
+# return-block cases. A fallthrough predecessor can qualify with a shorter tail.
 
 --- |
   target triple = "x86_64-unknown-unknown"
@@ -51,6 +51,14 @@
 
   define void @probe_call_mismatch() !dbg !80 {
     ret void
+  }
+
+  define i32 @probe_only_suffix_context_mismatch() !dbg !90 {
+    ret i32 0
+  }
+
+  define i32 @probe_only_suffix_operand_mismatch() {
+    ret i32 0
   }
 
   !llvm.dbg.cu = !{!0}
@@ -123,6 +131,11 @@
   !86 = !DILexicalBlockFile(scope: !81, file: !1, discriminator: 455082007)
   !84 = !DILocation(line: 2, column: 1, scope: !86, inlinedAt: !82)
   !85 = !DILocation(line: 2, column: 1, scope: !86, inlinedAt: !83)
+  !90 = distinct !DISubprogram(name: "probe_only_suffix_context_mismatch", scope: !1, file: !1, line: 1, type: !3, scopeLine: 1, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+  !91 = distinct !DILocation(line: 10, column: 1, scope: !90)
+  !92 = distinct !DILocation(line: 20, column: 1, scope: !90)
+  !93 = !DILocation(line: 2, column: 1, scope: !5, inlinedAt: !91)
+  !94 = !DILocation(line: 2, column: 1, scope: !5, inlinedAt: !92)
 ...
 
 ---
@@ -439,4 +452,66 @@ body: |
     NOOP
     RET 0
 
+...
+
+# Both prefixes keep real code. Extracting the matching probe (index 1)
+# would put it in a separate block with no real instruction to sample.
+---
+name: probe_only_suffix_context_mismatch
+body: |
+  ; CHECK-LABEL: name: probe_only_suffix_context_mismatch
+  ; CHECK: $eax = MOV32ri 1
+  ; CHECK-NEXT: PSEUDO_PROBE 16, 9,
+  ; CHECK-NEXT: PSEUDO_PROBE 16, 1,
+  ; CHECK: $eax = MOV32ri 2
+  ; CHECK-NEXT: PSEUDO_PROBE 16, 9,
+  ; CHECK-NEXT: PSEUDO_PROBE 16, 1,
+  bb.0:
+    liveins: $al
+    TEST8rr killed $al, killed $al, implicit-def $eflags
+    JCC_1 %bb.2, 5, implicit killed $eflags
+
+  bb.1:
+    $eax = MOV32ri 1
+    PSEUDO_PROBE 16, 9, 0, 0, debug-location !93
+    PSEUDO_PROBE 16, 1, 0, 0, debug-location !93
+    JMP_1 %bb.3
+
+  bb.2:
+    $eax = MOV32ri 2
+    PSEUDO_PROBE 16, 9, 0, 0, debug-location !94
+    PSEUDO_PROBE 16, 1, 0, 0, debug-location !93
+
+  bb.3:
+    liveins: $eax
+    RET 0, implicit $eax
+...
+
+# The same suffix can be found when the scan stops on different MOV operands
+# instead of incompatible probe contexts.
+---
+name: probe_only_suffix_operand_mismatch
+body: |
+  ; CHECK-LABEL: name: probe_only_suffix_operand_mismatch
+  ; CHECK: $eax = MOV32ri 1
+  ; CHECK-NEXT: PSEUDO_PROBE 17, 1,
+  ; CHECK: $eax = MOV32ri 2
+  ; CHECK-NEXT: PSEUDO_PROBE 17, 1,
+  bb.0:
+    liveins: $al
+    TEST8rr killed $al, killed $al, implicit-def $eflags
+    JCC_1 %bb.2, 5, implicit killed $eflags
+
+  bb.1:
+    $eax = MOV32ri 1
+    PSEUDO_PROBE 17, 1, 0, 0
+    JMP_1 %bb.3
+
+  bb.2:
+    $eax = MOV32ri 2
+    PSEUDO_PROBE 17, 1, 0, 0
+
+  bb.3:
+    liveins: $eax
+    RET 0, implicit $eax
 ...
