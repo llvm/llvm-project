@@ -199,7 +199,7 @@ private:
   void propagateBlock(MachineBasicBlock &MBB, std::vector<WorkItem> &Worklist);
   char analyzeFunction(MachineFunction &MF);
 
-  bool isStrictInstr(const MachineInstr &MI) const;
+  bool isStrictInstruction(const MachineInstr &MI) const;
   LaneBitmask getOperandLaneMask(const MachineOperand &MO) const;
   bool dropImplicitDefs(const MachineOperand &Def,
                         ArrayRef<MachineInstr *> ImplicitDefs);
@@ -764,7 +764,7 @@ char SIWholeQuadMode::analyzeFunction(MachineFunction &MF) {
   return GlobalFlags;
 }
 
-bool SIWholeQuadMode::isStrictInstr(const MachineInstr &MI) const {
+bool SIWholeQuadMode::isStrictInstruction(const MachineInstr &MI) const {
   if (MI.isMetaInstruction())
     return false;
   auto It = Instructions.find(&MI);
@@ -817,7 +817,7 @@ bool SIWholeQuadMode::isolateStrictSubRegDef(MachineOperand &Def) {
     return false;
   SmallVector<MachineOperand *> StrictUses;
   for (MachineOperand &MO : MRI->use_nodbg_operands(Reg)) {
-    if (!isStrictInstr(*MO.getParent()) ||
+    if (!isStrictInstruction(*MO.getParent()) ||
         (getOperandLaneMask(MO) & DefLanes).none())
       continue;
     // TODO: Support tied and partially overlapping strict uses.
@@ -843,7 +843,7 @@ bool SIWholeQuadMode::isolateStrictSubRegDef(MachineOperand &Def) {
   MachineBasicBlock &MBB = *MI.getParent();
   MachineBasicBlock::iterator I = std::next(MI.getIterator());
   MachineBasicBlock::iterator E = MBB.getFirstTerminator();
-  while (I != E && (isStrictInstr(*I) || !TII->mayReadEXEC(*MRI, *I)))
+  while (I != E && (isStrictInstruction(*I) || !TII->mayReadEXEC(*MRI, *I)))
     ++I;
   MachineInstr *Copy =
       BuildMI(MBB, I, MI.getDebugLoc(), TII->get(AMDGPU::COPY))
@@ -873,7 +873,7 @@ bool SIWholeQuadMode::fixStrictDefLiveness(MachineOperand &Def) {
       continue;
     MachineInstr &DefMI = *MO.getParent();
     // TODO: Handle more than one strict definition.
-    if (isStrictInstr(DefMI))
+    if (isStrictInstruction(DefMI))
       return false;
     if (DefMI.isImplicitDef())
       ImplicitDefs.push_back(&DefMI);
@@ -882,11 +882,16 @@ bool SIWholeQuadMode::fixStrictDefLiveness(MachineOperand &Def) {
     HasOverlappingNonStrictDefs |= (getOperandLaneMask(MO) & DefLanes).any();
   }
 
-  // TODO: Handle sub-register strict defs with overlapping non-strict defs.
-  if (Def.getSubReg())
-    return !HasOverlappingNonStrictDefs && isolateStrictSubRegDef(Def);
-  // TODO: Handle full-register strict defs with other non-strict defs.
-  return !HasRealNonStrictDefs && dropImplicitDefs(Def, ImplicitDefs);
+  if (Def.getSubReg()) {
+    // TODO: Handle sub-register strict defs with overlapping non-strict defs.
+    if (!HasOverlappingNonStrictDefs)
+      return isolateStrictSubRegDef(Def);
+  } else {
+    // TODO: Handle full-register strict defs with other non-strict defs.
+    if (!HasRealNonStrictDefs)
+      return dropImplicitDefs(Def, ImplicitDefs);
+  }
+  return false;
 }
 
 bool SIWholeQuadMode::fixStrictLiveness(MachineFunction &MF) {
@@ -895,7 +900,7 @@ bool SIWholeQuadMode::fixStrictLiveness(MachineFunction &MF) {
   SmallVector<MachineOperand *> StrictDefs;
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
-      if (!isStrictInstr(MI))
+      if (!isStrictInstruction(MI))
         continue;
       for (MachineOperand &MO : MI.defs()) {
         const Register Reg = MO.getReg();
@@ -1944,10 +1949,10 @@ bool SIWholeQuadMode::run(MachineFunction &MF) {
     }
   }
 
+  LLVM_DEBUG(printInfo());
+
   if (GlobalFlags & StateStrict)
     Changed |= fixStrictLiveness(MF);
-
-  LLVM_DEBUG(printInfo());
 
   Changed |= lowerLiveMaskQueries();
   Changed |= lowerCopyInstrs();
