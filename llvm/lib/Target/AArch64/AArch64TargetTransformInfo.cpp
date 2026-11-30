@@ -6238,8 +6238,29 @@ InstructionCost AArch64TTIImpl::getInterleavedMemoryOpCost(
   // Scalable VFs emit vector.[de]interleave intrinsics, for which the target
   // supports factors up to the maximum supported interleave factor.
   if (VecTy->isScalableTy()) {
-    if (Factor > TLI->getMaxSupportedInterleaveFactor())
+    if (Factor > TLI->getMaxSupportedInterleaveFactor()) {
+      if (Factor <= 8 && Factor % 2 == 0) {
+        unsigned FactorHalf = Factor / 2;
+        auto *FactorHalfVecTy =
+            VectorType::get(VecVTy->getElementType(),
+                            VecVTy->getElementCount().divideCoefficientBy(2));
+        auto *Factor2VecTy = VectorType::get(
+            VecVTy->getElementType(),
+            VecVTy->getElementCount().divideCoefficientBy(Factor));
+        auto LT = getTypeLegalizationCost(Factor2VecTy);
+        // Cost for Half Factor [de]interleave operations are inflated because
+        // st3/ld3 and st4/ld4 instructions are less profitable compared to
+        // fixed load/store pairs in [de]interleave3/[de]interleave4 operations.
+        InstructionCost FactorHalfCost =
+            4 * getInterleavedMemoryOpCost(Opcode, FactorHalfVecTy, FactorHalf,
+                                           Indices.take_front(FactorHalf),
+                                           Alignment, AddressSpace, CostKind,
+                                           UseMaskForCond, UseMaskForGaps);
+        InstructionCost Factor2Cost = ((2 * LT.first) + Log2_64(2));
+        return (2 * FactorHalfCost) + (Factor2Cost * FactorHalf);
+      }
       return InstructionCost::getInvalid();
+    }
 
     if (Factor == 3 &&
         DL.getTypeSizeInBits(VecTy).getKnownMinValue() != (3 * 128))
