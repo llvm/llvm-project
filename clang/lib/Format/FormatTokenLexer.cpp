@@ -1481,7 +1481,7 @@ FormatToken *FormatTokenLexer::getNextToken() {
         Tokens.back()->Tok.getIdentifierInfo()->getPPKeywordID() !=
             tok::pp_define;
     std::optional<TokenType> MacroType;
-    if (Identifier && NotDefineName) {
+    if (NotDefineName) {
       if (const auto It = Macros.find(Identifier); It != Macros.end()) {
         MacroType = It->second;
       } else if (FormatTok->is(tok::identifier) && !MacroPatterns.empty()) {
