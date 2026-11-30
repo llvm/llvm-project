@@ -3850,6 +3850,23 @@ struct FoldConsecutiveConstantPadding : public OpRewritePattern<tensor::PadOp> {
           "cannot fold PadOps with different or non-constant padding values");
     }
 
+    // Constant paddings are added up and folded into the attribute, which
+    // must be non-negative. A negative constant padding is only valid as an
+    // SSA operand, so do not merge such ops.
+    auto hasNegativeConstant = [](ArrayRef<OpFoldResult> paddings) {
+      return llvm::any_of(paddings, [](OpFoldResult padding) {
+        std::optional<int64_t> cst = getConstantIntValue(padding);
+        return cst && *cst < 0;
+      });
+    };
+    for (tensor::PadOp pad : {padOp, producerPad}) {
+      if (hasNegativeConstant(pad.getMixedLowPad()) ||
+          hasNegativeConstant(pad.getMixedHighPad())) {
+        return rewriter.notifyMatchFailure(
+            padOp, "cannot fold PadOps with negative constant padding");
+      }
+    }
+
     Location loc = padOp.getLoc();
     AffineExpr d0, d1;
     bindDims(rewriter.getContext(), d0, d1);
