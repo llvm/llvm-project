@@ -386,7 +386,8 @@ non-vector     | `spirv.CompositeInsert`  | `llvm.insertvalue`
 First of all, it is important to note that there is no direct representation of
 entry points in LLVM. At the moment, we use the following approach:
 
-*   `spirv.EntryPoint` is simply removed.
+*   `spirv.EntryPoint` is removed. A function targeted by a `Kernel` entry
+    point gets the `spir_kernel` calling convention.
 
 *   In contrast, `spirv.ExecutionMode` may contain important information about the
     entry point. For example, `LocalSize` provides information about the
@@ -509,6 +510,11 @@ stride for the Uniform, StorageBuffer, PhysicalStorageBuffer and PushConstant
 storage classes. Since the SPIR-V dialect does not model this decoration on
 pointer types, conversion of these two ops rejects base pointers in those
 storage classes rather than assuming a natural stride.
+
+#### `spirv.PtrEqual` and `spirv.PtrNotEqual`
+
+These ops are mapped to `llvm.icmp "eq"` and `llvm.icmp "ne"` on the converted
+pointers.
 
 #### `spirv.CopyMemory`
 
