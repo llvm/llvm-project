@@ -1353,6 +1353,12 @@ defm TransF16ToPartialVGPRWriteHazard : AMDGPUSubtargetFeature<"trans-f16-to-par
   /*GenPredicate=*/0
 >;
 
+defm NeedsLDSFlushForAsyncLDSAccess : AMDGPUSubtargetFeature<"needs-lds-flush-for-async-lds-access",
+  "Atomic OR sequence is required between ds_store/flat_store to LDS and "
+  "async access to LDS",
+  /*GenPredicate=*/0
+>;
+
 defm SALUFloatInsts : AMDGPUSubtargetFeature<"salu-float",
   "Has SALU floating point instructions"
 >;
@@ -2675,6 +2681,7 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureSupportsXNACK,
    FeatureUnusableSAddPCI64,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_50 : FeatureSet<
@@ -2718,6 +2725,7 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureSupportsXNACK,
    FeatureUnusableSAddPCI64,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_51 : FeatureSet<
@@ -2761,6 +2769,7 @@ def FeatureISAVersion12_51 : FeatureSet<
    FeatureXNACKOnOffModes,
    FeatureSupportsXNACK,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_Generic: FeatureSet<
@@ -2790,6 +2799,7 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureUnusableSAddPCI64,
    FeatureMcastFullMaskBug,
    FeatureTransF16ToPartialVGPRWriteHazard,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion13 : FeatureSet<

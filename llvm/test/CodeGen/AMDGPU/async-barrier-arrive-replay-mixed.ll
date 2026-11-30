@@ -1,12 +1,12 @@
 ; NOTE: Do not autogenerate. Check the two load identities and that only the replay load clears EXEC.
-; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -stop-after=si-insert-async-barrier-arrive-workaround < %s | FileCheck %s --check-prefix=MIR
-; RUN: llc -mtriple=amdgpu12.51-amd-amdhsa -stop-after=si-insert-async-barrier-arrive-workaround < %s | FileCheck %s --check-prefix=MIR
-; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -global-isel=0 < %s | FileCheck %s --check-prefix=ASM
-; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -global-isel=1 < %s | FileCheck %s --check-prefix=ASM
-; RUN: llc -mtriple=amdgpu12.51-amd-amdhsa -global-isel=0 < %s | FileCheck %s --check-prefix=ASM
-; RUN: llc -mtriple=amdgpu12.51-amd-amdhsa -global-isel=1 < %s | FileCheck %s --check-prefix=ASM
-; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -amdgpu-xnack=0 < %s | FileCheck %s --check-prefix=NO-REPLAY
-; RUN: llc -mtriple=amdgpu12.51-amd-amdhsa -amdgpu-xnack=0 < %s | FileCheck %s --check-prefix=NO-REPLAY
+; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -mattr=-needs-lds-flush-for-async-lds-access -stop-after=si-insert-async-barrier-arrive-workaround < %s | FileCheck %s --check-prefix=MIR
+; RUN: llc -mtriple=amdgpu12.51-amd-amdhsa -mattr=-needs-lds-flush-for-async-lds-access -stop-after=si-insert-async-barrier-arrive-workaround < %s | FileCheck %s --check-prefix=MIR
+; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -mattr=-needs-lds-flush-for-async-lds-access -global-isel=0 < %s | FileCheck %s --check-prefix=ASM
+; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -mattr=-needs-lds-flush-for-async-lds-access -global-isel=1 < %s | FileCheck %s --check-prefix=ASM
+; RUN: llc -mtriple=amdgpu12.51-amd-amdhsa -mattr=-needs-lds-flush-for-async-lds-access -global-isel=0 < %s | FileCheck %s --check-prefix=ASM
+; RUN: llc -mtriple=amdgpu12.51-amd-amdhsa -mattr=-needs-lds-flush-for-async-lds-access -global-isel=1 < %s | FileCheck %s --check-prefix=ASM
+; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -mattr=-needs-lds-flush-for-async-lds-access -amdgpu-xnack=0 < %s | FileCheck %s --check-prefix=NO-REPLAY
+; RUN: llc -mtriple=amdgpu12.51-amd-amdhsa -mattr=-needs-lds-flush-for-async-lds-access -amdgpu-xnack=0 < %s | FileCheck %s --check-prefix=NO-REPLAY
 
 @lds = internal addrspace(3) global [16 x i8] poison, align 8
 

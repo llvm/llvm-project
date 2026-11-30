@@ -19,11 +19,39 @@ define void @tensor_load_to_lds_const_desc_full_mask(<4 x i32> %d0) {
 ; BUG-NEXT:    [[TMP3:%.*]] = select i1 [[TMP2]], i32 -65536, i32 -32769
 ; BUG-NEXT:    [[TMP4:%.*]] = and i32 [[TMP3]], 2293759
 ; BUG-NEXT:    [[TMP5:%.*]] = insertelement <8 x i32> <i32 2293759, i32 16777216, i32 65536, i32 16777216, i32 1, i32 256, i32 0, i32 0>, i32 [[TMP4]], i64 0
+; BUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; BUG:       [[DOTSPLIT]]:
+; BUG-NEXT:    [[TMP6:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; BUG-NEXT:    [[TMP7:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; BUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP6]])
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; BUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[TMP5]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; BUG-NEXT:    ret void
 ;
 ; NOBUG-LABEL: define void @tensor_load_to_lds_const_desc_full_mask(
 ; NOBUG-SAME: <4 x i32> [[D0:%.*]]) {
+; NOBUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; NOBUG:       [[DOTSPLIT]]:
+; NOBUG-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; NOBUG-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; NOBUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; NOBUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> <i32 2293759, i32 16777216, i32 65536, i32 16777216, i32 1, i32 256, i32 0, i32 0>, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; NOBUG-NEXT:    ret void
 ;
@@ -34,6 +62,20 @@ define void @tensor_load_to_lds_const_desc_full_mask(<4 x i32> %d0) {
 define void @tensor_load_to_lds_const_desc_partial_mask(<4 x i32> %d0) {
 ; CHECK-LABEL: define void @tensor_load_to_lds_const_desc_partial_mask(
 ; CHECK-SAME: <4 x i32> [[D0:%.*]]) {
+; CHECK-NEXT:    br label %[[DOTSPLIT:.*]]
+; CHECK:       [[DOTSPLIT]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; CHECK-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; CHECK-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; CHECK-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> <i32 2293758, i32 16777216, i32 65536, i32 16777216, i32 1, i32 256, i32 0, i32 0>, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; CHECK-NEXT:    ret void
 ;
@@ -53,11 +95,39 @@ define void @tensor_load_to_lds_dynamic_desc(<4 x i32> %d0, <8 x i32> %d1) {
 ; BUG-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[TMP6]], 65535
 ; BUG-NEXT:    [[TMP8:%.*]] = select i1 [[TMP7]], i32 [[TMP5]], i32 [[TMP4]]
 ; BUG-NEXT:    [[TMP9:%.*]] = insertelement <8 x i32> [[D1]], i32 [[TMP8]], i64 0
+; BUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; BUG:       [[DOTSPLIT]]:
+; BUG-NEXT:    [[TMP10:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; BUG-NEXT:    [[TMP11:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; BUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP10]])
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; BUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[TMP9]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; BUG-NEXT:    ret void
 ;
 ; NOBUG-LABEL: define void @tensor_load_to_lds_dynamic_desc(
 ; NOBUG-SAME: <4 x i32> [[D0:%.*]], <8 x i32> [[D1:%.*]]) {
+; NOBUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; NOBUG:       [[DOTSPLIT]]:
+; NOBUG-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; NOBUG-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; NOBUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; NOBUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[D1]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; NOBUG-NEXT:    ret void
 ;
@@ -77,12 +147,40 @@ define void @tensor_load_to_lds_inserted_dynamic_mask(<4 x i32> %d0, <8 x i32> %
 ; BUG-NEXT:    [[TMP6:%.*]] = icmp eq i32 [[TMP5]], 65535
 ; BUG-NEXT:    [[TMP7:%.*]] = select i1 [[TMP6]], i32 [[TMP4]], i32 [[MASK]]
 ; BUG-NEXT:    [[TMP8:%.*]] = insertelement <8 x i32> [[D1_MASK]], i32 [[TMP7]], i64 0
+; BUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; BUG:       [[DOTSPLIT]]:
+; BUG-NEXT:    [[TMP9:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; BUG-NEXT:    [[TMP10:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; BUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP9]])
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; BUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[TMP8]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; BUG-NEXT:    ret void
 ;
 ; NOBUG-LABEL: define void @tensor_load_to_lds_inserted_dynamic_mask(
 ; NOBUG-SAME: <4 x i32> [[D0:%.*]], <8 x i32> [[D1:%.*]], i32 [[MASK:%.*]]) {
 ; NOBUG-NEXT:    [[D1_MASK:%.*]] = insertelement <8 x i32> [[D1]], i32 [[MASK]], i64 0
+; NOBUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; NOBUG:       [[DOTSPLIT]]:
+; NOBUG-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; NOBUG-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; NOBUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; NOBUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[D1_MASK]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; NOBUG-NEXT:    ret void
 ;
@@ -100,12 +198,40 @@ define void @tensor_load_to_lds_inserted_full_mask(<4 x i32> %d0, <8 x i32> %d1)
 ; BUG-NEXT:    [[D1_MASK:%.*]] = insertelement <8 x i32> [[D1]], i32 65535, i64 0
 ; BUG-NEXT:    [[TMP4:%.*]] = and i32 [[TMP3]], 65535
 ; BUG-NEXT:    [[TMP5:%.*]] = insertelement <8 x i32> [[D1_MASK]], i32 [[TMP4]], i64 0
+; BUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; BUG:       [[DOTSPLIT]]:
+; BUG-NEXT:    [[TMP6:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; BUG-NEXT:    [[TMP7:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; BUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP6]])
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; BUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[TMP5]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; BUG-NEXT:    ret void
 ;
 ; NOBUG-LABEL: define void @tensor_load_to_lds_inserted_full_mask(
 ; NOBUG-SAME: <4 x i32> [[D0:%.*]], <8 x i32> [[D1:%.*]]) {
 ; NOBUG-NEXT:    [[D1_MASK:%.*]] = insertelement <8 x i32> [[D1]], i32 65535, i64 0
+; NOBUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; NOBUG:       [[DOTSPLIT]]:
+; NOBUG-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; NOBUG-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; NOBUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; NOBUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[D1_MASK]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; NOBUG-NEXT:    ret void
 ;
@@ -118,6 +244,20 @@ define void @tensor_load_to_lds_inserted_partial_mask(<4 x i32> %d0, <8 x i32> %
 ; CHECK-LABEL: define void @tensor_load_to_lds_inserted_partial_mask(
 ; CHECK-SAME: <4 x i32> [[D0:%.*]], <8 x i32> [[D1:%.*]]) {
 ; CHECK-NEXT:    [[D1_MASK:%.*]] = insertelement <8 x i32> [[D1]], i32 65534, i64 0
+; CHECK-NEXT:    br label %[[DOTSPLIT:.*]]
+; CHECK:       [[DOTSPLIT]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; CHECK-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; CHECK-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; CHECK-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[D1_MASK]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; CHECK-NEXT:    ret void
 ;
@@ -132,6 +272,20 @@ define void @tensor_load_to_lds_known_partial_mask(<4 x i32> %d0, <8 x i32> %d1,
 ; CHECK-SAME: <4 x i32> [[D0:%.*]], <8 x i32> [[D1:%.*]], i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[MASK:%.*]] = and i32 [[X]], 32767
 ; CHECK-NEXT:    [[D1_MASK:%.*]] = insertelement <8 x i32> [[D1]], i32 [[MASK]], i64 0
+; CHECK-NEXT:    br label %[[DOTSPLIT:.*]]
+; CHECK:       [[DOTSPLIT]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; CHECK-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; CHECK-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; CHECK-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[D1_MASK]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; CHECK-NEXT:    ret void
 ;
@@ -152,6 +306,20 @@ define void @tensor_load_to_lds_known_full_mask(<4 x i32> %d0, <8 x i32> %d1, i3
 ; BUG-NEXT:    [[D1_MASK:%.*]] = insertelement <8 x i32> [[D1]], i32 [[MASK]], i64 0
 ; BUG-NEXT:    [[TMP4:%.*]] = and i32 [[TMP3]], [[MASK]]
 ; BUG-NEXT:    [[TMP5:%.*]] = insertelement <8 x i32> [[D1_MASK]], i32 [[TMP4]], i64 0
+; BUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; BUG:       [[DOTSPLIT]]:
+; BUG-NEXT:    [[TMP6:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; BUG-NEXT:    [[TMP7:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; BUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP6]])
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; BUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[TMP5]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; BUG-NEXT:    ret void
 ;
@@ -159,6 +327,20 @@ define void @tensor_load_to_lds_known_full_mask(<4 x i32> %d0, <8 x i32> %d1, i3
 ; NOBUG-SAME: <4 x i32> [[D0:%.*]], <8 x i32> [[D1:%.*]], i32 [[X:%.*]]) {
 ; NOBUG-NEXT:    [[MASK:%.*]] = or i32 [[X]], 65535
 ; NOBUG-NEXT:    [[D1_MASK:%.*]] = insertelement <8 x i32> [[D1]], i32 [[MASK]], i64 0
+; NOBUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; NOBUG:       [[DOTSPLIT]]:
+; NOBUG-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; NOBUG-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; NOBUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; NOBUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[D1_MASK]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; NOBUG-NEXT:    ret void
 ;
@@ -173,6 +355,20 @@ define void @tensor_store_from_lds_full_mask(<4 x i32> %d0, <8 x i32> %d1) {
 ; CHECK-LABEL: define void @tensor_store_from_lds_full_mask(
 ; CHECK-SAME: <4 x i32> [[D0:%.*]], <8 x i32> [[D1:%.*]]) {
 ; CHECK-NEXT:    [[D1_MASK:%.*]] = insertelement <8 x i32> [[D1]], i32 65535, i64 0
+; CHECK-NEXT:    br label %[[DOTSPLIT:.*]]
+; CHECK:       [[DOTSPLIT]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; CHECK-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; CHECK-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; CHECK-NEXT:    call void @llvm.amdgcn.tensor.store.from.lds(<4 x i32> [[D0]], <8 x i32> [[D1_MASK]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; CHECK-NEXT:    ret void
 ;
@@ -250,11 +446,39 @@ define void @cluster_load_async_to_lds_b32_full_mask(ptr addrspace(1) %p, ptr ad
 ; BUG-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[TMP1]], 15
 ; BUG-NEXT:    [[TMP3:%.*]] = select i1 [[TMP2]], i32 -65536, i32 -32769
 ; BUG-NEXT:    [[TMP4:%.*]] = and i32 [[TMP3]], 65535
+; BUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; BUG:       [[DOTSPLIT]]:
+; BUG-NEXT:    [[TMP5:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; BUG-NEXT:    [[TMP6:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; BUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP5]])
+; BUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; BUG-NEXT:    call void @llvm.amdgcn.cluster.load.async.to.lds.b32(ptr addrspace(1) [[P]], ptr addrspace(3) [[LDS]], i32 0, i32 0, i32 [[TMP4]])
 ; BUG-NEXT:    ret void
 ;
 ; NOBUG-LABEL: define void @cluster_load_async_to_lds_b32_full_mask(
 ; NOBUG-SAME: ptr addrspace(1) [[P:%.*]], ptr addrspace(3) [[LDS:%.*]]) {
+; NOBUG-NEXT:    br label %[[DOTSPLIT:.*]]
+; NOBUG:       [[DOTSPLIT]]:
+; NOBUG-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; NOBUG-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; NOBUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; NOBUG-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; NOBUG-NEXT:    call void @llvm.amdgcn.cluster.load.async.to.lds.b32(ptr addrspace(1) [[P]], ptr addrspace(3) [[LDS]], i32 0, i32 0, i32 65535)
 ; NOBUG-NEXT:    ret void
 ;
@@ -265,6 +489,20 @@ define void @cluster_load_async_to_lds_b32_full_mask(ptr addrspace(1) %p, ptr ad
 define void @cluster_load_async_to_lds_b8_partial_mask(ptr addrspace(1) %p, ptr addrspace(3) %lds) {
 ; CHECK-LABEL: define void @cluster_load_async_to_lds_b8_partial_mask(
 ; CHECK-SAME: ptr addrspace(1) [[P:%.*]], ptr addrspace(3) [[LDS:%.*]]) {
+; CHECK-NEXT:    br label %[[DOTSPLIT:.*]]
+; CHECK:       [[DOTSPLIT]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; CHECK-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; CHECK-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; CHECK-NEXT:    call void @llvm.amdgcn.cluster.load.async.to.lds.b8(ptr addrspace(1) [[P]], ptr addrspace(3) [[LDS]], i32 0, i32 0, i32 65534)
 ; CHECK-NEXT:    ret void
 ;
@@ -358,16 +596,44 @@ define void @tensor_loads_in_loop(<4 x i32> %d0, <8 x i32> %d1, i32 %n) {
 ; BUG-NEXT:    [[D1_FULL:%.*]] = insertelement <8 x i32> [[D1]], i32 65535, i64 0
 ; BUG-NEXT:    br label %[[LOOP:.*]]
 ; BUG:       [[LOOP]]:
-; BUG-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; BUG-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT:.*]] ]
 ; BUG-NEXT:    [[TMP3:%.*]] = extractelement <8 x i32> [[D1]], i64 0
 ; BUG-NEXT:    [[TMP4:%.*]] = and i32 [[TMP2]], [[TMP3]]
 ; BUG-NEXT:    [[TMP5:%.*]] = and i32 [[TMP3]], 65535
 ; BUG-NEXT:    [[TMP6:%.*]] = icmp eq i32 [[TMP5]], 65535
 ; BUG-NEXT:    [[TMP7:%.*]] = select i1 [[TMP6]], i32 [[TMP4]], i32 [[TMP3]]
 ; BUG-NEXT:    [[TMP8:%.*]] = insertelement <8 x i32> [[D1]], i32 [[TMP7]], i64 0
+; BUG-NEXT:    br label %[[LOOP_SPLIT:.*]]
+; BUG:       [[LOOP_SPLIT]]:
+; BUG-NEXT:    [[TMP14:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; BUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT:.*]]
+; BUG:       [[LOOP_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; BUG-NEXT:    [[TMP15:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; BUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[LOOP_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; BUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP14]])
+; BUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT1:.*]]
+; BUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT1]]:
+; BUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; BUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[TMP8]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; BUG-NEXT:    [[TMP9:%.*]] = and i32 [[TMP11]], 65535
 ; BUG-NEXT:    [[TMP10:%.*]] = insertelement <8 x i32> [[D1_FULL]], i32 [[TMP9]], i64 0
+; BUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    [[TMP16:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; BUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; BUG-NEXT:    [[TMP17:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; BUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; BUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; BUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP16]])
+; BUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]
+; BUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; BUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; BUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[TMP10]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; BUG-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
 ; BUG-NEXT:    [[COND:%.*]] = icmp ult i32 [[I_NEXT]], [[N]]
@@ -383,8 +649,36 @@ define void @tensor_loads_in_loop(<4 x i32> %d0, <8 x i32> %d1, i32 %n) {
 ; NOBUG-NEXT:    [[D1_FULL:%.*]] = insertelement <8 x i32> [[D1]], i32 65535, i64 0
 ; NOBUG-NEXT:    br label %[[LOOP:.*]]
 ; NOBUG:       [[LOOP]]:
-; NOBUG-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; NOBUG-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT:.*]] ]
+; NOBUG-NEXT:    br label %[[LOOP_SPLIT:.*]]
+; NOBUG:       [[LOOP_SPLIT]]:
+; NOBUG-NEXT:    [[TMP0:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; NOBUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT:.*]]
+; NOBUG:       [[LOOP_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; NOBUG-NEXT:    [[TMP1:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; NOBUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[LOOP_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; NOBUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP0]])
+; NOBUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT1:.*]]
+; NOBUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT1]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; NOBUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[D1]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
+; NOBUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    [[TMP2:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; NOBUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; NOBUG-NEXT:    [[TMP3:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; NOBUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; NOBUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; NOBUG-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP2]])
+; NOBUG-NEXT:    br label %[[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]
+; NOBUG:       [[LOOP_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; NOBUG-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; NOBUG-NEXT:    call void @llvm.amdgcn.tensor.load.to.lds(<4 x i32> [[D0]], <8 x i32> [[D1_FULL]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
 ; NOBUG-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
 ; NOBUG-NEXT:    [[COND:%.*]] = icmp ult i32 [[I_NEXT]], [[N]]
