@@ -1938,7 +1938,7 @@ RISCVTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
   case Intrinsic::masked_sdiv:
   case Intrinsic::masked_urem:
   case Intrinsic::masked_srem:
-    if (RetTy->isIntegerTy())
+    if (RetTy->isIntegerTy() || RetTy->isIntOrIntVectorTy(1))
       break;
     return getArithmeticInstrCost(
         Intrinsic::getMaskedIntDivRemOpcode(ICA.getID()), RetTy, CostKind);

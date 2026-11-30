@@ -2935,6 +2935,8 @@ public:
     case Intrinsic::masked_sdiv:
     case Intrinsic::masked_urem:
     case Intrinsic::masked_srem: {
+      if (RetTy->isIntOrIntVectorTy(1))
+        return 0;
       switch (IID) {
       case Intrinsic::masked_udiv:
         ISD = ISD::MASKED_UDIV;
@@ -2955,9 +2957,13 @@ public:
       InstructionCost Cost =
           thisT()->getArithmeticInstrCost(UnmaskedOpc, RetTy, CostKind);
 
-      // Expansion generates a (select %mask, %rhs, 1) for the divisor.
-      MVT LT = getTypeLegalizationCost(RetTy).second;
-      if (!getTLI()->isOperationLegalOrCustom(ISD, LT)) {
+      // Expansion generates a (select %mask, %rhs, 1) for the divisor. Split
+      // wide scalars (LT.first > 1) expand through ExpandIntRes_MaskedBinOp
+      // even if the half-width scalar type marks ISD legal or custom.
+      std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(RetTy);
+      bool IsLegalOrCustom = (RetTy->isVectorTy() || LT.first == 1) &&
+                             getTLI()->isOperationLegalOrCustom(ISD, LT.second);
+      if (!IsLegalOrCustom) {
         Type *CondTy = RetTy->getWithNewBitWidth(1);
         Cost += thisT()->getCmpSelInstrCost(
             BinaryOperator::Select, RetTy, CondTy, CmpInst::BAD_ICMP_PREDICATE,

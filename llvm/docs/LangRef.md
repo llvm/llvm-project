@@ -24519,9 +24519,9 @@ A scalar operation is treated as a single lane controlled by the `i1` mask.
 
 ##### Semantics:
 
-Each enabled lane (`mask` element is `true`) follows the semantics of {ref}`udiv <i_udiv>`.
+Each enabled lane (`mask` element is `true`) follows the semantics of scalar {ref}`udiv <i_udiv>` on that lane.
 Disabled lanes (`mask` element is `false`) cannot cause undefined behavior regardless of their operands and produce a {ref}`poison value <poisonvalues>`.
-A lane whose mask element is `poison` has undefined behavior under the same conditions as {ref}`udiv <i_udiv>`, and otherwise produces a {ref}`poison value <poisonvalues>`.
+A lane whose mask element is `poison` has undefined behavior under the same conditions as scalar {ref}`udiv <i_udiv>` on that lane, and otherwise produces a {ref}`poison value <poisonvalues>`.
 
 #### '`llvm.masked.sdiv.*`' Intrinsics
 
@@ -24546,9 +24546,9 @@ A scalar operation is treated as a single lane controlled by the `i1` mask.
 
 ##### Semantics:
 
-Each enabled lane (`mask` element is `true`) follows the semantics of {ref}`sdiv <i_sdiv>`.
+Each enabled lane (`mask` element is `true`) follows the semantics of scalar {ref}`sdiv <i_sdiv>` on that lane.
 Disabled lanes (`mask` element is `false`) cannot cause undefined behavior regardless of their operands and produce a {ref}`poison value <poisonvalues>`.
-A lane whose mask element is `poison` has undefined behavior under the same conditions as {ref}`sdiv <i_sdiv>`, and otherwise produces a {ref}`poison value <poisonvalues>`.
+A lane whose mask element is `poison` has undefined behavior under the same conditions as scalar {ref}`sdiv <i_sdiv>` on that lane, and otherwise produces a {ref}`poison value <poisonvalues>`.
 
 #### '`llvm.masked.urem.*`' Intrinsics
 
@@ -24573,9 +24573,9 @@ A scalar operation is treated as a single lane controlled by the `i1` mask.
 
 ##### Semantics:
 
-Each enabled lane (`mask` element is `true`) follows the semantics of {ref}`urem <i_urem>`.
+Each enabled lane (`mask` element is `true`) follows the semantics of scalar {ref}`urem <i_urem>` on that lane.
 Disabled lanes (`mask` element is `false`) cannot cause undefined behavior regardless of their operands and produce a {ref}`poison value <poisonvalues>`.
-A lane whose mask element is `poison` has undefined behavior under the same conditions as {ref}`urem <i_urem>`, and otherwise produces a {ref}`poison value <poisonvalues>`.
+A lane whose mask element is `poison` has undefined behavior under the same conditions as scalar {ref}`urem <i_urem>` on that lane, and otherwise produces a {ref}`poison value <poisonvalues>`.
 
 #### '`llvm.masked.srem.*`' Intrinsics
 
@@ -24600,9 +24600,9 @@ A scalar operation is treated as a single lane controlled by the `i1` mask.
 
 ##### Semantics:
 
-Each enabled lane (`mask` element is `true`) follows the semantics of {ref}`srem <i_srem>`.
+Each enabled lane (`mask` element is `true`) follows the semantics of scalar {ref}`srem <i_srem>` on that lane.
 Disabled lanes (`mask` element is `false`) cannot cause undefined behavior regardless of their operands and produce a {ref}`poison value <poisonvalues>`.
-A lane whose mask element is `poison` has undefined behavior under the same conditions as {ref}`srem <i_srem>`, and otherwise produces a {ref}`poison value <poisonvalues>`.
+A lane whose mask element is `poison` has undefined behavior under the same conditions as scalar {ref}`srem <i_srem>` on that lane, and otherwise produces a {ref}`poison value <poisonvalues>`.
 
 ### Speculative Load Intrinsics
 

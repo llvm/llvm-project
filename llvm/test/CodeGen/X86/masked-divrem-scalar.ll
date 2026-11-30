@@ -10,6 +10,29 @@ define i1 @sdiv_i1(i1 %a, i1 %b, i1 %m) {
   ret i1 %r
 }
 
+define i1 @udiv_i1(i1 %a, i1 %b, i1 %m) {
+; CHECK-LABEL: udiv_i1:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movl %edi, %eax
+; CHECK-NEXT:    # kill: def $al killed $al killed $eax
+; CHECK-NEXT:    retq
+  %r = call i1 @llvm.masked.udiv.i1(i1 %a, i1 %b, i1 %m)
+  ret i1 %r
+}
+
+define i8 @sdiv_i8(i8 %a, i8 %b, i1 %m) {
+; CHECK-LABEL: sdiv_i8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    testb $1, %dl
+; CHECK-NEXT:    movl $1, %ecx
+; CHECK-NEXT:    cmovnel %esi, %ecx
+; CHECK-NEXT:    movsbl %dil, %eax
+; CHECK-NEXT:    idivb %cl
+; CHECK-NEXT:    retq
+  %r = call i8 @llvm.masked.sdiv.i8(i8 %a, i8 %b, i1 %m)
+  ret i8 %r
+}
+
 define i32 @udiv_i32(i32 %a, i32 %b, i1 %m) {
 ; CHECK-LABEL: udiv_i32:
 ; CHECK:       # %bb.0:
@@ -80,4 +103,89 @@ define i32 @mask_poison(i32 %a, i32 %b) {
 ; CHECK-NEXT:    retq
   %r = call i32 @llvm.masked.sdiv.i32(i32 %a, i32 %b, i1 poison)
   ret i32 %r
+}
+
+define i32 @dyn_poison_mask(i32 %a, i32 %b, i32 %x) {
+; CHECK-LABEL: dyn_poison_mask:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    # kill: def $edx killed $edx def $rdx
+; CHECK-NEXT:    movl %edi, %eax
+; CHECK-NEXT:    leal 1(%rdx), %ecx
+; CHECK-NEXT:    cmpl %edx, %ecx
+; CHECK-NEXT:    movl $1, %ecx
+; CHECK-NEXT:    cmovll %esi, %ecx
+; CHECK-NEXT:    cltd
+; CHECK-NEXT:    idivl %ecx
+; CHECK-NEXT:    retq
+  %ovf = add nsw i32 %x, 1
+  %m = icmp slt i32 %ovf, %x
+  %r = call i32 @llvm.masked.sdiv.i32(i32 %a, i32 %b, i1 %m)
+  ret i32 %r
+}
+
+define <1 x i64> @sdiv_v1i64(<1 x i64> %a, <1 x i64> %b, <1 x i1> %m) {
+; CHECK-LABEL: sdiv_v1i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movq %rdi, %rax
+; CHECK-NEXT:    testb $1, %dl
+; CHECK-NEXT:    movl $1, %ecx
+; CHECK-NEXT:    cmovneq %rsi, %rcx
+; CHECK-NEXT:    cqto
+; CHECK-NEXT:    idivq %rcx
+; CHECK-NEXT:    retq
+  %r = call <1 x i64> @llvm.masked.sdiv.v1i64(<1 x i64> %a, <1 x i64> %b, <1 x i1> %m)
+  ret <1 x i64> %r
+}
+
+define <4 x i1> @udiv_v4i1(<4 x i1> %a, <4 x i1> %b, <4 x i1> %m) {
+; CHECK-LABEL: udiv_v4i1:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    retq
+  %r = call <4 x i1> @llvm.masked.udiv.v4i1(<4 x i1> %a, <4 x i1> %b, <4 x i1> %m)
+  ret <4 x i1> %r
+}
+
+define <4 x i1> @sdiv_v4i1(<4 x i1> %a, <4 x i1> %b, <4 x i1> %m) {
+; CHECK-LABEL: sdiv_v4i1:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xorps %xmm0, %xmm0
+; CHECK-NEXT:    retq
+  %r = call <4 x i1> @llvm.masked.sdiv.v4i1(<4 x i1> %a, <4 x i1> %b, <4 x i1> %m)
+  ret <4 x i1> %r
+}
+
+define i128 @sdiv_i128(i128 %a, i128 %b, i1 %m) {
+; CHECK-LABEL: sdiv_i128:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pushq %rax
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    testb $1, %r8b
+; CHECK-NEXT:    movl $1, %r8d
+; CHECK-NEXT:    cmoveq %r8, %rdx
+; CHECK-NEXT:    cmoveq %rax, %rcx
+; CHECK-NEXT:    callq __divti3@PLT
+; CHECK-NEXT:    popq %rcx
+; CHECK-NEXT:    .cfi_def_cfa_offset 8
+; CHECK-NEXT:    retq
+  %r = call i128 @llvm.masked.sdiv.i128(i128 %a, i128 %b, i1 %m)
+  ret i128 %r
+}
+
+define i24 @sdiv_i24(i24 %a, i24 %b, i1 %m) {
+; CHECK-LABEL: sdiv_i24:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movl %edi, %eax
+; CHECK-NEXT:    shll $8, %eax
+; CHECK-NEXT:    sarl $8, %eax
+; CHECK-NEXT:    shll $8, %esi
+; CHECK-NEXT:    sarl $8, %esi
+; CHECK-NEXT:    testb $1, %dl
+; CHECK-NEXT:    movl $1, %ecx
+; CHECK-NEXT:    cmovnel %esi, %ecx
+; CHECK-NEXT:    cltd
+; CHECK-NEXT:    idivl %ecx
+; CHECK-NEXT:    retq
+  %r = call i24 @llvm.masked.sdiv.i24(i24 %a, i24 %b, i1 %m)
+  ret i24 %r
 }

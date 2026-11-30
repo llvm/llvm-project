@@ -390,3 +390,36 @@ define <3 x i10> @udiv_v3i10(<3 x i10> %x, <3 x i10> %y, <3 x i1> %m) {
   %res = call <3 x i10> @llvm.masked.udiv(<3 x i10> %x, <3 x i10> %y, <3 x i1> %m)
   ret <3 x i10> %res
 }
+
+define i8 @udiv_v8i8_partial_poison_mask() {
+; NEON-LABEL: udiv_v8i8_partial_poison_mask:
+; NEON:       // %bb.0:
+; NEON-NEXT:    mov w0, #5 // =0x5
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: udiv_v8i8_partial_poison_mask:
+; SVE:       // %bb.0:
+; SVE-NEXT:    mov w0, #5 // =0x5
+; SVE-NEXT:    ret
+  %res = call <8 x i8> @llvm.masked.udiv.v8i8(<8 x i8> splat (i8 10), <8 x i8> splat (i8 2), <8 x i1> <i1 true, i1 poison, i1 false, i1 false, i1 false, i1 false, i1 false, i1 false>)
+  %lane0 = extractelement <8 x i8> %res, i64 0
+  ret i8 %lane0
+}
+
+define i32 @udiv_i32_scalar(i32 %x, i32 %y, i1 %m) {
+; NEON-LABEL: udiv_i32_scalar:
+; NEON:       // %bb.0:
+; NEON-NEXT:    tst w2, #0x1
+; NEON-NEXT:    csinc w8, w1, wzr, ne
+; NEON-NEXT:    udiv w0, w0, w8
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: udiv_i32_scalar:
+; SVE:       // %bb.0:
+; SVE-NEXT:    tst w2, #0x1
+; SVE-NEXT:    csinc w8, w1, wzr, ne
+; SVE-NEXT:    udiv w0, w0, w8
+; SVE-NEXT:    ret
+  %res = call i32 @llvm.masked.udiv.i32(i32 %x, i32 %y, i1 %m)
+  ret i32 %res
+}
