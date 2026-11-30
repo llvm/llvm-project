@@ -198,6 +198,20 @@ gpu.module @test_module_5 {
     func.return
   }
 
+  // CHECK-LABEL: func @gpu_sync_cluster()
+  func.func @gpu_sync_cluster() {
+    // CHECK: nvvm.cluster.arrive aligned
+    // CHECK-NEXT: nvvm.cluster.wait aligned
+    gpu.barrier scope <cluster>
+    // CHECK-NEXT: nvvm.cluster.arrive.relaxed aligned
+    // CHECK-NEXT: nvvm.cluster.wait aligned
+    gpu.barrier memfence [] scope <cluster>
+    // CHECK-NEXT: nvvm.cluster.arrive aligned
+    // CHECK-NEXT: nvvm.cluster.wait aligned
+    gpu.barrier memfence [#gpu.address_space<workgroup>] scope <cluster>
+    func.return
+  }
+
   // CHECK-LABEL: func @gpu_named_barriers
   // CHECK-SAME: (%[[MEMBER_COUNT:.*]]: i32)
   func.func @gpu_named_barriers(%member_count : i32) {
@@ -881,10 +895,10 @@ gpu.module @test_module_40 {
   // CHECK: llvm.func @__nv_copysignf(f32, f32) -> f32
   // CHECK: llvm.func @__nv_copysign(f64, f64) -> f64
   // CHECK-LABEL: func @gpu_copysign
-  func.func @gpu_copysign(%arg_f32 : f32, %arg_f64 : f64) -> (f32, f64) {
-    %result32 = math.copysign %arg_f32, %arg_f32 : f32
+  func.func @gpu_copysign(%arg1_f32 : f32, %arg2_f32 : f32, %arg1_f64 : f64, %arg2_f64 : f64) -> (f32, f64) {
+    %result32 = math.copysign %arg1_f32, %arg2_f32 : f32
     // CHECK: llvm.call @__nv_copysignf(%{{.*}}, %{{.*}}) : (f32, f32) -> f32
-    %result64 = math.copysign %arg_f64, %arg_f64 : f64
+    %result64 = math.copysign %arg1_f64, %arg2_f64 : f64
     // CHECK: llvm.call @__nv_copysign(%{{.*}}, %{{.*}}) : (f64, f64) -> f64
     func.return %result32, %result64 : f32, f64
   }

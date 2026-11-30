@@ -11,9 +11,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/CIR/Interfaces/ASTAttrInterfaces.h"
-#include "clang/AST/Decl.h"
-#include "clang/AST/Mangle.h"
-#include "clang/CIR/Dialect/IR/CIRAttrs.h"
 
 using namespace cir;
 
