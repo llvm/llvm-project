@@ -5301,6 +5301,11 @@ bool CombinerHelper::matchConstantFoldFMA(MachineInstr &MI,
   auto FoldFMA = [&](const APFloat &A, const APFloat &B,
                      const APFloat &C) -> std::optional<APFloat> {
     auto DM = MI.getMF()->getDenormalMode(A.getSemantics());
+    if (MI.getOpcode() == TargetOpcode::G_FMAD) {
+      if (auto Product = tryFoldFP(FPOp::Mul, {A, B}, DM))
+        return getFPValue(tryFoldFP(FPOp::Add, {Product->Value, C}, DM));
+      return std::nullopt;
+    }
     return getFPValue(tryFoldFP(FPOp::FMA, {A, B, C}, DM));
   };
 
