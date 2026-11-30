@@ -2392,7 +2392,7 @@ class PseudoCmpXchg128Pat
   let mayLoad = 1;
   let mayStore = 1;
   let hasSideEffects = 0;
-  let Size = 36;
+  let Size = 52;
 }
 
 def PseudoCmpXchg128 : PseudoCmpXchg128Pat;
