@@ -2957,15 +2957,15 @@ bool AsmParser::parseIdentifier(StringRef &Res) {
   // handle this as a context dependent token, instead we detect adjacent tokens
   // and return the combined identifier.
 
-  // HLASM sequence symbols start with '.' and may be followed by '&' and more
-  // identifier characters (e.g. ".&ppa2").  Join adjacent name-constituent
-  // tokens the same way the '$'/'@' prefix logic does below.
+  // HLASM symbol names may contain '#', '@', '$' in addition to ordinary
+  // identifier characters (e.g. "L#PPA2", "call_zos_i128#S").  Join adjacent
+  // name-constituent tokens the same way the '$'/'@' prefix logic does below.
   if (MAI.isHLASM()) {
     auto isHLASMNamePart = [](AsmToken::TokenKind K) {
       return K == AsmToken::Identifier || K == AsmToken::Integer ||
-             K == AsmToken::Dot || K == AsmToken::Amp || K == AsmToken::Hash ||
-             K == AsmToken::At || K == AsmToken::Dollar ||
-             K == AsmToken::Real || K == AsmToken::String;
+             K == AsmToken::Hash || K == AsmToken::At ||
+             K == AsmToken::Dollar || K == AsmToken::Real ||
+             K == AsmToken::String;
     };
     if (isHLASMNamePart(Lexer.getKind())) {
       const char *Start = getLexer().getLoc().getPointer();
@@ -6508,13 +6508,13 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
   StringRef LabelVal;
 
   // An HLASM label starts at column 1 and spans all adjacent name tokens
-  // up to the first whitespace (e.g. "zos_ada#C", ".&ppa2", "L#PPA2").
+  // up to the first whitespace (e.g. "zos_ada#C", "L#PPA2").
   const char *Start = getLexer().getLoc().getPointer();
   const char *End = Start;
   auto isHLASMLabelPart = [](AsmToken::TokenKind K) {
     return K == AsmToken::Identifier || K == AsmToken::Integer ||
-           K == AsmToken::Dot || K == AsmToken::Amp || K == AsmToken::Hash ||
-           K == AsmToken::At || K == AsmToken::Dollar || K == AsmToken::Real;
+           K == AsmToken::Hash || K == AsmToken::At || K == AsmToken::Dollar ||
+           K == AsmToken::Real;
   };
   while (isHLASMLabelPart(getLexer().getKind())) {
     const char *TokPtr = getLexer().getLoc().getPointer();
@@ -6529,8 +6529,6 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
 
   // We have validated whether the token is an Identifier.
   // Now we have to validate whether the token is a valid HLASM Label.
-  // Use a synthetic token carrying the full (possibly multi-token-joined)
-  // LabelVal so that isLabel sees ".&ppa2" rather than just ".".
   AsmToken LabelValTok(AsmToken::Identifier, LabelVal);
   if (!getTargetParser().isLabel(LabelValTok) || checkForValidSection())
     return true;

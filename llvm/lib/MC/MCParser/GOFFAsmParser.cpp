@@ -135,21 +135,24 @@ class GOFFAsmParser : public MCAsmParserExtension {
   }
 
   // Parse an HLASM symbol name that may contain characters not accepted by
-  // the standard parseIdentifier: dots ('.'), ampersands ('&'), hash ('#'),
-  // at ('@'), dollar ('$'), and alphanumerics. Consecutive name tokens
-  // (including those split across line continuations) are joined.
+  // the standard parseIdentifier: hash ('#'), at ('@'), dollar ('$'), and
+  // alphanumerics. Consecutive name tokens (including those split across line
+  // continuations) are joined.
   //
-  // Examples:  .&ppa2   L#PPA2   call_zos_i128#S
+  // Examples:  L#PPA2   call_zos_i128#S
   //
   // On success the full name span is returned in Name and the lexer is left
   // positioned at the first non-name token.  Returns true on error.
   bool parseHLASMSymName(StringRef &Name) {
     // Accepted token kinds that may form part of a symbol name.
+    // Note: Dot ('.') and Amp ('&') are intentionally excluded — they are not
+    // valid in ordinary HLASM symbol names. Use ALIAS C'...' for external
+    // names that require such characters.
     auto isNamePart = [](AsmToken::TokenKind K) {
       return K == AsmToken::Identifier || K == AsmToken::Integer ||
-             K == AsmToken::Dot || K == AsmToken::Amp || K == AsmToken::Hash ||
-             K == AsmToken::At || K == AsmToken::Dollar ||
-             K == AsmToken::Real || K == AsmToken::String;
+             K == AsmToken::Hash || K == AsmToken::At ||
+             K == AsmToken::Dollar || K == AsmToken::Real ||
+             K == AsmToken::String;
     };
 
     skipSpaces();
@@ -683,14 +686,39 @@ bool GOFFAsmParser::parseDirectiveXATTR(StringRef, SMLoc Loc) {
 //   <name> ALIAS C'<alias_string>'
 //   <name> ALIAS '<alias_string>'
 //   <name> ALIAS <identifier>
+//   [omitted] ALIAS C'<alias_string>'  (applies to current section/part)
 //===----------------------------------------------------------------------===//
 bool GOFFAsmParser::parseDirectiveALIAS(StringRef, SMLoc Loc) {
   StringRef SymName = getParser().getLastHLASMLabelName();
-  if (SymName.empty())
-    return Error(Loc, "ALIAS requires a label (symbol name) in column 1");
+  MCSection *CurSec = getStreamer().getCurrentSectionOnly();
+  if (SymName.empty()) {
+    if (!CurSec)
+      return Error(Loc,
+                   "ALIAS requires a label in column 1 or an active section");
+    SymName = CurSec->getName();
+  }
 
   skipSpaces();
   std::string AliasStr;
+
+  // Unescape doubled ampersands (&& -> &) and doubled single quotes ('' -> ')
+  // as per HLASM character string literal rules.
+  auto unescapeHLASMString = [](StringRef S) {
+    std::string Out;
+    Out.reserve(S.size());
+    for (size_t I = 0, E = S.size(); I < E; ++I) {
+      if (S[I] == '&' && I + 1 < E && S[I + 1] == '&') {
+        Out += '&';
+        ++I;
+      } else if (S[I] == '\'' && I + 1 < E && S[I + 1] == '\'') {
+        Out += '\'';
+        ++I;
+      } else {
+        Out += S[I];
+      }
+    }
+    return Out;
+  };
 
   if (getLexer().is(AsmToken::Identifier) &&
       getTok().getString().upper() == "C") {
@@ -712,12 +740,18 @@ bool GOFFAsmParser::parseDirectiveALIAS(StringRef, SMLoc Loc) {
     StringRef Raw = RawStr;
     if (Raw.size() < 2 || Raw.front() != '\'' || Raw.back() != '\'')
       return TokError("malformed string in ALIAS directive");
-    AliasStr = Raw.slice(1, Raw.size() - 1).str();
+    AliasStr = unescapeHLASMString(Raw.slice(1, Raw.size() - 1));
   } else if (getLexer().is(AsmToken::String)) {
-    StringRef Raw = getTok().getString();
-    if (Raw.size() < 2 || Raw.front() != '\'' || Raw.back() != '\'')
+    std::string RawStr = stripHLASMContinuations(getTok().getString(),
+                                                 getColumn(getTok().getLoc()));
+    StringRef Raw = RawStr;
+    if (Raw.size() >= 2 && Raw.front() == '\'' && Raw.back() == '\'') {
+      AliasStr = unescapeHLASMString(Raw.slice(1, Raw.size() - 1));
+    } else if (Raw.size() >= 2 && Raw.front() == '"' && Raw.back() == '"') {
+      AliasStr = Raw.slice(1, Raw.size() - 1).str();
+    } else {
       return TokError("malformed string in ALIAS directive");
-    AliasStr = Raw.slice(1, Raw.size() - 1).str();
+    }
     Lex();
   } else if (getLexer().is(AsmToken::Identifier)) {
     AliasStr = getTok().getString().str();
@@ -730,9 +764,15 @@ bool GOFFAsmParser::parseDirectiveALIAS(StringRef, SMLoc Loc) {
   if (!isEOL())
     return TokError("unexpected token after ALIAS");
 
+  StringRef AllocatedAlias = getContext().allocateString(AliasStr);
   MCSymbol *Sym = getContext().getOrCreateSymbol(SymName);
   auto *GOFFSym = static_cast<MCSymbolGOFF *>(Sym);
-  GOFFSym->setExternalName(getContext().allocateString(AliasStr));
+  GOFFSym->setExternalName(AllocatedAlias);
+
+  if (CurSec && CurSec->getName() == SymName) {
+    static_cast<MCSectionGOFF *>(CurSec)->setExternalName(AllocatedAlias);
+  }
+
   return false;
 }
 
