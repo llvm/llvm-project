@@ -103,7 +103,8 @@ let Definition = "modulelist_index_cache_type", Path = "symbols.lldb-index-cache
     Global,
     DefaultTrue,
     Desc<"Cache the symbol tables of modules read out of process memory, for improved performance in subsequent debug sessions.">;
-    
+}
+
 let Definition = "modulelist_experimental", Path = "symbols.experimental" in {
   def EnableTypeSystemClike: Property<"enable-typesystem-clike", "Boolean">,
     Global,
