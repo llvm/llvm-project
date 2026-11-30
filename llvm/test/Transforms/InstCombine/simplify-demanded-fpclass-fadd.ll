@@ -2133,6 +2133,29 @@ define nofpclass(snan) half @qnan_result_demands_snan_rhs(i1 noundef %cond, half
   ret half %result
 }
 
+; Folding the source to a constant must replace both operands, so the fadd
+; still folds away instead of leaving fadd(x, +inf) (which cannot fold since the
+; result could be +inf or qNaN).
+define nofpclass(ninf zero sub norm) half @ret_nan_pinf__fadd_self__inf(half noundef nofpclass(nan zero sub norm) %arg) {
+; CHECK-LABEL: define nofpclass(ninf zero sub norm) half @ret_nan_pinf__fadd_self__inf(
+; CHECK-SAME: half noundef nofpclass(nan zero sub norm) [[ARG:%.*]]) {
+; CHECK-NEXT:    [[ADD:%.*]] = fadd half [[ARG]], +inf
+; CHECK-NEXT:    ret half [[ADD]]
+;
+  %add = fadd half %arg, %arg
+  ret half %add
+}
+
+define nofpclass(pinf zero sub norm) half @ret_nan_ninf__fadd_self__inf(half noundef nofpclass(nan zero sub norm) %arg) {
+; CHECK-LABEL: define nofpclass(pinf zero sub norm) half @ret_nan_ninf__fadd_self__inf(
+; CHECK-SAME: half noundef nofpclass(nan zero sub norm) [[ARG:%.*]]) {
+; CHECK-NEXT:    [[ADD:%.*]] = fadd half [[ARG]], -inf
+; CHECK-NEXT:    ret half [[ADD]]
+;
+  %add = fadd half %arg, %arg
+  ret half %add
+}
+
 attributes #0 = { denormal_fpenv(preservesign) }
 attributes #1 = { denormal_fpenv(dynamic) }
 attributes #2 = { denormal_fpenv(ieee|preservesign) }
