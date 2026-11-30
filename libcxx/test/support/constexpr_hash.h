@@ -91,10 +91,11 @@ struct constexpr_hash<Key> {
 
 #  else
       if (std::isnan(key)) {
-        return 0xc3a5c85c97cb3127ULL;
+        return static_cast<std::size_t>(0xc3a5c85c97cb3127ULL);
       }
       if (std::isinf(key)) {
-        return std::signbit(key) ? 0xb492b66fbe98f273ULL : 0x9ae16a3b2f90404fULL;
+        return std::signbit(key) ? static_cast<std::size_t>(0xb492b66fbe98f273ULL)
+                                 : static_cast<std::size_t>(0x9ae16a3b2f90404fULL);
       }
 #  endif
 
