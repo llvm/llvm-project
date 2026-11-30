@@ -6093,12 +6093,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
                       DL.getTypeStoreSize(ScalarTy).getFixedValue());
         auto &LI = cast<LoadInst>(*VPI->getUnderlyingInstr());
 
-        // Suppress speculative loads for sanitizers.
-        const Function &F = *LI.getFunction();
-        if (F.hasFnAttribute(Attribute::SanitizeAddress) ||
-            F.hasFnAttribute(Attribute::SanitizeMemory) ||
-            F.hasFnAttribute(Attribute::SanitizeThread) ||
-            F.hasFnAttribute(Attribute::SanitizeHWAddress))
+        if (mustSuppressSpeculation(LI))
           return false;
         if (!isDereferenceableAndAlignedInLoop(PtrSCEV, LI.getAlign(),
                                                SE.getConstant(EltSize),
