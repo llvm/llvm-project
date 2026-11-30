@@ -22,6 +22,8 @@
 #include <cstdint>
 
 namespace mlir {
+class AnalysisManager;
+
 namespace SideEffects {
 //===----------------------------------------------------------------------===//
 // Effects
@@ -625,14 +627,20 @@ getEffectsRecursively(Operation *rootOp);
 ///
 /// An operation can indicate that it is speculatable by implementing the
 /// getSpeculatability hook in the ConditionallySpeculatable op interface.
-bool isSpeculatable(Operation *op);
+///
+/// The getSpeculatabilityWithAnalysis hook can use the optional analysis
+/// manager `actx`. If `actx` is null, this query conservatively returns false
+/// when proving speculatability requires an analysis.
+bool isSpeculatable(Operation *op, AnalysisManager *actx = nullptr);
 
 /// Returns true if the given operation is pure, i.e., is speculatable that does
 /// not touch memory.
 ///
 /// This function is the C++ equivalent of the `Pure` trait.
-bool isPure(Operation *op);
-
+/// The optional analysis manager `actx` is used to check speculatability.
+/// If `actx` is null, this query conservatively returns false when proving
+/// speculatability requires an analysis.
+bool isPure(Operation *op, AnalysisManager *actx = nullptr);
 } // namespace mlir
 
 //===----------------------------------------------------------------------===//

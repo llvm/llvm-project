@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Interfaces/SideEffectInterfaces.h"
+#include "mlir/Analysis/AnalysisManager.h"
+#include "mlir/IR/BuiltinOps.h"
 #include "mlir/Support/TypeID.h"
 #include "llvm/Support/Casting.h"
 #include <gtest/gtest.h>
@@ -125,4 +127,23 @@ TEST(SideEffectResourceTest, DisjointnessAndGetParent) {
       TestChildResource::get()->isSubresourceOf(TestRootResource::get()));
   EXPECT_FALSE(
       TestRootResource::get()->isSubresourceOf(TestChildResource::get()));
+}
+
+TEST(Speculatability, ExternalModelWithoutAnalysis) {
+  struct RecursiveModel
+      : ConditionallySpeculatable::ExternalModel<RecursiveModel, ModuleOp> {
+    Speculation::Speculatability getSpeculatability(Operation *) const {
+      return Speculation::RecursivelySpeculatable;
+    }
+  };
+
+  MLIRContext context;
+  ModuleOp::attachInterface<RecursiveModel>(context);
+  OwningOpRef<ModuleOp> module = ModuleOp::create(UnknownLoc::get(&context));
+  ModuleAnalysisManager owner(*module);
+  AnalysisManager actx = owner;
+  auto iface = cast<ConditionallySpeculatable>(module->getOperation());
+  EXPECT_EQ(iface.getSpeculatability(), Speculation::RecursivelySpeculatable);
+  EXPECT_EQ(iface.getSpeculatabilityWithAnalysis(&actx),
+            Speculation::RecursivelySpeculatable);
 }
