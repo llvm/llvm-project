@@ -49,6 +49,8 @@ void StackID::Dump(Stream *s) {
 }
 
 bool lldb_private::operator==(const StackID &lhs, const StackID &rhs) {
+  // StackFrameCollection::Find() relies on equal StackIDs having equal call
+  // frame addresses.
   if (lhs.GetCallFrameAddressWithoutMetadata() !=
       rhs.GetCallFrameAddressWithoutMetadata())
     return false;
