@@ -847,10 +847,10 @@ bool RecurrenceDescriptor::AddReductionVar(
   // is saved as part of the RecurrenceDescriptor.
 
   // Save the description of this reduction variable.
-  RedDes =
-      RecurrenceDescriptor(RdxStart, ExitInstruction, IntermediateStore, Kind,
-                           FMF, ExactFPMathInst, RecurrenceType, IsSigned,
-                           IsOrdered, &CastInsts, MinWidthCastToRecurrenceType);
+  RedDes = RecurrenceDescriptor(
+      RdxStart, ExitInstruction, IntermediateStore, Kind, FMF, ExactFPMathInst,
+      RecurrenceType, /*PhiHasUsesOutsideReductionChain=*/false, IsSigned,
+      IsOrdered, &CastInsts, MinWidthCastToRecurrenceType);
   return true;
 }
 

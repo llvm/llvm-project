@@ -92,10 +92,10 @@ public:
 
   RecurrenceDescriptor(Value *Start, Instruction *Exit, StoreInst *Store,
                        RecurKind K, FastMathFlags FMF, Instruction *ExactFP,
-                       Type *RT, bool Signed, bool Ordered,
-                       SmallPtrSetImpl<Instruction *> *CI,
-                       Type *MinWidthCastToRecurTy,
-                       bool PhiHasUsesOutsideReductionChain = false)
+                       Type *RT, bool PhiHasUsesOutsideReductionChain = false,
+                       bool Signed = false, bool Ordered = false,
+                       SmallPtrSetImpl<Instruction *> *CI = nullptr,
+                       Type *MinWidthCastToRecurTy = nullptr)
       : IntermediateStore(Store), StartValue(Start), LoopExitInstr(Exit),
         Kind(K), FMF(FMF), ExactFPMathInst(ExactFP), RecurrenceType(RT),
         IsSigned(Signed), IsOrdered(Ordered),
@@ -110,16 +110,6 @@ public:
            "A recurrence lacks an exit instruction iff it has uses "
            "outside the chain");
   }
-
-  /// Simpler constructor for min/max recurrences that don't track cast
-  /// instructions.
-  RecurrenceDescriptor(Value *Start, Instruction *Exit, StoreInst *Store,
-                       RecurKind K, FastMathFlags FMF, Instruction *ExactFP,
-                       Type *RT, bool IsMultiUse = false)
-      : RecurrenceDescriptor(Start, Exit, Store, K, FMF, ExactFP, RT,
-                             /*Signed=*/false, /*Ordered=*/false,
-                             /*CI=*/nullptr, /*MinWidthCastToRecurTy=*/nullptr,
-                             IsMultiUse) {}
 
   /// This POD struct holds information about a potential recurrence operation.
   class InstDesc {
