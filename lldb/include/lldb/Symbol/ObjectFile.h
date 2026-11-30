@@ -394,6 +394,27 @@ public:
     return false;
   }
 
+  /// Resolves a file address that is known to refer to data, such as the
+  /// operand of DW_OP_addr.
+  ///
+  /// Section::GetFileAddress() ranges are normally disjoint, so
+  /// Module::ResolveFileAddress() is enough. Object formats where code and data
+  /// have separate address spaces can have overlapping ranges, in which case
+  /// this lets the caller pick the data section.
+  ///
+  /// \param[in] file_addr
+  ///     The file address to resolve.
+  ///
+  /// \param[out] so_addr
+  ///     The section offset address, if the function succeeds.
+  ///
+  /// \return
+  ///     Returns true iff \a file_addr was resolved to a data section.
+  virtual bool ResolveDataFileAddress(lldb::addr_t file_addr,
+                                      Address &so_addr) {
+    return false;
+  }
+
   /// Gets whether endian swapping should occur when extracting data from this
   /// object file.
   ///
