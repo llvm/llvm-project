@@ -417,7 +417,7 @@ static bool processUse(CallInst *CI, bool IsV5OrAbove) {
       for (User *U : GroupSize->users()) {
         Instruction *Inst = cast<Instruction>(U);
         if (isa<ZExtInst>(Inst) && !Inst->use_empty())
-          Inst = cast<Instruction>(*Inst->user_begin());
+          Inst = *Inst->user_begin();
 
         using namespace llvm::PatternMatch;
         if (!match(
