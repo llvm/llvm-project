@@ -397,7 +397,7 @@ bool SPIRVModuleAnalysisImpl::isDeclSection(const MachineRegisterInfo &MRI,
 void SPIRVModuleAnalysisImpl::visitFunPtrUse(
     Register OpReg, const MachineOperand *FunPtrOp,
     InstrGRegsMap &SignatureToGReg,
-    std::map<const Value *, unsigned> &GlobalToGReg,
+    std::map<const Value *, MCRegister> &GlobalToGReg,
     const MachineFunction *MF) {
   const MachineOperand *OpFunDef = GR->getFunctionDefinitionByUse(FunPtrOp);
   assert(OpFunDef && OpFunDef->isReg());
@@ -423,8 +423,8 @@ void SPIRVModuleAnalysisImpl::visitFunPtrUse(
 // by MAI.hasRegisterAlias().
 void SPIRVModuleAnalysisImpl::visitDecl(
     const MachineRegisterInfo &MRI, InstrGRegsMap &SignatureToGReg,
-    std::map<const Value *, unsigned> &GlobalToGReg, const MachineFunction *MF,
-    const MachineInstr &MI) {
+    std::map<const Value *, MCRegister> &GlobalToGReg,
+    const MachineFunction *MF, const MachineInstr &MI) {
   unsigned Opcode = MI.getOpcode();
 
   // Process each operand of the instruction to resolve dependencies
@@ -505,7 +505,7 @@ void SPIRVModuleAnalysisImpl::visitDecl(
 
 MCRegister SPIRVModuleAnalysisImpl::handleFunctionOrParameter(
     const MachineFunction *MF, const MachineInstr &MI,
-    std::map<const Value *, unsigned> &GlobalToGReg, bool &IsFunDef) {
+    std::map<const Value *, MCRegister> &GlobalToGReg, bool &IsFunDef) {
   const Value *GObj = GR->getGlobalObject(MF, MI.getOperand(0).getReg());
   assert(GObj && "Unregistered global definition");
   const Function *F = dyn_cast<Function>(GObj);
@@ -537,7 +537,7 @@ MCRegister SPIRVModuleAnalysisImpl::handleTypeDeclOrConstant(
 
 MCRegister SPIRVModuleAnalysisImpl::handleVariable(
     const MachineFunction *MF, const MachineInstr &MI,
-    std::map<const Value *, unsigned> &GlobalToGReg) {
+    std::map<const Value *, MCRegister> &GlobalToGReg) {
   MAI.GlobalVarList.push_back(&MI);
   const Value *GObj = GR->getGlobalObject(MF, MI.getOperand(0).getReg());
   assert(GObj && "Unregistered global definition");
@@ -554,7 +554,7 @@ MCRegister SPIRVModuleAnalysisImpl::handleVariable(
 
 void SPIRVModuleAnalysisImpl::collectDeclarations(const Module &M) {
   InstrGRegsMap SignatureToGReg;
-  std::map<const Value *, unsigned> GlobalToGReg;
+  std::map<const Value *, MCRegister> GlobalToGReg;
   for (const Function &F : M) {
     MachineFunction *MF = GetMF(F);
     if (!MF)
@@ -1189,6 +1189,18 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
       report_fatal_error(
           "Barycentric built-ins require the following SPIR-V extension: "
           "SPV_KHR_fragment_shader_barycentric",
+          false);
+    if (BuiltIn == SPIRV::BuiltIn::FragStencilRefEXT &&
+        !ST.canUseExtension(SPIRV::Extension::SPV_EXT_shader_stencil_export))
+      report_fatal_error(
+          "FragStencilRefEXT requires the following SPIR-V extension: "
+          "SPV_EXT_shader_stencil_export",
+          false);
+    if (BuiltIn == SPIRV::BuiltIn::DeviceBarrierExecutionValidINTEL &&
+        !ST.canUseExtension(SPIRV::Extension::SPV_INTEL_device_barrier))
+      report_fatal_error(
+          "DeviceBarrierExecutionValidINTEL built-in requires the following "
+          "SPIR-V extension: SPV_INTEL_device_barrier",
           false);
     switch (BuiltIn) {
     case SPIRV::BuiltIn::BaseVertex:
@@ -2332,6 +2344,21 @@ void addInstrRequirements(const MachineInstr &MI,
       Reqs.addCapability(SPIRV::Capability::SplitBarrierINTEL);
     }
     break;
+  case SPIRV::OpControlBarrier: {
+    if (!ST.canUseExtension(SPIRV::Extension::SPV_INTEL_device_barrier))
+      break;
+    // DeviceBarrierINTEL allows Device as the Execution scope. Require it
+    // unless the scope is known to be an integer OpConstant other than Device.
+    const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+    const MachineInstr *ExecScopeDef =
+        MRI.getVRegDef(MI.getOperand(0).getReg());
+    if (ExecScopeDef->getOpcode() != SPIRV::OpConstantI ||
+        ExecScopeDef->getOperand(2).getImm() == SPIRV::Scope::Device) {
+      Reqs.addExtension(SPIRV::Extension::SPV_INTEL_device_barrier);
+      Reqs.addCapability(SPIRV::Capability::DeviceBarrierINTEL);
+    }
+    break;
+  }
   case SPIRV::OpCooperativeMatrixMulAddKHR: {
     if (!ST.canUseExtension(SPIRV::Extension::SPV_KHR_cooperative_matrix))
       report_fatal_error("Cooperative matrix instructions require the "
