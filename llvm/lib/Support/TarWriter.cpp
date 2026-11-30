@@ -101,6 +101,12 @@ static void computeChecksum(UstarHeader &Hdr) {
 // octal digits plus a terminating NUL, so the largest representable size is
 // 8 GiB - 1. Clamping the value also lets the compiler prove that the output
 // fits, which avoids -Wformat-truncation warnings in optimized builds.
+//
+// FIXME: Sizes come from data handed to TarWriter::append(), which can be
+// derived from user input, so this assert can fire at runtime. In release
+// builds, larger sizes are clamped, which yields a corrupt archive. They should
+// either be reported to the caller as an error, or be encoded in a PAX "size"
+// record.
 static void writeSize(UstarHeader &Hdr, uint64_t Size) {
   const uint64_t MaxSize = 077777777777;
   assert(Size <= MaxSize && "file is too large for a ustar header");
