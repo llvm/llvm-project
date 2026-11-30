@@ -1476,7 +1476,7 @@ static Address emitPointerArithmetic(CodeGenFunction &CGF,
                            CGF.getContext().getTypeSizeInChars(PointeeTy));
   return Address(Res, CGF.ConvertTypeForMem(PointeeTy), Align,
                  CGF.CGM.getPointerAuthInfoForPointeeType(PointeeTy),
-                 /*Offset=*/nullptr, IsKnownNonNull);
+                 /*Offset=*/nullptr, IsKnownNonNull, BaseAddr.isInvariant());
 }
 
 static Address EmitPointerWithAlignment(const Expr *E, LValueBaseInfo *BaseInfo,
