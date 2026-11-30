@@ -492,7 +492,8 @@ private:
                                 const Source &varSrc);
 
   /// Return the dummy_scope SSA value governing \p declareOp.
-  /// Prefers the declare's explicit getDummyScope() operand; otherwise
+  /// Prefers the declare's explicit scope (the dummy_scope operand of a dummy
+  /// argument or the scope operand of any other declaration); otherwise
   /// falls back to the result of the dominating fir.dummy_scope op in
   /// the parent func. Returns a null Value when no scope is found
   /// (e.g. globals at module scope).

@@ -326,6 +326,13 @@ void createHLFIRToFIRPassPipeline(mlir::PassManager &pm,
 
   config.invokeHLFIROptEarlyEPCallbacks(pm, optLevel);
 
+  // Make the ownership of the declarations by the runtime instance of their
+  // procedure explicit, before anything may combine several procedures in one
+  // function (i.e. the inlining). A callback that inlines procedures must add
+  // this pass before the inliner.
+  if (optLevel != llvm::OptimizationLevel::O0)
+    pm.addNestedPass<mlir::func::FuncOp>(fir::createAttachDeclareScope());
+
   if (config.optimizeArrayExpression) {
     addNestedPassToAllTopLevelOperations<PassConstructor>(
         pm, hlfir::createExpressionSimplification);

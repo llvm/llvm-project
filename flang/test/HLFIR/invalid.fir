@@ -1782,7 +1782,7 @@ func.func @fir_declare_bad_storage_offset(%arg0: !fir.ref<!fir.array<8xi8>>) {
   %2 = "fir.convert"(%1) : (!fir.ref<!fir.array<8xi8>>) -> !fir.ref<!fir.array<?xi8>>
   %3 = "fir.coordinate_of"(%2, %0) <{baseType = !fir.ref<!fir.array<?xi8>>}> : (!fir.ref<!fir.array<?xi8>>, index) -> !fir.ref<i8>
 // expected-error@+1 {{storage offset specified without the storage reference}}
-  %4:2 = "hlfir.declare"(%3) <{uniq_name = "a", operandSegmentSizes = array<i32: 1, 0, 0, 0, 0>, storage_offset = 1 : ui64}> : (!fir.ref<i8>) -> (!fir.ref<i8>, !fir.ref<i8>)
+  %4:2 = "hlfir.declare"(%3) <{uniq_name = "a", operandSegmentSizes = array<i32: 1, 0, 0, 0, 0, 0>, storage_offset = 1 : ui64}> : (!fir.ref<i8>) -> (!fir.ref<i8>, !fir.ref<i8>)
   "func.return"() : () -> ()
 }) : () -> ()
 
@@ -1794,3 +1794,12 @@ func.func @copy_in_bad_alignment(%box: !fir.box<!fir.array<?xf64>>, %temp: !fir.
   return
 }
 
+
+// -----
+
+func.func @declare_dummy_scope_and_scope(%arg0: !fir.ref<f32>) {
+  %scope = fir.dummy_scope : !fir.dscope
+  // expected-error@+1 {{'hlfir.declare' op dummy_scope and scope operands are mutually exclusive}}
+  %0:2 = hlfir.declare %arg0 dummy_scope %scope scope %scope uniq_name("x") : (!fir.ref<f32>, !fir.dscope, !fir.dscope) -> (!fir.ref<f32>, !fir.ref<f32>)
+  return
+}

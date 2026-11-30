@@ -685,8 +685,14 @@ void AddAliasTagsPass::runOnAliasInterface(fir::FirAliasTagOpInterface op,
     // the right TBAA tree.
     auto declareOp = mlir::dyn_cast<fir::DeclareOp>(declOp);
     assert(declareOp && "Instantiation point must be fir.declare");
-    if (auto dummyScope = declareOp.getDummyScope())
-      scopeOp = mlir::cast<fir::DummyScopeOp>(dummyScope.getDefiningOp());
+    // Prefer the explicit scope of the declaration: dummy_scope for a dummy
+    // argument, scope for any other declaration. They identify the procedure
+    // instance owning the declaration even after inlining. The dominating
+    // fir.dummy_scope is only used for declarations without an explicit
+    // scope, and it is a heuristic: e.g. it is wrong for an ASSOCIATE name
+    // that follows an inlined call.
+    if (mlir::Value explicitScope = declareOp.getExplicitScope())
+      scopeOp = explicitScope.getDefiningOp<fir::DummyScopeOp>();
     if (!scopeOp)
       scopeOp = state.getDeclarationScope(declareOp);
   }

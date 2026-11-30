@@ -2501,16 +2501,23 @@ fir::AliasAnalysis::getNearestSymbolTable(mlir::Operation *from) {
 mlir::Value
 fir::AliasAnalysis::getDeclarationScope(mlir::Operation *declareOp) {
   assert(declareOp && "expected a non-null declare op");
-  // Prefer the declare's explicit dummy_scope operand when present.
+  // Prefer the declare's explicit scope: the dummy_scope operand of a dummy
+  // argument, or the scope operand of any other declaration. These identify
+  // the procedure instance owning the declaration independently of where the
+  // declaration is located, so they stay correct after inlining and code
+  // motion.
   if (auto hlfirDeclareOp = mlir::dyn_cast<hlfir::DeclareOp>(declareOp))
-    if (mlir::Value dummyScope = hlfirDeclareOp.getDummyScope())
-      return dummyScope;
+    if (mlir::Value scope = hlfirDeclareOp.getExplicitScope())
+      return scope;
   if (auto firDeclareOp = mlir::dyn_cast<fir::DeclareOp>(declareOp))
-    if (mlir::Value dummyScope = firDeclareOp.getDummyScope())
-      return dummyScope;
+    if (mlir::Value scope = firDeclareOp.getExplicitScope())
+      return scope;
 
-  // Otherwise look up the dominating fir.dummy_scope in the parent
-  // function. Mirrors PassState::getDeclarationScope in AddAliasTags.cpp.
+  // Otherwise (a declaration that was created without an explicit scope) look
+  // up the dominating fir.dummy_scope in the parent function. This is only a
+  // heuristic: it is wrong when the declaration is not owned by the nearest
+  // preceding scope, e.g. a declaration of the caller located after an inlined
+  // call. Mirrors PassState::getDeclarationScope in AddAliasTags.cpp.
   auto func = declareOp->getParentOfType<mlir::func::FuncOp>();
   if (!func)
     return {};

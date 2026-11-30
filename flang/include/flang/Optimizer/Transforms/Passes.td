@@ -439,6 +439,26 @@ def StackReclaim : OptTransformPass<"stack-reclaim"> {
   let dependentDialects = [ "mlir::LLVM::LLVMDialect" ];
 }
 
+def AttachDeclareScope
+    : OptTransformPass<"fir-attach-declare-scope", "::mlir::func::FuncOp"> {
+  let summary = "Attach the owning procedure scope to [hl]fir.declare";
+  let description = [{
+    Set the scope operand of the [hl]fir.declare operations that do not have
+    the dummy_scope operand (i.e. that do not declare a dummy argument) to the
+    fir.dummy_scope operation of the enclosing function. This makes the
+    ownership of these declarations by the runtime instance of the procedure
+    explicit, so that it is preserved when the function is inlined into another
+    one. Without it, the optimizer has to infer the owner from the position of
+    the declaration relative to the fir.dummy_scope operations, which is wrong
+    after inlining, e.g. for an ASSOCIATE name that follows an inlined call.
+
+    The pass only handles functions with a single fir.dummy_scope operation,
+    and must run before any inlining. It skips the declarations nested in
+    operations that may be outlined (e.g. OpenMP, OpenACC, CUDA Fortran regions
+    and DO CONCURRENT), which keep relying on the dominating fir.dummy_scope.
+  }];
+}
+
 def AddAliasTags : OptTransformPass<"fir-add-alias-tags", "mlir::ModuleOp"> {
   let summary = "Add tbaa tags to operations that implement FirAliasAnalysisOpInterface";
   let description = [{

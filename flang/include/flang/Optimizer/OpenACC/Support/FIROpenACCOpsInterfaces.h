@@ -135,12 +135,12 @@ struct OutlineRematerializationModel<fir::ConvertOp>
 };
 
 /// External model for OutlineIdentityOperandOpInterface.
-/// Drops the dummy_scope operand (an identity token that must not be
+/// Drops the dummy_scope and scope operands (identity tokens that must not be
 /// duplicated) from a [hl]fir.declare instance that has been sunk or
 /// rematerialized into an offload region. Alias analysis falls back to a
-/// dominance-based lookup of the enclosing dummy scope when this operand is
+/// dominance-based lookup of the enclosing dummy scope when these operands are
 /// absent, so correctness is preserved without needing to keep or clone the
-/// original operand.
+/// original operands.
 template <typename Op>
 struct OutlineIdentityOperandDeclareModel
     : public mlir::acc::OutlineIdentityOperandOpInterface::ExternalModel<
