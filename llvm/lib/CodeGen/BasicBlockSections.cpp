@@ -86,6 +86,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "CodeGenOptions.h"
 #include "MachineBlockAlignment.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -123,17 +124,10 @@ cl::opt<std::string> llvm::BBSectionsColdTextPrefix(
     cl::desc("The text prefix to use for cold basic block clusters"),
     cl::init(".text.split."), cl::Hidden);
 
-static cl::opt<bool> AlignBlocksInBBSections(
-    "align-blocks-in-bbsections",
-    cl::desc("Defer basic block alignment from MachineBlockPlacement to "
-             "BasicBlockSections. Only has an effect when the "
-             "BasicBlockSections pass runs (i.e., with -basic-block-sections "
-             "or -function-splitting=all); otherwise MachineBlockPlacement "
-             "aligns blocks as usual."),
-    cl::init(false), cl::Hidden);
-
 bool llvm::shouldAlignBlocksInBBSections(const TargetMachine &TM) {
-  return AlignBlocksInBBSections &&
+  return cl::LibraryOptionsContext::get<CodeGenOptions>(
+             TM.Options.MCOptions.LibraryOptions)
+             .align_blocks_in_bbsections &&
          (TM.getBBSectionsType() != BasicBlockSection::None ||
           TM.Options.FunctionSplitting == FunctionSplittingMode::All);
 }
@@ -740,14 +734,12 @@ bool BasicBlockSections::runOnMachineFunction(MachineFunction &MF) {
 void BasicBlockSections::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesAll();
   AU.addRequired<BasicBlockSectionsProfileReaderWrapperPass>();
-  if (SplitWithPGO || AlignBlocksInBBSections) {
-    AU.addRequired<MachineBlockFrequencyInfoWrapperPass>();
-    AU.addRequired<ProfileSummaryInfoWrapperPass>();
-  }
-  if (AlignBlocksInBBSections) {
-    AU.addRequired<MachineBranchProbabilityInfoWrapperPass>();
-    AU.addRequired<MachineLoopInfoWrapperPass>();
-  }
+  // Required for splitting with PGO and for assigning block alignments
+  // (-align-blocks-in-bbsections). The latter is meant to become the default.
+  AU.addRequired<MachineBlockFrequencyInfoWrapperPass>();
+  AU.addRequired<MachineBranchProbabilityInfoWrapperPass>();
+  AU.addRequired<MachineLoopInfoWrapperPass>();
+  AU.addRequired<ProfileSummaryInfoWrapperPass>();
   AU.addUsedIfAvailable<BasicBlockMatchingAndInference>();
   AU.addUsedIfAvailable<MachineDominatorTreeWrapperPass>();
   AU.addUsedIfAvailable<MachinePostDominatorTreeWrapperPass>();

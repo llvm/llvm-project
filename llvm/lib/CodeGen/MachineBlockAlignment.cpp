@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "MachineBlockAlignment.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/MBFIWrapper.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
@@ -26,28 +27,8 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/Support/BranchProbability.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
-
-static cl::opt<unsigned> AlignAllBlock(
-    "align-all-blocks",
-    cl::desc("Force the alignment of all blocks in the function in log2 format "
-             "(e.g 4 means align on 16B boundaries)."),
-    cl::init(0), cl::Hidden);
-
-static cl::opt<unsigned> AlignAllNonFallThruBlocks(
-    "align-all-nofallthru-blocks",
-    cl::desc("Force the alignment of all blocks that have no fall-through "
-             "predecessors (i.e. don't add nops that are executed). In log2 "
-             "format (e.g 4 means align on 16B boundaries)."),
-    cl::init(0), cl::Hidden);
-
-static cl::opt<unsigned> MaxBytesForAlignmentOverride(
-    "max-bytes-for-alignment",
-    cl::desc("Forces the maximum bytes allowed to be emitted when padding for "
-             "alignment"),
-    cl::init(0), cl::Hidden);
 
 /// A block (or edge) is cold relative to a reference block if its frequency is
 /// less than this fraction of the reference block's frequency.
@@ -107,8 +88,9 @@ static void alignMachineBlocksImpl(MachineFunction &MF,
   // exclusively on the loop info here so that we can align backedges in
   // unnatural CFGs and backedges that were introduced purely because of the
   // loop rotations done during layout.
+  const CodeGenOptions &Opts = getCodeGenOptions(MF);
   const TargetLoweringBase *TLI = MF.getSubtarget().getTargetLowering();
-  if (!AlignAllBlock && !AlignAllNonFallThruBlocks) {
+  if (!Opts.align_all_blocks && !Opts.align_all_nofallthru_blocks) {
     if (MF.getFunction().hasMinSize() ||
         (MF.getFunction().hasOptSize() && !TLI->alignLoopsWithOptSize()))
       return;
@@ -178,8 +160,8 @@ static void alignMachineBlocksImpl(MachineFunction &MF,
     auto DetermineMaxAlignmentPadding = [&]() {
       // Set the maximum bytes allowed to be emitted for alignment.
       unsigned MaxBytes;
-      if (MaxBytesForAlignmentOverride.getNumOccurrences() > 0)
-        MaxBytes = MaxBytesForAlignmentOverride;
+      if (Opts.max_bytes_for_alignment.has_value())
+        MaxBytes = *Opts.max_bytes_for_alignment;
       else
         MaxBytes = TLI->getMaxPermittedBytesForAlignment(&BB);
       BB.setMaxBytesForAlignment(MaxBytes);
@@ -204,19 +186,18 @@ static void alignMachineBlocksImpl(MachineFunction &MF,
     }
   }
 
-  const bool HasMaxBytesOverride =
-      MaxBytesForAlignmentOverride.getNumOccurrences() > 0;
+  const bool HasMaxBytesOverride = Opts.max_bytes_for_alignment.has_value();
 
-  if (AlignAllBlock)
+  if (Opts.align_all_blocks)
     // Align all of the blocks in the function to a specific alignment.
     for (MachineBasicBlock &MBB : MF) {
       if (HasMaxBytesOverride)
-        MBB.setAlignment(Align::fromLog2(AlignAllBlock),
-                         MaxBytesForAlignmentOverride);
+        MBB.setAlignment(Align::fromLog2(Opts.align_all_blocks),
+                         *Opts.max_bytes_for_alignment);
       else
-        MBB.setAlignment(Align::fromLog2(AlignAllBlock));
+        MBB.setAlignment(Align::fromLog2(Opts.align_all_blocks));
     }
-  else if (AlignAllNonFallThruBlocks) {
+  else if (Opts.align_all_nofallthru_blocks) {
     // Align all of the blocks that have no fall-through predecessors to a
     // specific alignment. A block that begins a section never has a
     // fall-through predecessor, as the linker may reorder sections.
@@ -224,10 +205,10 @@ static void alignMachineBlocksImpl(MachineFunction &MF,
       auto LayoutPred = std::prev(MBI);
       if (MBI->isBeginSection() || !LayoutPred->isSuccessor(&*MBI)) {
         if (HasMaxBytesOverride)
-          MBI->setAlignment(Align::fromLog2(AlignAllNonFallThruBlocks),
-                            MaxBytesForAlignmentOverride);
+          MBI->setAlignment(Align::fromLog2(Opts.align_all_nofallthru_blocks),
+                            *Opts.max_bytes_for_alignment);
         else
-          MBI->setAlignment(Align::fromLog2(AlignAllNonFallThruBlocks));
+          MBI->setAlignment(Align::fromLog2(Opts.align_all_nofallthru_blocks));
       }
     }
   }
