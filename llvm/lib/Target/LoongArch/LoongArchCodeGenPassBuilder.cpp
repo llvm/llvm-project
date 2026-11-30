@@ -49,8 +49,7 @@ protected:
   void addILPOpts(PassManagerWrapper &PMW) override;
   void addPreRegAlloc(PassManagerWrapper &PMW) override;
   Error addRegAssignAndRewriteFast(PassManagerWrapper &PMW) override;
-  Expected<bool>
-  addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) override;
+  Error addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) override;
   void addMachineLateOptimization(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
   void addPreEmitPass2(PassManagerWrapper &PMW) override;
@@ -115,7 +114,7 @@ Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteFast(
   return Base::addRegAssignAndRewriteFast(PMW);
 }
 
-Expected<bool> LoongArchCodeGenPassBuilder::addRegAssignAndRewriteOptimized(
+Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteOptimized(
     PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None &&
       EnableLoongArchDeadRegisterElimination)
