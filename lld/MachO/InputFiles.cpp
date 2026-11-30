@@ -106,6 +106,103 @@ SetVector<InputFile *> macho::inputFiles;
 std::unique_ptr<TarWriter> macho::tar;
 int InputFile::idCount = 0;
 
+static std::vector<InputFile *> inputs;
+
+enum OwnerRank : uint8_t {
+  RankWeakDylib = 1,
+  RankLazy = 2,
+  RankLive = 3,
+};
+
+// Higher rank, or earlier position on a tie, produces a larger key.
+static uint64_t packOwner(OwnerRank rank, uint32_t position) {
+  return (uint64_t(rank) << 32) | (UINT32_MAX - position);
+}
+
+struct macho::NameEntry {
+  NameEntry(CachedHashStringRef name)
+      : nameData(name.val().data()), nameSize(name.size()), hash(name.hash()) {}
+
+  StringRef name() const { return {nameData, nameSize}; }
+  InputFile *owner() const {
+    uint64_t key = ownerKey.load(std::memory_order_relaxed);
+    return key ? inputs[UINT32_MAX - static_cast<uint32_t>(key)] : nullptr;
+  }
+  void claim(OwnerRank rank, uint32_t position) {
+    uint64_t key = packOwner(rank, position);
+    uint64_t cur = ownerKey.load(std::memory_order_relaxed);
+    while (key > cur &&
+           !ownerKey.compare_exchange_weak(cur, key, std::memory_order_relaxed))
+      ;
+  }
+
+  const char *nameData;
+  uint32_t nameSize;
+  uint32_t hash;
+  std::atomic<uint64_t> ownerKey{0};
+  std::atomic<bool> referenced{false};
+};
+
+namespace {
+class OwnerMap {
+public:
+  NameEntry *intern(CachedHashStringRef name, bool copyName = false) {
+    Shard &shard = shards[name.hash() >> (32 - shardBits)];
+    std::lock_guard<std::mutex> lock(shard.mutex);
+    if (!shard.spare)
+      shard.spare = shard.alloc.Allocate<NameEntry>();
+    NameEntry *entry = new (shard.spare) NameEntry(name);
+    auto [it, inserted] = shard.entries.insert_as(entry, name);
+    if (!inserted)
+      return *it;
+    shard.spare = nullptr;
+    if (copyName)
+      entry->nameData = name.val().copy(shard.alloc).data();
+    return entry;
+  }
+
+  // Must not run concurrently with intern().
+  NameEntry *find(CachedHashStringRef name) {
+    Shard &shard = shards[name.hash() >> (32 - shardBits)];
+    auto it = shard.entries.find_as(name);
+    return it == shard.entries.end() ? nullptr : *it;
+  }
+
+  void clear() { shards = std::make_unique<Shard[]>(numShards); }
+
+private:
+  struct EntryInfo {
+    static unsigned getHashValue(const NameEntry *entry) { return entry->hash; }
+    static unsigned getHashValue(CachedHashStringRef name) {
+      return name.hash();
+    }
+    static bool isEqual(const NameEntry *a, const NameEntry *b) {
+      return a == b;
+    }
+    static bool isEqual(CachedHashStringRef name, const NameEntry *entry) {
+      return entry->hash == name.hash() && entry->name() == name.val();
+    }
+  };
+  struct alignas(64) Shard {
+    std::mutex mutex;
+    DenseSet<NameEntry *, EntryInfo> entries;
+    BumpPtrAllocator alloc;
+    NameEntry *spare = nullptr;
+  };
+  static constexpr unsigned shardBits = 12;
+  static constexpr size_t numShards = 1 << shardBits;
+  std::unique_ptr<Shard[]> shards = std::make_unique<Shard[]>(numShards);
+};
+} // namespace
+
+static OwnerMap owners;
+
+// Incompatible lazy archive members do not claim names, but are loaded for
+// diagnostics if a symbol they define is referenced and they would have won.
+static std::vector<std::pair<InputFile *, std::vector<NameEntry *>>>
+    incompatibleMembers;
+static std::mutex incompatibleMembersMutex;
+
 static VersionTuple decodeVersion(uint32_t version) {
   unsigned major = version >> 16;
   unsigned minor = (version >> 8) & 0xffu;
@@ -1103,24 +1200,24 @@ void ObjFile::parseLinkerOptions(SmallVectorImpl<StringRef> &LCLinkerOptions) {
 SmallVector<StringRef> macho::unprocessedLCLinkerOptions;
 ObjFile::ObjFile(MemoryBufferRef mb, uint32_t modTime, StringRef archiveName,
                  bool lazy, bool forceHidden, bool compatArch,
-                 bool builtFromBitcode, bool deferParse)
+                 bool builtFromBitcode)
     : InputFile(ObjKind, mb, lazy), modTime(modTime), forceHidden(forceHidden),
       builtFromBitcode(builtFromBitcode) {
   this->archiveName = std::string(archiveName);
   this->compatArch = compatArch;
-  if (deferParse)
-    return;
-  if (lazy) {
+  // Diagnose incompatible CLI lazy objects eagerly; archive members wait until
+  // needed.
+  if (lazy && compatArch && archiveName.empty()) {
     if (target->wordSize == 8)
-      parseLazy<LP64>();
+      this->compatArch = compatWithTargetArch(
+          this,
+          reinterpret_cast<const LP64::mach_header *>(mb.getBufferStart()));
     else
-      parseLazy<ILP32>();
-  } else {
-    if (target->wordSize == 8)
-      parse<LP64>();
-    else
-      parse<ILP32>();
+      this->compatArch = compatWithTargetArch(
+          this,
+          reinterpret_cast<const ILP32::mach_header *>(mb.getBufferStart()));
   }
+  queueInput(*this);
 }
 
 static bool isUnwindSection(const Section &sec) {
@@ -1198,42 +1295,62 @@ template <class LP> void ObjFile::parse() {
     registerEhFrames(*ehFrameSection);
 }
 
-template <class LP> void ObjFile::parseLazy() {
-  scanLazy<LP>();
-  registerLazy();
+template <class LP> static bool objectDefinesObjCClass(MemoryBufferRef mb) {
+  using NList = typename LP::nlist;
+
+  auto *buf = reinterpret_cast<const uint8_t *>(mb.getBufferStart());
+  auto *hdr = reinterpret_cast<const typename LP::mach_header *>(buf);
+  if (hdr->magic != LP::magic || !hasCompatArch(hdr))
+    return false;
+  const load_command *cmd = findCommand(hdr, LC_SYMTAB);
+  if (!cmd)
+    return false;
+  auto *c = reinterpret_cast<const symtab_command *>(cmd);
+  ArrayRef<NList> nList(reinterpret_cast<const NList *>(buf + c->symoff),
+                        c->nsyms);
+  const char *strtab = reinterpret_cast<const char *>(buf) + c->stroff;
+  for (const NList &sym : nList)
+    if (!(sym.n_type & N_STAB) && (sym.n_type & N_EXT) && !isUndef(sym) &&
+        StringRef(strtab + sym.n_strx).starts_with(objc::symbol_names::klass))
+      return true;
+  return false;
 }
 
-// Collect the external symbols this file defines and references without
-// touching global state, so it can run for many files at once.
-template <class LP> void ObjFile::scanLazy() {
+bool macho::definesObjCClass(const InputFile *file) {
+  if (auto *bitcode = dyn_cast<BitcodeFile>(file)) {
+    if (bitcode->obj)
+      for (const lto::InputFile::Symbol &objSym : bitcode->obj->symbols())
+        if (!objSym.isUndefined() &&
+            objSym.getName().starts_with(objc::symbol_names::klass))
+          return true;
+    return false;
+  }
+  if (target->wordSize == 8)
+    return objectDefinesObjCClass<LP64>(file->mb);
+  return objectDefinesObjCClass<ILP32>(file->mb);
+}
+
+template <class LP> void ObjFile::scan(std::vector<NameEntry *> &hits) {
   using Header = typename LP::mach_header;
   using NList = typename LP::nlist;
 
   auto *buf = reinterpret_cast<const uint8_t *>(mb.getBufferStart());
   auto *hdr = reinterpret_cast<const Header *>(mb.getBufferStart());
 
-  // An archive member with an incompatible architecture is not diagnosed here,
-  // as most such members are never needed. It still records the symbols it
-  // defines, so that it gets extracted, and diagnosed by parse(), if one of
-  // them is needed. Its references are ignored: it cannot contribute anything
-  // to the link, so it must not pull in other members.
-  bool onlyDefineds = false;
-  if (lazy) {
-    if (!compatArch)
-      return;
-    if (archiveName.empty()) {
-      if (!(compatArch = compatWithTargetArch(this, hdr)))
-        return;
-    } else if (!hasCompatArch(hdr)) {
-      // A file of another word size cannot be read with this layout.
-      if (hdr->magic != LP::magic) {
-        compatArch = false;
-        return;
-      }
-      onlyDefineds = true;
-    }
-  } else if (!compatArch || !hasCompatArch(hdr)) {
+  if (!compatArch)
     return;
+  // Defer diagnostics for incompatible lazy archive members until referenced;
+  // ignore their refs.
+  bool incompatible = false;
+  if (!hasCompatArch(hdr)) {
+    if (!lazy)
+      return;
+    // A file of another word size cannot be read with this layout.
+    if (hdr->magic != LP::magic) {
+      compatArch = false;
+      return;
+    }
+    incompatible = true;
   }
 
   const load_command *cmd = findCommand(hdr, LC_SYMTAB);
@@ -1243,27 +1360,52 @@ template <class LP> void ObjFile::scanLazy() {
   ArrayRef<NList> nList(reinterpret_cast<const NList *>(buf + c->symoff),
                         c->nsyms);
   const char *strtab = reinterpret_cast<const char *>(buf) + c->stroff;
-  symbols.resize(nList.size());
-  for (const auto &[i, sym] : llvm::enumerate(nList)) {
-    if (sym.n_type & N_STAB)
-      continue;
-    if ((sym.n_type & N_EXT) && !isUndef(sym)) {
-      // TODO: Bound checking
-      lazyDefineds.push_back(
-          {CachedHashStringRef(strtab + sym.n_strx), static_cast<uint32_t>(i)});
-      if ((sym.n_type & N_TYPE) == N_INDR && !onlyDefineds)
-        lazyUndefineds.push_back(CachedHashStringRef(strtab + sym.n_value));
-    } else if (isUndef(sym) && !onlyDefineds) {
-      lazyUndefineds.push_back(CachedHashStringRef(strtab + sym.n_strx));
+  auto isDefined = [](const NList &sym) {
+    return !(sym.n_type & N_STAB) && (sym.n_type & N_EXT) && !isUndef(sym);
+  };
+  auto isAlias = [](const NList &sym) {
+    return (sym.n_type & N_TYPE) == N_INDR;
+  };
+  auto isReference = [](const NList &sym) {
+    return !(sym.n_type & N_STAB) && isUndef(sym);
+  };
+
+  std::vector<NameEntry *> defined;
+  if (!incompatible) {
+    size_t numRefs = 0;
+    for (const NList &sym : nList)
+      numRefs += isReference(sym) || (isDefined(sym) && isAlias(sym));
+    refs.reserve(numRefs);
+  }
+  // LTO's output redefines names that the bitcode files it was compiled from
+  // already own.
+  OwnerRank rank = lazy ? RankLazy : RankLive;
+  bool claims = !incompatible && !builtFromBitcode;
+  for (const NList &sym : nList) {
+    // TODO: Bound checking
+    if (isDefined(sym)) {
+      if (claims || incompatible) {
+        NameEntry *entry =
+            owners.intern(CachedHashStringRef(strtab + sym.n_strx));
+        if (incompatible) {
+          defined.push_back(entry);
+          continue;
+        }
+        entry->claim(rank, position);
+        if (lazy && entry->referenced.load(std::memory_order_relaxed))
+          hits.push_back(entry);
+      }
+      if (isAlias(sym) && !incompatible)
+        refs.push_back(
+            owners.intern(CachedHashStringRef(strtab + sym.n_value)));
+    } else if (isReference(sym) && !incompatible) {
+      refs.push_back(owners.intern(CachedHashStringRef(strtab + sym.n_strx)));
     }
   }
-}
-
-void ObjFile::registerLazy() {
-  for (const PendingSymbol &p : lazyDefineds)
-    symbols[p.symIndex] = symtab->addLazyObject(p.name.val(), *this);
-  lazyDefineds = {};
-  lazyUndefineds = {};
+  if (!defined.empty()) {
+    std::lock_guard<std::mutex> lock(incompatibleMembersMutex);
+    incompatibleMembers.push_back({this, std::move(defined)});
+  }
 }
 
 void ObjFile::parseDebugInfo() {
@@ -2026,7 +2168,7 @@ DylibFile::DylibFile(MemoryBufferRef mb, DylibFile *umbrella,
     error("No LC_DYLD_INFO_ONLY or LC_DYLD_EXPORTS_TRIE found in " +
           toString(this));
   }
-  parseLater(*this);
+  queueInput(*this);
 }
 
 void DylibFile::parseExportedSymbols(uint32_t offset, uint32_t size) {
@@ -2066,15 +2208,16 @@ void DylibFile::recordExport(CachedHashStringRef name, DylibFile *file,
   pendingExports.push_back({name, file, owner, ownerIndex, isWeakDef, isTlv});
 }
 
-void DylibFile::replayExport(size_t i) {
-  const PendingExport &e = pendingExports[i];
-  e.owner->symbols[e.ownerIndex] =
-      symtab->addDylib(e.name.val(), e.file, e.isWeakDef, e.isTlv);
+void DylibFile::scan() {
+  for (const PendingExport &e : pendingExports)
+    owners.intern(e.name)->claim(e.isWeakDef ? RankWeakDylib : RankLazy,
+                                 position);
 }
 
 void DylibFile::registerExports() {
-  for (size_t i = 0, n = pendingExports.size(); i < n; ++i)
-    replayExport(i);
+  for (const PendingExport &e : pendingExports)
+    e.owner->symbols[e.ownerIndex] =
+        symtab->addDylib(e.name.val(), e.file, e.isWeakDef, e.isTlv);
   pendingExports = {};
 }
 
@@ -2251,7 +2394,7 @@ DylibFile::DylibFile(const InterfaceFile &interface, DylibFile *umbrella,
       break;
     }
   }
-  parseLater(*this);
+  queueInput(*this);
 }
 
 DylibFile::DylibFile(DylibFile *umbrella)
@@ -2449,7 +2592,7 @@ ArchiveFile::ArchiveFile(std::unique_ptr<object::Archive> &&f, bool forceHidden)
     : InputFile(ArchiveKind, f->getMemoryBufferRef()), file(std::move(f)),
       forceHidden(forceHidden) {}
 
-void ArchiveFile::addLazySymbols() {
+void ArchiveFile::addLazyMembers() {
   // Avoid calling getMemoryBufferRef() on zero-symbol archive
   // since that crashes.
   if (file->isEmpty())
@@ -2491,13 +2634,12 @@ void ArchiveFile::addLazySymbols() {
       continue;
     if (!seenLazy.insert(c.getChildOffset()).second)
       continue;
-    auto childFile = childToObjectFile(c, /*lazy=*/true, /*deferParse=*/true);
+    auto childFile = childToObjectFile(c, /*lazy=*/true);
     if (!childFile) {
       llvm::consumeError(childFile.takeError());
       unopenable.insert(c.getChildOffset());
       continue;
     }
-    parseLater(**childFile);
     inputFiles.insert(*childFile);
   }
   if (e)
@@ -2518,24 +2660,47 @@ void ArchiveFile::addLazySymbols() {
       continue;
     }
     if (unopenable.contains(member->getChildOffset()))
-      symtab->addLazyArchive(sym.getName(), this, sym);
+      unopenableSymbols.push_back(sym);
   }
+  if (!unopenableSymbols.empty() && position == UINT32_MAX) {
+    lazy = true;
+    queueInput(*this);
+  }
+}
+
+void ArchiveFile::scan(std::vector<NameEntry *> &hits) {
+  for (const object::Archive::Symbol &sym : unopenableSymbols) {
+    NameEntry *entry = owners.intern(CachedHashStringRef(sym.getName()));
+    entry->claim(RankLazy, position);
+    if (entry->referenced.load(std::memory_order_relaxed))
+      hits.push_back(entry);
+  }
+}
+
+void ArchiveFile::fetchUnopenable() {
+  for (const object::Archive::Symbol &sym : unopenableSymbols) {
+    NameEntry *entry = owners.find(CachedHashStringRef(sym.getName()));
+    if (entry && entry->referenced && entry->owner() == this)
+      fetch(sym);
+  }
+  // A later reference may need another of these members.
+  lazy = true;
 }
 
 static Expected<InputFile *>
 loadArchiveMember(MemoryBufferRef mb, uint32_t modTime, StringRef archiveName,
                   uint64_t offsetInArchive, bool forceHidden, bool compatArch,
-                  bool lazy, bool deferParse) {
+                  bool lazy) {
   if (config->zeroModTime)
     modTime = 0;
 
   switch (identify_magic(mb.getBuffer())) {
   case file_magic::macho_object:
     return make<ObjFile>(mb, modTime, archiveName, lazy, forceHidden,
-                         compatArch, /*builtFromBitcode=*/false, deferParse);
+                         compatArch);
   case file_magic::bitcode:
     return make<BitcodeFile>(mb, archiveName, offsetInArchive, lazy,
-                             forceHidden, compatArch, deferParse);
+                             forceHidden, compatArch);
   default:
     return createStringError(inconvertibleErrorCode(),
                              mb.getBufferIdentifier() +
@@ -2543,22 +2708,19 @@ loadArchiveMember(MemoryBufferRef mb, uint32_t modTime, StringRef archiveName,
   }
 }
 
-Error ArchiveFile::fetch(const object::Archive::Child &c, StringRef reason,
-                         bool deferParse) {
+Error ArchiveFile::fetch(const object::Archive::Child &c, StringRef reason) {
   if (!seen.insert(c.getChildOffset()).second)
     return Error::success();
-  auto childFile = childToObjectFile(c, /*lazy=*/false, deferParse);
-  if (!childFile)
-    return childFile.takeError();
+  auto file = childToObjectFile(c, /*lazy=*/false);
+  if (!file)
+    return file.takeError();
 
-  if (deferParse)
-    parseLater(**childFile);
-  inputFiles.insert(*childFile);
-  printArchiveMemberLoad(reason, *childFile);
+  inputFiles.insert(*file);
+  printArchiveMemberLoad(reason, *file);
   return Error::success();
 }
 
-void ArchiveFile::fetch(const object::Archive::Symbol &sym, bool deferParse) {
+void ArchiveFile::fetch(const object::Archive::Symbol &sym) {
   object::Archive::Child c =
       CHECK(sym.getMember(), toString(this) +
                                  ": could not get the member defining symbol " +
@@ -2571,14 +2733,14 @@ void ArchiveFile::fetch(const object::Archive::Symbol &sym, bool deferParse) {
 
   // ld64 doesn't demangle sym here even with -demangle.
   // Match that: intentionally don't call toMachOString().
-  if (Error e = fetch(c, symCopy.getName(), deferParse))
+  if (Error e = fetch(c, symCopy.getName()))
     error(toString(this) + ": could not get the member defining symbol " +
           toMachOString(symCopy) + ": " + toString(std::move(e)));
 }
 
 Expected<InputFile *>
-ArchiveFile::childToObjectFile(const llvm::object::Archive::Child &c, bool lazy,
-                               bool deferParse) {
+ArchiveFile::childToObjectFile(const llvm::object::Archive::Child &c,
+                               bool lazy) {
   Expected<MemoryBufferRef> mb = c.getMemoryBufferRef();
   if (!mb)
     return mb.takeError();
@@ -2588,8 +2750,7 @@ ArchiveFile::childToObjectFile(const llvm::object::Archive::Child &c, bool lazy,
     return modTime.takeError();
 
   return loadArchiveMember(*mb, toTimeT(*modTime), getName(),
-                           c.getChildOffset(), forceHidden, compatArch, lazy,
-                           deferParse);
+                           c.getChildOffset(), forceHidden, compatArch, lazy);
 }
 
 static macho::Symbol *createBitcodeSymbol(const lto::InputFile::Symbol &objSym,
@@ -2628,7 +2789,7 @@ static macho::Symbol *createBitcodeSymbol(const lto::InputFile::Symbol &objSym,
 
 BitcodeFile::BitcodeFile(MemoryBufferRef mb, StringRef archiveName,
                          uint64_t offsetInArchive, bool lazy, bool forceHidden,
-                         bool compatArch, bool deferParse)
+                         bool compatArch)
     : InputFile(BitcodeKind, mb, lazy), forceHidden(forceHidden) {
   this->archiveName = std::string(archiveName);
   this->compatArch = compatArch;
@@ -2654,12 +2815,7 @@ BitcodeFile::BitcodeFile(MemoryBufferRef mb, StringRef archiveName,
                                                sys::path::filename(path) + ")" +
                                                utostr(offsetInArchive)));
   obj = check(lto::InputFile::create(mbref));
-  if (deferParse)
-    return;
-  if (lazy)
-    parseLazy();
-  else
-    parse();
+  queueInput(*this);
 }
 
 void BitcodeFile::parse() {
@@ -2678,14 +2834,19 @@ void BitcodeFile::parse() {
       symbols[it.index()] = createBitcodeSymbol(it.value(), *this);
 }
 
-void BitcodeFile::parseLazy() {
-  symbols.resize(obj->symbols().size());
-  for (const auto &[i, objSym] : llvm::enumerate(obj->symbols())) {
-    if (!objSym.isUndefined()) {
-      symbols[i] = symtab->addLazyObject(saver().save(objSym.getName()), *this);
-      if (!lazy)
-        break;
+void BitcodeFile::scan(std::vector<NameEntry *> &hits) {
+  OwnerRank rank = lazy ? RankLazy : RankLive;
+  for (const lto::InputFile::Symbol &objSym : obj->symbols()) {
+    // The names belong to `obj`, which LTO takes over.
+    NameEntry *entry = owners.intern(CachedHashStringRef(objSym.getName()),
+                                     /*copyName=*/true);
+    if (objSym.isUndefined()) {
+      refs.push_back(entry);
+      continue;
     }
+    entry->claim(rank, position);
+    if (lazy && entry->referenced.load(std::memory_order_relaxed))
+      hits.push_back(entry);
   }
 }
 
@@ -2696,285 +2857,191 @@ std::string macho::replaceThinLTOSuffix(StringRef path) {
   return std::string(path);
 }
 
-static std::vector<InputFile *> pendingObjects;
+// Inputs that have been queued but not scanned yet.
+static std::vector<InputFile *> pendingInputs;
+// Names that referenceSymbol() was given since the last loadInputs().
+static std::vector<NameEntry *> pendingRoots;
+static bool loadingFinished = false;
 
-static std::vector<ObjFile *> pendingExtracts;
+void macho::queueInput(InputFile &file) {
+  assert(!loadingFinished && "input file created after loading has finished");
+  assert(file.position == UINT32_MAX && "input file queued twice");
+  if (inputs.size() >= UINT32_MAX)
+    fatal("too many input files");
+  file.position = inputs.size();
+  inputs.push_back(&file);
+  pendingInputs.push_back(&file);
+}
 
-// Parses a batch of files using mold-style command-line-order resolution:
-// 1. If any archive members are lazy, scan ObjFile symtabs in parallel and
-//    build a 64-shard command-line-priority owner map to determine which
-//    archive members are reachable (markLiveObjects).
-// 2. Parse live files and register remaining lazy members in CLI order
-//    (initially-live, then newly-extracted, then still-lazy).
-static void parseBatch(ArrayRef<InputFile *> files) {
-  if (files.empty())
-    return;
+void macho::referenceSymbol(StringRef name) {
+  if (!loadingFinished)
+    pendingRoots.push_back(
+        owners.intern(CachedHashStringRef(name), /*copyName=*/true));
+}
 
-  bool hasLazy = llvm::any_of(files, [](InputFile *f) { return f->lazy; });
+bool macho::hasDefinition(StringRef name) {
+  if (loadingFinished)
+    return false;
+  NameEntry *entry = owners.find(CachedHashStringRef(name));
+  return entry && entry->owner();
+}
 
-  // Track which files were initially non-lazy so direct command-line objects
-  // take precedence over extracted archive members for weak definitions (e.g.,
-  // weak-definition-in-main-file.s), while extracted archive members are still
-  // finalized in strict command-line order.
-  SmallVector<bool> wasInitiallyLazy(files.size(), false);
-  for (size_t i = 0; i < files.size(); ++i)
-    wasInitiallyLazy[i] = files[i]->lazy;
+static void scanInput(InputFile *file, std::vector<NameEntry *> &hits) {
+  if (auto *obj = dyn_cast<ObjFile>(file)) {
+    if (target->wordSize == 8)
+      obj->scan<LP64>(hits);
+    else
+      obj->scan<ILP32>(hits);
+  } else if (auto *dylib = dyn_cast<DylibFile>(file)) {
+    dylib->scan();
+  } else if (auto *bitcode = dyn_cast<BitcodeFile>(file)) {
+    bitcode->scan(hits);
+  } else {
+    cast<ArchiveFile>(file)->scan(hits);
+  }
+}
 
-  std::vector<InputFile *> extractedFromPriorBatch;
-  if (hasLazy) {
+static void parseInput(InputFile *file) {
+  if (auto *obj = dyn_cast<ObjFile>(file)) {
+    if (target->wordSize == 8)
+      obj->parse<LP64>();
+    else
+      obj->parse<ILP32>();
+  } else if (auto *dylib = dyn_cast<DylibFile>(file)) {
+    dylib->registerExports();
+  } else if (auto *bitcode = dyn_cast<BitcodeFile>(file)) {
+    bitcode->parse();
+  } else {
+    cast<ArchiveFile>(file)->fetchUnopenable();
+  }
+}
+
+void macho::loadInputs() {
+  while (!pendingInputs.empty() || !pendingRoots.empty()) {
+    std::vector<InputFile *> files = std::move(pendingInputs);
+    std::vector<NameEntry *> roots = std::move(pendingRoots);
+    pendingInputs.clear();
+    pendingRoots.clear();
+
+    std::vector<std::vector<NameEntry *>> hits(files.size());
     {
       TimeTraceScope timeScope("Scan input symtabs");
-      parallelForEach(files, [](InputFile *f) {
-        auto *obj = dyn_cast<ObjFile>(f);
-        if (!obj)
-          return;
-        if (target->wordSize == 8)
-          obj->scanLazy<LP64>();
-        else
-          obj->scanLazy<ILP32>();
+      parallelFor(0, files.size(),
+                  [&](size_t i) { scanInput(files[i], hits[i]); });
+    }
+
+    std::vector<InputFile *> notLazy;
+    for (InputFile *file : files)
+      if (!file->lazy)
+        notLazy.push_back(file);
+    std::vector<InputFile *> loaded;
+    {
+      TimeTraceScope timeScope("Mark live archive members");
+      auto load = [&](InputFile *file, const NameEntry *reason) {
+        file->lazy = false;
+        if (!isa<ArchiveFile>(file))
+          printArchiveMemberLoad(reason->name(), file);
+        loaded.push_back(file);
+      };
+
+      for (NameEntry *entry : roots) {
+        entry->referenced.store(true, std::memory_order_relaxed);
+        InputFile *owner = entry->owner();
+        if (owner && owner->lazy)
+          load(owner, entry);
+      }
+      for (size_t i = 0; i < files.size(); ++i)
+        for (NameEntry *entry : hits[i])
+          if (files[i]->lazy && entry->owner() == files[i])
+            load(files[i], entry);
+      hits = {};
+
+      // Traverse references level by level in parallel, loading lazy files in
+      // deterministic order so -why_load output does not depend on thread
+      // timing.
+      struct Found {
+        InputFile *file;
+        NameEntry *reason;
+      };
+      std::vector<std::vector<Found>> found;
+      std::vector<InputFile *> level = notLazy;
+      level.insert(level.end(), loaded.begin(), loaded.end());
+      while (!level.empty()) {
+        found.assign(level.size(), {});
+        parallelFor(0, level.size(), [&](size_t i) {
+          InputFile *file = level[i];
+          uint32_t index = i;
+          for (NameEntry *entry : file->refs) {
+            if (!entry->referenced.load(std::memory_order_relaxed))
+              entry->referenced.store(true, std::memory_order_relaxed);
+            InputFile *owner = entry->owner();
+            if (!owner || !owner->lazy)
+              continue;
+            uint32_t cur = owner->discoveredBy.load(std::memory_order_relaxed);
+            while (index < cur) {
+              if (owner->discoveredBy.compare_exchange_weak(
+                      cur, index, std::memory_order_relaxed)) {
+                found[i].push_back({owner, entry});
+                break;
+              }
+            }
+          }
+          file->refs = {};
+        });
+
+        size_t numLoaded = loaded.size();
+        for (size_t i = 0; i < level.size(); ++i)
+          for (const Found &f : found[i])
+            if (f.file->lazy &&
+                f.file->discoveredBy.load(std::memory_order_relaxed) == i)
+              load(f.file, f.reason);
+        level.assign(loaded.begin() + numLoaded, loaded.end());
+      }
+
+      llvm::sort(incompatibleMembers, [](const auto &a, const auto &b) {
+        return a.first->position < b.first->position;
+      });
+      llvm::erase_if(incompatibleMembers, [&](const auto &member) {
+        InputFile *file = member.first;
+        for (NameEntry *entry : member.second) {
+          if (entry->referenced.load(std::memory_order_relaxed) &&
+              packOwner(RankLazy, file->position) >
+                  entry->ownerKey.load(std::memory_order_relaxed)) {
+            load(file, entry);
+            return true;
+          }
+        }
+        return false;
       });
     }
 
-    TimeTraceScope timeScope("Mark live archive members");
-    // Precedence for deciding which file satisfies a reference during
-    // markLiveObjects():
-    //   3: live ObjFile / BitcodeFile defined or common symbol
-    //   2: strong DylibFile export OR lazy ObjFile / BitcodeFile (ties broken
-    //      by command-line order — earlier file wins)
-    //   1: weak DylibFile export (always overridden by a lazy archive member)
-    struct Owner {
-      InputFile *lazyFile;
-      uint8_t rank;
-      bool fromPriorBatch;
-    };
-    constexpr unsigned shardBits = 6;
-    constexpr size_t numShards = 1 << shardBits;
-    auto shardIndex = [](CachedHashStringRef name) -> size_t {
-      return name.hash() >> (32 - shardBits);
-    };
-    const size_t numChunks = std::min<size_t>(files.size(), numShards);
-    struct OwnerEntry {
-      CachedHashStringRef name;
-      Owner owner;
-    };
-    std::vector<std::array<std::vector<OwnerEntry>, numShards>> chunkEntries(
-        numChunks);
-
-    parallelFor(0, numChunks, [&](size_t c) {
-      size_t begin = c * files.size() / numChunks;
-      size_t end = (c + 1) * files.size() / numChunks;
-      auto &buckets = chunkEntries[c];
-      auto emit = [&](CachedHashStringRef name, Owner o) {
-        buckets[shardIndex(name)].push_back({name, o});
-      };
-      for (size_t fi = begin; fi < end; ++fi) {
-        InputFile *f = files[fi];
-        if (auto *obj = dyn_cast<ObjFile>(f)) {
-          Owner o = obj->lazy ? Owner{obj, 2, false} : Owner{nullptr, 3, false};
-          for (const auto &p : obj->getLazyDefineds())
-            emit(p.name, o);
-        } else if (auto *dylib = dyn_cast<DylibFile>(f)) {
-          for (size_t i = 0, n = dylib->numExports(); i < n; ++i)
-            emit(dylib->exportName(i),
-                 {nullptr,
-                  static_cast<uint8_t>(dylib->exportIsWeakDef(i) ? 1 : 2),
-                  false});
-        } else if (auto *bc = dyn_cast<BitcodeFile>(f)) {
-          if (bc->obj) {
-            Owner o = bc->lazy ? Owner{bc, 2, false} : Owner{nullptr, 3, false};
-            for (const lto::InputFile::Symbol &objSym : bc->obj->symbols())
-              if (!objSym.isUndefined())
-                emit(CachedHashStringRef(objSym.getName()), o);
-          }
-        }
-      }
+    // Parse non-lazy files first, then newly loaded lazy files, in input order.
+    TimeTraceScope timeScope("Add symbols");
+    llvm::sort(loaded, [](const InputFile *a, const InputFile *b) {
+      return a->position < b->position;
     });
-
-    std::array<std::vector<OwnerEntry>, numShards> priorEntries;
-    for (macho::Symbol *s : symtab->getSymbols()) {
-      CachedHashStringRef name(s->getName());
-      size_t sh = shardIndex(name);
-      if (isa<Defined>(s) || isa<CommonSymbol>(s))
-        priorEntries[sh].push_back({name, {nullptr, 3, true}});
-      else if (auto *dysym = dyn_cast<DylibSymbol>(s))
-        priorEntries[sh].push_back(
-            {name,
-             {nullptr, static_cast<uint8_t>(dysym->isWeakDef() ? 1 : 2),
-              true}});
-      else if (isa<LazyObject>(s))
-        priorEntries[sh].push_back({name, {s->getFile(), 2, true}});
-    }
-
-    std::array<DenseMap<CachedHashStringRef, Owner>, numShards> owners;
-    parallelFor(0, numShards, [&](size_t sh) {
-      auto &map = owners[sh];
-      size_t total = priorEntries[sh].size();
-      for (size_t c = 0; c < numChunks; ++c)
-        total += chunkEntries[c][sh].size();
-      map.reserve(total);
-      auto recordOwner = [&](const OwnerEntry &e) {
-        auto [it, inserted] = map.try_emplace(e.name, e.owner);
-        if (!inserted && e.owner.rank > it->second.rank)
-          it->second = e.owner;
-      };
-      for (const OwnerEntry &e : priorEntries[sh])
-        recordOwner(e);
-      for (size_t c = 0; c < numChunks; ++c) {
-        for (const OwnerEntry &e : chunkEntries[c][sh])
-          recordOwner(e);
-        chunkEntries[c][sh] = {};
-      }
-    });
-
-    struct RefHit {
-      InputFile *target;
-      StringRef reason;
-      bool fromPriorBatch;
-    };
-    std::vector<std::vector<RefHit>> chunkHits(numChunks);
-    parallelFor(0, numChunks, [&](size_t c) {
-      size_t begin = c * files.size() / numChunks;
-      size_t end = (c + 1) * files.size() / numChunks;
-      auto &hits = chunkHits[c];
-      auto checkRef = [&](CachedHashStringRef name) {
-        const auto &map = owners[shardIndex(name)];
-        auto it = map.find(name);
-        if (it != map.end() && it->second.lazyFile)
-          hits.push_back(
-              {it->second.lazyFile, name.val(), it->second.fromPriorBatch});
-      };
-      for (size_t fi = begin; fi < end; ++fi) {
-        InputFile *f = files[fi];
-        if (auto *obj = dyn_cast<ObjFile>(f)) {
-          if (!obj->lazy) {
-            for (CachedHashStringRef name : obj->getLazyUndefineds())
-              checkRef(name);
-          }
-        } else if (auto *bc = dyn_cast<BitcodeFile>(f)) {
-          if (!bc->lazy && bc->obj) {
-            for (const lto::InputFile::Symbol &objSym : bc->obj->symbols())
-              if (objSym.isUndefined())
-                checkRef(CachedHashStringRef(objSym.getName()));
-          }
-        }
-      }
-    });
-
-    std::vector<InputFile *> newlyLive;
-    auto activate = [&](InputFile *target, StringRef reason,
-                        bool fromPriorBatch) {
-      if (!target || !target->lazy)
-        return;
-      target->lazy = false;
-      printArchiveMemberLoad(reason, target);
-      newlyLive.push_back(target);
-      if (fromPriorBatch)
-        extractedFromPriorBatch.push_back(target);
-    };
-    auto markRef = [&](CachedHashStringRef name) {
-      const auto &map = owners[shardIndex(name)];
-      auto it = map.find(name);
-      if (it != map.end() && it->second.lazyFile)
-        activate(it->second.lazyFile, name.val(), it->second.fromPriorBatch);
-    };
-
-    for (macho::Symbol *s : symtab->getSymbols())
-      if (isa<Undefined>(s))
-        markRef(CachedHashStringRef(s->getName()));
-
-    for (size_t c = 0; c < numChunks; ++c)
-      for (const RefHit &h : chunkHits[c])
-        activate(h.target, h.reason, h.fromPriorBatch);
-
-    for (size_t i = 0; i < newlyLive.size(); ++i) {
-      if (auto *obj = dyn_cast<ObjFile>(newlyLive[i])) {
-        for (CachedHashStringRef name : obj->getLazyUndefineds())
-          markRef(name);
-      } else if (auto *bc = dyn_cast<BitcodeFile>(newlyLive[i])) {
-        if (bc->obj)
-          for (const lto::InputFile::Symbol &objSym : bc->obj->symbols())
-            if (objSym.isUndefined())
-              markRef(CachedHashStringRef(objSym.getName()));
-      }
-    }
+    for (InputFile *file : notLazy)
+      parseInput(file);
+    for (InputFile *file : loaded)
+      parseInput(file);
   }
-
-  // Finalize into symtab in strict command-line order:
-  // 1. Initially-live files (direct .o, dylibs, -all_load/-force_load/-ObjC).
-  // 2. Newly-extracted archive members (in command-line order).
-  // 3. Remaining still-lazy archive members (for post-createFiles() lookups).
-  TimeTraceScope finalizeScope("Add symbols");
-  auto finalizeFile = [](InputFile *f) {
-    if (auto *obj = dyn_cast<ObjFile>(f)) {
-      if (obj->lazy) {
-        obj->registerLazy();
-      } else {
-        obj->clearLazyScan();
-        if (target->wordSize == 8)
-          obj->parse<LP64>();
-        else
-          obj->parse<ILP32>();
-      }
-    } else if (auto *dylib = dyn_cast<DylibFile>(f)) {
-      dylib->registerExports();
-    } else {
-      auto *bitcode = cast<BitcodeFile>(f);
-      if (bitcode->lazy)
-        bitcode->parseLazy();
-      else
-        bitcode->parse();
-    }
-  };
-  for (size_t i = 0; i < files.size(); ++i)
-    if (!wasInitiallyLazy[i])
-      finalizeFile(files[i]);
-  for (size_t i = 0; i < files.size(); ++i)
-    if (wasInitiallyLazy[i] && !files[i]->lazy)
-      finalizeFile(files[i]);
-  for (InputFile *f : extractedFromPriorBatch)
-    finalizeFile(f);
-  for (size_t i = 0; i < files.size(); ++i)
-    if (files[i]->lazy)
-      finalizeFile(files[i]);
 }
 
-void macho::parseLater(InputFile &file) { pendingObjects.push_back(&file); }
-
-void macho::parsePendingObjects() {
-  parseBatch(pendingObjects);
-  pendingObjects.clear();
+void macho::finishLoading() {
+  loadingFinished = true;
+  parallelForEach(inputs, [](InputFile *file) { file->refs = {}; });
+  inputs = {};
+  incompatibleMembers = {};
+  owners.clear();
 }
 
-void macho::extract(InputFile &file, StringRef reason) {
-  if (!file.lazy)
-    return;
-  file.lazy = false;
-
-  printArchiveMemberLoad(reason, &file);
-
-  // Bitcode files stay eager. Which bitcode files LTO compiles, and which
-  // symbol it treats as prevailing, depends on the order they are parsed in
-  // relative to the rest of resolution -- see the "pending prevailing symbol"
-  // diagnostic in SymbolTable::addDefined().
-  if (auto *bitcode = dyn_cast<BitcodeFile>(&file)) {
-    bitcode->parse();
-    return;
-  }
-
-  pendingExtracts.push_back(&cast<ObjFile>(file));
-}
-
-void macho::parsePendingExtracts() {
-  parsePendingObjects();
-
-  for (size_t done = 0; done < pendingExtracts.size();) {
-    size_t end = pendingExtracts.size();
-    std::vector<InputFile *> round(pendingExtracts.begin() + done,
-                                   pendingExtracts.begin() + end);
-    parseBatch(round);
-    done = end;
-  }
-  pendingExtracts.clear();
+void macho::resetLoading() {
+  inputs = {};
+  incompatibleMembers = {};
+  owners.clear();
+  pendingInputs.clear();
+  pendingRoots.clear();
+  loadingFinished = false;
 }
 
 template void ObjFile::parse<LP64>();

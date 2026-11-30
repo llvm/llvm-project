@@ -417,9 +417,6 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
   InputFile *newFile = nullptr;
 
   file_magic magic = identify_magic(mbref.getBuffer());
-  if (isLazy &&
-      (magic == file_magic::macho_object || magic == file_magic::bitcode))
-    parsePendingObjects();
   switch (magic) {
   case file_magic::archive: {
     bool isCommandLineLoad = loadType != LoadType::LCLinkerOption;
@@ -470,7 +467,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
             reason = "-all_load";
             break;
           }
-          if (Error e = file->fetch(c, reason, /*deferParse=*/true)) {
+          if (Error e = file->fetch(c, reason)) {
             if (config->warnThinArchiveMissingMembers)
               warn(toString(file) + ": " + reason +
                    " failed to load archive member: " + toString(std::move(e)));
@@ -486,7 +483,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
       if (file->getArchive().hasSymbolTable()) {
         for (const object::Archive::Symbol &sym : file->getArchive().symbols())
           if (sym.getName().starts_with(objc::symbol_names::klass))
-            file->fetch(sym, /*deferParse=*/true);
+            file->fetch(sym);
       }
 
       // TODO: no need to look for ObjC sections for a given archive member if
@@ -510,7 +507,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
             archiveContents->push_back({path, isLazy, *mb});
           if (!hasObjCSection(*mb))
             continue;
-          if (Error e = file->fetch(c, "-ObjC", /*deferParse=*/true))
+          if (Error e = file->fetch(c, "-ObjC"))
             error(toString(file) + ": -ObjC failed to load archive member: " +
                   toString(std::move(e)));
         }
@@ -520,21 +517,14 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
       }
     }
     if (!archiveContents || archiveContents->empty())
-      file->addLazySymbols();
+      file->addLazyMembers();
     loadedArchives[path] = ArchiveFileInfo{file, isCommandLineLoad};
     newFile = file;
     break;
   }
-  case file_magic::macho_object: {
-    auto *obj = make<ObjFile>(mbref, getModTime(path), "", isLazy,
-                              /*forceHidden=*/false, /*compatArch=*/true,
-                              /*builtFromBitcode=*/false,
-                              /*deferParse=*/!isLazy);
-    if (!isLazy)
-      parseLater(*obj);
-    newFile = obj;
+  case file_magic::macho_object:
+    newFile = make<ObjFile>(mbref, getModTime(path), "", isLazy);
     break;
-  }
   case file_magic::macho_dynamically_linked_shared_lib:
   case file_magic::macho_dynamically_linked_shared_lib_stub:
   case file_magic::tapi_file:
@@ -542,16 +532,9 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
             loadDylib(mbref, nullptr, /*isBundleLoader=*/false, isExplicit))
       newFile = dylibFile;
     break;
-  case file_magic::bitcode: {
-    // Same as for object files.
-    auto *bitcode =
-        make<BitcodeFile>(mbref, "", 0, isLazy, /*forceHidden=*/false,
-                          /*compatArch=*/true, /*deferParse=*/!isLazy);
-    if (!isLazy)
-      parseLater(*bitcode);
-    newFile = bitcode;
+  case file_magic::bitcode:
+    newFile = make<BitcodeFile>(mbref, "", 0, isLazy);
     break;
-  }
   case file_magic::macho_executable:
   case file_magic::macho_bundle:
     // We only allow executable and bundle type here if it is used
@@ -566,14 +549,10 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
   }
   if (newFile && !isa<DylibFile>(newFile)) {
     if ((isa<ObjFile>(newFile) || isa<BitcodeFile>(newFile)) && newFile->lazy &&
-        config->forceLoadObjC) {
-      for (Symbol *sym : newFile->symbols)
-        if (sym && sym->getName().starts_with(objc::symbol_names::klass)) {
-          extract(*newFile, "-ObjC");
-          break;
-        }
-      if (newFile->lazy && hasObjCSection(mbref))
-        extract(*newFile, "-ObjC");
+        config->forceLoadObjC &&
+        (definesObjCClass(newFile) || hasObjCSection(mbref))) {
+      newFile->lazy = false;
+      printArchiveMemberLoad("-ObjC", newFile);
     }
 
     // printArchiveMemberLoad() prints both .a and .o names, so no need to
@@ -708,7 +687,6 @@ void macho::parseLCLinkerOption(
 }
 
 void macho::resolveLCLinkerOptions() {
-  parsePendingExtracts();
   while (!unprocessedLCLinkerOptions.empty()) {
     SmallVector<StringRef> LCLinkerOptions(unprocessedLCLinkerOptions);
     unprocessedLCLinkerOptions.clear();
@@ -763,7 +741,7 @@ void macho::resolveLCLinkerOptions() {
       checkAndCacheFramework(inputFile, file.path);
     }
 
-    parsePendingExtracts();
+    loadInputs();
   }
 }
 
@@ -1561,7 +1539,7 @@ static void createFiles(const InputArgList &args) {
       checkAndCacheFramework(inputFile, file.path);
 
       if (ArchiveFile *archive = dyn_cast<ArchiveFile>(inputFile))
-        archive->addLazySymbols();
+        archive->addLazyMembers();
     }
 
     if (!archiveContents.empty())
@@ -1673,17 +1651,15 @@ static void prepareObjCStubs() {
     os << names->selectorName << '\0';
 
     Symbol *classSym = symtab->find(names->classSymbolName);
-    bool needsEarlyUndefinedClassRef =
-        !classSym || isa<LazyArchive>(classSym) || isa<LazyObject>(classSym);
-    // Missing symbols need a placeholder for diagnostics, and lazy symbols need
-    // extraction before markLive(). Do not call addUndefined() for DylibSymbol
-    // here: live stubs reference them later in ObjCStubsSection::addEntry(),
-    // and adding them here would mark real dylib symbols referenced before dead
-    // stripping.
-    if (needsEarlyUndefinedClassRef) {
+    // Missing symbols need a placeholder for diagnostics, and a class that is
+    // defined in a lazy file needs that file loaded before markLive(). Do not
+    // call addUndefined() for DylibSymbol here: live stubs reference them later
+    // in ObjCStubsSection::addEntry(), and adding them here would mark real
+    // dylib symbols referenced before dead stripping.
+    if (!classSym) {
       classSym = symtab->addUndefined(names->classSymbolName, /*file=*/nullptr,
                                       /*isWeakRef=*/false);
-      parsePendingExtracts();
+      loadInputs();
     }
     in.objcStubs->recordClassSymbol(sym, classSym);
   }
@@ -1711,7 +1687,8 @@ static void referenceStubBinder() {
   bool needsStubHelper = config->outputType == MH_DYLIB ||
                          config->outputType == MH_EXECUTE ||
                          config->outputType == MH_BUNDLE;
-  if (!needsStubHelper || !symtab->find("dyld_stub_binder"))
+  if (!needsStubHelper ||
+      !(symtab->find("dyld_stub_binder") || hasDefinition("dyld_stub_binder")))
     return;
 
   // dyld_stub_binder is used by dyld to resolve lazy bindings. This code here
@@ -1722,7 +1699,7 @@ static void referenceStubBinder() {
   // StubHelperSection::setUp() adds a reference and errors out if
   // dyld_stub_binder doesn't exist in case it is actually needed.
   symtab->addUndefined("dyld_stub_binder", /*file=*/nullptr, /*isWeak=*/false);
-  parsePendingExtracts();
+  loadInputs();
 }
 
 static void createAliases() {
@@ -1878,6 +1855,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     in = InStruct();
 
     resetLoadedDylibs();
+    resetLoading();
     resetOutputSegments();
     resetWriter();
     InputFile::resetIdCount();
@@ -2505,7 +2483,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     {
       TimeTraceScope timeScope("Load input files");
       createFiles(args);
-      parsePendingExtracts();
+      loadInputs();
     }
 
     // Now that all dylibs have been loaded, search for those that should be
@@ -2551,7 +2529,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     handleExplicitExports();
 
     bool didCompileBitcodeFiles = compileBitcodeFiles();
-    parsePendingExtracts();
+    loadInputs();
 
     resolveLCLinkerOptions();
 
@@ -2576,6 +2554,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
       priorityBuilder.parseOrderFile(orderFile);
 
     referenceStubBinder();
+    finishLoading();
 
     // FIXME: should terminate the link early based on errors encountered so
     // far?

@@ -47,6 +47,7 @@ class Symbol;
 class Defined;
 class AliasSymbol;
 class Relocation;
+struct NameEntry;
 enum class RefState : uint8_t;
 
 // If --reproduce option is given, all input files are written
@@ -131,8 +132,17 @@ public:
   // Provides an easy way to sort InputFiles deterministically.
   const int id;
 
-  // True if this is a lazy ObjFile or BitcodeFile.
+  // True if this is a lazy archive member or --start-lib object.
   bool lazy = false;
+
+  // Input order index set by queueInput().
+  uint32_t position = UINT32_MAX;
+
+  std::vector<NameEntry *> refs;
+
+  // Earliest index in the current BFS level that referenced a symbol owned by
+  // this lazy file, used to keep -why_load output deterministic.
+  std::atomic<uint32_t> discoveredBy{UINT32_MAX};
 
 protected:
   InputFile(Kind kind, MemoryBufferRef mb, bool lazy = false)
@@ -162,20 +172,11 @@ class ObjFile final : public InputFile {
 public:
   ObjFile(MemoryBufferRef mb, uint32_t modTime, StringRef archiveName,
           bool lazy = false, bool forceHidden = false, bool compatArch = true,
-          bool builtFromBitcode = false, bool deferParse = false);
+          bool builtFromBitcode = false);
   ArrayRef<llvm::MachO::data_in_code_entry> getDataInCode() const;
   ArrayRef<uint8_t> getOptimizationHints() const;
   template <class LP> void parse();
-  // parseLazy() split in two: scanLazy() collects the names this file defines
-  // and references (touching only per-file state), and registerLazy() adds the
-  // defined names to the symbol table.
-  template <class LP> void scanLazy();
-  void registerLazy();
-  void clearLazyScan() {
-    lazyDefineds = {};
-    lazyUndefineds = {};
-    symbols.clear();
-  }
+  template <class LP> void scan(std::vector<NameEntry *> &hits);
   template <class LP>
   void parseLinkerOptions(llvm::SmallVectorImpl<StringRef> &LinkerOptions);
   void parseDeferredRelocations();
@@ -198,20 +199,8 @@ public:
   llvm::DenseMap<ConcatInputSection *, FDE> fdes;
   std::vector<AliasSymbol *> aliases;
 
-  struct PendingSymbol {
-    llvm::CachedHashStringRef name;
-    uint32_t symIndex;
-  };
-  ArrayRef<PendingSymbol> getLazyDefineds() const { return lazyDefineds; }
-  ArrayRef<llvm::CachedHashStringRef> getLazyUndefineds() const {
-    return lazyUndefineds;
-  }
-
 private:
   llvm::once_flag initDwarf;
-  template <class LP> void parseLazy();
-  std::vector<PendingSymbol> lazyDefineds;
-  std::vector<llvm::CachedHashStringRef> lazyUndefineds;
   template <class SectionHeader> void parseSections(ArrayRef<SectionHeader>);
   template <class LP>
   void parseSymbols(ArrayRef<typename LP::section> sectionHeaders,
@@ -255,16 +244,11 @@ public:
 
   void parseLoadCommands(MemoryBufferRef mb);
   void parseReexports(const llvm::MachO::InterfaceFile &interface);
-  // The constructor only records the exported symbols; registerExports()
-  // adds them to the symbol table. It runs from the batch the file was put
-  // on with parseLater(), so in file order. replayExport() does one of them.
+  // The constructor only records the exported symbols. loadInputs() calls
+  // scan() to claim their names, and then registerExports() to add them to the
+  // symbol table, in input order.
+  void scan();
   void registerExports();
-  size_t numExports() const { return pendingExports.size(); }
-  llvm::CachedHashStringRef exportName(size_t i) const {
-    return pendingExports[i].name;
-  }
-  bool exportIsWeakDef(size_t i) const { return pendingExports[i].isWeakDef; }
-  void replayExport(size_t i);
   bool isReferenced() const { return numReferencedSymbols > 0; }
   bool isExplicitlyLinked() const;
   void setExplicitlyLinked() { explicitlyLinked = true; }
@@ -338,19 +322,25 @@ class ArchiveFile final : public InputFile {
 public:
   explicit ArchiveFile(std::unique_ptr<llvm::object::Archive> &&file,
                        bool forceHidden);
-  void addLazySymbols();
-  void fetch(const llvm::object::Archive::Symbol &, bool deferParse = false);
+  // Queues every member that has not been fetched yet as a lazy input.
+  void addLazyMembers();
+  void fetch(const llvm::object::Archive::Symbol &);
   // LLD normally doesn't use Error for error-handling, but the underlying
   // Archive library does, so this is the cleanest way to wrap it.
-  Error fetch(const llvm::object::Archive::Child &, StringRef reason,
-              bool deferParse = false);
+  Error fetch(const llvm::object::Archive::Child &, StringRef reason);
   const llvm::object::Archive &getArchive() const { return *file; };
   static bool classof(const InputFile *f) { return f->kind() == ArchiveKind; }
 
+  // Missing thin archive members only error if referenced, so the archive
+  // stands in for them during scan().
+  void scan(std::vector<NameEntry *> &hits);
+  void fetchUnopenable();
+
 private:
   Expected<InputFile *> childToObjectFile(const llvm::object::Archive::Child &c,
-                                          bool lazy, bool deferParse = false);
+                                          bool lazy);
   std::unique_ptr<llvm::object::Archive> file;
+  std::vector<llvm::object::Archive::Symbol> unopenableSymbols;
   // Keep track of children fetched from the archive by tracking
   // which address offsets have been fetched already.
   llvm::DenseSet<uint64_t> seen;
@@ -363,11 +353,10 @@ class BitcodeFile final : public InputFile {
 public:
   explicit BitcodeFile(MemoryBufferRef mb, StringRef archiveName,
                        uint64_t offsetInArchive, bool lazy = false,
-                       bool forceHidden = false, bool compatArch = true,
-                       bool deferParse = false);
+                       bool forceHidden = false, bool compatArch = true);
   static bool classof(const InputFile *f) { return f->kind() == BitcodeKind; }
   void parse();
-  void parseLazy();
+  void scan(std::vector<NameEntry *> &hits);
 
   std::unique_ptr<llvm::lto::InputFile> obj;
   bool forceHidden;
@@ -381,14 +370,13 @@ std::optional<MemoryBufferRef> readFile(StringRef path);
 
 void parseDeferredRelocations();
 
-void extract(InputFile &file, StringRef reason);
-
-// Parses the files extract() has pulled into the link. May pull in more.
-void parsePendingExtracts();
-// Queues an input file from the command line to be resolved and parsed by the
-// next parsePendingObjects() in command-line order.
-void parseLater(InputFile &file);
-void parsePendingObjects();
+void queueInput(InputFile &file);
+void loadInputs();
+void referenceSymbol(StringRef name);
+bool definesObjCClass(const InputFile *file);
+bool hasDefinition(StringRef name);
+void finishLoading();
+void resetLoading();
 
 namespace detail {
 
