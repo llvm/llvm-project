@@ -510,6 +510,9 @@ protected:
   CaseMap CaseLabels;
   /// Stack of label information for loops and switch statements.
   llvm::SmallVector<LabelInfo> LabelInfoStack;
+  /// In a destructor body: where a return jumps to, so the subobjects are
+  /// still destroyed. See compileDestructor().
+  OptLabelTy DtorEpilogLabel = std::nullopt;
 
   const FunctionDecl *CompilingFunction = nullptr;
 };

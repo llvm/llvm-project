@@ -7028,7 +7028,11 @@ bool Compiler<Emitter>::visitReturnStmt(const ReturnStmt *RS) {
   }
 
   // Void return.
-  this->emitCleanup();
+  if (!this->emitCleanup())
+    return false;
+  if (DtorEpilogLabel)
+    return this->jump(*DtorEpilogLabel, RS);
+
   return this->emitRetVoid(RS);
 }
 
@@ -7932,8 +7936,16 @@ bool Compiler<Emitter>::compileDestructor(const CXXDestructorDecl *Dtor) {
     return false;
 
   if (!Dtor->isTrivial() && Dtor->getBody()) {
-    if (!this->visitStmt(Dtor->getBody()))
-      return false;
+    // If we return somewhere in the destructor body, we still need to destroy
+    // the members and bases.
+    LabelTy EpilogLabel = this->getLabel();
+    {
+      llvm::SaveAndRestore<OptLabelTy> SaveLabel(DtorEpilogLabel, EpilogLabel);
+      if (!this->visitStmt(Dtor->getBody()))
+        return false;
+    }
+    this->fallthrough(EpilogLabel);
+    this->emitLabel(EpilogLabel);
   }
 
   if (!this->emitThis(Dtor))
