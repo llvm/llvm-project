@@ -180,11 +180,11 @@ public:
     return (ScalableForceKind)Scalable == SK_AlwaysScalable;
   }
 
-  /// When enabling loop hints are provided we allow the vectorizer to change
-  /// the order of operations that is given by the scalar loop. This is not
-  /// enabled by default because can be unsafe or inefficient. For example,
-  /// reordering floating-point operations will change the way round-off
-  /// error accumulates in the loop.
+  /// \return true if the loop permits the vectorizer to change the order of
+  /// operations given by the scalar loop, which requires an fp_unsafe.enable
+  /// hint. This is not the default because it can be unsafe or inefficient.
+  /// For example, reordering floating-point operations will change the way
+  /// round-off error accumulates in the loop.
   LLVM_ABI bool allowReordering() const;
 
   bool isPotentiallyUnsafe() const {
@@ -194,12 +194,10 @@ public:
     // Otherwise, a sequence of vectorized loops, even without reduction,
     // could lead to different end results on the destination vectors.
     //
-    // An explicit fp_unsafe hint takes precedence over the vectorize.enable
-    // default.
-    if (FPUnsafe != FK_Undefined)
-      return FPUnsafe != FK_Enabled && PotentiallyUnsafe;
-
-    return getForce() != LoopVectorizeHints::FK_Enabled && PotentiallyUnsafe;
+    // Accepting those results requires an explicit fp_unsafe.enable hint,
+    // which Clang emits for the loop pragmas, so #pragma clang loop
+    // vectorize(enable) and #pragma omp simd are unaffected.
+    return FPUnsafe != FK_Enabled && PotentiallyUnsafe;
   }
 
   void setPotentiallyUnsafe() { PotentiallyUnsafe = true; }

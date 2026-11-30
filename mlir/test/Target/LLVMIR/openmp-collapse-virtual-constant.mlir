@@ -120,9 +120,10 @@ llvm.func @sink3(i32, i32, i32, i32)
 // VIRTUAL: br label %[[OUTER]]{{$}}
 // CHECK: call void @__kmpc_for_static_fini
 // CHECK: ret void
-// CHECK-DAG: ![[LOOP]] = distinct !{![[LOOP]], ![[PAR:[0-9]+]], ![[ENABLE:[0-9]+]]}
+// CHECK-DAG: ![[LOOP]] = distinct !{![[LOOP]], ![[PAR:[0-9]+]], ![[ENABLE:[0-9]+]], ![[FPU:[0-9]+]]}
 // CHECK-DAG: ![[PAR]] = !{!"llvm.loop.parallel_accesses", ![[GROUP]]}
 // CHECK-DAG: ![[ENABLE]] = !{!"llvm.loop.vectorize.enable"}
+// CHECK-DAG: ![[FPU]] = !{!"llvm.loop.vectorize.fp_unsafe.enable"}
 llvm.func @partial_simd(%a: !llvm.ptr, %n: i32) {
   %zero = llvm.mlir.constant(0 : i32) : i32
   %one = llvm.mlir.constant(1 : i32) : i32

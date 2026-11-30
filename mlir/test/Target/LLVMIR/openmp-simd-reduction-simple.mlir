@@ -91,6 +91,7 @@ llvm.func @_QPsimd_reduction(%arg0: !llvm.ptr {fir.bindc_name = "a", llvm.nocapt
 // CHECK:         ret void
 
 // CHECK: ![[ACCESS_GROUP]] = distinct !{}
-// CHECK: ![[LOOP]] = distinct !{![[LOOP]], ![[PARALLEL_ACCESS:.*]], ![[VECTORIZE:.*]]}
+// CHECK: ![[LOOP]] = distinct !{![[LOOP]], ![[PARALLEL_ACCESS:.*]], ![[VECTORIZE:.*]], ![[FPU:.*]]}
 // CHECK: ![[PARALLEL_ACCESS]] = !{!"llvm.loop.parallel_accesses", ![[ACCESS_GROUP]]}
 // CHECK: ![[VECTORIZE]] = !{!"llvm.loop.vectorize.enable"}
+// CHECK: ![[FPU]] = !{!"llvm.loop.vectorize.fp_unsafe.enable"}

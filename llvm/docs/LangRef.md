@@ -8291,12 +8291,12 @@ node has a single operand containing the name string:
 !1 = !{!"llvm.loop.vectorize.disable"}
 ```
 
-When `llvm.loop.vectorize.enable` is present, the Loop Vectorizer is also
-permitted to apply floating-point transforms that may change the computed
-result by default (equivalent to the behaviour of
-`#pragma clang loop vectorize(enable)`). This default can be overridden
-per-loop using `llvm.loop.vectorize.fp_unsafe.enable` /
-`llvm.loop.vectorize.fp_unsafe.disable` (see below).
+`llvm.loop.vectorize.enable` requests vectorization only. It does not permit
+the Loop Vectorizer to apply floating-point transforms that may change the
+computed result; use `llvm.loop.vectorize.fp_unsafe.enable` for that (see
+below). Note that `#pragma clang loop vectorize(enable)`,
+`#pragma clang loop vectorize_width(...)` and `#pragma omp simd` emit both
+nodes.
 
 #### '`llvm.loop.vectorize.fp_unsafe.enable`' and '`llvm.loop.vectorize.fp_unsafe.disable`' Metadata
 

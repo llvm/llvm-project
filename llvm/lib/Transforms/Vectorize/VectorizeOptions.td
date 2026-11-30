@@ -30,6 +30,9 @@ defm : BoolField<"enable-histogram-loop-vectorization", "false",
   "Enables autovectorization of some loops containing histograms">;
 defm : BoolField<"enable-if-conversion", "true",
   "Enable if-conversion during vectorization">;
+defm : BoolField<"force-fp-unsafe", "false",
+  "Allow reordering FP operations during vectorization, as if every loop "
+  "carried llvm.loop.vectorize.fp_unsafe.enable">;
 defm : BoolField<"hints-allow-reordering", "true",
   "Allow enabling loop hints to reorder FP operations during vectorization">;
 defm : BoolField<"lv-strided-pointer-ivs", "false",

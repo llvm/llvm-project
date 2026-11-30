@@ -115,15 +115,17 @@ void tl_private(int *a, int n) {
 }
 
 // HOST: ![[HLOOP1]] = distinct !{![[HLOOP1]], ![[HPA1:[0-9]+]],
-// HOST-SAME: ![[VEC:[0-9]+]]}
+// HOST-SAME: ![[VEC:[0-9]+]], ![[HFPU:[0-9]+]]}
 // HOST: ![[HPA1]] = !{!"llvm.loop.parallel_accesses", !{{[0-9]+}}}
 // HOST: ![[VEC]] = !{!"llvm.loop.vectorize.enable"}
-// HOST: ![[HLOOP2]] = distinct !{![[HLOOP2]], ![[HPA2:[0-9]+]], ![[VEC]]}
+// HOST: ![[HFPU]] = !{!"llvm.loop.vectorize.fp_unsafe.enable"}
+// HOST: ![[HLOOP2]] = distinct !{![[HLOOP2]], ![[HPA2:[0-9]+]], ![[VEC]], ![[HFPU]]}
 // HOST: ![[HPA2]] = !{!"llvm.loop.parallel_accesses", !{{[0-9]+}}}
 
 // DEV: ![[DLOOP1]] = distinct !{![[DLOOP1]], ![[DPA1:[0-9]+]],
-// DEV-SAME: ![[DVEC:[0-9]+]]}
+// DEV-SAME: ![[DVEC:[0-9]+]], ![[DFPU:[0-9]+]]}
 // DEV: ![[DPA1]] = !{!"llvm.loop.parallel_accesses", !{{[0-9]+}}}
 // DEV: ![[DVEC]] = !{!"llvm.loop.vectorize.enable"}
-// DEV: ![[DLOOP2]] = distinct !{![[DLOOP2]], ![[DPA2:[0-9]+]], ![[DVEC]]}
+// DEV: ![[DFPU]] = !{!"llvm.loop.vectorize.fp_unsafe.enable"}
+// DEV: ![[DLOOP2]] = distinct !{![[DLOOP2]], ![[DPA2:[0-9]+]], ![[DVEC]], ![[DFPU]]}
 // DEV: ![[DPA2]] = !{!"llvm.loop.parallel_accesses", !{{[0-9]+}}}
