@@ -1942,9 +1942,17 @@ void ModuleBitcodeWriter::writeMDFunctionLocalContext(
   Record.push_back(N->getInlinedCalls().size());
   for (const FLInlinedCall &InlinedCall : N->getInlinedCalls()) {
     Record.push_back(InlinedCall.SrcLocIdx.asRaw());
-    Record.push_back(InlinedCall.InlinedAtIdx.asRaw());
+    // Since Uniquable is 1 bit of information, but we can't use an abbreviation
+    // to give it a fixed 1-bit record, we instead share the InlinedAt and
+    // Uniquable fields in a single record; InlinedAt is the most likely field
+    // to fit in 4 bits, which gives a good chance that we can store both in a
+    // single record, and at worst we use the same number of records as the
+    // split version.
+    uint32_t InlinedAtUniquable =
+        ((uint32_t)InlinedCall.InlinedAtIdx.asRaw() << 1) |
+        InlinedCall.Uniquable;
+    Record.push_back(InlinedAtUniquable);
     // Don't record MaxAtomGroup, as it is a transient field.
-    Record.push_back(InlinedCall.Uniquable);
     Record.push_back(VE.getMetadataID(InlinedCall.InlineeContext));
   }
   Stream.EmitRecord(bitc::METADATA_FLMD, Record, Abbrev);

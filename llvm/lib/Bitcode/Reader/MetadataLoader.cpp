@@ -2660,7 +2660,7 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     // InlinedCalls
     uint64_t NumInlinedCalls = Record[CurrentRecord++];
     // Check we have exactly enough remaining records for NumInlinedCalls.
-    if (NumRecords - CurrentRecord != (NumInlinedCalls * 4))
+    if (NumRecords - CurrentRecord != (NumInlinedCalls * 3))
       return error("Invalid record");
     // NB: Keeping the FwdRefs array as a raw pointer won't work if this
     // function recurses from here or if the root array otherwise ends up being
@@ -2669,8 +2669,10 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     for (uint64_t InlinedCallIdx = 0; InlinedCallIdx < NumInlinedCalls;
          ++InlinedCallIdx) {
       uint32_t RawSrcLocIdx = Record[CurrentRecord++];
-      uint16_t RawInlinedAtIdx = Record[CurrentRecord++];
-      bool Uniquable = Record[CurrentRecord++];
+      // InlinedAtIdx + Uniquable share a record to save space.
+      uint32_t RawInlinedAtUniquable = Record[CurrentRecord++];
+      uint16_t RawInlinedAtIdx = RawInlinedAtUniquable >> 1;
+      bool Uniquable = RawInlinedAtUniquable & 1;
       uint64_t InlineeContext = Record[CurrentRecord++];
       auto *InlineeMD = getMD(InlineeContext);
       if (MDFunctionLocalContext *InlineeFLContext =
