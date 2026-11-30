@@ -28,7 +28,7 @@
 // OBJDUMP-BOLT-NEXT: 400010: ret
 
 // EHFRAME-BOLT:      0x400000: CFA=WSP
-// EHFRAME-BOLT-NEXT: 0x400008: CFA=WSP: W19=same
+// EHFRAME-BOLT-NEXT: 0x40000c: CFA=WSP: W19=same
 
   .globl direct_branch
   .type direct_branch,@function
@@ -66,7 +66,7 @@ direct_branch:
 // OBJDUMP-BOLT-NEXT: 400028: ret
 
 // EHFRAME-BOLT:      0x400014: CFA=WSP
-// EHFRAME-BOLT-NEXT: 0x40001c: CFA=WSP: W19=same
+// EHFRAME-BOLT-NEXT: 0x400020: CFA=WSP: W19=same
 
   .globl conditional_branch
   .type conditional_branch,@function
@@ -102,7 +102,7 @@ conditional_branch:
 // OBJDUMP-BOLT-NEXT: 400038: ret
 
 // EHFRAME-BOLT:      0x40002c: CFA=WSP
-// EHFRAME-BOLT-NEXT: 0x400030: CFA=WSP: W19=same
+// EHFRAME-BOLT-NEXT: 0x400034: CFA=WSP: W19=same
 
   .globl conditional_branch_same_target
   .type conditional_branch_same_target,@function
@@ -135,7 +135,7 @@ conditional_branch_same_target:
 // OBJDUMP-BOLT-NEXT: 400048: b       0x400040
 
 // EHFRAME-BOLT:      0x40003c: CFA=WSP
-// EHFRAME-BOLT-NEXT: 0x400048: CFA=WSP: W19=same
+// EHFRAME-BOLT-EMPTY:
 
   .globl conditional_branch_at_function_end
   .type conditional_branch_at_function_end,@function
