@@ -20,7 +20,6 @@ def AnAttr : Attr<AnAttrPred, "an attribute (got {{reformat($_self)}})">;
 def OtherAttr : Attr<AnAttrPred, "another attribute {{reformat($_self)}}">;
 def NoOpAttrPred : CPred<"attrPredNoOp($_self)">;
 def NoOpAttr : Attr<NoOpAttrPred, "a standalone attribute">;
-def SummaryOpAttr : Attr<NoOpAttrPred, "an attribute on {{($_op).getName()}}">;
 
 def ASuccessorPred : CPred<"successorPred($_self, $_op)">;
 def ASuccessor : Successor<ASuccessorPred, "a successor">;
@@ -56,7 +55,7 @@ def OpC : NS_Op<"op_c"> {
 }
 
 def OpD : NS_Op<"op_d"> {
-  let arguments = (ins NoOpAttr:$a, SummaryOpAttr:$b);
+  let arguments = (ins NoOpAttr:$a);
 }
 
 /// Test that a type contraint was generated.
@@ -100,14 +99,6 @@ def OpD : NS_Op<"op_d"> {
 // CHECK-NEXT:       << "' failed to satisfy constraint: a standalone attribute";
 // CHECK:    static ::llvm::LogicalResult [[$NO_OP_ATTR_CONSTRAINT]](
 // CHECK-NEXT: ::mlir::Operation *op, ::mlir::Attribute attr, ::llvm::StringRef attrName) {
-
-/// Test that an attribute constraint whose summary references $_op only
-/// generates the overload taking op.
-// CHECK:    static ::llvm::LogicalResult __mlir_ods_local_attr_constraint{{.*}}(
-// CHECK-NEXT: ::mlir::Operation *op, ::mlir::Attribute attr, ::llvm::StringRef attrName) {
-// CHECK-NEXT: if (attr && !((attrPredNoOp(attr))))
-// CHECK-NEXT:   return op->emitOpError() << "attribute '" << attrName
-// CHECK-NEXT:       << "' failed to satisfy constraint: an attribute on " << (*op).getName() << "";
 
 /// Test that a successor contraint was generated.
 // CHECK:    static ::llvm::LogicalResult [[$A_SUCCESSOR_CONSTRAINT:__mlir_ods_local_successor_constraint.*]](

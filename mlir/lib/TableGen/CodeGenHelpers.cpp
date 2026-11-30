@@ -503,9 +503,5 @@ std::string mlir::tblgen::escapeString(StringRef value) {
 
 bool mlir::tblgen::constraintReferencesOp(const Constraint &constraint) {
   Pred pred = constraint.getPredicate();
-  if (!pred.isNull() && StringRef(pred.getCondition()).contains("$_op"))
-    return true;
-  // `buildErrorStreamingString` expands `{{...}}` in the summary via `tgfmt`
-  // into diagnostic C++ code, so `$_op` there requires an `op` parameter too.
-  return constraint.getSummary().contains("$_op");
+  return !pred.isNull() && StringRef(pred.getCondition()).contains("$_op");
 }
