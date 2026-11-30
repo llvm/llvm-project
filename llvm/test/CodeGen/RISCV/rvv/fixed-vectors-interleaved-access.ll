@@ -2283,3 +2283,70 @@ define <4 x i8> @maskedload_factor5_one_active(ptr %ptr) {
   %v0 = shufflevector <20 x i8> %interleaved.vec, <20 x i8> poison, <4 x i32> <i32 0, i32 5, i32 10, i32 15>
   ret <4 x i8> %v0
 }
+
+define {<4 x i32>, <4 x i32>} @vpload_factor3_evl4(ptr %ptr) {
+; CHECK-LABEL: vpload_factor3_evl4:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a1, 12
+; CHECK-NEXT:    vsetivli zero, 2, e32, m1, ta, ma
+; CHECK-NEXT:    vlsseg2e32.v v8, (a0), a1
+; CHECK-NEXT:    ret
+    %wide = call <12 x i32> @llvm.vp.load.v12i32.p0(ptr %ptr, <12 x i1> <i1 1, i1 1, i1 0, i1 1, i1 1, i1 0, i1 1, i1 1, i1 0, i1 1, i1 1, i1 0>, i32 4)
+    %first = shufflevector <12 x i32> %wide, <12 x i32> poison,
+                          <4 x i32> <i32 0, i32 3, i32 6, i32 9>
+    %second = shufflevector <12 x i32> %wide, <12 x i32> poison,
+                           <4 x i32> <i32 1, i32 4, i32 7, i32 10>
+    %result = insertvalue {<4 x i32>, <4 x i32>} poison,
+                          <4 x i32> %first, 0
+    %complete = insertvalue {<4 x i32>, <4 x i32>} %result,
+                            <4 x i32> %second, 1
+    ret {<4 x i32>, <4 x i32>} %complete
+  }
+
+define {<4 x i32>, <4 x i32>} @maskedload_factor3_maskfactor2(ptr %ptr) {
+; CHECK-LABEL: maskedload_factor3_maskfactor2:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a1, 7
+; CHECK-NEXT:    addi a1, a1, 1911
+; CHECK-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
+; CHECK-NEXT:    vmv.s.x v0, a1
+; CHECK-NEXT:    vle32.v v12, (a0), v0.t
+; CHECK-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
+; CHECK-NEXT:    vmv.v.i v0, 4
+; CHECK-NEXT:    vsetivli zero, 8, e32, m4, ta, ma
+; CHECK-NEXT:    vslidedown.vi v16, v12, 8
+; CHECK-NEXT:    vsetivli zero, 4, e32, m2, ta, ma
+; CHECK-NEXT:    vslidedown.vi v8, v12, 4
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, mu
+; CHECK-NEXT:    vslidedown.vi v14, v16, 1
+; CHECK-NEXT:    vslideup.vi v14, v16, 2, v0.t
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vmv.v.i v10, 12
+; CHECK-NEXT:    vwaddu.vv v18, v12, v8
+; CHECK-NEXT:    li a0, -1
+; CHECK-NEXT:    vwmaccu.vx v18, a0, v8
+; CHECK-NEXT:    vmv.v.v v0, v10
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vmerge.vvm v8, v18, v14, v0
+; CHECK-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
+; CHECK-NEXT:    vmv.v.i v0, 2
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, mu
+; CHECK-NEXT:    vslidedown.vi v14, v12, 1
+; CHECK-NEXT:    vslidedown.vi v14, v12, 4, v0.t
+; CHECK-NEXT:    vsetivli zero, 4, e32, m2, ta, ma
+; CHECK-NEXT:    vslidedown.vi v12, v16, 4
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vwaddu.vv v18, v16, v12
+; CHECK-NEXT:    vwmaccu.vx v18, a0, v12
+; CHECK-NEXT:    vmv1r.v v0, v10
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vmerge.vvm v10, v14, v18, v0
+; CHECK-NEXT:    vmv1r.v v9, v10
+; CHECK-NEXT:    ret
+  %interleaved.vec = call <16 x i32> @llvm.vp.load.v16i32.p0(ptr %ptr, <16 x i1> <i1 1, i1 1, i1 1, i1 0, i1 1, i1 1, i1 1, i1 0, i1 1, i1 1, i1 1, i1 0, i1 1, i1 1, i1 1, i1 0>, i32 16)
+  %v0 = shufflevector <16 x i32> %interleaved.vec, <16 x i32> poison, <4 x i32> <i32 0, i32 4, i32 8, i32 12>
+  %v1 = shufflevector <16 x i32> %interleaved.vec, <16 x i32> poison, <4 x i32> <i32 1, i32 5, i32 9, i32 13>
+  %res0 = insertvalue {<4 x i32>, <4 x i32>} poison, <4 x i32> %v0, 0
+  %res1 = insertvalue {<4 x i32>, <4 x i32>} %res0, <4 x i32> %v1, 1
+  ret {<4 x i32>, <4 x i32>} %res1
+}
