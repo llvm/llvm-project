@@ -1740,7 +1740,8 @@ DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
     lldb_index_enabled = true;
   if (ModuleList::GetGlobalModuleListProperties()
           .GetEnableLLDBIndexCacheMemoryModules() &&
-      type == eLLDBIndexTypeMemoryModuleSymtab)
+      (type == eLLDBIndexTypeMemoryModuleSymtab ||
+       type == eLLDBIndexTypeMemoryModuleHeaderBytes))
     lldb_index_enabled = true;
   if (!lldb_index_enabled)
     return nullptr;

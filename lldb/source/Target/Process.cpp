@@ -2915,7 +2915,8 @@ llvm::Expected<ModuleSP> Process::ReadModuleFromMemoryWithCachedHeader(
   // may not be unique.
   DataFileCache *cache = nullptr;
   if (IsLiveDebugSession() && !GetDisableMemoryCache())
-    cache = Module::GetIndexCache(/*memory_module=*/true);
+    cache = Module::GetIndexCache(
+        Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleHeaderBytes);
   if (!cache)
     return ReadModuleFromMemory(file_spec, header_addr, size_to_read);
 
