@@ -61,8 +61,11 @@ const Scope *FindModuleOrSubmoduleContaining(const Scope &start) {
 }
 
 const Scope *FindModuleFileContaining(const Scope &start) {
-  return FindScopeContaining(
-      start, [](const Scope &scope) { return scope.IsModuleFile(); });
+  // The innermost module or submodule decides. A submodule that is being
+  // compiled is not a module file, although the scope of its ancestor module
+  // was read from one.
+  const Scope *scope{FindModuleOrSubmoduleContaining(start)};
+  return scope && scope->IsModuleFile() ? scope : nullptr;
 }
 
 const Scope &GetProgramUnitContaining(const Scope &start) {
