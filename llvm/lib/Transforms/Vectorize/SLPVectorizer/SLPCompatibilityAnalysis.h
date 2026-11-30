@@ -405,7 +405,7 @@ bool areRegionScalars(ArrayRef<Value *> VL, const DominatorTree &DT,
 /// executed as often as the entry block and can be vectorized before the first
 /// of them in the entry block, nullptr otherwise.
 BasicBlock *getSESERegionEntry(ArrayRef<Value *> VL, const InstructionsState &S,
-                               const DominatorTree &DT);
+                               const DominatorTree &DT, const LoopInfo &LI);
 
 /// \returns the main or alternate operation from \p S matching \p I, together
 /// with the operands of \p I adjusted to the selected operation.

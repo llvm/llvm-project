@@ -1782,15 +1782,22 @@ use:
   ret void
 }
 
-; The lanes before and after the inner loop are control equivalent.
-define void @control_equivalent_inner_loop(ptr %p, ptr %q, i32 %n) {
-; CHECK-LABEL: define void @control_equivalent_inner_loop(
+; The inner loop between the lanes is not a part of the region.
+define void @inner_loop_between_lanes(ptr %p, ptr %q, i32 %n) {
+; CHECK-LABEL: define void @inner_loop_between_lanes(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i32 [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[P]], align 4
+; CHECK-NEXT:    [[X0:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 1
+; CHECK-NEXT:    [[X1:%.*]] = load i32, ptr [[P1]], align 4
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    [[X2:%.*]] = load i32, ptr [[P2]], align 4
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    [[X3:%.*]] = load i32, ptr [[P3]], align 4
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
-; CHECK-NEXT:    [[TMP1:%.*]] = mul <4 x i32> [[TMP0]], <i32 3, i32 5, i32 7, i32 9>
+; CHECK-NEXT:    [[M0:%.*]] = mul i32 [[X0]], 3
+; CHECK-NEXT:    [[M1:%.*]] = mul i32 [[X1]], 5
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[BB]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
@@ -1799,9 +1806,17 @@ define void @control_equivalent_inner_loop(ptr %p, ptr %q, i32 %n) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[AFTER:.*]]
 ; CHECK:       [[AFTER]]:
+; CHECK-NEXT:    [[M2:%.*]] = mul i32 [[X2]], 7
+; CHECK-NEXT:    [[M3:%.*]] = mul i32 [[X3]], 9
 ; CHECK-NEXT:    br label %[[USE:.*]]
 ; CHECK:       [[USE]]:
-; CHECK-NEXT:    store <4 x i32> [[TMP1]], ptr [[Q]], align 4
+; CHECK-NEXT:    store i32 [[M0]], ptr [[Q]], align 4
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 1
+; CHECK-NEXT:    store i32 [[M1]], ptr [[Q1]], align 4
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 2
+; CHECK-NEXT:    store i32 [[M2]], ptr [[Q2]], align 4
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
+; CHECK-NEXT:    store i32 [[M3]], ptr [[Q3]], align 4
 ; CHECK-NEXT:    ret void
 ;
 entry:

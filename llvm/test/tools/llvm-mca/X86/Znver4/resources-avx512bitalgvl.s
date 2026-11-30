@@ -72,9 +72,9 @@ vpshufbitqmb    (%rdi), %ymm17, %k2 {%k1}
 # CHECK-NEXT:  1      8     0.50    *                   vpopcntw	(%rdi), %ymm0 {%k1}
 # CHECK-NEXT:  1      1     0.25                        vpopcntw	%ymm1, %ymm0 {%k1} {z}
 # CHECK-NEXT:  1      8     0.50    *                   vpopcntw	(%rdi), %ymm0 {%k1} {z}
-# CHECK-NEXT:  1      2     1.00                        vpshufbitqmb	%xmm16, %xmm17, %k2
+# CHECK-NEXT:  1      3     0.50                        vpshufbitqmb	%xmm16, %xmm17, %k2
 # CHECK-NEXT:  1      10    0.50    *                   vpshufbitqmb	(%rdi), %xmm17, %k2
-# CHECK-NEXT:  1      2     1.00                        vpshufbitqmb	%xmm16, %xmm17, %k2 {%k1}
+# CHECK-NEXT:  1      3     0.50                        vpshufbitqmb	%xmm16, %xmm17, %k2 {%k1}
 # CHECK-NEXT:  1      10    0.50    *                   vpshufbitqmb	(%rdi), %xmm17, %k2 {%k1}
 # CHECK-NEXT:  1      3     0.50                        vpshufbitqmb	%ymm16, %ymm17, %k2
 # CHECK-NEXT:  1      10    0.50    *                   vpshufbitqmb	(%rdi), %ymm17, %k2
@@ -108,7 +108,7 @@ vpshufbitqmb    (%rdi), %ymm17, %k2 {%k1}
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [13]   [14.0] [14.1] [14.2] [15.0] [15.1] [15.2] [16.0] [16.1]
-# CHECK-NEXT:  -      -      -      -      -      -      -      -     15.50  12.50  4.50   7.50   8.00   8.00    -     5.33   5.33   5.33   5.33   5.33   5.33    -      -
+# CHECK-NEXT:  -      -      -      -      -      -      -      -     14.50  10.50  4.50   8.50   8.00   8.00    -     5.33   5.33   5.33   5.33   5.33   5.33    -      -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [13]   [14.0] [14.1] [14.2] [15.0] [15.1] [15.2] [16.0] [16.1] Instructions:
@@ -136,9 +136,9 @@ vpshufbitqmb    (%rdi), %ymm17, %k2 {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25   0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpopcntw	(%rdi), %ymm0 {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25    -      -      -      -      -      -      -      -      -      -      -     vpopcntw	%ymm1, %ymm0 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.25   0.25   0.25   0.25   0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpopcntw	(%rdi), %ymm0 {%k1} {z}
-# CHECK-NEXT:  -      -      -      -      -      -      -      -     1.00   1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     vpshufbitqmb	%xmm16, %xmm17, %k2
+# CHECK-NEXT:  -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     vpshufbitqmb	%xmm16, %xmm17, %k2
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.50    -      -     0.50   0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpshufbitqmb	(%rdi), %xmm17, %k2
-# CHECK-NEXT:  -      -      -      -      -      -      -      -     1.00   1.00    -      -      -      -      -      -      -      -      -      -      -      -      -     vpshufbitqmb	%xmm16, %xmm17, %k2 {%k1}
+# CHECK-NEXT:  -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     vpshufbitqmb	%xmm16, %xmm17, %k2 {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.50    -      -     0.50   0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpshufbitqmb	(%rdi), %xmm17, %k2 {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.50    -      -     0.50    -      -      -      -      -      -      -      -      -      -      -     vpshufbitqmb	%ymm16, %ymm17, %k2
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     0.50    -      -     0.50   0.50   0.50    -     0.33   0.33   0.33   0.33   0.33   0.33    -      -     vpshufbitqmb	(%rdi), %ymm17, %k2

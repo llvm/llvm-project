@@ -1076,13 +1076,19 @@ bool areRegionScalars(ArrayRef<Value *> VL, const DominatorTree &DT,
 
 /// Checks if \p BB, dominated by \p Entry, is executed as often as \p Entry:
 /// every path from \p Entry passes \p BB before it leaves the blocks, dominated
-/// by \p Entry, or returns to \p Entry. The paths, ending with unreachable or
-/// in the cycles without exits, never return and do not matter.
+/// by \p Entry in the same loop (or out of loops), or returns to \p Entry. The
+/// paths, ending with unreachable, never return and do not matter.
 static bool isControlEquivalentToEntry(const BasicBlock *Entry,
                                        const BasicBlock *BB,
-                                       const DominatorTree &DT) {
-  // shortcut: the regions of more than 64 blocks are rejected, the walk is not
-  // cached; upgrade to the post-dominator tree, if it becomes available.
+                                       const DominatorTree &DT,
+                                       const LoopInfo &LI) {
+  assert(Entry != BB && "Expected a block other than the region entry.");
+  const Loop *L = LI.getLoopFor(Entry);
+  if (LI.getLoopFor(BB) != L)
+    return false;
+  // shortcut: the regions of more than 64 blocks are rejected and the lanes in
+  // the irreducible cycles are not detected; cache the walk and use the cycle
+  // info, if they matter.
   constexpr unsigned MaxBlocks = 64;
   SmallVector<const BasicBlock *> Worklist(successors(Entry));
   SmallPtrSet<const BasicBlock *, 8> Visited;
@@ -1091,7 +1097,7 @@ static bool isControlEquivalentToEntry(const BasicBlock *Entry,
     if (Succ == BB || !Visited.insert(Succ).second)
       continue;
     if (Succ == Entry || Visited.size() > MaxBlocks ||
-        !DT.dominates(Entry, Succ))
+        LI.getLoopFor(Succ) != L || !DT.dominates(Entry, Succ))
       return false;
     if (succ_empty(Succ) && !isa<UnreachableInst>(Succ->getTerminator()))
       return false;
@@ -1101,7 +1107,7 @@ static bool isControlEquivalentToEntry(const BasicBlock *Entry,
 }
 
 BasicBlock *getSESERegionEntry(ArrayRef<Value *> VL, const InstructionsState &S,
-                               const DominatorTree &DT) {
+                               const DominatorTree &DT, const LoopInfo &LI) {
   if (!S || S.isAltShuffle())
     return nullptr;
   // The non-schedulable instructions are safe to speculate, they can be moved
@@ -1144,7 +1150,7 @@ BasicBlock *getSESERegionEntry(ArrayRef<Value *> VL, const InstructionsState &S,
     return nullptr;
   // The scalars are executed as often as the vector code in the entry.
   if (any_of(Blocks, [&](const BasicBlock *BB) {
-        return BB != Entry && !isControlEquivalentToEntry(Entry, BB, DT);
+        return BB != Entry && !isControlEquivalentToEntry(Entry, BB, DT, LI);
       }))
     return nullptr;
   return Entry;

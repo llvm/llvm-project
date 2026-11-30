@@ -15,8 +15,6 @@ namespace llvm {
 class Triple;
 
 class LLVM_ABI MCAsmInfoELF : public MCAsmInfo {
-  virtual void anchor();
-
 protected:
   MCAsmInfoELF(const Triple &TT, const MCTargetOptions &Options);
 };
