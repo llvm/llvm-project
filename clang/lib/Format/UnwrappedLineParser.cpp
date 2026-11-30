@@ -3050,7 +3050,8 @@ bool UnwrappedLineParser::isFollowedByConditionalElse() const {
   return false;
 }
 
-// Returns whether the body ends at RBraceTok in every preprocessor branch.
+// Scan the original tokens, including skipped branches, to check whether a
+// closing brace can follow RBraceTok in every branch.
 bool UnwrappedLineParser::canInsertBraces(const FormatToken &LBraceTok,
                                           const FormatToken &RBraceTok) const {
   const auto *It =
@@ -3067,6 +3068,7 @@ bool UnwrappedLineParser::canInsertBraces(const FormatToken &LBraceTok,
     bool HasElse = false;
   };
   SmallVector<Conditional, 2> Conditionals;
+  // Bracket nesting depth relative to the start of the body.
   int Depth = 0;
   bool InBody = false;
   bool FirstNonCommentOnLine = false;
@@ -3076,6 +3078,7 @@ bool UnwrappedLineParser::canInsertBraces(const FormatToken &LBraceTok,
     const auto &Tok = **It;
     if (Tok.HasUnescapedNewline)
       FirstNonCommentOnLine = true;
+    // All branches of a conditional must end at the same delimiter depth.
     if (Tok.is(tok::hash) && FirstNonCommentOnLine) {
       if (!InBody)
         return false;
@@ -3099,6 +3102,7 @@ bool UnwrappedLineParser::canInsertBraces(const FormatToken &LBraceTok,
           return false;
         C.EndDepth = Depth;
         if (Keyword.is(tok::pp_endif)) {
+          // Without an #else, taking no branch leaves the depth at StartDepth.
           if (!C.HasElse && Depth != C.StartDepth)
             return false;
           Conditionals.pop_back();
@@ -3120,7 +3124,8 @@ bool UnwrappedLineParser::canInsertBraces(const FormatToken &LBraceTok,
         ++Depth;
       else if (Tok.isOneOf(tok::r_paren, tok::r_square, tok::r_brace))
         --Depth;
-      // A branch must not change where the statement ends.
+      // A branch must not end or start a statement at the body's own depth, as
+      // another branch could then end the body at a different token.
       if (Depth < 0 ||
           (Depth == 0 && !Conditionals.empty() &&
            Tok.isOneOf(tok::semi, tok::r_brace, tok::kw_if, tok::kw_else,
@@ -3129,6 +3134,7 @@ bool UnwrappedLineParser::canInsertBraces(const FormatToken &LBraceTok,
         return false;
       }
     }
+    // Any conditional opened within the body must end before the closing brace.
     // Directives in a body with a configured macro call are not supported.
     if (&Tok == &RBraceTok)
       return Conditionals.empty() && !(HasDirective && HasMacroCall);
