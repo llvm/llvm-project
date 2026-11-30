@@ -91,6 +91,10 @@ private:
   /// Retrieve the TypeSystem from the compile unit of the current frame.
   llvm::Expected<lldb::TypeSystemSP> GetTypeSystemFromCU();
 
+  /// Retrieve the TypeSystem from the given compiler type.
+  llvm::Expected<lldb::TypeSystemSP> GetTypeSystem(CompilerType compiler_type,
+                                                   uint32_t location);
+
   /// Perform usual unary conversions on a value. At the moment this
   /// includes array-to-pointer and integral promotion for eligible types.
   llvm::Expected<lldb::ValueObjectSP>
@@ -102,7 +106,8 @@ private:
   /// This expects that Rank(lhs_type) < Rank(rhs_type).
   /// \returns Unchanged `rhs_type` or promoted unsigned version.
   llvm::Expected<CompilerType> PromoteSignedInteger(CompilerType &lhs_type,
-                                                    CompilerType &rhs_type);
+                                                    CompilerType &rhs_type,
+                                                    uint32_t location);
 
   /// Perform an arithmetic conversion on two values from an arithmetic
   /// operation.

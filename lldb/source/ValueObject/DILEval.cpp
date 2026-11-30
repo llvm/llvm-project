@@ -87,12 +87,13 @@ llvm::Expected<lldb::TypeSystemSP> Interpreter::GetTypeSystemFromCU() {
   return target_sp->GetScratchTypeSystemForLanguage(language.get());
 }
 
-static llvm::Expected<lldb::TypeSystemSP>
-GetTypeSystem(CompilerType compiler_type) {
+llvm::Expected<lldb::TypeSystemSP>
+Interpreter::GetTypeSystem(CompilerType compiler_type, uint32_t location) {
   lldb::TypeSystemSP type_system =
       compiler_type.GetTypeSystem().GetSharedPointer();
   if (!type_system)
-    return llvm::createStringError("no type system");
+    return llvm::make_error<DILDiagnosticError>(m_expr, "no type system",
+                                                location);
   return type_system;
 }
 
@@ -136,7 +137,8 @@ Interpreter::UnaryConversion(lldb::ValueObjectSP valobj, uint32_t location) {
     // Some bitfields have undefined size (e.g. result of ternary operation).
     // The AST's `bitfield_size` of those is 0, and no promotion takes place.
     if (bitfield_size > 0 && in_type.IsInteger()) {
-      llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystem(in_type);
+      llvm::Expected<lldb::TypeSystemSP> type_system =
+          GetTypeSystem(in_type, location);
       if (!type_system)
         return type_system.takeError();
       CompilerType int_type = GetBasicType(*type_system, lldb::eBasicTypeInt);
@@ -252,7 +254,7 @@ static lldb::BasicType BasicTypeToUnsigned(lldb::BasicType basic_type) {
 
 llvm::Expected<CompilerType>
 Interpreter::PromoteSignedInteger(CompilerType &lhs_type,
-                                  CompilerType &rhs_type) {
+                                  CompilerType &rhs_type, uint32_t location) {
   assert(lhs_type.IsInteger() && rhs_type.IsInteger());
   if (!lhs_type.IsSigned() && rhs_type.IsSigned()) {
     llvm::Expected<uint64_t> lhs_size =
@@ -265,7 +267,8 @@ Interpreter::PromoteSignedInteger(CompilerType &lhs_type,
       return rhs_size.takeError();
 
     if (*rhs_size == *lhs_size) {
-      llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystem(lhs_type);
+      llvm::Expected<lldb::TypeSystemSP> type_system =
+          GetTypeSystem(lhs_type, location);
       if (!type_system)
         return type_system.takeError();
       CompilerType r_type_unsigned = GetBasicType(
@@ -315,13 +318,13 @@ Interpreter::ArithmeticConversion(lldb::ValueObjectSP &lhs,
     Rank int_l_rank = {l_rank, !lhs_type.IsSigned()};
     Rank int_r_rank = {r_rank, !rhs_type.IsSigned()};
     if (int_l_rank < int_r_rank) {
-      auto type_or_err = PromoteSignedInteger(lhs_type, rhs_type);
+      auto type_or_err = PromoteSignedInteger(lhs_type, rhs_type, location);
       if (!type_or_err)
         return type_or_err.takeError();
       return *type_or_err;
     }
     if (int_l_rank > int_r_rank) {
-      auto type_or_err = PromoteSignedInteger(rhs_type, lhs_type);
+      auto type_or_err = PromoteSignedInteger(rhs_type, lhs_type, location);
       if (!type_or_err)
         return type_or_err.takeError();
       return *type_or_err;
@@ -754,7 +757,7 @@ Interpreter::Visit(const UnaryOpNode &node) {
                                                   node.GetLocation());
     }
     llvm::Expected<lldb::TypeSystemSP> type_system =
-        GetTypeSystem(operand_type);
+        GetTypeSystem(operand_type, node.GetLocation());
     if (!type_system)
       return type_system.takeError();
     auto value_or_err = operand->GetValueAsBool();
@@ -962,7 +965,8 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinarySubtraction(
     }
     diff /= item_size;
 
-    llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystem(lhs_type);
+    llvm::Expected<lldb::TypeSystemSP> type_system =
+        GetTypeSystem(lhs_type, location);
     if (!type_system)
       return type_system.takeError();
     CompilerType ptrdiff_type = type_system.get()->GetPointerDiffType(true);
@@ -1284,7 +1288,7 @@ Interpreter::EvaluateComparison(BinaryOpKind kind, lldb::ValueObjectSP lhs,
     return error;
 
   llvm::Expected<lldb::TypeSystemSP> type_system =
-      GetTypeSystem(lhs->GetCompilerType());
+      GetTypeSystem(lhs->GetCompilerType(), location);
   if (!type_system)
     return type_system.takeError();
   CompilerType boolean_type = GetBasicType(*type_system, lldb::eBasicTypeBool);
@@ -1373,7 +1377,8 @@ Interpreter::EvaluateLogical(const BinaryOpNode &node) {
     return llvm::make_error<DILDiagnosticError>(m_expr, errMsg,
                                                 node.GetLocation());
   }
-  llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystem(lhs_type);
+  llvm::Expected<lldb::TypeSystemSP> type_system =
+      GetTypeSystem(lhs_type, node.GetLocation());
   if (!type_system)
     return type_system.takeError();
 
@@ -2250,7 +2255,8 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const SizeOfNode &node) {
     arg_type = arg->GetCompilerType();
   }
 
-  llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystem(arg_type);
+  llvm::Expected<lldb::TypeSystemSP> type_system =
+      GetTypeSystem(arg_type, node.GetLocation());
   if (!type_system)
     return type_system.takeError();
   CompilerType size_type = type_system.get()->GetSizeType();
