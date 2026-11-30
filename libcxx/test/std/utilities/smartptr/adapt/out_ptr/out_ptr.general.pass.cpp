@@ -224,8 +224,8 @@ void test_regression_out_ptr() {
   // [out.ptr]/1; ensure that we do not instantiate `POINTER_OF(Smart)` when `is_void_v<Pointer>` is `false`.
   // https://llvm.org/PR246558
   struct A {
-    A() {};
-    A(long*) {};
+    A() {}
+    A(long*) {}
   };
 
   struct B {
