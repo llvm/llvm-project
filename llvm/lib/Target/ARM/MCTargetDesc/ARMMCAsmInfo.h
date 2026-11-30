@@ -22,30 +22,22 @@ namespace llvm {
 class Triple;
 
 class ARMMCAsmInfoDarwin : public MCAsmInfoDarwin {
-  virtual void anchor();
-
 public:
   explicit ARMMCAsmInfoDarwin(const Triple &TheTriple,
                               const MCTargetOptions &Options);
 };
 
 class ARMELFMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
   explicit ARMELFMCAsmInfo(const Triple &TT, const MCTargetOptions &Options);
 };
 
 class ARMCOFFMCAsmInfoMicrosoft : public MCAsmInfoMicrosoft {
-  void anchor() override;
-
 public:
   explicit ARMCOFFMCAsmInfoMicrosoft(const MCTargetOptions &Options);
 };
 
 class ARMCOFFMCAsmInfoGNU : public MCAsmInfoGNUCOFF {
-  void anchor() override;
-
 public:
   explicit ARMCOFFMCAsmInfoGNU(const MCTargetOptions &Options);
 };

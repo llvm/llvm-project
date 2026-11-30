@@ -81,8 +81,6 @@ static void printSpecifierExpr(const MCAsmInfo &MAI, raw_ostream &OS,
     OS << ')';
 }
 
-void ARMMCAsmInfoDarwin::anchor() { }
-
 ARMMCAsmInfoDarwin::ARMMCAsmInfoDarwin(const Triple &TheTriple,
                                        const MCTargetOptions &Options)
     : MCAsmInfoDarwin(Options) {
@@ -104,8 +102,6 @@ ARMMCAsmInfoDarwin::ARMMCAsmInfoDarwin(const Triple &TheTriple,
   SpecifierExprPrintFn = printSpecifierExpr;
   SpecifierExprEvaluateFn = [](auto...) { return false; };
 }
-
-void ARMELFMCAsmInfo::anchor() { }
 
 ARMELFMCAsmInfo::ARMELFMCAsmInfo(const Triple &TheTriple,
                                  const MCTargetOptions &Options)
@@ -147,8 +143,6 @@ ARMELFMCAsmInfo::ARMELFMCAsmInfo(const Triple &TheTriple,
   SpecifierExprEvaluateFn = [](auto...) { return false; };
 }
 
-void ARMCOFFMCAsmInfoMicrosoft::anchor() { }
-
 ARMCOFFMCAsmInfoMicrosoft::ARMCOFFMCAsmInfoMicrosoft(
     const MCTargetOptions &Options)
     : MCAsmInfoMicrosoft(Options) {
@@ -166,8 +160,6 @@ ARMCOFFMCAsmInfoMicrosoft::ARMCOFFMCAsmInfoMicrosoft(
   SpecifierExprPrintFn = printSpecifierExpr;
   SpecifierExprEvaluateFn = [](auto...) { return false; };
 }
-
-void ARMCOFFMCAsmInfoGNU::anchor() { }
 
 ARMCOFFMCAsmInfoGNU::ARMCOFFMCAsmInfoGNU(const MCTargetOptions &Options)
     : MCAsmInfoGNUCOFF(Options) {
