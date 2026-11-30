@@ -563,7 +563,6 @@ FUNCTION_PASS("tsan", ThreadSanitizerPass())
 FUNCTION_PASS("typepromotion", TypePromotionPass(*TM))
 FUNCTION_PASS("unify-loop-exits", UnifyLoopExitsPass())
 FUNCTION_PASS("unreachableblockelim", UnreachableBlockElimPass())
-FUNCTION_PASS("vector-combine", VectorCombinePass())
 FUNCTION_PASS("verify", VerifierPass())
 FUNCTION_PASS("verify<cycles>", CycleInfoVerifierPass())
 FUNCTION_PASS("verify<domtree>", DominatorTreeVerifierPass())
@@ -747,6 +746,10 @@ FUNCTION_PASS_WITH_PARAMS(
       return ExpandIRInstsPass(*TM, OL);
     },
     parseExpandIRInstsOptions, "O0;O1;O2;O3")
+FUNCTION_PASS_WITH_PARAMS(
+    "vector-combine", "VectorCombinePass",
+    [](bool TryEarlyFoldsOnly) { return VectorCombinePass(TryEarlyFoldsOnly); },
+    parseVectorCombinePassOptions, "early-folds-only")
 
 #undef FUNCTION_PASS_WITH_PARAMS
 

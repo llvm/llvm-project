@@ -585,16 +585,15 @@ CIRGenFunction::emitOMPCriticalDirective(const OMPCriticalDirective &s) {
     nameAttr = mlir::FlatSymbolRefAttr::get(&getMLIRContext(), name);
   }
 
-  auto criticalOp = mlir::omp::CriticalOp::create(builder, begin, nameAttr);
-  mlir::Block &block = criticalOp.getRegion().emplaceBlock();
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  CIRGenFunction::LexicalScope ls{*this, begin, builder.getInsertionBlock()};
-
-  mlir::LogicalResult res =
-      emitStmt(s.getAssociatedStmt(), /*useCurrentScope=*/true);
-  mlir::omp::TerminatorOp::create(builder, end);
+  mlir::LogicalResult res = mlir::success();
+  mlir::omp::CriticalOp::create(
+      builder, begin, nameAttr,
+      /*bodyBuilder=*/[&](mlir::OpBuilder &b, mlir::Location loc) {
+        LexicalScope ls{*this, loc, b.getInsertionBlock()};
+        res = emitStmt(s.getAssociatedStmt(), /*useCurrentScope=*/true);
+        ls.forceCleanup();
+        mlir::omp::TerminatorOp::create(b, end);
+      });
   return res;
 }
 mlir::LogicalResult

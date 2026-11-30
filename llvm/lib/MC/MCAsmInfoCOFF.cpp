@@ -103,8 +103,6 @@ static void printSwitchToSection(const MCAsmInfo &MAI, const MCSection &Section,
   OS << '\n';
 }
 
-void MCAsmInfoCOFF::anchor() {}
-
 MCAsmInfoCOFF::MCAsmInfoCOFF(const MCTargetOptions &Options)
     : MCAsmInfo(Options) {
   // MingW 4.5 and later support .comm with log2 alignment, but .lcomm uses byte
@@ -144,12 +142,8 @@ MCAsmInfoCOFF::MCAsmInfoCOFF(const MCTargetOptions &Options)
   SectionDirectives.insert(".bss");
 }
 
-void MCAsmInfoMicrosoft::anchor() {}
-
 MCAsmInfoMicrosoft::MCAsmInfoMicrosoft(const MCTargetOptions &Options)
     : MCAsmInfoCOFF(Options) {}
-
-void MCAsmInfoGNUCOFF::anchor() {}
 
 MCAsmInfoGNUCOFF::MCAsmInfoGNUCOFF(const MCTargetOptions &Options)
     : MCAsmInfoCOFF(Options) {
