@@ -1,10 +1,10 @@
-//===- constexpr_hash.h - A hash function to use during constant evaluation -------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
-
+//===----------------------------------------------------------------------===//
 //  This file defines a constexpr version of `hash` used for testing constexpr for unordered associative containers.
 
 #ifndef SUPPORT_CONSTEXPR_HASH_H
