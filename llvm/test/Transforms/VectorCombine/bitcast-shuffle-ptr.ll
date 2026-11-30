@@ -87,3 +87,91 @@ define <4 x ptr addrspace(1)> @bitcast_shuf_wide_byte_to_ptr_as1(<2 x b64> %v) {
   %r = bitcast <2 x b64> %shuf to <4 x ptr addrspace(1)>
   ret <4 x ptr addrspace(1)> %r
 }
+
+; Negative tests - the source of %b can't be bitcast to the new type.
+
+define <2 x ptr> @bitcast_shuf_bitcast_int_to_ptr(<2 x i64> %x) {
+; CHECK-LABEL: define <2 x ptr> @bitcast_shuf_bitcast_int_to_ptr(
+; CHECK-SAME: <2 x i64> [[X:%.*]]) {
+; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x i64> [[X]] to <2 x b64>
+; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <2 x b64> [[B]], <2 x b64> poison, <2 x i32> <i32 1, i32 0>
+; CHECK-NEXT:    [[R:%.*]] = bitcast <2 x b64> [[SHUF]] to <2 x ptr>
+; CHECK-NEXT:    ret <2 x ptr> [[R]]
+;
+  %b = bitcast <2 x i64> %x to <2 x b64>
+  %shuf = shufflevector <2 x b64> %b, <2 x b64> poison, <2 x i32> <i32 1, i32 0>
+  %r = bitcast <2 x b64> %shuf to <2 x ptr>
+  ret <2 x ptr> %r
+}
+
+define <2 x ptr> @bitcast_shuf_bitcast_v4i32_to_ptr(<4 x i32> %x) {
+; CHECK-LABEL: define <2 x ptr> @bitcast_shuf_bitcast_v4i32_to_ptr(
+; CHECK-SAME: <4 x i32> [[X:%.*]]) {
+; CHECK-NEXT:    [[B:%.*]] = bitcast <4 x i32> [[X]] to <2 x b64>
+; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <2 x b64> [[B]], <2 x b64> poison, <2 x i32> <i32 1, i32 0>
+; CHECK-NEXT:    [[R:%.*]] = bitcast <2 x b64> [[SHUF]] to <2 x ptr>
+; CHECK-NEXT:    ret <2 x ptr> [[R]]
+;
+  %b = bitcast <4 x i32> %x to <2 x b64>
+  %shuf = shufflevector <2 x b64> %b, <2 x b64> poison, <2 x i32> <i32 1, i32 0>
+  %r = bitcast <2 x b64> %shuf to <2 x ptr>
+  ret <2 x ptr> %r
+}
+
+define <2 x i64> @bitcast_shuf_bitcast_ptr_to_int(<2 x ptr> %x) {
+; CHECK-LABEL: define <2 x i64> @bitcast_shuf_bitcast_ptr_to_int(
+; CHECK-SAME: <2 x ptr> [[X:%.*]]) {
+; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x ptr> [[X]] to <2 x b64>
+; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <2 x b64> [[B]], <2 x b64> poison, <2 x i32> <i32 1, i32 0>
+; CHECK-NEXT:    [[R:%.*]] = bitcast <2 x b64> [[SHUF]] to <2 x i64>
+; CHECK-NEXT:    ret <2 x i64> [[R]]
+;
+  %b = bitcast <2 x ptr> %x to <2 x b64>
+  %shuf = shufflevector <2 x b64> %b, <2 x b64> poison, <2 x i32> <i32 1, i32 0>
+  %r = bitcast <2 x b64> %shuf to <2 x i64>
+  ret <2 x i64> %r
+}
+
+define <2 x ptr> @bitcast_shuf_bitcast_ptr_as1_to_ptr(<4 x ptr addrspace(1)> %x) {
+; CHECK-LABEL: define <2 x ptr> @bitcast_shuf_bitcast_ptr_as1_to_ptr(
+; CHECK-SAME: <4 x ptr addrspace(1)> [[X:%.*]]) {
+; CHECK-NEXT:    [[B:%.*]] = bitcast <4 x ptr addrspace(1)> [[X]] to <2 x b64>
+; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <2 x b64> [[B]], <2 x b64> poison, <2 x i32> <i32 1, i32 0>
+; CHECK-NEXT:    [[R:%.*]] = bitcast <2 x b64> [[SHUF]] to <2 x ptr>
+; CHECK-NEXT:    ret <2 x ptr> [[R]]
+;
+  %b = bitcast <4 x ptr addrspace(1)> %x to <2 x b64>
+  %shuf = shufflevector <2 x b64> %b, <2 x b64> poison, <2 x i32> <i32 1, i32 0>
+  %r = bitcast <2 x b64> %shuf to <2 x ptr>
+  ret <2 x ptr> %r
+}
+
+; Folding these with a bitcast of %b would loop with foldShuffleToIdentity.
+
+define <4 x ptr> @bitcast_shuf_bitcast_i128_to_ptr(<1 x i128> %x) {
+; CHECK-LABEL: define <4 x ptr> @bitcast_shuf_bitcast_i128_to_ptr(
+; CHECK-SAME: <1 x i128> [[X:%.*]]) {
+; CHECK-NEXT:    [[B:%.*]] = bitcast <1 x i128> [[X]] to <4 x b32>
+; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <4 x b32> [[B]], <4 x b32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[R:%.*]] = bitcast <8 x b32> [[SHUF]] to <4 x ptr>
+; CHECK-NEXT:    ret <4 x ptr> [[R]]
+;
+  %b = bitcast <1 x i128> %x to <4 x b32>
+  %shuf = shufflevector <4 x b32> %b, <4 x b32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
+  %r = bitcast <8 x b32> %shuf to <4 x ptr>
+  ret <4 x ptr> %r
+}
+
+define <2 x ptr addrspace(1)> @bitcast_shuf_bitcast_int_to_ptr_as1(<2 x i64> %x) {
+; CHECK-LABEL: define <2 x ptr addrspace(1)> @bitcast_shuf_bitcast_int_to_ptr_as1(
+; CHECK-SAME: <2 x i64> [[X:%.*]]) {
+; CHECK-NEXT:    [[B:%.*]] = bitcast <2 x i64> [[X]] to <16 x b8>
+; CHECK-NEXT:    [[SHUF:%.*]] = shufflevector <16 x b8> [[B]], <16 x b8> poison, <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[R:%.*]] = bitcast <8 x b8> [[SHUF]] to <2 x ptr addrspace(1)>
+; CHECK-NEXT:    ret <2 x ptr addrspace(1)> [[R]]
+;
+  %b = bitcast <2 x i64> %x to <16 x b8>
+  %shuf = shufflevector <16 x b8> %b, <16 x b8> poison, <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %r = bitcast <8 x b8> %shuf to <2 x ptr addrspace(1)>
+  ret <2 x ptr addrspace(1)> %r
+}
