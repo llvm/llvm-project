@@ -4295,15 +4295,6 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
             BF16Tbl, ISD, DstTy.getSimpleVT(), SrcTy.getSimpleVT()))
       return Entry->Cost;
 
-  // Symbolic constants for the SVE sitofp/uitofp entries in the table below
-  // The cost of unpacking twice is artificially increased for now in order
-  // to avoid regressions against NEON, which will use tbl instructions directly
-  // instead of multiple layers of [s|u]unpk[lo|hi].
-  // We use the unpacks in cases where the destination type is illegal and
-  // requires splitting of the input, even if the input type itself is legal.
-  const unsigned int SVE_EXT_COST = 1;
-  const unsigned int SVE_FCVT_COST = 1;
-
   // We have to estimate a cost of fixed length operation upon
   // SVE registers(operations) with the number of registers required
   // for a fixed type to be represented upon SVE registers.
@@ -4332,6 +4323,9 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
     }
     return LT.first * ConversionCost;
   }
+
+  const unsigned int SVE_EXT_COST = 1;
+  const unsigned int SVE_FCVT_COST = 1;
 
   static const TypeConversionCostTblEntry ConversionTbl[] = {
       {ISD::TRUNCATE, MVT::v2i8, MVT::v2i64, 1},    // xtn
