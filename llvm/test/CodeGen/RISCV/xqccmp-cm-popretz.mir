@@ -18,11 +18,10 @@ body:                   |
     ; CHECK-XQCCMP32-NEXT: frame-setup CFI_INSTRUCTION offset $x8, -8
     ; CHECK-XQCCMP32-NEXT: $x1 = IMPLICIT_DEF
     ; CHECK-XQCCMP32-NEXT: $x8 = IMPLICIT_DEF
-    ; CHECK-XQCCMP32-NEXT: frame-destroy QC_CM_POP 5, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8
     ; CHECK-XQCCMP32-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
     ; CHECK-XQCCMP32-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
     ; CHECK-XQCCMP32-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
-    ; CHECK-XQCCMP32-NEXT: PseudoRET
+    ; CHECK-XQCCMP32-NEXT: frame-destroy QC_CM_POPRET 5, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8
     ;
     ; CHECK-XQCCMP64-LABEL: name: popret_rvlist5
     ; CHECK-XQCCMP64: liveins: $x1, $x8
@@ -33,11 +32,10 @@ body:                   |
     ; CHECK-XQCCMP64-NEXT: frame-setup CFI_INSTRUCTION offset $x8, -16
     ; CHECK-XQCCMP64-NEXT: $x1 = IMPLICIT_DEF
     ; CHECK-XQCCMP64-NEXT: $x8 = IMPLICIT_DEF
-    ; CHECK-XQCCMP64-NEXT: frame-destroy QC_CM_POP 5, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8
     ; CHECK-XQCCMP64-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
     ; CHECK-XQCCMP64-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
     ; CHECK-XQCCMP64-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
-    ; CHECK-XQCCMP64-NEXT: PseudoRET
+    ; CHECK-XQCCMP64-NEXT: frame-destroy QC_CM_POPRET 5, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8
     $x1 = IMPLICIT_DEF
     $x8 = IMPLICIT_DEF
     PseudoRET
@@ -57,12 +55,10 @@ body:                   |
     ; CHECK-XQCCMP32-NEXT: frame-setup CFI_INSTRUCTION offset $x8, -8
     ; CHECK-XQCCMP32-NEXT: $x1 = IMPLICIT_DEF
     ; CHECK-XQCCMP32-NEXT: $x8 = IMPLICIT_DEF
-    ; CHECK-XQCCMP32-NEXT: $x10 = ADDI $x0, 0
-    ; CHECK-XQCCMP32-NEXT: frame-destroy QC_CM_POP 5, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8
     ; CHECK-XQCCMP32-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
     ; CHECK-XQCCMP32-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
     ; CHECK-XQCCMP32-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
-    ; CHECK-XQCCMP32-NEXT: PseudoRET implicit $x10
+    ; CHECK-XQCCMP32-NEXT: frame-destroy QC_CM_POPRETZ 5, 0, implicit-def $x2, implicit-def $x10, implicit $x2, implicit-def $x1, implicit-def $x8
     ;
     ; CHECK-XQCCMP64-LABEL: name: popretz_rvlist5
     ; CHECK-XQCCMP64: liveins: $x1, $x8
@@ -73,12 +69,10 @@ body:                   |
     ; CHECK-XQCCMP64-NEXT: frame-setup CFI_INSTRUCTION offset $x8, -16
     ; CHECK-XQCCMP64-NEXT: $x1 = IMPLICIT_DEF
     ; CHECK-XQCCMP64-NEXT: $x8 = IMPLICIT_DEF
-    ; CHECK-XQCCMP64-NEXT: $x10 = ADDI $x0, 0
-    ; CHECK-XQCCMP64-NEXT: frame-destroy QC_CM_POP 5, 0, implicit-def $x2, implicit $x2, implicit-def $x1, implicit-def $x8
     ; CHECK-XQCCMP64-NEXT: frame-destroy CFI_INSTRUCTION restore $x1
     ; CHECK-XQCCMP64-NEXT: frame-destroy CFI_INSTRUCTION restore $x8
     ; CHECK-XQCCMP64-NEXT: frame-destroy CFI_INSTRUCTION def_cfa_offset 0
-    ; CHECK-XQCCMP64-NEXT: PseudoRET implicit $x10
+    ; CHECK-XQCCMP64-NEXT: frame-destroy QC_CM_POPRETZ 5, 0, implicit-def $x2, implicit-def $x10, implicit $x2, implicit-def $x1, implicit-def $x8
     $x1 = IMPLICIT_DEF
     $x8 = IMPLICIT_DEF
     $x10 = COPY $x0

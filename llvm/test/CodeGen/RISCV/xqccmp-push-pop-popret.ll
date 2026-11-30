@@ -26,13 +26,11 @@ define i32 @foo() {
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 528
 ; RV32IXQCCMP-NEXT:    mv a0, sp
 ; RV32IXQCCMP-NEXT:    call test
-; RV32IXQCCMP-NEXT:    li a0, 0
 ; RV32IXQCCMP-NEXT:    addi sp, sp, 464
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 64
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra}, 64
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popretz {ra}, 64
 ;
 ; RV64IXQCCMP-LABEL: foo:
 ; RV64IXQCCMP:       # %bb.0:
@@ -43,13 +41,11 @@ define i32 @foo() {
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 528
 ; RV64IXQCCMP-NEXT:    mv a0, sp
 ; RV64IXQCCMP-NEXT:    call test
-; RV64IXQCCMP-NEXT:    li a0, 0
 ; RV64IXQCCMP-NEXT:    addi sp, sp, 464
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 64
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra}, 64
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popretz {ra}, 64
 ;
 ; RV32IXQCCMP-FP-LABEL: foo:
 ; RV32IXQCCMP-FP:       # %bb.0:
@@ -62,15 +58,13 @@ define i32 @foo() {
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa s0, 0
 ; RV32IXQCCMP-FP-NEXT:    mv a0, sp
 ; RV32IXQCCMP-FP-NEXT:    call test
-; RV32IXQCCMP-FP-NEXT:    li a0, 0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 528
 ; RV32IXQCCMP-FP-NEXT:    addi sp, sp, 464
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 64
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 64
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popretz {ra, s0}, 64
 ;
 ; RV64IXQCCMP-FP-LABEL: foo:
 ; RV64IXQCCMP-FP:       # %bb.0:
@@ -83,15 +77,13 @@ define i32 @foo() {
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa s0, 0
 ; RV64IXQCCMP-FP-NEXT:    mv a0, sp
 ; RV64IXQCCMP-FP-NEXT:    call test
-; RV64IXQCCMP-FP-NEXT:    li a0, 0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 528
 ; RV64IXQCCMP-FP-NEXT:    addi sp, sp, 464
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 64
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 64
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popretz {ra, s0}, 64
 ;
 ; RV32IXQCCMP-SR-LABEL: foo:
 ; RV32IXQCCMP-SR:       # %bb.0:
@@ -102,13 +94,11 @@ define i32 @foo() {
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 528
 ; RV32IXQCCMP-SR-NEXT:    mv a0, sp
 ; RV32IXQCCMP-SR-NEXT:    call test
-; RV32IXQCCMP-SR-NEXT:    li a0, 0
 ; RV32IXQCCMP-SR-NEXT:    addi sp, sp, 464
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 64
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra}, 64
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popretz {ra}, 64
 ;
 ; RV64IXQCCMP-SR-LABEL: foo:
 ; RV64IXQCCMP-SR:       # %bb.0:
@@ -119,13 +109,11 @@ define i32 @foo() {
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 528
 ; RV64IXQCCMP-SR-NEXT:    mv a0, sp
 ; RV64IXQCCMP-SR-NEXT:    call test
-; RV64IXQCCMP-SR-NEXT:    li a0, 0
 ; RV64IXQCCMP-SR-NEXT:    addi sp, sp, 464
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 64
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra}, 64
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popretz {ra}, 64
   %1 = alloca [512 x i8]
   %2 = getelementptr [512 x i8], ptr %1, i32 0, i32 0
   call void @test(ptr %2)
@@ -145,14 +133,12 @@ define i32 @pushpopret0(i32 signext %size) {
 ; RV32IXQCCMP-NEXT:    sub a0, sp, a0
 ; RV32IXQCCMP-NEXT:    mv sp, a0
 ; RV32IXQCCMP-NEXT:    call callee_void
-; RV32IXQCCMP-NEXT:    li a0, 0
 ; RV32IXQCCMP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popretz {ra, s0}, 16
 ;
 ; RV64IXQCCMP-LABEL: pushpopret0:
 ; RV64IXQCCMP:       # %bb.0: # %entry
@@ -168,14 +154,12 @@ define i32 @pushpopret0(i32 signext %size) {
 ; RV64IXQCCMP-NEXT:    sub a0, sp, a0
 ; RV64IXQCCMP-NEXT:    mv sp, a0
 ; RV64IXQCCMP-NEXT:    call callee_void
-; RV64IXQCCMP-NEXT:    li a0, 0
 ; RV64IXQCCMP-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popretz {ra, s0}, 16
 ;
 ; RV32IXQCCMP-FP-LABEL: pushpopret0:
 ; RV32IXQCCMP-FP:       # %bb.0: # %entry
@@ -189,14 +173,12 @@ define i32 @pushpopret0(i32 signext %size) {
 ; RV32IXQCCMP-FP-NEXT:    sub a0, sp, a0
 ; RV32IXQCCMP-FP-NEXT:    mv sp, a0
 ; RV32IXQCCMP-FP-NEXT:    call callee_void
-; RV32IXQCCMP-FP-NEXT:    li a0, 0
 ; RV32IXQCCMP-FP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popretz {ra, s0}, 16
 ;
 ; RV64IXQCCMP-FP-LABEL: pushpopret0:
 ; RV64IXQCCMP-FP:       # %bb.0: # %entry
@@ -212,14 +194,12 @@ define i32 @pushpopret0(i32 signext %size) {
 ; RV64IXQCCMP-FP-NEXT:    sub a0, sp, a0
 ; RV64IXQCCMP-FP-NEXT:    mv sp, a0
 ; RV64IXQCCMP-FP-NEXT:    call callee_void
-; RV64IXQCCMP-FP-NEXT:    li a0, 0
 ; RV64IXQCCMP-FP-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popretz {ra, s0}, 16
 ;
 ; RV32IXQCCMP-SR-LABEL: pushpopret0:
 ; RV32IXQCCMP-SR:       # %bb.0: # %entry
@@ -233,14 +213,12 @@ define i32 @pushpopret0(i32 signext %size) {
 ; RV32IXQCCMP-SR-NEXT:    sub a0, sp, a0
 ; RV32IXQCCMP-SR-NEXT:    mv sp, a0
 ; RV32IXQCCMP-SR-NEXT:    call callee_void
-; RV32IXQCCMP-SR-NEXT:    li a0, 0
 ; RV32IXQCCMP-SR-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popretz {ra, s0}, 16
 ;
 ; RV64IXQCCMP-SR-LABEL: pushpopret0:
 ; RV64IXQCCMP-SR:       # %bb.0: # %entry
@@ -256,14 +234,12 @@ define i32 @pushpopret0(i32 signext %size) {
 ; RV64IXQCCMP-SR-NEXT:    sub a0, sp, a0
 ; RV64IXQCCMP-SR-NEXT:    mv sp, a0
 ; RV64IXQCCMP-SR-NEXT:    call callee_void
-; RV64IXQCCMP-SR-NEXT:    li a0, 0
 ; RV64IXQCCMP-SR-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popretz {ra, s0}, 16
 entry:
   %0 = alloca i8, i32 %size, align 16
   call void @callee_void(ptr nonnull %0)
@@ -286,11 +262,10 @@ define i32 @pushpopret1(i32 signext %size) {
 ; RV32IXQCCMP-NEXT:    li a0, 1
 ; RV32IXQCCMP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-LABEL: pushpopret1:
 ; RV64IXQCCMP:       # %bb.0: # %entry
@@ -309,11 +284,10 @@ define i32 @pushpopret1(i32 signext %size) {
 ; RV64IXQCCMP-NEXT:    li a0, 1
 ; RV64IXQCCMP-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV32IXQCCMP-FP-LABEL: pushpopret1:
 ; RV32IXQCCMP-FP:       # %bb.0: # %entry
@@ -330,11 +304,10 @@ define i32 @pushpopret1(i32 signext %size) {
 ; RV32IXQCCMP-FP-NEXT:    li a0, 1
 ; RV32IXQCCMP-FP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-FP-LABEL: pushpopret1:
 ; RV64IXQCCMP-FP:       # %bb.0: # %entry
@@ -353,11 +326,10 @@ define i32 @pushpopret1(i32 signext %size) {
 ; RV64IXQCCMP-FP-NEXT:    li a0, 1
 ; RV64IXQCCMP-FP-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV32IXQCCMP-SR-LABEL: pushpopret1:
 ; RV32IXQCCMP-SR:       # %bb.0: # %entry
@@ -374,11 +346,10 @@ define i32 @pushpopret1(i32 signext %size) {
 ; RV32IXQCCMP-SR-NEXT:    li a0, 1
 ; RV32IXQCCMP-SR-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-SR-LABEL: pushpopret1:
 ; RV64IXQCCMP-SR:       # %bb.0: # %entry
@@ -397,11 +368,10 @@ define i32 @pushpopret1(i32 signext %size) {
 ; RV64IXQCCMP-SR-NEXT:    li a0, 1
 ; RV64IXQCCMP-SR-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0}, 16
 entry:
   %0 = alloca i8, i32 %size, align 16
   call void @callee_void(ptr nonnull %0)
@@ -424,11 +394,10 @@ define i32 @pushpopretneg1(i32 signext %size) {
 ; RV32IXQCCMP-NEXT:    li a0, -1
 ; RV32IXQCCMP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-LABEL: pushpopretneg1:
 ; RV64IXQCCMP:       # %bb.0: # %entry
@@ -447,11 +416,10 @@ define i32 @pushpopretneg1(i32 signext %size) {
 ; RV64IXQCCMP-NEXT:    li a0, -1
 ; RV64IXQCCMP-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV32IXQCCMP-FP-LABEL: pushpopretneg1:
 ; RV32IXQCCMP-FP:       # %bb.0: # %entry
@@ -468,11 +436,10 @@ define i32 @pushpopretneg1(i32 signext %size) {
 ; RV32IXQCCMP-FP-NEXT:    li a0, -1
 ; RV32IXQCCMP-FP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-FP-LABEL: pushpopretneg1:
 ; RV64IXQCCMP-FP:       # %bb.0: # %entry
@@ -491,11 +458,10 @@ define i32 @pushpopretneg1(i32 signext %size) {
 ; RV64IXQCCMP-FP-NEXT:    li a0, -1
 ; RV64IXQCCMP-FP-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV32IXQCCMP-SR-LABEL: pushpopretneg1:
 ; RV32IXQCCMP-SR:       # %bb.0: # %entry
@@ -512,11 +478,10 @@ define i32 @pushpopretneg1(i32 signext %size) {
 ; RV32IXQCCMP-SR-NEXT:    li a0, -1
 ; RV32IXQCCMP-SR-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-SR-LABEL: pushpopretneg1:
 ; RV64IXQCCMP-SR:       # %bb.0: # %entry
@@ -535,11 +500,10 @@ define i32 @pushpopretneg1(i32 signext %size) {
 ; RV64IXQCCMP-SR-NEXT:    li a0, -1
 ; RV64IXQCCMP-SR-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0}, 16
 entry:
   %0 = alloca i8, i32 %size, align 16
   call void @callee_void(ptr nonnull %0)
@@ -562,11 +526,10 @@ define i32 @pushpopret2(i32 signext %size) {
 ; RV32IXQCCMP-NEXT:    li a0, 2
 ; RV32IXQCCMP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-LABEL: pushpopret2:
 ; RV64IXQCCMP:       # %bb.0: # %entry
@@ -585,11 +548,10 @@ define i32 @pushpopret2(i32 signext %size) {
 ; RV64IXQCCMP-NEXT:    li a0, 2
 ; RV64IXQCCMP-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV32IXQCCMP-FP-LABEL: pushpopret2:
 ; RV32IXQCCMP-FP:       # %bb.0: # %entry
@@ -606,11 +568,10 @@ define i32 @pushpopret2(i32 signext %size) {
 ; RV32IXQCCMP-FP-NEXT:    li a0, 2
 ; RV32IXQCCMP-FP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-FP-LABEL: pushpopret2:
 ; RV64IXQCCMP-FP:       # %bb.0: # %entry
@@ -629,11 +590,10 @@ define i32 @pushpopret2(i32 signext %size) {
 ; RV64IXQCCMP-FP-NEXT:    li a0, 2
 ; RV64IXQCCMP-FP-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV32IXQCCMP-SR-LABEL: pushpopret2:
 ; RV32IXQCCMP-SR:       # %bb.0: # %entry
@@ -650,11 +610,10 @@ define i32 @pushpopret2(i32 signext %size) {
 ; RV32IXQCCMP-SR-NEXT:    li a0, 2
 ; RV32IXQCCMP-SR-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-SR-LABEL: pushpopret2:
 ; RV64IXQCCMP-SR:       # %bb.0: # %entry
@@ -673,11 +632,10 @@ define i32 @pushpopret2(i32 signext %size) {
 ; RV64IXQCCMP-SR-NEXT:    li a0, 2
 ; RV64IXQCCMP-SR-NEXT:    addi sp, s0, -16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0}, 16
 entry:
   %0 = alloca i8, i32 %size, align 16
   call void @callee_void(ptr nonnull %0)
@@ -1305,13 +1263,12 @@ define void @many_args(i32, i32, i32, i32, i32, i32, i32, i32, i32) {
 ; RV32IXQCCMP-NEXT:    sw a3, 8(a0)
 ; RV32IXQCCMP-NEXT:    sw a2, 4(a0)
 ; RV32IXQCCMP-NEXT:    sw a1, 0(a0)
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s3}, 32
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_restore s1
 ; RV32IXQCCMP-NEXT:    .cfi_restore s2
 ; RV32IXQCCMP-NEXT:    .cfi_restore s3
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s3}, 32
 ;
 ; RV64IXQCCMP-LABEL: many_args:
 ; RV64IXQCCMP:       # %bb.0: # %entry
@@ -1359,13 +1316,12 @@ define void @many_args(i32, i32, i32, i32, i32, i32, i32, i32, i32) {
 ; RV64IXQCCMP-NEXT:    sw a3, 8(a0)
 ; RV64IXQCCMP-NEXT:    sw a2, 4(a0)
 ; RV64IXQCCMP-NEXT:    sw a1, 0(a0)
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s3}, 48
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_restore s1
 ; RV64IXQCCMP-NEXT:    .cfi_restore s2
 ; RV64IXQCCMP-NEXT:    .cfi_restore s3
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s3}, 48
 ;
 ; RV32IXQCCMP-FP-LABEL: many_args:
 ; RV32IXQCCMP-FP:       # %bb.0: # %entry
@@ -1417,7 +1373,6 @@ define void @many_args(i32, i32, i32, i32, i32, i32, i32, i32, i32) {
 ; RV32IXQCCMP-FP-NEXT:    sw a2, 4(a0)
 ; RV32IXQCCMP-FP-NEXT:    sw a1, 0(a0)
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 32
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s4}, 32
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s1
@@ -1425,7 +1380,7 @@ define void @many_args(i32, i32, i32, i32, i32, i32, i32, i32, i32) {
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s3
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s4
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s4}, 32
 ;
 ; RV64IXQCCMP-FP-LABEL: many_args:
 ; RV64IXQCCMP-FP:       # %bb.0: # %entry
@@ -1477,7 +1432,6 @@ define void @many_args(i32, i32, i32, i32, i32, i32, i32, i32, i32) {
 ; RV64IXQCCMP-FP-NEXT:    sw a2, 4(a0)
 ; RV64IXQCCMP-FP-NEXT:    sw a1, 0(a0)
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 48
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s4}, 48
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s1
@@ -1485,7 +1439,7 @@ define void @many_args(i32, i32, i32, i32, i32, i32, i32, i32, i32) {
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s3
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s4
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s4}, 48
 ;
 ; RV32IXQCCMP-SR-LABEL: many_args:
 ; RV32IXQCCMP-SR:       # %bb.0: # %entry
@@ -1533,13 +1487,12 @@ define void @many_args(i32, i32, i32, i32, i32, i32, i32, i32, i32) {
 ; RV32IXQCCMP-SR-NEXT:    sw a3, 8(a0)
 ; RV32IXQCCMP-SR-NEXT:    sw a2, 4(a0)
 ; RV32IXQCCMP-SR-NEXT:    sw a1, 0(a0)
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s3}, 32
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s1
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s2
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s3
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s3}, 32
 ;
 ; RV64IXQCCMP-SR-LABEL: many_args:
 ; RV64IXQCCMP-SR:       # %bb.0: # %entry
@@ -1587,13 +1540,12 @@ define void @many_args(i32, i32, i32, i32, i32, i32, i32, i32, i32) {
 ; RV64IXQCCMP-SR-NEXT:    sw a3, 8(a0)
 ; RV64IXQCCMP-SR-NEXT:    sw a2, 4(a0)
 ; RV64IXQCCMP-SR-NEXT:    sw a1, 0(a0)
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s3}, 48
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s1
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s2
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s3
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s3}, 48
 entry:
   %val = load [18 x i32], ptr @var0
   store volatile [18 x i32] %val, ptr @var0
@@ -1622,12 +1574,11 @@ define void @alloca(i32 %n) {
 ; RV32IXQCCMP-NEXT:    mv sp, s1
 ; RV32IXQCCMP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 16
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_restore s1
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s1}, 16
 ;
 ; RV64IXQCCMP-LABEL: alloca:
 ; RV64IXQCCMP:       # %bb.0:
@@ -1648,12 +1599,11 @@ define void @alloca(i32 %n) {
 ; RV64IXQCCMP-NEXT:    mv sp, s1
 ; RV64IXQCCMP-NEXT:    addi sp, s0, -32
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa sp, 32
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 32
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_restore s1
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s1}, 32
 ;
 ; RV32IXQCCMP-FP-LABEL: alloca:
 ; RV32IXQCCMP-FP:       # %bb.0:
@@ -1672,12 +1622,11 @@ define void @alloca(i32 %n) {
 ; RV32IXQCCMP-FP-NEXT:    mv sp, s1
 ; RV32IXQCCMP-FP-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s1}, 16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s1
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s1}, 16
 ;
 ; RV64IXQCCMP-FP-LABEL: alloca:
 ; RV64IXQCCMP-FP:       # %bb.0:
@@ -1698,12 +1647,11 @@ define void @alloca(i32 %n) {
 ; RV64IXQCCMP-FP-NEXT:    mv sp, s1
 ; RV64IXQCCMP-FP-NEXT:    addi sp, s0, -32
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 32
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s1}, 32
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s1
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s1}, 32
 ;
 ; RV32IXQCCMP-SR-LABEL: alloca:
 ; RV32IXQCCMP-SR:       # %bb.0:
@@ -1722,12 +1670,11 @@ define void @alloca(i32 %n) {
 ; RV32IXQCCMP-SR-NEXT:    mv sp, s1
 ; RV32IXQCCMP-SR-NEXT:    addi sp, s0, -16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s1}, 16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s1
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s1}, 16
 ;
 ; RV64IXQCCMP-SR-LABEL: alloca:
 ; RV64IXQCCMP-SR:       # %bb.0:
@@ -1748,12 +1695,11 @@ define void @alloca(i32 %n) {
 ; RV64IXQCCMP-SR-NEXT:    mv sp, s1
 ; RV64IXQCCMP-SR-NEXT:    addi sp, s0, -32
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 32
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s1}, 32
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s1
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s1}, 32
   %sp = call ptr @llvm.stacksave()
   %addr = alloca i8, i32 %n
   call void @notdead(ptr %addr)
@@ -2233,10 +2179,9 @@ define void @foo_no_irq() {
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 16
 ; RV32IXQCCMP-NEXT:    .cfi_offset ra, -4
 ; RV32IXQCCMP-NEXT:    call foo_test_irq
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra}, 16
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra}, 16
 ;
 ; RV64IXQCCMP-LABEL: foo_no_irq:
 ; RV64IXQCCMP:       # %bb.0:
@@ -2244,10 +2189,9 @@ define void @foo_no_irq() {
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 16
 ; RV64IXQCCMP-NEXT:    .cfi_offset ra, -8
 ; RV64IXQCCMP-NEXT:    call foo_test_irq
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra}, 16
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra}, 16
 ;
 ; RV32IXQCCMP-FP-LABEL: foo_no_irq:
 ; RV32IXQCCMP-FP:       # %bb.0:
@@ -2258,11 +2202,10 @@ define void @foo_no_irq() {
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa s0, 0
 ; RV32IXQCCMP-FP-NEXT:    call foo_test_irq
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV64IXQCCMP-FP-LABEL: foo_no_irq:
 ; RV64IXQCCMP-FP:       # %bb.0:
@@ -2273,11 +2216,10 @@ define void @foo_no_irq() {
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa s0, 0
 ; RV64IXQCCMP-FP-NEXT:    call foo_test_irq
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 16
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0}, 16
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0}, 16
 ;
 ; RV32IXQCCMP-SR-LABEL: foo_no_irq:
 ; RV32IXQCCMP-SR:       # %bb.0:
@@ -2285,10 +2227,9 @@ define void @foo_no_irq() {
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_offset ra, -4
 ; RV32IXQCCMP-SR-NEXT:    call foo_test_irq
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra}, 16
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popret {ra}, 16
 ;
 ; RV64IXQCCMP-SR-LABEL: foo_no_irq:
 ; RV64IXQCCMP-SR:       # %bb.0:
@@ -2296,10 +2237,9 @@ define void @foo_no_irq() {
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_offset ra, -8
 ; RV64IXQCCMP-SR-NEXT:    call foo_test_irq
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra}, 16
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popret {ra}, 16
   %call = call i32 @foo_test_irq()
   ret void
 }
@@ -3455,7 +3395,6 @@ define void @callee_no_irq() {
 ; RV32IXQCCMP-NEXT:    sw a1, 4(a0)
 ; RV32IXQCCMP-NEXT:    lw a1, 28(sp) # 4-byte Folded Reload
 ; RV32IXQCCMP-NEXT:    sw a1, 0(a0)
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 96
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_restore s1
@@ -3470,7 +3409,7 @@ define void @callee_no_irq() {
 ; RV32IXQCCMP-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 96
 ;
 ; RV64IXQCCMP-LABEL: callee_no_irq:
 ; RV64IXQCCMP:       # %bb.0:
@@ -3565,7 +3504,6 @@ define void @callee_no_irq() {
 ; RV64IXQCCMP-NEXT:    sw a1, 4(a0)
 ; RV64IXQCCMP-NEXT:    ld a1, 40(sp) # 8-byte Folded Reload
 ; RV64IXQCCMP-NEXT:    sw a1, 0(a0)
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 160
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_restore s1
@@ -3580,7 +3518,7 @@ define void @callee_no_irq() {
 ; RV64IXQCCMP-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 160
 ;
 ; RV32IXQCCMP-FP-LABEL: callee_no_irq:
 ; RV32IXQCCMP-FP:       # %bb.0:
@@ -3679,7 +3617,6 @@ define void @callee_no_irq() {
 ; RV32IXQCCMP-FP-NEXT:    lw a1, 28(sp) # 4-byte Folded Reload
 ; RV32IXQCCMP-FP-NEXT:    sw a1, 0(a0)
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 96
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 96
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s1
@@ -3694,7 +3631,7 @@ define void @callee_no_irq() {
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 96
 ;
 ; RV64IXQCCMP-FP-LABEL: callee_no_irq:
 ; RV64IXQCCMP-FP:       # %bb.0:
@@ -3793,7 +3730,6 @@ define void @callee_no_irq() {
 ; RV64IXQCCMP-FP-NEXT:    ld a1, 40(sp) # 8-byte Folded Reload
 ; RV64IXQCCMP-FP-NEXT:    sw a1, 0(a0)
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 160
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 160
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s1
@@ -3808,7 +3744,7 @@ define void @callee_no_irq() {
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 160
 ;
 ; RV32IXQCCMP-SR-LABEL: callee_no_irq:
 ; RV32IXQCCMP-SR:       # %bb.0:
@@ -3903,7 +3839,6 @@ define void @callee_no_irq() {
 ; RV32IXQCCMP-SR-NEXT:    sw a1, 4(a0)
 ; RV32IXQCCMP-SR-NEXT:    lw a1, 28(sp) # 4-byte Folded Reload
 ; RV32IXQCCMP-SR-NEXT:    sw a1, 0(a0)
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s11}, 96
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s1
@@ -3918,7 +3853,7 @@ define void @callee_no_irq() {
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s11}, 96
 ;
 ; RV64IXQCCMP-SR-LABEL: callee_no_irq:
 ; RV64IXQCCMP-SR:       # %bb.0:
@@ -4013,7 +3948,6 @@ define void @callee_no_irq() {
 ; RV64IXQCCMP-SR-NEXT:    sw a1, 4(a0)
 ; RV64IXQCCMP-SR-NEXT:    ld a1, 40(sp) # 8-byte Folded Reload
 ; RV64IXQCCMP-SR-NEXT:    sw a1, 0(a0)
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s11}, 160
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s1
@@ -4028,7 +3962,7 @@ define void @callee_no_irq() {
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s11}, 160
   %val = load [32 x i32], ptr @var_test_irq
   store volatile [32 x i32] %val, ptr @var_test_irq
   ret void
@@ -4051,12 +3985,11 @@ define i32 @use_fp(i32 %x) {
 ; RV32IXQCCMP-NEXT:    call bar
 ; RV32IXQCCMP-NEXT:    mv a0, s1
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa sp, 32
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 32
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_restore s1
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s1}, 32
 ;
 ; RV64IXQCCMP-LABEL: use_fp:
 ; RV64IXQCCMP:       # %bb.0: # %entry
@@ -4072,12 +4005,11 @@ define i32 @use_fp(i32 %x) {
 ; RV64IXQCCMP-NEXT:    call bar
 ; RV64IXQCCMP-NEXT:    mv a0, s1
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa sp, 48
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 48
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_restore s1
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s1}, 48
 ;
 ; RV32IXQCCMP-FP-LABEL: use_fp:
 ; RV32IXQCCMP-FP:       # %bb.0: # %entry
@@ -4093,12 +4025,11 @@ define i32 @use_fp(i32 %x) {
 ; RV32IXQCCMP-FP-NEXT:    call bar
 ; RV32IXQCCMP-FP-NEXT:    mv a0, s1
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 32
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s1}, 32
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s1
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s1}, 32
 ;
 ; RV64IXQCCMP-FP-LABEL: use_fp:
 ; RV64IXQCCMP-FP:       # %bb.0: # %entry
@@ -4114,12 +4045,11 @@ define i32 @use_fp(i32 %x) {
 ; RV64IXQCCMP-FP-NEXT:    call bar
 ; RV64IXQCCMP-FP-NEXT:    mv a0, s1
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 48
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s1}, 48
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s1
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s1}, 48
 ;
 ; RV32IXQCCMP-SR-LABEL: use_fp:
 ; RV32IXQCCMP-SR:       # %bb.0: # %entry
@@ -4135,12 +4065,11 @@ define i32 @use_fp(i32 %x) {
 ; RV32IXQCCMP-SR-NEXT:    call bar
 ; RV32IXQCCMP-SR-NEXT:    mv a0, s1
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 32
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s1}, 32
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s1
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s1}, 32
 ;
 ; RV64IXQCCMP-SR-LABEL: use_fp:
 ; RV64IXQCCMP-SR:       # %bb.0: # %entry
@@ -4156,12 +4085,11 @@ define i32 @use_fp(i32 %x) {
 ; RV64IXQCCMP-SR-NEXT:    call bar
 ; RV64IXQCCMP-SR-NEXT:    mv a0, s1
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa sp, 48
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s1}, 48
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s1
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s1}, 48
 entry:
   %var = alloca i32, align 4
   %0 = tail call ptr @llvm.frameaddress.p0(i32 0)
@@ -4179,11 +4107,10 @@ define void @spill_x10() {
 ; RV32IXQCCMP-NEXT:    #APP
 ; RV32IXQCCMP-NEXT:    li s10, 0
 ; RV32IXQCCMP-NEXT:    #NO_APP
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 64
 ; RV32IXQCCMP-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 64
 ;
 ; RV64IXQCCMP-LABEL: spill_x10:
 ; RV64IXQCCMP:       # %bb.0: # %entry
@@ -4194,11 +4121,10 @@ define void @spill_x10() {
 ; RV64IXQCCMP-NEXT:    #APP
 ; RV64IXQCCMP-NEXT:    li s10, 0
 ; RV64IXQCCMP-NEXT:    #NO_APP
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 112
 ; RV64IXQCCMP-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 112
 ;
 ; RV32IXQCCMP-FP-LABEL: spill_x10:
 ; RV32IXQCCMP-FP:       # %bb.0: # %entry
@@ -4213,13 +4139,12 @@ define void @spill_x10() {
 ; RV32IXQCCMP-FP-NEXT:    li s10, 0
 ; RV32IXQCCMP-FP-NEXT:    #NO_APP
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 64
-; RV32IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 64
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-FP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-FP-NEXT:    ret
+; RV32IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 64
 ;
 ; RV64IXQCCMP-FP-LABEL: spill_x10:
 ; RV64IXQCCMP-FP:       # %bb.0: # %entry
@@ -4234,13 +4159,12 @@ define void @spill_x10() {
 ; RV64IXQCCMP-FP-NEXT:    li s10, 0
 ; RV64IXQCCMP-FP-NEXT:    #NO_APP
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa sp, 112
-; RV64IXQCCMP-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 112
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-FP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-FP-NEXT:    ret
+; RV64IXQCCMP-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 112
 ;
 ; RV32IXQCCMP-SR-LABEL: spill_x10:
 ; RV32IXQCCMP-SR:       # %bb.0: # %entry
@@ -4251,11 +4175,10 @@ define void @spill_x10() {
 ; RV32IXQCCMP-SR-NEXT:    #APP
 ; RV32IXQCCMP-SR-NEXT:    li s10, 0
 ; RV32IXQCCMP-SR-NEXT:    #NO_APP
-; RV32IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s11}, 64
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-SR-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-SR-NEXT:    ret
+; RV32IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s11}, 64
 ;
 ; RV64IXQCCMP-SR-LABEL: spill_x10:
 ; RV64IXQCCMP-SR:       # %bb.0: # %entry
@@ -4266,11 +4189,10 @@ define void @spill_x10() {
 ; RV64IXQCCMP-SR-NEXT:    #APP
 ; RV64IXQCCMP-SR-NEXT:    li s10, 0
 ; RV64IXQCCMP-SR-NEXT:    #NO_APP
-; RV64IXQCCMP-SR-NEXT:    qc.cm.pop {ra, s0-s11}, 112
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-SR-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-SR-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-SR-NEXT:    ret
+; RV64IXQCCMP-SR-NEXT:    qc.cm.popret {ra, s0-s11}, 112
 entry:
   tail call void asm sideeffect "li s10, 0", "~{s10}"()
   ret void

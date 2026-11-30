@@ -107,7 +107,6 @@ define void @callee() {
 ; RV32IXQCCMP-NEXT:    sw a1, 4(a0)
 ; RV32IXQCCMP-NEXT:    lw a1, 28(sp) # 4-byte Folded Reload
 ; RV32IXQCCMP-NEXT:    sw a1, 0(a0)
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 96
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_restore s1
@@ -122,7 +121,7 @@ define void @callee() {
 ; RV32IXQCCMP-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 96
 ;
 ; RV32IXQCCMP-WITH-FP-LABEL: callee:
 ; RV32IXQCCMP-WITH-FP:       # %bb.0:
@@ -221,7 +220,6 @@ define void @callee() {
 ; RV32IXQCCMP-WITH-FP-NEXT:    lw a1, 28(sp) # 4-byte Folded Reload
 ; RV32IXQCCMP-WITH-FP-NEXT:    sw a1, 0(a0)
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa sp, 96
-; RV32IXQCCMP-WITH-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 96
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s1
@@ -236,7 +234,7 @@ define void @callee() {
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-WITH-FP-NEXT:    ret
+; RV32IXQCCMP-WITH-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 96
 ;
 ; RV64IXQCCMP-LABEL: callee:
 ; RV64IXQCCMP:       # %bb.0:
@@ -331,7 +329,6 @@ define void @callee() {
 ; RV64IXQCCMP-NEXT:    sw a1, 4(a0)
 ; RV64IXQCCMP-NEXT:    ld a1, 40(sp) # 8-byte Folded Reload
 ; RV64IXQCCMP-NEXT:    sw a1, 0(a0)
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 160
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_restore s1
@@ -346,7 +343,7 @@ define void @callee() {
 ; RV64IXQCCMP-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 160
 ;
 ; RV64IXQCCMP-WITH-FP-LABEL: callee:
 ; RV64IXQCCMP-WITH-FP:       # %bb.0:
@@ -445,7 +442,6 @@ define void @callee() {
 ; RV64IXQCCMP-WITH-FP-NEXT:    ld a1, 40(sp) # 8-byte Folded Reload
 ; RV64IXQCCMP-WITH-FP-NEXT:    sw a1, 0(a0)
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa sp, 160
-; RV64IXQCCMP-WITH-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 160
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s1
@@ -460,7 +456,7 @@ define void @callee() {
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-WITH-FP-NEXT:    ret
+; RV64IXQCCMP-WITH-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 160
   %val = load [32 x i32], ptr @var
   store volatile [32 x i32] %val, ptr @var
   ret void
@@ -600,7 +596,6 @@ define void @caller() {
 ; RV32IXQCCMP-NEXT:    sw a0, 0(s0)
 ; RV32IXQCCMP-NEXT:    addi sp, sp, 48
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 112
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 112
 ; RV32IXQCCMP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-NEXT:    .cfi_restore s1
@@ -615,7 +610,7 @@ define void @caller() {
 ; RV32IXQCCMP-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 112
 ;
 ; RV32IXQCCMP-WITH-FP-LABEL: caller:
 ; RV32IXQCCMP-WITH-FP:       # %bb.0:
@@ -751,7 +746,6 @@ define void @caller() {
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa sp, 160
 ; RV32IXQCCMP-WITH-FP-NEXT:    addi sp, sp, 48
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 112
-; RV32IXQCCMP-WITH-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 112
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s1
@@ -766,7 +760,7 @@ define void @caller() {
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s10
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-WITH-FP-NEXT:    ret
+; RV32IXQCCMP-WITH-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 112
 ;
 ; RV64IXQCCMP-LABEL: caller:
 ; RV64IXQCCMP:       # %bb.0:
@@ -898,7 +892,6 @@ define void @caller() {
 ; RV64IXQCCMP-NEXT:    sw a0, 0(s0)
 ; RV64IXQCCMP-NEXT:    addi sp, sp, 128
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 160
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 160
 ; RV64IXQCCMP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-NEXT:    .cfi_restore s1
@@ -913,7 +906,7 @@ define void @caller() {
 ; RV64IXQCCMP-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 160
 ;
 ; RV64IXQCCMP-WITH-FP-LABEL: caller:
 ; RV64IXQCCMP-WITH-FP:       # %bb.0:
@@ -1049,7 +1042,6 @@ define void @caller() {
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa sp, 288
 ; RV64IXQCCMP-WITH-FP-NEXT:    addi sp, sp, 128
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 160
-; RV64IXQCCMP-WITH-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 160
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s1
@@ -1064,7 +1056,7 @@ define void @caller() {
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s10
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-WITH-FP-NEXT:    ret
+; RV64IXQCCMP-WITH-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 160
   %val = load [32 x i32], ptr @var
   call void @callee()
   store volatile [32 x i32] %val, ptr @var
@@ -1082,10 +1074,9 @@ define void @foo() {
 ; RV32IXQCCMP-NEXT:    #APP
 ; RV32IXQCCMP-NEXT:    li s4, 0
 ; RV32IXQCCMP-NEXT:    #NO_APP
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s4}, 32
 ; RV32IXQCCMP-NEXT:    .cfi_restore s4
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s4}, 32
 ;
 ; RV32IXQCCMP-WITH-FP-LABEL: foo:
 ; RV32IXQCCMP-WITH-FP:       # %bb.0: # %entry
@@ -1099,12 +1090,11 @@ define void @foo() {
 ; RV32IXQCCMP-WITH-FP-NEXT:    li s4, 0
 ; RV32IXQCCMP-WITH-FP-NEXT:    #NO_APP
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa sp, 32
-; RV32IXQCCMP-WITH-FP-NEXT:    qc.cm.pop {ra, s0-s4}, 32
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s4
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-WITH-FP-NEXT:    ret
+; RV32IXQCCMP-WITH-FP-NEXT:    qc.cm.popret {ra, s0-s4}, 32
 ;
 ; RV64IXQCCMP-LABEL: foo:
 ; RV64IXQCCMP:       # %bb.0: # %entry
@@ -1114,10 +1104,9 @@ define void @foo() {
 ; RV64IXQCCMP-NEXT:    #APP
 ; RV64IXQCCMP-NEXT:    li s4, 0
 ; RV64IXQCCMP-NEXT:    #NO_APP
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s4}, 48
 ; RV64IXQCCMP-NEXT:    .cfi_restore s4
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s4}, 48
 ;
 ; RV64IXQCCMP-WITH-FP-LABEL: foo:
 ; RV64IXQCCMP-WITH-FP:       # %bb.0: # %entry
@@ -1131,12 +1120,11 @@ define void @foo() {
 ; RV64IXQCCMP-WITH-FP-NEXT:    li s4, 0
 ; RV64IXQCCMP-WITH-FP-NEXT:    #NO_APP
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa sp, 48
-; RV64IXQCCMP-WITH-FP-NEXT:    qc.cm.pop {ra, s0-s4}, 48
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s4
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-WITH-FP-NEXT:    ret
+; RV64IXQCCMP-WITH-FP-NEXT:    qc.cm.popret {ra, s0-s4}, 48
 entry:
   tail call void asm sideeffect "li s4, 0", "~{s4}"()
   ret void
@@ -1152,10 +1140,9 @@ define void @bar() {
 ; RV32IXQCCMP-NEXT:    #APP
 ; RV32IXQCCMP-NEXT:    li s11, 0
 ; RV32IXQCCMP-NEXT:    #NO_APP
-; RV32IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 64
 ; RV32IXQCCMP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-NEXT:    ret
+; RV32IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 64
 ;
 ; RV32IXQCCMP-WITH-FP-LABEL: bar:
 ; RV32IXQCCMP-WITH-FP:       # %bb.0: # %entry
@@ -1169,12 +1156,11 @@ define void @bar() {
 ; RV32IXQCCMP-WITH-FP-NEXT:    li s11, 0
 ; RV32IXQCCMP-WITH-FP-NEXT:    #NO_APP
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa sp, 64
-; RV32IXQCCMP-WITH-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 64
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore ra
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s0
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_restore s11
 ; RV32IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV32IXQCCMP-WITH-FP-NEXT:    ret
+; RV32IXQCCMP-WITH-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 64
 ;
 ; RV64IXQCCMP-LABEL: bar:
 ; RV64IXQCCMP:       # %bb.0: # %entry
@@ -1184,10 +1170,9 @@ define void @bar() {
 ; RV64IXQCCMP-NEXT:    #APP
 ; RV64IXQCCMP-NEXT:    li s11, 0
 ; RV64IXQCCMP-NEXT:    #NO_APP
-; RV64IXQCCMP-NEXT:    qc.cm.pop {ra, s0-s11}, 112
 ; RV64IXQCCMP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-NEXT:    ret
+; RV64IXQCCMP-NEXT:    qc.cm.popret {ra, s0-s11}, 112
 ;
 ; RV64IXQCCMP-WITH-FP-LABEL: bar:
 ; RV64IXQCCMP-WITH-FP:       # %bb.0: # %entry
@@ -1201,12 +1186,11 @@ define void @bar() {
 ; RV64IXQCCMP-WITH-FP-NEXT:    li s11, 0
 ; RV64IXQCCMP-WITH-FP-NEXT:    #NO_APP
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa sp, 112
-; RV64IXQCCMP-WITH-FP-NEXT:    qc.cm.pop {ra, s0-s11}, 112
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore ra
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s0
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_restore s11
 ; RV64IXQCCMP-WITH-FP-NEXT:    .cfi_def_cfa_offset 0
-; RV64IXQCCMP-WITH-FP-NEXT:    ret
+; RV64IXQCCMP-WITH-FP-NEXT:    qc.cm.popret {ra, s0-s11}, 112
 entry:
   tail call void asm sideeffect "li s11, 0", "~{s11}"()
   ret void
