@@ -395,4 +395,3 @@ TEST_F(ThreadTest, ThreadListFindThreadByIDDuplicateIDs) {
   EXPECT_EQ(list.FindThreadByID(8, false), other);
   EXPECT_EQ(list.FindThreadByID(7, false), first);
 }
-
