@@ -133,13 +133,14 @@ contains
   argument) is not aligned either. On targets where an aligned heap allocation
   lowers to an ordinary `malloc` (Windows, GPU device code), a stand-in copy
   that is allocated on the heap only gets the allocator's alignment.
-  Not supported yet: `ALLOCATABLE` and `POINTER` variables and components
-  (the directive is ignored with a warning), other components of a derived
-  type, `BIND(C)` and CUDA Fortran variables (an error is reported). Among
-  the components of a derived type the directive names a component that is
-  already declared. A directive on
-  a variable in `COMMON` or `EQUIVALENCE` storage is ignored with a warning,
-  and one on a dummy argument, function result or coarray is an error. The private
+  Not supported yet: `ALLOCATABLE` and `POINTER` variables, `BIND(C)`
+  variables, CUDA Fortran variables (including the local variables of a
+  device subprogram) and the components of a derived type, which a directive
+  in the derived type definition names. The directive is ignored with a
+  warning for them. A directive on a variable in `COMMON` or `EQUIVALENCE`
+  storage is ignored with a warning too, and one on a dummy argument,
+  function result, named constant, coarray or Cray pointee is an error. The
+  private
   copies made for OpenMP data-sharing clauses, OpenACC `private` and
   `firstprivate` clauses and `DO CONCURRENT` locality specifiers do not honor
   the directive yet; lowering emits a warning for them. A COFF object file
