@@ -866,6 +866,7 @@ void Flang::addOffloadOptions(Compilation &C, const InputInfoList &Inputs,
                               const JobAction &JA, const ArgList &Args,
                               ArgStringList &CmdArgs) const {
   bool IsOpenMPDevice = JA.isDeviceOffloading(Action::OFK_OpenMP);
+  bool IsHostCompilation = JA.isDeviceOffloading(Action::OFK_None);
   bool IsHostOffloadingAction = JA.isHostOffloading(Action::OFK_OpenMP) ||
                                 JA.isHostOffloading(C.getActiveOffloadKinds());
 
@@ -914,8 +915,7 @@ void Flang::addOffloadOptions(Compilation &C, const InputInfoList &Inputs,
   bool TargetFastUsed = false;
   if (Args.hasFlag(options::OPT_fopenmp, options::OPT_fopenmp_EQ,
                    options::OPT_fno_openmp, false) &&
-      (JA.isDeviceOffloading(Action::OFK_None) ||
-       JA.isDeviceOffloading(Action::OFK_OpenMP))) {
+      (IsHostCompilation || IsOpenMPDevice)) {
     Driver::OpenMPRuntimeKind OMPRuntime =
         getToolChain().getDriver().getOpenMPRuntime(Args);
     TargetFastUsed = (OMPRuntime == Driver::OMPRT_OMP ||
