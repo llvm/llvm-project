@@ -800,10 +800,18 @@ public:
   }
 
   mlir::Value createInsertElement(mlir::Location loc, mlir::Value vec,
-                                  mlir::Value newElt, uint64_t idx) {
+                                  mlir::Value newElt, cir::IntType idxTy,
+                                  uint64_t idx) {
+    assert(idxTy.isFundamental() &&
+           "vector index must have a fundamental integer type");
     mlir::Value idxVal =
-        getConstAPInt(loc, getUIntNTy(64), llvm::APInt(64, idx));
+        getConstAPInt(loc, idxTy, llvm::APInt(idxTy.getWidth(), idx));
     return cir::VecInsertOp::create(*this, loc, vec, newElt, idxVal);
+  }
+
+  mlir::Value createInsertElement(mlir::Location loc, mlir::Value vec,
+                                  mlir::Value newElt, mlir::Value idx) {
+    return cir::VecInsertOp::create(*this, loc, vec, newElt, idx);
   }
 
   cir::SignBitOp createSignBit(mlir::Location loc, mlir::Value val) {

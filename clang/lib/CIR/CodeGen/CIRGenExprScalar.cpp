@@ -3098,7 +3098,8 @@ ScalarExprEmitter::emitVectorInitWithSubvectors(mlir::Location loc,
   for (mlir::Value init : inits) {
     auto initType = mlir::dyn_cast<cir::VectorType>(init.getType());
     if (!initType) {
-      result = builder.createInsertElement(loc, result, init, curIdx++);
+      result = builder.createInsertElement(loc, result, init,
+                                           builder.getUInt64Ty(), curIdx++);
       continue;
     }
 
@@ -3123,7 +3124,8 @@ ScalarExprEmitter::emitVectorInitWithSubvectors(mlir::Location loc,
     const mlir::Value zeroValue =
         builder.getNullValue(vectorType.getElementType(), loc);
     for (; curIdx < resElts; ++curIdx)
-      result = builder.createInsertElement(loc, result, zeroValue, curIdx);
+      result = builder.createInsertElement(loc, result, zeroValue,
+                                           builder.getUInt64Ty(), curIdx);
   }
   return result;
 }

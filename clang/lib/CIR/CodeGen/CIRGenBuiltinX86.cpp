@@ -236,7 +236,8 @@ static mlir::Value emitX86Round(CIRGenFunction &cgf, unsigned builtinID,
     mlir::Value valAt0 =
         builder.createExtractElement(loc, ops[1], builder.getUInt64Ty(), 0);
     mlir::Value roundedAt0 = emitRoundOp(valAt0);
-    return builder.createInsertElement(loc, ops[0], roundedAt0, 0);
+    return builder.createInsertElement(loc, ops[0], roundedAt0,
+                                       builder.getUInt64Ty(), 0);
   }
 
   return emitRoundOp(ops[0]);
@@ -621,10 +622,8 @@ static mlir::Value emitVecInsert(CIRGenBuilderTy &builder, mlir::Location loc,
       indexOp.getDefiningOp<cir::ConstantOp>().getIntValue().getZExtValue();
 
   index &= numElts - 1;
-
-  cir::ConstantOp indexVal = builder.getUInt64(index, loc);
-
-  return cir::VecInsertOp::create(builder, loc, vec, value, indexVal);
+  return builder.createInsertElement(loc, vec, value, builder.getUInt64Ty(),
+                                     index);
 }
 
 static mlir::Value emitX86FunnelShift(CIRGenBuilderTy &builder,
@@ -2501,7 +2500,8 @@ CIRGenFunction::emitX86BuiltinExpr(unsigned builtinID, const CallExpr *expr) {
         builder.createExtractElement(loc, ops[2], builder.getUInt64Ty(), 0);
     mlir::Value result =
         emitX86ScalarSelect(builder, loc, ops[0], scalar1, scalar2);
-    return builder.createInsertElement(loc, ops[1], result, uint64_t(0));
+    return builder.createInsertElement(loc, ops[1], result,
+                                       builder.getUInt64Ty(), uint64_t(0));
   }
   case X86::BI__builtin_ia32_cmpb128_mask:
   case X86::BI__builtin_ia32_cmpb256_mask:

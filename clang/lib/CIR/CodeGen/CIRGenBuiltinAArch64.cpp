@@ -343,9 +343,8 @@ static void vecExtendIntValue(CIRGenFunction &cgf, cir::VectorType argVTy,
   // Cast the scalar data operand to the vector element type before inserting
   // it into lane 0.
   arg = builder.createIntCast(arg, eltTy);
-  mlir::Value zero = builder.getConstInt(loc, cgf.sizeTy, 0);
   mlir::Value poison = builder.getConstant(loc, cir::PoisonAttr::get(argVTy));
-  arg = cir::VecInsertOp::create(builder, loc, poison, arg, zero);
+  arg = builder.createInsertElement(loc, poison, arg, cgf.sizeTy, 0);
 }
 
 static mlir::Value
@@ -2989,7 +2988,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   case NEON::BI__builtin_neon_vset_lane_mf8:
   case NEON::BI__builtin_neon_vsetq_lane_mf8:
   case NEON::BI__builtin_neon_vsetq_lane_f64:
-    return cir::VecInsertOp::create(builder, loc, ops[1], ops[0], ops[2]);
+    return builder.createInsertElement(loc, ops[1], ops[0], ops[2]);
   case NEON::BI__builtin_neon_vget_lane_i8:
   case NEON::BI__builtin_neon_vdupb_lane_i8:
   case NEON::BI__builtin_neon_vgetq_lane_i8:
@@ -3751,7 +3750,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     ops[1] = builder.createBitcast(ops[1], ty);
     mlir::Value scalar = builder.createLoad(
         loc, ptrOp0.withElementType(builder, ty.getElementType()));
-    return cir::VecInsertOp::create(builder, loc, ops[1], scalar, ops[2]);
+    return builder.createInsertElement(loc, ops[1], scalar, ops[2]);
   }
   case NEON::BI__builtin_neon_vld1_dup_v:
   case NEON::BI__builtin_neon_vld1q_dup_v: {
