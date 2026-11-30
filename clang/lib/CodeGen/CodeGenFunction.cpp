@@ -33,7 +33,6 @@
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/CodeGenOptions.h"
 #include "clang/Basic/DiagnosticFrontend.h"
-#include "clang/Basic/TargetBuiltins.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CodeGen/CGFunctionInfo.h"
 #include "clang/CodeGenUtils/FunctionUtils.h"
@@ -47,7 +46,6 @@
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
-#include "llvm/IR/IntrinsicsPowerPC.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/Support/CRC.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -1141,10 +1139,6 @@ void CodeGenFunction::StartFunction(GlobalDecl GD, QualType RetTy,
   if (FD && ((FD->isMain() || FD->isMSVCRTEntryPoint()) &&
              CGM.getCodeGenOpts().StackAlignment))
     Fn->addFnAttr("stackrealign");
-
-  // "main" doesn't need to zero out call-used registers.
-  if (FD && FD->isMain())
-    Fn->removeFnAttr("zero-call-used-regs");
 
   // Add vscale_range attribute if appropriate.
   auto IsArmStreaming = TargetInfo::ArmStreamingKind::NotStreaming;
