@@ -2348,6 +2348,8 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
       MIB->setOffset(*LastNonNop, static_cast<uint32_t>(Offset));
   };
 
+  // The first instruction can always have CFI instructions before it.
+  bool EmitPrecedingCFI = true;
   for (auto I = Instructions.begin(), E = Instructions.end(); I != E; ++I) {
     const uint32_t Offset = I->first;
     MCInst &Instr = I->second;
@@ -2399,8 +2401,9 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
         updateOffset(LastInstrOffset);
       }
     }
-    if (Offset == getFirstInstructionOffset()) {
-      // Add associated CFI pseudos in the first offset
+
+    if (EmitPrecedingCFI) {
+      // Add associated CFI pseudos before the instruction.
       addCFIPlaceholders(Offset, InsertBB);
     }
 
@@ -2410,24 +2413,35 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
       LastInstrOffset = Offset;
     InsertBB->addInstruction(std::move(Instr));
 
-    // Add associated CFI instrs. We always add the CFI instruction that is
-    // located immediately after this instruction, since the next CFI
-    // instruction reflects the change in state caused by this instruction.
-    auto NextInstr = std::next(I);
-    uint64_t CFIOffset;
-    if (NextInstr != E)
-      CFIOffset = NextInstr->first;
-    else
-      CFIOffset = getSize();
+    if (IsBlockEnd) {
+      // If this is the end of the block, then delay emitting any CFI
+      // instructions into the next block.
+      EmitPrecedingCFI = true;
+    } else {
+      // Add associated CFI instrs. We always add the CFI instruction that is
+      // located immediately after a non-terminating instruction, since the next
+      // CFI instruction reflects the change in state caused by the current
+      // instruction.
+      auto NextInstr = std::next(I);
+      uint64_t CFIOffset;
+      if (NextInstr != E)
+        CFIOffset = NextInstr->first;
+      else
+        CFIOffset = getSize();
 
-    // Note: this potentially invalidates instruction pointers/iterators.
-    addCFIPlaceholders(CFIOffset, InsertBB);
+      // Note: this potentially invalidates instruction pointers/iterators.
+      addCFIPlaceholders(CFIOffset, InsertBB);
+      EmitPrecedingCFI = false;
+    }
 
     if (IsBlockEnd) {
       PrevBB = InsertBB;
       InsertBB = nullptr;
     }
   }
+  // Note that we can have extra CFI instructions after the last instruction in
+  // the function. Compilers and assemblers can create them, but they don't
+  // affect unwinding so we can just ignore them.
 
   if (BasicBlocks.empty()) {
     setSimple(false);
