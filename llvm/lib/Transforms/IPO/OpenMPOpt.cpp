@@ -238,9 +238,6 @@ struct OMPInformationCache : public InformationCache {
     /// The name of the ICV.
     StringRef Name;
 
-    /// Environment variable associated with this ICV.
-    StringRef EnvVarName;
-
     /// Initial value kind.
     ICVInitValue InitKind;
 
@@ -252,9 +249,6 @@ struct OMPInformationCache : public InformationCache {
 
     /// Getter RTL function associated with this ICV.
     RuntimeFunction Getter;
-
-    /// RTL Function corresponding to the override clause of this ICV
-    RuntimeFunction Clause;
   };
 
   /// Generic information that describes a runtime function
@@ -265,12 +259,6 @@ struct OMPInformationCache : public InformationCache {
 
     /// The name of the function.
     StringRef Name;
-
-    /// Flag to indicate a variadic function.
-    bool IsVarArg;
-
-    /// The return type of the function.
-    Type *ReturnType;
 
     /// The argument types of the function.
     SmallVector<Type *, 8> ArgumentTypes;
@@ -390,7 +378,6 @@ struct OMPInformationCache : public InformationCache {
     ICV.Name = _Name;                                                          \
     ICV.Kind = Enum;                                                           \
     ICV.InitKind = Init;                                                       \
-    ICV.EnvVarName = _EnvVarName;                                              \
     switch (ICV.InitKind) {                                                    \
     case ICV_IMPLEMENTATION_DEFINED:                                           \
       ICV.InitValue = nullptr;                                                 \
@@ -583,8 +570,6 @@ struct OMPInformationCache : public InformationCache {
       auto &RFI = RFIs[_Enum];                                                 \
       RFI.Kind = _Enum;                                                        \
       RFI.Name = _Name;                                                        \
-      RFI.IsVarArg = _IsVarArg;                                                \
-      RFI.ReturnType = OMPBuilder._ReturnType;                                 \
       RFI.ArgumentTypes = std::move(ArgsTypes);                                \
       RFI.Declaration = F;                                                     \
       unsigned NumUses = collectUses(RFI);                                     \
@@ -827,8 +812,6 @@ struct KernelInfoState : AbstractState {
 /// Used to map the values physically (in the IR) stored in an offload
 /// array, to a vector in memory.
 struct OffloadArray {
-  /// Physical array (in the IR).
-  AllocaInst *Array = nullptr;
   /// Mapped values.
   SmallVector<Value *, 8> StoredValues;
   /// Last stores made in the offload array.
@@ -841,11 +824,7 @@ struct OffloadArray {
   /// fails.
   /// This MUST be used immediately after the construction of the object.
   bool initialize(AllocaInst &Array, Instruction &Before) {
-    if (!getValues(Array, Before))
-      return false;
-
-    this->Array = &Array;
-    return true;
+    return getValues(Array, Before);
   }
 
   static const unsigned DeviceIDArgNum = 1;
