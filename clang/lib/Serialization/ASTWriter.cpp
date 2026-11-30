@@ -463,6 +463,17 @@ void TypeLocWriter::VisitConstantMatrixTypeLoc(ConstantMatrixTypeLoc TL) {
   Record.AddStmt(TL.getAttrColumnOperand());
 }
 
+void TypeLocWriter::VisitCooperativeMatrixTypeLoc(CooperativeMatrixTypeLoc TL) {
+  addSourceLocation(TL.getAttrNameLoc());
+  SourceRange range = TL.getAttrOperandParensRange();
+  addSourceLocation(range.getBegin());
+  addSourceLocation(range.getEnd());
+  Record.AddStmt(TL.getAttrScopeOperand());
+  Record.AddStmt(TL.getAttrRowOperand());
+  Record.AddStmt(TL.getAttrColumnOperand());
+  Record.AddStmt(TL.getAttrUseOperand());
+}
+
 void TypeLocWriter::VisitDependentSizedMatrixTypeLoc(
     DependentSizedMatrixTypeLoc TL) {
   addSourceLocation(TL.getAttrNameLoc());
@@ -3431,16 +3442,22 @@ void ASTWriter::WritePragmaDiagnosticMappings(const DiagnosticsEngine &Diag,
 
   // Emit the state transitions.
   unsigned NumLocations = 0;
-  for (auto &FileIDAndFile : Diag.DiagStatesByLoc.Files) {
-    if (!FileIDAndFile.first.isValid() ||
-        !FileIDAndFile.second.HasLocalTransitions)
+  SmallVector<std::pair<FileID, const DiagnosticsEngine::DiagStateMap::File *>,
+              16>
+      Files;
+  for (const auto &[ID, FilePtr] : Diag.DiagStatesByLoc.Files)
+    Files.emplace_back(ID, FilePtr.get());
+  llvm::sort(Files, llvm::less_first());
+
+  for (auto [FID, File] : Files) {
+    if (!FID.isValid() || !File->HasLocalTransitions)
       continue;
     ++NumLocations;
 
-    AddFileID(FileIDAndFile.first, Record);
+    AddFileID(FID, Record);
 
-    Record.push_back(FileIDAndFile.second.StateTransitions.size());
-    for (auto &StatePoint : FileIDAndFile.second.StateTransitions) {
+    Record.push_back(File->StateTransitions.size());
+    for (auto &StatePoint : File->StateTransitions) {
       Record.push_back(StatePoint.Offset);
       AddDiagState(StatePoint.State, false);
     }
@@ -6689,8 +6706,7 @@ void ASTWriter::WriteDeclUpdatesBlocks(ASTContext &Context,
         break;
 
       case DeclUpdateKind::CXXInstantiatedDefaultArgument:
-        Record.writeStmtRef(
-            cast<ParmVarDecl>(Update.getDecl())->getDefaultArg());
+        Record.writeStmtRef(cast<ParmVarDecl>(Update.getDecl())->getInit());
         break;
 
       case DeclUpdateKind::CXXInstantiatedDefaultMemberInitializer:

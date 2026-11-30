@@ -137,7 +137,7 @@ static bool isProfitableToInterleave(SmallSetVector<Instruction *, 4> &Exts,
   // vmull. This is a simple heuristic and certainly not perfect.
   for (auto *E : Exts) {
     if (!E->hasOneUse() ||
-        cast<Instruction>(*E->user_begin())->getOpcode() != Instruction::Mul) {
+        (*E->user_begin())->getOpcode() != Instruction::Mul) {
       LLVM_DEBUG(dbgs() << "Not beneficial due to " << *E << "\n");
       return false;
     }
@@ -182,8 +182,8 @@ static bool tryInterleave(Instruction *Start,
     case Instruction::FPExt:
       if (Exts.count(I))
         continue;
-      for (auto *Use : I->users())
-        Worklist.push_back(cast<Instruction>(Use));
+      for (Instruction *Use : I->users())
+        Worklist.push_back(Use);
       Exts.insert(I);
       break;
 
@@ -248,8 +248,8 @@ static bool tryInterleave(Instruction *Start,
           OtherLeafs.insert(&Op);
       }
 
-      for (auto *Use : I->users())
-        Worklist.push_back(cast<Instruction>(Use));
+      for (Instruction *Use : I->users())
+        Worklist.push_back(Use);
       break;
 
     case Instruction::ShuffleVector:

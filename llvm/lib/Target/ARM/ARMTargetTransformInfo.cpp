@@ -234,7 +234,7 @@ ARMTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
   case Intrinsic::arm_mve_vmldava: {
     Instruction *I = cast<Instruction>(&II);
     if (I->hasOneUse()) {
-      auto *User = cast<Instruction>(*I->user_begin());
+      auto *User = *I->user_begin();
       Value *OpZ;
       if (match(User, m_c_Add(m_Specific(I), m_Value(OpZ))) &&
           match(I->getOperand(3), m_Zero())) {
@@ -387,7 +387,7 @@ static bool isFPSatMinMaxPattern(Instruction *Inst, const APInt &Imm) {
     return false;
   Value *FP = isSSATMinMaxPattern(Inst, Imm);
   if (!FP && isa<ICmpInst>(Inst) && Inst->hasOneUse())
-    FP = isSSATMinMaxPattern(cast<Instruction>(*Inst->user_begin()), Imm);
+    FP = isSSATMinMaxPattern(*Inst->user_begin(), Imm);
   if (!FP)
     return false;
   return isa<FPToSIInst>(FP);
@@ -446,7 +446,7 @@ InstructionCost ARMTTIImpl::getIntImmCostInst(unsigned Opcode, unsigned Idx,
       Ty->getIntegerBitWidth() <= 32) {
     if (isSSATMinMaxPattern(Inst, Imm) ||
         (isa<ICmpInst>(Inst) && Inst->hasOneUse() &&
-         isSSATMinMaxPattern(cast<Instruction>(*Inst->user_begin()), Imm)))
+         isSSATMinMaxPattern(*Inst->user_begin(), Imm)))
       return 0;
   }
 
@@ -623,7 +623,7 @@ InstructionCost ARMTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
       { ISD::SHL, MVT::v8i16, MVT::v8i8,  0 },
     };
 
-    auto *User = cast<Instruction>(*I->user_begin());
+    auto *User = *I->user_begin();
     int UserISD = TLI->InstructionOpcodeToISD(User->getOpcode());
     if (auto *Entry = ConvertCostTableLookup(NEONDoubleWidthTbl, UserISD,
                                              DstTy.getSimpleVT(),
@@ -958,7 +958,7 @@ InstructionCost ARMTTIImpl::getCmpSelInstrCost(
   const Instruction *Sel = I;
   if ((Opcode == Instruction::ICmp || Opcode == Instruction::FCmp) && Sel &&
       Sel->hasOneUse())
-    Sel = cast<Instruction>(Sel->user_back());
+    Sel = Sel->user_back();
   if (Sel && ValTy->isVectorTy() &&
       (ValTy->isIntOrIntVectorTy() || ValTy->isFPOrFPVectorTy())) {
     const Value *LHS, *RHS;
@@ -1393,7 +1393,8 @@ InstructionCost ARMTTIImpl::getShuffleCost(
 InstructionCost ARMTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
   int ISDOpcode = TLI->InstructionOpcodeToISD(Opcode);
   if (ST->isThumb() && CostKind == TTI::TCK_CodeSize && Ty->isIntegerTy(1)) {
     // Make operations on i1 relatively expensive as this often involves
@@ -1487,7 +1488,7 @@ InstructionCost ARMTTIImpl::getArithmeticInstrCost(
       return false;
 
     // Folded into a ADC/ADD/AND/BIC/CMP/EOR/MVN/ORR/ORN/RSB/SBC/SUB
-    switch (cast<Instruction>(CtxI->user_back())->getOpcode()) {
+    switch (CtxI->user_back()->getOpcode()) {
     case Instruction::Add:
     case Instruction::Sub:
     case Instruction::And:
@@ -2336,7 +2337,7 @@ bool ARMTTIImpl::isHardwareLoopProfitable(Loop *L, ScalarEvolution &SE,
                                           HardwareLoopInfo &HWLoopInfo) const {
   // Low-overhead branches are only supported in the 'low-overhead branch'
   // extension of v8.1-m.
-  if (!ST->hasLOB() || DisableLowOverheadLoops) {
+  if (!ST->hasV8_1MMainlineOps() || !ST->hasLOB() || DisableLowOverheadLoops) {
     LLVM_DEBUG(dbgs() << "ARMHWLoops: Disabled\n");
     return false;
   }
@@ -2874,7 +2875,7 @@ bool ARMTTIImpl::isProfitableToSinkOperands(Instruction *I,
   auto IsFMSMul = [&](Instruction *I) {
     if (!I->hasOneUse())
       return false;
-    auto *Sub = cast<Instruction>(*I->users().begin());
+    auto *Sub = *I->users().begin();
     return Sub->getOpcode() == Instruction::FSub && Sub->getOperand(1) == I;
   };
   auto IsFMS = [&](Instruction *I) {
