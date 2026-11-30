@@ -12,46 +12,40 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/MC/MCAsmInfo.h"
+#include "MCCLOptions.h"
 #include "llvm/ADT/Enum.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCStreamer.h"
+#include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/MCValue.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
 
-namespace {
-enum DefaultOnOff { Default, Enable, Disable };
-}
-static cl::opt<DefaultOnOff> DwarfExtendedLoc(
-    "dwarf-extended-loc", cl::Hidden,
-    cl::desc("Disable emission of the extended flags in .loc directives."),
-    cl::values(clEnumVal(Default, "Default for platform"),
-               clEnumVal(Enable, "Enabled"), clEnumVal(Disable, "Disabled")),
-    cl::init(Default));
-
-namespace llvm {
-cl::opt<cl::boolOrDefault> UseLEB128Directives(
-    "use-leb128-directives", cl::Hidden,
-    cl::desc(
-        "Disable the usage of LEB128 directives, and generate .byte instead."),
-    cl::init(cl::boolOrDefault::BOU_UNSET));
-}
-
 MCAsmInfo::MCAsmInfo(const MCTargetOptions &Options) : TargetOptions(Options) {
-  if (DwarfExtendedLoc != Default)
-    SupportsExtendedDwarfLocDirective = DwarfExtendedLoc == Enable;
-  if (UseLEB128Directives != cl::boolOrDefault::BOU_UNSET)
-    HasLEB128Directives = UseLEB128Directives == cl::boolOrDefault::BOU_TRUE;
+  const MCCLOptions &CLOpts = getMCCLOptions(Options);
+  SupportsExtendedDwarfLocDirective =
+      valueOr(CLOpts.dwarf_extended_loc, SupportsExtendedDwarfLocDirective);
+  HasLEB128Directives =
+      valueOr(CLOpts.use_leb128_directives, HasLEB128Directives);
   if (Options.BinutilsVersion.first > 0)
     BinutilsVersion = Options.BinutilsVersion;
 }
 
 MCAsmInfo::~MCAsmInfo() = default;
+
+bool MCAsmInfo::usesCompInstByteOrder(const MCSubtargetInfo &STI) const {
+  if (CompInstByteOrderFeature)
+    return STI.hasFeature(*CompInstByteOrderFeature);
+  return false;
+}
+
+unsigned MCAsmInfo::getAsmMacroMaxNestingDepth() const {
+  return getMCCLOptions(TargetOptions).asm_macro_max_nesting_depth;
+}
 
 void MCAsmInfo::addInitialFrameState(const MCCFIInstruction &Inst) {
   InitialFrameState.push_back(Inst);
@@ -61,6 +55,21 @@ const MCExpr *
 MCAsmInfo::getExprForPersonalitySymbol(const MCSymbol *Sym,
                                        unsigned Encoding,
                                        MCStreamer &Streamer) const {
+  if (DwarfPersonalitySymbolSpec) {
+    MCContext &Context = Streamer.getContext();
+    const MCExpr *Res =
+        MCSymbolRefExpr::create(Sym, DwarfPersonalitySymbolSpec, Context);
+    if (DwarfPersonalitySymbolsAbsOff) {
+      const MCExpr *Off =
+          MCConstantExpr::create(DwarfPersonalitySymbolsAbsOff, Context);
+      return MCBinaryExpr::createAdd(Res, Off, Context);
+    }
+
+    MCSymbol *PCSym = Context.createTempSymbol();
+    Streamer.emitLabel(PCSym);
+    const MCExpr *PC = MCSymbolRefExpr::create(PCSym, Context);
+    return MCBinaryExpr::createSub(Res, PC, Context);
+  }
   return getExprForFDESymbol(Sym, Encoding, Streamer);
 }
 
@@ -81,6 +90,20 @@ const MCExpr *MCAsmInfo::getExprForFDESymbol(const MCSymbol *Sym,
   Streamer.emitLabel(PCSym);
   const MCExpr *PC = MCSymbolRefExpr::create(PCSym, Context);
   return MCBinaryExpr::createSub(Res, PC, Context);
+}
+
+const MCExpr *MCAsmInfo::getDwarfSectionOffsetExpr(const MCSymbol *Sym,
+                                                   uint64_t Offset,
+                                                   MCContext &Ctx) const {
+  const MCExpr *Expr;
+  if (DwarfSectionOffSpecifierExpr)
+    Expr = MCSpecifierExpr::create(Sym, DwarfSectionOffSpecifierExpr, Ctx);
+  else
+    Expr = MCSymbolRefExpr::create(Sym, Ctx);
+  if (Offset)
+    Expr =
+        MCBinaryExpr::createAdd(Expr, MCConstantExpr::create(Offset, Ctx), Ctx);
+  return Expr;
 }
 
 bool MCAsmInfo::isAcceptableChar(char C) const {
@@ -117,12 +140,6 @@ bool MCAsmInfo::isValidUnquotedName(StringRef Name) const {
   return !getReservedIdentifiers().contains(CachedHashStringRef(Name.lower()));
 }
 
-bool MCAsmInfo::shouldOmitSectionDirective(StringRef SectionName) const {
-  // FIXME: Does .section .bss/.data/.text work everywhere??
-  return SectionName == ".text" || SectionName == ".data" ||
-        (SectionName == ".bss" && !usesELFSectionDirectiveForBSS());
-}
-
 void MCAsmInfo::initializeAtSpecifiers(EnumStrings<AtSpecifierKind, 1> Descs) {
   assert(AtSpecifierToName.empty() && "cannot initialize twice");
   UseAtForSpecifier = true;
@@ -151,15 +168,21 @@ std::optional<uint32_t> MCAsmInfo::getSpecifierForName(StringRef Name) const {
 }
 
 void MCAsmInfo::printExpr(raw_ostream &OS, const MCExpr &Expr) const {
-  if (auto *SE = dyn_cast<MCSpecifierExpr>(&Expr))
-    printSpecifierExpr(OS, *SE);
-  else
+  if (auto *SE = dyn_cast<MCSpecifierExpr>(&Expr)) {
+    assert(SpecifierExprPrintFn &&
+           "need to implement hook if target uses MCSpecifierExpr");
+    SpecifierExprPrintFn(*this, OS, *SE);
+  } else {
     Expr.print(OS, this);
+  }
 }
 
 bool MCAsmInfo::evaluateAsRelocatableImpl(const MCSpecifierExpr &E,
                                           MCValue &Res,
                                           const MCAssembler *Asm) const {
+  if (SpecifierExprEvaluateFn)
+    return SpecifierExprEvaluateFn(E, Res, Asm);
+
   if (!E.getSubExpr()->evaluateAsRelocatable(Res, Asm))
     return false;
 

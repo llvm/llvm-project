@@ -6,13 +6,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "PassDetail.h"
-#include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/IR/PatternMatch.h"
-#include "mlir/Support/LogicalResult.h"
 #include "mlir/Transforms/DialectConversion.h"
-#include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/MissingFeatures.h"
@@ -94,15 +90,20 @@ static void process(mlir::ModuleOp mod, cir::FuncOp func) {
     if (alloca.getConstant())
       alloca.setConstant(false);
 
-    mlir::Operation *&insertPoint =
-        insertPoints.try_emplace(destBlock, &*destBlock->begin()).first->second;
+    // Hoisted allocas go after the allocas already at the start of the
+    // destination block, so the return value and parameter allocas stay
+    // first.
+    mlir::Operation *&insertPoint = insertPoints[destBlock];
+    if (!insertPoint)
+      insertPoint = &*llvm::find_if(*destBlock, [](mlir::Operation &blockOp) {
+        return !mlir::isa<cir::AllocaOp>(blockOp);
+      });
     alloca->moveBefore(insertPoint);
   });
 }
 
 void HoistAllocasPass::runOnOperation() {
   llvm::TimeTraceScope scope("Hoist Allocas");
-  llvm::SmallVector<Operation *, 16> ops;
 
   Operation *op = getOperation();
   auto mod = mlir::dyn_cast<mlir::ModuleOp>(op);

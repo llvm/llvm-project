@@ -40,8 +40,6 @@ using namespace llvm;
 coro::LowererBase::LowererBase(Module &M)
     : TheModule(M), Context(M.getContext()),
       Int8Ptr(PointerType::get(Context, 0)),
-      ResumeFnType(FunctionType::get(Type::getVoidTy(Context), Int8Ptr,
-                                     /*isVarArg=*/false)),
       NullPtr(ConstantPointerNull::get(Int8Ptr)) {}
 
 // Creates a call to llvm.coro.subfn.addr to obtain a resume function address.
@@ -311,7 +309,6 @@ void coro::Shape::analyze(Function &F,
     ABI = coro::ABI::Async;
     auto *AsyncId = getAsyncCoroId();
     AsyncId->checkWellFormed();
-    AsyncLowering.Context = AsyncId->getStorage();
     AsyncLowering.ContextArgNo = AsyncId->getStorageArgumentIndex();
     AsyncLowering.ContextHeaderSize = AsyncId->getStorageSize();
     AsyncLowering.ContextAlignment = AsyncId->getStorageAlignment().value();
@@ -329,7 +326,6 @@ void coro::Shape::analyze(Function &F,
     RetconLowering.ResumePrototype = Prototype;
     RetconLowering.Alloc = ContinuationId->getAllocFunction();
     RetconLowering.Dealloc = ContinuationId->getDeallocFunction();
-    RetconLowering.ReturnBlock = nullptr;
     RetconLowering.IsFrameInlineInStorage = false;
     break;
   }

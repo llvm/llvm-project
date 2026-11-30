@@ -16,10 +16,6 @@
 #include "llvm/Support/DataExtractor.h"
 
 namespace llvm {
-class DWARFUnit;
-struct DIDumpOptions;
-class MCRegisterInfo;
-class raw_ostream;
 
 class DWARFExpression {
 public:
@@ -163,6 +159,10 @@ public:
   iterator end() const { return iterator(this, Data.getData().size()); }
 
   LLVM_ABI bool operator==(const DWARFExpression &RHS) const;
+
+  /// Test if this location description, or one of its pieces, is a
+  /// memory location description.
+  LLVM_ABI bool isMemoryLocation() const;
 
   StringRef getData() const { return Data.getData(); }
 
