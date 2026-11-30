@@ -56,7 +56,6 @@ class ModuleSlotTracker;
 class raw_ostream;
 template <typename T> class SmallVectorImpl;
 class SmallBitVector;
-class StringRef;
 class TargetInstrInfo;
 class MCRegisterClass;
 using TargetRegisterClass = MCRegisterClass;
@@ -669,7 +668,7 @@ public:
   /// Returns true if the instruction has implicit definition.
   bool hasImplicitDef() const {
     for (const MachineOperand &MO : implicit_operands())
-      if (MO.isDef())
+      if (MO.isReg() && MO.isDef())
         return true;
     return false;
   }
