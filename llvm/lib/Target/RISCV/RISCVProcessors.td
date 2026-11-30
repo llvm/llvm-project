@@ -1152,7 +1152,7 @@ def XUANTIE_C920V2 : RISCVProcessorModel<"xt-c920v2",
                                           TunePostRAScheduler]>;
 
 def GAISLER_GR765 : RISCVProcessorModel<"gaisler-gr765",
-                                        NoSchedModel,
+                                        GaislerGR765Model,
                                         [Feature64Bit,
                                          FeatureStdExtI,
                                          FeatureStdExtZifencei,
