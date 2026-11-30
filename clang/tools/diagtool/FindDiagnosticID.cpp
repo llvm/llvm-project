@@ -9,7 +9,6 @@
 #include "DiagTool.h"
 #include "DiagnosticNames.h"
 #include "clang/Basic/AllDiagnostics.h"
-#include "llvm/Option/OptionsStruct.h"
 #include <optional>
 
 DEF_DIAGTOOL("find-diagnostic-id", "Print the id of the given diagnostic",
@@ -17,10 +16,6 @@ DEF_DIAGTOOL("find-diagnostic-id", "Print the id of the given diagnostic",
 
 using namespace clang;
 using namespace diagtool;
-
-#define OPTIONS_STRUCT_DECL
-#define OPTIONS_STRUCT_DEFS
-#include "Opts.inc"
 
 static StringRef getNameFromID(StringRef Name) {
   int DiagID;
@@ -43,30 +38,17 @@ findDiagnostic(ArrayRef<DiagnosticRecord> Diagnostics, StringRef Name) {
 
 int FindDiagnosticID::run(unsigned int argc, char **argv,
                           llvm::raw_ostream &OS) {
-  std::vector<const char *> Args;
-  Args.push_back("diagtool find-diagnostic-id");
-  for (const char *A : llvm::ArrayRef(argv, argc))
-    Args.push_back(A);
-
-  llvm::BumpPtrAllocator Alloc;
-  FindDiagnosticIDOptions Opts;
-  SmallVector<StringRef, 1> Inputs;
-  if (llvm::Error E = llvm::opt::parseToolArgs(Opts, Args.size(), Args.data(),
-                                               Alloc, Inputs)) {
-    llvm::errs() << "error: " << toString(std::move(E)) << '\n';
-    return 1;
-  }
-  if (Opts.help) {
-    FindDiagnosticIDOptions::optTable().printHelp(
-        OS, "diagtool find-diagnostic-id [options] <diagnostic-name>",
-        "Diagnostic ID mapping utility");
+  static const char Usage[] =
+      "Usage: diagtool find-diagnostic-id <diagnostic-name>\n";
+  if (argc == 1 && StringRef(argv[0]) == "--help") {
+    OS << Usage;
     return 0;
   }
-  if (Inputs.size() != 1) {
-    llvm::errs() << "error: expected exactly one <diagnostic-name>\n";
+  if (argc != 1) {
+    llvm::errs() << Usage;
     return 1;
   }
-  StringRef DiagnosticName = Inputs[0];
+  StringRef DiagnosticName = argv[0];
 
   ArrayRef<DiagnosticRecord> AllDiagnostics = getBuiltinDiagnosticsByName();
   std::optional<DiagnosticRecord> Diag =
