@@ -17,7 +17,7 @@
 // RUN: %clang_cc1 -triple spirv-unknown-vulkan-library -x hlsl -fsyntax-only \
 // RUN:   -finclude-default-header -fnative-half-type -fnative-int16-type \
 // RUN:   -DTEXTURE=Texture2D -DGRAD_TYPE=float2 -DCOORD_TYPE=float2 \
-// RUN:   -verify=vk,expected %s
+// RUN:   -verify=expected %s
 
 // Parameterized over the texture types in the RUN lines above; adding a texture
 // of another dimension only requires new RUN lines.
@@ -30,7 +30,6 @@
 //
 // Check prefixes:
 //   sm66               shader model 6.6 diagnostics
-//   vk                 Vulkan diagnostics
 //
 // Sampling textures with an integer element type was introduced in shader model
 // 6.7, so the `sm66` diagnostics are only expected in the shader model 6.6 runs.
