@@ -1039,6 +1039,11 @@ static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
   case SemanticKind::Coverage:
     // Both the input and the output are the SampleMask built-in.
     return ST == llvm::Triple::Pixel;
+  case SemanticKind::CullDistance:
+    // All cull distances of a vertex output or pixel input share one
+    // CullDistance built-in array.
+    return (ST == llvm::Triple::Vertex && !IsInput) ||
+           (ST == llvm::Triple::Pixel && IsInput);
   default:
     return false;
   }
@@ -1520,6 +1525,20 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
           << /* 16 or 32 bit floating-point */ 2 << DeclaredTy;
     return;
+  case SemanticKind::CullDistance: {
+    // Each distance is a 32-bit float. DXIL packs the elements into at most two
+    // signature rows and SPIR-V flattens them into a single float array, so
+    // arrays of scalars and vectors are allowed. Without native 16-bit types,
+    // half is a 32-bit float.
+    bool Is32BitFloat =
+        ElemTy->isFloat32Type() ||
+        (ElemTy->isHalfType() && !Ctx.getLangOpts().NativeHalfType);
+    if (!Is32BitFloat || Components > 4)
+      Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
+          << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
+          << /* 32 bit floating-point */ 6 << DeclaredTy;
+    return;
+  }
   case SemanticKind::SampleIndex:
   case SemanticKind::PrimitiveID:
   case SemanticKind::StencilRef:
@@ -2394,7 +2413,6 @@ void SemaHLSL::handleSemanticAttr(Decl *D, const ParsedAttr &AL) {
   // FIXME: These semantics do not yet have CodeGen support.
   case SemanticKind::RenderTargetArrayIndex:
   case SemanticKind::ClipDistance:
-  case SemanticKind::CullDistance:
   case SemanticKind::OutputControlPointID:
   case SemanticKind::DomainLocation:
   case SemanticKind::GSInstanceID:

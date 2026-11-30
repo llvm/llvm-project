@@ -424,6 +424,26 @@ private:
   llvm::DenseMap<const clang::RecordType *, llvm::StructType *> LayoutTypes;
   unsigned SPIRVLastAssignedInputSemanticLocation = 0;
   unsigned SPIRVLastAssignedOutputSemanticLocation = 0;
+
+  // SPIR-V combines all SV_CullDistance semantics of an entry point input or
+  // output into one CullDistance built-in float array. Each semantic index
+  // starts at an offset into that array, in increasing semantic index order.
+  struct SPIRVCullDistanceLayout {
+    llvm::DenseMap<unsigned, unsigned> Offsets;
+    unsigned Size = 0;
+    llvm::GlobalVariable *Variable = nullptr;
+  };
+  SPIRVCullDistanceLayout SPIRVCullDistanceInputs;
+  SPIRVCullDistanceLayout SPIRVCullDistanceOutputs;
+
+  void computeSPIRVCullDistanceLayouts(const FunctionDecl *FD);
+  llvm::GlobalVariable *getSPIRVCullDistanceVariable(bool IsInput);
+  llvm::Value *emitSPIRVCullDistanceLoad(llvm::IRBuilder<> &B, llvm::Type *Type,
+                                         const clang::DeclaratorDecl *Decl,
+                                         HLSLAppliedSemanticAttr *Semantic);
+  void emitSPIRVCullDistanceStore(llvm::IRBuilder<> &B, llvm::Value *Source,
+                                  const clang::DeclaratorDecl *Decl,
+                                  HLSLAppliedSemanticAttr *Semantic);
 };
 
 } // namespace CodeGen
