@@ -31,13 +31,25 @@ entry:
 ; CHECK-LABEL: test_constraint_float_reg:
 ; CHECK: fadds %f20, %f20, %f20
 ; CHECK: faddd %f20, %f20, %f20
+; CHECK: faddd %f32, %f32, %f32
 ; CHECK: faddq %f40, %f40, %f40
 define void @test_constraint_float_reg() {
 entry:
   tail call void asm sideeffect "fadds $0,$1,$2", "{f20},{f20},{f20}"(float 6.0, float 7.0, float 8.0)
   tail call void asm sideeffect "faddd $0,$1,$2", "{f20},{f20},{f20}"(double 9.0, double 10.0, double 11.0)
+  tail call void asm sideeffect "faddd $0,$1,$2", "{f32},{f32},{f32}"(double 9.0, double 10.0, double 11.0)
   tail call void asm sideeffect "faddq $0,$1,$2", "{f40},{f40},{f40}"(fp128 0xL0, fp128 0xL0, fp128 0xL0)
   ret void
+}
+
+; CHECK-LABEL: test_constraint_high_double_reg:
+; CHECK: fmovd %f0, %f62
+; CHECK: fmovd %f62, %f62
+; CHECK: fmovd %f62, %f0
+define double @test_constraint_high_double_reg(double %x) {
+entry:
+  %0 = tail call double asm sideeffect "fmovd $1, $0", "={d31},{d31}"(double %x)
+  ret double %0
 }
 
 ;; Ensure that 64-bit immediates aren't truncated

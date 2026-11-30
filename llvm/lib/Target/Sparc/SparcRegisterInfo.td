@@ -383,9 +383,12 @@ def DFPRegs : RegisterClass<"SP", [f64], 64, (sequence "D%u", 0, 31)> {
 }
 // Canonical registers returned by MatchRegisterName for "f0".."f62": F0..F31
 // for "f0".."f31" and D16..D31 for "f32".."f62" (used to coerce Q0..Q15).
-def CanonicalFPRegs : RegisterClass<"SP", [f32, f64], 32,
+// Use [untyped] so TargetLowering::isLegalRC returns false and inline-asm
+// constraint lookup does not match CanonicalFPRegs ahead of FPRegs/DFPRegs.
+def CanonicalFPRegs : RegisterClass<"SP", [untyped], 32,
                                     (add FPRegs, (sequence "D%u", 16, 31))> {
   let isAllocatable = 0;
+  let GeneratePressureSet = 0;
 }
 def QFPRegs : RegisterClass<"SP", [f128], 128, (sequence "Q%u", 0, 15)> {
   let CoerceFromRegClass = CanonicalFPRegs;
