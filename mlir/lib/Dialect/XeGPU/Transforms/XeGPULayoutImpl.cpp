@@ -2924,11 +2924,13 @@ static bool isContiguousTiling(ArrayRef<int64_t> dimGroup,
 /// Checks that collapsing `dimGroup` of a subgroup layout, which multiplies
 /// sg_layout and sg_data across the group, distributes the collapsed dim
 /// exactly like the group does. That holds in two cases:
-/// - Replicas: every dim of the group is held whole, so the subgroups spread
-///   over the group are copies of each other.
-/// - Tiling: the subgroups tile the group exactly, each sg tile is contiguous
-///   in the collapsed dim, consecutive sg tiles are adjacent, and the group's
-///   distributed dims are walked row-major.
+/// - Replicas: every dim of the group is held whole, so all subgroups are
+///   copies of each other.
+/// - Tiling: no subgroup repeats another's tile, each sg tile is contiguous in
+///   the collapsed dim, the next subgroup's tile follows it, and the group's
+///   distributed dims are walked row-major. A dim may repeat its tiles
+///   round-robin only when every outer dim of the group has sg_layout =
+///   sg_data = 1, which the contiguity checks imply.
 /// For example, sg_layout = [1, 2], sg_data = [32, 16] over 32x32 is rejected:
 /// the sg tile 32x16 is not contiguous in the collapsed dim 1024.
 static bool isCollapsibleSgGroup(ArrayRef<int64_t> dimGroup,
@@ -2936,23 +2938,25 @@ static bool isCollapsibleSgGroup(ArrayRef<int64_t> dimGroup,
                                  ArrayRef<int64_t> sgLayout,
                                  ArrayRef<int64_t> sgData,
                                  ArrayRef<int64_t> order) {
-  auto isWhole = [&](int64_t dim) { return sgData[dim] == shape[dim]; };
-  auto isSpread = [&](int64_t dim) { return sgLayout[dim] > 1; };
-  if (llvm::any_of(dimGroup,
-                   [&](int64_t dim) { return isSpread(dim) && isWhole(dim); }))
-    return llvm::all_of(dimGroup, isWhole);
+  // Each subgroup holds the whole group, so all subgroups are copies.
+  if (llvm::all_of(dimGroup,
+                   [&](int64_t dim) { return sgData[dim] == shape[dim]; }))
+    return true;
 
+  // Otherwise, no dim may hold copies: copies on some dims mixed with split
+  // ones do not collapse.
   if (llvm::any_of(dimGroup, [&](int64_t dim) {
-        return sgLayout[dim] * sgData[dim] != shape[dim];
+        return sgLayout[dim] * sgData[dim] > shape[dim];
       }))
     return false;
 
-  // order[0] is the fastest dim, so a dim inner to another in the group must
-  // come earlier in `order`.
+  // Dims split across subgroups must be ordered row-major, like the collapsed
+  // dim (order[0] is the fastest).
   auto orderPos = [&](int64_t dim) {
     return std::distance(order.begin(), llvm::find(order, dim));
   };
-  SmallVector<int64_t> spreadDims = llvm::filter_to_vector(dimGroup, isSpread);
+  SmallVector<int64_t> spreadDims = llvm::filter_to_vector(
+      dimGroup, [&](int64_t dim) { return sgLayout[dim] > 1; });
   for (size_t i = 1; i < spreadDims.size(); ++i)
     if (orderPos(spreadDims[i]) > orderPos(spreadDims[i - 1]))
       return false;

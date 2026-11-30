@@ -562,6 +562,25 @@ gpu.module @test {
 }
 
 // -----
+// Subgroup c owns columns [8c, 8c + 8) of each of the three blocks. The
+// collapsed sg_data = [16, 8] gives it the same columns round-robin, so the
+// layout is kept.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @shape_cast_split_repeated_sg(
+// CHECK: %[[LOAD:.*]] = xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 4], sg_data = [16, 8]>}>
+// CHECK: %[[CAST:.*]] = vector.shape_cast %[[LOAD]] {layout_result_0 = #xegpu.layout<sg_layout = [2, 1, 4], sg_data = [16, 1, 8]>}
+// CHECK: xegpu.store_nd %[[CAST]], {{.*}} <{layout = #xegpu.layout<sg_layout = [2, 1, 4], sg_data = [16, 1, 8]>}>
+  gpu.func @shape_cast_split_repeated_sg(%src: memref<32x96xbf16>, %dst: memref<32x3x32xbf16>) kernel {
+    %src_desc = xegpu.create_nd_tdesc %src : memref<32x96xbf16> -> !xegpu.tensor_desc<32x96xbf16>
+    %data = xegpu.load_nd %src_desc[0, 0] : !xegpu.tensor_desc<32x96xbf16> -> vector<32x96xbf16>
+    %cast = vector.shape_cast %data : vector<32x96xbf16> to vector<32x3x32xbf16>
+    %dst_desc = xegpu.create_nd_tdesc %dst : memref<32x3x32xbf16> -> !xegpu.tensor_desc<32x3x32xbf16>
+    xegpu.store_nd %cast, %dst_desc[0, 0, 0] <{layout = #xegpu.layout<sg_layout = [2, 1, 4], sg_data = [16, 1, 8]>}> : vector<32x3x32xbf16>, !xegpu.tensor_desc<32x3x32xbf16>
+    gpu.return
+  }
+}
+
+// -----
 // shape_cast collapse: all src dims fold into a single innermost dst dim.
 // srcShape=[8, 16, 32], resShape=[4096], consumer sg_layout=[8],
 // sg_data=[512]
