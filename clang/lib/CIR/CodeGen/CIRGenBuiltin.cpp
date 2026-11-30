@@ -471,7 +471,8 @@ static void emitAtomicFenceOp(CIRGenFunction &cgf, const CallExpr *expr,
         cir::SyncScopeKindAttr::get(&cgf.getMLIRContext(), syncScope));
   };
 
-  cgf.emitAtomicExprWithMemOrder(expr->getArg(0), /*isStore*/ false,
+  CIRGenFunction::EmittedOrderOrScope order(cgf, expr->getArg(0));
+  cgf.emitAtomicExprWithMemOrder(order, /*isStore*/ false,
                                  /*isLoad*/ false, /*isFence*/ true,
                                  emitAtomicOpCallBackFn);
 }
@@ -1980,22 +1981,22 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
     mlir::Value cmpResult;
     switch (builtinID) {
     case Builtin::BI__builtin_isgreater:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::gt, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::ogt, lhs, rhs);
       break;
     case Builtin::BI__builtin_isgreaterequal:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::ge, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::oge, lhs, rhs);
       break;
     case Builtin::BI__builtin_isless:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::lt, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::olt, lhs, rhs);
       break;
     case Builtin::BI__builtin_islessequal:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::le, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::ole, lhs, rhs);
       break;
     case Builtin::BI__builtin_islessgreater:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::one, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::one, lhs, rhs);
       break;
     case Builtin::BI__builtin_isunordered:
-      cmpResult = builder.createCompare(loc, cir::CmpOpKind::uno, lhs, rhs);
+      cmpResult = builder.createFCompare(loc, cir::FCmpOpKind::uno, lhs, rhs);
       break;
     default:
       llvm_unreachable("Unknown ordered comparison");
@@ -2306,6 +2307,17 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_masked_store:
   case Builtin::BI__builtin_masked_compress_store:
   case Builtin::BI__builtin_masked_scatter:
+  case Builtin::BIcoop_mat_load:
+  case Builtin::BIcoop_mat_store:
+  case Builtin::BIcoop_mat_mulAdd:
+  case Builtin::BIcoop_mat_binary_add:
+  case Builtin::BIcoop_mat_binary_sub:
+  case Builtin::BIcoop_mat_binary_mul:
+  case Builtin::BIcoop_mat_binary_div:
+  case Builtin::BIcoop_mat_scalar_mul:
+  case Builtin::BIcoop_mat_scalar_neg:
+  case Builtin::BIcoop_mat_init:
+  case Builtin::BIcoop_mat_length:
     return errorBuiltinNYI(*this, e, builtinID);
   case Builtin::BI__builtin_isinf_sign: {
     CIRGenFunction::CIRGenFPOptionsRAII FPOptsRAII(*this, e);
@@ -3459,7 +3471,6 @@ emitTargetArchBuiltinExpr(CIRGenFunction *cgf, unsigned builtinID,
   case llvm::Triple::ppcle:
   case llvm::Triple::ppc64:
   case llvm::Triple::ppc64le:
-  case llvm::Triple::r600:
     // These are actually NYI, but that will be reported by emitBuiltinExpr.
     // At this point, we don't even know that the builtin is target-specific.
     return std::nullopt;
