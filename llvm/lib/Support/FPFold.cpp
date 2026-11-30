@@ -69,7 +69,9 @@ static APFloat::opStatus getSNaNStatus(ArrayRef<APFloat> Args) {
 /// input args must already be flushed if necessary).
 /// Result must be initialized with a copy of Args[0].
 static APFloat::opStatus executeFold(FPOp Opcode, APFloat &Result,
-                                     ArrayRef<APFloat> Args, RoundingMode RM) {
+                                     ArrayRef<APFloat> Args,
+                                     const fltSemantics &DstSemantics,
+                                     RoundingMode RM) {
   assert(!Args.empty() && Result.bitwiseIsEqual(Args[0]) &&
          "Result must start as a copy of Args[0]");
   if (Args.size() == 2) {
@@ -119,6 +121,10 @@ static APFloat::opStatus executeFold(FPOp Opcode, APFloat &Result,
       return Result.roundToIntegral(RoundingMode::NearestTiesToAway);
     case FPOp::RoundEven:
       return Result.roundToIntegral(RoundingMode::NearestTiesToEven);
+    case FPOp::Convert: {
+      bool Unused;
+      return Result.convert(DstSemantics, RM, &Unused);
+    }
     }
   } else if (Args.size() == 3 && Opcode == FPOp::FMA) {
     return Result.fusedMultiplyAdd(Args[1], Args[2], RM);
@@ -130,10 +136,10 @@ static APFloat::opStatus executeFold(FPOp Opcode, APFloat &Result,
 /// If RM is necessary for the operation, it must be valid and non-dynamic.
 /// Dynamic denormal modes reject the fold if subnormal inputs are present or
 /// if the output is subnormal and may need flushing.
-static std::optional<FPFoldResult> tryFoldFPOpImpl(FPOp Opcode,
-                                                   ArrayRef<APFloat> Args,
-                                                   RoundingMode RM,
-                                                   DenormalMode Denorms) {
+static std::optional<FPFoldResult>
+tryFoldFPOpImpl(FPOp Opcode, ArrayRef<APFloat> Args,
+                const fltSemantics &DstSemantics, RoundingMode RM,
+                DenormalMode Denorms) {
   assert(!Args.empty() && Args.size() <= 3);
   assert(Denorms.isValid() && "invalid denormal mode");
 
@@ -146,9 +152,13 @@ static std::optional<FPFoldResult> tryFoldFPOpImpl(FPOp Opcode,
   }
 
   APFloat Result = FlushedArgs[0];
-  APFloat::opStatus Status = executeFold(Opcode, Result, FlushedArgs, RM);
+  APFloat::opStatus Status =
+      executeFold(Opcode, Result, FlushedArgs, DstSemantics, RM);
 
-  if (Denorms.Output == DenormalMode::Dynamic && Result.isDenormal())
+  // Dynamic flushing may also change the sign of a tiny value rounded to -0.
+  if (Denorms.Output == DenormalMode::Dynamic &&
+      (Result.isDenormal() ||
+       ((Status & APFloat::opUnderflow) && Result.isNegZero())))
     return std::nullopt;
   if (Denorms.Output != DenormalMode::IEEE &&
       mayHaveBeenRoundedFromSubnormal(Result, Status, RM))
@@ -160,25 +170,46 @@ static std::optional<FPFoldResult> tryFoldFPOpImpl(FPOp Opcode,
 std::optional<FPFoldResult> llvm::tryFoldFP(FPOp Opcode, ArrayRef<APFloat> Args,
                                             DenormalMode Denorms) {
   assert(!Args.empty());
-  return tryFoldFPOpImpl(Opcode, Args, RoundingMode::NearestTiesToEven,
-                         Denorms);
+  return tryFoldFPOpImpl(Opcode, Args, Args[0].getSemantics(),
+                         RoundingMode::NearestTiesToEven, Denorms);
 }
 
-// Fold FPOps that do require a rounding mode. Handle the possibility
-// that the RM is dynamic (fold with RN and allow the fold
-// only if no rounding is required).
+// Evaluate a dynamic RM using RN and only retain exact results.
+static std::optional<FPFoldResult>
+tryFoldFPOpWithRMImpl(FPOp Opcode, ArrayRef<APFloat> Args,
+                      const fltSemantics &DstSemantics, RoundingMode RM,
+                      DenormalMode Denorms) {
+  assert(RM != RoundingMode::Invalid && "invalid rounding mode");
+  RoundingMode EvalRM =
+      RM == RoundingMode::Dynamic ? RoundingMode::NearestTiesToEven : RM;
+  auto Res = tryFoldFPOpImpl(Opcode, Args, DstSemantics, EvalRM, Denorms);
+  if (RM == RoundingMode::Dynamic && Res && (Res->Status & APFloat::opInexact))
+    return std::nullopt;
+  return Res;
+}
+
 std::optional<FPFoldResult> llvm::tryFoldFPWithRM(FPOp Opcode,
                                                   ArrayRef<APFloat> Args,
                                                   RoundingMode RM,
                                                   DenormalMode Denorms) {
-  assert(RM != RoundingMode::Invalid && "invalid rounding mode");
   assert(!Args.empty());
-  RoundingMode EvalRM =
-      RM == RoundingMode::Dynamic ? RoundingMode::NearestTiesToEven : RM;
-  auto Res = tryFoldFPOpImpl(Opcode, Args, EvalRM, Denorms);
-  if (RM == RoundingMode::Dynamic && Res && (Res->Status & APFloat::opInexact))
-    return std::nullopt;
-  return Res;
+  return tryFoldFPOpWithRMImpl(Opcode, Args, Args[0].getSemantics(), RM,
+                               Denorms);
+}
+
+std::optional<FPFoldResult>
+llvm::tryFoldFPConvert(const APFloat &Arg, const fltSemantics &DstSemantics,
+                       DenormalMode SrcDenorms, DenormalMode DstDenorms,
+                       RoundingMode RM) {
+  assert(SrcDenorms.isValid() && DstDenorms.isValid() &&
+         "invalid denormal mode");
+  // Conversion flushing varies between targets and can depend on either type.
+  // Unless both modes are IEEE, only fold values unaffected by flushing.
+  bool MayFlush = SrcDenorms != DenormalMode::getIEEE() ||
+                  DstDenorms != DenormalMode::getIEEE();
+  DenormalMode DM =
+      MayFlush ? DenormalMode::getDynamic() : DenormalMode::getIEEE();
+  return tryFoldFPOpWithRMImpl(FPOp::Convert, {Arg}, DstSemantics, RM, DM);
 }
 
 std::optional<APFloat::cmpResult> llvm::tryFoldFCmp(const APFloat &LHS,

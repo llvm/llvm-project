@@ -5209,18 +5209,6 @@ bool CombinerHelper::matchConstantFoldBinOp(MachineInstr &MI,
   return true;
 }
 
-// Conversions, sqrt, and log2 do not yet use the denormal-aware folding
-// helpers. Keep their vector folds restricted to IEEE denormal arithmetic.
-// Targets such as RISC-V represent FP values as untyped scalars
-// (s16/s32/s64/s128). getFltSemanticForLLT maps those onto the IEEE formats.
-static bool vectorFPFoldUsesIEEEDenormals(const MachineFunction &MF, LLT Ty) {
-  LLT ScalarTy = Ty.getScalarType();
-  if (!ScalarTy.isFloat() && !ScalarTy.isAnyScalar())
-    return true;
-  return MF.getDenormalMode(getFltSemanticForLLT(ScalarTy)) ==
-         DenormalMode::getIEEE();
-}
-
 bool CombinerHelper::matchConstantFoldFPBinOp(MachineInstr &MI,
                                               BuildFnTy &MatchInfo) const {
   Register Dst = MI.getOperand(0).getReg();
@@ -5256,26 +5244,9 @@ bool CombinerHelper::matchConstantFoldFPUnary(MachineInstr &MI,
   Register Dst = MI.getOperand(0).getReg();
   Register Src = MI.getOperand(1).getReg();
   LLT DstTy = MRI.getType(Dst);
-  LLT SrcTy = MRI.getType(Src);
 
   if (!isFPConstantLegalOrBeforeLegalizer(DstTy))
     return false;
-
-  switch (MI.getOpcode()) {
-  case TargetOpcode::G_FPEXT:
-  case TargetOpcode::G_FPTRUNC:
-  case TargetOpcode::G_FSQRT:
-  case TargetOpcode::G_FLOG2:
-    // Source and destination element types can differ (G_FPEXT/G_FPTRUNC) and
-    // can have different denormal modes.
-    if (SrcTy.isVector() &&
-        (!vectorFPFoldUsesIEEEDenormals(getMachineFunction(), SrcTy) ||
-         !vectorFPFoldUsesIEEEDenormals(getMachineFunction(), DstTy)))
-      return false;
-    break;
-  default:
-    break;
-  }
 
   SmallVector<APFloat> Csts =
       ConstantFoldUnaryFPOp(MI.getOpcode(), DstTy, Src, MRI);

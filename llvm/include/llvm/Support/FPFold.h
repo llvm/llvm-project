@@ -39,7 +39,8 @@ enum class FPOp {
   Floor,
   Trunc,
   Round,
-  RoundEven
+  RoundEven,
+  Convert
 };
 
 /// A unique floating-point result and the IEEE exceptions raised computing it.
@@ -69,6 +70,16 @@ LLVM_ABI std::optional<FPFoldResult> tryFoldFPWithRM(FPOp Opcode,
                                                      ArrayRef<APFloat> Args,
                                                      RoundingMode RM,
                                                      DenormalMode Denorms);
+
+/// Try to convert a floating-point value to DstSemantics with rounding mode RM,
+/// defaulting to nearest ties to even.
+/// Dynamic is evaluated using RN, but folding is declined if it is inexact.
+/// If either type has a non-IEEE denormal mode, treat input and output
+/// flushing as dynamic and decline folds whose values could be affected.
+LLVM_ABI std::optional<FPFoldResult>
+tryFoldFPConvert(const APFloat &Arg, const fltSemantics &DstSemantics,
+                 DenormalMode SrcDenorms, DenormalMode DstDenorms,
+                 RoundingMode RM = RoundingMode::NearestTiesToEven);
 
 /// Try to compare two floating-point values.
 ///

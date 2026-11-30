@@ -1028,11 +1028,21 @@ SmallVector<APFloat>
 llvm::ConstantFoldUnaryFPOp(unsigned Opcode, LLT DstTy, Register Src,
                             const MachineRegisterInfo &MRI) {
   LLT DstEltTy = DstTy.getScalarType();
-  auto Fold = [Opcode, DstEltTy,
+  LLT SrcEltTy = MRI.getType(Src).getScalarType();
+  DenormalMode SrcDM = DenormalMode::getIEEE();
+  // Integer-typed sign-bit operations do not use the denormal mode.
+  if (SrcEltTy.isFloat() || SrcEltTy.isAnyScalar())
+    SrcDM = MRI.getMF().getDenormalMode(getFltSemanticForLLT(SrcEltTy));
+  DenormalMode DstDM = SrcDM;
+  const fltSemantics *DstSem = nullptr;
+  if (DstEltTy.isFloat() || DstEltTy.isAnyScalar()) {
+    DstSem = &getFltSemanticForLLT(DstEltTy);
+    if (SrcEltTy != DstEltTy)
+      DstDM = MRI.getMF().getDenormalMode(*DstSem);
+  }
+  auto Fold = [Opcode, DstSem, SrcDM, DstDM,
                &MRI](const APFloat &V) -> std::optional<APFloat> {
     APFloat Result(V);
-    DenormalMode DM = MRI.getMF().getDenormalMode(V.getSemantics());
-    bool Unused;
     switch (Opcode) {
     case TargetOpcode::G_FNEG:
       Result.changeSign();
@@ -1041,37 +1051,42 @@ llvm::ConstantFoldUnaryFPOp(unsigned Opcode, LLT DstTy, Register Src,
       Result.clearSign();
       return Result;
     case TargetOpcode::G_FCEIL:
-      return getFPValue(tryFoldFP(FPOp::Ceil, {V}, DM));
+      return getFPValue(tryFoldFP(FPOp::Ceil, {V}, SrcDM));
     case TargetOpcode::G_FFLOOR:
-      return getFPValue(tryFoldFP(FPOp::Floor, {V}, DM));
+      return getFPValue(tryFoldFP(FPOp::Floor, {V}, SrcDM));
     case TargetOpcode::G_INTRINSIC_TRUNC:
-      return getFPValue(tryFoldFP(FPOp::Trunc, {V}, DM));
+      return getFPValue(tryFoldFP(FPOp::Trunc, {V}, SrcDM));
     case TargetOpcode::G_INTRINSIC_ROUND:
-      return getFPValue(tryFoldFP(FPOp::Round, {V}, DM));
+      return getFPValue(tryFoldFP(FPOp::Round, {V}, SrcDM));
     case TargetOpcode::G_INTRINSIC_ROUNDEVEN:
     case TargetOpcode::G_FRINT:
     case TargetOpcode::G_FNEARBYINT:
-      return getFPValue(tryFoldFP(FPOp::RoundEven, {V}, DM));
+      return getFPValue(tryFoldFP(FPOp::RoundEven, {V}, SrcDM));
     case TargetOpcode::G_FPEXT:
     case TargetOpcode::G_FPTRUNC:
-      Result.convert(getFltSemanticForLLT(DstEltTy),
-                     APFloat::rmNearestTiesToEven, &Unused);
-      return Result;
+      return getFPValue(tryFoldFPConvert(V, *DstSem, SrcDM, DstDM));
     case TargetOpcode::G_FSQRT:
     case TargetOpcode::G_FLOG2: {
+      // Flushing these operations varies between targets. In non-IEEE modes,
+      // only fold values unaffected by input or output flushing.
+      if (SrcDM != DenormalMode::getIEEE() && V.isDenormal())
+        return std::nullopt;
       // ConstantFoldFP only accepts IEEE-like formats up to double. fp128,
       // x86_fp80, and ppc_fp128 are not supported.
-      const fltSemantics &FltSem = getFltSemanticForLLT(DstEltTy);
-      if (!APFloat::isIEEELikeFP(FltSem) || APFloat::getSizeInBits(FltSem) > 64)
+      if (!APFloat::isIEEELikeFP(*DstSem) ||
+          APFloat::getSizeInBits(*DstSem) > 64)
         return std::nullopt;
       Type *Ty = Type::getFloatingPointTy(
-          MRI.getMF().getFunction().getContext(), FltSem);
+          MRI.getMF().getFunction().getContext(), *DstSem);
       Constant *C = Opcode == TargetOpcode::G_FSQRT
                         ? ConstantFoldFP(sqrt, V, Ty)
                         : ConstantFoldFP(log2, V, Ty);
       if (!C)
         return std::nullopt;
-      return cast<ConstantFP>(C)->getValueAPF();
+      const APFloat &Value = cast<ConstantFP>(C)->getValueAPF();
+      if (SrcDM != DenormalMode::getIEEE() && Value.isDenormal())
+        return std::nullopt;
+      return Value;
     }
     default:
       llvm_unreachable("unexpected opcode in ConstantFoldUnaryFPOp");
