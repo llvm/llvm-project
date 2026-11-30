@@ -42,6 +42,7 @@ private:
 
   DenseMap<MachineInstr *, MachineInstr *> SaveExecVCmpMapping;
   SmallVector<std::pair<MachineInstr *, MachineInstr *>, 1> OrXors;
+  SmallVector<std::pair<MachineInstr *, MachineInstr *>, 1> NotSaveExecs;
 
   Register isCopyFromExec(const MachineInstr &MI) const;
   Register isCopyToExec(const MachineInstr &MI) const;
@@ -69,6 +70,9 @@ private:
 
   void tryRecordOrSaveexecXorSequence(MachineInstr &MI);
   bool optimizeOrSaveexecXorSequences();
+
+  void tryRecordNotAndSaveexecSequence(MachineInstr &MI);
+  bool optimizeNotAndSaveexecSequences();
 };
 
 class SIOptimizeExecMaskingLegacy : public MachineFunctionPass {
@@ -882,6 +886,81 @@ bool SIOptimizeExecMasking::optimizeOrSaveexecXorSequences() {
   return Changed;
 }
 
+// Record occurrences of
+// s_n = s_not s_i
+// s_o = s_and_saveexec s_n
+// to be replaced with
+// s_o = s_andn1_saveexec s_i.
+void SIOptimizeExecMasking::tryRecordNotAndSaveexecSequence(MachineInstr &MI) {
+  if (MI.getOpcode() != LMC.AndSaveExecOpc ||
+      ST->getGeneration() < AMDGPUSubtarget::GFX9)
+    return;
+
+  const MachineOperand &SaveExecSrc = MI.getOperand(1);
+  if (!SaveExecSrc.isReg())
+    return;
+  Register NotDst = SaveExecSrc.getReg();
+
+  // Find the instruction that defines the saveexec input operand and check
+  // that it is a NOT.
+  MachineInstr *Not = findInstrBackwards(
+      MI,
+      [&](MachineInstr *Check) { return Check->modifiesRegister(NotDst, TRI); },
+      {});
+  if (!Not)
+    return;
+
+  const bool IsNot = Not->getOpcode() == LMC.NotOpc;
+  const bool IsXorWithAllOnes = Not->getOpcode() == LMC.XorOpc &&
+                                Not->getOperand(2).isImm() &&
+                                Not->getOperand(2).getImm() == -1;
+  if ((!IsNot && !IsXorWithAllOnes) || Not->getOperand(0).getReg() != NotDst ||
+      !Not->getOperand(1).isReg())
+    return;
+
+  // The NOT input must still hold the same value at the saveexec. If the NOT
+  // overwrites its input then removing it leaves the input in the register,
+  // which is fine because the checks below ensure that the result has no other
+  // uses.
+  Register NotSrc = Not->getOperand(1).getReg();
+  if (!findInstrBackwards(MI, [&](MachineInstr *Check) { return Check == Not; },
+                          {NotSrc}))
+    return;
+
+  // The NOT is removed, so nothing else may use its result or the value that
+  // it leaves in SCC. The saveexec may overwrite the result itself.
+  if (isRegisterInUseBetween(*Not, MI, NotDst, false, true) ||
+      isRegisterInUseBetween(*Not, MI, AMDGPU::SCC, false, true))
+    return;
+  if (!MI.definesRegister(NotDst, TRI) && isRegisterInUseAfter(MI, NotDst))
+    return;
+
+  NotSaveExecs.emplace_back(Not, &MI);
+}
+
+bool SIOptimizeExecMasking::optimizeNotAndSaveexecSequences() {
+  for (auto [Not, SaveExec] : NotSaveExecs) {
+    Register NotSrc = Not->getOperand(1).getReg();
+
+    // Kills of the NOT input between the NOT and the saveexec are no longer
+    // valid once it is used by the saveexec. If the NOT overwrites its input
+    // then there are no uses in between.
+    if (NotSrc != Not->getOperand(0).getReg()) {
+      for (MachineInstr &MI :
+           make_range(std::next(Not->getIterator()), SaveExec->getIterator()))
+        MI.clearRegisterKills(NotSrc, TRI);
+    }
+
+    SaveExec->setDesc(TII->get(LMC.AndN1SaveExecOpc));
+    MachineOperand &Src = SaveExec->getOperand(1);
+    Src.setReg(NotSrc);
+    Src.setIsKill(false);
+    Not->eraseFromParent();
+  }
+
+  return !NotSaveExecs.empty();
+}
+
 bool SIOptimizeExecMaskingLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
@@ -893,6 +972,7 @@ bool SIOptimizeExecMasking::run() {
   bool Changed = optimizeExecSequence();
 
   OrXors.clear();
+  NotSaveExecs.clear();
   SaveExecVCmpMapping.clear();
   static unsigned SearchWindow = 10;
   for (MachineBasicBlock &MBB : *MF) {
@@ -908,6 +988,7 @@ bool SIOptimizeExecMasking::run() {
 
       tryRecordOrSaveexecXorSequence(MI);
       tryRecordVCmpxAndSaveexecSequence(MI);
+      tryRecordNotAndSaveexecSequence(MI);
 
       if (MI.modifiesRegister(LMC.ExecReg, TRI)) {
         break;
@@ -918,6 +999,7 @@ bool SIOptimizeExecMasking::run() {
   }
 
   Changed |= optimizeOrSaveexecXorSequences();
+  Changed |= optimizeNotAndSaveexecSequences();
   for (const auto &Entry : SaveExecVCmpMapping) {
     MachineInstr *SaveExecInstr = Entry.getFirst();
     MachineInstr *VCmpInstr = Entry.getSecond();
