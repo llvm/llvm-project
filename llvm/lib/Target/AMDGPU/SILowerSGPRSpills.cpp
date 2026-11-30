@@ -534,6 +534,10 @@ bool SILowerSGPRSpills::run(MachineFunction &MF) {
       }
     }
 
+    if (LIS)
+      for (Register LaneVGPR : FuncInfo->getSGPRSpillPhysVGPRs())
+        LIS->removeAllRegUnitsForPhysReg(LaneVGPR);
+
     // Select candidates once, before ordinary lane lowering creates virtual
     // VGPRs and changes the number of registers desired for the WWM pool.
     SmallVector<MCRegister> WWMRegCandidates;
