@@ -42,19 +42,6 @@ using namespace clang;
 // C99 6.7: Declarations.
 //===----------------------------------------------------------------------===//
 
-/// Appends the GNU attributes in \p From to \p To, skipping those already in
-/// \p To or \p Skip.
-static void appendGNUAttributes(const ParsedAttributesView &From,
-                                const ParsedAttributesView &Skip,
-                                ParsedAttributesView &To) {
-  for (ParsedAttr &AL : From) {
-    if (AL.isGNUAttribute() &&
-        !llvm::is_contained(llvm::make_pointer_range(Skip), &AL) &&
-        !llvm::is_contained(llvm::make_pointer_range(To), &AL))
-      To.addAtEnd(&AL);
-  }
-}
-
 TypeResult Parser::ParseTypeName(SourceRange *Range, DeclaratorContext Context,
                                  AccessSpecifier AS, Decl **OwnedType,
                                  ParsedAttributes *Attrs) {
@@ -99,9 +86,15 @@ TypeResult Parser::ParseTypeName(SourceRange *Range, DeclaratorContext Context,
     Attrs->getPool().takeAllFrom(DS.getAttributePool());
     Attrs->getPool().takeAllFrom(DeclaratorInfo.getAttributePool());
     ParsedAttributesView TypeIdAttrs;
-    appendGNUAttributes(DS.getAttributes(), *Attrs, TypeIdAttrs);
+    auto AppendGNUAttrs = [&](const ParsedAttributesView &From) {
+      for (ParsedAttr &AL : From)
+        if (AL.isGNUAttribute() &&
+            !llvm::is_contained(llvm::make_pointer_range(*Attrs), &AL))
+          TypeIdAttrs.addAtEnd(&AL);
+    };
+    AppendGNUAttrs(DS.getAttributes());
     for (const DeclaratorChunk &Chunk : DeclaratorInfo.type_objects())
-      appendGNUAttributes(Chunk.getAttrs(), *Attrs, TypeIdAttrs);
+      AppendGNUAttrs(Chunk.getAttrs());
     Attrs->prepend(TypeIdAttrs.begin(), TypeIdAttrs.end());
   }
   return Result;
