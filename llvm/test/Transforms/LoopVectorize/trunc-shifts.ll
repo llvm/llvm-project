@@ -273,3 +273,158 @@ loop:
 exit:
   ret void
 }
+
+; Negative test: %s has no demanded bits, but it must not be narrowed, since
+; its shift amount may be out of range for the narrow type.
+define i8 @dead_shl_dead_root(ptr noalias %p, ptr noalias %q, i64 %n) {
+; CHECK-LABEL: define i8 @dead_shl_dead_root(
+; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label [[SCALAR_PH:%.*]], label [[VECTOR_PH:%.*]]
+; CHECK:       vector.ph:
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; CHECK-NEXT:    br label [[VECTOR_BODY:%.*]]
+; CHECK:       vector.body:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], [[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi <4 x i8> [ zeroinitializer, [[VECTOR_PH]] ], [ [[TMP9:%.*]], [[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i64, ptr [[P]], i64 [[INDEX]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[TMP1]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i64, ptr [[Q]], i64 [[INDEX]]
+; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i64>, ptr [[TMP2]], align 8
+; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[WIDE_LOAD]] to <4 x i1>
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[WIDE_LOAD1]] to <4 x i1>
+; CHECK-NEXT:    [[TMP5:%.*]] = shl <4 x i1> [[TMP3]], [[TMP4]]
+; CHECK-NEXT:    [[TMP6:%.*]] = icmp sgt <4 x i1> [[TMP5]], zeroinitializer
+; CHECK-NEXT:    [[TMP7:%.*]] = zext <4 x i1> [[TMP6]] to <4 x i8>
+; CHECK-NEXT:    [[TMP8:%.*]] = or <4 x i8> [[VEC_PHI]], [[TMP7]]
+; CHECK-NEXT:    [[TMP9]] = or <4 x i8> [[TMP8]], splat (i8 1)
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP10]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; CHECK:       middle.block:
+; CHECK-NEXT:    [[TMP11:%.*]] = call i8 @llvm.vector.reduce.or.v4i8(<4 x i8> [[TMP9]])
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[CMP_N]], label [[EXIT:%.*]], label [[SCALAR_PH]]
+; CHECK:       scalar.ph:
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], [[MIDDLE_BLOCK]] ], [ 0, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i8 [ [[TMP11]], [[MIDDLE_BLOCK]] ], [ 0, [[ENTRY]] ]
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[BC_RESUME_VAL]], [[SCALAR_PH]] ], [ [[I_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[ACC:%.*]] = phi i8 [ [[BC_MERGE_RDX]], [[SCALAR_PH]] ], [ [[O2:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[PI:%.*]] = getelementptr inbounds nuw i64, ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[V:%.*]] = load i64, ptr [[PI]], align 8
+; CHECK-NEXT:    [[QI:%.*]] = getelementptr inbounds nuw i64, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[A:%.*]] = load i64, ptr [[QI]], align 8
+; CHECK-NEXT:    [[S:%.*]] = shl i64 [[V]], [[A]]
+; CHECK-NEXT:    [[C:%.*]] = icmp sgt i64 [[S]], 0
+; CHECK-NEXT:    [[E:%.*]] = zext i1 [[C]] to i8
+; CHECK-NEXT:    [[O1:%.*]] = or i8 [[ACC]], [[E]]
+; CHECK-NEXT:    [[O2]] = or i8 [[O1]], 1
+; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP9:![0-9]+]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[O2_LCSSA:%.*]] = phi i8 [ [[O2]], [[LOOP]] ], [ [[TMP11]], [[MIDDLE_BLOCK]] ]
+; CHECK-NEXT:    ret i8 [[O2_LCSSA]]
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %acc = phi i8 [ 0, %entry ], [ %o2, %loop ]
+  %pi = getelementptr inbounds nuw i64, ptr %p, i64 %i
+  %v = load i64, ptr %pi, align 8
+  %qi = getelementptr inbounds nuw i64, ptr %q, i64 %i
+  %a = load i64, ptr %qi, align 8
+  %s = shl i64 %v, %a
+  %c = icmp sgt i64 %s, 0
+  %e = zext i1 %c to i8
+  %o1 = or i8 %acc, %e
+  %o2 = or i8 %o1, 1
+  %i.next = add nuw nsw i64 %i, 1
+  %done = icmp eq i64 %i.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret i8 %o2
+}
+
+; Negative test: same as above, but the root is live and %s is dead because
+; of %o inside the chain.
+define void @dead_shl_live_root(ptr noalias %p, ptr noalias %q, ptr noalias %r, i64 %n) {
+; CHECK-LABEL: define void @dead_shl_live_root(
+; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]], ptr noalias [[R:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label [[SCALAR_PH:%.*]], label [[VECTOR_PH:%.*]]
+; CHECK:       vector.ph:
+; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; CHECK-NEXT:    br label [[VECTOR_BODY:%.*]]
+; CHECK:       vector.body:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], [[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 [[INDEX]]
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i64, ptr [[Q]], i64 [[INDEX]]
+; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i64>, ptr [[TMP2]], align 8
+; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[WIDE_LOAD1]] to <4 x i8>
+; CHECK-NEXT:    [[TMP4:%.*]] = shl <4 x i8> [[WIDE_LOAD]], [[TMP3]]
+; CHECK-NEXT:    [[TMP5:%.*]] = or <4 x i8> [[TMP4]], splat (i8 1)
+; CHECK-NEXT:    [[TMP6:%.*]] = shl <4 x i8> [[TMP5]], splat (i8 7)
+; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[INDEX]]
+; CHECK-NEXT:    store <4 x i8> [[TMP6]], ptr [[TMP7]], align 1
+; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP8]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; CHECK:       middle.block:
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[CMP_N]], label [[EXIT:%.*]], label [[SCALAR_PH]]
+; CHECK:       scalar.ph:
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], [[MIDDLE_BLOCK]] ], [ 0, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[BC_RESUME_VAL]], [[SCALAR_PH]] ], [ [[I_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[PI:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 [[I]]
+; CHECK-NEXT:    [[V8:%.*]] = load i8, ptr [[PI]], align 1
+; CHECK-NEXT:    [[V:%.*]] = zext i8 [[V8]] to i64
+; CHECK-NEXT:    [[QI:%.*]] = getelementptr inbounds nuw i64, ptr [[Q]], i64 [[I]]
+; CHECK-NEXT:    [[A:%.*]] = load i64, ptr [[QI]], align 8
+; CHECK-NEXT:    [[S:%.*]] = shl i64 [[V]], [[A]]
+; CHECK-NEXT:    [[O:%.*]] = or i64 [[S]], 1
+; CHECK-NEXT:    [[Z:%.*]] = shl i64 [[O]], 7
+; CHECK-NEXT:    [[T:%.*]] = trunc i64 [[Z]] to i8
+; CHECK-NEXT:    [[RI:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[I]]
+; CHECK-NEXT:    store i8 [[T]], ptr [[RI]], align 1
+; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP11:![0-9]+]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %pi = getelementptr inbounds nuw i8, ptr %p, i64 %i
+  %v8 = load i8, ptr %pi, align 1
+  %v = zext i8 %v8 to i64
+  %qi = getelementptr inbounds nuw i64, ptr %q, i64 %i
+  %a = load i64, ptr %qi, align 8
+  %s = shl i64 %v, %a
+  %o = or i64 %s, 1
+  %z = shl i64 %o, 7
+  %t = trunc i64 %z to i8
+  %ri = getelementptr inbounds nuw i8, ptr %r, i64 %i
+  store i8 %t, ptr %ri, align 1
+  %i.next = add nuw nsw i64 %i, 1
+  %done = icmp eq i64 %i.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
