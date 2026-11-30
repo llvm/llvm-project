@@ -1,4 +1,4 @@
-! Check that MLIR math power helpers get internal linkage on SystemZ.
+! Check that MLIR math helpers get internal linkage on SystemZ.
 ! The SystemZ ABI verifier skips internal functions.
 
 ! REQUIRES: systemz-registered-target
