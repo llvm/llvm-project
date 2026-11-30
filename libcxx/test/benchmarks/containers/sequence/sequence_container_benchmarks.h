@@ -676,6 +676,36 @@ void sequence_container_benchmarks(std::string container) {
           DoNotOptimize(c);
         }
       });
+
+    for (auto gen : generators)
+      bench("range-for-find" + tostr(gen), [gen](auto& st) TEST_ALIGN_BENCHMARK {
+        const auto size = st.range(0);
+        std::vector<ValueType> in;
+        std::generate_n(std::back_inserter(in), size, gen);
+        // Set the low bit on every element so searching for 0 scans the full container while preserving an early exit.
+        for (auto& element : in)
+          element = static_cast<ValueType>(std::make_unsigned_t<ValueType>(element) | 1);
+        DoNotOptimizeData(in);
+
+        Container c(in.begin(), in.end());
+        ValueType needle = 0;
+
+        // Necessary to prevent the compiler from knowing that `c` and `c.begin()` don't alias purely based on how
+        // `c.begin()` came to be.
+        DoNotOptimize(c);
+        benchmark::DoNotOptimize(needle);
+
+        for (auto _ : st) {
+          ValueType const* found = nullptr;
+          for (auto const& element : c) {
+            if (element == needle) {
+              found = &element;
+              break;
+            }
+          }
+          benchmark::DoNotOptimize(found);
+        }
+      });
   }
 }
 
