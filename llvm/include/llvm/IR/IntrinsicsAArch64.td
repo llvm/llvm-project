@@ -4417,4 +4417,12 @@ let TargetPrefix = "aarch64" in {
   def int_aarch64_sve_fmaxmginm_u : AdvSIMD_Pred2VectorArg_Intrinsic;
   def int_aarch64_sve_fminmginm   : AdvSIMD_Pred2VectorArg_Intrinsic;
   def int_aarch64_sve_fminmginm_u : AdvSIMD_Pred2VectorArg_Intrinsic;
+
+  // recursive pairwise maximum/minimum reductions
+  def int_aarch64_sve_fmaxmgv    : AdvSIMD_SVE_Reduce_Intrinsic;
+  def int_aarch64_sve_fminmgv    : AdvSIMD_SVE_Reduce_Intrinsic;
+  def int_aarch64_sve_fmaxinmv   : AdvSIMD_SVE_Reduce_Intrinsic;
+  def int_aarch64_sve_fmininmv   : AdvSIMD_SVE_Reduce_Intrinsic;
+  def int_aarch64_sve_fmaxmginmv : AdvSIMD_SVE_Reduce_Intrinsic;
+  def int_aarch64_sve_fminmginmv : AdvSIMD_SVE_Reduce_Intrinsic;
 }

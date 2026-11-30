@@ -25998,6 +25998,18 @@ static SDValue performIntrinsicCombine(SDNode *N,
     return combineSVEReductionFP(N, AArch64ISD::FMINNMV_PRED, DAG);
   case Intrinsic::aarch64_sve_fminv:
     return combineSVEReductionFP(N, AArch64ISD::FMINV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fmaxmgv:
+    return combineSVEReductionFP(N, AArch64ISD::FMAXMGV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fminmgv:
+    return combineSVEReductionFP(N, AArch64ISD::FMINMGV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fmaxinmv:
+    return combineSVEReductionFP(N, AArch64ISD::FMAXINMV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fmininmv:
+    return combineSVEReductionFP(N, AArch64ISD::FMININMV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fmaxmginmv:
+    return combineSVEReductionFP(N, AArch64ISD::FMAXMGINMV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fminmginmv:
+    return combineSVEReductionFP(N, AArch64ISD::FMINMGINMV_PRED, DAG);
   case Intrinsic::aarch64_sve_sel:
     return DAG.getNode(ISD::VSELECT, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));

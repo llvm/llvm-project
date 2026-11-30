@@ -6393,7 +6393,7 @@ multiclass sve_fp_2op_p_zds_minmax<bits<1> op, bits<2> opc, string asm, SDPatter
 }
 
 class sve_fp_fast_red_minmax<bits<2> sz, bits<2> opc, bit R, string asm,
-                             ZPRRegOp zprty, RegisterClass dstRegClass>
+                             ZPRRegOp zprty, FPRasZPROperand dstRegClass>
 : I<(outs dstRegClass:$Vd), (ins PPR3bAny:$Pg, zprty:$Zn),
   asm, "\t$Vd, $Pg, $Zn",
   "",
@@ -6416,12 +6416,15 @@ class sve_fp_fast_red_minmax<bits<2> sz, bits<2> opc, bit R, string asm,
   let Uses = [ FPCR ];
 }
 
-multiclass sve_fp_fast_red_minmax<bits<2> opc, bit R, string asm> {
-  def _H : sve_fp_fast_red_minmax<0b01, opc, R, asm, ZPR16, FPR16>;
-  def _S : sve_fp_fast_red_minmax<0b10, opc, R, asm, ZPR32, FPR32>;
-  def _D : sve_fp_fast_red_minmax<0b11, opc, R, asm, ZPR64, FPR64>;
-}
+multiclass sve_fp_fast_red_minmax<bits<2> opc, bit R, string asm, SDPatternOperator Opc> {
+  def _H : sve_fp_fast_red_minmax<0b01, opc, R, asm, ZPR16, FPR16asZPR>;
+  def _S : sve_fp_fast_red_minmax<0b10, opc, R, asm, ZPR32, FPR32asZPR>;
+  def _D : sve_fp_fast_red_minmax<0b11, opc, R, asm, ZPR64, FPR64asZPR>;
 
+  def : SVE_2_Op_Pat<nxv8f16, Opc, nxv8i1, nxv8f16, !cast<Instruction>(NAME # _H)>;
+  def : SVE_2_Op_Pat<nxv4f32, Opc, nxv4i1, nxv4f32, !cast<Instruction>(NAME # _S)>;
+  def : SVE_2_Op_Pat<nxv2f64, Opc, nxv2i1, nxv2f64, !cast<Instruction>(NAME # _D)>;
+}
 
 //===----------------------------------------------------------------------===//
 //SVE Index Generation Group
