@@ -539,8 +539,8 @@ static bool isModeSupported(const OpComplianceInfo<T> &info,
 }
 
 template <typename Range>
-static bool satisfiesProfileRequirements(const Range &entries,
-                                         const TargetEnv &targetEnv) {
+static bool satisfiesComplianceRequirements(const Range &entries,
+                                            const TargetEnv &targetEnv) {
   return entries.empty() || llvm::any_of(entries, [&](const auto &info) {
            return isModeSupported(info, targetEnv);
          });
@@ -596,10 +596,10 @@ emitProfileOrExtensionError(Operation *op, const TargetEnv &targetEnv,
   if (versions.empty()) {
     // Only untyped mandatory constraints
     const bool requiresProfile =
-        !satisfiesProfileRequirements(profiles, targetEnv);
+        !satisfiesComplianceRequirements(profiles, targetEnv);
     if (requiresProfile)
       emitModeRequirements(os, profiles);
-    if (!satisfiesProfileRequirements(extensions, targetEnv)) {
+    if (!satisfiesComplianceRequirements(extensions, targetEnv)) {
       if (requiresProfile)
         os << "and ";
       emitModeRequirements(os, extensions);
@@ -618,13 +618,13 @@ emitProfileOrExtensionError(Operation *op, const TargetEnv &targetEnv,
           const auto profileEntries = entriesAtVersion(profiles, version);
           const auto extensionEntries = entriesAtVersion(extensions, version);
           const bool requiresProfile =
-              !satisfiesProfileRequirements(profileEntries, targetEnv);
+              !satisfiesComplianceRequirements(profileEntries, targetEnv);
           if (requiresProfile) {
             if (incompatible)
               os << "and ";
             emitModeRequirements(os, profileEntries);
           }
-          if (!satisfiesProfileRequirements(extensionEntries, targetEnv)) {
+          if (!satisfiesComplianceRequirements(extensionEntries, targetEnv)) {
             if (incompatible || requiresProfile)
               os << "and ";
             emitModeRequirements(os, extensionEntries);
@@ -636,8 +636,9 @@ emitProfileOrExtensionError(Operation *op, const TargetEnv &targetEnv,
   return op->emitOpError(message);
 }
 
-LogicalResult TosaProfileCompliance::checkProfileOrExtension(
-    Operation *op, const tosa::TargetEnv &targetEnv) {
+LogicalResult
+TosaProfileCompliance::checkCompliance(Operation *op,
+                                       const tosa::TargetEnv &targetEnv) {
   // Collect Profile/Extension requirements for specified op.
   const auto profiles = getOperatorMatchedEntries<Profile>(op).value_or(
       SmallVector<OpComplianceInfo<Profile>>{});
@@ -657,8 +658,8 @@ LogicalResult TosaProfileCompliance::checkProfileOrExtension(
 
   // Untyped mandatory constraints may not be supported by the current target.
   const bool mandatoryConstraintsLegal =
-      satisfiesProfileRequirements(untypedComplianceProfiles, targetEnv) &&
-      satisfiesProfileRequirements(untypedComplianceExtensions, targetEnv);
+      satisfiesComplianceRequirements(untypedComplianceProfiles, targetEnv) &&
+      satisfiesComplianceRequirements(untypedComplianceExtensions, targetEnv);
   if (!mandatoryConstraintsLegal)
     return emitProfileOrExtensionError(op, targetEnv, untypedComplianceProfiles,
                                        untypedComplianceExtensions);
@@ -691,7 +692,7 @@ LogicalResult TosaProfileCompliance::checkProfileOrExtension(
       const auto version = candidate.operandTypeInfoSet.front().second;
       return targetVersion.isBackwardsCompatibleWith(version) &&
              isModeSupported(candidate, targetEnv) &&
-             satisfiesProfileRequirements(
+             satisfiesComplianceRequirements(
                  entriesAtVersion(counterpartCandidates, version), targetEnv);
     });
   };
@@ -829,32 +830,6 @@ SmallVector<OpComplianceInfo<T>> TosaProfileCompliance::findMatchedEntries(
 }
 
 // Debug utilites.
-template <typename T>
-SmallVector<StringRef>
-TosaProfileCompliance::stringifyProfile(ArrayRef<T> profiles) {
-  SmallVector<StringRef> debugStrings;
-  for (const auto &profile : profiles) {
-    if constexpr (std::is_same_v<T, Profile>)
-      debugStrings.push_back(tosa::stringifyProfile(profile));
-    else
-      debugStrings.push_back(tosa::stringifyExtension(profile));
-  }
-  return debugStrings;
-}
-
-template <typename T>
-SmallVector<StringRef> TosaProfileCompliance::stringifyProfile(
-    const SmallVector<ArrayRef<T>> &profileSet) {
-  SmallVector<StringRef> debugStrings;
-
-  for (const auto &profiles : profileSet) {
-    auto tempStrings = stringifyProfile<T>(profiles);
-    llvm::append_range(debugStrings, tempStrings);
-  }
-
-  return debugStrings;
-}
-
 llvm::SmallString<32>
 TosaProfileCompliance::stringifyTypeInfo(const TypeInfo &typeInfo) {
   const auto stringifyScalarTypeInfo =

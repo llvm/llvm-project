@@ -1805,7 +1805,7 @@ void TosaValidation::runOnOperation() {
       return signalPassFailure();
 
     if (strictOpSpecAlignment &&
-        failed(profileComp.checkProfileOrExtension(op, targetEnv)))
+        failed(profileComp.checkCompliance(op, targetEnv)))
       return signalPassFailure();
 
     if (strictOpSpecAlignment &&
