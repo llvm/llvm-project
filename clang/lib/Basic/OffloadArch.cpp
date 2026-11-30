@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 #include "clang/Basic/OffloadArch.h"
 
-#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
 #include "llvm/TargetParser/IntelGPUTargetParser.h"
@@ -70,9 +69,12 @@ const char *OffloadArchToVirtualArchString(OffloadArch A) {
     return "unknown";
   case OffloadArch::TargetArch::IntelIGCA:
     return llvm::IntelGPU::getIGCATargetName(A.igcaTarget()).data();
+  case OffloadArch::TargetArch::IntelGPU:
+    return llvm::IntelGPU::getIGCATargetName(
+               llvm::IntelGPU::getIGCATarget(A.intelGPUKind()))
+        .data();
   case OffloadArch::TargetArch::Unused:
   case OffloadArch::TargetArch::IntelCPU:
-  case OffloadArch::TargetArch::IntelGPU:
   case OffloadArch::TargetArch::Generic:
     return "";
   }

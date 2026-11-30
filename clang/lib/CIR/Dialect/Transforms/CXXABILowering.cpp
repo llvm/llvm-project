@@ -23,7 +23,6 @@
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
-#include "clang/CIR/MissingFeatures.h"
 
 #include "llvm/ADT/TypeSwitch.h"
 
@@ -363,6 +362,7 @@ mlir::LogicalResult CIRAllocaOpABILowering::matchAndRewrite(
       op.getAlignmentAttr(), /*dynAllocSize=*/adaptor.getDynAllocSize());
   loweredOp.setInit(op.getInit());
   loweredOp.setConstant(op.getConstant());
+  loweredOp.setReturnSlot(op.getReturnSlot());
 
   rewriter.replaceOp(op, loweredOp);
   return mlir::success();
