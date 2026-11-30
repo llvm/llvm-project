@@ -63,13 +63,13 @@ static Expected<SymbolLookupResult> syncLookup(NativeDylibManager &NDM,
 }
 
 TEST(NativeDylibManagerTest, Create) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleSymbolTable ST;
   ASSERT_THAT_EXPECTED(NativeDylibManager::Create(S, ST), Succeeded());
 }
 
 TEST(NativeDylibManagerTest, Load) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleSymbolTable ST;
   auto NDM = NativeDylibManager::Create(S, ST);
   ASSERT_THAT_EXPECTED(NDM, Succeeded());
@@ -79,7 +79,7 @@ TEST(NativeDylibManagerTest, Load) {
 }
 
 TEST(NativeDylibManagerTest, LoadNonExistent) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleSymbolTable ST;
   auto NDM = NativeDylibManager::Create(S, ST);
   ASSERT_THAT_EXPECTED(NDM, Succeeded());
@@ -88,7 +88,7 @@ TEST(NativeDylibManagerTest, LoadNonExistent) {
 }
 
 TEST(NativeDylibManagerTest, LoadEmptyPathReturnsGlobalHandle) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleSymbolTable ST;
   auto NDM = NativeDylibManager::Create(S, ST);
   ASSERT_THAT_EXPECTED(NDM, Succeeded());
@@ -107,7 +107,7 @@ TEST(NativeDylibManagerTest, LoadEmptyPathReturnsGlobalHandle) {
 }
 
 TEST(NativeDylibManagerTest, LookupSingleSymbol) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleSymbolTable ST;
   auto NDM = NativeDylibManager::Create(S, ST);
   ASSERT_THAT_EXPECTED(NDM, Succeeded());
@@ -128,7 +128,7 @@ TEST(NativeDylibManagerTest, LookupSingleSymbol) {
 }
 
 TEST(NativeDylibManagerTest, LookupMultipleSymbols) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleSymbolTable ST;
   auto NDM = NativeDylibManager::Create(S, ST);
   ASSERT_THAT_EXPECTED(NDM, Succeeded());
@@ -153,7 +153,7 @@ TEST(NativeDylibManagerTest, LookupMultipleSymbols) {
 }
 
 TEST(NativeDylibManagerTest, LookupWeakMissingSymbol) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleSymbolTable ST;
   auto NDM = NativeDylibManager::Create(S, ST);
   ASSERT_THAT_EXPECTED(NDM, Succeeded());
@@ -170,7 +170,7 @@ TEST(NativeDylibManagerTest, LookupWeakMissingSymbol) {
 }
 
 TEST(NativeDylibManagerTest, LookupRequiredMissingSymbol) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleSymbolTable ST;
   auto NDM = NativeDylibManager::Create(S, ST);
   ASSERT_THAT_EXPECTED(NDM, Succeeded());
@@ -186,7 +186,7 @@ TEST(NativeDylibManagerTest, LookupRequiredMissingSymbol) {
 }
 
 TEST(NativeDylibManagerTest, LookupMixedRequiredAndWeak) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleSymbolTable ST;
   auto NDM = NativeDylibManager::Create(S, ST);
   ASSERT_THAT_EXPECTED(NDM, Succeeded());

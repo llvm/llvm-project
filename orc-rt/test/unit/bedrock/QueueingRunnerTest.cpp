@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "orc-rt/bedrock/QueueingRunner.h"
-#include "orc-rt/support/move_only_function.h"
+#include "orc-rt/bedrock/TaskDispatcher.h"
 #include "gtest/gtest.h"
 
 #include <cstdint>
@@ -28,7 +28,7 @@ protected:
   void TearDown() override { RecordingLog = nullptr; }
 
   // Build a task that records the given id in the log when run.
-  static move_only_function<void()> recordingTask(uint64_t Id) {
+  static Task recordingTask(uint64_t Id) {
     return [Id]() { RecordingLog->push_back(Id); };
   }
 
@@ -38,7 +38,7 @@ protected:
 
 TEST_F(QueueingRunnerTest, EnqueueDoesNotRunImmediately) {
   QueueingRunner<> R(Q);
-  R(recordingTask(0));
+  R.dispatch(recordingTask(0));
   EXPECT_EQ(Log.size(), 0u) << "Enqueue should not run the task";
   // Pop initial task.
   EXPECT_TRUE(Q.pop_back())
@@ -50,7 +50,7 @@ TEST_F(QueueingRunnerTest, EnqueueDoesNotRunImmediately) {
 TEST_F(QueueingRunnerTest, RunFIFOUntilEmpty) {
   QueueingRunner R(Q);
   for (uint64_t I = 0; I < 3; ++I)
-    R(recordingTask(I));
+    R.dispatch(recordingTask(I));
 
   QueueingRunner<>::runFIFOUntilEmpty(Q);
 
@@ -64,7 +64,7 @@ TEST_F(QueueingRunnerTest, RunFIFOUntilEmpty) {
 TEST_F(QueueingRunnerTest, RunLIFOUntilEmpty) {
   QueueingRunner R(Q);
   for (uint64_t I = 0; I < 3; ++I)
-    R(recordingTask(I));
+    R.dispatch(recordingTask(I));
 
   QueueingRunner<>::runLIFOUntilEmpty(Q);
 
@@ -83,15 +83,50 @@ TEST_F(QueueingRunnerTest, DrainOnEmptyQueueIsNoOp) {
   EXPECT_EQ(Log.size(), 0u);
 }
 
+TEST_F(QueueingRunnerTest, ShutdownDiscardsSubsequentDispatches) {
+  // Tasks queued before shutdown stay in the queue for the caller to run;
+  // tasks dispatched after shutdown are discarded.
+  QueueingRunner R(Q);
+  R.dispatch(recordingTask(0));
+  R.shutdown();
+  R.dispatch(recordingTask(1));
+
+  QueueingRunner<>::runFIFOUntilEmpty(Q);
+
+  ASSERT_EQ(Log.size(), 1u);
+  EXPECT_EQ(Log[0], 0u);
+}
+
+TEST_F(QueueingRunnerTest, ClosedQueueDiscardsPushesButStillPops) {
+  // After close(), push_back discards its argument, but values queued before
+  // the close can still be popped from either end.
+  Q.push_back(recordingTask(0));
+  Q.push_back(recordingTask(1));
+  Q.close();
+  Q.push_back(recordingTask(2));
+
+  auto Back = Q.pop_back();
+  ASSERT_TRUE(Back);
+  (*Back)();
+  auto Front = Q.pop_front();
+  ASSERT_TRUE(Front);
+  (*Front)();
+  EXPECT_FALSE(Q.pop_front()) << "Push after close should have been discarded";
+
+  ASSERT_EQ(Log.size(), 2u);
+  EXPECT_EQ(Log[0], 1u);
+  EXPECT_EQ(Log[1], 0u);
+}
+
 TEST_F(QueueingRunnerTest, DrainPicksUpTasksEnqueuedDuringDrain) {
   // A task enqueued by a running task should also be drained in the same
   // runFIFOUntilEmpty call.
   QueueingRunner R(Q);
 
   // The first task enqueues a second task from inside its body.
-  R([&]() {
+  R.dispatch([&]() {
     RecordingLog->push_back(0);
-    R(recordingTask(1));
+    R.dispatch(recordingTask(1));
   });
 
   QueueingRunner<>::runFIFOUntilEmpty(Q);
@@ -115,7 +150,7 @@ TEST_F(QueueingRunnerTest, ConcurrentProducerAndDrainer) {
 
   std::thread Producer([&]() {
     for (uint64_t I = 0; I < NumTasks; ++I)
-      R(recordingTask(I));
+      R.dispatch(recordingTask(I));
   });
 
   // Drain concurrently with the producer. The drainer doesn't know when the

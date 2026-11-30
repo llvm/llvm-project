@@ -13,6 +13,7 @@
 
 #include "orc-rt/bedrock/ThreadPoolRunner.h"
 
+#include <algorithm>
 #include <cassert>
 
 namespace orc_rt {
@@ -24,28 +25,40 @@ ThreadPoolRunner::ThreadPoolRunner(size_t NumThreads) {
 }
 
 ThreadPoolRunner::~ThreadPoolRunner() {
-  {
-    std::scoped_lock<std::mutex> Lock(M);
-    Stop = true;
-  }
-  CV.notify_all();
-  for (auto &Worker : Workers)
-    Worker.join();
+  // A joinable worker means shutdown() was never called (or has not finished).
+  assert(std::none_of(Workers.begin(), Workers.end(),
+                      [](const std::thread &W) { return W.joinable(); }) &&
+         "ThreadPoolRunner destroyed without shutdown");
 }
 
-void ThreadPoolRunner::operator()(move_only_function<void()> Task) {
+void ThreadPoolRunner::dispatch(Task T) {
   {
     std::scoped_lock<std::mutex> Lock(M);
-    assert(!Stop &&
-           "operator() called on ThreadPoolRunner after destruction begun");
-    Pending.push_back(std::move(Task));
+    if (Stop)
+      return;
+    Pending.push_back(std::move(T));
   }
   CV.notify_one();
 }
 
+void ThreadPoolRunner::shutdown() {
+  {
+    std::scoped_lock<std::mutex> Lock(M);
+    if (Stop)
+      return;
+    Stop = true;
+  }
+  CV.notify_all();
+  for (auto &Worker : Workers) {
+    assert(Worker.get_id() != std::this_thread::get_id() &&
+           "ThreadPoolRunner::shutdown called from a worker thread");
+    Worker.join();
+  }
+}
+
 void ThreadPoolRunner::workerLoop() {
   while (true) {
-    move_only_function<void()> Call;
+    Task T;
     {
       std::unique_lock<std::mutex> Lock(M);
       CV.wait(Lock, [this]() { return !Pending.empty() || Stop; });
@@ -53,11 +66,11 @@ void ThreadPoolRunner::workerLoop() {
       if (Pending.empty() && Stop)
         return;
 
-      Call = std::move(Pending.back());
+      T = std::move(Pending.back());
       Pending.pop_back();
     }
 
-    Call();
+    T();
   }
 }
 

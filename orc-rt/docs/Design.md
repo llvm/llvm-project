@@ -95,10 +95,15 @@ callers must check.
 ### TaskDispatcher
 
 Runs Tasks within the ORC runtime. In particular, calls originating from the
-controller (via ControllerAccess) will be dispatched as Tasks.
+controller (via ControllerAccess), and continuations for results returned by
+the controller, will be dispatched as Tasks.
 
-TaskDispatchers are responsible for ensuring that all dispatched Tasks have
-completed or been destroyed during Session shutdown.
+The Session calls its TaskDispatcher's `shutdown` method from the Session
+destructor, once Session shutdown has completed. TaskDispatchers are
+responsible for ensuring that all dispatched Tasks have completed or been
+destroyed by the time `shutdown` returns. (Session shutdown itself may complete
+on one of the dispatcher's own threads, which is why the dispatcher is not shut
+down there.)
 
 ### WrapperFunction
 

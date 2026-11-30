@@ -52,7 +52,7 @@ static DirectCaller caller(orc_rt_WrapperFunction Fn) { return {nullptr, Fn}; }
 class NativeDylibManagerSPSCITest : public ::testing::Test {
 protected:
   void SetUp() override {
-    S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch,
+    S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch(),
                                   noErrors);
     auto NDMOrErr = NativeDylibManager::Create(*S, CI);
     ASSERT_THAT_EXPECTED(NDMOrErr, Succeeded());
