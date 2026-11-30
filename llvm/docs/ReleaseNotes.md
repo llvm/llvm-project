@@ -227,6 +227,12 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Removed `LiveVariables` analysis
 
+* Removed `MemorySSA::ensureOptimizedUses()`, which no longer had any users.
+  Query `MemorySSAWalker::getClobberingMemoryAccess()` instead; it optimizes
+  each `MemoryUse` on demand and caches the result. `print<memoryssa>` no
+  longer optimizes uses before printing, and its `<no-ensure-optimized-uses>`
+  option is removed; use `print<memoryssa-walker>` to print clobbers.
+
 * `IRBuilder::CreateGEP()` and similar methods will now convert the GEP into a
   ptradd-compatible representation, using a sequence of `getelementptr i8` and
   `getelementptr [N x i8]` instructions. The `disableGEPCanonicalization()`
@@ -458,6 +464,8 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added assembler and code generation support for the `AVX10_V2_AUX`
   instruction set.
+* AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths
+  by default to improve multi-threaded performance.
 * The AMX intrinsics that name tile registers (`llvm.x86.tileloadd64`,
   `llvm.x86.tdpbssd` and the others outside the `_internal` forms) now declare
   their memory effects: they read or write the tile state as `target_mem0`,
@@ -536,6 +544,10 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `LLVMPrintMetadataToString()` to obtain a `LLVMMetadataRef`'s string
   representation without having to convert it to a `LLVMValueRef` first.
 
+* Added `LLVMOrcThreadSafeContextWithContextDo()` to provide locked access to
+  the `LLVMContext` wrapped by an `LLVMOrcThreadSafeContextRef`. This replaces
+  the `LLVMOrcThreadSafeContextGetContext()` function removed in LLVM 21.
+
 ### Changes to the CodeGen infrastructure
 
 * `tracksRegLiveness` is now assumed true by default in all MIR functions. MIR
@@ -585,6 +597,10 @@ Makes programs 10x faster by doing Special New Thing.
 
 * llvm-rc now supports `/showIncludes` to report header and resource-file
   dependencies in a format compatible with Ninja's `deps = msvc` mode.
+
+* llvm-rc and llvm-windres now support the `MESSAGETABLE` resource type. It
+  was previously stored as a user-defined type named "MESSAGETABLE" instead of
+  `RT_MESSAGETABLE` (11), so `FormatMessage` could not find the messages.
 
 * llvm-dwarfutil now supports `--compress-debug-sections[=<format>]` to compress
   the output debug sections. Previously, the debug sections were always written

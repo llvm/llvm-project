@@ -9,18 +9,6 @@
 #ifndef LLVM_LIBC_TEST_UNITTEST_LIBCTEST_H
 #define LLVM_LIBC_TEST_UNITTEST_LIBCTEST_H
 
-// This is defined as a simple macro in test.h so that it exists for platforms
-// that don't use our test infrastructure. It's defined as a proper function
-// below.
-#include "src/__support/macros/config.h"
-#ifdef libc_make_test_file_path
-#undef libc_make_test_file_path
-#endif // libc_make_test_file_path
-
-// This is defined as a macro here to avoid namespace issues.
-#define libc_make_test_file_path(file_name)                                    \
-  (LIBC_NAMESPACE::testing::libc_make_test_file_path_func(file_name))
-
 // This file can only include headers from src/__support/ or test/UnitTest. No
 // other headers should be included.
 
@@ -29,9 +17,10 @@
 #include "src/__support/CPP/string.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/CPP/type_traits.h"
-#include "src/__support/c_string.h"
+#include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/compiler.h"
 #include "test/UnitTest/ExecuteFunction.h"
+#include "test/UnitTest/TestFilePath.h"
 #include "test/UnitTest/TestLogger.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -325,8 +314,6 @@ template <typename... Ts> struct Types {
 
 // Make Types visible in LIBC_NAMESPACE::testing.
 using internal::Types;
-
-CString libc_make_test_file_path_func(const char *file_name);
 
 } // namespace testing
 } // namespace LIBC_NAMESPACE_DECL

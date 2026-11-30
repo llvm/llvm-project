@@ -215,6 +215,11 @@ private:
   std::optional<SpecConstOperationMaterializationInfo>
   getSpecConstantOperation(uint32_t id);
 
+  /// Gets the type and constituent <id>s of the undef composite with the
+  /// given <id>.
+  std::optional<std::pair<Type, SmallVector<uint32_t>>>
+  getUndefComposite(uint32_t id);
+
   /// Gets the constant's integer attribute with the given <id>. Returns a
   /// null IntegerAttr if the given is not registered or does not correspond
   /// to an integer constant.
@@ -261,11 +266,12 @@ private:
   std::optional<spirv::GraphConstantARMOpMaterializationInfo>
   getGraphConstantARM(uint32_t id);
 
-  /// Processes the OpVariable instructions at current `offset` into `binary`.
-  /// It is expected that this method is used for variables that are to be
-  /// defined at module scope and will be deserialized into a
-  /// spirv.GlobalVariable instruction.
-  LogicalResult processGlobalVariable(ArrayRef<uint32_t> operands);
+  /// Processes the OpVariable or OpUntypedVariableKHR instructions at current
+  /// `offset` into `binary`. It is expected that this method is used for
+  /// variables that are to be defined at module scope and will be deserialized
+  /// into a spirv.GlobalVariable instruction.
+  LogicalResult processGlobalVariable(spirv::Opcode opcode,
+                                      ArrayRef<uint32_t> operands);
 
   /// Gets the global variable associated with a result <id> of OpVariable.
   spirv::GlobalVariableOp getGlobalVariable(uint32_t id) {
@@ -565,10 +571,10 @@ private:
   /// other entries.
   LogicalResult processExtInst(ArrayRef<uint32_t> operands);
 
-  /// Processes a SPIR-V OpExtInst with given `operands` for a DebugInfo
-  /// extension instruction.
-  LogicalResult processDebugInfoExtInst(ArrayRef<uint32_t> operands,
-                                        bool deferInstructions);
+  /// Processes a SPIR-V OpExtInst with given `operands` for a
+  /// NonSemantic.Graph.DebugInfo instruction.
+  LogicalResult processGraphDebugInfoExtInst(ArrayRef<uint32_t> operands,
+                                             bool deferInstructions);
 
   /// Dispatches the deserialization of extended instruction set operation based
   /// on the extended instruction set name, and instruction opcode. This is
@@ -698,6 +704,9 @@ private:
 
   // Mapping from result <id> to undef value of a type.
   DenseMap<uint32_t, Type> undefMap;
+
+  // Composites with OpUndef constituents, built as spirv.CompositeConstruct.
+  DenseMap<uint32_t, std::pair<Type, SmallVector<uint32_t>>> undefCompositeMap;
 
   // Constant and undef ops already materialized in a block of the current
   // function or graph.
