@@ -908,18 +908,22 @@ void Flang::addOffloadOptions(Compilation &C, const InputInfoList &Inputs,
   // and -fopenmp-assume-no-nested-parallelism, and forces -O3 on the device
   // unless an explicit optimization level was requested. Like Clang, only do
   // this when generating OpenMP code for the host or an OpenMP device with a
-  // runtime library that Flang can generate OpenMP code for.
-  const Driver &D = getToolChain().getDriver();
-  Driver::OpenMPRuntimeKind OMPRuntime = D.getOpenMPRuntime(Args);
-  bool TargetFastUsed =
-      Args.hasFlag(options::OPT_fopenmp, options::OPT_fopenmp_EQ,
+  // runtime library that Flang can generate OpenMP code for. The runtime is
+  // only looked up when OpenMP is enabled, since the lookup diagnoses invalid
+  // -fopenmp= values.
+  bool TargetFastUsed = false;
+  if (Args.hasFlag(options::OPT_fopenmp, options::OPT_fopenmp_EQ,
                    options::OPT_fno_openmp, false) &&
-      (OMPRuntime == Driver::OMPRT_OMP || OMPRuntime == Driver::OMPRT_IOMP5) &&
       (JA.isDeviceOffloading(Action::OFK_None) ||
-       JA.isDeviceOffloading(Action::OFK_OpenMP)) &&
-      Args.hasFlag(options::OPT_fopenmp_target_fast,
-                   options::OPT_fno_openmp_target_fast,
-                   isOptimizationLevelFast(Args));
+       JA.isDeviceOffloading(Action::OFK_OpenMP))) {
+    Driver::OpenMPRuntimeKind OMPRuntime =
+        getToolChain().getDriver().getOpenMPRuntime(Args);
+    TargetFastUsed = (OMPRuntime == Driver::OMPRT_OMP ||
+                      OMPRuntime == Driver::OMPRT_IOMP5) &&
+                     Args.hasFlag(options::OPT_fopenmp_target_fast,
+                                  options::OPT_fno_openmp_target_fast,
+                                  isOptimizationLevelFast(Args));
+  }
 
   // When in OpenMP offloading mode, forward assumptions information about
   // thread and team counts in the target device. The host needs to know about

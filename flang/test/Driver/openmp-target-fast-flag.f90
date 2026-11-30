@@ -43,6 +43,11 @@
 ! RUN: %flang -### -fopenmp=libgomp -fopenmp-target-fast %s 2>&1 \
 ! RUN:   | FileCheck -check-prefixes=DefaultOVS,DefaultTState,DefaultNoNestParallel %s
 
+! The OpenMP runtime is not looked up (and an invalid -fopenmp= value is not
+! diagnosed) when OpenMP is disabled.
+! RUN: %flang -### -fopenmp=invalid -fno-openmp -Ofast %s 2>&1 \
+! RUN:   | FileCheck -check-prefixes=NoError,DefaultOVS,DefaultTState,DefaultNoNestParallel %s
+
 ! Implied flags can be disabled individually.
 ! RUN: %flang -### -fopenmp --offload-arch=gfx90a -nogpulib -fopenmp-target-fast \
 ! RUN:   -fno-openmp-assume-teams-oversubscription %s 2>&1 \
@@ -56,6 +61,8 @@
 ! NoTeamsOVS-NOT: "-fopenmp-assume-teams-oversubscription"
 ! NoTeamsOVS: "-fopenmp-assume-threads-oversubscription" "-fopenmp-is-target-device"
 ! NoTeamsOVS-NOT: "-fopenmp-assume-teams-oversubscription"
+
+! NoError-NOT: error:
 
 ! O3: "-O3"
 
