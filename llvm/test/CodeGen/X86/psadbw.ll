@@ -176,5 +176,35 @@ define <2 x double> @combine_psadbw_uitofp_knownbits(<16 x i8> %a0) nounwind {
   ret <2 x double> %cvt
 }
 
+define <2 x i64> @vzext_movl_psadbw(ptr %p) {
+; X86-SSE-LABEL: vzext_movl_psadbw:
+; X86-SSE:       # %bb.0:
+; X86-SSE-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-SSE-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; X86-SSE-NEXT:    pxor %xmm0, %xmm0
+; X86-SSE-NEXT:    psadbw %xmm1, %xmm0
+; X86-SSE-NEXT:    retl
+;
+; X64-SSE-LABEL: vzext_movl_psadbw:
+; X64-SSE:       # %bb.0:
+; X64-SSE-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; X64-SSE-NEXT:    pxor %xmm0, %xmm0
+; X64-SSE-NEXT:    psadbw %xmm1, %xmm0
+; X64-SSE-NEXT:    retq
+;
+; AVX2-LABEL: vzext_movl_psadbw:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; AVX2-NEXT:    vpsadbw %xmm1, %xmm0, %xmm0
+; AVX2-NEXT:    retq
+  %a = load i64, ptr %p, align 8
+  %v = insertelement <2 x i64> <i64 poison, i64 0>, i64 %a, i64 0
+  %b = bitcast <2 x i64> %v to <16 x i8>
+  %m = call <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8> %b, <16 x i8> zeroinitializer)
+  %r = insertelement <2 x i64> %m, i64 0, i64 1
+  ret <2 x i64> %r
+}
+
 declare <2 x i64> @llvm.x86.sse2.psad.bw(<16 x i8>, <16 x i8>)
 
