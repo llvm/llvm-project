@@ -1940,6 +1940,314 @@ mlir::LogicalResult CIRToLLVMBitParityOpLowering::matchAndRewrite(
   return mlir::LogicalResult::success();
 }
 
+namespace {
+/// The loop metadata of one level of the follow-up chain. Mirrors the list of
+/// metadata nodes classic codegen (CGLoopInfo) builds.
+struct LoopMetadata {
+  bool mustProgress = false;
+  bool licmDisabled = false;
+  bool isVectorized = false;
+  uint32_t align = 0;
+  mlir::BoolAttr unrollDisable;
+  mlir::IntegerAttr unrollCount;
+  mlir::BoolAttr unrollFull;
+  mlir::LLVM::LoopAnnotationAttr unrollFollowup;
+  mlir::BoolAttr unrollAndJamDisable;
+  mlir::IntegerAttr unrollAndJamCount;
+  mlir::LLVM::LoopAnnotationAttr unrollAndJamFollowupOuter;
+  mlir::BoolAttr vectorizeDisable;
+  mlir::BoolAttr vectorizePredicate;
+  mlir::BoolAttr vectorizeScalable;
+  mlir::IntegerAttr vectorizeWidth;
+  mlir::LLVM::LoopAnnotationAttr vectorizeFollowup;
+  mlir::IntegerAttr interleaveCount;
+  mlir::BoolAttr distributeDisable;
+  mlir::LLVM::LoopAnnotationAttr distributeFollowup;
+  mlir::BoolAttr pipelineDisable;
+  mlir::IntegerAttr pipelineInitiationInterval;
+
+  bool operator==(const LoopMetadata &other) const {
+    auto tie = [](const LoopMetadata &md) {
+      return std::tie(md.mustProgress, md.licmDisabled, md.isVectorized,
+                      md.align, md.unrollDisable, md.unrollCount, md.unrollFull,
+                      md.unrollFollowup, md.unrollAndJamDisable,
+                      md.unrollAndJamCount, md.unrollAndJamFollowupOuter,
+                      md.vectorizeDisable, md.vectorizePredicate,
+                      md.vectorizeScalable, md.vectorizeWidth,
+                      md.vectorizeFollowup, md.interleaveCount,
+                      md.distributeDisable, md.distributeFollowup,
+                      md.pipelineDisable, md.pipelineInitiationInterval);
+    };
+    return tie(*this) == tie(other);
+  }
+
+  /// Appends the nodes of \p other, which must not set the same nodes.
+  void append(const LoopMetadata &other) {
+    auto merge = [](auto &dst, const auto &src) {
+      if (!src)
+        return;
+      assert(!dst && "conflicting loop metadata");
+      dst = src;
+    };
+    mustProgress |= other.mustProgress;
+    licmDisabled |= other.licmDisabled;
+    isVectorized |= other.isVectorized;
+    merge(align, other.align);
+    merge(unrollDisable, other.unrollDisable);
+    merge(unrollCount, other.unrollCount);
+    merge(unrollFull, other.unrollFull);
+    merge(unrollFollowup, other.unrollFollowup);
+    merge(unrollAndJamDisable, other.unrollAndJamDisable);
+    merge(unrollAndJamCount, other.unrollAndJamCount);
+    merge(unrollAndJamFollowupOuter, other.unrollAndJamFollowupOuter);
+    merge(vectorizeDisable, other.vectorizeDisable);
+    merge(vectorizePredicate, other.vectorizePredicate);
+    merge(vectorizeScalable, other.vectorizeScalable);
+    merge(vectorizeWidth, other.vectorizeWidth);
+    merge(vectorizeFollowup, other.vectorizeFollowup);
+    merge(interleaveCount, other.interleaveCount);
+    merge(distributeDisable, other.distributeDisable);
+    merge(distributeFollowup, other.distributeFollowup);
+    merge(pipelineDisable, other.pipelineDisable);
+    merge(pipelineInitiationInterval, other.pipelineInitiationInterval);
+  }
+
+  mlir::LLVM::LoopAnnotationAttr build(mlir::MLIRContext *ctx,
+                                       mlir::DistinctAttr id = {}) const {
+    namespace LLVM = mlir::LLVM;
+    LLVM::LoopUnrollAttr unroll;
+    if (unrollDisable || unrollCount || unrollFull || unrollFollowup)
+      unroll = LLVM::LoopUnrollAttr::get(
+          ctx, unrollDisable, unrollCount, /*runtimeDisable=*/{}, unrollFull,
+          /*followupUnrolled=*/{}, /*followupRemainder=*/{}, unrollFollowup);
+    LLVM::LoopUnrollAndJamAttr unrollAndJam;
+    if (unrollAndJamDisable || unrollAndJamCount || unrollAndJamFollowupOuter)
+      unrollAndJam = LLVM::LoopUnrollAndJamAttr::get(
+          ctx, unrollAndJamDisable, unrollAndJamCount,
+          unrollAndJamFollowupOuter, /*followupInner=*/{},
+          /*followupRemainderOuter=*/{}, /*followupRemainderInner=*/{},
+          /*followupAll=*/{});
+    LLVM::LoopVectorizeAttr vectorize;
+    if (vectorizeDisable || vectorizePredicate || vectorizeScalable ||
+        vectorizeWidth || vectorizeFollowup)
+      vectorize = LLVM::LoopVectorizeAttr::get(
+          ctx, vectorizeDisable, vectorizePredicate, vectorizeScalable,
+          vectorizeWidth, /*followupVectorized=*/{}, /*followupEpilogue=*/{},
+          vectorizeFollowup);
+    LLVM::LoopInterleaveAttr interleave;
+    if (interleaveCount)
+      interleave = LLVM::LoopInterleaveAttr::get(ctx, interleaveCount);
+    LLVM::LoopDistributeAttr distribute;
+    if (distributeDisable || distributeFollowup)
+      distribute = LLVM::LoopDistributeAttr::get(
+          ctx, distributeDisable, /*followupCoincident=*/{},
+          /*followupSequential=*/{}, /*followupFallback=*/{},
+          distributeFollowup);
+    LLVM::LoopPipelineAttr pipeline;
+    if (pipelineDisable || pipelineInitiationInterval)
+      pipeline = LLVM::LoopPipelineAttr::get(ctx, pipelineDisable,
+                                             pipelineInitiationInterval);
+    LLVM::LoopLICMAttr licm;
+    if (licmDisabled)
+      licm = LLVM::LoopLICMAttr::get(ctx, mlir::BoolAttr::get(ctx, true),
+                                     /*versioningDisable=*/{});
+    auto getFlag = [&](bool flag) {
+      return flag ? mlir::BoolAttr::get(ctx, true) : mlir::BoolAttr();
+    };
+    return LLVM::LoopAnnotationAttr::get(
+        ctx, id, /*disableNonforced=*/{}, vectorize, interleave, unroll,
+        unrollAndJam, licm, distribute, pipeline, /*peeled=*/{},
+        /*unswitch=*/{}, getFlag(mustProgress), getFlag(isVectorized), align,
+        /*startLoc=*/{}, /*endLoc=*/{}, /*parallelAccesses=*/{});
+  }
+};
+
+/// Builds the LLVM loop annotation of a loop the same way classic codegen
+/// builds its loop metadata: each transformation gets the metadata of the
+/// transformations that follow it as a follow-up.
+class LoopHintLowering {
+public:
+  LoopHintLowering(mlir::MLIRContext *ctx, cir::LoopHintAttr hints)
+      : ctx(ctx), hints(hints) {}
+
+  /// Returns a null attribute if there is nothing to emit.
+  mlir::LLVM::LoopAnnotationAttr lower(mlir::DistinctAttr loopId) {
+    LoopMetadata props;
+    props.mustProgress = bool(hints.getMustProgress());
+    props.licmDisabled = bool(hints.getLicmDisabled());
+    props.align = hints.getCodeAlign();
+    // The parallel accesses need access groups on the loop's memory accesses.
+    assert(!cir::MissingFeatures::loopInfoStack());
+    bool hasUserTransforms = false;
+    LoopMetadata md = createFullUnroll(props, hasUserTransforms);
+    if (md == LoopMetadata())
+      return {};
+    return md.build(ctx, loopId);
+  }
+
+private:
+  using Mode = cir::LoopUnrollMode;
+
+  mlir::BoolAttr getBool(bool value) { return mlir::BoolAttr::get(ctx, value); }
+  mlir::IntegerAttr getI32(uint32_t value) {
+    return mlir::IntegerAttr::get(mlir::IntegerType::get(ctx, 32), value);
+  }
+
+  LoopMetadata createPipelining(LoopMetadata props, bool &hasUserTransforms) {
+    if (hints.getPipelineDisabled()) {
+      props.pipelineDisable = getBool(true);
+      return props;
+    }
+    if (!hints.getPipelineInitiationInterval())
+      return props;
+    props.pipelineInitiationInterval =
+        getI32(hints.getPipelineInitiationInterval());
+    hasUserTransforms = true;
+    return props;
+  }
+
+  LoopMetadata createPartialUnroll(LoopMetadata props,
+                                   bool &hasUserTransforms) {
+    std::optional<Mode> unroll = hints.getUnroll();
+    bool enabled = unroll ? *unroll == Mode::Enable : hints.getUnrollCount();
+    if (!enabled)
+      return createPipelining(props, hasUserTransforms);
+
+    LoopMetadata followupProps = props;
+    followupProps.unrollDisable = getBool(true);
+    bool followupHasTransforms = false;
+    LoopMetadata followup =
+        createPipelining(followupProps, followupHasTransforms);
+
+    LoopMetadata md = props;
+    if (hints.getUnrollCount())
+      md.unrollCount = getI32(hints.getUnrollCount());
+    if (unroll == Mode::Enable)
+      md.unrollDisable = getBool(false);
+    if (followupHasTransforms)
+      md.unrollFollowup = followup.build(ctx);
+    hasUserTransforms = true;
+    return md;
+  }
+
+  LoopMetadata createUnrollAndJam(LoopMetadata props, bool &hasUserTransforms) {
+    std::optional<Mode> unrollAndJam = hints.getUnrollAndJam();
+    if (unrollAndJam == Mode::Disable) {
+      props.unrollAndJamDisable = getBool(true);
+      return createPartialUnroll(props, hasUserTransforms);
+    }
+    if (unrollAndJam != Mode::Enable && !hints.getUnrollAndJamCount())
+      return createPartialUnroll(props, hasUserTransforms);
+
+    LoopMetadata followupProps = props;
+    followupProps.unrollAndJamDisable = getBool(true);
+    bool followupHasTransforms = false;
+    LoopMetadata followup =
+        createPartialUnroll(followupProps, followupHasTransforms);
+
+    LoopMetadata md = props;
+    if (hints.getUnrollAndJamCount())
+      md.unrollAndJamCount = getI32(hints.getUnrollAndJamCount());
+    if (unrollAndJam == Mode::Enable)
+      md.unrollAndJamDisable = getBool(false);
+    if (followupHasTransforms)
+      md.unrollAndJamFollowupOuter = followup.build(ctx);
+    // TODO(cir): The follow-up of an inner unroll-and-jammed loop needs the
+    // loop nesting.
+    assert(!cir::MissingFeatures::loopInfoStack());
+    hasUserTransforms = true;
+    return md;
+  }
+
+  LoopMetadata createVectorize(LoopMetadata props, bool &hasUserTransforms) {
+    mlir::BoolAttr vectorize = hints.getVectorizeEnable();
+    mlir::BoolAttr predicate = hints.getVectorizePredicate();
+    mlir::BoolAttr scalable = hints.getVectorizeScalable();
+    uint32_t width = hints.getVectorizeWidth();
+    if (vectorize && !vectorize.getValue()) {
+      props.vectorizeDisable = getBool(true);
+      return createUnrollAndJam(props, hasUserTransforms);
+    }
+    if (!vectorize && !predicate && !hints.getInterleaveCount() && !width &&
+        !scalable)
+      return createUnrollAndJam(props, hasUserTransforms);
+
+    LoopMetadata md = props;
+    md.vectorizePredicate = predicate;
+    if (width)
+      md.vectorizeWidth = getI32(width);
+    md.vectorizeScalable = scalable;
+    if (hints.getInterleaveCount())
+      md.interleaveCount = getI32(hints.getInterleaveCount());
+
+    // vectorize.enable is set when requested or implied by the other hints.
+    bool vectorizeEnabled = vectorize ||
+                            (predicate && predicate.getValue() && width != 1) ||
+                            width > 1 || (scalable && scalable.getValue()) ||
+                            (scalable && !scalable.getValue() && width != 1);
+    if (vectorizeEnabled)
+      md.vectorizeDisable = getBool(false);
+
+    // Without vectorize.enable the follow-up is appended to this loop, so it
+    // must not repeat the loop properties.
+    LoopMetadata followupProps = vectorizeEnabled ? props : LoopMetadata();
+    followupProps.isVectorized = true;
+    bool followupHasTransforms = false;
+    LoopMetadata followup =
+        createUnrollAndJam(followupProps, followupHasTransforms);
+    if (followupHasTransforms) {
+      if (vectorizeEnabled)
+        md.vectorizeFollowup = followup.build(ctx);
+      else
+        md.append(followup);
+    }
+    hasUserTransforms = true;
+    return md;
+  }
+
+  LoopMetadata createDistribute(LoopMetadata props, bool &hasUserTransforms) {
+    mlir::BoolAttr distribute = hints.getDistribute();
+    if (!distribute || !distribute.getValue()) {
+      if (distribute)
+        props.distributeDisable = getBool(true);
+      return createVectorize(props, hasUserTransforms);
+    }
+
+    bool followupHasTransforms = false;
+    LoopMetadata followup = createVectorize(props, followupHasTransforms);
+    LoopMetadata md = props;
+    md.distributeDisable = getBool(false);
+    if (followupHasTransforms)
+      md.distributeFollowup = followup.build(ctx);
+    hasUserTransforms = true;
+    return md;
+  }
+
+  LoopMetadata createFullUnroll(LoopMetadata props, bool &hasUserTransforms) {
+    std::optional<Mode> unroll = hints.getUnroll();
+    if (unroll != Mode::Full) {
+      if (unroll == Mode::Disable)
+        props.unrollDisable = getBool(true);
+      return createDistribute(props, hasUserTransforms);
+    }
+    // There is no loop left after full unrolling, so no follow-up.
+    props.unrollFull = getBool(true);
+    hasUserTransforms = true;
+    return props;
+  }
+
+  mlir::MLIRContext *ctx;
+  cir::LoopHintAttr hints;
+};
+} // namespace
+
+static mlir::LLVM::LoopAnnotationAttr lowerLoopHints(mlir::DistinctAttr loopId,
+                                                     cir::LoopHintAttr hints) {
+  if (!hints)
+    return {};
+  return LoopHintLowering(hints.getContext(), hints).lower(loopId);
+}
+
 mlir::LogicalResult CIRToLLVMBrCondOpLowering::matchAndRewrite(
     cir::BrCondOp brOp, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -1947,11 +2255,16 @@ mlir::LogicalResult CIRToLLVMBrCondOpLowering::matchAndRewrite(
   // ZExtOp and if so, delete it if it has a single use.
   assert(!cir::MissingFeatures::zextOp());
 
+  mlir::LLVM::LoopAnnotationAttr loopAnnotation =
+      lowerLoopHints(brOp.getLoopIdAttr(), brOp.getLoopHintsAttr());
+
   mlir::Value i1Condition = adaptor.getCond();
 
-  rewriter.replaceOpWithNewOp<mlir::LLVM::CondBrOp>(
+  auto newOp = rewriter.replaceOpWithNewOp<mlir::LLVM::CondBrOp>(
       brOp, i1Condition, brOp.getDestTrue(), adaptor.getDestOperandsTrue(),
       brOp.getDestFalse(), adaptor.getDestOperandsFalse());
+  if (loopAnnotation)
+    newOp.setLoopAnnotationAttr(loopAnnotation);
 
   return mlir::success();
 }
@@ -5381,8 +5694,12 @@ void ConvertCIRToLLVMPass::runOnOperation() {
 mlir::LogicalResult CIRToLLVMBrOpLowering::matchAndRewrite(
     cir::BrOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  rewriter.replaceOpWithNewOp<mlir::LLVM::BrOp>(op, adaptor.getOperands(),
-                                                op.getDest());
+  mlir::LLVM::LoopAnnotationAttr loopAnnotation =
+      lowerLoopHints(op.getLoopIdAttr(), op.getLoopHintsAttr());
+  auto newOp = rewriter.replaceOpWithNewOp<mlir::LLVM::BrOp>(
+      op, adaptor.getOperands(), op.getDest());
+  if (loopAnnotation)
+    newOp.setLoopAnnotationAttr(loopAnnotation);
   return mlir::LogicalResult::success();
 }
 

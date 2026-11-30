@@ -1,0 +1,61 @@
+// RUN: cir-opt %s -cir-to-llvm -o - | FileCheck %s
+
+// CHECK-DAG: #[[COUNT:.*]] = #llvm.loop_unroll<count = 4 : i32>
+// CHECK-DAG: #[[DISABLE:.*]] = #llvm.loop_unroll<disable = true>
+// CHECK-DAG: #[[FULL:.*]] = #llvm.loop_unroll<full = true>
+// CHECK-DAG: #[[ANN_COUNT:.*]] = #llvm.loop_annotation<id = distinct[{{.*}}]<>, unroll = #[[COUNT]], mustProgress = true>
+// CHECK-DAG: #[[ANN_SHARED:.*]] = #llvm.loop_annotation<id = distinct[{{.*}}]<>, unroll = #[[DISABLE]]>
+// CHECK-DAG: #[[ANN_FULL:.*]] = #llvm.loop_annotation<id = distinct[{{.*}}]<>, unroll = #[[FULL]], align = 32>
+// CHECK-DAG: #[[FOLLOWUP:.*]] = #llvm.loop_annotation<unroll = #[[COUNT]], mustProgress = true, isVectorized = true>
+// CHECK-DAG: #[[VECTORIZE:.*]] = #llvm.loop_vectorize<disable = false, followupAll = #[[FOLLOWUP]]>
+// CHECK-DAG: #[[ANN_VECTORIZE:.*]] = #llvm.loop_annotation<id = distinct[{{.*}}]<>, vectorize = #[[VECTORIZE]], mustProgress = true>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
+  // CHECK-LABEL: llvm.func @unroll_count
+  cir.func @unroll_count(%arg0: !cir.bool) {
+    cir.br ^bb1
+  ^bb1:
+    // CHECK: llvm.cond_br %{{.*}}, ^bb1, ^bb2 loop_annotation = #[[ANN_COUNT]]
+    cir.brcond %arg0 ^bb1, ^bb2 loop_id distinct[0]<> loop_hints <must_progress unroll_count = 4>
+  ^bb2:
+    cir.return
+  }
+
+  // Branches of the same loop share one annotation.
+  // CHECK-LABEL: llvm.func @shared_id
+  cir.func @shared_id(%arg0: !cir.bool) {
+    // CHECK: llvm.br ^bb1{{$}}
+    cir.br ^bb1
+  ^bb1:
+    // CHECK: llvm.cond_br %{{.*}}, ^bb2, ^bb3{{$}}
+    cir.brcond %arg0 ^bb2, ^bb3
+  ^bb2:
+    // CHECK: llvm.br ^bb1 loop_annotation = #[[ANN_SHARED]]
+    cir.br ^bb1 loop_id distinct[1]<> loop_hints <unroll = disable>
+  ^bb3:
+    // CHECK: llvm.br ^bb1 loop_annotation = #[[ANN_SHARED]]
+    cir.br ^bb1 loop_id distinct[1]<> loop_hints <unroll = disable>
+  }
+
+  // Full unrolling drops the other transformations.
+  // CHECK-LABEL: llvm.func @unroll_full
+  cir.func @unroll_full(%arg0: !cir.bool) {
+    cir.br ^bb1
+  ^bb1:
+    // CHECK: llvm.cond_br %{{.*}}, ^bb1, ^bb2 loop_annotation = #[[ANN_FULL]]
+    cir.brcond %arg0 ^bb1, ^bb2 loop_id distinct[2]<> loop_hints <vectorize_width = 4 unroll = full code_align = 32>
+  ^bb2:
+    cir.return
+  }
+
+  // Transformations after the first one go to its follow-up.
+  // CHECK-LABEL: llvm.func @vectorize_and_unroll
+  cir.func @vectorize_and_unroll(%arg0: !cir.bool) {
+    cir.br ^bb1
+  ^bb1:
+    // CHECK: llvm.cond_br %{{.*}}, ^bb1, ^bb2 loop_annotation = #[[ANN_VECTORIZE]]
+    cir.brcond %arg0 ^bb1, ^bb2 loop_id distinct[3]<> loop_hints <must_progress vectorize_enable = true unroll_count = 4>
+  ^bb2:
+    cir.return
+  }
+}
