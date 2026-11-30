@@ -195,16 +195,16 @@ define double @test7(double %a, double %b) nounwind {
   ret double %add1
 }
 
+; The reassoc|nsz add may not reassociate its operand, which has no fmf.
 define float @fadd_const_multiuse_fmf(float %x) {
 ; CHECK-SD-LABEL: fadd_const_multiuse_fmf:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    mov w8, #1109917696 // =0x42280000
-; CHECK-SD-NEXT:    mov w9, #1114374144 // =0x426c0000
 ; CHECK-SD-NEXT:    fmov s1, w8
-; CHECK-SD-NEXT:    fmov s2, w9
+; CHECK-SD-NEXT:    fadd s0, s0, s1
+; CHECK-SD-NEXT:    fmov s1, #17.00000000
 ; CHECK-SD-NEXT:    fadd s1, s0, s1
-; CHECK-SD-NEXT:    fadd s0, s0, s2
-; CHECK-SD-NEXT:    fadd s0, s1, s0
+; CHECK-SD-NEXT:    fadd s0, s0, s1
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: fadd_const_multiuse_fmf:
