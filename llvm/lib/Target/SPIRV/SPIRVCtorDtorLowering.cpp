@@ -194,14 +194,13 @@ bool createInitOrFiniKernel(const SPIRVOptions &CLOpts, Module &M,
   if (!createInitOrFiniGlobals(CLOpts, M, GV, IsCtor))
     return false;
 
-  if (!CLOpts.emit_init_fini_kernel)
-    return true;
+  if (CLOpts.emit_init_fini_kernel) {
+    Function *InitOrFiniKernel = createInitOrFiniKernelFunction(M, IsCtor);
+    if (!InitOrFiniKernel)
+      return false;
 
-  Function *InitOrFiniKernel = createInitOrFiniKernelFunction(M, IsCtor);
-  if (!InitOrFiniKernel)
-    return false;
-
-  createInitOrFiniCalls(*InitOrFiniKernel, IsCtor);
+    createInitOrFiniCalls(*InitOrFiniKernel, IsCtor);
+  }
 
   GV->eraseFromParent();
   return true;

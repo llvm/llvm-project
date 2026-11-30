@@ -127,9 +127,6 @@ public:
   SPIRVNonSemanticDebugHandler *NSDebugHandler = nullptr;
 
   std::unique_ptr<SPIRVAuxDataHandler> AuxDataHandler;
-
-protected:
-  void cleanUp(Module &M);
 };
 } // namespace
 
@@ -162,19 +159,6 @@ void SPIRVAsmPrinter::emitEndOfAsmFile(Module &M) {
   if (MCAssembler *Asm = OutStreamer->getAssemblerPtr())
     static_cast<SPIRVObjectWriter &>(Asm->getWriter())
         .setBuildVersion(Major, Minor, Bound);
-
-  cleanUp(M);
-}
-
-// Any cleanup actions with the Module after we don't care about its content
-// anymore.
-void SPIRVAsmPrinter::cleanUp(Module &M) {
-  // Verifier disallows uses of intrinsic global variables.
-  for (StringRef GVName :
-       {"llvm.global_ctors", "llvm.global_dtors", "llvm.used"}) {
-    if (GlobalVariable *GV = M.getNamedGlobal(GVName))
-      GV->setName("");
-  }
 }
 
 void SPIRVAsmPrinter::emitFunctionHeader() {
