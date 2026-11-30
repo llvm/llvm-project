@@ -1048,6 +1048,10 @@ Symtab *Module::GetSymtab(bool can_create) {
 }
 
 uint32_t Module::GetSymtabState() {
+  // An object file that hasn't been loaded has no symbol table, so don't load
+  // it.
+  if (!m_did_load_objfile.load())
+    return eSymtabStateNone;
   if (ObjectFile *objfile = GetObjectFile())
     if (Symtab *symtab = objfile->GetSymtab(/*can_create=*/false))
       return symtab->GetState();
@@ -1730,22 +1734,28 @@ std::string Module::GetCacheKey() {
 }
 
 DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
+  ModuleListProperties &properties =
+      ModuleList::GetGlobalModuleListProperties();
+  if (properties.GetLLDBIndexCacheForceDisable())
+    return nullptr;
   bool lldb_index_enabled = false;
-  if (ModuleList::GetGlobalModuleListProperties().GetEnableLLDBIndexCache() &&
-      (type == eLLDBIndexTypeSymtab || type == eLLDBIndexTypeDwarfIndex))
-    lldb_index_enabled = true;
-  if (ModuleList::GetGlobalModuleListProperties()
-          .GetEnableLLDBIndexCacheMemoryModules() &&
-      type == eLLDBIndexTypeMemoryModuleSymtab)
-    lldb_index_enabled = true;
+  switch (type) {
+  case eLLDBIndexTypeSymtab:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeSymtab();
+    break;
+  case eLLDBIndexTypeDwarfIndex:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeDwarfIndex();
+    break;
+  case eLLDBIndexTypeMemoryModuleSymtab:
+    lldb_index_enabled = properties.GetLLDBIndexCacheTypeMemoryModuleSymtab();
+    break;
+  }
   if (!lldb_index_enabled)
     return nullptr;
   // NOTE: intentional leak so we don't crash if global destructor chain gets
   // called as other threads still use the result of this function
   static DataFileCache *g_data_file_cache =
-      new DataFileCache(ModuleList::GetGlobalModuleListProperties()
-                            .GetLLDBIndexCachePath()
-                            .GetPath());
+      new DataFileCache(properties.GetLLDBIndexCachePath().GetPath());
   return g_data_file_cache;
 }
 

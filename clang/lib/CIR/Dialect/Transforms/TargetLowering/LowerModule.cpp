@@ -19,7 +19,6 @@
 #include "clang/Basic/TargetOptions.h"
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/Support/ErrorHandling.h"
-#include "llvm/Support/FileSystem.h"
 
 namespace cir {
 
