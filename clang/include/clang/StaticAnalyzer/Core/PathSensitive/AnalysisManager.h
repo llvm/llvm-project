@@ -136,7 +136,7 @@ public:
     // Treat configured included source files #include "foo.cpp" same as the
     // main file.
     StringRef FileName = SM.getFilename(SL);
-    auto EndsWithExtension = [=](StringRef Extension) {
+    auto EndsWithExtension = [FileName](StringRef Extension) {
       return FileName.ends_with(Extension);
     };
     if (llvm::any_of(UnityBuildFileExtensions, EndsWithExtension))
