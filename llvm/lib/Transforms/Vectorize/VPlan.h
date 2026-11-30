@@ -5362,12 +5362,20 @@ public:
   }
 
   /// Returns true if the scalar tail may execute after the vector loop, i.e.
-  /// if the middle block is a predecessor of the scalar preheader. Note that
-  /// this relies on unneeded branches to the scalar tail loop being removed.
+  /// if any successor of the vector loop region (the middle block or an early
+  /// exit block) branches to the scalar preheader. Note that this relies on
+  /// unneeded branches to the scalar tail loop being removed.
   bool hasScalarTail() const {
     auto *ScalarPH = getScalarPreheader();
-    return ScalarPH &&
-           is_contained(ScalarPH->getPredecessors(), getMiddleBlock());
+    if (!ScalarPH)
+      return false;
+    const VPRegionBlock *LoopRegion = getVectorLoopRegion();
+    assert(
+        LoopRegion &&
+        "cannot call the function after vector loop region has been removed");
+    return any_of(LoopRegion->getSuccessors(), [ScalarPH](VPBlockBase *Succ) {
+      return is_contained(Succ->getSuccessors(), ScalarPH);
+    });
   }
 
   /// The type of the canonical induction variable of the vector loop.
