@@ -1106,7 +1106,7 @@ def BSRInitOp : ACE_Op<"bsr_init", [
     Initializes the implicit Block Scale Register (BSR0).
 
     The operation is eventually lowered into the LLVM intrinsic
-    `llvm.x86.bsrinit`, which is selected to the `BSRINIT`
+    `llvm.x86.bsr0init`, which is selected to the `BSRINIT`
     machine instruction.
 
     Example:
@@ -1121,7 +1121,7 @@ def BSRInitOp : ACE_Op<"bsr_init", [
 
   let extraClassDeclaration = [{
     std::string getIntrinsicName() {
-      return "llvm.x86.acev1.bsrinit";
+      return "llvm.x86.acev1.bsr0init";
     }
 
     SmallVector<Value> getIntrinsicOperands(

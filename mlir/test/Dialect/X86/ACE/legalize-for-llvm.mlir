@@ -1,7 +1,7 @@
 // RUN: mlir-opt %s -convert-vector-to-llvm="enable-x86" | mlir-opt | FileCheck %s
 
 // CHECK-LABEL: ace_bsr_init(
-// CHECK: llvm.call_intrinsic "llvm.x86.acev1.bsrinit"() : () -> ()
+// CHECK: llvm.call_intrinsic "llvm.x86.acev1.bsr0init"() : () -> ()
 func.func @ace_bsr_init() {
   x86.ace.bsr_init
   return
