@@ -595,3 +595,80 @@ Contexts:
 )yaml";
   EXPECT_EQ(Expected, Str);
 }
+
+// With a ptrauth bundle, the call is only promoted if the discriminator is a
+// constant.
+TEST(CallPromotionUtilsTest, PromoteWithIcmpAndCtxProfPtrAuth) {
+  const char *Profile = R"json(
+  { "Contexts":
+    [
+    {
+      "Guid": 1000,
+      "TotalRootEntryCount": 1,
+      "Counters": [1],
+      "Callsites": [[{ "Guid": 1001, "Counters": [10] }]]
+    }]}
+    )json";
+
+  llvm::unittest::TempFile ProfileFile("ctx_profile", "", "", /*Unique=*/true);
+  {
+    std::error_code EC;
+    raw_fd_stream Out(ProfileFile.path(), EC);
+    ASSERT_FALSE(EC);
+    ASSERT_FALSE(llvm::createCtxProfFromYAML(Profile, Out));
+  }
+
+  for (bool ConstantDisc : {true, false}) {
+    SCOPED_TRACE(ConstantDisc ? "constant discriminator"
+                              : "non-constant discriminator");
+    std::string IR = std::string(R"IR(
+define i32 @testfunc1(ptr %d, i64 %disc) !guid !0 {
+  call void @llvm.instrprof.increment(ptr @testfunc1, i64 0, i32 1, i32 0)
+  call void @llvm.instrprof.callsite(ptr @testfunc1, i64 0, i32 1, i32 0, ptr %d)
+  %call = call i32 %d() [ "ptrauth"(i32 0, i64 )IR") +
+                     (ConstantDisc ? "1234" : "%disc") + R"IR() ]
+  ret i32 %call
+}
+
+define i32 @f1() !guid !1 {
+  call void @llvm.instrprof.increment(ptr @f1, i64 0, i32 1, i32 0)
+  ret i32 2
+}
+
+!0 = !{i64 1000}
+!1 = !{i64 1001}
+)IR";
+    LLVMContext C;
+    std::unique_ptr<Module> M = parseIR(C, IR.c_str());
+    ASSERT_NE(M, nullptr);
+
+    ModuleAnalysisManager MAM;
+    MAM.registerPass([&]() { return CtxProfAnalysis(ProfileFile.path()); });
+    MAM.registerPass([&]() { return PassInstrumentationAnalysis(); });
+    auto &CtxProf = MAM.getResult<CtxProfAnalysis>(*M);
+    auto *Caller = M->getFunction("testfunc1");
+    ASSERT_NE(Caller, nullptr);
+    auto *Callee = M->getFunction("f1");
+    ASSERT_NE(Callee, nullptr);
+    auto *IndirectCS = [&]() -> CallBase * {
+      for (auto &BB : *Caller)
+        for (auto &I : BB)
+          if (auto *CB = dyn_cast<CallBase>(&I); CB && CB->isIndirectCall())
+            return CB;
+      return nullptr;
+    }();
+    ASSERT_NE(IndirectCS, nullptr);
+
+    CallBase *DirectCB =
+        promoteCallWithIfThenElse(*IndirectCS, *Callee, CtxProf);
+    if (ConstantDisc) {
+      ASSERT_NE(DirectCB, nullptr);
+      EXPECT_EQ(DirectCB->getCalledOperand(), Callee);
+      EXPECT_FALSE(DirectCB->getOperandBundle(LLVMContext::OB_ptrauth));
+    } else {
+      EXPECT_EQ(DirectCB, nullptr);
+      EXPECT_TRUE(IndirectCS->isIndirectCall());
+      EXPECT_TRUE(IndirectCS->getOperandBundle(LLVMContext::OB_ptrauth));
+    }
+  }
+}
