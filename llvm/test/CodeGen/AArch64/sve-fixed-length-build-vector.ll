@@ -510,6 +510,33 @@ define float @build_vector_v16f32_legalized_to_512bits(float %a, ptr %p) #0 #2 {
   ret float %v5
 }
 
+define void @wide_build_vector_no_neon(i64 %a, i64 %b, i64 %c, i64 %d, ptr %p) "target-features"="+sve,-neon" #1 {
+; VBITS_GE_256-LABEL: wide_build_vector_no_neon:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
+; VBITS_GE_256-NEXT:    sub x9, sp, #48
+; VBITS_GE_256-NEXT:    mov x29, sp
+; VBITS_GE_256-NEXT:    and sp, x9, #0xffffffffffffffe0
+; VBITS_GE_256-NEXT:    .cfi_def_cfa w29, 16
+; VBITS_GE_256-NEXT:    .cfi_offset w30, -8
+; VBITS_GE_256-NEXT:    .cfi_offset w29, -16
+; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
+; VBITS_GE_256-NEXT:    stp x2, x3, [sp, #16]
+; VBITS_GE_256-NEXT:    mov x8, sp
+; VBITS_GE_256-NEXT:    stp x0, x1, [sp]
+; VBITS_GE_256-NEXT:    ld1d { z0.d }, p0/z, [x8]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x4]
+; VBITS_GE_256-NEXT:    mov sp, x29
+; VBITS_GE_256-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; VBITS_GE_256-NEXT:    ret
+  %v0 = insertelement <4 x i64> poison, i64 %a, i64 0
+  %v1 = insertelement <4 x i64> %v0, i64 %b, i64 1
+  %v2 = insertelement <4 x i64> %v1, i64 %c, i64 2
+  %v3 = insertelement <4 x i64> %v2, i64 %d, i64 3
+  store <4 x i64> %v3, ptr %p, align 32
+  ret void
+}
+
 attributes #0 = { "target-features"="+sve" }
 attributes #1 = { vscale_range(2, 0) }
 attributes #2 = { vscale_range(4, 0) }

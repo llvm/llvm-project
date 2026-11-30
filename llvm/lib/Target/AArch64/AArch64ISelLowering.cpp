@@ -17186,10 +17186,12 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
     ArrayRef OpsHi = Ops.drop_front(Ops.size() / 2);
     SDValue Lo = DAG.getBuildVector(HalfVT, DL, OpsLo);
     SDValue Hi = DAG.getBuildVector(HalfVT, DL, OpsHi);
-    // Add a NVCAST to prevent (concat(build_vector, build_vector)) ->
-    // build_vector fold.
-    Hi = DAG.getNode(AArch64ISD::NVCAST, DL, HalfVT, Hi);
-    return DAG.getNode(ISD::CONCAT_VECTORS, DL, VT, Lo, Hi);
+
+    SDValue Pg = getPredicateForFixedLengthVector(DAG, DL, HalfVT);
+    Lo = convertToScalableVector(DAG, ContainerVT, Lo);
+    Hi = convertToScalableVector(DAG, ContainerVT, Hi);
+    Op = DAG.getNode(AArch64ISD::SPLICE, DL, ContainerVT, Pg, Lo, Hi);
+    return convertFromScalableVector(DAG, VT, Op);
   }
 
   if (IsWiderThanNEON)
