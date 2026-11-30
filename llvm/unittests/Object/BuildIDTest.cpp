@@ -125,17 +125,36 @@ Sections:
 
 namespace {
 
+namespace TestRSDS {
+constexpr char Signature[] = "RSDS";
+constexpr size_t SignatureSize = sizeof(Signature) - 1;
+constexpr size_t GuidSize = 16;
+constexpr size_t GuidOffset = SignatureSize;
+constexpr size_t AgeSize = sizeof(uint32_t);
+constexpr size_t AgeOffset = GuidOffset + GuidSize;
+constexpr size_t FixedSize = AgeOffset + AgeSize;
+constexpr size_t PDBFileNameWithNullTerminatorSize = sizeof("test.pdb");
+constexpr size_t CompleteRecordSize =
+    FixedSize + PDBFileNameWithNullTerminatorSize;
+} // namespace TestRSDS
+
 class COFFBuildIDTest : public testing::Test {
 protected:
+  static constexpr size_t SecondPayloadOffset = 64;
+  static constexpr uint32_t InitialPDBAge = 1;
+  static constexpr uint32_t PayloadRVA = 0x2000;
+  static constexpr uint32_t SecondPayloadRVA =
+      PayloadRVA + SecondPayloadOffset;
+
   SmallString<0> Storage;
   size_t DebugOffset = 0;
   size_t PayloadOffset = 0;
   size_t PayloadSectionOffset = 0;
   size_t DirectoryOffset = 0;
 
-  static constexpr uint8_t GUID[16] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xab,
-                                       0xcd, 0xef, 0x10, 0x32, 0x54, 0x76,
-                                       0x98, 0xba, 0xdc, 0xfe};
+  static constexpr uint8_t GUID[TestRSDS::GuidSize] = {
+      0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+      0x10, 0x32, 0x54, 0x76, 0x98, 0xba, 0xdc, 0xfe};
 
   void write32(size_t Offset, uint32_t Value) {
     support::endian::write32le(Storage.data() + Offset, Value);
@@ -199,12 +218,17 @@ symbols: []
 
     write32(DebugOffset + offsetof(debug_directory, Type),
             COFF::IMAGE_DEBUG_TYPE_CODEVIEW);
-    write32(DebugOffset + offsetof(debug_directory, SizeOfData), 33);
-    write32(DebugOffset + offsetof(debug_directory, AddressOfRawData), 0x2000);
-    memcpy(Storage.data() + PayloadOffset, "RSDS", 4);
-    memcpy(Storage.data() + PayloadOffset + 4, GUID, sizeof(GUID));
-    write32(PayloadOffset + 20, 1);
-    memcpy(Storage.data() + PayloadOffset + 24, "test.pdb", 9);
+    write32(DebugOffset + offsetof(debug_directory, SizeOfData),
+            TestRSDS::CompleteRecordSize);
+    write32(DebugOffset + offsetof(debug_directory, AddressOfRawData),
+            PayloadRVA);
+    memcpy(Storage.data() + PayloadOffset, TestRSDS::Signature,
+           TestRSDS::SignatureSize);
+    memcpy(Storage.data() + PayloadOffset + TestRSDS::GuidOffset, GUID,
+           TestRSDS::GuidSize);
+    write32(PayloadOffset + TestRSDS::AgeOffset, InitialPDBAge);
+    memcpy(Storage.data() + PayloadOffset + TestRSDS::FixedSize, "test.pdb",
+           TestRSDS::PDBFileNameWithNullTerminatorSize);
   }
 
   void expectMalformed() {
@@ -238,7 +262,7 @@ TEST_F(COFFBuildIDTest, RawRSDSGuidAndAge) {
     for (bool IsDLL : {false, true}) {
       ASSERT_NO_FATAL_FAILURE(init(Is64, IsDLL));
       for (uint32_t Age : {1u, 42u}) {
-        write32(PayloadOffset + 20, Age);
+        write32(PayloadOffset + TestRSDS::AgeOffset, Age);
         auto Obj = object();
         ASSERT_THAT_EXPECTED(Obj, Succeeded());
         EXPECT_EQ(getBuildID(Obj->get()), ArrayRef(GUID));
@@ -301,20 +325,22 @@ TEST_F(COFFBuildIDTest, StaleDebugDirectoryPointerIgnored) {
 
 TEST_F(COFFBuildIDTest, ConflictingDebugDirectoryPointerIgnored) {
   ASSERT_NO_FATAL_FAILURE(init());
-  constexpr size_t SecondOffset = 64;
-  ASSERT_LE(PayloadOffset + SecondOffset, UINT32_MAX);
-  memcpy(Storage.data() + PayloadOffset + SecondOffset,
-         Storage.data() + PayloadOffset, 33);
-  Storage[PayloadOffset + SecondOffset + 4] = '\x7f';
+  ASSERT_LE(PayloadOffset + SecondPayloadOffset, UINT32_MAX);
+  memcpy(Storage.data() + PayloadOffset + SecondPayloadOffset,
+         Storage.data() + PayloadOffset, TestRSDS::CompleteRecordSize);
+  Storage[PayloadOffset + SecondPayloadOffset + TestRSDS::GuidOffset] =
+      '\x7f';
   write32(DebugOffset + offsetof(debug_directory, PointerToRawData),
-          static_cast<uint32_t>(PayloadOffset + SecondOffset));
+          static_cast<uint32_t>(PayloadOffset + SecondPayloadOffset));
 
   uint8_t SecondGUID[sizeof(GUID)];
   memcpy(SecondGUID, GUID, sizeof(GUID));
   SecondGUID[0] = 0x7f;
-  write32(DebugOffset + offsetof(debug_directory, AddressOfRawData), 0x2040);
+  write32(DebugOffset + offsetof(debug_directory, AddressOfRawData),
+          SecondPayloadRVA);
   ASSERT_NO_FATAL_FAILURE(expectGuid(SecondGUID));
-  write32(DebugOffset + offsetof(debug_directory, AddressOfRawData), 0x2000);
+  write32(DebugOffset + offsetof(debug_directory, AddressOfRawData),
+          PayloadRVA);
   ASSERT_NO_FATAL_FAILURE(expectGuid(GUID));
 }
 
@@ -343,19 +369,23 @@ TEST_F(COFFBuildIDTest, FirstCodeViewRecord) {
   size_t Second = DebugOffset + sizeof(debug_directory);
   write32(Second + offsetof(debug_directory, Type),
           COFF::IMAGE_DEBUG_TYPE_CODEVIEW);
-  write32(Second + offsetof(debug_directory, SizeOfData), 33);
-  write32(Second + offsetof(debug_directory, AddressOfRawData), 0x2040);
-  memcpy(Storage.data() + PayloadOffset + 64, Storage.data() + PayloadOffset,
-         33);
-  Storage[PayloadOffset + 68] = '\x7f';
+  write32(Second + offsetof(debug_directory, SizeOfData),
+          TestRSDS::CompleteRecordSize);
+  write32(Second + offsetof(debug_directory, AddressOfRawData),
+          SecondPayloadRVA);
+  memcpy(Storage.data() + PayloadOffset + SecondPayloadOffset,
+         Storage.data() + PayloadOffset, TestRSDS::CompleteRecordSize);
+  Storage[PayloadOffset + SecondPayloadOffset + TestRSDS::GuidOffset] =
+      '\x7f';
   auto Obj = object();
   ASSERT_THAT_EXPECTED(Obj, Succeeded());
   EXPECT_EQ(getBuildID(Obj->get()), ArrayRef(GUID));
-  write32(DebugOffset + offsetof(debug_directory, SizeOfData), 24);
+  write32(DebugOffset + offsetof(debug_directory, SizeOfData),
+          TestRSDS::FixedSize - sizeof(uint8_t));
   EXPECT_TRUE(getBuildID(Obj->get()).empty());
   write32(DebugOffset + offsetof(debug_directory, Type), 0);
   BuildIDRef SecondID = getBuildID(Obj->get());
-  ASSERT_EQ(SecondID.size(), sizeof(GUID));
+  ASSERT_EQ(SecondID.size(), TestRSDS::GuidSize);
   EXPECT_EQ(SecondID[0], 0x7f);
 }
 
@@ -369,7 +399,8 @@ TEST_F(COFFBuildIDTest, BoundedPDBFileName) {
   ASSERT_THAT_ERROR((*Obj)->getDebugPDBInfo(Info, FileName), Succeeded());
   ASSERT_NE(Info, nullptr);
   EXPECT_EQ(FileName, "test.pdb");
-  write32(DebugOffset + offsetof(debug_directory, SizeOfData), 25);
+  write32(DebugOffset + offsetof(debug_directory, SizeOfData),
+          TestRSDS::FixedSize + sizeof(char));
   ASSERT_THAT_ERROR((*Obj)->getDebugPDBInfo(Info, FileName), Succeeded());
   EXPECT_EQ(FileName, "t");
 }
@@ -377,18 +408,35 @@ TEST_F(COFFBuildIDTest, BoundedPDBFileName) {
 // An empty PDB path does not prevent extraction of the RSDS GUID.
 TEST_F(COFFBuildIDTest, EmptyPDBPathStillHasBuildID) {
   ASSERT_NO_FATAL_FAILURE(init());
-  Storage[PayloadOffset + 24] = '\0';
-  write32(DebugOffset + offsetof(debug_directory, SizeOfData), 25);
+  Storage[PayloadOffset + TestRSDS::FixedSize] = '\0';
+  write32(DebugOffset + offsetof(debug_directory, SizeOfData),
+          TestRSDS::FixedSize + sizeof(char));
   auto Obj = object();
   ASSERT_THAT_EXPECTED(Obj, Succeeded());
   EXPECT_EQ(getBuildID(Obj->get()), ArrayRef(GUID));
+}
+
+// The fixed-size RSDS payload contains the signature and GUID; a filename is
+// not required for Build ID extraction.
+TEST_F(COFFBuildIDTest, RSDSGuidWithoutPDBFileName) {
+  ASSERT_NO_FATAL_FAILURE(init());
+  write32(DebugOffset + offsetof(debug_directory, SizeOfData),
+          TestRSDS::FixedSize);
+  auto Obj = object();
+  ASSERT_THAT_EXPECTED(Obj, Succeeded());
+  EXPECT_EQ(getBuildID(Obj->get()), ArrayRef(GUID));
+
+  const codeview::DebugInfo *Info = nullptr;
+  StringRef FileName;
+  EXPECT_THAT_ERROR((*Obj)->getDebugPDBInfo(Info, FileName), Failed());
 }
 
 // Invalid payload sizes, addresses, and file bounds are rejected without
 // producing a build ID.
 TEST_F(COFFBuildIDTest, MalformedPayload) {
   ASSERT_NO_FATAL_FAILURE(init());
-  write32(DebugOffset + offsetof(debug_directory, SizeOfData), 24);
+  write32(DebugOffset + offsetof(debug_directory, SizeOfData),
+          TestRSDS::FixedSize - sizeof(uint8_t));
   ASSERT_NO_FATAL_FAILURE(expectMalformed());
 
   ASSERT_NO_FATAL_FAILURE(init());
@@ -401,7 +449,7 @@ TEST_F(COFFBuildIDTest, MalformedPayload) {
   ASSERT_NO_FATAL_FAILURE(expectMalformed());
 
   ASSERT_NO_FATAL_FAILURE(init());
-  Storage.resize(PayloadOffset + 24);
+  Storage.resize(PayloadOffset + TestRSDS::FixedSize);
   ASSERT_NO_FATAL_FAILURE(expectMalformed());
 
   ASSERT_NO_FATAL_FAILURE(init());
@@ -489,8 +537,9 @@ TEST_F(COFFBuildIDTest, PayloadOffsetBeyondFileRejected) {
 // A complete payload remains usable even if later section data is truncated.
 TEST_F(COFFBuildIDTest, FileBackedPayloadWithTruncatedSectionTail) {
   ASSERT_NO_FATAL_FAILURE(init());
-  size_t FileOffset = Storage.size() - 33;
-  memcpy(Storage.data() + FileOffset, Storage.data() + PayloadOffset, 33);
+  size_t FileOffset = Storage.size() - TestRSDS::CompleteRecordSize;
+  memcpy(Storage.data() + FileOffset, Storage.data() + PayloadOffset,
+         TestRSDS::CompleteRecordSize);
   write32(PayloadSectionOffset + offsetof(coff_section, PointerToRawData),
           FileOffset);
   auto Obj = object();

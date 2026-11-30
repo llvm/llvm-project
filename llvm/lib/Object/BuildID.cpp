@@ -16,9 +16,12 @@
 
 #include "llvm/Object/COFF.h"
 #include "llvm/Object/ELFObjectFile.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
+
+#include <cstddef>
 
 using namespace llvm;
 using namespace llvm::object;
@@ -59,14 +62,22 @@ template <typename ELFT> BuildIDRef getBuildID(const ELFFile<ELFT> &Obj) {
 }
 
 BuildIDRef getBuildID(const COFFObjectFile &Obj) {
-  const codeview::DebugInfo *Info = nullptr;
-  StringRef PDBFileName;
-  if (Error E = Obj.getDebugPDBInfo(Info, PDBFileName)) {
-    consumeError(std::move(E));
-    return {};
+  for (const debug_directory &DebugDir : Obj.debug_directories()) {
+    if (DebugDir.Type != COFF::IMAGE_DEBUG_TYPE_CODEVIEW)
+      continue;
+
+    ArrayRef<uint8_t> Data;
+    if (Error E = Obj.getRvaAndSizeAsBytes(DebugDir.AddressOfRawData,
+                                           DebugDir.SizeOfData, Data)) {
+      consumeError(std::move(E));
+      return {};
+    }
+    if (Data.size() < sizeof(codeview::PDB70DebugInfo) ||
+        support::endian::read32le(Data.data()) != OMF::Signature::PDB70)
+      return {};
+    return Data.slice(offsetof(codeview::PDB70DebugInfo, Signature),
+                      sizeof(codeview::PDB70DebugInfo::Signature));
   }
-  if (Info && Info->Signature.CVSignature == OMF::Signature::PDB70)
-    return Info->PDB70.Signature;
   return {};
 }
 
