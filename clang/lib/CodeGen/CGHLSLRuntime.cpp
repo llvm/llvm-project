@@ -1898,10 +1898,10 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
            "SV_RenderTargetArrayIndex is not available in this stage and "
            "should have been diagnosed by Sema");
     if (CGM.getTarget().getTriple().isSPIRV())
-      return createSPIRVInputLoad(B, CGM.getModule(), Type,
-                                  Semantic->getAttrName()->getName(),
-                                  llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-                                  /* Layer */ 9, InterpMode);
+      return createSPIRVInputLoad(
+          B, CGM.getModule(), Type, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::Layer), InterpMode);
     if (CGM.getTarget().getTriple().isDXIL())
       return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
                                       Signature);
@@ -2083,10 +2083,11 @@ void CGHLSLRuntime::emitSystemSemanticStore(
       return;
     }
     if (CGM.getTarget().getTriple().isSPIRV()) {
-      createSPIRVOutputStore(B, CGM.getModule(), Source,
-                             Semantic->getAttrName()->getName(),
-                             llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-                             /* Layer */ 9, InterpMode, IsSignedInt);
+      createSPIRVOutputStore(
+          B, CGM.getModule(), Source, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::Layer), InterpMode,
+          IsSignedInt);
       return;
     }
     break;
