@@ -450,9 +450,14 @@ static bool isIdenticalWith(const BinaryFunction &A, const BinaryFunction &B,
     ++BBI;
   }
 
-  // Compare exceptions action tables.
+  // Compare exceptions action tables. The encoding says how the type table is
+  // read. An indirect type reference goes through a pointer that the dynamic
+  // linker may fill in. The type table then holds the same word for different
+  // types, so the pointers have to match too.
   if (A.getLSDAActionTable() != B.getLSDAActionTable() ||
+      A.getLSDATypeEncoding() != B.getLSDATypeEncoding() ||
       A.getLSDATypeTable() != B.getLSDATypeTable() ||
+      A.getLSDATypeAddressTable() != B.getLSDATypeAddressTable() ||
       A.getLSDATypeIndexTable() != B.getLSDATypeIndexTable())
     return false;
 
