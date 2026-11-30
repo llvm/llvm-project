@@ -4042,16 +4042,15 @@ bool isKnownNonZero(const Value *V, const APInt &DemandedElts,
     if (auto *CPA = dyn_cast<ConstantPtrAuth>(V))
       return isKnownNonZero(CPA->getPointer(), DemandedElts, Q, Depth);
 
-    // A global variable is non null unless extern weak or an absolute symbol
-    // reference. An alias is also excluded, as it may resolve to a weak
-    // undefined symbol and thus to the null address. Where null is a valid
-    // address an allocation may start there, so nothing can be assumed; that
-    // covers both null_pointer_is_valid and address spaces other than zero.
+    // A global variable is non null unless it is an extern weak reference.
+    // An alias is also excluded, as it may resolve to a weak undefined symbol
+    // and thus to the null address. Where null is a valid address an
+    // allocation may start there, so nothing can be assumed; that covers both
+    // null_pointer_is_valid and address spaces other than zero.
     if (const GlobalValue *GV = dyn_cast<GlobalValue>(V)) {
       if (!NullPointerIsDefined(Q.getFunction(),
                                 GV->getType()->getAddressSpace()) &&
-          !GV->isAbsoluteSymbolRef() && !GV->hasExternalWeakLinkage() &&
-          !isa<GlobalAlias>(GV))
+          !GV->hasExternalWeakLinkage() && !isa<GlobalAlias>(GV))
         return true;
     }
 
