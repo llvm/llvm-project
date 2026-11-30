@@ -287,7 +287,7 @@ void CoreEngine::HandleBlockEdge(const BlockEdge &L, ExplodedNode *Pred) {
         },
         /*IsPrunable=*/true));
     // Perform the transition.
-    Pred = makeNode(P, Pred->getState().get(), Pred);
+    Pred = makeNode(P, Pred->getState(), Pred);
     if (!Pred)
       return;
   }
@@ -396,7 +396,7 @@ void CoreEngine::HandleBlockExit(const CFGBlock * B, ExplodedNode *Pred) {
         for (const CFGBlock *Succ : B->succs()) {
           if (Succ) {
             BlockEdge BE(B, Succ, Pred->getStackFrame());
-            if (ExplodedNode *N = makeNode(BE, Pred->State.get(), Pred))
+            if (ExplodedNode *N = makeNode(BE, Pred->State, Pred))
               WList->enqueue(N);
           }
         }
@@ -477,7 +477,7 @@ void CoreEngine::HandleBlockExit(const CFGBlock * B, ExplodedNode *Pred) {
          "Blocks with no terminator should have at most 1 successor.");
 
   BlockEdge BE(B, *(B->succ_begin()), Pred->getStackFrame());
-  if (ExplodedNode *N = makeNode(BE, Pred->State.get(), Pred))
+  if (ExplodedNode *N = makeNode(BE, Pred->State, Pred))
     WList->enqueue(N);
 }
 
@@ -615,7 +615,7 @@ void CoreEngine::enqueueStmtNode(ExplodedNode *N,
     return;
   }
 
-  ExplodedNode *Succ = makeNode(Loc, N->getState().get(), N);
+  ExplodedNode *Succ = makeNode(Loc, N->getState(), N);
 
   if (Succ)
     WList->enqueue(Succ, Block, Idx+1);
@@ -657,7 +657,7 @@ void CoreEngine::enqueueEndOfFunction(ExplodedNodeSet &Set, const ReturnStmt *RS
     if (SF->getParent()) {
       // Use the callee stack frame.
       CallExitBegin Loc(SF, RS);
-      if (ExplodedNode *Succ = makeNode(Loc, Node->getState().get(), Node))
+      if (ExplodedNode *Succ = makeNode(Loc, Node->getState(), Node))
         WList->enqueue(Succ);
     } else {
       // TODO: We should run remove dead bindings here.
