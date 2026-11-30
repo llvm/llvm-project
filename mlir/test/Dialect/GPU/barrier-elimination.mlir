@@ -178,21 +178,55 @@ attributes {__parallel_region_boundary_for_test} {
   return %2 : f32
 }
 
-// CHECK-LABEL: @write_read_select_noalias
-func.func @write_read_select_noalias(%arg0: i1, %arg1: index, %arg2: f32) -> f32
+// CHECK-LABEL: @write_read_select_view_alias
+func.func @write_read_select_view_alias(%arg0: i1, %arg1: index, %arg2: f32, %arg3: memref<?xf32>, %arg4: memref<1xindex>) -> f32
 attributes {__parallel_region_boundary_for_test} {
   %0 = memref.alloc() : memref<42xf32>
-  %1 = memref.alloc() : memref<42xf32>
-  %2 = memref.alloc() : memref<42xf32>
-  %3 = arith.select %arg0, %1, %2 : memref<42xf32>
+  %1 = memref.reshape %0(%arg4) : (memref<42xf32>, memref<1xindex>) -> memref<?xf32>
+  %2 = arith.select %arg0, %1, %arg3 : memref<?xf32>
   // CHECK: store
   memref.store %arg2, %0[%arg1] : memref<42xf32>
-  // This can be removed because neither of the selected allocations aliases the one that is written to.
+  // This cannot be removed because the select may forward a view of the allocation that is written to.
+  // CHECK: barrier
+  gpu.barrier
+  // CHECK: load
+  %3 = memref.load %2[%arg1] : memref<?xf32>
+  return %3 : f32
+}
+
+// CHECK-LABEL: @write_read_yield_alias
+func.func @write_read_yield_alias(%arg0: i1, %arg1: index, %arg2: f32, %arg3: memref<42xf32>) -> f32
+attributes {__parallel_region_boundary_for_test} {
+  %0 = memref.alloc() : memref<42xf32>
+  %1 = scf.if %arg0 -> (memref<42xf32>) {
+    scf.yield %0 : memref<42xf32>
+  } else {
+    scf.yield %arg3 : memref<42xf32>
+  }
+  // CHECK: store
+  memref.store %arg2, %0[%arg1] : memref<42xf32>
+  // This cannot be removed because the conditional may yield the allocation that is written to.
+  // CHECK: barrier
+  gpu.barrier
+  // CHECK: load
+  %2 = memref.load %1[%arg1] : memref<42xf32>
+  return %2 : f32
+}
+
+// CHECK-LABEL: @write_read_uncaptured_noalias
+func.func @write_read_uncaptured_noalias(%arg0: i1, %arg1: index, %arg2: f32, %arg3: memref<?xf32>, %arg4: memref<?xf32>) -> f32
+attributes {__parallel_region_boundary_for_test} {
+  %0 = memref.alloc(%arg1) : memref<?xf32>
+  %1 = memref.subview %0[0][%arg1][1] : memref<?xf32> to memref<?xf32>
+  %2 = arith.select %arg0, %arg3, %arg4 : memref<?xf32>
+  // CHECK: store
+  memref.store %arg2, %1[%arg1] : memref<?xf32>
+  // This can be removed because the allocation that is written to is not captured by its users.
   // CHECK-NOT: barrier
   gpu.barrier
   // CHECK: load
-  %4 = memref.load %3[%arg1] : memref<42xf32>
-  return %4 : f32
+  %3 = memref.load %2[%arg1] : memref<?xf32>
+  return %3 : f32
 }
 
 // CHECK-LABEL: @repeated_barrier

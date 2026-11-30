@@ -15,7 +15,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/GPU/Transforms/Passes.h"
@@ -432,16 +431,14 @@ static bool isFunctionArgument(Value v) {
   return arg && isa<FunctionOpInterface>(arg.getOwner()->getParentOp());
 }
 
-/// Returns the operand that the operation "propagates" through it for capture
-/// purposes. That is, if the value produced by this operation is captured, then
-/// so is the returned value.
-static Value propagatesCapture(Operation *op) {
-  return llvm::TypeSwitch<Operation *, Value>(op)
-      .Case(
-          [](ViewLikeOpInterface viewLike) { return viewLike.getViewSource(); })
-      .Case([](CastOpInterface castLike) { return castLike->getOperand(0); })
-      .Case([](memref::TransposeOp transpose) { return transpose.getIn(); })
-      .Default(nullptr);
+/// Returns the result that the operation "propagates" the given operand to for
+/// capture purposes. That is, if the returned value is captured, then so is the
+/// operand.
+static Value propagatesCapture(Operation *op, Value v) {
+  auto viewLike = dyn_cast<ViewLikeOpInterface>(op);
+  if (viewLike && viewLike.getViewSource() == v)
+    return viewLike.getViewDest();
+  return nullptr;
 }
 
 /// Returns `true` if the given operation is known to capture the given value,
@@ -470,24 +467,26 @@ static bool maybeCaptured(Value v) {
   while (!todo.empty()) {
     Value v = todo.pop_back_val();
     for (Operation *user : v.getUsers()) {
-      // A user that is known to only read cannot capture.
+      // When an operation is known to create an alias, consider if the
+      // alias is captured as well.
+      if (Value alias = propagatesCapture(user, v)) {
+        todo.push_back(alias);
+        continue;
+      }
+
+      // A user that is known to only read cannot capture. A user without
+      // memory effects does not qualify as it may forward the value instead.
       auto iface = dyn_cast<MemoryEffectOpInterface>(user);
       if (iface) {
         SmallVector<MemoryEffects::EffectInstance> effects;
         iface.getEffects(effects);
-        if (llvm::all_of(effects,
+        if (!effects.empty() &&
+            llvm::all_of(effects,
                          [](const MemoryEffects::EffectInstance &effect) {
                            return isa<MemoryEffects::Read>(effect.getEffect());
                          })) {
           continue;
         }
-      }
-
-      // When an operation is known to create an alias, consider if the
-      // source is captured as well.
-      if (Value v = propagatesCapture(user)) {
-        todo.push_back(v);
-        continue;
       }
 
       std::optional<bool> knownCaptureStatus = getKnownCapturingStatus(user, v);
@@ -523,15 +522,6 @@ static bool mayAlias(Value first, Value second) {
     LDBG(DEBUG_TYPE_ALIAS, 1) << "-> do alias!";
     return true;
   }
-
-  // A select forwards one of its operands, so its result may alias whatever
-  // either of them may alias.
-  if (auto select = first.getDefiningOp<arith::SelectOp>())
-    return mayAlias(select.getTrueValue(), second) ||
-           mayAlias(select.getFalseValue(), second);
-  if (auto select = second.getDefiningOp<arith::SelectOp>())
-    return mayAlias(first, select.getTrueValue()) ||
-           mayAlias(first, select.getFalseValue());
 
   // Different globals cannot alias.
   if (auto globFirst = first.getDefiningOp<memref::GetGlobalOp>()) {
