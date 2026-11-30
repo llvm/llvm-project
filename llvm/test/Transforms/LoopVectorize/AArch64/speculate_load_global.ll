@@ -10,7 +10,7 @@ define void @foo(ptr noalias %dst, ptr noalias %src, ptr noalias %mask, i32 %n) 
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], ptr noalias [[MASK:%.*]], i32 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK:    [[WIDE_MASKED_GATHER:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 <ptr @glob, ptr @glob, ptr @glob, ptr @glob>, <4 x i1> splat (i1 true), <4 x i32> poison)
 ; CHECK:    [[TMP8:%.*]] = mul nsw <4 x i32> [[WIDE_MASKED_GATHER]], [[WIDE_MASKED_LOAD:%.*]]
-; CHECK:    [[WIDE_MASKED_GATHER18:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 <ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4), ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4), ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4), ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4)>, <4 x i1> [[TMP2:%.*]], <4 x i32> poison)
+; CHECK:    [[WIDE_MASKED_GATHER18:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 <ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4), ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4), ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4), ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4)>, <4 x i1> splat (i1 true), <4 x i32> poison)
 ; CHECK:    [[TMP11:%.*]] = add nsw <4 x i32> [[WIDE_MASKED_GATHER18]], [[TMP10:%.*]]
 ;
 entry:

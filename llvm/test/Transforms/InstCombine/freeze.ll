@@ -1936,8 +1936,7 @@ define i1 @freeze_other_uses_requeues_user(i32 %a, i32 %b) {
 define ptr @freeze_of_gep_global_off(i1 %cond) {
 ; CHECK-LABEL: define ptr @freeze_of_gep_global_off(
 ; CHECK-SAME: i1 [[COND:%.*]]) {
-; CHECK-NEXT:    [[S:%.*]] = freeze ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4)
-; CHECK-NEXT:    ret ptr [[S]]
+; CHECK-NEXT:    ret ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4)
 ;
   %s = freeze ptr getelementptr inbounds nuw (i8, ptr @glob, i64 4)
   ret ptr %s
@@ -1950,8 +1949,7 @@ $glob2 = comdat any
 define ptr @freeze_of_gep_global2_off(i1 %cond) {
 ; CHECK-LABEL: define ptr @freeze_of_gep_global2_off(
 ; CHECK-SAME: i1 [[COND:%.*]]) {
-; CHECK-NEXT:    [[S:%.*]] = freeze ptr getelementptr inbounds nuw (i8, ptr @glob2, i64 4)
-; CHECK-NEXT:    ret ptr [[S]]
+; CHECK-NEXT:    ret ptr getelementptr inbounds nuw (i8, ptr @glob2, i64 4)
 ;
   %s = freeze ptr getelementptr inbounds nuw (i8, ptr @glob2, i64 4)
   ret ptr %s
@@ -1964,8 +1962,7 @@ define ptr @freeze_of_gep_global2_off(i1 %cond) {
 define ptr @freeze_of_gep_global3_off(i1 %cond) {
 ; CHECK-LABEL: define ptr @freeze_of_gep_global3_off(
 ; CHECK-SAME: i1 [[COND:%.*]]) {
-; CHECK-NEXT:    [[S:%.*]] = freeze ptr getelementptr inbounds nuw (i8, ptr @glob3, i64 20)
-; CHECK-NEXT:    ret ptr [[S]]
+; CHECK-NEXT:    ret ptr getelementptr inbounds nuw (i8, ptr @glob3, i64 20)
 ;
   %s = freeze ptr getelementptr inbounds nuw (%"my_struct2", ptr @glob3, i64 0, i32 1, i64 1)
   ret ptr %s
