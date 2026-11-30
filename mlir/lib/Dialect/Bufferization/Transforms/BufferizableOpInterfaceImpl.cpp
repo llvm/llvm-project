@@ -189,10 +189,7 @@ struct DeallocTensorOpInterface
         rewriter, deallocTensorOp.getTensor(), options, state);
     if (failed(buffer))
       return failure();
-    auto bufferType = cast<BufferLikeType>(buffer->getType());
-    if (failed(bufferType.genFree(rewriter, deallocTensorOp.getLoc(), *buffer)))
-      return deallocTensorOp.emitError() << "deallocating a buffer of type "
-                                         << bufferType << " is not supported";
+    memref::DeallocOp::create(rewriter, deallocTensorOp.getLoc(), *buffer);
     rewriter.eraseOp(op);
     return success();
   }

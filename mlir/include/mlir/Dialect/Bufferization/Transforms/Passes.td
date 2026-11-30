@@ -273,20 +273,22 @@ def StaticMemoryPlannerAnalysisPass
 }
 
 def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
-  let summary = "Lowers `bufferization.dealloc` operations to the "
-                "deallocations built by `BufferLikeType::genFree`";
+  let summary = "Lowers `bufferization.dealloc` operations to `memref.dealloc`"
+                "operations";
   let description = [{
-    This pass lowers `bufferization.dealloc` operations to the deallocations
-    and identities built by `BufferLikeType::genFree` and `genIdentity` of
-    their operands' types (`memref.dealloc` and
-    `memref.extract_aligned_pointer_as_index` for memrefs).
+    This pass lowers `bufferization.dealloc` operations to the `memref` dialect.
     It can be applied to a `builtin.module` or operations implementing the
     `FunctionOpInterface`. For the latter, only simple `dealloc` operations can
     be lowered because the library function necessary for the fully generic
     lowering cannot be inserted. In this case, an error will be emitted.
-    Next to the deallocations, it may also emit operations from the `memref`,
+    Next to `memref.dealloc` operations, it may also emit operations from the
     `arith`, `scf`, and `func` dialects to build conditional deallocations and
     library functions to avoid code-size blow-up.
+
+    A pass created with `LowerDeallocationsOptions` builds the deallocation of
+    a buffer, and the value that identifies its allocation, with the functions
+    of the options instead of `memref.dealloc` and
+    `memref.extract_aligned_pointer_as_index`.
   }];
 
   let dependentDialects = ["arith::ArithDialect", "memref::MemRefDialect",

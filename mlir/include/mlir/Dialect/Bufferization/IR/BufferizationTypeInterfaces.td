@@ -62,37 +62,10 @@ def Bufferization_BufferLikeTypeInterface
   let description = [{
     Indicates that this type is a buffer type (similarly to a MLIR builtin
     memref) for bufferization purposes.
-  }];
 
-  let methods = [
-    InterfaceMethod<[{
-        Builds the operations that deallocate `buffer`, a value of this type.
-        An implementation may require that `buffer` is the originally
-        allocated value. Returns failure if this type does not support
-        deallocation, which is the default.
-      }],
-      /*retTy=*/"::mlir::LogicalResult",
-      /*methodName=*/"genFree",
-      /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
-                    "::mlir::Value":$buffer),
-      /*methodBody=*/"",
-      /*defaultImplementation=*/"return ::mlir::failure();"
-    >,
-    InterfaceMethod<[{
-        Builds an `index` value that identifies the allocation that `buffer`,
-        a value of this type, belongs to. The values built for two buffers,
-        possibly of different buffer-like types, are equal if and only if the
-        buffers belong to the same allocation. Returns failure if this type
-        does not support identifying allocations, which is the default.
-      }],
-      /*retTy=*/"::mlir::FailureOr<::mlir::Value>",
-      /*methodName=*/"genIdentity",
-      /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
-                    "::mlir::Value":$buffer),
-      /*methodBody=*/"",
-      /*defaultImplementation=*/"return ::mlir::failure();"
-    >
-  ];
+    The interface currently has no methods as it is used by types to opt into
+    being supported by the bufferization procedures.
+  }];
 }
 
 #endif // BUFFERIZATION_TYPE_INTERFACES

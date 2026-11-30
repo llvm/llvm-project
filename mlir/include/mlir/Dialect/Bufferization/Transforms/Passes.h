@@ -31,10 +31,41 @@ using DeallocHelperMap = llvm::DenseMap<Operation *, func::FuncOp>;
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
 
+// Options struct for LowerDeallocations pass.
+// Note: defined only here, not in tablegen.
+struct LowerDeallocationsOptions {
+  /// Deallocation function: Generate the deallocation of a buffer.
+  using DeallocationFn =
+      std::function<LogicalResult(OpBuilder &, Location, Value)>;
+
+  /// Allocation id function: Generate an `index` value that identifies the
+  /// allocation a buffer belongs to. The values generated for two buffers must
+  /// be equal if and only if the buffers belong to the same allocation.
+  using AllocationIdFn =
+      std::function<FailureOr<Value>(OpBuilder &, Location, Value)>;
+
+  /// Deallocation function; used to deallocate the buffers that a
+  /// `bufferization.dealloc` deallocates. If not set, memref.dealloc is used
+  /// and a buffer that is not a memref is not supported.
+  DeallocationFn deallocationFn = nullptr;
+
+  /// Allocation id function; used to check at runtime whether two buffers of a
+  /// `bufferization.dealloc` belong to the same allocation. If not set,
+  /// memref.extract_aligned_pointer_as_index is used and a buffer that is not
+  /// a memref is not supported.
+  AllocationIdFn allocationIdFn = nullptr;
+};
+
+/// Creates a pass that lowers `bufferization.dealloc` operations with the
+/// given options.
+std::unique_ptr<Pass>
+createLowerDeallocationsPass(LowerDeallocationsOptions options);
+
 /// Adds the conversion pattern of the `bufferization.dealloc` operation to the
 /// given pattern set for use in other transformation passes.
 void populateBufferizationDeallocLoweringPattern(
-    RewritePatternSet &patterns, const DeallocHelperMap &deallocHelperFuncMap);
+    RewritePatternSet &patterns, const DeallocHelperMap &deallocHelperFuncMap,
+    const LowerDeallocationsOptions &options = LowerDeallocationsOptions());
 
 /// Construct the library function needed for the fully generic
 /// `bufferization.dealloc` lowering implemented in the LowerDeallocations pass.

@@ -481,12 +481,8 @@ def TestTensorType : Test_Type<"TestTensor",
   }];
 }
 
-// A buffer-like type that stands for the builtin memref of its shape, element
-// type and layout: it is deallocated and identified as that memref.
 def TestMemrefType : Test_Type<"TestMemref",
-    [DeclareTypeInterfaceMethods<Bufferization_BufferLikeTypeInterface,
-        ["genFree", "genIdentity"]>,
-     ShapedTypeInterface]> {
+    [Bufferization_BufferLikeTypeInterface, ShapedTypeInterface]> {
   let mnemonic = "test_memref";
   let parameters = (ins
     ArrayRefParameter<"int64_t">:$shape,
