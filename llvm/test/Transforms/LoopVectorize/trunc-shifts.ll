@@ -293,9 +293,8 @@ define i8 @dead_shl_dead_root(ptr noalias %p, ptr noalias %q, i64 %n) {
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[TMP1]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i64, ptr [[Q]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i64>, ptr [[TMP2]], align 8
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[WIDE_LOAD]] to <4 x i1>
-; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[WIDE_LOAD1]] to <4 x i1>
-; CHECK-NEXT:    [[TMP5:%.*]] = shl <4 x i1> [[TMP3]], [[TMP4]]
+; CHECK-NEXT:    [[TMP3:%.*]] = shl <4 x i64> [[WIDE_LOAD]], [[WIDE_LOAD1]]
+; CHECK-NEXT:    [[TMP5:%.*]] = trunc <4 x i64> [[TMP3]] to <4 x i1>
 ; CHECK-NEXT:    [[TMP6:%.*]] = icmp sgt <4 x i1> [[TMP5]], zeroinitializer
 ; CHECK-NEXT:    [[TMP7:%.*]] = zext <4 x i1> [[TMP6]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP8:%.*]] = or <4 x i8> [[VEC_PHI]], [[TMP7]]
@@ -369,10 +368,11 @@ define void @dead_shl_live_root(ptr noalias %p, ptr noalias %q, ptr noalias %r, 
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], [[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
+; CHECK-NEXT:    [[TMP3:%.*]] = zext <4 x i8> [[WIDE_LOAD]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i64, ptr [[Q]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i64>, ptr [[TMP2]], align 8
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[WIDE_LOAD1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP4:%.*]] = shl <4 x i8> [[WIDE_LOAD]], [[TMP3]]
+; CHECK-NEXT:    [[TMP9:%.*]] = shl <4 x i64> [[TMP3]], [[WIDE_LOAD1]]
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[TMP9]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP5:%.*]] = or <4 x i8> [[TMP4]], splat (i8 1)
 ; CHECK-NEXT:    [[TMP6:%.*]] = shl <4 x i8> [[TMP5]], splat (i8 7)
 ; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[INDEX]]
