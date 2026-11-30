@@ -54,7 +54,6 @@
 #include "llvm/IR/MatrixBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Support/TypeSize.h"
-#include <cstdarg>
 #include <optional>
 
 using namespace clang;
