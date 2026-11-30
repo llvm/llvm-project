@@ -114,19 +114,43 @@
 // CHECK-RV32E-ORDER: -mabi=ilp32e
 // CHECK-RV32E-ORDER: -march=rv32e{{[0-9]+p[0-9]+}}_c{{[0-9]+p[0-9]+}}_zicsr{{[0-9]+p[0-9]+}}
 
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf                                       | FileCheck --check-prefix=CHECK-RV-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mstrict-align                        | FileCheck --check-prefix=CHECK-RV-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mscalar-strict-align                 | FileCheck --check-prefix=CHECK-RV-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-strict-align -mstrict-align      | FileCheck --check-prefix=CHECK-RV-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=gaisler-gr765                   | FileCheck --check-prefix=CHECK-RV-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=sifive-p450 -mstrict-align      | FileCheck --check-prefix=CHECK-RV-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-strict-align                     | FileCheck --check-prefix=CHECK-RV-NO-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-scalar-strict-align              | FileCheck --check-prefix=CHECK-RV-NO-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mstrict-align -mno-strict-align      | FileCheck --check-prefix=CHECK-RV-NO-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=sifive-p450                     | FileCheck --check-prefix=CHECK-RV-NO-STRICT-ALIGN %s
-// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=gaisler-gr765 -mno-strict-align | FileCheck --check-prefix=CHECK-RV-NO-STRICT-ALIGN %s
-// CHECK-RV-STRICT-ALIGN: -mstrict-align
-// CHECK-RV-NO-STRICT-ALIGN: -mno-strict-align
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf                                                | FileCheck --check-prefix=CHECK-RV-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mstrict-align                                 | FileCheck --check-prefix=CHECK-RV-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mscalar-strict-align                          | FileCheck --check-prefix=CHECK-RV-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-strict-align -mstrict-align               | FileCheck --check-prefix=CHECK-RV-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-scalar-strict-align -mscalar-strict-align | FileCheck --check-prefix=CHECK-RV-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-scalar-strict-align -mstrict-align        | FileCheck --check-prefix=CHECK-RV-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-vector-strict-align                       | FileCheck --check-prefix=CHECK-RV-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=gaisler-gr765                            | FileCheck --check-prefix=CHECK-RV-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=sifive-p450 -mstrict-align               | FileCheck --check-prefix=CHECK-RV-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-strict-align                              | FileCheck --check-prefix=CHECK-RV-NO-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-scalar-strict-align                       | FileCheck --check-prefix=CHECK-RV-NO-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mstrict-align -mno-strict-align               | FileCheck --check-prefix=CHECK-RV-NO-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mscalar-strict-align -mno-scalar-strict-align | FileCheck --check-prefix=CHECK-RV-NO-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mstrict-align -mno-scalar-strict-align        | FileCheck --check-prefix=CHECK-RV-NO-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=sifive-p450                              | FileCheck --check-prefix=CHECK-RV-NO-SCALAR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=gaisler-gr765 -mno-strict-align          | FileCheck --check-prefix=CHECK-RV-NO-SCALAR-STRICT-ALIGN %s
+// CHECK-RV-SCALAR-STRICT-ALIGN: {{^}}-mscalar-strict-align{{$}}
+// CHECK-RV-NO-SCALAR-STRICT-ALIGN: {{^}}-mno-scalar-strict-align{{$}}
+
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf                                                | FileCheck --check-prefix=CHECK-RV-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mstrict-align                                 | FileCheck --check-prefix=CHECK-RV-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mvector-strict-align                          | FileCheck --check-prefix=CHECK-RV-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-strict-align -mstrict-align               | FileCheck --check-prefix=CHECK-RV-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-vector-strict-align -mvector-strict-align | FileCheck --check-prefix=CHECK-RV-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-vector-strict-align -mstrict-align        | FileCheck --check-prefix=CHECK-RV-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-scalar-strict-align                       | FileCheck --check-prefix=CHECK-RV-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=gaisler-gr765                            | FileCheck --check-prefix=CHECK-RV-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=sifive-p450 -mstrict-align               | FileCheck --check-prefix=CHECK-RV-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-strict-align                              | FileCheck --check-prefix=CHECK-RV-NO-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mno-vector-strict-align                       | FileCheck --check-prefix=CHECK-RV-NO-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mstrict-align -mno-strict-align               | FileCheck --check-prefix=CHECK-RV-NO-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mvector-strict-align -mno-vector-strict-align | FileCheck --check-prefix=CHECK-RV-NO-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mstrict-align -mno-vector-strict-align        | FileCheck --check-prefix=CHECK-RV-NO-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=sifive-p450                              | FileCheck --check-prefix=CHECK-RV-NO-VECTOR-STRICT-ALIGN %s
+// RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcpu=gaisler-gr765 -mno-strict-align          | FileCheck --check-prefix=CHECK-RV-NO-VECTOR-STRICT-ALIGN %s
+// CHECK-RV-VECTOR-STRICT-ALIGN: {{^}}-mvector-strict-align{{$}}
+// CHECK-RV-NO-VECTOR-STRICT-ALIGN: {{^}}-mno-vector-strict-align{{$}}
 
 // RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf                 | FileCheck --check-prefix=CHECK-RV-MCMODEL-SMALL %s
 // RUN: %clang -multi-lib-config=%S/Inputs/multilib/empty.yaml -print-multi-flags-experimental --target=riscv64-none-elf -mcmodel=small  | FileCheck --check-prefix=CHECK-RV-MCMODEL-SMALL %s
