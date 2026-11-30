@@ -22,12 +22,7 @@ define i8 @negative_mul_i8(i8 %a, i8 %b) {
 define i8 @mixed_sign_mul_i8(i8 %a, i8 %b) {
 ; CHECK-LABEL: define i8 @mixed_sign_mul_i8(
 ; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i8 [[A]], -8
-; CHECK-NEXT:    [[T:%.*]] = and i8 [[B]], 2
-; CHECK-NEXT:    [[Y:%.*]] = or disjoint i8 [[T]], 1
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i8 [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = or i8 [[MUL]], 31
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 -1
 ;
   %x = or i8 %a, -8
   %t = and i8 %b, 3
@@ -41,11 +36,7 @@ define i8 @mixed_sign_mul_i8(i8 %a, i8 %b) {
 define i32 @negative_mul_i32(i32 %a, i32 %b) {
 ; CHECK-LABEL: define i32 @negative_mul_i32(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i32 [[A]], 2147483632
-; CHECK-NEXT:    [[Y:%.*]] = or i32 [[B]], 2147483640
-; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = and i32 [[MUL]], 2147483392
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 0
 ;
   %x = or i32 %a, -16
   %y = or i32 %b, -8
@@ -58,12 +49,7 @@ define i32 @negative_mul_i32(i32 %a, i32 %b) {
 define i32 @mixed_sign_mul_i32(i32 %a, i32 %b) {
 ; CHECK-LABEL: define i32 @mixed_sign_mul_i32(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i32 [[A]], -16
-; CHECK-NEXT:    [[T:%.*]] = and i32 [[B]], 6
-; CHECK-NEXT:    [[Y:%.*]] = or disjoint i32 [[T]], 1
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = or i32 [[MUL]], 127
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 -1
 ;
   %x = or i32 %a, -16
   %t = and i32 %b, 7
@@ -77,11 +63,7 @@ define i32 @mixed_sign_mul_i32(i32 %a, i32 %b) {
 define i65 @negative_mul_i65(i65 %a, i65 %b) {
 ; CHECK-LABEL: define i65 @negative_mul_i65(
 ; CHECK-SAME: i65 [[A:%.*]], i65 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i65 [[A]], 18446744073709551600
-; CHECK-NEXT:    [[Y:%.*]] = or i65 [[B]], 18446744073709551608
-; CHECK-NEXT:    [[MUL:%.*]] = mul i65 [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = and i65 [[MUL]], 18446744073709551360
-; CHECK-NEXT:    ret i65 [[R]]
+; CHECK-NEXT:    ret i65 0
 ;
   %x = or i65 %a, -16
   %y = or i65 %b, -8
@@ -94,12 +76,7 @@ define i65 @negative_mul_i65(i65 %a, i65 %b) {
 define i65 @mixed_sign_mul_i65(i65 %a, i65 %b) {
 ; CHECK-LABEL: define i65 @mixed_sign_mul_i65(
 ; CHECK-SAME: i65 [[A:%.*]], i65 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i65 [[A]], -16
-; CHECK-NEXT:    [[T:%.*]] = and i65 [[B]], 6
-; CHECK-NEXT:    [[Y:%.*]] = or disjoint i65 [[T]], 1
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i65 [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = or i65 [[MUL]], 127
-; CHECK-NEXT:    ret i65 [[R]]
+; CHECK-NEXT:    ret i65 -1
 ;
   %x = or i65 %a, -16
   %t = and i65 %b, 7
@@ -113,11 +90,7 @@ define i65 @mixed_sign_mul_i65(i65 %a, i65 %b) {
 define i128 @negative_mul_i128(i128 %a, i128 %b) {
 ; CHECK-LABEL: define i128 @negative_mul_i128(
 ; CHECK-SAME: i128 [[A:%.*]], i128 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i128 [[A]], 170141183460469231731687303715884105712
-; CHECK-NEXT:    [[Y:%.*]] = or i128 [[B]], 170141183460469231731687303715884105720
-; CHECK-NEXT:    [[MUL:%.*]] = mul i128 [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = and i128 [[MUL]], 170141183460469231731687303715884105472
-; CHECK-NEXT:    ret i128 [[R]]
+; CHECK-NEXT:    ret i128 0
 ;
   %x = or i128 %a, -16
   %y = or i128 %b, -8
@@ -130,12 +103,7 @@ define i128 @negative_mul_i128(i128 %a, i128 %b) {
 define i128 @mixed_sign_mul_i128(i128 %a, i128 %b) {
 ; CHECK-LABEL: define i128 @mixed_sign_mul_i128(
 ; CHECK-SAME: i128 [[A:%.*]], i128 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i128 [[A]], -16
-; CHECK-NEXT:    [[T:%.*]] = and i128 [[B]], 6
-; CHECK-NEXT:    [[Y:%.*]] = or disjoint i128 [[T]], 1
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i128 [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = or i128 [[MUL]], 127
-; CHECK-NEXT:    ret i128 [[R]]
+; CHECK-NEXT:    ret i128 -1
 ;
   %x = or i128 %a, -16
   %t = and i128 %b, 7
@@ -149,12 +117,7 @@ define i128 @mixed_sign_mul_i128(i128 %a, i128 %b) {
 define i32 @mixed_sign_mul_swapped_i32(i32 %a, i32 %b) {
 ; CHECK-LABEL: define i32 @mixed_sign_mul_swapped_i32(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i32 [[A]], -16
-; CHECK-NEXT:    [[T:%.*]] = and i32 [[B]], 6
-; CHECK-NEXT:    [[Y:%.*]] = or disjoint i32 [[T]], 1
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i32 [[Y]], [[X]]
-; CHECK-NEXT:    [[R:%.*]] = or i32 [[MUL]], 127
-; CHECK-NEXT:    ret i32 [[R]]
+; CHECK-NEXT:    ret i32 -1
 ;
   %x = or i32 %a, -16
   %t = and i32 %b, 7
@@ -295,12 +258,7 @@ define i8 @negative_mul_unsigned_wrap_i8(i8 %a, i8 %b) {
 define i8 @mixed_sign_mul_swapped_i8(i8 %a, i8 %b) {
 ; CHECK-LABEL: define i8 @mixed_sign_mul_swapped_i8(
 ; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i8 [[A]], -8
-; CHECK-NEXT:    [[T:%.*]] = and i8 [[B]], 2
-; CHECK-NEXT:    [[Y:%.*]] = or disjoint i8 [[T]], 1
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i8 [[Y]], [[X]]
-; CHECK-NEXT:    [[R:%.*]] = or i8 [[MUL]], 31
-; CHECK-NEXT:    ret i8 [[R]]
+; CHECK-NEXT:    ret i8 -1
 ;
   %x = or i8 %a, -8
   %t = and i8 %b, 3
@@ -314,12 +272,7 @@ define i8 @mixed_sign_mul_swapped_i8(i8 %a, i8 %b) {
 define i65 @mixed_sign_mul_swapped_i65(i65 %a, i65 %b) {
 ; CHECK-LABEL: define i65 @mixed_sign_mul_swapped_i65(
 ; CHECK-SAME: i65 [[A:%.*]], i65 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i65 [[A]], -16
-; CHECK-NEXT:    [[T:%.*]] = and i65 [[B]], 6
-; CHECK-NEXT:    [[Y:%.*]] = or disjoint i65 [[T]], 1
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i65 [[Y]], [[X]]
-; CHECK-NEXT:    [[R:%.*]] = or i65 [[MUL]], 127
-; CHECK-NEXT:    ret i65 [[R]]
+; CHECK-NEXT:    ret i65 -1
 ;
   %x = or i65 %a, -16
   %t = and i65 %b, 7
@@ -333,12 +286,7 @@ define i65 @mixed_sign_mul_swapped_i65(i65 %a, i65 %b) {
 define i128 @mixed_sign_mul_swapped_i128(i128 %a, i128 %b) {
 ; CHECK-LABEL: define i128 @mixed_sign_mul_swapped_i128(
 ; CHECK-SAME: i128 [[A:%.*]], i128 [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or i128 [[A]], -16
-; CHECK-NEXT:    [[T:%.*]] = and i128 [[B]], 6
-; CHECK-NEXT:    [[Y:%.*]] = or disjoint i128 [[T]], 1
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw i128 [[Y]], [[X]]
-; CHECK-NEXT:    [[R:%.*]] = or i128 [[MUL]], 127
-; CHECK-NEXT:    ret i128 [[R]]
+; CHECK-NEXT:    ret i128 -1
 ;
   %x = or i128 %a, -16
   %t = and i128 %b, 7
@@ -352,11 +300,7 @@ define i128 @mixed_sign_mul_swapped_i128(i128 %a, i128 %b) {
 define <2 x i32> @negative_mul_v2i32(<2 x i32> %a, <2 x i32> %b) {
 ; CHECK-LABEL: define <2 x i32> @negative_mul_v2i32(
 ; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or <2 x i32> [[A]], splat (i32 2147483632)
-; CHECK-NEXT:    [[Y:%.*]] = or <2 x i32> [[B]], splat (i32 2147483640)
-; CHECK-NEXT:    [[MUL:%.*]] = mul <2 x i32> [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = and <2 x i32> [[MUL]], splat (i32 2147483392)
-; CHECK-NEXT:    ret <2 x i32> [[R]]
+; CHECK-NEXT:    ret <2 x i32> zeroinitializer
 ;
   %x = or <2 x i32> %a, splat (i32 -16)
   %y = or <2 x i32> %b, splat (i32 -8)
@@ -369,12 +313,7 @@ define <2 x i32> @negative_mul_v2i32(<2 x i32> %a, <2 x i32> %b) {
 define <2 x i32> @mixed_sign_mul_v2i32(<2 x i32> %a, <2 x i32> %b) {
 ; CHECK-LABEL: define <2 x i32> @mixed_sign_mul_v2i32(
 ; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or <2 x i32> [[A]], splat (i32 -16)
-; CHECK-NEXT:    [[T:%.*]] = and <2 x i32> [[B]], splat (i32 6)
-; CHECK-NEXT:    [[Y:%.*]] = or disjoint <2 x i32> [[T]], splat (i32 1)
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw <2 x i32> [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = or <2 x i32> [[MUL]], splat (i32 127)
-; CHECK-NEXT:    ret <2 x i32> [[R]]
+; CHECK-NEXT:    ret <2 x i32> splat (i32 -1)
 ;
   %x = or <2 x i32> %a, splat (i32 -16)
   %t = and <2 x i32> %b, splat (i32 7)
@@ -389,11 +328,7 @@ define <2 x i32> @mixed_sign_mul_v2i32(<2 x i32> %a, <2 x i32> %b) {
 define <2 x i32> @negative_mul_nonsplat_v2i32(<2 x i32> %a, <2 x i32> %b) {
 ; CHECK-LABEL: define <2 x i32> @negative_mul_nonsplat_v2i32(
 ; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or <2 x i32> [[A]], <i32 -16, i32 -8>
-; CHECK-NEXT:    [[Y:%.*]] = or <2 x i32> [[B]], <i32 -8, i32 -16>
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw <2 x i32> [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = and <2 x i32> [[MUL]], splat (i32 2147483136)
-; CHECK-NEXT:    ret <2 x i32> [[R]]
+; CHECK-NEXT:    ret <2 x i32> zeroinitializer
 ;
   %x = or <2 x i32> %a, <i32 -16, i32 -8>
   %y = or <2 x i32> %b, <i32 -8, i32 -16>
@@ -407,12 +342,7 @@ define <2 x i32> @negative_mul_nonsplat_v2i32(<2 x i32> %a, <2 x i32> %b) {
 define <2 x i32> @mixed_sign_mul_nonsplat_v2i32(<2 x i32> %a, <2 x i32> %b) {
 ; CHECK-LABEL: define <2 x i32> @mixed_sign_mul_nonsplat_v2i32(
 ; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]]) {
-; CHECK-NEXT:    [[X:%.*]] = or <2 x i32> [[A]], <i32 -16, i32 -8>
-; CHECK-NEXT:    [[T:%.*]] = and <2 x i32> [[B]], <i32 7, i32 3>
-; CHECK-NEXT:    [[Y:%.*]] = or <2 x i32> [[T]], splat (i32 1)
-; CHECK-NEXT:    [[MUL:%.*]] = mul nsw <2 x i32> [[X]], [[Y]]
-; CHECK-NEXT:    [[R:%.*]] = or <2 x i32> [[MUL]], splat (i32 127)
-; CHECK-NEXT:    ret <2 x i32> [[R]]
+; CHECK-NEXT:    ret <2 x i32> splat (i32 -1)
 ;
   %x = or <2 x i32> %a, <i32 -16, i32 -8>
   %t = and <2 x i32> %b, <i32 7, i32 3>
