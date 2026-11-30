@@ -44,8 +44,8 @@ namespace {
 template <typename MatcherT>
 std::string sigFor(llvm::StringRef Code, MatcherT Matcher,
                    std::vector<std::string> Args = {"-fsyntax-only",
-                                                    "-std=c++17", "-triple",
-                                                    "riscv32"},
+                                                    "-std=c++17",
+                                                    "--target=riscv32"},
                    llvm::StringRef FileName = "input.cc") {
   auto AST = tooling::buildASTFromCodeWithArgs(Code, Args, FileName);
   ASTContext &Ctx = AST->getASTContext();
@@ -192,7 +192,7 @@ TEST(RISCVLpadSignature, NonClassPointerReturnUnaffected) {
 }
 
 TEST(RISCVLpadSignature, MultiLevelPointerExempted) {
-  // Pointee of the outer pointer is Foo*, not a record -- rule shouldn't
+  // Pointee of the outer pointer is Foo*, not a record - rule shouldn't
   // fire; inner Foo stays as a real mangled class name.
   EXPECT_EQ("M1vFPP3FoovE",
             sigFor("class Foo { public: Foo **bar(); };", hasName("bar")));
@@ -210,7 +210,7 @@ TEST(RISCVLpadSignature, CovariantReturnConsistentAcrossCallSiteAndOverride) {
 
 TEST(RISCVLpadSignature, CompressionAppliesSubstitution) {
   // Foo appears twice (param + another param of the same pointer-to-Foo
-  // type) -- Itanium compression should back-reference the second
+  // type) - Itanium compression should back-reference the second
   // occurrence rather than re-spelling it.
   EXPECT_EQ("FvP3FooS0_E",
             sigFor("class Foo; void bar(Foo*, Foo*);", hasName("bar")));
@@ -236,9 +236,11 @@ TEST(RISCVLpadSignature, NestedExceptionSpecStripped) {
 
 TEST(RISCVLpadSignature,
      ExceptionSpecInFunctionPointerTemplateArgumentIsHardError) {
-  auto AST =
-      tooling::buildASTFromCode("template<typename T> class Wrapper {};"
-                                "void bar(Wrapper<void (*)() noexcept>);");
+  auto AST = tooling::buildASTFromCodeWithArgs(
+      "template<typename T> class Wrapper {};"
+      "void bar(Wrapper<void (*)() noexcept>);",
+      {"-fsyntax-only", "-std=c++17", "--target=riscv32"});
+  ASSERT_TRUE(AST);
   ASTContext &Ctx = AST->getASTContext();
   auto MC = ItaniumMangleContext::create(Ctx, Ctx.getDiagnostics());
   auto Results = match(functionDecl(hasName("bar")).bind("fn"), Ctx);
@@ -258,10 +260,11 @@ TEST(RISCVLpadSignature,
   // Covers the reviewer's concern more fully: the member-pointer pointee
   // recursion is a structurally distinct path from the plain-pointer one
   // above (see MemberPointerType handling in the recursive scanner).
-  auto AST =
-      tooling::buildASTFromCode("template<typename T> class Wrapper {};"
-                                "struct C {};"
-                                "void bar(Wrapper<void (C::*)() noexcept>);");
+  auto AST = tooling::buildASTFromCodeWithArgs(
+      "template<typename T> class Wrapper {};"
+      "struct C {};"
+      "void bar(Wrapper<void (C::*)() noexcept>);",
+      {"-fsyntax-only", "-std=c++17", "--target=riscv32"});
   ASTContext &Ctx = AST->getASTContext();
   auto MC = ItaniumMangleContext::create(Ctx, Ctx.getDiagnostics());
   auto Results = match(functionDecl(hasName("bar")).bind("fn"), Ctx);
@@ -286,10 +289,11 @@ TEST(RISCVLpadSignature,
 }
 
 TEST(RISCVLpadSignature, ExceptionSpecInNestedTemplateArgumentIsHardError) {
-  auto AST =
-      tooling::buildASTFromCode("template<typename T> class Inner {};"
-                                "template<typename T> class Outer {};"
-                                "void bar(Outer<Inner<void (*)() noexcept>>);");
+  auto AST = tooling::buildASTFromCodeWithArgs(
+      "template<typename T> class Inner {};"
+      "template<typename T> class Outer {};"
+      "void bar(Outer<Inner<void (*)() noexcept>>);",
+      {"-fsyntax-only", "-std=c++17", "--target=riscv32"});
   ASTContext &Ctx = AST->getASTContext();
   auto MC = ItaniumMangleContext::create(Ctx, Ctx.getDiagnostics());
   auto Results = match(functionDecl(hasName("bar")).bind("fn"), Ctx);
@@ -376,7 +380,7 @@ TEST(RISCVLpadSignature, WCharTInTemplateArgumentIsHardError) {
 }
 
 TEST(RISCVLpadSignature, WCharTNestedTwoLevelsInTemplateArgumentIsHardError) {
-  // Foo<Bar<wchar_t>> -- confirms the recursive (not just one-level) case.
+  // Foo<Bar<wchar_t>> - confirms the recursive (not just one-level) case.
   auto AST = tooling::buildASTFromCode("template<typename T> class Bar {};"
                                        "template<typename T> class Foo {};"
                                        "void baz(Foo<Bar<wchar_t>>);");
