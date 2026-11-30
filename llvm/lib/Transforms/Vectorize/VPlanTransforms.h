@@ -410,13 +410,14 @@ struct VPlanTransforms {
 
   /// Update \p Plan to account for uncountable early exits by introducing
   /// appropriate branching logic in the latch that handles early exits and the
-  /// latch exit condition. Multiple exits are handled with a dispatch block
-  /// that determines which exit to take based on lane-by-lane semantics.
+  /// latch exit condition. Without stores, multiple exits are handled with a
+  /// dispatch block that determines which exit to take based on lane-by-lane
+  /// semantics. With stores, all memory ops except the exit condition load are
+  /// masked and the exiting lane executes in the scalar loop.
   LLVM_ABI_FOR_TEST static bool
   handleUncountableEarlyExits(VPlan &Plan, OptimizationRemarkEmitter *ORE,
                               Loop *TheLoop, PredicatedScalarEvolution &PSE,
-                              DominatorTree &DT, AssumptionCache *AC,
-                              UncountableExitStyle Style);
+                              DominatorTree &DT, AssumptionCache *AC);
 
   /// Disconnect countable early exits from the loop.
   LLVM_ABI_FOR_TEST static void handleCountableEarlyExits(VPlan &Plan);
