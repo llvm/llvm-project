@@ -97,7 +97,7 @@ class ModuleListProperties : public Properties {
   lldb::OptionValuePropertiesSP m_index_cache_sp;
   /// The "symbols.lldb-index-cache.type" settings.
   lldb::OptionValuePropertiesSP m_index_cache_type_sp;
-  
+
   lldb::OptionValuePropertiesSP m_experimental_properties_sp;
 
   void UpdateSymlinkMappings();
