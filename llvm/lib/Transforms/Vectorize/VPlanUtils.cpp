@@ -393,15 +393,13 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
             return SE.getAddExpr(Start, SE.getMulExpr(Index, Step));
           })
           .Case([&SE](const VPReplicateRecipe *R) -> const SCEV * {
-            // Represent a load by an opaque SCEVUnknown for its IR load, like
-            // a live-in. Unrolling and replication create copies of a recipe
-            // that share its IR load, so only do this if all copies compute
-            // the same value.
-            auto *LI = dyn_cast<LoadInst>(R->getUnderlyingValue());
-            if (!LI || R->isPredicated() || !SE.isSCEVable(LI->getType()) ||
-                !isUniformAcrossVFsAndUFs(R))
+            // Use the SCEV of the underlying instruction for replicates not
+            // modeled above, e.g. loads. Only valid before unrolling and
+            // replication, whose copies share the instruction.
+            auto *I = cast<Instruction>(R->getUnderlyingValue());
+            if (!SE.isSCEVable(I->getType()))
               return SE.getCouldNotCompute();
-            return SE.getUnknown(LI);
+            return SE.getSCEV(I);
           })
           .Case([&SE, &PSE, L](const VPScalarIVStepsRecipe *R) {
             // A start index, set for parts and lanes other than the first,
