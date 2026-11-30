@@ -292,6 +292,22 @@ define i32 @select_nabs_of_abs_ne(i32 %x) {
   ret i32 %sel
 }
 
+; Can't be folded in InstSimplify because it requires dropping the range
+; attribute.
+define i32 @select_abs_of_abs_eq_range(i32 %x) {
+; CHECK-LABEL: @select_abs_of_abs_eq_range(
+; CHECK-NEXT:    [[ABS2:%.*]] = call range(i32 1, 123) i32 @llvm.abs.i32(i32 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[ABS:%.*]] = sub i32 0, [[ABS2]]
+; CHECK-NEXT:    ret i32 [[ABS]]
+;
+  %abs = call i32 @llvm.abs.i32(i32 %x, i1 false)
+  %abs2 = call range(i32 1, 123) i32 @llvm.abs.i32(i32 %x, i1 false)
+  %neg = sub i32 0, %abs2
+  %cmp = icmp eq i32 %x, 0
+  %sel = select i1 %cmp, i32 %abs, i32 %neg
+  ret i32 %sel
+}
+
 define i1 @abs_i1_non_poison_eq_false(i1 %x) {
 ; CHECK-LABEL: @abs_i1_non_poison_eq_false(
 ; CHECK-NEXT:    [[ABS:%.*]] = call i1 @llvm.abs.i1(i1 [[X:%.*]], i1 false)
