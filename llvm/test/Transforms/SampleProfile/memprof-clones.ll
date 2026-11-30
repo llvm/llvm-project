@@ -10,6 +10,10 @@
 ;   of bar in its profile, then promotes the inlined indirect call to @leaf.
 ; - The internal clone @baz.__uniq.123.memprof.1 gets the profile of
 ;   baz.__uniq.123.
+; - With CFI, @qux.cfi and its clone @qux.memprof.1.cfi both get the profile of
+;   qux.
+; - When the original @quux is only a declaration, its clone @quux.memprof.1
+;   still gets the profile of quux.
 
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/memprof-clones.prof -S | FileCheck %s
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/memprof-clones.prof -use-profiled-call-graph=false -S | FileCheck %s
@@ -72,6 +76,26 @@ define i32 @baz_user() #0 !dbg !24 {
   ret i32 %r, !dbg !27
 }
 
+; CHECK-LABEL: define i32 @qux.cfi(
+; CHECK-SAME: !prof [[ENTRY]]
+define i32 @qux.cfi() #1 !dbg !28 {
+  ret i32 9, !dbg !29
+}
+
+; CHECK-LABEL: define i32 @qux.memprof.1.cfi(
+; CHECK-SAME: !prof [[ENTRY]]
+define i32 @qux.memprof.1.cfi() #1 !dbg !30 {
+  ret i32 9, !dbg !31
+}
+
+declare i32 @quux()
+
+; CHECK-LABEL: define i32 @quux.memprof.1(
+; CHECK-SAME: !prof [[ENTRY]]
+define i32 @quux.memprof.1() #1 !dbg !32 {
+  ret i32 11, !dbg !33
+}
+
 ; CHECK: [[ENTRY]] = !{!"function_entry_count", i64 1001}
 
 attributes #0 = { "use-sample-profile" }
@@ -108,3 +132,9 @@ attributes #1 = { "use-sample-profile" "sample-profile-suffix-elision-policy"="s
 !25 = !DILocation(line: 51, column: 3, scope: !24)
 !26 = !DILocation(line: 52, column: 3, scope: !24)
 !27 = !DILocation(line: 53, column: 3, scope: !24)
+!28 = distinct !DISubprogram(name: "qux", linkageName: "qux.cfi", scope: !1, file: !1, line: 60, type: !5, scopeLine: 60, spFlags: DISPFlagDefinition, unit: !0)
+!29 = !DILocation(line: 61, column: 3, scope: !28)
+!30 = distinct !DISubprogram(name: "qux", linkageName: "qux.memprof.1.cfi", scope: !1, file: !1, line: 60, type: !5, scopeLine: 60, spFlags: DISPFlagDefinition, unit: !0)
+!31 = !DILocation(line: 61, column: 3, scope: !30)
+!32 = distinct !DISubprogram(name: "quux", linkageName: "quux.memprof.1", scope: !1, file: !1, line: 70, type: !5, scopeLine: 70, spFlags: DISPFlagDefinition, unit: !0)
+!33 = !DILocation(line: 71, column: 3, scope: !32)
