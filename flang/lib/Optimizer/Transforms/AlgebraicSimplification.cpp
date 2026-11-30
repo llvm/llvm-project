@@ -11,11 +11,8 @@
 // the parameters of the patterns for Fortran programs.
 //===----------------------------------------------------------------------===//
 
-#include "flang/Optimizer/Builder/CUFCommon.h"
-#include "flang/Optimizer/Dialect/FIROpsSupport.h"
 #include "flang/Optimizer/Transforms/Passes.h"
 #include "mlir/Dialect/Complex/IR/Complex.h"
-#include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Math/IR/Math.h"
 #include "mlir/Dialect/Math/Transforms/Passes.h"
 #include "mlir/IR/Matchers.h"
@@ -31,10 +28,8 @@ using namespace mlir;
 namespace {
 struct AlgebraicSimplification
     : public fir::impl::AlgebraicSimplificationBase<AlgebraicSimplification> {
-  AlgebraicSimplification(const GreedyRewriteConfig &rewriteConfig,
-                          bool keepDeviceComplexPowi = true) {
+  AlgebraicSimplification(const GreedyRewriteConfig &rewriteConfig) {
     config = rewriteConfig;
-    this->keepDeviceComplexPowi = keepDeviceComplexPowi;
   }
 
   void runOnOperation() override;
@@ -44,45 +39,18 @@ struct AlgebraicSimplification
 } // namespace
 
 namespace {
-/// The functions of a module whose whole body is OpenACC or CUDA Fortran
-/// device code, collected on the first query.
-class DeviceFuncs {
-public:
-  explicit DeviceFuncs(ModuleOp module) : module(module) {}
-
-  bool contains(func::FuncOp func) {
-    if (!funcs)
-      funcs = cuf::collectFunctionsExecutingOnDevice(module);
-    return funcs->contains(func);
-  }
-
-private:
-  ModuleOp module;
-  std::optional<llvm::SetVector<func::FuncOp>> funcs;
-};
-} // namespace
-
-/// Return true if \p op is in OpenACC or CUDA Fortran device code.
-static bool isInDeviceCode(Operation *op, DeviceFuncs &deviceFuncs) {
-  if (fir::isInOffloadRegion(op))
-    return true;
-  auto func = op->getParentOfType<func::FuncOp>();
-  return func && deviceFuncs.contains(func);
-}
-
-namespace {
 /// Wrap a complex.powi pattern so that it does not apply to a power with a
-/// negative constant exponent in device code. The strength reduction would
-/// turn such a power into an inline complex division, whose intermediate
-/// results can overflow although the power is representable. A power that is
-/// kept can be lowered to a runtime call instead.
-class DevicePowiGuard : public RewritePattern {
+/// negative constant exponent. The strength reduction would turn such a power
+/// into an inline complex division, whose intermediate results can overflow
+/// although the power is representable. A power that is kept can be lowered
+/// to a runtime call instead.
+class NegativeComplexPowiGuard : public RewritePattern {
 public:
-  DevicePowiGuard(std::unique_ptr<RewritePattern> wrapped,
-                  DeviceFuncs &deviceFuncs, MLIRContext *context)
+  NegativeComplexPowiGuard(std::unique_ptr<RewritePattern> wrapped,
+                           MLIRContext *context)
       : RewritePattern(complex::PowiOp::getOperationName(),
                        wrapped->getBenefit(), context),
-        wrapped(std::move(wrapped)), deviceFuncs(deviceFuncs) {
+        wrapped(std::move(wrapped)) {
     setDebugName(this->wrapped->getDebugName());
     setHasBoundedRewriteRecursion(this->wrapped->hasBoundedRewriteRecursion());
   }
@@ -92,43 +60,37 @@ public:
     APInt exponent;
     if (matchPattern(cast<complex::PowiOp>(op).getRhs(),
                      m_ConstantInt(&exponent)) &&
-        exponent.isNegative() && isInDeviceCode(op, deviceFuncs))
-      return rewriter.notifyMatchFailure(
-          op, "negative constant exponent in device code");
+        exponent.isNegative())
+      return rewriter.notifyMatchFailure(op, "negative constant exponent");
     return wrapped->matchAndRewrite(op, rewriter);
   }
 
 private:
   std::unique_ptr<RewritePattern> wrapped;
-  DeviceFuncs &deviceFuncs;
 };
 } // namespace
 
 void AlgebraicSimplification::runOnOperation() {
-  ModuleOp module = getOperation();
   MLIRContext *context = &getContext();
   RewritePatternSet patterns(context);
   populateMathAlgebraicSimplificationPatterns(patterns);
 
-  DeviceFuncs deviceFuncs(module);
-  if (keepDeviceComplexPowi) {
+  if (keepNegativeComplexPowi) {
     OperationName powiName(complex::PowiOp::getOperationName(), context);
     for (std::unique_ptr<RewritePattern> &pattern :
          patterns.getNativePatterns())
       if (pattern->getRootKind() == powiName)
-        pattern = std::make_unique<DevicePowiGuard>(std::move(pattern),
-                                                    deviceFuncs, context);
+        pattern = std::make_unique<NegativeComplexPowiGuard>(std::move(pattern),
+                                                             context);
   }
-  (void)applyPatternsGreedily(module, std::move(patterns), config);
+  (void)applyPatternsGreedily(getOperation(), std::move(patterns), config);
 }
 
 std::unique_ptr<mlir::Pass> fir::createAlgebraicSimplificationPass() {
   return std::make_unique<AlgebraicSimplification>(GreedyRewriteConfig());
 }
 
-std::unique_ptr<mlir::Pass>
-fir::createAlgebraicSimplificationPass(const mlir::GreedyRewriteConfig &config,
-                                       bool keepDeviceComplexPowi) {
-  return std::make_unique<AlgebraicSimplification>(config,
-                                                   keepDeviceComplexPowi);
+std::unique_ptr<mlir::Pass> fir::createAlgebraicSimplificationPass(
+    const mlir::GreedyRewriteConfig &config) {
+  return std::make_unique<AlgebraicSimplification>(config);
 }
