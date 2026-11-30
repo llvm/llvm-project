@@ -139,8 +139,8 @@ class DeallocOpConversion
       ConversionPatternRewriter &rewriter) const {
     assert(adaptor.getMemrefs().size() == 1 && "expected only one memref");
 
-    // Compute the base pointer indices, compare all retained indices to the
-    // memref index to check if they alias.
+    // Compute the allocation ids, compare the id of each retained buffer to
+    // the id of the buffer to deallocate to check if they alias.
     SmallVector<Value> doesNotAliasList;
     FailureOr<Value> memrefAsIdx =
         buildAllocationId(rewriter, op, adaptor.getMemrefs()[0]);
@@ -192,7 +192,7 @@ class DeallocOpConversion
   }
 
   /// Lowering that supports all features the dealloc operation has to offer. It
-  /// computes the base pointer of each memref (as an index), stores it in a
+  /// computes the allocation id of each buffer (an index), stores it in a
   /// new memref helper structure and passes it to the helper function generated
   /// in 'buildDeallocationHelperFunction'. The results are stored in two lists
   /// (represented as memrefs) of booleans passed as arguments. The first list
@@ -260,8 +260,8 @@ class DeallocOpConversion
   LogicalResult rewriteGeneralCase(bufferization::DeallocOp op,
                                    OpAdaptor adaptor,
                                    ConversionPatternRewriter &rewriter) const {
-    // Allocate two memrefs holding the base pointer indices of the list of
-    // memrefs to be deallocated and the ones to be retained. These can then be
+    // Allocate two memrefs holding the allocation ids of the list of
+    // buffers to be deallocated and the ones to be retained. These can then be
     // passed to the helper function and the for-loops can iterate over them.
     // Without storing them to memrefs, we could not use for-loops but only a
     // completely unrolled version of it, potentially leading to code-size
@@ -284,8 +284,8 @@ class DeallocOpConversion
                                        rewriter.getIndexAttr(value));
     };
 
-    // Extract the base pointers of the memrefs as indices to check for aliasing
-    // at runtime.
+    // Compute the allocation ids of the buffers to check for aliasing at
+    // runtime.
     for (auto [i, toDealloc] : llvm::enumerate(adaptor.getMemrefs())) {
       FailureOr<Value> memrefAsIdx = buildAllocationId(rewriter, op, toDealloc);
       if (failed(memrefAsIdx))
