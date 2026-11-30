@@ -678,12 +678,6 @@ bool RuntimeCheckingPtrGroup::addPointer(unsigned Index, const SCEV *Start,
   return true;
 }
 
-/// Return the non-constant operand of an AddExpr, or \p S itself failing that.
-static const SCEV *stripConstant(const SCEV *S) {
-  const SCEV *R;
-  return match(S, m_scev_Add(m_SCEVConstant(), m_SCEV(R))) ? R : S;
-}
-
 void RuntimePointerChecking::groupChecks() {
   // We build partitions of pointers based on DependencySetId and AliasSetId
   // for which no runtime check is required, where DependencySetId identifies
@@ -745,6 +739,12 @@ void RuntimePointerChecking::groupChecks() {
     DepAliasPartitions[{P.DependencySetId, P.AliasSetId}].push_back(I);
   }
 
+  // Return the non-constant operand of an AddExpr, or S itself failing that.
+  auto StripConstant = [](const SCEV *S) {
+    const SCEV *R;
+    return match(S, m_scev_Add(m_SCEVConstant(), m_SCEV(R))) ? R : S;
+  };
+
   // Go through all dependency buckets, get the "pointer check groups"
   // and add them to the overall solution. DepAliasPartitions keeps the order
   // in which accesses appear in 'Pointers', the iteration order is
@@ -764,8 +764,8 @@ void RuntimePointerChecking::groupChecks() {
 
       // Check if we can "canonicalize" the SCEV representation, to use
       // the fast path (map lookup) of finding a group for a pointer.
-      GroupKey PtrStripped = {stripConstant(Pointers[Pointer].Start),
-                              stripConstant(Pointers[Pointer].End)};
+      GroupKey PtrStripped = {StripConstant(Pointers[Pointer].Start),
+                              StripConstant(Pointers[Pointer].End)};
 
       // If, after stripping a constant, we can find a group with the same
       // base we immediately add pointer to this group and skip the greedy
