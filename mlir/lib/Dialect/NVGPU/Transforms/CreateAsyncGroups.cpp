@@ -71,6 +71,8 @@ static FailureOr<TransferMask> getMaskOp(Operation *loadOp) {
 
   // Case 2: Mask is the result of a vector.extract(vector.create_mask) at a
   // static position.
+  // TODO: Support a dynamic position by carrying it as an SSA value into the
+  // comparisons in `buildNumReadElements`.
   if (auto extractOp =
           transferRead.getMask().getDefiningOp<vector::ExtractOp>())
     if (auto maskOp =
