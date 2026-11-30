@@ -21,11 +21,7 @@ define void @unaligned(ptr noalias %dst, ptr %src, i64 range(i64 1, 31) %n) {
 define void @aligned(ptr noalias %dst, ptr %src, i64 range(i64 1, 31) %n) {
 ; CHECK-LABEL: define void @aligned(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr [[SRC:%.*]], i64 range(i64 1, 31) [[N:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ule i64 30, [[N]]
-; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 30, [[N]]
-; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 [[N]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST]], i8 0, i64 30, i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[N]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
@@ -37,11 +33,7 @@ define void @aligned(ptr noalias %dst, ptr %src, i64 range(i64 1, 31) %n) {
 define void @fast_unaligned(ptr noalias %dst, ptr %src, i64 range(i64 1, 31) %n) "target-features"="+unaligned-scalar-mem" {
 ; CHECK-LABEL: define void @fast_unaligned(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr [[SRC:%.*]], i64 range(i64 1, 31) [[N:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ule i64 30, [[N]]
-; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 30, [[N]]
-; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 [[N]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[DST]], i8 0, i64 30, i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[N]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
@@ -85,11 +77,7 @@ define void @aligned_large(ptr noalias %dst, ptr %src, i64 range(i64 1, 0) %n) {
 define void @aligned_partial_coverage(ptr noalias %dst, ptr %src, i64 range(i64 2, 31) %n, i8 %c) {
 ; CHECK-LABEL: define void @aligned_partial_coverage(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr [[SRC:%.*]], i64 range(i64 2, 31) [[N:%.*]], i8 [[C:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ule i64 30, [[N]]
-; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 30, [[N]]
-; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 [[N]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP4]], i8 [[C]], i64 [[TMP3]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST]], i8 [[C]], i64 30, i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[N]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
@@ -102,11 +90,7 @@ define void @aligned_last_byte(ptr noalias %dst, ptr %src, i1 %cond) {
 ; CHECK-LABEL: define void @aligned_last_byte(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr [[SRC:%.*]], i1 [[COND:%.*]]) {
 ; CHECK-NEXT:    [[N:%.*]] = select i1 [[COND]], i64 29, i64 30
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ule i64 30, [[N]]
-; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 30, [[N]]
-; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 [[N]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST]], i8 0, i64 30, i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[N]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
@@ -119,11 +103,6 @@ define void @aligned_last_byte(ptr noalias %dst, ptr %src, i1 %cond) {
 define void @aligned_full_coverage(ptr noalias %dst, ptr %src, i64 range(i64 30, 0) %n) {
 ; CHECK-LABEL: define void @aligned_full_coverage(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr [[SRC:%.*]], i64 range(i64 30, 0) [[N:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ule i64 30, [[N]]
-; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 30, [[N]]
-; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 [[N]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[N]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
@@ -137,11 +116,6 @@ define void @one_byte_nonzero_copy(ptr noalias %dst, ptr %src, i64 %n) {
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr [[SRC:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:    [[NONZERO:%.*]] = icmp ne i64 [[N]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[NONZERO]])
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp ule i64 1, [[N]]
-; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 1, [[N]]
-; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 [[N]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[N]], i1 false)
 ; CHECK-NEXT:    ret void
 ;

@@ -21,11 +21,7 @@ define void @sso_from_slice(ptr noalias sret(%struct.SSO) align 8 %out, ptr noal
 ; CHECK-NEXT:    [[LE30:%.*]] = icmp ult i64 [[LEN]], 31
 ; CHECK-NEXT:    tail call void @llvm.assume(i1 [[LE30]])
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr nonnull [[BUF]])
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp samesign ugt i64 [[LEN]], 29
-; CHECK-NEXT:    [[TMP1:%.*]] = sub nuw nsw i64 30, [[LEN]]
-; CHECK-NEXT:    [[TMP2:%.*]] = select i1 [[TMP0]], i64 0, i64 [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[BUF]], i64 [[LEN]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP3]], i8 0, i64 [[TMP2]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr noundef nonnull align 1 dereferenceable(30) [[BUF]], i8 0, i64 30, i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr nonnull align 1 [[BUF]], ptr align 1 [[SRC]], i64 [[LEN]], i1 false)
 ; CHECK-NEXT:    [[LEN_PTR:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 1
 ; CHECK-NEXT:    [[LEN_U8:%.*]] = trunc nuw nsw i64 [[LEN]] to i8
