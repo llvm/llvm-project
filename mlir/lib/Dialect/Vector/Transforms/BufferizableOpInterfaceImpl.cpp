@@ -269,6 +269,11 @@ struct MaskOpInterface
     // values, which were already bufferized together with the terminator.
     Operation *maskedOp = maskOp.getMaskableOp();
     if (!maskedOp) {
+      // A passthru provides the masked-off lanes of the result, so the yielded
+      // value cannot be forwarded as is.
+      if (maskOp.hasPassthru())
+        return op->emitOpError(
+            "cannot bufferize an empty mask with a passthru");
       replaceOpWithBufferizedValues(rewriter, maskOp, yieldOp.getOperands());
       return success();
     }
