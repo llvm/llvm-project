@@ -55,4 +55,3 @@ define i64 @sel_ule_reg(i64 %x, i64 %y, i64 %a, i64 %b) {
   %r = select i1 %c, i64 %a, i64 %b
   ret i64 %r
 }
-
