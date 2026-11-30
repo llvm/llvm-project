@@ -65,6 +65,21 @@ define double @log_exp_log_exp_reassoc(double %a) {
   ret double %4
 }
 
+define double @log_exp_log_exp_strict(double %a) {
+; CHECK-LABEL: @log_exp_log_exp_strict(
+; CHECK-NEXT:    [[TMP1:%.*]] = call double @llvm.exp.f64(double [[A:%.*]])
+; CHECK-NEXT:    [[TMP2:%.*]] = call reassoc double @llvm.log.f64(double [[TMP1]])
+; CHECK-NEXT:    [[TMP3:%.*]] = call double @llvm.exp.f64(double [[TMP2]])
+; CHECK-NEXT:    [[TMP4:%.*]] = call reassoc double @llvm.log.f64(double [[TMP3]])
+; CHECK-NEXT:    ret double [[TMP4]]
+;
+  %1 = call double @llvm.exp.f64(double %a)
+  %2 = call reassoc double @llvm.log.f64(double %1)
+  %3 = call double @llvm.exp.f64(double %2)
+  %4 = call reassoc double @llvm.log.f64(double %3)
+  ret double %4
+}
+
 define double @log2_reassoc_exp2_strict(double %a) {
 ; CHECK-LABEL: @log2_reassoc_exp2_strict(
 ; CHECK-NEXT:    [[TMP1:%.*]] = call double @llvm.exp2.f64(double [[A:%.*]])
