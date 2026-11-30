@@ -1120,7 +1120,7 @@ Value *VPInstruction::generate(VPTransformState &State,
     Value *LaneToExtract = State.get(getOperand(0), true);
     Type *IdxTy = getOperand(0)->getScalarType();
     Value *Res = nullptr;
-    Value *RuntimeVF = getRuntimeVF(Builder, IdxTy, State.VF);
+    Value *RuntimeVF = Builder.CreateElementCount(IdxTy, State.VF);
 
     for (unsigned Idx = 1; Idx != getNumOperands(); ++Idx) {
       Value *VectorStart =
@@ -1153,7 +1153,7 @@ Value *VPInstruction::generate(VPTransformState &State,
     // If there are multiple operands, create a chain of selects to pick the
     // first operand with an active lane and add the number of lanes of the
     // preceding operands.
-    Value *RuntimeVF = getRuntimeVF(Builder, Ty, State.VF);
+    Value *RuntimeVF = Builder.CreateElementCount(Ty, State.VF);
     unsigned LastOpIdx = getNumOperands() - 1;
     Value *Res = nullptr;
     for (int Idx = LastOpIdx; Idx >= 0; --Idx) {
@@ -2949,6 +2949,12 @@ static void printRecurrenceKind(raw_ostream &OS, const RecurKind &Kind) {
   case RecurKind::FMaxNum:
     OS << "fmaxnum";
     break;
+  case RecurKind::FMinSelectNoFMF:
+    OS << "fmin-select-nofmf";
+    break;
+  case RecurKind::FMaxSelectNoFMF:
+    OS << "fmax-select-nofmf";
+    break;
   case RecurKind::FMinimum:
     OS << "fminimum";
     break;
@@ -4354,7 +4360,8 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
     // If any of the operands is from a different replicate region and has its
     // cost skipped, it may have been forced to scalar. Fall back to legacy cost
     // model to avoid cost mis-match.
-    if (any_of(operands(), [&Ctx, VF](VPValue *Op) {
+    if (!Ctx.Opts.force_vplan_cost_model &&
+        any_of(operands(), [&Ctx, VF](VPValue *Op) {
           auto *PredR = dyn_cast<VPPredInstPHIRecipe>(Op);
           if (!PredR)
             return false;
@@ -4393,7 +4400,8 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       // Fall back to the legacy cost model, unless the access is single-scalar
       // (PtrSCEV is unused) or predicated (legacy cost includes the region).
       const VPRegionBlock *ParentRegion = getRegion();
-      if (!isSingleScalar() && (!ParentRegion || !ParentRegion->isReplicator()))
+      if (!Ctx.Opts.force_vplan_cost_model && !isSingleScalar() &&
+          (!ParentRegion || !ParentRegion->isReplicator()))
         return Ctx.getLegacyCost(UI, VF);
       PtrSCEV = nullptr;
     }
@@ -5352,7 +5360,7 @@ void VPFirstOrderRecurrencePHIRecipe::execute(VPTransformState &State) {
     auto *One = ConstantInt::get(IdxTy, 1);
     IRBuilder<>::InsertPointGuard Guard(Builder);
     Builder.SetInsertPoint(VectorPH->getTerminator());
-    auto *RuntimeVF = getRuntimeVF(Builder, IdxTy, State.VF);
+    auto *RuntimeVF = Builder.CreateElementCount(IdxTy, State.VF);
     auto *LastIdx = Builder.CreateSub(RuntimeVF, One);
     VectorInit = Builder.CreateInsertElement(
         PoisonValue::get(VecTy), VectorInit, LastIdx, "vector.recur.init");
@@ -5430,12 +5438,6 @@ bool VPBlendRecipe::usesFirstLaneOnly(const VPValue *Op) const {
   assert(vputils::propagatesFirstLaneUse(this, Op) &&
          "Blend should propagate first lane use");
   return vputils::onlyFirstLaneUsed(this);
-}
-
-InstructionCost
-VPConditionalInductionPHIRecipe::computeCost(ElementCount VF,
-                                             VPCostContext &Ctx) const {
-  return Ctx.TTI.getCFInstrCost(Instruction::PHI, Ctx.CostKind);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

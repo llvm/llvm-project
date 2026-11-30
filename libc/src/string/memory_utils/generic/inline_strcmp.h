@@ -29,26 +29,27 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace clang_vector {
 
-LIBC_INLINE_VAR constexpr size_t VEC_SIZE = sizeof(cpp::simd<unsigned char>);
+using vec_ty = cpp::simd<unsigned char>;
+using mask_ty = cpp::simd_mask<unsigned char>;
+
+LIBC_INLINE_VAR constexpr size_t VEC_SIZE = sizeof(vec_ty);
 LIBC_INLINE_VAR constexpr size_t LOOP_UNROLL_FACTOR = 4;
 LIBC_INLINE_VAR constexpr size_t LOOP_BLOCK_SIZE =
     LOOP_UNROLL_FACTOR * VEC_SIZE;
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static cpp::simd_mask<unsigned char>
+LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static mask_ty
 are_equal_and_nonzero(const unsigned char *lhs, const unsigned char *rhs) {
-  constexpr cpp::simd<unsigned char> zero = cpp::splat<unsigned char>(0);
-  cpp::simd<unsigned char> a =
-      cpp::load<cpp::simd<unsigned char>>(lhs, /*aligned=*/false);
-  cpp::simd<unsigned char> b =
-      cpp::load<cpp::simd<unsigned char>>(rhs, /*aligned=*/false);
+  constexpr vec_ty zero = 0;
+  vec_ty a = cpp::load<vec_ty>(lhs, /*aligned=*/false);
+  vec_ty b = cpp::load<vec_ty>(rhs, /*aligned=*/false);
   return (a == b) & ~(a == zero);
 }
 
 // Returns the comparison result for a single vector width, assuming
 // that at least one lane is zero/not equal.
-LIBC_INLINE static int
-cmp_return_diff(const unsigned char *lhs, const unsigned char *rhs,
-                cpp::simd_mask<unsigned char> eq_and_nonzero) {
+LIBC_INLINE static int cmp_return_diff(const unsigned char *lhs,
+                                       const unsigned char *rhs,
+                                       mask_ty eq_and_nonzero) {
   using bitmask_t = cpp::simd_bitmask<unsigned char>;
   uint64_t stop_bits = static_cast<uint64_t>(
       static_cast<bitmask_t>(~cpp::to_bitmask(eq_and_nonzero)));
@@ -79,34 +80,25 @@ cmp_block_loop(const unsigned char *&lhs, const unsigned char *&rhs,
                size_t &safe_bytes) {
   LIBC_LOOP_NOUNROLL
   while (safe_bytes >= LOOP_BLOCK_SIZE) {
-    cpp::simd<unsigned char> a0 =
-        cpp::load<cpp::simd<unsigned char>>(lhs, /*aligned=*/false);
-    cpp::simd<unsigned char> b0 =
-        cpp::load<cpp::simd<unsigned char>>(rhs, /*aligned=*/false);
-    cpp::simd<unsigned char> a1 =
-        cpp::load<cpp::simd<unsigned char>>(lhs + VEC_SIZE, /*aligned=*/false);
-    cpp::simd<unsigned char> b1 =
-        cpp::load<cpp::simd<unsigned char>>(rhs + VEC_SIZE, /*aligned=*/false);
-    cpp::simd<unsigned char> a2 = cpp::load<cpp::simd<unsigned char>>(
-        lhs + 2 * VEC_SIZE, /*aligned=*/false);
-    cpp::simd<unsigned char> b2 = cpp::load<cpp::simd<unsigned char>>(
-        rhs + 2 * VEC_SIZE, /*aligned=*/false);
-    cpp::simd<unsigned char> a3 = cpp::load<cpp::simd<unsigned char>>(
-        lhs + 3 * VEC_SIZE, /*aligned=*/false);
-    cpp::simd<unsigned char> b3 = cpp::load<cpp::simd<unsigned char>>(
-        rhs + 3 * VEC_SIZE, /*aligned=*/false);
+    vec_ty a0 = cpp::load<vec_ty>(lhs, /*aligned=*/false);
+    vec_ty b0 = cpp::load<vec_ty>(rhs, /*aligned=*/false);
+    vec_ty a1 = cpp::load<vec_ty>(lhs + VEC_SIZE, /*aligned=*/false);
+    vec_ty b1 = cpp::load<vec_ty>(rhs + VEC_SIZE, /*aligned=*/false);
+    vec_ty a2 = cpp::load<vec_ty>(lhs + 2 * VEC_SIZE, /*aligned=*/false);
+    vec_ty b2 = cpp::load<vec_ty>(rhs + 2 * VEC_SIZE, /*aligned=*/false);
+    vec_ty a3 = cpp::load<vec_ty>(lhs + 3 * VEC_SIZE, /*aligned=*/false);
+    vec_ty b3 = cpp::load<vec_ty>(rhs + 3 * VEC_SIZE, /*aligned=*/false);
 
     auto eq = ((a0 == b0) & (a1 == b1)) & ((a2 == b2) & (a3 == b3));
-    cpp::simd<unsigned char> min_a =
-        cpp::min(cpp::min(a0, a1), cpp::min(a2, a3));
-    constexpr cpp::simd<unsigned char> zero = cpp::splat<unsigned char>(0);
-    cpp::simd_mask<unsigned char> ok = eq & ~(min_a == zero);
+    vec_ty min_a = cpp::min(cpp::min(a0, a1), cpp::min(a2, a3));
+    constexpr vec_ty zero = 0;
+    mask_ty ok = eq & ~(min_a == zero);
     if (LIBC_UNLIKELY(!cpp::all_of(ok))) {
       LIBC_LOOP_UNROLL
       for (size_t i = 0; i < LOOP_UNROLL_FACTOR; ++i) {
         const unsigned char *l = lhs + i * VEC_SIZE;
         const unsigned char *r = rhs + i * VEC_SIZE;
-        cpp::simd_mask<unsigned char> m = are_equal_and_nonzero(l, r);
+        mask_ty m = are_equal_and_nonzero(l, r);
         if (!cpp::all_of(m))
           return cmp_return_diff(l, r, m);
       }
@@ -150,8 +142,7 @@ LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE int strcmp(const char *left,
         break;
       const unsigned char *l = lhs + i * VEC_SIZE;
       const unsigned char *r = rhs + i * VEC_SIZE;
-      cpp::simd_mask<unsigned char> eq_and_nonzero =
-          are_equal_and_nonzero(l, r);
+      mask_ty eq_and_nonzero = are_equal_and_nonzero(l, r);
       if (LIBC_LIKELY(!cpp::all_of(eq_and_nonzero)))
         return cmp_return_diff(l, r, eq_and_nonzero);
       checked += VEC_SIZE;
@@ -189,8 +180,7 @@ LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE int strcmp(const char *left,
     // While safe_bytes is less than the main loop stride but bigger than the
     // vector size, we can do vector comparisons.
     while (safe_bytes >= VEC_SIZE) {
-      cpp::simd_mask<unsigned char> eq_and_nonzero =
-          are_equal_and_nonzero(lhs, rhs);
+      mask_ty eq_and_nonzero = are_equal_and_nonzero(lhs, rhs);
       if (LIBC_UNLIKELY(!cpp::all_of(eq_and_nonzero)))
         return cmp_return_diff(lhs, rhs, eq_and_nonzero);
       lhs += VEC_SIZE;
@@ -204,8 +194,7 @@ LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE int strcmp(const char *left,
     if (safe_bytes > 0) {
       if (LIBC_LIKELY(static_cast<size_t>(lhs - orig_lhs) >= VEC_SIZE)) {
         size_t back = VEC_SIZE - safe_bytes;
-        cpp::simd_mask<unsigned char> eq_and_nonzero =
-            are_equal_and_nonzero(lhs - back, rhs - back);
+        mask_ty eq_and_nonzero = are_equal_and_nonzero(lhs - back, rhs - back);
         if (LIBC_UNLIKELY(!cpp::all_of(eq_and_nonzero)))
           return cmp_return_diff(lhs - back, rhs - back, eq_and_nonzero);
       } else {
