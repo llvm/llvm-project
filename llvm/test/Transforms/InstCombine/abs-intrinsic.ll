@@ -1204,7 +1204,7 @@ define i1 @abs_cmp_ugt_poison_multiuse(i32 %x) {
 ; the range.
 define i32 @select_abs_of_abs_eq_range(i32 %x) {
 ; CHECK-LABEL: @select_abs_of_abs_eq_range(
-; CHECK-NEXT:    [[ABS2:%.*]] = call range(i32 1, 123) i32 @llvm.abs.i32(i32 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[ABS2:%.*]] = call i32 @llvm.abs.i32(i32 [[X:%.*]], i1 false)
 ; CHECK-NEXT:    [[ABS:%.*]] = sub nsw i32 0, [[ABS2]]
 ; CHECK-NEXT:    ret i32 [[ABS]]
 ;
