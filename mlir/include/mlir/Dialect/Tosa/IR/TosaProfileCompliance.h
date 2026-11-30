@@ -172,11 +172,7 @@ public:
 
   // Verify if the operation is allowed to be executed in the given target
   // environment.
-  LogicalResult checkProfile(Operation *op, const tosa::TargetEnv &targetEnv);
-  LogicalResult checkExtension(Operation *op, const tosa::TargetEnv &targetEnv);
   LogicalResult checkInvalid(Operation *op);
-
-  template <typename T>
   LogicalResult checkProfileOrExtension(Operation *op,
                                         const tosa::TargetEnv &targetEnv);
 

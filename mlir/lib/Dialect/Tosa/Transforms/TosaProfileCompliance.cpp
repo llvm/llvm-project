@@ -531,90 +531,177 @@ TosaProfileCompliance::getOperatorMatchedEntries(Operation *op) {
 }
 
 template <typename T>
-LogicalResult TosaProfileCompliance::checkProfileOrExtension(
-    Operation *op, const tosa::TargetEnv &targetEnv) {
-  const auto maybeOpEntries = getOperatorMatchedEntries<T>(op);
-  if (failed(maybeOpEntries))
-    return success();
+static bool isModeSupported(const OpComplianceInfo<T> &info,
+                            const TargetEnv &targetEnv) {
+  return info.condition == CheckCondition::allOf
+             ? targetEnv.allowsAllOf(info.mode)
+             : targetEnv.allowsAnyOf(info.mode);
+}
 
-  const auto &opEntries = maybeOpEntries.value();
-  if (opEntries.size() == 0) {
-    // No matched restriction found.
-    return success();
-  }
+template <typename Range>
+static bool satisfiesProfileRequirements(const Range &entries,
+                                         const TargetEnv &targetEnv) {
+  return entries.empty() || llvm::any_of(entries, [&](const auto &info) {
+           return isModeSupported(info, targetEnv);
+         });
+}
 
-  // Check the profile/extension requirement according to the current target
-  // profiles/extensions.
-  const auto isModeAllowed = [&](const OpComplianceInfo<T> &info) -> bool {
-    if (info.condition == CheckCondition::allOf)
-      return targetEnv.allowsAllOf(info.mode);
-    return targetEnv.allowsAnyOf(info.mode);
-  };
+template <typename Range>
+static auto entriesAtVersion(const Range &entries,
+                             SpecificationVersion version) {
+  return llvm::make_filter_range(entries, [version](const auto &info) {
+    return info.operandTypeInfoSet.front().second == version;
+  });
+}
 
-  // Check the matched op compliance version does not exceed the target
-  // specification version.
+template <typename Range>
+static void emitModeRequirements(llvm::raw_ostream &os, const Range &entries) {
+  llvm::interleave(
+      entries, os,
+      [&](const auto &info) {
+        os << "requires "
+           << (info.condition == CheckCondition::allOf ? "all of " : "any of ")
+           << "[";
+        llvm::interleaveComma(info.mode, os,
+                              [&](auto mode) { os << stringifyEnum(mode); });
+        os << "] profiles/extensions ";
+      },
+      "OR ");
+}
+
+template <typename ProfileRange, typename ExtensionRange>
+static LogicalResult
+emitProfileOrExtensionError(Operation *op, const TargetEnv &targetEnv,
+                            const ProfileRange &profiles,
+                            const ExtensionRange &extensions) {
   const TosaSpecificationVersion targetVersion{targetEnv.getSpecVersion()};
-  const auto isVersionCompatible =
-      [&targetVersion](const OpComplianceInfo<T> &info) -> bool {
-    // Assume compatible if there are no versioned type constraints
-    if (info.operandTypeInfoSet.empty())
-      return true;
-    const TosaSpecificationVersion complianceVersion{
-        info.operandTypeInfoSet.front().second};
-    return targetVersion.isBackwardsCompatibleWith(complianceVersion);
-  };
-
-  for (const auto &info : opEntries) {
-    // Type constraints exist, check if they are compatible with the current
-    // target definition, including: profile, extension and specification
-    // version
-    if (isModeAllowed(info) && isVersionCompatible(info))
-      return success();
-  }
-
-  // No valid entry was found, now emit appropriate error message and return
-  // failure
   std::string message;
   llvm::raw_string_ostream os(message);
-
   os << "illegal: ";
-  const size_t numOpEntries = opEntries.size();
-  for (const auto &[index, info] : llvm::enumerate(opEntries)) {
-    bool mismatchedVersion = false;
-    if (!isVersionCompatible(info)) {
-      mismatchedVersion = true;
-      os << "requires specification version compatible with "
-         << stringifyVersion(info.operandTypeInfoSet.front().second) << " (got "
-         << stringifyVersion(targetVersion) << ") ";
-    }
 
-    if (!isModeAllowed(info)) {
-      if (mismatchedVersion)
+  SmallVector<SpecificationVersion> versions;
+  const auto gatherVersions = [&versions](const auto &entries) {
+    for (const auto &info : entries) {
+      if (info.operandTypeInfoSet.empty())
+        continue;
+      const SpecificationVersion version =
+          info.operandTypeInfoSet.front().second;
+      if (!llvm::is_contained(versions, version))
+        versions.push_back(version);
+    }
+  };
+  gatherVersions(profiles);
+  gatherVersions(extensions);
+
+  if (versions.empty()) {
+    // Only untyped mandatory constraints
+    const bool requiresProfile =
+        !satisfiesProfileRequirements(profiles, targetEnv);
+    if (requiresProfile)
+      emitModeRequirements(os, profiles);
+    if (!satisfiesProfileRequirements(extensions, targetEnv)) {
+      if (requiresProfile)
         os << "and ";
-      os << "requires "
-         << (info.condition == CheckCondition::allOf ? "all of " : "any of ")
-         << "[" << llvm::join(stringifyProfile<T>(info.mode), ", ")
-         << "] profiles/extensions ";
+      emitModeRequirements(os, extensions);
     }
-
-    if (index != numOpEntries - 1)
-      os << "OR ";
+  } else {
+    // Typed versioned constraints
+    llvm::interleave(
+        versions, os,
+        [&](SpecificationVersion version) {
+          const bool incompatible =
+              !targetVersion.isBackwardsCompatibleWith(version);
+          if (incompatible)
+            os << "requires specification version compatible with "
+               << stringifyVersion(version) << " (got "
+               << stringifyVersion(targetVersion) << ") ";
+          const auto profileEntries = entriesAtVersion(profiles, version);
+          const auto extensionEntries = entriesAtVersion(extensions, version);
+          const bool requiresProfile =
+              !satisfiesProfileRequirements(profileEntries, targetEnv);
+          if (requiresProfile) {
+            if (incompatible)
+              os << "and ";
+            emitModeRequirements(os, profileEntries);
+          }
+          if (!satisfiesProfileRequirements(extensionEntries, targetEnv)) {
+            if (incompatible || requiresProfile)
+              os << "and ";
+            emitModeRequirements(os, extensionEntries);
+          }
+        },
+        "OR ");
   }
   os << "to be specified in the target environment";
-
   return op->emitOpError(message);
 }
 
-LogicalResult
-TosaProfileCompliance::checkProfile(Operation *op,
-                                    const tosa::TargetEnv &targetEnv) {
-  return checkProfileOrExtension<Profile>(op, targetEnv);
-}
+LogicalResult TosaProfileCompliance::checkProfileOrExtension(
+    Operation *op, const tosa::TargetEnv &targetEnv) {
+  // Collect Profile/Extension requirements for specified op.
+  const auto profiles = getOperatorMatchedEntries<Profile>(op).value_or(
+      SmallVector<OpComplianceInfo<Profile>>{});
+  const auto extensions = getOperatorMatchedEntries<Extension>(op).value_or(
+      SmallVector<OpComplianceInfo<Extension>>{});
 
-LogicalResult
-TosaProfileCompliance::checkExtension(Operation *op,
-                                      const tosa::TargetEnv &targetEnv) {
-  return checkProfileOrExtension<Extension>(op, targetEnv);
+  // Compliance entries may not have a type set associated.
+  // In this case, the associated Profiles/Extensions are considered
+  // mandatory for all types.
+  const auto hasNoComplianceEntries = [](const auto &info) {
+    return info.operandTypeInfoSet.empty();
+  };
+  const auto untypedComplianceProfiles =
+      llvm::make_filter_range(profiles, hasNoComplianceEntries);
+  const auto untypedComplianceExtensions =
+      llvm::make_filter_range(extensions, hasNoComplianceEntries);
+
+  // Untyped mandatory constraints may not be supported by the current target.
+  const bool mandatoryConstraintsLegal =
+      satisfiesProfileRequirements(untypedComplianceProfiles, targetEnv) &&
+      satisfiesProfileRequirements(untypedComplianceExtensions, targetEnv);
+  if (!mandatoryConstraintsLegal)
+    return emitProfileOrExtensionError(op, targetEnv, untypedComplianceProfiles,
+                                       untypedComplianceExtensions);
+
+  // Collect remaining types constraints.
+  const auto hasComplianceEntries =
+      [&hasNoComplianceEntries](const auto &info) {
+        return !hasNoComplianceEntries(info);
+      };
+  const auto typedComplianceProfiles =
+      llvm::make_filter_range(profiles, hasComplianceEntries);
+  const auto typedComplianceExtensions =
+      llvm::make_filter_range(extensions, hasComplianceEntries);
+
+  // A legal candidate must satisfy the target specification version and
+  // profile/extension. A counterpart compliance entry (e.g. Extensions when
+  // observing Profiles) must also be valid under the same target. This accounts
+  // for the following relationships:
+  // - Profile and Extension requirements at the same version must both pass
+  // e.g. pro_int
+  //   and variable.
+  // - Requirements at different versions can be considered independently e.g.
+  // concat 1.0
+  //   int16 extension and 1.1 pro_fp profile.
+  const TosaSpecificationVersion targetVersion{targetEnv.getSpecVersion()};
+  const auto hasLegalEntry = [&targetVersion,
+                              &targetEnv](const auto &candidates,
+                                          const auto &counterpartCandidates) {
+    return llvm::any_of(candidates, [&](const auto &candidate) {
+      const auto version = candidate.operandTypeInfoSet.front().second;
+      return targetVersion.isBackwardsCompatibleWith(version) &&
+             isModeSupported(candidate, targetEnv) &&
+             satisfiesProfileRequirements(
+                 entriesAtVersion(counterpartCandidates, version), targetEnv);
+    });
+  };
+  if ((typedComplianceProfiles.empty() && typedComplianceExtensions.empty()) ||
+      hasLegalEntry(typedComplianceProfiles, typedComplianceExtensions) ||
+      hasLegalEntry(typedComplianceExtensions, typedComplianceProfiles))
+    return success();
+
+  return emitProfileOrExtensionError(op, targetEnv, typedComplianceProfiles,
+                                     typedComplianceExtensions);
 }
 
 LogicalResult TosaProfileCompliance::checkInvalid(Operation *op) {
