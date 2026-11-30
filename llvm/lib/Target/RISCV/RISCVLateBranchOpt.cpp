@@ -268,11 +268,14 @@ static bool removeDeadBranchImmediateDefs(MachineFunction &MF,
 
     Removed = false;
     // Skip erased instructions when stepping backward so dead copy chains
-    // can collapse within this scan.
+    // can collapse within this scan. Debug instructions do not affect
+    // register liveness.
     for (MachineBasicBlock &MBB : MF) {
       LiveRegUnits Live(*TRI);
       Live.addLiveOuts(MBB);
-      for (MachineInstr &MI : make_early_inc_range(reverse(MBB)))
+      for (MachineInstr &MI : make_early_inc_range(reverse(MBB))) {
+        if (MI.isDebugInstr())
+          continue;
         if (Candidates.contains(&MI) && MI.isDead(MRI, &Live)) {
           Candidates.erase(&MI);
           MI.eraseFromParent();
@@ -280,6 +283,7 @@ static bool removeDeadBranchImmediateDefs(MachineFunction &MF,
         } else {
           Live.stepBackward(MI);
         }
+      }
     }
     // Deletions may expose dead definitions in predecessor blocks.
   } while (Removed);
