@@ -89,12 +89,12 @@ llvm::Expected<lldb::TypeSystemSP> Interpreter::GetTypeSystemFromCU() {
 
 llvm::Expected<lldb::TypeSystemSP>
 Interpreter::GetTypeSystem(CompilerType compiler_type, uint32_t location) {
-  lldb::TypeSystemSP type_system =
-      compiler_type.GetTypeSystem().GetSharedPointer();
-  if (!type_system)
-    return llvm::make_error<DILDiagnosticError>(m_expr, "no type system",
-                                                location);
-  return type_system;
+  CompilerType::TypeSystemSPWrapper type_system_wrapper =
+      compiler_type.GetTypeSystem();
+  if (type_system_wrapper)
+    return type_system_wrapper.GetSharedPointer();
+  return llvm::make_error<DILDiagnosticError>(m_expr, "no type system",
+                                              location);
 }
 
 // DIL normally treats '.' as member access, but register names may contain
@@ -1432,11 +1432,15 @@ Interpreter::Visit(const BinaryOpNode &node) {
 
   bool lhs_is_literal = node.GetLHS().IsConstLiteral();
   bool rhs_is_literal = node.GetRHS().IsConstLiteral();
-  lldb::TypeSystemSP lhs_system =
-      lhs->GetCompilerType().GetTypeSystem().GetSharedPointer();
-  lldb::TypeSystemSP rhs_system =
-      rhs->GetCompilerType().GetTypeSystem().GetSharedPointer();
-  if (lhs_system->GetPluginName() != rhs_system->GetPluginName()) {
+  llvm::Expected<lldb::TypeSystemSP> lhs_system =
+      GetTypeSystem(lhs->GetCompilerType(), node.GetLHS().GetLocation());
+  if (!lhs_system)
+    return lhs_system.takeError();
+  llvm::Expected<lldb::TypeSystemSP> rhs_system =
+      GetTypeSystem(rhs->GetCompilerType(), node.GetRHS().GetLocation());
+  if (!rhs_system)
+    return rhs_system.takeError();
+  if (lhs_system.get()->GetPluginName() != rhs_system.get()->GetPluginName()) {
     // TODO: Attempt to convert literals to the other argument's type system.
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "operands have different type systems", node.GetLocation());
