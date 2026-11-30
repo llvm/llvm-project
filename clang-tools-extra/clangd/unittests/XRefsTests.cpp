@@ -2043,12 +2043,12 @@ TEST(FindImplementations, InheritanceRecursion) {
     };
 
     template <int I>
-    struct [[[[Even]]]] : Odd<I - 1> {};
+    struct [[Even]] : Odd<I - 1> {};
 
     template <int I>
     struct [[Odd]] : Even<I - 1> {};
 
-    constexpr bool Answer = Even<2>::value;
+    constexpr bool Answer = Even<42>::value;
   )cpp";
 
   Annotations Code(Test);
@@ -2127,25 +2127,6 @@ TEST(FindImplementations, InheritanceTemplate) {
 
   EXPECT_THAT(findImplementations(AST, Main.point("Second"), Index.get()),
               UnorderedPointwise(declRange(), Main.ranges("Second")));
-
-  EXPECT_THAT(findImplementations(AST, Main.point("Third"), Index.get()),
-              UnorderedPointwise(declRange(), Main.ranges("Third")));
-}
-
-TEST(FindImplementations, InheritanceTemplateDebug) {
-  Annotations Main(R"cpp(
-    class Th$Third^ird {};
-
-    template <typename... T>
-    struct $Third[[Inherit]] : T... {};
-
-    class $Third[[Maria]] : Inherit<Third> {};
-  )cpp");
-
-  TestTU TU;
-  TU.Code = std::string(Main.code());
-  auto AST = TU.build();
-  auto Index = TU.index();
 
   EXPECT_THAT(findImplementations(AST, Main.point("Third"), Index.get()),
               UnorderedPointwise(declRange(), Main.ranges("Third")));

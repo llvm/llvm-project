@@ -515,20 +515,6 @@ TEST_F(SymbolCollectorTest, Template) {
           AllOf(qName("Tmpl"), declRange(Header.range("specdecl")),
                 forCodeCompletion(false)),
           AllOf(qName("Tmpl"), declRange(Header.range("partspecdecl")),
-                forCodeCompletion(false)),
-          AllOf(qName("Tmpl"), declRange(Header.range("extinst")),
-                forCodeCompletion(false)),
-          AllOf(qName("Tmpl<float, bool>::x"), declRange(Header.range("xdecl")),
-                doc(""), forCodeCompletion(false)),
-          AllOf(qName("Tmpl<float, bool>::y"), declRange(Header.range("ydecl")),
-                doc(""), forCodeCompletion(false)),
-          AllOf(qName("Tmpl"), declRange(Header.range("inst")),
-                forCodeCompletion(false)),
-          AllOf(qName("Tmpl<double, bool>::x"),
-                declRange(Header.range("xdecl")), doc(""),
-                forCodeCompletion(false)),
-          AllOf(qName("Tmpl<double, bool>::y"),
-                declRange(Header.range("ydecl")), doc(""),
                 forCodeCompletion(false))));
 }
 

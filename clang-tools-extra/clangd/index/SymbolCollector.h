@@ -171,8 +171,12 @@ private:
                      bool SkipDocCheck);
   void processRelations(const SymbolID &ID, const Decl &OrigD,
                         ArrayRef<index::SymbolRelation> Relations);
+  void collectTemplatedInheritance(const CXXRecordDecl *RD);
+  void collectDeepInheritance(const ClassTemplateSpecializationDecl *CTSD,
+                              const std::optional<StringRef> IFID);
 
   std::optional<SymbolLocation> getTokenLocation(SourceLocation TokLoc);
+  std::optional<StringRef> getFileID(SourceLocation TokLoc);
 
   std::optional<std::string> getIncludeHeader(const Symbol &S, FileID);
 

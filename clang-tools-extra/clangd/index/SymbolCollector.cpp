@@ -31,6 +31,7 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DeclarationName.h"
 #include "clang/AST/Expr.h"
+#include "clang/AST/TypeBase.h"
 #include "clang/Basic/FileEntry.h"
 #include "clang/Basic/LangOptions.h"
 #include "clang/Basic/SourceLocation.h"
@@ -490,6 +491,15 @@ SymbolCollector::getTokenLocation(SourceLocation TokLoc) {
   return Result;
 }
 
+// Returns the file that contains the location.
+std::optional<StringRef> SymbolCollector::getFileID(SourceLocation TokLoc) {
+  const auto &SM = ASTCtx->getSourceManager();
+  const auto FE = SM.getFileEntryRefForID(SM.getFileID(TokLoc));
+  if (!FE)
+    return std::nullopt;
+  return HeaderFileURIs->toURI(*FE);
+}
+
 SymbolCollector::SymbolCollector(Options Opts) : Opts(std::move(Opts)) {}
 SymbolCollector::~SymbolCollector() = default;
 
@@ -662,6 +672,9 @@ bool SymbolCollector::handleDeclOccurrence(
   // occurrences. For example, RelationBaseOf is only populated for the
   // occurrence inside the base-specifier.
   processRelations(ID, *ASTNode.OrigD, Relations);
+
+  if (auto *RD = dyn_cast<CXXRecordDecl>(D); RD && RD->hasDefinition())
+    collectTemplatedInheritance(RD);
 
   bool CollectRef = static_cast<bool>(Opts.RefFilter & toRefKind(Roles));
   // For now we only want the bare minimum of information for a class
@@ -889,18 +902,56 @@ void SymbolCollector::processRelations(
     //       in the index and find nothing, but that's a situation they
     //       probably need to handle for other reasons anyways.
     // We currently do (B) because it's simpler.
-    if (*RKind == RelationKind::BaseOf) {
+    if (*RKind == RelationKind::BaseOf)
       this->Relations.insert({ID, *RKind, ObjectID});
-      // If the Subject is a template, we also want a relation to the
-      // template instantiation (OrigD) to record inheritance chains.
-      if (const auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(&OrigD);
-          CTSD && !CTSD->isExplicitSpecialization()) {
-        auto OrigID = getSymbolIDCached(&OrigD);
-        if (OrigID)
-          this->Relations.insert({OrigID, *RKind, ObjectID});
-      }
-    } else if (*RKind == RelationKind::OverriddenBy)
+    else if (*RKind == RelationKind::OverriddenBy)
       this->Relations.insert({ObjectID, *RKind, ID});
+  }
+}
+
+void SymbolCollector::collectTemplatedInheritance(const CXXRecordDecl *RD) {
+  auto ID = getSymbolIDCached(RD);
+  for (auto &Base : RD->bases()) {
+    auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
+    if (!BaseRD)
+      continue;
+    auto *CTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(BaseRD);
+    if (!CTSD)
+      continue;
+    auto BaseID = getSymbolIDCached(BaseRD);
+    this->Relations.insert({BaseID, RelationKind::BaseOf, ID});
+    auto *BasicSymbol = addDeclaration(*CTSD, getSymbolIDCached(CTSD), false);
+    addDefinition(*CTSD, *BasicSymbol, true);
+    // For the case of nested templates the instantiation location is reporting
+    // the location of the template itself, but this could again be in a
+    // different file so we need to hand through this location.
+    std::optional<StringRef> IFID = std::nullopt;
+    if (auto IL = CTSD->getPointOfInstantiation(); IL.isValid())
+      if (IFID = getFileID(IL);
+          IFID && *IFID != BasicSymbol->CanonicalDeclaration.FileURI)
+        Symbols.addSymbolMapping(BaseID, *IFID);
+    collectDeepInheritance(CTSD, IFID);
+  }
+}
+
+void SymbolCollector::collectDeepInheritance(
+    const ClassTemplateSpecializationDecl *CTSD,
+    const std::optional<StringRef> IFID) {
+  auto ID = getSymbolIDCached(CTSD);
+  for (auto &Base : CTSD->bases()) {
+    auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
+    if (!BaseRD)
+      continue;
+    auto BaseID = getSymbolIDCached(BaseRD);
+    this->Relations.insert({BaseID, RelationKind::BaseOf, ID});
+    auto *BaseCTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(BaseRD);
+    if (!BaseCTSD)
+      continue;
+    auto *BaseSymbol = addDeclaration(*BaseCTSD, BaseID, false);
+    addDefinition(*BaseCTSD, *BaseSymbol, true);
+    if (IFID && *IFID != BaseSymbol->CanonicalDeclaration.FileURI)
+      Symbols.addSymbolMapping(BaseID, *IFID);
+    collectDeepInheritance(BaseCTSD, IFID);
   }
 }
 
