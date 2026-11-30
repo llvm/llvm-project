@@ -1019,6 +1019,28 @@ bool VPlanTransforms::createHeaderPhiRecipes(
     PhiR->eraseFromParent();
   }
 
+  for (VPReductionPHIRecipe &PhiR :
+       make_isa_range<VPReductionPHIRecipe>(HeaderVPBB->phis())) {
+    RecurKind Kind = PhiR.getRecurrenceKind();
+    if (!RecurrenceDescriptor::isAnyOfRecurrenceKind(Kind) &&
+        !RecurrenceDescriptor::isFindLastRecurrenceKind(Kind))
+      continue;
+    auto *Sel = findSingleUser<Instruction::Select>(&PhiR);
+    if (!Sel)
+      continue;
+    VPBuilder Builder(Sel);
+    VPValue *Cond = Sel->getOperand(0);
+    if (RecurrenceDescriptor::isAnyOfRecurrenceKind(Kind))
+      if (VPRecipeBase *Cmp = Cond->getDefiningRecipe())
+        Cmp->replaceUsesOfWith(&PhiR, PhiR.getStartValue());
+    if (Sel->getOperand(1) == &PhiR) {
+      Cond = Builder.createNot(Cond);
+      Sel->setOperand(1, Sel->getOperand(2));
+      Sel->setOperand(2, &PhiR);
+    }
+    Sel->setOperand(0, Builder.createFreeze(Cond, Sel->getDebugLoc()));
+  }
+
   if (!tryToSinkOrHoistRecurrenceUsers(HeaderVPBB, VPDT)) {
     reportVectorizationFailure(
         "Failed to sink or hoist user of first-order recurrence",
@@ -2134,7 +2156,6 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
     if (HeaderMask)
       Cond = Builder.createLogicalAnd(HeaderMask, Cond);
 
-    Cond = Builder.createFreeze(Cond);
     VPValue *AnyOf = Builder.createNaryOp(VPInstruction::AnyOf, Cond);
     VPValue *MaskSelect = Builder.createSelect(AnyOf, Cond, MaskPHI);
     MaskPHI->addIncoming(MaskSelect);
@@ -2419,11 +2440,19 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
            "MinOrMaxResult must be a user of MinOrMaxBackedgeR");
 
     // Cmp must be used by the select of a FindLastIV chain.
-    VPValue *Sel = dyn_cast<VPSingleDefRecipe>(Cmp->getSingleUser());
+    VPValue *SelCond = Cmp;
+    if (auto *Not =
+            findSingleUser<VPSingleDefRecipe>(Cmp, m_Not(m_Specific(Cmp)))) {
+      SelCond = Not;
+      Pred = CmpInst::getInversePredicate(Pred);
+    }
+    if (auto *Freeze = findSingleUser<Instruction::Freeze>(SelCond))
+      SelCond = Freeze;
+    auto *Sel = dyn_cast_or_null<VPSingleDefRecipe>(SelCond->getSingleUser());
     VPValue *IVOp, *FindIV;
     if (!Sel || (Sel->getNumUsers() != (HeaderMask ? 1 : 2)) ||
-        !match(Sel,
-               m_Select(m_Specific(Cmp), m_VPValue(IVOp), m_VPValue(FindIV))))
+        !match(Sel, m_Select(m_Specific(SelCond), m_VPValue(IVOp),
+                             m_VPValue(FindIV))))
       return false;
 
     if (!isa<VPReductionPHIRecipe>(FindIV)) {

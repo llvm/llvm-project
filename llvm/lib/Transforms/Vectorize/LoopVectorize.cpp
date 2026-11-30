@@ -6644,31 +6644,16 @@ void LoopVectorizationPlanner::addReductionResultComputation(
           PhiR,
           m_Select(m_Unless(m_Specific(HeaderMask)), m_VPValue(), m_VPValue()));
       VPValue *Start = PhiR->getStartValue();
-      bool TrueValIsPhi = AnyOfSelect->getOperand(1) == PhiR;
-      // NewVal is the non-phi operand of the select.
-      VPValue *NewVal = TrueValIsPhi ? AnyOfSelect->getOperand(2)
-                                     : AnyOfSelect->getOperand(1);
+      assert(AnyOfSelect->getOperand(2) == PhiR &&
+             "expected normalized select");
+      VPValue *NewVal = AnyOfSelect->getOperand(1);
 
       // Adjust AnyOf reductions; replace the reduction phi for the selected
       // value with a boolean reduction phi node to check if the condition is
       // true in any iteration. The final value is selected by the final
       // ComputeReductionResult.
       VPValue *Cmp = AnyOfSelect->getOperand(0);
-      // If the compare is checking the reduction PHI node, adjust it to check
-      // the start value.
-      if (VPRecipeBase *CmpR = Cmp->getDefiningRecipe())
-        CmpR->replaceUsesOfWith(PhiR, PhiR->getStartValue());
       Builder.setInsertPoint(AnyOfSelect);
-
-      // If the true value of the select is the reduction phi, the new value
-      // is selected if the negated condition is true in any iteration.
-      if (TrueValIsPhi)
-        Cmp = Builder.createNot(Cmp);
-
-      // A later true condition can overwrite poison in the scalar select chain.
-      // Freeze each condition before OR-ing it into the accumulator so poison
-      // cannot hide a true condition in another lane or iteration.
-      Cmp = Builder.createFreeze(Cmp, AnyOfSelect->getDebugLoc());
 
       // Build a fresh i1 chain (phi, or, and i1 versions of any blend/select
       // the exiting value flows through).
