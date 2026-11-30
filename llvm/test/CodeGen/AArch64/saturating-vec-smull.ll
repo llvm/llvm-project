@@ -7,11 +7,13 @@
 define <2 x i16> @saturating_2xi16(<2 x i16> %a, <2 x i16> %b) {
 ; CHECK-SD-LABEL: saturating_2xi16:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    shl v0.2s, v0.2s, #16
-; CHECK-SD-NEXT:    shl v1.2s, v1.2s, #16
-; CHECK-SD-NEXT:    sshr v0.2s, v0.2s, #16
-; CHECK-SD-NEXT:    sshr v1.2s, v1.2s, #16
-; CHECK-SD-NEXT:    sqdmulh v0.2s, v1.2s, v0.2s
+; CHECK-SD-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-SD-NEXT:    xtn v0.4h, v0.4s
+; CHECK-SD-NEXT:    xtn v1.4h, v1.4s
+; CHECK-SD-NEXT:    sqdmulh v0.4h, v1.4h, v0.4h
+; CHECK-SD-NEXT:    sshll v0.4s, v0.4h, #0
+; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: saturating_2xi16:
@@ -227,11 +229,13 @@ define <4 x i16> @unsupported_shift_value_v4i16(<4 x i16> %a, <4 x i16> %b) {
 define <2 x i16> @extend_to_illegal_type(<2 x i16> %a, <2 x i16> %b) {
 ; CHECK-LABEL: extend_to_illegal_type:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    shl v0.2s, v0.2s, #16
-; CHECK-NEXT:    shl v1.2s, v1.2s, #16
-; CHECK-NEXT:    sshr v0.2s, v0.2s, #16
-; CHECK-NEXT:    sshr v1.2s, v1.2s, #16
-; CHECK-NEXT:    sqdmulh v0.2s, v1.2s, v0.2s
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-NEXT:    xtn v0.4h, v0.4s
+; CHECK-NEXT:    xtn v1.4h, v1.4s
+; CHECK-NEXT:    sqdmulh v0.4h, v1.4h, v0.4h
+; CHECK-NEXT:    sshll v0.4s, v0.4h, #0
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; CHECK-NEXT:    ret
   %as = sext <2 x i16> %a to <2 x i48>
   %bs = sext <2 x i16> %b to <2 x i48>
