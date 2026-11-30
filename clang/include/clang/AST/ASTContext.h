@@ -3181,6 +3181,24 @@ public:
   /// those qualifiers are also ignored in the 'similarity' check.
   bool hasSimilarType(QualType T1, QualType T2) const;
 
+  /// Determine whether two types are layout-compatible
+  /// ([basic.types.general]).
+  bool isLayoutCompatible(QualType T1, QualType T2) const;
+
+  /// Determine whether a pointer to member of \p RD that points to \p Member
+  /// (null for a null pointer) is pointer-interconvertible with its class, as
+  /// std::is_pointer_interconvertible_with_class determines ([meta.member]).
+  bool isPointerInterconvertibleWithClass(const CXXRecordDecl *RD,
+                                          const ValueDecl *Member) const;
+
+  /// Determine whether pointers to members of \p RD1 and \p RD2 that point
+  /// to \p Member1 and \p Member2 (null for null pointers) point to
+  /// corresponding members of the common initial sequence of the classes, as
+  /// std::is_corresponding_member determines ([meta.member]).
+  bool isCorrespondingMember(const CXXRecordDecl *RD1, const ValueDecl *Member1,
+                             const CXXRecordDecl *RD2,
+                             const ValueDecl *Member2) const;
+
   /// Determine if two types are similar, ignoring only CVR qualifiers.
   bool hasCvrSimilarType(QualType T1, QualType T2);
 

@@ -2668,6 +2668,30 @@ static bool interp__builtin_is_within_lifetime(InterpState &S, CodePtr OpPC,
   return true;
 }
 
+static bool interp__builtin_member_pointer_trait(InterpState &S, CodePtr OpPC,
+                                                 const CallExpr *Call) {
+  const CXXRecordDecl *Classes[2] = {};
+  const ValueDecl *Members[2] = {};
+  for (unsigned I = Call->getNumArgs(); I != 0; --I) {
+    MemberPointer MP = S.Stk.pop<MemberPointer>();
+    Classes[I - 1] = Call->getArg(I - 1)
+                         ->getType()
+                         ->castAs<MemberPointerType>()
+                         ->getMostRecentCXXRecordDecl();
+    // After a cast to a pointer to member of a base class, the member is one
+    // of a derived class, not one of the pointer's class.
+    Members[I - 1] = MP.isDerivedMember() ? nullptr : MP.getDecl();
+  }
+  const ASTContext &Ctx = S.getASTContext();
+  bool Result =
+      Call->getBuiltinCallee() == Builtin::BI__builtin_is_corresponding_member
+          ? Ctx.isCorrespondingMember(Classes[0], Members[0], Classes[1],
+                                      Members[1])
+          : Ctx.isPointerInterconvertibleWithClass(Classes[0], Members[0]);
+  pushInteger(S, Result, Call->getType());
+  return true;
+}
+
 static bool interp__builtin_elementwise_int_unaryop(
     InterpState &S, CodePtr OpPC, const CallExpr *Call,
     llvm::function_ref<APInt(const APSInt &)> Fn) {
@@ -5627,6 +5651,10 @@ bool InterpretBuiltin(InterpState &S, CodePtr OpPC, const CallExpr *Call,
 
   case Builtin::BI__builtin_is_within_lifetime:
     return interp__builtin_is_within_lifetime(S, OpPC, Call);
+
+  case Builtin::BI__builtin_is_pointer_interconvertible_with_class:
+  case Builtin::BI__builtin_is_corresponding_member:
+    return interp__builtin_member_pointer_trait(S, OpPC, Call);
 
   case Builtin::BI__builtin_elementwise_add_sat:
     return interp__builtin_elementwise_int_binop(

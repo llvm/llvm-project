@@ -7304,6 +7304,274 @@ bool ASTContext::UnwrapSimilarTypes(QualType &T1, QualType &T2,
   return false;
 }
 
+//===--- Layout compatibility ----------------------------------------------//
+
+static bool isLayoutCompatible(const ASTContext &C, QualType T1, QualType T2);
+
+/// Check if two enumeration types are layout-compatible.
+static bool isLayoutCompatible(const ASTContext &C, const EnumDecl *ED1,
+                               const EnumDecl *ED2) {
+  // C++11 [dcl.enum] p8:
+  // Two enumeration types are layout-compatible if they have the same
+  // underlying type.
+  return ED1->isComplete() && ED2->isComplete() &&
+         C.hasSameType(ED1->getIntegerType(), ED2->getIntegerType());
+}
+
+/// Check if two fields are layout-compatible.
+/// Can be used on union members, which are exempt from alignment requirement
+/// of common initial sequence.
+static bool isLayoutCompatible(const ASTContext &C, const FieldDecl *Field1,
+                               const FieldDecl *Field2,
+                               bool AreUnionMembers = false) {
+#ifndef NDEBUG
+  CanQualType Field1Parent = C.getCanonicalTagType(Field1->getParent());
+  CanQualType Field2Parent = C.getCanonicalTagType(Field2->getParent());
+  assert(((Field1Parent->isStructureOrClassType() &&
+           Field2Parent->isStructureOrClassType()) ||
+          (Field1Parent->isUnionType() && Field2Parent->isUnionType())) &&
+         "Can't evaluate layout compatibility between a struct field and a "
+         "union field.");
+  assert(((!AreUnionMembers && Field1Parent->isStructureOrClassType()) ||
+          (AreUnionMembers && Field1Parent->isUnionType())) &&
+         "AreUnionMembers should be 'true' for union fields (only).");
+#endif
+
+  if (!isLayoutCompatible(C, Field1->getType(), Field2->getType()))
+    return false;
+
+  if (Field1->isBitField() != Field2->isBitField())
+    return false;
+
+  if (Field1->isBitField()) {
+    // Make sure that the bit-fields are the same length.
+    unsigned Bits1 = Field1->getBitWidthValue();
+    unsigned Bits2 = Field2->getBitWidthValue();
+
+    if (Bits1 != Bits2)
+      return false;
+  }
+
+  if (Field1->hasAttr<clang::NoUniqueAddressAttr>() ||
+      Field2->hasAttr<clang::NoUniqueAddressAttr>())
+    return false;
+
+  if (!AreUnionMembers &&
+      Field1->getMaxAlignment() != Field2->getMaxAlignment())
+    return false;
+
+  return true;
+}
+
+/// Check if two standard-layout structs are layout-compatible.
+/// (C++11 [class.mem] p17)
+static bool isLayoutCompatibleStruct(const ASTContext &C, const RecordDecl *RD1,
+                                     const RecordDecl *RD2) {
+  // Get to the class where the fields are declared
+  if (const CXXRecordDecl *D1CXX = dyn_cast<CXXRecordDecl>(RD1))
+    RD1 = D1CXX->getStandardLayoutBaseWithFields();
+
+  if (const CXXRecordDecl *D2CXX = dyn_cast<CXXRecordDecl>(RD2))
+    RD2 = D2CXX->getStandardLayoutBaseWithFields();
+
+  // Check the fields.
+  return llvm::equal(RD1->fields(), RD2->fields(),
+                     [&C](const FieldDecl *F1, const FieldDecl *F2) -> bool {
+                       return isLayoutCompatible(C, F1, F2);
+                     });
+}
+
+/// Check if two standard-layout unions are layout-compatible.
+/// (C++11 [class.mem] p18)
+static bool isLayoutCompatibleUnion(const ASTContext &C, const RecordDecl *RD1,
+                                    const RecordDecl *RD2) {
+  llvm::SmallPtrSet<const FieldDecl *, 8> UnmatchedFields(llvm::from_range,
+                                                          RD2->fields());
+
+  for (auto *Field1 : RD1->fields()) {
+    auto It = llvm::find_if(UnmatchedFields, [&](const FieldDecl *Field2) {
+      return isLayoutCompatible(C, Field1, Field2, /*IsUnionMember=*/true);
+    });
+    if (It == UnmatchedFields.end())
+      return false;
+    [[maybe_unused]] bool Result = UnmatchedFields.erase(*It);
+    assert(Result);
+  }
+
+  return UnmatchedFields.empty();
+}
+
+static bool isLayoutCompatible(const ASTContext &C, const RecordDecl *RD1,
+                               const RecordDecl *RD2) {
+  if (RD1->isUnion() != RD2->isUnion())
+    return false;
+
+  if (RD1->isUnion())
+    return isLayoutCompatibleUnion(C, RD1, RD2);
+  else
+    return isLayoutCompatibleStruct(C, RD1, RD2);
+}
+
+/// Check if two types are layout-compatible in C++11 sense.
+static bool isLayoutCompatible(const ASTContext &C, QualType T1, QualType T2) {
+  if (T1.isNull() || T2.isNull())
+    return false;
+
+  // C++20 [basic.types] p11:
+  // Two types cv1 T1 and cv2 T2 are layout-compatible types
+  // if T1 and T2 are the same type, layout-compatible enumerations (9.7.1),
+  // or layout-compatible standard-layout class types (11.4).
+  T1 = T1.getCanonicalType().getUnqualifiedType();
+  T2 = T2.getCanonicalType().getUnqualifiedType();
+
+  if (C.hasSameType(T1, T2))
+    return true;
+
+  const Type::TypeClass TC1 = T1->getTypeClass();
+  const Type::TypeClass TC2 = T2->getTypeClass();
+
+  if (TC1 != TC2)
+    return false;
+
+  if (TC1 == Type::Enum)
+    return isLayoutCompatible(C, T1->castAsEnumDecl(), T2->castAsEnumDecl());
+  if (TC1 == Type::Record) {
+    if (!T1->isStandardLayoutType() || !T2->isStandardLayoutType())
+      return false;
+
+    return isLayoutCompatible(C, T1->castAsRecordDecl(),
+                              T2->castAsRecordDecl());
+  }
+
+  return false;
+}
+
+bool ASTContext::isLayoutCompatible(QualType T1, QualType T2) const {
+  return ::isLayoutCompatible(*this, T1, T2);
+}
+
+//===--- Pointer-interconvertibility and corresponding members -----------===//
+
+/// The fields from the class of a pointer to member down to the member \p M:
+/// one field, or for a member of an anonymous struct or union, the chain of
+/// anonymous members that leads to it. Empty if \p M is not a data member.
+static SmallVector<const FieldDecl *, 4> getFieldChain(const ValueDecl *M) {
+  SmallVector<const FieldDecl *, 4> Chain;
+  if (const auto *FD = dyn_cast_or_null<FieldDecl>(M))
+    Chain.push_back(FD);
+  else if (const auto *IFD = dyn_cast_or_null<IndirectFieldDecl>(M))
+    for (const NamedDecl *ND : IFD->chain())
+      Chain.push_back(cast<FieldDecl>(ND));
+  return Chain;
+}
+
+bool ASTContext::isPointerInterconvertibleWithClass(
+    const CXXRecordDecl *RD, const ValueDecl *Member) const {
+  // C++20 [meta.member]p2: true if S is a standard-layout type, M is an object
+  // type, m is not null, and each object s of type S is
+  // pointer-interconvertible with its subobject s.*m.
+  RD = RD ? RD->getDefinition() : nullptr;
+  SmallVector<const FieldDecl *, 4> Chain = getFieldChain(Member);
+  if (!RD || RD->isInvalidDecl() || !RD->isStandardLayout() || Chain.empty())
+    return false;
+
+  // The data members of a standard-layout class are all declared in one class,
+  // which is RD or one of its bases.
+  if (Chain.front()->getParent()->getCanonicalDecl() !=
+      RD->getStandardLayoutBaseWithFields()->getCanonicalDecl())
+    return false;
+
+  // [basic.compound]p4: a union is pointer-interconvertible with each of its
+  // members, a standard-layout struct with its first member, and the relation
+  // is transitive, so each field in the chain must be one of those. An unnamed
+  // bit-field is not a member, but like GCC, treat it as coming first.
+  for (const FieldDecl *FD : Chain) {
+    const RecordDecl *Parent = FD->getParent();
+    if (!Parent->isUnion() && *Parent->field_begin() != FD)
+      return false;
+  }
+  return true;
+}
+
+/// Whether \p F1 and \p F2 are at the same offset in their classes, with the
+/// same [[no_unique_address]] attribute.
+static bool haveSamePlacement(const ASTContext &C, const FieldDecl *F1,
+                              const FieldDecl *F2) {
+  return F1->hasAttr<NoUniqueAddressAttr>() ==
+             F2->hasAttr<NoUniqueAddressAttr>() &&
+         C.getFieldOffset(F1) == C.getFieldOffset(F2);
+}
+
+/// Whether \p F1 and \p F2 are corresponding entities in the common initial
+/// sequence of two standard-layout structs ([class.mem.general]p23).
+static bool areCorrespondingFields(const ASTContext &C, const FieldDecl *F1,
+                                   const FieldDecl *F2) {
+  if (!C.isLayoutCompatible(F1->getType(), F2->getType()))
+    return false;
+  if (F1->isBitField() != F2->isBitField())
+    return false;
+  if (F1->isBitField() && F1->getBitWidthValue() != F2->getBitWidthValue())
+    return false;
+  // C++23 [class.mem.general]p23 also requires the same alignment. The
+  // offsets are compared as well, so that #pragma pack and over-aligned
+  // typedefs, which the types do not show, are taken into account.
+  return haveSamePlacement(C, F1, F2) &&
+         C.getDeclAlign(F1) == C.getDeclAlign(F2);
+}
+
+/// Whether the members at the end of \p Chain1 and \p Chain2 correspond in the
+/// common initial sequence of the structs \p RD1 and \p RD2, whose fields are
+/// the first entries of the chains.
+static bool areCorrespondingMembers(const ASTContext &C, const RecordDecl *RD1,
+                                    ArrayRef<const FieldDecl *> Chain1,
+                                    const RecordDecl *RD2,
+                                    ArrayRef<const FieldDecl *> Chain2) {
+  for (auto I1 = RD1->field_begin(), E1 = RD1->field_end(),
+            I2 = RD2->field_begin(), E2 = RD2->field_end();
+       I1 != E1 && I2 != E2; ++I1, ++I2) {
+    bool Corresponding = areCorrespondingFields(C, *I1, *I2);
+    if (*I1 != Chain1.front() || *I2 != Chain2.front()) {
+      if (!Corresponding)
+        return false;
+      continue;
+    }
+    if (Chain1.size() == 1 && Chain2.size() == 1)
+      return Corresponding;
+    // Both members are in anonymous structs at the same position. As GCC
+    // does, look for them in the common initial sequence of those structs,
+    // even if the structs differ after it. Members of anonymous unions have
+    // no defined correspondence.
+    const RecordDecl *Anon1 = (*I1)->getType()->getAsRecordDecl();
+    const RecordDecl *Anon2 = (*I2)->getType()->getAsRecordDecl();
+    if (Chain1.size() == 1 || Chain2.size() == 1 || Anon1->isUnion() ||
+        Anon2->isUnion() || !haveSamePlacement(C, *I1, *I2))
+      return false;
+    return areCorrespondingMembers(C, Anon1, Chain1.drop_front(), Anon2,
+                                   Chain2.drop_front());
+  }
+  return false;
+}
+
+bool ASTContext::isCorrespondingMember(const CXXRecordDecl *RD1,
+                                       const ValueDecl *Member1,
+                                       const CXXRecordDecl *RD2,
+                                       const ValueDecl *Member2) const {
+  // C++20 [meta.member]p5: true if S1 and S2 are standard-layout struct types,
+  // M1 and M2 are object types, m1 and m2 are not null, and m1 and m2 point to
+  // corresponding members of the common initial sequence of S1 and S2.
+  RD1 = RD1 ? RD1->getDefinition() : nullptr;
+  RD2 = RD2 ? RD2->getDefinition() : nullptr;
+  SmallVector<const FieldDecl *, 4> Chain1 = getFieldChain(Member1);
+  SmallVector<const FieldDecl *, 4> Chain2 = getFieldChain(Member2);
+  if (!RD1 || !RD2 || RD1->isInvalidDecl() || RD2->isInvalidDecl() ||
+      RD1->isUnion() || RD2->isUnion() || !RD1->isStandardLayout() ||
+      !RD2->isStandardLayout() || Chain1.empty() || Chain2.empty())
+    return false;
+  return areCorrespondingMembers(*this, RD1->getStandardLayoutBaseWithFields(),
+                                 Chain1, RD2->getStandardLayoutBaseWithFields(),
+                                 Chain2);
+}
+
 bool ASTContext::hasSimilarType(QualType T1, QualType T2) const {
   while (true) {
     Qualifiers Quals;

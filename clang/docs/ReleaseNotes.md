@@ -309,6 +309,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### C++20 Feature Support
 
+- Added `__builtin_is_pointer_interconvertible_with_class` and
+  `__builtin_is_corresponding_member`, with GCC's spelling and semantics, for
+  standard libraries to implement `std::is_pointer_interconvertible_with_class`
+  and `std::is_corresponding_member` from P0466R5. (#GH100013)
+
 - Now clang-scan-deps in P1689 format can find the dependencies described in
   module map file. See the documents of standard C++ modules for details.
 
