@@ -577,10 +577,13 @@ define void @compress_expand_i48(ptr %pi, ptr %pm, ptr %po) noinline {
 ; CHECK-NEXT:    ldrh w9, [x1]
 ; CHECK-NEXT:    movi.4s v0, #1
 ; CHECK-NEXT:    ldr x11, [x0]
-; CHECK-NEXT:    ldp x14, x10, [x0, #8]
+; CHECK-NEXT:    ldp x12, x10, [x0, #8]
 ; CHECK-NEXT:    orr w8, w9, w8, lsl #16
 ; CHECK-NEXT:    str w11, [sp, #8]
+; CHECK-NEXT:    lsr x11, x11, #32
 ; CHECK-NEXT:    fmov s1, w8
+; CHECK-NEXT:    strh w11, [sp, #12]
+; CHECK-NEXT:    lsr x11, x12, #32
 ; CHECK-NEXT:    mov b2, v1[0]
 ; CHECK-NEXT:    umov.b w9, v1[1]
 ; CHECK-NEXT:    mov.b v2[2], v1[1]
@@ -591,55 +594,52 @@ define void @compress_expand_i48(ptr %pi, ptr %pm, ptr %po) noinline {
 ; CHECK-NEXT:    mov.h v3[3], w8
 ; CHECK-NEXT:    umov.b w8, v1[0]
 ; CHECK-NEXT:    mov.h v3[3], wzr
-; CHECK-NEXT:    and x12, x8, #0x1
-; CHECK-NEXT:    lsl x13, x12, #1
-; CHECK-NEXT:    add x9, x12, x9
-; CHECK-NEXT:    lsr x12, x11, #32
+; CHECK-NEXT:    and x13, x8, #0x1
+; CHECK-NEXT:    lsl x14, x13, #1
+; CHECK-NEXT:    add x9, x13, x9
+; CHECK-NEXT:    add x13, sp, #8
 ; CHECK-NEXT:    add x9, x9, x9, lsl #1
-; CHECK-NEXT:    lsr x11, x14, #32
-; CHECK-NEXT:    bfi x13, x8, #2, #1
-; CHECK-NEXT:    strh w12, [sp, #12]
-; CHECK-NEXT:    add x8, sp, #8
+; CHECK-NEXT:    bfi x14, x8, #2, #1
+; CHECK-NEXT:    mov w8, #65535 ; =0xffff
 ; CHECK-NEXT:    ushll.4s v3, v3, #0
-; CHECK-NEXT:    add x9, x8, x9, lsl #1
-; CHECK-NEXT:    orr x8, x8, x13
-; CHECK-NEXT:    mov w13, #65535 ; =0xffff
-; CHECK-NEXT:    strh w11, [x8, #4]
+; CHECK-NEXT:    add x9, x13, x9, lsl #1
+; CHECK-NEXT:    orr x13, x13, x14
+; CHECK-NEXT:    strh w11, [x13, #4]
+; CHECK-NEXT:    lsr x11, x10, #32
 ; CHECK-NEXT:    mov.d v2[1], v3[1]
-; CHECK-NEXT:    str w14, [x8]
+; CHECK-NEXT:    str w12, [x13]
 ; CHECK-NEXT:  Lloh8:
-; CHECK-NEXT:    adrp x8, lCPI20_0@PAGE
+; CHECK-NEXT:    adrp x12, lCPI20_0@PAGE
+; CHECK-NEXT:    strh w11, [x9, #4]
 ; CHECK-NEXT:    str w10, [x9]
-; CHECK-NEXT:    and.16b v0, v2, v0
-; CHECK-NEXT:    movi.2d v2, #0x00ffffffffffff
-; CHECK-NEXT:    uaddlv.4s d0, v0
-; CHECK-NEXT:    fmov x12, d0
-; CHECK-NEXT:  Lloh9:
-; CHECK-NEXT:    ldr d0, [x8, lCPI20_0@PAGEOFF]
-; CHECK-NEXT:    and x11, x12, #0xffffffffffff
-; CHECK-NEXT:    lsr x12, x10, #32
-; CHECK-NEXT:    cmp x11, x13
-; CHECK-NEXT:    csel x10, x11, x13, lo
-; CHECK-NEXT:    strh w12, [x9, #4]
-; CHECK-NEXT:    dup.4h v1, w10
-; CHECK-NEXT:    ldrh w8, [sp, #24]
 ; CHECK-NEXT:    ldr w9, [sp, #20]
 ; CHECK-NEXT:    ldrh w10, [sp, #30]
 ; CHECK-NEXT:    ldur w11, [sp, #26]
-; CHECK-NEXT:    ldrh w12, [sp, #12]
+; CHECK-NEXT:    and.16b v0, v2, v0
 ; CHECK-NEXT:    ldr w13, [sp, #8]
-; CHECK-NEXT:    orr x8, x9, x8, lsl #32
-; CHECK-NEXT:    ldrh w14, [sp, #18]
+; CHECK-NEXT:    movi.2d v2, #0x00ffffffffffff
 ; CHECK-NEXT:    orr x10, x11, x10, lsl #32
-; CHECK-NEXT:    ldur w9, [sp, #14]
+; CHECK-NEXT:    uaddlv.4s d0, v0
+; CHECK-NEXT:    fmov x14, d0
+; CHECK-NEXT:  Lloh9:
+; CHECK-NEXT:    ldr d0, [x12, lCPI20_0@PAGEOFF]
+; CHECK-NEXT:    ldrh w12, [sp, #12]
 ; CHECK-NEXT:    orr x11, x13, x12, lsl #32
+; CHECK-NEXT:    and x14, x14, #0xffffffffffff
+; CHECK-NEXT:    cmp x14, x8
+; CHECK-NEXT:    fmov d3, x11
+; CHECK-NEXT:    csel x8, x14, x8, lo
+; CHECK-NEXT:    ldrh w14, [sp, #18]
+; CHECK-NEXT:    dup.4h v1, w8
+; CHECK-NEXT:    ldrh w8, [sp, #24]
+; CHECK-NEXT:    orr x8, x9, x8, lsl #32
+; CHECK-NEXT:    ldur w9, [sp, #14]
 ; CHECK-NEXT:    cmhi.4h v0, v1, v0
 ; CHECK-NEXT:    fmov d1, x8
 ; CHECK-NEXT:    orr x9, x9, x14, lsl #32
-; CHECK-NEXT:    fmov d3, x11
+; CHECK-NEXT:    mov.d v3[1], x9
 ; CHECK-NEXT:    mov.d v1[1], x10
 ; CHECK-NEXT:    sshll.4s v0, v0, #0
-; CHECK-NEXT:    mov.d v3[1], x9
 ; CHECK-NEXT:    sshll2.2d v4, v0, #0
 ; CHECK-NEXT:    sshll.2d v0, v0, #0
 ; CHECK-NEXT:    and.16b v1, v1, v2
