@@ -60,17 +60,21 @@ public:
   /// syclDevice is a subdevice.
   /// \param syclDevice the device to use for the allocations.
   /// \param propList the list of properties for the allocations.
-  /// \throw sycl::exception with sycl::errc::feature_not_supported if AllocKind
-  /// is usm::alloc::host and no device in syclContext has
+  /// \throw a sycl::exception with sycl::errc::invalid if propList contains a
+  /// property that usm_allocator does not support. SYCL 2020 defines none.
+  /// \throw a sycl::exception with sycl::errc::feature_not_supported if
+  /// AllocKind is usm::alloc::host and no device in syclContext has
   /// aspect::usm_host_allocations.
-  /// \throw sycl::exception with sycl::errc::invalid if AllocKind is
+  /// \throw a sycl::exception with sycl::errc::invalid if AllocKind is
   /// usm::alloc::shared and syclContext does not contain syclDevice.
-  /// \throw sycl::exception with sycl::errc::feature_not_supported if AllocKind
-  /// is usm::alloc::shared and syclDevice does not have
+  /// \throw a sycl::exception with sycl::errc::feature_not_supported if
+  /// AllocKind is usm::alloc::shared and syclDevice does not have
   /// aspect::usm_shared_allocations.
   usm_allocator(const context &syclContext, const device &syclDevice,
                 const property_list &propList = {})
       : MContext(syclContext), MDevice(syclDevice), MPropList(propList) {
+    detail::checkPropertyList<usm_allocator>(propList);
+
     std::vector<device> ContextDevices = syclContext.get_devices();
     if constexpr (AllocKind == usm::alloc::host) {
       if (std::none_of(ContextDevices.begin(), ContextDevices.end(),

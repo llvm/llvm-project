@@ -294,10 +294,17 @@ TEST_F(USMAllocatorTest, Properties) {
   } catch (const sycl::exception &E) {
     EXPECT_EQ(E.code(), make_error_code(errc::invalid));
   }
+}
 
-  usm_allocator<int, usm::alloc::host> InOrderAlloc(Q, {in_order{}});
-  EXPECT_TRUE(InOrderAlloc.has_property<in_order>());
-  EXPECT_NO_THROW(InOrderAlloc.get_property<in_order>());
+TEST_F(USMAllocatorTest, UnsupportedProperty) {
+  using property::queue::in_order;
+
+  try {
+    usm_allocator<int, usm::alloc::host> Alloc(Q, {in_order{}});
+    FAIL() << "Expected sycl::exception";
+  } catch (const sycl::exception &E) {
+    EXPECT_EQ(E.code(), make_error_code(errc::invalid));
+  }
 }
 
 class USMAllocatorTwoDevicesTest : public Test {
