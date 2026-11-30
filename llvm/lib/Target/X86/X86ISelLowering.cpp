@@ -47042,6 +47042,11 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     }
     return DAG.isGuaranteedNotToBeUndefOrPoison(Src, Kind, Depth + 1);
   }
+  case X86ISD::VZEXT_LOAD:
+    // Upper elements are known zero.
+    if (!DemandedElts[0])
+      return true;
+    [[fallthrough]];
   case X86ISD::VBROADCAST_LOAD:
   case X86ISD::SUBV_BROADCAST_LOAD: {
     // If we're loading from the constant pool, check if the constant
@@ -47099,6 +47104,9 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   // SSE packs.
   case X86ISD::PACKSS:
   case X86ISD::PACKUS:
+    return false;
+  // SSE sum-of-absdiff.
+  case X86ISD::PSADBW:
     return false;
   // SSE target shuffles.
   case X86ISD::INSERTPS:
