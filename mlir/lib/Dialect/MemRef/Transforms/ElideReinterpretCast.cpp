@@ -619,12 +619,9 @@ static SmallVector<Value> shiftWindowIndices(PatternRewriter &rewriter,
   for (auto [off, idx] : llvm::zip_equal(offsets, op.getIndices())) {
     if (off == 0) {
       rcInputIdxs.push_back(idx);
-    } else if (std::optional<int64_t> idxVal = getConstantIndex(idx)) {
-      rcInputIdxs.push_back(
-          arith::ConstantIndexOp::create(rewriter, op.getLoc(), *idxVal + off));
     } else {
-      rcInputIdxs.push_back(arith::AddIOp::create(
-          rewriter, op.getLoc(), idx,
+      rcInputIdxs.push_back(rewriter.createOrFold<arith::AddIOp>(
+          op.getLoc(), idx,
           arith::ConstantIndexOp::create(rewriter, op.getLoc(), off)));
     }
   }

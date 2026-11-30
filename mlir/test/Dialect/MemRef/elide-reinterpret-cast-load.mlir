@@ -291,6 +291,11 @@ func.func private @window_zero_offset(%src : memref<17x100xf32>) {
 }
 
 /// Same as @window_zero_offset, but offset along dim 0 up to the source bound.
+/// %src has identity strides [100, 1].
+/// Offset 1300 delinearizes as:
+///   dim 0: 1300 / 100 = 13, remainder 0
+///   dim 1:    0 /   1 =  0, remainder 0
+/// Adding load indices [1, 3] gives %src[14, 3].
 // CHECK-LABEL: func.func private @window_single_dim_offset(
 // CHECK-SAME:    %[[SRC:.*]]: memref<17x100xf32>) {
 func.func private @window_single_dim_offset(%src : memref<17x100xf32>) {
@@ -309,6 +314,11 @@ func.func private @window_single_dim_offset(%src : memref<17x100xf32>) {
 }
 
 /// Same as @window_single_dim_offset, but also offset along dim 1.
+/// %src has identity strides [100, 1].
+/// Offset 1350 delinearizes as:
+///   dim 0: 1350 / 100 = 13, remainder 50
+///   dim 1:   50 /   1 = 50, remainder 0
+/// Adding load indices [1, 3] gives %src[14, 53].
 // CHECK-LABEL: func.func private @window_multi_dim_offset(
 // CHECK-SAME:    %[[SRC:.*]]: memref<17x100xf32>) {
 func.func private @window_multi_dim_offset(%src : memref<17x100xf32>) {
@@ -348,6 +358,13 @@ func.func private @window_dynamic_index(%i : index, %j : index,
 }
 
 /// Multi-dim offset on the source of @expand_3d_moved_unit_dims.
+/// %src has identity strides [198, 66, 3, 1].
+/// Offset 81 delinearizes as:
+///   dim 0: 81 / 198 = 0, remainder 81
+///   dim 1: 81 /  66 = 1, remainder 15
+///   dim 2: 15 /   3 = 5, remainder 0
+///   dim 3:  0 /   1 = 0, remainder 0
+/// Adding load indices [0, 1, 3, 1] gives %src[0, 2, 8, 1].
 // CHECK-LABEL: func.func private @window_3d_multi_dim_offset(
 // CHECK-SAME:    %[[SRC:.*]]: memref<1x3x22x3xf32>) {
 func.func private @window_3d_multi_dim_offset(%src : memref<1x3x22x3xf32>) {
@@ -403,6 +420,25 @@ func.func private @negative_window_out_of_bounds(%src : memref<17x100xf32>) {
   // CHECK:       memref.load %[[RC]]
   %0 = memref.load %reinterpret_cast[%idx_1, %idx_3]
     : memref<4x50xf32, strided<[100, 1], offset: 1400>>
+  return
+}
+
+/// Same as @window_multi_dim_offset, but offset 1251 delinearizes to [12, 51]
+/// and 51 + 50 > 100 crosses the dim 1 bound. The window still lies within the
+/// source allocation.
+// CHECK-LABEL: func.func private @negative_window_crosses_inner_dim(
+// CHECK-SAME:    %[[SRC:.*]]: memref<17x100xf32>) {
+func.func private @negative_window_crosses_inner_dim(
+    %src : memref<17x100xf32>) {
+  %idx_1 = arith.constant 1 : index
+  %idx_3 = arith.constant 3 : index
+  // CHECK:       %[[RC:.*]] = memref.reinterpret_cast %[[SRC]]
+  %reinterpret_cast = memref.reinterpret_cast %src
+    to offset: [1251], sizes: [4, 50], strides: [100, 1]
+    : memref<17x100xf32> to memref<4x50xf32, strided<[100, 1], offset: 1251>>
+  // CHECK:       memref.load %[[RC]]
+  %0 = memref.load %reinterpret_cast[%idx_1, %idx_3]
+    : memref<4x50xf32, strided<[100, 1], offset: 1251>>
   return
 }
 
