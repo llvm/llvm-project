@@ -2304,7 +2304,7 @@ void AMDGPUOperand::addLiteralImmOperand(MCInst &Inst, int64_t Val,
           Lit == LitModifier::None && AsmParser->isGFX11Plus() &&
           AMDGPU::isInlinableLiteralFP16(static_cast<int16_t>(Val),
                                          AsmParser->hasInv2PiInlineImm()))
-        Val = (Val << 16) | (Val & 0xffff);
+        Val = (Val << 16) | Val;
       break;
     }
     default:
