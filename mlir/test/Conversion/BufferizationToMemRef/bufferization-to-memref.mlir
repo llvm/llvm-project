@@ -134,7 +134,7 @@ func.func @conversion_buffer_like_clone_to_unranked_memref(
 // -----
 
 // A dealloc of a buffer-like value that is not a memref is lowered to the
-// deallocation its type builds.
+// deallocation built by its type's `genFree`.
 
 // CHECK-LABEL: func @conversion_buffer_like_dealloc
 //  CHECK-SAME: ([[ARG0:%.+]]: !test.test_memref<[4], f32>, [[ARG1:%.+]]: i1)

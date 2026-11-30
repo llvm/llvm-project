@@ -198,8 +198,8 @@ module @conversion_nest_module_dealloc_helper {
 
 // -----
 
-// A dealloc with a buffer-like value whose type does not say how it is
-// deallocated and identified is not lowered. The retained value's type refuses
+// A dealloc with an operand whose type does not implement `genFree` and
+// `genIdentity` is not lowered. `genIdentity` fails for the retained value
 // after the memref's identity is built.
 
 func.func @conversion_buffer_like_dealloc(%arg0: memref<2xf32>,
@@ -214,8 +214,8 @@ func.func @conversion_buffer_like_dealloc(%arg0: memref<2xf32>,
 
 // -----
 
-// A buffer-like value that is not a memref is identified and deallocated as
-// its type says.
+// A buffer-like value that is not a memref is identified and deallocated by
+// its type's `genIdentity` and `genFree`.
 
 // CHECK-LABEL: func @conversion_buffer_like_one_memref_and_retained
 //  CHECK-SAME: ([[ARG0:%.+]]: !test.test_memref<[4], f32>, [[ARG1:%.+]]: i1, [[ARG2:%.+]]: !test.test_memref<[4], f32>)

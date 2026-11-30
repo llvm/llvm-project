@@ -380,15 +380,15 @@ The pass applies patterns for the following simplifications:
 ## Lower Deallocations Pass
 
 The `-lower-deallocations` pass transforms all `bufferization.dealloc`
-operations to the deallocations their operands' buffer types build
-(`BufferLikeType::genFree`), which are `memref.dealloc` operations for MemRefs,
-and may also insert operations from the `scf`, `func`, and `arith` dialects to
-make deallocations conditional and check whether two buffers come from the same
+operations to the deallocations built by `BufferLikeType::genFree` of their
+operands' types, which are `memref.dealloc` operations for MemRefs, and may
+also insert operations from the `scf`, `func`, and `arith` dialects to make
+deallocations conditional and check whether two buffers come from the same
 allocation at runtime (when the `buffer-deallocation-simplification` pass wasn't
-able to determine it statically). The check compares the identities the
-buffers' types build (`BufferLikeType::genIdentity`), which is the aligned
-pointer for a MemRef. A dealloc with an operand whose type does not say how
-its values are deallocated or identified is not lowered.
+able to determine it statically). The check compares the identities built by
+`BufferLikeType::genIdentity`, which is the aligned pointer for a MemRef. A
+dealloc is not lowered if `genFree` or `genIdentity` fails for the type of one
+of its operands.
 
 The same lowering of the `bufferization.dealloc` operation is also part of the
 `-convert-bufferization-to-memref` conversion pass which also lowers all the

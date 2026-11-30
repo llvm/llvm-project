@@ -274,10 +274,11 @@ def StaticMemoryPlannerAnalysisPass
 
 def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
   let summary = "Lowers `bufferization.dealloc` operations to the "
-                "deallocations their operands' types build";
+                "deallocations built by `BufferLikeType::genFree`";
   let description = [{
     This pass lowers `bufferization.dealloc` operations to the deallocations
-    and identities their operands' buffer types build (`memref.dealloc` and
+    and identities built by `BufferLikeType::genFree` and `genIdentity` of
+    their operands' types (`memref.dealloc` and
     `memref.extract_aligned_pointer_as_index` for memrefs).
     It can be applied to a `builtin.module` or operations implementing the
     `FunctionOpInterface`. For the latter, only simple `dealloc` operations can

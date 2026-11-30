@@ -475,9 +475,9 @@ def Bufferization_DeallocOp : Bufferization_Op<"dealloc", [
     `retained` memref operands may be arbitrary memrefs.
 
     The operands may be values of any type implementing `BufferLikeType`. Its
-    lowering asks each operand's type how its values are deallocated and
-    identified (`genFree` and `genIdentity`); a dealloc with an operand whose
-    type does not say is not lowered.
+    lowering calls `genFree` and `genIdentity` of each operand's type to build
+    the operand's deallocation and identity; a dealloc is not lowered if
+    either fails for one of its operands.
 
     This operation returns a variadic number of `updatedConditions` operands,
     one updated condition per retained memref. An updated condition indicates

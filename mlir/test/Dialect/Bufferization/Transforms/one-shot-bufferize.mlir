@@ -311,7 +311,7 @@ func.func @index_switch_non_writable(%t: tensor<4xf32> {bufferization.writable =
 
 // -----
 
-// The deallocation of a buffer that is not a memref is the one its type builds.
+// A buffer that is not a memref is deallocated by its type's `genFree`.
 
 // CHECK-LABEL: func @dealloc_tensor_of_buffer_like(
 //  CHECK-SAME:     %[[b:.*]]: !test.test_memref<[4], f32>

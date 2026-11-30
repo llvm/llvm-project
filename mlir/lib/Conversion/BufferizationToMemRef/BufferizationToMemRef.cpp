@@ -163,8 +163,8 @@ struct BufferizationToMemRefPass
     target.addLegalDialect<memref::MemRefDialect, arith::ArithDialect,
                            scf::SCFDialect, func::FuncDialect>();
     target.addIllegalDialect<bufferization::BufferizationDialect>();
-    // A buffer type builds its deallocations and identities with operations
-    // of its own choosing.
+    // An implementation of `BufferLikeType::genFree` or `genIdentity` may build
+    // operations of any dialect.
     target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
 
     if (failed(applyPartialConversion(getOperation(), target,

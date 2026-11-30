@@ -66,11 +66,10 @@ def Bufferization_BufferLikeTypeInterface
 
   let methods = [
     InterfaceMethod<[{
-        Builds the deallocation of `buffer`, a value of this type that a
-        `bufferization.dealloc` deallocates. Which values of the type may be
-        deallocated is the type's to say; for a builtin memref it is the
-        originally allocated memref, as for `memref.dealloc`. Returns failure,
-        the default, if the type does not say how its values are deallocated.
+        Builds the operations that deallocate `buffer`, a value of this type.
+        An implementation may require that `buffer` is the originally
+        allocated value. Returns failure if this type does not support
+        deallocation, which is the default.
       }],
       /*retTy=*/"::mlir::LogicalResult",
       /*methodName=*/"genFree",
@@ -80,15 +79,11 @@ def Bufferization_BufferLikeTypeInterface
       /*defaultImplementation=*/"return ::mlir::failure();"
     >,
     InterfaceMethod<[{
-        Builds an `index` that the lowering of `bufferization.dealloc`
-        compares at runtime to decide whether two deallocated values, or a
-        deallocated and a retained value, belong to the same allocation:
-        equal identities are taken to be the same allocation, different ones
-        different allocations. Identities are compared across buffer types. A
-        builtin memref's identity is its aligned pointer, so two views of one
-        allocation whose aligned pointers differ have different identities.
-        Returns failure, the default, if the type does not say how its values
-        are identified.
+        Builds an `index` value that identifies the allocation that `buffer`,
+        a value of this type, belongs to. The values built for two buffers,
+        possibly of different buffer-like types, are equal if and only if the
+        buffers belong to the same allocation. Returns failure if this type
+        does not support identifying allocations, which is the default.
       }],
       /*retTy=*/"::mlir::FailureOr<::mlir::Value>",
       /*methodName=*/"genIdentity",

@@ -29,9 +29,9 @@ namespace bufferization {
 
 using namespace mlir;
 
-/// Builds an `scf.if` on `cond` whose block deallocates `buffer`, as the
-/// buffer's type says. Fails, notifying a match failure of `op`, if the type
-/// does not say.
+/// Builds an `scf.if` on `cond` whose block deallocates `buffer` with
+/// `BufferLikeType::genFree`. Fails, notifying a match failure of `op`, if
+/// `genFree` fails.
 static LogicalResult buildConditionalFree(PatternRewriter &rewriter,
                                           Operation *op, Value cond,
                                           Value buffer) {
@@ -42,21 +42,22 @@ static LogicalResult buildConditionalFree(PatternRewriter &rewriter,
   auto type = cast<bufferization::BufferLikeType>(buffer.getType());
   if (failed(type.genFree(rewriter, op->getLoc(), buffer)))
     return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
-      diag << "type " << type << " does not say how its values are deallocated";
+      diag << "buffer type " << type << " does not support deallocation";
     });
   return success();
 }
 
-/// Builds the identity of the allocation `buffer` belongs to, as the buffer's
-/// type says. Fails, notifying a match failure of `op`, if the type does not
-/// say.
+/// Builds the identity of the allocation `buffer` belongs to with
+/// `BufferLikeType::genIdentity`. Fails, notifying a match failure of `op`, if
+/// `genIdentity` fails.
 static FailureOr<Value> buildIdentity(PatternRewriter &rewriter, Operation *op,
                                       Value buffer) {
   auto type = cast<bufferization::BufferLikeType>(buffer.getType());
   FailureOr<Value> identity = type.genIdentity(rewriter, op->getLoc(), buffer);
   if (failed(identity))
     return rewriter.notifyMatchFailure(op, [&](Diagnostic &diag) {
-      diag << "type " << type << " does not say how its values are identified";
+      diag << "buffer type " << type
+           << " does not support identifying allocations";
     });
   assert(identity->getType().isIndex() && "expected an index identity");
   return identity;
@@ -64,14 +65,15 @@ static FailureOr<Value> buildIdentity(PatternRewriter &rewriter, Operation *op,
 
 namespace {
 /// The DeallocOpConversion transforms all bufferization dealloc operations into
-/// the deallocations their operands' types build (memref dealloc for memrefs),
-/// potentially guarded by scf if operations. Additionally, operand identities
-/// (memref extract_aligned_pointer_as_index for memrefs) and arith operations
-/// are inserted to compute the guard conditions. We distinguish multiple cases
-/// to provide an overall more efficient lowering. In the general case, a helper
-/// func is created to avoid quadratic code size explosion (relative to the
-/// number of operands of the dealloc operation). For examples of each case,
-/// refer to the documentation of the member functions of this class.
+/// the deallocations built by `BufferLikeType::genFree` (memref dealloc for
+/// memrefs), potentially guarded by scf if operations. Additionally, operand
+/// identities (memref extract_aligned_pointer_as_index for memrefs) and arith
+/// operations are inserted to compute the guard conditions. We distinguish
+/// multiple cases to provide an overall more efficient lowering. In the general
+/// case, a helper func is created to avoid quadratic code size explosion
+/// (relative to the number of operands of the dealloc operation). For examples
+/// of each case, refer to the documentation of the member functions of this
+/// class.
 class DeallocOpConversion
     : public OpConversionPattern<bufferization::DeallocOp> {
 
@@ -452,8 +454,8 @@ struct LowerDeallocationsPass
     target.addLegalDialect<memref::MemRefDialect, arith::ArithDialect,
                            scf::SCFDialect, func::FuncDialect>();
     target.addIllegalOp<bufferization::DeallocOp>();
-    // A buffer type builds its deallocations and identities with operations of
-    // its own choosing.
+    // An implementation of `BufferLikeType::genFree` or `genIdentity` may build
+    // operations of any dialect.
     target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
 
     if (failed(applyPartialConversion(getOperation(), target,
