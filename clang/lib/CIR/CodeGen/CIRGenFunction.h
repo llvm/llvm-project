@@ -981,11 +981,9 @@ public:
     }
 
     // Define move constructor that invalidates the original object.
-    DeclMapRevertingRAII(DeclMapRevertingRAII &&other)
-        : cgf(other.cgf), vd(other.vd), shouldDelete(other.shouldDelete),
-          oldAddr(other.oldAddr) {
-      other.vd = nullptr; // Invalidate vd to signal moved object.
-    }
+    DeclMapRevertingRAII(DeclMapRevertingRAII &&other) noexcept
+        : cgf(other.cgf), vd(std::exchange(other.vd, nullptr)),
+          shouldDelete(other.shouldDelete), oldAddr(other.oldAddr) {}
 
     // Copy constructor is deleted to avoid accidentally creating multiple
     // instances of this RAII object for the same variable.
