@@ -1,8 +1,11 @@
 ;; Check that the ThinLTO thin link doesn't clone a function whose block
 ;; addresses escape the function, here through a computed-goto jump table in a
-;; global variable. ModuleSummaryAnalysis marks such a function not eligible
-;; for import. A clone would keep loading the original function's block
-;; addresses from the table and jump into the original function.
+;; global variable. ModuleSummaryAnalysis marks such a function with
+;; hasEscapingBlockAddress. A clone would keep loading the original function's
+;; block addresses from the table and jump into the original function.
+;;
+;; Also check that a function marked notEligibleToImport for another reason
+;; (here, a local function with an explicit section) IS still cloned.
 ;;
 ;; Original code looks like:
 ;;
@@ -23,15 +26,16 @@
 ;; }
 
 ; RUN: opt -thinlto-bc %s >%t.o
+; RUN: llvm-dis %t.o -o - | FileCheck %s --check-prefix=SUMMARY
 ; RUN: llvm-lto2 run %t.o -enable-memprof-context-disambiguation \
 ; RUN:   -supports-hot-cold-new \
 ; RUN:   -r=%t.o,main,plx \
 ; RUN:   -r=%t.o,_Znam, \
 ; RUN:   -pass-remarks=memprof-context-disambiguation -save-temps \
-; RUN:   -o %t.out 2>&1 | FileCheck %s --allow-empty \
-; RUN:   --implicit-check-not="created clone" --implicit-check-not=".memprof."
+; RUN:   -o %t.out 2>&1 | FileCheck %s \
+; RUN:   --implicit-check-not="created clone interp"
 ; RUN: llvm-dis %t.out.1.4.opt.bc -o - | FileCheck %s --check-prefix=IR \
-; RUN:   --implicit-check-not=".memprof."
+; RUN:   --implicit-check-not="@interp.memprof."
 
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -42,6 +46,8 @@ define i32 @main() {
 entry:
   %a = call ptr @interp(i32 0), !callsite !0
   %b = call ptr @interp(i32 0), !callsite !1
+  %c = call ptr @safe_section(), !callsite !9
+  %d = call ptr @safe_section(), !callsite !10
   ret i32 0
 }
 
@@ -58,6 +64,12 @@ op0:
 
 op1:
   ret ptr null
+}
+
+define internal ptr @safe_section() noinline section "my_section" {
+entry:
+  %call = call noalias noundef nonnull ptr @_Znam(i64 noundef 10) #0, !memprof !11, !callsite !16
+  ret ptr %call
 }
 
 define internal ptr @alloc() noinline {
@@ -79,9 +91,24 @@ attributes #0 = { builtin }
 !6 = !{i64 1, i64 2, i64 200}
 !7 = !{i64 1}
 !8 = !{i64 2}
+!9 = !{i64 300}
+!10 = !{i64 400}
+!11 = !{!12, !14}
+!12 = !{!13, !"notcold"}
+!13 = !{i64 3, i64 300}
+!14 = !{!15, !"cold"}
+!15 = !{i64 3, i64 400}
+!16 = !{i64 3}
 
-;; Both calls in main keep calling the original @interp. The backend
-;; optimizations may drop its argument and return value.
+; SUMMARY-DAG: gv: (name: "interp", summaries: (function: ({{.*}}notEligibleToImport: 1{{.*}}hasEscapingBlockAddress: 1)
+; SUMMARY-DAG: gv: (name: "safe_section", summaries: (function: ({{.*}}notEligibleToImport: 1{{.*}}hasEscapingBlockAddress: 0)
+
+; CHECK: created clone safe_section.memprof.1
+
+;; Both calls in main to @interp keep calling the original @interp, while
+;; @safe_section is still cloned even though it is notEligibleToImport.
 ; IR-LABEL: define {{.*}} @main()
 ; IR: call {{.*}}@interp(
 ; IR: call {{.*}}@interp(
+; IR: call {{.*}}@safe_section()
+; IR: call {{.*}}@safe_section.memprof.1()

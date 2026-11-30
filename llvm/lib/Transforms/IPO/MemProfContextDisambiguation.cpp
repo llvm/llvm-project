@@ -2987,12 +2987,11 @@ IndexCallsiteContextGraph::IndexCallsiteContextGraph(
       auto *FS = dyn_cast<FunctionSummary>(S.get());
       if (!FS)
         continue;
-      // ModuleSummaryAnalysis marks functions whose block addresses escape as
-      // not eligible for import (see hasEscapingBlockAddress), along with
-      // other functions that are unsafe to copy into another function. Don't
-      // consider those for cloning. Their allocation versions stay unassigned,
-      // so the backends leave those allocations with the default behavior.
-      if (FS->notEligibleToImport()) {
+      // ModuleSummaryAnalysis marks functions whose block addresses escape with
+      // HasEscapingBlockAddress (see hasEscapingBlockAddress). Don't consider
+      // those for cloning. Their allocation versions stay unassigned, so the
+      // backends leave those allocations with the default behavior.
+      if (FS->fflags().HasEscapingBlockAddress) {
         if (!FS->allocs().empty() || !FS->callsites().empty())
           NumFuncsSkippedUnsafeToClone++;
         continue;
@@ -3545,6 +3544,16 @@ bool ModuleCallsiteContextGraph::calleeMatchesFunc(
     return false;
   }
 
+  // Reject the discovered tail-call chain if any intermediate function is
+  // unsafe to clone (see hasEscapingBlockAddress). Checking here rather than
+  // during the search preserves multi-chain ambiguity detection.
+  if (llvm::any_of(FoundCalleeChain, [](const auto &Entry) {
+        return hasEscapingBlockAddress(*Entry.second);
+      })) {
+    FoundCalleeChain.clear();
+    return false;
+  }
+
   return true;
 }
 
@@ -3717,6 +3726,14 @@ bool IndexCallsiteContextGraph::calleeMatchesFunc(
       FoundProfiledCalleeNonUniquelyCount++;
     return false;
   }
+
+  // Reject the discovered tail-call chain if any intermediate function has
+  // escaping block addresses and is therefore unsafe to clone. Checking here
+  // rather than during the search preserves multi-chain ambiguity detection.
+  if (llvm::any_of(FoundCalleeVIChain, [](const auto &Entry) {
+        return Entry.second->fflags().HasEscapingBlockAddress;
+      }))
+    return false;
 
   // Now that we know the chain is unique, synthesize a CallsiteInfo for each
   // tail call in it, if one hasn't already been synthesized (e.g. for a chain
@@ -5188,6 +5205,8 @@ ModuleCallsiteContextGraph::cloneFunctionForCallsite(
     FuncInfo &Func, CallInfo &Call, DenseMap<CallInfo, CallInfo> &CallMap,
     std::vector<CallInfo> &CallsWithMetadataInFunc, unsigned CloneNo) {
   // Use existing LLVM facilities for cloning and obtaining Call in clone
+  assert(!hasEscapingBlockAddress(*Func.func()) &&
+         "Attempting to clone function with escaping block address");
   ValueToValueMapTy VMap;
   auto *NewFunc = CloneFunction(Func.func(), VMap);
   // Clones are only called directly and never have their address taken, so
@@ -6876,6 +6895,8 @@ static SmallVector<std::unique_ptr<ValueToValueMapTy>, 4> createFunctionClones(
       CloneFuncAliases(Func, I);
       continue;
     }
+    assert(!hasEscapingBlockAddress(F) &&
+           "Attempting to clone function with escaping block address");
     auto *NewF = CloneFunction(&F, *VMaps.back());
     HashToFunc[Hash] = {NewF, I};
     FunctionClonesThinBackend++;
