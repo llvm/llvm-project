@@ -71,6 +71,7 @@ export namespace std {
 #if _LIBCPP_STD_VER >= 29
   // [numeric.clmul], carry-less product
   using std::wide_result;
+
   using std::clmul;
   using std::widening_clmul;
 #endif // _LIBCPP_STD_VER >= 29
