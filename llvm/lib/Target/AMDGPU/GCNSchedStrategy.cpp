@@ -2157,8 +2157,9 @@ void LiveIntervalRPStage::finalizeGCNRegion() {
 }
 
 bool GCNSchedStage::mayCauseSpilling(unsigned WavesAfter) {
+  // Ignore occupancy above the number of waves retained for the function.
   if (WavesAfter <= MFI.getMinWavesPerEU() && isRegionWithExcessRP() &&
-      !PressureAfter.less(MF, PressureBefore)) {
+      !PressureAfter.less(MF, PressureBefore, DAG.MinOccupancy)) {
     LLVM_DEBUG(dbgs() << "New pressure will result in more spilling.\n");
     return true;
   }
@@ -2180,7 +2181,7 @@ bool GCNSchedStage::reducesLatency() {
 bool GCNSchedStage::shouldRevertInitialSchedule(unsigned WavesAfter) {
   if (!mayCauseSpilling(WavesAfter))
     return false;
-  if (PressureBefore.less(MF, PressureAfter))
+  if (PressureBefore.less(MF, PressureAfter, DAG.MinOccupancy))
     return true;
 
   if (!reducesLatency()) {
