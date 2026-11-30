@@ -41,8 +41,10 @@ struct LowerDeallocationsOptions {
 
   /// Allocation id function: Generate an `index` value that identifies the
   /// allocation a buffer belongs to. The values generated for two buffers must
-  /// be equal if and only if the buffers belong to the same allocation. Fails
-  /// if the allocation cannot be identified.
+  /// be equal if and only if the buffers belong to the same allocation. The
+  /// value is an `index` because the lowering stores the ids of the operands
+  /// of a `bufferization.dealloc` in a `memref<?xindex>`, which it passes to
+  /// the dealloc helper function. Fails if the allocation cannot be identified.
   using AllocationIdFn =
       std::function<FailureOr<Value>(OpBuilder &, Location, Value)>;
 
