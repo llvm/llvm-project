@@ -7521,6 +7521,15 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
          "Expected the Mask to match the return size if given");
   assert(SrcTy->getScalarType() == DstTy->getScalarType() &&
          "Expected the same scalar types");
+  // Cost a widening permute whose result spans several registers as the same
+  // permute of the source padded to the result length, so that the mask is
+  // split by the result registers.
+  if (auto *FixedSrcTy = dyn_cast<FixedVectorType>(SrcTy);
+      Kind == TTI::SK_PermuteSingleSrc && FixedSrcTy &&
+      Mask.size() > FixedSrcTy->getNumElements() &&
+      FixedSrcTy->getScalarSizeInBits() * Mask.size() > 128)
+    return getShuffleCost(Kind, DstTy, DstTy, CostKind, Mask, Index, SubTp,
+                          Args, CtxI, VIC);
   if (VIC == TTI::VectorInstrContext::SplatOpFolded) {
     int TmpIndex = Index;
     VectorType *TmpSubTp = SubTp;
