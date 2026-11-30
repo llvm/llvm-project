@@ -85,9 +85,6 @@ class SparcAsmParser : public MCTargetAsmParser {
   bool parseExprWithSpecifier(const MCExpr *&Res, SMLoc &E);
   bool parseDataExpr(const MCExpr *&Res) override;
 
-  unsigned validateTargetOperandClass(MCParsedAsmOperand &Op,
-                                      unsigned Kind) override;
-
   // Custom parse functions for Sparc specific operands.
   ParseStatus parseMEMOperand(OperandVector &Operands);
 
@@ -121,6 +118,7 @@ class SparcAsmParser : public MCTargetAsmParser {
 
   // Check if mnemonic is valid.
   MatchResultTy mnemonicIsValid(StringRef Mnemonic, unsigned VariantID);
+  bool mnemonicTakesBranchModifiers(StringRef Mnemonic);
 
   // returns true if Tok is matched to a register and returns register in RegNo.
   MCRegister matchRegisterName(const AsmToken &Tok, unsigned &RegKind);
@@ -170,34 +168,6 @@ public:
     Sparc::I0, Sparc::I1, Sparc::I2, Sparc::I3,
     Sparc::I4, Sparc::I5, Sparc::I6, Sparc::I7 };
 
-  static const MCPhysReg DoubleRegs[32] = {
-    Sparc::D0,  Sparc::D1,  Sparc::D2,  Sparc::D3,
-    Sparc::D4,  Sparc::D5,  Sparc::D6,  Sparc::D7,
-    Sparc::D8,  Sparc::D9,  Sparc::D10, Sparc::D11,
-    Sparc::D12, Sparc::D13, Sparc::D14, Sparc::D15,
-    Sparc::D16, Sparc::D17, Sparc::D18, Sparc::D19,
-    Sparc::D20, Sparc::D21, Sparc::D22, Sparc::D23,
-    Sparc::D24, Sparc::D25, Sparc::D26, Sparc::D27,
-    Sparc::D28, Sparc::D29, Sparc::D30, Sparc::D31 };
-
-  static const MCPhysReg QuadFPRegs[32] = {
-    Sparc::Q0,  Sparc::Q1,  Sparc::Q2,  Sparc::Q3,
-    Sparc::Q4,  Sparc::Q5,  Sparc::Q6,  Sparc::Q7,
-    Sparc::Q8,  Sparc::Q9,  Sparc::Q10, Sparc::Q11,
-    Sparc::Q12, Sparc::Q13, Sparc::Q14, Sparc::Q15 };
-
-  static const MCPhysReg IntPairRegs[] = {
-    Sparc::G0_G1, Sparc::G2_G3, Sparc::G4_G5, Sparc::G6_G7,
-    Sparc::O0_O1, Sparc::O2_O3, Sparc::O4_O5, Sparc::O6_O7,
-    Sparc::L0_L1, Sparc::L2_L3, Sparc::L4_L5, Sparc::L6_L7,
-    Sparc::I0_I1, Sparc::I2_I3, Sparc::I4_I5, Sparc::I6_I7};
-
-  static const MCPhysReg CoprocPairRegs[] = {
-    Sparc::C0_C1,   Sparc::C2_C3,   Sparc::C4_C5,   Sparc::C6_C7,
-    Sparc::C8_C9,   Sparc::C10_C11, Sparc::C12_C13, Sparc::C14_C15,
-    Sparc::C16_C17, Sparc::C18_C19, Sparc::C20_C21, Sparc::C22_C23,
-    Sparc::C24_C25, Sparc::C26_C27, Sparc::C28_C29, Sparc::C30_C31};
-
 namespace {
 
 /// SparcOperand - Instances of this class represent a parsed Sparc machine
@@ -207,12 +177,6 @@ public:
   enum RegisterKind {
     rk_None,
     rk_IntReg,
-    rk_IntPairReg,
-    rk_FloatReg,
-    rk_DoubleReg,
-    rk_QuadReg,
-    rk_CoprocReg,
-    rk_CoprocPairReg,
     rk_Special,
   };
 
@@ -305,19 +269,6 @@ public:
 
   bool isIntReg() const {
     return (Kind == k_Register && Reg.Kind == rk_IntReg);
-  }
-
-  bool isFloatReg() const {
-    return (Kind == k_Register && Reg.Kind == rk_FloatReg);
-  }
-
-  bool isFloatOrDoubleReg() const {
-    return (Kind == k_Register && (Reg.Kind == rk_FloatReg
-                                   || Reg.Kind == rk_DoubleReg));
-  }
-
-  bool isCoprocReg() const {
-    return (Kind == k_Register && Reg.Kind == rk_CoprocReg);
   }
 
   StringRef getToken() const {
@@ -531,72 +482,6 @@ public:
     return Op;
   }
 
-  static bool MorphToIntPairReg(SparcOperand &Op) {
-    MCRegister Reg = Op.getReg();
-    assert(Op.Reg.Kind == rk_IntReg);
-    unsigned regIdx = 32;
-    if (Reg >= Sparc::G0 && Reg <= Sparc::G7)
-      regIdx = Reg - Sparc::G0;
-    else if (Reg >= Sparc::O0 && Reg <= Sparc::O7)
-      regIdx = Reg - Sparc::O0 + 8;
-    else if (Reg >= Sparc::L0 && Reg <= Sparc::L7)
-      regIdx = Reg - Sparc::L0 + 16;
-    else if (Reg >= Sparc::I0 && Reg <= Sparc::I7)
-      regIdx = Reg - Sparc::I0 + 24;
-    if (regIdx % 2 || regIdx > 31)
-      return false;
-    Op.Reg.Reg = IntPairRegs[regIdx / 2];
-    Op.Reg.Kind = rk_IntPairReg;
-    return true;
-  }
-
-  static bool MorphToDoubleReg(SparcOperand &Op) {
-    MCRegister Reg = Op.getReg();
-    assert(Op.Reg.Kind == rk_FloatReg);
-    unsigned regIdx = Reg - Sparc::F0;
-    if (regIdx % 2 || regIdx > 31)
-      return false;
-    Op.Reg.Reg = DoubleRegs[regIdx / 2];
-    Op.Reg.Kind = rk_DoubleReg;
-    return true;
-  }
-
-  static bool MorphToQuadReg(SparcOperand &Op) {
-    MCRegister Reg = Op.getReg();
-    unsigned regIdx = 0;
-    switch (Op.Reg.Kind) {
-    default: llvm_unreachable("Unexpected register kind!");
-    case rk_FloatReg:
-      regIdx = Reg - Sparc::F0;
-      if (regIdx % 4 || regIdx > 31)
-        return false;
-      Reg = QuadFPRegs[regIdx / 4];
-      break;
-    case rk_DoubleReg:
-      regIdx =  Reg - Sparc::D0;
-      if (regIdx % 2 || regIdx > 31)
-        return false;
-      Reg = QuadFPRegs[regIdx / 2];
-      break;
-    }
-    Op.Reg.Reg = Reg;
-    Op.Reg.Kind = rk_QuadReg;
-    return true;
-  }
-
-  static bool MorphToCoprocPairReg(SparcOperand &Op) {
-    MCRegister Reg = Op.getReg();
-    assert(Op.Reg.Kind == rk_CoprocReg);
-    unsigned regIdx = 32;
-    if (Reg >= Sparc::C0 && Reg <= Sparc::C31)
-      regIdx = Reg - Sparc::C0;
-    if (regIdx % 2 || regIdx > 31)
-      return false;
-    Op.Reg.Reg = CoprocPairRegs[regIdx / 2];
-    Op.Reg.Kind = rk_CoprocPairReg;
-    return true;
-  }
-
   static std::unique_ptr<SparcOperand>
   MorphToMEMrr(MCRegister Base, std::unique_ptr<SparcOperand> Op) {
     MCRegister offsetReg = Op->getReg();
@@ -668,6 +553,17 @@ SparcAsmParser::mnemonicIsValid(StringRef Mnemonic, unsigned VariantID) {
       return Match_Success;
   }
   return Match_MissingFeature;
+}
+
+/// Return true if some form of the instruction takes branch modifiers
+/// (",a", ",pn" or ",pt") right after the mnemonic.
+bool SparcAsmParser::mnemonicTakesBranchModifiers(StringRef Mnemonic) {
+  auto MnemonicRange = std::equal_range(
+      std::begin(MatchTable0), std::end(MatchTable0), Mnemonic, LessOpcode());
+  return llvm::any_of(make_range(MnemonicRange), [](const MatchEntry &E) {
+    return E.Classes[0] == MCK_a || E.Classes[0] == MCK_pn ||
+           E.Classes[0] == MCK_pt;
+  });
 }
 
 bool SparcAsmParser::expandSET(MCInst &Inst, SMLoc IDLoc,
@@ -997,18 +893,24 @@ bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
   // apply mnemonic aliases, if any, so that we can parse operands correctly.
   applyMnemonicAliases(Name, getAvailableFeatures(), 0);
 
+  // An operand parser that fails has already reported an error. If nothing
+  // matched, report a generic one.
+  auto OperandFailed = [&](ParseStatus Res) {
+    if (Res.isFailure())
+      return true;
+    return Error(getLexer().getLoc(), "unexpected token");
+  };
+
   if (getLexer().isNot(AsmToken::EndOfStatement)) {
     // Read the first operand.
-    if (getLexer().is(AsmToken::Comma)) {
-      if (!parseBranchModifiers(Operands).isSuccess()) {
-        SMLoc Loc = getLexer().getLoc();
-        return Error(Loc, "unexpected token");
-      }
+    if (getLexer().is(AsmToken::Comma) && mnemonicTakesBranchModifiers(Name)) {
+      ParseStatus Res = parseBranchModifiers(Operands);
+      if (!Res.isSuccess())
+        return OperandFailed(Res);
     }
-    if (!parseOperand(Operands, Name).isSuccess()) {
-      SMLoc Loc = getLexer().getLoc();
-      return Error(Loc, "unexpected token");
-    }
+    ParseStatus Res = parseOperand(Operands, Name);
+    if (!Res.isSuccess())
+      return OperandFailed(Res);
 
     while (getLexer().is(AsmToken::Comma) || getLexer().is(AsmToken::Plus)) {
       if (getLexer().is(AsmToken::Plus)) {
@@ -1017,10 +919,9 @@ bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
       }
       Parser.Lex(); // Eat the comma or plus.
       // Parse and remember the operand.
-      if (!parseOperand(Operands, Name).isSuccess()) {
-        SMLoc Loc = getLexer().getLoc();
-        return Error(Loc, "unexpected token");
-      }
+      Res = parseOperand(Operands, Name);
+      if (!Res.isSuccess())
+        return OperandFailed(Res);
     }
   }
   if (getLexer().isNot(AsmToken::EndOfStatement)) {
@@ -1075,8 +976,9 @@ ParseStatus SparcAsmParser::parseMEMOperand(OperandVector &Operands) {
   SMLoc S, E;
 
   std::unique_ptr<SparcOperand> LHS;
-  if (!parseSparcAsmOperand(LHS).isSuccess())
-    return ParseStatus::NoMatch;
+  ParseStatus Res = parseSparcAsmOperand(LHS);
+  if (!Res.isSuccess())
+    return Res;
 
   // Single immediate operand
   if (LHS->isImm()) {
@@ -1094,8 +996,11 @@ ParseStatus SparcAsmParser::parseMEMOperand(OperandVector &Operands) {
     (void)Parser.parseOptionalToken(AsmToken::Plus);
 
     std::unique_ptr<SparcOperand> RHS;
-    if (!parseSparcAsmOperand(RHS).isSuccess())
-      return ParseStatus::NoMatch;
+    Res = parseSparcAsmOperand(RHS);
+    if (Res.isNoMatch())
+      return Error(getLoc(), "expected register or immediate");
+    if (Res.isFailure())
+      return Res;
 
     if (RHS->isReg() && !RHS->isIntReg())
       return Error(RHS->getStartLoc(),
@@ -1224,7 +1129,10 @@ ParseStatus SparcAsmParser::parseMembarTag(OperandVector &Operands) {
   int64_t ImmVal = 0;
 
   std::unique_ptr<SparcOperand> Mask;
-  if (parseSparcAsmOperand(Mask).isSuccess()) {
+  ParseStatus Res = parseSparcAsmOperand(Mask);
+  if (Res.isFailure())
+    return Res;
+  if (Res.isSuccess()) {
     if (!Mask->isImm() || !Mask->getImm()->evaluateAsAbsolute(ImmVal) ||
         ImmVal < 0 || ImmVal > 127)
       return Error(S, "invalid membar mask number");
@@ -1349,7 +1257,7 @@ ParseStatus SparcAsmParser::parseCallTarget(OperandVector &Operands) {
 
   const MCExpr *DestValue;
   if (getParser().parseExpression(DestValue))
-    return ParseStatus::NoMatch;
+    return ParseStatus::Failure;
 
   Operands.push_back(SparcOperand::CreateImm(DestValue, S, E));
   return ParseStatus::Success;
@@ -1376,13 +1284,13 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
         Mnemonic == "casx" || Mnemonic == "casxl" || Mnemonic == "casxa") {
       SMLoc S = Parser.getTok().getLoc();
       if (getLexer().getKind() != AsmToken::Percent)
-        return ParseStatus::NoMatch;
+        return Error(getLoc(), "expected register name");
       Parser.Lex(); // eat %
 
       unsigned RegKind;
       MCRegister Reg = matchRegisterName(Parser.getTok(), RegKind);
       if (!Reg)
-        return ParseStatus::NoMatch;
+        return Error(getLoc(), "expected register name");
 
       Parser.Lex(); // Eat the identifier token.
       SMLoc E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer()-1);
@@ -1390,13 +1298,15 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
       Res = ParseStatus::Success;
     } else {
       Res = parseMEMOperand(Operands);
+      if (Res.isNoMatch())
+        return Error(getLoc(), "expected register or immediate");
     }
 
     if (!Res.isSuccess())
       return Res;
 
     if (!getLexer().is(AsmToken::RBrac))
-      return ParseStatus::Failure;
+      return Error(getLoc(), "expected ']'");
 
     Operands.push_back(SparcOperand::CreateToken("]",
                                                  Parser.getTok().getLoc()));
@@ -1405,11 +1315,14 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
     // Parse an optional address-space identifier after the address.
     // This will be either an immediate constant expression, or, on 64-bit
     // processors, the %asi register.
+    StringRef MalformedASITag =
+        is64Bit() ? "malformed ASI tag, must be %asi, a constant integer "
+                    "expression, or a named tag"
+                  : "malformed ASI tag, must be a constant integer expression";
     if (getLexer().is(AsmToken::Percent)) {
       SMLoc S = Parser.getTok().getLoc();
       if (!is64Bit())
-        return Error(
-            S, "malformed ASI tag, must be a constant integer expression");
+        return Error(S, MalformedASITag);
 
       Parser.Lex(); // Eat the %.
       const AsmToken Tok = Parser.getTok();
@@ -1439,23 +1352,26 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
         return ParseStatus::Success;
       }
 
-      return Error(S, "malformed ASI tag, must be %asi, a constant integer "
-                      "expression, or a named tag");
+      return Error(S, MalformedASITag);
     }
 
     // If we're not at the end of statement and the next token is not a comma,
     // then it is an immediate ASI value.
     if (getLexer().isNot(AsmToken::EndOfStatement) &&
-        getLexer().isNot(AsmToken::Comma))
-      return parseASITag(Operands);
+        getLexer().isNot(AsmToken::Comma)) {
+      Res = parseASITag(Operands);
+      if (Res.isNoMatch())
+        return Error(getLoc(), MalformedASITag);
+      return Res;
+    }
     return ParseStatus::Success;
   }
 
   std::unique_ptr<SparcOperand> Op;
 
   Res = parseSparcAsmOperand(Op);
-  if (!Res.isSuccess() || !Op)
-    return ParseStatus::Failure;
+  if (!Res.isSuccess())
+    return Res;
 
   // Push the parsed operand into the list of operands
   Operands.push_back(std::move(Op));
@@ -1471,7 +1387,8 @@ SparcAsmParser::parseSparcAsmOperand(std::unique_ptr<SparcOperand> &Op) {
 
   Op = nullptr;
   switch (getLexer().getKind()) {
-  default:  break;
+  default:
+    return ParseStatus::NoMatch;
 
   case AsmToken::Percent: {
     Parser.Lex(); // Eat the '%'.
@@ -1488,17 +1405,17 @@ SparcAsmParser::parseSparcAsmOperand(std::unique_ptr<SparcOperand> &Op) {
         Op = SparcOperand::CreateToken("%xcc", S);
       else
         Op = SparcOperand::CreateReg(Reg, RegKind, S, E);
-      break;
+      return ParseStatus::Success;
     }
     ParseStatus Res = matchSparcAsmModifiers(EVal, E);
-    if (Res.isSuccess()) {
-      E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
-      Op = SparcOperand::CreateImm(EVal, S, E);
-    } else if (Res.isNoMatch()) {
-      // Neither a register name nor a relocation specifier.
-      Error(getLoc(), "invalid register name");
-    }
-    break;
+    // Neither a register name nor a relocation specifier.
+    if (Res.isNoMatch())
+      return Error(getLoc(), "invalid register name");
+    if (Res.isFailure())
+      return Res;
+    E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
+    Op = SparcOperand::CreateImm(EVal, S, E);
+    return ParseStatus::Success;
   }
 
   case AsmToken::Plus:
@@ -1509,12 +1426,11 @@ SparcAsmParser::parseSparcAsmOperand(std::unique_ptr<SparcOperand> &Op) {
   case AsmToken::Dot:
   case AsmToken::Identifier:
     if (getParser().parseExpression(EVal, E))
-      break;
+      return ParseStatus::Failure;
 
     Op = SparcOperand::CreateImm(EVal, S, E);
-    break;
+    return ParseStatus::Success;
   }
-  return Op ? ParseStatus::Success : ParseStatus::Failure;
 }
 
 ParseStatus SparcAsmParser::parseBranchModifiers(OperandVector &Operands) {
@@ -1524,7 +1440,7 @@ ParseStatus SparcAsmParser::parseBranchModifiers(OperandVector &Operands) {
     Parser.Lex(); // Eat the comma
 
     if (!getLexer().is(AsmToken::Identifier))
-      return ParseStatus::Failure;
+      return Error(getLoc(), "expected branch modifier");
     StringRef modName = Parser.getTok().getString();
     if (modName == "a" || modName == "pn" || modName == "pt") {
       Operands.push_back(SparcOperand::CreateToken(modName,
@@ -1551,15 +1467,15 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
     return SP::NoRegister;
 
   StringRef Name = Tok.getString();
-  MCRegister Reg = MatchRegisterName(Name.lower());
+  // Register names are case-sensitive, as in GNU as.
+  MCRegister Reg = MatchRegisterName(Name);
   if (!Reg)
-    Reg = MatchRegisterAltName(Name.lower());
+    Reg = MatchRegisterAltName(Name);
 
   if (Reg) {
-    // Some registers have identical spellings. The generated matcher might
-    // have chosen one or another spelling, e.g. "%fp" or "%i6" might have been
-    // matched to either SP::I6 or SP::I6_I7. Other parts of SparcAsmParser
-    // are not prepared for this, so we do some canonicalization.
+    // Some registers share a spelling (e.g. "f0" for F0/D0/Q0, "sp" for
+    // O6/O6_O7). PositionOrder in SparcRegisterInfo.td makes the generated
+    // matcher return the canonical one.
 
     // See the note in SparcRegisterInfo.td near ASRRegs register class.
     if (Reg == SP::ASR4 && Name == "tick") {
@@ -1571,41 +1487,10 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
       RegKind = SparcOperand::rk_IntReg;
       return Reg;
     }
-    if (MRI.getRegClass(SP::FPRegsRegClassID).contains(Reg)) {
-      RegKind = SparcOperand::rk_FloatReg;
-      return Reg;
-    }
-    if (MRI.getRegClass(SP::CoprocRegsRegClassID).contains(Reg)) {
-      RegKind = SparcOperand::rk_CoprocReg;
-      return Reg;
-    }
 
-    // Canonicalize G0_G1 ... G30_G31 etc. to G0 ... G30.
-    if (MRI.getRegClass(SP::IntPairRegClassID).contains(Reg)) {
-      RegKind = SparcOperand::rk_IntReg;
-      return MRI.getSubReg(Reg, SP::sub_even);
-    }
-
-    // Canonicalize D0 ... D15 to F0 ... F30.
-    if (MRI.getRegClass(SP::DFPRegsRegClassID).contains(Reg)) {
-      // D16 ... D31 do not have sub-registers.
-      if (MCRegister SubReg = MRI.getSubReg(Reg, SP::sub_even)) {
-        RegKind = SparcOperand::rk_FloatReg;
-        return SubReg;
-      }
-      RegKind = SparcOperand::rk_DoubleReg;
-      return Reg;
-    }
-
-    // The generated matcher does not currently return QFP registers.
-    // If it changes, we will need to handle them in a similar way.
+    // The generated matcher never returns QFP registers because of
+    // PositionOrder.
     assert(!MRI.getRegClass(SP::QFPRegsRegClassID).contains(Reg));
-
-    // Canonicalize C0_C1 ... C30_C31 to C0 ... C30.
-    if (MRI.getRegClass(SP::CoprocPairRegClassID).contains(Reg)) {
-      RegKind = SparcOperand::rk_CoprocReg;
-      return MRI.getSubReg(Reg, SP::sub_even);
-    }
 
     // Other registers do not need special handling.
     RegKind = SparcOperand::rk_Special;
@@ -1615,10 +1500,20 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
   // If we still have no match, try custom parsing.
   // Not all registers and their spellings are modeled in td files.
 
+  // O6 and I6 have primary AsmNames "sp" and "fp", so handle "%o6"/"%i6" here.
+  if (Name == "o6") {
+    RegKind = SparcOperand::rk_IntReg;
+    return SP::O6;
+  }
+  if (Name == "i6") {
+    RegKind = SparcOperand::rk_IntReg;
+    return SP::I6;
+  }
+
   // %r0 - %r31
   unsigned RegNo;
-  if (Name.starts_with_insensitive("r") &&
-      !Name.drop_front().getAsInteger(10, RegNo) && RegNo <= 31) {
+  if (Name.starts_with("r") && !Name.drop_front().getAsInteger(10, RegNo) &&
+      RegNo <= 31) {
     RegKind = SparcOperand::rk_IntReg;
     return IntRegs[RegNo];
   }
@@ -1817,31 +1712,4 @@ LLVMInitializeSparcAsmParser() {
   RegisterMCAsmParser<SparcAsmParser> A(getTheSparcTarget());
   RegisterMCAsmParser<SparcAsmParser> B(getTheSparcV9Target());
   RegisterMCAsmParser<SparcAsmParser> C(getTheSparcelTarget());
-}
-
-unsigned SparcAsmParser::validateTargetOperandClass(MCParsedAsmOperand &GOp,
-                                                    unsigned Kind) {
-  SparcOperand &Op = (SparcOperand &)GOp;
-  if (Op.isFloatOrDoubleReg()) {
-    switch (Kind) {
-    default: break;
-    case MCK_DFPRegs:
-      if (!Op.isFloatReg() || SparcOperand::MorphToDoubleReg(Op))
-        return MCTargetAsmParser::Match_Success;
-      break;
-    case MCK_QFPRegs:
-      if (SparcOperand::MorphToQuadReg(Op))
-        return MCTargetAsmParser::Match_Success;
-      break;
-    }
-  }
-  if (Op.isIntReg() && Kind == MCK_IntPair) {
-    if (SparcOperand::MorphToIntPairReg(Op))
-      return MCTargetAsmParser::Match_Success;
-  }
-  if (Op.isCoprocReg() && Kind == MCK_CoprocPair) {
-     if (SparcOperand::MorphToCoprocPairReg(Op))
-       return MCTargetAsmParser::Match_Success;
-   }
-  return Match_InvalidOperand;
 }
