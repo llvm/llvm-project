@@ -784,7 +784,6 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
   uint64_t DstTySize = DstTy.getScalarSizeInBits();
 
   SmallVector<Constant *, 4> CstIdxs;
-  bool AllConstantLike = true;
   for (unsigned i = 0; i < BuildVector.getNumSources(); ++i) {
     Register Source = BuildVector.getSourceReg(i);
 
@@ -804,56 +803,22 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
       CstIdxs.emplace_back(UndefValue::get(Type::getIntNTy(Ctx, DstTySize)));
       continue;
     }
-    AllConstantLike = false;
-    break;
-  }
-
-  if (AllConstantLike) {
-    Constant *ConstVal = ConstantVector::get(CstIdxs);
-
-    const DataLayout &DL = MIRBuilder.getDataLayout();
-    unsigned AddrSpace = DL.getDefaultGlobalsAddressSpace();
-    Align Alignment(DL.getABITypeAlign(ConstVal->getType()));
-    auto Addr = MIRBuilder.buildConstantPool(
-        LLT::pointer(AddrSpace, DL.getPointerSizeInBits(AddrSpace)),
-        MF.getConstantPool()->getConstantPoolIndex(ConstVal, Alignment));
-    MachineMemOperand *MMO =
-        MF.getMachineMemOperand(MachinePointerInfo::getConstantPool(MF),
-                                MachineMemOperand::MOLoad, DstTy, Alignment);
-
-    MIRBuilder.buildLoad(Dst, Addr, *MMO);
-    MI.eraseFromParent();
-    return true;
-  }
-
-  // Non-constant BUILD_VECTOR (e.g. after scalarizing G_MUL on <16 x s8>).
-  // Lower through a stack temporary so the Legalizer can finish its own
-  // scalarization artifacts instead of aborting (#216655).
-  LLT EltTy = DstTy.getElementType();
-  if (!EltTy.isByteSized())
     return false;
-  TypeSize VecBytes = DstTy.getSizeInBytes();
-  Align Alignment = Helper.getStackTemporaryAlignment(DstTy);
-  MachinePointerInfo PtrInfo;
-  auto SlotPointer = Helper.createStackTemporary(VecBytes, Alignment, PtrInfo);
-  Register Base = SlotPointer.getReg(0);
-  LLT PtrTy = MRI.getType(Base);
-  unsigned EltBytes = EltTy.getSizeInBytes();
-
-  for (unsigned i = 0; i < BuildVector.getNumSources(); ++i) {
-    Register Source = BuildVector.getSourceReg(i);
-    auto Off = MIRBuilder.buildConstant(LLT::scalar(PtrTy.getSizeInBits()),
-                                        i * EltBytes);
-    auto Addr = MIRBuilder.buildPtrAdd(PtrTy, Base, Off);
-    MachineMemOperand *StoreMMO = MF.getMachineMemOperand(
-        PtrInfo.getWithOffset(i * EltBytes), MachineMemOperand::MOStore, EltTy,
-        Align(EltBytes));
-    MIRBuilder.buildStore(Source, Addr, *StoreMMO);
   }
 
-  MachineMemOperand *LoadMMO = MF.getMachineMemOperand(
-      PtrInfo, MachineMemOperand::MOLoad, DstTy, Alignment);
-  MIRBuilder.buildLoad(Dst, SlotPointer, *LoadMMO);
+  Constant *ConstVal = ConstantVector::get(CstIdxs);
+
+  const DataLayout &DL = MIRBuilder.getDataLayout();
+  unsigned AddrSpace = DL.getDefaultGlobalsAddressSpace();
+  Align Alignment(DL.getABITypeAlign(ConstVal->getType()));
+  auto Addr = MIRBuilder.buildConstantPool(
+      LLT::pointer(AddrSpace, DL.getPointerSizeInBits(AddrSpace)),
+      MF.getConstantPool()->getConstantPoolIndex(ConstVal, Alignment));
+  MachineMemOperand *MMO =
+      MF.getMachineMemOperand(MachinePointerInfo::getConstantPool(MF),
+                              MachineMemOperand::MOLoad, DstTy, Alignment);
+
+  MIRBuilder.buildLoad(Dst, Addr, *MMO);
   MI.eraseFromParent();
   return true;
 }
