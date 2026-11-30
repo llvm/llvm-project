@@ -38,7 +38,6 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
-#include <cstring>
 #include <optional>
 #include <string>
 #include <system_error>

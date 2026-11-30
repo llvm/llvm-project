@@ -14,7 +14,7 @@
 /// ----------------------
 /// 1. MIR2VecVocabProvider - Core vocabulary loading logic (no PM dependency)
 ///    - Can be used standalone or wrapped by the pass manager
-///    - Requires MachineModuleInfo with parsed machine functions
+///    - Requires MachineModuleInfo and a module with a function definition
 ///
 /// 2. MIR2VecVocabLegacyAnalysis - Pass manager wrapper (ImmutablePass)
 ///    - Integrated and used by llc -print-mir2vec
@@ -62,7 +62,6 @@ namespace llvm {
 
 class Module;
 class raw_ostream;
-class LLVMContext;
 class MIR2VecVocabLegacyAnalysis;
 class TargetInstrInfo;
 
@@ -482,7 +481,7 @@ class MIR2VecVocabAnalysis : public AnalysisInfoMixin<MIR2VecVocabAnalysis> {
   LLVM_ABI static AnalysisKey Key;
 
 public:
-  using Result = mir2vec::MIRVocabulary;
+  using Result = const mir2vec::MIRVocabulary;
   LLVM_ABI Result run(Module &M, ModuleAnalysisManager &MAM);
 };
 

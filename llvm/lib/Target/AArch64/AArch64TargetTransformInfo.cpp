@@ -608,15 +608,6 @@ AArch64TTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
   return AArch64TTIImpl::getIntImmCost(Imm, Ty, CostKind);
 }
 
-TargetTransformInfo::PopcntSupportKind
-AArch64TTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  if (TyWidth == 32 || TyWidth == 64)
-    return TTI::PSK_FastHardware;
-  // TODO: AArch64TargetLowering::LowerCTPOP() supports 128bit popcount.
-  return TTI::PSK_Software;
-}
-
 InstructionCost AArch64TTIImpl::getBranchMispredictPenalty() const {
   // MispredictPenalty is defined per-CPU in AArch64Sched*.td (e.g.,
   // AArch64SchedNeoverseV2.td).
@@ -2520,7 +2511,7 @@ static std::optional<Instruction *> instCombineXorSVECmpCC(InstCombiner &IC,
                                                            IntrinsicInst &II) {
   if (!II.hasOneUse())
     return std::nullopt;
-  auto *User = cast<Instruction>(*II.user_begin());
+  auto *User = *II.user_begin();
   if (!match(User, m_c_Xor(m_Specific(&II), m_Specific(II.getOperand(0)))))
     return std::nullopt;
 
@@ -2559,9 +2550,8 @@ static std::optional<Instruction *> instCombineZExtSVECmpNE(InstCombiner &IC,
       !match(II.getOperand(2), m_Zero()))
     return std::nullopt;
 
-  for (auto *U : II.users()) {
-    if (match(U, m_ZExt(m_Specific(&II)))) {
-      auto *User = cast<Instruction>(U);
+  for (Instruction *User : II.users()) {
+    if (match(User, m_ZExt(m_Specific(&II)))) {
       Type *Ty = II.getOperand(1)->getType();
       if (User->getType() != Ty)
         continue;
@@ -4156,8 +4146,7 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
 
     InstructionCost MaxAbsorbedCost = 0;
     bool AllUsersAbsorbCast = true;
-    for (const User *U : I->users()) {
-      auto *Usr = cast<Instruction>(U);
+    for (const Instruction *Usr : I->users()) {
       std::optional<InstructionCost> UserCost = GetUserAbsorbedCastCost(Usr);
       if (!UserCost) {
         AllUsersAbsorbCast = false;
@@ -6651,7 +6640,8 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
       if (SizeWithUC > MaxSizeWithUC)
         break;
       unsigned LineRemainder = SizeWithUC % MaxInstsPerLine;
-      if (LineRemainder == 0 || BestLineRemainder < LineRemainder) {
+      if (LineRemainder == 0 ||
+          (BestLineRemainder != 0 && BestLineRemainder < LineRemainder)) {
         BestUC = UC;
         BestLineRemainder = LineRemainder;
       }
@@ -6673,8 +6663,8 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
         if (isa<LoadInst>(&I)) {
           LoadedValuesPlus.insert(&I);
           // Include in-loop 1st users of loaded values.
-          for (auto *U : I.users())
-            if (L->contains(cast<Instruction>(U)))
+          for (Instruction *U : I.users())
+            if (L->contains(U))
               LoadedValuesPlus.insert(U);
         } else
           Stores.push_back(cast<StoreInst>(&I));

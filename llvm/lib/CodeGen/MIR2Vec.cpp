@@ -542,7 +542,7 @@ MIR2VecVocabProvider::getVocabulary(const Module &M) {
   auto Defs = M.getFunctionDefs();
   if (Defs.empty())
     return createStringError(errc::invalid_argument,
-                             "No machine functions found in module");
+                             "No function definitions found in module");
   return buildVocabulary(*MMI.getTarget().getSubtargetImpl(*Defs.begin()));
 }
 
