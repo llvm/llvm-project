@@ -91,9 +91,9 @@ public:
   lldb::ThreadSP GetThreadAtIndex(uint32_t idx, bool can_update = true);
 
   // The ThreadCollection versions, which also clear m_tid_to_index.
-  void AddThread(const lldb::ThreadSP &thread_sp) override;
-  void AddThreadSortedByIndexID(const lldb::ThreadSP &thread_sp) override;
-  void InsertThread(const lldb::ThreadSP &thread_sp, uint32_t idx) override;
+  void AddThread(const lldb::ThreadSP &thread_sp);
+  void AddThreadSortedByIndexID(const lldb::ThreadSP &thread_sp);
+  void InsertThread(const lldb::ThreadSP &thread_sp, uint32_t idx);
 
   lldb::ThreadSP FindThreadByID(lldb::tid_t tid, bool can_update = true);
 
