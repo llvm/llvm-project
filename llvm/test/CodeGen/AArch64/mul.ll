@@ -601,3 +601,46 @@ entry:
   %s = mul <4 x i128> %d, %e
   ret <4 x i128> %s
 }
+
+; Both factors are in [-16, -1], so their product fits in nine bits.
+define i32 @negative_mul_known_zero(i32 %a, i32 %b) {
+; CHECK-LABEL: negative_mul_known_zero:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    orr w8, w0, #0xfffffff0
+; CHECK-NEXT:    orr w9, w1, #0xfffffff0
+; CHECK-NEXT:    mul w8, w8, w9
+; CHECK-NEXT:    lsr w0, w8, #9
+; CHECK-NEXT:    ret
+  %x = or i32 %a, -16
+  %y = or i32 %b, -16
+  %mul = mul i32 %x, %y
+  %shift = lshr i32 %mul, 9
+  ret i32 %shift
+}
+
+; The product is in [-112, -1], so shifting right by seven yields -1.
+define i32 @mixed_sign_mul_known_ones(i32 %a, i32 %b) {
+; CHECK-SD-LABEL: mixed_sign_mul_known_ones:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    and w8, w1, #0x6
+; CHECK-SD-NEXT:    orr w9, w0, #0xfffffff0
+; CHECK-SD-NEXT:    orr w8, w8, #0x1
+; CHECK-SD-NEXT:    mul w8, w9, w8
+; CHECK-SD-NEXT:    asr w0, w8, #7
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: mixed_sign_mul_known_ones:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    and w8, w1, #0x7
+; CHECK-GI-NEXT:    orr w9, w0, #0xfffffff0
+; CHECK-GI-NEXT:    orr w8, w8, #0x1
+; CHECK-GI-NEXT:    mul w8, w9, w8
+; CHECK-GI-NEXT:    asr w0, w8, #7
+; CHECK-GI-NEXT:    ret
+  %x = or i32 %a, -16
+  %t = and i32 %b, 7
+  %y = or i32 %t, 1
+  %mul = mul i32 %x, %y
+  %shift = ashr i32 %mul, 7
+  ret i32 %shift
+}
