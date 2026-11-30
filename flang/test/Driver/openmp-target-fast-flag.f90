@@ -1,26 +1,61 @@
 ! REQUIRES: amdgpu-registered-target
 
-! -fopenmp-target-fast is a meta-flag: on the OpenMP offload device compilation
-! it implies -fopenmp-assume-no-thread-state and
+! -fopenmp-target-fast is a meta-flag. It implies
+! -fopenmp-assume-teams-oversubscription and
+! -fopenmp-assume-threads-oversubscription on both the host and the OpenMP
+! offload device compilation, so that both agree on SPMD-no-loop promotion. On
+! the device compilation it also implies -fopenmp-assume-no-thread-state and
 ! -fopenmp-assume-no-nested-parallelism, and forces -O3 unless an explicit
-! optimization level is requested. It is only enabled when explicitly
-! requested; -Ofast does not enable it. -fno-openmp-target-fast disables it.
+! optimization level is requested. It is enabled by default with -Ofast when
+! OpenMP is enabled with the libomp or libiomp5 runtime.
+! -fno-openmp-target-fast disables it, and each implied flag can be disabled
+! individually.
 
 ! RUN: %flang -### -fopenmp --offload-arch=gfx90a -nogpulib -O0 %s 2>&1 \
-! RUN:   | FileCheck -check-prefixes=DefaultTState,DefaultNoNestParallel %s
+! RUN:   | FileCheck -check-prefixes=DefaultOVS,DefaultTState,DefaultNoNestParallel %s
 
 ! RUN: %flang -### -fopenmp --offload-arch=gfx90a -nogpulib -O0 -fopenmp-target-fast %s 2>&1 \
-! RUN:   | FileCheck -check-prefixes=TState,NestParallel %s
+! RUN:   | FileCheck -check-prefixes=OVS,TState,NestParallel %s
 
 ! RUN: %flang -### -fopenmp --offload-arch=gfx90a -nogpulib -fopenmp-target-fast %s 2>&1 \
-! RUN:   | FileCheck -check-prefixes=O3,TState,NestParallel %s
+! RUN:   | FileCheck -check-prefixes=OVS,O3,TState,NestParallel %s
 
 ! RUN: %flang -### -fopenmp --offload-arch=gfx90a -nogpulib -O3 -fno-openmp-target-fast %s 2>&1 \
-! RUN:   | FileCheck -check-prefixes=DefaultTState,DefaultNoNestParallel %s
+! RUN:   | FileCheck -check-prefixes=DefaultOVS,DefaultTState,DefaultNoNestParallel %s
 
-! -Ofast must NOT enable target-fast.
+! -Ofast enables target-fast.
 ! RUN: %flang -### -fopenmp --offload-arch=gfx90a -nogpulib -Ofast %s 2>&1 \
-! RUN:   | FileCheck -check-prefixes=DefaultTState,DefaultNoNestParallel %s
+! RUN:   | FileCheck -check-prefixes=OVS,TState,NestParallel %s
+
+! RUN: %flang -### -fopenmp --offload-arch=gfx90a -nogpulib -Ofast -fno-openmp-target-fast %s 2>&1 \
+! RUN:   | FileCheck -check-prefixes=DefaultOVS,DefaultTState,DefaultNoNestParallel %s
+
+! Without -fopenmp, neither -Ofast nor -fopenmp-target-fast has any effect.
+! RUN: %flang -### -Ofast %s 2>&1 \
+! RUN:   | FileCheck -check-prefixes=DefaultOVS,DefaultTState,DefaultNoNestParallel %s
+! RUN: %flang -### -fopenmp-target-fast %s 2>&1 \
+! RUN:   | FileCheck -check-prefixes=DefaultOVS,DefaultTState,DefaultNoNestParallel %s
+
+! Neither has any effect with an OpenMP runtime library that Flang does not
+! generate OpenMP code for.
+! RUN: %flang -### -fopenmp=libgomp -Ofast %s 2>&1 \
+! RUN:   | FileCheck -check-prefixes=DefaultOVS,DefaultTState,DefaultNoNestParallel %s
+! RUN: %flang -### -fopenmp=libgomp -fopenmp-target-fast %s 2>&1 \
+! RUN:   | FileCheck -check-prefixes=DefaultOVS,DefaultTState,DefaultNoNestParallel %s
+
+! Implied flags can be disabled individually.
+! RUN: %flang -### -fopenmp --offload-arch=gfx90a -nogpulib -fopenmp-target-fast \
+! RUN:   -fno-openmp-assume-teams-oversubscription %s 2>&1 \
+! RUN:   | FileCheck -check-prefixes=NoTeamsOVS %s
+
+! OVS: "-fc1" "-triple" "{{[^"]*}}"{{.*}} "-fopenmp-assume-teams-oversubscription" "-fopenmp-assume-threads-oversubscription"
+! OVS: "-fc1"{{.*}} "-fopenmp-assume-teams-oversubscription" "-fopenmp-assume-threads-oversubscription" "-fopenmp-is-target-device"
+! OVS-NOT: "-fno-openmp-assume-{{(teams|threads)}}-oversubscription"
+! DefaultOVS-NOT: "-f{{(no-)?}}openmp-assume-{{(teams|threads)}}-oversubscription"
+
+! NoTeamsOVS-NOT: "-fopenmp-assume-teams-oversubscription"
+! NoTeamsOVS: "-fopenmp-assume-threads-oversubscription" "-fopenmp-is-target-device"
+! NoTeamsOVS-NOT: "-fopenmp-assume-teams-oversubscription"
 
 ! O3: "-O3"
 
