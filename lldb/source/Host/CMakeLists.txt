@@ -54,12 +54,13 @@ add_host_subdirectory(common
   common/ZipFileResolver.cpp
   )
 
-add_host_subdirectory(common
+# The script interpreter runtime loader is built as a separate library, see
+# below.
+set(RUNTIME_LOADER_SOURCES
   common/ScriptInterpreterRuntimeLoader.cpp
   )
-
 if (LLDB_ENABLE_PYTHON)
-  add_host_subdirectory(common
+  list(APPEND RUNTIME_LOADER_SOURCES
     common/PythonRuntimeLoader.cpp
     )
 endif()
@@ -95,7 +96,7 @@ if (CMAKE_SYSTEM_NAME MATCHES "Windows")
     windows/WindowsFileAction.cpp
     )
   if (LLDB_ENABLE_PYTHON)
-    add_host_subdirectory(windows
+    list(APPEND RUNTIME_LOADER_SOURCES
       windows/PythonRuntimeLoaderWindows.cpp
       )
   endif()
@@ -121,7 +122,7 @@ else()
 
   # Darwin has its own framework-aware implementation.
   if (LLDB_ENABLE_PYTHON AND NOT CMAKE_SYSTEM_NAME MATCHES "Darwin")
-    add_host_subdirectory(posix
+    list(APPEND RUNTIME_LOADER_SOURCES
       posix/PythonRuntimeLoaderPosix.cpp
       )
   endif()
@@ -138,7 +139,7 @@ else()
       macosx/cfcpp/CFCString.cpp
       )
     if (LLDB_ENABLE_PYTHON)
-      add_host_subdirectory(macosx
+      list(APPEND RUNTIME_LOADER_SOURCES
         macosx/PythonRuntimeLoaderDarwin.cpp
         )
     endif()
@@ -215,6 +216,35 @@ if (LLDB_ENABLE_LIBEDIT)
   endif()
 endif()
 
+# The script interpreter runtime loader only depends on LLVMSupport, so that
+# tools which delay-load liblldb (e.g. lldb.exe, or third-party tools such as
+# lldb-mi) can link it and load the script interpreter runtime before liblldb
+# gets loaded. It is installed for that reason.
+set(RUNTIME_LOADER_LIBS)
+if (HAVE_LIBDL)
+  list(APPEND RUNTIME_LOADER_LIBS ${CMAKE_DL_LIBS})
+endif()
+add_lldb_library(lldbHostScriptInterpreterRuntimeLoader NO_INTERNAL_DEPENDENCIES
+  ${RUNTIME_LOADER_SOURCES}
+
+  LINK_COMPONENTS
+    Support
+  LINK_LIBS
+    ${RUNTIME_LOADER_LIBS}
+  )
+source_group(runtimeloader FILES ${RUNTIME_LOADER_SOURCES})
+
+if (NOT LLVM_INSTALL_TOOLCHAIN_ONLY)
+  install(TARGETS lldbHostScriptInterpreterRuntimeLoader
+    COMPONENT lldbHostScriptInterpreterRuntimeLoader
+    ARCHIVE DESTINATION lib${LLVM_LIBDIR_SUFFIX})
+  if (NOT CMAKE_CONFIGURATION_TYPES)
+    add_llvm_install_targets(install-lldbHostScriptInterpreterRuntimeLoader
+                             DEPENDS lldbHostScriptInterpreterRuntimeLoader
+                             COMPONENT lldbHostScriptInterpreterRuntimeLoader)
+  endif()
+endif()
+
 add_lldb_library(lldbHost NO_PLUGIN_DEPENDENCIES
   ${HOST_SOURCES}
 
@@ -224,28 +254,30 @@ add_lldb_library(lldbHost NO_PLUGIN_DEPENDENCIES
     Object
     Support
   LINK_LIBS
+    lldbHostScriptInterpreterRuntimeLoader
     lldbUtility
     ${EXTRA_LIBS}
     ${LLDBObjCLibs}
     ${LLDB_LIBEDIT_LIBS}
   ALLOWED_INTERNAL_DEPENDENCIES
+    lldbHostScriptInterpreterRuntimeLoader
     lldbUtility
     lldbHostMacOSXObjCXX
   )
 
 if (WIN32 AND LLDB_ENABLE_PYTHON)
   if (DEFINED LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME)
-    target_compile_definitions(lldbHost PRIVATE
+    target_compile_definitions(lldbHostScriptInterpreterRuntimeLoader PRIVATE
       LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME="${LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME}")
-    message(STATUS "lldbHost: -DLLDB_PYTHON_RUNTIME_LIBRARY_FILENAME=\"${LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME}\"")
+    message(STATUS "lldbHostScriptInterpreterRuntimeLoader: -DLLDB_PYTHON_RUNTIME_LIBRARY_FILENAME=\"${LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME}\"")
   else()
-    message(STATUS "lldbHost: LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME is NOT defined in this scope")
+    message(STATUS "lldbHostScriptInterpreterRuntimeLoader: LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME is NOT defined in this scope")
   endif()
   if (DEFINED LLDB_PYTHON_DLL_RELATIVE_PATH)
-    target_compile_definitions(lldbHost PRIVATE
+    target_compile_definitions(lldbHostScriptInterpreterRuntimeLoader PRIVATE
       LLDB_PYTHON_DLL_RELATIVE_PATH="${LLDB_PYTHON_DLL_RELATIVE_PATH}")
-    message(STATUS "lldbHost: -DLLDB_PYTHON_DLL_RELATIVE_PATH=\"${LLDB_PYTHON_DLL_RELATIVE_PATH}\"")
+    message(STATUS "lldbHostScriptInterpreterRuntimeLoader: -DLLDB_PYTHON_DLL_RELATIVE_PATH=\"${LLDB_PYTHON_DLL_RELATIVE_PATH}\"")
   else()
-    message(STATUS "lldbHost: LLDB_PYTHON_DLL_RELATIVE_PATH is NOT defined in this scope")
+    message(STATUS "lldbHostScriptInterpreterRuntimeLoader: LLDB_PYTHON_DLL_RELATIVE_PATH is NOT defined in this scope")
   endif()
 endif()

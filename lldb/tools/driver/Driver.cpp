@@ -766,8 +766,9 @@ int main(int argc, char const *argv[]) {
   // plugin is statically linked into liblldb), so the loader needs to find
   // python3xx.dll before lldb.exe's delay-load thunk for liblldb fires on the
   // first SB call below. The runtime loader is statically linked into lldb.exe
-  // via lldbHost (it has no LLDB_API export), so this call does not itself
-  // trigger the liblldb.dll load.
+  // via lldbHostScriptInterpreterRuntimeLoader (it has no LLDB_API export), so
+  // this call does not itself trigger the liblldb.dll load. Third-party tools
+  // that delay-load liblldb can link that library and do the same.
   llvm::Expected<lldb_private::ScriptInterpreterRuntimeLoader &> python_loader =
       lldb_private::ScriptInterpreterRuntimeLoader::Get(eScriptLanguagePython);
   if (!python_loader)

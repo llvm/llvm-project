@@ -344,6 +344,14 @@ are commonly used on Windows.
   Python DLL. It is tried only after loading the DLL by bare name has failed, so
   it acts as a fallback for the OS search order rather than overriding it.
 
+  This search is done by `lldb.exe` before it delay-loads `liblldb.dll`.
+  Third-party tools that link against `liblldb.dll` can do
+  the same: link the installed `lldbHostScriptInterpreterRuntimeLoader` static
+  library, delay-load `liblldb.dll`, and call
+  `lldb_private::ScriptInterpreterRuntimeLoader::Get(lldb::eScriptLanguagePython)`
+  followed by `Load()` from `lldb/Host/ScriptInterpreterRuntimeLoader.h`
+  before the first call into `liblldb.dll`.
+
 Sample command line:
 
 ```
