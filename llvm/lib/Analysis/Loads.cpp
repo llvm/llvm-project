@@ -1134,15 +1134,16 @@ Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
 }
 
 Value *ConstGlobalLoad::buildCanonicalIndex(IRBuilderBase &Builder) const {
-  // If none of nusw (implied by inbounds) or nuw is present, Idx * Stride can
-  // overflow.
-  // Let's assume that Stride is 2 and the wanted value is at offset 0.
-  // Then, there are two possible values for Idx to match offset 0:
-  // 0x00..00, 0x80..00.
-  // In code that checks for index values, emitting 'icmp eq Idx, 0' wouldn't
-  // correct in this case because the comparison is false if Idx was 0x80..00.
-  // We need to erase the highest countr_zero(Stride) bits of Idx to be able to
-  // compare its values against known canonical indices.
+  // If neither nusw (implied by inbounds) nor nuw is present, `Idx * Stride`
+  // can wrap, so multiple index values can address the same offset in the
+  // global. E.g. with a stride of 2, both 0x00..00 and 0x80..00 address offset
+  // 0.
+  //
+  // To be able to compare the index against known element indices with a
+  // single test like `icmp eq CanonicalIdx, 0`, we map all such index values
+  // to one canonical value: the smallest one, obtained by clearing the highest
+  // `countr_zero(Stride)` bits of `Idx`. Since `fromLoadInst` only accepts
+  // power-of-two strides in this case, `CanonicalIdx * Stride` doesn't wrap.
   Value *Idx = Expr.Index;
   unsigned Shift = Expr.Scale.countr_zero();
   if (Expr.Flags.hasNoUnsignedWrap() || Expr.Flags.hasNoUnsignedSignedWrap() ||
