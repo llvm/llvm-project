@@ -132,10 +132,10 @@ define nofpclass(nan inf norm sub nzero) half @ret_only_pzero__frexp(half %unkno
   ret half %frexp.mant
 }
 
-define nofpclass(nan inf norm sub nzero) half @ret_only_nzero__frexp(half %unknown) {
-; CHECK-LABEL: define nofpclass(nan inf nzero sub norm) half @ret_only_nzero__frexp(
+define nofpclass(nan inf norm sub pzero) half @ret_only_nzero__frexp(half %unknown) {
+; CHECK-LABEL: define nofpclass(nan inf pzero sub norm) half @ret_only_nzero__frexp(
 ; CHECK-SAME: half [[UNKNOWN:%.*]]) {
-; CHECK-NEXT:    ret half 0.000000e+00
+; CHECK-NEXT:    ret half -0.000000e+00
 ;
   %frexp = call { half, i32 } @llvm.frexp.f16.i32(half %unknown)
   %frexp.mant = extractvalue { half, i32 } %frexp, 0
