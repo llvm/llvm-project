@@ -209,7 +209,7 @@ void UppercaseLiteralSuffixCheck::check(
   // In that context, the literal's suffix may be mistaken for an integer
   // suffix. Do not diagnose literals that are part of such an initializer.
   if (IsInteger) {
-    const auto &Parents = Result.Context->getParentMapContext();
+    auto &Parents = Result.Context->getParentMapContext();
     for (const DynTypedNode &Parent : Parents.getParents(*Literal)) {
       const auto *UDL = Parent.get<UserDefinedLiteral>();
       if (!UDL)
@@ -218,8 +218,8 @@ void UppercaseLiteralSuffixCheck::check(
       const DynTypedNodeList UDLParents = Parents.getParents(*UDL);
       if (UDLParents.size() != 1)
         continue;
-      const auto *DefaultInit = dyn_cast_or_null<CXXDefaultInitExpr>(
-          UDLParents.begin()->get<Stmt>());
+      const auto *DefaultInit =
+          dyn_cast_or_null<CXXDefaultInitExpr>(UDLParents.begin()->get<Stmt>());
       if (!DefaultInit)
         continue;
 
