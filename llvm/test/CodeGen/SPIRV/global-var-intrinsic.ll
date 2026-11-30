@@ -17,7 +17,7 @@
 @ptr_0 = dso_local global ptr null, align 4
 @ptr_1 = dso_local global ptr null, align 4
 @llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @_GLOBAL__sub_I_example.cpp, ptr null }]
-@key = addrspace(1) global i32 undef
+@key = addrspace(1) global i32 poison
 @llvm.global_dtors = appending global [1 x { i32, ptr, ptr addrspace(1) }] [{ i32, ptr, ptr addrspace(1) } { i32 65535, ptr @_GLOBAL__sub_I_example.cpp, ptr addrspace(1) @key }]
 
 define internal spir_func void @__cxx_global_var_init() {
