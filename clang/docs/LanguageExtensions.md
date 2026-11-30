@@ -4602,6 +4602,45 @@ required to the value of the stack pointer register.
 `__builtin_stack_address` performs the necessary adjustments and returns the
 correct boundary address.
 
+### `__builtin_clear_padding`
+
+`__builtin_clear_padding` clears padding bits inside the object representation
+of the object pointed to by the given pointer. The semantics match those of
+GCC's builtin of the same name.
+
+**Syntax**:
+
+```c++
+void __builtin_clear_padding(T *);
+```
+
+**Example**:
+
+```c++
+void f(unsigned _BitInt(1) *p) {
+  // Clears 7 upper padding bits
+  __builtin_clear_padding(p);
+}
+
+union U {
+    unsigned _BitInt(1) one;
+    unsigned _BitInt(2) two;
+};
+void f(U *p) {
+    // Clears 6 upper padding bits because U::one and U::two share that padding
+    __builtin_clear_padding(p);
+}
+```
+
+**Description**:
+
+Every bit in the object representation is set to zero. The value representation
+is not affected. The type of the object is assumed to be the type the pointer
+points to. Inside of a union, the only cleared bits are bits that are padding
+bits for all the union members.
+
+In C++ mode, `T` must be of trivially copyable type.
+
 ### Multiprecision Arithmetic Builtins
 
 Clang provides a set of builtins which expose multiprecision arithmetic in a
