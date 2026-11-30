@@ -4629,9 +4629,12 @@ static Value *simplifyWithOpsReplaced(Value *V,
   if (!AllowRefinement) {
     auto *II = dyn_cast<IntrinsicInst>(I);
     if (canCreatePoison(cast<Operator>(I), !DropFlags)) {
-      // abs cannot create poison if the value is known to never be int_min.
+      // abs cannot create poison if the value is known to never be int_min,
+      // and it has not poison-generating attributes.
       if (II && II->getIntrinsicID() == Intrinsic::abs) {
-        if (!ConstOps[0]->isNotMinSignedValue())
+        if (!ConstOps[0]->isNotMinSignedValue() ||
+            II->hasPoisonGeneratingAttributes() ||
+            II->hasPoisonGeneratingMetadata())
           return nullptr;
       } else
         return nullptr;
@@ -4912,16 +4915,6 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
       if (match(CmpLHS, m_URem(m_Specific(ShAmt), m_SpecificInt(BW))))
         return FalseVal;
     }
-
-    // X == 0 ? abs(X) : -abs(X) --> -abs(X)
-    // X == 0 ? -abs(X) : abs(X) --> abs(X)
-    if (match(TrueVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))) &&
-        match(FalseVal, m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))))
-      return FalseVal;
-    if (match(TrueVal,
-              m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))) &&
-        match(FalseVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))))
-      return FalseVal;
   }
 
   // If we have a scalar equality comparison, then we know the value in one of
