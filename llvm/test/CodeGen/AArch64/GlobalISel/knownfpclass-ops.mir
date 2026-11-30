@@ -1757,8 +1757,8 @@ body:             |
   ; CHECK-NEXT: %reduce:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
   ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
     %ptr:_(p0) = G_IMPLICIT_DEF
-    %cond:_(<4 x s32>) = G_LOAD %ptr(p0) :: (load (<4 x s32>))
-    %mask:_(<4 x s1>) = G_TRUNC %cond
+    %cond:_(<4 x i32>) = G_LOAD %ptr(p0) :: (load (<4 x i32>))
+    %mask:_(<4 x i1>) = G_TRUNC %cond
     %pos_snan:_(f32) = G_FCONSTANT float 0x7FF4000000000000
     %pos_snan_vec:_(<4 x f32>) = G_BUILD_VECTOR %pos_snan, %pos_snan, %pos_snan, %pos_snan
     %load:_(<4 x f32>) = G_LOAD %ptr(p0) :: (load (<4 x f32>))
