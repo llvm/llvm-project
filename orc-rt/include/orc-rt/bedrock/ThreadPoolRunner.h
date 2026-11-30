@@ -13,7 +13,7 @@
 #ifndef ORC_RT_BEDROCK_THREADPOOLRUNNER_H
 #define ORC_RT_BEDROCK_THREADPOOLRUNNER_H
 
-#include "orc-rt/support/move_only_function.h"
+#include "orc-rt/bedrock/TaskDispatcher.h"
 
 #include <condition_variable>
 #include <cstddef>
@@ -23,29 +23,34 @@
 
 namespace orc_rt {
 
-/// A task runner backed by a fixed-size pool of worker threads.
+/// A TaskDispatcher backed by a fixed-size pool of worker threads.
 ///
 /// Each dispatched task is enqueued onto an internal work queue and picked up
 /// by a worker thread.
 ///
-/// Lifetime: the runner must outlive the Session that uses it. By the time
-/// the runner is destroyed the Session must have shut down — operator()
-/// after destruction begins is a contract violation (asserted). Any tasks
-/// already pending in the queue at destruction time will be drained by the
-/// workers before they exit.
-class ThreadPoolRunner {
+/// shutdown() stops new dispatches (subsequent tasks are discarded), waits for
+/// the workers to drain any pending tasks, and joins them. It must not be
+/// called from one of the runner's own worker threads. shutdown() must have
+/// been called before the runner is destroyed (asserted). Session guarantees
+/// this for its dispatcher.
+class ThreadPoolRunner : public TaskDispatcher {
 public:
   ThreadPoolRunner(size_t NumThreads);
-  ~ThreadPoolRunner();
+  /// Requires that shutdown() has been called.
+  ~ThreadPoolRunner() override;
 
   ThreadPoolRunner(const ThreadPoolRunner &) = delete;
   ThreadPoolRunner &operator=(const ThreadPoolRunner &) = delete;
   ThreadPoolRunner(ThreadPoolRunner &&) = delete;
   ThreadPoolRunner &operator=(ThreadPoolRunner &&) = delete;
 
-  /// Enqueue a task to be run by a worker thread. Must not be called once
-  /// destruction has begun.
-  void operator()(move_only_function<void()> Task);
+  /// Enqueue a task to be run by a worker thread. Discards the task if
+  /// shutdown has been called.
+  void dispatch(Task T) override;
+
+  /// Stop accepting tasks, wait for pending tasks to complete, and join the
+  /// worker threads. Subsequent calls are no-ops.
+  void shutdown() override;
 
 private:
   void workerLoop();
@@ -54,10 +59,10 @@ private:
 
   std::mutex M;
   std::condition_variable CV;
-  /// Set by the destructor. Stops new dispatches (asserted in operator())
-  /// and tells worker threads to exit once they've drained Pending.
+  /// Set by shutdown. Stops new dispatches and tells worker threads to exit
+  /// once they've drained Pending.
   bool Stop = false;
-  std::vector<move_only_function<void()>> Pending;
+  std::vector<Task> Pending;
 };
 
 } // namespace orc_rt

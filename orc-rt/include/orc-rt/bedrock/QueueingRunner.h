@@ -13,7 +13,7 @@
 #ifndef ORC_RT_BEDROCK_QUEUEINGRUNNER_H
 #define ORC_RT_BEDROCK_QUEUEINGRUNNER_H
 
-#include "orc-rt/support/move_only_function.h"
+#include "orc-rt/bedrock/TaskDispatcher.h"
 
 #include <deque>
 #include <mutex>
@@ -25,9 +25,22 @@ namespace detail {
 
 template <typename T> class SynchronizedDeque {
 public:
+  /// Append V to the queue, or discard it if the queue has been closed.
+  ///
+  /// A discarded V is destroyed after the lock is released (V is a parameter,
+  /// so it outlives Lock), so V's destructor may safely re-enter the queue.
   void push_back(T V) {
     std::scoped_lock<std::mutex> Lock(M);
+    if (Closed)
+      return;
     Q.push_back(std::move(V));
+  }
+
+  /// Close the queue: subsequent push_back calls discard their argument.
+  /// Values already in the queue can still be popped.
+  void close() {
+    std::scoped_lock<std::mutex> Lock(M);
+    Closed = true;
   }
 
   std::optional<T> pop_back() {
@@ -50,51 +63,63 @@ public:
 
 private:
   std::mutex M;
+  bool Closed = false;
   std::deque<T> Q;
 };
 
 } // namespace detail
 
-/// A task runner that pushes dispatched tasks onto a caller-owned work queue,
-/// leaving the caller free to drain the queue however and whenever they
+/// A TaskDispatcher that pushes dispatched tasks onto a caller-owned work
+/// queue, leaving the caller free to drain the queue however and whenever they
 /// choose.
 ///
 /// QueueingRunner is intended for use on systems where threads are not
 /// available, and for unit tests. For most uses of the ORC runtime,
 /// alternatives like ThreadPoolRunner are preferred.
 ///
-/// WorkQueue may be any container that stores `void()`-callable values and
-/// supports `push_back(T)`, `std::optional<T> pop_back()`, and
-/// `std::optional<T> pop_front()`, where the pop operations return
-/// `std::nullopt` on an empty queue (e.g. detail::SynchronizedDeque). In
-/// multi-threaded setups the WorkQueue type itself is responsible for
-/// providing whatever synchronization is needed for concurrent push and
-/// drain operations.
-template <typename WorkQueueT =
-              detail::SynchronizedDeque<move_only_function<void()>>>
-class QueueingRunner {
+/// WorkQueue may be any container that stores Task values and supports:
+///   - `void push_back(T)`, which appends, or discards its argument if the
+///     queue has been closed.
+///   - `void close()`, after which push_back discards its argument.
+///   - `std::optional<T> pop_back()` and `std::optional<T> pop_front()`,
+///     which return `std::nullopt` on an empty queue, and continue to return
+///     queued values after close().
+/// (e.g. detail::SynchronizedDeque). In multi-threaded setups the WorkQueue
+/// type itself is responsible for providing whatever synchronization is
+/// needed for concurrent push, close, and drain operations; in particular,
+/// close() must be atomic with respect to push_back, so that no value is
+/// enqueued after close() returns.
+///
+/// Since the caller, not the runner, runs queued tasks, shutdown() cannot wait
+/// for them to complete: it closes the queue, so subsequent dispatches are
+/// discarded. Tasks already in the queue at shutdown remain there for the
+/// caller to run or destroy.
+template <typename WorkQueueT = detail::SynchronizedDeque<Task>>
+class QueueingRunner : public TaskDispatcher {
 public:
   using WorkQueue = WorkQueueT;
 
   QueueingRunner(WorkQueueT &Pending) : Pending(Pending) {}
 
-  /// Enqueue a task to be run later.
-  void operator()(move_only_function<void()> Task) {
-    Pending.push_back(std::move(Task));
-  }
+  /// Enqueue a task to be run later. Discards the task if shutdown has been
+  /// called.
+  void dispatch(Task T) override { Pending.push_back(std::move(T)); }
 
-  /// Run all currently-queued calls in last-in-first-out order, returning when
-  /// the queue is empty. Calls enqueued during draining are run too.
+  /// Close the work queue, causing subsequent dispatches to be discarded.
+  void shutdown() override { Pending.close(); }
+
+  /// Run all currently-queued tasks in last-in-first-out order, returning when
+  /// the queue is empty. Tasks enqueued during draining are run too.
   static void runLIFOUntilEmpty(WorkQueueT &Q) {
-    while (auto Call = Q.pop_back())
-      (*Call)();
+    while (auto T = Q.pop_back())
+      (*T)();
   }
 
-  /// Run all currently-queued calls in first-in-first-out order, returning
-  /// when the queue is empty. Calls enqueued during draining are run too.
+  /// Run all currently-queued tasks in first-in-first-out order, returning
+  /// when the queue is empty. Tasks enqueued during draining are run too.
   static void runFIFOUntilEmpty(WorkQueueT &Q) {
-    while (auto Call = Q.pop_front())
-      (*Call)();
+    while (auto T = Q.pop_front())
+      (*T)();
   }
 
 private:

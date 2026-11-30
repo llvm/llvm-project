@@ -105,10 +105,8 @@ static void reportError(Session &S, Error Err) noexcept {
 /// Creates the Session's dispatcher, which runs incoming calls from the
 /// controller (and other Session tasks) on a thread pool. An executor without
 /// threads could run each task inline instead.
-static Expected<Session::DispatchFn> makeDispatcher() noexcept {
-  return [R = std::make_unique<ThreadPoolRunner>(4)](Session::Task T) {
-    (*R)(std::move(T));
-  };
+static Expected<std::unique_ptr<TaskDispatcher>> makeDispatcher() noexcept {
+  return std::make_unique<ThreadPoolRunner>(4);
 }
 
 /// Creates a Session for this process and connects it to the controller

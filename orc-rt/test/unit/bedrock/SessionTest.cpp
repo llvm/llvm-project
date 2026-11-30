@@ -332,7 +332,7 @@ void waitForShutdown(Session &S) {
 }
 
 TEST(SessionTest, TrivialConstructionAndDestruction) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 }
 
 TEST(SessionTest, ReportError) {
@@ -340,7 +340,7 @@ TEST(SessionTest, ReportError) {
   cantFail(std::move(E)); // Force error into checked state.
   Session *Reporter = nullptr;
 
-  Session S(mockExecutorProcessInfo(), noDispatch,
+  Session S(mockExecutorProcessInfo(), noDispatch(),
             [&](Session &RS, Error Err) noexcept {
               Reporter = &RS;
               E = std::move(Err);
@@ -356,7 +356,7 @@ TEST(SessionTest, LogErrors) {
 #if ORC_RT_LOG_ENABLED(Error)
   // Check that Session::logErrors can be used as an error reporter, and
   // consumes the reported error (an unchecked Error would abort).
-  Session S(mockExecutorProcessInfo(), noDispatch, Session::logErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), Session::logErrors);
   S.reportError(make_error<StringError>("foo"));
 #else
   GTEST_SKIP() << "Test requires ORC_RT_LOG_ENABLED(Error)";
@@ -368,7 +368,7 @@ TEST(SessionTest, ReportErrorsViaSession) {
   cantFail(std::move(E)); // Force error into checked state.
 
   // Check that the ReportErrorsViaSession utility works as advertised.
-  Session S(mockExecutorProcessInfo(), noDispatch,
+  Session S(mockExecutorProcessInfo(), noDispatch(),
             [&](Session &, Error Err) noexcept { E = std::move(Err); });
   (ReportErrorsViaSession(S))(make_error<StringError>("foo"));
 
@@ -381,7 +381,7 @@ TEST(SessionTest, SingleService) {
   std::optional<size_t> ShutdownOpIdx;
 
   {
-    Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+    Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
     S.addService(
         std::make_unique<MockService>(DetachOpIdx, ShutdownOpIdx, OpIdx));
   }
@@ -397,7 +397,7 @@ TEST(SessionTest, MultipleServices) {
   std::optional<size_t> ShutdownOpIdx[3];
 
   {
-    Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+    Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
     for (size_t I = 0; I != 3; ++I)
       S.addService(std::make_unique<MockService>(DetachOpIdx[I],
                                                  ShutdownOpIdx[I], OpIdx));
@@ -411,12 +411,49 @@ TEST(SessionTest, MultipleServices) {
   }
 }
 
+TEST(SessionTest, DispatcherShutdownAfterServiceShutdown) {
+  // Check that ~Session shuts down the TaskDispatcher exactly once, after the
+  // Services have been shut down.
+  class RecordingDispatcher : public TaskDispatcher {
+  public:
+    RecordingDispatcher(std::vector<size_t> &ShutdownOpIdxs, size_t &OpIdx)
+        : ShutdownOpIdxs(ShutdownOpIdxs), OpIdx(OpIdx) {}
+    void dispatch(Task T) override { T(); }
+    void shutdown() override { ShutdownOpIdxs.push_back(OpIdx++); }
+
+  private:
+    std::vector<size_t> &ShutdownOpIdxs;
+    size_t &OpIdx;
+  };
+
+  size_t OpIdx = 0;
+  std::optional<size_t> DetachOpIdx;
+  std::optional<size_t> ShutdownOpIdx;
+  std::vector<size_t> DispatcherShutdownOpIdxs;
+
+  {
+    Session S(
+        mockExecutorProcessInfo(),
+        std::make_unique<RecordingDispatcher>(DispatcherShutdownOpIdxs, OpIdx),
+        noErrors);
+    S.addService(
+        std::make_unique<MockService>(DetachOpIdx, ShutdownOpIdx, OpIdx));
+    S.shutdown();
+    EXPECT_TRUE(DispatcherShutdownOpIdxs.empty())
+        << "Dispatcher should not be shut down until ~Session";
+  }
+
+  EXPECT_EQ(DetachOpIdx, 0U);
+  EXPECT_EQ(ShutdownOpIdx, 1U);
+  EXPECT_THAT(DispatcherShutdownOpIdxs, ::testing::ElementsAre(2U));
+}
+
 TEST(SessionTest, ScheduleShutdownFromOnDetachHandler) {
   // Check that when we schedule a shutdown from an onDetach handler:
   // 1. The shutdown is scheduled.
   // 2. All onDetach handlers run before any onShutdown handlers.
 
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   int OnDetachHandlersRun = 0;
   bool OnShutdownHandlerRun = false;
@@ -437,7 +474,7 @@ TEST(SessionTest, ScheduleShutdownFromOnDetachHandler) {
 TEST(SessionTest, RedundantAsyncShutdown) {
   // Check that redundant calls to shutdown have their callbacks run.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
 
   // Initiate shutdown here, and wait for the on-shutdown callbacks to start
   // running.
@@ -461,7 +498,7 @@ TEST(SessionTest, ExpectedShutdownSequenceWithNoOutstandingKeepalives) {
 
   {
     QueueingRunner<>::WorkQueue Tasks;
-    Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+    Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
     S.addService(
         std::make_unique<MockService>(DetachOpIdx, ShutdownOpIdx, OpIdx));
 
@@ -477,7 +514,7 @@ TEST(SessionTest, ExpectedShutdownSequenceWithNoOutstandingKeepalives) {
 
 TEST(SessionTest, OutstandingKeepalivesDelayShutdown) {
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
 
   size_t OpIdx = 0;
   std::optional<size_t> DetachOpIdx;
@@ -515,7 +552,7 @@ static void managedVoidFunction(int *P) { *P = 42; }
 
 TEST(SessionTest, CallWithKeepaliveVoidFn) {
   // Test calls to a void function while holding a KeepaliveTaskGroup token.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   {
     // Pre-shutdown we expect token acquisition to succeed and the function to
@@ -544,7 +581,7 @@ static int managedNonVoidFunction(int N) { return N + 1; }
 TEST(SessionTest, CallWithKeepaliveNonVoidFn) {
   // Test calls to a non-void function while holding a KeepaliveTaskGroup
   // token.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   {
     // Pre-shutdown we expect token acquisition to succeed, the function to be
@@ -572,7 +609,7 @@ static void managedAsyncFunction(move_only_function<void(int)> Return, int *P) {
 
 TEST(SessionTest, CallWithKeepaliveAsyncFn) {
   // Test that calls to managed async functions via callWithKeepalive work.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   {
     // Pre-shutdown we expect token acquisition to succeed, and the function
@@ -599,30 +636,30 @@ TEST(SessionTest, CallWithKeepaliveAsyncFn) {
 }
 
 TEST(SessionTest, AddServiceAndUseRef) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   auto &CS = S.addService(std::make_unique<ConfigurableService>(42));
   CS.doMoreConfig(1);
 }
 
 TEST(SessionTest, CreateServiceAndUseRef) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   auto &CS = S.createService<ConfigurableService>(42);
   CS.doMoreConfig(1);
 }
 
 TEST(SessionTest, TryCreateServiceSuccess) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   EXPECT_THAT_EXPECTED(S.tryCreateService<ConfigurableService>(false),
                        Succeeded());
 }
 
 TEST(SessionTest, TryCreateServiceFailure) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   EXPECT_THAT_EXPECTED(S.tryCreateService<ConfigurableService>(true), Failed());
 }
 
 TEST(SessionTest, InstanceSymbolsAddAndLookup) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   int Foo = 0, Bar = 0;
 
   // Add Foo from a range of pairs, and Bar from a SimpleSymbolTable.
@@ -645,7 +682,7 @@ TEST(SessionTest, InstanceSymbolsAddAndLookup) {
 }
 
 TEST(SessionTest, InstanceSymbolsConflictingAddFails) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   int Foo = 0, OtherFoo = 0, Bar = 0;
   std::pair<SymbolNameSpec, const void *> FooEntry[] = {
       {SymbolNameSpec::linker("orc_rt_test_Foo"), &Foo}};
@@ -670,7 +707,7 @@ TEST(ControllerAccessTest, Basics) {
   // Test that we can set the ControllerAccess implementation and still shut
   // down as expected.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks));
 
   QueueingRunner<>::runFIFOUntilEmpty(Tasks);
@@ -695,11 +732,11 @@ public:
 TEST(ControllerAccessTest, SynchronousCallControllerFailureRunsInline) {
   // A controller call that fails synchronously (connection already gone) must
   // complete its handler inline -- on the calling thread, before callController
-  // returns, and WITHOUT going through Dispatch -- with the canonical
+  // returns, and WITHOUT going through the dispatcher -- with the canonical
   // "disconnected" out-of-band error. noDispatch ADD_FAILUREs if anything is
   // dispatched, so it doubles as the "ran inline, not via the task queue"
   // check.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   S.attach<DeadControllerAccess>(BootstrapInfo(S));
 
   bool HandlerRan = false;
@@ -761,7 +798,7 @@ TEST(ControllerAccessTest, CAPICallControllerRoundTrip) {
   // session handle, and the caller-supplied context are all threaded back to
   // the C return function.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks));
 
   CAPICallControllerResult R;
@@ -780,7 +817,7 @@ TEST(ControllerAccessTest, CAPICallControllerRoundTrip) {
 TEST(ControllerAccessTest, ValidCallToController) {
   // Simulate a call to a controller handler.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks));
 
   int32_t Result = 0;
@@ -801,7 +838,7 @@ TEST(ControllerAccessTest, ValidCallToController) {
 TEST(ControllerAccessTest, CallToControllerBeforeAttach) {
   // Expect calls to the controller prior to attaching to fail.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
 
   Error Err = Error::success();
   SPSWrapperFunction<int32_t(int32_t, int32_t)>::call(
@@ -820,7 +857,7 @@ TEST(ControllerAccessTest, CallToControllerBeforeAttach) {
 TEST(ControllerAccessTest, CallToControllerAfterDetach) {
   // Expect calls to the controller prior to attaching to fail.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks));
 
   S.detach();
@@ -842,7 +879,7 @@ TEST(ControllerAccessTest, CallToControllerAfterDetach) {
 TEST(ControllerAccessTest, CallFromController) {
   // Simulate a call from the controller.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   MockControllerAccess *CA = nullptr;
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks),
                                  MockControllerAccess::OnConnectFn{}, &CA);
@@ -883,7 +920,7 @@ TEST(ControllerAccessTest, WrapperCallTokenReleasedWhenFnReturns) {
   // past its own return, then confirming that Session shutdown's drain phase
   // does not wait on that deferred call.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   MockControllerAccess *CA = nullptr;
   S.attach<MockControllerAccess>(BootstrapInfo(S), postOnto(Tasks),
                                  MockControllerAccess::OnConnectFn{}, &CA);
@@ -919,7 +956,7 @@ TEST(ControllerAccessTest, FailConnect) {
   // Simulate failure to connect.
   bool GotError = false;
   std::string ErrMsg = "failed to connect";
-  Session S(mockExecutorProcessInfo(), noDispatch,
+  Session S(mockExecutorProcessInfo(), noDispatch(),
             [&](Session &, Error Err) noexcept {
               GotError = true;
               EXPECT_THAT_ERROR(std::move(Err), FailedWithMessage(ErrMsg));
@@ -932,7 +969,7 @@ TEST(ControllerAccessTest, FailConnect) {
 }
 
 TEST(ControllerAccessTest, BootstrapInfoPassedToConnect) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   // Test values.
   constexpr const char *SymName = "test_sym";
@@ -963,7 +1000,7 @@ TEST(ControllerAccessTest, BootstrapInfoPassedToConnect) {
 TEST(ControllerAccessTest, PlainAttach) {
   // Attach a with pre-constructed ControllerAccess instance.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   auto CA = MockControllerAccess::Create(S, false, postOnto(Tasks));
   ASSERT_THAT_EXPECTED(CA, Succeeded());
   S.attach(std::move(*CA), BootstrapInfo(S));
@@ -987,7 +1024,7 @@ TEST(ControllerAccessTest, TryAttachSuccess) {
   // A successful Create attaches the controller, which then services calls
   // just like one attached via attach<T>.
   QueueingRunner<>::WorkQueue Tasks;
-  Session S(mockExecutorProcessInfo(), QueueingRunner(Tasks), noErrors);
+  Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
   ASSERT_THAT_ERROR(S.tryAttach<MockControllerAccess>(
                         BootstrapInfo(S), /*Fail=*/false, postOnto(Tasks)),
                     Succeeded());
@@ -1009,7 +1046,7 @@ TEST(ControllerAccessTest, TryAttachSuccess) {
 
 TEST(ControllerAccessTest, TryAttachFailure) {
   // A failing Create surfaces its Error and leaves the Session unattached.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   ASSERT_THAT_ERROR(
       S.tryAttach<MockControllerAccess>(BootstrapInfo(S), /*Fail=*/true),
       FailedWithMessage("failed to create controller access"));
@@ -1084,7 +1121,7 @@ TEST(ControllerAccessTest, OnDisconnectReportsOrderlyDisconnect) {
   // An orderly disconnection reports a success Error, exactly once.
   size_t HandlerRuns = 0;
   std::string ErrMsg = "<not run>";
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   S.setOnDisconnect([&](Error Err) noexcept {
     ++HandlerRuns;
     ErrMsg = errMsgOrEmpty(std::move(Err));
@@ -1100,7 +1137,7 @@ TEST(ControllerAccessTest, OnDisconnectReportsOrderlyDisconnect) {
 TEST(ControllerAccessTest, OnDisconnectReportsAbnormalDisconnect) {
   // An abnormal disconnection reports the ControllerAccess's Error unchanged.
   std::optional<std::string> ErrMsg;
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   S.setOnDisconnect(
       [&](Error Err) noexcept { ErrMsg = errMsgOrEmpty(std::move(Err)); });
   S.attach<DisconnectingControllerAccess>(BootstrapInfo(S),
@@ -1116,7 +1153,7 @@ TEST(ControllerAccessTest, DisconnectErrorRoutedToErrorReporterWithNoHandler) {
   // With no on-disconnect handler installed, an abnormal disconnection is
   // reported via the Session's error reporter -- once, not once per route.
   std::vector<std::string> ErrMsgs;
-  Session S(mockExecutorProcessInfo(), noDispatch, AccumulateErrors(ErrMsgs));
+  Session S(mockExecutorProcessInfo(), noDispatch(), AccumulateErrors(ErrMsgs));
   S.attach<DisconnectingControllerAccess>(BootstrapInfo(S),
                                           "connection closed without hangup");
 
@@ -1129,7 +1166,7 @@ TEST(ControllerAccessTest, DisconnectErrorRoutedToErrorReporterWithNoHandler) {
 TEST(ControllerAccessTest, OrderlyDisconnectNotRoutedToErrorReporter) {
   // An orderly disconnection is not an error, so nothing is reported.
   std::vector<std::string> ErrMsgs;
-  Session S(mockExecutorProcessInfo(), noDispatch, AccumulateErrors(ErrMsgs));
+  Session S(mockExecutorProcessInfo(), noDispatch(), AccumulateErrors(ErrMsgs));
   S.attach<DisconnectingControllerAccess>(BootstrapInfo(S));
 
   S.detach();
@@ -1142,7 +1179,7 @@ TEST(ControllerAccessTest, OnDisconnectSuppressesErrorReporterRouting) {
   // not also see the disconnection error.
   std::vector<std::string> ErrMsgs;
   std::optional<std::string> HandlerErrMsg;
-  Session S(mockExecutorProcessInfo(), noDispatch, AccumulateErrors(ErrMsgs));
+  Session S(mockExecutorProcessInfo(), noDispatch(), AccumulateErrors(ErrMsgs));
   S.setOnDisconnect([&](Error Err) noexcept {
     HandlerErrMsg = errMsgOrEmpty(std::move(Err));
   });
@@ -1166,7 +1203,7 @@ TEST(ControllerAccessTest, OnDisconnectReportsConnectFailure) {
   // but this test distinguishes them -- OnDisconnectReportsSuccessWithoutAttach
   // would still pass if a failed connect were reported as success.
   std::optional<std::string> ErrMsg;
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   S.setOnDisconnect(
       [&](Error Err) noexcept { ErrMsg = errMsgOrEmpty(std::move(Err)); });
 
@@ -1189,7 +1226,7 @@ TEST(ControllerAccessTest, OnDisconnectReportsSuccessWithoutAttach) {
   size_t HandlerRuns = 0;
   std::string ErrMsg = "<not run>";
   {
-    Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+    Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
     S.setOnDisconnect([&](Error Err) noexcept {
       ++HandlerRuns;
       ErrMsg = errMsgOrEmpty(std::move(Err));
@@ -1209,7 +1246,7 @@ TEST(ControllerAccessTest, OnDisconnectRunsBeforeDetachAndShutdown) {
   std::optional<size_t> ShutdownOpIdx;
 
   {
-    Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+    Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
     S.setOnDisconnect([&](Error Err) noexcept {
       DisconnectOpIdx = OpIdx++;
       EXPECT_THAT_ERROR(std::move(Err), Succeeded());
@@ -1238,7 +1275,7 @@ TEST(ControllerAccessTest, ShutdownFromOnDisconnectHandler) {
   bool OnShutdownRan = false;
 
   {
-    Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+    Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
     S.addService(
         std::make_unique<MockService>(DetachOpIdx, ShutdownOpIdx, OpIdx));
     S.setOnDisconnect([&](Error Err) noexcept {
@@ -1269,7 +1306,7 @@ TEST(ControllerAccessTest, ShutdownFromOnDisconnectHandlerAfterRemoteHangup) {
 
   {
     DisconnectingControllerAccess *CA = nullptr;
-    Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+    Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
     S.addService(
         std::make_unique<MockService>(DetachOpIdx, ShutdownOpIdx, OpIdx));
     S.setOnDisconnect([&](Error Err) noexcept {
