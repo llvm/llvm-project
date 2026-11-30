@@ -28,7 +28,6 @@
 #include <cassert>
 #include <cmath>
 #include <cstdarg>
-#include <sstream>
 #include <string>
 
 #define DEBUG_TYPE "interp-value"
