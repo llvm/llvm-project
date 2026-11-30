@@ -7,7 +7,7 @@
 
 #include "Inputs/cuda.h"
 
-void host_fn(); // expected-note 3 {{'host_fn' declared here}}
+void host_fn(); // expected-note 4 {{'host_fn' declared here}}
 
 constexpr int cf(bool b) {
   if (b)
@@ -60,6 +60,36 @@ __device__ int global_constexpr_pointer(bool b) {
 __device__ int pointer_in_struct(bool b) {
   constexpr HoldsPointer h{&cp}; // expected-note {{called by 'pointer_in_struct'}}
   return h.fp(b);
+}
+
+constexpr int (*table[])(bool) = {&cr, &cp};
+constexpr const HoldsPointer holder{&cp};
+constexpr const HoldsPointer *holder_ptr = &holder;
+union PointerUnion {
+  int (*fp)(bool);
+  int i;
+};
+__device__ int pointer_in_array(bool b) {
+  return table[1](b); // expected-note 2 {{called by 'pointer_in_array'}}
+}
+__device__ int pointer_to_constant_var(bool b) {
+  return holder_ptr->fp(b); // expected-note {{called by 'pointer_to_constant_var'}}
+}
+__device__ int pointer_in_union(bool b) {
+  constexpr PointerUnion u{&cp}; // expected-note {{called by 'pointer_in_union'}}
+  return u.fp(b);
+}
+
+struct WithMember {
+  constexpr int mf(bool b) const {
+    if (b)
+      host_fn(); // expected-error {{reference to __host__ function 'host_fn' in __host__ __device__ function}}
+    return 5;
+  }
+};
+__device__ int member_pointer(bool b) {
+  constexpr auto mp = &WithMember::mf; // expected-note {{called by 'member_pointer'}}
+  return (WithMember{}.*mp)(b);
 }
 
 __device__ int backing;

@@ -2019,11 +2019,8 @@ public:
     if (auto *VD = dyn_cast<VarDecl>(D)) {
       // Functions that a constant variable refers to can be called through
       // its value.
-      VarDecl *InitDecl = VD->getInitializingDeclaration();
-      if (InitDecl && InitDecl->hasGlobalStorage() &&
-          InitDecl->isUsableInConstantExpressions(S.Context))
-        if (const APValue *Value = InitDecl->evaluateValue())
-          visitFunctionsInValue(*Value, Loc);
+      if (VD->hasGlobalStorage())
+        visitFunctionsInVar(VD, Loc);
       return;
     }
     if (auto *FD = dyn_cast<FunctionDecl>(D))
@@ -2057,14 +2054,31 @@ public:
     }
   }
 
+  // Constant variables whose values are being visited, to stop cycles.
+  llvm::SmallPtrSet<const VarDecl *, 4> ConstantVarsInPath;
+
+  // Visit the functions that the value of a constant variable refers to.
+  void visitFunctionsInVar(const VarDecl *VD, SourceLocation Loc) {
+    const VarDecl *InitDecl = VD->getInitializingDeclaration();
+    if (!InitDecl || !InitDecl->isUsableInConstantExpressions(S.Context) ||
+        !ConstantVarsInPath.insert(InitDecl).second)
+      return;
+    if (const APValue *Value = InitDecl->evaluateValue())
+      visitFunctionsInValue(*Value, Loc);
+    ConstantVarsInPath.erase(InitDecl);
+  }
+
   // A value computed at compile time can still refer to functions that are
   // called at run time, for example through a function pointer.
   void visitFunctionsInValue(const APValue &V, SourceLocation Loc) {
     switch (V.getKind()) {
     case APValue::LValue:
-      if (const auto *VD = V.getLValueBase().dyn_cast<const ValueDecl *>())
+      if (const auto *VD = V.getLValueBase().dyn_cast<const ValueDecl *>()) {
         if (const auto *FD = dyn_cast<FunctionDecl>(VD))
           asImpl().visitUsedDecl(Loc, const_cast<FunctionDecl *>(FD));
+        else if (const auto *Var = dyn_cast<VarDecl>(VD))
+          visitFunctionsInVar(Var, Loc);
+      }
       break;
     case APValue::MemberPointer:
       if (const auto *FD =
