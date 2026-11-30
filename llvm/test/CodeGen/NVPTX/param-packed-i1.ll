@@ -89,7 +89,15 @@ define ptx_kernel void @lane63_v64i1(<64 x i1> %value, ptr addrspace(1) %output)
 ; FIXME: Load all eight packed bits from the first byte, not later bytes.
 ; CHECK-LABEL: .entry all_lanes_v8i1(
 ; CHECK: .b8 all_lanes_v8i1_param_0[1]
-; CHECK: ld.param.b8 {{.*}}, [all_lanes_v8i1_param_0+7];
+; CHECK-DAG: ld.param.b8 {{.*}}, [all_lanes_v8i1_param_0];
+; CHECK-DAG: ld.param.b8 {{.*}}, [all_lanes_v8i1_param_0+1];
+; CHECK-DAG: ld.param.b8 {{.*}}, [all_lanes_v8i1_param_0+2];
+; CHECK-DAG: ld.param.b8 {{.*}}, [all_lanes_v8i1_param_0+3];
+; CHECK-DAG: ld.param.b8 {{.*}}, [all_lanes_v8i1_param_0+4];
+; CHECK-DAG: ld.param.b8 {{.*}}, [all_lanes_v8i1_param_0+5];
+; CHECK-DAG: ld.param.b8 {{.*}}, [all_lanes_v8i1_param_0+6];
+; CHECK-DAG: ld.param.b8 {{.*}}, [all_lanes_v8i1_param_0+7];
+; CHECK: st.global.b8
 ; CHECK: ret;
 define ptx_kernel void @all_lanes_v8i1(<8 x i1> %value, ptr addrspace(1) %output) {
   %byte = bitcast <8 x i1> %value to i8
