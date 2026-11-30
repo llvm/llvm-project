@@ -461,10 +461,9 @@ function(_add_lto_opts tgt)
       INTERPROCEDURAL_OPTIMIZATION_MINSIZEREAL ON
     )
   endif()
-  set(lto_genex $<$<CONFIG:Relase,MinSizeRel>:${lto_option}>)
   target_compile_options(${tgt}
     PRIVATE
-      ${lto_genex}
+      $<$<CONFIG:Release,MinSizeRel>:${lto_option}>
   )
   get_target_property(linker_lang ${tgt} LINKER_LANGUAGE)
   if(NOT linker_lang)
@@ -477,7 +476,7 @@ function(_add_lto_opts tgt)
   if(CMAKE_${linker_lang}_COMPILER_LINKER_FRONTEND_VARIANT STREQUAL "GNU")
     target_link_options(${tgt}
       PRIVATE
-        ${lto_genex}
+        $<$<CONFIG:Release,MinSizeRel>:${lto_option}>
     )
   endif()
   
