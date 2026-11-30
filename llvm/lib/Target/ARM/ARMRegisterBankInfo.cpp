@@ -191,7 +191,9 @@ ARMRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
 
   switch (Opc) {
   case G_ADD:
-  case G_SUB: {
+  case G_SUB:
+  case G_IMPLICIT_DEF:
+  case G_FREEZE: {
     // Integer operations where the source and destination are in the
     // same register class.
     LLT Ty = MRI.getType(MI.getOperand(0).getReg());

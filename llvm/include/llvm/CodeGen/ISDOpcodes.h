@@ -1663,9 +1663,11 @@ enum NodeType {
   LOOP_DEPENDENCE_WAR_MASK,
   LOOP_DEPENDENCE_RAW_MASK,
 
-  /// Masked vector arithmetic that returns poison on disabled lanes. Disabled
-  /// lanes do not have undefined behaviour on division by zero or overflow. The
-  /// first two operands are input vectors, the third operand is the mask.
+  /// Masked integer division and remainder on scalars or vectors. Disabled
+  /// lanes return poison without undefined behavior on division by zero or
+  /// signed overflow, and a poison mask lane only has undefined behavior when
+  /// the unmasked operation on that lane would. The first two operands are the
+  /// integer inputs and the third operand is the mask.
   MASKED_UDIV,
   MASKED_SDIV,
   MASKED_UREM,

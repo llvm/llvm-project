@@ -3156,6 +3156,41 @@ bool IRTranslatorImpl::translateKnownIntrinsic(const CallInst &CI,
     return translateBinaryOp(TargetOpcode::G_SMIN, CI, MIRBuilder);
   case Intrinsic::smax:
     return translateBinaryOp(TargetOpcode::G_SMAX, CI, MIRBuilder);
+  case Intrinsic::masked_udiv:
+  case Intrinsic::masked_sdiv:
+  case Intrinsic::masked_urem:
+  case Intrinsic::masked_srem: {
+    Type *RetTy = CI.getType();
+    if (!RetTy->isIntegerTy())
+      return false;
+    // TODO: Preserve masked div/rem in GMIR if targets want native lowering.
+    // Conservatively expand scalar calls: fold i1 directly, and otherwise
+    // freeze a non-guaranteed-defined mask, select (mask ? rhs : 1), and emit
+    // G_{U,S}{DIV,REM}.
+    Register Dst = getOrCreateVReg(CI);
+    if (RetTy->isIntegerTy(1)) {
+      if (ID == Intrinsic::masked_udiv)
+        MIRBuilder.buildCopy(Dst, getOrCreateVReg(*CI.getArgOperand(0)));
+      else
+        MIRBuilder.buildConstant(Dst, 0);
+      return true;
+    }
+    unsigned Opcode = ID == Intrinsic::masked_udiv   ? TargetOpcode::G_UDIV
+                      : ID == Intrinsic::masked_sdiv ? TargetOpcode::G_SDIV
+                      : ID == Intrinsic::masked_urem ? TargetOpcode::G_UREM
+                                                     : TargetOpcode::G_SREM;
+    LLT Ty = MRI->getType(Dst);
+    Value *MaskArg = CI.getArgOperand(2);
+    Register Mask = getOrCreateVReg(*MaskArg);
+    if (!isGuaranteedNotToBeUndefOrPoison(MaskArg))
+      Mask = MIRBuilder.buildFreeze(MRI->getType(Mask), Mask).getReg(0);
+    Register One = getOrCreateVReg(*ConstantInt::get(RetTy, 1));
+    auto SafeRHS = MIRBuilder.buildSelect(
+        Ty, Mask, getOrCreateVReg(*CI.getArgOperand(1)), One);
+    MIRBuilder.buildInstr(Opcode, {Dst},
+                          {getOrCreateVReg(*CI.getArgOperand(0)), SafeRHS});
+    return true;
+  }
   case Intrinsic::abs:
     // TODO: Preserve "int min is poison" arg in GMIR?
     return translateUnaryOp(TargetOpcode::G_ABS, CI, MIRBuilder);
@@ -3311,6 +3346,7 @@ bool IRTranslatorImpl::translateKnownIntrinsic(const CallInst &CI,
     return true;
   }
   case Intrinsic::assume:
+  case Intrinsic::donothing:
   case Intrinsic::experimental_noalias_scope_decl:
   case Intrinsic::var_annotation:
   case Intrinsic::sideeffect:
