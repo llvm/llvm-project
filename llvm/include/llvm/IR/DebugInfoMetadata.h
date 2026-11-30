@@ -3109,7 +3109,7 @@ class DIDbgLoc : public MDNode {
   friend class LLVMContextImpl;
   friend class MDNode;
 
-  DIDbgLoc(LLVMContext &C, StorageType Storage, Metadata *FLContext,
+  LLVM_ABI DIDbgLoc(LLVMContext &C, StorageType Storage, Metadata *FLContext,
            FLIndex<FLSrcLoc> SrcLocIdx, FLIndex<FLInlinedCall> InlinedAt,
            uint16_t AtomGroup, uint8_t AtomRank);
   DIDbgLoc(LLVMContext &C, StorageType Storage, Metadata *FLContext,
@@ -3121,7 +3121,7 @@ class DIDbgLoc : public MDNode {
   uint16_t AtomGroup : 13;
   uint16_t AtomRank : 3;
 
-  LLVM_ABI static DIDbgLoc *getImpl(LLVMContext &Context,
+  static DIDbgLoc *getImpl(LLVMContext &Context,
                                     MDFunctionLocalContext *FLContext,
                                     FLDebugLoc DL, StorageType Storage,
                                     bool ShouldCreate = true) {
@@ -3130,7 +3130,7 @@ class DIDbgLoc : public MDNode {
                    ShouldCreate);
   }
 
-  LLVM_ABI static DIDbgLoc *getImpl(LLVMContext &Context, Metadata *FLContext,
+  static DIDbgLoc *getImpl(LLVMContext &Context, Metadata *FLContext,
                                     FLDebugLoc DL, StorageType Storage,
                                     bool ShouldCreate = true) {
     return getImpl(Context, FLContext, DL.SrcLocIdx, DL.InlinedAtIdx,
