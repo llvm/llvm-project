@@ -369,7 +369,7 @@ define i8 @sel_umin_non_constant(i8 %x, i8 %y) {
 ; the range attribute.
 define i8 @eq_xy_smin_fval_range(i8 %x, i8 %y) {
 ; CHECK-LABEL: @eq_xy_smin_fval_range(
-; CHECK-NEXT:    [[M:%.*]] = call range(i8 0, 10) i8 @llvm.smin.i8(i8 [[X:%.*]], i8 [[Y:%.*]])
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smin.i8(i8 [[X:%.*]], i8 [[Y:%.*]])
 ; CHECK-NEXT:    ret i8 [[M]]
 ;
   %i = icmp eq i8 %x, %y

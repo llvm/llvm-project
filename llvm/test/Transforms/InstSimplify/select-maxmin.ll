@@ -121,8 +121,10 @@ define i8 @eq_xy_smin_fval(i8 %x, i8 %y) {
 ; attribute.
 define i8 @eq_xy_smin_fval_range(i8 %x, i8 %y) {
 ; CHECK-LABEL: @eq_xy_smin_fval_range(
-; CHECK-NEXT:    [[M:%.*]] = call range(i8 0, 10) i8 @llvm.smin.i8(i8 [[X:%.*]], i8 [[Y:%.*]])
-; CHECK-NEXT:    ret i8 [[M]]
+; CHECK-NEXT:    [[I:%.*]] = icmp eq i8 [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[M:%.*]] = call range(i8 0, 10) i8 @llvm.smin.i8(i8 [[X]], i8 [[Y]])
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[I]], i8 [[X]], i8 [[M]]
+; CHECK-NEXT:    ret i8 [[R]]
 ;
   %i = icmp eq i8 %x, %y
   %m = call range(i8 0, 10) i8 @llvm.smin.i8(i8 %x, i8 %y)
