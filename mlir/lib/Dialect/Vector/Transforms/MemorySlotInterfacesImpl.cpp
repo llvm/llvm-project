@@ -18,9 +18,8 @@
 // sub-vector from the parent, and writes insert it back into the parent.
 // Supported transfers through dynamic subviews use a vector type matching the
 // whole static parent, and the subview's slot holds that whole vector. Writes
-// preserve the previous value of lanes outside the runtime extent. Reads use
-// padding for out-of-bounds lanes unless the transfer guarantees those lanes
-// are in-bounds. Writes must be in-bounds or mask off lanes past the extent.
+// preserve the previous value of lanes outside the runtime extent. Transfers
+// must be in-bounds, so lanes past the extent are expected to be masked off.
 // `arith.select` implements masking by a transfer's mask operand.
 //
 // `vector.mask` owns its wrapped transfer's blocking use and is promoted as a
@@ -33,7 +32,6 @@
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
-#include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -59,7 +57,9 @@ isTransferSlotAccess(VectorTransferOpInterface xferOp, const MemorySlot &slot,
 /// Returns whether `xferOp` can be promoted to use or define `slot`'s vector
 /// value. The transfer's memref base must be the slot pointer, its vector type
 /// must equal `slot.valueType`, its indices must be zero, and its permutation
-/// map must be the identity, and it must be in-bounds in every dimension.
+/// map must be the identity. Bounds are inferred for fixed-size whole-buffer
+/// transfers with matching static shapes; other transfers must explicitly
+/// guarantee that every dimension is in-bounds.
 ///
 /// More general transfers may be supportable, but their value depends on
 /// motivating use cases, implementation complexity, and generated code quality.
@@ -101,7 +101,7 @@ isPromotableTransfer(VectorTransferOpInterface xferOp, const MemorySlot &slot,
 ///   dynamic subview of a static parent.
 ///
 /// Static memref shapes prove bounds even without `in_bounds`; dynamic subview
-/// reads need an extent mask for dimensions not guaranteed to be in-bounds.
+/// reads must explicitly guarantee that every dimension is in-bounds.
 static FailureOr<SmallVector<int64_t>> getPromotableReadSliceOffsets(
     TransferReadOp readOp, const MemorySlot &slot,
     const SmallPtrSetImpl<OpOperand *> &blockingUses) {
@@ -116,10 +116,9 @@ static FailureOr<SmallVector<int64_t>> getPromotableReadSliceOffsets(
       readType.getElementType() != slotType.getElementType())
     return failure();
 
-  // Dynamic bounds must be available without introducing new uses of the slot.
+  // Dynamic subview bounds cannot be inferred from the parent slot's shape.
   if (readOp.hasOutOfBoundsDim() &&
-      !cast<MemRefType>(slot.ptr.getType()).hasStaticShape() &&
-      !slot.ptr.getDefiningOp<memref::SubViewOp>())
+      !cast<MemRefType>(slot.ptr.getType()).hasStaticShape())
     return failure();
 
   SmallVector<int64_t> offsets;
@@ -132,34 +131,6 @@ static FailureOr<SmallVector<int64_t>> getPromotableReadSliceOffsets(
     offsets.push_back(*offset);
   }
   return offsets;
-}
-
-/// Build a mask in the read's shape for lanes within a dynamic subview.
-/// Dimensions guaranteed in-bounds need no runtime check.
-static Value buildReadExtentMask(TransferReadOp readOp, const MemorySlot &slot,
-                                 OpBuilder &builder) {
-  if (!readOp.hasOutOfBoundsDim() ||
-      cast<MemRefType>(slot.ptr.getType()).hasStaticShape())
-    return {};
-
-  auto subView = slot.ptr.getDefiningOp<memref::SubViewOp>();
-  assert(subView && "expected a promotable dynamic subview read");
-  VectorType readType = readOp.getVectorType();
-  Location loc = readOp.getLoc();
-  SmallVector<Value> bounds;
-  for (auto [dim, size] : llvm::enumerate(subView.getMixedSizes())) {
-    if (readOp.isDimInBounds(dim)) {
-      bounds.push_back(arith::ConstantIndexOp::create(
-          builder, loc, readType.getDimSize(dim)));
-      continue;
-    }
-    Value extent = getValueOrCreateConstantIndexOp(builder, loc, size);
-    bounds.push_back(builder.createOrFold<arith::SubIOp>(
-        loc, extent, readOp.getIndices()[dim]));
-  }
-  return vector::CreateMaskOp::create(
-      builder, loc, VectorType::get(readType.getShape(), builder.getI1Type()),
-      bounds);
 }
 
 //===----------------------------------------------------------------------===//
@@ -193,7 +164,7 @@ struct TransferReadOpMemOpModel
   }
 
   // Replace the read with the reaching definition, selecting padding for lanes
-  // outside the runtime extent or disabled by the transfer's mask.
+  // disabled by the transfer's mask.
   DeletionKind
   removeBlockingUses(Operation *op, const MemorySlot &slot,
                      const SmallPtrSetImpl<OpOperand *> &blockingUses,
@@ -202,7 +173,6 @@ struct TransferReadOpMemOpModel
     auto readOp = cast<vector::TransferReadOp>(op);
     Location loc = op->getLoc();
     Value result = reachingDefinition;
-    Value mask = readOp.getMask();
     if (readOp.getVectorType() != slot.valueType) {
       auto offsets = getPromotableReadSliceOffsets(readOp, slot, blockingUses);
       assert(succeeded(offsets) && "expected a promotable read slice");
@@ -211,13 +181,7 @@ struct TransferReadOpMemOpModel
           builder, loc, result, *offsets, readOp.getVectorType().getShape(),
           strides);
     }
-    if (Value extentMask = buildReadExtentMask(readOp, slot, builder)) {
-      if (mask)
-        mask = arith::AndIOp::create(builder, loc, mask, extentMask);
-      else
-        mask = extentMask;
-    }
-    if (mask) {
+    if (Value mask = readOp.getMask()) {
       Value padSplat = vector::BroadcastOp::create(
           builder, loc, readOp.getVectorType(), readOp.getPadding());
       result = arith::SelectOp::create(builder, loc, mask, result, padSplat);
