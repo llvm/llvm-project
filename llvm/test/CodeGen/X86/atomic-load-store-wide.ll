@@ -108,11 +108,13 @@ define i64 @test4(ptr %ptr) nounwind {
   ret i64 %val
 }
 
+; FIXME: Missing VZEXT_LOAD isGuaranteedNotToBeUndefOrPoison handling
 define <2 x i64> @vzext_movl_add_atomic_load_i64(ptr %p, <2 x i64> %y) nounwind {
 ; SSE42-LABEL: vzext_movl_add_atomic_load_i64:
 ; SSE42:       # %bb.0:
 ; SSE42-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; SSE42-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; SSE42-NEXT:    movq {{.*#+}} xmm1 = xmm1[0],zero
 ; SSE42-NEXT:    paddq %xmm1, %xmm0
 ; SSE42-NEXT:    retl
 ;

@@ -348,11 +348,14 @@ define <32 x i16> @insert_concat_select(i1 %cond, <16 x i16> %a, <16 x i16> %b, 
   ret <32 x i16> %sel
 }
 
+; FIXME: ISD::ABS isGuaranteedNotToBeUndefOrPoison handling
 define <8 x i16> @vzext_movl_abs_trunc_v2i64(<2 x i64> %a) {
 ; CHECK-LABEL: vzext_movl_abs_trunc_v2i64:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vpmovqw %xmm0, %xmm0
 ; CHECK-NEXT:    vpabsw %xmm0, %xmm0
+; CHECK-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; CHECK-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
 ; CHECK-NEXT:    ret{{[l|q]}}
   %t = trunc <2 x i64> %a to <2 x i16>
   %b = call <2 x i16> @llvm.abs.v2i16(<2 x i16> %t, i1 false)
@@ -360,11 +363,13 @@ define <8 x i16> @vzext_movl_abs_trunc_v2i64(<2 x i64> %a) {
   ret <8 x i16> %w
 }
 
+; FIXME: ISD::LOAD isGuaranteedNotToBeUndefOrPoison demanded elts handling
 define <8 x i16> @vzext_movl_and_trunc_v4i64(<4 x i64> %x) {
 ; X86-LABEL: vzext_movl_and_trunc_v4i64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    vpmovqw %ymm0, %xmm0
 ; X86-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}{1to2}, %xmm0, %xmm0
+; X86-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; X86-NEXT:    vzeroupper
 ; X86-NEXT:    retl
 ;
@@ -372,6 +377,7 @@ define <8 x i16> @vzext_movl_and_trunc_v4i64(<4 x i64> %x) {
 ; X64:       # %bb.0:
 ; X64-NEXT:    vpmovqw %ymm0, %xmm0
 ; X64-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0
+; X64-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; X64-NEXT:    vzeroupper
 ; X64-NEXT:    retq
   %t = trunc <4 x i64> %x to <4 x i16>
@@ -384,8 +390,9 @@ define <8 x i16> @permvar_add_vpmovdw_v8i16(<4 x i32> %x, <8 x i16> %y, <8 x i16
 ; CHECK-LABEL: permvar_add_vpmovdw_v8i16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vpmovdw %xmm0, %xmm0
-; CHECK-NEXT:    vpaddw %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpermw %xmm1, %xmm2, %xmm1
 ; CHECK-NEXT:    vpermw %xmm0, %xmm2, %xmm0
+; CHECK-NEXT:    vpaddw %xmm1, %xmm0, %xmm0
 ; CHECK-NEXT:    ret{{[l|q]}}
   %t = call <8 x i16> @llvm.x86.avx512.mask.pmov.dw.128(<4 x i32> %x, <8 x i16> poison, i8 -1)
   %a = add <8 x i16> %t, %y
@@ -397,8 +404,9 @@ define <4 x i32> @pshufd_and_vpmovdw_v4i32(<4 x i32> %x, <4 x i32> %y) {
 ; CHECK-LABEL: pshufd_and_vpmovdw_v4i32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vpmovdw %xmm0, %xmm0
-; CHECK-NEXT:    vpand %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpshufd {{.*#+}} xmm1 = xmm1[1,0,3,2]
 ; CHECK-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[1,0,3,2]
+; CHECK-NEXT:    vpand %xmm1, %xmm0, %xmm0
 ; CHECK-NEXT:    ret{{[l|q]}}
   %t = trunc <4 x i32> %x to <4 x i16>
   %w = shufflevector <4 x i16> %t, <4 x i16> zeroinitializer, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
