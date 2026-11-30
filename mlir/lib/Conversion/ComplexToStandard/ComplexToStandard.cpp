@@ -26,14 +26,18 @@ using namespace mlir;
 namespace {
 enum class AbsFn { abs, rsqrt };
 
-// Returns the absolute value or its reciprocal square root.
+// Returns the absolute value or its reciprocal square root. Operands that are
+// known to be non-negative are used as they are.
 Value computeAbs(Value real, Value imag, arith::FastMathFlags fmf,
-                 ImplicitLocOpBuilder &b, AbsFn fn = AbsFn::abs) {
+                 ImplicitLocOpBuilder &b, AbsFn fn = AbsFn::abs,
+                 bool nonNegativeOperands = false) {
   Value one = arith::ConstantOp::create(b, real.getType(),
                                         b.getFloatAttr(real.getType(), 1.0));
 
-  Value absReal = math::AbsFOp::create(b, real, fmf);
-  Value absImag = math::AbsFOp::create(b, imag, fmf);
+  Value absReal =
+      nonNegativeOperands ? real : math::AbsFOp::create(b, real, fmf);
+  Value absImag =
+      nonNegativeOperands ? imag : math::AbsFOp::create(b, imag, fmf);
 
   Value max = arith::MaximumFOp::create(b, absReal, absImag, fmf);
   Value min = arith::MinimumFOp::create(b, absReal, absImag, fmf);
@@ -681,15 +685,22 @@ struct SqrtOpConversion : public OpConversionPattern<complex::SqrtOp> {
     // Scale the operand by an even power of two, so that |z| + |re| does not
     // overflow for large values and keeps its precision for subnormal ones.
     // The square root of the scale is exact and is undone on the result.
-    // Formats that cannot represent the scale factors are left unscaled.
     unsigned precision = APFloat::semanticsPrecision(floatSemantics);
     int upExponent = precision + (precision & 1);
     auto isExact = [&](int exponent) {
       APFloat value = exp2Value(exponent);
       return value.isFiniteNonZero() && ilogb(value) == exponent;
     };
-    Value scaledReal = absReal;
-    Value scaledImag = absImag;
+    // |re| and |im| as used below: scaled, or converted to a wider type.
+    Type computeType = elementType;
+    auto computeCst = [&](double value) {
+      return arith::ConstantOp::create(b, computeType,
+                                       b.getFloatAttr(computeType, value));
+    };
+    Value opReal = absReal;
+    Value opImag = absImag;
+    Value computeZero = zero;
+    Value computeOne = one;
     Value resultScale;
     if (isExact(-4) && isExact(2) && isExact(upExponent) &&
         isExact(-upExponent / 2)) {
@@ -712,29 +723,42 @@ struct SqrtOpConversion : public OpConversionPattern<complex::SqrtOp> {
           arith::SelectOp::create(b, isSmall, smallResultScale, one);
       resultScale = arith::SelectOp::create(b, isLarge, largeResultScale,
                                             notLargeResultScale);
-      scaledReal = arith::MulFOp::create(b, absReal, scale, fmf);
-      scaledImag = arith::MulFOp::create(b, absImag, scale, fmf);
+      opReal = arith::MulFOp::create(b, absReal, scale, fmf);
+      opImag = arith::MulFOp::create(b, absImag, scale, fmf);
+    } else if (elementType.getWidth() < 32) {
+      // A format that cannot represent the scale factors is too narrow for
+      // |z| + |re| as well. Compute in f32, where no scaling is needed.
+      computeType = b.getF32Type();
+      opReal = arith::ExtFOp::create(b, computeType, absReal);
+      opImag = arith::ExtFOp::create(b, computeType, absImag);
+      computeZero = computeCst(0.0);
+      computeOne = computeCst(1.0);
     }
 
     // twoT = 2 * t = sqrt(2 * (|z| + |re|)).
-    Value scaledAbs = computeAbs(scaledReal, scaledImag, fmf, b);
-    Value sum = arith::AddFOp::create(b, scaledAbs, scaledReal, fmf);
-    Value two = exp2(1);
+    Value opAbs = computeAbs(opReal, opImag, fmf, b, AbsFn::abs,
+                             /*nonNegativeOperands=*/true);
+    Value sum = arith::AddFOp::create(b, opAbs, opReal, fmf);
+    Value two = computeCst(2.0);
     Value twoT =
         math::SqrtOp::create(b, arith::MulFOp::create(b, sum, two, fmf), fmf);
-    Value half = exp2(-1);
+    // Undo the scaling on twoT to avoid premature rounding.
+    if (resultScale)
+      twoT = arith::MulFOp::create(b, twoT, resultScale, fmf);
+    Value half = computeCst(0.5);
     Value t = arith::MulFOp::create(b, twoT, half, fmf);
-    // Undo the scale on the dividend of u, so that u is rounded only once.
-    Value dividend = scaledImag;
-    if (resultScale) {
-      t = arith::MulFOp::create(b, t, resultScale, fmf);
-      dividend = arith::MulFOp::create(b, scaledImag, resultScale, fmf);
-    }
+
     // twoT is zero only for a zero operand. Avoid 0 / 0 there.
-    Value twoTIsZero =
-        arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, twoT, zero, fmf);
-    Value divisor = arith::SelectOp::create(b, twoTIsZero, one, twoT);
+    Value twoTIsZero = arith::CmpFOp::create(b, arith::CmpFPredicate::OEQ, twoT,
+                                             computeZero, fmf);
+    Value divisor = arith::SelectOp::create(b, twoTIsZero, computeOne, twoT);
+    // The dividend is the unscaled |im|.
+    Value dividend = computeType == elementType ? absImag : opImag;
     Value u = arith::DivFOp::create(b, dividend, divisor, fmf);
+    if (computeType != elementType) {
+      t = arith::TruncFOp::create(b, elementType, t);
+      u = arith::TruncFOp::create(b, elementType, u);
+    }
 
     Value realIsNonNegative =
         arith::CmpFOp::create(b, arith::CmpFPredicate::OGE, real, zero, fmf);

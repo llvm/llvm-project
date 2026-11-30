@@ -614,10 +614,8 @@ func.func @complex_sqrt(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[SCALED_RE:.*]] = arith.mulf %[[ABSRE]], %[[SCALE]] : f32
 // CHECK: %[[SCALED_IM:.*]] = arith.mulf %[[ABSIM]], %[[SCALE]] : f32
 // CHECK: %[[ABS_ONE:.*]] = arith.constant 1.000000e+00 : f32
-// CHECK: %[[ABS_RE:.*]] = math.absf %[[SCALED_RE]] : f32
-// CHECK: %[[ABS_IM:.*]] = math.absf %[[SCALED_IM]] : f32
-// CHECK: %[[MAX:.*]] = arith.maximumf %[[ABS_RE]], %[[ABS_IM]] : f32
-// CHECK: %[[MIN:.*]] = arith.minimumf %[[ABS_RE]], %[[ABS_IM]] : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[SCALED_RE]], %[[SCALED_IM]] : f32
+// CHECK: %[[MIN:.*]] = arith.minimumf %[[SCALED_RE]], %[[SCALED_IM]] : f32
 // CHECK: %[[RATIO:.*]] = arith.divf %[[MIN]], %[[MAX]] : f32
 // CHECK: %[[RATIO_SQ:.*]] = arith.mulf %[[RATIO]], %[[RATIO]] : f32
 // CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ABS_ONE]] : f32
@@ -628,14 +626,13 @@ func.func @complex_sqrt(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[SCALED_RE]] : f32
 // CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
 // CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] : f32
-// CHECK: %[[TWO_T:.*]] = math.sqrt %[[TWO_SUM]] : f32
+// CHECK: %[[SCALED_TWO_T:.*]] = math.sqrt %[[TWO_SUM]] : f32
+// CHECK: %[[TWO_T:.*]] = arith.mulf %[[SCALED_TWO_T]], %[[RESULT_SCALE]] : f32
 // CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
-// CHECK: %[[HALF_TWO_T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] : f32
-// CHECK: %[[T:.*]] = arith.mulf %[[HALF_TWO_T]], %[[RESULT_SCALE]] : f32
-// CHECK: %[[DIVIDEND:.*]] = arith.mulf %[[SCALED_IM]], %[[RESULT_SCALE]] : f32
+// CHECK: %[[T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] : f32
 // CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] : f32
 // CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
-// CHECK: %[[U:.*]] = arith.divf %[[DIVIDEND]], %[[DIVISOR]] : f32
+// CHECK: %[[U:.*]] = arith.divf %[[ABSIM]], %[[DIVISOR]] : f32
 // CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %[[ZERO]] : f32
 // CHECK: %[[RESULT_RE_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f32
 // CHECK: %[[RESULT_IM_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f32
@@ -683,10 +680,8 @@ func.func @complex_sqrt_nnan_ninf(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[SCALED_RE:.*]] = arith.mulf %[[ABSRE]], %[[SCALE]] fastmath<nnan,ninf> : f32
 // CHECK: %[[SCALED_IM:.*]] = arith.mulf %[[ABSIM]], %[[SCALE]] fastmath<nnan,ninf> : f32
 // CHECK: %[[ABS_ONE:.*]] = arith.constant 1.000000e+00 : f32
-// CHECK: %[[ABS_RE:.*]] = math.absf %[[SCALED_RE]] fastmath<nnan,ninf> : f32
-// CHECK: %[[ABS_IM:.*]] = math.absf %[[SCALED_IM]] fastmath<nnan,ninf> : f32
-// CHECK: %[[MAX:.*]] = arith.maximumf %[[ABS_RE]], %[[ABS_IM]] fastmath<nnan,ninf> : f32
-// CHECK: %[[MIN:.*]] = arith.minimumf %[[ABS_RE]], %[[ABS_IM]] fastmath<nnan,ninf> : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,ninf> : f32
+// CHECK: %[[MIN:.*]] = arith.minimumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,ninf> : f32
 // CHECK: %[[RATIO:.*]] = arith.divf %[[MIN]], %[[MAX]] : f32
 // CHECK: %[[RATIO_SQ:.*]] = arith.mulf %[[RATIO]], %[[RATIO]] : f32
 // CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ABS_ONE]] : f32
@@ -697,14 +692,13 @@ func.func @complex_sqrt_nnan_ninf(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[SCALED_RE]] fastmath<nnan,ninf> : f32
 // CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
 // CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] fastmath<nnan,ninf> : f32
-// CHECK: %[[TWO_T:.*]] = math.sqrt %[[TWO_SUM]] fastmath<nnan,ninf> : f32
+// CHECK: %[[SCALED_TWO_T:.*]] = math.sqrt %[[TWO_SUM]] fastmath<nnan,ninf> : f32
+// CHECK: %[[TWO_T:.*]] = arith.mulf %[[SCALED_TWO_T]], %[[RESULT_SCALE]] fastmath<nnan,ninf> : f32
 // CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
-// CHECK: %[[HALF_TWO_T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] fastmath<nnan,ninf> : f32
-// CHECK: %[[T:.*]] = arith.mulf %[[HALF_TWO_T]], %[[RESULT_SCALE]] fastmath<nnan,ninf> : f32
-// CHECK: %[[DIVIDEND:.*]] = arith.mulf %[[SCALED_IM]], %[[RESULT_SCALE]] fastmath<nnan,ninf> : f32
+// CHECK: %[[T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] fastmath<nnan,ninf> : f32
 // CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] fastmath<nnan,ninf> : f32
 // CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
-// CHECK: %[[U:.*]] = arith.divf %[[DIVIDEND]], %[[DIVISOR]] fastmath<nnan,ninf> : f32
+// CHECK: %[[U:.*]] = arith.divf %[[ABSIM]], %[[DIVISOR]] fastmath<nnan,ninf> : f32
 // CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %[[ZERO]] fastmath<nnan,ninf> : f32
 // CHECK: %[[RESULT_RE:.*]] = arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f32
 // CHECK: %[[RESULT_IM_ABS:.*]] = arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f32
@@ -738,8 +732,8 @@ func.func @complex_sqrt_f64(%arg: complex<f64>) -> complex<f64> {
 
 // -----
 
-// The operand is not scaled if the element type cannot represent the scale
-// factors.
+// An element type that cannot represent the scale factors is too narrow for
+// the intermediate values. The computation is done in f32, without scaling.
 // CHECK-LABEL: func @complex_sqrt_f8E3M4
 // CHECK-SAME: %[[ARG:.*]]: complex<f8E3M4>
 func.func @complex_sqrt_f8E3M4(%arg: complex<f8E3M4>) -> complex<f8E3M4> {
@@ -751,17 +745,26 @@ func.func @complex_sqrt_f8E3M4(%arg: complex<f8E3M4>) -> complex<f8E3M4> {
 // CHECK: %[[IM:.*]] = complex.im %[[ARG]] : complex<f8E3M4>
 // CHECK: %[[ABSRE:.*]] = math.absf %[[RE]] : f8E3M4
 // CHECK: %[[ABSIM:.*]] = math.absf %[[IM]] : f8E3M4
-// CHECK-NOT: arith.select
-// CHECK: %[[ABS_RE:.*]] = math.absf %[[ABSRE]] : f8E3M4
-// CHECK: %[[ABS_IM:.*]] = math.absf %[[ABSIM]] : f8E3M4
-// CHECK: %[[MAX:.*]] = arith.maximumf %[[ABS_RE]], %[[ABS_IM]] : f8E3M4
-// CHECK: %[[TWO_T:.*]] = math.sqrt
-// CHECK: %[[TWO_T:.*]] = math.sqrt
-// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f8E3M4
-// CHECK: %[[T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] : f8E3M4
-// CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %{{.*}} : f8E3M4
-// CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %{{.*}}, %[[TWO_T]] : f8E3M4
-// CHECK: %[[U:.*]] = arith.divf %[[ABSIM]], %[[DIVISOR]] : f8E3M4
+// CHECK: %[[WIDE_RE:.*]] = arith.extf %[[ABSRE]] : f8E3M4 to f32
+// CHECK: %[[WIDE_IM:.*]] = arith.extf %[[ABSIM]] : f8E3M4 to f32
+// CHECK: %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
+// CHECK: %[[ONE:.*]] = arith.constant 1.000000e+00 : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[WIDE_RE]], %[[WIDE_IM]] : f32
+// CHECK: %[[ABS:.*]] = arith.select %{{.*}}, %{{.*}}, %{{.*}} : f32
+// CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[WIDE_RE]] : f32
+// CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
+// CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] : f32
+// CHECK: %[[TWO_T:.*]] = math.sqrt %[[TWO_SUM]] : f32
+// CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
+// CHECK: %[[WIDE_T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] : f32
+// CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] : f32
+// CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
+// CHECK: %[[WIDE_U:.*]] = arith.divf %[[WIDE_IM]], %[[DIVISOR]] : f32
+// CHECK: %[[T:.*]] = arith.truncf %[[WIDE_T]] : f32 to f8E3M4
+// CHECK: %[[U:.*]] = arith.truncf %[[WIDE_U]] : f32 to f8E3M4
+// CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %{{.*}} : f8E3M4
+// CHECK: arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f8E3M4
+// CHECK: arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f8E3M4
 
 // -----
 
@@ -1144,10 +1147,8 @@ func.func @complex_atan2_with_fmf(%lhs: complex<f32>,
 // CHECK: %[[SCALED_RE:.*]] = arith.mulf %[[ABSRE]], %[[SCALE]] fastmath<nnan,contract> : f32
 // CHECK: %[[SCALED_IM:.*]] = arith.mulf %[[ABSIM]], %[[SCALE]] fastmath<nnan,contract> : f32
 // CHECK: %[[ABS_ONE:.*]] = arith.constant 1.000000e+00 : f32
-// CHECK: %[[ABS_RE:.*]] = math.absf %[[SCALED_RE]] fastmath<nnan,contract> : f32
-// CHECK: %[[ABS_IM:.*]] = math.absf %[[SCALED_IM]] fastmath<nnan,contract> : f32
-// CHECK: %[[MAX:.*]] = arith.maximumf %[[ABS_RE]], %[[ABS_IM]] fastmath<nnan,contract> : f32
-// CHECK: %[[MIN:.*]] = arith.minimumf %[[ABS_RE]], %[[ABS_IM]] fastmath<nnan,contract> : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,contract> : f32
+// CHECK: %[[MIN:.*]] = arith.minimumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,contract> : f32
 // CHECK: %[[RATIO:.*]] = arith.divf %[[MIN]], %[[MAX]] fastmath<contract> : f32
 // CHECK: %[[RATIO_SQ:.*]] = arith.mulf %[[RATIO]], %[[RATIO]] fastmath<contract> : f32
 // CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ABS_ONE]] fastmath<contract> : f32
@@ -1158,14 +1159,13 @@ func.func @complex_atan2_with_fmf(%lhs: complex<f32>,
 // CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[SCALED_RE]] fastmath<nnan,contract> : f32
 // CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
 // CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] fastmath<nnan,contract> : f32
-// CHECK: %[[TWO_T:.*]] = math.sqrt %[[TWO_SUM]] fastmath<nnan,contract> : f32
+// CHECK: %[[SCALED_TWO_T:.*]] = math.sqrt %[[TWO_SUM]] fastmath<nnan,contract> : f32
+// CHECK: %[[TWO_T:.*]] = arith.mulf %[[SCALED_TWO_T]], %[[RESULT_SCALE]] fastmath<nnan,contract> : f32
 // CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
-// CHECK: %[[HALF_TWO_T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] fastmath<nnan,contract> : f32
-// CHECK: %[[T:.*]] = arith.mulf %[[HALF_TWO_T]], %[[RESULT_SCALE]] fastmath<nnan,contract> : f32
-// CHECK: %[[DIVIDEND:.*]] = arith.mulf %[[SCALED_IM]], %[[RESULT_SCALE]] fastmath<nnan,contract> : f32
+// CHECK: %[[T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] fastmath<nnan,contract> : f32
 // CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] fastmath<nnan,contract> : f32
 // CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
-// CHECK: %[[U:.*]] = arith.divf %[[DIVIDEND]], %[[DIVISOR]] fastmath<nnan,contract> : f32
+// CHECK: %[[U:.*]] = arith.divf %[[ABSIM]], %[[DIVISOR]] fastmath<nnan,contract> : f32
 // CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %[[ZERO]] fastmath<nnan,contract> : f32
 // CHECK: %[[RESULT_RE_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f32
 // CHECK: %[[RESULT_IM_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f32
@@ -1467,10 +1467,8 @@ func.func @complex_sqrt_with_fmf(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[SCALED_RE:.*]] = arith.mulf %[[ABSRE]], %[[SCALE]] fastmath<nnan,contract> : f32
 // CHECK: %[[SCALED_IM:.*]] = arith.mulf %[[ABSIM]], %[[SCALE]] fastmath<nnan,contract> : f32
 // CHECK: %[[ABS_ONE:.*]] = arith.constant 1.000000e+00 : f32
-// CHECK: %[[ABS_RE:.*]] = math.absf %[[SCALED_RE]] fastmath<nnan,contract> : f32
-// CHECK: %[[ABS_IM:.*]] = math.absf %[[SCALED_IM]] fastmath<nnan,contract> : f32
-// CHECK: %[[MAX:.*]] = arith.maximumf %[[ABS_RE]], %[[ABS_IM]] fastmath<nnan,contract> : f32
-// CHECK: %[[MIN:.*]] = arith.minimumf %[[ABS_RE]], %[[ABS_IM]] fastmath<nnan,contract> : f32
+// CHECK: %[[MAX:.*]] = arith.maximumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,contract> : f32
+// CHECK: %[[MIN:.*]] = arith.minimumf %[[SCALED_RE]], %[[SCALED_IM]] fastmath<nnan,contract> : f32
 // CHECK: %[[RATIO:.*]] = arith.divf %[[MIN]], %[[MAX]] fastmath<contract> : f32
 // CHECK: %[[RATIO_SQ:.*]] = arith.mulf %[[RATIO]], %[[RATIO]] fastmath<contract> : f32
 // CHECK: %[[RATIO_SQ_PLUS_ONE:.*]] = arith.addf %[[RATIO_SQ]], %[[ABS_ONE]] fastmath<contract> : f32
@@ -1481,14 +1479,13 @@ func.func @complex_sqrt_with_fmf(%arg: complex<f32>) -> complex<f32> {
 // CHECK: %[[SUM:.*]] = arith.addf %[[ABS]], %[[SCALED_RE]] fastmath<nnan,contract> : f32
 // CHECK: %[[TWO:.*]] = arith.constant 2.000000e+00 : f32
 // CHECK: %[[TWO_SUM:.*]] = arith.mulf %[[SUM]], %[[TWO]] fastmath<nnan,contract> : f32
-// CHECK: %[[TWO_T:.*]] = math.sqrt %[[TWO_SUM]] fastmath<nnan,contract> : f32
+// CHECK: %[[SCALED_TWO_T:.*]] = math.sqrt %[[TWO_SUM]] fastmath<nnan,contract> : f32
+// CHECK: %[[TWO_T:.*]] = arith.mulf %[[SCALED_TWO_T]], %[[RESULT_SCALE]] fastmath<nnan,contract> : f32
 // CHECK: %[[HALF:.*]] = arith.constant 5.000000e-01 : f32
-// CHECK: %[[HALF_TWO_T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] fastmath<nnan,contract> : f32
-// CHECK: %[[T:.*]] = arith.mulf %[[HALF_TWO_T]], %[[RESULT_SCALE]] fastmath<nnan,contract> : f32
-// CHECK: %[[DIVIDEND:.*]] = arith.mulf %[[SCALED_IM]], %[[RESULT_SCALE]] fastmath<nnan,contract> : f32
+// CHECK: %[[T:.*]] = arith.mulf %[[TWO_T]], %[[HALF]] fastmath<nnan,contract> : f32
 // CHECK: %[[TWO_T_ZERO:.*]] = arith.cmpf oeq, %[[TWO_T]], %[[ZERO]] fastmath<nnan,contract> : f32
 // CHECK: %[[DIVISOR:.*]] = arith.select %[[TWO_T_ZERO]], %[[ONE]], %[[TWO_T]] : f32
-// CHECK: %[[U:.*]] = arith.divf %[[DIVIDEND]], %[[DIVISOR]] fastmath<nnan,contract> : f32
+// CHECK: %[[U:.*]] = arith.divf %[[ABSIM]], %[[DIVISOR]] fastmath<nnan,contract> : f32
 // CHECK: %[[RE_NON_NEG:.*]] = arith.cmpf oge, %[[RE]], %[[ZERO]] fastmath<nnan,contract> : f32
 // CHECK: %[[RESULT_RE_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[T]], %[[U]] : f32
 // CHECK: %[[RESULT_IM_FINITE:.*]] = arith.select %[[RE_NON_NEG]], %[[U]], %[[T]] : f32
