@@ -152,7 +152,6 @@ void Module::removeDebugIntrinsicDeclarations() {
   }
 }
 
-
 IntrusiveRefCntPtr<DebugLocationStorage> Module::getDLConversionStorage() {
   if (!DLConversionStorage)
     DLConversionStorage = new DebugLocationStorage();
