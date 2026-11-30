@@ -729,8 +729,10 @@ struct SqrtOpConversion : public OpConversionPattern<complex::SqrtOp> {
       // A format that cannot represent the scale factors is too narrow for
       // |z| + |re| as well. Compute in f32, where no scaling is needed.
       computeType = b.getF32Type();
-      opReal = arith::ExtFOp::create(b, computeType, absReal);
-      opImag = arith::ExtFOp::create(b, computeType, absImag);
+      opReal = arith::ExtFOp::create(b, computeType, absReal,
+                                     arith::FastMathFlagsAttr{});
+      opImag = arith::ExtFOp::create(b, computeType, absImag,
+                                     arith::FastMathFlagsAttr{});
       computeZero = computeCst(0.0);
       computeOne = computeCst(1.0);
     }
