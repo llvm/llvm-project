@@ -1889,10 +1889,7 @@ isNoWrap(PredicatedScalarEvolution &PSE, const SCEVAddRecExpr *AR, Value *Ptr,
   // alignment.
   Function *F = L->getHeader()->getParent();
   unsigned AddrSpace = AR->getType()->getPointerAddressSpace();
-  auto IsAddRecStrideNoWrap =
-      !NullPointerIsDefined(F, AddrSpace) && (Stride == 1 || Stride == -1);
-
-  if (IsAddRecStrideNoWrap)
+  if (!NullPointerIsDefined(F, AddrSpace) && (Stride == 1 || Stride == -1))
     return true;
 
   ScalarEvolution &SE = *PSE.getSE();
