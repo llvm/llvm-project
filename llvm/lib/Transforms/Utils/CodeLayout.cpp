@@ -41,11 +41,14 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Utils/CodeLayout.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 
+#include <algorithm>
 #include <cmath>
-#include <set>
+#include <tuple>
 
 using namespace llvm;
 using namespace llvm::codelayout;
@@ -244,7 +247,8 @@ struct NodeT {
   uint64_t ExecutionCount{0};
   // The current chain of the node.
   ChainT *CurChain{nullptr};
-  // The offset of the node in the current chain.
+  // The offset of the node in the current chain (maintained across merges by
+  // CDSortImpl; used as scratch during candidate evaluation by ExtTSPImpl).
   mutable uint64_t EstimatedAddr{0};
   // Forced successor of the node in the graph.
   NodeT *ForcedSucc{nullptr};
@@ -332,6 +336,7 @@ struct ChainT {
     ExecutionCount += Other->ExecutionCount;
     Size += Other->Size;
     Id = Nodes[0]->Index;
+    MissProbValid = false;
     // Update the node's data.
     for (size_t Idx = 0; Idx < Nodes.size(); Idx++) {
       Nodes[Idx]->CurChain = this;
@@ -352,6 +357,9 @@ struct ChainT {
   uint64_t Id;
   // Cached ext-tsp score for the chain.
   double Score{0};
+  // Cached cache-miss probability for CDSortImpl; invalidated on merge.
+  double MissProb{0};
+  bool MissProbValid{false};
   // The total execution count of the chain. Since the execution count of
   // a basic block is uint64_t, using doubles here to avoid overflow.
   double ExecutionCount{0};
@@ -428,11 +436,23 @@ struct ChainEdge {
 
   double gain() const { return CachedGain.score(); }
 
+  uint64_t queueVersion() const { return QueueVersion; }
+
+  void bumpQueueVersion() { ++QueueVersion; }
+
+  bool isInQueue() const { return InQueue; }
+
+  void setInQueue(bool V) { InQueue = V; }
+
 private:
   // Source chain.
   ChainT *SrcChain{nullptr};
   // Destination chain.
   ChainT *DstChain{nullptr};
+  // Monotonic version for lazy invalidation in CDSortImpl's priority queue.
+  uint64_t QueueVersion{0};
+  // Whether CDSortImpl's priority queue holds a live entry for this edge.
+  bool InQueue{false};
   // Original jumps in the binary with corresponding execution counts.
   std::vector<JumpT *> Jumps;
   // Cached gain value for merging the pair of chains.
@@ -1105,6 +1125,9 @@ private:
       Node.CurChain = &AllChains.back();
     }
 
+    // Cache TotalSize^(-DistancePower) so current distance scores avoid pow().
+    TotalSizePow = distScore(0, TotalSize, 1);
+
     // Initialize chain edges.
     AllEdges.reserve(AllJumps.size());
     for (NodeT &PredNode : AllNodes) {
@@ -1127,12 +1150,57 @@ private:
 
   /// Merge pairs of chains while there is an improvement in the objective.
   void mergeChainPairs() {
-    // Create a priority queue containing all edges ordered by the merge gain.
-    auto GainComparator = [](ChainEdge *L, ChainEdge *R) {
-      return std::make_tuple(-L->gain(), L->srcChain()->Id, L->dstChain()->Id) <
-             std::make_tuple(-R->gain(), R->srcChain()->Id, R->dstChain()->Id);
+    // Priority queue of edges ordered by smallest (-gain, srcId, dstId).
+    // Entries capture the edge's key and version at insertion time; removing an
+    // edge bumps its version so superseded entries are discarded lazily on pop
+    // and during periodic heap compaction. Since a queued edge's gain and
+    // endpoint IDs never change until it is removed, the pop order is identical
+    // to an ordered set of live edges.
+    struct QueueEntry {
+      double NegGain;
+      uint64_t SrcId;
+      uint64_t DstId;
+      ChainEdge *Edge;
+      uint64_t Version;
     };
-    std::set<ChainEdge *, decltype(GainComparator)> Queue(GainComparator);
+    auto EntryAfter = [](const QueueEntry &L, const QueueEntry &R) {
+      return std::make_tuple(L.NegGain, L.SrcId, L.DstId) >
+             std::make_tuple(R.NegGain, R.SrcId, R.DstId);
+    };
+    std::vector<QueueEntry> Queue;
+    Queue.reserve(AllEdges.size());
+    size_t NumLive = 0;
+    auto isStale = [](const QueueEntry &Entry) {
+      return Entry.Version != Entry.Edge->queueVersion();
+    };
+    auto push = [&](ChainEdge *Edge) {
+      assert(!Edge->isInQueue() && "edge queued twice");
+      Queue.push_back({-Edge->gain(), Edge->srcChain()->Id,
+                       Edge->dstChain()->Id, Edge, Edge->queueVersion()});
+      std::push_heap(Queue.begin(), Queue.end(), EntryAfter);
+      Edge->setInQueue(true);
+      ++NumLive;
+      // Compact the heap when stale entries outnumber live ones.
+      if (Queue.size() > 2 * NumLive + 4096) {
+        llvm::erase_if(Queue, isStale);
+        std::make_heap(Queue.begin(), Queue.end(), EntryAfter);
+        assert(Queue.size() == NumLive && "live edge lost from queue");
+      }
+    };
+    auto dequeue = [&](ChainEdge *Edge) {
+      if (Edge->isInQueue()) {
+        Edge->setInQueue(false);
+        assert(NumLive > 0);
+        --NumLive;
+      }
+      Edge->bumpQueueVersion();
+    };
+    auto popStale = [&]() {
+      while (!Queue.empty() && isStale(Queue.front())) {
+        std::pop_heap(Queue.begin(), Queue.end(), EntryAfter);
+        Queue.pop_back();
+      }
+    };
 
     // Insert the edges into the queue.
     [[maybe_unused]] size_t NumActiveChains = 0;
@@ -1153,23 +1221,25 @@ private:
         Edge->setMergeGain(Gain);
 
         if (Edge->gain() > EPS)
-          Queue.insert(Edge);
+          push(Edge);
       }
     }
 
     // Merge the chains while the gain of merging is positive.
-    while (!Queue.empty()) {
+    for (popStale(); !Queue.empty(); popStale()) {
       // Extract the best (top) edge for merging.
-      ChainEdge *BestEdge = *Queue.begin();
-      Queue.erase(Queue.begin());
+      ChainEdge *BestEdge = Queue.front().Edge;
+      std::pop_heap(Queue.begin(), Queue.end(), EntryAfter);
+      Queue.pop_back();
+      dequeue(BestEdge);
       ChainT *BestSrcChain = BestEdge->srcChain();
       ChainT *BestDstChain = BestEdge->dstChain();
 
       // Remove outdated edges from the queue.
       for (const auto &[_, ChainEdge] : BestSrcChain->Edges)
-        Queue.erase(ChainEdge);
+        dequeue(ChainEdge);
       for (const auto &[_, ChainEdge] : BestDstChain->Edges)
-        Queue.erase(ChainEdge);
+        dequeue(ChainEdge);
 
       // Merge the best pair of chains.
       MergeGainT BestGain = BestEdge->getMergeGain();
@@ -1191,7 +1261,7 @@ private:
         Edge->setMergeGain(Gain);
 
         if (Edge->gain() > EPS)
-          Queue.insert(Edge);
+          push(Edge);
       }
     }
 
@@ -1202,69 +1272,69 @@ private:
 
   /// Compute the gain of merging two chains.
   ///
-  /// The function considers all possible ways of merging two chains and
-  /// computes the one having the largest increase in ExtTSP objective. The
-  /// result is a pair with the first element being the gain and the second
-  /// element being the corresponding merging type.
+  /// The function considers both concatenation orders (X_Y and Y_X) in one pass
+  /// over the edge's jumps and returns the merge with the largest increase in
+  /// the objective.
   MergeGainT getBestMergeGain(ChainEdge *Edge) const {
     assert(!Edge->jumps().empty() && "trying to merge chains w/o jumps");
-    // Precompute jumps between ChainPred and ChainSucc.
-    MergedJumpsT Jumps(&Edge->jumps());
     ChainT *SrcChain = Edge->srcChain();
     ChainT *DstChain = Edge->dstChain();
 
-    // This object holds the best currently chosen gain of merging two chains.
-    MergeGainT Gain = MergeGainT();
+    // Frequency gain and current distance score do not depend on merge order.
+    const double FreqGain = freqBasedLocalityGain(SrcChain, DstChain);
+    double CurScore = 0;
+    double NewScoreXY = 0;
+    double NewScoreYX = 0;
+    const uint64_t SrcSize = SrcChain->Size;
+    const uint64_t DstSize = DstChain->Size;
+    for (const JumpT *Jump : Edge->jumps()) {
+      assert((Jump->Source->CurChain == SrcChain ||
+              Jump->Source->CurChain == DstChain) &&
+             (Jump->Target->CurChain == SrcChain ||
+              Jump->Target->CurChain == DstChain) &&
+             "jump of edge outside its two chains");
+      const bool SrcInX = Jump->Source->CurChain == SrcChain;
+      const bool DstInX = Jump->Target->CurChain == SrcChain;
+      // X_Y places SrcChain at 0 and DstChain at SrcSize; Y_X does the reverse.
+      uint64_t SrcAddrXY =
+          Jump->Source->EstimatedAddr + (SrcInX ? 0 : SrcSize) + Jump->Offset;
+      uint64_t DstAddrXY = Jump->Target->EstimatedAddr + (DstInX ? 0 : SrcSize);
+      uint64_t SrcAddrYX =
+          Jump->Source->EstimatedAddr + (SrcInX ? DstSize : 0) + Jump->Offset;
+      uint64_t DstAddrYX = Jump->Target->EstimatedAddr + (DstInX ? DstSize : 0);
+      NewScoreXY += distScore(SrcAddrXY, DstAddrXY, Jump->ExecutionCount);
+      NewScoreYX += distScore(SrcAddrYX, DstAddrYX, Jump->ExecutionCount);
+      CurScore += static_cast<double>(Jump->ExecutionCount) * TotalSizePow;
+    }
 
-    /// Given a list of merge types, try to merge two chains and update Gain
-    /// with a better alternative.
-    auto tryChainMerging = [&](const std::vector<MergeTypeT> &MergeTypes) {
-      // Apply the merge, compute the corresponding gain, and update the best
-      // value, if the merge is beneficial.
-      for (const MergeTypeT &MergeType : MergeTypes) {
-        MergeGainT NewGain =
-            computeMergeGain(SrcChain, DstChain, Jumps, MergeType);
-
-        // When forward and backward gains are the same, prioritize merging that
-        // preserves the original order of the functions in the binary.
-        if (std::abs(Gain.score() - NewGain.score()) < EPS) {
-          if ((MergeType == MergeTypeT::X_Y && SrcChain->Id < DstChain->Id) ||
-              (MergeType == MergeTypeT::Y_X && SrcChain->Id > DstChain->Id)) {
-            Gain = NewGain;
-          }
-        } else if (NewGain.score() > Gain.score() + EPS) {
-          Gain = NewGain;
-        }
-      }
+    auto scoreOf = [&](double NewScore, MergeTypeT MergeType) {
+      double DistGain = NewScore - CurScore;
+      double GainScore = DistGain + Config.FrequencyScale * FreqGain;
+      // Scale the result to increase the importance of merging short chains.
+      if (GainScore >= 0.0)
+        GainScore /= std::min(SrcSize, DstSize);
+      // Merge offset is always 0, as the chains are not split.
+      return MergeGainT(GainScore, 0, MergeType);
     };
 
-    // Try to concatenate two chains w/o splitting.
-    tryChainMerging({MergeTypeT::X_Y, MergeTypeT::Y_X});
+    // This object holds the best currently chosen gain of merging two chains.
+    MergeGainT Gain = MergeGainT();
+    for (const MergeGainT &NewGain : {scoreOf(NewScoreXY, MergeTypeT::X_Y),
+                                      scoreOf(NewScoreYX, MergeTypeT::Y_X)}) {
+      const MergeTypeT MergeType = NewGain.mergeType();
+      // When forward and backward gains are the same, prioritize merging that
+      // preserves the original order of the functions in the binary.
+      if (std::abs(Gain.score() - NewGain.score()) < EPS) {
+        if ((MergeType == MergeTypeT::X_Y && SrcChain->Id < DstChain->Id) ||
+            (MergeType == MergeTypeT::Y_X && SrcChain->Id > DstChain->Id)) {
+          Gain = NewGain;
+        }
+      } else if (NewGain.score() > Gain.score() + EPS) {
+        Gain = NewGain;
+      }
+    }
 
     return Gain;
-  }
-
-  /// Compute the score gain of merging two chains, respecting a given type.
-  ///
-  /// The two chains are not modified in the method.
-  MergeGainT computeMergeGain(ChainT *ChainPred, ChainT *ChainSucc,
-                              const MergedJumpsT &Jumps,
-                              MergeTypeT MergeType) const {
-    // This doesn't depend on the ordering of the nodes
-    double FreqGain = freqBasedLocalityGain(ChainPred, ChainSucc);
-
-    // Merge offset is always 0, as the chains are not split.
-    size_t MergeOffset = 0;
-    auto MergedBlocks =
-        mergeNodes(ChainPred->Nodes, ChainSucc->Nodes, MergeOffset, MergeType);
-    double DistGain = distBasedLocalityGain(MergedBlocks, Jumps);
-
-    double GainScore = DistGain + Config.FrequencyScale * FreqGain;
-    // Scale the result to increase the importance of merging short chains.
-    if (GainScore >= 0.0)
-      GainScore /= std::min(ChainPred->Size, ChainSucc->Size);
-
-    return MergeGainT(GainScore, MergeOffset, MergeType);
   }
 
   /// Compute the change of the frequency locality after merging the chains.
@@ -1278,9 +1348,16 @@ private:
     };
 
     // Cache misses on the chains before merging.
+    auto chainMissProbability = [&](ChainT *Chain) {
+      if (!Chain->MissProbValid) {
+        Chain->MissProb = missProbability(Chain->density());
+        Chain->MissProbValid = true;
+      }
+      return Chain->MissProb;
+    };
     double CurScore =
-        ChainPred->ExecutionCount * missProbability(ChainPred->density()) +
-        ChainSucc->ExecutionCount * missProbability(ChainSucc->density());
+        ChainPred->ExecutionCount * chainMissProbability(ChainPred) +
+        ChainSucc->ExecutionCount * chainMissProbability(ChainSucc);
 
     // Cache misses on the merged chain
     double MergedCounts = ChainPred->ExecutionCount + ChainSucc->ExecutionCount;
@@ -1298,26 +1375,6 @@ private:
     return static_cast<double>(Count) * std::pow(D, -Config.DistancePower);
   }
 
-  /// Compute the change of the distance locality after merging the chains.
-  double distBasedLocalityGain(const MergedNodesT &Nodes,
-                               const MergedJumpsT &Jumps) const {
-    uint64_t CurAddr = 0;
-    Nodes.forEach([&](const NodeT *Node) {
-      Node->EstimatedAddr = CurAddr;
-      CurAddr += Node->Size;
-    });
-
-    double CurScore = 0;
-    double NewScore = 0;
-    Jumps.forEach([&](const JumpT *Jump) {
-      uint64_t SrcAddr = Jump->Source->EstimatedAddr + Jump->Offset;
-      uint64_t DstAddr = Jump->Target->EstimatedAddr;
-      NewScore += distScore(SrcAddr, DstAddr, Jump->ExecutionCount);
-      CurScore += distScore(0, TotalSize, Jump->ExecutionCount);
-    });
-    return NewScore - CurScore;
-  }
-
   /// Merge chain From into chain Into, update the list of active chains,
   /// adjacency information, and the corresponding cached values.
   void mergeChains(ChainT *Into, ChainT *From, size_t MergeOffset,
@@ -1328,10 +1385,48 @@ private:
     MergedNodesT MergedNodes =
         mergeNodes(Into->Nodes, From->Nodes, MergeOffset, MergeType);
     Into->merge(From, MergedNodes.getNodes());
+    uint64_t CurAddr = 0;
+    for (NodeT *Node : Into->Nodes) {
+      Node->EstimatedAddr = CurAddr;
+      CurAddr += Node->Size;
+    }
 
     // Merge the edges.
-    Into->mergeEdges(From);
+    mergeEdges(Into, From);
     From->clear();
+  }
+
+  /// Merge edges of From into Into while preserving Into->Edges order, using a
+  /// hash map for lookups into Into's edges to avoid O(|Into| * |From|) scans
+  /// on high-degree chains.
+  static void mergeEdges(ChainT *Into, ChainT *From) {
+    if (From->Edges.size() < 2 ||
+        Into->Edges.size() + From->Edges.size() < 16) {
+      Into->mergeEdges(From);
+      return;
+    }
+    DenseMap<ChainT *, ChainEdge *> IntoEdges;
+    IntoEdges.reserve(Into->Edges.size() + From->Edges.size());
+    for (const auto &[Chain, Edge] : Into->Edges)
+      IntoEdges.try_emplace(Chain, Edge);
+    for (const auto &[DstChain, DstEdge] : From->Edges) {
+      ChainT *TargetChain = DstChain == From ? Into : DstChain;
+      assert(TargetChain != From);
+      auto It = IntoEdges.find(TargetChain);
+      ChainEdge *CurEdge = It == IntoEdges.end() ? nullptr : It->second;
+      if (CurEdge == nullptr) {
+        DstEdge->changeEndpoint(From, Into);
+        Into->addEdge(TargetChain, DstEdge);
+        IntoEdges.try_emplace(TargetChain, DstEdge);
+        if (DstChain != Into && DstChain != From)
+          DstChain->addEdge(Into, DstEdge);
+      } else {
+        CurEdge->moveJumps(DstEdge);
+      }
+      // Cleanup leftover edge.
+      if (DstChain != From)
+        DstChain->removeEdge(From);
+    }
   }
 
   /// Concatenate all chains into the final order.
@@ -1403,6 +1498,9 @@ private:
 
   /// The total size of the nodes in the graph.
   uint64_t TotalSize{0};
+
+  /// Cached TotalSize^(-DistancePower), equal to distScore(0, TotalSize, 1).
+  double TotalSizePow{0};
 };
 
 } // end of anonymous namespace
