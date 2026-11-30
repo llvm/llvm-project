@@ -1139,9 +1139,10 @@ Value *ConstGlobalLoad::buildCanonicalIndex(IRBuilderBase &Builder) const {
   // Let's assume that Stride is 2 and the wanted value is at offset 0.
   // Then, there are two possible values for Idx to match offset 0:
   // 0x00..00, 0x80..00.
-  // Emitting 'icmp eq Idx, 0' isn't correct in this case because the
-  // comparison is false if Idx was 0x80..00.
-  // We need to erase the highest countr_zero(Stride) bits of Idx.
+  // In code that checks for index values, emitting 'icmp eq Idx, 0' wouldn't
+  // correct in this case because the comparison is false if Idx was 0x80..00.
+  // We need to erase the highest countr_zero(Stride) bits of Idx to be able to
+  // compare its values against known canonical indices.
   Value *Idx = Expr.Index;
   unsigned Shift = Expr.Scale.countr_zero();
   if (Expr.Flags.hasNoUnsignedWrap() || Expr.Flags.hasNoUnsignedSignedWrap() ||
