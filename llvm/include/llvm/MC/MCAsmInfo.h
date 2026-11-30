@@ -62,8 +62,10 @@ enum LCOMMType { NoAlignment, ByteAlignment, Log2Alignment };
 
 } // end namespace LCOMM
 
-/// This class is intended to be used as a base class for asm
-/// properties and features specific to the target.
+/// This class is intended to be used as a base class for asm properties and
+/// features specific to the target. Note: this class is _not virtual_, target
+/// features must be added through existing or new member variables. Subclasses
+/// cannot have additional member variables or member functions.
 class LLVM_ABI MCAsmInfo {
 public:
   /// Assembly character literal syntax types.
@@ -476,7 +478,7 @@ protected:
 
 public:
   explicit MCAsmInfo(const MCTargetOptions &Options);
-  virtual ~MCAsmInfo();
+  ~MCAsmInfo();
 
   // Explicitly non-copyable.
   MCAsmInfo(MCAsmInfo const &) = delete;
