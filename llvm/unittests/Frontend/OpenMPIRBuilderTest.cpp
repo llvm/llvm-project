@@ -302,8 +302,8 @@ template <typename InstTy> static Value *findStoredValue(Value *AllocaValue) {
   if (!Inst)
     return nullptr;
   StoreInst *Store = nullptr;
-  for (Use &U : Inst->uses()) {
-    if (auto *CandidateStore = dyn_cast<StoreInst>(U.getUser())) {
+  for (Instruction *U : Inst->users()) {
+    if (auto *CandidateStore = dyn_cast<StoreInst>(U)) {
       EXPECT_EQ(Store, nullptr);
       Store = CandidateStore;
     }
