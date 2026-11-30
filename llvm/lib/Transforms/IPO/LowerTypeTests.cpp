@@ -2877,8 +2877,8 @@ bool LowerTypeTestsModule::lower() {
       // unnecessarily. These will be removed by a subsequent LTT invocation
       // with the DropTypeTests flag set.
       bool OnlyAssumeUses = !CI->use_empty();
-      for (const Use &CIU : CI->uses()) {
-        if (isa<AssumeInst>(CIU.getUser()))
+      for (Instruction *CIU : CI->users()) {
+        if (isa<AssumeInst>(CIU))
           continue;
         OnlyAssumeUses = false;
         break;
