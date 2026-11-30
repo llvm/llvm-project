@@ -1433,7 +1433,6 @@ struct CanonicalizeContractAdd : public OpRewritePattern<AddOpType> {
       vector::ContractionOp contractionOp =
           dyn_cast_or_null<vector::ContractionOp>(
               maybeContraction.getDefiningOp());
-      // Fold only into a contract with the `add` kind.
       if (!contractionOp || !contractionOp.isAddKind())
         return vector::ContractionOp();
       if (auto maybeZero = dyn_cast_or_null<arith::ConstantOp>(
