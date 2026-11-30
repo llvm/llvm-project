@@ -271,11 +271,10 @@ static ProgramStateRef removeFromState(ProgramStateRef State,
 
 static bool isAnyBaseRegionReported(ProgramStateRef State,
                                     const MemRegion *Region) {
-  for (auto &E : State->get<TrackedRegionMap>()) {
-    if (Region->isSubRegionOf(E.first) && E.second.isReported())
-      return true;
-  }
-  return false;
+  auto IsReportedBase = [&](const auto &E) {
+    return Region->isSubRegionOf(E.first) && E.second.isReported();
+  };
+  return llvm::any_of(State->get<TrackedRegionMap>(), IsReportedBase);
 }
 
 static const MemRegion *unwrapRValueReferenceIndirection(const MemRegion *MR) {
@@ -386,7 +385,7 @@ void MoveChecker::modelUse(ProgramStateRef State, const MemRegion *Region,
   // And still finalize changes made by the caller.
   if (isAnyBaseRegionReported(State, Region)) {
     if (misuseCausesCrash(MK)) {
-      C.generateSink(State, C.getPredecessor());
+      C.addSink(State);
     } else {
       C.addTransition(State);
     }
@@ -407,8 +406,8 @@ ExplodedNode *MoveChecker::tryToReportBug(const MemRegion *Region,
                                           const CXXRecordDecl *RD,
                                           CheckerContext &C,
                                           MisuseKind MK) const {
-  if (ExplodedNode *N = misuseCausesCrash(MK) ? C.generateErrorNode()
-                                              : C.generateNonFatalErrorNode()) {
+  if (ExplodedNode *N =
+          misuseCausesCrash(MK) ? C.addSink() : C.generateNonFatalErrorNode()) {
     // Uniqueing report to the same object.
     PathDiagnosticLocation LocUsedForUniqueing;
     const ExplodedNode *MoveNode = getMoveLocation(N, Region, C);

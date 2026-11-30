@@ -24,6 +24,8 @@
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Sema/Initialization.h"
 #include "clang/Sema/SemaAMDGPU.h"
+#include "clang/Sema/SemaBPF.h"
+#include "clang/Sema/SemaCUDA.h"
 #include "clang/Sema/SemaHLSL.h"
 #include "clang/Sema/SemaObjC.h"
 #include "clang/Sema/SemaRISCV.h"
@@ -340,6 +342,10 @@ Sema::BuildCXXNamedCast(SourceLocation OpLoc, tok::TokenKind Kind,
                         SourceRange AngleBrackets, SourceRange Parens) {
   ExprResult Ex = E;
   QualType DestType = DestTInfo->getType();
+  if (DestType.getCanonicalType()->isVariablyModifiedType() &&
+      !CheckVariablyModifiedTypeUse(DestType,
+                                    DestTInfo->getTypeLoc().getBeginLoc()))
+    return ExprError();
 
   // If the type is dependent, we won't do the semantic analysis now.
   bool TypeDependent =
@@ -987,6 +993,11 @@ void CastOperation::CheckDynamicCast() {
     return;
   }
 
+  // Similarly, dynamic_cast is not available in CUDA device code, except for
+  // dynamic_cast to void*.
+  if (Self.getLangOpts().CUDA && !DestPointee->isVoidType())
+    Self.CUDA().checkRTTIUse(OpRange.getBegin(), "dynamic_cast");
+
   // Warns when dynamic_cast is used with RTTI data disabled.
   if (!Self.getLangOpts().RTTIData) {
     bool MicrosoftABI =
@@ -1601,6 +1612,15 @@ static TryCastResult TryStaticCast(Sema &Self, ExprResult &SrcExpr,
 
   if (SrcType->isMatrixType() && DestType->isMatrixType()) {
     if (Self.CheckMatrixCast(OpRange, DestType, SrcType, Kind)) {
+      SrcExpr = ExprError();
+      return TC_Failed;
+    }
+    return TC_Success;
+  }
+
+  if (SrcType->isCooperativeMatrixType() &&
+      DestType->isCooperativeMatrixType()) {
+    if (Self.CheckCoopMatrixCast(OpRange, DestType, SrcType, Kind)) {
       SrcExpr = ExprError();
       return TC_Failed;
     }
@@ -2256,12 +2276,11 @@ static void checkIntToPointerCast(bool CStyle, const SourceRange &OpRange,
   // Not warning on reinterpret_cast, boolean, constant expressions, etc
   // are not explicit design choices, but consistent with GCC's behavior.
   // Feel free to modify them if you've reason/evidence for an alternative.
-  if (CStyle && SrcType->isIntegralType(Self.Context)
-      && !SrcType->isBooleanType()
-      && !SrcType->isEnumeralType()
-      && !SrcExpr->isIntegerConstantExpr(Self.Context)
-      && Self.Context.getTypeSize(DestType) >
-         Self.Context.getTypeSize(SrcType)) {
+  if (CStyle && SrcType->isIntegralType(Self.Context) &&
+      !SrcType->isBooleanType() && !SrcType->isEnumeralType() &&
+      !SrcExpr->isIntegerConstantExpr(Self.Context) &&
+      !SemaBPF::isPreserveAIEnumeratorRef(SrcExpr->IgnoreParens()) &&
+      Self.Context.getTypeSize(DestType) > Self.Context.getTypeSize(SrcType)) {
     // Separate between casts to void* and non-void* pointers.
     // Some APIs use (abuse) void* for something like a user context,
     // and often that value is an integer even if it isn't a pointer itself.
@@ -2966,6 +2985,7 @@ bool CastOperation::CheckHLSLCStyleCast(CheckedConversionKind CCK) {
       SrcExpr = Self.ImpCastExprToType(
           SrcExpr.get(), MT->getElementType(), CK_HLSLMatrixTruncation,
           SrcExpr.get()->getValueKind(), nullptr, CCK);
+
     // Inserting a scalar cast here allows for a simplified codegen in
     // the case the destTy is a vector
     if (const VectorType *DVT = DestType->getAs<VectorType>())
@@ -2973,6 +2993,15 @@ bool CastOperation::CheckHLSLCStyleCast(CheckedConversionKind CCK) {
           SrcExpr.get(), DVT->getElementType(),
           Self.PrepareScalarCast(SrcExpr, DVT->getElementType()),
           SrcExpr.get()->getValueKind(), nullptr, CCK);
+
+    // Inserting a scalar cast here allows for a simplified codegen in
+    // the case the destTy is a matrix
+    if (const MatrixType *DMT = DestType->getAs<MatrixType>())
+      SrcExpr = Self.ImpCastExprToType(
+          SrcExpr.get(), DMT->getElementType(),
+          Self.PrepareScalarCast(SrcExpr, DMT->getElementType()),
+          SrcExpr.get()->getValueKind(), nullptr, CCK);
+
     Kind = CK_HLSLAggregateSplatCast;
     return true;
   }
@@ -3247,6 +3276,13 @@ void CastOperation::CheckCStyleCast() {
     return;
   }
 
+  if (DestType->getAs<CooperativeMatrixType>() ||
+      SrcType->getAs<CooperativeMatrixType>()) {
+    if (Self.CheckCoopMatrixCast(OpRange, DestType, SrcType, Kind))
+      SrcExpr = ExprError();
+    return;
+  }
+
   if (const VectorType *DestVecTy = DestType->getAs<VectorType>()) {
     if (Self.CheckAltivecInitFromScalar(OpRange, DestType, SrcType)) {
       SrcExpr = ExprError();
@@ -3477,6 +3513,11 @@ ExprResult Sema::BuildCStyleCastExpr(SourceLocation LPLoc,
                                      TypeSourceInfo *CastTypeInfo,
                                      SourceLocation RPLoc,
                                      Expr *CastExpr) {
+  if (CastTypeInfo->getType().getCanonicalType()->isVariablyModifiedType() &&
+      !CheckVariablyModifiedTypeUse(CastTypeInfo->getType(),
+                                    CastTypeInfo->getTypeLoc().getBeginLoc()))
+    return ExprError();
+
   CastOperation Op(*this, CastTypeInfo->getType(), CastExpr);
   Op.DestRange = CastTypeInfo->getTypeLoc().getSourceRange();
   Op.OpRange = CastOperation::OpRangeType(LPLoc, LPLoc, CastExpr->getEndLoc());
@@ -3507,6 +3548,11 @@ ExprResult Sema::BuildCXXFunctionalCastExpr(TypeSourceInfo *CastTypeInfo,
                                             Expr *CastExpr,
                                             SourceLocation RPLoc) {
   assert(LPLoc.isValid() && "List-initialization shouldn't get here.");
+  if (Type.getCanonicalType()->isVariablyModifiedType() &&
+      !CheckVariablyModifiedTypeUse(Type,
+                                    CastTypeInfo->getTypeLoc().getBeginLoc()))
+    return ExprError();
+
   CastOperation Op(*this, Type, CastExpr);
   Op.DestRange = CastTypeInfo->getTypeLoc().getSourceRange();
   Op.OpRange =

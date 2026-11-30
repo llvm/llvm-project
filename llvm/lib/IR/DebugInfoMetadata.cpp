@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/DebugInfoMetadata.h"
+#include "IROptions.h"
 #include "LLVMContextImpl.h"
 #include "MetadataImpl.h"
 #include "llvm/ADT/DenseSet.h"
@@ -23,7 +24,6 @@
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Value.h"
 #include "llvm/Support/CommandLine.h"
-#include "llvm/Support/Compiler.h"
 
 #include <numeric>
 #include <optional>
@@ -36,12 +36,6 @@ namespace llvm {
 cl::opt<bool> EnableFSDiscriminator(
     "enable-fs-discriminator", cl::Hidden,
     cl::desc("Enable adding flow sensitive discriminators"));
-
-// When true, preserves line and column number by picking one of the merged
-// location info in a deterministic manner to assist sample based PGO.
-LLVM_ABI cl::opt<bool> PickMergedSourceLocations(
-    "pick-merged-source-locations", cl::init(false), cl::Hidden,
-    cl::desc("Preserve line and column number when merging locations."));
 } // namespace llvm
 
 uint32_t DIType::getAlignInBits() const {
@@ -317,9 +311,10 @@ DILocation *DILocation::getMergedLocation(DILocation *LocA, DILocation *LocB) {
   // rather than computing a merged location using line 0, which is typically
   // not useful for PGO. If one of them is null, then try to return one which is
   // valid.
-  if (PickMergedSourceLocations) {
+  DILocation *Loc = LocA ? LocA : LocB;
+  if (getIROptions(Loc->getContext()).pick_merged_source_locations) {
     if (!LocA || !LocB)
-      return LocA ? LocA : LocB;
+      return Loc;
 
     auto A = std::make_tuple(LocA->getLine(), LocA->getColumn(),
                              LocA->getDiscriminator(), LocA->getFilename(),
@@ -1162,6 +1157,23 @@ DICompositeType *DICompositeType::getImpl(
                        Ops);
 }
 
+static bool hasConflictingSize(const DICompositeType *CT,
+                               Metadata *SizeInBits) {
+  Metadata *ExistingSize = CT->getRawSizeInBits();
+  if (!ExistingSize || !SizeInBits || ExistingSize == SizeInBits)
+    return false;
+  auto *ExistingCI = mdconst::dyn_extract<ConstantInt>(ExistingSize);
+  auto *IncomingCI = mdconst::dyn_extract<ConstantInt>(SizeInBits);
+  // Forward declarations commonly encode an unspecified size as ConstantInt(0)
+  // rather than nullptr; treat 0 as unspecified so they still unique/mutate.
+  if ((ExistingCI && ExistingCI->isZero()) ||
+      (IncomingCI && IncomingCI->isZero()))
+    return false;
+  if (ExistingCI && IncomingCI)
+    return ExistingCI->getZExtValue() != IncomingCI->getZExtValue();
+  return true;
+}
+
 DICompositeType *DICompositeType::buildODRType(
     LLVMContext &Context, MDString &Identifier, unsigned Tag, MDString *Name,
     Metadata *File, unsigned Line, Metadata *Scope, Metadata *BaseType,
@@ -1182,7 +1194,7 @@ DICompositeType *DICompositeType::buildODRType(
                EnumKind, VTableHolder, TemplateParams, &Identifier,
                Discriminator, DataLocation, Associated, Allocated, Rank,
                Annotations, Specification, NumExtraInhabitants, BitStride);
-  if (CT->getTag() != Tag)
+  if (CT->getTag() != Tag || hasConflictingSize(CT, SizeInBits))
     return nullptr;
 
   // Only mutate CT if it's a forward declaration and the new operands aren't.
@@ -1227,7 +1239,7 @@ DICompositeType *DICompositeType::getODRType(
         Associated, Allocated, Rank, Annotations, Specification,
         NumExtraInhabitants, BitStride);
   } else {
-    if (CT->getTag() != Tag)
+    if (CT->getTag() != Tag || hasConflictingSize(CT, SizeInBits))
       return nullptr;
   }
   return CT;

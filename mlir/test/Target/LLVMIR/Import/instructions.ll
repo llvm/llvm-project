@@ -388,6 +388,22 @@ define i32 @noundef_load(ptr %ptr) {
 
 ; // -----
 
+; CHECK-LABEL: @range_load
+; CHECK-SAME:  %[[PTR:[a-zA-Z0-9]+]]
+define i32 @range_load(ptr %ptr) {
+  ; CHECK:  %[[V:[0-9]+]] = llvm.load %[[PTR]] range<i32, 0, 10> <alignment = 4> : !llvm.ptr -> i32
+  %1 = load i32, ptr %ptr, align 4, !range !0
+  ; CHECK:  llvm.load %[[PTR]] range<i32, 0, 6> <alignment = 4> : !llvm.ptr -> i32
+  %2 = load i32, ptr %ptr, align 4, !range !1
+  ; CHECK:  llvm.return %[[V]]
+  ret i32 %1
+}
+
+!0 = !{i32 0, i32 10}
+!1 = !{i32 0, i32 2, i32 4, i32 6}
+
+; // -----
+
 ; CHECK-LABEL: @invariant_load
 ; CHECK-SAME:  %[[PTR:[a-zA-Z0-9]+]]
 define float @invariant_load(ptr %ptr) {
@@ -729,6 +745,31 @@ define void @call_will_return() {
 ; CHECK: llvm.call @f() {will_return}
   call void @f() willreturn
   ret void
+}
+
+; // -----
+
+; CHECK: llvm.func @f()
+declare void @f()
+declare i32 @__gxx_personality_v0(...)
+
+; CHECK-LABEL: @strictfp_calls
+; CHECK-SAME: strictfp}
+define void @strictfp_calls() strictfp personality ptr @__gxx_personality_v0 {
+entry:
+; CHECK: llvm.call @f() {strictfp}
+  call void @f() strictfp
+; CHECK: llvm.call @f() : () -> ()
+  call void @f()
+; CHECK: llvm.inline_asm has_side_effects strictfp
+  call void asm sideeffect "", ""() strictfp
+; CHECK: llvm.invoke @f() to ^bb1 unwind ^bb2 {strictfp}
+  invoke void @f() strictfp to label %bb1 unwind label %bb2
+bb1:
+  ret void
+bb2:
+  %0 = landingpad i32 cleanup
+  unreachable
 }
 
 ; // -----

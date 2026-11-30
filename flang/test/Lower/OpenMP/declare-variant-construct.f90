@@ -121,6 +121,50 @@ contains
     !$omp end target
   end subroutine test_set_match_nested_teams
 
+  pure integer function chunk(n)
+    integer, intent(in) :: n
+    !$omp declare variant (teams_chunk) match (construct={teams})
+    !$omp declare variant (parallel_chunk) match (construct={parallel})
+    chunk = n
+  end function chunk
+  pure integer function teams_chunk(n)
+    integer, intent(in) :: n
+    teams_chunk = n
+  end function teams_chunk
+  pure integer function parallel_chunk(n)
+    integer, intent(in) :: n
+    parallel_chunk = n
+  end function parallel_chunk
+
+  ! DIST_SCHEDULE applies to DISTRIBUTE, which encloses PARALLEL in a composite
+  ! construct, so its expression sees TEAMS but not PARALLEL.
+
+  ! CHECK-LABEL: func.func @_QMmPtest_composite_dist_schedule(
+  ! CHECK: omp.teams
+  ! CHECK: fir.call @_QMmPteams_chunk(
+  ! CHECK: omp.parallel
+  ! CHECK: omp.distribute
+  subroutine test_composite_dist_schedule(n, a)
+    integer :: n, a(n), i
+    !$omp teams distribute parallel do dist_schedule(static, chunk(n))
+    do i = 1, n
+      a(i) = i
+    end do
+  end subroutine test_composite_dist_schedule
+
+  ! CHECK-LABEL: func.func @_QMmPtest_composite_simd_dist_schedule(
+  ! CHECK: omp.teams
+  ! CHECK: fir.call @_QMmPteams_chunk(
+  ! CHECK: omp.parallel
+  ! CHECK: omp.distribute
+  subroutine test_composite_simd_dist_schedule(n, a)
+    integer :: n, a(n), i
+    !$omp teams distribute parallel do simd dist_schedule(static, chunk(n))
+    do i = 1, n
+      a(i) = i
+    end do
+  end subroutine test_composite_simd_dist_schedule
+
   ! Inside target>parallel both variants apply; the more specific
   ! {target, parallel} selector outranks {parallel}.
 
@@ -157,4 +201,60 @@ contains
   subroutine test_score_ranking
     call base_score()
   end subroutine test_score_ranking
+
+  subroutine base_simd
+    !$omp declare variant (vsub_simd) match(construct={simd})
+  end subroutine
+  subroutine vsub_simd
+  end subroutine
+
+  ! A SIMD selector without properties matches only inside SIMD.
+
+  ! CHECK-LABEL: func.func @_QMmPtest_construct_simd(
+  ! CHECK: fir.call @_QMmPbase_simd()
+  ! CHECK: omp.simd
+  ! CHECK: fir.call @_QMmPvsub_simd()
+  subroutine test_construct_simd(n)
+    integer :: n, i
+    call base_simd()
+    !$omp simd
+    do i = 1, n
+      call base_simd()
+    end do
+  end subroutine test_construct_simd
+
+  subroutine base_do_simd
+    !$omp declare variant (vsub_ds_simd) match(construct={simd})
+    !$omp declare variant (vsub_ds_do_simd) match(construct={do, simd})
+  end subroutine
+  subroutine vsub_ds_simd
+  end subroutine
+  subroutine vsub_ds_do_simd
+  end subroutine
+
+  ! Composite DO SIMD contributes the DO and SIMD construct traits, in that
+  ! order, so both variants match and the more specific {do, simd} selector
+  ! outranks {simd}. Plain SIMD contributes only the SIMD trait, so only {simd}
+  ! matches.
+
+  ! CHECK-LABEL: func.func @_QMmPtest_rank_do_simd(
+  ! CHECK: omp.wsloop
+  ! CHECK: omp.simd
+  ! CHECK: fir.call @_QMmPvsub_ds_do_simd()
+  ! CHECK-NOT: fir.call @_QMmPvsub_ds_simd()
+  ! CHECK: omp.simd
+  ! CHECK: fir.call @_QMmPvsub_ds_simd()
+  ! CHECK-NOT: fir.call @_QMmPvsub_ds_do_simd()
+  subroutine test_rank_do_simd(n)
+    integer :: n, i
+    !$omp do simd
+    do i = 1, n
+      call base_do_simd()
+    end do
+    !$omp end do simd
+    !$omp simd
+    do i = 1, n
+      call base_do_simd()
+    end do
+  end subroutine test_rank_do_simd
 end module m

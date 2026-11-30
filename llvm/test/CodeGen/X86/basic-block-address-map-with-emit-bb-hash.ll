@@ -50,7 +50,7 @@ declare i32 @__gxx_personality_v0(...)
 ; UNIQ:			.section	.llvm_bb_addr_map,"o",@llvm_bb_addr_map,.text._Z3bazb{{$}}
 ;; Verify that with -unique-section-names=false, the unique id of the text section gets assigned to the llvm_bb_addr_map section.
 ; NOUNIQ:		.section	.llvm_bb_addr_map,"o",@llvm_bb_addr_map,.text,unique,1
-; CHECK-NEXT:   .byte   5		# version
+; CHECK-NEXT:   .byte   6		# version
 ; CHECK-NEXT:   .short  96		# feature
 ; CHECK-NEXT:	.quad	.Lfunc_begin0	# function address
 ; CHECK-NEXT:	.byte	6		# number of basic blocks
@@ -81,14 +81,14 @@ declare i32 @__gxx_personality_v0(...)
 ; CHECK-NEXT:	.byte	16
 ; CHECK-NEXT:   .quad {{-?[0-9]+}}
 ; CHECK-NEXT:   .byte	5		# BB id
-; CHECK-NEXT:	.uleb128 .LBB0_4-.LBB_END0_3
+; CHECK-NEXT:	.uleb128 .LBB0_5-.LBB_END0_3
 ; CHECK-NEXT:   .byte	0		# number of callsites
-; CHECK-NEXT:	.uleb128 .LBB_END0_4-.LBB0_4
+; CHECK-NEXT:	.uleb128 .LBB_END0_5-.LBB0_5
 ; CHECK-NEXT:	.byte	1
 ; CHECK-NEXT:   .quad {{-?[0-9]+}}
 ; CHECK-NEXT:   .byte	2		# BB id
-; CHECK-NEXT:	.uleb128 .LBB0_5-.LBB_END0_4
+; CHECK-NEXT:	.uleb128 .LBB0_4-.LBB_END0_5
 ; CHECK-NEXT:   .byte	0		# number of callsites
-; CHECK-NEXT:	.uleb128 .LBB_END0_5-.LBB0_5
+; CHECK-NEXT:	.uleb128 .LBB_END0_4-.LBB0_4
 ; CHECK-NEXT:	.byte	5
 ; CHECK-NEXT:   .quad {{-?[0-9]+}}
