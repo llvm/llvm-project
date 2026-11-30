@@ -117,6 +117,19 @@ define i8 @eq_xy_smin_fval(i8 %x, i8 %y) {
   ret i8 %r
 }
 
+; Can't be folded in InstSimplify because it requires dropping the range
+; attribute.
+define i8 @eq_xy_smin_fval_range(i8 %x, i8 %y) {
+; CHECK-LABEL: @eq_xy_smin_fval_range(
+; CHECK-NEXT:    [[M:%.*]] = call range(i8 0, 10) i8 @llvm.smin.i8(i8 [[X:%.*]], i8 [[Y:%.*]])
+; CHECK-NEXT:    ret i8 [[M]]
+;
+  %i = icmp eq i8 %x, %y
+  %m = call range(i8 0, 10) i8 @llvm.smin.i8(i8 %x, i8 %y)
+  %r = select i1 %i, i8 %x, i8 %m
+  ret i8 %r
+}
+
 define i8 @ne_xy_smin_fval(i8 %x, i8 %y) {
 ; CHECK-LABEL: @ne_xy_smin_fval(
 ; CHECK-NEXT:    ret i8 [[X:%.*]]
