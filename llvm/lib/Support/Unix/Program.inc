@@ -456,15 +456,8 @@ ProcessInfo llvm::sys::Wait(const ProcessInfo &PI,
   }
 
 #ifndef __Fuchsia__
-  if (ProcStat) {
-    std::chrono::microseconds UserT = toDuration(Info.ru_utime);
-    std::chrono::microseconds KernelT = toDuration(Info.ru_stime);
-    uint64_t PeakMemory = 0;
-#if !defined(__HAIKU__) && !defined(__MVS__)
-    PeakMemory = static_cast<uint64_t>(Info.ru_maxrss);
-#endif
-    *ProcStat = ProcessStatistics{UserT + KernelT, UserT, PeakMemory};
-  }
+  if (ProcStat)
+    *ProcStat = toProcessStatistics(Info);
 #endif
 
   // Return the proper exit status. Detect error conditions

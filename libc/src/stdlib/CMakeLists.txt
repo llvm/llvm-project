@@ -193,6 +193,23 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  strtof128
+  SRCS
+    strtof128.cpp
+  HDRS
+    strtof128.h
+  DEPENDS
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
+    libc.src.__support.macros.properties.types
+    libc.src.__support.str_to_float
+    libc.src.errno.errno
+)
+
+add_entrypoint_object(
   strtod
   SRCS
     strtod.cpp
@@ -577,6 +594,11 @@ if(NOT LIBC_TARGET_OS_IS_BAREMETAL AND NOT LIBC_TARGET_OS_IS_GPU)
         ${SCUDO_DEPS}
     )
     add_entrypoint_external(
+      mallinfo2
+      DEPENDS
+        ${SCUDO_DEPS}
+    )
+    add_entrypoint_external(
       mallopt
       DEPENDS
         ${SCUDO_DEPS}
@@ -604,6 +626,9 @@ if(NOT LIBC_TARGET_OS_IS_BAREMETAL AND NOT LIBC_TARGET_OS_IS_GPU)
     )
     add_entrypoint_external(
       free
+    )
+    add_entrypoint_external(
+      mallinfo2
     )
     add_entrypoint_external(
       mallopt
