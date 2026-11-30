@@ -151,6 +151,14 @@
 # MemRef Dialect in MLIR.
 /mlir/lib/Dialect/MemRef/Transforms/EmulateNarrowType.cpp @MaheshRavishankar @nicolasvasilache
 
+# SCF parallel loop fusion in MLIR.
+/mlir/lib/Dialect/SCF/Transforms/ParallelLoopFusion.cpp @Hardcode84
+/mlir/test/Dialect/SCF/parallel-loop-fusion.mlir @Hardcode84
+
+# UB dialect in MLIR.
+/mlir/**/Dialect/UB/ @Hardcode84
+/mlir/**/Dialect/UB.* @Hardcode84
+
 # Vector Dialect in MLIR.
 /mlir/**/*Neon* @banach-space @dcaballe @nicolasvasilache
 /mlir/**/*SME* @banach-space @dcaballe @nicolasvasilache
