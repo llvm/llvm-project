@@ -6,6 +6,10 @@
 // RUN: FileCheck --input-file=%t.ll %s --check-prefixes=OGCG,LLVM
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fclangir -O2 -emit-cir %s -o %t-O2.cir
 // RUN: FileCheck --input-file=%t-O2.cir %s --check-prefix=CIR-O2
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fclangir -O2 -disable-llvm-passes -emit-llvm %s -o %t-cir-O2.ll
+// RUN: FileCheck --input-file=%t-cir-O2.ll %s --check-prefixes=LLVM-CIR,LLVM
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -O2 -disable-llvm-passes -emit-llvm %s -o %t-O2.ll
+// RUN: FileCheck --input-file=%t-O2.ll %s --check-prefixes=OGCG,LLVM
 
 // C++-specific cases (lambdas, references, templates) are in critical.cpp.
 
