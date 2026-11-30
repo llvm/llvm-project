@@ -536,8 +536,7 @@ define i32 @switch_dead_edge_in_loop(ptr %p, i1 %c) {
 ; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr [[P]], align 4
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[R4:%.*]] = phi i32 [ [[R:%.*]], %[[LATCH:.*]] ], [ [[V_PRE]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[V1:%.*]], %[[LATCH]] ], [ [[V_PRE]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[R:%.*]], %[[LATCH:.*]] ], [ [[V_PRE]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[V]], 0
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[SWAP:.*]], label %[[LATCH]]
 ; CHECK:       [[SWAP]]:
@@ -550,8 +549,7 @@ define i32 @switch_dead_edge_in_loop(ptr %p, i1 %c) {
 ; CHECK:       [[LIVE]]:
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
-; CHECK-NEXT:    [[R]] = phi i32 [ 0, %[[LIVE]] ], [ 0, %[[SWAP_LATCH_CRIT_EDGE]] ], [ [[R4]], %[[LOOP]] ]
-; CHECK-NEXT:    [[V1]] = phi i32 [ 0, %[[LIVE]] ], [ poison, %[[SWAP_LATCH_CRIT_EDGE]] ], [ [[V]], %[[LOOP]] ]
+; CHECK-NEXT:    [[R]] = phi i32 [ 0, %[[SWAP_LATCH_CRIT_EDGE]] ], [ 0, %[[LIVE]] ], [ [[V]], %[[LOOP]] ]
 ; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i32 [[R]]
