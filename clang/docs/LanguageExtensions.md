@@ -4602,6 +4602,73 @@ required to the value of the stack pointer register.
 `__builtin_stack_address` performs the necessary adjustments and returns the
 correct boundary address.
 
+### `__builtin_launder`
+
+**Syntax**:
+
+```c++
+constexpr T *__builtin_launder(T *);
+```
+
+**Description**:
+
+`__builtin_launder` has the same effect as the C++17 standard library function
+[`std::launder`](https://en.cppreference.com/cpp/utility/launder).
+However, it is always available, including in C.
+
+### `__builtin_bit_cast` (C++)
+
+**Syntax**:
+
+```c++
+constexpr To __builtin_bit_cast(type-id To, From from);
+```
+
+**Example**:
+
+```c++
+template<typename To, typename From>
+constexpr To bit_cast(const From &from) noexcept {
+  return __builtin_bit_cast(To, from);
+}
+```
+
+**Description**:
+
+`__builtin_bit_cast` has the same effect as the C++20 standard library function
+[`std::bit_cast`](https://en.cppreference.com/cpp/numeric/bit_cast).
+However, it is always available in C++ mode.
+
+### `__builtin_is_constant_evaluated` (C++)
+
+**Syntax**:
+
+```c++
+constexpr bool __builtin_is_constant_evaluated();
+```
+
+**Description**:
+
+`__builtin_is_constant_evaluated` has the same effect as the C++20 standard
+library function
+[`std::is_constant_evaluated`](https://en.cppreference.com/cpp/types/is_constant_evaluated).
+However, it is always available in C++ mode.
+
+### `__builtin_is_within_lifetime` (C++)
+
+**Syntax**:
+
+```c++
+consteval bool __builtin_is_within_lifetime(T *);
+```
+
+**Description**:
+
+`__builtin_is_within_lifetime` has the same effect as the C++26 standard
+library function
+[`std::is_within_lifetime`](https://en.cppreference.com/cpp/types/is_within_lifetime).
+However, it is available in C++20 mode and above.
+
 ### Multiprecision Arithmetic Builtins
 
 Clang provides a set of builtins which expose multiprecision arithmetic in a
