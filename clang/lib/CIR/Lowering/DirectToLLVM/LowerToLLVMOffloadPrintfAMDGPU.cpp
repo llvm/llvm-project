@@ -167,7 +167,8 @@ bool getConstantStringInfo(mlir::Value ptr, mlir::ModuleOp mod,
   if (!global.getConstant() || !init || !arrayTy ||
       !isByteType(arrayTy.getElementType()))
     return false;
-  // As in hasDefinitiveInitializer, the host or linker may replace the data.
+  // The linker may pick another definition of an interposable global, and the
+  // host may overwrite an externally initialized one before the kernel runs.
   if (cir::isInterposableLinkage(global.getLinkage()) ||
       global->hasAttr(cir::CUDAExternallyInitializedAttr::getMnemonic()))
     return false;
