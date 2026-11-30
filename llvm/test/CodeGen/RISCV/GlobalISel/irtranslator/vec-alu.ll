@@ -32,6 +32,46 @@ define void @mul_nxv2i32(<vscale x 2 x i32> %a, <vscale x 2 x i32> %b) {
   ret void
 }
 
+define void @sdiv_nxv2i32(<vscale x 2 x i32> %a, <vscale x 2 x i32> %b) {
+  ; CHECK-LABEL: name: sdiv_nxv2i32
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $v8, $v9
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   PseudoRET
+  %c = sdiv <vscale x 2 x i32> %a, %b
+  ret void
+}
+
+define void @udiv_nxv2i32(<vscale x 2 x i32> %a, <vscale x 2 x i32> %b) {
+  ; CHECK-LABEL: name: udiv_nxv2i32
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $v8, $v9
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   PseudoRET
+  %c = udiv <vscale x 2 x i32> %a, %b
+  ret void
+}
+
+define void @srem_nxv2i32(<vscale x 2 x i32> %a, <vscale x 2 x i32> %b) {
+  ; CHECK-LABEL: name: srem_nxv2i32
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $v8, $v9
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   PseudoRET
+  %c = srem <vscale x 2 x i32> %a, %b
+  ret void
+}
+
+define void @urem_nxv2i32(<vscale x 2 x i32> %a, <vscale x 2 x i32> %b) {
+  ; CHECK-LABEL: name: urem_nxv2i32
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $v8, $v9
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   PseudoRET
+  %c = urem <vscale x 2 x i32> %a, %b
+  ret void
+}
+
 define void @and_nxv2i32(<vscale x 2 x i32> %a, <vscale x 2 x i32> %b) {
   ; CHECK-LABEL: name: and_nxv2i32
   ; CHECK: bb.1 (%ir-block.0):

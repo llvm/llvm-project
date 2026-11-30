@@ -137,7 +137,7 @@ static bool isProfitableToInterleave(SmallSetVector<Instruction *, 4> &Exts,
   // vmull. This is a simple heuristic and certainly not perfect.
   for (auto *E : Exts) {
     if (!E->hasOneUse() ||
-        cast<Instruction>(*E->user_begin())->getOpcode() != Instruction::Mul) {
+        (*E->user_begin())->getOpcode() != Instruction::Mul) {
       LLVM_DEBUG(dbgs() << "Not beneficial due to " << *E << "\n");
       return false;
     }

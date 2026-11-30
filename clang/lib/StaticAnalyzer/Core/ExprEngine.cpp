@@ -2478,7 +2478,8 @@ ExplodedNode *ExprEngine::processCFGBlockEntrance(const BlockEntrance &BE,
   // then consider completely unrolling it.
   if (AMgr.options.ShouldUnrollLoops) {
     if (Term)
-      State = updateLoopStack(Term, AMgr.getASTContext(), Pred, MaxBlockVisit);
+      State = updateLoopStack(Term, AMgr.getASTContext(), Pred, MaxBlockVisit,
+                              LoopCache);
     // Is we are inside an unrolled loop then no need the check the counters.
     if (isUnrolledState(State))
       return Engine.makeNode(BE, State.get(), Pred);
