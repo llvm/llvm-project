@@ -68,46 +68,51 @@ static bool IsSpace(char c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
-/// XML 1.0 [2] Char: tab, LF, CR and any Unicode scalar value from U+0020,
-/// excluding the surrogates (U+D800-U+DFFF) and the noncharacters U+FFFE and
-/// U+FFFF.
+/// XML 1.0 [2] Char.
 static bool IsChar(uint32_t c) {
-  return c == 0x9 || c == 0xA || c == 0xD || (c >= 0x20 && c <= 0xD7FF) ||
-         (c >= 0xE000 && c <= 0xFFFD) || (c >= 0x10000 && c <= 0x10FFFF);
+  return c == 0x9 || c == 0xA || c == 0xD || // Tab, LF and CR
+         (c >= 0x20 && c <= 0xD7FF) ||       // BMP up to the surrogates
+         (c >= 0xE000 && c <= 0xFFFD) ||     // BMP after the surrogates, except
+                                             // the noncharacters U+FFFE-U+FFFF
+         (c >= 0x10000 && c <= 0x10FFFF);    // Supplementary planes
 }
 
-/// XML 1.0 [4] NameStartChar. Outside ASCII, the gaps between the ranges
-/// exclude:
-///   U+0080-U+00BF              C1 controls, Latin-1 punctuation and symbols
-///   U+00D7 and U+00F7          multiplication and division signs
-///   U+0300-U+036F              combining diacritical marks
-///   U+037E                     Greek question mark
-///   U+2000-U+206F              spaces and general punctuation, except
-///                              U+200C-U+200D (zero width (non-)joiner)
-///   U+2190-U+2BFF              arrows, mathematical and technical symbols
-///   U+2FF0-U+3000              ideographic description characters and space
-///   U+D800-U+F8FF              surrogates and private use area
-///   U+FDD0-U+FDEF              noncharacters
-///   U+FFFE-U+FFFF              noncharacters
-///   U+F0000-U+10FFFF           private use planes
+/// XML 1.0 [4] NameStartChar.
 static bool IsNameStartChar(uint32_t c) {
-  return c == ':' || (c >= 'A' && c <= 'Z') || c == '_' ||
-         (c >= 'a' && c <= 'z') || (c >= 0xC0 && c <= 0xD6) ||
-         (c >= 0xD8 && c <= 0xF6) || (c >= 0xF8 && c <= 0x2FF) ||
-         (c >= 0x370 && c <= 0x37D) || (c >= 0x37F && c <= 0x1FFF) ||
-         (c >= 0x200C && c <= 0x200D) || (c >= 0x2070 && c <= 0x218F) ||
-         (c >= 0x2C00 && c <= 0x2FEF) || (c >= 0x3001 && c <= 0xD7FF) ||
-         (c >= 0xF900 && c <= 0xFDCF) || (c >= 0xFDF0 && c <= 0xFFFD) ||
-         (c >= 0x10000 && c <= 0xEFFFF);
+  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == ':' ||
+         c == '_' ||                     // ASCII letters, ':' and '_'
+         (c >= 0xC0 && c <= 0xD6) ||     // Latin-1 letters before U+00D7
+                                         // (multiplication sign)
+         (c >= 0xD8 && c <= 0xF6) ||     // Latin-1 letters before U+00F7
+                                         // (division sign)
+         (c >= 0xF8 && c <= 0x2FF) ||    // Latin-1 letters, Latin Extended,
+                                         // IPA and spacing modifier letters
+         (c >= 0x370 && c <= 0x37D) ||   // Greek, before U+037E (Greek
+                                         // question mark)
+         (c >= 0x37F && c <= 0x1FFF) ||  // Greek through Greek Extended
+         (c >= 0x200C && c <= 0x200D) || // Zero width non-joiner and joiner
+         (c >= 0x2070 && c <= 0x218F) || // Superscripts and subscripts
+                                         // through number forms
+         (c >= 0x2C00 && c <= 0x2FEF) || // Glagolitic through CJK and Kangxi
+                                         // radicals
+         (c >= 0x3001 && c <= 0xD7FF) || // CJK, kana and Hangul, up to the
+                                         // surrogates
+         (c >= 0xF900 && c <= 0xFDCF) || // CJK compatibility ideographs and
+                                         // Arabic presentation forms, before
+                                         // the noncharacters U+FDD0-U+FDEF
+         (c >= 0xFDF0 && c <= 0xFFFD) || // Arabic presentation forms through
+                                         // specials, except U+FFFE-U+FFFF
+         (c >= 0x10000 && c <= 0xEFFFF); // Supplementary planes 1-14,
+                                         // excluding the private use planes
 }
 
-/// XML 1.0 [4a] NameChar: NameStartChar plus '-', '.', digits, U+00B7 (middle
-/// dot), U+0300-U+036F (combining diacritical marks) and U+203F-U+2040
-/// (undertie and character tie).
+/// XML 1.0 [4a] NameChar.
 static bool IsNameChar(uint32_t c) {
-  return IsNameStartChar(c) || c == '-' || c == '.' || (c >= '0' && c <= '9') ||
-         c == 0xB7 || (c >= 0x300 && c <= 0x36F) ||
-         (c >= 0x203F && c <= 0x2040);
+  return IsNameStartChar(c) || c == '-' || c == '.' ||
+         (c >= '0' && c <= '9') ||     // ASCII digits, '-' and '.'
+         c == 0xB7 ||                  // Middle dot
+         (c >= 0x300 && c <= 0x36F) || // Combining diacritical marks
+         (c >= 0x203F && c <= 0x2040); // Undertie and character tie
 }
 
 static void AppendUTF8(uint32_t c, std::string &out) {
