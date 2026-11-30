@@ -14,6 +14,7 @@
 #include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/Support/Compiler.h"
+#include <optional>
 #include <vector>
 
 namespace llvm {
@@ -131,6 +132,10 @@ class TargetRegisterInfo;
     bool EnableBasicBlockReordering = false;
     bool UpdateLiveIns = false;
     unsigned MinCommonTailLength;
+    /// Whether an instruction of the current function other than a call or a
+    /// prologue or epilogue instruction leaves the stack pointer adjusted at
+    /// the end of its block. Computed on demand.
+    std::optional<bool> HasStackAdjustments;
     const TargetInstrInfo *TII = nullptr;
     const MachineRegisterInfo *MRI = nullptr;
     const TargetRegisterInfo *TRI = nullptr;
@@ -147,6 +152,13 @@ class TargetRegisterInfo;
                        MachineBasicBlock* PredBB,
                        unsigned MinCommonTailLength);
     void setCommonTailEdgeWeights(MachineBasicBlock &TailMBB);
+
+    /// Returns true if the stack pointer has the same depth at \p I1 in \p MBB1
+    /// and at \p I2 in \p MBB2, as far as the unwind information is concerned.
+    bool haveSameStackDepth(MachineBasicBlock &MBB1,
+                            MachineBasicBlock::iterator I1,
+                            MachineBasicBlock &MBB2,
+                            MachineBasicBlock::iterator I2);
 
     /// Delete the instruction OldInst and everything after it, replacing it
     /// with an unconditional branch to NewDest.
