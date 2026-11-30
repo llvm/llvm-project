@@ -990,14 +990,9 @@ static void replaceAllUsesWith(Value *Old, Value *New,
                                SmallPtrSet<BasicBlock *, 32> &FreshBBs,
                                bool IsHuge) {
   auto *OldI = dyn_cast<Instruction>(Old);
-  if (OldI) {
-    for (Instruction::user_iterator UI = OldI->user_begin(),
-                                    E = OldI->user_end();
-         UI != E; ++UI) {
-      Instruction *User = *UI;
-      if (IsHuge)
-        FreshBBs.insert(User->getParent());
-    }
+  if (OldI && IsHuge) {
+    for (Instruction *User : OldI->users())
+      FreshBBs.insert(User->getParent());
   }
   Old->replaceAllUsesWith(New);
 }
