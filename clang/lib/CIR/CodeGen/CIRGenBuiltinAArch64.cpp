@@ -3258,9 +3258,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
       // double lanes.
       cir::VectorType sourceTy = cir::VectorType::getFixed(cgm.doubleTy, 2);
       mlir::Value laneSource = builder.createBitcast(ops[2], sourceTy);
-      laneSource = builder.createExtractElement(
-          loc, laneSource, ops[3].getType(),
-          static_cast<uint64_t>(getIntValueFromConstOp(ops[3])));
+      laneSource = builder.createExtractElement(loc, laneSource, ops[3]);
 
       llvm::SmallVector<mlir::Value> fmaOps = {multiplicand, laneSource,
                                                addend};
@@ -3301,9 +3299,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   case NEON::BI__builtin_neon_vfmah_laneq_f16:
   case NEON::BI__builtin_neon_vfmas_laneq_f32: {
     // Scalar lane/laneq forms use one selected element from the lane source.
-    mlir::Value laneSource = builder.createExtractElement(
-        loc, ops[2], ops[3].getType(),
-        static_cast<uint64_t>(getIntValueFromConstOp(ops[3])));
+    mlir::Value laneSource = builder.createExtractElement(loc, ops[2], ops[3]);
 
     llvm::SmallVector<mlir::Value> fmaOps = {ops[1], laneSource, ops[0]};
     mlir::Type ty = convertType(expr->getType());
@@ -3314,9 +3310,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
   case NEON::BI__builtin_neon_vfmad_laneq_f64: {
     // The lane source operand is float64x1_t for lane forms and float64x2_t
     // for laneq forms.
-    mlir::Value laneSource = builder.createExtractElement(
-        loc, ops[2], ops[3].getType(),
-        static_cast<uint64_t>(getIntValueFromConstOp(ops[3])));
+    mlir::Value laneSource = builder.createExtractElement(loc, ops[2], ops[3]);
 
     llvm::SmallVector<mlir::Value> fmaOps = {ops[1], laneSource, ops[0]};
     return emitNeonCallToOp<cir::FMAOp>(
@@ -3778,9 +3772,7 @@ CIRGenFunction::emitAArch64BuiltinExpr(unsigned builtinID, const CallExpr *expr,
     if (mlir::isa<cir::MFloat8Type>(ty.getElementType()))
       vecTy = getIntVecFromVecTy(builder, ty);
     ops[1] = builder.createBitcast(ops[1], vecTy);
-    mlir::Value scalar = builder.createExtractElement(
-        loc, ops[1], ops[2].getType(),
-        static_cast<uint64_t>(getIntValueFromConstOp(ops[2])));
+    mlir::Value scalar = builder.createExtractElement(loc, ops[1], ops[2]);
     builder.createStore(loc, scalar,
                         ptrOp0.withElementType(builder, scalar.getType()));
     return nullptr;

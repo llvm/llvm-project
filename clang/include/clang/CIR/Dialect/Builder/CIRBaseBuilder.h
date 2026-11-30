@@ -786,9 +786,11 @@ public:
   //===--------------------------------------------------------------------===//
 
   mlir::Value createExtractElement(mlir::Location loc, mlir::Value vec,
-                                   mlir::Type type, uint64_t idx) {
-    unsigned numBits = mlir::cast<cir::IntType>(type).getWidth();
-    mlir::Value idxVal = getConstAPInt(loc, type, llvm::APInt(numBits, idx));
+                                   cir::IntType idxTy, uint64_t idx) {
+    assert(idxTy.isFundamental() &&
+           "vector index must have a fundamental integer type");
+    mlir::Value idxVal =
+        getConstAPInt(loc, idxTy, llvm::APInt(idxTy.getWidth(), idx));
     return cir::VecExtractOp::create(*this, loc, vec, idxVal);
   }
 
