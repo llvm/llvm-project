@@ -944,8 +944,8 @@ define i32 @zext_fptrunc_fma_f16(float %x, float %y, float %z) {
   ret i32 %zext
 }
 
-; FIXME: On GFX9 v_med3_f16, v_min3_f16 and v_max3_f16 do not zero the high 16
-; bits of the destination, so the zero-extension is wrongly dropped.
+; On GFX9 v_med3_f16, v_min3_f16 and v_max3_f16 do not zero the high 16 bits of
+; the destination.
 define i32 @zext_fmed3_f16(half %x) {
 ; GFX8-LABEL: zext_fmed3_f16:
 ; GFX8:       ; %bb.0:
@@ -958,6 +958,7 @@ define i32 @zext_fmed3_f16(half %x) {
 ; GFX9ALL:       ; %bb.0:
 ; GFX9ALL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9ALL-NEXT:    v_med3_f16 v0, v0, 2.0, 4.0
+; GFX9ALL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX9ALL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-LABEL: zext_fmed3_f16:
@@ -999,6 +1000,7 @@ define i32 @zext_fmin3_f16(half %x, half %y, half %z) {
 ; GFX9ALL:       ; %bb.0:
 ; GFX9ALL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9ALL-NEXT:    v_min3_f16 v0, v0, v1, v2
+; GFX9ALL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX9ALL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-LABEL: zext_fmin3_f16:
@@ -1040,6 +1042,7 @@ define i32 @zext_fmax3_f16(half %x, half %y, half %z) {
 ; GFX9ALL:       ; %bb.0:
 ; GFX9ALL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9ALL-NEXT:    v_max3_f16 v0, v0, v1, v2
+; GFX9ALL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX9ALL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10-LABEL: zext_fmax3_f16:
