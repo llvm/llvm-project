@@ -295,8 +295,8 @@ public:
     if (ShuffleVectorInst *SVI = dyn_cast<ShuffleVectorInst>(I))
       ShuffleMask = SVI->getShuffleMask().copy(A);
 
-    for (auto &U : I->uses())
-      op_push_back(U.getUser());
+    for (Instruction *U : I->users())
+      op_push_back(U);
     llvm::sort(operands());
   }
 

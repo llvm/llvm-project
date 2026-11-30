@@ -122,6 +122,13 @@ class MemoryReadModuleSymtabTestCase(TestBase):
         # First attach:  Create the DataFileCache for the MemoryModule.
         target, process = self.attach_to_process(pid)
         self.confirm_datafilecache_dir_contents(cache_dir)
+        exe_module = target.FindModule(lldb.SBFileSpec("a.out"))
+        self.assertTrue(exe_module.IsValid())
+        self.assertTrue(
+            exe_module.GetSymtabState() & lldb.eSymtabStateParsedFromObjectFile
+        )
+        # Drop our reference so MemoryPressureDetected() can free the module.
+        del exe_module
         process.Detach()
 
         # Delete the target, flush the Module we've created, so
@@ -143,6 +150,8 @@ class MemoryReadModuleSymtabTestCase(TestBase):
 
         exe_filespec = lldb.SBFileSpec("a.out")
         exe_module = target.FindModule(exe_filespec)
+        self.assertTrue(exe_module.GetSymtabState() & lldb.eSymtabStateLoadedFromCache)
+
         exe_text = exe_module.FindSection("__TEXT")
         self.assertTrue(exe_text.IsValid())
         exe_header_start = exe_text.GetLoadAddress(target)

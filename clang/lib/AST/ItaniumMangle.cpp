@@ -2549,6 +2549,7 @@ bool CXXNameMangler::mangleUnresolvedTypeOrSimpleId(QualType Ty,
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::DependentSizedMatrix:
   case Type::FunctionProto:
   case Type::FunctionNoProto:
@@ -4492,6 +4493,31 @@ void CXXNameMangler::mangleType(const ConstantMatrixType *T) {
   Out << "E";
 }
 
+void CXXNameMangler::mangleType(const CooperativeMatrixType *T) {
+  // Mangle cooperative matrix types as a vendor extended type:
+  // u<Len>coop_matI<Scope><Rows><Columns><Use><element type>E
+
+  mangleVendorType("coop_mat");
+
+  Out << "I";
+  auto &ASTCtx = getASTContext();
+  unsigned BitWidth = ASTCtx.getTypeSize(ASTCtx.getSizeType());
+  llvm::APSInt Scope(BitWidth);
+  Scope = T->getScope();
+  mangleIntegerLiteral(ASTCtx.getSizeType(), Scope);
+  llvm::APSInt Rows(BitWidth);
+  Rows = T->getNumRows();
+  mangleIntegerLiteral(ASTCtx.getSizeType(), Rows);
+  llvm::APSInt Columns(BitWidth);
+  Columns = T->getNumColumns();
+  mangleIntegerLiteral(ASTCtx.getSizeType(), Columns);
+  llvm::APSInt Use(BitWidth);
+  Use = T->getUse();
+  mangleIntegerLiteral(ASTCtx.getSizeType(), Use);
+  mangleType(T->getElementType());
+  Out << "E";
+}
+
 void CXXNameMangler::mangleType(const DependentSizedMatrixType *T) {
   // Mangle matrix types as a vendor extended type:
   // u<Len>matrix_typeI<row expr><column expr><element type>E
@@ -5310,6 +5336,8 @@ recurse:
       else
         Out << "pi";
       const Expr *Init = New->getInitializer();
+      if (const auto *SILE = dyn_cast<CXXStdInitializerListExpr>(Init))
+        Init = SILE->getSubExpr()->IgnoreImplicit();
       if (const CXXConstructExpr *CCE = dyn_cast<CXXConstructExpr>(Init)) {
         // Directly inline the initializers.
         for (CXXConstructExpr::const_arg_iterator I = CCE->arg_begin(),
