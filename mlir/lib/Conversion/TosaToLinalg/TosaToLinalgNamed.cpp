@@ -915,7 +915,7 @@ public:
           tensor::getMixedSizes(rewriter, loc, zeroTensor));
     }
 
-    result = convertTensorElementType(rewriter, loc, result, outputType);
+    result = truncateToOutputType(rewriter, loc, result, outputType);
     rewriter.replaceOp(op, result);
     return success();
   }
@@ -997,7 +997,7 @@ public:
           tensor::getMixedSizes(rewriter, loc, zeroTensor));
     }
 
-    result = convertTensorElementType(rewriter, loc, result, outputType);
+    result = truncateToOutputType(rewriter, loc, result, outputType);
     rewriter.replaceOp(op, result);
     return success();
   }

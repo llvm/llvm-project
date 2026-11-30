@@ -32,8 +32,8 @@ MatMulTOperands prepareMatMulOperands(PatternRewriter &rewriter, Location loc,
 
 Type getAccumulationType(Type requestedType);
 
-Value convertTensorElementType(PatternRewriter &rewriter, Location loc,
-                               Value input, RankedTensorType targetType);
+Value truncateToOutputType(PatternRewriter &rewriter, Location loc, Value input,
+                           RankedTensorType targetType);
 } // namespace tosa
 } // namespace mlir
 

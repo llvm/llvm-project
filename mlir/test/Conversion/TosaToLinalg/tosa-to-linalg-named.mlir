@@ -345,7 +345,9 @@ func.func @matmul_f16_fp8e4m3_to_bf16(
     %arg0: tensor<2x5x3xf16>,
     %arg1: tensor<2x3x6xf8E4M3FN>) -> tensor<2x5x6xbf16> {
   // CHECK: %[[FILLED:.+]] = linalg.fill {{.*}} -> tensor<2x5x6xf32>
-  // CHECK: %[[MATMUL:.+]] = linalg.batch_matmul ins(%arg0, %arg1 : {{.*}}) outs(%[[FILLED]] : tensor<2x5x6xf32>) -> tensor<2x5x6xf32>
+  // CHECK: %[[MATMUL:.+]] = linalg.batch_matmul
+  // CHECK-SAME: ins(%arg0, %arg1 : tensor<2x5x3xf16>, tensor<2x3x6xf8E4M3FN>)
+  // CHECK-SAME: outs(%[[FILLED]] : tensor<2x5x6xf32>) -> tensor<2x5x6xf32>
   // CHECK: %[[CAST:.+]] = linalg.generic {{.*}} ins(%[[MATMUL]] : tensor<2x5x6xf32>)
   // CHECK-SAME: outs(%{{.*}} : tensor<2x5x6xbf16>)
   // CHECK: arith.truncf %{{.*}} : f32 to bf16
@@ -534,7 +536,8 @@ func.func @matmul_t(%arg0: tensor<2x5x3xf32>, %arg1: tensor<2x6x3xf32>) -> tenso
 func.func @matmul_t_f16_fp8e4m3_to_bf16(%arg0: tensor<2x5x3xf16>, %arg1: tensor<2x6x3xf8E4M3FN>) -> tensor<2x5x6xbf16> {
   // CHECK: %[[FILLED:.+]] = linalg.fill {{.*}} -> tensor<2x5x6xf32>
   // CHECK: %[[MATMUL:.+]] = linalg.batch_matmul indexing_maps =
-  // CHECK-SAME: ins(%arg0, %arg1 : {{.*}}) outs(%[[FILLED]] : tensor<2x5x6xf32>) -> tensor<2x5x6xf32>
+  // CHECK-SAME: ins(%arg0, %arg1 : tensor<2x5x3xf16>, tensor<2x6x3xf8E4M3FN>)
+  // CHECK-SAME: outs(%[[FILLED]] : tensor<2x5x6xf32>) -> tensor<2x5x6xf32>
   // CHECK: %[[CAST:.+]] = linalg.generic {{.*}} ins(%[[MATMUL]] : tensor<2x5x6xf32>)
   // CHECK-SAME: outs(%{{.*}} : tensor<2x5x6xbf16>)
   // CHECK: arith.truncf %{{.*}} : f32 to bf16
@@ -551,7 +554,8 @@ func.func @matmul_t_f16_fp8e4m3_to_bf16(%arg0: tensor<2x5x3xf16>, %arg1: tensor<
 func.func @matmul_t_fp8e5m2_f16_to_bf16(%arg0: tensor<2x5x3xf8E5M2>, %arg1: tensor<2x6x3xf16>) -> tensor<2x5x6xbf16> {
   // CHECK: %[[FILLED:.+]] = linalg.fill {{.*}} -> tensor<2x5x6xf32>
   // CHECK: %[[MATMUL:.+]] = linalg.batch_matmul indexing_maps =
-  // CHECK-SAME: ins(%arg0, %arg1 : {{.*}}) outs(%[[FILLED]] : tensor<2x5x6xf32>) -> tensor<2x5x6xf32>
+  // CHECK-SAME: ins(%arg0, %arg1 : tensor<2x5x3xf8E5M2>, tensor<2x6x3xf16>)
+  // CHECK-SAME: outs(%[[FILLED]] : tensor<2x5x6xf32>) -> tensor<2x5x6xf32>
   // CHECK: %[[CAST:.+]] = linalg.generic {{.*}} ins(%[[MATMUL]] : tensor<2x5x6xf32>)
   // CHECK-SAME: outs(%{{.*}} : tensor<2x5x6xbf16>)
   // CHECK: arith.truncf %{{.*}} : f32 to bf16

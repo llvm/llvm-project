@@ -1602,10 +1602,10 @@ Type mlir::tosa::getAccumulationType(Type requestedType) {
   return requestedType;
 }
 
-/// Convert between BF16 and FP32 without changing shape.
-Value mlir::tosa::convertTensorElementType(PatternRewriter &rewriter,
-                                           Location loc, Value input,
-                                           RankedTensorType targetType) {
+/// Truncate an FP32 tensor to BF16 without changing shape or encoding.
+Value mlir::tosa::truncateToOutputType(PatternRewriter &rewriter, Location loc,
+                                       Value input,
+                                       RankedTensorType targetType) {
   auto inputType = cast<RankedTensorType>(input.getType());
 
   if (inputType == targetType)
@@ -1616,12 +1616,10 @@ Value mlir::tosa::convertTensorElementType(PatternRewriter &rewriter,
   assert(inputType.getEncoding() == targetType.getEncoding() &&
          "element conversion must preserve encoding");
 
-  Type inputElementType = inputType.getElementType();
   Type targetElementType = targetType.getElementType();
 
-  assert(((inputElementType.isBF16() && targetElementType.isF32()) ||
-          (inputElementType.isF32() && targetElementType.isBF16())) &&
-         "expected BF16-to-FP32 or FP32-to-BF16 conversion");
+  assert(inputType.getElementType().isF32() && targetElementType.isBF16() &&
+         "expected FP32-to-BF16 truncation");
 
   SmallVector<Value> dynamicDims;
   for (int64_t dim = 0; dim < targetType.getRank(); ++dim) {
@@ -1638,15 +1636,9 @@ Value mlir::tosa::convertTensorElementType(PatternRewriter &rewriter,
       ArrayRef<AffineMap>{identityMap, identityMap},
       getNParallelLoopsAttrs(targetType.getRank()),
       [&](OpBuilder &builder, Location nestedLoc, ValueRange args) {
-        Value element;
-        if (inputElementType.isBF16()) {
-          element = arith::ExtFOp::create(builder, nestedLoc, targetElementType,
-                                          args[0], arith::FastMathFlagsAttr{});
-        } else {
-          element = arith::TruncFOp::create(builder, nestedLoc,
-                                            targetElementType, args[0]);
-        }
-        linalg::YieldOp::create(builder, nestedLoc, element);
+        Value truncated = arith::TruncFOp::create(builder, nestedLoc,
+                                                  targetElementType, args[0]);
+        linalg::YieldOp::create(builder, nestedLoc, truncated);
       });
 
   return converted.getResult(0);
