@@ -72,6 +72,31 @@
 #error Clang should have these constexpr builtins
 #endif
 
+// These are implemented as keywords, but can still be constant evaluated.
+#if !__has_constexpr_builtin(__builtin_offsetof) || \
+    !__has_constexpr_builtin(__builtin_choose_expr) || \
+    !__has_constexpr_builtin(__builtin_bit_cast) || \
+    !__has_constexpr_builtin(__builtin_source_location) || \
+    !__has_constexpr_builtin(__builtin_LINE) || \
+    !__has_constexpr_builtin(__builtin_FILE) || \
+    !__has_constexpr_builtin(__builtin_FILE_NAME) || \
+    !__has_constexpr_builtin(__builtin_FUNCTION) || \
+    !__has_constexpr_builtin(__builtin_COLUMN)
+#error Clang should have these constexpr builtins
+#endif
+
+#ifdef MS
+#if !__has_constexpr_builtin(__builtin_FUNCSIG)
+#error Clang should have this constexpr builtin
+#endif
+#elif __has_constexpr_builtin(__builtin_FUNCSIG)
+#error Clang should not have this without '-fms-extensions'
+#endif
+
+#if __has_constexpr_builtin(__builtin_va_arg)
+#error This builtin should not be constexpr in Clang
+#endif
+
 #if  __has_constexpr_builtin(__builtin_cbrt)
 #error This builtin should not be constexpr in Clang
 #endif

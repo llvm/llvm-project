@@ -1845,6 +1845,22 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
               Tok, *this, diag::err_feature_check_malformed);
           if (!II)
             return false;
+          switch (II->getTokenID()) {
+          // These are implemented as keywords, so they have no builtin ID.
+          case tok::kw___builtin_bit_cast:
+          case tok::kw___builtin_choose_expr:
+          case tok::kw___builtin_offsetof:
+          case tok::kw___builtin_source_location:
+          case tok::kw___builtin_COLUMN:
+          case tok::kw___builtin_FILE:
+          case tok::kw___builtin_FILE_NAME:
+          case tok::kw___builtin_FUNCSIG:
+          case tok::kw___builtin_FUNCTION:
+          case tok::kw___builtin_LINE:
+            return true;
+          default:
+            break;
+          }
           unsigned BuiltinOp = II->getBuiltinID();
           return BuiltinOp != 0 &&
                  this->getBuiltinInfo().isConstantEvaluated(BuiltinOp);
