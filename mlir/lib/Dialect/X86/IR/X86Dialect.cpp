@@ -397,9 +397,9 @@ SmallVector<Value> x86::ace::TileMulFOutProdOp::getIntrinsicOperands(
 
   SmallVector<Value> intrinsicOperands = {tszacc[0], tszacc[1]};
   if (std::optional<uint8_t> scaleSel = getScaleSel()) {
-    intrinsicOperands.push_back(LLVM::ConstantOp::create(
-        rewriter, loc, rewriter.getIntegerType(8),
-        rewriter.getI8IntegerAttr(*scaleSel)));
+    intrinsicOperands.push_back(
+        LLVM::ConstantOp::create(rewriter, loc, rewriter.getIntegerType(8),
+                                 rewriter.getI8IntegerAttr(*scaleSel)));
   }
   intrinsicOperands.append(
       {adaptor.getAcc(), adaptor.getLhs(), adaptor.getRhs()});
