@@ -55,8 +55,6 @@
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/Verifier.h"
 
-#include <algorithm>
-
 using namespace clang;
 using namespace clang::CIRGen;
 
