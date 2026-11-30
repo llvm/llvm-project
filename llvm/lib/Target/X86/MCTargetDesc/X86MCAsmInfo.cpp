@@ -90,13 +90,16 @@ X86MCAsmInfoDarwin::X86MCAsmInfoDarwin(const Triple &T,
 
 X86_64MCAsmInfoDarwin::X86_64MCAsmInfoDarwin(const Triple &Triple,
                                              const MCTargetOptions &Options)
-    : X86MCAsmInfoDarwin(Triple, Options) {}
+    : X86MCAsmInfoDarwin(Triple, Options) {
+  DwarfPersonalitySymbolSpec = X86::S_GOTPCREL;
+  DwarfPersonalitySymbolsAbsOff = 4;
+}
 
 void X86ELFMCAsmInfo::anchor() { }
 
 X86ELFMCAsmInfo::X86ELFMCAsmInfo(const Triple &T,
                                  const MCTargetOptions &Options)
-    : MCAsmInfoELF(Options) {
+    : MCAsmInfoELF(T, Options) {
   bool is64Bit = T.isX86_64();
   bool isX32 = T.isX32();
 
@@ -114,16 +117,9 @@ X86ELFMCAsmInfo::X86ELFMCAsmInfo(const Triple &T,
   SupportsDebugInformation = true;
 
   initializeAtSpecifiers(atSpecifiers);
-}
 
-const MCExpr *
-X86_64MCAsmInfoDarwin::getExprForPersonalitySymbol(const MCSymbol *Sym,
-                                                   unsigned Encoding,
-                                                   MCStreamer &Streamer) const {
-  MCContext &Context = Streamer.getContext();
-  const MCExpr *Res = MCSymbolRefExpr::create(Sym, X86::S_GOTPCREL, Context);
-  const MCExpr *Four = MCConstantExpr::create(4, Context);
-  return MCBinaryExpr::createAdd(Res, Four, Context);
+  // .bss is supported without .section.
+  SectionDirectives.insert(".bss");
 }
 
 void X86MCAsmInfoMicrosoft::anchor() { }

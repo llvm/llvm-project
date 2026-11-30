@@ -342,9 +342,9 @@ def MTHI64 : MoveToLOHI<"mthi", GPR64Opnd, [HI0_64]>, MTLO_FM<0x11>,
              ISA_MIPS3_NOT_32R6_64R6;
 def MTLO64 : MoveToLOHI<"mtlo", GPR64Opnd, [LO0_64]>, MTLO_FM<0x13>,
              ISA_MIPS3_NOT_32R6_64R6;
-def MFHI64 : MoveFromLOHI<"mfhi", GPR64Opnd, AC0_64>, MFLO_FM<0x10>,
+def MFHI64 : MoveFromLOHI<"mfhi", GPR64Opnd, HI0_64>, MFLO_FM<0x10>,
              ISA_MIPS3_NOT_32R6_64R6;
-def MFLO64 : MoveFromLOHI<"mflo", GPR64Opnd, AC0_64>, MFLO_FM<0x12>,
+def MFLO64 : MoveFromLOHI<"mflo", GPR64Opnd, LO0_64>, MFLO_FM<0x12>,
              ISA_MIPS3_NOT_32R6_64R6;
 def PseudoMFHI64 : PseudoMFLOHI<GPR64, ACC128, MipsMFHI>,
                    ISA_MIPS3_NOT_32R6_64R6;
@@ -694,9 +694,6 @@ def : MipsPat<(MipsTlsHi tglobaltlsaddr:$in), (LUi64 tglobaltlsaddr:$in)>,
 
 // highest/higher/hi/lo relocs
 let AdditionalPredicates = [NotInMicroMips] in {
-  def : MipsPat<(MipsJmpLink (i64 texternalsym:$dst)),
-                (JAL texternalsym:$dst)>, ISA_MIPS3_NOT_32R6_64R6, GPR_64, SYM_64;
-
   def : MipsPat<(MipsHighest (i64 tglobaladdr:$in)),
                 (LUi64 tglobaladdr:$in)>, ISA_MIPS3, GPR_64, SYM_64;
   def : MipsPat<(MipsHighest (i64 tblockaddress:$in)),
@@ -1137,7 +1134,9 @@ def DMULImmMacro
     : MipsAsmPseudoInst<(outs),
                         (ins GPR64Opnd:$rs, GPR64Opnd:$rt, simm32_relaxed:$imm),
                         "dmul\t$rs, $rt, $imm">,
-      ISA_MIPS3_NOT_32R6_64R6_R5900;
+      ISA_MIPS3_NOT_32R6_64R6_R5900 {
+  let TwoOperandAliasConstraint = "$rs = $rt";
+}
 def DMULOMacro
     : MipsAsmPseudoInst<(outs),
                         (ins GPR64Opnd:$rs, GPR64Opnd:$rt, GPR64Opnd:$rd),
@@ -1153,6 +1152,7 @@ def DMULMacro : MipsAsmPseudoInst<(outs), (ins GPR64Opnd:$rs, GPR64Opnd:$rt,
                                                GPR64Opnd:$rd),
                                   "dmul\t$rs, $rt, $rd"> {
   let InsnPredicates = [HasMips3, NotMips64r6, NotCnMips, NotR5900];
+  let TwoOperandAliasConstraint = "$rs = $rt";
 }
 
 let AdditionalPredicates = [NotInMicroMips] in {

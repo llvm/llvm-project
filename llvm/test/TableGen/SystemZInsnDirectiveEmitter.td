@@ -14,8 +14,8 @@
 // Preamble: constant and generated struct/comparator definitions.
 // CHECK: constexpr unsigned MAX_INSN_OPERANDNUM =
 // CHECK: struct InsnMatchEntry {
-// CHECK:   StringRef Format;
-// CHECK:   uint64_t Opcode;
+// CHECK:   char Format[6];
+// CHECK:   uint32_t Opcode;
 // CHECK:   uint32_t NumOperands;
 // CHECK:   uint32_t NumOptionalOperands;
 // CHECK:   MatchClassKind OperandKinds[MAX_INSN_OPERANDNUM];
@@ -24,7 +24,7 @@
 // CHECK:   bool operator()(const InsnMatchEntry &LHS, StringRef RHS) {
 // CHECK:   bool operator()(StringRef LHS, const InsnMatchEntry &RHS) {
 // CHECK:   bool operator()(const InsnMatchEntry &LHS,
-// CHECK: static InsnMatchEntry InsnMatchTable[] = {
+// CHECK: constexpr InsnMatchEntry InsnMatchTable[] = {
 
 // Single-operand format (no optional operands).
 // CHECK: {"e", SystemZ::InsnE, 1, 0, {MCK_U16Imm}},
