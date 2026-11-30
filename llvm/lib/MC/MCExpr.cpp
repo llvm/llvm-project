@@ -176,7 +176,7 @@ void MCExpr::print(raw_ostream &OS, const MCAsmInfo *MAI,
   case MCExpr::Specifier: {
     auto &SE = cast<MCSpecifierExpr>(*this);
     if (MAI)
-      return MAI->printSpecifierExpr(OS, SE);
+      return MAI->printExpr(OS, SE);
     // Used by dump features like -show-inst. Regular MCAsmStreamer output must
     // set MAI.
     OS << "specifier(" << SE.getSpecifier() << ',';
@@ -218,7 +218,7 @@ const MCConstantExpr *MCConstantExpr::create(int64_t Value, MCContext &Ctx,
 /* *** */
 
 MCSymbolRefExpr::MCSymbolRefExpr(const MCSymbol *Symbol, Spec specifier,
-                                 const MCAsmInfo *MAI, SMLoc Loc)
+                                 SMLoc Loc)
     : MCExpr(MCExpr::SymbolRef, Loc, specifier), Symbol(Symbol) {
   assert(Symbol);
 }
@@ -226,7 +226,7 @@ MCSymbolRefExpr::MCSymbolRefExpr(const MCSymbol *Symbol, Spec specifier,
 const MCSymbolRefExpr *MCSymbolRefExpr::create(const MCSymbol *Sym,
                                                uint16_t specifier,
                                                MCContext &Ctx, SMLoc Loc) {
-  return new (Ctx) MCSymbolRefExpr(Sym, specifier, &Ctx.getAsmInfo(), Loc);
+  return new (Ctx) MCSymbolRefExpr(Sym, specifier, Loc);
 }
 
 /* *** */

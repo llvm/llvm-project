@@ -526,6 +526,11 @@ define void @f_no_create_undef_or_poison() nocreateundeforpoison {
         ret void;
 }
 
+; CHECK: define void @hybrid_patchable() #57 {
+define void @hybrid_patchable() hybrid_patchable {
+  ret void
+}
+
 ; CHECK: define void @f_flatten() [[FLATTEN:#[0-9]+]]
 define void @f_flatten() flatten {
         ret void;
@@ -554,6 +559,11 @@ define void @f91(ptr dead_on_unwind %p) {
 
 ; CHECK: define void @f94() [[NODIVERGENCESOURCE:#[0-9]+]]
 define void @f94() nodivergencesource {
+  ret void;
+}
+
+; CHECK: define void @f95() [[ALWAYSUNIFORM:#[0-9]+]]
+define void @f95() alwaysuniform {
   ret void;
 }
 
@@ -589,6 +599,26 @@ define void @dead_on_return(ptr dead_on_return %p) {
 
 ; CHECK: define void @dead_on_return_sized(ptr dead_on_return(4) %p)
 define void @dead_on_return_sized(ptr dead_on_return(4) %p) {
+  ret void
+}
+
+; CHECK: define void @noipa() [[NOIPA:#[0-9]+]]
+define void @noipa() noipa {
+  ret void
+}
+
+; CHECK: define nofreeobj ptr @nofreeobj(ptr nofreeobj %p)
+define nofreeobj ptr @nofreeobj(ptr nofreeobj %p) {
+  ret ptr %p
+}
+
+; CHECK: define void @f_sanitize_concurrency() [[SANITIZE_CONCURRENCY:#[0-9]+]]
+define void @f_sanitize_concurrency() sanitize_concurrency {
+  ret void
+}
+
+; CHECK: define linkonce_odr void @likely_module_local() [[LIKELYMODULELOCAL:#[0-9]+]]
+define linkonce_odr void @likely_module_local() likely_module_local {
   ret void
 }
 
@@ -649,9 +679,14 @@ define void @dead_on_return_sized(ptr dead_on_return(4) %p) {
 ; CHECK: attributes #54 = { sanitize_realtime_blocking }
 ; CHECK: attributes #55 = { sanitize_alloc_token }
 ; CHECK: attributes #56 = { nocreateundeforpoison }
+; CHECK: attributes #57 = { hybrid_patchable }
 ; CHECK: attributes [[FLATTEN]] = { flatten }
 ; CHECK: attributes [[FNRETTHUNKEXTERN]] = { fn_ret_thunk_extern }
 ; CHECK: attributes [[SKIPPROFILE]] = { skipprofile }
 ; CHECK: attributes [[OPTDEBUG]] = { optdebug }
 ; CHECK: attributes [[NODIVERGENCESOURCE]] = { nodivergencesource }
+; CHECK: attributes [[ALWAYSUNIFORM]] = { alwaysuniform }
+; CHECK: attributes [[NOIPA]] = { noipa }
+; CHECK: attributes [[SANITIZE_CONCURRENCY]] = { sanitize_concurrency }
+; CHECK: attributes [[LIKELYMODULELOCAL]] = { likely_module_local }
 ; CHECK: attributes #[[NOBUILTIN]] = { nobuiltin }

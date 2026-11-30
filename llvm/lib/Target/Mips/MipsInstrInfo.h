@@ -35,8 +35,8 @@ namespace llvm {
 class MachineInstr;
 class MachineOperand;
 class MipsSubtarget;
-class TargetRegisterClass;
-class TargetRegisterInfo;
+class MCRegisterClass;
+using TargetRegisterClass = MCRegisterClass;
 
 class MipsInstrInfo : public MipsGenInstrInfo {
   virtual void anchor();
@@ -135,6 +135,9 @@ public:
     return static_cast<const MipsRegisterInfo &>(
         TargetInstrInfo::getRegisterInfo());
   }
+
+  const TargetRegisterClass *
+  getInlineAsmMemoryOperandRegClass(InlineAsm::ConstraintCode C) const override;
 
   virtual unsigned getOppositeBranchOpc(unsigned Opc) const = 0;
 

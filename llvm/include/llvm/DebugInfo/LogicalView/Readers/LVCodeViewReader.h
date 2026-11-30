@@ -47,11 +47,7 @@ class SymbolGroup;
 namespace logicalview {
 
 class LVElement;
-class LVLine;
 class LVScope;
-class LVScopeCompileUnit;
-class LVSymbol;
-class LVType;
 class LVTypeVisitor;
 class LVSymbolVisitor;
 class LVSymbolVisitorDelegate;
@@ -64,7 +60,7 @@ using LVNames = SmallVector<StringRef, 16>;
 // As the CodeView constants are different to the DWARF constants, the
 // CodeView reader will map them to the DWARF ones.
 
-class LVCodeViewReader final : public LVBinaryReader {
+class LLVM_ABI LVCodeViewReader final : public LVBinaryReader {
   friend class LVTypeVisitor;
   friend class LVSymbolVisitor;
   friend class LVSymbolVisitorDelegate;
@@ -113,7 +109,6 @@ class LVCodeViewReader final : public LVBinaryReader {
   // Pathname to executable image.
   std::string ExePath;
 
-  LVOffset CurrentOffset = 0;
   int32_t CurrentModule = -1;
 
   using RelocMapTy = DenseMap<const llvm::object::coff_section *,
