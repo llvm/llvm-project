@@ -1636,9 +1636,7 @@ bool Parser::HandlePragmaLoopHint(LoopHint &Hint) {
           Hint.StateLoc =
               new (Actions.Context) IdentifierLoc(StateLoc, StateInfo);
 
-        // Leave the pragma's EOF token for the common cleanup.
-        if (Tok.isNot(tok::eof))
-          PP.Lex(Tok);
+        TryConsumeToken(tok::identifier);
       }
 
       // Tokens following an error in an ill-formed constant expression will
