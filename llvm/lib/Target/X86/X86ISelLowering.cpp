@@ -32507,13 +32507,18 @@ static SDValue LowerFunnelShift(SDValue Op, const X86Subtarget &Subtarget,
     // Attempt to fold scalar shift as unpack(y,x) << zext(splat(z))
     if (supportedVectorShiftWithBaseAmnt(ExtVT, Subtarget, ShiftOpc)) {
       int ScalarAmtIdx = -1;
-      if (SDValue ScalarAmt = DAG.getSplatSourceVector(AmtMod, ScalarAmtIdx)) {
+      if (SDValue ScalarAmt = DAG.getSplatSourceVector(Amt, ScalarAmtIdx)) {
+        MVT AmtVT = ScalarAmt.getSimpleValueType();
+        assert(AmtVT.getScalarSizeInBits() == EltSizeInBits &&
+               "Shift amount mismatch");
         // Uniform vXi16 funnel shifts can be efficiently handled by default.
         if (EltSizeInBits == 16)
           return SDValue();
 
         SDValue Lo = DAG.getBitcast(ExtVT, getUnpackl(DAG, DL, VT, Op1, Op0));
         SDValue Hi = DAG.getBitcast(ExtVT, getUnpackh(DAG, DL, VT, Op1, Op0));
+        ScalarAmt = DAG.getNode(ISD::AND, DL, AmtVT, ScalarAmt,
+                                DAG.getConstant(EltSizeInBits - 1, DL, AmtVT));
         Lo = getTargetVShiftNode(ShiftOpc, DL, ExtVT, Lo, ScalarAmt,
                                  ScalarAmtIdx, Subtarget, DAG);
         Hi = getTargetVShiftNode(ShiftOpc, DL, ExtVT, Hi, ScalarAmt,
