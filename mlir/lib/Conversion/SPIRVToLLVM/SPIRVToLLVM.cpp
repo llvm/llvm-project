@@ -240,6 +240,12 @@ static std::optional<Type> convertArrayType(spirv::ArrayType type,
     return std::nullopt;
 
   auto llvmElementType = converter.convertType(elementType);
+  if (!llvmElementType)
+    return std::nullopt;
+  if (stride != 0 && DataLayout().getTypeAllocSize(llvmElementType) !=
+                         llvm::TypeSize::getFixed(stride))
+    return std::nullopt;
+
   unsigned numElements = type.getNumElements();
   return LLVM::LLVMArrayType::get(llvmElementType, numElements);
 }
@@ -280,6 +286,17 @@ static Type convertStructType(spirv::StructType type,
   SmallVector<Type> elementsVector;
   if (failed(converter.convertTypes(type.getElementTypes(), elementsVector)))
     return nullptr;
+  // LLVM pads and aligns some vectors more than Vulkan, e.g. vector<3xf32>.
+  if (type.hasOffset()) {
+    DataLayout layout;
+    for (unsigned i = 1, e = type.getNumElements(); i < e; ++i) {
+      uint64_t offset = type.getMemberOffset(i);
+      if (offset - type.getMemberOffset(i - 1) <
+              layout.getTypeAllocSize(elementsVector[i - 1]).getFixedValue() ||
+          offset % layout.getTypeABIAlignment(elementsVector[i]) != 0)
+        return nullptr;
+    }
+  }
   return LLVM::LLVMStructType::getLiteral(
       type.getContext(), elementsVector,
       /*isPacked=*/type.hasDecoration(spirv::Decoration::CPacked));
@@ -1017,6 +1034,26 @@ public:
   }
 };
 
+/// Erases `spirv.EntryPoint`. The function of a Kernel entry point gets the
+/// `spir_kernel` calling convention if it is already converted.
+class EntryPointPattern : public SPIRVToLLVMConversion<spirv::EntryPointOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::EntryPointOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::EntryPointOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    // SPIR-V forbids calling entry points, so call sites keep the default CC.
+    if (op.getExecutionModel() == spirv::ExecutionModel::Kernel)
+      if (auto fn = SymbolTable::lookupNearestSymbolFrom<LLVM::LLVMFuncOp>(
+              op, op.getFnAttr()))
+        rewriter.modifyOpInPlace(
+            fn, [&] { fn.setCConv(LLVM::cconv::CConv::SPIR_KERNEL); });
+    rewriter.eraseOp(op);
+    return success();
+  }
+};
+
 /// Converts `spirv.ExecutionMode` into a global struct constant that holds
 /// execution mode information.
 class ExecutionModePattern
@@ -1121,16 +1158,18 @@ public:
     if (!dstType)
       return rewriter.notifyMatchFailure(op, "type conversion failed");
 
-    // Limit conversion to the current invocation only or `StorageBuffer`
-    // required by SPIR-V runner.
+    // Input, Output and Private have one copy per invocation but lower to a
+    // single global.
     // This is okay because multiple invocations are not supported yet.
     auto storageClass = srcType.getStorageClass();
     switch (storageClass) {
+    case spirv::StorageClass::CrossWorkgroup:
     case spirv::StorageClass::Input:
     case spirv::StorageClass::Private:
     case spirv::StorageClass::Output:
     case spirv::StorageClass::StorageBuffer:
     case spirv::StorageClass::UniformConstant:
+    case spirv::StorageClass::Workgroup:
       break;
     default:
       return failure();
@@ -1144,9 +1183,10 @@ public:
     // SPIR-V spec: "By default, functions and global variables are private to a
     // module and cannot be accessed by other modules. However, a module may be
     // written to export or import functions and global (module scope)
-    // variables.". Therefore, map 'Private' storage class to private linkage,
-    // 'Input' and 'Output' to external linkage.
-    auto linkage = storageClass == spirv::StorageClass::Private
+    // variables.". Therefore, map 'Private' and 'Workgroup' storage classes to
+    // private linkage, the others to external linkage.
+    auto linkage = storageClass == spirv::StorageClass::Private ||
+                           storageClass == spirv::StorageClass::Workgroup
                        ? LLVM::Linkage::Private
                        : LLVM::Linkage::External;
     StringAttr locationAttrName = op.getLocationAttrName();
@@ -1494,30 +1534,24 @@ public:
   LogicalResult
   matchAndRewrite(SPIRVOp op, typename SPIRVOp::Adaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    if (!op.getMemoryAccess()) {
-      return replaceWithLoadOrStore(op, adaptor.getOperands(), rewriter,
-                                    *this->getTypeConverter(), /*alignment=*/0,
-                                    /*isVolatile=*/false,
-                                    /*isNonTemporal=*/false);
-    }
-    auto memoryAccess = *op.getMemoryAccess();
-    switch (memoryAccess) {
-    case spirv::MemoryAccess::Aligned:
-    case spirv::MemoryAccess::None:
-    case spirv::MemoryAccess::Nontemporal:
-    case spirv::MemoryAccess::Volatile: {
-      unsigned alignment =
-          memoryAccess == spirv::MemoryAccess::Aligned ? *op.getAlignment() : 0;
-      bool isNonTemporal = memoryAccess == spirv::MemoryAccess::Nontemporal;
-      bool isVolatile = memoryAccess == spirv::MemoryAccess::Volatile;
-      return replaceWithLoadOrStore(op, adaptor.getOperands(), rewriter,
-                                    *this->getTypeConverter(), alignment,
-                                    isVolatile, isNonTemporal);
-    }
-    default:
-      // There is no support of other memory access attributes.
-      return failure();
-    }
+    using spirv::MemoryAccess;
+    constexpr MemoryAccess supportedMask = MemoryAccess::Aligned |
+                                           MemoryAccess::Volatile |
+                                           MemoryAccess::Nontemporal;
+    MemoryAccess memoryAccess =
+        op.getMemoryAccess().value_or(MemoryAccess::None);
+    if ((memoryAccess & ~supportedMask) != MemoryAccess::None)
+      return rewriter.notifyMatchFailure(
+          op, "unsupported memory access attributes");
+
+    unsigned alignment = op.getAlignment().value_or(0);
+    bool isVolatile =
+        spirv::bitEnumContainsAny(memoryAccess, MemoryAccess::Volatile);
+    bool isNonTemporal =
+        spirv::bitEnumContainsAny(memoryAccess, MemoryAccess::Nontemporal);
+    return replaceWithLoadOrStore(op, adaptor.getOperands(), rewriter,
+                                  *this->getTypeConverter(), alignment,
+                                  isVolatile, isNonTemporal);
   }
 };
 
@@ -2807,7 +2841,7 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       SelectionPattern, ErasePattern<spirv::MergeOp>,
 
       // Entry points and execution mode are handled separately.
-      ErasePattern<spirv::EntryPointOp>, ExecutionModePattern,
+      EntryPointPattern, ExecutionModePattern,
 
       // GLSL extended instruction set ops
       DirectConversionPattern<spirv::GLCeilOp, LLVM::FCeilOp>,
