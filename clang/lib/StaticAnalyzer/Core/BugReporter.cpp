@@ -2176,6 +2176,30 @@ PathSensitiveBugReport::PathSensitiveBugReport(
          "non-user facing!");
 }
 
+void PathSensitiveBugReport::markInvalid(const void *Tag, const void *Data) {
+  Invalidations.insert(std::make_pair(Tag, Data));
+}
+
+void PathSensitiveBugReport::addCallStackHint(
+    PathDiagnosticPieceRef Piece,
+    std::unique_ptr<StackHintGenerator> StackHint) {
+  StackHints[Piece] = std::move(StackHint);
+}
+
+bool PathSensitiveBugReport::hasCallStackHint(
+    PathDiagnosticPieceRef Piece) const {
+  return StackHints.count(Piece) > 0;
+}
+
+std::string
+PathSensitiveBugReport::getCallStackMessage(PathDiagnosticPieceRef Piece,
+                                            const ExplodedNode *N) const {
+  auto I = StackHints.find(Piece);
+  if (I != StackHints.end())
+    return I->second->getMessage(N);
+  return "";
+}
+
 void PathSensitiveBugReport::addVisitor(
     std::unique_ptr<BugReporterVisitor> visitor) {
   if (!visitor)
