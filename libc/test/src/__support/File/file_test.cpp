@@ -1997,3 +1997,75 @@ TEST(LlvmLibcFileTest, InvalidConstructorBufModeFallsBackToUnbuffered) {
   EXPECT_EQ(f->get_pos(), size_t(2));
 }
 #endif
+
+TEST(LlvmLibcFileTest, SetBufferResizeAndReleaseOwnedBuffer) {
+  constexpr char DATA[] = "still\nworks";
+  char ext_buf[16];
+  StringFile *f = new_string_file(nullptr, 0, _IONBF, /*owned=*/false, "w+");
+  ASSERT_NE(f, nullptr);
+  scope_exit close_f([&] { EXPECT_EQ(f->close(), 0); });
+
+  // Establish an owned uint8_t[] buffer, then resize and switch to unbuffered
+  // and caller-owned buffers to verify new[] / delete[] lifecycle handling.
+  ASSERT_EQ(f->set_buffer(nullptr, 16, _IOFBF), 0);
+  EXPECT_EQ(f->get_bufmode(), StringFile::BufMode::FULL);
+
+  ASSERT_EQ(f->set_buffer(nullptr, 32, _IOFBF), 0);
+  EXPECT_EQ(f->get_bufmode(), StringFile::BufMode::FULL);
+  ASSERT_EQ(f->write(DATA, sizeof(DATA) - 1).value, sizeof(DATA) - 1);
+  EXPECT_EQ(f->get_pos(), size_t(0));
+  ASSERT_EQ(f->flush(), 0);
+  EXPECT_STREQ(f->get_str(), DATA);
+
+  ASSERT_EQ(f->set_buffer(nullptr, 0, _IONBF), 0);
+  EXPECT_EQ(f->get_bufmode(), StringFile::BufMode::NONE);
+  ASSERT_EQ(f->write("!", 1).value, size_t(1));
+  EXPECT_EQ(f->get_pos(), sizeof(DATA));
+
+  ASSERT_EQ(f->set_buffer(nullptr, 24, _IOFBF), 0);
+  EXPECT_EQ(f->get_bufmode(), StringFile::BufMode::FULL);
+  ASSERT_EQ(f->set_buffer(ext_buf, sizeof(ext_buf), _IOFBF), 0);
+  EXPECT_EQ(f->get_bufmode(), StringFile::BufMode::FULL);
+  ASSERT_EQ(f->write("ok", 2).value, size_t(2));
+  EXPECT_EQ(f->get_pos(), sizeof(DATA));
+  ASSERT_EQ(f->flush(), 0);
+  EXPECT_EQ(f->get_pos(), sizeof(DATA) + 2);
+  EXPECT_MEM_EQ(MemoryView("still\nworks!ok", sizeof(DATA) + 2),
+                MemoryView(f->get_str(), sizeof(DATA) + 2));
+}
+
+// Under full build, hermetic tests use HermeticTestUtils's fixed 1 MiB bump
+// allocator, so requesting TestFile::MAX_BUFFER_SIZE passes the buffer-size
+// cap and deterministically fails operator new[] with ENOMEM.
+#ifdef LIBC_FULL_BUILD
+TEST(LlvmLibcFileTest, SetBufferAllocationFailurePreservesBuffer) {
+  auto verify_preserved = [](StringFile *f) {
+    constexpr char DATA[] = "still\nworks";
+    EXPECT_EQ(f->set_buffer(nullptr, TestFile::MAX_BUFFER_SIZE, _IOLBF),
+              ENOMEM);
+    EXPECT_EQ(f->get_bufmode(), StringFile::BufMode::FULL);
+
+    // Data containing '\n' must stay buffered (not flushed by _IOLBF / _IONBF).
+    ASSERT_EQ(f->write(DATA, sizeof(DATA) - 1).value, sizeof(DATA) - 1);
+    EXPECT_EQ(f->get_pos(), size_t(0));
+    ASSERT_EQ(f->flush(), 0);
+    EXPECT_STREQ(f->get_str(), DATA);
+  };
+
+  // Owned buffer path.
+  StringFile *f_owned =
+      new_string_file(nullptr, 0, _IONBF, /*owned=*/false, "w+");
+  ASSERT_NE(f_owned, nullptr);
+  scope_exit close_owned([&] { EXPECT_EQ(f_owned->close(), 0); });
+  ASSERT_EQ(f_owned->set_buffer(nullptr, 16, _IOFBF), 0);
+  verify_preserved(f_owned);
+
+  // Non-owned buffer path.
+  char ext_buf[16];
+  StringFile *f_ext = new_string_file(ext_buf, sizeof(ext_buf), _IOFBF,
+                                      /*owned=*/false, "w+");
+  ASSERT_NE(f_ext, nullptr);
+  scope_exit close_ext([&] { EXPECT_EQ(f_ext->close(), 0); });
+  verify_preserved(f_ext);
+}
+#endif
