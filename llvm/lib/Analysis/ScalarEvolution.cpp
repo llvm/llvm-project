@@ -1448,12 +1448,11 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
   if (Depth <= Opts.scalar_evolution_max_cast_depth &&
       match(Op, m_scev_AffineAddRec(m_SCEV(Start), m_SCEV(Step), m_Loop(L)))) {
     const auto *AR = cast<SCEVAddRecExpr>(Op);
-    SCEVFlagsPair Flags = Op.getNoWrapFlagsPair();
-    if (Flags.hasNoUnsignedWrap()) {
+    if (any(Op.getNoWrapFlags(SCEVFlags::FlagNUW))) {
       Start = getExtendAddRecStart<SCEVZeroExtendExpr>(AR, Ty, this, Depth + 1);
       Step = getZeroExtendExpr(Step, Ty, Depth + 1);
       return getAddRecExpr(Start, Step, L,
-                           Flags.getFlagsToPropagate(SCEVFlags::FlagNUW));
+                           Op.getFlagsToPropagate(SCEVFlags::FlagNUW));
     }
   }
 
@@ -1807,12 +1806,11 @@ SCEVUse ScalarEvolution::getSignExtendExprImpl(SCEVUse Op, Type *Ty,
   if (Depth <= Opts.scalar_evolution_max_cast_depth &&
       match(Op, m_scev_AffineAddRec(m_SCEV(Start), m_SCEV(Step), m_Loop(L)))) {
     const auto *AR = cast<SCEVAddRecExpr>(Op);
-    SCEVFlagsPair Flags = Op.getNoWrapFlagsPair();
-    if (Flags.hasNoSignedWrap()) {
+    if (any(Op.getNoWrapFlags(SCEVFlags::FlagNSW))) {
       Start = getExtendAddRecStart<SCEVSignExtendExpr>(AR, Ty, this, Depth + 1);
       Step = getSignExtendExpr(Step, Ty, Depth + 1);
       return getAddRecExpr(Start, Step, L,
-                           Flags.getFlagsToPropagate(SCEVFlags::FlagNSW));
+                           Op.getFlagsToPropagate(SCEVFlags::FlagNSW));
     }
   }
 

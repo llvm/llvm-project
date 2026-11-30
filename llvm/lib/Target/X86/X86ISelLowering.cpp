@@ -47042,6 +47042,11 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     }
     return DAG.isGuaranteedNotToBeUndefOrPoison(Src, Kind, Depth + 1);
   }
+  case X86ISD::VZEXT_LOAD:
+    // Upper elements are known zero.
+    if (!DemandedElts[0])
+      return true;
+    [[fallthrough]];
   case X86ISD::VBROADCAST_LOAD:
   case X86ISD::SUBV_BROADCAST_LOAD: {
     // If we're loading from the constant pool, check if the constant
@@ -47099,6 +47104,9 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   // SSE packs.
   case X86ISD::PACKSS:
   case X86ISD::PACKUS:
+    return false;
+  // SSE sum-of-absdiff.
+  case X86ISD::PSADBW:
     return false;
   // SSE target shuffles.
   case X86ISD::INSERTPS:
@@ -52483,13 +52491,15 @@ static SDValue combineHorizOpWithShuffle(SDNode *N, SelectionDAG &DAG,
           FindShuffleOpAndIdx(ScaledMask0[1], PostShuffle[1], Ops0) &&
           FindShuffleOpAndIdx(ScaledMask1[0], PostShuffle[2], Ops1) &&
           FindShuffleOpAndIdx(ScaledMask1[1], PostShuffle[3], Ops1)) {
-        LHS = DAG.getBitcast(SrcVT, LHS);
-        RHS = DAG.getBitcast(SrcVT, RHS ? RHS : LHS);
-        MVT ShufVT = VT.isFloatingPoint() ? MVT::v4f32 : MVT::v4i32;
-        SDValue Res = DAG.getNode(Opcode, DL, VT, LHS, RHS);
-        Res = DAG.getBitcast(ShufVT, Res);
-        Res = DAG.getVectorShuffle(ShufVT, DL, Res, Res, PostShuffle);
-        return DAG.getBitcast(VT, Res);
+        if (LHS) {
+          LHS = DAG.getBitcast(SrcVT, LHS);
+          RHS = DAG.getBitcast(SrcVT, RHS ? RHS : LHS);
+          MVT ShufVT = VT.isFloatingPoint() ? MVT::v4f32 : MVT::v4i32;
+          SDValue Res = DAG.getNode(Opcode, DL, VT, LHS, RHS);
+          Res = DAG.getBitcast(ShufVT, Res);
+          Res = DAG.getVectorShuffle(ShufVT, DL, Res, Res, PostShuffle);
+          return DAG.getBitcast(VT, Res);
+        }
       }
     }
   }
