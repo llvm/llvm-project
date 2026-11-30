@@ -17971,13 +17971,14 @@ SDValue DAGCombiner::visitTRUNCATE(SDNode *N) {
   if (N->hasOneUse() && (N->user_begin()->getOpcode() == ISD::ANY_EXTEND))
     return SDValue();
 
-  // Fold extract-and-trunc into a narrow extract. For example, on little-endian
+  // Fold extract-and-trunc into a narrow extract. For example:
   // targets:
   //   i64 x = EXTRACT_VECTOR_ELT(v2i64 val, i32 1)
   //   i32 y = TRUNCATE(i64 x)
   //        -- becomes --
   //   v4i32 b = BITCAST(v2i64 val)
-  //   i32 y = EXTRACT_VECTOR_ELT(v4i32 b, i32 2)
+  //   i32 y = EXTRACT_VECTOR_ELT(v4i32 b, i32 2) // little-endian
+  //   i32 y = EXTRACT_VECTOR_ELT(v4i32 b, i32 3) // big-endian
   //
   // Note: We only run this optimization after type legalization (which often
   // creates this pattern) and before operation legalization after which
