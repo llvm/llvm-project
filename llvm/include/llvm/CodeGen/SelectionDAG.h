@@ -60,11 +60,9 @@ class DIExpression;
 class DILabel;
 class DIVariable;
 class Function;
-class Pass;
 class Type;
 template <class GraphType> struct GraphTraits;
 template <typename T, unsigned int N> class SmallSetVector;
-template <typename T, typename Enable> struct FoldingSetTrait;
 class BatchAAResults;
 class BlockAddress;
 class BlockFrequencyInfo;
@@ -72,7 +70,6 @@ class Constant;
 class ConstantFP;
 class ConstantInt;
 class DataLayout;
-struct fltSemantics;
 class FunctionLoweringInfo;
 class FunctionVarLocs;
 class GlobalValue;
@@ -1729,8 +1726,10 @@ public:
                                     unsigned SrcAS, unsigned DestAS,
                                     const SDNodeFlags Flags = SDNodeFlags());
 
-  /// Return a freeze using the SDLoc of the value operand.
-  LLVM_ABI SDValue getFreeze(SDValue V);
+  /// Return a freeze of \p V using the SDLoc of the value operand.
+  /// \p Kind can be used to selectively freeze poison and/or undef bits only.
+  LLVM_ABI SDValue
+  getFreeze(SDValue V, UndefPoisonKind Kind = UndefPoisonKind::UndefOrPoison);
 
   /// Return a freeze of V if any of the demanded elts may be undef or poison.
   /// \p Kind can be used to selectively freeze poison and/or undef bits only.
