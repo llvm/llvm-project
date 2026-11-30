@@ -161,8 +161,8 @@ public:
   void addMachineSSAOptimization() override;
   void addPreRegAlloc() override;
   bool addILPOpts() override;
-  bool addRegAssignAndRewriteFast() override;
-  bool addRegAssignAndRewriteOptimized() override;
+  void addRegAssignAndRewriteFast() override;
+  void addRegAssignAndRewriteOptimized() override;
   void addMachineLateOptimization() override;
 };
 } // end namespace
@@ -191,7 +191,8 @@ void LoongArchPassConfig::addCodeGenPrepare() {
 }
 
 bool LoongArchPassConfig::addInstSelector() {
-  addPass(createLoongArchISelDag(getLoongArchTargetMachine(), getOptLevel()));
+  addPass(createLoongArchISelDagLegacyPass(getLoongArchTargetMachine(),
+                                           getOptLevel()));
 
   return false;
 }
@@ -234,18 +235,18 @@ bool LoongArchPassConfig::addILPOpts() {
   return true;
 }
 
-bool LoongArchPassConfig::addRegAssignAndRewriteFast() {
+void LoongArchPassConfig::addRegAssignAndRewriteFast() {
   if (TM->getOptLevel() != CodeGenOptLevel::None &&
       EnableLoongArchDeadRegisterElimination)
     addPass(createLoongArchDeadRegisterDefinitionsPass());
-  return TargetPassConfig::addRegAssignAndRewriteFast();
+  TargetPassConfig::addRegAssignAndRewriteFast();
 }
 
-bool LoongArchPassConfig::addRegAssignAndRewriteOptimized() {
+void LoongArchPassConfig::addRegAssignAndRewriteOptimized() {
   if (TM->getOptLevel() != CodeGenOptLevel::None &&
       EnableLoongArchDeadRegisterElimination)
     addPass(createLoongArchDeadRegisterDefinitionsPass());
-  return TargetPassConfig::addRegAssignAndRewriteOptimized();
+  TargetPassConfig::addRegAssignAndRewriteOptimized();
 }
 
 void LoongArchPassConfig::addMachineLateOptimization() {

@@ -680,8 +680,8 @@ public:
     return std::nullopt;
   }
 
-  virtual bool
-  shouldMaximizeVectorBandwidth(TargetTransformInfo::RegisterKind K) const {
+  virtual bool shouldMaximizeVectorBandwidth(TargetTransformInfo::VectorKind K,
+                                             Type *ElementTy) const {
     return false;
   }
 
@@ -756,7 +756,9 @@ public:
   virtual InstructionCost getArithmeticInstrCost(
       unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
       TTI::OperandValueInfo Opd1Info, TTI::OperandValueInfo Opd2Info,
-      ArrayRef<const Value *> Args, const Instruction *CtxI = nullptr) const {
+      ArrayRef<const Value *> Args, const Instruction *CtxI = nullptr,
+      const TargetLibraryInfo *TLibInfo = nullptr,
+      ArrayRef<const Value *> Scalars = {}) const {
     // Widenable conditions will eventually lower into constants, so some
     // operations with them will be trivially optimized away.
     auto IsWidenableCondition = [](const Value *V) {
@@ -928,6 +930,22 @@ public:
         CostKind != TTI::TCK_RecipThroughput)
       return TTI::TCC_Basic;
     return TTI::TCC_Free;
+  }
+
+  virtual InstructionCost getBitInsertCost(Type *Base, Type *Val,
+                                           TTI::TargetCostKind CostKind,
+                                           TTI::OperandValueInfo OffsetInfo,
+                                           ArrayRef<const Value *> Args,
+                                           const Instruction *CtxI) const {
+    return 1;
+  }
+
+  virtual InstructionCost getBitExtractCost(Type *Dst, Type *Src,
+                                            TTI::TargetCostKind CostKind,
+                                            TTI::OperandValueInfo OffsetInfo,
+                                            ArrayRef<const Value *> Args,
+                                            const Instruction *CtxI) const {
+    return 1;
   }
 
   virtual InstructionCost
@@ -1585,6 +1603,14 @@ public:
       return TargetTTI->getCastInstrCost(
           Opcode, Ty, OpTy, TTI::getCastContextHint(I), CostKind, I);
     }
+    case Instruction::BitInsert:
+      return TargetTTI->getBitInsertCost(Ty, Operands[1]->getType(), CostKind,
+                                         TTI::getOperandInfo(Operands[2]),
+                                         Operands, I);
+    case Instruction::BitExtract:
+      return TargetTTI->getBitExtractCost(Ty, Operands[0]->getType(), CostKind,
+                                          TTI::getOperandInfo(Operands[1]),
+                                          Operands, I);
     case Instruction::Store: {
       auto *SI = cast<StoreInst>(U);
       Type *ValTy = Operands[0]->getType();

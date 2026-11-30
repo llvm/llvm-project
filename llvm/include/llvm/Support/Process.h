@@ -75,6 +75,10 @@ public:
   /// allocated space.
   LLVM_ABI static size_t GetMallocUsage();
 
+  /// Return CPU time and peak memory of this process so far, like
+  /// sys::Wait reports for a child, or std::nullopt where unsupported.
+  LLVM_ABI static std::optional<ProcessStatistics> getStatistics();
+
   /// This static function will set \p user_time to the amount of CPU time
   /// spent in user (non-kernel) mode and \p sys_time to the amount of CPU
   /// time spent in system (kernel) mode.  If the operating system does not
