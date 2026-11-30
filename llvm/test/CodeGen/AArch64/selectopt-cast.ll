@@ -1354,6 +1354,19 @@ exit:
   ret ptr %b.next
 }
 
+; Shift amounts wider than 64 bits must not assert when checking for a
+; sign-bit shift, neither for the shift itself nor as a BinOp operand.
+define i128 @test_wide_shift(i128 %x, i128 %y) {
+; CHECK-LABEL: @test_wide_shift(
+; CHECK-NEXT:    [[S:%.*]] = lshr i128 [[X:%.*]], 18446744073709551616
+; CHECK-NEXT:    [[R:%.*]] = add i128 [[Y:%.*]], [[S]]
+; CHECK-NEXT:    ret i128 [[R]]
+;
+  %s = lshr i128 %x, 18446744073709551616
+  %r = add i128 %y, %s
+  ret i128 %r
+}
+
 !0 = !{!"branch_weights", i32 1000, i32 1}
 !1 = !{!"function_entry_count", i64 1000}
 !2 = !{!"branch_weights", i32 1, i32 1}

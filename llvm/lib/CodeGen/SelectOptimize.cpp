@@ -814,7 +814,7 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     Value *Val;
     ConstantInt *Shift;
     if (match(I, m_Shr(m_Value(Val), m_ConstantInt(Shift))) &&
-        I->getType()->getIntegerBitWidth() == Shift->getZExtValue() + 1) {
+        Shift->equalsInt(I->getType()->getIntegerBitWidth() - 1)) {
       for (auto *CmpI : SeenCmp) {
         auto Pred = CmpI->getPredicate();
         if (Val != CmpI->getOperand(0))
@@ -870,7 +870,7 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     // SelectInfo map.
     if ((match(I, MatchZExtOrSExtPattern) && X->getType()->isIntegerTy(1)) ||
         (match(I, MatchShiftPattern) &&
-         X->getType()->getIntegerBitWidth() == Shift->getZExtValue() + 1)) {
+         Shift->equalsInt(X->getType()->getIntegerBitWidth() - 1))) {
       if (I->getOpcode() != Instruction::Add &&
           I->getOpcode() != Instruction::Sub &&
           I->getOpcode() != Instruction::Or)
