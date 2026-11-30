@@ -751,10 +751,12 @@ public:
     // Prevent the pattern driver from merging blocks
     config.setRegionSimplificationLevel(
         mlir::GreedySimplifyRegionLevel::Disabled);
+    config.setUseTopDownTraversal(true);
 
     mlir::RewritePatternSet patterns(context);
-    // TODO: right now the patterns are non-conflicting,
-    // but it might be better to run this pass on hlfir.assign
+    // TODO: right now there's one conflict between ElementalAssignBufferization
+    // and EvaluateIntoMemoryAssignBufferization that requires the pass order to
+    // be top-down, but it might be better to run this pass on hlfir.assign
     // operations and decide which transformation to apply
     // at one place (e.g. we may use some heuristics and
     // choose different optimization strategies).
