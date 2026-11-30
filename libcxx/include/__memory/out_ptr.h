@@ -90,7 +90,7 @@ template <class _Pointer = void, class _Smart, class... _Args>
   if constexpr (!is_void_v<_Pointer>) {
     return std::out_ptr_t<_Smart, _Pointer, _Args&&...>(__s, std::forward<_Args>(__args)...);
   } else {
-    return std::out_ptr_t<_Smart, __pointer_of_or_t<_Smart, void*>, _Args&&...>(__s, std::forward<_Args>(__args)...);
+    return std::out_ptr_t<_Smart, __pointer_of_t<_Smart, void*>, _Args&&...>(__s, std::forward<_Args>(__args)...);
   }
 }
 
