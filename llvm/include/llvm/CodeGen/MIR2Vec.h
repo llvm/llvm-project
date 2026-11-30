@@ -484,7 +484,7 @@ class MIR2VecVocabAnalysis : public AnalysisInfoMixin<MIR2VecVocabAnalysis> {
   LLVM_ABI static AnalysisKey Key;
 
 public:
-  using Result = mir2vec::MIRVocabulary;
+  using Result = const mir2vec::MIRVocabulary;
   LLVM_ABI Result run(Module &M, ModuleAnalysisManager &MAM);
 };
 
