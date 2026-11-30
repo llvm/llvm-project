@@ -989,14 +989,23 @@ inline SCEVUseT<SCEVPtrT>::SCEVUseT(SCEVPtrT S, SCEVFlags Flags) : Base(S, 0) {
 
 template <typename SCEVPtrT>
 inline SCEVFlags SCEVUseT<SCEVPtrT>::getNoWrapFlags(SCEVFlags Mask) const {
-  return getNoWrapFlagsPair().getCombinedFlags() & Mask;
+  SCEVFlags Flags = SCEVFlags::FlagNone;
+  if (auto *NAry = dyn_cast<SCEVNAryExpr>(Base::getPointer()))
+    Flags = NAry->getNoWrapFlags();
+  return (Flags | getUseNoWrapFlags()) & Mask;
 }
 
 template <typename SCEVPtrT>
-inline SCEVFlagsPair SCEVUseT<SCEVPtrT>::getNoWrapFlagsPair() const {
+inline SCEVFlagsPair
+SCEVUseT<SCEVPtrT>::getFlagsToPropagate(SCEVFlags CheckedFlags) const {
+  assert(getNoWrapFlags(CheckedFlags) == CheckedFlags &&
+         "Expected use to have CheckedFlags");
   SCEVFlags ExprFlags = SCEVFlags::FlagNone;
   if (auto *NAry = dyn_cast<SCEVNAryExpr>(Base::getPointer()))
     ExprFlags = NAry->getNoWrapFlags();
+  // Drop expression flags if only the use-specific flags contain CheckedFlags.
+  if ((ExprFlags & CheckedFlags) != CheckedFlags)
+    ExprFlags = SCEVFlags::FlagNone;
   return {ExprFlags, getUseNoWrapFlags()};
 }
 

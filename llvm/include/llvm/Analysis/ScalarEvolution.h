@@ -167,8 +167,10 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
            SCEVFlags::FlagsNoWrapMask;
   }
 
-  /// Returns a pair of expression and use-specific flags respectively.
-  SCEVFlagsPair getNoWrapFlagsPair() const;
+  /// Returns the flags safe to propagate in folds established based on the
+  /// flags in \p CheckedFlags. Expression flags are dropped if they do not
+  /// contain all of \p CheckedFlags themselves.
+  SCEVFlagsPair getFlagsToPropagate(SCEVFlags CheckedFlags) const;
 
   bool operator==(const SCEVUseT &RHS) const {
     return getOpaqueValue() == RHS.getOpaqueValue();
@@ -222,30 +224,6 @@ struct SCEVFlagsPair {
   constexpr SCEVFlagsPair(SCEVFlags ExprFlags = SCEVFlags::FlagNone,
                           SCEVFlags UseFlags = SCEVFlags::FlagNone)
       : ExprFlags(ExprFlags), UseFlags(UseFlags) {}
-
-  /// Returns the combination of the expression and use-specific flags.
-  SCEVFlags getCombinedFlags() const { return ExprFlags | UseFlags; }
-
-  /// Returns true if the expression or use-specific flags contain nuw.
-  bool hasNoUnsignedWrap() const {
-    return (getCombinedFlags() & SCEVFlags::FlagNUW) != SCEVFlags::FlagNone;
-  }
-
-  /// Returns true if the expression or use-specific flags contain nsw.
-  bool hasNoSignedWrap() const {
-    return (getCombinedFlags() & SCEVFlags::FlagNSW) != SCEVFlags::FlagNone;
-  }
-
-  /// Returns the flags safe to propagate in folds established based on the
-  /// flags in \p CheckedFlags.
-  SCEVFlagsPair getFlagsToPropagate(SCEVFlags CheckedFlags) const {
-    assert((getCombinedFlags() & CheckedFlags) == CheckedFlags &&
-           "Expected flag pair to contain CheckedFlags");
-    // Drop global flags if only the use-specific flags contain CheckedFlags.
-    if ((ExprFlags & CheckedFlags) != CheckedFlags)
-      return {SCEVFlags::FlagNone, UseFlags};
-    return {ExprFlags, UseFlags};
-  }
 };
 
 /// Provide PointerLikeTypeTraits for SCEVUse, so it can be used with
