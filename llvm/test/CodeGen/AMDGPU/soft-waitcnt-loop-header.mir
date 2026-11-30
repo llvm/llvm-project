@@ -99,7 +99,9 @@ body: |
     S_ENDPGM 0
 ...
 
-# Soft vmcnt(0) lgkmcnt(0) followed by a KILL, with a global load pending.
+# Soft vmcnt(0) lgkmcnt(0) followed by a KILL, with a global load pending: the
+# new hard vmcnt(0) is inserted before the next non-meta instruction, so it
+# ends up after the KILL.
 ---
 name: soft_wait_before_meta_instruction
 machineFunctionInfo:
@@ -112,8 +114,8 @@ body: |
     ; CHECK: liveins: $vgpr0_vgpr1
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: $vgpr2 = GLOBAL_LOAD_DWORD $vgpr0_vgpr1, 0, 0, implicit $exec :: (load (s32), addrspace 1)
-    ; CHECK-NEXT: S_WAITCNT .Vmcnt_0
     ; CHECK-NEXT: KILL $vgpr0_vgpr1
+    ; CHECK-NEXT: S_WAITCNT .Vmcnt_0
     ; CHECK-NEXT: S_BARRIER
     ; CHECK-NEXT: S_ENDPGM 0
     $vgpr2 = GLOBAL_LOAD_DWORD $vgpr0_vgpr1, 0, 0, implicit $exec :: (load (s32), addrspace 1)
@@ -217,7 +219,8 @@ body: |
 ...
 
 # Soft vscnt(0) with a global store pending, followed by a use of an SMEM
-# load.
+# load: the hard lgkmcnt(0) for the use and the hard vscnt(0) are created
+# together, with the S_WAITCNT first.
 ---
 name: soft_vscnt_before_smem_use
 machineFunctionInfo:
@@ -231,8 +234,8 @@ body: |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: GLOBAL_STORE_DWORD $vgpr0_vgpr1, $vgpr2, 0, 0, implicit $exec :: (store (s32), addrspace 1)
     ; CHECK-NEXT: $sgpr2 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0 :: (load (s32), addrspace 4)
-    ; CHECK-NEXT: S_WAITCNT_VSCNT undef $sgpr_null, 0
     ; CHECK-NEXT: S_WAITCNT .Lgkmcnt_0
+    ; CHECK-NEXT: S_WAITCNT_VSCNT undef $sgpr_null, 0
     ; CHECK-NEXT: $sgpr3 = S_LSHL_B32 $sgpr2, 1, implicit-def $scc
     ; CHECK-NEXT: S_ENDPGM 0
     GLOBAL_STORE_DWORD $vgpr0_vgpr1, $vgpr2, 0, 0, implicit $exec :: (store (s32), addrspace 1)
@@ -312,7 +315,7 @@ body: |
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $vgpr3, $vgpr4, $sgpr0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0
+  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0_Lgkmcnt_0
   ; CHECK-NEXT:   S_BARRIER
   ; CHECK-NEXT:   DS_WRITE_B32_gfx9 $vgpr3, $vgpr4, 0, 0, implicit $exec :: (store (s32), addrspace 3)
   ; CHECK-NEXT:   S_CMP_EQ_U32 $sgpr0, 0, implicit-def $scc
@@ -361,7 +364,7 @@ body: |
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $vgpr3, $vgpr4, $sgpr0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0
+  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0_Lgkmcnt_0
   ; CHECK-NEXT:   S_BARRIER
   ; CHECK-NEXT:   DS_WRITE_B32_gfx9 $vgpr3, $vgpr4, 0, 0, implicit $exec :: (store (s32), addrspace 3)
   ; CHECK-NEXT:   S_CMP_EQ_U32 $sgpr0, 0, implicit-def $scc
