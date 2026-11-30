@@ -130,8 +130,8 @@ public:
     /// has a valid cost and is not restricted by fixed-length dependence
     /// distances).
     SK_AlwaysScalable = 2,
-    /// Fixed-width VF is specefied.
-    SK_FixedWidth = 3
+    /// Fixed-width VF is preferred.
+    SK_PreferFixedWidth = 3
   };
 
   LLVM_ABI LoopVectorizeHints(const VectorizeOptions &Opts, const Loop *L,

@@ -96,7 +96,7 @@ LoopVectorizeHints::LoopVectorizeHints(const VectorizeOptions &Opts,
     if (ForceWidthOpt.isScalable())
       return SK_AlwaysScalable;
     if (ForceWidth)
-      return SK_FixedWidth;
+      return SK_PreferFixedWidth;
 
     // Finally, listen to TTI.
     if (TTI && TTI->enableScalableVectorization())
