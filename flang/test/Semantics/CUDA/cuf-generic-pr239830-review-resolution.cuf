@@ -1,0 +1,211 @@
+! RUN: %flang_fc1 -fdebug-unparse %s 2>&1 | FileCheck %s
+
+! The specific that each example given on llvm/llvm-project#239830 and the related PRs resolves to,
+! read from the unparsed call. The examples that are reported as ambiguous are in
+! cuf-generic-pr239830-review-examples.cuf. A comment that says FIXME marks a result that differs
+! from flang 22.1.2 and is addressed or discussed elsewhere.
+
+! Eugene, 2026-11-15: a MANAGED actual with a PASS binding sa and a NOPASS binding sb; sa is selected, as in flang 22.1.2 and nvfortran.
+! CHECK: CALL sa(v,mg)
+module review_1a
+  type :: t
+  contains
+    procedure :: a => sa
+    procedure, nopass :: b => sb
+    generic :: g => a, b
+  end type
+contains
+  subroutine sa(x, n)
+    class(t) :: x
+    integer, device :: n
+  end subroutine
+  subroutine sb(n)
+    integer :: n
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: mg
+    call v%g(mg)
+  end subroutine
+end module review_1a
+
+! Eugene, 2026-11-15: the passed object is the last dummy; device_last is selected, as before and in nvfortran.
+! CHECK: CALL device_last(x,this=obj)
+module review_1b
+  type :: t
+  contains
+    procedure, pass(this) :: device_last, managed_last
+    generic :: last => device_last, managed_last
+  end type
+contains
+  subroutine device_last(x, this)
+    integer, managed :: x
+    class(t), device :: this
+  end subroutine
+  subroutine managed_last(x, this)
+    integer, device :: x
+    class(t), managed :: this
+  end subroutine
+  subroutine caller(obj, x)
+    type(t), managed :: obj
+    integer, managed :: x
+    call obj%last(x)
+  end subroutine
+end module review_1b
+
+! Eugene, 2026-11-15: a type-bound operator with the passed operand second; device_obj is selected, as before.
+! CHECK: r=device_obj(x,obj)
+module review_1c
+  type :: t
+  contains
+    procedure, pass(this) :: device_obj, managed_obj
+    generic :: operator(.choose.) => device_obj, managed_obj
+  end type
+contains
+  integer function device_obj(x, this)
+    integer, managed, intent(in) :: x
+    class(t), device, intent(in) :: this
+    device_obj = 1
+  end function
+  integer function managed_obj(x, this)
+    integer, device, intent(in) :: x
+    class(t), managed, intent(in) :: this
+    managed_obj = 2
+  end function
+  subroutine caller(obj, x, r)
+    type(t), managed :: obj
+    integer, managed :: x
+    integer :: r
+    r = x .choose. obj
+  end subroutine
+end module review_1c
+
+! Eugene, 2026-11-20: the keyword call g(p=null(), n=mn) resolves to sa (the positional call to h is in the ambiguity test).
+! CHECK: CALL sa(v,p=NULL(),n=mn)
+module review_2_1
+  type :: t
+  contains
+    procedure :: a => sa
+    procedure, nopass :: b => sb
+    generic :: g => a, b
+    procedure :: c => sc
+    procedure, nopass :: d => sd
+    generic :: h => c, d
+  end type
+contains
+  subroutine sa(x, p, n)
+    class(t) :: x
+    integer, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine sb(n, p)
+    integer, device :: n
+    real, pointer :: p
+  end subroutine
+  subroutine sc(x, p, n)
+    class(t) :: x
+    integer, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine sd(p, n)
+    real, pointer :: p
+    integer, device :: n
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: mn
+    call v%g(p=null(), n=mn)
+  end subroutine
+end module review_2_1
+
+! Eugene, 2026-11-20: three specifics; g4 and g6 resolve to sa, the other orders are ambiguous (FIXME: order dependent).
+! CHECK: CALL sa(v,m,w)
+! CHECK: CALL sa(v,m,w)
+module review_2_3
+  type t
+  contains
+    procedure :: sa, sc
+    procedure, nopass :: sb
+    generic :: g1 => sa, sb, sc
+    generic :: g2 => sa, sc, sb
+    generic :: g3 => sb, sa, sc
+    generic :: g4 => sb, sc, sa
+    generic :: g5 => sc, sa, sb
+    generic :: g6 => sc, sb, sa
+  end type
+contains
+  subroutine sa(this, x, y)
+    class(t) :: this
+    type(*) :: x(*)
+    real, device :: y(:)
+  end subroutine
+  subroutine sb(x, y)
+    real :: x(:, :)
+    real, device :: y(:)
+  end subroutine
+  subroutine sc(this, x, y)
+    class(t) :: this
+    type(*) :: x(*)
+    real :: y(:)
+  end subroutine
+  subroutine test(v, m, w)
+    type(t) :: v
+    real, managed :: m(4, 4), w(4)
+    call v%g4(m, w)
+    call v%g6(m, w)
+  end subroutine
+end module review_2_3
+
+! Eugene, 2026-11-20: n1 is an exact match but n2 is selected (FIXME: fixed by llvm#244377).
+! CHECK: CALL n2(y)
+module review_2_4
+  type :: t
+  contains
+    procedure, nopass :: n1
+    procedure, nopass :: n2
+    procedure :: el
+    generic :: g4 => n2, el, n1
+  end type
+contains
+  subroutine n1(x)
+    integer, managed :: x(:)
+  end subroutine
+  subroutine n2(x)
+    integer :: x(:)
+  end subroutine
+  elemental subroutine el(this, x)
+    class(t), intent(in) :: this
+    integer, intent(in) :: x
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: y(2)
+    call v%g4(y)
+  end subroutine
+end module review_2_4
+
+! clementval on llvm#244662, 2026-11-20: an elemental PASS specific and a non-elemental NOPASS specific; n is selected and nothing aborts.
+! CHECK: CALL n(x)
+module review_3
+  type t
+  contains
+    procedure :: e
+    procedure, nopass :: n
+    generic :: g => e, n
+  end type
+contains
+  pure elemental subroutine e(self, x)
+    class(t), intent(in) :: self
+    integer, intent(in) :: x
+  end subroutine
+
+  subroutine n(x)
+    integer :: x(:)
+  end subroutine
+
+  subroutine test(obj, x)
+    type(t) :: obj
+    integer :: x(2)
+    call obj%g(x)
+  end subroutine
+end module review_3
