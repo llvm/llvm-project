@@ -11,15 +11,15 @@
 #define _LIBCPP___FUNCTIONAL_BIND_FRONT_H
 
 #include <__config>
+#include <__cstddef/size_t.h>
 #include <__functional/invoke.h>
 #include <__functional/perfect_forward.h>
-#include <__type_traits/conjunction.h>
 #include <__type_traits/decay.h>
-#include <__type_traits/enable_if.h>
 #include <__type_traits/is_constructible.h>
 #include <__type_traits/is_member_pointer.h>
 #include <__type_traits/is_pointer.h>
 #include <__utility/forward.h>
+#include <tuple>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -29,17 +29,25 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 
 #if _LIBCPP_STD_VER >= 20
 
-struct __bind_front_op {
-  template <class... _Args>
-  constexpr auto operator()(_Args&&... __args) const noexcept(noexcept(std::invoke(std::forward<_Args>(__args)...)))
-      -> decltype(std::invoke(std::forward<_Args>(__args)...)) {
-    return std::invoke(std::forward<_Args>(__args)...);
+template <class>
+struct __bind_front_op;
+
+template <size_t... _Ip>
+struct __bind_front_op<index_sequence<_Ip...>> {
+  template <class _BoundArgs, class... _Args>
+  static constexpr auto __exec(_BoundArgs&& __bound_args, _Args&&... __args) noexcept(
+      noexcept(std::invoke(std::get<_Ip>(std::forward<_BoundArgs>(__bound_args))..., std::forward<_Args>(__args)...)))
+      -> decltype(std::invoke(std::get<_Ip>(std::forward<_BoundArgs>(__bound_args))...,
+                              std::forward<_Args>(__args)...)) {
+    return std::invoke(std::get<_Ip>(std::forward<_BoundArgs>(__bound_args))..., std::forward<_Args>(__args)...);
   }
 };
 
 template <class _Fn, class... _BoundArgs>
-struct __bind_front_t : __perfect_forward<__bind_front_op, _Fn, _BoundArgs...> {
-  using __perfect_forward<__bind_front_op, _Fn, _BoundArgs...>::__perfect_forward;
+struct __bind_front_t
+    : __perfect_forward<__bind_front_op<index_sequence_for<_Fn, _BoundArgs...>>, tuple<_Fn, _BoundArgs...>> {
+  using __perfect_forward<__bind_front_op<index_sequence_for<_Fn, _BoundArgs...>>,
+                          tuple<_Fn, _BoundArgs...>>::__perfect_forward;
 };
 
 template <class _Fn, class... _Args>
