@@ -1412,16 +1412,14 @@ private:
     for (const auto &[DstChain, DstEdge] : From->Edges) {
       ChainT *TargetChain = DstChain == From ? Into : DstChain;
       assert(TargetChain != From);
-      auto It = IntoEdges.find(TargetChain);
-      ChainEdge *CurEdge = It == IntoEdges.end() ? nullptr : It->second;
-      if (CurEdge == nullptr) {
+      auto [It, Inserted] = IntoEdges.try_emplace(TargetChain, DstEdge);
+      if (Inserted) {
         DstEdge->changeEndpoint(From, Into);
         Into->addEdge(TargetChain, DstEdge);
-        IntoEdges.try_emplace(TargetChain, DstEdge);
         if (DstChain != Into && DstChain != From)
           DstChain->addEdge(Into, DstEdge);
       } else {
-        CurEdge->moveJumps(DstEdge);
+        It->second->moveJumps(DstEdge);
       }
       // Cleanup leftover edge.
       if (DstChain != From)
