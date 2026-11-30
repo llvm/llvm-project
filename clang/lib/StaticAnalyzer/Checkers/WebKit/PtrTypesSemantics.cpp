@@ -851,8 +851,7 @@ class TrivialFunctionAnalysisVisitor
       return CanTriviallyDestruct(B.getType());
     };
     return llvm::all_of(Cls->fields(), FieldCanTriviallyDestruct) &&
-           llvm::all_of(Cls->bases(), BaseCanTriviallyDestruct) &&
-           llvm::all_of(Cls->vbases(), BaseCanTriviallyDestruct);
+           llvm::all_of(Cls->bases(), BaseCanTriviallyDestruct);
   }
 
   bool CanTriviallyConstruct(QualType Ty) {
