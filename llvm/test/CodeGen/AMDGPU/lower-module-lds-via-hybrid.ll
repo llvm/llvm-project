@@ -36,15 +36,12 @@ define void @f0() {
 ; GISEL-LABEL: f0:
 ; GISEL:       ; %bb.0:
 ; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    s_mov_b64 s[4:5], 0xc8
+; GISEL-NEXT:    v_mov_b32_e32 v0, 4
 ; GISEL-NEXT:    s_mov_b32 m0, -1
-; GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GISEL-NEXT:    ds_read_b32 v1, v0
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    s_trap 2
-; GISEL-NEXT:    ds_read_b32 v0, v0
-; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_mul_f32_e32 v0, 2.0, v0
-; GISEL-NEXT:    ds_write_b32 v0, v0
+; GISEL-NEXT:    v_mul_f32_e32 v1, 2.0, v1
+; GISEL-NEXT:    ds_write_b32 v0, v1
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GISEL-NEXT:    s_setpc_b64 s[30:31]
   %ld = load float, ptr addrspace(3) @v0
@@ -180,17 +177,14 @@ define void @f3() {
 ; GISEL-LABEL: f3:
 ; GISEL:       ; %bb.0:
 ; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    s_mov_b64 s[4:5], 0xc8
+; GISEL-NEXT:    v_mov_b32_e32 v0, 8
 ; GISEL-NEXT:    s_mov_b32 m0, -1
-; GISEL-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GISEL-NEXT:    ds_read_u8 v1, v0
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    s_trap 2
-; GISEL-NEXT:    ds_read_u8 v0, v0 offset:8
-; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    v_readfirstlane_b32 s4, v0
+; GISEL-NEXT:    v_readfirstlane_b32 s4, v1
 ; GISEL-NEXT:    s_mul_i32 s4, s4, 5
-; GISEL-NEXT:    v_mov_b32_e32 v0, s4
-; GISEL-NEXT:    ds_write_b8 v0, v0 offset:8
+; GISEL-NEXT:    v_mov_b32_e32 v1, s4
+; GISEL-NEXT:    ds_write_b8 v0, v1
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
 ; GISEL-NEXT:    s_setpc_b64 s[30:31]
   %ld = load i8, ptr addrspace(3) @v3
@@ -281,31 +275,28 @@ define amdgpu_kernel void @k01() {
 ; GISEL-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; GISEL-NEXT:    s_add_u32 s0, s0, s17
 ; GISEL-NEXT:    s_addc_u32 s1, s1, 0
-; GISEL-NEXT:    s_mov_b32 s18, s16
-; GISEL-NEXT:    s_mov_b64 s[16:17], s[4:5]
-; GISEL-NEXT:    s_getpc_b64 s[4:5]
-; GISEL-NEXT:    s_add_u32 s4, s4, f0@gotpcrel32@lo+4
-; GISEL-NEXT:    s_addc_u32 s5, s5, f0@gotpcrel32@hi+12
-; GISEL-NEXT:    s_load_dwordx2 s[20:21], s[4:5], 0x0
-; GISEL-NEXT:    v_lshlrev_b32_e32 v1, 10, v1
-; GISEL-NEXT:    v_or_b32_e32 v0, v0, v1
-; GISEL-NEXT:    v_lshlrev_b32_e32 v1, 20, v2
 ; GISEL-NEXT:    s_mov_b32 flat_scratch_lo, s13
 ; GISEL-NEXT:    s_mov_b32 s13, s15
 ; GISEL-NEXT:    s_mov_b32 s12, s14
+; GISEL-NEXT:    s_getpc_b64 s[14:15]
+; GISEL-NEXT:    s_add_u32 s14, s14, f0@gotpcrel32@lo+4
+; GISEL-NEXT:    s_addc_u32 s15, s15, f0@gotpcrel32@hi+12
+; GISEL-NEXT:    s_load_dwordx2 s[18:19], s[14:15], 0x0
+; GISEL-NEXT:    v_lshlrev_b32_e32 v1, 10, v1
+; GISEL-NEXT:    v_or_b32_e32 v0, v0, v1
+; GISEL-NEXT:    v_lshlrev_b32_e32 v1, 20, v2
 ; GISEL-NEXT:    v_or_b32_e32 v31, v0, v1
-; GISEL-NEXT:    s_mov_b64 s[4:5], s[16:17]
-; GISEL-NEXT:    s_mov_b32 s14, s18
+; GISEL-NEXT:    s_mov_b32 s14, s16
 ; GISEL-NEXT:    s_mov_b32 s32, 0
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    s_swappc_b64 s[30:31], s[20:21]
-; GISEL-NEXT:    s_getpc_b64 s[4:5]
-; GISEL-NEXT:    s_add_u32 s4, s4, f1@gotpcrel32@lo+4
-; GISEL-NEXT:    s_addc_u32 s5, s5, f1@gotpcrel32@hi+12
-; GISEL-NEXT:    s_load_dwordx2 s[20:21], s[4:5], 0x0
-; GISEL-NEXT:    s_mov_b64 s[4:5], s[16:17]
+; GISEL-NEXT:    s_swappc_b64 s[30:31], s[18:19]
+; GISEL-NEXT:    s_getpc_b64 s[14:15]
+; GISEL-NEXT:    s_add_u32 s14, s14, f1@gotpcrel32@lo+4
+; GISEL-NEXT:    s_addc_u32 s15, s15, f1@gotpcrel32@hi+12
+; GISEL-NEXT:    s_load_dwordx2 s[18:19], s[14:15], 0x0
+; GISEL-NEXT:    s_mov_b32 s14, s16
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GISEL-NEXT:    s_swappc_b64 s[30:31], s[20:21]
+; GISEL-NEXT:    s_swappc_b64 s[30:31], s[18:19]
 ; GISEL-NEXT:    s_endpgm
 
   call void @f0()

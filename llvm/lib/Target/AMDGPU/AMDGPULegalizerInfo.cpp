@@ -3430,24 +3430,6 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
   }
 
   if (AS == AMDGPUAS::LOCAL_ADDRESS || AS == AMDGPUAS::REGION_ADDRESS) {
-    if (!MFI->isModuleEntryFunction() &&
-        GV->getName() != "llvm.amdgcn.module.lds") {
-      const Function &Fn = MF.getFunction();
-      Fn.getContext().diagnose(DiagnosticInfoUnsupported(
-          Fn, "local memory global used by non-kernel function",
-          MI.getDebugLoc(), DS_Warning));
-
-      // We currently don't have a way to correctly allocate LDS objects that
-      // aren't directly associated with a kernel. We do force inlining of
-      // functions that use local objects. However, if these dead functions are
-      // not eliminated, we don't want a compile time error. Just emit a warning
-      // and a trap, since there should be no callable path here.
-      B.buildTrap();
-      B.buildUndef(DstReg);
-      MI.eraseFromParent();
-      return true;
-    }
-
     // TODO: We could emit code to handle the initialization somewhere.
     // We ignore the initializer for now and legalize it to allow selection.
     // The initializer will anyway get errored out during assembly emission.
@@ -3473,6 +3455,34 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
         MI.eraseFromParent();
         return true;
       }
+    }
+
+    if (!MFI->isModuleEntryFunction()) {
+      if (std::optional<uint32_t> Address =
+              AMDGPUMachineFunctionInfo::get32BitAbsoluteAddress(
+                  *GV, AMDGPUAS::LOCAL_ADDRESS)) {
+        B.buildConstant(DstReg, *Address);
+        MI.eraseFromParent();
+        return true;
+      }
+    }
+
+    if (!MFI->isModuleEntryFunction() &&
+        GV->getName() != "llvm.amdgcn.module.lds") {
+      const Function &Fn = MF.getFunction();
+      Fn.getContext().diagnose(DiagnosticInfoUnsupported(
+          Fn, "local memory global used by non-kernel function",
+          MI.getDebugLoc(), DS_Warning));
+
+      // We currently don't have a way to correctly allocate LDS objects that
+      // aren't directly associated with a kernel. We do force inlining of
+      // functions that use local objects. However, if these dead functions are
+      // not eliminated, we don't want a compile time error. Just emit a warning
+      // and a trap, since there should be no callable path here.
+      B.buildTrap();
+      B.buildUndef(DstReg);
+      MI.eraseFromParent();
+      return true;
     }
 
     B.buildConstant(DstReg, MFI->allocateLDSGlobal(B.getDataLayout(), GVar));
