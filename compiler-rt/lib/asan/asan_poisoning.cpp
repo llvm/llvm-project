@@ -255,7 +255,7 @@ uptr __asan_region_is_poisoned(uptr beg, uptr size) {
   // First check the last application byte, i.e. last granule, then check
   // the ASAN_SHADOW_GRANULARITY-aligned region by calling mem_is_zero
   // on the corresponding shadow (first granule is fully checked).
-  if (!__asan::AddressIsPoisoned(last)) {
+  if (LIKELY(!__asan::AddressIsPoisoned(last))) {
     // One granule case => last check is enough. Compare the addresses, not
     // their shadows: MEM_TO_SHADOW may strip tag bits.
     if ((beg >> ASAN_SHADOW_SCALE) == (last >> ASAN_SHADOW_SCALE))
