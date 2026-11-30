@@ -130,7 +130,7 @@ public:
         return Sel->getTrueValue();
       // Or(zext) case - The true value is Or(X), so return nullptr as the value
       // does not yet exist. Same for GEP(X, zext).
-      if (isa<BinaryOperator>(I) || isa<GetElementPtrInst>(I))
+      if (isa<BinaryOperator, GetElementPtrInst>(I))
         return nullptr;
 
       llvm_unreachable("Unhandled case in getTrueValue");
@@ -147,7 +147,7 @@ public:
       // We are on the branch where the condition is zero, which means BinOp
       // does not perform any computation, and we can simply return the operand
       // that is not related to the condition
-      if (isa<BinaryOperator>(I) || isa<GetElementPtrInst>(I))
+      if (isa<BinaryOperator, GetElementPtrInst>(I))
         return I->getOperand(1 - CondIdx);
 
       llvm_unreachable("Unhandled case in getFalseValue");
