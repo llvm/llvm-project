@@ -3887,7 +3887,7 @@ _LIBCPP_HIDE_FROM_ABI constexpr _String __integer_to_string(_Integer __val) {
 
 #    if !defined(_LIBCPP_BUILDING_LIBRARY)
 
-// TODO: Remove `inline` on these function defintions when https://llvm.org/PR175043 is fixed.
+// TODO: Remove `inline` on these function definitions when https://llvm.org/PR175043 is fixed.
 // TODO: Find a way for GCC to consistent constexpr addition.
 
 #      ifdef _LIBCPP_COMPILER_GCC
