@@ -3581,18 +3581,66 @@ getComdatAttrHelper(mlir::ModuleOp modOp, mlir::OpBuilder &builder,
                     StringRef symName, mlir::LLVM::ComdatOp &comdatOp,
                     mlir::SymbolTableCollection &symbolTables);
 
+/// The symbol that \p symbol is, once the aliases that it is are followed.
+/// Classic codegen does the same to the entries of a vtable, so that the entry
+/// of an alias is of what it is an alias of: a function, or the RTTI, and not
+/// something else because the alias has been lowered by now. An alias is a
+/// `cir.func` or `cir.global` that has not been lowered, or an
+/// `llvm.mlir.alias` that has been.
+static mlir::Operation *
+resolveAliases(mlir::SymbolTableCollection &symbolTables, mlir::ModuleOp mod,
+               mlir::Operation *symbol) {
+  while (true) {
+    std::optional<llvm::StringRef> aliasee;
+    if (auto func = mlir::dyn_cast<cir::FuncOp>(symbol))
+      aliasee = func.getAliasee();
+    else if (auto global = mlir::dyn_cast<cir::GlobalOp>(symbol))
+      aliasee = global.getAliasee();
+    else if (auto alias = mlir::dyn_cast<mlir::LLVM::AliasOp>(symbol))
+      if (auto addr = mlir::dyn_cast<mlir::LLVM::AddressOfOp>(
+              alias.getInitializerBlock().front()))
+        aliasee = addr.getGlobalName();
+
+    if (!aliasee)
+      return symbol;
+    symbol = symbolTables.lookupSymbolIn(
+        mod, mlir::StringAttr::get(mod.getContext(), *aliasee));
+    assert(symbol && "alias of a missing symbol");
+  }
+}
+
+/// The address space of the pointer to \p symbol, which is the one of a global,
+/// and the program address space for a function. Classic codegen gets it from
+/// the type of the symbol.
+static unsigned getSymbolAddrSpace(mlir::ModuleOp mod,
+                                   mlir::Operation *symbol) {
+  if (auto global = mlir::dyn_cast<cir::GlobalOp>(symbol)) {
+    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
+            global.getAddrSpaceAttr()))
+      return targetAS.getValue();
+    return 0;
+  }
+  if (auto global = mlir::dyn_cast<mlir::LLVM::GlobalOp>(symbol))
+    return global.getAddrSpace();
+  assert((mlir::isa<cir::FuncOp, mlir::LLVM::LLVMFuncOp>(symbol)) &&
+         "expected a function or a global");
+  return cir::CIRDataLayout(mod).getProgramAddressSpace();
+}
+
 /// Build the initializer of the relative layout vtable that is the LLVM global
-/// \p vtableSym.
+/// \p vtableGlobal.
 ///
 /// Every entry is 32 bits wide. An offset is stored as is. A function or RTTI
 /// entry is stored as the distance from the address point of the vtable it is
 /// in to the entry's target, which is the function itself, or the proxy of the
-/// RTTI. The RTTI symbols whose proxy is needed are appended to \p rttiRefs.
+/// RTTI. The RTTI symbols whose proxy is needed, and the address space of each,
+/// are appended to \p rttiRefs.
 static mlir::Value lowerRelativeVTableInit(
     mlir::ConversionPatternRewriter &rewriter,
     mlir::SymbolTableCollection &symbolTables, mlir::ModuleOp mod,
-    mlir::Location loc, llvm::StringRef vtableSym, cir::VTableAttr vtable,
-    mlir::Type llvmTy, llvm::SmallVectorImpl<llvm::StringRef> &rttiRefs) {
+    mlir::Location loc, mlir::LLVM::GlobalOp vtableGlobal,
+    cir::VTableAttr vtable, mlir::Type llvmTy,
+    llvm::SmallVectorImpl<std::pair<llvm::StringRef, unsigned>> &rttiRefs) {
   mlir::MLIRContext *ctx = rewriter.getContext();
   auto ptrTy = mlir::LLVM::LLVMPointerType::get(ctx);
   mlir::Type i32Ty = rewriter.getI32Type();
@@ -3600,8 +3648,10 @@ static mlir::Value lowerRelativeVTableInit(
       rewriter.getIntegerType(mlir::DataLayout(mod).getTypeSizeInBits(ptrTy));
   auto vtablesTy = mlir::cast<mlir::LLVM::LLVMStructType>(llvmTy);
 
-  mlir::Value vtableAddr =
-      mlir::LLVM::AddressOfOp::create(rewriter, loc, ptrTy, vtableSym);
+  auto vtablePtrTy =
+      mlir::LLVM::LLVMPointerType::get(ctx, vtableGlobal.getAddrSpace());
+  mlir::Value vtableAddr = mlir::LLVM::AddressOfOp::create(
+      rewriter, loc, vtablePtrTy, vtableGlobal.getSymName());
   mlir::Value result = mlir::LLVM::UndefOp::create(rewriter, loc, llvmTy);
 
   for (auto [vtableIdx, vtableAttr] : llvm::enumerate(vtable.getData())) {
@@ -3614,7 +3664,7 @@ static mlir::Value lowerRelativeVTableInit(
     mlir::Value addrPointInt = mlir::LLVM::PtrToIntOp::create(
         rewriter, loc, intPtrTy,
         mlir::LLVM::GEPOp::create(
-            rewriter, loc, ptrTy, llvmTy, vtableAddr,
+            rewriter, loc, vtablePtrTy, llvmTy, vtableAddr,
             llvm::ArrayRef<mlir::LLVM::GEPArg>{
                 0, static_cast<int32_t>(vtableIdx),
                 static_cast<int32_t>(addrPoint.getOffset())},
@@ -3637,19 +3687,25 @@ static mlir::Value lowerRelativeVTableInit(
       } else {
         auto view = mlir::cast<cir::GlobalViewAttr>(entry);
         assert(!view.getIndices() && "vtable entry refers into a symbol");
-        mlir::Operation *symbol =
+        mlir::Operation *viewed =
             symbolTables.lookupSymbolIn(mod, view.getSymbol());
-        assert(symbol && "vtable entry refers to a missing symbol");
+        assert(viewed && "vtable entry refers to a missing symbol");
+        mlir::Operation *symbol = resolveAliases(symbolTables, mod, viewed);
+        llvm::StringRef symbolName = mlir::SymbolTable::getSymbolName(symbol);
+        unsigned symbolAddrSpace = getSymbolAddrSpace(mod, symbol);
 
         mlir::Value target;
         if (mlir::isa<cir::FuncOp, mlir::LLVM::LLVMFuncOp>(symbol)) {
           target = mlir::LLVM::DSOLocalEquivalentOp::create(
-              rewriter, loc, ptrTy, view.getSymbol());
+              rewriter, loc,
+              mlir::LLVM::LLVMPointerType::get(ctx, symbolAddrSpace),
+              mlir::FlatSymbolRefAttr::get(ctx, symbolName));
         } else {
-          rttiRefs.push_back(view.getSymbol().getValue());
+          // The proxy itself is in the default address space, and is a pointer
+          // to the RTTI, which can be in another.
+          rttiRefs.push_back({symbolName, symbolAddrSpace});
           target = mlir::LLVM::AddressOfOp::create(
-              rewriter, loc, ptrTy,
-              (view.getSymbol().getValue() + ".rtti_proxy").str());
+              rewriter, loc, ptrTy, (symbolName + ".rtti_proxy").str());
         }
         mlir::Value targetInt =
             mlir::LLVM::PtrToIntOp::create(rewriter, loc, intPtrTy, target);
@@ -3670,19 +3726,21 @@ static mlir::Value lowerRelativeVTableInit(
 /// layout vtable refer to instead of the RTTI itself. The RTTI is not always
 /// emitted in the same linkage unit as the vtable, and the offset to a symbol
 /// outside of it cannot be computed. The proxy is a pointer to the RTTI that is
-/// always local, so the pointer, not the RTTI, is what the offset is to.
+/// always local, so the pointer, not the RTTI, is what the offset is to. The
+/// type of the pointer is the one of the RTTI, so it is in the address space of
+/// the RTTI.
 static void createRTTIProxy(mlir::ConversionPatternRewriter &rewriter,
                             mlir::SymbolTableCollection &symbolTables,
                             mlir::LLVM::ComdatOp &comdatOp, mlir::ModuleOp mod,
                             mlir::Location loc, llvm::StringRef rtti,
-                            bool vtableIsLocal) {
+                            unsigned rttiAddrSpace, bool vtableIsLocal) {
   std::string name = (rtti + ".rtti_proxy").str();
   mlir::SymbolTable &symbolTable = symbolTables.getSymbolTable(mod);
   if (symbolTable.lookup(name))
     return;
 
   mlir::MLIRContext *ctx = rewriter.getContext();
-  auto ptrTy = mlir::LLVM::LLVMPointerType::get(ctx);
+  auto rttiPtrTy = mlir::LLVM::LLVMPointerType::get(ctx, rttiAddrSpace);
   llvm::SmallVector<mlir::NamedAttribute> attributes;
   attributes.push_back(rewriter.getNamedAttr(
       "unnamed_addr",
@@ -3701,7 +3759,7 @@ static void createRTTIProxy(mlir::ConversionPatternRewriter &rewriter,
   }
 
   auto proxy = mlir::LLVM::GlobalOp::create(
-      rewriter, loc, ptrTy, /*isConstant=*/true,
+      rewriter, loc, rttiPtrTy, /*isConstant=*/true,
       vtableIsLocal ? mlir::LLVM::Linkage::Internal
                     : mlir::LLVM::Linkage::LinkonceODR,
       name, /*value=*/nullptr, /*alignment=*/0, /*addrSpace=*/0,
@@ -3711,7 +3769,7 @@ static void createRTTIProxy(mlir::ConversionPatternRewriter &rewriter,
     mlir::OpBuilder::InsertionGuard guard(rewriter);
     rewriter.createBlock(&proxy.getRegion());
     mlir::Value addr =
-        mlir::LLVM::AddressOfOp::create(rewriter, loc, ptrTy, rtti);
+        mlir::LLVM::AddressOfOp::create(rewriter, loc, rttiPtrTy, rtti);
     mlir::LLVM::ReturnOp::create(rewriter, loc, addr);
   }
   symbolTable.insert(proxy);
@@ -3751,11 +3809,11 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
   CIRAttrToValue valueConverter(loc, moduleOp, rewriter, symbolTables,
                                 typeConverter, preConversionTypes,
                                 &blockInfoAddr);
-  llvm::SmallVector<llvm::StringRef> rttiRefs;
+  llvm::SmallVector<std::pair<llvm::StringRef, unsigned>> rttiRefs;
   mlir::Value value;
   if (isRelativeVTable(op))
     value = lowerRelativeVTableInit(
-        rewriter, symbolTables, moduleOp, loc, newGlobalOp.getSymName(),
+        rewriter, symbolTables, moduleOp, loc, newGlobalOp,
         mlir::cast<cir::VTableAttr>(init), newGlobalOp.getType(), rttiRefs);
   else
     value = valueConverter.visit(init);
@@ -3779,9 +3837,9 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
   // also wait for the visit.
   if (!rttiRefs.empty()) {
     rewriter.setInsertionPoint(newGlobalOp);
-    for (llvm::StringRef rtti : rttiRefs)
+    for (auto [rtti, rttiAddrSpace] : rttiRefs)
       createRTTIProxy(rewriter, symbolTables, comdatOp, moduleOp, loc, rtti,
-                      cir::isLocalLinkage(op.getLinkage()));
+                      rttiAddrSpace, cir::isLocalLinkage(op.getLinkage()));
   }
 
   symbolTable.remove(op);
@@ -3799,7 +3857,9 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
       mlir::OpBuilder::InsertionGuard guard(rewriter);
       rewriter.createBlock(&aliasOp.getInitializerRegion());
       mlir::Value addr = mlir::LLVM::AddressOfOp::create(
-          rewriter, loc, mlir::LLVM::LLVMPointerType::get(getContext()),
+          rewriter, loc,
+          mlir::LLVM::LLVMPointerType::get(getContext(),
+                                           newGlobalOp.getAddrSpace()),
           newGlobalOp.getSymName());
       mlir::LLVM::ReturnOp::create(rewriter, loc, addr);
     }
@@ -6029,6 +6089,7 @@ mlir::LogicalResult CIRToLLVMVTableAddrPointOpLowering::matchAndRewrite(
   auto mod = op->getParentOfType<mlir::ModuleOp>();
 
   mlir::Type cirType = preConversionTypes.lookup(op.getName());
+  assert(cirType && "vtable symbol without a CIR type");
   mlir::Type eltType = convertVTableType(*converter, mod, cirType);
   if (!eltType) {
     emitTypeConversionError(op, cirType)

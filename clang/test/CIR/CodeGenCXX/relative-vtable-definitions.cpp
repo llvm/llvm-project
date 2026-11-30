@@ -12,6 +12,10 @@
 // RUN: FileCheck --input-file=%t-hidden-cir.ll --check-prefix=HIDDEN %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fno-rtti -fexperimental-relative-c++-abi-vtables -fvisibility=hidden -emit-llvm %s -o %t-hidden.ll
 // RUN: FileCheck --input-file=%t-hidden.ll --check-prefix=HIDDEN %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fno-rtti -fexperimental-relative-c++-abi-vtables -mconstructor-aliases -fclangir -emit-llvm %s -o %t-alias-cir.ll
+// RUN: FileCheck --input-file=%t-alias-cir.ll --check-prefix=ALIAS %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fno-rtti -fexperimental-relative-c++-abi-vtables -mconstructor-aliases -emit-llvm %s -o %t-alias.ll
+// RUN: FileCheck --input-file=%t-alias.ll --check-prefix=ALIAS %s
 
 struct A {
   virtual void f();
@@ -46,6 +50,16 @@ struct D : virtual V {
 };
 
 D::D() {}
+
+// With constructor aliases, the complete destructor is an alias of the base
+// one.
+struct F {
+  virtual ~F();
+  virtual void f();
+};
+
+F::~F() {}
+void F::f() {}
 
 namespace {
 struct E {
@@ -83,3 +97,8 @@ void *makeE() { return new E; }
 // HIDDEN-DAG: @_ZTV1C = hidden unnamed_addr constant { [5 x i32], [3 x i32] } { [5 x i32] [i32 0, i32 0, i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1C1fEv to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1C, i64 8) to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1C1gEv to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1C, i64 8) to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1C1hEv to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1C, i64 8) to i64)) to i32)], [3 x i32] [i32 -16, i32 0, i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZThn16_N1C1hEv to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1C, i64 28) to i64)) to i32)] }, align 4
 // HIDDEN-DAG: @_ZTV1D = linkonce_odr hidden unnamed_addr constant { [5 x i32], [5 x i32] } { [5 x i32] [i32 8, i32 0, i32 0, i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1DD1Ev to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1D, i64 12) to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1DD0Ev to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1D, i64 12) to i64)) to i32)], [5 x i32] [i32 -8, i32 -8, i32 0, i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZTv0_n12_N1DD1Ev to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1D, i64 32) to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZTv0_n12_N1DD0Ev to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1D, i64 32) to i64)) to i32)] }, comdat, align 4
 // HIDDEN-DAG: @_ZTVN12_GLOBAL__N_11EE = internal unnamed_addr constant { [3 x i32] } { [3 x i32] [i32 0, i32 0, i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN12_GLOBAL__N_11E1fEv to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTVN12_GLOBAL__N_11EE, i64 8) to i64)) to i32)] }, align 4
+
+// The entry of an alias is the function that it is an alias of, like in classic
+// codegen, and not the alias.
+// ALIAS-DAG: @_ZTV1F.local = internal unnamed_addr constant { [5 x i32] } { [5 x i32] [i32 0, i32 0, i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1FD2Ev to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1F.local, i64 8) to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1FD0Ev to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1F.local, i64 8) to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr dso_local_equivalent @_ZN1F1fEv to i64), i64 ptrtoint (ptr getelementptr inbounds{{( nuw)?}} (i8, ptr @_ZTV1F.local, i64 8) to i64)) to i32)] }, align 4
+// ALIAS-DAG: @_ZN1FD1Ev = unnamed_addr alias void (ptr), ptr @_ZN1FD2Ev
