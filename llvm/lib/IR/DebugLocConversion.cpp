@@ -16,6 +16,7 @@
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
+#include "llvm/IR/Module.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
 #include <memory>
@@ -342,7 +343,7 @@ DILocation *DebugLocConversionInfo::getLocFromNode(const MDNode *N) {
 /// requires the class definition for its ctor/dtor.
 template <typename From, typename To>
 DebugLocConversionBase<From, To>::DebugLocConversionBase(Module *M)
-    : M(M), Storage(M->getContext().getModuleDLConversionStorage(M)) {}
+    : M(M), Storage(M->getDLConversionStorage()) {}
 template <typename From, typename To>
 DebugLocConversionBase<From, To>::~DebugLocConversionBase() {
   Storage->flush();
@@ -390,7 +391,6 @@ bool DebugLocConversionBase<From, To>::convertRecordedLocs() {
 }
 template <typename From, typename To>
 void DebugLocConversionBase<From, To>::replaceLoopNodes() {
-  assert(Storage && "Trying to replace loop nodes pre-conversion.");
   for (auto [I, LoopMD] : LoopInstrs) {
     Function *Fn = I->getFunction();
     auto ExistingIt = RemappedLoopNodes.try_emplace({Fn, LoopMD}, nullptr).first;

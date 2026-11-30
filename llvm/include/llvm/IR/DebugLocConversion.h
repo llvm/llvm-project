@@ -55,7 +55,7 @@ struct CompleteDebugLocation {
 
 // Persistent per-module storage for all CompleteDebugLocations. Stored in the
 // Context and retrieved as needed; may be written to, but never removed.
-class DebugLocationStorage {
+class DebugLocationStorage : public RefCountedBase<DebugLocationStorage> {
   SmallVector<CompleteDebugLocation, 0> DebugLocations;
   // For each CompleteDebugLocation, the entry in DILocations/FLDebugLocs at the
   // same index is the equivalent for its representation.
@@ -64,7 +64,7 @@ class DebugLocationStorage {
   // We rely on representation-specific maps for uniquing, rather than uniquing
   // by CompleteDebugLocation, since we never create a CompleteDebugLocation
   // "natively", and uniquing directly from the input representation is simpler.
-  DenseMap<std::tuple<Function *, FLDebugLoc>, FLIndex<CompleteDebugLocation>>
+  DenseMap<std::pair<Function *, FLDebugLoc>, FLIndex<CompleteDebugLocation>>
       FLDLMap;
   DenseMap<std::tuple<Function *, DILocation *, DISubprogram *>,
            FLIndex<CompleteDebugLocation>>
@@ -142,7 +142,7 @@ protected:
   SmallVector<std::pair<Instruction *, MDNode *>, 0> LoopInstrs;
   DenseMap<std::pair<Function *, MDNode *>, MDNode *> RemappedLoopNodes;
   Module *M;
-  std::shared_ptr<DebugLocationStorage> Storage;
+  IntrusiveRefCntPtr<DebugLocationStorage> Storage;
 
   template <typename T>
   void addAttachment(Function *Fn, T *AttachedTo, From Loc) {
