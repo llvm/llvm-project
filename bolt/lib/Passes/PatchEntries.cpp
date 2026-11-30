@@ -87,7 +87,8 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
     // List of patches for function entries. We either successfully patch
     // all entries or, if we cannot patch one or more, do no patch any and
     // mark the function as ignorable.
-    SmallVector<Patch> PendingPatches;
+    std::vector<Patch> PendingPatches;
+
     uint64_t NextValidByte = 0; // offset of the byte past the last patch
     bool Success = Function.forEachEntryPoint([&](uint64_t Offset,
                                                   const MCSymbol *Symbol) {
