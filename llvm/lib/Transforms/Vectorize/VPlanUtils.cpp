@@ -22,6 +22,7 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Transforms/Utils/ScalarEvolutionExpander.h"
@@ -606,6 +607,33 @@ bool vputils::isUniformAcrossVFsAndUFs(const VPValue *V) {
       return false;
   }
   return true;
+}
+
+bool vputils::isLoopInvariantInLoop(const VPValue *V, unsigned Depth) {
+  if (V->isDefinedOutsideLoopRegions())
+    return true;
+
+  if (Depth == 0)
+    return false;
+
+  const VPRecipeBase *Rec = V->getDefiningRecipe();
+  if (!Rec || isa<VPPhi, VPHeaderPHIRecipe>(Rec))
+    return false;
+
+  if (auto *RepRec = dyn_cast<VPReplicateRecipe>(Rec)) {
+    if (!RepRec->isSingleScalar())
+      return false;
+  } else if (!isa<VPInstruction>(Rec))
+    return false;
+
+  auto *I = dyn_cast_or_null<Instruction>(V->getUnderlyingValue());
+  if (!I || I->mayHaveSideEffects() || I->mayReadOrWriteMemory() ||
+      !isSafeToSpeculativelyExecute(I))
+    return false;
+
+  return all_of(Rec->operands(), [Depth](const VPValue *Op) {
+    return isLoopInvariantInLoop(Op, Depth - 1);
+  });
 }
 
 bool vputils::doesGeneratePerAllLanes(const VPRecipeBase *R) {

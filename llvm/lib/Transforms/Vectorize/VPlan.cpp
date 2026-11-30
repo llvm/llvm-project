@@ -950,8 +950,13 @@ void VPlan::execute(VPTransformState *State) {
   State->CFG.DTU.applyUpdates(
       {{DominatorTree::Delete, VectorPreHeader, State->CFG.ExitBB}});
 
-  LLVM_DEBUG(dbgs() << "Executing best plan with VF=" << State->VF
-                    << ", UF=" << getConcreteUF() << '\n');
+  LLVM_DEBUG({
+    dbgs() << "Executing best plan with VF=" << State->VF
+           << ", UF=" << getConcreteUF();
+    if (isSLPPlan())
+      dbgs() << " (SLP plan, prebuilt UF=" << getPrebuiltUF() << ")";
+    dbgs() << '\n';
+  });
   setName("Final VPlan");
   // TODO: RUN_VPLAN_PASS/VPlanTransforms::runPass should automatically dump
   // VPlans after some specific stages when "-debug" is specified, but that
@@ -1652,12 +1657,13 @@ bool LoopVectorizationPlanner::getDecisionAndClampRange(
 
 VPlan &LoopVectorizationPlanner::getPlanFor(ElementCount VF) const {
   assert(count_if(VPlans,
-                  [VF](const VPlanPtr &Plan) { return Plan->hasVF(VF); }) ==
-             1 &&
+                  [VF](const VPlanPtr &Plan) {
+                    return !Plan->isSLPPlan() && Plan->hasVF(VF);
+                  }) == 1 &&
          "Multiple VPlans for VF.");
 
   for (const VPlanPtr &Plan : VPlans) {
-    if (Plan->hasVF(VF))
+    if (!Plan->isSLPPlan() && Plan->hasVF(VF))
       return *Plan.get();
   }
   llvm_unreachable("No plan found!");

@@ -80,6 +80,10 @@ bool isSingleScalar(const VPValue *VPV);
 /// VPDerivedIV or the canonical IV).
 LLVM_ABI_FOR_TEST bool isUniformAcrossVFsAndUFs(const VPValue *V);
 
+/// Returns true if V is a loop invariant.
+/// Depth is the maximum depth upto which the operands are followed
+bool isLoopInvariantInLoop(const VPValue *V, unsigned Depth = 8);
+
 /// Return true if \p V is elementwise, i.e. none of the lanes are permuted.
 bool isElementwise(const VPValue *V);
 

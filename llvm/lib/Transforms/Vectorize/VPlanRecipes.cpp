@@ -702,6 +702,7 @@ unsigned VPInstruction::getNumOperandsForOpcode() const {
   case Instruction::Alloca:
   case Instruction::Freeze:
   case Instruction::Load:
+  case Instruction::ShuffleVector:
   case VPInstruction::BranchOnCond:
   case VPInstruction::Broadcast:
   case VPInstruction::ExitingIVValue:
@@ -838,12 +839,24 @@ Value *VPInstruction::generate(VPTransformState &State,
     Value *B = State.get(getOperand(1));
     return Builder.CreateLogicalOr(A, B, Name);
   }
+  case Instruction::ShuffleVector: {
+    Value *A = State.get(getOperand(0));
+    if (!isa<VectorType>(A->getType()))
+      A = Builder.CreateVectorSplat(
+          ElementCount::getFixed(getLanePermute().size()), A);
+    Value *B = PoisonValue::get(A->getType());
+    return Builder.CreateShuffleVector(A, B, getLanePermute(), Name);
+  }
   case Instruction::ExtractElement: {
     assert(GenerateSingleScalar &&
            "Can only generate first lane for ExtractElement");
-    assert(State.VF.isVector() && "Only extract elements from vectors");
-    if (auto *Idx = dyn_cast<VPConstantInt>(getOperand(1)))
-      return State.get(getOperand(0), VPLane(Idx->getZExtValue()));
+    assert((State.VF.isVector() || State.Plan->isSLPPlan()) &&
+           "Only extract elements from vectors");
+
+    if (State.VF.isVector()) {
+      if (auto *Idx = dyn_cast<VPConstantInt>(getOperand(1)))
+        return State.get(getOperand(0), VPLane(Idx->getZExtValue()));
+    }
     Value *Vec = State.get(getOperand(0));
     Value *Idx = State.get(getOperand(1), /*NeedsSingleScalar=*/true);
     return Builder.CreateExtractElement(Vec, Idx, Name);
@@ -979,11 +992,24 @@ Value *VPInstruction::generate(VPTransformState &State,
     return Br;
   }
   case VPInstruction::Broadcast: {
-    assert(!GenerateSingleScalar &&
-           "Cannot generate scalar value for Broadcast");
-    return Builder.CreateVectorSplat(
-        State.VF, State.get(getOperand(0), /*NeedsSingleScalar=*/true),
-        "broadcast");
+    Value *Src = State.get(getOperand(0), /*NeedsSingleScalar=*/true);
+    assert((!State.Plan->isSLPPlan() ||
+            all_of(users(),
+                   [&](VPUser *U) {
+                     if (U->usesFirstLaneOnly(this))
+                       return true;
+                     auto *R = dyn_cast<VPRecipeBase>(U);
+                     return R && R->getVectorWidth(State.VF) ==
+                                     getVectorWidth(State.VF);
+                   }) &&
+                "All users of a broadcast should have the same explicit vector "
+                "width"));
+    // A broadcast to a single lane is the scalar itself. Only a plan executing
+    // at VF 1 reaches this, and it has no packed width to splat to.
+    if (GenerateSingleScalar)
+      return Src;
+    return Builder.CreateVectorSplat(getVectorWidth(State.VF), Src,
+                                     "broadcast");
   }
   case VPInstruction::BuildVector: {
     assert(!GenerateSingleScalar &&
@@ -1525,13 +1551,43 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
     return Ctx.TTI.getCmpSelInstrCost(Instruction::Select, VecTy, CondTy, Pred,
                                       Ctx.CostKind);
   }
-  case Instruction::ExtractElement:
-  case VPInstruction::ExtractLane: {
-    if (VF.isScalar()) {
-      // ExtractLane with VF=1 takes care of handling extracting across multiple
-      // parts.
+  case Instruction::ShuffleVector: {
+    if (!getParent()->getPlan()->isSLPPlan())
       return 0;
+    ElementCount DestW = getVectorWidth(VF);
+    ElementCount SrcW = DestW;
+    if (auto *Def = getOperand(0)->getDefiningRecipe())
+      SrcW = Def->getVectorWidth(DestW);
+    auto *DestTy = VectorType::get(getScalarType(), DestW);
+    auto *SrcTy = VectorType::get(getScalarType(), SrcW);
+    return Ctx.TTI.getShuffleCost(TargetTransformInfo::SK_PermuteSingleSrc,
+                                  DestTy, SrcTy, Ctx.CostKind,
+                                  getLanePermute());
+  }
+  case Instruction::ExtractElement: {
+
+    // ExtractElement with VF=1 doesn't cost anything, but in case SLP packing
+    // VF stays 1. So, need to cost it correctly for SLP packing.
+    if (VF.isScalar()) {
+      auto *Def = getOperand(0)->getDefiningRecipe();
+      ElementCount SrcW = Def ? Def->getVectorWidth(VF) : VF;
+
+      if (!SrcW.isScalar()) {
+        unsigned LaneId = 0;
+        if (auto *LiveIn = dyn_cast<VPIRValue>(getOperand(1)))
+          if (auto *IdxValue = dyn_cast<ConstantInt>(LiveIn->getValue()))
+            LaneId = IdxValue->getZExtValue();
+        auto *VectTy = VectorType::get(getScalarType(), SrcW);
+        return Ctx.TTI.getVectorInstrCost(Instruction::ExtractElement, VectTy,
+                                          Ctx.CostKind, LaneId);
+      }
     }
+
+    [[fallthrough]];
+  }
+  case VPInstruction::ExtractLane: {
+    if (VF.isScalar())
+      return 0;
 
     // Add on the cost of extracting the element.
     auto *VecTy = toVectorTy(getScalarType(), VF);
@@ -1628,6 +1684,14 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
                                   /*Index=*/0);
   }
   case VPInstruction::ExtractLastLane: {
+    // At VF=1 the last lane is the only value for now, so the extract is free.
+    // TODO: This holds true until the operand is never a packed SLP value.
+    // BasicSLP hands outside users an ExtractElement, which carries the extract
+    // cost but in case it starts generating ExtractElement for the packed SLP
+    // value, then the cost will be non-zero
+    if (getParent()->getPlan()->isSLPPlan()) {
+      return 0;
+    }
     // Add on the cost of extracting the element.
     auto *VecTy = toVectorTy(getOperand(0)->getScalarType(), VF);
     return Ctx.TTI.getIndexedVectorInstrCostFromEnd(Instruction::ExtractElement,
@@ -1692,11 +1756,63 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
     return getCostForRecipeWithOpcode(
         getOpcode(),
         vputils::onlyFirstLaneUsed(this) ? ElementCount::getFixed(1) : VF, Ctx);
+  case VPInstruction::Broadcast: {
+    // In LV case Broadcast instruction is costed as 0
+    if (!getParent()->getPlan()->isSLPPlan())
+      return 0;
+    // Broadcast without a packed width/explicit vector width is free. Also, for
+    // a loop-invariant value, the broadcast is free.
+    // TODO: isLoopInvariantInLoop ideally shouldn't be needed as licm should be
+    // able to handle this
+    ElementCount Width = getVectorWidth(VF);
+    if (Width.isScalar() || vputils::isLoopInvariantInLoop(getOperand(0)))
+      return 0;
+
+    Type *Ty = getOperand(0)->getScalarType();
+    if (!VectorType::isValidElementType(Ty))
+      return InstructionCost::getInvalid();
+
+    auto *VecTy = VectorType::get(Ty, Width);
+    return Ctx.TTI.getShuffleCost(TargetTransformInfo::SK_Broadcast, VecTy,
+                                  VecTy, Ctx.CostKind);
+  }
+  case VPInstruction::BuildVector: {
+    if (getParent()->getPlan()->isSLPPlan()) {
+      Type *Ty = getOperand(0)->getScalarType();
+      if (!VectorType::isValidElementType(Ty))
+        return InstructionCost::getInvalid();
+
+      auto *VecTy = FixedVectorType::get(Ty, getNumOperands());
+      // TODO: Remove isLoopInvariantInLoop check once licm is able to handle
+      // this
+      if (all_of(operands(), [&](const VPValue *Op) {
+            return vputils::isLoopInvariantInLoop(Op);
+          }))
+        return 0;
+
+      if (all_equal(operands()))
+        return Ctx.TTI.getShuffleCost(TargetTransformInfo::SK_Broadcast, VecTy,
+                                      VecTy, Ctx.CostKind);
+
+      InstructionCost Cost = 0;
+      for (unsigned Lane = 0, E = getNumOperands(); Lane != E; ++Lane)
+        Cost += Ctx.TTI.getVectorInstrCost(Instruction::InsertElement, VecTy,
+                                           Ctx.CostKind, Lane);
+      return Cost;
+    }
+    return 0;
+  }
   case VPInstruction::ExtractPenultimateElement:
     if (VF == ElementCount::getScalable(1))
       return InstructionCost::getInvalid();
     [[fallthrough]];
   default:
+    // There will be some instruction in SLP VPlan which will still be having
+    // underlying IR values This especially happens in VPPhi case, as we are
+    // directly working on VPlan0
+    if (getParent()->getPlan()->isSLPPlan()) {
+      return 0;
+    }
     // TODO: Compute cost other VPInstructions once the legacy cost model has
     // been retired.
     assert(!getUnderlyingValue() &&
@@ -1767,8 +1883,10 @@ void VPInstruction::execute(VPTransformState &State) {
   assert(hasRequiredFlagsForOpcode(getOpcode(), getScalarType()) &&
          "Opcode requires specific flags to be set");
   State.Builder.setFastMathFlags(getFastMathFlagsOrNone());
+  // In an SLP VPlan, the width depends on the explicit vector width of the
+  // recipe, not on the VF.
   bool GenerateSingleScalar =
-      State.VF.isScalar() || inferGeneratesSingleScalar();
+      getVectorWidth(State.VF).isScalar() || inferGeneratesSingleScalar();
   Value *GeneratedValue = generate(State, GenerateSingleScalar);
   if (!hasResult())
     return;
@@ -1795,6 +1913,7 @@ bool VPInstruction::opcodeMayReadOrWriteFromMemory() const {
   case Instruction::GetElementPtr:
   case Instruction::ExtractElement:
   case Instruction::InsertElement:
+  case Instruction::ShuffleVector:
   case Instruction::Freeze:
   case Instruction::FCmp:
   case Instruction::ICmp:
@@ -2061,6 +2180,14 @@ void VPInstruction::printRecipe(raw_ostream &O, const Twine &Indent,
   if (!operands_empty()) {
     printFlags(O);
     printOperands(O, SlotTracker);
+  }
+  if (getOpcode() == Instruction::ShuffleVector) {
+    O << " mask [";
+    interleaveComma(getLanePermute(), O);
+    O << "]";
+  }
+  if (hasExplicitVectorWidth()) {
+    O << " (width " << getExplicitVectorWidth() << ")";
   }
   if (Instruction::isCast(getOpcode()))
     O << " to " << *getScalarType();
@@ -3038,8 +3165,47 @@ void VPIRFlags::printFlags(raw_ostream &O) const {
 }
 #endif
 
+static Value *getOperandAtWidth(VPTransformState &State, VPValue *Op,
+                                ElementCount Width) {
+  Value *V = State.get(Op);
+  if (!isa<VectorType>(V->getType()))
+    V = State.Builder.CreateVectorSplat(Width, V);
+
+  assert(cast<VectorType>(V->getType())->getElementCount() == Width &&
+         "Operand width mismatch");
+  return V;
+}
+
+static bool isReversePermute(ArrayRef<int> Mask) {
+  if (Mask.empty())
+    return false;
+
+  bool isReverse = all_of(enumerate(Mask), [&](auto P) {
+    return P.value() == (int)(Mask.size() - 1 - P.index());
+  });
+  return isReverse;
+}
+
+static InstructionCost lanePermuteCost(ArrayRef<int> Mask, Type *VecTy,
+                                       VPCostContext &Ctx) {
+  if (Mask.empty())
+    return 0;
+
+  auto *VTy = cast<VectorType>(VecTy);
+  return Ctx.TTI.getShuffleCost(isReversePermute(Mask)
+                                    ? TargetTransformInfo::SK_Reverse
+                                    : TargetTransformInfo::SK_PermuteSingleSrc,
+                                VTy, VTy, Ctx.CostKind, Mask);
+}
+
 void VPWidenRecipe::execute(VPTransformState &State) {
   auto &Builder = State.Builder;
+  const ElementCount Width = getVectorWidth(State.VF);
+  auto FetchOperand = [&](VPValue *Op, bool Single = false) -> Value * {
+    if (State.Plan->isSLPPlan())
+      return getOperandAtWidth(State, Op, Width);
+    return State.get(Op, Single);
+  };
   switch (Opcode) {
   case Instruction::Call:
   case Instruction::UncondBr:
@@ -3069,7 +3235,7 @@ void VPWidenRecipe::execute(VPTransformState &State) {
     // Just widen unops and binops.
     SmallVector<Value *, 2> Ops;
     for (VPValue *VPOp : operands())
-      Ops.push_back(State.get(VPOp));
+      Ops.push_back(FetchOperand(VPOp));
 
     Value *V = Builder.CreateNAryOp(Opcode, Ops);
 
@@ -3083,14 +3249,14 @@ void VPWidenRecipe::execute(VPTransformState &State) {
     break;
   }
   case Instruction::ExtractValue: {
-    Value *Op = State.get(getOperand(0));
+    Value *Op = FetchOperand(getOperand(0));
     Value *Extract =
         Builder.CreateExtractValue(Op, getExtractValueIndices(operands()));
     State.set(this, Extract);
     break;
   }
   case Instruction::Freeze: {
-    Value *Op = State.get(getOperand(0));
+    Value *Op = FetchOperand(getOperand(0));
     Value *Freeze = Builder.CreateFreeze(Op);
     State.set(this, Freeze);
     break;
@@ -3099,8 +3265,8 @@ void VPWidenRecipe::execute(VPTransformState &State) {
   case Instruction::FCmp: {
     // Widen compares. Generate vector compares.
     bool FCmp = Opcode == Instruction::FCmp;
-    Value *A = State.get(getOperand(0));
-    Value *B = State.get(getOperand(1));
+    Value *A = FetchOperand(getOperand(0));
+    Value *B = FetchOperand(getOperand(1));
     Value *C = nullptr;
     if (FCmp) {
       C = Builder.CreateFCmp(getPredicate(), A, B);
@@ -3116,9 +3282,9 @@ void VPWidenRecipe::execute(VPTransformState &State) {
   }
   case Instruction::Select: {
     VPValue *CondOp = getOperand(0);
-    Value *Cond = State.get(CondOp, vputils::isSingleScalar(CondOp));
-    Value *Op0 = State.get(getOperand(1));
-    Value *Op1 = State.get(getOperand(2));
+    Value *Cond = FetchOperand(CondOp, vputils::isSingleScalar(CondOp));
+    Value *Op0 = FetchOperand(getOperand(1));
+    Value *Op1 = FetchOperand(getOperand(2));
     Value *Sel = State.Builder.CreateSelect(Cond, Op0, Op1);
     State.set(this, Sel);
     if (auto *I = dyn_cast<Instruction>(Sel)) {
@@ -3138,7 +3304,7 @@ void VPWidenRecipe::execute(VPTransformState &State) {
 #if !defined(NDEBUG)
   // Verify that VPlan type inference results agree with the type of the
   // generated values.
-  assert(VectorType::get(this->getScalarType(), State.VF) ==
+  assert(VectorType::get(this->getScalarType(), Width) ==
              State.get(this)->getType() &&
          "inferred type and type from generated instructions do not match");
 #endif
@@ -3146,6 +3312,7 @@ void VPWidenRecipe::execute(VPTransformState &State) {
 
 InstructionCost VPWidenRecipe::computeCost(ElementCount VF,
                                            VPCostContext &Ctx) const {
+  VF = getVectorWidth(VF);
   switch (Opcode) {
   case Instruction::UDiv:
   case Instruction::SDiv:
@@ -3189,16 +3356,20 @@ void VPWidenRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
   O << " = " << Instruction::getOpcodeName(Opcode);
   printFlags(O);
   printOperands(O, SlotTracker);
+  if (hasExplicitVectorWidth())
+    O << " (width " << getExplicitVectorWidth() << ")";
 }
 #endif
 
 void VPWidenCastRecipe::execute(VPTransformState &State) {
   auto &Builder = State.Builder;
   /// Vectorize casts.
-  assert(State.VF.isVector() && "Not vectorizing?");
-  Type *DestTy = VectorType::get(getScalarType(), State.VF);
-  VPValue *Op = getOperand(0);
-  Value *A = State.get(Op);
+  ElementCount Width = getVectorWidth(State.VF);
+  assert(Width.isVector() && "Not Vectorizing this instruction");
+  Value *A = State.Plan->isSLPPlan()
+                 ? getOperandAtWidth(State, getOperand(0), Width)
+                 : State.get(getOperand(0));
+  Type *DestTy = VectorType::get(getScalarType(), Width);
   Value *Cast = Builder.CreateCast(Instruction::CastOps(Opcode), A, DestTy);
   State.set(this, Cast);
   if (auto *CastOp = dyn_cast<Instruction>(Cast)) {
@@ -3209,7 +3380,7 @@ void VPWidenCastRecipe::execute(VPTransformState &State) {
 
 InstructionCost VPWidenCastRecipe::computeCost(ElementCount VF,
                                                VPCostContext &Ctx) const {
-  return getCostForRecipeWithOpcode(getOpcode(), VF, Ctx);
+  return getCostForRecipeWithOpcode(getOpcode(), getVectorWidth(VF), Ctx);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -3221,6 +3392,8 @@ void VPWidenCastRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
   printFlags(O);
   printOperands(O, SlotTracker);
   O << " to " << *getScalarType();
+  if (hasExplicitVectorWidth())
+    O << " (width " << getExplicitVectorWidth() << ")";
 }
 #endif
 
@@ -3520,6 +3693,18 @@ bool VPWidenGEPRecipe::usesFirstLaneOnly(const VPValue *Op) const {
 }
 
 void VPWidenGEPRecipe::execute(VPTransformState &State) {
+  // Especially to handle SLP VPlan whose VF=1
+  if (State.Plan->isSLPPlan()) {
+    ElementCount Width = getVectorWidth(State.VF);
+    auto Ops = map_to_vector(operands(), [&](VPValue *Op) {
+      return getOperandAtWidth(State, Op, Width);
+    });
+    auto *GEP = State.Builder.CreateGEP(getSourceElementType(), Ops.front(),
+                                        drop_begin(Ops), "wide.gep",
+                                        getGEPNoWrapFlags());
+    State.set(this, GEP);
+    return;
+  }
   assert(State.VF.isVector() && "not widening");
   auto Ops = map_to_vector(operands(), [&](VPValue *Op) {
     return State.get(Op, vputils::isSingleScalar(Op));
@@ -3537,7 +3722,12 @@ void VPWidenGEPRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
   printAsOperand(O, SlotTracker);
   O << " = getelementptr";
   printFlags(O);
+  if (hasExplicitVectorWidth()) {
+    O << *getSourceElementType() << ", ";
+  }
   printOperands(O, SlotTracker);
+  if (hasExplicitVectorWidth())
+    O << " (width " << getExplicitVectorWidth() << ")";
 }
 #endif
 
@@ -4280,7 +4470,11 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
   Instruction *UI = cast<Instruction>(getUnderlyingValue());
   // VPReplicateRecipe may be cloned as part of an existing VPlan-to-VPlan
   // transform, avoid computing their cost multiple times for now.
-  Ctx.SkipCostComputation.insert(UI);
+  // As SLP does the unroll before vectorization, the recipes can share the same
+  // underlying IR instructions So, for correct cost we don't need to skip the
+  // cost of the recipes even if they have the same underlying IR instructions
+  if (!Ctx.IsSLPPlan)
+    Ctx.SkipCostComputation.insert(UI);
 
   if (VF.isScalable() && !isSingleScalar())
     return InstructionCost::getInvalid();
@@ -4638,9 +4832,18 @@ InstructionCost VPWidenMemoryRecipe::computeCost(ElementCount VF,
   return Cost;
 }
 
+InstructionCost VPWidenLoadRecipe::computeCost(ElementCount VF,
+                                               VPCostContext &Ctx) const {
+  ElementCount Width = getVectorWidth(VF);
+  InstructionCost Cost = VPWidenMemoryRecipe::computeCost(Width, Ctx);
+  return Cost + lanePermuteCost(getLanePermute(),
+                                toVectorTy(getScalarType(), Width), Ctx);
+}
+
 void VPWidenLoadRecipe::execute(VPTransformState &State) {
   Type *ScalarDataTy = getScalarType();
-  auto *DataTy = VectorType::get(ScalarDataTy, State.VF);
+  auto Width = getVectorWidth(State.VF);
+  auto *DataTy = VectorType::get(ScalarDataTy, Width);
   bool CreateGather = !isConsecutive();
 
   auto &Builder = State.Builder;
@@ -4661,6 +4864,8 @@ void VPWidenLoadRecipe::execute(VPTransformState &State) {
     NewLI = Builder.CreateAlignedLoad(DataTy, Addr, Alignment, "wide.load");
   }
   applyMetadata(*cast<Instruction>(NewLI));
+  if (!getLanePermute().empty())
+    NewLI = Builder.CreateShuffleVector(NewLI, getLanePermute(), "slp.permute");
   State.set(this, NewLI);
 }
 
@@ -4672,6 +4877,14 @@ void VPWidenLoadRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
   O << " = load ";
   printOperands(O, SlotTracker);
   O << ", align " << getAlign().value();
+  if (hasExplicitVectorWidth()) {
+    if (!getLanePermute().empty()) {
+      O << (isReversePermute(getLanePermute()) ? " reverse [" : " permute [");
+      interleaveComma(getLanePermute(), O);
+      O << "]";
+    }
+    O << " (width " << getExplicitVectorWidth() << ")";
+  }
 }
 #endif
 
@@ -4733,6 +4946,15 @@ void VPWidenLoadEVLRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
 }
 #endif
 
+InstructionCost VPWidenStoreRecipe::computeCost(ElementCount VF,
+                                                VPCostContext &Ctx) const {
+  ElementCount Width = getVectorWidth(VF);
+  InstructionCost Cost = VPWidenMemoryRecipe::computeCost(Width, Ctx);
+  return Cost + lanePermuteCost(
+                    getLanePermute(),
+                    toVectorTy(getStoredValue()->getScalarType(), Width), Ctx);
+}
+
 void VPWidenStoreRecipe::execute(VPTransformState &State) {
   VPValue *StoredVPValue = getStoredValue();
   bool CreateScatter = !isConsecutive();
@@ -4743,7 +4965,13 @@ void VPWidenStoreRecipe::execute(VPTransformState &State) {
   if (auto *VPMask = getMask())
     Mask = State.get(VPMask);
 
-  Value *StoredVal = State.get(StoredVPValue);
+  Value *StoredVal =
+      State.Plan->isSLPPlan()
+          ? getOperandAtWidth(State, StoredVPValue, getVectorWidth(State.VF))
+          : State.get(StoredVPValue);
+  if (!getLanePermute().empty())
+    StoredVal =
+        Builder.CreateShuffleVector(StoredVal, getLanePermute(), "slp.permute");
   Value *Addr = State.get(getAddr(), /*NeedsSingleScalar=*/!CreateScatter);
   Instruction *NewSI = nullptr;
   if (CreateScatter)
@@ -4761,6 +4989,14 @@ void VPWidenStoreRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
   O << Indent << "WIDEN store ";
   printOperands(O, SlotTracker);
   O << ", align " << getAlign().value();
+  if (hasExplicitVectorWidth()) {
+    if (!getLanePermute().empty()) {
+      O << (isReversePermute(getLanePermute()) ? " reverse [" : " permute [");
+      interleaveComma(getLanePermute(), O);
+      O << "]";
+    }
+    O << " (width " << getExplicitVectorWidth() << ")";
+  }
 }
 #endif
 

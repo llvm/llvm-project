@@ -1154,7 +1154,8 @@ public:
   /// are generated.
   void create(Loop *L, const LoopAccessInfo *LAI,
               const SCEVPredicate &UnionPred, ElementCount VF, unsigned IC,
-              OptimizationRemarkEmitter &ORE) {
+              OptimizationRemarkEmitter &ORE,
+              bool GenerateFullOverlapChecks = false) {
 
     // Hard cutoff to limit compile-time increase in case a very large number of
     // runtime checks needs to be generated.
@@ -1208,7 +1209,7 @@ public:
                                  "vector.memcheck");
 
       auto DiffChecks = RtPtrChecking.getDiffChecks();
-      if (DiffChecks) {
+      if (DiffChecks && !GenerateFullOverlapChecks) {
         MemRuntimeCheckCond = addDiffRuntimeChecks(
             MemCheckBlock->getTerminator(), *DiffChecks, MemCheckExp, VF, IC);
       } else {
@@ -5200,7 +5201,8 @@ VPCostContext::VPCostContext(const TargetLibraryInfo &TLI, const VPlan &Plan,
                              bool ReusePrintingSlotTracker)
     : Opts(Config.getOpts()), TTI(Config.getTTI()), TLI(TLI),
       LLVMCtx(Plan.getContext()), CM(CM), Config(Config),
-      CostKind(Config.CostKind), PSE(Config.getPSE()), L(Config.getLoop()) {
+      IsSLPPlan(Plan.isSLPPlan()), CostKind(Config.CostKind),
+      PSE(Config.getPSE()), L(Config.getLoop()) {
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   if (ReusePrintingSlotTracker)
     PlanForSlotTracker = &Plan;
@@ -5389,7 +5391,10 @@ LoopVectorizationPlanner::computeBestVF() {
   VPlan &FirstPlan = *VPlans[0];
 
   ElementCount UserVF = Config.getHints().getWidth();
-  if (VPlans.size() == 1) {
+
+  // Defensive: skip when the only plan is an SLP plan.
+  // TODO: check this assumption and extend the condition.
+  if (VPlans.size() == 1 && !FirstPlan.isSLPPlan()) {
     // For outer loops, the plan has a single vector VF determined by the
     // heuristic.
     assert((FirstPlan.hasScalarVFOnly() || hasPlanWithVF(UserVF) ||
@@ -5435,7 +5440,13 @@ LoopVectorizationPlanner::computeBestVF() {
     BestFactor.Cost = InstructionCost::getMax();
   }
 
-  VPlan *PlanForBestVF = &FirstPlan;
+  auto ScalarPlan = find_if(VPlans, [ScalarVF](const VPlanPtr &P) {
+    return !P->isSLPPlan() && P->hasVF(ScalarVF);
+  });
+
+  VPlan *PlanForBestVF =
+      ScalarPlan != VPlans.end() ? ScalarPlan->get() : nullptr;
+
   ElementCount ExactTC = getSmallConstantTripCount(PSE.getSE(), OrigLoop);
 
   for (auto &P : VPlans) {
@@ -5461,9 +5472,10 @@ LoopVectorizationPlanner::computeBestVF() {
 
     for (unsigned I = 0; I < VFs.size(); I++) {
       ElementCount VF = VFs[I];
-      if (VF.isScalar())
+      if (VF.isScalar() && !P->isSLPPlan())
         continue;
-      if (!ForceVectorization && !willGenerateVectors(*P, VF, TTI)) {
+      if (!P->isSLPPlan() && !ForceVectorization &&
+          !willGenerateVectors(*P, VF, TTI)) {
         LLVM_DEBUG(
             dbgs()
             << "LV: Not considering vector loop of width " << VF
@@ -5481,7 +5493,10 @@ LoopVectorizationPlanner::computeBestVF() {
 
       InstructionCost Cost =
           cost(*P, VF, ConsiderRegPressure ? &RUs[I] : nullptr, *CM);
-      VectorizationFactor CurrentFactor(VF, Cost, ScalarCost);
+      // SLP plans have VF = 1, so compare them by UF.
+      ElementCount ComparedWidth =
+          P->isSLPPlan() ? ElementCount::getFixed(P->getPrebuiltUF()) : VF;
+      VectorizationFactor CurrentFactor(ComparedWidth, Cost, ScalarCost);
 
       if (isMoreProfitable(CurrentFactor, BestFactor, P->hasScalarTail())) {
         BestFactor = CurrentFactor;
@@ -5489,29 +5504,45 @@ LoopVectorizationPlanner::computeBestVF() {
       }
 
       // If profitable add it to ProfitableVF list.
-      if (isMoreProfitable(CurrentFactor, ScalarFactor, P->hasScalarTail()))
+      // No epilogue vectorization for SLP plans.
+      if (!P->isSLPPlan() &&
+          isMoreProfitable(CurrentFactor, ScalarFactor, P->hasScalarTail()))
         ProfitableVFs.push_back(CurrentFactor);
     }
   }
 
+  // TO handle if no scalar plan is found
+  if (!PlanForBestVF)
+    return {VectorizationFactor::Disabled(), nullptr};
+
   VPlan &BestPlan = *PlanForBestVF;
+  if (BestPlan.isSLPPlan())
+    BestFactor.Width = ScalarVF;
 
   assert((BestFactor.Width.isScalar() || BestFactor.ScalarCost > 0) &&
          "when vectorizing, the scalar cost must be computed.");
 
-  LLVM_DEBUG(dbgs() << "LV: Selecting VF: " << BestFactor.Width << ".\n");
+  LLVM_DEBUG({
+    dbgs() << "LV: Selecting VF: " << BestFactor.Width << ".\n";
+    if (BestPlan.isSLPPlan())
+      dbgs() << "LV: Selecting SLP plan (prebuilt UF="
+             << BestPlan.getPrebuiltUF() << ").\n";
+    else if (any_of(VPlans, [](const VPlanPtr &P) { return P->isSLPPlan(); }))
+      dbgs() << "LV: SLP plan not selected.\n";
+  });
   return {BestFactor, &BestPlan};
 }
 
 LoopVectorizationPlanner::LoopVectorizationPlanner(
     Loop *L, LoopInfo *LI, DominatorTree *DT, const TargetLibraryInfo *TLI,
-    const TargetTransformInfo &TTI, LoopVectorizationLegality *Legal,
+    AAResults *AA, const TargetTransformInfo &TTI,
+    LoopVectorizationLegality *Legal,
     std::unique_ptr<LoopVectorizationCostModel> CM, VFSelectionContext &Config,
     PredicatedScalarEvolution &PSE, OptimizationRemarkEmitter *ORE,
     std::function<const BranchProbabilityInfo &()> GetBPI)
-    : Opts(Config.getOpts()), OrigLoop(L), LI(LI), DT(DT), TLI(TLI), TTI(TTI),
-      Legal(Legal), CM(std::move(CM)), Config(Config), PSE(PSE), ORE(ORE),
-      GetBPI(GetBPI) {}
+    : Opts(Config.getOpts()), OrigLoop(L), LI(LI), DT(DT), TLI(TLI), AA(AA),
+      TTI(TTI), Legal(Legal), CM(std::move(CM)), Config(Config), PSE(PSE),
+      ORE(ORE), GetBPI(GetBPI) {}
 
 LoopVectorizationPlanner::~LoopVectorizationPlanner() = default;
 
@@ -5538,7 +5569,10 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
                    BestUF, TTI);
   // TODO: Move to VPlan transform stage once the transition to the VPlan-based
   // cost model is complete for better cost estimates.
-  RUN_VPLAN_PASS(VPlanTransforms::unrollByUF, BestVPlan, BestUF);
+  // SLP plans are already unrolled.
+  if (!BestVPlan.hasPrebuiltUF())
+    RUN_VPLAN_PASS(VPlanTransforms::unrollByUF, BestVPlan, BestUF);
+
   RUN_VPLAN_PASS(VPlanTransforms::materializeUnpacks, BestVPlan);
   RUN_VPLAN_PASS(VPlanTransforms::materializeBroadcasts, BestVPlan);
   RUN_VPLAN_PASS(VPlanTransforms::replicateByVF, BestVPlan, BestVF);
@@ -6172,6 +6206,195 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
            "execution frequencies do not match the loop's block frequencies");
   }
 
+  std::optional<ElementCount> SLPHintWidth =
+      getOptionalElementCountLoopAttribute(OrigLoop);
+  VPlanPtr SLPCandidate;
+
+  auto HasNoSwitch = [](Loop *L) {
+    return none_of(L->blocks(), [](BasicBlock *BB) {
+      return isa<SwitchInst>(BB->getTerminator());
+    });
+  };
+
+  if (Opts.enable_vplan_basic_slp && OrigLoop->isInnermost() &&
+      !Config.getHints().getWidth().isVector() &&
+      Config.getHints().getInterleave() == 0 && !hasForcedEpilogueVF() &&
+      !Legal->hasUncountableEarlyExit() && !PlanCM.maskPartialAliasing() &&
+      (OrigLoop->getExitingBlock() == OrigLoop->getLoopLatch() ||
+       PlanCM.isEpilogueAllowed()) &&
+      !(SLPHintWidth && SLPHintWidth->isScalar()) && HasNoSwitch(OrigLoop)) {
+
+    auto SLPPlan = std::unique_ptr<VPlan>(VPlan0->duplicate());
+
+    SLPPlan->setName("Initial SLP VPlan");
+
+    unsigned SLPUF = std::max<unsigned>(Opts.vplan_slp_over_vplan0_unroll, 1);
+
+    if (std::optional<unsigned> Safe = Config.getMaxSafeElements()) {
+      unsigned Limited = std::max(*Safe, 1u);
+      if (Limited < SLPUF) {
+        LLVM_DEBUG(dbgs() << "LV: SLP unroll clamped from " << SLPUF << " to "
+                          << Limited << " (max safe distance).\n");
+        SLPUF = Limited;
+      }
+    }
+
+    // TODO: conservative, unrollByUF can't handle mid-exits.
+    if (SLPUF > 1 && OrigLoop->getNumBlocks() > 1) {
+      LLVM_DEBUG(
+          dbgs() << "LV: LoopBody with control flow cannot be unrolled\n");
+      SLPUF = 1;
+    }
+
+    // TODO: Currently SLP VPlan can't fold the tail loop
+    unsigned ConstTC = PSE.getSE()->getSmallConstantTripCount(OrigLoop);
+    if (SLPUF > 1 && !PlanCM.isEpilogueAllowed() &&
+        (ConstTC == 0 || ConstTC % SLPUF != 0)) {
+      LLVM_DEBUG(dbgs() << "LV: no scalar remainder allowed, SLP unroll "
+                           "reset to 1.\n");
+      SLPUF = 1;
+    }
+
+    if (SLPUF > 1 && Legal->hasHistograms()) {
+      LLVM_DEBUG(dbgs() << "LV: histogram can't be unrolled, SLP unroll "
+                           "reset to 1.\n");
+      SLPUF = 1;
+    }
+
+    // TODO: SLP handles only a few reduction types.
+    bool UnsupportedHeaderPhi = false;
+    for (PHINode &PN : OrigLoop->getHeader()->phis()) {
+      if (Legal->isInductionPhi(&PN))
+        continue;
+
+      if (Legal->isReductionVariable(&PN)) {
+        const RecurrenceDescriptor &RdxDesc =
+            Legal->getRecurrenceDescriptor(&PN);
+
+        RecurKind RK = RdxDesc.getRecurrenceKind();
+
+        if (SLPUF > 1 && (RecurrenceDescriptor::isAnyOfRecurrenceKind(RK) ||
+                          RecurrenceDescriptor::isFindIVRecurrenceKind(RK) ||
+                          RecurrenceDescriptor::isMinMaxRecurrenceKind(RK) ||
+                          RecurrenceDescriptor::isFindLastRecurrenceKind(RK))) {
+          LLVM_DEBUG(dbgs() << "LV: select-style reduction can't combine "
+                               "copies, SLP unroll reset to 1.\n");
+          SLPUF = 1;
+        }
+
+        if (SLPUF > 1 && !Config.getHints().allowReordering() &&
+            RdxDesc.isOrdered()) {
+          LLVM_DEBUG(dbgs() << "LV: ordered reduction can't be chained across "
+                               "copies, SLP unroll reset to 1.\n");
+          SLPUF = 1;
+        }
+
+        if (SLPUF > 1 && RdxDesc.IntermediateStore) {
+          LLVM_DEBUG(dbgs() << "LV: reduction stored to an invariant address "
+                               "in the body, SLP unroll reset to 1.\n");
+          SLPUF = 1;
+        }
+
+        continue;
+      }
+
+      UnsupportedHeaderPhi = true;
+
+      break;
+    }
+
+    if (SLPUF > 1 && !UnsupportedHeaderPhi) {
+      VPDominatorTree SLPVPDT(*SLPPlan);
+      if (!RUN_VPLAN_PASS(VPlanTransforms::createHeaderPhiRecipes, *SLPPlan,
+                          PSE, *OrigLoop, ORE, SLPVPDT,
+                          Legal->getInductionVars(), Legal->getReductionVars(),
+                          Legal->getConditionalInductions(),
+                          Legal->getFixedOrderRecurrences(),
+                          Config.getInLoopReductions(),
+                          Config.getHints().allowReordering())) {
+        LLVM_DEBUG(dbgs() << "LV: unsupported header phi, SLP skipped.\n");
+        UnsupportedHeaderPhi = true;
+      }
+    }
+
+    RUN_VPLAN_PASS(VPlanTransforms::addMiddleCheck, *SLPPlan);
+    RUN_VPLAN_PASS(VPlanTransforms::handleCountableEarlyExits, *SLPPlan);
+    RUN_VPLAN_PASS(VPlanTransforms::createLoopRegions, *SLPPlan,
+                   getDebugLocFromInstOrOperands(Legal->getPrimaryInduction()));
+
+    SLPPlan->addVF(ElementCount::getFixed(1));
+    SLPPlan->setVF(ElementCount::getFixed(1));
+
+    // Mid-exit loops: always take the scalar epilogue.
+    if (PlanCM.requiresScalarEpilogue(false)) {
+      VPBasicBlock *MiddleVPBB = SLPPlan->getMiddleBlock();
+      if (MiddleVPBB->getNumSuccessors() == 2) {
+        assert(MiddleVPBB->getSuccessors()[1] ==
+                   SLPPlan->getScalarPreheader() &&
+               "second successor must be scalar preheader");
+
+        cast<VPInstruction>(MiddleVPBB->getTerminator())
+            ->setOperand(0, SLPPlan->getFalse());
+
+        RUN_VPLAN_PASS(VPlanTransforms::removeBranchOnConst, *SLPPlan, false);
+      }
+    }
+
+    if (UnsupportedHeaderPhi) {
+      LLVM_DEBUG(dbgs() << "LV: header phi is neither induction nor "
+                           "reduction, SLP skipped.\n");
+    } else {
+      if (SLPUF > 1) {
+        addReductionResultComputation(SLPPlan, ElementCount::getFixed(1),
+                                      PlanCM);
+
+        RUN_VPLAN_PASS(VPlanTransforms::optimizeInductionLiveOutUsers, *SLPPlan,
+                       PSE, OrigLoop);
+        RUN_VPLAN_PASS(VPlanTransforms::prepareSLPSubstrate, *SLPPlan);
+        RUN_VPLAN_PASS(VPlanTransforms::foldSLPSubstrateExtracts, *SLPPlan);
+
+        if (RUN_VPLAN_PASS(VPlanTransforms::hoistLoopInvariants, *SLPPlan))
+          LLVM_DEBUG(dbgs() << "LV: hoisted loop invariants before "
+                               "unrolling.\n");
+
+        // No leftover phi allowed before unrolling.
+        assert(none_of(
+                   SLPPlan->getVectorLoopRegion()->getEntryBasicBlock()->phis(),
+                   IsaPred<VPPhi>) &&
+               "unrollByUF gives a plain header phi no per-part start value");
+
+        RUN_VPLAN_PASS(VPlanTransforms::unrollByUF, *SLPPlan, SLPUF);
+
+        SLPPlan->setPrebuiltUF(SLPUF);
+      }
+      if (RUN_VPLAN_PASS(VPlanTransforms::basicSLP, *SLPPlan, *PSE.getSE(), AA,
+                         TTI, SLPPlan->getDataLayout(), Legal->getLAI(), PSE,
+                         Opts)) {
+        RUN_VPLAN_PASS(VPlanTransforms::materializeSLPLeftovers, *SLPPlan);
+        RUN_VPLAN_PASS(VPlanTransforms::removeDeadRecipes, *SLPPlan);
+        RUN_VPLAN_PASS(VPlanTransforms::hoistLoopInvariants, *SLPPlan);
+        VPDominatorTree PackedDT(*SLPPlan);
+
+        // LICM expects the loop to be straight-line code not with control flow
+        // TODO: No. of blocks can be more than 1 for SLP. But for now this is a
+        // conservative check
+        if (OrigLoop->getNumBlocks() == 1 &&
+            all_of(*OrigLoop->getHeader(), [](Instruction &I) {
+              return isGuaranteedToTransferExecutionToSuccessor(&I);
+            }))
+          RUN_VPLAN_PASS(VPlanTransforms::licm, *SLPPlan, PackedDT);
+
+        RUN_VPLAN_PASS(VPlanTransforms::cse, *SLPPlan, PackedDT);
+        RUN_VPLAN_PASS(VPlanTransforms::removeDeadRecipes, *SLPPlan);
+
+        SLPPlan->setSLPPlan();
+        RUN_VPLAN_PASS_NO_VERIFY(printOptimizedVPlan, *SLPPlan);
+        assert(verifyVPlanIsValid(*SLPPlan) && "SLP VPlan is invalid");
+        SLPCandidate = std::move(SLPPlan);
+      }
+    }
+  }
+
   // Create recipes for header phis. For outer loops, reductions, recurrences
   // and in-loop reductions are empty since legality doesn't detect them.
   if (!RUN_VPLAN_PASS(
@@ -6235,6 +6458,9 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
     RUN_VPLAN_PASS(VPlanTransforms::foldTailByMasking, *VPlan0);
 
   RUN_VPLAN_PASS(VPlanTransforms::introduceMasksAndLinearize, *VPlan0);
+
+  if (SLPCandidate)
+    VPlans.push_back(std::move(SLPCandidate));
 
   return VPlan0;
 }
@@ -7605,7 +7831,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
                             OptForSize);
   // Use the planner for vectorization.
   LoopVectorizationPlanner LVP(
-      L, LI, DT, TLI, *TTI, &LVL,
+      L, LI, DT, TLI, AA, *TTI, &LVL,
       std::make_unique<LoopVectorizationCostModel>(
           SEL, L, PSE, LI, &LVL, *TTI, TLI, AC, ORE, GetBFI, F, IAI, Config),
       Config, PSE, ORE, GetBPI);
@@ -7625,6 +7851,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
   auto [VF, BestPlanPtr] = LVP.computeBestVF();
   unsigned IC = 1;
 
+  const bool SelectedSLPPlan = BestPlanPtr && BestPlanPtr->isSLPPlan();
+
   // For VPlan build stress testing of outer loops, bail after plan
   // construction.
   if (!IsInnerLoop && Opts.vplan_build_outerloop_stress_test)
@@ -7638,17 +7866,22 @@ bool LoopVectorizePass::processLoop(Loop *L) {
 
   GeneratedRTChecks Checks(Opts, PSE, DT, LI, TTI, Config.CostKind,
                            LVP.getCostModel().maskPartialAliasing());
-  if (LVP.hasPlanWithVF(VF.Width)) {
+  if (LVP.hasPlanWithVF(VF.Width) || SelectedSLPPlan) {
     // Select the interleave count. Outer loops are not interleaved.
-    if (IsInnerLoop)
+    if (SelectedSLPPlan)
+      IC = BestPlanPtr->getPrebuiltUF();
+    else if (IsInnerLoop)
       IC = LVP.selectInterleaveCount(*BestPlanPtr, VF.Width, VF.Cost);
 
-    unsigned SelectedIC = UserIC > 0 ? UserIC : IC;
+    // TODO: This needs to be updated to obey user's wishes
+    unsigned SelectedIC = SelectedSLPPlan ? IC : (UserIC > 0 ? UserIC : IC);
     //  Optimistically generate runtime checks if they are needed. Drop them if
     //  they turn out to not be profitable.
-    if (VF.Width.isVector() || SelectedIC > 1) {
+    if (VF.Width.isVector() || SelectedIC > 1 ||
+        BestPlanPtr->needsRuntimeChecks() ||
+        (SelectedSLPPlan && !PSE.getPredicate().isAlwaysTrue())) {
       Checks.create(L, LVL.getLAI(), PSE.getPredicate(), VF.Width, SelectedIC,
-                    *ORE);
+                    *ORE, SelectedSLPPlan && BestPlanPtr->needsRuntimeChecks());
 
       // Bail out early if either the SCEV or memory runtime checks are known to
       // fail. In that case, the vector loop would never execute.
@@ -7691,7 +7924,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
   // Identify the diagnostic messages that should be produced.
   std::pair<StringRef, std::string> VecDiagMsg, IntDiagMsg;
   bool VectorizeLoop = true, InterleaveLoop = true;
-  if (VF.Width.isScalar()) {
+  if (VF.Width.isScalar() && !SelectedSLPPlan) {
     if (LVP.hasVectorPlan()) {
       LLVM_DEBUG(
           dbgs() << "LV: Vectorization is possible but not beneficial.\n");
@@ -7715,7 +7948,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
                   "Ignoring user-specified interleave count due to possibly "
                   "unsafe dependencies in the loop."};
     InterleaveLoop = false;
-  } else if (!LVP.hasPlanWithVF(VF.Width) && UserIC > 1) {
+  } else if (!LVP.hasPlanWithVF(VF.Width) && UserIC > 1 && !SelectedSLPPlan) {
     // Tell the user interleaving was avoided up-front, despite being explicitly
     // requested.
     LLVM_DEBUG(dbgs() << "LV: Ignoring UserIC, because vectorization and "
@@ -7765,7 +7998,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
   }
 
   // Override IC if user provided an interleave count.
-  IC = UserIC > 0 ? UserIC : IC;
+  if (!SelectedSLPPlan)
+    IC = UserIC > 0 ? UserIC : IC;
 
   if (LVP.getCostModel().maskPartialAliasing()) {
     LLVM_DEBUG(
@@ -7825,7 +8059,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
   }
 
   // Report the vectorization decision.
-  if (VF.Width.isScalar()) {
+  if (VF.Width.isScalar() && !SelectedSLPPlan) {
     using namespace ore;
     assert(IC > 1);
     ORE->emit([&]() {
@@ -7836,7 +8070,7 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     });
   } else {
     // Report the vectorization decision.
-    reportVectorization(ORE, L, VF.Width, IC);
+    reportVectorization(ORE, L, VF.Width, IC, SelectedSLPPlan);
   }
   if (ORE->allowExtraAnalysis(LV_NAME))
     checkMixedPrecision(L, ORE);
@@ -7855,8 +8089,11 @@ bool LoopVectorizePass::processLoop(Loop *L) {
 
   VPlan &BestPlan = *BestPlanPtr;
   // Consider vectorizing the epilogue too if it's profitable.
+  // No epilogue vectorization for SLP plans yet.
   std::unique_ptr<VPlan> EpiPlan =
-      LVP.selectBestEpiloguePlan(BestPlan, VF.Width, IC, ScalarEpilogueAllowed);
+      BestPlan.isSLPPlan() ? nullptr
+                           : LVP.selectBestEpiloguePlan(BestPlan, VF.Width, IC,
+                                                        ScalarEpilogueAllowed);
   bool HasBranchWeights =
       hasBranchWeightMD(*L->getLoopLatch()->getTerminator());
   if (EpiPlan) {

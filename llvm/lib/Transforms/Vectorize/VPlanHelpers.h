@@ -291,6 +291,11 @@ struct VPCostContext {
   LoopVectorizationCostModel &CM;
   const VFSelectionContext &Config;
   SmallPtrSet<Instruction *, 8> SkipCostComputation;
+
+  /// Set for an SLP plan, this is required to properly compute the cost of the
+  /// plan
+  bool IsSLPPlan;
+
   TargetTransformInfo::TargetCostKind CostKind;
   PredicatedScalarEvolution &PSE;
   const Loop *L;

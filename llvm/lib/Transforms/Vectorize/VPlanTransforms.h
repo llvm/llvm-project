@@ -22,10 +22,12 @@
 
 namespace llvm {
 
+class AAResults;
 class BranchProbabilityInfo;
 class InductionDescriptor;
 class Instruction;
 class Loop;
+class LoopAccessInfo;
 class LoopVersioning;
 class OptimizationRemarkEmitter;
 class PHINode;
@@ -35,6 +37,7 @@ class RuntimePointerChecking;
 class TargetLibraryInfo;
 class TargetTransformInfo;
 class VPRecipeBuilder;
+struct VectorizeOptions;
 struct VFRange;
 
 struct VPlanTransforms {
@@ -392,6 +395,30 @@ struct VPlanTransforms {
   /// Remove dead recipes from \p Plan.
   static void removeDeadRecipes(VPlan &Plan);
 
+  /// Run licm again, SLP packing creates build vectors after the existing licm
+  /// in VPlan. So if the values in buildvector is invariant they can be hoisted
+  /// out of the loop.
+  static bool hoistLoopInvariants(VPlan &Plan);
+
+  /// Thsi is to rewrite the VPlan0 induction as scalar steps
+  static void prepareSLPSubstrate(VPlan &Plan);
+
+  /// Replace ExtractLastLane with underlying value, this is to make sure
+  /// unrollByUF doesn't break
+  /// TODO: Fix the break in unrollByUF itself
+  static void foldSLPSubstrateExtracts(VPlan &Plan);
+
+  /// Replace leftover VPInstructions with replicate recipe or VPInstruction
+  /// recipe(only for cast)
+  static void materializeSLPLeftovers(VPlan &Plan);
+
+  /// Basic SLP VPlan
+  static bool basicSLP(VPlan &Plan, ScalarEvolution &SE, AAResults *AA,
+                       const TargetTransformInfo &TTI, const DataLayout &DL,
+                       const LoopAccessInfo *LAI,
+                       PredicatedScalarEvolution &PSE,
+                       const VectorizeOptions &Opts);
+
   /// Check if all loads in the loop are dereferenceable. Iterates over the
   /// loop body blocks reachable from \p HeaderVPBB. Returns false if any
   /// non-dereferenceable load is found.
@@ -469,6 +496,9 @@ struct VPlanTransforms {
 
   /// Perform common-subexpression-elimination on \p Plan.
   static void cse(VPlan &Plan, const VPDominatorTree &VPDT);
+
+  /// licm pass for VPlan
+  static void licm(VPlan &Plan, const VPDominatorTree &VPDT);
 
   /// If there's a single exit block, optimize its phi recipes that use exiting
   /// IV values by feeding them precomputed end values instead, possibly taken

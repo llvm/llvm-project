@@ -82,17 +82,20 @@ void LoopVectorizationUtils::reportVectorizationInfo(
 void LoopVectorizationUtils::reportVectorization(OptimizationRemarkEmitter *ORE,
                                                  Loop *TheLoop,
                                                  ElementCount VFWidth,
-                                                 unsigned IC) {
+                                                 unsigned IC, bool IsSLP) {
   LLVM_DEBUG(debugVectorizationMessage(
       "Vectorizing: ", TheLoop->isInnermost() ? "innermost loop" : "outer loop",
       nullptr));
   StringRef LoopType = TheLoop->isInnermost() ? "" : "outer ";
   ORE->emit([&]() {
-    return OptimizationRemark(DEBUG_TYPE, "Vectorized", TheLoop->getStartLoc(),
-                              TheLoop->getHeader())
-           << "vectorized " << LoopType << "loop (vectorization width: "
-           << ore::NV("VectorizationFactor", VFWidth)
-           << ", interleaved count: " << ore::NV("InterleaveCount", IC) << ")";
+    OptimizationRemark R(DEBUG_TYPE, "Vectorized", TheLoop->getStartLoc(),
+                         TheLoop->getHeader());
+    R << "vectorized " << LoopType << "loop (vectorization width: "
+      << ore::NV("VectorizationFactor", VFWidth)
+      << ", interleaved count: " << ore::NV("InterleaveCount", IC) << ")";
+    if (IsSLP)
+      R << " using VPlan SLP packing";
+    return R;
   });
 }
 
