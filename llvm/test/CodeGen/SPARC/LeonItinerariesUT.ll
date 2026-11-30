@@ -41,8 +41,8 @@
 ; LEON5:       ld
 ; LEON5-NEXT:  ld
 ; LEON5-NEXT:  ld
-; LEON5-NEXT:  fadds
 ; LEON5-NEXT:  ld
+; LEON5-NEXT:  fadds
 ; LEON5-NEXT:  fsubs
 ; LEON5-NEXT:  fmuls
 ; LEON5-NEXT:  retl
