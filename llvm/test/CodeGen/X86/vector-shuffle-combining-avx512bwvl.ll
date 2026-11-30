@@ -348,14 +348,11 @@ define <32 x i16> @insert_concat_select(i1 %cond, <16 x i16> %a, <16 x i16> %b, 
   ret <32 x i16> %sel
 }
 
-; FIXME: ISD::ABS isGuaranteedNotToBeUndefOrPoison handling
 define <8 x i16> @vzext_movl_abs_trunc_v2i64(<2 x i64> %a) {
 ; CHECK-LABEL: vzext_movl_abs_trunc_v2i64:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vpmovqw %xmm0, %xmm0
 ; CHECK-NEXT:    vpabsw %xmm0, %xmm0
-; CHECK-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; CHECK-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
 ; CHECK-NEXT:    ret{{[l|q]}}
   %t = trunc <2 x i64> %a to <2 x i16>
   %b = call <2 x i16> @llvm.abs.v2i16(<2 x i16> %t, i1 false)
