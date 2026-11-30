@@ -1041,13 +1041,9 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
       auto *Call = dyn_cast<CallBase>(MI);
       auto Ops = Call ? Call->args() : MI->operands();
       if (any_of(Ops, [&DB, MinBW](Use &U) {
-            // A shift amount is not a value operand: the narrowed shift is
-            // poison iff the amount is >= MinBW, regardless of which result
-            // bits are demanded.
-            //
-            // DemandedBits can't answer this. In particular, it reports no
-            // demanded bits for uses by dead instructions and we can produced
-            // more poisonous code if we use this information for narrowing.
+            // Only narrow shifts by constants < MinBW, otherwise the narrow
+            // shift may become more poisonous. We can't rely on the demanded
+            // bits of the amount: they are zero when the shift result is dead.
             if (isa<ShlOperator, LShrOperator, AShrOperator>(U.getUser()) &&
                 U.getOperandNo() == 1) {
               auto *CI = dyn_cast<ConstantInt>(U);
