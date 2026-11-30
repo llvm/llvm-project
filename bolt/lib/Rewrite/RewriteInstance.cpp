@@ -896,11 +896,14 @@ Error RewriteInstance::run() {
   adjustCommandLineOptions();
   discoverFileObjects();
 
-  if (opts::Instrument && !BC->IsStaticExecutable) {
+  if (BC->getRuntimeLibrary() && !BC->IsStaticExecutable) {
     if (Error E = discoverRtInitAddress())
       return E;
-    if (Error E = discoverRtFiniAddress())
-      return E;
+    // Only the instrumentation runtime library has a finalization hook.
+    if (opts::Instrument) {
+      if (Error E = discoverRtFiniAddress())
+        return E;
+    }
   }
 
   preprocessProfileData();
@@ -943,11 +946,13 @@ Error RewriteInstance::run() {
 
   updateMetadata();
 
-  if (opts::Instrument && !BC->IsStaticExecutable) {
+  if (BC->getRuntimeLibrary() && !BC->IsStaticExecutable) {
     if (Error E = updateRtInitReloc())
       return E;
-    if (Error E = updateRtFiniReloc())
-      return E;
+    if (opts::Instrument) {
+      if (Error E = updateRtFiniReloc())
+        return E;
+    }
   }
 
   if (opts::OutputFilename == "/dev/null") {
@@ -1600,7 +1605,7 @@ void RewriteInstance::discoverBOLTReserved() {
 }
 
 Error RewriteInstance::discoverRtInitAddress() {
-  if (BC->HasInterpHeader && opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT)
+  if (opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT)
     return Error::success();
 
   // Use DT_INIT if it's available.
@@ -1610,10 +1615,19 @@ Error RewriteInstance::discoverRtInitAddress() {
   }
 
   if (!BC->InitArrayAddress || !BC->InitArraySize) {
+    if (BC->InitAddress && opts::RuntimeLibInitHook == opts::RLIH_INIT_ARRAY)
+      return createStringError(
+          std::errc::not_supported,
+          "selected init_array hook requires DT_INIT_ARRAY");
     return createStringError(std::errc::not_supported,
-                             "Instrumentation of shared library needs either "
+                             "Runtime library initialization needs either "
                              "DT_INIT or DT_INIT_ARRAY");
   }
+
+  if (!BC->HasRelocations)
+    return createStringError(std::errc::not_supported,
+                             "init_array hook requires relocations (link "
+                             "with --emit-relocs)");
 
   if (*BC->InitArraySize < BC->AsmInfo->getCodePointerSize()) {
     return createStringError(std::errc::not_supported,
@@ -1634,6 +1648,13 @@ Error RewriteInstance::discoverRtInitAddress() {
     if (BC->getRelocationHandler().isRelative(Reloc->Type)) {
       BC->StartFunctionAddress = Reloc->Addend;
     } else {
+      if (opts::Hugify && !opts::Instrument && !BC->HasFixedLoadAddress &&
+          Reloc->Symbol)
+        return createStringError(
+            std::errc::not_supported,
+            "first .init_array entry is resolved by the dynamic loader and "
+            "hugify cannot keep that lookup (hook DT_INIT if the library has "
+            "one, or bind the symbol locally)");
       MCSymbol *Sym = Reloc->Symbol;
       if (!Sym)
         return createStringError(
@@ -1705,7 +1726,7 @@ Error RewriteInstance::discoverRtFiniAddress() {
 
 Error RewriteInstance::updateRtInitReloc() {
   const RelocationHandler &RH = BC->getRelocationHandler();
-  if (BC->HasInterpHeader && opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT)
+  if (opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT)
     return Error::success();
 
   // Updating DT_INIT is handled by patchELFDynamic.
@@ -2737,8 +2758,20 @@ void RewriteInstance::adjustCommandLineOptions() {
     exit(1);
   }
 
-  if (opts::Instrument && opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT &&
-      !BC->HasInterpHeader && !BC->IsStaticExecutable) {
+  // The dynamic loader does not call the ELF entry point of a shared library.
+  // A position-independent input with PT_DYNAMIC but neither PT_INTERP nor
+  // DF_1_PIE is therefore hooked through DT_INIT or .init_array. For --hugify,
+  // an explicitly selected entry_point is kept if the entry point is not zero
+  // (such a file may be an executable that is run directly), and an executable
+  // with a fixed load address keeps its entry point.
+  const bool UseDefaultDsoHook =
+      !BC->HasFixedLoadAddress &&
+      (!opts::RuntimeLibInitHook.getNumOccurrences() ||
+       !BC->StartFunctionAddress.value_or(0));
+  if (BC->getRuntimeLibrary() &&
+      opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT &&
+      !BC->HasInterpHeader && !BC->IsStaticExecutable &&
+      (opts::Instrument || UseDefaultDsoHook)) {
     BC->errs()
         << "BOLT-WARNING: adjusted runtime-lib-init-hook to 'init' due to "
            "absence of INTERP header\n";
@@ -6589,8 +6622,7 @@ void RewriteInstance::patchELFDynamic(ELFObjectFile<ELFT> *File) {
         }
       }
       if (RtLibrary && Dyn.getTag() == ELF::DT_INIT &&
-          (opts::RuntimeLibInitHook == opts::RLIH_INIT ||
-           (!opts::Instrument && !BC->HasInterpHeader))) {
+          opts::RuntimeLibInitHook == opts::RLIH_INIT) {
         if (auto Addr = RtLibrary->getRuntimeStartAddress()) {
           NewDE.d_un.d_ptr = Addr;
           BC->outs()
