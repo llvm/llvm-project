@@ -4229,8 +4229,8 @@ struct AAIsDeadFloating : public AAIsDeadValueImpl {
         A.deleteAfterManifest(*I);
         for (size_t i = 0; i < AssumeOnlyInst.size(); ++i) {
           Instruction *AOI = AssumeOnlyInst[i];
-          for (auto *Usr : AOI->users())
-            AssumeOnlyInst.insert(cast<Instruction>(Usr));
+          for (Instruction *Usr : AOI->users())
+            AssumeOnlyInst.insert(Usr);
           A.deleteAfterManifest(*AOI);
         }
         return ChangeStatus::CHANGED;
@@ -6628,9 +6628,6 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
   void initialize(Attributor &A) override {
     AAHeapToStack::initialize(A);
 
-    const Function *F = getAnchorScope();
-    const auto *TLI = A.getInfoCache().getTargetLibraryInfoForFunction(*F);
-
     auto AllocationIdentifierCB = [&](Instruction &I) {
       CallBase *CB = dyn_cast<CallBase>(&I);
       if (!CB)
@@ -6642,7 +6639,7 @@ struct AAHeapToStackFunction final : public AAHeapToStack {
       // To do heap to stack, we need to know that the allocation itself is
       // removable once uses are rewritten, and that we can initialize the
       // alloca to the same pattern as the original allocation result.
-      if (isRemovableAlloc(CB, TLI)) {
+      if (isRemovableAlloc(CB)) {
         auto *I8Ty = Type::getInt8Ty(CB->getParent()->getContext());
         if (nullptr != getInitialValueOfAllocation(CB, I8Ty)) {
           AllocationInfo *AI = new (A.Allocator) AllocationInfo{CB};
@@ -10925,6 +10922,7 @@ struct AAPotentialValuesImpl : AAPotentialValues {
   virtual void addValue(Attributor &A, StateType &State, Value &V,
                         const Instruction *CtxI, AA::ValueScope S,
                         Function *AnchorScope) const {
+    assert(S != 0 && (S & ~AA::AnyScope) == 0 && "invalid value scope!");
 
     IRPosition ValIRP = IRPosition::value(V);
     if (auto *CB = dyn_cast_or_null<CallBase>(CtxI)) {
@@ -10994,7 +10992,7 @@ struct AAPotentialValuesImpl : AAPotentialValues {
         return false;
 
       for (auto &It : Values)
-        ValueScopeMap[It] += CS;
+        ValueScopeMap[It] |= CS;
     }
     for (auto &It : ValueScopeMap)
       addValue(A, getState(), *It.first.getValue(), It.first.getCtxI(),
