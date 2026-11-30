@@ -6030,9 +6030,6 @@ def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way
 // NVVM compare and set Op
 //===----------------------------------------------------------------------===//
 
-defvar CompareAndSetType = AnyTypeOf<[FixedVectorOfLengthAndType<[4], [I8]>,
-                                      FixedVectorOfLengthAndType<[2], [I16]>]>;
-
 def NVVM_CompareAndSetOp : NVVM_SingleResultIntrinsicOp<"compare.and.set",
     [Pure, SameOperandsAndResultType, NVVMRequiresSMf<[107]>]> {
   let summary = "Compare two values and return boolean mask of 1's or 0's";
@@ -6057,6 +6054,9 @@ def NVVM_CompareAndSetOp : NVVM_SingleResultIntrinsicOp<"compare.and.set",
 
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#comparison-and-selection-instructions-set)
   }];
+
+  defvar CompareAndSetType = AnyTypeOf<[FixedVectorOfLengthAndType<[4], [I8]>,
+                                        FixedVectorOfLengthAndType<[2], [I16]>]>;
 
   let arguments = (ins
     CompareAndSetType:$a,
