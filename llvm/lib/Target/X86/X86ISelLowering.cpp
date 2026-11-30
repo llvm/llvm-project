@@ -32701,14 +32701,14 @@ static SDValue LowerRotate(SDValue Op, const X86Subtarget &Subtarget,
   MVT ExtSVT = MVT::getIntegerVT(2 * EltSizeInBits);
   MVT ExtVT = MVT::getVectorVT(ExtSVT, NumElts / 2);
 
-  SDValue AmtMask = DAG.getConstant(EltSizeInBits - 1, DL, VT);
-  SDValue AmtMod = DAG.getNode(ISD::AND, DL, VT, Amt, AmtMask);
-
   // Attempt to fold as unpack(x,x) << zext(splat(y)):
   // rotl(x,y) -> (unpack(x,x) << (y & (bw-1))) >> bw.
   // rotr(x,y) -> (unpack(x,x) >> (y & (bw-1))).
   int BaseRotAmtIdx = -1;
-  if (SDValue BaseRotAmt = DAG.getSplatSourceVector(AmtMod, BaseRotAmtIdx)) {
+  if (SDValue BaseRotAmt = DAG.getSplatSourceVector(Amt, BaseRotAmtIdx)) {
+    MVT AmtVT = BaseRotAmt.getSimpleValueType();
+    assert(AmtVT.getScalarSizeInBits() == EltSizeInBits &&
+           "Shift amount mismatch");
     if (EltSizeInBits == 16 && Subtarget.hasSSE41()) {
       unsigned FunnelOpc = IsROTL ? ISD::FSHL : ISD::FSHR;
       return DAG.getNode(FunnelOpc, DL, VT, R, R, Amt);
@@ -32716,6 +32716,8 @@ static SDValue LowerRotate(SDValue Op, const X86Subtarget &Subtarget,
     unsigned ShiftX86Opc = IsROTL ? X86ISD::VSHLI : X86ISD::VSRLI;
     SDValue Lo = DAG.getBitcast(ExtVT, getUnpackl(DAG, DL, VT, R, R));
     SDValue Hi = DAG.getBitcast(ExtVT, getUnpackh(DAG, DL, VT, R, R));
+    BaseRotAmt = DAG.getNode(ISD::AND, DL, AmtVT, BaseRotAmt,
+                             DAG.getConstant(EltSizeInBits - 1, DL, AmtVT));
     Lo = getTargetVShiftNode(ShiftX86Opc, DL, ExtVT, Lo, BaseRotAmt,
                              BaseRotAmtIdx, Subtarget, DAG);
     Hi = getTargetVShiftNode(ShiftX86Opc, DL, ExtVT, Hi, BaseRotAmt,
@@ -32724,6 +32726,8 @@ static SDValue LowerRotate(SDValue Op, const X86Subtarget &Subtarget,
   }
 
   bool ConstantAmt = ISD::isBuildVectorOfConstantSDNodes(Amt);
+  SDValue AmtMask = DAG.getConstant(EltSizeInBits - 1, DL, VT);
+  SDValue AmtMod = DAG.getNode(ISD::AND, DL, VT, Amt, AmtMask);
   unsigned ShiftOpc = IsROTL ? ISD::SHL : ISD::SRL;
 
   // Attempt to fold as unpack(x,x) << zext(y):
