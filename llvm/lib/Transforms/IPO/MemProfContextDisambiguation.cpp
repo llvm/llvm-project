@@ -35,6 +35,7 @@
 #include "llvm/Analysis/ModuleSummaryAnalysis.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Bitcode/BitcodeReader.h"
+#include "llvm/IR/Constants.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/ModuleSummaryIndex.h"
@@ -150,6 +151,9 @@ STATISTIC(NumCallsAssignedTrimmedInlinedContexts,
 STATISTIC(NumTrimmedInlinedContextIds,
           "Number of (duplicated) context ids for contexts trimmed within a "
           "call's inlined stack id sequence");
+STATISTIC(NumFuncsSkippedUnsafeToClone,
+          "Number of functions with memprof metadata or summaries not "
+          "considered for cloning because copying them is unsafe");
 
 namespace llvm {
 extern cl::opt<bool> MemProfReportHintedSizes;
@@ -2782,6 +2786,24 @@ CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::getStackNodesForCallsite(
   return StackNodes;
 }
 
+// Returns true if the address of one of F's blocks escapes F, e.g. through a
+// computed-goto jump table in a global variable. CloneFunction only remaps
+// block addresses used within the function body, so a clone of such a function
+// would load the original function's block addresses and jump into the
+// original function. This is the condition ModuleSummaryAnalysis uses to mark a
+// function not eligible for import.
+static bool hasEscapingBlockAddress(const Function &F) {
+  for (const BasicBlock &BB : F) {
+    if (!BB.hasAddressTaken())
+      continue;
+    for (const User *U :
+         BlockAddress::get(const_cast<BasicBlock *>(&BB))->users())
+      if (!isa<CallBrInst>(U))
+        return true;
+  }
+  return false;
+}
+
 ModuleCallsiteContextGraph::ModuleCallsiteContextGraph(
     Module &M,
     llvm::function_ref<OptimizationRemarkEmitter &(Function *)> OREGetter)
@@ -2791,6 +2813,25 @@ ModuleCallsiteContextGraph::ModuleCallsiteContextGraph(
   // must be sorted.
   std::map<uint64_t, uint32_t> TotalSizeToContextIdTopNCold;
   for (auto &F : M) {
+    // Don't consider functions whose block addresses escape for cloning (see
+    // hasEscapingBlockAddress). Strip their memprof metadata so their
+    // allocations keep the default behavior.
+    if (hasEscapingBlockAddress(F)) {
+      bool HasMemProfMetadata = false;
+      for (auto &BB : F) {
+        for (auto &I : BB) {
+          if (!I.getMetadata(LLVMContext::MD_memprof) &&
+              !I.getMetadata(LLVMContext::MD_callsite))
+            continue;
+          HasMemProfMetadata = true;
+          I.setMetadata(LLVMContext::MD_memprof, nullptr);
+          I.setMetadata(LLVMContext::MD_callsite, nullptr);
+        }
+      }
+      if (HasMemProfMetadata)
+        NumFuncsSkippedUnsafeToClone++;
+      continue;
+    }
     std::vector<CallInfo> CallsWithMetadata;
     for (auto &BB : F) {
       for (auto &I : BB) {
@@ -2946,6 +2987,16 @@ IndexCallsiteContextGraph::IndexCallsiteContextGraph(
       auto *FS = dyn_cast<FunctionSummary>(S.get());
       if (!FS)
         continue;
+      // ModuleSummaryAnalysis marks functions whose block addresses escape as
+      // not eligible for import (see hasEscapingBlockAddress), along with
+      // other functions that are unsafe to copy into another function. Don't
+      // consider those for cloning. Their allocation versions stay unassigned,
+      // so the backends leave those allocations with the default behavior.
+      if (FS->notEligibleToImport()) {
+        if (!FS->allocs().empty() || !FS->callsites().empty())
+          NumFuncsSkippedUnsafeToClone++;
+        continue;
+      }
       std::vector<CallInfo> CallsWithMetadata;
       if (!FS->allocs().empty()) {
         for (auto &AN : FS->mutableAllocs()) {
