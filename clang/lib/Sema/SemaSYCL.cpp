@@ -472,6 +472,7 @@ ClassTemplateDecl *SemaSYCL::GetSYCLKernelInfoClassTemplate() {
         Ctx, DC, /*L*/ Loc, DeclarationName(KernelInfoID), ParamList,
         KernelInfoDecl);
     KernelInfoDecl->setDescribedClassTemplate(SYCLKernelInfoClassTemplate);
+    SYCLKernelInfoClassTemplate->setImplicit();
     DC->addDecl(SYCLKernelInfoClassTemplate);
     SemaRef.addSynthesizedTopLevelDecl(SYCLKernelInfoClassTemplate);
   }
@@ -496,45 +497,36 @@ QualType SemaSYCL::GetSYCLKernelInfoClassSpecializationType(QualType KNT) {
     // KNT is not a dependent type, check for a previously synthesized explicit
     // specialization declaration.
     CanQualType CanonicalKNT = Ctx.getCanonicalType(KNT);
-    auto IT = SYCLKernelInfoClassTemplateSpecializations.find(CanonicalKNT);
-    if (IT == SYCLKernelInfoClassTemplateSpecializations.end()) {
-      // No previous explicit specialization declaration found; synthesize one.
-      // KNT and KNTA are reassigned to avoid inadvertent use of a non-canonical
-      // type.
-      KNT = CanonicalKNT;
-      KNTA = TemplateArgument(KNT);
-
-      // Find the insertion position for the new specialization and ensure no
-      // such specialization already exists.
-      llvm::FoldingSetInsertToken InsertToken;
-      ClassTemplateSpecializationDecl *KernelInfoDecl =
-          KernelInfoTemplateDecl->findSpecialization(KNTA, InsertToken);
-      assert(KernelInfoDecl == nullptr &&
-             "__sycl_kernel_info specialization unexpectedly already exists");
-
-      // Declare the explicit specialization, register it with the class
-      // template, and add it to the corresponding DeclContext.
+    TemplateArgument CanonicalKNTA = TemplateArgument(CanonicalKNT);
+    llvm::FoldingSetInsertToken InsertToken;
+    ClassTemplateSpecializationDecl *KernelInfoDecl =
+        KernelInfoTemplateDecl->findSpecialization(CanonicalKNTA, InsertToken);
+    if (!KernelInfoDecl) {
+      // No previous explicit specialization declaration found. Declare one,
+      // register it with the class template, and add it to the corresponding
+      // DeclContext.
       DeclContext *DC = KernelInfoTemplateDecl->getDeclContext();
       SourceLocation Loc;
       KernelInfoDecl = ClassTemplateSpecializationDecl::Create(
           Ctx, KernelInfoTemplateDecl->getTemplatedDecl()->getTagKind(), DC,
-          /*StartLoc*/ Loc, /*IdLoc*/ Loc, KernelInfoTemplateDecl, KNTA,
-          /*StrictPackMatch*/ false, /*PrevDecl*/ nullptr);
+          /*StartLoc*/ Loc, /*IdLoc*/ Loc, KernelInfoTemplateDecl,
+          CanonicalKNTA, /*StrictPackMatch*/ false, /*PrevDecl*/ nullptr);
+      KernelInfoDecl->setImplicit();
       KernelInfoDecl->setSpecializationKind(TSK_ExplicitSpecialization);
       KernelInfoTemplateDecl->AddSpecialization(KernelInfoDecl, InsertToken);
       DC->addDecl(KernelInfoDecl);
       SemaRef.addSynthesizedTopLevelDecl(KernelInfoDecl);
-
-      // Cache the new declaration for subsequent calls.
-      SYCLKernelInfoClassTemplateSpecializations.insert(
-          std::make_pair(CanonicalKNT, KernelInfoDecl));
-
-      // Retrieve the canonical underlying type to use for the returned
-      // specialization type.
-      UnderlyingKernelInfoType = Ctx.getCanonicalTagType(KernelInfoDecl);
-    } else {
-      UnderlyingKernelInfoType = Ctx.getCanonicalTagType(IT->second);
     }
+
+    // Validate that a specialization that is not an explicit specialization
+    // wasn't somehow created and found.
+    assert(
+        KernelInfoDecl->isExplicitSpecialization() &&
+        "__sycl_kernel_info specialization is not an explicit specialization");
+
+    // Retrieve the canonical underlying type to use for the returned
+    // specialization type.
+    UnderlyingKernelInfoType = Ctx.getCanonicalTagType(KernelInfoDecl);
   }
 
   QualType KernelInfoType = Ctx.getTemplateSpecializationType(
@@ -591,6 +583,7 @@ void BuildSYCLKernelInfoClassSpecializationDefn(Sema &SemaRef, QualType KNT) {
       Ctx.Idents.get("kernel_name", tok::TokenKind::identifier);
   TypeAliasDecl *KernelNameTypeAliasDecl = TypeAliasDecl::Create(
       Ctx, KernelInfoDecl, Loc, Loc, &KernelNameTypeAliasID, TSI);
+  KernelNameTypeAliasDecl->setImplicit();
   KernelNameTypeAliasDecl->setAccess(AS_public);
   KernelInfoDecl->addDecl(KernelNameTypeAliasDecl);
 
@@ -608,6 +601,7 @@ void BuildSYCLKernelInfoClassSpecializationDefn(Sema &SemaRef, QualType KNT) {
   Expr *KernelNameExpr =
       StringLiteral::Create(Ctx, KernelName, StringLiteralKind::Ordinary,
                             /*Pascal*/ false, KernelNameArrayTy, Loc);
+  KernelEntryPointNameDecl->setImplicit();
   KernelEntryPointNameDecl->setConstexpr(true);
   KernelEntryPointNameDecl->setImplicitlyInline();
   KernelEntryPointNameDecl->setAccess(AS_public);
@@ -704,7 +698,7 @@ ExprResult BuildSYCLKernelLaunchIdExpr(Sema &SemaRef, FunctionDecl *FD,
 }
 
 // Constructs the arguments to be passed for the SYCL kernel launch call.
-// The arguments are the parameters of 'FD' passed as move-elligible xvalues.
+// The arguments are the parameters of 'FD' passed as move-eligible xvalues.
 // Returns true on error and false otherwise.
 bool BuildSYCLKernelLaunchCallArgs(Sema &SemaRef, FunctionDecl *FD,
                                    SmallVectorImpl<Expr *> &Args,

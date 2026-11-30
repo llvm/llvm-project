@@ -30,12 +30,6 @@ class SemaSYCL : public SemaBase {
   /// by GetSYCLKernelInfoClassTemplate().
   ClassTemplateDecl *SYCLKernelInfoClassTemplate = nullptr;
 
-  /// SYCLKernelInfoClassTemplateSpecializations maps SYCL kernel name types
-  /// to their corresponding synthesized explicit specialization declarations
-  /// of the SYCL kernel info class template.
-  llvm::DenseMap<CanQualType, ClassTemplateSpecializationDecl *>
-      SYCLKernelInfoClassTemplateSpecializations;
-
 public:
   SemaSYCL(Sema &S);
 

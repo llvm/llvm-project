@@ -96,7 +96,8 @@ struct TestKernelWithDepsKernelInfo {
 
 TEST(Event, GetWaitListWithSetKernelParametersAndLaunch) {
   mock::MockWrapper Mock;
-  sycl::unittests::ScopedKernelRegistration Registration{"TestKernelWithDeps"};
+  sycl::unittests::ScopedKernelRegistration Registration{
+      TestKernelWithDepsKernelInfo::kernel_entry_point_name};
 
   platform P = device(default_selector_v).get_platform();
   auto &PlatformImpl = *detail::getSyclObjImpl(P);

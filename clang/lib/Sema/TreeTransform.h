@@ -13687,7 +13687,7 @@ StmtResult TreeTransform<Derived>::TransformUnresolvedSYCLKernelCallStmt(
   // dependent. Ensure that is so and retrieve a non-dependent kernel info
   // specialization type. The call to GetSYCLKernelInfoClassSpecializationType()
   // doesn't just retrieve the type; it also builds an explicit specialization
-  // decaration. A declaration of the explicit specialization must be built
+  // declaration. A declaration of the explicit specialization must be built
   // before the following expression translations are transformed. Otherwise,
   // those transformations would trigger an implicit instantiation of the kernel
   // info type when explicit template arguments are transformed which would

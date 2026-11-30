@@ -338,7 +338,7 @@ namespace bad7 {
 
 // No matching function for call to sycl_kernel_launch; substitution failure.
 namespace bad8 {
-  // expected-note@+2 {{candidate template ignored: substitution failure [with KI = __sycl_kernel_info<BADKN<8, 0>>, KT = BADKT<8>]: no type named 'no_such_type' in 'BADKT<8>'}}
+  // expected-note@+2 {{candidate template ignored: substitution failure [with KI = __sycl_kernel_info<BADKN<8>>, KT = BADKT<8>]: no type named 'no_such_type' in 'BADKT<8>'}}
   template<typename KI, typename KT, typename T = typename KT::no_such_type>
   void sycl_kernel_launch(KT);
   // expected-error@+4 {{no matching function for call to 'sycl_kernel_launch'}}
