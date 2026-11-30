@@ -26,7 +26,7 @@ namespace __asan {
 
 // Return true if we can quickly decide that the region is unpoisoned.
 // We assume that a redzone is at least 16 bytes.
-static inline bool QuickCheckForUnpoisonedRegion(uptr beg, uptr size) {
+static inline bool FastCheckForUnpoisonedRegion(uptr beg, uptr size) {
   if (UNLIKELY(size == 0 || size > sizeof(uptr) * ASAN_SHADOW_GRANULARITY))
     return !size;
 
@@ -62,7 +62,7 @@ struct AsanInterceptorContext {
       GET_STACK_TRACE_FATAL_HERE;                                          \
       ReportStringFunctionSizeOverflow(__offset, __size, isWrite, &stack); \
     }                                                                      \
-    if (UNLIKELY(!QuickCheckForUnpoisonedRegion(__offset, __size)) &&      \
+    if (UNLIKELY(!FastCheckForUnpoisonedRegion(__offset, __size)) &&       \
         (__bad = __asan_region_is_poisoned(__offset, __size))) {           \
       AsanInterceptorContext* _ctx = (AsanInterceptorContext*)ctx;         \
       bool suppressed = false;                                             \
