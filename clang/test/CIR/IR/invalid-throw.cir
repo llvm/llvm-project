@@ -38,6 +38,65 @@ cir.func @throw_with_as2(%exception: !cir.ptr<!s32i>, %type_info: !cir.ptr<!u8i,
 !u8i = !cir.int<u, 8>
 !void = !cir.void
 
+module {
+
+cir.func @throw_with_missing_type_info(%exception: !cir.ptr<!s32i>, %dtor: !cir.ptr<!void>) {
+  %type_info = cir.const #cir.global_view<@missing_type_info> : !cir.ptr<!u8i>
+  // expected-error @below {{'cir.throw' op type_info symbol '@missing_type_info' does not reference a valid cir.global}}
+  cir.throw %exception, %type_info, %dtor : !cir.ptr<!s32i>, !cir.ptr<!u8i>, !cir.ptr<!void>
+  cir.unreachable
+}
+
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!void = !cir.void
+
+module {
+
+cir.func private @not_type_info()
+
+cir.func @throw_with_function_as_type_info(%exception: !cir.ptr<!s32i>, %dtor: !cir.ptr<!void>) {
+  %type_info = cir.const #cir.global_view<@not_type_info> : !cir.ptr<!u8i>
+  // expected-error @below {{'cir.throw' op type_info symbol '@not_type_info' does not reference a valid cir.global}}
+  cir.throw %exception, %type_info, %dtor : !cir.ptr<!s32i>, !cir.ptr<!u8i>, !cir.ptr<!void>
+  cir.unreachable
+}
+
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!void = !cir.void
+
+module {
+
+cir.global "private" external @not_dtor : !s32i
+
+cir.func @try_throw_with_global_as_dtor(%exception: !cir.ptr<!s32i>, %type_info: !cir.ptr<!u8i>) {
+  %dtor_addr = cir.get_global @not_dtor : !cir.ptr<!s32i>
+  %dtor = cir.cast bitcast %dtor_addr : !cir.ptr<!s32i> -> !cir.ptr<!void>
+  // expected-error @below {{'cir.try_throw' op dtor symbol '@not_dtor' does not reference a valid cir.func}}
+  cir.try_throw %exception, %type_info, %dtor : !cir.ptr<!s32i>, !cir.ptr<!u8i>, !cir.ptr<!void> ^normal, ^unwind
+^normal:
+  cir.unreachable
+^unwind:
+  cir.unreachable
+}
+
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!void = !cir.void
+
 module attributes {
   dlti.dl_spec = #dlti.dl_spec<"dlti.global_memory_space" = 1 : ui64>
 } {
@@ -59,7 +118,7 @@ module attributes {
   dlti.dl_spec = #dlti.dl_spec<"dlti.global_memory_space" = 1 : ui64>
 } {
 cir.func @throw_with_dtor_as2(%exception: !cir.ptr<!s32i>, %type_info: !cir.ptr<!u8i, target_address_space(1)>, %dtor: !cir.ptr<!void, target_address_space(2)>) {
-  // expected-error @below {{'cir.throw' op destructor pointer must use the module's default address space}}
+  // expected-error @below {{'cir.throw' op destructor pointer must use the module's program address space}}
   cir.throw %exception, %type_info, %dtor : !cir.ptr<!s32i>, !cir.ptr<!u8i, target_address_space(1)>, !cir.ptr<!void, target_address_space(2)>
   cir.unreachable
 }
@@ -100,16 +159,16 @@ module attributes {
 
 // Different pointee types are valid when the address-space signature is the
 // same.
-cir.func @try_throw_one(%exception: !cir.ptr<!s32i, target_address_space(7)>, %type_info: !cir.ptr<!u8i, target_address_space(1)>, %dtor: !cir.ptr<!void, target_address_space(7)>) {
-  cir.try_throw %exception, %type_info, %dtor : !cir.ptr<!s32i, target_address_space(7)>, !cir.ptr<!u8i, target_address_space(1)>, !cir.ptr<!void, target_address_space(7)> ^normal, ^unwind
+cir.func @try_throw_one(%exception: !cir.ptr<!s32i, target_address_space(7)>, %type_info: !cir.ptr<!u8i, target_address_space(1)>, %dtor: !cir.ptr<!void>) {
+  cir.try_throw %exception, %type_info, %dtor : !cir.ptr<!s32i, target_address_space(7)>, !cir.ptr<!u8i, target_address_space(1)>, !cir.ptr<!void> ^normal, ^unwind
 ^normal:
   cir.unreachable
 ^unwind:
   cir.unreachable
 }
 
-cir.func @throw_two(%exception: !cir.ptr<!u8i, target_address_space(7)>, %type_info: !cir.ptr<!void, target_address_space(1)>, %dtor: !cir.ptr<!s32i, target_address_space(7)>) {
-  cir.throw %exception, %type_info, %dtor : !cir.ptr<!u8i, target_address_space(7)>, !cir.ptr<!void, target_address_space(1)>, !cir.ptr<!s32i, target_address_space(7)>
+cir.func @throw_two(%exception: !cir.ptr<!u8i, target_address_space(7)>, %type_info: !cir.ptr<!void, target_address_space(1)>, %dtor: !cir.ptr<!s32i>) {
+  cir.throw %exception, %type_info, %dtor : !cir.ptr<!u8i, target_address_space(7)>, !cir.ptr<!void, target_address_space(1)>, !cir.ptr<!s32i>
   cir.unreachable
 }
 

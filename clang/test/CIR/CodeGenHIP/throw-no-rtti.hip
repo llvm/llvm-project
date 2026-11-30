@@ -69,7 +69,8 @@ int main() {
 // CIR: %[[DTOR:.*]] = cir.cast bitcast %[[DTOR_ADDR]] : {{.*}} -> !cir.ptr<!void>
 // CIR: cir.throw %[[EXCEPTION]], %[[TYPE_INFO]], %[[DTOR]] : !cir.ptr<!rec_X>, !cir.ptr<!u8i, target_address_space(1)>, !cir.ptr<!void>
 
-// Host-side AMDGPU still emits RTTI in the target's global address space.
+// A non-offload AMDGPU compilation still emits RTTI in the target's global
+// address space.
 // AMDGPU-RTTI: cir.global {{.*}} target_address_space(1) @_ZTIi : !cir.ptr<!u8i, target_address_space(1)>
 // AMDGPU-RTTI: %[[TYPE_INFO:.*]] = cir.const #cir.global_view<@_ZTIi> : !cir.ptr<!u8i, target_address_space(1)>
 // AMDGPU-RTTI: cir.throw %{{.*}}, %[[TYPE_INFO]], %{{.*}} : !cir.ptr<!s32i>, !cir.ptr<!u8i, target_address_space(1)>, !cir.ptr<!void>

@@ -9634,7 +9634,10 @@ def CIR_VAArgOp : CIR_Op<"va_arg"> {
 // RTTI, and destructor pointers; a rethrow has no operands. The verifier checks
 // their required address spaces.
 class CIR_ThrowOpBase<string mnemonic, list<Trait> traits = []>
-    : CIR_Op<mnemonic, !listconcat(traits, [AttrSizedOperandSegments])> {
+    : CIR_Op<mnemonic, !listconcat(traits, [
+        AttrSizedOperandSegments,
+        DeclareOpInterfaceMethods<SymbolUserOpInterface>
+      ])> {
   let arguments = (ins
     Optional<CIR_PointerType>:$exception_ptr,
     Optional<CIR_PointerType>:$type_info,
@@ -9642,7 +9645,7 @@ class CIR_ThrowOpBase<string mnemonic, list<Trait> traits = []>
   );
 
   let extraClassDeclaration = [{
-    bool rethrows() { return !getExceptionPtr(); }
+    bool rethrows() { return getNumOperands() == 0; }
   }];
 
   let hasVerifier = 1;
@@ -9661,7 +9664,7 @@ def CIR_ThrowOp : CIR_ThrowOpBase<"throw"> {
     The absence of arguments for `cir.throw` means it rethrows.
 
     For the non-rethrow version, it has three operands: a pointer to the
-    exception object (likely allocated via `cir.alloc_exception`), the RTTI
+    exception object (likely allocated via `cir.alloc.exception`), the RTTI
     pointer and the destructor pointer. The latter two may be typed null
     pointers.
 
@@ -9677,7 +9680,7 @@ def CIR_ThrowOp : CIR_ThrowOpBase<"throw"> {
     // Type info for char const*
     cir.global "private" constant external @_ZTIPKc : !cir.ptr<!u8i>
     cir.if %cond {
-      %exception_addr = cir.alloc_exception 8 -> !cir.ptr<!void>
+      %exception_addr = cir.alloc.exception 8 -> !cir.ptr<!cir.ptr<!s8i>>
       ...
       // Store string addr for "Division by zero condition!"
       cir.store %string_addr, %exception_addr : !cir.ptr<!s8i>,
@@ -9685,7 +9688,7 @@ def CIR_ThrowOp : CIR_ThrowOpBase<"throw"> {
       %type_info = cir.const #cir.global_view<@_ZTIPKc> : !cir.ptr<!u8i>
       %dtor = cir.const #cir.ptr<null> : !cir.ptr<!void>
       cir.throw %exception_addr, %type_info, %dtor :
-        !cir.ptr<!cir.ptr<!u8i>>, !cir.ptr<!u8i>, !cir.ptr<!void>
+        !cir.ptr<!cir.ptr<!s8i>>, !cir.ptr<!u8i>, !cir.ptr<!void>
     ```
   }];
 
@@ -9770,9 +9773,10 @@ def CIR_AllocExceptionOp : CIR_Op<"alloc.exception"> {
     //   ...
     //   throw "...";
     cir.if %10 {
-        %11 = cir.alloc_exception 8 -> !cir.ptr<!void>
+        %11 = cir.alloc.exception 8 -> !cir.ptr<!void>
         ... // store exception content into %11
-        cir.throw %11 : !cir.ptr<!cir.ptr<!u8i>>, ...
+        cir.throw %11, %type_info, %dtor :
+          !cir.ptr<!void>, !cir.ptr<!u8i>, !cir.ptr<!void>
     ```
   }];
 

@@ -1,0 +1,40 @@
+// RUN: cir-opt %s -cir-to-llvm | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+
+module attributes {
+  cir.triple = "amdgcn-amd-amdhsa",
+  dlti.dl_spec = #dlti.dl_spec<
+    "dlti.global_memory_space" = 1 : ui64>
+} {
+  cir.func private @__gxx_personality_v0(...) -> !s32i
+  cir.global "private" constant external target_address_space(1) @_ZTIi : !cir.ptr<!u8i, target_address_space(1)>
+
+  cir.func @typed_catch_and_filter() personality(@__gxx_personality_v0) {
+    %exception_ptr, %type_id =
+        cir.eh.inflight_exception [@_ZTIi] filter [@_ZTIi]
+    %catch_type_id = cir.eh.typeid @_ZTIi
+    cir.return
+  }
+
+  cir.func @empty_filter() personality(@__gxx_personality_v0) {
+    %exception_ptr, %type_id = cir.eh.inflight_exception filter []
+    cir.return
+  }
+}
+
+// CHECK: llvm.mlir.global external constant @_ZTIi() {addr_space = 1 : i32
+// CHECK-LABEL: llvm.func @typed_catch_and_filter()
+// CHECK: %[[FILTER_UNDEF:.*]] = llvm.mlir.undef : !llvm.array<1 x ptr<1>>
+// CHECK: %[[FILTER_TYPE_INFO:.*]] = llvm.mlir.addressof @_ZTIi : !llvm.ptr<1>
+// CHECK: %[[FILTER:.*]] = llvm.insertvalue %[[FILTER_TYPE_INFO]], %[[FILTER_UNDEF]][0] : !llvm.array<1 x ptr<1>>
+// CHECK: %[[CATCH_TYPE_INFO:.*]] = llvm.mlir.addressof @_ZTIi : !llvm.ptr<1>
+// CHECK: llvm.landingpad (catch %[[CATCH_TYPE_INFO]] : !llvm.ptr<1>) (filter %[[FILTER]] : !llvm.array<1 x ptr<1>>)
+// CHECK: %[[TYPE_ID_ADDR:.*]] = llvm.mlir.addressof @_ZTIi : !llvm.ptr<1>
+// CHECK: %[[TYPE_ID_CAST:.*]] = llvm.addrspacecast %[[TYPE_ID_ADDR]] : !llvm.ptr<1> to !llvm.ptr
+// CHECK: llvm.intr.eh.typeid.for %[[TYPE_ID_CAST]] : (!llvm.ptr) -> i32
+
+// CHECK-LABEL: llvm.func @empty_filter()
+// CHECK: %[[EMPTY_FILTER:.*]] = llvm.mlir.zero : !llvm.array<0 x ptr>
+// CHECK: llvm.landingpad (filter %[[EMPTY_FILTER]] : !llvm.array<0 x ptr>)

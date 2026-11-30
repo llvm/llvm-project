@@ -5423,8 +5423,12 @@ static mlir::LogicalResult verifyThrowOpImpl(ThrowOpTy op) {
     return op.emitOpError("expects an enclosing module");
 
   cir::CIRDataLayout dataLayout(module);
-  auto defaultAddrSpace = dataLayout.getDefaultAddrSpace(op.getContext());
-  auto globalAddrSpace = dataLayout.getDefaultGlobalsAddrSpace(op.getContext());
+  mlir::ptr::MemorySpaceAttrInterface defaultAddrSpace =
+      dataLayout.getDefaultAddrSpace(op.getContext());
+  mlir::ptr::MemorySpaceAttrInterface globalAddrSpace =
+      dataLayout.getDefaultGlobalsAddrSpace(op.getContext());
+  mlir::ptr::MemorySpaceAttrInterface programAddrSpace =
+      dataLayout.getProgramAddrSpace(op.getContext());
 
   auto getAddrSpace = [](mlir::Value operand) {
     return mlir::cast<cir::PointerType>(operand.getType()).getAddrSpace();
@@ -5438,9 +5442,54 @@ static mlir::LogicalResult verifyThrowOpImpl(ThrowOpTy op) {
     return op.emitOpError(
         "type_info pointer must use the module's global address space");
 
-  if (getAddrSpace(op.getDtor()) != defaultAddrSpace)
+  if (getAddrSpace(op.getDtor()) != programAddrSpace)
     return op.emitOpError(
-        "destructor pointer must use the module's default address space");
+        "destructor pointer must use the module's program address space");
+
+  return mlir::success();
+}
+
+static mlir::FlatSymbolRefAttr getThrowOperandSymbol(mlir::Value operand) {
+  while (cir::CastOp castOp = operand.getDefiningOp<cir::CastOp>()) {
+    if (!castOp.isAllocaPreservingCast())
+      break;
+    operand = castOp.getSrc();
+  }
+
+  if (cir::ConstantOp constOp = operand.getDefiningOp<cir::ConstantOp>()) {
+    if (auto globalView =
+            mlir::dyn_cast<cir::GlobalViewAttr>(constOp.getValue()))
+      return globalView.getSymbol();
+  }
+  if (cir::GetGlobalOp getGlobal = operand.getDefiningOp<cir::GetGlobalOp>())
+    return getGlobal.getNameAttr();
+  return {};
+}
+
+template <typename ThrowOpTy>
+static mlir::LogicalResult
+verifyThrowOpSymbolUsesImpl(ThrowOpTy op,
+                            mlir::SymbolTableCollection &symbolTable) {
+  if (!op.getTypeInfo() || !op.getDtor())
+    return mlir::success();
+
+  if (mlir::FlatSymbolRefAttr typeInfoSymbol =
+          getThrowOperandSymbol(op.getTypeInfo())) {
+    mlir::Operation *symbol =
+        symbolTable.lookupNearestSymbolFrom(op, typeInfoSymbol);
+    if (!mlir::isa_and_nonnull<cir::GlobalOp>(symbol))
+      return op.emitOpError("type_info symbol '")
+             << typeInfoSymbol << "' does not reference a valid cir.global";
+  }
+
+  if (mlir::FlatSymbolRefAttr dtorSymbol =
+          getThrowOperandSymbol(op.getDtor())) {
+    mlir::Operation *symbol =
+        symbolTable.lookupNearestSymbolFrom(op, dtorSymbol);
+    if (!mlir::isa_and_nonnull<cir::FuncOp>(symbol))
+      return op.emitOpError("dtor symbol '")
+             << dtorSymbol << "' does not reference a valid cir.func";
+  }
 
   return mlir::success();
 }
@@ -5449,6 +5498,16 @@ mlir::LogicalResult cir::ThrowOp::verify() { return verifyThrowOpImpl(*this); }
 
 mlir::LogicalResult cir::TryThrowOp::verify() {
   return verifyThrowOpImpl(*this);
+}
+
+mlir::LogicalResult
+cir::ThrowOp::verifySymbolUses(mlir::SymbolTableCollection &symbolTable) {
+  return verifyThrowOpSymbolUsesImpl(*this, symbolTable);
+}
+
+mlir::LogicalResult
+cir::TryThrowOp::verifySymbolUses(mlir::SymbolTableCollection &symbolTable) {
+  return verifyThrowOpSymbolUsesImpl(*this, symbolTable);
 }
 
 //===----------------------------------------------------------------------===//
