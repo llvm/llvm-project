@@ -2582,10 +2582,7 @@ bool llvm::collectCompressedPtrs(
   auto GetCompressedPtrSCEV = [&](Value *Ptr,
                                   Type *AccessTy) -> const SCEVAddRecExpr * {
     using namespace SCEVPatternMatch;
-    // TODO: Take into account the non-wrap flags of the MD when rewriting the
-    // SCEV expressions for pointers. This should allow folding away zext/sext
-    // operations.
-    const SCEV *PtrSCEV =
+    SCEVUse PtrSCEV =
         SCEVParameterRewriter::rewrite(SE.getSCEV(Ptr), SE, PhiMap);
 
     // Check the pointer is described by an add recurrence with a step matching
