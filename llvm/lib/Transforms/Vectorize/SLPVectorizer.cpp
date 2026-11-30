@@ -182,15 +182,16 @@ struct ReductionVectorPart {
 };
 } // namespace
 
-namespace llvm::slpvectorizer {
+namespace {
 class HorizontalReduction;
-} // namespace llvm::slpvectorizer
+} // namespace
 
 struct SLPGraphView;
 
 /// Bottom Up SLP Vectorizer.
 class slpvectorizer::BoUpSLP {
   class TreeEntry;
+  class CandidateState;
   class ScheduleEntity;
   class ScheduleData;
   class ScheduleCopyableData;
@@ -436,6 +437,9 @@ public:
   std::optional<std::pair<Type *, bool>> getRootNodeTypeWithNoCast() const {
     return Candidate.getRootNodeTypeWithNoCast();
   }
+
+  /// Returns the state of the graph being built.
+  const CandidateState &getCandidate() const { return Candidate; }
 
   /// Returns reduction type after minbitdth analysis.
   FixedVectorType *getReductionType() const {
@@ -2349,6 +2353,22 @@ public:
 
   ~BoUpSLP();
 
+  /// \returns the scale of the given tree entry to the loop iteration.
+  /// \p Scalar is the scalar value from the entry, if using the parent for the
+  /// external use.
+  /// \p U is the user of the vectorized value from the entry, if using the
+  /// parent for the external use.
+  uint64_t getScaleToLoopIterations(const TreeEntry &TE,
+                                    Value *Scalar = nullptr,
+                                    Instruction *U = nullptr);
+
+  /// \returns the product of trip counts of the loop \p L and all of its
+  /// enclosing loops. Unlike the state kept by getScaleToLoopIterations(),
+  /// this helper depends only on the loop structure and is independent of
+  /// per-entry operand invariance. Returns 1 when loop-aware cost modeling
+  /// is disabled or \p L is null.
+  uint64_t getLoopNestScale(const Loop *L);
+
 private:
   /// Checks that every instruction appears once in the list and if not, packs
   /// them, building \p ReuseShuffleIndices mask and mutating \p VL. The list of
@@ -2446,22 +2466,6 @@ private:
   /// non-widened strided load/store node with the reverse order, the root
   /// instruction is the last one, otherwise it is the main operation.
   Instruction *getRootEntryInstruction(const TreeEntry &Entry) const;
-
-  /// \returns the scale of the given tree entry to the loop iteration.
-  /// \p Scalar is the scalar value from the entry, if using the parent for the
-  /// external use.
-  /// \p U is the user of the vectorized value from the entry, if using the
-  /// parent for the external use.
-  uint64_t getScaleToLoopIterations(const TreeEntry &TE,
-                                    Value *Scalar = nullptr,
-                                    Instruction *U = nullptr);
-
-  /// \returns the product of trip counts of the loop \p L and all of its
-  /// enclosing loops. Unlike the state kept by getScaleToLoopIterations(),
-  /// this helper depends only on the loop structure and is independent of
-  /// per-entry operand invariance. Returns 1 when loop-aware cost modeling
-  /// is disabled or \p L is null.
-  uint64_t getLoopNestScale(const Loop *L);
 
   /// \returns a refined execution scale for a gather/buildvector tree entry
   /// \p TE. The scale is computed as the average of per-lane execution
@@ -4688,7 +4692,6 @@ private:
   friend struct ::SLPGraphView;
   friend struct GraphTraits<SLPGraphView>;
   friend struct DOTGraphTraits<SLPGraphView>;
-  friend class HorizontalReduction;
 
   /// Contains all scheduling data for a basic block.
   /// It does not schedules instructions, which are not memory read/write
@@ -33352,7 +33355,7 @@ bool SLPVectorizerPass::tryToVectorizeList(ArrayRef<Value *> VL, BoUpSLP &R,
   return Changed;
 }
 
-namespace llvm::slpvectorizer {
+namespace {
 
 /// Model horizontal reductions.
 ///
@@ -34727,8 +34730,8 @@ public:
                      bool SameScaleFactor) const {
       if (!Phi || VectorizedTree || HasVectorizedSlices || Pos != 0 ||
           (OptReusedScalars && SameScaleFactor) ||
-          R.Candidate.isReducedBitcastRoot() ||
-          R.Candidate.isReducedCmpBitcastRoot() ||
+          R.getCandidate().isReducedBitcastRoot() ||
+          R.getCandidate().isReducedCmpBitcastRoot() ||
           (NumCalls != 0 && !Root->getType()->isFloatingPointTy()))
         return false;
       if (!all_of(ArrayRef(Candidates).drop_front(ReduxWidth),
@@ -34764,8 +34767,8 @@ public:
       Loop *L = LI.getLoopFor(Phi->getParent());
       InstructionCost Delta =
           AccVecCost * R.getLoopNestScale(L) -
-          HorVecCost * R.getScaleToLoopIterations(R.Candidate.getRootNode(),
-                                                  nullptr, Root) +
+          HorVecCost * R.getScaleToLoopIterations(
+                           R.getCandidate().getRootNode(), nullptr, Root) +
           getExitCost(FMF, L);
       LLVM_DEBUG(dbgs() << "SLP: Loop accumulator cost delta " << Delta
                         << "\n");
@@ -35615,8 +35618,8 @@ public:
         // Estimate cost.
         InstructionCost ReductionCost, HorVecCost = 0, RdxOpCost = 0;
         if (RK == ReductionOrdering::Ordered ||
-            V.Candidate.isReducedBitcastRoot() ||
-            V.Candidate.isReducedCmpBitcastRoot())
+            V.getCandidate().isReducedBitcastRoot() ||
+            V.getCandidate().isReducedCmpBitcastRoot())
           ReductionCost = 0;
         else
           ReductionCost = getReductionCost(
@@ -35730,8 +35733,8 @@ public:
         // The roots, reduced in-tree, produce the scalar result of the or
         // reduction, which is not affected by the reused values.
         if (OptReusedScalars && !SameScaleFactor &&
-            !V.Candidate.isReducedBitcastRoot() &&
-            !V.Candidate.isReducedCmpBitcastRoot()) {
+            !V.getCandidate().isReducedBitcastRoot() &&
+            !V.getCandidate().isReducedCmpBitcastRoot()) {
           // The reuse counters are stored in the deduplicated candidates
           // order, but the emitted reduction vector lane order is defined by
           // the root node, which may be reordered, split or have copyable
@@ -35762,7 +35765,7 @@ public:
           if (VectorizedRoot->getType()->getScalarType() != NarrowTy) {
             VectorizedRoot = Builder.CreateIntCast(
                 VectorizedRoot, getWidenedType(NarrowTy, VF),
-                V.Candidate.isSignedMinBitwidthRootNode());
+                V.getCandidate().isSignedMinBitwidthRootNode());
             ++NumVectorInstructions;
           }
           SmallVector<Constant *> ShiftConsts(VF, ConstantInt::get(WideTy, 0));
@@ -35806,7 +35809,7 @@ public:
         Type *VecTy = VectorizedRoot->getType();
         Type *RedScalarTy = VecTy->getScalarType();
         TTI::CastContextHint RootCtx =
-            V.getCastContextHint(V.Candidate.getRootNode());
+            V.getCastContextHint(V.getCandidate().getRootNode());
         // A group of negated reduced values (from an fsub/fneg in the chain)
         // is subtracted in the final combine.
         VectorValuesAndScales.emplace_back(
@@ -35816,10 +35819,10 @@ public:
                 : 1,
             RedScalarTy != ScalarTy->getScalarType()
                 ? NarrowedLeafShifts.empty() &&
-                      V.Candidate.isSignedMinBitwidthRootNode()
+                      V.getCandidate().isSignedMinBitwidthRootNode()
                 : true,
-            V.Candidate.isReducedBitcastRoot() ||
-                V.Candidate.isReducedCmpBitcastRoot() ||
+            V.getCandidate().isReducedBitcastRoot() ||
+                V.getCandidate().isReducedCmpBitcastRoot() ||
                 !VectorizedRoot->getType()->isVectorTy(),
             GroupNegated, RootCtx);
         LoopAccVectorized = UseLoopAccForm;
@@ -36322,7 +36325,7 @@ public:
       Builder.SetCurrentDebugLocation(
           cast<Instruction>(ReductionRoot)->getDebugLoc());
       VectorizedTree = createSingleOp(
-          Builder, *TTI, V.getCastContextHint(V.Candidate.getRootNode()),
+          Builder, *TTI, V.getCastContextHint(V.getCandidate().getRootNode()),
           SuccessRoot, /*Scale=*/1,
           /*IsSigned=*/false, DestTy,
           /*ReducedInTree=*/false, VectorizedTree);
@@ -36458,7 +36461,7 @@ private:
     // Applies only when the whole reduction is a single vector part.
     if (NarrowedLeafShifts.size() != VL.size() || VF != VL.size() ||
         !VectorValuesAndScales.empty() ||
-        !R.Candidate.getRootNode().ReuseShuffleIndices.empty())
+        !R.getCandidate().getRootNode().ReuseShuffleIndices.empty())
       return nullptr;
     if (Match == BoolBitmask::None)
       return nullptr;
@@ -36680,9 +36683,9 @@ private:
           BoolBitmask Match =
               VectorValuesAndScales.empty() &&
                       NarrowedLeafShifts.size() == ReduxWidth &&
-                      R.Candidate.getRootNode().getVectorFactor() ==
+                      R.getCandidate().getRootNode().getVectorFactor() ==
                           ReduxWidth &&
-                      R.Candidate.getRootNode().ReuseShuffleIndices.empty()
+                      R.getCandidate().getRootNode().ReuseShuffleIndices.empty()
                   ? isBoolBitmaskRdx(RdxKind, NarrowedLeafShifts, DL)
                   : BoolBitmask::None;
           if (Match != BoolBitmask::None) {
@@ -36739,7 +36742,7 @@ private:
                 VectorCost =
                     getI1ReductionCost(
                         RdxKind, *TTI, VectorTy, ScalarTy,
-                        R.getCastContextHint(R.Candidate.getRootNode()),
+                        R.getCastContextHint(R.getCandidate().getRootNode()),
                         CostKind)
                         .first;
               } else {
@@ -37260,12 +37263,12 @@ private:
     assert(IsSupportedHorRdxIdentityOp &&
            "The optimization of matched scalar identity horizontal reductions "
            "must be supported.");
-    Type *ScalarTy = R.Candidate.getRootNodeScalars().front()->getType();
+    Type *ScalarTy = R.getCandidate().getRootNodeScalars().front()->getType();
     auto *VTy = cast<FixedVectorType>(VectorizedValue->getType());
     if (VTy->getElementType() != ScalarTy) {
       VectorizedValue = Builder.CreateIntCast(
           VectorizedValue, getWidenedType(ScalarTy, VTy->getNumElements()),
-          R.Candidate.isSignedMinBitwidthRootNode());
+          R.getCandidate().isSignedMinBitwidthRootNode());
     }
     assert(TrackedToOrig.size() == VTy->getNumElements() &&
            "Expected the original value for each lane.");
@@ -37361,7 +37364,7 @@ private:
     return nullptr;
   }
 };
-} // namespace llvm::slpvectorizer
+} // end anonymous namespace
 
 static void findBuildAggregateRec(Instruction *LastInsertInst,
                                   TargetTransformInfo *TTI,
