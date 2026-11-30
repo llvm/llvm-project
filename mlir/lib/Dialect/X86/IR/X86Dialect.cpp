@@ -378,6 +378,9 @@ LogicalResult x86::ace::TileMulFOutProdOp::verify() {
     return success();
   }
 
+  auto isFP8 = [](Type t) { return t.isF8E5M2() || t.isF8E4M3FN(); };
+  if (!isFP8(lhsElem) || !isFP8(rhsElem))
+    return emitOpError("expected both input vectors to be FP8");
   if (lhsType.getNumElements() != 64 || rhsType.getNumElements() != 64)
     return emitOpError("expected 64-element FP8 input vectors");
   if (!getScale())
