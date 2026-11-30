@@ -225,7 +225,7 @@ public:
     const size_t __k         = __i < __n - __m ? __i + __m : __i - (__n - __m);
     const result_type __mask = __r == _Dt ? result_type(~0) : (result_type(1) << __r) - result_type(1);
     const result_type __yp   = (__x_[__i] & ~__mask) | (__x_[__j] & __mask);
-    const result_type __val   = __x_[__k] ^ __rshift<1>(__yp) ^ (__a * (__yp & 1));
+    const result_type __val  = __x_[__k] ^ __rshift<1>(__yp) ^ (__a * (__yp & 1));
     __x_[__i]                = __val;
     __i_                     = __j;
 
