@@ -10,6 +10,7 @@
 #define LLVM_TOOLS_LLVM_PROFGEN_PGOINLINEADVISOR_H
 
 #include "ProfiledBinary.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ProfileData/ProfileCommon.h"
 #include "llvm/ProfileData/SampleProf.h"
@@ -81,7 +82,14 @@ private:
   void processFunction(FunctionId Name);
   bool shouldInline(ProfiledInlineCandidate &Candidate);
   uint32_t getFuncSize(const ContextTrieNode *ContextNode);
+  DenseSet<const ContextTrieNode *>
+  getICPRejectedCallees(ContextTrieNode *CallerNode,
+                        const FunctionSamples *CallerSamples);
   bool UseContextCost;
+  unsigned ProfileICPRelativeHotness;
+  unsigned ProfileICPRelativeHotnessSkip;
+  unsigned ProfileICPMaxProm;
+  uint64_t HotCountThreshold;
   SampleContextTracker &ContextTracker;
   ProfiledBinary &Binary;
   ProfileSummary *Summary;
