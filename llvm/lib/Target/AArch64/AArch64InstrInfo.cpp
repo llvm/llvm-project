@@ -100,13 +100,14 @@ static std::optional<unsigned> getLFIInstSizeInBytes(const MachineInstr &MI) {
     return 8;
   case AArch64::RET:
     // RET through another register expands to 2 instructions (guard + ret).
-    // RET through LR may also expand to 2 instructions if a deferred LR guard
-    // is flushed before the return.
-    return 8;
+    if (MI.getOperand(0).getReg() != AArch64::LR)
+      return 8;
+    return std::nullopt;
   case AArch64::RETAA:
   case AArch64::RETAB:
     // Authenticated returns expand to 3 instructions (authenticate + guard +
-    // ret).
+    // ret). Any deferred LR guard is discarded, so the flush allowance added
+    // by getInstSizeInBytes is an overestimate here.
     return 12;
   case AArch64::BRAA:
   case AArch64::BRAAZ:
@@ -119,6 +120,19 @@ static std::optional<unsigned> getLFIInstSizeInBytes(const MachineInstr &MI) {
     // Authenticated branches/calls expand to 3 instructions (authenticate +
     // guard + branch).
     return 12;
+  case AArch64::BRA:
+  case AArch64::BLRA:
+    // Up to 2 instructions to materialize the discriminator (mov + movk),
+    // followed by an authenticated branch/call that expands to 3 instructions
+    // (authenticate + guard + branch).
+    return 20;
+  case AArch64::TLSDESC_CALLSEQ:
+    // adrp + ldr + add + blr, where the ldr and blr each gain a guard.
+    return 24;
+  case AArch64::TLSDESC_AUTH_CALLSEQ:
+    // adrp + ldr + add + blraa, where the ldr gains a guard and the blraa
+    // expands to 3 instructions (authenticate + guard + blr).
+    return 28;
   case AArch64::AUTIASP:
   case AArch64::AUTIBSP:
   case AArch64::AUTIAZ:
@@ -179,6 +193,21 @@ unsigned AArch64InstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
     return 4;
   }
 
+  unsigned NumBytes = getInstSizeInBytesNoGuard(MI);
+
+  // The LFI rewriter may flush a deferred LR guard (1 instruction) before any
+  // control-flow instruction. Bundles are skipped because their size is the
+  // sum of the bundled instructions, which already include this.
+  if (Subtarget.isLFI() && !MI.isBundle() &&
+      (MI.isCall() || MI.isBranch() || MI.isReturn()))
+    NumBytes += 4;
+
+  return NumBytes;
+}
+
+unsigned
+AArch64InstrInfo::getInstSizeInBytesNoGuard(const MachineInstr &MI) const {
+  const MCInstrDesc &Desc = MI.getDesc();
   const MachineBasicBlock &MBB = *MI.getParent();
   const MachineFunction *MF = MBB.getParent();
   const Function &F = MF->getFunction();
@@ -206,6 +235,17 @@ unsigned AArch64InstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
 
   if (!MI.isBundle() && isTailCallReturnInst(MI)) {
     NumBytes = Desc.getSize() ? Desc.getSize() : 4;
+
+    if (STI.isLFI()) {
+      unsigned Opc = MI.getOpcode();
+      if (Opc == AArch64::AUTH_TCRETURN || Opc == AArch64::AUTH_TCRETURN_BTI) {
+        // The braa/brab expands to 3 instructions (authenticate + guard + br).
+        NumBytes += 8;
+      } else if (MI.getOperand(0).isReg()) {
+        // Indirect tail calls expand to 2 instructions (guard + br).
+        NumBytes += 4;
+      }
+    }
 
     const auto *MFI = MF->getInfo<AArch64FunctionInfo>();
     if (!MFI->shouldSignReturnAddress(*MF))
@@ -7960,6 +8000,42 @@ static bool getMaddPatterns(MachineInstr &Root,
   return Found;
 }
 
+std::optional<TargetInstrInfo::FMAChainLinkInfo>
+AArch64InstrInfo::getFMAChainLinkInfo(const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  default:
+    return std::nullopt;
+  // Rd = Rn * Rm + Ra.
+  case AArch64::FMADDSrrr:
+    return FMAChainLinkInfo{AArch64::FADDSrr, AArch64::FMULSrr, 3};
+  case AArch64::FMADDDrrr:
+    return FMAChainLinkInfo{AArch64::FADDDrr, AArch64::FMULDrr, 3};
+  // Vd += Vn * Vm.
+  case AArch64::FMLAv1i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDSrr, AArch64::FMULv1i32_indexed, 1};
+  case AArch64::FMLAv1i64_indexed:
+    return FMAChainLinkInfo{AArch64::FADDDrr, AArch64::FMULv1i64_indexed, 1};
+  case AArch64::FMLAv2f32:
+    return FMAChainLinkInfo{AArch64::FADDv2f32, AArch64::FMULv2f32, 1};
+  case AArch64::FMLAv4f32:
+    return FMAChainLinkInfo{AArch64::FADDv4f32, AArch64::FMULv4f32, 1};
+  case AArch64::FMLAv2f64:
+    return FMAChainLinkInfo{AArch64::FADDv2f64, AArch64::FMULv2f64, 1};
+  case AArch64::FMLAv2i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv2f32, AArch64::FMULv2i32_indexed, 1};
+  case AArch64::FMLAv4i32_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv4f32, AArch64::FMULv4i32_indexed, 1};
+  case AArch64::FMLAv2i64_indexed:
+    return FMAChainLinkInfo{AArch64::FADDv2f64, AArch64::FMULv2i64_indexed, 1};
+  case AArch64::FADDSrr:
+  case AArch64::FADDDrr:
+  case AArch64::FADDv2f32:
+  case AArch64::FADDv4f32:
+  case AArch64::FADDv2f64:
+    return FMAChainLinkInfo{MI.getOpcode(), 0, -1};
+  }
+}
+
 bool AArch64InstrInfo::isAccumulationOpcode(unsigned Opcode) const {
   switch (Opcode) {
   default:
@@ -12163,7 +12239,6 @@ namespace {
 class AArch64PipelinerLoopInfo : public TargetInstrInfo::PipelinerLoopInfo {
   MachineFunction *MF;
   const TargetInstrInfo *TII;
-  const TargetRegisterInfo *TRI;
   MachineRegisterInfo &MRI;
 
   /// The block of the loop
@@ -12193,8 +12268,7 @@ public:
                            Register Init, bool IsUpdatePriorComp,
                            const SmallVectorImpl<MachineOperand> &Cond)
       : MF(Comp->getParent()->getParent()),
-        TII(MF->getSubtarget().getInstrInfo()),
-        TRI(MF->getSubtarget().getRegisterInfo()), MRI(MF->getRegInfo()),
+        TII(MF->getSubtarget().getInstrInfo()), MRI(MF->getRegInfo()),
         LoopBB(LoopBB), CondBranch(CondBranch), Comp(Comp),
         CompCounterOprNum(CompCounterOprNum), Update(Update),
         UpdateCounterOprNum(UpdateCounterOprNum), Init(Init),

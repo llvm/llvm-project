@@ -1,4 +1,4 @@
-// RUN: mlir-opt -allow-unregistered-dialect -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --allow-unregistered-dialect --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.mlir.addressof
@@ -44,6 +44,17 @@ spirv.module Logical GLSL450 {
   spirv.func @foo() -> () "None" {
     // expected-error @+1 {{result type mismatch with the referenced global variable's type}}
     %0 = spirv.mlir.addressof @var1 : !spirv.ptr<f32, Input>
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  spirv.GlobalVariable @var : !spirv.untyped_ptr<StorageBuffer>
+  spirv.func @addressof_untyped() -> () "None" {
+    // CHECK: spirv.mlir.addressof @var : !spirv.untyped_ptr<StorageBuffer>
+    %0 = spirv.mlir.addressof @var : !spirv.untyped_ptr<StorageBuffer>
     spirv.Return
   }
 }
@@ -231,7 +242,7 @@ func.func @coop_matrix_const_wrong_type() -> () {
 //===----------------------------------------------------------------------===//
 
 func.func @ccr_result_not_composite() -> () {
-  // expected-error @+1 {{op result #0 must be vector of bool or 8/16/32/64-bit integer or 16/32/64-bit float values of length 2/3/4/8/16 of ranks 1 or vector of BFloat16 or Float8E4M3 or Float8E5M2 values of length 2/3/4/8/16 of ranks 1 or any SPIR-V array type or any SPIR-V runtime array type or any SPIR-V struct type or any SPIR-V cooperative matrix type or any SPIR-V matrix type or any SPIR-V tensorArm type, but got 'i32'}}
+  // expected-error @+1 {{op result #0 must be vector of bool or 8/16/32/64-bit integer or 16/32/64-bit float or BFloat16 or Float8E4M3 or Float8E5M2 or Float4E2M1 or Float6E2M3 or Float6E3M2 or Float8UnsignedE8M0 values of length 2/3/4/8/16 of ranks 1 or any SPIR-V array type or any SPIR-V runtime array type or any SPIR-V struct type or any SPIR-V cooperative matrix type or any SPIR-V matrix type or any SPIR-V tensorArm type, but got 'i32'}}
   %0 = spirv.EXT.ConstantCompositeReplicate [1 : i32] : i32
   return
 }
@@ -748,6 +759,18 @@ spirv.module Logical GLSL450 {
 
 // -----
 
+spirv.module Logical GLSL450 {
+  spirv.SpecConstant @sc = 4.0 : f32
+  // CHECK: spirv.GlobalVariable @var0 data_type(f32) initializer(@sc) : !spirv.untyped_ptr<Private>
+  spirv.GlobalVariable @var0 data_type(f32) initializer(@sc) : !spirv.untyped_ptr<Private>
+  // CHECK: spirv.GlobalVariable @var1 data_type(!spirv.array<4 x f32>) : !spirv.untyped_ptr<Workgroup>
+  spirv.GlobalVariable @var1 data_type(!spirv.array<4 x f32>) : !spirv.untyped_ptr<Workgroup>
+  // CHECK: spirv.GlobalVariable @var2 bind(1, 2) : !spirv.untyped_ptr<StorageBuffer>
+  spirv.GlobalVariable @var2 bind(1, 2) : !spirv.untyped_ptr<StorageBuffer>
+}
+
+// -----
+
 // Allow in other module-like ops
 module {
   // CHECK: spirv.GlobalVariable
@@ -770,14 +793,14 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
 // -----
 
 spirv.module Logical GLSL450 {
-  // expected-error @+1 {{expected spirv.ptr type}}
+  // expected-error @+1 {{expected spirv.ptr or spirv.untyped_ptr type}}
   spirv.GlobalVariable @var0 : f32
 }
 
 // -----
 
 spirv.module Logical GLSL450 {
-  // expected-error @+1 {{result must be of a !spv.ptr type}}
+  // expected-error @+1 {{result must be of a !spv.ptr or !spv.untyped_ptr type}}
   "spirv.GlobalVariable"() {sym_name = "var0", type = none} : () -> ()
 }
 
@@ -800,6 +823,42 @@ spirv.module Logical GLSL450 {
 spirv.module Logical GLSL450 {
   // expected-error @+1 {{storage class cannot be 'Function'}}
   spirv.GlobalVariable @var0 : !spirv.ptr<f32, Function>
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+1 {{storage class cannot be 'Function'}}
+  spirv.GlobalVariable @var0 data_type(f32) : !spirv.untyped_ptr<Function>
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+1 {{op data type requires an untyped pointer type}}
+  spirv.GlobalVariable @var0 data_type(f32) : !spirv.ptr<f32, Private>
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+1 {{op data type cannot be void}}
+  spirv.GlobalVariable @var0 data_type(none) : !spirv.untyped_ptr<Workgroup>
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+1 {{op with 'Workgroup' storage class requires a data type}}
+  spirv.GlobalVariable @var0 : !spirv.untyped_ptr<Workgroup>
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  spirv.SpecConstant @sc = 4.0 : f32
+  // expected-error @+1 {{op with an initializer requires a data type}}
+  spirv.GlobalVariable @var0 initializer(@sc) : !spirv.untyped_ptr<CrossWorkgroup>
 }
 
 // -----
