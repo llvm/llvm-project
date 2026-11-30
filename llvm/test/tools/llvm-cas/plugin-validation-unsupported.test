@@ -1,0 +1,29 @@
+# Checks that validate-if-needed is skipped, rather than failing, for a plugin
+# that doesn't support validation.
+REQUIRES: plugins
+# HWASan does not tag the globals of a dlopen'ed library with glibc, see
+# https://github.com/llvm/llvm-project/issues/57206.
+UNSUPPORTED: hwasan
+
+RUN: rm -rf %t
+RUN: mkdir %t
+
+DEFINE: %{cas_plugin} = %llvmshlibdir/CASPluginTestNoValidation%pluginext
+
+RUN: echo "abc" | llvm-cas make-blob --cas %t/cas \
+RUN:   --fcas-plugin-path %{cas_plugin} --data - > %t/abc.casid
+
+RUN: llvm-cas validate-if-needed --cas %t/cas --fcas-plugin-path %{cas_plugin} \
+RUN:   --check-hash 2>&1 | FileCheck %s --check-prefix=SKIPPED
+RUN: llvm-cas validate-if-needed --cas %t/cas --fcas-plugin-path %{cas_plugin} \
+RUN:   --check-hash --allow-recovery 2>&1 \
+RUN:   | FileCheck %s --check-prefix=SKIPPED
+RUN: llvm-cas validate-if-needed --cas %t/cas --fcas-plugin-path %{cas_plugin} \
+RUN:   --in-process --force 2>&1 | FileCheck %s --check-prefix=SKIPPED
+
+# Explicit validation is still an error.
+RUN: not llvm-cas validate --cas %t/cas --fcas-plugin-path %{cas_plugin} 2>&1 \
+RUN:   | FileCheck %s --check-prefix=VALIDATE
+
+SKIPPED: validation skipped: plugin cas doesn't support validate-if-needed
+VALIDATE: llvm-cas: validate: plugin cas doesn't support validation
