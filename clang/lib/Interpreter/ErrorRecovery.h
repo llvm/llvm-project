@@ -329,9 +329,6 @@ struct PTUStateInfo {
   /// Set exactly when AddedCXXImplicitMember fires this PTU.
   bool HadImplicitCXXMember = false;
 
-  /// here touched info mean other this belongs to other PTUs;
-  llvm::SmallPtrSet<const DeclContext *, 8> TouchedDCs;
-
   /// Every (Owner, Kind) key this PTU's own commit() wrote a FootprintStore
   /// entry for.
   llvm::SmallVector<std::pair<const Decl *, MutationKind>, 8> TouchedFootprints;
@@ -540,9 +537,6 @@ public:
   Sema &getSema() const { return SemaRef; }
   CodeGenerator *getCodeGen() const { return CodeGen; }
 
-  template <typename DeclStatePolicyT>
-  void walkDecls(DeclContext *DC, DeclStatePolicyT &Policy);
-
   uint32_t DeclNeedingTracking(DeclShape S, const Decl *D);
 
   uint32_t confirmMutation(const Decl *D, DeclShape S, uint32_t FlaggedKinds);
@@ -563,18 +557,18 @@ public:
   void VisitEnumDecl(const EnumDecl *ED);
   void VisitRedeclarableTemplateDecl(const RedeclarableTemplateDecl *RT);
 
-  void commitDecl(const Decl *D, MutationRecord *Rec);
+  void CommitDecl(const Decl *D, MutationRecord *Rec);
 
   // Actual commit action: updates IncrementalStateTracker tracking info for
   // decls from the previous PTU after a successful PTU. And add tracking info
   // for newly created Decls
   //
-  void commit(TranslationUnitDecl *MostRecentTU);
+  void CommitPTU(TranslationUnitDecl *MostRecentTU);
 
   // Restore action: restores decls from the previous PTU using
   // IncrementalStateTracker tracking info and unlinks decls created by this
   // PTU.
-  void restore(TranslationUnitDecl *MostRecentTU);
+  void RestorePTU(TranslationUnitDecl *MostRecentTU);
 };
 
 class PTUMutationRecorder : public ASTMutationListener {
@@ -590,13 +584,14 @@ public:
   PTUMutationRecorder(IncrementalStateTracker &Tracker) : Tracker(Tracker) {}
 
   /// A new TagDecl definition was completed.
-  void CompletedTagDefinition(const TagDecl *D) override;
+  void CompletedTagDefinition(const TagDecl *D) override {}
 
   /// A new declaration with name has been added to a DeclContext.
-  void AddedVisibleDecl(const DeclContext *DC, const Decl *D) override;
+  void AddedVisibleDecl(const DeclContext *DC, const Decl *D) override {}
 
   /// An implicit member was added after the definition was completed.
-  void AddedCXXImplicitMember(const CXXRecordDecl *RD, const Decl *D) override;
+  void AddedCXXImplicitMember(const CXXRecordDecl *RD, const Decl *D) override {
+  }
 
   /// A template specialization (or partial one) was added to the
   /// template declaration.
@@ -608,12 +603,12 @@ public:
   /// template declaration.
   void AddedCXXTemplateSpecialization(
       const VarTemplateDecl *TD,
-      const VarTemplateSpecializationDecl *D) override;
+      const VarTemplateSpecializationDecl *D) override {}
 
   /// A template specialization (or partial one) was added to the
   /// template declaration.
   void AddedCXXTemplateSpecialization(const FunctionTemplateDecl *TD,
-                                      const FunctionDecl *D) override;
+                                      const FunctionDecl *D) override {}
 
   /// A function's exception specification has been evaluated or
   /// instantiated.
@@ -649,7 +644,7 @@ public:
   /// The instantiation of a templated function or variable was
   /// requested. In particular, the point of instantiation and template
   /// specialization kind of \p D may have changed.
-  void InstantiationRequested(const ValueDecl *D) override;
+  void InstantiationRequested(const ValueDecl *D) override {}
 
   /// A templated variable's definition was implicitly instantiated.
   void VariableDefinitionInstantiated(const VarDecl *D) override {}

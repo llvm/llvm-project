@@ -39,10 +39,9 @@ class ASTDeclUnmerger : public DeclVisitor<ASTDeclUnmerger> {
 private:
   PTUID ID;
   IncrementalStateTracker &Tracker;
-  PTUMutationActions &Actions;
+  [[maybe_unused]] PTUMutationActions &Actions;
   Sema &SemaRef;
-  SemaCacheReverter &SemaCache;
-  CodeGenerator *CodeGen;
+  [[maybe_unused]] SemaCacheReverter &SemaCache;
   MutationRecord *Rec = nullptr;
 
   llvm::SmallPtrSet<const Decl *, 16> RepairedChains;
@@ -220,9 +219,9 @@ public:
 
   ASTDeclUnmerger(PTUID ID, IncrementalStateTracker &Tracker,
                   PTUMutationActions &Action, Sema &SemaRef,
-                  SemaCacheReverter &SemaCache, CodeGenerator *CodeGen)
+                  SemaCacheReverter &SemaCache)
       : ID(ID), Tracker(Tracker), Actions(Action), SemaRef(SemaRef),
-        SemaCache(SemaCache), CodeGen(CodeGen) {}
+        SemaCache(SemaCache) {}
 
   static DefinitionDataFootprint
   createDefinitionDataFootprint(const CXXRecordDecl &RD) {
@@ -254,7 +253,7 @@ public:
     FP.restore(Owner);
   }
 
-  void restoreDecl(Decl *D, MutationRecord &R) {
+  void RestoreDecl(Decl *D, MutationRecord &R) {
     ScopedMutationRecord Guard(Rec, &R);
     Visit(D);
   }
@@ -308,7 +307,7 @@ static DeclShape classifyShape(const Decl *D) {
 /// checks whether the decl is still in a mutation-sensitive state, meaning that
 /// a later PTU can modify it. Because of this, we need to track its state. This
 /// function provides a single place to decide whether a decl needs to be
-/// committed or not. It is called from commitDecl to determine whether a new
+/// committed or not. It is called from CommitDecl to determine whether a new
 /// decl needs to be tracked.
 ///
 /// This requires DeclShape S and Decl to determine which mutation kinds
@@ -383,6 +382,8 @@ uint32_t PTUMutationActions::DeclNeedingTracking(DeclShape S, const Decl *D) {
     }
     return Kinds;
   }
+  case DeclShape::Template:
+  case DeclShape::Typedef:
   case DeclShape::None:
     return 0;
   }
@@ -475,6 +476,8 @@ uint32_t PTUMutationActions::confirmMutation(const Decl *D, DeclShape S,
     }
     break;
   }
+  case DeclShape::Template:
+  case DeclShape::Typedef:
   case DeclShape::None:
     break;
   }
@@ -564,23 +567,24 @@ void PTUStateInfo::verifyMutations(PTUMutationActions &Actions) {
   });
 }
 
-static bool isReachableFromThisTU(const Decl *D,
-                                  const TranslationUnitDecl *ThisTU) {
-  const DeclContext *DC = D->getLexicalDeclContext();
+// FIXME: Uncomment once we handle restoration of Implicit Decl.
+// static bool isReachableFromThisTU(const Decl *D,
+//                                   const TranslationUnitDecl *ThisTU) {
+//   const DeclContext *DC = D->getLexicalDeclContext();
 
-  for (; DC; DC = DC->getLexicalParent()) {
-    if (DC->containsDecl(const_cast<Decl *>(D))) {
-      const DeclContext *Parent = DC;
+//   for (; DC; DC = DC->getLexicalParent()) {
+//     if (DC->containsDecl(const_cast<Decl *>(D))) {
+//       const DeclContext *Parent = DC;
 
-      while (Parent && !Parent->isTranslationUnit())
-        Parent = Parent->getLexicalParent();
+//       while (Parent && !Parent->isTranslationUnit())
+//         Parent = Parent->getLexicalParent();
 
-      return Parent == ThisTU;
-    }
-  }
+//       return Parent == ThisTU;
+//     }
+//   }
 
-  return false;
-}
+//   return false;
+// }
 
 /// -----------------------------------------------------------------------
 //////////////////////// PTUMutationActions::commit ///////////////////////
@@ -615,7 +619,7 @@ void PTUMutationActions::VisitDeclContext(const DeclContext *DC) {
   for (const Decl *D : DC->decls()) {
     if (shouldRecurseInto(D))
       VisitDeclContext(cast<DeclContext>(D));
-    commitDecl(D, nullptr);
+    CommitDecl(D, nullptr);
   }
 }
 
@@ -641,7 +645,7 @@ void PTUMutationActions::VisitRedeclarableTemplateDecl(
   // TODO
 }
 
-void PTUMutationActions::commitDecl(const Decl *D, MutationRecord *R) {
+void PTUMutationActions::CommitDecl(const Decl *D, MutationRecord *R) {
   if (!D->isDefinedOutsideFunctionOrMethod())
     return;
 
@@ -669,7 +673,7 @@ void PTUMutationActions::commitDecl(const Decl *D, MutationRecord *R) {
   Rec = OldRec;
 }
 
-void PTUMutationActions::commit(TranslationUnitDecl *ThisTU) {
+void PTUMutationActions::CommitPTU(TranslationUnitDecl *ThisTU) {
   PTUStateInfo &Cur = Tracker.current();
   assert(!Cur.Commited && "Current PTUState is already commited");
   Cur.ThisPTU = ThisTU;
@@ -690,14 +694,14 @@ void PTUMutationActions::commit(TranslationUnitDecl *ThisTU) {
   // 3. Update the tracking state of declarations from the previous PTU using
   //    Cur.Mutations reported by ASTMutationListener and HiddenMutationTracker.
   for (auto &[D, Rec] : Cur.Mutations)
-    commitDecl(D, &Rec);
+    CommitDecl(D, &Rec);
 
   // 4. Cur.ImplicitlyGeneratedDecls: Declarations created by this PTU. Register
   // them for
   //    tracking if they have mutation-sensitive state that can be modified by
   //    later PTUs.
   //
-  // commitDecl: Decides what to do with declarations created by the current
+  // CommitDecl: Decides what to do with declarations created by the current
   // PTU, such as whether a declaration needs to be tracked or not.
   // FIXME: Uncomment once we handle restoration of Implicit Decl.
   // for (const Decl *D : Cur.ImplicitlyGeneratedDecls) {
@@ -705,7 +709,7 @@ void PTUMutationActions::commit(TranslationUnitDecl *ThisTU) {
   //     continue;
   //   if (shouldRecurseInto(D))
   //     VisitDeclContext(cast<DeclContext>(D));
-  //   commitDecl(D, nullptr);
+  //   CommitDecl(D, nullptr);
   // }
 
   // Iterate over all declarations in this TU and register them whether they
@@ -829,18 +833,9 @@ void ASTDeclUnmerger::VisitClassTemplateDecl(ClassTemplateDecl *CT) {
   // Restore Decl.
   if (Record().has(MutationKind::SpecializationAdded)) {
     auto &Specs = CT->getSpecializations();
-    llvm::dbgs() << "Specs B ; " << Specs.size() << "\n";
     removeSpec(Specs, [&](const void *Ptr) -> bool {
       return Tracker.isFromThisPTU(Ptr, ID);
     });
-    llvm::dbgs() << "Specs E ; " << Specs.size() << "\n";
-    // while (!Specs.empty()) {
-    //   auto It = Specs.end();
-    //   --It;
-    //   if (!Tracker.isFromThisPTU(&*It, ID))
-    //     break;
-    //   Specs.pop_back();
-    // }
   }
 }
 
@@ -940,7 +935,7 @@ void SemaCacheReverter::restoreVTableUsed(CXXRecordDecl *RD) {
   SemaRef.VTablesUsed.erase(RD->getCanonicalDecl());
 }
 
-void PTUMutationActions::restore(TranslationUnitDecl *ThisTU) {
+void PTUMutationActions::RestorePTU(TranslationUnitDecl *ThisTU) {
   PTUStateInfo &Cur = Tracker.current();
   assert((!Cur.Commited || ThisTU == Cur.ThisPTU) &&
          "MostRecentTU doesn't match the TU recorded at commit time");
@@ -964,9 +959,9 @@ void PTUMutationActions::restore(TranslationUnitDecl *ThisTU) {
         [&](const Decl *D) { return Tracker.isFromThisPTU(D, ID); });
     Tracker.undoLastEntries();
   } else {
-    // Same as the commit() step, but performed here because this PTU failed and
-    // was never committed. Since the commit step was never executed, we need to
-    // perform it here for an uncommitted PTU.
+    // Same as the CommitPTU() step, but performed here because this PTU failed
+    // and was never committed. Since the commit step was never executed, we
+    // need to perform it here for an uncommitted PTU.
     Cur.verifyMutations(*this);
     Tracker.getHiddenMutationTracker().sweep(
         *this, [&](const Decl *D, DeclShape S, uint32_t K) {
@@ -974,14 +969,14 @@ void PTUMutationActions::restore(TranslationUnitDecl *ThisTU) {
         });
   }
 
-  ASTDeclUnmerger Umerger(ID, Tracker, *this, SemaRef, SemaCache, CodeGen);
+  ASTDeclUnmerger Umerger(ID, Tracker, *this, SemaRef, SemaCache);
 
-  // 2. Same as the commit() step, but in reverse: commit() updates the
+  // 2. Same as the CommitPTU() step, but opposite of: CommitPTU() updates the
   //    IncrementalStateTracker with the mutated state of declarations from the
   //    previous state. Here, we restore each mutated declaration using its most
   //    recent state in IncrementalStateTracker (i.e., the PTU(N-1) state).
   for (auto &[D, Rec] : Cur.Mutations)
-    Umerger.restoreDecl(const_cast<Decl *>(D), Rec);
+    Umerger.RestoreDecl(const_cast<Decl *>(D), Rec);
 
   // 3. Cur.ImplicitlyGeneratedDecls: Declarations created by this PTU. Unlink
   // them from
@@ -1047,20 +1042,6 @@ void PTUMutationActions::restore(TranslationUnitDecl *ThisTU) {
 /// Such a decl needs to be tracked for unlinking rather than restoring its
 /// previous state.
 
-void PTUMutationRecorder::CompletedTagDefinition(const TagDecl *D) {
-  // TODO;
-}
-
-void PTUMutationRecorder::AddedVisibleDecl(const DeclContext *DC,
-                                           const Decl *D) {
-  // TODO;
-}
-
-void PTUMutationRecorder::AddedCXXImplicitMember(const CXXRecordDecl *RD,
-                                                 const Decl *D) {
-  // TODO;
-}
-
 template <typename TemplateT, typename SpecT>
 void PTUMutationRecorder::noteTemplateDeclMutation(const TemplateT *TD,
                                                    const SpecT *Spec) {
@@ -1078,20 +1059,10 @@ void PTUMutationRecorder::AddedCXXTemplateSpecialization(
   noteTemplateDeclMutation(TD, D);
 }
 
-void PTUMutationRecorder::AddedCXXTemplateSpecialization(
-    const VarTemplateDecl *TD, const VarTemplateSpecializationDecl *D) {
-  // TODO
-}
-
-void PTUMutationRecorder::AddedCXXTemplateSpecialization(
-    const FunctionTemplateDecl *TD, const FunctionDecl *D) {
-  // TODO
-}
-
 void PTUMutationRecorder::noteDefinitionInstantiated(const Decl *D) {
   PTUStateInfo &Cur = Tracker.current();
   if (Tracker.isFromThisPTU(D, Cur.ID)) {
-    // Normally, walkDecls covers declarations created in this PTU.
+    // Normally, VisitDecls covers declarations created in this PTU.
     // But an out-of-line static data member is a separate VarDecl whose
     // lexical context is the class, so the namespace/TU walk won't find it.
     // Process it like other implicit declarations instead.
