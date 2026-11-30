@@ -1,16 +1,16 @@
 // RUN: mlir-opt %s -split-input-file -verify-diagnostics
 
-func.func @bsr_init_operand(%arg0: i32) {
-  // expected-error@+1 {{'x86.ace.bsr_init' op requires zero operands}}
-  "x86.ace.bsr_init"(%arg0) : (i32) -> ()
+func.func @block_scale_init_operand(%arg0: i32) {
+  // expected-error@+1 {{'x86.ace.block_scale_init' op requires zero operands}}
+  "x86.ace.block_scale_init"(%arg0) : (i32) -> ()
   return
 }
 
 // -----
 
-func.func @bsr_init_result() {
-  // expected-error@+1 {{'x86.ace.bsr_init' op requires zero results}}
-  %0 = "x86.ace.bsr_init"() : () -> i32
+func.func @block_scale_init_result() {
+  // expected-error@+1 {{'x86.ace.block_scale_init' op requires zero results}}
+  %0 = "x86.ace.block_scale_init"() : () -> i32
   return
 }
 
@@ -56,10 +56,10 @@ func.func @mulf_bf16_vector_length(%lhs: vector<64xbf16>, %rhs: vector<64xbf16>,
 
 // -----
 
-func.func @mulf_bf16_with_scale(%lhs: vector<32xbf16>, %rhs: vector<32xbf16>,
+func.func @mulf_bf16_with_scale_sel(%lhs: vector<32xbf16>, %rhs: vector<32xbf16>,
     %acc: !x86.amx.tile<16x16xf32>) {
-  // expected-error@+1 {{'x86.ace.tile_mulf' op unexpected scale for BF16 input vectors}}
-  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc, 0
+  // expected-error@+1 {{'x86.ace.tile_mulf' op unexpected scale selector for BF16 input vectors}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc scale_sel(0)
     : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
   return
 }
@@ -69,16 +69,16 @@ func.func @mulf_bf16_with_scale(%lhs: vector<32xbf16>, %rhs: vector<32xbf16>,
 func.func @mulf_fp8_vector_length(%lhs: vector<32xf8E4M3FN>, %rhs: vector<32xf8E4M3FN>,
     %acc: !x86.amx.tile<16x16xf32>) {
   // expected-error@+1 {{'x86.ace.tile_mulf' op expected 64-element FP8 input vectors}}
-  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc, 0
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc scale_sel(0)
     : vector<32xf8E4M3FN>, vector<32xf8E4M3FN>, !x86.amx.tile<16x16xf32>
   return
 }
 
 // -----
 
-func.func @mulf_fp8_without_scale(%lhs: vector<64xf8E5M2>, %rhs: vector<64xf8E4M3FN>,
+func.func @mulf_fp8_without_scale_sel(%lhs: vector<64xf8E5M2>, %rhs: vector<64xf8E4M3FN>,
     %acc: !x86.amx.tile<16x16xf32>) {
-  // expected-error@+1 {{'x86.ace.tile_mulf' op expected scale for FP8 input vectors}}
+  // expected-error@+1 {{'x86.ace.tile_mulf' op expected scale selector for FP8 input vectors}}
   %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
     : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
   return

@@ -358,13 +358,9 @@ SmallVector<Value> x86::amx::TileMulIOp::getIntrinsicOperands(
 LogicalResult x86::ace::TileMulFOutProdOp::verify() {
   VectorType lhsType = cast<VectorType>(getLhs().getType());
   VectorType rhsType = cast<VectorType>(getRhs().getType());
-  AMXTileType accType = getAccTileType();
 
-  if (failed(verifyTileSize(*this, accType)))
+  if (failed(verifyTileSize(*this, getAccTileType())))
     return failure();
-
-  if (!accType.getElementType().isF32())
-    return emitOpError("expected an F32 accumulator tile");
 
   Type lhsElem = lhsType.getElementType();
   Type rhsElem = rhsType.getElementType();
@@ -373,40 +369,21 @@ LogicalResult x86::ace::TileMulFOutProdOp::verify() {
       return emitOpError("expected both input vectors to be BF16");
     if (lhsType.getNumElements() != 32 || rhsType.getNumElements() != 32)
       return emitOpError("expected 32-element BF16 input vectors");
-    if (getScale())
-      return emitOpError("unexpected scale for BF16 input vectors");
+    if (getScaleSel())
+      return emitOpError("unexpected scale selector for BF16 input vectors");
     return success();
   }
 
-  auto isFP8 = [](Type t) { return t.isF8E5M2() || t.isF8E4M3FN(); };
-  if (!isFP8(lhsElem) || !isFP8(rhsElem))
-    return emitOpError("expected both input vectors to be FP8");
   if (lhsType.getNumElements() != 64 || rhsType.getNumElements() != 64)
     return emitOpError("expected 64-element FP8 input vectors");
-  if (!getScale())
-    return emitOpError("expected scale for FP8 input vectors");
+  if (!getScaleSel())
+    return emitOpError("expected scale selector for FP8 input vectors");
 
   return success();
 }
 
 LogicalResult x86::ace::TileMulIOutProdOp::verify() {
-  VectorType lhsType = cast<VectorType>(getLhs().getType());
-  VectorType rhsType = cast<VectorType>(getRhs().getType());
-  AMXTileType accType = getAccTileType();
-
-  if (failed(verifyTileSize(*this, accType)))
-    return failure();
-
-  if (lhsType.getNumElements() != 64 || rhsType.getNumElements() != 64)
-    return emitOpError("expected 64-element input vectors");
-
-  if (!lhsType.getElementType().isInteger(8) ||
-      !rhsType.getElementType().isInteger(8))
-    return emitOpError("expected INT8 input vectors");
-
-  if (!accType.getElementType().isInteger(32))
-    return emitOpError("expected an I32 accumulator tile");
-  return success();
+  return verifyTileSize(*this, getAccTileType());
 }
 
 SmallVector<Value> x86::ace::TileMulFOutProdOp::getIntrinsicOperands(
@@ -419,10 +396,10 @@ SmallVector<Value> x86::ace::TileMulFOutProdOp::getIntrinsicOperands(
   SmallVector<Value> tszacc = getTileSizes(loc, accType, rewriter);
 
   SmallVector<Value> intrinsicOperands = {tszacc[0], tszacc[1]};
-  if (std::optional<uint8_t> scale = getScale()) {
-    Type llvmInt8Type = rewriter.getIntegerType(8);
+  if (std::optional<uint8_t> scaleSel = getScaleSel()) {
     intrinsicOperands.push_back(LLVM::ConstantOp::create(
-        rewriter, loc, llvmInt8Type, rewriter.getI8IntegerAttr(*scale)));
+        rewriter, loc, rewriter.getIntegerType(8),
+        rewriter.getI8IntegerAttr(*scaleSel)));
   }
   intrinsicOperands.append(
       {adaptor.getAcc(), adaptor.getLhs(), adaptor.getRhs()});

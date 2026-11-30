@@ -1097,22 +1097,33 @@ class ACE_Op<string mnemonic, list<Trait> traits = []>
   let cppNamespace = X86_Dialect.cppNamespace # "::ace";
 }
 
-def BSRInitOp : ACE_Op<"bsr_init", [
+def BlockScaleInitOp : ACE_Op<"block_scale_init", [
     X86IntrinsicOpInterface,
     MemoryEffects<[MemWrite]>
   ]> {
   let summary = "Initialize Block Scale Register";
   let description = [{
-    Initializes the implicit Block Scale Register (BSR0).
+    Initializes the implicit Block Scale Register (BSR0), setting all 128
+    scale bytes to 0x7F (the E8M0 encoding of 1.0).
+
+    BSR0 holds the block scales read by the FP8 `x86.ace.tile_mulf`
+    variants (the `top4mx*f8ps` instructions); the op's `scale_sel`
+    immediate picks which scale group is applied. BSR0 must therefore be
+    initialized before the first FP8 `x86.ace.tile_mulf` executes. BF16 and
+    integer outer products do not read BSR0 and need no initialization.
+
+    BSR0 is not modeled as an SSA value, so this op is ordered only by its
+    memory-write side effect. Emit it once ahead of the FP8 compute, for
+    example before the reduction loop, rather than per multiplication.
 
     The operation is eventually lowered into the LLVM intrinsic
-    `llvm.x86.bsr0init`, which is selected to the `BSRINIT`
+    `llvm.x86.acev1.bsr0init`, which is selected to the `BSRINIT`
     machine instruction.
 
     Example:
 
     ```mlir
-      x86.acev1.bsr_init
+      x86.ace.block_scale_init
     ```
   }];
 
@@ -1145,38 +1156,51 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
   ]> {
   let summary = "tile outer-product multiplication operation (floating-point)";
   let description = [{
-          Computes the outer-product of two floating-point vectors and
-          accumulates the result into an F32 AMX tile accumulator. Supports
-          "f32 <- bf16 x bf16" with 32-element vectors and
-          "f32 <- f8E5M2/f8E4M3FN x f8E5M2/f8E4M3FN" with 64-element vectors.
+    Computes the outer-product of two floating-point vectors and
+    accumulates the result into an F32 AMX tile accumulator. Supports
+    "f32 <- bf16 x bf16" with 32-element vectors and
+    "f32 <- f8E5M2/f8E4M3FN x f8E5M2/f8E4M3FN" with 64-element vectors.
 
-          FP8 inputs (bf8 = `f8E5M2`, hf8 = `f8E4M3FN`, possibly mixed) require
-          a `scale` immediate selecting the BSR scale group; BF16 inputs must
-          not have one.
+    Each input holds 16 groups of K consecutive elements (K = 2 for BF16,
+    K = 4 for FP8), i.e. a K-packed (VNNI-style) 16xK slice: group `i` of
+    `lhs` feeds accumulator row `i` and group `j` of `rhs` feeds
+    accumulator column `j`:
 
-          The operation is eventually lowered into one of the "top2bf16ps",
-          "top4mxbf8ps", "top4mxhf8ps", "top4mxbhf8ps", or "top4mxhbf8ps"
-          instructions, selected from the `lhs`/`rhs` element types.
+    ```
+    acc[i][j] += sum(k < K) lhs[i * K + k] * rhs[j * K + k]
+    ```
 
-          Example:
+    A full GEMM is formed by iterating over the reduction dimension in steps
+    of K, so callers must pack `lhs` (from A) and `rhs` (from B) accordingly.
 
-          ```mlir
-            %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
-              : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
-            %1 = x86.ace.tile_mulf %a, %b, %acc, 0
-              : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
-          ```
+    FP8 inputs (bf8 = `f8E5M2`, hf8 = `f8E4M3FN`, possibly mixed) read their
+    block scales from BSR0 (see `x86.ace.block_scale_init`) and require a
+    `scale_sel` immediate selecting the BSR0 scale group to apply. It is
+    passed unchanged as the instruction's imm8, as in the LLVM
+    `llvm.x86.acev1.top4mx*f8ps` intrinsics. BF16 inputs take no selector.
+
+    The operation is eventually lowered into one of the "top2bf16ps",
+    "top4mxbf8ps", "top4mxhf8ps", "top4mxbhf8ps", or "top4mxhbf8ps"
+    instructions, selected from the `lhs`/`rhs` element types.
+
+    Example:
+
+    ```mlir
+      %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
+        : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
+      %1 = x86.ace.tile_mulf %a, %b, %acc scale_sel(5)
+        : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
+    ```
   }];
 
   let arguments = (ins
       VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>:$lhs,
       VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>:$rhs,
       AMXTileF32:$acc,
-      OptionalAttr<I8Attr>:$scale);
+      OptionalAttr<I8Attr>:$scaleSel);
   let results = (outs AMXTileF32:$res);
   let extraClassDeclaration = [{
-
-   AMXTileType getAccTileType() {
+    AMXTileType getAccTileType() {
       return ::llvm::cast<AMXTileType>(getAcc().getType());
     }
 
@@ -1201,9 +1225,10 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
         ::mlir::ArrayRef<Value> operands,
         const ::mlir::LLVMTypeConverter &typeConverter,
         ::mlir::RewriterBase &rewriter);
-
   }];
-  let assemblyFormat = "$lhs `,` $rhs `,` $acc (`,` $scale^)? attr-dict `:` "
+  let assemblyFormat = "$lhs `,` $rhs `,` $acc "
+                       "(`scale_sel` `(` $scaleSel^ `)`)? "
+                       "attr-dict `:` "
                        "qualified(type($lhs)) `,` qualified(type($rhs))"
                        " `,` qualified(type($acc)) ";
   let hasVerifier = 1;
@@ -1216,20 +1241,24 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
   ]> {
   let summary = "tile outer-product multiplication operation (integer)";
   let description = [{
+    Computes the outer-product of two INT8 vectors and accumulates the
+    result into an I32 AMX tile accumulator.
 
-           Computes the outer-product of two INT8 vectors and accumulates the
-           result into an I32 AMX tile accumulator.
+    The operation accepts two 64-element INT8 vectors (`lhs` and `rhs`) and
+    an I32 AMX tile accumulator (`acc`). It produces an updated I32 AMX tile
+    containing the accumulated outer-product result.
 
-           The operation accepts two 32-element INT8 vectors (`lhs` and `rhs`) and
-           an I32 AMX tile accumulator (`acc`). It produces an updated I32 AMX tile
-           containing the accumulated outer-product result
+    The operand layout matches `x86.ace.tile_mulf` with K = 4: each input
+    holds 16 groups of 4 consecutive bytes, and
+    `acc[i][j] += sum(k < 4) lhs[i * 4 + k] * rhs[j * 4 + k]`. Inputs are
+    sign-extended unless marked `zext`.
 
-          Example:
+    Example:
 
-          ```mlir
-            %0 = x86.ace.tile_muli %lhs, %rhs, %acc
-              : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
-          ```
+    ```mlir
+      %0 = x86.ace.tile_muli %lhs, %rhs, %acc
+        : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
+    ```
   }];
   let arguments = (ins VectorOfLengthAndType<[64], [I8]>:$lhs,
                        VectorOfLengthAndType<[64], [I8]>:$rhs,
@@ -1239,8 +1268,7 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
                        );
   let results = (outs AMXTileI32:$res);
   let extraClassDeclaration = [{
-
-   AMXTileType getAccTileType() {
+    AMXTileType getAccTileType() {
       return ::llvm::cast<AMXTileType>(getAcc().getType());
     }
 

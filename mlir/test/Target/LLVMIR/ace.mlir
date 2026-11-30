@@ -30,13 +30,13 @@ func.func @ace_tile_mulf8(
   // CHECK: call x86_amx @llvm.x86.acev1.top4mxhbf8ps.internal
   // CHECK: call x86_amx @llvm.x86.acev1.top4mxbhf8ps.internal
   // CHECK: call x86_amx @llvm.x86.acev1.top4mxbf8ps.internal
-  %tRes = x86.ace.tile_mulf %hA, %hB, %acc, 0
+  %tRes = x86.ace.tile_mulf %hA, %hB, %acc scale_sel(0)
     : vector<64xf8E4M3FN>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
-  %tRes1 = x86.ace.tile_mulf %hA, %bB, %acc, 1
+  %tRes1 = x86.ace.tile_mulf %hA, %bB, %acc scale_sel(1)
     : vector<64xf8E4M3FN>, vector<64xf8E5M2>, !x86.amx.tile<16x16xf32>
-  %tRes2 = x86.ace.tile_mulf %bA, %hB, %acc, 2
+  %tRes2 = x86.ace.tile_mulf %bA, %hB, %acc scale_sel(2)
     : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
-  %tRes3 = x86.ace.tile_mulf %bA, %bB, %acc, 3
+  %tRes3 = x86.ace.tile_mulf %bA, %bB, %acc scale_sel(3)
     : vector<64xf8E5M2>, vector<64xf8E5M2>, !x86.amx.tile<16x16xf32>
   // CHECK-COUNT-4: call void @llvm.x86.tilestored64.internal
   x86.amx.tile_store %out[%idx, %c0], %tRes : memref<?x?xf32>, !x86.amx.tile<16x16xf32>
