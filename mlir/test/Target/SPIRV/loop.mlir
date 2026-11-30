@@ -416,3 +416,17 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader], []> {
   spirv.EntryPoint "GLCompute" @main
   spirv.ExecutionMode @main "LocalSize", 1, 1, 1
 }
+
+// -----
+
+// Empty loop
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
+// CHECK-LABEL: @empty_loop
+  spirv.func @empty_loop() -> () "None" {
+// CHECK-NEXT: spirv.Return
+    spirv.mlir.loop {
+    }
+    spirv.Return
+  }
+}
