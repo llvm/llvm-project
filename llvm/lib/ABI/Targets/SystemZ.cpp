@@ -256,6 +256,7 @@ static bool isSameType(const Type *A, const Type *B) {
 
   switch (A->getKind()) {
   case TypeKind::Void:
+  case TypeKind::OpaqueFloat8:
     return true;
   case TypeKind::Atomic:
     return isSameType(cast<AtomicType>(A)->getValueType(),
