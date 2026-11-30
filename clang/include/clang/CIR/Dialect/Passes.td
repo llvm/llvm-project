@@ -200,6 +200,21 @@ def LoweringPrepare : Pass<"cir-lowering-prepare", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
+def CUDARegistration : Pass<"cir-cuda-registration", "mlir::ModuleOp"> {
+  let summary = "Register CUDA/HIP kernels and device variables with the "
+    "runtime";
+  let description = [{
+    On the host side of a CUDA or HIP compilation, this pass builds the module
+    constructor that registers the GPU binary, the kernels marked with
+    `cu.kernel_name` and the device variables marked with `cu.var_registration`
+    with the CUDA or HIP runtime, and appends it to `cir.global_ctors`. It
+    consumes those attributes, so running it again registers nothing twice.
+    Device-side and non-CUDA modules are left unchanged.
+  }];
+  let constructor = "mlir::createCUDARegistrationPass()";
+  let dependentDialects = ["cir::CIRDialect"];
+}
+
 def IdiomRecognizer : Pass<"cir-idiom-recognizer", "mlir::ModuleOp"> {
   let summary = "Raise calls to C/C++ libraries to CIR operations";
   let description = [{

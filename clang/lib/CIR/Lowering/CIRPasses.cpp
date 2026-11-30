@@ -143,6 +143,12 @@ runCIRToCIRPasses(mlir::ModuleOp theModule, mlir::MLIRContext &mlirContext,
   // go unclassified and caller and callee disagree on the ABI.
   pm.addPass(mlir::createLoweringPreparePass());
 
+  // CUDARegistration builds the host-side CUDA/HIP module ctor. It runs after
+  // LoweringPrepare so the ctor lands after the C++ dynamic initializers in
+  // the global ctor list, and before CallConvLowering so the calls to the
+  // registration runtime functions get classified.
+  pm.addPass(mlir::createCUDARegistrationPass());
+
   if (enableCallConvLowering) {
     // CallConvLowering rewrites signatures and call sites using the classifier,
     // so it must run after CXXABILowering has lowered C++ ABI types to plain

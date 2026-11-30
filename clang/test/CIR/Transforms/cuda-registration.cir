@@ -1,32 +1,42 @@
-// RUN: cir-opt %s --cir-lowering-prepare -o %t.hip.once.cir
-// RUN: cir-opt %t.hip.once.cir --cir-lowering-prepare -o %t.hip.twice.cir
+// RUN: cir-opt %s --cir-cuda-registration -o %t.hip.once.cir
+// RUN: cir-opt %t.hip.once.cir --cir-cuda-registration -o %t.hip.twice.cir
 // RUN: diff %t.hip.once.cir %t.hip.twice.cir
 // RUN: FileCheck %s --input-file=%t.hip.once.cir --check-prefixes=CHECK,HIP \
 // RUN:   --implicit-check-not=cu.kernel_name --implicit-check-not=cu.var_registration
 
 // RUN: sed -e 's/hip = true/hip = false/' \
 // RUN:     -e 's/module attributes {/module attributes {cir.cu.device_binary = "abc" : !cir.array<!u8i x 3>, /' \
-// RUN:     %s | cir-opt --cir-lowering-prepare -o %t.cuda.once.cir
-// RUN: cir-opt %t.cuda.once.cir --cir-lowering-prepare -o %t.cuda.twice.cir
+// RUN:     %s | cir-opt --cir-cuda-registration -o %t.cuda.once.cir
+// RUN: cir-opt %t.cuda.once.cir --cir-cuda-registration -o %t.cuda.twice.cir
 // RUN: diff %t.cuda.once.cir %t.cuda.twice.cir
 // RUN: FileCheck %s --input-file=%t.cuda.once.cir --check-prefixes=CHECK,CUDA \
 // RUN:   --implicit-check-not=cu.kernel_name --implicit-check-not=cu.var_registration
 
-// LoweringPrepare consumes 'cu.kernel_name' and 'cu.var_registration' when it
+// RUN: sed -e 's/cuda_is_device = false/cuda_is_device = true/' %s \
+// RUN:   | cir-opt --cir-cuda-registration | FileCheck %s --check-prefix=DEVICE
+
+// CUDARegistration consumes 'cu.kernel_name' and 'cu.var_registration' when it
 // registers the kernels and device variables with the runtime, so running it
 // again on its own output registers nothing a second time. HIP builds the
-// module ctor without a device-side binary; CUDA needs one.
+// module ctor without a device-side binary; CUDA needs one. The module ctor is
+// appended after the constructors already on 'cir.global_ctors', and a
+// device-side module is left alone.
 
 !s32i = !cir.int<s, 32>
 !u8i = !cir.int<u, 8>
-module attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = true, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 16, long_double_size = 0, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
+module attributes {cir.global_ctors = [#cir.global_ctor<"_GLOBAL__sub_I_x", 65535>], cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = true, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 16, long_double_size = 0, enable_noundef_attrs = true, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.global "private" internal dso_local @dv = #cir.undef : !s32i align(4) {cu.var_registration = #cir.cu.var_registration<dv, Variable>}
   cir.global constant external @_Z1kv = #cir.global_view<@_Z16__device_stub__kv> : !cir.ptr<!cir.func<()>> align(8)
   cir.func @_Z16__device_stub__kv() attributes {cu.kernel_name = #cir.cu.kernel_name<"_Z1kv">} {
     cir.return
   }
+  cir.func internal private @_GLOBAL__sub_I_x() {
+    cir.return
+  }
 }
 
+// HIP:  cir.global_ctors = [#cir.global_ctor<"_GLOBAL__sub_I_x", 65535>, #cir.global_ctor<"__hip_module_ctor", 65535>]
+// CUDA: cir.global_ctors = [#cir.global_ctor<"_GLOBAL__sub_I_x", 65535>, #cir.global_ctor<"__cuda_module_ctor", 65535>]
 // HIP:  cir.func internal private @__hip_register_globals
 // HIP:    cir.call @__hipRegisterFunction
 // HIP:    cir.call @__hipRegisterVar
@@ -37,3 +47,8 @@ module attributes {cir.lowering_options = #cir.lowering_options<exceptions = fal
 // CUDA: cir.func internal private @__cuda_module_ctor()
 // CHECK: cir.global "private" internal dso_local @dv = #cir.undef : !s32i align(4)
 // CHECK: cir.func @_Z16__device_stub__kv() {
+
+// DEVICE:     cir.global_ctors = [#cir.global_ctor<"_GLOBAL__sub_I_x", 65535>]
+// DEVICE-NOT: module_ctor
+// DEVICE:     cu.var_registration
+// DEVICE:     cu.kernel_name
