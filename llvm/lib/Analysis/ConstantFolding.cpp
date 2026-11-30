@@ -1523,14 +1523,15 @@ static ConstantFP *flushDenormalConstant(Type *Ty, const APFloat &APF,
 
 /// Return the instruction's function, or \p CtxF if it is unavailable.
 static const Function *getCtxFunc(const Instruction *CtxI,
-                                  const Function *CtxF = nullptr) {
+                                  const Function *CtxF) {
   return CtxI && CtxI->getParent() ? CtxI->getFunction() : CtxF;
 }
 
-/// Return the denormal mode that can be assumed when executing a floating point
-/// operation at \p CtxI.
-static DenormalMode getDenormMode(Type *Ty, const Instruction *CtxI = nullptr,
-                                  const Function *CtxF = nullptr) {
+/// Return the denormal mode for a floating-point operation at \p CtxI or in
+/// \p CtxF, falling back to Dynamic if neither function is available or the
+/// type is not floating-point.
+static DenormalMode getDenormMode(Type *Ty, const Instruction *CtxI,
+                                  const Function *CtxF) {
   const Function *F = getCtxFunc(CtxI, CtxF);
   if (!F || !Ty->isFPOrFPVectorTy())
     return DenormalMode::getDynamic();
@@ -1538,8 +1539,9 @@ static DenormalMode getDenormMode(Type *Ty, const Instruction *CtxI = nullptr,
 }
 
 static Constant *tryFoldFPConst(Type *Ty, FPOp Opcode, ArrayRef<APFloat> Args,
-                                DenormalMode DM) {
-  auto Res = tryFoldFP(Opcode, Args, DM);
+                                const Instruction *CtxI, const Function *CtxF) {
+  assert(Ty->isFPOrFPVectorTy() && "expected floating-point type");
+  auto Res = tryFoldFP(Opcode, Args, getDenormMode(Ty, CtxI, CtxF));
   return Res ? ConstantFP::get(Ty, Res->Value) : nullptr;
 }
 
@@ -2867,22 +2869,21 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
 
     // Use internal versions of these intrinsics.
 
-    DenormalMode DM = getDenormMode(Ty, Call, CtxF);
     switch (IntrinsicID) {
     default:
       break;
     case Intrinsic::nearbyint:
     case Intrinsic::rint:
     case Intrinsic::roundeven:
-      return tryFoldFPConst(Ty, FPOp::RoundEven, {U}, DM);
+      return tryFoldFPConst(Ty, FPOp::RoundEven, {U}, Call, CtxF);
     case Intrinsic::round:
-      return tryFoldFPConst(Ty, FPOp::Round, {U}, DM);
+      return tryFoldFPConst(Ty, FPOp::Round, {U}, Call, CtxF);
     case Intrinsic::ceil:
-      return tryFoldFPConst(Ty, FPOp::Ceil, {U}, DM);
+      return tryFoldFPConst(Ty, FPOp::Ceil, {U}, Call, CtxF);
     case Intrinsic::floor:
-      return tryFoldFPConst(Ty, FPOp::Floor, {U}, DM);
+      return tryFoldFPConst(Ty, FPOp::Floor, {U}, Call, CtxF);
     case Intrinsic::trunc:
-      return tryFoldFPConst(Ty, FPOp::Trunc, {U}, DM);
+      return tryFoldFPConst(Ty, FPOp::Trunc, {U}, Call, CtxF);
     }
 
     if (IntrinsicID == Intrinsic::fabs) {
@@ -3745,24 +3746,23 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
         return nullptr;
       }
 
-      DenormalMode DM = getDenormMode(Ty, Call, CtxF);
       switch (IntrinsicID) {
       default:
         break;
       case Intrinsic::copysign:
         return ConstantFP::get(Ty, APFloat::copySign(Op1V, Op2V));
       case Intrinsic::minnum:
-        return tryFoldFPConst(Ty, FPOp::MinNum, {Op1V, Op2V}, DM);
+        return tryFoldFPConst(Ty, FPOp::MinNum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::maxnum:
-        return tryFoldFPConst(Ty, FPOp::MaxNum, {Op1V, Op2V}, DM);
+        return tryFoldFPConst(Ty, FPOp::MaxNum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::minimum:
-        return tryFoldFPConst(Ty, FPOp::Minimum, {Op1V, Op2V}, DM);
+        return tryFoldFPConst(Ty, FPOp::Minimum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::maximum:
-        return tryFoldFPConst(Ty, FPOp::Maximum, {Op1V, Op2V}, DM);
+        return tryFoldFPConst(Ty, FPOp::Maximum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::minimumnum:
-        return tryFoldFPConst(Ty, FPOp::MinimumNum, {Op1V, Op2V}, DM);
+        return tryFoldFPConst(Ty, FPOp::MinimumNum, {Op1V, Op2V}, Call, CtxF);
       case Intrinsic::maximumnum:
-        return tryFoldFPConst(Ty, FPOp::MaximumNum, {Op1V, Op2V}, DM);
+        return tryFoldFPConst(Ty, FPOp::MaximumNum, {Op1V, Op2V}, Call, CtxF);
 
       case Intrinsic::nvvm_fmax_d:
       case Intrinsic::nvvm_fmax_f:
@@ -4353,10 +4353,8 @@ static Constant *ConstantFoldScalarCall3(StringRef Name,
           return ConstantFP::get(Ty, V);
         }
         case Intrinsic::fma:
-        case Intrinsic::fmuladd: {
-          auto DM = getDenormMode(Ty, Call, CtxF);
-          return tryFoldFPConst(Ty, FPOp::FMA, {C1, C2, C3}, DM);
-        }
+        case Intrinsic::fmuladd:
+          return tryFoldFPConst(Ty, FPOp::FMA, {C1, C2, C3}, Call, CtxF);
 
         case Intrinsic::amdgcn_cubeid:
         case Intrinsic::amdgcn_cubema:
