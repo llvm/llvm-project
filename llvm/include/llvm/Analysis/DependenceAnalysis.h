@@ -332,7 +332,6 @@ public:
 private:
   const AnalysisOptions &Opts;
   AAResults *AA;
-  DelinearizationRangeCache RangeCache;
   ScalarEvolution *SE;
   LoopInfo *LI;
   Function *F;

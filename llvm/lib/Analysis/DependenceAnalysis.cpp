@@ -2522,10 +2522,8 @@ bool DependenceInfo::tryDelinearizeFixedSize(
   // iff the subscripts are positive and are less than the range of the
   // dimension.
   if (Opts.da_delinearization_checks) {
-    if (!validateDelinearizationResult(*SE, SrcSizes, SrcSubscripts,
-                                       &RangeCache) ||
-        !validateDelinearizationResult(*SE, DstSizes, DstSubscripts,
-                                       &RangeCache)) {
+    if (!validateDelinearizationResult(*SE, SrcSizes, SrcSubscripts) ||
+        !validateDelinearizationResult(*SE, DstSizes, DstSubscripts)) {
       SrcSubscripts.clear();
       DstSubscripts.clear();
       return false;
@@ -2588,9 +2586,8 @@ bool DependenceInfo::tryDelinearizeParametricSize(
   // FIXME: It may be better to record these sizes and add them as constraints
   // to the dependency checks.
   if (Opts.da_delinearization_checks)
-    if (!validateDelinearizationResult(*SE, Sizes, SrcSubscripts,
-                                       &RangeCache) ||
-        !validateDelinearizationResult(*SE, Sizes, DstSubscripts, &RangeCache))
+    if (!validateDelinearizationResult(*SE, Sizes, SrcSubscripts) ||
+        !validateDelinearizationResult(*SE, Sizes, DstSubscripts))
       return false;
 
   return true;

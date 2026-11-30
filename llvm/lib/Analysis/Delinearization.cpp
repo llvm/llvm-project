@@ -656,9 +656,9 @@ bool llvm::delinearizeFixedSizeArray(ScalarEvolution &SE, const SCEV *Expr,
   return !Subscripts.empty();
 }
 
-bool llvm::validateDelinearizationResult(
-    ScalarEvolution &SE, ArrayRef<const SCEV *> Sizes,
-    ArrayRef<const SCEV *> Subscripts, DelinearizationRangeCache *RangeCache) {
+bool llvm::validateDelinearizationResult(ScalarEvolution &SE,
+                                         ArrayRef<const SCEV *> Sizes,
+                                         ArrayRef<const SCEV *> Subscripts) {
   // Sizes and Subscripts are as follows:
   //
   //   Sizes:      [UNK][S_2]...[S_n]
@@ -747,17 +747,8 @@ bool llvm::validateDelinearizationResult(
       continue;
 
     // Try prooving by walking dominating conditions.
-    if (!RangeCache) {
-      if (isInRangeOverItsLoop(Subscript, ExtSize, WiderTy))
-        continue;
-    } else {
-      auto [It, Inserted] = RangeCache->try_emplace({Subscript, ExtSize});
-      if (Inserted)
-        It->second = isInRangeOverItsLoop(Subscript, ExtSize, WiderTy);
-      if (It->second)
-        continue;
-    }
-
+    if (isInRangeOverItsLoop(Subscript, ExtSize, WiderTy))
+      continue;
     LLVM_DEBUG(dbgs() << "Range check failed: " << *ExtSubscript << " <s "
                       << *ExtSize << "\n");
     return false;

@@ -144,17 +144,12 @@ delinearizeFixedSizeArray(ScalarEvolution &SE, const SCEV *Expr,
                           SmallVectorImpl<const SCEV *> &Sizes,
                           const SCEV *ElementSize);
 
-/// Table for the range proofs, keyed on the (subscript, size) pair.
-using DelinearizationRangeCache =
-    DenseMap<std::pair<const SCEV *, const SCEV *>, bool>;
-
 /// Check that each subscript in \p Subscripts is within the corresponding size
 /// in \p Sizes. For the outermost dimension, the subscript being negative is
 /// allowed.
-LLVM_ABI bool
-validateDelinearizationResult(ScalarEvolution &SE, ArrayRef<const SCEV *> Sizes,
-                              ArrayRef<const SCEV *> Subscripts,
-                              DelinearizationRangeCache *RangeCache = nullptr);
+LLVM_ABI bool validateDelinearizationResult(ScalarEvolution &SE,
+                                            ArrayRef<const SCEV *> Sizes,
+                                            ArrayRef<const SCEV *> Subscripts);
 
 /// Gathers the individual index expressions from a GEP instruction.
 ///
