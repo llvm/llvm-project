@@ -434,7 +434,7 @@ private:
       LoadInst *Load, AvailValInBlkVect &ValuesPerBlock,
       MapVector<BasicBlock *, Value *> &AvailableLoads,
       MapVector<BasicBlock *, LoadInst *> *CriticalEdgePredAndLoad,
-      bool IsSpeculative);
+      function_ref<bool(BasicBlock *)> IsSpeculative);
 
   // Other helper routines.
   bool processInstruction(Instruction *I);
@@ -1915,7 +1915,7 @@ void GVNPassImpl::eliminatePartiallyRedundantLoad(
     LoadInst *Load, AvailValInBlkVect &ValuesPerBlock,
     MapVector<BasicBlock *, Value *> &AvailableLoads,
     MapVector<BasicBlock *, LoadInst *> *CriticalEdgePredAndLoad,
-    bool IsSpeculative) {
+    function_ref<bool(BasicBlock *)> IsSpeculative) {
   for (const auto &AvailableLoad : AvailableLoads) {
     BasicBlock *UnavailableBlock = AvailableLoad.first;
     Value *LoadPtr = AvailableLoad.second;
@@ -1934,15 +1934,9 @@ void GVNPassImpl::eliminatePartiallyRedundantLoad(
         MSSAU->insertUse(cast<MemoryUse>(NewAccess), /*RenameUses=*/true);
     }
 
-    copyMetadataForLoad(*NewLoad, *Load);
-    if (IsSpeculative) {
-      NewLoad->dropUBImplyingAttrsAndMetadata(
-          {LLVMContext::MD_invariant_load, LLVMContext::MD_invariant_group,
-           LLVMContext::MD_access_group,
-           LLVMContext::MD_mem_parallel_loop_access,
-           LLVMContext::MD_nontemporal});
-      NewLoad->setAAMetadata(Load->getAAMetadata());
-    }
+    NewLoad->copyMetadata(*Load);
+    if (IsSpeculative(UnavailableBlock))
+      NewLoad->dropUBImplyingAttrsAndMetadata();
     if (LI->getLoopFor(Load->getParent()) != LI->getLoopFor(UnavailableBlock)) {
       NewLoad->setMetadata(LLVMContext::MD_access_group, nullptr);
       NewLoad->setMetadata(LLVMContext::MD_mem_parallel_loop_access, nullptr);
@@ -2245,9 +2239,9 @@ bool GVNPassImpl::performLoadPRE(LoadInst *Load,
     VN.lookupOrAdd(I);
   }
 
-  eliminatePartiallyRedundantLoad(Load, ValuesPerBlock, PredLoads,
-                                  &CriticalEdgePredAndLoad,
-                                  MustEnsureSafetyOfSpeculativeExecution);
+  eliminatePartiallyRedundantLoad(
+      Load, ValuesPerBlock, PredLoads, &CriticalEdgePredAndLoad,
+      [&](BasicBlock *) { return MustEnsureSafetyOfSpeculativeExecution; });
   ++NumPRELoad;
   return true;
 }
@@ -2347,9 +2341,10 @@ bool GVNPassImpl::performLoopLoadPRE(LoadInst *Load,
   AvailableLoads[Preheader] = LoadPtr;
 
   LLVM_DEBUG(dbgs() << "GVN REMOVING PRE LOOP LOAD: " << *Load << '\n');
-  eliminatePartiallyRedundantLoad(Load, ValuesPerBlock, AvailableLoads,
-                                  /*CriticalEdgePredAndLoad*/ nullptr,
-                                  /*IsSpeculative=*/true);
+  eliminatePartiallyRedundantLoad(
+      Load, ValuesPerBlock, AvailableLoads,
+      /*CriticalEdgePredAndLoad*/ nullptr,
+      [&](BasicBlock *BB) { return BB != Preheader; });
   ++NumPRELoopLoad;
   return true;
 }
