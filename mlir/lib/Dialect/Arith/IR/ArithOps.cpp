@@ -202,11 +202,15 @@ static bool isExactIntToFPCast(Value intValue, Value fpValue, bool isSigned) {
   int64_t intWidth = getScalarOrElementWidth(intValue);
   if (!fpTy || intWidth <= 0)
     return false;
+  const llvm::fltSemantics &semantics = fpTy.getFloatSemantics();
+  // Zero and, for signed integers, negative values must be representable.
+  if (!APFloat::semanticsHasZero(semantics) ||
+      (isSigned && !APFloat::semanticsHasSignedRepr(semantics)))
+    return false;
   // The magnitude bits must fit the mantissa and the exponent range.
   int64_t magnitudeBits = intWidth - (isSigned ? 1 : 0);
   return magnitudeBits <= fpTy.getFPMantissaWidth() &&
-         intWidth - 1 <=
-             APFloat::semanticsMaxExponent(fpTy.getFloatSemantics());
+         intWidth - 1 <= APFloat::semanticsMaxExponent(semantics);
 }
 
 static FailureOr<APInt> getIntOrSplatIntValue(Attribute attr) {

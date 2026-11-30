@@ -1585,6 +1585,36 @@ func.func @truncSitofpInexactVector(%arg0: vector<2xi64>) -> vector<2xf32> {
   return %trunc : vector<2xf32>
 }
 
+// f8E8M0FNU has no zero, so not even an i1 converts exactly.
+// CHECK-LABEL: @truncUitofpNoZero
+//       CHECK:     arith.uitofp %{{.*}} : i1 to f8E8M0FNU
+//       CHECK:     arith.truncf
+func.func @truncUitofpNoZero(%arg0: i1) -> f6E3M2FN {
+  %uitofp = arith.uitofp %arg0 : i1 to f8E8M0FNU
+  %trunc = arith.truncf %uitofp : f8E8M0FNU to f6E3M2FN
+  return %trunc : f6E3M2FN
+}
+
+// f8E5M3FNU has no negative values, so sitofp is not exact but uitofp is.
+// CHECK-LABEL: @truncSitofpUnsignedFloat
+//       CHECK:     arith.sitofp %{{.*}} : i2 to f8E5M3FNU
+//       CHECK:     arith.truncf
+func.func @truncSitofpUnsignedFloat(%arg0: i2) -> f6E2M3FN {
+  %sitofp = arith.sitofp %arg0 : i2 to f8E5M3FNU
+  %trunc = arith.truncf %sitofp : f8E5M3FNU to f6E2M3FN
+  return %trunc : f6E2M3FN
+}
+
+// CHECK-LABEL: @truncUitofpUnsignedFloat
+//       CHECK:     %[[UITOFP:.*]] = arith.uitofp %[[ARG0:.*]] : i2 to f6E2M3FN
+//       CHECK-NOT: truncf
+//       CHECK:     return %[[UITOFP]]
+func.func @truncUitofpUnsignedFloat(%arg0: i2) -> f6E2M3FN {
+  %uitofp = arith.uitofp %arg0 : i2 to f8E5M3FNU
+  %trunc = arith.truncf %uitofp : f8E5M3FNU to f6E2M3FN
+  return %trunc : f6E2M3FN
+}
+
 // CHECK-LABEL: @sitofpExtsi
 //       CHECK:     %[[SITOFP:.*]] = arith.sitofp %[[ARG0:.*]] : i8 to bf16
 //       CHECK:     return %[[SITOFP]]
