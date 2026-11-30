@@ -508,6 +508,71 @@ private:
   SmallVector<unsigned, 4> targetBitwidths;
 };
 
+struct NarrowSelect final : OpRewritePattern<arith::SelectOp> {
+  NarrowSelect(MLIRContext *context, DataFlowSolver &s,
+               ArrayRef<unsigned> target)
+      : OpRewritePattern(context), solver(s), targetBitwidths(target) {}
+
+  LogicalResult matchAndRewrite(arith::SelectOp op,
+                                PatternRewriter &rewriter) const override {
+    Type srcType = op.getResult().getType();
+    Type elemType = getElementTypeOrSelf(srcType);
+    if ((isa<ShapedType>(srcType) && !srcType.hasTrait<ValueSemantics>()) ||
+        !elemType.isSignlessIntOrIndex())
+      return rewriter.notifyMatchFailure(
+          op, "result type cannot be narrowed with arith casts");
+
+    Value trueVal = op.getTrueValue();
+    Value falseVal = op.getFalseValue();
+
+    SmallVector<ConstantIntRanges, 3> ranges;
+    if (failed(collectRanges(
+            solver, ValueRange{trueVal, falseVal, op.getResult()}, ranges)))
+      return rewriter.notifyMatchFailure(op, "value without specified range");
+
+    for (unsigned targetBitwidth : targetBitwidths) {
+      if (targetBitwidth == 0)
+        continue;
+      CastKind castKind = CastKind::Both;
+      for (const ConstantIntRanges &range : ranges) {
+        castKind = mergeCastKinds(castKind,
+                                  checkTruncatability(range, targetBitwidth));
+        if (castKind == CastKind::None)
+          break;
+      }
+      if (castKind == CastKind::None)
+        continue;
+
+      Type targetType = getTargetType(srcType, targetBitwidth);
+      if (targetType == srcType)
+        continue;
+
+      Location loc = op.getLoc();
+      auto castArg = [&](Value arg, const ConstantIntRanges &argRange) {
+        CastKind argCastKind = castKind;
+        // When dealing with `index` values, preserve non-negativity in the
+        // index_casts since we can't recover this in unsigned when equivalent.
+        if (argCastKind == CastKind::Signed && argRange.smin().isNonNegative())
+          argCastKind = CastKind::Both;
+        return doCast(rewriter, loc, arg, targetType, argCastKind);
+      };
+      Value newTrue = castArg(trueVal, ranges[0]);
+      Value newFalse = castArg(falseVal, ranges[1]);
+      Value newSelect = arith::SelectOp::create(
+          rewriter, loc, targetType, op.getCondition(), newTrue, newFalse);
+      Value castBack = doCast(rewriter, loc, newSelect, srcType, castKind);
+      copyIntegerRange(solver, op.getResult(), castBack);
+      rewriter.replaceOp(op, castBack);
+      return success();
+    }
+    return failure();
+  }
+
+private:
+  DataFlowSolver &solver;
+  SmallVector<unsigned, 4> targetBitwidths;
+};
+
 /// Fold index_cast(index_cast(%arg: i8, index), i8) -> %arg
 /// This pattern assumes all passed `targetBitwidths` are not wider than index
 /// type.
@@ -797,8 +862,8 @@ void mlir::arith::populateIntRangeOptimizationsPatterns(
 void mlir::arith::populateIntRangeNarrowingPatterns(
     RewritePatternSet &patterns, DataFlowSolver &solver,
     ArrayRef<unsigned> bitwidthsSupported) {
-  patterns.add<NarrowElementwise, NarrowCmpI>(patterns.getContext(), solver,
-                                              bitwidthsSupported);
+  patterns.add<NarrowElementwise, NarrowCmpI, NarrowSelect>(
+      patterns.getContext(), solver, bitwidthsSupported);
   patterns.add<FoldIndexCastChain<arith::IndexCastUIOp>,
                FoldIndexCastChain<arith::IndexCastOp>>(patterns.getContext(),
                                                        bitwidthsSupported);
