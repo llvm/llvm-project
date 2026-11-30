@@ -1,10 +1,11 @@
 ; NOTE: Do not autogenerate. The NVPTX check generator skips parameter
 ; declarations. We need to check their sizes as well as the memory accesses.
 ; Related: https://github.com/modular/modular/issues/7480
-; RUN: llc < %s -mtriple=nvptx64 -mcpu=sm_50 -O0 -verify-machineinstrs | FileCheck %s
-; RUN: llc < %s -mtriple=nvptx64 -mcpu=sm_50 -O3 -verify-machineinstrs | FileCheck %s
-; RUN: llc < %s -mtriple=nvptx -mcpu=sm_50 -O0 -verify-machineinstrs | FileCheck %s
-; RUN: llc < %s -mtriple=nvptx -mcpu=sm_50 -O3 -verify-machineinstrs | FileCheck %s
+; RUN: llc < %s -mtriple=nvptx64 -mcpu=sm_50 -O0 -verify-machineinstrs | FileCheck %s --check-prefixes=CHECK,O0
+; RUN: llc < %s -mtriple=nvptx64 -mcpu=sm_50 -O3 -verify-machineinstrs | FileCheck %s --check-prefixes=CHECK,O3
+; RUN: llc < %s -mtriple=nvptx -mcpu=sm_50 -O0 -verify-machineinstrs | FileCheck %s --check-prefixes=CHECK,O0
+; RUN: llc < %s -mtriple=nvptx -mcpu=sm_50 -O3 -verify-machineinstrs | FileCheck %s --check-prefixes=CHECK,O3
+; RUN: %if ptxas %{ llc < %s -mtriple=nvptx64 -mcpu=sm_50 -O0 -verify-machineinstrs | %ptxas-verify %}
 
 ; Read lane 1 of a two-lane Boolean vector stored in one byte.
 ; FIXME: Extract bit 1 from the first byte, not from byte offset 1.
@@ -100,7 +101,9 @@ define ptx_kernel void @all_lanes_v8i1(<8 x i1> %value, ptr addrspace(1) %output
 ; FIXME: Load the vector from byte offset 1, without reading past it.
 ; CHECK-LABEL: .entry mixed_scalar_vector(
 ; CHECK: .b8 mixed_scalar_vector_param_0[8]
-; CHECK: ld.param.b8 {{.*}}, [mixed_scalar_vector_param_0+8];
+; CHECK-DAG: ld.param.b32 {{.*}}, [mixed_scalar_vector_param_0];
+; CHECK-DAG: ld.param.b32 {{.*}}, [mixed_scalar_vector_param_0+4];
+; CHECK-DAG: ld.param.b8 {{.*}}, [mixed_scalar_vector_param_0+8];
 ; CHECK: ret;
 define ptx_kernel void @mixed_scalar_vector({ i1, <8 x i1>, i32 } %value, ptr addrspace(1) %output) {
   %scalar = extractvalue { i1, <8 x i1>, i32 } %value, 0
@@ -117,7 +120,7 @@ define ptx_kernel void @mixed_scalar_vector({ i1, <8 x i1>, i32 } %value, ptr ad
 
 ; Pass and return nine Boolean lanes using two bytes.
 ; FIXME: Keep argument and return accesses within their two-byte storage.
-; CHECK-LABEL: roundtrip_v9i1(
+; CHECK-LABEL: .func (.param .align 2 .b8 func_retval0[2]) roundtrip_v9i1(
 ; CHECK: .b8 roundtrip_v9i1_param_0[2]
 ; CHECK: ld.param.b8 {{.*}}, [roundtrip_v9i1_param_0+8];
 ; CHECK: .b8 param0[2];
@@ -152,7 +155,13 @@ define ptx_kernel void @single_lane_vector(<1 x i1> %value, ptr addrspace(1) %ou
 ; FIXME: Keep vector loads within their two-byte array elements.
 ; CHECK-LABEL: .entry nested_vector_array(
 ; CHECK: .b8 nested_vector_array_param_0[12]
-; CHECK: ld.param.b32 {{.*}}, [nested_vector_array_param_0+16];
+; CHECK-DAG: ld.param.b8 {{.*}}, [nested_vector_array_param_0];
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [nested_vector_array_param_0+2];
+; CHECK-DAG: ld.param.b32 {{.*}}, [nested_vector_array_param_0+4];
+; CHECK-DAG: ld.param.b32 {{.*}}, [nested_vector_array_param_0+8];
+; CHECK-DAG: ld.param.b32 {{.*}}, [nested_vector_array_param_0+12];
+; CHECK-DAG: ld.param.b32 {{.*}}, [nested_vector_array_param_0+16];
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [nested_vector_array_param_0+16];
 ; CHECK: ret;
 define ptx_kernel void @nested_vector_array({ i8, [2 x <16 x i1>], i32 } %value, ptr addrspace(1) %output) {
   %head = extractvalue { i8, [2 x <16 x i1>], i32 } %value, 0
@@ -175,6 +184,14 @@ define ptx_kernel void @nested_vector_array({ i8, [2 x <16 x i1>], i32 } %value,
 ; FIXME: Keep call argument and result accesses within two bytes.
 ; CHECK-LABEL: .entry returned_bits_v16i1(
 ; CHECK: .b8 returned_bits_v16i1_param_0[2]
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [returned_bits_v16i1_param_0];
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [returned_bits_v16i1_param_0+2];
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [returned_bits_v16i1_param_0+4];
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [returned_bits_v16i1_param_0+6];
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [returned_bits_v16i1_param_0+8];
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [returned_bits_v16i1_param_0+10];
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [returned_bits_v16i1_param_0+12];
+; CHECK-DAG: ld.param.v2.b8 {{.*}}, [returned_bits_v16i1_param_0+14];
 ; CHECK: .b8 param0[2];
 ; CHECK: .b8 retval0[2];
 ; CHECK: st.param.v2.b8 [param0+14], {{.*}};
@@ -196,3 +213,43 @@ define ptx_kernel void @returned_bits_v16i1(<16 x i1> %value, ptr addrspace(1) %
 }
 
 declare <16 x i1> @callee_v16i1(<16 x i1>)
+
+declare void @take_byval_v9_pair(ptr byval([2 x <9 x i1>]) align 4)
+
+; Pass a four-byte array of two 9-lane Boolean vectors by value.
+; FIXME: NVPTX treats the pair as one 18-bit vector and copies only three bytes.
+; CHECK-LABEL: .func copy_byval_v9_pair(
+; CHECK: .param .align 4 .b8 copy_byval_v9_pair_param_0[4]
+; CHECK-DAG: ld.param.b16 {{.*}}, [copy_byval_v9_pair_param_0];
+; CHECK-DAG: ld.param.b8 {{.*}}, [copy_byval_v9_pair_param_0+2];
+; CHECK: .param .align 4 .b8 param0[4];
+; CHECK-DAG: st.param.b16 [param0], {{.*}};
+; CHECK-DAG: st.param.b8 [param0+2], {{.*}};
+; CHECK: call.uni take_byval_v9_pair, (param0);
+define void @copy_byval_v9_pair(ptr byval([2 x <9 x i1>]) align 4 %p) {
+  call void @take_byval_v9_pair(ptr byval([2 x <9 x i1>]) align 4 %p)
+  ret void
+}
+
+declare void @take_byval_v16_pair(ptr byval([2 x <16 x i1>]) align 4)
+
+; Pass an array of two 16-lane Boolean vectors by value.
+; Check for four 8-bit load/store pairs at -O0 and one 32-bit pair at -O3.
+; CHECK-LABEL: .func copy_byval_v16_pair(
+; CHECK: .param .align 4 .b8 copy_byval_v16_pair_param_0[4]
+; CHECK: .param .align 4 .b8 param0[4];
+; O0-DAG: ld.param.b8 [[BYTE0:%[a-z0-9]+]], [copy_byval_v16_pair_param_0];
+; O0-DAG: st.param.b8 [param0], [[BYTE0]];
+; O0-DAG: ld.param.b8 [[BYTE1:%[a-z0-9]+]], [copy_byval_v16_pair_param_0+1];
+; O0-DAG: st.param.b8 [param0+1], [[BYTE1]];
+; O0-DAG: ld.param.b8 [[BYTE2:%[a-z0-9]+]], [copy_byval_v16_pair_param_0+2];
+; O0-DAG: st.param.b8 [param0+2], [[BYTE2]];
+; O0-DAG: ld.param.b8 [[BYTE3:%[a-z0-9]+]], [copy_byval_v16_pair_param_0+3];
+; O0-DAG: st.param.b8 [param0+3], [[BYTE3]];
+; O3: ld.param.b32 [[WORD:%[a-z0-9]+]], [copy_byval_v16_pair_param_0];
+; O3: st.param.b32 [param0], [[WORD]];
+; CHECK: call.uni take_byval_v16_pair, (param0);
+define void @copy_byval_v16_pair(ptr byval([2 x <16 x i1>]) align 4 %p) {
+  call void @take_byval_v16_pair(ptr byval([2 x <16 x i1>]) align 4 %p)
+  ret void
+}
