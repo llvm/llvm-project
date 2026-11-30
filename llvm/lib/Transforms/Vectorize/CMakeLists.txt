@@ -32,6 +32,7 @@ add_llvm_component_library(LLVMVectorize
   SLPVectorizer/SLPCostAnalysis.cpp
   SLPVectorizer/SLPMemoryUtils.cpp
   SLPVectorizer/SLPReductionUtils.cpp
+  SLPVectorizer/SLPTree.cpp
   SLPVectorizer/SLPTypeUtils.cpp
   SLPVectorizer/SLPUtils.cpp
   SLPVectorizer.cpp

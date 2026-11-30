@@ -24094,13 +24094,7 @@ void BoUpSLP::scheduleBlock(const BoUpSLP &R, BlockScheduling *BS) {
   // be as  close as possible to the original instruction order.
   // WARNING: If changing this order causes a correctness issue, that means
   // there is some missing dependence edge in the schedule data graph.
-  struct ScheduleDataCompare {
-    bool operator()(const ScheduleEntity *SD1,
-                    const ScheduleEntity *SD2) const {
-      return SD2->getSchedulingPriority() < SD1->getSchedulingPriority();
-    }
-  };
-  std::set<ScheduleEntity *, ScheduleDataCompare> ReadyInsts;
+  std::set<ScheduleEntity *, BlockScheduling::ScheduleDataCompare> ReadyInsts;
 
   // Ensure that all dependency data is updated (for nodes in the sub-graph)
   // and fill the ready-list with initial instructions.
