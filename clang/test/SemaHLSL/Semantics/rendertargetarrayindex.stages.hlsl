@@ -13,6 +13,11 @@ struct VSOut {
 [shader("vertex")]
 VSOut ok_vs_out() { return (VSOut)0; }
 
+// The render-target array index can be the only vertex output, without
+// SV_Position.
+[shader("vertex")]
+uint ok_vs_out_only(uint i : IDX) : SV_RenderTargetArrayIndex { return i; }
+
 [shader("pixel")]
 float4 ok_ps_in(uint i : SV_RenderTargetArrayIndex) : SV_Target {
   return float4((float)i, 0, 0, 1);
