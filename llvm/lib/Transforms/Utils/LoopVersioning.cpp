@@ -110,7 +110,8 @@ void LoopVersioning::versionLoop(
   NonVersionedLoop =
       cloneLoopWithPreheader(PH, RuntimeCheckBB, VersionedLoop, VMap,
                              ".lver.orig", LI, DT, NonVersionedLoopBlocks);
-  remapInstructionsInBlocks(NonVersionedLoopBlocks, VMap);
+  remapInstructionsInBlocks(NonVersionedLoopBlocks, VMap,
+                            LAI.getDepChecker().getAC());
 
   // Insert the conditional branch based on the result of the memchecks.
   Instruction *OrigTerm = RuntimeCheckBB->getTerminator();
@@ -177,8 +178,8 @@ void LoopVersioning::addPHINodes(
       PN = PHINode::Create(Inst->getType(), 2, Inst->getName() + ".lver");
       PN->insertBefore(PHIBlock->begin());
       SmallVector<User*, 8> UsersToUpdate;
-      for (User *U : Inst->users())
-        if (!VersionedLoop->contains(cast<Instruction>(U)->getParent()))
+      for (Instruction *U : Inst->users())
+        if (!VersionedLoop->contains(U->getParent()))
           UsersToUpdate.push_back(U);
       for (User *U : UsersToUpdate)
         U->replaceUsesOfWith(Inst, PN);

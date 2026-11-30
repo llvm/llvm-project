@@ -1031,6 +1031,14 @@ static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
     return ST == llvm::Triple::Vertex && IsInput;
   case SemanticKind::ViewID:
     return IsInput;
+  case SemanticKind::StencilRef:
+    return ST == llvm::Triple::Pixel && !IsInput;
+  case SemanticKind::ViewPortArrayIndex:
+    return (ST == llvm::Triple::Vertex && !IsInput) ||
+           (ST == llvm::Triple::Pixel && IsInput);
+  case SemanticKind::Coverage:
+    // Both the input and the output are the SampleMask built-in.
+    return ST == llvm::Triple::Pixel;
   default:
     return false;
   }
@@ -1075,7 +1083,11 @@ static void validateVkBuiltinUsage(Sema &S, FunctionDecl *FD,
         ((Stage == llvm::Triple::Vertex && IsOut) ||
          Stage == llvm::Triple::Hull || Stage == llvm::Triple::Domain ||
          Stage == llvm::Triple::Geometry ||
-         (Stage == llvm::Triple::Mesh && IsOut));
+         (Stage == llvm::Triple::Mesh && IsOut) ||
+         // Allowed so a pixel shader can take the vertex shader's output
+         // struct. The SPIR-V backend rejects the module if the input is
+         // still used after optimization.
+         (Stage == llvm::Triple::Pixel && IsIn && !IsOut));
     if (!LegalStage) {
       StringRef IOTypeName = (IsIn && IsOut) ? "inputs and outputs"
                              : IsIn          ? "inputs"
@@ -1482,6 +1494,7 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   case SemanticKind::StartVertexLocation:
   case SemanticKind::StartInstanceLocation:
   case SemanticKind::ViewID:
+  case SemanticKind::Coverage:
     if (DeclaredTy != T || !T->isScalarType() ||
         !isIntElementOfWidth(Ctx, T, 32))
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
@@ -1509,6 +1522,8 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
     return;
   case SemanticKind::SampleIndex:
   case SemanticKind::PrimitiveID:
+  case SemanticKind::StencilRef:
+  case SemanticKind::ViewPortArrayIndex:
     // SPIR-V declares these built-ins as 32-bit integers and converts 16-bit
     // declarations.
     if (!DeclaredTy->isScalarType() || !isIntUpTo32Element(Ctx, DeclaredTy))
@@ -2378,18 +2393,15 @@ void SemaHLSL::handleSemanticAttr(Decl *D, const ParsedAttr &AL) {
   switch (Kind) {
   // FIXME: These semantics do not yet have CodeGen support.
   case SemanticKind::RenderTargetArrayIndex:
-  case SemanticKind::ViewPortArrayIndex:
   case SemanticKind::ClipDistance:
   case SemanticKind::CullDistance:
   case SemanticKind::OutputControlPointID:
   case SemanticKind::DomainLocation:
   case SemanticKind::GSInstanceID:
-  case SemanticKind::Coverage:
   case SemanticKind::InnerCoverage:
   case SemanticKind::Depth:
   case SemanticKind::DepthLessEqual:
   case SemanticKind::DepthGreaterEqual:
-  case SemanticKind::StencilRef:
   case SemanticKind::TessFactor:
   case SemanticKind::InsideTessFactor:
   case SemanticKind::CullPrimitive:
@@ -3943,11 +3955,12 @@ static bool CheckNoDoubleVectors(Sema *S, SourceLocation Loc, int ArgOrdinal,
   return false;
 }
 
-static bool CheckFloatingOrIntRepresentation(Sema *S, SourceLocation Loc,
-                                             int ArgOrdinal,
-                                             clang::QualType PassedType) {
-  if (!PassedType->hasIntegerRepresentation() &&
-      !PassedType->hasFloatingRepresentation())
+static bool CheckNumericRepresentation(Sema *S, SourceLocation Loc,
+                                       int ArgOrdinal,
+                                       clang::QualType PassedType) {
+  if (getScalarComponentType(PassedType)->isBooleanType() ||
+      (!PassedType->hasIntegerRepresentation() &&
+       !PassedType->hasFloatingRepresentation()))
     return S->Diag(Loc, diag::err_builtin_invalid_arg_type)
            << ArgOrdinal << /* scalar or vector of */ 5 << /* integer */ 1
            << /* fp */ 1 << PassedType;
@@ -5297,7 +5310,7 @@ bool SemaHLSL::CheckBuiltinFunctionCall(unsigned BuiltinID, CallExpr *TheCall) {
     if (SemaRef.PrepareBuiltinElementwiseMathOneArgCall(TheCall))
       return true;
     if (CheckAllArgTypesAreCorrect(&SemaRef, TheCall,
-                                   CheckFloatingOrIntRepresentation))
+                                   CheckNumericRepresentation))
       return true;
     SetElementTypeAsReturnType(&SemaRef, TheCall, getASTContext().IntTy);
     break;
@@ -5668,6 +5681,14 @@ bool SemaHLSL::CheckBuiltinFunctionCall(unsigned BuiltinID, CallExpr *TheCall) {
     SetElementTypeAsReturnType(&SemaRef, TheCall,
                                getASTContext().UnsignedIntTy);
     break;
+  }
+  case Builtin::BI__builtin_hlsl_isdebuggingenabled: {
+    if (!getASTContext().getTargetInfo().getTriple().isDXIL()) {
+      SemaRef.Diag(TheCall->getBeginLoc(),
+                   diag::err_builtin_target_unsupported);
+      return true;
+    }
+    return false;
   }
   }
   return false;
