@@ -116,8 +116,9 @@ void *SharedMemorySmartStackTy::push(uint64_t Bytes) {
     StorageTotal = state::SharedScratchpadSize - StorageTotal * TId;
 
   // Usage must not overflow.
-  if (StorageTotal > UINT8_MAX * allocator::ALIGNMENT)
-    StorageTotal = UINT8_MAX * allocator::ALIGNMENT;
+  constexpr uint32_t MaxStorageTotal = UINT8_MAX * allocator::ALIGNMENT;
+  if constexpr (state::SharedScratchpadSize > MaxStorageTotal)
+    StorageTotal = utils::min(StorageTotal, MaxStorageTotal);
 
   if (Usage[TId] * allocator::ALIGNMENT + AlignedBytes <= StorageTotal) {
     void *Ptr = getThreadDataTop(TId);
