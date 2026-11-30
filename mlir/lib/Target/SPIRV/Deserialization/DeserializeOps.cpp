@@ -105,6 +105,19 @@ Value spirv::Deserializer::getValue(uint32_t id) {
       value = spirv::UndefOp::create(opBuilder, unknownLoc, undef);
     return value;
   }
+  if (auto undefComposite = getUndefComposite(id)) {
+    std::pair<Block *, uint32_t> key = {opBuilder.getInsertionBlock(), id};
+    if (Value value = blockConstantMap.lookup(key))
+      return value;
+    // Recursion may rehash blockConstantMap, so insert last.
+    SmallVector<Value> constituents;
+    for (uint32_t constituentID : undefComposite->second)
+      constituents.push_back(getValue(constituentID));
+    Value value = spirv::CompositeConstructOp::create(
+        opBuilder, unknownLoc, undefComposite->first, constituents);
+    blockConstantMap[key] = value;
+    return value;
+  }
   if (std::optional<spirv::GraphConstantARMOpMaterializationInfo>
           graphConstantARMInfo = getGraphConstantARM(id)) {
     IntegerAttr graphConstantID = graphConstantARMInfo->graphConstantID;
@@ -194,8 +207,8 @@ LogicalResult spirv::Deserializer::processInstruction(
     DenseMap<uint32_t, StringRef>::iterator setIt =
         operands.size() >= 4 ? extendedInstSets.find(operands[2])
                              : extendedInstSets.end();
-    if (setIt != extendedInstSets.end() && setIt->second == extDebugInfo)
-      return processDebugInfoExtInst(operands, deferInstructions);
+    if (setIt != extendedInstSets.end() && setIt->second == extGraphDebugInfo)
+      return processGraphDebugInfoExtInst(operands, deferInstructions);
     return processExtInst(operands);
   }
   case spirv::Opcode::OpExtInstImport:
@@ -214,8 +227,18 @@ LogicalResult spirv::Deserializer::processInstruction(
     break;
   case spirv::Opcode::OpVariable:
     if (isa<spirv::ModuleOp>(opBuilder.getBlock()->getParentOp())) {
-      return processGlobalVariable(operands);
+      return processGlobalVariable(opcode, operands);
     }
+    if (operands.size() > 3 && undefCompositeMap.contains(operands[3])) {
+      return emitError(unknownLoc, "OpVariable initializer <id> ")
+             << operands[3]
+             << " has OpUndef constituents, which cannot be represented in "
+                "spirv.Variable";
+    }
+    break;
+  case spirv::Opcode::OpUntypedVariableKHR:
+    if (isa<spirv::ModuleOp>(opBuilder.getBlock()->getParentOp()))
+      return processGlobalVariable(opcode, operands);
     break;
   case spirv::Opcode::OpLine:
     return processDebugLine(operands);
@@ -415,8 +438,8 @@ LogicalResult spirv::Deserializer::processUndef(ArrayRef<uint32_t> operands) {
 }
 
 LogicalResult
-spirv::Deserializer::processDebugInfoExtInst(ArrayRef<uint32_t> operands,
-                                             bool deferInstructions) {
+spirv::Deserializer::processGraphDebugInfoExtInst(ArrayRef<uint32_t> operands,
+                                                  bool deferInstructions) {
   if (deferInstructions) {
     deferredInstructions.emplace_back(spirv::Opcode::OpExtInst, operands);
     return success();
