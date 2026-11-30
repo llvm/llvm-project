@@ -2,6 +2,7 @@
 
 !s32i = !cir.int<s, 32>
 !u8i = !cir.int<u, 8>
+!void = !cir.void
 
 module attributes {
   cir.triple = "amdgcn-amd-amdhsa",
@@ -20,7 +21,11 @@ module attributes {
       alias(@_ZTI2) : !cir.ptr<!u8i, target_address_space(2)>
 
   cir.func @throw_global_rtti(%exception: !cir.ptr<!s32i>) {
-    cir.throw %exception : !cir.ptr<!s32i>, @_ZTI1
+    %type_info = cir.const #cir.global_view<@_ZTI1>
+        : !cir.ptr<!u8i, target_address_space(1)>
+    %dtor = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.throw %exception, %type_info, %dtor :
+        !cir.ptr<!s32i>, !cir.ptr<!u8i, target_address_space(1)>, !cir.ptr<!void>
     cir.unreachable
   }
 
