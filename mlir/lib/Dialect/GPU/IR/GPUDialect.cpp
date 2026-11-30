@@ -2487,7 +2487,33 @@ OpFoldResult gpu::SubgroupBroadcastOp::fold(FoldAdaptor /*adaptor*/) {
 // GPU_BallotOp
 //===----------------------------------------------------------------------===//
 
-// No custom implementations needed; ballot uses default behavior from ODS.
+Speculation::Speculatability gpu::BallotOp::getSpeculatability() {
+  // A ballot depends on the set of active lanes; speculating it across control
+  // flow can change that set and therefore the result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_ShuffleOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::ShuffleOp::getSpeculatability() {
+  // A shuffle requires the participating lanes to execute it in lockstep.
+  // Speculating it across control flow can change the set of active lanes and
+  // therefore the shuffle result.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// GPU_SubgroupReduceOp
+//===----------------------------------------------------------------------===//
+
+Speculation::Speculatability gpu::SubgroupReduceOp::getSpeculatability() {
+  // A subgroup reduction requires the participating lanes to execute it in
+  // lockstep; speculating it across control flow can change the set of active
+  // lanes and therefore the reduction result.
+  return Speculation::NotSpeculatable;
+}
 
 #include "mlir/Dialect/GPU/IR/GPUOpInterfaces.cpp.inc"
 

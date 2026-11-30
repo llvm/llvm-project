@@ -1237,7 +1237,10 @@ def GPU_AllReduceOp : GPU_Op<"all_reduce",
 def AnyIntegerOrFloatOr1DVector :
   AnyTypeOf<[AnyIntegerOrFloat, FixedVectorOfRankAndType<[1], [AnyIntegerOrFloat]>]>;
 
-def GPU_SubgroupReduceOp : GPU_Op<"subgroup_reduce", [SameOperandsAndResultType, NoMemoryEffect]> {
+def GPU_SubgroupReduceOp : GPU_Op<"subgroup_reduce",
+    [SameOperandsAndResultType, NoMemoryEffect,
+     DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                               ["getSpeculatability"]>]> {
   let summary = "Reduce values among subgroup.";
   let description = [{
     The `subgroup_reduce` op reduces the values of lanes (work items) across a
@@ -1331,7 +1334,10 @@ def GPU_ShuffleModeAttr : EnumAttr<GPU_Dialect, GPU_ShuffleMode,
                                    "shuffle_mode">;
 
 def GPU_ShuffleOp : GPU_Op<
-    "shuffle", [Pure, AllTypesMatch<["value", "shuffleResult"]>]>,
+    "shuffle", [NoMemoryEffect,
+               DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                                         ["getSpeculatability"]>,
+               AllTypesMatch<["value", "shuffleResult"]>]>,
     Arguments<(ins AnyIntegerOrFloatOr1DVector:$value, I32:$offset, I32:$width,
                GPU_ShuffleModeAttr:$mode)>,
     Results<(outs AnyIntegerOrFloatOr1DVector:$shuffleResult, I1:$valid)> {
@@ -3405,7 +3411,10 @@ def GPU_SubgroupBroadcastOp : GPU_Op<"subgroup_broadcast",
   let hasVerifier = 1;
 }
 
-def GPU_BallotOp : GPU_Op<"ballot", [NoMemoryEffect]>,
+def GPU_BallotOp : GPU_Op<"ballot",
+    [NoMemoryEffect,
+     DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                               ["getSpeculatability"]>]>,
     Arguments<(ins I1:$predicate)>,
     Results<(outs AnySignlessInteger:$result)> {
   let summary = "Collects predicate values from all threads in a subgroup.";
