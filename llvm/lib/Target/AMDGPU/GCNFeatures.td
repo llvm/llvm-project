@@ -1193,6 +1193,15 @@ def FeatureMemoryAtomicFAddF32DenormalSupport
   "global/flat/buffer atomic fadd for float supports denormal handling"
 >;
 
+def FeatureSlowGlobalAtomicFAddF32
+  : SubtargetFeature<"slow-global-atomic-fadd-f32",
+  "HasSlowGlobalAtomicFAddF32",
+  "true",
+  "global/buffer atomic fadd for float is provisioned far below the integer "
+  "atomic path and back-pressures unrelated memory traffic; prefer expanding "
+  "to a cmpxchg loop"
+>;
+
 defm AgentScopeFineGrainedRemoteMemoryAtomics : AMDGPUSubtargetFeature<
   "agent-scope-fine-grained-remote-memory-atomics",
   "Agent (device) scoped atomic operations, excluding those directly "
@@ -2498,6 +2507,7 @@ def FeatureISAVersion12 : FeatureSet<
    FeatureMaxHardClauseLength32,
    Feature1536VGPRs,
    FeatureMemoryAtomicFAddF32DenormalSupport,
+   FeatureSlowGlobalAtomicFAddF32,
    FeatureBVHDualAndBVH8Insts,
    FeatureWaitsBeforeSystemScopeStores,
    FeatureD16Writes32BitVgpr,

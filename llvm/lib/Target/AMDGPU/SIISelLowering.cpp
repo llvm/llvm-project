@@ -21128,6 +21128,18 @@ getAtomicFlushDenormalReason(const AtomicRMWInst *RMW) {
              : AtomicFlushDenormalReason::IEEE;
 }
 
+// The hardware instruction is slow enough that the cmpxchg expansion wins.
+// Tell the user why their atomic turned into a loop.
+static OptimizationRemark
+emitAtomicRMWSlowHWInstRemark(const AtomicRMWInst *RMW) {
+  OptimizationRemark R(DEBUG_TYPE, "SlowAtomicExpanded", RMW);
+  R << "expanded atomic "
+    << ore::NV("Operation", RMW->getOperationName(RMW->getOperation()))
+    << " to a compare-and-swap loop because the native instruction has "
+       "substantially lower throughput than the expansion on this subtarget";
+  return R;
+}
+
 static OptimizationRemark
 emitAtomicRMWLegalRemark(const AtomicRMWInst *RMW,
                          GlobalFPAtomicLegality MemLegality,
@@ -21464,6 +21476,20 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
       DenormReason = getAtomicFlushDenormalReason(RMW);
       if (DenormReason == AtomicFlushDenormalReason::IEEE)
         return AtomicExpansionKind::CmpXChg;
+    }
+
+    // Performance, not correctness: on some subtargets, global f32 atomic fadd
+    // has much lower throughput than integer atomics and can back-pressure
+    // unrelated memory traffic. A cmpxchg loop is faster under contention.
+    //
+    // Exclude FLAT_ADDRESS because it may resolve to LDS, where native fadd is
+    // faster, and the target memory is not known at compile time.
+    if (Ty->isFloatTy() && Subtarget->hasSlowGlobalAtomicFAddF32() &&
+        (AMDGPU::isExtendedGlobalAddrSpace(AS) ||
+         AS == AMDGPUAS::BUFFER_FAT_POINTER)) {
+      OptimizationRemarkEmitter ORE(RMW->getFunction());
+      ORE.emit([&]() { return emitAtomicRMWSlowHWInstRemark(RMW); });
+      return AtomicExpansionKind::CmpXChg;
     }
 
     MemLegality =
