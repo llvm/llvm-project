@@ -1,5 +1,5 @@
-// RUN: mlir-opt %s -convert-spirv-to-llvm -verify-diagnostics -split-input-file
-// RUN: mlir-opt %s -convert-spirv-to-llvm='allow-pattern-rollback=0' -verify-diagnostics -split-input-file
+// RUN: mlir-opt %s --convert-spirv-to-llvm --verify-diagnostics --split-input-file
+// RUN: mlir-opt %s --convert-spirv-to-llvm='allow-pattern-rollback=0' --verify-diagnostics --split-input-file
 
 // QueueFamily has no LLVM syncscope.
 spirv.func @atomic_queue_family_scope(%ptr: !spirv.ptr<i32, CrossWorkgroup>, %value: i32) "None" {
