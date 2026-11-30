@@ -15,7 +15,7 @@
 #define ORC_RT_UNITTEST_BEDROCKTESTUTILS_H
 
 #include "orc-rt/bedrock/ExecutorProcessInfo.h"
-#include "orc-rt/bedrock/QueueingRunner.h"
+#include "orc-rt/bedrock/QueueingTaskDispatcher.h"
 #include "orc-rt/bedrock/Session.h"
 #include "orc-rt/bedrock/TaskDispatcher.h"
 
@@ -63,11 +63,11 @@ inline std::unique_ptr<TaskDispatcher> inlineDispatch() {
   return std::make_unique<InlineDispatcher>();
 }
 
-/// Returns a QueueingRunner that pushes tasks onto Q, for use as a Session's
-/// TaskDispatcher.
+/// Returns a QueueingTaskDispatcher that pushes tasks onto Q, for use as a
+/// Session's TaskDispatcher.
 template <typename WorkQueueT>
 std::unique_ptr<TaskDispatcher> queueingDispatch(WorkQueueT &Q) {
-  return std::make_unique<QueueingRunner<WorkQueueT>>(Q);
+  return std::make_unique<QueueingTaskDispatcher<WorkQueueT>>(Q);
 }
 
 /// ControllerAccess for testing executor-to-controller calls. Routes each call

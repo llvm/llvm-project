@@ -1,4 +1,4 @@
-//===- ThreadPoolRunnerTest.cpp ---------------------------------------===//
+//===- ThreadPoolTaskDispatcherTest.cpp -----------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "orc-rt/bedrock/ThreadPoolRunner.h"
+#include "orc-rt/bedrock/ThreadPoolTaskDispatcher.h"
 #include "orc-rt/bedrock/TaskDispatcher.h"
 #include "gtest/gtest.h"
 
@@ -17,37 +17,37 @@ using namespace orc_rt;
 
 namespace {
 
-TEST(ThreadPoolRunnerTest, NoTasks) {
+TEST(ThreadPoolTaskDispatcherTest, NoTasks) {
   // Check that immediate shutdown and destruction work as expected.
-  ThreadPoolRunner R(1);
+  ThreadPoolTaskDispatcher R(1);
   R.shutdown();
 }
 
 #ifndef NDEBUG
-TEST(ThreadPoolRunnerDeathTest, DestroyWithoutShutdown) {
-  // Destroying a ThreadPoolRunner without calling shutdown is a contract
-  // violation.
+TEST(ThreadPoolTaskDispatcherDeathTest, DestroyWithoutShutdown) {
+  // Destroying a ThreadPoolTaskDispatcher without calling shutdown is a
+  // contract violation.
   EXPECT_DEATH(
-      { ThreadPoolRunner R(1); },
-      "ThreadPoolRunner destroyed without shutdown");
+      { ThreadPoolTaskDispatcher R(1); },
+      "ThreadPoolTaskDispatcher destroyed without shutdown");
 }
 #endif // NDEBUG
 
-TEST(ThreadPoolRunnerTest, BasicTaskExecution) {
+TEST(ThreadPoolTaskDispatcherTest, BasicTaskExecution) {
   // Smoke test: dispatch one task on a single-threaded pool, wait for it to
-  // run, then shut the runner down.
+  // run, then shut the dispatcher down.
   std::promise<void> Done;
   std::future<void> DoneF = Done.get_future();
 
   {
-    ThreadPoolRunner R(1);
+    ThreadPoolTaskDispatcher R(1);
     R.dispatch([&]() { Done.set_value(); });
     DoneF.get();
     R.shutdown();
   }
 }
 
-TEST(ThreadPoolRunnerTest, SingleThreadMultipleTasks) {
+TEST(ThreadPoolTaskDispatcherTest, SingleThreadMultipleTasks) {
   // Dispatch multiple tasks on a single-threaded pool. shutdown() drains all
   // pending tasks before the worker exits, so every task has run once
   // shutdown() returns.
@@ -55,7 +55,7 @@ TEST(ThreadPoolRunnerTest, SingleThreadMultipleTasks) {
   std::atomic<size_t> TasksRun = 0;
 
   {
-    ThreadPoolRunner R(1);
+    ThreadPoolTaskDispatcher R(1);
     for (size_t I = 0; I != NumTasksToRun; ++I)
       R.dispatch([&]() { ++TasksRun; });
     R.shutdown();
@@ -63,12 +63,12 @@ TEST(ThreadPoolRunnerTest, SingleThreadMultipleTasks) {
   }
 }
 
-TEST(ThreadPoolRunnerTest, DispatchAfterShutdownIsDiscarded) {
+TEST(ThreadPoolTaskDispatcherTest, DispatchAfterShutdownIsDiscarded) {
   // Tasks dispatched after shutdown() should be discarded, and repeated calls
   // to shutdown() should be no-ops.
   std::atomic<size_t> TasksRun = 0;
 
-  ThreadPoolRunner R(1);
+  ThreadPoolTaskDispatcher R(1);
   R.shutdown();
   R.dispatch([&]() { ++TasksRun; });
   R.shutdown();
@@ -84,7 +84,7 @@ struct ConcurrencyState {
   std::promise<int> PResult;
 };
 
-TEST(ThreadPoolRunnerTest, ConcurrentTasks) {
+TEST(ThreadPoolTaskDispatcherTest, ConcurrentTasks) {
   // Check that tasks run concurrently when multiple workers are available.
   // Two tasks communicate values back and forth via futures; neither can
   // complete without the other having started. FResult.get() also serves as
@@ -97,7 +97,7 @@ TEST(ThreadPoolRunnerTest, ConcurrentTasks) {
   int ExpectedValue = 42;
 
   {
-    ThreadPoolRunner R(2);
+    ThreadPoolTaskDispatcher R(2);
     R.dispatch([&]() {
       State.P1.set_value(State.FInit.get());
       State.PResult.set_value(State.F2.get());

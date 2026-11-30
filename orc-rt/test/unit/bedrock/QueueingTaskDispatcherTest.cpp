@@ -1,4 +1,4 @@
-//===- QueueingRunnerTest.cpp ---------------------------------------------===//
+//===- QueueingTaskDispatcherTest.cpp -------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "orc-rt/bedrock/QueueingRunner.h"
+#include "orc-rt/bedrock/QueueingTaskDispatcher.h"
 #include "orc-rt/bedrock/TaskDispatcher.h"
 #include "gtest/gtest.h"
 
@@ -22,7 +22,7 @@ namespace {
 // when run, letting tests observe both whether and in what order tasks ran.
 static std::vector<uint64_t> *RecordingLog = nullptr;
 
-class QueueingRunnerTest : public ::testing::Test {
+class QueueingTaskDispatcherTest : public ::testing::Test {
 protected:
   void SetUp() override { RecordingLog = &Log; }
   void TearDown() override { RecordingLog = nullptr; }
@@ -33,11 +33,11 @@ protected:
   }
 
   std::vector<uint64_t> Log;
-  QueueingRunner<>::WorkQueue Q;
+  QueueingTaskDispatcher<>::WorkQueue Q;
 };
 
-TEST_F(QueueingRunnerTest, EnqueueDoesNotRunImmediately) {
-  QueueingRunner<> R(Q);
+TEST_F(QueueingTaskDispatcherTest, EnqueueDoesNotRunImmediately) {
+  QueueingTaskDispatcher<> R(Q);
   R.dispatch(recordingTask(0));
   EXPECT_EQ(Log.size(), 0u) << "Enqueue should not run the task";
   // Pop initial task.
@@ -47,12 +47,12 @@ TEST_F(QueueingRunnerTest, EnqueueDoesNotRunImmediately) {
       << "Exactly one task should have been sitting in the queue";
 }
 
-TEST_F(QueueingRunnerTest, RunFIFOUntilEmpty) {
-  QueueingRunner R(Q);
+TEST_F(QueueingTaskDispatcherTest, RunFIFOUntilEmpty) {
+  QueueingTaskDispatcher R(Q);
   for (uint64_t I = 0; I < 3; ++I)
     R.dispatch(recordingTask(I));
 
-  QueueingRunner<>::runFIFOUntilEmpty(Q);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Q);
 
   ASSERT_EQ(Log.size(), 3u);
   EXPECT_EQ(Log[0], 0u);
@@ -61,12 +61,12 @@ TEST_F(QueueingRunnerTest, RunFIFOUntilEmpty) {
   EXPECT_FALSE(Q.pop_back()); // Expect queue to be empty.
 }
 
-TEST_F(QueueingRunnerTest, RunLIFOUntilEmpty) {
-  QueueingRunner R(Q);
+TEST_F(QueueingTaskDispatcherTest, RunLIFOUntilEmpty) {
+  QueueingTaskDispatcher R(Q);
   for (uint64_t I = 0; I < 3; ++I)
     R.dispatch(recordingTask(I));
 
-  QueueingRunner<>::runLIFOUntilEmpty(Q);
+  QueueingTaskDispatcher<>::runLIFOUntilEmpty(Q);
 
   ASSERT_EQ(Log.size(), 3u);
   EXPECT_EQ(Log[0], 2u);
@@ -75,29 +75,29 @@ TEST_F(QueueingRunnerTest, RunLIFOUntilEmpty) {
   EXPECT_FALSE(Q.pop_back()); // Expect queue to be empty.
 }
 
-TEST_F(QueueingRunnerTest, DrainOnEmptyQueueIsNoOp) {
+TEST_F(QueueingTaskDispatcherTest, DrainOnEmptyQueueIsNoOp) {
   // Both drain helpers should return immediately on an empty queue rather
   // than blocking.
-  QueueingRunner<>::runFIFOUntilEmpty(Q);
-  QueueingRunner<>::runLIFOUntilEmpty(Q);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Q);
+  QueueingTaskDispatcher<>::runLIFOUntilEmpty(Q);
   EXPECT_EQ(Log.size(), 0u);
 }
 
-TEST_F(QueueingRunnerTest, ShutdownDiscardsSubsequentDispatches) {
+TEST_F(QueueingTaskDispatcherTest, ShutdownDiscardsSubsequentDispatches) {
   // Tasks queued before shutdown stay in the queue for the caller to run;
   // tasks dispatched after shutdown are discarded.
-  QueueingRunner R(Q);
+  QueueingTaskDispatcher R(Q);
   R.dispatch(recordingTask(0));
   R.shutdown();
   R.dispatch(recordingTask(1));
 
-  QueueingRunner<>::runFIFOUntilEmpty(Q);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Q);
 
   ASSERT_EQ(Log.size(), 1u);
   EXPECT_EQ(Log[0], 0u);
 }
 
-TEST_F(QueueingRunnerTest, ClosedQueueDiscardsPushesButStillPops) {
+TEST_F(QueueingTaskDispatcherTest, ClosedQueueDiscardsPushesButStillPops) {
   // After close(), push_back discards its argument, but values queued before
   // the close can still be popped from either end.
   Q.push_back(recordingTask(0));
@@ -118,10 +118,10 @@ TEST_F(QueueingRunnerTest, ClosedQueueDiscardsPushesButStillPops) {
   EXPECT_EQ(Log[1], 0u);
 }
 
-TEST_F(QueueingRunnerTest, DrainPicksUpTasksEnqueuedDuringDrain) {
+TEST_F(QueueingTaskDispatcherTest, DrainPicksUpTasksEnqueuedDuringDrain) {
   // A task enqueued by a running task should also be drained in the same
   // runFIFOUntilEmpty call.
-  QueueingRunner R(Q);
+  QueueingTaskDispatcher R(Q);
 
   // The first task enqueues a second task from inside its body.
   R.dispatch([&]() {
@@ -129,15 +129,15 @@ TEST_F(QueueingRunnerTest, DrainPicksUpTasksEnqueuedDuringDrain) {
     R.dispatch(recordingTask(1));
   });
 
-  QueueingRunner<>::runFIFOUntilEmpty(Q);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Q);
 
   ASSERT_EQ(Log.size(), 2u);
   EXPECT_EQ(Log[0], 0u);
   EXPECT_EQ(Log[1], 1u);
 }
 
-TEST_F(QueueingRunnerTest, ConcurrentProducerAndDrainer) {
-  // Verify that QueueingRunner's default WorkQueue (SynchronizedDeque)
+TEST_F(QueueingTaskDispatcherTest, ConcurrentProducerAndDrainer) {
+  // Verify that QueueingTaskDispatcher's default WorkQueue (SynchronizedDeque)
   // tolerates concurrent push from one thread and drain from another.
   //
   // A producer thread enqueues NumTasks tasks while the main thread spins
@@ -146,7 +146,7 @@ TEST_F(QueueingRunnerTest, ConcurrentProducerAndDrainer) {
   // tasks enqueued after its last loop iteration.
   constexpr uint64_t NumTasks = 1024;
 
-  QueueingRunner<> R(Q);
+  QueueingTaskDispatcher<> R(Q);
 
   std::thread Producer([&]() {
     for (uint64_t I = 0; I < NumTasks; ++I)
@@ -157,12 +157,12 @@ TEST_F(QueueingRunnerTest, ConcurrentProducerAndDrainer) {
   // producer is done, so we just spin until the producer thread has joined
   // (after which a final drain will be definitive).
   while (Log.size() < NumTasks) {
-    QueueingRunner<>::runFIFOUntilEmpty(Q);
+    QueueingTaskDispatcher<>::runFIFOUntilEmpty(Q);
     std::this_thread::yield();
   }
 
   Producer.join();
-  QueueingRunner<>::runFIFOUntilEmpty(Q); // pick up any tail.
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Q); // pick up any tail.
 
   ASSERT_EQ(Log.size(), NumTasks);
   // Producer enqueues in order 0..NumTasks; FIFO drain must observe the same
