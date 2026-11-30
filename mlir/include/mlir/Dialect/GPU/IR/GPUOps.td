@@ -1237,7 +1237,10 @@ def GPU_AllReduceOp : GPU_Op<"all_reduce",
 def AnyIntegerOrFloatOr1DVector :
   AnyTypeOf<[AnyIntegerOrFloat, FixedVectorOfRankAndType<[1], [AnyIntegerOrFloat]>]>;
 
-def GPU_SubgroupReduceOp : GPU_Op<"subgroup_reduce", [SameOperandsAndResultType, NoMemoryEffect]> {
+def GPU_SubgroupReduceOp : GPU_Op<"subgroup_reduce",
+    [SameOperandsAndResultType, NoMemoryEffect,
+     DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                               ["getSpeculatability"]>]> {
   let summary = "Reduce values among subgroup.";
   let description = [{
     The `subgroup_reduce` op reduces the values of lanes (work items) across a
@@ -1331,7 +1334,10 @@ def GPU_ShuffleModeAttr : EnumAttr<GPU_Dialect, GPU_ShuffleMode,
                                    "shuffle_mode">;
 
 def GPU_ShuffleOp : GPU_Op<
-    "shuffle", [Pure, AllTypesMatch<["value", "shuffleResult"]>]>,
+    "shuffle", [NoMemoryEffect,
+               DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                                         ["getSpeculatability"]>,
+               AllTypesMatch<["value", "shuffleResult"]>]>,
     Arguments<(ins AnyIntegerOrFloatOr1DVector:$value, I32:$offset, I32:$width,
                GPU_ShuffleModeAttr:$mode)>,
     Results<(outs AnyIntegerOrFloatOr1DVector:$shuffleResult, I1:$valid)> {
@@ -1400,7 +1406,10 @@ def GPU_ShuffleOp : GPU_Op<
 }
 
 def GPU_RotateOp : GPU_Op<
-    "rotate", [Pure, AllTypesMatch<["value", "rotateResult"]>]>,
+    "rotate", [NoMemoryEffect,
+               DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                                         ["getSpeculatability"]>,
+               AllTypesMatch<["value", "rotateResult"]>]>,
     Arguments<(ins AnyIntegerOrFloatOr1DVector:$value,
                    ConfinedAttr<I32Attr, [IntMinValue<0>]>:$offset,
                    ConfinedAttr<I32Attr, [IntPowerOf2]>:$width)>,
@@ -2020,7 +2029,11 @@ def GPU_SubgroupMmaStoreMatrixOp : GPU_Op<"subgroup_mma_store_matrix",
 }
 
 def GPU_SubgroupMmaComputeOp
-    : GPU_Op<"subgroup_mma_compute", [Pure, AllTypesMatch<["opC", "res"]>]> {
+    : GPU_Op<"subgroup_mma_compute",
+             [NoMemoryEffect,
+              DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                                        ["getSpeculatability"]>,
+              AllTypesMatch<["opC", "res"]>]> {
 
   let summary = "GPU warp synchronous matrix multiply accumulate";
 
@@ -3230,6 +3243,8 @@ def GPU_WarpExecuteOnLane0Op : GPU_Op<"warp_execute_on_lane_0",
       [DeclareOpInterfaceMethods<RegionBranchOpInterface, [
           "areTypesCompatible", "getSuccessorInputs"]>,
        SingleBlockImplicitTerminator<"gpu::YieldOp">,
+       DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                                 ["getSpeculatability"]>,
        RecursiveMemoryEffects]> {
   let summary = "Executes operations in the associated region on thread #0 of a"
                 "SPMD program";
@@ -3405,7 +3420,10 @@ def GPU_SubgroupBroadcastOp : GPU_Op<"subgroup_broadcast",
   let hasVerifier = 1;
 }
 
-def GPU_BallotOp : GPU_Op<"ballot", [NoMemoryEffect]>,
+def GPU_BallotOp : GPU_Op<"ballot",
+    [NoMemoryEffect,
+     DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                               ["getSpeculatability"]>]>,
     Arguments<(ins I1:$predicate)>,
     Results<(outs AnySignlessInteger:$result)> {
   let summary = "Collects predicate values from all threads in a subgroup.";
