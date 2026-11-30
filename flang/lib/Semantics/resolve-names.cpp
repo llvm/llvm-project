@@ -3338,6 +3338,24 @@ Scope &ScopeHandler::NonDerivedTypeScope() {
   return currScope_->IsDerivedType() ? currScope_->parent() : *currScope_;
 }
 
+// True when the scope is that of a CUDA Fortran device subprogram (DEVICE,
+// GLOBAL or GRID_GLOBAL), or of a BLOCK construct in one. The objects of such
+// a scope implicitly get the CUDA DEVICE attribute.
+static bool InCUDADeviceSubprogram(const Scope &scope) {
+  const Symbol *symbol{scope.kind() == Scope::Kind::BlockConstruct
+          ? GetProgramUnitContaining(scope).GetSymbol()
+          : scope.GetSymbol()};
+  if (const auto *details{
+          symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
+    if (auto attrs{details->cudaSubprogramAttrs()}) {
+      return *attrs == common::CUDASubprogramAttrs::Device ||
+          *attrs == common::CUDASubprogramAttrs::Global ||
+          *attrs == common::CUDASubprogramAttrs::Grid_Global;
+    }
+  }
+  return false;
+}
+
 static void SetImplicitCUDADevice(Symbol &symbol) {
   if (auto *object{symbol.detailsIf<ObjectEntityDetails>()}) {
     if (!object->cudaDataAttr() && !IsValue(symbol) &&
@@ -3387,30 +3405,13 @@ void ScopeHandler::PopScope() {
   // Entities that are not yet classified as objects or procedures are now
   // assumed to be objects.
   // TODO: Statement functions
-  bool inDeviceSubprogram{false};
-  const Symbol *scopeSym{currScope().GetSymbol()};
-  if (currScope().kind() == Scope::Kind::BlockConstruct) {
-    scopeSym = GetProgramUnitContaining(currScope()).GetSymbol();
-  }
-  if (scopeSym) {
-    if (auto *details{scopeSym->detailsIf<SubprogramDetails>()}) {
-      // Check the current procedure is a device procedure to apply implicit
-      // attribute at the end.
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          inDeviceSubprogram = true;
-        }
-      }
-    }
-  }
   for (auto &pair : currScope()) {
     ConvertToObjectEntity(*pair.second);
   }
 
   // Apply CUDA device attributes if in a device subprogram
-  if (inDeviceSubprogram && currScope().kind() == Scope::Kind::BlockConstruct) {
+  if (currScope().kind() == Scope::Kind::BlockConstruct &&
+      InCUDADeviceSubprogram(currScope())) {
     for (auto &pair : currScope()) {
       SetImplicitCUDADevice(*pair.second);
     }
@@ -4115,19 +4116,9 @@ void ModuleVisitor::AddUseForCommonBlocks() {
 }
 
 void ModuleVisitor::AddImplicitUseModules() {
-  if (InModuleFile() || currScope().kind() != Scope::Kind::Subprogram) {
+  if (InModuleFile() || currScope().kind() != Scope::Kind::Subprogram ||
+      InCUDADeviceSubprogram(currScope())) {
     return;
-  }
-  if (const Symbol *symbol{currScope().symbol()}) {
-    if (const auto *details{symbol->detailsIf<SubprogramDetails>()}) {
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          return;
-        }
-      }
-    }
   }
   for (const std::string &module : context().implicitUseModules()) {
     if (module.empty()) {
@@ -11284,23 +11275,6 @@ void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
   componentAlignRequests_.clear();
 }
 
-// True when the objects of the scope, which is that of a subprogram or of a
-// BLOCK construct in one, implicitly get the CUDA DEVICE attribute.
-static bool InCUDADeviceSubprogram(const Scope &scope) {
-  const Symbol *symbol{scope.kind() == Scope::Kind::BlockConstruct
-          ? GetProgramUnitContaining(scope).GetSymbol()
-          : scope.GetSymbol()};
-  if (const auto *details{
-          symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
-    if (auto attrs{details->cudaSubprogramAttrs()}) {
-      return *attrs == common::CUDASubprogramAttrs::Device ||
-          *attrs == common::CUDASubprogramAttrs::Global ||
-          *attrs == common::CUDASubprogramAttrs::Grid_Global;
-    }
-  }
-  return false;
-}
-
 // Record a !DIR$ ALIGN request on an object declared in the current scope.
 // A request that is ignored is not recorded, so that neither lowering nor
 // the module file sees it. A request on an object that the directive may not
@@ -12003,7 +11977,9 @@ void ResolveNamesVisitor::ResolveSpecificationParts(ProgramTree &node) {
       },
       node.stmt());
   Walk(node.spec());
-  bool inDeviceSubprogram{false};
+  // Check the current procedure is a device procedure to apply implicit
+  // attribute at the end.
+  bool inDeviceSubprogram{InCUDADeviceSubprogram(scope)};
   // If this is a function, convert result to an object. This is to prevent the
   // result from being converted later to a function symbol if it is called
   // inside the function.
@@ -12016,15 +11992,6 @@ void ResolveNamesVisitor::ResolveSpecificationParts(ProgramTree &node) {
     if (auto *details{symbol->detailsIf<SubprogramDetails>()}) {
       if (details->isFunction()) {
         ConvertToObjectEntity(const_cast<Symbol &>(details->result()));
-      }
-      // Check the current procedure is a device procedure to apply implicit
-      // attribute at the end.
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          inDeviceSubprogram = true;
-        }
       }
     }
   }
