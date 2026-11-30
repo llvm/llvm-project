@@ -221,7 +221,7 @@ public:
 };
 
 static bool isInvalidationMethod(const ObjCMethodDecl *M, bool LookForPartial) {
-  StringRef Wanted = LookForPartial
+  llvm::StringLiteral Wanted = LookForPartial
                          ? "objc_instance_variable_invalidator_partial"
                          : "objc_instance_variable_invalidator";
   auto IsWantedAnnotation = [Wanted](const AnnotateAttr *Ann) {
