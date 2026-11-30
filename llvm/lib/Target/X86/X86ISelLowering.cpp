@@ -52491,13 +52491,15 @@ static SDValue combineHorizOpWithShuffle(SDNode *N, SelectionDAG &DAG,
           FindShuffleOpAndIdx(ScaledMask0[1], PostShuffle[1], Ops0) &&
           FindShuffleOpAndIdx(ScaledMask1[0], PostShuffle[2], Ops1) &&
           FindShuffleOpAndIdx(ScaledMask1[1], PostShuffle[3], Ops1)) {
-        LHS = DAG.getBitcast(SrcVT, LHS);
-        RHS = DAG.getBitcast(SrcVT, RHS ? RHS : LHS);
-        MVT ShufVT = VT.isFloatingPoint() ? MVT::v4f32 : MVT::v4i32;
-        SDValue Res = DAG.getNode(Opcode, DL, VT, LHS, RHS);
-        Res = DAG.getBitcast(ShufVT, Res);
-        Res = DAG.getVectorShuffle(ShufVT, DL, Res, Res, PostShuffle);
-        return DAG.getBitcast(VT, Res);
+        if (LHS) {
+          LHS = DAG.getBitcast(SrcVT, LHS);
+          RHS = DAG.getBitcast(SrcVT, RHS ? RHS : LHS);
+          MVT ShufVT = VT.isFloatingPoint() ? MVT::v4f32 : MVT::v4i32;
+          SDValue Res = DAG.getNode(Opcode, DL, VT, LHS, RHS);
+          Res = DAG.getBitcast(ShufVT, Res);
+          Res = DAG.getVectorShuffle(ShufVT, DL, Res, Res, PostShuffle);
+          return DAG.getBitcast(VT, Res);
+        }
       }
     }
   }
