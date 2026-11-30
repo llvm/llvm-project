@@ -19676,10 +19676,13 @@ SDValue DAGCombiner::visitFADD(SDNode *N) {
   // If reassoc and nsz, fold lots of things.
   // TODO: break out portions of the transformations below for which Unsafe is
   //       considered and which do not require both nsz and reassoc
+  // Every FP node rewritten below must allow reassociation itself: `reassoc` on
+  // N does not license rewriting the arithmetic of its operands.
   if (Flags.hasAllowReassociation() && Flags.hasNoSignedZeros() &&
       AllowNewConst) {
     // fadd (fadd x, c1), c2 -> fadd x, c1 + c2
     if (N1CFP && N0.getOpcode() == ISD::FADD &&
+        N0->getFlags().hasAllowReassociation() &&
         DAG.isConstantFPBuildVectorOrConstantFP(N0.getOperand(1))) {
       SDValue NewC = DAG.getNode(ISD::FADD, DL, VT, N0.getOperand(1), N1);
       return DAG.getNode(ISD::FADD, DL, VT, N0.getOperand(0), NewC);
@@ -19690,7 +19693,8 @@ SDValue DAGCombiner::visitFADD(SDNode *N) {
     // of rounding steps.
     if ((!LegalOperations || TLI.isOperationLegalOrCustom(ISD::FMUL, VT)) &&
         !N0CFP && !N1CFP) {
-      if (N0.getOpcode() == ISD::FMUL) {
+      if (N0.getOpcode() == ISD::FMUL &&
+          N0->getFlags().hasAllowReassociation()) {
         bool CFP00 = DAG.isConstantFPBuildVectorOrConstantFP(N0.getOperand(0));
         bool CFP01 = DAG.isConstantFPBuildVectorOrConstantFP(N0.getOperand(1));
 
@@ -19703,6 +19707,7 @@ SDValue DAGCombiner::visitFADD(SDNode *N) {
 
         // (fadd (fmul x, c), (fadd x, x)) -> (fmul x, c+2)
         if (CFP01 && !CFP00 && N1.getOpcode() == ISD::FADD &&
+            N1->getFlags().hasAllowReassociation() &&
             N1.getOperand(0) == N1.getOperand(1) &&
             N0.getOperand(0) == N1.getOperand(0)) {
           SDValue NewCFP = DAG.getNode(ISD::FADD, DL, VT, N0.getOperand(1),
@@ -19711,7 +19716,8 @@ SDValue DAGCombiner::visitFADD(SDNode *N) {
         }
       }
 
-      if (N1.getOpcode() == ISD::FMUL) {
+      if (N1.getOpcode() == ISD::FMUL &&
+          N1->getFlags().hasAllowReassociation()) {
         bool CFP10 = DAG.isConstantFPBuildVectorOrConstantFP(N1.getOperand(0));
         bool CFP11 = DAG.isConstantFPBuildVectorOrConstantFP(N1.getOperand(1));
 
@@ -19724,6 +19730,7 @@ SDValue DAGCombiner::visitFADD(SDNode *N) {
 
         // (fadd (fadd x, x), (fmul x, c)) -> (fmul x, c+2)
         if (CFP11 && !CFP10 && N0.getOpcode() == ISD::FADD &&
+            N0->getFlags().hasAllowReassociation() &&
             N0.getOperand(0) == N0.getOperand(1) &&
             N1.getOperand(0) == N0.getOperand(0)) {
           SDValue NewCFP = DAG.getNode(ISD::FADD, DL, VT, N1.getOperand(1),
@@ -19732,7 +19739,8 @@ SDValue DAGCombiner::visitFADD(SDNode *N) {
         }
       }
 
-      if (N0.getOpcode() == ISD::FADD) {
+      if (N0.getOpcode() == ISD::FADD &&
+          N0->getFlags().hasAllowReassociation()) {
         bool CFP00 = DAG.isConstantFPBuildVectorOrConstantFP(N0.getOperand(0));
         // (fadd (fadd x, x), x) -> (fmul x, 3.0)
         if (!CFP00 && N0.getOperand(0) == N0.getOperand(1) &&
@@ -19742,7 +19750,8 @@ SDValue DAGCombiner::visitFADD(SDNode *N) {
         }
       }
 
-      if (N1.getOpcode() == ISD::FADD) {
+      if (N1.getOpcode() == ISD::FADD &&
+          N1->getFlags().hasAllowReassociation()) {
         bool CFP10 = DAG.isConstantFPBuildVectorOrConstantFP(N1.getOperand(0));
         // (fadd x, (fadd x, x)) -> (fmul x, 3.0)
         if (!CFP10 && N1.getOperand(0) == N1.getOperand(1) &&
@@ -19754,6 +19763,8 @@ SDValue DAGCombiner::visitFADD(SDNode *N) {
 
       // (fadd (fadd x, x), (fadd x, x)) -> (fmul x, 4.0)
       if (N0.getOpcode() == ISD::FADD && N1.getOpcode() == ISD::FADD &&
+          N0->getFlags().hasAllowReassociation() &&
+          N1->getFlags().hasAllowReassociation() &&
           N0.getOperand(0) == N0.getOperand(1) &&
           N1.getOperand(0) == N1.getOperand(1) &&
           N0.getOperand(0) == N1.getOperand(0)) {
