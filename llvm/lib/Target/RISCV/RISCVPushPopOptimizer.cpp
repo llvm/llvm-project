@@ -108,6 +108,13 @@ bool RISCVPushPopOptImpl::usePopRet(MachineBasicBlock::iterator &MBBI,
   for (unsigned i = FirstNonDeclaredOp; i < MBBI->getNumOperands(); ++i)
     PopRetBuilder.add(MBBI->getOperand(i));
 
+  for (auto I = std::next(MBBI); I != NextI;) {
+    if (I->isCFIInstruction())
+      I = I->eraseFromParent();
+    else
+      ++I;
+  }
+
   MBBI->eraseFromParent();
   NextI->eraseFromParent();
   return true;

@@ -139,9 +139,6 @@ define <vscale x 1 x double> @foo(<vscale x 1 x double> %a, <vscale x 1 x double
 ; SPILL-O2-ZCMP-NEXT:    slli a0, a0, 1
 ; SPILL-O2-ZCMP-NEXT:    add sp, sp, a0
 ; SPILL-O2-ZCMP-NEXT:    .cfi_def_cfa sp, 32
-; SPILL-O2-ZCMP-NEXT:    .cfi_restore ra
-; SPILL-O2-ZCMP-NEXT:    .cfi_restore s0
-; SPILL-O2-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; SPILL-O2-ZCMP-NEXT:    cm.popret {ra, s0}, 32
 ;
 ; SPILL-O0-VSETVLI-LABEL: foo:
@@ -262,9 +259,6 @@ define <vscale x 1 x double> @foo(<vscale x 1 x double> %a, <vscale x 1 x double
 ; SPILL-O2-ZCMP-VSETVLI-NEXT:    vsetvli a0, zero, e8, m2, ta, ma
 ; SPILL-O2-ZCMP-VSETVLI-NEXT:    add sp, sp, a0
 ; SPILL-O2-ZCMP-VSETVLI-NEXT:    .cfi_def_cfa sp, 32
-; SPILL-O2-ZCMP-VSETVLI-NEXT:    .cfi_restore ra
-; SPILL-O2-ZCMP-VSETVLI-NEXT:    .cfi_restore s0
-; SPILL-O2-ZCMP-VSETVLI-NEXT:    .cfi_def_cfa_offset 0
 ; SPILL-O2-ZCMP-VSETVLI-NEXT:    cm.popret {ra, s0}, 32
 {
    %x = call <vscale x 1 x double> @llvm.riscv.vfadd.nxv1f64.nxv1f64(<vscale x 1 x double> poison, <vscale x 1 x double> %a, <vscale x 1 x double> %b, i32 7, i32 %gvl)

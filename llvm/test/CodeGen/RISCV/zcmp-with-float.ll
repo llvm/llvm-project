@@ -18,8 +18,6 @@ define float @foo(float %arg) {
 ; RV32-NEXT:    fmv.s fa0, fs0
 ; RV32-NEXT:    flw fs0, 12(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    .cfi_restore fs0
-; RV32-NEXT:    .cfi_restore ra
-; RV32-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-NEXT:    cm.popret {ra}, 32
 ;
 ; RV64-LABEL: foo:
@@ -34,8 +32,6 @@ define float @foo(float %arg) {
 ; RV64-NEXT:    fmv.s fa0, fs0
 ; RV64-NEXT:    flw fs0, 12(sp) # 4-byte Folded Reload
 ; RV64-NEXT:    .cfi_restore fs0
-; RV64-NEXT:    .cfi_restore ra
-; RV64-NEXT:    .cfi_def_cfa_offset 0
 ; RV64-NEXT:    cm.popret {ra}, 32
 entry:
   call void @callee()
