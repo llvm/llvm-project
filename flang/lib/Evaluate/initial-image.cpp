@@ -204,9 +204,9 @@ public:
       llvm::SmallVector<char, 256> buffer;
       CHECK(stride == static_cast<std::size_t>(length * kind));
       const char *data{GetTailPaddedData(offset_, elements * stride, buffer)};
-      return AsGenericExpr(Const::FromContiguous(kind, length,
+      return AsGenericExpr(Const{kind, length,
           value::CharacterValue::FromRawBytes(kind, data, elements * stride),
-          std::move(extents_)));
+          std::move(extents_)});
     } else {
       // Lengthless intrinsic type
       std::vector<Scalar> typedValue(elements);

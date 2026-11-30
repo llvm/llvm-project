@@ -252,16 +252,13 @@ Constant<Type<TypeCategory::Character>>::Constant(int kind,
   CHECK(at == static_cast<ConstantSubscript>(values_.size()));
 }
 
-auto Constant<Type<TypeCategory::Character>>::FromContiguous(int kind,
-    ConstantSubscript length, Scalar<Result> &&values,
-    ConstantSubscripts &&shape) -> Constant {
-  Constant result{kind, std::move(values)};
-  std::optional<uint64_t> n{TotalElementCount(shape)};
-  CHECK(n && length >= 0 &&
-      result.values_.size() == *n * static_cast<uint64_t>(length));
-  result.length_ = length;
-  static_cast<ConstantBounds &>(result) = ConstantBounds{std::move(shape)};
-  return result;
+Constant<Type<TypeCategory::Character>>::Constant(int kind,
+    ConstantSubscript length, Scalar<Result> &&values, ConstantSubscripts &&sh)
+    : ConstantBounds(std::move(sh)), kind_{kind}, values_{std::move(values)},
+      length_{length} {
+  std::optional<uint64_t> n{TotalElementCount(shape())};
+  CHECK(n && length_ >= 0 && values_.kind() == kind &&
+      values_.size() == *n * static_cast<uint64_t>(length_));
 }
 
 Constant<Type<TypeCategory::Character>>::~Constant() {}
@@ -288,23 +285,22 @@ auto Constant<Type<TypeCategory::Character>>::At(
 
 auto Constant<Type<TypeCategory::Character>>::Substring(ConstantSubscript lo,
     ConstantSubscript hi) const -> std::optional<Constant> {
-  std::vector<Element> elements;
   ConstantSubscript n{GetSize(shape())};
   ConstantSubscript newLength{0};
-  if (lo > hi) { // zero-length results
-    while (n-- > 0) {
-      elements.emplace_back(Scalar<Result>::Zero(kind())); // ""
+  Scalar<Result> values{Scalar<Result>::Zero(kind())}; // zero-length results
+  if (lo <= hi) {
+    if (lo < 1 || hi > length_) {
+      return std::nullopt;
     }
-  } else if (lo < 1 || hi > length_) {
-    return std::nullopt;
-  } else {
     newLength = hi - lo + 1;
-    for (ConstantSubscripts at{lbounds()}; n-- > 0; IncrementSubscripts(at)) {
-      elements.emplace_back(At(at).substr(lo - 1, newLength));
+    values.reserve(static_cast<std::size_t>(n * newLength));
+    // The elements are stored in array element order in values_.
+    for (ConstantSubscript j{0}; j < n; ++j) {
+      values += values_.substr(j * length_ + lo - 1, newLength);
     }
   }
   return Constant{
-      kind(), newLength, std::move(elements), ConstantSubscripts{shape()}};
+      kind(), newLength, std::move(values), ConstantSubscripts{shape()}};
 }
 
 auto Constant<Type<TypeCategory::Character>>::Reshape(
@@ -325,7 +321,7 @@ auto Constant<Type<TypeCategory::Character>>::Reshape(
   while (values.size() < total) {
     values += values.substr(0, std::min(values.size(), total - values.size()));
   }
-  return FromContiguous(kind(), length_, std::move(values), std::move(dims));
+  return {kind(), length_, std::move(values), std::move(dims)};
 }
 
 std::size_t Constant<Type<TypeCategory::Character>>::CopyFrom(
