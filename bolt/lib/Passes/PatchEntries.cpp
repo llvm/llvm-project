@@ -70,10 +70,7 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
     FillerSize = BC.computeCodeSize(Seq.begin(), Seq.end());
   }
 
-  // Defer creating entry patches until all functions have been checked. If an
-  // entry cannot be patched, we ignore the entire function. Scanning its
-  // external references can also invalidate pending patches for other
-  // functions.
+  // Record candidate entry patches.
   std::vector<Patch> PendingPatches;
   for (auto &BFI : BC.getBinaryFunctions()) {
     BinaryFunction &Function = BFI.second;
@@ -134,11 +131,12 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
     }
   }
 
+  // Defer creating entry patches until all functions have been checked.
   for (const Patch &Patch : PendingPatches) {
-    // A later scan may have forced this function to stay in place.
+    // Skip the patch if its function was marked as ignored after check.
     if (!BC.shouldEmit(*Patch.Function))
       continue;
-
+    // Add instruction patch to the binary.
     InstructionListType Instructions;
     BC.MIB->createLongTailCall(Instructions, Patch.Symbol, BC.Ctx.get());
 
@@ -155,7 +153,8 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
         Patch.Address, Instructions,
         NameResolver::append(Patch.Symbol->getName(), ".org.0"));
     if (BC.usesBTI())
-      BC.MIB->applyBTIFixupToSymbol(BC, Patch.Symbol, Instructions.back());
+      BC.MIB->applyBTIFixupToSymbol(BC, Patch.Symbol,
+                                    *(Instructions.end() - 1));
 
     // Verify the size requirements.
     uint64_t HotSize, ColdSize;
