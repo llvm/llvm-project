@@ -324,65 +324,6 @@ Metadata *BitcodeReaderMetadataList::resolveTypeArray(Metadata *MaybeTuple) {
   return MDTuple::get(Context, Ops);
 }
 
-/// Rebuild the alias scope or domain \p Old with \p Ops, keeping its identity:
-/// a self reference has to point at the replacement, and a distinct node must
-/// not be uniqued. The first operand of both a scope and a domain is its name,
-/// which is either a string or a self reference.
-static MDNode *rebuildScopeOrDomainNode(MDNode *Old,
-                                        SmallVectorImpl<Metadata *> &Ops) {
-  LLVMContext &Context = Old->getContext();
-  if (Ops[0] != Old)
-    return Old->isDistinct() ? MDNode::getDistinct(Context, Ops)
-                             : MDNode::get(Context, Ops);
-
-  Ops[0] = nullptr;
-  MDNode *New = MDNode::getDistinct(Context, Ops);
-  New->replaceOperandWith(0, New);
-  return New;
-}
-
-static MDNode *upgradeAliasScopeDomain(MDNode *Domain,
-                                       DenseMap<MDNode *, MDNode *> &Upgraded) {
-  unsigned NumOperands = Domain->getNumOperands();
-  bool HadDescription = NumOperands == 2;
-  // Already upgraded, or invalid and left to the verifier.
-  if (NumOperands == 0 || NumOperands > 2 ||
-      (HadDescription && mdconst::hasa<ConstantInt>(Domain->getOperand(1))))
-    return Domain;
-
-  MDNode *&Upgrade = Upgraded[Domain];
-  if (Upgrade)
-    return Upgrade;
-
-  LLVMContext &Context = Domain->getContext();
-  SmallVector<Metadata *, 3> Ops = {
-      Domain->getOperand(0),
-      ConstantAsMetadata::get(ConstantInt::getFalse(Context))};
-  if (HadDescription)
-    Ops.push_back(Domain->getOperand(1));
-
-  Upgrade = rebuildScopeOrDomainNode(Domain, Ops);
-  return Upgrade;
-}
-
-static MDNode *upgradeAliasScope(MDNode *Scope,
-                                 DenseMap<MDNode *, MDNode *> &Upgraded) {
-  if (MDNode *Upgrade = Upgraded.lookup(Scope))
-    return Upgrade;
-
-  auto *Domain = cast<MDNode>(Scope->getOperand(1));
-
-  MDNode *UpgradedDomain = upgradeAliasScopeDomain(Domain, Upgraded);
-  if (UpgradedDomain == Domain)
-    return Scope;
-
-  SmallVector<Metadata *, 3> Ops(Scope->op_begin(), Scope->op_end());
-  Ops[1] = UpgradedDomain;
-  MDNode *Upgrade = rebuildScopeOrDomainNode(Scope, Ops);
-  Upgraded[Scope] = Upgrade;
-  return Upgrade;
-}
-
 namespace {
 
 class PlaceholderQueue {
@@ -852,27 +793,8 @@ public:
 
   bool hasSeenOldLoopTags() const { return HasSeenOldLoopTags; }
 
-  /// Mark any domains in \p ScopeList that don't have a disjointness
-  /// flag as non-disjoint. Returns the original list if there are no changes.
   MDNode *upgradeAliasScopeList(MDNode *ScopeList) {
-    if (MDNode *Upgrade = UpgradedAliasScopes.lookup(ScopeList))
-      return Upgrade;
-
-    SmallVector<Metadata *, 4> Ops;
-    bool Changed = false;
-    for (const MDOperand &Op : ScopeList->operands()) {
-      Metadata *Scope = Op;
-      if (auto *ScopeNode = dyn_cast<MDNode>(Op))
-        Scope = upgradeAliasScope(ScopeNode, UpgradedAliasScopes);
-      Changed |= Scope != Op.get();
-      Ops.push_back(Scope);
-    }
-    if (!Changed)
-      return ScopeList;
-
-    MDNode *Upgrade = MDNode::get(ScopeList->getContext(), Ops);
-    UpgradedAliasScopes[ScopeList] = Upgrade;
-    return Upgrade;
+    return UpgradeAliasScopeList(*ScopeList, UpgradedAliasScopes);
   }
 
   Error parseMetadataAttachment(Function &F,
@@ -1371,10 +1293,10 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     PlaceholderQueue &Placeholders, StringRef Blob, unsigned &NextMetadataNo) {
 
   bool IsDistinct = false;
-  auto getMD = [&](unsigned ID) -> Metadata * {
+  auto getMD = [&](unsigned ID, bool ForceLazyLoad = false) -> Metadata * {
     if (ID < MDStringRef.size())
       return lazyLoadOneMDString(ID);
-    if (!IsDistinct) {
+    if (!IsDistinct || ForceLazyLoad) {
       if (auto *MD = MetadataList.lookup(ID))
         return MD;
       // If lazy-loading is enabled, we try recursively to load the operand
@@ -1387,16 +1309,18 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
         lazyLoadOneMetadata(ID, Placeholders);
         return MetadataList.lookup(ID);
       }
-      // Return a temporary.
-      return MetadataList.getMetadataFwdRef(ID);
+      if (!IsDistinct)
+        // Return a temporary.
+        return MetadataList.getMetadataFwdRef(ID);
     }
     if (auto *MD = MetadataList.getMetadataIfResolved(ID))
       return MD;
     return &Placeholders.getPlaceholderOp(ID);
   };
-  auto getMDOrNull = [&](unsigned ID) -> Metadata * {
+  auto getMDOrNull = [&](unsigned ID,
+                         bool ForceLazyLoad = false) -> Metadata * {
     if (ID)
-      return getMD(ID - 1);
+      return getMD(ID - 1, ForceLazyLoad);
     return nullptr;
   };
   auto getMDString = [&](unsigned ID) -> MDString * {
@@ -1411,10 +1335,10 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     return MetadataList.upgradeTypeRef(getMDOrNull(ID));
   };
 
-  auto getMetadataOrConstant = [&](bool IsMetadata,
-                                   uint64_t Entry) -> Metadata * {
+  auto getMetadataOrConstant = [&](bool IsMetadata, uint64_t Entry,
+                                   bool ForceLazyLoad = false) -> Metadata * {
     if (IsMetadata)
-      return getMDOrNull(Entry);
+      return getMDOrNull(Entry, ForceLazyLoad);
     return ConstantAsMetadata::get(
         ConstantInt::get(Type::getInt64Ty(Context), Entry));
   };
@@ -1956,7 +1880,11 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     if (Record.size() > 24 && Record[24] != dwarf::DW_APPLE_ENUM_KIND_invalid)
       EnumKind = Record[24];
 
-    Metadata *SizeInBits = getMetadataOrConstant(SizeIsMetadata, Record[7]);
+    // Eagerly resolve SizeInBits when ODR uniquing is enabled so buildODRType
+    // can compare actual sizes rather than unresolved lazy-load placeholders.
+    Metadata *SizeInBits = getMetadataOrConstant(
+        SizeIsMetadata, Record[7],
+        /*ForceLazyLoad=*/Identifier && Context.isODRUniquingDebugTypes());
 
     DICompositeType *CT = nullptr;
     if (Identifier)

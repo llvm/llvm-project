@@ -18,11 +18,13 @@
 using namespace mlir;
 
 /// Return "true" if the given vector transfer op is contiguous and suitable
-/// for replacement with an async copy.
+/// for replacement with an async copy. An op masked by an enclosing
+/// vector.mask is not: replacing it would drop the mask and leave non-maskable
+/// ops inside the vector.mask region.
 template <typename OpTy>
 static bool isContiguousXferOp(OpTy op) {
-  return op.getPermutationMap().isMinorIdentity() && op.isDimInBounds(0) &&
-         op.hasPureBufferSemantics() &&
+  return !op.isMasked() && op.getPermutationMap().isMinorIdentity() &&
+         op.isDimInBounds(0) && op.hasPureBufferSemantics() &&
          cast<MemRefType>(nvgpu::getMemrefOperand(op).getType())
              .isLastDimUnitStride();
 }
@@ -67,13 +69,17 @@ static FailureOr<TransferMask> getMaskOp(Operation *loadOp) {
           transferRead.getMask().getDefiningOp<vector::CreateMaskOp>())
     return TransferMask{maskOp, {}};
 
-  // Case 2: Mask is the result of a vector.extract(vector.create_mask).
+  // Case 2: Mask is the result of a vector.extract(vector.create_mask) at a
+  // static position.
+  // TODO: Support a dynamic position by carrying it as an SSA value into the
+  // comparisons in `buildNumReadElements`.
   if (auto extractOp =
           transferRead.getMask().getDefiningOp<vector::ExtractOp>())
     if (auto maskOp =
             extractOp.getSource().getDefiningOp<vector::CreateMaskOp>())
-      return TransferMask{maskOp,
-                          SmallVector<int64_t>(extractOp.getStaticPosition())};
+      if (!extractOp.hasDynamicPosition())
+        return TransferMask{
+            maskOp, SmallVector<int64_t>(extractOp.getStaticPosition())};
 
   // All other cases: not supported.
   return failure();
@@ -89,11 +95,27 @@ static Value buildNumReadElements(OpBuilder &b, Location loc,
   if (!transferMask->createMaskOp)
     return Value();
 
+  // vector.create_mask treats a negative size as 0 and a size larger than the
+  // dimension as the dimension size. The async copy must not read more
+  // elements than it writes, so clamp the size of the "ones" segment in the
+  // same way.
+  auto clampToDimSize = [&](Value size) -> Value {
+    int64_t dimSize =
+        transferMask->createMaskOp.getVectorType().getShape().back();
+    if (std::optional<int64_t> cst = getConstantIntValue(size))
+      return arith::ConstantIndexOp::create(
+          b, loc, std::clamp(*cst, int64_t(0), dimSize));
+    Value zero = arith::ConstantIndexOp::create(b, loc, 0);
+    Value dim = arith::ConstantIndexOp::create(b, loc, dimSize);
+    Value nonNegative = arith::MaxSIOp::create(b, loc, size, zero);
+    return arith::MinSIOp::create(b, loc, nonNegative, dim);
+  };
+
   // No extract: return size of "ones" segment in the mask.
   if (transferMask->extractPosition.empty()) {
     assert(transferMask->createMaskOp.getNumOperands() == 1 &&
            "expected single operand");
-    return transferMask->createMaskOp.getOperand(0);
+    return clampToDimSize(transferMask->createMaskOp.getOperand(0));
   }
 
   // vector.extract(vector.create_mask).
@@ -118,7 +140,8 @@ static Value buildNumReadElements(OpBuilder &b, Location loc,
     cond = arith::AndIOp::create(b, loc, cmp, cond);
   }
   return arith::SelectOp::create(
-      b, loc, cond, transferMask->createMaskOp->getOperands().back(),
+      b, loc, cond,
+      clampToDimSize(transferMask->createMaskOp->getOperands().back()),
       arith::ConstantIndexOp::create(b, loc, 0));
 }
 
@@ -128,10 +151,26 @@ static bool resultsInSupportedAsyncCopy(MemRefType memrefType,
   assert(vecType.getRank() == 1 && "expected 1-D vector");
   constexpr int64_t kSupportedCpAsyncAlignmentsInBytes[3] = {4, 8, 16};
 
-  // Condition 1: the copy size must be supported.
+  // The copy size must be known at compile time.
+  if (vecType.isScalable())
+    return false;
+
+  // The copy size is computed from the memref element type, so it must be the
+  // vector element type (this is not the case for a memref of vectors).
+  if (memrefType.getElementType() != vecType.getElementType())
+    return false;
+
+  // Condition 1: the copy size must be supported. It is computed from the bit
+  // width of the element type, so only 8-, 16-, 32-, 64- and 128-bit integers
+  // or floats are supported: sub-byte elements are stored in whole bytes, and
+  // index has no bit width.
+  Type elementType = vecType.getElementType();
+  if (!elementType.isIntOrFloat() ||
+      !llvm::is_contained({8u, 16u, 32u, 64u, 128u},
+                          elementType.getIntOrFloatBitWidth()))
+    return false;
   bool supportedCopySize = false;
   int64_t numElements = vecType.getNumElements();
-  Type elementType = vecType.getElementType();
   for (int64_t alignmentInBytes : kSupportedCpAsyncAlignmentsInBytes) {
     if (alignmentInBytes * 8 ==
         numElements * elementType.getIntOrFloatBitWidth()) {

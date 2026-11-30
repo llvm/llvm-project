@@ -14,8 +14,6 @@
 #include "mlir/IR/Location.h"
 #include "mlir/IR/Value.h"
 #include "clang/Basic/Cuda.h"
-#include "clang/Basic/SourceManager.h"
-#include "clang/Basic/Specifiers.h"
 #include "clang/Basic/TargetCXXABI.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CIR/Dialect/Builder/CIRBaseBuilder.h"
@@ -26,7 +24,6 @@
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
-#include "clang/CIR/Interfaces/ASTAttrInterfaces.h"
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -2722,6 +2719,13 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
 
   mlir::TypedAttr constant = constOp.getValue();
 
+  // A poison or undef aggregate has no bytes to copy, so there is nothing to
+  // materialize in a global. CallConvLowering emits such stores for ignored
+  // and empty-record arguments after this pass has run; leaving them alone
+  // keeps a rerun of the pipeline from rewriting them into a copy.
+  if (mlir::isa<cir::PoisonAttr, cir::UndefAttr>(constant))
+    return;
+
   // OG implements several optimization tiers for constant aggregate
   // initialization. For now we always create a global constant + memcpy
   // (shouldCreateMemCpyFromGlobal). Future work can add the intermediate
@@ -2736,8 +2740,10 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
     return;
   llvm::StringRef funcName = func.getSymName();
 
-  // Get variable name from the alloca.
-  llvm::StringRef varName = alloca.getName();
+  // Get variable name from the alloca. The unnamed return slot keeps the
+  // `__retval` name it had before it was marked.
+  llvm::StringRef varName =
+      alloca.getReturnSlot() ? llvm::StringRef("__retval") : alloca.getName();
 
   // Build base name: __const.<func>.<var>
   std::string baseName = ("__const." + funcName + "." + varName).str();
@@ -2759,7 +2765,7 @@ void LoweringPreparePass::lowerStoreOfConstAggregate(cir::StoreOp op) {
   cir::CopyOp copyOp = builder.createCopy(op.getAddr(), globalPtr);
 
   cir::CIRDataLayout dataLayout(mlirModule);
-  uint64_t naturalAlign = dataLayout.getABITypeAlign(ty).value();
+  uint64_t naturalAlign = dataLayout.getTypeLanguageAlignment(ty);
   if (alloca.getAlignment() != naturalAlign)
     copyOp.setDstAlignment(alloca.getAlignment());
   uint64_t srcAlign = gv.getAlignment().value_or(naturalAlign);
