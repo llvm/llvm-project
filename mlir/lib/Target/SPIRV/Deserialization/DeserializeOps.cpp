@@ -207,8 +207,8 @@ LogicalResult spirv::Deserializer::processInstruction(
     DenseMap<uint32_t, StringRef>::iterator setIt =
         operands.size() >= 4 ? extendedInstSets.find(operands[2])
                              : extendedInstSets.end();
-    if (setIt != extendedInstSets.end() && setIt->second == extDebugInfo)
-      return processDebugInfoExtInst(operands, deferInstructions);
+    if (setIt != extendedInstSets.end() && setIt->second == extGraphDebugInfo)
+      return processGraphDebugInfoExtInst(operands, deferInstructions);
     return processExtInst(operands);
   }
   case spirv::Opcode::OpExtInstImport:
@@ -438,8 +438,8 @@ LogicalResult spirv::Deserializer::processUndef(ArrayRef<uint32_t> operands) {
 }
 
 LogicalResult
-spirv::Deserializer::processDebugInfoExtInst(ArrayRef<uint32_t> operands,
-                                             bool deferInstructions) {
+spirv::Deserializer::processGraphDebugInfoExtInst(ArrayRef<uint32_t> operands,
+                                                  bool deferInstructions) {
   if (deferInstructions) {
     deferredInstructions.emplace_back(spirv::Opcode::OpExtInst, operands);
     return success();

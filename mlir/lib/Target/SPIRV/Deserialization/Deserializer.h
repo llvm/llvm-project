@@ -571,10 +571,10 @@ private:
   /// other entries.
   LogicalResult processExtInst(ArrayRef<uint32_t> operands);
 
-  /// Processes a SPIR-V OpExtInst with given `operands` for a DebugInfo
-  /// extension instruction.
-  LogicalResult processDebugInfoExtInst(ArrayRef<uint32_t> operands,
-                                        bool deferInstructions);
+  /// Processes a SPIR-V OpExtInst with given `operands` for a
+  /// NonSemantic.Graph.DebugInfo instruction.
+  LogicalResult processGraphDebugInfoExtInst(ArrayRef<uint32_t> operands,
+                                             bool deferInstructions);
 
   /// Dispatches the deserialization of extended instruction set operation based
   /// on the extended instruction set name, and instruction opcode. This is
