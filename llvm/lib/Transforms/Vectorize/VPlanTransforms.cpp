@@ -1341,8 +1341,12 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       return Def->getOperand(0);
     }
     if (auto *Phi = dyn_cast<VPFirstOrderRecurrencePHIRecipe>(Def)) {
-      if (all_equal(Phi->incoming_values()))
-        return Phi->getOperand(0);
+      VPValue *BackedgeV = Phi->getBackedgeValue();
+      if (match(Phi->getStartValue(),
+                m_CombineOr(m_Specific(BackedgeV),
+                            m_VPInstruction<VPInstruction::FORStartVector>(
+                                m_Specific(BackedgeV), m_VPValue()))))
+        return BackedgeV;
     }
     return nullptr;
   }
