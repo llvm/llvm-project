@@ -1426,8 +1426,11 @@ public:
     return isValidCPUName(Name);
   }
 
-  /// Returns the OffloadArch if targeting an offload device, otherwise returns
-  /// OffloadArch::getUnused().
+  /// Returns the OffloadArch selected for this target.
+  ///
+  /// \returns the selected OffloadArch, or OffloadArch::getUnused() if no
+  /// OffloadArch was selected, or if this target does not expose an OffloadArch
+  /// through this interface.
   virtual OffloadArch getOffloadArch() const;
 
   virtual ParsedTargetAttr parseTargetAttr(StringRef Str) const;
