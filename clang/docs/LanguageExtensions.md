@@ -4602,6 +4602,68 @@ required to the value of the stack pointer register.
 `__builtin_stack_address` performs the necessary adjustments and returns the
 correct boundary address.
 
+### `__builtin_constant_p`
+
+`__builtin_constant_p` determines if a given expression has known value after
+optimizations have taken place. It has the same semantics as GCC's builtin of
+the same name.
+
+**Syntax**:
+
+```c++
+constexpr int __builtin_constant_p(T expr);
+```
+
+**Description**:
+`__builtin_constant_p` returns `1` if `expr` is a compile-time constant and `0`
+otherwise. The expression `expr` is not evaluated at runtime and any side
+effects are discarded. Whether `expr` is a constant is determined _after_
+optimization passes. This is done using an
+[llvm.is.constant.*](https://llvm.org/docs/LangRef.html#llvm-is-constant-intrinsic)
+intrinsic, which is folded to `1` or `0` before generating machine code. As a
+result, `__builtin_constant_p` can spuriously return `1` or `0` depending
+optimizations. Inlining of the surrounding function often enables
+`__builtin_constant_p` to return `1`, even for runtime function parameters:
+
+```c++
+int f(int x) {
+    // When not inlined, f() returns 0 because x is not a constant here.
+    return __builtin_constant_p(x);
+}
+
+int g() {
+    // With optimizations enabled, this usually returns 1 because the
+    // @llvm.is.constant.i32 in f() gets folded to 1 after inlining f(0) and
+    // constant-propagating the 0-argument.
+    //
+    // Without optimizations, this emits a call to f(), which returns 0.
+    return f(0);
+}
+```
+
+`__builtin_constant_p` can also be used during constant evaluation, in which
+case it return `1` if `expr` is a constant expression:
+
+```c++
+constexpr int h() {
+    throw;
+}
+
+int j() {
+    // OK, returns 0 because h() is not a constant expression.
+    // The 'throw;' inside h() does not cause a compiler error.
+    if constexpr (__builtin_constant_p(h())) {
+        return 1;
+    } else {
+        return 0;
+    }
+}
+```
+
+The `expr` argument can be of any type, but `__builtin_constant_p` always
+returns `0` for types other than arithmetic types and pointers, including during
+constant evaluation.
+
 ### Multiprecision Arithmetic Builtins
 
 Clang provides a set of builtins which expose multiprecision arithmetic in a
