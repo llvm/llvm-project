@@ -56,6 +56,17 @@ mlir::Block *replaceThrowWithTryThrow(cir::ThrowOp throwOp,
                                       mlir::Location loc,
                                       mlir::RewriterBase &rewriter);
 
+/// Return the function named \p name in \p module, or create a private
+/// declaration of it with \p type and \p linkage at the insertion point of
+/// \p builder. A new function is marked as a runtime function unless
+/// \p hasDefaultFuncAttrs is set, in which case it takes the module's
+/// target-cpu, tune-cpu and target-features attributes instead.
+cir::FuncOp getOrCreateRuntimeFunction(
+    mlir::ModuleOp module, mlir::OpBuilder &builder, llvm::StringRef name,
+    mlir::Location loc, cir::FuncType type,
+    cir::GlobalLinkageKind linkage = cir::GlobalLinkageKind::ExternalLinkage,
+    bool hasDefaultFuncAttrs = false);
+
 /// Collect ops in blocks that are unreachable from their region's entry,
 /// appending them to \p ops. Used by CIR passes that drive
 /// `applyPartialConversion` and need to feed it operations the conversion

@@ -566,12 +566,12 @@ void CIRGenNVCUDARuntime::handleGlobalReplace(cir::GlobalOp oldGV,
 }
 
 /// Whether this translation unit has anything for the CUDA runtime to register.
-/// Like LoweringPrepare, count only kernel stub definitions and device
+/// Like CUDARegistration, count only kernel stub definitions and device
 /// variables carrying registration metadata, not kernel declarations or
 /// launch-site calls.
 static bool hasEntitiesToRegister(mlir::ModuleOp module) {
   // A walk, not a scan of the module body, so this stays in agreement with the
-  // recursive walk LoweringPrepare collects them with.
+  // recursive walk CUDARegistration collects them with.
   return module
       ->walk([](mlir::Operation *op) {
         if (auto fn = mlir::dyn_cast<cir::FuncOp>(op);
@@ -586,7 +586,8 @@ static bool hasEntitiesToRegister(mlir::ModuleOp module) {
 }
 
 /// Read the device-side fat binary and record its contents on the module as
-/// `cir.cu.device_binary`, for LoweringPrepare to build the fatbin global from.
+/// `cir.cu.device_binary`, for CUDARegistration to build the fatbin global
+/// from.
 ///
 /// This mirrors the read in CGNVCUDARuntime::makeModuleCtorFunction, guards
 /// included: nothing is read in a compilation that would build no module
@@ -614,7 +615,7 @@ void CIRGenNVCUDARuntime::recordDeviceBinary() {
     return;
   }
 
-  // Typed as the fatbin global's array type so LoweringPrepare can use this
+  // Typed as the fatbin global's array type so CUDARegistration can use this
   // attribute as the initializer as-is: attributes are uniqued on {value, type}
   // and never freed, so building a second, typed copy there would keep the fat
   // binary in memory twice.

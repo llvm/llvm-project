@@ -151,7 +151,7 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_AMDGPUIEEEAttrName : CIR_NamedAttr<"cir.amdgpu-ieee">;
   def CIR_AMDGPUExpandWaitcntProfilingAttrName
       : CIR_NamedAttr<"cir.amdgpu-expand-waitcnt-profiling">;
-  // Raw bytes of the device-side fat binary, read by CIRGen so LoweringPrepare
+  // Raw bytes of the device-side fat binary, read by CIRGen so CUDARegistration
   // can build the runtime-registration globals without doing file I/O.
   def CIR_CUDADeviceBinaryAttrName : CIR_NamedAttr<"cir.cu.device_binary">;
   // #cir.cu.offload_entry attributes, emitted after the globals they refer to.
