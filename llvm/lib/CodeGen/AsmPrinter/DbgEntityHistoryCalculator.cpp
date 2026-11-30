@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/DbgEntityHistoryCalculator.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -24,8 +25,8 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
-#include <map>
 #include <optional>
+#include <utility>
 
 using namespace llvm;
 
@@ -288,13 +289,14 @@ namespace {
 
 // Maps physreg numbers to the variables they describe.
 using InlinedEntity = DbgValueHistoryMap::InlinedEntity;
-using RegDescribedVarsMap = std::map<Register, SmallVector<InlinedEntity, 1>>;
+using RegDescribedVarsMap =
+    SmallDenseMap<Register, SmallVector<InlinedEntity, 1>, 16>;
 
 // Keeps track of the debug value entries that are currently live for each
 // inlined entity. As the history map entries are stored in a SmallVector, they
 // may be moved at insertion of new entries, so store indices rather than
 // pointers.
-using DbgValueEntriesMap = std::map<InlinedEntity, SmallSet<EntryIndex, 1>>;
+using DbgValueEntriesMap = DenseMap<InlinedEntity, SmallSet<EntryIndex, 1>>;
 
 } // end anonymous namespace
 
@@ -439,18 +441,21 @@ static void clobberRegisterUses(RegDescribedVarsMap &RegVars,
                                 DbgValueHistoryMap &HistMap,
                                 DbgValueEntriesMap &LiveEntries,
                                 const MachineInstr &ClobberingInstr) {
+  Register ClobberedReg = I->first;
+  SmallVector<InlinedEntity, 1> DescribedVars = std::move(I->second);
+  RegVars.erase(I);
+
   // Iterate over all variables described by this register and add this
   // instruction to their history, clobbering it. All registers that also
   // describe the clobbered variables (i.e. in variadic debug values) will have
   // those Variables removed from their DescribedVars.
-  for (const auto &Var : I->second) {
+  for (const auto &Var : DescribedVars) {
     SmallVector<Register, 4> FellowRegisters;
-    clobberRegEntries(Var, I->first, ClobberingInstr, LiveEntries, HistMap,
+    clobberRegEntries(Var, ClobberedReg, ClobberingInstr, LiveEntries, HistMap,
                       FellowRegisters);
     for (Register Reg : FellowRegisters)
       dropRegDescribedVar(RegVars, Reg, Var);
   }
-  RegVars.erase(I);
 }
 
 // Terminate the location range for variables described by register
@@ -533,12 +538,15 @@ void llvm::calculateDbgEntityHistory(const MachineFunction *MF,
           // non-CSRs.
           SmallVector<Register, 32> RegsToClobber;
           // Don't consider SP to be clobbered by register masks.
-          for (auto It : RegVars) {
+          for (const auto &It : RegVars) {
             Register Reg = It.first;
             if (Register(Reg) != SP && Reg.isPhysical() &&
                 MO.clobbersPhysReg(Reg))
               RegsToClobber.push_back(Reg);
           }
+
+          // Sort to clobber registers in a deterministic order.
+          llvm::sort(RegsToClobber);
 
           for (Register Reg : RegsToClobber) {
             clobberRegisterUses(RegVars, Reg, DbgValues, LiveEntries, MI);
