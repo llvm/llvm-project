@@ -1497,19 +1497,33 @@ static void renderOutputSectionSlice(Ctx &ctx, OutputSection *osec,
 // relocations, which is always correct. A sorted (SHF_LINK_ORDER) candidate
 // that cannot be described is an error, as its records would no longer be in
 // address order after the permutation.
+//
+// A run of SHF_LINK_ORDER sections without relocations, whose sections are
+// linked to the same sections, in the same order and with the same number of
+// records, as those of an inferred sorted table, is a PARALLEL companion of
+// that table: the linker has placed its records in the same order, so they
+// must move with the table's records (e.g. .orc_unwind alongside
+// .orc_unwind_ip). Such a run that follows randomized sections but matches no
+// sorted table is an error.
 static bool inferTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
-                                  SmallVectorImpl<FgkTableDesc> &tables) {
+                                  SmallVectorImpl<FgkTableDesc> &tables,
+                                  ArrayRef<FgkTableDesc> augments) {
   struct Range {
     OutputSection *osec;
     uint64_t lo, hi;
   };
+  // Explicit descriptors take precedence; the primary range of a descriptor
+  // without fields is the inferred table it adds companions to.
   SmallVector<Range, 0> explicitRanges;
-  for (const FgkTableDesc &td : tables) {
-    explicitRanges.push_back(
-        {td.osec, td.offset, td.offset + td.count * td.entsize});
-    for (const FgkCompanionDesc &cd : td.companions)
-      explicitRanges.push_back({cd.osec, cd.offset, cd.offset + cd.size});
-  }
+  for (ArrayRef<FgkTableDesc> descs :
+       {ArrayRef<FgkTableDesc>(tables), augments})
+    for (const FgkTableDesc &td : descs) {
+      if (!td.fields.empty())
+        explicitRanges.push_back(
+            {td.osec, td.offset, td.offset + td.count * td.entsize});
+      for (const FgkCompanionDesc &cd : td.companions)
+        explicitRanges.push_back({cd.osec, cd.offset, cd.offset + cd.size});
+    }
   auto coveredExplicitly = [&](const InputSection *isec) {
     uint64_t lo = isec->outSecOff, hi = lo + isec->getSize();
     return llvm::any_of(explicitRanges, [&](const Range &r) {
@@ -1645,6 +1659,15 @@ static bool inferTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
     return true;
   };
 
+  // Runs of inferred sorted tables, and SHF_LINK_ORDER runs without
+  // relocations (companion candidates).
+  struct LinkOrderRun {
+    size_t tableIdx;
+    OutputSection *osec;
+    SmallVector<InputSection *, 0> secs;
+  };
+  SmallVector<LinkOrderRun, 0> sortedRuns, dataRuns;
+
   for (OutputSection *osec : ctx.outputSections) {
     if (!(osec->flags & SHF_ALLOC) || osec->type != SHT_PROGBITS ||
         osec == fgk.textSec)
@@ -1664,7 +1687,13 @@ static bool inferTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
         ok = false;
         why = "its records are not contiguous in " + osec->name.str();
       }
+      if (sorted && !ok && why.empty() &&
+          llvm::all_of(
+              run, [](InputSection *isec) { return isec->relocs().empty(); }))
+        dataRuns.push_back({0, osec, run});
       if (ok) {
+        if (sorted)
+          sortedRuns.push_back({tables.size(), osec, run});
         tables.push_back(std::move(td));
       } else if (sorted && !why.empty()) {
         Err(ctx) << "-z fgkaslr: cannot describe SHF_LINK_ORDER table "
@@ -1704,6 +1733,38 @@ static bool inferTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
     if (!flush())
       return false;
   }
+
+  for (const LinkOrderRun &dr : dataRuns) {
+    auto matches = [&](const LinkOrderRun &sr) {
+      if (sr.secs.size() != dr.secs.size())
+        return false;
+      uint32_t pe = sr.secs.front()->entsize, ce = dr.secs.front()->entsize;
+      for (size_t i = 0, e = dr.secs.size(); i != e; ++i)
+        if (dr.secs[i]->getLinkOrderDep() != sr.secs[i]->getLinkOrderDep() ||
+            dr.secs[i]->getSize() / ce != sr.secs[i]->getSize() / pe)
+          return false;
+      return true;
+    };
+    const LinkOrderRun *sr = llvm::find_if(sortedRuns, matches);
+    if (sr != sortedRuns.end()) {
+      uint64_t lo = dr.secs.front()->outSecOff;
+      uint64_t hi = dr.secs.back()->outSecOff + dr.secs.back()->getSize();
+      tables[sr->tableIdx].companions.push_back(
+          {dr.osec, lo, hi - lo, FGK_CK_PARALLEL, 0, 0, 0,
+           uint32_t(dr.secs.front()->entsize), 0});
+      continue;
+    }
+    for (InputSection *isec : dr.secs) {
+      InputSection *dep = isec->getLinkOrderDep();
+      if (dep && fgkaslrGetSectionChunk(ctx, dep) != FGK_CHUNK_NONE) {
+        Err(ctx) << "-z fgkaslr: cannot describe SHF_LINK_ORDER table "
+                 << dr.secs.front()
+                 << ": it follows randomized sections, but no sorted table "
+                    "is linked to the same sections";
+        return false;
+      }
+    }
+  }
   return true;
 }
 
@@ -1714,6 +1775,7 @@ static bool collectTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
   // order. Evaluating raw input relocations via relocateNonAlloc handles both
   // RELR and RELA (--no-apply-dynamic-relocs) links uniformly.
   SmallVector<uint8_t, 0> rawBytes;
+  SmallVector<FgkTableDesc, 0> augments;
   Symbol *startSym = ctx.symtab->find("__fgkaslr_tables_start");
   Symbol *endSym = ctx.symtab->find("__fgkaslr_tables_end");
   auto *startDef = dyn_cast_or_null<Defined>(startSym);
@@ -1882,8 +1944,12 @@ static bool collectTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
     td.count = (end - start) / entsize;
     td.base = base;
 
-    if (nfields == 0) {
-      Err(ctx) << "-z fgkaslr: FG-KASLR table descriptor has 0 fields";
+    // A descriptor without fields adds companions to the sorted table that
+    // is inferred for the same range.
+    bool augment = nfields == 0;
+    if (augment && ncompanions == 0) {
+      Err(ctx) << "-z fgkaslr: FG-KASLR table descriptor has neither fields "
+                  "nor companions";
       return false;
     }
 
@@ -1922,7 +1988,7 @@ static bool collectTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
       return false;
     }
     td.hasKey = (keyCount == 1);
-    if (!td.hasKey && (ncompanions != 0 || !hasByAddr)) {
+    if (!augment && !td.hasKey && (ncompanions != 0 || !hasByAddr)) {
       Err(ctx) << "-z fgkaslr: unsorted table descriptor requires "
                   "ncompanions == 0 and at least one BYADDR field";
       return false;
@@ -2013,11 +2079,36 @@ static bool collectTableDescriptors(Ctx &ctx, FgkaslrContext &fgk,
       }
     }
 
-    tables.push_back(std::move(td));
+    if (augment)
+      augments.push_back(std::move(td));
+    else
+      tables.push_back(std::move(td));
   }
 
-  if (!inferTableDescriptors(ctx, fgk, tables))
+  size_t firstInferred = tables.size();
+  if (!inferTableDescriptors(ctx, fgk, tables, augments))
     return false;
+  for (const FgkTableDesc &aug : augments) {
+    auto *it = std::find_if(tables.begin() + firstInferred, tables.end(),
+                            [&](const FgkTableDesc &td) {
+                              return td.hasKey && td.osec == aug.osec &&
+                                     td.offset == aug.offset &&
+                                     td.entsize == aug.entsize &&
+                                     td.count == aug.count;
+                            });
+    if (it == tables.end()) {
+      Err(ctx) << "-z fgkaslr: FG-KASLR table descriptor without fields for "
+               << aug.osec->name << "+0x" << utohexstr(aug.offset)
+               << " does not match an inferred sorted table";
+      return false;
+    }
+    uint32_t first = it->companions.size();
+    for (FgkCompanionDesc cd : aug.companions) {
+      if (cd.kind == FGK_CK_SAMPLED_OFFSETS)
+        cd.stream += first;
+      it->companions.push_back(cd);
+    }
+  }
 
   // Synthesize .eh_frame_hdr sorted-table descriptor when present and
   // non-empty.
