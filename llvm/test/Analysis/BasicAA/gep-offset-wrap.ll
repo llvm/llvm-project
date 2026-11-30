@@ -78,6 +78,22 @@ define void @gcd_constant_wraps(ptr %p, i64 %x) {
   ret void
 }
 
+; The same for the constant offsets of two GEPs: 2^63 - 1 + 2 overflows, and
+; %g3 is %p for x == -1537228672809129301 and y == x - 1.
+; CHECK-LABEL: Function: gcd_constant_sum_wraps
+; CHECK: MayAlias: i8* %g3, i8* %p
+define void @gcd_constant_sum_wraps(ptr %p, i64 %x, i64 %y) {
+  %mx = mul nsw i64 %x, 3
+  %my = mul nsw i64 %y, 3
+  %g0 = getelementptr nusw i8, ptr %p, i64 9223372036854775807
+  %g1 = getelementptr nusw i8, ptr %g0, i64 2
+  %g2 = getelementptr nusw i8, ptr %g1, i64 %mx
+  %g3 = getelementptr nusw i8, ptr %g2, i64 %my
+  load i8, ptr %g3
+  load i8, ptr %p
+  ret void
+}
+
 ; 4 + 6*x - 6*y is 2^64 for x == 1537228672809129301 and y == -x. Both
 ; multiplications are nsw and x != y, and %g2 is %p.
 ; CHECK-LABEL: Function: minabs_two_indices_may_wrap

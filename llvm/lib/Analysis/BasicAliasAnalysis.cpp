@@ -771,7 +771,7 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,
         GEPOp->getNumOperands() == 2) {
       if (const auto *CIdx = dyn_cast<ConstantInt>(GEPOp->getOperand(1))) {
         if (!CIdx->isZero())
-          Decomposed.Offset += CIdx->getValue().sextOrTrunc(IndexSize);
+          AddToOffset(CIdx->getValue().sextOrTrunc(IndexSize));
         V = GEPOp->getOperand(0);
         continue;
       }
