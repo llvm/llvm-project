@@ -127,9 +127,6 @@ Interpreter::UnaryConversion(lldb::ValueObjectSP valobj, uint32_t location) {
                                                 location);
 
   CompilerType in_type = valobj->GetCompilerType();
-  llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystem(in_type);
-  if (!type_system)
-    return type_system.takeError();
   if (valobj->IsBitfield()) {
     // Promote bitfields. If `int` can represent the bitfield value, it is
     // converted to `int`. Otherwise, if `unsigned int` can represent it, it
@@ -139,6 +136,9 @@ Interpreter::UnaryConversion(lldb::ValueObjectSP valobj, uint32_t location) {
     // Some bitfields have undefined size (e.g. result of ternary operation).
     // The AST's `bitfield_size` of those is 0, and no promotion takes place.
     if (bitfield_size > 0 && in_type.IsInteger()) {
+      llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystem(in_type);
+      if (!type_system)
+        return type_system.takeError();
       CompilerType int_type = GetBasicType(*type_system, lldb::eBasicTypeInt);
       CompilerType uint_type =
           GetBasicType(*type_system, lldb::eBasicTypeUnsignedInt);
