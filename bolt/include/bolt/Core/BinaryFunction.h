@@ -1787,22 +1787,22 @@ public:
   std::optional<uint64_t> getCorrectedCFIOffset(uint64_t Offset) {
     assert(!Instructions.empty());
     auto I = Instructions.lower_bound(Offset);
+    // Offset can point to the end of the function if there are any trailing
+    // CFIs after the last instruction. These don't affect unwinding, but
+    // compilers can still generate them sometimes.
     if (Offset == getSize()) {
       assert(I == Instructions.end() && "unexpected iterator value");
-      // Sometimes compiler issues restore_state after all instructions
-      // in the function (even after nop).
+    } else {
+      assert(I != Instructions.end() && I->first == Offset &&
+             "CFI pointing to unknown instruction");
+    }
+
+    while (I != Instructions.begin() && BC.MIB->isNoop(std::prev(I)->second)) {
       --I;
       Offset = I->first;
     }
-    assert(I->first == Offset && "CFI pointing to unknown instruction");
     if (I == Instructions.begin())
       return {};
-
-    --I;
-    while (I != Instructions.begin() && BC.MIB->isNoop(I->second)) {
-      Offset = I->first;
-      --I;
-    }
     return Offset;
   }
 
