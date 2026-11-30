@@ -70,8 +70,8 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
     FillerSize = BC.computeCodeSize(Seq.begin(), Seq.end());
   }
 
-  // Record candidate entry patches.
-  std::vector<Patch> PendingPatches;
+  // Record candidate entry patches by function.
+  SmallVector<PatchGroup> PatchGroups;
   for (auto &BFI : BC.getBinaryFunctions()) {
     BinaryFunction &Function = BFI.second;
 
@@ -84,6 +84,10 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
         !Function.needsPatch() && Function.getSize() < PatchThreshold)
       continue;
 
+    // List of patches for function entries. We either successfully patch
+    // all entries or, if we cannot patch one or more, do no patch any and
+    // mark the function as ignorable.
+    SmallVector<Patch> PendingPatches;
     uint64_t NextValidByte = 0; // offset of the byte past the last patch
     bool Success = Function.forEachEntryPoint([&](uint64_t Offset,
                                                   const MCSymbol *Symbol) {
@@ -103,7 +107,7 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
       }
 
       const uint64_t PatchAddress = Function.getAddress() + Offset;
-      Patch P{&Function, Symbol, PatchAddress};
+      Patch P{Symbol, PatchAddress};
 
       if (BC.isX86()) {
         uint64_t OverwriteLength =
@@ -129,39 +133,43 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
       Function.setIgnored();
       continue;
     }
+    PatchGroups.push_back({&Function, std::move(PendingPatches)});
   }
 
   // Defer creating entry patches until all functions have been checked.
-  for (const Patch &Patch : PendingPatches) {
-    // Skip the patch if its function was marked as ignored after check.
-    if (!BC.shouldEmit(*Patch.Function))
+  for (const auto &[Function, Patches] : PatchGroups) {
+    // Skip patches for functions that have been marked as ignored.
+    if (!BC.shouldEmit(*Function))
       continue;
-    // Add instruction patch to the binary.
-    InstructionListType Instructions;
-    BC.MIB->createLongTailCall(Instructions, Patch.Symbol, BC.Ctx.get());
 
-    if (BC.isX86()) {
-      assert(Patch.PaddingAfter % FillerSize == 0 &&
-             "Padding must be multiple of filler size.");
-      llvm::MCInst Inst;
-      BC.MIB->createBreakpoint(Inst);
-      Instructions.resize(Instructions.size() + Patch.PaddingAfter / FillerSize,
-                          Inst);
+    for (const Patch &Patch : Patches) {
+      // Add instruction patch to the binary.
+      InstructionListType Instructions;
+      BC.MIB->createLongTailCall(Instructions, Patch.Symbol, BC.Ctx.get());
+
+      if (BC.isX86()) {
+        assert(Patch.PaddingAfter % FillerSize == 0 &&
+               "Padding must be multiple of filler size.");
+        llvm::MCInst Inst;
+        BC.MIB->createBreakpoint(Inst);
+        Instructions.resize(
+            Instructions.size() + Patch.PaddingAfter / FillerSize, Inst);
+      }
+
+      BinaryFunction *PatchFunction = BC.createInstructionPatch(
+          Patch.Address, Instructions,
+          NameResolver::append(Patch.Symbol->getName(), ".org.0"));
+      if (BC.usesBTI())
+        BC.MIB->applyBTIFixupToSymbol(BC, Patch.Symbol,
+                                      *(Instructions.end() - 1));
+
+      // Verify the size requirements.
+      uint64_t HotSize, ColdSize;
+      std::tie(HotSize, ColdSize) = BC.calculateEmittedSize(*PatchFunction);
+      assert(!ColdSize && "unexpected cold code");
+      assert(HotSize <= PatchSize + Patch.PaddingAfter &&
+             "max patch size exceeded");
     }
-
-    BinaryFunction *PatchFunction = BC.createInstructionPatch(
-        Patch.Address, Instructions,
-        NameResolver::append(Patch.Symbol->getName(), ".org.0"));
-    if (BC.usesBTI())
-      BC.MIB->applyBTIFixupToSymbol(BC, Patch.Symbol,
-                                    *(Instructions.end() - 1));
-
-    // Verify the size requirements.
-    uint64_t HotSize, ColdSize;
-    std::tie(HotSize, ColdSize) = BC.calculateEmittedSize(*PatchFunction);
-    assert(!ColdSize && "unexpected cold code");
-    assert(HotSize <= PatchSize + Patch.PaddingAfter &&
-           "max patch size exceeded");
   }
   return Error::success();
 }

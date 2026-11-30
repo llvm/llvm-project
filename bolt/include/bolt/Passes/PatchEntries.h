@@ -24,10 +24,14 @@ class PatchEntries : public BinaryFunctionPass {
   static constexpr uint64_t PatchThreshold = 128;
 
   struct Patch {
-    const BinaryFunction *Function;
     const MCSymbol *Symbol;
     uint64_t Address;
     uint32_t PaddingAfter = 0;
+  };
+
+  struct PatchGroup {
+    BinaryFunction *Function;
+    SmallVector<Patch> Patches;
   };
 
 public:
