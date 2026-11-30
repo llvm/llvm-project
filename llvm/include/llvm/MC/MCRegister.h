@@ -52,7 +52,7 @@ public:
   //
   //   0           Not a register, can be used as a sentinel.
   //   [1;2^30)    Physical registers assigned by TableGen.
-  //   [2^30,2^31) Hole for stack slots in CodeGen's Register type.
+  //   [2^30;2^31) Hole for stack slots in CodeGen's Register type.
   //   [2^31;2^32) Target specific virtual registers after codegen.
   //
   // Further sentinels can be allocated from the small negative integers.
