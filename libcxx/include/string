@@ -3887,54 +3887,181 @@ _LIBCPP_HIDE_FROM_ABI constexpr _String __integer_to_string(_Integer __val) {
 
 #    if !defined(_LIBCPP_BUILDING_LIBRARY)
 
-// TODO: Remove `inline` on these function definitions when https://llvm.org/PR175043 is fixed.
-// TODO: Find a way for GCC to consistent constexpr addition.
-
 #      ifdef _LIBCPP_COMPILER_GCC
+
+#        ifdef _LIBCPP_ABI_MICROSOFT
+#          error Compilation with GCC + Microsoft ABI is not supported. This error is probably due to misconfiguration.
+#        endif // _LIBCPP_ABI_MICROSOFT
+
+#        define _LIBCPP_TO_STRING_SYMBOL(_MANGLED_ARG)                                                                 \
+          _LIBCPP_TOSTRING(__USER_LABEL_PREFIX__)                                                                      \
+          "_ZNSt" _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE_LEN)                                                          \
+              _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE) "9to_stringEv" _MANGLED_ARG
+
+// These functions are aliases to std::to_(w)string(), which are parts of the ABI.
+
+[[__nodiscard__]]
+_LIBCPP_EXPORTED_FROM_ABI string __to_string(int) __asm__(_LIBCPP_TO_STRING_SYMBOL("i"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(unsigned int) __asm__(_LIBCPP_TO_STRING_SYMBOL("j"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(long) __asm__(_LIBCPP_TO_STRING_SYMBOL("l"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(unsigned long) __asm__(_LIBCPP_TO_STRING_SYMBOL("m"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_string(long long) __asm__(_LIBCPP_TO_STRING_SYMBOL("x"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string
+__to_string(unsigned long long) __asm__(_LIBCPP_TO_STRING_SYMBOL("y"));
+
+#        undef _LIBCPP_TO_STRING_SYMBOL
+
+#        if _LIBCPP_HAS_WIDE_CHARACTERS
+
+#          define _LIBCPP_TO_WSTRING_SYMBOL(_MANGLED_ARG)                                                              \
+            _LIBCPP_TOSTRING(__USER_LABEL_PREFIX__)                                                                    \
+            "_ZNSt" _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE_LEN)                                                        \
+                _LIBCPP_TOSTRING(_LIBCPP_ABI_NAMESPACE) "10to_wstringEv" _MANGLED_ARG
+
+[[__nodiscard__]]
+_LIBCPP_EXPORTED_FROM_ABI string __to_wstring(int) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("i"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_wstring(unsigned int) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("j"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_wstring(long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("l"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_wstring(unsigned long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("m"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string __to_wstring(long long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("x"));
+[[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string
+__to_wstring(unsigned long long) __asm__(_LIBCPP_TO_WSTRING_SYMBOL("y"));
+
+#          undef _LIBCPP_TO_WSTRING_SYMBOL
+
+#        endif // _LIBCPP_HAS_WIDE_CHARACTERS
+
 #        define _LIBCPP_CXX26_TO_STRING_ATTR _LIBCPP_HIDE_FROM_ABI
-#      else
+
+#      else // _LIBCPP_COMPILER_GCC
 #        define _LIBCPP_CXX26_TO_STRING_ATTR [[__gnu__::__gnu_inline__, __gnu__::__noinline__]]
-#      endif
+#      endif // _LIBCPP_COMPILER_GCC
+
+// TODO: Remove `inline` on these function definitions when https://llvm.org/PR175043 is fixed.
 
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr string to_string(int __val) {
-  return std::__integer_to_string<string>(__val);
+#      ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_string(__val);
+  } else
+#      endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<string>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr string to_string(unsigned __val) {
-  return std::__integer_to_string<string>(__val);
+#      ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_string(__val);
+  } else
+#      endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<string>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr string to_string(long __val) {
-  return std::__integer_to_string<string>(__val);
+#      ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_string(__val);
+  } else
+#      endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<string>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr string to_string(unsigned long __val) {
-  return std::__integer_to_string<string>(__val);
+#      ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_string(__val);
+  } else
+#      endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<string>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr string to_string(long long __val) {
-  return std::__integer_to_string<string>(__val);
+#      ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_string(__val);
+  } else
+#      endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<string>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr string to_string(unsigned long long __val) {
-  return std::__integer_to_string<string>(__val);
+#      ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_string(__val);
+  } else
+#      endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<string>(__val);
+  }
 }
 
 #      if _LIBCPP_HAS_WIDE_CHARACTERS
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr wstring to_wstring(int __val) {
-  return std::__integer_to_string<wstring>(__val);
+#        ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_wstring(__val);
+  } else
+#        endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<wstring>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr wstring to_wstring(unsigned __val) {
-  return std::__integer_to_string<wstring>(__val);
+#        ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_wstring(__val);
+  } else
+#        endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<wstring>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr wstring to_wstring(long __val) {
-  return std::__integer_to_string<wstring>(__val);
+#        ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_wstring(__val);
+  } else
+#        endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<wstring>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr wstring to_wstring(unsigned long __val) {
-  return std::__integer_to_string<wstring>(__val);
+#        ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_wstring(__val);
+  } else
+#        endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<wstring>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr wstring to_wstring(long long __val) {
-  return std::__integer_to_string<wstring>(__val);
+#        ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_wstring(__val);
+  } else
+#        endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<wstring>(__val);
+  }
 }
 _LIBCPP_CXX26_TO_STRING_ATTR inline constexpr wstring to_wstring(unsigned long long __val) {
-  return std::__integer_to_string<wstring>(__val);
+#        ifdef _LIBCPP_COMPILER_GCC
+  if !consteval {
+    return std::__to_wstring(__val);
+  } else
+#        endif // _LIBCPP_COMPILER_GCC
+  {
+    return std::__integer_to_string<wstring>(__val);
+  }
 }
-#      endif // _LIBCPP_HAS_WIDE_CHARACTERS
+#      endif   // _LIBCPP_HAS_WIDE_CHARACTERS
 
 #      undef _LIBCPP_CXX26_TO_STRING_ATTR
 
