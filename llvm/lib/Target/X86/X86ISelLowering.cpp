@@ -49828,9 +49828,10 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
     if (LHS.getOpcode() == ISD::TRUNCATE) {
       SDValue TruncSrc = LHS.getOperand(0);
       EVT TruncSrcVT = TruncSrc.getValueType();
-      if ((VT == MVT::v8i16 && TruncSrcVT == MVT::v8i64) ||
-          (VT == MVT::v16i8 && TruncSrcVT == MVT::v16i32) ||
-          (VT == MVT::v16i16 && TruncSrcVT == MVT::v16i32))
+      if (((VT == MVT::v8i16 && TruncSrcVT == MVT::v8i64) ||
+           (VT == MVT::v16i8 && TruncSrcVT == MVT::v16i32) ||
+           (VT == MVT::v16i16 && TruncSrcVT == MVT::v16i32)) &&
+          TLI.isTypeLegal(TruncSrcVT))
         return DAG.getNode(X86ISD::VMTRUNC, DL, VT, TruncSrc, RHS, Cond);
     }
     Cond = DAG.getNode(ISD::SIGN_EXTEND, DL, VT, Cond);
