@@ -46,3 +46,10 @@ struct b {
   a *c;
 };
 } // namespace TestDeleteIncompleteClassDefinition
+
+// Test that DeferredDiagnosticsEmitter does not recurse indefinitely when a
+// default member initializer constructs another object of the enclosing class.
+struct S {
+  S() {}
+  int &foo = S().bar; // expected-error {{no member named 'bar' in 'S'}}
+};
