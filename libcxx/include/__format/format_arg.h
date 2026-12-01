@@ -280,16 +280,16 @@ class _LIBCPP_NO_SPECIALIZATIONS basic_format_arg {
 public:
   class handle;
 
-  constexpr basic_format_arg() noexcept : __type_{__format::__arg_t::__none} {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 basic_format_arg() noexcept : __type_{__format::__arg_t::__none} {}
 
-  explicit operator bool() const noexcept { return __type_ != __format::__arg_t::__none; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit operator bool() const noexcept { return __type_ != __format::__arg_t::__none; }
 
 #  if _LIBCPP_STD_VER >= 26
 
   // This function is user facing, so it must wrap the non-standard types of
   // the "variant" in a handle to stay conforming. See __arg_t for more details.
   template <class _Visitor>
-  decltype(auto) visit(this basic_format_arg __arg, _Visitor&& __vis) {
+  constexpr decltype(auto) visit(this basic_format_arg __arg, _Visitor&& __vis) {
     switch (__arg.__type_) {
 #    if _LIBCPP_HAS_INT128
     case __format::__arg_t::__i128: {
@@ -310,7 +310,7 @@ public:
   // This function is user facing, so it must wrap the non-standard types of
   // the "variant" in a handle to stay conforming. See __arg_t for more details.
   template <class _Rp, class _Visitor>
-  _Rp visit(this basic_format_arg __arg, _Visitor&& __vis) {
+  constexpr _Rp visit(this basic_format_arg __arg, _Visitor&& __vis) {
     switch (__arg.__type_) {
 #    if _LIBCPP_HAS_INT128
     case __format::__arg_t::__i128: {
@@ -348,18 +348,18 @@ public:
   __basic_format_arg_value<_Context> __value_;
   __format::__arg_t __type_;
 
-  constexpr explicit basic_format_arg(__format::__arg_t __type, __basic_format_arg_value<_Context> __value) noexcept
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit basic_format_arg(__format::__arg_t __type, __basic_format_arg_value<_Context> __value) noexcept
       : __value_(__value), __type_(__type) {}
 };
 
 template <class _Context>
 class basic_format_arg<_Context>::handle {
 public:
-  void format(basic_format_parse_context<char_type>& __parse_ctx, _Context& __ctx) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void format(basic_format_parse_context<char_type>& __parse_ctx, _Context& __ctx) const {
     __handle_.__format_(__parse_ctx, __ctx, __handle_.__ptr_);
   }
 
-  explicit handle(typename __basic_format_arg_value<_Context>::__handle& __handle) noexcept : __handle_(__handle) {}
+  constexpr explicit handle(typename __basic_format_arg_value<_Context>::__handle& __handle) noexcept : __handle_(__handle) {}
 
 private:
   typename __basic_format_arg_value<_Context>::__handle& __handle_;
