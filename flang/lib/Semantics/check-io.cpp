@@ -787,9 +787,10 @@ static void CheckUnitPosition(
 
 template <typename STMT>
 static void CheckFormatPosition(const STMT &stmt, SemanticsContext &context) {
+  // F'2023 C1218, C1219: accepted as an extension
   if (stmt.iounit && stmt.iounit->hasUnitKeyword) {
-    context.Say(
-        "A positional format or namelist must follow a unit without UNIT="_err_en_US);
+    context.Warn(common::LanguageFeature::PositionalFormatAfterUnitKeyword,
+        "A format or namelist group name without FMT= or NML= should not follow UNIT="_port_en_US);
   }
 }
 

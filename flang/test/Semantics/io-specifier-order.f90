@@ -1,4 +1,4 @@
-! RUN: %python %S/test_errors.py %s %flang_fc1
+! RUN: %python %S/test_errors.py %s %flang_fc1 -pedantic
 program io_specifier_order
   integer :: ios, n
   namelist /group/ n
@@ -7,13 +7,13 @@ program io_specifier_order
   open(iostat=ios, 15)
   !ERROR: A unit without UNIT= must be the first specifier
   close(status='keep', 15)
-  !ERROR: A positional format or namelist must follow a unit without UNIT=
+  !PORTABILITY: A format or namelist group name without FMT= or NML= should not follow UNIT= [-Wpositional-format-after-unit-keyword]
   write(unit=15, *, iostat=ios)
-  !ERROR: A positional format or namelist must follow a unit without UNIT=
+  !PORTABILITY: A format or namelist group name without FMT= or NML= should not follow UNIT= [-Wpositional-format-after-unit-keyword]
   read(unit=15, *, iostat=ios) n
-  !ERROR: A positional format or namelist must follow a unit without UNIT=
+  !PORTABILITY: A format or namelist group name without FMT= or NML= should not follow UNIT= [-Wpositional-format-after-unit-keyword]
   write(unit=15, group)
-  !ERROR: A positional format or namelist must follow a unit without UNIT=
+  !PORTABILITY: A format or namelist group name without FMT= or NML= should not follow UNIT= [-Wpositional-format-after-unit-keyword]
   read(unit=15, group)
   !ERROR: A unit without UNIT= must be the first specifier
   endfile(err=100, 15)
