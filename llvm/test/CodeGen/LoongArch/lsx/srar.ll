@@ -169,11 +169,7 @@ entry:
 define <16 x i8> @srar_b_shl(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; CHECK-LABEL: srar_b_shl:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vslli.b $vr2, $vr0, 1
-; CHECK-NEXT:    vsrl.b $vr2, $vr2, $vr1
-; CHECK-NEXT:    vandi.b $vr2, $vr2, 1
-; CHECK-NEXT:    vsra.b $vr0, $vr0, $vr1
-; CHECK-NEXT:    vadd.b $vr0, $vr2, $vr0
+; CHECK-NEXT:    vsrar.b $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %0 = and <16 x i8> %b, splat (i8 7)
@@ -188,12 +184,7 @@ entry:
 define <8 x i16> @srar_h_shl(<8 x i16> %a, <8 x i16> %b) nounwind {
 ; CHECK-LABEL: srar_h_shl:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vslli.h $vr2, $vr0, 1
-; CHECK-NEXT:    vrepli.h $vr3, 1
-; CHECK-NEXT:    vsrl.h $vr2, $vr2, $vr1
-; CHECK-NEXT:    vand.v $vr2, $vr2, $vr3
-; CHECK-NEXT:    vsra.h $vr0, $vr0, $vr1
-; CHECK-NEXT:    vadd.h $vr0, $vr2, $vr0
+; CHECK-NEXT:    vsrar.h $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %0 = and <8 x i16> %b, splat (i16 15)
@@ -208,12 +199,7 @@ entry:
 define <4 x i32> @srar_w_shl(<4 x i32> %a, <4 x i32> %b) nounwind {
 ; CHECK-LABEL: srar_w_shl:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vslli.w $vr2, $vr0, 1
-; CHECK-NEXT:    vrepli.w $vr3, 1
-; CHECK-NEXT:    vsrl.w $vr2, $vr2, $vr1
-; CHECK-NEXT:    vand.v $vr2, $vr2, $vr3
-; CHECK-NEXT:    vsra.w $vr0, $vr0, $vr1
-; CHECK-NEXT:    vadd.w $vr0, $vr2, $vr0
+; CHECK-NEXT:    vsrar.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %0 = and <4 x i32> %b, splat (i32 31)
@@ -230,22 +216,12 @@ define <2 x i64> @srar_d_shl(<2 x i64> %a, <2 x i64> %b) nounwind {
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    vrepli.d $vr2, 63
 ; LA32-NEXT:    vand.v $vr1, $vr1, $vr2
-; LA32-NEXT:    vslli.d $vr2, $vr0, 1
-; LA32-NEXT:    vrepli.d $vr3, 1
-; LA32-NEXT:    vsrl.d $vr2, $vr2, $vr1
-; LA32-NEXT:    vand.v $vr2, $vr2, $vr3
-; LA32-NEXT:    vsra.d $vr0, $vr0, $vr1
-; LA32-NEXT:    vadd.d $vr0, $vr2, $vr0
+; LA32-NEXT:    vsrar.d $vr0, $vr0, $vr1
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: srar_d_shl:
 ; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vslli.d $vr2, $vr0, 1
-; LA64-NEXT:    vrepli.d $vr3, 1
-; LA64-NEXT:    vsrl.d $vr2, $vr2, $vr1
-; LA64-NEXT:    vand.v $vr2, $vr2, $vr3
-; LA64-NEXT:    vsra.d $vr0, $vr0, $vr1
-; LA64-NEXT:    vadd.d $vr0, $vr2, $vr0
+; LA64-NEXT:    vsrar.d $vr0, $vr0, $vr1
 ; LA64-NEXT:    ret
 entry:
   %0 = and <2 x i64> %b, splat (i64 63)
