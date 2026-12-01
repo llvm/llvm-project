@@ -322,6 +322,25 @@ def ROCDL_ClusterWorkgroupIdZOp : ROCDL_SpecialIdRegisterOp<"cluster.workgroup.i
 def ROCDL_WaveId : ROCDL_SpecialIdRegisterOp<"wave.id">;
 def ROCDL_WavefrontSizeOp : ROCDL_SpecialIdRegisterOp<"wavefrontsize">;
 
+def ROCDL_DispatchIndexOp : ROCDL_IntrPure1Op<"dispatch.index"> {
+  let results = (outs I32:$res);
+  let summary = "Read the hardware dispatch index";
+  let description = [{
+    Get the dispatch index of the current execution, which is a hardware-provided
+    value used for certain low-level operations.
+
+    Example:
+    ```mlir
+    %dispatch.index = rocdl.dispatch.index : i32
+    ```
+
+    This operation is only available on GPUs with architected SGPRs (gfx12+).
+  }];
+  let assemblyFormat = [{
+    attr-dict `:` type($res)
+  }];
+}
+
 //===----------------------------------------------------------------------===//
 // Synchronization primitives
 //===----------------------------------------------------------------------===//
