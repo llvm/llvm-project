@@ -5113,9 +5113,6 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
     if (Instruction *NewSel = foldSelectValueEquivalence(SI, *CI))
       return NewSel;
 
-  if (Instruction *R = foldInnerSelectOperandsOnSameCond(SI))
-    return R;
-
   if (ICmpInst *ICI = dyn_cast<ICmpInst>(CondVal))
     if (Instruction *Result = foldSelectInstWithICmp(SI, ICI))
       return Result;
@@ -5304,6 +5301,9 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
       }
     }
   }
+
+  if (Instruction *R = foldInnerSelectOperandsOnSameCond(SI))
+    return R;
 
   Value *NotCond;
   if (match(CondVal, m_Not(m_Value(NotCond))) &&
