@@ -8,8 +8,8 @@
 // Checks that AMDGCN SPIR-V passes a generic pointer kernel argument as a
 // CrossWorkgroup pointer in any device compile, not only in HIP.
 
-template <typename KernelName, typename... Ts>
-void sycl_kernel_launch(const char *, Ts...) {}
+template <typename KernelInfo, typename... Ts>
+void sycl_kernel_launch(Ts...) {}
 
 template <typename KernelName, typename KernelType>
 [[clang::sycl_kernel_entry_point(KernelName)]]
