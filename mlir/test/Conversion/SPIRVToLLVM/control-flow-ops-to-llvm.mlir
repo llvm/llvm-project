@@ -68,6 +68,18 @@ spirv.module Logical GLSL450 {
     spirv.Return
   }
 
+  // CHECK-LABEL: @cond_branch_with_converted_arguments
+  spirv.func @cond_branch_with_converted_arguments(%cond: i1, %ptr: !spirv.ptr<i32, Function>) -> () "None" {
+    // CHECK: llvm.cond_br %{{.*}}, ^bb1(%{{.*}} : !llvm.ptr), ^bb2(%{{.*}} : !llvm.ptr)
+    spirv.BranchConditional %cond, ^true(%ptr : !spirv.ptr<i32, Function>), ^false(%ptr : !spirv.ptr<i32, Function>)
+  // CHECK: ^bb1(%{{.*}}: !llvm.ptr):
+  ^true(%arg0: !spirv.ptr<i32, Function>):
+    spirv.Return
+  // CHECK: ^bb2(%{{.*}}: !llvm.ptr):
+  ^false(%arg1: !spirv.ptr<i32, Function>):
+    spirv.Return
+  }
+
   spirv.func @cond_branch_with_weights(%cond: i1) -> () "None" {
     // CHECK: llvm.cond_br %{{.*}} weights([1, 2]), ^bb1, ^bb2
     spirv.BranchConditional %cond [1, 2], ^true, ^false
