@@ -123,6 +123,10 @@ int main(int argc, char **argv) {
     return mlir::createOffloadKernelArgConstantPropagationPass();
   });
 
+  ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
+    return mlir::createOffloadLaunchBoundsPropagationPass();
+  });
+
   mlir::omp::registerOpenMPPasses();
   mlir::registerTransformsPasses();
 
