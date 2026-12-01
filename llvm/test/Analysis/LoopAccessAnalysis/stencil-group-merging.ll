@@ -493,7 +493,7 @@ define void @predicated_access_rejection(ptr %a, ptr %out, i64 %n, i64 %cdj, i1 
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %out High: ((8 * %n) + %out))
-; CHECK-NEXT:            Member: {%out,+,8}<nw><%loop>
+; CHECK-NEXT:            Member: {%out,+,8}<%loop>
 ; CHECK-NEXT:        Group GRP1:
 ; CHECK-NEXT:          (Low: ((-1 * %cdj) + %a) High: ((8 * %n) + (-1 * %cdj) + %a))
 ; CHECK-NEXT:            Member: {((-1 * %cdj) + %a),+,8}<nw><%loop>
@@ -2518,7 +2518,7 @@ define void @early_exit_no_merge(ptr %a, ptr %out, i64 %n, i64 %cdj) {
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-NEXT:        Group GRP0:
 ; CHECK-NEXT:          (Low: %out High: inttoptr (i64 -1 to ptr))
-; CHECK-NEXT:            Member: {%out,+,8}<nw><%loop>
+; CHECK-NEXT:            Member: {%out,+,8}<%loop>
 ; CHECK-NEXT:        Group GRP1:
 ; CHECK-NEXT:          (Low: ((2 * %cdj) + %a) High: inttoptr (i64 -1 to ptr))
 ; CHECK-NEXT:            Member: {((2 * %cdj) + %a),+,8}<nw><%loop>
