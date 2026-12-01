@@ -270,6 +270,7 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable llvm::ContextualFoldingSet<DependentVectorType, ASTContext &>
       DependentVectorTypes;
   mutable llvm::FoldingSet<ConstantMatrixType> MatrixTypes;
+  mutable llvm::FoldingSet<CooperativeMatrixType> CooperativeMatrixTypes;
   mutable llvm::ContextualFoldingSet<DependentSizedMatrixType, ASTContext &>
       DependentSizedMatrixTypes;
   mutable llvm::FoldingSet<FunctionNoProtoType> FunctionNoProtoTypes;
@@ -841,6 +842,9 @@ private:
 
   const TargetInfo *Target = nullptr;
   const TargetInfo *AuxTarget = nullptr;
+  mutable llvm::DenseMap<std::pair<llvm::StringRef, unsigned>,
+                         std::unique_ptr<llvm::StringMap<bool>>>
+      FunctionFeatureMaps;
   clang::PrintingPolicy PrintingPolicy;
   mutable std::unique_ptr<interp::Context> InterpContext;
   std::unique_ptr<ParentMapContext> ParentMapCtx;
@@ -1908,6 +1912,15 @@ public:
   QualType getConstantMatrixType(
       QualType ElementType, unsigned NumRows, unsigned NumColumns,
       std::optional<MatrixType::LayoutKind> Layout = std::nullopt) const;
+
+  /// Return the unique reference to the cooperative matrix type of the
+  /// specified element type and size.
+  ///
+  /// \pre \p ElementType must be a valid matrix element type (see
+  /// MatrixType::isValidElementType).
+  QualType getCooperativeMatrixType(QualType ElementType, unsigned Scope,
+                                    unsigned NumRows, unsigned NumColumns,
+                                    unsigned Use) const;
 
   /// Return the unique reference to the matrix type of the specified element
   /// type and size
@@ -3751,6 +3764,10 @@ public:
   /// Parses the target attributes passed in, and returns only the ones that are
   /// valid feature names.
   ParsedTargetAttr filterFunctionTargetAttrs(const TargetAttr *TD) const;
+
+  const llvm::StringMap<bool> &
+  getFunctionFeatureMap(const FunctionDecl *FD) const;
+  const llvm::StringMap<bool> &getFunctionFeatureMap(GlobalDecl GD) const;
 
   void getFunctionFeatureMap(llvm::StringMap<bool> &FeatureMap,
                              const FunctionDecl *) const;

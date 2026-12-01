@@ -99,12 +99,15 @@ class MipsInst<dag outs, dag ins, string asmstr, list<dag> pattern,
   bit hasForbiddenSlot = 0; // Instruction has a forbidden slot.
   bit hasFCCRegOperand = 0; // Instruction uses $fcc<X> register and is
                             // present in MIPS-I to MIPS-III.
+  bit isCopMove        = 0; // Instruction moves between a GPR and a
+                            // coprocessor register.
 
   // TSFlags layout should be kept in sync with MCTargetDesc/MipsBaseInfo.h.
   let TSFlags{3-0}   = FormBits;
   let TSFlags{4}     = isCTI;
   let TSFlags{5}     = hasForbiddenSlot;
   let TSFlags{6}     = hasFCCRegOperand;
+  let TSFlags{7}     = isCopMove;
 
   let DecoderNamespace = "Mips";
 }
@@ -195,6 +198,13 @@ class MFC3OP_FM<bits<6> op, bits<5> mfmt, bits<3> guest> : StdArch {
   let Inst{10-8}  = guest;
   let Inst{7-3}   = 0;
   let Inst{2-0}   = sel;
+}
+
+class MFC0OP_FM<bits<5> mfmt, bits<3> guest>
+    : MFC3OP_FM<0x10, mfmt, guest> {
+  bits<10> cop0;
+  let rd = cop0{9-5};
+  let sel = cop0{2-0};
 }
 
 class MFC2OP_FM<bits<6> op, bits<5> mfmt> : StdArch {
