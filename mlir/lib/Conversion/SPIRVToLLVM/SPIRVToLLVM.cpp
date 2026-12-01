@@ -468,25 +468,44 @@ public:
     Value count = processCountOrOffset(loc, op.getCount(), srcType, dstType,
                                        *getTypeConverter(), rewriter);
 
-    // Create a mask with bits set outside [Offset, Offset + Count - 1].
+    // Low mask [0, Count - 1]; `Size - Count` is in range for Count >= 1.
+    auto elementType = cast<IntegerType>(getElementTypeOrSelf(srcType));
     Value minusOne = createConstantAllBitsSet(loc, srcType, dstType, rewriter);
-    Value maskShiftedByCount =
-        LLVM::ShlOp::create(rewriter, loc, dstType, minusOne, count);
-    Value negated = LLVM::XOrOp::create(rewriter, loc, dstType,
-                                        maskShiftedByCount, minusOne);
-    Value maskShiftedByCountAndOffset =
-        LLVM::ShlOp::create(rewriter, loc, dstType, negated, offset);
-    Value mask = LLVM::XOrOp::create(rewriter, loc, dstType,
-                                     maskShiftedByCountAndOffset, minusOne);
+    Value size = createIntegerConstant(
+        loc, srcType, dstType, rewriter,
+        rewriter.getIntegerAttr(elementType, getBitWidth(srcType)));
+    Value sizeMinusCount =
+        LLVM::SubOp::create(rewriter, loc, dstType, size, count);
+    Value lowMask =
+        LLVM::LShrOp::create(rewriter, loc, dstType, minusOne, sizeMinusCount);
 
-    // Extract unchanged bits from the `Base`  that are outside of
-    // [Offset, Offset + Count - 1]. Then `or` with shifted `Insert`.
+    // Field mask [Offset, Offset + Count - 1] and its negation for `Base`.
+    Value fieldMask =
+        LLVM::ShlOp::create(rewriter, loc, dstType, lowMask, offset);
+    Value baseMask =
+        LLVM::XOrOp::create(rewriter, loc, dstType, fieldMask, minusOne);
+
+    // Clear the field in `Base` and `or` in the masked, shifted `Insert`.
     Value baseAndMask =
-        LLVM::AndOp::create(rewriter, loc, dstType, op.getBase(), mask);
+        LLVM::AndOp::create(rewriter, loc, dstType, op.getBase(), baseMask);
     Value insertShiftedByOffset =
         LLVM::ShlOp::create(rewriter, loc, dstType, op.getInsert(), offset);
-    rewriter.replaceOpWithNewOp<LLVM::OrOp>(op, dstType, baseAndMask,
-                                            insertShiftedByOffset);
+    Value insertAndMask = LLVM::AndOp::create(rewriter, loc, dstType,
+                                              insertShiftedByOffset, fieldMask);
+    Value result =
+        LLVM::OrOp::create(rewriter, loc, dstType, baseAndMask, insertAndMask);
+
+    // Count 0 shifts by Size (poison in LLVM); the spec requires `Base` then.
+    Value zero = createIntegerConstant(loc, srcType, dstType, rewriter,
+                                       rewriter.getIntegerAttr(elementType, 0));
+    Type i1Type = rewriter.getI1Type();
+    auto vecSrcType = dyn_cast<VectorType>(srcType);
+    Type cmpType =
+        vecSrcType ? VectorType::get(vecSrcType.getShape(), i1Type) : i1Type;
+    Value countIsZero = LLVM::ICmpOp::create(
+        rewriter, loc, cmpType, LLVM::ICmpPredicate::eq, count, zero);
+    rewriter.replaceOpWithNewOp<LLVM::SelectOp>(op, dstType, countIsZero,
+                                                op.getBase(), result);
     return success();
   }
 };
@@ -695,8 +714,20 @@ public:
     // Shift the result right, filling the bits with the sign bit.
     Value amountToShiftRight =
         LLVM::AddOp::create(rewriter, loc, dstType, offset, amountToShiftLeft);
-    rewriter.replaceOpWithNewOp<LLVM::AShrOp>(op, dstType, baseShiftedLeft,
-                                              amountToShiftRight);
+    Value result = LLVM::AShrOp::create(rewriter, loc, dstType, baseShiftedLeft,
+                                        amountToShiftRight);
+
+    // Count 0 shifts by Size (poison in LLVM); the spec requires 0 then.
+    Value zero = createIntegerConstant(loc, srcType, dstType, rewriter,
+                                       rewriter.getIntegerAttr(integerType, 0));
+    Type i1Type = rewriter.getI1Type();
+    auto vecSrcType = dyn_cast<VectorType>(srcType);
+    Type cmpType =
+        vecSrcType ? VectorType::get(vecSrcType.getShape(), i1Type) : i1Type;
+    Value countIsZero = LLVM::ICmpOp::create(
+        rewriter, loc, cmpType, LLVM::ICmpPredicate::eq, count, zero);
+    rewriter.replaceOpWithNewOp<LLVM::SelectOp>(op, dstType, countIsZero, zero,
+                                                result);
     return success();
   }
 };
@@ -721,17 +752,34 @@ public:
     Value count = processCountOrOffset(loc, op.getCount(), srcType, dstType,
                                        *getTypeConverter(), rewriter);
 
-    // Create a mask with bits set at [0, Count - 1].
+    // Low mask [0, Count - 1]; `Size - Count` is in range for Count >= 1.
+    auto elementType = cast<IntegerType>(getElementTypeOrSelf(srcType));
     Value minusOne = createConstantAllBitsSet(loc, srcType, dstType, rewriter);
-    Value maskShiftedByCount =
-        LLVM::ShlOp::create(rewriter, loc, dstType, minusOne, count);
-    Value mask = LLVM::XOrOp::create(rewriter, loc, dstType, maskShiftedByCount,
-                                     minusOne);
+    Value size = createIntegerConstant(
+        loc, srcType, dstType, rewriter,
+        rewriter.getIntegerAttr(elementType, getBitWidth(srcType)));
+    Value sizeMinusCount =
+        LLVM::SubOp::create(rewriter, loc, dstType, size, count);
+    Value mask =
+        LLVM::LShrOp::create(rewriter, loc, dstType, minusOne, sizeMinusCount);
 
     // Shift `Base` by `Offset` and apply the mask on it.
     Value shiftedBase =
         LLVM::LShrOp::create(rewriter, loc, dstType, op.getBase(), offset);
-    rewriter.replaceOpWithNewOp<LLVM::AndOp>(op, dstType, shiftedBase, mask);
+    Value result =
+        LLVM::AndOp::create(rewriter, loc, dstType, shiftedBase, mask);
+
+    // Count 0 shifts by Size (poison in LLVM); the spec requires 0 then.
+    Value zero = createIntegerConstant(loc, srcType, dstType, rewriter,
+                                       rewriter.getIntegerAttr(elementType, 0));
+    Type i1Type = rewriter.getI1Type();
+    auto vecSrcType = dyn_cast<VectorType>(srcType);
+    Type cmpType =
+        vecSrcType ? VectorType::get(vecSrcType.getShape(), i1Type) : i1Type;
+    Value countIsZero = LLVM::ICmpOp::create(
+        rewriter, loc, cmpType, LLVM::ICmpPredicate::eq, count, zero);
+    rewriter.replaceOpWithNewOp<LLVM::SelectOp>(op, dstType, countIsZero, zero,
+                                                result);
     return success();
   }
 };
@@ -1865,7 +1913,8 @@ public:
 static LLVM::LLVMFuncOp
 lookupOrCreateSPIRVFn(Operation *symbolTable, StringRef name,
                       ArrayRef<Type> paramTypes, Type resultType,
-                      bool convergent = true, bool isVarArg = false) {
+                      bool convergent = true, bool isVarArg = false,
+                      bool noReturn = false) {
   auto func = dyn_cast_or_null<LLVM::LLVMFuncOp>(
       SymbolTable::lookupSymbolIn(symbolTable, name));
   if (func)
@@ -1878,7 +1927,8 @@ lookupOrCreateSPIRVFn(Operation *symbolTable, StringRef name,
   func.setCConv(LLVM::cconv::CConv::SPIR_FUNC);
   func.setConvergent(convergent);
   func.setNoUnwind(true);
-  func.setWillReturn(true);
+  func.setWillReturn(!noReturn);
+  func.setNoreturn(noReturn);
   return func;
 }
 
@@ -1890,6 +1940,7 @@ static LLVM::CallOp createSPIRVBuiltinCall(Location loc, OpBuilder &builder,
   call.setConvergentAttr(func.getConvergentAttr());
   call.setNoUnwindAttr(func.getNoUnwindAttr());
   call.setWillReturnAttr(func.getWillReturnAttr());
+  call.setNoreturnAttr(func.getNoreturnAttr());
   return call;
 }
 
@@ -2154,6 +2205,38 @@ constexpr StringRef
 ControlBarrierPattern<spirv::INTELControlBarrierWaitOp>::getFuncName() {
   return "_Z31__spirv_ControlBarrierWaitINTELiii";
 }
+
+class KHRAbortPattern : public SPIRVToLLVMConversion<spirv::KHRAbortOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::KHRAbortOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::KHRAbortOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Value message = adaptor.getMessage();
+    Type messageTy = message.getType();
+    if (!isa<IntegerType, Float16Type, Float32Type, Float64Type>(messageTy))
+      return rewriter.notifyMatchFailure(op, "unsupported message type");
+
+    SmallString<24> funcName("_Z16__spirv_AbortKHR");
+    funcName += getTypeMangling(messageTy, /*isSigned=*/false);
+
+    Operation *symbolTable = op->getParentWithTrait<OpTrait::SymbolTable>();
+    Type voidTy = rewriter.getType<LLVM::LLVMVoidType>();
+    LLVM::LLVMFuncOp func =
+        lookupOrCreateSPIRVFn(symbolTable, funcName, messageTy, voidTy,
+                              /*convergent=*/false, /*isVarArg=*/false,
+                              /*noReturn=*/true);
+    // The module may already declare this symbol with another signature.
+    if (func.getFunctionType() !=
+        LLVM::LLVMFunctionType::get(voidTy, messageTy))
+      return rewriter.notifyMatchFailure(op, "AbortKHR signature mismatch");
+
+    createSPIRVBuiltinCall(op.getLoc(), rewriter, func, message);
+    rewriter.replaceOpWithNewOp<LLVM::UnreachableOp>(op);
+    return success();
+  }
+};
 
 /// Converts `spirv.mlir.loop` to LLVM dialect. All blocks within selection
 /// should be reachable for conversion to succeed. The structure of the loop in
@@ -3083,7 +3166,11 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       DirectConversionPattern<spirv::CLSMaxOp, LLVM::SMaxOp>,
       DirectConversionPattern<spirv::CLSMinOp, LLVM::SMinOp>,
       DirectConversionPattern<spirv::CLUMaxOp, LLVM::UMaxOp>,
-      DirectConversionPattern<spirv::CLUMinOp, LLVM::UMinOp>, CLMixPattern,
+      DirectConversionPattern<spirv::CLUMinOp, LLVM::UMinOp>,
+      DirectConversionPattern<spirv::CLSAddSatOp, LLVM::SAddSat>,
+      DirectConversionPattern<spirv::CLUAddSatOp, LLVM::UAddSat>,
+      DirectConversionPattern<spirv::CLSSubSatOp, LLVM::SSubSat>,
+      DirectConversionPattern<spirv::CLUSubSatOp, LLVM::USubSat>, CLMixPattern,
       CLSincosPattern, InverseSqrtPattern<spirv::CLRsqrtOp>,
       SAbsPattern<spirv::CLSAbsOp>,
       ClampPattern<spirv::CLFClampOp, LLVM::MinNumOp, LLVM::MaxNumOp>,
@@ -3137,6 +3224,9 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
 
       // Unreachable op
       UnreachablePattern,
+
+      // Abort op
+      KHRAbortPattern,
 
       // Barrier ops
       ControlBarrierPattern<spirv::ControlBarrierOp>,

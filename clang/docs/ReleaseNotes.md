@@ -1064,6 +1064,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang now diagnoses incompatible `weak` and `ifunc` attributes, including
   weak linkage introduced through redeclarations or `#pragma weak`. (#GH220923)
 
+- `#pragma weak alias = target` no longer makes every later use of `alias`
+  ambiguous when `alias` was already declared: the alias is now checked and
+  merged as a redeclaration of the existing declaration, so conflicting types,
+  internal linkage, or an existing definition of `alias` are diagnosed.
+  (#GH35478), (#GH56760)
+
 - Fixed crash (assertion) when the `alloc_align` attribute was applied to a declaration whose type has a `FunctionProtoType` but which is not itself a `FunctionDecl`, such as a function-pointer variable. (#GH122058)
 
 - Fixed a crash on `bool` vectors declared with `ext_vector_type` and more than
@@ -1198,6 +1204,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - A workaround that was introduced to fix an issue with the `<format>` header present in some versions of
   libstdc++15 has been extended to support preprocessed input. Previously, splitting the preprocessing and
   compilation step would result in the fix not being applied. (#GH160314)
+
+- Fixed a bogus "deduced type depends on itself" error when a variable template
+  specialization with a deduced type was first referenced in `decltype`. (#GH214477)
 
 - A defaulted copy or move assignment operator for a union was left with an
   empty body and copied nothing when the operator was actually called, for
@@ -1473,6 +1482,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   - `__builtin_amdgcn_sicmpl`
   - `__builtin_amdgcn_fcmp`
   - `__builtin_amdgcn_fcmpf`
+
+- Removed support for the `r600` target (TeraScale GPUs), including the
+  `__R600__` predefined macro and the `__builtin_r600_*` builtins.
 
 #### BPF Support
 

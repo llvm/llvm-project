@@ -27674,6 +27674,11 @@ bool RISCVTargetLowering::targetShrinkDemandedConstant(
       // Verify the new constant is legal.
       APInt CandidateMask(64, DupConstant);
       if (IsLegalMask(CandidateMask)) {
+        // Preserve an already replicated mask to prevent different demanded
+        // bits queries from repeatedly shrinking and restoring the mask.
+        if (CandidateMask == Mask)
+          return true;
+
         unsigned OrigCost =
             RISCVMatInt::generateInstSeq(ShrunkMask.getSExtValue(), Subtarget)
                 .size();
@@ -31535,7 +31540,11 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::Xor || Op == Instruction::InsertElement ||
       Op == Instruction::ShuffleVector || Op == Instruction::Load ||
       Op == Instruction::Freeze || Op == Instruction::Store ||
-      Op == Instruction::Mul)
+      Op == Instruction::Mul || Op == Instruction::SDiv ||
+      Op == Instruction::UDiv || Op == Instruction::SRem ||
+      Op == Instruction::URem || Op == Instruction::Shl ||
+      Op == Instruction::LShr || Op == Instruction::AShr ||
+      Op == Instruction::ICmp)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {

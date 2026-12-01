@@ -1033,6 +1033,12 @@ static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
     return IsInput;
   case SemanticKind::StencilRef:
     return ST == llvm::Triple::Pixel && !IsInput;
+  case SemanticKind::ViewPortArrayIndex:
+    return (ST == llvm::Triple::Vertex && !IsInput) ||
+           (ST == llvm::Triple::Pixel && IsInput);
+  case SemanticKind::Coverage:
+    // Both the input and the output are the SampleMask built-in.
+    return ST == llvm::Triple::Pixel;
   default:
     return false;
   }
@@ -1488,6 +1494,7 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   case SemanticKind::StartVertexLocation:
   case SemanticKind::StartInstanceLocation:
   case SemanticKind::ViewID:
+  case SemanticKind::Coverage:
     if (DeclaredTy != T || !T->isScalarType() ||
         !isIntElementOfWidth(Ctx, T, 32))
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
@@ -1516,6 +1523,7 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   case SemanticKind::SampleIndex:
   case SemanticKind::PrimitiveID:
   case SemanticKind::StencilRef:
+  case SemanticKind::ViewPortArrayIndex:
     // SPIR-V declares these built-ins as 32-bit integers and converts 16-bit
     // declarations.
     if (!DeclaredTy->isScalarType() || !isIntUpTo32Element(Ctx, DeclaredTy))
@@ -2385,13 +2393,11 @@ void SemaHLSL::handleSemanticAttr(Decl *D, const ParsedAttr &AL) {
   switch (Kind) {
   // FIXME: These semantics do not yet have CodeGen support.
   case SemanticKind::RenderTargetArrayIndex:
-  case SemanticKind::ViewPortArrayIndex:
   case SemanticKind::ClipDistance:
   case SemanticKind::CullDistance:
   case SemanticKind::OutputControlPointID:
   case SemanticKind::DomainLocation:
   case SemanticKind::GSInstanceID:
-  case SemanticKind::Coverage:
   case SemanticKind::InnerCoverage:
   case SemanticKind::Depth:
   case SemanticKind::DepthLessEqual:
