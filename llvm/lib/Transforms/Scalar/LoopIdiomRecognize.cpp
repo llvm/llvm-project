@@ -63,7 +63,6 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Dominators.h"
-#include "llvm/IR/EHPersonalities.h"
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/IRBuilder.h"
@@ -2292,10 +2291,11 @@ bool LoopIdiomRecognize::recognizeAndInsertStrLen() {
   // A call in a Windows EH funclet needs the funclet bundle, or WinEHPrepare
   // removes it and makes the rest of the funclet unreachable.
   SmallVector<OperandBundleDef, 1> Bundles;
-  Function *Fn = Preheader->getParent();
-  if (Fn->hasPersonalityFn() &&
-      isScopedEHPersonality(classifyEHPersonality(Fn->getPersonalityFn()))) {
-    ColorVector Colors = colorEHFunclets(*Fn).lookup(Preheader);
+  SimpleLoopSafetyInfo SafetyInfo(CurLoop);
+  const DenseMap<BasicBlock *, ColorVector> &BlockColors =
+      SafetyInfo.getBlockColors();
+  if (!BlockColors.empty()) {
+    ColorVector Colors = BlockColors.lookup(Preheader);
     if (Colors.size() != 1)
       return false;
     BasicBlock::iterator EHPadIt = Colors.front()->getFirstNonPHIIt();
