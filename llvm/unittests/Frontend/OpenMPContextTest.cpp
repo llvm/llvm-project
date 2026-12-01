@@ -906,10 +906,15 @@ TEST_F(OpenMPContextTest, GetConstructTraits) {
                 TP::invalid, TP::construct_parallel_parallel,
                 TP::construct_for_for, TP::construct_simd_simd}));
   EXPECT_EQ(getConstructTraits(OMPD_task), (SmallVector<TP, 8>{TP::invalid}));
+  EXPECT_EQ(getConstructTraits(OMPD_fuse), (SmallVector<TP, 8>{TP::invalid}));
   EXPECT_EQ(getConstructTraits(OMPD_dispatch),
             (SmallVector<TP, 8>{TP::construct_dispatch_dispatch}));
-  for (Directive D : {OMPD_section, OMPD_nothing, OMPD_metadirective,
-                      OMPD_requires, OMPD_assume}) {
+  // Only executable directives with an associated block or loop are
+  // constructs.
+  for (Directive D :
+       {OMPD_section, OMPD_nothing, OMPD_metadirective, OMPD_requires,
+        OMPD_assume, OMPD_begin_metadirective, OMPD_error, OMPD_scan,
+        OMPD_declare_target, OMPD_barrier, OMPD_target_update}) {
     SCOPED_TRACE(getOpenMPDirectiveName(D));
     EXPECT_TRUE(getConstructTraits(D).empty());
   }

@@ -184,8 +184,9 @@ struct VariantMatchInfo {
 /// Return the construct traits that \p Kind contributes to a context, in
 /// source order. A construct that cannot be named in a construct selector is
 /// represented by an `invalid` placeholder, because it still contributes to
-/// scoring depth. Informational directives, SECTION, NOTHING and METADIRECTIVE
-/// contribute nothing.
+/// scoring depth. Only executable directives with an associated block or loop
+/// are constructs; other directives, such as BARRIER, DECLARE TARGET, SECTION
+/// and METADIRECTIVE, contribute nothing.
 LLVM_ABI SmallVector<TraitProperty, 8> getConstructTraits(Directive Kind);
 
 /// The context for a source location is made up of active property traits,
@@ -200,6 +201,8 @@ struct OMPContext {
     addTrait(getOpenMPContextTraitSetForProperty(Property), Property);
   }
   void addTrait(TraitSet Set, TraitProperty Property) {
+    assert(Property != TraitProperty::invalid &&
+           "use addUnknownConstruct() for a construct without a property");
     // The construct context starts at the innermost enclosing target construct.
     if (Property == TraitProperty::construct_target_target) {
       for (TraitProperty Construct : ConstructTraits)

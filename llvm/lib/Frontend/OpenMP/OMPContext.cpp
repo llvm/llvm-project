@@ -30,7 +30,10 @@ using namespace omp;
 SmallVector<TraitProperty, 8> llvm::omp::getConstructTraits(Directive Kind) {
   SmallVector<TraitProperty, 8> Traits;
   for (Directive Leaf : getLeafConstructsOrSelf(Kind)) {
-    if (getDirectiveCategory(Leaf) == Category::Informational)
+    // Only executable directives with an associated block or loop are
+    // constructs that can enclose code.
+    if (getDirectiveCategory(Leaf) != Category::Executable ||
+        getDirectiveAssociation(Leaf) == Association::None)
       continue;
     switch (Leaf) {
     case OMPD_target:
@@ -51,12 +54,6 @@ SmallVector<TraitProperty, 8> llvm::omp::getConstructTraits(Directive Kind) {
       break;
     case OMPD_dispatch:
       Traits.push_back(TraitProperty::construct_dispatch_dispatch);
-      break;
-    case OMPD_section:
-      // SECTION separates blocks within SECTIONS without adding a level.
-    case OMPD_nothing:
-    case OMPD_metadirective:
-    case OMPD_unknown:
       break;
     default:
       Traits.push_back(TraitProperty::invalid);
