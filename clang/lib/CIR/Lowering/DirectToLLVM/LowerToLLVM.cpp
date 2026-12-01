@@ -1141,12 +1141,15 @@ static bool hasLocalVTableAlias(cir::GlobalOp op) {
          op.getLinkage() != cir::GlobalLinkageKind::AvailableExternallyLinkage;
 }
 
-/// The name that the rest of the module refers to the relative layout vtable
-/// \p symbol by. A vtable that is defined under a local name is referred to by
-/// it, instead of through its alias, which can be preempted and so has to be
-/// reached through a relocation.
-static std::string getVTableRefName(mlir::Operation *symbol,
+/// The name that the rest of the module refers to the vtable \p symbol by. In
+/// the relative layout, a vtable that is defined under a local name is referred
+/// to by it, instead of through its alias, which can be preempted and so has to
+/// be reached through a relocation. Otherwise it is \p name.
+static std::string getVTableRefName(mlir::ModuleOp module,
+                                    mlir::Operation *symbol,
                                     llvm::StringRef name) {
+  if (!usesRelativeVTables(module))
+    return name.str();
   if (auto global = mlir::dyn_cast<cir::GlobalOp>(symbol)) {
     if (hasLocalVTableAlias(global))
       return (name + ".local").str();
@@ -1218,9 +1221,9 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
     llvm_unreachable("Unexpected GlobalOp type");
   }
 
-  std::string refName = isVTable && usesRelativeVTables(parentModule)
-                            ? getVTableRefName(sourceSymbol, symName)
-                            : symName.str();
+  std::string refName = isVTable ? getVTableRefName(parentModule, sourceSymbol,
+                                                    symName)
+                                 : symName.str();
   mlir::Value addr = mlir::LLVM::AddressOfOp::create(
       rewriter, parentLoc,
       mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace),
@@ -3543,34 +3546,25 @@ CIRToLLVMGlobalOpLowering::setupRegionInitializedLLVMGlobalOp(
   SmallVector<mlir::NamedAttribute> attributes =
       lowerGlobalAttributes(op, rewriter);
 
-  if (isRelativeVTable(op)) {
-    // CIR gives the vtable the alignment of a pointer, but its entries are
-    // narrower.
-    alignment = dataLayout.getTypeABIAlignment(llvmType);
-
-    if (hasLocalVTableAlias(op)) {
-      // The alias gets the name and linkage the vtable would have had. Unless
-      // the comdat has to keep it visible, the vtable itself is local to the
-      // linkage unit, and otherwise it is hidden.
-      symbol += ".local";
-      isDsoLocal = true;
-      if (!op.getComdat()) {
-        linkage = mlir::LLVM::Linkage::Internal;
-      } else {
-        llvm::erase_if(attributes, [](mlir::NamedAttribute attr) {
-          return attr.getName() == "visibility_";
-        });
-        attributes.push_back(rewriter.getNamedAttr(
-            "visibility_", mlir::LLVM::VisibilityAttr::get(
-                               getContext(), mlir::LLVM::Visibility::Hidden)));
-      }
-    }
+  bool isHiddenVisibility = false;
+  if (isRelativeVTable(op) && hasLocalVTableAlias(op)) {
+    // The alias gets the name and linkage the vtable would have had. Unless
+    // the comdat has to keep it visible, the vtable itself is local to the
+    // linkage unit, and otherwise it is hidden.
+    symbol += ".local";
+    isDsoLocal = true;
+    if (!op.getComdat())
+      linkage = mlir::LLVM::Linkage::Internal;
+    else
+      isHiddenVisibility = true;
   }
 
   mlir::LLVM::GlobalOp newGlobalOp = mlir::LLVM::GlobalOp::create(
       rewriter, op.getLoc(), llvmType, isConst, linkage, symbol, nullptr,
       alignment, addrSpace, isDsoLocal, threadLocalMode, mlir::SymbolRefAttr{},
       attributes);
+  if (isHiddenVisibility)
+    newGlobalOp.setVisibility_(mlir::LLVM::Visibility::Hidden);
   rewriter.createBlock(&newGlobalOp.getRegion());
   rewriter.setInsertionPointToEnd(newGlobalOp.getInitializerBlock());
   return newGlobalOp;
@@ -3741,30 +3735,27 @@ static void createRTTIProxy(mlir::ConversionPatternRewriter &rewriter,
 
   mlir::MLIRContext *ctx = rewriter.getContext();
   auto rttiPtrTy = mlir::LLVM::LLVMPointerType::get(ctx, rttiAddrSpace);
-  llvm::SmallVector<mlir::NamedAttribute> attributes;
-  attributes.push_back(rewriter.getNamedAttr(
-      "unnamed_addr",
-      mlir::LLVM::UnnamedAddrAttr::get(ctx, mlir::LLVM::UnnamedAddr::Global)));
 
   // The proxy has to be emitted even where the vtable's own symbol would not
   // be, so it is never discarded with the vtable. When it can be shared with
   // other linkage units, it is hidden, and placed in a comdat so that the
   // copies are merged.
   mlir::SymbolRefAttr comdat;
-  if (!vtableIsLocal) {
-    attributes.push_back(rewriter.getNamedAttr(
-        "visibility_",
-        mlir::LLVM::VisibilityAttr::get(ctx, mlir::LLVM::Visibility::Hidden)));
+  if (!vtableIsLocal)
     comdat = getComdatAttrHelper(mod, rewriter, name, comdatOp, symbolTables);
-  }
 
+  auto globalAS = mlir::dyn_cast_if_present<mlir::IntegerAttr>(
+      mlir::DataLayout(mod).getGlobalMemorySpace());
   auto proxy = mlir::LLVM::GlobalOp::create(
       rewriter, loc, rttiPtrTy, /*isConstant=*/true,
       vtableIsLocal ? mlir::LLVM::Linkage::Internal
                     : mlir::LLVM::Linkage::LinkonceODR,
-      name, /*value=*/nullptr, /*alignment=*/0, /*addrSpace=*/0,
-      /*dsoLocal=*/true, mlir::LLVM::ThreadLocalMode::NotThreadLocal, comdat,
-      attributes);
+      name, /*value=*/nullptr, /*alignment=*/0,
+      globalAS ? globalAS.getUInt() : 0,
+      /*dsoLocal=*/true, mlir::LLVM::ThreadLocalMode::NotThreadLocal, comdat);
+  proxy.setUnnamedAddr(mlir::LLVM::UnnamedAddr::Global);
+  if (!vtableIsLocal)
+    proxy.setVisibility_(mlir::LLVM::Visibility::Hidden);
   {
     mlir::OpBuilder::InsertionGuard guard(rewriter);
     rewriter.createBlock(&proxy.getRegion());
@@ -6098,11 +6089,8 @@ mlir::LogicalResult CIRToLLVMVTableAddrPointOpLowering::matchAndRewrite(
   }
 
   llvm::StringRef name = op.getName();
-  std::string refName =
-      usesRelativeVTables(mod)
-          ? getVTableRefName(symbolTables.lookupSymbolIn(mod, op.getNameAttr()),
-                             name)
-          : name.str();
+  std::string refName = getVTableRefName(
+      mod, symbolTables.lookupSymbolIn(mod, op.getNameAttr()), name);
 
   mlir::Value symAddr = mlir::LLVM::AddressOfOp::create(
       rewriter, op.getLoc(), mlir::LLVM::LLVMPointerType::get(op.getContext()),
