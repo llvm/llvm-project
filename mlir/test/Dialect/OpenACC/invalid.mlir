@@ -111,6 +111,27 @@ acc.loop {
 
 // -----
 
+// expected-error@+1 {{'acc.loop' op vectorStatic attribute count must match vectorStaticDeviceType count}}
+acc.loop vector {
+  acc.yield
+} independent vectorStatic([2])
+
+// -----
+
+// expected-error@+1 {{'acc.loop' op duplicate device_type `none` found in vectorUnrollDeviceType attribute}}
+acc.loop vector {
+  acc.yield
+} independent vectorUnroll([2, 4]) vectorUnrollDeviceType([#acc.device_type<none>, #acc.device_type<none>])
+
+// -----
+
+// expected-error@+1 {{'acc.loop' op seqUnroll attribute count must match seqUnrollDeviceType count}}
+acc.loop {
+  acc.yield
+} seq seqUnroll([4, 4]) seqUnrollDeviceType([#acc.device_type<none>])
+
+// -----
+
 %i64value = arith.constant 1 : i64
 // expected-error@+1 {{'acc.loop' op duplicate device_type `none` found in workerNumOperandsDeviceType attribute}}
 acc.loop worker(%i64value: i64, %i64value: i64) {

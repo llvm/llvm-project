@@ -2064,6 +2064,16 @@ public:
                   },
         x.u);
   }
+  void Unparse(const AccVectorArgList &x) { Walk(x.v, ","); }
+  void Before(const AccVectorArg &x) {
+    common::visit(common::visitors{
+                      [&](const AccVectorArg::Length &) {},
+                      [&](const AccVectorArg::Static &) { Word("STATIC:"); },
+                      [&](const AccVectorArg::Unroll &) { Word("UNROLL:"); },
+                  },
+        x.u);
+  }
+  void Before(const AccSeqArg &) { Word("UNROLL:"); }
   void Unparse(const AccCollapseArg &x) {
     const auto &force{std::get<bool>(x.t)};
     const auto &collapseValue{std::get<parser::ScalarIntConstantExpr>(x.t)};

@@ -158,9 +158,36 @@ void AccStructureChecker::Enter(const parser::AccClause &x) {
   SetContextClause(x);
 }
 
+// A static or unroll argument of a vector clause, or an unroll argument of a
+// seq clause.
+static bool AccClauseHasScheduleModifier(const parser::AccClause &clause) {
+  if (const auto *seqClause{std::get_if<parser::AccClause::Seq>(&clause.u)}) {
+    return seqClause->v.has_value();
+  }
+  const auto *vectorClause{std::get_if<parser::AccClause::Vector>(&clause.u)};
+  if (!vectorClause || !vectorClause->v) {
+    return false;
+  }
+  return llvm::any_of(vectorClause->v->v, [](const parser::AccVectorArg &arg) {
+    return !std::holds_alternative<parser::AccVectorArg::Length>(arg.u);
+  });
+}
+
 void AccStructureChecker::Leave(const parser::AccClauseList &list) {
   CheckLoopLevelClauseKernelsConflicts();
   WarnIfLoopClausesExceedRoutine(list);
+  // A tile clause may not appear with a vector static or unroll argument, or
+  // with a seq unroll argument.
+  bool hasTile{false}, hasModifier{false};
+  for (const parser::AccClause &clause : list.v) {
+    hasTile |= std::holds_alternative<parser::AccClause::Tile>(clause.u);
+    hasModifier |= AccClauseHasScheduleModifier(clause);
+  }
+  if (hasTile && hasModifier) {
+    context_.Say(GetContext().directiveSource,
+        "TILE clause may not appear with a STATIC or UNROLL argument on the %s directive"_err_en_US,
+        ContextDirectiveAsFortran());
+  }
 }
 
 void AccStructureChecker::Enter(const parser::OpenACCBlockConstruct &x) {
@@ -340,7 +367,12 @@ void AccStructureChecker::CheckLoopLevelClauseValue(
 
 static bool AccClauseHasVectorValue(const parser::AccClause &clause) {
   const auto *vectorClause{std::get_if<parser::AccClause::Vector>(&clause.u)};
-  return vectorClause && vectorClause->v.has_value();
+  if (!vectorClause || !vectorClause->v) {
+    return false;
+  }
+  return llvm::any_of(vectorClause->v->v, [](const parser::AccVectorArg &arg) {
+    return std::holds_alternative<parser::AccVectorArg::Length>(arg.u);
+  });
 }
 
 static bool AccClauseHasWorkerValue(const parser::AccClause &clause) {
@@ -1279,6 +1311,31 @@ void AccStructureChecker::Enter(const parser::AccClause::Seq &g) {
         llvm::acc::Clause::ACCC_device_type, routineMutuallyExclusiveClauses);
   }
   CheckAllowed(crtClause);
+  if (g.v) {
+    CheckScheduleModifier(crtClause, "UNROLL", g.v->v);
+  }
+}
+
+void AccStructureChecker::CheckScheduleModifier(llvm::acc::Clause clause,
+    llvm::StringRef modifier, const parser::AccSizeExpr &size) {
+  std::string clauseName{
+      parser::ToUpperCaseLetters(getClauseName(clause).str())};
+  if (GetContext().directive == llvm::acc::Directive::ACCD_routine) {
+    context_.Say(GetContext().clauseSource,
+        "The %s argument is not allowed on the %s clause on the %s directive"_err_en_US,
+        modifier.str(), clauseName, ContextDirectiveAsFortran());
+    return;
+  }
+  // `*` is represented as an empty size.
+  if (!size.v) {
+    return;
+  }
+  std::optional<std::int64_t> value{EvaluateInt64(context_, *size.v)};
+  if (!value || *value <= 0) {
+    context_.Say(GetContext().clauseSource,
+        "The %s argument of the %s clause must be a positive integer constant expression or '*'"_err_en_US,
+        modifier.str(), clauseName);
+  }
 }
 
 void AccStructureChecker::Enter(const parser::AccClause::Vector &g) {
@@ -1292,8 +1349,37 @@ void AccStructureChecker::Enter(const parser::AccClause::Vector &g) {
     CheckAllowedOncePerGroup(crtClause, llvm::acc::Clause::ACCC_device_type);
   }
   if (g.v) {
-    CheckLoopLevelClauseValue(
-        parser::ToUpperCaseLetters(getClauseName(crtClause).str()));
+    bool hasLength{false};
+    int numModifiers{0};
+    for (const parser::AccVectorArg &arg : g.v->v) {
+      common::visit(
+          common::visitors{
+              [&](const parser::AccVectorArg::Length &) {
+                if (hasLength) {
+                  context_.Say(arg.source,
+                      "At most one length argument may appear on the VECTOR clause"_err_en_US);
+                }
+                hasLength = true;
+              },
+              [&](const parser::AccVectorArg::Static &x) {
+                ++numModifiers;
+                CheckScheduleModifier(crtClause, "STATIC", x.v);
+              },
+              [&](const parser::AccVectorArg::Unroll &x) {
+                ++numModifiers;
+                CheckScheduleModifier(crtClause, "UNROLL", x.v);
+              },
+          },
+          arg.u);
+    }
+    if (numModifiers > 1) {
+      context_.Say(GetContext().clauseSource,
+          "At most one STATIC or UNROLL argument may appear on the VECTOR clause"_err_en_US);
+    }
+    if (hasLength) {
+      CheckLoopLevelClauseValue(
+          parser::ToUpperCaseLetters(getClauseName(crtClause).str()));
+    }
   }
 }
 
