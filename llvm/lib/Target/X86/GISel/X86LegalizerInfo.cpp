@@ -226,9 +226,9 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .legalFor(HasBWI, {v32s16})
       // No packed byte multiply; custom-lower instead of scalarizing into
       // unselectable G_UNMERGE_VALUES of <N x s8> (#216655).
-      .customIf([=](const LegalityQuery &Query) {
-        return HasSSE2 && typeInSet(0, {v16s8})(Query);
-      })
+      .customFor(HasSSE2, {v16s8})
+      .customFor(HasAVX2, {v32s8})
+      .customFor(HasBWI, {v64s8})
       .clampMinNumElements(0, s16, 8)
       .clampMinNumElements(0, s32, 4)
       .clampMinNumElements(0, s64, HasVLX ? 2 : 8)
@@ -748,12 +748,13 @@ bool X86LegalizerInfo::legalizeMul(MachineInstr &MI, MachineRegisterInfo &MRI,
   MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
   auto [Dst, DstTy, Src0, Src0Ty, Src1, Src1Ty] = MI.getFirst3RegLLTs();
 
-  // Currently only the SSE2 <16 x s8> case is handled. Wider byte vectors can
-  // be split by existing legality actions once this path exists.
-  if (!DstTy.isVector() || DstTy != Src0Ty || DstTy != Src1Ty)
+  // Handle native packed byte-vector widths for SSE2, AVX2 and AVX-512BW.
+  if (!DstTy.isFixedVector() || DstTy != Src0Ty || DstTy != Src1Ty)
     return false;
   LLT EltTy = DstTy.getElementType();
-  if (EltTy != LLT::scalar(8) || DstTy.getNumElements() != 16)
+  unsigned NumElements = DstTy.getNumElements();
+  if (EltTy != LLT::scalar(8) ||
+      (NumElements != 16 && NumElements != 32 && NumElements != 64))
     return false;
 
   Align VecAlign = Helper.getStackTemporaryAlignment(DstTy);
@@ -777,7 +778,7 @@ bool X86LegalizerInfo::legalizeMul(MachineInstr &MI, MachineRegisterInfo &MRI,
   Register BaseDst = SlotDst.getReg(0);
   LLT PtrTy = MRI.getType(Base0);
 
-  for (unsigned i = 0, e = DstTy.getNumElements(); i != e; ++i) {
+  for (unsigned i = 0; i != NumElements; ++i) {
     auto Off = MIRBuilder.buildConstant(LLT::scalar(PtrTy.getSizeInBits()), i);
     auto Addr0 = MIRBuilder.buildPtrAdd(PtrTy, Base0, Off);
     auto Addr1 = MIRBuilder.buildPtrAdd(PtrTy, Base1, Off);
