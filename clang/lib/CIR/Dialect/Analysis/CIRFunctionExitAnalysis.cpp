@@ -29,6 +29,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Support/Threading.h"
 #include "llvm/Support/TimeProfiler.h"
 
 using namespace cir;
@@ -72,12 +73,43 @@ static bool mayExitVia(Exits exits, Exits kinds) {
 
 namespace {
 
+/// The labels whose address a global takes, by function. Collected once per
+/// module, when an analysis first reaches an indirect goto; thread-safe.
+class GlobalBlockAddresses {
+public:
+  explicit GlobalBlockAddresses(mlir::ModuleOp module) : module(module) {}
+
+  llvm::ArrayRef<mlir::StringAttr> lookup(mlir::StringAttr func) {
+    llvm::call_once(collected, [&] { collect(); });
+    auto it = labels.find(func);
+    return it == labels.end() ? llvm::ArrayRef<mlir::StringAttr>() : it->second;
+  }
+
+private:
+  void collect() {
+    if (!module)
+      return;
+    for (GlobalOp global : module.getOps<GlobalOp>())
+      global->walk([&](mlir::Operation *op) {
+        walkBlockAddressLabels(
+            op, [&](mlir::StringAttr func, mlir::StringAttr label) {
+              labels[func].push_back(label);
+            });
+      });
+  }
+
+  mlir::ModuleOp module;
+  llvm::once_flag collected;
+  llvm::DenseMap<mlir::StringAttr, llvm::SmallVector<mlir::StringAttr>> labels;
+};
+
 /// The labels gotos can reach. A reached goto may target a label in a region
 /// a walk saw as dead, so the function is walked again until no new label
 /// becomes a target.
 class GotoTargets {
 public:
-  explicit GotoTargets(FuncOp func) : func(func) {}
+  GotoTargets(FuncOp func, GlobalBlockAddresses &globalAddresses)
+      : func(func), globalAddresses(globalAddresses) {}
 
   /// Forget the gotos the previous walk reached.
   void startWalk() {
@@ -105,6 +137,7 @@ private:
   void updateTargetAncestors();
 
   FuncOp func;
+  GlobalBlockAddresses &globalAddresses;
   llvm::DenseSet<mlir::StringAttr> targets;
   llvm::DenseSet<mlir::Operation *> targetAncestors;
   llvm::DenseSet<mlir::StringAttr> reachedGotos;
@@ -117,7 +150,8 @@ private:
 
 class FunctionExitAnalyzer {
 public:
-  explicit FunctionExitAnalyzer(FuncOp func) : func(func), gotoTargets(func) {}
+  FunctionExitAnalyzer(FuncOp func, GlobalBlockAddresses &globalAddresses)
+      : func(func), gotoTargets(func, globalAddresses) {}
 
   FunctionExitKind run();
 
@@ -296,11 +330,9 @@ void GotoTargets::addAddressTakenLabels() {
             targets.insert(label);
         });
   };
-  // As in the CFG, addresses taken in static initializers count too.
   func.getBody().walk(addFromOp);
-  if (auto module = func->getParentOfType<mlir::ModuleOp>())
-    for (GlobalOp global : module.getOps<GlobalOp>())
-      global->walk(addFromOp);
+  // As in the CFG, addresses taken in static initializers count too.
+  targets.insert_range(globalAddresses.lookup(funcName));
 }
 
 void GotoTargets::updateTargetAncestors() {
@@ -615,11 +647,17 @@ static llvm::StringRef describe(FunctionExitKind kind) {
   llvm_unreachable("unknown FunctionExitKind");
 }
 
-FunctionExitKind cir::analyzeFunctionExits(FuncOp func) {
+static FunctionExitKind analyzeFunction(FuncOp func,
+                                        GlobalBlockAddresses &globalAddresses) {
   // Declarations and aliases have no body to analyze.
   if (func.getBody().empty())
     return FunctionExitKind::Unknown;
-  return FunctionExitAnalyzer(func).run();
+  return FunctionExitAnalyzer(func, globalAddresses).run();
+}
+
+FunctionExitKind cir::analyzeFunctionExits(FuncOp func) {
+  GlobalBlockAddresses globalAddresses(func->getParentOfType<mlir::ModuleOp>());
+  return analyzeFunction(func, globalAddresses);
 }
 
 llvm::SmallVector<FunctionExitResult>
@@ -638,10 +676,11 @@ cir::analyzeFunctionExits(mlir::ModuleOp module) {
   size_t numTasks = funcs.size() < minFuncsForThreads
                         ? 1
                         : llvm::divideCeil(funcs.size(), funcsPerTask);
+  GlobalBlockAddresses globalAddresses(module);
   llvm::SmallVector<FunctionExitKind> kinds(funcs.size());
   mlir::parallelFor(module.getContext(), 0, numTasks, [&](size_t task) {
     for (size_t i = task; i < funcs.size(); i += numTasks)
-      kinds[i] = analyzeFunctionExits(funcs[i]);
+      kinds[i] = analyzeFunction(funcs[i], globalAddresses);
   });
 
   llvm::SmallVector<FunctionExitResult> results;
