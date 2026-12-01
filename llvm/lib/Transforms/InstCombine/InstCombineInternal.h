@@ -49,11 +49,9 @@ class BlockFrequencyInfo;
 class DataLayout;
 class DominatorTree;
 class GEPOperator;
-class GlobalVariable;
 class OptimizationRemarkEmitter;
 class ProfileSummaryInfo;
 class TargetLibraryInfo;
-class User;
 
 /// Enum to specify how shift operations should be evaluated in
 /// canEvaluateShifted.
@@ -197,7 +195,6 @@ public:
   Instruction *visitLandingPadInst(LandingPadInst &LI);
   Instruction *visitVAEndInst(VAEndInst &I);
   Value *pushFreezeToPreventPoisonFromPropagating(FreezeInst &FI);
-  bool freezeOtherUses(FreezeInst &FI);
   Instruction *foldFreezeIntoRecurrence(FreezeInst &I, PHINode *PN);
   Instruction *visitFreeze(FreezeInst &I);
 

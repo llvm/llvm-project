@@ -55,7 +55,6 @@
 namespace llvm {
 
 class BasicBlock;
-class DominatorTree;
 struct VPTransformState;
 class raw_ostream;
 class SCEV;
@@ -983,6 +982,12 @@ public:
 
   LLVM_ABI_FOR_TEST FastMathFlags getFastMathFlagsOrNone() const;
 
+  /// Set the fast-math flags to \p FMFs.
+  void setFastMathFlags(FastMathFlags FMFs) {
+    assert(hasFastMathFlags() && "recipe doesn't have fast-math flags");
+    getFMFsRef() = FMFs;
+  }
+
   bool hasNoUnsignedWrap() const {
     switch (OpType) {
     case OperationType::OverflowingBinOp:
@@ -1127,8 +1132,6 @@ struct VPRecipeWithIRFlags : public VPSingleDefRecipe, public VPIRFlags {
   static inline bool classof(const VPSingleDefRecipe *R) {
     return classof(static_cast<const VPRecipeBase *>(R));
   }
-
-  void execute(VPTransformState &State) override = 0;
 
   /// Compute the cost for this recipe for \p VF, using \p Opcode and \p Ctx.
   InstructionCost getCostForRecipeWithOpcode(unsigned Opcode, ElementCount VF,
@@ -1364,9 +1367,8 @@ public:
     // Branch with 2 boolean condition operands and 3 successors. If condition
     // 0 is true, branches to successor 0; if condition 1 is true, branches to
     // successor 1; otherwise branches to successor 2. Expanded after region
-    // dissolution into: (1) an OR of the two conditions branching to
-    // middle.split or successor 2, and (2) middle.split branching to successor
-    // 0 or successor 1 based on condition 0.
+    // dissolution into a branch on condition 0 to successor 0 or a new interim
+    // block, which branches on condition 1 to successor 1 or successor 2.
     BranchOnTwoConds,
     Broadcast,
     /// Creates a fixed-width vector containing all operands. The number of
@@ -1467,9 +1469,13 @@ private:
   /// An optional name that can be used for the generated IR instruction.
   std::string Name;
 
-  /// Returns true if we can generate a scalar for the first lane only if
-  /// needed.
-  bool doesGenerateSingleScalar() const;
+  /// Whether this VPInstruction produces a single scalar value.
+  const bool GeneratesSingleScalar;
+
+  /// Returns true if we can generate a single scalar, either because the recipe
+  /// is known to generate one or because only its first lane is used.
+  /// TODO: Replace remaining inferred cases with GeneratesSingleScalar.
+  bool inferGeneratesSingleScalar() const;
 
   /// Utility method serving execute: Generates either a single-scalar or vector
   /// value. \p GenerateSingleScalar determines whether to generate a
@@ -1506,7 +1512,8 @@ public:
   VPInstruction(unsigned Opcode, ArrayRef<VPValue *> Operands,
                 const VPIRFlags &Flags = {}, const VPIRMetadata &MD = {},
                 DebugLoc DL = DebugLoc::getUnknown(), const Twine &Name = "",
-                Type *ResultTy = nullptr, const VPIRAttributes &Attrs = {});
+                Type *ResultTy = nullptr, const VPIRAttributes &Attrs = {},
+                std::optional<bool> GeneratesSingleScalar = std::nullopt);
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPInstructionSC)
 
@@ -1516,8 +1523,9 @@ public:
 
   VPInstruction *cloneWithOperands(ArrayRef<VPValue *> NewOperands,
                                    Type *ResultTy = nullptr) {
-    auto *New = new VPInstruction(Opcode, NewOperands, *this, *this,
-                                  getDebugLoc(), Name, ResultTy, *this);
+    auto *New =
+        new VPInstruction(Opcode, NewOperands, *this, *this, getDebugLoc(),
+                          Name, ResultTy, *this, GeneratesSingleScalar);
     if (getUnderlyingValue())
       New->setUnderlyingValue(getUnderlyingInstr());
     return New;
@@ -1589,19 +1597,19 @@ public:
 
   /// Returns true if the recipe only uses scalars of operand \p Op.
   bool usesScalars(const VPValue *Op) const override {
-    return isSingleScalar() || getOpcode() == VPInstruction::PtrAdd ||
+    return doesGenerateSingleScalar() || getOpcode() == VPInstruction::PtrAdd ||
            usesFirstLaneOnly(Op);
   }
 
-  /// Returns true if the recipe only uses the first part of operand \p Op.
-  bool usesFirstPartOnly(const VPValue *Op) const override;
+  /// Returns true if the recipe only uses the first part of all operands.
+  bool usesFirstPartOnly() const override;
 
   /// Returns true if this VPInstruction produces a scalar value from a vector,
   /// e.g. by performing a reduction or extracting a lane.
   bool isVectorToScalar() const;
 
   /// Returns true if the recipe produces a single scalar value.
-  bool isSingleScalar() const;
+  bool doesGenerateSingleScalar() const { return GeneratesSingleScalar; }
 
   /// Returns the symbolic name assigned to the VPInstruction.
   StringRef getName() const { return Name; }
@@ -1773,11 +1781,8 @@ public:
     return true;
   }
 
-  bool usesFirstPartOnly(const VPValue *Op) const override {
-    assert(is_contained(operands(), Op) &&
-           "Op must be an operand of the recipe");
-    return true;
-  }
+  /// Returns true if the recipe only uses the first part of all operands.
+  bool usesFirstPartOnly() const override { return true; }
 
   bool usesFirstLaneOnly(const VPValue *Op) const override {
     assert(is_contained(operands(), Op) &&
@@ -2368,10 +2373,8 @@ public:
     return 0;
   }
 
-  /// Returns true if the recipe only uses the first part of operand \p Op.
-  bool usesFirstPartOnly(const VPValue *Op) const override {
-    assert(is_contained(operands(), Op) &&
-           "Op must be an operand of the recipe");
+  /// Returns true if the recipe only uses the first part of all operands.
+  bool usesFirstPartOnly() const override {
     assert(getNumOperands() <= 2 && "must have at most two operands");
     return true;
   }
@@ -2433,10 +2436,8 @@ public:
     return true;
   }
 
-  /// Returns true if the recipe only uses the first part of operand \p Op.
-  bool usesFirstPartOnly(const VPValue *Op) const override {
-    assert(is_contained(operands(), Op) &&
-           "Op must be an operand of the recipe");
+  /// Returns true if the recipe only uses the first part of all operands.
+  bool usesFirstPartOnly() const override {
     assert(getNumOperands() <= 2 && "must have at most two operands");
     return true;
   }
@@ -2509,9 +2510,6 @@ public:
     return isa<VPHeaderPHIRecipe>(static_cast<const VPRecipeBase *>(R));
   }
 
-  /// Generate the phi nodes.
-  void execute(VPTransformState &State) override = 0;
-
   /// Return the cost of this header phi recipe.
   InstructionCost computeCost(ElementCount VF,
                               VPCostContext &Ctx) const override;
@@ -2541,13 +2539,6 @@ public:
            "backedge value must have the same type as the start value");
     VPUser::addOperand(V);
   }
-
-protected:
-#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-  /// Print the recipe.
-  void printRecipe(raw_ostream &O, const Twine &Indent,
-                   VPSlotTracker &SlotTracker) const override = 0;
-#endif
 };
 
 /// Base class for widened induction (VPWidenIntOrFpInductionRecipe and
@@ -2591,8 +2582,6 @@ public:
   static inline bool classof(const VPSingleDefRecipe *R) {
     return classof(static_cast<const VPRecipeBase *>(R));
   }
-
-  void execute(VPTransformState &State) override = 0;
 
   /// Returns the step value of the induction.
   VPValue *getStepValue() { return getOperand(1); }
@@ -3022,16 +3011,9 @@ public:
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPConditionalInductionPHISC)
 
-  static inline bool classof(const VPHeaderPHIRecipe *R) {
-    return R->getVPRecipeID() == VPRecipeBase::VPConditionalInductionPHISC;
-  }
-
   void execute(VPTransformState &) override {
     llvm_unreachable("must be expanded before final execute");
   }
-
-  InstructionCost computeCost(ElementCount VF,
-                              VPCostContext &Ctx) const override;
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   /// Print the recipe.
@@ -3205,10 +3187,6 @@ public:
   const InterleaveGroup<Instruction> *getInterleaveGroup() const { return IG; }
 
   Instruction *getInsertPos() const { return IG->getInsertPos(); }
-
-  void execute(VPTransformState &State) override {
-    llvm_unreachable("VPInterleaveBase should not be instantiated.");
-  }
 
   /// Return the cost of this recipe.
   InstructionCost computeCost(ElementCount VF,
@@ -4476,8 +4454,7 @@ struct CastInfoMixinImpl
 template <>
 struct CastInfo<VPPhiAccessors, VPRecipeBase *>
     : vpdetail::CastInfoMixinImpl<VPPhiAccessors, VPPhi, VPIRPhi,
-                                  VPWidenPHIRecipe, VPHeaderPHIRecipe,
-                                  VPConditionalInductionPHIRecipe> {};
+                                  VPWidenPHIRecipe, VPHeaderPHIRecipe> {};
 
 template <>
 struct CastInfo<VPPhiAccessors, const VPRecipeBase *>
@@ -5368,34 +5345,30 @@ public:
 
   unsigned getMaxBlockNumber() const { return CreatedBlocks.size(); }
 
-  /// Returns true if the VPlan is based on a loop with an early exit.
+  /// Returns true if the VPlan is based on a loop with an early exit. Must be
+  /// called before regions are dissolved.
   bool hasEarlyExit() const {
-    unsigned NumExitPredecessors =
-        sum_of(map_range(ExitBlocks, [](VPIRBasicBlock *EB) {
-          return EB->getNumPredecessors();
-        }));
-
-    // If the scalar preheader executes unconditionally, there's no branch from
-    // middle block to any exit. If there is any edge to an exit block
-    // remaining, it must be an early exit.
-    VPBasicBlock *ScalarPH = getScalarPreheader();
-    VPBlockBase *ScalarPHPred =
-        ScalarPH ? ScalarPH->getSinglePredecessor() : nullptr;
-    if (ScalarPHPred && ScalarPHPred->getNumSuccessors() == 1)
-      return NumExitPredecessors >= 1;
-
-    // Otherwise there must be at least 2 edges to exit blocks (from the middle
-    // block and the early exiting edge).
-    return NumExitPredecessors > 1;
+    // An early exit plan uses BranchOnTwoConds in the vector loop region latch.
+    const VPRegionBlock *LoopRegion = getVectorLoopRegion();
+    assert(LoopRegion && "vector loop region already dissolved");
+    return LoopRegion->getNumSuccessors() > 1;
   }
 
   /// Returns true if the scalar tail may execute after the vector loop, i.e.
-  /// if the middle block is a predecessor of the scalar preheader. Note that
-  /// this relies on unneeded branches to the scalar tail loop being removed.
+  /// if any successor of the vector loop region (the middle block or an early
+  /// exit block) branches to the scalar preheader. Note that this relies on
+  /// unneeded branches to the scalar tail loop being removed.
   bool hasScalarTail() const {
     auto *ScalarPH = getScalarPreheader();
-    return ScalarPH &&
-           is_contained(ScalarPH->getPredecessors(), getMiddleBlock());
+    if (!ScalarPH)
+      return false;
+    const VPRegionBlock *LoopRegion = getVectorLoopRegion();
+    assert(
+        LoopRegion &&
+        "cannot call the function after vector loop region has been removed");
+    return any_of(LoopRegion->getSuccessors(), [ScalarPH](VPBlockBase *Succ) {
+      return is_contained(Succ->getSuccessors(), ScalarPH);
+    });
   }
 
   /// The type of the canonical induction variable of the vector loop.
