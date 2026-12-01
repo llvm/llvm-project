@@ -51,4 +51,3 @@
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
 // RUN:   --offload-arch=sm_70 -nogpulib --no-offload-embed-virtual-arch -c %s \
 // RUN:   2>&1 | FileCheck -check-prefix=UNUSED %s
-

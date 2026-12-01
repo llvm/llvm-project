@@ -99,6 +99,8 @@ GPUs was compiled with it:
 - If all of them were, the SPIR-V is dropped.
 - If only some were, the SPIR-V is kept, and a warning says so.
 
+Generic archive members don't count, since they aren't compiled for any GPU.
+
 ```console
 # SPIR-V dropped: a.o and b.o were both compiled with --no-offload-embed-virtual-arch.
 clang++ -fsycl --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c a.cpp -o a.o
