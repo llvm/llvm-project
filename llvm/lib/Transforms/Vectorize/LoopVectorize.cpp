@@ -4071,16 +4071,16 @@ LoopVectorizationCostModel::getScalarizationOverhead(Instruction *I,
     return 0;
 
   InstructionCost Cost = 0;
+  TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None;
+  if (isa<LoadInst>(I))
+    VIC = TTI::VectorInstrContext::Load;
+  else if (isa<StoreInst>(I))
+    VIC = TTI::VectorInstrContext::Store;
+
+  // Cost the needed insertelments.
   Type *RetTy = toVectorizedTy(I->getType(), VF);
   if (!RetTy->isVoidTy() &&
       (!isa<LoadInst>(I) || !TTI.supportsEfficientVectorElementLoadStore())) {
-
-    TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None;
-    if (isa<LoadInst>(I))
-      VIC = TTI::VectorInstrContext::Load;
-    else if (isa<StoreInst>(I))
-      VIC = TTI::VectorInstrContext::Store;
-
     for (Type *VectorTy : getContainedTypes(RetTy)) {
       Cost += TTI.getScalarizationOverhead(
           cast<VectorType>(VectorTy), APInt::getAllOnes(VF.getFixedValue()),
@@ -4101,19 +4101,20 @@ LoopVectorizationCostModel::getScalarizationOverhead(Instruction *I,
   CallInst *CI = dyn_cast<CallInst>(I);
   Instruction::op_range Ops = CI ? CI->args() : I->operands();
 
-  // Skip operands that do not require extraction/scalarization and do not incur
-  // any overhead.
-  SmallVector<Type *> Tys;
+  // Cost the extractelements needed from the operands.
   SmallPtrSet<Value *, 4> SeenOps;
-  for (Value *Op : Ops)
-    if (needsExtract(Op, VF) && SeenOps.insert(Op).second)
-      Tys.push_back(maybeVectorizeType(Op->getType(), VF));
+  for (Value *Op : Ops) {
+    if (needsExtract(Op, VF) && SeenOps.insert(Op).second) {
+      Type *OpTy = maybeVectorizeType(Op->getType(), VF);
+      for (auto *VectorTy : getContainedTypes(OpTy))
+        Cost += TTI.getScalarizationOverhead(
+            cast<VectorType>(VectorTy), APInt::getAllOnes(VF.getFixedValue()),
+            /*Insert=*/false, /*Extract=*/true, Config.CostKind,
+            /*ForPoisonSrc=*/true, {}, VIC);
+    }
+  }
 
-  TTI::VectorInstrContext OperandVIC = isa<StoreInst>(I)
-                                           ? TTI::VectorInstrContext::Store
-                                           : TTI::VectorInstrContext::None;
-  return Cost +
-         TTI.getOperandsScalarizationOverhead(Tys, Config.CostKind, OperandVIC);
+  return Cost;
 }
 
 void LoopVectorizationCostModel::setCostBasedWideningDecision(ElementCount VF) {

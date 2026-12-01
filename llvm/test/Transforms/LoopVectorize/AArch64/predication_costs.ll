@@ -152,9 +152,9 @@ for.end:
 ;
 ; CHECK:   Scalarizing: %tmp3 = add nsw i32 %tmp2, %x
 ; CHECK:   Scalarizing and predicating: %tmp4 = udiv i32 %tmp2, %tmp3
-; DEFAULT:    Cost of 3 for VF 2: profitable to scalarize   %tmp3 = add nsw i32 %tmp2, %x
+; DEFAULT:    Cost of 1 for VF 2: profitable to scalarize   %tmp3 = add nsw i32 %tmp2, %x
 ; CHECK:   Cost of 5 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp2>, ir<%tmp3> (S->V)
-; DEFAULT:    Precomputed costs for VF 2: 3
+; DEFAULT:    Precomputed costs for VF 2: 1
 ; VPLAN: Precomputed costs for VF 2: 0
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
 ; VPLAN: Cost of 3 for VF 2: REPLICATE ir<%tmp3> = add nsw ir<%tmp2>, ir<%x>
@@ -198,12 +198,12 @@ for.end:
 ; Cost of add:
 ;   (add(2) + extractelement(4)) / 2 = 3
 ; Cost of store:
-;   store(4) / 2 = 2
+;   store(8) / 2 = 4
 ;
 ; CHECK:   Scalarizing and predicating: store i32 %tmp2, ptr %tmp0, align 4
 ; CHECK:   Scalarizing: %tmp2 = add nsw i32 %tmp1, %x
-; DEFAULT:    Cost of 2 for VF 2: profitable to scalarize   store i32 %tmp2, ptr %tmp0, align 4
-; DEFAULT:    Cost of 3 for VF 2: profitable to scalarize   %tmp2 = add nsw i32 %tmp1, %x
+; DEFAULT:    Cost of 4 for VF 2: profitable to scalarize   store i32 %tmp2, ptr %tmp0, align 4
+; DEFAULT:    Cost of 1 for VF 2: profitable to scalarize   %tmp2 = add nsw i32 %tmp1, %x
 ; DEFAULT:    Precomputed costs for VF 2: 5
 ; VPLAN: Precomputed costs for VF 2: 0
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
@@ -252,7 +252,7 @@ for.end:
 ; Cost of sub:
 ;   (sub(2) + extractelement(4)) / 2 = 3
 ; Cost of store:
-;   store(4) / 2 = 2
+;   store(8) / 2 = 4
 ;
 ; CHECK-NOT: Scalarizing: %tmp2 = add i32 %tmp1, %x
 ; CHECK:     Scalarizing and predicating: store i32 %tmp5, ptr %tmp0, align 4
@@ -260,8 +260,8 @@ for.end:
 ; CHECK:     Scalarizing and predicating: %tmp3 = sdiv i32 %tmp1, %tmp2
 ; CHECK:     Scalarizing and predicating: %tmp4 = udiv i32 %tmp3, %tmp2
 ; CHECK:     Scalarizing: %tmp5 = sub i32 %tmp4, %x
-; DEFAULT:      Cost of 2 for VF 2: profitable to scalarize   store i32 %tmp5, ptr %tmp0, align 4
-; DEFAULT:      Cost of 3 for VF 2: profitable to scalarize   %tmp5 = sub i32 %tmp4, %x
+; DEFAULT:      Cost of 4 for VF 2: profitable to scalarize   store i32 %tmp5, ptr %tmp0, align 4
+; DEFAULT:      Cost of 1 for VF 2: profitable to scalarize   %tmp5 = sub i32 %tmp4, %x
 ; CHECK:     Cost of 1 for VF 2: WIDEN ir<%tmp2> = add ir<%tmp1>, ir<%x>
 ; CHECK:     Cost of 5 for VF 2: REPLICATE ir<%tmp3> = sdiv ir<%tmp1>, ir<%tmp2>
 ; CHECK:     Cost of 3 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp3>, ir<%tmp2>
@@ -299,9 +299,9 @@ for.end:
 }
 
 ; CHECK-LABEL: predicated_store_trunc_iv
-; DEFAULT: Cost of 2 for VF 2: profitable to scalarize   store i8 %iv.trunc, ptr %gep.dst, align 1
+; DEFAULT: Cost of 4 for VF 2: profitable to scalarize   store i8 %iv.trunc, ptr %gep.dst, align 1
 ; DEFAULT-NOT: profitable to scalarize   %iv.trunc = trunc i64 %iv to i8
-; DEFAULT: Precomputed costs for VF 2: 2
+; DEFAULT: Precomputed costs for VF 2: 4
 ; VPLAN: Precomputed costs for VF 2: 0
 ; CHECK:   Cost of 0 for VF 2: EMIT-SCALAR vp<[[IV_TRUNC:%[0-9]+]]> = trunc vp<[[CAN_IV:%[0-9]+]]> to i8
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
@@ -310,7 +310,7 @@ for.end:
 ; VPLAN: Cost of 6 for VF 2: REPLICATE store vp<%6>, ir<%gep.dst>
 ; CHECK:   Cost of 1 for VF 2: EMIT branch-on-count
 ; CHECK:   Cost of 1 for VF 2: canonical IV increment
-; DEFAULT:    Cost for VF 2: 9
+; DEFAULT:    Cost for VF 2: 11
 ; VPLAN: Cost for VF 2: 13
 ;
 define void @predicated_store_trunc_iv(ptr %dst, i1 %c, i64 %n) {
