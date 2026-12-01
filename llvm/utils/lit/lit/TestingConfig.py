@@ -67,6 +67,9 @@ class TestingConfig:
             "QEMU_LD_PREFIX",
             "QEMU_CPU",
             "HOME",
+            "LOCALE_ARCHIVE",
+            "LOCALE_ARCHIVE_2_11",
+            "LOCALE_ARCHIVE_2_27",
         ]
 
         # Pass through any additional environment variables requested via the
