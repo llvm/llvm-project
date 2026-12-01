@@ -4584,7 +4584,8 @@ define void @expand_scev_rewrite_might_trigger_ub_if_not_guarded(ptr noalias %ds
 ; COMPARE-NO-MV-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[STRIDE:%.*]], i64 [[Y:%.*]]) {
 ; COMPARE-NO-MV-NEXT:  [[ENTRY:.*]]:
 ; COMPARE-NO-MV-NEXT:    [[TMP0:%.*]] = add i64 [[Y]], [[STRIDE]]
-; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP0]]
+; COMPARE-NO-MV-NEXT:    [[TMP7:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP0]], i64 1)
+; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP7]]
 ; COMPARE-NO-MV-NEXT:    [[TMP2:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP1]], i64 1)
 ; COMPARE-NO-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP2]], 4
 ; COMPARE-NO-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
@@ -4631,7 +4632,8 @@ define void @expand_scev_rewrite_might_trigger_ub_if_not_guarded(ptr noalias %ds
 ; COMPARE-LAA-MV-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[STRIDE:%.*]], i64 [[Y:%.*]]) {
 ; COMPARE-LAA-MV-NEXT:  [[ENTRY:.*]]:
 ; COMPARE-LAA-MV-NEXT:    [[TMP0:%.*]] = add i64 [[Y]], [[STRIDE]]
-; COMPARE-LAA-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP0]]
+; COMPARE-LAA-MV-NEXT:    [[TMP7:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP0]], i64 1)
+; COMPARE-LAA-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP7]]
 ; COMPARE-LAA-MV-NEXT:    [[TMP2:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP1]], i64 1)
 ; COMPARE-LAA-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP2]], 4
 ; COMPARE-LAA-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
@@ -4699,7 +4701,8 @@ define void @expand_scev_rewrite_might_trigger_ub_if_not_guarded_more_constants(
 ; COMPARE-NO-MV-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[STRIDE:%.*]]) {
 ; COMPARE-NO-MV-NEXT:  [[ENTRY:.*]]:
 ; COMPARE-NO-MV-NEXT:    [[TMP0:%.*]] = add i64 [[STRIDE]], -1
-; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = udiv i64 2048, [[TMP0]]
+; COMPARE-NO-MV-NEXT:    [[TMP7:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP0]], i64 1)
+; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = udiv i64 2048, [[TMP7]]
 ; COMPARE-NO-MV-NEXT:    [[TMP2:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP1]], i64 1)
 ; COMPARE-NO-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP2]], 4
 ; COMPARE-NO-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
