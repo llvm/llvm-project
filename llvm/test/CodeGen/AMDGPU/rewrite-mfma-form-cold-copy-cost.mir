@@ -6,7 +6,7 @@
 # pays for itself. Chain B sits in a block that runs half as often and its
 # accumulator cannot be recolored, so converting it buys no extra pressure
 # relief and costs one bridge copy. Scaled by that frequency the copy costs 4
-# rather than 9 -- still enough to make the two-chain prefix worse than chain A
+# rather than 9 - still enough to make the two-chain prefix worse than chain A
 # alone, so only chain A is converted.
 #
 # Charging the copy BlockFreq / EntryFreq instead rounds it down to zero, which

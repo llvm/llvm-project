@@ -15,7 +15,7 @@
 # Eleven identical chains. From nine chains on, every longer prefix saves the
 # same -7680, because the loop is already under the ArchVGPR limit. Breaking
 # the tie on free ArchVGPRs alone would run to all eleven, which puts 248 of 256
-# AGPRs in use -- close enough to the AGPR limit that the next thing to need one
+# AGPRs in use - close enough to the AGPR limit that the next thing to need one
 # spills instead. Free ArchVGPRs only count while the AGPRs stay under 7/8 of
 # the limit, so the scan stops at nine chains.
 

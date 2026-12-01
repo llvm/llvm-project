@@ -5,7 +5,7 @@
 # Correctness test for the RewriteMFMAFormStage def-side recolor guard. The loop
 # MFMA's src2 %acc is partially redefined in the epilogue (%acc.sub0) and read by
 # a VGPR-only DS_READ_B32. isRecolorSafe scans the reaching uses of %acc's defs,
-# sees that read, and keeps %acc in VGPR -- bridging it to AGPR with a copy for
+# sees that read, and keeps %acc in VGPR - bridging it to AGPR with a copy for
 # src2 instead of recoloring the whole vreg (which would abort with
 # "AReg_64_Align2.sub0 cannot be used for VGPR_32 operands").
 

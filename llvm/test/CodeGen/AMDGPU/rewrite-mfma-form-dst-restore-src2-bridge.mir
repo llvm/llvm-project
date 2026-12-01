@@ -3,7 +3,7 @@
 # RUN:     -amdgpu-rewrite-mfma-form-sched-stage=true -o - %s | FileCheck %s
 
 # %mfma plays two roles at once: it is the dst of a candidate MFMA that cannot be
-# recolored -- a VALU reads one of its lanes -- so the def is redirected to a
+# recolored - a VALU reads one of its lanes - so the def is redirected to a
 # fresh AGPR and restored with a copy, and it is the src2 of a later chain, so a
 # bridge copies it back into an AGPR.
 #

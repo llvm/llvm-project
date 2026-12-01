@@ -5,7 +5,7 @@
 # Thirteen accumulator chains of three MFMAs each. Chain A's result is only
 # read after the loop, so converting it costs no copy inside it. Each of the
 # other twelve feeds a V_ADD in the loop body, which needs an AGPR->VGPR bridge
-# copy at loop frequency -- far more than the pressure relief is worth.
+# copy at loop frequency - far more than the pressure relief is worth.
 #
 # Converting all thirteen costs +196, so an all-or-nothing stage leaves the
 # whole function in VGPR form. Scanning chain prefixes finds that converting

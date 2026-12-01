@@ -5,7 +5,7 @@
 # %c0 is read twice by MFMAs we are converting: once as src2, which becomes an
 # AGPR, and once as a scale operand, which stays VGPR-only in AGPR form. So
 # whether a use can read the AGPR result is a property of the operand, not of
-# the instruction -- the scale operand still needs a bridge copy back to a VGPR.
+# the instruction - the scale operand still needs a bridge copy back to a VGPR.
 
 --- |
   define void @scale_operand_use() #0 {

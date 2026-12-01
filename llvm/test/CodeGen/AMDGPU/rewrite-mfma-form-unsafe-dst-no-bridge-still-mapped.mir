@@ -9,7 +9,7 @@
 # recorded in the redef map so the dst reg stays VGPR and only a fresh AGPR
 # carrier is reclassified. Without that mapping the dst reg is left in the
 # reclassification
-# set and gets wholly recolored to AGPR -- illegal, because the whole-register
+# set and gets wholly recolored to AGPR - illegal, because the whole-register
 # V_ADD_F64_e64 redef is a VALU write that cannot target an AReg subregister
 # ("Expected a VReg_64_Align2 register, but got a AReg_64_Align2 register").
 #

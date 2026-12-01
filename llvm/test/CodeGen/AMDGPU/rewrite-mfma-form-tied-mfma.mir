@@ -8,7 +8,7 @@
 #
 # tied_mac_recolor: the register is free to move to the AGPR bank, so it just
 # changes class.
-# tied_mac_bridge: a VGPR-only write pins it, so it is bridged in and out -- one
+# tied_mac_bridge: a VGPR-only write pins it, so it is bridged in and out - one
 # copy per end, with the tie still pointing at the same register.
 # tied_src2_def: src2 comes from a tied V_FMAC. Bridging a reaching def only
 # adds a copy after it, so the tied instruction is left alone.
