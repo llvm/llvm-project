@@ -71,8 +71,7 @@ Error PatchEntries::runOnFunctions(BinaryContext &BC) {
   }
 
   // Record candidate entry patches by function.
-  using PatchGroup = std::pair<BinaryFunction *, SmallVector<Patch>>;
-  SmallVector<PatchGroup> PatchGroups;
+  SmallVector<std::pair<BinaryFunction *, SmallVector<Patch>>> PatchGroups;
   for (auto &BFI : BC.getBinaryFunctions()) {
     BinaryFunction &Function = BFI.second;
 
