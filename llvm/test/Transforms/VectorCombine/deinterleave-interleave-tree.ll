@@ -664,3 +664,52 @@ define <8 x i1> @deinterleave2_is_fpclass(<8 x float> %v) {
   %r = call <8 x i1> @llvm.vector.interleave2.v8i1(<4 x i1> %c0, <4 x i1> %c1)
   ret <8 x i1> %r
 }
+
+; After validating (%ta, %tb), also check groups that reuse its members.
+define <8 x i16> @duplicate_member(<8 x i64> %w) {
+; CHECK-LABEL: define <8 x i16> @duplicate_member(
+; CHECK-SAME: <8 x i64> [[W:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = call { <4 x i64>, <4 x i64> } @llvm.vector.deinterleave2.v8i64(<8 x i64> [[W]])
+; CHECK-NEXT:    [[A:%.*]] = extractvalue { <4 x i64>, <4 x i64> } [[D]], 0
+; CHECK-NEXT:    [[B:%.*]] = extractvalue { <4 x i64>, <4 x i64> } [[D]], 1
+; CHECK-NEXT:    [[TA:%.*]] = trunc <4 x i64> [[A]] to <4 x i16>
+; CHECK-NEXT:    [[TB:%.*]] = trunc <4 x i64> [[B]] to <4 x i16>
+; CHECK-NEXT:    [[X:%.*]] = sub <4 x i16> [[TA]], [[TB]]
+; CHECK-NEXT:    [[Y:%.*]] = sub <4 x i16> [[TB]], [[TB]]
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i16> @llvm.vector.interleave2.v8i16(<4 x i16> [[X]], <4 x i16> [[Y]])
+; CHECK-NEXT:    ret <8 x i16> [[R]]
+;
+  %d = call { <4 x i64>, <4 x i64> } @llvm.vector.deinterleave2.v8i64(<8 x i64> %w)
+  %a = extractvalue { <4 x i64>, <4 x i64> } %d, 0
+  %b = extractvalue { <4 x i64>, <4 x i64> } %d, 1
+  %ta = trunc <4 x i64> %a to <4 x i16>
+  %tb = trunc <4 x i64> %b to <4 x i16>
+  %x = sub <4 x i16> %ta, %tb
+  %y = sub <4 x i16> %tb, %tb
+  %r = call <8 x i16> @llvm.vector.interleave2.v8i16(<4 x i16> %x, <4 x i16> %y)
+  ret <8 x i16> %r
+}
+
+define <8 x i16> @reversed_members(<8 x i64> %w) {
+; CHECK-LABEL: define <8 x i16> @reversed_members(
+; CHECK-SAME: <8 x i64> [[W:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = call { <4 x i64>, <4 x i64> } @llvm.vector.deinterleave2.v8i64(<8 x i64> [[W]])
+; CHECK-NEXT:    [[A:%.*]] = extractvalue { <4 x i64>, <4 x i64> } [[D]], 0
+; CHECK-NEXT:    [[B:%.*]] = extractvalue { <4 x i64>, <4 x i64> } [[D]], 1
+; CHECK-NEXT:    [[TA:%.*]] = trunc <4 x i64> [[A]] to <4 x i16>
+; CHECK-NEXT:    [[TB:%.*]] = trunc <4 x i64> [[B]] to <4 x i16>
+; CHECK-NEXT:    [[X:%.*]] = sub <4 x i16> [[TA]], [[TB]]
+; CHECK-NEXT:    [[Y:%.*]] = sub <4 x i16> [[TB]], [[TA]]
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i16> @llvm.vector.interleave2.v8i16(<4 x i16> [[X]], <4 x i16> [[Y]])
+; CHECK-NEXT:    ret <8 x i16> [[R]]
+;
+  %d = call { <4 x i64>, <4 x i64> } @llvm.vector.deinterleave2.v8i64(<8 x i64> %w)
+  %a = extractvalue { <4 x i64>, <4 x i64> } %d, 0
+  %b = extractvalue { <4 x i64>, <4 x i64> } %d, 1
+  %ta = trunc <4 x i64> %a to <4 x i16>
+  %tb = trunc <4 x i64> %b to <4 x i16>
+  %x = sub <4 x i16> %ta, %tb
+  %y = sub <4 x i16> %tb, %ta
+  %r = call <8 x i16> @llvm.vector.interleave2.v8i16(<4 x i16> %x, <4 x i16> %y)
+  ret <8 x i16> %r
+}
