@@ -80,18 +80,18 @@ constexpr bool test() {
 int main(int, char**) {
 #if TEST_HAS_BITINT
   using test_types =
-      types::concatenate_t< types::unsigned_integer_types,
-                            types::type_list<unsigned _BitInt(32),
-                                             unsigned _BitInt(64)
+      types::concatenate_t<types::unsigned_integer_types,
+                           types::type_list<unsigned _BitInt(32),
+                                            unsigned _BitInt(64)
 #  if __BITINT_MAXWIDTH__ >= 128
-                                                 ,
-                                             unsigned _BitInt(128)
+                                                ,
+                                            unsigned _BitInt(128)
 #  endif
 #  if __BITINT_MAXWIDTH__ >= 256
-                                                 ,
-                                             unsigned _BitInt(256)
+                                                ,
+                                            unsigned _BitInt(256)
 #  endif
-                                             > >;
+                                            >>;
 #else
   using test_types = types::unsigned_integer_types;
 #endif
