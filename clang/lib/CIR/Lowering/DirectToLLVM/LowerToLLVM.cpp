@@ -5346,7 +5346,8 @@ private:
       return args;
     }
 
-    args.pipelineInterval = builder.getI32IntegerAttr(hints.getPipelineInitiationInterval());
+    args.pipelineInterval =
+        builder.getI32IntegerAttr(hints.getPipelineInitiationInterval());
     // No follow-up: this is the last transformation.
     hasTransforms = true;
     return args;
@@ -5407,7 +5408,8 @@ private:
 
     Fields args = props;
     if (hints.getUnrollAndJamCount() > 0)
-      args.unrollAndJamCount = builder.getI32IntegerAttr(hints.getUnrollAndJamCount());
+      args.unrollAndJamCount =
+          builder.getI32IntegerAttr(hints.getUnrollAndJamCount());
     if (mode == cir::LoopUnrollMode::Enable)
       args.unrollAndJamDisable = builder.getBoolAttr(false);
     if (followupHasTransforms)
@@ -5464,7 +5466,8 @@ private:
     if (scalable)
       args.vectorizeScalable = scalable;
     if (hints.getInterleaveCount() > 0)
-      args.interleaveCount = builder.getI32IntegerAttr(hints.getInterleaveCount());
+      args.interleaveCount =
+          builder.getI32IntegerAttr(hints.getInterleaveCount());
 
     // vectorize.enable is set if:
     // 1) loop hint vectorize.enable is set, or

@@ -11,13 +11,13 @@
 // RUN: %clang_cc1 -std=c99 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t-c99-ogcg.ll
 // RUN: FileCheck --input-file=%t-c99-ogcg.ll %s --check-prefix=C99-IR
 // RUN: %clang_cc1 -std=c11 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-c11-cir.ll
-// RUN: FileCheck --input-file=%t-c11-cir.ll %s --check-prefix=C11-IR
+// RUN: FileCheck --input-file=%t-c11-cir.ll %s --check-prefixes=MP-IR,C11-IR
 // RUN: %clang_cc1 -std=c11 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t-c11-ogcg.ll
-// RUN: FileCheck --input-file=%t-c11-ogcg.ll %s --check-prefix=C11-IR
+// RUN: FileCheck --input-file=%t-c11-ogcg.ll %s --check-prefixes=MP-IR,C11-IR
 // RUN: %clang_cc1 -std=c99 -ffinite-loops -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-finite-cir.ll
-// RUN: FileCheck --input-file=%t-finite-cir.ll %s --check-prefix=FINITE-IR
+// RUN: FileCheck --input-file=%t-finite-cir.ll %s --check-prefixes=MP-IR,FINITE-IR
 // RUN: %clang_cc1 -std=c99 -ffinite-loops -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t-finite-ogcg.ll
-// RUN: FileCheck --input-file=%t-finite-ogcg.ll %s --check-prefix=FINITE-IR
+// RUN: FileCheck --input-file=%t-finite-ogcg.ll %s --check-prefixes=MP-IR,FINITE-IR
 // RUN: %clang_cc1 -std=c11 -fno-finite-loops -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-nofinite-cir.ll
 // RUN: FileCheck --input-file=%t-nofinite-cir.ll %s --check-prefix=NOFINITE-IR
 // RUN: %clang_cc1 -std=c11 -fno-finite-loops -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t-nofinite-ogcg.ll
@@ -38,8 +38,7 @@ void f(int n) {
   // C11: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
   // FINITE: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
   // NOFINITE-NOT: loop_hints
-  // C11-IR: br {{.*}}!llvm.loop ![[L1:[0-9]+]]
-  // FINITE-IR: br {{.*}}!llvm.loop ![[L1:[0-9]+]]
+  // MP-IR: br {{.*}}!llvm.loop ![[L1:[0-9]+]]
   // C99-IR-NOT: !llvm.loop
   // NOFINITE-IR-NOT: !llvm.loop
 
@@ -48,8 +47,7 @@ void f(int n) {
     --n;
   // C11: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
   // FINITE: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
-  // C11-IR: br {{.*}}!llvm.loop ![[L2:[0-9]+]]
-  // FINITE-IR: br {{.*}}!llvm.loop ![[L2:[0-9]+]]
+  // MP-IR: br {{.*}}!llvm.loop ![[L2:[0-9]+]]
 
   // CIR: cir.do
   do {
@@ -57,8 +55,8 @@ void f(int n) {
   } while (n > 0);
   // C11: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
   // FINITE: } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress>
-  // C11-IR: br {{.*}}!llvm.loop ![[L3:[0-9]+]]
-  // FINITE-IR: br {{.*}}!llvm.loop ![[L3:[0-9]+]]
+  // MP-IR: br {{.*}}!llvm.loop ![[L3:[0-9]+]]
+  // C11-IR-NOT: br {{.*}}!llvm.loop
 
   // With a constant condition, only -ffinite-loops marks the loops, unless they
   // are trivially empty.
@@ -86,12 +84,8 @@ void f(int n) {
 
 // The loops that are marked as making progress get a node of their own that
 // is the same in CIR and classic codegen.
-// C11-IR: ![[L1]] = distinct !{![[L1]], ![[MP:[0-9]+]]}
-// C11-IR: ![[MP]] = !{!"llvm.loop.mustprogress"}
-// C11-IR: ![[L2]] = distinct !{![[L2]], ![[MP]]}
-// C11-IR: ![[L3]] = distinct !{![[L3]], ![[MP]]}
-// FINITE-IR: ![[L1]] = distinct !{![[L1]], ![[MP:[0-9]+]]}
-// FINITE-IR: ![[MP]] = !{!"llvm.loop.mustprogress"}
-// FINITE-IR: ![[L2]] = distinct !{![[L2]], ![[MP]]}
-// FINITE-IR: ![[L3]] = distinct !{![[L3]], ![[MP]]}
+// MP-IR: ![[L1]] = distinct !{![[L1]], ![[MP:[0-9]+]]}
+// MP-IR: ![[MP]] = !{!"llvm.loop.mustprogress"}
+// MP-IR: ![[L2]] = distinct !{![[L2]], ![[MP]]}
+// MP-IR: ![[L3]] = distinct !{![[L3]], ![[MP]]}
 // FINITE-IR: ![[L4]] = distinct !{![[L4]], ![[MP]]}
