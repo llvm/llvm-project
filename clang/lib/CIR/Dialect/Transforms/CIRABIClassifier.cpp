@@ -135,9 +135,7 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl) {
     assert(!cir::MissingFeatures::addressSpace());
     return true;
   }
-  if (isa<cir::VoidType, cir::BoolType>(ty))
-    return true;
-  if (isa<cir::MFloat8Type>(ty))
+  if (isa<cir::VoidType, cir::BoolType,cir::MFloat8Type>(ty))
     return true;
   // Every CIR floating-point type carries the semantics the classifier
   // switches on, so all of them are handled.
