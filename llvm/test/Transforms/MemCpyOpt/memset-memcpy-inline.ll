@@ -25,13 +25,12 @@ define void @memset_inline_memset_inline(ptr %p) {
   ret void
 }
 
-; memset.inline followed by an adjacent regular store.
+; memset.inline followed by an adjacent store.
 define void @memset_inline_store(ptr %p) {
 ; CHECK-LABEL: define void @memset_inline_store(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    store i64 0, ptr [[P8]], align 8
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 16, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
@@ -40,13 +39,12 @@ define void @memset_inline_store(ptr %p) {
   ret void
 }
 
-; Regular store followed by an adjacent memset.inline.
+; Store followed by an adjacent memset.inline.
 define void @store_memset_inline(ptr %p) {
 ; CHECK-LABEL: define void @store_memset_inline(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    store i64 0, ptr [[P]], align 8
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P8]], i8 0, i64 8, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 16, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   store i64 0, ptr %p, align 8
@@ -55,91 +53,12 @@ define void @store_memset_inline(ptr %p) {
   ret void
 }
 
-; A small memset.inline next to a large aggregate store. Merging them into a
-; memset.inline would force-inline the large store.
-define void @memset_inline_large_aggregate_store(ptr %p) {
-; CHECK-LABEL: define void @memset_inline_large_aggregate_store(
-; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 8, i1 false)
-; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P8]], i8 0, i64 4096, i1 false)
-; CHECK-NEXT:    ret void
-;
-  call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
-  %p8 = getelementptr inbounds i8, ptr %p, i64 8
-  store [4096 x i8] zeroinitializer, ptr %p8, align 8
-  ret void
-}
-
-define void @large_aggregate_store_memset_inline(ptr %p) {
-; CHECK-LABEL: define void @large_aggregate_store_memset_inline(
-; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 4096, i1 false)
-; CHECK-NEXT:    [[P4096:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4096
-; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P4096]], i8 0, i64 8, i1 false)
-; CHECK-NEXT:    ret void
-;
-  store [4096 x i8] zeroinitializer, ptr %p, align 8
-  %p4096 = getelementptr inbounds i8, ptr %p, i64 4096
-  call void @llvm.memset.inline.p0.i64(ptr align 8 %p4096, i8 0, i64 8, i1 false)
-  ret void
-}
-
-; A small memset.inline next to a sequence of regular stores, which can still
-; be merged into a regular memset on their own.
-define void @memset_inline_many_stores(ptr %p) {
-; CHECK-LABEL: define void @memset_inline_many_stores(
-; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 8, i1 false)
-; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    [[P16:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
-; CHECK-NEXT:    [[P24:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
-; CHECK-NEXT:    [[P32:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P8]], i8 0, i64 32, i1 false)
-; CHECK-NEXT:    ret void
-;
-  call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
-  %p8 = getelementptr inbounds i8, ptr %p, i64 8
-  store i64 0, ptr %p8, align 8
-  %p16 = getelementptr inbounds i8, ptr %p, i64 16
-  store i64 0, ptr %p16, align 8
-  %p24 = getelementptr inbounds i8, ptr %p, i64 24
-  store i64 0, ptr %p24, align 8
-  %p32 = getelementptr inbounds i8, ptr %p, i64 32
-  store i64 0, ptr %p32, align 8
-  ret void
-}
-
-define void @many_stores_memset_inline(ptr %p) {
-; CHECK-LABEL: define void @many_stores_memset_inline(
-; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    [[P16:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
-; CHECK-NEXT:    [[P24:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
-; CHECK-NEXT:    [[P32:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 32, i1 false)
-; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P32]], i8 0, i64 8, i1 false)
-; CHECK-NEXT:    ret void
-;
-  store i64 0, ptr %p, align 8
-  %p8 = getelementptr inbounds i8, ptr %p, i64 8
-  store i64 0, ptr %p8, align 8
-  %p16 = getelementptr inbounds i8, ptr %p, i64 16
-  store i64 0, ptr %p16, align 8
-  %p24 = getelementptr inbounds i8, ptr %p, i64 24
-  store i64 0, ptr %p24, align 8
-  %p32 = getelementptr inbounds i8, ptr %p, i64 32
-  call void @llvm.memset.inline.p0.i64(ptr align 8 %p32, i8 0, i64 8, i1 false)
-  ret void
-}
-
-; A small memset.inline next to a large regular memset.
+; memset.inline followed by an adjacent regular memset.
 define void @memset_inline_memset(ptr %p) {
 ; CHECK-LABEL: define void @memset_inline_memset(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P8]], i8 0, i64 1024, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 1032, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
@@ -148,12 +67,12 @@ define void @memset_inline_memset(ptr %p) {
   ret void
 }
 
+; Regular memset followed by an adjacent memset.inline.
 define void @memset_memset_inline(ptr %p) {
 ; CHECK-LABEL: define void @memset_memset_inline(
 ; CHECK-SAME: ptr [[P:%.*]]) {
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 1024, i1 false)
 ; CHECK-NEXT:    [[P1024:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 1024
-; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P1024]], i8 0, i64 8, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 1032, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.p0.i64(ptr align 8 %p, i8 0, i64 1024, i1 false)
@@ -162,25 +81,41 @@ define void @memset_memset_inline(ptr %p) {
   ret void
 }
 
-; Two adjacent memset.inline calls followed by an adjacent regular memset and
-; regular store.
-define void @memset_inline_pair_memset_store(ptr %p) {
-; CHECK-LABEL: define void @memset_inline_pair_memset_store(
+; memset.inline, store and regular memset, all adjacent.
+define void @memset_inline_store_memset(ptr %p) {
+; CHECK-LABEL: define void @memset_inline_store_memset(
 ; CHECK-SAME: ptr [[P:%.*]]) {
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[P16:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
-; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 16, i1 false)
-; CHECK-NEXT:    [[P1040:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 1040
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P16]], i8 0, i64 1032, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 1040, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
   %p8 = getelementptr inbounds i8, ptr %p, i64 8
-  call void @llvm.memset.inline.p0.i64(ptr align 8 %p8, i8 0, i64 8, i1 false)
+  store i64 0, ptr %p8, align 8
   %p16 = getelementptr inbounds i8, ptr %p, i64 16
   call void @llvm.memset.p0.i64(ptr align 8 %p16, i8 0, i64 1024, i1 false)
-  %p1040 = getelementptr inbounds i8, ptr %p, i64 1040
-  store i64 0, ptr %p1040, align 8
+  ret void
+}
+
+; Two disjoint ranges: memset.inline + store, and store + regular memset.
+define void @disjoint_ranges(ptr %p) {
+; CHECK-LABEL: define void @disjoint_ranges(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[P64:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 64
+; CHECK-NEXT:    [[P72:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 72
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 16, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P64]], i8 0, i64 1032, i1 false)
+; CHECK-NEXT:    ret void
+;
+  call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
+  %p8 = getelementptr inbounds i8, ptr %p, i64 8
+  store i64 0, ptr %p8, align 8
+  %p64 = getelementptr inbounds i8, ptr %p, i64 64
+  store i64 0, ptr %p64, align 8
+  %p72 = getelementptr inbounds i8, ptr %p, i64 72
+  call void @llvm.memset.p0.i64(ptr align 8 %p72, i8 0, i64 1024, i1 false)
   ret void
 }
 

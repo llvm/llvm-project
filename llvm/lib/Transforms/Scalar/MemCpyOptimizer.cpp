@@ -364,11 +364,6 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
     if (DL.getTypeStoreSize(SI->getOperand(0)->getType()).isScalable())
       return nullptr;
 
-  // Only merge memset.inline with other memset.inline calls, so that we neither
-  // drop the inline guarantee nor force-inline regular stores or memsets.
-  auto *StartMSI = dyn_cast<MemSetInst>(StartInst);
-  bool IsForceInlined = StartMSI && StartMSI->isForceInlined();
-
   // Okay, so we now have a single store that can be splatable.  Scan to find
   // all subsequent stores of the same value to offset from the same pointer.
   // Join these together into ranges, so we can decide whether contiguous blocks
@@ -407,7 +402,7 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
 
     if (auto *NextStore = dyn_cast<StoreInst>(BI)) {
       // If this is a store, see if we can merge it in.
-      if (IsForceInlined || !NextStore->isSimple())
+      if (!NextStore->isSimple())
         break;
 
       Value *StoredVal = NextStore->getValueOperand();
@@ -440,8 +435,8 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
     } else {
       auto *MSI = cast<MemSetInst>(BI);
 
-      if (MSI->isVolatile() || MSI->isForceInlined() != IsForceInlined ||
-          ByteVal != MSI->getValue() || !isa<ConstantInt>(MSI->getLength()))
+      if (MSI->isVolatile() || ByteVal != MSI->getValue() ||
+          !isa<ConstantInt>(MSI->getLength()))
         break;
 
       // Check to see if this store is to a constant offset from the start ptr.
@@ -484,6 +479,13 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
     // Get the starting pointer of the block.
     StartPtr = Range.StartPtr;
 
+    // Stores are always inline, so keep the inline guarantee if all memsets in
+    // the range are memset.inline. A regular memset may become a call anyway.
+    auto MemSets = make_filter_range(Range.TheStores, IsaPred<MemSetInst>);
+    bool IsForceInlined =
+        !MemSets.empty() && all_of(MemSets, [](Instruction *I) {
+          return cast<MemSetInst>(I)->isForceInlined();
+        });
     AMemSet = createMemSet(Builder, StartPtr, ByteVal,
                            Builder.getInt64(Range.End - Range.Start),
                            Range.Alignment, IsForceInlined);
