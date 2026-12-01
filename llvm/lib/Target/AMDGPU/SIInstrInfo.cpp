@@ -5685,10 +5685,17 @@ bool SIInstrInfo::verifyCopy(const MachineInstr &MI,
     return false;
   }
 
-  if (!DstReg.isPhysical() || !SrcReg.isPhysical())
-    return true;
+  if (DstReg.isPhysical() && SrcReg.isPhysical() &&
+      !canCopyPhysReg(DstReg, SrcReg)) {
+    ErrInfo = "cannot decompose copy into subregister moves";
+    return false;
+  }
 
-  const TargetRegisterClass *RC = RI.getPhysRegBaseClass(DstReg);
+  return true;
+}
+
+bool SIInstrInfo::canCopyPhysReg(MCRegister DestReg, MCRegister SrcReg) const {
+  const TargetRegisterClass *RC = RI.getPhysRegBaseClass(DestReg);
   const TargetRegisterClass *SrcRC = RI.getPhysRegBaseClass(SrcReg);
   if (!RC || !SrcRC || RI.isSGPRClass(RC) || RI.getRegSizeInBits(*RC) <= 32)
     return true;
@@ -5697,13 +5704,9 @@ bool SIInstrInfo::verifyCopy(const MachineInstr &MI,
     return true;
 
   // Other wide vector copies split into per-subregister moves.
-  for (int16_t SubIdx : RI.getRegSplitParts(RC, 4)) {
-    if (!RI.getSubReg(DstReg, SubIdx) || !RI.getSubReg(SrcReg, SubIdx)) {
-      ErrInfo = "cannot decompose copy into subregister moves";
+  for (int16_t SubIdx : RI.getRegSplitParts(RC, 4))
+    if (!RI.getSubReg(DestReg, SubIdx) || !RI.getSubReg(SrcReg, SubIdx))
       return false;
-    }
-  }
-
   return true;
 }
 

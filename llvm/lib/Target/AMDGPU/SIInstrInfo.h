@@ -347,6 +347,8 @@ public:
                    bool KillSrc, bool RenamableDest = false,
                    bool RenamableSrc = false) const override;
 
+  bool canCopyPhysReg(MCRegister DestReg, MCRegister SrcReg) const override;
+
 private:
   void storeRegToStackSlotImpl(MachineBasicBlock &MBB,
                                MachineBasicBlock::iterator MI, Register SrcReg,

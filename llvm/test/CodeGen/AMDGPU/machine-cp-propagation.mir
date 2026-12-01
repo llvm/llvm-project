@@ -64,9 +64,7 @@ body: |
     S_ENDPGM 0, implicit $vgpr0_vgpr1
 ...
 
-# Forwarding a 32-bit SGPR into a 32-bit VGPR copy must stay allowed: both
-# registers have the same lo16/hi16 subregisters, so the subregister check
-# added for aperture registers must not reject this case.
+# Forwarding a 32-bit SGPR into a 32-bit VGPR copy must stay allowed.
 
 ---
 name: forward_sgpr32_into_vgpr32_copy
