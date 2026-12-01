@@ -49,7 +49,7 @@ void Attributes::emitTargetIndependentNames(raw_ostream &OS) {
 
   // Emit attribute enums in the same order llvm::Attribute::operator< expects.
   Emit({"EnumAttr", "TypeAttr", "IntAttr", "ConstantRangeAttr",
-        "ConstantRangeListAttr"},
+        "ConstantRangeListAttr","ConstantRangeMapAttr"},
        "ATTRIBUTE_ENUM");
   Emit({"StrBoolAttr"}, "ATTRIBUTE_STRBOOL");
 
@@ -59,7 +59,8 @@ void Attributes::emitTargetIndependentNames(raw_ostream &OS) {
   OS << "#undef GET_ATTR_ENUM\n";
   unsigned Value = 1; // Leave zero for AttrKind::None.
   for (StringRef KindName : {"EnumAttr", "TypeAttr", "IntAttr",
-                             "ConstantRangeAttr", "ConstantRangeListAttr"}) {
+                             "ConstantRangeAttr", "ConstantRangeListAttr",
+                             "ConstantRangeMapAttr"}) {
     OS << "First" << KindName << " = " << Value << ",\n";
     for (auto *A : Records.getAllDerivedDefinitions(KindName)) {
       OS << A->getName() << " = " << Value << ",\n";
@@ -109,7 +110,8 @@ void Attributes::emitAttributeProperties(raw_ostream &OS) {
   OS << "#undef GET_ATTR_PROP_TABLE\n";
   OS << "static const uint8_t AttrPropTable[] = {\n";
   for (StringRef KindName : {"EnumAttr", "TypeAttr", "IntAttr",
-                             "ConstantRangeAttr", "ConstantRangeListAttr"}) {
+                             "ConstantRangeAttr", "ConstantRangeListAttr",
+                             "ConstantRangeMapAttr"}) {
     bool AllowIntersectAnd = KindName == "EnumAttr";
     bool AllowIntersectMin = KindName == "IntAttr";
     for (auto *A : Records.getAllDerivedDefinitions(KindName)) {

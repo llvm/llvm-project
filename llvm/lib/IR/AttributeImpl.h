@@ -50,6 +50,7 @@ protected:
     TypeAttrEntry,
     ConstantRangeAttrEntry,
     ConstantRangeListAttrEntry,
+    ConstantRangeMapAttrEntry,
   };
 
   AttributeImpl(AttrEntryKind KindID) : KindID(KindID) {}
@@ -69,6 +70,9 @@ public:
   bool isConstantRangeListAttribute() const {
     return KindID == ConstantRangeListAttrEntry;
   }
+  bool isConstantRangeMapAttribute() const {
+    return KindID == ConstantRangeMapAttrEntry;
+  }
 
   bool hasAttribute(Attribute::AttrKind A) const;
   bool hasAttribute(StringRef Kind) const;
@@ -86,6 +90,8 @@ public:
 
   ArrayRef<ConstantRange> getValueAsConstantRangeList() const;
 
+  ArrayRef<std::pair<ConstantRange, uint64_t>> getValueAsConstantRangeMap() const;
+
   /// Used to sort attributes. KindOnly controls if the sort includes the
   /// attributes' values or just the kind.
   int cmp(const AttributeImpl &AI, bool KindOnly) const;
@@ -97,8 +103,10 @@ public:
   void Profile(FoldingSetNodeID &ID) const {
     if (isConstantRangeAttribute())
       Profile(ID, getKindAsEnum(), getValueAsConstantRange());
-    else
+    else if(isConstantRangeListAttribute())
       Profile(ID, getKindAsEnum(), getValueAsConstantRangeList());
+    else 
+      Profile(ID, getKindAsEnum(), getValueAsConstantRangeMap(), getConstantRangeMapDefault());
   }
 
   static void Profile(FoldingSetNodeID &ID, Attribute::AttrKind Kind,
@@ -116,6 +124,20 @@ public:
       CR.getLower().Profile(ID);
       CR.getUpper().Profile(ID);
     }
+  }
+
+  static void Profile(FoldingSetNodeID &ID, Attribute::AttrKind Kind,
+    ArrayRef<std::pair<ConstantRange, uint64_t>> Val,
+    uint64_t Default) {
+      ID.AddInteger(Kind);
+      ID.AddInteger(Default);
+      ID.AddInteger(Val.size());
+
+      for (const auto &[CR, Value] : Val) {
+        CR.getLower().Profile(ID);
+        CR.getUpper().Profile(ID);
+        ID.AddInteger(Value);
+      }
   }
 };
 
@@ -247,6 +269,27 @@ public:
   static size_t totalSizeToAlloc(ArrayRef<ConstantRange> Val) {
     return TrailingObjects::totalSizeToAlloc<ConstantRange>(Val.size());
   }
+};
+
+class ConstantRangeMapAttributeImpl final : public EnumAttributeImpl {
+public:
+  using RangeValuePair = std::pair<ConstantRange, uint64_t>;
+
+private:
+  uint64_t Default;
+  SmallVector<RangeValuePair> Ranges;
+
+public:
+  ConstantRangeMapAttributeImpl(
+      Attribute::AttrKind Kind,
+      ArrayRef<RangeValuePair> Ranges,
+      uint64_t Default)
+      : EnumAttributeImpl(ConstantRangeMapAttrEntry, Kind),
+        Default(Default), Ranges(Ranges) {}
+
+  uint64_t getDefault() const { return Default; }
+
+  ArrayRef<RangeValuePair> getRanges() const { return Ranges; }
 };
 
 class AttributeBitSet {

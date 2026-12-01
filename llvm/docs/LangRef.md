@@ -1840,6 +1840,26 @@ Currently, only the following parameter attributes are defined:
     not observable outside the function. See the `memory` documentation for
     precise semantics.
 
+`access([DefaultAccess,](Lo1,Hi1):Access1,(Lo2,Hi2):Access2,...)`
+: The `access` attribute specifies the memory effects of a function through a pointer argument. It specifies the access kind for individual byte ranges relative to the pointer argument.
+
+  Each range is specified as a half-open interval `[%p + LoN, %p + HiN)`, where `%p` is the pointer argument to which the attribute is attached.
+
+  The supported access kinds are:
+
+  - `none`: The function does not access the specified range through the pointer argument. If the function reads from or writes to this range through a pointer based on the argument, the behavior is undefined.
+  - `read`: The function may read from, but must not write to, the specified range through the pointer argument. Writing to this range through a pointer based on the argument results in undefined behavior.
+  - `write`: The function may write to the specified range. This has the same semantics as the `writeonly` attribute and `memory(write)`. The function may read a location after writing to it. Reading a location before writing to it produces a poison value.
+  - `readwrite`: The function may both read from and write to the specified range.
+
+  The optional `DefaultAccess` specifies the access kind for bytes not covered by any of the specified ranges. If omitted, it defaults to `readwrite`.
+
+  `LoN` and `HiN` are signed 64-bit byte offsets relative to the pointer argument. Negative offsets are allowed in case the pointer argument points partway into an allocation.
+
+  The ranges must be specified in ascending order and must not overlap. Adjacent ranges are allowed.
+
+  This attribute cannot be combined with the `writable` attribute.
+
 `writable`
 :   This attribute is only meaningful in conjunction with `dereferenceable(N)`
     or another attribute that implies the first `N` bytes of the pointer

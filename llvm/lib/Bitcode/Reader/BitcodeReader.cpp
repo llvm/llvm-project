@@ -2340,6 +2340,8 @@ static Attribute::AttrKind getAttrFromCode(uint64_t Code) {
     return Attribute::Range;
   case bitc::ATTR_KIND_INITIALIZES:
     return Attribute::Initializes;
+  case bitc::ATTR_KIND_ACCESS:
+    return Attribute::Access;
   case bitc::ATTR_KIND_CORO_ELIDE_SAFE:
     return Attribute::CoroElideSafe;
   case bitc::ATTR_KIND_NO_EXT:
@@ -2621,6 +2623,42 @@ Error BitcodeReader::parseAttributeGroupBlock() {
           if (!ConstantRangeList::isOrderedRanges(Val))
             return error("Invalid (unordered or overlapping) range list");
           B.addConstantRangeListAttr(Kind, Val);
+        } else if (Record[i] == 9) {
+          Attribute::AttrKind Kind;
+
+          i++;
+          if (Error Err = parseAttrKind(Record[i++], &Kind))
+            return Err;
+          if (!Attribute::isConstantRangeMapAttrKind(Kind))
+            return error("Not a constant range map attribute");
+
+          if (i + 3 > e)
+            return error("Too few records for constant range map");
+          uint64_t Default = Record[i++];
+          unsigned NumRanges = Record[i++];
+          unsigned BitWidth = Record[i++];
+          if (Default > static_cast<uint64_t>(ModRefInfo::ModRef))
+            return error("Invalid default access kind");
+
+          SmallVector<std::pair<ConstantRange, uint64_t>, 2> Val;
+          for (unsigned Idx = 0; Idx < NumRanges; ++Idx) {
+            Expected<ConstantRange> MaybeCR =
+                readConstantRange(Record, i, BitWidth);
+            if (!MaybeCR)
+              return MaybeCR.takeError();
+            if (i >= e)
+              return error("Too few records for constant range map");
+            uint64_t Value = Record[i++];
+            if (Value > static_cast<uint64_t>(ModRefInfo::ModRef))
+              return error("Invalid access kind");
+            if (!Val.empty() &&
+                Val.back().first.getUpper().ugt(MaybeCR.get().getLower()))
+              return error("Invalid (unordered or overlapping) range map");
+            Val.emplace_back(MaybeCR.get(), Value);
+          }
+          i--;
+
+          B.addAttribute(Attribute::get(Context, Kind, Default, Val));
         } else {
           return error("Invalid attribute group entry");
         }

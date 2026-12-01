@@ -1806,6 +1806,8 @@ bool LLParser::parseEnumAttribute(Attribute::AttrKind Attr, AttrBuilder &B,
     return parseRangeAttr(B);
   case Attribute::Initializes:
     return parseInitializesAttr(B);
+  case Attribute::Access:
+    return parseAccessAttr(B);
   case Attribute::Captures:
     return parseCapturesAttr(B);
   default:
@@ -3542,6 +3544,90 @@ bool LLParser::parseInitializesAttr(AttrBuilder &B) {
   if (!CRLOrNull.has_value())
     return tokError("Invalid (unordered or overlapping) range list");
   B.addInitializesAttr(*CRLOrNull);
+  return false;
+}
+
+/// parseAccessAttr
+///   ::= access([DefaultAccess,](Lo1,Hi1):Access,(Lo2,Hi2):Access,...)
+bool LLParser::parseAccessAttr(AttrBuilder &B) {
+  Lex.Lex();
+
+  auto ParseAPSInt = [&](APInt &Val) {
+    if (Lex.getKind() != lltok::APSInt)
+      return tokError("expected integer");
+    Val = Lex.getAPSIntVal().extend(64);
+    Lex.Lex();
+    return false;
+  };
+
+  if (parseToken(lltok::lparen, "expected '('"))
+    return true;
+
+  // Default to ModRef if no default is specified.
+  ModRefInfo Default = ModRefInfo::ModRef;
+
+  // Parse optional default access mode.
+  if (Lex.getKind() != lltok::lparen) {
+    auto DefaultValue = keywordToModRef(Lex.getKind());
+    if (!DefaultValue)
+      return tokError("expected access kind");
+
+    Default = *DefaultValue;
+    Lex.Lex();
+
+    if (parseToken(lltok::comma, "expected ','"))
+      return true;
+  }
+
+  ConstantRangeMap<uint64_t> Map(static_cast<uint64_t>(Default));
+
+  APInt PreviousUpper;
+  bool HasPrevious = false;
+
+  // Parse each constant range and its associated access mode.
+  do {
+    APInt Lower, Upper;
+
+    if (parseToken(lltok::lparen, "expected '('") ||
+        ParseAPSInt(Lower) ||
+        parseToken(lltok::comma, "expected ','") ||
+        ParseAPSInt(Upper))
+      return true;
+
+    if (Lower == Upper)
+      return tokError("the lower and upper bound of the range should not be the same!");
+
+    if (parseToken(lltok::rparen, "expected ')'") ||
+        parseToken(lltok::colon, "expected ':'"))
+      return true;
+
+    auto Value = keywordToModRef(Lex.getKind());
+    if (!Value)
+      return tokError("expected access kind");
+
+    Lex.Lex();
+
+    // Require ranges to be ordered and non-overlapping.
+    if (HasPrevious && PreviousUpper.ugt(Lower))
+      return tokError("Invalid (unordered or overlapping) range map");
+
+    ConstantRange Range(Lower, Upper);
+
+    Map.insert(
+        Range, static_cast<uint64_t>(*Value),
+        [](uint64_t Existing, uint64_t Incoming) {
+          return Existing | Incoming;
+        });
+
+    PreviousUpper = Upper;
+    HasPrevious = true;
+
+  } while (EatIfPresent(lltok::comma));
+
+  if (parseToken(lltok::rparen, "expected ')'"))
+    return true;
+
+  B.addAccessAttr(Map);
   return false;
 }
 

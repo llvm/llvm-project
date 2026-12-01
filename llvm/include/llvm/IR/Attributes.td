@@ -73,6 +73,9 @@ class ConstantRangeAttr<string S, AttrProperty I, list<AttrProperty> P> : Attr<S
 /// ConstantRangeList attribute.
 class ConstantRangeListAttr<string S, AttrProperty I, list<AttrProperty> P> : Attr<S, I, P>;
 
+/// ConstantRangeMap attribute.
+class ConstantRangeMapAttr<string S, AttrProperty I, list<AttrProperty> P> : Attr<S, I, P>;
+
 /// Target-independent enum attributes.
 
 /// Alignment of parameter (5 bits) stored as log2 of alignment with +1 bias.
@@ -147,6 +150,9 @@ def InAlloca : TypeAttr<"inalloca", IntersectPreserve, [ParamAttr, ABIAttr]>;
 
 /// Pointer argument memory is initialized.
 def Initializes : ConstantRangeListAttr<"initializes", IntersectPreserve, [ParamAttr]>;
+
+/// Memory access effects for a pointer parameter.
+def Access : ConstantRangeMapAttr<"access", IntersectCustom, [ParamAttr]>;
 
 /// Source said inlining was desirable.
 def InlineHint : EnumAttr<"inlinehint", IntersectAnd, [FnAttr]>;

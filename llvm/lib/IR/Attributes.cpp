@@ -218,6 +218,36 @@ Attribute Attribute::get(LLVMContext &Context, Attribute::AttrKind Kind,
   return Attribute(PA);
 }
 
+Attribute Attribute::get(LLVMContext &Context, AttrKind Kind, 
+                          uint64_t Default,
+                          ArrayRef<std::pair<ConstantRange, uint64_t>> Ranges) {
+
+  // TODO: Canonicalize ranges before Profile
+
+  assert(isConstantRangeMapAttrKind(Kind) && "Not a ConstantRangeMap attribute");
+  LLVMContextImpl *pImpl = Context.pImpl;
+  FoldingSetNodeID ID;
+  AttributeImpl::Profile(ID, Kind, Ranges, Default);
+
+  FoldingSetInsertToken Token;
+  AttributeImpl *PA = pImpl->AttrsSet.lookup(ID, Token);
+
+  if(!PA) {
+    // If we didn't find any existing attributes of the same shape then create a
+    // new one and insert it.
+
+    void *Mem = pImpl->Alloc.Allocate(sizeof(ConstantRangeMapAttributeImpl),
+                                      alignof(ConstantRangeMapAttributeImpl));
+    PA = new (Mem) ConstantRangeMapAttributeImpl(Kind, Ranges, Default);
+    pImpl->AttrsSet.insert(PA, Token);
+    pImpl->ConstantRangeMapAttributes.push_back(
+      static_cast<ConstantRangeMapAttributeImpl *>(PA));
+  }
+
+  // Return the Attribute that we found or created.
+  return Attribute(PA);
+}
+
 Attribute Attribute::getWithAlignment(LLVMContext &Context, Align A) {
   assert(A <= llvm::Value::MaximumAlignment && "Alignment too large.");
   return get(Context, Alignment, A.value());
@@ -353,6 +383,10 @@ bool Attribute::isConstantRangeListAttribute() const {
   return pImpl && pImpl->isConstantRangeListAttribute();
 }
 
+bool Attribute::isConstantRangeMapAttribute() const {
+  return pImpl && pImpl->isConstantRangeMapAttribute();
+}
+
 Attribute::AttrKind Attribute::getKindAsEnum() const {
   if (!pImpl) return None;
   assert(hasKindAsEnum() &&
@@ -405,6 +439,12 @@ ArrayRef<ConstantRange> Attribute::getValueAsConstantRangeList() const {
   assert(isConstantRangeListAttribute() &&
          "Invalid attribute type to get the value as a ConstantRangeList!");
   return pImpl->getValueAsConstantRangeList();
+}
+
+ArrayRef<std::pair<ConstantRange, uint64_t>> Attribute::getValueAsConstantRangeMap() const {
+  assert(isConstantRangeMapAttribute() &&
+         "Invalid attribute type to get the value as a ConstantRangeList!");
+  return pImpl->getValueAsConstantRangeMap();
 }
 
 bool Attribute::hasAttribute(AttrKind Kind) const {
@@ -512,6 +552,17 @@ ArrayRef<ConstantRange> Attribute::getInitializes() const {
   assert(hasAttribute(Attribute::Initializes) &&
          "Trying to get initializes attr from non-ConstantRangeList attribute");
   return pImpl->getValueAsConstantRangeList();
+}
+
+ArrayRef<std::pair<ConstantRange, uint64_t>>
+Attribute::getAccessRanges() const {
+  assert(hasAttribute(Attribute::Access));
+  return pImpl->getValueAsConstantRangeMap();
+}
+
+uint64_t Attribute::getAccessDefault() const {
+  assert(hasAttribute(Attribute::Access));
+  return pImpl->getConstantRangeMapDefault();
 }
 
 static const char *getModRefStr(ModRefInfo MR) {
@@ -728,6 +779,22 @@ std::string Attribute::getAsString(bool InAttrGrp) const {
     return Result;
   }
 
+  if (hasAttribute(Attribute::Access)) {
+    std::string Result;
+    raw_string_ostream OS(Result);
+
+    OS << "access(" << getModRefStr(
+        static_cast<ModRefInfo>(getAccessDefault()));
+
+    for (const auto &[CR, Value] : getAccessRanges()) {
+      OS << ", (" << CR.getLower() << ", " << CR.getUpper() << "): "
+        << getModRefStr(static_cast<ModRefInfo>(Value));
+    }
+
+    OS << ")";
+    return Result;
+  }
+
   // Convert target-dependent attributes to strings of the form:
   //
   //   "kind"
@@ -876,7 +943,8 @@ bool AttributeImpl::hasAttribute(StringRef Kind) const {
 
 Attribute::AttrKind AttributeImpl::getKindAsEnum() const {
   assert(isEnumAttribute() || isIntAttribute() || isTypeAttribute() ||
-         isConstantRangeAttribute() || isConstantRangeListAttribute());
+         isConstantRangeAttribute() || isConstantRangeListAttribute() ||
+         isConstantRangeMapAttribute());
   return static_cast<const EnumAttributeImpl *>(this)->getEnumKind();
 }
 
@@ -917,6 +985,12 @@ ArrayRef<ConstantRange> AttributeImpl::getValueAsConstantRangeList() const {
       ->getConstantRangeListValue();
 }
 
+ArrayRef<std::pair<ConstantRange, uint64_t>> AttributeImpl::getValueAsConstantRangeMap() const {
+  assert(isConstantRangeMapAttribute());
+  return static_cast<const ConstantRangeMapAttributeImpl *>(this)
+      ->getRanges();
+}
+
 int AttributeImpl::cmp(const AttributeImpl &AI, bool KindOnly) const {
   if (this == &AI)
     return 0;
@@ -937,6 +1011,8 @@ int AttributeImpl::cmp(const AttributeImpl &AI, bool KindOnly) const {
     assert(!AI.isConstantRangeAttribute() && "Unclear how to compare ranges");
     assert(!AI.isConstantRangeListAttribute() &&
            "Unclear how to compare range list");
+    assert(!AI.isConstantRangeMapAttribute() &&
+           "Unclear how to compare range map");
     // TODO: Is this actually needed?
     assert(AI.isIntAttribute() && "Only possibility left");
     if (getValueAsInt() < AI.getValueAsInt())
@@ -2367,6 +2443,17 @@ AttrBuilder::addConstantRangeListAttr(Attribute::AttrKind Kind,
 
 AttrBuilder &AttrBuilder::addInitializesAttr(const ConstantRangeList &CRL) {
   return addConstantRangeListAttr(Attribute::Initializes, CRL.rangesRef());
+}
+
+AttrBuilder &AttrBuilder::addConstantRangeMapAttr(
+    Attribute::AttrKind Kind, const ConstantRangeMap<uint64_t> &Map) {
+  return addAttribute(Attribute::get(
+      Ctx, Kind, Map.getDefault(), Map.rangesRef()));
+}
+
+AttrBuilder &
+AttrBuilder::addAccessAttr(const ConstantRangeMap<uint64_t> &Map) {
+  return addConstantRangeMapAttr(Attribute::Access, Map);
 }
 
 AttrBuilder &AttrBuilder::addFromEquivalentMetadata(const Instruction &I) {

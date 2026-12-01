@@ -1018,6 +1018,8 @@ static uint64_t getAttrKindEncoding(Attribute::AttrKind Kind) {
     return bitc::ATTR_KIND_RANGE;
   case Attribute::Initializes:
     return bitc::ATTR_KIND_INITIALIZES;
+  case Attribute::Access:
+    return bitc::ATTR_KIND_ACCESS;
   case Attribute::NoExt:
     return bitc::ATTR_KIND_NO_EXT;
   case Attribute::Captures:
@@ -1131,6 +1133,19 @@ void ModuleBitcodeWriter::writeAttributeGroupTable() {
         Record.push_back(getAttrKindEncoding(Attr.getKindAsEnum()));
         emitConstantRange(Record, Attr.getValueAsConstantRange(),
                           /*EmitBitWidth=*/true);
+      } else if (Attr.isConstantRangeMapAttribute()) {
+        // Layout: [9, kind, default, num ranges, bitwidth, (range, value)...]
+        Record.push_back(9);
+        Record.push_back(getAttrKindEncoding(Attr.getKindAsEnum()));
+        ArrayRef<std::pair<ConstantRange, uint64_t>> Val =
+            Attr.getAccessRanges();
+        Record.push_back(Attr.getAccessDefault());
+        Record.push_back(Val.size());
+        Record.push_back(Val.empty() ? 64 : Val[0].first.getBitWidth());
+        for (const auto &[CR, Value] : Val) {
+          emitConstantRange(Record, CR, /*EmitBitWidth=*/false);
+          Record.push_back(Value);
+        }
       } else {
         assert(Attr.isConstantRangeListAttribute());
         Record.push_back(8);

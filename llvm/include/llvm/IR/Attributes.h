@@ -42,6 +42,7 @@ class AttributeListImpl;
 class AttributeSetNode;
 class ConstantRange;
 class ConstantRangeList;
+class ConstantRangeMap;
 class Function;
 class LLVMContext;
 class Instruction;
@@ -152,6 +153,10 @@ public:
     return Kind >= FirstConstantRangeListAttr &&
            Kind <= LastConstantRangeListAttr;
   }
+  static bool isConstantRangeMapAttrKind(AttrKind Kind) {
+    return Kind >= FirstConstantRangeMapAttr &&
+           Kind <= LastConstantRangeMapAttr;
+  }
 
   LLVM_ABI static bool canUseAsFnAttr(AttrKind Kind);
   LLVM_ABI static bool canUseAsParamAttr(AttrKind Kind);
@@ -187,6 +192,9 @@ public:
                                 const ConstantRange &CR);
   LLVM_ABI static Attribute get(LLVMContext &Context, AttrKind Kind,
                                 ArrayRef<ConstantRange> Val);
+  LLVM_ABI static Attribute get(LLVMContext &Context, AttrKind Kind, 
+                                uint64_t Default, 
+                                ArrayRef<std::pair<ConstantRange, uint64_t>> Ranges);                                
 
   /// Return a uniquified Attribute object that has the specific
   /// alignment set.
@@ -258,6 +266,9 @@ public:
   /// Return true if the attribute is a ConstantRangeList attribute.
   LLVM_ABI bool isConstantRangeListAttribute() const;
 
+  /// Return true if the attribute is a ConstantRangeMap attribute.
+  LLVM_ABI bool isConstantRangeMapAttribute() const;
+
   /// Return true if the attribute is any kind of attribute.
   bool isValid() const { return pImpl; }
 
@@ -268,7 +279,7 @@ public:
   LLVM_ABI bool hasAttribute(StringRef Val) const;
 
   /// Returns true if the attribute's kind can be represented as an enum (Enum,
-  /// Integer, Type, ConstantRange, or ConstantRangeList attribute).
+  /// Integer, Type, ConstantRange, ConstantRangeList, or ConstantRangeMap attribute).
   bool hasKindAsEnum() const { return !isStringAttribute(); }
 
   /// Return the attribute's kind as an enum (Attribute::AttrKind). This
@@ -302,6 +313,10 @@ public:
   /// Return the attribute's value as a ConstantRange array. This requires the
   /// attribute to be a ConstantRangeList attribute.
   LLVM_ABI ArrayRef<ConstantRange> getValueAsConstantRangeList() const;
+
+  /// Return the attribute's value as a ConstantRange array. This requires the
+  /// attribute to be a ConstantRangeMap attribute.
+  LLVM_ABI ArrayRef<ConstantRange> getValueAsConstantRangeMap() const;
 
   /// Returns the alignment field of an attribute as a byte alignment
   /// value.
@@ -1387,6 +1402,13 @@ public:
 
   /// Add initializes attribute.
   LLVM_ABI AttrBuilder &addInitializesAttr(const ConstantRangeList &CRL);
+
+  /// Add a ConstantRangeMap attribute with the given ranges and default value.
+  AttrBuilder &addConstantRangeMapAttr(
+    Attribute::AttrKind Kind, const ConstantRangeMap<uint64_t> &Map);
+
+  /// Add access attribute.
+  AttrBuilder &addAccessAttr(const ConstantRangeMap<uint64_t> &Map);
 
   /// Add 0 or more parameter attributes which are equivalent to metadata
   /// attached to \p I. e.g. !align -> align. This assumes the argument type is

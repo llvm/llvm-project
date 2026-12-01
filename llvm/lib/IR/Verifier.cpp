@@ -2460,6 +2460,26 @@ void Verifier::verifyParameterAttrs(AttributeSet Attrs, Type *Ty,
           "Attribute 'initializes' does not support unordered ranges", V);
   }
 
+  if (Attrs.hasAttribute(Attribute::Access)) {
+    Attribute AccessAttr = Attrs.getAttribute(Attribute::Access);
+    Check(Ty->isPointerTy(), "Attribute 'access' applied to incorrect type", V);
+    constexpr uint64_t MaxModRef = static_cast<uint64_t>(ModRefInfo::ModRef);
+    Check(AccessAttr.getAccessDefault() <= MaxModRef,
+          "Attribute 'access' has an invalid default access kind", V);
+    const ConstantRange *Prev = nullptr;
+    for (const auto &[CR, Value] : AccessAttr.getAccessRanges()) {
+      Check(Value <= MaxModRef,
+            "Attribute 'access' has an invalid access kind", V);
+      Check(!CR.isEmptySet() && !CR.isFullSet(),
+            "Attribute 'access' does not support empty or full ranges", V);
+      Check(!Prev || Prev->getUpper().ule(CR.getLower()),
+            "Attribute 'access' does not support unordered or overlapping "
+            "ranges",
+            V);
+      Prev = &CR;
+    }
+  }
+
   if (Attrs.hasAttribute(Attribute::NoFPClass)) {
     uint64_t Val = Attrs.getAttribute(Attribute::NoFPClass).getValueAsInt();
     Check(Val != 0, "Attribute 'nofpclass' must have at least one test bit set",
