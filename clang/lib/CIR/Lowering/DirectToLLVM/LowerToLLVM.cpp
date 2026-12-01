@@ -1952,12 +1952,12 @@ mlir::LogicalResult CIRToLLVMBrCondOpLowering::matchAndRewrite(
 
   mlir::Value i1Condition = adaptor.getCond();
 
+  auto loopAnnotation = brOp->getAttrOfType<mlir::LLVM::LoopAnnotationAttr>(
+      "llvm.loop_annotation");
   auto condBr = rewriter.replaceOpWithNewOp<mlir::LLVM::CondBrOp>(
       brOp, i1Condition, brOp.getDestTrue(), adaptor.getDestOperandsTrue(),
       brOp.getDestFalse(), adaptor.getDestOperandsFalse());
-  condBr.setLoopAnnotationAttr(
-      brOp->getAttrOfType<mlir::LLVM::LoopAnnotationAttr>(
-          "llvm.loop_annotation"));
+  condBr.setLoopAnnotationAttr(loopAnnotation);
 
   return mlir::success();
 }
@@ -5807,10 +5807,11 @@ void ConvertCIRToLLVMPass::runOnOperation() {
 mlir::LogicalResult CIRToLLVMBrOpLowering::matchAndRewrite(
     cir::BrOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
+  auto loopAnnotation =
+      op->getAttrOfType<mlir::LLVM::LoopAnnotationAttr>("llvm.loop_annotation");
   auto br = rewriter.replaceOpWithNewOp<mlir::LLVM::BrOp>(
       op, adaptor.getOperands(), op.getDest());
-  br.setLoopAnnotationAttr(op->getAttrOfType<mlir::LLVM::LoopAnnotationAttr>(
-      "llvm.loop_annotation"));
+  br.setLoopAnnotationAttr(loopAnnotation);
   return mlir::LogicalResult::success();
 }
 
