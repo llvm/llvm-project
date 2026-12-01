@@ -67,7 +67,7 @@ static uint32_t applyMask(uint32_t Mask, uint32_t Data) {
   size_t Off = 0;
 
   for (size_t Bit = 0; Bit != sizeof(uint32_t) * 8; ++Bit) {
-    const bool ValBit = (Data >> Off) & 1;
+    const uint32_t ValBit = (Data >> Off) & 1;
     const bool MaskBit = (Mask >> Bit) & 1;
     if (MaskBit) {
       Result |= (ValBit << Bit);

@@ -3,4 +3,4 @@
 **/*.td
 
 # Generated instruction-encoding table; regenerate rather than format.
-llvm/lib/Target/Hexagon/HexagonDepMask.h
+llvm/lib/Target/Hexagon/Utils/HexagonDepMask.h

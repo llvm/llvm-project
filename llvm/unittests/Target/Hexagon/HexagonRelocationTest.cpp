@@ -63,6 +63,12 @@ TEST(HexagonRelocationTest, IsTruncated) {
 TEST(HexagonRelocationTest, ApplyRelocation) {
   EXPECT_EQ(0x12345678u,
             LLVMHexagonApplyRelocation(ELF::R_HEX_32, 0, 0x12345678));
+  // R_HEX_32's mask covers bit 31, so a value with the top bit set must be
+  // scattered into it.
+  EXPECT_EQ(0x80000000u,
+            LLVMHexagonApplyRelocation(ELF::R_HEX_32, 0, 0x80000000));
+  EXPECT_EQ(0xffffffffu,
+            LLVMHexagonApplyRelocation(ELF::R_HEX_32, 0, 0xffffffff));
   // Apply takes the raw value and shifts internally (B22_PCREL: >> 2), whereas
   // VerifyRange takes the already shifted value.
   EXPECT_EQ(0x4u, LLVMHexagonApplyRelocation(ELF::R_HEX_B22_PCREL, 0, 8));
