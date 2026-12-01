@@ -7,15 +7,18 @@ target triple = "nvptx64-nvidia-cuda"
 define void @address_recurrence(ptr addrspace(1) %base, i32 %start, i32 %end,
                                 i64 %stride, i64 %bias) {
 ; CHECK-LABEL: address_recurrence(
+; CHECK:       loop.preheader.new:
+; CHECK:       [[START_EXT:%.*]] = sext i32 %start to i64
+; CHECK:       [[SCALED_START:%.*]] = mul i64 %stride, [[START_EXT]]
+; CHECK:       [[LINEAR_START:%.*]] = add i64 %bias, [[SCALED_START]]
+; CHECK:       [[START_OFFSET:%.*]] = shl i64 [[LINEAR_START]], 4
+; CHECK:       [[START:%.*]] = getelementptr i8, ptr addrspace(1) %base, i64 [[START_OFFSET]]
+; CHECK:       [[STEP:%.*]] = shl i64 %stride, 5
 ; CHECK:       loop:
-; CHECK:       [[IV:%.*]] = phi i32
-; CHECK:       [[IDX:%.*]] = add i32 %start, [[IV]]
-; CHECK:       [[IDX_EXT:%.*]] = sext i32 [[IDX]] to i64
-; CHECK:       [[SCALED:%.*]] = mul nsw i64 [[IDX_EXT]], %stride
-; CHECK:       [[LINEAR:%.*]] = add nsw i64 [[SCALED]], %bias
-; CHECK:       [[OFFSET:%.*]] = shl nsw i64 [[LINEAR]], 2
-; CHECK:       [[ADDR:%.*]] = getelementptr float, ptr addrspace(1) %base, i64 [[OFFSET]]
-; CHECK:       load volatile float, ptr addrspace(1) [[ADDR]]
+; CHECK:       [[LSR:%.*]] = phi ptr addrspace(1)
+; CHECK-SAME:    [ [[NEXT:%.*]], %loop ], [ [[START]], %loop.preheader.new ]
+; CHECK:       load volatile float, ptr addrspace(1) [[LSR]]
+; CHECK:       [[NEXT]] = getelementptr i8, ptr addrspace(1) [[LSR]], i64 [[STEP]]
 entry:
   %range = sub nsw i32 %end, %start
   %nonempty = icmp sge i32 %range, 0
@@ -41,14 +44,15 @@ exit:
 define void @descending_address_recurrence(
     ptr addrspace(1) %base, i32 %start, i32 %end, i64 %stride) {
 ; CHECK-LABEL: descending_address_recurrence(
+; CHECK:       loop.preheader.new:
+; CHECK:       [[DESC_START_EXT:%.*]] = sext i32 %start to i64
+; CHECK:       [[DESC_STEP:%.*]] = mul i64 %stride, -16
 ; CHECK:       loop:
-; CHECK:       [[DESC_IV:%.*]] = phi i32
-; CHECK-SAME:    [ [[DESC_NEXT:%.*]], %loop ], [ %start, %loop.preheader.new ]
-; CHECK:       [[DESC_EXT:%.*]] = sext i32 [[DESC_IV]] to i64
-; CHECK:       [[DESC_OFFSET:%.*]] = mul nsw i64 [[DESC_EXT]], %stride
-; CHECK:       [[DESC_ADDR:%.*]] = getelementptr float, ptr addrspace(1) %base, i64 [[DESC_OFFSET]]
+; CHECK:       [[DESC_PTR:%.*]] = phi ptr addrspace(1)
+; CHECK-SAME:    [ [[DESC_NEXT:%.*]], %loop ], [ %base, %loop.preheader.new ]
+; CHECK:       [[DESC_ADDR:%.*]] = getelementptr i8, ptr addrspace(1) [[DESC_PTR]]
 ; CHECK:       load volatile float, ptr addrspace(1) [[DESC_ADDR]]
-; CHECK:       [[DESC_NEXT]] = add i32 [[DESC_IV]], -4
+; CHECK:       [[DESC_NEXT]] = getelementptr i8, ptr addrspace(1) [[DESC_PTR]], i64 [[DESC_STEP]]
 entry:
   %range = sub nsw i32 %start, %end
   %nonempty = icmp sge i32 %range, 0
@@ -73,16 +77,25 @@ define void @two_address_recurrences(
     ptr addrspace(1) %base.a, ptr addrspace(1) %base.b,
     i32 %start, i32 %end, i64 %stride.a, i64 %stride.b) {
 ; CHECK-LABEL: two_address_recurrences(
+; CHECK:       loop.preheader.new:
+; CHECK:       [[TWO_START_EXT:%.*]] = sext i32 %start to i64
+; CHECK:       [[B_SCALED_START:%.*]] = mul i64 %stride.b, [[TWO_START_EXT]]
+; CHECK:       [[B_START_OFFSET:%.*]] = shl i64 [[B_SCALED_START]], 2
+; CHECK:       [[B_START:%.*]] = getelementptr i8, ptr addrspace(1) %base.b, i64 [[B_START_OFFSET]]
+; CHECK:       [[B_STEP:%.*]] = shl i64 %stride.b, 3
+; CHECK:       [[A_SCALED_START:%.*]] = mul i64 %stride.a, [[TWO_START_EXT]]
+; CHECK:       [[A_START_OFFSET:%.*]] = shl i64 [[A_SCALED_START]], 2
+; CHECK:       [[A_START:%.*]] = getelementptr i8, ptr addrspace(1) %base.a, i64 [[A_START_OFFSET]]
+; CHECK:       [[A_STEP:%.*]] = shl i64 %stride.a, 3
 ; CHECK:       loop:
-; CHECK:       [[TWO_IV:%.*]] = phi i32
-; CHECK:       [[TWO_IDX:%.*]] = add i32 %start, [[TWO_IV]]
-; CHECK:       [[TWO_EXT:%.*]] = sext i32 [[TWO_IDX]] to i64
-; CHECK:       [[A_OFFSET:%.*]] = mul nsw i64 [[TWO_EXT]], %stride.a
-; CHECK:       [[A_ADDR:%.*]] = getelementptr float, ptr addrspace(1) %base.a, i64 [[A_OFFSET]]
-; CHECK:       load volatile float, ptr addrspace(1) [[A_ADDR]]
-; CHECK:       [[B_OFFSET:%.*]] = mul nsw i64 [[TWO_EXT]], %stride.b
-; CHECK:       [[B_ADDR:%.*]] = getelementptr float, ptr addrspace(1) %base.b, i64 [[B_OFFSET]]
-; CHECK:       load volatile float, ptr addrspace(1) [[B_ADDR]]
+; CHECK:       [[A_PTR:%.*]] = phi ptr addrspace(1)
+; CHECK-SAME:    [ [[A_NEXT:%.*]], %loop ], [ [[A_START]], %loop.preheader.new ]
+; CHECK:       [[B_PTR:%.*]] = phi ptr addrspace(1)
+; CHECK-SAME:    [ [[B_NEXT:%.*]], %loop ], [ [[B_START]], %loop.preheader.new ]
+; CHECK:       load volatile float, ptr addrspace(1) [[A_PTR]]
+; CHECK:       load volatile float, ptr addrspace(1) [[B_PTR]]
+; CHECK:       [[B_NEXT]] = getelementptr i8, ptr addrspace(1) [[B_PTR]], i64 [[B_STEP]]
+; CHECK:       [[A_NEXT]] = getelementptr i8, ptr addrspace(1) [[A_PTR]], i64 [[A_STEP]]
 entry:
   %range = sub nsw i32 %end, %start
   %nonempty = icmp sge i32 %range, 0
