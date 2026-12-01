@@ -3724,8 +3724,10 @@ const SCEV *ScalarEvolution::getGEPExpr(SCEVUse BaseExpr,
   if (Offsets.empty())
     return BaseExpr;
 
-  // Add the offsets together, assuming nsw if inbounds.
-  const SCEV *Offset = getAddExpr(Offsets, OffsetWrap);
+  // Add the offsets successively, as the flags only hold for that order.
+  const SCEV *Offset = Offsets[0];
+  for (SCEVUse O : drop_begin(Offsets))
+    Offset = getAddExpr(Offset, O, OffsetWrap);
   // Add the base address and the offset. We cannot use the nsw flag, as the
   // base address is unsigned. However, if we know that the offset is
   // non-negative, we can use nuw.
