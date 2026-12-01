@@ -61,11 +61,17 @@
 // RUN:   FileCheck --check-prefix=NO-HIPSTDPAR %s
 // NO-HIPSTDPAR-NOT: "-amdgpu-enable-hipstdpar"
 
-// Check that <rocm>/include/hipccl is searched before <rocm>/include, and that
-// its hipstdpar header directory is searched before the legacy one.
+// NOTE: Do not autogenerate. These checks constrain the order of selected
+// include arguments in the printed driver job.
+// Check that hipccl defaults come before legacy defaults and that explicit
+// component paths take precedence over both.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu --hipstdpar --rocm-path=%S/Inputs/rocm -nogpulib --compile %s 2>&1 | FileCheck --check-prefixes=HIPSTDPAR-HIPCCL,HIPSTDPAR-DEFAULT %s
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu --hipstdpar \
-// RUN:   --rocm-path=%S/Inputs/rocm -nogpulib --compile %s 2>&1 | \
-// RUN:   FileCheck --check-prefix=HIPSTDPAR-HIPCCL %s
-// HIPSTDPAR-HIPCCL: "-idirafter" "[[INC:[^"]*Inputs[/\\]rocm[/\\]include]]{{/|\\\\}}hipccl" "-idirafter" "[[INC]]"
-// HIPSTDPAR-HIPCCL-SAME: "-idirafter" "[[INC]]{{/|\\\\}}hipccl/thrust/system/hip/hipstdpar" "-idirafter" "[[INC]]/thrust/system/hip/hipstdpar"
+// RUN:   --rocm-path=%S/Inputs/rocm --hipstdpar-thrust-path=%S/Inputs/hipstdpar/thrust \
+// RUN:   --hipstdpar-prim-path=%S/Inputs/hipstdpar/rocprim -nogpulib --compile %s 2>&1 | \
+// RUN:   FileCheck --check-prefixes=HIPSTDPAR-HIPCCL,HIPSTDPAR-OVERRIDES %s
+// HIPSTDPAR-HIPCCL: "-cc1"
+// HIPSTDPAR-OVERRIDES-SAME: "-idirafter" "{{[^"]*Inputs[/\\]+hipstdpar[/\\]+thrust}}" "-idirafter" "{{[^"]*Inputs[/\\]+hipstdpar[/\\]+rocprim}}"
+// HIPSTDPAR-HIPCCL-SAME: "-idirafter" "[[INC:[^"]*Inputs[/\\]+rocm[/\\]+include]]{{/|\\\\}}hipccl" "-idirafter" "[[INC]]"
+// HIPSTDPAR-DEFAULT-SAME: "-idirafter" "[[INC]]{{/|\\\\}}hipccl/thrust/system/hip/hipstdpar" "-idirafter" "[[INC]]/thrust/system/hip/hipstdpar"
 // HIPSTDPAR-HIPCCL-SAME: "-include" "hipstdpar_lib.hpp"

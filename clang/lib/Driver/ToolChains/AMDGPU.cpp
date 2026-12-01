@@ -564,6 +564,7 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
   SmallString<128> HipcclInc(getIncludePath());
   llvm::sys::path::append(HipcclInc, "hipccl");
 
+  const size_t SDKIncludeStart = CC1Args.size();
   const auto HandleHipStdPar = [=, &DriverArgs, &CC1Args]() {
     StringRef Inc = getIncludePath();
     auto &FS = D.getVFS();
@@ -597,7 +598,14 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
     else
       PrimPath = DriverArgs.MakeArgString(getIncludePath() + "/rocprim");
 
-    CC1Args.append({"-idirafter", ThrustPath, "-idirafter", PrimPath});
+    // Explicit component paths must be searched before SDK defaults.
+    ArgStringList OverrideArgs;
+    (HasRocThrustLibrary ? OverrideArgs : CC1Args)
+        .append({"-idirafter", ThrustPath});
+    (HasRocPrimLibrary ? OverrideArgs : CC1Args)
+        .append({"-idirafter", PrimPath});
+    CC1Args.insert(CC1Args.begin() + SDKIncludeStart, OverrideArgs.begin(),
+                   OverrideArgs.end());
     if (hasHIPStdParLibrary()) {
       CC1Args.append(
           {"-idirafter", DriverArgs.MakeArgString(HIPStdParPathArg)});
