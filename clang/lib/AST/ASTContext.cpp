@@ -4951,7 +4951,7 @@ QualType ASTContext::getCooperativeMatrixType(QualType ElementTy,
   auto *New = new (*this, TypeAlignment) CooperativeMatrixType(
       ElementTy, Scope, NumRows, NumColumns, Use, Canonical);
   CooperativeMatrixTypes.insert(New, Token);
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 
