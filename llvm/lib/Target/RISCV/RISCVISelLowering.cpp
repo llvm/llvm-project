@@ -30516,7 +30516,12 @@ RISCVTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
           {&RISCV::VRN2M4RegClass, RISCV::sub_vrm4_0}};
       for (const auto &[RC, SubIdx] : MultiRegClasses) {
         if (TRI->isTypeLegalForClass(*RC, VT.SimpleTy)) {
+          // The register isn't a valid start of a register group of this
+          // size. Reject it rather than letting the caller treat the missing
+          // register as "any register in the class".
           VReg = TRI->getMatchingSuperReg(VReg, SubIdx, RC);
+          if (!VReg)
+            return std::make_pair(0U, nullptr);
           return std::make_pair(VReg, RC);
         }
       }
