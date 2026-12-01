@@ -59,8 +59,8 @@ struct FIROpenACCCallOpInterfaceTest : public testing::Test {
     OpBuilder builder(arg.getContext());
     builder.setInsertionPointAfter(arg.getDefiningOp());
     return fir::CallOp::create(builder, arg.getLoc(),
-        FlatSymbolRefAttr::get(arg.getContext(), callee), TypeRange{},
-        ValueRange{arg});
+        FlatSymbolRefAttr::get(arg.getContext(), callee),
+        llvm::ArrayRef<Type>{}, ValueRange{arg});
   }
 
   MLIRContext context;
@@ -86,7 +86,7 @@ TEST_F(FIROpenACCCallOpInterfaceTest, ValueThatIsNotAnArgument) {
   auto call = fir::CallOp::create(builder, var.getLoc(),
       FlatSymbolRefAttr::get(
           &context, fir::NameUniquer::doProcedure({}, {}, "callee")),
-      TypeRange{}, ValueRange{});
+      llvm::ArrayRef<Type>{}, ValueRange{});
   auto iface = dyn_cast<acc::CallOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
   EXPECT_FALSE(iface.isAddressNotCaptured(var, var));
@@ -126,8 +126,8 @@ TEST_F(FIROpenACCCallOpInterfaceTest, IndirectCall) {
   Value var = declare(builder,
       fir::AllocaOp::create(builder, loc, builder.getI32Type()),
       fir::NameUniquer::doVariable({}, {}, 0, "x"));
-  auto call = fir::CallOp::create(builder, loc, SymbolRefAttr(), TypeRange{},
-      ValueRange{entry->getArgument(0), var});
+  auto call = fir::CallOp::create(builder, loc, SymbolRefAttr(),
+      llvm::ArrayRef<Type>{}, ValueRange{entry->getArgument(0), var});
   auto iface = dyn_cast<acc::CallOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
   EXPECT_FALSE(iface.isAddressNotCaptured(var, var));
@@ -144,7 +144,7 @@ TEST_F(FIROpenACCCallOpInterfaceTest, InternalProcedureName) {
   callee->setAttr(fir::getInternalFuncNameAttrName(),
       builder.getStringAttr(fir::NameUniquer::doProcedure({}, {}, "real")));
   auto call = fir::CallOp::create(builder, loc,
-      FlatSymbolRefAttr::get(&context, "renamed"), TypeRange{},
+      FlatSymbolRefAttr::get(&context, "renamed"), llvm::ArrayRef<Type>{},
       ValueRange{var});
   auto iface = dyn_cast<acc::CallOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);

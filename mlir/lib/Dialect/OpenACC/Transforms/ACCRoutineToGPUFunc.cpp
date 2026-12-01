@@ -186,7 +186,7 @@ static LogicalResult processCallsInRoutines(
     const llvm::SmallSetVector<RoutineOp, 4> &materializedAccRoutines,
     llvm::SmallSetVector<CloneCandidate, 4> &funcsToClone) {
   LogicalResult callCheckResult = success();
-  auto processCalls = [&](CallOpInterface callOp) {
+  auto processCalls = [&](mlir::CallOpInterface callOp) {
     if (!callOp.getCallableForCallee())
       return;
     auto calleeSymbolRef =
@@ -219,7 +219,7 @@ static LogicalResult processCallsInRoutines(
       continue;
     if (!gpuSymTab.lookup(funcName))
       funcsToClone.insert({func, accRoutine});
-    func.walk([&](CallOpInterface callOp) { processCalls(callOp); });
+    func.walk([&](mlir::CallOpInterface callOp) { processCalls(callOp); });
     if (failed(callCheckResult))
       return failure();
   }

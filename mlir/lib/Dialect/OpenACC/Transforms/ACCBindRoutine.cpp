@@ -22,8 +22,8 @@
 // - OffloadRegionOpInterface: the pass walks operations implementing this
 //   interface to discover offload regions (e.g. acc.compute_region) and
 //   rewrites calls inside their getOffloadRegion().
-// - CallOpInterface with working setCalleeFromCallable: call operations
-//   must implement CallOpInterface and setCalleeFromCallable so the pass
+// - mlir::CallOpInterface with working setCalleeFromCallable: call operations
+//   must implement mlir::CallOpInterface and setCalleeFromCallable so the pass
 //   can rewrite the callee to the symbol without invalidating the call.
 //
 //===----------------------------------------------------------------------===//
@@ -112,7 +112,7 @@ public:
       if (op != symbolTableOp && op->hasTrait<OpTrait::SymbolTable>())
         return WalkResult::skip();
 
-      auto callOp = dyn_cast<CallOpInterface>(op);
+      auto callOp = dyn_cast<mlir::CallOpInterface>(op);
       if (!callOp || !callOp.getCallableForCallee())
         return WalkResult::advance();
       if (!callOp->getParentOfType<OffloadRegionOpInterface>() &&
@@ -184,7 +184,7 @@ public:
     SymbolTable outerSymTab(module);
     bool failed = false;
 
-    func.walk([&](CallOpInterface callOp) {
+    func.walk([&](mlir::CallOpInterface callOp) {
       if (!callOp.getCallableForCallee())
         return;
       if (!callOp->getParentOfType<OffloadRegionOpInterface>() &&
