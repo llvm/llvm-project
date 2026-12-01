@@ -338,8 +338,9 @@ static bool removeZeroLocalSets(MachineFunction &MF) {
         Z.reset();
       In[MBB] = Z;
       BitVector O = Transfer(*MBB, Z);
-      if (O != Out[MBB]) {
-        Out[MBB] = O;
+      auto &OutBB = Out[MBB];
+      if (O != OutBB) {
+        OutBB = O;
         Iterate = true;
       }
     }
@@ -348,7 +349,8 @@ static bool removeZeroLocalSets(MachineFunction &MF) {
   bool Changed = false;
   for (MachineBasicBlock &MBB : MF) {
     // Blocks not reached in RPOT are unreachable; assume nothing.
-    BitVector Z = In.count(&MBB) ? In[&MBB] : BitVector(NumLocals);
+    auto It = In.find(&MBB);
+    BitVector Z = It != In.end() ? It->second : BitVector(NumLocals);
     for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
       unsigned L;
       MachineInstr *InitDef;
