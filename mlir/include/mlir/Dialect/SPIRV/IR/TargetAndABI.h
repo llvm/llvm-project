@@ -70,12 +70,17 @@ private:
   llvm::SmallSet<Capability, 8> givenCapabilities; /// Allowed capabilities
 };
 
-/// Returns the attribute name for specifying function parameter alignment.
-StringRef getFuncParamAlignmentAttrName();
+/// Returns the function parameter attribute name for `decoration`: `spirv.`
+/// followed by the snake_case decoration name.
+std::string getFuncParamDecorationAttrName(Decoration decoration);
 
-/// Returns the attribute name for specifying function parameter max byte
-/// offset.
-StringRef getFuncParamMaxByteOffsetAttrName();
+/// Returns the decoration that function parameter attribute `attrName`
+/// represents, if any.
+std::optional<Decoration> getFuncParamDecoration(StringRef attrName);
+
+/// Returns true if `decoration` is supported on function parameters as a
+/// 32-bit integer literal attribute.
+bool isFuncParamLiteralDecoration(Decoration decoration);
 
 /// Returns the attribute name for specifying function parameter and result
 /// attributes.

@@ -245,14 +245,14 @@ encode them directly in the dialect-specific type.
 ### Function parameter and return decorations
 
 Decorations on `OpFunctionParameter` are represented by argument attributes on
-`spirv.func`. In addition to `spirv.decoration`, function parameters support:
+`spirv.func`. In addition to `spirv.decoration`, the following decorations with
+operands are supported, each named `spirv.` followed by the snake_case
+decoration name:
 
-* `spirv.alignment`: a signless `i32` integer attribute holding the unsigned
-  32-bit `Alignment` literal. The parameter must have a SPIR-V pointer type.
-  Values with the high bit set print using a negative spelling without changing
-  the bit pattern.
-* `spirv.max_byte_offset`: same representation and constraints as
-  `spirv.alignment`, holding the `MaxByteOffset` literal.
+* `spirv.alignment` and `spirv.max_byte_offset`: a signless `i32` integer
+  attribute holding the unsigned 32-bit `Alignment` or `MaxByteOffset` literal.
+  The parameter must have a SPIR-V pointer type. Values with the high bit set
+  print using a negative spelling without changing the bit pattern.
 * `spirv.func_param_attr`: a non-empty array of
   `#spirv.function_parameter_attribute<...>` enum attributes. Each element
   represents one `FuncParamAttr` decoration. The supported core values are `Zext`,

@@ -1163,8 +1163,12 @@ LogicalResult SPIRVDialect::verifyRegionArgAttribute(Operation *op,
     return success();
   Type argType = funcOp.getArgumentTypes()[argIndex];
 
-  if (attribute.getName() == spirv::getFuncParamAlignmentAttrName() ||
-      attribute.getName() == spirv::getFuncParamMaxByteOffsetAttrName()) {
+  std::optional<spirv::Decoration> decoration =
+      spirv::getFuncParamDecoration(attribute.getName());
+  if (decoration == spirv::Decoration::FuncParamAttr)
+    return verifyFunctionParameterAttributes(op->getLoc(), argType,
+                                             attribute.getValue(), argIndex);
+  if (decoration && spirv::isFuncParamLiteralDecoration(*decoration)) {
     auto value = dyn_cast<IntegerAttr>(attribute.getValue());
     if (!value || !value.getType().isSignlessInteger(32))
       return op->emitError("'")
@@ -1175,9 +1179,6 @@ LogicalResult SPIRVDialect::verifyRegionArgAttribute(Operation *op,
                                 << "' requires a pointer parameter";
     return success();
   }
-  if (attribute.getName() == spirv::getFuncParamAttrName())
-    return verifyFunctionParameterAttributes(op->getLoc(), argType,
-                                             attribute.getValue(), argIndex);
 
   return verifyRegionAttribute(op->getLoc(), argType, attribute);
 }
