@@ -537,18 +537,11 @@ CIRGenFunction::emitOMPSingleDirective(const OMPSingleDirective &s) {
 static mlir::LogicalResult emitMasterOp(CIRGenFunction &cgf,
                                         mlir::Location begin,
                                         mlir::Location end, const Stmt *body) {
-  CIRGenBuilderTy &builder = cgf.getBuilder();
-
-  auto masterOp = mlir::omp::MasterOp::create(builder, begin);
-
+  auto masterOp = mlir::omp::MasterOp::create(cgf.getBuilder(), begin);
   mlir::Block &block = masterOp.getRegion().emplaceBlock();
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  CIRGenFunction::LexicalScope ls{cgf, begin, builder.getInsertionBlock()};
-  mlir::LogicalResult res = cgf.emitStmt(body, /*useCurrentScope=*/true);
-  mlir::omp::TerminatorOp::create(builder, end);
-  return res;
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      cgf, block, begin, end,
+      [&] { return cgf.emitStmt(body, /*useCurrentScope=*/true); });
 }
 
 mlir::LogicalResult

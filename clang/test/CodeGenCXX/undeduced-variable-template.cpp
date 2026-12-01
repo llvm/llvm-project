@@ -40,3 +40,20 @@ static_assert(sizeof(a<>::b<int>) == sizeof(int));
 // CHECK: %"struct.GH56652::bar" = type { i8 }
 // CHECK: $_ZN8GH1163191aILi0EE1cIiEEvv = comdat any
 // CHECK: @_ZN7GH566521aE = global %"struct.GH56652::bar" undef
+
+namespace GH161196 {
+
+template <typename> struct A { static constexpr int digits = 0; };
+template <typename> struct B {
+template <int, typename MaskInt = int, int = A<MaskInt>::digits>
+static constexpr auto XBitMask = 0;
+};
+struct C {
+using ReferenceHost = B<int>;
+template <int> static decltype(ReferenceHost::XBitMask<0>) XBitMask;
+};
+void test() { C::XBitMask<0>; }
+
+}
+
+// CHECK: @_ZN8GH1611961C8XBitMaskILi0EEE = external constant i32
