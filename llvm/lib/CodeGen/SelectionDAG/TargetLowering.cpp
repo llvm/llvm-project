@@ -9885,7 +9885,10 @@ SDValue TargetLowering::expandPEXT(SDNode *Node, SelectionDAG &DAG) const {
   if (VT.isVector() && isOperationLegal(ISD::PEXT, VT.getVectorElementType()))
     return DAG.UnrollVectorOp(Node);
 
-  if (hasCheapCLMUL(*this, VT, DAG))
+  // With a constant mask the prefixes fold away, and a stage that moves no bit
+  // folds away with them. The network keeps every stage.
+  if (hasCheapCLMUL(*this, VT, DAG) ||
+      DAG.isConstantIntBuildVectorOrConstantInt(Node->getOperand(1)))
     return expandPEXTWithCLMUL(Node, DAG);
   if (canExpandPEXTBytewise(*this, VT))
     return expandPEXTBytewise(Node, DAG);
@@ -9899,7 +9902,9 @@ SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG) const {
   if (VT.isVector() && isOperationLegal(ISD::PDEP, VT.getVectorElementType()))
     return DAG.UnrollVectorOp(Node);
 
-  if (hasCheapCLMUL(*this, VT, DAG))
+  // A constant mask folds the same way as in expandPEXT.
+  if (hasCheapCLMUL(*this, VT, DAG) ||
+      DAG.isConstantIntBuildVectorOrConstantInt(Node->getOperand(1)))
     return expandPDEPWithCLMUL(Node, DAG);
   if (canExpandPEXTBytewise(*this, VT))
     return expandPDEPBytewise(Node, DAG);
