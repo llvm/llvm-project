@@ -1,9 +1,6 @@
-; ptxas and nvlink do not support COMDAT (see Triple::supportsCOMDAT): A COMDAT
-; group set in LLVM IR is thus simply dropped when lowered, leaving only the
-; linkage upgrade from weak to external that LLVM bundles with COMDAT.  If these
-; variables took that upgrade, linking more than one translation unit together
-; would then trigger an nvlink "multiple definition" error on the resulting
-; plain, non-weak duplicate symbol.
+; Check that these variables are not COMDAT for NVPTX.  ptxas and nvlink do not
+; support it, so lowering would drop it.  External linkage among multiple
+; translation units could then trigger an nvlink "multiple definition" error.
 
 ; RUN: opt < %s -passes='thinlto-pre-link<O2>' --cs-profilegen-file=file \
 ; RUN:     -cspgo-kind=cspgo-instr-gen-pipeline -S | \
