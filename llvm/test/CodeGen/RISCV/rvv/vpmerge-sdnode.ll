@@ -1673,9 +1673,6 @@ define <vscale x 2 x float> @splat_nxv2f32_const(i32 zeroext %evl) {
   ret <vscale x 2 x float> %v
 }
 
-; A select in the true operand of a vp.merge that shares its false operand is
-; folded into the vp.merge by and-ing the masks.
-
 define <vscale x 4 x i32> @vpmerge_add_zext(<vscale x 4 x i1> %mask1, <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, i32 zeroext %evl) {
 ; CHECK-LABEL: vpmerge_add_zext:
 ; CHECK:       # %bb.0:
