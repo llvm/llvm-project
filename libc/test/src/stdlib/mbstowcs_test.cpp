@@ -12,11 +12,20 @@
 //===----------------------------------------------------------------------===//
 
 #include "hdr/errno_macros.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "src/__support/macros/null_check.h"
 #include "src/stdlib/mbstowcs.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/Test.h"
+
+#ifdef LIBC_COPT_MBSTOWCS_WCSTOMBS_PTHREAD
+#include "hdr/types/pthread_t.h"
+#include "src/__support/CPP/atomic.h"
+#include "src/__support/libc_errno.h"
+#include "src/pthread/pthread_create.h"
+#include "src/pthread/pthread_join.h"
+#endif
 
 using LlvmLibcMBSToWCSTest = LIBC_NAMESPACE::testing::ErrnoCheckingTest;
 
@@ -174,3 +183,77 @@ TEST(LlvmLibcMBSToWCSTest, NullptrCrash) {
                WITH_SIGNAL(-1));
 }
 #endif // LIBC_ADD_NULL_CHECKS
+
+#ifdef LIBC_COPT_MBSTOWCS_WCSTOMBS_PTHREAD
+static constexpr size_t MBSTOWCS_THREADS = 4;
+static constexpr int MBSTOWCS_ITERATIONS = 25000;
+static LIBC_NAMESPACE::cpp::Atomic<size_t> mbstowcs_ready(0);
+static LIBC_NAMESPACE::cpp::Atomic<int> mbstowcs_failed(0);
+
+static void *mbstowcs_worker(void *) {
+  constexpr char SRC[24] = "A\xce\xa3\xe2\x99\xbb\xf0\x9f\x98\xb9hello\0tail";
+  constexpr wchar_t EXPECTED[10] = {L'A',
+                                    static_cast<wchar_t>(931),
+                                    static_cast<wchar_t>(9851),
+                                    static_cast<wchar_t>(128569),
+                                    L'h',
+                                    L'e',
+                                    L'l',
+                                    L'l',
+                                    L'o',
+                                    L'\0'};
+  constexpr size_t EXPECTED_LEN = 9;
+
+  mbstowcs_ready.fetch_add(1, LIBC_NAMESPACE::cpp::MemoryOrder::ACQ_REL);
+  while (mbstowcs_ready.load(LIBC_NAMESPACE::cpp::MemoryOrder::ACQUIRE) <
+             MBSTOWCS_THREADS &&
+         mbstowcs_failed.load(LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED) == 0) {
+  }
+
+  wchar_t dest[16];
+  for (int i = 0;
+       i < MBSTOWCS_ITERATIONS &&
+       mbstowcs_failed.load(LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED) == 0;
+       ++i) {
+    LIBC_NAMESPACE::libc_errno = 0;
+    for (size_t j = 0; j < 16; ++j)
+      dest[j] = L'X';
+    size_t n = LIBC_NAMESPACE::mbstowcs(dest, SRC, 16);
+    if (n != EXPECTED_LEN || LIBC_NAMESPACE::libc_errno != 0) {
+      mbstowcs_failed.store(1, LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED);
+      return nullptr;
+    }
+    for (size_t j = 0; j <= EXPECTED_LEN; ++j) {
+      if (dest[j] != EXPECTED[j]) {
+        mbstowcs_failed.store(2, LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED);
+        return nullptr;
+      }
+    }
+    if (LIBC_NAMESPACE::mbstowcs(nullptr, SRC, 0) != EXPECTED_LEN ||
+        LIBC_NAMESPACE::libc_errno != 0) {
+      mbstowcs_failed.store(3, LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED);
+      return nullptr;
+    }
+  }
+  return nullptr;
+}
+
+TEST_F(LlvmLibcMBSToWCSTest, ConcurrentConversions) {
+  mbstowcs_ready.store(0, LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED);
+  mbstowcs_failed.store(0, LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED);
+
+  pthread_t threads[MBSTOWCS_THREADS];
+  size_t started = 0;
+  for (; started < MBSTOWCS_THREADS; ++started) {
+    if (LIBC_NAMESPACE::pthread_create(&threads[started], nullptr,
+                                       mbstowcs_worker, nullptr) != 0) {
+      mbstowcs_failed.store(4, LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED);
+      break;
+    }
+  }
+  for (size_t i = 0; i < started; ++i)
+    EXPECT_EQ(LIBC_NAMESPACE::pthread_join(threads[i], nullptr), 0);
+
+  EXPECT_EQ(mbstowcs_failed.load(LIBC_NAMESPACE::cpp::MemoryOrder::RELAXED), 0);
+}
+#endif // LIBC_COPT_MBSTOWCS_WCSTOMBS_PTHREAD
