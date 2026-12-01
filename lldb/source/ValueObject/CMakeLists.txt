@@ -1,4 +1,5 @@
 add_lldb_library(lldbValueObject NO_PLUGIN_DEPENDENCIES
+  DIL.cpp
   DILAST.cpp
   DILEval.cpp
   DILLexer.cpp
