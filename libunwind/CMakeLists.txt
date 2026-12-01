@@ -3,7 +3,6 @@
 #===============================================================================
 
 cmake_minimum_required(VERSION 3.31.0)
-
 set(LLVM_SUBPROJECT_TITLE "libunwind")
 
 set(LLVM_COMMON_CMAKE_UTILS "${CMAKE_CURRENT_SOURCE_DIR}/../cmake")

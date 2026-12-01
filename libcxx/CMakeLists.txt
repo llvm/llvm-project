@@ -2,7 +2,6 @@
 # Setup Project
 #===============================================================================
 cmake_minimum_required(VERSION 3.31.0)
-
 set(LLVM_SUBPROJECT_TITLE "libc++")
 
 # Unset the C++ Standard: other projects sometimes override this global property, which
