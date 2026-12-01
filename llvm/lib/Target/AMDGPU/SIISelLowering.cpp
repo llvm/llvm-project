@@ -16453,19 +16453,28 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
     switch (IntrinsicID) {
     case Intrinsic::amdgcn_update_dpp: {
       enum UpdateDPPOperand {
+        Old = 1,
         Src = 2,
         RowMask = 4,
         BankMask = 5,
         BoundCtrl = 6,
       };
 
-      if (QueryVT == MVT::f32 && (VT == MVT::i32 || VT == MVT::f32) &&
-          Op.getConstantOperandVal(RowMask) == 0xf &&  // Enable all rows.
+      if (QueryVT != MVT::f32 || (VT != MVT::i32 && VT != MVT::f32))
+        return false;
+
+      SDValue SrcVal = Op.getOperand(Src);
+      if (!isCanonicalized(DAG, SrcVal, QueryVT, UserFlags, MaxDepth - 1))
+        return false;
+
+      if (Op.getConstantOperandVal(RowMask) == 0xf &&  // Enable all rows.
           Op.getConstantOperandVal(BankMask) == 0xf && // Enable all banks.
           Op.getConstantOperandVal(BoundCtrl) != 0)    // Zero-fill OOB lanes.
-        return isCanonicalized(DAG, Op.getOperand(2), QueryVT, UserFlags,
-                               MaxDepth - 1);
-      return false;
+        return true;
+
+      SDValue OldVal = Op.getOperand(Old);
+      return OldVal == SrcVal ||
+             isCanonicalized(DAG, OldVal, QueryVT, UserFlags, MaxDepth - 1);
     }
     case Intrinsic::amdgcn_cvt_pkrtz:
     case Intrinsic::amdgcn_cubeid:
