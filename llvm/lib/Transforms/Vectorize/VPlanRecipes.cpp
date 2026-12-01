@@ -2705,11 +2705,9 @@ Intrinsic::ID VPHistogramRecipe::getHistogramIntrinsicID() const {
 
 InstructionCost VPHistogramRecipe::computeCost(ElementCount VF,
                                                VPCostContext &Ctx) const {
-  // FIXME: Take the gather and scatter into account as well. For now we're
-  //        generating the same cost as the fallback path, but we'll likely
-  //        need to create a new TTI method for determining the cost, including
+  // FIXME: Improve the TTI method for determining the cost, including
   //        whether we can use base + vec-of-smaller-indices or just
-  //        vec-of-pointers.
+  //        vec-of-pointers for the gather and scatter.
   assert(VF.isVector() && "Invalid VF for histogram cost");
   Type *AddressTy = getOperand(0)->getScalarType();
   VPValue *IncAmt = getOperand(1);
@@ -4343,11 +4341,7 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
   case Instruction::Trunc:
   case Instruction::FPTrunc:
   case Instruction::Select:
-  case Instruction::AddrSpaceCast: {
-    return getCostForRecipeWithOpcode(getOpcode(), ElementCount::getFixed(1),
-                                      Ctx) *
-           (isSingleScalar() ? 1 : VF.getFixedValue());
-  }
+  case Instruction::AddrSpaceCast:
   case Instruction::SDiv:
   case Instruction::UDiv:
   case Instruction::SRem:
@@ -4360,17 +4354,24 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
     // If any of the operands is from a different replicate region and has its
     // cost skipped, it may have been forced to scalar. Fall back to legacy cost
     // model to avoid cost mis-match.
-    if (!Ctx.Opts.force_vplan_cost_model &&
-        any_of(operands(), [&Ctx, VF](VPValue *Op) {
-          auto *PredR = dyn_cast<VPPredInstPHIRecipe>(Op);
-          if (!PredR)
-            return false;
-          return Ctx.skipCostComputation(
-              dyn_cast_or_null<Instruction>(
-                  PredR->getOperand(0)->getUnderlyingValue()),
-              VF.isVector());
-        }))
-      return Ctx.getLegacyCost(UI, VF);
+    if (!Ctx.Opts.force_vplan_cost_model) {
+      switch (UI->getOpcode()) {
+      case Instruction::SDiv:
+      case Instruction::UDiv:
+      case Instruction::SRem:
+      case Instruction::URem:
+        if (any_of(operands(), [&Ctx, VF](VPValue *Op) {
+              auto *PredR = dyn_cast<VPPredInstPHIRecipe>(Op);
+              if (!PredR)
+                return false;
+              return Ctx.skipCostComputation(
+                  dyn_cast_or_null<Instruction>(
+                      PredR->getOperand(0)->getUnderlyingValue()),
+                  VF.isVector());
+            }))
+          return Ctx.getLegacyCost(UI, VF);
+      }
+    }
 
     ScalarCost = ScalarCost * VF.getFixedValue() +
                  Ctx.getScalarizationOverhead(this->getScalarType(),
