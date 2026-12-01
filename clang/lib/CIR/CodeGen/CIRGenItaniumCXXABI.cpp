@@ -738,6 +738,7 @@ const char *vTableClassNameForType(const CIRGenModule &cgm, const Type *ty) {
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::Atomic:
   // FIXME: GCC treats block pointers as fundamental types?!
@@ -1210,6 +1211,7 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   case Type::Vector:
   case Type::ExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::Complex:
   case Type::BlockPointer:
     // Itanium C++ ABI 2.9.5p4:
@@ -1918,7 +1920,7 @@ static mlir::Value emitExactDynamicCast(CIRGenItaniumCXXABI &abi,
   mlir::Value srcVPtr = builder.createLoad(loc, srcVPtrPtr);
 
   // TODO(cir): decorate SrcVPtr with TBAA info.
-  assert(!cir::MissingFeatures::opTBAA());
+  assert(!cir::MissingFeatures::tbaaVTablePtr());
 
   mlir::Value success =
       builder.createCompare(loc, cir::CmpOpKind::eq, srcVPtr, expectedVPtr);
@@ -2139,7 +2141,7 @@ bool CIRGenItaniumCXXABI::hasAnyUnusedVirtualInlineFunction(
 
     StringRef name = cgm.getMangledName(
         vtableComponent.getGlobalDecl(/*HasVectorDeletingDtors=*/false));
-    auto entry = dyn_cast_or_null<cir::GlobalOp>(cgm.getGlobalValue(name));
+    cir::FuncOp entry = cgm.lookupFuncOp(name);
     // This checks if virtual inline function has already been emitted.
     // Note that it is possible that this inline function would be emitted
     // after trying to emit vtable speculatively. Because of this we do
