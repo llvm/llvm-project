@@ -120,6 +120,15 @@ TEST_F(TarWriterTest, Pax) {
 
   StringRef Pax = StringRef((char *)(Buf.data() + 512), 512);
   EXPECT_TRUE(Pax.starts_with("211 path=/" + std::string(200, 'x')));
+
+  // The PAX header's own Size field holds the length of its records (211).
+  EXPECT_EQ("00000000323", StringRef(Hdr->Size));
+  // Only the path needs PAX, so there is no size record.
+  EXPECT_EQ(StringRef::npos, Pax.find("size="));
+  // The file's size stays in the ustar header that follows.
+  EXPECT_GE(Buf.size(), 1536u);
+  auto *FileHdr = reinterpret_cast<const UstarHeader *>(Buf.data() + 1024);
+  EXPECT_EQ("00000000010", StringRef(FileHdr->Size));
 }
 
 TEST_F(TarWriterTest, SingleFile) {
