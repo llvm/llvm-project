@@ -1514,10 +1514,9 @@ static bool foldLoadsRecursive(Value *V, LoadOps &LOps, const DataLayout &DL,
 
   // Check if the shift amounts match the byte order.
   auto ShiftsMatch = [&](bool BigEndian) {
-    uint64_t LoShAmt = BigEndian ? ShAmt2 : ShAmt1;
-    uint64_t HiShAmt = BigEndian ? ShAmt1 : ShAmt2;
-    uint64_t ShiftDiff = BigEndian ? LoadSize2 : LoadSize1;
-    return (HiShAmt - LoShAmt) == ShiftDiff;
+    if (BigEndian)
+      return ShAmt1 - ShAmt2 == LoadSize2;
+    return ShAmt2 - ShAmt1 == LoadSize1;
   };
 
   // The byte order of the chain is determined by the first pair. If the
