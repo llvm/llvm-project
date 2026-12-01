@@ -37,3 +37,31 @@ add_libc_test(
     libc.hdr.types.struct_rlimit
     libc.src.__support.threads.stack_size
 )
+
+if(TARGET libc.src.__support.threads.thread)
+  add_libc_test(
+    thread_lifecycle_test
+    FULL_BUILD_ONLY
+    SUITE
+      libc-support-threads-tests
+    SRCS
+      thread_lifecycle_test.cpp
+    DEPENDS
+      libc.hdr.errno_macros
+      libc.hdr.stdint_proxy
+      libc.hdr.types.size_t
+      libc.hdr.types.struct___pthread_cleanup_frame
+      libc.include.sys_syscall
+      libc.src.__support.CPP.atomic
+      libc.src.__support.CPP.scope
+      libc.src.__support.CPP.stringstream
+      libc.src.__support.OSUtil.osutil
+      libc.src.__support.threads.mutex
+      libc.src.__support.threads.mutex_common
+      libc.src.__support.threads.sleep
+      libc.src.__support.threads.thread
+      libc.src.__support.threads.thread_attributes
+      libc.src.__support.threads.thread_common
+      libc.test.UnitTest.ErrnoCheckingTest
+  )
+endif()
