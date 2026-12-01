@@ -1625,8 +1625,8 @@ public:
   /// Return how this atomic load with extension should be treated: either it
   /// is legal, needs to be promoted to a larger size, needs to be expanded to
   /// some other code sequence, or the target has a custom expander for it.
-  LegalizeAction getAtomicLoadExtAction(unsigned ExtType, EVT ValVT,
-                                        EVT MemVT) const {
+  LegalizeAction getAtomicLoadAction(EVT ValVT, EVT MemVT,
+                                     unsigned ExtType) const {
     if (ValVT.isExtended() || MemVT.isExtended())
       return Expand;
     unsigned ValI = (unsigned)ValVT.getSimpleVT().SimpleTy;
@@ -1639,8 +1639,8 @@ public:
 
   /// Return true if the specified atomic load with extension is legal on this
   /// target.
-  bool isAtomicLoadExtLegal(unsigned ExtType, EVT ValVT, EVT MemVT) const {
-    return getAtomicLoadExtAction(ExtType, ValVT, MemVT) == Legal;
+  bool isAtomicLoadLegal(EVT ValVT, EVT MemVT, unsigned ExtType) const {
+    return getAtomicLoadAction(ValVT, MemVT, ExtType) == Legal;
   }
 
   /// Returns an alternative action to use when the coarser lookups (configured
