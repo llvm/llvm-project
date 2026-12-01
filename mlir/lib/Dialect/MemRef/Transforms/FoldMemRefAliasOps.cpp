@@ -482,10 +482,8 @@ TransferOpOfSubViewOpFolder::matchAndRewrite(VectorTransferOpInterface op,
   // TODO: Move this into a `MaskableOpInterfaceRewritePattern` (an interface
   // version of `MaskableOpRewritePattern` that supports in-place updates) once
   // it exists.
-  auto maskableOp = cast<vector::MaskableOpInterface>(op.getOperation());
   OpBuilder::InsertionGuard guard(rewriter);
-  if (maskableOp.isMasked())
-    rewriter.setInsertionPoint(maskableOp.getMaskingOp());
+  rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
   SmallVector<Value> newIndices;
   affine::resolveIndicesIntoOpWithOffsetsAndStrides(
       rewriter, op.getLoc(), subview.getMixedOffsets(),
@@ -549,8 +547,7 @@ LogicalResult TransferOpOfExpandShapeOpFolder::matchAndRewrite(
   // it exists.
   auto maskableOp = cast<vector::MaskableOpInterface>(op.getOperation());
   OpBuilder::InsertionGuard guard(rewriter);
-  if (maskableOp.isMasked())
-    rewriter.setInsertionPoint(maskableOp.getMaskingOp());
+  rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
   SmallVector<Value> newIndices;
   // We can use a disjoint linearization if we aren't masking, because then all
   // indicators show that the start position will be in bounds.
@@ -604,8 +601,7 @@ LogicalResult TransferOpOfCollapseShapeOpFolder::matchAndRewrite(
   // it exists.
   auto maskableOp = cast<vector::MaskableOpInterface>(op.getOperation());
   OpBuilder::InsertionGuard guard(rewriter);
-  if (maskableOp.isMasked())
-    rewriter.setInsertionPoint(maskableOp.getMaskingOp());
+  rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
   SmallVector<Value> newIndices;
   memref::resolveSourceIndicesCollapseShape(
       op.getLoc(), rewriter, collapse, op.getIndices(), newIndices,
