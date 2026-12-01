@@ -5744,10 +5744,10 @@ SDValue DAGCombiner::visitMULHS(SDNode *N) {
       unsigned NumEltBits = VT.getScalarSizeInBits();
       LogBase2 =
           DAG.getNode(ISD::UMAX, DL, VT, LogBase2, DAG.getConstant(1, DL, VT));
-      SDValue SRLAmt = DAG.getNode(
+      SDValue SRAAmt = DAG.getNode(
           ISD::SUB, DL, VT, DAG.getConstant(NumEltBits, DL, VT), LogBase2);
       EVT ShiftVT = getShiftAmountTy(N0.getValueType());
-      SDValue Trunc = DAG.getZExtOrTrunc(SRLAmt, DL, ShiftVT);
+      SDValue Trunc = DAG.getZExtOrTrunc(SRAAmt, DL, ShiftVT);
       return DAG.getNode(ISD::SRA, DL, VT, N0, Trunc);
     }
   }
