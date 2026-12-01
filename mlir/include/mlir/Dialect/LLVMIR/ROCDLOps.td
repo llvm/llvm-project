@@ -323,6 +323,7 @@ def ROCDL_WaveId : ROCDL_SpecialIdRegisterOp<"wave.id">;
 def ROCDL_WavefrontSizeOp : ROCDL_SpecialIdRegisterOp<"wavefrontsize">;
 
 def ROCDL_DispatchIndexOp : ROCDL_IntrPure1Op<"dispatch.index"> {
+  let partition = ROCDL_IndexPartition;
   let results = (outs I32:$res);
   let summary = "Read the hardware dispatch index";
   let description = [{
