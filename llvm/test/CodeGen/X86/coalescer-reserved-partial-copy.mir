@@ -5,8 +5,6 @@
 # matching super-register. Joining the vreg with the physreg, or
 # rematerializing its def into the physreg, would write the whole
 # super-register, and liveness can't show that its other bits are free.
-#
-# FIXME: The partial copies are widened to $esp, clobbering its upper bits.
 
 ---
 # The input as instruction selection produces it for an i16 argument passed
@@ -19,7 +17,8 @@ body:             |
     ; CHECK-LABEL: name: partial_copy_to_sp
     ; CHECK: liveins: $edi
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $esp = COPY $edi
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gr32 = COPY $edi
+    ; CHECK-NEXT: $sp = COPY [[COPY]].sub_16bit
     ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, reguse, $sp
     ; CHECK-NEXT: RET 0
     %0:gr32 = COPY $edi
@@ -33,7 +32,8 @@ name:            partial_copy_to_sp_remat
 body:             |
   bb.0:
     ; CHECK-LABEL: name: partial_copy_to_sp_remat
-    ; CHECK: $esp = MOV32ri 1234
+    ; CHECK: [[MOV32ri:%[0-9]+]]:gr32 = MOV32ri 1234
+    ; CHECK-NEXT: $sp = COPY [[MOV32ri]].sub_16bit
     ; CHECK-NEXT: INLINEASM &"", sideeffect attdialect, reguse, $sp
     ; CHECK-NEXT: RET 0
     %0:gr32 = MOV32ri 1234
