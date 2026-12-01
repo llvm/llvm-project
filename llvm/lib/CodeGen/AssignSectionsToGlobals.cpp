@@ -15,35 +15,14 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/AssignSectionsToGlobals.h"
-#include "llvm/Bitcode/BitcodeWriterPass.h"
-#include "llvm/CodeGen/AsmPrinter.h"
-#include "llvm/CodeGen/MachineModuleInfo.h"
-#include "llvm/CodeGen/Passes.h"
-#include "llvm/CodeGen/TargetInstrInfo.h"
-#include "llvm/CodeGen/TargetLowering.h"
-#include "llvm/CodeGen/TargetPassConfig.h"
-#include "llvm/CodeGen/TargetSubtargetInfo.h"
-#include "llvm/IR/LegacyPassManager.h"
-#include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
-#include "llvm/InitializePasses.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCContext.h"
-#include "llvm/MC/MCDirectives.h"
-#include "llvm/MC/MCInstrInfo.h"
-#include "llvm/MC/MCObjectFileInfo.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSectionELF.h"
-#include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSubtargetInfo.h"
-#include "llvm/MC/MCSymbol.h"
-#include "llvm/MC/TargetRegistry.h"
-#include "llvm/Pass.h"
-#include "llvm/Support/MemoryBuffer.h"
-#include "llvm/Support/SourceMgr.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
 #include "llvm/Target/TargetMachine.h"
-#include "llvm/Transforms/Utils/ModuleUtils.h"
 
 #define DEBUG_TYPE "assign-sections-globals"
 
@@ -53,14 +32,13 @@ namespace {
 
 class AssignSections {
 public:
-  bool run(Module &M, TargetMachine *TM);
+  bool run(Module &M, TargetMachine *TM, MCContext *MCCtx);
 
 private:
   TargetMachine *TM;
   Module *M;
 
-  void collectGlobalObjectSections(
-      SmallVectorImpl<std::pair<StringRef, StringRef>> &GOSectionPairs);
+  MCContext *MCCtx;
   StringRef getDefaultSectionNameForGlobal(const GlobalObject &GO);
 };
 
@@ -81,14 +59,15 @@ AssignSections::getDefaultSectionNameForGlobal(const GlobalObject &GO) {
     return "";
 }
 
-bool AssignSections::run(Module &Mod, TargetMachine *TMIn) {
+bool AssignSections::run(Module &Mod, TargetMachine *TMIn, MCContext *MCCtxIn) {
   M = &Mod;
   TM = TMIn;
+  MCCtx = MCCtxIn;
 
   if (!TM)
     return false;
 
-  if (Mod.alias_empty() && Mod.global_empty() && Mod.empty())
+  if (Mod.global_empty() && Mod.empty())
     return false;
 
   // We currently only support ELF for LTO with linker scripts.
@@ -96,12 +75,11 @@ bool AssignSections::run(Module &Mod, TargetMachine *TMIn) {
   if (!TT.isOSBinFormatELF())
     return false;
 
-  // Initialize the target so we can query sections.
-  assert(TM->getTarget().hasMCAsmParser());
-  MCContext MCCtx(Triple(TT), TM->getMCAsmInfo(), TM->getMCRegisterInfo(),
-                  TM->getMCSubtargetInfo());
-  MCCtx.setObjectFileInfo(TM->getObjFileLowering());
-  TM->getObjFileLowering()->initialize(MCCtx, *TM, Mod);
+  // Initialize the target so we can query sections. MCCtx is owned by the
+  // pass, so it remains valid after this run returns while later pipeline
+  // passes may reuse the target's object-file lowering.
+  MCCtx->setObjectFileInfo(TM->getObjFileLowering());
+  TM->getObjFileLowering()->initialize(*MCCtx, *TM, Mod);
 
   // Iterate over objects, and assign sections
   for (GlobalObject &GO : M->global_objects()) {
@@ -118,10 +96,20 @@ bool AssignSections::run(Module &Mod, TargetMachine *TMIn) {
 
 PreservedAnalyses AssignSectionsToGlobalsPass::run(Module &M,
                                                    ModuleAnalysisManager &MAM) {
+  if (TM && !Context)
+    Context = std::make_unique<MCContext>(
+        Triple(M.getTargetTriple()), TM->getMCAsmInfo(),
+        TM->getMCRegisterInfo(), TM->getMCSubtargetInfo());
+
   AssignSections O;
 
-  if (O.run(M, TM))
+  if (O.run(M, TM, Context.get()))
     return PreservedAnalyses::none();
 
   return PreservedAnalyses::all();
 }
+
+AssignSectionsToGlobalsPass::AssignSectionsToGlobalsPass(
+    AssignSectionsToGlobalsPass &&) = default;
+
+AssignSectionsToGlobalsPass::~AssignSectionsToGlobalsPass() = default;

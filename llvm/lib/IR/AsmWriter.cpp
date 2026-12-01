@@ -3938,8 +3938,9 @@ void AssemblyWriter::printSummaryInfo(unsigned Slot, const ValueInfo &VI) {
   }
   if (auto I = TheIndex->sectionInfos().find(VI.getGUID());
       I != TheIndex->sectionInfos().end()) {
-    Out << ", sectionInfo: (outputSectionName: \""
-        << I->second.OutputSectionName << "\")";
+    Out << ", sectionInfo: (outputSectionName: \"";
+    printEscapedString(I->second.OutputSectionName, Out);
+    Out << "\")";
   }
   Out << ")";
   if (VI.hasName() && !VI.name().empty())

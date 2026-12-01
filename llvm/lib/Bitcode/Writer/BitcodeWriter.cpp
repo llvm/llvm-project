@@ -5546,6 +5546,8 @@ void IndexBitcodeWriter::writeCombinedGlobalValueSummary() {
                       ArrayRef<uint64_t>{Index.getBlockCount()});
 
   for (const auto &Entry : Index.sectionInfos()) {
+    if (ModuleToSummariesForIndex && !DefOrUseGUIDs.contains(Entry.first))
+      continue;
     NameVals.push_back(Entry.first); // GUID
     NameVals.push_back(StrtabBuilder.add(Entry.second.OutputSectionName));
     NameVals.push_back(Entry.second.OutputSectionName.size());

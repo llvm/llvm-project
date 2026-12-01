@@ -263,6 +263,7 @@ std::string llvm::computeLTOCacheKey(
 
   // Typeids used in this module.
   std::set<GlobalValue::GUID> UsedTypeIds;
+  std::set<GlobalValue::GUID> UsedSectionInfos;
 
   auto AddUsedCfiGlobal = [&](GlobalValue::GUID ValueGUID) {
     if (CfiFunctionDefs.contains(ValueGUID))
@@ -279,6 +280,7 @@ std::string llvm::computeLTOCacheKey(
     for (const ValueInfo &VI : GS->refs()) {
       AddUnsigned(VI.isDSOLocal(Index.withDSOLocalPropagation()));
       AddUsedCfiGlobal(VI.getGUID());
+      UsedSectionInfos.insert(VI.getGUID());
     }
     if (auto *GVS = dyn_cast<GlobalVarSummary>(GS)) {
       AddUnsigned(GVS->maybeReadOnly());
@@ -298,6 +300,7 @@ std::string llvm::computeLTOCacheKey(
       for (auto &ET : FS->calls()) {
         AddUnsigned(ET.first.isDSOLocal(Index.withDSOLocalPropagation()));
         AddUsedCfiGlobal(ET.first.getGUID());
+        UsedSectionInfos.insert(ET.first.getGUID());
       }
     }
   };
@@ -314,19 +317,39 @@ std::string llvm::computeLTOCacheKey(
     Hasher.update(
         ArrayRef<uint8_t>((const uint8_t *)&Linkage, sizeof(Linkage)));
     AddUsedCfiGlobal(GS.first);
+    UsedSectionInfos.insert(GS.first);
     AddUsedThings(GS.second);
   }
 
   // Imported functions may introduce new uses of type identifier resolutions,
   // so we need to collect their used resolutions as well.
   for (const auto &[FromModule, GUID, Type] : SortedImportList) {
+    UsedSectionInfos.insert(GUID);
     GlobalValueSummary *S = Index.findSummaryInModule(GUID, FromModule);
     AddUsedThings(S);
     // If this is an alias, we also care about any types/etc. that the aliasee
     // may reference.
-    if (auto *AS = dyn_cast_or_null<AliasSummary>(S))
+    if (auto *AS = dyn_cast_or_null<AliasSummary>(S)) {
+      UsedSectionInfos.insert(AS->getAliaseeGUID());
       AddUsedThings(AS->getBaseObject());
+    }
   }
+
+  // Output sections can affect inlining and section suffixes in codegen.
+  // Hash mappings for definitions, imports, and globals referenced by them.
+  bool HasOutputSectionInfo = false;
+  for (GlobalValue::GUID GUID : UsedSectionInfos) {
+    auto I = Index.sectionInfos().find(GUID);
+    if (I == Index.sectionInfos().end())
+      continue;
+    HasOutputSectionInfo = true;
+    AddUint64(GUID);
+    AddString(I->second.OutputSectionName);
+  }
+  // Section suffixes contain the module identifier, so identical bitcode
+  // modules at different paths can produce different object files.
+  if (HasOutputSectionInfo)
+    AddString(ModuleID);
 
   auto AddTypeIdSummary = [&](StringRef TId, const TypeIdSummary &S) {
     AddString(TId);
@@ -970,6 +993,14 @@ handleNonPrevailingComdat(GlobalValue &GV,
 
 LLVM_ABI void llvm::setOutputSectionAttribute(Module &M, GlobalValue *GV,
                                               StringRef OutputSectionName) {
+  auto SetSection = [&](GlobalObject &GO) {
+    if (!GO.hasSection() || GO.isDeclarationForLinker())
+      return;
+    std::string Suffix = "^^" + M.getModuleIdentifier();
+    assert(!GO.getSection().ends_with(Suffix) &&
+           "output section suffix must only be applied once");
+    GO.setSection((GO.getSection() + Suffix).str());
+  };
   if (auto *GVar = dyn_cast<GlobalVariable>(GV)) {
     // First, remove the old attribute if present
     if (GVar->hasAttribute("linker_output_section")) {
@@ -978,16 +1009,13 @@ LLVM_ABI void llvm::setOutputSectionAttribute(Module &M, GlobalValue *GV,
       GVar->setAttributes(AttributeSet::get(GVar->getContext(), Attrs));
     }
     GVar->addAttribute("linker_output_section", OutputSectionName);
-    if (GVar->hasSection())
-      GVar->setSection(
-          (GVar->getSection() + "^^" + M.getModuleIdentifier()).str());
+    SetSection(*GVar);
   } else if (auto *F = dyn_cast<Function>(GV)) {
     // First, remove the old attribute if present
     if (F->hasFnAttribute("linker_output_section"))
       F->removeFnAttr("linker_output_section");
     F->addFnAttr("linker_output_section", OutputSectionName);
-    if (F->hasSection())
-      F->setSection((F->getSection() + "^^" + M.getModuleIdentifier()).str());
+    SetSection(*F);
   }
 }
 
@@ -1091,7 +1119,7 @@ LTO::addRegularLTO(InputFile &Input, ArrayRef<SymbolResolution> InputRes,
     Skip();
 
     if (GlobalValue *GV = dyn_cast_if_present<GlobalValue *>(Msym)) {
-      if (R.Prevailing) {
+      if (R.Prevailing && Sym.isGlobal()) {
         if (Sym.isUndefined())
           continue;
         Mod.Keep.push_back(GV);
@@ -1130,7 +1158,8 @@ LTO::addRegularLTO(InputFile &Input, ArrayRef<SymbolResolution> InputRes,
       }
 
       // Set the output section based on the linker script.
-      if (!R.OutputSectionName.empty())
+      if (!R.OutputSectionName.empty() && !Sym.isUndefined() &&
+          (R.Prevailing || !Sym.isGlobal()))
         setOutputSectionAttribute(M, GV, R.OutputSectionName);
     } else if (auto *AS =
                    dyn_cast_if_present<ModuleSymbolTable::AsmSymbol *>(Msym)) {
@@ -1233,7 +1262,7 @@ LTO::addThinLTO(BitcodeModule BM, ArrayRef<InputFile::Symbol> Syms,
   for (const InputFile::Symbol &Sym : Syms) {
     assert(!ResTmp.empty());
     const SymbolResolution &R = ResTmp.consume_front();
-    if (!Sym.getIRName().empty() && R.Prevailing)
+    if (Sym.isGlobal() && !Sym.getIRName().empty() && R.Prevailing)
       Prevailing.insert(Sym.getIRName());
   }
 
@@ -1259,11 +1288,13 @@ LTO::addThinLTO(BitcodeModule BM, ArrayRef<InputFile::Symbol> Syms,
     // case.
     auto GUID =
         GUIDIter == IRSpecifiedGUIDs.end()
-            ? GlobalValue::getGUIDAssumingExternalLinkage(
-                  GlobalValue::getGlobalIdentifier(
-                      Sym.getIRName(), GlobalValue::ExternalLinkage, ""))
+            ? (Sym.isGlobal()
+                   ? GlobalValue::getGUIDAssumingExternalLinkage(
+                         GlobalValue::getGlobalIdentifier(
+                             Sym.getIRName(), GlobalValue::ExternalLinkage, ""))
+                   : GlobalValue::GUID(0))
             : GUIDIter->second;
-    if (!Sym.getIRName().empty() &&
+    if (Sym.isGlobal() && !Sym.getIRName().empty() &&
         (R.Prevailing || R.FinalDefinitionInLinkageUnit)) {
       if (R.Prevailing) {
         (*GlobalResolutions)[Sym.getName()].setGUID(GUID);
@@ -1285,7 +1316,11 @@ LTO::addThinLTO(BitcodeModule BM, ArrayRef<InputFile::Symbol> Syms,
         }
       }
     }
-    if (!R.OutputSectionName.empty()) {
+
+    const bool HasOutputSection = !R.OutputSectionName.empty() &&
+                                  !Sym.getIRName().empty() &&
+                                  !Sym.isUndefined() && GUID != 0;
+    if (HasOutputSection && (R.Prevailing || !Sym.isGlobal())) {
       auto &Entry = ThinLTO.CombinedIndex.sectionInfos()[GUID];
       Entry.OutputSectionName =
           ThinLTO.CombinedIndex.saveString(R.OutputSectionName);
@@ -1948,7 +1983,10 @@ public:
 
       return thinBackend(Conf, Task, AddStream, *LoadedModule, CombinedIndex,
                          ImportList, DefinedGlobals, &ModuleMap,
-                         /*CodeGenOnly=*/true, BitcodeLibFuncs);
+                         /*CodeGenOnly=*/true, BitcodeLibFuncs,
+                         /*IRAddStream=*/nullptr,
+                         /*CmdArgs=*/std::vector<uint8_t>(),
+                         /*SectionsAlreadySet=*/true);
     };
     if (!Cache.isValid() || !CombinedIndex.modulePaths().count(ModuleID) ||
         all_of(CombinedIndex.getModuleHash(ModuleID),

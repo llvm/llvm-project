@@ -2980,15 +2980,8 @@ LLVM_DUMP_METHOD void InlineCostCallAnalyzer::dump() { print(dbgs()); }
 
 /// Test that two functions have matching output sections.
 static bool functionsHaveMatchingOutputSections(Function *F1, Function *F2) {
-  Attribute F1Sec = F1->getFnAttribute("linker_output_section");
-  Attribute F2Sec = F2->getFnAttribute("linker_output_section");
-  if (F1Sec.isValid() != F2Sec.isValid())
-    return false; // Differing output sections.
-
-  if (F1Sec.isValid())
-    return F1Sec.getValueAsString() == F2Sec.getValueAsString();
-
-  return true; // No output sections specified.
+  return F1->getFnAttribute("linker_output_section") ==
+         F2->getFnAttribute("linker_output_section");
 }
 
 /// Test that there are no attribute conflicts between Caller and Callee

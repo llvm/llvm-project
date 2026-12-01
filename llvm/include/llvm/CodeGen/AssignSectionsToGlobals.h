@@ -11,15 +11,21 @@
 
 #include "llvm/IR/PassManager.h"
 #include "llvm/Target/TargetMachine.h"
+#include <memory>
 
 namespace llvm {
+
+class MCContext;
 
 class AssignSectionsToGlobalsPass
     : public RequiredPassInfoMixin<AssignSectionsToGlobalsPass> {
   TargetMachine *TM;
+  std::unique_ptr<MCContext> Context;
 
 public:
   AssignSectionsToGlobalsPass(TargetMachine *tm) : TM(tm) {}
+  LLVM_ABI AssignSectionsToGlobalsPass(AssignSectionsToGlobalsPass &&);
+  LLVM_ABI ~AssignSectionsToGlobalsPass();
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
 };
 } // end namespace llvm
