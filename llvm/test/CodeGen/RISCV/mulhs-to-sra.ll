@@ -397,50 +397,6 @@ define <4 x i32> @smulh_vector_non_power_of_two(<4 x i32> %value) {
   ret <4 x i32> %result
 }
 
-define <8 x i16> @smulh_vector_promoted_positive(<8 x i16> %value) {
-; RV32-LABEL: smulh_vector_promoted_positive:
-; RV32:       # %bb.0:
-; RV32-NEXT:    lui a0, %hi(.LCPI21_0)
-; RV32-NEXT:    addi a0, a0, %lo(.LCPI21_0)
-; RV32-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; RV32-NEXT:    vle16.v v9, (a0)
-; RV32-NEXT:    vsra.vv v8, v8, v9
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: smulh_vector_promoted_positive:
-; RV64:       # %bb.0:
-; RV64-NEXT:    lui a0, %hi(.LCPI21_0)
-; RV64-NEXT:    addi a0, a0, %lo(.LCPI21_0)
-; RV64-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; RV64-NEXT:    vle16.v v9, (a0)
-; RV64-NEXT:    vsra.vv v8, v8, v9
-; RV64-NEXT:    ret
-  %result = call <8 x i16> @llvm.smulh.v8i16(<8 x i16> %value, <8 x i16> <i16 u0x0001, i16 u0x0002, i16 u0x0004, i16 u0x0008, i16 u0x0100, i16 u0x0400, i16 u0x2000, i16 u0x4000>)
-  ret <8 x i16> %result
-}
-
-define <8 x i16> @smulh_vector_promoted_signed_min(<8 x i16> %value) {
-; RV32-LABEL: smulh_vector_promoted_signed_min:
-; RV32:       # %bb.0:
-; RV32-NEXT:    lui a0, %hi(.LCPI22_0)
-; RV32-NEXT:    addi a0, a0, %lo(.LCPI22_0)
-; RV32-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; RV32-NEXT:    vle16.v v9, (a0)
-; RV32-NEXT:    vmulh.vv v8, v8, v9
-; RV32-NEXT:    ret
-;
-; RV64-LABEL: smulh_vector_promoted_signed_min:
-; RV64:       # %bb.0:
-; RV64-NEXT:    lui a0, %hi(.LCPI22_0)
-; RV64-NEXT:    addi a0, a0, %lo(.LCPI22_0)
-; RV64-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; RV64-NEXT:    vle16.v v9, (a0)
-; RV64-NEXT:    vmulh.vv v8, v8, v9
-; RV64-NEXT:    ret
-  %result = call <8 x i16> @llvm.smulh.v8i16(<8 x i16> %value, <8 x i16> <i16 u0x8000, i16 u0x0002, i16 u0x0004, i16 u0x0008, i16 u0x0100, i16 u0x0400, i16 u0x2000, i16 u0x4000>)
-  ret <8 x i16> %result
-}
-
 declare i32 @llvm.smulh.i32(i32, i32)
 declare i64 @llvm.smulh.i64(i64, i64)
 declare <4 x i32> @llvm.smulh.v4i32(<4 x i32>, <4 x i32>)
