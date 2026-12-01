@@ -1952,9 +1952,27 @@ public:
   void emitAtomicStore(RValue rvalue, LValue dest, bool isInit);
   void emitAtomicStore(RValue rvalue, LValue dest, cir::MemOrder order,
                        bool isVolatile, bool isInit);
+
+  /// An emitted atomic order or scope value with optional constant evaluation.
+  struct EmittedOrderOrScope {
+    mlir::Value value;
+    std::optional<Expr::EvalResult> eval;
+
+    EmittedOrderOrScope() = default;
+    EmittedOrderOrScope(CIRGenFunction &cgf, const Expr *expr)
+        : value(cgf.emitScalarExpr(expr)) {
+      Expr::EvalResult evalResult;
+      if (expr->EvaluateAsInt(evalResult, cgf.getContext()))
+        eval.emplace(std::move(evalResult));
+    }
+  };
+
   void emitAtomicExprWithMemOrder(
-      const Expr *memOrder, bool isStore, bool isLoad, bool isFence,
+      const EmittedOrderOrScope &order, bool isStore, bool isLoad, bool isFence,
       llvm::function_ref<void(cir::MemOrder)> emitAtomicOp);
+  void emitAtomicExprWithSyncScope(
+      const AtomicScopeModel *scopeModel, const EmittedOrderOrScope &scope,
+      llvm::function_ref<void(cir::SyncScopeKind)> emitAtomicOp);
 
   mlir::Value makeBinaryAtomicValue(
       cir::AtomicFetchKind kind, const clang::CallExpr *expr,
@@ -2671,6 +2689,31 @@ public:
   /// if there is nothing to say about it.
   cir::LoopHintAttr getLoopHints(llvm::ArrayRef<const Attr *> attrs,
                                  bool mustProgress);
+
+  /// Keeps track of a loop while its body is emitted. A loop that is unrolled
+  /// and jammed by the loop around it only has the hints for what happens
+  /// before the jam. What happens after it is kept by the outer loop.
+  class LoopHintsScope {
+    CIRGenFunction &cgf;
+    LoopHintsScope *parent;
+    cir::LoopHintAttr hints;
+    cir::LoopHintAttr unrollAndJamInnerHints;
+    mlir::DistinctAttr loopId;
+    bool unrollAndJams = false;
+
+  public:
+    LoopHintsScope(CIRGenFunction &cgf, llvm::ArrayRef<const Attr *> attrs,
+                   bool mustProgress);
+    ~LoopHintsScope() { cgf.currentLoopHintsScope = parent; }
+    LoopHintsScope(const LoopHintsScope &) = delete;
+    LoopHintsScope &operator=(const LoopHintsScope &) = delete;
+
+    /// Attaches the hints, and the id that identifies the loop, to the loop
+    /// once its body has been emitted. The loop doesn't get anything if it has
+    /// no hints.
+    void setLoopHints(cir::LoopOpInterface loopOp) const;
+  };
+  LoopHintsScope *currentLoopHintsScope = nullptr;
 
   std::optional<mlir::Value> emitRISCVBuiltinExpr(unsigned builtinID,
                                                   const CallExpr *expr);
