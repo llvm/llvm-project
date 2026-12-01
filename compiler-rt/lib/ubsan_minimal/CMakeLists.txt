@@ -74,10 +74,16 @@ foreach(arch ${UBSAN_SUPPORTED_ARCH})
   add_custom_target(clang_rt.ubsan_minimal-${arch}-bc ALL
     DEPENDS "${UBSAN_MINIMAL_BC_OUTPUT}")
   add_dependencies(ubsan-minimal clang_rt.ubsan_minimal-${arch}-bc)
+  get_compiler_rt_install_component(clang_rt.ubsan_minimal-${arch} ubsan-minimal
+    UBSAN_MINIMAL_COMPONENT)
   get_compiler_rt_install_dir(${arch} UBSAN_MINIMAL_INSTALL_DIR)
   install(FILES "${UBSAN_MINIMAL_BC_OUTPUT}"
     DESTINATION "${UBSAN_MINIMAL_INSTALL_DIR}"
-    COMPONENT clang_rt.ubsan_minimal-${arch})
+    COMPONENT ${UBSAN_MINIMAL_COMPONENT})
+  add_dependencies(install-${UBSAN_MINIMAL_COMPONENT}
+    clang_rt.ubsan_minimal-${arch}-bc)
+  add_dependencies(install-${UBSAN_MINIMAL_COMPONENT}-stripped
+    clang_rt.ubsan_minimal-${arch}-bc)
 endforeach()
 
 if (SANITIZER_USE_SYMBOLS AND NOT APPLE)
