@@ -1892,7 +1892,9 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setCondCodeAction(ISD::SETUGT, VT, Expand);
   }
 
-  // Custom-lower bitcasts from i8 to v8i1.
+  // Custom-lower bitcasts involving small predicate vectors.
+  setOperationAction(ISD::BITCAST, MVT::i4, Custom);
+  setOperationAction(ISD::BITCAST, MVT::i2, Custom);
   setOperationAction(ISD::BITCAST,        MVT::i8,    Custom);
   setOperationAction(ISD::SETCC,          MVT::v2i16, Custom);
   setOperationAction(ISD::VSELECT,        MVT::v4i8,  Custom);
@@ -2845,14 +2847,6 @@ HexagonTargetLowering::extractVectorPred(SDValue VecV, SDValue IdxV,
          "Vector elements should equal vector width size");
   assert(VecWidth == 8 || VecWidth == 4 || VecWidth == 2);
 
-  // Check if this is an extract of the lowest bit.
-  if (isNullConstant(IdxV) && ValTy.getSizeInBits() == 1) {
-    // Extracting the lowest bit is a no-op, but it changes the type,
-    // so it must be kept as an operation to avoid errors related to
-    // type mismatches.
-    return DAG.getNode(HexagonISD::TYPECAST, dl, MVT::i1, VecV);
-  }
-
   // If the value extracted is a single bit, use tstbit.
   if (ValWidth == 1) {
     SDValue A0 = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {VecV}, DAG);
@@ -3572,14 +3566,66 @@ HexagonTargetLowering::ReplaceNodeResults(SDNode *N,
     case ISD::SHL:
       return;
     case ISD::BITCAST:
-      // Handle a bitcast from v8i1 to i8.
+      // Handle bitcasts from v{8,4,2}i1 to i8.
+      //
+      // v8i1 is a straight transfer from predicate register bits.
+      // v4i1/v2i1 need explicit lane-bit packing so low i8 bits represent
+      // logical lanes 0..N-1 contiguously:
+      //   v4i1 lanes are in bits {0,2,4,6}
+      //   v2i1 lanes are in bits {0,4}
       if (N->getValueType(0) == MVT::i8) {
-        if (N->getOperand(0).getValueType() == MVT::v8i1) {
+        MVT InpTy = N->getOperand(0).getSimpleValueType();
+        if (InpTy == MVT::v8i1) {
           SDValue P = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32,
                                N->getOperand(0), DAG);
           SDValue T = DAG.getAnyExtOrTrunc(P, dl, MVT::i8);
           Results.push_back(T);
+        } else if (InpTy == MVT::v4i1 || InpTy == MVT::v2i1) {
+          unsigned NumElts = InpTy.getVectorNumElements();
+          unsigned Step = 8 / NumElts;
+          SDValue PR =
+              getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, N->getOperand(0), DAG);
+          SDValue Packed = DAG.getConstant(0, dl, MVT::i32);
+          for (unsigned I = 0; I != NumElts; ++I) {
+            unsigned SrcBit = I * Step;
+            SDValue Bit =
+                DAG.getNode(ISD::AND, dl, MVT::i32, PR,
+                            DAG.getConstant(1u << SrcBit, dl, MVT::i32));
+            if (SrcBit != I)
+              Bit = DAG.getNode(ISD::SRL, dl, MVT::i32, Bit,
+                                DAG.getConstant(SrcBit - I, dl, MVT::i32));
+            Packed = DAG.getNode(ISD::OR, dl, MVT::i32, Packed, Bit);
+          }
+          Results.push_back(DAG.getZExtOrTrunc(Packed, dl, MVT::i8));
         }
+      }
+      // Handle bitcasts from v4i1/v2i1 to i4/i2 by packing logical lane bits
+      // contiguously in the scalar result:
+      //   v4i1 lanes are in bits {0,2,4,6}
+      //   v2i1 lanes are in bits {0,4}
+      if ((N->getValueType(0) == MVT::i4 &&
+           N->getOperand(0).getValueType() == MVT::v4i1) ||
+          (N->getValueType(0) == MVT::i2 &&
+           N->getOperand(0).getValueType() == MVT::v2i1)) {
+        MVT ResTy = N->getSimpleValueType(0);
+        MVT VecTy = N->getOperand(0).getSimpleValueType();
+        unsigned NumElts = VecTy.getVectorNumElements();
+        unsigned Step = 8 / NumElts;
+
+        SDValue PR =
+            getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, N->getOperand(0), DAG);
+        SDValue Packed = DAG.getConstant(0, dl, MVT::i32);
+        for (unsigned I = 0; I != NumElts; ++I) {
+          unsigned SrcBit = I * Step;
+          SDValue Src =
+              DAG.getNode(ISD::AND, dl, MVT::i32, PR,
+                          DAG.getConstant(1u << SrcBit, dl, MVT::i32));
+          if (SrcBit != I)
+            Src = DAG.getNode(ISD::SRL, dl, MVT::i32, Src,
+                              DAG.getConstant(SrcBit - I, dl, MVT::i32));
+          Packed = DAG.getNode(ISD::OR, dl, MVT::i32, Packed, Src);
+        }
+        Results.push_back(DAG.getZExtOrTrunc(Packed, dl, ResTy));
       }
       break;
   }

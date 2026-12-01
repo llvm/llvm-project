@@ -67,16 +67,16 @@ define i16 @f2(ptr %a0, <2 x i8> %a1) #0 {
 ; CHECK-NEXT:     r0 = memub(r0+#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     p1 = tstbit(r0,#4)
+; CHECK-NEXT:     p0 = tstbit(r0,#4)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     p0 = r0
+; CHECK-NEXT:     p1 = tstbit(r0,#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1 = mux(p1,r3,#0)
+; CHECK-NEXT:     r1 = mux(p0,r3,#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r0 = mux(p0,r2,#0)
+; CHECK-NEXT:     r0 = mux(p1,r2,#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r0 = insert(r1,#24,#8)

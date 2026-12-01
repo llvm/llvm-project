@@ -132,7 +132,11 @@ define i16 @trunc_v16i8_to_v16i1(<16 x i8> %v) {
 }
 
 ; CHECK-LABEL: trunc_v4i32_to_v4i1:
-; CHECK: q{{[0-9]+}} = vand(v{{[0-9]+}},r{{[0-9]+}})
+; CHECK: p{{[0-3]}} = vcmpb.gtu(r{{[0-9]+}}:{{[0-9]+}},#0)
+; CHECK-DAG: and(r{{[0-9]+}},#1)
+; CHECK-DAG: and(r{{[0-9]+}},#4)
+; CHECK-DAG: and(r{{[0-9]+}},#16)
+; CHECK-DAG: and(r{{[0-9]+}},#64)
 define i4 @trunc_v4i32_to_v4i1(<4 x i32> %v) {
   %1 = trunc <4 x i32> %v to <4 x i1>
   %2 = bitcast <4 x i1> %1 to i4
