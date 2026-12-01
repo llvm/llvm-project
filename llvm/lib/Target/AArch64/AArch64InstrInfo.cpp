@@ -11676,8 +11676,10 @@ void AArch64InstrInfo::buildOutlinedFrame(
 
       CFIInstBuilder SetupCFIBuilder(MBB, std::next(STPXpre->getIterator()),
                                      MachineInstr::FrameSetup);
-      // CFA needs to be adjusted between the STP and MOV when async unwind info
-      // is needed.
+      // The STP moves SP, but the CFA is still SP+0 until the def_cfa FP
+      // emitted below. An async unwinder needs the CFA to be adjusted in the
+      // interim in case it were to stop at the MOV. Sync unwinding only
+      // observes the state at call sites, and therefore doesn't need this.
       if (FI->needsAsyncDwarfUnwindInfo(MF))
         SetupCFIBuilder.buildDefCFAOffset(16);
 
@@ -11698,7 +11700,8 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                    .addImm(2);
       Et = MBB.insert(Et, LDPXpost);
 
-      // Add the necessary CFI instructions to the epilogue if they are needed.
+      // For async unwind, restore CFI state in the epilogue. We need to
+      // re-express CFA in terms of SP, and restore FP and LR.
       if (FI->needsAsyncDwarfUnwindInfo(MF)) {
         CFIInstBuilder DestroyCFIBuilder(MBB, Et, MachineInstr::FrameDestroy);
         DestroyCFIBuilder.buildDefCFA(AArch64::SP, 16);
@@ -11736,7 +11739,8 @@ void AArch64InstrInfo::buildOutlinedFrame(
                                    .addImm(16);
       Et = MBB.insert(Et, LDRXpost);
 
-      // Add the necessary CFI instructions to the epilogue if they are needed.
+      // For async unwind, restore CFI state in the epilogue. We need to
+      // adjust the CFA offset and restore LR.
       if (FI->needsAsyncDwarfUnwindInfo(MF)) {
         CFIInstBuilder DestroyCFIBuilder(MBB, std::next(Et),
                                          MachineInstr::FrameDestroy);
