@@ -5942,6 +5942,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
            isGuaranteedNotToBeUndefOrPoison(Op.getOperand(0), DemandedElts,
                                             Kind, Depth + 1);
 
+  case ISD::ABS:
+  case ISD::ABS_MIN_POISON:
   case ISD::BSWAP:
   case ISD::CTPOP:
   case ISD::BITREVERSE:
