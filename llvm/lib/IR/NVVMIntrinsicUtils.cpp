@@ -12,9 +12,19 @@
 
 #include "llvm/IR/NVVMIntrinsicUtils.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/IR/ConstantFold.h"
 
 using namespace llvm;
 using namespace nvvm;
+
+ConstantFP *nvvm::tryFoldNVVMFPConst(Type *Ty, FPOp Op, ArrayRef<APFloat> Args,
+                                     bool IsFTZ, RoundingMode RM) {
+  DenormalMode DM = GetNVVMDenormMode(IsFTZ);
+  if (auto Res = llvm::tryFoldFPConst(Ty, Op, Args, DM, RM))
+    if (!Res->isNaN() || Ty->getScalarSizeInBits() > 32)
+      return Res;
+  return nullptr;
+}
 
 void nvvm::printEvictPolicyType(raw_ostream &OS, const Constant *ImmArgVal) {
   const auto *CI = dyn_cast<ConstantInt>(ImmArgVal);

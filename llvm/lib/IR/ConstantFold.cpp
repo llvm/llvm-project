@@ -30,21 +30,14 @@
 #include "llvm/IR/Operator.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/FPFold.h"
 using namespace llvm;
 using namespace llvm::PatternMatch;
 
 ConstantFP *llvm::tryFoldFPConst(Type *Ty, FPOp Opcode, ArrayRef<APFloat> Args,
-                                 DenormalMode Denorms, bool AvoidFoldingToNaN) {
-  auto Result = tryFoldFP(Opcode, Args, Denorms, AvoidFoldingToNaN);
-  return Result ? ConstantFP::get(Ty, Result->Value) : nullptr;
-}
-
-ConstantFP *llvm::tryFoldFPConstWithRM(Type *Ty, FPOp Opcode,
-                                       ArrayRef<APFloat> Args, RoundingMode RM,
-                                       DenormalMode Denorms,
-                                       bool AvoidFoldingToNaN) {
-  auto Result = tryFoldFPWithRM(Opcode, Args, RM, Denorms, AvoidFoldingToNaN);
-  return Result ? ConstantFP::get(Ty, Result->Value) : nullptr;
+                                 DenormalMode Denorms, RoundingMode RM) {
+  auto Res = tryFoldFPWithRM(Opcode, Args, RM, Denorms);
+  return Res ? ConstantFP::get(Ty, Res->Value) : nullptr;
 }
 
 //===----------------------------------------------------------------------===//

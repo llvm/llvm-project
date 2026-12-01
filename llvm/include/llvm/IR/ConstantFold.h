@@ -21,29 +21,25 @@
 #ifndef LLVM_IR_CONSTANTFOLD_H
 #define LLVM_IR_CONSTANTFOLD_H
 
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/Support/Compiler.h"
-#include "llvm/Support/FPFold.h"
 #include <optional>
 
 namespace llvm {
 template <typename T> class ArrayRef;
+class APFloat;
 class Value;
 class Constant;
 class ConstantFP;
+enum class FPOp;
 class Type;
 
 /// Try to fold a floating-point operation to a constant, or return null.
-LLVM_ABI ConstantFP *tryFoldFPConst(Type *Ty, FPOp Opcode,
-                                    ArrayRef<APFloat> Args,
-                                    DenormalMode Denorms,
-                                    bool AvoidFoldingToNaN = false);
-
-/// Try to fold a floating-point operation with an explicit rounding mode.
-LLVM_ABI ConstantFP *tryFoldFPConstWithRM(Type *Ty, FPOp Opcode,
-                                          ArrayRef<APFloat> Args,
-                                          RoundingMode RM, DenormalMode Denorms,
-                                          bool AvoidFoldingToNaN = false);
+LLVM_ABI ConstantFP *
+tryFoldFPConst(Type *Ty, FPOp Opcode, ArrayRef<APFloat> Args,
+               DenormalMode Denorms,
+               RoundingMode RM = RoundingMode::NearestTiesToEven);
 
 // Constant fold various types of instruction...
 LLVM_ABI Constant *

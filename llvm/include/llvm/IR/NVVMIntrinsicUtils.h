@@ -19,6 +19,7 @@
 
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Intrinsics.h"
@@ -26,6 +27,8 @@
 #include "llvm/Support/raw_ostream.h"
 
 namespace llvm {
+enum class FPOp;
+
 namespace nvvm {
 
 // Reduction Ops supported with TMA Copy from Shared
@@ -732,6 +735,12 @@ inline DenormalMode GetNVVMDenormMode(bool ShouldFTZ) {
     return DenormalMode::getPreserveSign();
   return DenormalMode::getIEEE();
 }
+
+/// Fold using the intrinsic's FTZ mode. Leave NaN results for f32 and smaller
+/// types unfolded so the target selects their NaN encoding.
+LLVM_ABI ConstantFP *
+tryFoldNVVMFPConst(Type *Ty, FPOp Op, ArrayRef<APFloat> Args, bool IsFTZ,
+                   RoundingMode RM = RoundingMode::NearestTiesToEven);
 
 inline APFloat::roundingMode GetRoundingModeFromImmArg(const Value *ImmArgVal) {
   return static_cast<APFloat::roundingMode>(
