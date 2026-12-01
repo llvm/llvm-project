@@ -645,13 +645,10 @@ static llvm::StringRef getConstrainedRoundingMetadata(cir::FenvAttr fenv) {
 }
 
 static llvm::StringRef getConstrainedExceptMetadata(cir::FenvAttr fenv) {
-  std::optional<cir::FPExceptionMode> exceptMode = fenv.getExceptMode();
-  if (exceptMode == cir::FPExceptionMode::Masked)
+  if (fenv.canIgnoreExceptions())
     return "fpexcept.ignore";
-  mlir::BoolAttr strictExcept = fenv.getStrictExcept();
-  if (!strictExcept)
-    return "fpexcept.ignore";
-  return strictExcept.getValue() ? "fpexcept.strict" : "fpexcept.maytrap";
+  return fenv.getStrictExceptOrDefault() ? "fpexcept.strict"
+                                         : "fpexcept.maytrap";
 }
 
 static mlir::Value
@@ -2784,6 +2781,72 @@ mlir::LogicalResult CIRToLLVMAMDGPUFeaturePredicateOpLowering::matchAndRewrite(
   return mlir::success();
 }
 
+/// Lowers CIR TBAA attributes to the LLVM dialect, caching the lowered type
+/// descriptors for the whole module.
+struct LLVMTBAALowering {
+  explicit LLVMTBAALowering(mlir::ModuleOp module) {
+    mlir::MLIRContext *ctx = module.getContext();
+    auto lang = module->getAttrOfType<cir::SourceLanguageAttr>(
+        cir::CIRDialect::getSourceLanguageAttrName());
+    bool isCXX = lang && (lang.isCXX() || lang.isOpenCLCXX());
+    auto root = mlir::LLVM::TBAARootAttr::get(
+        ctx, mlir::StringAttr::get(ctx, isCXX ? "Simple C++ TBAA"
+                                              : "Simple C/C++ TBAA"));
+    cache[cir::TBAAOmnipotentCharAttr::get(ctx)] =
+        createScalarTypeNode("omnipotent char", root);
+  }
+
+  /// Returns the LLVM access tags for \p tag, or null if there is no tag.
+  mlir::ArrayAttr lowerTag(cir::TBAATagAttr tag) {
+    if (!tag)
+      return {};
+    return mlir::ArrayAttr::get(
+        tag.getContext(),
+        mlir::LLVM::TBAATagAttr::get(lowerTypeDescriptor(tag.getBase()),
+                                     lowerTypeDescriptor(tag.getAccess()),
+                                     tag.getOffset()));
+  }
+
+private:
+  mlir::LLVM::TBAATypeDescriptorAttr
+  createScalarTypeNode(llvm::StringRef name, mlir::LLVM::TBAANodeAttr parent) {
+    return mlir::LLVM::TBAATypeDescriptorAttr::get(
+        parent.getContext(), name,
+        mlir::LLVM::TBAAMemberAttr::get(parent, /*offset=*/0));
+  }
+
+  mlir::LLVM::TBAATypeDescriptorAttr
+  lowerTypeDescriptor(cir::TBAATypeDescriptorAttr typeDesc) {
+    if (mlir::LLVM::TBAATypeDescriptorAttr cached = cache.lookup(typeDesc))
+      return cached;
+
+    mlir::LLVM::TBAATypeDescriptorAttr lowered =
+        llvm::TypeSwitch<cir::TBAATypeDescriptorAttr,
+                         mlir::LLVM::TBAATypeDescriptorAttr>(typeDesc)
+            .Case([&](cir::TBAAScalarAttr scalar) {
+              cir::TBAATypeDescriptorAttr parent = scalar.getParent();
+              if (!parent)
+                parent = cir::TBAAOmnipotentCharAttr::get(scalar.getContext());
+              return createScalarTypeNode(scalar.getId(),
+                                          lowerTypeDescriptor(parent));
+            })
+            .Case([&](cir::TBAAStructAttr record) {
+              llvm::SmallVector<mlir::LLVM::TBAAMemberAttr> members;
+              for (cir::TBAAMemberAttr member : record.getMembers())
+                members.push_back(mlir::LLVM::TBAAMemberAttr::get(
+                    lowerTypeDescriptor(member.getTypeDesc()),
+                    member.getOffset()));
+              return mlir::LLVM::TBAATypeDescriptorAttr::get(
+                  record.getContext(), record.getId(), members);
+            });
+    return cache[typeDesc] = lowered;
+  }
+
+  llvm::DenseMap<cir::TBAATypeDescriptorAttr,
+                 mlir::LLVM::TBAATypeDescriptorAttr>
+      cache;
+};
+
 mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(
     cir::LoadOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -2808,12 +2871,13 @@ mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(
       /*isNoundef=*/false, ordering, llvmSyncScope.value_or(std::string()));
   if (mlir::Attribute domain = op->getAttr("cir.riscv_nontemporal_domain"))
     newLoad->setAttr("cir.riscv_nontemporal_domain", domain);
+  if (mlir::ArrayAttr tbaa = tbaaLowering.lowerTag(op.getTbaaAttr()))
+    newLoad.setTBAATags(tbaa);
 
   // Convert adapted result to its original type if needed.
   mlir::Value result = emitFromMemory(rewriter, *getTypeConverter(), dataLayout,
                                       op, newLoad.getResult());
   rewriter.replaceOp(op, result);
-  assert(!cir::MissingFeatures::opLoadStoreTbaa());
   return mlir::LogicalResult::success();
 }
 
@@ -2859,7 +2923,6 @@ mlir::LogicalResult CIRToLLVMStoreOpLowering::matchAndRewrite(
   // Convert adapted value to its memory type if needed.
   mlir::Value value = emitToMemory(rewriter, dataLayout,
                                    op.getValue().getType(), adaptor.getValue());
-  assert(!cir::MissingFeatures::opLoadStoreTbaa());
 
   std::optional<llvm::StringRef> llvmSyncScope = getLLVMSyncScope(
       op.getSyncScope(), op->getParentOfType<mlir::ModuleOp>());
@@ -2871,8 +2934,9 @@ mlir::LogicalResult CIRToLLVMStoreOpLowering::matchAndRewrite(
       memorder, llvmSyncScope.value_or(std::string()));
   if (mlir::Attribute domain = op->getAttr("cir.riscv_nontemporal_domain"))
     storeOp->setAttr("cir.riscv_nontemporal_domain", domain);
+  if (mlir::ArrayAttr tbaa = tbaaLowering.lowerTag(op.getTbaaAttr()))
+    storeOp.setTBAATags(tbaa);
   rewriter.replaceOp(op, storeOp);
-  assert(!cir::MissingFeatures::opLoadStoreTbaa());
   return mlir::LogicalResult::success();
 }
 
@@ -2966,7 +3030,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
     // Unlike a global initializer, the constant must keep its type.
     mlir::Attribute value = spellOutSplitTrailingZeros(op.getValue());
     const auto constArr = mlir::dyn_cast<cir::ConstArrayAttr>(value);
-    if (!constArr && !isa<cir::ZeroAttr, cir::UndefAttr>(value))
+    if (!constArr && !isa<cir::ZeroAttr>(value))
       return op.emitError() << "array does not have a constant initializer";
 
     std::optional<mlir::Attribute> denseAttr;
@@ -3001,7 +3065,7 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
     rewriter.replaceOp(op, initVal);
     return mlir::success();
   } else if (mlir::isa<cir::RecordType>(op.getType())) {
-    if (mlir::isa<cir::ZeroAttr, cir::UndefAttr>(attr)) {
+    if (mlir::isa<cir::ZeroAttr>(attr)) {
       mlir::Value initVal =
           lowerCirAttrAsValue(op->getLoc(), moduleOp, attr, rewriter,
                               symbolTables, typeConverter, preConversionTypes);
@@ -3013,43 +3077,19 @@ mlir::LogicalResult CIRToLLVMConstantOpLowering::matchAndRewrite(
     return op.emitError() << "unsupported lowering for record constant type "
                           << op.getType();
   } else if (auto complexTy = mlir::dyn_cast<cir::ComplexType>(op.getType())) {
-    mlir::Type complexElemTy = complexTy.getElementType();
-    mlir::Type complexElemLLVMTy = typeConverter->convertType(complexElemTy);
-
-    if (auto zeroInitAttr = mlir::dyn_cast<cir::ZeroAttr>(op.getValue())) {
-      mlir::TypedAttr zeroAttr = rewriter.getZeroAttr(complexElemLLVMTy);
-      mlir::ArrayAttr array = rewriter.getArrayAttr({zeroAttr, zeroAttr});
-      rewriter.replaceOpWithNewOp<mlir::LLVM::ConstantOp>(
-          op, getTypeConverter()->convertType(op.getType()), array);
-      return mlir::success();
-    }
-
-    if (mlir::isa<cir::UndefAttr>(op.getValue())) {
-      rewriter.replaceOpWithNewOp<mlir::LLVM::UndefOp>(
-          op, getTypeConverter()->convertType(op.getType()));
-      return mlir::success();
-    }
-
-    auto complexAttr = mlir::cast<cir::ConstComplexAttr>(op.getValue());
-
-    mlir::Attribute components[2];
-    if (mlir::isa<cir::IntType>(complexElemTy)) {
-      components[0] = rewriter.getIntegerAttr(
-          complexElemLLVMTy,
-          mlir::cast<cir::IntAttr>(complexAttr.getReal()).getValue());
-      components[1] = rewriter.getIntegerAttr(
-          complexElemLLVMTy,
-          mlir::cast<cir::IntAttr>(complexAttr.getImag()).getValue());
+    if (mlir::isa<cir::ZeroAttr>(op.getValue())) {
+      mlir::TypedAttr zeroAttr = rewriter.getZeroAttr(
+          typeConverter->convertType(complexTy.getElementType()));
+      attr = rewriter.getArrayAttr({zeroAttr, zeroAttr});
     } else {
-      components[0] = rewriter.getFloatAttr(
-          complexElemLLVMTy,
-          mlir::cast<cir::FPAttr>(complexAttr.getReal()).getValue());
-      components[1] = rewriter.getFloatAttr(
-          complexElemLLVMTy,
-          mlir::cast<cir::FPAttr>(complexAttr.getImag()).getValue());
+      mlir::Value initVal =
+          lowerCirAttrAsValue(op->getLoc(), moduleOp, op.getValue(), rewriter,
+                              symbolTables, typeConverter, preConversionTypes);
+      if (!initVal)
+        return mlir::failure();
+      rewriter.replaceOp(op, initVal);
+      return mlir::success();
     }
-
-    attr = rewriter.getArrayAttr(components);
   } else {
     return op.emitError() << "unsupported constant type " << op.getType();
   }
@@ -5290,10 +5330,13 @@ void ConvertCIRToLLVMPass::runOnOperation() {
   /// repeated O(M) module-wide symbol scans for every call site.
   mlir::SymbolTableCollection symbolTables;
   LLVMAnnotationGlobals annotationGlobals(module);
+  LLVMTBAALowering tbaaLowering(module);
   mlir::RewritePatternSet patterns(&getContext());
   patterns.add<CIRToLLVMVarAnnotationOpLowering,
                CIRToLLVMPtrAnnotationOpLowering, CIRToLLVMAnnotationOpLowering>(
       converter, patterns.getContext(), dl, symbolTables, annotationGlobals);
+  patterns.add<CIRToLLVMLoadOpLowering, CIRToLLVMStoreOpLowering>(
+      converter, patterns.getContext(), dl, symbolTables, tbaaLowering);
   patterns.add<CIRToLLVMBlockAddressOpLowering, CIRToLLVMLabelOpLowering>(
       converter, patterns.getContext(), dl, symbolTables, blockInfoAddr);
   patterns.add<CIRToLLVMGlobalOpLowering, CIRToLLVMConstantOpLowering>(
@@ -5530,8 +5573,11 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
   }
 
   auto llvmPtrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  cir::CIRDataLayout cirDataLayout(op->getParentOfType<mlir::ModuleOp>());
+  auto dtorPtrTy = mlir::LLVM::LLVMPointerType::get(
+      rewriter.getContext(), cirDataLayout.getProgramAddressSpace());
   auto fnTy = mlir::LLVM::LLVMFunctionType::get(
-      voidTy, {llvmPtrTy, llvmPtrTy, llvmPtrTy});
+      voidTy, {llvmPtrTy, llvmPtrTy, dtorPtrTy});
 
   // Get or create `declare void @__cxa_throw(ptr, ptr, ptr)`
   const llvm::StringRef fnName = "__cxa_throw";
@@ -5543,10 +5589,10 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
 
   mlir::Value dtor;
   if (op.getDtor()) {
-    dtor = mlir::LLVM::AddressOfOp::create(rewriter, loc, llvmPtrTy,
+    dtor = mlir::LLVM::AddressOfOp::create(rewriter, loc, dtorPtrTy,
                                            adaptor.getDtorAttr());
   } else {
-    dtor = mlir::LLVM::ZeroOp::create(rewriter, loc, llvmPtrTy);
+    dtor = mlir::LLVM::ZeroOp::create(rewriter, loc, dtorPtrTy);
   }
 
   auto cxaThrowCall = mlir::LLVM::CallOp::create(
