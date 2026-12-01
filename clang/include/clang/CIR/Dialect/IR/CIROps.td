@@ -1105,8 +1105,7 @@ defvar CIR_ReturnableScopes = [
 ];
 
 def CIR_ReturnOp : CIR_Op<"return", [
-  ParentOneOf<CIR_ReturnableScopes>, Terminator,
-  CIR_SynthesizedTerminatorOpInterface
+  ParentOneOf<CIR_ReturnableScopes>, Terminator
 ]> {
   let summary = "Return from function";
   let description = [{
@@ -6444,9 +6443,7 @@ def CIR_InlineAsmOp : CIR_Op<"asm",
 // UnreachableOp
 //===----------------------------------------------------------------------===//
 
-def CIR_UnreachableOp : CIR_Op<"unreachable", [
-  Terminator, CIR_SynthesizedTerminatorOpInterface
-]> {
+def CIR_UnreachableOp : CIR_Op<"unreachable", [Terminator]> {
   let summary = "invoke immediate undefined behavior";
   let description = [{
     If the program control flow reaches a `cir.unreachable` operation, the
@@ -6469,9 +6466,7 @@ def CIR_UnreachableOp : CIR_Op<"unreachable", [
 // TrapOp
 //===----------------------------------------------------------------------===//
 
-def CIR_TrapOp : CIR_Op<"trap", [
-  Terminator, CIR_SynthesizedTerminatorOpInterface
-]> {
+def CIR_TrapOp : CIR_Op<"trap", [Terminator]> {
   let summary = "Exit the program abnormally";
   let description = [{
     The cir.trap operation causes the program to exit abnormally. The

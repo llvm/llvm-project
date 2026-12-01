@@ -28,6 +28,7 @@
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/TimeProfiler.h"
 
 using namespace cir;
@@ -384,47 +385,43 @@ void FunctionExitAnalyzer::visitTerminator(
     mlir::Operation *op, Exits &exits,
     llvm::SmallVectorImpl<mlir::Block *> &liveSuccessors,
     BranchTerminators *branchTerms) {
-  // cir.resume unwinds: its edge to the parent is not a normal exit.
-  if (mlir::isa<ResumeOp>(op))
-    return;
-  // Check the terminators leaving the function first: some are ReturnLike,
-  // and so region branch terminators too.
-  if (mlir::isa<CoReturnOp>(op)) {
-    exits |= Exits::ExplicitReturn;
-  } else if (auto synthesized =
-                 mlir::dyn_cast<SynthesizedTerminatorOpInterface>(op)) {
-    // User traps and __builtin_unreachable are noreturn, like in the CFG.
-    if (synthesized.isImplicit())
-      exits |= Exits::ImplicitReturn;
-    else if (mlir::isa<ReturnOp>(op))
-      exits |= Exits::ExplicitReturn;
-    else
-      exits |= Exits::NoReturn;
-  } else if (auto branchTerm =
-                 mlir::dyn_cast<mlir::RegionBranchTerminatorOpInterface>(op)) {
-    if (branchTerms)
-      branchTerms->push_back(branchTerm);
-    else
-      exits |= Exits::Normal;
-  } else if (mlir::isa<BreakOp>(op)) {
-    exits |= Exits::Break;
-  } else if (mlir::isa<ContinueOp>(op)) {
-    exits |= Exits::Continue;
-  } else if (auto brCond = mlir::dyn_cast<BrCondOp>(op)) {
-    std::optional<bool> value = tryFoldConstantBool(brCond.getCond());
-    if (value != false)
-      liveSuccessors.push_back(brCond.getDestTrue());
-    if (value != true)
-      liveSuccessors.push_back(brCond.getDestFalse());
-  } else if (auto gotoOp = mlir::dyn_cast<GotoOp>(op)) {
-    gotoTargets.addReachedGoto(gotoOp);
-  } else if (mlir::isa<IndirectGotoOp>(op)) {
-    gotoTargets.addReachedIndirectGoto();
-  } else {
-    // Everything else with successors (cir.br, cir.switch.flat, ...)
-    // reaches all of them.
-    llvm::append_range(liveSuccessors, op->getSuccessors());
-  }
+  llvm::TypeSwitch<mlir::Operation *>(op)
+      // cir.resume unwinds: its edge to the parent is not a normal exit.
+      .Case<ResumeOp>([](ResumeOp) {})
+      // Check the terminators leaving the function first: some are
+      // ReturnLike, and so region branch terminators too.
+      .Case<CoReturnOp>([&](CoReturnOp) { exits |= Exits::ExplicitReturn; })
+      .Case<ReturnOp>([&](ReturnOp ret) {
+        exits |=
+            ret.getImplicit() ? Exits::ImplicitReturn : Exits::ExplicitReturn;
+      })
+      // User traps and __builtin_unreachable are noreturn, like in the CFG.
+      .Case<TrapOp, UnreachableOp>([&](auto term) {
+        exits |= term.getImplicit() ? Exits::ImplicitReturn : Exits::NoReturn;
+      })
+      .Case<mlir::RegionBranchTerminatorOpInterface>([&](auto branchTerm) {
+        if (branchTerms)
+          branchTerms->push_back(branchTerm);
+        else
+          exits |= Exits::Normal;
+      })
+      .Case<BreakOp>([&](BreakOp) { exits |= Exits::Break; })
+      .Case<ContinueOp>([&](ContinueOp) { exits |= Exits::Continue; })
+      .Case<BrCondOp>([&](BrCondOp brCond) {
+        std::optional<bool> value = tryFoldConstantBool(brCond.getCond());
+        if (value != false)
+          liveSuccessors.push_back(brCond.getDestTrue());
+        if (value != true)
+          liveSuccessors.push_back(brCond.getDestFalse());
+      })
+      .Case<GotoOp>([&](GotoOp gotoOp) { gotoTargets.addReachedGoto(gotoOp); })
+      .Case<IndirectGotoOp>(
+          [&](IndirectGotoOp) { gotoTargets.addReachedIndirectGoto(); })
+      // Everything else with successors (cir.br, cir.switch.flat, ...)
+      // reaches all of them.
+      .Default([&](mlir::Operation *op) {
+        llvm::append_range(liveSuccessors, op->getSuccessors());
+      });
 }
 
 Exits FunctionExitAnalyzer::visitStructured(mlir::Operation *op, bool entered) {
