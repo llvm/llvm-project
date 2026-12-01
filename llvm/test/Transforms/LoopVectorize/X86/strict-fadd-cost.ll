@@ -24,6 +24,25 @@
 ; RUN:   -force-vector-width=16 -force-vector-interleave=1 \
 ; RUN:   -mtriple=x86_64 -mcpu=znver5 2>&1 \
 ; RUN:   | FileCheck %s --check-prefixes=CHECK,ZN5-VF16
+; The latency cost is not limited to AVX2 subtargets: with
+; -force-ordered-reductions it also applies to SSE2 and AVX1.
+; RUN: opt < %s -passes=loop-vectorize -debug-only=loop-vectorize \
+; RUN:   -disable-output -force-ordered-reductions -hints-allow-reordering=false \
+; RUN:   -force-vector-width=4 -force-vector-interleave=1 \
+; RUN:   -mtriple=x86_64 -mcpu=x86-64 2>&1 \
+; RUN:   | FileCheck %s --check-prefixes=CHECK,SSE2
+; RUN: opt < %s -passes=loop-vectorize -debug-only=loop-vectorize \
+; RUN:   -disable-output -force-ordered-reductions -hints-allow-reordering=false \
+; RUN:   -force-vector-width=4 -force-vector-interleave=1 \
+; RUN:   -mtriple=x86_64 -mcpu=sandybridge 2>&1 \
+; RUN:   | FileCheck %s --check-prefixes=CHECK,AVX1
+; A tail-folded (masked) ordered reduction is costed the same way.
+; RUN: opt < %s -passes=loop-vectorize -debug-only=loop-vectorize \
+; RUN:   -disable-output -force-ordered-reductions -hints-allow-reordering=false \
+; RUN:   -tail-folding-policy=must-fold-tail \
+; RUN:   -force-vector-width=8 -force-vector-interleave=1 \
+; RUN:   -mtriple=x86_64 -mcpu=haswell 2>&1 \
+; RUN:   | FileCheck %s --check-prefixes=CHECK,MASKED
 
 ; An in-loop ordered fadd reduction is costed by its latency: N dependent
 ; scalar additions on the loop-carried path plus the lane extracts.
@@ -31,6 +50,9 @@
 ; CHECK-VF4: Cost of 19 for VF 4: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
 ; CHECK-VF8: Cost of 39 for VF 8: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
 ; ZN5-VF16: Cost of 79 for VF 16: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
+; SSE2: Cost of 15 for VF 4: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
+; AVX1: Cost of 23 for VF 4: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
+; MASKED: Cost of 39 for VF 8: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>, vp<{{.+}}>)
 
 define float @fadd_strict(ptr noalias readonly %a, i64 %n) {
 entry:
@@ -82,6 +104,8 @@ exit:
 ; HSW-VF8: Cost of 38 for VF 8: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
 ; ZN5-VF8: Cost of 39 for VF 8: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
 ; ZN5-VF16: Cost of 78 for VF 16: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
+; SSE2: Cost of 14 for VF 4: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
+; AVX1: Cost of 23 for VF 4: REDUCE ir<%add> = ir<%sum> + reduce.fadd (ir<%value>)
 
 define double @fadd_strict_double(ptr noalias readonly %a, i64 %n) {
 entry:
@@ -126,9 +150,10 @@ exit:
   ret float %add
 }
 
-; A reassociable reduction is not ordered and keeps its throughput cost.
+; A reassociable reduction is not ordered and keeps its throughput cost (1, or 2
+; for a v4f32 fadd on SSE2).
 ; CHECK-LABEL: LV: Checking a loop in 'fadd_fast'
-; CHECK: Cost of 1 for VF {{[0-9]+}}: WIDEN ir<%add> = fadd fast ir<%sum>, ir<%value>
+; CHECK: Cost of {{[12]}} for VF {{[0-9]+}}: WIDEN ir<%add> = fadd fast ir<%sum>, ir<%value>
 
 define float @fadd_fast(ptr noalias readonly %a, i64 %n) {
 entry:
