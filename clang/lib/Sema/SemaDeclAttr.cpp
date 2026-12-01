@@ -8921,8 +8921,9 @@ void Sema::DeclApplyPragmaWeak(Scope *S, NamedDecl *ND, const WeakInfo &W) {
                          /*ConsiderLinkage=*/true,
                          /*AllowInlineNamespace=*/false);
 
-    // An existing alias of this name, from __attribute__((alias)) or an
-    // earlier #pragma weak, takes precedence.
+    // An alias is a definition, so cloning another alias of a name that is
+    // already an alias of this target, e.g. from a repeated #pragma weak or
+    // __attribute__((alias)), would be diagnosed as a redefinition.
     if (llvm::any_of(Previous, [&](NamedDecl *Prev) {
           return llvm::any_of(Prev->getUnderlyingDecl()->redecls(),
                               [&](const Decl *D) {
