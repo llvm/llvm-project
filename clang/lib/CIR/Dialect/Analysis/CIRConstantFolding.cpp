@@ -16,14 +16,11 @@
 
 using namespace cir;
 
-static mlir::Attribute foldToConstant(mlir::Value value, unsigned depth);
-
 /// Fold result `index` of `branch` to the constant every value flowing into it
 /// agrees on, given its operands folded to `operands`.
-static mlir::Attribute
-foldRegionBranchResult(mlir::RegionBranchOpInterface branch, unsigned index,
-                       llvm::ArrayRef<mlir::Attribute> operands,
-                       unsigned depth) {
+mlir::Attribute ConstantFolder::foldRegionBranchResult(
+    mlir::RegionBranchOpInterface branch, unsigned index,
+    llvm::ArrayRef<mlir::Attribute> operands, unsigned depth) {
   // The regions control may reach: those the operands let it enter, and those
   // reached from them.
   llvm::SmallVector<mlir::RegionSuccessor> worklist;
@@ -68,7 +65,7 @@ foldRegionBranchResult(mlir::RegionBranchOpInterface branch, unsigned index,
       continue;
     if (index >= values->size())
       return {};
-    mlir::Attribute attr = foldToConstant((*values)[index], depth + 1);
+    mlir::Attribute attr = fold((*values)[index], depth + 1);
     if (!attr || (folded && attr != folded))
       return {};
     folded = attr;
@@ -79,7 +76,7 @@ foldRegionBranchResult(mlir::RegionBranchOpInterface branch, unsigned index,
 // TODO: Look into sharing this logic with MLIR's dataflow constant
 // propagation, which is similar but solves whole functions: too much compile
 // time when only a few values are needed.
-static mlir::Attribute foldToConstant(mlir::Value value, unsigned depth) {
+mlir::Attribute ConstantFolder::fold(mlir::Value value, unsigned depth) {
   mlir::Attribute attr;
   if (mlir::matchPattern(value, mlir::m_Constant(&attr)))
     return attr;
@@ -89,10 +86,21 @@ static mlir::Attribute foldToConstant(mlir::Value value, unsigned depth) {
   if (!result || depth >= maxDepth)
     return {};
 
+  // Shared operands and repeated queries fold once.
+  if (auto it = cache.find(value);
+      it != cache.end() && (it->second.attr || it->second.depth <= depth))
+    return it->second.attr;
+  attr = foldResult(result, depth);
+  cache[value] = {attr, depth};
+  return attr;
+}
+
+mlir::Attribute ConstantFolder::foldResult(mlir::OpResult result,
+                                           unsigned depth) {
   mlir::Operation *def = result.getOwner();
   llvm::SmallVector<mlir::Attribute> operands;
   for (mlir::Value operand : def->getOperands())
-    operands.push_back(foldToConstant(operand, depth + 1));
+    operands.push_back(fold(operand, depth + 1));
 
   if (auto branch = mlir::dyn_cast<mlir::RegionBranchOpInterface>(def))
     return foldRegionBranchResult(branch, result.getResultNumber(), operands,
@@ -109,18 +117,13 @@ static mlir::Attribute foldToConstant(mlir::Value value, unsigned depth) {
     return {};
   mlir::OpFoldResult folded = results[result.getResultNumber()];
   if (auto foldedValue = mlir::dyn_cast<mlir::Value>(folded))
-    return foldedValue == value ? mlir::Attribute()
-                                : foldToConstant(foldedValue, depth + 1);
+    return foldedValue == result ? mlir::Attribute()
+                                 : fold(foldedValue, depth + 1);
   return mlir::cast<mlir::Attribute>(folded);
 }
 
-mlir::Attribute cir::foldToConstant(mlir::Value value) {
-  return ::foldToConstant(value, /*depth=*/0);
-}
-
-std::optional<bool> cir::tryFoldConstantBool(mlir::Value value) {
-  if (auto boolAttr =
-          mlir::dyn_cast_if_present<BoolAttr>(foldToConstant(value)))
+std::optional<bool> ConstantFolder::foldBool(mlir::Value value) {
+  if (auto boolAttr = mlir::dyn_cast_if_present<BoolAttr>(fold(value)))
     return boolAttr.getValue();
   return std::nullopt;
 }
