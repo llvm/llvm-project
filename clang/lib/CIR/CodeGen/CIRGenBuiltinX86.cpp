@@ -2501,7 +2501,7 @@ CIRGenFunction::emitX86BuiltinExpr(unsigned builtinID, const CallExpr *expr) {
     mlir::Value result =
         emitX86ScalarSelect(builder, loc, ops[0], scalar1, scalar2);
     return builder.createInsertElement(loc, ops[1], result,
-                                       builder.getUInt64Ty(), uint64_t(0));
+                                       builder.getUInt64Ty(), 0);
   }
   case X86::BI__builtin_ia32_cmpb128_mask:
   case X86::BI__builtin_ia32_cmpb256_mask:
