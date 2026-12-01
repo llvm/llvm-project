@@ -918,11 +918,12 @@ void Flang::addOffloadOptions(Compilation &C, const InputInfoList &Inputs,
       (IsHostCompilation || IsOpenMPDevice)) {
     Driver::OpenMPRuntimeKind OMPRuntime =
         getToolChain().getDriver().getOpenMPRuntime(Args);
+    bool HasOMPTargetFast = Args.hasFlag(options::OPT_fopenmp_target_fast,
+                                         options::OPT_fno_openmp_target_fast,
+                                         isOptimizationLevelFast(Args));
     TargetFastUsed = (OMPRuntime == Driver::OMPRT_OMP ||
                       OMPRuntime == Driver::OMPRT_IOMP5) &&
-                     Args.hasFlag(options::OPT_fopenmp_target_fast,
-                                  options::OPT_fno_openmp_target_fast,
-                                  isOptimizationLevelFast(Args));
+                     HasOMPTargetFast;
   }
 
   // When in OpenMP offloading mode, forward assumptions information about
