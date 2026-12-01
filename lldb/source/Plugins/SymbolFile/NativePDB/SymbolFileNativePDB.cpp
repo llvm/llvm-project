@@ -373,6 +373,9 @@ static bool IsSwiftType(PdbTypeSymId type_id, PdbIndex& index) {
   llvm::cantFail(TypeDeserializer::deserializeAs<ClassRecord>(cvt, cr));
   if (cr.hasUniqueName())
     return swift::Demangle::isSwiftSymbol(cr.UniqueName);
+  // The definition of `$sxD` lacks the unique name of its forward declaration.
+  if (swift::Demangle::isSwiftSymbol(cr.Name))
+    return true;
   auto unwrapped = PdbAstBuilderSwift::MaybeUnwrapBoundGeneric(cr, index.tpi());
   // Deserialization failed.
   if (!unwrapped) {
@@ -1873,8 +1876,49 @@ bool SymbolFileNativePDB::ParseSupportFiles(CompileUnit &comp_unit,
 
 bool SymbolFileNativePDB::ParseImportedModules(
     const SymbolContext &sc, std::vector<SourceModule> &imported_modules) {
-  // PDB does not yet support module debug info
-  return false;
+  std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
+  if (!sc.comp_unit)
+    return false;
+  PdbSymUid uid(sc.comp_unit->GetID());
+  if (uid.kind() != PdbSymUidKind::Compiland)
+    return false;
+  auto ts_or_err = GetTypeSystemForLanguage(sc.comp_unit->GetLanguage());
+  if (!ts_or_err) {
+    llvm::consumeError(ts_or_err.takeError());
+    return false;
+  }
+  auto ts = *ts_or_err;
+  if (!ts)
+    return false;
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
+  if (!ast_builder)
+    return false;
+  return ast_builder->ParseImportedModules(uid.asCompiland(), imported_modules);
+}
+
+std::vector<CompilerContext>
+SymbolFileNativePDB::GetCompilerContextForUID(lldb::user_id_t uid) {
+  std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
+  PdbSymUid sym_uid(uid);
+  if (sym_uid.kind() != PdbSymUidKind::CompilandSym)
+    return {};
+  PdbCompilandSymId id = sym_uid.asCompilandSym();
+  CompilandIndexItem *cci = m_index->compilands().GetCompiland(id.modi);
+  if (!cci || !cci->m_compile_opts)
+    return {};
+  auto ts_or_err = GetTypeSystemForLanguage(
+      TranslateLanguage(cci->m_compile_opts->getLanguage()));
+  if (!ts_or_err) {
+    llvm::consumeError(ts_or_err.takeError());
+    return {};
+  }
+  auto ts = *ts_or_err;
+  if (!ts)
+    return {};
+  PdbAstBuilder *ast_builder = PdbAstBuilder::GetBuilder(*ts);
+  if (!ast_builder)
+    return {};
+  return ast_builder->GetCompilerContextForUID(id);
 }
 
 void SymbolFileNativePDB::ParseInlineSite(PdbCompilandSymId id,

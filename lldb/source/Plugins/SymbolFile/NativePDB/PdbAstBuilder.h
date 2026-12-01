@@ -12,6 +12,8 @@
 #include "lldb/Symbol/CompilerDecl.h"
 #include "lldb/Symbol/CompilerDeclContext.h"
 #include "lldb/Symbol/CompilerType.h"
+#include "lldb/Symbol/SourceModule.h"
+#include "lldb/Symbol/Type.h"
 #include "lldb/lldb-types.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ExtensibleRTTI.h"
@@ -20,6 +22,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace lldb_private {
 class Stream;
@@ -76,6 +79,18 @@ public:
   /// Convert a CodeView qualified name into the spelling used by the
   /// language of this AST (e.g. anonymous namespaces).
   virtual std::string GetQualifiedName(llvm::StringRef name) = 0;
+
+  /// Append the modules imported by the compile unit `cu_id`.
+  virtual bool
+  ParseImportedModules(PdbCompilandId cu_id,
+                       std::vector<SourceModule> &imported_modules) {
+    return false;
+  }
+
+  virtual std::vector<CompilerContext>
+  GetCompilerContextForUID(PdbCompilandSymId id) {
+    return {};
+  }
 
   virtual void Dump(Stream &stream, llvm::StringRef filter,
                     bool show_color) = 0;

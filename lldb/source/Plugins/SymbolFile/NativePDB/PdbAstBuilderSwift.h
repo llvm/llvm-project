@@ -29,6 +29,8 @@ class TypeSystemSwiftTypeRef;
 
 namespace npdb {
 
+class SymbolFileNativePDB;
+
 class PdbAstBuilderSwift
     : public llvm::RTTIExtends<PdbAstBuilderSwift, PdbAstBuilder> {
 public:
@@ -71,6 +73,13 @@ public:
 
   void Dump(Stream &stream, llvm::StringRef filter, bool show_color) override;
 
+  bool
+  ParseImportedModules(PdbCompilandId cu_id,
+                       std::vector<SourceModule> &imported_modules) override;
+
+  std::vector<CompilerContext>
+  GetCompilerContextForUID(PdbCompilandSymId id) override;
+
   /// To avoid issues with uniquing, bound generics are emitted as follows in DWARF:
   /// - A sized outer structure with no name or identifier
   /// - A sizeless inner structure with the mangled name as the name and no identifier.
@@ -89,6 +98,7 @@ public:
                           llvm::pdb::TpiStream &tpi);
 
 private:
+  SymbolFileNativePDB *GetSymbolFile();
   CompilerType CreateType(PdbTypeSymId type, llvm::pdb::TpiStream &tpi);
 
   TypeSystemSwiftTypeRef &m_swift_ts;

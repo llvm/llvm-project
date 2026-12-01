@@ -103,6 +103,9 @@ public:
       const SymbolContext &sc,
       std::vector<lldb_private::SourceModule> &imported_modules) override;
 
+  std::vector<CompilerContext>
+  GetCompilerContextForUID(lldb::user_id_t uid) override;
+
   size_t ParseBlocksRecursive(Function &func) override;
 
   void FindGlobalVariables(ConstString name,
