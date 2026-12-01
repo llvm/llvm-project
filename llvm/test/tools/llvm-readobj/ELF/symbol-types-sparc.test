@@ -1,0 +1,40 @@
+## Show that llvm-readobj and llvm-readelf print STT_SPARC_REGISTER (13) as a
+## register symbol for EM_SPARCV9 only. Other machines, including 32-bit
+## SPARC, print it as a processor-specific type.
+
+# RUN: yaml2obj %s -DCLASS=ELFCLASS64 -DMACHINE=EM_SPARCV9 -o %t.sparcv9
+# RUN: llvm-readobj --symbols %t.sparcv9 | FileCheck %s --check-prefix=LLVM-REG
+# RUN: llvm-readelf --symbols %t.sparcv9 | FileCheck %s --check-prefix=GNU-REG
+
+# LLVM-REG:      Name: myreg
+# LLVM-REG-NEXT: Value: 0x2
+# LLVM-REG-NEXT: Size: 0
+# LLVM-REG-NEXT: Binding: Global (0x1)
+# LLVM-REG-NEXT: Type: Register (0xD)
+# LLVM-REG-NEXT: Other: 0
+# LLVM-REG-NEXT: Section: Undefined (0x0)
+
+# GNU-REG: 0000000000000002 0 REGISTER GLOBAL DEFAULT UND myreg
+
+# RUN: yaml2obj %s -DCLASS=ELFCLASS32 -DMACHINE=EM_SPARC -o %t.sparc
+# RUN: llvm-readobj --symbols %t.sparc | FileCheck %s --check-prefix=LLVM-PROC
+# RUN: llvm-readelf --symbols %t.sparc | FileCheck %s --check-prefix=GNU-PROC
+# RUN: yaml2obj %s -DCLASS=ELFCLASS64 -DMACHINE=EM_X86_64 -o %t.x86-64
+# RUN: llvm-readobj --symbols %t.x86-64 | FileCheck %s --check-prefix=LLVM-PROC
+# RUN: llvm-readelf --symbols %t.x86-64 | FileCheck %s --check-prefix=GNU-PROC
+
+# LLVM-PROC:      Name: myreg
+# LLVM-PROC:      Type: Proc Specific (0xD)
+# GNU-PROC:       <processor specific>: 13 GLOBAL DEFAULT UND myreg
+
+--- !ELF
+FileHeader:
+  Class:   [[CLASS]]
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: [[MACHINE]]
+Symbols:
+  - Name:    myreg
+    Type:    13
+    Binding: STB_GLOBAL
+    Value:   2

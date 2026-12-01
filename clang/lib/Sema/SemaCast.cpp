@@ -342,7 +342,8 @@ Sema::BuildCXXNamedCast(SourceLocation OpLoc, tok::TokenKind Kind,
                         SourceRange AngleBrackets, SourceRange Parens) {
   ExprResult Ex = E;
   QualType DestType = DestTInfo->getType();
-  if (!CheckVariablyModifiedTypeUse(DestType,
+  if (DestType.getCanonicalType()->isVariablyModifiedType() &&
+      !CheckVariablyModifiedTypeUse(DestType,
                                     DestTInfo->getTypeLoc().getBeginLoc()))
     return ExprError();
 
@@ -1611,6 +1612,15 @@ static TryCastResult TryStaticCast(Sema &Self, ExprResult &SrcExpr,
 
   if (SrcType->isMatrixType() && DestType->isMatrixType()) {
     if (Self.CheckMatrixCast(OpRange, DestType, SrcType, Kind)) {
+      SrcExpr = ExprError();
+      return TC_Failed;
+    }
+    return TC_Success;
+  }
+
+  if (SrcType->isCooperativeMatrixType() &&
+      DestType->isCooperativeMatrixType()) {
+    if (Self.CheckCoopMatrixCast(OpRange, DestType, SrcType, Kind)) {
       SrcExpr = ExprError();
       return TC_Failed;
     }
@@ -3266,6 +3276,13 @@ void CastOperation::CheckCStyleCast() {
     return;
   }
 
+  if (DestType->getAs<CooperativeMatrixType>() ||
+      SrcType->getAs<CooperativeMatrixType>()) {
+    if (Self.CheckCoopMatrixCast(OpRange, DestType, SrcType, Kind))
+      SrcExpr = ExprError();
+    return;
+  }
+
   if (const VectorType *DestVecTy = DestType->getAs<VectorType>()) {
     if (Self.CheckAltivecInitFromScalar(OpRange, DestType, SrcType)) {
       SrcExpr = ExprError();
@@ -3496,7 +3513,8 @@ ExprResult Sema::BuildCStyleCastExpr(SourceLocation LPLoc,
                                      TypeSourceInfo *CastTypeInfo,
                                      SourceLocation RPLoc,
                                      Expr *CastExpr) {
-  if (!CheckVariablyModifiedTypeUse(CastTypeInfo->getType(),
+  if (CastTypeInfo->getType().getCanonicalType()->isVariablyModifiedType() &&
+      !CheckVariablyModifiedTypeUse(CastTypeInfo->getType(),
                                     CastTypeInfo->getTypeLoc().getBeginLoc()))
     return ExprError();
 
@@ -3530,7 +3548,8 @@ ExprResult Sema::BuildCXXFunctionalCastExpr(TypeSourceInfo *CastTypeInfo,
                                             Expr *CastExpr,
                                             SourceLocation RPLoc) {
   assert(LPLoc.isValid() && "List-initialization shouldn't get here.");
-  if (!CheckVariablyModifiedTypeUse(Type,
+  if (Type.getCanonicalType()->isVariablyModifiedType() &&
+      !CheckVariablyModifiedTypeUse(Type,
                                     CastTypeInfo->getTypeLoc().getBeginLoc()))
     return ExprError();
 
