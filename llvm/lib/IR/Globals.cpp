@@ -638,6 +638,10 @@ void GlobalVariable::replaceInitializer(Constant *InitVal) {
 }
 
 uint64_t GlobalVariable::getGlobalSize(const DataLayout &DL) const {
+  auto *ST = dyn_cast<StructType>(getValueType());
+  if (ST && ST->isOpaque())
+    return 0;
+
   // We don't support scalable global variables.
   return DL.getTypeAllocSize(getValueType()).getFixedValue();
 }
