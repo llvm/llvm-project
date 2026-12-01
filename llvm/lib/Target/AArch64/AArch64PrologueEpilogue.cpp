@@ -1105,8 +1105,8 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
   if (AFI->getSVECalleeSavedStackSize())
     report_fatal_error("SVE callee saves not yet supported with stack probing");
 
-  // Find an available register to spill the value of X15 to, if X15 is being
-  // used already for nest.
+  // Preserve X15 if it is live at the prologue, for example as a nest
+  // parameter or after shrink-wrapping.
   Register X15Scratch;
   if (llvm::any_of(MBB.liveins(),
                    [this](const MachineBasicBlock::RegisterMaskPair &LiveIn) {
@@ -1124,6 +1124,9 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
         .addReg(AArch64::X15, RegState::Undef)
         .addReg(AArch64::X15, RegState::Implicit)
         .setMIFlag(MachineInstr::FrameSetup);
+    if (NeedsWinCFI)
+      BuildMI(MBB, MBBI, DL, TII->get(AArch64::SEH_Nop))
+          .setMIFlag(MachineInstr::FrameSetup);
   }
 
   uint64_t NumWords = (NumBytes + RealignmentPadding) >> 4;
@@ -1265,6 +1268,9 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
         .addReg(X15Scratch, RegState::Undef)
         .addReg(X15Scratch, RegState::Implicit)
         .setMIFlag(MachineInstr::FrameSetup);
+    if (NeedsWinCFI)
+      BuildMI(MBB, MBBI, DL, TII->get(AArch64::SEH_Nop))
+          .setMIFlag(MachineInstr::FrameSetup);
   }
 }
 
