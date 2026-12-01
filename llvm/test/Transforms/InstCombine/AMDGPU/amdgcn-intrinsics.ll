@@ -481,7 +481,7 @@ define float @test_constant_fold_frexp_mant_f32_min_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f32_min_num(
 ; CHECK-NEXT:    ret float 5.000000e-01
 ;
-  %val = call float @llvm.amdgcn.frexp.mant.f32(float 0x36A0000000000000)
+  %val = call float @llvm.amdgcn.frexp.mant.f32(float f0x00000001)
   ret float %val
 }
 
@@ -673,7 +673,7 @@ define i32 @test_constant_fold_frexp_exp_f32_min_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f32_min_num(
 ; CHECK-NEXT:    ret i32 -148
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float 0x36A0000000000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float f0x00000001)
   ret i32 %val
 }
 

@@ -166,7 +166,7 @@ define float @test_1_times_subnorm_rm_f() {
 ; CHECK-LABEL: define float @test_1_times_subnorm_rm_f() {
 ; CHECK-NEXT:    ret float 1.401300e-45
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float 0x36A0000000000000, /* rnd=rm */ i32 3)
+  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float f0x00000001, /* rnd=rm */ i32 3)
   ret float %res
 }
 
@@ -174,7 +174,7 @@ define float @test_1_times_subnorm_rn_f() {
 ; CHECK-LABEL: define float @test_1_times_subnorm_rn_f() {
 ; CHECK-NEXT:    ret float 1.401300e-45
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float 0x36A0000000000000, /* rnd=rn */ i32 1)
+  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float f0x00000001, /* rnd=rn */ i32 1)
   ret float %res
 }
 
@@ -182,7 +182,7 @@ define float @test_1_times_subnorm_rp_f() {
 ; CHECK-LABEL: define float @test_1_times_subnorm_rp_f() {
 ; CHECK-NEXT:    ret float 1.401300e-45
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float 0x36A0000000000000, /* rnd=rp */ i32 2)
+  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float f0x00000001, /* rnd=rp */ i32 2)
   ret float %res
 }
 
@@ -190,7 +190,7 @@ define float @test_1_times_subnorm_rz_f() {
 ; CHECK-LABEL: define float @test_1_times_subnorm_rz_f() {
 ; CHECK-NEXT:    ret float 1.401300e-45
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float 0x36A0000000000000, /* rnd=rz */ i32 0)
+  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float f0x00000001, /* rnd=rz */ i32 0)
   ret float %res
 }
 
@@ -198,7 +198,7 @@ define float @test_1_times_subnorm_rm_ftz_f() {
 ; CHECK-LABEL: define float @test_1_times_subnorm_rm_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float 0x36A0000000000000, /* rnd=rm */ i32 3)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float f0x00000001, /* rnd=rm */ i32 3)
   ret float %res
 }
 
@@ -206,7 +206,7 @@ define float @test_1_times_subnorm_rn_ftz_f() {
 ; CHECK-LABEL: define float @test_1_times_subnorm_rn_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float 0x36A0000000000000, /* rnd=rn */ i32 1)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float f0x00000001, /* rnd=rn */ i32 1)
   ret float %res
 }
 
@@ -214,7 +214,7 @@ define float @test_1_times_subnorm_rp_ftz_f() {
 ; CHECK-LABEL: define float @test_1_times_subnorm_rp_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float 0x36A0000000000000, /* rnd=rp */ i32 2)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float f0x00000001, /* rnd=rp */ i32 2)
   ret float %res
 }
 
@@ -222,7 +222,7 @@ define float @test_1_times_subnorm_rz_ftz_f() {
 ; CHECK-LABEL: define float @test_1_times_subnorm_rz_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float 0x36A0000000000000, /* rnd=rz */ i32 0)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float f0x00000001, /* rnd=rz */ i32 0)
   ret float %res
 }
 
@@ -295,7 +295,7 @@ define float @test_1_times_neg_subnorm_rm_f() {
 ; CHECK-LABEL: define float @test_1_times_neg_subnorm_rm_f() {
 ; CHECK-NEXT:    ret float -1.401300e-45
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float 0xB6A0000000000000, /* rnd=rm */ i32 3)
+  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float f0x80000001, /* rnd=rm */ i32 3)
   ret float %res
 }
 
@@ -303,7 +303,7 @@ define float @test_1_times_neg_subnorm_rn_f() {
 ; CHECK-LABEL: define float @test_1_times_neg_subnorm_rn_f() {
 ; CHECK-NEXT:    ret float -1.401300e-45
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float 0xB6A0000000000000, /* rnd=rn */ i32 1)
+  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float f0x80000001, /* rnd=rn */ i32 1)
   ret float %res
 }
 
@@ -311,7 +311,7 @@ define float @test_1_times_neg_subnorm_rp_f() {
 ; CHECK-LABEL: define float @test_1_times_neg_subnorm_rp_f() {
 ; CHECK-NEXT:    ret float -1.401300e-45
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float 0xB6A0000000000000, /* rnd=rp */ i32 2)
+  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float f0x80000001, /* rnd=rp */ i32 2)
   ret float %res
 }
 
@@ -319,7 +319,7 @@ define float @test_1_times_neg_subnorm_rz_f() {
 ; CHECK-LABEL: define float @test_1_times_neg_subnorm_rz_f() {
 ; CHECK-NEXT:    ret float -1.401300e-45
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float 0xB6A0000000000000, /* rnd=rz */ i32 0)
+  %res = call float @llvm.nvvm.fmul.f32(float 1.0, float f0x80000001, /* rnd=rz */ i32 0)
   ret float %res
 }
 
@@ -327,7 +327,7 @@ define float @test_1_times_neg_subnorm_rm_ftz_f() {
 ; CHECK-LABEL: define float @test_1_times_neg_subnorm_rm_ftz_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float 0xB6A0000000000000, /* rnd=rm */ i32 3)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float f0x80000001, /* rnd=rm */ i32 3)
   ret float %res
 }
 
@@ -335,7 +335,7 @@ define float @test_1_times_neg_subnorm_rn_ftz_f() {
 ; CHECK-LABEL: define float @test_1_times_neg_subnorm_rn_ftz_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float 0xB6A0000000000000, /* rnd=rn */ i32 1)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float f0x80000001, /* rnd=rn */ i32 1)
   ret float %res
 }
 
@@ -343,7 +343,7 @@ define float @test_1_times_neg_subnorm_rp_ftz_f() {
 ; CHECK-LABEL: define float @test_1_times_neg_subnorm_rp_ftz_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float 0xB6A0000000000000, /* rnd=rp */ i32 2)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float f0x80000001, /* rnd=rp */ i32 2)
   ret float %res
 }
 
@@ -351,7 +351,7 @@ define float @test_1_times_neg_subnorm_rz_ftz_f() {
 ; CHECK-LABEL: define float @test_1_times_neg_subnorm_rz_ftz_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float 0xB6A0000000000000, /* rnd=rz */ i32 0)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float 1.0, float f0x80000001, /* rnd=rz */ i32 0)
   ret float %res
 }
 

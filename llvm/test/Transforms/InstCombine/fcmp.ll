@@ -1893,7 +1893,7 @@ define i1 @same_const_sub_no_fold_subnormal_c(i32 %x) {
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %f = sitofp i32 %x to float
-  %s = fsub float 0x36A0000000000000, %f
+  %s = fsub float f0x00000001, %f
   %cmp = fcmp olt float %s, 0x36A0000000000000
   ret i1 %cmp
 }
