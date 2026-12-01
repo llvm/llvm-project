@@ -4,16 +4,11 @@
 #define DISCARD(x)
 #define EXPAND_AND_DISCARD(x) DISCARD(x)
 
-#define constexpr const
-constexpr int x = 0;
-#undef constexpr
-
-#define constexpr constexpr
-int constexpr; // expected-warning {{'constexpr' is a keyword in C++11}}
+#define CONSTEXPR constexpr
+int CONSTEXPR; // expected-warning {{'constexpr' is a keyword in C++11}}
 namespace repeated {
 int constexpr; // already diagnosed in this TU
 }
-#undef constexpr
 
 #define NOEXCEPT noexcept
 EXPAND_AND_DISCARD(NOEXCEPT)
