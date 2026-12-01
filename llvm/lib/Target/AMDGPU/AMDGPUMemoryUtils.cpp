@@ -28,15 +28,6 @@
 
 using namespace llvm;
 
-// TODO Not respecting acquire operations is unsound and leads to
-// miscompilations. This needs to be removed once sufficient performance
-// optimizations are in place to recover the cost of respecting them.
-static cl::opt<bool>
-    RespectAcquireClobbers("amdgpu-respect-acquire-clobbers",
-                           cl::desc("Respect that acquire operations before a "
-                                    "load can affect the read value."),
-                           cl::ReallyHidden, cl::init(false));
-
 namespace llvm::AMDGPU {
 
 Align getAlign(const DataLayout &DL, const GlobalVariable *GV) {
@@ -422,6 +413,11 @@ bool isReallyAClobber(const Value *Ptr, MemoryDef *Def, AAResults *AA) {
   const auto MayAlias = [AA, Ptr](auto I) -> bool {
     return !AA->isNoAlias(I->getPointerOperand(), Ptr);
   };
+
+  // TODO Not respecting acquire operations is unsound and leads to
+  // miscompilations. This needs to be removed once sufficient performance
+  // optimizations are in place to recover the cost of respecting them.
+  bool RespectAcquireClobbers = false;
 
   if (const auto *F = dyn_cast<FenceInst>(DefInst)) {
     if (!RespectAcquireClobbers || !isAcquireOrStronger(F->getOrdering()))
