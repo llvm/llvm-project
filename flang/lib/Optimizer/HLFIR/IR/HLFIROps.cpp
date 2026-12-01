@@ -176,6 +176,20 @@ void hlfir::AssignOp::getEffects(
   }
 }
 
+void hlfir::AssignOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  mlir::OpOperand &lhs = getLhsMutable();
+  stored.push_back(
+      {fir::getDataSource(getRhsMutable()), {fir::StoreLocation{&lhs}}});
+  // The left-hand side may also receive the addresses of the memory that the
+  // assignment allocates for its data, or for allocatable components, which
+  // an unlimited polymorphic entity may have.
+  mlir::Type eleTy = hlfir::getFortranElementType(getLhs().getType());
+  if (getRealloc() || mlir::isa<fir::RecordType, mlir::NoneType>(eleTy))
+    stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
+                      {fir::StoreLocation{&lhs}}});
+}
+
 //===----------------------------------------------------------------------===//
 // DeclareOp
 //===----------------------------------------------------------------------===//
@@ -2042,6 +2056,30 @@ llvm::LogicalResult hlfir::CopyInOp::verify() {
       return emitOpError("alignment must be a positive power of two");
   }
   return mlir::success();
+}
+
+void hlfir::CopyInOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  // A copy stores the data of the variable into a temporary that it
+  // allocates, and the descriptor of the temporary into tempBox.
+  mlir::OpOperand &tempBox = getTempBoxMutable();
+  stored.push_back(
+      {fir::getDataSource(getVarMutable()), {fir::StoreLocation{&tempBox}}});
+  stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
+                    {fir::StoreLocation{&tempBox}}});
+}
+
+//===----------------------------------------------------------------------===//
+// CopyOutOp
+//===----------------------------------------------------------------------===//
+
+void hlfir::CopyOutOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  // The copy back stores the data of the temporary described at temp.
+  mlir::MutableOperandRange var = getVarMutable();
+  if (!var.empty())
+    stored.push_back(
+        {fir::getDataSource(getTempMutable()), {fir::StoreLocation{&var[0]}}});
 }
 
 //===----------------------------------------------------------------------===//
