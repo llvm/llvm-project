@@ -245,9 +245,8 @@ encode them directly in the dialect-specific type.
 ### Function parameter and return decorations
 
 Decorations on `OpFunctionParameter` are represented by argument attributes on
-`spirv.func`. In addition to `spirv.decoration`, the following decorations with
-operands are supported, each named `spirv.` followed by the snake_case
-decoration name:
+`spirv.func`. In addition to `spirv.decoration`, function parameters support
+the following, each named `spirv.` plus the snake_case decoration name:
 
 * `spirv.alignment` and `spirv.max_byte_offset`: a signless `i32` integer
   attribute holding the unsigned 32-bit `Alignment` or `MaxByteOffset` literal.

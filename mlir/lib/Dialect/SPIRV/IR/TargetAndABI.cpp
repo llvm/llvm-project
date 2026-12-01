@@ -106,7 +106,7 @@ spirv::getFuncParamDecoration(StringRef attrName) {
   if (!decoration || (*decoration != Decoration::FuncParamAttr &&
                       !isFuncParamLiteralDecoration(*decoration)))
     return std::nullopt;
-  // Reject non-canonical spellings such as `spirv.Alignment`.
+  // Reject non-canonical spellings.
   if (getDecorationString(*decoration) != attrName)
     return std::nullopt;
   return decoration;

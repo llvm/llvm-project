@@ -77,7 +77,7 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Addresses, Kernel, Lin
 // Alignment and MaxByteOffset alone must not be rejected as unsupported
 // argument decorations. Their literals are unsigned: the high bit must not be
 // lost in either direction. The signless i32 attribute prints the same bits
-// using a signed spelling. MaxByteOffset requires SPIR-V 1.1.
+// using a signed spelling.
 spirv.module Physical64 OpenCL requires #spirv.vce<v1.1, [Addresses, Kernel, Linkage], []> {
   // CHECK-LABEL: spirv.func @alignment(
   // CHECK-SAME: !spirv.ptr<f32, CrossWorkgroup> {spirv.alignment = 4 : i32}
