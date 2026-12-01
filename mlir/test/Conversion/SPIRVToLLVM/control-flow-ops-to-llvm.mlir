@@ -394,3 +394,51 @@ spirv.module Logical GLSL450 {
     spirv.Unreachable
   }
 }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.KHR.Abort
+//===----------------------------------------------------------------------===//
+
+spirv.module Logical GLSL450 {
+  // CHECK-DAG: llvm.func spir_funccc @_Z16__spirv_AbortKHRj(i32) attributes {no_unwind, noreturn}
+  // CHECK-DAG: llvm.func spir_funccc @_Z16__spirv_AbortKHRf(f32) attributes {no_unwind, noreturn}
+
+  // CHECK-LABEL: @abort_i32
+  // CHECK-SAME: (%[[MSG:.*]]: i32)
+  spirv.func @abort_i32(%msg: i32) -> () "None" {
+    // CHECK: llvm.call spir_funccc @_Z16__spirv_AbortKHRj(%[[MSG]]) {no_unwind, noreturn} : (i32) -> ()
+    // CHECK-NEXT: llvm.unreachable
+    spirv.KHR.Abort %msg : i32
+  }
+
+  // CHECK-LABEL: @abort_f32
+  // CHECK-SAME: (%[[MSG:.*]]: f32)
+  spirv.func @abort_f32(%msg: f32) -> () "None" {
+    // CHECK: llvm.call spir_funccc @_Z16__spirv_AbortKHRf(%[[MSG]]) {no_unwind, noreturn} : (f32) -> ()
+    // CHECK-NEXT: llvm.unreachable
+    spirv.KHR.Abort %msg : f32
+  }
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  spirv.func @abort_vector(%msg: vector<2xi32>) -> () "None" {
+    // expected-error@+1 {{failed to legalize operation 'spirv.KHR.Abort' that was explicitly marked illegal}}
+    spirv.KHR.Abort %msg : vector<2xi32>
+  }
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  spirv.func @_Z16__spirv_AbortKHRj(%x: f32) -> () "None" {
+    spirv.Return
+  }
+  spirv.func @abort_signature_mismatch(%msg: i32) -> () "None" {
+    // expected-error@+1 {{failed to legalize operation 'spirv.KHR.Abort' that was explicitly marked illegal}}
+    spirv.KHR.Abort %msg : i32
+  }
+}
