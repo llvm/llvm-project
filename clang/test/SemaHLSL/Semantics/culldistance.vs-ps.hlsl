@@ -50,3 +50,22 @@ float2x2 bad_matrix() : SV_CullDistance { return 0; }
 void bad_int_array(int c[2] : SV_CullDistance) {}
 // dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'int[2]')}}
 // spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'int[2]')}}
+
+// An array uses one semantic index per element, so c uses indices 0 and 1 and
+// overlaps d. This is rejected on both targets.
+struct Overlap {
+  float4 p : SV_Position;
+  float c[2] : SV_CullDistance0; // #overlap_out_c
+  float d : SV_CullDistance1; // #overlap_out_d
+};
+[shader("vertex")]
+Overlap overlapping_output() { return (Overlap)0; }
+// expected-error@#overlap_out_d {{semantic index overlap SV_CullDistance1}}
+// expected-note@#overlap_out_c {{previous use is here}}
+// expected-note@#overlap_out_d {{'d' used here}}
+[shader("pixel")]
+void overlapping_input(float c[2] : SV_CullDistance0, // #overlap_in_c
+                       float d : SV_CullDistance1) {} // #overlap_in_d
+// expected-error@#overlap_in_d {{semantic index overlap SV_CullDistance1}}
+// expected-note@#overlap_in_c {{previous use is here}}
+// expected-note@#overlap_in_d {{'d' declared here}}
