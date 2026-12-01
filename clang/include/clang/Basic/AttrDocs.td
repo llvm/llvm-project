@@ -10419,6 +10419,81 @@ Task<void> example3() {
 }];
 }
 
+def CoroDeferredCapabilitiesDoc : Documentation {
+  let Category = DocCatDecl;
+  let Content = [{
+The `[[clang::coro_deferred_capabilities]]` attribute applies to a C++
+coroutine return type (class or struct) whose execution may be deferred—for
+example, a lazy task type that may resume after releasing a capability or on a
+different thread or executor.
+
+When `-Wthread-safety` analyzes a prvalue call expression returning a
+`[[clang::coro_deferred_capabilities]]` type, it checks the call against an
+**empty** capability set (and leaves the caller's capability set unchanged)
+unless the call is:
+
+- directly awaited via `co_await`,
+- passed to a `[[clang::coro_preserve_capabilities]]` parameter of a directly
+  awaited same-context combinator, or
+- directly returned from a `[[clang::coro_wrapper]]` function whose return type
+  is also annotated with `[[clang::coro_deferred_capabilities]]`.
+
+Eagerly evaluated argument sub-expressions (such as copying a `guarded_by`
+field into a by-value parameter) remain checked under the caller's normal
+capability set.
+}];
+}
+
+def CoroPreserveCapabilitiesDoc : Documentation {
+  let Category = DocCatDecl;
+  let Content = [{
+The `[[clang::coro_preserve_capabilities]]` parameter attribute works with
+`[[clang::coro_deferred_capabilities]]` and `-Wthread-safety`.
+
+Placing `[[clang::coro_preserve_capabilities]]` on a parameter (or parameter
+pack) of a same-context coroutine combinator (such as `when_all`,
+`with_timeout`, or `retry`) propagates the directly-awaited capability context
+to the argument expression whenever the combinator call itself is directly
+awaited (or directly returned from a `[[clang::coro_wrapper]]` function
+returning a `[[clang::coro_deferred_capabilities]]` type). Cross-executor APIs
+(such as `schedule_on`) simply omit the attribute.
+
+Example:
+
+```c++
+template <typename T>
+class [[clang::coro_return_type, clang::coro_deferred_capabilities]] Task { ... };
+
+// Same-context combinator: preserves caller capabilities when directly awaited.
+template <typename... Ts>
+Awaitable<...> when_all([[clang::coro_preserve_capabilities]] Task<Ts>... tasks);
+
+// Cross-executor dispatch: omits attribute, so caller capabilities are stripped.
+template <typename T>
+Awaitable<T> schedule_on(Executor *exec, Task<T> task);
+
+class Worker {
+  Mutex mu;
+  std::string data GUARDED_BY(mu);
+
+  Task<void> work() REQUIRES(mu);
+  static Task<void> by_val(std::string s);
+  static Task<void> by_ref(const std::string &s);
+
+  Task<void> run(Executor *bg) REQUIRES(mu) {
+    co_await work();                              // OK: directly awaited
+    co_await when_all(work(), by_ref(data));      // OK: preserved by when_all
+    co_await schedule_on(bg, by_val(data));       // OK: eager copy under mu
+    co_await schedule_on(bg, work());             // Warning: requires mu
+    co_await schedule_on(bg, by_ref(data));       // Warning: by-ref requires mu
+    auto t = work();                              // Warning: not directly awaited
+    co_await std::move(t);
+  }
+};
+```
+}];
+}
+
 def CountedByDocs : Documentation {
   let Category = DocCatField;
   let Heading = "counted_by";
