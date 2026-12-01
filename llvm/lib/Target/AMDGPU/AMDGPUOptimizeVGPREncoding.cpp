@@ -56,10 +56,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "amdgpu-optimize-vgpr-encoding"
 
-static cl::opt<bool>
-    DisablePass("amdgpu-disable-optimize-vgpr-encoding", cl::Hidden,
-                       cl::init(false), cl::desc(""));
-
 namespace {
 
 /// MSB group, identified by an unsigned ID in [0, NumMSBGroups).
@@ -1628,7 +1624,7 @@ bool VirtRegReMap::regCrossesGroupBoundary(
 
 bool AMDGPUOptimizeVGPREncoding::run(MachineFunction &MF) {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  if (DisablePass || !ST.hasVGPRMSBs())
+  if (!ST.hasVGPRMSBs())
     return false;
   // Only run when the function is not re-scheduled after register allocation.
   if (PostRASchedEnabled && AMDGPU::isPostRASchedulingEnabled(MF))
