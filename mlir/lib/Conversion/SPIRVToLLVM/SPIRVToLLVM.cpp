@@ -1913,7 +1913,8 @@ public:
 static LLVM::LLVMFuncOp
 lookupOrCreateSPIRVFn(Operation *symbolTable, StringRef name,
                       ArrayRef<Type> paramTypes, Type resultType,
-                      bool convergent = true, bool isVarArg = false) {
+                      bool convergent = true, bool isVarArg = false,
+                      bool noReturn = false) {
   auto func = dyn_cast_or_null<LLVM::LLVMFuncOp>(
       SymbolTable::lookupSymbolIn(symbolTable, name));
   if (func)
@@ -1926,7 +1927,8 @@ lookupOrCreateSPIRVFn(Operation *symbolTable, StringRef name,
   func.setCConv(LLVM::cconv::CConv::SPIR_FUNC);
   func.setConvergent(convergent);
   func.setNoUnwind(true);
-  func.setWillReturn(true);
+  func.setWillReturn(!noReturn);
+  func.setNoreturn(noReturn);
   return func;
 }
 
@@ -1938,6 +1940,7 @@ static LLVM::CallOp createSPIRVBuiltinCall(Location loc, OpBuilder &builder,
   call.setConvergentAttr(func.getConvergentAttr());
   call.setNoUnwindAttr(func.getNoUnwindAttr());
   call.setWillReturnAttr(func.getWillReturnAttr());
+  call.setNoreturnAttr(func.getNoreturnAttr());
   return call;
 }
 
@@ -2202,6 +2205,38 @@ constexpr StringRef
 ControlBarrierPattern<spirv::INTELControlBarrierWaitOp>::getFuncName() {
   return "_Z31__spirv_ControlBarrierWaitINTELiii";
 }
+
+class KHRAbortPattern : public SPIRVToLLVMConversion<spirv::KHRAbortOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::KHRAbortOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::KHRAbortOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Value message = adaptor.getMessage();
+    Type messageTy = message.getType();
+    if (!isa<IntegerType, Float16Type, Float32Type, Float64Type>(messageTy))
+      return rewriter.notifyMatchFailure(op, "unsupported message type");
+
+    SmallString<24> funcName("_Z16__spirv_AbortKHR");
+    funcName += getTypeMangling(messageTy, /*isSigned=*/false);
+
+    Operation *symbolTable = op->getParentWithTrait<OpTrait::SymbolTable>();
+    Type voidTy = rewriter.getType<LLVM::LLVMVoidType>();
+    LLVM::LLVMFuncOp func =
+        lookupOrCreateSPIRVFn(symbolTable, funcName, messageTy, voidTy,
+                              /*convergent=*/false, /*isVarArg=*/false,
+                              /*noReturn=*/true);
+    // The module may already declare this symbol with another signature.
+    if (func.getFunctionType() !=
+        LLVM::LLVMFunctionType::get(voidTy, messageTy))
+      return rewriter.notifyMatchFailure(op, "AbortKHR signature mismatch");
+
+    createSPIRVBuiltinCall(op.getLoc(), rewriter, func, message);
+    rewriter.replaceOpWithNewOp<LLVM::UnreachableOp>(op);
+    return success();
+  }
+};
 
 /// Converts `spirv.mlir.loop` to LLVM dialect. All blocks within selection
 /// should be reachable for conversion to succeed. The structure of the loop in
@@ -3189,6 +3224,9 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
 
       // Unreachable op
       UnreachablePattern,
+
+      // Abort op
+      KHRAbortPattern,
 
       // Barrier ops
       ControlBarrierPattern<spirv::ControlBarrierOp>,
