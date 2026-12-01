@@ -442,6 +442,22 @@ bool GCNRPTarget::isSaveBeneficial(const GCNRegPressure &SaveRP) const {
   return false;
 }
 
+bool GCNRPTarget::isNetSaveBeneficial(const GCNRegPressure &SaveRP,
+                                      const GCNRegPressure &CostRP) const {
+  RegExcess Excess(MF, RP, *this);
+  if (SaveRP.getSGPRNum() > CostRP.getSGPRNum() && Excess.SGPR != 0)
+    return true;
+  if (SaveRP.getArchVGPRNum() > CostRP.getArchVGPRNum() && Excess.ArchVGPR != 0)
+    return true;
+  if (SaveRP.getAGPRNum() > CostRP.getAGPRNum() && Excess.AGPR != 0)
+    return true;
+  if (UnifiedRF && Excess.VGPR != 0) {
+    return SaveRP.getArchVGPRNum() + SaveRP.getAGPRNum() >
+           CostRP.getArchVGPRNum() + CostRP.getAGPRNum();
+  }
+  return false;
+}
+
 unsigned GCNRPTarget::getNumRegsBenefit(const GCNRegPressure &SaveRP) const {
   RegExcess Excess(MF, RP, *this);
   const unsigned NumVGPRAboveAddrLimit =
