@@ -568,7 +568,6 @@ static PathDiagnosticLocation getLocationForCaller(const StackFrame *SF,
   }
   case CFGElement::ScopeBegin:
   case CFGElement::ScopeEnd:
-    llvm_unreachable("not yet implemented!");
   case CFGElement::LifetimeEnds:
   case CFGElement::FullExprCleanup:
   case CFGElement::LoopExit:
