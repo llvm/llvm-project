@@ -579,13 +579,11 @@ define i1 @sqrt_negative_input_nnan(float nofpclass(nan zero pnorm psub pinf) %a
   ret i1 %cmp
 }
 
-; Infinity and normal, including a pseudo-denormal, have a set explicit integer
+; Infinity and normal (including pseudo-denormals) have a set explicit integer
 ; bit.
 define i80 @x86_fp80__integer_bit_always_set(x86_fp80 nofpclass(nan zero sub) %arg) {
 ; CHECK-LABEL: @x86_fp80__integer_bit_always_set(
-; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
-; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 9223372036854775808
-; CHECK-NEXT:    ret i80 [[AND]]
+; CHECK-NEXT:    ret i80 9223372036854775808
 ;
   %y = bitcast x86_fp80 %arg to i80
   %and = and i80 %y, u0x8000000000000000
@@ -595,9 +593,7 @@ define i80 @x86_fp80__integer_bit_always_set(x86_fp80 nofpclass(nan zero sub) %a
 ; Zero and subnormal have a clear explicit integer bit.
 define i80 @x86_fp80__integer_bit_always_clear(x86_fp80 nofpclass(nan inf norm) %arg) {
 ; CHECK-LABEL: @x86_fp80__integer_bit_always_clear(
-; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
-; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 9223372036854775808
-; CHECK-NEXT:    ret i80 [[AND]]
+; CHECK-NEXT:    ret i80 0
 ;
   %y = bitcast x86_fp80 %arg to i80
   %and = and i80 %y, u0x8000000000000000
@@ -664,9 +660,7 @@ define i1 @x86_fp80__nan_has_non_zero_exponent(x86_fp80 nofpclass(inf zero sub n
 
 define i80 @x86_fp80__exponent_is_all_zeros(x86_fp80 nofpclass(nan inf norm) %arg) {
 ; CHECK-LABEL: @x86_fp80__exponent_is_all_zeros(
-; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
-; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 604444463063240877801472
-; CHECK-NEXT:    ret i80 [[AND]]
+; CHECK-NEXT:    ret i80 0
 ;
   %y = bitcast x86_fp80 %arg to i80
   %and = and i80 %y, u0x7FFF0000000000000000
