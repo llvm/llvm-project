@@ -578,3 +578,187 @@ define i1 @sqrt_negative_input_nnan(float nofpclass(nan zero pnorm psub pinf) %a
   %cmp = icmp slt i32 %y, 0
   ret i1 %cmp
 }
+
+; Infinity and normal, including a pseudo-denormal, have a set explicit integer
+; bit.
+define i80 @x86_fp80__integer_bit_always_set(x86_fp80 nofpclass(nan zero sub) %arg) {
+; CHECK-LABEL: @x86_fp80__integer_bit_always_set(
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 9223372036854775808
+; CHECK-NEXT:    ret i80 [[AND]]
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x8000000000000000
+  ret i80 %and
+}
+
+; Zero and subnormal have a clear explicit integer bit.
+define i80 @x86_fp80__integer_bit_always_clear(x86_fp80 nofpclass(nan inf norm) %arg) {
+; CHECK-LABEL: @x86_fp80__integer_bit_always_clear(
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 9223372036854775808
+; CHECK-NEXT:    ret i80 [[AND]]
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x8000000000000000
+  ret i80 %and
+}
+
+define i80 @x86_fp80__integer_bit_unknown(x86_fp80 nofpclass(nan inf zero) %arg) {
+; CHECK-LABEL: @x86_fp80__integer_bit_unknown(
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 9223372036854775808
+; CHECK-NEXT:    ret i80 [[AND]]
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x8000000000000000
+  ret i80 %and
+}
+
+; Canonical normals have a non-zero exponent, while pseudo-denormals have an all
+; zero exponent.
+define i1 @x86_fp80__pseudo_denormal_all_zero_exponent(x86_fp80 nofpclass(nan inf zero sub) %arg) {
+; CHECK-LABEL: @x86_fp80__pseudo_denormal_all_zero_exponent(
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 604444463063240877801472
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i80 [[AND]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x7FFF0000000000000000
+  %cmp = icmp ne i80 %and, 0
+  ret i1 %cmp
+}
+
+; This may fold since we know that we are dealing with canonical normal values
+; which have a non-zero exponent. However, this would require some expensive
+; analysis to determine and is not worth it.
+define i1 @x86_fp80__canonical_normal_non_zero_exponent(x86_fp80 nofpclass(nan inf zero sub) %arg) {
+; CHECK-LABEL: @x86_fp80__canonical_normal_non_zero_exponent(
+; CHECK-NEXT:    [[CANON:%.*]] = call x86_fp80 @llvm.canonicalize.f80(x86_fp80 [[ARG:%.*]])
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[CANON]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 604444463063240877801472
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i80 [[AND]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %canon = call x86_fp80 @llvm.canonicalize.f80(x86_fp80 %arg)
+  %y = bitcast x86_fp80 %canon to i80
+  %and = and i80 %y, u0x7FFF0000000000000000
+  %cmp = icmp ne i80 %and, 0
+  ret i1 %cmp
+}
+
+; Both canonical and non-canonical NaN have a non-zero exponent.
+define i1 @x86_fp80__nan_has_non_zero_exponent(x86_fp80 nofpclass(inf zero sub norm) %arg) {
+; CHECK-LABEL: @x86_fp80__nan_has_non_zero_exponent(
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 604444463063240877801472
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i80 [[AND]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x7FFF0000000000000000
+  %cmp = icmp ne i80 %and, 0
+  ret i1 %cmp
+}
+
+define i80 @x86_fp80__exponent_is_all_zeros(x86_fp80 nofpclass(nan inf norm) %arg) {
+; CHECK-LABEL: @x86_fp80__exponent_is_all_zeros(
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 604444463063240877801472
+; CHECK-NEXT:    ret i80 [[AND]]
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x7FFF0000000000000000
+  ret i80 %and
+}
+
+define i80 @x86_fp80__fraction_is_all_zeros(x86_fp80 nofpclass(nan sub norm) %arg) {
+; CHECK-LABEL: @x86_fp80__fraction_is_all_zeros(
+; CHECK-NEXT:    ret i80 0
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x7FFFFFFFFFFFFFFF
+  ret i80 %and
+}
+
+define i80 @x86_fp80__fraction_is_all_zeros_but_not_integer_bit(x86_fp80 nofpclass(nan sub norm) %arg) {
+; CHECK-LABEL: @x86_fp80__fraction_is_all_zeros_but_not_integer_bit(
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 9223372036854775808
+; CHECK-NEXT:    ret i80 [[AND]]
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0xFFFFFFFFFFFFFFFF
+  ret i80 %and
+}
+
+; Only infinity is guaranteed to have an all ones exponent for x86_fp80. We
+; don't know any exponent bits for NaN since we do not know if the NaN is
+; canonical or not.
+define i80 @x86_fp80__inf_exponent_is_all_ones(x86_fp80 nofpclass(nan zero sub norm) %arg) {
+; CHECK-LABEL: @x86_fp80__inf_exponent_is_all_ones(
+; CHECK-NEXT:    ret i80 604444463063240877801472
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x7FFF0000000000000000
+  ret i80 %and
+}
+
+; This may fold since we know that we are dealing with a canonical NaN. But this
+; would require some expensive analysis to determine and is not worth it.
+define i80 @x86_fp80__canonical_qnan_has_all_ones_exponent(x86_fp80 nofpclass(snan inf zero sub norm) %arg) {
+; CHECK-LABEL: @x86_fp80__canonical_qnan_has_all_ones_exponent(
+; CHECK-NEXT:    [[CANON:%.*]] = call x86_fp80 @llvm.canonicalize.f80(x86_fp80 [[ARG:%.*]])
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[CANON]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 604444463063240877801472
+; CHECK-NEXT:    ret i80 [[AND]]
+;
+  %canon = call x86_fp80 @llvm.canonicalize.f80(x86_fp80 %arg)
+  %y = bitcast x86_fp80 %canon to i80
+  %and = and i80 %y, u0x7FFF0000000000000000
+  ret i80 %and
+}
+
+define i80 @x86_fp80__qnan_quiet_bit(x86_fp80 nofpclass(snan inf zero sub norm) %arg) {
+; CHECK-LABEL: @x86_fp80__qnan_quiet_bit(
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 4611686018427387904
+; CHECK-NEXT:    ret i80 [[AND]]
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x4000000000000000
+  ret i80 %and
+}
+
+define i80 @x86_fp80__snan_quiet_bit(x86_fp80 nofpclass(qnan inf zero sub norm) %arg) {
+; CHECK-LABEL: @x86_fp80__snan_quiet_bit(
+; CHECK-NEXT:    [[Y:%.*]] = bitcast x86_fp80 [[ARG:%.*]] to i80
+; CHECK-NEXT:    [[AND:%.*]] = and i80 [[Y]], 4611686018427387904
+; CHECK-NEXT:    ret i80 [[AND]]
+;
+  %y = bitcast x86_fp80 %arg to i80
+  %and = and i80 %y, u0x4000000000000000
+  ret i80 %and
+}
+
+define i80 @x86_fp80__fabs_nan(x86_fp80 nofpclass(inf zero sub norm) %arg) {
+; CHECK-LABEL: @x86_fp80__fabs_nan(
+; CHECK-NEXT:    ret i80 0
+;
+  %fabs = call x86_fp80 @llvm.fabs.f80(x86_fp80 %arg)
+  %y = bitcast x86_fp80 %fabs to i80
+  %and = and i80 %y, u0x80000000000000000000
+  ret i80 %and
+}
+
+define i80 @x86_fp80__fneg_fabs_nan(x86_fp80 nofpclass(inf zero sub norm) %arg) {
+; CHECK-LABEL: @x86_fp80__fneg_fabs_nan(
+; CHECK-NEXT:    ret i80 -604462909807314587353088
+;
+  %fabs = call x86_fp80 @llvm.fabs.f80(x86_fp80 %arg)
+  %fneg = fneg x86_fp80 %fabs
+  %y = bitcast x86_fp80 %fneg to i80
+  %and = and i80 %y, u0x80000000000000000000
+  ret i80 %and
+}
