@@ -1520,6 +1520,12 @@ void collectEnclosingConstructTraits(
   llvm::SmallVector<const OpenMPContextFrame *, 4> frames;
   converter.getStateStack().stackWalk<OpenMPContextFrame>(
       [&](OpenMPContextFrame &frame) {
+        // Neither the current evaluation nor the frames outside a reset frame
+        // enclose the code lowered under it.
+        if (frame.isReset()) {
+          evaluation = nullptr;
+          return mlir::WalkResult::interrupt();
+        }
         frames.push_back(&frame);
         return mlir::WalkResult::advance();
       });
@@ -1550,7 +1556,7 @@ void collectEnclosingConstructTraits(
     }
     if (directive == llvm::omp::Directive::OMPD_metadirective)
       for (const OpenMPContextFrame *frame : frames)
-        if (&frame->evaluation == &eval && frame->isReplacement)
+        if (frame->evaluation == &eval && frame->isReplacement)
           return frame->directive;
     return directive;
   };
@@ -1561,7 +1567,7 @@ void collectEnclosingConstructTraits(
     // An ancestor supplies the full source context, including constituents
     // whose bodies also have active frames. Count each construct only once.
     for (auto [index, frame] : llvm::enumerate(frames))
-      if (&frame->evaluation == ancestor)
+      if (frame->evaluation == ancestor)
         usedFrames[index] = true;
     append(*directive);
   }

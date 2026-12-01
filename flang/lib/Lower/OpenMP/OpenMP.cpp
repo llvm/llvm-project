@@ -7117,6 +7117,11 @@ void Fortran::lower::materializeUserReduction(
       ultimate.detailsIf<semantics::UserReductionDetails>();
   if (!userDetails)
     return;
+  // An imported reduction is declared in a module specification part, outside
+  // any construct. Resolve it in that context rather than in the constructs
+  // enclosing the use that materializes it.
+  mlir::SaveStateStack<OpenMPContextFrame> context{converter.getStateStack(),
+                                                   OpenMPContextFrame::Reset{}};
   for (const auto *decl : userDetails->GetDeclList()) {
     const auto *reductionDecl =
         std::get_if<parser::OmpDeclareReductionDirective>(&decl->u);

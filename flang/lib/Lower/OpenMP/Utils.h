@@ -57,16 +57,23 @@ class OpenMPContextFrame
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(OpenMPContextFrame)
 
+  /// Tag for a frame that starts an empty context, for code that belongs to a
+  /// declaration outside any construct but is lowered elsewhere.
+  struct Reset {};
+
   OpenMPContextFrame(const pft::Evaluation &evaluation,
                      llvm::omp::Directive directive, bool isReplacement = false)
-      : evaluation{evaluation}, directive{directive},
+      : evaluation{&evaluation}, directive{directive},
         isReplacement{isReplacement} {}
+  explicit OpenMPContextFrame(Reset) {}
 
-  const pft::Evaluation &evaluation;
-  llvm::omp::Directive directive;
+  bool isReset() const { return !evaluation; }
+
+  const pft::Evaluation *evaluation = nullptr;
+  llvm::omp::Directive directive = llvm::omp::Directive::OMPD_unknown;
   // A replacement records the selected directive for nested evaluations.
   // Other frames record constructs whose regions have already been entered.
-  bool isReplacement;
+  bool isReplacement = false;
 };
 
 struct DeclareTargetCaptureInfo {
@@ -306,7 +313,8 @@ IteratorMapInfo genIteratorMapInfo(
 /// Collect the source OpenMP constructs enclosing \p evaluation in
 /// outermost-to-innermost order. Active metadirective replacements substitute
 /// for their METADIRECTIVE source constructs. A null evaluation uses only
-/// active context frames.
+/// active context frames. While a reset frame is active, only the frames pushed
+/// after it contribute.
 void collectEnclosingConstructTraits(
     AbstractConverter &converter, const pft::Evaluation *evaluation,
     llvm::SmallVectorImpl<llvm::omp::TraitProperty> &constructTraits);
