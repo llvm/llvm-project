@@ -304,7 +304,7 @@ subroutine CheckMergeSelector
   class(base), allocatable :: t, u
   type(base) :: f
   allocate(t, u)
-  ! MERGE result is polymorphic only if both TSOURCE and FSOURCE are
+  ! MERGE result is polymorphic only if both TSOURCE and FSOURCE are polymorphic
   !ERROR: Selector 'merge(t, f, .false.)' in SELECT TYPE statement must be polymorphic
   select type (r => merge(t, f, .false.))
   type is (base)
