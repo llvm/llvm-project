@@ -4042,13 +4042,13 @@ void ExprEngine::ConstructInitList(const Expr *E, ArrayRef<Expr *> Args,
 }
 
 const StackFrame *AccessToCurrAnalysisStep::getCurrStackFrame() const {
-  return EE->getCurrStackFrame();
+  return EE.getCurrStackFrame();
 }
 
 ConstCFGElementRef AccessToCurrAnalysisStep::getCFGElementRef() const {
-  return EE->getCFGElementRef();
+  return EE.getCFGElementRef();
 }
 
 unsigned AccessToCurrAnalysisStep::getNumVisitedCurrent() const {
-  return EE->getNumVisitedCurrent();
+  return EE.getNumVisitedCurrent();
 }
