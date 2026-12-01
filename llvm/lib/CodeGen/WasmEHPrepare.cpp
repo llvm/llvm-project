@@ -338,8 +338,8 @@ void WasmEHPrepareImpl::prepareEHPad(BasicBlock *BB, bool NeedPersonality,
 
   auto *FPI = cast<FuncletPadInst>(BB->getFirstNonPHIIt());
   Instruction *GetExnCI = nullptr, *GetSelectorCI = nullptr;
-  for (auto &U : FPI->uses()) {
-    if (auto *CI = dyn_cast<CallInst>(U.getUser())) {
+  for (Instruction *U : FPI->users()) {
+    if (auto *CI = dyn_cast<CallInst>(U)) {
       if (CI->getCalledOperand() == GetExnF)
         GetExnCI = CI;
       if (CI->getCalledOperand() == GetSelectorF)

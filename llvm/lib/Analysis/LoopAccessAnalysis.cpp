@@ -1851,11 +1851,12 @@ llvm::getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp,
 
 /// Check whether \p AR is a non-wrapping AddRec. If \p Ptr is not nullptr, use
 /// information from the IR pointer value to determine no-wrap. If \p Predicates
-/// is not nullptr add no-wrap assumptions if needed.
+/// is not nullptr add no-wrap assumptions if needed. We also try to prove
+/// no-wrap based on \p Stride.
 static bool
 isNoWrap(PredicatedScalarEvolution &PSE, const SCEVAddRecExpr *AR, Value *Ptr,
          Type *AccessTy, const Loop *L, const DominatorTree &DT,
-         std::optional<int64_t> Stride = std::nullopt,
+         std::optional<int64_t> Stride,
          SmallVectorImpl<const SCEVPredicate *> *Predicates = nullptr) {
   // FIXME: This should probably only return true for NUW.
   if (any(AR->getNoWrapFlags()))
@@ -1882,17 +1883,14 @@ isNoWrap(PredicatedScalarEvolution &PSE, const SCEVAddRecExpr *AR, Value *Ptr,
       return true;
   }
 
-  if (!Stride)
-    Stride = getStrideFromAddRec(AR, L, AccessTy, Ptr, PSE);
-  if (Stride) {
-    // If the null pointer is undefined, then a access sequence which would
-    // otherwise access it can be assumed not to unsigned wrap.  Note that this
-    // assumes the object in memory is aligned to the natural alignment.
-    unsigned AddrSpace = AR->getType()->getPointerAddressSpace();
-    if (!NullPointerIsDefined(L->getHeader()->getParent(), AddrSpace) &&
-        (Stride == 1 || Stride == -1))
-      return true;
-  }
+  // If the null pointer is undefined, then a access sequence which would
+  // otherwise access it can be assumed not to unsigned wrap.  Note that
+  // this assumes the object in memory is aligned to the natural
+  // alignment.
+  Function *F = L->getHeader()->getParent();
+  unsigned AddrSpace = AR->getType()->getPointerAddressSpace();
+  if (!NullPointerIsDefined(F, AddrSpace) && (Stride == 1 || Stride == -1))
+    return true;
 
   ScalarEvolution &SE = *PSE.getSE();
   const SCEVPredicate *WrapPred =
@@ -2165,9 +2163,10 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
       P.setPointer(AR);
     }
 
+    std::optional<int64_t> Stride =
+        getStrideFromAddRec(AR, TheLoop, AccessTy, Ptr, PSE);
     if (!isNoWrap(PSE, AR, RTCheckPtrs.size() == 1 ? Ptr : nullptr, AccessTy,
-                  TheLoop, DT, /*Stride=*/std::nullopt,
-                  Assume ? &Predicates : nullptr))
+                  TheLoop, DT, Stride, Assume ? &Predicates : nullptr))
       return false;
   }
   PSE.addPredicates(Predicates);
@@ -2597,10 +2596,8 @@ llvm::getPtrStride(PredicatedScalarEvolution &PSE, Type *AccessTy, Value *Ptr,
 
   std::optional<int64_t> Stride =
       getStrideFromAddRec(AR, Lp, AccessTy, Ptr, PSE);
-  if (!ShouldCheckWrap || !Stride)
-    return Stride;
-
-  if (isNoWrap(PSE, AR, Ptr, AccessTy, Lp, DT, Stride, Predicates))
+  if (!ShouldCheckWrap || !Stride ||
+      isNoWrap(PSE, AR, Ptr, AccessTy, Lp, DT, Stride, Predicates))
     return Stride;
 
   LLVM_DEBUG(
@@ -3407,9 +3404,8 @@ bool MemoryDepChecker::areDepsSafe(const DepCandidates &DepCands,
             mergeInStatus(Dependence::isSafeForVectorization(Type));
 
             // Gather dependences unless we accumulated -max-dependences
-            // dependences.  In that case return as soon as we find the first
-            // unsafe dependence.  This puts a limit on this quadratic
-            // algorithm.
+            // dependences. After that, keep checking without recording until a
+            // dependence is Unsafe.
             if (RecordDependences) {
               if (Type != Dependence::NoDep)
                 Dependences.emplace_back(A.second, B.second, Type);
@@ -3421,7 +3417,8 @@ bool MemoryDepChecker::areDepsSafe(const DepCandidates &DepCands,
                            << "Too many dependences, stopped recording\n");
               }
             }
-            if (!RecordDependences && !isSafeForVectorization())
+            if (!RecordDependences &&
+                Status == VectorizationSafetyStatus::Unsafe)
               return false;
           }
         ++OI;
@@ -4035,7 +4032,13 @@ void LoopAccessInfo::collectStridedAccess(Value *MemAccess) {
   if (!StrideExpr)
     return;
 
-  if (match(StrideExpr, m_scev_UndefOrPoison()))
+  const SCEV *StrideOp = StrideExpr;
+  if (const auto *C = dyn_cast<SCEVIntegralCastExpr>(StrideOp))
+    StrideOp = C->getOperand();
+  const auto *StrideBase = cast<SCEVUnknown>(StrideOp);
+  // Don't version undef/poison strides: users of the map replace uses of the
+  // stride value, but undef/poison don't have use-lists.
+  if (match(StrideBase, m_scev_UndefOrPoison()))
     return;
 
   LLVM_DEBUG(dbgs() << "LAA: Found a strided access that is a candidate for "
@@ -4088,14 +4091,9 @@ void LoopAccessInfo::collectStridedAccess(Value *MemAccess) {
   }
   LLVM_DEBUG(dbgs() << "LAA: Found a strided access that we can version.\n");
 
-  // Strip back off the integer cast, and check that our result is a
-  // SCEVUnknown as we expect.
-  const SCEV *StrideBase = StrideExpr;
-  if (const auto *C = dyn_cast<SCEVIntegralCastExpr>(StrideBase))
-    StrideBase = C->getOperand();
   assert(SE->isLoopInvariant(StrideBase, TheLoop) &&
          "users of the map rely on the stride being loop invariant");
-  SymbolicStrides[Ptr] = cast<SCEVUnknown>(StrideBase);
+  SymbolicStrides[Ptr] = StrideBase;
 }
 
 LoopAccessInfo::LoopAccessInfo(Loop *L, ScalarEvolution *SE,
