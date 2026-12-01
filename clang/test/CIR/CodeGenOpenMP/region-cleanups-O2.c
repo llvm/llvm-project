@@ -76,6 +76,26 @@ void local_in_master(int n) {
 // CIR-NEXT:      omp.terminator
 // CIR-NEXT:    }
 
+// Same for a single region.
+void local_in_single(int n) {
+#pragma omp single
+  {
+    int x = n;
+    use(x);
+  }
+}
+
+// CIR-LABEL: cir.func{{.*}}@local_in_single
+// CIR:         omp.single {
+// CIR:           %[[X:.*]] = cir.alloca "x"
+// CIR:           cir.lifetime.start %[[X]]
+// CIR:           cir.cleanup.scope {
+// CIR:           } cleanup normal {
+// CIR:             cir.lifetime.end %[[X]]
+// CIR:           }
+// CIR-NEXT:      omp.terminator
+// CIR-NEXT:    }
+
 // A local declared before the construct puts the omp.parallel inside the
 // local's cleanup scope, which must still be flattened.
 int local_before_parallel(void) {
