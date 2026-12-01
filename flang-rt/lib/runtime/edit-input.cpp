@@ -48,6 +48,54 @@ static RT_API_ATTRS bool CheckCompleteListDirectedField(
   return true;
 }
 
+enum class BOZChar { Digit, Skip, End, Bad };
+
+// Classifies a character of a B/O/Z input field after the leading zeroes;
+// for a digit, also returns its value.
+template <int LOG2_BASE>
+static RT_API_ATTRS BOZChar ClassifyBOZChar(
+    char32_t ch, const DataEdit &edit, int &digit) {
+  if (ch == ' ' || ch == '\t') {
+    if (edit.modes.editingFlags & blankZero) {
+      ch = '0'; // BZ mode - treat blank as if it were zero
+    } else {
+      return BOZChar::Skip;
+    }
+  }
+  if (ch >= '0' && ch <= '1') {
+    digit = ch - '0';
+  } else if (LOG2_BASE >= 3 && ch >= '2' && ch <= '7') {
+    digit = ch - '0';
+  } else if (LOG2_BASE >= 4 && ch >= '8' && ch <= '9') {
+    digit = ch - '0';
+  } else if (LOG2_BASE >= 4 && ch >= 'A' && ch <= 'F') {
+    digit = ch + 10 - 'A';
+  } else if (LOG2_BASE >= 4 && ch >= 'a' && ch <= 'f') {
+    digit = ch + 10 - 'a';
+  } else if (ch == edit.modes.GetSeparatorChar()) {
+    return BOZChar::End; // end non-list-directed field early
+  } else {
+    return BOZChar::Bad;
+  }
+  return BOZChar::Digit;
+}
+
+// Counts a digit and the significant bits of the digits so far.
+template <int LOG2_BASE>
+static RT_API_ATTRS void CountBOZDigit(
+    int digit, int &digits, int &significantBits) {
+  if (digits++ == 0) {
+    significantBits = digit >= 8 ? 4 : digit >= 4 ? 3 : digit >= 2 ? 2 : 1;
+  } else {
+    significantBits += LOG2_BASE;
+  }
+}
+
+static RT_API_ATTRS void SignalBadBOZChar(IoStatementState &io, char32_t ch) {
+  io.GetIoErrorHandler().SignalError(
+      "Bad character '%lc' in B/O/Z input field", ch);
+}
+
 // Single-pass B/O/Z input into a target of at most 8 bytes, accumulating
 // the value in a 64-bit integer.  The field must be buffered: NextInField()
 // counts characters for SIZE= only through a buffered FastAsciiField.
@@ -64,48 +112,19 @@ static RT_API_ATTRS bool EditSmallBOZInput(IoStatementState &io,
   int digits{0};
   int significantBits{0};
   std::uint64_t value{0};
-  char32_t comma{edit.modes.GetSeparatorChar()};
   for (; next; next = io.NextInField(remaining, edit, &fastField)) {
-    char32_t ch{*next};
-    if (ch == ' ' || ch == '\t') {
-      if (edit.modes.editingFlags & blankZero) {
-        ch = '0'; // BZ mode - treat blank as if it were zero
-      } else {
-        continue;
-      }
-    }
     int digit{0};
-    if (ch >= '0' && ch <= '1') {
-      digit = ch - '0';
-    } else if (LOG2_BASE >= 3 && ch >= '2' && ch <= '7') {
-      digit = ch - '0';
-    } else if (LOG2_BASE >= 4 && ch >= '8' && ch <= '9') {
-      digit = ch - '0';
-    } else if (LOG2_BASE >= 4 && ch >= 'A' && ch <= 'F') {
-      digit = ch + 10 - 'A';
-    } else if (LOG2_BASE >= 4 && ch >= 'a' && ch <= 'f') {
-      digit = ch + 10 - 'a';
-    } else if (ch == comma) {
-      break; // end non-list-directed field early
-    } else {
+    BOZChar kind{ClassifyBOZChar<LOG2_BASE>(*next, edit, digit)};
+    if (kind == BOZChar::Skip) {
+      continue;
+    } else if (kind == BOZChar::End) {
+      break;
+    } else if (kind == BOZChar::Bad) {
       io.GotChar(fastField.got());
-      io.GetIoErrorHandler().SignalError(
-          "Bad character '%lc' in B/O/Z input field", ch);
+      SignalBadBOZChar(io, *next);
       return false;
     }
-    if (digits++ == 0) {
-      if (ch >= '0' && ch <= '1') {
-        significantBits = 1;
-      } else if (ch >= '2' && ch <= '3') {
-        significantBits = 2;
-      } else if (ch >= '4' && ch <= '7') {
-        significantBits = 3;
-      } else {
-        significantBits = 4;
-      }
-    } else {
-      significantBits += LOG2_BASE;
-    }
+    CountBOZDigit<LOG2_BASE>(digit, digits, significantBits);
     value = (value << LOG2_BASE) | static_cast<std::uint64_t>(digit);
   }
   io.GotChar(fastField.got());
@@ -147,41 +166,18 @@ static RT_API_ATTRS bool EditBOZInput(
   // Count significant digits after any leading white space & zeroes
   int digits{0};
   int significantBits{0};
-  char32_t comma{edit.modes.GetSeparatorChar()};
   for (; next; next = io.NextInField(remaining, edit)) {
-    char32_t ch{*next};
-    if (ch == ' ' || ch == '\t') {
-      if (edit.modes.editingFlags & blankZero) {
-        ch = '0'; // BZ mode - treat blank as if it were zero
-      } else {
-        continue;
-      }
-    }
-    if (ch >= '0' && ch <= '1') {
-    } else if (LOG2_BASE >= 3 && ch >= '2' && ch <= '7') {
-    } else if (LOG2_BASE >= 4 && ch >= '8' && ch <= '9') {
-    } else if (LOG2_BASE >= 4 && ch >= 'A' && ch <= 'F') {
-    } else if (LOG2_BASE >= 4 && ch >= 'a' && ch <= 'f') {
-    } else if (ch == comma) {
-      break; // end non-list-directed field early
-    } else {
-      io.GetIoErrorHandler().SignalError(
-          "Bad character '%lc' in B/O/Z input field", ch);
+    int digit{0};
+    BOZChar kind{ClassifyBOZChar<LOG2_BASE>(*next, edit, digit)};
+    if (kind == BOZChar::Skip) {
+      continue;
+    } else if (kind == BOZChar::End) {
+      break;
+    } else if (kind == BOZChar::Bad) {
+      SignalBadBOZChar(io, *next);
       return false;
     }
-    if (digits++ == 0) {
-      if (ch >= '0' && ch <= '1') {
-        significantBits = 1;
-      } else if (ch >= '2' && ch <= '3') {
-        significantBits = 2;
-      } else if (ch >= '4' && ch <= '7') {
-        significantBits = 3;
-      } else {
-        significantBits = 4;
-      }
-    } else {
-      significantBits += LOG2_BASE;
-    }
+    CountBOZDigit<LOG2_BASE>(digit, digits, significantBits);
   }
   auto significantBytes{static_cast<std::size_t>(significantBits + 7) / 8};
   if (significantBytes > bytes) {
