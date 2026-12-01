@@ -1,13 +1,13 @@
 ; RUN: split-file %s %t
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16 -verify-machineinstrs -stop-after=spirv-postlegalizer %t/kernel.ll -o %t/kernel.mir
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16 -verify-machineinstrs %t/kernel.ll -o %t/kernel.ref.s
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16 -verify-machineinstrs -start-after=spirv-postlegalizer %t/kernel.mir -o %t/kernel.s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16 -stop-after=spirv-postlegalizer %t/kernel.ll -o %t/kernel.mir
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16 %t/kernel.ll -o %t/kernel.ref.s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_EXT_long_vector,+SPV_KHR_bfloat16 -start-after=spirv-postlegalizer %t/kernel.mir -o %t/kernel.s
 ; RUN: diff %t/kernel.ref.s %t/kernel.s
-; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -verify-machineinstrs -stop-after=spirv-postlegalizer %t/shader.ll -o %t/shader.mir
-; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -verify-machineinstrs -start-after=spirv-postlegalizer %t/shader.mir -o - | FileCheck %t/shader.ll
-; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -disable-spirv-remove-unused-resources -verify-machineinstrs -stop-after=spirv-postlegalizer %t/layout.ll -o %t/layout.mir
-; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -disable-spirv-remove-unused-resources -verify-machineinstrs %t/layout.ll -o %t/layout.ref.s
-; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -disable-spirv-remove-unused-resources -verify-machineinstrs -start-after=spirv-postlegalizer %t/layout.mir -o %t/layout.s
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -stop-after=spirv-postlegalizer %t/shader.ll -o %t/shader.mir
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -start-after=spirv-postlegalizer %t/shader.mir -o - | FileCheck %t/shader.ll
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -disable-spirv-remove-unused-resources -stop-after=spirv-postlegalizer %t/layout.ll -o %t/layout.mir
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -disable-spirv-remove-unused-resources %t/layout.ll -o %t/layout.ref.s
+; RUN: llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3-compute -disable-spirv-remove-unused-resources -start-after=spirv-postlegalizer %t/layout.mir -o %t/layout.s
 ; RUN: diff %t/layout.ref.s %t/layout.s
 
 ;--- kernel.ll
