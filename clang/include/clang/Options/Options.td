@@ -1937,7 +1937,7 @@ def fsanitize_compilation_dir_EQ : Joined<["-"], "fsanitize-compilation-dir=">,
     MarshallingInfoString<CodeGenOpts<"SanitizeCompilationDir">>;
 def ffile_compilation_dir_EQ : Joined<["-"], "ffile-compilation-dir=">, Group<f_Group>,
     Visibility<[ClangOption, CLOption, DXCOption]>,
-    HelpText<"The compilation directory to embed in the debug info and coverage mapping.">;
+    HelpText<"The compilation directory to embed in the debug info or the binary.">;
 defm debug_info_for_profiling : BoolFOption<"debug-info-for-profiling",
   CodeGenOpts<"DebugInfoForProfiling">, DefaultFalse,
   PosFlag<SetTrue, [], [ClangOption, CC1Option, FlangOption, FC1Option],
