@@ -183,7 +183,7 @@ define dso_local void @store_atomic_half_aligned_unordered_const(ptr %ptr) {
 ; -O0:    strh w8, [x0]
 ;
 ; -O1-LABEL: store_atomic_half_aligned_unordered_const:
-; -O1:    str h0, [x0]
+; -O1:    strh wzr, [x0]
     store atomic half 0.000000e+00, ptr %ptr unordered, align 2
     ret void
 }
@@ -200,7 +200,7 @@ define dso_local void @store_atomic_half_aligned_monotonic_const(ptr %ptr) {
 ; -O0:    strh w8, [x0]
 ;
 ; -O1-LABEL: store_atomic_half_aligned_monotonic_const:
-; -O1:    str h0, [x0]
+; -O1:    strh wzr, [x0]
     store atomic half 0.000000e+00, ptr %ptr monotonic, align 2
     ret void
 }
@@ -251,7 +251,7 @@ define dso_local void @store_atomic_bfloat_aligned_unordered_const(ptr %ptr) {
 ; -O0:    strh w8, [x0]
 ;
 ; -O1-LABEL: store_atomic_bfloat_aligned_unordered_const:
-; -O1:    str h0, [x0]
+; -O1:    strh wzr, [x0]
     store atomic bfloat 0.000000e+00, ptr %ptr unordered, align 2
     ret void
 }
@@ -268,7 +268,7 @@ define dso_local void @store_atomic_bfloat_aligned_monotonic_const(ptr %ptr) {
 ; -O0:    strh w8, [x0]
 ;
 ; -O1-LABEL: store_atomic_bfloat_aligned_monotonic_const:
-; -O1:    str h0, [x0]
+; -O1:    strh wzr, [x0]
     store atomic bfloat 0.000000e+00, ptr %ptr monotonic, align 2
     ret void
 }
@@ -319,7 +319,7 @@ define dso_local void @store_atomic_float_aligned_unordered_const(ptr %ptr) {
 ; -O0:    str w8, [x0]
 ;
 ; -O1-LABEL: store_atomic_float_aligned_unordered_const:
-; -O1:    str s0, [x0]
+; -O1:    str wzr, [x0]
     store atomic float 0.000000e+00, ptr %ptr unordered, align 4
     ret void
 }
@@ -336,7 +336,7 @@ define dso_local void @store_atomic_float_aligned_monotonic_const(ptr %ptr) {
 ; -O0:    str w8, [x0]
 ;
 ; -O1-LABEL: store_atomic_float_aligned_monotonic_const:
-; -O1:    str s0, [x0]
+; -O1:    str wzr, [x0]
     store atomic float 0.000000e+00, ptr %ptr monotonic, align 4
     ret void
 }
@@ -387,7 +387,7 @@ define dso_local void @store_atomic_double_aligned_unordered_const(ptr %ptr) {
 ; -O0:    str x8, [x0]
 ;
 ; -O1-LABEL: store_atomic_double_aligned_unordered_const:
-; -O1:    str d0, [x0]
+; -O1:    str xzr, [x0]
     store atomic double 0.000000e+00, ptr %ptr unordered, align 8
     ret void
 }
@@ -404,7 +404,7 @@ define dso_local void @store_atomic_double_aligned_monotonic_const(ptr %ptr) {
 ; -O0:    str x8, [x0]
 ;
 ; -O1-LABEL: store_atomic_double_aligned_monotonic_const:
-; -O1:    str d0, [x0]
+; -O1:    str xzr, [x0]
     store atomic double 0.000000e+00, ptr %ptr monotonic, align 8
     ret void
 }
