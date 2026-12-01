@@ -153,3 +153,31 @@ entry:
   %0 = load i32, ptr %arrayidx, align 4
   ret i32 %0
 }
+
+;; A 32-bit table on an i64 whose high bits may be set.
+
+@ctz_widened.table = internal unnamed_addr constant [32 x i32] [i32 0, i32 1, i32 28, i32 2, i32 29, i32 14, i32 24, i32 3, i32 30, i32 22, i32 20, i32 15, i32 25, i32 17, i32 4, i32 8, i32 31, i32 27, i32 13, i32 23, i32 21, i32 19, i32 16, i32 7, i32 26, i32 12, i32 18, i32 6, i32 11, i32 5, i32 10, i32 9], align 4
+
+define i32 @ctz_widened_unknown_high(i64 %x) {
+  %neg = sub i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; Same, bit 32 may be set.
+define i32 @ctz_widened_33bits(i64 %y) {
+  %x = and i64 %y, 8589934591
+  %neg = sub nsw i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul nuw nsw i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}

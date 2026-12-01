@@ -876,12 +876,13 @@ static bool foldSqrt(CallInst *Call, LibFunc Func, TargetTransformInfo &TTI,
 
 // Check if this array of constants represents a cttz table.
 // Iterate over the elements from \p Table by trying to find/match all
-// the numbers from 0 to \p InputBits that should represent cttz results.
+// the numbers from 0 to \p MaxActiveBits that should represent cttz results.
+// \p MaxActiveBits is the number of low bits of the input that can be set.
 static bool isCTTZTable(Constant *Table, const APInt &Mul, const APInt &Shift,
                         const APInt &AndMask, Type *AccessTy,
-                        unsigned InputBits, const APInt &GEPIdxFactor,
-                        const DataLayout &DL) {
-  for (unsigned Idx = 0; Idx < InputBits; Idx++) {
+                        unsigned InputBits, unsigned MaxActiveBits,
+                        const APInt &GEPIdxFactor, const DataLayout &DL) {
+  for (unsigned Idx = 0; Idx < MaxActiveBits; Idx++) {
     APInt Index =
         (APInt::getOneBitSet(InputBits, Idx) * Mul).lshr(Shift) & AndMask;
     ConstantInt *C = dyn_cast_or_null<ConstantInt>(
@@ -959,7 +960,9 @@ static bool isCTTZTable(Constant *Table, const APInt &Mul, const APInt &Shift,
 static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
                                          GlobalVariable *GVTable, Value *GepIdx,
                                          const APInt &GEPScale,
-                                         const DataLayout &DL) {
+                                         const DataLayout &DL,
+                                         AssumptionCache &AC,
+                                         const DominatorTree &DT) {
   Value *X1;
   const APInt *MulConst, *ShiftConst, *AndCst = nullptr;
   // Check that the gep variable index is ((x & -x) * MulConst) >> ShiftConst.
@@ -977,10 +980,18 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
   if (InputBits != 16 && InputBits != 32 && InputBits != 64 && InputBits != 128)
     return false;
 
+  // Only check the bits of x that can be set, e.g. the low 32 bits when a
+  // 32-bit cttz has been widened to i64 on a zero-extended value.
+  unsigned MaxActiveBits = computeKnownBits(X1, SimplifyQuery(DL, &DT, &AC, LI))
+                               .countMaxActiveBits();
+  if (MaxActiveBits == 0)
+    return false;
+
   if (!GEPScale.isIntN(InputBits) ||
       !isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
                    AndCst ? *AndCst : APInt::getAllOnes(InputBits), AccessType,
-                   InputBits, GEPScale.zextOrTrunc(InputBits), DL))
+                   InputBits, MaxActiveBits, GEPScale.zextOrTrunc(InputBits),
+                   DL))
     return false;
 
   ConstantInt *ZeroTableElem = cast<ConstantInt>(
@@ -1220,7 +1231,7 @@ static bool tryToRecognizeTableBasedLog2(LoadInst *LI, Type *AccessType,
     // pass an all-ones mask).
     if (!isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
                      APInt::getAllOnes(InputBits), AccessType, InputBits,
-                     GEPScale.zextOrTrunc(InputBits), DL))
+                     InputBits, GEPScale.zextOrTrunc(InputBits), DL))
       return false;
   } else {
     if (!isLog2Table(GVTable->getInitializer(), *MulConst, *ShiftConst,
@@ -1368,7 +1379,9 @@ static bool tryToRecognizeTableBasedLowBitsMask(LoadInst *LI, Type *AccessType,
 // try the specific matches.
 static bool tryToRecognizeTableBasedPatterns(Instruction &I,
                                              const DataLayout &DL,
-                                             TargetTransformInfo &TTI) {
+                                             TargetTransformInfo &TTI,
+                                             AssumptionCache &AC,
+                                             const DominatorTree &DT) {
   LoadInst *LI = dyn_cast<LoadInst>(&I);
   if (!LI)
     return false;
@@ -1395,7 +1408,7 @@ static bool tryToRecognizeTableBasedPatterns(Instruction &I,
   auto [GepIdx, GEPScale] = VarOffsets.front();
 
   if (tryToRecognizeTableBasedCttz(LI, AccessType, GVTable, GepIdx, GEPScale,
-                                   DL))
+                                   DL, AC, DT))
     return true;
 
   if (tryToRecognizeTableBasedCtpop(LI, AccessType, GVTable, GepIdx, GEPScale,
@@ -2702,7 +2715,7 @@ static bool foldUnusualPatterns(Function &F, DominatorTree &DT,
         MadeChange |= foldMulHigh(I);
         break;
       case Instruction::Load:
-        MadeChange |= tryToRecognizeTableBasedPatterns(I, DL, TTI);
+        MadeChange |= tryToRecognizeTableBasedPatterns(I, DL, TTI, AC, DT);
         MadeChange |= foldPatternedLoads(I, DL);
         break;
       case Instruction::Or:
