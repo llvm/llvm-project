@@ -1684,7 +1684,7 @@ define <vscale x 4 x i32> @vpmerge_add_zext(<vscale x 4 x i1> %mask1, <vscale x 
 ; CHECK-NEXT:    ret
   %zext = zext <vscale x 4 x i1> %mask2 to <vscale x 4 x i32>
   %add = add <vscale x 4 x i32> %x, %zext
-  %merge = call <vscale x 4 x i32> @llvm.vp.merge.nxv4i32(<vscale x 4 x i1> %mask1, <vscale x 4 x i32> %add, <vscale x 4 x i32> %x, i32 %evl)
+  %merge = call <vscale x 4 x i32> @llvm.vp.merge(<vscale x 4 x i1> %mask1, <vscale x 4 x i32> %add, <vscale x 4 x i32> %x, i32 %evl)
   ret <vscale x 4 x i32> %merge
 }
 
@@ -1698,7 +1698,7 @@ define <vscale x 4 x i32> @vpmerge_select(<vscale x 4 x i1> %mask1, <vscale x 4 
 ; CHECK-NEXT:    vmerge.vvm v8, v10, v12, v0
 ; CHECK-NEXT:    ret
   %sel = select <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %y, <vscale x 4 x i32> %x
-  %merge = call <vscale x 4 x i32> @llvm.vp.merge.nxv4i32(<vscale x 4 x i1> %mask1, <vscale x 4 x i32> %sel, <vscale x 4 x i32> %x, i32 %evl)
+  %merge = call <vscale x 4 x i32> @llvm.vp.merge(<vscale x 4 x i1> %mask1, <vscale x 4 x i32> %sel, <vscale x 4 x i32> %x, i32 %evl)
   ret <vscale x 4 x i32> %merge
 }
 
@@ -1712,6 +1712,6 @@ define <vscale x 4 x i32> @vpmerge_select_inverted(<vscale x 4 x i1> %mask1, <vs
 ; CHECK-NEXT:    vmerge.vvm v8, v10, v12, v0
 ; CHECK-NEXT:    ret
   %sel = select <vscale x 4 x i1> %mask2, <vscale x 4 x i32> %x, <vscale x 4 x i32> %y
-  %merge = call <vscale x 4 x i32> @llvm.vp.merge.nxv4i32(<vscale x 4 x i1> %mask1, <vscale x 4 x i32> %sel, <vscale x 4 x i32> %x, i32 %evl)
+  %merge = call <vscale x 4 x i32> @llvm.vp.merge(<vscale x 4 x i1> %mask1, <vscale x 4 x i32> %sel, <vscale x 4 x i32> %x, i32 %evl)
   ret <vscale x 4 x i32> %merge
 }
