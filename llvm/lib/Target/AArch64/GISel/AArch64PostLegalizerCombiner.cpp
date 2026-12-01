@@ -555,7 +555,7 @@ bool matchAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
     if (!C)
       return false;
     // Only the low EltBits of each element matter.
-    APInt V = C->Value.zextOrTrunc(EltBits);
+    APInt V = C->Value.trunc(EltBits);
     if (V.isAllOnes())
       continue;
     if (!V.isZero() || ZeroLane)
@@ -571,15 +571,9 @@ bool matchAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
 void applyAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
                           MachineIRBuilder &B,
                           std::pair<Register, unsigned> &MatchInfo) {
-  B.setInstrAndDebugLoc(MI);
   Register Dst = MI.getOperand(0).getReg();
   LLT EltTy = MRI.getType(Dst).getElementType();
-  // 8- and 16-bit constants are not legal, so build a 32-bit zero and truncate.
-  Register Zero =
-      EltTy.getSizeInBits() < 32
-          ? B.buildTrunc(EltTy, B.buildConstant(EltTy.changeElementSize(32), 0))
-                .getReg(0)
-          : B.buildConstant(EltTy, 0).getReg(0);
+  Register Zero = B.buildConstant(EltTy, 0).getReg(0);
   auto Lane = B.buildConstant(LLT::integer(64), MatchInfo.second);
   B.buildInsertVectorElement(Dst, MatchInfo.first, Zero, Lane);
   MI.eraseFromParent();
