@@ -126,6 +126,7 @@ function(_get_compile_options_from_config output_var)
 
   libc_add_definition(config_options "LIBC_COPT_STRING_LENGTH_IMPL=${LIBC_CONF_STRING_LENGTH_IMPL}")
   libc_add_definition(config_options "LIBC_COPT_FIND_FIRST_CHARACTER_IMPL=${LIBC_CONF_FIND_FIRST_CHARACTER_IMPL}")
+  libc_add_definition(config_options "LIBC_COPT_STRCMP_IMPL=${LIBC_CONF_STRCMP_IMPL}")
 
   if(LIBC_CONF_MEMSET_X86_USE_SOFTWARE_PREFETCHING)
     libc_add_definition(config_options "LIBC_COPT_MEMSET_X86_USE_SOFTWARE_PREFETCHING")
@@ -172,6 +173,12 @@ function(_get_compile_options_from_config output_var)
 
   if(LIBC_CONF_WCTYPE_MODE)
     libc_add_definition(config_options "LIBC_CONF_WCTYPE_MODE=${LIBC_CONF_WCTYPE_MODE}")
+  endif()
+
+  libc_add_definition(config_options "LIBC_CONF_DEFAULT_LOCALE=\"${LIBC_CONF_DEFAULT_LOCALE}\"")
+
+  if(LIBC_CONF_ENABLE_RUNTIME_LOCALE)
+    libc_add_definition(config_options "LIBC_CONF_ENABLE_RUNTIME_LOCALE")
   endif()
 
   if(LIBC_CONF_RAW_MUTEX_DEFAULT_SPIN_COUNT)
@@ -321,6 +328,12 @@ function(_get_common_compile_options_impl output_var)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
       # Silence this warning because _Complex is a part of C99.
       list(APPEND compile_options "-fext-numeric-literals")
+      if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "11.0.0")
+        # AllocChecker's operator new overloads inline malloc/aligned_alloc
+        # while C++ forbids marking replaceable operator delete inline, causing
+        # GCC to report false-positive -Wmismatched-new-delete diagnostics.
+        list(APPEND compile_options "-Wno-mismatched-new-delete")
+      endif()
     else()
       list(APPEND compile_options "-Wno-c99-extensions")
       list(APPEND compile_options "-Wno-gnu-imaginary-constant")

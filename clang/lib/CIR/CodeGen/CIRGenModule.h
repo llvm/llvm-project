@@ -17,6 +17,7 @@
 #include "CIRGenCUDARuntime.h"
 #include "CIRGenCall.h"
 #include "CIRGenOpenMPRuntime.h"
+#include "CIRGenTBAA.h"
 #include "CIRGenTypeCache.h"
 #include "CIRGenTypes.h"
 #include "CIRGenVTables.h"
@@ -112,6 +113,9 @@ private:
 
   /// Holds the OpenMP runtime
   std::unique_ptr<CIRGenOpenMPRuntime> openMPRuntime;
+
+  /// Holds the TBAA information, if TBAA is enabled.
+  std::unique_ptr<CIRGenTBAA> tbaa;
 
   /// Per-function codegen information. Updated everytime emitCIR is called
   /// for FunctionDecls's.
@@ -541,10 +545,12 @@ public:
   /// with codegen.
   clang::CharUnits getNaturalTypeAlignment(clang::QualType t,
                                            LValueBaseInfo *baseInfo = nullptr,
+                                           TBAAAccessInfo *tbaaInfo = nullptr,
                                            bool forPointeeType = false);
   clang::CharUnits
   getNaturalPointeeTypeAlignment(clang::QualType t,
-                                 LValueBaseInfo *baseInfo = nullptr);
+                                 LValueBaseInfo *baseInfo = nullptr,
+                                 TBAAAccessInfo *tbaaInfo = nullptr);
 
   /// Returns the minimum object size for an object of the given class type
   /// (or a class derived from it).
@@ -555,6 +561,46 @@ public:
     if (CXXRecordDecl *rd = ty->getAsCXXRecordDecl())
       return getMinimumClassObjectSize(rd);
     return getASTContext().getTypeSizeInChars(ty);
+  }
+
+  /// Returns the type descriptor used to describe accesses to objects of the
+  /// given type, or null if TBAA is disabled.
+  cir::TBAATypeDescriptorAttr getTBAATypeInfo(QualType qty);
+
+  /// Returns the TBAA information that describes an access to an object of the
+  /// given type.
+  TBAAAccessInfo getTBAAAccessInfo(QualType accessType);
+
+  /// Returns the type descriptor that describes the given base access type, or
+  /// null if the type is not suitable for use in TBAA access tags.
+  cir::TBAATypeDescriptorAttr getTBAABaseTypeInfo(QualType qty);
+
+  /// Returns the TBAA access tag for the given memory access.
+  cir::TBAATagAttr getTBAAAccessTagInfo(TBAAAccessInfo tbaaInfo);
+
+  /// Returns the merged TBAA information for the purpose of type casts.
+  TBAAAccessInfo mergeTBAAInfoForCast(TBAAAccessInfo sourceInfo,
+                                      TBAAAccessInfo targetInfo);
+
+  /// Returns the merged TBAA information for the purpose of conditional
+  /// operator.
+  TBAAAccessInfo mergeTBAAInfoForConditionalOperator(TBAAAccessInfo infoA,
+                                                     TBAAAccessInfo infoB);
+
+  /// Returns the TBAA information for an access with a given base lvalue.
+  TBAAAccessInfo getTBAAInfoForSubobject(LValue base, QualType accessType) {
+    if (base.getTBAAInfo().isMayAlias())
+      return TBAAAccessInfo::getMayAliasInfo();
+    return getTBAAAccessInfo(accessType);
+  }
+
+  /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op.
+  template <typename OpTy>
+  void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
+    static_assert(llvm::is_one_of<OpTy, cir::LoadOp, cir::StoreOp>::value,
+                  "expected a load or a store");
+    if (cir::TBAATagAttr tag = getTBAAAccessTagInfo(tbaaInfo))
+      op.setTbaaAttr(tag);
   }
 
   /// TODO: Add TBAAAccessInfo
@@ -656,6 +702,11 @@ public:
   /// to the given function.  This will apply a pointer signature if
   /// necessary, caching the result for the given function.
   cir::FuncOp getFunctionPointer(GlobalDecl GD);
+
+  /// Return true if a vtable with the given linkage may have more than one
+  /// address in the program, in which case its address is insignificant and it
+  /// can be marked unnamed_addr.
+  bool mayVTableBeDuplicated(cir::GlobalLinkageKind linkage) const;
 
   // Return whether RTTI information should be emitted for this target.
   bool shouldEmitRTTI(bool forEH = false) {
@@ -1005,6 +1056,13 @@ public:
   /// Emits AMDGPU specific Metadata.
   void emitAMDGPUMetadata();
 
+  /// Build (or fetch from the dedup cache) the args ArrayAttr for an
+  /// annotation. Returns the empty ArrayAttr when the annotation has none.
+  mlir::ArrayAttr getOrCreateAnnotationArgs(const clang::AnnotateAttr *attr);
+
+  /// Create cir::AnnotationAttr for a single AnnotateAttr.
+  cir::AnnotationAttr emitAnnotateAttr(const clang::AnnotateAttr *aa);
+
   /// Add global annotations for a global value (GlobalOp or FuncOp).
   void addGlobalAnnotations(const clang::ValueDecl *d, mlir::Operation *gv);
 
@@ -1034,13 +1092,6 @@ private:
 
   /// Emit all the global annotations.
   void emitGlobalAnnotations();
-
-  /// Build (or fetch from the dedup cache) the args ArrayAttr for an
-  /// annotation. Returns the empty ArrayAttr when the annotation has none.
-  mlir::ArrayAttr getOrCreateAnnotationArgs(const clang::AnnotateAttr *attr);
-
-  /// Create cir::AnnotationAttr for a single AnnotateAttr on a global.
-  cir::AnnotationAttr emitAnnotateAttr(const clang::AnnotateAttr *aa);
 };
 } // namespace CIRGen
 
