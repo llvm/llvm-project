@@ -184,6 +184,8 @@ bool CSEDriver::hasOtherSideEffectingOpInBetween(Operation *fromOp,
   cast<MemoryEffectOpInterface>(fromOp).getEffects(readEffects);
   auto getEffects = [](Operation *op) {
     LDBG() << "CSE checking effects: " << op->getName();
+    // TODO: Cache recursive effects in shared infrastructure to avoid quadratic
+    // walks when CSE also visits nested operations.
     return getEffectsRecursively(op);
   };
   auto canConflict = [&](const auto &effects) {
