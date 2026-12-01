@@ -76,7 +76,7 @@ LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
   auto LdWhereIt = std::next(VecUtils::getLowest(Loads)->getIterator());
   auto *VecL =
       LoadInst::create(Ty, LdPtr, LdAlign, LdWhereIt, *Ctx, "VecIinitL");
-  Utils::propagateMetadata(VecL, Loads);
+  Utils::propagateMetadataForVectorization(VecL, Loads);
   return VecL;
 }
 
@@ -270,7 +270,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   Align StAlign = VecUtils::getVecAlignment(Stores);
   auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
   auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
-  Utils::propagateMetadata(VecS, Stores);
+  Utils::propagateMetadataForVectorization(VecS, Stores);
 
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Stores);
   if (AllLoads)

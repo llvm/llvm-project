@@ -91,7 +91,7 @@ TEST_F(VectorUtilsTest, PropagateCacheHintToMaskedLoad) {
   )");
 
   Instruction *Masked = A->getNextNode();
-  propagateMetadata(Masked, {A});
+  propagateMetadataForVectorization(Masked, {A});
   EXPECT_EQ(Masked->getMetadata(LLVMContext::MD_mem_cache_hint),
             A->getMetadata(LLVMContext::MD_mem_cache_hint));
   EXPECT_FALSE(verifyModule(*M, &errs()));
@@ -115,7 +115,7 @@ TEST_F(VectorUtilsTest, PropagateCacheHintToMaskedScatter) {
 
   Instruction *Store = A->getNextNode();
   Instruction *Scatter = Store->getNextNode();
-  propagateMetadata(Scatter, {Store});
+  propagateMetadataForVectorization(Scatter, {Store});
   EXPECT_EQ(Scatter->getMetadata(LLVMContext::MD_mem_cache_hint),
             Store->getMetadata(LLVMContext::MD_mem_cache_hint));
   EXPECT_FALSE(verifyModule(*M, &errs()));
@@ -137,7 +137,7 @@ TEST_F(VectorUtilsTest, DoNotPropagateCacheHintToTargetIntrinsic) {
   Instruction *Predicated = A->getNextNode();
   // Hexagon vector alignment creates this intrinsic from ordinary loads, but
   // its pointer is operand 1. Copying the source hint would name the predicate.
-  propagateMetadata(Predicated, {A});
+  propagateMetadataForVectorization(Predicated, {A});
   EXPECT_EQ(Predicated->getMetadata(LLVMContext::MD_mem_cache_hint), nullptr);
   EXPECT_FALSE(verifyModule(*M, &errs()));
 }
@@ -154,7 +154,7 @@ TEST_F(VectorUtilsTest, DoNotPropagateStoreCacheHintToLoad) {
   )");
 
   // A load synthesized while expanding a store must not inherit its policy.
-  propagateMetadata(A, {A->getPrevNode()});
+  propagateMetadataForVectorization(A, {A->getPrevNode()});
   EXPECT_EQ(A->getMetadata(LLVMContext::MD_mem_cache_hint), nullptr);
   EXPECT_FALSE(verifyModule(*M, &errs()));
 }

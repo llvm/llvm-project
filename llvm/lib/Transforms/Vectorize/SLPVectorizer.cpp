@@ -24128,9 +24128,10 @@ Value *BoUpSLP::createBuildVector(const TreeEntry *E, Type *ScalarTy) {
 
 /// \returns \p I after propagating metadata from \p VL only for instructions in
 /// \p VL.
-static Instruction *propagateMetadata(Instruction *Inst, ArrayRef<Value *> VL) {
+static Instruction *propagateMetadataForVectorization(Instruction *Inst,
+                                                      ArrayRef<Value *> VL) {
   SmallVector<Value *> Insts(make_isa_range<Instruction>(VL));
-  return llvm::propagateMetadata(Inst, Insts);
+  return llvm::propagateMetadataForVectorization(Inst, Insts);
 }
 
 Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
@@ -24448,7 +24449,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           }))
         I->dropPoisonGeneratingFlags();
     }
-    I = ::propagateMetadata(I, UniqueInsts.getArrayRef());
+    I = ::propagateMetadataForVectorization(I, UniqueInsts.getArrayRef());
     // A copyable lane is emitted as a synthesized operation - an absorbed
     // fmul becomes fmuladd(a, b, -0.0), other scalars are combined with a
     // binop identity value - so every fast-math flag must be justified by
@@ -24703,7 +24704,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         Value *V = vectorizeOperand(E, 0);
         V = Builder.CreateExtractValue(V, E->StructEVIndices);
         if (auto *I = dyn_cast<Instruction>(V))
-          V = ::propagateMetadata(I, E->Scalars);
+          V = ::propagateMetadataForVectorization(I, E->Scalars);
         V = FinalShuffle(V, E);
         E->VectorizedValue = V;
         return V;

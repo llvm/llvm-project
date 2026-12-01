@@ -74,14 +74,15 @@ LLVM_ABI MDNode *intersectAccessGroups(const Instruction *Inst1,
 /// vectorization. It can be preserved after vectorization if the kind is one of
 /// [MD_tbaa, MD_alias_scope, MD_noalias, MD_fpmath, MD_nontemporal,
 /// MD_access_group, MD_mmra].
-LLVM_ABI void getMetadataToPropagate(
+LLVM_ABI void getMetadataForVectorization(
     Instruction *Inst,
     SmallVectorImpl<std::pair<unsigned, MDNode *>> &Metadata);
 
 /// Propagate metadata that can be preserved after vectorization from \p VL to
 /// \p I, retaining only information valid for all sources and the destination.
 /// Return \p I.
-LLVM_ABI Instruction *propagateMetadata(Instruction *I, ArrayRef<Value *> VL);
+LLVM_ABI Instruction *propagateMetadataForVectorization(Instruction *I,
+                                                        ArrayRef<Value *> VL);
 
 } // namespace llvm
 

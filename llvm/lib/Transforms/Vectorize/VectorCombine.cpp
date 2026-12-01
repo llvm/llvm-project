@@ -6340,7 +6340,7 @@ static Value *widenDeinterleavedOperations(ArrayRef<Value *> Members,
       createWideInstruction(NarrowInst, NewOperands, WideResultTy, Builder);
   if (auto *NewInst = dyn_cast<Instruction>(NewValue)) {
     propagateIRFlags(NewInst, Members);
-    propagateMetadata(NewInst, Members);
+    propagateMetadataForVectorization(NewInst, Members);
   }
   return NewValue;
 }

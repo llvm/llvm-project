@@ -1631,6 +1631,6 @@ namespace llvm {
 template <>
 void InterleaveGroup<Instruction>::addMetadata(Instruction *NewInst) const {
   SmallVector<Value *, 4> VL(make_second_range(Members));
-  propagateMetadata(NewInst, VL);
+  propagateMetadataForVectorization(NewInst, VL);
 }
 } // namespace llvm

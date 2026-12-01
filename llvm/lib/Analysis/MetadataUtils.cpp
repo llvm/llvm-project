@@ -112,7 +112,7 @@ MDNode *llvm::intersectAccessGroups(const Instruction *Inst1,
 
 /// Add metadata from \p Inst to \p Metadata, if it can be preserved after
 /// vectorization.
-void llvm::getMetadataToPropagate(
+void llvm::getMetadataForVectorization(
     Instruction *Inst,
     SmallVectorImpl<std::pair<unsigned, MDNode *>> &Metadata) {
   Inst->getAllMetadataOtherThanDebugLoc(Metadata);
@@ -135,16 +135,17 @@ void llvm::getMetadataToPropagate(
 }
 
 /// \returns \p I after propagating metadata from \p VL.
-Instruction *llvm::propagateMetadata(Instruction *Inst, ArrayRef<Value *> VL) {
+Instruction *llvm::propagateMetadataForVectorization(Instruction *Inst,
+                                                     ArrayRef<Value *> VL) {
   if (VL.empty())
     return Inst;
 
-  // Keep cache hints out of getMetadataToPropagate(): VPlan changes operand
-  // layouts without remapping cache-hint indices.
+  // Keep cache hints out of getMetadataForVectorization(): VPlan changes
+  // operand layouts without remapping cache-hint indices.
   propagateMemCacheHint(*Inst, VL);
 
   SmallVector<std::pair<unsigned, MDNode *>> Metadata;
-  getMetadataToPropagate(cast<Instruction>(VL[0]), Metadata);
+  getMetadataForVectorization(cast<Instruction>(VL[0]), Metadata);
 
   for (auto &[Kind, MD] : Metadata) {
     // Skip MMRA metadata if the instruction cannot have it.

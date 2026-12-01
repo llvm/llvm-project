@@ -145,13 +145,14 @@ public:
   }
 
   template <typename ValueRangeT>
-  static void propagateMetadata(Instruction *I, const ValueRangeT &VL) {
+  static void propagateMetadataForVectorization(Instruction *I,
+                                                const ValueRangeT &VL) {
     auto *LLVM_I = cast<llvm::Instruction>(I->Val);
     SmallVector<llvm::Value *> LLVM_VL;
     LLVM_VL.reserve(VL.size());
     for (Value *V : VL)
       LLVM_VL.push_back(V->Val);
-    llvm::propagateMetadata(LLVM_I, LLVM_VL);
+    llvm::propagateMetadataForVectorization(LLVM_I, LLVM_VL);
   }
 };
 
