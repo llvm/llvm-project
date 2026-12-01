@@ -100,8 +100,8 @@ struct LexEmbedParametersResult {
       return {0, 0};
     ResourceSize -= Offset;
 
-    if (MaybeLimitParam && MaybeLimitParam->Limit < ResourceSize)
-      ResourceSize = MaybeLimitParam->Limit;
+    if (MaybeLimitParam)
+      ResourceSize = std::min(ResourceSize, MaybeLimitParam->Limit);
     return {Offset, ResourceSize};
   }
 };
