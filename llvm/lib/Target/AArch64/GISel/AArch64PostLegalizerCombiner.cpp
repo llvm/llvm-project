@@ -573,7 +573,7 @@ void applyAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
                           std::pair<Register, unsigned> &MatchInfo) {
   Register Dst = MI.getOperand(0).getReg();
   LLT EltTy = MRI.getType(Dst).getElementType();
-  Register Zero = B.buildConstant(EltTy, 0).getReg(0);
+  auto Zero = B.buildConstant(EltTy, 0);
   auto Lane = B.buildConstant(LLT::integer(64), MatchInfo.second);
   B.buildInsertVectorElement(Dst, MatchInfo.first, Zero, Lane);
   MI.eraseFromParent();
