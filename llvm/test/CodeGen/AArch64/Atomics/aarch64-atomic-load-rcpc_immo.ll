@@ -1007,4 +1007,84 @@ define i128 @load_atomic_i128_from_gep() {
   ret i128 %l
 }
 
+define half @load_atomic_half_from_gep() {
+; GISEL-LABEL: load_atomic_half_from_gep:
+; GISEL:    bl init
+; GISEL:    ldapurh w0, [x8, #2]
+;
+; SDAG-AVOIDLDAPUR-LABEL: load_atomic_half_from_gep:
+; SDAG-AVOIDLDAPUR:    bl init
+; SDAG-AVOIDLDAPUR:    add x8, x19, #2
+; SDAG-AVOIDLDAPUR:    ldaprh w8, [x8]
+;
+; SDAG-NOAVOIDLDAPUR-LABEL: load_atomic_half_from_gep:
+; SDAG-NOAVOIDLDAPUR:    bl init
+; SDAG-NOAVOIDLDAPUR:    ldapurh w8, [sp, #12]
+  %a = alloca [3 x half]
+  call void @init(ptr %a)
+  %arrayidx  = getelementptr [3 x half], ptr %a, i64 0, i64 1
+  %l = load atomic half, ptr %arrayidx acquire, align 8
+  ret half %l
+}
+
+define bfloat @load_atomic_bfloat_from_gep() {
+; GISEL-LABEL: load_atomic_bfloat_from_gep:
+; GISEL:    bl init
+; GISEL:    ldapurh w0, [x8, #2]
+;
+; SDAG-AVOIDLDAPUR-LABEL: load_atomic_bfloat_from_gep:
+; SDAG-AVOIDLDAPUR:    bl init
+; SDAG-AVOIDLDAPUR:    add x8, x19, #2
+; SDAG-AVOIDLDAPUR:    ldaprh w8, [x8]
+;
+; SDAG-NOAVOIDLDAPUR-LABEL: load_atomic_bfloat_from_gep:
+; SDAG-NOAVOIDLDAPUR:    bl init
+; SDAG-NOAVOIDLDAPUR:    ldapurh w8, [sp, #12]
+  %a = alloca [3 x bfloat]
+  call void @init(ptr %a)
+  %arrayidx  = getelementptr [3 x bfloat], ptr %a, i64 0, i64 1
+  %l = load atomic bfloat, ptr %arrayidx acquire, align 8
+  ret bfloat %l
+}
+
+define float @load_atomic_float_from_gep() {
+; GISEL-LABEL: load_atomic_float_from_gep:
+; GISEL:    bl init
+; GISEL:    ldapur w0, [x8, #4]
+;
+; SDAG-AVOIDLDAPUR-LABEL: load_atomic_float_from_gep:
+; SDAG-AVOIDLDAPUR:    bl init
+; SDAG-AVOIDLDAPUR:    add x8, x19, #4
+; SDAG-AVOIDLDAPUR:    ldapr w8, [x8]
+;
+; SDAG-NOAVOIDLDAPUR-LABEL: load_atomic_float_from_gep:
+; SDAG-NOAVOIDLDAPUR:    bl init
+; SDAG-NOAVOIDLDAPUR:    ldapur w8, [sp, #8]
+  %a = alloca [3 x float]
+  call void @init(ptr %a)
+  %arrayidx  = getelementptr [3 x float], ptr %a, i64 0, i64 1
+  %l = load atomic float, ptr %arrayidx acquire, align 8
+  ret float %l
+}
+
+define double @load_atomic_double_from_gep() {
+; GISEL-LABEL: load_atomic_double_from_gep:
+; GISEL:    bl init
+; GISEL:    ldapur x0, [x8, #8]
+;
+; SDAG-AVOIDLDAPUR-LABEL: load_atomic_double_from_gep:
+; SDAG-AVOIDLDAPUR:    bl init
+; SDAG-AVOIDLDAPUR:    add x8, x19, #8
+; SDAG-AVOIDLDAPUR:    ldapr x8, [x8]
+;
+; SDAG-NOAVOIDLDAPUR-LABEL: load_atomic_double_from_gep:
+; SDAG-NOAVOIDLDAPUR:    bl init
+; SDAG-NOAVOIDLDAPUR:    ldapur x8, [sp, #16]
+  %a = alloca [3 x double]
+  call void @init(ptr %a)
+  %arrayidx  = getelementptr [3 x double], ptr %a, i64 0, i64 1
+  %l = load atomic double, ptr %arrayidx acquire, align 8
+  ret double %l
+}
+
 declare void @init(ptr)
