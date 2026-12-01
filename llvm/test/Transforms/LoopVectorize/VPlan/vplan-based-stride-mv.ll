@@ -3998,6 +3998,104 @@ loop:
 exit:
   ret void
 }
+
+define i64 @stride_used_by_recurrences(ptr noalias %a, ptr noalias %b, i64 %stride, i64 %n, i64 %tc) {
+; CHECK-LABEL: VPlan for loop in 'stride_used_by_recurrences'
+; CHECK:  VPlan ' for UF>=1' {
+; CHECK-NEXT:  Live-in vp<[[VP0:%[0-9]+]]> = VF
+; CHECK-NEXT:  Live-in vp<[[VP1:%[0-9]+]]> = VF * UF
+; CHECK-NEXT:  Live-in vp<[[VP2:%[0-9]+]]> = vector-trip-count
+; CHECK-NEXT:  Live-in ir<%tc> = original trip-count
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<entry>:
+; CHECK-NEXT:    IR   %step = add i64 %stride, %n
+; CHECK-NEXT:    EMIT vp<[[VP3:%[0-9]+]]> = EXPAND SCEV (%stride + %n)
+; CHECK-NEXT:  Successor(s): scalar.ph, vector.ph
+; CHECK-EMPTY:
+; CHECK-NEXT:  vector.ph:
+; CHECK-NEXT:  Successor(s): vector loop
+; CHECK-EMPTY:
+; CHECK-NEXT:  <x1> vector loop: {
+; CHECK-NEXT:  vp<[[VP4:%[0-9]+]]> = CANONICAL-IV
+; CHECK-EMPTY:
+; CHECK-NEXT:    vector.body:
+; CHECK-NEXT:      ir<%i> = WIDEN-INDUCTION ir<0>, ir<1>, vp<[[VP0]]>
+; CHECK-NEXT:      ir<%k> = WIDEN-INDUCTION ir<0>, vp<[[VP3]]>, vp<[[VP0]]>
+; CHECK-NEXT:      EMIT ir<%idx0> = mul ir<%i>, ir<%stride>
+; CHECK-NEXT:      EMIT ir<%idx> = shl ir<%idx0>, ir<2>
+; CHECK-NEXT:      EMIT ir<%gep> = getelementptr ir<%a>, ir<%idx>
+; CHECK-NEXT:      EMIT-SCALAR ir<%v> = load ir<%gep>
+; CHECK-NEXT:      EMIT ir<%vk> = sext ir<%v> to i64
+; CHECK-NEXT:      EMIT ir<%s> = add ir<%vk>, ir<%k>
+; CHECK-NEXT:      EMIT ir<%gepb> = getelementptr ir<%b>, ir<%i>
+; CHECK-NEXT:      EMIT store ir<%s>, ir<%gepb>
+; CHECK-NEXT:      EMIT ir<%k.next> = add ir<%k>, vp<[[VP3]]>
+; CHECK-NEXT:      EMIT ir<%i.next> = add ir<%i>, ir<1>
+; CHECK-NEXT:      EMIT ir<%c> = icmp eq ir<%i.next>, ir<%tc>
+; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP4]]>, vp<[[VP1]]>
+; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
+; CHECK-NEXT:    No successors
+; CHECK-NEXT:  }
+; CHECK-NEXT:  Successor(s): middle.block
+; CHECK-EMPTY:
+; CHECK-NEXT:  middle.block:
+; CHECK-NEXT:    EMIT vp<[[VP6:%[0-9]+]]> = exiting-iv-value ir<%i>
+; CHECK-NEXT:    EMIT vp<[[VP7:%[0-9]+]]> = exiting-iv-value ir<%k>
+; CHECK-NEXT:    EMIT vp<[[VP8:%[0-9]+]]> = exiting-iv-value ir<%k>
+; CHECK-NEXT:    EMIT vp<%cmp.n> = icmp eq ir<%tc>, vp<[[VP2]]>
+; CHECK-NEXT:    EMIT branch-on-cond vp<%cmp.n>
+; CHECK-NEXT:  Successor(s): ir-bb<exit>, scalar.ph
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<exit>:
+; CHECK-NEXT:    IR   %k.next.lcssa = phi i64 [ %k.next, %loop ] (extra operand: vp<[[VP8]]> from middle.block)
+; CHECK-NEXT:  No successors
+; CHECK-EMPTY:
+; CHECK-NEXT:  scalar.ph:
+; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val> = phi [ vp<[[VP6]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
+; CHECK-NEXT:    EMIT-SCALAR vp<%bc.resume.val>.1 = phi [ vp<[[VP7]]>, middle.block ], [ ir<0>, ir-bb<entry> ]
+; CHECK-NEXT:  Successor(s): ir-bb<loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:  ir-bb<loop>:
+; CHECK-NEXT:    IR   %i = phi i64 [ 0, %entry ], [ %i.next, %loop ] (extra operand: vp<%bc.resume.val> from scalar.ph)
+; CHECK-NEXT:    IR   %k = phi i64 [ 0, %entry ], [ %k.next, %loop ] (extra operand: vp<%bc.resume.val>.1 from scalar.ph)
+; CHECK-NEXT:    IR   %idx0 = mul i64 %i, %stride
+; CHECK-NEXT:    IR   %idx = shl i64 %idx0, 2
+; CHECK-NEXT:    IR   %gep = getelementptr i8, ptr %a, i64 %idx
+; CHECK-NEXT:    IR   %v = load i32, ptr %gep, align 4
+; CHECK-NEXT:    IR   %vk = sext i32 %v to i64
+; CHECK-NEXT:    IR   %s = add i64 %vk, %k
+; CHECK-NEXT:    IR   %gepb = getelementptr i64, ptr %b, i64 %i
+; CHECK-NEXT:    IR   store i64 %s, ptr %gepb, align 8
+; CHECK-NEXT:    IR   %k.next = add i64 %k, %step
+; CHECK-NEXT:    IR   %i.next = add i64 %i, 1
+; CHECK-NEXT:    IR   %c = icmp eq i64 %i.next, %tc
+; CHECK-NEXT:  No successors
+; CHECK-NEXT:  }
+;
+entry:
+  %step = add i64 %stride, %n
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %k = phi i64 [ 0, %entry ], [ %k.next, %loop ]
+  %idx0 = mul i64 %i, %stride
+  %idx = shl i64 %idx0, 2
+  %gep = getelementptr i8, ptr %a, i64 %idx
+  %v = load i32, ptr %gep, align 4
+  %vk = sext i32 %v to i64
+  %s = add i64 %vk, %k
+  %gepb = getelementptr i64, ptr %b, i64 %i
+  store i64 %s, ptr %gepb, align 8
+  %k.next = add i64 %k, %step
+  %i.next = add i64 %i, 1
+  %c = icmp eq i64 %i.next, %tc
+  br i1 %c, label %exit, label %loop
+
+exit:
+  ret i64 %k.next
+}
+
 !0 = !{i64 4, i64 8}
 
 ; Keep this in sync with the same under LoopVectorize/
