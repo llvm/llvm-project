@@ -3007,6 +3007,22 @@ void ProcessGDBRemote::WillPublicStop() {
 }
 
 // Process Memory
+
+/// Returns the error for a failed memory access. Includes the error string if
+/// the stub sent one.
+static Status MemoryAccessError(llvm::StringRef access, lldb::addr_t addr,
+                                StringExtractorGDBRemote &response) {
+  // The error string is hex encoded after "Exx;".
+  std::string error_string;
+  response.SetFilePos(4);
+  response.GetHexByteString(error_string);
+  if (error_string.empty())
+    return Status::FromErrorStringWithFormatv("memory {0} failed for {1:x}",
+                                              access, addr);
+  return Status::FromErrorStringWithFormatv("memory {0} failed for {1:x}: {2}",
+                                            access, addr, error_string);
+}
+
 size_t ProcessGDBRemote::DoReadMemory(const ProcessAddress &process_addr,
                                       void *buf, size_t size, Status &error) {
   using xPacketState = GDBRemoteCommunicationClient::xPacketState;
@@ -3094,8 +3110,7 @@ size_t ProcessGDBRemote::DoReadMemory(const ProcessAddress &process_addr,
             llvm::MutableArrayRef<uint8_t>((uint8_t *)buf, size), '\xdd');
       }
     } else if (response.IsErrorResponse())
-      error = Status::FromErrorStringWithFormat(
-          "memory read failed for 0x%" PRIx64, addr);
+      error = MemoryAccessError("read", addr, response);
     else if (response.IsUnsupportedResponse())
       error = Status::FromErrorStringWithFormat(
           "GDB server does not support reading memory");
@@ -3475,8 +3490,7 @@ size_t ProcessGDBRemote::DoWriteMemory(addr_t addr, const void *buf,
       error.Clear();
       return size;
     } else if (response.IsErrorResponse())
-      error = Status::FromErrorStringWithFormat(
-          "memory write failed for 0x%" PRIx64, addr);
+      error = MemoryAccessError("write", addr, response);
     else if (response.IsUnsupportedResponse())
       error = Status::FromErrorStringWithFormat(
           "GDB server does not support writing memory");
