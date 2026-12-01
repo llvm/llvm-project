@@ -48,8 +48,18 @@ static lldb::ValueObjectSP ArrayToPointerConversion(ValueObject &valobj,
       /* do_deref */ false);
 }
 
-llvm::Expected<lldb::LanguageType> Interpreter::GetSourceLanguageFromCU() {
-  lldb::LanguageType language = lldb::eLanguageTypeUnknown;
+llvm::Expected<lldb::LanguageType> Interpreter::GetPreferredSourceLanguage() {
+  lldb::TargetSP target_sp = m_exe_ctx.GetTargetSP();
+  if (!target_sp)
+    return llvm::createStringError("no target in execution context");
+
+  // The setting `target.language` is preferred above others.
+  lldb::LanguageType language = target_sp->GetLanguage().AsLanguageType();
+  if (language != lldb::eLanguageTypeUnknown)
+    return language;
+
+  // If `target.language` is not set, retrieve the language from the
+  // compile unit of the current frame.
   if (auto frame_sp = m_exe_ctx.GetFrameSP()) {
     SymbolContext symbol_context =
         frame_sp->GetSymbolContext(lldb::eSymbolContextCompUnit);
@@ -57,23 +67,16 @@ llvm::Expected<lldb::LanguageType> Interpreter::GetSourceLanguageFromCU() {
       return symbol_context.comp_unit->GetLanguage();
   }
 
-  lldb::TargetSP target_sp = m_exe_ctx.GetTargetSP();
-  if (!target_sp)
-    return llvm::createStringError("no target in execution context");
-  // If there is no frame, use the `target.language` setting.
-  if (language == lldb::eLanguageTypeUnknown)
-    language = target_sp->GetLanguage().AsLanguageType();
-  // If the target language is not specified, fall back to C++.
-  if (language == lldb::eLanguageTypeUnknown)
-    language = lldb::eLanguageTypeC_plus_plus;
-  return language;
+  // If there is no setting or frame, fall back to C++.
+  return lldb::eLanguageTypeC_plus_plus;
 }
 
-llvm::Expected<lldb::TypeSystemSP> Interpreter::GetTypeSystemFromCU() {
-  llvm::Expected<lldb::LanguageType> language = GetSourceLanguageFromCU();
+llvm::Expected<lldb::TypeSystemSP> Interpreter::GetPreferredTypeSystem() {
+  llvm::Expected<lldb::LanguageType> language = GetPreferredSourceLanguage();
   if (!language)
     return language.takeError();
 
+  // If there is a stack frame, retrieve the type system from its module.
   if (auto frame_sp = m_exe_ctx.GetFrameSP()) {
     SymbolContext symbol_context =
         frame_sp->GetSymbolContext(lldb::eSymbolContextModule);
@@ -580,7 +583,7 @@ Interpreter::Visit(const IdentifierNode &node) {
     identifier = LookupEnumValue(node.GetName(), m_exe_ctx);
 
   if (!identifier && node.GetName()[0] == '$') {
-    auto language = GetSourceLanguageFromCU();
+    auto language = GetPreferredSourceLanguage();
     if (language)
       identifier =
           LookupPersistentIdentifier(node.GetName(), m_exe_ctx, language.get());
@@ -592,7 +595,7 @@ Interpreter::Visit(const IdentifierNode &node) {
   if (!identifier && node.GetName() == "nullptr") {
     // If we got a "nullptr" identifier, and there is no defined variable with
     // this name, resolve it as a null pointer.
-    llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystemFromCU();
+    llvm::Expected<lldb::TypeSystemSP> type_system = GetPreferredTypeSystem();
     if (!type_system)
       return type_system.takeError();
     llvm::APInt value(type_system.get()->GetPointerByteSize() * CHAR_BIT, 0);
@@ -1950,7 +1953,7 @@ Interpreter::PickIntegerType(lldb::TypeSystemSP type_system,
 
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::Visit(const IntegerLiteralNode &node) {
-  llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystemFromCU();
+  llvm::Expected<lldb::TypeSystemSP> type_system = GetPreferredTypeSystem();
   if (!type_system)
     return type_system.takeError();
 
@@ -1977,7 +1980,7 @@ Interpreter::Visit(const IntegerLiteralNode &node) {
 
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::Visit(const FloatLiteralNode &node) {
-  llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystemFromCU();
+  llvm::Expected<lldb::TypeSystemSP> type_system = GetPreferredTypeSystem();
   if (!type_system)
     return type_system.takeError();
 
@@ -1999,7 +2002,7 @@ Interpreter::Visit(const FloatLiteralNode &node) {
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::Visit(const BooleanLiteralNode &node) {
   bool value = node.GetValue();
-  llvm::Expected<lldb::TypeSystemSP> type_system = GetTypeSystemFromCU();
+  llvm::Expected<lldb::TypeSystemSP> type_system = GetPreferredTypeSystem();
   if (!type_system)
     return type_system.takeError();
   return ValueObject::CreateValueObjectFromBool(m_exe_ctx, *type_system, value,
