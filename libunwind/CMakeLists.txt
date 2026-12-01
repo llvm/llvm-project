@@ -4,15 +4,11 @@
 
 cmake_minimum_required(VERSION 3.31.0)
 
-# cmake_minimum_required() above resets policy CMP0182 set in cmake/Modules/CMakePolicy.cmake.
-# Set it again so shared libraries are created as shared library archives on AIX.
-if(POLICY CMP0182)
-  cmake_policy(SET CMP0182 NEW)
-endif()
-
 set(LLVM_SUBPROJECT_TITLE "libunwind")
 
 set(LLVM_COMMON_CMAKE_UTILS "${CMAKE_CURRENT_SOURCE_DIR}/../cmake")
+include(${LLVM_COMMON_CMAKE_UTILS}/Modules/CMakePolicy.cmake
+  NO_POLICY_SCOPE)
 
 # Add path for custom modules
 list(INSERT CMAKE_MODULE_PATH 0
