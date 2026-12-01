@@ -245,6 +245,8 @@ void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
     return;
 
   unsigned NewSGPRPressure, NewVGPRPressure, NewAGPRPressure;
+  // Only computed when the GCN trackers are in use.
+  unsigned CandUnifiedVGPRPressure = 0;
   if (useGCNTrackers()) {
     GCNRegPressure NewPressure = getGCNTrackerPressure(AtTop, SU, SRI);
     NewSGPRPressure = NewPressure.getSGPRNum();

@@ -116,10 +116,6 @@ protected:
   /// one.
   unsigned UnifiedVGPRExcessLimit = 0;
 
-  /// Combined-file pressure of the candidate most recently passed to
-  /// initCandidate(). Only maintained when the GCN trackers are in use.
-  unsigned CandUnifiedVGPRPressure = 0;
-
   unsigned TargetOccupancy;
 
   MachineFunction *MF;
