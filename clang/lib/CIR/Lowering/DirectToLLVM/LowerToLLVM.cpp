@@ -5929,15 +5929,21 @@ mlir::LogicalResult CIRToLLVMVTableGetVPtrOpLowering::matchAndRewrite(
 /// width of the integer \p byteOffset selects the form of the intrinsic.
 static mlir::Value
 createVTableLoadRelative(mlir::ConversionPatternRewriter &rewriter,
-                         mlir::Location loc, mlir::Value vptr,
-                         mlir::Value byteOffset) {
+                         mlir::Location loc, mlir::Type resultType,
+                         mlir::Value vptr, mlir::Value byteOffset) {
   unsigned offsetWidth =
       mlir::cast<mlir::IntegerType>(byteOffset.getType()).getWidth();
-  return createCallLLVMIntrinsicOp(
-             rewriter, loc, "llvm.load.relative.i" + llvm::Twine(offsetWidth),
-             mlir::LLVM::LLVMPointerType::get(rewriter.getContext()),
-             mlir::ValueRange{vptr, byteOffset})
-      .getResult(0);
+  mlir::Type intrinsicResultType =
+      mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  mlir::Value result =
+      createCallLLVMIntrinsicOp(
+          rewriter, loc, "llvm.load.relative.i" + llvm::Twine(offsetWidth),
+          intrinsicResultType, mlir::ValueRange{vptr, byteOffset})
+          .getResult(0);
+  if (resultType != intrinsicResultType)
+    result =
+        mlir::LLVM::AddrSpaceCastOp::create(rewriter, loc, resultType, result);
+  return result;
 }
 
 mlir::LogicalResult CIRToLLVMVTableGetVirtualFnOpLowering::matchAndRewrite(
@@ -5952,11 +5958,12 @@ mlir::LogicalResult CIRToLLVMVTableGetVirtualFnOpLowering::matchAndRewrite(
     // The entry is a function pointer relative to the address point.
     int64_t byteOffset =
         op.getIndex() * cir::getVTableEntrySize(mod, dataLayout);
-    rewriter.replaceOp(op, createVTableLoadRelative(
-                               rewriter, op.getLoc(), adaptor.getVptr(),
-                               mlir::LLVM::ConstantOp::create(
-                                   rewriter, op.getLoc(), rewriter.getI32Type(),
-                                   rewriter.getI32IntegerAttr(byteOffset))));
+    rewriter.replaceOp(op,
+                       createVTableLoadRelative(
+                           rewriter, op.getLoc(), resultType, adaptor.getVptr(),
+                           mlir::LLVM::ConstantOp::create(
+                               rewriter, op.getLoc(), rewriter.getI32Type(),
+                               rewriter.getI32IntegerAttr(byteOffset))));
     return mlir::success();
   }
 
@@ -5984,9 +5991,9 @@ CIRToLLVMVTableGetVirtualFnByOffsetOpLowering::matchAndRewrite(
 
   if (usesRelativeVTables(op->getParentOfType<mlir::ModuleOp>())) {
     // The entry is a function pointer relative to the address point.
-    rewriter.replaceOp(op, createVTableLoadRelative(rewriter, op.getLoc(),
-                                                    adaptor.getVptr(),
-                                                    adaptor.getOffset()));
+    rewriter.replaceOp(
+        op, createVTableLoadRelative(rewriter, op.getLoc(), resultType,
+                                     adaptor.getVptr(), adaptor.getOffset()));
     return mlir::success();
   }
 
@@ -6060,11 +6067,12 @@ mlir::LogicalResult CIRToLLVMVTableGetEntryOpLowering::matchAndRewrite(
     // The entry is a pointer relative to the address point.
     int64_t byteOffset =
         op.getIndex() * cir::getVTableEntrySize(mod, dataLayout);
-    rewriter.replaceOp(op, createVTableLoadRelative(
-                               rewriter, op.getLoc(), adaptor.getVptr(),
-                               mlir::LLVM::ConstantOp::create(
-                                   rewriter, op.getLoc(), rewriter.getI32Type(),
-                                   rewriter.getI32IntegerAttr(byteOffset))));
+    rewriter.replaceOp(op,
+                       createVTableLoadRelative(
+                           rewriter, op.getLoc(), resultType, adaptor.getVptr(),
+                           mlir::LLVM::ConstantOp::create(
+                               rewriter, op.getLoc(), rewriter.getI32Type(),
+                               rewriter.getI32IntegerAttr(byteOffset))));
     return mlir::success();
   }
 
