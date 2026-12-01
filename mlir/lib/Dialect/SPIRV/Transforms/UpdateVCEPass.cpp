@@ -19,6 +19,7 @@
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/Visitors.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/TypeSwitch.h"
 #include <optional>
 
 namespace mlir {
@@ -218,6 +219,30 @@ void UpdateVCEPass::runOnOperation() {
       if (auto linkage = globalVar.getLinkageAttributes())
         if (failed(requireLinkage(linkage->getLinkageType().getValue())))
           return WalkResult::interrupt();
+    }
+
+    // Untyped access chains interpret memory through their base type.
+    Type baseType = TypeSwitch<Operation *, Type>(op)
+                        .Case<spirv::KHRUntypedAccessChainOp,
+                              spirv::KHRUntypedInBoundsAccessChainOp,
+                              spirv::KHRUntypedPtrAccessChainOp,
+                              spirv::KHRUntypedInBoundsPtrAccessChainOp>(
+                            [](auto chainOp) { return chainOp.getBaseType(); })
+                        .Default(nullptr);
+    if (auto spirvBaseType = dyn_cast_if_present<spirv::SPIRVType>(baseType)) {
+      spirv::StorageClass storageClass =
+          cast<spirv::UntypedPointerType>(op->getResultTypes().front())
+              .getStorageClass();
+      SmallVector<ArrayRef<spirv::Extension>, 4> exts;
+      spirvBaseType.getExtensions(exts, storageClass);
+      if (failed(checkAndUpdateExtensionRequirements(op, targetEnv, exts,
+                                                     deducedExtensions)))
+        return WalkResult::interrupt();
+      SmallVector<ArrayRef<spirv::Capability>, 8> caps;
+      spirvBaseType.getCapabilities(caps, storageClass);
+      if (failed(checkAndUpdateCapabilityRequirements(op, targetEnv, caps,
+                                                      deducedCapabilities)))
+        return WalkResult::interrupt();
     }
 
     // Spec constants have no results, so their types are conveyed by

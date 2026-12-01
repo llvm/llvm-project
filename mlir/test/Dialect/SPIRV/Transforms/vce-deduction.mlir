@@ -363,6 +363,21 @@ spirv.module Logical GLSL450 attributes {
   spirv.GlobalVariable @var data_type(!spirv.struct<(f16 [0])>) : !spirv.untyped_ptr<StorageBuffer>
 }
 
+// Base types of untyped access chains contribute requirements.
+// CHECK: requires #spirv.vce<v1.0, [UntypedPointersKHR, Int16, Addresses, Kernel], [SPV_KHR_untyped_pointers]>
+spirv.module Physical64 OpenCL attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Kernel, Addresses, Int16, UntypedPointersKHR], [SPV_KHR_untyped_pointers]>,
+    #spirv.resource_limits<>
+  >
+} {
+  spirv.func @untyped_access_chain(%arg0: !spirv.untyped_ptr<CrossWorkgroup>) "None" {
+    %c1 = spirv.Constant 1 : i32
+    %0 = spirv.KHR.UntypedAccessChain base_type(!spirv.struct<(i16, f32)>) %arg0[%c1] : !spirv.untyped_ptr<CrossWorkgroup>, i32 -> !spirv.untyped_ptr<CrossWorkgroup>
+    spirv.Return
+  }
+}
+
 // CHECK: requires #spirv.vce<v1.5, [GraphARM, Int8, TensorsARM, Float16, VulkanMemoryModel], [SPV_ARM_graph, SPV_ARM_tensors, SPV_KHR_vulkan_memory_model]>
 spirv.module Logical Vulkan attributes {
   spirv.target_env = #spirv.target_env<

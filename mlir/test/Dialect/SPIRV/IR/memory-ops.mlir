@@ -877,6 +877,85 @@ func.func @inbounds_ptr_access_chain1(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %a
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.KHR.Untyped*AccessChain
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: func @untyped_access_chain
+func.func @untyped_access_chain(%arg0: !spirv.untyped_ptr<StorageBuffer>, %arg1: !spirv.ptr<!spirv.array<4 x f32>, Workgroup>, %arg2: i32, %arg3: i64) -> () {
+  %c1 = spirv.Constant 1 : i32
+  // CHECK: spirv.KHR.UntypedAccessChain base_type(!spirv.struct<(f32, !spirv.array<4 x f32>)>) %{{.*}}[%{{.*}}, %{{.*}}] : !spirv.untyped_ptr<StorageBuffer>, i32, i32 -> !spirv.untyped_ptr<StorageBuffer>
+  %0 = spirv.KHR.UntypedAccessChain base_type(!spirv.struct<(f32, !spirv.array<4 x f32>)>) %arg0[%c1, %arg2] : !spirv.untyped_ptr<StorageBuffer>, i32, i32 -> !spirv.untyped_ptr<StorageBuffer>
+  // CHECK: spirv.KHR.UntypedInBoundsAccessChain base_type(!spirv.array<4 x f32>) %{{.*}}[%{{.*}}] : !spirv.ptr<!spirv.array<4 x f32>, Workgroup>, i32 -> !spirv.untyped_ptr<Workgroup>
+  %1 = spirv.KHR.UntypedInBoundsAccessChain base_type(!spirv.array<4 x f32>) %arg1[%arg2] : !spirv.ptr<!spirv.array<4 x f32>, Workgroup>, i32 -> !spirv.untyped_ptr<Workgroup>
+  // CHECK: spirv.KHR.UntypedAccessChain base_type(f32) %{{.*}}[] : !spirv.untyped_ptr<StorageBuffer> -> !spirv.untyped_ptr<StorageBuffer>
+  %2 = spirv.KHR.UntypedAccessChain base_type(f32) %arg0[] : !spirv.untyped_ptr<StorageBuffer> -> !spirv.untyped_ptr<StorageBuffer>
+  // CHECK: spirv.KHR.UntypedPtrAccessChain base_type(!spirv.struct<(f32, i32)>) %{{.*}}[%{{.*}} %{{.*}}] : !spirv.untyped_ptr<StorageBuffer>, i64, i32 -> !spirv.untyped_ptr<StorageBuffer>
+  %3 = spirv.KHR.UntypedPtrAccessChain base_type(!spirv.struct<(f32, i32)>) %arg0[%arg3 %c1] : !spirv.untyped_ptr<StorageBuffer>, i64, i32 -> !spirv.untyped_ptr<StorageBuffer>
+  // CHECK: spirv.KHR.UntypedInBoundsPtrAccessChain base_type(f32) %{{.*}}[%{{.*}}] : !spirv.untyped_ptr<StorageBuffer>, i64 -> !spirv.untyped_ptr<StorageBuffer>
+  %4 = spirv.KHR.UntypedInBoundsPtrAccessChain base_type(f32) %arg0[%arg3] : !spirv.untyped_ptr<StorageBuffer>, i64 -> !spirv.untyped_ptr<StorageBuffer>
+  return
+}
+
+// -----
+
+func.func @untyped_access_chain_pointer_base_type(%arg0: !spirv.untyped_ptr<StorageBuffer>) -> () {
+  // expected-error @+1 {{base type must not be a pointer type}}
+  %0 = spirv.KHR.UntypedAccessChain base_type(!spirv.untyped_ptr<StorageBuffer>) %arg0[] : !spirv.untyped_ptr<StorageBuffer> -> !spirv.untyped_ptr<StorageBuffer>
+  return
+}
+
+// -----
+
+func.func @untyped_access_chain_storage_class_mismatch(%arg0: !spirv.ptr<f32, Workgroup>) -> () {
+  // expected-error @+1 {{result storage class 'StorageBuffer' must match base storage class 'Workgroup'}}
+  %0 = spirv.KHR.UntypedAccessChain base_type(f32) %arg0[] : !spirv.ptr<f32, Workgroup> -> !spirv.untyped_ptr<StorageBuffer>
+  return
+}
+
+// -----
+
+func.func @untyped_access_chain_non_composite(%arg0: !spirv.untyped_ptr<StorageBuffer>, %arg1: i32) -> () {
+  // expected-error @+1 {{'spirv.KHR.UntypedAccessChain' op cannot extract from non-composite type 'f32' with index 0}}
+  %0 = spirv.KHR.UntypedAccessChain base_type(f32) %arg0[%arg1] : !spirv.untyped_ptr<StorageBuffer>, i32 -> !spirv.untyped_ptr<StorageBuffer>
+  return
+}
+
+// -----
+
+func.func @untyped_ptr_access_chain_struct_out_of_bounds(%arg0: !spirv.untyped_ptr<StorageBuffer>, %arg1: i64) -> () {
+  %c2 = spirv.Constant 2 : i32
+  // expected-error @+1 {{'spirv.KHR.UntypedPtrAccessChain' op index 2 out of bounds for '!spirv.struct<(f32, i32)>'}}
+  %0 = spirv.KHR.UntypedPtrAccessChain base_type(!spirv.struct<(f32, i32)>) %arg0[%arg1 %c2] : !spirv.untyped_ptr<StorageBuffer>, i64, i32 -> !spirv.untyped_ptr<StorageBuffer>
+  return
+}
+
+// -----
+
+func.func @untyped_inbounds_access_chain_pointer_base_type(%arg0: !spirv.untyped_ptr<StorageBuffer>) -> () {
+  // expected-error @+1 {{base type must not be a pointer type}}
+  %0 = spirv.KHR.UntypedInBoundsAccessChain base_type(!spirv.ptr<f32, StorageBuffer>) %arg0[] : !spirv.untyped_ptr<StorageBuffer> -> !spirv.untyped_ptr<StorageBuffer>
+  return
+}
+
+// -----
+
+func.func @untyped_ptr_access_chain_void_base_type(%arg0: !spirv.untyped_ptr<CrossWorkgroup>, %arg1: i64) -> () {
+  // expected-error @+1 {{base type cannot be void}}
+  %0 = spirv.KHR.UntypedPtrAccessChain base_type(none) %arg0[%arg1] : !spirv.untyped_ptr<CrossWorkgroup>, i64 -> !spirv.untyped_ptr<CrossWorkgroup>
+  return
+}
+
+// -----
+
+func.func @untyped_access_chain_fp4_storage(%arg0: !spirv.untyped_ptr<StorageBuffer>, %arg1: i32) -> () {
+  // expected-error @+1 {{FP4 and FP6 types require Function or Private storage}}
+  %0 = spirv.KHR.UntypedAccessChain base_type(!spirv.array<4 x f4E2M1FN>) %arg0[%arg1] : !spirv.untyped_ptr<StorageBuffer>, i32 -> !spirv.untyped_ptr<StorageBuffer>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.PtrEqual
 //===----------------------------------------------------------------------===//
 
