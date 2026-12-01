@@ -572,7 +572,7 @@ bool Preprocessor::HandleMacroExpandedIdentifier(Token &Identifier,
         }
       // Fast expansion bypasses TokenLexer and its call to HandleIdentifier.
       if (NewII->isHandleIdentifierCase())
-        diagnoseKeywordUsage(Identifier, *NewII);
+        diagnoseIdentifierPortability(Identifier, *NewII);
     }
 
     // Since this is not an identifier token, it can't be macro expanded, so

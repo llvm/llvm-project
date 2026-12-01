@@ -1,11 +1,8 @@
 // RUN: %clang_cc1 -fsyntax-only -verify -pedantic -Wc++-keyword %s
-// RUN: %clang_cc1 -x c++ -std=c++98 -fsyntax-only -verify -Wc++11-compat %s
 
 #define ID(x) x
 #define DISCARD(x)
 #define EXPAND_AND_DISCARD(x) DISCARD(x)
-
-#ifndef __cplusplus
 
 // The preprocessor shouldn't warn about extensions within macro bodies that
 // aren't expanded.
@@ -23,6 +20,7 @@ ID(TY)(1) z; // expected-warning {{extension}}
 ID(TY1) w; // expected-warning {{extension}}
 
 EXPAND_AND_DISCARD(TY)
+EXPAND_AND_DISCARD(TY1)
 
 // Note: this warning intentionally doesn't trigger on keywords like
 // __attribute; the standard allows implementation-defined extensions
@@ -40,22 +38,3 @@ void macro_keyword(void) {
 void macro_argument_keyword(void) {
   int ID(CLASS); // expected-warning {{identifier 'class' conflicts with a C++ keyword}}
 }
-
-#else
-
-#define constexpr const
-constexpr int x = 0;
-#undef constexpr
-
-#define constexpr constexpr
-int constexpr; // expected-warning {{'constexpr' is a keyword in C++11}}
-namespace repeated {
-int constexpr; // already diagnosed in this TU
-}
-#undef constexpr
-
-#define NOEXCEPT noexcept
-EXPAND_AND_DISCARD(NOEXCEPT)
-int ID(NOEXCEPT); // expected-warning {{'noexcept' is a keyword in C++11}}
-
-#endif

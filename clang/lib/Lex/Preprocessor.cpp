@@ -879,8 +879,8 @@ void Preprocessor::updateOutOfDateIdentifier(const IdentifierInfo &II) const {
   getExternalSource()->updateOutOfDateIdentifier(II);
 }
 
-void Preprocessor::diagnoseKeywordUsage(const Token &Identifier,
-                                        IdentifierInfo &II) {
+void Preprocessor::diagnoseIdentifierPortability(const Token &Identifier,
+                                                 IdentifierInfo &II) {
   // Diagnose pre-expanded arguments when they are rescanned after substitution,
   // since the tokens may be discarded by a later macro expansion.
   if (InMacroArgPreExpansion)
@@ -969,7 +969,7 @@ bool Preprocessor::HandleIdentifier(Token &Identifier) {
   // Don't warn while reading unexpanded tokens, since this identifier might
   // be the name of a macro.
   if (!DisableMacroExpansion)
-    diagnoseKeywordUsage(Identifier, II);
+    diagnoseIdentifierPortability(Identifier, II);
 
   // Handle module contextual keywords.
   if (getLangOpts().CPlusPlusModules && CurLexer &&
