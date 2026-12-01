@@ -18,17 +18,11 @@ define i32 @popcount_shift_i32(i32 %x) {
 ; CPOP-NEXT:    [[TOBOOL_NOT:%.*]] = icmp eq i32 [[X]], 0
 ; CPOP-NEXT:    br i1 [[TOBOOL_NOT]], label %[[EXIT:.*]], label %[[LOOP_PREHEADER:.*]]
 ; CPOP:       [[LOOP_PREHEADER]]:
-; CPOP-NEXT:    br label %[[LOOP:.*]]
-; CPOP:       [[LOOP]]:
-; CPOP-NEXT:    [[C:%.*]] = phi i32 [ [[C_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[LOOP_PREHEADER]] ]
-; CPOP-NEXT:    [[X_ADDR:%.*]] = phi i32 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ [[X]], %[[LOOP_PREHEADER]] ]
-; CPOP-NEXT:    [[BIT:%.*]] = and i32 [[X_ADDR]], 1
-; CPOP-NEXT:    [[C_NEXT]] = add nuw nsw i32 [[C]], [[BIT]]
-; CPOP-NEXT:    [[X_NEXT]] = lshr i32 [[X_ADDR]], 1
-; CPOP-NEXT:    [[DONE:%.*]] = icmp eq i32 [[X_NEXT]], 0
-; CPOP-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CPOP-NEXT:    [[TMP0:%.*]] = call i32 @llvm.ctpop.i32(i32 [[X]])
+; CPOP-NEXT:    [[TMP1:%.*]] = add i32 0, [[TMP0]]
+; CPOP-NEXT:    br label %[[EXIT_LOOPEXIT:.*]]
 ; CPOP:       [[EXIT_LOOPEXIT]]:
-; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i32 [ [[C_NEXT]], %[[LOOP]] ]
+; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i32 [ [[TMP1]], %[[LOOP_PREHEADER]] ]
 ; CPOP-NEXT:    br label %[[EXIT]]
 ; CPOP:       [[EXIT]]:
 ; CPOP-NEXT:    [[RES:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[C_NEXT_LCSSA]], %[[EXIT_LOOPEXIT]] ]
@@ -82,18 +76,12 @@ define i32 @popcount_shift_i64_trunc(i64 %x) {
 ; CPOP-NEXT:    [[TOBOOL_NOT:%.*]] = icmp eq i64 [[X]], 0
 ; CPOP-NEXT:    br i1 [[TOBOOL_NOT]], label %[[EXIT:.*]], label %[[LOOP_PREHEADER:.*]]
 ; CPOP:       [[LOOP_PREHEADER]]:
-; CPOP-NEXT:    br label %[[LOOP:.*]]
-; CPOP:       [[LOOP]]:
-; CPOP-NEXT:    [[C:%.*]] = phi i32 [ [[C_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[LOOP_PREHEADER]] ]
-; CPOP-NEXT:    [[X_ADDR:%.*]] = phi i64 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ [[X]], %[[LOOP_PREHEADER]] ]
-; CPOP-NEXT:    [[T:%.*]] = trunc i64 [[X_ADDR]] to i32
-; CPOP-NEXT:    [[BIT:%.*]] = and i32 [[T]], 1
-; CPOP-NEXT:    [[C_NEXT]] = add nuw nsw i32 [[BIT]], [[C]]
-; CPOP-NEXT:    [[X_NEXT]] = lshr i64 [[X_ADDR]], 1
-; CPOP-NEXT:    [[DONE:%.*]] = icmp eq i64 [[X_NEXT]], 0
-; CPOP-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CPOP-NEXT:    [[TMP0:%.*]] = call i64 @llvm.ctpop.i64(i64 [[X]])
+; CPOP-NEXT:    [[TMP1:%.*]] = trunc i64 [[TMP0]] to i32
+; CPOP-NEXT:    [[TMP2:%.*]] = add i32 0, [[TMP1]]
+; CPOP-NEXT:    br label %[[EXIT_LOOPEXIT:.*]]
 ; CPOP:       [[EXIT_LOOPEXIT]]:
-; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i32 [ [[C_NEXT]], %[[LOOP]] ]
+; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i32 [ [[TMP2]], %[[LOOP_PREHEADER]] ]
 ; CPOP-NEXT:    br label %[[EXIT]]
 ; CPOP:       [[EXIT]]:
 ; CPOP-NEXT:    [[RES:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[C_NEXT_LCSSA]], %[[EXIT_LOOPEXIT]] ]
@@ -149,18 +137,12 @@ define i64 @popcount_shift_zext(i32 %x) {
 ; CPOP-NEXT:    [[TOBOOL_NOT:%.*]] = icmp eq i32 [[X]], 0
 ; CPOP-NEXT:    br i1 [[TOBOOL_NOT]], label %[[EXIT:.*]], label %[[LOOP_PREHEADER:.*]]
 ; CPOP:       [[LOOP_PREHEADER]]:
-; CPOP-NEXT:    br label %[[LOOP:.*]]
-; CPOP:       [[LOOP]]:
-; CPOP-NEXT:    [[C:%.*]] = phi i64 [ [[C_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[LOOP_PREHEADER]] ]
-; CPOP-NEXT:    [[X_ADDR:%.*]] = phi i32 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ [[X]], %[[LOOP_PREHEADER]] ]
-; CPOP-NEXT:    [[AND:%.*]] = and i32 [[X_ADDR]], 1
-; CPOP-NEXT:    [[BIT:%.*]] = zext i32 [[AND]] to i64
-; CPOP-NEXT:    [[C_NEXT]] = add nuw nsw i64 [[C]], [[BIT]]
-; CPOP-NEXT:    [[X_NEXT]] = lshr i32 [[X_ADDR]], 1
-; CPOP-NEXT:    [[DONE:%.*]] = icmp eq i32 [[X_NEXT]], 0
-; CPOP-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CPOP-NEXT:    [[TMP0:%.*]] = call i32 @llvm.ctpop.i32(i32 [[X]])
+; CPOP-NEXT:    [[TMP1:%.*]] = zext i32 [[TMP0]] to i64
+; CPOP-NEXT:    [[TMP2:%.*]] = add i64 0, [[TMP1]]
+; CPOP-NEXT:    br label %[[EXIT_LOOPEXIT:.*]]
 ; CPOP:       [[EXIT_LOOPEXIT]]:
-; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i64 [ [[C_NEXT]], %[[LOOP]] ]
+; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i64 [ [[TMP2]], %[[LOOP_PREHEADER]] ]
 ; CPOP-NEXT:    br label %[[EXIT]]
 ; CPOP:       [[EXIT]]:
 ; CPOP-NEXT:    [[RES:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[C_NEXT_LCSSA]], %[[EXIT_LOOPEXIT]] ]
@@ -216,17 +198,11 @@ define i32 @popcount_shift_start(i32 %x, i32 %start) {
 ; CPOP-NEXT:    [[TOBOOL_NOT:%.*]] = icmp eq i32 [[X]], 0
 ; CPOP-NEXT:    br i1 [[TOBOOL_NOT]], label %[[EXIT:.*]], label %[[LOOP_PREHEADER:.*]]
 ; CPOP:       [[LOOP_PREHEADER]]:
-; CPOP-NEXT:    br label %[[LOOP:.*]]
-; CPOP:       [[LOOP]]:
-; CPOP-NEXT:    [[C:%.*]] = phi i32 [ [[C_NEXT:%.*]], %[[LOOP]] ], [ [[START]], %[[LOOP_PREHEADER]] ]
-; CPOP-NEXT:    [[X_ADDR:%.*]] = phi i32 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ [[X]], %[[LOOP_PREHEADER]] ]
-; CPOP-NEXT:    [[BIT:%.*]] = and i32 [[X_ADDR]], 1
-; CPOP-NEXT:    [[C_NEXT]] = add i32 [[C]], [[BIT]]
-; CPOP-NEXT:    [[X_NEXT]] = lshr i32 [[X_ADDR]], 1
-; CPOP-NEXT:    [[DONE:%.*]] = icmp eq i32 [[X_NEXT]], 0
-; CPOP-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CPOP-NEXT:    [[TMP0:%.*]] = call i32 @llvm.ctpop.i32(i32 [[X]])
+; CPOP-NEXT:    [[TMP1:%.*]] = add i32 [[START]], [[TMP0]]
+; CPOP-NEXT:    br label %[[EXIT_LOOPEXIT:.*]]
 ; CPOP:       [[EXIT_LOOPEXIT]]:
-; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i32 [ [[C_NEXT]], %[[LOOP]] ]
+; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i32 [ [[TMP1]], %[[LOOP_PREHEADER]] ]
 ; CPOP-NEXT:    br label %[[EXIT]]
 ; CPOP:       [[EXIT]]:
 ; CPOP-NEXT:    [[RES:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[C_NEXT_LCSSA]], %[[EXIT_LOOPEXIT]] ]
@@ -278,17 +254,11 @@ define i32 @popcount_shift_do_while(i32 %x) {
 ; CPOP-LABEL: define i32 @popcount_shift_do_while(
 ; CPOP-SAME: i32 [[X:%.*]]) #[[ATTR0]] {
 ; CPOP-NEXT:  [[ENTRY:.*]]:
-; CPOP-NEXT:    br label %[[LOOP:.*]]
-; CPOP:       [[LOOP]]:
-; CPOP-NEXT:    [[C:%.*]] = phi i32 [ [[C_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[ENTRY]] ]
-; CPOP-NEXT:    [[X_ADDR:%.*]] = phi i32 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ [[X]], %[[ENTRY]] ]
-; CPOP-NEXT:    [[BIT:%.*]] = and i32 [[X_ADDR]], 1
-; CPOP-NEXT:    [[C_NEXT]] = add i32 [[C]], [[BIT]]
-; CPOP-NEXT:    [[X_NEXT]] = lshr i32 [[X_ADDR]], 1
-; CPOP-NEXT:    [[DONE:%.*]] = icmp eq i32 [[X_NEXT]], 0
-; CPOP-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
+; CPOP-NEXT:    [[TMP0:%.*]] = call i32 @llvm.ctpop.i32(i32 [[X]])
+; CPOP-NEXT:    [[TMP1:%.*]] = add i32 0, [[TMP0]]
+; CPOP-NEXT:    br label %[[EXIT:.*]]
 ; CPOP:       [[EXIT]]:
-; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i32 [ [[C_NEXT]], %[[LOOP]] ]
+; CPOP-NEXT:    [[C_NEXT_LCSSA:%.*]] = phi i32 [ [[TMP1]], %[[ENTRY]] ]
 ; CPOP-NEXT:    ret i32 [[C_NEXT_LCSSA]]
 ;
 ; NOCPOP-LABEL: define i32 @popcount_shift_do_while(

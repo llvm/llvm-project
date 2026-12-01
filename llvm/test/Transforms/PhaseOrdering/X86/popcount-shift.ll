@@ -11,21 +11,10 @@
 ; }
 
 define i32 @popcount(i32 %x) {
-; CHECK-LABEL: define i32 @popcount(
+; CHECK-LABEL: define range(i32 0, 33) i32 @popcount(
 ; CHECK-SAME: i32 [[X:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[TOBOOL_NOT1:%.*]] = icmp eq i32 [[X]], 0
-; CHECK-NEXT:    br i1 [[TOBOOL_NOT1]], label %[[WHILE_END:.*]], label %[[WHILE_BODY:.*]]
-; CHECK:       [[WHILE_BODY]]:
-; CHECK-NEXT:    [[X_ADDR3:%.*]] = phi i32 [ [[SHR:%.*]], %[[WHILE_BODY]] ], [ [[X]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[C2:%.*]] = phi i32 [ [[ADD:%.*]], %[[WHILE_BODY]] ], [ 0, %[[ENTRY]] ]
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[X_ADDR3]], 1
-; CHECK-NEXT:    [[ADD]] = add nuw nsw i32 [[AND]], [[C2]]
-; CHECK-NEXT:    [[SHR]] = lshr i32 [[X_ADDR3]], 1
-; CHECK-NEXT:    [[TOBOOL_NOT:%.*]] = icmp eq i32 [[SHR]], 0
-; CHECK-NEXT:    br i1 [[TOBOOL_NOT]], label %[[WHILE_END]], label %[[WHILE_BODY]]
-; CHECK:       [[WHILE_END]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[ADD]], %[[WHILE_BODY]] ]
+; CHECK-NEXT:  [[WHILE_END:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = tail call range(i32 0, 33) i32 @llvm.ctpop.i32(i32 [[X]])
 ; CHECK-NEXT:    ret i32 [[TMP0]]
 ;
 entry:
