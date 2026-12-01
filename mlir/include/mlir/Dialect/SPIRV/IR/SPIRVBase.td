@@ -4829,6 +4829,7 @@ def SPIRV_OC_OpSetMeshOutputsEXT              : I32EnumAttrCase<"OpSetMeshOutput
 def SPIRV_OC_OpDemoteToHelperInvocation       : I32EnumAttrCase<"OpDemoteToHelperInvocation", 5380>;
 def SPIRV_OC_OpSubgroupBlockReadINTEL         : I32EnumAttrCase<"OpSubgroupBlockReadINTEL", 5575>;
 def SPIRV_OC_OpSubgroupBlockWriteINTEL        : I32EnumAttrCase<"OpSubgroupBlockWriteINTEL", 5576>;
+def SPIRV_OC_OpConstantFunctionPointerINTEL   : I32EnumAttrCase<"OpConstantFunctionPointerINTEL", 5600>;
 def SPIRV_OC_OpFunctionPointerCallINTEL       : I32EnumAttrCase<"OpFunctionPointerCallINTEL", 5601>;
 def SPIRV_OC_OpAssumeTrueKHR                  : I32EnumAttrCase<"OpAssumeTrueKHR", 5630>;
 def SPIRV_OC_OpExpectKHR                      : I32EnumAttrCase<"OpExpectKHR", 5631>;
@@ -4966,6 +4967,7 @@ def SPIRV_OpcodeAttr :
       SPIRV_OC_OpEmitMeshTasksEXT, SPIRV_OC_OpSetMeshOutputsEXT,
       SPIRV_OC_OpDemoteToHelperInvocation,
       SPIRV_OC_OpSubgroupBlockReadINTEL, SPIRV_OC_OpSubgroupBlockWriteINTEL,
+      SPIRV_OC_OpConstantFunctionPointerINTEL,
       SPIRV_OC_OpFunctionPointerCallINTEL,
       SPIRV_OC_OpAssumeTrueKHR, SPIRV_OC_OpExpectKHR, SPIRV_OC_OpAtomicFAddEXT,
       SPIRV_OC_OpTypeStructContinuedINTEL,
