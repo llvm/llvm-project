@@ -92,6 +92,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Target/TargetOptions.h"
+#include "llvm/TargetParser/AtomicScope.h"
 #include "llvm/TargetParser/Triple.h"
 #include <algorithm>
 #include <bitset>
@@ -1143,6 +1144,8 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
 
   if (Subtarget->isSVEorStreamingSVEAvailable())
     setTargetDAGCombine(ISD::BITCAST);
+
+  setTargetDAGCombine(ISD::ATOMIC_STORE);
 
   // In case of strict alignment, avoid an excessive number of byte wide stores.
   MaxStoresPerMemsetOptSize = 8;
@@ -32763,6 +32766,25 @@ static SDValue performPredicateLoadCombine(SDNode *N,
   return LoadPred;
 }
 
+static SDValue performAtomicStoreCombine(SDNode *N,
+                                         TargetLowering::DAGCombinerInfo &DCI,
+                                         SelectionDAG &DAG) {
+  // If the value being stored is a compile time constant equal to positive zero
+  // then replace this store with integer store. This results in better codegen
+  // because of a dedicated zero register in GPR bank.
+  if (!DCI.isBeforeLegalize())
+    return SDValue();
+  auto *Store = cast<AtomicSDNode>(N);
+  auto *Constant = dyn_cast<ConstantFPSDNode>(Store->getVal());
+  if (!Constant || !Constant->isPosZero())
+    return SDValue();
+  SDLoc DL(N);
+  EVT IntVT = Store->getMemoryVT().changeTypeToInteger();
+  SDValue Zero = DAG.getConstant(0, DL, IntVT);
+  return DAG.getAtomic(ISD::ATOMIC_STORE, DL, IntVT, Store->getChain(), Zero,
+                       Store->getBasePtr(), Store->getMemOperand());
+}
+
 SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
                                                  DAGCombinerInfo &DCI) const {
   SelectionDAG &DAG = DCI.DAG;
@@ -33128,6 +33150,8 @@ SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
     return performCTPOPCombine(N, DCI, DAG);
   case ISD::BITCAST:
     return performPredicateLoadCombine(N, DCI, DAG);
+  case ISD::ATOMIC_STORE:
+    return performAtomicStoreCombine(N, DCI, DAG);
   }
   return SDValue();
 }
@@ -34278,13 +34302,6 @@ AArch64TargetLowering::shouldCastAtomicLoadInIR(LoadInst *LI) const {
 
 TargetLoweringBase::AtomicExpansionKind
 AArch64TargetLowering::shouldCastAtomicStoreInIR(StoreInst *SI) const {
-  // If the value to store is a compile-time zero constant then casting to
-  // integer would avoid copying zero to fp register as there is a dedicated
-  // zero register available in GPR bank.
-  auto *Val = dyn_cast<ConstantFP>(SI->getValueOperand());
-  if (Val && Val->isPosZero())
-    return TargetLowering::shouldCastAtomicStoreInIR(SI);
-
   // Atomic stores with memory hints use target pseudos that currently expect
   // non-integral values to be cast to integers.
   if (SI->getMetadata(LLVMContext::MD_mem_cache_hint))
