@@ -116,7 +116,7 @@ static void CloseFileDescriptors(const ForkLaunchInfo &info) {
 #if defined(__FreeBSD__) && __FreeBSD_version >= 1202000
   // Close gaps between preserved descriptors without scanning RLIMIT_NOFILE.
   // The list is prepared before fork, so this path needs no allocations.
-  unsigned first = 3;
+  unsigned first = 0;
   bool closed = true;
   for (int fd : info.preserved_fds) {
     if (first < static_cast<unsigned>(fd) &&
@@ -145,8 +145,7 @@ static void CloseFileDescriptors(const ForkLaunchInfo &info) {
          iter != file_end && !ec; iter.increment(ec)) {
       int fd = std::stoi(iter->path().substr(proc_fd_path.size() + 1));
 
-      // Don't close stdin, stdout, stderr, or explicitly preserved descriptors.
-      if (fd > 2 && !info.keep_fd(fd))
+      if (!info.keep_fd(fd))
         files_to_close.push_back(fd);
     }
     for (int file_to_close : files_to_close)
@@ -154,7 +153,7 @@ static void CloseFileDescriptors(const ForkLaunchInfo &info) {
   } else {
     // Since /proc/self/fd didn't work, trying the slow way instead.
     int max_fd = sysconf(_SC_OPEN_MAX);
-    for (int fd = 3; fd < max_fd; ++fd)
+    for (int fd = 0; fd < max_fd; ++fd)
       if (!info.keep_fd(fd))
         close(fd);
   }
@@ -272,10 +271,13 @@ ForkLaunchInfo::ForkLaunchInfo(const ProcessLaunchInfo &info, int error_fd)
       executable(info.GetExecutableFile().GetPath()),
       argv(info.GetArguments().GetConstArgumentVector()),
       envp(info.GetEnvironment().getEnvp()), actions(MakeForkActions(info)) {
+  // The child only uses this list when it launches under debugger tracing.
   if (!debug)
     return;
+
+  preserved_fds = {STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO};
   auto preserve = [&](int fd) {
-    if (fd > 2)
+    if (fd >= 0)
       preserved_fds.push_back(fd);
   };
   preserve(error_fd);
