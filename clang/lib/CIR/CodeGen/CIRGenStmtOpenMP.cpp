@@ -536,11 +536,10 @@ static mlir::LogicalResult emitHintClause(CIRGenFunction &cgf,
   // them. OpenMP 5.0 [2.17.12] forbids these combinations, so Sema should
   // diagnose them; once it does, this check can become an assertion.
   if ((value & 0x3) == 0x3 || (value & 0xC) == 0xC) {
-    cgf.getCIRGenModule().errorNYI(
-        hint->getBeginLoc(),
-        (llvm::Twine("OpenMP ") + directive +
-         " 'hint' combining conflicting sync hints")
-            .str());
+    cgf.getCIRGenModule().errorNYI(hint->getBeginLoc(),
+                                   (llvm::Twine("OpenMP ") + directive +
+                                    " 'hint' combining conflicting sync hints")
+                                       .str());
     return mlir::failure();
   }
   hintAttr = mlir::IntegerAttr::get(
@@ -745,8 +744,8 @@ static mlir::LogicalResult emitAtomicUpdate(CIRGenFunction &cgf,
   }
   LValue xLValue = cgf.emitLValue(xExpr);
   if (!xLValue.isSimple()) {
-    cgf.getCIRGenModule().errorNYI(
-        xExpr->getSourceRange(), "OpenMP atomic update of non-simple lvalue");
+    cgf.getCIRGenModule().errorNYI(xExpr->getSourceRange(),
+                                   "OpenMP atomic update of non-simple lvalue");
     return mlir::failure();
   }
   mlir::Value x = xLValue.getPointer();
