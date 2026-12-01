@@ -81,8 +81,6 @@ static void printSpecifierExpr(const MCAsmInfo &MAI, raw_ostream &OS,
     OS << ')';
 }
 
-void ARMMCAsmInfoDarwin::anchor() { }
-
 ARMMCAsmInfoDarwin::ARMMCAsmInfoDarwin(const Triple &TheTriple,
                                        const MCTargetOptions &Options)
     : MCAsmInfoDarwin(Options) {
@@ -105,14 +103,14 @@ ARMMCAsmInfoDarwin::ARMMCAsmInfoDarwin(const Triple &TheTriple,
   SpecifierExprEvaluateFn = [](auto...) { return false; };
 }
 
-void ARMELFMCAsmInfo::anchor() { }
-
 ARMELFMCAsmInfo::ARMELFMCAsmInfo(const Triple &TheTriple,
                                  const MCTargetOptions &Options)
     : MCAsmInfoELF(TheTriple, Options) {
   if ((TheTriple.getArch() == Triple::armeb) ||
       (TheTriple.getArch() == Triple::thumbeb))
     IsLittleEndian = false;
+  // Thumb encoding uses compressed instruction byte-order
+  CompInstByteOrderFeature = ARM::ModeThumb;
 
   // ".comm align is in bytes but .align is pow-2."
   AlignmentIsInBytes = false;
@@ -145,13 +143,6 @@ ARMELFMCAsmInfo::ARMELFMCAsmInfo(const Triple &TheTriple,
   SpecifierExprEvaluateFn = [](auto...) { return false; };
 }
 
-bool ARMELFMCAsmInfo::usesCompInstByteOrder(const MCSubtargetInfo &STI) const {
-  // Thumb encoding uses compressed instruction byte-order
-  return STI.hasFeature(ARM::ModeThumb);
-}
-
-void ARMCOFFMCAsmInfoMicrosoft::anchor() { }
-
 ARMCOFFMCAsmInfoMicrosoft::ARMCOFFMCAsmInfoMicrosoft(
     const MCTargetOptions &Options)
     : MCAsmInfoMicrosoft(Options) {
@@ -169,8 +160,6 @@ ARMCOFFMCAsmInfoMicrosoft::ARMCOFFMCAsmInfoMicrosoft(
   SpecifierExprPrintFn = printSpecifierExpr;
   SpecifierExprEvaluateFn = [](auto...) { return false; };
 }
-
-void ARMCOFFMCAsmInfoGNU::anchor() { }
 
 ARMCOFFMCAsmInfoGNU::ARMCOFFMCAsmInfoGNU(const MCTargetOptions &Options)
     : MCAsmInfoGNUCOFF(Options) {
