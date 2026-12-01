@@ -53,7 +53,12 @@ constexpr bool test() {
   static_assert(std::to_address(TemplatedPtr<bool, true>{nullptr}) == nullptr);
   static_assert(std::to_address(TemplatedPtr<bool, true>{&b}) == &b);
 
+  // LWG4058 (making to_address SFINAE-friendly) is not yet resolved, so the
+  // SFINAE-friendliness of to_address is a libc++-specific extension and is
+  // not portable to other standard libraries. Only assert it for libc++.
+#if defined(_LIBCPP_VERSION)
   static_assert(!is_valid_expansion<TestToAddressCall, int>::value);
+#endif
   static_assert(is_valid_expansion<TestToAddressCall, IntPtr>::value);
   static_assert(is_valid_expansion<TestToAddressCall, TemplatedPtr<bool, true>>::value);
 
