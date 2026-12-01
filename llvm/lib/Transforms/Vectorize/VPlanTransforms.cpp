@@ -1357,6 +1357,12 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       A->getScalarType() == Def->getScalarType())
     return A;
 
+  // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
+  // scalar canonical IV.
+  VPWidenIntOrFpInductionRecipe *WidenIV;
+  if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
+    return WidenIV->getRegion()->getCanonicalIV();
+
   // Some simplifications can only be applied after unrolling. Perform them
   // below.
   if (!Plan.isUnrolled())
@@ -1367,12 +1373,6 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       all_equal(drop_begin(Def->operands())) &&
       vputils::isSingleScalar(Def->getOperand(1)))
     return Def->getOperand(1);
-
-  // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
-  // scalar canonical IV.
-  VPWidenIntOrFpInductionRecipe *WidenIV;
-  if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
-    return WidenIV->getRegion()->getCanonicalIV();
 
   // Simplify unrolled VectorPointer without offset, or with zero offset, to
   // just the pointer operand.
@@ -4234,6 +4234,20 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                   }) &&
            "all members in group must agree on IsSingleScalar");
 
+    // The address is used for the lanes of all loads in the group, so only
+    // keep flags valid for all their addresses.
+    if (auto *AddrR =
+            dyn_cast<VPRecipeWithIRFlags>(EarliestLoad->getOperand(0))) {
+      for (VPReplicateRecipe *Load : drop_begin(Group)) {
+        auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(Load->getOperand(0));
+        if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
+            vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
+          AddrR->intersectFlags(*OtherR);
+        else
+          AddrR->dropPoisonGeneratingFlags();
+      }
+    }
+
     // Create an unpredicated version of the earliest load with common
     // metadata.
     auto *UnpredicatedLoad = new VPReplicateRecipe(
@@ -6510,11 +6524,14 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       }
 
       VPBuilder Builder(&R);
-      // Create the base pointer of strided access.
+      // Create the base pointer of strided access. The access may be
+      // predicated, so the original loop may never evaluate divisions in Start.
       // TODO: reuse VPDerivedIVRecipe for base pointer computation when it
       // supports a general VPValue as the start value.
       VPValue *StartVPV =
-          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc()).expand(Start);
+          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc(),
+                         /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true)
+              .expand(Start);
       VPValue *StrideInBytes = Plan.getOrAddLiveIn(Step->getValue());
       Type *IndexTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
       assert(IndexTy == StrideInBytes->getScalarType() &&
