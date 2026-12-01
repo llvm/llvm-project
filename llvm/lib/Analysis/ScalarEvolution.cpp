@@ -10095,8 +10095,8 @@ static Constant *BuildConstantFromSCEV(const SCEV *V) {
   llvm_unreachable("Unknown SCEV kind!");
 }
 
-const SCEV *ScalarEvolution::getWithOperands(const SCEV *S,
-                                             SmallVectorImpl<SCEVUse> &NewOps) {
+SCEVUse ScalarEvolution::getWithOperands(const SCEV *S,
+                                         SmallVectorImpl<SCEVUse> &NewOps) {
   switch (S->getSCEVType()) {
   case scTruncate:
   case scZeroExtend:
@@ -10108,9 +10108,11 @@ const SCEV *ScalarEvolution::getWithOperands(const SCEV *S,
     return getAddRecExpr(NewOps, AddRec->getLoop(), AddRec->getNoWrapFlags());
   }
   case scAddExpr:
-    return getAddExpr(NewOps, cast<SCEVAddExpr>(S)->getNoWrapFlags());
+    return getAddExpr(NewOps,
+                      {SCEV::FlagNone, cast<SCEVAddExpr>(S)->getNoWrapFlags()});
   case scMulExpr:
-    return getMulExpr(NewOps, cast<SCEVMulExpr>(S)->getNoWrapFlags());
+    return getMulExpr(NewOps,
+                      {SCEV::FlagNone, cast<SCEVMulExpr>(S)->getNoWrapFlags()});
   case scUDivExpr:
     return getUDivExpr(NewOps[0], NewOps[1]);
   case scUMaxExpr:

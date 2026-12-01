@@ -2622,9 +2622,10 @@ private:
   void getReachableBlocks(SmallPtrSetImpl<BasicBlock *> &Reachable,
                           Function &F);
 
-  /// Return the given SCEV expression with a new set of operands.
-  /// This preserves the origial nowrap flags.
-  const SCEV *getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps);
+  /// Return \p S rebuilt with \p NewOps. The nuw and nsw of sums and products
+  /// are returned as use flags, as they may only hold where \p NewOps are
+  /// evaluated.
+  SCEVUse getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps);
 
   FoldingSet<SCEV> UniqueSCEVs;
   FoldingSet<SCEVPredicate> UniquePreds;

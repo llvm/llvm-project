@@ -443,7 +443,6 @@ exit:
 
 ; The flags of %add evaluated at scope must not be used for %t, which is also
 ; executed if %inner is not.
-; FIXME: %t is nuw.
 define i8 @add_at_scope_flags_not_used_outside_loop(i8 noundef %x, i8 noundef %y, i8 noundef %n) {
 ; CHECK-LABEL: 'add_at_scope_flags_not_used_outside_loop'
 ; CHECK-NEXT:  Classifying expressions for: @add_at_scope_flags_not_used_outside_loop
@@ -454,7 +453,7 @@ define i8 @add_at_scope_flags_not_used_outside_loop(i8 noundef %x, i8 noundef %y
 ; CHECK-NEXT:    %umin = call i8 @llvm.umin.i8(i8 %inner.iv, i8 %x)
 ; CHECK-NEXT:    --> ({1,+,1}<nuw><nsw><%inner> umin %x) U: [0,11) S: [0,11) Exits: (10 umin %x) LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %add = add nuw i8 %umin, %y
-; CHECK-NEXT:    --> (({1,+,1}<nuw><nsw><%inner> umin %x) + %y)<nuw> U: full-set S: full-set Exits: ((10 umin %x) + %y)<nuw> LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    --> (({1,+,1}<nuw><nsw><%inner> umin %x) + %y)<nuw> U: full-set S: full-set Exits: ((10 umin %x) + %y)<u nuw> LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %inner.iv.next = add i8 %inner.iv, 1
 ; CHECK-NEXT:    --> {2,+,1}<nuw><nsw><%inner> U: [2,12) S: [2,12) Exits: 11 LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %outer.iv.next = add i8 %outer.iv, 1
@@ -462,7 +461,7 @@ define i8 @add_at_scope_flags_not_used_outside_loop(i8 noundef %x, i8 noundef %y
 ; CHECK-NEXT:    %umin.exit = call i8 @llvm.umin.i8(i8 10, i8 %x)
 ; CHECK-NEXT:    --> (10 umin %x) U: [0,11) S: [0,11)
 ; CHECK-NEXT:    %t = add i8 %umin.exit, %y
-; CHECK-NEXT:    --> ((10 umin %x) + %y)<nuw> U: full-set S: full-set
+; CHECK-NEXT:    --> ((10 umin %x) + %y) U: full-set S: full-set
 ; CHECK-NEXT:  Determining loop execution counts for: @add_at_scope_flags_not_used_outside_loop
 ; CHECK-NEXT:  Loop %inner: backedge-taken count is i8 9
 ; CHECK-NEXT:  Loop %inner: constant max backedge-taken count is i8 9
@@ -502,7 +501,6 @@ exit:
 
 ; The flags of %mul evaluated at scope must not be used for %t, which is also
 ; executed if %inner is not.
-; FIXME: %t is nuw and %z is folded to a product of zexts.
 define i16 @mul_at_scope_flags_not_used_outside_loop(i8 noundef %x, i8 noundef %y, i8 noundef %n) {
 ; CHECK-LABEL: 'mul_at_scope_flags_not_used_outside_loop'
 ; CHECK-NEXT:  Classifying expressions for: @mul_at_scope_flags_not_used_outside_loop
@@ -513,7 +511,7 @@ define i16 @mul_at_scope_flags_not_used_outside_loop(i8 noundef %x, i8 noundef %
 ; CHECK-NEXT:    %umin = call i8 @llvm.umin.i8(i8 %inner.iv, i8 %x)
 ; CHECK-NEXT:    --> ({1,+,1}<nuw><nsw><%inner> umin %x) U: [0,11) S: [0,11) Exits: (10 umin %x) LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %mul = mul nuw i8 %umin, %y
-; CHECK-NEXT:    --> (({1,+,1}<nuw><nsw><%inner> umin %x) * %y)<nuw> U: full-set S: full-set Exits: ((10 umin %x) * %y)<nuw> LoopDispositions: { %inner: Computable, %outer.header: Uniform }
+; CHECK-NEXT:    --> (({1,+,1}<nuw><nsw><%inner> umin %x) * %y)<nuw> U: full-set S: full-set Exits: ((10 umin %x) * %y)<u nuw> LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %inner.iv.next = add i8 %inner.iv, 1
 ; CHECK-NEXT:    --> {2,+,1}<nuw><nsw><%inner> U: [2,12) S: [2,12) Exits: 11 LoopDispositions: { %inner: Computable, %outer.header: Uniform }
 ; CHECK-NEXT:    %outer.iv.next = add i8 %outer.iv, 1
@@ -521,9 +519,9 @@ define i16 @mul_at_scope_flags_not_used_outside_loop(i8 noundef %x, i8 noundef %
 ; CHECK-NEXT:    %umin.exit = call i8 @llvm.umin.i8(i8 10, i8 %x)
 ; CHECK-NEXT:    --> (10 umin %x) U: [0,11) S: [0,11)
 ; CHECK-NEXT:    %t = mul i8 %umin.exit, %y
-; CHECK-NEXT:    --> ((10 umin %x) * %y)<nuw> U: full-set S: full-set
+; CHECK-NEXT:    --> ((10 umin %x) * %y) U: full-set S: full-set
 ; CHECK-NEXT:    %z = zext i8 %t to i16
-; CHECK-NEXT:    --> ((zext i8 %y to i16) * (10 umin (zext i8 %x to i16)))<nuw> U: [0,2551) S: [0,2551)
+; CHECK-NEXT:    --> (zext i8 ((10 umin %x) * %y) to i16) U: [0,256) S: [0,256)
 ; CHECK-NEXT:  Determining loop execution counts for: @mul_at_scope_flags_not_used_outside_loop
 ; CHECK-NEXT:  Loop %inner: backedge-taken count is i8 9
 ; CHECK-NEXT:  Loop %inner: constant max backedge-taken count is i8 9
