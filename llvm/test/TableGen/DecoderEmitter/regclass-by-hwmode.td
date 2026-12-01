@@ -1,4 +1,5 @@
 // RUN: llvm-tblgen -gen-disassembler -I %p/../../../include %s | FileCheck %s --implicit-check-not="static DecodeStatus Decode"
+// RUN: llvm-tblgen -gen-disassembler -specialize-decoders-per-bitwidth -I %p/../../../include %s | FileCheck %s --implicit-check-not="static DecodeStatus Decode"
 
 include "llvm/Target/Target.td"
 
@@ -46,7 +47,7 @@ def MyTarget : Target {
 // CHECK-NEXT:    }
 // CHECK-NEXT:  }
 
-// CHECK-LABEL: static DecodeStatus decodeToMCInst(
+// CHECK-LABEL: decodeToMCInst(
 // CHECK:       if (!Check(S, DecodeEncodedOnlyRCRegClassByHwMode(MI, tmp, Address, Decoder)))
 // CHECK:       if (!Check(S, DecodeCustomOperand(MI, tmp, Address, Decoder)))
 // CHECK:       if (!Check(S, DecodeCustomInst(MI, insn, Address, Decoder)))

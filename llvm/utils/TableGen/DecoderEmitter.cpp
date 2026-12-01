@@ -29,7 +29,6 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
@@ -168,7 +167,8 @@ public:
   void emitPredicateFunction(formatted_raw_ostream &OS,
                              const PredicateSet &Predicates) const;
 
-  void emitRegClassByHwModeDecoders(formatted_raw_ostream &OS) const;
+  void emitRegClassByHwModeDecoders(formatted_raw_ostream &OS,
+                                    const DecoderContext &Ctx) const;
   void emitDecoderFunction(formatted_raw_ostream &OS,
                            const DecoderSet &Decoders,
                            unsigned BucketBitWidth) const;
@@ -493,7 +493,7 @@ void DecoderEmitter::emitPredicateFunction(
 /// not have an explicit DecoderMethod set and are referenced by decoded
 /// operands, dispatching over the decoder methods for the member classes.
 void DecoderEmitter::emitRegClassByHwModeDecoders(
-    formatted_raw_ostream &OS) const {
+    formatted_raw_ostream &OS, const DecoderContext &Ctx) const {
   const CodeGenHwModes &CGH = Target.getHwModes();
   if (CGH.getNumModeIds() == 1)
     return;
@@ -502,25 +502,12 @@ void DecoderEmitter::emitRegClassByHwModeDecoders(
   if (RegClassByHwMode.empty())
     return;
 
-  StringSet<> UsedDecoders;
-  for (const InstructionEncoding &Encoding : Encodings) {
-    if (!Encoding.getDecoderMethod().empty())
-      continue;
-    for (const OperandInfo &Op : Encoding.getOperands()) {
-      if (Op.HasNoEncoding || Op.Decoder.empty())
-        continue;
-      if (Op.Fields.empty() && (!Op.InitValue || IgnoreFullyDefinedOperands))
-        continue;
-      UsedDecoders.insert(Op.Decoder);
-    }
-  }
-
   bool EmittedAny = false;
   for (const Record *ClassByHwMode : RegClassByHwMode) {
     // Ignore cases that had an explicit DecoderMethod set or are unused.
     auto [DecoderName, IsDefault] =
         InstructionEncoding::findOperandDecoderMethod(ClassByHwMode);
-    if (!IsDefault || !UsedDecoders.contains(DecoderName))
+    if (!IsDefault || !Ctx.UsedOperandDecoders.contains(DecoderName))
       continue;
 
     const HwModeSelect &ModeSelect = CGH.getHwModeSelect(ClassByHwMode);
@@ -694,7 +681,7 @@ static std::vector<EncodingIsland> getIslands(const KnownBits &EncodingBits,
 
 static void emitBinaryParser(raw_ostream &OS, indent Indent,
                              const InstructionEncoding &Encoding,
-                             const OperandInfo &OpInfo) {
+                             const OperandInfo &OpInfo, DecoderContext &Ctx) {
   if (OpInfo.HasNoEncoding) {
     // If an operand has no encoding, the old behavior is to not decode it
     // automatically and let the target do it. This is error-prone, so the
@@ -747,6 +734,7 @@ static void emitBinaryParser(raw_ostream &OS, indent Indent,
 
   StringRef Decoder = OpInfo.Decoder;
   if (!Decoder.empty()) {
+    Ctx.UsedOperandDecoders.insert(Decoder);
     OS << Indent << "if (!Check(S, " << Decoder
        << "(MI, tmp, Address, Decoder))) { "
        << (OpInfo.HasCompleteDecoder ? "" : "DecodeComplete = false; ")
@@ -756,7 +744,8 @@ static void emitBinaryParser(raw_ostream &OS, indent Indent,
   }
 }
 
-static std::string getDecoderString(const InstructionEncoding &Encoding) {
+static std::string getDecoderString(const InstructionEncoding &Encoding,
+                                    DecoderContext &Ctx) {
   std::string Decoder;
   raw_string_ostream OS(Decoder);
   indent Indent(UseFnTableInDecodeToMCInst ? 2 : 4);
@@ -770,7 +759,7 @@ static std::string getDecoderString(const InstructionEncoding &Encoding) {
        << "return MCDisassembler::Fail; }\n";
   } else {
     for (const OperandInfo &Op : Encoding.getOperands())
-      emitBinaryParser(OS, Indent, Encoding, Op);
+      emitBinaryParser(OS, Indent, Encoding, Op, Ctx);
   }
   return Decoder;
 }
@@ -1290,7 +1279,7 @@ DecoderTreeBuilder::convertSingleton(unsigned EncodingID,
                                                NegativeMask.getZExtValue()));
   }
 
-  unsigned DecoderIndex = Ctx.getDecoderIndex(getDecoderString(Encoding));
+  unsigned DecoderIndex = Ctx.getDecoderIndex(getDecoderString(Encoding, Ctx));
   N->addChild(std::make_unique<DecodeNode>(
       Encoding.getName(), Encoding.getInstruction()->EnumVal, DecoderIndex));
 
@@ -1545,8 +1534,6 @@ template <typename T> constexpr uint32_t InsnBitWidth = 0;
     emitInstrLenTable(OS, InstrLen);
   }
 
-  emitRegClassByHwModeDecoders(OS);
-
   // Map of (bitwidth, namespace, hwmode) tuple to encoding IDs.
   // Its organized as a nested map, with the (namespace, hwmode) as the key for
   // the inner map and bitwidth as the key for the outer map. We use std::map
@@ -1580,6 +1567,12 @@ template <typename T> constexpr uint32_t InsnBitWidth = 0;
   DecoderTableInfo TableInfo;
   DecoderTableEmitter TableEmitter(TableInfo, OS);
 
+  // When SpecializeDecodersPerBitwidth is enabled, save each bitwidth's
+  // decoders until after all tables are built so that emitBinaryParser() has
+  // recorded every referenced operand decoder before we emit RegClassByHwMode
+  // decoders ahead of decodeToMCInst().
+  std::vector<std::pair<unsigned, DecoderSet>> PerBitWidthDecoders;
+
   // Emit a table for each (namespace, hwmode, bitwidth) combination.
   // Entries in `EncMap` are already sorted by bitwidth. So bucketing per
   // bitwidth can be done on-the-fly as we iterate over the map.
@@ -1607,21 +1600,25 @@ template <typename T> constexpr uint32_t InsnBitWidth = 0;
           TableName, SpecializeDecodersPerBitwidth ? BitWidth : 0, Tree.get());
     }
 
-    // Each BitWidth get's its own decoders and decoder function if
+    // Each BitWidth gets its own decoders and decoder function if
     // SpecializeDecodersPerBitwidth is enabled.
-    if (SpecializeDecodersPerBitwidth) {
-      emitDecoderFunction(OS, Ctx.Decoders, BitWidth);
-      Ctx.Decoders.clear();
-    }
+    if (SpecializeDecodersPerBitwidth)
+      PerBitWidthDecoders.emplace_back(BitWidth,
+                                       std::exchange(Ctx.Decoders, {}));
   }
 
   if (HasConflict)
     PrintFatalError("Decoding conflict encountered");
 
-  // Emit the decoder function for the last bucket. This will also emit the
-  // single decoder function if SpecializeDecodersPerBitwidth = false.
-  if (!SpecializeDecodersPerBitwidth)
+  emitRegClassByHwModeDecoders(OS, Ctx);
+
+  // Emit the decoder functions.
+  if (SpecializeDecodersPerBitwidth) {
+    for (const auto &[BitWidth, Decoders] : PerBitWidthDecoders)
+      emitDecoderFunction(OS, Decoders, BitWidth);
+  } else {
     emitDecoderFunction(OS, Ctx.Decoders, 0);
+  }
 
   // Emit the predicate function.
   if (TableInfo.HasCheckPredicate)
