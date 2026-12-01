@@ -47,7 +47,7 @@ namespace __adl_only {
 void make_error_condition() = delete;
 } // namespace __adl_only
 
-class _LIBCPP_EXPORTED_FROM_ABI error_condition {
+class error_condition {
   int __val_;
   const error_category* __cat_;
 
@@ -84,7 +84,7 @@ public:
   [[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI int value() const _NOEXCEPT { return __val_; }
 
   [[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI const error_category& category() const _NOEXCEPT { return *__cat_; }
-  [[__nodiscard__]] string message() const;
+  [[__nodiscard__]] _LIBCPP_EXPORTED_FROM_ABI string message() const;
 
   _LIBCPP_HIDE_FROM_ABI explicit operator bool() const _NOEXCEPT { return __val_ != 0; }
 };

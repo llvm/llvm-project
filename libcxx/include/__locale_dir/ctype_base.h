@@ -26,7 +26,7 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
-class _LIBCPP_EXPORTED_FROM_ABI ctype_base {
+class ctype_base {
 public:
 #  if _LIBCPP_PROVIDES_DEFAULT_RUNE_TABLE
   typedef unsigned long mask;
