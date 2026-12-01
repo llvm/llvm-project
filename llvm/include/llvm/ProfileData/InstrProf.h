@@ -54,7 +54,6 @@ class GlobalVariable;
 struct InstrProfRecord;
 class InstrProfSymtab;
 class Instruction;
-class MDNode;
 class Module;
 
 // A struct to define how the data stream should be patched. For Indexed
@@ -502,8 +501,8 @@ public:
   using AddrHashMap = std::vector<std::pair<uint64_t, uint64_t>>;
 
   // Returns the canonical name of the given PGOName. This shares the same
-  // logic of FunctionSamples::getCanonicalFnName() but only strips ".llvm."
-  // and ".part.", and leaves out ".__uniq.".
+  // logic of FunctionSamples::getCanonicalFnName() but only strips ".cfi",
+  // ".llvm.", and ".part.", and leaves out ".__uniq.".
   LLVM_ABI static StringRef getCanonicalName(StringRef PGOName);
 
 private:

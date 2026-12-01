@@ -31,7 +31,6 @@
 #include "clang/AST/DeclOpenMP.h"
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DeclarationName.h"
-#include "clang/AST/DependenceFlags.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/ExternalASTSource.h"
@@ -305,6 +304,8 @@ RawComment *ASTContext::getRawCommentNoCacheImpl(
   // Decompose the end of the comment.
   const unsigned CommentEndOffset =
       Comments.getCommentEndOffset(CommentBeforeDecl);
+  if (CommentEndOffset > LocDecomp.second)
+    return nullptr;
 
   // Get the corresponding buffer.
   bool Invalid = false;
@@ -541,8 +542,18 @@ void ASTContext::attachCommentsToJustParsedDecls(ArrayRef<Decl *> Decls,
       if (DeclLoc.isInvalid() || !DeclLoc.isFileID())
         continue;
 
+      const FileID DeclFile = SourceMgr.getDecomposedLoc(DeclLoc).first;
+      if (!DeclFile.isValid())
+        continue;
+
+      const auto *CommentsInDeclFile =
+          DeclFile == File ? CommentsInThisFile
+                           : Comments.getCommentsInFile(DeclFile);
+      if (!CommentsInDeclFile || CommentsInDeclFile->empty())
+        continue;
+
       if (RawComment *const DocComment =
-              getRawCommentNoCacheImpl(D, DeclLoc, *CommentsInThisFile)) {
+              getRawCommentNoCacheImpl(D, DeclLoc, *CommentsInDeclFile)) {
         cacheRawComment(D, *DocComment);
         comments::FullComment *FC = DocComment->parse(*this, PP, D);
         ParsedComments[D->getCanonicalDecl()] = FC;
@@ -2176,6 +2187,18 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
     break;
   }
 
+  // TODO: Add CodeGen lowering for CoopMatrixCast to SPIR-V-friendly LLVM IR.
+  case Type::CooperativeMatrix: {
+    const auto *MT = cast<CooperativeMatrixType>(T);
+    TypeInfo ElementInfo = getTypeInfo(MT->getElementType());
+    // The internal layout of a cooperative matrix value is implementation
+    // defined. Initially be ABI compatible with arrays with respect to
+    // alignment and size.
+    Width = ElementInfo.Width * MT->getNumRows() * MT->getNumColumns();
+    Align = ElementInfo.Align;
+    break;
+  }
+
   case Type::Builtin:
     switch (cast<BuiltinType>(T)->getKind()) {
     default: llvm_unreachable("Unknown builtin type!");
@@ -2637,8 +2660,13 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
       // Round the size up to a power of 2.
       Width = llvm::bit_ceil(Width);
 
-      // Set the alignment equal to the size.
-      Align = static_cast<unsigned>(Width);
+      // Raise the alignment to the size. If that would not raise it, keep the
+      // value type's alignment and alignment requirement; it can exceed the
+      // width only through __attribute__((aligned)) on a typedef or enum.
+      if (Align < Width)
+        Align = static_cast<unsigned>(Width);
+      else
+        AlignRequirement = Info.AlignRequirement;
     }
   }
   break;
@@ -3518,6 +3546,7 @@ static void encodeTypeForFunctionPointerAuth(const ASTContext &Ctx,
   case Type::Pipe:
   case Type::BitInt:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
     OS << "?";
     return;
 
@@ -4353,6 +4382,7 @@ QualType ASTContext::getVariableArrayDecayedType(QualType type) const {
   case Type::ExtVector:
   case Type::DependentSizedExtVector:
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
   case Type::DependentSizedMatrix:
   case Type::DependentAddressSpace:
   case Type::ObjCObject:
@@ -4900,6 +4930,40 @@ QualType ASTContext::getConstantMatrixType(
   return QualType(New, 0);
 }
 
+QualType ASTContext::getCooperativeMatrixType(QualType ElementTy,
+                                              unsigned Scope, unsigned NumRows,
+                                              unsigned NumColumns,
+                                              unsigned Use) const {
+  llvm::FoldingSetNodeID ID;
+  CooperativeMatrixType::Profile(ID, ElementTy, Scope, NumRows, NumColumns, Use,
+                                 Type::CooperativeMatrix);
+
+  assert(MatrixType::isValidElementType(ElementTy, getLangOpts()) &&
+         "need a valid element type");
+  assert(CooperativeMatrixType::isScopeValid(Scope) &&
+         "need valid matrix scope");
+  assert(CooperativeMatrixType::isUseValid(Use) && "need valid matrix use");
+  llvm::FoldingSetInsertToken Token;
+  if (CooperativeMatrixType *MTP = CooperativeMatrixTypes.lookup(ID, Token))
+    return QualType(MTP, 0);
+
+  QualType Canonical;
+  if (!ElementTy.isCanonical()) {
+    Canonical = getCooperativeMatrixType(getCanonicalType(ElementTy), Scope,
+                                         NumRows, NumColumns, Use);
+
+    CooperativeMatrixType *NewIP = CooperativeMatrixTypes.lookup(ID, Token);
+    assert(!NewIP && "Matrix type shouldn't already exist in the map");
+    (void)NewIP;
+  }
+
+  auto *New = new (*this, TypeAlignment) CooperativeMatrixType(
+      ElementTy, Scope, NumRows, NumColumns, Use, Canonical);
+  CooperativeMatrixTypes.insert(New, Token);
+  Types.push_back(New);
+  return QualType(New, 0);
+}
+
 QualType ASTContext::getDependentSizedMatrixType(QualType ElementTy,
                                                  Expr *RowExpr,
                                                  Expr *ColumnExpr,
@@ -5216,14 +5280,12 @@ QualType ASTContext::getFunctionTypeInternal(
   size_t Size = FunctionProtoType::totalSizeToAlloc<
       QualType, SourceLocation, FunctionType::FunctionTypeExtraBitfields,
       FunctionType::FunctionTypeExtraAttributeInfo,
-      FunctionType::FunctionTypeArmAttributes,
-      FunctionType::FunctionTypeRISCVAttributes, FunctionType::ExceptionType,
+      FunctionType::FunctionTypeArmAttributes, FunctionType::ExceptionType,
       Expr *, FunctionDecl *, FunctionProtoType::ExtParameterInfo, Qualifiers,
       FunctionEffect, EffectConditionExpr>(
       NumArgs, EPI.Variadic, EPI.requiresFunctionProtoTypeExtraBitfields(),
       EPI.requiresFunctionProtoTypeExtraAttributeInfo(),
-      EPI.requiresFunctionProtoTypeArmAttributes(),
-      EPI.requiresFunctionProtoTypeRISCVAttributes(), ESH.NumExceptionType,
+      EPI.requiresFunctionProtoTypeArmAttributes(), ESH.NumExceptionType,
       ESH.NumExprPtr, ESH.NumFunctionDeclPtr,
       EPI.ExtParameterInfos ? NumArgs : 0,
       EPI.TypeQuals.hasNonFastQualifiers() ? 1 : 0, EPI.FunctionEffects.size(),
@@ -9780,6 +9842,7 @@ void ASTContext::getObjCEncodingForTypeImpl(QualType T, std::string &S,
     return;
 
   case Type::ConstantMatrix:
+  case Type::CooperativeMatrix:
     if (NotEncodedT)
       *NotEncodedT = T;
     return;
@@ -10752,6 +10815,17 @@ static bool areCompatMatrixTypes(const ConstantMatrixType *LHS,
   return LHS->getElementType() == RHS->getElementType() &&
          LHS->getNumRows() == RHS->getNumRows() &&
          LHS->getNumColumns() == RHS->getNumColumns();
+}
+
+/// Return true if the two specified cooperative matrix types are compatible.
+static bool areCompatCoopMatrixTypes(const CooperativeMatrixType *LHS,
+                                     const CooperativeMatrixType *RHS) {
+  assert(LHS->isCanonicalUnqualified() && RHS->isCanonicalUnqualified());
+  return LHS->getElementType() == RHS->getElementType() &&
+         LHS->getScope() == RHS->getScope() &&
+         LHS->getNumRows() == RHS->getNumRows() &&
+         LHS->getNumColumns() == RHS->getNumColumns() &&
+         LHS->getUse() == RHS->getUse();
 }
 
 bool ASTContext::areCompatibleVectorTypes(QualType FirstVec,
@@ -12246,6 +12320,11 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
   case Type::ConstantMatrix:
     if (areCompatMatrixTypes(LHSCan->castAs<ConstantMatrixType>(),
                              RHSCan->castAs<ConstantMatrixType>()))
+      return LHS;
+    return {};
+  case Type::CooperativeMatrix:
+    if (areCompatCoopMatrixTypes(LHSCan->castAs<CooperativeMatrixType>(),
+                                 RHSCan->castAs<CooperativeMatrixType>()))
       return LHS;
     return {};
   case Type::ObjCObject: {
@@ -14665,6 +14744,17 @@ static QualType getCommonNonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     return Ctx.getConstantMatrixType(getCommonElementType(Ctx, MX, MY),
                                      MX->getNumRows(), MX->getNumColumns());
   }
+  case Type::CooperativeMatrix: {
+    const auto *MX = cast<CooperativeMatrixType>(X),
+               *MY = cast<CooperativeMatrixType>(Y);
+    assert(MX->getScope() == MY->getScope());
+    assert(MX->getNumRows() == MY->getNumRows());
+    assert(MX->getNumColumns() == MY->getNumColumns());
+    assert(MX->getUse() == MY->getUse());
+    return Ctx.getCooperativeMatrixType(getCommonElementType(Ctx, MX, MY),
+                                        MX->getScope(), MX->getNumRows(),
+                                        MX->getNumColumns(), MX->getUse());
+  }
   case Type::DependentSizedMatrix: {
     const auto *MX = cast<DependentSizedMatrixType>(X),
                *MY = cast<DependentSizedMatrixType>(Y);
@@ -14819,6 +14909,7 @@ static QualType getCommonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     CANONICAL_TYPE(ConstantArray)
     CANONICAL_TYPE(ArrayParameter)
     CANONICAL_TYPE(ConstantMatrix)
+    CANONICAL_TYPE(CooperativeMatrix)
     CANONICAL_TYPE(Enum)
     CANONICAL_TYPE(ExtVector)
     CANONICAL_TYPE(FunctionNoProto)
@@ -15397,6 +15488,46 @@ ASTContext::filterFunctionTargetAttrs(const TargetAttr *TD) const {
     return !Target->isValidFeatureName(StringRef{Feat}.substr(1));
   });
   return ParsedAttr;
+}
+
+const llvm::StringMap<bool> &
+ASTContext::getFunctionFeatureMap(const FunctionDecl *FD) const {
+  return getFunctionFeatureMap(GlobalDecl().getWithDecl(FD));
+}
+
+const llvm::StringMap<bool> &
+ASTContext::getFunctionFeatureMap(GlobalDecl GD) const {
+  const auto *FD = GD.getDecl() ? GD.getDecl()->getAsFunction() : nullptr;
+  if (!FD || !FD->hasAttrs())
+    return Target->getTargetOpts().FeatureMap;
+
+  const Attr *FeatureAttr;
+  StringRef FeatureText;
+  if (const auto *TargetAttribute = FD->getAttr<TargetAttr>()) {
+    FeatureAttr = TargetAttribute;
+    FeatureText = TargetAttribute->getFeaturesStr();
+  } else if (const auto *Specific = FD->getAttr<CPUSpecificAttr>()) {
+    FeatureAttr = Specific;
+    FeatureText = Specific->getCPUName(GD.getMultiVersionIndex())->getName();
+  } else if (const auto *Clones = FD->getAttr<TargetClonesAttr>()) {
+    FeatureAttr = Clones;
+    FeatureText = Clones->getFeatureStr(GD.getMultiVersionIndex());
+  } else if (const auto *Version = FD->getAttr<TargetVersionAttr>()) {
+    FeatureAttr = Version;
+    FeatureText = Version->getName();
+  } else {
+    return Target->getTargetOpts().FeatureMap;
+  }
+
+  auto Key = std::make_pair(FeatureText, unsigned(FeatureAttr->getKind()));
+  auto It = FunctionFeatureMaps.find(Key);
+  if (It != FunctionFeatureMaps.end())
+    return *It->second;
+
+  auto FeatureMap = std::make_unique<llvm::StringMap<bool>>();
+  getFunctionFeatureMap(*FeatureMap, GD);
+  return *FunctionFeatureMaps.try_emplace(Key, std::move(FeatureMap))
+              .first->second;
 }
 
 void ASTContext::getFunctionFeatureMap(llvm::StringMap<bool> &FeatureMap,
