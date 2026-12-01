@@ -24,6 +24,7 @@
 #include "lsan/lsan_common.h"
 #include "sanitizer_common/sanitizer_common.h"
 #include "sanitizer_common/sanitizer_flags.h"
+#include "sanitizer_common/sanitizer_hash.h"
 #include "sanitizer_common/sanitizer_interface_internal.h"
 #include "sanitizer_common/sanitizer_placement_new.h"
 #include "sanitizer_common/sanitizer_report_decorator.h"
@@ -41,12 +42,7 @@ alignas(
 static ErrorMessageBuffer *error_message_buffer = nullptr;
 static Mutex error_message_buf_mutex;
 static const unsigned kAsanBuggyPcPoolSize = 25;
-static const uptr kAsanBuggyPcClaimed = 1;
-struct AsanBuggyPcEntry {
-  __sanitizer::atomic_uintptr_t pc;
-  __sanitizer::atomic_uintptr_t caller_pc;
-};
-static AsanBuggyPcEntry AsanBuggyPcPool[kAsanBuggyPcPoolSize];
+static __sanitizer::atomic_uintptr_t AsanBuggyPcPool[kAsanBuggyPcPoolSize];
 
 void AppendToErrorMessageBuffer(const char *buffer) {
   Lock l(&error_message_buf_mutex);
@@ -502,24 +498,27 @@ void ReportMacMzReallocUnknown(uptr addr, uptr zone_ptr, const char *zone_name,
 
 // -------------- SuppressErrorReport -------------- {{{1
 // Avoid error reports duplicating for ASan recover mode.
-static bool SuppressErrorReport(uptr pc, uptr caller_pc) {
+static bool SuppressErrorReport(uptr pc) {
   if (!common_flags()->suppress_equal_pcs) return false;
   for (unsigned i = 0; i < kAsanBuggyPcPoolSize; i++) {
-    AsanBuggyPcEntry& entry = AsanBuggyPcPool[i];
-    uptr cmp = atomic_load(&entry.pc, memory_order_acquire);
-    if (cmp == 0 && atomic_compare_exchange_strong(
-                        &entry.pc, &cmp, caller_pc ? kAsanBuggyPcClaimed : pc,
-                        memory_order_acquire)) {
-      if (caller_pc) {
-        atomic_store_relaxed(&entry.caller_pc, caller_pc);
-        atomic_store(&entry.pc, pc, memory_order_release);
-      }
+    uptr cmp = atomic_load_relaxed(&AsanBuggyPcPool[i]);
+    if (cmp == 0 && atomic_compare_exchange_strong(&AsanBuggyPcPool[i], &cmp,
+                                                   pc, memory_order_relaxed))
       return false;
-    }
-    if (cmp == pc && atomic_load_relaxed(&entry.caller_pc) == caller_pc)
-      return true;
+    if (cmp == pc) return true;
   }
   Die();
+}
+
+// The pool uses 0 for an empty slot, so the key is never 0.
+static uptr DedupKey(uptr pc, uptr caller_pc) {
+  if (!caller_pc)
+    return pc;
+  MurMur2Hash64Builder hash;
+  hash.add(pc);
+  hash.add(caller_pc);
+  uptr key = static_cast<uptr>(hash.get());
+  return key ? key : 1;
 }
 
 void ReportGenericError(uptr pc, uptr bp, uptr sp, uptr addr, bool is_write,
@@ -528,7 +527,7 @@ void ReportGenericError(uptr pc, uptr bp, uptr sp, uptr addr, bool is_write,
     *__asan_test_only_reported_buggy_pointer = addr;
     return;
   }
-  if (!fatal && SuppressErrorReport(pc, caller_pc))
+  if (!fatal && SuppressErrorReport(DedupKey(pc, caller_pc)))
     return;
   ENABLE_FRAME_POINTER;
 
@@ -551,7 +550,7 @@ void ReportGenericError(uptr pc, uptr bp, uptr sp, uptr addr, bool is_write,
 
 void ReportAssumeDereferenceableError(uptr pc, uptr bp, uptr sp, uptr addr,
                                       uptr dereferenceable_size, bool fatal) {
-  if (!fatal && SuppressErrorReport(pc, 0))
+  if (!fatal && SuppressErrorReport(pc))
     return;
   ENABLE_FRAME_POINTER;
 
