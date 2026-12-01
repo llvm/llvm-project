@@ -1,16 +1,15 @@
-! RUN: %flang_fc1 -fopenmp -fopenmp-version=52 -emit-hlfir %s -o - | \
-! RUN:   FileCheck %s --implicit-check-not='fir.call @_QMspec_contextPparallel'
+! RUN: %flang_fc1 -fopenmp -fopenmp-version=52 -emit-hlfir %s -o - | FileCheck %s
 
 module spec_context
 contains
   ! Specification expressions are lowered before any current evaluation.
   ! The caller comes first to avoid reusing a previous procedure's evaluation.
   ! CHECK-LABEL: func.func @_QMspec_contextPfirst(
-  ! CHECK-NOT: fir.call @_QMspec_contextPbound(
+  ! CHECK-NOT: fir.call @_QMspec_contextP{{bound|parallel_replacement}}(
   ! CHECK: fir.call @_QMspec_contextPreplacement(
-  ! CHECK-NOT: fir.call @_QMspec_contextPreplacement(
+  ! CHECK-NOT: fir.call @_QMspec_contextP{{replacement|parallel_replacement}}(
   ! CHECK: fir.call @_QMspec_contextPunmatched(
-  ! CHECK-NOT: fir.call @_QMspec_contextPbound(
+  ! CHECK-NOT: fir.call @_QMspec_contextP{{bound|parallel_replacement}}(
   ! CHECK: return
   subroutine first(n)
     integer, intent(in) :: n
@@ -40,13 +39,26 @@ contains
     parallel_replacement = n
   end function
 
+  ! The same call inside PARALLEL selects the variant.
+  ! CHECK-LABEL: func.func @_QMspec_contextPin_parallel(
+  ! CHECK: omp.parallel
+  ! CHECK: fir.call @_QMspec_contextPparallel_replacement(
+  ! CHECK: return
+  subroutine in_parallel(n, m)
+    integer, intent(in) :: n
+    integer, intent(out) :: m
+    !$omp parallel
+    m = unmatched(n)
+    !$omp end parallel
+  end subroutine
+
   ! A later procedure's prologue also starts with an empty construct context.
   ! CHECK-LABEL: func.func @_QMspec_contextPlast(
-  ! CHECK-NOT: fir.call @_QMspec_contextPbound(
+  ! CHECK-NOT: fir.call @_QMspec_contextP{{bound|parallel_replacement}}(
   ! CHECK: fir.call @_QMspec_contextPreplacement(
-  ! CHECK-NOT: fir.call @_QMspec_contextPreplacement(
+  ! CHECK-NOT: fir.call @_QMspec_contextP{{replacement|parallel_replacement}}(
   ! CHECK: fir.call @_QMspec_contextPunmatched(
-  ! CHECK-NOT: fir.call @_QMspec_contextPbound(
+  ! CHECK-NOT: fir.call @_QMspec_contextP{{bound|parallel_replacement}}(
   ! CHECK: return
   subroutine last(n)
     integer, intent(in) :: n

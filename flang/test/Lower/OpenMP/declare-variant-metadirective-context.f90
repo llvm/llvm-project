@@ -271,26 +271,31 @@ contains
     requiring_do = 0
   end function
 
-  ! At depth one CPU scores 3, below the user selector's score of 4.
-  ! Counting the DO twice would select TASKYIELD instead.
+  ! At depth one HOST scores 3, below the user selector's score of 4, so
+  ! counting the DO twice would select TASKYIELD. The second METADIRECTIVE
+  ! requires the DO.
   ! CHECK-LABEL: func.func @_QMloop_depthPbare_do(
   ! CHECK: omp.wsloop
+  ! CHECK: omp.taskwait
   ! CHECK: omp.taskwait
   ! CHECK: return
   subroutine bare_do(n)
     integer :: n, i
     !$omp do
     do i = 1, n
-      !$omp metadirective when(device={kind(cpu)}: taskyield) &
+      !$omp metadirective when(device={kind(host)}: taskyield) &
       !$omp& when(user={condition(score(3): .true.)}: taskwait)
+      !$omp metadirective when(construct={do}: taskwait) otherwise(taskyield)
     end do
   end subroutine
 
-  ! DO at position two scores 3, below the vendor selector's score of 4.
-  ! The same context must be used for both kinds of variant selection.
+  ! DO at position two scores 3, below the vendor selector's score of 4. The
+  ! second METADIRECTIVE requires PARALLEL before DO. The same context must be
+  ! used for both kinds of variant selection.
   ! CHECK-LABEL: func.func @_QMloop_depthPcombined(
   ! CHECK: omp.parallel
   ! CHECK: omp.wsloop
+  ! CHECK: omp.taskwait
   ! CHECK: omp.taskwait
   ! CHECK: fir.call @_QMloop_depthPscored_value()
   ! CHECK: return
@@ -300,6 +305,8 @@ contains
     do i = 1, n
       !$omp metadirective when(construct={do}: taskyield) &
       !$omp& when(implementation={vendor(score(3): llvm)}: taskwait)
+      !$omp metadirective when(construct={parallel, do}: taskwait) &
+      !$omp& otherwise(taskyield)
       a(i) = value()
     end do
   end subroutine
@@ -330,12 +337,14 @@ contains
   end subroutine
 
   ! TARGET hides the outer PARALLEL. TARGET, PARALLEL, DO give depth three:
-  ! CPU scores 9 and loses to the user selector's score of 10.
+  ! HOST scores 9, below the first user selector's score of 10 and above the
+  ! second one's score of 7.
   ! CHECK-LABEL: func.func @_QMloop_depthPtarget_depth(
   ! CHECK: omp.parallel
   ! CHECK: omp.target
   ! CHECK: omp.parallel
   ! CHECK: omp.wsloop
+  ! CHECK: omp.taskwait
   ! CHECK: omp.taskwait
   ! CHECK: return
   subroutine target_depth(n)
@@ -344,8 +353,10 @@ contains
       !$omp target
         !$omp parallel do
         do i = 1, n
-          !$omp metadirective when(device={kind(cpu)}: taskyield) &
+          !$omp metadirective when(device={kind(host)}: taskyield) &
           !$omp& when(user={condition(score(9): .true.)}: taskwait)
+          !$omp metadirective when(device={kind(host)}: taskwait) &
+          !$omp& when(user={condition(score(6): .true.)}: taskyield)
         end do
       !$omp end target
     !$omp end parallel
