@@ -317,6 +317,15 @@ void ScalarBitSetTraits<ELFYAML::ELF_EF>::bitset(IO &IO,
     BCaseMask(EF_MIPS_ARCH_32R6, EF_MIPS_ARCH);
     BCaseMask(EF_MIPS_ARCH_64R6, EF_MIPS_ARCH);
     break;
+  case ELF::EM_NANOMIPS:
+    BCase(EF_NANOMIPS_LINKRELAX);
+    BCase(EF_NANOMIPS_PIC);
+    BCase(EF_NANOMIPS_32BITMODE);
+    BCase(EF_NANOMIPS_PID);
+    BCase(EF_NANOMIPS_PCREL);
+    BCaseMask(EF_NANOMIPS_ARCH_32R6, EF_NANOMIPS_ARCH);
+    BCaseMask(EF_NANOMIPS_ABI_P32, EF_NANOMIPS_ABI);
+    break;
   case ELF::EM_HEXAGON:
     BCaseMask(EF_HEXAGON_MACH_V2, EF_HEXAGON_MACH);
     BCaseMask(EF_HEXAGON_MACH_V3, EF_HEXAGON_MACH);
@@ -708,6 +717,9 @@ void ScalarEnumerationTraits<ELFYAML::ELF_REL>::enumeration(
     break;
   case ELF::EM_MIPS:
 #include "llvm/BinaryFormat/ELFRelocs/Mips.def"
+    break;
+  case ELF::EM_NANOMIPS:
+#include "llvm/BinaryFormat/ELFRelocs/NanoMips.def"
     break;
   case ELF::EM_HEXAGON:
 #include "llvm/BinaryFormat/ELFRelocs/Hexagon.def"
@@ -1332,6 +1344,12 @@ static void sectionHeaderTableMapping(IO &IO,
   IO.mapOptional("NoHeaders", SHT.NoHeaders);
 }
 
+static void programHeaderTableMapping(IO &IO,
+                                      ELFYAML::ProgramHeaderTable &PHT) {
+  IO.mapOptional("Name", PHT.Name);
+  IO.mapOptional("Offset", PHT.Offset);
+}
+
 static void sectionMapping(IO &IO, ELFYAML::LinkerOptionsSection &Section) {
   commonSectionMapping(IO, Section);
   IO.mapOptional("Options", Section.Options);
@@ -1425,6 +1443,14 @@ void MappingTraits<std::unique_ptr<ELFYAML::Chunk>>::mapping(
 
     sectionHeaderTableMapping(
         IO, *cast<ELFYAML::SectionHeaderTable>(Section.get()));
+    return;
+  }
+
+  if (TypeStr == ELFYAML::ProgramHeaderTable::TypeStr) {
+    assert(!IO.outputting()); // obj2yaml doesn't dump it currently.
+    Section.reset(new ELFYAML::ProgramHeaderTable());
+    programHeaderTableMapping(
+        IO, *cast<ELFYAML::ProgramHeaderTable>(Section.get()));
     return;
   }
 
@@ -1566,6 +1592,9 @@ std::string MappingTraits<std::unique_ptr<ELFYAML::Chunk>>::validate(
       return "NoHeaders can't be used together with Offset/Sections/Excluded";
     return "";
   }
+
+  if (isa<ELFYAML::ProgramHeaderTable>(C.get()))
+    return "";
 
   const ELFYAML::Section &Sec = *cast<ELFYAML::Section>(C.get());
   if (Sec.Size && Sec.Content &&
