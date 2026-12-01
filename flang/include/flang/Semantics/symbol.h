@@ -64,6 +64,16 @@ public:
     ompAtomicDefaultMemOrder_ = flags;
   }
 
+  const llvm::omp::Clauses &ompAssumes() const { return ompAssumes_; }
+  void set_ompAssumes(llvm::omp::Clauses clauses) { ompAssumes_ = clauses; }
+
+  const llvm::omp::Directives &ompAssumesAbsent() const {
+    return ompAssumesAbsent_;
+  }
+  void add_ompAssumesAbsent(llvm::omp::Directive directive) {
+    ompAssumesAbsent_.set(directive);
+  }
+
   const llvm::omp::Clauses &ompDeclTarget() const { return ompDeclTarget_; }
   void set_ompDeclTarget(llvm::omp::Clauses clauses) {
     ompDeclTarget_ = clauses;
@@ -109,6 +119,8 @@ private:
   // The argument to ATOMIC_DEFAULT_MEM_ORDER. Only needed when the ADMO
   // clause is present in the ompRequires_ set.
   std::optional<common::OmpMemoryOrderType> ompAtomicDefaultMemOrder_;
+  llvm::omp::Clauses ompAssumes_;
+  llvm::omp::Directives ompAssumesAbsent_;
   // The set of clauses on DECLARE_TARGET directive that apply to this
   // symbol.
   llvm::omp::Clauses ompDeclTarget_;
@@ -454,6 +466,11 @@ public:
   }
   common::IgnoreTKRSet ignoreTKR() const { return ignoreTKR_; }
   void set_ignoreTKR(common::IgnoreTKRSet set) { ignoreTKR_ = set; }
+  // Byte alignment requested with !DIR$ ALIGN, if any.
+  std::optional<std::uint64_t> alignment() const { return alignment_; }
+  void set_alignment(std::optional<std::uint64_t> alignment) {
+    alignment_ = alignment;
+  }
   bool IsArray() const { return !shape_.empty(); }
   bool IsCoarray() const { return !coshape_.empty(); }
   bool IsAssumedShape() const {
@@ -489,6 +506,7 @@ private:
   ArraySpec coshape_;
   std::vector<Bound> droppedBoundsToCheck_;
   common::IgnoreTKRSet ignoreTKR_;
+  std::optional<std::uint64_t> alignment_; // from !DIR$ ALIGN
   const Symbol *commonBlock_{nullptr}; // common block this object is in
   std::optional<common::CUDADataAttr> cudaDataAttr_;
   bool cudaDataAttrIsImplicit_{false}; // Tracks whether cudaDataAttr_ was
@@ -849,32 +867,7 @@ public:
   void AddType(const DeclTypeSpec &type) { typeList_.push_back(&type); }
   const TypeVector &GetTypeList() const { return typeList_; }
 
-  bool SupportsType(const DeclTypeSpec &type) const {
-    // We have to compare the actual type, not the pointer, as some
-    // types are not guaranteed to be the same object.
-    for (auto t : typeList_) {
-      if (*t == type) {
-        return true;
-      }
-    }
-    // For derived and class-derived types, match on the type symbol pointer.
-    if (type.category() == DeclTypeSpec::TypeDerived ||
-        type.category() == DeclTypeSpec::ClassDerived) {
-      const auto &rhs = type.derivedTypeSpec();
-      const auto &rhsSym = rhs.typeSymbol();
-      for (auto t : typeList_) {
-        if (t->category() == DeclTypeSpec::TypeDerived ||
-            t->category() == DeclTypeSpec::ClassDerived) {
-          const auto &lhs = t->derivedTypeSpec();
-          const auto &lhsSym = lhs.typeSymbol();
-          if (&lhsSym == &rhsSym) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
-  }
+  bool SupportsType(const DeclTypeSpec &type) const;
 
   void AddDecl(const parser::OpenMPDeclarativeConstruct *decl) {
     declList_.emplace_back(decl);
@@ -974,7 +967,7 @@ public:
       OmpThreadprivate, OmpDeclareReduction, OmpFlushed, OmpCriticalLock,
       OmpIfSpecified, OmpNone, OmpPreDetermined, OmpExplicit, OmpImplicit,
       OmpDependObject, OmpInclusiveScan, OmpExclusiveScan, OmpInScanReduction,
-      OmpUniform, OmpAssumesNoOpenmp);
+      OmpUniform);
   using Flags = common::EnumSet<Flag, Flag_enumSize>;
 
   const Scope &owner() const { return *owner_; }
