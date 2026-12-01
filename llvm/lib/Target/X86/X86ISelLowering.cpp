@@ -7908,7 +7908,7 @@ static SDValue EltsFromConsecutiveLoads(EVT VT, ArrayRef<SDValue> Elts,
     for (SDValue Elt : Elts)
       SrcElts.push_back(peekThroughFreeze(Elt));
     if (SDValue LD = EltsFromConsecutiveLoads(VT, SrcElts, DL, DAG, Subtarget,
-                                              IsAfterLegalize, Depth + 1))
+                                              IsAfterLegalize, Depth))
       return DAG.getFreeze(LD);
     return SDValue();
   }
