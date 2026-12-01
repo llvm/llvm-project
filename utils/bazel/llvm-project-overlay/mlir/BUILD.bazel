@@ -842,23 +842,65 @@ mlir_c_api_cc_library(
     ],
     hdrs = ["include/mlir-c/Dialect/GPU.h"],
     capi_deps = [":CAPIIR"],
-    header_deps = [
-        ":GPUNVVMPassIncGen",
-        ":GPUPassIncGen",
-        ":GPUROCDLPassIncGen",
-        ":GPUSPIRVPassIncGen",
-        ":GPUXeVMPassIncGen",
-    ],
+    header_deps = [":GPUPassIncGen"],
     includes = ["include"],
     deps = [
         ":GPUDialect",
-        ":GPUNVVMTransforms",
-        ":GPUROCDLTransforms",
-        ":GPUSPIRVTransforms",
         ":GPUTransforms",
-        ":GPUXeVMTransforms",
         ":Pass",
         "//llvm:Support",
+    ],
+)
+
+mlir_c_api_cc_library(
+    name = "CAPIGPUNVVMPasses",
+    srcs = ["lib/CAPI/Dialect/GPUNVVMPasses.cpp"],
+    hdrs = ["include/mlir-c/Dialect/GPU/NVVMPasses.h"],
+    capi_deps = [":CAPIIR"],
+    header_deps = [":GPUNVVMPassIncGen"],
+    includes = ["include"],
+    deps = [
+        ":GPUNVVMTransforms",
+        ":Pass",
+    ],
+)
+
+mlir_c_api_cc_library(
+    name = "CAPIGPUROCDLPasses",
+    srcs = ["lib/CAPI/Dialect/GPUROCDLPasses.cpp"],
+    hdrs = ["include/mlir-c/Dialect/GPU/ROCDLPasses.h"],
+    capi_deps = [":CAPIIR"],
+    header_deps = [":GPUROCDLPassIncGen"],
+    includes = ["include"],
+    deps = [
+        ":GPUROCDLTransforms",
+        ":Pass",
+    ],
+)
+
+mlir_c_api_cc_library(
+    name = "CAPIGPUSPIRVPasses",
+    srcs = ["lib/CAPI/Dialect/GPUSPIRVPasses.cpp"],
+    hdrs = ["include/mlir-c/Dialect/GPU/SPIRVPasses.h"],
+    capi_deps = [":CAPIIR"],
+    header_deps = [":GPUSPIRVPassIncGen"],
+    includes = ["include"],
+    deps = [
+        ":GPUSPIRVTransforms",
+        ":Pass",
+    ],
+)
+
+mlir_c_api_cc_library(
+    name = "CAPIGPUXeVMPasses",
+    srcs = ["lib/CAPI/Dialect/GPUXeVMPasses.cpp"],
+    hdrs = ["include/mlir-c/Dialect/GPU/XeVMPasses.h"],
+    capi_deps = [":CAPIIR"],
+    header_deps = [":GPUXeVMPassIncGen"],
+    includes = ["include"],
+    deps = [
+        ":GPUXeVMTransforms",
+        ":Pass",
     ],
 )
 

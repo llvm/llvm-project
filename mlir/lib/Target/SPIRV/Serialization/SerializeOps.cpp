@@ -799,6 +799,9 @@ Serializer::processGlobalVariableOp(spirv::GlobalVariableOp varOp) {
 }
 
 LogicalResult Serializer::processSelectionOp(spirv::SelectionOp selectionOp) {
+  if (selectionOp.getBody().empty())
+    return success();
+
   // Assign <id>s to all blocks so that branches inside the SelectionOp can
   // resolve properly.
   auto &body = selectionOp.getBody();
@@ -869,6 +872,9 @@ LogicalResult Serializer::processSelectionOp(spirv::SelectionOp selectionOp) {
 }
 
 LogicalResult Serializer::processLoopOp(spirv::LoopOp loopOp) {
+  if (loopOp.getBody().empty())
+    return success();
+
   // Assign <id>s to all blocks so that branches inside the LoopOp can resolve
   // properly. We don't need to assign for the entry block, which is just for
   // satisfying MLIR region's structural requirement.
@@ -1115,6 +1121,23 @@ Serializer::processOp<spirv::ExecutionModeIdOp>(spirv::ExecutionModeIdOp op) {
   }
   encodeInstructionInto(executionModes, spirv::Opcode::OpExecutionModeId,
                         operands);
+  return success();
+}
+
+template <>
+LogicalResult Serializer::processOp<spirv::INTELConstantFunctionPointerOp>(
+    spirv::INTELConstantFunctionPointerOp op) {
+  uint32_t &id = functionPointerIDMap[op.getFunction()];
+  if (!id) {
+    id = getNextID();
+    uint32_t typeID = 0;
+    if (failed(processType(op.getLoc(), op.getType(), typeID)))
+      return failure();
+    encodeInstructionInto(
+        typesGlobalValues, spirv::Opcode::OpConstantFunctionPointerINTEL,
+        {typeID, id, getOrCreateFunctionID(op.getFunction())});
+  }
+  valueIDMap[op.getResult()] = id;
   return success();
 }
 
