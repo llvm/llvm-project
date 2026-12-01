@@ -71,34 +71,31 @@ define <32 x i8> @pext_v32i8(<32 x i8> %val, <32 x i8> %mask) nounwind {
 ; AVX512-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm2 ^ (ymm1 | ymm3)
 ; AVX512-NEXT:    vpsrlw $1, %ymm2, %ymm5
 ; AVX512-NEXT:    vpbroadcastd {{.*#+}} ymm6 = [127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127]
-; AVX512-NEXT:    vpand %ymm6, %ymm5, %ymm5
-; AVX512-NEXT:    vpxor %ymm5, %ymm2, %ymm2
-; AVX512-NEXT:    vpaddb %ymm2, %ymm2, %ymm5
-; AVX512-NEXT:    vpaddb %ymm5, %ymm5, %ymm5
-; AVX512-NEXT:    vpxor %ymm5, %ymm2, %ymm5
-; AVX512-NEXT:    vpsllw $4, %ymm5, %ymm7
-; AVX512-NEXT:    vpand %ymm4, %ymm7, %ymm7
-; AVX512-NEXT:    vpxor %ymm7, %ymm5, %ymm5
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm5 = ymm2 ^ (ymm5 & ymm6)
+; AVX512-NEXT:    vpaddb %ymm5, %ymm5, %ymm2
+; AVX512-NEXT:    vpaddb %ymm2, %ymm2, %ymm2
+; AVX512-NEXT:    vpxor %ymm2, %ymm5, %ymm2
+; AVX512-NEXT:    vpsllw $4, %ymm2, %ymm7
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm7 = ymm2 ^ (ymm7 & ymm4)
 ; AVX512-NEXT:    vpand %ymm1, %ymm0, %ymm0
 ; AVX512-NEXT:    vpand %ymm3, %ymm0, %ymm1
 ; AVX512-NEXT:    vpxor %ymm1, %ymm0, %ymm0
 ; AVX512-NEXT:    vpsrlw $1, %ymm1, %ymm1
 ; AVX512-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm0 ^ (ymm1 & ymm6)
-; AVX512-NEXT:    vpand %ymm5, %ymm1, %ymm0
+; AVX512-NEXT:    vpand %ymm7, %ymm1, %ymm0
 ; AVX512-NEXT:    vpxor %ymm0, %ymm1, %ymm1
+; AVX512-NEXT:    vpbroadcastd {{.*#+}} ymm2 = [63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63]
 ; AVX512-NEXT:    vpsrlw $2, %ymm0, %ymm0
-; AVX512-NEXT:    vpbroadcastd {{.*#+}} ymm3 = [63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63]
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm1 ^ (ymm0 & ymm3)
-; AVX512-NEXT:    vpandn %ymm2, %ymm5, %ymm1
-; AVX512-NEXT:    vpsrlw $2, %ymm1, %ymm2
-; AVX512-NEXT:    vpand %ymm3, %ymm2, %ymm2
-; AVX512-NEXT:    vpxor %ymm2, %ymm1, %ymm1
-; AVX512-NEXT:    vpsllw $4, %ymm1, %ymm2
-; AVX512-NEXT:    vpand %ymm4, %ymm2, %ymm2
-; AVX512-NEXT:    vpternlogq {{.*#+}} ymm2 = ymm0 & (ymm2 ^ ymm1)
-; AVX512-NEXT:    vpxor %ymm2, %ymm0, %ymm1
-; AVX512-NEXT:    vpsrlw $4, %ymm2, %ymm0
-; AVX512-NEXT:    vpternlogd {{.*#+}} ymm0 = ymm1 ^ (ymm0 & m32bcst)
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm0 = ymm1 ^ (ymm0 & ymm2)
+; AVX512-NEXT:    vpandn %ymm5, %ymm7, %ymm1
+; AVX512-NEXT:    vpsrlw $2, %ymm1, %ymm3
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm3 = ymm1 ^ (ymm3 & ymm2)
+; AVX512-NEXT:    vpsllw $4, %ymm3, %ymm1
+; AVX512-NEXT:    vpand %ymm4, %ymm1, %ymm1
+; AVX512-NEXT:    vpternlogq {{.*#+}} ymm1 = ymm0 & (ymm1 ^ ymm3)
+; AVX512-NEXT:    vpxor %ymm1, %ymm0, %ymm2
+; AVX512-NEXT:    vpsrlw $4, %ymm1, %ymm0
+; AVX512-NEXT:    vpternlogd {{.*#+}} ymm0 = ymm2 ^ (ymm0 & m32bcst)
 ; AVX512-NEXT:    retq
   %res = call <32 x i8> @llvm.pext.v32i8(<32 x i8> %val, <32 x i8> %mask)
   ret <32 x i8> %res

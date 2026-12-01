@@ -115,34 +115,31 @@ define <64 x i8> @pext_v64i8(<64 x i8> %val, <64 x i8> %mask) nounwind {
 ; AVX512-NEXT:    vpternlogq {{.*#+}} zmm2 = zmm2 ^ (zmm1 | zmm3)
 ; AVX512-NEXT:    vpsrlw $1, %zmm2, %zmm5
 ; AVX512-NEXT:    vpbroadcastd {{.*#+}} zmm6 = [127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127]
-; AVX512-NEXT:    vpandq %zmm6, %zmm5, %zmm5
-; AVX512-NEXT:    vpxorq %zmm5, %zmm2, %zmm2
-; AVX512-NEXT:    vpaddb %zmm2, %zmm2, %zmm5
-; AVX512-NEXT:    vpaddb %zmm5, %zmm5, %zmm5
-; AVX512-NEXT:    vpxorq %zmm5, %zmm2, %zmm5
-; AVX512-NEXT:    vpsllw $4, %zmm5, %zmm7
-; AVX512-NEXT:    vpandq %zmm4, %zmm7, %zmm7
-; AVX512-NEXT:    vpxorq %zmm7, %zmm5, %zmm5
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm5 = zmm2 ^ (zmm5 & zmm6)
+; AVX512-NEXT:    vpaddb %zmm5, %zmm5, %zmm2
+; AVX512-NEXT:    vpaddb %zmm2, %zmm2, %zmm2
+; AVX512-NEXT:    vpxorq %zmm2, %zmm5, %zmm2
+; AVX512-NEXT:    vpsllw $4, %zmm2, %zmm7
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm7 = zmm2 ^ (zmm7 & zmm4)
 ; AVX512-NEXT:    vpandq %zmm1, %zmm0, %zmm0
 ; AVX512-NEXT:    vpandq %zmm3, %zmm0, %zmm1
 ; AVX512-NEXT:    vpxorq %zmm1, %zmm0, %zmm0
 ; AVX512-NEXT:    vpsrlw $1, %zmm1, %zmm1
 ; AVX512-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm0 ^ (zmm1 & zmm6)
-; AVX512-NEXT:    vpandq %zmm5, %zmm1, %zmm0
+; AVX512-NEXT:    vpandq %zmm7, %zmm1, %zmm0
 ; AVX512-NEXT:    vpxorq %zmm0, %zmm1, %zmm1
+; AVX512-NEXT:    vpbroadcastd {{.*#+}} zmm2 = [63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63]
 ; AVX512-NEXT:    vpsrlw $2, %zmm0, %zmm0
-; AVX512-NEXT:    vpbroadcastd {{.*#+}} zmm3 = [63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63,63]
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm0 = zmm1 ^ (zmm0 & zmm3)
-; AVX512-NEXT:    vpandnq %zmm2, %zmm5, %zmm1
-; AVX512-NEXT:    vpsrlw $2, %zmm1, %zmm2
-; AVX512-NEXT:    vpandq %zmm3, %zmm2, %zmm2
-; AVX512-NEXT:    vpxorq %zmm2, %zmm1, %zmm1
-; AVX512-NEXT:    vpsllw $4, %zmm1, %zmm2
-; AVX512-NEXT:    vpandq %zmm4, %zmm2, %zmm2
-; AVX512-NEXT:    vpternlogq {{.*#+}} zmm2 = zmm0 & (zmm2 ^ zmm1)
-; AVX512-NEXT:    vpxorq %zmm2, %zmm0, %zmm1
-; AVX512-NEXT:    vpsrlw $4, %zmm2, %zmm0
-; AVX512-NEXT:    vpternlogd {{.*#+}} zmm0 = zmm1 ^ (zmm0 & m32bcst)
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm0 = zmm1 ^ (zmm0 & zmm2)
+; AVX512-NEXT:    vpandnq %zmm5, %zmm7, %zmm1
+; AVX512-NEXT:    vpsrlw $2, %zmm1, %zmm3
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm3 = zmm1 ^ (zmm3 & zmm2)
+; AVX512-NEXT:    vpsllw $4, %zmm3, %zmm1
+; AVX512-NEXT:    vpandq %zmm4, %zmm1, %zmm1
+; AVX512-NEXT:    vpternlogq {{.*#+}} zmm1 = zmm0 & (zmm1 ^ zmm3)
+; AVX512-NEXT:    vpxorq %zmm1, %zmm0, %zmm2
+; AVX512-NEXT:    vpsrlw $4, %zmm1, %zmm0
+; AVX512-NEXT:    vpternlogd {{.*#+}} zmm0 = zmm2 ^ (zmm0 & m32bcst)
 ; AVX512-NEXT:    retq
   %res = call <64 x i8> @llvm.pext.v64i8(<64 x i8> %val, <64 x i8> %mask)
   ret <64 x i8> %res
