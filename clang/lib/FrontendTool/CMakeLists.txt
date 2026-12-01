@@ -23,6 +23,9 @@ if(CLANG_ENABLE_CIR)
     clangCIRFrontendAction
     clangCIRLoweringDirectToLLVM
     MLIRCIRTransforms
+    # Provides the offload passes registered in clang/CIR/Dialect/Passes.td,
+    # which clangFrontendTool references via GEN_PASS_REGISTRATION.
+    MLIRCIROffloadOpt
     MLIRIR
     MLIRPass
     )

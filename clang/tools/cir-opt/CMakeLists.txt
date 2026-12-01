@@ -25,6 +25,7 @@ target_link_libraries(cir-opt
   MLIRAnalysis
   MLIRCIR
   MLIRCIRTransforms
+  MLIRCIROffloadOpt
   MLIRDialect
   MLIRGPUDialect
   MLIRIR
