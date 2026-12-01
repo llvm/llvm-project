@@ -19,6 +19,8 @@
 
 namespace __sanitizer {
 
+struct StackTrace;
+
 // Role of a stack within a report.
 enum ReportStackKind {
   // Anything that is not an allocation or deallocation, including the stack of
@@ -28,9 +30,13 @@ enum ReportStackKind {
   kReportStackDeallocation = 2,
 };
 
-// Pass as the `tid` of NotifyStack when the thread that produced the stack is
-// not known.
-const u64 kReportUnknownThread = ~0ull;
+// Order of the frames in a StackTrace, which differs between sanitizers.
+enum ReportStackOrder {
+  // trace[0] is the innermost (top-of-stack) frame (e.g. ASan).
+  kReportStackTopFirst = 0,
+  // trace[0] is the outermost frame (e.g. TSan).
+  kReportStackBottomFirst = 1,
+};
 
 // Optional role hint for OnAddress. Receivers may use this to tell a fault
 // address apart from an associated heap allocation.
@@ -45,7 +51,6 @@ enum ReportAddressKind {
 // `desc` may be null.
 class ReportReceiver {
  public:
-  virtual ~ReportReceiver() {}
   // `type` is the short error name, e.g. "heap-use-after-free".
   virtual void OnStart(const char* sanitizer, const char* type) {}
   // Fully-formatted "ERROR: <sanitizer>: ..." header line for the report.
@@ -53,12 +58,16 @@ class ReportReceiver {
   // A memory address involved in the report. `size` may be 0.
   virtual void OnAddress(uptr addr, uptr size, ReportAddressKind kind,
                          const char* desc) {}
-  // A backtrace involved in the report. `frames` is top-of-stack-first. `tid`
-  // is the sanitizer's own id for the thread that produced the stack (or
-  // kReportUnknownThread); mapping it to an OS thread is left to the receiver.
-  virtual void OnStack(const uptr* frames, uptr num_frames,
-                       ReportStackKind kind, u64 tid, const char* desc) {}
+  // A backtrace involved in the report, with frames in `order`. `tid` is the
+  // sanitizer's own id for the thread that produced the stack (or kInvalidTid);
+  // mapping it to an OS thread is left to the receiver.
+  virtual void OnStack(const StackTrace& stack, ReportStackOrder order,
+                       ReportStackKind kind, Tid tid, const char* desc) {}
   virtual void OnFinish() {}
+
+ protected:
+  // Receivers are never deleted through this interface.
+  ~ReportReceiver() = default;
 };
 
 // Register the (single) receiver; it must outlive the process. Registering a
@@ -85,13 +94,11 @@ class ScopedSanitizerReport {
                      const char* desc);
 
   // Notify OnStack. Does not print. Empty stack is treated as a no-op.
-  void NotifyStack(const uptr* frames, uptr num_frames, ReportStackKind kind,
-                   const char* desc, u64 tid);
-
-  const char* sanitizer() const { return sanitizer_; }
+  void NotifyStack(const StackTrace& stack, ReportStackKind kind,
+                   const char* desc, Tid tid,
+                   ReportStackOrder order = kReportStackTopFirst);
 
  private:
-  const char* sanitizer_;
   bool title_with_pid_;
 
   ScopedSanitizerReport(const ScopedSanitizerReport&) = delete;

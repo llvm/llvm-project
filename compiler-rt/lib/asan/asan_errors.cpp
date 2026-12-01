@@ -26,7 +26,7 @@ namespace __asan {
 void ErrorBase::PrintFaultStack(ScopedSanitizerReport& srep,
                                 const StackTrace& stack) const {
   stack.Print();
-  srep.NotifyStack(stack.trace, stack.size, kReportStackOther, "fault", tid);
+  srep.NotifyStack(stack, kReportStackOther, "fault", tid);
 }
 
 static void OnStackUnwind(const SignalContext &sig,
@@ -410,13 +410,13 @@ void ErrorODRViolation::Print(ScopedSanitizerReport& srep) {
     Printf("  [1]:\n");
     StackTrace stack1 = StackDepotGet(stack_id1);
     stack1.Print();
-    srep.NotifyStack(stack1.trace, stack1.size, kReportStackOther,
-                     "global [1] registered at", tid);
+    srep.NotifyStack(stack1, kReportStackOther, "global [1] registered at",
+                     kInvalidTid);
     Printf("  [2]:\n");
     StackTrace stack2 = StackDepotGet(stack_id2);
     stack2.Print();
-    srep.NotifyStack(stack2.trace, stack2.size, kReportStackOther,
-                     "global [2] registered at", tid);
+    srep.NotifyStack(stack2, kReportStackOther, "global [2] registered at",
+                     kInvalidTid);
   }
   Report(
       "HINT: if you don't care about these errors you may set "

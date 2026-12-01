@@ -155,8 +155,8 @@ static void PrintMop(ScopedSanitizerReport& srep, const ReportMop* mop,
     srep.NotifyAddress((uptr)mop->addr, mop->size, kReportAddressFault,
                        "fault");
   PrintStack(mop->stack);
-  srep.NotifyStack(mop->stack_trace.trace, mop->stack_trace.size,
-                   kReportStackOther, s.data(), mop->tid);
+  srep.NotifyStack(mop->stack_trace, kReportStackOther, s.data(), mop->tid,
+                   kReportStackBottomFirst);
 }
 
 static void PrintLocation(ScopedSanitizerReport& srep,
@@ -209,7 +209,8 @@ static void PrintLocation(ScopedSanitizerReport& srep,
   if (print_stack) {
     PrintStack(loc->stack);
     StackTrace trace = StackDepotGet(loc->stack_id);
-    srep.NotifyStack(trace.trace, trace.size, stack_kind, s.data(), loc->tid);
+    srep.NotifyStack(trace, stack_kind, s.data(), loc->tid,
+                     kReportStackBottomFirst);
   }
 }
 
@@ -235,8 +236,8 @@ static void PrintMutex(ScopedSanitizerReport& srep, const ReportMutex* rm) {
   Printf("%s", d.Default());
   PrintStack(rm->stack);
   StackTrace trace = StackDepotGet(rm->stack_id);
-  srep.NotifyStack(trace.trace, trace.size, kReportStackOther, s.data(),
-                   kReportUnknownThread);
+  srep.NotifyStack(trace, kReportStackOther, s.data(), kInvalidTid,
+                   kReportStackBottomFirst);
 }
 
 static void PrintThread(ScopedSanitizerReport& srep, const ReportThread* rt) {
@@ -268,8 +269,8 @@ static void PrintThread(ScopedSanitizerReport& srep, const ReportThread* rt) {
     PrintStack(rt->stack);
     // The creation stack was captured by the parent thread.
     StackTrace trace = StackDepotGet(rt->stack_id);
-    srep.NotifyStack(trace.trace, trace.size, kReportStackOther, s.data(),
-                     rt->parent_tid);
+    srep.NotifyStack(trace, kReportStackOther, s.data(), rt->parent_tid,
+                     kReportStackBottomFirst);
   }
 }
 
@@ -333,21 +334,20 @@ void PrintReport(const ReportDesc *rep) {
       // holds the raw trace that receivers get.
       if (flags()->second_deadlock_stack) {
         PrintStack(rep->stacks[2 * i]);
-        srep.NotifyStack(rep->added_stacks[2 * i].stack_trace.trace,
-                         rep->added_stacks[2 * i].stack_trace.size,
-                         kReportStackOther, nullptr, rep->unique_tids[i]);
+        srep.NotifyStack(rep->added_stacks[2 * i].stack_trace,
+                         kReportStackOther, nullptr, rep->unique_tids[i],
+                         kReportStackBottomFirst);
         Printf("  Mutex ");
         PrintMutexShort(rep->mutexes[i],
                         " previously acquired by the same thread here:\n");
         PrintStack(rep->stacks[2 * i + 1]);
-        srep.NotifyStack(rep->added_stacks[2 * i + 1].stack_trace.trace,
-                         rep->added_stacks[2 * i + 1].stack_trace.size,
-                         kReportStackOther, nullptr, rep->unique_tids[i]);
+        srep.NotifyStack(rep->added_stacks[2 * i + 1].stack_trace,
+                         kReportStackOther, nullptr, rep->unique_tids[i],
+                         kReportStackBottomFirst);
       } else {
         PrintStack(rep->stacks[i]);
-        srep.NotifyStack(rep->added_stacks[i].stack_trace.trace,
-                         rep->added_stacks[i].stack_trace.size,
-                         kReportStackOther, nullptr, rep->unique_tids[i]);
+        srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
+                         nullptr, rep->unique_tids[i], kReportStackBottomFirst);
         if (i == 0)
           Printf(
               "    HINT: use TSAN_OPTIONS=second_deadlock_stack=1 "
@@ -359,9 +359,8 @@ void PrintReport(const ReportDesc *rep) {
       if (i)
         Printf("  and:\n");
       PrintStack(rep->stacks[i]);
-      srep.NotifyStack(rep->added_stacks[i].stack_trace.trace,
-                       rep->added_stacks[i].stack_trace.size, kReportStackOther,
-                       nullptr, kReportUnknownThread);
+      srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
+                       nullptr, kInvalidTid, kReportStackBottomFirst);
     }
   }
 
