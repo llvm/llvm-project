@@ -303,6 +303,27 @@ InstructionCost RISCVTTIImpl::getIntImmCostInst(unsigned Opcode, unsigned Idx,
   return TTI::TCC_Free;
 }
 
+bool RISCVTTIImpl::preferLoopExitWithEqualityComparison(
+    const ICmpInst &Cond, const APInt &PostIncExitValue) const {
+  if (!ST->hasStdExtZibi())
+    return false;
+
+  // Relational comparisons against zero and some adjacent constants can
+  // already lower to a single branch against x0.
+  const auto Pred = Cond.getPredicate();
+  const auto *C = dyn_cast<ConstantInt>(Cond.getOperand(1));
+  if (C && (C->isZero() ||
+            (C->isMinusOne() &&
+             (Pred == ICmpInst::ICMP_SGT || Pred == ICmpInst::ICMP_SLE)) ||
+            (C->isOne() &&
+             (Pred == ICmpInst::ICMP_SLT || Pred == ICmpInst::ICMP_SGE ||
+              Pred == ICmpInst::ICMP_ULT || Pred == ICmpInst::ICMP_UGE))))
+    return false;
+
+  int64_t Imm = PostIncExitValue.getSExtValue();
+  return Imm == -1 || (Imm >= 1 && Imm <= 31);
+}
+
 InstructionCost
 RISCVTTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
                                   const APInt &Imm, Type *Ty,
@@ -313,12 +334,6 @@ RISCVTTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
 
 bool RISCVTTIImpl::hasActiveVectorLength() const {
   return ST->hasVInstructions();
-}
-
-TargetTransformInfo::PopcntSupportKind
-RISCVTTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  return ST->hasCPOPLike() ? TTI::PSK_FastHardware : TTI::PSK_Software;
 }
 
 InstructionCost RISCVTTIImpl::getPartialReductionCost(
@@ -1702,6 +1717,27 @@ RISCVTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
       return LT.first * 8;
     break;
   }
+  case Intrinsic::minimum:
+  case Intrinsic::maximum: {
+    // Without Zfa, scalar fminimum/fmaximum are lowered to fmin/fmax plus a
+    // NaN check and select.
+    auto LT = getTypeLegalizationCost(RetTy);
+    if (!LT.second.isVector() && LT.second.isFloatingPoint() &&
+        !TLI->isOperationLegal(ISD::FMINIMUM, LT.second) &&
+        TLI->isOperationLegal(ISD::FMINIMUMNUM, LT.second)) {
+      Type *ScalarTy = RetTy->getScalarType();
+      InstructionCost Cost = 1;
+      if (!ICA.getFlags().noNaNs()) {
+        Type *CondTy = Type::getInt1Ty(RetTy->getContext());
+        Cost += getCmpSelInstrCost(Instruction::FCmp, ScalarTy, CondTy,
+                                   CmpInst::FCMP_UNO, CostKind) +
+                getCmpSelInstrCost(Instruction::Select, ScalarTy, CondTy,
+                                   CmpInst::BAD_FCMP_PREDICATE, CostKind);
+      }
+      return Cost * LT.first;
+    }
+    break;
+  }
   case Intrinsic::umin:
   case Intrinsic::umax:
   case Intrinsic::smin:
@@ -2599,12 +2635,11 @@ InstructionCost RISCVTTIImpl::getExtendedReductionCost(
 
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(ValTy);
 
-  if (IsUnsigned && Opcode == Instruction::Add &&
-      LT.second.isFixedLengthVectorOf(MVT::i1)) {
-    // Represent vector_reduce_add(ZExt(<n x i1>)) as
-    // ZExtOrTrunc(ctpop(bitcast <n x i1> to in)).
-    return LT.first *
-           getRISCVInstructionCost(RISCV::VCPOP_M, LT.second, CostKind);
+  if (IsUnsigned && Opcode == Instruction::Add && LT.first == 1 &&
+      LT.second.isVectorOf(MVT::i1)) {
+    // Represent vector_reduce_add(ZExt(<i1 vector>)) as
+    // ZExtOrTrunc(ctpop(bitcast <i1 vector> to in)).
+    return getRISCVInstructionCost(RISCV::VCPOP_M, LT.second, CostKind);
   }
 
   if (ResTy->getScalarSizeInBits() != 2 * LT.second.getScalarSizeInBits())
@@ -3070,21 +3105,22 @@ RISCVTTIImpl::getCombinedArithmeticInstructionCost(
 InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
 
   // TODO: Handle more cost kinds.
   if (CostKind != TTI::TCK_RecipThroughput)
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
 
   if (isa<FixedVectorType>(Ty) && !ST->useRVVForFixedLengthVectors())
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
 
   // Skip if scalar size of Ty is bigger than ELEN.
   if (isa<VectorType>(Ty) && Ty->getScalarSizeInBits() > ST->getELen())
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
 
   if (std::optional<InstructionCost> CombinedCost =
           getCombinedArithmeticInstructionCost(Opcode, Ty, CostKind, Op1Info,
@@ -3097,6 +3133,9 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
 
   // TODO: Handle scalar type.
   if (!LT.second.isVector()) {
+    if (ISDOpcode == ISD::MUL && !ST->hasStdExtZmmul())
+      return TTI::TCC_Expensive * LT.first;
+
     static const CostTblEntry DivTbl[]{
         {ISD::UDIV, MVT::i32, TTI::TCC_Expensive},
         {ISD::UDIV, MVT::i64, TTI::TCC_Expensive},
@@ -3111,7 +3150,7 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
         return Entry->Cost * LT.first;
 
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
   }
 
   // f16 with zvfhmin and bf16 will be promoted to f32.
@@ -3204,7 +3243,7 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
     // differentiate them.
     return CastCost + ConstantMatCost +
            BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
   }
 
   InstructionCost InstrCost = getRISCVInstructionCost(Op, LT.second, CostKind);
@@ -3270,9 +3309,20 @@ void RISCVTTIImpl::getUnrollingPreferences(
   // TODO: More tuning on benchmarks and metrics with changes as needed
   //       would apply to all settings below to enable performance.
 
-
   if (ST->enableDefaultUnroll())
     return BasicTTIImplBase::getUnrollingPreferences(L, SE, UP, ORE);
+
+  // Unrolling an outer loop duplicates its inner loops while removing only
+  // the outer backedge. Use the smaller code-growth budget for these loops,
+  // even when aggressive full unrolling is enabled at O3.
+  if (!L->isInnermost()) {
+    UP.Threshold = std::min(UP.Threshold, UP.PartialThreshold);
+    // If the loop cannot be fully unrolled within that budget, do not
+    // partially unroll it either, as that would still duplicate the inner
+    // loops. Loops with an unknown trip count are left unchanged.
+    if (SE.getSmallConstantTripCount(L))
+      UP.PartialThreshold = 0;
+  }
 
   // Enable Upper bound unrolling universally, not dependent upon the conditions
   // below.

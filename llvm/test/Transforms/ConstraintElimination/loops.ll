@@ -101,12 +101,12 @@ exit:
   ret i32 20
 }
 
-define i32 @loop_header_dom_successors_flipped(i32 %y, i1 %c) {
+define i32 @loop_header_dom_successors_flipped(i32 %start, i32 %y, i1 %c) {
 ; CHECK-LABEL: @loop_header_dom_successors_flipped(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[LOOP_HEADER:%.*]], label [[EXIT:%.*]]
 ; CHECK:       loop.header:
-; CHECK-NEXT:    [[X:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[X_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
+; CHECK-NEXT:    [[X:%.*]] = phi i32 [ [[START:%.*]], [[ENTRY:%.*]] ], [ [[X_NEXT:%.*]], [[LOOP_LATCH:%.*]] ]
 ; CHECK-NEXT:    [[C_1:%.*]] = icmp ule i32 [[X]], 10
 ; CHECK-NEXT:    br i1 [[C_1]], label [[EXIT]], label [[LOOP_LATCH]]
 ; CHECK:       loop.latch:
@@ -127,7 +127,7 @@ entry:
   br i1 %c, label %loop.header, label %exit
 
 loop.header:
-  %x = phi i32 [ 0, %entry ], [ %x.next, %loop.latch ]
+  %x = phi i32 [ %start, %entry ], [ %x.next, %loop.latch ]
   %c.1 = icmp ule i32 %x, 10
   br i1 %c.1, label %exit, label %loop.latch
 
