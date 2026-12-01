@@ -103,7 +103,10 @@ public:
   void Post(const parser::OmpEndDirective &) { currStmt_ = std::nullopt; }
 
   // A compiler directive can name objects. It is a statement only among the
-  // components of a derived type.
+  // components of a derived type. Elsewhere its names are recorded under the
+  // directive, where nothing is printed: the unparser prints symbols only
+  // before a statement, so such a symbol is listed at the first statement
+  // that names it, if any.
   bool Pre(const parser::CompilerDirective &x) {
     currDirective_ = x.source;
     return true;
