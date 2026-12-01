@@ -16,7 +16,7 @@ define void @memset_inline_memset_inline(ptr %p) {
 ; CHECK-LABEL: define void @memset_inline_memset_inline(
 ; CHECK-SAME: ptr [[P:%.*]]) {
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 16, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 16, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
@@ -29,8 +29,9 @@ define void @memset_inline_memset_inline(ptr %p) {
 define void @memset_inline_store(ptr %p) {
 ; CHECK-LABEL: define void @memset_inline_store(
 ; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 16, i1 false)
+; CHECK-NEXT:    store i64 0, ptr [[P8]], align 8
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
@@ -43,8 +44,9 @@ define void @memset_inline_store(ptr %p) {
 define void @store_memset_inline(ptr %p) {
 ; CHECK-LABEL: define void @store_memset_inline(
 ; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    store i64 0, ptr [[P]], align 8
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 16, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P8]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   store i64 0, ptr %p, align 8
@@ -58,8 +60,9 @@ define void @store_memset_inline(ptr %p) {
 define void @memset_inline_large_aggregate_store(ptr %p) {
 ; CHECK-LABEL: define void @memset_inline_large_aggregate_store(
 ; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 4104, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P8]], i8 0, i64 4096, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
@@ -71,8 +74,9 @@ define void @memset_inline_large_aggregate_store(ptr %p) {
 define void @large_aggregate_store_memset_inline(ptr %p) {
 ; CHECK-LABEL: define void @large_aggregate_store_memset_inline(
 ; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 4096, i1 false)
 ; CHECK-NEXT:    [[P4096:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4096
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 4104, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P4096]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   store [4096 x i8] zeroinitializer, ptr %p, align 8
@@ -86,11 +90,12 @@ define void @large_aggregate_store_memset_inline(ptr %p) {
 define void @memset_inline_many_stores(ptr %p) {
 ; CHECK-LABEL: define void @memset_inline_many_stores(
 ; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[P16:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[P24:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    [[P32:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 40, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P8]], i8 0, i64 32, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
@@ -112,7 +117,8 @@ define void @many_stores_memset_inline(ptr %p) {
 ; CHECK-NEXT:    [[P16:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
 ; CHECK-NEXT:    [[P24:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 24
 ; CHECK-NEXT:    [[P32:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 32
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 40, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 32, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P32]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   store i64 0, ptr %p, align 8
@@ -131,8 +137,9 @@ define void @many_stores_memset_inline(ptr %p) {
 define void @memset_inline_memset(ptr %p) {
 ; CHECK-LABEL: define void @memset_inline_memset(
 ; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 1032, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P8]], i8 0, i64 1024, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
@@ -144,8 +151,9 @@ define void @memset_inline_memset(ptr %p) {
 define void @memset_memset_inline(ptr %p) {
 ; CHECK-LABEL: define void @memset_memset_inline(
 ; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 1024, i1 false)
 ; CHECK-NEXT:    [[P1024:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 1024
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 1032, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P1024]], i8 0, i64 8, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.p0.i64(ptr align 8 %p, i8 0, i64 1024, i1 false)
@@ -161,8 +169,9 @@ define void @memset_inline_pair_memset_store(ptr %p) {
 ; CHECK-SAME: ptr [[P:%.*]]) {
 ; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
 ; CHECK-NEXT:    [[P16:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 16
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[P]], i8 0, i64 16, i1 false)
 ; CHECK-NEXT:    [[P1040:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 1040
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P]], i8 0, i64 1048, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[P16]], i8 0, i64 1032, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.inline.p0.i64(ptr align 8 %p, i8 0, i64 8, i1 false)
@@ -181,7 +190,7 @@ define void @shrink_memset_inline_const_memcpy(ptr noalias %dst, ptr noalias %sr
 ; CHECK-LABEL: define void @shrink_memset_inline_const_memcpy(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[DST]], i64 32
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[TMP1]], i8 0, i64 96, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[TMP1]], i8 0, i64 96, i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[DST]], ptr align 1 [[SRC]], i64 32, i1 false)
 ; CHECK-NEXT:    ret void
 ;
@@ -199,7 +208,7 @@ define void @shrink_memset_inline_dynamic_memcpy(ptr noalias %dst, ptr noalias %
 ; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 128, [[SRC_SIZE]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 [[SRC_SIZE]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[DST]], ptr align 1 [[SRC]], i64 [[SRC_SIZE]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
@@ -219,7 +228,7 @@ define void @shrink_dynamic_memset_inline_dynamic_memcpy(ptr noalias %dst, ptr n
 ; CHECK-NEXT:    [[TMP2:%.*]] = sub i64 [[DST_SIZE]], [[SRC_SIZE]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP1]], i64 0, i64 [[TMP2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr [[DST]], i64 [[SRC_SIZE]]
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 1 [[TMP4]], i8 0, i64 [[TMP3]], i1 false)
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[DST]], ptr align 1 [[SRC]], i64 [[SRC_SIZE]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
@@ -273,7 +282,7 @@ define void @memcpy_inline_from_memset_same_size(ptr noalias %dst1, ptr noalias 
 ; CHECK-LABEL: define void @memcpy_inline_from_memset_same_size(
 ; CHECK-SAME: ptr noalias [[DST1:%.*]], ptr noalias [[DST2:%.*]]) {
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST1]], i8 42, i64 128, i1 false)
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST2]], i8 42, i64 128, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[DST2]], i8 42, i64 128, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.p0.i64(ptr align 8 %dst1, i8 42, i64 128, i1 false)
@@ -285,7 +294,7 @@ define void @memcpy_inline_from_memset_dynamic_size(ptr noalias %dst1, ptr noali
 ; CHECK-LABEL: define void @memcpy_inline_from_memset_dynamic_size(
 ; CHECK-SAME: ptr noalias [[DST1:%.*]], ptr noalias [[DST2:%.*]], i64 [[N:%.*]]) {
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST1]], i8 42, i64 [[N]], i1 false)
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST2]], i8 42, i64 [[N]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[DST2]], i8 42, i64 [[N]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.p0.i64(ptr align 8 %dst1, i8 42, i64 %n, i1 false)
@@ -298,7 +307,7 @@ define void @memcpy_inline_from_memset_offset(ptr noalias %dst1, ptr noalias %ds
 ; CHECK-SAME: ptr noalias [[DST1:%.*]], ptr noalias [[DST2:%.*]]) {
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST1]], i8 42, i64 128, i1 false)
 ; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds i8, ptr [[DST1]], i64 16
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 4 [[DST2]], i8 42, i64 64, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 4 [[DST2]], i8 42, i64 64, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.p0.i64(ptr align 8 %dst1, i8 42, i64 128, i1 false)
@@ -325,7 +334,7 @@ define void @memcpy_from_memset_inline(ptr noalias %dst1, ptr noalias %dst2) {
 define void @memcpy_inline_from_const_global(ptr %dst) {
 ; CHECK-LABEL: define void @memcpy_inline_from_const_global(
 ; CHECK-SAME: ptr [[DST:%.*]]) {
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST]], i8 0, i64 128, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[DST]], i8 0, i64 128, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memcpy.inline.p0.p0.i64(ptr align 8 %dst, ptr align 8 @const_zero, i64 128, i1 false)
@@ -335,7 +344,7 @@ define void @memcpy_inline_from_const_global(ptr %dst) {
 define void @memcpy_inline_from_const_global_dynamic(ptr %dst, i64 %n) {
 ; CHECK-LABEL: define void @memcpy_inline_from_const_global_dynamic(
 ; CHECK-SAME: ptr [[DST:%.*]], i64 [[N:%.*]]) {
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST]], i8 0, i64 [[N]], i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[DST]], i8 0, i64 [[N]], i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memcpy.inline.p0.p0.i64(ptr align 8 %dst, ptr align 8 @const_zero, i64 %n, i1 false)
@@ -345,7 +354,7 @@ define void @memcpy_inline_from_const_global_dynamic(ptr %dst, i64 %n) {
 define void @memcpy_inline_from_const_global_nonzero(ptr %dst) {
 ; CHECK-LABEL: define void @memcpy_inline_from_const_global_nonzero(
 ; CHECK-SAME: ptr [[DST:%.*]]) {
-; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[DST]], i8 42, i64 64, i1 false)
+; CHECK-NEXT:    call void @llvm.memset.inline.p0.i64(ptr align 8 [[DST]], i8 42, i64 64, i1 false)
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memcpy.inline.p0.p0.i64(ptr align 8 %dst, ptr align 8 @const_splat, i64 64, i1 false)

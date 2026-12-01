@@ -341,6 +341,15 @@ static bool writtenBetween(MemorySSA *MSSA, BatchAAResults &AA,
   return !MSSA->dominates(Clobber, Start);
 }
 
+/// Create a memset.inline if \p IsForceInlined is true, or a memset otherwise.
+static CallInst *createMemSet(IRBuilder<> &Builder, Value *Ptr, Value *Val,
+                              Value *Size, MaybeAlign Align,
+                              bool IsForceInlined) {
+  if (IsForceInlined)
+    return Builder.CreateMemSetInline(Ptr, Align, Val, Size);
+  return Builder.CreateMemSet(Ptr, Val, Size, Align);
+}
+
 /// When scanning forward over instructions, we look for some other patterns to
 /// fold away. In particular, this looks for stores to neighboring locations of
 /// memory. If it sees enough consecutive ones, it attempts to merge them
@@ -354,6 +363,11 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
   if (auto *SI = dyn_cast<StoreInst>(StartInst))
     if (DL.getTypeStoreSize(SI->getOperand(0)->getType()).isScalable())
       return nullptr;
+
+  // Only merge memset.inline with other memset.inline calls, so that we neither
+  // drop the inline guarantee nor force-inline regular stores or memsets.
+  auto *StartMSI = dyn_cast<MemSetInst>(StartInst);
+  bool IsForceInlined = StartMSI && StartMSI->isForceInlined();
 
   // Okay, so we now have a single store that can be splatable.  Scan to find
   // all subsequent stores of the same value to offset from the same pointer.
@@ -393,7 +407,7 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
 
     if (auto *NextStore = dyn_cast<StoreInst>(BI)) {
       // If this is a store, see if we can merge it in.
-      if (!NextStore->isSimple())
+      if (IsForceInlined || !NextStore->isSimple())
         break;
 
       Value *StoredVal = NextStore->getValueOperand();
@@ -426,8 +440,8 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
     } else {
       auto *MSI = cast<MemSetInst>(BI);
 
-      if (MSI->isVolatile() || ByteVal != MSI->getValue() ||
-          !isa<ConstantInt>(MSI->getLength()))
+      if (MSI->isVolatile() || MSI->isForceInlined() != IsForceInlined ||
+          ByteVal != MSI->getValue() || !isa<ConstantInt>(MSI->getLength()))
         break;
 
       // Check to see if this store is to a constant offset from the start ptr.
@@ -470,8 +484,9 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
     // Get the starting pointer of the block.
     StartPtr = Range.StartPtr;
 
-    AMemSet = Builder.CreateMemSet(StartPtr, ByteVal, Range.End - Range.Start,
-                                   Range.Alignment);
+    AMemSet = createMemSet(Builder, StartPtr, ByteVal,
+                           Builder.getInt64(Range.End - Range.Start),
+                           Range.Alignment, IsForceInlined);
     AMemSet->mergeDIAssignID(Range.TheStores);
 
     LLVM_DEBUG(dbgs() << "Replace stores:\n"; for (Instruction *SI
@@ -1361,9 +1376,9 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   // value profiling data about the 2 sizes.
   if (auto *SI = dyn_cast<SelectInst>(MemsetLen))
     setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
-  Instruction *NewMemSet =
-      Builder.CreateMemSet(Builder.CreatePtrAdd(Dest, SrcSize),
-                           MemSet->getOperand(1), MemsetLen, Alignment);
+  Instruction *NewMemSet = createMemSet(
+      Builder, Builder.CreatePtrAdd(Dest, SrcSize), MemSet->getOperand(1),
+      MemsetLen, Alignment, MemSet->isForceInlined());
 
   assert(isa<MemoryDef>(MSSA->getMemoryAccess(MemCpy)) &&
          "MemCpy must be a MemoryDef");
@@ -1487,8 +1502,8 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
       Align = commonAlignment(*Align, -MOffset);
   }
 
-  Instruction *NewM =
-      Builder.CreateMemSet(DestPtr, MemSet->getOperand(1), CopySize, Align);
+  Instruction *NewM = createMemSet(Builder, DestPtr, MemSet->getOperand(1),
+                                   CopySize, Align, MemCpy->isForceInlined());
   auto *LastDef = cast<MemoryDef>(MSSA->getMemoryAccess(MemCpy));
   auto *NewAccess = MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
   MSSAU->insertDef(cast<MemoryDef>(NewAccess), /*RenameUses=*/true);
@@ -1826,8 +1841,9 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
       if (Value *ByteVal = isBytewiseValue(GV->getInitializer(),
                                            M->getDataLayout())) {
         IRBuilder<> Builder(M);
-        Instruction *NewM = Builder.CreateMemSet(
-            M->getRawDest(), ByteVal, M->getLength(), M->getDestAlign(), false);
+        Instruction *NewM =
+            createMemSet(Builder, M->getRawDest(), ByteVal, M->getLength(),
+                         M->getDestAlign(), M->isForceInlined());
         auto *LastDef = cast<MemoryDef>(MA);
         auto *NewAccess =
             MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
