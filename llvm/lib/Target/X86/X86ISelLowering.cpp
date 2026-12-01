@@ -47125,16 +47125,6 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     }
     return DAG.isGuaranteedNotToBeUndefOrPoison(Src, Kind, Depth + 1);
   }
-  case X86ISD::VMTRUNC:
-  case X86ISD::VMTRUNCS:
-  case X86ISD::VMTRUNCUS: {
-    // Masked truncations - upper elements are known zero.
-    unsigned NumSrcElts =
-        Op.getOperand(0).getValueType().getVectorNumElements();
-    if (NumElts > NumSrcElts && DemandedElts.countr_zero() >= NumSrcElts)
-      return true;
-    break;
-  }
   case X86ISD::VZEXT_LOAD:
     // Upper elements are known zero.
     if (!DemandedElts[0])
@@ -47165,8 +47155,11 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     break;
   }
   case X86ISD::VTRUNC:
-  case X86ISD::VTRUNCS:
-  case X86ISD::VTRUNCUS:
+  //case X86ISD::VTRUNCS:
+  //case X86ISD::VTRUNCUS:
+  case X86ISD::VMTRUNC:
+  case X86ISD::VMTRUNCS:
+  case X86ISD::VMTRUNCUS:
   case X86ISD::CVTSI2P:
   case X86ISD::CVTUI2P:
   case X86ISD::CVTP2SI:
@@ -47182,9 +47175,10 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::VFPROUND:
   case X86ISD::VMFPROUND:
   case X86ISD::CVTPS2PH:
-  case X86ISD::MCVTPS2PH:
-  case X86ISD::MCVTTP2SIS:
-  case X86ISD::MCVTTP2UIS: {
+  //case X86ISD::MCVTPS2PH:
+  //case X86ISD::MCVTTP2SIS:
+  //case X86ISD::MCVTTP2UIS:
+  {
     // Truncations/Conversions - upper elements are known zero.
     EVT SrcVT = Op.getOperand(0).getValueType();
     if (SrcVT.isVector()) {
@@ -47195,11 +47189,12 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     break;
   }
   case X86ISD::STRICT_CVTTP2SI:
-  case X86ISD::STRICT_CVTTP2UI:
-  case X86ISD::STRICT_CVTSI2P:
-  case X86ISD::STRICT_CVTUI2P:
-  case X86ISD::STRICT_VFPROUND:
-  case X86ISD::STRICT_CVTPS2PH: {
+  //case X86ISD::STRICT_CVTTP2UI:
+  //case X86ISD::STRICT_CVTSI2P:
+  //case X86ISD::STRICT_CVTUI2P:
+  //case X86ISD::STRICT_VFPROUND:
+  //case X86ISD::STRICT_CVTPS2PH:
+  {
     // Strict Conversions - upper elements are known zero.
     EVT SrcVT = Op.getOperand(1).getValueType();
     if (SrcVT.isVector()) {
