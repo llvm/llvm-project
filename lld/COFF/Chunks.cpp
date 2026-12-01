@@ -998,7 +998,7 @@ void LocalImportChunk::writeTo(uint8_t *buf) const {
   }
 }
 
-uint16_t lld::coff::getAddr32NBRelocType(MachineTypes machine) {
+uint16_t getAddr32NBRelocType(MachineTypes machine) {
   switch (machine) {
   case AMD64:
     return IMAGE_REL_AMD64_ADDR32NB;
