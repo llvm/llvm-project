@@ -475,6 +475,68 @@ TEST(LlvmLibcSScanfTest, FloatConvComplexParsing) {
   EXPECT_FP_EQ(result, 1.2f);
 }
 
+TEST(LlvmLibcSScanfTest, FloatConvInfNanLookahead) {
+  float result = 0x0.0p0f;
+  int pos = -1;
+  int int_val = 0;
+  char next_char = '\0';
+  char tail[16] = {};
+
+  constexpr float INF_VAL =
+      LIBC_NAMESPACE::fputil::FPBits<float>::inf().get_val();
+
+  int ret_val = LIBC_NAMESPACE::sscanf("inf", "%f%n", &result, &pos);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_FP_EQ(result, INF_VAL);
+  EXPECT_EQ(pos, 3);
+
+  ret_val = LIBC_NAMESPACE::sscanf("inf,42", "%f,%d", &result, &int_val);
+  EXPECT_EQ(ret_val, 2);
+  EXPECT_FP_EQ(result, INF_VAL);
+  EXPECT_EQ(int_val, 42);
+
+  pos = -1;
+  ret_val = LIBC_NAMESPACE::sscanf("infinity!", "%f!%n", &result, &pos);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_FP_EQ(result, INF_VAL);
+  EXPECT_EQ(pos, 9);
+
+  pos = -1;
+  ret_val =
+      LIBC_NAMESPACE::sscanf("infinity", "%3f%c%n", &result, &next_char, &pos);
+  EXPECT_EQ(ret_val, 2);
+  EXPECT_FP_EQ(result, INF_VAL);
+  EXPECT_EQ(next_char, 'i');
+  EXPECT_EQ(pos, 4);
+
+  pos = -1;
+  ret_val = LIBC_NAMESPACE::sscanf("nan", "%f%n", &result, &pos);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_FP_IS_NAN(result);
+  EXPECT_EQ(pos, 3);
+
+  int_val = 0;
+  ret_val = LIBC_NAMESPACE::sscanf("nan,42", "%f,%d", &result, &int_val);
+  EXPECT_EQ(ret_val, 2);
+  EXPECT_FP_IS_NAN(result);
+  EXPECT_EQ(int_val, 42);
+
+  pos = -1;
+  next_char = '\0';
+  ret_val =
+      LIBC_NAMESPACE::sscanf("nanX", "%3f%c%n", &result, &next_char, &pos);
+  EXPECT_EQ(ret_val, 2);
+  EXPECT_FP_IS_NAN(result);
+  EXPECT_EQ(next_char, 'X');
+  EXPECT_EQ(pos, 4);
+
+  ret_val = LIBC_NAMESPACE::sscanf("inX", "%f%15s", &result, tail);
+  EXPECT_EQ(ret_val, 0);
+
+  ret_val = LIBC_NAMESPACE::sscanf("naX", "%f%15s", &result, tail);
+  EXPECT_EQ(ret_val, 0);
+}
+
 TEST(LlvmLibcSScanfTest, FloatConvMaxWidth) {
   int ret_val;
   float result = 0;
