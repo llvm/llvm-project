@@ -181,7 +181,8 @@ struct VariantMatchInfo {
   SmallVector<TraitProperty, 8> ConstructTraits;
   SmallDenseMap<TraitProperty, APInt> ScoreMap;
   SmallVector<UnknownTrait, 2> UnknownTraits;
-  /// Identifies a runtime user condition; empty for a constant condition.
+  /// Identifies a runtime user condition, which also requires a user condition
+  /// trait; empty for a constant condition.
   std::string UserCondition;
 };
 

@@ -2724,42 +2724,32 @@ std::optional<MetadirectiveCandidateSet> BuildMetadirectiveCandidateSet(
           }
         }
 
-        auto addConditionTraitForRanking =
-            [&](llvm::omp::VariantMatchInfo &rankingVMI) {
-              rankingVMI.addTrait(hasMatchNone
-                      ? dynamicConditionTrait
-                      : llvm::omp::TraitProperty::user_condition_true,
-                  "<condition>", conditionScorePtr);
-            };
+        // An omitted directive is ranked like an explicit NOTHING. Explicitness
+        // only breaks ties.
+        auto addConditionTrait = [&](llvm::omp::VariantMatchInfo &rankingVMI,
+                                     llvm::APInt *score) {
+          rankingVMI.addTrait(hasMatchNone
+                  ? dynamicConditionTrait
+                  : llvm::omp::TraitProperty::user_condition_true,
+              "<condition>", score);
+        };
 
         if (hasMatchAny && isStaticVMIApplicable) {
           // Represent both outcomes: a guarded candidate with the condition's
-          // score and an unguarded candidate with only the static traits. If
-          // the WHEN clause omits its directive, only add the unguarded
-          // candidate. Either way, the unguarded candidate keeps the
-          // condition's key, so the strict-subset check still sees the
-          // condition.
-          if (isExplicit) {
-            llvm::omp::VariantMatchInfo conditionTrueVMI{staticVMI};
-            addConditionTraitForRanking(conditionTrueVMI);
-            result.candidates.push_back({spec, std::move(conditionTrueVMI),
-                isExplicit, dynamicCondition});
-          }
+          // score and an unguarded candidate with only the static traits'
+          // scores. The unguarded candidate keeps the condition trait, so the
+          // strict-subset check still sees the condition.
+          llvm::omp::VariantMatchInfo conditionTrueVMI{staticVMI};
+          addConditionTrait(conditionTrueVMI, conditionScorePtr);
+          result.candidates.push_back({spec, std::move(conditionTrueVMI),
+              isExplicit, dynamicCondition});
+          addConditionTrait(staticVMI, /*score=*/nullptr);
           result.candidates.push_back({spec, std::move(staticVMI), isExplicit});
           continue;
         }
 
-        llvm::omp::VariantMatchInfo rankingVMI{staticVMI};
-        // Preserve the existing lowering behavior for an omitted directive:
-        // do not let its runtime condition raise the implicit NOTHING rank. If
-        // its static traits match, it keeps the condition's key, so the
-        // strict-subset check still sees the condition, as for an explicit
-        // NOTHING.
-        if (!isExplicit && hasMatchAny && !isStaticVMIApplicable)
-          rankingVMI = llvm::omp::VariantMatchInfo();
-        else if (isExplicit)
-          addConditionTraitForRanking(rankingVMI);
-        result.candidates.push_back({spec, std::move(rankingVMI), isExplicit,
+        addConditionTrait(staticVMI, conditionScorePtr);
+        result.candidates.push_back({spec, std::move(staticVMI), isExplicit,
             dynamicCondition, /*conditionShouldBeTrue=*/!hasMatchNone});
         continue;
       }
