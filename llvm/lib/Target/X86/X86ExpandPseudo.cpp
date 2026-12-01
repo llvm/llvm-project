@@ -618,6 +618,9 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTCVTROWPS2PHLrtiV:
   case X86::PTILEMOVROWrteV:
   case X86::PTILEMOVROWrtiV:
+    for (unsigned i = 2; i > 0; --i)
+      MI.removeOperand(i);
+    [[fallthrough]];
   case X86::ACE_PTCVTROWD2PSrteV:
   case X86::ACE_PTCVTROWD2PSrtiV:
   case X86::ACE_PTCVTROWPS2BF16HrteV:
@@ -630,8 +633,6 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::ACE_PTCVTROWPS2PHLrtiV:
   case X86::ACE_PTILEMOVROWrteV:
   case X86::ACE_PTILEMOVROWrtiV: {
-    for (unsigned i = 2; i > 0; --i)
-      MI.removeOperand(i);
     unsigned Opc;
     switch (Opcode) {
     case X86::PTILELOADDRSV:
@@ -743,9 +744,6 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTOP4BUSDtrrV:
   case X86::PTOP4BSSDtrrV:
   case X86::PTOP4BSUDtrrV: {
-    MI.untieRegOperand(3);
-    for (unsigned i = 2; i > 0; --i)
-      MI.removeOperand(i);
     unsigned Opc = 0;
     switch (Opcode) {
     case X86::PTOP2BF16PStrrV:
@@ -767,7 +765,6 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
       llvm_unreachable("Unexpected ACE opcode");
     }
     MI.setDesc(TII->get(Opc));
-    MI.tieOperands(0, 1);
     return true;
   }
   case X86::PTOP4MXHF8PStrriV:
@@ -775,9 +772,8 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTOP4MXHBF8PStrriV:
   case X86::PTOP4MXBF8PStrriV:
   case X86::PTOP4MXBSSPStrriV: {
-    MI.untieRegOperand(4);
-    for (unsigned i = 2; i > 0; --i)
-      MI.removeOperand(i);
+    // The real instruction takes the immediate last, so move it to the end.
+    MI.untieRegOperand(2);
     unsigned ImmVal = MI.getOperand(1).getImm();
     MI.removeOperand(1);
     unsigned Opc = 0;
@@ -809,9 +805,6 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   case X86::PTILEMOVROWtriV:
   case X86::PTILEMOVCOLtreV:
   case X86::PTILEMOVROWtreV: {
-    MI.untieRegOperand(3);
-    for (unsigned i = 2; i > 0; --i)
-      MI.removeOperand(i);
     unsigned Opc;
     switch (Opcode) {
     default:
@@ -830,7 +823,6 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
       break;
     }
     MI.setDesc(TII->get(Opc));
-    MI.tieOperands(0, 1);
     return true;
   }
   case X86::PTILESTOREDV: {
@@ -841,12 +833,12 @@ bool X86ExpandPseudoImpl::expandMI(MachineBasicBlock &MBB,
   }
 #undef GET_EGPR_IF_ENABLED
   case X86::PTILEZEROV:
-  case X86::ACE_PTILEZEROV: {
     for (int i = 2; i > 0; --i) // Remove row, col
       MI.removeOperand(i);
+    [[fallthrough]];
+  case X86::ACE_PTILEZEROV:
     MI.setDesc(TII->get(X86::TILEZERO));
     return true;
-  }
   case X86::CALL64pcrel32_RVMARKER:
   case X86::CALL64r_RVMARKER:
   case X86::CALL64m_RVMARKER:

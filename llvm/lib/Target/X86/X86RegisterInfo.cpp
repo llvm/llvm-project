@@ -1236,10 +1236,20 @@ bool X86RegisterInfo::getRegAllocationHints(
     return BaseImplRetVal;
   }
 
-  ShapeT VirtShape = getTileShape(VirtReg, const_cast<VirtRegMap *>(VRM), MRI);
+  // Palette 2 gives every ACE tile the same shape, so any tile register will
+  // do and there is no shape to compare.
+  bool IsACE = MF.getInfo<X86MachineFunctionInfo>()->getACEProgModel() ==
+               ACEProgModelEnum::ACE_ManagedRA;
+  ShapeT VirtShape;
+  if (!IsACE)
+    VirtShape = getTileShape(VirtReg, const_cast<VirtRegMap *>(VRM), MRI);
   auto AddHint = [&](MCPhysReg PhysReg) {
     Register VReg = Matrix->getOneVReg(PhysReg);
     if (VReg == MCRegister::NoRegister) { // Not allocated yet
+      Hints.insert(PhysReg);
+      return;
+    }
+    if (IsACE) {
       Hints.insert(PhysReg);
       return;
     }

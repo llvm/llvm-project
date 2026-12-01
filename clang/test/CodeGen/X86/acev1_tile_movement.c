@@ -17,7 +17,7 @@ void test_tile_ace_setrow(__acetile *dst, __m512i src) {
   // CHECK-LABEL: @test_tile_ace_setrow
   // CHECK: %[[OLDV:[^ ]+]] = load <256 x i32>, ptr %[[DST:[^ ]+]], align 64
   // CHECK: %[[OLD:[^ ]+]] = call x86_amx @llvm.x86.cast.vector.to.tile.v256i32(<256 x i32> %[[OLDV]])
-  // CHECK: %[[NEW:[^ ]+]] = call x86_amx @llvm.x86.acev1.tilemovrowinsert.internal(i16 16, i16 64, x86_amx %[[OLD]], <16 x i32> %{{[^ ]+}}, i32 %{{[^ ]+}})
+  // CHECK: %[[NEW:[^ ]+]] = call x86_amx @llvm.x86.acev1.tilemovrowinsert.internal(x86_amx %[[OLD]], <16 x i32> %{{[^ ]+}}, i32 %{{[^ ]+}})
   // CHECK: %[[NEWV:[^ ]+]] = call <256 x i32> @llvm.x86.cast.tile.to.vector.v256i32(x86_amx %[[NEW]])
   // CHECK: store <256 x i32> %[[NEWV]], ptr %{{[^ ]+}}, align 64
   __tile_ace_setrow(dst, src, 0);
@@ -28,7 +28,7 @@ void test_tile_ace_setcol(__acetile *dst, __m512i src) {
   // CHECK-LABEL: @test_tile_ace_setcol
   // CHECK: %[[OLDV:[^ ]+]] = load <256 x i32>, ptr %[[DST:[^ ]+]], align 64
   // CHECK: %[[OLD:[^ ]+]] = call x86_amx @llvm.x86.cast.vector.to.tile.v256i32(<256 x i32> %[[OLDV]])
-  // CHECK: %[[NEW:[^ ]+]] = call x86_amx @llvm.x86.acev1.tilemovcolinsert.internal(i16 16, i16 64, x86_amx %[[OLD]], <16 x i32> %{{[^ ]+}}, i32 %{{[^ ]+}})
+  // CHECK: %[[NEW:[^ ]+]] = call x86_amx @llvm.x86.acev1.tilemovcolinsert.internal(x86_amx %[[OLD]], <16 x i32> %{{[^ ]+}}, i32 %{{[^ ]+}})
   // CHECK: %[[NEWV:[^ ]+]] = call <256 x i32> @llvm.x86.cast.tile.to.vector.v256i32(x86_amx %[[NEW]])
   // CHECK: store <256 x i32> %[[NEWV]], ptr %{{[^ ]+}}, align 64
   __tile_ace_setcol(dst, src, 0);
@@ -40,7 +40,7 @@ __m512i test_tile_ace_getrow(__acetile *src) {
   // CHECK-LABEL: @test_tile_ace_getrow
   // CHECK: %[[OLDV:[^ ]+]] = load <256 x i32>, ptr %{{[^ ]+}}, align 64
   // CHECK: %[[OLD:[^ ]+]] = call x86_amx @llvm.x86.cast.vector.to.tile.v256i32(<256 x i32> %[[OLDV]])
-  // CHECK: call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(i16 16, i16 64, x86_amx %[[OLD]], i32 %{{[^ ]+}})
+  // CHECK: call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(x86_amx %[[OLD]], i32 %{{[^ ]+}})
   return __tile_ace_getrow(src, 0);
 }
 
@@ -48,9 +48,9 @@ __m512i test_tile_ace_getrow(__acetile *src) {
 void test_tile_movement_combined(void) {
   // Palette 2 tiles are always 16x64, so every shape here is the fixed pair.
   // CHECK-LABEL: @test_tile_movement_combined
-  // CHECK: call x86_amx @llvm.x86.acev1.tilezero.internal(i16 16, i16 64)
-  // CHECK: call x86_amx @llvm.x86.acev1.tilemovrowinsert.internal(i16 16, i16 64,
-  // CHECK: call x86_amx @llvm.x86.acev1.tilemovcolinsert.internal(i16 16, i16 64,
+  // CHECK: call x86_amx @llvm.x86.acev1.tilezero.internal()
+  // CHECK: call x86_amx @llvm.x86.acev1.tilemovrowinsert.internal(
+  // CHECK: call x86_amx @llvm.x86.acev1.tilemovcolinsert.internal(
   __acetile tile;
   __tile_ace_zero(&tile);
 
@@ -63,12 +63,12 @@ void test_tile_movement_combined(void) {
 void test_ace_data_workflow(__m512i *input, __m512i *output) {
   // The tile goes through memory, so the cast of the row write must feed it.
   // CHECK-LABEL: @test_ace_data_workflow
-  // CHECK: call x86_amx @llvm.x86.acev1.tilezero.internal(i16 16, i16 64)
-  // CHECK: call x86_amx @llvm.x86.acev1.tilemovrowinsert.internal(i16 16, i16 64,
+  // CHECK: call x86_amx @llvm.x86.acev1.tilezero.internal()
+  // CHECK: call x86_amx @llvm.x86.acev1.tilemovrowinsert.internal(
   // CHECK: %[[ACCV:[^ ]+]] = load <256 x i32>, ptr %{{[^ ]+}}, align 64
   // CHECK: %[[ACC:[^ ]+]] = call x86_amx @llvm.x86.cast.vector.to.tile.v256i32(<256 x i32> %[[ACCV]])
-  // CHECK: call x86_amx @llvm.x86.acev1.top4buud.internal(i16 16, i16 64, x86_amx %[[ACC]], <64 x i8> %{{[^ ]+}}, <64 x i8> %{{[^ ]+}})
-  // CHECK: call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(i16 16, i16 64,
+  // CHECK: call x86_amx @llvm.x86.acev1.top4buud.internal(x86_amx %[[ACC]], <64 x i8> %{{[^ ]+}}, <64 x i8> %{{[^ ]+}})
+  // CHECK: call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(
   __acetile tile;
   __tile_ace_zero(&tile);
 

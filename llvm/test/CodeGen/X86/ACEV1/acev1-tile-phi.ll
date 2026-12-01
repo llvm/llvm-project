@@ -17,21 +17,21 @@ entry:
   br i1 %c, label %bb1, label %bb2
 
 bb1:
-  %t1 = call x86_amx @llvm.x86.acev1.tilezero.internal(i16 16, i16 64)
+  %t1 = call x86_amx @llvm.x86.acev1.tilezero.internal()
   br label %join
 
 bb2:
-  %z = call x86_amx @llvm.x86.acev1.tilezero.internal(i16 16, i16 64)
-  %t2 = call x86_amx @llvm.x86.acev1.top4buud.internal(i16 16, i16 64, x86_amx %z, <64 x i8> %a, <64 x i8> %b)
+  %z = call x86_amx @llvm.x86.acev1.tilezero.internal()
+  %t2 = call x86_amx @llvm.x86.acev1.top4buud.internal(x86_amx %z, <64 x i8> %a, <64 x i8> %b)
   br label %join
 
 join:
   %t = phi x86_amx [ %t1, %bb1 ], [ %t2, %bb2 ]
-  %row = call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(i16 16, i16 64, x86_amx %t, i32 0)
+  %row = call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(x86_amx %t, i32 0)
   store <16 x i32> %row, ptr %buf, align 64
   ret void
 }
 
-declare x86_amx @llvm.x86.acev1.tilezero.internal(i16, i16)
-declare x86_amx @llvm.x86.acev1.top4buud.internal(i16, i16, x86_amx, <64 x i8>, <64 x i8>)
-declare <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(i16, i16, x86_amx, i32)
+declare x86_amx @llvm.x86.acev1.tilezero.internal()
+declare x86_amx @llvm.x86.acev1.top4buud.internal(x86_amx, <64 x i8>, <64 x i8>)
+declare <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(x86_amx, i32)

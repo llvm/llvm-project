@@ -418,22 +418,22 @@ let Features = "acev1", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
 
 // Shared instructions - internal (for IR-level operations).
 let Features = "acev1", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
-  def acev1_tilezero_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short)">;
-  def acev1_tilemovrowextract_internal : X86Builtin<"_Vector<16, int>(unsigned short, unsigned short, _Vector<256, int>, unsigned int)">;
-  def acev1_tcvtrowd2ps_internal : X86Builtin<"_Vector<16, float>(unsigned short, unsigned short, _Vector<256, int>, unsigned int)">;
-  def acev1_tcvtrowps2bf16h_internal : X86Builtin<"_Vector<32, __bf16>(unsigned short, unsigned short, _Vector<256, int>, unsigned int)">;
-  def acev1_tcvtrowps2bf16l_internal : X86Builtin<"_Vector<32, __bf16>(unsigned short, unsigned short, _Vector<256, int>, unsigned int)">;
-  def acev1_tcvtrowps2phh_internal : X86Builtin<"_Vector<32, _Float16>(unsigned short, unsigned short, _Vector<256, int>, unsigned int)">;
-  def acev1_tcvtrowps2phl_internal : X86Builtin<"_Vector<32, _Float16>(unsigned short, unsigned short, _Vector<256, int>, unsigned int)">;
+  def acev1_tilezero_internal : X86Builtin<"_Vector<256, int>()">;
+  def acev1_tilemovrowextract_internal : X86Builtin<"_Vector<16, int>(_Vector<256, int>, unsigned int)">;
+  def acev1_tcvtrowd2ps_internal : X86Builtin<"_Vector<16, float>(_Vector<256, int>, unsigned int)">;
+  def acev1_tcvtrowps2bf16h_internal : X86Builtin<"_Vector<32, __bf16>(_Vector<256, int>, unsigned int)">;
+  def acev1_tcvtrowps2bf16l_internal : X86Builtin<"_Vector<32, __bf16>(_Vector<256, int>, unsigned int)">;
+  def acev1_tcvtrowps2phh_internal : X86Builtin<"_Vector<32, _Float16>(_Vector<256, int>, unsigned int)">;
+  def acev1_tcvtrowps2phl_internal : X86Builtin<"_Vector<32, _Float16>(_Vector<256, int>, unsigned int)">;
 }
 
 // Tile movement internal (for IR-level operations).
 let Features = "acev1", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   // The tile being written is an argument too, since only one column or row of
   // it changes.
-  def tilemovcolinsert_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<16, int>, unsigned int)">;
+  def tilemovcolinsert_internal : X86Builtin<"_Vector<256, int>(_Vector<256, int>, _Vector<16, int>, unsigned int)">;
   // ACE tilemovrow writes to the tile, whereas AMX tilemovrow reads from it.
-  def tilemovrowinsert_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<16, int>, unsigned int)">;
+  def tilemovrowinsert_internal : X86Builtin<"_Vector<256, int>(_Vector<256, int>, _Vector<16, int>, unsigned int)">;
 }
 
 // BSR management.
@@ -469,18 +469,18 @@ let Features = "acev1", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
 
 // Outer products - internal (for IR-level operations with tile values).
 let Features = "acev1", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
-  def top2bf16ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<32, __bf16>, _Vector<32, __bf16>)">;
-  def top4buud_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
-  def top4busd_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
-  def top4bssd_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
-  def top4bsud_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top2bf16ps_internal : X86Builtin<"_Vector<256, int>(_Vector<256, int>, _Vector<32, __bf16>, _Vector<32, __bf16>)">;
+  def top4buud_internal : X86Builtin<"_Vector<256, int>(_Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4busd_internal : X86Builtin<"_Vector<256, int>(_Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4bssd_internal : X86Builtin<"_Vector<256, int>(_Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4bsud_internal : X86Builtin<"_Vector<256, int>(_Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
 }
 
 // Mixed precision internal.
 let Features = "acev1", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
-  def top4mxhf8ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
-  def top4mxbhf8ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
-  def top4mxhbf8ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
-  def top4mxbf8ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
-  def top4mxbssps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4mxhf8ps_internal : X86Builtin<"_Vector<256, int>(_Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4mxbhf8ps_internal : X86Builtin<"_Vector<256, int>(_Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4mxhbf8ps_internal : X86Builtin<"_Vector<256, int>(_Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4mxbf8ps_internal : X86Builtin<"_Vector<256, int>(_Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+  def top4mxbssps_internal : X86Builtin<"_Vector<256, int>(_Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
 }
