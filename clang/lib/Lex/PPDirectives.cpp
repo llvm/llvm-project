@@ -1213,12 +1213,9 @@ OptionalFileEntryRef Preprocessor::LookupFile(
           Rel = NewRel;
         }
       }
-    // A same-name #include_next is most likely how the file was found.
-    if (llvm::is_contained(Names, Filename))
-      Names.insert(Names.begin(), Filename.str());
+    Names.insert(Names.begin(), Filename.str());
     if (!BaseName.empty() && BaseName != Filename)
       Names.push_back(BaseName.str());
-    Names.push_back(Filename.str());
     for (const std::string &Name : Names)
       if (FindFromFile(Name))
         break;
