@@ -952,8 +952,7 @@ bool CallLowering::handleAssignments(ValueHandler &Handler,
       // Handle indirectly passed values.
       if (IsIndirect && !Handler.isIncomingArgumentHandler()) {
         Register StoreAddr = IndirectPointerToStackReg;
-        TypeSize OffsetBytes =
-            NewLLT.getSizeInBytes().multiplyCoefficientBy(IndirectIdx);
+        TypeSize OffsetBytes = NewLLT.getSizeInBytes() * IndirectIdx;
 
         if (OffsetBytes.isNonZero()) {
           LLT OffsetTy =
@@ -970,10 +969,9 @@ bool CallLowering::handleAssignments(ValueHandler &Handler,
         if (NumParts != 1 || NewLLT != OrigTy)
           PartToStore =
               MIRBuilder
-                  .buildExtract(NewLLT, Args[i].OrigRegs[0],
-                                NewLLT.getSizeInBits()
-                                    .multiplyCoefficientBy(IndirectIdx)
-                                    .getKnownMinValue())
+                  .buildExtract(
+                      NewLLT, Args[i].OrigRegs[0],
+                      (NewLLT.getSizeInBits() * IndirectIdx).getKnownMinValue())
                   .getReg(0);
 
         auto StackPointerMPO = MachinePointerInfo::getFixedStack(
@@ -1070,8 +1068,7 @@ bool CallLowering::handleAssignments(ValueHandler &Handler,
         if (IsFirstIndirectPart)
           IncomingIndirectValuePointer = ArgReg;
 
-        uint64_t OffsetBytes = NewLLT.getSizeInBytes()
-                                   .multiplyCoefficientBy(IndirectIdx)
+        uint64_t OffsetBytes = (NewLLT.getSizeInBytes() * IndirectIdx)
                                    .getKnownMinValue();
         Align Alignment =
             commonAlignment(DL.getABITypeAlign(Args[i].Ty), OffsetBytes);
