@@ -167,6 +167,59 @@ define void @ptr_from_field(i1 %c) {
   ret void
 }
 
+@g = global ptr null
+
+; The whole block is scanned: instructions that do not write memory between
+; the store and the load do not stop it, however many there are.
+define internal ptr @ptr_far(i64 %size) alwaysinline {
+  %p = alloca ptr
+  %m = call ptr @malloc(i64 %size)
+  store ptr %m, ptr %p
+  %x1 = add i64 %size, 1
+  %x2 = add i64 %x1, 1
+  %x3 = add i64 %x2, 1
+  %x4 = add i64 %x3, 1
+  %x5 = add i64 %x4, 1
+  %x6 = add i64 %x5, 1
+  %x7 = add i64 %x6, 1
+  %x8 = add i64 %x7, 1
+  store i64 %x8, ptr @g2
+  %r = load ptr, ptr %p
+  ret ptr %r
+}
+
+@g2 = global i64 0
+
+; Forwarding is not limited to allocas: a load of a global from the value last
+; stored to it is followed.
+define internal ptr @ptr_global(i64 %size) alwaysinline {
+  %m = call ptr @malloc(i64 %size)
+  store ptr %m, ptr @g
+  %r = load ptr, ptr @g
+  ret ptr %r
+}
+
+; Without alias analysis, a store through a pointer that may alias the loaded
+; location stops it.
+define internal ptr @ptr_global_clobbered(i64 %size, ptr %q) alwaysinline {
+  %m = call ptr @malloc(i64 %size)
+  store ptr %m, ptr @g
+  store ptr null, ptr %q
+  %r = load ptr, ptr @g
+  ret ptr %r
+}
+
+; CHECK-LABEL: define void @ptr_forwarding(
+; CHECK: call ptr @malloc(i64 %n){{.*}}, !alloc_token [[MD]]
+; CHECK: call ptr @malloc(i64 %n){{.*}}, !alloc_token [[MD]]
+; CHECK: call ptr @malloc(i64 %n){{$}}
+define void @ptr_forwarding(i64 %n, ptr %q) {
+  %a = call ptr @ptr_far(i64 %n), !alloc_token !0
+  %b = call ptr @ptr_global(i64 %n), !alloc_token !0
+  %c = call ptr @ptr_global_clobbered(i64 %n, ptr %q), !alloc_token !0
+  ret void
+}
+
 ; CHECK-DAG: [[MD]] = !{!"Outer", i1 true}
 ; CHECK-DAG: [[OWN]] = !{!"Inner", i1 false}
 ; CHECK-DAG: [[CALLER]] = !{!"Outer", i1 true, !"overwrite_unknown"}

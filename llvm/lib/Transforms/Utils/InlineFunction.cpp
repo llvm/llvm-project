@@ -937,9 +937,9 @@ propagateMemProfMetadata(Function *Callee, CallBase &CB,
 }
 
 /// Collect the calls whose result RetVal returns as a whole, following casts,
-/// phis, selects, and a load of a local temporary from the value last stored
-/// to it in the same block (as emitted before SROA, e.g. when an always_inline
-/// wrapper is inlined at -O0).
+/// phis, selects, and a load from the value last stored to the same location
+/// in the same block (e.g. a local temporary emitted before SROA, when an
+/// always_inline wrapper is inlined at -O0).
 static void collectReturnedCalls(Value *RetVal,
                                  SmallVectorImpl<CallBase *> &Out) {
   SmallVector<Value *, 8> Worklist{RetVal};
@@ -958,10 +958,12 @@ static void collectReturnedCalls(Value *RetVal,
       Worklist.push_back(SI->getTrueValue());
       Worklist.push_back(SI->getFalseValue());
     } else if (auto *LI = dyn_cast<LoadInst>(V)) {
-      if (!isa<AllocaInst>(LI->getPointerOperand()->stripPointerCasts()))
-        continue;
+      // Scan the whole block (no instruction limit), without alias analysis:
+      // the scan stops at any call or store that may write the loaded memory,
+      // which is what makes forwarding the stored value safe.
       BasicBlock::iterator ScanFrom = LI->getIterator();
-      Value *Stored = FindAvailableLoadedValue(LI, LI->getParent(), ScanFrom);
+      Value *Stored = FindAvailableLoadedValue(LI, LI->getParent(), ScanFrom,
+                                               /*MaxInstsToScan=*/0);
       if (Stored && Stored->getType() == LI->getType())
         Worklist.push_back(Stored);
     }
