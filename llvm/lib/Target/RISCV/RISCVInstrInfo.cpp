@@ -3752,7 +3752,8 @@ bool RISCVInstrInfo::isMBBSafeToOutlineFrom(MachineBasicBlock &MBB,
 enum MachineOutlinerConstructionID {
   MachineOutlinerTailCall,
   MachineOutlinerDefault,
-  MachineOutlinerRegSave
+  MachineOutlinerRegSave,
+  MachineOutlinerRA
 };
 
 bool RISCVInstrInfo::shouldOutlineFromFunctionByDefault(
@@ -3835,6 +3836,21 @@ static Register findRegisterToSaveX5To(outliner::Candidate &C,
   return Register();
 }
 
+static bool canUseX1ForCall(outliner::Candidate &C,
+                            const TargetRegisterInfo &TRI) {
+  return C.isAvailableAcrossAndOutOfSeq(RISCV::X1, TRI) &&
+         C.isAvailableInsideSeq(RISCV::X1, TRI);
+}
+
+static bool canUseX5ForCall(outliner::Candidate &C,
+                            const TargetRegisterInfo &TRI, bool RegSave) {
+  if (!C.isAvailableInsideSeq(RISCV::X5, TRI))
+    return false;
+  if (C.isAvailableAcrossAndOutOfSeq(RISCV::X5, TRI))
+    return true;
+  return RegSave && findRegisterToSaveX5To(C, TRI);
+}
+
 bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
   // If the expansion register for tail calls is live across the candidate
   // outlined call site, we cannot outline that candidate as the expansion
@@ -3867,7 +3883,7 @@ bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
   // Filter out candidates where the X5 register (t0) can't be used to setup
   // the function call.
   if (!C.isAvailableInsideSeq(RISCV::X5, RegInfo))
-    return true;
+    return !canUseX1ForCall(C, RegInfo);
 
   // If X5 is available in the region, use X5 directly (MachineOutlinerDefault).
   if (C.isAvailableAcrossAndOutOfSeq(RISCV::X5, RegInfo))
@@ -3877,7 +3893,7 @@ bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
   if (STI.getCLOpts().outliner_regsave && findRegisterToSaveX5To(C, RegInfo))
     return false;
 
-  return true;
+  return !canUseX1ForCall(C, RegInfo);
 }
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
@@ -3935,6 +3951,22 @@ RISCVInstrInfo::getOutliningCandidateInfo(
     CallOverhead = 8;
     // jr t0 = 4 bytes, 2 bytes if compressed instructions are enabled.
     FrameOverhead = InstrSizeCExt;
+
+    bool AllX5Free = llvm::all_of(RepeatedSequenceLocs, [&](auto &C) {
+      return C.isAvailableInsideSeq(RISCV::X5, RegInfo) &&
+             C.isAvailableAcrossAndOutOfSeq(RISCV::X5, RegInfo);
+    });
+    if (!AllX5Free && llvm::all_of(RepeatedSequenceLocs, [&](auto &C) {
+          return canUseX1ForCall(C, RegInfo);
+        })) {
+      MOCI = MachineOutlinerRA;
+    } else {
+      llvm::erase_if(RepeatedSequenceLocs, [&](auto &C) {
+        return !canUseX5ForCall(C, RegInfo, STI.getCLOpts().outliner_regsave);
+      });
+      if (RepeatedSequenceLocs.size() < MinRepeats)
+        return std::nullopt;
+    }
   }
 
   // If we have CFI instructions, we can only outline if the outlined section
@@ -4014,11 +4046,13 @@ void RISCVInstrInfo::buildOutlinedFrame(
   if (OF.FrameConstructionID == MachineOutlinerTailCall)
     return;
 
-  MBB.addLiveIn(RISCV::X5);
+  MCRegister RetReg =
+      OF.FrameConstructionID == MachineOutlinerRA ? RISCV::X1 : RISCV::X5;
+  MBB.addLiveIn(RetReg);
 
   // Add in a return instruction to the end of the outlined frame.
   MBB.insert(MBB.end(), BuildMI(MF, DebugLoc(), get(RISCV::JALR), RISCV::X0)
-                            .addReg(RISCV::X5)
+                            .addReg(RetReg)
                             .addImm(0));
 }
 
@@ -4063,9 +4097,12 @@ MachineBasicBlock::iterator RISCVInstrInfo::insertOutlinedCall(
     return CallPt;
   }
 
+  MCRegister CallReg =
+      C.CallConstructionID == MachineOutlinerRA ? RISCV::X1 : RISCV::X5;
+
   // Add in a call instruction to the outlined function at the given location.
   It = MBB.insert(It,
-                  BuildMI(MF, DebugLoc(), get(RISCV::PseudoCALLReg), RISCV::X5)
+                  BuildMI(MF, DebugLoc(), get(RISCV::PseudoCALLReg), CallReg)
                       .addGlobalAddress(M.getNamedValue(MF.getName()), 0,
                                         RISCVII::MO_CALL));
   return It;
