@@ -510,8 +510,18 @@ Exits FunctionExitAnalyzer::visitRegionBranch(mlir::RegionBranchOpInterface op,
       if (mayExitVia(regionExits, Exits::Normal))
         completes = true;
       for (mlir::RegionBranchTerminatorOpInterface term : branchTerms) {
+        llvm::SmallVector<mlir::Attribute> operands = getConstantOperands(term);
         successors.clear();
-        term.getSuccessorRegions(getConstantOperands(term), successors);
+        term.getSuccessorRegions(operands, successors);
+        // A loop condition keeps its exit for any cir.break in the body, but
+        // the reached breaks are already Break exits.
+        auto cond = mlir::isa<ConditionOp>(term)
+                        ? mlir::dyn_cast_if_present<BoolAttr>(operands.front())
+                        : BoolAttr();
+        if (loop && cond && cond.getValue())
+          llvm::erase_if(successors, [&](const mlir::RegionSuccessor &succ) {
+            return succ.getSuccessor() != &loop.getBody();
+          });
         addSuccessors(successors);
       }
       if (loop && mayExitVia(regionExits, Exits::Continue))

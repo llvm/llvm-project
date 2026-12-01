@@ -35,4 +35,25 @@ module {
     }) : (!cir.bool) -> !s32i
     cir.return implicit %v : !s32i
   }
+
+  // The condition keeps a loop exit for any cir.break in the body, but only
+  // a reached break leaves the loop.
+  // CHECK: function-exit-region-branch.cir:[[@LINE+1]]:3: remark: [Analysis] function-exit | Category:function-exit | Kind=return_only, Remark="control returns but never reaches the end of the body"
+  cir.func @while_true_dead_break(%x: !cir.bool) -> !s32i {
+    %one = cir.const #cir.int<1> : !s32i
+    cir.while {
+      %t = cir.const #true
+      cir.condition(%t)
+    } do {
+      cir.if %x {
+        cir.return %one : !s32i
+      }
+      %f = cir.const #cir.bool<false> : !cir.bool
+      cir.if %f {
+        cir.break
+      }
+      cir.yield
+    }
+    cir.trap implicit
+  }
 }
