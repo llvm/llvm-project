@@ -107,11 +107,9 @@ body: |
     ; CHECK-NEXT: %src:_(s32) = G_FCANONICALIZE %raw_src
     ; CHECK-NEXT: %ptr:_(p1) = G_IMPLICIT_DEF
     ; CHECK-NEXT: %full:_(s32) = G_INTRINSIC_CONVERGENT intrinsic(@llvm.amdgcn.update.dpp), %raw_old(s32), %src(s32), 322, 15, 15, 1
-    ; CHECK-NEXT: %full_result:_(s32) = G_FCANONICALIZE %full
-    ; CHECK-NEXT: G_STORE %full_result(s32), %ptr(p1) :: (volatile store (s32), addrspace 1)
+    ; CHECK-NEXT: G_STORE %full(s32), %ptr(p1) :: (volatile store (s32), addrspace 1)
     ; CHECK-NEXT: %masked:_(s32) = G_INTRINSIC_CONVERGENT intrinsic(@llvm.amdgcn.update.dpp), %old(s32), %src(s32), 322, 10, 15, 1
-    ; CHECK-NEXT: %masked_result:_(s32) = G_FCANONICALIZE %masked
-    ; CHECK-NEXT: G_STORE %masked_result(s32), %ptr(p1) :: (volatile store (s32), addrspace 1)
+    ; CHECK-NEXT: G_STORE %masked(s32), %ptr(p1) :: (volatile store (s32), addrspace 1)
     ; CHECK-NEXT: %masked_old:_(s32) = G_INTRINSIC_CONVERGENT intrinsic(@llvm.amdgcn.update.dpp), %raw_old(s32), %src(s32), 322, 10, 15, 1
     ; CHECK-NEXT: %masked_old_result:_(s32) = G_FCANONICALIZE %masked_old
     ; CHECK-NEXT: G_STORE %masked_old_result(s32), %ptr(p1) :: (volatile store (s32), addrspace 1)
