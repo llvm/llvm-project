@@ -4,6 +4,7 @@
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 
 declare ptr @_Znwm(i64)
+declare ptr @my_malloc(i64)
 
 define ptr @test_merge_alloc_token_same(i1 %b) {
 ; CHECK-LABEL: define ptr @test_merge_alloc_token_same(
@@ -165,6 +166,62 @@ if.end:
   %x.0 = phi ptr [ %call, %if.then ], [ %call1, %if.else ]
   ret ptr %x.0
 }
+
+define ptr @test_merge_alloc_token_extended_same(i1 %b) {
+; CHECK-LABEL: define ptr @test_merge_alloc_token_extended_same(
+; CHECK-SAME: i1 [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[CALL:%.*]] = call ptr @my_malloc(i64 4) #[[ATTR0:[0-9]+]], !alloc_token [[META0]]
+; CHECK-NEXT:    ret ptr [[CALL]]
+;
+entry:
+  br i1 %b, label %if.then, label %if.else
+
+if.then:
+  %call = call ptr @my_malloc(i64 4) #0, !alloc_token !0
+  br label %if.end
+
+if.else:
+  %call1 = call ptr @my_malloc(i64 4) #0, !alloc_token !0
+  br label %if.end
+
+if.end:
+  %x.0 = phi ptr [ %call, %if.then ], [ %call1, %if.else ]
+  ret ptr %x.0
+}
+
+define ptr @test_merge_alloc_token_extended_different(i1 %b) {
+; CHECK-LABEL: define ptr @test_merge_alloc_token_extended_different(
+; CHECK-SAME: i1 [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br i1 [[B]], label %[[IF_THEN:.*]], label %[[IF_ELSE:.*]]
+; CHECK:       [[IF_THEN]]:
+; CHECK-NEXT:    [[CALL:%.*]] = call ptr @my_malloc(i64 4) #[[ATTR0]], !alloc_token [[META0]]
+; CHECK-NEXT:    br label %[[IF_END:.*]]
+; CHECK:       [[IF_ELSE]]:
+; CHECK-NEXT:    [[CALL1:%.*]] = call ptr @my_malloc(i64 4), !alloc_token [[META0]]
+; CHECK-NEXT:    br label %[[IF_END]]
+; CHECK:       [[IF_END]]:
+; CHECK-NEXT:    [[X_0:%.*]] = phi ptr [ [[CALL]], %[[IF_THEN]] ], [ [[CALL1]], %[[IF_ELSE]] ]
+; CHECK-NEXT:    ret ptr [[X_0]]
+;
+entry:
+  br i1 %b, label %if.then, label %if.else
+
+if.then:
+  %call = call ptr @my_malloc(i64 4) #0, !alloc_token !0
+  br label %if.end
+
+if.else:
+  %call1 = call ptr @my_malloc(i64 4), !alloc_token !0
+  br label %if.end
+
+if.end:
+  %x.0 = phi ptr [ %call, %if.then ], [ %call1, %if.else ]
+  ret ptr %x.0
+}
+
+attributes #0 = { "alloc-token-extended" }
 
 !0 = !{!"int", i1 0}
 !1 = !{!"char[4]", i1 0}

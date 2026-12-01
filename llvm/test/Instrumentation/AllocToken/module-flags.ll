@@ -22,14 +22,15 @@ define void @test() sanitize_alloc_token {
   %1 = call ptr @malloc(i64 8)
   %2 = call ptr @_Znwm(i64 8)
   %3 = call ptr @malloc(i64 8)
-  %4 = call ptr @my_malloc(i64 8), !alloc_token !0
+  %4 = call ptr @my_malloc(i64 8) #0, !alloc_token !0
   ret void
 }
 
+attributes #0 = { "alloc-token-extended" }
+
 !0 = !{!"int", i1 0}
 
-!llvm.module.flags = !{!1, !2, !3, !4}
+!llvm.module.flags = !{!1, !2, !3}
 !1 = !{i32 1, !"alloc-token-mode", !"increment"}
 !2 = !{i32 1, !"alloc-token-max", i64 3}
 !3 = !{i32 1, !"alloc-token-fast-abi", i64 1}
-!4 = !{i32 1, !"alloc-token-extended", i64 1}
