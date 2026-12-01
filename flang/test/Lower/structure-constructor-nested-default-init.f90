@@ -2,6 +2,8 @@
 ! type whose type has default initialization (F'2023 7.5.10 p3): the component
 ! gets the default initialization of its type.
 ! RUN: %flang_fc1 -emit-hlfir %s -o - | FileCheck %s
+! Also compile to LLVM IR, so that a crash in the passes after HLFIR on the
+! nested default initialization values fails this test.
 ! RUN: %flang_fc1 -emit-llvm %s -o /dev/null
 
 module m_nested_default_init
