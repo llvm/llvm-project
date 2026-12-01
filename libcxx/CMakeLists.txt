@@ -5,8 +5,8 @@ cmake_minimum_required(VERSION 3.31.0)
 
 # cmake_minimum_required() above resets policy CMP0182 set in cmake/Modules/CMakePolicy.cmake.
 # Set it again so shared libraries are created as shared library archives on AIX.
-if(policy cmp0182)
-  cmake_policy(set cmp0182 new)
+if(POLICY CMP0182)
+  cmake_policy(SET CMP0182 NEW)
 endif()
 
 set(LLVM_SUBPROJECT_TITLE "libc++")
