@@ -21,6 +21,16 @@ module m
   !dir$ align(64) :: f, g
   real, allocatable :: f(:)
   real, pointer :: g(:)
+  ! Neither does a named constant, to which the directive does not apply.
+  !dir$ align(64) :: h
+  real, parameter :: h = 1.0
+contains
+  ! Neither does a dummy argument or a function result.
+  function k(x)
+    !dir$ align(64) :: x, k
+    real :: x(4), k(4)
+    k = x
+  end function
 end
 
 !Expect: m.mod
@@ -35,6 +45,12 @@ end
 !real(4)::e2
 !real(4),allocatable::f(:)
 !real(4),pointer::g(:)
+!real(4),parameter::h=1._4
 !common/blk/d
 !equivalence(e1,e2)
+!contains
+!function k(x)
+!real(4)::x(1_8:4_8)
+!real(4)::k(1_8:4_8)
+!end
 !end
