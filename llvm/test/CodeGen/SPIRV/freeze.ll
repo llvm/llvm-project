@@ -42,7 +42,7 @@ entry:
 define spir_func <4 x i32> @test_nil_vector() {
 entry:
 ; CHECK: OpReturnValue %[[NullVec]]
-  %nil3 = freeze <4 x i32> undef
+  %nil3 = freeze <4 x i32> poison
   ret <4 x i32> %nil3
 }
 
@@ -60,12 +60,12 @@ entry:
   ret i32 %val3
 }
 
-; Aggregate undef/poison reaches selectFreeze as the spv_undef intrinsic.
+; An aggregate poison reaches selectFreeze as the spv_undef intrinsic.
 ; Functions returning an aggregate are emitted last, so these come last too.
 define spir_func { i32, float } @test_nil_struct() {
 entry:
 ; CHECK: OpReturnValue %[[NullStruct]]
-  %nil4 = freeze { i32, float } undef
+  %nil4 = freeze { i32, float } poison
   ret { i32, float } %nil4
 }
 
