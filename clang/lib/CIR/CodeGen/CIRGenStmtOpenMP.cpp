@@ -717,6 +717,81 @@ mlir::LogicalResult CIRGenFunction::emitOMPOrderedBlockAssocDirective(
                              "OpenMP OMPOrderedBlockAssocDirective");
   return mlir::failure();
 }
+static mlir::LogicalResult emitAtomicRead(CIRGenFunction &cgf,
+                                          const OMPAtomicDirective &s) {
+  cgf.getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP atomic read");
+  return mlir::failure();
+}
+
+static mlir::LogicalResult emitAtomicWrite(CIRGenFunction &cgf,
+                                           const OMPAtomicDirective &s) {
+  cgf.getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP atomic write");
+  return mlir::failure();
+}
+
+/// Emit 'atomic update', which is also the default clause when none are passed.
+static mlir::LogicalResult emitAtomicUpdate(CIRGenFunction &cgf,
+                                            const OMPAtomicDirective &s,
+                                            mlir::Location begin,
+                                            mlir::Location end,
+                                            mlir::IntegerAttr hintAttr) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+
+  const Expr *xExpr = s.getX();
+  if (!CIRGenFunction::hasScalarEvaluationKind(xExpr->getType())) {
+    cgf.getCIRGenModule().errorNYI(xExpr->getSourceRange(),
+                                   "OpenMP atomic update of non-scalar type");
+    return mlir::failure();
+  }
+  LValue xLValue = cgf.emitLValue(xExpr);
+  if (!xLValue.isSimple()) {
+    cgf.getCIRGenModule().errorNYI(
+        xExpr->getSourceRange(), "OpenMP atomic update of non-simple lvalue");
+    return mlir::failure();
+  }
+  mlir::Value x = xLValue.getPointer();
+
+  // 'expr' in 'x binop= expr' is evaluated once, outside the atomic region.
+  RValue exprRValue = cgf.emitAnyExpr(s.getExpr());
+
+  const LangOptions &langOpts = cgf.getContext().getLangOpts();
+  mlir::omp::AtomicControlAttr atomicControl =
+      mlir::omp::AtomicControlAttr::get(
+          &cgf.getMLIRContext(), langOpts.AtomicIgnoreDenormalMode,
+          langOpts.AtomicFineGrainedMemory, langOpts.AtomicRemoteMemory);
+
+  auto atomicOp = mlir::omp::AtomicUpdateOp::create(
+      builder, begin, x, atomicControl, hintAttr,
+      mlir::omp::ClauseMemoryOrderKindAttr{});
+
+  mlir::Block &block = atomicOp.getRegion().emplaceBlock();
+  mlir::Value oldValue =
+      block.addArgument(cgf.convertType(xExpr->getType()), begin);
+  mlir::OpBuilder::InsertionGuard guard(builder);
+  builder.setInsertionPointToEnd(&block);
+
+  // The update expression is 'OVE(x) binop OVE(expr)' or the reverse.
+  const auto *updateExpr = s.getUpdateExpr();
+  const auto *binOp = cast<BinaryOperator>(updateExpr->IgnoreImpCasts());
+  const auto *lhs = cast<OpaqueValueExpr>(binOp->getLHS()->IgnoreImpCasts());
+  const auto *rhs = cast<OpaqueValueExpr>(binOp->getRHS()->IgnoreImpCasts());
+  const OpaqueValueExpr *xOVE;
+  const OpaqueValueExpr *exprOVE;
+  if (s.isXLHSInRHSPart()) {
+    xOVE = lhs;
+    exprOVE = rhs;
+  } else {
+    xOVE = rhs;
+    exprOVE = lhs;
+  }
+
+  CIRGenFunction::OpaqueValueMapping mapExpr(cgf, exprOVE, exprRValue);
+  CIRGenFunction::OpaqueValueMapping mapX(cgf, xOVE, RValue::get(oldValue));
+  RValue newValue = cgf.emitAnyExpr(updateExpr);
+  mlir::omp::YieldOp::create(builder, end, newValue.getValue());
+  return mlir::success();
+}
+
 mlir::LogicalResult
 CIRGenFunction::emitOMPAtomicDirective(const OMPAtomicDirective &s) {
   mlir::Location begin = getLoc(s.getBeginLoc());
@@ -731,13 +806,14 @@ CIRGenFunction::emitOMPAtomicDirective(const OMPAtomicDirective &s) {
 
   OpenMPClauseEmitter ce(*this, getCIRGenModule(), builder, begin,
                          item->clauses);
-  // Only 'atomic update' (the default) is implemented.
-  if (mlir::failed(ce.emitNYI</*supported=*/OMPUpdateClause, OMPHintClause>(
+  // 'read' and 'write' are routed to their own not-yet-implemented emitters
+  // below, so they are listed as supported here.
+  if (mlir::failed(ce.emitNYI</*supported=*/OMPUpdateClause, OMPReadClause,
+                              OMPWriteClause, OMPHintClause>(
           /*nyi=*/OpenMPNYIClauseList<
-              OMPCaptureClause, OMPReadClause, OMPWriteClause,
-              OMPCompareClause, OMPSeqCstClause, OMPAcqRelClause,
-              OMPAcquireClause, OMPReleaseClause, OMPRelaxedClause,
-              OMPWeakClause, OMPFailClause>{},
+              OMPCaptureClause, OMPCompareClause, OMPSeqCstClause,
+              OMPAcqRelClause, OMPAcquireClause, OMPReleaseClause,
+              OMPRelaxedClause, OMPWeakClause, OMPFailClause>{},
           llvm::omp::Directive::OMPD_atomic)))
     return mlir::failure();
 
@@ -745,51 +821,11 @@ CIRGenFunction::emitOMPAtomicDirective(const OMPAtomicDirective &s) {
   if (mlir::failed(emitHintClause(*this, s, "atomic", hintAttr)))
     return mlir::failure();
 
-  const Expr *xExpr = s.getX();
-  if (!hasScalarEvaluationKind(xExpr->getType())) {
-    getCIRGenModule().errorNYI(xExpr->getSourceRange(),
-                               "OpenMP atomic update of non-scalar type");
-    return mlir::failure();
-  }
-  LValue xLValue = emitLValue(xExpr);
-  if (!xLValue.isSimple()) {
-    getCIRGenModule().errorNYI(xExpr->getSourceRange(),
-                               "OpenMP atomic update of non-simple lvalue");
-    return mlir::failure();
-  }
-  mlir::Value x = xLValue.getPointer();
-
-  // 'expr' in 'x binop= expr' is evaluated once, outside the atomic region.
-  RValue exprRValue = emitAnyExpr(s.getExpr());
-
-  const LangOptions &langOpts = getContext().getLangOpts();
-  mlir::omp::AtomicControlAttr atomicControl = mlir::omp::AtomicControlAttr::get(
-      &getMLIRContext(), langOpts.AtomicIgnoreDenormalMode,
-      langOpts.AtomicFineGrainedMemory, langOpts.AtomicRemoteMemory);
-
-  auto atomicOp = mlir::omp::AtomicUpdateOp::create(
-      builder, begin, x, atomicControl, hintAttr,
-      mlir::omp::ClauseMemoryOrderKindAttr{});
-
-  mlir::Block &block = atomicOp.getRegion().emplaceBlock();
-  mlir::Value oldValue =
-      block.addArgument(convertType(xExpr->getType()), begin);
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  // The update expression is 'OVE(x) binop OVE(expr)' or the reverse.
-  const auto *updateExpr = s.getUpdateExpr();
-  const auto *binOp = cast<BinaryOperator>(updateExpr->IgnoreImpCasts());
-  const auto *lhs = cast<OpaqueValueExpr>(binOp->getLHS()->IgnoreImpCasts());
-  const auto *rhs = cast<OpaqueValueExpr>(binOp->getRHS()->IgnoreImpCasts());
-  const OpaqueValueExpr *xOVE = s.isXLHSInRHSPart() ? lhs : rhs;
-  const OpaqueValueExpr *exprOVE = s.isXLHSInRHSPart() ? rhs : lhs;
-
-  OpaqueValueMapping mapExpr(*this, exprOVE, exprRValue);
-  OpaqueValueMapping mapX(*this, xOVE, RValue::get(oldValue));
-  RValue newValue = emitAnyExpr(updateExpr);
-  mlir::omp::YieldOp::create(builder, end, newValue.getValue());
-  return mlir::success();
+  if (s.hasClausesOfKind<OMPReadClause>())
+    return emitAtomicRead(*this, s);
+  if (s.hasClausesOfKind<OMPWriteClause>())
+    return emitAtomicWrite(*this, s);
+  return emitAtomicUpdate(*this, s, begin, end, hintAttr);
 }
 
 /// Check for unsupported implicit captures in a target region.

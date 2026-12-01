@@ -33,11 +33,11 @@ void do_things() {
 // clauses, are diagnosed rather than emitted as an update.
 void atomic_kinds(int *p) {
   int v, x = 0;
-  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP ATOMIC 'read' clause}}
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP atomic read}}
 #pragma omp atomic read
   v = x;
 
-  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP ATOMIC 'write' clause}}
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP atomic write}}
 #pragma omp atomic write
   x = v;
 
