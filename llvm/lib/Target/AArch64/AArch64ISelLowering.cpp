@@ -17159,27 +17159,12 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
   if (SDValue Splat = BVN->getSplatValue())
     return Op;
 
-  unsigned NumElems = VT.getVectorNumElements();
-  auto IsWiderThanNEON = VT.getFixedSizeInBits() > AArch64::SVEBitsPerBlock;
-  if (!VT.isPow2VectorType() || NumElems <= 1 ||
-      (!IsWiderThanNEON && // ConstantBuildVector only supports NEON vectors
-       BVN->isConstant()))
-    return SDValue();
-
-  auto IsExtractElt = [](SDValue Op) {
-    return Op.getOpcode() == ISD::EXTRACT_VECTOR_ELT;
-  };
-
-  // For integer types that are not already in vectors limit to at most four
-  // elements. This is an arbitrary restriction to avoid many fmovs from GPRs.
-  if (VT.getScalarType().isInteger() &&
-      NumElems - count_if(Op->op_values(), IsExtractElt) > 4)
-    return SDValue();
-
-  // Split vectors wider than 128b into 128b parts and splice them
+  // Split non-constant vectors wider than 128b into 128b parts and splice them
   // together. This improves codegen by using NEON+SVE for cases when
-  // BUILD_VECTOR lowering fallback to stack materialization.
-  if (Subtarget->isNeonAvailable() && IsWiderThanNEON) {
+  // BUILD_VECTOR lowering falls back to stack materialization.
+  const bool IsWiderThanNEON =
+      VT.getFixedSizeInBits() > AArch64::SVEBitsPerBlock;
+  if (Subtarget->isNeonAvailable() && IsWiderThanNEON && !BVN->isConstant()) {
     ArrayRef Ops(Op->op_begin(), Op->op_end());
     EVT HalfVT = VT.getHalfNumVectorElementsVT(*DAG.getContext());
     ArrayRef OpsLo = Ops.take_front(Ops.size() / 2);
@@ -17194,7 +17179,19 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
     return convertFromScalableVector(DAG, VT, Op);
   }
 
-  if (IsWiderThanNEON)
+  unsigned NumElems = VT.getVectorNumElements();
+  if (!VT.isPow2VectorType() || IsWiderThanNEON || NumElems <= 1 ||
+      BVN->isConstant())
+    return SDValue();
+
+  auto IsExtractElt = [](SDValue Op) {
+    return Op.getOpcode() == ISD::EXTRACT_VECTOR_ELT;
+  };
+
+  // For integer types that are not already in vectors limit to at most four
+  // elements. This is an arbitrary restriction to avoid many fmovs from GPRs.
+  if (VT.getScalarType().isInteger() &&
+      NumElems - count_if(Op->op_values(), IsExtractElt) > 4)
     return SDValue();
 
   // Lower (pow2) BUILD_VECTORS that are <= 128-bit to a sequence of ZIP1s.

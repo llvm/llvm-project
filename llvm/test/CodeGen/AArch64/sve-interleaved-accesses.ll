@@ -533,19 +533,18 @@ define void @store_ptrvec_factor2(ptr %ptr, <4 x ptr> %v0, <4 x ptr> %v1) #0 {
 ;
 ; CHECK-IADISABLED-LABEL: store_ptrvec_factor2:
 ; CHECK-IADISABLED:       // %bb.0:
-; CHECK-IADISABLED-NEXT:    index z4.d, #0, #2
 ; CHECK-IADISABLED-NEXT:    ptrue p0.d, vl2
 ; CHECK-IADISABLED-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; CHECK-IADISABLED-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; CHECK-IADISABLED-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; CHECK-IADISABLED-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-IADISABLED-NEXT:    adrp x8, .LCPI9_0
+; CHECK-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI9_0
 ; CHECK-IADISABLED-NEXT:    splice z1.d, p0, z1.d, z3.d
 ; CHECK-IADISABLED-NEXT:    splice z0.d, p0, z0.d, z2.d
-; CHECK-IADISABLED-NEXT:    movprfx z5, z4
-; CHECK-IADISABLED-NEXT:    orr z5.d, z5.d, #0x1
-; CHECK-IADISABLED-NEXT:    splice z4.d, p0, z4.d, z5.d
-; CHECK-IADISABLED-NEXT:    tbl z1.d, { z1.d }, z4.d
-; CHECK-IADISABLED-NEXT:    tbl z0.d, { z0.d }, z4.d
+; CHECK-IADISABLED-NEXT:    ldr z3, [x8]
+; CHECK-IADISABLED-NEXT:    tbl z1.d, { z1.d }, z3.d
+; CHECK-IADISABLED-NEXT:    tbl z0.d, { z0.d }, z3.d
 ; CHECK-IADISABLED-NEXT:    str z1, [x0, #1, mul vl]
 ; CHECK-IADISABLED-NEXT:    str z0, [x0]
 ; CHECK-IADISABLED-NEXT:    ret
@@ -710,7 +709,6 @@ define void @store_factor2_wide(ptr %ptr, <8 x i64> %v0, <8 x i64> %v1) #0 {
 ;
 ; CHECK-IADISABLED-LABEL: store_factor2_wide:
 ; CHECK-IADISABLED:       // %bb.0:
-; CHECK-IADISABLED-NEXT:    index z16.d, #0, #2
 ; CHECK-IADISABLED-NEXT:    ptrue p0.d, vl2
 ; CHECK-IADISABLED-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; CHECK-IADISABLED-NEXT:    // kill: def $q2 killed $q2 def $z2
@@ -720,17 +718,17 @@ define void @store_factor2_wide(ptr %ptr, <8 x i64> %v0, <8 x i64> %v1) #0 {
 ; CHECK-IADISABLED-NEXT:    // kill: def $q6 killed $q6 def $z6
 ; CHECK-IADISABLED-NEXT:    // kill: def $q5 killed $q5 def $z5
 ; CHECK-IADISABLED-NEXT:    // kill: def $q4 killed $q4 def $z4
+; CHECK-IADISABLED-NEXT:    adrp x8, .LCPI13_0
+; CHECK-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI13_0
 ; CHECK-IADISABLED-NEXT:    splice z3.d, p0, z3.d, z7.d
 ; CHECK-IADISABLED-NEXT:    splice z2.d, p0, z2.d, z6.d
 ; CHECK-IADISABLED-NEXT:    splice z1.d, p0, z1.d, z5.d
 ; CHECK-IADISABLED-NEXT:    splice z0.d, p0, z0.d, z4.d
-; CHECK-IADISABLED-NEXT:    movprfx z17, z16
-; CHECK-IADISABLED-NEXT:    orr z17.d, z17.d, #0x1
-; CHECK-IADISABLED-NEXT:    splice z16.d, p0, z16.d, z17.d
-; CHECK-IADISABLED-NEXT:    tbl z3.d, { z3.d }, z16.d
-; CHECK-IADISABLED-NEXT:    tbl z2.d, { z2.d }, z16.d
-; CHECK-IADISABLED-NEXT:    tbl z1.d, { z1.d }, z16.d
-; CHECK-IADISABLED-NEXT:    tbl z0.d, { z0.d }, z16.d
+; CHECK-IADISABLED-NEXT:    ldr z7, [x8]
+; CHECK-IADISABLED-NEXT:    tbl z3.d, { z3.d }, z7.d
+; CHECK-IADISABLED-NEXT:    tbl z2.d, { z2.d }, z7.d
+; CHECK-IADISABLED-NEXT:    tbl z1.d, { z1.d }, z7.d
+; CHECK-IADISABLED-NEXT:    tbl z0.d, { z0.d }, z7.d
 ; CHECK-IADISABLED-NEXT:    str z3, [x0, #3, mul vl]
 ; CHECK-IADISABLED-NEXT:    str z2, [x0, #2, mul vl]
 ; CHECK-IADISABLED-NEXT:    str z1, [x0, #1, mul vl]
@@ -861,23 +859,22 @@ define void @store_min_not_max(ptr %ptr, <4 x i64> %v0, <4 x i64> %v1) #1 {
 ;
 ; CHECK-IADISABLED-LABEL: store_min_not_max:
 ; CHECK-IADISABLED:       // %bb.0:
-; CHECK-IADISABLED-NEXT:    index z4.d, #0, #2
 ; CHECK-IADISABLED-NEXT:    ptrue p0.d, vl2
 ; CHECK-IADISABLED-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; CHECK-IADISABLED-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; CHECK-IADISABLED-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; CHECK-IADISABLED-NEXT:    // kill: def $q2 killed $q2 def $z2
-; CHECK-IADISABLED-NEXT:    mov x8, #4 // =0x4
+; CHECK-IADISABLED-NEXT:    adrp x8, .LCPI17_0
+; CHECK-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI17_0
+; CHECK-IADISABLED-NEXT:    ptrue p1.d, vl4
 ; CHECK-IADISABLED-NEXT:    splice z1.d, p0, z1.d, z3.d
 ; CHECK-IADISABLED-NEXT:    splice z0.d, p0, z0.d, z2.d
-; CHECK-IADISABLED-NEXT:    movprfx z5, z4
-; CHECK-IADISABLED-NEXT:    orr z5.d, z5.d, #0x1
-; CHECK-IADISABLED-NEXT:    splice z4.d, p0, z4.d, z5.d
-; CHECK-IADISABLED-NEXT:    ptrue p0.d, vl4
-; CHECK-IADISABLED-NEXT:    tbl z1.d, { z1.d }, z4.d
-; CHECK-IADISABLED-NEXT:    tbl z0.d, { z0.d }, z4.d
-; CHECK-IADISABLED-NEXT:    st1d { z1.d }, p0, [x0, x8, lsl #3]
-; CHECK-IADISABLED-NEXT:    st1d { z0.d }, p0, [x0]
+; CHECK-IADISABLED-NEXT:    ld1d { z2.d }, p1/z, [x8]
+; CHECK-IADISABLED-NEXT:    mov x8, #4 // =0x4
+; CHECK-IADISABLED-NEXT:    tbl z1.d, { z1.d }, z2.d
+; CHECK-IADISABLED-NEXT:    tbl z0.d, { z0.d }, z2.d
+; CHECK-IADISABLED-NEXT:    st1d { z1.d }, p1, [x0, x8, lsl #3]
+; CHECK-IADISABLED-NEXT:    st1d { z0.d }, p1, [x0]
 ; CHECK-IADISABLED-NEXT:    ret
   %interleaved.vec = shufflevector <4 x i64> %v0, <4 x i64> %v1, <8 x i32> <i32 0, i32 4, i32 1, i32 5, i32 2, i32 6, i32 3, i32 7>
   store <8 x i64> %interleaved.vec, ptr %ptr, align 4

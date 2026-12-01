@@ -55,12 +55,11 @@ define void @build_vector_minus2_dec32_v4i64(ptr %a) #0 {
 define void @build_vector_no_stride_v4i64(ptr %a) #0 {
 ; VBITS_GE_256-LABEL: build_vector_no_stride_v4i64:
 ; VBITS_GE_256:       // %bb.0:
-; VBITS_GE_256-NEXT:    index z0.d, #1, #7
-; VBITS_GE_256-NEXT:    index z1.d, #0, #4
-; VBITS_GE_256-NEXT:    ptrue p0.d, vl2
-; VBITS_GE_256-NEXT:    splice z1.d, p0, z1.d, z0.d
 ; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
-; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x0]
+; VBITS_GE_256-NEXT:    adrp x8, .LCPI4_0
+; VBITS_GE_256-NEXT:    add x8, x8, :lo12:.LCPI4_0
+; VBITS_GE_256-NEXT:    ld1d { z0.d }, p0/z, [x8]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x0]
 ; VBITS_GE_256-NEXT:    ret
   store <4 x i64> <i64 0, i64 4, i64 1, i64 8>, ptr %a, align 8
   ret void
@@ -401,41 +400,6 @@ define void @build_vector_scalars_v4ptr(ptr %a, ptr %b, ptr %c, ptr %d, ptr %p) 
   ret void
 }
 
-; Fall back due to GPR insertion limit.
-define void @build_vector_scalars_v8i32_fail(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e, i32 %f, i32 %g, i32 %h, ptr %p) #0 #1 {
-; VBITS_GE_256-LABEL: build_vector_scalars_v8i32_fail:
-; VBITS_GE_256:       // %bb.0:
-; VBITS_GE_256-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; VBITS_GE_256-NEXT:    sub x9, sp, #48
-; VBITS_GE_256-NEXT:    mov x29, sp
-; VBITS_GE_256-NEXT:    and sp, x9, #0xffffffffffffffe0
-; VBITS_GE_256-NEXT:    .cfi_def_cfa w29, 16
-; VBITS_GE_256-NEXT:    .cfi_offset w30, -8
-; VBITS_GE_256-NEXT:    .cfi_offset w29, -16
-; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_256-NEXT:    stp w6, w7, [sp, #24]
-; VBITS_GE_256-NEXT:    mov x8, sp
-; VBITS_GE_256-NEXT:    stp w4, w5, [sp, #16]
-; VBITS_GE_256-NEXT:    stp w2, w3, [sp, #8]
-; VBITS_GE_256-NEXT:    stp w0, w1, [sp]
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x8]
-; VBITS_GE_256-NEXT:    ldr x8, [x29, #16]
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x8]
-; VBITS_GE_256-NEXT:    mov sp, x29
-; VBITS_GE_256-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
-; VBITS_GE_256-NEXT:    ret
-  %v0 = insertelement <8 x i32> poison, i32 %a, i64 0
-  %v1 = insertelement <8 x i32> %v0, i32 %b, i64 1
-  %v2 = insertelement <8 x i32> %v1, i32 %c, i64 2
-  %v3 = insertelement <8 x i32> %v2, i32 %d, i64 3
-  %v4 = insertelement <8 x i32> %v3, i32 %e, i64 4
-  %v5 = insertelement <8 x i32> %v4, i32 %f, i64 5
-  %v6 = insertelement <8 x i32> %v5, i32 %g, i64 6
-  %v7 = insertelement <8 x i32> %v6, i32 %h, i64 7
-  store <8 x i32> %v7, ptr %p
-  ret void
-}
-
 ; Non-power-of-two vector can have power-of-two subvector that can be lowered with
 ; NEON parts and SVE SPLICE
 define void @build_vector_nonpow2_v6i64(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, ptr %p) #0 #1 {
@@ -491,7 +455,6 @@ define float @build_vector_v16f32_legalized_to_512bits(float %a, ptr %p) #0 #2 {
 ; VBITS_GE_256-NEXT:    mov v1.s[0], v0.s[0]
 ; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    splice z1.s, p0, z1.s, z0.s
-; VBITS_GE_256-NEXT:    splice z0.s, p0, z0.s, z0.s
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    splice z1.s, p0, z1.s, z0.s
 ; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x0]
