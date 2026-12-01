@@ -53,21 +53,18 @@ class RecordingReceiver : public ReportReceiver {
   std::vector<std::string> events;
 };
 
-// Receivers cannot be unregistered, so share one across all tests.
-RecordingReceiver* GetReceiver() {
-  static RecordingReceiver* receiver = [] {
-    auto* r = new RecordingReceiver;
-    RegisterReportReceiver(r);
-    return r;
-  }();
-  return receiver;
-}
+class ReportReceiverTest : public ::testing::Test {
+ protected:
+  void SetUp() override { RegisterReportReceiver(&receiver_); }
+  void TearDown() override { ReportReceiverTestOnlyReset(); }
+
+  RecordingReceiver receiver_;
+};
 
 }  // namespace
 
-TEST(ReportReceiver, EventsInOrder) {
-  RecordingReceiver* r = GetReceiver();
-  r->events.clear();
+TEST_F(ReportReceiverTest, EventsInOrder) {
+  RecordingReceiver* r = &receiver_;
   {
     ScopedErrorReportLock lock;
     ScopedSanitizerReport srep("TestSanitizer", "test-error",
@@ -89,9 +86,8 @@ TEST(ReportReceiver, EventsInOrder) {
   EXPECT_EQ(r->events[5], "finish");
 }
 
-TEST(ReportReceiver, EmptyAddressAndStackAreIgnored) {
-  RecordingReceiver* r = GetReceiver();
-  r->events.clear();
+TEST_F(ReportReceiverTest, EmptyAddressAndStackAreIgnored) {
+  RecordingReceiver* r = &receiver_;
   {
     ScopedErrorReportLock lock;
     ScopedSanitizerReport srep("TestSanitizer", "test-error",
@@ -104,9 +100,8 @@ TEST(ReportReceiver, EmptyAddressAndStackAreIgnored) {
   EXPECT_EQ(r->events[1], "finish");
 }
 
-TEST(ReportReceiver, PrintTitleFNotifiesFormattedTitle) {
-  RecordingReceiver* r = GetReceiver();
-  r->events.clear();
+TEST_F(ReportReceiverTest, PrintTitleFNotifiesFormattedTitle) {
+  RecordingReceiver* r = &receiver_;
   {
     ScopedErrorReportLock lock;
     ScopedSanitizerReport srep("TestSanitizer", "test-error",
@@ -115,6 +110,11 @@ TEST(ReportReceiver, PrintTitleFNotifiesFormattedTitle) {
   }
   ASSERT_EQ(r->events.size(), 3u);
   EXPECT_EQ(r->events[1].substr(0, 31), "title ERROR: TestSanitizer: bad");
+}
+
+TEST_F(ReportReceiverTest, SecondRegistrationIsFatal) {
+  RecordingReceiver other;
+  EXPECT_DEATH(RegisterReportReceiver(&other), "only one ReportReceiver");
 }
 
 }  // namespace __sanitizer
