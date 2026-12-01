@@ -3590,12 +3590,13 @@ protected:
                         /// with an explicit call to Kill or Detach?
   LanguageRuntimeCollection m_language_runtimes;
   std::recursive_mutex m_language_runtimes_mutex;
-  /// For each language that GetLanguageRuntime found no runtime for, the
-  /// target's last section load stop ID at that time. GetLanguageRuntime
-  /// doesn't search for that language again until this stop ID changes or
-  /// ClearMissingLanguageRuntimes is called. Guarded by
-  /// m_language_runtimes_mutex.
-  llvm::DenseMap<lldb::LanguageType, uint32_t> m_missing_language_runtimes;
+  /// A map that tracks languages that GetLanguageRuntime found no runtime for.
+  /// The value for each key is the target's last section load stop ID when
+  /// GetLanguageRuntime searched. GetLanguageRuntime doesn't search for that
+  /// language again until this stop ID changes, which happens when sections
+  /// are loaded at a new stop. Loading modules also clears the map through
+  /// ClearMissingLanguageRuntimes.
+  llvm::DenseMap<lldb::LanguageType, uint32_t> m_missing_language_to_stop_id;
   InstrumentationRuntimeCollection m_instrumentation_runtimes;
   std::unique_ptr<NextEventAction> m_next_event_action_up;
   std::vector<PreResumeCallbackAndBaton> m_pre_resume_actions;
