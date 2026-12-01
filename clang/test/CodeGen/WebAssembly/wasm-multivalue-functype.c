@@ -43,3 +43,49 @@ struct Foo6 f6(struct Foo6 x) { return x; }
 // CHECK: .functype f6mv (i32, i32) -> (i32, i32)
 __attribute__((wasm_multivalue))
 struct Foo6 f6mv(struct Foo6 x) { return x; }
+
+// Integer fields are bit-packed into i32/i64 units based on their in-memory
+// offsets; floating-point fields are individual values.
+
+struct Rgba { unsigned char r, g, b, a; };
+
+// CHECK: .functype f7 (i32, i32) -> ()
+struct Rgba f7(struct Rgba x) { return x; }
+// CHECK: .functype f7mv (i32) -> (i32)
+__attribute__((wasm_multivalue))
+struct Rgba f7mv(struct Rgba x) { return x; }
+
+struct Mixed { unsigned short a; unsigned int b; unsigned short c; };
+
+// CHECK: .functype f8 (i32, i32) -> ()
+struct Mixed f8(struct Mixed x) { return x; }
+// CHECK: .functype f8mv (i64, i32) -> (i64, i32)
+__attribute__((wasm_multivalue))
+struct Mixed f8mv(struct Mixed x) { return x; }
+
+struct Entity { float scale; unsigned short id, flags; unsigned int next; };
+
+// CHECK: .functype f9 (i32, i32) -> ()
+struct Entity f9(struct Entity x) { return x; }
+// CHECK: .functype f9mv (f32, i64) -> (f32, i64)
+__attribute__((wasm_multivalue))
+struct Entity f9mv(struct Entity x) { return x; }
+
+// Narrow trailing integer units still produce full i32 values.
+struct Three { unsigned char a, b, c; };
+
+// CHECK: .functype f10 (i32, i32) -> ()
+struct Three f10(struct Three x) { return x; }
+// CHECK: .functype f10mv (i32) -> (i32)
+__attribute__((wasm_multivalue))
+struct Three f10mv(struct Three x) { return x; }
+
+// Parameters needing more than 2 integer values are passed indirectly, but
+// results may use up to 100 values.
+struct Triple { unsigned int values[3]; };
+
+// CHECK: .functype f11 (i32, i32) -> ()
+struct Triple f11(struct Triple x) { return x; }
+// CHECK: .functype f11mv (i32) -> (i32, i32, i32)
+__attribute__((wasm_multivalue))
+struct Triple f11mv(struct Triple x) { return x; }
