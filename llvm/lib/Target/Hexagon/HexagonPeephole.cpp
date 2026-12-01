@@ -86,9 +86,15 @@ static cl::opt<bool>
                         cl::desc("Fuse A2_vminub/C2_cmpgtup into "
                                  "A6_vminub_RdP."));
 
+static cl::opt<bool>
+    DisableCombinesToRegSeq("disable-combines-to-regseq", cl::Hidden,
+                            cl::desc("Disable replacing combines with "
+                                     "REG_SEQUENCE."));
+
 namespace {
   struct HexagonPeephole : public MachineFunctionPass {
     const HexagonInstrInfo *QII;
+    const HexagonRegisterInfo *QRI;
     MachineRegisterInfo *MRI;
 
   public:
@@ -97,6 +103,7 @@ namespace {
 
     bool runOnMachineFunction(MachineFunction &MF) override;
     bool fuseIntrinsicVMinUB(MachineFunction &MF);
+    bool convertCombinesToRegSeq(MachineFunction &MF);
 
     StringRef getPassName() const override {
       return "Hexagon optimize redundant zero and size extends";
@@ -120,6 +127,8 @@ bool HexagonPeephole::runOnMachineFunction(MachineFunction &MF) {
   bool Changed = false;
 
   QII = static_cast<const HexagonInstrInfo *>(MF.getSubtarget().getInstrInfo());
+  QRI = static_cast<const HexagonRegisterInfo *>(
+      MF.getSubtarget().getRegisterInfo());
   MRI = &MF.getRegInfo();
 
   DenseMap<unsigned, unsigned> PeepholeMap;
@@ -298,7 +307,37 @@ bool HexagonPeephole::runOnMachineFunction(MachineFunction &MF) {
 
   if (FuseIntrinsicVMinUB)
     Changed |= fuseIntrinsicVMinUB(MF);
+  if (!DisableCombinesToRegSeq)
+    Changed |= convertCombinesToRegSeq(MF);
 
+  return Changed;
+}
+
+// Replace combines (A2_combinew, V6_vcombine, LX_combine_w) with REG_SEQUENCE,
+// so that the register coalescer can assign both halves directly to the pair
+// instead of emitting a combine:
+//   %2:doubleregs = A2_combinew %0, %1
+// ->
+//   %2:doubleregs = REG_SEQUENCE %0, %subreg.isub_hi, %1, %subreg.isub_lo
+bool HexagonPeephole::convertCombinesToRegSeq(MachineFunction &MF) {
+  bool Changed = false;
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
+      // Only virtual destinations have a register class to query below.
+      if (!MI.isRegSequenceLike() || !MI.getOperand(0).getReg().isVirtual())
+        continue;
+      Register Dst = MI.getOperand(0).getReg();
+      const TargetRegisterClass &DstRC = *MRI->getRegClass(Dst);
+      BuildMI(MBB, MI, MI.getDebugLoc(), QII->get(TargetOpcode::REG_SEQUENCE),
+              Dst)
+          .add(MI.getOperand(1))
+          .addImm(QRI->getHexagonSubRegIndex(DstRC, Hexagon::ps_sub_hi))
+          .add(MI.getOperand(2))
+          .addImm(QRI->getHexagonSubRegIndex(DstRC, Hexagon::ps_sub_lo));
+      MI.eraseFromParent();
+      Changed = true;
+    }
+  }
   return Changed;
 }
 
