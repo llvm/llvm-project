@@ -1768,16 +1768,20 @@ bool InstCombinerImpl::replaceInInstruction(Value *V, Value *Old, Value *New,
 
 // select(C, I(..., select(C, X, Y), ...), Z) -> select(C, I(..., X, ...), Z)
 // select(C, Z, I(..., select(C, X, Y), ...)) -> select(C, Z, I(..., Y, ...))
+// The inner condition may also be any condition implied by C or !C.
 Instruction *
 InstCombinerImpl::foldInnerSelectOperandsOnSameCond(SelectInst &SI) {
   for (Value *Arm : {SI.getTrueValue(), SI.getFalseValue()}) {
     auto *I = dyn_cast<Instruction>(Arm);
-    if (!I || !isSafeToSpeculativelyExecuteWithVariableReplaced(
-                  I, /*IgnoreUBImplyingAttrs=*/false))
+    if (!I || none_of(I->operands(), IsaPred<SelectInst>))
       continue;
 
-    // Every use of I must be an arm of a select, so I only matters when the
-    // condition of that select picks it.
+    // Rewriting an operand must not introduce UB that the inner select guarded.
+    if (!isSafeToSpeculativelyExecuteWithVariableReplaced(
+            I, /*IgnoreUBImplyingAttrs=*/false))
+      continue;
+
+    // I must only be used as a select arm and same lane for vector conditions.
     if (any_of(I->uses(), [&](Use &U) {
           auto *UserSI = dyn_cast<SelectInst>(U.getUser());
           return !UserSI || U.getOperandNo() == 0 ||
@@ -1786,18 +1790,18 @@ InstCombinerImpl::foldInnerSelectOperandsOnSameCond(SelectInst &SI) {
         }))
       continue;
 
-    // An inner select folds to one arm if the conditions under which I is
-    // picked all imply the same value for its condition.
+    // Fold an inner select only if every use of I implies the same value for
+    // the inner condition.
     auto GetInnerSelectValue = [&](Value *Operand) -> Value * {
       auto *InnerSI = dyn_cast<SelectInst>(Operand);
       if (!InnerSI)
         return nullptr;
       std::optional<bool> InnerCondValue;
       for (Use &U : I->uses()) {
-        std::optional<bool> Implied = isImpliedCondition(
-            cast<SelectInst>(U.getUser())->getCondition(),
-            InnerSI->getCondition(), DL,
-            /*LHSIsTrue=*/U.getOperandNo() == 1);
+        std::optional<bool> Implied =
+            isImpliedCondition(cast<SelectInst>(U.getUser())->getCondition(),
+                               InnerSI->getCondition(), DL,
+                               /*LHSIsTrue=*/U.getOperandNo() == 1);
         if (!Implied || (InnerCondValue && *InnerCondValue != *Implied))
           return nullptr;
         InnerCondValue = Implied;
