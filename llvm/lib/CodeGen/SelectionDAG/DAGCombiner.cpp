@@ -5735,8 +5735,7 @@ SDValue DAGCombiner::visitMULHS(SDNode *N) {
   // fold (mulhs x, (1 << c)) -> x >> (bitwidth - c)
   // Only handle the positive cases since the negative
   // case requires a negation which makes the shift incorrect.
-  if (isConstantOrConstantVector(N1, /*NoOpaques=*/true,
-                                 /*AllowTruncation=*/true) &&
+  if (isConstantOrConstantVector(N1, /*NoOpaques=*/true) &&
       (!LegalOperations || hasOperation(ISD::SRA, VT)) &&
       ISD::matchUnaryPredicate(N1, [](ConstantSDNode *Constant) {
         return Constant->getAPIntValue().isStrictlyPositive();
