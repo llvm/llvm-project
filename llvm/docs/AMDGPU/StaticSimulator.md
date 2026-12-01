@@ -105,145 +105,42 @@ latency, stall breakdown, and WMMA window state. See Verbose Logging below.
 The core library, `LLVMAMDGPUSim`, contains the simulator logic with no
 dependencies on LLVM CodeGen or MC layers.
 
-### `SimInst`
+### Simulator Interface
 
-`SimInst.h` defines a lightweight instruction wrapper holding:
-- `void *InstPtr`: pointer to the source instruction (`MachineInstr *`)
-- `InstClass Class`: cached instruction classification
-- `unsigned Latency`: cached latency
-- `FunctionalUnit Unit`: cached functional unit
-- `unsigned InstIndex`: caller assigned sequence number used for logging
-
-Also defines enums used throughout:
-- `InstClass`: instruction classification (VALU, SALU, TRANS, WMMA, DS_READ,
-  etc.)
-- `FunctionalUnit`: hardware units (XDL, VALU, SALU, TRANS, LDS, VMEM, SMEM,
-  BRANCH)
-- `WaitType`: wait instruction types (DS, VMEMLoad, VMEMStore, SMEM, Tensor,
-  XCnt, DepCtr)
-- `WaitRequirement`: counter type and threshold imposed by a wait instruction
-
-`AMDGPU::CoExecInfo` and `AMDGPU::CoExecStageType` are shared with the backend
-through `AMDGPUCoExecInfo.h`.
-
-### `SimInstInfo`
-
-`SimInstInfo.h` defines an abstract interface for querying instruction
-properties. Concrete implementations provide the actual property extraction
-from the underlying instruction type. The simulator queries:
-
-- **VALU and TRANS issue**: repeat rate (`getRepeatRate`), whether the
-  instruction is a long-latency VALU (`isLOLVALU`), and resource cycles
-  (`getResourceCycles`)
-- **Dependencies and waits**: the `s_delay_alu` immediate (`getDelayAluImm`),
-  every counter threshold imposed by a wait instruction (`getWaitInfo`), and
-  the VA_VDST target (`getVaVdstTarget`). Combined waits such as
-  `S_WAIT_LOADCNT_DSCNT` return two thresholds. The VA_VDST target is 15 when
-  no wait applies.
-- **WMMA**: the co-execution window (`getCoExecInfo`) and whether the WMMA is
-  scaled (`hasWMMAScaling`)
-- **Registers**: whether a VALU or WMMA reads SGPRs (`hasSGPROperands`), used
-  for VA_SSRC stalls on a following SALU
-- **Size**: instruction size in bytes (`getInstBytes`)
-
-### `HWModel`
-
-`HWModel.h` defines hardware configuration parameters including:
-- Memory FIFO depths
-- VA_VDST multiplier
-
-`HWModel` is a base class declaring the hardware parameter fields, which
-default to `~0u` (a deliberately invalid "unset" sentinel). Concrete subclasses
-set target-specific values in their constructor. The only subclass today is
-`GFX1250HWModel`. Obtain one by value via the factory
-`createHWModel(GPUTarget)`. `HWModel` has no virtual destructor, so hold models
-by value and pass them to `Simulator` as `const HWModel &`.
-
-Note that per-class default latencies (`getLatencyForClass`) and the latency
-and capacity constants in the `GFX1250` namespace are gfx1250 values baked in
-as `constexpr`, not part of the subclass. WMMA co-execution windows come from
-the shared `AMDGPUCoExecInfo.h` model. Adding a target today requires a
-`GPUTarget` enum value, a new `HWModel` subclass, and a factory change, since
-`createHWModel` returns `GFX1250HWModel`.
-
-### `GPUSimState`
-
-`SimState.h` defines the simulation state, including:
-- Current cycle counter
-- Functional unit busy times
-- Pending memory operations (DS, VMEM, SMEM, TDM)
-- Recent VALU/TRANS tracking for delay_alu
-- Pending VA_VDST writes and VA_SSRC busy time
-- Active WMMA window state
-
-The `GPUSimState` is owned by the `Simulator` class and is not designed to be
-subclassed by users. Users can inspect it via `Simulator::getState()` which
-returns a `const GPUSimState &`.
-
-### `InstrSimInfo`
-
-`InstrInfo.h` defines the per-instruction simulation result:
-- `StallCycles`: total stall cycles
-- `Reason`: dominant stall reason (enum `StallReason`)
-- `Breakdown`: detailed per-source stall breakdown (`StallBreakdown` struct)
-- WMMA window info (stage, co-execution status)
-- MSB_SET fusion, exposure, and masking flags
-
-`StallBreakdown` is populated by the simulator core and used by the pass for
-verbose logging and `StaticSimulatorBlockMetrics` attribution. It holds one
-counter per stall source in the Stall Reasons table, plus `EffectiveStall`,
-the actual stall applied. Sources can overlap, so `total()` returns
-`EffectiveStall` rather than the sum of the counters.
-
-### `Simulator`
-
-The `Simulator` class in `Simulator.h` wraps the core simulation logic and
-owns the `GPUSimState`, `SimInstInfo` reference, `HWModel` reference, and
-configuration.
-
-The main entry points are `simulateInst()`, which simulates one instruction
-and returns its `InstrSimInfo`, and `getState()`, which exposes the current
-`GPUSimState`. `SimulatorConfig` enables verbose logging and sets its output
-stream.
-
-By wrapping state ownership and configuration in the `Simulator` class,
-`simulateInst()` only needs the instruction itself and an optional lookahead
-buffer. The lookahead supplies the next instruction, which decides whether an
-exposed `s_set_vgpr_msb` is masked by a co-execution stall.
-
-`Simulator.cpp` implements the core simulation logic. For each instruction it:
-1. computes every stall source (unit busy, co-exec, delay_alu, va_vdst,
-   va_ssrc, wait, memory FIFO, etc.)
-2. fills `InstrSimInfo` and `StallBreakdown` from those sources
-3. records the instruction's effects on state (unit busy, WMMA window, pending
-   ops, VA_VDST)
-
-Scaled WMMAs are timed as one VALU `ld_scale` cycle followed by the XDL matrix
-cycle.
-
-## MIR Adapter
-
-`MachineInstrInfo`, in `MIRAdapter.h` and `MIRAdapter.cpp`, is the concrete
-`SimInstInfo` implementation for `MachineInstr`. It depends on AMDGPU CodeGen,
-so it is compiled into `AMDGPUCodeGen` rather than `LLVMAMDGPUSim`.
-- Uses `SIInstrInfo` and `SIRegisterInfo` for property extraction
-- Full access to scheduling model for accurate latencies and resource cycles
-- WMMA coexecution windows through `AMDGPU::getCoExecInfo()` and scaling
-  through `AMDGPU::getWMMAInstInfoHelper()`
+- **`SimInst`**: a lightweight handle on one source instruction, carrying the
+  few properties the simulator reads most often.
+- **`SimInstInfo`**: the interface through which the simulator learns about
+  an instruction: how long it occupies its unit, what it waits on, and how it
+  can co-execute with WMMA. The simulator never inspects instructions
+  directly, so a new instruction source only needs a new implementation of
+  this interface.
+- **`HWModel`**: per-target hardware limits, such as memory queue depths.
+- **`GPUSimState`**: the simulation state owned by `Simulator`, such as the
+  current cycle, busy units, pending memory operations, and the active WMMA
+  window. Tools can read it but not change it.
+- **`InstrSimInfo`**: the result for one instruction: its stall cycles, the
+  main reason, and how the stall splits across sources.
+- **`Simulator`**: runs the simulation. It is fed one instruction at a time,
+  advances its internal state, and reports how long the instruction stalled
+  and why.
+- **`MachineInstrInfo`**: the MIR adapter, which implements `SimInstInfo` for
+  `MachineInstr`. It lives in the AMDGPU backend rather than the core library,
+  and draws on the backend's own instruction information, scheduling model,
+  and WMMA co-execution rules, so the simulator and the backend scheduler
+  share one description of the hardware.
 
 ## Static Simulator Pass
 
 `AMDGPUStaticSimulator`, in `AMDGPUStaticSimulator.h` and
-`AMDGPUStaticSimulator.cpp`, is a legacy MachineFunction pass added after
+`AMDGPUStaticSimulator.cpp`, is a MachineFunction pass added after
 branch relaxation in `GCNPassConfig::addPreEmitPass()` when
 `-amdgpu-enable-static-simulator` is set. For each function it:
 1. skips subtargets without `hasGFX1250Insts()`
 2. warns when expert scheduling mode is not enabled
 3. creates a `MachineInstrInfo` adapter, a `GFX1250HWModel` from
    `createHWModel()`, and one `Simulator`, then walks the blocks once in
-   layout order. Bundle headers and meta instructions are skipped. Each
-   remaining instruction is passed to `simulateInst()`, with the next
-   instruction as lookahead for `s_set_vgpr_msb`
+   layout order. Each instruction is passed to `simulateInst()`, with the
+   next instruction as lookahead for `s_set_vgpr_msb`
 4. aggregates `StaticSimulatorBlockMetrics` per block and for the function
 5. prints the `StaticSimulatorReport` to stderr
 
@@ -255,16 +152,24 @@ The simulator tracks these stall sources:
 
 | Reason | Description |
 |--------|-------------|
-| `FU_BUSY` | Functional unit or VALU resource not available |
-| `COEXEC_BLOCKED` | WMMA co-execution window or scaled WMMA scale-read slot blocks issue |
-| `LONG_LAT_VALU` | Long-latency VALU waits for the active WMMA window to end |
-| `LOLVALU_TRANS_HAZARD` | TRANS and long-latency VALU must issue two cycles apart |
-| `VA_SSRC_STALL` | VALU or WMMA with SGPR operands blocks a following SALU |
-| `VA_VDST_WAIT` | Waiting for VA_VDST counter |
-| `WAITCNT` | Explicit wait instruction |
-| `DELAY_ALU` | delay_alu dependency |
-| `MEM_FIFO` | DS, VMEM, or TDM FIFO full |
-| `MSB_SET_EXPOSED` | s_set_vgpr_msb neither fused nor masked |
+| `FU_BUSY` | A functional unit or VALU resource is unavailable |
+| `COEXEC_BLOCKED` | A WMMA co-execution window or scaled WMMA `ld_scale` slot blocks issue |
+| `LONG_LAT_VALU` | A long-latency VALU waits for the active WMMA window to end |
+| `LOLVALU_TRANS_HAZARD` | A TRANS or long-latency VALU must keep two cycles of issue spacing |
+| `VA_SSRC_STALL` | A SALU waits for an active VALU or WMMA SGPR read |
+| `VA_VDST_WAIT` | The VA_VDST count exceeds the requested `s_waitcnt_depctr` target |
+| `WAITCNT` | A wait counter other than VA_VDST has not reached its threshold |
+| `DELAY_ALU` | A current or deferred `s_delay_alu` dependency is not ready |
+| `MEM_FIFO` | A DS, VMEM, or TDM issue queue is full |
+| `MSB_SET_EXPOSED` | An `s_set_vgpr_msb` that is neither fused nor masked costs one cycle |
+
+## Build Configuration
+
+The simulator is built if the AMDGPU backend is enabled with
+`LLVM_TARGETS_TO_BUILD`. When the simulator is enabled, a detailed report
+containing cycle information prints by default, but the per-instruction trace
+(`-amdgpu-static-sim-verbose`) requires an assertions build
+(`LLVM_ENABLE_ASSERTIONS`).
 
 ## Verbose Logging
 
@@ -285,13 +190,6 @@ The pass adds its own logging for:
 - Cycle advance: `-> Advancing cycle: 339 -> 346`
 - MSB_SET fusion and exposure
 - Block and function summaries
-
-## Build Configuration
-
-The simulator is built if the AMDGPU backend is enabled with
-`LLVM_TARGETS_TO_BUILD`. A detailed report containing cycle information prints
-by default, but the per-instruction trace (`-amdgpu-static-sim-verbose`)
-requires an assertions build (`LLVM_ENABLE_ASSERTIONS`).
 
 ## Design Benefits
 
