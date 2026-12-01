@@ -19,7 +19,6 @@
 
 #include "UninitializedObject.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
-#include "clang/Driver/DriverDiagnostic.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugType.h"
 #include "clang/StaticAnalyzer/Core/Checker.h"
@@ -235,6 +234,7 @@ void UninitializedObjectChecker::checkDeadSymbols(SymbolReaper &SR,
     if (!SR.isLiveRegion(R))
       State = State->remove<AnalyzedRegions>(R);
   }
+  C.addTransition(State);
 }
 
 //===----------------------------------------------------------------------===//
@@ -411,11 +411,8 @@ bool FindUninitializedFields::isPrimitiveUninit(SVal V) {
 //===----------------------------------------------------------------------===//
 
 bool FieldChainInfo::contains(const FieldRegion *FR) const {
-  for (const FieldNode &Node : Chain) {
-    if (Node.isSameRegion(FR))
-      return true;
-  }
-  return false;
+  return llvm::any_of(
+      Chain, [FR](const FieldNode &Node) { return Node.isSameRegion(FR); });
 }
 
 /// Prints every element except the last to `Out`. Since ImmutableLists store
@@ -529,14 +526,10 @@ static bool willObjectBeAnalyzedLater(const CXXConstructorDecl *Ctor,
 static bool shouldIgnoreRecord(const RecordDecl *RD, StringRef Pattern) {
   llvm::Regex R(Pattern);
 
-  for (const FieldDecl *FD : RD->fields()) {
-    if (R.match(FD->getType().getAsString()))
-      return true;
-    if (R.match(FD->getName()))
-      return true;
-  }
-
-  return false;
+  auto MatchesPattern = [&R](const FieldDecl *FD) {
+    return R.match(FD->getType().getAsString()) || R.match(FD->getName());
+  };
+  return llvm::any_of(RD->fields(), MatchesPattern);
 }
 
 static const Stmt *getMethodBody(const CXXMethodDecl *M) {

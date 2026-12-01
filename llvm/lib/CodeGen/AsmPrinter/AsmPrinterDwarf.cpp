@@ -135,13 +135,15 @@ void AsmPrinter::emitDwarfSymbolReference(const MCSymbol *Label,
     if (MAI.needsDwarfSectionOffsetDirective()) {
       assert(!isDwarf64() &&
              "emitting DWARF64 is not implemented for COFF targets");
-      OutStreamer->emitCOFFSecRel32(Label, /*Offset=*/0);
+      OutStreamer->emitDwarfSectionOffset(Label, /*Offset=*/0,
+                                          getDwarfOffsetByteSize());
       return;
     }
 
     // If the format uses relocations with dwarf, refer to the symbol directly.
     if (doesDwarfUseRelocationsAcrossSections()) {
-      OutStreamer->emitSymbolValue(Label, getDwarfOffsetByteSize());
+      OutStreamer->emitDwarfSectionOffset(Label, /*Offset=*/0,
+                                          getDwarfOffsetByteSize());
       return;
     }
   }
@@ -226,6 +228,9 @@ void AsmPrinter::emitCFIInstruction(const MCCFIInstruction &Inst) const {
   case MCCFIInstruction::OpOffset:
     OutStreamer->emitCFIOffset(Inst.getRegister(), Inst.getOffset(), Loc);
     break;
+  case MCCFIInstruction::OpRelOffset:
+    OutStreamer->emitCFIRelOffset(Inst.getRegister(), Inst.getOffset(), Loc);
+    break;
   case MCCFIInstruction::OpRegister:
     OutStreamer->emitCFIRegister(Inst.getRegister(), Inst.getRegister2(), Loc);
     break;
@@ -308,6 +313,8 @@ void AsmPrinter::emitCFIInstruction(const MCCFIInstruction &Inst) const {
 }
 
 void AsmPrinter::emitDwarfDIE(const DIE &Die) const {
+  assert(!Die.isPlaceholder() && "Cannot emit a placeholder DIE");
+
   // Emit the code (index) for the abbreviation.
   if (isVerbose())
     OutStreamer->AddComment("Abbrev [" + Twine(Die.getAbbrevNumber()) + "] 0x" +

@@ -30,11 +30,9 @@ namespace llvm {
 class MachineFunction;
 class MachineRegisterInfo;
 class raw_ostream;
-class TargetInstrInfo;
 
 class VirtRegMap {
   MachineRegisterInfo *MRI = nullptr;
-  const TargetInstrInfo *TII = nullptr;
   const TargetRegisterInfo *TRI = nullptr;
   MachineFunction *MF = nullptr;
 
@@ -172,6 +170,12 @@ public:
   int getStackSlot(Register virtReg) const {
     assert(virtReg.isVirtual());
     return Virt2StackSlotMap[virtReg];
+  }
+
+  /// Forget the stack slot of \p virtReg, e.g. because the slot was removed.
+  void clearStackSlot(Register virtReg) {
+    assert(virtReg.isVirtual() && "Expected a virtual register");
+    Virt2StackSlotMap[virtReg] = NO_STACK_SLOT;
   }
 
   /// create a mapping for the specifed virtual register to
