@@ -162,6 +162,9 @@ bool ICF::equalsConstant(const ConcatInputSection *ia,
       return false;
     if (ra.offset != rb.offset)
       return false;
+    // hasAuth follows from the type.
+    if (ra.hasAuth && *ra.getAuthInfo() != *rb.getAuthInfo())
+      return false;
     if (isa<Symbol *>(ra.referent) != isa<Symbol *>(rb.referent))
       return false;
 
@@ -613,7 +616,7 @@ Defined *macho::getBodyForThunkFoldedSym(Defined *foldedSym) {
     // For branch extension thunks, follow relocations to get the original body
     InputSection *thunk = bodySym->isec();
     assert(thunk && !thunk->relocs.empty());
-    const Relocation &r = thunk->relocs.front();
+    const Relocation &r = thunk->relocs[0];
     assert(r.getAddend() == 0);
     bodySym = cast<Defined>(cast<Symbol *>(r.referent));
     assert(!bodySym->branchExtensionThunk);

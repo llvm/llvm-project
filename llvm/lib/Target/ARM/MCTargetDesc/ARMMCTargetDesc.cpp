@@ -139,6 +139,8 @@ static bool getARMLoadDeprecationInfo(MCInst &MI, const MCSubtargetInfo &STI,
 #define GET_SUBTARGETINFO_MC_DESC
 #include "ARMGenSubtargetInfo.inc"
 
+ArrayRef<MCInstrDesc> ARM_MC::getMCInstrDescs() { return ARMDescs.Insts; }
+
 std::string ARM_MC::ParseARMTriple(const Triple &TT, StringRef CPU) {
   std::string ARMArchFeature;
 
