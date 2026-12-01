@@ -338,16 +338,15 @@ bool BugSuppression::isSuppressed(const PathDiagnosticLocation &Location,
   SourceRange BugRange = Location.asRange();
   const SourceManager &SM = Location.getManager();
 
-  return llvm::any_of(
-      DeclSuppressions, [&](const Suppression &S) {
-        if (!fullyContains(S.Range, BugRange, SM))
-          return false;
-        // An empty checker-name list means the suppression applies to
-        // every checker (the attribute's traditional argument-less form).
-        if (S.CheckerNames.empty())
-          return true;
-        return llvm::any_of(S.CheckerNames, [&](StringRef Identifier) {
-          return checkerNameMatches(CheckerName, Identifier);
-        });
-      });
+  return llvm::any_of(DeclSuppressions, [&](const Suppression &S) {
+    if (!fullyContains(S.Range, BugRange, SM))
+      return false;
+    // An empty checker-name list means the suppression applies to
+    // every checker (the attribute's traditional argument-less form).
+    if (S.CheckerNames.empty())
+      return true;
+    return llvm::any_of(S.CheckerNames, [&](StringRef Identifier) {
+      return checkerNameMatches(CheckerName, Identifier);
+    });
+  });
 }
