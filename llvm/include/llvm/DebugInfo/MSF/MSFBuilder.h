@@ -117,7 +117,7 @@ public:
   BumpPtrAllocator &getAllocator() { return Allocator; }
 
 private:
-  MSFBuilder(uint32_t BlockSize, bool CanGrow, BumpPtrAllocator &Allocator);
+  MSFBuilder(uint32_t BlockSize, BumpPtrAllocator &Allocator);
 
   // Grow to the requested size and leave at least MinNewFreeBlocks newly free.
   Error growFreeBlocks(uint64_t MinBlockCount, uint32_t MinNewFreeBlocks = 0);
@@ -128,7 +128,7 @@ private:
 
   BumpPtrAllocator &Allocator;
 
-  bool IsGrowable;
+  bool IsGrowable = true;
   uint32_t FreePageMap;
   uint32_t Unknown1 = 0;
   uint32_t BlockSize;

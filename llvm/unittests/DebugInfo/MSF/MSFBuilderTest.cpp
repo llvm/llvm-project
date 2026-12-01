@@ -261,7 +261,9 @@ TEST_F(MSFBuilderTest, ExplicitStreamCannotGrowFixedSizeBuilder) {
   auto &Msf = *ExpectedMsf;
 
   // Having a free block does not permit placement outside the fixed range.
-  EXPECT_THAT_EXPECTED(Msf.addStream(BlockSize, {NumBlocks}), Failed());
+  EXPECT_THAT_EXPECTED(
+      Msf.addStream(BlockSize, {NumBlocks}),
+      FailedWithMessage(HasSubstr("Cannot grow the number of blocks")));
   EXPECT_EQ(NumBlocks, Msf.getTotalBlockCount());
   EXPECT_EQ(0U, Msf.getNumStreams());
 
