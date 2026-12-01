@@ -134,6 +134,7 @@ set(ASAN_NOINST_TEST_SOURCES
   ${COMPILER_RT_GTEST_SOURCE}
   asan_fake_stack_test.cpp
   asan_noinst_test.cpp
+  asan_report_receiver_test.cpp
   asan_test_main.cpp
   )
 
