@@ -3,6 +3,9 @@
 ;
 ; RUN: opt -passes=always-inline -S %s -o %t.ll
 ; RUN: FileCheck %s --check-prefix=INLINE < %t.ll
+; A writer without a summary must retain the pending hints.
+; RUN: opt %t.ll -o %t.plain.bc
+; RUN: llvm-dis %t.plain.bc -o - | FileCheck %s --check-prefix=INLINE
 ; RUN: opt -module-summary %t.ll -o %t.bc
 ; RUN: llvm-dis %t.bc -o - | FileCheck %s --check-prefix=SUMMARY --implicit-check-not=sample.pending.imports
 ; The production ThinLTO writer also consumes the temporary metadata.
@@ -18,6 +21,9 @@
 ; INLINE-SAME: !sample.pending.imports ![[P]]
 ; INLINE-NOT: define internal void @R
 ; INLINE-NOT: define internal void @leaf
+; A callee without pending hints must not create metadata on its caller.
+; INLINE-LABEL: define void @unprofiled_caller() {
+; INLINE-NEXT: ret void
 ; INLINE: ![[P]] = !{![[R:[0-9]+]], ![[NESTED:[0-9]+]]}
 ; INLINE: ![[R]] = !{i64 1, !{{[0-9]+}}}
 ; INLINE: ![[NESTED]] = !{![[H:[0-9]+]], ![[LEAF:[0-9]+]]}
@@ -35,6 +41,7 @@ define void @A() {
   call void @R()
   call void @R()
   call void @H()
+  call void @unprofiled()
   ret void
 }
 
@@ -55,6 +62,17 @@ define internal void @leaf() alwaysinline !guid !2 !prof !5 !sample.pending.impo
 
 define void @H() alwaysinline !guid !1 !prof !4 !sample.pending.imports !7 {
   call void @leaf()
+  ret void
+}
+
+; Exercise the no-metadata path with and without existing caller hints.
+; This callee is processed after R and H, so A already has pending hints.
+define void @unprofiled_caller() {
+  call void @unprofiled()
+  ret void
+}
+
+define internal void @unprofiled() alwaysinline {
   ret void
 }
 

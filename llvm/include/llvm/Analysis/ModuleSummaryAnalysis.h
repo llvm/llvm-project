@@ -45,6 +45,10 @@ LLVM_ABI ModuleSummaryIndex buildModuleSummaryIndex(
     std::function<const StackSafetyInfo *(const Function &F)> GetSSICallback =
         [](const Function &F) -> const StackSafetyInfo * { return nullptr; });
 
+/// Drop temporary sample-profile import hints after summary generation.
+/// Summary-producing writers call this before serializing the module.
+LLVM_ABI void clearSampleProfileImports(Module &M);
+
 /// Analysis pass to provide the ModuleSummaryIndex object.
 class ModuleSummaryIndexAnalysis
     : public AnalysisInfoMixin<ModuleSummaryIndexAnalysis> {
