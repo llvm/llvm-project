@@ -14,10 +14,16 @@ contains
     in_do = n + 2
   end function
 
+  pure integer function in_simd(n)
+    integer, intent(in) :: n
+    in_simd = n + 3
+  end function
+
   pure integer function value(n)
     integer, intent(in) :: n
     !$omp declare variant(in_parallel) match(construct={parallel})
     !$omp declare variant(in_do) match(construct={do})
+    !$omp declare variant(in_simd) match(construct={simd})
     value = n
   end function
 
@@ -149,6 +155,96 @@ contains
     end do
     !$omp end metadirective
     a(n) = value(n)
+  end subroutine
+
+  ! A parent construct can lower code after its nested evaluations. The ELSE IF
+  ! condition is outside the PARALLEL DO that ends the previous block.
+  ! CHECK-LABEL: func.func @_QMselected_contextPelseif_after_loop(
+  ! CHECK: omp.wsloop
+  ! CHECK: } else {
+  ! CHECK: fir.call @_QMselected_contextPvalue(
+  ! CHECK: return
+  subroutine elseif_after_loop(flag, n, a)
+    logical :: flag
+    integer :: n, a(n), i
+    if (flag) then
+      !$omp parallel do
+      do i = 1, n
+        a(i) = i
+      end do
+    else if (value(n) > 0) then
+      a(1) = 7
+    end if
+  end subroutine
+
+  ! The TARGET SIMD that ends the previous block does not hide the enclosing
+  ! PARALLEL from the ELSE IF condition.
+  ! CHECK-LABEL: func.func @_QMselected_contextPelseif_hides_parallel(
+  ! CHECK: omp.parallel
+  ! CHECK: omp.simd
+  ! CHECK: } else {
+  ! CHECK: fir.call @_QMselected_contextPin_parallel(
+  ! CHECK: return
+  subroutine elseif_hides_parallel(flag, n, a)
+    logical :: flag
+    integer :: n, a(n), i
+    !$omp parallel
+    if (flag) then
+      !$omp target simd map(tofrom: a)
+      do i = 1, n
+        a(i) = i
+      end do
+    else if (value(n) > 0) then
+      a(1) = 9
+    end if
+    !$omp end parallel
+  end subroutine
+
+  ! A runtime arm is lowered after the previous arm's loop body, but its
+  ! clauses and loop bounds are still evaluated outside its own DO.
+  ! CHECK-LABEL: func.func @_QMselected_contextPdelimited_runtime_dos(
+  ! CHECK: fir.if
+  ! CHECK: fir.call @_QMselected_contextPvalue(
+  ! CHECK: omp.wsloop
+  ! CHECK: fir.call @_QMselected_contextPin_do(
+  ! CHECK: } else {
+  ! CHECK: fir.call @_QMselected_contextPvalue(
+  ! CHECK: fir.call @_QMselected_contextPvalue(
+  ! CHECK: omp.wsloop
+  ! CHECK: fir.call @_QMselected_contextPin_do(
+  ! CHECK: return
+  subroutine delimited_runtime_dos(flag, n, a)
+    logical :: flag
+    integer :: n, a(n), i
+    !$omp begin metadirective &
+    !$omp& when(user={condition(flag)}: do) &
+    !$omp& otherwise(do schedule(static, value(n)))
+    do i = 1, value(n)
+      a(i) = value(n)
+    end do
+    !$omp end metadirective
+  end subroutine
+
+  ! The same holds when the arms select different loop constructs.
+  ! CHECK-LABEL: func.func @_QMselected_contextPdelimited_runtime_do_simd(
+  ! CHECK: fir.if
+  ! CHECK: fir.call @_QMselected_contextPvalue(
+  ! CHECK: omp.wsloop
+  ! CHECK: fir.call @_QMselected_contextPin_do(
+  ! CHECK: } else {
+  ! CHECK: fir.call @_QMselected_contextPvalue(
+  ! CHECK: omp.simd
+  ! CHECK: fir.call @_QMselected_contextPin_simd(
+  ! CHECK: return
+  subroutine delimited_runtime_do_simd(flag, n, a)
+    logical :: flag
+    integer :: n, a(n), i
+    !$omp begin metadirective &
+    !$omp& when(user={condition(flag)}: do) otherwise(simd)
+    do i = 1, value(n)
+      a(i) = value(n)
+    end do
+    !$omp end metadirective
   end subroutine
 end module
 

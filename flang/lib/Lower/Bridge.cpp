@@ -1264,8 +1264,6 @@ public:
 
   void genEval(Fortran::lower::pft::Evaluation &eval,
                bool unstructuredContext) override final {
-    Fortran::lower::pft::Evaluation *previousEval{evalPtr};
-    llvm::scope_exit restoreEval([&]() { evalPtr = previousEval; });
     genFIR(eval, unstructuredContext);
   }
 
@@ -6585,6 +6583,11 @@ private:
       if (needsAccScope)
         localSymbols.popScope();
     });
+
+    // A parent may continue lowering after its nested evaluations, for example
+    // an ELSE IF condition, so restore the parent as the current evaluation.
+    Fortran::lower::pft::Evaluation *previousEval{evalPtr};
+    llvm::scope_exit restoreEval([&]() { evalPtr = previousEval; });
 
     // Generate evaluation specific code. Even nop calls should usually reach
     // here in case they start a new block or require generation of a generic
