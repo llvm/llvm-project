@@ -1168,7 +1168,6 @@ def sext_inreg_of_lshr_to_ashr : GICombineRule<
             return Ty.isScalar() && Width > 0 &&
                    Width < Ty.getScalarSizeInBits() &&
                    Shift == Ty.getScalarSizeInBits() - Width &&
-                   MRI.hasOneNonDBGUse(${tmp}.getReg()) &&
                    Helper.isLegalOrBeforeLegalizer(
                        {TargetOpcode::G_ASHR,
                         {Ty, MRI.getType(${amt}.getReg())}}); }]),
