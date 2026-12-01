@@ -31,21 +31,21 @@ getCallConvTarget(const llvm::Triple &triple,
     return CallConvTarget::X86_64;
   if (triple.isAMDGPU())
     return CallConvTarget::AMDGPU;
-  // AMDGCN-flavored SPIR-V follows the AMDGPU ABI.
-  if (triple.isSPIRV() && triple.getVendor() == llvm::Triple::AMD)
-    return CallConvTarget::AMDGPU;
   if (triple.isAArch64() && !triple.isOSWindows() &&
       triple.getArch() != llvm::Triple::aarch64_32)
     return CallConvTarget::AArch64;
   bool isHLSL = loweringLangOpts && loweringLangOpts.getHlsl();
   bool isOpenMPDevice =
       loweringLangOpts && loweringLangOpts.getOpenmpIsTargetDevice();
-  // AMDGCN-flavored SPIR-V follows the AMDGPU ABI instead. HLSL's integer
-  // promotion rules and resource types are not modeled yet.
-  // FIXME: Lower OpenMP device code once MLIR can translate it afterwards.
-  if (triple.isSPIRV() && triple.getVendor() != llvm::Triple::AMD && !isHLSL &&
-      !isOpenMPDevice)
-    return CallConvTarget::SPIRV;
+  if (triple.isSPIRV()) {
+    // AMDGCN-flavored SPIR-V follows the AMDGPU ABI.
+    if (triple.getVendor() == llvm::Triple::AMD)
+      return CallConvTarget::AMDGPU;
+    // HLSL's integer promotion rules and resource types are not modeled yet.
+    // FIXME: Lower OpenMP device code once MLIR can translate it afterwards.
+    if (!isHLSL && !isOpenMPDevice)
+      return CallConvTarget::SPIRV;
+  }
   return CallConvTarget::None;
 }
 

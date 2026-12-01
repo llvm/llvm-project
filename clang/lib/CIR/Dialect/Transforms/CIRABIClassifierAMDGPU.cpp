@@ -47,20 +47,21 @@ const llvm::abi::TargetInfo &AMDGPUABIClassifier::getTargetInfo(cir::FuncOp) {
     std::unique_ptr<cir::LowerModule> lowerModule =
         cir::createLowerModule(modOp);
     const clang::LangOptions &langOpts = lowerModule->getLangOpts();
-    bool isSPIRV = lowerModule->hasTarget() &&
-                   lowerModule->getTarget().getTriple().isSPIRV();
     llvm::abi::AMDGPUABIOptions opts;
+    bool isSPIRV = false;
+    if (lowerModule->hasTarget()) {
+      const clang::TargetInfo &ti = lowerModule->getTarget();
+      isSPIRV = ti.getTriple().isSPIRV();
+      opts.PrivateAddrSpace =
+          ti.getTargetAddressSpace(clang::LangAS::opencl_private);
+      opts.ConstantAddrSpace =
+          ti.getTargetAddressSpace(clang::LangAS::opencl_constant);
+      opts.GenericAddrSpace = ti.getTargetAddressSpace(clang::LangAS::Default);
+    }
     // A generic pointer kernel argument is passed as a global one in HIP, and
     // in any device compile for SPIR-V.
     opts.CoerceGenericPtrArgToGlobal =
         isSPIRV ? langOpts.isTargetDevice() : langOpts.HIP;
-    // AMDGCN-flavored SPIR-V uses the Function, UniformConstant and Generic
-    // storage classes.
-    if (isSPIRV) {
-      opts.PrivateAddrSpace = 0;
-      opts.ConstantAddrSpace = 2;
-      opts.GenericAddrSpace = 4;
-    }
     target =
         llvm::abi::createAMDGPUTargetInfo(typeMapper.getTypeBuilder(), opts);
   }
