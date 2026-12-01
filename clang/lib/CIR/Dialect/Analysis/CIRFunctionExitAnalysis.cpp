@@ -594,8 +594,7 @@ FunctionExitKind cir::analyzeFunctionExits(FuncOp func) {
 }
 
 llvm::SmallVector<FunctionExitResult>
-cir::analyzeFunctionExits(mlir::ModuleOp module,
-                          llvm::function_ref<bool(FuncOp)> filter) {
+cir::analyzeFunctionExits(mlir::ModuleOp module) {
   llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
   llvm::SmallVector<FuncOp> funcs;
   for (FuncOp func : module.getOps<FuncOp>())
@@ -604,30 +603,26 @@ cir::analyzeFunctionExits(mlir::ModuleOp module,
 
   // Waking the thread pool costs about as much as analyzing a thousand
   // functions, so smaller modules stay on this thread. Otherwise each task
-  // takes every `numTasks`-th function, spreading out costly ones; the filter
-  // runs in the tasks too, as it costs about as much as the analysis.
+  // takes every `numTasks`-th function, spreading out costly ones.
   constexpr size_t minFuncsForThreads = 1024;
   constexpr size_t funcsPerTask = 64;
   size_t numTasks = funcs.size() < minFuncsForThreads
                         ? 1
                         : llvm::divideCeil(funcs.size(), funcsPerTask);
-  llvm::SmallVector<std::optional<FunctionExitKind>> kinds(funcs.size());
+  llvm::SmallVector<FunctionExitKind> kinds(funcs.size());
   mlir::parallelFor(module.getContext(), 0, numTasks, [&](size_t task) {
     for (size_t i = task; i < funcs.size(); i += numTasks)
-      if (!filter || filter(funcs[i]))
-        kinds[i] = analyzeFunctionExits(funcs[i]);
+      kinds[i] = analyzeFunctionExits(funcs[i]);
   });
 
   llvm::SmallVector<FunctionExitResult> results;
   for (auto [func, kind] : llvm::zip_equal(funcs, kinds)) {
-    if (!kind)
-      continue;
-    results.push_back({func, *kind});
+    results.push_back({func, kind});
     mlir::remark::analysis(func.getLoc(),
                            mlir::remark::RemarkOpts::name("function-exit")
                                .category("function-exit"))
-        << mlir::remark::metric("Kind", stringifyFunctionExitKind(*kind))
-        << mlir::remark::add("{0}", describe(*kind));
+        << mlir::remark::metric("Kind", stringifyFunctionExitKind(kind))
+        << mlir::remark::add("{0}", describe(kind));
   }
   return results;
 }
