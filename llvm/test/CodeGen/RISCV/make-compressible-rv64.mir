@@ -347,7 +347,7 @@ body:             |
 ---
 name:            load_common_ptr_across_kcfi_bundle_no_opt
 body:             |
-  bb.0.entry:
+  bb.0:
     liveins: $x8, $x9, $x18
 
     ; CHECK-LABEL: name: load_common_ptr_across_kcfi_bundle_no_opt
@@ -374,7 +374,7 @@ name:            load_common_ptr_across_kcfi_bundle_csr
 stack:
   - { id: 0, type: spill-slot, offset: -8, size: 8, alignment: 8, callee-saved-register: '$x8' }
 body:             |
-  bb.0.entry:
+  bb.0:
     liveins: $x8, $x9, $x18
 
     ; CHECK-LABEL: name: load_common_ptr_across_kcfi_bundle_csr
