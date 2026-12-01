@@ -1414,8 +1414,9 @@ void Cost::RateRegister(const Formula &F, const SCEV *Reg,
     }
 
     unsigned LoopCost = 1;
-    if (TTI->isIndexedLoadLegal(TTI->MIM_PostInc, AR->getType()) ||
-        TTI->isIndexedStoreLegal(TTI->MIM_PostInc, AR->getType())) {
+    if (LU.Kind == LSRUse::Address &&
+        (TTI->isIndexedLoadLegal(TTI->MIM_PostInc, AR->getType()) ||
+         TTI->isIndexedStoreLegal(TTI->MIM_PostInc, AR->getType()))) {
       const SCEV *Start;
       const APInt *Step;
       if (match(AR, m_scev_AffineAddRec(m_SCEV(Start), m_scev_APInt(Step)))) {
@@ -3316,10 +3317,7 @@ void LSRInstance::ChainInstruction(Instruction *UserInst, Instruction *IVOper,
   // they will eventually be used be the current chain, or can be computed
   // from one of the chain increments. To be more precise we could
   // transitively follow its user and only add leaf IV users to the set.
-  for (User *U : IVOper->users()) {
-    Instruction *OtherUse = dyn_cast<Instruction>(U);
-    if (!OtherUse)
-      continue;
+  for (Instruction *OtherUse : IVOper->users()) {
     // Uses in the chain will no longer be uses if the chain is formed.
     // Include the head of the chain in this iteration (not Chain.begin()).
     IVChain::const_iterator IncIter = Chain.Incs.begin();
@@ -6100,6 +6098,10 @@ void LSRInstance::RewriteForPHI(PHINode *PN, const LSRUse &LU,
             i = PN->getBasicBlockIndex(BB);
 
             needUpdateFixups = true;
+
+            if (auto *OldIncomingInst =
+                    dyn_cast<Instruction>(PN->getIncomingValue(i)))
+              DeadInsts.emplace_back(OldIncomingInst);
           }
         }
       }
@@ -7247,6 +7249,15 @@ static bool ReduceLoopStrength(Loop *L, IVUsers &IU, ScalarEvolution &SE,
       DeleteDeadPHIs(L->getHeader(), &TLI, MSSAU.get());
     }
   }
+
+  // We might end up with duplicate phi nodes when preserving LCSSA. Clean them
+  // up here, as otherwise rewriteLoopExitValues will bail due to the extra
+  // uses.
+  SmallVector<BasicBlock *, 4> ExitBlocks;
+  L->getUniqueExitBlocks(ExitBlocks);
+  for (BasicBlock *ExitBB : ExitBlocks)
+    Changed |= EliminateDuplicatePHINodes(ExitBB);
+
   // LSR may at times remove all uses of an induction variable from a loop.
   // The only remaining use is the PHI in the exit block.
   // When this is the case, if the exit value of the IV can be calculated using

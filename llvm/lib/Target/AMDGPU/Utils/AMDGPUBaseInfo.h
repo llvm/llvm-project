@@ -28,11 +28,8 @@
 #define GET_INSTRINFO_OPERAND_ENUM
 #include "AMDGPUGenInstrInfo.inc"
 
-struct amd_kernel_code_t;
-
 namespace llvm {
 
-struct Align;
 class Argument;
 class Function;
 class GlobalValue;
@@ -106,10 +103,31 @@ struct GcnBufferFormatInfo {
   unsigned DataFormat;
 };
 
+/// Normalized MFMA or SMFMAC family, selects co-execution rules.
+enum class MFMAVariant {
+  Unknown = 0,
+  DGEMM_4Pass,
+  DGEMM_16x16x4, // 8 passes on gfx942, 16 on gfx950.
+  SGEMM_2Pass,
+  SGEMM_8Pass,
+  SGEMM_16Pass,
+  SMFMAC2x_4Pass,
+  SMFMAC2x_8Pass,
+  SMFMAC_4Pass,
+  SMFMAC_8Pass,
+  XDL2x_4Pass,
+  XDL2x_8Pass,
+  XDL2x_F8_8Pass,
+  XDL2x_F8_16Pass,
+  XDL_2Pass,
+  XDL_4Pass,
+  XDL_8Pass,
+  XDL_16Pass,
+};
+
 struct MAIInstInfo {
   uint32_t Opcode;
-  bool is_dgemm;
-  bool is_gfx940_xdl;
+  MFMAVariant Variant;
 };
 
 struct MFMA_F8F6F4_Info {
@@ -473,6 +491,20 @@ struct MIMGInfo {
 
 LLVM_READONLY
 const MIMGInfo *getMIMGInfo(unsigned Opc);
+
+struct VLdStIdxOpcodeInfo {
+  unsigned Opcode;
+  uint16_t BitWidth;
+  bool IsStore;
+  bool IsGPRIdx;
+};
+
+LLVM_READONLY
+const VLdStIdxOpcodeInfo *getVLdStIdxOpcodeInfoByOpcode(unsigned Opc);
+
+LLVM_READONLY
+const VLdStIdxOpcodeInfo *
+getVLdStIdxOpcodeInfoByKey(unsigned BitWidth, bool IsStore, bool IsGPRIdx);
 
 LLVM_READONLY
 int getMTBUFBaseOpcode(unsigned Opc);
@@ -1553,7 +1585,8 @@ bool hasPrivateApertureRegs(const MCSubtargetInfo &STI);
 bool hasVOPD(const MCSubtargetInfo &STI);
 bool hasDPPSrc1SGPR(const MCSubtargetInfo &STI);
 
-int getTotalNumVGPRs(bool has90AInsts, int32_t ArgNumAGPR, int32_t ArgNumVGPR);
+uint32_t getTotalNumVGPRs(bool has90AInsts, uint32_t ArgNumAGPR,
+                          uint32_t ArgNumVGPR);
 unsigned hasKernargPreload(const MCSubtargetInfo &STI);
 bool hasSMRDSignedImmOffset(const MCSubtargetInfo &ST);
 
@@ -1787,6 +1820,12 @@ bool isIntrinsicSourceOfDivergence(unsigned IntrID);
 
 /// \returns true if the intrinsic is uniform
 bool isIntrinsicAlwaysUniform(unsigned IntrID);
+
+/// Return true if we can easily prove that \p V is uniform at \p CtxI.
+bool isTriviallyUniform(const Value *V, const Instruction *CtxI);
+
+/// Return true if we can easily prove that use \p U is uniform.
+bool isTriviallyUniform(const Use &U);
 
 /// \returns true if the intrinsic executes an LDSDMA operation
 bool isLDSDMAIntrinsic(unsigned IntrID);
