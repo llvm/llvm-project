@@ -21,3 +21,57 @@ entry:
   %res = load i32, ptr %ptr
   ret i32 %res
 }
+
+define float @test_vector_dynamic_index(i32 %i, float %value) {
+; CHECK-LABEL: define float @test_vector_dynamic_index(
+; CHECK-SAME: i32 [[I:%.*]], float [[VALUE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP:%.*]] = call elementtype(<4 x float>) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    [[PTR:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(<4 x float>) [[TMP]], i32 [[I]])
+; CHECK-NEXT:    store float [[VALUE]], ptr [[PTR]], align 4
+; CHECK-NEXT:    [[RES:%.*]] = load float, ptr [[PTR]], align 4
+; CHECK-NEXT:    ret float [[RES]]
+;
+entry:
+  %tmp = call elementtype(<4 x float>) ptr @llvm.structured.alloca.p0()
+  %ptr = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(<4 x float>) %tmp, i32 %i)
+  store float %value, ptr %ptr
+  %res = load float, ptr %ptr
+  ret float %res
+}
+
+define float @test_vector_dynamic_index_in_child(i32 %i, float %value) {
+; CHECK-LABEL: define float @test_vector_dynamic_index_in_child(
+; CHECK-SAME: i32 [[I:%.*]], float [[VALUE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = call elementtype(<4 x float>) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    [[PTR1:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(<4 x float>) [[TMP0]], i32 [[I]])
+; CHECK-NEXT:    store float [[VALUE]], ptr [[PTR1]], align 4
+; CHECK-NEXT:    [[RES:%.*]] = load float, ptr [[PTR1]], align 4
+; CHECK-NEXT:    ret float [[RES]]
+;
+entry:
+  %tmp = call elementtype({ i32, <4 x float> }) ptr @llvm.structured.alloca.p0()
+  %ptr = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype({ i32, <4 x float> }) %tmp, i32 1, i32 %i)
+  store float %value, ptr %ptr
+  %res = load float, ptr %ptr
+  ret float %res
+}
+
+define float @test_vector_dynamic_index_only_child(i32 %i, float %value) {
+; CHECK-LABEL: define float @test_vector_dynamic_index_only_child(
+; CHECK-SAME: i32 [[I:%.*]], float [[VALUE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[TMP0:%.*]] = call elementtype(<4 x float>) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    [[PTR1:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype(<4 x float>) [[TMP0]], i32 [[I]])
+; CHECK-NEXT:    store float [[VALUE]], ptr [[PTR1]], align 4
+; CHECK-NEXT:    [[RES:%.*]] = load float, ptr [[PTR1]], align 4
+; CHECK-NEXT:    ret float [[RES]]
+;
+entry:
+  %tmp = call elementtype({ <4 x float> }) ptr @llvm.structured.alloca.p0()
+  %ptr = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype({ <4 x float> }) %tmp, i32 0, i32 %i)
+  store float %value, ptr %ptr
+  %res = load float, ptr %ptr
+  ret float %res
+}
