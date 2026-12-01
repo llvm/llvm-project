@@ -313,3 +313,17 @@ void test_ds_bpermute_fi_b32(global int* out, int a, int b)
 {
   *out = __builtin_amdgcn_ds_bpermute_fi_b32(a, b);
 }
+
+// CHECK-LABEL: @test_wave_id(
+// CHECK-NEXT:  entry:
+// CHECK-NEXT:    [[OUT_ADDR:%.*]] = alloca ptr addrspace(1), align 8, addrspace(5)
+// CHECK-NEXT:    store ptr addrspace(1) [[OUT:%.*]], ptr addrspace(5) [[OUT_ADDR]], align 8
+// CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.amdgcn.wave.id()
+// CHECK-NEXT:    [[TMP1:%.*]] = load ptr addrspace(1), ptr addrspace(5) [[OUT_ADDR]], align 8
+// CHECK-NEXT:    store i32 [[TMP0]], ptr addrspace(1) [[TMP1]], align 4
+// CHECK-NEXT:    ret void
+//
+void test_wave_id(global unsigned int* out)
+{
+  *out = __builtin_amdgcn_wave_id();
+}
