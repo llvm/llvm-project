@@ -835,8 +835,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
 
   auto &SplatActions =
       getActionDefinitionsBuilder(G_SPLAT_VECTOR)
-          .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                       typeIs(1, sXLen)))
+          .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                        typeIs(1, sXLen)))
           .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), typeIs(1, s1)));
   // Handle case of s64 element vectors on RV32. If the subtarget does not have
   // f64, then try to lower it to G_SPLAT_VECTOR_SPLIT_64_VL. If the subtarget
@@ -1436,6 +1436,16 @@ bool RISCVLegalizerInfo::legalizeSplatVector(MachineInstr &MI,
     auto [_, VL] = buildDefaultVLOps(MRI.getType(Dst), MIB, MRI);
     buildSplatSplitS64WithVL(Dst, MIB.buildUndef(VecTy), SplatVal, VL, MIB,
                              MRI);
+    MI.eraseFromParent();
+    return true;
+  }
+
+  // Integer splats become G_VMV_V_X_VL, as in
+  // RISCVDAGToDAGISel::PreprocessISelDAG.
+  if (VecTy.getElementType().getSizeInBits() != 1) {
+    auto VL = MIB.buildConstant(XLenTy, -1);
+    MIB.buildInstr(RISCV::G_VMV_V_X_VL, {Dst},
+                   {MIB.buildUndef(VecTy), SplatVal, VL});
     MI.eraseFromParent();
     return true;
   }
