@@ -45,9 +45,9 @@ struct CompilerInstance {
   void setupPlugin() {
     auto PluginPath = libPath();
     ASSERT_NE("", PluginPath);
-    Expected<PassPlugin> Plugin = PassPlugin::load(PluginPath);
+    Expected<std::unique_ptr<PassPlugin>> Plugin = PassPlugin::load(PluginPath);
     ASSERT_TRUE(!!Plugin) << "Plugin path: " << PluginPath;
-    Plugin->registerPassBuilderCallbacks(PB);
+    (*Plugin)->registerPassBuilderCallbacks(PB);
   }
 
   CompilerInstance() : PB(Ctx) {

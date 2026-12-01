@@ -477,16 +477,17 @@ optMain(int argc, char **argv,
     return 1;
   }
 
-  SmallVector<PassPluginLibraryInfo, 0> Extensions;
+  SmallVector<std::unique_ptr<PassPlugin>, 0> Plugins;
   for (const std::string &Path : PassPlugins) {
     auto Plugin = PassPlugin::load(Path);
     if (!Plugin)
       reportFatalUsageError(Plugin.takeError());
-    Extensions.push_back(Plugin->getInfo());
+    Plugins.push_back(std::move(Plugin.get()));
   }
-#define HANDLE_EXTENSION(Ext) Extensions.push_back(get##Ext##PluginInfo());
+#define HANDLE_EXTENSION(Ext)                                                  \
+  Plugins.push_back(get##Ext##PluginInfo().Instantiate());
 #include "llvm/Support/Extension.def"
-  if (Error E = passPluginArguments(Extensions, PluginArgs))
+  if (Error E = passPluginArguments(Plugins, PluginArgs))
     reportFatalUsageError(std::move(E));
 
   const bool UseNPM = PassList.empty() || PassPipeline.getNumOccurrences() > 0;
@@ -828,8 +829,8 @@ optMain(int argc, char **argv,
     // layer.
     if (!runPassPipeline(
             argv[0], *M, TM.get(), &TLII, Out.get(), ThinLinkOut.get(),
-            RemarksFile.get(), Pipeline, Extensions, PassBuilderCallbacks, OK,
-            VK, /* ShouldPreserveAssemblyUseListOrder */ false,
+            RemarksFile.get(), Pipeline, Plugins, PassBuilderCallbacks, OK, VK,
+            /* ShouldPreserveAssemblyUseListOrder */ false,
             /* ShouldPreserveBitcodeUseListOrder */ true, EmitSummaryIndex,
             EmitModuleHash, EnableDebugify, VerifyDebugInfoPreserve,
             EnableProfileVerification, UnifiedLTO))

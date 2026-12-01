@@ -289,7 +289,7 @@ static void setPGOOptions(TargetMachine &TM) {
     TM.setPGOOption(PGOOpt);
 }
 
-static int compileModule(char **argv, SmallVectorImpl<PassPlugin> &,
+static int compileModule(char **argv, ArrayRef<std::unique_ptr<PassPlugin>>,
                          LLVMContext &Context, std::string &OutputFilename);
 
 [[noreturn]] static void reportError(Twine Msg, StringRef Filename = "") {
@@ -403,17 +403,14 @@ int main(int argc, char **argv) {
                               codegen::getToolOptions(), ArrayRef(argv, argc),
                               "llvm system compiler\n");
 
-  SmallVector<PassPlugin, 1> PluginList;
+  SmallVector<std::unique_ptr<PassPlugin>, 1> PluginList;
   for (const std::string &Path : PassPlugins) {
     auto Plugin = PassPlugin::load(Path);
     if (!Plugin)
       reportFatalUsageError(Plugin.takeError());
-    PluginList.emplace_back(Plugin.get());
+    PluginList.emplace_back(std::move(Plugin.get()));
   }
-  if (Error E = passPluginArguments(
-          map_to_vector(PluginList,
-                        [](const PassPlugin &P) { return P.getInfo(); }),
-          PluginArgs))
+  if (Error E = passPluginArguments(PluginList, PluginArgs))
     reportFatalUsageError(std::move(E));
 
   if (!PassPipeline.empty() && !getRunPassNames().empty()) {
@@ -498,7 +495,8 @@ static bool addPass(PassManagerBase &PM, const char *argv0, StringRef PassName,
   return false;
 }
 
-static int compileModule(char **argv, SmallVectorImpl<PassPlugin> &PluginList,
+static int compileModule(char **argv,
+                         ArrayRef<std::unique_ptr<PassPlugin>> PluginList,
                          LLVMContext &Context, std::string &OutputFilename) {
   // Load the module to be compiled...
   SMDiagnostic Err;
@@ -724,10 +722,10 @@ static int compileModule(char **argv, SmallVectorImpl<PassPlugin> &PluginList,
 
   for (auto &Plugin : PluginList) {
     CodeGenFileType CGFT = codegen::getFileType(Context.getLibraryOptions());
-    if (Plugin.invokePreCodeGenCallback(
-            *Target, *M, Out->os(), DwoOut ? &DwoOut->os() : nullptr, CGFT,
-            NoVerify, DisableSimplifyLibCalls, /*MSI=*/nullptr,
-            vfs::getRealFileSystem())) {
+    if (Plugin->preCodeGenCallback(*Target, *M, Out->os(),
+                                   DwoOut ? &DwoOut->os() : nullptr, CGFT,
+                                   NoVerify, DisableSimplifyLibCalls,
+                                   /*MSI=*/nullptr, vfs::getRealFileSystem())) {
       // TODO: Deduplicate code with below and the NewPMDriver.
       if (Context.getDiagHandlerPtr()->HasErrors)
         exit(1);
