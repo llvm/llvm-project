@@ -415,7 +415,8 @@ void t10(int r) {
 //      CIR: %[[INPUT:.*]] = cir.alloca "input" {{.*}} init : !cir.ptr<!s8i>
 //      CIR: %[[OUTPUT:.*]] = cir.alloca "output" {{.*}} : !cir.ptr<!u32i>
 //      CIR: %[[INPUT_LOAD:.*]] = cir.load align(1) %[[INPUT]] : !cir.ptr<!s8i>, !s8i
-//      CIR: %[[INPUT_CAST:.*]] = cir.cast integral %[[INPUT_LOAD]] : !s8i -> !u32i
+//      CIR: %[[INPUT_U:.*]] = cir.cast integral %[[INPUT_LOAD]] : !s8i -> !u8i
+//      CIR: %[[INPUT_CAST:.*]] = cir.cast integral %[[INPUT_U]] : !u8i -> !u32i
 // CIR-NEXT: %[[ASM_RES:.*]] = cir.asm(x86_att, 
 // CIR-NEXT:                     out = [],
 // CIR-NEXT:                     in = [%[[INPUT_CAST]] : !u32i],
@@ -426,11 +427,9 @@ void t10(int r) {
 // LLVM: %[[INPUT:.*]] = alloca i8
 // LLVM: %[[OUTPUT:.*]] = alloca i32
 // LLVM: %[[INPUT_LOAD:.*]] = load i8, ptr %[[INPUT]]
-// The two IR forms disagree as to whether this should be a zero or sign extend.
-// It looks like this should be a 'sign' extend (sign->unsigned cast typically
-// results in a sext), so this might be a bug in classic codegen.
-// CIRLLVMONLY: %[[INPUT_EXT:.*]] = sext i8 %[[INPUT_LOAD]] to i32
-// LLVMONLY: %[[INPUT_EXT:.*]] = zext i8 %[[INPUT_LOAD]] to i32
+// GCC doesn't define the top bits of a tied input narrower than its output.
+// Like classic codegen, CIR zero-extends it, even from a signed type.
+// LLVM: %[[INPUT_EXT:.*]] = zext i8 %[[INPUT_LOAD]] to i32
 // LLVM: %[[ASM_RES:.*]] = call i32 asm "xyz", "={ax},0,~{dirflag},~{fpsr},~{flags}"(i32 %[[INPUT_EXT]])
 // LLVM: store i32 %[[ASM_RES]], ptr %[[OUTPUT]]
 unsigned t11(signed char input) {
@@ -721,7 +720,8 @@ unsigned char t23(unsigned char a, unsigned char b) {
 //      CIR: %[[C:.*]] = cir.alloca "c" {{.*}} init : !cir.ptr<!s8i>
 //      CIR: %[[ADDR:.*]] = cir.alloca "addr" {{.*}} : !cir.ptr<!cir.ptr<!void>>
 //      CIR: %[[C_LOAD:.*]] = cir.load align(1) %[[C]] : !cir.ptr<!s8i>, !s8i
-//      CIR: %[[C_LOAD_CAST:.*]] = cir.cast integral %[[C_LOAD]] : !s8i -> !u64i
+//      CIR: %[[C_LOAD_U:.*]] = cir.cast integral %[[C_LOAD]] : !s8i -> !u8i
+//      CIR: %[[C_LOAD_CAST:.*]] = cir.cast integral %[[C_LOAD_U]] : !u8i -> !u64i
 //      CIR: %[[ASM_RES:.*]] = cir.asm(x86_att, 
 // CIR-NEXT:                     out = [],
 // CIR-NEXT:                     in = [%[[C_LOAD_CAST]] : !u64i]
@@ -732,11 +732,8 @@ unsigned char t23(unsigned char a, unsigned char b) {
 // LLVM: %[[C:.*]] = alloca i8
 // LLVM: %[[ADDR:.*]] = alloca ptr
 // LLVM: %[[C_LOAD:.*]] = load i8, ptr %[[C]]
-// The two IR forms disagree as to whether this should be a zero or sign extend.
-// It looks like this should be a 'sign' extend (sign->unsigned cast typically
-// results in a sext), so this might be a bug in classic codegen.
-// CIRLLVMONLY: %[[C_LOAD_EXT:.*]] = sext i8 %[[C_LOAD]] to i64
-// LLVMONLY: %[[C_LOAD_EXT:.*]] = zext i8 %[[C_LOAD]] to i64
+// A tied input narrower than a pointer output is zero-extended too.
+// LLVM: %[[C_LOAD_EXT:.*]] = zext i8 %[[C_LOAD]] to i64
 // LLVM: %[[ASM_RES:.*]] = call ptr asm "foobar", "={ax},0,~{dirflag},~{fpsr},~{flags}"(i64 %[[C_LOAD_EXT]])
 // LLVM: store ptr %[[ASM_RES]], ptr %[[ADDR]]
 void *t24(char c) {
