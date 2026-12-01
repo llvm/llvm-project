@@ -276,7 +276,7 @@ def XLenVT : ValueTypeByHwMode<[RV32I, RV64I, RV32Y, RV64Y],
                                [i32,   i64,   i32,   i64]>;
 defvar XLenPairVT = untyped;
 
-// Allow f64 in GPR for ZDINX on RV64 (repeat i32 for RV32 modes since
+// Allow f64 in GPR for Zdinx on RV64 (repeat i32 for RV32 modes since
 // RegClassByHwMode requires all modes to be present in every ValueTypeByHwMode).
 def XLenFVT : ValueTypeByHwMode<[RV32I, RV64I, RV32Y, RV64Y],
                                 [i32,   f64,   i32,   f64]>;
