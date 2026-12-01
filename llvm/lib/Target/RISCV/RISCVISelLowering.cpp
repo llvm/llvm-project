@@ -27674,6 +27674,11 @@ bool RISCVTargetLowering::targetShrinkDemandedConstant(
       // Verify the new constant is legal.
       APInt CandidateMask(64, DupConstant);
       if (IsLegalMask(CandidateMask)) {
+        // Preserve an already replicated mask to prevent different demanded
+        // bits queries from repeatedly shrinking and restoring the mask.
+        if (CandidateMask == Mask)
+          return true;
+
         unsigned OrigCost =
             RISCVMatInt::generateInstSeq(ShrunkMask.getSExtValue(), Subtarget)
                 .size();
