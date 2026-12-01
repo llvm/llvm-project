@@ -231,6 +231,122 @@ static PointerOffset decomposePointer(mlir::Value val,
   return {val, offset};
 }
 
+mlir::Value cir::stripPointerCasts(mlir::Value val) {
+  while (auto castOp = val.getDefiningOp<cir::CastOp>()) {
+    if (!castOp.isAllocaPreservingCast() &&
+        castOp.getKind() != cir::CastKind::array_to_ptrdecay)
+      break;
+    val = castOp.getSrc();
+  }
+  return val;
+}
+
+mlir::Value cir::getUnderlyingObject(mlir::Value val) {
+  LDBG() << "Getting underlying object for: " << val;
+
+  for (unsigned depth = 0; depth < MaxLookupDepth; ++depth) {
+    mlir::Operation *defOp = val.getDefiningOp();
+    if (!defOp) {
+      LDBG() << "No defining operation, stopping";
+      break; // Block argument (e.g. function parameter) — stop here.
+    }
+
+    // Bitcast and address-space casts don't change the underlying object.
+    // array_to_ptrdecay produces an element pointer to the same storage as
+    // the array pointer, so strip through it too.
+    if (auto castOp = mlir::dyn_cast<cir::CastOp>(defOp)) {
+      if (castOp.isAllocaPreservingCast() ||
+          castOp.getKind() == cir::CastKind::array_to_ptrdecay) {
+        LDBG() << "Walking past cast operation";
+        val = castOp.getSrc();
+        continue;
+      }
+      LDBG() << "Opaque cast operation, stopping";
+      break;
+    }
+
+    // Pointer stride: only strip through when we can prove the access stays
+    // within the bounds of the underlying allocation.
+    if (auto strideOp = mlir::dyn_cast<cir::PtrStrideOp>(defOp)) {
+      auto constOp = strideOp.getStride().getDefiningOp<cir::ConstantOp>();
+      if (constOp) {
+        if (auto intAttr = mlir::dyn_cast<cir::IntAttr>(constOp.getValue())) {
+          APInt stride = intAttr.getValue();
+
+          // Zero stride is trivially in-bounds.
+          if (stride.isZero()) {
+            LDBG() << "Walking past zero-strided PtrStrideOp";
+            val = strideOp.getBase();
+            continue;
+          }
+        }
+      }
+      // Dynamic stride or unverifiable bounds — stop here conservatively.
+      LDBG() << "Non-zero or dynamic PtrStrideOp, stopping";
+      break;
+    }
+
+    // Handle special cases for zero-offset sub-object accesses.
+    if (auto op = mlir::dyn_cast<cir::GetMemberOp>(defOp)) {
+      if (op.getIndex() == 0) {
+        LDBG() << "GetMemberOp[0], following to underlying object";
+        val = op.getAddr();
+        continue;
+      }
+      LDBG() << "GetMemberOp, non-zero index, stopping";
+      break;
+    }
+    if (auto op = mlir::dyn_cast<cir::GetElementOp>(defOp)) {
+      cir::IntAttr index;
+      if (auto constOp = op.getIndex().getDefiningOp<cir::ConstantOp>())
+        index = mlir::dyn_cast<cir::IntAttr>(constOp.getValue());
+      if (index && index.getValue().isZero()) {
+        LDBG() << "GetElementOp[0], following to underlying object";
+        val = op.getBase();
+        continue;
+      }
+      LDBG() << "GetElementOp, non-zero or dynamic index, stopping";
+      break;
+    }
+    if (auto op = mlir::dyn_cast<cir::BaseClassAddrOp>(defOp)) {
+      // A zero byte offset means the base subobject starts at the same address
+      // as the derived object.
+      if (op.getOffset().isZero()) {
+        LDBG() << "BaseClassAddrOp[0], following to underlying object";
+        val = op.getSrcAddr();
+        continue;
+      }
+      LDBG() << "BaseClassAddrOp, non-zero offset, stopping";
+      break;
+    }
+    if (auto op = mlir::dyn_cast<cir::DerivedClassAddrOp>(defOp)) {
+      // The offset is stored unsigned but applied as a negative adjustment. A
+      // zero offset means the derived object starts at the same address as the
+      // base subobject.
+      if (op.getOffset().isZero()) {
+        LDBG() << "DerivedClassAddrOp[0], following to underlying object";
+        val = op.getSrcAddr();
+        continue;
+      }
+      LDBG() << "DerivedClassAddrOp, non-zero offset, stopping";
+      break;
+    }
+    if (auto op = mlir::dyn_cast<cir::ComplexRealPtrOp>(defOp)) {
+      LDBG() << "Getting input pointer for ComplexRealPtrOp";
+      val = op.getOperand();
+      continue;
+    }
+    if (auto op = mlir::dyn_cast<cir::ComplexImagPtrOp>(defOp)) {
+      LDBG() << "ComplexImagPtrOp, stopping";
+      break;
+    }
+
+    LDBG() << "Unhandled operation, stopping";
+    break; // Unknown op — stop here conservatively.
+  }
+  return val;
+}
+
 /// Return true if \p lhs and \p rhs are provably different objects.
 ///
 /// TODO: Extend to cover global addresses, function arguments with noalias, and
