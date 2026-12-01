@@ -1527,8 +1527,13 @@ void CGHLSLRuntime::computeSPIRVClipCullLayouts(const FunctionDecl *FD) {
               getSemanticShape(Ctx, getSemanticLeafType(Leaf));
           bool IsInput = IO == llvm::hlsl::IOType::In;
           bool IsCull = Kind == llvm::dxbc::PSV::SemanticKind::CullDistance;
-          Counts[IsInput][IsCull][Semantic->getSemanticIndex()] =
-              Shape.getNumRows() * Shape.Cols;
+          [[maybe_unused]] bool Inserted =
+              Counts[IsInput][IsCull]
+                  .try_emplace(Semantic->getSemanticIndex(),
+                               Shape.getNumRows() * Shape.Cols)
+                  .second;
+          assert(Inserted && "overlapping semantic indices should have been "
+                             "diagnosed by Sema");
         });
   };
 
