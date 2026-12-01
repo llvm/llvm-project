@@ -15,16 +15,24 @@ define float @cond_minnum(ptr %p) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[L:%.*]] = phi float [ +inf, %[[ENTRY]] ], [ [[V:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi <4 x float> [ splat (float +inf), %[[ENTRY]] ], [ [[TMP6:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[VEC_PHI1:%.*]] = phi <4 x float> [ splat (float +inf), %[[ENTRY]] ], [ [[TMP7:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[I]]
-; CHECK-NEXT:    [[C:%.*]] = load float, ptr [[G]], align 4
-; CHECK-NEXT:    [[Z:%.*]] = fcmp olt float [[C]], 5.000000e+00
-; CHECK-NEXT:    [[TMP0:%.*]] = tail call nnan nsz float @llvm.minnum.f32(float [[C]], float [[L]])
-; CHECK-NEXT:    [[V]] = select i1 [[Z]], float [[L]], float [[TMP0]]
-; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[G]], i64 16
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x float>, ptr [[G]], align 4
+; CHECK-NEXT:    [[WIDE_LOAD2:%.*]] = load <4 x float>, ptr [[TMP1]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp olt <4 x float> [[WIDE_LOAD]], splat (float 5.000000e+00)
+; CHECK-NEXT:    [[TMP3:%.*]] = fcmp olt <4 x float> [[WIDE_LOAD2]], splat (float 5.000000e+00)
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP2]], <4 x float> splat (float +inf), <4 x float> [[WIDE_LOAD]]
+; CHECK-NEXT:    [[TMP5:%.*]] = select <4 x i1> [[TMP3]], <4 x float> splat (float +inf), <4 x float> [[WIDE_LOAD2]]
+; CHECK-NEXT:    [[TMP6]] = tail call nnan nsz <4 x float> @llvm.minnum.v4f32(<4 x float> [[TMP4]], <4 x float> [[VEC_PHI]])
+; CHECK-NEXT:    [[TMP7]] = tail call nnan nsz <4 x float> @llvm.minnum.v4f32(<4 x float> [[TMP5]], <4 x float> [[VEC_PHI1]])
+; CHECK-NEXT:    [[I_NEXT]] = add nuw i64 [[I]], 8
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], 1024
-; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RDX_MINMAX_SELECT:%.*]] = tail call nnan nsz <4 x float> @llvm.minnum.v4f32(<4 x float> [[TMP6]], <4 x float> [[TMP7]])
+; CHECK-NEXT:    [[V:%.*]] = tail call nnan nsz float @llvm.vector.reduce.fmin.v4f32(<4 x float> [[RDX_MINMAX_SELECT]])
 ; CHECK-NEXT:    ret float [[V]]
 ;
 entry:
@@ -60,3 +68,8 @@ latch:
 exit:
   ret float %l.next
 }
+;.
+; CHECK: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
+; CHECK: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
+; CHECK: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
+;.

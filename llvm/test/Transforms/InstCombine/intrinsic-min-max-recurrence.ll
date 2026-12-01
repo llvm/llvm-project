@@ -18,10 +18,10 @@ define i32 @smin_recurrence_phi_operand(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[C:%.*]] = icmp slt i32 [[X]], 5
 ; CHECK-NEXT:    br i1 [[C]], label %[[LATCH]], label %[[THEN:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.smin.i32(i32 [[X]], i32 [[L]])
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
-; CHECK-NEXT:    [[V]] = phi i32 [ [[TMP0]], %[[THEN]] ], [ [[L]], %[[LOOP]] ]
+; CHECK-NEXT:    [[V1:%.*]] = phi i32 [ [[X]], %[[THEN]] ], [ 2147483647, %[[LOOP]] ]
+; CHECK-NEXT:    [[V]] = call i32 @llvm.smin.i32(i32 [[V1]], i32 [[L]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -66,10 +66,10 @@ define float @minnum_recurrence_phi_operand(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[C:%.*]] = fcmp olt float [[X]], 5.000000e+00
 ; CHECK-NEXT:    br i1 [[C]], label %[[LATCH]], label %[[THEN:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = call nnan nsz float @llvm.minnum.f32(float [[X]], float [[L]])
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
-; CHECK-NEXT:    [[V]] = phi float [ [[TMP0]], %[[THEN]] ], [ [[L]], %[[LOOP]] ]
+; CHECK-NEXT:    [[V1:%.*]] = phi float [ [[X]], %[[THEN]] ], [ +inf, %[[LOOP]] ]
+; CHECK-NEXT:    [[V]] = call nnan nsz float @llvm.minnum.f32(float [[V1]], float [[L]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -114,10 +114,10 @@ define float @maximum_recurrence_phi_operand(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[C:%.*]] = fcmp olt float [[X]], 5.000000e+00
 ; CHECK-NEXT:    br i1 [[C]], label %[[LATCH]], label %[[THEN:.*]]
 ; CHECK:       [[THEN]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = call float @llvm.maximum.f32(float [[L]], float [[X]])
 ; CHECK-NEXT:    br label %[[LATCH]]
 ; CHECK:       [[LATCH]]:
-; CHECK-NEXT:    [[V]] = phi float [ [[TMP0]], %[[THEN]] ], [ [[L]], %[[LOOP]] ]
+; CHECK-NEXT:    [[V1:%.*]] = phi float [ [[X]], %[[THEN]] ], [ -inf, %[[LOOP]] ]
+; CHECK-NEXT:    [[V]] = call float @llvm.maximum.f32(float [[L]], float [[V1]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -160,8 +160,8 @@ define float @minnum_recurrence_select_operand(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load float, ptr [[G]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = fcmp olt float [[X]], 5.000000e+00
-; CHECK-NEXT:    [[TMP0:%.*]] = call nnan nsz float @llvm.minnum.f32(float [[X]], float [[L]])
-; CHECK-NEXT:    [[L_NEXT]] = select i1 [[C]], float [[L]], float [[TMP0]]
+; CHECK-NEXT:    [[V:%.*]] = select i1 [[C]], float +inf, float [[X]]
+; CHECK-NEXT:    [[L_NEXT]] = call nnan nsz float @llvm.minnum.f32(float [[V]], float [[L]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
