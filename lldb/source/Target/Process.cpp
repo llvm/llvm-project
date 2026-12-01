@@ -638,6 +638,7 @@ void Process::Finalize(bool destructing) {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
+    m_missing_language_runtimes.clear();
   }
   m_instrumentation_runtimes.clear();
   m_next_event_action_up.reset();
@@ -1557,16 +1558,27 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
     return nullptr;
 
   LanguageRuntime *runtime = nullptr;
+  const uint32_t section_load_stop_id = GetTarget().GetLastSectionLoadStopID();
 
   std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
   LanguageRuntimeCollection::iterator pos;
   pos = m_language_runtimes.find(language);
   if (pos == m_language_runtimes.end() || !pos->second) {
+    // An earlier search found no runtime, and no sections have loaded since.
+    auto missing = m_missing_language_runtimes.find(language);
+    if (missing != m_missing_language_runtimes.end() &&
+        missing->second == section_load_stop_id)
+      return nullptr;
+
     lldb::LanguageRuntimeSP runtime_sp(
         LanguageRuntime::FindPlugin(this, language));
 
     m_language_runtimes[language] = runtime_sp;
     runtime = runtime_sp.get();
+    if (runtime)
+      m_missing_language_runtimes.erase(language);
+    else
+      m_missing_language_runtimes[language] = section_load_stop_id;
   } else
     runtime = pos->second.get();
 
@@ -1578,6 +1590,11 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
     assert(runtime->GetLanguageType() == Language::GetPrimaryLanguage(language));
 
   return runtime;
+}
+
+void Process::ClearMissingLanguageRuntimes() {
+  std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
+  m_missing_language_runtimes.clear();
 }
 
 bool Process::IsPossibleDynamicValue(ValueObject &in_value) {
@@ -6389,6 +6406,7 @@ void Process::DidExec() {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
+    m_missing_language_runtimes.clear();
   }
   m_instrumentation_runtimes.clear();
   m_thread_list.DiscardThreadPlans();

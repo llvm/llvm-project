@@ -68,6 +68,7 @@
 
 #include "llvm/ADT/AddressRanges.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/VersionTuple.h"
@@ -2530,6 +2531,11 @@ public:
 
   LanguageRuntime *GetLanguageRuntime(lldb::LanguageType language);
 
+  /// Forget which languages GetLanguageRuntime found no runtime for, so that
+  /// the next call for each of them searches again. Modules can bring a
+  /// language runtime with them, so Target::ModulesDidLoad calls this.
+  void ClearMissingLanguageRuntimes();
+
   bool IsPossibleDynamicValue(ValueObject &in_value);
 
   bool IsRunning() const;
@@ -3584,6 +3590,12 @@ protected:
                         /// with an explicit call to Kill or Detach?
   LanguageRuntimeCollection m_language_runtimes;
   std::recursive_mutex m_language_runtimes_mutex;
+  /// For each language that GetLanguageRuntime found no runtime for, the
+  /// target's last section load stop ID at that time. GetLanguageRuntime
+  /// doesn't search for that language again until this stop ID changes or
+  /// ClearMissingLanguageRuntimes is called. Guarded by
+  /// m_language_runtimes_mutex.
+  llvm::DenseMap<lldb::LanguageType, uint32_t> m_missing_language_runtimes;
   InstrumentationRuntimeCollection m_instrumentation_runtimes;
   std::unique_ptr<NextEventAction> m_next_event_action_up;
   std::vector<PreResumeCallbackAndBaton> m_pre_resume_actions;

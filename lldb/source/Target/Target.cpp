@@ -2010,6 +2010,11 @@ bool Target::RecordScriptingResources(Module &module) {
 }
 
 void Target::ModulesDidLoad(ModuleList &module_list) {
+  // The new modules can bring a language runtime. Forget which ones were
+  // missing before anything below, such as resolving breakpoints, asks for one.
+  if (m_process_sp)
+    m_process_sp->ClearMissingLanguageRuntimes();
+
   if (GetPreloadSymbols())
     module_list.PreloadSymbols(GetParallelModuleLoad());
 
