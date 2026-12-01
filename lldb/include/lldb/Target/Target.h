@@ -1622,7 +1622,8 @@ public:
   lldb::ValueObjectSP GetValueForVariableExpressionPath(
       llvm::StringRef var_expr, lldb::DynamicValueType use_dynamic,
       uint32_t options, lldb::VariableSP &var_sp, Status &error,
-      lldb::DILMode mode = lldb::eDILModeFull);
+      lldb::DILMode mode = lldb::eDILModeFull,
+      SymbolContextList symbol_context_list = SymbolContextList());
 
   lldb::ExpressionVariableSP GetPersistentVariable(ConstString name);
 

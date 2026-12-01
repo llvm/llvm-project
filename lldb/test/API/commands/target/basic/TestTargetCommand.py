@@ -65,7 +65,7 @@ class targetCommandTestCase(TestBase):
     @skipIfDarwin  # Chained Fixups
     def test_target_variable_dil_command(self):
         """Test DIL behavior with 'target variable' command."""
-        d = {"C_SOURCES": "globals.c", "EXE": self.getBuildArtifact("globals")}
+        d = {"C_SOURCES": "globals.c extern.c", "EXE": self.getBuildArtifact("globals")}
         self.build(dictionary=d)
         self.addTearDownCleanup(dictionary=d)
 
@@ -340,8 +340,8 @@ class targetCommandTestCase(TestBase):
 
         # Check that DIL evaluates expressions and outputs errors.
         self.expect(
-            "target variable my_static_int+1",
-            substrs=["int", "229"],
+            "target variable my_global_char+1",
+            substrs=["result = 89"],
         )
         self.expect(
             "target variable my_global_str[1]",
@@ -354,6 +354,20 @@ class targetCommandTestCase(TestBase):
                 "can't resolve global variable expression:",
                 "Unexpected token: <')' (r_paren)>",
             ],
+        )
+
+        # Check that DIL respects --file and --shlib arguments
+        self.expect(
+            "target variable --shlib globals my_static_int+1",
+            substrs=["(int) result = 229"],
+        )
+        self.expect(
+            "target variable --file globals.c my_static_int+1",
+            substrs=["(int) result = 229"],
+        )
+        self.expect(
+            "target variable --file extern.c my_static_int+1",
+            substrs=["(long) result = 43"],
         )
 
         # Check that with multiple arguments `target variable` outputs

@@ -970,6 +970,48 @@ protected:
     }
   }
 
+  SymbolContextList GetSymbolContextList(Target &target,
+                                         CommandReturnObject &result) {
+    const FileSpecList &compile_units =
+        m_option_compile_units.GetOptionValue().GetCurrentValue();
+    const FileSpecList &shlibs =
+        m_option_shared_libraries.GetOptionValue().GetCurrentValue();
+    const size_t num_compile_units = compile_units.GetSize();
+    const size_t num_shlibs = shlibs.GetSize();
+    SymbolContextList sc_list;
+    if (num_shlibs > 0) {
+      for (size_t shlib_idx = 0; shlib_idx < num_shlibs; ++shlib_idx) {
+        const FileSpec module_file(shlibs.GetFileSpecAtIndex(shlib_idx));
+        ModuleSpec module_spec(module_file);
+
+        ModuleSP module_sp(target.GetImages().FindFirstModule(module_spec));
+        if (module_sp) {
+          if (num_compile_units > 0) {
+            for (size_t cu_idx = 0; cu_idx < num_compile_units; ++cu_idx)
+              module_sp->FindCompileUnits(
+                  compile_units.GetFileSpecAtIndex(cu_idx), sc_list);
+          } else {
+            SymbolContext sc;
+            sc.module_sp = module_sp;
+            sc_list.Append(sc);
+          }
+        } else {
+          // Didn't find matching shlib/module in target...
+          result.AppendErrorWithFormat(
+              "target doesn't contain the specified shared library: %s",
+              module_file.GetPath().c_str());
+        }
+      }
+    } else {
+      // No shared libraries, we just want to find globals for the compile
+      // units files that were specified
+      for (size_t cu_idx = 0; cu_idx < num_compile_units; ++cu_idx)
+        target.GetImages().FindCompileUnits(
+            compile_units.GetFileSpecAtIndex(cu_idx), sc_list);
+    }
+    return sc_list;
+  }
+
   void DoExecute(Args &args, CommandReturnObject &result) override {
     Target *target = m_exe_ctx.GetTargetPtr();
     const size_t argc = args.GetArgumentCount();
@@ -1000,6 +1042,9 @@ protected:
           // If we're not using regex and the previous search hasn't found
           // anything, attempt evaluating the argument with DIL.
           if (matches == 0) {
+            SymbolContextList sc_list = GetSymbolContextList(*target, result);
+            if (!result.Succeeded())
+              return;
             Status dil_error;
             uint32_t expr_path_options =
                 StackFrame::eExpressionPathOptionCheckPtrVsMember |
@@ -1008,7 +1053,7 @@ protected:
             lldb::VariableSP var_sp;
             ValueObjectSP valobj_sp = target->GetValueForVariableExpressionPath(
                 arg.ref(), m_varobj_options.use_dynamic, expr_path_options,
-                var_sp, dil_error);
+                var_sp, dil_error, lldb::eDILModeFull, sc_list);
             if (dil_error.Fail() || !valobj_sp) {
               result.AppendErrorWithFormatv(
                   "can't resolve global variable expression:\n{0}",
@@ -1048,7 +1093,6 @@ protected:
           m_option_compile_units.GetOptionValue().GetCurrentValue();
       const FileSpecList &shlibs =
           m_option_shared_libraries.GetOptionValue().GetCurrentValue();
-      SymbolContextList sc_list;
       const size_t num_compile_units = compile_units.GetSize();
       const size_t num_shlibs = shlibs.GetSize();
       if (num_compile_units == 0 && num_shlibs == 0) {
@@ -1086,40 +1130,9 @@ protected:
                                "variable names as arguments\n");
         }
       } else {
-        SymbolContextList sc_list;
-        // We have one or more compile unit or shlib
-        if (num_shlibs > 0) {
-          for (size_t shlib_idx = 0; shlib_idx < num_shlibs; ++shlib_idx) {
-            const FileSpec module_file(shlibs.GetFileSpecAtIndex(shlib_idx));
-            ModuleSpec module_spec(module_file);
-
-            ModuleSP module_sp(
-                target->GetImages().FindFirstModule(module_spec));
-            if (module_sp) {
-              if (num_compile_units > 0) {
-                for (size_t cu_idx = 0; cu_idx < num_compile_units; ++cu_idx)
-                  module_sp->FindCompileUnits(
-                      compile_units.GetFileSpecAtIndex(cu_idx), sc_list);
-              } else {
-                SymbolContext sc;
-                sc.module_sp = module_sp;
-                sc_list.Append(sc);
-              }
-            } else {
-              // Didn't find matching shlib/module in target...
-              result.AppendErrorWithFormat(
-                  "target doesn't contain the specified shared library: %s",
-                  module_file.GetPath().c_str());
-            }
-          }
-        } else {
-          // No shared libraries, we just want to find globals for the compile
-          // units files that were specified
-          for (size_t cu_idx = 0; cu_idx < num_compile_units; ++cu_idx)
-            target->GetImages().FindCompileUnits(
-                compile_units.GetFileSpecAtIndex(cu_idx), sc_list);
-        }
-
+        SymbolContextList sc_list = GetSymbolContextList(*target, result);
+        if (!result.Succeeded())
+          return;
         for (const SymbolContext &sc : sc_list) {
           if (sc.comp_unit) {
             const bool can_create = true;
