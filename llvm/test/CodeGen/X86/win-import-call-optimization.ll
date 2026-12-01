@@ -78,7 +78,7 @@ declare i32 @__CxxFrameHandler3(...)
 
 ; CHECK-LABEL:  .section   .retplne,"yi"
 ; CHECK-NEXT:   .asciz  "RetpolineV1"
-; CHECK-NEXT:   .long   32
+; CHECK-NEXT:   .long   40
 ; CHECK-NEXT:   .secnum nc_sect
 ; CHECK-NEXT:   .long   3
 ; CHECK-NEXT:   .secoffset      .Limpcall0
@@ -86,6 +86,8 @@ declare i32 @__CxxFrameHandler3(...)
 ; CHECK-NEXT:   .secoffset      .Limpcall1
 ; CHECK-NEXT:   .long   5
 ; CHECK-NEXT:   .secoffset      .Limpcall2
+; CHECK-NEXT:   .long   3
+; CHECK-NEXT:   .secoffset      [[IMPORT_INVOKE]]
 ; CHECK-NEXT:   .long   24
 ; CHECK-NEXT:   .secnum tc_sect
 ; CHECK-NEXT:   .long   2
