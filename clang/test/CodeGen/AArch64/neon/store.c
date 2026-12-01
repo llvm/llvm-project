@@ -315,7 +315,7 @@ void test_vst1_u8(uint8_t *a, uint8x8_t b) {
 
 // ALL-LABEL: @test_vst1_lane_f16(
 void test_vst1_lane_f16(float16_t  *a, float16x4_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<4 x !cir.f16>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<4 x !cir.f16>
 // CIR: cir.store align(2) {{.*}}, {{.*}} : !cir.f16, !cir.ptr<!cir.f16>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <4 x half> {{.*}} [[B:%.*]])
@@ -327,7 +327,7 @@ void test_vst1_lane_f16(float16_t  *a, float16x4_t b) {
 
 // ALL-LABEL: @test_vst1_lane_f32(
 void test_vst1_lane_f32(float32_t  *a, float32x2_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<2 x !cir.float>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<2 x !cir.float>
 // CIR: cir.store align(4) {{.*}}, {{.*}} : !cir.float, !cir.ptr<!cir.float>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <2 x float> {{.*}} [[B:%.*]])
@@ -339,7 +339,7 @@ void test_vst1_lane_f32(float32_t  *a, float32x2_t b) {
 
 // ALL-LABEL: @test_vst1_lane_f64(
 void test_vst1_lane_f64(float64_t  *a, float64x1_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<1 x !cir.double>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<1 x !cir.double>
 // CIR: cir.store align(8) {{.*}}, {{.*}} : !cir.double, !cir.ptr<!cir.double>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <1 x double> {{.*}} [[B:%.*]])
@@ -352,7 +352,7 @@ void test_vst1_lane_f64(float64_t  *a, float64x1_t b) {
 // ALL-LABEL: @test_vst1_lane_mf8(
 void test_vst1_lane_mf8(mfloat8_t *a, mfloat8x8_t b) {
 // CIR: cir.cast bitcast {{.*}} : !cir.ptr<!cir.vector<8 x !cir.mfp8>> -> !cir.ptr<!cir.vector<8 x !s8i>>
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<8 x !s8i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<8 x !s8i>
 // CIR: cir.store align(1) {{.*}}, {{.*}} : !s8i, !cir.ptr<!s8i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <8 x i8> {{.*}}[[B:%.*]])
@@ -364,7 +364,7 @@ void test_vst1_lane_mf8(mfloat8_t *a, mfloat8x8_t b) {
 
 // ALL-LABEL: @test_vst1_lane_p16(
 void test_vst1_lane_p16(poly16_t  *a, poly16x4_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<4 x !s16i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<4 x !s16i>
 // CIR: cir.store align(2) {{.*}}, {{.*}} : !s16i, !cir.ptr<!s16i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <4 x i16> {{.*}} [[B:%.*]])
@@ -376,7 +376,7 @@ void test_vst1_lane_p16(poly16_t  *a, poly16x4_t b) {
 
 // ALL-LABEL: @test_vst1_lane_p64(
 void test_vst1_lane_p64(poly64_t  *a, poly64x1_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<1 x !s64i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<1 x !s64i>
 // CIR: cir.store align(8) {{.*}}, {{.*}} : !s64i, !cir.ptr<!s64i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <1 x i64> {{.*}} [[B:%.*]])
@@ -388,7 +388,7 @@ void test_vst1_lane_p64(poly64_t  *a, poly64x1_t b) {
 
 // ALL-LABEL: @test_vst1_lane_p8(
 void test_vst1_lane_p8(poly8_t  *a, poly8x8_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<8 x !s8i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<8 x !s8i>
 // CIR: cir.store align(1) {{.*}}, {{.*}} : !s8i, !cir.ptr<!s8i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <8 x i8> {{.*}} [[B:%.*]])
@@ -400,7 +400,7 @@ void test_vst1_lane_p8(poly8_t  *a, poly8x8_t b) {
 
 // ALL-LABEL: @test_vst1_lane_s16(
 void test_vst1_lane_s16(int16_t  *a, int16x4_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<4 x !s16i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<4 x !s16i>
 // CIR: cir.store align(2) {{.*}}, {{.*}} : !s16i, !cir.ptr<!s16i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <4 x i16> {{.*}} [[B:%.*]])
@@ -412,7 +412,7 @@ void test_vst1_lane_s16(int16_t  *a, int16x4_t b) {
 
 // ALL-LABEL: @test_vst1_lane_s32(
 void test_vst1_lane_s32(int32_t  *a, int32x2_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<2 x !s32i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<2 x !s32i>
 // CIR: cir.store align(4) {{.*}}, {{.*}} : !s32i, !cir.ptr<!s32i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <2 x i32> {{.*}} [[B:%.*]])
@@ -424,7 +424,7 @@ void test_vst1_lane_s32(int32_t  *a, int32x2_t b) {
 
 // ALL-LABEL: @test_vst1_lane_s64(
 void test_vst1_lane_s64(int64_t  *a, int64x1_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<1 x !s64i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<1 x !s64i>
 // CIR: cir.store align(8) {{.*}}, {{.*}} : !s64i, !cir.ptr<!s64i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <1 x i64> {{.*}} [[B:%.*]])
@@ -436,7 +436,7 @@ void test_vst1_lane_s64(int64_t  *a, int64x1_t b) {
 
 // ALL-LABEL: @test_vst1_lane_s8(
 void test_vst1_lane_s8(int8_t  *a, int8x8_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<8 x !s8i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<8 x !s8i>
 // CIR: cir.store align(1) {{.*}}, {{.*}} : !s8i, !cir.ptr<!s8i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <8 x i8> {{.*}} [[B:%.*]])
@@ -448,7 +448,7 @@ void test_vst1_lane_s8(int8_t  *a, int8x8_t b) {
 
 // ALL-LABEL: @test_vst1_lane_u16(
 void test_vst1_lane_u16(uint16_t  *a, uint16x4_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<4 x !u16i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<4 x !u16i>
 // CIR: cir.store align(2) {{.*}}, {{.*}} : !u16i, !cir.ptr<!u16i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <4 x i16> {{.*}} [[B:%.*]])
@@ -460,7 +460,7 @@ void test_vst1_lane_u16(uint16_t  *a, uint16x4_t b) {
 
 // ALL-LABEL: @test_vst1_lane_u32(
 void test_vst1_lane_u32(uint32_t  *a, uint32x2_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<2 x !u32i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<2 x !u32i>
 // CIR: cir.store align(4) {{.*}}, {{.*}} : !u32i, !cir.ptr<!u32i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <2 x i32> {{.*}} [[B:%.*]])
@@ -472,7 +472,7 @@ void test_vst1_lane_u32(uint32_t  *a, uint32x2_t b) {
 
 // ALL-LABEL: @test_vst1_lane_u64(
 void test_vst1_lane_u64(uint64_t  *a, uint64x1_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<1 x !u64i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<1 x !u64i>
 // CIR: cir.store align(8) {{.*}}, {{.*}} : !u64i, !cir.ptr<!u64i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <1 x i64> {{.*}} [[B:%.*]])
@@ -484,7 +484,7 @@ void test_vst1_lane_u64(uint64_t  *a, uint64x1_t b) {
 
 // ALL-LABEL: @test_vst1_lane_u8(
 void test_vst1_lane_u8(uint8_t  *a, uint8x8_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<8 x !u8i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<8 x !u8i>
 // CIR: cir.store align(1) {{.*}}, {{.*}} : !u8i, !cir.ptr<!u8i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <8 x i8> {{.*}} [[B:%.*]])
@@ -496,7 +496,7 @@ void test_vst1_lane_u8(uint8_t  *a, uint8x8_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_f16(
 void test_vst1q_lane_f16(float16_t  *a, float16x8_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<8 x !cir.f16>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<8 x !cir.f16>
 // CIR: cir.store align(2) {{.*}}, {{.*}} : !cir.f16, !cir.ptr<!cir.f16>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <8 x half> {{.*}} [[B:%.*]])
@@ -508,7 +508,7 @@ void test_vst1q_lane_f16(float16_t  *a, float16x8_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_f32(
 void test_vst1q_lane_f32(float32_t  *a, float32x4_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<4 x !cir.float>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<4 x !cir.float>
 // CIR: cir.store align(4) {{.*}}, {{.*}} : !cir.float, !cir.ptr<!cir.float>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <4 x float> {{.*}} [[B:%.*]])
@@ -520,7 +520,7 @@ void test_vst1q_lane_f32(float32_t  *a, float32x4_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_f64(
 void test_vst1q_lane_f64(float64_t  *a, float64x2_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<2 x !cir.double>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<2 x !cir.double>
 // CIR: cir.store align(8) {{.*}}, {{.*}} : !cir.double, !cir.ptr<!cir.double>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <2 x double> {{.*}} [[B:%.*]])
@@ -533,7 +533,7 @@ void test_vst1q_lane_f64(float64_t  *a, float64x2_t b) {
 // ALL-LABEL: @test_vst1q_lane_mf8(
 void test_vst1q_lane_mf8(mfloat8_t *a, mfloat8x16_t b) {
 // CIR: cir.cast bitcast {{.*}} : !cir.ptr<!cir.vector<16 x !cir.mfp8>> -> !cir.ptr<!cir.vector<16 x !s8i>>
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<16 x !s8i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<16 x !s8i>
 // CIR: cir.store align(1) {{.*}}, {{.*}} : !s8i, !cir.ptr<!s8i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <16 x i8> {{.*}}[[B:%.*]])
@@ -545,7 +545,7 @@ void test_vst1q_lane_mf8(mfloat8_t *a, mfloat8x16_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_p16(
 void test_vst1q_lane_p16(poly16_t  *a, poly16x8_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<8 x !s16i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<8 x !s16i>
 // CIR: cir.store align(2) {{.*}}, {{.*}} : !s16i, !cir.ptr<!s16i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <8 x i16> {{.*}} [[B:%.*]])
@@ -557,7 +557,7 @@ void test_vst1q_lane_p16(poly16_t  *a, poly16x8_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_p64(
 void test_vst1q_lane_p64(poly64_t  *a, poly64x2_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<2 x !s64i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<2 x !s64i>
 // CIR: cir.store align(8) {{.*}}, {{.*}} : !s64i, !cir.ptr<!s64i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <2 x i64> {{.*}} [[B:%.*]])
@@ -569,7 +569,7 @@ void test_vst1q_lane_p64(poly64_t  *a, poly64x2_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_p8(
 void test_vst1q_lane_p8(poly8_t  *a, poly8x16_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<16 x !s8i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<16 x !s8i>
 // CIR: cir.store align(1) {{.*}}, {{.*}} : !s8i, !cir.ptr<!s8i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <16 x i8> {{.*}} [[B:%.*]])
@@ -581,7 +581,7 @@ void test_vst1q_lane_p8(poly8_t  *a, poly8x16_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_s16(
 void test_vst1q_lane_s16(int16_t  *a, int16x8_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<8 x !s16i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<8 x !s16i>
 // CIR: cir.store align(2) {{.*}}, {{.*}} : !s16i, !cir.ptr<!s16i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <8 x i16> {{.*}} [[B:%.*]])
@@ -593,7 +593,7 @@ void test_vst1q_lane_s16(int16_t  *a, int16x8_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_s32(
 void test_vst1q_lane_s32(int32_t  *a, int32x4_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<4 x !s32i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<4 x !s32i>
 // CIR: cir.store align(4) {{.*}}, {{.*}} : !s32i, !cir.ptr<!s32i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <4 x i32> {{.*}} [[B:%.*]])
@@ -605,7 +605,7 @@ void test_vst1q_lane_s32(int32_t  *a, int32x4_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_s64(
 void test_vst1q_lane_s64(int64_t  *a, int64x2_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<2 x !s64i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<2 x !s64i>
 // CIR: cir.store align(8) {{.*}}, {{.*}} : !s64i, !cir.ptr<!s64i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <2 x i64> {{.*}} [[B:%.*]])
@@ -617,7 +617,7 @@ void test_vst1q_lane_s64(int64_t  *a, int64x2_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_s8(
 void test_vst1q_lane_s8(int8_t  *a, int8x16_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<16 x !s8i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<16 x !s8i>
 // CIR: cir.store align(1) {{.*}}, {{.*}} : !s8i, !cir.ptr<!s8i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <16 x i8> {{.*}} [[B:%.*]])
@@ -629,7 +629,7 @@ void test_vst1q_lane_s8(int8_t  *a, int8x16_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_u16(
 void test_vst1q_lane_u16(uint16_t  *a, uint16x8_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<8 x !u16i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<8 x !u16i>
 // CIR: cir.store align(2) {{.*}}, {{.*}} : !u16i, !cir.ptr<!u16i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <8 x i16> {{.*}} [[B:%.*]])
@@ -641,7 +641,7 @@ void test_vst1q_lane_u16(uint16_t  *a, uint16x8_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_u32(
 void test_vst1q_lane_u32(uint32_t  *a, uint32x4_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<4 x !u32i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<4 x !u32i>
 // CIR: cir.store align(4) {{.*}}, {{.*}} : !u32i, !cir.ptr<!u32i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <4 x i32> {{.*}} [[B:%.*]])
@@ -653,7 +653,7 @@ void test_vst1q_lane_u32(uint32_t  *a, uint32x4_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_u64(
 void test_vst1q_lane_u64(uint64_t  *a, uint64x2_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<2 x !u64i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<2 x !u64i>
 // CIR: cir.store align(8) {{.*}}, {{.*}} : !u64i, !cir.ptr<!u64i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <2 x i64> {{.*}} [[B:%.*]])
@@ -665,7 +665,7 @@ void test_vst1q_lane_u64(uint64_t  *a, uint64x2_t b) {
 
 // ALL-LABEL: @test_vst1q_lane_u8(
 void test_vst1q_lane_u8(uint8_t  *a, uint8x16_t b) {
-// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !u64i] : !cir.vector<16 x !u8i>
+// CIR: {{.*}} = cir.vec.extract {{.*}}[{{.*}} : !s32i] : !cir.vector<16 x !u8i>
 // CIR: cir.store align(1) {{.*}}, {{.*}} : !u8i, !cir.ptr<!u8i>
 
 // LLVM-SAME: ptr {{.*}} [[A:%.*]], <16 x i8> {{.*}} [[B:%.*]])

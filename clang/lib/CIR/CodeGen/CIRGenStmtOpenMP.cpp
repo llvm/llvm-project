@@ -490,26 +490,52 @@ CIRGenFunction::emitOMPSectionDirective(const OMPSectionDirective &s) {
   getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP OMPSectionDirective");
   return mlir::failure();
 }
+static mlir::LogicalResult
+emitSingleClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
+                  CIRGenBuilderTy &builder, mlir::Location loc,
+                  llvm::ArrayRef<const OMPClause *> clauses,
+                  mlir::omp::SingleOperands &clauseOps) {
+  OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
+  ce.emitNowait(clauseOps);
+  return ce.emitNYI</*supported=*/OMPNowaitClause>(
+      /*nyi=*/OpenMPNYIClauseList<OMPAllocateClause, OMPCopyprivateClause,
+                                  OMPFirstprivateClause, OMPPrivateClause>{},
+      llvm::omp::Directive::OMPD_single);
+}
+
 mlir::LogicalResult
 CIRGenFunction::emitOMPSingleDirective(const OMPSingleDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP OMPSingleDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator item = queue.begin();
+
+  if (mlir::failed(checkSynthesizedClauses(*this, s, item)))
+    return mlir::failure();
+
+  mlir::omp::SingleOperands clauseOps;
+  if (mlir::failed(emitSingleClauses(*this, getCIRGenModule(), builder, begin,
+                                     item->clauses, clauseOps)))
+    return mlir::failure();
+
+  auto singleOp = mlir::omp::SingleOp::create(builder, begin, clauseOps);
+  mlir::Block &block = singleOp.getRegion().emplaceBlock();
+  const CapturedStmt *cs = s.getInnermostCapturedStmt();
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      *this, block, begin, end, [&] {
+        return emitStmt(cs->getCapturedStmt(), /*useCurrentScope=*/true);
+      });
 }
 static mlir::LogicalResult emitMasterOp(CIRGenFunction &cgf,
                                         mlir::Location begin,
                                         mlir::Location end, const Stmt *body) {
-  CIRGenBuilderTy &builder = cgf.getBuilder();
-
-  auto masterOp = mlir::omp::MasterOp::create(builder, begin);
-
+  auto masterOp = mlir::omp::MasterOp::create(cgf.getBuilder(), begin);
   mlir::Block &block = masterOp.getRegion().emplaceBlock();
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  CIRGenFunction::LexicalScope ls{cgf, begin, builder.getInsertionBlock()};
-  mlir::LogicalResult res = cgf.emitStmt(body, /*useCurrentScope=*/true);
-  mlir::omp::TerminatorOp::create(builder, end);
-  return res;
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      cgf, block, begin, end,
+      [&] { return cgf.emitStmt(body, /*useCurrentScope=*/true); });
 }
 
 mlir::LogicalResult
@@ -585,16 +611,15 @@ CIRGenFunction::emitOMPCriticalDirective(const OMPCriticalDirective &s) {
     nameAttr = mlir::FlatSymbolRefAttr::get(&getMLIRContext(), name);
   }
 
-  auto criticalOp = mlir::omp::CriticalOp::create(builder, begin, nameAttr);
-  mlir::Block &block = criticalOp.getRegion().emplaceBlock();
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  CIRGenFunction::LexicalScope ls{*this, begin, builder.getInsertionBlock()};
-
-  mlir::LogicalResult res =
-      emitStmt(s.getAssociatedStmt(), /*useCurrentScope=*/true);
-  mlir::omp::TerminatorOp::create(builder, end);
+  mlir::LogicalResult res = mlir::success();
+  mlir::omp::CriticalOp::create(
+      builder, begin, nameAttr,
+      /*bodyBuilder=*/[&](mlir::OpBuilder &b, mlir::Location loc) {
+        LexicalScope ls{*this, loc, b.getInsertionBlock()};
+        res = emitStmt(s.getAssociatedStmt(), /*useCurrentScope=*/true);
+        ls.forceCleanup();
+        mlir::omp::TerminatorOp::create(b, end);
+      });
   return res;
 }
 mlir::LogicalResult
