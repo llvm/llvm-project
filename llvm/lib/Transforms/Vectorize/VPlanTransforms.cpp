@@ -1357,6 +1357,12 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       A->getScalarType() == Def->getScalarType())
     return A;
 
+  // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
+  // scalar canonical IV.
+  VPWidenIntOrFpInductionRecipe *WidenIV;
+  if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
+    return WidenIV->getRegion()->getCanonicalIV();
+
   // Some simplifications can only be applied after unrolling. Perform them
   // below.
   if (!Plan.isUnrolled())
@@ -1367,12 +1373,6 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       all_equal(drop_begin(Def->operands())) &&
       vputils::isSingleScalar(Def->getOperand(1)))
     return Def->getOperand(1);
-
-  // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
-  // scalar canonical IV.
-  VPWidenIntOrFpInductionRecipe *WidenIV;
-  if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
-    return WidenIV->getRegion()->getCanonicalIV();
 
   // Simplify unrolled VectorPointer without offset, or with zero offset, to
   // just the pointer operand.
@@ -3444,19 +3444,13 @@ static bool handleUncountableExitsWithSideEffects(
   // Check for a single GEP for the condition load to see if we can link it to
   // a widen IV recipe with a step of 1; we're only interested in contiguous
   // accesses for the condition load right now.
-  auto *IV = cast<VPWidenInductionRecipe>(&HeaderVPBB->front());
-  if (!match(IV->getStartValue(), m_SpecificInt(0)) ||
+  VPValue *Idx;
+  VPWidenInductionRecipe *IV = nullptr;
+  if (match(Ptr, m_VPInstruction<Instruction::GetElementPtr>(m_LiveIn(),
+                                                             m_VPValue(Idx))))
+    IV = dyn_cast<VPWidenInductionRecipe>(Idx);
+  if (!IV || !match(IV->getStartValue(), m_SpecificInt(0)) ||
       !match(IV->getStepValue(), m_SpecificInt(1))) {
-    reportVectorizationFailure("Early exit loop with side effects contains "
-                               "load used by the exit condition with an "
-                               "unsupported memory access pattern",
-                               "EarlyExitSideEffectsBadLoadAccessPattern", ORE,
-                               TheLoop);
-    return false;
-  }
-
-  if (!match(Ptr, m_VPInstruction<Instruction::GetElementPtr>(
-                      m_LiveIn(), m_Specific(IV)))) {
     reportVectorizationFailure("Early exit loop with side effects contains "
                                "load used by the exit condition with an "
                                "unsupported memory access pattern",
@@ -4000,7 +3994,8 @@ tryToMatchAndCreateMulAccumulateReduction(VPReductionRecipe *Red,
   auto ExtendAndReplaceConstantOp = [](VPWidenCastRecipe *ExtA,
                                        VPWidenCastRecipe *&ExtB, VPValue *&ValB,
                                        VPWidenRecipe *Mul) {
-    if (!ExtA || ExtB || !isa<VPIRValue>(ValB))
+    if (!ExtA || ExtB || !isa<VPIRValue>(ValB) ||
+        !match(ExtA, m_ZExtOrSExt(m_VPValue())))
       return;
     Type *NarrowTy = ExtA->getOperand(0)->getScalarType();
     Instruction::CastOps ExtOpc = ExtA->getOpcode();
@@ -4238,6 +4233,20 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                     return R->isSingleScalar() == IsSingleScalar;
                   }) &&
            "all members in group must agree on IsSingleScalar");
+
+    // The address is used for the lanes of all loads in the group, so only
+    // keep flags valid for all their addresses.
+    if (auto *AddrR =
+            dyn_cast<VPRecipeWithIRFlags>(EarliestLoad->getOperand(0))) {
+      for (VPReplicateRecipe *Load : drop_begin(Group)) {
+        auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(Load->getOperand(0));
+        if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
+            vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
+          AddrR->intersectFlags(*OtherR);
+        else
+          AddrR->dropPoisonGeneratingFlags();
+      }
+    }
 
     // Create an unpredicated version of the earliest load with common
     // metadata.
@@ -5103,10 +5112,8 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
         continue;
     }
 
-    VPInstruction *RdxResult = cast<VPInstruction>(vputils::findRecipe(
-        BackedgeVal,
-        match_fn(m_VPInstruction<VPInstruction::ComputeReductionResult>())));
-
+    VPInstruction *RdxResult =
+        findSingleUser<VPInstruction::ComputeReductionResult>(BackedgeVal);
     VPValue *NewFindLastSelect = BackedgeVal;
     VPValue *SelectCond = Cond;
     if (!SentinelVal || IVOfExpressionToSink) {
@@ -6517,11 +6524,14 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       }
 
       VPBuilder Builder(&R);
-      // Create the base pointer of strided access.
+      // Create the base pointer of strided access. The access may be
+      // predicated, so the original loop may never evaluate divisions in Start.
       // TODO: reuse VPDerivedIVRecipe for base pointer computation when it
       // supports a general VPValue as the start value.
       VPValue *StartVPV =
-          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc()).expand(Start);
+          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc(),
+                         /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true)
+              .expand(Start);
       VPValue *StrideInBytes = Plan.getOrAddLiveIn(Step->getValue());
       Type *IndexTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
       assert(IndexTy == StrideInBytes->getScalarType() &&
@@ -6563,9 +6573,6 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
 
 void VPlanTransforms::expandMaskBeforeFirst(VPlan &Plan, VPCostContext &Ctx,
                                             VFRange &Range) {
-  if (Range.Start.isScalar())
-    return;
-
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
            vp_depth_first_deep(Plan.getVectorLoopRegion()->getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {
@@ -6587,7 +6594,8 @@ void VPlanTransforms::expandMaskBeforeFirst(VPlan &Plan, VPCostContext &Ctx,
                Ctx.TTI.getIntrinsicInstrCost(CttzElts, Ctx.CostKind) +
                    Ctx.TTI.getIntrinsicInstrCost(ActiveLaneMask, Ctx.CostKind);
       };
-      if (LoopVectorizationPlanner::getDecisionAndClampRange(IsCheap, Range))
+      if (!Range.Start.isScalar() &&
+          LoopVectorizationPlanner::getDecisionAndClampRange(IsCheap, Range))
         continue;
 
       VPBuilder Builder(BeforeFirst);

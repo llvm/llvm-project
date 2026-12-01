@@ -5476,6 +5476,19 @@ static void buildDependences(const OMPExecutableDirective &S,
   }
 }
 
+/// Add the address of the temporary \p PrivatePtr as an argument for a call to
+/// a task's privates mapping function. The mapping function takes its arguments
+/// as pointers in the default address space, which is not necessarily the one
+/// that allocas are in.
+static void addTaskPrivatesMapArg(CodeGenFunction &CGF, RawAddress PrivatePtr,
+                                  SmallVectorImpl<llvm::Value *> &CallArgs,
+                                  SmallVectorImpl<llvm::Type *> &ParamTypes) {
+  llvm::Value *Arg = CGF.Builder.CreatePointerBitCastOrAddrSpaceCast(
+      PrivatePtr.getPointer(), CGF.DefaultPtrTy);
+  CallArgs.push_back(Arg);
+  ParamTypes.push_back(Arg->getType());
+}
+
 void CodeGenFunction::EmitOMPTaskBasedDirective(
     const OMPExecutableDirective &S, const OpenMPDirectiveKind CapturedRegion,
     const RegionCodeGenTy &BodyGen, const TaskGenTy &TaskGen,
@@ -5672,8 +5685,7 @@ void CodeGenFunction::EmitOMPTaskBasedDirective(
         RawAddress PrivatePtr = CGF.CreateMemTempWithoutCast(
             CGF.getContext().getPointerType(E->getType()), ".priv.ptr.addr");
         PrivatePtrs.emplace_back(VD, PrivatePtr);
-        CallArgs.push_back(PrivatePtr.getPointer());
-        ParamTypes.push_back(PrivatePtr.getType());
+        addTaskPrivatesMapArg(CGF, PrivatePtr, CallArgs, ParamTypes);
       }
       for (const Expr *E : Data.FirstprivateVars) {
         const auto *VD = cast<DeclRefExpr>(E)->getDecl();
@@ -5682,8 +5694,7 @@ void CodeGenFunction::EmitOMPTaskBasedDirective(
             ".firstpriv.ptr.addr");
         PrivatePtrs.emplace_back(VD, PrivatePtr);
         FirstprivatePtrs.emplace_back(VD, PrivatePtr);
-        CallArgs.push_back(PrivatePtr.getPointer());
-        ParamTypes.push_back(PrivatePtr.getType());
+        addTaskPrivatesMapArg(CGF, PrivatePtr, CallArgs, ParamTypes);
       }
       for (const Expr *E : Data.LastprivateVars) {
         const auto *VD = cast<DeclRefExpr>(E)->getDecl();
@@ -5691,8 +5702,7 @@ void CodeGenFunction::EmitOMPTaskBasedDirective(
             CGF.getContext().getPointerType(E->getType()),
             ".lastpriv.ptr.addr");
         PrivatePtrs.emplace_back(VD, PrivatePtr);
-        CallArgs.push_back(PrivatePtr.getPointer());
-        ParamTypes.push_back(PrivatePtr.getType());
+        addTaskPrivatesMapArg(CGF, PrivatePtr, CallArgs, ParamTypes);
       }
       for (const VarDecl *VD : Data.PrivateLocals) {
         QualType Ty = VD->getType().getNonReferenceType();
@@ -5708,8 +5718,7 @@ void CodeGenFunction::EmitOMPTaskBasedDirective(
         if (Result.second == false)
           *Result.first = std::make_pair(
               VD, std::make_pair(PrivatePtr, Address::invalid()));
-        CallArgs.push_back(PrivatePtr.getPointer());
-        ParamTypes.push_back(PrivatePtr.getType());
+        addTaskPrivatesMapArg(CGF, PrivatePtr, CallArgs, ParamTypes);
       }
       auto *CopyFnTy = llvm::FunctionType::get(CGF.Builder.getVoidTy(),
                                                ParamTypes, /*isVarArg=*/false);
@@ -6017,8 +6026,7 @@ void CodeGenFunction::EmitOMPTargetTaskBasedDirective(
             CGF.getContext().getPointerType(E->getType()),
             ".firstpriv.ptr.addr");
         PrivatePtrs.emplace_back(VD, PrivatePtr);
-        CallArgs.push_back(PrivatePtr.getPointer());
-        ParamTypes.push_back(PrivatePtr.getType());
+        addTaskPrivatesMapArg(CGF, PrivatePtr, CallArgs, ParamTypes);
       }
       auto *CopyFnTy = llvm::FunctionType::get(CGF.Builder.getVoidTy(),
                                                ParamTypes, /*isVarArg=*/false);
@@ -6274,18 +6282,40 @@ void CodeGenFunction::EmitOMPTaskgroupDirective(
 }
 
 void CodeGenFunction::EmitOMPFlushDirective(const OMPFlushDirective &S) {
-  llvm::AtomicOrdering AO = S.getSingleClause<OMPFlushClause>()
-                                ? llvm::AtomicOrdering::NotAtomic
-                                : llvm::AtomicOrdering::AcquireRelease;
-  CGM.getOpenMPRuntime().emitFlush(
-      *this,
-      [&S]() -> ArrayRef<const Expr *> {
-        if (const auto *FlushClause = S.getSingleClause<OMPFlushClause>())
-          return llvm::ArrayRef(FlushClause->varlist_begin(),
-                                FlushClause->varlist_end());
-        return {};
-      }(),
-      S.getBeginLoc(), AO);
+  // A flush with no list and no memory-order clause is seq_cst, except in
+  // OpenMP 5.0 (2.17.8), where it behaves as acq_rel. Before 5.0 there were no
+  // memory-order clauses and it was a full flush; from 5.1 (2.19.8) it is
+  // seq_cst again.
+  llvm::AtomicOrdering AO = CGM.getLangOpts().OpenMP == 50
+                                ? llvm::AtomicOrdering::AcquireRelease
+                                : llvm::AtomicOrdering::SequentiallyConsistent;
+  ArrayRef<const Expr *> List;
+  for (const OMPClause *C : S.clauses()) {
+    switch (C->getClauseKind()) {
+    case OMPC_flush: {
+      // A flush with a list is a strong flush.
+      const auto *FC = cast<OMPFlushClause>(C);
+      List = llvm::ArrayRef(FC->varlist_begin(), FC->varlist_end());
+      AO = llvm::AtomicOrdering::NotAtomic;
+      break;
+    }
+    case OMPC_acq_rel:
+      AO = llvm::AtomicOrdering::AcquireRelease;
+      break;
+    case OMPC_acquire:
+      AO = llvm::AtomicOrdering::Acquire;
+      break;
+    case OMPC_release:
+      AO = llvm::AtomicOrdering::Release;
+      break;
+    case OMPC_seq_cst:
+      AO = llvm::AtomicOrdering::SequentiallyConsistent;
+      break;
+    default:
+      llvm_unreachable("unexpected clause on flush");
+    }
+  }
+  CGM.getOpenMPRuntime().emitFlush(*this, List, S.getBeginLoc(), AO);
 }
 
 void CodeGenFunction::EmitOMPDepobjDirective(const OMPDepobjDirective &S) {
@@ -6989,7 +7019,7 @@ static void emitOMPAtomicReadExpr(CodeGenFunction &CGF, llvm::AtomicOrdering AO,
 
 static void emitOMPAtomicWriteExpr(CodeGenFunction &CGF,
                                    llvm::AtomicOrdering AO, const Expr *X,
-                                   const Expr *E, SourceLocation Loc) {
+                                   const Expr *E) {
   // x = expr;
   assert(X->isLValue() && "X of 'omp atomic write' is not lvalue");
   emitSimpleAtomicStore(CGF, AO, CGF.EmitLValue(X), CGF.EmitAnyExpr(E));
@@ -7355,7 +7385,7 @@ static void emitOMPAtomicExpr(CodeGenFunction &CGF, OpenMPClauseKind Kind,
     emitOMPAtomicReadExpr(CGF, AO, X, V, Loc);
     break;
   case OMPC_write:
-    emitOMPAtomicWriteExpr(CGF, AO, X, E, Loc);
+    emitOMPAtomicWriteExpr(CGF, AO, X, E);
     break;
   case OMPC_unknown:
   case OMPC_update:
