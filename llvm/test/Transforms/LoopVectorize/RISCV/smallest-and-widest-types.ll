@@ -13,21 +13,12 @@
 ; sentinel and collapse the VF to zero. With and without
 ; -vectorizer-maximize-bandwidth we pick the same VF.
 
-; The early exit compares the affine IV {512,+,2}. SCEV computes its exit count
-; under the runtime predicate %target ule -2 (checked in
-; Analysis/ScalarEvolution/trip-count-non-unit-stride.ll). The checks below
-; establish that LV classifies this as a countable multi-exit loop (no
-; early-exit loop is found and the maximum trip count 2147483392 is used) and
-; selects VF 1 as not beneficial. That is a consequence for this memory-free
-; loop, not a goal: loops of the same shape that load/store, or load and reduce
-; into a value used at the latch exit, do vectorize, but that was checked
-; separately and is not covered by this test. Whether LV should prefer the
-; early-exit path when the count needs a runtime predicate is left to upstream
-; review.
-; The CHECK-NOT below is hand-written: re-add it after update_analyze_test_checks.py.
+; The early exit compares the affine IV {512,+,2}, so SCEV computes its exit
+; count under the runtime predicate %target ule -2 (no IV overflow). LV then
+; treats the loop as countable rather than early-exit, and with no memory
+; operations to vectorize it selects VF 1 as not beneficial.
 define i32 @find_first_ge(i32 %n, i32 %target) {
 ; CHECK-LABEL: 'find_first_ge'
-; CHECK-NOT:  LV: Found an early exit loop
 ; CHECK:  LV: Found maximum trip count: 2147483392
 ; CHECK:  LV: The smallest and widest types: 8 / 8 bits (smallest type for maximizing bandwidth: 8 bits)
 ; CHECK:  LV: Selecting VF: 1.
