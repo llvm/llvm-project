@@ -55,16 +55,16 @@ define void @init_array_of_ptrs_to_structs_interleave4(ptr noalias %arc_ptrs, pt
 ; CHECK-NEXT:    mov w10, #72 // =0x48
 ; CHECK-NEXT:    lsr x8, x8, #4
 ; CHECK-NEXT:    index z0.d, x1, x10
-; CHECK-NEXT:    rdvl x10, #9
-; CHECK-NEXT:    rdvl x11, #27
-; CHECK-NEXT:    mov z4.d, x10
+; CHECK-NEXT:    rdvl x10, #27
+; CHECK-NEXT:    rdvl x11, #18
+; CHECK-NEXT:    mov z2.d, x10
 ; CHECK-NEXT:    mul x8, x8, x9
 ; CHECK-NEXT:    mov w9, #2147483647 // =0x7fffffff
-; CHECK-NEXT:    mov z2.d, x11
+; CHECK-NEXT:    mov z3.d, x11
 ; CHECK-NEXT:    inch x9
 ; CHECK-NEXT:    mov z1.d, x8
-; CHECK-NEXT:    rdvl x8, #18
-; CHECK-NEXT:    mov z3.d, x8
+; CHECK-NEXT:    rdvl x8, #9
+; CHECK-NEXT:    mov z4.d, x8
 ; CHECK-NEXT:    and x8, x9, x2
 ; CHECK-NEXT:    sub x8, x8, x2
 ; CHECK-NEXT:  .LBB1_1: // %vector.body

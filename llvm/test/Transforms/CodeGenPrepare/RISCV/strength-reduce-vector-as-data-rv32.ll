@@ -12,11 +12,11 @@ define void @init_array_of_ptrs_to_structs(ptr noalias %arc_ptrs, ptr %arc_new, 
 ; CHECK-NEXT:    [[DOTNOT:%.*]] = sub nsw i32 0, [[STEP]]
 ; CHECK-NEXT:    [[N_VEC:%.*]] = and i32 [[DOTNOT]], [[NUM_ARCS]]
 ; CHECK-NEXT:    [[SV:%.*]] = tail call <vscale x 4 x i32> @llvm.stepvector.nxv4i32()
+; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 4 x i32> poison, i32 [[STEP]], i64 0
+; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 4 x i32> [[DOTSPLATINSERT]], <vscale x 4 x i32> poison, <vscale x 4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP0:%.*]] = mul <vscale x 4 x i32> [[SV]], splat (i32 72)
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[ARC_NEW]], <vscale x 4 x i32> [[TMP0]]
-; CHECK-NEXT:    [[TMP2:%.*]] = mul i32 [[STEP]], 72
-; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 4 x i32> poison, i32 [[TMP2]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 4 x i32> [[DOTSPLATINSERT]], <vscale x 4 x i32> poison, <vscale x 4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = mul <vscale x 4 x i32> [[DOTSPLAT]], splat (i32 72)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -25,7 +25,7 @@ define void @init_array_of_ptrs_to_structs(ptr noalias %arc_ptrs, ptr %arc_new, 
 ; CHECK-NEXT:    [[ADDR:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[ARC_PTRS]], i32 [[INDEX]]
 ; CHECK-NEXT:    store <vscale x 4 x ptr> [[VEC_LSR_PHI]], ptr [[ADDR]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], [[STEP]]
-; CHECK-NEXT:    [[TMP3]] = getelementptr i8, <vscale x 4 x ptr> [[VEC_LSR_PHI]], <vscale x 4 x i32> [[DOTSPLAT]]
+; CHECK-NEXT:    [[TMP3]] = getelementptr i8, <vscale x 4 x ptr> [[VEC_LSR_PHI]], <vscale x 4 x i32> [[TMP2]]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]]
 ; CHECK:       [[MIDDLE_BLOCK]]:

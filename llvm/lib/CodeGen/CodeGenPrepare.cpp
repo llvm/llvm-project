@@ -8738,41 +8738,14 @@ static bool strengthReduceVectorPhiUsers(PHINode *Phi, LoopInfo *LI) {
   if (!match(Step, m_OneUse(m_c_Add(m_Specific(Phi), m_Value(LoopStride)))))
     return false;
 
-  unsigned NumStructs = 1;
-  Value *ShiftedVScale = LoopStride;
-  unsigned DepthLimit = 4;
-  SmallDenseMap<Value *, unsigned> Offsets;
-  if (match(LoopStride, m_c_Add(m_Value(LoopStride),
-                                m_Value(ShiftedVScale, m_Splat(m_Value())))))
-    while (--DepthLimit) {
-      Offsets.insert({LoopStride, NumStructs});
-      NumStructs++;
-      if (!match(LoopStride,
-                 m_c_Add(m_Value(LoopStride), m_Specific(ShiftedVScale))))
-        break;
-    }
-
-  if (!DepthLimit)
-    return false;
-
-  // Make sure the loop stride matches the pointer stride.
-  auto EltCnt = cast<VectorType>(Phi->getType())->getElementCount();
-  const APInt *ShiftAmt = nullptr;
-  Value *PtrStride = nullptr;
-  if (!match(
-          LoopStride,
-          m_Splat(m_Value(PtrStride, m_Shl(m_VScale(), m_APInt(ShiftAmt))))) ||
-      (1ULL << ShiftAmt->getZExtValue()) != EltCnt.getKnownMinValue() ||
-      LoopStride != ShiftedVScale)
-    return false;
-
+  // TODO: Support a stride with multiple operations inside the loop.
   // Make sure the stride isn't defined inside the loop, so we don't have to
   // worry about dominance.
-  if (L->contains(cast<Instruction>(PtrStride)))
+  if (!L->isLoopInvariant(LoopStride))
     return false;
 
-  // For the simplest case, we're only interested if the phi has two users;
-  // The Step forming the incoming value for the backedge, and a GEP.
+  // Check that the only users of the phi are the step and GEPs with a common
+  // source size.
   struct OffsetGEP {
     GetElementPtrInst *GEP;
     Value *Offset;
@@ -8792,8 +8765,8 @@ static bool strengthReduceVectorPhiUsers(PHINode *Phi, LoopInfo *LI) {
     if (match(U, m_OneUse(m_c_Add(m_Specific(Phi), m_Value(Offset)))))
       U = *(cast<Instruction>(U)->user_begin());
 
-    // Make sure any offset is one we already know about
-    if (Offset && !Offsets.contains(Offset))
+    // TODO: Support more offset operations inside the loop.
+    if (Offset && !L->isLoopInvariant(Offset))
       return false;
 
     // We're only interested in single index GEPs
@@ -8801,18 +8774,22 @@ static bool strengthReduceVectorPhiUsers(PHINode *Phi, LoopInfo *LI) {
     if (!GEP || GEP->getNumOperands() != 2)
       return false;
 
+    // TODO: Just check the addrspace is the same? We will still have a
+    //       vector of pointers with the same VF as the phi regardless of
+    //       the source type.
     Type *GepTy = GEP->getType();
     if (CommonTy && (GepTy != CommonTy))
       return false;
 
     CommonTy = GepTy;
 
+    // TODO: Allow different bases? As long as the access size is the same,
+    //       it shouldn't matter.
     // Reject if the base isn't loop invariant, or if different GEPs have
     // different bases.
     Value *Base = GEP->getOperand(0);
     if (!L->isLoopInvariant(Base) || (CommonBase && CommonBase != Base))
       return false;
-
     CommonBase = Base;
 
     // Check that the source type size is also the same.
@@ -8831,32 +8808,26 @@ static bool strengthReduceVectorPhiUsers(PHINode *Phi, LoopInfo *LI) {
   if (Candidates.empty())
     return false;
 
-  // Multiply the start by the size of the struct, and add the base pointer.
+  // Multiply the start by the size of the elements in bytes, and add the base
+  // pointer to form the new starting value.
   IRBuilder<> PHBuilder(PreHeader->getTerminator());
-  Value *StructSize = ConstantInt::get(ITy, CommonSize);
+  Value *EltSize = ConstantInt::get(ITy, CommonSize);
   Value *SizeSplat =
-      PHBuilder.CreateVectorSplat(VTy->getElementCount(), StructSize);
+      PHBuilder.CreateVectorSplat(VTy->getElementCount(), EltSize);
   Value *NewStart = PHBuilder.CreateMul(Start, SizeSplat);
   NewStart = PHBuilder.CreatePtrAdd(CommonBase, NewStart);
 
-  // Create a new step based on the total size of all struct addresses per
-  // iteration.
-  Value *StructStride = PHBuilder.CreateMul(PtrStride, StructSize);
-  Value *TotalStride = StructStride;
-  if (NumStructs > 1)
-    TotalStride =
-        PHBuilder.CreateMul(TotalStride, ConstantInt::get(ITy, NumStructs));
-  TotalStride =
-      PHBuilder.CreateVectorSplat(VTy->getElementCount(), TotalStride);
-
+  // Create a new stride based by multiplying the previous stride by the size
+  // of the addressed objects.
+  Value *NewStride = PHBuilder.CreateMul(LoopStride, SizeSplat);
   IRBuilder<> LBuilder(Phi);
   PHINode *NewPhi = LBuilder.CreatePHI(CommonTy, 2, "vec.lsr.phi");
   LBuilder.SetInsertPoint(cast<Instruction>(Step));
-  TotalStride = LBuilder.CreatePtrAdd(NewPhi, TotalStride);
+  NewStride = LBuilder.CreatePtrAdd(NewPhi, NewStride);
 
   // Set up the new PHI.
   NewPhi->addIncoming(NewStart, PreHeader);
-  NewPhi->addIncoming(TotalStride, Latch);
+  NewPhi->addIncoming(NewStride, Latch);
 
   // Replace the GEP with the new phi, or with a new ptradd based on the new phi
   // if the original had an offset.
@@ -8864,16 +8835,13 @@ static bool strengthReduceVectorPhiUsers(PHINode *Phi, LoopInfo *LI) {
     Value *NewBase = NewPhi;
     if (Offset) {
       LBuilder.SetInsertPoint(GEP);
-      unsigned MulBy = NumStructs - Offsets.at(Offset);
-      Value *Index =
-          PHBuilder.CreateMul(StructStride, ConstantInt::get(ITy, MulBy));
-      Index = PHBuilder.CreateVectorSplat(VTy->getElementCount(), Index);
-      NewBase = LBuilder.CreatePtrAdd(NewBase, Index);
+      NewBase = LBuilder.CreatePtrAdd(NewBase,
+                                      PHBuilder.CreateMul(Offset, SizeSplat));
     }
     GEP->replaceAllUsesWith(NewBase);
   }
 
-  // Remove old phi, gep, and step.
+  // Remove old phi.
   Phi->replaceAllUsesWith(llvm::PoisonValue::get(Phi->getType()));
   llvm::RecursivelyDeleteTriviallyDeadInstructions(Phi);
 

@@ -11,11 +11,11 @@ define void @init_array_of_ptrs_to_structs(ptr noalias %arc_ptrs, ptr %arc_new, 
 ; CHECK-NEXT:    [[DOTNOT:%.*]] = sub nsw i64 0, [[STEP]]
 ; CHECK-NEXT:    [[N_VEC:%.*]] = and i64 [[DOTNOT]], [[NUM_ARCS]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = tail call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
+; CHECK-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[STEP]], i64 0
+; CHECK-NEXT:    [[DOTSPLAT2:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT1]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP1:%.*]] = mul <vscale x 2 x i64> [[TMP0]], splat (i64 72)
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[ARC_NEW]], <vscale x 2 x i64> [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = mul i64 [[STEP]], 72
-; CHECK-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP3]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT2:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT1]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = mul <vscale x 2 x i64> [[DOTSPLAT2]], splat (i64 72)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -26,7 +26,7 @@ define void @init_array_of_ptrs_to_structs(ptr noalias %arc_ptrs, ptr %arc_new, 
 ; CHECK-NEXT:    [[TMP7:%.*]] = tail call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP8:%.*]] = shl nuw nsw i64 [[TMP7]], 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP8]]
-; CHECK-NEXT:    [[TMP9]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> [[DOTSPLAT2]]
+; CHECK-NEXT:    [[TMP9]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> [[TMP3]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
@@ -68,11 +68,11 @@ define void @init_array_of_ptrs_to_structs_nonzero_start(ptr noalias %ptrs.to.st
 ; CHECK-NEXT:    [[START_INDEX_INSERT:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[START_INDEX]], i64 0
 ; CHECK-NEXT:    [[START_INDEX_SPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[START_INDEX_INSERT]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[OFFSET_START:%.*]] = add <vscale x 2 x i64> [[STEPVEC]], [[START_INDEX_SPLAT]]
+; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[STRIDE]], i64 0
+; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP0:%.*]] = mul <vscale x 2 x i64> [[OFFSET_START]], splat (i64 72)
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[STRUCT_ARRAY]], <vscale x 2 x i64> [[TMP0]]
-; CHECK-NEXT:    [[TMP2:%.*]] = mul i64 [[STRIDE]], 72
-; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP2]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = mul <vscale x 2 x i64> [[DOTSPLAT]], splat (i64 72)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -83,7 +83,7 @@ define void @init_array_of_ptrs_to_structs_nonzero_start(ptr noalias %ptrs.to.st
 ; CHECK-NEXT:    [[TMP3:%.*]] = tail call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP4:%.*]] = shl nuw nsw i64 [[TMP3]], 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP4]]
-; CHECK-NEXT:    [[TMP5]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> [[DOTSPLAT]]
+; CHECK-NEXT:    [[TMP5]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> [[TMP2]]
 ; CHECK-NEXT:    [[EXIT_COND:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[NUM_STRUCTS]]
 ; CHECK-NEXT:    br i1 [[EXIT_COND]], label %[[EXIT:.*]], label %[[VECTOR_BODY]]
 ; CHECK:       [[EXIT]]:
@@ -131,21 +131,13 @@ define void @init_array_of_ptrs_to_structs_interleave4(ptr noalias %arc_ptrs, pt
 ; CHECK-NEXT:    [[TMP5:%.*]] = tail call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
 ; CHECK-NEXT:    [[INVARIANT_OP27:%.*]] = add nuw <vscale x 2 x i64> [[BROADCAST_SPLAT]], [[BROADCAST_SPLAT]]
 ; CHECK-NEXT:    [[INVARIANT_OP28:%.*]] = add nuw <vscale x 2 x i64> [[INVARIANT_OP27]], [[BROADCAST_SPLAT]]
+; CHECK-NEXT:    [[INVARIANT_OP29:%.*]] = add nuw <vscale x 2 x i64> [[INVARIANT_OP28]], [[BROADCAST_SPLAT]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = mul <vscale x 2 x i64> [[TMP5]], splat (i64 72)
 ; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr i8, ptr [[ARC_NEW]], <vscale x 2 x i64> [[TMP17]]
-; CHECK-NEXT:    [[TMP19:%.*]] = mul i64 [[TMP1]], 72
-; CHECK-NEXT:    [[TMP20:%.*]] = mul i64 [[TMP19]], 4
-; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP20]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP21:%.*]] = mul i64 [[TMP19]], 3
-; CHECK-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP21]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT2:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT1]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP23:%.*]] = mul i64 [[TMP19]], 2
-; CHECK-NEXT:    [[DOTSPLATINSERT3:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP23]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT4:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT3]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP24:%.*]] = mul i64 [[TMP19]], 1
-; CHECK-NEXT:    [[DOTSPLATINSERT5:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP24]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT6:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT5]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[DOTSPLAT6:%.*]] = mul <vscale x 2 x i64> [[INVARIANT_OP29]], splat (i64 72)
+; CHECK-NEXT:    [[DOTSPLAT2:%.*]] = mul <vscale x 2 x i64> [[INVARIANT_OP28]], splat (i64 72)
+; CHECK-NEXT:    [[DOTSPLAT4:%.*]] = mul <vscale x 2 x i64> [[INVARIANT_OP27]], splat (i64 72)
+; CHECK-NEXT:    [[TMP21:%.*]] = mul <vscale x 2 x i64> [[BROADCAST_SPLAT]], splat (i64 72)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[LSR_IV36:%.*]] = phi ptr [ [[SCEVGEP37:%.*]], %[[VECTOR_BODY]] ], [ [[ARC_PTRS]], %[[ENTRY]] ]
@@ -155,7 +147,7 @@ define void @init_array_of_ptrs_to_structs_interleave4(ptr noalias %arc_ptrs, pt
 ; CHECK-NEXT:    [[STEP_ADD_3_REASS:%.*]] = add nuw <vscale x 2 x i64> poison, [[INVARIANT_OP27]]
 ; CHECK-NEXT:    [[STEP_ADD_3_REASS1:%.*]] = add nuw <vscale x 2 x i64> poison, [[INVARIANT_OP28]]
 ; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[ARC_NEW]], <vscale x 2 x i64> poison
-; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP10]], <vscale x 2 x i64> [[DOTSPLAT6]]
+; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP10]], <vscale x 2 x i64> [[TMP21]]
 ; CHECK-NEXT:    [[WIDE_GEP11:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[ARC_NEW]], <vscale x 2 x i64> [[STEP_ADD_2_REASS]]
 ; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP10]], <vscale x 2 x i64> [[DOTSPLAT4]]
 ; CHECK-NEXT:    [[WIDE_GEP12:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[ARC_NEW]], <vscale x 2 x i64> [[STEP_ADD_3_REASS]]
@@ -174,7 +166,7 @@ define void @init_array_of_ptrs_to_structs_interleave4(ptr noalias %arc_ptrs, pt
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[TMP25]], ptr [[SCEVGEP40]], align 8
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[TMP26]], ptr [[SCEVGEP39]], align 8
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[TMP28]], ptr [[SCEVGEP38]], align 8
-; CHECK-NEXT:    [[TMP22]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP10]], <vscale x 2 x i64> [[DOTSPLAT]]
+; CHECK-NEXT:    [[TMP22]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP10]], <vscale x 2 x i64> [[DOTSPLAT6]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = tail call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP13:%.*]] = shl nuw nsw i64 [[TMP12]], 3
 ; CHECK-NEXT:    [[LSR_IV_NEXT35]] = sub i64 [[LSR_IV34]], [[TMP13]]
@@ -439,11 +431,11 @@ define void @update_first_elt_of_strided_structs(ptr noalias %struct_ptr, i64 %n
 ; CHECK-NEXT:    [[DOTNOT:%.*]] = sub nsw i64 0, [[STEP]]
 ; CHECK-NEXT:    [[N_VEC:%.*]] = and i64 [[DOTNOT]], [[NUM]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = tail call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
+; CHECK-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[STEP]], i64 0
+; CHECK-NEXT:    [[DOTSPLAT1:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT1]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP4:%.*]] = mul <vscale x 2 x i64> [[TMP0]], splat (i64 72)
 ; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[STRUCT_PTR]], <vscale x 2 x i64> [[TMP4]]
-; CHECK-NEXT:    [[TMP7:%.*]] = mul i64 [[STEP]], 72
-; CHECK-NEXT:    [[DOTSPLATINSERT1:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP7]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT1:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT1]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP7:%.*]] = mul <vscale x 2 x i64> [[DOTSPLAT1]], splat (i64 72)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -455,7 +447,7 @@ define void @update_first_elt_of_strided_structs(ptr noalias %struct_ptr, i64 %n
 ; CHECK-NEXT:    [[TMP1:%.*]] = tail call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP2:%.*]] = shl nuw nsw i64 [[TMP1]], 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP2]]
-; CHECK-NEXT:    [[TMP6]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP]], <vscale x 2 x i64> [[DOTSPLAT1]]
+; CHECK-NEXT:    [[TMP6]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP]], <vscale x 2 x i64> [[TMP7]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP3]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
@@ -656,11 +648,11 @@ define void @init_array_of_ptrs_to_i24(ptr noalias %arc_ptrs, ptr %arc_new, i64 
 ; CHECK-NEXT:    [[DOTNOT:%.*]] = sub nsw i64 0, [[STEP]]
 ; CHECK-NEXT:    [[N_VEC:%.*]] = and i64 [[DOTNOT]], [[NUM_ARCS]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = tail call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
+; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[STEP]], i64 0
+; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP1:%.*]] = mul <vscale x 2 x i64> [[TMP0]], splat (i64 4)
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[ARC_NEW]], <vscale x 2 x i64> [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = mul i64 [[STEP]], 4
-; CHECK-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP3]], i64 0
-; CHECK-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[DOTSPLATINSERT]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = mul <vscale x 2 x i64> [[DOTSPLAT]], splat (i64 4)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -671,7 +663,7 @@ define void @init_array_of_ptrs_to_i24(ptr noalias %arc_ptrs, ptr %arc_new, i64 
 ; CHECK-NEXT:    [[TMP5:%.*]] = tail call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP6:%.*]] = shl nuw nsw i64 [[TMP5]], 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP6]]
-; CHECK-NEXT:    [[TMP7]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> [[DOTSPLAT]]
+; CHECK-NEXT:    [[TMP7]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> [[TMP3]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
@@ -815,13 +807,15 @@ define void @single_store_multiple_stride_adds(ptr %base, ptr %out, i64 %count) 
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[VSCALE:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[STRIDE:%.*]] = shl i64 [[VSCALE]], 1
+; CHECK-NEXT:    [[INS:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[STRIDE]], i64 0
+; CHECK-NEXT:    [[SPLAT1:%.*]] = shufflevector <vscale x 2 x i64> [[INS]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[STRIDE2:%.*]] = add <vscale x 2 x i64> [[SPLAT1]], [[SPLAT1]]
+; CHECK-NEXT:    [[STRIDE3:%.*]] = add <vscale x 2 x i64> [[STRIDE2]], [[SPLAT1]]
+; CHECK-NEXT:    [[STRIDE4:%.*]] = add <vscale x 2 x i64> [[STRIDE3]], [[SPLAT1]]
 ; CHECK-NEXT:    [[START:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul <vscale x 2 x i64> [[START]], splat (i64 8)
 ; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[BASE]], <vscale x 2 x i64> [[TMP5]]
-; CHECK-NEXT:    [[TMP2:%.*]] = mul i64 [[STRIDE]], 8
-; CHECK-NEXT:    [[TMP3:%.*]] = mul i64 [[TMP2]], 4
-; CHECK-NEXT:    [[INS:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[TMP3]], i64 0
-; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[INS]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[SPLAT:%.*]] = mul <vscale x 2 x i64> [[STRIDE4]], splat (i64 8)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -877,14 +871,17 @@ define void @depth_limit_test(ptr %base, ptr %out, i64 %count) #0 {
 ; CHECK-NEXT:    [[STRIDE4:%.*]] = add <vscale x 2 x i64> [[STRIDE3]], [[SPLAT]]
 ; CHECK-NEXT:    [[STRIDE5:%.*]] = add <vscale x 2 x i64> [[STRIDE4]], [[SPLAT]]
 ; CHECK-NEXT:    [[START:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
+; CHECK-NEXT:    [[TMP4:%.*]] = mul <vscale x 2 x i64> [[START]], splat (i64 8)
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr i8, ptr [[BASE]], <vscale x 2 x i64> [[TMP4]]
+; CHECK-NEXT:    [[TMP2:%.*]] = mul <vscale x 2 x i64> [[STRIDE5]], splat (i64 8)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[DATA_PHI:%.*]] = phi <vscale x 2 x i64> [ [[START]], %[[ENTRY]] ], [ [[STEP:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[DATA_GEP:%.*]] = getelementptr i64, ptr [[BASE]], <vscale x 2 x i64> [[DATA_PHI]]
+; CHECK-NEXT:    [[DATA_GEP:%.*]] = phi <vscale x 2 x ptr> [ [[TMP5]], %[[ENTRY]] ], [ [[TMP3:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[DATA_GEP1:%.*]] = getelementptr i64, ptr [[BASE]], <vscale x 2 x i64> poison
 ; CHECK-NEXT:    [[ADDR_GEP:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[DATA_GEP]], ptr [[ADDR_GEP]], align 16
-; CHECK-NEXT:    [[STEP]] = add <vscale x 2 x i64> [[DATA_PHI]], [[STRIDE5]]
+; CHECK-NEXT:    [[TMP3]] = getelementptr i8, <vscale x 2 x ptr> [[DATA_GEP]], <vscale x 2 x i64> [[TMP2]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP1:%.*]] = shl i64 [[TMP0]], 1
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], [[TMP1]]
@@ -927,17 +924,21 @@ define void @unknown_offset(ptr %base, ptr %out, i64 %count) #0 {
 ; CHECK-NEXT:    [[VSCALE:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[STRIDE:%.*]] = shl i64 [[VSCALE]], 1
 ; CHECK-NEXT:    [[INS:%.*]] = insertelement <vscale x 2 x i64> poison, i64 [[STRIDE]], i64 0
-; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 2 x i64> [[INS]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[SPLAT1:%.*]] = shufflevector <vscale x 2 x i64> [[INS]], <vscale x 2 x i64> poison, <vscale x 2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[START:%.*]] = call <vscale x 2 x i64> @llvm.stepvector.nxv2i64()
+; CHECK-NEXT:    [[TMP5:%.*]] = mul <vscale x 2 x i64> [[START]], splat (i64 8)
+; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[BASE]], <vscale x 2 x i64> [[TMP5]]
+; CHECK-NEXT:    [[SPLAT:%.*]] = mul <vscale x 2 x i64> [[SPLAT1]], splat (i64 8)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[DATA_PHI:%.*]] = phi <vscale x 2 x i64> [ [[START]], %[[ENTRY]] ], [ [[STEP:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[OFFSET:%.*]] = add <vscale x 2 x i64> [[DATA_PHI]], splat (i64 1)
+; CHECK-NEXT:    [[VEC_LSR_PHI:%.*]] = phi <vscale x 2 x ptr> [ [[TMP6]], %[[ENTRY]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[OFFSET:%.*]] = add <vscale x 2 x i64> poison, splat (i64 1)
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> splat (i64 8)
 ; CHECK-NEXT:    [[DATA_GEP:%.*]] = getelementptr i64, ptr [[BASE]], <vscale x 2 x i64> [[OFFSET]]
 ; CHECK-NEXT:    [[ADDR_GEP:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[IV]]
-; CHECK-NEXT:    store <vscale x 2 x ptr> [[DATA_GEP]], ptr [[ADDR_GEP]], align 16
-; CHECK-NEXT:    [[STEP]] = add <vscale x 2 x i64> [[DATA_PHI]], [[SPLAT]]
+; CHECK-NEXT:    store <vscale x 2 x ptr> [[TMP3]], ptr [[ADDR_GEP]], align 16
+; CHECK-NEXT:    [[TMP4]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> [[SPLAT]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP1:%.*]] = shl i64 [[TMP0]], 1
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], [[TMP1]]
@@ -970,9 +971,9 @@ exit:
   ret void
 }
 
-define void @scalable_source_type(ptr %base, ptr %out, i64 %count) {
+define void @scalable_source_type(ptr %base, ptr %out, i64 %count) #0 {
 ; CHECK-LABEL: define void @scalable_source_type(
-; CHECK-SAME: ptr [[BASE:%.*]], ptr [[OUT:%.*]], i64 [[COUNT:%.*]]) {
+; CHECK-SAME: ptr [[BASE:%.*]], ptr [[OUT:%.*]], i64 [[COUNT:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[VSCALE:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[STRIDE:%.*]] = shl i64 [[VSCALE]], 1
