@@ -210,8 +210,7 @@ define i16 @uniform_usubsat_as_bithack_i16(i16 inreg %x) {
 ; GFX6-LABEL: uniform_usubsat_as_bithack_i16:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-NEXT:    s_sext_i32_i16 s4, s16
-; GFX6-NEXT:    s_ashr_i32 s4, s4, 15
+; GFX6-NEXT:    s_bfe_i32 s4, s16, 0x1000f
 ; GFX6-NEXT:    s_xor_b32 s5, s16, 0xffff8000
 ; GFX6-NEXT:    s_and_b32 s4, s4, s5
 ; GFX6-NEXT:    v_mov_b32_e32 v0, s4
@@ -262,8 +261,7 @@ define i16 @usubsat_as_bithack_i16(i16 %x) {
 ; GFX6-LABEL: usubsat_as_bithack_i16:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-NEXT:    v_bfe_i32 v1, v0, 0, 16
-; GFX6-NEXT:    v_ashrrev_i32_e32 v1, 15, v1
+; GFX6-NEXT:    v_bfe_i32 v1, v0, 15, 1
 ; GFX6-NEXT:    v_xor_b32_e32 v0, 0xffff8000, v0
 ; GFX6-NEXT:    v_and_b32_e32 v0, v1, v0
 ; GFX6-NEXT:    s_setpc_b64 s[30:31]
@@ -309,8 +307,7 @@ define i16 @uniform_usubsat_as_bithack2_i16(i16 inreg %x) {
 ; GFX6-LABEL: uniform_usubsat_as_bithack2_i16:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-NEXT:    s_sext_i32_i16 s4, s16
-; GFX6-NEXT:    s_ashr_i32 s4, s4, 15
+; GFX6-NEXT:    s_bfe_i32 s4, s16, 0x1000f
 ; GFX6-NEXT:    s_addk_i32 s16, 0x8000
 ; GFX6-NEXT:    s_and_b32 s4, s4, s16
 ; GFX6-NEXT:    v_mov_b32_e32 v0, s4
@@ -361,8 +358,7 @@ define i16 @usubsat_as_bithack2_i16(i16 %x) {
 ; GFX6-LABEL: usubsat_as_bithack2_i16:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-NEXT:    v_bfe_i32 v1, v0, 0, 16
-; GFX6-NEXT:    v_ashrrev_i32_e32 v1, 15, v1
+; GFX6-NEXT:    v_bfe_i32 v1, v0, 15, 1
 ; GFX6-NEXT:    v_add_i32_e32 v0, vcc, 0xffff8000, v0
 ; GFX6-NEXT:    v_and_b32_e32 v0, v1, v0
 ; GFX6-NEXT:    s_setpc_b64 s[30:31]
@@ -408,8 +404,7 @@ define i16 @uniform_usubsat_as_bithack_commute_i16(i16 inreg %x) {
 ; GFX6-LABEL: uniform_usubsat_as_bithack_commute_i16:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-NEXT:    s_sext_i32_i16 s4, s16
-; GFX6-NEXT:    s_ashr_i32 s4, s4, 15
+; GFX6-NEXT:    s_bfe_i32 s4, s16, 0x1000f
 ; GFX6-NEXT:    s_addk_i32 s16, 0x8000
 ; GFX6-NEXT:    s_and_b32 s4, s16, s4
 ; GFX6-NEXT:    v_mov_b32_e32 v0, s4
@@ -460,8 +455,7 @@ define i16 @usubsat_as_bithack_commute_i16(i16 %x) {
 ; GFX6-LABEL: usubsat_as_bithack_commute_i16:
 ; GFX6:       ; %bb.0:
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX6-NEXT:    v_bfe_i32 v1, v0, 0, 16
-; GFX6-NEXT:    v_ashrrev_i32_e32 v1, 15, v1
+; GFX6-NEXT:    v_bfe_i32 v1, v0, 15, 1
 ; GFX6-NEXT:    v_add_i32_e32 v0, vcc, 0xffff8000, v0
 ; GFX6-NEXT:    v_and_b32_e32 v0, v0, v1
 ; GFX6-NEXT:    s_setpc_b64 s[30:31]
