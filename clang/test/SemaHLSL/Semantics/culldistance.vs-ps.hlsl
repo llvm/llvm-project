@@ -1,7 +1,7 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -finclude-default-header -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -finclude-default-header -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,half %s
-// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,half %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -finclude-default-header -fsyntax-only -verify=expected,dxil %s
+// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -finclude-default-header -fsyntax-only -verify=expected,spirv %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,dxil %s
+// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,spirv %s
 
 // Type, index and interpolation checks for SV_CullDistance on vertex outputs
 // and pixel inputs. These are independent of the shader stage and IO direction,
@@ -24,23 +24,29 @@ void pixel_input(float4 c : SV_CullDistance7) {}
 [shader("pixel")]
 void interpolation(noperspective centroid float c : SV_CullDistance) {}
 
-// Without native 16-bit types, half is a 32-bit float.
+// DXIL accepts half, with or without native 16-bit types. SPIR-V requires
+// 32-bit floats and rejects half in both cases.
 [shader("pixel")]
 void half_input(half2 c : SV_CullDistance) {}
-// half-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'half2' (aka 'vector<half, 2>'))}}
+// spirv-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'half2' (aka 'vector<half, 2>'))}}
 
 [shader("pixel")]
 void bad_double(double c : SV_CullDistance) {}
-// expected-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'double')}}
+// dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'double')}}
+// spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'double')}}
 [shader("pixel")]
 void bad_int(int c : SV_CullDistance) {}
-// expected-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'int')}}
+// dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'int')}}
+// spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'int')}}
 [shader("pixel")]
 void bad_bool(bool c : SV_CullDistance) {}
-// expected-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'bool')}}
+// dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'bool')}}
+// spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'bool')}}
 [shader("vertex")]
 float2x2 bad_matrix() : SV_CullDistance { return 0; }
-// expected-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'float2x2' (aka 'matrix<float, 2, 2>'))}}
+// dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'float2x2' (aka 'matrix<float, 2, 2>'))}}
+// spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'float2x2' (aka 'matrix<float, 2, 2>'))}}
 [shader("pixel")]
 void bad_int_array(int c[2] : SV_CullDistance) {}
-// expected-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'int[2]')}}
+// dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'int[2]')}}
+// spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'int[2]')}}

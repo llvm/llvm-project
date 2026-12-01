@@ -1526,17 +1526,19 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << /* 16 or 32 bit floating-point */ 2 << DeclaredTy;
     return;
   case SemanticKind::CullDistance: {
-    // Each distance is a 32-bit float. DXIL packs the elements into at most two
-    // signature rows and SPIR-V flattens them into a single float array, so
-    // arrays of scalars and vectors are allowed. Without native 16-bit types,
-    // half is a 32-bit float.
-    bool Is32BitFloat =
-        ElemTy->isFloat32Type() ||
-        (ElemTy->isHalfType() && !Ctx.getLangOpts().NativeHalfType);
-    if (!Is32BitFloat || Components > 4)
+    // DXIL packs the elements into at most two signature rows and SPIR-V
+    // flattens them into a single float array, so arrays of scalars and vectors
+    // are allowed. DXIL accepts 16- or 32-bit floats. SPIR-V requires 32-bit
+    // floats (see VUID-CullDistance-CullDistance-04200), and half is rejected
+    // even when it is a 32-bit float so that its meaning does not depend on
+    // -fnative-half-type.
+    bool IsValidFloat =
+        IsSPIRV ? ElemTy->isFloat32Type() : isFloatOrHalfElement(ElemTy);
+    if (!IsValidFloat || Components > 4)
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
-          << /* 32 bit floating-point */ 6 << DeclaredTy;
+          << /* 32 bit floating-point / 16 or 32 bit floating-point */
+          (IsSPIRV ? 6 : 2) << DeclaredTy;
     return;
   }
   case SemanticKind::SampleIndex:
