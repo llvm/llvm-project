@@ -390,27 +390,6 @@ static SPIRVTypeInst propagateSPIRVType(MachineInstr *MI,
           SpvType = propagateSPIRVType(Def, GR, MRI, MIB);
         break;
       }
-      case TargetOpcode::G_FREEZE:
-      case TargetOpcode::G_SELECT: {
-        auto GetOperandSPIRVType = [&](Register SrcReg) -> SPIRVTypeInst {
-          if (SPIRVTypeInst Existing = GR->getSPIRVTypeForVReg(SrcReg))
-            return Existing;
-          if (MachineInstr *Def = MRI.getVRegDef(SrcReg))
-            if (Def->getOperand(0).isReg() &&
-                Def->getOperand(0).getReg() == SrcReg)
-              return propagateSPIRVType(Def, GR, MRI, MIB);
-          return nullptr;
-        };
-        if (MI->getOpcode() == TargetOpcode::G_FREEZE) {
-          if (MI->getOperand(1).isReg())
-            SpvType = GetOperandSPIRVType(MI->getOperand(1).getReg());
-        } else {
-          for (unsigned OpIdx : {2u, 3u})
-            if ((SpvType = GetOperandSPIRVType(MI->getOperand(OpIdx).getReg())))
-              break;
-        }
-        break;
-      }
       default:
         break;
       }
@@ -1060,8 +1039,6 @@ generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
       case TargetOpcode::G_SEXT:
       case TargetOpcode::G_ZEXT:
       case TargetOpcode::G_PTRTOINT:
-      case TargetOpcode::G_FREEZE:
-      case TargetOpcode::G_SELECT:
       case TargetOpcode::COPY:
       case TargetOpcode::G_ADDRSPACE_CAST:
         propagateSPIRVType(&MI, GR, MRI, MIB);

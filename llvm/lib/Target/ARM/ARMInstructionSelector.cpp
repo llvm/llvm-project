@@ -13,7 +13,6 @@
 #include "ARMRegisterBankInfo.h"
 #include "ARMSubtarget.h"
 #include "ARMTargetMachine.h"
-#include "llvm/ADT/SmallSet.h"
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutorImpl.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelector.h"
@@ -226,45 +225,6 @@ static bool selectCopy(MachineInstr &I, const TargetInstrInfo &TII,
   if (!RBI.constrainGenericRegister(DstReg, *RC, MRI)) {
     LLVM_DEBUG(dbgs() << "Failed to constrain " << TII.getName(I.getOpcode())
                       << " operand\n");
-    return false;
-  }
-  return true;
-}
-
-static bool isImplicitlyDefinedReg(Register Reg,
-                                   const MachineRegisterInfo &MRI) {
-  SmallSet<Register, 8> Visited;
-  SmallVector<Register, 8> Worklist = {Reg};
-  while (!Worklist.empty()) {
-    Register Cur = Worklist.pop_back_val();
-    if (!Cur.isVirtual())
-      return false;
-    if (!Visited.insert(Cur).second)
-      continue;
-    const MachineInstr *DefMI = MRI.getUniqueVRegDef(Cur);
-    if (!DefMI)
-      return false;
-    unsigned Opc = DefMI->getOpcode();
-    if (Opc == TargetOpcode::G_IMPLICIT_DEF ||
-        Opc == TargetOpcode::IMPLICIT_DEF)
-      continue;
-    if (DefMI->isCopy() || Opc == TargetOpcode::G_BITCAST ||
-        Opc == TargetOpcode::G_ANYEXT || Opc == TargetOpcode::G_TRUNC ||
-        Opc == TargetOpcode::G_INTTOPTR || Opc == TargetOpcode::G_PTRTOINT) {
-      if (!DefMI->getOperand(1).isUndef())
-        Worklist.push_back(DefMI->getOperand(1).getReg());
-      continue;
-    }
-    if (Opc == TargetOpcode::G_PHI || DefMI->isPHI()) {
-      if (DefMI->getNumOperands() < 3)
-        return false;
-      for (unsigned Idx = 1, E = DefMI->getNumOperands(); Idx < E; Idx += 2) {
-        const MachineOperand &MO = DefMI->getOperand(Idx);
-        if (!MO.isUndef())
-          Worklist.push_back(MO.getReg());
-      }
-      continue;
-    }
     return false;
   }
   return true;
@@ -913,52 +873,6 @@ bool ARMInstructionSelector::select(MachineInstr &I) {
   case TargetOpcode::G_BITCAST:
     I.setDesc(TII.get(COPY));
     return selectCopy(I, TII, MRI, TRI, RBI);
-  case TargetOpcode::G_FREEZE: {
-    Register DstReg = I.getOperand(0).getReg();
-    Register SrcReg = I.getOperand(1).getReg();
-    if (!isImplicitlyDefinedReg(SrcReg, MRI)) {
-      I.setDesc(TII.get(COPY));
-      return selectCopy(I, TII, MRI, TRI, RBI);
-    }
-
-    // Materialize a concrete zero when the source can collapse to IMPLICIT_DEF
-    // so ProcessImplicitDefs cannot turn the frozen register back into undef.
-    unsigned DstBankID = RBI.getRegBank(DstReg, MRI, TRI)->getID();
-    unsigned DstSize = MRI.getType(DstReg).getSizeInBits();
-    if (DstBankID == ARM::GPRRegBankID) {
-      auto ZeroI =
-          BuildMI(MBB, I, I.getDebugLoc(), TII.get(Opcodes.MOVi), DstReg)
-              .addImm(0)
-              .add(predOps(ARMCC::AL))
-              .add(condCodeOp());
-      constrainSelectedInstRegOperands(*ZeroI, TII, TRI, RBI);
-      I.eraseFromParent();
-      return true;
-    }
-    if (DstBankID == ARM::FPRRegBankID && STI.hasFPRegs() &&
-        (DstSize == 32 || DstSize == 64)) {
-      Register ZeroGPR = MRI.createVirtualRegister(&ARM::GPRRegClass);
-      auto ZeroI =
-          BuildMI(MBB, I, I.getDebugLoc(), TII.get(Opcodes.MOVi), ZeroGPR)
-              .addImm(0)
-              .add(predOps(ARMCC::AL))
-              .add(condCodeOp());
-      constrainSelectedInstRegOperands(*ZeroI, TII, TRI, RBI);
-      MachineInstrBuilder FMovI =
-          DstSize == 32
-              ? BuildMI(MBB, I, I.getDebugLoc(), TII.get(ARM::VMOVSR), DstReg)
-                    .addReg(ZeroGPR)
-                    .add(predOps(ARMCC::AL))
-              : BuildMI(MBB, I, I.getDebugLoc(), TII.get(ARM::VMOVDRR), DstReg)
-                    .addReg(ZeroGPR)
-                    .addReg(ZeroGPR)
-                    .add(predOps(ARMCC::AL));
-      constrainSelectedInstRegOperands(*FMovI, TII, TRI, RBI);
-      I.eraseFromParent();
-      return true;
-    }
-    return false;
-  }
   case G_SEXT:
     isSExt = true;
     [[fallthrough]];
@@ -1254,9 +1168,8 @@ bool ARMInstructionSelector::select(MachineInstr &I) {
     I.eraseFromParent();
     return true;
   }
-  case G_PHI:
-  case G_IMPLICIT_DEF: {
-    I.setDesc(TII.get(I.getOpcode() == G_PHI ? PHI : IMPLICIT_DEF));
+  case G_PHI: {
+    I.setDesc(TII.get(PHI));
 
     Register DstReg = I.getOperand(0).getReg();
     const TargetRegisterClass *RC = guessRegClass(DstReg, MRI, TRI, RBI);

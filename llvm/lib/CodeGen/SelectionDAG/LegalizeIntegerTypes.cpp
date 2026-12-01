@@ -3116,11 +3116,11 @@ SDValue DAGTypeLegalizer::PromoteIntOp_MaskedBinOp(SDNode *N, unsigned OpNo) {
   assert(OpNo == 2);
   SmallVector<SDValue, 3> NewOps(N->ops());
   EVT VT = N->getValueType(0);
-  // Freeze i1 / <N x i1> before PromoteTargetBoolean whenever the operation may
+  // Freeze scalar i1 before PromoteTargetBoolean whenever the operation may
   // expand (including Custom lowerings that fall back to Expand): freezing
   // after sign-extending a poison mask could violate ZeroOrNegativeOne boolean
-  // contents in VSELECT.
-  if (!TLI.isOperationLegal(N->getOpcode(), VT))
+  // contents in SELECT.
+  if (!VT.isVector() && !TLI.isOperationLegal(N->getOpcode(), VT))
     NewOps[2] = DAG.getFreeze(NewOps[2]);
   NewOps[2] = PromoteTargetBoolean(NewOps[2], VT);
   return SDValue(DAG.UpdateNodeOperands(N, NewOps), 0);

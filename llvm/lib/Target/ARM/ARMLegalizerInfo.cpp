@@ -143,10 +143,6 @@ ARMLegalizerInfo::ARMLegalizerInfo(const ARMSubtarget &ST) : ST(ST) {
           .legalFor({s32, p0})
           .minScalar(0, s32);
 
-  auto &FreezeUndefBuilder =
-      getActionDefinitionsBuilder({G_IMPLICIT_DEF, G_FREEZE})
-          .legalFor({s1, s8, s16, s32, p0});
-
   getActionDefinitionsBuilder(G_PTR_ADD)
       .legalFor({{p0, i32}})
       .minScalar(1, i32);
@@ -163,7 +159,6 @@ ARMLegalizerInfo::ARMLegalizerInfo(const ARMSubtarget &ST) : ST(ST) {
         .legalForTypesWithMemDesc({{s64, p0, s64, 32}})
         .maxScalar(0, s32);
     PhiBuilder.legalFor({s64});
-    FreezeUndefBuilder.legalFor({s64});
 
     getActionDefinitionsBuilder(G_FCMP).legalForCartesianProduct({s1},
                                                                  {f32, f64});
@@ -215,8 +210,6 @@ ARMLegalizerInfo::ARMLegalizerInfo(const ARMSubtarget &ST) : ST(ST) {
 
   // Just expand whatever loads and stores are left.
   LoadStoreBuilder.lower();
-  FreezeUndefBuilder.minScalar(0, s32).widenScalarToNextPow2(0).maxScalar(0,
-                                                                          s32);
 
   if (!ST.useSoftFloat() && ST.hasVFP4Base())
     getActionDefinitionsBuilder(G_FMA).legalFor({f32, f64});
