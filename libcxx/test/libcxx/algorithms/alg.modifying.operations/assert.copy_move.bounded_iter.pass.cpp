@@ -36,41 +36,28 @@
 #  include <ranges>
 #endif
 
-#if __has_include(<sys/mman.h>)
-#  include <sys/mman.h>
-#  include <unistd.h>
-#  ifndef MAP_ANONYMOUS
-#    define MAP_ANONYMOUS MAP_ANON
-#  endif
-#  define TEST_HAS_MMAP 1
-#else
-#  define TEST_HAS_MMAP 0
+#include <sys/mman.h>
+#include <unistd.h>
+#ifndef MAP_ANONYMOUS
+#  define MAP_ANONYMOUS MAP_ANON
 #endif
 
 namespace {
 
 constexpr int kCanary = 0x5A5A5A5A;
 
-// Allocates a MAP_SHARED page (when available) so any writes in a forked death-test child before trapping are visible
-// in the parent after the child terminates.
+// Allocates a MAP_SHARED page so any writes in a forked death-test child before trapping are visible in the parent
+// after the child terminates.
 struct SharedIntBuffer {
   std::size_t count_;
-  std::size_t byte_size_ = 0;
-  int* data_             = nullptr;
-#if !TEST_HAS_MMAP
-  int fallback_[16] = {};
-#endif
+  std::size_t byte_size_;
+  int* data_;
 
   explicit SharedIntBuffer(std::size_t count = 8) : count_(count) {
-#if TEST_HAS_MMAP
     const std::size_t page_size = static_cast<std::size_t>(::sysconf(_SC_PAGESIZE));
     byte_size_                  = ((count * sizeof(int) + page_size - 1) / page_size) * page_size;
     data_ = static_cast<int*>(::mmap(nullptr, byte_size_, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
     assert(data_ != MAP_FAILED);
-#else
-    assert(count <= 16);
-    data_ = fallback_;
-#endif
     for (std::size_t i = 0; i < count_; ++i)
       data_[i] = kCanary;
   }
@@ -78,12 +65,7 @@ struct SharedIntBuffer {
   SharedIntBuffer(const SharedIntBuffer&)            = delete;
   SharedIntBuffer& operator=(const SharedIntBuffer&) = delete;
 
-  ~SharedIntBuffer() {
-#if TEST_HAS_MMAP
-    if (data_ != MAP_FAILED)
-      ::munmap(data_, byte_size_);
-#endif
-  }
+  ~SharedIntBuffer() { ::munmap(data_, byte_size_); }
 
   void assert_untouched(std::size_t from = 0, std::size_t to = static_cast<std::size_t>(-1)) const {
     if (to == static_cast<std::size_t>(-1))
