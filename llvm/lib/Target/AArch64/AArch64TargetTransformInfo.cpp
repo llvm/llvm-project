@@ -8318,7 +8318,7 @@ static bool shouldSinkSplatVScale(Value *Op, SmallVectorImpl<Use *> &Ops) {
   const unsigned MaxScale = 16 * NumElts;
   SmallVector<Use *, 16> SplatOps;
   auto Scale = getSplatVScaleMultiplier(Op, MaxScale, SplatOps, /*MaxDepth=*/4);
-  if (!Scale || std::abs(*Scale) < NumElts || *Scale % NumElts != 0)
+  if (!Scale || *Scale % NumElts != 0)
     return false;
 
   // Note that CodeGenPrepare clones each instruction in the chain, so it can
