@@ -140,8 +140,11 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 !s32i = !cir.int<s, 32>
 !s64i = !cir.int<s, 64>
 !u8i = !cir.int<u, 8>
+!void = !cir.void
 !fn = !cir.func<(!s32i) -> !s32i>
 !fnptr = !cir.ptr<!fn, target_address_space(1)>
+!global_void_ptr = !cir.ptr<!void, target_address_space(1)>
+!vtt_ptr = !cir.ptr<!global_void_ptr>
 !rec_type_info = !cir.struct<"std::type_info" incomplete>
 !type_info_ptr = !cir.ptr<!rec_type_info, target_address_space(1)>
 !vtable = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
@@ -181,6 +184,16 @@ module attributes {
   cir.func @cast_global_address_space_address_point() -> !cir.vptr {
     %vptr = cir.vtable.address_point(@default_vtable, address_point = <index = 0, offset = 2>) : !cir.vptr
     cir.return %vptr : !cir.vptr
+  }
+
+  // CHECK-LABEL: llvm.func @global_address_space_vtt_address_point
+  // CHECK-SAME: %[[VTT:.*]]: !llvm.ptr) -> !llvm.ptr
+  // CHECK: %[[ADDRESS_POINT:.*]] = llvm.getelementptr inbounds %[[VTT]][1] : (!llvm.ptr) -> !llvm.ptr, !llvm.ptr<1>
+  // CHECK: llvm.return %[[ADDRESS_POINT]] : !llvm.ptr
+  cir.func @global_address_space_vtt_address_point(
+      %vtt: !vtt_ptr) -> !vtt_ptr {
+    %address_point = cir.vtt.address_point %vtt : !vtt_ptr, offset = 1 -> !vtt_ptr
+    cir.return %address_point : !vtt_ptr
   }
 
   // CHECK-LABEL: llvm.func @global_address_space_vptr_to_pointer

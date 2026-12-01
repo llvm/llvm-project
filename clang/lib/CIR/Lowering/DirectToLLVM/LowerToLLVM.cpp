@@ -6086,7 +6086,8 @@ mlir::LogicalResult CIRToLLVMVTableGetEntryOpLowering::matchAndRewrite(
 mlir::LogicalResult CIRToLLVMVTTAddrPointOpLowering::matchAndRewrite(
     cir::VTTAddrPointOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  const mlir::Type resultType = getTypeConverter()->convertType(op.getType());
+  const mlir::TypeConverter *converter = getTypeConverter();
+  const mlir::Type resultType = converter->convertType(op.getType());
   if (!resultType)
     return emitTypeConversionError(op, op.getType());
   llvm::SmallVector<mlir::LLVM::GEPArg> offsets;
@@ -6100,7 +6101,11 @@ mlir::LogicalResult CIRToLLVMVTTAddrPointOpLowering::matchAndRewrite(
     }
 
     offsets.push_back(adaptor.getOffset());
-    eltType = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+    mlir::Type vttEntryType =
+        mlir::cast<cir::PointerType>(op.getSymAddr().getType()).getPointee();
+    eltType = converter->convertType(vttEntryType);
+    if (!eltType)
+      return emitTypeConversionError(op, vttEntryType);
   } else {
     llvmAddr =
         getValueForVTableSymbol(op, rewriter, symbolTables, getTypeConverter(),
