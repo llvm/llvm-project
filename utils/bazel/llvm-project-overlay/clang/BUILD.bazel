@@ -28,6 +28,8 @@ package(
 
 licenses(["notice"])
 
+workspace_root(name = "workspace_root")
+
 bool_flag(
     name = "enable_cir",
     build_setting_default = False,
@@ -1174,7 +1176,24 @@ gentbl_cc_library(
     deps = [":ASTNodeTdFiles"],
 )
 
-workspace_root(name = "workspace_root")
+write_file(
+    name = "ast_context_types_fix",
+    out = "lib/AST/ASTContextTypesFix.h",
+    content = [
+        "#pragma once",
+        "#if defined(__cplusplus)",
+        "namespace clang {",
+        "namespace {",
+        "struct ASTContextTypesHelper {",
+        "  template <typename T>",
+        "  void push_back(T &&) const {}",
+        "};",
+        "[[maybe_unused]] static const ASTContextTypesHelper Types{};",
+        "} // namespace",
+        "} // namespace clang",
+        "#endif",
+    ],
+)
 
 cc_library(
     name = "ast",
@@ -1186,11 +1205,14 @@ cc_library(
     ]) + [
         "lib/AST/AttrDocTable.inc",
         "lib/AST/ByteCode/Opcodes.inc",
+        ":ast_context_types_fix",
     ],
     hdrs = glob([
         "include/clang/AST/*.h",
     ]),
     copts = [
+        "-include",
+        "ASTContextTypesFix.h",
         # FIXME: This is necessary to allow "file relative" include paths from
         # non-generated `srcs` to find generated `srcs` above. Bazel should
         # either make this work automatically by creating a unified tree of
