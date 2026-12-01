@@ -668,7 +668,7 @@ KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
   const auto &Semantics = RHS.getSemantics();
 
   // Only handle fcNormal constants, and bail out for PPCDoubleDouble.
-  if (!RHS.isNormal() || &Semantics == &APFloat::PPCDoubleDouble())
+  if (!RHS.isNormal() || Semantics.kind == APFloat::S_PPCDoubleDouble)
     return fadd(KnownLHS_, KnownFPClass(RHS), RM, Mode);
 
   KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
@@ -1768,7 +1768,7 @@ KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc_,
     Known.knownNot(OrderedGreaterThanZeroMask);
 
   // TODO: determine when it is safe to rule out subnormal for ppcf128.
-  if (&Flt != &APFloat::PPCDoubleDouble()) {
+  if (Flt.kind != APFloat::S_PPCDoubleDouble) {
     unsigned Precision = APFloat::semanticsPrecision(Flt);
     const int MantissaBits = Precision - 1;
     if (ConstantRangeExpMin.sge(MantissaBits))

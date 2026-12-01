@@ -265,10 +265,13 @@ public:
     // represented with the exponent and mantissa bits set to all 1s.
     S_Float8E5M3FNU,
     S_MaxSemantics = S_Float8E5M3FNU,
+    // Any other semantics, such as Bogus() or a format defined outside of
+    // APFloat.
+    S_Unknown,
   };
 
   LLVM_ABI static const llvm::fltSemantics &EnumToSemantics(Semantics S);
-  LLVM_ABI static Semantics SemanticsToEnum(const llvm::fltSemantics &Sem);
+  static Semantics SemanticsToEnum(const llvm::fltSemantics &Sem);
 
 private:
   LLVM_ABI static const fltSemantics semIEEEhalf;
@@ -1046,6 +1049,10 @@ public:
 
 /* Represents floating point arithmetic semantics.  */
 struct fltSemantics {
+  /* The kind of semantics. Compare kinds, not the addresses of the
+     predefined semantics, to check which semantics this is. */
+  APFloatBase::Semantics kind;
+
   /* The largest E such that 2^E is representable; this matches the
      definition of IEEE 754.  */
   APFloatBase::ExponentType maxExponent;
@@ -1102,6 +1109,12 @@ struct fltSemantics {
   APInt (*bitcastToAPInt)(FloatRepr) = nullptr;
 };
 
+inline APFloatBase::Semantics
+APFloatBase::SemanticsToEnum(const fltSemantics &Sem) {
+  assert(Sem.kind != S_Unknown && "Unknown floating semantics");
+  return Sem.kind;
+}
+
 // This is a interface class that is currently forwarding functionalities from
 // detail::IEEEFloat.
 class APFloat : public APFloatBase {
@@ -1118,7 +1131,7 @@ class APFloat : public APFloatBase {
     LLVM_ABI explicit Storage(IEEEFloat F, const fltSemantics &S);
     explicit Storage(DoubleAPFloat F, const fltSemantics &S)
         : Double(std::move(F)) {
-      assert(&S == &PPCDoubleDouble());
+      assert(S.kind == S_PPCDoubleDouble);
     }
 
     template <typename... ArgTypes>
@@ -1145,9 +1158,9 @@ class APFloat : public APFloatBase {
     static_assert(std::is_same<T, IEEEFloat>::value ||
                   std::is_same<T, DoubleAPFloat>::value);
     if (std::is_same<T, DoubleAPFloat>::value) {
-      return &Semantics == &PPCDoubleDouble();
+      return Semantics.kind == S_PPCDoubleDouble;
     }
-    return &Semantics != &PPCDoubleDouble();
+    return Semantics.kind != S_PPCDoubleDouble;
   }
 
   IEEEFloat &getIEEE() {
@@ -1308,7 +1321,7 @@ public:
   ///
   /// \param Sem - type float semantics
   static bool hasSignificand(const fltSemantics &Sem) {
-    return &Sem != &Float8E8M0FNU();
+    return Sem.kind != S_Float8E8M0FNU;
   }
 
   /// Used to insert APFloat objects, or objects that contain APFloat objects,
@@ -1622,6 +1635,7 @@ public:
 
   fltCategory getCategory() const { return getIEEE().getCategory(); }
   const fltSemantics &getSemantics() const { return *U.semantics; }
+  Semantics getSemanticsKind() const { return SemanticsToEnum(getSemantics()); }
   bool isNonZero() const { return !isZero(); }
   bool isFiniteNonZero() const { return isFinite() && !isZero(); }
   bool isPosZero() const { return isZero() && !isNegative(); }

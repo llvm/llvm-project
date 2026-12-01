@@ -104,6 +104,17 @@ TEST(APFloatTest, isSignaling) {
   EXPECT_TRUE(APFloat::getSNaN(APFloat::IEEEsingle(), true, &payload).isSignaling());
 }
 
+TEST(APFloatTest, SemanticsKind) {
+  for (unsigned I = 0; I != APFloat::S_MaxSemantics + 1; ++I) {
+    auto S = static_cast<APFloat::Semantics>(I);
+    const fltSemantics &Semantics = APFloat::EnumToSemantics(S);
+    EXPECT_EQ(S, APFloat::SemanticsToEnum(Semantics)) << "Semantics = " << I;
+    EXPECT_EQ(S, APFloat::getLargest(Semantics).getSemanticsKind())
+        << "Semantics = " << I;
+  }
+  EXPECT_EQ(APFloat::S_Unknown, APFloat::Bogus().kind);
+}
+
 TEST(APFloatTest, IsLosslesslyConvertibleToSelf) {
   for (unsigned I = 0; I != APFloat::S_MaxSemantics + 1; ++I) {
     const fltSemantics &Semantics =
@@ -11531,6 +11542,7 @@ static void initFloat16E6M9(FloatRepr R, const APInt &api);
 static APInt bitcastFloat16E6M9(FloatRepr R);
 
 static const fltSemantics semFloat16E6M9 = {
+    APFloat::S_Unknown,
     31,  // maxExponent (bias = 31)
     -30, // minExponent (1 - bias = 1 - 31 = -30)
     10,  // precision (9 mantissa + 1 implicit integer bit)
@@ -11716,6 +11728,7 @@ static APInt bitcastFloat0NaN(FloatRepr R);
 
 // A type without any bits. Its only value is a quiet NaN.
 static const fltSemantics semFloat0NaN = {
+    APFloat::S_Unknown,
     0, // maxExponent
     0, // minExponent
     1, // precision
@@ -11787,6 +11800,7 @@ static APInt bitcastFloat1Inf(FloatRepr R);
 
 // A type with only a sign bit. Its only values are +inf and -inf.
 static const fltSemantics semFloat1Inf = {
+    APFloat::S_Unknown,
     0, // maxExponent
     0, // minExponent
     1, // precision
