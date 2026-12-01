@@ -2,8 +2,6 @@
 ; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -mattr=-real-true16 < %s | FileCheck --check-prefix=FAKE16 %s
 ; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -mattr=+real-true16 < %s | FileCheck --check-prefix=TRUE16 %s
 
-declare i32 @llvm.amdgcn.cvt.pk.fp8.f32.e5m3(float, float, i32, i1 immarg)
-
 ; The E5M3 intrinsic is gfx1250-only and also exercises the clamp operand.
 define i32 @pack_e5m3(float %a, float %b, float %c, float %d) {
 ; FAKE16-LABEL: pack_e5m3:
