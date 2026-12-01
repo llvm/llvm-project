@@ -585,6 +585,16 @@ recordNarrowOperandWidths(MachineFunction &MF, const MachineRegisterInfo &MRI) {
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
       if (isSpvIntrinsic(MI, Intrinsic::spv_bitcast)) {
+        // Widening each element of a vector moves the bits of all but the
+        // first one, so the bitcast would no longer reinterpret the same bits.
+        for (unsigned OpIdx : {0u, 2u}) {
+          LLT Ty = MRI.getType(MI.getOperand(OpIdx).getReg());
+          unsigned EltWidth = Ty.getScalarSizeInBits();
+          if (Ty.isVector() && widenBitWidthToNextPow2(EltWidth) != EltWidth)
+            reportFatalUsageError(
+                "bitcast of a vector of non-standard width integers requires "
+                "SPV_ALTERA_arbitrary_precision_integers");
+        }
         Register ScalarReg = MRI.getType(MI.getOperand(2).getReg()).isVector()
                                  ? MI.getOperand(0).getReg()
                                  : MI.getOperand(2).getReg();
