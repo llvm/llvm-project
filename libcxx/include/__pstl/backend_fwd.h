@@ -405,6 +405,12 @@ struct __remove_copy_if;
 //                       _Predicate __pred) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
+struct __remove_if;
+// template <class _Policy, class _ForwardIterator, class _Predicate>
+// optional<_ForwardIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
 struct __replace;
 // template <class _Policy, class _ForwardIterator, class _Tp>
 // optional<__empty>

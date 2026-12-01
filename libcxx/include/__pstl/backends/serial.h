@@ -23,6 +23,7 @@
 #include <__algorithm/mismatch.h>
 #include <__algorithm/partition.h>
 #include <__algorithm/partition_copy.h>
+#include <__algorithm/remove_if.h>
 #include <__algorithm/reverse.h>
 #include <__algorithm/rotate.h>
 #include <__algorithm/search.h>
@@ -183,6 +184,15 @@ struct __minmax_element<__serial_backend_tag, _ExecutionPolicy> {
   optional<pair<_ForwardIterator, _ForwardIterator>>
   operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Compare __comp) const noexcept {
     return std::minmax_element(std::move(__first), std::move(__last), std::move(__comp));
+  }
+};
+
+template <class _ExecutionPolicy>
+struct __remove_if<__serial_backend_tag, _ExecutionPolicy> {
+  template <class _Policy, class _ForwardIterator, class _Predicate>
+  optional<_ForwardIterator>
+  operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept {
+    return std::remove_if(std::move(__first), std::move(__last), std::move(__pred));
   }
 };
 

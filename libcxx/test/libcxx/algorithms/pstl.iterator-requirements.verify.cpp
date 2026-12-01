@@ -303,6 +303,10 @@ void f(non_forward_iterator non_fwd,
   }
 
   {
+    (void)std::remove_if(pol, non_fwd, non_fwd, pred); // expected-error@*:* {{static assertion failed: remove_if}}
+  }
+
+  {
     (void)std::replace_if(
         pol, non_fwd, non_fwd, pred, val);               // expected-error@*:* {{static assertion failed: replace_if}}
     (void)std::replace(pol, non_fwd, non_fwd, val, val); // expected-error@*:* {{static assertion failed: replace}}

@@ -480,6 +480,9 @@ int main(int, char**) {
         assert_non_throwing([=, &policy] {
           (void)std::remove_copy_if(policy, std::move(first1), std::move(last1), std::move(dest), pred);
         });
+
+        // remove_if(first, last, pred)
+        assert_non_throwing([=, &policy] { (void)std::remove_if(policy, std::move(first1), std::move(last1), pred); });
       }
 
       {
