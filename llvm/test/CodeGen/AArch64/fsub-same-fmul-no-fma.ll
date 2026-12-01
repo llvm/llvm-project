@@ -2,10 +2,10 @@
 ; RUN: llc < %s -mtriple=aarch64-linux-gnu -mattr=+aggressive-fma | FileCheck %s
 ; RUN: llc < %s -mtriple=aarch64-linux-gnu -mcpu=neoverse-v2 | FileCheck %s
 
-; fsub (fmul x, y), (fmul x, y) must not be folded into an FMA even when the
-; target enables aggressive FMA fusion: the fmul is still needed as the addend,
-; so the fold only adds latency and register pressure, and it turns an exact
-; 0.0 into the rounding error of the product.
+; There is no benefit to folding fsub (fmul x, y), (fmul x, y) into an FMA even
+; when the target enables aggressive FMA fusion: the fmul is still needed as the
+; addend, so the fold only adds latency and register pressure, and it turns an
+; exact 0.0 into the rounding error of the product.
 
 define float @fsub_same_fmul(float %a, float %b) {
 ; CHECK-LABEL: fsub_same_fmul:
