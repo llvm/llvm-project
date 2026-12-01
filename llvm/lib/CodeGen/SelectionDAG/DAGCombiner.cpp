@@ -8004,9 +8004,14 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
         // of the BuildVec must mask the bottom bits of the extended element
         // type
         if (Splat->getAPIntValue().isMask(MemVT.getScalarSizeInBits())) {
-          // The pass-through lanes need the same zero extension.
-          SDValue PassThru =
-              DAG.getNode(ISD::AND, DL, VT, MLoad->getPassThru(), N1);
+          // The pass-through lanes need the same zero extension. When the load
+          // is frozen, freeze the pass-through too, so that a poison lane still
+          // gets zero upper bits. An undef pass-through needs no freeze, as the
+          // AND folds it to zero.
+          SDValue PassThru = MLoad->getPassThru();
+          if (Frozen && !PassThru.isUndef())
+            PassThru = DAG.getFreeze(PassThru);
+          PassThru = DAG.getNode(ISD::AND, DL, VT, PassThru, N1);
           SDValue NewLoad = DAG.getMaskedLoad(
               VT, DL, MLoad->getChain(), MLoad->getBasePtr(),
               MLoad->getOffset(), MLoad->getMask(), PassThru, MemVT,
@@ -17663,9 +17668,14 @@ SDValue DAGCombiner::visitSIGN_EXTEND_INREG(SDNode *N) {
         Ld->getExtensionType() != ISD::LoadExtType::NON_EXTLOAD &&
         TLI.isLoadLegal(VT, ExtVT, Ld->getAlign(), Ld->getAddressSpace(),
                         ISD::SEXTLOAD, false)) {
-      // The pass-through lanes need the same sign extension.
-      SDValue PassThru =
-          DAG.getNode(ISD::SIGN_EXTEND_INREG, DL, VT, Ld->getPassThru(), N1);
+      // The pass-through lanes need the same sign extension. When the load is
+      // frozen, freeze the pass-through too, so that a poison lane still gets
+      // sign-extended upper bits. An undef pass-through needs no freeze, as the
+      // extension folds it to zero.
+      SDValue PassThru = Ld->getPassThru();
+      if (Frozen && !PassThru.isUndef())
+        PassThru = DAG.getFreeze(PassThru);
+      PassThru = DAG.getNode(ISD::SIGN_EXTEND_INREG, DL, VT, PassThru, N1);
       SDValue ExtMaskedLoad = DAG.getMaskedLoad(
           VT, DL, Ld->getChain(), Ld->getBasePtr(), Ld->getOffset(),
           Ld->getMask(), PassThru, ExtVT, Ld->getMemOperand(),

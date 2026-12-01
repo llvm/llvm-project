@@ -278,6 +278,19 @@ define <vscale x 2 x i64> @masked_load_frozen_before_zext(ptr %src, <vscale x 2 
   ret <vscale x 2 x i64> %ext
 }
 
+define <vscale x 2 x i64> @masked_load_frozen_before_zext_passthru(ptr %src, <vscale x 2 x i1> %mask, <vscale x 2 x i8> %passthru) {
+; CHECK-LABEL: masked_load_frozen_before_zext_passthru:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ld1b { z1.d }, p0/z, [x0]
+; CHECK-NEXT:    and z0.d, z0.d, #0xff
+; CHECK-NEXT:    mov z0.d, p0/m, z1.d
+; CHECK-NEXT:    ret
+  %load = call <vscale x 2 x i8> @llvm.masked.load.nxv2i8(ptr %src, i32 1, <vscale x 2 x i1> %mask, <vscale x 2 x i8> %passthru)
+  %load.frozen = freeze <vscale x 2 x i8> %load
+  %ext = zext <vscale x 2 x i8> %load.frozen to <vscale x 2 x i64>
+  ret <vscale x 2 x i64> %ext
+}
+
 ; A multi-use freeze effectively means the load is also multi-use.
 define <vscale x 2 x i64> @masked_load_frozen_before_zext_multiuse(ptr %src, <vscale x 2 x i1> %mask) {
 ; CHECK-LABEL: masked_load_frozen_before_zext_multiuse:
