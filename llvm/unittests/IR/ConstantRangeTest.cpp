@@ -14,6 +14,7 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/Support/KnownBits.h"
+#include "llvm/Support/KnownFPClass.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -2644,6 +2645,35 @@ TEST_F(ConstantRangeTest, FromKnownBitsExhaustive) {
                 Elems, PreferSmallestSigned, {});
     }
   }
+}
+
+TEST_F(ConstantRangeTest, FromKnownFPClass) {
+  const fltSemantics &Sem = APFloat::IEEEhalf();
+  auto Unsigned = [&](KnownFPClass Known) {
+    return ConstantRange::fromKnownFPClass(Known, Sem, /*IsSigned=*/false);
+  };
+  auto Signed = [&](KnownFPClass Known) {
+    return ConstantRange::fromKnownFPClass(Known, Sem, /*IsSigned=*/true);
+  };
+
+  EXPECT_TRUE(Unsigned(fcAllFlags).isFullSet());
+  EXPECT_TRUE(Signed(fcAllFlags).isFullSet());
+  EXPECT_TRUE(Unsigned(fcNone).isFullSet());
+  EXPECT_TRUE(Signed(fcNone).isFullSet());
+
+  // Different ranges will be reported for a signed and unsigned range.
+  EXPECT_EQ(Unsigned(fcNegSubnormal | fcPosNormal),
+            ConstantRange(APInt(16, 0x0400), APInt(16, 0x8400)));
+  EXPECT_EQ(Signed(fcNegSubnormal | fcPosNormal),
+            ConstantRange(APInt(16, 0x8001), APInt(16, 0x7C00)));
+
+  // [-0.0, +0.0] wraps in the signed domain.
+  EXPECT_EQ(Signed(fcZero),
+            ConstantRange(APInt(16, 0x8000), APInt(16, 0x0001)));
+
+  // Max is 0xFFFF, so Max + 1 wraps to 0 without being a full range.
+  EXPECT_EQ(Unsigned(FPClassMask::kfcNegQNan),
+            ConstantRange(APInt(16, 0xFE00), APInt(16, 0x0000)));
 }
 
 TEST_F(ConstantRangeTest, ToKnownBits) {

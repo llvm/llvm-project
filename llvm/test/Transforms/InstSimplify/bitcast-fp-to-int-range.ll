@@ -4,9 +4,7 @@
 define i1 @f32__pfinite__ult__pinf(float nofpclass(nan inf nzero nsub nnorm) %arg) {
 ; CHECK-LABEL: define i1 @f32__pfinite__ult__pinf(
 ; CHECK-SAME: float nofpclass(nan inf nzero nsub nnorm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[BITS]], 2139095040
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp ult i32 %bits, u0x7F800000
@@ -28,9 +26,7 @@ define i1 @f32__pfinite__ult__pnorm_max(float nofpclass(nan inf nzero nsub nnorm
 define i1 @f32__positive__ule__pinf(float nofpclass(nan ninf nzero nsub nnorm) %arg) {
 ; CHECK-LABEL: define i1 @f32__positive__ule__pinf(
 ; CHECK-SAME: float nofpclass(nan ninf nzero nsub nnorm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ule i32 [[BITS]], 2139095040
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp ule i32 %bits, u0x7F800000
@@ -40,9 +36,7 @@ define i1 @f32__positive__ule__pinf(float nofpclass(nan ninf nzero nsub nnorm) %
 define i1 @f32__nfinite__ult__ninf(float nofpclass(nan inf pzero psub pnorm) %arg) {
 ; CHECK-LABEL: define i1 @f32__nfinite__ult__ninf(
 ; CHECK-SAME: float nofpclass(nan inf pzero psub pnorm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[BITS]], -8388608
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp ult i32 %bits, u0xFF800000
@@ -52,9 +46,7 @@ define i1 @f32__nfinite__ult__ninf(float nofpclass(nan inf pzero psub pnorm) %ar
 define i1 @f32__no_nan__sle__pinf(float nofpclass(nan) %arg) {
 ; CHECK-LABEL: define i1 @f32__no_nan__sle__pinf(
 ; CHECK-SAME: float nofpclass(nan) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sle i32 [[BITS]], 2139095040
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp sle i32 %bits, u0x7F800000
@@ -76,9 +68,7 @@ define i1 @f32__no_nan__slt__pinf(float nofpclass(nan) %arg) {
 define i1 @f32__pnorm__ugt__psub_max(float nofpclass(nan inf zero sub nnorm) %arg) {
 ; CHECK-LABEL: define i1 @f32__pnorm__ugt__psub_max(
 ; CHECK-SAME: float nofpclass(nan inf zero sub nnorm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[BITS]], 8388607
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp ugt i32 %bits, u0x007FFFFF
@@ -88,9 +78,7 @@ define i1 @f32__pnorm__ugt__psub_max(float nofpclass(nan inf zero sub nnorm) %ar
 define i1 @f32__psub__ult__pnorm_min(float nofpclass(nan inf zero nsub norm) %arg) {
 ; CHECK-LABEL: define i1 @f32__psub__ult__pnorm_min(
 ; CHECK-SAME: float nofpclass(nan inf zero nsub norm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[BITS]], 8388608
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp ult i32 %bits, u0x00800000
@@ -112,9 +100,7 @@ define i1 @f32__psub__ult__psub_max(float nofpclass(nan inf zero nsub norm) %arg
 define i1 @f32__nnorm__sgt__nsub_max(float nofpclass(nan inf zero sub pnorm) %arg) {
 ; CHECK-LABEL: define i1 @f32__nnorm__sgt__nsub_max(
 ; CHECK-SAME: float nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[BITS]], -2139095041
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp sgt i32 %bits, u0x807FFFFF
@@ -136,9 +122,7 @@ define i1 @f32__nnorm__sgt__nnorm_min(float nofpclass(nan inf zero sub pnorm) %a
 define i1 @f32__zero__ule__nzero(float nofpclass(nan inf sub norm) %arg) {
 ; CHECK-LABEL: define i1 @f32__zero__ule__nzero(
 ; CHECK-SAME: float nofpclass(nan inf sub norm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ule i32 [[BITS]], -2147483648
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp ule i32 %bits, u0x80000000
@@ -148,9 +132,7 @@ define i1 @f32__zero__ule__nzero(float nofpclass(nan inf sub norm) %arg) {
 define i1 @f32__zero__sle__pzero(float nofpclass(nan inf sub norm) %arg) {
 ; CHECK-LABEL: define i1 @f32__zero__sle__pzero(
 ; CHECK-SAME: float nofpclass(nan inf sub norm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sle i32 [[BITS]], 0
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp sle i32 %bits, u0x00000000
@@ -160,9 +142,7 @@ define i1 @f32__zero__sle__pzero(float nofpclass(nan inf sub norm) %arg) {
 define i1 @f32__no_zero_sub__ult__pnorm_min(float nofpclass(zero sub) %arg) {
 ; CHECK-LABEL: define i1 @f32__no_zero_sub__ult__pnorm_min(
 ; CHECK-SAME: float nofpclass(zero sub) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[BITS]], 8388608
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp ult i32 %bits, u0x00800000
@@ -184,9 +164,7 @@ define i1 @f32__no_inf_norm__ult__pnorm_min(float nofpclass(inf norm) %arg) {
 define i1 @f32__no_negative__sle__ninf(float nofpclass(ninf nzero nsub nnorm) %arg) {
 ; CHECK-LABEL: define i1 @f32__no_negative__sle__ninf(
 ; CHECK-SAME: float nofpclass(ninf nzero nsub nnorm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast float [[ARG]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sle i32 [[BITS]], -8388608
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %bits = bitcast float %arg to i32
   %cmp = icmp sle i32 %bits, u0xFF800000
@@ -208,9 +186,7 @@ define i1 @f32__no_ninf_nsub_nnorm__sle__ninf(float nofpclass(ninf nsub nnorm) %
 define i1 @fp128__nfinite__ult__ninf(fp128 nofpclass(nan inf pzero psub pnorm) %arg) {
 ; CHECK-LABEL: define i1 @fp128__nfinite__ult__ninf(
 ; CHECK-SAME: fp128 nofpclass(nan inf pzero psub pnorm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast fp128 [[ARG]] to i128
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i128 [[BITS]], -5192296858534827628530496329220096
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast fp128 %arg to i128
   %cmp = icmp ult i128 %bits, u0xFFFF0000000000000000000000000000
@@ -220,9 +196,7 @@ define i1 @fp128__nfinite__ult__ninf(fp128 nofpclass(nan inf pzero psub pnorm) %
 define i1 @fp128__sub__slt__pnorm_min(fp128 nofpclass(nan inf zero norm) %arg) {
 ; CHECK-LABEL: define i1 @fp128__sub__slt__pnorm_min(
 ; CHECK-SAME: fp128 nofpclass(nan inf zero norm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast fp128 [[ARG]] to i128
-; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i128 [[BITS]], 5192296858534827628530496329220096
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast fp128 %arg to i128
   %cmp = icmp slt i128 %bits, u0x00010000000000000000000000000000
@@ -232,9 +206,7 @@ define i1 @fp128__sub__slt__pnorm_min(fp128 nofpclass(nan inf zero norm) %arg) {
 define <2 x i1> @v2f32__no_qnan_pinf_pzero_psub_pnorm__ult__neg_qnan(<2 x float> nofpclass(qnan pinf pzero psub pnorm) %arg) {
 ; CHECK-LABEL: define <2 x i1> @v2f32__no_qnan_pinf_pzero_psub_pnorm__ult__neg_qnan(
 ; CHECK-SAME: <2 x float> nofpclass(qnan pinf pzero psub pnorm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast <2 x float> [[ARG]] to <2 x i32>
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult <2 x i32> [[BITS]], splat (i32 -4194304)
-; CHECK-NEXT:    ret <2 x i1> [[CMP]]
+; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
 ;
   %bits = bitcast <2 x float> %arg to <2 x i32>
   %cmp = icmp ult <2 x i32> %bits, splat (i32 u0xFFC00000)
@@ -268,9 +240,7 @@ define i1 @x86_fp80__pfinite__ult__pinf(x86_fp80 nofpclass(nan inf nzero nsub nn
 define i1 @x86_fp80__pfinite__ult__nzero(x86_fp80 nofpclass(nan inf nzero nsub nnorm) %arg) {
 ; CHECK-LABEL: define i1 @x86_fp80__pfinite__ult__nzero(
 ; CHECK-SAME: x86_fp80 nofpclass(nan inf nzero nsub nnorm) [[ARG:%.*]]) {
-; CHECK-NEXT:    [[BITS:%.*]] = bitcast x86_fp80 [[ARG]] to i80
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i80 [[BITS]], -604462909807314587353088
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %bits = bitcast x86_fp80 %arg to i80
   %cmp = icmp ult i80 %bits, u0x80000000000000000000
