@@ -2578,7 +2578,6 @@ define <4 x i32> @ustest_f16i32_nsat(<4 x half> %x) {
 ; CHECK-NEXT:    i32.trunc_sat_f32_s
 ; CHECK-NEXT:    i32x4.replace_lane 3
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 5
 ; CHECK-NEXT:    i32x4.min_s
 ; CHECK-NEXT:    local.get 5
 ; CHECK-NEXT:    i32x4.max_s

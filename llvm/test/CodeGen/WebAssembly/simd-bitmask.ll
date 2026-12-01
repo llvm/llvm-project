@@ -179,7 +179,6 @@ define i32 @bitmask_v32i8(<32 x i8> %v) {
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 2
 ; CHECK-NEXT:    i8x16.eq
 ; CHECK-NEXT:    i8x16.bitmask
 ; CHECK-NEXT:    local.get 1
@@ -318,7 +317,6 @@ define i32 @bitmask_v32i16(<32 x i16> %v) {
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0, 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 4
 ; CHECK-NEXT:    i16x8.eq
 ; CHECK-NEXT:    i16x8.bitmask
 ; CHECK-NEXT:    local.get 1
@@ -355,7 +353,6 @@ define i32 @bitmask_v32i32(<32 x i32> %v) {
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 8
 ; CHECK-NEXT:    i32x4.eq
 ; CHECK-NEXT:    i32x4.bitmask
 ; CHECK-NEXT:    local.get 1
@@ -420,7 +417,6 @@ define i32 @bitmask_v32i64(<32 x i64> %v) {
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    v128.const 0, 0
-; CHECK-NEXT:    local.tee 16
 ; CHECK-NEXT:    i64x2.eq
 ; CHECK-NEXT:    i64x2.bitmask
 ; CHECK-NEXT:    local.get 1
@@ -541,7 +537,6 @@ define i64 @bitmask_v64i16(<64 x i16> %v) {
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0, 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 8
 ; CHECK-NEXT:    i16x8.eq
 ; CHECK-NEXT:    i16x8.bitmask
 ; CHECK-NEXT:    i64.extend_i32_u
@@ -614,7 +609,6 @@ define i64 @bitmask_v64i32(<64 x i32> %v) {
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 16
 ; CHECK-NEXT:    i32x4.eq
 ; CHECK-NEXT:    i32x4.bitmask
 ; CHECK-NEXT:    i64.extend_i32_u
@@ -751,7 +745,6 @@ define i64 @bitmask_v64i64(<64 x i64> %v) {
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    v128.const 0, 0
-; CHECK-NEXT:    local.tee 32
 ; CHECK-NEXT:    i64x2.eq
 ; CHECK-NEXT:    i64x2.bitmask
 ; CHECK-NEXT:    i64.extend_i32_u
@@ -1019,7 +1012,6 @@ define i64 @bitmask_v64i8(<64 x i8> %v) {
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 4
 ; CHECK-NEXT:    i8x16.eq
 ; CHECK-NEXT:    i8x16.bitmask
 ; CHECK-NEXT:    i64.extend_i32_u
