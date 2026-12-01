@@ -139,6 +139,15 @@ bool isGslPointerType(QualType QT);
 bool isGslOwnerType(QualType QT);
 bool isGslOwnerType(const CXXRecordDecl *RD);
 
+// Tells whether the type is a coroutine return type annotated with both
+// [[clang::coro_return_type]] and [[clang::coro_lifetimebound]].
+bool isCoroLifetimeBoundType(QualType QT);
+
+// Returns true if calls to \p FD return a [[clang::coro_return_type,
+// clang::coro_lifetimebound]] type and \p FD is not annotated with
+// [[clang::coro_disable_lifetimebound]].
+bool isCoroLifetimeBoundCall(const FunctionDecl *FD);
+
 // Tells whether the given constructor belongs to an Owner type and the
 // parameter is of pointer type. This is useful to disable inference on owning
 // pointers being captured by owners.
