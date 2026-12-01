@@ -1848,7 +1848,8 @@ VPSlotTracker *VPCostContext::getSlotTracker() {
 
 InstructionCost VPCostContext::getScalarizationOverhead(
     Type *ResultTy, ArrayRef<const VPValue *> Operands, ElementCount VF,
-    TTI::VectorInstrContext VIC, bool AlwaysIncludeReplicatingR) {
+    const VPSingleDefRecipe *R, TTI::VectorInstrContext VIC,
+    bool AlwaysIncludeReplicatingR) {
   if (VF.isScalar())
     return 0;
 
@@ -1856,8 +1857,13 @@ InstructionCost VPCostContext::getScalarizationOverhead(
          "Scalarization overhead not supported for scalable vectors");
 
   InstructionCost ScalarizationCost = 0;
-  // Compute the cost of scalarizing the result if needed.
-  if (!ResultTy->isVoidTy()) {
+
+  // Compute the cost of scalarizing the result if needed. If the recipe only
+  // uses scalar values then inserts are not needed.
+  bool ScalarizeResult =
+      !ResultTy->isVoidTy() && (!R || !vputils::onlyScalarValuesUsed(R));
+
+  if (ScalarizeResult) {
     for (Type *VectorTy :
          to_vector(getContainedTypes(toVectorizedTy(ResultTy, VF)))) {
       ScalarizationCost += TTI.getScalarizationOverhead(
@@ -1866,6 +1872,7 @@ InstructionCost VPCostContext::getScalarizationOverhead(
           /*ForPoisonSrc=*/true, {}, VIC);
     }
   }
+
   // Compute the cost of scalarizing the operands, skipping ones that do not
   // require extraction/scalarization and do not incur any overhead.
   SmallPtrSet<const VPValue *, 4> UniqueOperands;

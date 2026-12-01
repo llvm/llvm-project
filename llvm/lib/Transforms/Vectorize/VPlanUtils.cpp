@@ -74,8 +74,11 @@ bool vputils::onlyFirstPartUsed(const VPValue *Def) {
 }
 
 bool vputils::onlyScalarValuesUsed(const VPValue *Def) {
-  return all_of(Def->users(),
-                [Def](const VPUser *U) { return U->usesScalars(Def); });
+  return all_of(Def->users(), [Def](const VPUser *U) {
+    if (auto *Phi = dyn_cast<VPPredInstPHIRecipe>(U))
+      return !vputils::onlyScalarValuesUsed(Phi);
+    return U->usesScalars(Def);
+  });
 }
 
 bool vputils::onlyScalarValuesOrLanesUsed(const VPValue *Def) {

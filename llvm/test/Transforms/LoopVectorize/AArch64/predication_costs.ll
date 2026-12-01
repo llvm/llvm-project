@@ -24,7 +24,7 @@ target triple = "aarch64--linux-gnu"
 ;
 ; CHECK-LABEL: predicated_udiv
 ; CHECK: Scalarizing and predicating: %tmp4 = udiv i32 %tmp2, %tmp3
-; CHECK: Cost of 7 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp2>, ir<%tmp3> (S->V)
+; CHECK: Cost of 5 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp2>, ir<%tmp3> (S->V)
 ; CHECK: Precomputed costs for VF 2: 0
 ; CHECK: Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
 ;
@@ -153,11 +153,11 @@ for.end:
 ; CHECK:   Scalarizing: %tmp3 = add nsw i32 %tmp2, %x
 ; CHECK:   Scalarizing and predicating: %tmp4 = udiv i32 %tmp2, %tmp3
 ; DEFAULT:    Cost of 3 for VF 2: profitable to scalarize   %tmp3 = add nsw i32 %tmp2, %x
-; CHECK:   Cost of 5 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp2>, ir<%tmp3> (S->V)
+; CHECK:   Cost of 3 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp2>, ir<%tmp3> (S->V)
 ; DEFAULT:    Precomputed costs for VF 2: 3
 ; VPLAN: Precomputed costs for VF 2: 0
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; VPLAN: Cost of 5 for VF 2: REPLICATE ir<%tmp3> = add nsw ir<%tmp2>, ir<%x>
+; VPLAN: Cost of 3 for VF 2: REPLICATE ir<%tmp3> = add nsw ir<%tmp2>, ir<%x>
 ;
 
 define i32 @predicated_udiv_scalarized_operand(ptr %a, i1 %c, i32 %x, i64 %n) {
@@ -207,7 +207,7 @@ for.end:
 ; DEFAULT:    Precomputed costs for VF 2: 5
 ; VPLAN: Precomputed costs for VF 2: 0
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; VPLAN: Cost of 5 for VF 2: REPLICATE ir<%tmp2> = add nsw ir<%tmp1>, ir<%x>
+; VPLAN: Cost of 3 for VF 2: REPLICATE ir<%tmp2> = add nsw ir<%tmp1>, ir<%x>
 ; VPLAN: Cost of 6 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
 ;
 define void @predicated_store_scalarized_operand(ptr %a, i1 %c, i32 %x, i64 %n) {
@@ -263,12 +263,12 @@ for.end:
 ; DEFAULT:      Cost of 2 for VF 2: profitable to scalarize   store i32 %tmp5, ptr %tmp0, align 4
 ; DEFAULT:      Cost of 3 for VF 2: profitable to scalarize   %tmp5 = sub i32 %tmp4, %x
 ; CHECK:     Cost of 1 for VF 2: WIDEN ir<%tmp2> = add ir<%tmp1>, ir<%x>
-; CHECK:     Cost of 7 for VF 2: REPLICATE ir<%tmp3> = sdiv ir<%tmp1>, ir<%tmp2>
-; CHECK:     Cost of 5 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp3>, ir<%tmp2>
-; DEFAULT:      Precomputed costs for VF 2: 5
+; CHECK:     Cost of 5 for VF 2: REPLICATE ir<%tmp3> = sdiv ir<%tmp1>, ir<%tmp2>
+; CHECK:     Cost of 3 for VF 2: REPLICATE ir<%tmp4> = udiv ir<%tmp3>, ir<%tmp2>
+; DEFAULT: Precomputed costs for VF 2: 5
 ; VPLAN:   Precomputed costs for VF 2: 0
 ; CHECK:     Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; VPLAN:   Cost of 3 for VF 2: REPLICATE ir<%tmp5> = sub ir<%tmp4>, ir<%x>
+; VPLAN:   Cost of 1 for VF 2: REPLICATE ir<%tmp5> = sub ir<%tmp4>, ir<%x>
 ; VPLAN:   Cost of 6 for VF 2: REPLICATE store ir<%tmp5>, ir<%tmp0>.1
 ;
 define void @predication_multi_context(ptr %a, i1 %c, i32 %x, i64 %n) {
@@ -350,9 +350,9 @@ exit:
 ;
 ; CHECK:   Scalarizing and predicating: %tmp2 = udiv i32 %tmp1, %x
 ; CHECK:   Scalarizing and predicating: %tmp3 = udiv i32 %tmp2, %y
-; CHECK:   Cost of 5 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x> (S->V)
+; CHECK:   Cost of 3 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x> (S->V)
 ; DEFAULT:    Cost of 2.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
-; VPLAN: Cost of 1.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
+; VPLAN: Cost of 0.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
 ;
 define void @predicated_udiv_operand_from_other_region(ptr %a, i1 %c, i1 %c2, i32 %x, i32 %y, i64 %n) {
 entry:
@@ -398,7 +398,7 @@ for.end:
 ; CHECK:   Scalarizing and predicating: %tmp3 = udiv i32 %tmp2, %y
 ; CHECK:   Cost of 5 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x>{{$}}
 ; DEFAULT:    Cost of 2.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
-; VPLAN: Cost of 1.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
+; VPLAN: Cost of 0.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
 ;
 define void @predicated_udiv_operand_from_other_region_no_vector_user(ptr %a, i1 %c, i1 %c2, i32 %x, i32 %y, i64 %n) {
 entry:
@@ -440,7 +440,8 @@ for.end:
 ;
 ; CHECK: Scalarizing and predicating: %tmp2 = load i32, ptr %gep.b, align 4
 ; CHECK: Scalarizing and predicating: %tmp3 = udiv i32 %tmp2, %y
-; CHECK: Cost of 1.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
+; DEFAULT: Cost of 1.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
+; VPLAN: Cost of 0.5 for VF 2: REPLICATE ir<%tmp3> = udiv vp<{{.+}}>, ir<%y> (S->V)
 ;
 define void @predicated_load_operand_from_other_region(ptr %a, ptr %b, i1 %c, i1 %c2, i32 %y, i64 %n) {
 entry:
@@ -486,7 +487,7 @@ for.end:
 ;
 ; CHECK: Scalarizing: %tmp3 = call i32 @foo(i32 %tmp2)
 ; CHECK: Scalarizing and predicating: %tmp2 = udiv i32 %tmp1, %x
-; CHECK: Cost of 5 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x> (S->V)
+; CHECK: Cost of 3 for VF 2: REPLICATE ir<%tmp2> = udiv ir<%tmp1>, ir<%x> (S->V)
 ; CHECK: Cost of 24 for VF 2: REPLICATE ir<%tmp3> = call @foo(vp<{{.+}}>)
 ;
 define void @predicated_udiv_used_by_call(ptr %a, i1 %c, i32 %x, i64 %n) {
