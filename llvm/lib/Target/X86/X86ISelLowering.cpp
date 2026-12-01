@@ -32505,14 +32505,31 @@ static SDValue LowerFunnelShift(SDValue Op, const X86Subtarget &Subtarget,
         MVT AmtVT = ScalarAmt.getSimpleValueType();
         assert(AmtVT.getScalarSizeInBits() == EltSizeInBits &&
                "Shift amount mismatch");
-        // Uniform vXi16 funnel shifts can be efficiently handled by default.
-        if (EltSizeInBits == 16)
-          return SDValue();
+        SDValue AmtMask = DAG.getConstant(EltSizeInBits - 1, DL, AmtVT);
+
+        // Uniform vXi16 funnel shifts custom handling:
+        // fshl: Op0 << (Amt % BW) | Op1 >> 1 >> (BW - 1 - (Amt % BW))
+        // fshr: Op1 >> (Amt % BW) | Op0 << 1 << (BW - 1 - (Amt % BW))
+        if (EltSizeInBits == 16) {
+          // (BW - 1) - (Amt % BW) -> ~Amt & (BW - 1)
+          unsigned InvShiftOpc = IsFSHR ? ISD::SHL : ISD::SRL;
+          SDValue InvScalarAmt = DAG.getNOT(DL, ScalarAmt, AmtVT);
+          InvScalarAmt =
+              DAG.getNode(ISD::AND, DL, AmtVT, InvScalarAmt, AmtMask);
+          ScalarAmt = DAG.getNode(ISD::AND, DL, AmtVT, ScalarAmt, AmtMask);
+          SDValue LHS = IsFSHR ? Op1 : Op0;
+          SDValue RHS = IsFSHR ? Op0 : Op1;
+          LHS = getTargetVShiftNode(ShiftOpc, DL, VT, LHS, ScalarAmt,
+                                    ScalarAmtIdx, Subtarget, DAG);
+          RHS = getTargetVShiftByConstNode(InvShiftOpc, DL, VT, RHS, 1, DAG);
+          RHS = getTargetVShiftNode(InvShiftOpc, DL, VT, RHS, InvScalarAmt,
+                                    ScalarAmtIdx, Subtarget, DAG);
+          return DAG.getNode(ISD::OR, DL, VT, LHS, RHS);
+        }
 
         SDValue Lo = DAG.getBitcast(ExtVT, getUnpackl(DAG, DL, VT, Op1, Op0));
         SDValue Hi = DAG.getBitcast(ExtVT, getUnpackh(DAG, DL, VT, Op1, Op0));
-        ScalarAmt = DAG.getNode(ISD::AND, DL, AmtVT, ScalarAmt,
-                                DAG.getConstant(EltSizeInBits - 1, DL, AmtVT));
+        ScalarAmt = DAG.getNode(ISD::AND, DL, AmtVT, ScalarAmt, AmtMask);
         Lo = getTargetVShiftNode(ShiftOpc, DL, ExtVT, Lo, ScalarAmt,
                                  ScalarAmtIdx, Subtarget, DAG);
         Hi = getTargetVShiftNode(ShiftOpc, DL, ExtVT, Hi, ScalarAmt,
