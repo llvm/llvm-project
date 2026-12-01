@@ -4712,14 +4712,6 @@ static bool isSelectZeroSignInsignificant(SelectInst &SI) {
   return true;
 }
 
-static void dropPoisonGeneratingAnnotations(InstCombiner &IC,
-                                            ArrayRef<Instruction *> Insts) {
-  for (Instruction *I : Insts) {
-    I->dropPoisonGeneratingAnnotations();
-    IC.addToWorklist(I);
-  }
-}
-
 Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
   Value *CondVal = SI.getCondition();
   Value *TrueVal = SI.getTrueValue();
@@ -4734,7 +4726,10 @@ Instruction *InstCombinerImpl::visitSelectInst(SelectInst &SI) {
   if (Value *V =
           simplifySelectInst(CondVal, TrueVal, FalseVal, FMF,
                              SQ.getWithInstruction(&SI), &DropAnnotations)) {
-    dropPoisonGeneratingAnnotations(*this, DropAnnotations);
+    for (Instruction *I : DropAnnotations) {
+      I->dropPoisonGeneratingAnnotations();
+      addToWorklist(I);
+    }
     return replaceInstUsesWith(SI, V);
   }
 
