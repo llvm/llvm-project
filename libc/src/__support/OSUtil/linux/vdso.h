@@ -1,16 +1,26 @@
-//===------------- Linux VDSO Header ----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Linux vDSO symbol lookup and typed invocation helpers.
+///
+//===----------------------------------------------------------------------===//
+
 #ifndef LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_VDSO_H
 #define LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_VDSO_H
+
 #include "src/__support/CPP/array.h"
+#include "src/__support/CPP/bit.h"
+#include "src/__support/CPP/utility.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/properties/architectures.h"
+#include "src/__support/macros/properties/compiler.h"
 #include "src/__support/threads/callonce.h"
 
 #if defined(LIBC_TARGET_ARCH_IS_X86)
@@ -65,15 +75,40 @@ private:
   template <VDSOSym sym> friend struct TypedSymbol;
 };
 
+#if defined(LIBC_COMPILER_IS_CLANG) && __has_attribute(no_sanitize)
+#if LIBC_COMPILER_CLANG_VER >= 1600
+#define LLVM_LIBC_NO_SANITIZE_VDSO_CALL                                        \
+  __attribute__((no_sanitize("cfi-icall", "kcfi", "function")))
+#else
+#define LLVM_LIBC_NO_SANITIZE_VDSO_CALL                                        \
+  __attribute__((no_sanitize("cfi-icall", "function")))
+#endif
+#else
+#define LLVM_LIBC_NO_SANITIZE_VDSO_CALL
+#endif
+
+// Resolves and caches the vDSO symbol pointer on construction.  Must be
+// constructed at the point of use (not stored in globals or statics, which
+// could run before auxv/vDSO initialization and permanently cache nullptr).
 template <VDSOSym sym> struct TypedSymbol {
-  LIBC_INLINE constexpr operator VDSOSymType<sym>() const {
-    return cpp::bit_cast<VDSOSymType<sym>>(Symbol{sym}.get());
-  }
+private:
+  VDSOSymType<sym> ptr;
+
+public:
+  LIBC_INLINE TypedSymbol()
+      : ptr(cpp::bit_cast<VDSOSymType<sym>>(Symbol{sym}.get())) {}
+  LIBC_INLINE operator VDSOSymType<sym>() const { return ptr; }
+  // Kernel vDSO functions do not carry compiler CFI/kCFI type hashes.  Call
+  // through operator() rather than an implicitly converted raw function pointer
+  // so indirect-call sanitizer checks stay suppressed.
   template <typename... Args>
-  LIBC_INLINE auto operator()(Args &&...args) const {
-    return this->operator VDSOSymType<sym>()(cpp::forward<Args>(args)...);
+  LLVM_LIBC_NO_SANITIZE_VDSO_CALL LIBC_INLINE auto
+  operator()(Args &&...args) const {
+    return ptr(cpp::forward<Args>(args)...);
   }
 };
+
+#undef LLVM_LIBC_NO_SANITIZE_VDSO_CALL
 
 } // namespace vdso
 
