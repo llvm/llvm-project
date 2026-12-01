@@ -1,7 +1,9 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1
 ! A component of derived type whose type has default initialization has
 ! default initialization (F'2023 7.5.4.6 p8), so a structure constructor
-! need not provide a value for it (C7104, 7.5.10 p3).
+! need not provide a value for it (C7104, 7.5.10 p3).  flang gives no default
+! value to a component whose type has only partial default initialization, so
+! a value must still be provided for such a component.
 module m
   type inner
     integer :: x = 1
@@ -53,6 +55,18 @@ module m
   type hasinitptr
     type(initptr) :: comp
   end type
+  type nestedpartial
+    type(haspartial) :: hp
+    integer :: n = 1
+  end type
+  type(outer), parameter :: pc = outer() ! ok
+  !ERROR: Structure constructor lacks a value for component 'p'
+  type(haspartial), parameter :: pd = haspartial()
+  type holder
+    type(outer) :: ho = outer() ! ok
+    !ERROR: Structure constructor lacks a value for component 'p'
+    type(haspartial) :: hd = haspartial()
+  end type
  contains
   subroutine s
     type(outer) :: a
@@ -64,13 +78,17 @@ module m
     type(hasonlyalloc) :: g
     type(hasonlyptr) :: h
     type(hasinitptr) :: i
+    type(nestedpartial) :: j
     a = outer() ! ok
     b = outer2() ! ok
     b = outer2(r=3.) ! ok
     c = nested() ! ok
-    d = haspartial() ! ok; d%p%z is undefined
     e = haschild() ! ok
     i = hasinitptr() ! ok; a pointer initialization is default initialization
+    !ERROR: Structure constructor lacks a value for component 'p'
+    d = haspartial()
+    !ERROR: Structure constructor lacks a value for component 'hp'
+    j = nestedpartial()
     !ERROR: Structure constructor lacks a value for component 'comp'
     f = hasnoinit()
     ! An allocatable component, or a pointer component without

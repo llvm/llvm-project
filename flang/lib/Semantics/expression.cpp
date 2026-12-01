@@ -2201,8 +2201,9 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
 // component has default initialization.  That is either its own initializer
 // or, for a nonpointer, nonallocatable component of derived type, the default
 // initialization of its type (7.5.4.6 p8, C7104).  In the latter case, the
-// value is a structure constructor that leaves subcomponents without default
-// initialization undefined.
+// value is a structure constructor, and no value is returned when a
+// nonpointer, nonallocatable subcomponent has no default value, because the
+// constructor would leave that subcomponent undefined.
 static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
     const Symbol &component) {
   if (const auto *object{
@@ -2226,6 +2227,8 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
             value.Add(subcomponent, std::move(*init));
           } else if (IsAllocatableOrPointer(subcomponent)) {
             value.Add(subcomponent, Expr<SomeType>{NullPointer{}});
+          } else {
+            return std::nullopt;
           }
         }
         return AsGenericExpr(
