@@ -137,16 +137,18 @@ void cuf::DataTransferOp::getStoredValues(
   mlir::OpOperand &dst = getDstMutable();
   stored.push_back(
       {fir::getDataSource(getSrcMutable()), {fir::StoreLocation{&dst}}});
-  // A transfer to an unallocated descriptor allocates its data. The
+  // A transfer to an unallocated descriptor allocates its data, and a
+  // transfer of a derived type may allocate its allocatable components. The
   // descriptor of a destination value is in memory that no operand
   // identifies, e.g. the memory that the value is loaded from.
   mlir::Type dstTy = getDst().getType();
-  if (fir::isBoxAddress(dstTy))
-    stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
-                      {fir::StoreLocation{&dst}}});
-  else if (mlir::isa<fir::BaseBoxType>(dstTy))
+  if (mlir::isa<fir::BaseBoxType>(dstTy))
     stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
                       {fir::StoreLocation{}}});
+  else if (fir::isBoxAddress(dstTy) ||
+           mlir::isa<fir::RecordType>(fir::unwrapAllRefAndSeqType(dstTy)))
+    stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
+                      {fir::StoreLocation{&dst}}});
 }
 
 //===----------------------------------------------------------------------===//

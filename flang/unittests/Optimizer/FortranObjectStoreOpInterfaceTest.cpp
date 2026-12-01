@@ -436,6 +436,31 @@ TEST_F(FortranObjectStoreOpInterfaceTest, DataTransferToDescriptorValue) {
   expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr, nullptr);
 }
 
+TEST_F(FortranObjectStoreOpInterfaceTest, DataTransferDerivedType) {
+  // A transfer of a derived type may also store the addresses of the new
+  // data of allocatable components.
+  //
+  //   cuf.data_transfer %b to %r transfer_kind(host_device)
+  //       : !fir.box<!fir.type<t{c:i32}>>, !fir.ref<!fir.type<t{c:i32}>>
+  //   {Operand | Contents, %b} -> {%r}
+  //   {Unknown} -> {%r}
+  mlir::Block *entry = addFunc(
+      "data_transfer_derived_type", {fir::BoxType::get(record()), recordRef()});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  auto transfer = cuf::DataTransferOp::create(builder, module->getLoc(),
+      entry->getArgument(0), entry->getArgument(1), /*shape=*/mlir::Value{},
+      cuf::DataTransferKindAttr::get(
+          &context, cuf::DataTransferKind::HostDevice));
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(transfer);
+  ASSERT_EQ(stored.size(), 2u);
+  expectStored(stored[0],
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+      &transfer.getSrcMutable(), &transfer.getDstMutable());
+  expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr,
+      &transfer.getDstMutable());
+}
+
 TEST_F(FortranObjectStoreOpInterfaceTest, DataTransferDescriptorsInMemory) {
   // The data of %a is two dereferences of %a, so its source is unknown. The
   // transfer may also allocate the data of the descriptor at %d.
