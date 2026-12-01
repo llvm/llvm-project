@@ -24,13 +24,16 @@
 #define TEST_COMPARISONS_H
 
 #include <cassert>
-#include <compare>
-#include <concepts>
 #include <limits>
 #include <type_traits>
 #include <utility>
 
 #include "test_macros.h"
+
+#if TEST_STD_VER > 17
+#include <compare>
+#include <concepts>
+#endif
 
 // Test the consistency of the six basic comparison operators for values that are ordered or unordered.
 template <class T, class U = T>
