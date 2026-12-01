@@ -336,12 +336,6 @@ bool RISCVTTIImpl::hasActiveVectorLength() const {
   return ST->hasVInstructions();
 }
 
-TargetTransformInfo::PopcntSupportKind
-RISCVTTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  return ST->hasCPOPLike() ? TTI::PSK_FastHardware : TTI::PSK_Software;
-}
-
 InstructionCost RISCVTTIImpl::getPartialReductionCost(
     unsigned Opcode, Type *InputTypeA, Type *InputTypeB, Type *AccumType,
     ElementCount VF, TTI::PartialReductionExtendKind OpAExtend,
@@ -3315,9 +3309,14 @@ void RISCVTTIImpl::getUnrollingPreferences(
   // TODO: More tuning on benchmarks and metrics with changes as needed
   //       would apply to all settings below to enable performance.
 
-
   if (ST->enableDefaultUnroll())
     return BasicTTIImplBase::getUnrollingPreferences(L, SE, UP, ORE);
+
+  // Unrolling an outer loop duplicates its inner loops while removing only
+  // the outer backedge. Use the smaller code-growth budget for these loops,
+  // even when aggressive full unrolling is enabled at O3.
+  if (!L->isInnermost())
+    UP.Threshold = std::min(UP.Threshold, UP.PartialThreshold);
 
   // Enable Upper bound unrolling universally, not dependent upon the conditions
   // below.

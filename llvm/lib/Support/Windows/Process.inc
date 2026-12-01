@@ -77,6 +77,10 @@ size_t Process::GetMallocUsage() {
   return size;
 }
 
+std::optional<ProcessStatistics> Process::getStatistics() {
+  return std::nullopt;
+}
+
 void Process::GetTimeUsage(TimePoint<> &elapsed,
                            std::chrono::nanoseconds &user_time,
                            std::chrono::nanoseconds &sys_time) {
