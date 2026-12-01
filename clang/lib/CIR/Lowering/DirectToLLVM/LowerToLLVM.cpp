@@ -6473,18 +6473,22 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
 
   auto typeInfoPtrTy = getPointerType(dataLayout.getGlobalMemorySpace());
   auto dtorPtrTy = getPointerType(dataLayout.getProgramMemorySpace());
-  mlir::FailureOr<mlir::Value> typeInfo = getAddressOfRTTISymbol(
-      op, adaptor.getTypeInfoAttr(), rewriter, symbolTables);
-  if (mlir::failed(typeInfo))
-    return mlir::failure();
   // Use the same ABI pointer type as EHABILowering's __cxa_throw declaration.
   auto exceptionPtrTy =
       mlir::cast<mlir::LLVM::LLVMPointerType>(getTypeConverter()->convertType(
           cir::PointerType::get(cir::VoidType::get(getContext()))));
   mlir::Value exceptionPtr =
       castLLVMPointer(rewriter, loc, adaptor.getExceptionPtr(), exceptionPtrTy);
-  mlir::Value typeInfoPtr =
-      castLLVMPointer(rewriter, loc, *typeInfo, typeInfoPtrTy);
+  mlir::Value typeInfoPtr;
+  if (auto typeInfoAttr = op.getTypeInfoAttr()) {
+    mlir::FailureOr<mlir::Value> typeInfo =
+        getAddressOfRTTISymbol(op, typeInfoAttr, rewriter, symbolTables);
+    if (mlir::failed(typeInfo))
+      return mlir::failure();
+    typeInfoPtr = castLLVMPointer(rewriter, loc, *typeInfo, typeInfoPtrTy);
+  } else {
+    typeInfoPtr = mlir::LLVM::ZeroOp::create(rewriter, loc, typeInfoPtrTy);
+  }
   auto fnTy = mlir::LLVM::LLVMFunctionType::get(
       voidTy, {exceptionPtr.getType(), typeInfoPtrTy, dtorPtrTy});
 

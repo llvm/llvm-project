@@ -971,8 +971,7 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
 
 /// Lower a cir.try_throw to a cir.try_call of __cxa_throw (or
 /// __cxa_rethrow for the no-operand rethrow form). Materializes the
-/// type_info and dtor pointers from their symbol attributes, bitcasting
-/// each to !cir.ptr<!void> as required by the runtime function signature.
+/// type_info and dtor pointers from their symbol attributes.
 mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
   // TODO(cir): set the runtime calling convention on the runtime calls below.
   assert(!cir::MissingFeatures::opFuncCallingConv());
@@ -995,17 +994,24 @@ mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
   mlir::Value exnPtr =
       castPointer(builder, loc, op.getExceptionPtr(), voidPtrType);
 
-  // Take the address in the RTTI symbol's own address space before
-  // converting it to the global pointer type expected by __cxa_throw.
-  mlir::FlatSymbolRefAttr typeInfoAttr = op.getTypeInfoAttr();
-  auto typeInfoGlobal = mod.lookupSymbol<cir::GlobalOp>(typeInfoAttr);
-  if (!typeInfoGlobal)
-    return op.emitError("type_info symbol not found in module");
-  auto typeInfoPtrTy = cir::PointerType::get(typeInfoGlobal.getSymType(),
-                                             typeInfoGlobal.getAddrSpaceAttr());
-  mlir::Value typeInfo = cir::GetGlobalOp::create(builder, loc, typeInfoPtrTy,
-                                                  typeInfoAttr.getValue());
-  typeInfo = castPointer(builder, loc, typeInfo, globalVoidPtrType);
+  mlir::Value typeInfo;
+  if (mlir::FlatSymbolRefAttr typeInfoAttr = op.getTypeInfoAttr()) {
+    // Take the address in the RTTI symbol's own address space before
+    // converting it to the global pointer type expected by __cxa_throw.
+    auto typeInfoGlobal = mod.lookupSymbol<cir::GlobalOp>(typeInfoAttr);
+    if (!typeInfoGlobal)
+      return op.emitError("type_info symbol not found in module");
+    auto typeInfoPtrTy = cir::PointerType::get(
+        typeInfoGlobal.getSymType(), typeInfoGlobal.getAddrSpaceAttr());
+    typeInfo = cir::GetGlobalOp::create(builder, loc, typeInfoPtrTy,
+                                        typeInfoAttr.getValue());
+    typeInfo = castPointer(builder, loc, typeInfo, globalVoidPtrType);
+  } else {
+    typeInfo = cir::ConstantOp::create(
+        builder, loc,
+        cir::ConstPtrAttr::get(globalVoidPtrType,
+                               builder.getI64IntegerAttr(0)));
+  }
 
   // Materialize the dtor pointer (or null if no dtor).
   mlir::Value dtor;

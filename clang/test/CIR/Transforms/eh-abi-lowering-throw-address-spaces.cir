@@ -18,8 +18,8 @@ module attributes {
 
   cir.func @throw_with_symbols(
       %exception: !cir.ptr<!s32i, target_address_space(2)>) {
-    cir.try_throw %exception : !cir.ptr<!s32i, target_address_space(2)>,
-        @type_info, @dtor ^normal, ^unwind
+    cir.try_throw %exception : !cir.ptr<!s32i, target_address_space(2)>
+        type_info @type_info dtor @dtor ^normal, ^unwind
   ^normal:
     cir.unreachable
   ^unwind:
@@ -38,7 +38,7 @@ module attributes {
   // CHECK: cir.try_call @__cxa_throw(%[[EXN]], %[[RTTI]], %[[DTOR]])
 
   cir.func @throw_without_dtor(%exception: !cir.ptr<!s32i>) {
-    cir.try_throw %exception : !cir.ptr<!s32i>, @matching ^normal, ^unwind
+    cir.try_throw %exception : !cir.ptr<!s32i> type_info @matching ^normal, ^unwind
   ^normal:
     cir.unreachable
   ^unwind:
@@ -47,7 +47,8 @@ module attributes {
   }
 
   cir.func @direct_throw(%exception: !cir.ptr<!s32i, target_address_space(2)>) {
-    cir.throw %exception : !cir.ptr<!s32i, target_address_space(2)>, @matching
+    cir.throw %exception : !cir.ptr<!s32i, target_address_space(2)>
+        type_info @matching
     cir.unreachable
   }
 
