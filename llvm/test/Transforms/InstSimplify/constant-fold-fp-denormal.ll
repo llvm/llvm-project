@@ -193,7 +193,7 @@ define float @test_float_fsub_ieee() #0 {
 ; CHECK-NEXT:    ret float f0x80400000
 ;
 ; default ieee mode leaves result as a denormal
-  %result = fsub float 0x3800000000000000, 0x3810000000000000
+  %result = fsub float 0x3800000000000000, f0x00800000
   ret float %result
 }
 
@@ -202,7 +202,7 @@ define float @test_float_fsub_pzero_out() #1 {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
 ; denormal result is flushed to positive zero
-  %result = fsub float 0x3800000000000000, 0x3810000000000000
+  %result = fsub float 0x3800000000000000, f0x00800000
   ret float %result
 }
 
@@ -211,7 +211,7 @@ define float @test_float_fsub_psign_out() #2 {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
 ; denormal result is flushed to sign preserved zero
-  %result = fsub float 0x3800000000000000, 0x3810000000000000
+  %result = fsub float 0x3800000000000000, f0x00800000
   ret float %result
 }
 
@@ -221,7 +221,7 @@ define float @test_float_fsub_pzero_in() #3 {
 ;
 ; denormal operand is treated as zero
 ; normal operand subtracted from zero produces the same operand, negated
-  %result = fsub float 0x3800000000000000, 0x3810000000000000
+  %result = fsub float 0x3800000000000000, f0x00800000
   ret float %result
 }
 
@@ -231,7 +231,7 @@ define float @test_float_fsub_psign_in() #4 {
 ;
 ; denormal operand is treated as zero
 ; normal operand subtracted from zero produces the same operand, negated
-  %result = fsub float 0x3800000000000000, 0x3810000000000000
+  %result = fsub float 0x3800000000000000, f0x00800000
   ret float %result
 }
 
@@ -241,7 +241,7 @@ define float @test_float_fsub_pzero_f32_out() #5 {
 ;
 ; f32 only attribute should flush float output
 ; same as pzero_out above
-  %result = fsub float 0x3800000000000000, 0x3810000000000000
+  %result = fsub float 0x3800000000000000, f0x00800000
   ret float %result
 }
 
@@ -565,7 +565,7 @@ define float @test_float_frem_ieee_out() #0 {
 ; CHECK-NEXT:    ret float f0x80400000
 ;
 ; default ieee mode leaves result as a denormal
-  %result = frem float 0xB818000000000000, 0x3810000000000000
+  %result = frem float 0xB818000000000000, f0x00800000
   ret float %result
 }
 
@@ -574,7 +574,7 @@ define float @test_float_frem_pzero_out() #1 {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
 ; denormal result is flushed to positive zero
-  %result = frem float 0xB818000000000000, 0x3810000000000000
+  %result = frem float 0xB818000000000000, f0x00800000
   ret float %result
 }
 
@@ -583,7 +583,7 @@ define float @test_float_frem_psign_out() #2 {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
 ; denormal result is flushed to sign preserved zero
-  %result = frem float 0xB818000000000000, 0x3810000000000000
+  %result = frem float 0xB818000000000000, f0x00800000
   ret float %result
 }
 
@@ -622,7 +622,7 @@ define float @test_float_frem_pzero_f32_out() #1 {
 ;
 ; f32 only attribute should flush float output
 ; same as pzero_out above
-  %result = frem float 0xB818000000000000, 0x3810000000000000
+  %result = frem float 0xB818000000000000, f0x00800000
   ret float %result
 }
 
@@ -1191,7 +1191,7 @@ define float @test_float_fadd_dynamic_dynamic_commute() #11 {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fadd float f0x00400000, f0x80800000
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
-  %result = fadd float 0x3800000000000000, 0xB810000000000000
+  %result = fadd float 0x3800000000000000, f0x80800000
   ret float %result
 }
 

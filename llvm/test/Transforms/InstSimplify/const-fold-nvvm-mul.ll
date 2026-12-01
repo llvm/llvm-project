@@ -383,7 +383,7 @@ define bfloat @test_1_times_neg_subnorm_rn_bf16() {
 ;#                    Mul(Normal, Normal) -> Subnormal         #
 ;###############################################################
 ; Tests multiplication of two normal numbers that produces a subnormal result.
-; We multiply the smallest normal float (2^-126 = 0x3810000000000000) by 0.5 to get 2^-127,
+; We multiply the smallest normal float (2^-126 = f0x00800000) by 0.5 to get 2^-127,
 ; which is subnormal. This tests the transition from normal to subnormal numbers.
 ; For double precision, we just use the same float value since there is no FTZ variant.
 
@@ -391,7 +391,7 @@ define double @test_normal_times_normal_to_subnorm_rm_d() {
 ; CHECK-LABEL: define double @test_normal_times_normal_to_subnorm_rm_d() {
 ; CHECK-NEXT:    ret double f0x3800000000000000
 ;
-  %res = call double @llvm.nvvm.fmul.f64(double 0x3810000000000000, double 0.5, /* rnd=rm */ i32 3)
+  %res = call double @llvm.nvvm.fmul.f64(double f0x3810000000000000, double 0.5, /* rnd=rm */ i32 3)
   ret double %res
 }
 
@@ -399,7 +399,7 @@ define double @test_normal_times_normal_to_subnorm_rn_d() {
 ; CHECK-LABEL: define double @test_normal_times_normal_to_subnorm_rn_d() {
 ; CHECK-NEXT:    ret double f0x3800000000000000
 ;
-  %res = call double @llvm.nvvm.fmul.f64(double 0x3810000000000000, double 0.5, /* rnd=rn */ i32 1)
+  %res = call double @llvm.nvvm.fmul.f64(double f0x3810000000000000, double 0.5, /* rnd=rn */ i32 1)
   ret double %res
 }
 
@@ -407,7 +407,7 @@ define double @test_normal_times_normal_to_subnorm_rp_d() {
 ; CHECK-LABEL: define double @test_normal_times_normal_to_subnorm_rp_d() {
 ; CHECK-NEXT:    ret double f0x3800000000000000
 ;
-  %res = call double @llvm.nvvm.fmul.f64(double 0x3810000000000000, double 0.5, /* rnd=rp */ i32 2)
+  %res = call double @llvm.nvvm.fmul.f64(double f0x3810000000000000, double 0.5, /* rnd=rp */ i32 2)
   ret double %res
 }
 
@@ -415,7 +415,7 @@ define double @test_normal_times_normal_to_subnorm_rz_d() {
 ; CHECK-LABEL: define double @test_normal_times_normal_to_subnorm_rz_d() {
 ; CHECK-NEXT:    ret double f0x3800000000000000
 ;
-  %res = call double @llvm.nvvm.fmul.f64(double 0x3810000000000000, double 0.5, /* rnd=rz */ i32 0)
+  %res = call double @llvm.nvvm.fmul.f64(double f0x3810000000000000, double 0.5, /* rnd=rz */ i32 0)
   ret double %res
 }
 

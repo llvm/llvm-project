@@ -392,7 +392,7 @@ define double @test_normal_minus_subnorm_to_subnorm_rm_d() {
 ; CHECK-LABEL: define double @test_normal_minus_subnorm_to_subnorm_rm_d() {
 ; CHECK-NEXT:    ret double f0x3800000000000000
 ;
-  %res = call double @llvm.nvvm.fadd.f64(double 0x3810000000000000, double 0xB800000000000000, /* rnd=rm */ i32 3)
+  %res = call double @llvm.nvvm.fadd.f64(double f0x3810000000000000, double f0xB800000000000000, /* rnd=rm */ i32 3)
   ret double %res
 }
 
@@ -400,7 +400,7 @@ define double @test_normal_minus_subnorm_to_subnorm_rn_d() {
 ; CHECK-LABEL: define double @test_normal_minus_subnorm_to_subnorm_rn_d() {
 ; CHECK-NEXT:    ret double f0x3800000000000000
 ;
-  %res = call double @llvm.nvvm.fadd.f64(double 0x3810000000000000, double 0xB800000000000000, /* rnd=rn */ i32 1)
+  %res = call double @llvm.nvvm.fadd.f64(double f0x3810000000000000, double f0xB800000000000000, /* rnd=rn */ i32 1)
   ret double %res
 }
 
@@ -408,7 +408,7 @@ define double @test_normal_minus_subnorm_to_subnorm_rp_d() {
 ; CHECK-LABEL: define double @test_normal_minus_subnorm_to_subnorm_rp_d() {
 ; CHECK-NEXT:    ret double f0x3800000000000000
 ;
-  %res = call double @llvm.nvvm.fadd.f64(double 0x3810000000000000, double 0xB800000000000000, /* rnd=rp */ i32 2)
+  %res = call double @llvm.nvvm.fadd.f64(double f0x3810000000000000, double f0xB800000000000000, /* rnd=rp */ i32 2)
   ret double %res
 }
 
@@ -416,7 +416,7 @@ define double @test_normal_minus_subnorm_to_subnorm_rz_d() {
 ; CHECK-LABEL: define double @test_normal_minus_subnorm_to_subnorm_rz_d() {
 ; CHECK-NEXT:    ret double f0x3800000000000000
 ;
-  %res = call double @llvm.nvvm.fadd.f64(double 0x3810000000000000, double 0xB800000000000000, /* rnd=rz */ i32 0)
+  %res = call double @llvm.nvvm.fadd.f64(double f0x3810000000000000, double f0xB800000000000000, /* rnd=rz */ i32 0)
   ret double %res
 }
 

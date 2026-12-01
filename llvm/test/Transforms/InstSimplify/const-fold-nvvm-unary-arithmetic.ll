@@ -35,7 +35,7 @@ define double @test_ceil_d_pos_subnorm() {
 ; CHECK-LABEL: define double @test_ceil_d_pos_subnorm() {
 ; CHECK-NEXT:    ret double 1.000000e+00
 ;
-  %res = call double @llvm.nvvm.ceil.d(double 0x380FFFFFC0000000)
+  %res = call double @llvm.nvvm.ceil.d(double f0x380FFFFFC0000000)
   ret double %res
 }
 
@@ -156,7 +156,7 @@ define double @test_floor_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_floor_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double -1.000000e+00
 ;
-  %res = call double @llvm.nvvm.floor.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.floor.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -211,7 +211,7 @@ define double @test_rcp_rm_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_rcp_rm_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double f0xC7D0000020000041
 ;
-  %res = call double @llvm.nvvm.rcp.rm.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.rcp.rm.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -263,7 +263,7 @@ define double @test_rcp_rn_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_rcp_rn_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double f0xC7D0000020000040
 ;
-  %res = call double @llvm.nvvm.rcp.rn.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.rcp.rn.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -315,7 +315,7 @@ define double @test_rcp_rp_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_rcp_rp_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double f0xC7D0000020000040
 ;
-  %res = call double @llvm.nvvm.rcp.rp.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.rcp.rp.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -367,7 +367,7 @@ define double @test_rcp_rz_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_rcp_rz_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double f0xC7D0000020000040
 ;
-  %res = call double @llvm.nvvm.rcp.rz.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.rcp.rz.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -468,7 +468,7 @@ define double @test_round_d_neg_subnorm() {
 ; CHECK-LABEL: define double @test_round_d_neg_subnorm() {
 ; CHECK-NEXT:    ret double -0.000000e+00
 ;
-  %res = call double @llvm.nvvm.round.d(double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.round.d(double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -568,7 +568,7 @@ define double @test_saturate_d_pos_subnorm() {
 ; CHECK-LABEL: define double @test_saturate_d_pos_subnorm() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.saturate.d(double 0x380FFFFFC0000000)
+  %res = call double @llvm.nvvm.saturate.d(double f0x380FFFFFC0000000)
   ret double %res
 }
 
@@ -644,7 +644,7 @@ define double @test_sqrt_rn_d_pos_subnorm() {
 ; CHECK-LABEL: define double @test_sqrt_rn_d_pos_subnorm() {
 ; CHECK-NEXT:    ret double f0x3BFFFFFFDFFFFFF0
 ;
-  %res = call double @llvm.nvvm.sqrt.rn.d(double 0x380FFFFFC0000000)
+  %res = call double @llvm.nvvm.sqrt.rn.d(double f0x380FFFFFC0000000)
   ret double %res
 }
 

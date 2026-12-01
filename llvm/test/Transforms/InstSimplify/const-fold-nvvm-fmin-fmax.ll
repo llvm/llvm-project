@@ -87,7 +87,7 @@ define double @test_fmax_pos_subnorm_zero_d() {
 ; CHECK-LABEL: define double @test_fmax_pos_subnorm_zero_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmax.d(double 0x380FFFFFC0000000, double 0.0)
+  %res = call double @llvm.nvvm.fmax.d(double f0x380FFFFFC0000000, double 0.0)
   ret double %res
 }
 
@@ -163,7 +163,7 @@ define double @test_fmax_pos_subnorm_neg_subnorm_d() {
 ; CHECK-LABEL: define double @test_fmax_pos_subnorm_neg_subnorm_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmax.d(double 0x380FFFFFC0000000, double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.fmax.d(double f0x380FFFFFC0000000, double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -239,7 +239,7 @@ define double @test_fmax_pos_subnorm_nan_d() {
 ; CHECK-LABEL: define double @test_fmax_pos_subnorm_nan_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmax.d(double 0x380FFFFFC0000000, double 0x7fff444400000000)
+  %res = call double @llvm.nvvm.fmax.d(double f0x380FFFFFC0000000, double f0x7fff444400000000)
   ret double %res
 }
 
@@ -315,7 +315,7 @@ define double @test_fmax_subnorm_undef_d() {
 ; CHECK-LABEL: define double @test_fmax_subnorm_undef_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmax.d(double 0x380FFFFFC0000000, double undef)
+  %res = call double @llvm.nvvm.fmax.d(double f0x380FFFFFC0000000, double undef)
   ret double %res
 }
 
@@ -544,7 +544,7 @@ define double @test_fmin_neg_subnorm_zero_d() {
 ; CHECK-LABEL: define double @test_fmin_neg_subnorm_zero_d() {
 ; CHECK-NEXT:    ret double f0xB80FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmin.d(double 0xB80FFFFFC0000000, double 0.0)
+  %res = call double @llvm.nvvm.fmin.d(double f0xB80FFFFFC0000000, double 0.0)
   ret double %res
 }
 
@@ -620,7 +620,7 @@ define double @test_fmin_pos_subnorm_neg_subnorm_d() {
 ; CHECK-LABEL: define double @test_fmin_pos_subnorm_neg_subnorm_d() {
 ; CHECK-NEXT:    ret double f0xB80FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmin.d(double 0x380FFFFFC0000000, double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.fmin.d(double f0x380FFFFFC0000000, double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -696,7 +696,7 @@ define double @test_fmin_pos_subnorm_nan_d() {
 ; CHECK-LABEL: define double @test_fmin_pos_subnorm_nan_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmin.d(double 0x380FFFFFC0000000, double 0x7fff444400000000)
+  %res = call double @llvm.nvvm.fmin.d(double f0x380FFFFFC0000000, double f0x7fff444400000000)
   ret double %res
 }
 
@@ -772,7 +772,7 @@ define double @test_fmin_subnorm_undef_d() {
 ; CHECK-LABEL: define double @test_fmin_subnorm_undef_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmin.d(double 0x380FFFFFC0000000, double undef)
+  %res = call double @llvm.nvvm.fmin.d(double f0x380FFFFFC0000000, double undef)
   ret double %res
 }
 
