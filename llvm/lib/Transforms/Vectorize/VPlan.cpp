@@ -1860,10 +1860,7 @@ InstructionCost VPCostContext::getScalarizationOverhead(
 
   // Compute the cost of scalarizing the result if needed. If the recipe only
   // uses scalar values then inserts are not needed.
-  bool ScalarizeResult =
-      !ResultTy->isVoidTy() && (!R || !vputils::onlyScalarValuesUsed(R));
-
-  if (ScalarizeResult) {
+  if (!ResultTy->isVoidTy() && (!R || !vputils::onlyScalarValuesUsed(R))) {
     for (Type *VectorTy :
          to_vector(getContainedTypes(toVectorizedTy(ResultTy, VF)))) {
       ScalarizationCost += TTI.getScalarizationOverhead(
@@ -1872,7 +1869,6 @@ InstructionCost VPCostContext::getScalarizationOverhead(
           /*ForPoisonSrc=*/true, {}, VIC);
     }
   }
-
   // Compute the cost of scalarizing the operands, skipping ones that do not
   // require extraction/scalarization and do not incur any overhead.
   SmallPtrSet<const VPValue *, 4> UniqueOperands;
