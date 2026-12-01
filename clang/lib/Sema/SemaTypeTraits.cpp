@@ -2312,6 +2312,78 @@ static void DiagnoseNonTriviallyCopyableReason(Sema &SemaRef,
   SemaRef.Diag(D->getLocation(), diag::note_defined_here) << D;
 }
 
+static void
+DiagnoseNonTriviallyCopyConstructibleReason(Sema &SemaRef, SourceLocation Loc,
+                                            const CXXRecordDecl *D) {
+  for (const CXXBaseSpecifier &B : D->bases()) {
+    if (B.isVirtual())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::VBase << B.getType()
+          << B.getSourceRange();
+    else if (const CXXRecordDecl *BD = B.getType()->getAsCXXRecordDecl();
+             BD && BD->hasNonTrivialCopyConstructor())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::NTCCBase << B.getType()
+          << B.getSourceRange();
+  }
+
+  for (const FieldDecl *F : D->fields()) {
+    // Use getBaseElementType to see through array types (e.g. NTBase arr[2]).
+    // Print the declared field type so the note matches the source.
+    QualType ElemTy = SemaRef.Context.getBaseElementType(F->getType());
+    const CXXRecordDecl *FD = ElemTy->getAsCXXRecordDecl();
+    if (FD && FD->hasNonTrivialCopyConstructor())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::NTCCField << F << F->getType()
+          << F->getSourceRange();
+  }
+
+  if (D->isPolymorphic())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::PolymorphicType;
+
+  for (const CXXConstructorDecl *Ctor : D->ctors()) {
+    if (!Ctor->isCopyConstructor())
+      continue;
+    if (Ctor->isDeleted())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::DeletedCtr << /*copy*/ 0
+          << Ctor->getSourceRange();
+    else if (Ctor->isUserProvided())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::UserProvidedCtr << /*copy*/ 0
+          << Ctor->getSourceRange();
+    else if (Ctor->getAccess() != AS_public)
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::InaccessibleCtr << /*copy*/ 0
+          << Ctor->getSourceRange();
+  }
+}
+
+static void DiagnoseNonTriviallyCopyConstructibleReason(Sema &SemaRef,
+                                                        SourceLocation Loc,
+                                                        QualType T) {
+  SemaRef.Diag(Loc, diag::note_unsatisfied_trait)
+      << T << diag::TraitName::TriviallyCopyConstructible;
+
+  if (T->isVoidType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::CVVoidType;
+  else if (T->isFunctionType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::FunctionType;
+  else if (T->isIncompleteArrayType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::IncompleteArrayType;
+
+  const CXXRecordDecl *D = T->getAsCXXRecordDecl();
+  if (!D || D->isInvalidDecl() || !D->hasDefinition())
+    return;
+
+  DiagnoseNonTriviallyCopyConstructibleReason(SemaRef, Loc, D);
+  SemaRef.Diag(D->getLocation(), diag::note_defined_here) << D;
+}
+
 static void DiagnoseNonAssignableReason(Sema &SemaRef, SourceLocation Loc,
                                         QualType T, QualType U) {
   const CXXRecordDecl *D = T->getAsCXXRecordDecl();
@@ -2793,6 +2865,10 @@ void Sema::DiagnoseTypeTraitDetails(const Expr *E) {
   }
   case UTT_IsAbstract:
     DiagnoseNonAbstractReason(*this, E->getBeginLoc(), Args[0]);
+    break;
+  case UTT_IsTriviallyCopyConstructible:
+    DiagnoseNonTriviallyCopyConstructibleReason(*this, E->getBeginLoc(),
+                                                Args[0]);
     break;
   default:
     break;

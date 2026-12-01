@@ -13912,7 +13912,7 @@ std::pair<Instruction *, InstructionCost>
 BoUpSLP::getFMulFusingUser(Instruction *I, bool InTree) const {
   if (!match(I, m_OneUse(m_FMul(m_Value(), m_Value()))))
     return {nullptr, InstructionCost::getInvalid()};
-  auto *U = cast<Instruction>(I->user_back());
+  auto *U = I->user_back();
   // The reduction cost accounts for the fusion of the reduced values into the
   // reduction operations itself. The lanes of the combined fmuladd node are
   // fused with its own fmul operand node, not with the other operand.
@@ -35572,8 +35572,7 @@ public:
         Instruction *NewNarrow = Narrow->clone();
         NewNarrow->setOperand(0, VectorizedTree);
         Builder.Insert(NewNarrow);
-        Instruction *NewWide =
-            cast<Instruction>(*Narrow->user_begin())->clone();
+        Instruction *NewWide = (*Narrow->user_begin())->clone();
         NewWide->setOperand(0, NewNarrow);
         VectorizedTree = Builder.Insert(NewWide);
       }
@@ -38461,7 +38460,7 @@ bool SLPVectorizerPass::vectorizeOnceUsedSeeds(BasicBlock *BB, BoUpSLP &R) {
     // The multiplication is contracted into the scalar FMA with its user, the
     // vector node breaks the contraction.
     if (I.getOpcode() == Instruction::FMul) {
-      auto *U = cast<Instruction>(I.user_back());
+      auto *U = I.user_back();
       if (InstructionsState S = getSameOpcode(U, *TLI);
           S && S.isAddSubLikeOp() &&
           canConvertToFMA(U, S, *DT, *DL, *TTI, *TLI, R).isValid())
