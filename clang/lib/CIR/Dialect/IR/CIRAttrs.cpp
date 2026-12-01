@@ -189,6 +189,20 @@ BitIntSpecAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 }
 
 //===----------------------------------------------------------------------===//
+// VectorSpecAttr definitions
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+VectorSpecAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                       uint32_t maxAlign) {
+  // TargetInfo::getMaxVectorAlign() is a power of two, at least the char
+  // width, when the target imposes a cap. Char width is 8 bits.
+  if (maxAlign < 8 || !llvm::isPowerOf2_32(maxAlign))
+    return emitError() << "max_align must be a power of two of at least 8";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // BitFieldDeclAttr definitions
 //===----------------------------------------------------------------------===//
 
@@ -316,6 +330,37 @@ ConstRecordAttr::verify(function_ref<InFlightDiagnostic()> emitError,
                          << member;
   }
 
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// LoopHintAttr definitions
+//===----------------------------------------------------------------------===//
+
+LogicalResult LoopHintAttr::verify(
+    function_ref<InFlightDiagnostic()> emitError, mlir::UnitAttr mustProgress,
+    mlir::BoolAttr vectorizeEnable, uint32_t vectorizeWidth,
+    mlir::BoolAttr vectorizeScalable, mlir::BoolAttr vectorizePredicate,
+    uint32_t interleaveCount, std::optional<cir::LoopUnrollMode> unroll,
+    uint32_t unrollCount, std::optional<cir::LoopUnrollMode> unrollAndJam,
+    uint32_t unrollAndJamCount, mlir::BoolAttr distribute,
+    mlir::UnitAttr pipelineDisabled, uint32_t pipelineInitiationInterval,
+    mlir::UnitAttr licmDisabled, mlir::UnitAttr parallel, uint32_t codeAlign,
+    mlir::UnitAttr vectorized, mlir::Attribute unrollAndJamInner) {
+  if (!unrollAndJamInner)
+    return success();
+
+  auto inner = mlir::dyn_cast<LoopHintAttr>(unrollAndJamInner);
+  if (!inner)
+    return emitError() << "'unroll_and_jam_inner' must be a '#cir.loop_hint'";
+
+  if (!unrollAndJam && !unrollAndJamCount)
+    return emitError() << "'unroll_and_jam_inner' requires the loop to be "
+                          "unrolled and jammed";
+
+  if (inner.getUnrollAndJamInner())
+    return emitError() << "'unroll_and_jam_inner' can't have its own "
+                          "'unroll_and_jam_inner'";
   return success();
 }
 
@@ -1219,15 +1264,4 @@ RecordLayoutAttr cir::getRecordLayout(mlir::ModuleOp mod,
   RecordLayoutAttr attr = tryGetRecordLayout(mod, name);
   assert(attr && "record layout entry missing for named record");
   return attr;
-}
-
-//===----------------------------------------------------------------------===//
-// CIR Dialect
-//===----------------------------------------------------------------------===//
-
-void CIRDialect::registerAttributes() {
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "clang/CIR/Dialect/IR/CIROpsAttributes.cpp.inc"
-      >();
 }

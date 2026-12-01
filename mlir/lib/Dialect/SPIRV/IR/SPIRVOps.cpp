@@ -31,6 +31,7 @@
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -1441,6 +1442,17 @@ ParseResult spirv::GlobalVariableOp::parse(OpAsmParser &parser,
     return failure();
   }
 
+  // Parse optional data type
+  StringRef dataTypeAttrName =
+      spirv::GlobalVariableOp::getDataTypeAttrName(result.name);
+  if (succeeded(parser.parseOptionalKeyword(dataTypeAttrName))) {
+    Type dataType;
+    if (parser.parseLParen() || parser.parseType(dataType) ||
+        parser.parseRParen())
+      return failure();
+    result.addAttribute(dataTypeAttrName, TypeAttr::get(dataType));
+  }
+
   // Parse optional initializer
   if (succeeded(parser.parseOptionalKeyword(initializerAttrName))) {
     FlatSymbolRefAttr initSymbol;
@@ -1462,8 +1474,9 @@ ParseResult spirv::GlobalVariableOp::parse(OpAsmParser &parser,
   if (parser.parseColonType(type)) {
     return failure();
   }
-  if (!isa<spirv::PointerType>(type)) {
-    return parser.emitError(loc, "expected spirv.ptr type");
+  if (!isa<spirv::PointerType, spirv::UntypedPointerType>(type)) {
+    return parser.emitError(loc,
+                            "expected spirv.ptr or spirv.untyped_ptr type");
   }
   result.addAttribute(typeAttrName, TypeAttr::get(type));
 
@@ -1482,6 +1495,13 @@ void spirv::GlobalVariableOp::print(OpAsmPrinter &printer) {
   elidedAttrs.push_back(getSymNameAttrName());
   elidedAttrs.push_back(getSymVisibilityAttrName());
 
+  // Print optional data type
+  if (std::optional<Type> dataType = getDataType()) {
+    StringRef dataTypeAttrName = getDataTypeAttrName();
+    printer << " " << dataTypeAttrName << '(' << *dataType << ')';
+    elidedAttrs.push_back(dataTypeAttrName);
+  }
+
   StringRef initializerAttrName = this->getInitializerAttrName();
   // Print optional initializer
   if (auto initializer = this->getInitializer()) {
@@ -1498,8 +1518,8 @@ void spirv::GlobalVariableOp::print(OpAsmPrinter &printer) {
 }
 
 LogicalResult spirv::GlobalVariableOp::verify() {
-  if (!isa<spirv::PointerType>(getType()))
-    return emitOpError("result must be of a !spv.ptr type");
+  if (!isa<spirv::PointerType, spirv::UntypedPointerType>(getType()))
+    return emitOpError("result must be of a !spv.ptr or !spv.untyped_ptr type");
 
   // SPIR-V spec: "Storage Class is the Storage Class of the memory holding the
   // object. It cannot be Generic. It must be the same as the Storage Class
@@ -1512,6 +1532,29 @@ LogicalResult spirv::GlobalVariableOp::verify() {
            << stringifyStorageClass(storageClass) << "'";
   }
 
+  std::optional<Type> dataType = getDataType();
+  if (dataType && isa<NoneType>(*dataType))
+    return emitOpError("data type cannot be void");
+  if (auto ptrType = dyn_cast<spirv::PointerType>(getType())) {
+    if (dataType)
+      return emitOpError("data type requires an untyped pointer type");
+    dataType = ptrType.getPointeeType();
+  } else if (!dataType) {
+    // SPIR-V spec: "Data Type must be specified if Storage Class is Function,
+    // Private, or Workgroup."
+    if (storageClass == spirv::StorageClass::Private ||
+        storageClass == spirv::StorageClass::Workgroup)
+      return emitOpError("with '") << stringifyStorageClass(storageClass)
+                                   << "' storage class requires a data type";
+    // SPIR-V spec: "Initializer must have the same type as Data Type."
+    if (getInitializer())
+      return emitOpError("with an initializer requires a data type");
+  }
+
+  if (dataType && storageClass != spirv::StorageClass::Private &&
+      containsMicroscalingType(*dataType, /*subByteOnly=*/true))
+    return emitOpError("FP4 and FP6 types require Function or Private storage");
+
   // SPIR-V spec: "A module-scope OpVariable with an Initializer operand must
   // not be decorated with the Import Linkage Type."
   if (std::optional<spirv::LinkageAttributesAttr> linkage =
@@ -1523,8 +1566,9 @@ LogicalResult spirv::GlobalVariableOp::verify() {
     }
   }
 
-  Type pointeeType = cast<spirv::PointerType>(getType()).getPointeeType();
-  return verifyPhysicalStorageBufferDecorations(getOperation(), pointeeType);
+  if (!dataType)
+    return success();
+  return verifyPhysicalStorageBufferDecorations(getOperation(), *dataType);
 }
 
 LogicalResult
@@ -1547,6 +1591,67 @@ spirv::GlobalVariableOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
                          "spirv.SpecConstant or "
                          "spirv.SpecConstantCompositeOp op");
     }
+  }
+
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.INTEL.ConstantFunctionPointer
+//===----------------------------------------------------------------------===//
+
+LogicalResult spirv::INTELConstantFunctionPointerOp::verifySymbolUses(
+    SymbolTableCollection &symbolTable) {
+  auto funcOp = symbolTable.lookupNearestSymbolFrom<spirv::FuncOp>(
+      *this, getFunctionAttr());
+  if (!funcOp) {
+    return emitOpError("function '")
+           << getFunction() << "' not found in nearest symbol table";
+  }
+  Type pointeeType = cast<spirv::PointerType>(getType()).getPointeeType();
+  if (pointeeType != funcOp.getFunctionType()) {
+    return emitOpError("result pointee type mismatch: expected ")
+           << funcOp.getFunctionType() << ", but provided " << pointeeType;
+  }
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.INTEL.FunctionPointerCall
+//===----------------------------------------------------------------------===//
+
+LogicalResult spirv::INTELFunctionPointerCallOp::verify() {
+  auto functionType = cast<FunctionType>(
+      cast<spirv::PointerType>(getFunctionPointer().getType())
+          .getPointeeType());
+
+  OperandRange arguments = getArguments();
+  if (functionType.getNumInputs() != arguments.size()) {
+    return emitOpError("has incorrect number of operands for callee: expected ")
+           << functionType.getNumInputs() << ", but provided "
+           << arguments.size();
+  }
+
+  for (auto [i, expected, argument] :
+       llvm::enumerate(functionType.getInputs(), arguments)) {
+    if (argument.getType() != expected) {
+      return emitOpError("operand type mismatch: expected operand type ")
+             << expected << ", but provided " << argument.getType()
+             << " for operand number " << i;
+    }
+  }
+
+  if (functionType.getNumResults() != getNumResults()) {
+    return emitOpError("has incorrect number of results for callee: expected ")
+           << functionType.getNumResults() << ", but provided "
+           << getNumResults();
+  }
+
+  if (getReturnValue() &&
+      getReturnValue().getType() != functionType.getResult(0)) {
+    return emitOpError("result type mismatch: expected ")
+           << functionType.getResult(0) << ", but provided "
+           << getReturnValue().getType();
   }
 
   return success();
