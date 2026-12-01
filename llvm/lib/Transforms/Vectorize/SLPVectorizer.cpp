@@ -190,6 +190,8 @@ static std::pair<size_t, size_t> generateKeySubkey(
     function_ref<hash_code(size_t, LoadInst *)> LoadsSubkeyGenerator,
     bool AllowAlternate);
 
+struct SLPGraphView;
+
 /// Bottom Up SLP Vectorizer.
 class slpvectorizer::BoUpSLP {
   class TreeEntry;
@@ -351,10 +353,11 @@ public:
   /// looking through the vectorized cast node, are vectorized as the alternate
   /// node with the different opcodes in the halves.
   bool canSplitStoredValues(ArrayRef<Value *> Stores) const {
-    if (Candidate.VectorizableTree.empty() || getRootNode().isGather() ||
-        getRootNodeScalars() != Stores)
+    if (Candidate.VectorizableTree.empty() ||
+        Candidate.getRootNode().isGather() ||
+        Candidate.getRootNodeScalars() != Stores)
       return false;
-    const TreeEntry *E = getOperandEntry(&getRootNode(), 0);
+    const TreeEntry *E = getOperandEntry(&Candidate.getRootNode(), 0);
     bool IsCast = E->State == TreeEntry::Vectorize && !E->isAltShuffle() &&
                   E->getMainOp()->isCast();
     if (IsCast)
@@ -424,16 +427,9 @@ public:
   /// with runtime alias checks). When true, CFG analyses must not be preserved.
   bool isCFGChanged() const { return CFGChanged; }
 
-  TreeEntry &getRootNode() { return Candidate.getRootNode(); }
-
-  const TreeEntry &getRootNode() const { return Candidate.getRootNode(); }
-
-  /// Returns the scalars of the root node.
-  ArrayRef<Value *> getRootNodeScalars() const { return getRootNode().Scalars; }
-
   /// Returns the lane the given value is vectorized to in the root node.
   unsigned findRootLaneForValue(Value *V) const {
-    return getRootNode().findLaneForValue(V);
+    return Candidate.getRootNode().findLaneForValue(V);
   }
 
   /// Returns the type/is-signed info for the root node in the graph without
@@ -442,23 +438,18 @@ public:
     return Candidate.getRootNodeTypeWithNoCast();
   }
 
-  /// Checks if the root graph node can be emitted with narrower bitwidth at
-  /// codegen and returns it signedness, if so.
-  bool isSignedMinBitwidthRootNode() const {
-    return Candidate.MinBWs.at(&getRootNode()).second;
-  }
-
   /// Returns reduction type after minbitdth analysis.
   FixedVectorType *getReductionType() const {
     if (Candidate.ReductionBitWidth == 0 ||
-        !getRootNodeScalars().front()->getType()->isIntegerTy() ||
+        !Candidate.getRootNodeScalars().front()->getType()->isIntegerTy() ||
         Candidate.ReductionBitWidth >=
-            DL->getTypeSizeInBits(getRootNodeScalars().front()->getType()))
+            DL->getTypeSizeInBits(
+                Candidate.getRootNodeScalars().front()->getType()))
       return cast<FixedVectorType>(
-          getWidenedType(getRootNodeScalars().front()->getType(),
+          getWidenedType(Candidate.getRootNodeScalars().front()->getType(),
                          Candidate.getRootNode().getVectorFactor()));
     return cast<FixedVectorType>(getWidenedType(
-        IntegerType::get(getRootNodeScalars().front()->getContext(),
+        IntegerType::get(Candidate.getRootNodeScalars().front()->getContext(),
                          Candidate.ReductionBitWidth),
         Candidate.getRootNode().getVectorFactor()));
   }
@@ -3793,6 +3784,8 @@ private:
   /// refers to its graph.
   class CandidateState {
     friend class BoUpSLP;
+    friend struct GraphTraits<SLPGraphView>;
+    friend struct DOTGraphTraits<SLPGraphView>;
 
     CandidateState() = default;
     CandidateState(const CandidateState &) = delete;
@@ -3800,7 +3793,6 @@ private:
     CandidateState(CandidateState &&) = delete;
     CandidateState &operator=(CandidateState &&) = delete;
 
-  private:
     /// Holds all of the tree entries. Declared first so entries are destroyed
     /// after the candidate state that refers to them.
     TreeEntry::VecTreeTy VectorizableTree;
@@ -3902,6 +3894,17 @@ private:
       return *VectorizableTree.front();
     }
 
+    /// Returns the scalars of the root node.
+    ArrayRef<Value *> getRootNodeScalars() const {
+      return getRootNode().Scalars;
+    }
+
+    /// Checks if the root graph node can be emitted with narrower bitwidth at
+    /// codegen and returns it signedness, if so.
+    bool isSignedMinBitwidthRootNode() const {
+      return MinBWs.at(&getRootNode()).second;
+    }
+
     /// Returns the type/is-signed info for the root node in the graph without
     /// casting.
     std::optional<std::pair<Type *, bool>> getRootNodeTypeWithNoCast() const {
@@ -3999,11 +4002,6 @@ private:
   // Destroy shared and scheduler references before candidate entries.
   CandidateState Candidate;
   SharedGraphState Shared;
-
-  /// Candidate views used by graph traits.
-  ArrayRef<std::unique_ptr<TreeEntry>> getTreeEntries() const {
-    return Candidate.VectorizableTree;
-  }
 
   /// Returns the external uses for graph visualization.
   ArrayRef<ExternalUser> getExternalUses() const { return Shared.ExternalUses; }
@@ -4622,8 +4620,9 @@ private:
   }
 #endif
 
-  friend struct GraphTraits<BoUpSLP *>;
-  friend struct DOTGraphTraits<BoUpSLP *>;
+  friend struct ::SLPGraphView;
+  friend struct GraphTraits<SLPGraphView>;
+  friend struct DOTGraphTraits<SLPGraphView>;
   friend class ::HorizontalReduction;
 
   /// Contains all scheduling data for a basic block.
@@ -5874,29 +5873,42 @@ template <> struct llvm::DenseMapInfo<BoUpSLP::EdgeInfo> {
   }
 };
 
-template <> struct llvm::GraphTraits<BoUpSLP *> {
+/// Helper struct for -view-slp-tree flow, contains state needed for displaying
+/// a single SLP tree.
+struct SLPGraphView {
+  SLPGraphView(const BoUpSLP &R, const BoUpSLP::CandidateState &Candidate)
+      : R(R), Candidate(Candidate) {}
+
+  const BoUpSLP &R;
+  const BoUpSLP::CandidateState &Candidate;
+};
+
+template <> struct llvm::GraphTraits<SLPGraphView> {
   using TreeEntry = BoUpSLP::TreeEntry;
 
   /// NodeRef has to be a pointer per the GraphWriter.
-  using NodeRef = TreeEntry *;
+  using NodeRef = const TreeEntry *;
 
-  using ContainerTy = BoUpSLP::TreeEntry::VecTreeTy;
+  using ContainerTy = const BoUpSLP::TreeEntry::VecTreeTy;
 
   /// Add the VectorizableTree to the index iterator to be able to return
   /// TreeEntry pointers.
   struct ChildIteratorType
       : public iterator_adaptor_base<
-            ChildIteratorType, SmallVector<BoUpSLP::EdgeInfo, 1>::iterator> {
+            ChildIteratorType,
+            SmallVector<BoUpSLP::EdgeInfo, 1>::const_iterator> {
     ContainerTy &VectorizableTree;
 
-    ChildIteratorType(SmallVector<BoUpSLP::EdgeInfo, 1>::iterator W,
+    ChildIteratorType(SmallVector<BoUpSLP::EdgeInfo, 1>::const_iterator W,
                       ContainerTy &VT)
         : ChildIteratorType::iterator_adaptor_base(W), VectorizableTree(VT) {}
 
     NodeRef operator*() { return I->UserTE; }
   };
 
-  static NodeRef getEntryNode(BoUpSLP &R) { return &R.getRootNode(); }
+  static NodeRef getEntryNode(const SLPGraphView &G) {
+    return &G.Candidate.getRootNode();
+  }
 
   static ChildIteratorType child_begin(NodeRef N) {
     return {&N->UserTreeIndex, N->Container};
@@ -5922,24 +5934,26 @@ template <> struct llvm::GraphTraits<BoUpSLP *> {
     bool operator!=(const nodes_iterator &N2) const { return N2.It != It; }
   };
 
-  static nodes_iterator nodes_begin(BoUpSLP *R) {
-    return nodes_iterator(R->getTreeEntries().begin());
+  static nodes_iterator nodes_begin(const SLPGraphView &G) {
+    return nodes_iterator(G.Candidate.VectorizableTree.begin());
   }
 
-  static nodes_iterator nodes_end(BoUpSLP *R) {
-    return nodes_iterator(R->getTreeEntries().end());
+  static nodes_iterator nodes_end(const SLPGraphView &G) {
+    return nodes_iterator(G.Candidate.VectorizableTree.end());
   }
 
-  static unsigned size(BoUpSLP *R) { return R->getTreeSize(); }
+  static unsigned size(const SLPGraphView &G) {
+    return G.Candidate.VectorizableTree.size();
+  }
 };
 
 template <>
-struct llvm::DOTGraphTraits<BoUpSLP *> : public DefaultDOTGraphTraits {
+struct llvm::DOTGraphTraits<SLPGraphView> : public DefaultDOTGraphTraits {
   using TreeEntry = BoUpSLP::TreeEntry;
 
   DOTGraphTraits(bool IsSimple = false) : DefaultDOTGraphTraits(IsSimple) {}
 
-  std::string getNodeLabel(const TreeEntry *Entry, const BoUpSLP *R) {
+  std::string getNodeLabel(const TreeEntry *Entry, const SLPGraphView &G) {
     std::string Str;
     raw_string_ostream OS(Str);
     OS << Entry->Idx << ".\n";
@@ -5948,7 +5962,7 @@ struct llvm::DOTGraphTraits<BoUpSLP *> : public DefaultDOTGraphTraits {
     for (auto *V : Entry->Scalars) {
       OS << *V;
       if (llvm::any_of(
-              R->getExternalUses(),
+              G.R.getExternalUses(),
               [&](const BoUpSLP::ExternalUser &EU) { return EU.Scalar == V; }))
         OS << " <extract>";
       OS << "\n";
@@ -5957,7 +5971,7 @@ struct llvm::DOTGraphTraits<BoUpSLP *> : public DefaultDOTGraphTraits {
   }
 
   static std::string getNodeAttributes(const TreeEntry *Entry,
-                                       const BoUpSLP *) {
+                                       const SLPGraphView &) {
     if (Entry->isGather())
       return "color=red";
     if (Entry->State == TreeEntry::ScatterVectorize ||
@@ -7403,7 +7417,7 @@ bool BoUpSLP::isProfitableToReorder() const {
     // gather load node
     if (Candidate.getRootNode().hasState() &&
         Candidate.getRootNode().getOpcode() == Instruction::PHI &&
-        getRootNodeScalars().size() == TinyVF &&
+        Candidate.getRootNodeScalars().size() == TinyVF &&
         Candidate.getRootNode().getNumOperands() > PhiOpsLimit)
       return false;
     // Single node, which require reorder - skip.
@@ -7452,7 +7466,7 @@ bool BoUpSLP::isProfitableToReorder() const {
         if (all_of(TE->Scalars, IsaPred<Constant, PHINode>) ||
             all_of(TE->Scalars, IsaPred<BinaryOperator, PHINode>))
           continue;
-        if (getRootNodeScalars().size() == TinyVF &&
+        if (Candidate.getRootNodeScalars().size() == TinyVF &&
             any_of(TE->Scalars, IsaPred<PHINode, GEPOperator>))
           continue;
         return true;
@@ -7476,7 +7490,7 @@ bool BoUpSLP::isProfitableToReorder() const {
            static_cast<unsigned>(count_if(TE->Scalars, IsaPred<PHINode>)) <
                TE->Scalars.size() / 2))
         return true;
-      if (getRootNodeScalars().size() == TinyVF &&
+      if (Candidate.getRootNodeScalars().size() == TinyVF &&
           TE->getNumOperands() > PhiOpsLimit)
         return false;
       HasPhis = true;
@@ -7544,12 +7558,12 @@ void BoUpSLP::reorderTopToBottom() {
              }))
     return;
   // Compute IgnoreReorder once - it depends only on UserIgnoreSet and
-  // getRootNode(), which do not change during this loop.
+  // Candidate.getRootNode(), which do not change during this loop.
   const bool IgnoreReorder =
-      !isReductionTree() && getRootNode().hasState() &&
-      (getRootNode().getOpcode() == Instruction::InsertElement ||
-       getRootNode().getOpcode() == Instruction::InsertValue ||
-       getRootNode().getOpcode() == Instruction::Store);
+      !isReductionTree() && Candidate.getRootNode().hasState() &&
+      (Candidate.getRootNode().getOpcode() == Instruction::InsertElement ||
+       Candidate.getRootNode().getOpcode() == Instruction::InsertValue ||
+       Candidate.getRootNode().getOpcode() == Instruction::Store);
   // The operand subtrees of a blended load and of a revec shufflevector build
   // the masks in the lane order of the user scalars, so they are not reordered
   // with the graph.
@@ -9077,8 +9091,8 @@ void BoUpSLP::tryToVectorizeGatheredLoads(
                 continue;
               if (LI->hasNUsesOrMore(UsesLimit))
                 return false;
-              for (User *U : LI->users()) {
-                if (auto *UI = dyn_cast<Instruction>(U); UI && isDeleted(UI))
+              for (Instruction *U : LI->users()) {
+                if (isDeleted(U))
                   continue;
                 for (const TreeEntry *UTE : getTreeEntries(U)) {
                   for (int I : seq<int>(UTE->getNumOperands())) {
@@ -13732,8 +13746,8 @@ bool BoUpSLP::canVectorStoreInsertValue(const TreeEntry *E) const {
       return false;
 
     bool HasExternalUser = false;
-    for (User *U : IV->users()) {
-      if (auto *UI = dyn_cast<Instruction>(U); UI && isDeleted(UI))
+    for (Instruction *U : IV->users()) {
+      if (isDeleted(U))
         continue;
       if (is_contained(E->Scalars, U))
         continue;
@@ -13898,7 +13912,7 @@ std::pair<Instruction *, InstructionCost>
 BoUpSLP::getFMulFusingUser(Instruction *I, bool InTree) const {
   if (!match(I, m_OneUse(m_FMul(m_Value(), m_Value()))))
     return {nullptr, InstructionCost::getInvalid()};
-  auto *U = cast<Instruction>(I->user_back());
+  auto *U = I->user_back();
   // The reduction cost accounts for the fusion of the reduced values into the
   // reduction operations itself. The lanes of the combined fmuladd node are
   // fused with its own fmul operand node, not with the other operand.
@@ -15240,8 +15254,8 @@ void BoUpSLP::transformNodes() {
   // maps the reduced values to the lanes by the root scalars. Put the distinct
   // sub-fields of the same wider scalar in the natural order to emit them
   // without a permutation.
-  if (isReductionTree() && getRootNode().isGather() &&
-      getRootNode().ReuseShuffleIndices.empty())
+  if (isReductionTree() && Candidate.getRootNode().isGather() &&
+      Candidate.getRootNode().ReuseShuffleIndices.empty())
     if (std::optional<std::tuple<Value *, unsigned, SmallVector<int>>> Fields =
             matchGatheredExtractedFields(Candidate.getRootNode().Scalars,
                                          *DL)) {
@@ -15891,11 +15905,11 @@ void BoUpSLP::transformNodes() {
     constexpr unsigned SmallTree = 3;
     constexpr unsigned SmallVF = 2;
     if ((Candidate.VectorizableTree.size() <= SmallTree &&
-         getRootNodeScalars().size() == SmallVF) ||
+         Candidate.getRootNodeScalars().size() == SmallVF) ||
         (Candidate.VectorizableTree.size() <= 2 && isReductionTree()))
       return;
 
-    if (getRootNode().isNonPowOf2Vec() &&
+    if (Candidate.getRootNode().isNonPowOf2Vec() &&
         getCanonicalGraphSize() != getTreeSize() && isReductionTree() &&
         getCanonicalGraphSize() <= SmallTree &&
         count_if(ArrayRef(Candidate.VectorizableTree)
@@ -20586,7 +20600,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   }
   const unsigned MinVF = getMinVF(Sz);
   if (Cost >= -getCostThreshold() &&
-      getRootNodeScalars().size() * PartLimit <= MinVF &&
+      Candidate.getRootNodeScalars().size() * PartLimit <= MinVF &&
       (!Candidate.getRootNode().hasState() ||
        (Candidate.getRootNode().getOpcode() != Instruction::Store &&
         LI->getLoopFor(Candidate.getRootNode().getMainOp()->getParent()))))
@@ -20856,9 +20870,9 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     Worklist.emplace(Candidate.VectorizableTree[Idx].get(), P);
 
   // Narrow store trees with non-profitable immediate values - exit.
-  if (!isReductionTree() && getRootNode().getVectorFactor() < MinVF &&
-      getRootNode().hasState() &&
-      getRootNode().getOpcode() == Instruction::Store &&
+  if (!isReductionTree() && Candidate.getRootNode().getVectorFactor() < MinVF &&
+      Candidate.getRootNode().hasState() &&
+      Candidate.getRootNode().getOpcode() == Instruction::Store &&
       (Worklist.top().first->Idx == 0 || Worklist.top().first->Idx == 1))
     return Cost;
 
@@ -21070,7 +21084,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       Candidate.getRootNode().getVectorFactor() == 2 &&
       getCostThreshold() == 0 &&
       (!Opts.slp_revec ||
-       !isa<VectorType>(getRootNodeScalars().front()->getType()));
+       !isa<VectorType>(Candidate.getRootNodeScalars().front()->getType()));
   const Loop *InstCountLoop = nullptr;
   if (ApplyInstCountVeto && Opts.slp_cost_loop_trip_count != 0 &&
       Candidate.getRootNode().hasState())
@@ -21339,7 +21353,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
       Candidate.getRootNode().getVectorFactor() == 2 &&
       getCostThreshold() == 0 &&
       (!Opts.slp_revec ||
-       !isa<VectorType>(getRootNodeScalars().front()->getType()))) {
+       !isa<VectorType>(Candidate.getRootNodeScalars().front()->getType()))) {
     // Loop containing the tree root; null for flat code or disabled
     // loop-aware modeling. Shared by both calls below.
     const Loop *TreeLoop = nullptr;
@@ -21722,7 +21736,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
         // better ordering info of PHIs, being vectorized currently.
         bool IsProfitablePHIUser =
             (KeepScalar || (ScalarCost - ExtraCost <= TTI::TCC_Basic &&
-                            getRootNodeScalars().size() > 2)) &&
+                            Candidate.getRootNodeScalars().size() > 2)) &&
             Candidate.getRootNode().hasState() &&
             Candidate.getRootNode().getOpcode() == Instruction::PHI &&
             !Inst->hasNUsesOrMore(UsesLimit) &&
@@ -21933,7 +21947,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   // Add the cost for reduced value resize (if required).
   if (Candidate.ReductionBitWidth != 0) {
     assert(isReductionTree() && "Expected reduction tree.");
-    const TreeEntry &E = getRootNode();
+    const TreeEntry &E = Candidate.getRootNode();
     auto It = Candidate.MinBWs.find(&E);
     if (It != Candidate.MinBWs.end() &&
         It->second.first != Candidate.ReductionBitWidth) {
@@ -22010,8 +22024,10 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
     OS << "SLP: Total Cost = " << Cost << ".\n";
   }
   LLVM_DEBUG(dbgs() << Str);
-  if (Opts.view_slp_tree)
-    ViewGraph(this, "SLP" + F->getName(), false, Str);
+  if (Opts.view_slp_tree) {
+    SLPGraphView G(*this, Candidate);
+    ViewGraph(G, "SLP" + F->getName(), false, Str);
+  }
 #endif
 
   return Cost;
@@ -27611,11 +27627,10 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
          TE->UserTreeIndex.UserTE->getOpcode() == Instruction::PHI)) {
       // Insert before all users.
       Instruction *InsertPt = PrevVec->getParent()->getTerminator();
-      for (User *U : PrevVec->users()) {
-        if (U == UserI)
+      for (Instruction *UI : PrevVec->users()) {
+        if (UI == UserI)
           continue;
-        auto *UI = dyn_cast<Instruction>(U);
-        if (!UI || isa<PHINode>(UI) || UI->getParent() != InsertPt->getParent())
+        if (isa<PHINode>(UI) || UI->getParent() != InsertPt->getParent())
           continue;
         if (UI->comesBefore(InsertPt))
           InsertPt = UI;
@@ -28480,11 +28495,12 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
              (IE->UserTreeIndex.UserTE == &Candidate.getRootNode() &&
               IE->UserTreeIndex.EdgeIdx == UINT_MAX))) &&
           !(Candidate.getRootNode().State == TreeEntry::SplitVectorize &&
-            IE->UserTreeIndex && is_contained(getRootNodeScalars(), I)) &&
+            IE->UserTreeIndex &&
+            is_contained(Candidate.getRootNodeScalars(), I)) &&
           !(Candidate.GatheredLoadsEntriesFirst.has_value() &&
             IE->Idx >= *Candidate.GatheredLoadsEntriesFirst &&
             Candidate.getRootNode().isGather() &&
-            is_contained(getRootNodeScalars(), I)) &&
+            is_contained(Candidate.getRootNodeScalars(), I)) &&
           !(!Candidate.getRootNode().isGather() &&
             Candidate.getRootNode().isCopyableElement(I)) &&
           // Dropped narrowed reduction chain instructions may still use
@@ -29505,15 +29521,14 @@ void BoUpSLP::BlockScheduling::calculateDependencies(
     BundleMember->resetUnscheduledDeps();
     // Handle def-use chain dependencies.
     SmallDenseMap<Value *, unsigned> UserToNumOps;
-    for (User *U : BundleMember->getInst()->users()) {
+    for (Instruction *U : BundleMember->getInst()->users()) {
       if (isa<PHINode>(U))
         continue;
       if (ScheduleData *UseSD = getScheduleData(U)) {
         // The operand is a copyable element - skip.
         if (!ScheduleCopyableDataMap.empty() &&
-            areAllOperandsReplacedByCopyableData(cast<Instruction>(U),
-                                                 BundleMember->getInst(), *SLP,
-                                                 ++UserToNumOps[U]))
+            areAllOperandsReplacedByCopyableData(U, BundleMember->getInst(),
+                                                 *SLP, ++UserToNumOps[U]))
           continue;
         unsigned ExtraDeps = 1;
         // Increment twice, since the operand was expanded in binop.
@@ -30194,19 +30209,14 @@ bool BoUpSLP::collectValuesToDemote(
   if (NodesToKeepBWs.contains(E.Idx))
     return false;
 
-  // If the value is not a vectorized instruction in the expression and not used
-  // by the insertelement instruction and not used in multiple vector nodes, it
-  // cannot be demoted.
   bool IsSignedNode = any_of(E.Scalars, [&](Value *R) {
     if (isa<PoisonValue>(R))
       return false;
     return !isKnownNonNegative(R, SimplifyQuery(*DL));
   });
-  auto IsPotentiallyTruncated = [&](Value *V, unsigned &BitWidth) -> bool {
+  auto UpdateBitWidth = [&](Value *V, unsigned &BitWidth) -> bool {
     if (isa<PoisonValue>(V))
       return true;
-    if (getTreeEntries(V).size() > 1)
-      return false;
     // For lat shuffle of sext/zext with many uses need to check the extra bit
     // for unsigned values, otherwise may have incorrect casting for reused
     // scalars.
@@ -30234,6 +30244,13 @@ bool BoUpSLP::collectValuesToDemote(
     }
     BitWidth = std::max(BitWidth, BitWidth1);
     return BitWidth > 0 && OrigBitWidth >= (BitWidth * 2);
+  };
+  // If the value is not a vectorized instruction in the expression and not used
+  // by the insertelement instruction and not used in multiple vector nodes, it
+  // cannot be demoted.
+  auto IsPotentiallyTruncated = [&](Value *V, unsigned &BitWidth) -> bool {
+    return isa<PoisonValue>(V) ||
+           (getTreeEntries(V).size() <= 1 && UpdateBitWidth(V, BitWidth));
   };
   auto FinalAnalysis = [&]() {
     if (!IsProfitableToDemote)
@@ -30342,8 +30359,10 @@ bool BoUpSLP::collectValuesToDemote(
         if (Operands.empty()) {
           if (!IsTruncRoot)
             MaxDepthLevel = 1;
+          // The scalars, shared with other nodes, need the bits demanded by all
+          // their users, since the gathers may reuse this node for them.
           for (Value *V : E.Scalars)
-            (void)IsPotentiallyTruncated(V, BitWidth);
+            (void)UpdateBitWidth(V, BitWidth);
         } else {
           // Several vectorized uses? Check if we can truncate it, otherwise -
           // exit.
@@ -30627,10 +30646,10 @@ void BoUpSLP::computeMinimumValueSizes() {
 
   // We only attempt to truncate integer expressions.
   bool IsStoreOrInsertElt =
-      getRootNode().hasState() &&
-      (getRootNode().getOpcode() == Instruction::Store ||
-       getRootNode().getOpcode() == Instruction::InsertElement ||
-       getRootNode().getOpcode() == Instruction::InsertValue);
+      Candidate.getRootNode().hasState() &&
+      (Candidate.getRootNode().getOpcode() == Instruction::Store ||
+       Candidate.getRootNode().getOpcode() == Instruction::InsertElement ||
+       Candidate.getRootNode().getOpcode() == Instruction::InsertValue);
   if ((IsStoreOrInsertElt || isReductionTree()) &&
       Candidate.ExtraBitWidthNodes.size() <= 1 &&
       (!Candidate.CastMaxMinBWSizes ||
@@ -30843,6 +30862,8 @@ void BoUpSLP::computeMinimumValueSizes() {
       return 0u;
     // Round MaxBitWidth up to the next power-of-two.
     MaxBitWidth = bit_ceil(MaxBitWidth);
+    if (MaxBitWidth < 8 && MaxBitWidth > 1)
+      MaxBitWidth = 8;
 
     return MaxBitWidth;
   };
@@ -30852,7 +30873,7 @@ void BoUpSLP::computeMinimumValueSizes() {
   // modify.
   // Add reduction ops sizes, if any.
   if (isReductionTree() &&
-      isa<IntegerType>(getRootNodeScalars().front()->getType())) {
+      isa<IntegerType>(Candidate.getRootNodeScalars().front()->getType())) {
     // Convert vector_reduce_add(ZExt(<n x i1>)) to ZExtOrTrunc(ctpop(bitcast <n
     // x i1> to in)).
     if (all_of(make_isa_range<Instruction>(Candidate.UserIgnoreSet),
@@ -30905,9 +30926,9 @@ void BoUpSLP::computeMinimumValueSizes() {
   while (NodeIdx < Candidate.VectorizableTree.size()) {
     ArrayRef<Value *> TreeRoot = Candidate.VectorizableTree[NodeIdx]->Scalars;
     unsigned Limit = 2;
-    if (IsTopRoot &&
-        Candidate.ReductionBitWidth ==
-            DL->getTypeSizeInBits(getRootNodeScalars().front()->getType()))
+    if (IsTopRoot && Candidate.ReductionBitWidth ==
+                         DL->getTypeSizeInBits(
+                             Candidate.getRootNodeScalars().front()->getType()))
       Limit = 3;
     unsigned MaxBitWidth = ComputeMaxBitWidth(
         *Candidate.VectorizableTree[NodeIdx], IsTopRoot,
@@ -30915,8 +30936,10 @@ void BoUpSLP::computeMinimumValueSizes() {
     auto IsDemotedUser = [&](const Instruction *UI) {
       return isVectorized(UI) &&
              all_of(getTreeEntries(UI), [&](const TreeEntry *TE) {
-               return Candidate.MinBWs.contains(TE) ||
-                      is_contained(ToDemote, TE->Idx);
+               // The user in a wider type extends the scalar back.
+               if (uint64_t BW = Candidate.MinBWs.lookup(TE).first)
+                 return BW <= MaxBitWidth;
+               return is_contained(ToDemote, TE->Idx);
              });
     };
     // The extension, demoted below its source width, becomes a truncation of
@@ -30946,16 +30969,23 @@ void BoUpSLP::computeMinimumValueSizes() {
       erase_if(ToDemote,
                [&](unsigned Idx) { return is_contained(WideExts, Idx); });
     }
+    auto IsSignedEntry = [&](const TreeEntry &TE) {
+      return any_of(TE.Scalars, [&](Value *R) {
+        if (isa<PoisonValue>(R))
+          return false;
+        return !isKnownNonNegative(R, SimplifyQuery(*DL));
+      });
+    };
     // The extension of a demoted scalar, which does not fit into the demoted
     // type, restores only its demanded bits. Keep the original bitwidth if the
     // users, not demoted with the scalar, may depend on the other bits via
     // poison-generating annotations or there are too many users to check.
-    auto HasUnsafeScalarUsers = [&](Value *V) {
+    auto HasUnsafeScalarUsers = [&](Value *V, bool IsSigned) {
       auto *I = dyn_cast<Instruction>(V);
       if (!I)
         return false;
       unsigned NumBits =
-          isKnownNonNegative(I, SimplifyQuery(*DL))
+          !IsSigned
               ? computeKnownBits(I, *DL, AC, nullptr, DT).countMaxActiveBits()
               : ComputeMaxSignificantBits(I, *DL, AC, nullptr, DT);
       if (NumBits <= MaxBitWidth)
@@ -30964,10 +30994,9 @@ void BoUpSLP::computeMinimumValueSizes() {
       SmallPtrSet<Instruction *, 8> Visited;
       int NumUsers = 0;
       while (!Worklist.empty()) {
-        for (User *U : Worklist.pop_back_val()->users()) {
+        for (Instruction *UI : Worklist.pop_back_val()->users()) {
           if (++NumUsers > UsesLimit)
             return true;
-          auto *UI = cast<Instruction>(U);
           if (Candidate.UserIgnoreSet.contains(UI) ||
               !UI->getType()->isIntOrIntVectorTy() ||
               !Visited.insert(UI).second || IsDemotedUser(UI))
@@ -30983,7 +31012,8 @@ void BoUpSLP::computeMinimumValueSizes() {
     if (MaxBitWidth != 0 && any_of(ToDemote, [&](unsigned Idx) {
           const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
           return !TE.isGather() && !Candidate.MinBWs.contains(&TE) &&
-                 any_of(TE.Scalars, HasUnsafeScalarUsers);
+                 any_of(TE.Scalars,
+                        std::bind(HasUnsafeScalarUsers, _1, IsSignedEntry(TE)));
         }))
       MaxBitWidth = 0;
     if (Candidate.ReductionBitWidth != 0 &&
@@ -31070,12 +31100,7 @@ void BoUpSLP::computeMinimumValueSizes() {
       TreeEntry *TE = Candidate.VectorizableTree[Idx].get();
       if (Candidate.MinBWs.contains(TE))
         continue;
-      bool IsSigned = any_of(TE->Scalars, [&](Value *R) {
-        if (isa<PoisonValue>(R))
-          return false;
-        return !isKnownNonNegative(R, SimplifyQuery(*DL));
-      });
-      Candidate.MinBWs.try_emplace(TE, MaxBitWidth, IsSigned);
+      Candidate.MinBWs.try_emplace(TE, MaxBitWidth, IsSignedEntry(*TE));
     }
   }
 }
@@ -31379,13 +31404,13 @@ SLPVectorizerPass::vectorizeStoreChainImpl(ArrayRef<Value *> Chain, BoUpSLP &R,
         return true;
       unsigned Outside = 0;
       bool HasNonBenign = false;
-      for (User *U : I->users()) {
+      for (Instruction *U : I->users()) {
         if (Stores.contains(U))
           continue;
         ++Outside;
         if (Outside > 2)
           return true;
-        if (!IsBenignOutsideUser(cast<Instruction>(U)))
+        if (!IsBenignOutsideUser(U))
           HasNonBenign = true;
         if (Outside == 2 && HasNonBenign)
           return true;
@@ -34014,10 +34039,11 @@ public:
       InstructionCost AccVecCost =
           HorVecCost - RdxOpCost + getAccumulationCost(FMF, VectorTy, ScalarTy);
       Loop *L = LI.getLoopFor(Phi->getParent());
-      InstructionCost Delta = AccVecCost * R.getLoopNestScale(L) -
-                              HorVecCost * R.getScaleToLoopIterations(
-                                               R.getRootNode(), nullptr, Root) +
-                              getExitCost(FMF, L);
+      InstructionCost Delta =
+          AccVecCost * R.getLoopNestScale(L) -
+          HorVecCost * R.getScaleToLoopIterations(R.Candidate.getRootNode(),
+                                                  nullptr, Root) +
+          getExitCost(FMF, L);
       LLVM_DEBUG(dbgs() << "SLP: Loop accumulator cost delta " << Delta
                         << "\n");
       return Delta;
@@ -35011,7 +35037,7 @@ public:
           if (VectorizedRoot->getType()->getScalarType() != NarrowTy) {
             VectorizedRoot = Builder.CreateIntCast(
                 VectorizedRoot, getWidenedType(NarrowTy, VF),
-                V.isSignedMinBitwidthRootNode());
+                V.Candidate.isSignedMinBitwidthRootNode());
             ++NumVectorInstructions;
           }
           SmallVector<Constant *> ShiftConsts(VF, ConstantInt::get(WideTy, 0));
@@ -35054,7 +35080,8 @@ public:
         Type *ScalarTy = VL.front()->getType();
         Type *VecTy = VectorizedRoot->getType();
         Type *RedScalarTy = VecTy->getScalarType();
-        TTI::CastContextHint RootCtx = V.getCastContextHint(V.getRootNode());
+        TTI::CastContextHint RootCtx =
+            V.getCastContextHint(V.Candidate.getRootNode());
         // A group of negated reduced values (from an fsub/fneg in the chain)
         // is subtracted in the final combine.
         VectorValuesAndScales.emplace_back(
@@ -35063,7 +35090,8 @@ public:
                 ? SameValuesCounter.front().second
                 : 1,
             RedScalarTy != ScalarTy->getScalarType()
-                ? NarrowedLeafShifts.empty() && V.isSignedMinBitwidthRootNode()
+                ? NarrowedLeafShifts.empty() &&
+                      V.Candidate.isSignedMinBitwidthRootNode()
                 : true,
             V.isReducedBitcastRoot() || V.isReducedCmpBitcastRoot() ||
                 !VectorizedRoot->getType()->isVectorTy(),
@@ -35544,8 +35572,7 @@ public:
         Instruction *NewNarrow = Narrow->clone();
         NewNarrow->setOperand(0, VectorizedTree);
         Builder.Insert(NewNarrow);
-        Instruction *NewWide =
-            cast<Instruction>(*Narrow->user_begin())->clone();
+        Instruction *NewWide = (*Narrow->user_begin())->clone();
         NewWide->setOperand(0, NewNarrow);
         VectorizedTree = Builder.Insert(NewWide);
       }
@@ -35568,11 +35595,11 @@ public:
              "Expected floating point types for ordered reduction");
       Builder.SetCurrentDebugLocation(
           cast<Instruction>(ReductionRoot)->getDebugLoc());
-      VectorizedTree =
-          createSingleOp(Builder, *TTI, V.getCastContextHint(V.getRootNode()),
-                         SuccessRoot, /*Scale=*/1,
-                         /*IsSigned=*/false, DestTy,
-                         /*ReducedInTree=*/false, VectorizedTree);
+      VectorizedTree = createSingleOp(
+          Builder, *TTI, V.getCastContextHint(V.Candidate.getRootNode()),
+          SuccessRoot, /*Scale=*/1,
+          /*IsSigned=*/false, DestTy,
+          /*ReducedInTree=*/false, VectorizedTree);
 
       // Fold trailing scalars [SuccessStart+SuccessWidth, N).
       for (Value *RdxVal :
@@ -35705,7 +35732,7 @@ private:
     // Applies only when the whole reduction is a single vector part.
     if (NarrowedLeafShifts.size() != VL.size() || VF != VL.size() ||
         !VectorValuesAndScales.empty() ||
-        !R.getRootNode().ReuseShuffleIndices.empty())
+        !R.Candidate.getRootNode().ReuseShuffleIndices.empty())
       return nullptr;
     if (Match == BoolBitmask::None)
       return nullptr;
@@ -35833,8 +35860,7 @@ private:
               continue;
             }
             InstructionCost ScalarCost = 0;
-            for (User *U : RdxVal->users()) {
-              auto *RdxOp = cast<Instruction>(U);
+            for (Instruction *RdxOp : RdxVal->users()) {
               // The loop-carried root is not removed: the horizontal form
               // folds the accumulator phi back through it, the accumulator
               // form replaces it with the lane-wise operation, costed by
@@ -35928,8 +35954,9 @@ private:
           BoolBitmask Match =
               VectorValuesAndScales.empty() &&
                       NarrowedLeafShifts.size() == ReduxWidth &&
-                      R.getRootNode().getVectorFactor() == ReduxWidth &&
-                      R.getRootNode().ReuseShuffleIndices.empty()
+                      R.Candidate.getRootNode().getVectorFactor() ==
+                          ReduxWidth &&
+                      R.Candidate.getRootNode().ReuseShuffleIndices.empty()
                   ? isBoolBitmaskRdx(RdxKind, NarrowedLeafShifts, DL)
                   : BoolBitmask::None;
           if (Match != BoolBitmask::None) {
@@ -35984,9 +36011,10 @@ private:
                     (RdxKind == RecurKind::And || RdxKind == RecurKind::Or)) ||
                    (RdxKind == RecurKind::Add && !ScalarTy->isIntegerTy(1)))) {
                 VectorCost =
-                    getI1ReductionCost(RdxKind, *TTI, VectorTy, ScalarTy,
-                                       R.getCastContextHint(R.getRootNode()),
-                                       CostKind)
+                    getI1ReductionCost(
+                        RdxKind, *TTI, VectorTy, ScalarTy,
+                        R.getCastContextHint(R.Candidate.getRootNode()),
+                        CostKind)
                         .first;
               } else {
                 VectorCost = TTI->getArithmeticReductionCost(
@@ -36510,12 +36538,12 @@ private:
     assert(IsSupportedHorRdxIdentityOp &&
            "The optimization of matched scalar identity horizontal reductions "
            "must be supported.");
-    Type *ScalarTy = R.getRootNodeScalars().front()->getType();
+    Type *ScalarTy = R.Candidate.getRootNodeScalars().front()->getType();
     auto *VTy = cast<FixedVectorType>(VectorizedValue->getType());
     if (VTy->getElementType() != ScalarTy) {
       VectorizedValue = Builder.CreateIntCast(
           VectorizedValue, getWidenedType(ScalarTy, VTy->getNumElements()),
-          R.isSignedMinBitwidthRootNode());
+          R.Candidate.isSignedMinBitwidthRootNode());
     }
     assert(TrackedToOrig.size() == VTy->getNumElements() &&
            "Expected the original value for each lane.");
@@ -38432,7 +38460,7 @@ bool SLPVectorizerPass::vectorizeOnceUsedSeeds(BasicBlock *BB, BoUpSLP &R) {
     // The multiplication is contracted into the scalar FMA with its user, the
     // vector node breaks the contraction.
     if (I.getOpcode() == Instruction::FMul) {
-      auto *U = cast<Instruction>(I.user_back());
+      auto *U = I.user_back();
       if (InstructionsState S = getSameOpcode(U, *TLI);
           S && S.isAddSubLikeOp() &&
           canConvertToFMA(U, S, *DT, *DL, *TTI, *TLI, R).isValid())

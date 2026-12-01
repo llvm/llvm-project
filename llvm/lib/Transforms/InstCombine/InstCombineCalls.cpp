@@ -2043,7 +2043,7 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       return replaceInstUsesWith(CI, V);
   }
 
-  if (Value *FreedOp = getFreedOperand(&CI, &TLI))
+  if (Value *FreedOp = getFreedOperand(&CI))
     return visitFree(CI, FreedOp);
 
   // If the caller function (i.e. us, the function that contains this CallInst)
@@ -3514,8 +3514,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
 
       APFloat Scaled = scalbn(APFloat::getOne(FPTy), static_cast<int>(ConstExp),
                               APFloat::rmNearestTiesToEven);
-      if (!Scaled.isZero() && !Scaled.isInfinity()) {
-        // Skip overflow and underflow cases.
+      if (!Scaled.isZero() && !Scaled.isInfinity() &&
+          (!Scaled.isDenormal() || inputDenormalIsIEEE(F, Src->getType()))) {
+        // Skip overflow and underflow cases, and subnormal scale factors that
+        // may be flushed to zero.
         Constant *FPConst = ConstantFP::get(Src->getType(), Scaled);
         return BinaryOperator::CreateFMulFMF(Src, FPConst, II);
       }
@@ -5180,7 +5182,7 @@ bool InstCombinerImpl::annotateAnyAllocSite(CallBase &Call,
   }
 
   // Add alignment attribute if alignment is a power of two constant.
-  Value *Alignment = getAllocAlignment(&Call, TLI);
+  Value *Alignment = getAllocAlignment(&Call);
   if (!Alignment)
     return Changed;
 
@@ -5384,7 +5386,7 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     return NewCall;
   }
 
-  if (isRemovableAlloc(&Call, &TLI))
+  if (isRemovableAlloc(&Call))
     return visitAllocSite(Call);
 
   // Handle intrinsics which can be used in both call and invoke context.
