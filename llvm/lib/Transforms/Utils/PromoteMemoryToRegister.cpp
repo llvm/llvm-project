@@ -912,8 +912,7 @@ void PromoteMem2Reg::run() {
   // Doing all inserts in advance lets us capture all the new instructions in
   // just a single rescan.
   for (Instruction *AI : Allocas) {
-    assert(isAllocaPromotable(AI) &&
-           "Cannot promote non-promotable alloca!");
+    assert(isAllocaPromotable(AI) && "Cannot promote non-promotable alloca!");
     assert(AI->getParent()->getParent() == &F &&
            "All allocas should be in the same function, which is same as DF!");
     removeIntrinsicUsers(AI);
