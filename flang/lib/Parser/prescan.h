@@ -288,6 +288,9 @@ private:
   common::LanguageFeatureControl features_;
   bool preprocessingEnabled_{false};
   bool preprocessingOnly_{false};
+  // In -E mode, an OpenMP conditional compilation line that would be joined
+  // as a continuation line of the previous one.
+  const char *condContinuationLine_{nullptr};
   bool expandIncludeLines_{true};
   bool isNestedInIncludeDirective_{false};
   bool backslashFreeFormContinuation_{false};
