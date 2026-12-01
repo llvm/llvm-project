@@ -437,6 +437,8 @@ StringRef Triple::getOSTypeName(OSType Kind) {
   switch (Kind) {
   case UnknownOS:
     return "unknown";
+  case OpenWave:
+    return "openwave";
 #define TRIPLE_OS(Enum, Name)                                                  \
   case Enum:                                                                   \
     return Name;
@@ -749,6 +751,7 @@ static Triple::VendorType parseVendor(StringRef VendorName) {
 
 static Triple::OSType parseOS(StringRef OSName) {
   return StringSwitch<Triple::OSType>(OSName)
+  .StartsWith("openwave", Triple::OpenWave)
 #define TRIPLE_OS(Enum, Name) .StartsWith(Name, Triple::Enum)
 #define TRIPLE_OS_ALIAS(Enum, AliasName) .StartsWith(AliasName, Triple::Enum)
 #include "llvm/TargetParser/TripleName.def"

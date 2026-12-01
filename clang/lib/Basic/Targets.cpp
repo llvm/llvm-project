@@ -631,21 +631,29 @@ std::unique_ptr<TargetInfo> AllocateTarget(const llvm::Triple &Triple,
     }
 
   case llvm::Triple::x86_64:
-    if (Triple.isOSDarwin() || Triple.isOSBinFormatMachO())
-      return std::make_unique<DarwinX86_64TargetInfo>(Triple, Opts);
+  if (Triple.isOSDarwin() || Triple.isOSBinFormatMachO())
+    return std::make_unique<DarwinX86_64TargetInfo>(Triple, Opts);
 
-    switch (os) {
-    case llvm::Triple::Linux: {
-      switch (Triple.getEnvironment()) {
-      default:
-        return std::make_unique<LinuxTargetInfo<X86_64TargetInfo>>(Triple,
-                                                                   Opts);
-      case llvm::Triple::Android:
-        return std::make_unique<AndroidX86_64TargetInfo>(Triple, Opts);
-      case llvm::Triple::OpenHOS:
-        return std::make_unique<OHOSX86_64TargetInfo>(Triple, Opts);
-      }
+  switch (os) {
+  case llvm::Triple::Linux: {
+    switch (Triple.getEnvironment()) {
+    default:
+      return std::make_unique<LinuxTargetInfo<X86_64TargetInfo>>(
+          Triple, Opts);
+
+    case llvm::Triple::Android:
+      return std::make_unique<AndroidX86_64TargetInfo>(
+          Triple, Opts);
+
+    case llvm::Triple::OpenHOS:
+      return std::make_unique<OHOSX86_64TargetInfo>(
+          Triple, Opts);
     }
+  }
+
+    case llvm::Triple::OpenWave:
+      return std::make_unique<OpenWaveTargetInfo<X86_64TargetInfo>>(Triple,  
+                                                                      Opts);
     case llvm::Triple::DragonFly:
       return std::make_unique<DragonFlyBSDTargetInfo<X86_64TargetInfo>>(Triple,
                                                                         Opts);

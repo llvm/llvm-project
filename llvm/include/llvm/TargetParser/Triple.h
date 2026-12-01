@@ -349,6 +349,7 @@ public:
     Firmware,
     QURT,
     H2,
+    OpenWave,
     LastOSType = H2
   };
   enum EnvironmentType {
@@ -743,6 +744,8 @@ public:
   bool isOSNetBSD() const { return getOS() == Triple::NetBSD; }
 
   bool isOSOpenBSD() const { return getOS() == Triple::OpenBSD; }
+
+  bool isOSOpenWave() const { return getOS() == Triple::OpenWave; }
 
   bool isOSFreeBSD() const { return getOS() == Triple::FreeBSD; }
 

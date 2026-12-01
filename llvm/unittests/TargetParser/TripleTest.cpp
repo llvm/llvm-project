@@ -3760,4 +3760,14 @@ TEST(DataLayoutTest, CheriRISCV32) {
               testing::HasSubstr("A200-P200-G200"));
 }
 
+TEST(TripleTest, OpenWave) {
+  Triple T("x86_64-unknown-openwave");
+
+  EXPECT_EQ(Triple::x86_64, T.getArch());
+  EXPECT_EQ(Triple::UnknownVendor, T.getVendor());
+  EXPECT_EQ(Triple::OpenWave, T.getOS());
+  EXPECT_TRUE(T.isOSOpenWave());
+  EXPECT_EQ("openwave", Triple::getOSTypeName(T.getOS()));
+}
+
 } // end anonymous namespace
