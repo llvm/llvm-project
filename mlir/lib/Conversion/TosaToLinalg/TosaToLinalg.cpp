@@ -1473,11 +1473,13 @@ static LogicalResult reduceMatchAndRewriteHelper(OpTy op, uint64_t axis,
   if (axis < expandedShape.size())
     expandedShape[axis] = 1;
   auto expandedTy = resultTy.clone(expandedShape);
-  Value expanded = tensor::ExpandShapeOp::create(rewriter, loc, expandedTy,
-                                                 reducedRes, reassociationMap);
-  if (expandedTy != resultTy)
-    expanded = tensor::CastOp::create(rewriter, loc, resultTy, expanded);
-  rewriter.replaceOp(op, expanded);
+  SmallVector<OpFoldResult> outputShape =
+      getMixedValues(expandedShape, dynDims, rewriter);
+  Value expanded = tensor::ExpandShapeOp::create(
+      rewriter, loc, expandedTy, reducedRes, reassociationMap, outputShape);
+  Value replaced =
+      rewriter.createOrFold<tensor::CastOp>(loc, resultTy, expanded);
+  rewriter.replaceOp(op, replaced);
   return success();
 }
 
