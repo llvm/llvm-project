@@ -10,7 +10,7 @@
 #include "mlir/Conversion/LLVMCommon/TypeConverter.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/Math/IR/Math.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/Transform/IR/TransformDialect.h"
@@ -35,9 +35,9 @@ void mlir::transform::ApplyVectorContractToPackedTypeDotProductPatternsOp::
   x86::populateVectorContractToPackedTypeDotProductPatterns(patterns);
 }
 
-void mlir::transform::ApplyVectorContractBF16ToFMAPatternsOp::populatePatterns(
-    RewritePatternSet &patterns) {
-  x86::populateVectorContractBF16ToFMAPatterns(patterns);
+void mlir::transform::ApplyVectorContract16BitFPToFMAPatternsOp::
+    populatePatterns(RewritePatternSet &patterns) {
+  x86::populateVectorContract16BitFPToFMAPatterns(patterns, getFallback());
 }
 
 void mlir::transform::ApplySinkVectorProducerOpsPatternsOp::populatePatterns(
