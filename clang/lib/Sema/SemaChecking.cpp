@@ -2879,6 +2879,24 @@ static bool CheckMaskedBuiltinArgs(Sema &S, Expr *MaskArg, Expr *PtrArg,
            << /*qualifier difference=*/0 << /*parameter mismatch=*/3 << 2
            << PtrTy << Target;
   }
+
+  const bool IsValidElementType = PointeeTy->isDependentType() ||
+                                  PointeeTy->isIntegerType() ||
+                                  PointeeTy->isRealFloatingType();
+  const bool IsOpenCLBool =
+      (S.getLangOpts().OpenCL || S.getLangOpts().OpenCLCPlusPlus) &&
+      PointeeTy->isBooleanType();
+
+  if (!IsValidElementType || PointeeTy->isEnumeralType() || IsOpenCLBool)
+    return S.Diag(PtrArg->getExprLoc(), diag::err_attribute_invalid_vector_type)
+           << PointeeTy;
+
+  if (const auto *BIT = PointeeTy->getAs<BitIntType>();
+      BIT && !llvm::isPowerOf2_32(BIT->getNumBits()))
+    return S.Diag(PtrArg->getExprLoc(),
+                  diag::err_attribute_invalid_bitint_vector_type)
+           << /* vector */ false;
+
   return false;
 }
 
