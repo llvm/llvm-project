@@ -16,6 +16,7 @@
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/COFF.h"
@@ -685,6 +686,8 @@ void CodeViewDebug::endModule() {
 
   emitSecureHotPatchInformation();
 
+  emitImportedModules();
+
   emitInlineeLinesSubsection();
 
   // Emit per-function debug information.
@@ -999,6 +1002,42 @@ void CodeViewDebug::emitBuildInfo() {
   OS.emitInt32(BuildInfoIndex.getIndex());
   endSymbolRecord(BIEnd);
   endCVSubsection(BISubsecEnd);
+}
+
+void CodeViewDebug::emitImportedModules() {
+  // Collect the namespaces and modules imported at file scope, for example by
+  // a C++ `using namespace` directive or a Swift `import`. A module name is the
+  // namespace of its declarations, so both are described the same way.
+  SmallVector<std::string, 8> Names;
+  StringSet<> Seen;
+  for (const DICompileUnit *CU : MMI->getModule()->debug_compile_units()) {
+    for (const DIImportedEntity *IE : CU->getImportedEntities()) {
+      if (IE->getTag() != dwarf::DW_TAG_imported_module)
+        continue;
+      // An import in a namespace is only visible there.
+      const DIScope *Scope = IE->getScope();
+      if (Scope && !isa<DICompileUnit, DIFile>(Scope))
+        continue;
+      const auto *Entity = dyn_cast_or_null<DIScope>(IE->getEntity());
+      if (!Entity || !isa<DINamespace, DIModule>(Entity) ||
+          Entity->getName().empty())
+        continue;
+      std::string Name = getFullyQualifiedName(Entity);
+      if (Seen.insert(Name).second)
+        Names.push_back(std::move(Name));
+    }
+  }
+  if (Names.empty())
+    return;
+
+  MCSymbol *SymbolsEnd = beginCVSubsection(DebugSubsectionKind::Symbols);
+  for (const std::string &Name : Names) {
+    MCSymbol *RecordEnd = beginSymbolRecord(SymbolKind::S_UNAMESPACE);
+    OS.AddComment("Namespace");
+    emitNullTerminatedSymbolName(OS, Name);
+    endSymbolRecord(RecordEnd);
+  }
+  endCVSubsection(SymbolsEnd);
 }
 
 void CodeViewDebug::emitInlineeLinesSubsection() {

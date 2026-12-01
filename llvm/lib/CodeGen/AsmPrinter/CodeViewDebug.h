@@ -358,6 +358,8 @@ private:
 
   void emitBuildInfo();
 
+  void emitImportedModules();
+
   void emitInlineeLinesSubsection();
 
   void emitDebugInfoForThunk(const Function *GV,
