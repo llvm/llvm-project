@@ -1374,29 +1374,11 @@ parser::Message *IoChecker::CheckForBadIoType(const evaluate::DynamicType &type,
     if (const auto *details{
             derived.typeSymbol().detailsIf<DerivedTypeDetails>()}) {
       if (details->isEnumerationType()) {
-        if (which == common::DefinedIo::ReadUnformatted ||
-            which == common::DefinedIo::WriteUnformatted) {
-          return &context_.Say(where,
-              "Enumeration type is not supported in unformatted I/O"_err_en_US);
-        }
-        return nullptr; // formatted I/O is allowed
+        // List-directed I/O is rejected elsewhere (F2023 12.6.3 p6)
+        return nullptr;
       }
     }
     const Scope &scope{context_.FindScope(where)};
-    // Enumeration type is not supported in unformatted I/O.  This is a flang
-    // limitation, not a standard requirement: F2023 12.6.3 restricts
-    // enumeration types only in list-directed and formatted I/O, and treats an
-    // unformatted derived-type item as a single value.  A derived type that is
-    // not processed by defined I/O expands into its components (12.6.3), so
-    // reject one that reaches an enumeration effective item.
-    if ((which == common::DefinedIo::ReadUnformatted ||
-            which == common::DefinedIo::WriteUnformatted) &&
-        !HasDefinedIo(which, derived, &scope)) {
-      if (FindEnumerationTypeComponent(which, derived, scope)) {
-        return &context_.Say(where,
-            "Enumeration type is not supported in unformatted I/O"_err_en_US);
-      }
-    }
     if (const Symbol *
         bad{FindUnsafeIoDirectComponent(which, derived, scope)}) {
       return &context_.SayWithDecl(*bad, where,

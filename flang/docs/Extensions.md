@@ -751,15 +751,6 @@ The following extensions are not classified as `SIMPLE`: `CHDIR`, `DSECNDS`, `ET
   assignment statements as no-ops, and the rest crash during compilation.)
   The compiler flags this case as an error.
 
-* F2023 12.6.3 restricts enumeration types in I/O only for list-directed
-  transfers (prohibited) and formatted transfers (which must use an `I`, `B`,
-  `O`, or `Z` edit descriptor); it places no restriction on unformatted I/O.
-  Flang is currently stricter than the standard here and rejects an
-  enumeration type -- whether a bare item or reached as a component of a
-  derived type not processed by defined I/O -- in unformatted I/O with an
-  error.  This can be a temporary flang limitation while enumeration-type
-  support is incomplete, not a standard requirement.
-
 * F2023 C712 prohibits only an assumed-type or intrinsic-type data-ref
   in a `CLASSOF` type specifier, so it does not exclude a data-ref of a
   non-extensible type, such as a `SEQUENCE` or `BIND(C)` derived type or

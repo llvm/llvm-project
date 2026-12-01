@@ -365,6 +365,62 @@ subroutine test_formatted_read(c)
 end subroutine
 
 ! -----------------------------------------------------------------------------
+!            Test unformatted WRITE of enumeration value
+! -----------------------------------------------------------------------------
+
+! CHECK-LABEL: func.func @_QPtest_unformatted_write(
+! CHECK-SAME: %{{.*}}: !fir.ref<!fir.type<_QMenum_modTcolor{__ordinal:i32}>>
+subroutine test_unformatted_write(c)
+  use enum_mod
+  type(color), intent(in) :: c
+  ! CHECK: %[[C:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFtest_unformatted_writeEc")
+  ! CHECK: fir.call @_FortranAioBeginUnformattedOutput
+  ! CHECK: %[[BOX:.*]] = fir.embox %[[C]]#0 : (!fir.ref<!fir.type<_QMenum_modTcolor{__ordinal:i32}>>) -> !fir.box<!fir.type<_QMenum_modTcolor{__ordinal:i32}>>
+  ! CHECK: %[[ARG:.*]] = fir.convert %[[BOX]]
+  ! CHECK: fir.call @_FortranAioOutputDerivedType(%{{.*}}, %[[ARG]], %{{.*}})
+  ! CHECK: fir.call @_FortranAioEndIoStatement
+  write(10) c
+end subroutine
+
+! -----------------------------------------------------------------------------
+!            Test unformatted READ into enumeration variable
+! -----------------------------------------------------------------------------
+
+! CHECK-LABEL: func.func @_QPtest_unformatted_read(
+! CHECK-SAME: %{{.*}}: !fir.ref<!fir.type<_QMenum_modTcolor{__ordinal:i32}>>
+subroutine test_unformatted_read(c)
+  use enum_mod
+  type(color), intent(inout) :: c
+  ! CHECK: %[[C:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFtest_unformatted_readEc")
+  ! CHECK: fir.call @_FortranAioBeginUnformattedInput
+  ! CHECK: %[[BOX:.*]] = fir.embox %[[C]]#0 : (!fir.ref<!fir.type<_QMenum_modTcolor{__ordinal:i32}>>) -> !fir.box<!fir.type<_QMenum_modTcolor{__ordinal:i32}>>
+  ! CHECK: %[[ARG:.*]] = fir.convert %[[BOX]]
+  ! CHECK: fir.call @_FortranAioInputDerivedType(%{{.*}}, %[[ARG]], %{{.*}})
+  ! CHECK: fir.call @_FortranAioEndIoStatement
+  read(10) c
+end subroutine
+
+! -----------------------------------------------------------------------------
+!            Test INQUIRE(IOLENGTH=) of enumeration value
+! -----------------------------------------------------------------------------
+
+! CHECK-LABEL: func.func @_QPtest_inquire_iolength(
+! CHECK-SAME: %{{.*}}: !fir.ref<!fir.type<_QMenum_modTcolor{__ordinal:i32}>>
+subroutine test_inquire_iolength(c, len)
+  use enum_mod
+  type(color), intent(in) :: c
+  integer, intent(out) :: len
+  ! CHECK: %[[C:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFtest_inquire_iolengthEc")
+  ! CHECK: %[[COOKIE:.*]] = fir.call @_FortranAioBeginInquireIoLength
+  ! CHECK: %[[BOX:.*]] = fir.embox %[[C]]#0 : (!fir.ref<!fir.type<_QMenum_modTcolor{__ordinal:i32}>>) -> !fir.box<!fir.type<_QMenum_modTcolor{__ordinal:i32}>>
+  ! CHECK: %[[ARG:.*]] = fir.convert %[[BOX]]
+  ! CHECK: fir.call @_FortranAioOutputDerivedType(%[[COOKIE]], %[[ARG]], %{{.*}})
+  ! CHECK: fir.call @_FortranAioGetIoLength(%[[COOKIE]])
+  ! CHECK: fir.call @_FortranAioEndIoStatement(%[[COOKIE]])
+  inquire(iolength=len) c
+end subroutine
+
+! -----------------------------------------------------------------------------
 !            Test enumeration type as a function result
 ! -----------------------------------------------------------------------------
 

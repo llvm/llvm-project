@@ -197,12 +197,12 @@ page](https://llvm.org/releases/).
     the same enumeration type, and `SELECT CASE` on enumeration values;
   - the `INT` intrinsic applied to an enumeration value, and the `HUGE`,
     `NEXT` and `PREVIOUS` intrinsics;
-  - formatted I/O using the `I`, `B`, `O` and `Z` edit descriptors.
-  - out-of-range input values receive the new IostatEnumerationInputOutOfRange
-    and are left unchanged.
+  - formatted I/O using the `I`, `B`, `O` and `Z` edit descriptors, and
+    unformatted I/O;
+  - formatted and unformatted input values that are out of range receive the
+    new IostatEnumerationInputOutOfRange and are left unchanged.
 
   Known Limitations:
-  - unformatted I/O of enumeration types is rejected (issue 231638);
   - NEXT/PREVIOUS with STAT= inside FORALL is not yet implemented (229873);
   - WHERE with a derived-type vector-subscript gather fails to verify (230617).
 

@@ -451,14 +451,10 @@ inline RT_API_ATTRS bool FormattedLogicalIO(
   return true;
 }
 
-// F2023 enumeration type formatted I/O.  The item is edited as its INTEGER(4)
-// ordinal.  Only the I, B, O, and Z edit descriptors are allowed (12.6.3),
-// and an input value must be positive and not greater than the number of
-// enumerators (13.7.2.2 p6).  On an input error the item is left unchanged.
-template <Direction DIR>
-static RT_API_ATTRS bool FormattedEnumerationIO(IoStatementState &io,
-    const Descriptor &descriptor, const typeInfo::DerivedType &derived) {
-  IoErrorHandler &handler{io.GetIoErrorHandler()};
+// Returns the offset of an enumeration type's only data component, its
+// INTEGER(4) ordinal.
+static RT_API_ATTRS std::size_t EnumerationOrdinalOffset(
+    IoErrorHandler &handler, const typeInfo::DerivedType &derived) {
   const Descriptor &compDesc{derived.component()};
   const typeInfo::Component *ordinal{compDesc.Elements() == 1
           ? compDesc.OffsetElement<const typeInfo::Component>()
@@ -467,7 +463,62 @@ static RT_API_ATTRS bool FormattedEnumerationIO(IoStatementState &io,
       ordinal != nullptr &&
           ordinal->genre() == typeInfo::Component::Genre::Data &&
           ordinal->category() == TypeCategory::Integer && ordinal->kind() == 4);
-  std::size_t ordinalOffset{static_cast<std::size_t>(ordinal->offset())};
+  return static_cast<std::size_t>(ordinal->offset());
+}
+
+// Signals an error unless an input ordinal is positive and not greater than
+// the number of enumerators.
+static RT_API_ATTRS bool CheckEnumerationInput(IoErrorHandler &handler,
+    const typeInfo::DerivedType &derived, std::int32_t value) {
+  std::int32_t count{derived.enumeratorCount()};
+  if (value < 1 || value > count) {
+    const Descriptor &name{derived.name()};
+    handler.SignalError(IostatEnumerationInputOutOfRange,
+        "Input value %d is out of range for enumeration type '%.*s' "
+        "(must be from 1 to %d)",
+        static_cast<int>(value), static_cast<int>(name.ElementBytes()),
+        name.OffsetElement<const char>(), static_cast<int>(count));
+    return false;
+  }
+  return true;
+}
+
+// F2023 enumeration type unformatted input.  The ordinal is read without
+// editing.  A value that is not a valid ordinal would be processor dependent
+// (12.6.4.5.2 p6); it is an error, as for formatted input, and the item is
+// left unchanged.
+static RT_API_ATTRS bool UnformattedEnumerationInput(IoStatementState &io,
+    const Descriptor &descriptor, const typeInfo::DerivedType &derived) {
+  IoErrorHandler &handler{io.GetIoErrorHandler()};
+  std::size_t ordinalOffset{EnumerationOrdinalOffset(handler, derived)};
+  std::size_t numElements{descriptor.Elements()};
+  SubscriptValue subscripts[maxRank];
+  descriptor.GetLowerBounds(subscripts);
+  for (std::size_t j{0}; j < numElements; ++j) {
+    std::int32_t value{0};
+    if (!io.Receive(
+            reinterpret_cast<char *>(&value), sizeof value, sizeof value) ||
+        !CheckEnumerationInput(handler, derived, value)) {
+      return false;
+    }
+    char &element{ExtractElement<char>(io, descriptor, subscripts)};
+    *reinterpret_cast<std::int32_t *>(&element + ordinalOffset) = value;
+    if (!descriptor.IncrementSubscripts(subscripts) && j + 1 < numElements) {
+      handler.Crash("UnformattedEnumerationInput: subscripts out of bounds");
+    }
+  }
+  return true;
+}
+
+// F2023 enumeration type formatted I/O.  The item is edited as its INTEGER(4)
+// ordinal.  Only the I, B, O, and Z edit descriptors are allowed (12.6.3),
+// and an input value must be positive and not greater than the number of
+// enumerators (13.7.2.2 p6).  On an input error the item is left unchanged.
+template <Direction DIR>
+static RT_API_ATTRS bool FormattedEnumerationIO(IoStatementState &io,
+    const Descriptor &descriptor, const typeInfo::DerivedType &derived) {
+  IoErrorHandler &handler{io.GetIoErrorHandler()};
+  std::size_t ordinalOffset{EnumerationOrdinalOffset(handler, derived)};
   std::size_t numElements{descriptor.Elements()};
   SubscriptValue subscripts[maxRank];
   descriptor.GetLowerBounds(subscripts);
@@ -508,17 +559,8 @@ static RT_API_ATTRS bool FormattedEnumerationIO(IoStatementState &io,
       }
     } else {
       std::int32_t value{0};
-      if (!EditIntegerInput(io, *edit, &value, 4, /*isSigned=*/true)) {
-        return false;
-      }
-      std::int32_t count{derived.enumeratorCount()};
-      if (value < 1 || value > count) {
-        const Descriptor &name{derived.name()};
-        handler.SignalError(IostatEnumerationInputOutOfRange,
-            "Input value %d is out of range for enumeration type '%.*s' "
-            "(must be from 1 to %d)",
-            static_cast<int>(value), static_cast<int>(name.ElementBytes()),
-            name.OffsetElement<const char>(), static_cast<int>(count));
+      if (!EditIntegerInput(io, *edit, &value, 4, /*isSigned=*/true) ||
+          !CheckEnumerationInput(handler, derived, value)) {
         return false;
       }
       x = value;
@@ -634,10 +676,21 @@ RT_API_ATTRS int DescriptorIoTicket<DIR>::Begin(WorkQueue &workQueue) {
           }
         }
       }
+      if constexpr (DIR == Direction::Input) {
+        if (type->isEnumeration()) {
+          if (UnformattedEnumerationInput(io_, instance_, *type)) {
+            anyIoTookPlace_ = true;
+            return StatOk;
+          } else {
+            return IostatEnd;
+          }
+        }
+      }
       // Default derived type unformatted I/O
       // TODO: If no component at any level has defined READ or WRITE
-      // (as appropriate), the elements are contiguous, and no byte swapping
-      // is active, do a block transfer via the code below.
+      // (as appropriate) or is of an enumeration type (on input), the
+      // elements are contiguous, and no byte swapping is active, do a block
+      // transfer via the code below.
       int status{workQueue.BeginDerivedIo<DIR>(
           io_, instance_, *type, table_, anyIoTookPlace_)};
       return status == StatContinue ? StatOk : status; // done here
