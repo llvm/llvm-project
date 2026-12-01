@@ -67,9 +67,19 @@ class TestingConfig:
             "QEMU_LD_PREFIX",
             "QEMU_CPU",
             "HOME",
-            "LOCALE_ARCHIVE",
-            "LOCALE_ARCHIVE_2_11",
-            "LOCALE_ARCHIVE_2_27",
+        ]
+
+        # In nix closures glibc is patched to use the locale archive at the
+        # path named by "LOCALE_ARCHIVE_<version>" or "LOCALE_ARCHIVE" before
+        # trying fixed paths (https://nixos.org/manual/nixpkgs/stable/#locales).
+        #
+        # The test environment essentially "passes through" the global paths by
+        # virtue of linking glibc already, so this just does the same for nix
+        # closures.
+        pass_vars += [
+            k
+            for k, v in os.environ.items()
+            if k == "LOCALE_ARCHIVE" or k.startswith("LOCALE_ARCHIVE_")
         ]
 
         # Pass through any additional environment variables requested via the
