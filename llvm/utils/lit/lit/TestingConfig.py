@@ -78,7 +78,7 @@ class TestingConfig:
         # closures.
         pass_vars += [
             k
-            for k, v in os.environ.items()
+            for k in os.environ.keys()
             if k == "LOCALE_ARCHIVE" or k.startswith("LOCALE_ARCHIVE_")
         ]
 
