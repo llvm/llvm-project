@@ -45,3 +45,25 @@ loop:
 exit:
   ret i64 %next
 }
+
+; With SSE2, a double PHI can stay in XMM registers through the comparison.
+define i1 @phi_f64_compare(i1 %c) #0 {
+; LEGALIZE-LABEL: name: phi_f64_compare
+; LEGALIZE: %{{[0-9]+}}:_(s64) = G_PHI
+; LEGALIZE: G_FCMP
+; CHECK-LABEL: phi_f64_compare:
+; CHECK: ucomisd
+; CHECK: retl
+entry:
+  br i1 %c, label %a, label %b
+a:
+  br label %tail
+b:
+  br label %tail
+tail:
+  %r = phi double [ 1.0, %a ], [ 2.0, %b ]
+  %cmp = fcmp olt double %r, 1.5
+  ret i1 %cmp
+}
+
+attributes #0 = { "target-features"="+sse2" }

@@ -114,11 +114,12 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
                                    : s32MaxVector.getNumElements())
       .scalarizeIf(scalarOrEltWiderThan(0, 64), 0);
 
-  // On i386, keep s64 out of G_PHI: narrow to a pair of s32 PHIs instead of
-  // leaving an s64 value that later fails G_UNMERGE/G_EXTRACT selection.
+  // On i386, s64 PHIs can represent either integers or doubles. Narrow only
+  // when the uses can consume the result as two s32 parts.
   getActionDefinitionsBuilder(G_PHI)
       .legalFor({p0, s1, s8, s16, s32})
       .legalFor(Is64Bit, {s64, s128})
+      .customFor(!Is64Bit, {s64})
       .legalFor(UseX87, {s80})
       .legalFor(HasSSE2, {v16s8, v8s16, v4s32, v2s64})
       .legalFor(HasAVX, {v32s8, v16s16, v8s32, v4s64})
@@ -662,6 +663,27 @@ bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
   default:
     // No idea what to do.
     return false;
+  case TargetOpcode::G_PHI: {
+    Register Dst = MI.getOperand(0).getReg();
+    // Bitwise operations on i386 are split by the legalizer. These users
+    // and existing two-part unmerges can fold away the PHI's result merge.
+    auto Uses = MRI.use_nodbg_instructions(Dst);
+    if (Uses.empty() || !all_of(Uses, [&](const MachineInstr &Use) {
+          switch (Use.getOpcode()) {
+          case TargetOpcode::G_AND:
+          case TargetOpcode::G_OR:
+          case TargetOpcode::G_XOR:
+            return true;
+          case TargetOpcode::G_UNMERGE_VALUES:
+            return MRI.getType(Use.getOperand(0).getReg()) == LLT::scalar(32);
+          default:
+            return false;
+          }
+        }))
+      return true;
+    return Helper.narrowScalar(MI, 0, LLT::scalar(32)) ==
+           LegalizerHelper::Legalized;
+  }
   case TargetOpcode::G_BUILD_VECTOR:
     return legalizeBuildVector(MI, MRI, Helper);
   case TargetOpcode::G_FPTOUI:
