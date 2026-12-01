@@ -57,7 +57,7 @@ private:
   };
 
   struct TSState {
-    TSState() {};
+    TSState() {}
     TSState &operator=(const TSState &) = delete;
     TSState(const TSState &) = delete;
     ~TSState();
