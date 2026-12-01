@@ -102,6 +102,24 @@
 #error Clang should not have this without SYCL
 #endif
 
+// Type and expression traits are reported too, like with __has_builtin.
+#if !__has_constexpr_builtin(__builtin_is_implicit_lifetime) || \
+    !__has_constexpr_builtin(__builtin_is_virtual_base_of) || \
+    !__has_constexpr_builtin(__builtin_structured_binding_size) || \
+    !__has_constexpr_builtin(__array_rank) || \
+    !__has_constexpr_builtin(__underlying_type) || \
+    !__has_constexpr_builtin(__is_trivial) || \
+    !__has_constexpr_builtin(__is_same_as) || \
+    !__has_constexpr_builtin(__is_lvalue_expr) || \
+    !__has_constexpr_builtin(__reference_binds_to_temporary)
+#error Clang should have these constexpr builtins
+#endif
+
+// This is a C-only builtin.
+#if __has_constexpr_builtin(__builtin_types_compatible_p)
+#error Clang should not have this in C++ mode
+#endif
+
 #if __has_constexpr_builtin(__builtin_va_arg)
 #error This builtin should not be constexpr in Clang
 #endif

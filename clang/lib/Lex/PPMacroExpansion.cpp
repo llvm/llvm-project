@@ -1854,6 +1854,9 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
           default:
             break;
           }
+          // Like __has_builtin, report the type and expression traits.
+          if (IsBuiltinTrait(Tok))
+            return true;
           unsigned BuiltinOp = II->getBuiltinID();
           return BuiltinOp != 0 &&
                  this->getBuiltinInfo().isConstantEvaluated(BuiltinOp);
