@@ -1845,18 +1845,11 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
               Tok, *this, diag::err_feature_check_malformed);
           if (!II)
             return false;
+          // Builtins implemented as keywords have no builtin ID, so
+          // TokenKinds.def marks the ones that can be constant evaluated.
           switch (II->getTokenID()) {
-          // These are implemented as keywords, so they have no builtin ID.
-          case tok::kw___builtin_bit_cast:
-          case tok::kw___builtin_choose_expr:
-          case tok::kw___builtin_offsetof:
-          case tok::kw___builtin_source_location:
-          case tok::kw___builtin_COLUMN:
-          case tok::kw___builtin_FILE:
-          case tok::kw___builtin_FILE_NAME:
-          case tok::kw___builtin_FUNCSIG:
-          case tok::kw___builtin_FUNCTION:
-          case tok::kw___builtin_LINE:
+#define CONSTEXPR_BUILTIN_KEYWORD(X, Y) case tok::kw_##X:
+#include "clang/Basic/TokenKinds.def"
             return true;
           default:
             break;
