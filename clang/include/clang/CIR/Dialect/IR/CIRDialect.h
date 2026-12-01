@@ -102,6 +102,25 @@ RecordLayoutAttr tryGetRecordLayout(mlir::ModuleOp mod, mlir::StringAttr name);
 
 /// Attempts to construct an llvm::Triple from a module's cir.triple attribute.
 std::optional<llvm::Triple> getTripleFromModule(mlir::ModuleOp mod);
+
+//===----------------------------------------------------------------------===//
+// Offload container helpers
+//===----------------------------------------------------------------------===//
+
+/// Whether `module` is an offload container, i.e. carries the
+/// `cir.offload.container` unit attribute.
+bool isOffloadContainer(mlir::ModuleOp module);
+
+/// The host module held by the offload container `container`, that is the
+/// first nested module. Asserts that `container` carries the
+/// `cir.offload.container` unit attribute.
+mlir::ModuleOp getOffloadContainerHostModule(mlir::ModuleOp container);
+
+/// The device modules held by the offload container `container`, that is every
+/// nested module after the host. Asserts that `container` carries the
+/// `cir.offload.container` unit attribute.
+llvm::SmallVector<mlir::ModuleOp>
+getOffloadContainerDeviceModules(mlir::ModuleOp container);
 } // namespace cir
 
 // TableGen'erated files for MLIR dialects require that a macro be defined when

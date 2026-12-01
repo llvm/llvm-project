@@ -200,6 +200,28 @@ LogicalResult cir::CIRDialect::verifyRegionResultAttribute(
 // Dialect attribute verification
 //===----------------------------------------------------------------------===//
 
+bool cir::isOffloadContainer(mlir::ModuleOp module) {
+  return module->hasAttr(cir::CIRDialect::getOffloadContainerAttrName());
+}
+
+mlir::ModuleOp cir::getOffloadContainerHostModule(mlir::ModuleOp container) {
+  assert(cir::isOffloadContainer(container) &&
+         "expected a module carrying the 'cir.offload.container' unit "
+         "attribute");
+  // Host module is the first op in the container region.
+  return mlir::cast<mlir::ModuleOp>(container.getBody()->front());
+}
+
+llvm::SmallVector<mlir::ModuleOp>
+cir::getOffloadContainerDeviceModules(mlir::ModuleOp container) {
+  assert(cir::isOffloadContainer(container) &&
+         "expected a module carrying the 'cir.offload.container' unit "
+         "attribute");
+  // Every nested module after the host is a device module.
+  return llvm::to_vector(
+      llvm::drop_begin(container.getBody()->getOps<mlir::ModuleOp>()));
+}
+
 static LogicalResult verifyOffloadKind(mlir::ModuleOp module,
                                        cir::OffloadKind expected) {
   auto attr = module->getAttrOfType<cir::OffloadKindAttr>(
