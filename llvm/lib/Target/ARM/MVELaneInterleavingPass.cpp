@@ -70,10 +70,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "mve-laneinterleave"
 
-static cl::opt<bool> EnableInterleave(
-    "enable-mve-interleave", cl::Hidden, cl::init(true),
-    cl::desc("Enable interleave MVE vector operation lowering"));
-
 namespace {
 
 class MVELaneInterleaving : public FunctionPass {
@@ -137,7 +133,7 @@ static bool isProfitableToInterleave(SmallSetVector<Instruction *, 4> &Exts,
   // vmull. This is a simple heuristic and certainly not perfect.
   for (auto *E : Exts) {
     if (!E->hasOneUse() ||
-        cast<Instruction>(*E->user_begin())->getOpcode() != Instruction::Mul) {
+        (*E->user_begin())->getOpcode() != Instruction::Mul) {
       LLVM_DEBUG(dbgs() << "Not beneficial due to " << *E << "\n");
       return false;
     }
@@ -182,8 +178,8 @@ static bool tryInterleave(Instruction *Start,
     case Instruction::FPExt:
       if (Exts.count(I))
         continue;
-      for (auto *Use : I->users())
-        Worklist.push_back(cast<Instruction>(Use));
+      for (Instruction *Use : I->users())
+        Worklist.push_back(Use);
       Exts.insert(I);
       break;
 
@@ -248,8 +244,8 @@ static bool tryInterleave(Instruction *Start,
           OtherLeafs.insert(&Op);
       }
 
-      for (auto *Use : I->users())
-        Worklist.push_back(cast<Instruction>(Use));
+      for (Instruction *Use : I->users())
+        Worklist.push_back(Use);
       break;
 
     case Instruction::ShuffleVector:
@@ -376,7 +372,7 @@ static bool tryInterleave(Instruction *Start,
   for (Instruction *I : Truncs) {
     LLVM_DEBUG(dbgs() << "Replacing trunc " << *I << "\n");
 
-    Builder.SetInsertPoint(I->getParent(), ++I->getIterator());
+    Builder.SetInsertPoint(++I->getIterator());
     Value *Shuf = Builder.CreateShuffleVector(I, TruncMask);
     I->replaceAllUsesWith(Shuf);
     cast<Instruction>(Shuf)->setOperand(0, I);
@@ -396,12 +392,10 @@ static bool isAddReduction(Instruction &I) {
 }
 
 bool MVELaneInterleaving::runOnFunction(Function &F) {
-  if (!EnableInterleave)
-    return false;
   auto &TPC = getAnalysis<TargetPassConfig>();
   auto &TM = TPC.getTM<TargetMachine>();
   auto *ST = &TM.getSubtarget<ARMSubtarget>(F);
-  if (!ST->hasMVEIntegerOps())
+  if (!ST->getCLOpts().mve_interleave || !ST->hasMVEIntegerOps())
     return false;
 
   bool Changed = false;

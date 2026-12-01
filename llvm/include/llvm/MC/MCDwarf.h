@@ -41,7 +41,6 @@ class MCObjectStreamer;
 class MCSection;
 class MCStreamer;
 class MCSymbol;
-class raw_ostream;
 class SourceMgr;
 
 namespace mcdwarf {
@@ -215,6 +214,9 @@ public:
 
   // This indicates the line entry is synthesized for an end entry.
   bool IsEndEntry = false;
+
+  // The subsection that Label belongs to, used to emit entries in layout order.
+  unsigned Subsection = 0;
 
   // Override the label with the given EndLabel.
   void setEndLabel(MCSymbol *EndLabel) {
@@ -905,6 +907,7 @@ struct MCDwarfFrameInfo {
   const MCSymbol *Lsda = nullptr;
   std::vector<MCCFIInstruction> Instructions;
   unsigned CurrentCfaRegister = 0;
+  unsigned RememberStateDepth = 0;
   unsigned PersonalityEncoding = 0;
   unsigned LsdaEncoding = 0;
   uint64_t CompactUnwindEncoding = 0;
@@ -913,6 +916,7 @@ struct MCDwarfFrameInfo {
   unsigned RAReg = static_cast<unsigned>(INT_MAX);
   bool IsBKeyFrame = false;
   bool IsMTETaggedFrame = false;
+  bool IsNonHintPAuthFrame = false;
 };
 
 // Emit DWARF call frame information and, when available, compact unwind

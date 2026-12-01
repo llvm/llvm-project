@@ -88,12 +88,27 @@ void ManualDWARFIndex::IndexImpl() {
   // Share one thread pool across operations to avoid the overhead of
   // recreating the threads.
   llvm::ThreadPoolTaskGroup task_group(Debugger::GetThreadPool());
-  const size_t num_threads = Debugger::GetThreadPool().getMaxConcurrency();
+  // No more tasks than units: a module with a few compile units (e.g. a GPU
+  // code object) would otherwise queue a task per pool thread, each with its
+  // own IndexSet to allocate and merge, for every for_each_unit call.
+  const size_t num_tasks = std::min<size_t>(
+      Debugger::GetThreadPool().getMaxConcurrency(), units_to_index.size());
 
-  // Run a function for each compile unit in parallel using as many threads as
-  // are available. This is significantly faster than submiting a new task for
-  // each unit.
+  // With a single task (one unit, e.g. a GPU code object, or a one-thread
+  // pool) nothing runs in parallel, so do the work on this thread instead of
+  // going through the pool.
+  const bool run_inline = num_tasks == 1;
+
+  // Run a function for each compile unit in parallel using num_tasks tasks.
+  // This is significantly faster than submiting a new task for each unit.
   auto for_each_unit = [&](auto &&fn) {
+    if (run_inline) {
+      for (size_t i = 0; i < units_to_index.size(); ++i) {
+        fn(0, i, units_to_index[i]);
+        progress.Increment();
+      }
+      return;
+    }
     std::atomic<size_t> next_cu_idx = 0;
     auto wrapper = [&fn, &next_cu_idx, &units_to_index,
                     &progress](size_t worker_id) {
@@ -105,7 +120,7 @@ void ManualDWARFIndex::IndexImpl() {
       }
     };
 
-    for (size_t i = 0; i < num_threads; ++i)
+    for (size_t i = 0; i < num_tasks; ++i)
       task_group.async(wrapper, i);
 
     task_group.wait();
@@ -124,7 +139,7 @@ void ManualDWARFIndex::IndexImpl() {
   });
 
   // Now index all DWARF unit in parallel.
-  std::vector<IndexSet<NameToDIE>> sets(num_threads);
+  std::vector<IndexSet<NameToDIE>> sets(num_tasks);
   for_each_unit(
       [this, dwp_dwarf, &sets](size_t worker_id, size_t, DWARFUnit *unit) {
         IndexUnit(*unit, dwp_dwarf, sets[worker_id]);
@@ -133,13 +148,17 @@ void ManualDWARFIndex::IndexImpl() {
   // Merge partial indexes into a single index. Process each index in a set in
   // parallel.
   for (NameToDIE IndexSet<NameToDIE>::*index : indices) {
-    task_group.async([this, &sets, index, &progress]() {
+    auto merge = [this, &sets, index, &progress]() {
       NameToDIE &result = m_set.*index;
       for (auto &set : sets)
         result.Append(set.*index);
       result.Finalize();
       progress.Increment();
-    });
+    };
+    if (run_inline)
+      merge();
+    else
+      task_group.async(merge);
   }
   task_group.wait();
 
@@ -556,16 +575,12 @@ void ManualDWARFIndex::Dump(Stream &s) {
 }
 
 bool ManualDWARFIndex::Decode(const DataExtractor &data,
-                              lldb::offset_t *offset_ptr,
-                              bool &signature_mismatch) {
-  signature_mismatch = false;
+                              lldb::offset_t *offset_ptr) {
   CacheSignature signature;
   if (!signature.Decode(data, offset_ptr))
     return false;
-  if (CacheSignature(m_dwarf->GetObjectFile()) != signature) {
-    signature_mismatch = true;
+  if (CacheSignature(m_dwarf->GetObjectFile()) != signature)
     return false;
-  }
   std::optional<IndexSet<NameToDIE>> set = DecodeIndexSet(data, offset_ptr);
   if (!set)
     return false;
@@ -617,11 +632,12 @@ std::string ManualDWARFIndex::GetCacheKey() {
 }
 
 bool ManualDWARFIndex::LoadFromCache() {
-  DataFileCache *cache = Module::GetIndexCache();
-  if (!cache)
-    return false;
   ObjectFile *objfile = m_dwarf->GetObjectFile();
   if (!objfile)
+    return false;
+  Module::LLDBIndexType type = Module::LLDBIndexType::eLLDBIndexTypeDwarfIndex;
+  DataFileCache *cache = Module::GetIndexCache(type);
+  if (!cache)
     return false;
   std::unique_ptr<llvm::MemoryBuffer> mem_buffer_up =
       cache->GetCachedData(GetCacheKey());
@@ -631,21 +647,23 @@ bool ManualDWARFIndex::LoadFromCache() {
                      mem_buffer_up->getBufferSize(),
                      endian::InlHostByteOrder(),
                      objfile->GetAddressByteSize());
-  bool signature_mismatch = false;
   lldb::offset_t offset = 0;
-  const bool result = Decode(data, &offset, signature_mismatch);
-  if (signature_mismatch)
+  const bool result = Decode(data, &offset);
+  // SaveToCache won't overwrite an existing cache file, so remove any file
+  // that can't be used or it will stop this index from being cached.
+  if (!result)
     cache->RemoveCacheFile(GetCacheKey());
   return result;
 }
 
 void ManualDWARFIndex::SaveToCache() {
-  DataFileCache *cache = Module::GetIndexCache();
-  if (!cache)
-    return; // Caching is not enabled.
   ObjectFile *objfile = m_dwarf->GetObjectFile();
   if (!objfile)
     return;
+  Module::LLDBIndexType type = Module::LLDBIndexType::eLLDBIndexTypeDwarfIndex;
+  DataFileCache *cache = Module::GetIndexCache(type);
+  if (!cache)
+    return; // Caching is not enabled.
   DataEncoder file(endian::InlHostByteOrder(), objfile->GetAddressByteSize());
   // Encode will return false if the object file doesn't have anything to make
   // a signature from.

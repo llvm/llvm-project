@@ -155,7 +155,7 @@ public:
 
   bool ParseDirective(AsmToken DirectiveID) override;
 
-  unsigned validateTargetOperandClass(MCParsedAsmOperand &Op,
+  unsigned validateTargetOperandClass(const MCParsedAsmOperand &Op,
                                       unsigned Kind) override;
 
   const MCExpr *applySpecifier(const MCExpr *E, uint32_t,
@@ -1564,6 +1564,7 @@ bool PPCAsmParser::parseOperand(OperandVector &Operands) {
     S = Parser.getTok().getLoc();
 
     int64_t IntVal;
+    bool RParenConsumed = false;
     switch (getLexer().getKind()) {
     case AsmToken::Percent: {
       if (!matchRegisterName(IntVal))
@@ -1576,12 +1577,18 @@ bool PPCAsmParser::parseOperand(OperandVector &Operands) {
         return Error(S, "invalid register number");
       break;
     case AsmToken::Identifier:
+      if (getParser().parseParenExpression(EVal, E))
+        return Error(S, "identifier does not expand to register number");
+      if (!EVal->evaluateAsAbsolute(IntVal) || IntVal < 0 || IntVal > 31)
+        return Error(S, "identifier expands to invalid register number");
+      RParenConsumed = true;
+      break;
     default:
       return Error(S, "invalid memory operand");
     }
 
     E = Parser.getTok().getLoc();
-    if (parseToken(AsmToken::RParen, "missing ')'"))
+    if (!RParenConsumed && parseToken(AsmToken::RParen, "missing ')'"))
       return true;
     Operands.push_back(PPCOperand::CreateImm(
         IntVal, S, E, isPPC64(), getContext(), /*IsMemOpBase=*/true));
@@ -1823,8 +1830,9 @@ LLVMInitializePowerPCAsmParser() {
 
 // Define this matcher function after the auto-generated include so we
 // have the match class enum definitions.
-unsigned PPCAsmParser::validateTargetOperandClass(MCParsedAsmOperand &AsmOp,
-                                                  unsigned Kind) {
+unsigned
+PPCAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
+                                         unsigned Kind) {
   // If the kind is a token for a literal immediate, check if our asm
   // operand matches. This is for InstAliases which have a fixed-value
   // immediate in the syntax.
@@ -1841,7 +1849,7 @@ unsigned PPCAsmParser::validateTargetOperandClass(MCParsedAsmOperand &AsmOp,
     default: return Match_InvalidOperand;
   }
 
-  PPCOperand &Op = static_cast<PPCOperand &>(AsmOp);
+  const PPCOperand &Op = static_cast<const PPCOperand &>(AsmOp);
   if (Op.isUImm<3>() && Op.getImm() == ImmVal)
     return Match_Success;
 

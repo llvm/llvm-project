@@ -14,11 +14,12 @@
 #define MLIR_IR_OPIMPLEMENTATION_H
 
 #include "mlir/IR/BuiltinTypes.h"
-#include "mlir/IR/DialectInterface.h"
 #include "mlir/IR/OpAsmSupport.h"
 #include "mlir/IR/OpDefinition.h"
 #include "llvm/ADT/Twine.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/SMLoc.h"
+#include <cstddef>
 #include <optional>
 
 namespace {
@@ -216,6 +217,32 @@ public:
     *this << attrOrType;
   }
 
+  /// Print a plain `char` parameter as a bare keyword for identifier characters
+  /// (e.g. `A`) or as a quoted+escaped string for everything else, so that all
+  /// 256 byte values round-trip correctly.
+  void printStrippedAttrOrType(char value) {
+    printKeywordOrString(StringRef(&value, 1));
+  }
+
+  /// Print an array of plain `char` parameters element-wise with the `char`
+  /// overload above, matching the element-wise `FieldParser<char>` used to
+  /// parse them.
+  void printStrippedAttrOrType(ArrayRef<char> values) {
+    llvm::interleaveComma(values, getStream(), [this](char value) {
+      printStrippedAttrOrType(value);
+    });
+  }
+
+  /// Print a present optional integer parameter through the overloads for its
+  /// underlying type, mirroring `FieldParser<std::optional<IntT>>`.
+  template <typename IntT,
+            std::enable_if_t<std::is_integral_v<IntT> &&
+                             !std::is_same_v<IntT, bool>> *sfinae = nullptr>
+  void printStrippedAttrOrType(std::optional<IntT> value) {
+    if (value)
+      printStrippedAttrOrType(*value);
+  }
+
   /// Print the given attribute without its type. The corresponding parser must
   /// provide a valid type for the attribute.
   virtual void printAttributeWithoutType(Attribute attr);
@@ -387,6 +414,23 @@ inline AsmPrinterT &operator<<(AsmPrinterT &p, double value) {
   return p << APFloat(value);
 }
 
+// Print `int8_t`/`uint8_t` numerically instead of reaching `raw_ostream`'s
+// character overloads. Plain `char` is still printed as a character.
+template <typename AsmPrinterT,
+          typename =
+              std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
+inline AsmPrinterT &operator<<(AsmPrinterT &p, int8_t value) {
+  p.printInteger(value);
+  return p;
+}
+template <typename AsmPrinterT,
+          typename =
+              std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
+inline AsmPrinterT &operator<<(AsmPrinterT &p, uint8_t value) {
+  p.printInteger(value);
+  return p;
+}
+
 // Support printing anything that isn't convertible to one of the other
 // streamable types, even if it isn't exactly one of them. For example, we want
 // to print FunctionType with the Type version above, not have it match this.
@@ -396,7 +440,8 @@ template <typename AsmPrinterT, typename T,
                                !std::is_convertible<T &, Attribute &>::value &&
                                !std::is_convertible<T &, ValueRange>::value &&
                                !std::is_convertible<T &, APFloat &>::value &&
-                               !llvm::is_one_of<T, bool, float, double>::value,
+                               !llvm::is_one_of<T, bool, float, double, int8_t,
+                                                uint8_t>::value,
                            T> * = nullptr,
           typename =
               std::enable_if_t<std::is_base_of<AsmPrinter, AsmPrinterT>::value>>
@@ -474,6 +519,13 @@ public:
   /// Print implementations for various things an operation contains.
   virtual void printOperand(Value value) = 0;
   virtual void printOperand(Value value, raw_ostream &os) = 0;
+
+  /// Print a comma separated range of operation operands out of line to avoid
+  /// instantiating the range iteration in every generated operation printer.
+  void printOperands(OperandRange operands);
+
+  /// Print the types of a comma separated range of operation operands.
+  void printOperandTypes(ValueTypeRange<OperandRange> types);
 
   /// Print a comma separated list of operands.
   template <typename ContainerType>
@@ -559,6 +611,17 @@ public:
 // Make the implementations convenient to use.
 inline OpAsmPrinter &operator<<(OpAsmPrinter &p, Value value) {
   p.printOperand(value);
+  return p;
+}
+
+inline OpAsmPrinter &operator<<(OpAsmPrinter &p, OperandRange values) {
+  p.printOperands(values);
+  return p;
+}
+
+inline OpAsmPrinter &operator<<(OpAsmPrinter &p,
+                                ValueTypeRange<OperandRange> types) {
+  p.printOperandTypes(types);
   return p;
 }
 
@@ -1176,9 +1239,13 @@ public:
     if (!parseResult.has_value() || failed(*parseResult))
       return parseResult;
     result = dyn_cast<AttrType>(attr);
-    if (!result)
-      return emitError(loc) << "expected attribute of type '" << AttrType::name
-                            << "', but found attribute '" << attr << "'";
+    if (!result) {
+      InFlightDiagnostic diag =
+          emitError(loc, "invalid kind of attribute specified");
+      if constexpr (HasStaticName<AttrType>::value)
+        diag << ": expected " << AttrType::name << ", but found " << attr;
+      return diag;
+    }
     return success();
   }
 
@@ -1819,6 +1886,33 @@ public:
   parseOptionalAssignmentList(SmallVectorImpl<Argument> &lhs,
                               SmallVectorImpl<UnresolvedOperand> &rhs) = 0;
 };
+
+namespace detail {
+/// Parse an optional operand or type into a generated parser's storage.
+ParseResult parseOptionalOperandInto(
+    OpAsmParser &parser,
+    SmallVectorImpl<OpAsmParser::UnresolvedOperand> &operands);
+ParseResult parseOptionalTypeInto(AsmParser &parser,
+                                  SmallVectorImpl<Type> &types);
+
+/// Keep the cleanup of multiple generated parser operand groups out of each
+/// parser's early-return paths. The storage is shared across operations with
+/// the same number of groups.
+template <size_t N>
+class OperandParserStorage {
+public:
+  using Group = llvm::SmallVector<OpAsmParser::UnresolvedOperand, 4>;
+
+  LLVM_ATTRIBUTE_NOINLINE OperandParserStorage() {}
+  LLVM_ATTRIBUTE_NOINLINE ~OperandParserStorage() {}
+
+  Group &operator[](size_t index) { return groups[index]; }
+
+private:
+  Group groups[N];
+};
+
+} // namespace detail
 
 //===--------------------------------------------------------------------===//
 // Custom printers and parsers.
