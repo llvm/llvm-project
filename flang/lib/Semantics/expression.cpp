@@ -2203,9 +2203,14 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
 // initialization of its type (7.5.4.6 p8, C7104).  In the latter case, the
 // value is a structure constructor, and no value is returned when a
 // nonpointer, nonallocatable subcomponent has no default value, because the
-// constructor would leave that subcomponent undefined.
+// constructor would leave that subcomponent undefined.  A pointer subcomponent
+// without default initialization is left undefined by default initialization;
+// the value makes it NULL() instead, and when nullPointers is not null, that
+// pointer is appended to it with its path from the component (e.g. "c%q").
 static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
-    const Symbol &component) {
+    const Symbol &component,
+    std::vector<std::pair<std::string, const Symbol *>> *nullPointers =
+        nullptr) {
   if (const auto *object{
           component.detailsIf<semantics::ObjectEntityDetails>()}) {
     if (object->init()) {
@@ -2218,17 +2223,32 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
           derived->HasDefaultInitialization(
               /*ignoreAllocatable=*/true, /*ignorePointer=*/true)) {
         StructureConstructor value{*derived};
+        std::size_t firstNullPointer{nullPointers ? nullPointers->size() : 0};
         for (const Symbol &subcomponent :
             semantics::OrderedComponentIterator{*derived}) {
           if (subcomponent.test(Symbol::Flag::ParentComp)) {
             continue;
           }
-          if (auto init{GetComponentDefaultInitialization(subcomponent)}) {
+          if (auto init{GetComponentDefaultInitialization(
+                  subcomponent, nullPointers)}) {
             value.Add(subcomponent, std::move(*init));
           } else if (IsAllocatableOrPointer(subcomponent)) {
             value.Add(subcomponent, Expr<SomeType>{NullPointer{}});
+            if (nullPointers && IsPointer(subcomponent)) {
+              nullPointers->emplace_back(
+                  subcomponent.name().ToString(), &subcomponent);
+            }
           } else {
+            if (nullPointers) {
+              nullPointers->resize(firstNullPointer);
+            }
             return std::nullopt;
+          }
+        }
+        if (nullPointers) {
+          for (auto iter{nullPointers->begin() + firstNullPointer};
+              iter != nullPointers->end(); ++iter) {
+            iter->first = component.name().ToString() + '%' + iter->first;
           }
         }
         return AsGenericExpr(
@@ -2552,8 +2572,16 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
   for (const Symbol &symbol : components) {
     if (!symbol.test(Symbol::Flag::ParentComp) &&
         unavailable.find(symbol.name()) == unavailable.cend()) {
-      if (auto init{GetComponentDefaultInitialization(symbol)}) {
+      std::vector<std::pair<std::string, const Symbol *>> nullPointers;
+      if (auto init{GetComponentDefaultInitialization(symbol, &nullPointers)}) {
         result.Add(symbol, std::move(*init));
+        for (const auto &[path, pointer] : nullPointers) {
+          AttachDeclaration(
+              Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
+                  "Default initialization of omitted component '%s' leaves pointer '%s' undefined, NULL() assumed"_warn_en_US,
+                  symbol.name(), path),
+              *pointer);
+        }
       } else if (IsAllocatableOrPointer(symbol)) {
         result.Add(symbol, Expr<SomeType>{NullPointer{}});
         if (IsPointer(symbol)) {
