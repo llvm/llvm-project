@@ -573,7 +573,11 @@ spirv::Deserializer::processGraphDebugInfoExtInst(ArrayRef<uint32_t> operands,
 
 LogicalResult spirv::Deserializer::processShaderDebugInfoExtInst(
     ArrayRef<uint32_t> operands) {
-  switch (static_cast<spirv::ShaderDebugInfoExtInst>(operands[3])) {
+  std::optional<spirv::ShaderDebugInfoExtInst> inst =
+      spirv::symbolizeShaderDebugInfoExtInst(operands[3]);
+  if (!inst)
+    return success();
+  switch (*inst) {
   case spirv::ShaderDebugInfoExtInst::DebugSource:
     if (operands.size() < 5)
       return emitError(unknownLoc, "DebugSource must have a File operand");
@@ -597,7 +601,7 @@ LogicalResult spirv::Deserializer::processShaderDebugInfoExtInst(
     clearDebugLine();
     return success();
   }
-  return success();
+  llvm_unreachable("unhandled ShaderDebugInfoExtInst");
 }
 
 LogicalResult spirv::Deserializer::processExtInst(ArrayRef<uint32_t> operands) {

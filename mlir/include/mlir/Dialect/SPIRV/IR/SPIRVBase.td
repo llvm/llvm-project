@@ -5000,6 +5000,24 @@ def SPIRV_OpcodeAttr :
 // End opcode section. Generated from SPIR-V spec; DO NOT MODIFY!
 
 //===----------------------------------------------------------------------===//
+// NonSemantic.Shader.DebugInfo instruction definitions
+//===----------------------------------------------------------------------===//
+
+// Begin shader debug info section. Generated from SPIR-V spec; DO NOT MODIFY!
+
+def SPIRV_SDI_DebugSource : I32EnumAttrCase<"DebugSource", 35>;
+def SPIRV_SDI_DebugLine   : I32EnumAttrCase<"DebugLine", 103>;
+def SPIRV_SDI_DebugNoLine : I32EnumAttrCase<"DebugNoLine", 104>;
+
+def SPIRV_ShaderDebugInfoExtInst :
+    SPIRV_I32Enum<"ShaderDebugInfoExtInst",
+                  "valid NonSemantic.Shader.DebugInfo instructions", [
+      SPIRV_SDI_DebugSource, SPIRV_SDI_DebugLine, SPIRV_SDI_DebugNoLine
+    ]>;
+
+// End shader debug info section. Generated from SPIR-V spec; DO NOT MODIFY!
+
+//===----------------------------------------------------------------------===//
 // SPIR-V op definitions
 //===----------------------------------------------------------------------===//
 
