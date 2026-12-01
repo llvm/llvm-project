@@ -224,7 +224,7 @@ CommandObjectExpression::CommandOptions::GetEvaluateExpressionOptions(
   options.SetExecutionPolicy(
       allow_jit ? EvaluateExpressionOptions::default_execution_policy
                 : lldb_private::eExecutionPolicyNever);
-  for (const std::shared_ptr<OptionGroupLanguageExpression> &language_options :
+  for (const std::unique_ptr<OptionGroupLanguageExpression> &language_options :
        m_language_options)
     language_options->Apply(options);
 
@@ -265,7 +265,7 @@ bool CommandObjectExpression::CommandOptions::ShouldSuppressResult(
 
 void CommandObjectExpression::CommandOptions::AppendLanguageOptions(
     OptionGroupOptions &group) {
-  for (const std::shared_ptr<OptionGroupLanguageExpression> &language_options :
+  for (const std::unique_ptr<OptionGroupLanguageExpression> &language_options :
        m_language_options)
     group.Append(language_options.get());
 }
@@ -585,26 +585,13 @@ void CommandObjectExpression::GetMultilineExpression() {
   debugger.RunIOHandlerAsync(io_handler_sp);
 }
 
-static EvaluateExpressionOptions
-GetExprOptions(ExecutionContext &ctx,
-               CommandObjectExpression::CommandOptions command_options) {
-  command_options.OptionParsingStarting(&ctx);
-
+static EvaluateExpressionOptions GetExprOptions() {
   // Default certain settings for REPL regardless of the global settings.
-  command_options.unwind_on_error = false;
-  command_options.ignore_breakpoints = false;
-  command_options.debug = false;
-
   EvaluateExpressionOptions expr_options;
-  expr_options.SetUnwindOnError(command_options.unwind_on_error);
-  expr_options.SetIgnoreBreakpoints(command_options.ignore_breakpoints);
-  expr_options.SetTryAllThreads(command_options.try_all_threads);
-
-  if (command_options.timeout > 0)
-    expr_options.SetTimeout(std::chrono::microseconds(command_options.timeout));
-  else
-    expr_options.SetTimeout(std::nullopt);
-
+  expr_options.SetUnwindOnError(false);
+  expr_options.SetIgnoreBreakpoints(false);
+  expr_options.SetTryAllThreads(true);
+  expr_options.SetTimeout(std::nullopt);
   return expr_options;
 }
 
@@ -665,8 +652,7 @@ void CommandObjectExpression::DoExecute(llvm::StringRef command,
 
         if (repl_sp) {
           if (initialize) {
-            repl_sp->SetEvaluateOptions(
-                GetExprOptions(exe_ctx, m_command_options));
+            repl_sp->SetEvaluateOptions(GetExprOptions());
             repl_sp->SetFormatOptions(m_format_options);
             repl_sp->SetValueObjectDisplayOptions(m_varobj_options);
           }

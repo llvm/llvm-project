@@ -1786,6 +1786,13 @@ td_library(
     ]),
 )
 
+td_library(
+    name = "HexagonTargetTdFiles",
+    srcs = glob([
+        "lib/Target/Hexagon/**/*.td",
+    ]),
+)
+
 gentbl_cc_library(
     name = "RISCVTargetParserDefGen",
     tbl_outs = {"include/llvm/TargetParser/RISCVTargetParserDef.inc": ["-gen-riscv-target-def"]},
