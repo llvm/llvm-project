@@ -5478,6 +5478,36 @@ void createLLVMFuncOpIfNotExist(mlir::ConversionPatternRewriter &rewriter,
   }
 }
 
+static mlir::FailureOr<mlir::Value>
+getAddressOfRTTISymbol(mlir::Operation *op, mlir::FlatSymbolRefAttr symbol,
+                       mlir::ConversionPatternRewriter &rewriter,
+                       mlir::SymbolTableCollection &symbolTables) {
+  mlir::Operation *symbolOp = symbolTables.lookupNearestSymbolFrom(op, symbol);
+
+  unsigned addrSpace = 0;
+  if (auto global = mlir::dyn_cast_or_null<cir::GlobalOp>(symbolOp)) {
+    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
+            global.getAddrSpaceAttr()))
+      addrSpace = targetAS.getValue();
+  } else if (auto global =
+                 mlir::dyn_cast_or_null<mlir::LLVM::GlobalOp>(symbolOp)) {
+    addrSpace = global.getAddrSpace();
+  } else if (auto alias =
+                 mlir::dyn_cast_or_null<mlir::LLVM::AliasOp>(symbolOp)) {
+    addrSpace = alias.getAddrSpace();
+  } else {
+    op->emitError() << "expected RTTI symbol '" << symbol.getValue()
+                    << "' to reference a global or alias";
+    return mlir::failure();
+  }
+
+  auto symbolPtrType =
+      mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
+  return mlir::LLVM::AddressOfOp::create(rewriter, op->getLoc(), symbolPtrType,
+                                         symbol)
+      .getResult();
+}
+
 mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
     cir::ThrowOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -5506,16 +5536,18 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
   cir::CIRDataLayout cirDataLayout(op->getParentOfType<mlir::ModuleOp>());
   auto dtorPtrTy = mlir::LLVM::LLVMPointerType::get(
       rewriter.getContext(), cirDataLayout.getProgramAddressSpace());
+  mlir::FailureOr<mlir::Value> typeInfo = getAddressOfRTTISymbol(
+      op, adaptor.getTypeInfoAttr(), rewriter, symbolTables);
+  if (mlir::failed(typeInfo))
+    return mlir::failure();
+  auto typeInfoPtrTy =
+      mlir::cast<mlir::LLVM::LLVMPointerType>(typeInfo->getType());
   auto fnTy = mlir::LLVM::LLVMFunctionType::get(
-      voidTy, {llvmPtrTy, llvmPtrTy, dtorPtrTy});
+      voidTy, {llvmPtrTy, typeInfoPtrTy, dtorPtrTy});
 
   // Get or create `declare void @__cxa_throw(ptr, ptr, ptr)`
   const llvm::StringRef fnName = "__cxa_throw";
   createLLVMFuncOpIfNotExist(rewriter, symbolTables, op, fnName, fnTy);
-
-  mlir::Value typeInfo = mlir::LLVM::AddressOfOp::create(
-      rewriter, loc, mlir::LLVM::LLVMPointerType::get(rewriter.getContext()),
-      adaptor.getTypeInfoAttr());
 
   mlir::Value dtor;
   if (op.getDtor()) {
@@ -5527,7 +5559,7 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
 
   auto cxaThrowCall = mlir::LLVM::CallOp::create(
       rewriter, loc, mlir::TypeRange{}, fnName,
-      mlir::ValueRange{adaptor.getExceptionPtr(), typeInfo, dtor});
+      mlir::ValueRange{adaptor.getExceptionPtr(), *typeInfo, dtor});
 
   rewriter.replaceOp(op, cxaThrowCall);
   return mlir::success();
@@ -5561,36 +5593,6 @@ getLLVMLandingPadStructTy(mlir::ConversionPatternRewriter &rewriter) {
   auto llvmPtr = mlir::LLVM::LLVMPointerType::get(ctx);
   llvm::SmallVector<mlir::Type> structFields = {llvmPtr, rewriter.getI32Type()};
   return mlir::LLVM::LLVMStructType::getLiteral(ctx, structFields);
-}
-
-static mlir::FailureOr<mlir::Value>
-getAddressOfRTTISymbol(mlir::Operation *op, mlir::FlatSymbolRefAttr symbol,
-                       mlir::ConversionPatternRewriter &rewriter,
-                       mlir::SymbolTableCollection &symbolTables) {
-  mlir::Operation *symbolOp = symbolTables.lookupNearestSymbolFrom(op, symbol);
-
-  unsigned addrSpace = 0;
-  if (auto global = mlir::dyn_cast_or_null<cir::GlobalOp>(symbolOp)) {
-    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
-            global.getAddrSpaceAttr()))
-      addrSpace = targetAS.getValue();
-  } else if (auto global =
-                 mlir::dyn_cast_or_null<mlir::LLVM::GlobalOp>(symbolOp)) {
-    addrSpace = global.getAddrSpace();
-  } else if (auto alias =
-                 mlir::dyn_cast_or_null<mlir::LLVM::AliasOp>(symbolOp)) {
-    addrSpace = alias.getAddrSpace();
-  } else {
-    op->emitError() << "expected RTTI symbol '" << symbol.getValue()
-                    << "' to reference a global or alias";
-    return mlir::failure();
-  }
-
-  auto symbolPtrType =
-      mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
-  return mlir::LLVM::AddressOfOp::create(rewriter, op->getLoc(), symbolPtrType,
-                                         symbol)
-      .getResult();
 }
 
 mlir::LogicalResult CIRToLLVMEhInflightOpLowering::matchAndRewrite(

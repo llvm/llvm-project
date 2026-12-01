@@ -19,6 +19,15 @@ module attributes {
   cir.global "private" constant external target_address_space(2) @_ZTIAlias
       alias(@_ZTI2) : !cir.ptr<!u8i, target_address_space(2)>
 
+  cir.func @throw_global_rtti(%exception: !cir.ptr<!s32i>) {
+    cir.throw %exception : !cir.ptr<!s32i>, @_ZTI1
+    cir.unreachable
+  }
+
+  // CHECK-LABEL: llvm.func @throw_global_rtti
+  // CHECK: %[[THROW_RTTI:.*]] = llvm.mlir.addressof @_ZTI1 : !llvm.ptr<1>
+  // CHECK: llvm.call @__cxa_throw(%{{.*}}, %[[THROW_RTTI]], %{{.*}}) : (!llvm.ptr, !llvm.ptr<1>, !llvm.ptr) -> ()
+
   cir.func @matching_catch_and_filter() personality(@__gxx_personality_v0) {
     %exception_ptr, %type_id =
         cir.eh.inflight_exception [@_ZTI1] filter [@_ZTI1]
