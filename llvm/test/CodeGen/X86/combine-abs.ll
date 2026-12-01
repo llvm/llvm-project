@@ -273,11 +273,11 @@ define <4 x i32> @combine_v4i32_abs_zero_elts(ptr %p) {
 ; AVX-NEXT:    vpblendd {{.*#+}} xmm0 = mem[0],xmm0[1],mem[2],xmm0[3]
 ; AVX-NEXT:    vpabsd %xmm0, %xmm0
 ; AVX-NEXT:    retq
-  %1 = load <4 x i32>, ptr %p
-  %2 = shufflevector <4 x i32> %1, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
-  %3 = call <4 x i32> @llvm.abs.v4i32(<4 x i32> %2, i1 false)
-  %4 = shufflevector <4 x i32> %3, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
-  ret <4 x i32> %4
+  %ld = load <4 x i32>, ptr %p
+  %v = shufflevector <4 x i32> %ld, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
+  %a = call <4 x i32> @llvm.abs.v4i32(<4 x i32> %v, i1 false)
+  %r = shufflevector <4 x i32> %a, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
+  ret <4 x i32> %r
 }
 
 define <4 x i32> @combine_v4i32_abs_min_poison_zero_elts(ptr %p) {
@@ -306,11 +306,11 @@ define <4 x i32> @combine_v4i32_abs_min_poison_zero_elts(ptr %p) {
 ; AVX-NEXT:    vpblendd {{.*#+}} xmm0 = mem[0],xmm0[1],mem[2],xmm0[3]
 ; AVX-NEXT:    vpabsd %xmm0, %xmm0
 ; AVX-NEXT:    retq
-  %1 = load <4 x i32>, ptr %p
-  %2 = shufflevector <4 x i32> %1, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
-  %3 = call <4 x i32> @llvm.abs.v4i32(<4 x i32> %2, i1 true)
-  %4 = shufflevector <4 x i32> %3, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
-  ret <4 x i32> %4
+  %ld = load <4 x i32>, ptr %p
+  %v = shufflevector <4 x i32> %ld, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
+  %a = call <4 x i32> @llvm.abs.v4i32(<4 x i32> %v, i1 true)
+  %r = shufflevector <4 x i32> %a, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
+  ret <4 x i32> %r
 }
 
 declare <16 x i8> @llvm.abs.v16i8(<16 x i8>, i1) nounwind readnone
