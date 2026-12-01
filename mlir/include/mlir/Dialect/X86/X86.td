@@ -1106,15 +1106,9 @@ def BlockScaleInitOp : ACE_Op<"block_scale_init", [
     Initializes the implicit Block Scale Register (BSR0), setting all 128
     scale bytes to 0x7F (the E8M0 encoding of 1.0).
 
-    BSR0 holds the block scales read by the FP8 `x86.ace.tile_mulf`
-    variants (the `top4mx*f8ps` instructions); the op's `scale_sel`
-    immediate picks which scale group is applied. BSR0 must therefore be
-    initialized before the first FP8 `x86.ace.tile_mulf` executes. BF16 and
-    integer outer products do not read BSR0 and need no initialization.
-
-    BSR0 is not modeled as an SSA value, so this op is ordered only by its
-    memory-write side effect. Emit it once ahead of the FP8 compute, for
-    example before the reduction loop, rather than per multiplication.
+    BSR0 holds the block scales read by the FP8 `x86.ace.tile_mulf` and
+    scaled INT8 `x86.ace.tile_muli` variants (the `top4mx*` instructions);
+    the op's `scale_sel` immediate picks which scale group is applied.
 
     The operation is eventually lowered into the LLVM intrinsic
     `llvm.x86.acev1.bsr0init`, which is selected to the `BSRINIT`
@@ -1170,14 +1164,11 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
     acc[i][j] += sum(k < K) lhs[i * K + k] * rhs[j * K + k]
     ```
 
-    A full GEMM is formed by iterating over the reduction dimension in steps
-    of K, so callers must pack `lhs` (from A) and `rhs` (from B) accordingly.
-
     FP8 inputs (bf8 = `f8E5M2`, hf8 = `f8E4M3FN`, possibly mixed) read their
     block scales from BSR0 (see `x86.ace.block_scale_init`) and require a
     `scale_sel` immediate selecting the BSR0 scale group to apply. It is
     passed unchanged as the instruction's imm8, as in the LLVM
-    `llvm.x86.acev1.top4mx*f8ps` intrinsics. BF16 inputs take no selector.
+    `llvm.x86.acev1.top4mx*f8ps` intrinsics. 
 
     The operation is eventually lowered into one of the "top2bf16ps",
     "top4mxbf8ps", "top4mxhf8ps", "top4mxbhf8ps", or "top4mxhbf8ps"
@@ -1242,37 +1233,50 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
   let summary = "tile outer-product multiplication operation (integer)";
   let description = [{
     Computes the outer-product of two INT8 vectors and accumulates the
-    result into an I32 AMX tile accumulator.
+    result into an AMX tile accumulator.
 
     The operation accepts two 64-element INT8 vectors (`lhs` and `rhs`) and
-    an I32 AMX tile accumulator (`acc`). It produces an updated I32 AMX tile
-    containing the accumulated outer-product result.
+    an AMX tile accumulator (`acc`). It produces an updated tile containing
+    the accumulated outer-product result.
 
     The operand layout matches `x86.ace.tile_mulf` with K = 4: each input
     holds 16 groups of 4 consecutive bytes, and
-    `acc[i][j] += sum(k < 4) lhs[i * 4 + k] * rhs[j * 4 + k]`. Inputs are
-    sign-extended unless marked `zext`.
+    `acc[i][j] += sum(k < 4) lhs[i * 4 + k] * rhs[j * 4 + k]`.
+   
+    Without `scale_sel`, the accumulator is I32 and inputs are sign-extended
+    unless marked `zext`. The operation is eventually lowered into one of the
+    "top4bssd", "top4bsud", "top4busd", or "top4buud" instructions.
+
+    With `scale_sel`, both inputs are signed MX INT8 values scaled by the
+    BSR0 scale group selected by the immediate (see
+    `x86.ace.block_scale_init`), and the accumulator is F32. `zext` is not
+    allowed. The operation is lowered into the "top4mxbssps" instruction.
 
     Example:
 
     ```mlir
       %0 = x86.ace.tile_muli %lhs, %rhs, %acc
         : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
+      %1 = x86.ace.tile_muli %lhs, %rhs, %facc scale_sel(5)
+        : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>
     ```
   }];
   let arguments = (ins VectorOfLengthAndType<[64], [I8]>:$lhs,
                        VectorOfLengthAndType<[64], [I8]>:$rhs,
-                       AMXTileI32:$acc,
+                       AnyTypeOf<[AMXTileI32, AMXTileF32]>:$acc,
                        UnitAttr:$isZextLhs,
-                       UnitAttr:$isZextRhs
+                       UnitAttr:$isZextRhs,
+                       OptionalAttr<I8Attr>:$scaleSel
                        );
-  let results = (outs AMXTileI32:$res);
+  let results = (outs AnyTypeOf<[AMXTileI32, AMXTileF32]>:$res);
   let extraClassDeclaration = [{
     AMXTileType getAccTileType() {
       return ::llvm::cast<AMXTileType>(getAcc().getType());
     }
 
     std::string getIntrinsicName() {
+      if (getScaleSel())
+        return "llvm.x86.acev1.top4mxbssps.internal";
       std::string intr = "llvm.x86.acev1.top4b";
       intr += getIsZextLhs() ? "u" : "s";
       intr += getIsZextRhs() ? "u" : "s";
@@ -1284,7 +1288,8 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
         const ::mlir::LLVMTypeConverter &typeConverter,
         ::mlir::RewriterBase &rewriter);
   }];
-  let assemblyFormat = "$lhs (`zext` $isZextLhs^)? `,` $rhs (`zext` $isZextRhs^)? `,` $acc attr-dict `:` "
+  let assemblyFormat = "$lhs (`zext` $isZextLhs^)? `,` $rhs (`zext` $isZextRhs^)? `,` $acc "
+                       "(`scale_sel` `(` $scaleSel^ `)`)? attr-dict `:` "
                        "qualified(type($lhs)) `,` qualified(type($rhs)) `,` qualified(type($acc)) ";
   let hasVerifier = 1;
 }

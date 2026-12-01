@@ -115,3 +115,16 @@ func.func @ace_muli_su(%lhs: vector<64xi8>, %rhs: vector<64xi8>, %arg1: memref<?
   x86.amx.tile_store %arg1[%0, %0], %2 : memref<?x?xi32>, !x86.amx.tile<16x16xi32>
   return
 }
+
+// CHECK-LABEL: ace_muli_mx_ss(
+// CHECK: llvm.call_intrinsic "llvm.x86.tilezero.internal"
+// CHECK: %[[IMM:.+]] = llvm.mlir.constant(5 : i8) : i8
+// CHECK: llvm.call_intrinsic "llvm.x86.acev1.top4mxbssps.internal"(%{{.+}}, %{{.+}}, %[[IMM]],
+// CHECK: llvm.call_intrinsic "llvm.x86.tilestored64.internal"
+func.func @ace_muli_mx_ss(%lhs: vector<64xi8>, %rhs: vector<64xi8>, %arg1: memref<?x?xf32>) {
+  %0 = arith.constant 0 : index
+  %1 = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  %2 = x86.ace.tile_muli %lhs, %rhs, %1 scale_sel(5) : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>
+  x86.amx.tile_store %arg1[%0, %0], %2 : memref<?x?xf32>, !x86.amx.tile<16x16xf32>
+  return
+}

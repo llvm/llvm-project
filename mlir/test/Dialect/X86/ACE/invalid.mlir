@@ -98,8 +98,28 @@ func.func @muli_acc_tile_size(%lhs: vector<64xi8>, %rhs: vector<64xi8>,
 
 func.func @muli_acc_type(%lhs: vector<64xi8>, %rhs: vector<64xi8>,
     %acc: !x86.amx.tile<16x16xf32>) {
-  // expected-error@+1 {{'x86.ace.tile_muli' op operand #2 must be tile of 32-bit signless integer values}}
+  // expected-error@+1 {{'x86.ace.tile_muli' op expected an I32 accumulator without scale selector}}
   %0 = x86.ace.tile_muli %lhs, %rhs, %acc
+    : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @muli_scaled_acc_type(%lhs: vector<64xi8>, %rhs: vector<64xi8>,
+    %acc: !x86.amx.tile<16x16xi32>) {
+  // expected-error@+1 {{'x86.ace.tile_muli' op expected an F32 accumulator with scale selector}}
+  %0 = x86.ace.tile_muli %lhs, %rhs, %acc scale_sel(0)
+    : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>
+  return
+}
+
+// -----
+
+func.func @muli_scaled_zext(%lhs: vector<64xi8>, %rhs: vector<64xi8>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_muli' op unexpected zext with scale selector}}
+  %0 = x86.ace.tile_muli %lhs zext, %rhs, %acc scale_sel(0)
     : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>
   return
 }

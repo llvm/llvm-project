@@ -383,7 +383,21 @@ LogicalResult x86::ace::TileMulFOutProdOp::verify() {
 }
 
 LogicalResult x86::ace::TileMulIOutProdOp::verify() {
-  return verifyTileSize(*this, getAccTileType());
+  if (failed(verifyTileSize(*this, getAccTileType())))
+    return failure();
+
+  bool isF32Acc = getAccTileType().getElementType().isF32();
+  if (!getScaleSel()) {
+    if (isF32Acc)
+      return emitOpError("expected an I32 accumulator without scale selector");
+    return success();
+  }
+
+  if (!isF32Acc)
+    return emitOpError("expected an F32 accumulator with scale selector");
+  if (getIsZextLhs() || getIsZextRhs())
+    return emitOpError("unexpected zext with scale selector");
+  return success();
 }
 
 SmallVector<Value> x86::ace::TileMulFOutProdOp::getIntrinsicOperands(
@@ -416,9 +430,14 @@ SmallVector<Value> x86::ace::TileMulIOutProdOp::getIntrinsicOperands(
   x86::amx::TileType accType = getAccTileType();
   SmallVector<Value> tszacc = getTileSizes(loc, accType, rewriter);
 
-  SmallVector<Value> intrinsicOperands = {tszacc[0], tszacc[1],
-                                          adaptor.getAcc(), adaptor.getLhs(),
-                                          adaptor.getRhs()};
+  SmallVector<Value> intrinsicOperands = {tszacc[0], tszacc[1]};
+  if (std::optional<uint8_t> scaleSel = getScaleSel()) {
+    intrinsicOperands.push_back(
+        LLVM::ConstantOp::create(rewriter, loc, rewriter.getIntegerType(8),
+                                 rewriter.getI8IntegerAttr(*scaleSel)));
+  }
+  intrinsicOperands.append(
+      {adaptor.getAcc(), adaptor.getLhs(), adaptor.getRhs()});
 
   return intrinsicOperands;
 }

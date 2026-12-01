@@ -73,3 +73,18 @@ func.func @ace_tile_muli(%vecA: vector<64xi8>, %vecB: vector<64xi8>,
   x86.amx.tile_store %out[%c16, %c16], %res3 : memref<?x?xi8>, !x86.amx.tile<16x16xi32>
   return
 }
+
+// CHECK-LABEL: define void @ace_tile_muli_mx
+func.func @ace_tile_muli_mx(%vecA: vector<64xi8>, %vecB: vector<64xi8>,
+    %out: memref<?x?xf32>)
+{
+  %c0 = arith.constant 0 : index
+  // CHECK: call x86_amx @llvm.x86.tilezero.internal(i16 16, i16 64)
+  %acc = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  // CHECK: call x86_amx @llvm.x86.acev1.top4mxbssps.internal(i16 16, i16 64, i8 5,
+  %res = x86.ace.tile_muli %vecA, %vecB, %acc scale_sel(5)
+    : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>
+  // CHECK: call void @llvm.x86.tilestored64.internal
+  x86.amx.tile_store %out[%c0, %c0], %res : memref<?x?xf32>, !x86.amx.tile<16x16xf32>
+  return
+}
