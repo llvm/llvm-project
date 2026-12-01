@@ -1,5 +1,5 @@
 ! Test that the tools that detect the architecture of the GPUs of the system
-! can be given to the flang driver, like they can to the clang driver.
+! can be given to the flang driver.
 
 ! Needs chmod
 ! UNSUPPORTED: system-windows
