@@ -20,7 +20,7 @@ module attributes {
         !cir.ptr<!u8i, target_address_space(3)>,
         !cir.ptr<!u8i, target_address_space(9)> ^normal, ^unwind
   ^normal:
-    cir.return
+    cir.unreachable
   ^unwind:
     %token = cir.eh.initiate cleanup : !cir.eh_token
     cir.br ^cleanup(%token : !cir.eh_token)
