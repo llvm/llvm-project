@@ -1,21 +1,28 @@
 ! Tests the conversion of a `do concurrent` loop inside a user-written
 ! `!$omp target` region when a `teams distribute parallel do` nest is NOT
-! possible there. OpenMP requires a teams construct nested in a target to be
-! the only thing in it, and code outside the teams region would run once per
-! team. So whenever the loop is not directly in the target's body, or the
-! target contains other code that must not be repeated (a store, another
-! loop), or the loop's bounds read memory (e.g. a mapped `n`: re-reading it in
-! every thread could observe a write made by an iteration, while Fortran
-! evaluates the bounds once before the loop), or the loop uses an array whose
-! shape is loaded in the target body (e.g. an explicit-shape dummy `a(n)`: the
-! device link miscompiles the teams nest when the device code is not
-! optimized, see canEmitTeamsInTarget), the pass falls back to a
-! `parallel do` nest inside the target:
+! possible there. The decision is made by `canEmitTeamsInTarget` in
+! flang/lib/Optimizer/OpenMP/DoConcurrentConversion.cpp; its comment lists
+! the conditions and the reasons for them.
+!
+! OpenMP requires a teams construct nested in a target to be the only thing
+! in it, and code outside the teams region would run once per team. So
+! whenever the loop is not directly in the target's body, or the target
+! contains other code that must not be repeated (a store, another loop), or
+! the loop's bounds read memory (e.g. a mapped `n`: re-reading it in every
+! thread could observe a write made by an iteration, while Fortran evaluates
+! the bounds once before the loop), or the loop uses an array whose shape is
+! loaded in the target body (e.g. an explicit-shape dummy `a(n)`: the device
+! link miscompiles the teams nest when the device code is not optimized), the
+! pass falls back to a `parallel do` nest inside the target:
 !   - no new (nested) omp.target and no omp.teams / omp.distribute;
 !   - omp.parallel (marked omp.combined) + omp.wsloop, as for
 !     -fdo-concurrent-to-openmp=host;
-!   - the user's target is left unchanged (in particular, not marked
-!     omp.combined).
+!   - the user's target is left unchanged. In particular it is not marked
+!     omp.combined: the pass marks the user's target only when it emits the
+!     teams nest there (see in_target_teams.f90). Each case below checks this:
+!     the line right after the target's omp.terminator must be a closing
+!     brace with nothing after it, so no attribute dictionary such as
+!     `{omp.combined}` may follow the target.
 !
 ! The host module and the device module must agree, so both are checked
 ! with the same prefix.
