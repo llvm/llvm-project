@@ -892,6 +892,70 @@ subroutine test_omitted_directive_keeps_condition(b)
   !$omp & when(user={condition(b)}, implementation={vendor(llvm)}:)
 end subroutine
 
+! All three WHEN clauses score 1. Under match_none, the third requires `a` to be
+! false, so the first selector isn't a strict subset of it. TASKYIELD is
+! selected when `a` is true and TASKWAIT otherwise, as with an explicit NOTHING.
+! CHECK-LABEL: func.func @_QPtest_omitted_directive_match_none(
+! CHECK-SAME:    %[[ARG0:.*]]: !fir.ref<!fir.logical<4>>
+! CHECK:         %[[DECL:.*]]:2 = hlfir.declare %[[ARG0]]
+! CHECK:         %[[LOAD:.*]] = fir.load %[[DECL]]#0
+! CHECK:         %[[COND:.*]] = fir.convert %[[LOAD]] : (!fir.logical<4>) -> i1
+! CHECK:         fir.if %[[COND]] {
+! CHECK-NEXT:      omp.taskyield
+! CHECK-NEXT:    } else {
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NEXT:    }
+! CHECK-NEXT:    return
+subroutine test_omitted_directive_match_none(a)
+  logical, intent(in) :: a
+  !$omp metadirective &
+  !$omp & when(user={condition(a)}: taskyield) &
+  !$omp & when(implementation={vendor(llvm)}: taskwait) &
+  !$omp & when(user={condition(a)}, implementation={extension(match_none)}:)
+end subroutine
+
+! All three WHEN clauses score 1. Under match_any, the third applies through
+! `b` despite `vendor(gnu)`, and the first selector is a strict subset of it.
+! The second is explicit, so it wins the tie with the third, and TASKWAIT is
+! always selected, as with an explicit NOTHING.
+! CHECK-LABEL: func.func @_QPtest_omitted_directive_match_any_inapplicable(
+! CHECK-NOT:     {{fir.if|omp.taskyield}}
+! CHECK:         omp.taskwait
+! CHECK-NOT:     {{fir.if|omp.taskyield}}
+! CHECK:         return
+subroutine test_omitted_directive_match_any_inapplicable(b)
+  logical, intent(in) :: b
+  !$omp metadirective &
+  !$omp & when(user={condition(b)}: taskyield) &
+  !$omp & when(user={condition(.true.)}, implementation={vendor(llvm)}: &
+  !$omp &      taskwait) &
+  !$omp & when(user={condition(b)}, &
+  !$omp &      implementation={vendor(gnu), extension(match_any)}:)
+end subroutine
+
+! The second WHEN clause omits its directive but keeps its condition's score,
+! so it scores 6 against 5 and nothing is selected when `b` is true. Otherwise
+! both score 5 with different conditions, and TASKWAIT is selected.
+! CHECK-LABEL: func.func @_QPtest_omitted_directive_condition_score(
+! CHECK-SAME:    %[[ARG0:.*]]: !fir.ref<!fir.logical<4>>
+! CHECK:         %[[DECL:.*]]:2 = hlfir.declare %[[ARG0]]
+! CHECK:         %[[LOAD:.*]] = fir.load %[[DECL]]#0
+! CHECK:         %[[COND:.*]] = fir.convert %[[LOAD]] : (!fir.logical<4>) -> i1
+! CHECK:         fir.if %[[COND]] {
+! CHECK-NEXT:    } else {
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NEXT:    }
+! CHECK-NEXT:    return
+subroutine test_omitted_directive_condition_score(b)
+  logical, intent(in) :: b
+  !$omp metadirective &
+  !$omp & when(user={condition(.not. b)}, &
+  !$omp &      implementation={vendor(score(4): llvm), extension(match_any)}: &
+  !$omp &      taskwait) &
+  !$omp & when(user={condition(score(1): b)}, device={kind(host)}, &
+  !$omp &      implementation={vendor(score(3): llvm), extension(match_any)}:)
+end subroutine
+
 ! Both WHEN clauses score 5, and the second also matches through `vendor(llvm)`
 ! when `a` is false. The ISA names differ, so neither selector is a strict
 ! subset of the other and TASKWAIT is always selected.
@@ -1072,4 +1136,38 @@ contains
     !$omp &      device={kind(host)}, &
     !$omp &      implementation={vendor(score(3): llvm)}: taskwait)
   end subroutine
+end subroutine
+
+! Substrings of identical literals are the same condition, so the first
+! selector is a strict subset of the second.
+! CHECK-LABEL: func.func @_QPtest_repeated_literal_condition(
+! CHECK:         fir.if
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NOT:     omp.taskyield
+! CHECK:         return
+subroutine test_repeated_literal_condition(i)
+  integer, intent(in) :: i
+  !$omp metadirective &
+  !$omp & when(user={condition('ab'(i:i) == 'a')}: taskyield) &
+  !$omp & when(user={condition('ab'(i:i) == 'a')}, &
+  !$omp &      implementation={vendor(llvm)}: taskwait)
+end subroutine
+
+! `real(z)` and `aimag(z)` are different conditions, so the first selector isn't
+! a strict subset of the second, and TASKWAIT is selected when `real(z) > 0.0`.
+! CHECK-LABEL: func.func @_QPtest_complex_part_conditions(
+! CHECK:         %[[Z:.*]] = fir.load
+! CHECK:         %[[RE:.*]] = fir.extract_value %[[Z]], [0 : index]
+! CHECK:         %[[COND:.*]] = arith.cmpf ogt, %[[RE]]
+! CHECK:         fir.if %[[COND]] {
+! CHECK-NEXT:      omp.taskwait
+! CHECK-NEXT:    } else {
+! CHECK-NEXT:    }
+! CHECK-NEXT:    return
+subroutine test_complex_part_conditions(z)
+  complex, intent(in) :: z
+  !$omp metadirective &
+  !$omp & when(user={condition(real(z) > 0.0)}: taskwait) &
+  !$omp & when(user={condition(aimag(z) > 0.0)}, &
+  !$omp &      implementation={vendor(llvm)}:)
 end subroutine

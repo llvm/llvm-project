@@ -198,12 +198,6 @@ static bool isOrderedSubset(ArrayRef<T> C0, ArrayRef<T> C1) {
   return true;
 }
 
-static bool isUserConditionTrait(TraitProperty Property) {
-  return Property == TraitProperty::user_condition_true ||
-         Property == TraitProperty::user_condition_false ||
-         Property == TraitProperty::user_condition_unknown;
-}
-
 static bool hasUserConditionTrait(const VariantMatchInfo &VMI) {
   for (TraitProperty Property :
        {TraitProperty::user_condition_true, TraitProperty::user_condition_false,
@@ -213,30 +207,18 @@ static bool hasUserConditionTrait(const VariantMatchInfo &VMI) {
   return false;
 }
 
-// A runtime condition can be left out of the traits but keep its key, so count
-// it as a trait.
-static unsigned countTraits(const VariantMatchInfo &VMI) {
-  return VMI.RequiredTraits.count() +
-         (!VMI.UserCondition.empty() && !hasUserConditionTrait(VMI));
-}
-
 static bool isStrictSubset(const VariantMatchInfo &VMI0,
                            const VariantMatchInfo &VMI1) {
   // VMI0 is a strict subset if its required traits are a subset of VMI1's, its
   // construct traits are an ordered subsequence of VMI1's, and either relation
   // is strict.
-  if (countTraits(VMI0) > countTraits(VMI1))
+  if (VMI0.RequiredTraits.count() > VMI1.RequiredTraits.count())
     return false;
   // Different runtime conditions share a trait, so compare them as well.
-  bool HasRuntimeCondition = !VMI0.UserCondition.empty();
-  if ((HasRuntimeCondition || hasUserConditionTrait(VMI0)) &&
-      VMI0.UserCondition != VMI1.UserCondition)
+  if (hasUserConditionTrait(VMI0) && VMI0.UserCondition != VMI1.UserCondition)
     return false;
-  // The same key also stands for a condition left out of VMI1's traits.
-  bool IsConditionLeftOut = HasRuntimeCondition && !hasUserConditionTrait(VMI1);
   for (unsigned Bit : VMI0.RequiredTraits.set_bits())
-    if (!VMI1.RequiredTraits.test(Bit) &&
-        !(IsConditionLeftOut && isUserConditionTrait(TraitProperty(Bit))))
+    if (!VMI1.RequiredTraits.test(Bit))
       return false;
   // Different ISA names share a trait, so compare them as well.
   if (!llvm::all_of(VMI0.ISATraits,
@@ -247,7 +229,7 @@ static bool isStrictSubset(const VariantMatchInfo &VMI0,
   if (!isOrderedSubset<TraitProperty>(VMI0.ConstructTraits,
                                       VMI1.ConstructTraits))
     return false;
-  if (countTraits(VMI0) < countTraits(VMI1))
+  if (VMI0.RequiredTraits.count() < VMI1.RequiredTraits.count())
     return true;
   // With the same traits, only a repeated construct makes VMI0 strict.
   if (VMI0.ConstructTraits.size() == VMI1.ConstructTraits.size())
@@ -521,8 +503,12 @@ int llvm::omp::getBestVariantMatchForContext(
     SmallVector<unsigned, 1> Supersets;
   };
   DenseMap<StringRef, TiedGroup> Groups;
-  for (unsigned Idx : BestVMIIdxs)
-    Groups[VMIs[Idx].UserCondition].Idxs.push_back(Idx);
+  for (unsigned Idx : BestVMIIdxs) {
+    const VariantMatchInfo &VMI = VMIs[Idx];
+    assert((VMI.UserCondition.empty() || hasUserConditionTrait(VMI)) &&
+           "A runtime condition requires a user condition trait!");
+    Groups[VMI.UserCondition].Idxs.push_back(Idx);
+  }
   for (unsigned Idx : BestVMIIdxs) {
     const VariantMatchInfo &VMI = VMIs[Idx];
     auto IsStrictSubsetOf = [&](unsigned OtherIdx) {

@@ -904,41 +904,11 @@ TEST_F(OpenMPContextTest, UserConditionInStrictSubset) {
   EXPECT_EQ(Best(A, B), 0);
   EXPECT_EQ(Best(B, A), 1);
 
-  // A runtime condition left out of the traits is still compared by its key.
-  VariantMatchInfo C;
-  C.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
-  C.UserCondition = "a";
-  EXPECT_EQ(Best(C, B), 0);
-  EXPECT_EQ(Best(B, C), 0);
-  C.UserCondition = "b";
-  EXPECT_EQ(Best(C, B), 1);
-
   // A constant condition is different from a runtime condition.
-  C.UserCondition = "";
+  VariantMatchInfo C;
   C.addTrait(TraitProperty::user_condition_true, "");
+  C.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
   EXPECT_EQ(Best(C, B), 0);
-
-  // A condition left out of the traits still counts as one, so D, which only
-  // has the key, is not a strict subset of E, which also has the trait.
-  VariantMatchInfo D, E;
-  D.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
-  D.UserCondition = "a";
-  E.addTrait(TraitProperty::user_condition_true, "");
-  E.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
-  E.UserCondition = "a";
-  EXPECT_EQ(Best(D, E), 0);
-  EXPECT_EQ(Best(E, D), 0);
-
-  // The key also stands for a condition left out of a superset's traits, as
-  // for a WHEN clause that omits its directive.
-  VariantMatchInfo F;
-  F.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
-  F.addTrait(TraitProperty::device_kind_host, "");
-  F.UserCondition = "a";
-  EXPECT_EQ(Best(E, F), 1);
-  EXPECT_EQ(Best(F, E), 0);
-  F.UserCondition = "b";
-  EXPECT_EQ(Best(E, F), 0);
 
   // A selector without a condition can be a strict subset of one with a
   // runtime condition.
@@ -969,15 +939,6 @@ TEST_F(OpenMPContextTest, ISANamesInStrictSubset) {
   // Both score 9. AVX requires more traits, but not the `sse` ISA name.
   EXPECT_EQ(Best(SSE, AVX), 0);
   EXPECT_EQ(Best(AVX, SSE), 0);
-
-  // A runtime condition left out of the traits is counted the same way.
-  VariantMatchInfo AVXWithCondition;
-  AVXWithCondition.addTrait(TraitProperty::device_isa___ANY, "avx");
-  AVXWithCondition.addTrait(TraitProperty::implementation_vendor_llvm, "",
-                            &Four);
-  AVXWithCondition.UserCondition = "a";
-  EXPECT_EQ(Best(SSE, AVXWithCondition), 0);
-  EXPECT_EQ(Best(AVXWithCondition, SSE), 0);
 
   // With all of SSE's ISA names, AVX is a strict superset.
   AVX.addTrait(TraitProperty::device_isa___ANY, "sse");
