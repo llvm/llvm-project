@@ -575,6 +575,16 @@ static unsigned getXqciloWideOpcode(unsigned Opc) {
     return RISCV::QC_E_SB;
   case RISCV::SH:
     return RISCV::QC_E_SH;
+  case RISCV::PseudoCCLW:
+    return RISCV::PseudoCCQC_E_LW;
+  case RISCV::PseudoCCLB:
+    return RISCV::PseudoCCQC_E_LB;
+  case RISCV::PseudoCCLBU:
+    return RISCV::PseudoCCQC_E_LBU;
+  case RISCV::PseudoCCLH:
+    return RISCV::PseudoCCQC_E_LH;
+  case RISCV::PseudoCCLHU:
+    return RISCV::PseudoCCQC_E_LHU;
   default:
     return 0;
   }
@@ -702,10 +712,17 @@ bool RISCVRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
       // standard load/store (LW/SW/etc). Promote to the wide Xqcilo equivalent
       // so the full 26-bit offset folds directly, avoiding a separate
       // base-adjust instruction. This runs post-RA and does not affect
-      // register allocation decisions.
+      // register allocation decisions. Beyond simm26, keep the standard form
+      // with Lo12 if that is smaller.
       MI.setDesc(TII->get(WideOpc));
-      MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Lo26);
-      Offset = StackOffset::get((uint64_t)Val - (uint64_t)Lo26,
+      std::optional<int64_t> Imm =
+          isInt<26>(Val) ? std::optional<int64_t>(Val)
+                         : getXqciloWideOffset(ST, MI, FrameReg, Val);
+      if (!Imm)
+        MI.setDesc(TII->get(Opc));
+      int64_t NewImm = Imm.value_or(Lo12);
+      MI.getOperand(FIOperandNum + 1).ChangeToImmediate(NewImm);
+      Offset = StackOffset::get((uint64_t)Val - (uint64_t)NewImm,
                                 Offset.getScalable());
     } else if (RISCVInstrInfo::isXqciloLoad(MI) ||
                RISCVInstrInfo::isXqciloStore(MI) ||

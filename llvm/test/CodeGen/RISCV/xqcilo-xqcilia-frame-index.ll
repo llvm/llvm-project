@@ -1207,9 +1207,8 @@ define i32 @lw_narrow_beyond_simm26_caddi4spn() nounwind optsize {
 ; CHECK-NEXT:    c.addi4spn a0, sp, 16
 ; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lw a0, -33554424(a0)
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    qc.e.lw a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, -272
 ; CHECK-NEXT:    c.add sp, a1
@@ -1238,9 +1237,9 @@ define i32 @lw_narrow_beyond_simm26_lui_compressed() nounwind optsize {
 ; CHECK-NEXT:    c.addi a1, -20
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lw a0, -33550328(a0)
+; CHECK-NEXT:    c.lw a0, 8(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, -272
 ; CHECK-NEXT:    c.add sp, a1
@@ -1269,9 +1268,8 @@ define i32 @lw_narrow_beyond_simm26_addi() nounwind optsize {
 ; CHECK-NEXT:    addi a1, a1, 1468
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lw a0, -33552932(a0)
+; CHECK-NEXT:    addi a0, sp, 1504
+; CHECK-NEXT:    qc.e.lw a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, 1216
 ; CHECK-NEXT:    c.add sp, a1
@@ -1300,9 +1298,9 @@ define i32 @lw_narrow_beyond_simm26_lui() nounwind optsize {
 ; CHECK-NEXT:    addi a1, a1, 972
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lw a0, -33549336(a0)
+; CHECK-NEXT:    lw a0, 1000(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, 720
 ; CHECK-NEXT:    c.add sp, a1
@@ -1329,9 +1327,8 @@ define i32 @lb_narrow_beyond_simm26_caddi4spn() nounwind optsize #0 {
 ; CHECK-NEXT:    c.addi4spn a0, sp, 16
 ; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lb a0, -33554424(a0)
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    qc.e.lb a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, -272
 ; CHECK-NEXT:    c.add sp, a1
@@ -1361,9 +1358,9 @@ define i32 @lb_narrow_beyond_simm26_lui_small_lo12() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, -36
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lb a0, -33550335(a0)
+; CHECK-NEXT:    lb a0, 1(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, -288
 ; CHECK-NEXT:    c.add sp, a1
@@ -1393,9 +1390,8 @@ define i32 @lb_narrow_beyond_simm26_addi() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 1468
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lb a0, -33552932(a0)
+; CHECK-NEXT:    addi a0, sp, 1504
+; CHECK-NEXT:    qc.e.lb a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, 1216
 ; CHECK-NEXT:    c.add sp, a1
@@ -1425,9 +1421,9 @@ define i32 @lb_narrow_beyond_simm26_lui() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 972
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lb a0, -33549335(a0)
+; CHECK-NEXT:    lb a0, 1001(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, 720
 ; CHECK-NEXT:    c.add sp, a1
@@ -1455,9 +1451,8 @@ define i32 @lbu_narrow_beyond_simm26_caddi4spn() nounwind optsize #0 {
 ; CHECK-NEXT:    c.addi4spn a0, sp, 16
 ; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lbu a0, -33554424(a0)
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    qc.e.lbu a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, -272
 ; CHECK-NEXT:    c.add sp, a1
@@ -1487,9 +1482,9 @@ define i32 @lbu_narrow_beyond_simm26_lui_compressed() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, -36
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lbu a0, -33550335(a0)
+; CHECK-NEXT:    c.lbu a0, 1(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, -288
 ; CHECK-NEXT:    c.add sp, a1
@@ -1519,9 +1514,8 @@ define i32 @lbu_narrow_beyond_simm26_addi() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 1468
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lbu a0, -33552932(a0)
+; CHECK-NEXT:    addi a0, sp, 1504
+; CHECK-NEXT:    qc.e.lbu a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, 1216
 ; CHECK-NEXT:    c.add sp, a1
@@ -1551,9 +1545,9 @@ define i32 @lbu_narrow_beyond_simm26_lui() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 972
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lbu a0, -33549335(a0)
+; CHECK-NEXT:    lbu a0, 1001(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, 720
 ; CHECK-NEXT:    c.add sp, a1
@@ -1581,9 +1575,8 @@ define i32 @lh_narrow_beyond_simm26_caddi4spn() nounwind optsize #0 {
 ; CHECK-NEXT:    c.addi4spn a0, sp, 16
 ; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lh a0, -33554424(a0)
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    qc.e.lh a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, -272
 ; CHECK-NEXT:    c.add sp, a1
@@ -1613,9 +1606,9 @@ define i32 @lh_narrow_beyond_simm26_lui_compressed() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, -36
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lh a0, -33550334(a0)
+; CHECK-NEXT:    c.lh a0, 2(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, -288
 ; CHECK-NEXT:    c.add sp, a1
@@ -1645,9 +1638,8 @@ define i32 @lh_narrow_beyond_simm26_addi() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 1468
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lh a0, -33552932(a0)
+; CHECK-NEXT:    addi a0, sp, 1504
+; CHECK-NEXT:    qc.e.lh a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, 1216
 ; CHECK-NEXT:    c.add sp, a1
@@ -1677,9 +1669,9 @@ define i32 @lh_narrow_beyond_simm26_lui() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 972
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lh a0, -33549334(a0)
+; CHECK-NEXT:    lh a0, 1002(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, 720
 ; CHECK-NEXT:    c.add sp, a1
@@ -1707,9 +1699,8 @@ define i32 @lhu_narrow_beyond_simm26_caddi4spn() nounwind optsize #0 {
 ; CHECK-NEXT:    c.addi4spn a0, sp, 16
 ; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lhu a0, -33554424(a0)
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    qc.e.lhu a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, -272
 ; CHECK-NEXT:    c.add sp, a1
@@ -1739,9 +1730,9 @@ define i32 @lhu_narrow_beyond_simm26_lui_compressed() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, -36
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lhu a0, -33550334(a0)
+; CHECK-NEXT:    c.lhu a0, 2(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, -288
 ; CHECK-NEXT:    c.add sp, a1
@@ -1771,9 +1762,8 @@ define i32 @lhu_narrow_beyond_simm26_addi() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 1468
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lhu a0, -33552932(a0)
+; CHECK-NEXT:    addi a0, sp, 1504
+; CHECK-NEXT:    qc.e.lhu a0, 33554428(a0)
 ; CHECK-NEXT:    lui a1, 8196
 ; CHECK-NEXT:    addi a1, a1, 1216
 ; CHECK-NEXT:    c.add sp, a1
@@ -1803,9 +1793,9 @@ define i32 @lhu_narrow_beyond_simm26_lui() nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 972
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.lhu a0, -33549334(a0)
+; CHECK-NEXT:    lhu a0, 1002(a0)
 ; CHECK-NEXT:    lui a1, 8197
 ; CHECK-NEXT:    addi a1, a1, 720
 ; CHECK-NEXT:    c.add sp, a1
@@ -1835,9 +1825,8 @@ define void @sw_narrow_beyond_simm26_caddi4spn(i32 %x) nounwind optsize {
 ; CHECK-NEXT:    c.addi4spn a0, sp, 8
 ; CHECK-NEXT:    qc.e.addi a1, sp, 33554408
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sw s0, -33554424(a0)
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    qc.e.sw s0, 33554428(a0)
 ; CHECK-NEXT:    lui a0, 8196
 ; CHECK-NEXT:    addi a0, a0, -272
 ; CHECK-NEXT:    c.add sp, a0
@@ -1869,9 +1858,9 @@ define void @sw_narrow_beyond_simm26_lui_compressed(i32 %x) nounwind optsize {
 ; CHECK-NEXT:    c.addi a1, -24
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sw s0, -33550328(a0)
+; CHECK-NEXT:    c.sw s0, 8(a0)
 ; CHECK-NEXT:    lui a0, 8197
 ; CHECK-NEXT:    addi a0, a0, -272
 ; CHECK-NEXT:    c.add sp, a0
@@ -1903,9 +1892,8 @@ define void @sw_narrow_beyond_simm26_addi(i32 %x) nounwind optsize {
 ; CHECK-NEXT:    addi a1, a1, 1464
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sw s0, -33552932(a0)
+; CHECK-NEXT:    addi a0, sp, 1504
+; CHECK-NEXT:    qc.e.sw s0, 33554428(a0)
 ; CHECK-NEXT:    lui a0, 8196
 ; CHECK-NEXT:    addi a0, a0, 1216
 ; CHECK-NEXT:    c.add sp, a0
@@ -1937,9 +1925,9 @@ define void @sw_narrow_beyond_simm26_lui(i32 %x) nounwind optsize {
 ; CHECK-NEXT:    addi a1, a1, 968
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sw s0, -33549336(a0)
+; CHECK-NEXT:    sw s0, 1000(a0)
 ; CHECK-NEXT:    lui a0, 8197
 ; CHECK-NEXT:    addi a0, a0, 720
 ; CHECK-NEXT:    c.add sp, a0
@@ -1969,9 +1957,8 @@ define void @sb_narrow_beyond_simm26_caddi4spn(i32 %x) nounwind optsize #0 {
 ; CHECK-NEXT:    c.addi4spn a0, sp, 8
 ; CHECK-NEXT:    qc.e.addi a1, sp, 33554408
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sb s0, -33554424(a0)
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    qc.e.sb s0, 33554428(a0)
 ; CHECK-NEXT:    lui a0, 8196
 ; CHECK-NEXT:    addi a0, a0, -272
 ; CHECK-NEXT:    c.add sp, a0
@@ -2004,9 +1991,9 @@ define void @sb_narrow_beyond_simm26_lui_compressed(i32 %x) nounwind optsize #0 
 ; CHECK-NEXT:    c.addi a1, -24
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sb s0, -33550335(a0)
+; CHECK-NEXT:    c.sb s0, 1(a0)
 ; CHECK-NEXT:    lui a0, 8197
 ; CHECK-NEXT:    addi a0, a0, -272
 ; CHECK-NEXT:    c.add sp, a0
@@ -2039,9 +2026,8 @@ define void @sb_narrow_beyond_simm26_addi(i32 %x) nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 1464
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sb s0, -33552932(a0)
+; CHECK-NEXT:    addi a0, sp, 1504
+; CHECK-NEXT:    qc.e.sb s0, 33554428(a0)
 ; CHECK-NEXT:    lui a0, 8196
 ; CHECK-NEXT:    addi a0, a0, 1216
 ; CHECK-NEXT:    c.add sp, a0
@@ -2074,9 +2060,9 @@ define void @sb_narrow_beyond_simm26_lui(i32 %x) nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 968
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sb s0, -33549335(a0)
+; CHECK-NEXT:    sb s0, 1001(a0)
 ; CHECK-NEXT:    lui a0, 8197
 ; CHECK-NEXT:    addi a0, a0, 720
 ; CHECK-NEXT:    c.add sp, a0
@@ -2107,9 +2093,8 @@ define void @sh_narrow_beyond_simm26_caddi4spn(i32 %x) nounwind optsize #0 {
 ; CHECK-NEXT:    c.addi4spn a0, sp, 8
 ; CHECK-NEXT:    qc.e.addi a1, sp, 33554408
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sh s0, -33554424(a0)
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    qc.e.sh s0, 33554428(a0)
 ; CHECK-NEXT:    lui a0, 8196
 ; CHECK-NEXT:    addi a0, a0, -272
 ; CHECK-NEXT:    c.add sp, a0
@@ -2142,9 +2127,9 @@ define void @sh_narrow_beyond_simm26_lui_compressed(i32 %x) nounwind optsize #0 
 ; CHECK-NEXT:    c.addi a1, -24
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sh s0, -33550334(a0)
+; CHECK-NEXT:    c.sh s0, 2(a0)
 ; CHECK-NEXT:    lui a0, 8197
 ; CHECK-NEXT:    addi a0, a0, -272
 ; CHECK-NEXT:    c.add sp, a0
@@ -2177,9 +2162,8 @@ define void @sh_narrow_beyond_simm26_addi(i32 %x) nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 1464
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
-; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sh s0, -33552932(a0)
+; CHECK-NEXT:    addi a0, sp, 1504
+; CHECK-NEXT:    qc.e.sh s0, 33554428(a0)
 ; CHECK-NEXT:    lui a0, 8196
 ; CHECK-NEXT:    addi a0, a0, 1216
 ; CHECK-NEXT:    c.add sp, a0
@@ -2212,9 +2196,9 @@ define void @sh_narrow_beyond_simm26_lui(i32 %x) nounwind optsize #0 {
 ; CHECK-NEXT:    addi a1, a1, 968
 ; CHECK-NEXT:    c.add a1, sp
 ; CHECK-NEXT:    call use_pad_obj
-; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    lui a0, 8193
 ; CHECK-NEXT:    c.add a0, sp
-; CHECK-NEXT:    qc.e.sh s0, -33549334(a0)
+; CHECK-NEXT:    sh s0, 1002(a0)
 ; CHECK-NEXT:    lui a0, 8197
 ; CHECK-NEXT:    addi a0, a0, 720
 ; CHECK-NEXT:    c.add sp, a0
