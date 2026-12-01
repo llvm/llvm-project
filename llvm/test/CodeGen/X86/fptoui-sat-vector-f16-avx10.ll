@@ -2,8 +2,8 @@
 ; RUN: llc < %s -mtriple=i686-linux -mattr=+avx10.2 | FileCheck %s --check-prefix=X86-AVX10
 ; RUN: llc < %s -mtriple=x86_64-linux -mattr=+avx10.2 | FileCheck %s --check-prefix=X64-AVX10
 
-define <16 x i32> @test_unsigned_v16i32_f16(<16 x half> %f) nounwind {
-; X86-AVX10-LABEL: test_unsigned_v16i32_f16:
+define <16 x i32> @test_unsigned_v16i32_v16f16(<16 x half> %f) nounwind {
+; X86-AVX10-LABEL: test_unsigned_v16i32_v16f16:
 ; X86-AVX10:       # %bb.0:
 ; X86-AVX10-NEXT:    pushl %esi
 ; X86-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm3
@@ -127,7 +127,7 @@ define <16 x i32> @test_unsigned_v16i32_f16(<16 x half> %f) nounwind {
 ; X86-AVX10-NEXT:    popl %esi
 ; X86-AVX10-NEXT:    retl
 ;
-; X64-AVX10-LABEL: test_unsigned_v16i32_f16:
+; X64-AVX10-LABEL: test_unsigned_v16i32_v16f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vextractf128 $1, %ymm0, %xmm3
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm3[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
@@ -251,8 +251,8 @@ define <16 x i32> @test_unsigned_v16i32_f16(<16 x half> %f) nounwind {
  %x = call <16 x i32> @llvm.fptoui.sat.v16i32.v16f16(<16 x half> %f)
   ret <16 x i32> %x
 }
-define <2 x i64> @test_unsigned_v2i64_f16(<2 x half> %f) nounwind {
-; X86-AVX10-LABEL: test_unsigned_v2i64_f16:
+define <2 x i64> @test_unsigned_v2i64_v2f16(<2 x half> %f) nounwind {
+; X86-AVX10-LABEL: test_unsigned_v2i64_v2f16:
 ; X86-AVX10:       # %bb.0:
 ; X86-AVX10-NEXT:    pushl %esi
 ; X86-AVX10-NEXT:    vcvtsh2ss %xmm0, %xmm0, %xmm4
@@ -290,7 +290,7 @@ define <2 x i64> @test_unsigned_v2i64_f16(<2 x half> %f) nounwind {
 ; X86-AVX10-NEXT:    popl %esi
 ; X86-AVX10-NEXT:    retl
 ;
-; X64-AVX10-LABEL: test_unsigned_v2i64_f16:
+; X64-AVX10-LABEL: test_unsigned_v2i64_v2f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vcvttsh2usi %xmm0, %rax
 ; X64-AVX10-NEXT:    xorl %ecx, %ecx
@@ -314,8 +314,8 @@ define <2 x i64> @test_unsigned_v2i64_f16(<2 x half> %f) nounwind {
  %x = call <2 x i64> @llvm.fptoui.sat.v2i64.v2f16(<2 x half> %f)
   ret <2 x i64> %x
 }
-define <4 x i32> @test_unsigned_v4i32_f16(<4 x half> %f) nounwind {
-; X86-AVX10-LABEL: test_unsigned_v4i32_f16:
+define <4 x i32> @test_unsigned_v4i32_v4f16(<4 x half> %f) nounwind {
+; X86-AVX10-LABEL: test_unsigned_v4i32_v4f16:
 ; X86-AVX10:       # %bb.0:
 ; X86-AVX10-NEXT:    pushl %esi
 ; X86-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm3
@@ -352,7 +352,7 @@ define <4 x i32> @test_unsigned_v4i32_f16(<4 x half> %f) nounwind {
 ; X86-AVX10-NEXT:    popl %esi
 ; X86-AVX10-NEXT:    retl
 ;
-; X64-AVX10-LABEL: test_unsigned_v4i32_f16:
+; X64-AVX10-LABEL: test_unsigned_v4i32_v4f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vpsrld $16, %xmm0, %xmm1
 ; X64-AVX10-NEXT:    vcvttsh2si %xmm1, %rdx
@@ -389,8 +389,8 @@ define <4 x i32> @test_unsigned_v4i32_f16(<4 x half> %f) nounwind {
  %x = call <4 x i32> @llvm.fptoui.sat.v4i32.v4f16(<4 x half> %f)
   ret <4 x i32> %x
 }
-define <4 x i64> @test_unsigned_v4i64_f16(<4 x half> %f) nounwind {
-; X86-AVX10-LABEL: test_unsigned_v4i64_f16:
+define <4 x i64> @test_unsigned_v4i64_v4f16(<4 x half> %f) nounwind {
+; X86-AVX10-LABEL: test_unsigned_v4i64_v4f16:
 ; X86-AVX10:       # %bb.0:
 ; X86-AVX10-NEXT:    pushl %esi
 ; X86-AVX10-NEXT:    vmovshdup {{.*#+}} xmm1 = xmm0[1,1,3,3]
@@ -457,7 +457,7 @@ define <4 x i64> @test_unsigned_v4i64_f16(<4 x half> %f) nounwind {
 ; X86-AVX10-NEXT:    popl %esi
 ; X86-AVX10-NEXT:    retl
 ;
-; X64-AVX10-LABEL: test_unsigned_v4i64_f16:
+; X64-AVX10-LABEL: test_unsigned_v4i64_v4f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vpsrlq $48, %xmm0, %xmm1
 ; X64-AVX10-NEXT:    vcvttsh2usi %xmm1, %rcx
@@ -497,8 +497,8 @@ define <4 x i64> @test_unsigned_v4i64_f16(<4 x half> %f) nounwind {
  %x = call <4 x i64> @llvm.fptoui.sat.v4i64.v4f16(<4 x half> %f)
   ret <4 x i64> %x
 }
-define <8 x i32> @test_unsigned_v8i32_f16(<8 x half> %f) nounwind {
-; X86-AVX10-LABEL: test_unsigned_v8i32_f16:
+define <8 x i32> @test_unsigned_v8i32_v8f16(<8 x half> %f) nounwind {
+; X86-AVX10-LABEL: test_unsigned_v8i32_v8f16:
 ; X86-AVX10:       # %bb.0:
 ; X86-AVX10-NEXT:    pushl %esi
 ; X86-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
@@ -564,7 +564,7 @@ define <8 x i32> @test_unsigned_v8i32_f16(<8 x half> %f) nounwind {
 ; X86-AVX10-NEXT:    popl %esi
 ; X86-AVX10-NEXT:    retl
 ;
-; X64-AVX10-LABEL: test_unsigned_v8i32_f16:
+; X64-AVX10-LABEL: test_unsigned_v8i32_v8f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX10-NEXT:    vcvttsh2si %xmm3, %rdx
@@ -631,8 +631,8 @@ define <8 x i32> @test_unsigned_v8i32_f16(<8 x half> %f) nounwind {
   ret <8 x i32> %x
 }
 
-define <8 x i64> @test_unsigned_v8i64_f16(<8 x half> %f) nounwind {
-; X86-AVX10-LABEL: test_unsigned_v8i64_f16:
+define <8 x i64> @test_unsigned_v8i64_v8f16(<8 x half> %f) nounwind {
+; X86-AVX10-LABEL: test_unsigned_v8i64_v8f16:
 ; X86-AVX10:       # %bb.0:
 ; X86-AVX10-NEXT:    pushl %esi
 ; X86-AVX10-NEXT:    vshufps {{.*#+}} xmm1 = xmm0[3,3,3,3]
@@ -757,7 +757,7 @@ define <8 x i64> @test_unsigned_v8i64_f16(<8 x half> %f) nounwind {
 ; X86-AVX10-NEXT:    popl %esi
 ; X86-AVX10-NEXT:    retl
 ;
-; X64-AVX10-LABEL: test_unsigned_v8i64_f16:
+; X64-AVX10-LABEL: test_unsigned_v8i64_v8f16:
 ; X64-AVX10:       # %bb.0:
 ; X64-AVX10-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm0[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
 ; X64-AVX10-NEXT:    vcvttsh2usi %xmm3, %rdx
