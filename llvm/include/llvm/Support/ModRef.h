@@ -70,7 +70,7 @@ enum class IRMemLocation {
   // must form a continuous sequence.
 
   /// Used to represent control flow restrictions.
-  ControlMem = 3,
+  OtherInaccessibleMem = 3,
 
   /// Represents target specific state.
   TargetMem0 = 4,
@@ -79,7 +79,7 @@ enum class IRMemLocation {
   /// Helpers to iterate all locations in the MemoryEffectsBase class.
   First = ArgMem,
   Last = TargetMem1,
-  FirstInaccessible = ControlMem,
+  FirstInaccessible = OtherInaccessibleMem,
   LastInaccessible = TargetMem1
 };
 
@@ -158,9 +158,10 @@ public:
     return MemoryEffectsBase(Location::ArgMem, MR);
   }
 
-  /// Create MemoryEffectsBase that can only access control memory.
-  static MemoryEffectsBase controlMemOnly(ModRefInfo MR = ModRefInfo::ModRef) {
-    return MemoryEffectsBase(Location::ControlMem, MR);
+  /// Create MemoryEffectsBase that can only access other inaccessible memory.
+  static MemoryEffectsBase
+  otherInaccessibleMemOnly(ModRefInfo MR = ModRefInfo::ModRef) {
+    return MemoryEffectsBase(Location::OtherInaccessibleMem, MR);
   }
 
   /// Create MemoryEffectsBase that can only access inaccessible memory.
@@ -193,12 +194,12 @@ public:
     return FRMB;
   }
 
-  /// Create MemoryEffectsBase that can only access control or argument
-  /// memory.
+  /// Create MemoryEffectsBase that can only access other inaccessible or
+  /// argument memory.
   static MemoryEffectsBase
-  controlOrArgMemOnly(ModRefInfo MR = ModRefInfo::ModRef) {
+  otherInaccessibleOrArgMemOnly(ModRefInfo MR = ModRefInfo::ModRef) {
     MemoryEffectsBase FRMB = none();
-    FRMB.setModRef(Location::ControlMem, MR);
+    FRMB.setModRef(Location::OtherInaccessibleMem, MR);
     FRMB.setModRef(Location::ArgMem, MR);
     return FRMB;
   }
@@ -304,9 +305,9 @@ public:
     return isModOrRefSet(getModRef(Location::ArgMem));
   }
 
-  /// Whether this function only (at most) accesses control memory.
-  bool onlyAccessesControlMem() const {
-    return getWithoutLoc(Location::ControlMem).doesNotAccessMemory();
+  /// Whether this function only (at most) accesses other inaccessible memory.
+  bool onlyAccessesOtherInaccessibleMem() const {
+    return getWithoutLoc(Location::OtherInaccessibleMem).doesNotAccessMemory();
   }
 
   /// Whether this function only (at most) accesses inaccessible memory.

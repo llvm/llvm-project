@@ -686,7 +686,7 @@ MemoryEffects CallBase::getMemoryEffects() const {
     }
     if (isVolatile()) {
       // Volatile operations also access inaccessible memory.
-      FnME |= MemoryEffects::controlMemOnly();
+      FnME |= MemoryEffects::otherInaccessibleMemOnly();
     }
     ME &= FnME;
   }

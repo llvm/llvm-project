@@ -2762,8 +2762,8 @@ static SmallVector<MemoryEffects::Location, 2> keywordToLoc(lltok::Kind Tok) {
   }
   case lltok::kw_errnomem:
     return {Loc::ErrnoMem};
-  case lltok::kw_controlmem:
-    return {Loc::ControlMem};
+  case lltok::kw_other_inaccessiblemem:
+    return {Loc::OtherInaccessibleMem};
   case lltok::kw_target_mem0:
     return {Loc::TargetMem0};
   case lltok::kw_target_mem1:
@@ -2840,7 +2840,7 @@ std::optional<MemoryEffects> LLParser::parseMemoryAttr() {
     if (!MR) {
       if (Locs.empty())
         tokError("expected memory location (argmem, errnomem, inaccessiblemem, "
-                 "controlmem, target_mem, target_mem0, target_mem1) "
+                 "other_inaccessiblemem, target_mem, target_mem0, target_mem1) "
                  "or access kind (none, read, write, readwrite)");
       else
         tokError("expected access kind (none, read, write, readwrite)");

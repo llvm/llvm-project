@@ -689,8 +689,8 @@ std::string Attribute::getAsString(bool InAttrGrp) const {
       case IRMemLocation::ArgMem:
         OS << "argmem: ";
         break;
-      case IRMemLocation::ControlMem:
-        OS << "controlmem: ";
+      case IRMemLocation::OtherInaccessibleMem:
+        OS << "other_inaccessiblemem: ";
         break;
       case IRMemLocation::ErrnoMem:
         OS << "errnomem: ";

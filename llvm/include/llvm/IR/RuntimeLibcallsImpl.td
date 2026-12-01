@@ -153,7 +153,7 @@ def ModRef : ModRefInfo;
 
 class MemoryEffects<ModRefInfo mr = ModRef> {
   ModRefInfo ArgMem = mr;
-  ModRefInfo ControlMem = mr;
+  ModRefInfo OtherInaccessibleMem = mr;
   ModRefInfo ErrnoMem = mr;
   ModRefInfo Other = mr;
   ModRefInfo TargetMem0 = mr;
@@ -172,26 +172,26 @@ def ArgOrErrnoMemWriteOnly : MemoryEffects<NoModRef> {
 }
 
 def ErrnoMemWriteOnly : MemoryEffects<NoModRef> { let ErrnoMem = Mod; }
-def ControlMemOrErrnoWrite : MemoryEffects<NoModRef> {
-  let ControlMem = ModRef;
+def OtherInaccessibleMemOrErrnoWrite : MemoryEffects<NoModRef> {
+  let OtherInaccessibleMem = ModRef;
   let ErrnoMem = Mod;
 }
 
-def ControlOrArgMem : MemoryEffects<NoModRef> {
+def OtherInaccessibleOrArgMem : MemoryEffects<NoModRef> {
   let ArgMem = ModRef;
-  let ControlMem = ModRef;
+  let OtherInaccessibleMem = ModRef;
 }
 
 def InaccessibleOrArgMem : MemoryEffects<NoModRef> {
   let ArgMem = ModRef;
-  let ControlMem = ModRef;
+  let OtherInaccessibleMem = ModRef;
   let TargetMem0 = ModRef;
   let TargetMem1 = ModRef;
 }
 
-def ControlMemOrArgMemOrErrnoWrite : MemoryEffects<NoModRef> {
+def OtherInaccessibleMemOrArgMemOrErrnoWrite : MemoryEffects<NoModRef> {
   let ArgMem = ModRef;
-  let ControlMem = ModRef;
+  let OtherInaccessibleMem = ModRef;
   let ErrnoMem = Mod;
 }
 

@@ -935,7 +935,7 @@ MemoryEffects BasicAAResult::getMemoryEffects(const CallBase *Call,
       FuncME |= MemoryEffects::writeOnly();
     if (Call->isVolatile()) {
       // Volatile operations also access inaccessible memory.
-      FuncME |= MemoryEffects::controlMemOnly();
+      FuncME |= MemoryEffects::otherInaccessibleMemOnly();
     }
     Min &= FuncME;
   }

@@ -697,7 +697,7 @@ define void @test_atomicrmw(ptr %p) {
 }
 
 define void @test_volatile(ptr %x) {
-; FNATTRS: Function Attrs: nofree norecurse nosync nounwind memory(argmem: readwrite, controlmem: readwrite)
+; FNATTRS: Function Attrs: nofree norecurse nosync nounwind memory(argmem: readwrite, other_inaccessiblemem: readwrite)
 ; FNATTRS-LABEL: define void @test_volatile(
 ; FNATTRS-SAME: ptr nofree captures(address) [[X:%.*]]) #[[ATTR14:[0-9]+]] {
 ; FNATTRS-NEXT:  [[ENTRY:.*:]]

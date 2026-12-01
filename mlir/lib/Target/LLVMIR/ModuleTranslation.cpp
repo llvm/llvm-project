@@ -1821,8 +1821,9 @@ static void convertFunctionMemoryAttributes(LLVMFuncOp func,
       llvm::MemoryEffects(llvm::MemoryEffects::Location::ArgMem,
                           convertModRefInfoToLLVM(memEffects.getArgMem()));
   newMemEffects |=
-      llvm::MemoryEffects(llvm::MemoryEffects::Location::ControlMem,
-                          convertModRefInfoToLLVM(memEffects.getControlMem()));
+      llvm::MemoryEffects(
+          llvm::MemoryEffects::Location::OtherInaccessibleMem,
+          convertModRefInfoToLLVM(memEffects.getOtherInaccessibleMem()));
   newMemEffects |=
       llvm::MemoryEffects(llvm::MemoryEffects::Location::Other,
                           convertModRefInfoToLLVM(memEffects.getOther()));

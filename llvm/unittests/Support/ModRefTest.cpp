@@ -22,7 +22,8 @@ TEST(ModRefTest, PrintMemoryEffects) {
   OS << MemoryEffects::none();
   EXPECT_EQ(S,
             "ArgMem: NoModRef, ErrnoMem: NoModRef, Other: NoModRef, "
-            "ControlMem: NoModRef, TargetMem0: NoModRef, TargetMem1: NoModRef");
+            "OtherInaccessibleMem: NoModRef, TargetMem0: NoModRef, "
+            "TargetMem1: NoModRef");
 }
 
 } // namespace

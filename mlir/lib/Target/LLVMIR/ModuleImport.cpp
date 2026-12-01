@@ -3002,17 +3002,18 @@ static void processMemoryEffects(llvm::Function *func, LLVMFuncOp funcOp) {
       memEffects.getModRef(llvm::MemoryEffects::Location::Other));
   auto argMem = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::ArgMem));
-  auto controlMem = convertModRefInfoFromLLVM(
-      memEffects.getModRef(llvm::MemoryEffects::Location::ControlMem));
+  auto otherInaccessibleMem = convertModRefInfoFromLLVM(
+      memEffects.getModRef(
+          llvm::MemoryEffects::Location::OtherInaccessibleMem));
   auto errnoMem = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::ErrnoMem));
   auto targetMem0 = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::TargetMem0));
   auto targetMem1 = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::TargetMem1));
-  auto memAttr =
-      MemoryEffectsAttr::get(funcOp.getContext(), othermem, argMem, controlMem,
-                             errnoMem, targetMem0, targetMem1);
+  auto memAttr = MemoryEffectsAttr::get(funcOp.getContext(), othermem, argMem,
+                                        otherInaccessibleMem, errnoMem,
+                                        targetMem0, targetMem1);
   // Only set the attr when it does not match the default value.
   if (memAttr.isReadWrite())
     return;
@@ -3466,17 +3467,18 @@ LogicalResult ModuleImport::convertCallAttributes(llvm::CallInst *inst,
       memEffects.getModRef(llvm::MemoryEffects::Location::Other));
   ModRefInfo argMem = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::ArgMem));
-  ModRefInfo controlMem = convertModRefInfoFromLLVM(
-      memEffects.getModRef(llvm::MemoryEffects::Location::ControlMem));
+  ModRefInfo otherInaccessibleMem = convertModRefInfoFromLLVM(
+      memEffects.getModRef(
+          llvm::MemoryEffects::Location::OtherInaccessibleMem));
   ModRefInfo errnoMem = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::ErrnoMem));
   ModRefInfo targetMem0 = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::TargetMem0));
   ModRefInfo targetMem1 = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::TargetMem1));
-  auto memAttr =
-      MemoryEffectsAttr::get(op.getContext(), othermem, argMem, controlMem,
-                             errnoMem, targetMem0, targetMem1);
+  auto memAttr = MemoryEffectsAttr::get(op.getContext(), othermem, argMem,
+                                        otherInaccessibleMem, errnoMem,
+                                        targetMem0, targetMem1);
   // Only set the attribute when it does not match the default value.
   if (!memAttr.isReadWrite())
     op.setMemoryEffectsAttr(memAttr);

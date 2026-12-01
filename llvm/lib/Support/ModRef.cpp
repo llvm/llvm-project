@@ -40,8 +40,8 @@ raw_ostream &llvm::operator<<(raw_ostream &OS, MemoryEffects ME) {
     case IRMemLocation::ArgMem:
       OS << "ArgMem: ";
       break;
-    case IRMemLocation::ControlMem:
-      OS << "ControlMem: ";
+    case IRMemLocation::OtherInaccessibleMem:
+      OS << "OtherInaccessibleMem: ";
       break;
     case IRMemLocation::ErrnoMem:
       OS << "ErrnoMem: ";
