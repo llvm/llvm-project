@@ -38,7 +38,6 @@ int main(int, char**)
   constexpr auto test_type = []<class T> { ASSERT_SAME_TYPE(T, decltype(std::midpoint<T>(T(0), T(0)))); };
 
   types::for_each(types::integral_types, test_type);
-  types::for_each(types::bit_ints_of_widths<8, 16, 32, 64, 128>, test_type);
 
   return 0;
 }

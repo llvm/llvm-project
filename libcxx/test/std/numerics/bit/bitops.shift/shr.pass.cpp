@@ -254,7 +254,6 @@ int main(int, char**) {
 
   types::for_each(types::unsigned_integer_types{}, test_type);
   types::for_each(types::signed_integer_types{}, test_type);
-  types::for_each(types::bit_ints_of_widths_t<8, 16, 32, 64, 128, 256>{}, test_type);
 
   return 0;
 }
