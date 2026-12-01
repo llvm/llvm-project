@@ -666,6 +666,20 @@ INITIALIZE_PASS_DEPENDENCY(MachineModuleInfoWrapperPass)
 INITIALIZE_PASS_END(MIR2VecVocabPrinterLegacyPass, "print-mir2vec-vocab",
                     "MIR2Vec Vocabulary Printer Pass", false, true)
 
+static void printVocabulary(const mir2vec::MIRVocabulary &MIR2VecVocab,
+                            raw_ostream &OS) {
+  unsigned Pos = 0;
+  for (const auto &Entry : MIR2VecVocab) {
+    // Skip zero embeddings to avoid printing entries not in the vocabulary.
+    // This makes the output stable across changes to the opcode list.
+    if (PrintAllVocabEntries || !Entry.isZero()) {
+      OS << "Key: " << MIR2VecVocab.getStringKey(Pos) << ": ";
+      Entry.print(OS);
+    }
+    ++Pos;
+  }
+}
+
 bool MIR2VecVocabPrinterLegacyPass::runOnMachineFunction(MachineFunction &MF) {
   return false;
 }
@@ -680,24 +694,19 @@ bool MIR2VecVocabPrinterLegacyPass::doFinalization(Module &M) {
     return false;
   }
 
-  auto &MIR2VecVocab = *MIR2VecVocabOrErr;
-  unsigned Pos = 0;
-  for (const auto &Entry : MIR2VecVocab) {
-    // Skip zero embeddings to avoid printing entries not in the vocabulary.
-    // This makes the output stable across changes to the opcode list.
-    if (PrintAllVocabEntries || !Entry.isZero()) {
-      OS << "Key: " << MIR2VecVocab.getStringKey(Pos) << ": ";
-      Entry.print(OS);
-    }
-    ++Pos;
-  }
-
+  printVocabulary(*MIR2VecVocabOrErr, OS);
   return false;
 }
 
 MachineFunctionPass *
 llvm::createMIR2VecVocabPrinterLegacyPass(raw_ostream &OS) {
   return new MIR2VecVocabPrinterLegacyPass(OS);
+}
+
+PreservedAnalyses MIR2VecVocabPrinterPass::run(Module &M,
+                                               ModuleAnalysisManager &MAM) {
+  printVocabulary(MAM.getResult<MIR2VecVocabAnalysis>(M), OS);
+  return PreservedAnalyses::all();
 }
 
 static void printEmbeddings(const MachineFunction &MF,

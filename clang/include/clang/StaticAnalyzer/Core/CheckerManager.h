@@ -642,74 +642,17 @@ private:
 
   llvm::DenseMap<CheckerTag, std::unique_ptr<CheckerBackend>> CheckerTags;
 
-  struct DeclCheckerInfo {
-    CheckDeclFunc CheckFn;
-    HandlesDeclFunc IsForDeclFn;
+  /// The checkers registered for each kind of callback. They live in a
+  /// separate struct, defined in CheckerManager.cpp, because every checker
+  /// translation unit includes this header, and instantiating that many
+  /// distinct std::vector<CheckerFn<...>> types is expensive.
+  struct CallbackLists;
+  struct CallbackListsDeleter {
+    void operator()(CallbackLists *Lists) const;
   };
-  std::vector<DeclCheckerInfo> DeclCheckers;
-
-  std::vector<CheckDeclFunc> BodyCheckers;
-
-  using CachedDeclCheckers = SmallVector<CheckDeclFunc, 4>;
-  using CachedDeclCheckersMapTy = llvm::DenseMap<unsigned, CachedDeclCheckers>;
-  CachedDeclCheckersMapTy CachedDeclCheckersMap;
-
-  struct StmtCheckerInfo {
-    CheckStmtFunc CheckFn;
-    HandlesStmtFunc IsForStmtFn;
-    bool IsPreVisit;
-  };
-  std::vector<StmtCheckerInfo> StmtCheckers;
-
-  using CachedStmtCheckers = SmallVector<CheckStmtFunc, 4>;
-  using CachedStmtCheckersMapTy = llvm::DenseMap<unsigned, CachedStmtCheckers>;
-  CachedStmtCheckersMapTy CachedStmtCheckersMap;
-
-  const CachedStmtCheckers &getCachedStmtCheckersFor(const Stmt *S,
-                                                     bool isPreVisit);
-
-  /// Returns the checkers that have registered for callbacks of the
-  /// given \p Kind.
-  const std::vector<CheckObjCMessageFunc> &
-  getObjCMessageCheckers(ObjCMessageVisitKind Kind) const;
-
-  std::vector<CheckObjCMessageFunc> PreObjCMessageCheckers;
-  std::vector<CheckObjCMessageFunc> PostObjCMessageCheckers;
-  std::vector<CheckObjCMessageFunc> ObjCMessageNilCheckers;
-
-  std::vector<CheckCallFunc> PreCallCheckers;
-  std::vector<CheckCallFunc> PostCallCheckers;
-
-  std::vector<CheckLifetimeEndFunc> LifetimeEndCheckers;
-
-  std::vector<CheckLocationFunc> LocationCheckers;
-
-  std::vector<CheckBindFunc> BindCheckers;
-
-  std::vector<CheckBlockEntranceFunc> BlockEntranceCheckers;
-
-  std::vector<CheckEndAnalysisFunc> EndAnalysisCheckers;
-
-  std::vector<CheckBeginFunctionFunc> BeginFunctionCheckers;
-  std::vector<CheckEndFunctionFunc> EndFunctionCheckers;
-
-  std::vector<CheckBranchConditionFunc> BranchConditionCheckers;
-
-  std::vector<CheckNewAllocatorFunc> NewAllocatorCheckers;
-
-  std::vector<CheckLiveSymbolsFunc> LiveSymbolsCheckers;
-
-  std::vector<CheckDeadSymbolsFunc> DeadSymbolsCheckers;
-
-  std::vector<CheckRegionChangesFunc> RegionChangesCheckers;
-
-  std::vector<CheckPointerEscapeFunc> PointerEscapeCheckers;
-
-  std::vector<EvalAssumeFunc> EvalAssumeCheckers;
-
-  std::vector<EvalCallFunc> EvalCallCheckers;
-
-  std::vector<CheckEndOfTranslationUnit> EndOfTranslationUnitCheckers;
+  static CallbackLists *createCallbackLists();
+  std::unique_ptr<CallbackLists, CallbackListsDeleter> Lists{
+      createCallbackLists()};
 
   struct EventInfo {
     SmallVector<CheckEventFunc, 4> Checkers;
