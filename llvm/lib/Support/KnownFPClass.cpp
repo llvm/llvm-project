@@ -97,11 +97,17 @@ KnownFPClass KnownFPClass::minMaxLike(const KnownFPClass &KnownLHS_,
 
   Known.propagateNonNaN(KnownLHS, KnownRHS);
 
-  // The *num functions return the non-NaN operand if only one operand is NaN.
-  // FIXME: minnum/maxnum may return a NaN if either operand is a signaling NaN.
-  if ((KnownLHS.isKnownNeverNaN() || KnownRHS.isKnownNeverNaN()) &&
-      (Kind == MinMaxKind::minnum || Kind == MinMaxKind::maxnum ||
-       Kind == MinMaxKind::minimumnum || Kind == MinMaxKind::maximumnum))
+  // The *num functions return the non-NaN operand if only one operand is a
+  // qNaN. minnum/maxnum may still return a NaN if either operand is an sNaN,
+  // while minimumnum/maximumnum quiet sNaN operands instead.
+  const bool IsNumKind =
+      Kind == MinMaxKind::minnum || Kind == MinMaxKind::maxnum ||
+      Kind == MinMaxKind::minimumnum || Kind == MinMaxKind::maximumnum;
+  const bool SNaNSafe =
+      Kind == MinMaxKind::minimumnum || Kind == MinMaxKind::maximumnum ||
+      (KnownLHS.isKnownNever(fcSNan) && KnownRHS.isKnownNever(fcSNan));
+  if (IsNumKind && SNaNSafe &&
+      (KnownLHS.isKnownNeverNaN() || KnownRHS.isKnownNeverNaN()))
     Known.knownNot(fcNan);
 
   switch (Kind) {
@@ -819,7 +825,9 @@ KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS,
   const int MantissaBits = Precision - 1;
 
   int MinKnownExponent = ilogb(CRHS);
-  bool CannotBeSubnormal = (MinKnownExponent >= MantissaBits);
+  bool CannotBeSubnormal = MinKnownExponent >= MantissaBits ||
+                           (KnownLHS.isKnownNeverSubnormal() &&
+                            CRHS.isNormal() && MinKnownExponent >= 0);
 
   KnownFPClass Known = KnownFPClass::fmul(KnownLHS, KnownFPClass(CRHS), Mode);
   if (CannotBeSubnormal)

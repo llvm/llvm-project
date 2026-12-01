@@ -62,8 +62,10 @@ enum LCOMMType { NoAlignment, ByteAlignment, Log2Alignment };
 
 } // end namespace LCOMM
 
-/// This class is intended to be used as a base class for asm
-/// properties and features specific to the target.
+/// This class is intended to be used as a base class for asm properties and
+/// features specific to the target. Note: this class is _not virtual_, target
+/// features must be added through existing or new member variables. Subclasses
+/// cannot have additional member variables or member functions.
 class LLVM_ABI MCAsmInfo {
 public:
   /// Assembly character literal syntax types.
@@ -91,6 +93,10 @@ protected:
 
   /// True if target is little endian.  Default is true.
   bool IsLittleEndian = true;
+
+  /// Feature that indicates mixed-endian byte order.
+  // Should multiple features be required at some point, switch to an ArrayRef.
+  std::optional<unsigned> CompInstByteOrderFeature;
 
   /// True if target stack grow up.  Default is false.
   bool StackGrowsUp = false;
@@ -222,6 +228,9 @@ protected:
   void (*SpecifierExprPrintFn)(const MCAsmInfo &, raw_ostream &,
                                const MCSpecifierExpr &) = nullptr;
 
+  bool (*SpecifierExprEvaluateFn)(const MCSpecifierExpr &E, MCValue &Res,
+                                  const MCAssembler *Asm) = nullptr;
+
   //===--- Data Emission Directives -------------------------------------===//
 
   /// This should be set to the directive used to get some number of zero (and
@@ -263,6 +272,10 @@ protected:
   bool SunStyleELFSectionSwitchSyntax = false;
 
   bool NeedsDwarfSectionOffsetDirective = false;
+
+  void (*PrintSwitchToSectionFn)(const MCAsmInfo &, const MCSection &,
+                                 uint32_t Subsection, const Triple &,
+                                 raw_ostream &);
 
   //===--- Alignment Information ----------------------------------------===//
 
@@ -370,6 +383,15 @@ protected:
   /// .debug_* sections.
   bool DwarfUsesRelocationsAcrossSections = true;
 
+  /// The optional specifier to use for the personality symbol references.
+  /// Darwin-only.
+  uint16_t DwarfPersonalitySymbolSpec = 0;
+
+  /// Non-zero if DWARF personality symbol reference relocations should have a
+  /// constant addend instead of being PC-relative when a symbol specifier is
+  /// used to refer to personality symbols. Darwin-only.
+  int DwarfPersonalitySymbolsAbsOff = 0;
+
   /// True if DWARF FDE symbol reference relocations should be replaced by an
   /// absolute difference.
   bool DwarfFDESymbolsUseAbsDiff = false;
@@ -395,6 +417,10 @@ protected:
   /// True if the target supports flags in ".loc" directive, false if only
   /// location is allowed.
   bool SupportsExtendedDwarfLocDirective = true;
+
+  /// If non-zero, MCSpecifierExpr kind used as base for DWARF-relative exprs.
+  /// Otherwise, a regular MCSymbolRefExpr will be used.
+  unsigned DwarfSectionOffSpecifierExpr = 0;
 
   //===--- Prologue State ----------------------------------------------===//
 
@@ -452,7 +478,7 @@ protected:
 
 public:
   explicit MCAsmInfo(const MCTargetOptions &Options);
-  virtual ~MCAsmInfo();
+  ~MCAsmInfo();
 
   // Explicitly non-copyable.
   MCAsmInfo(MCAsmInfo const &) = delete;
@@ -474,6 +500,12 @@ public:
   /// True if the target is little endian.
   bool isLittleEndian() const { return IsLittleEndian; }
 
+  /// True if the instruction is stored in multiple halfwords, with
+  /// the high-order half appearing first in memory regardless of target
+  /// endianness, to distinguish it from instructions occupying only one
+  /// halfword. Examples are the Thumb variant of Arm, microMIPS, and nanoMIPS.
+  bool usesCompInstByteOrder(const MCSubtargetInfo &STI) const;
+
   /// True if target stack grow up.
   bool isStackGrowthDirectionUp() const { return StackGrowsUp; }
 
@@ -489,18 +521,17 @@ public:
   const char *getData64bitsDirective() const { return Data64bitsDirective; }
   bool supportsSignedData() const { return SupportsSignedData; }
 
-  virtual const MCExpr *getExprForPersonalitySymbol(const MCSymbol *Sym,
-                                                    unsigned Encoding,
-                                                    MCStreamer &Streamer) const;
+  const MCExpr *getExprForPersonalitySymbol(const MCSymbol *Sym,
+                                            unsigned Encoding,
+                                            MCStreamer &Streamer) const;
 
   const MCExpr *getExprForFDESymbol(const MCSymbol *Sym, unsigned Encoding,
                                     MCStreamer &Streamer) const;
 
   /// Return the expression used to emit the offset of \p Sym + \p Offset from
-  /// the start of its DWARF section. The default is Sym + Offset.
-  virtual const MCExpr *getDwarfSectionOffsetExpr(const MCSymbol *Sym,
-                                                  uint64_t Offset,
-                                                  MCContext &Ctx) const;
+  /// the start of its DWARF section.
+  const MCExpr *getDwarfSectionOffsetExpr(const MCSymbol *Sym, uint64_t Offset,
+                                          MCContext &Ctx) const;
 
   /// Return true if C is an acceptable character inside a symbol name.
   bool isAcceptableChar(char C) const;
@@ -517,8 +548,15 @@ public:
     return ReservedIdentifiers;
   }
 
-  virtual void printSwitchToSection(const MCSection &, uint32_t Subsection,
-                                    const Triple &, raw_ostream &) const {}
+  bool isSectionDirective(StringRef SecName) const {
+    return SectionDirectives.contains(SecName);
+  }
+
+  void printSwitchToSection(const MCSection &Sec, uint32_t Subsection,
+                            const Triple &T, raw_ostream &OS) const {
+    if (PrintSwitchToSectionFn)
+      PrintSwitchToSectionFn(*this, Sec, Subsection, T, OS);
+  }
 
   bool usesSunStyleELFSectionSwitchSyntax() const {
     return SunStyleELFSectionSwitchSyntax;
@@ -746,16 +784,8 @@ public:
   std::optional<uint32_t> getSpecifierForName(StringRef Name) const;
 
   void printExpr(raw_ostream &, const MCExpr &) const;
-  virtual bool evaluateAsRelocatableImpl(const MCSpecifierExpr &, MCValue &Res,
-                                         const MCAssembler *Asm) const;
-
-  /// True if the instruction is stored in multiple halfwords, with
-  /// the high-order half appearing first in memory regardless of target
-  /// endianness, to distinguish it from instructions occupying only one
-  /// halfword. Examples are the Thumb variant of Arm, microMIPS, and nanoMIPS.
-  virtual bool usesCompInstByteOrder(const MCSubtargetInfo &STI) const {
-    return false;
-  }
+  bool evaluateAsRelocatableImpl(const MCSpecifierExpr &, MCValue &Res,
+                                 const MCAssembler *Asm) const;
 };
 
 } // end namespace llvm
