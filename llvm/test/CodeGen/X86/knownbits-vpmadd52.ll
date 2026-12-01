@@ -111,16 +111,12 @@ define <4 x i64> @kb52l_256_mask50x3_add_intrin(<4 x i64> %x, <4 x i64> %y, <4 x
 define <2 x i64> @kb52l_128_acc0_freeze_lshr(<2 x i64> %x, <2 x i64> %y) {
 ; AVX512VL-LABEL: kb52l_128_acc0_freeze_lshr:
 ; AVX512VL:       # %bb.0:
-; AVX512VL-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVX512VL-NEXT:    vpmadd52luq %xmm1, %xmm0, %xmm2
-; AVX512VL-NEXT:    vpsrlq $52, %xmm2, %xmm0
+; AVX512VL-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; AVX512VL-NEXT:    retq
 ;
 ; AVXIFMA-LABEL: kb52l_128_acc0_freeze_lshr:
 ; AVXIFMA:       # %bb.0:
-; AVXIFMA-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVXIFMA-NEXT:    {vex} vpmadd52luq %xmm1, %xmm0, %xmm2
-; AVXIFMA-NEXT:    vpsrlq $52, %xmm2, %xmm0
+; AVXIFMA-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; AVXIFMA-NEXT:    retq
   %r = call <2 x i64> @llvm.x86.avx512.vpmadd52l.uq.128(<2 x i64> zeroinitializer, <2 x i64> %x, <2 x i64> %y)
   %f = freeze <2 x i64> %r
@@ -131,16 +127,12 @@ define <2 x i64> @kb52l_128_acc0_freeze_lshr(<2 x i64> %x, <2 x i64> %y) {
 define <4 x i64> @kb52h_256_acc0_freeze_lshr(<4 x i64> %x, <4 x i64> %y) {
 ; AVX512VL-LABEL: kb52h_256_acc0_freeze_lshr:
 ; AVX512VL:       # %bb.0:
-; AVX512VL-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVX512VL-NEXT:    vpmadd52huq %ymm1, %ymm0, %ymm2
-; AVX512VL-NEXT:    vpsrlq $52, %ymm2, %ymm0
+; AVX512VL-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; AVX512VL-NEXT:    retq
 ;
 ; AVXIFMA-LABEL: kb52h_256_acc0_freeze_lshr:
 ; AVXIFMA:       # %bb.0:
-; AVXIFMA-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVXIFMA-NEXT:    {vex} vpmadd52huq %ymm1, %ymm0, %ymm2
-; AVXIFMA-NEXT:    vpsrlq $52, %ymm2, %ymm0
+; AVXIFMA-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; AVXIFMA-NEXT:    retq
   %r = call <4 x i64> @llvm.x86.avx512.vpmadd52h.uq.256(<4 x i64> zeroinitializer, <4 x i64> %x, <4 x i64> %y)
   %f = freeze <4 x i64> %r
