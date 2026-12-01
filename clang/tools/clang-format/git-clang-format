@@ -289,7 +289,7 @@ def main():
 
     if not changed_lines:
         if opts.verbose >= 0:
-            print("no modified files to format")
+            print("no changes to format")
         return 0
 
     if len(commits) > 1:
