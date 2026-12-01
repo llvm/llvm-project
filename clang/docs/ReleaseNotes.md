@@ -1804,6 +1804,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 ### OpenMP Support
 
+- Fixed a device compilation assertion failure when compiling OpenMP `target`
+  regions for an offload target with `-fopenmp-enable-irbuilder`, caused by
+  duplicate host offload metadata. (#GH242591)
 - Added the `ompx_fast_fp_atomics` (alias `ompx_unsafe_fp_atomics`) and
   `ompx_safe_fp_atomics` hints for the `atomic` construct. They override
   `-f[no-]atomic-ignore-denormal-mode` (`-m[no-]unsafe-fp-atomics`) for a
