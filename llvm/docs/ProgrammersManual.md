@@ -69,7 +69,7 @@ than where to put your curly braces.
 
 ### Other useful references
 
-1. [Using static and shared libraries across platforms](http://www.fortran-2000.com/ArnaudRecipes/sharedlib.html)
+1. [Using static and shared libraries across platforms](https://web.archive.org/web/20260810160631/http://fortran-2000.com/ArnaudRecipes/sharedlib.html)
 
 (apis)=
 
