@@ -222,6 +222,15 @@ int catch_falls_off() {
   }
 } // expected-warning {{non-void function does not return a value in all control paths}}
 
+// Entering the try enters its handlers, even when the body cannot finish.
+// CHECK-DAG: function-exit.cpp:[[@LINE+1]]:1: remark: [Analysis] function-exit | Category:function-exit | Kind=may_reach_end, Remark="control reaches the end of the body on some paths"
+int try_body_noreturn() {
+  try {
+    die();
+  } catch (...) {
+  }
+} // expected-warning {{non-void function does not return a value in all control paths}}
+
 struct NoReturnDtor {
   [[noreturn]] ~NoReturnDtor();
 };
