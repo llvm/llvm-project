@@ -7395,11 +7395,6 @@ void DeclarationVisitor::Post(const parser::DerivedTypeSpec &x) {
 void DeclarationVisitor::Post(const parser::DeclarationTypeSpec::Record &rec) {
   const auto &typeName{rec.v};
   if (auto spec{ResolveDerivedType(typeName)}) {
-    if (!spec->typeSymbol().get<DerivedTypeDetails>().isDECStructure()) {
-      Say(typeName.source, "%s is not a known STRUCTURE"_err_en_US,
-          typeName.source);
-      return;
-    }
     spec->CookParameters(GetFoldingContext());
     spec->EvaluateParameters(context());
     // A reference from within the STRUCTURE's own definition, including from
