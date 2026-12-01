@@ -27,7 +27,18 @@ target_cflags = [get_required_attr(config, "target_cflags")]
 clang_ubsan_cflags = ["-fsanitize-minimal-runtime"] + target_cflags
 clang_ubsan_cxxflags = config.cxx_mode_flags + clang_ubsan_cflags
 
-if "spirv" in config.target_arch:
+# Check that the host supports UndefinedBehaviorSanitizerMinimal tests
+if config.target_os not in [
+    "Linux",
+    "FreeBSD",
+    "NetBSD",
+    "Darwin",
+    "OpenBSD",
+    "SunOS",
+]:  # TODO: Windows
+    config.unsupported = True
+
+if "spirv" in config.target_arch and not config.unsupported:
     # Link the ubsan_minimal runtime as builtin bitcode; the driver does not
     # link compiler-rt sanitizer runtimes for spirv yet.
     ubsan_minimal_bitcode_library = os.path.join(
@@ -58,17 +69,6 @@ config.substitutions.append(
 
 # Default test suffixes.
 config.suffixes = [".c", ".cpp"]
-
-# Check that the host supports UndefinedBehaviorSanitizerMinimal tests
-if config.target_os not in [
-    "Linux",
-    "FreeBSD",
-    "NetBSD",
-    "Darwin",
-    "OpenBSD",
-    "SunOS",
-]:  # TODO: Windows
-    config.unsupported = True
 
 if config.test_cfi:
     config.available_features.add("cfi")

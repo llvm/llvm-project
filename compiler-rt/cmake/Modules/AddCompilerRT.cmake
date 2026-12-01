@@ -884,3 +884,46 @@ function(configure_compiler_rt_lit_site_cfg input output)
 
   configure_lit_site_cfg(${input} ${output})
 endfunction()
+
+# Link the static archive <target>-<arch> into a single LLVM bitcode file
+# lib<target>.bc with llvm-link, and install it next to the archive. This is
+# needed for targets such as spirv64 where -mlink-builtin-bitcode expects raw
+# LLVM IR and cannot unpack a static archive.
+# add_compiler_rt_bitcode_library(<target> <arch> <parent_target>)
+function(add_compiler_rt_bitcode_library target arch parent_target)
+  find_program(LLVM_LINK llvm-link
+    PATHS ${LLVM_TOOLS_BINARY_DIR}
+    NO_DEFAULT_PATH)
+  if(NOT LLVM_LINK)
+    message(WARNING
+      "llvm-link not found (LLVM_TOOLS_BINARY_DIR='${LLVM_TOOLS_BINARY_DIR}'); "
+      "skipping lib${target}.bc for ${arch}")
+    return()
+  endif()
+
+  get_compiler_rt_output_dir(${arch} BC_OUTPUT_DIR)
+  set_output_name(BC_OUTPUT_NAME ${target} ${arch})
+  set(BC_PATH "${BC_OUTPUT_DIR}/lib${BC_OUTPUT_NAME}.bc")
+  add_custom_command(
+    OUTPUT "${BC_PATH}"
+    COMMAND "${LLVM_LINK}"
+            "$<TARGET_FILE:${target}-${arch}>"
+            -o "${BC_PATH}"
+    DEPENDS ${target}-${arch}
+    COMMENT "Linking lib${BC_OUTPUT_NAME}.bc"
+    VERBATIM)
+  add_custom_target(${target}-${arch}-bc ALL
+    DEPENDS "${BC_PATH}")
+  add_dependencies(${parent_target} ${target}-${arch}-bc)
+
+  get_compiler_rt_install_component(${target}-${arch} ${parent_target}
+    BC_TARGET_COMPONENT)
+  get_compiler_rt_install_dir(${arch} BC_INSTALL_DIR)
+  install(FILES "${BC_PATH}"
+    DESTINATION "${BC_INSTALL_DIR}"
+    COMPONENT ${BC_TARGET_COMPONENT})
+  add_dependencies(install-${BC_TARGET_COMPONENT}
+    ${target}-${arch}-bc)
+  add_dependencies(install-${BC_TARGET_COMPONENT}-stripped
+    ${target}-${arch}-bc)
+endfunction()

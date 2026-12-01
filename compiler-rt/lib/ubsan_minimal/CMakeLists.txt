@@ -50,40 +50,7 @@ foreach(arch ${UBSAN_SUPPORTED_ARCH})
   if(NOT "${arch}" MATCHES "^spirv64")
     continue()
   endif()
-  find_program(LLVM_LINK llvm-link
-    PATHS ${LLVM_TOOLS_BINARY_DIR}
-    NO_DEFAULT_PATH)
-  if(NOT LLVM_LINK)
-    message(WARNING
-      "llvm-link not found (LLVM_TOOLS_BINARY_DIR='${LLVM_TOOLS_BINARY_DIR}'); "
-      "skipping libclang_rt.ubsan_minimal.bc for ${arch}")
-    continue()
-  endif()
-  get_compiler_rt_output_dir(${arch} UBSAN_MINIMAL_OUTPUT_DIR)
-  set_output_name(UBSAN_MINIMAL_OUTPUT_NAME clang_rt.ubsan_minimal ${arch})
-  set(UBSAN_MINIMAL_BC_OUTPUT
-    "${UBSAN_MINIMAL_OUTPUT_DIR}/lib${UBSAN_MINIMAL_OUTPUT_NAME}.bc")
-  add_custom_command(
-    OUTPUT "${UBSAN_MINIMAL_BC_OUTPUT}"
-    COMMAND "${LLVM_LINK}"
-            "$<TARGET_FILE:clang_rt.ubsan_minimal-${arch}>"
-            -o "${UBSAN_MINIMAL_BC_OUTPUT}"
-    DEPENDS clang_rt.ubsan_minimal-${arch}
-    COMMENT "Linking lib${UBSAN_MINIMAL_OUTPUT_NAME}.bc"
-    VERBATIM)
-  add_custom_target(clang_rt.ubsan_minimal-${arch}-bc ALL
-    DEPENDS "${UBSAN_MINIMAL_BC_OUTPUT}")
-  add_dependencies(ubsan-minimal clang_rt.ubsan_minimal-${arch}-bc)
-  get_compiler_rt_install_component(clang_rt.ubsan_minimal-${arch} ubsan-minimal
-    UBSAN_MINIMAL_COMPONENT)
-  get_compiler_rt_install_dir(${arch} UBSAN_MINIMAL_INSTALL_DIR)
-  install(FILES "${UBSAN_MINIMAL_BC_OUTPUT}"
-    DESTINATION "${UBSAN_MINIMAL_INSTALL_DIR}"
-    COMPONENT ${UBSAN_MINIMAL_COMPONENT})
-  add_dependencies(install-${UBSAN_MINIMAL_COMPONENT}
-    clang_rt.ubsan_minimal-${arch}-bc)
-  add_dependencies(install-${UBSAN_MINIMAL_COMPONENT}-stripped
-    clang_rt.ubsan_minimal-${arch}-bc)
+  add_compiler_rt_bitcode_library(clang_rt.ubsan_minimal ${arch} ubsan-minimal)
 endforeach()
 
 if (SANITIZER_USE_SYMBOLS AND NOT APPLE)
