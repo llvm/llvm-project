@@ -3682,11 +3682,15 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
     case Intrinsic::minimum:
     case Intrinsic::maximumnum:
     case Intrinsic::minimumnum:
-      // If one argument is undef, return the other argument.
-      if (IsOp0Undef)
-        return Operands[1];
-      if (IsOp1Undef)
+      if (!IsOp0Undef && !IsOp1Undef)
+        break;
+      if (IsOp0Undef && IsOp1Undef)
         return Operands[0];
+      if (auto *Op = dyn_cast<ConstantFP>(Operands[IsOp0Undef ? 1 : 0])) {
+        const APFloat &V = Op->getValueAPF();
+        // min(x, x) applies flushing and quiets NaNs in the chosen operand.
+        return tryFoldFPConst(Ty, FPOp::MinimumNum, {V, V}, Call, CtxF);
+      }
       break;
 
     case Intrinsic::nvvm_fmax_d:
