@@ -240,6 +240,12 @@ static std::optional<Type> convertArrayType(spirv::ArrayType type,
     return std::nullopt;
 
   auto llvmElementType = converter.convertType(elementType);
+  if (!llvmElementType)
+    return std::nullopt;
+  if (stride != 0 && DataLayout().getTypeAllocSize(llvmElementType) !=
+                         llvm::TypeSize::getFixed(stride))
+    return std::nullopt;
+
   unsigned numElements = type.getNumElements();
   return LLVM::LLVMArrayType::get(llvmElementType, numElements);
 }
@@ -280,6 +286,17 @@ static Type convertStructType(spirv::StructType type,
   SmallVector<Type> elementsVector;
   if (failed(converter.convertTypes(type.getElementTypes(), elementsVector)))
     return nullptr;
+  // LLVM pads and aligns some vectors more than Vulkan, e.g. vector<3xf32>.
+  if (type.hasOffset()) {
+    DataLayout layout;
+    for (unsigned i = 1, e = type.getNumElements(); i < e; ++i) {
+      uint64_t offset = type.getMemberOffset(i);
+      if (offset - type.getMemberOffset(i - 1) <
+              layout.getTypeAllocSize(elementsVector[i - 1]).getFixedValue() ||
+          offset % layout.getTypeABIAlignment(elementsVector[i]) != 0)
+        return nullptr;
+    }
+  }
   return LLVM::LLVMStructType::getLiteral(
       type.getContext(), elementsVector,
       /*isPacked=*/type.hasDecoration(spirv::Decoration::CPacked));
@@ -451,25 +468,44 @@ public:
     Value count = processCountOrOffset(loc, op.getCount(), srcType, dstType,
                                        *getTypeConverter(), rewriter);
 
-    // Create a mask with bits set outside [Offset, Offset + Count - 1].
+    // Low mask [0, Count - 1]; `Size - Count` is in range for Count >= 1.
+    auto elementType = cast<IntegerType>(getElementTypeOrSelf(srcType));
     Value minusOne = createConstantAllBitsSet(loc, srcType, dstType, rewriter);
-    Value maskShiftedByCount =
-        LLVM::ShlOp::create(rewriter, loc, dstType, minusOne, count);
-    Value negated = LLVM::XOrOp::create(rewriter, loc, dstType,
-                                        maskShiftedByCount, minusOne);
-    Value maskShiftedByCountAndOffset =
-        LLVM::ShlOp::create(rewriter, loc, dstType, negated, offset);
-    Value mask = LLVM::XOrOp::create(rewriter, loc, dstType,
-                                     maskShiftedByCountAndOffset, minusOne);
+    Value size = createIntegerConstant(
+        loc, srcType, dstType, rewriter,
+        rewriter.getIntegerAttr(elementType, getBitWidth(srcType)));
+    Value sizeMinusCount =
+        LLVM::SubOp::create(rewriter, loc, dstType, size, count);
+    Value lowMask =
+        LLVM::LShrOp::create(rewriter, loc, dstType, minusOne, sizeMinusCount);
 
-    // Extract unchanged bits from the `Base`  that are outside of
-    // [Offset, Offset + Count - 1]. Then `or` with shifted `Insert`.
+    // Field mask [Offset, Offset + Count - 1] and its negation for `Base`.
+    Value fieldMask =
+        LLVM::ShlOp::create(rewriter, loc, dstType, lowMask, offset);
+    Value baseMask =
+        LLVM::XOrOp::create(rewriter, loc, dstType, fieldMask, minusOne);
+
+    // Clear the field in `Base` and `or` in the masked, shifted `Insert`.
     Value baseAndMask =
-        LLVM::AndOp::create(rewriter, loc, dstType, op.getBase(), mask);
+        LLVM::AndOp::create(rewriter, loc, dstType, op.getBase(), baseMask);
     Value insertShiftedByOffset =
         LLVM::ShlOp::create(rewriter, loc, dstType, op.getInsert(), offset);
-    rewriter.replaceOpWithNewOp<LLVM::OrOp>(op, dstType, baseAndMask,
-                                            insertShiftedByOffset);
+    Value insertAndMask = LLVM::AndOp::create(rewriter, loc, dstType,
+                                              insertShiftedByOffset, fieldMask);
+    Value result =
+        LLVM::OrOp::create(rewriter, loc, dstType, baseAndMask, insertAndMask);
+
+    // Count 0 shifts by Size (poison in LLVM); the spec requires `Base` then.
+    Value zero = createIntegerConstant(loc, srcType, dstType, rewriter,
+                                       rewriter.getIntegerAttr(elementType, 0));
+    Type i1Type = rewriter.getI1Type();
+    auto vecSrcType = dyn_cast<VectorType>(srcType);
+    Type cmpType =
+        vecSrcType ? VectorType::get(vecSrcType.getShape(), i1Type) : i1Type;
+    Value countIsZero = LLVM::ICmpOp::create(
+        rewriter, loc, cmpType, LLVM::ICmpPredicate::eq, count, zero);
+    rewriter.replaceOpWithNewOp<LLVM::SelectOp>(op, dstType, countIsZero,
+                                                op.getBase(), result);
     return success();
   }
 };
@@ -678,8 +714,20 @@ public:
     // Shift the result right, filling the bits with the sign bit.
     Value amountToShiftRight =
         LLVM::AddOp::create(rewriter, loc, dstType, offset, amountToShiftLeft);
-    rewriter.replaceOpWithNewOp<LLVM::AShrOp>(op, dstType, baseShiftedLeft,
-                                              amountToShiftRight);
+    Value result = LLVM::AShrOp::create(rewriter, loc, dstType, baseShiftedLeft,
+                                        amountToShiftRight);
+
+    // Count 0 shifts by Size (poison in LLVM); the spec requires 0 then.
+    Value zero = createIntegerConstant(loc, srcType, dstType, rewriter,
+                                       rewriter.getIntegerAttr(integerType, 0));
+    Type i1Type = rewriter.getI1Type();
+    auto vecSrcType = dyn_cast<VectorType>(srcType);
+    Type cmpType =
+        vecSrcType ? VectorType::get(vecSrcType.getShape(), i1Type) : i1Type;
+    Value countIsZero = LLVM::ICmpOp::create(
+        rewriter, loc, cmpType, LLVM::ICmpPredicate::eq, count, zero);
+    rewriter.replaceOpWithNewOp<LLVM::SelectOp>(op, dstType, countIsZero, zero,
+                                                result);
     return success();
   }
 };
@@ -704,17 +752,34 @@ public:
     Value count = processCountOrOffset(loc, op.getCount(), srcType, dstType,
                                        *getTypeConverter(), rewriter);
 
-    // Create a mask with bits set at [0, Count - 1].
+    // Low mask [0, Count - 1]; `Size - Count` is in range for Count >= 1.
+    auto elementType = cast<IntegerType>(getElementTypeOrSelf(srcType));
     Value minusOne = createConstantAllBitsSet(loc, srcType, dstType, rewriter);
-    Value maskShiftedByCount =
-        LLVM::ShlOp::create(rewriter, loc, dstType, minusOne, count);
-    Value mask = LLVM::XOrOp::create(rewriter, loc, dstType, maskShiftedByCount,
-                                     minusOne);
+    Value size = createIntegerConstant(
+        loc, srcType, dstType, rewriter,
+        rewriter.getIntegerAttr(elementType, getBitWidth(srcType)));
+    Value sizeMinusCount =
+        LLVM::SubOp::create(rewriter, loc, dstType, size, count);
+    Value mask =
+        LLVM::LShrOp::create(rewriter, loc, dstType, minusOne, sizeMinusCount);
 
     // Shift `Base` by `Offset` and apply the mask on it.
     Value shiftedBase =
         LLVM::LShrOp::create(rewriter, loc, dstType, op.getBase(), offset);
-    rewriter.replaceOpWithNewOp<LLVM::AndOp>(op, dstType, shiftedBase, mask);
+    Value result =
+        LLVM::AndOp::create(rewriter, loc, dstType, shiftedBase, mask);
+
+    // Count 0 shifts by Size (poison in LLVM); the spec requires 0 then.
+    Value zero = createIntegerConstant(loc, srcType, dstType, rewriter,
+                                       rewriter.getIntegerAttr(elementType, 0));
+    Type i1Type = rewriter.getI1Type();
+    auto vecSrcType = dyn_cast<VectorType>(srcType);
+    Type cmpType =
+        vecSrcType ? VectorType::get(vecSrcType.getShape(), i1Type) : i1Type;
+    Value countIsZero = LLVM::ICmpOp::create(
+        rewriter, loc, cmpType, LLVM::ICmpPredicate::eq, count, zero);
+    rewriter.replaceOpWithNewOp<LLVM::SelectOp>(op, dstType, countIsZero, zero,
+                                                result);
     return success();
   }
 };
@@ -1134,7 +1199,9 @@ public:
     if (op.getInitializer())
       return failure();
 
-    auto srcType = cast<spirv::PointerType>(op.getType());
+    auto srcType = dyn_cast<spirv::PointerType>(op.getType());
+    if (!srcType)
+      return rewriter.notifyMatchFailure(op, "untyped pointer not supported");
     auto dstType = getTypeConverter()->convertType(srcType.getPointeeType());
     if (!dstType)
       return rewriter.notifyMatchFailure(op, "type conversion failed");
@@ -1515,30 +1582,24 @@ public:
   LogicalResult
   matchAndRewrite(SPIRVOp op, typename SPIRVOp::Adaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    if (!op.getMemoryAccess()) {
-      return replaceWithLoadOrStore(op, adaptor.getOperands(), rewriter,
-                                    *this->getTypeConverter(), /*alignment=*/0,
-                                    /*isVolatile=*/false,
-                                    /*isNonTemporal=*/false);
-    }
-    auto memoryAccess = *op.getMemoryAccess();
-    switch (memoryAccess) {
-    case spirv::MemoryAccess::Aligned:
-    case spirv::MemoryAccess::None:
-    case spirv::MemoryAccess::Nontemporal:
-    case spirv::MemoryAccess::Volatile: {
-      unsigned alignment =
-          memoryAccess == spirv::MemoryAccess::Aligned ? *op.getAlignment() : 0;
-      bool isNonTemporal = memoryAccess == spirv::MemoryAccess::Nontemporal;
-      bool isVolatile = memoryAccess == spirv::MemoryAccess::Volatile;
-      return replaceWithLoadOrStore(op, adaptor.getOperands(), rewriter,
-                                    *this->getTypeConverter(), alignment,
-                                    isVolatile, isNonTemporal);
-    }
-    default:
-      // There is no support of other memory access attributes.
-      return failure();
-    }
+    using spirv::MemoryAccess;
+    constexpr MemoryAccess supportedMask = MemoryAccess::Aligned |
+                                           MemoryAccess::Volatile |
+                                           MemoryAccess::Nontemporal;
+    MemoryAccess memoryAccess =
+        op.getMemoryAccess().value_or(MemoryAccess::None);
+    if ((memoryAccess & ~supportedMask) != MemoryAccess::None)
+      return rewriter.notifyMatchFailure(
+          op, "unsupported memory access attributes");
+
+    unsigned alignment = op.getAlignment().value_or(0);
+    bool isVolatile =
+        spirv::bitEnumContainsAny(memoryAccess, MemoryAccess::Volatile);
+    bool isNonTemporal =
+        spirv::bitEnumContainsAny(memoryAccess, MemoryAccess::Nontemporal);
+    return replaceWithLoadOrStore(op, adaptor.getOperands(), rewriter,
+                                  *this->getTypeConverter(), alignment,
+                                  isVolatile, isNonTemporal);
   }
 };
 
@@ -1625,6 +1686,151 @@ public:
       memcpy.setArgAttrsAttr(rewriter.getArrayAttr(
           {makeAlignDict(targetAlign), makeAlignDict(sourceAlign),
            rewriter.getDictionaryAttr({})}));
+    }
+    return success();
+  }
+};
+
+/// Returns the syncscope that clang emits for `scope` on SPIR-V targets.
+static std::optional<StringRef> getSyncScope(spirv::Scope scope) {
+  switch (scope) {
+  case spirv::Scope::CrossDevice:
+    return "";
+  case spirv::Scope::Device:
+    return "device";
+  case spirv::Scope::Workgroup:
+    return "workgroup";
+  case spirv::Scope::Subgroup:
+    return "subgroup";
+  case spirv::Scope::Invocation:
+    return "singlethread";
+  default:
+    return std::nullopt;
+  }
+}
+
+/// Maps only the ordering bits.
+static LLVM::AtomicOrdering
+getAtomicOrdering(spirv::MemorySemantics semantics) {
+  using spirv::MemorySemantics;
+  constexpr MemorySemantics orderingMask =
+      MemorySemantics::Acquire | MemorySemantics::Release |
+      MemorySemantics::AcquireRelease | MemorySemantics::SequentiallyConsistent;
+  switch (semantics & orderingMask) {
+  case MemorySemantics::None:
+    return LLVM::AtomicOrdering::monotonic;
+  case MemorySemantics::Acquire:
+    return LLVM::AtomicOrdering::acquire;
+  case MemorySemantics::Release:
+    return LLVM::AtomicOrdering::release;
+  case MemorySemantics::AcquireRelease:
+    return LLVM::AtomicOrdering::acq_rel;
+  case MemorySemantics::SequentiallyConsistent:
+    return LLVM::AtomicOrdering::seq_cst;
+  default:
+    llvm_unreachable("verifier rejects multiple ordering bits");
+  }
+}
+
+static bool isVolatile(spirv::MemorySemantics semantics) {
+  return spirv::bitEnumContainsAny(semantics, spirv::MemorySemantics::Volatile);
+}
+
+template <typename SPIRVOp, LLVM::AtomicBinOp binOp>
+class AtomicRMWPattern : public SPIRVToLLVMConversion<SPIRVOp> {
+public:
+  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(SPIRVOp op, typename SPIRVOp::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    std::optional<StringRef> syncScope = getSyncScope(op.getMemoryScope());
+    if (!syncScope)
+      return rewriter.notifyMatchFailure(op, "unsupported scope");
+
+    Value value;
+    if constexpr (llvm::is_one_of<SPIRVOp, spirv::AtomicIIncrementOp,
+                                  spirv::AtomicIDecrementOp>::value) {
+      Type dstType = this->getTypeConverter()->convertType(op.getType());
+      if (!dstType)
+        return rewriter.notifyMatchFailure(op, "type conversion failed");
+      value = LLVM::ConstantOp::create(rewriter, op.getLoc(), dstType, 1);
+    } else {
+      value = adaptor.getValue();
+    }
+
+    rewriter.replaceOpWithNewOp<LLVM::AtomicRMWOp>(
+        op, binOp, adaptor.getPointer(), value,
+        getAtomicOrdering(op.getSemantics()), *syncScope,
+        /*alignment=*/0, isVolatile(op.getSemantics()));
+    return success();
+  }
+};
+
+/// Weak is lowered as strong since SPIR-V gives both the same semantics.
+template <typename SPIRVOp>
+class AtomicCompareExchangePattern : public SPIRVToLLVMConversion<SPIRVOp> {
+public:
+  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(SPIRVOp op, typename SPIRVOp::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    std::optional<StringRef> syncScope = getSyncScope(op.getMemoryScope());
+    LLVM::AtomicOrdering successOrdering =
+        getAtomicOrdering(op.getEqualSemantics());
+    LLVM::AtomicOrdering failureOrdering =
+        getAtomicOrdering(op.getUnequalSemantics());
+    if (!syncScope || failureOrdering == LLVM::AtomicOrdering::release ||
+        failureOrdering == LLVM::AtomicOrdering::acq_rel)
+      return rewriter.notifyMatchFailure(op, "unsupported scope or semantics");
+
+    auto cmpXchg = LLVM::AtomicCmpXchgOp::create(
+        rewriter, op.getLoc(), adaptor.getPointer(), adaptor.getComparator(),
+        adaptor.getValue(), successOrdering, failureOrdering, *syncScope,
+        /*alignment=*/0, /*isWeak=*/false,
+        isVolatile(op.getEqualSemantics() | op.getUnequalSemantics()));
+    rewriter.replaceOpWithNewOp<LLVM::ExtractValueOp>(op, cmpXchg, 0);
+    return success();
+  }
+};
+
+template <typename SPIRVOp>
+class AtomicLoadStorePattern : public SPIRVToLLVMConversion<SPIRVOp> {
+public:
+  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(SPIRVOp op, typename SPIRVOp::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    constexpr bool isLoad = std::is_same_v<SPIRVOp, spirv::AtomicLoadOp>;
+    std::optional<StringRef> syncScope = getSyncScope(op.getMemoryScope());
+    LLVM::AtomicOrdering ordering = getAtomicOrdering(op.getSemantics());
+    LLVM::AtomicOrdering invalidOrdering =
+        isLoad ? LLVM::AtomicOrdering::release : LLVM::AtomicOrdering::acquire;
+    if (!syncScope || ordering == invalidOrdering ||
+        ordering == LLVM::AtomicOrdering::acq_rel)
+      return rewriter.notifyMatchFailure(op, "unsupported scope or semantics");
+
+    // Atomic values are scalar integers or floats, aligned to their size.
+    Type pointeeType =
+        cast<spirv::PointerType>(op.getPointer().getType()).getPointeeType();
+    unsigned alignment = pointeeType.getIntOrFloatBitWidth() / 8;
+
+    if constexpr (isLoad) {
+      Type dstType = this->getTypeConverter()->convertType(op.getType());
+      if (!dstType)
+        return rewriter.notifyMatchFailure(op, "type conversion failed");
+      rewriter.replaceOpWithNewOp<LLVM::LoadOp>(
+          op, dstType, adaptor.getPointer(), alignment,
+          isVolatile(op.getSemantics()), /*isNonTemporal=*/false,
+          /*isInvariant=*/false, /*isInvariantGroup=*/false,
+          /*isNoundef=*/false, ordering, *syncScope);
+    } else {
+      rewriter.replaceOpWithNewOp<LLVM::StoreOp>(
+          op, adaptor.getValue(), adaptor.getPointer(), alignment,
+          isVolatile(op.getSemantics()), /*isNonTemporal=*/false,
+          /*isInvariantGroup=*/false, ordering, *syncScope);
     }
     return success();
   }
@@ -2766,6 +2972,25 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       MulExtendedPattern<spirv::SMulExtendedOp, LLVM::SExtOp>,
       MulExtendedPattern<spirv::UMulExtendedOp, LLVM::ZExtOp>,
 
+      // Atomic ops
+      AtomicRMWPattern<spirv::AtomicAndOp, LLVM::AtomicBinOp::_and>,
+      AtomicRMWPattern<spirv::AtomicExchangeOp, LLVM::AtomicBinOp::xchg>,
+      AtomicRMWPattern<spirv::AtomicIAddOp, LLVM::AtomicBinOp::add>,
+      AtomicRMWPattern<spirv::AtomicIDecrementOp, LLVM::AtomicBinOp::sub>,
+      AtomicRMWPattern<spirv::AtomicIIncrementOp, LLVM::AtomicBinOp::add>,
+      AtomicRMWPattern<spirv::AtomicISubOp, LLVM::AtomicBinOp::sub>,
+      AtomicRMWPattern<spirv::AtomicOrOp, LLVM::AtomicBinOp::_or>,
+      AtomicRMWPattern<spirv::AtomicSMaxOp, LLVM::AtomicBinOp::max>,
+      AtomicRMWPattern<spirv::AtomicSMinOp, LLVM::AtomicBinOp::min>,
+      AtomicRMWPattern<spirv::AtomicUMaxOp, LLVM::AtomicBinOp::umax>,
+      AtomicRMWPattern<spirv::AtomicUMinOp, LLVM::AtomicBinOp::umin>,
+      AtomicRMWPattern<spirv::AtomicXorOp, LLVM::AtomicBinOp::_xor>,
+      AtomicRMWPattern<spirv::EXTAtomicFAddOp, LLVM::AtomicBinOp::fadd>,
+      AtomicCompareExchangePattern<spirv::AtomicCompareExchangeOp>,
+      AtomicCompareExchangePattern<spirv::AtomicCompareExchangeWeakOp>,
+      AtomicLoadStorePattern<spirv::AtomicLoadOp>,
+      AtomicLoadStorePattern<spirv::AtomicStoreOp>,
+
       // Bitwise ops
       BitFieldInsertPattern, BitFieldUExtractPattern, BitFieldSExtractPattern,
       DirectConversionPattern<spirv::BitCountOp, LLVM::CtPopOp>,
@@ -2906,7 +3131,11 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       DirectConversionPattern<spirv::CLSMaxOp, LLVM::SMaxOp>,
       DirectConversionPattern<spirv::CLSMinOp, LLVM::SMinOp>,
       DirectConversionPattern<spirv::CLUMaxOp, LLVM::UMaxOp>,
-      DirectConversionPattern<spirv::CLUMinOp, LLVM::UMinOp>, CLMixPattern,
+      DirectConversionPattern<spirv::CLUMinOp, LLVM::UMinOp>,
+      DirectConversionPattern<spirv::CLSAddSatOp, LLVM::SAddSat>,
+      DirectConversionPattern<spirv::CLUAddSatOp, LLVM::UAddSat>,
+      DirectConversionPattern<spirv::CLSSubSatOp, LLVM::SSubSat>,
+      DirectConversionPattern<spirv::CLUSubSatOp, LLVM::USubSat>, CLMixPattern,
       CLSincosPattern, InverseSqrtPattern<spirv::CLRsqrtOp>,
       SAbsPattern<spirv::CLSAbsOp>,
       ClampPattern<spirv::CLFClampOp, LLVM::MinNumOp, LLVM::MaxNumOp>,
