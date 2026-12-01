@@ -664,6 +664,7 @@ public:
   /// DepCands classes erased on retry due to unknown dependences. Pointers in
   /// the same class only need checking if they are in UnknownDepPtrPairs.
   MemoryDepChecker::DepCandidates UnknownDepCands;
+
   /// Pointer pairs with unknown dependences, in both orders.
   DenseSet<std::pair<const Value *, const Value *>> UnknownDepPtrPairs;
 
