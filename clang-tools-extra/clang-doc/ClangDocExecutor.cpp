@@ -103,6 +103,7 @@ llvm::Error ClangDocExecutor::execute(
                                         ? Compilations.getAllFiles()
                                         : SourcePaths;
   std::vector<std::string> Files;
+  Files.reserve(Inputs.size());
   llvm::Regex RegexFilter(Filter);
   for (const auto &File : Inputs) {
     if (RegexFilter.match(File))

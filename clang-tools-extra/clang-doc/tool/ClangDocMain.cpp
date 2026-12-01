@@ -359,8 +359,6 @@ Example usage for a project using a compile commands database:
         DiagnosticsEngine::Error, "error reading bitcode: %0");
     unsigned DiagIDBitcodeMerging = Diags.getCustomDiagID(
         DiagnosticsEngine::Error, "error merging bitcode: %0");
-    // Note: we use per-thread arenas, so Pool must outlive the last use of this
-    // memory in the generators.
     {
       llvm::TimeTraceScope TS("Reduce");
       llvm::parallel::TaskGroup Pool;
