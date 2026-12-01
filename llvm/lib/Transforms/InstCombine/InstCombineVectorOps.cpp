@@ -129,6 +129,14 @@ Instruction *InstCombinerImpl::scalarizePHI(ExtractElementInst &EI,
       !cheapToScalarize(PHIUser, EI.getIndexOperand()))
     return nullptr;
 
+  // The extract of an incoming value is inserted right after its definition,
+  // which is not possible if it is defined by a terminator (invoke, callbr).
+  if (any_of(PN->incoming_values(), [](Value *V) {
+        auto *I = dyn_cast<Instruction>(V);
+        return I && I->isTerminator();
+      }))
+    return nullptr;
+
   // Create a scalar PHI node that will replace the vector PHI node
   // just before the current PHI node.
   PHINode *scalarPHI = cast<PHINode>(InsertNewInstWith(
