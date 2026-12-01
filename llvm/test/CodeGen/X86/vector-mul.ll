@@ -2140,29 +2140,19 @@ foo:
 
 ; Element 1 of the product is already zero.
 define <2 x i64> @mul_v2i64_zext_insert_zero(<2 x i64> %x, <2 x i64> %y) nounwind {
-; X86-SSE2-LABEL: mul_v2i64_zext_insert_zero:
-; X86-SSE2:       # %bb.0:
-; X86-SSE2-NEXT:    xorps %xmm2, %xmm2
-; X86-SSE2-NEXT:    movss {{.*#+}} xmm2 = xmm0[0],xmm2[1,2,3]
-; X86-SSE2-NEXT:    pmuludq %xmm1, %xmm2
-; X86-SSE2-NEXT:    movq {{.*#+}} xmm0 = xmm2[0],zero
-; X86-SSE2-NEXT:    retl
+; SSE2-LABEL: mul_v2i64_zext_insert_zero:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    xorps %xmm2, %xmm2
+; SSE2-NEXT:    movss {{.*#+}} xmm2 = xmm0[0],xmm2[1,2,3]
+; SSE2-NEXT:    pmuludq %xmm1, %xmm2
+; SSE2-NEXT:    movdqa %xmm2, %xmm0
+; SSE2-NEXT:    ret{{[l|q]}}
 ;
 ; X86-SSE4-LABEL: mul_v2i64_zext_insert_zero:
 ; X86-SSE4:       # %bb.0:
-; X86-SSE4-NEXT:    pxor %xmm2, %xmm2
-; X86-SSE4-NEXT:    pblendw {{.*#+}} xmm2 = xmm0[0,1],xmm2[2,3,4,5,6,7]
-; X86-SSE4-NEXT:    pmuludq %xmm1, %xmm2
-; X86-SSE4-NEXT:    movq {{.*#+}} xmm0 = xmm2[0],zero
+; X86-SSE4-NEXT:    pmuludq %xmm1, %xmm0
+; X86-SSE4-NEXT:    movq {{.*#+}} xmm0 = xmm0[0],zero
 ; X86-SSE4-NEXT:    retl
-;
-; X64-SSE2-LABEL: mul_v2i64_zext_insert_zero:
-; X64-SSE2:       # %bb.0:
-; X64-SSE2-NEXT:    xorps %xmm2, %xmm2
-; X64-SSE2-NEXT:    movss {{.*#+}} xmm2 = xmm0[0],xmm2[1,2,3]
-; X64-SSE2-NEXT:    pmuludq %xmm1, %xmm2
-; X64-SSE2-NEXT:    movdqa %xmm2, %xmm0
-; X64-SSE2-NEXT:    retq
 ;
 ; X64-SSE4-LABEL: mul_v2i64_zext_insert_zero:
 ; X64-SSE4:       # %bb.0:
