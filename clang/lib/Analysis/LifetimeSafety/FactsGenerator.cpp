@@ -1245,8 +1245,8 @@ void FactsGenerator::handleFunctionCall(const Expr *Call,
   handleMovedArgsInCall(FD, Args);
   handleImplicitObjectFieldUses(Call, FD);
   handleLifetimeCaptureBy(FD, Args);
-  handleAllocatingCall(Call, FD);
   handleFreeingCall(Call, FD, Args);
+  handleAllocatingCall(Call, FD);
   if (!CallList)
     return;
   if (isStdReferenceCast(FD)) {
