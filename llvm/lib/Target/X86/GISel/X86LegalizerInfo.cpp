@@ -743,7 +743,6 @@ bool X86LegalizerInfo::legalizeFPTOSI(MachineInstr &MI,
   return true;
 }
 
-
 bool X86LegalizerInfo::legalizeMul(MachineInstr &MI, MachineRegisterInfo &MRI,
                                    LegalizerHelper &Helper) const {
   MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
@@ -766,6 +765,10 @@ bool X86LegalizerInfo::legalizeMul(MachineInstr &MI, MachineRegisterInfo &MRI,
   auto SlotDst =
       Helper.createStackTemporary(DstTy.getSizeInBytes(), VecAlign, PtrDst);
 
+  // All three slots have the same alignment, which may be reduced when
+  // the stack cannot be realigned.
+  VecAlign = MIRBuilder.getMF().getFrameInfo().getObjectAlign(
+      Slot0->getOperand(1).getIndex());
   MIRBuilder.buildStore(Src0, Slot0, Ptr0, VecAlign);
   MIRBuilder.buildStore(Src1, Slot1, Ptr1, VecAlign);
 
@@ -775,14 +778,15 @@ bool X86LegalizerInfo::legalizeMul(MachineInstr &MI, MachineRegisterInfo &MRI,
   LLT PtrTy = MRI.getType(Base0);
 
   for (unsigned i = 0, e = DstTy.getNumElements(); i != e; ++i) {
-    auto Off =
-        MIRBuilder.buildConstant(LLT::scalar(PtrTy.getSizeInBits()), i);
+    auto Off = MIRBuilder.buildConstant(LLT::scalar(PtrTy.getSizeInBits()), i);
     auto Addr0 = MIRBuilder.buildPtrAdd(PtrTy, Base0, Off);
     auto Addr1 = MIRBuilder.buildPtrAdd(PtrTy, Base1, Off);
     auto AddrDst = MIRBuilder.buildPtrAdd(PtrTy, BaseDst, Off);
 
-    auto A = MIRBuilder.buildLoad(EltTy, Addr0, Ptr0.getWithOffset(i), Align(1));
-    auto B = MIRBuilder.buildLoad(EltTy, Addr1, Ptr1.getWithOffset(i), Align(1));
+    auto A =
+        MIRBuilder.buildLoad(EltTy, Addr0, Ptr0.getWithOffset(i), Align(1));
+    auto B =
+        MIRBuilder.buildLoad(EltTy, Addr1, Ptr1.getWithOffset(i), Align(1));
     auto Prod = MIRBuilder.buildMul(EltTy, A, B);
     MIRBuilder.buildStore(Prod, AddrDst, PtrDst.getWithOffset(i), Align(1));
   }
