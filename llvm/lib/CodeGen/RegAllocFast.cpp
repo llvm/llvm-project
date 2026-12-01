@@ -1614,8 +1614,8 @@ void RegAllocFastImpl::findAndSortDefOperandIndexes(const MachineInstr &MI) {
 
     // Identify regclass that are easy to use up completely just in this
     // instruction.
-    unsigned ClassSize0 = RegClassInfo->getOrder(&RC0).size();
-    unsigned ClassSize1 = RegClassInfo->getOrder(&RC1).size();
+    unsigned ClassSize0 = RegClassInfo->getNumDisjointRegs(&RC0);
+    unsigned ClassSize1 = RegClassInfo->getNumDisjointRegs(&RC1);
 
     bool SmallClass0 = ClassSize0 < RegClassDefCounts[RC0.getID()];
     bool SmallClass1 = ClassSize1 < RegClassDefCounts[RC1.getID()];

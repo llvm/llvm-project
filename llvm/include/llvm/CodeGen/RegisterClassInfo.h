@@ -35,6 +35,7 @@ class RegisterClassInfo {
   struct RCInfo {
     unsigned Tag = 0;
     unsigned NumRegs = 0;
+    unsigned NumDisjointRegs = 0;
     bool ProperSubClass = false;
     uint8_t MinCost = 0;
     uint16_t LastCostChange = 0;
@@ -121,6 +122,10 @@ public:
   /// registers in RC in the current function.
   unsigned getNumAllocatableRegs(const TargetRegisterClass *RC) const {
     return get(RC).NumRegs;
+  }
+
+  unsigned getNumDisjointRegs(const TargetRegisterClass *RC) const {
+    return get(RC).NumDisjointRegs;
   }
 
   /// getOrder - Returns the preferred allocation order for RC. The order

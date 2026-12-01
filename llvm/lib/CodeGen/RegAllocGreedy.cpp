@@ -465,7 +465,7 @@ unsigned DefaultPriorityAdvisor::getPriority(const LiveInterval &LI) const {
     bool ForceGlobal = RC.GlobalPriority ||
                        (!ReverseLocalAssignment &&
                         (Size / SlotIndex::InstrDist) >
-                            (2 * RegClassInfo.getNumAllocatableRegs(&RC)));
+                            (2 * RegClassInfo.getNumDisjointRegs(&RC)));
     unsigned GlobalBit = 0;
 
     if (Stage == RS_Assign && !ForceGlobal && !LI.empty() &&
