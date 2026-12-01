@@ -401,6 +401,14 @@ bool isReallyAClobber(const Value *Ptr, MemoryDef *Def, AAResults *AA) {
     case Intrinsic::amdgcn_sched_group_barrier:
     case Intrinsic::amdgcn_iglp_opt:
       return false;
+    case Intrinsic::amdgcn_tensor_load_to_lds: {
+      // Reads global memory through its descriptor and writes only LDS.
+      unsigned AS = Ptr->getType()->getPointerAddressSpace();
+      if (AS == AMDGPUAS::GLOBAL_ADDRESS || AS == AMDGPUAS::CONSTANT_ADDRESS ||
+          AS == AMDGPUAS::CONSTANT_ADDRESS_32BIT)
+        return false;
+      break;
+    }
     default:
       break;
     }
