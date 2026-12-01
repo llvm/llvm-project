@@ -20,6 +20,25 @@
 #include "flang/Support/Fortran-features.h"
 #include <optional>
 
+/// Is the actual argument \p arg dynamically optional according to
+/// \p isDynamicallyOptional? A conditional argument (F2023 R1526) is if one of
+/// its consequents is .NIL. or a consequent-arg that is.
+static bool isDynamicallyOptionalArg(
+    const std::optional<Fortran::evaluate::ActualArgument> &arg,
+    llvm::function_ref<bool(const Fortran::lower::SomeExpr &)>
+        isDynamicallyOptional) {
+  if (!arg)
+    return false;
+  if (const Fortran::lower::SomeExpr *expr = arg->UnwrapExpr())
+    return isDynamicallyOptional(*expr);
+  bool result = false;
+  if (const auto *condArg = arg->GetConditionalArg())
+    condArg->ForEachConsequent([&](const auto &consequent) {
+      result |= !consequent || isDynamicallyOptional(consequent->value());
+    });
+  return result;
+}
+
 /// Is this a call to MIN or MAX intrinsic with arguments that may be absent at
 /// runtime? This is a special case because MIN and MAX can have any number of
 /// arguments.
@@ -31,12 +50,10 @@ static bool isMinOrMaxWithDynamicallyOptionalArg(
   std::size_t argSize = args.size();
   if (argSize <= 2)
     return false;
-  for (std::size_t i = 2; i < argSize; ++i) {
-    if (auto *expr =
-            Fortran::evaluate::UnwrapExpr<Fortran::lower::SomeExpr>(args[i]))
-      if (Fortran::evaluate::MayBePassedAsAbsentOptional(*expr))
-        return true;
-  }
+  for (std::size_t i = 2; i < argSize; ++i)
+    if (isDynamicallyOptionalArg(
+            args[i], Fortran::evaluate::MayBePassedAsAbsentOptional))
+      return true;
   return false;
 }
 
@@ -47,9 +64,8 @@ static bool isIshftcWithDynamicallyOptionalArg(
     llvm::StringRef name, const Fortran::evaluate::ProcedureRef &procRef) {
   if (name != "ishftc" || procRef.arguments().size() < 3)
     return false;
-  auto *expr = Fortran::evaluate::UnwrapExpr<Fortran::lower::SomeExpr>(
-      procRef.arguments()[2]);
-  return expr && Fortran::evaluate::MayBePassedAsAbsentOptional(*expr);
+  return isDynamicallyOptionalArg(
+      procRef.arguments()[2], Fortran::evaluate::MayBePassedAsAbsentOptional);
 }
 
 /// Is this a call to ASSOCIATED where the TARGET is an OPTIONAL (but not a
@@ -67,12 +83,12 @@ static bool isAssociatedWithDynamicallyOptionalArg(
     llvm::StringRef name, const Fortran::evaluate::ProcedureRef &procRef) {
   if (name != "associated" || procRef.arguments().size() < 2)
     return false;
-  auto *expr = Fortran::evaluate::UnwrapExpr<Fortran::lower::SomeExpr>(
-      procRef.arguments()[1]);
-  const Fortran::semantics::Symbol *sym{
-      expr ? Fortran::evaluate::UnwrapWholeSymbolOrComponentDataRef(expr)
-           : nullptr};
-  return (sym && Fortran::semantics::IsOptional(*sym));
+  return isDynamicallyOptionalArg(
+      procRef.arguments()[1], [](const Fortran::lower::SomeExpr &expr) {
+        const Fortran::semantics::Symbol *sym{
+            Fortran::evaluate::UnwrapWholeSymbolOrComponentDataRef(expr)};
+        return sym && Fortran::semantics::IsOptional(*sym);
+      });
 }
 
 bool Fortran::lower::intrinsicRequiresCustomOptionalHandling(
@@ -326,6 +342,13 @@ void Fortran::lower::prepareCustomIntrinsicArgument(
     const OperandPrepare &prepareOptionalArgument,
     const OperandPrepareAs &prepareOtherArgument,
     AbstractConverter &converter) {
+  // The preparation callbacks only take expressions.
+  for (const std::optional<Fortran::evaluate::ActualArgument> &arg :
+       procRef.arguments())
+    if (arg && arg->isConditionalArg())
+      TODO(converter.getCurrentLocation(),
+           "conditional argument in MIN, MAX, ISHFTC or ASSOCIATED with "
+           "dynamically optional arguments");
   llvm::StringRef name = intrinsic.name;
   if (name == "min" || name == "max")
     return prepareMinOrMaxArguments(procRef, intrinsic, retTy,

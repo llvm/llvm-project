@@ -1,0 +1,307 @@
+! Test lowering of conditional arguments (F2023 R1526 to R1528) whose
+! consequent-args are scalars of numeric or logical type.
+! RUN: %flang_fc1 -emit-hlfir -o - %s | FileCheck %s
+
+module m
+  implicit none
+  interface
+    subroutine takes_int(x)
+      integer, intent(in) :: x
+    end subroutine
+    subroutine takes_int_inout(x)
+      integer, intent(inout) :: x
+    end subroutine
+    subroutine takes_optional_int(x)
+      integer, intent(in), optional :: x
+    end subroutine
+    subroutine takes_int_value(x)
+      integer, value :: x
+    end subroutine
+    integer function int_func(x)
+      integer, intent(in) :: x
+    end function
+  end interface
+end module
+
+module enum_m
+  implicit none
+  enumeration type :: color
+    enumerator :: red, green, blue
+  end enumeration type
+end module
+
+! The chain yields the address of the chosen variable, which is passed as is.
+! CHECK-LABEL: func.func @_QPtest_simple_intent_in(
+! CHECK-SAME:    %[[FLAG:.*]]: !fir.ref<!fir.logical<4>> {fir.bindc_name = "flag"},
+! CHECK-SAME:    %[[X:.*]]: !fir.ref<i32> {fir.bindc_name = "x"},
+! CHECK-SAME:    %[[Y:.*]]: !fir.ref<i32> {fir.bindc_name = "y"})
+subroutine test_simple_intent_in(flag, x, y)
+  use m
+  logical :: flag
+  integer :: x, y
+  ! CHECK-DAG: %[[FLAG_DECL:.*]]:2 = hlfir.declare %[[FLAG]]
+  ! CHECK-DAG: %[[X_DECL:.*]]:2 = hlfir.declare %[[X]]
+  ! CHECK-DAG: %[[Y_DECL:.*]]:2 = hlfir.declare %[[Y]]
+
+  call takes_int((flag ? x : y))
+  ! CHECK: %[[FLAG_LOAD:.*]] = fir.load %[[FLAG_DECL]]#0
+  ! CHECK: %[[COND:.*]] = fir.convert %[[FLAG_LOAD]] : (!fir.logical<4>) -> i1
+  ! CHECK: %[[ADDR:.*]] = fir.if %[[COND]] -> (!fir.ref<i32>) {
+  ! CHECK:   fir.result %[[X_DECL]]#0 : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[Y_DECL]]#0 : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+end subroutine
+
+! .NIL. makes the chain yield a presence flag too, which guards the
+! preparation of the OPTIONAL dummy argument.
+! CHECK-LABEL: func.func @_QPtest_nil_optional(
+subroutine test_nil_optional(flag, x)
+  use m
+  logical :: flag
+  integer :: x
+  ! CHECK: %[[X:.*]]:2 = hlfir.declare {{.*}}test_nil_optionalEx"
+
+  call takes_optional_int((flag ? x : .NIL.))
+  ! CHECK: %[[RES:.*]]:2 = fir.if %{{.*}} -> (!fir.ref<i32>, i1) {
+  ! CHECK:   %[[TRUE:.*]] = arith.constant true
+  ! CHECK:   fir.result %[[X]]#0, %[[TRUE]] : !fir.ref<i32>, i1
+  ! CHECK: } else {
+  ! CHECK:   %[[ABSENT:.*]] = fir.absent !fir.ref<i32>
+  ! CHECK:   %[[FALSE:.*]] = arith.constant false
+  ! CHECK:   fir.result %[[ABSENT]], %[[FALSE]] : !fir.ref<i32>, i1
+  ! CHECK: }
+  ! CHECK: %[[ARG:.*]] = fir.if %[[RES]]#1 -> (!fir.ref<i32>) {
+  ! CHECK:   fir.result %[[RES]]#0 : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   %[[ABSENT_ARG:.*]] = fir.absent !fir.ref<i32>
+  ! CHECK:   fir.result %[[ABSENT_ARG]] : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: fir.call @_QPtakes_optional_int(%[[ARG]])
+end subroutine
+
+! Each condition after the first is evaluated in the else region of the
+! previous one.
+! CHECK-LABEL: func.func @_QPtest_multi_branch(
+subroutine test_multi_branch(f1, f2, x, y, z)
+  use m
+  logical :: f1, f2
+  integer :: x, y, z
+  ! CHECK-DAG: %[[F1:.*]]:2 = hlfir.declare {{.*}}test_multi_branchEf1"
+  ! CHECK-DAG: %[[F2:.*]]:2 = hlfir.declare {{.*}}test_multi_branchEf2"
+  ! CHECK-DAG: %[[X:.*]]:2 = hlfir.declare {{.*}}test_multi_branchEx"
+  ! CHECK-DAG: %[[Y:.*]]:2 = hlfir.declare {{.*}}test_multi_branchEy"
+  ! CHECK-DAG: %[[Z:.*]]:2 = hlfir.declare {{.*}}test_multi_branchEz"
+
+  call takes_int((f1 ? x : f2 ? y : z))
+  ! CHECK: %[[F1_LOAD:.*]] = fir.load %[[F1]]#0
+  ! CHECK: %[[COND1:.*]] = fir.convert %[[F1_LOAD]] : (!fir.logical<4>) -> i1
+  ! CHECK: %[[ADDR:.*]] = fir.if %[[COND1]] -> (!fir.ref<i32>) {
+  ! CHECK:   fir.result %[[X]]#0 : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   %[[F2_LOAD:.*]] = fir.load %[[F2]]#0
+  ! CHECK:   %[[COND2:.*]] = fir.convert %[[F2_LOAD]] : (!fir.logical<4>) -> i1
+  ! CHECK:   %[[INNER:.*]] = fir.if %[[COND2]] -> (!fir.ref<i32>) {
+  ! CHECK:     fir.result %[[Y]]#0 : !fir.ref<i32>
+  ! CHECK:   } else {
+  ! CHECK:     fir.result %[[Z]]#0 : !fir.ref<i32>
+  ! CHECK:   }
+  ! CHECK:   fir.result %[[INNER]] : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+end subroutine
+
+! An INTENT(INOUT) dummy argument is associated with the chosen variable
+! itself, not with a copy.
+! CHECK-LABEL: func.func @_QPtest_intent_inout(
+subroutine test_intent_inout(flag, x, y)
+  use m
+  logical :: flag
+  integer :: x, y
+  ! CHECK-DAG: %[[X:.*]]:2 = hlfir.declare {{.*}}test_intent_inoutEx"
+  ! CHECK-DAG: %[[Y:.*]]:2 = hlfir.declare {{.*}}test_intent_inoutEy"
+
+  call takes_int_inout((flag ? x : y))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   fir.result %[[X]]#0 : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: fir.call @_QPtakes_int_inout(%[[ADDR]])
+end subroutine
+
+! An expression consequent-arg is evaluated in its region and stored to a
+! temporary.
+! CHECK-LABEL: func.func @_QPtest_expression(
+subroutine test_expression(flag, x, y)
+  use m
+  logical :: flag
+  integer :: x, y
+  ! CHECK-DAG: %[[TMP:.*]] = fir.alloca i32 {{.*}}.cond.arg.tmp
+  ! CHECK-DAG: %[[X:.*]]:2 = hlfir.declare {{.*}}test_expressionEx"
+  ! CHECK-DAG: %[[Y:.*]]:2 = hlfir.declare {{.*}}test_expressionEy"
+
+  call takes_int((flag ? x + 1 : y))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   %[[X_LOAD:.*]] = fir.load %[[X]]#0 : !fir.ref<i32>
+  ! CHECK:   %[[SUM:.*]] = arith.addi %[[X_LOAD]], %{{.*}} : i32
+  ! CHECK:   fir.store %[[SUM]] to %[[TMP]] : !fir.ref<i32>
+  ! CHECK:   fir.result %[[TMP]] : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+end subroutine
+
+! The temporary that a consequent-arg needs is cleaned up in its region.
+! CHECK-LABEL: func.func @_QPtest_cleanup(
+subroutine test_cleanup(flag, x, y)
+  use m
+  logical :: flag
+  integer :: x, y
+  ! CHECK-DAG: %[[TMP:.*]] = fir.alloca i32 {{.*}}.cond.arg.tmp
+  ! CHECK-DAG: %[[Y:.*]]:2 = hlfir.declare {{.*}}test_cleanupEy"
+
+  call takes_int((flag ? int_func(x + 1) : y))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   %[[ASSOC:.*]]:3 = hlfir.associate %{{.*}} {adapt.valuebyref}
+  ! CHECK:   %[[CALL:.*]] = fir.call @_QPint_func(%[[ASSOC]]#0)
+  ! CHECK:   fir.store %[[CALL]] to %[[TMP]] : !fir.ref<i32>
+  ! CHECK:   hlfir.end_associate %[[ASSOC]]#1, %[[ASSOC]]#2 : !fir.ref<i32>, i1
+  ! CHECK:   fir.result %[[TMP]] : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+end subroutine
+
+! A consequent-arg that is an OPTIONAL dummy argument of the caller may be
+! absent (F2023 15.5.2.13 p4), so its presence is tested.
+! CHECK-LABEL: func.func @_QPtest_optional_consequent_arg(
+subroutine test_optional_consequent_arg(flag, opt, y)
+  use m
+  logical :: flag
+  integer, optional :: opt
+  integer :: y
+  ! CHECK-DAG: %[[OPT:.*]]:2 = hlfir.declare {{.*}}test_optional_consequent_argEopt"
+  ! CHECK-DAG: %[[Y:.*]]:2 = hlfir.declare {{.*}}test_optional_consequent_argEy"
+
+  call takes_optional_int((flag ? opt : y))
+  ! CHECK: %[[RES:.*]]:2 = fir.if %{{.*}} -> (!fir.ref<i32>, i1) {
+  ! CHECK:   %[[IS_PRESENT:.*]] = fir.is_present %[[OPT]]#0 : (!fir.ref<i32>) -> i1
+  ! CHECK:   fir.result %[[OPT]]#0, %[[IS_PRESENT]] : !fir.ref<i32>, i1
+  ! CHECK: } else {
+  ! CHECK:   %[[TRUE:.*]] = arith.constant true
+  ! CHECK:   fir.result %[[Y]]#0, %[[TRUE]] : !fir.ref<i32>, i1
+  ! CHECK: }
+  ! CHECK: %[[ARG:.*]] = fir.if %[[RES]]#1 -> (!fir.ref<i32>) {
+  ! CHECK:   fir.result %[[RES]]#0 : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   %[[ABSENT:.*]] = fir.absent !fir.ref<i32>
+  ! CHECK:   fir.result %[[ABSENT]] : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: fir.call @_QPtakes_optional_int(%[[ARG]])
+
+  ! The dummy argument isn't OPTIONAL: no presence flag.
+  call takes_int((flag ? opt : y))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   fir.result %[[OPT]]#0 : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_value(
+subroutine test_value(flag, x, y)
+  use m
+  logical :: flag
+  integer :: x, y
+
+  call takes_int_value((flag ? x : y))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK: }
+  ! CHECK: %[[VALUE:.*]] = fir.load %[[ADDR]] : !fir.ref<i32>
+  ! CHECK: fir.call @_QPtakes_int_value(%[[VALUE]])
+end subroutine
+
+! A VOLATILE consequent-arg makes the address volatile.
+! CHECK-LABEL: func.func @_QPtest_volatile(
+subroutine test_volatile(flag, v, x)
+  use m
+  logical :: flag
+  integer, volatile :: v
+  integer :: x
+  ! CHECK-DAG: %[[V:.*]]:2 = hlfir.declare {{.*}}test_volatileEv"
+  ! CHECK-DAG: %[[X:.*]]:2 = hlfir.declare {{.*}}test_volatileEx"
+
+  call takes_int_value((flag ? v : x))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32, volatile>) {
+  ! CHECK:   fir.result %[[V]]#0 : !fir.ref<i32, volatile>
+  ! CHECK: } else {
+  ! CHECK:   %[[X_VOLATILE:.*]] = fir.volatile_cast %[[X]]#0 : (!fir.ref<i32>) -> !fir.ref<i32, volatile>
+  ! CHECK:   fir.result %[[X_VOLATILE]] : !fir.ref<i32, volatile>
+  ! CHECK: }
+  ! CHECK: %[[VALUE:.*]] = fir.load %[[ADDR]] : !fir.ref<i32, volatile>
+  ! CHECK: fir.call @_QPtakes_int_value(%[[VALUE]])
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_intrinsic(
+subroutine test_intrinsic(flag, x, y, r)
+  logical :: flag
+  integer :: x, y, r
+
+  r = abs((flag ? x : y))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK: }
+  ! CHECK: fir.load %[[ADDR]] : !fir.ref<i32>
+end subroutine
+
+! Y of CMPLX is lowered as a dynamically optional argument: an absent
+! consequent-arg gives a zero imaginary part.
+! CHECK-LABEL: func.func @_QPtest_intrinsic_optional(
+subroutine test_intrinsic_optional(flag, x, y, yopt, z)
+  logical :: flag
+  real :: x, y
+  real, optional :: yopt
+  complex :: z
+  ! CHECK-DAG: %[[Y:.*]]:2 = hlfir.declare {{.*}}test_intrinsic_optionalEy"
+  ! CHECK-DAG: %[[YOPT:.*]]:2 = hlfir.declare {{.*}}test_intrinsic_optionalEyopt"
+
+  z = cmplx(x, (flag ? yopt : y))
+  ! CHECK: %[[RES:.*]]:2 = fir.if %{{.*}} -> (!fir.ref<f32>, i1) {
+  ! CHECK:   %[[IS_PRESENT:.*]] = fir.is_present %[[YOPT]]#0 : (!fir.ref<f32>) -> i1
+  ! CHECK:   fir.result %[[YOPT]]#0, %[[IS_PRESENT]] : !fir.ref<f32>, i1
+  ! CHECK: } else {
+  ! CHECK:   %[[TRUE:.*]] = arith.constant true
+  ! CHECK:   fir.result %[[Y]]#0, %[[TRUE]] : !fir.ref<f32>, i1
+  ! CHECK: }
+  ! CHECK: %[[IMAG:.*]] = fir.if %[[RES]]#1 -> (f32) {
+  ! CHECK:   %[[VALUE:.*]] = fir.load %[[RES]]#0 : !fir.ref<f32>
+  ! CHECK:   fir.result %[[VALUE]] : f32
+  ! CHECK: } else {
+  ! CHECK:   %[[ZERO:.*]] = arith.constant 0.000000e+00 : f32
+  ! CHECK:   fir.result %[[ZERO]] : f32
+  ! CHECK: }
+  ! CHECK: fir.insert_value %{{.*}}, %[[IMAG]], [1 : index]
+end subroutine
+
+! STAT of NEXT is assigned through the chosen variable.
+! CHECK-LABEL: func.func @_QPtest_next_stat(
+subroutine test_next_stat(flag, c, r, s1, s2)
+  use enum_m
+  logical :: flag
+  type(color) :: c, r
+  integer :: s1, s2
+  ! CHECK-DAG: %[[S1:.*]]:2 = hlfir.declare {{.*}}test_next_statEs1"
+  ! CHECK-DAG: %[[S2:.*]]:2 = hlfir.declare {{.*}}test_next_statEs2"
+
+  r = next(c, stat=(flag ? s1 : s2))
+  ! CHECK: %[[STAT:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   fir.result %[[S1]]#0 : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[S2]]#0 : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: hlfir.assign %{{.*}} to %[[STAT]] : i32, !fir.ref<i32>
+end subroutine
