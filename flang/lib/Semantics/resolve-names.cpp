@@ -11250,7 +11250,7 @@ void ResolveNamesVisitor::FinishSpecificationPart(
       ApplyAlignDirective(*name, *symbol, value);
     } else {
       context().Warn(common::UsageWarning::IgnoredDirective, name->source,
-          "!DIR$ ALIGN is ignored for '%s' because it is not declared in this scoping unit"_warn_en_US,
+          "!DIR$ ALIGN is ignored for '%s' because it is not declared in this specification part"_warn_en_US,
           name->source);
     }
   }
@@ -11280,14 +11280,6 @@ void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
 void ResolveNamesVisitor::ApplyAlignDirective(
     const parser::Name &name, Symbol &symbol, std::uint64_t value) {
   Resolve(name, &symbol);
-  ConvertToObjectEntity(symbol);
-  auto *object{symbol.detailsIf<ObjectEntityDetails>()};
-  if (!object) {
-    context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-        "!DIR$ ALIGN is ignored for '%s' because it is not a variable"_warn_en_US,
-        name.source);
-    return;
-  }
   // Detect duplicate (via iter->second) and the first use. Note that multiple
   // align directives with the same alignment value are allowed.
   auto [iter, isFirstRequest]{
@@ -11297,20 +11289,30 @@ void ResolveNamesVisitor::ApplyAlignDirective(
         "'%s' already has a different !DIR$ ALIGN alignment"_err_en_US);
     return;
   }
-  // An object gets one warning, however many directives name it.
+  // A name gets one warning, however many directives name it.
   auto ignore{[&](parser::MessageFixedText &&text) {
     if (isFirstRequest) {
       context().Warn(common::UsageWarning::IgnoredDirective, name.source,
           std::move(text), name.source);
     }
   }};
-  // The directive does not apply to the first five kinds of object.
+  // An ignored request must not change what the name is: a dummy argument
+  // that has only a type so far may still turn out to be a procedure. So
+  // these two are tested before the name is made an object.
   if (IsDummy(symbol)) {
     ignore(
         "!DIR$ ALIGN is ignored for '%s' because it is a dummy argument"_warn_en_US);
+    return;
   } else if (IsFunctionResult(symbol)) {
     ignore(
         "!DIR$ ALIGN is ignored for '%s' because it is a function result"_warn_en_US);
+    return;
+  }
+  ConvertToObjectEntity(symbol);
+  auto *object{symbol.detailsIf<ObjectEntityDetails>()};
+  if (!object) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is not a variable"_warn_en_US);
   } else if (IsNamedConstant(symbol)) {
     ignore(
         "!DIR$ ALIGN is ignored for '%s' because it is a named constant"_warn_en_US);
@@ -11326,13 +11328,14 @@ void ResolveNamesVisitor::ApplyAlignDirective(
     ignore(
         "!DIR$ ALIGN is ignored for '%s' because it is in COMMON or EQUIVALENCE storage"_warn_en_US);
   } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
-    // The storage of a CUDA Fortran variable, of a BIND(C) variable, and of
-    // an ALLOCATABLE or POINTER object is not aligned yet. A local variable
-    // of a device subprogram gets the DEVICE attribute implicitly, after the
-    // specification part.
+    // The storage of a CUDA Fortran variable is not aligned yet. A local
+    // variable of a device subprogram gets the DEVICE attribute implicitly,
+    // after the specification part.
     ignore(
         "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US);
   } else if (symbol.attrs().test(Attr::BIND_C)) {
+    // Neither is the storage of a BIND(C) variable, or of an ALLOCATABLE or
+    // POINTER object.
     ignore(
         "!DIR$ ALIGN is not yet implemented for BIND(C) variable '%s' and was ignored"_warn_en_US);
   } else if (IsAllocatableOrPointer(symbol)) {
@@ -11717,8 +11720,13 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
                  std::get_if<parser::CompilerDirective::Align>(&x.u)}) {
     // !DIR$ ALIGN(n) :: names -- request an alignment for each named object.
     if (currScope().IsTopLevel()) {
-      Say(x.source,
-          "!DIR$ ALIGN directive must appear in a program unit"_err_en_US);
+      // No scope contains the source of a directive outside every program
+      // unit, and context().Warn() needs one.
+      if (context().ShouldWarn(common::UsageWarning::IgnoredDirective)) {
+        Say(x.source,
+            "!DIR$ ALIGN directive is ignored because it is not in a program unit"_warn_en_US)
+            .set_usageWarning(common::UsageWarning::IgnoredDirective);
+      }
       return;
     } else if (!inSpecificationPart_) {
       context().Warn(common::UsageWarning::IgnoredDirective, x.source,
