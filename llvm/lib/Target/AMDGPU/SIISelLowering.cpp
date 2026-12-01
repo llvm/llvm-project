@@ -9428,12 +9428,12 @@ SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
     return Op;
 
   // Values that are guaranteed to stay in SGPRs. A readfirstlane on them is
-  // redundant and needlessly constrains the result to sreg_32_xm0. This also
-  // keeps the lowering idempotent, since it may run again on the same node.
-  // Every register accepted by read_register is an SGPR. Live-in vregs (inreg
+  // redundant and needlessly constrains the result to sreg_32_xm0. Every
+  // register accepted by read_register is an SGPR. Live-in vregs (inreg
   // arguments) are copies of physical SGPRs, and glued CopyFromReg nodes are
   // inline asm or call outputs; their register class cannot be changed later.
   auto IsKnownSGPRValue = [&](SDValue V) {
+    V = peekThroughBitcasts(V);
     if (isa<ConstantSDNode, ConstantFPSDNode, FrameIndexSDNode>(V) ||
         V.getOpcode() == ISD::READ_REGISTER)
       return true;
@@ -9459,7 +9459,16 @@ SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
     Register Reg = cast<RegisterSDNode>(N->getOperand(1))->getReg();
     SDValue SrcVal = N->getOperand(2);
 
-    if (SGPRInputRegs.count(Reg) && !IsKnownSGPRValue(SrcVal)) {
+    // This lowering may run again on the same node, so it must recognize its
+    // own output. A readfirstlane wider than 32 bits is legalized to a
+    // BUILD_VECTOR of 32-bit readfirstlanes, bitcast back to the original type
+    // if needed.
+    SDValue Src = peekThroughBitcasts(SrcVal);
+    bool IsKnownSGPR = Src.getOpcode() == ISD::BUILD_VECTOR
+                           ? all_of(Src->op_values(), IsKnownSGPRValue)
+                           : IsKnownSGPRValue(Src);
+
+    if (SGPRInputRegs.count(Reg) && !IsKnownSGPR) {
       SDValue ReadFirstLaneID =
           DAG.getTargetConstant(Intrinsic::amdgcn_readfirstlane, DL, MVT::i32);
       SDValue ReadFirstLane =

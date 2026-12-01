@@ -146,88 +146,56 @@ define amdgpu_kernel void @partial_no_vgprs_last_sgpr_spill(ptr addrspace(1) %ou
 ; GCN-NEXT:    s_mov_b32 s20, s19
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 2
 ; GCN-NEXT:    s_mov_b32 s20, s18
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s21, v0
 ; GCN-NEXT:    s_mov_b32 s20, s17
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s22, v0
 ; GCN-NEXT:    s_mov_b32 s20, s16
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s23, v0
 ; GCN-NEXT:    s_mov_b32 s20, s15
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s24, v0
 ; GCN-NEXT:    s_mov_b32 s20, s14
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s25, v0
 ; GCN-NEXT:    s_mov_b32 s20, s13
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 vcc_lo, v0
 ; GCN-NEXT:    s_mov_b32 s20, s12
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 vcc_hi, v0
 ; GCN-NEXT:    s_mov_b32 s20, s11
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 3
 ; GCN-NEXT:    s_mov_b32 s20, s10
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 4
 ; GCN-NEXT:    s_mov_b32 s20, s9
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 5
 ; GCN-NEXT:    s_mov_b32 s20, s8
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 6
 ; GCN-NEXT:    s_mov_b32 s20, s7
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 7
 ; GCN-NEXT:    s_mov_b32 s20, s6
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 8
 ; GCN-NEXT:    s_mov_b32 s20, s5
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    ; kill: def $sgpr4 killed $sgpr4 def $sgpr4_sgpr5_sgpr6_sgpr7_sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15_sgpr16_sgpr17_sgpr18_sgpr19
@@ -291,87 +259,55 @@ define amdgpu_kernel void @partial_no_vgprs_last_sgpr_spill(ptr addrspace(1) %ou
 ; GCN-NEXT:    s_mov_b32 s20, s19
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 25
 ; GCN-NEXT:    s_mov_b32 s20, s18
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s21, v0
 ; GCN-NEXT:    s_mov_b32 s20, s17
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s22, v0
 ; GCN-NEXT:    s_mov_b32 s20, s16
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s23, v0
 ; GCN-NEXT:    s_mov_b32 s20, s15
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s24, v0
 ; GCN-NEXT:    s_mov_b32 s20, s14
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s25, v0
 ; GCN-NEXT:    s_mov_b32 s20, s13
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 vcc_lo, v0
 ; GCN-NEXT:    s_mov_b32 s20, s12
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 vcc_hi, v0
 ; GCN-NEXT:    s_mov_b32 s20, s11
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 26
 ; GCN-NEXT:    s_mov_b32 s20, s10
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 27
 ; GCN-NEXT:    s_mov_b32 s20, s9
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 28
 ; GCN-NEXT:    s_mov_b32 s20, s8
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 29
 ; GCN-NEXT:    s_mov_b32 s20, s7
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 30
 ; GCN-NEXT:    s_mov_b32 s20, s6
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 31
 ; GCN-NEXT:    s_mov_b32 s20, s5
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    ; kill: def $sgpr4 killed $sgpr4 def $sgpr4_sgpr5_sgpr6_sgpr7_sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15_sgpr16_sgpr17_sgpr18_sgpr19
@@ -435,87 +371,55 @@ define amdgpu_kernel void @partial_no_vgprs_last_sgpr_spill(ptr addrspace(1) %ou
 ; GCN-NEXT:    s_mov_b32 s20, s19
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 48
 ; GCN-NEXT:    s_mov_b32 s20, s18
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s21, v0
 ; GCN-NEXT:    s_mov_b32 s20, s17
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s22, v0
 ; GCN-NEXT:    s_mov_b32 s20, s16
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s23, v0
 ; GCN-NEXT:    s_mov_b32 s20, s15
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s24, v0
 ; GCN-NEXT:    s_mov_b32 s20, s14
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s25, v0
 ; GCN-NEXT:    s_mov_b32 s20, s13
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 vcc_lo, v0
 ; GCN-NEXT:    s_mov_b32 s20, s12
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 vcc_hi, v0
 ; GCN-NEXT:    s_mov_b32 s20, s11
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 49
 ; GCN-NEXT:    s_mov_b32 s20, s10
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 50
 ; GCN-NEXT:    s_mov_b32 s20, s9
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 51
 ; GCN-NEXT:    s_mov_b32 s20, s8
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 52
 ; GCN-NEXT:    s_mov_b32 s20, s7
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 53
 ; GCN-NEXT:    s_mov_b32 s20, s6
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
 ; GCN-NEXT:    v_writelane_b32 v23, s20, 54
 ; GCN-NEXT:    s_mov_b32 s20, s5
 ; GCN-NEXT:    v_mov_b32_e32 v0, s20
 ; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s20
-; GCN-NEXT:    v_readfirstlane_b32 s20, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    ; kill: def $sgpr4 killed $sgpr4 def $sgpr4_sgpr5_sgpr6_sgpr7_sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15_sgpr16_sgpr17_sgpr18_sgpr19
@@ -589,88 +493,56 @@ define amdgpu_kernel void @partial_no_vgprs_last_sgpr_spill(ptr addrspace(1) %ou
 ; GCN-NEXT:    s_mov_b64 exec, s[26:27]
 ; GCN-NEXT:    s_mov_b32 s4, s23
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s6, v0
 ; GCN-NEXT:    s_mov_b32 s4, s22
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s7, v0
 ; GCN-NEXT:    s_mov_b32 s4, s21
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s24, v0
 ; GCN-NEXT:    s_mov_b32 s4, s20
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s25, v0
 ; GCN-NEXT:    s_mov_b32 s4, s19
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 vcc_lo, v0
 ; GCN-NEXT:    s_mov_b32 s4, s18
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 vcc_hi, v0
 ; GCN-NEXT:    s_mov_b32 s4, s17
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_writelane_b32 v22, s4, 7
 ; GCN-NEXT:    s_mov_b32 s4, s16
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s5, v0
 ; GCN-NEXT:    s_mov_b32 s4, s15
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_writelane_b32 v22, s4, 8
 ; GCN-NEXT:    s_mov_b32 s4, s14
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_writelane_b32 v22, s4, 9
 ; GCN-NEXT:    s_mov_b32 s4, s13
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_writelane_b32 v22, s4, 10
 ; GCN-NEXT:    s_mov_b32 s4, s12
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_writelane_b32 v22, s4, 11
 ; GCN-NEXT:    s_mov_b32 s4, s11
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_writelane_b32 v22, s4, 12
 ; GCN-NEXT:    s_mov_b32 s4, s10
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_writelane_b32 v22, s4, 13
 ; GCN-NEXT:    s_mov_b32 s4, s9
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s8
-; GCN-NEXT:    v_readfirstlane_b32 s8, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s8
 ; GCN-NEXT:    v_readfirstlane_b32 s8, v0
 ; GCN-NEXT:    ; kill: def $sgpr8 killed $sgpr8 def $sgpr8_sgpr9_sgpr10_sgpr11_sgpr12_sgpr13_sgpr14_sgpr15_sgpr16_sgpr17_sgpr18_sgpr19_sgpr20_sgpr21_sgpr22_sgpr23
@@ -721,10 +593,6 @@ define amdgpu_kernel void @partial_no_vgprs_last_sgpr_spill(ptr addrspace(1) %ou
 ; GCN-NEXT:    s_mov_b32 s6, s5
 ; GCN-NEXT:    v_mov_b32_e32 v0, s6
 ; GCN-NEXT:    v_readfirstlane_b32 s6, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s6
-; GCN-NEXT:    v_readfirstlane_b32 s6, v0
-; GCN-NEXT:    v_mov_b32_e32 v0, s4
-; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    v_readfirstlane_b32 s4, v0
 ; GCN-NEXT:    ; kill: def $sgpr4 killed $sgpr4 def $sgpr4_sgpr5
