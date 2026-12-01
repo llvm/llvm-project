@@ -12,15 +12,94 @@
 
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCOpsInterfaces.h"
 
+#include "flang/Optimizer/Analysis/AliasAnalysis.h"
 #include "flang/Optimizer/Dialect/CUF/Attributes/CUFAttr.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
+#include "flang/Optimizer/Dialect/FIROpsSupport.h"
+#include "flang/Optimizer/Dialect/FortranVariableInterface.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/Support/InternalNames.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 
 namespace fir::acc {
+
+// F2023 15.5.2.5 paragraph 11: a procedure must not use the address of an
+// actual after returning when that actual is a variable that is neither
+// TARGET nor POINTER, is not accessible from an internal procedure, and
+// cannot be accessed by pending asynchronous input/output or by means
+// outside the program.
+static bool isAddressNotCapturedByCalls(mlir::Value v) {
+  auto varIface = v.getDefiningOp<fir::FortranVariableOpInterface>();
+  if (!varIface)
+    return false;
+
+  fir::AliasAnalysis aliasAnalysis;
+  fir::AliasAnalysis::Source source = aliasAnalysis.getSource(
+      v, /*getLastInstantiationPoint=*/true, /*collectScopedOrigins=*/false);
+
+  constexpr fir::FortranVariableFlagsEnum externalAccessFlags =
+      fir::FortranVariableFlagsEnum::asynchronous |
+      fir::FortranVariableFlagsEnum::fortran_volatile;
+  auto hasExternalAccess = [&](fir::FortranVariableOpInterface iface) {
+    std::optional<fir::FortranVariableFlagsEnum> attrs =
+        iface.getFortranAttrs();
+    return attrs && bitEnumContainsAny(*attrs, externalAccessFlags);
+  };
+  if (hasExternalAccess(varIface))
+    return false;
+  // A designator such as hlfir.designate usually does not carry the
+  // attributes of the variable it designates, so also read them from the
+  // declaration that the alias analysis reached.
+  if (auto declIface = mlir::dyn_cast_or_null<fir::FortranVariableOpInterface>(
+          source.origin.instantiationPoint))
+    if (hasExternalAccess(declIface))
+      return false;
+
+  return source.isFortranUserVariable() && !source.isTargetOrPointer() &&
+         source.kind != fir::AliasAnalysis::SourceKind::HostAssoc &&
+         !source.isCapturedInInternalProcedure;
+}
+
+// A fir.call of a Fortran source procedure: bind(c), a procedure symbol, or a
+// callee whose fir.internal_name is a procedure. An indirect call is not.
+static bool isCallToFortranUserProcedure(fir::CallOp call) {
+  if (fir::hasBindcAttr(call))
+    return true;
+  std::optional<mlir::SymbolRefAttr> callee = call.getCallee();
+  if (!callee)
+    return false;
+  llvm::StringRef calleeName = callee->getLeafReference().getValue();
+  if (fir::NameUniquer::deconstruct(calleeName).first ==
+      fir::NameUniquer::NameKind::PROCEDURE)
+    return true;
+  mlir::Operation *symTabOp = mlir::SymbolTable::getNearestSymbolTable(call);
+  if (!symTabOp)
+    return false;
+  auto funcOp = mlir::SymbolTable(symTabOp).lookup<mlir::FunctionOpInterface>(
+      callee->getLeafReference());
+  if (!funcOp)
+    return false;
+  auto internalName = funcOp->getAttrOfType<mlir::StringAttr>(
+      fir::getInternalFuncNameAttrName());
+  return internalName &&
+         fir::NameUniquer::deconstruct(internalName.getValue()).first ==
+             fir::NameUniquer::NameKind::PROCEDURE;
+}
+
+bool CallModel::isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
+                                     mlir::Value address) const {
+  auto call = mlir::cast<fir::CallOp>(op);
+  if (!llvm::is_contained(call.getArgOperands(), address))
+    return false;
+  if (!isCallToFortranUserProcedure(call))
+    return false;
+  return isAddressNotCapturedByCalls(tracked);
+}
+
 namespace detail {
 
 void verifyFortranObjectViewResult(mlir::Operation *op,

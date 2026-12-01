@@ -58,6 +58,12 @@ struct PartialEntityAccessModel<hlfir::DeclareOp>
   bool isCompleteView(mlir::Operation *op) const;
 };
 
+struct CallModel
+    : public mlir::acc::CallOpInterface::ExternalModel<CallModel, fir::CallOp> {
+  bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
+                            mlir::Value address) const;
+};
+
 /// fir.store writes its value operand through its memory operand.
 struct StoreLikeModel
     : public mlir::acc::StoreLikeOpInterface::ExternalModel<StoreLikeModel,

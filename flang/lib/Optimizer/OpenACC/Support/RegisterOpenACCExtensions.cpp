@@ -59,6 +59,7 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         OutlineIdentityOperandDeclareModel<fir::DeclareOp>>(*ctx);
 
     fir::StoreOp::attachInterface<StoreLikeModel>(*ctx);
+    fir::CallOp::attachInterface<CallModel>(*ctx);
     fir::AddrOfOp::attachInterface<AddressOfGlobalModel>(*ctx);
     fir::GlobalOp::attachInterface<GlobalVariableModel>(*ctx);
 
