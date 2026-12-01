@@ -125,6 +125,10 @@ static cir::StoreOp findDominatingStoreToReturnSlot(cir::LoadOp load) {
   if (!slot.hasNUses(2)) {
     if (isUsedAfter(slot, load))
       return {};
+    // Classic codegen also looks past lifetime.end markers and fake uses
+    // between the store and the load.
+    assert(!cir::MissingFeatures::emitLifetimeMarkers());
+    assert(!cir::MissingFeatures::fakeUseCleanup());
     return getStoreToSlot(load->getPrevNode(), slot);
   }
 
