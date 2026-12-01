@@ -4477,6 +4477,9 @@ bool SPIRVInstructionSelector::selectFreeze(Register ResVReg,
     case SPIRV::OpUndef:
       Reg = Def->getOperand(1).getReg();
       break;
+    case TargetOpcode::G_IMPLICIT_DEF:
+      Reg = GR.getSPIRVTypeID(ResType);
+      break;
     }
     unsigned DestOpCode;
     if (Reg.isValid()) {

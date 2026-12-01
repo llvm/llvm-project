@@ -5,8 +5,8 @@
 ; CHECK-DAG: %[[ShortTy:.*]] = OpTypeInt 16 0
 ; CHECK-DAG: %[[IntTy:.*]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[Undef16:.*]] = OpUndef %[[ShortTy]]
-; CHECK-DAG: %[[Undef32:.*]] = OpUndef %[[IntTy]]
-; CHECK-DAG: %[[UndefFloat:.*]] = OpUndef %[[FloatTy]]
+; CHECK-DAG: %[[Null32:.*]] = OpConstantNull %[[IntTy]]
+; CHECK-DAG: %[[NullFloat:.*]] = OpConstantNull %[[FloatTy]]
 ; CHECK-DAG: %[[Const100:.*]] = OpConstant %[[IntTy]] 100
 
 define spir_func i16 @test_nil0(i16 %arg2) {
@@ -21,12 +21,14 @@ entry:
 
 define spir_func i32 @test_nil1() {
 entry:
+; CHECK: OpReturnValue %[[Null32]]
   %nil1 = freeze i32 undef
   ret i32 %nil1
 }
 
 define spir_func float @test_nil2() {
 entry:
+; CHECK: OpReturnValue %[[NullFloat]]
   %nil2 = freeze float poison
   ret float %nil2
 }
