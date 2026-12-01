@@ -158,6 +158,9 @@ private:
 
     /// Current live-ins and live-outs for each region.
     MutableArrayRef<GCNRPTracker::LiveRegSet> LiveIns, LiveOuts;
+    /// Parent block of each region. Recorded at construction, since regions
+    /// may later become empty and no longer have an instruction to query.
+    SmallVector<MachineBasicBlock *> RegionMBBs;
     /// Scaled per-region execution frequencies. 0 when unknown.
     SmallVector<uint64_t> Frequencies;
     /// Scaled minimum and maximum observed frequencies.

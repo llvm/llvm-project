@@ -76,8 +76,10 @@ GCNRematStrategy::RematRegions::RematRegions(
   // high to avoid overflow/underflow when combining them.
   MinFreq = MBFI.getEntryFreq().getFrequency();
   MaxFreq = 0;
+  RegionMBBs.reserve(Regions.size());
   for (unsigned RegionIdx : seq(Regions.size())) {
     MachineBasicBlock *MBB = Regions[RegionIdx].first->getParent();
+    RegionMBBs.push_back(MBB);
     uint64_t BlockFreq = MBFI.getBlockFreq(MBB).getFrequency();
     Frequencies[RegionIdx] = BlockFreq;
     if (BlockFreq && BlockFreq < MinFreq)
@@ -138,8 +140,23 @@ GCNRematStrategy::RematRegions::refreshLiveMaps(Register Reg,
     // debug instructions.
     MachineBasicBlock::iterator FirstMI =
         skipDebugInstructionsForward(RegionBegin, RegionEnd);
-    if (FirstMI == RegionEnd)
+    if (FirstMI == RegionEnd) {
+      // Live-ins and live-outs of an empty region are the same: the registers
+      // live just before the next non-debug instruction, or out of the block.
+      MachineBasicBlock *MBB = RegionMBBs[I];
+      MachineBasicBlock::iterator NextMI =
+          skipDebugInstructionsForward(RegionEnd, MBB->end());
+      SlotIndex Idx = NextMI == MBB->end()
+                          ? LIS.getSlotIndexes()->getMBBLastIdx(MBB)
+                          : LIS.getInstructionIndex(*NextMI).getBaseIndex();
+      if (LaneBitmask Mask = getLiveLaneMask(LI, Idx, MRI); Mask.any()) {
+        if (!LiveIns[I].contains(Reg) || !LiveOuts[I].contains(Reg))
+          NewlyLive.set(I);
+        LiveIns[I][Reg] = Mask;
+        LiveOuts[I][Reg] = Mask;
+      }
       continue;
+    }
     SlotIndex LiveInIdx = LIS.getInstructionIndex(*FirstMI).getBaseIndex();
     if (LaneBitmask Mask = getLiveLaneMask(LI, LiveInIdx, MRI); Mask.any()) {
       if (!LiveIns[I].contains(Reg))
