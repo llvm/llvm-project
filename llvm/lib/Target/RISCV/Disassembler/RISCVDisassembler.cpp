@@ -129,6 +129,8 @@ static DecodeStatus DecodeSingleRegister(MCInst &Inst,
   return MCDisassembler::Success;
 }
 
+// Must be in the anonymous namespace so it forms an overload set with the
+// 4-argument DecodeSPRegClassByHwMode emitted inside `namespace {` by TableGen.
 namespace {
 DecodeStatus DecodeSPRegClassByHwMode(MCInst &Inst,
                                       const MCDisassembler *Decoder) {
@@ -658,19 +660,16 @@ static constexpr DecoderListEntry DecoderList16[]{
      "Xqccmt (Qualcomm 16-bit Table Jump Instructions)"},
     {DecoderTableXwchc16, {RISCV::FeatureVendorXwchc}, "WCH QingKe XW"},
     // Standard Extensions
-    // RVY instructions remap Zcf (RVY32) or Zcd (RVY64) encodings.
-    {DecoderTableRVY32Only16,
-     {RISCV::FeatureStdExtY},
-     "RVY32-only 16-bit instructions"},
-    {DecoderTableRVY64Only16,
-     {RISCV::FeatureStdExtY},
-     "RVY64-only 16-bit instructions"},
     {DecoderTable16, {}, "standard 16-bit instructions"},
     {DecoderTableRV32Only16, {}, "RV32-only 16-bit instructions"},
     // Zc* instructions incompatible with Zcf or Zcd
     {DecoderTableZcOverlap16,
      {},
      "ZcOverlap (16-bit Instructions overlapping with Zcf/Zcd)"},
+    // RVY instructions incompatible with Zcf/Zclsd (RV32) or Zcd/Zcm* (RV64)
+    {DecoderTableRVY16,
+     {},
+     "RVY (16-bit Instructions overlapping with Zcf/Zcd/Zc*)"},
 };
 
 DecodeStatus RISCVDisassembler::getInstruction16(MCInst &MI, uint64_t &Size,

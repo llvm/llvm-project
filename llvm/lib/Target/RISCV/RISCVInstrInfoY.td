@@ -146,6 +146,7 @@ def YHIR : RVY_r_xy<0b00111, "yhir">;
 def YEQ : RVY_rr<0b0000110, "yeq", GPR, YGPR, YGPR>;
 def YSS : RVY_rr<0b0001110, "yss", GPR, YGPR, YGPR>;
 def YAMASK : RVY_r_xx<0b00000, "yamask">;
+
 //
 // Instructions to Load and Store Capability Data
 //
@@ -161,7 +162,7 @@ def SY : Store_rri<0b010, "sy", YGPR, opcode=OPC_RVY_A>,
 //
 let Predicates = [HasStdExtZca, HasStdExtYCapMode, IsRV32] in {
 // DecoderNamespace needed since RVY32 reuses Zcf/Zclsd encodings
-let DecoderNamespace = "RVY32Only" in {
+let DecoderNamespace = "RVY" in {
 def C_LY_RV32 : CLoad_ri<0b011, "c.ly", YGPRC, uimm8_lsb000>,
                 Sched<[/* TODO: WriteLDY, */ ReadMemBase]> {
   bits<8> imm;
@@ -182,7 +183,8 @@ def C_SYSP_RV32 : CStackStore<0b111, "c.sysp", YGPR, uimm9_lsb000>,
                   Sched<[/* TODO: WriteSTY, */ ReadStoreData, ReadMemBase]> {
   let Inst{9-7} = imm{8-6};
 }
-} // let DecoderNamespace = "RVY32Only"
+} // let DecoderNamespace = "RVY"
+
 def : CompressPat<(LY YGPRC:$rd, BasePtrC:$rs1, uimm8_lsb000:$imm),
                   (C_LY_RV32 YGPRC:$rd, BasePtrC:$rs1, uimm8_lsb000:$imm)>;
 def : CompressPat<(SY YGPRC:$rs2, BasePtrC:$rs1, uimm8_lsb000:$imm),
@@ -195,7 +197,7 @@ def : CompressPat<(SY YGPR:$rs2, SPMem:$rs1, uimm9_lsb000:$imm),
 
 let Predicates = [HasStdExtZca, HasStdExtYCapMode, IsRV64] in {
 // DecoderNamespace needed since RVY64 reuses Zcd/Zcm* encodings
-let DecoderNamespace = "RVY64Only" in {
+let DecoderNamespace = "RVY" in {
 def C_LY_RV64 : CLoad_ri<0b001, "c.ly", YGPRC, uimm9_lsb0000>,
                 Sched<[/* TODO: WriteLDY, */ ReadMemBase]> {
   bits<9> imm;
@@ -218,7 +220,8 @@ def C_SYSP_RV64 : CStackStore<0b101, "c.sysp", YGPR, uimm10_lsb0000>,
                   Sched<[/* TODO: WriteSTY, */ ReadStoreData, ReadMemBase]> {
   let Inst{10-7} = imm{9-6};
 }
-} // let DecoderNamespace = "RVY64Only"
+} // let DecoderNamespace = "RVY"
+
 def : CompressPat<(LY YGPRC:$rd, BasePtrC:$rs1, uimm9_lsb0000:$imm),
                   (C_LY_RV64 YGPRC:$rd, BasePtrC:$rs1, uimm9_lsb0000:$imm)>;
 def : CompressPat<(SY YGPRC:$rs2, BasePtrC:$rs1, uimm9_lsb0000:$imm),
