@@ -759,9 +759,7 @@ private:
   GenericDeviceTy &Device;
 };
 
-/// A plugin-side context grouping a set of devices. A context owns the
-/// allocations made through it: it keeps a registry of them, which answers
-/// allocation queries and routes frees.
+/// A plugin-side context grouping a set of devices.
 struct PluginContextTy {
   PluginContextTy(GenericPluginTy &Plugin,
                   llvm::ArrayRef<GenericDeviceTy *> Devices)
