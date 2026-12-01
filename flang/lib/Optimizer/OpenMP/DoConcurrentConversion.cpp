@@ -763,11 +763,14 @@ getLoopVariableStorageOps(fir::DoConcurrentOp loop) {
 ///      team (`isSafeToRunPerTeam`);
 ///   4. the computations the loop depends on (typically its bounds), and
 ///      those computing the shape or type parameters of the declarations the
-///      loop uses, have no memory effects. A bound that reads memory (e.g. a
-///      mapped `nn`) would be re-read per thread inside omp.parallel; an
-///      extent loaded for an explicit-shape dummy `a(n)` that the loop uses
-///      hits a device-link miscompile (see the comment in the code). Both
-///      fall back to `parallel do` for now;
+///      loop uses, have no memory effects. The pass copies the loop's own
+///      computations from the target body into omp.parallel
+///      (cloneTargetBodyValuesIntoParallel), so a bound that reads memory
+///      (e.g. a mapped `nn`) would be re-read by every thread, possibly after
+///      an iteration has already written it. Declarations are not copied and
+///      stay in the target body, but an extent loaded for an explicit-shape
+///      dummy `a(n)` that the loop uses hits a device-link miscompile (see the
+///      comment in the code). Both fall back to `parallel do` for now;
 ///   5. ops in the `fir.do_concurrent` wrapper other than the loop variables'
 ///      storage have no memory effects (or are declarations) and do not use
 ///      that storage, so they can be moved into omp.parallel.
@@ -779,7 +782,9 @@ getLoopVariableStorageOps(fir::DoConcurrentOp loop) {
 /// omp.teams is only declarations, constants and shape computations, the
 /// same as lowering produces for the hand-written construct (the loop's own
 /// computations are re-evaluated in omp.parallel and the originals erased;
-/// see cloneTargetBodyValuesIntoParallel).
+/// see cloneTargetBodyValuesIntoParallel). Shape computations that read
+/// memory may remain only for declarations the loop does not use
+/// (condition 4).
 static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
                                  mlir::omp::TargetOp targetOp) {
   if (loop->getParentOp() != targetOp.getOperation())
@@ -1279,10 +1284,9 @@ private:
   /// For a loop converted inside the user's target region (TeamsInUserTarget),
   /// clone into the just-created omp.parallel region every computation from
   /// the target's body whose result the loop uses (typically the loop bounds,
-  /// e.g. conversions of constants; computations that read memory are
-  /// rejected by canEmitTeamsInTarget), and map the originals to the
-  /// clones in \p mapper. The insertion point must be inside the parallel
-  /// region, before the omp.distribute op is created.
+  /// e.g. conversions of constants), and map the originals to the clones in
+  /// \p mapper. The insertion point must be inside the parallel region,
+  /// before the omp.distribute op is created.
   ///
   /// Why: this reproduces where lowering places such computations. For user
   /// code written as `!$omp target` / `!$omp teams` / `!$omp distribute
@@ -1294,16 +1298,25 @@ private:
   /// unoptimized front-end output that OpenMPOpt promotes to Generic-SPMD
   /// during device LTO (flang's default when no -O flag is given), a bound
   /// loaded in the target body reached the loop with a wrong value (writing 40
-  /// of 10000 elements, or a GPU memory access fault). The root cause further
-  /// down the pipeline was not identified; the `parallel do` fallback with the
-  /// same kind of bound is not affected.
+  /// of 10000 elements, or a GPU memory access fault). The `parallel do`
+  /// fallback with the same kind of bound is not affected.
   ///
-  /// Cloning is safe: `canEmitTeamsInTarget` only accepts target bodies
-  /// whose ops, apart from the loop, compute values without writing anything,
-  /// such as constants, conversions and loads of mapped variables. Every
-  /// thread that runs the cloned ops computes the same values, so the results
-  /// do not change. Declarations are not cloned; they only rename mapped
-  /// variables and are used as is.
+  /// The cause is probably the same device-link miscompile described in
+  /// condition 4 of canEmitTeamsInTarget, though this case was not
+  /// investigated as closely: a value computed before omp.teams and used
+  /// inside omp.parallel is passed to the parallel region in memory from
+  /// __kmpc_alloc_shared. OpenMPOpt's SPMD conversion leaves that allocation
+  /// unguarded while guarding the store into it, so every thread allocates
+  /// its own memory but only thread 0 writes the value into its allocation.
+  /// The other threads read an uninitialized value.
+  ///
+  /// Cloning is safe: condition 4 of canEmitTeamsInTarget only accepts
+  /// computations without memory effects here, such as constants and
+  /// conversions; a bound that reads memory makes the pass use the
+  /// `parallel do` fallback instead. Every thread that runs the cloned ops
+  /// therefore computes the same values, so the results do not change.
+  /// Declarations are not cloned; they only rename mapped variables and are
+  /// used as is.
   ///
   /// Returns the original ops that were cloned, in program order. Once the
   /// `fir.do_concurrent` op is erased they normally have no users left, and
