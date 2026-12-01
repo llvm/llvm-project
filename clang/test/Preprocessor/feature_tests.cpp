@@ -1,5 +1,6 @@
 // RUN: %clang_cc1 %s -triple=i686-apple-darwin9 -verify -DVERIFY
 // RUN: %clang_cc1 %s -triple=i686-apple-darwin9 -fms-extensions -DMS -verify -DVERIFY
+// RUN: %clang_cc1 %s -triple=i686-apple-darwin9 -fsycl-is-host -DSYCL -verify -DVERIFY
 
 #ifndef __has_feature
 #error Should have __has_feature
@@ -91,6 +92,14 @@
 #endif
 #elif __has_constexpr_builtin(__builtin_FUNCSIG)
 #error Clang should not have this without '-fms-extensions'
+#endif
+
+#ifdef SYCL
+#if !__has_constexpr_builtin(__builtin_sycl_unique_stable_name)
+#error Clang should have this constexpr builtin
+#endif
+#elif __has_constexpr_builtin(__builtin_sycl_unique_stable_name)
+#error Clang should not have this without SYCL
 #endif
 
 #if __has_constexpr_builtin(__builtin_va_arg)
