@@ -8945,7 +8945,7 @@ void Sema::DeclApplyPragmaWeak(Scope *S, NamedDecl *ND, const WeakInfo &W) {
     PushOnScopeChains(NewD, S);
     CurContext = SavedContext;
     if (!NewD->isInvalidDecl())
-      WeakTopLevelDecl.push_back(NewD);
+      addSynthesizedTopLevelDecl(NewD);
   } else { // just add weak to existing
     ND->addAttr(WeakAttr::CreateImplicit(Context, W.getLocation()));
   }
