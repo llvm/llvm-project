@@ -16059,14 +16059,12 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
         continue;
       }
 
-      // The condition 'trunc x to i1' is equivalent to 'icmp ne (x & 1), 0'.
-      // Use the corresponding SCEV expression, 'icmp ne zext(trunc(x)), 0',
-      // for trunc.
-      if (auto *Trunc = dyn_cast<TruncInst>(Cond)) {
+      // The condition 'trunc x to i1' is equivalent to
+      // 'icmp ne (trunc x to i1), 0'.
+      if (isa<TruncInst>(Cond)) {
         auto Predicate = EnterIfTrue ? CmpInst::ICMP_NE : CmpInst::ICMP_EQ;
-        Type *Ty = Trunc->getOperand(0)->getType();
-        const SCEV *LHS = SE.getZeroExtendExpr(SE.getSCEV(Trunc), Ty);
-        const SCEV *RHS = SE.getConstant(Ty, 0);
+        const SCEV *LHS = SE.getSCEV(Cond);
+        const SCEV *RHS = SE.getConstant(Cond->getType(), 0);
         GuardsToProcess.emplace_back(Predicate, LHS, RHS);
         continue;
       }
@@ -16210,6 +16208,8 @@ const SCEV *ScalarEvolution::LoopGuards::rewrite(
           return SE.getZeroExtendExpr(S, Ty);
         Bitwidth = Bitwidth / 2;
       }
+      if (const SCEV *S = lookup(Op))
+        return SE.getZeroExtendExpr(S, Ty);
 
       return SCEVRewriteVisitor<SCEVLoopGuardRewriter>::visitZeroExtendExpr(
           Expr);
