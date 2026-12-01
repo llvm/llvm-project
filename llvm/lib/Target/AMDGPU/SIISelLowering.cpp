@@ -13120,9 +13120,10 @@ bool SITargetLowering::canTransformPtrArithOutOfBounds(const Function &F,
 // The raw.(t)buffer and struct.(t)buffer intrinsics have two offset args:
 // offset (the offset that is included in bounds checking and swizzling, to be
 // split between the instruction's voffset and immoffset fields) and soffset
-// (the offset that is excluded from bounds checking and swizzling, to go in
-// the instruction's soffset field).  This function takes the first kind of
-// offset and figures out how to split it between voffset and immoffset.
+// (the offset that goes in the instruction's soffset field, and that may be
+// included in bounds checking and swizzling, depending on the architecture).
+// This function takes the first kind of offset and figures out how to split
+// it between voffset and immoffset.
 std::pair<SDValue, SDValue>
 SITargetLowering::splitBufferOffsets(SDValue Offset, SelectionDAG &DAG) const {
   SDLoc DL(Offset);
