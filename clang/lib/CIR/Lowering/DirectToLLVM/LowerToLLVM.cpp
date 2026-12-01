@@ -5180,14 +5180,14 @@ namespace {
 /// goes into that transformation's follow-up.
 class LoopHintConverter {
 public:
-  LoopHintConverter(mlir::MLIRContext *ctx, cir::LoopHintAttr hints)
-      : ctx(ctx), hints(hints) {}
+  LoopHintConverter(mlir::OpBuilder &builder, cir::LoopHintAttr hints)
+      : builder(builder), hints(hints) {}
 
   /// Returns the annotation of the loop. Like classic codegen, a loop that has
   /// hints always gets a node of its own, even when it has no properties, as
   /// is the case for a loop that is jammed into its parent. \p loopID makes the
   /// annotation unique to one loop.
-  mlir::LLVM::LoopAnnotationAttr convert(mlir::Attribute loopID) {
+  mlir::LLVM::LoopAnnotationAttr convert(mlir::DistinctAttr loopID) {
     Fields props;
     props.mustProgress = hints.getMustProgress() != nullptr;
     props.licmDisabled = hints.getLicmDisabled() != nullptr;
@@ -5198,7 +5198,8 @@ public:
     assert(!cir::MissingFeatures::loopParallelAccesses());
 
     bool hasTransforms = false;
-    return createFullUnroll(props, hasTransforms).toAttr(ctx, loopID);
+    return createFullUnroll(props, hasTransforms)
+        .toAttr(builder.getContext(), loopID);
   }
 
 private:
@@ -5265,8 +5266,8 @@ private:
       take(pipelineInterval, other.pipelineInterval);
     }
 
-    mlir::LLVM::LoopAnnotationAttr toAttr(mlir::MLIRContext *ctx,
-                                          mlir::Attribute loopID = {}) const {
+    mlir::LLVM::LoopAnnotationAttr
+    toAttr(mlir::MLIRContext *ctx, mlir::DistinctAttr loopID = {}) const {
       using namespace mlir::LLVM;
       LoopVectorizeAttr vectorize;
       if (vectorizeDisable || vectorizePredicate || vectorizeScalable ||
@@ -5314,12 +5315,11 @@ private:
         pipeline =
             LoopPipelineAttr::get(ctx, pipelineDisable, pipelineInterval);
 
-      mlir::DistinctAttr loopIdDistinct =
-          mlir::cast_if_present<mlir::DistinctAttr>(loopID);
-
+      // Missing startLoc/endLoc.
+      assert(!cir::MissingFeatures::generateDebugInfo());
       return LoopAnnotationAttr::get(
-          ctx, loopIdDistinct, /*disableNonforced=*/{}, vectorize, interleave,
-          unroll, unrollAndJam, licm, distribute, pipeline, /*peeled=*/{},
+          ctx, loopID, /*disableNonforced=*/{}, vectorize, interleave, unroll,
+          unrollAndJam, licm, distribute, pipeline, /*peeled=*/{},
           /*unswitch=*/{},
           mustProgress ? mlir::BoolAttr::get(ctx, true) : mlir::BoolAttr(),
           isVectorized, codeAlign, /*startLoc=*/{}, /*endLoc=*/{},
@@ -5327,16 +5327,9 @@ private:
     }
   };
 
-  mlir::IntegerAttr i32(uint32_t value) const {
-    return mlir::IntegerAttr::get(mlir::IntegerType::get(ctx, 32), value);
-  }
-  mlir::BoolAttr boolAttr(bool value) const {
-    return mlir::BoolAttr::get(ctx, value);
-  }
-
   /// Builds a follow-up from the result of the next transformation.
   mlir::LLVM::LoopAnnotationAttr followup(const Fields &fields) const {
-    return fields.toAttr(ctx);
+    return fields.toAttr(builder.getContext());
   }
 
   Fields createPipelining(const Fields &props, bool &hasTransforms) const {
@@ -5349,11 +5342,11 @@ private:
     Fields args = props;
     if (enabled != true) {
       if (enabled == false)
-        args.pipelineDisable = boolAttr(true);
+        args.pipelineDisable = builder.getBoolAttr(true);
       return args;
     }
 
-    args.pipelineInterval = i32(hints.getPipelineInitiationInterval());
+    args.pipelineInterval = builder.getI32IntegerAttr(hints.getPipelineInitiationInterval());
     // No follow-up: this is the last transformation.
     hasTransforms = true;
     return args;
@@ -5375,15 +5368,15 @@ private:
 
     // Don't unroll an already unrolled loop.
     Fields followupProps = props;
-    followupProps.unrollDisable = boolAttr(true);
+    followupProps.unrollDisable = builder.getBoolAttr(true);
     bool followupHasTransforms = false;
     Fields next = createPipelining(followupProps, followupHasTransforms);
 
     Fields args = props;
     if (hints.getUnrollCount() > 0)
-      args.unrollCount = i32(hints.getUnrollCount());
+      args.unrollCount = builder.getI32IntegerAttr(hints.getUnrollCount());
     if (mode == cir::LoopUnrollMode::Enable)
-      args.unrollDisable = boolAttr(false);
+      args.unrollDisable = builder.getBoolAttr(false);
     if (followupHasTransforms)
       args.unrollFollowup = followup(next);
 
@@ -5403,20 +5396,20 @@ private:
     if (enabled != true) {
       Fields newProps = props;
       if (enabled == false)
-        newProps.unrollAndJamDisable = boolAttr(true);
+        newProps.unrollAndJamDisable = builder.getBoolAttr(true);
       return createPartialUnroll(newProps, hasTransforms);
     }
 
     Fields followupProps = props;
-    followupProps.unrollAndJamDisable = boolAttr(true);
+    followupProps.unrollAndJamDisable = builder.getBoolAttr(true);
     bool followupHasTransforms = false;
     Fields next = createPartialUnroll(followupProps, followupHasTransforms);
 
     Fields args = props;
     if (hints.getUnrollAndJamCount() > 0)
-      args.unrollAndJamCount = i32(hints.getUnrollAndJamCount());
+      args.unrollAndJamCount = builder.getI32IntegerAttr(hints.getUnrollAndJamCount());
     if (mode == cir::LoopUnrollMode::Enable)
-      args.unrollAndJamDisable = boolAttr(false);
+      args.unrollAndJamDisable = builder.getBoolAttr(false);
     if (followupHasTransforms)
       args.unrollAndJamFollowup = followup(next);
 
@@ -5424,14 +5417,13 @@ private:
     // one into the ones before and after the jam, like classic codegen does,
     // so the latter are what is left to do to that loop after the jam. When it
     // was vectorized before, which the hints say, it must not be again.
-    if (auto inner = mlir::cast_if_present<cir::LoopHintAttr>(
-            hints.getUnrollAndJamInner())) {
+    if (hints.getUnrollAndJamInnerHints()) {
       Fields innerProps;
-      if (inner.getVectorized())
-        innerProps.isVectorized = boolAttr(true);
+      if (hints.getUnrollAndJamInnerHints().getVectorized())
+        innerProps.isVectorized = builder.getBoolAttr(true);
       bool innerHasTransforms = false;
       Fields innerFields =
-          LoopHintConverter(ctx, inner)
+          LoopHintConverter(builder, hints.getUnrollAndJamInnerHints())
               .createFullUnroll(innerProps, innerHasTransforms);
       if (innerHasTransforms)
         args.unrollAndJamFollowupInner = followup(innerFields);
@@ -5454,7 +5446,7 @@ private:
     // hints that apply, and it is kept in the properties of what follows.
     if (vectorizeOff) {
       Fields newProps = props;
-      newProps.vectorizeDisable = boolAttr(true);
+      newProps.vectorizeDisable = builder.getBoolAttr(true);
       return createUnrollAndJam(newProps, hasTransforms);
     }
 
@@ -5468,11 +5460,11 @@ private:
     if (predicate)
       args.vectorizePredicate = predicate;
     if (width > 0)
-      args.vectorizeWidth = i32(width);
+      args.vectorizeWidth = builder.getI32IntegerAttr(width);
     if (scalable)
       args.vectorizeScalable = scalable;
     if (hints.getInterleaveCount() > 0)
-      args.interleaveCount = i32(hints.getInterleaveCount());
+      args.interleaveCount = builder.getI32IntegerAttr(hints.getInterleaveCount());
 
     // vectorize.enable is set if:
     // 1) loop hint vectorize.enable is set, or
@@ -5487,7 +5479,7 @@ private:
         (scalable && scalable.getValue()) ||
         (scalable && !scalable.getValue() && width != 1)) {
       vectorizeEnabled = true;
-      args.vectorizeDisable = boolAttr(false);
+      args.vectorizeDisable = builder.getBoolAttr(false);
     }
 
     // Apply all loop properties to the vectorized loop. If vectorization is
@@ -5497,7 +5489,7 @@ private:
     if (vectorizeEnabled)
       followupProps = props;
     // Don't vectorize an already vectorized loop.
-    followupProps.isVectorized = boolAttr(true);
+    followupProps.isVectorized = builder.getBoolAttr(true);
 
     bool followupHasTransforms = false;
     Fields next = createUnrollAndJam(followupProps, followupHasTransforms);
@@ -5517,7 +5509,7 @@ private:
     if (!mode || !mode.getValue()) {
       Fields newProps = props;
       if (mode)
-        newProps.distributeDisable = boolAttr(true);
+        newProps.distributeDisable = builder.getBoolAttr(true);
       return createVectorize(newProps, hasTransforms);
     }
 
@@ -5525,7 +5517,7 @@ private:
     Fields next = createVectorize(props, followupHasTransforms);
 
     Fields args = props;
-    args.distributeDisable = boolAttr(false);
+    args.distributeDisable = builder.getBoolAttr(false);
     if (followupHasTransforms)
       args.distributeFollowup = followup(next);
 
@@ -5538,18 +5530,18 @@ private:
     if (mode != cir::LoopUnrollMode::Full) {
       Fields newProps = props;
       if (mode == cir::LoopUnrollMode::Disable)
-        newProps.unrollDisable = boolAttr(true);
+        newProps.unrollDisable = builder.getBoolAttr(true);
       return createDistribute(newProps, hasTransforms);
     }
 
     Fields args = props;
-    args.unrollFull = boolAttr(true);
+    args.unrollFull = builder.getBoolAttr(true);
     // No follow-up: there is no loop after full unrolling.
     hasTransforms = true;
     return args;
   }
 
-  mlir::MLIRContext *ctx;
+  mlir::OpBuilder &builder;
   cir::LoopHintAttr hints;
 };
 } // namespace
@@ -5561,7 +5553,8 @@ lowerLoopHints(mlir::MLIRContext *ctx, cir::LoopHintAttr hints,
                mlir::DistinctAttr loopId) {
   if (!hints)
     return {};
-  return LoopHintConverter(ctx, hints).convert(loopId);
+  mlir::OpBuilder builder(ctx);
+  return LoopHintConverter(builder, hints).convert(loopId);
 }
 
 void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module) {
