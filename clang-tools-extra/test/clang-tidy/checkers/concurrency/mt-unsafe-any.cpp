@@ -22,3 +22,21 @@ void foo() {
   dirname(nullptr);
   // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: function is not thread safe [concurrency-mt-unsafe]
 }
+
+namespace {
+void sleep() {}
+void gmtime() {}
+} // namespace
+
+namespace custom {
+void sleep() {}
+} // namespace custom
+
+static void dirname() {}
+
+void test_non_libc_functions() {
+  sleep();
+  gmtime();
+  custom::sleep();
+  dirname();
+}
