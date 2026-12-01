@@ -4254,11 +4254,10 @@ SDValue AMDGPUTargetLowering::performAssertSZExtCombine(SDNode *N,
 // keep the other half from their tied destination input (vdst_in, the
 // intrinsic's old operand).
 // Operands: intrinsic ID, src0, src1, vdst_in, word_sel.
-static constexpr unsigned CvtPkF8VDstInIdx = 3;
-static constexpr unsigned CvtPkF8WordSelIdx = 4;
 
 /// Return the bits of the result that are kept from vdst_in.
 static APInt getCvtPkF8VDstInBits(const SDNode *N) {
+  constexpr unsigned CvtPkF8WordSelIdx = 4;
   return N->getConstantOperandVal(CvtPkF8WordSelIdx)
              ? APInt::getLowBitsSet(32, 16)
              : APInt::getHighBitsSet(32, 16);
@@ -5853,6 +5852,7 @@ bool AMDGPUTargetLowering::SimplifyDemandedBitsForTargetNode(
     case Intrinsic::amdgcn_cvt_pk_fp8_f32:
     case Intrinsic::amdgcn_cvt_pk_bf8_f32:
     case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
+      constexpr unsigned CvtPkF8VDstInIdx = 3;
       // vdst_in is only observed through the half kept in the result.
       SDValue VDstIn = Op.getOperand(CvtPkF8VDstInIdx);
       APInt VDstInDemandedBits =
