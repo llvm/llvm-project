@@ -76,7 +76,6 @@
 #include <initializer_list>
 #include <iterator>
 #include <optional>
-#include <string>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -11038,6 +11037,16 @@ SDValue DAGCombiner::visitRotate(SDNode *N) {
   SDValue N1 = N->getOperand(1);
   EVT VT = N->getValueType(0);
   unsigned Bitsize = VT.getScalarSizeInBits();
+
+  // fold (rot poison, x) -> poison
+  // fold (rot x, poison) -> poison
+  if (N0.getOpcode() == ISD::POISON || N1.getOpcode() == ISD::POISON)
+    return DAG.getPOISON(VT);
+
+  // fold (rot undef, x) -> undef
+  // fold (rot x, undef) -> x
+  if (N0.isUndef() || N1.isUndef())
+    return N0;
 
   // fold (rot x, 0) -> x
   if (isNullOrNullSplat(N1))
