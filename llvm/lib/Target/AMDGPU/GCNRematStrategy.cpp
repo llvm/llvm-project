@@ -365,9 +365,7 @@ void GCNRematStrategy::rematerializeFor(
     return;
   if (!CandidatesCreated) {
     Remater.analyze();
-    // Extended dependencies are not tracked by rollback, which is only needed
-    // when targeting occupancy (i.e., not when reducing spilling).
-    createCandidates(RematExtendDeps && SpillReduction);
+    createCandidates();
   }
 
   LLVM_DEBUG({
@@ -381,10 +379,168 @@ void GCNRematStrategy::rematerializeFor(
     MF.print(dbgs(), LIS.getSlotIndexes());
   });
 
+  // Keep track of all useful candidates.
+  SmallVector<unsigned, 8> CandidateOrder;
+  for (auto [CandIdx, Cand] : enumerate(Candidates)) {
+    Cand.update(Targets);
+    if (!Cand.hasNullScore())
+      CandidateOrder.push_back(CandIdx);
+  }
+
+  // Rematerialize registers in successive rounds until all RP targets are
+  // satisifed or until we run out of rematerialization candidates.
+  BitVector RecomputeRP(Regions.size());
+  for (;;) {
+    RecomputeRP.reset();
+
+    // Sort candidates in increasing score order.
+    sort(CandidateOrder, [&](unsigned LHSIndex, unsigned RHSIndex) {
+      return Candidates[LHSIndex] < Candidates[RHSIndex];
+    });
+
+    LLVM_DEBUG({
+      dbgs() << "==== NEW REMAT ROUND ====\n"
+             << "Candidates with non-null score, in rematerialization order:\n";
+      for (const RematCandidate &Cand : reverse(Candidates)) {
+        dbgs() << "  " << Cand.print() << " | "
+               << Remater.printRematReg(Cand.RegIdx) << '\n';
+      }
+      dbgs() << Targets.print();
+    });
+
+    // Rematerialize registers in decreasing score order until we estimate
+    // that all RP targets are satisfied or until rematerialization candidates
+    // are no longer useful to decrease RP.
+    while (!CandidateOrder.empty()) {
+      const RematCandidate &Cand = Candidates[CandidateOrder.back()];
+      const Rematerializer::Reg &Reg = Remater.getReg(Cand.RegIdx);
+
+      // When previous rematerializations in this round have already satisfied
+      // RP targets in all regions this rematerialization can impact, we have a
+      // good indication that our scores have diverged significantly from
+      // reality, in which case we interrupt this round and re-score. This also
+      // ensures that every rematerialization we perform is possibly impactful
+      // in at least one target region.
+      if (!Cand.maybeBeneficial(Targets)) {
+        LLVM_DEBUG(dbgs() << "Interrupt round on stale score for "
+                          << Cand.print() << " | "
+                          << Remater.printRematReg(Cand.RegIdx));
+        break;
+      }
+      CandidateOrder.pop_back();
+
+#ifdef EXPENSIVE_CHECKS
+      // All uses outside the defining region are known to be available / live
+      // at the remat points. Thus, the uses should already be live in to
+      // those using regions.
+      const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
+      for (const MachineInstr *DefMI : Reg.Defs) {
+        for (const MachineOperand &MO : DefMI->operands()) {
+          // Exclude the defined register. We are rematerializing all
+          // instructions defining it so we don't care that its value is
+          // available at the remat point.
+          if (!MO.isReg() || !MO.getReg() || !MO.readsReg() || MO.isDef())
+            continue;
+
+          Register UseReg = MO.getReg();
+          if (!UseReg.isVirtual())
+            continue;
+
+          LiveInterval &LI = LIS.getInterval(UseReg);
+          LaneBitmask LM = MRI.getMaxLaneMaskForVReg(MO.getReg());
+          if (LI.hasSubRanges() && MO.getSubReg())
+            LM = TRI.getSubRegIndexLaneMask(MO.getSubReg());
+
+          for (const auto &[UseRegion, _] : Reg.Uses) {
+            if (UseRegion == Reg.DefRegion)
+              continue;
+            LaneBitmask LiveInMask = Regions.getLiveIns(UseRegion).at(UseReg);
+            LaneBitmask UncoveredLanes = LM & ~(LiveInMask & LM);
+            // If this register has lanes not covered by the LiveIns, be sure
+            // they do not map to any subrange. ref:
+            // machine-scheduler-sink-trivial-remats.mir::omitted_subrange
+            if (UncoveredLanes.any()) {
+              assert(LI.hasSubRanges());
+              for (LiveInterval::SubRange &SR : LI.subranges())
+                assert((SR.LaneMask & UncoveredLanes).none());
+            }
+          }
+        }
+      }
+#endif
+
+      // Remove the register from all regions where it is a live-in or live-out,
+      // then rematerialize the register.
+      LLVM_DEBUG(dbgs() << "** REMAT " << Remater.printRematReg(Cand.RegIdx)
+                        << '\n');
+      Regions.removeFromLiveMaps(Reg.getDefReg(), Cand.LiveIn, Cand.LiveOut);
+      if (Recorder) {
+        Recorder->LiveMapUpdates.emplace_back(Cand.RegIdx, Cand.LiveIn,
+                                              Cand.LiveOut);
+      }
+      Cand.rematerialize(Remater);
+
+      // Adjust RP targets. The save is guaranteed in regions in which the
+      // register is live-through and unused but optimistic in all other regions
+      // where the register is live.
+      Targets.updateRPTargets(Cand.Live, Cand.RPSave);
+      RecomputeRP |= Cand.UnpredictableRPSave;
+      AffectedRegions |= Cand.Live;
+      if (Targets.allAchieved()) {
+        LLVM_DEBUG(dbgs() << "All targets cleared, verifying...\n");
+        break;
+      }
+    }
+
+    if (!Targets.updateAndVerifyRPTargets(RecomputeRP) &&
+        Targets.allAchieved()) {
+      LLVM_DEBUG(dbgs() << "Objectives achieved!\n");
+      break;
+    }
+
+    // Update the score of remaining candidates and filter out those that have
+    // become useless from the vector. Candidates never become useful after
+    // having been useless for a round, so we can freely drop them without
+    // losing any future rematerialization opportunity.
+    unsigned NumUsefulCandidates = 0;
+    for (unsigned CandIdx : CandidateOrder) {
+      RematCandidate &Candidate = Candidates[CandIdx];
+      Candidate.update(Targets);
+      if (!Candidate.hasNullScore())
+        CandidateOrder[NumUsefulCandidates++] = CandIdx;
+    }
+    if (NumUsefulCandidates == 0) {
+      LLVM_DEBUG(dbgs() << "Stop on exhausted rematerialization candidates\n");
+      break;
+    }
+    CandidateOrder.truncate(NumUsefulCandidates);
+  }
+
+  // Only extend dependencies when rematerializations without extension were
+  // not enough. Extended dependencies are not tracked by rollback, which is
+  // only needed when targeting occupancy (i.e., not when reducing spilling).
+  if (!Targets.allAchieved() && RematExtendDeps && SpillReduction &&
+      !ExtendedCandidatesCreated) {
+    createExtendedCandidates();
+    LLVM_DEBUG(dbgs() << Candidates.size()
+                      << " rematerialization candidates with extended "
+                         "dependencies were identified in the function\n"
+                      << Targets.print() << '\n');
+    rematerializeExtendedRounds(Targets, AffectedRegions);
+  }
+
+  if (!MaxPressure)
+    return;
+  for (unsigned RegionIdx : AffectedRegions.set_bits())
+    (*MaxPressure)[RegionIdx] = Targets.RPTargets[RegionIdx].getCurrentRP();
+}
+
+void GCNRematStrategy::rematerializeExtendedRounds(RematTargets &Targets,
+                                                   BitVector &AffectedRegions) {
   // Keep track of all useful candidates. Whether the SGPR cost of extended
-  // dependencies fits is only decided against initial targets, which can only
-  // become easier to meet, so that a candidate that is dropped here would not
-  // have become useful later.
+  // dependencies fits is only decided against targets at the start of this
+  // phase, which can only become easier to meet, so that a candidate that is
+  // dropped here would not have become useful later.
   SmallVector<unsigned, 8> CandidateOrder;
   for (auto [CandIdx, Cand] : enumerate(Candidates)) {
     if (!Cand.depCostFitsTargets(Targets)) {
@@ -396,6 +552,10 @@ void GCNRematStrategy::rematerializeFor(
     Cand.update(Targets);
     if (!Cand.hasNullScore())
       CandidateOrder.push_back(CandIdx);
+  }
+  if (CandidateOrder.empty()) {
+    LLVM_DEBUG(dbgs() << "No useful rematerialization candidate\n");
+    return;
   }
 
   // Rematerialize registers in successive rounds until all RP targets are
@@ -500,12 +660,12 @@ void GCNRematStrategy::rematerializeFor(
     if (!Targets.updateAndVerifyRPTargets(RecomputeRP) &&
         Targets.allAchieved()) {
       LLVM_DEBUG(dbgs() << "Objectives achieved!\n");
-      break;
+      return;
     }
     if (!Rematerialized && CandidateOrder.size() == Deferred.size()) {
       LLVM_DEBUG(dbgs() << "Stop on candidates that cannot be "
                            "rematerialized yet\n");
-      break;
+      return;
     }
 
     // Update the score of remaining candidates and filter out those that have
@@ -521,15 +681,10 @@ void GCNRematStrategy::rematerializeFor(
     }
     if (NumUsefulCandidates == 0) {
       LLVM_DEBUG(dbgs() << "Stop on exhausted rematerialization candidates\n");
-      break;
+      return;
     }
     CandidateOrder.truncate(NumUsefulCandidates);
   }
-
-  if (!MaxPressure)
-    return;
-  for (unsigned RegionIdx : AffectedRegions.set_bits())
-    (*MaxPressure)[RegionIdx] = Targets.RPTargets[RegionIdx].getCurrentRP();
 }
 
 void GCNRematStrategy::rematerializeCandidates(ArrayRef<unsigned> CandIdxs,
@@ -617,13 +772,59 @@ void GCNRematStrategy::rematerializeCandidates(ArrayRef<unsigned> CandIdxs,
   LLVM_DEBUG(dbgs() << "RP targets updated: " << Targets.print());
 }
 
-void GCNRematStrategy::createCandidates(bool AllowExtendDeps) {
+void GCNRematStrategy::createCandidates() {
   CandidatesCreated = true;
-
   // Set of registers already marked for potential remterialization; used to
   // avoid rematerialization chains.
   SmallSet<Register, 4> MarkedRegs;
+  collectCandidates(/*AllowExtendDeps=*/false, MarkedRegs);
+}
 
+void GCNRematStrategy::createExtendedCandidates() {
+  ExtendedCandidatesCreated = true;
+  // Rematerializations performed so far, and the original registers they were
+  // rematerialized from if still alive, must not be part of rematerialization
+  // chains with new candidates.
+  SmallSet<Register, 4> MarkedRegs;
+  for (RegisterIdx RegIdx : seq(Remater.getNumRegs())) {
+    if (!Remater.isRematerializedRegister(RegIdx))
+      continue;
+    const Rematerializer::Reg &RematReg = Remater.getReg(RegIdx);
+    if (RematReg.isAlive())
+      MarkedRegs.insert(RematReg.getDefReg());
+    const Rematerializer::Reg &OriginReg =
+        Remater.getReg(Remater.getOriginOf(RegIdx));
+    if (OriginReg.isAlive())
+      MarkedRegs.insert(OriginReg.getDefReg());
+  }
+  Candidates.clear();
+  GroupDepsExtended.clear();
+  collectCandidates(/*AllowExtendDeps=*/true, MarkedRegs);
+
+  // Group candidates with the same extended dependencies and the same
+  // live-ins/live-outs. Members of a group are live in the same regions, so
+  // once one rematerialization extended the dependencies, they are already
+  // live wherever the other members' rematerializations need them.
+  SmallVector<unsigned> GroupFirstCand;
+  for (unsigned CandIdx : seq<unsigned>(Candidates.size())) {
+    RematCandidate &Cand = Candidates[CandIdx];
+    if (Cand.ExtendedDeps.empty())
+      continue;
+    auto *GroupIt = find_if(GroupFirstCand, [&](unsigned FirstIdx) {
+      const RematCandidate &First = Candidates[FirstIdx];
+      return First.ExtendedDeps == Cand.ExtendedDeps &&
+             First.LiveIn == Cand.LiveIn && First.LiveOut == Cand.LiveOut;
+    });
+    Cand.GroupIdx =
+        static_cast<unsigned>(std::distance(GroupFirstCand.begin(), GroupIt));
+    if (GroupIt == GroupFirstCand.end())
+      GroupFirstCand.push_back(CandIdx);
+  }
+  GroupDepsExtended.resize(GroupFirstCand.size());
+}
+
+void GCNRematStrategy::collectCandidates(bool AllowExtendDeps,
+                                         SmallSet<Register, 4> &MarkedRegs) {
   // Map registers to candidate indices. Use ~0u as null value since 0 is a
   // valid index.
   IndexedMap<unsigned, VirtReg2IndexFunctor> DefRegToCandIdx(~0u);
@@ -631,8 +832,11 @@ void GCNRematStrategy::createCandidates(bool AllowExtendDeps) {
   const unsigned NumRegions = Regions.size();
 
   for (unsigned RegIdx = 0, E = Remater.getNumRegs(); RegIdx < E; ++RegIdx) {
+    if (!Remater.isOriginalRegister(RegIdx))
+      continue;
     const Rematerializer::Reg &CandReg = Remater.getReg(RegIdx);
-    if (!CandReg.hasUsersOutsideDefRegion())
+    if (!CandReg.isAlive() || MarkedRegs.contains(CandReg.getDefReg()) ||
+        !CandReg.hasUsersOutsideDefRegion())
       continue;
 
     // Rematerialization moves the defining instruction into the region of its
@@ -670,6 +874,7 @@ void GCNRematStrategy::createCandidates(bool AllowExtendDeps) {
                                 AllowExtendDeps ? &ExtendedDeps : nullptr))
       continue;
 
+    // This is only relevant when AllowExtendDeps is true. 
     GCNRegPressure DepCost;
     bool CanLeadExtension = true;
     if (!ExtendedDeps.empty()) {
@@ -694,6 +899,8 @@ void GCNRematStrategy::createCandidates(bool AllowExtendDeps) {
     MarkedRegs.insert(DefReg);
     DefRegToCandIdx[DefReg] = static_cast<unsigned>(Candidates.size());
     RematCandidate &Cand = Candidates.emplace_back(RegIdx, NumRegions);
+
+    // This is only relevant when AllowExtendDeps is true and ExtendedDeps is not empty.
     Cand.ExtendedDeps = std::move(ExtendedDeps);
     Cand.DepCost = DepCost;
     Cand.CanLeadExtension = CanLeadExtension;
@@ -720,27 +927,6 @@ void GCNRematStrategy::createCandidates(bool AllowExtendDeps) {
 
   for (RematCandidate &Cand : Candidates)
     Cand.init(Regions, Remater, MRI);
-
-  // Group candidates with the same extended dependencies and the same
-  // live-ins/live-outs. Members of a group are live in the same regions, so
-  // once one rematerialization extended the dependencies, they are already
-  // live wherever the other members' rematerializations need them.
-  SmallVector<unsigned> GroupFirstCand;
-  for (unsigned CandIdx : seq<unsigned>(Candidates.size())) {
-    RematCandidate &Cand = Candidates[CandIdx];
-    if (Cand.ExtendedDeps.empty())
-      continue;
-    auto *GroupIt = find_if(GroupFirstCand, [&](unsigned FirstIdx) {
-      const RematCandidate &First = Candidates[FirstIdx];
-      return First.ExtendedDeps == Cand.ExtendedDeps &&
-             First.LiveIn == Cand.LiveIn && First.LiveOut == Cand.LiveOut;
-    });
-    Cand.GroupIdx =
-        static_cast<unsigned>(std::distance(GroupFirstCand.begin(), GroupIt));
-    if (GroupIt == GroupFirstCand.end())
-      GroupFirstCand.push_back(CandIdx);
-  }
-  GroupDepsExtended.resize(GroupFirstCand.size());
 }
 
 bool GCNRematStrategy::candidateHasValidUsers(

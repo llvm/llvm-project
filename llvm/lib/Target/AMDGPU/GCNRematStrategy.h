@@ -34,9 +34,11 @@ namespace llvm {
 ///    non-ignorable physical register use.
 /// 3  The register has no virtual register use whose live range would be
 ///    extended by the rematerialization. When reducing spilling under
-///    -amdgpu-remat-extend-deps, rematerializable dependencies holding a single
-///    value that still reaches the rematerialization points are exempt; their
-///    live range is extended instead. This is only allowed when the
+///    -amdgpu-remat-extend-deps and rematerializations without extension did
+///    not satisfy all targets, candidates are re-created on which
+///    rematerializable dependencies holding a single value that still reaches
+///    the rematerialization points are exempt; their live range is extended
+///    instead. This is only allowed when the
 ///    register's own pressure covers the pressure of those dependencies in
 ///    every vector register class, and when SGPR dependencies not covered by
 ///    the register fit below the SGPR target wherever the register is live.
@@ -239,8 +241,9 @@ private:
     GCNRegPressure DepCost;
     /// Group of candidates with the same extended dependencies and the same
     /// live-ins/live-outs, or ~0u when the candidate has no extended
-    /// dependency. Members of a group are live in the same regions, so they
-    /// share the same regions with excess RP.
+    /// dependency. Only set by \ref GCNRematStrategy::createExtendedCandidates.
+    /// Members of a group are live in the same regions, so they share the same
+    /// regions with excess RP.
     unsigned GroupIdx = ~0u;
     /// Whether the candidate may be among the first of its group to be
     /// rematerialized, i.e., whether extending its dependencies does not make
@@ -356,6 +359,9 @@ private:
   /// Whether candidates were already created, implying that the rematerializer
   /// was also fully initialized.
   bool CandidatesCreated = false;
+  /// Whether candidates were re-created allowing extended dependencies, in
+  /// which case \ref Candidates only holds those.
+  bool ExtendedCandidatesCreated = false;
   /// Groups of candidates (see \ref RematCandidate::GroupIdx) whose extended
   /// dependencies were already extended by a previous rematerialization.
   BitVector GroupDepsExtended;
@@ -366,11 +372,34 @@ private:
   const MachineRegisterInfo &MRI;
   LiveIntervals &LIS;
 
-  /// Creates rematerialization candidates. The strategy has more restrictions
-  /// on what it can rematerialize compared to the rematerializer. When \p
-  /// AllowExtendDeps is set, candidates may have rematerializable dependencies
-  /// whose live range has to be extended to reach the rematerialization points.
-  void createCandidates(bool AllowExtendDeps);
+  /// Creates rematerialization candidates whose rematerialization does not
+  /// extend any live range.
+  void createCandidates();
+
+  /// Replaces existing candidates with candidates which may have
+  /// rematerializable dependencies whose live range has to be extended to
+  /// reach the rematerialization points. Registers rematerialized so far are
+  /// excluded, as well as registers using or used by them. New candidates with
+  /// the same extended dependencies and the same live-ins/live-outs are
+  /// grouped (see \ref RematCandidate::GroupIdx).
+  void createExtendedCandidates();
+
+  /// Adds rematerialization candidates among original registers that are
+  /// still alive. The strategy has more restrictions on what it can
+  /// rematerialize compared to the rematerializer. Registers in \p MarkedRegs
+  /// cannot be candidates, nor use or be used by candidates; new candidates
+  /// are added to the set. When \p AllowExtendDeps is set, candidates may have
+  /// extended dependencies.
+  void collectCandidates(bool AllowExtendDeps,
+                         SmallSet<Register, 4> &MarkedRegs);
+
+  /// Rematerializes candidates with extended dependencies in successive rounds,
+  /// after rematerializations without extension did not satisfy all \p
+  /// Targets, until all targets are satisfied or until candidates are no
+  /// longer useful. Regions affected by rematerializations are set in \p
+  /// AffectedRegions.
+  void rematerializeExtendedRounds(RematTargets &Targets,
+                                   BitVector &AffectedRegions);
 
   /// Determines whether users of rematerialization candidate \p CandIdx are
   /// compatible with the strategy's rematerialization constraints/limitations.
@@ -410,9 +439,10 @@ private:
   bool leadersSaveInExcessRP(ArrayRef<unsigned> LeaderIdxs,
                              const RematTargets &Targets) const;
 
-  /// Rematerializes candidates \p CandIdxs and updates live maps and \p
-  /// Targets accordingly. Regions whose RP must be recomputed are set in \p
-  /// RecomputeRP, regions affected by the rematerializations in \p
+  /// Rematerializes candidates \p CandIdxs, extending their dependencies, and
+  /// updates live maps and \p Targets accordingly. Used by \ref
+  /// rematerializeExtendedRounds. Regions whose RP must be recomputed are set
+  /// in \p RecomputeRP, regions affected by the rematerializations in \p
   /// AffectedRegions.
   void rematerializeCandidates(ArrayRef<unsigned> CandIdxs,
                                RematTargets &Targets, BitVector &RecomputeRP,
