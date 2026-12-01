@@ -3,14 +3,12 @@
 
 ; The exit counts of both outer exits use %mul evaluated at scope and are
 ; expanded in the preheader, where %inner may not be executed.
-; FIXME: The expanded mul nuw is poison if the outer loop exits in its header
-; before %inner is executed.
 define i1 @mul_at_scope_flags_not_used_for_exit_counts(i8 noundef %x, i8 noundef %y, i8 noundef %n) {
 ; CHECK-LABEL: define i1 @mul_at_scope_flags_not_used_for_exit_counts(
 ; CHECK-SAME: i8 noundef [[X:%.*]], i8 noundef [[Y:%.*]], i8 noundef [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[UMIN1:%.*]] = call i8 @llvm.umin.i8(i8 [[X]], i8 10)
-; CHECK-NEXT:    [[TMP0:%.*]] = mul nuw i8 [[Y]], [[UMIN1]]
+; CHECK-NEXT:    [[TMP0:%.*]] = mul i8 [[Y]], [[UMIN1]]
 ; CHECK-NEXT:    [[UMIN2:%.*]] = call i8 @llvm.umin.i8(i8 [[N]], i8 [[TMP0]])
 ; CHECK-NEXT:    [[OUTER_HEADER_EC:%.*]] = icmp eq i8 [[N]], [[UMIN2]]
 ; CHECK-NEXT:    [[OUTER_LATCH_EC:%.*]] = icmp eq i8 [[TMP0]], [[UMIN2]]
