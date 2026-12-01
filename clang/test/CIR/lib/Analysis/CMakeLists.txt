@@ -2,10 +2,12 @@ add_clang_library(CIRTestAnalysis
   TestCIRAliasAnalysis.cpp
   TestCIRFunctionExitAnalysis.cpp
   TestCIRPointsToAnalysis.cpp
+  TestKernelBindings.cpp
 
   LINK_LIBS PUBLIC
   MLIRCIRAnalysis
   MLIRCIR
+  MLIRCIROffloadOpt
   MLIRIR
   MLIRAnalysisBase
   MLIRPass

@@ -31,6 +31,7 @@ namespace cir::test {
 void registerTestCIRAliasAnalysisPass();
 void registerTestCIRFunctionExitAnalysisPass();
 void registerTestCIRPointsToAnalysisPass();
+void registerPrintKernelBindingsPass();
 } // namespace cir::test
 
 namespace mlir::test {
@@ -56,6 +57,7 @@ int main(int argc, char **argv) {
   cir::test::registerTestCIRFunctionExitAnalysisPass();
   cir::test::registerTestCIRPointsToAnalysisPass();
   mlir::test::registerTestOpenACC();
+  cir::test::registerPrintKernelBindingsPass();
 #endif
   registry.insert<mlir::gpu::GPUDialect, mlir::memref::MemRefDialect,
                   mlir::LLVM::LLVMDialect>();
