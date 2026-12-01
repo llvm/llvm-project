@@ -5508,6 +5508,36 @@ getAddressOfRTTISymbol(mlir::Operation *op, mlir::FlatSymbolRefAttr symbol,
       .getResult();
 }
 
+static mlir::LLVM::LLVMPointerType
+getLLVMDefaultPointerType(mlir::Operation *op,
+                          mlir::ConversionPatternRewriter &rewriter) {
+  cir::CIRDataLayout dataLayout(op->getParentOfType<mlir::ModuleOp>());
+  unsigned addrSpace = 0;
+  if (auto defaultAS = mlir::dyn_cast_if_present<mlir::IntegerAttr>(
+          dataLayout.layout.getDefaultMemorySpace()))
+    addrSpace = defaultAS.getUInt();
+  return mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
+}
+
+static mlir::LLVM::LLVMPointerType
+getLLVMGlobalsPointerType(mlir::Operation *op,
+                          mlir::ConversionPatternRewriter &rewriter) {
+  cir::CIRDataLayout dataLayout(op->getParentOfType<mlir::ModuleOp>());
+  unsigned addrSpace = 0;
+  if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
+          dataLayout.getDefaultGlobalsAddrSpace(rewriter.getContext())))
+    addrSpace = targetAS.getValue();
+  return mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
+}
+
+static mlir::Value castLLVMPointer(mlir::ConversionPatternRewriter &rewriter,
+                                   mlir::Location loc, mlir::Value value,
+                                   mlir::LLVM::LLVMPointerType targetType) {
+  if (value.getType() == targetType)
+    return value;
+  return mlir::LLVM::AddrSpaceCastOp::create(rewriter, loc, targetType, value);
+}
+
 mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
     cir::ThrowOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -5532,7 +5562,8 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
     return mlir::success();
   }
 
-  auto llvmPtrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  auto exceptionPtrTy = getLLVMDefaultPointerType(op, rewriter);
+  auto typeInfoPtrTy = getLLVMGlobalsPointerType(op, rewriter);
   cir::CIRDataLayout cirDataLayout(op->getParentOfType<mlir::ModuleOp>());
   auto dtorPtrTy = mlir::LLVM::LLVMPointerType::get(
       rewriter.getContext(), cirDataLayout.getProgramAddressSpace());
@@ -5540,10 +5571,12 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
       op, adaptor.getTypeInfoAttr(), rewriter, symbolTables);
   if (mlir::failed(typeInfo))
     return mlir::failure();
-  auto typeInfoPtrTy =
-      mlir::cast<mlir::LLVM::LLVMPointerType>(typeInfo->getType());
+  mlir::Value exceptionPtr =
+      castLLVMPointer(rewriter, loc, adaptor.getExceptionPtr(), exceptionPtrTy);
+  mlir::Value typeInfoPtr =
+      castLLVMPointer(rewriter, loc, *typeInfo, typeInfoPtrTy);
   auto fnTy = mlir::LLVM::LLVMFunctionType::get(
-      voidTy, {llvmPtrTy, typeInfoPtrTy, dtorPtrTy});
+      voidTy, {exceptionPtrTy, typeInfoPtrTy, dtorPtrTy});
 
   // Get or create `declare void @__cxa_throw(ptr, ptr, ptr)`
   const llvm::StringRef fnName = "__cxa_throw";
@@ -5559,7 +5592,7 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
 
   auto cxaThrowCall = mlir::LLVM::CallOp::create(
       rewriter, loc, mlir::TypeRange{}, fnName,
-      mlir::ValueRange{adaptor.getExceptionPtr(), *typeInfo, dtor});
+      mlir::ValueRange{exceptionPtr, typeInfoPtr, dtor});
 
   rewriter.replaceOp(op, cxaThrowCall);
   return mlir::success();

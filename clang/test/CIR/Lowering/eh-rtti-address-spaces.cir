@@ -24,9 +24,20 @@ module attributes {
     cir.unreachable
   }
 
+  cir.func @throw_other_rtti(%exception: !cir.ptr<!s32i>) {
+    cir.throw %exception : !cir.ptr<!s32i>, @_ZTI2
+    cir.unreachable
+  }
+
+  // CHECK: llvm.func @__cxa_throw(!llvm.ptr, !llvm.ptr<1>, !llvm.ptr)
   // CHECK-LABEL: llvm.func @throw_global_rtti
   // CHECK: %[[THROW_RTTI:.*]] = llvm.mlir.addressof @_ZTI1 : !llvm.ptr<1>
   // CHECK: llvm.call @__cxa_throw(%{{.*}}, %[[THROW_RTTI]], %{{.*}}) : (!llvm.ptr, !llvm.ptr<1>, !llvm.ptr) -> ()
+
+  // CHECK-LABEL: llvm.func @throw_other_rtti
+  // CHECK: %[[THROW_RTTI:.*]] = llvm.mlir.addressof @_ZTI2 : !llvm.ptr<2>
+  // CHECK: %[[THROW_RTTI_CAST:.*]] = llvm.addrspacecast %[[THROW_RTTI]] : !llvm.ptr<2> to !llvm.ptr<1>
+  // CHECK: llvm.call @__cxa_throw(%{{.*}}, %[[THROW_RTTI_CAST]], %{{.*}}) : (!llvm.ptr, !llvm.ptr<1>, !llvm.ptr) -> ()
 
   cir.func @matching_catch_and_filter() personality(@__gxx_personality_v0) {
     %exception_ptr, %type_id =
