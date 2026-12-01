@@ -15,16 +15,24 @@ define i32 @cond_smin(ptr %p) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[L:%.*]] = phi i32 [ 2147483647, %[[ENTRY]] ], [ [[V:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi <4 x i32> [ splat (i32 2147483647), %[[ENTRY]] ], [ [[TMP6:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[VEC_PHI1:%.*]] = phi <4 x i32> [ splat (i32 2147483647), %[[ENTRY]] ], [ [[TMP7:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[I]]
-; CHECK-NEXT:    [[C:%.*]] = load i32, ptr [[G]], align 4
-; CHECK-NEXT:    [[Z:%.*]] = icmp eq i32 [[C]], 0
-; CHECK-NEXT:    [[TMP0:%.*]] = tail call i32 @llvm.smin.i32(i32 [[C]], i32 [[L]])
-; CHECK-NEXT:    [[V]] = select i1 [[Z]], i32 [[L]], i32 [[TMP0]]
-; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[G]], i64 16
+; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[G]], align 4
+; CHECK-NEXT:    [[WIDE_LOAD2:%.*]] = load <4 x i32>, ptr [[TMP1]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[WIDE_LOAD]], zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq <4 x i32> [[WIDE_LOAD2]], zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP2]], <4 x i32> splat (i32 2147483647), <4 x i32> [[WIDE_LOAD]]
+; CHECK-NEXT:    [[TMP5:%.*]] = select <4 x i1> [[TMP3]], <4 x i32> splat (i32 2147483647), <4 x i32> [[WIDE_LOAD2]]
+; CHECK-NEXT:    [[TMP6]] = tail call <4 x i32> @llvm.smin.v4i32(<4 x i32> [[VEC_PHI]], <4 x i32> [[TMP4]])
+; CHECK-NEXT:    [[TMP7]] = tail call <4 x i32> @llvm.smin.v4i32(<4 x i32> [[VEC_PHI1]], <4 x i32> [[TMP5]])
+; CHECK-NEXT:    [[I_NEXT]] = add nuw i64 [[I]], 8
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], 1024
-; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RDX_MINMAX:%.*]] = tail call <4 x i32> @llvm.smin.v4i32(<4 x i32> [[TMP6]], <4 x i32> [[TMP7]])
+; CHECK-NEXT:    [[V:%.*]] = tail call i32 @llvm.vector.reduce.smin.v4i32(<4 x i32> [[RDX_MINMAX]])
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
 entry:
@@ -60,3 +68,8 @@ latch:
 exit:
   ret i32 %l.next
 }
+;.
+; CHECK: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
+; CHECK: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
+; CHECK: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
+;.

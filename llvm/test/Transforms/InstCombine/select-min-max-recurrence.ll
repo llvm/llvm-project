@@ -16,8 +16,8 @@ define i32 @smin_phi_true_arm(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[G]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp slt i32 [[X]], 5
-; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[X]], i32 [[L]])
-; CHECK-NEXT:    [[L_NEXT]] = select i1 [[C]], i32 [[L]], i32 [[M]]
+; CHECK-NEXT:    [[M:%.*]] = select i1 [[C]], i32 2147483647, i32 [[X]]
+; CHECK-NEXT:    [[L_NEXT]] = call i32 @llvm.smin.i32(i32 [[L]], i32 [[M]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -54,8 +54,8 @@ define i32 @smax_phi_false_arm(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[G]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp slt i32 [[X]], 5
-; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smax.i32(i32 [[L]], i32 [[X]])
-; CHECK-NEXT:    [[L_NEXT]] = select i1 [[C]], i32 [[M]], i32 [[L]]
+; CHECK-NEXT:    [[M:%.*]] = select i1 [[C]], i32 [[X]], i32 -2147483648
+; CHECK-NEXT:    [[L_NEXT]] = call i32 @llvm.smax.i32(i32 [[L]], i32 [[M]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -92,8 +92,8 @@ define i32 @umin_phi_true_arm(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[G]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp slt i32 [[X]], 5
-; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umin.i32(i32 [[L]], i32 [[X]])
-; CHECK-NEXT:    [[L_NEXT]] = select i1 [[C]], i32 [[L]], i32 [[M]]
+; CHECK-NEXT:    [[M:%.*]] = select i1 [[C]], i32 -1, i32 [[X]]
+; CHECK-NEXT:    [[L_NEXT]] = call i32 @llvm.umin.i32(i32 [[L]], i32 [[M]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -130,8 +130,8 @@ define i32 @umax_phi_false_arm(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[G]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp slt i32 [[X]], 5
-; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umax.i32(i32 [[X]], i32 [[L]])
-; CHECK-NEXT:    [[L_NEXT]] = select i1 [[C]], i32 [[M]], i32 [[L]]
+; CHECK-NEXT:    [[M:%.*]] = select i1 [[C]], i32 [[X]], i32 0
+; CHECK-NEXT:    [[L_NEXT]] = call i32 @llvm.umax.i32(i32 [[L]], i32 [[M]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -168,8 +168,8 @@ define <2 x i32> @smin_vector_cond(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load <2 x i32>, ptr [[G]], align 8
 ; CHECK-NEXT:    [[C:%.*]] = icmp slt <2 x i32> [[X]], splat (i32 5)
-; CHECK-NEXT:    [[M:%.*]] = call <2 x i32> @llvm.smin.v2i32(<2 x i32> [[X]], <2 x i32> [[L]])
-; CHECK-NEXT:    [[L_NEXT]] = select <2 x i1> [[C]], <2 x i32> [[L]], <2 x i32> [[M]]
+; CHECK-NEXT:    [[M:%.*]] = select <2 x i1> [[C]], <2 x i32> splat (i32 2147483647), <2 x i32> [[X]]
+; CHECK-NEXT:    [[L_NEXT]] = call <2 x i32> @llvm.smin.v2i32(<2 x i32> [[L]], <2 x i32> [[M]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
@@ -206,8 +206,8 @@ define i32 @umax_constant_operand(ptr %p, i64 %n) {
 ; CHECK-NEXT:    [[G:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[I]]
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[G]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = icmp slt i32 [[X]], 5
-; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.umax.i32(i32 [[L]], i32 42)
-; CHECK-NEXT:    [[L_NEXT]] = select i1 [[C]], i32 [[M]], i32 [[L]]
+; CHECK-NEXT:    [[M:%.*]] = select i1 [[C]], i32 42, i32 0
+; CHECK-NEXT:    [[L_NEXT]] = call i32 @llvm.umax.i32(i32 [[L]], i32 [[M]])
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
