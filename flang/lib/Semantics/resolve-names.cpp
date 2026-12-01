@@ -11289,7 +11289,8 @@ void ResolveNamesVisitor::ApplyAlignDirective(
         "'%s' already has a different !DIR$ ALIGN alignment"_err_en_US);
     return;
   }
-  // A lambda cannot capture a structured binding before C++20.
+  // The lambda below uses a copy, because a structured binding cannot be
+  // captured before C++20.
   bool isFirstRequest{inserted};
   // A name gets one warning, however many directives name it.
   auto ignore{[&](parser::MessageFixedText &&text) {
