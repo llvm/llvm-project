@@ -1216,22 +1216,6 @@ static void expandIToFP(Instruction *IToFP) {
   IToFP->eraseFromParent();
 }
 
-static void preserveOperandBundles(IntrinsicInst *II) {
-  if (!II->hasOperandBundlesOtherThan({LLVMContext::OB_funclet}))
-    return;
-  SmallVector<OperandBundleDef, 2> Bundles;
-  II->getOperandBundlesAsDefs(Bundles);
-  auto *Keep = CallInst::Create(
-      Intrinsic::getOrInsertDeclaration(II->getModule(), Intrinsic::donothing),
-      {}, Bundles, "", II->getIterator());
-  if (II->isConvergent())
-    Keep->setConvergent();
-  if (Attribute MemAttr = II->getAttributes().getFnAttr(Attribute::Memory);
-      MemAttr.isValid())
-    Keep->addFnAttr(MemAttr);
-  Keep->setDebugLoc(II->getDebugLoc());
-}
-
 static void scalarize(Instruction *I,
                       SmallVectorImpl<Instruction *> &Worklist) {
   VectorType *VTy = cast<FixedVectorType>(I->getType());
@@ -1344,8 +1328,6 @@ static bool runImpl(Function &F, const TargetLowering &TLI,
       case Intrinsic::masked_urem:
       case Intrinsic::masked_srem: {
         // Exclude i1 when -expand-div-rem-bits=0; ISel folds i1 directly.
-        // Non-funclet operand bundles are preserved on @llvm.donothing when
-        // expanding so wide scalars still undergo required software lowering.
         if (!Ty->isIntegerTy() || DisableExpandLargeDivRem)
           return false;
         unsigned BitWidth = Ty->getIntegerBitWidth();
@@ -1441,7 +1423,6 @@ static bool runImpl(Function &F, const TargetLowering &TLI,
             Intrinsic::getMaskedIntDivRemOpcode(II->getIntrinsicID()));
         Value *Res =
             Builder.CreateBinOp(Opc, II->getArgOperand(0), SafeDivisor);
-        preserveOperandBundles(II);
         II->replaceAllUsesWith(Res);
         if (auto *BO = dyn_cast<BinaryOperator>(Res)) {
           BO->takeName(II);
