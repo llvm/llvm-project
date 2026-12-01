@@ -234,6 +234,7 @@ declare void @take_byval_v9_pair(ptr byval([2 x <9 x i1>]) align 4)
 ; CHECK-DAG: st.param.b16 [param0], {{.*}};
 ; CHECK-DAG: st.param.b8 [param0+2], {{.*}};
 ; CHECK: call.uni take_byval_v9_pair, (param0);
+; CHECK: ret;
 define void @copy_byval_v9_pair(ptr byval([2 x <9 x i1>]) align 4 %p) {
   call void @take_byval_v9_pair(ptr byval([2 x <9 x i1>]) align 4 %p)
   ret void
@@ -257,6 +258,7 @@ declare void @take_byval_v16_pair(ptr byval([2 x <16 x i1>]) align 4)
 ; O3: ld.param.b32 [[WORD:%[a-z0-9]+]], [copy_byval_v16_pair_param_0];
 ; O3: st.param.b32 [param0], [[WORD]];
 ; CHECK: call.uni take_byval_v16_pair, (param0);
+; CHECK: ret;
 define void @copy_byval_v16_pair(ptr byval([2 x <16 x i1>]) align 4 %p) {
   call void @take_byval_v16_pair(ptr byval([2 x <16 x i1>]) align 4 %p)
   ret void
