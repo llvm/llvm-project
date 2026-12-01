@@ -1502,16 +1502,14 @@ define i64 @v_ashr_i64_or32(i64 %value, i32 %amount) {
 ; GCN-LABEL: v_ashr_i64_or32:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_and_b32_e32 v0, 31, v2
-; GCN-NEXT:    v_ashrrev_i32_e32 v0, v0, v1
+; GCN-NEXT:    v_ashrrev_i32_e32 v0, v2, v1
 ; GCN-NEXT:    v_ashrrev_i32_e32 v1, 31, v1
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX10PLUS-LABEL: v_ashr_i64_or32:
 ; GFX10PLUS:       ; %bb.0:
 ; GFX10PLUS-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX10PLUS-NEXT:    v_and_b32_e32 v0, 31, v2
-; GFX10PLUS-NEXT:    v_ashrrev_i32_e32 v0, v0, v1
+; GFX10PLUS-NEXT:    v_ashrrev_i32_e32 v0, v2, v1
 ; GFX10PLUS-NEXT:    v_ashrrev_i32_e32 v1, 31, v1
 ; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
   %amount.or = or i32 %amount, 32
