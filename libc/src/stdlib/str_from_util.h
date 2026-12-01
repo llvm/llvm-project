@@ -70,13 +70,12 @@ LIBC_INLINE int strfromfloat_convert(printf_core::Writer<overflow_mode> *writer,
 
   fputil::FPBits<T> strfromfloat_bits(fp);
   if (strfromfloat_bits.is_inf_or_nan())
-    return convert_inf_nan(
-        writer,
-        printf_core::InfNanFPBitsProperties{
-            .is_negative = strfromfloat_bits.is_neg(),
-            .mantissa_is_zero = strfromfloat_bits.get_mantissa() == 0,
-        },
-        section);
+    return convert_inf_nan(writer,
+                           printf_core::InfNanFPBitsProperties{
+                               .is_negative = strfromfloat_bits.is_neg(),
+                               .is_inf = strfromfloat_bits.is_inf(),
+                           },
+                           section);
 
   switch (section.conv_name) {
   case 'f':

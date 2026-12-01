@@ -34,7 +34,7 @@ namespace printf_core {
 
 struct InfNanFPBitsProperties {
   bool is_negative;
-  bool mantissa_is_zero;
+  bool is_inf;
 };
 
 template <OverflowMode mode, typename CharT>
@@ -66,7 +66,7 @@ LIBC_INLINE int convert_inf_nan(Writer<mode, CharT> *writer,
 
   if (sign_char)
     RET_IF_RESULT_NEGATIVE(writer->write(sign_char));
-  if (fp_bits_properties.mantissa_is_zero) { // inf
+  if (fp_bits_properties.is_inf) { // inf
     if constexpr (cpp::is_same_v<CharT, char>) {
       RET_IF_RESULT_NEGATIVE(
           writer->write(internal::islower(to_conv.conv_name) ? "inf" : "INF"));
