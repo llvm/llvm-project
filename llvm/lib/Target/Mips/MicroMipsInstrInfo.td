@@ -866,9 +866,9 @@ let DecoderNamespace = "MicroMips" in {
                 MTLO_FM_MM<0x0b5>, ISA_MICROMIPS32_NOT_MIPS32R6;
   def MTLO_MM : MMRel, MoveToLOHI<"mtlo", GPR32Opnd, [LO0]>,
                 MTLO_FM_MM<0x0f5>, ISA_MICROMIPS32_NOT_MIPS32R6;
-  def MFHI_MM : MMRel, MoveFromLOHI<"mfhi", GPR32Opnd, AC0>,
+  def MFHI_MM : MMRel, MoveFromLOHI<"mfhi", GPR32Opnd, HI0>,
                 MFLO_FM_MM<0x035>, ISA_MICROMIPS32_NOT_MIPS32R6;
-  def MFLO_MM : MMRel, MoveFromLOHI<"mflo", GPR32Opnd, AC0>,
+  def MFLO_MM : MMRel, MoveFromLOHI<"mflo", GPR32Opnd, LO0>,
                 MFLO_FM_MM<0x075>, ISA_MICROMIPS32_NOT_MIPS32R6;
 
   /// Multiply Add/Sub Instructions
