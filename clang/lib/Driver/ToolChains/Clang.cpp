@@ -5649,7 +5649,13 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       CmdArgs.push_back("-rewrite-objc");
       rewriteKind = RK_Fragile;
     } else if (JA.getType() == types::TY_CIR) {
-      CmdArgs.push_back("-emit-cir");
+      // The offload-merge passes run on CIRGen's output, and the -x cir
+      // compile after the split runs the CIR pipeline.
+      if (Args.hasArg(options::OPT_clangir_offload_merge) &&
+          !Args.hasArg(options::OPT_emit_cir))
+        CmdArgs.push_back("-emit-cir=pristine");
+      else
+        CmdArgs.push_back("-emit-cir");
     } else if (JA.getType() == types::TY_CIRBC) {
       CmdArgs.push_back("-emit-cir-bc");
     } else if (JA.getType() == types::TY_Image && IsAMDSPIRVForHIPDevice) {
@@ -9739,6 +9745,50 @@ void OffloadBundler::ConstructJob(Compilation &C, const JobAction &JA,
       JA, *this, ResponseFileSupport::None(),
       TCArgs.MakeArgString(getToolChain().GetProgramPath(getShortName())),
       CmdArgs, ArrayRef<InputInfo>(), Output));
+}
+
+void CIROffloadMerge::ConstructJob(Compilation &C, const JobAction &JA,
+                                   const InputInfo &Output,
+                                   const InputInfoList &Inputs,
+                                   const llvm::opt::ArgList &TCArgs,
+                                   const char *LinkingOutput) const {
+  // cir-offload-merge reads each input's role from its cir.lowering_options
+  // and puts the host first, so the inputs go in as they are.
+  ArgStringList CmdArgs;
+  CmdArgs.push_back("-combine");
+  CmdArgs.push_back("-opt");
+  if (!TCArgs.hasFlag(options::OPT_fclangir_offload_merge_pointer_facts,
+                      options::OPT_fno_clangir_offload_merge_pointer_facts,
+                      true))
+    CmdArgs.push_back("-no-pointer-facts");
+  for (const InputInfo &Input : Inputs)
+    CmdArgs.push_back(Input.getFilename());
+  CmdArgs.push_back("-o");
+  CmdArgs.push_back(Output.getFilename());
+
+  C.addCommand(std::make_unique<Command>(
+      JA, *this, ResponseFileSupport::None(),
+      TCArgs.MakeArgString(getToolChain().GetProgramPath(getShortName())),
+      CmdArgs, ArrayRef<InputInfo>(), Output));
+}
+
+void CIROffloadMerge::ConstructJobMultipleOutputs(
+    Compilation &C, const JobAction &JA, const InputInfoList &Outputs,
+    const InputInfoList &Inputs, const llvm::opt::ArgList &TCArgs,
+    const char *LinkingOutput) const {
+  // The driver names Outputs after the prefix the way the tool does.
+  auto &SA = cast<CIRSplitJobAction>(JA);
+  assert(Inputs.size() == 1 && "Expected one CIR split input");
+  ArgStringList CmdArgs;
+  CmdArgs.push_back("-split");
+  CmdArgs.push_back(Inputs.front().getFilename());
+  CmdArgs.push_back("-o");
+  CmdArgs.push_back(TCArgs.MakeArgString(SA.getOutputPrefix()));
+
+  C.addCommand(std::make_unique<Command>(
+      JA, *this, ResponseFileSupport::None(),
+      TCArgs.MakeArgString(getToolChain().GetProgramPath(getShortName())),
+      CmdArgs, ArrayRef<InputInfo>(), Outputs));
 }
 
 void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,

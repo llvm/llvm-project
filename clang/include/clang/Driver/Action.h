@@ -71,6 +71,8 @@ public:
     VerifyDebugInfoJobClass,
     VerifyPCHJobClass,
     OffloadBundlingJobClass,
+    CIRMergeJobClass,
+    CIRSplitJobClass,
     OffloadPackagerJobClass,
     LinkerWrapperJobClass,
     StaticLibJobClass,
@@ -360,6 +362,12 @@ private:
   /// The tool chains associated with the list of actions.
   DeviceDependences::ToolChainList DevToolChains;
 
+  /// The bound architectures associated with the list of actions. Unlike the
+  /// device tool chains, a device action's own offload arch cannot always carry
+  /// the per-dependence arch: a single action reused across several device
+  /// tool chains (as the CIR split action is) would hold only the last arch.
+  DeviceDependences::BoundArchList DevBoundArchs;
+
 public:
   OffloadAction(const HostDependence &HDep);
   OffloadAction(const DeviceDependences &DDeps, types::ID Ty);
@@ -583,6 +591,82 @@ public:
 
   static bool classof(const Action *A) {
     return A->getKind() == OffloadBundlingJobClass;
+  }
+};
+
+/// Base for job actions that fan out to several dependent actions, each with
+/// its own tool chain, bound architecture, and offload kind. Used by the CIR
+/// offload merge and split actions, whose inputs are the host plus one or more
+/// per-target device modules.
+class JobActionWithDependentInfo : public JobAction {
+public:
+  /// Type that provides information about the actions that depend on this one.
+  struct DependentActionInfo final {
+    /// The tool chain of the dependent action.
+    const ToolChain *DependentToolChain = nullptr;
+
+    /// The bound architecture of the dependent action.
+    BoundArch DependentBoundArch;
+
+    /// The offload kind of the dependent action.
+    const OffloadKind DependentOffloadKind = OFK_None;
+
+    DependentActionInfo(const ToolChain *DependentToolChain,
+                        BoundArch DependentBoundArch,
+                        const OffloadKind DependentOffloadKind)
+        : DependentToolChain(DependentToolChain),
+          DependentBoundArch(DependentBoundArch),
+          DependentOffloadKind(DependentOffloadKind) {}
+  };
+
+  /// Register information about a dependent action.
+  void registerDependentActionInfo(const ToolChain *TC, BoundArch BA,
+                                   OffloadKind Kind) {
+    DependentActionInfoArray.push_back({TC, BA, Kind});
+  }
+
+  /// Return the information about all depending actions.
+  ArrayRef<DependentActionInfo> getDependentActionsInfo() const {
+    return DependentActionInfoArray;
+  }
+
+protected:
+  JobActionWithDependentInfo(ActionClass Kind, Action *Input, types::ID Type)
+      : JobAction(Kind, Input, Type) {}
+  JobActionWithDependentInfo(ActionClass Kind, ActionList &Inputs,
+                             types::ID Type)
+      : JobAction(Kind, Inputs, Type) {}
+
+private:
+  /// Container that keeps information about each dependence of this action.
+  SmallVector<DependentActionInfo, 6> DependentActionInfoArray;
+};
+
+class CIRMergeJobAction final : public JobActionWithDependentInfo {
+  void anchor() override;
+
+public:
+  CIRMergeJobAction(ActionList &Inputs);
+
+  static bool classof(const Action *A) {
+    return A->getKind() == CIRMergeJobClass;
+  }
+};
+
+class CIRSplitJobAction final : public JobActionWithDependentInfo {
+  void anchor() override;
+
+  /// The -o prefix cir-offload-merge -split derives the output names from.
+  StringRef OutputPrefix;
+
+public:
+  CIRSplitJobAction(Action *Input);
+
+  void setOutputPrefix(StringRef Prefix) { OutputPrefix = Prefix; }
+  StringRef getOutputPrefix() const { return OutputPrefix; }
+
+  static bool classof(const Action *A) {
+    return A->getKind() == CIRSplitJobClass;
   }
 };
 
