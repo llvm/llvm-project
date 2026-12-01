@@ -139,6 +139,7 @@ private:
 
   FuncOp func;
   GotoTargets gotoTargets;
+  ConstantFolder folder;
   /// The enclosing switches, innermost last. A reachable switch dispatches to
   /// all of its cases, wherever they are nested in its body.
   struct SwitchState {
@@ -176,9 +177,9 @@ private:
 /// branch interfaces take them. Only conditions select successors, so only
 /// `!cir.bool` operands are folded.
 static llvm::SmallVector<mlir::Attribute>
-getConstantOperands(mlir::Operation *op) {
-  return llvm::map_to_vector(op->getOperands(), [](mlir::Value value) {
-    return mlir::isa<BoolType>(value.getType()) ? foldToConstant(value)
+getConstantOperands(ConstantFolder &folder, mlir::Operation *op) {
+  return llvm::map_to_vector(op->getOperands(), [&](mlir::Value value) {
+    return mlir::isa<BoolType>(value.getType()) ? folder.fold(value)
                                                 : mlir::Attribute();
   });
 }
@@ -204,9 +205,9 @@ static bool isNoReturnCall(mlir::Operation *op) {
 }
 
 /// `__builtin_assume(0)` is noreturn for the CFG check.
-static bool isAssumeFalse(mlir::Operation *op) {
+static bool isAssumeFalse(ConstantFolder &folder, mlir::Operation *op) {
   auto assume = mlir::dyn_cast<AssumeOp>(op);
-  return assume && tryFoldConstantBool(assume.getPredicate()) == false;
+  return assume && folder.foldBool(assume.getPredicate()) == false;
 }
 
 /// The only operation with regions in a single-block \p region, if any.
@@ -375,7 +376,8 @@ Exits FunctionExitAnalyzer::visitRegion(mlir::Region &region, bool entered,
       if (!live)
         continue;
 
-      if (isNoReturnCall(&op) || isAssumeFalse(&op) || mlir::isa<ThrowOp>(op)) {
+      if (isNoReturnCall(&op) || isAssumeFalse(folder, &op) ||
+          mlir::isa<ThrowOp>(op)) {
         exits |= Exits::NoReturn;
         // A noreturn cir.try_call may still unwind.
         if (auto tryCall = mlir::dyn_cast<TryCallOp>(op))
@@ -424,7 +426,7 @@ void FunctionExitAnalyzer::visitTerminator(
       .Case<BreakOp>([&](BreakOp) { exits |= Exits::Break; })
       .Case<ContinueOp>([&](ContinueOp) { exits |= Exits::Continue; })
       .Case<BrCondOp>([&](BrCondOp brCond) {
-        std::optional<bool> value = tryFoldConstantBool(brCond.getCond());
+        std::optional<bool> value = folder.foldBool(brCond.getCond());
         if (value != false)
           liveSuccessors.push_back(brCond.getDestTrue());
         if (value != true)
@@ -486,7 +488,7 @@ Exits FunctionExitAnalyzer::visitRegionBranch(mlir::RegionBranchOpInterface op,
 
   llvm::SmallVector<mlir::RegionSuccessor> successors;
   if (entered) {
-    op.getEntrySuccessorRegions(getConstantOperands(op), successors);
+    op.getEntrySuccessorRegions(getConstantOperands(folder, op), successors);
     addSuccessors(successors);
   }
 
@@ -510,7 +512,8 @@ Exits FunctionExitAnalyzer::visitRegionBranch(mlir::RegionBranchOpInterface op,
       if (mayExitVia(regionExits, Exits::Normal))
         completes = true;
       for (mlir::RegionBranchTerminatorOpInterface term : branchTerms) {
-        llvm::SmallVector<mlir::Attribute> operands = getConstantOperands(term);
+        llvm::SmallVector<mlir::Attribute> operands =
+            getConstantOperands(folder, term);
         successors.clear();
         term.getSuccessorRegions(operands, successors);
         // A loop condition keeps its exit for any cir.break in the body, but
