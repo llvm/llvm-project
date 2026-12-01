@@ -530,10 +530,10 @@ private:
 /// identifiers of the current analysis step from the ExprEngine (which gets
 /// the visit count from the BlockCounter of the current WorkList).
 class AccessToCurrAnalysisStep {
-  const ExprEngine *EE = nullptr;
+  const ExprEngine *EE;
 
 public:
-  void setExprEngine(const ExprEngine *P) { EE = P; }
+  AccessToCurrAnalysisStep(const ExprEngine *P) : EE(P) {}
   const StackFrame *getCurrStackFrame() const;
   ConstCFGElementRef getCFGElementRef() const;
   unsigned getNumVisitedCurrent() const;
@@ -558,11 +558,8 @@ class SymbolManager {
 
 public:
   SymbolManager(ASTContext &ctx, BasicValueFactory &bv,
-                llvm::BumpPtrAllocator &bpalloc)
-      : SymbolDependencies(16), Alloc(bpalloc), BV(bv), Ctx(ctx) {}
-
-  void initAccessToCurrAnalysisStep(ExprEngine *EE) {
-    CurrStep.setExprEngine(EE);
+                llvm::BumpPtrAllocator &bpalloc, ExprEngine *EE)
+      : SymbolDependencies(16), Alloc(bpalloc), BV(bv), Ctx(ctx), CurrStep(EE) {
   }
 
   static bool canSymbolicate(QualType T);

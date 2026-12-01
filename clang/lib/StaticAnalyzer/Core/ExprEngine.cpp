@@ -4043,16 +4043,13 @@ void ExprEngine::ConstructInitList(const Expr *E, ArrayRef<Expr *> Args,
 }
 
 const StackFrame *AccessToCurrAnalysisStep::getCurrStackFrame() const {
-  assert(EE && "Constructor of ExprEngine should have initialized this!");
   return EE->getCurrStackFrame();
 }
 
 ConstCFGElementRef AccessToCurrAnalysisStep::getCFGElementRef() const {
-  assert(EE && "Constructor of ExprEngine should have initialized this!");
   return EE->getCFGElementRef();
 }
 
 unsigned AccessToCurrAnalysisStep::getNumVisitedCurrent() const {
-  assert(EE && "Constructor of ExprEngine should have initialized this!");
   return EE->getNumVisitedCurrent();
 }
