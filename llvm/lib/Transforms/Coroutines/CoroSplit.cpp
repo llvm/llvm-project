@@ -2308,6 +2308,14 @@ CoroSplitPass::CoroSplitPass(
       }),
       OptimizeFrame(OptimizeFrame) {}
 
+void CoroSplitPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<CoroSplitPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (OptimizeFrame)
+    OS << "<reuse-storage>";
+}
+
 PreservedAnalyses CoroSplitPass::run(LazyCallGraph::SCC &C,
                                      CGSCCAnalysisManager &AM,
                                      LazyCallGraph &CG, CGSCCUpdateResult &UR) {
