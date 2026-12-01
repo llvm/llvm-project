@@ -138,6 +138,110 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 // -----
 
 !s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!u8i = !cir.int<u, 8>
+!fn = !cir.func<(!s32i) -> !s32i>
+!fnptr = !cir.ptr<!fn, target_address_space(1)>
+!rec_type_info = !cir.struct<"std::type_info" incomplete>
+!type_info_ptr = !cir.ptr<!rec_type_info, target_address_space(1)>
+!vtable = !cir.struct<{data !cir.array<!cir.ptr<!u8i> x 3>}>
+
+module attributes {
+  cir.triple = "spir64-unknown-unknown",
+  dlti.dl_spec = #dlti.dl_spec<
+    "dlti.global_memory_space" = 1 : ui64>
+} {
+  // CHECK: llvm.mlir.global external @vtable() {addr_space = 1 : i32}
+  cir.global "private" external target_address_space(1) @vtable : !vtable
+
+  // CHECK: llvm.mlir.global external @default_vtable() {addr_space = 0 : i32}
+  cir.global "private" external @default_vtable : !vtable
+
+  // CHECK: llvm.mlir.global external @cast_vptr_initializer() {{.*}} : !llvm.ptr<1> {
+  // CHECK:   %[[VTABLE:.*]] = llvm.mlir.addressof @default_vtable : !llvm.ptr
+  // CHECK:   %[[ADDRESS_POINT:.*]] = llvm.getelementptr {{.*}}%[[VTABLE]][0, 0, 2] : (!llvm.ptr) -> !llvm.ptr
+  // CHECK:   %[[CAST:.*]] = llvm.addrspacecast %[[ADDRESS_POINT]] : !llvm.ptr to !llvm.ptr<1>
+  // CHECK:   llvm.return %[[CAST]] : !llvm.ptr<1>
+  cir.global external @cast_vptr_initializer = #cir.global_view<@default_vtable, [0 : i32, 2 : i32], address_point true> : !cir.vptr
+
+  // CHECK-LABEL: llvm.func @global_address_space_address_point
+  // CHECK: %[[VTABLE:.*]] = llvm.mlir.addressof @vtable : !llvm.ptr<1>
+  // CHECK: %[[ADDRESS_POINT:.*]] = llvm.getelementptr inbounds{{.*}}nuw %[[VTABLE]][0, 0, 2] : (!llvm.ptr<1>) -> !llvm.ptr<1>
+  // CHECK: llvm.return %[[ADDRESS_POINT]] : !llvm.ptr<1>
+  cir.func @global_address_space_address_point() -> !cir.vptr {
+    %vptr = cir.vtable.address_point(@vtable, address_point = <index = 0, offset = 2>) : !cir.vptr
+    cir.return %vptr : !cir.vptr
+  }
+
+  // CHECK-LABEL: llvm.func @cast_global_address_space_address_point
+  // CHECK: %[[VTABLE:.*]] = llvm.mlir.addressof @default_vtable : !llvm.ptr
+  // CHECK: %[[ADDRESS_POINT:.*]] = llvm.getelementptr inbounds{{.*}}nuw %[[VTABLE]][0, 0, 2] : (!llvm.ptr) -> !llvm.ptr
+  // CHECK: %[[CAST:.*]] = llvm.addrspacecast %[[ADDRESS_POINT]] : !llvm.ptr to !llvm.ptr<1>
+  // CHECK: llvm.return %[[CAST]] : !llvm.ptr<1>
+  cir.func @cast_global_address_space_address_point() -> !cir.vptr {
+    %vptr = cir.vtable.address_point(@default_vtable, address_point = <index = 0, offset = 2>) : !cir.vptr
+    cir.return %vptr : !cir.vptr
+  }
+
+  // CHECK-LABEL: llvm.func @global_address_space_vptr_to_pointer
+  // CHECK-SAME: %[[VPTR:.*]]: !llvm.ptr<1>) -> !llvm.ptr
+  // CHECK: %[[CAST:.*]] = llvm.addrspacecast %[[VPTR]] : !llvm.ptr<1> to !llvm.ptr
+  // CHECK: llvm.return %[[CAST]] : !llvm.ptr
+  cir.func @global_address_space_vptr_to_pointer(%vptr: !cir.vptr) -> !cir.ptr<!cir.void> {
+    %ptr = cir.cast bitcast %vptr : !cir.vptr -> !cir.ptr<!cir.void>
+    cir.return %ptr : !cir.ptr<!cir.void>
+  }
+
+  // CHECK-LABEL: llvm.func @global_address_space_pointer_to_vptr
+  // CHECK-SAME: %[[PTR:.*]]: !llvm.ptr) -> !llvm.ptr<1>
+  // CHECK: %[[CAST:.*]] = llvm.addrspacecast %[[PTR]] : !llvm.ptr to !llvm.ptr<1>
+  // CHECK: llvm.return %[[CAST]] : !llvm.ptr<1>
+  cir.func @global_address_space_pointer_to_vptr(%ptr: !cir.ptr<!cir.void>) -> !cir.vptr {
+    %vptr = cir.cast bitcast %ptr : !cir.ptr<!cir.void> -> !cir.vptr
+    cir.return %vptr : !cir.vptr
+  }
+
+  // CHECK-LABEL: llvm.func @global_address_space_virtual_fn
+  // CHECK-SAME: %[[VPTR:.*]]: !llvm.ptr<1>) -> !llvm.ptr<1>
+  cir.func @global_address_space_virtual_fn(%vptr: !cir.vptr) -> !fnptr {
+    // CHECK: %[[SLOT:.*]] = llvm.getelementptr inbounds %[[VPTR]][2] : (!llvm.ptr<1>) -> !llvm.ptr<1>, !llvm.ptr<1>
+    // CHECK: %[[FN:.*]] = llvm.load %[[SLOT]] {{.*}} : !llvm.ptr<1> -> !llvm.ptr<1>
+    %fn = cir.vtable.get_virtual_fn %vptr[2] : !cir.vptr -> !fnptr
+    cir.return %fn : !fnptr
+  }
+
+  // CHECK-LABEL: llvm.func @global_address_space_virtual_fn_by_offset
+  // CHECK-SAME: %[[VPTR:.*]]: !llvm.ptr<1>
+  cir.func @global_address_space_virtual_fn_by_offset(
+      %vptr: !cir.vptr, %offset: !s64i) -> !fnptr {
+    // CHECK: %[[SLOT:.*]] = llvm.getelementptr %[[VPTR]][%{{.*}}] : (!llvm.ptr<1>, i64) -> !llvm.ptr<1>, i8
+    // CHECK: %[[FN:.*]] = llvm.load %[[SLOT]] {{.*}} : !llvm.ptr<1> -> !llvm.ptr<1>
+    %fn = cir.vtable.get_virtual_fn_by_offset %vptr[%offset : !s64i] : !cir.vptr -> !fnptr
+    cir.return %fn : !fnptr
+  }
+
+  // CHECK-LABEL: llvm.func @global_address_space_offset
+  // CHECK-SAME: %[[VPTR:.*]]: !llvm.ptr<1>) -> i64
+  cir.func @global_address_space_offset(%vptr: !cir.vptr) -> !s64i {
+    // CHECK: %[[SLOT:.*]] = llvm.getelementptr %[[VPTR]][%{{.*}}] : (!llvm.ptr<1>, i64) -> !llvm.ptr<1>, i8
+    // CHECK: %[[OFFSET:.*]] = llvm.load %[[SLOT]] {{.*}} : !llvm.ptr<1> -> i64
+    %offset = cir.vtable.get_offset %vptr[-3] : !cir.vptr -> !s64i
+    cir.return %offset : !s64i
+  }
+
+  // CHECK-LABEL: llvm.func @global_address_space_entry
+  // CHECK-SAME: %[[VPTR:.*]]: !llvm.ptr<1>) -> !llvm.ptr<1>
+  cir.func @global_address_space_entry(%vptr: !cir.vptr) -> !type_info_ptr {
+    // CHECK: %[[SLOT:.*]] = llvm.getelementptr inbounds %[[VPTR]][%{{.*}}] : (!llvm.ptr<1>, i64) -> !llvm.ptr<1>, !llvm.ptr<1>
+    // CHECK: %[[ENTRY:.*]] = llvm.load %[[SLOT]] {{.*}} : !llvm.ptr<1> -> !llvm.ptr<1>
+    %entry = cir.vtable.get_entry %vptr[-1] : !cir.vptr -> !type_info_ptr
+    cir.return %entry : !type_info_ptr
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
 !langptr = !cir.ptr<!s32i, lang_address_space(offload_global)>
 !fn = !cir.func<() -> !langptr>
 !fnptr = !cir.ptr<!fn>
