@@ -117,6 +117,13 @@ features cannot lower the translation-unit ABI level;
   narrower than a slot, rather than left-justified the way a small struct is.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH212340)
 
+- On SPARC64, a union, or a struct with a packed field (which includes any
+  struct declared with `__attribute__((packed))`), is now passed and returned
+  in integer registers, matching GCC. So are the structs and base classes
+  nested in such a struct. Clang previously passed and returned their
+  floating-point fields in floating-point registers.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH39500) (#GH214840)
+
 - On MIPS, a `_Complex` value with an integer element type is now returned packed
   into a single integer register when it fits in one, matching GCC. A `_Complex char` or
   `_Complex short`, and on N32/N64 also a `_Complex int`, is no longer returned
@@ -615,6 +622,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `-pedantic` or when that group is enabled explicitly, matching how the `_BitInt`
   type itself is already handled.
 
+- `-Wuninitialized` no longer warns about an uninitialized variable passed to
+  `__builtin_classify_type`, `__builtin_constant_p`,
+  `__builtin_infer_alloc_token` or `__builtin_os_log_format_buffer_size`,
+  none of which depends on its arguments' values.
+
 - Fixed bug in `-Wdocumentation` so that it correctly handles explicit
   function template instantiations (#64087).
 
@@ -1000,6 +1012,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### Bug Fixes to Compiler Builtins
 
+- Masked vector memory builtins now reject pointer arguments such as `void *`
+  and `int **` whose pointee types are not valid extended-vector element
+  types. (#GH246852)
+
 - Dropped invalid ``constexpr`` specifier from ``__builtin_assume_separate_storage``, which is not supported in constexpr evaluation. (#GH225335)
 - Fixed a crash when classifying a call to a builtin with dependent arguments,
   such as when the call is used as an `auto` non-type template argument.
@@ -1052,6 +1068,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang now diagnoses incompatible `weak` and `ifunc` attributes, including
   weak linkage introduced through redeclarations or `#pragma weak`. (#GH220923)
 
+- `#pragma weak alias = target` no longer makes every later use of `alias`
+  ambiguous when `alias` was already declared: the alias is now checked and
+  merged as a redeclaration of the existing declaration, so conflicting types,
+  internal linkage, or an existing definition of `alias` are diagnosed.
+  (#GH35478), (#GH56760)
+
 - Fixed crash (assertion) when the `alloc_align` attribute was applied to a declaration whose type has a `FunctionProtoType` but which is not itself a `FunctionDecl`, such as a function-pointer variable. (#GH122058)
 
 - Fixed a crash on `bool` vectors declared with `ext_vector_type` and more than
@@ -1089,6 +1111,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   diagnostics. (#GH222605)
 
 - Instantiate constexpr functions as needed before they are evaluated. (#GH73232) (#GH35052) (#GH100897)
+
+- Fixed a concept bug where dependent NTTP types were not built into parameter mapping. (#GH246501)
 
 - Fixed lambdas with specifiers or attributes after the capture list being
   misparsed as function declarations in direct-initialization contexts under
@@ -1184,6 +1208,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - A workaround that was introduced to fix an issue with the `<format>` header present in some versions of
   libstdc++15 has been extended to support preprocessed input. Previously, splitting the preprocessing and
   compilation step would result in the fix not being applied. (#GH160314)
+
+- Fixed a bogus "deduced type depends on itself" error when a variable template
+  specialization with a deduced type was first referenced in `decltype`. (#GH214477)
 
 - A defaulted copy or move assignment operator for a union was left with an
   empty body and copied nothing when the operator was actually called, for
@@ -1355,6 +1382,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   serialized PCH/AST files and `-Wunused-local-typedef` diagnostics
   non-reproducible across runs. (#GH209639)
 
+- Fixed temporaries in a default argument being destroyed too late when the
+  default argument was instantiated in one module or PCH and used from another.
+  (#GH68702)
+
 - `FunctionDecl::getReturnTypeSourceRange()` now returns correct source
   location of a trailing return type. (#GH162649)
 
@@ -1456,6 +1487,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   - `__builtin_amdgcn_fcmp`
   - `__builtin_amdgcn_fcmpf`
 
+- Removed support for the `r600` target (TeraScale GPUs), including the
+  `__R600__` predefined macro and the `__builtin_r600_*` builtins.
+
 #### BPF Support
 
 - Added `-mcpu=v5` and the `__BPF_FEATURE_HMUL` predefined macro for unsigned
@@ -1544,6 +1578,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   longer searched.
 
 #### RISC-V Support
+
+- Added CodeGen support for the ACLIC v0.20 `preemptible` and `push-pop`
+  interrupt attribute kinds.
 
 - Fixed a bug where the `interrupt` attribute did not accept `machine` together
   with both `SiFive-CLIC-preemptible` and `SiFive-CLIC-stack-swap`.
@@ -1705,6 +1742,16 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### Improvements
 
+- The analyzer is faster and uses less memory. On a random sample of 20 LLVM
+  and Clang source files, analyzed with the default checkers of
+  `clang --analyze` on an Apple M2 Max, analysis takes 25% less time and 7%
+  less peak memory on average (geometric mean; 9-40% less time and 2-14% less
+  memory per file), with unchanged results. (#GH244626, #GH244655, #GH244659,
+  #GH244748, #GH244771, #GH244841, #GH244843, #GH244845, #GH244848, #GH244849,
+  #GH244863, #GH244865, #GH244866, #GH245070, #GH245071, #GH245166, #GH245167,
+  #GH245630, #GH245674, #GH245795, #GH245798, #GH246072, #GH246313, #GH246433,
+  #GH246441, #GH246446, #GH246458)
+
 - The user can opt in to analyze functions coming from files participating in
   unity or jumbo builds as analysis entry points with
   `-analyzer-config unitybuild-file-extensions=<file-extensions>`.
@@ -1797,6 +1844,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   this release.
 - Added parsing and semantic support for `dims` modifier in `num_teams`,
   `thread_limit` and `num_threads` clauses for OpenMP 6.1 or later.
+- Array shaping expressions can now be the base of array sections in the `to`
+  and `from` clauses of `target update`. (#GH136294)
 - Map-type-modifying modifiers applied to a list item with a user-defined mapper
   are now propagated onto the maps the mapper expands to.
 - Mapping of expressions with base-pointers through a user-defined mapper (e.g.
