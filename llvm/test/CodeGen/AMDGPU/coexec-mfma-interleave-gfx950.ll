@@ -45,12 +45,11 @@ define amdgpu_kernel void @mfma_16x16_interleave(
 ; CHECK-NEXT:    s_nop 2
 ; CHECK-NEXT:    global_store_dwordx4 v29, v[0:3], s[14:15] offset:32
 ; CHECK-NEXT:    global_store_dwordx4 v29, v[20:23], s[14:15] offset:48
-; CHECK-NEXT:    s_nop 0
-; CHECK-NEXT:    v_mov_b32_e32 v0, s2
-; CHECK-NEXT:    global_store_dword v29, v0, s[14:15] offset:80
 ; CHECK-NEXT:    v_mov_b32_e32 v10, s0
 ; CHECK-NEXT:    v_mov_b32_e32 v11, s1
 ; CHECK-NEXT:    global_store_dwordx4 v29, v[8:11], s[14:15] offset:64
+; CHECK-NEXT:    v_mov_b32_e32 v0, s2
+; CHECK-NEXT:    global_store_dword v29, v0, s[14:15] offset:80
 ; CHECK-NEXT:    s_endpgm
     ptr addrspace(1) %ptr,
     i32 %s0, i32 %s1, i32 %s2, i32 %s3,

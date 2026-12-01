@@ -449,16 +449,37 @@ SUnit *HardwareUnitInfo::getNextTargetSU(bool LookDeep) const {
   return TargetSU;
 }
 
-/// The net number of VGPRs/AGPRs scheduling \p SU frees: the width of the
-/// registers it reads whose defining SU has \p SU as its only remaining
-/// unscheduled data successor, minus the width of the registers it defines. An
-/// instruction that redefines a register in place, like an accumulating WMMA,
-/// frees nothing and defines nothing: its tied use and def are left out, so it
-/// nets zero whether the accumulator was defined in the region or before it.
+/// \returns true if \p Reg is a virtual VGPR, AGPR or AV register.
+static bool isCountedVectorReg(const MachineRegisterInfo &MRI,
+                               const SIRegisterInfo &TRI, Register Reg) {
+  if (!Reg.isVirtual())
+    return false;
+  const TargetRegisterClass *RC = MRI.getRegClass(Reg);
+  return TRI.isVGPRClass(RC) || TRI.isAGPRClass(RC) ||
+         TRI.isVectorSuperClass(RC);
+}
+
+/// \returns the lanes of virtual register \p Reg that \p MI reads.
+static LaneBitmask getLanesRead(const MachineRegisterInfo &MRI,
+                                const SIRegisterInfo &TRI,
+                                const MachineInstr &MI, Register Reg) {
+  LaneBitmask Lanes;
+  for (const MachineOperand &Use : MI.uses())
+    if (Use.isReg() && Use.getReg() == Reg && !Use.isUndef())
+      Lanes |= Use.getSubReg() ? TRI.getSubRegIndexLaneMask(Use.getSubReg())
+                               : MRI.getMaxLaneMaskForVReg(Reg);
+  return Lanes;
+}
+
+/// The net number of VGPRs/AGPRs scheduling \p SU frees: the registers it reads
+/// that no other unscheduled instruction needs, minus the registers it
+/// defines. An instruction that redefines a register in place, like an
+/// accumulating WMMA, frees nothing and defines nothing: its tied use and def
+/// are left out, so it nets zero whether the accumulator was defined in the
+/// region or before it.
 ///
-/// A def is charged at the width of the whole register, also when it writes
-/// only a subregister: a wide register built piece by piece is allocated whole
-/// from its first piece on.
+/// Registers are counted by lanes: a read frees the lanes that no other
+/// unscheduled reader needs, and a def is charged for the lanes it writes.
 ///
 /// TODO: SGPRs have a separate budget and are not counted yet.
 static int getRegFreeDelta(const SUnit *SU) {
@@ -468,15 +489,6 @@ static int getRegFreeDelta(const SUnit *SU) {
   const MachineRegisterInfo &MRI = MI->getMF()->getRegInfo();
   const SIRegisterInfo *TRI = static_cast<const SIRegisterInfo *>(
       MI->getMF()->getSubtarget().getRegisterInfo());
-  // Width in 32-bit registers of a VGPR/AGPR virtual register.
-  auto Width = [&](Register Reg) -> int {
-    if (!Reg.isVirtual())
-      return 0;
-    const TargetRegisterClass *RC = MRI.getRegClass(Reg);
-    if (!TRI->isVGPRClass(RC) && !TRI->isAGPRClass(RC))
-      return 0;
-    return TRI->getRegSizeInBits(*RC) / 32;
-  };
 
   // A def tied to a use rewrites that register in place: the old value dies
   // and the new one takes its registers, so the pair neither frees nor grows
@@ -487,35 +499,41 @@ static int getRegFreeDelta(const SUnit *SU) {
     });
   };
 
-  SmallDenseMap<Register, unsigned, 8> RegMaxUnsched;
+  // For each register SU reads: the lanes other unscheduled readers still need.
+  SmallDenseMap<Register, LaneBitmask, 8> OtherLanes;
 
   for (const SDep &Pred : SU->Preds) {
     if (Pred.getKind() != SDep::Data)
       continue;
     Register Reg = Pred.getReg();
-    if (!Reg || IsTiedUse(Reg))
+    if (!Reg || !isCountedVectorReg(MRI, *TRI, Reg) || IsTiedUse(Reg))
       continue;
-    const SUnit *PredSU = Pred.getSUnit();
-    unsigned Unscheduled = 0;
-    // Only successors that read Reg keep it live; PredSU may define other
-    // registers whose edges say nothing about when Reg dies.
-    for (const SDep &Succ : PredSU->Succs)
+    // Only successors that read Reg keep it live; the defining SU may define
+    // other registers whose edges say nothing about when Reg dies. A register
+    // with several defining SUs has an edge from each, and the readers of all
+    // of them are merged.
+    LaneBitmask &Other = OtherLanes[Reg];
+    for (const SDep &Succ : Pred.getSUnit()->Succs) {
+      const SUnit *SuccSU = Succ.getSUnit();
       if (Succ.getKind() == SDep::Data && Succ.getReg() == Reg &&
-          !Succ.getSUnit()->isScheduled)
-        ++Unscheduled;
-
-    auto &MaxUnsched = RegMaxUnsched[Reg];
-    MaxUnsched = std::max(MaxUnsched, Unscheduled);
+          !SuccSU->isScheduled && SuccSU != SU && SuccSU->getInstr())
+        Other |= getLanesRead(MRI, *TRI, *SuccSU->getInstr(), Reg);
+    }
   }
 
-  // SU itself is always counted, so MaxUnsched >= 1 and freed means == 1.
   int Delta = 0;
-  for (const auto &[Reg, MaxUnsched] : RegMaxUnsched)
-    if (MaxUnsched < 2)
-      Delta += Width(Reg);
-  for (const MachineOperand &Def : MI->defs())
-    if (Def.isReg() && !Def.isTied())
-      Delta -= Width(Def.getReg());
+  for (const auto &[Reg, Other] : OtherLanes)
+    Delta += SIRegisterInfo::getNumCoveredRegs(
+        getLanesRead(MRI, *TRI, *MI, Reg) & ~Other);
+  for (const MachineOperand &Def : MI->defs()) {
+    if (!Def.isReg() || Def.isTied() ||
+        !isCountedVectorReg(MRI, *TRI, Def.getReg()))
+      continue;
+    Register DefReg = Def.getReg();
+    Delta -= SIRegisterInfo::getNumCoveredRegs(
+        Def.getSubReg() ? TRI->getSubRegIndexLaneMask(Def.getSubReg())
+                        : MRI.getMaxLaneMaskForVReg(DefReg));
+  }
   return Delta;
 }
 
