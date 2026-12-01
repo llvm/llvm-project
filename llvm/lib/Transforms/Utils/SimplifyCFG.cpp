@@ -8139,6 +8139,7 @@ static bool simplifySwitchWhenUMin(SwitchInst *SI, DomTreeUpdater *DTU) {
 
   // Dead cases are removed even when the simplification fails.
   // A case is dead when its value is higher than the Constant.
+  bool RemovedDeadCases = false;
   for (auto I = SI->case_begin(), E = SI->case_end(); I != E;) {
     if (!I->getCaseValue()->getValue().ugt(Constant->getValue())) {
       ++I;
@@ -8148,6 +8149,7 @@ static bool simplifySwitchWhenUMin(SwitchInst *SI, DomTreeUpdater *DTU) {
     DeadCaseBB->removePredecessor(BB);
     I = SIW.removeCase(I);
     E = SIW->case_end();
+    RemovedDeadCases = true;
     if (!is_contained(successors(BB), DeadCaseBB))
       Updates.push_back({DominatorTree::Delete, BB, DeadCaseBB});
   }
@@ -8160,7 +8162,7 @@ static bool simplifySwitchWhenUMin(SwitchInst *SI, DomTreeUpdater *DTU) {
   if (!SI->defaultDestUnreachable() || Case == SI->case_default()) {
     if (DTU)
       DTU->applyUpdates(Updates);
-    return !Updates.empty();
+    return RemovedDeadCases;
   }
 
   BasicBlock *Unreachable = SI->getDefaultDest();
