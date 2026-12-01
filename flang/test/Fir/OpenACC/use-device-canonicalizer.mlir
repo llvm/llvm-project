@@ -166,3 +166,91 @@ func.func @test_ref_to_box_multiple_host_data() {
 // CHECK: acc.host_data dataOperands(%[[USE_DEVICE_2]] : !fir.ptr<i32>) {
 // CHECK: acc.terminator
 // CHECK: }
+
+// -----
+
+// Test that an OPTIONAL box is only read when it is present: the host address
+// and the new descriptor are guarded by fir.is_present, so that an absent
+// argument is never dereferenced and stays absent inside the region.
+func.func @test_optional_box(%arg0: !fir.ref<!fir.array<?xf64>> {fir.bindc_name = "x", fir.optional}, %arg1: !fir.ref<i32>) {
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.load %arg1 : !fir.ref<i32>
+  %2 = fir.convert %1 : (i32) -> index
+  %3 = arith.maxsi %2, %c0 : index
+  %4 = fir.shape %3 : (index) -> !fir.shape<1>
+  %5 = fir.declare %arg0(%4) dummy_scope %0 arg 1 uniq_name("_QFtest_optional_boxEx") fortran_attrs<optional> : (!fir.ref<!fir.array<?xf64>>, !fir.shape<1>, !fir.dscope) -> !fir.ref<!fir.array<?xf64>>
+  %6 = fir.embox %5(%4) optional : (!fir.ref<!fir.array<?xf64>>, !fir.shape<1>) -> !fir.box<!fir.array<?xf64>>
+  %7 = acc.use_device var(%6 : !fir.box<!fir.array<?xf64>>) name("x") -> !fir.box<!fir.array<?xf64>>
+  acc.host_data dataOperands(%7 : !fir.box<!fir.array<?xf64>>) {
+    %8 = fir.is_present %7 : (!fir.box<!fir.array<?xf64>>) -> i1
+    %9 = fir.convert %8 : (i1) -> i64
+    fir.call @bar(%9) : (i64) -> ()
+    acc.terminator
+  }
+  return
+}
+func.func private @bar(i64)
+// CHECK-LABEL: func.func @test_optional_box
+// CHECK: %[[DECL:.*]] = fir.declare %arg0
+// CHECK: %[[BOX:.*]] = fir.embox %[[DECL]](%{{.*}}) optional
+// CHECK: %[[PRESENT:.*]] = fir.is_present %[[BOX]] : (!fir.box<!fir.array<?xf64>>) -> i1
+// CHECK: %[[ADDR:.*]] = fir.if %[[PRESENT]] -> (!fir.ref<!fir.array<?xf64>>) {
+// CHECK:   fir.result %[[DECL]]
+// CHECK: } else {
+// CHECK:   %[[ABSENT:.*]] = fir.absent !fir.ref<!fir.array<?xf64>>
+// CHECK:   fir.result %[[ABSENT]]
+// CHECK: }
+// CHECK: %[[DEV_PTR:.*]] = acc.use_device varPtr(%[[ADDR]] : !fir.ref<!fir.array<?xf64>>) varType(!fir.box<!fir.array<?xf64>>) name("x")
+// CHECK: acc.host_data dataOperands(%[[DEV_PTR]] : !fir.ref<!fir.array<?xf64>>) {
+// CHECK:   %[[NEWBOX:.*]] = fir.if %[[PRESENT]] -> (!fir.box<!fir.array<?xf64>>) {
+// CHECK:     fir.box_dims %[[BOX]]
+// CHECK:     %[[EMBOX:.*]] = fir.embox %[[DEV_PTR]]
+// CHECK:     fir.result %[[EMBOX]]
+// CHECK:   } else {
+// CHECK:     %[[ABSENTBOX:.*]] = fir.absent !fir.box<!fir.array<?xf64>>
+// CHECK:     fir.result %[[ABSENTBOX]]
+// CHECK:   }
+// CHECK:   fir.is_present %[[NEWBOX]] : (!fir.box<!fir.array<?xf64>>) -> i1
+
+// -----
+
+// Test that an OPTIONAL allocatable is only loaded when it is present, and is
+// replaced inside the region by an absent reference when it is absent.
+func.func @test_optional_ref_to_box(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>> {fir.bindc_name = "a", fir.optional}) {
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 dummy_scope %0 arg 1 uniq_name("_QFtest_optional_ref_to_boxEa") fortran_attrs<allocatable, optional> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>
+  %2 = acc.use_device varPtr(%1 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>) name("a") -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>
+  acc.host_data dataOperands(%2 : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>) {
+    %3 = fir.is_present %2 : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>) -> i1
+    %4 = fir.convert %3 : (i1) -> i64
+    fir.call @bar(%4) : (i64) -> ()
+    acc.terminator
+  }
+  return
+}
+func.func private @bar(i64)
+// CHECK-LABEL: func.func @test_optional_ref_to_box
+// CHECK: %[[DECL:.*]] = fir.declare %arg0
+// CHECK: %[[PRESENT:.*]] = fir.is_present %[[DECL]] : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>) -> i1
+// CHECK: %[[ADDR:.*]] = fir.if %[[PRESENT]] -> (!fir.heap<!fir.array<?xf64>>) {
+// CHECK:   %[[LOAD:.*]] = fir.load %[[DECL]]
+// CHECK:   %[[BOXADDR:.*]] = fir.box_addr %[[LOAD]]
+// CHECK:   fir.result %[[BOXADDR]]
+// CHECK: } else {
+// CHECK:   %[[ABSENT:.*]] = fir.absent !fir.heap<!fir.array<?xf64>>
+// CHECK:   fir.result %[[ABSENT]]
+// CHECK: }
+// CHECK: %[[DEV_PTR:.*]] = acc.use_device varPtr(%[[ADDR]] : !fir.heap<!fir.array<?xf64>>) varType(!fir.box<!fir.heap<!fir.array<?xf64>>>) name("a")
+// CHECK: acc.host_data dataOperands(%[[DEV_PTR]] : !fir.heap<!fir.array<?xf64>>) {
+// CHECK:   %[[ALLOCA:.*]] = fir.alloca !fir.box<!fir.heap<!fir.array<?xf64>>>
+// CHECK:   %[[REF:.*]] = fir.if %[[PRESENT]] -> (!fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>) {
+// CHECK:     %[[LOAD2:.*]] = fir.load %[[DECL]]
+// CHECK:     %[[EMBOX:.*]] = fir.embox %[[DEV_PTR]]
+// CHECK:     fir.store %[[EMBOX]] to %[[ALLOCA]]
+// CHECK:     fir.result %[[ALLOCA]]
+// CHECK:   } else {
+// CHECK:     %[[ABSENTREF:.*]] = fir.absent !fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>
+// CHECK:     fir.result %[[ABSENTREF]]
+// CHECK:   }
+// CHECK:   fir.is_present %[[REF]] : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xf64>>>>) -> i1
