@@ -1512,9 +1512,8 @@ void CIRGenItaniumCXXABI::emitRethrow(CIRGenFunction &cgf, bool isNoReturn) {
 
 void CIRGenItaniumCXXABI::emitThrow(CIRGenFunction &cgf,
                                     const CXXThrowExpr *e) {
-  // This differs a bit from LLVM codegen, CIR has native operations for some
-  // cxa functions, and defers allocation size computation, always pass the dtor
-  // symbol, etc. CIRGen also does not use getAllocateExceptionFn / getThrowFn.
+  // CIR uses native operations for some cxa functions and defers allocation
+  // size computation. It does not use getAllocateExceptionFn / getThrowFn.
 
   // Now allocate the exception object.
   CIRGenBuilderTy &builder = cgf.getBuilder();
@@ -1544,13 +1543,7 @@ void CIRGenItaniumCXXABI::emitThrow(CIRGenFunction &cgf,
   mlir::Value typeInfo =
       cir::ConstantOp::create(builder, subExprLoc, typeInfoAttr);
 
-  // The address of the destructor.
-  //
-  // Note: LLVM codegen already optimizes out the dtor if the
-  // type is a record with trivial dtor (by passing down a
-  // null dtor). In CIR, we forward this info and allow for
-  // Lowering pass to skip passing the trivial function.
-  //
+  // Use a null pointer when no destructor is needed.
   const auto *cxxrd = clangThrowType->getAsCXXRecordDecl();
   mlir::ptr::MemorySpaceAttrInterface programAddrSpace =
       cgm.getDataLayout().getProgramAddrSpace(&cgm.getMLIRContext());
