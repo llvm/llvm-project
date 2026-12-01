@@ -81,7 +81,7 @@ concept __cartesian_is_sized_sentinel =
       sized_sentinel_for<iterator_t<__maybe_const<_Const, _Vs>>, iterator_t<__maybe_const<_Const, _Vs>>>));
 
 template <__cartesian_product_common_arg _Rp>
-_LIBCPP_HIDE_FROM_ABI constexpr auto __cartesian_common_arg_end(_Rp& __r) {
+constexpr auto __cartesian_common_arg_end(_Rp& __r) {
   if constexpr (common_range<_Rp>) {
     return ranges::end(__r);
   } else {
@@ -103,43 +103,43 @@ private:
   class __iterator;
 
 public:
-  _LIBCPP_HIDE_FROM_ABI constexpr cartesian_product_view() = default;
-  _LIBCPP_HIDE_FROM_ABI constexpr explicit cartesian_product_view(_First __first_base, _Vs... __bases)
+  constexpr cartesian_product_view() = default;
+  constexpr explicit cartesian_product_view(_First __first_base, _Vs... __bases)
       : __bases_{std::move(__first_base), std::move(__bases)...} {}
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr __iterator<false> begin()
+  [[nodiscard]] constexpr __iterator<false> begin()
     requires(!__simple_view<_First> || ... || !__simple_view<_Vs>)
   {
     return __iterator<false>(*this, std::__tuple_transform(ranges::begin, __bases_));
   }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr __iterator<true> begin() const
+  [[nodiscard]] constexpr __iterator<true> begin() const
     requires(range<const _First> && ... && range<const _Vs>)
   {
     return __iterator<true>(*this, std::__tuple_transform(ranges::begin, __bases_));
   }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr __iterator<false> end()
+  [[nodiscard]] constexpr __iterator<false> end()
     requires((!__simple_view<_First> || ... || !__simple_view<_Vs>) && __cartesian_product_is_common<_First, _Vs...>)
   {
     return __end_impl(*this);
   }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr __iterator<true> end() const
+  [[nodiscard]] constexpr __iterator<true> end() const
     requires __cartesian_product_is_common<const _First, const _Vs...>
   {
     return __end_impl(*this);
   }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr default_sentinel_t end() const noexcept { return default_sentinel; }
+  [[nodiscard]] constexpr default_sentinel_t end() const noexcept { return default_sentinel; }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr auto size()
+  [[nodiscard]] constexpr auto size()
     requires __cartesian_product_is_sized<_First, _Vs...>
   {
     return __size_impl(*this);
   }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr auto size() const
+  [[nodiscard]] constexpr auto size() const
     requires __cartesian_product_is_sized<const _First, const _Vs...>
   {
     return __size_impl(*this);
@@ -147,7 +147,7 @@ public:
 
 private:
   template <class _Self>
-  _LIBCPP_HIDE_FROM_ABI static constexpr auto __end_impl(_Self& __self) {
+  static constexpr auto __end_impl(_Self& __self) {
     const bool __empty_tail = [&__b = __self.__bases_]<size_t... _Ip>(index_sequence<_Ip...>) {
       return (ranges::empty(std::get<1 + _Ip>(__b)) || ...);
     }(make_index_sequence<sizeof...(_Vs)>{});
@@ -164,7 +164,7 @@ private:
   }
 
   template <class _Self>
-  _LIBCPP_HIDE_FROM_ABI static constexpr auto __size_impl(_Self& __self) {
+  static constexpr auto __size_impl(_Self& __self) {
     return std::apply(
         [](auto&&... __bases) {
           using _SizeType = common_type_t<size_t, ranges::range_size_t<decltype(__bases)>...>;
@@ -181,7 +181,7 @@ template <input_range _First, forward_range... _Vs>
   requires(view<_First> && ... && view<_Vs>)
 template <bool _IsConst>
 class cartesian_product_view<_First, _Vs...>::__iterator {
-  _LIBCPP_HIDE_FROM_ABI static constexpr auto __get_iterator_tag() {
+  static constexpr auto __get_iterator_tag() {
     if constexpr (__cartesian_product_is_random_access<_IsConst, _First, _Vs...>)
       return random_access_iterator_tag{};
     else if constexpr (__cartesian_product_is_bidirectional<_IsConst, _First, _Vs...>)
@@ -208,25 +208,25 @@ public:
   // exceed what any single base's difference type can represent.
   using difference_type = common_type_t<ptrdiff_t, range_difference_t<_First>, range_difference_t<_Vs>...>;
 
-  _LIBCPP_HIDE_FROM_ABI __iterator() = default;
+  __iterator() = default;
 
-  _LIBCPP_HIDE_FROM_ABI constexpr __iterator(__iterator<!_IsConst> __i)
+  constexpr __iterator(__iterator<!_IsConst> __i)
     requires _IsConst && (convertible_to<iterator_t<_First>, iterator_t<const _First>> && ... &&
                           convertible_to<iterator_t<_Vs>, iterator_t<const _Vs>>)
       : __parent_(__i.__parent_), __current_(std::move(__i.__current_)) {}
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr auto operator*() const {
+  [[nodiscard]] constexpr auto operator*() const {
     return std::__tuple_transform([](auto& __i) -> decltype(auto) { return *__i; }, __current_);
   }
 
-  _LIBCPP_HIDE_FROM_ABI constexpr __iterator& operator++() {
+  constexpr __iterator& operator++() {
     __next();
     return *this;
   }
 
-  _LIBCPP_HIDE_FROM_ABI constexpr void operator++(int) { ++*this; }
+  constexpr void operator++(int) { ++*this; }
 
-  _LIBCPP_HIDE_FROM_ABI constexpr __iterator operator++(int)
+  constexpr __iterator operator++(int)
     requires forward_range<__maybe_const<_IsConst, _First>>
   {
     auto __tmp = *this;
@@ -234,14 +234,14 @@ public:
     return __tmp;
   }
 
-  _LIBCPP_HIDE_FROM_ABI constexpr __iterator& operator--()
+  constexpr __iterator& operator--()
     requires __cartesian_product_is_bidirectional<_IsConst, _First, _Vs...>
   {
     __prev();
     return *this;
   }
 
-  _LIBCPP_HIDE_FROM_ABI constexpr __iterator operator--(int)
+  constexpr __iterator operator--(int)
     requires __cartesian_product_is_bidirectional<_IsConst, _First, _Vs...>
   {
     auto __tmp = *this;
@@ -249,69 +249,65 @@ public:
     return __tmp;
   }
 
-  _LIBCPP_HIDE_FROM_ABI constexpr __iterator& operator+=(difference_type __x)
+  constexpr __iterator& operator+=(difference_type __x)
     requires __cartesian_product_is_random_access<_IsConst, _First, _Vs...>
   {
     __advance(__x);
     return *this;
   }
 
-  _LIBCPP_HIDE_FROM_ABI constexpr __iterator& operator-=(difference_type __x)
+  constexpr __iterator& operator-=(difference_type __x)
     requires __cartesian_product_is_random_access<_IsConst, _First, _Vs...>
   {
     *this += -__x;
     return *this;
   }
 
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI constexpr reference operator[](difference_type __n) const
+  [[nodiscard]] constexpr reference operator[](difference_type __n) const
     requires __cartesian_product_is_random_access<_IsConst, _First, _Vs...>
   {
     return *((*this) + __n);
   }
 
-  friend _LIBCPP_HIDE_FROM_ABI constexpr bool operator==(const __iterator& __x, const __iterator& __y)
+  friend constexpr bool operator==(const __iterator& __x, const __iterator& __y)
     requires equality_comparable<iterator_t<__maybe_const<_IsConst, _First>>>
   {
     return __x.__current_ == __y.__current_;
   }
 
-  friend _LIBCPP_HIDE_FROM_ABI constexpr bool operator==(const __iterator& __x, default_sentinel_t) {
-    return __x.__at_end();
-  }
+  friend constexpr bool operator==(const __iterator& __x, default_sentinel_t) { return __x.__at_end(); }
 
-  friend _LIBCPP_HIDE_FROM_ABI constexpr auto operator<=>(const __iterator& __x, const __iterator& __y)
+  friend constexpr auto operator<=>(const __iterator& __x, const __iterator& __y)
     requires __cartesian_product_all_random_access<_IsConst, _First, _Vs...>
   {
     return __x.__current_ <=> __y.__current_;
   }
 
-  [[nodiscard]] friend _LIBCPP_HIDE_FROM_ABI constexpr __iterator operator+(const __iterator& __x, difference_type __y)
+  [[nodiscard]] friend constexpr __iterator operator+(const __iterator& __x, difference_type __y)
     requires __cartesian_product_is_random_access<_IsConst, _First, _Vs...>
   {
     return __iterator(__x) += __y;
   }
 
-  [[nodiscard]] friend _LIBCPP_HIDE_FROM_ABI constexpr __iterator operator+(difference_type __x, const __iterator& __y)
+  [[nodiscard]] friend constexpr __iterator operator+(difference_type __x, const __iterator& __y)
     requires __cartesian_product_is_random_access<_IsConst, _First, _Vs...>
   {
     return __y + __x;
   }
 
-  [[nodiscard]] friend _LIBCPP_HIDE_FROM_ABI constexpr __iterator operator-(const __iterator& __x, difference_type __y)
+  [[nodiscard]] friend constexpr __iterator operator-(const __iterator& __x, difference_type __y)
     requires __cartesian_product_is_random_access<_IsConst, _First, _Vs...>
   {
     return __iterator(__x) -= __y;
   }
 
-  [[nodiscard]] friend _LIBCPP_HIDE_FROM_ABI constexpr difference_type
-  operator-(const __iterator& __x, const __iterator& __y)
+  [[nodiscard]] friend constexpr difference_type operator-(const __iterator& __x, const __iterator& __y)
     requires __cartesian_is_sized_sentinel<_IsConst, iterator_t, _First, _Vs...>
   {
     return __x.__distance_from(__y.__current_);
   }
 
-  [[nodiscard]] friend _LIBCPP_HIDE_FROM_ABI constexpr difference_type
-  operator-(const __iterator& __i, default_sentinel_t)
+  [[nodiscard]] friend constexpr difference_type operator-(const __iterator& __i, default_sentinel_t)
     requires __cartesian_is_sized_sentinel<_IsConst, sentinel_t, _First, _Vs...>
   {
     tuple __end_tuple = [&__b = __i.__parent_->__bases_]<size_t... _Ip>(index_sequence<_Ip...>) {
@@ -320,14 +316,13 @@ public:
     return __i.__distance_from(__end_tuple);
   }
 
-  [[nodiscard]] friend _LIBCPP_HIDE_FROM_ABI constexpr difference_type
-  operator-(default_sentinel_t, const __iterator& __i)
+  [[nodiscard]] friend constexpr difference_type operator-(default_sentinel_t, const __iterator& __i)
     requires __cartesian_is_sized_sentinel<_IsConst, sentinel_t, _First, _Vs...>
   {
     return -(__i - default_sentinel);
   }
 
-  [[nodiscard]] friend _LIBCPP_HIDE_FROM_ABI constexpr auto iter_move(const __iterator& __i) noexcept(
+  [[nodiscard]] friend constexpr auto iter_move(const __iterator& __i) noexcept(
       noexcept(ranges::iter_move(std::declval<const iterator_t<__maybe_const<_IsConst, _First>>&>())) &&
       (noexcept(ranges::iter_move(std::declval<const iterator_t<__maybe_const<_IsConst, _Vs>>&>())) && ...) &&
       is_nothrow_move_constructible_v<range_rvalue_reference_t<__maybe_const<_IsConst, _First>>> &&
@@ -335,7 +330,7 @@ public:
     return std::__tuple_transform(ranges::iter_move, __i.__current_);
   }
 
-  friend _LIBCPP_HIDE_FROM_ABI constexpr void iter_swap(const __iterator& __l, const __iterator& __r) noexcept(
+  friend constexpr void iter_swap(const __iterator& __l, const __iterator& __r) noexcept(
       noexcept(ranges::iter_swap(std::declval<const iterator_t<__maybe_const<_IsConst, _First>>&>(),
                                  std::declval<const iterator_t<__maybe_const<_IsConst, _First>>&>())) &&
       (noexcept(ranges::iter_swap(std::declval<const iterator_t<__maybe_const<_IsConst, _Vs>>&>(),
@@ -356,7 +351,7 @@ private:
   _MultiIter __current_;
 
   template <size_t _Np = sizeof...(_Vs)>
-  _LIBCPP_HIDE_FROM_ABI constexpr void __next() {
+  constexpr void __next() {
     auto& __it = std::get<_Np>(__current_);
     ++__it;
     if constexpr (_Np > 0) {
@@ -368,7 +363,7 @@ private:
   }
 
   template <size_t _Np = sizeof...(_Vs)>
-  _LIBCPP_HIDE_FROM_ABI constexpr void __prev() {
+  constexpr void __prev() {
     auto& __it = std::get<_Np>(__current_);
     if constexpr (_Np > 0) {
       if (auto& __v = std::get<_Np>(__parent_->__bases_); __it == ranges::begin(__v)) {
@@ -380,7 +375,7 @@ private:
   }
 
   template <size_t _Np = sizeof...(_Vs)>
-  _LIBCPP_HIDE_FROM_ABI constexpr void __advance(difference_type __x) {
+  constexpr void __advance(difference_type __x) {
     if (__x == 0)
       return;
 
@@ -408,14 +403,14 @@ private:
     }
   }
 
-  _LIBCPP_HIDE_FROM_ABI constexpr bool __at_end() const {
+  constexpr bool __at_end() const {
     return [&]<size_t... _Ip>(index_sequence<_Ip...>) {
       return ((std::get<_Ip>(__current_) == ranges::end(std::get<_Ip>(__parent_->__bases_))) || ...);
     }(make_index_sequence<1 + sizeof...(_Vs)>{});
   }
 
   template <class _Tuple>
-  _LIBCPP_HIDE_FROM_ABI constexpr difference_type __distance_from(const _Tuple& __t) const {
+  constexpr difference_type __distance_from(const _Tuple& __t) const {
     return [&]<size_t... _Ip>(index_sequence<_Ip...>) {
       auto __result = static_cast<difference_type>(std::get<0>(__current_) - std::get<0>(__t));
       ((__result = __result * static_cast<difference_type>(ranges::size(std::get<1 + _Ip>(__parent_->__bases_))) +
@@ -425,19 +420,19 @@ private:
     }(make_index_sequence<sizeof...(_Vs)>{});
   }
 
-  _LIBCPP_HIDE_FROM_ABI constexpr __iterator(_Parent& __parent, _MultiIter __current)
+  constexpr __iterator(_Parent& __parent, _MultiIter __current)
       : __parent_(std::addressof(__parent)), __current_(std::move(__current)) {}
 };
 
 namespace views {
 namespace __cartesian_product {
 struct __fn {
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI static constexpr auto operator()() noexcept(noexcept(views::single(tuple()))) {
+  [[nodiscard]] static constexpr auto operator()() noexcept(noexcept(views::single(tuple()))) {
     return views::single(tuple());
   }
 
   template <class... _Ranges, class _View = cartesian_product_view<all_t<_Ranges&&>...>>
-  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI static constexpr auto
+  [[nodiscard]] static constexpr auto
   operator()(_Ranges&&... __rs) noexcept(noexcept(_View(std::forward<_Ranges>(__rs)...)))
       -> decltype(_View(std::forward<_Ranges>(__rs)...)) {
     return _View(std::forward<_Ranges>(__rs)...);
