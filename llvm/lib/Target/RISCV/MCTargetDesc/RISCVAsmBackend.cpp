@@ -313,6 +313,46 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
   Inst = std::move(Res);
 }
 
+void RISCVAsmBackend::relaxInstruction(MCFragment &F) const {
+  MCInst Inst = F.getInst();
+  const MCSubtargetInfo &STI = *F.getSubtargetInfo();
+  relaxInstruction(Inst, STI);
+
+  // A long branch is an inverted branch over a JAL. Under linker relaxation,
+  // the inverted branch targets a symbol after the JAL so that the JAL can be
+  // relaxed. QC.E branches keep a fixed skip, which would otherwise need
+  // R_RISCV_QC_E_BRANCH.
+  switch (Inst.getOpcode()) {
+  case RISCV::PseudoLongBEQ:
+  case RISCV::PseudoLongBNE:
+  case RISCV::PseudoLongBEQI:
+  case RISCV::PseudoLongBNEI:
+  case RISCV::PseudoLongBLT:
+  case RISCV::PseudoLongBGE:
+  case RISCV::PseudoLongBLTU:
+  case RISCV::PseudoLongBGEU:
+  case RISCV::PseudoLongQC_BEQI:
+  case RISCV::PseudoLongQC_BNEI:
+  case RISCV::PseudoLongQC_BLTI:
+  case RISCV::PseudoLongQC_BGEI:
+  case RISCV::PseudoLongQC_BLTUI:
+  case RISCV::PseudoLongQC_BGEUI:
+  case RISCV::PseudoLongCV_BEQIMM:
+  case RISCV::PseudoLongCV_BNEIMM:
+    if (STI.hasFeature(RISCV::FeatureRelax)) {
+      // F must be linker-relaxable, or the skip would resolve to a constant.
+      assert(F.isLinkerRelaxable() && F.getNext());
+      MCSymbol *Skip = getContext().createTempSymbol();
+      Skip->setFragment(F.getNext());
+      Asm->registerSymbol(*Skip);
+      Inst.addOperand(
+          MCOperand::createExpr(MCSymbolRefExpr::create(Skip, getContext())));
+    }
+    break;
+  }
+  F.setInst(Inst);
+}
+
 // Check if an R_RISCV_ALIGN relocation is needed for an alignment directive.
 // If conditions are met, compute the padding size and create a fixup encoding
 // the padding size in the addend.

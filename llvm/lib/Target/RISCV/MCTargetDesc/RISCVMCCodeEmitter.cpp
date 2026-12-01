@@ -389,6 +389,11 @@ void RISCVMCCodeEmitter::expandLongCondBr(const MCInst &MI,
   unsigned Opcode = MI.getOpcode();
   bool IsEqTest =
       Opcode == RISCV::PseudoLongBNE || Opcode == RISCV::PseudoLongBEQ;
+  // Operand 3, if present, is the skip target after the JAL.
+  bool HasSkip = MI.getNumOperands() > 3;
+  auto SkipTarget = [&](int64_t Dist) {
+    return HasSkip ? MI.getOperand(3) : MCOperand::createImm(Dist);
+  };
 
   bool UseCompressedBr = false;
   if (IsEqTest && STI.hasFeature(RISCV::FeatureStdExtZca)) {
@@ -407,14 +412,16 @@ void RISCVMCCodeEmitter::expandLongCondBr(const MCInst &MI,
   if (UseCompressedBr) {
     unsigned InvOpc =
         Opcode == RISCV::PseudoLongBNE ? RISCV::C_BEQZ : RISCV::C_BNEZ;
-    MCInst TmpInst = MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(6);
+    MCInst TmpInst =
+        MCInstBuilder(InvOpc).addReg(SrcReg1).addOperand(SkipTarget(6));
     uint16_t Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
     support::endian::write<uint16_t>(CB, Binary, llvm::endianness::little);
     Offset = 2;
   } else {
     unsigned InvOpc = getInvertedBranchOp(Opcode);
     MCInst TmpInst =
-        MCInstBuilder(InvOpc).addReg(SrcReg1).addOperand(Src2).addImm(8);
+        MCInstBuilder(InvOpc).addReg(SrcReg1).addOperand(Src2).addOperand(
+            SkipTarget(8));
     uint32_t Binary = getBinaryCodeForInstr(TmpInst, Fixups, STI);
     support::endian::write(CB, Binary, llvm::endianness::little);
     Offset = 4;
@@ -434,7 +441,7 @@ void RISCVMCCodeEmitter::expandLongCondBr(const MCInst &MI,
 
   if (SrcSymbol.isExpr()) {
     addFixup(Fixups, Offset, SrcSymbol.getExpr(), RISCV::fixup_riscv_jal);
-    if (STI.hasFeature(RISCV::FeatureRelax))
+    if (HasSkip)
       Fixups.back().setLinkerRelaxable();
   }
 }
@@ -452,13 +459,14 @@ void RISCVMCCodeEmitter::expandQCLongCondBrImm(const MCInst &MI,
   unsigned Opcode = MI.getOpcode();
   uint32_t Offset;
   unsigned InvOpc = getInvertedBranchOp(Opcode);
-  // Emit inverted conditional branch with offset:
-  // 8 (QC.BXXX(4) + JAL(4))
-  // or
-  // 10 (QC.E.BXXX(6) + JAL(4)).
+  // Emit inverted conditional branch to operand 3 if present, otherwise with
+  // offset 8 (QC.BXXX(4) + JAL(4)) or 10 (QC.E.BXXX(6) + JAL(4)).
+  bool HasSkip = MI.getNumOperands() > 3;
+  assert((Size == 4 || !HasSkip) && "QC.E branch cannot use a skip symbol");
   if (Size == 4) {
+    MCOperand Skip = HasSkip ? MI.getOperand(3) : MCOperand::createImm(8);
     MCInst TmpBr =
-        MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(BrImm).addImm(8);
+        MCInstBuilder(InvOpc).addReg(SrcReg1).addImm(BrImm).addOperand(Skip);
     uint32_t BrBinary = getBinaryCodeForInstr(TmpBr, Fixups, STI);
     support::endian::write(CB, BrBinary, llvm::endianness::little);
   } else {
@@ -485,7 +493,7 @@ void RISCVMCCodeEmitter::expandQCLongCondBrImm(const MCInst &MI,
   Fixups.resize(FixupStartIndex);
   if (SrcSymbol.isExpr()) {
     addFixup(Fixups, Offset, SrcSymbol.getExpr(), RISCV::fixup_riscv_jal);
-    if (STI.hasFeature(RISCV::FeatureRelax))
+    if (HasSkip)
       Fixups.back().setLinkerRelaxable();
   }
 }

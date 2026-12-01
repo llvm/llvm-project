@@ -88,7 +88,8 @@ qc.e.bgeui s2, 24, same_section
 .option noexact
 
 # ASM: qc.bnei t1, 10, undef
-# OBJ: qc.beqi t1, 0xa, 0x42 <same_section_extern+0x16>
+# OBJ: qc.beqi t1, 0xa, 0x3a <same_section_extern+0xe>
+# OBJ-NEXT: R_RISCV_BRANCH .L0 {{$}}
 # OBJ-NEXT: j 0x3e <same_section_extern+0x12>
 # OBJ-NEXT: R_RISCV_JAL undef{{$}}
 # OBJ-NEXT: R_RISCV_RELAX *ABS*{{$}}
@@ -98,7 +99,7 @@ qc.bnei t1, 10, undef
 # OBJ-NEXT: qc.e.bltui s0, 0x28, 0x4c <same_section_extern+0x20>
 # OBJ-NEXT: j 0x48 <same_section_extern+0x1c>
 # OBJ-NEXT: R_RISCV_JAL undef{{$}}
-# OBJ-NEXT: R_RISCV_RELAX *ABS*{{$}}
+# OBJ-EMPTY:
 qc.e.bgeui s0, 40, undef
 
 .section .text.second, "ax", @progbits
