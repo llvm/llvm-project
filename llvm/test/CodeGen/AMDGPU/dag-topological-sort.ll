@@ -135,36 +135,20 @@ define float @fadd_of_two_fmas_mul1_not_contract(float %a, float %b, float %c, f
 
 ; There should only be one clamp, after the select.
 define float @select_of_clamps(float %a, float %b, i1 %c) {
-; DEFAULT-LABEL: select_of_clamps:
-; DEFAULT:       ; %bb.0:
-; DEFAULT-NEXT:    s_wait_loadcnt_dscnt 0x0
-; DEFAULT-NEXT:    s_wait_expcnt 0x0
-; DEFAULT-NEXT:    s_wait_samplecnt 0x0
-; DEFAULT-NEXT:    s_wait_bvhcnt 0x0
-; DEFAULT-NEXT:    s_wait_kmcnt 0x0
-; DEFAULT-NEXT:    v_and_b32_e32 v2, 1, v2
-; DEFAULT-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
-; DEFAULT-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v2
-; DEFAULT-NEXT:    s_wait_alu depctr_va_vcc(0)
-; DEFAULT-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc_lo
-; DEFAULT-NEXT:    v_max_num_f32_e64 v0, v0, v0 clamp
-; DEFAULT-NEXT:    s_setpc_b64 s[30:31]
-;
-; TOPOLOGICAL-LABEL: select_of_clamps:
-; TOPOLOGICAL:       ; %bb.0:
-; TOPOLOGICAL-NEXT:    s_wait_loadcnt_dscnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_expcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_samplecnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_bvhcnt 0x0
-; TOPOLOGICAL-NEXT:    s_wait_kmcnt 0x0
-; TOPOLOGICAL-NEXT:    v_and_b32_e32 v2, 1, v2
-; TOPOLOGICAL-NEXT:    v_max_num_f32_e64 v0, v0, v0 clamp
-; TOPOLOGICAL-NEXT:    v_max_num_f32_e64 v1, v1, v1 clamp
-; TOPOLOGICAL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; TOPOLOGICAL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v2
-; TOPOLOGICAL-NEXT:    s_wait_alu depctr_va_vcc(0)
-; TOPOLOGICAL-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc_lo
-; TOPOLOGICAL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: select_of_clamps:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_expcnt 0x0
+; CHECK-NEXT:    s_wait_samplecnt 0x0
+; CHECK-NEXT:    s_wait_bvhcnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_and_b32_e32 v2, 1, v2
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v2
+; CHECK-NEXT:    s_wait_alu depctr_va_vcc(0)
+; CHECK-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc_lo
+; CHECK-NEXT:    v_max_num_f32_e64 v0, v0, v0 clamp
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %max0 = call float @llvm.maxnum.f32(float %a, float 0.0)
   %min0 = call float @llvm.minnum.f32(float %max0, float 1.0)
   %max1 = call float @llvm.maxnum.f32(float %b, float 0.0)
@@ -182,12 +166,11 @@ define float @select_of_clamps_fmed3(float %a, float %b, i1 %c) {
 ; CHECK-NEXT:    s_wait_bvhcnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
 ; CHECK-NEXT:    v_and_b32_e32 v2, 1, v2
-; CHECK-NEXT:    v_max_num_f32_e64 v0, v0, v0 clamp
-; CHECK-NEXT:    v_max_num_f32_e64 v1, v1, v1 clamp
-; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
 ; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v2
 ; CHECK-NEXT:    s_wait_alu depctr_va_vcc(0)
 ; CHECK-NEXT:    v_cndmask_b32_e32 v0, v1, v0, vcc_lo
+; CHECK-NEXT:    v_max_num_f32_e64 v0, v0, v0 clamp
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %clamp0 = call float @llvm.amdgcn.fmed3.f32(float %a, float 0.0, float 1.0)
   %clamp1 = call float @llvm.amdgcn.fmed3.f32(float %b, float 0.0, float 1.0)
