@@ -1,15 +1,21 @@
-//===-- Convenient sanitizer macros -----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Sanitizer detection and annotation macros for internal libc use.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_SANITIZER_H
 #define LLVM_LIBC_SRC___SUPPORT_MACROS_SANITIZER_H
 
-#include "src/__support/macros/config.h" //LIBC_HAS_FEATURE
+#include "src/__support/macros/config.h" // LIBC_HAS_FEATURE
+#include "src/__support/macros/properties/compiler.h"
 
 //-----------------------------------------------------------------------------
 // Functions to unpoison memory
@@ -65,6 +71,27 @@
 #define LIBC_ASAN_POISON_MEMORY_REGION(addr, size) ((void)(addr), (void)(size))
 #define LIBC_ASAN_UNPOISON_MEMORY_REGION(addr, size)                           \
   ((void)(addr), (void)(size))
+#endif
+
+// Suppress indirect-call sanitizer checks (cfi-icall, kcfi on Clang 16+, and
+// UBSan function) for functions that invoke external code lacking compiler
+// type hashes, such as kernel vDSO symbols.
+#if defined(LIBC_COMPILER_IS_CLANG)
+#if defined(__has_attribute)
+#if __has_attribute(no_sanitize)
+#if LIBC_COMPILER_CLANG_VER >= 1600
+#define LIBC_NO_SANITIZE_CFI_FUNCTION                                          \
+  __attribute__((no_sanitize("cfi-icall", "kcfi", "function")))
+#else
+#define LIBC_NO_SANITIZE_CFI_FUNCTION                                          \
+  __attribute__((no_sanitize("cfi-icall", "function")))
+#endif
+#endif // __has_attribute(no_sanitize)
+#endif // defined(__has_attribute)
+#endif // defined(LIBC_COMPILER_IS_CLANG)
+
+#ifndef LIBC_NO_SANITIZE_CFI_FUNCTION
+#define LIBC_NO_SANITIZE_CFI_FUNCTION
 #endif
 
 #endif // LLVM_LIBC_SRC___SUPPORT_MACROS_SANITIZER_H

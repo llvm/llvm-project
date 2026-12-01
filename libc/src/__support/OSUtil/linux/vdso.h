@@ -20,7 +20,7 @@
 #include "src/__support/common.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/properties/architectures.h"
-#include "src/__support/macros/properties/compiler.h"
+#include "src/__support/macros/sanitizer.h"
 #include "src/__support/threads/callonce.h"
 
 #if defined(LIBC_TARGET_ARCH_IS_X86)
@@ -75,18 +75,6 @@ private:
   template <VDSOSym sym> friend struct TypedSymbol;
 };
 
-#if defined(LIBC_COMPILER_IS_CLANG) && __has_attribute(no_sanitize)
-#if LIBC_COMPILER_CLANG_VER >= 1600
-#define LLVM_LIBC_NO_SANITIZE_VDSO_CALL                                        \
-  __attribute__((no_sanitize("cfi-icall", "kcfi", "function")))
-#else
-#define LLVM_LIBC_NO_SANITIZE_VDSO_CALL                                        \
-  __attribute__((no_sanitize("cfi-icall", "function")))
-#endif
-#else
-#define LLVM_LIBC_NO_SANITIZE_VDSO_CALL
-#endif
-
 // Resolves and caches the vDSO symbol pointer on construction.  Must be
 // constructed at the point of use (not stored in globals or statics, which
 // could run before auxv/vDSO initialization and permanently cache nullptr).
@@ -102,13 +90,11 @@ public:
   // through operator() rather than an implicitly converted raw function pointer
   // so indirect-call sanitizer checks stay suppressed.
   template <typename... Args>
-  LLVM_LIBC_NO_SANITIZE_VDSO_CALL LIBC_INLINE auto
+  LIBC_NO_SANITIZE_CFI_FUNCTION LIBC_INLINE auto
   operator()(Args &&...args) const {
     return ptr(cpp::forward<Args>(args)...);
   }
 };
-
-#undef LLVM_LIBC_NO_SANITIZE_VDSO_CALL
 
 } // namespace vdso
 
