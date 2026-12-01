@@ -8,8 +8,19 @@ from enum import Enum
 
 
 class DiagId(Enum):
+    ARG_ANNOTATION_MISMATCH = "Argument `{arg_name}` must be {expected}, got {got}"
+    ARG_NOT_NUMERIC = "`{arg_name}` expects a number, got a `{arg_type}`"
     CALL_NOT_CALLABLE = "{decorator} requires a Python function, got {got}"
     CALL_ARGUMENTS = "{function_name}: {detail}"
+    CALL_OUTSIDE_JIT = "{api} needs a function decorated with {decorator}"
     CALL_PLUGIN_REQUIRED = "{name} needs {plugin}. {fix}"
+    PHASE_DYNAMIC_TO_STATIC_BOOL = (
+        "A runtime value is used where plain Python needs a true/false answer"
+    )
     SCOPE_UNBOUND_NAME_IN_TRACE = "{function_name}: unbound name {var}"
-    TYPE_RETURN_MISMATCH = "A traced function must return None, got {got}{detail}"
+    TYPE_INT_LITERAL_OUT_OF_RANGE = (
+        "The Python integer {value} does not fit in `{type}`"
+    )
+    TYPE_RETURN_MISMATCH = (
+        "A traced function returns one DSL scalar or None, got {got}{detail}"
+    )

@@ -6,13 +6,21 @@
 
 from .core.common import DSLRuntimeError, DSLUserCodeError
 from .core.dsl import BaseDSL
-from .core.plugin import DecoratorPlugin, Plugin, PluginSet
+from .core.plugin import (
+    CompilerPlugin,
+    DecoratorPlugin,
+    Plugin,
+    PluginSet,
+    TypeOpsPlugin,
+)
 
 __all__ = [
     "BaseDSL",
+    "CompilerPlugin",
     "DecoratorPlugin",
     "Plugin",
     "PluginSet",
+    "TypeOpsPlugin",
     "DSLRuntimeError",
     "DSLUserCodeError",
 ]
