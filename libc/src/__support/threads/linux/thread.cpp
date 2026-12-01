@@ -14,6 +14,7 @@
 #include "src/__support/threads/thread.h"
 #include "config/app.h"
 #include "src/__support/CPP/atomic.h"
+#include "src/__support/CPP/new.h"
 #include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/CPP/stringstream.h"
@@ -35,7 +36,9 @@
 #include "src/__support/OSUtil/syscall.h" // For syscall functions.
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/properties/architectures.h"
 #include "src/__support/threads/linux/futex_utils.h" // For FutexWordType
 #include "src/__support/threads/linux/futex_word.h"
 #include "src/__support/threads/linux/stack_size.h"
@@ -111,10 +114,19 @@ LIBC_INLINE ErrorOr<void *> alloc_stack(size_t stacksize, size_t guardsize) {
     auto result =
         linux_syscalls::mprotect(stack, stacksize, PROT_READ | PROT_WRITE);
 
-    if (!result)
+    if (!result.has_value()) {
+      linux_syscalls::munmap(mmap_result.value(), size);
       return Error{result.error()};
+    }
   }
   return stack;
+}
+
+// Computes the base of the underlying mmap region (stack minus guard pages),
+// shared by free_stack and detached thread_exit.
+LIBC_INLINE static void *stack_mapping_base(void *stack, size_t guardsize) {
+  return reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(stack) -
+                                  guardsize);
 }
 
 // This must always be inlined as we may be freeing the calling threads stack in
@@ -122,10 +134,8 @@ LIBC_INLINE ErrorOr<void *> alloc_stack(size_t stacksize, size_t guardsize) {
 // memory read.
 [[gnu::always_inline]] LIBC_INLINE void
 free_stack(void *stack, size_t stacksize, size_t guardsize) {
-  uintptr_t stackaddr = reinterpret_cast<uintptr_t>(stack);
-  stackaddr -= guardsize;
-  stack = reinterpret_cast<void *>(stackaddr);
-  linux_syscalls::munmap(stack, stacksize + guardsize);
+  linux_syscalls::munmap(stack_mapping_base(stack, guardsize),
+                         stacksize + guardsize);
 }
 
 struct Thread;
@@ -245,57 +255,64 @@ int Thread::run(ThreadStyle style, ThreadRunner runner, void *arg, void *stack,
   // stacksize (or default) to account for this data as its assumed minimal. If
   // this assert starts failing we probably should. Likewise if we can't bound
   // this we may overflow when we subtract it from the top of the stack.
-  static_assert(INTERNAL_STACK_DATA_SIZE < EXEC_PAGESIZE);
+  static_assert(INTERNAL_STACK_DATA_SIZE +
+                    linux_syscalls::CLONE_STACK_ALIGNMENT <
+                EXEC_PAGESIZE);
 
   // TODO: We are assuming stack growsdown here.
   auto adjusted_stack_or_err =
       add_no_overflow(reinterpret_cast<uintptr_t>(stack), stacksize);
-  if (!adjusted_stack_or_err) {
+  uintptr_t adjusted_stack =
+      (adjusted_stack_or_err.has_value() &&
+       stacksize >=
+           INTERNAL_STACK_DATA_SIZE + linux_syscalls::CLONE_STACK_ALIGNMENT)
+          ? ((*adjusted_stack_or_err - INTERNAL_STACK_DATA_SIZE) &
+             ~(static_cast<uintptr_t>(STACK_ALIGNMENT) - 1))
+          : 0;
+  if (!adjusted_stack_or_err.has_value() || adjusted_stack < stackaddr ||
+      adjusted_stack - stackaddr < linux_syscalls::CLONE_STACK_ALIGNMENT) {
     cleanup_tls(tls.addr, tls.size);
     if (owned_stack)
       free_stack(stack, stacksize, guardsize);
-    return adjusted_stack_or_err.error();
+    return EINVAL;
   }
 
-  uintptr_t adjusted_stack =
-      adjusted_stack_or_err.value() - INTERNAL_STACK_DATA_SIZE;
-  adjusted_stack &= ~(uintptr_t(STACK_ALIGNMENT) - 1);
+  auto *new_attrib =
+      new (reinterpret_cast<void *>(adjusted_stack + sizeof(StartArgs)))
+          ThreadAttributes();
+  new_attrib->style = style;
+  new_attrib->detach_state.store(
+      static_cast<uint32_t>(detached ? DetachState::DETACHED
+                                     : DetachState::JOINABLE),
+      cpp::MemoryOrder::RELAXED);
+  new_attrib->stack = stack;
+  new_attrib->stacksize = stacksize;
+  new_attrib->guardsize = guardsize;
+  new_attrib->owned_stack = owned_stack;
+  new_attrib->tls = tls.addr;
+  new_attrib->tls_size = tls.size;
 
-  auto *start_args = reinterpret_cast<StartArgs *>(adjusted_stack);
+  auto *clear_tid = new (reinterpret_cast<void *>(
+      adjusted_stack + sizeof(StartArgs) + sizeof(ThreadAttributes)))
+      Futex(static_cast<FutexWordType>(sched_params ? ClearTidState::WAITING
+                                                    : ClearTidState::RUNNING));
+  new_attrib->platform_data = clear_tid;
 
-  attrib =
-      reinterpret_cast<ThreadAttributes *>(adjusted_stack + sizeof(StartArgs));
-  attrib->style = style;
-  attrib->detach_state =
-      uint32_t(detached ? DetachState::DETACHED : DetachState::JOINABLE);
-  attrib->stack = stack;
-  attrib->stacksize = stacksize;
-  attrib->guardsize = guardsize;
-  attrib->owned_stack = owned_stack;
-  attrib->tls = tls.addr;
-  attrib->tls_size = tls.size;
-  attrib->joiner = nullptr;
+  get_tcb(tls.tp)->attrib = new_attrib;
 
-  auto *clear_tid = reinterpret_cast<Futex *>(
-      adjusted_stack + sizeof(StartArgs) + sizeof(ThreadAttributes));
-  clear_tid->set(static_cast<FutexWordType>(
-      sched_params ? ClearTidState::WAITING : ClearTidState::RUNNING));
-  attrib->platform_data = clear_tid;
+  auto *start_args = new (reinterpret_cast<void *>(adjusted_stack))
+      StartArgs{new_attrib, runner, arg};
 
-  get_tcb(tls.tp)->attrib = attrib;
-
-  start_args->thread_attrib = attrib;
-  start_args->runner = runner;
-  start_args->arg = arg;
+  attrib = new_attrib;
 
   auto clone_result = linux_syscalls::clone(
       start_thread, reinterpret_cast<void *>(adjusted_stack),
-      CLONE_SYSCALL_FLAGS, start_args, &attrib->tid,
+      CLONE_SYSCALL_FLAGS, start_args, &new_attrib->tid,
       reinterpret_cast<void *>(tls.tp),
       reinterpret_cast<pid_t *>(&clear_tid->val));
 
   if (!clone_result.has_value()) {
-    cleanup_thread_resources(attrib);
+    cleanup_thread_resources(new_attrib);
     attrib = nullptr;
     return clone_result.error();
   }
@@ -324,6 +341,10 @@ int Thread::run(ThreadStyle style, ThreadRunner runner, void *arg, void *stack,
 }
 
 int Thread::join(ThreadReturnValue &retval) {
+  if (attrib->detach_state.load(cpp::MemoryOrder::ACQUIRE) ==
+      static_cast<uint32_t>(DetachState::DETACHED))
+    return EINVAL;
+
   if (current_thread().attrib) {
     // Reject self join.
     if (current_thread().attrib == attrib)
@@ -336,6 +357,12 @@ int Thread::join(ThreadReturnValue &retval) {
     if (!attrib->joiner.compare_exchange_strong(
             expected, current_thread().attrib, cpp::MemoryOrder::ACQ_REL))
       return EINVAL;
+
+    if (attrib->detach_state.load(cpp::MemoryOrder::ACQUIRE) ==
+        static_cast<uint32_t>(DetachState::DETACHED)) {
+      attrib->joiner.store(nullptr, cpp::MemoryOrder::RELEASE);
+      return EINVAL;
+    }
 
     // Reject mutual join.
     if (current_thread().attrib->joiner.load(cpp::MemoryOrder::ACQUIRE) ==
@@ -358,20 +385,27 @@ int Thread::join(ThreadReturnValue &retval) {
 }
 
 int Thread::detach() {
-  uint32_t joinable_state = uint32_t(DetachState::JOINABLE);
+  uint32_t joinable_state = static_cast<uint32_t>(DetachState::JOINABLE);
   if (attrib->detach_state.compare_exchange_strong(
-          joinable_state, uint32_t(DetachState::DETACHED))) {
-    return int(DetachType::SIMPLE);
+          joinable_state, static_cast<uint32_t>(DetachState::DETACHED))) {
+    return static_cast<int>(DetachType::SIMPLE);
   }
 
-  // If the thread was already detached, then the detach method should not
-  // be called at all. If the thread is exiting, then we wait for it to exit
-  // and free up resources.
+  // Claim cleanup only if the thread transitioned from JOINABLE to EXITING; if
+  // the state is already DETACHED, return ALREADY_DETACHED without repeating
+  // cleanup.
+  uint32_t exiting_state = static_cast<uint32_t>(DetachState::EXITING);
+  if (joinable_state != exiting_state ||
+      !attrib->detach_state.compare_exchange_strong(
+          exiting_state, static_cast<uint32_t>(DetachState::DETACHED))) {
+    return static_cast<int>(DetachType::ALREADY_DETACHED);
+  }
+
   wait();
 
   cleanup_thread_resources(attrib);
 
-  return int(DetachType::CLEANUP);
+  return static_cast<int>(DetachType::CLEANUP);
 }
 
 void Thread::wait() {
@@ -417,7 +451,8 @@ int Thread::set_name(const cpp::string_view &name) {
   char path_name_buffer[THREAD_NAME_PATH_SIZE];
   cpp::StringStream path_stream(path_name_buffer);
   construct_thread_name_file_path(path_stream, attrib->tid);
-  ErrorOr<int> fd = linux_syscalls::open(path_name_buffer, O_RDWR, 0);
+  ErrorOr<int> fd =
+      linux_syscalls::open(path_name_buffer, O_RDWR | O_CLOEXEC, 0);
   if (!fd)
     return fd.error();
 
@@ -437,7 +472,7 @@ int Thread::get_name(cpp::StringStream &name) const {
   if (name.bufsize() < NAME_SIZE_MAX)
     return ERANGE;
 
-  char name_buffer[NAME_SIZE_MAX];
+  char name_buffer[NAME_SIZE_MAX] = {};
 
   if (*this == current_thread()) {
     // If we are getting the name of the current thread, then we can
@@ -453,7 +488,8 @@ int Thread::get_name(cpp::StringStream &name) const {
   char path_name_buffer[THREAD_NAME_PATH_SIZE];
   cpp::StringStream path_stream(path_name_buffer);
   construct_thread_name_file_path(path_stream, attrib->tid);
-  ErrorOr<int> fd = linux_syscalls::open(path_name_buffer, O_RDONLY, 0);
+  ErrorOr<int> fd =
+      linux_syscalls::open(path_name_buffer, O_RDONLY | O_CLOEXEC, 0);
   if (!fd)
     return fd.error();
 
@@ -465,7 +501,7 @@ int Thread::get_name(cpp::StringStream &name) const {
   int retval = static_cast<int>(read_result.value());
   if (retval == NAME_SIZE_MAX)
     return ERANGE;
-  if (name_buffer[retval - 1] == '\n')
+  if (retval > 0 && name_buffer[retval - 1] == '\n')
     name_buffer[retval - 1] = '\0';
   else
     name_buffer[retval] = '\0';
@@ -539,8 +575,53 @@ ErrorOr<void> Thread::kill(int sig) {
   return {};
 }
 
+// Issue SYS_munmap and SYS_exit directly from registers when unmapping the
+// calling detached thread's own stack so no stack frame or local variable is
+// accessed after SYS_munmap.
+[[noreturn]] [[gnu::always_inline]] LIBC_INLINE static void
+unmap_and_exit(void *addr, size_t size) {
+#if defined(LIBC_TARGET_ARCH_IS_X86_64)
+  register intptr_t rax __asm__("rax") = SYS_munmap;
+  register intptr_t rdi __asm__("rdi") = reinterpret_cast<intptr_t>(addr);
+  register intptr_t rsi __asm__("rsi") = static_cast<intptr_t>(size);
+  LIBC_INLINE_ASM("syscall\n\t"
+                  "xorl %%edi, %%edi\n\t"
+                  "movl %[sys_exit], %%eax\n\t"
+                  "syscall\n\t"
+                  "ud2\n\t" : "+a"(rax),
+                  "+D"(rdi) : [sys_exit] "i"(SYS_exit), "S"(rsi) : "rcx", "r11",
+                  "memory", "cc");
+  __builtin_unreachable();
+#elif defined(LIBC_TARGET_ARCH_IS_AARCH64)
+  register intptr_t x0 __asm__("x0") = reinterpret_cast<intptr_t>(addr);
+  register intptr_t x1 __asm__("x1") = static_cast<intptr_t>(size);
+  register intptr_t x8 __asm__("x8") = SYS_munmap;
+  LIBC_INLINE_ASM("svc #0\n\t"
+                  "mov x0, #0\n\t"
+                  "mov x8, %[sys_exit]\n\t"
+                  "svc #0\n\t"
+                  "brk #0\n\t" : "+r"(x0),
+                  "+r"(x8) : "r"(x1), [sys_exit] "i"(SYS_exit) : "memory",
+                  "cc");
+  __builtin_unreachable();
+#elif defined(LIBC_TARGET_ARCH_IS_ANY_RISCV)
+  register intptr_t a0 __asm__("a0") = reinterpret_cast<intptr_t>(addr);
+  register intptr_t a1 __asm__("a1") = static_cast<intptr_t>(size);
+  register intptr_t a7 __asm__("a7") = SYS_munmap;
+  LIBC_INLINE_ASM("ecall\n\t"
+                  "li a0, 0\n\t"
+                  "li a7, %[sys_exit]\n\t"
+                  "ecall\n\t"
+                  "unimp\n\t" : "+r"(a0),
+                  "+r"(a7) : "r"(a1), [sys_exit] "i"(SYS_exit) : "memory");
+  __builtin_unreachable();
+#else
+#error "Unsupported architecture for detached thread unmap_and_exit"
+#endif
+}
+
 void thread_exit(ThreadReturnValue retval, ThreadStyle style) {
-  auto attrib = current_thread().attrib;
+  auto *attrib = current_thread().attrib;
   attrib->retval = retval;
 
   // The very first thing we do is to call the thread's atexit callbacks.
@@ -553,22 +634,28 @@ void thread_exit(ThreadReturnValue retval, ThreadStyle style) {
   // be called by the thread which owns them.
   internal::call_atexit_callbacks();
 
-  uint32_t joinable_state = uint32_t(DetachState::JOINABLE);
+  uint32_t joinable_state = static_cast<uint32_t>(DetachState::JOINABLE);
   if (!attrib->detach_state.compare_exchange_strong(
-          joinable_state, uint32_t(DetachState::EXITING))) {
+          joinable_state, static_cast<uint32_t>(DetachState::EXITING))) {
     // Thread is detached so cleanup the resources.
     // Signals must be blocked before unmapping the stack to prevent any signal
     // handler from running without a stack.
     (void)signals::block_all();
 
-    cleanup_thread_resources(attrib);
-
-    // Set the CLEAR_TID address to nullptr to prevent the kernel
-    // from signalling at a non-existent futex location.
+    // Clear the CLEAR_TID address before unmapping TLS and stack memory.
     LIBC_NAMESPACE::syscall_impl<long>(SYS_set_tid_address, 0);
-    // Return value for detached thread should be unused. We need to avoid
-    // referencing `style` or `retval.*` because they may be stored on the stack
-    // and we have deallocated our stack!
+
+    uintptr_t tls_addr = attrib->tls;
+    uintptr_t tls_size = attrib->tls_size;
+    bool owned_stack = attrib->owned_stack;
+    void *stack_unmap_addr =
+        stack_mapping_base(attrib->stack, attrib->guardsize);
+    size_t stack_unmap_size = attrib->stacksize + attrib->guardsize;
+
+    cleanup_tls(tls_addr, tls_size);
+
+    if (owned_stack)
+      unmap_and_exit(stack_unmap_addr, stack_unmap_size);
     linux_syscalls::exit(0);
   }
 

@@ -65,7 +65,10 @@ enum class DetachType : int {
   SIMPLE = 1,
 
   // Indicates that the detach operation performed thread cleanup.
-  CLEANUP = 2
+  CLEANUP = 2,
+
+  // Indicates that the thread was already detached when detach was called.
+  ALREADY_DETACHED = 3
 };
 
 // A data type to hold common thread attributes which have to be stored as
@@ -90,10 +93,10 @@ struct alignas(STACK_ALIGNMENT) ThreadAttributes {
   //      (a) If the detach method sees the state as JOINABLE, then it will
   //          compare exchange to a state of DETACHED. The thread will clean
   //          itself up after it finishes.
-  //      (b) If the detach method does not see JOINABLE in (a), then it will
-  //          conclude that the thread is EXITING and will wait until the thread
-  //          exits. It will clean up the thread resources once the thread
-  //          exits.
+  //      (b) If the detach method sees EXITING in (a) and transitions the state
+  //          to DETACHED, then it will wait until the thread exits and clean up
+  //          the thread resources. If the state is already DETACHED, detach
+  //          returns ALREADY_DETACHED without repeating cleanup.
   cpp::Atomic<uint32_t> detach_state;
   void *stack;               // Pointer to the thread stack
   size_t stacksize;          // Size of the stack
@@ -109,10 +112,10 @@ struct alignas(STACK_ALIGNMENT) ThreadAttributes {
   CleanupStack cleanup_stack;
 
   LIBC_INLINE constexpr ThreadAttributes()
-      : detach_state(uint32_t(DetachState::DETACHED)), stack(nullptr),
-        stacksize(0), guardsize(0), tls(0), tls_size(0), owned_stack(false),
-        tid(-1), style(ThreadStyle::POSIX), retval(), platform_data(nullptr),
-        joiner(nullptr) {}
+      : detach_state(static_cast<uint32_t>(DetachState::DETACHED)),
+        stack(nullptr), stacksize(0), guardsize(0), tls(0), tls_size(0),
+        owned_stack(false), tid(-1), style(ThreadStyle::POSIX), retval(),
+        platform_data(nullptr), joiner(nullptr), cleanup_stack() {}
 };
 
 } // namespace LIBC_NAMESPACE_DECL
