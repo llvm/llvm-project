@@ -1041,16 +1041,31 @@ TEST(Decl, DeclGroupRefOpaquePtrRoundTrip) {
   ASSERT_NE(A, nullptr);
   ASSERT_NE(B, nullptr);
 
+  DeclGroupRef Empty;
+  DeclGroupRef EmptyRoundTrip =
+      DeclGroupRef::getFromOpaquePtr(Empty.getAsOpaquePtr());
+  EXPECT_TRUE(EmptyRoundTrip.isNull());
+  EXPECT_TRUE(EmptyRoundTrip.isSingleDecl());
+  EXPECT_EQ(EmptyRoundTrip.begin(), nullptr);
+  EXPECT_EQ(EmptyRoundTrip.end(), nullptr);
+
   DeclGroupRef Single(A);
   DeclGroupRef SingleRoundTrip =
       DeclGroupRef::getFromOpaquePtr(Single.getAsOpaquePtr());
+  EXPECT_FALSE(SingleRoundTrip.isNull());
   EXPECT_TRUE(SingleRoundTrip.isSingleDecl());
   EXPECT_EQ(SingleRoundTrip.getSingleDecl(), A);
+  ASSERT_EQ(std::distance(SingleRoundTrip.begin(), SingleRoundTrip.end()), 1);
+  EXPECT_EQ(*SingleRoundTrip.begin(), A);
+  const DeclGroupRef &ConstSingle = SingleRoundTrip;
+  ASSERT_EQ(std::distance(ConstSingle.begin(), ConstSingle.end()), 1);
+  EXPECT_EQ(*ConstSingle.begin(), A);
 
   Decl *Decls[] = {A, B};
   DeclGroupRef Group = DeclGroupRef::Create(Ctx, Decls, 2);
   DeclGroupRef GroupRoundTrip =
       DeclGroupRef::getFromOpaquePtr(Group.getAsOpaquePtr());
+  EXPECT_FALSE(GroupRoundTrip.isNull());
   ASSERT_TRUE(GroupRoundTrip.isDeclGroup());
   ASSERT_EQ(std::distance(GroupRoundTrip.begin(), GroupRoundTrip.end()), 2);
   EXPECT_EQ(GroupRoundTrip.begin()[0], A);
