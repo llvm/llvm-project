@@ -71,31 +71,6 @@ static mlir::Value createBuiltinBitOp(CIRGenFunction &cgf, const CallExpr *e,
                                       mlir::Value arg, Args... args) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   mlir::Location loc = cgf.getLoc(e->getSourceRange());
-  // cir.clz / cir.ctz require unsigned integer (or vector of unsigned integer)
-  // operands, while elementwise builtins also accept signed integer types.
-  if constexpr (std::is_same_v<Op, cir::BitCtzOp> ||
-                std::is_same_v<Op, cir::BitClzOp>) {
-    mlir::Type argTy = arg.getType();
-    auto toUnsignedIntTy = [&](mlir::Type ty) -> mlir::Type {
-      if (auto intTy = mlir::dyn_cast<cir::IntType>(ty))
-        return intTy.isSigned()
-                   ? cir::IntType::get(builder.getContext(), intTy.getWidth(),
-                                       /*isSigned=*/false)
-                   : ty;
-      if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty)) {
-        if (auto intTy = mlir::dyn_cast<cir::IntType>(vecTy.getElementType());
-            intTy && intTy.isSigned()) {
-          auto uElemTy =
-              cir::IntType::get(builder.getContext(), intTy.getWidth(),
-                                /*isSigned=*/false);
-          return cir::VectorType::get(uElemTy, vecTy.getSize());
-        }
-      }
-      return ty;
-    };
-    if (mlir::Type uArgTy = toUnsignedIntTy(argTy); uArgTy != argTy)
-      arg = builder.createIntCast(arg, uArgTy);
-  }
   auto op = Op::create(builder, loc, arg, args...);
   mlir::Value result = op.getResult();
   mlir::Type resultTy = cgf.convertType(e->getType());
@@ -132,30 +107,32 @@ static RValue emitBuiltinBitOpWithFallback(CIRGenFunction &cgf,
   bool poisonZero =
       hasFallback || isElementwise || cgf.getTarget().isCLZForZeroUndef();
 
-  if (!hasFallback) {
+  if (!hasFallback)
     assert(!cir::MissingFeatures::builtinCheckKind());
-    return emitBuiltinBitOp<Op>(cgf, e, poisonZero);
-  }
-
-  assert(!cir::MissingFeatures::builtinBitCountExpr());
-  mlir::Value arg = cgf.emitScalarExpr(e->getArg(0));
-  mlir::Value result = createBuiltinBitOp<Op>(cgf, e, arg, poisonZero);
+  else
+    assert(!cir::MissingFeatures::builtinBitCountExpr());
 
   CIRGenBuilderTy &builder = cgf.getBuilder();
+  QualType argTy = e->getArg(0)->getType();
+  mlir::Value arg = builder.createIntCast(
+      cgf.emitScalarExpr(e->getArg(0)),
+      cgf.convertType(cgf.getContext().getCorrespondingUnsignedType(argTy)));
+  mlir::Value result = createBuiltinBitOp<Op>(cgf, e, arg, poisonZero);
+  if (!hasFallback)
+    return RValue::get(result);
+
   mlir::Location loc = cgf.getLoc(e->getSourceRange());
   mlir::Value zero = builder.getNullValue(arg.getType(), loc);
   mlir::Value fallbackValue = cgf.emitScalarExpr(e->getArg(1));
+  mlir::Value isZero;
   if (auto vecTy = mlir::dyn_cast<cir::VectorType>(arg.getType())) {
-    auto elemTy = mlir::cast<cir::IntType>(vecTy.getElementType());
-    auto cmpTy = cir::VectorType::get(builder.getSIntNTy(elemTy.getWidth()),
-                                      vecTy.getSize());
-    mlir::Value isZero = cir::VecCmpOp::create(builder, loc, cmpTy,
-                                               cir::CmpOpKind::eq, arg, zero);
-    return RValue::get(
-        cir::VecTernaryOp::create(builder, loc, isZero, fallbackValue, result));
+    auto boolVecTy = cir::VectorType::get(builder.getBoolTy(), vecTy.getSize(),
+                                          vecTy.getKind());
+    isZero =
+        builder.createVecCompare(loc, boolVecTy, cir::CmpOpKind::eq, arg, zero);
+  } else {
+    isZero = builder.createCompare(loc, cir::CmpOpKind::eq, arg, zero);
   }
-  mlir::Value isZero =
-      builder.createCompare(loc, cir::CmpOpKind::eq, arg, zero);
   return RValue::get(builder.createSelect(loc, isZero, fallbackValue, result));
 }
 
