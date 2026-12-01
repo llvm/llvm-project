@@ -532,7 +532,8 @@ static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
     canonicalHeaderAndLatch(HeaderVPBB, VPDT);
   } else {
     // When vectorizing outer loops, canonicalize all loops up front.
-    SmallVector<VPBlockBase *> Blocks(vp_depth_first_shallow(Plan.getEntry()));
+    SmallVector<VPBlockBase *> Blocks =
+        to_vector(vp_depth_first_shallow(Plan.getEntry()));
     for (VPBlockBase *VPB : Blocks)
       canonicalHeaderAndLatch(VPB, VPDT);
   }
