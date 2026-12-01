@@ -311,6 +311,19 @@ int main(int, char**) {
   }
 #endif
 
+  // Inverted range of unchecked iterators (which __unwrap_range does not validate) into a bounded output iterator.
+  {
+    SharedIntBuffer shared;
+    auto dst_begin = std::__make_bounded_iter(shared.data_, shared.data_, shared.data_ + 8);
+    auto dst_end   = std::__make_bounded_iter(shared.data_ + 8, shared.data_, shared.data_ + 8);
+
+    TEST_LIBCPP_ASSERT_FAILURE(
+        std::copy(src + 6, src + 0, dst_begin), "std::copy/move: [first, last) must be a valid range");
+    TEST_LIBCPP_ASSERT_FAILURE(
+        std::copy_backward(src + 6, src + 0, dst_end), "std::copy/move: [first, last) must be a valid range");
+    shared.assert_untouched();
+  }
+
 #if TEST_STD_VER >= 20
   // User-defined C++20 contiguous_iterator (PR78771) also traps before memmove writes any elements.
   {
