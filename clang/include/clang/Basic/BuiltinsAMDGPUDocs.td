@@ -296,6 +296,15 @@ Only available on targets that support architected SGPRs (currently gfx12+).
 }];
 }
 
+def DocABIDispatchIndex : Documentation {
+  let Category = DocCatAMDGPUABI;
+  let Content = [{
+Returns the dispatch index for this dispatch as defined by the runtime.
+
+Only available on targets that support architected SGPRs (currently gfx12+).
+}];
+}
+
 //===----------------------------------------------------------------------===//
 // WMMA (Wave Matrix Multiply-Accumulate) Builtins
 //===----------------------------------------------------------------------===//
