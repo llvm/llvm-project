@@ -24,6 +24,7 @@
 using namespace mlir;
 
 namespace {
+
 //===----------------------------------------------------------------------===//
 // Helper functions for the `access base[off0...]`
 //  => `access (subview base[off0...])[0...]` pattern.
