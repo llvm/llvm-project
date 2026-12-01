@@ -282,7 +282,8 @@ new_at_least_aligned_resolver() {
 
 #endif
 
-_LIBCPP_BEGIN_NAMESPACE_STD
+_LIBCPP_DIAGNOSTIC_PUSH
+_LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Wpragma-clang-attribute")_LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
 #if __has_cpp_attribute(gnu::ifunc) && _LIBCPP_CAN_DETECT_OVERRIDDEN_FUNCTION
@@ -304,3 +305,4 @@ std::__allocation_result<void*> __new_at_least(std::size_t size, std::align_val_
 
 _LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
 _LIBCPP_END_NAMESPACE_STD
+_LIBCPP_DIAGNOSTIC_POP
