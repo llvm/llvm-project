@@ -2,7 +2,7 @@
 ; RUN: llc -mtriple=aarch64-linux-gnu < %s | FileCheck %s --check-prefixes=CHECK-LINUX
 ; RUN: llc -mtriple=aarch64-none-eabi < %s | FileCheck %s --check-prefixes=CHECK-LINUX
 ; RUN: llc -mtriple=aarch64-pc-windows-msvc < %s | FileCheck %s --check-prefix=CHECK-PC
-; RUN: llc -mtriple=aarch64-pc-windows-msvc -enable-shrink-wrap=false -filetype=obj %s -o %t.obj
+; RUN: llc -mtriple=aarch64-pc-windows-msvc -filetype=obj %s -o %t.obj
 ; RUN: llc -mtriple=aarch64-apple-darwin < %s | FileCheck %s --check-prefixes=CHECK-APPLE
 
 @trampg = internal global [36 x i8] zeroinitializer, align 8
