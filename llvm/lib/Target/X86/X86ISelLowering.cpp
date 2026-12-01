@@ -47098,6 +47098,7 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::PEXTRW:
     return false;
   // SSE vector multiplies are either inbounds or saturate.
+  case X86ISD::PMULUDQ:
   case X86ISD::VPMADDUBSW:
   case X86ISD::VPMADDWD:
     return false;
