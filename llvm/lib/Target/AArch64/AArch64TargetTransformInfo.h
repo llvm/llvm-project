@@ -41,14 +41,16 @@ class Type;
 class Value;
 class VectorType;
 
+namespace AArch64CostConsts {
 // Symbolic constants for the SVE sitofp/uitofp entries in the table below
 // The cost of unpacking twice is artificially increased for now in order
 // to avoid regressions against NEON, which will use tbl instructions directly
 // instead of multiple layers of [s|u]unpk[lo|hi].
 // We use the unpacks in cases where the destination type is illegal and
 // requires splitting of the input, even if the input type itself is legal.
-#define SVE_UNPACK_ONCE 4
-#define SVE_UNPACK_TWICE 16
+inline constexpr unsigned int SVE_UNPACK_ONCE = 4;
+inline constexpr unsigned int SVE_UNPACK_TWICE = 16;
+} // namespace AArch64CostConsts
 
 class AArch64TTIImpl final : public BasicTTIImplBase<AArch64TTIImpl> {
   using BaseT = BasicTTIImplBase<AArch64TTIImpl>;

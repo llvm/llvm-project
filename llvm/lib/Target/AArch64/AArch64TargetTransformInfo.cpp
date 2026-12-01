@@ -4076,10 +4076,10 @@ static InstructionCost getPackUnpackCost(EVT DstVT, EVT SrcVT) {
     switch ((DstVT.getSizeInBits().getKnownMinValue()) /
             (SrcVT.getSizeInBits().getKnownMinValue())) {
     case 2:
-      return InstructionCost(SVE_UNPACK_ONCE);
+      return InstructionCost(AArch64CostConsts::SVE_UNPACK_ONCE);
     case 4:
     case 8:
-      return InstructionCost(SVE_UNPACK_TWICE);
+      return InstructionCost(AArch64CostConsts::SVE_UNPACK_TWICE);
     }
   }
   if (IsDstUnpacked && !IsSrcUnpacked) {
@@ -4484,9 +4484,9 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
 
       // SVE: to nxv16f16
       {ISD::SINT_TO_FP, MVT::nxv16f16, MVT::nxv16i8,
-       SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
       {ISD::UINT_TO_FP, MVT::nxv16f16, MVT::nxv16i8,
-       SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
 
       // Complex: to v2f32
       {ISD::SINT_TO_FP, MVT::v2f32, MVT::v2i8, 3},
@@ -4530,19 +4530,19 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
 
       // SVE: to nxv8f32
       {ISD::SINT_TO_FP, MVT::nxv8f32, MVT::nxv8i8,
-       SVE_EXT_COST + SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       SVE_EXT_COST + AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
       {ISD::SINT_TO_FP, MVT::nxv8f32, MVT::nxv8i16,
-       SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
       {ISD::UINT_TO_FP, MVT::nxv8f32, MVT::nxv8i8,
-       SVE_EXT_COST + SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       SVE_EXT_COST + AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
       {ISD::UINT_TO_FP, MVT::nxv8f32, MVT::nxv8i16,
-       SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
 
       // SVE: to nxv16f32
       {ISD::SINT_TO_FP, MVT::nxv16f32, MVT::nxv16i8,
-       SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
       {ISD::UINT_TO_FP, MVT::nxv16f32, MVT::nxv16i8,
-       SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
 
       // Complex: to v16f32
       {ISD::SINT_TO_FP, MVT::v16f32, MVT::v16i8, 21},
@@ -4574,27 +4574,27 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
 
       // SVE: to nxv4f64
       {ISD::SINT_TO_FP, MVT::nxv4f64, MVT::nxv4i8,
-       SVE_EXT_COST + SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       SVE_EXT_COST + AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
       {ISD::SINT_TO_FP, MVT::nxv4f64, MVT::nxv4i16,
-       SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
       {ISD::SINT_TO_FP, MVT::nxv4f64, MVT::nxv4i32,
-       SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
       {ISD::UINT_TO_FP, MVT::nxv4f64, MVT::nxv4i8,
-       SVE_EXT_COST + SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       SVE_EXT_COST + AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
       {ISD::UINT_TO_FP, MVT::nxv4f64, MVT::nxv4i16,
-       SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
       {ISD::UINT_TO_FP, MVT::nxv4f64, MVT::nxv4i32,
-       SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_ONCE + 2 * SVE_FCVT_COST},
 
       // SVE: to nxv8f64
       {ISD::SINT_TO_FP, MVT::nxv8f64, MVT::nxv8i8,
-       SVE_EXT_COST + SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
+       SVE_EXT_COST + AArch64CostConsts::SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
       {ISD::SINT_TO_FP, MVT::nxv8f64, MVT::nxv8i16,
-       SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
       {ISD::UINT_TO_FP, MVT::nxv8f64, MVT::nxv8i8,
-       SVE_EXT_COST + SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
+       SVE_EXT_COST + AArch64CostConsts::SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
       {ISD::UINT_TO_FP, MVT::nxv8f64, MVT::nxv8i16,
-       SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
+       AArch64CostConsts::SVE_UNPACK_TWICE + 4 * SVE_FCVT_COST},
 
       // LowerVectorFP_TO_INT
       {ISD::FP_TO_SINT, MVT::v2i32, MVT::v2f32, 1},
