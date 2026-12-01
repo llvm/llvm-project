@@ -196,11 +196,6 @@ Error Config::addSaveTemps(std::string OutputFileName, bool UseInputModulePath,
   return Error::success();
 }
 
-#define HANDLE_EXTENSION(Ext)                                                  \
-  llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
-#include "llvm/Support/Extension.def"
-#undef HANDLE_EXTENSION
-
 static ArrayRef<PassPlugin *> getPassPlugins(const Config &Conf) {
   // lto::LTO::run() loaded plugins requested by file. Direct callers must pass
   // them pre-loaded.
@@ -211,14 +206,7 @@ static ArrayRef<PassPlugin *> getPassPlugins(const Config &Conf) {
 
 // Call pass builder registration callbacks for all pass-plugins
 static void RegisterPassPlugins(const Config &Conf, PassBuilder &PB) {
-  // Static built-in plugins
-#define HANDLE_EXTENSION(Ext)                                                  \
-  get##Ext##PluginInfo().RegisterPassBuilderCallbacks(PB);
-#include "llvm/Support/Extension.def"
-#undef HANDLE_EXTENSION
-
-  // Dynamic plugins
-  for (const PassPlugin *Plugin : getPassPlugins(Conf))
+  for (PassPlugin *Plugin : getPassPlugins(Conf))
     Plugin->registerPassBuilderCallbacks(PB);
 }
 
@@ -491,8 +479,8 @@ static void codegen(const Config &Conf, TargetMachine *TM,
       !isEmptyModule(Mod) ? &CombinedIndex : nullptr;
 
   // Allow plugins to handle or even take over code generation entirely.
-  for (const PassPlugin *Plugin : getPassPlugins(Conf)) {
-    if (Plugin->invokePreCodeGenCallback(
+  for (PassPlugin *Plugin : getPassPlugins(Conf)) {
+    if (Plugin->preCodeGenCallback(
             *TM, Mod, *Stream->OS, DwoOut ? &DwoOut->os() : nullptr,
             Conf.CGFileType, /*DisableVerify=*/true,
             /*DisableSimplifyLibCalls=*/false, MSI, vfs::getRealFileSystem())) {

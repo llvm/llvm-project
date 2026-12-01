@@ -608,6 +608,14 @@ parseModulePipeline(StringRef Name, llvm::ModulePassManager &MPM,
   return false;
 }
 
+class PollyPassPlugin : public PassPlugin {
+public:
+  PollyPassPlugin() : PassPlugin("Polly") {}
+
+  void registerPassBuilderCallbacks(PassBuilder &PB) override;
+  Error parseArguments(ArrayRef<const char *> Args) override;
+};
+
 /// Register Polly to be available as an optimizer
 ///
 ///
@@ -634,7 +642,7 @@ parseModulePipeline(StringRef Name, llvm::ModulePassManager &MPM,
 /// We are currently evaluating the benefit or running Polly at b). b) is nice
 /// as everything is fully inlined and canonicalized, but we need to be able to
 /// handle LICMed code to make it useful.
-void registerPollyPasses(PassBuilder &PB) {
+void PollyPassPlugin::registerPassBuilderCallbacks(PassBuilder &PB) {
   PassInstrumentationCallbacks *PIC = PB.getPassInstrumentationCallbacks();
   IntrusiveRefCntPtr<vfs::FileSystem> FS = PB.getVirtualFileSystemPtr();
   LLVMContext &Context = PB.getContext();
@@ -693,9 +701,8 @@ void registerPollyPasses(PassBuilder &PB) {
     break;
   }
 }
-} // namespace polly
 
-static Error parseArguments(ArrayRef<const char *> Args) {
+Error PollyPassPlugin::parseArguments(ArrayRef<const char *> Args) {
   SmallVector<const char *> Argv = {"Polly"};
   append_range(Argv, Args);
   std::string Msg;
@@ -704,11 +711,8 @@ static Error parseArguments(ArrayRef<const char *> Args) {
     return createStringError(StringRef(Msg).trim());
   return Error::success();
 }
+} // namespace polly
 
 llvm::PassPluginLibraryInfo getPollyPluginInfo() {
-  llvm::PassPluginLibraryInfo Info = {LLVM_PLUGIN_API_VERSION, "Polly",
-                                      LLVM_VERSION_STRING,
-                                      polly::registerPollyPasses};
-  Info.ParseArguments = parseArguments;
-  return Info;
+  return getPassPluginLibraryInfo<PollyPassPlugin>();
 }

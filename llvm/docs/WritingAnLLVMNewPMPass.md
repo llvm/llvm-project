@@ -243,19 +243,34 @@ add_llvm_pass_plugin(MyPassName source.cpp)
 
 See the definition of `add_llvm_pass_plugin` for more CMake details.
 
-The pass must provide at least one of two entry points for the new pass manager,
-one for static registration and one for dynamically loaded plugins:
+Pass plugins inherit from the `PassPlugin` class. The driver will instantiate
+loaded plugins, pass plugin arguments to the `parseArguments()` function, and
+invoke callbacks where appropriate. The basic skeleton of a pass plugin looks
+like this:
 
-- `llvm::PassPluginLibraryInfo get##Name##PluginInfo();`
-- `extern "C" ::llvm::PassPluginLibraryInfo llvmGetPassPluginInfo() LLVM_ATTRIBUTE_WEAK;`
+```c++
+// Subclass PassPlugin
+class MyPassPluginName {
+public:
+  MyPassNamePlugin() : PassPlugin("MyPassName") {}
+  void registerPassBuilderCallbacks(PassBuilder &PB) override {
+    // Register callbacks on PB here.
+  }
+};
 
-Pass plugins are compiled and linked dynamically by default. Setting
-`LLVM_${NAME}_LINK_INTO_TOOLS` to `ON` turns the project into a statically
-linked extension.
+// Entry point used for dynamically-linked/loaded plugins.
+extern "C" ::llvm::PassPluginLibraryInfo llvmGetPassPluginInfo() LLVM_ATTRIBUTE_WEAK {
+  return llvm::getPassPluginLibraryInfo<MyPassNamePlugin>();
+}
+```
 
-For an in-tree example, see `llvm/examples/Bye/`.
+In-tree pass plugins can also be linked statically into LLVM when configured
+with `LLVM_${NAME}_LINK_INTO_TOOLS=ON`. The entry for statically-linked plugins
+is `llvm::PassPluginLibraryInfo get##Name##PluginInfo();`.
 
-To make `PassBuilder` aware of statically linked pass plugins:
+### Driver-side handling of plugins
+
+To make `PassBuilder` aware of pass plugins:
 
 ```c++
 // Declare plugin extension function declarations.
@@ -264,18 +279,27 @@ To make `PassBuilder` aware of statically linked pass plugins:
 
 ...
 
-// Register plugin extensions in PassBuilder.
-#define HANDLE_EXTENSION(Ext) get##Ext##PluginInfo().RegisterPassBuilderCallbacks(PB);
+// Vector of plugin instantiations.
+SmallVector<std::unique_ptr<PassPlugin>> Plugins;
+
+// Instantiate all statically-linked plugins.
+#define HANDLE_EXTENSION(Ext) \
+        Plugins.push_back(get##Ext##PluginInfo().Instantiate());
 #include "llvm/Support/Extension.def"
-```
 
-To make `PassBuilder` aware of dynamically linked pass plugins:
+// Load and instantiate dynamic plugin(s).
+for (const auto PathToPlugin : PluginPaths) {
+  Expected<std::unique_ptr<PassPlugin>> Plugin = PassPlugin::load(PathToPlugin);
+  if (!Plugin)
+    reportError(Plugin.takeError());
+  Plugins.push_back(std::move(Plugin.get());
+}
 
-```c++
-// Load plugin dynamically.
-auto Plugin = PassPlugin::load(PathToPlugin);
-if (!Plugin)
-  report_error();
+// Pass arguments to plugins.
+if (Error E = passPluginArguments(Plugins, PluginArgs))
+  reportError(E);
+
 // Register plugin extensions in PassBuilder.
-Plugin.registerPassBuilderCallbacks(PB);
+for (auto &Plugin : Plugins)
+  Plugin->registerPassBuilderCallbacks(PB);
 ```

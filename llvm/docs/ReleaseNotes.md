@@ -240,6 +240,13 @@ Makes programs 10x faster by doing Special New Thing.
   only to allow incremental migration of LLVM IR tests, and will be removed in
   the near future.
 
+* LLVM pass plugins are now have to subclass `PassPlugin`.
+  Plugin options are no longer accepted as ordinary LLVM options by tools.
+  Instead, `opt` and `llc` accept `-plugin-arg=<plugin>,<arg>` and pass `<arg`> to the new plugin callback `parseArguments`.
+  A plugin that defines `cl::opt` has to call `cl::ParseCommandLineOptions` itself inside `ParseArguments`.
+
+* The pass plugin `preCodeGenCallback` parameters now match `llvm::runCodeGenPipeline`.
+
 ### Changes to building LLVM
 
 * The minimum required CMake version to build LLVM has been raised from 3.20.0
@@ -594,15 +601,7 @@ Makes programs 10x faster by doing Special New Thing.
 * `llvm-mc` now supports `--verify[=<prefixes>]` to check diagnostics against `<prefix>-<kind> {{...}}` comments in the input instead of printing them.
 
 * `opt` and `llc` load `-load-pass-plugin` plugins after parsing the command line, so a loaded plugin's options are no longer accepted as ordinary options.
-  Pass them with `-plugin-arg=<plugin>,<arg>` (see below).
-
-* `opt` and `llc` accept `-plugin-arg=<plugin>,<arg>`, which passes `<arg>` to the new `PassPluginLibraryInfo::ParseArguments` callback of the pass plugin named `<plugin>`.
-  A plugin that defines `cl::opt` has to call `cl::ParseCommandLineOptions` itself inside `ParseArguments`.
-  `LLVM_PLUGIN_API_VERSION` is now 3.
-
-* `PassPluginLibraryInfo::PreCodeGenCallback` now matches the parameters of the
-  new `llvm::runCodeGenPipeline()`.
-  This is also covered by the `LLVM_PLUGIN_API_VERSION` bump to 3.
+  Pass them with `-plugin-arg=<plugin>,<arg>` (see above).
 
 * llvm-offload-binary can now compress packaged binaries using zstd or zlib.
 

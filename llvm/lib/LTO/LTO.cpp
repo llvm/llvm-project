@@ -1343,11 +1343,15 @@ Error LTO::setupPassPlugins() {
   // Load plugins from file. Failures leave them all unregistered.
   SmallVector<std::unique_ptr<PassPlugin>, 0> Loaded;
   for (const std::string &PluginFN : Conf.PassPluginFilenames) {
-    Expected<PassPlugin> Plugin = PassPlugin::load(PluginFN);
+    Expected<std::unique_ptr<PassPlugin>> Plugin = PassPlugin::load(PluginFN);
     if (!Plugin)
       return Plugin.takeError();
-    Loaded.push_back(std::make_unique<PassPlugin>(std::move(*Plugin)));
+    Loaded.push_back(std::move(Plugin.get()));
   }
+
+#define HANDLE_EXTENSION(Ext)                                                  \
+  Loaded.push_back(get##Ext##PluginInfo().Instantiate());
+#include "llvm/Support/Extension.def"
 
   // Register them ahead of the client loaded ones.
   SmallVector<PassPlugin *> FromFiles;
@@ -1362,12 +1366,7 @@ Error LTO::setupPassPlugins() {
 
   if (Conf.PassPluginArgs.empty())
     return Error::success();
-  SmallVector<PassPluginLibraryInfo, 0> Infos;
-  for (const PassPlugin *Plugin : Conf.LoadedPassPlugins)
-    Infos.push_back(Plugin->getInfo());
-#define HANDLE_EXTENSION(Ext) Infos.push_back(get##Ext##PluginInfo());
-#include "llvm/Support/Extension.def"
-  return llvm::passPluginArguments(Infos, Conf.PassPluginArgs);
+  return llvm::passPluginArguments(Conf.LoadedPassPlugins, Conf.PassPluginArgs);
 }
 
 Error LTO::run(AddStreamFn AddStream, FileCache Cache,

@@ -34,40 +34,55 @@ struct Bye : OptionalPassInfoMixin<Bye> {
   }
 };
 
-void registerPassBuilderCallbacks(PassBuilder &PB) {
-  PB.registerVectorizerStartEPCallback(
-      [](llvm::FunctionPassManager &PM, OptimizationLevel Level) {
-        PM.addPass(Bye());
-      });
-  PB.registerPipelineParsingCallback(
-      [](StringRef Name, llvm::FunctionPassManager &PM,
-         ArrayRef<llvm::PassBuilder::PipelineElement>) {
-        if (Name == "goodbye") {
-          PM.addPass(Bye());
-          return true;
-        }
-        return false;
-      });
-}
+class ByePlugin : public PassPlugin {
+public:
+  ByePlugin() : PassPlugin("Bye") {}
 
-bool preCodeGenCallback(TargetMachine &, Module &M, raw_pwrite_stream &OS,
-                        raw_pwrite_stream *DwoOS, CodeGenFileType CGFT, bool,
-                        bool, const ModuleSummaryIndex *,
-                        IntrusiveRefCntPtr<vfs::FileSystem>) {
-  if (LastWords) {
-    if (CGFT != CodeGenFileType::AssemblyFile) {
-      // Test error emission.
-      M.getContext().emitError("last words unsupported for binary output");
-      return false;
-    }
-    OS << "CodeGen Bye\n";
-    if (DwoOS)
-      *DwoOS << "DwoGen Bye\n";
-    return true; // Suppress remaining compilation pipeline.
+  void registerPassBuilderCallbacks(PassBuilder &PB) override {
+    PB.registerVectorizerStartEPCallback(
+        [](llvm::FunctionPassManager &PM, OptimizationLevel Level) {
+          PM.addPass(Bye());
+        });
+    PB.registerPipelineParsingCallback(
+        [](StringRef Name, llvm::FunctionPassManager &PM,
+           ArrayRef<llvm::PassBuilder::PipelineElement>) {
+          if (Name == "goodbye") {
+            PM.addPass(Bye());
+            return true;
+          }
+          return false;
+        });
   }
-  // Do nothing.
-  return false;
-}
+
+  bool preCodeGenCallback(TargetMachine &, Module &M, raw_pwrite_stream &OS,
+                          raw_pwrite_stream *DwoOS, CodeGenFileType CGFT, bool,
+                          bool, const ModuleSummaryIndex *,
+                          IntrusiveRefCntPtr<vfs::FileSystem>) override {
+    if (LastWords) {
+      if (CGFT != CodeGenFileType::AssemblyFile) {
+        // Test error emission.
+        M.getContext().emitError("last words unsupported for binary output");
+        return false;
+      }
+      OS << "CodeGen Bye\n";
+      if (DwoOS)
+        *DwoOS << "DwoGen Bye\n";
+      return true; // Suppress remaining compilation pipeline.
+    }
+    // Do nothing.
+    return false;
+  }
+
+  Error parseArguments(ArrayRef<const char *> Args) override {
+    SmallVector<const char *, 0> Argv = {"Bye"};
+    append_range(Argv, Args);
+    std::string Msg;
+    raw_string_ostream OS(Msg);
+    if (!cl::ParseCommandLineOptions(Argv.size(), Argv.data(), "", &OS))
+      return createStringError(StringRef(Msg).trim());
+    return Error::success();
+  }
+};
 
 } // namespace
 
@@ -82,9 +97,7 @@ static Error parseArguments(ArrayRef<const char *> Args) {
 }
 
 llvm::PassPluginLibraryInfo getByePluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "Bye",
-          LLVM_VERSION_STRING,     registerPassBuilderCallbacks,
-          preCodeGenCallback,      parseArguments};
+  return getPassPluginLibraryInfo<ByePlugin>();
 }
 
 #ifndef LLVM_BYE_LINK_INTO_TOOLS

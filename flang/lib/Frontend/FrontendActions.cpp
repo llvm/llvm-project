@@ -950,7 +950,7 @@ static void generateMachineCodeOrAssemblyImpl(
   // Invoke pre-codegen callback from plugin, which might want to take over the
   // entire code generation itself.
   for (const std::unique_ptr<llvm::PassPlugin> &plugin : ci.getPassPlugins()) {
-    if (plugin->invokePreCodeGenCallback(
+    if (plugin->preCodeGenCallback(
             tm, llvmModule, os, dwoOS ? &dwoOS->os() : nullptr, cgft,
             /*DisableVerify=*/true, /*DisableSimplifyLibCalls=*/false,
             /*MSI=*/nullptr, llvm::vfs::getRealFileSystem())) {
@@ -1051,10 +1051,6 @@ void CodeGenAction::runOptimizationPipeline(llvm::raw_pwrite_stream &os) {
   // Register plugin callbacks with PB.
   for (const std::unique_ptr<llvm::PassPlugin> &plugin : ci.getPassPlugins())
     plugin->registerPassBuilderCallbacks(pb);
-  // Register static plugin extensions.
-#define HANDLE_EXTENSION(Ext)                                                  \
-  get##Ext##PluginInfo().RegisterPassBuilderCallbacks(pb);
-#include "llvm/Support/Extension.def"
 
   // Register the target library analysis directly and give it a customized
   // preset TLI depending on -fveclib

@@ -116,10 +116,6 @@
 using namespace clang;
 using namespace llvm;
 
-#define HANDLE_EXTENSION(Ext)                                                  \
-  llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
-#include "llvm/Support/Extension.def"
-
 // Path and name of file used for profile generation
 static std::string
 getProfileGenName(const cl::LibraryOptionsContext &LibraryOptions,
@@ -980,9 +976,6 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
     Plugin->registerPassBuilderCallbacks(PB);
   for (const auto &PassCallback : CodeGenOpts.PassBuilderCallbacks)
     PassCallback(PB);
-#define HANDLE_EXTENSION(Ext)                                                  \
-  get##Ext##PluginInfo().RegisterPassBuilderCallbacks(PB);
-#include "llvm/Support/Extension.def"
 
   // Register the target library analysis directly and give it a customized
   // preset TLI.
@@ -1262,7 +1255,7 @@ void EmitAssemblyHelper::RunCodegenPipeline(
   // Invoke pre-codegen callback from plugin, which might want to take over the
   // entire code generation itself.
   for (const std::unique_ptr<llvm::PassPlugin> &Plugin : CI.getPassPlugins()) {
-    if (Plugin->invokePreCodeGenCallback(
+    if (Plugin->preCodeGenCallback(
             *TM, *TheModule, *OS, DwoOS ? &DwoOS->os() : nullptr, CGFT,
             !CodeGenOpts.VerifyModule, /*DisableSimplifyLibCalls=*/false,
             /*MSI=*/nullptr, CI.getVirtualFileSystemPtr()))
@@ -1532,12 +1525,7 @@ bool clang::passPluginArguments(CompilerInstance &CI) {
   const std::vector<std::string> &Args = CI.getCodeGenOpts().PassPluginArgs;
   if (Args.empty())
     return true;
-  SmallVector<PassPluginLibraryInfo, 0> Infos;
-  for (const std::unique_ptr<PassPlugin> &Plugin : CI.getPassPlugins())
-    Infos.push_back(Plugin->getInfo());
-#define HANDLE_EXTENSION(Ext) Infos.push_back(get##Ext##PluginInfo());
-#include "llvm/Support/Extension.def"
-  if (Error E = llvm::passPluginArguments(Infos, Args)) {
+  if (Error E = llvm::passPluginArguments(CI.getPassPlugins(), Args)) {
     CI.getDiagnostics().Report(diag::err_fe_pass_plugin_arg)
         << toString(std::move(E));
     return false;
