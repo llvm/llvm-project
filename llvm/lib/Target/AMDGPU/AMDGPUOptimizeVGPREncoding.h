@@ -15,8 +15,16 @@ namespace llvm {
 class AMDGPUOptimizeVGPREncodingPass
     : public OptionalPassInfoMixin<AMDGPUOptimizeVGPREncodingPass> {
 public:
+  /// \p PostRASchedEnabled indicates whether the post-RA machine scheduler
+  /// is part of the pass pipeline.
+  AMDGPUOptimizeVGPREncodingPass(bool PostRASchedEnabled = false)
+      : PostRASchedEnabled(PostRASchedEnabled) {}
+
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+private:
+  bool PostRASchedEnabled;
 };
 } // namespace llvm
 

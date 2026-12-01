@@ -254,6 +254,11 @@ public:
   /// overridden on the command line.
   bool isPassSubstitutedOrOverridden(AnalysisID ID) const;
 
+  /// Return true if adding the standard pass \p StandardID to the pipeline
+  /// would add a pass, i.e., if it has neither been disabled by the target nor
+  /// on the command line.
+  bool isStandardPassEnabled(AnalysisID StandardID) const;
+
   /// Return true if the optimized regalloc pipeline is enabled.
   bool getOptimizeRegAlloc() const;
 

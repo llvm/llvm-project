@@ -24,6 +24,7 @@
 
 #include "AMDGPUOptimizeVGPREncoding.h"
 #include "AMDGPU.h"
+#include "AMDGPUTargetMachine.h"
 #include "GCNSubtarget.h"
 #include "SIInstrInfo.h"
 #include "SIMachineFunctionInfo.h"
@@ -54,6 +55,10 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "amdgpu-optimize-vgpr-encoding"
+
+static cl::opt<bool>
+    DisablePass("amdgpu-disable-optimize-vgpr-encoding", cl::Hidden,
+                       cl::init(false), cl::desc(""));
 
 namespace {
 
@@ -705,8 +710,8 @@ private:
 class AMDGPUOptimizeVGPREncoding {
 public:
   AMDGPUOptimizeVGPREncoding(VirtRegMap &VRM, LiveIntervals &LIS,
-                             LiveRegMatrix &LRM)
-      : VRM(VRM), LIS(LIS), LRM(LRM) {}
+                             LiveRegMatrix &LRM, bool PostRASchedEnabled)
+      : VRM(VRM), LIS(LIS), LRM(LRM), PostRASchedEnabled(PostRASchedEnabled) {}
 
   bool run(MachineFunction &MF);
 
@@ -714,6 +719,8 @@ private:
   VirtRegMap &VRM;
   LiveIntervals &LIS;
   LiveRegMatrix &LRM;
+  /// Whether the post-RA machine scheduler is part of the pass pipeline.
+  bool PostRASchedEnabled;
 };
 
 } // namespace
@@ -1621,7 +1628,10 @@ bool VirtRegReMap::regCrossesGroupBoundary(
 
 bool AMDGPUOptimizeVGPREncoding::run(MachineFunction &MF) {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  if (!ST.hasVGPRMSBs())
+  if (DisablePass || !ST.hasVGPRMSBs())
+    return false;
+  // Only run when the function is not re-scheduled after register allocation.
+  if (PostRASchedEnabled && AMDGPU::isPostRASchedulingEnabled(MF))
     return false;
 
   LLVM_DEBUG(dbgs() << "*** AMDGPUOptimizeVGPREncoding on " << MF.getName()
@@ -1895,7 +1905,8 @@ class AMDGPUOptimizeVGPREncodingLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  AMDGPUOptimizeVGPREncodingLegacy() : MachineFunctionPass(ID) {}
+  AMDGPUOptimizeVGPREncodingLegacy(bool PostRASchedEnabled = false)
+      : MachineFunctionPass(ID), PostRASchedEnabled(PostRASchedEnabled) {}
 
   bool runOnMachineFunction(MachineFunction &MF) override;
 
@@ -1917,6 +1928,10 @@ public:
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
+
+private:
+  /// Whether the post-RA machine scheduler is part of the pass pipeline.
+  bool PostRASchedEnabled;
 };
 } // namespace
 
@@ -1942,7 +1957,12 @@ bool AMDGPUOptimizeVGPREncodingLegacy::runOnMachineFunction(
   VirtRegMap &VRM = getAnalysis<VirtRegMapWrapperLegacy>().getVRM();
   LiveIntervals &LIS = getAnalysis<LiveIntervalsWrapperPass>().getLIS();
   LiveRegMatrix &LRM = getAnalysis<LiveRegMatrixWrapperLegacy>().getLRM();
-  return AMDGPUOptimizeVGPREncoding(VRM, LIS, LRM).run(MF);
+  return AMDGPUOptimizeVGPREncoding(VRM, LIS, LRM, PostRASchedEnabled).run(MF);
+}
+
+FunctionPass *
+llvm::createAMDGPUOptimizeVGPREncodingLegacyPass(bool PostRASchedEnabled) {
+  return new AMDGPUOptimizeVGPREncodingLegacy(PostRASchedEnabled);
 }
 
 PreservedAnalyses
@@ -1952,7 +1972,7 @@ AMDGPUOptimizeVGPREncodingPass::run(MachineFunction &MF,
   VirtRegMap &VRM = MFAM.getResult<VirtRegMapAnalysis>(MF);
   LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
   LiveRegMatrix &LRM = MFAM.getResult<LiveRegMatrixAnalysis>(MF);
-  if (!AMDGPUOptimizeVGPREncoding(VRM, LIS, LRM).run(MF))
+  if (!AMDGPUOptimizeVGPREncoding(VRM, LIS, LRM, PostRASchedEnabled).run(MF))
     return PreservedAnalyses::all();
 
   auto PA = getMachineFunctionPassPreservedAnalyses();

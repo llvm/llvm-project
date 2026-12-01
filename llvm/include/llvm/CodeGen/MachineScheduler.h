@@ -129,6 +129,9 @@ LLVM_ABI bool shouldVerifyScheduling(const MachineFunction &MF);
 LLVM_ABI bool shouldPrintMISchedDAGs(const MachineFunction &MF);
 /// Return -misched-view-dags, which is false in a build without assertions.
 LLVM_ABI bool shouldViewMISchedDAGs(const MachineFunction &MF);
+/// Returns whether the post-RA machine scheduler should run on \p MF, honoring
+/// -enable-post-misched and the subtarget's preference.
+LLVM_ABI bool isPostMachineSchedulerEnabled(const MachineFunction &MF);
 
 class AAResults;
 class LiveIntervals;
