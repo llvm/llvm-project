@@ -1115,9 +1115,8 @@ getFieldBeingInitializedByLambda(const CXXRecordDecl *Closure) {
       return dyn_cast<FieldDecl>(ContextDecl);
     const auto *EnclosingMethod =
         dyn_cast<CXXMethodDecl>(Closure->getDeclContext());
-    if (EnclosingMethod == nullptr) {
+    if (EnclosingMethod == nullptr)
       return nullptr;
-    }
     Closure = EnclosingMethod->getParent();
   }
   return nullptr;
