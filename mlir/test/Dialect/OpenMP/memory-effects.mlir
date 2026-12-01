@@ -412,7 +412,9 @@ func.func @task_bounded_in_reduction_bounded_private_effects(%x: memref<f32>, %y
       private(@private_i32 %y -> %private_y : memref<i32>) {
     omp.terminator
   } <{in_reduction_assume_bounded_recipe_effects, private_assume_bounded_recipe_effects}>
-  
+  return
+}
+
 func.func @threadprivate_effects(%sym_addr: memref<i32>) {
   // expected-remark@+3 {{found an instance of 'read' on op operand 0, on resource '<Default>'}}
   // expected-remark@+2 {{found an instance of 'write' on op result 0, on resource '<Default>'}}
