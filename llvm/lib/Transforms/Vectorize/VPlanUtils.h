@@ -249,7 +249,7 @@ DenseMap<const VPBasicBlock *, std::optional<VPExecutionFrequency>>
 computeExecutionFrequencies(ArrayRef<VPBasicBlock *> Blocks);
 
 /// Get the value type of a VPInstruction or VPReplicateRecipe load or store.
-inline Type *getLoadStoreValueType(VPSingleDefRecipe *R) {
+inline Type *getLoadStoreValueType(const VPSingleDefRecipe *R) {
   bool IsLoad = vputils::getOpcode(R) == Instruction::Load;
   return (IsLoad ? R : R->getOperand(0))->getScalarType();
 }
