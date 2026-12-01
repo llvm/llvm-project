@@ -1210,8 +1210,14 @@ mlir::Value CIRAttrToValue::castGlobalAddrToType(mlir::Value addr,
     return mlir::LLVM::BitcastOp::create(rewriter, parentLoc, llvmDstTy, addr);
   }
 
-  if (mlir::isa<cir::VPtrType>(attrType))
+  if (mlir::isa<cir::VPtrType>(attrType)) {
+    auto llvmDstTy =
+        converter->convertType<mlir::LLVM::LLVMPointerType>(attrType);
+    if (addr.getType() != llvmDstTy)
+      return mlir::LLVM::AddrSpaceCastOp::create(rewriter, parentLoc, llvmDstTy,
+                                                 addr);
     return addr;
+  }
 
   llvm_unreachable("Expecting pointer or integer type");
 }
@@ -2149,6 +2155,15 @@ mlir::LogicalResult CIRToLLVMCastOpLowering::matchAndRewrite(
     assert(!MissingFeatures::dataMemberType());
 
     mlir::Value llvmSrcVal = adaptor.getSrc();
+    if ((mlir::isa<cir::VPtrType>(castOp.getSrc().getType()) ||
+         mlir::isa<cir::VPtrType>(dstTy)) &&
+        mlir::isa<mlir::LLVM::LLVMPointerType>(llvmSrcVal.getType()) &&
+        mlir::isa<mlir::LLVM::LLVMPointerType>(llvmDstTy) &&
+        llvmSrcVal.getType() != llvmDstTy) {
+      rewriter.replaceOpWithNewOp<mlir::LLVM::AddrSpaceCastOp>(
+          castOp, llvmDstTy, llvmSrcVal);
+      return mlir::success();
+    }
     rewriter.replaceOpWithNewOp<mlir::LLVM::BitcastOp>(castOp, llvmDstTy,
                                                        llvmSrcVal);
     return mlir::success();
@@ -4547,7 +4562,14 @@ mlir::LogicalResult CIRToLLVMSelectOpLowering::matchAndRewrite(
 }
 
 static void prepareTypeConverter(mlir::LLVMTypeConverter &converter,
-                                 mlir::DataLayout &dataLayout) {
+                                 mlir::DataLayout &dataLayout,
+                                 mlir::ModuleOp module) {
+  unsigned globalAddrSpace = 0;
+  if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
+          cir::CIRDataLayout(module).getDefaultGlobalsAddrSpace(
+              module.getContext())))
+    globalAddrSpace = targetAS.getValue();
+
   converter.addConversion([&](cir::PointerType type) -> mlir::Type {
     mlir::ptr::MemorySpaceAttrInterface addrSpaceAttr = type.getAddrSpace();
     unsigned numericAS = 0;
@@ -4561,9 +4583,9 @@ static void prepareTypeConverter(mlir::LLVMTypeConverter &converter,
       numericAS = targetAsAttr.getValue();
     return mlir::LLVM::LLVMPointerType::get(type.getContext(), numericAS);
   });
-  converter.addConversion([&](cir::VPtrType type) -> mlir::Type {
+  converter.addConversion([globalAddrSpace](cir::VPtrType type) -> mlir::Type {
     assert(!cir::MissingFeatures::addressSpace());
-    return mlir::LLVM::LLVMPointerType::get(type.getContext());
+    return mlir::LLVM::LLVMPointerType::get(type.getContext(), globalAddrSpace);
   });
   // On the device side, surface reference is represented as an object handle
   // in 64-bit integer.
@@ -5252,7 +5274,7 @@ void ConvertCIRToLLVMPass::runOnOperation() {
   }
   mlir::DataLayout dl(module);
   mlir::LLVMTypeConverter converter(&getContext());
-  prepareTypeConverter(converter, dl);
+  prepareTypeConverter(converter, dl, module);
 
   /// Tracks the state required to lower CIR `LabelOp` and `BlockAddressOp`.
   /// Maps labels to their corresponding `BlockTagOp` and keeps bookkeeping
@@ -5771,6 +5793,7 @@ getValueForVTableSymbol(mlir::Operation *op,
                         mlir::FlatSymbolRefAttr nameAttr, mlir::Type &eltType) {
   auto module = op->getParentOfType<mlir::ModuleOp>();
   mlir::Operation *symbol = symbolTables.lookupSymbolIn(module, nameAttr);
+  unsigned addrSpace = 0;
   if (auto llvmSymbol = mlir::dyn_cast<mlir::LLVM::GlobalOp>(symbol)) {
     if (mlir::Type preType = preConversionTypes.lookup(nameAttr.getValue())) {
       eltType = converter->convertType(preType);
@@ -5782,6 +5805,7 @@ getValueForVTableSymbol(mlir::Operation *op,
     } else {
       eltType = llvmSymbol.getType();
     }
+    addrSpace = llvmSymbol.getAddrSpace();
   } else if (auto cirSymbol = mlir::dyn_cast<cir::GlobalOp>(symbol)) {
     eltType = converter->convertType(cirSymbol.getSymType());
     if (!eltType) {
@@ -5789,6 +5813,9 @@ getValueForVTableSymbol(mlir::Operation *op,
           << " for vtable symbol " << nameAttr;
       return {};
     }
+    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
+            cirSymbol.getAddrSpaceAttr()))
+      addrSpace = targetAS.getValue();
   } else {
     op->emitError() << "unexpected symbol type for " << symbol;
     return {};
@@ -5796,7 +5823,8 @@ getValueForVTableSymbol(mlir::Operation *op,
 
   return mlir::LLVM::AddressOfOp::create(
       rewriter, op->getLoc(),
-      mlir::LLVM::LLVMPointerType::get(op->getContext()), nameAttr.getValue());
+      mlir::LLVM::LLVMPointerType::get(op->getContext(), addrSpace),
+      nameAttr.getValue());
 }
 
 mlir::LogicalResult CIRToLLVMVTableAddrPointOpLowering::matchAndRewrite(
@@ -5823,8 +5851,13 @@ mlir::LogicalResult CIRToLLVMVTableAddrPointOpLowering::matchAndRewrite(
   assert(eltType && "Shouldn't ever be missing an eltType here");
   mlir::LLVM::GEPNoWrapFlags inboundsNuw =
       mlir::LLVM::GEPNoWrapFlags::inbounds | mlir::LLVM::GEPNoWrapFlags::nuw;
-  rewriter.replaceOpWithNewOp<mlir::LLVM::GEPOp>(op, targetType, eltType,
-                                                 symAddr, offsets, inboundsNuw);
+  mlir::Value addressPoint =
+      mlir::LLVM::GEPOp::create(rewriter, op.getLoc(), symAddr.getType(),
+                                eltType, symAddr, offsets, inboundsNuw);
+  if (addressPoint.getType() != targetType)
+    addressPoint = mlir::LLVM::AddrSpaceCastOp::create(
+        rewriter, op.getLoc(), targetType, addressPoint);
+  rewriter.replaceOp(op, addressPoint);
   return mlir::success();
 }
 
@@ -5876,13 +5909,14 @@ mlir::LogicalResult CIRToLLVMVTableGetVirtualFnOpLowering::matchAndRewrite(
   }
 
   // The entry is the function pointer itself: load it from its slot.
-  auto ptrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  auto vtablePtrTy =
+      mlir::cast<mlir::LLVM::LLVMPointerType>(adaptor.getVptr().getType());
   mlir::Value slot = mlir::LLVM::GEPOp::create(
-      rewriter, op.getLoc(), ptrTy, ptrTy, adaptor.getVptr(),
+      rewriter, op.getLoc(), vtablePtrTy, resultType, adaptor.getVptr(),
       llvm::ArrayRef<mlir::LLVM::GEPArg>{static_cast<int32_t>(op.getIndex())},
       mlir::LLVM::GEPNoWrapFlags::inbounds);
   rewriter.replaceOpWithNewOp<mlir::LLVM::LoadOp>(
-      op, resultType, slot, dataLayout.getTypeABIAlignment(ptrTy),
+      op, resultType, slot, dataLayout.getTypeABIAlignment(resultType),
       /*isVolatile=*/false, /*isNonTemporal=*/false,
       /*isInvariant=*/op.getInvariant(), /*isInvariantGroup=*/false);
   return mlir::success();
@@ -5906,12 +5940,14 @@ CIRToLLVMVTableGetVirtualFnByOffsetOpLowering::matchAndRewrite(
 
   // The entry is the function pointer itself: load it from its slot, addressed
   // by its byte offset.
-  auto ptrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  auto vtablePtrTy =
+      mlir::cast<mlir::LLVM::LLVMPointerType>(adaptor.getVptr().getType());
   mlir::Value slot = mlir::LLVM::GEPOp::create(
-      rewriter, op.getLoc(), ptrTy, rewriter.getI8Type(), adaptor.getVptr(),
+      rewriter, op.getLoc(), vtablePtrTy, rewriter.getI8Type(),
+      adaptor.getVptr(),
       llvm::ArrayRef<mlir::LLVM::GEPArg>{adaptor.getOffset()});
   rewriter.replaceOpWithNewOp<mlir::LLVM::LoadOp>(
-      op, resultType, slot, dataLayout.getTypeABIAlignment(ptrTy));
+      op, resultType, slot, dataLayout.getTypeABIAlignment(resultType));
   return mlir::success();
 }
 
@@ -5935,11 +5971,11 @@ mlir::LogicalResult CIRToLLVMVTableGetOffsetOpLowering::matchAndRewrite(
     mlir::Value byteOffsetVal = mlir::LLVM::ConstantOp::create(
         rewriter, op.getLoc(), rewriter.getI64Type(),
         rewriter.getI64IntegerAttr(byteOffset));
+    auto vtablePtrTy =
+        mlir::cast<mlir::LLVM::LLVMPointerType>(adaptor.getVptr().getType());
     mlir::Value slot = mlir::LLVM::GEPOp::create(
-        rewriter, op.getLoc(),
-        mlir::LLVM::LLVMPointerType::get(rewriter.getContext()),
-        rewriter.getI8Type(), adaptor.getVptr(),
-        llvm::ArrayRef<mlir::LLVM::GEPArg>{byteOffsetVal});
+        rewriter, op.getLoc(), vtablePtrTy, rewriter.getI8Type(),
+        adaptor.getVptr(), llvm::ArrayRef<mlir::LLVM::GEPArg>{byteOffsetVal});
     mlir::Value offset =
         mlir::LLVM::LoadOp::create(rewriter, op.getLoc(), entryTy, slot,
                                    dataLayout.getTypeABIAlignment(entryTy));
@@ -5947,15 +5983,16 @@ mlir::LogicalResult CIRToLLVMVTableGetOffsetOpLowering::matchAndRewrite(
     return mlir::success();
   }
 
-  auto ptrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  auto vtablePtrTy =
+      mlir::cast<mlir::LLVM::LLVMPointerType>(adaptor.getVptr().getType());
   mlir::Value byteOffsetVal = mlir::LLVM::ConstantOp::create(
       rewriter, op.getLoc(), rewriter.getI64Type(),
       rewriter.getI64IntegerAttr(byteOffset));
   mlir::Value slot = mlir::LLVM::GEPOp::create(
-      rewriter, op.getLoc(), ptrTy, rewriter.getI8Type(), adaptor.getVptr(),
-      llvm::ArrayRef<mlir::LLVM::GEPArg>{byteOffsetVal});
+      rewriter, op.getLoc(), vtablePtrTy, rewriter.getI8Type(),
+      adaptor.getVptr(), llvm::ArrayRef<mlir::LLVM::GEPArg>{byteOffsetVal});
   rewriter.replaceOpWithNewOp<mlir::LLVM::LoadOp>(
-      op, resultType, slot, dataLayout.getTypeABIAlignment(ptrTy));
+      op, resultType, slot, dataLayout.getTypeABIAlignment(resultType));
   return mlir::success();
 }
 
@@ -5980,16 +6017,17 @@ mlir::LogicalResult CIRToLLVMVTableGetEntryOpLowering::matchAndRewrite(
   }
 
   // The entry is the pointer itself: load it from its slot.
-  auto ptrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  auto vtablePtrTy =
+      mlir::cast<mlir::LLVM::LLVMPointerType>(adaptor.getVptr().getType());
   mlir::Value index = mlir::LLVM::ConstantOp::create(
       rewriter, op.getLoc(), rewriter.getI64Type(),
       rewriter.getI64IntegerAttr(op.getIndex()));
   mlir::Value slot = mlir::LLVM::GEPOp::create(
-      rewriter, op.getLoc(), ptrTy, ptrTy, adaptor.getVptr(),
+      rewriter, op.getLoc(), vtablePtrTy, resultType, adaptor.getVptr(),
       llvm::ArrayRef<mlir::LLVM::GEPArg>{index},
       mlir::LLVM::GEPNoWrapFlags::inbounds);
   rewriter.replaceOpWithNewOp<mlir::LLVM::LoadOp>(
-      op, resultType, slot, dataLayout.getTypeABIAlignment(ptrTy));
+      op, resultType, slot, dataLayout.getTypeABIAlignment(resultType));
   return mlir::success();
 }
 
