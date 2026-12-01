@@ -159,3 +159,31 @@ define ptr addrspace(1) @inttoptr_of_ptrtoint_wide(ptr addrspace(1) %ptr) {
   %ptr2 = inttoptr i64 %int to ptr addrspace(1)
   ret ptr addrspace(1) %ptr2
 }
+
+; This assumes that a cast of null to another address space is null.
+define i64 @ptrtoint_gep_addrspacecast_null() {
+; CHECK-LABEL: define i64 @ptrtoint_gep_addrspacecast_null() {
+; CHECK-NEXT:    ret i64 4
+;
+  %i = ptrtoint ptr addrspace(2) getelementptr (i8, ptr addrspace(2) addrspacecast (ptr null to ptr addrspace(2)), i64 4) to i64
+  ret i64 %i
+}
+
+; The offset of a pointer does not carry over to another address space, so this
+; is not known to be 12.
+; FIXME: This must not fold.
+define i64 @ptrtoint_gep_addrspacecast_null_roundtrip() {
+; CHECK-LABEL: define i64 @ptrtoint_gep_addrspacecast_null_roundtrip() {
+; CHECK-NEXT:    ret i64 12
+;
+  %i = ptrtoint ptr getelementptr (i8, ptr addrspacecast (ptr addrspace(2) getelementptr (i8, ptr addrspace(2) addrspacecast (ptr null to ptr addrspace(2)), i64 4) to ptr), i64 8) to i64
+  ret i64 %i
+}
+
+define i64 @ptrtoint_gep_null() {
+; CHECK-LABEL: define i64 @ptrtoint_gep_null() {
+; CHECK-NEXT:    ret i64 4
+;
+  %i = ptrtoint ptr addrspace(2) getelementptr (i8, ptr addrspace(2) null, i64 4) to i64
+  ret i64 %i
+}
