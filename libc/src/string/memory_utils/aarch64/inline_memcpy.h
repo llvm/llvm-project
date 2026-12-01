@@ -75,11 +75,14 @@ inline_memcpy_aarch64(Ptr __restrict dst, CPtr __restrict src, size_t count) {
   // `dst` to an 8-byte boundary so 64-bit word stores can be safely used.
   return inline_memcpy_aligned_access_64bit(dst, src, count);
 #else
-  // When hardware unaligned access is supported, aligning only `src` maximizes
-  // streaming read throughput while hardware handles unaligned vector stores to
-  // `dst` at full speed.
+  // When hardware unaligned access is supported, aligning `src` maximizes
+  // streaming read throughput on smaller copies while hardware handles
+  // unaligned vector stores to `dst`. Above 4 KiB, aligning `dst` avoids
+  // cache-line-split 64-byte stores on large streaming copies.
   builtin::Memcpy<16>::block(dst, src);
-  align_to_next_boundary<16, Arg::Src>(dst, src, count);
+  adjust(static_cast<ptrdiff_t>(
+             distance_to_next_aligned<16>(count > 4096 ? dst : src)),
+         dst, src, count);
   return builtin::Memcpy<64>::loop_and_tail(dst, src, count);
 #endif
 }

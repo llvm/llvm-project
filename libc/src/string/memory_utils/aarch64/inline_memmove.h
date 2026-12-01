@@ -84,12 +84,15 @@ LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
 #if !defined(__ARM_FEATURE_UNALIGNED)
   using AlignType = uint32_t;
   using LoopType = uint32_t;
+  const bool ALIGN_DST = false;
 #elif defined(__ARM_NEON)
   using AlignType = generic_v256;
   using LoopType = generic_v512;
+  const bool ALIGN_DST = count > 4096;
 #else
   using AlignType = cpp::array<uint64_t, 2>;
   using LoopType = cpp::array<uint64_t, 4>;
+  const bool ALIGN_DST = true;
 #endif
 
 #if defined(LIBC_TARGET_CPU_HAS_SVE) && defined(__ARM_FEATURE_UNALIGNED)
@@ -98,10 +101,16 @@ LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
 #endif
 
   if (dst < src) {
-    generic::Memmove<AlignType>::align_forward<Arg::Src>(dst, src, count);
+    if (ALIGN_DST)
+      generic::Memmove<AlignType>::align_forward<Arg::Dst>(dst, src, count);
+    else
+      generic::Memmove<AlignType>::align_forward<Arg::Src>(dst, src, count);
     return generic::Memmove<LoopType>::loop_and_tail_forward(dst, src, count);
   } else {
-    generic::Memmove<AlignType>::align_backward<Arg::Src>(dst, src, count);
+    if (ALIGN_DST)
+      generic::Memmove<AlignType>::align_backward<Arg::Dst>(dst, src, count);
+    else
+      generic::Memmove<AlignType>::align_backward<Arg::Src>(dst, src, count);
     return generic::Memmove<LoopType>::loop_and_tail_backward(dst, src, count);
   }
 }
