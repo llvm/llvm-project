@@ -125,3 +125,125 @@ define void @fma_fabs_load_store_v2f32(ptr addrspace(1) %px, ptr addrspace(1) %p
   store float %r1, ptr addrspace(1) %out1, align 4
   ret void
 }
+
+; No memory savings: the vector operands come straight from vector arguments, so
+; the unpacked operation costs as much as the scalar code and is not vectorized.
+define <2 x float> @fadd_fabs_no_mem_v2f32(<2 x float> %x, <2 x float> %y) {
+; GFX908-LABEL: define <2 x float> @fadd_fabs_no_mem_v2f32(
+; GFX908-SAME: <2 x float> [[X:%.*]], <2 x float> [[Y:%.*]]) {
+; GFX908-NEXT:    [[X0:%.*]] = extractelement <2 x float> [[X]], i64 0
+; GFX908-NEXT:    [[X1:%.*]] = extractelement <2 x float> [[X]], i64 1
+; GFX908-NEXT:    [[Y0:%.*]] = extractelement <2 x float> [[Y]], i64 0
+; GFX908-NEXT:    [[Y1:%.*]] = extractelement <2 x float> [[Y]], i64 1
+; GFX908-NEXT:    [[F0:%.*]] = call float @llvm.fabs.f32(float [[X0]])
+; GFX908-NEXT:    [[F1:%.*]] = call float @llvm.fabs.f32(float [[X1]])
+; GFX908-NEXT:    [[R0:%.*]] = fadd float [[Y0]], [[F0]]
+; GFX908-NEXT:    [[R1:%.*]] = fadd float [[Y1]], [[F1]]
+; GFX908-NEXT:    [[I0:%.*]] = insertelement <2 x float> poison, float [[R0]], i64 0
+; GFX908-NEXT:    [[I1:%.*]] = insertelement <2 x float> [[I0]], float [[R1]], i64 1
+; GFX908-NEXT:    ret <2 x float> [[I1]]
+;
+; GFX90A-LABEL: define <2 x float> @fadd_fabs_no_mem_v2f32(
+; GFX90A-SAME: <2 x float> [[X:%.*]], <2 x float> [[Y:%.*]]) {
+; GFX90A-NEXT:    [[X0:%.*]] = extractelement <2 x float> [[X]], i64 0
+; GFX90A-NEXT:    [[X1:%.*]] = extractelement <2 x float> [[X]], i64 1
+; GFX90A-NEXT:    [[Y0:%.*]] = extractelement <2 x float> [[Y]], i64 0
+; GFX90A-NEXT:    [[Y1:%.*]] = extractelement <2 x float> [[Y]], i64 1
+; GFX90A-NEXT:    [[F0:%.*]] = call float @llvm.fabs.f32(float [[X0]])
+; GFX90A-NEXT:    [[F1:%.*]] = call float @llvm.fabs.f32(float [[X1]])
+; GFX90A-NEXT:    [[R0:%.*]] = fadd float [[Y0]], [[F0]]
+; GFX90A-NEXT:    [[R1:%.*]] = fadd float [[Y1]], [[F1]]
+; GFX90A-NEXT:    [[I0:%.*]] = insertelement <2 x float> poison, float [[R0]], i64 0
+; GFX90A-NEXT:    [[I1:%.*]] = insertelement <2 x float> [[I0]], float [[R1]], i64 1
+; GFX90A-NEXT:    ret <2 x float> [[I1]]
+;
+; GFX1251-LABEL: define <2 x float> @fadd_fabs_no_mem_v2f32(
+; GFX1251-SAME: <2 x float> [[X:%.*]], <2 x float> [[Y:%.*]]) {
+; GFX1251-NEXT:    [[X0:%.*]] = extractelement <2 x float> [[X]], i64 0
+; GFX1251-NEXT:    [[X1:%.*]] = extractelement <2 x float> [[X]], i64 1
+; GFX1251-NEXT:    [[Y0:%.*]] = extractelement <2 x float> [[Y]], i64 0
+; GFX1251-NEXT:    [[Y1:%.*]] = extractelement <2 x float> [[Y]], i64 1
+; GFX1251-NEXT:    [[F0:%.*]] = call float @llvm.fabs.f32(float [[X0]])
+; GFX1251-NEXT:    [[F1:%.*]] = call float @llvm.fabs.f32(float [[X1]])
+; GFX1251-NEXT:    [[R0:%.*]] = fadd float [[Y0]], [[F0]]
+; GFX1251-NEXT:    [[R1:%.*]] = fadd float [[Y1]], [[F1]]
+; GFX1251-NEXT:    [[I0:%.*]] = insertelement <2 x float> poison, float [[R0]], i64 0
+; GFX1251-NEXT:    [[I1:%.*]] = insertelement <2 x float> [[I0]], float [[R1]], i64 1
+; GFX1251-NEXT:    ret <2 x float> [[I1]]
+;
+  %x0 = extractelement <2 x float> %x, i64 0
+  %x1 = extractelement <2 x float> %x, i64 1
+  %y0 = extractelement <2 x float> %y, i64 0
+  %y1 = extractelement <2 x float> %y, i64 1
+  %f0 = call float @llvm.fabs.f32(float %x0)
+  %f1 = call float @llvm.fabs.f32(float %x1)
+  %r0 = fadd float %y0, %f0
+  %r1 = fadd float %y1, %f1
+  %i0 = insertelement <2 x float> poison, float %r0, i64 0
+  %i1 = insertelement <2 x float> %i0, float %r1, i64 1
+  ret <2 x float> %i1
+}
+
+define <2 x float> @fma_fabs_no_mem_v2f32(<2 x float> %x, <2 x float> %y, <2 x float> %z) {
+; GFX908-LABEL: define <2 x float> @fma_fabs_no_mem_v2f32(
+; GFX908-SAME: <2 x float> [[X:%.*]], <2 x float> [[Y:%.*]], <2 x float> [[Z:%.*]]) {
+; GFX908-NEXT:    [[X0:%.*]] = extractelement <2 x float> [[X]], i64 0
+; GFX908-NEXT:    [[X1:%.*]] = extractelement <2 x float> [[X]], i64 1
+; GFX908-NEXT:    [[Y0:%.*]] = extractelement <2 x float> [[Y]], i64 0
+; GFX908-NEXT:    [[Y1:%.*]] = extractelement <2 x float> [[Y]], i64 1
+; GFX908-NEXT:    [[Z0:%.*]] = extractelement <2 x float> [[Z]], i64 0
+; GFX908-NEXT:    [[Z1:%.*]] = extractelement <2 x float> [[Z]], i64 1
+; GFX908-NEXT:    [[F0:%.*]] = call float @llvm.fabs.f32(float [[X0]])
+; GFX908-NEXT:    [[F1:%.*]] = call float @llvm.fabs.f32(float [[X1]])
+; GFX908-NEXT:    [[R0:%.*]] = call float @llvm.fma.f32(float [[F0]], float [[Y0]], float [[Z0]])
+; GFX908-NEXT:    [[R1:%.*]] = call float @llvm.fma.f32(float [[F1]], float [[Y1]], float [[Z1]])
+; GFX908-NEXT:    [[I0:%.*]] = insertelement <2 x float> poison, float [[R0]], i64 0
+; GFX908-NEXT:    [[I1:%.*]] = insertelement <2 x float> [[I0]], float [[R1]], i64 1
+; GFX908-NEXT:    ret <2 x float> [[I1]]
+;
+; GFX90A-LABEL: define <2 x float> @fma_fabs_no_mem_v2f32(
+; GFX90A-SAME: <2 x float> [[X:%.*]], <2 x float> [[Y:%.*]], <2 x float> [[Z:%.*]]) {
+; GFX90A-NEXT:    [[X0:%.*]] = extractelement <2 x float> [[X]], i64 0
+; GFX90A-NEXT:    [[X1:%.*]] = extractelement <2 x float> [[X]], i64 1
+; GFX90A-NEXT:    [[Y0:%.*]] = extractelement <2 x float> [[Y]], i64 0
+; GFX90A-NEXT:    [[Y1:%.*]] = extractelement <2 x float> [[Y]], i64 1
+; GFX90A-NEXT:    [[Z0:%.*]] = extractelement <2 x float> [[Z]], i64 0
+; GFX90A-NEXT:    [[Z1:%.*]] = extractelement <2 x float> [[Z]], i64 1
+; GFX90A-NEXT:    [[F0:%.*]] = call float @llvm.fabs.f32(float [[X0]])
+; GFX90A-NEXT:    [[F1:%.*]] = call float @llvm.fabs.f32(float [[X1]])
+; GFX90A-NEXT:    [[R0:%.*]] = call float @llvm.fma.f32(float [[F0]], float [[Y0]], float [[Z0]])
+; GFX90A-NEXT:    [[R1:%.*]] = call float @llvm.fma.f32(float [[F1]], float [[Y1]], float [[Z1]])
+; GFX90A-NEXT:    [[I0:%.*]] = insertelement <2 x float> poison, float [[R0]], i64 0
+; GFX90A-NEXT:    [[I1:%.*]] = insertelement <2 x float> [[I0]], float [[R1]], i64 1
+; GFX90A-NEXT:    ret <2 x float> [[I1]]
+;
+; GFX1251-LABEL: define <2 x float> @fma_fabs_no_mem_v2f32(
+; GFX1251-SAME: <2 x float> [[X:%.*]], <2 x float> [[Y:%.*]], <2 x float> [[Z:%.*]]) {
+; GFX1251-NEXT:    [[X0:%.*]] = extractelement <2 x float> [[X]], i64 0
+; GFX1251-NEXT:    [[X1:%.*]] = extractelement <2 x float> [[X]], i64 1
+; GFX1251-NEXT:    [[Y0:%.*]] = extractelement <2 x float> [[Y]], i64 0
+; GFX1251-NEXT:    [[Y1:%.*]] = extractelement <2 x float> [[Y]], i64 1
+; GFX1251-NEXT:    [[Z0:%.*]] = extractelement <2 x float> [[Z]], i64 0
+; GFX1251-NEXT:    [[Z1:%.*]] = extractelement <2 x float> [[Z]], i64 1
+; GFX1251-NEXT:    [[F0:%.*]] = call float @llvm.fabs.f32(float [[X0]])
+; GFX1251-NEXT:    [[F1:%.*]] = call float @llvm.fabs.f32(float [[X1]])
+; GFX1251-NEXT:    [[R0:%.*]] = call float @llvm.fma.f32(float [[F0]], float [[Y0]], float [[Z0]])
+; GFX1251-NEXT:    [[R1:%.*]] = call float @llvm.fma.f32(float [[F1]], float [[Y1]], float [[Z1]])
+; GFX1251-NEXT:    [[I0:%.*]] = insertelement <2 x float> poison, float [[R0]], i64 0
+; GFX1251-NEXT:    [[I1:%.*]] = insertelement <2 x float> [[I0]], float [[R1]], i64 1
+; GFX1251-NEXT:    ret <2 x float> [[I1]]
+;
+  %x0 = extractelement <2 x float> %x, i64 0
+  %x1 = extractelement <2 x float> %x, i64 1
+  %y0 = extractelement <2 x float> %y, i64 0
+  %y1 = extractelement <2 x float> %y, i64 1
+  %z0 = extractelement <2 x float> %z, i64 0
+  %z1 = extractelement <2 x float> %z, i64 1
+  %f0 = call float @llvm.fabs.f32(float %x0)
+  %f1 = call float @llvm.fabs.f32(float %x1)
+  %r0 = call float @llvm.fma.f32(float %f0, float %y0, float %z0)
+  %r1 = call float @llvm.fma.f32(float %f1, float %y1, float %z1)
+  %i0 = insertelement <2 x float> poison, float %r0, i64 0
+  %i1 = insertelement <2 x float> %i0, float %r1, i64 1
+  ret <2 x float> %i1
+}

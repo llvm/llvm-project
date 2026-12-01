@@ -18418,27 +18418,44 @@ SDValue SITargetLowering::performSubCombine(SDNode *N,
   return SDValue();
 }
 
-// Return true if every element of \p Op is an fabs, which would be a free
-// source modifier if \p Op were consumed by scalar instructions.
-static bool isBuiltFromFAbs(SDValue Op) {
+static bool hasOneLiveUse(SDValue Op) {
+  unsigned NumLiveUses = 0;
+  for (SDUse &U : Op->uses()) {
+    if (U.getResNo() != Op.getResNo() || U.getUser()->use_empty())
+      continue;
+    if (++NumLiveUses > 1)
+      return false;
+  }
+  return NumLiveUses == 1;
+}
+
+static bool isSingleUseFAbs(SDValue Op) {
   // neg is a source modifier as well, so look through it.
-  if (Op.getOpcode() == ISD::FNEG)
+  if (Op.getOpcode() == ISD::FNEG) {
+    if (!hasOneLiveUse(Op))
+      return false;
     Op = Op.getOperand(0);
+  }
+  return Op.getOpcode() == ISD::FABS && hasOneLiveUse(Op);
+}
 
-  if (!Op.hasOneUse())
-    return false;
-
-  if (Op.getOpcode() == ISD::FABS)
+// Return true if every element of \p Op is an fabs, which would be a free
+// source modifier if \p Op were consumed by scalar instructions. Each fabs must
+// have no other live user, otherwise the abs has to be materialized anyway.
+static bool isBuiltFromFAbs(SDValue Op) {
+  if (isSingleUseFAbs(Op))
     return true;
 
-  if (Op.getOpcode() != ISD::BUILD_VECTOR)
+  if (Op.getOpcode() == ISD::FNEG) {
+    if (!hasOneLiveUse(Op))
+      return false;
+    Op = Op.getOperand(0);
+  }
+
+  if (Op.getOpcode() != ISD::BUILD_VECTOR || !hasOneLiveUse(Op))
     return false;
 
-  return all_of(Op->op_values(), [](SDValue Elt) {
-    if (Elt.getOpcode() == ISD::FNEG)
-      Elt = Elt.getOperand(0);
-    return Elt.getOpcode() == ISD::FABS;
-  });
+  return all_of(Op->op_values(), isSingleUseFAbs);
 }
 
 // Packed math has no abs source modifier, so an fabs feeding one costs a real
