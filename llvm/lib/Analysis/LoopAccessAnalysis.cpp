@@ -1863,8 +1863,7 @@ llvm::getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp,
 /// no-wrap based on \p Stride.
 static bool
 isNoWrap(PredicatedScalarEvolution &PSE, const SCEVAddRecExpr *AR, Value *Ptr,
-         Type *AccessTy, const Loop *L, const DominatorTree &DT,
-         std::optional<int64_t> Stride,
+         const Loop *L, const DominatorTree &DT, std::optional<int64_t> Stride,
          SmallVectorImpl<const SCEVPredicate *> *Predicates = nullptr) {
   // FIXME: This should probably only return true for NUW.
   if (any(AR->getNoWrapFlags()))
@@ -2173,8 +2172,8 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
 
     std::optional<int64_t> Stride =
         getStrideFromAddRec(AR, TheLoop, AccessTy, Ptr, PSE);
-    if (!isNoWrap(PSE, AR, RTCheckPtrs.size() == 1 ? Ptr : nullptr, AccessTy,
-                  TheLoop, DT, Stride, Assume ? &Predicates : nullptr))
+    if (!isNoWrap(PSE, AR, RTCheckPtrs.size() == 1 ? Ptr : nullptr, TheLoop, DT,
+                  Stride, Assume ? &Predicates : nullptr))
       return false;
   }
   PSE.addPredicates(Predicates);
@@ -2608,7 +2607,7 @@ llvm::getPtrStride(PredicatedScalarEvolution &PSE, Type *AccessTy, Value *Ptr,
   std::optional<int64_t> Stride =
       getStrideFromAddRec(AR, Lp, AccessTy, Ptr, PSE);
   if (!ShouldCheckWrap || !Stride ||
-      isNoWrap(PSE, AR, Ptr, AccessTy, Lp, DT, Stride, Predicates))
+      isNoWrap(PSE, AR, Ptr, Lp, DT, Stride, Predicates))
     return Stride;
 
   LLVM_DEBUG(
