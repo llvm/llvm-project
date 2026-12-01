@@ -94,3 +94,31 @@ define i1 @ssub_non_positive_minus_negative(i64 %a, i64 %b) {
   %ovf = extractvalue { i64, i1 } %op, 1
   ret i1 %ovf
 }
+
+define i1 @ssub_negative_minus_non_positive(i64 %a, i64 %b) {
+; CHECK-LABEL: @ssub_negative_minus_non_positive(
+; CHECK-NEXT:    [[A_NEG:%.*]] = icmp slt i64 [[A:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[A_NEG]])
+; CHECK-NEXT:    [[B_NONPOS:%.*]] = icmp sle i64 [[B:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NONPOS]])
+; CHECK-NEXT:    ret i1 false
+;
+  %a.neg = icmp slt i64 %a, 0
+  call void @llvm.assume(i1 %a.neg)
+  %b.nonpos = icmp sle i64 %b, 0
+  call void @llvm.assume(i1 %b.nonpos)
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 %b)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
+}
+
+define i1 @ssub_negative_minus_negative_constant(i64 %x) {
+; CHECK-LABEL: @ssub_negative_minus_negative_constant(
+; CHECK-NEXT:    [[A:%.*]] = or i64 [[X:%.*]], -9223372036854775808
+; CHECK-NEXT:    ret i1 false
+;
+  %a = or i64 %x, -9223372036854775808
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 -5)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
+}
