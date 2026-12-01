@@ -22,7 +22,10 @@ target_link_libraries(cir-offload-merge
   CIRRegisterAllDialects
   MLIRBytecodeWriter
   MLIRCIR
+  MLIRCIROffloadOpt
   MLIRIR
   MLIRParser
+  MLIRPass
   MLIRSupport
+  MLIRTransforms
 )
