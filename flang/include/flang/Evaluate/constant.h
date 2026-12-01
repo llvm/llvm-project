@@ -181,6 +181,8 @@ protected:
 
   bool CanReshapeToSplat(const ConstantSubscripts &) const;
   std::vector<Element> Reshape(const ConstantSubscripts &) const;
+  // Expands a splat unless every copied value equals it, which invalidates
+  // references previously returned by values().
   std::size_t CopyFrom(const ConstantBase &source, std::size_t count,
       ConstantSubscripts &resultSubscripts, const std::vector<int> *dimOrder);
   const Element &StoredValue(ConstantSubscript offset) const {
@@ -270,6 +272,8 @@ public:
   llvm::raw_ostream &AsFortran(llvm::raw_ostream &) const;
   std::string AsFortran() const;
   DynamicType GetType() const { return {kind_, length_}; }
+  // Expands a splat unless every copied value equals it, which invalidates
+  // references previously returned by values().
   std::size_t CopyFrom(const Constant &source, std::size_t count,
       ConstantSubscripts &resultSubscripts, const std::vector<int> *dimOrder);
 

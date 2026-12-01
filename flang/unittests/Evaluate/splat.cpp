@@ -26,6 +26,7 @@ int main() {
   TEST(splat.IsSplat());
   TEST(splat == full);
   MATCH(full.AsFortran(), splat.AsFortran());
+  TEST(splat.Reshape({1}).At({1}).ToInt64() == 7);
 
   ConstantSubscripts at{splat.lbounds()};
   TEST(splat.CopyFrom(seven, 3, at, nullptr) == 3);

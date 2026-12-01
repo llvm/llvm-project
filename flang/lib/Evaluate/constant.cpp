@@ -221,11 +221,11 @@ auto ConstantBase<RESULT, ELEMENT>::Reshape(
   uint64_t n{*optN};
   CHECK(!empty() || n == 0);
   std::vector<Element> elements;
-  auto iter{values().cbegin()};
+  auto iter{values_.cbegin()};
   while (n-- > 0) {
     elements.push_back(*iter);
-    if (++iter == values().cend()) {
-      iter = values().cbegin();
+    if (++iter == values_.cend()) {
+      iter = values_.cbegin();
     }
   }
   return elements;

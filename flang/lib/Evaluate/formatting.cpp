@@ -66,6 +66,8 @@ llvm::raw_ostream &ConstantBase<RESULT, VALUE>::AsFortran(
     o << '[' << GetType().AsFortran() << "::";
   }
   bool first{true};
+  // TODO: Write a large splat compactly instead of every element, here and
+  // for CHARACTER below, to shrink module files.
   for (const auto &value : values()) {
     if (first) {
       first = false;
