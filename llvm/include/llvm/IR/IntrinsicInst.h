@@ -1717,13 +1717,18 @@ public:
   }
 
   static Type *getTypeAtIndex(Type *Ty, const Value *Index) {
+    if (StructType *ST = dyn_cast<StructType>(Ty)) {
+      if (!ST->indexValid(Index))
+        return nullptr;
+      return ST->getTypeAtIndex(Index);
+    }
+    if (!Index->getType()->isIntOrIntVectorTy())
+      return nullptr;
     if (ArrayType *AT = dyn_cast<ArrayType>(Ty))
       return AT->getElementType();
     if (VectorType *VT = dyn_cast<VectorType>(Ty))
       return VT->getElementType();
-    if (StructType *ST = dyn_cast<StructType>(Ty))
-      return ST->getElementType(cast<ConstantInt>(Index)->getZExtValue());
-    llvm_unreachable("llvm.structured.gep only indexes aggregate types");
+    return nullptr;
   }
 
   Type *getResultElementType() const {

@@ -39,15 +39,14 @@ entry:
 define i32 @test_array_and_struct_nested() {
 ; CHECK-LABEL: define i32 @test_array_and_struct_nested() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP1:%.*]] = call elementtype({ i32, i32 }) ptr @llvm.structured.alloca.p0()
-; CHECK-NEXT:    [[TMP0:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype({ i32, i32 }) [[TMP1]], i32 1)
-; CHECK-NEXT:    [[P2:%.*]] = call ptr (ptr, ...) @llvm.structured.gep.p0(ptr elementtype({ i32, i32 }) [[TMP1]], i32 0)
-; CHECK-NEXT:    store i32 0, ptr [[TMP0]], align 4
-; CHECK-NEXT:    store i32 1, ptr [[P2]], align 4
-; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[TMP0]], align 4
-; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[P2]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = call elementtype(i32) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    [[TMP1:%.*]] = call elementtype(i32) ptr @llvm.structured.alloca.p0()
+; CHECK-NEXT:    store i32 0, ptr [[TMP1]], align 4
+; CHECK-NEXT:    store i32 1, ptr [[TMP0]], align 4
+; CHECK-NEXT:    [[A:%.*]] = load i32, ptr [[TMP1]], align 4
+; CHECK-NEXT:    [[B:%.*]] = load i32, ptr [[TMP0]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = add i32 [[A]], [[B]]
-; CHECK-NEXT:    ret i32 [[A]]
+; CHECK-NEXT:    ret i32 [[C]]
 ;
 entry:
   %tmp = call elementtype(%S2) ptr @llvm.structured.alloca.p0()
@@ -61,5 +60,5 @@ entry:
   %b = load i32, ptr %p2
 
   %c = add i32 %a, %b
-  ret i32 %a
+  ret i32 %c
 }

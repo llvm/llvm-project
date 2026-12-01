@@ -112,10 +112,10 @@ namespace {
 struct FieldSGEPs {
   /// All GEPs that access this specific field.
   SmallVector<StructuredGEPInst *, 1> SGEPs;
-  /// Type of the access.
+  /// Type of the field that is accessed by the shared indices.
   Type *Ty;
   /// The number of index arguments common to the collection of GEPs.
-  unsigned NumIndices;
+  unsigned NumSharedIndices;
 };
 } // namespace
 
@@ -135,41 +135,44 @@ static SmallVector<FieldSGEPs> collectPerFieldSGEPs(StructuredAllocaInst &SAI) {
     if (auto *SGEP = dyn_cast<StructuredGEPInst>(U))
       Worklist.back().SGEPs.push_back(SGEP);
 
-  SmallVector<ConstantInt *> IndicesAtLevel;
+  SmallVector<std::pair<ConstantInt *, StructuredGEPInst *>> IndexedSGEPs;
   while (!Worklist.empty()) {
     FieldSGEPs Cur = Worklist.pop_back_val();
 
     // When we run out of constant indices we're at the maximum depth we can
     // split accesses at.
     if (llvm::any_of(Cur.SGEPs, [&Cur](const auto *SGEP) {
-          return SGEP->getNumIndices() == Cur.NumIndices ||
-                 !isa<ConstantInt>(SGEP->getIndexOperand(Cur.NumIndices));
+          return SGEP->getNumIndices() == Cur.NumSharedIndices ||
+                 !isa<ConstantInt>(SGEP->getIndexOperand(Cur.NumSharedIndices));
         })) {
       PerFieldSGEPs.push_back(std::move(Cur));
       continue;
     }
 
-    IndicesAtLevel.clear();
+    IndexedSGEPs.clear();
     for (StructuredGEPInst *SGEP : Cur.SGEPs)
-      IndicesAtLevel.push_back(
-          cast<ConstantInt>(SGEP->getIndexOperand(Cur.NumIndices)));
+      IndexedSGEPs.emplace_back(
+          cast<ConstantInt>(SGEP->getIndexOperand(Cur.NumSharedIndices)), SGEP);
 
     // We need to operate on the unique indices that are accessed at this level
-    // of the GEPs. We sort by integer value rather than pointer identity so
-    // that the order we process these later will be deterministic.
-    llvm::sort(IndicesAtLevel, [](const auto &LHS, const auto &RHS) {
-      return LHS->getZExtValue() < RHS->getZExtValue();
+    // of the GEPs. We group by integer value rather than pointer identity here
+    // so that the order we process these later will be deterministic even if we
+    // have a mix of `i32` and `i64` indices.
+    llvm::stable_sort(IndexedSGEPs, [](const auto &LHS, const auto &RHS) {
+      return LHS.first->getZExtValue() < RHS.first->getZExtValue();
     });
-    IndicesAtLevel.erase(llvm::unique(IndicesAtLevel), IndicesAtLevel.end());
 
     // Enqueue the next level of indices in pre-order.
-    for (const ConstantInt *CI : llvm::reverse(IndicesAtLevel)) {
-      Worklist.push_back({{},
-                          StructuredGEPInst::getTypeAtIndex(Cur.Ty, CI),
-                          Cur.NumIndices + 1});
-      for (StructuredGEPInst *SGEP : Cur.SGEPs)
-        if (SGEP->getIndexOperand(Cur.NumIndices) == CI)
-          Worklist.back().SGEPs.push_back(SGEP);
+    uint64_t PrevIndex = ~0ULL;
+    for (const auto &[CI, SGEP] : llvm::reverse(IndexedSGEPs)) {
+      uint64_t Index = CI->getZExtValue();
+      if (PrevIndex != Index) {
+        Type *Ty = StructuredGEPInst::getTypeAtIndex(Cur.Ty, CI);
+        assert(Ty && "SGEP has Invalid index");
+        Worklist.push_back({{}, Ty, Cur.NumSharedIndices + 1});
+        PrevIndex = Index;
+      }
+      Worklist.back().SGEPs.push_back(SGEP);
     }
   }
 
@@ -191,15 +194,16 @@ static void copyLifetimeIntrinsicFor(IRBuilder<> &B, LifetimeIntrinsic *II,
 }
 
 static void rewriteSGEPChain(IRBuilder<> &B, StructuredAllocaInst *FieldAlloca,
-                             StructuredGEPInst *SGEP, unsigned NumIndices) {
-  if (SGEP->getNumIndices() == NumIndices) {
+                             StructuredGEPInst *SGEP,
+                             unsigned NumSharedIndices) {
+  if (SGEP->getNumIndices() == NumSharedIndices) {
     SGEP->replaceAllUsesWith(FieldAlloca);
     SGEP->eraseFromParent();
     return;
   }
 
   SmallVector<Value *, 4> Indices(
-      llvm::drop_begin(SGEP->indices(), NumIndices));
+      llvm::drop_begin(SGEP->indices(), NumSharedIndices));
   B.SetInsertPoint(SGEP);
   auto *I = B.CreateStructuredGEP(FieldAlloca->getAllocationType(), FieldAlloca,
                                   Indices, SGEP->getName());
@@ -207,7 +211,9 @@ static void rewriteSGEPChain(IRBuilder<> &B, StructuredAllocaInst *FieldAlloca,
   SGEP->eraseFromParent();
 }
 
-static bool runOnStructuredAlloca(StructuredAllocaInst &SAI) {
+static bool
+runOnStructuredAlloca(StructuredAllocaInst &SAI,
+                      SmallVectorImpl<StructuredAllocaInst *> &Worklist) {
   Type *AllocaTy = SAI.getAllocationType();
   // We only need to do anything with aggregate types.
   if (!isa<ArrayType, StructType, VectorType>(AllocaTy))
@@ -217,6 +223,14 @@ static bool runOnStructuredAlloca(StructuredAllocaInst &SAI) {
     return false;
 
   SmallVector<FieldSGEPs> PerFieldSGEPs = collectPerFieldSGEPs(SAI);
+
+  // If there are no GEPs at all or if all accesses are dynamic, there's nothing
+  // to do here.
+  if (PerFieldSGEPs.empty())
+    return false;
+  if (PerFieldSGEPs.size() == 1 && PerFieldSGEPs[0].NumSharedIndices == 0)
+    return false;
+
   SmallVector<LifetimeIntrinsic *> LifetimeIntrinsics =
       collectLifetimeIntrinsicsUsing(SAI);
 
@@ -230,7 +244,9 @@ static bool runOnStructuredAlloca(StructuredAllocaInst &SAI) {
       copyLifetimeIntrinsicFor(B, II, FieldAlloca);
 
     for (StructuredGEPInst *SGEP : Field.SGEPs)
-      rewriteSGEPChain(B, FieldAlloca, SGEP, Field.NumIndices);
+      rewriteSGEPChain(B, FieldAlloca, SGEP, Field.NumSharedIndices);
+
+    Worklist.push_back(FieldAlloca);
   }
 
   for (auto *II : LifetimeIntrinsics)
@@ -248,8 +264,10 @@ static bool runLogicalSROA(Function &F) {
   }
 
   bool Changed = false;
-  for (StructuredAllocaInst *SAI : Worklist)
-    Changed |= runOnStructuredAlloca(*SAI);
+  while (!Worklist.empty()) {
+    StructuredAllocaInst *SAI = Worklist.pop_back_val();
+    Changed |= runOnStructuredAlloca(*SAI, Worklist);
+  }
   return Changed;
 }
 
