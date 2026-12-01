@@ -978,22 +978,12 @@ generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
                      MRI.getType(Reg) == MRI.getType(PrimaryReg)) {
             auto *RCReg = MRI.getRegClassOrNull(Reg);
             auto *RCPrimary = MRI.getRegClassOrNull(PrimaryReg);
-            if (!RCReg || RCPrimary == RCReg) {
-              // Folded constants can live in non-entry blocks, and dominated
-              // blocks are visited first, so keep whichever copy dominates.
-              MachineInstr *PrimaryMI = MRI.getVRegDef(PrimaryReg);
-              if (MDT.dominates(PrimaryMI, &MI)) {
-                RegsAlreadyAddedToDT[&MI] = PrimaryReg;
-                ToErase.push_back(&MI);
-                NeedAssignType = false;
-              } else if (PrimaryMI->getOpcode() == TargetOpcode::G_CONSTANT &&
-                         MDT.dominates(&MI, PrimaryMI)) {
-                if (!RCReg && RCPrimary)
-                  MRI.setRegClass(Reg, RCPrimary);
-                RegsAlreadyAddedToDT[PrimaryMI] = Reg;
-                ToErase.push_back(PrimaryMI);
-                GR->add(OpCI, &MI);
-              }
+            // Folded constants can live in non-entry blocks.
+            if ((!RCReg || RCPrimary == RCReg) &&
+                MDT.dominates(MRI.getVRegDef(PrimaryReg), &MI)) {
+              RegsAlreadyAddedToDT[&MI] = PrimaryReg;
+              ToErase.push_back(&MI);
+              NeedAssignType = false;
             }
           }
         } else if (MIOp == TargetOpcode::G_FCONSTANT) {
