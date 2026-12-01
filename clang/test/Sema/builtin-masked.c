@@ -69,6 +69,13 @@ void c(v8b mask, const v8i v, int *ptr) {
   __builtin_masked_store(mask, v, ptr);
 }
 
+void d(v8b mask, v8i idx, const int *ptr) {
+  __builtin_masked_load(mask, (int **)ptr); // expected-error {{2nd argument must be a scalar pointer}}
+  __builtin_masked_store(mask, idx, (int **)ptr); // expected-error {{3rd argument must be a scalar pointer}}
+  __builtin_masked_gather(mask, idx, (int **)ptr); // expected-error {{3rd argument must be a scalar pointer}}
+  __builtin_masked_scatter(mask, idx, idx, (int **)ptr); // expected-error {{4th argument must be a scalar pointer}}
+}
+
 void readonly(v8b mask, v8i v, const int *ptr, const int *s) {
   (void)__builtin_masked_store(mask, v, ptr); // expected-error {{sending 'const int *' to parameter of incompatible type 'int *': type mismatch at 2nd parameter ('const int *' vs 'int *')}}
   (void)__builtin_masked_compress_store(mask, v, ptr); // expected-error {{sending 'const int *' to parameter of incompatible type 'int *': type mismatch at 2nd parameter ('const int *' vs 'int *')}}
