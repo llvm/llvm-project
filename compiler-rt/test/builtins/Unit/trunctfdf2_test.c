@@ -36,8 +36,12 @@ int main()
         return 1;
     // NaN
     if (test__trunctfdf2(makeNaN128(UINT64_C(0x810000000000)),
+#  if defined(CRT_HAS_LEGACY_NAN)
+                         UINT64_C(0x7ff0100000000000)))
+#  else
                          UINT64_C(0x7ff8100000000000)))
-        return 1;
+#  endif
+      return 1;
     // inf
     if (test__trunctfdf2(makeInf128(),
                          UINT64_C(0x7ff0000000000000)))

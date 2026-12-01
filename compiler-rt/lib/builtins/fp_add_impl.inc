@@ -23,12 +23,9 @@ static __inline fp_t __addXf3__(fp_t a, fp_t b) {
   // Detect if a or b is zero, infinity, or NaN.
   if (aAbs - REP_C(1) >= infRep - REP_C(1) ||
       bAbs - REP_C(1) >= infRep - REP_C(1)) {
-    // NaN + anything = qNaN
-    if (aAbs > infRep)
-      return fromRep(toRep(a) | quietBit);
-    // anything + NaN = qNaN
-    if (bAbs > infRep)
-      return fromRep(toRep(b) | quietBit);
+    // NaN + anything = qNaN, anything + NaN = qNaN
+    if (aAbs > infRep || bAbs > infRep)
+      return fromRep(nanResult(toRep(a), toRep(b)));
 
     if (aAbs == infRep) {
       // +/-infinity + -/+infinity = qNaN
