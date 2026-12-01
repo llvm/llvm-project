@@ -16947,10 +16947,13 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
     // Defer when either inner op is a tree node with combinable children.
     if (CanTreeCombineApply && !HasCombinableTreeChild) {
       SDLoc DL(N);
-      SDValue Inner =
-          DAG.getNode(minMaxOpcToMin3Max3Opc(Opc), DL, VT, Op0.getOperand(0),
-                      Op0.getOperand(1), Op1.getOperand(0));
-      return DAG.getNode(Opc, DL, VT, Inner, Op1.getOperand(1));
+      // Keep the flags that are common to all three nodes. In particular
+      // dropping nnan would pessimize the lowering of the new 2-op node.
+      SDNodeFlags Flags = N->getFlags() & Op0->getFlags() & Op1->getFlags();
+      SDValue Inner = DAG.getNode(
+          minMaxOpcToMin3Max3Opc(Opc), DL, VT,
+          {Op0.getOperand(0), Op0.getOperand(1), Op1.getOperand(0)}, Flags);
+      return DAG.getNode(Opc, DL, VT, Inner, Op1.getOperand(1), Flags);
     }
 
     // max(max(a, b), c) -> max3(a, b, c)
@@ -16959,7 +16962,8 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
     if (Op0.getOpcode() == Opc && Op0.hasOneUse() && !HasCombinableTreeChild) {
       SDLoc DL(N);
       return DAG.getNode(minMaxOpcToMin3Max3Opc(Opc), DL, N->getValueType(0),
-                         Op0.getOperand(0), Op0.getOperand(1), Op1);
+                         {Op0.getOperand(0), Op0.getOperand(1), Op1},
+                         N->getFlags() & Op0->getFlags());
     }
 
     // Try commuted.
@@ -16969,7 +16973,8 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
     if (Op1.getOpcode() == Opc && Op1.hasOneUse() && !HasCombinableTreeChild) {
       SDLoc DL(N);
       return DAG.getNode(minMaxOpcToMin3Max3Opc(Opc), DL, N->getValueType(0),
-                         Op0, Op1.getOperand(0), Op1.getOperand(1));
+                         {Op0, Op1.getOperand(0), Op1.getOperand(1)},
+                         N->getFlags() & Op1->getFlags());
     }
   }
 
