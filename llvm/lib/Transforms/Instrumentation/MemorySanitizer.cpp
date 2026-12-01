@@ -4707,11 +4707,12 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     Value *DividendShadow = FreezeIfNeeded(getShadow(Dividend));
     if (HasMaskShadow) {
       Value *FrozenDivisor = FreezeIfNeeded(Divisor);
-      Value *UnmaskedCanUB = IRB.CreateOr(
-          IRB.CreateICmpNE(FreezeIfNeeded(DivisorShadow),
-                           getCleanShadow(Divisor)),
-          IRB.CreateICmpEQ(FrozenDivisor,
-                           Constant::getNullValue(Divisor->getType())));
+      Value *FrozenDivisorShadow = FreezeIfNeeded(DivisorShadow);
+      Value *UninitDivisor =
+          IRB.CreateICmpNE(FrozenDivisorShadow, getCleanShadow(Divisor));
+      Value *ZeroDivisor = IRB.CreateICmpEQ(
+          FrozenDivisor, Constant::getNullValue(Divisor->getType()));
+      Value *UnmaskedCanUB = IRB.CreateOr(UninitDivisor, ZeroDivisor);
       unsigned Opcode = Intrinsic::getMaskedIntDivRemOpcode(I.getIntrinsicID());
       if (Opcode == Instruction::SDiv || Opcode == Instruction::SRem) {
         APInt SignedMin = APInt::getSignedMinValue(
@@ -4719,21 +4720,22 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
         Value *DiffFromMin =
             IRB.CreateXor(FreezeIfNeeded(Dividend),
                           ConstantInt::get(Dividend->getType(), SignedMin));
-        Value *InitDiffFromMin =
-            IRB.CreateAnd(DiffFromMin, IRB.CreateNot(DividendShadow));
+        Value *NotDividendShadow = IRB.CreateNot(DividendShadow);
+        Value *InitDiffFromMin = IRB.CreateAnd(DiffFromMin, NotDividendShadow);
         Value *DividendCanBeMin = IRB.CreateICmpEQ(
             InitDiffFromMin, Constant::getNullValue(Dividend->getType()));
         Value *DivisorIsNegOne = IRB.CreateICmpEQ(
             FrozenDivisor, Constant::getAllOnesValue(Divisor->getType()));
-        UnmaskedCanUB = IRB.CreateOr(
-            UnmaskedCanUB, IRB.CreateSelect(DivisorIsNegOne, DividendCanBeMin,
-                                            Constant::getNullValue(
-                                                DivisorIsNegOne->getType())));
+        Value *SignedOverflow = IRB.CreateSelect(
+            DivisorIsNegOne, DividendCanBeMin,
+            Constant::getNullValue(DivisorIsNegOne->getType()));
+        UnmaskedCanUB = IRB.CreateOr(UnmaskedCanUB, SignedOverflow);
       }
-      insertCheckShadow(
+      Value *CheckedMaskShadow =
           IRB.CreateSelect(MaskShadow, UnmaskedCanUB,
-                           Constant::getNullValue(MaskShadow->getType())),
-          getOrigin(Mask), &I);
+                           Constant::getNullValue(MaskShadow->getType()));
+      Value *MaskOrigin = getOrigin(Mask);
+      insertCheckShadow(CheckedMaskShadow, MaskOrigin, &I);
     }
 
     Value *FrozenMask = FreezeIfNeeded(Mask);
@@ -4772,9 +4774,11 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
         Value *MaskOrigin = getOrigin(Mask);
         const auto *ConstMaskOrigin = dyn_cast<Constant>(MaskOrigin);
         if (!ConstMaskOrigin || !ConstMaskOrigin->isNullValue()) {
+          Value *MaskShadowBool = convertToBool(MaskShadow, IRB);
+          Value *NonZeroMaskOrigin =
+              IRB.CreateICmpNE(MaskOrigin, getCleanOrigin());
           Value *HasMaskOrigin =
-              IRB.CreateAnd(convertToBool(MaskShadow, IRB),
-                            IRB.CreateICmpNE(MaskOrigin, getCleanOrigin()));
+              IRB.CreateAnd(MaskShadowBool, NonZeroMaskOrigin);
           OC.Add(HasMaskOrigin, MaskOrigin);
         }
       }

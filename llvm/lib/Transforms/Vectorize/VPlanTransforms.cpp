@@ -1868,28 +1868,13 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
             Intrinsic::getMaskedIntDivRemOpcode(IntrR->getVectorIntrinsicID());
         if (!Opc)
           continue;
-        Type *ScalarTy = IntrR->getScalarType();
-        if (ScalarTy->isIntegerTy(1)) {
-          // 1 is -1 in signed i1 and is not a safe fallback divisor; fold i1
-          // masked div/rem directly.
-          VPValue *Folded = Opc == Instruction::UDiv
-                                ? IntrR->getOperand(0)
-                                : Plan.getConstantInt(ScalarTy, 0);
-          IntrR->replaceAllUsesWith(Folded);
-          IntrR->eraseFromParent();
-          continue;
-        }
-        DebugLoc DL = IntrR->getDebugLoc();
         VPBuilder Builder(IntrR);
-        // Freeze the mask so a poison mask lane cannot turn a safe divisor into
-        // poison and introduce undefined behavior.
-        VPValue *Mask = Builder.createNaryOp(Instruction::Freeze,
-                                             {IntrR->getOperand(2)}, DL);
         VPValue *SafeDivisor = Builder.createSelect(
-            Mask, IntrR->getOperand(1), Plan.getConstantInt(ScalarTy, 1), DL);
-        VPValue *Clone =
-            Builder.createNaryOp(Opc, {IntrR->getOperand(0), SafeDivisor},
-                                 VPIRFlags::getDefaultFlags(Opc), DL);
+            IntrR->getOperand(2), IntrR->getOperand(1),
+            Plan.getConstantInt(IntrR->getScalarType(), 1));
+        VPValue *Clone = Builder.createNaryOp(
+            Opc, {IntrR->getOperand(0), SafeDivisor},
+            VPIRFlags::getDefaultFlags(Opc), IntrR->getDebugLoc());
         IntrR->replaceAllUsesWith(Clone);
         IntrR->eraseFromParent();
         continue;

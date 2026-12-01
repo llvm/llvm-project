@@ -11796,14 +11796,14 @@ SDValue TargetLowering::expandLoopDependenceMask(SDNode *N,
 SDValue TargetLowering::expandMaskedBinOp(SDNode *N, SelectionDAG &DAG) const {
   // Masked integer division/remainder produces poison on disabled lanes rather
   // than triggering undefined behavior. Substitute 1 for the divisor on
-  // disabled lanes; promoted masks were frozen before PromoteTargetBoolean, and
-  // legal i1 / <N x i1> masks are frozen here.
+  // disabled lanes; promoted scalar masks were frozen before
+  // PromoteTargetBoolean, and legal scalar i1 masks are frozen here.
   SDLoc DL(N);
   EVT VT = N->getValueType(0);
-  assert(VT.getScalarType() != MVT::i1 &&
-         "i1 masked div/rem should fold in SelectionDAG::getNode");
+  assert(VT != MVT::i1 &&
+         "Scalar i1 masked div/rem should fold in SelectionDAG::getNode");
   SDValue Mask = N->getOperand(2);
-  if (Mask.getValueType().getScalarType() == MVT::i1)
+  if (Mask.getValueType() == MVT::i1)
     Mask = DAG.getFreeze(Mask);
   SDValue SafeDivisor =
       DAG.getSelect(DL, VT, Mask, N->getOperand(1), DAG.getConstant(1, DL, VT));

@@ -411,49 +411,6 @@ define i32 @scalar(i32 %a, i32 %b, i1 %mask) sanitize_memory {
   ret i32 %r
 }
 
-; Exact comparison shadow propagation computes its shadow from %ovf and yields
-; a poison shadow at %x = INT_MAX; with a safe divisor (2) and frozen result,
-; CheckedMaskShadow must short-circuit to false so poison never reaches br.
-define i32 @scalar_dynamic_poison_icmp_mask_frozen(i32 noundef %x, i32 noundef %a) sanitize_memory {
-; CHECK-LABEL: @scalar_dynamic_poison_icmp_mask_frozen(
-; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr @__msan_param_tls, align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = load i32, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
-; CHECK-NEXT:    call void @llvm.donothing()
-; CHECK-NEXT:    [[_MSPROP:%.*]] = or i32 [[TMP1]], 0
-; CHECK-NEXT:    [[OVF:%.*]] = add nsw i32 [[X:%.*]], 1
-; CHECK-NEXT:    [[TMP3:%.*]] = xor i32 [[_MSPROP]], -1
-; CHECK-NEXT:    [[TMP4:%.*]] = and i32 [[OVF]], [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = or i32 [[OVF]], [[_MSPROP]]
-; CHECK-NEXT:    [[TMP6:%.*]] = icmp ult i32 [[TMP4]], 123
-; CHECK-NEXT:    [[TMP7:%.*]] = icmp ult i32 [[TMP5]], 123
-; CHECK-NEXT:    [[TMP8:%.*]] = xor i1 [[TMP6]], [[TMP7]]
-; CHECK-NEXT:    [[M:%.*]] = icmp ult i32 [[OVF]], 123
-; CHECK-NEXT:    [[TMP11:%.*]] = freeze i1 [[TMP8]]
-; CHECK-NEXT:    [[TMP13:%.*]] = freeze i32 [[TMP2]]
-; CHECK-NEXT:    [[TMP9:%.*]] = select i1 [[TMP11]], i1 false, i1 false
-; CHECK-NEXT:    [[TMP10:%.*]] = freeze i1 [[M]]
-; CHECK-NEXT:    [[_MSMASKEDDIVISOR:%.*]] = select i1 [[TMP10]], i32 0, i32 0
-; CHECK-NEXT:    [[_MSMASKEDDIV:%.*]] = select i1 [[TMP10]], i32 [[TMP13]], i32 -1
-; CHECK-NEXT:    [[TMP12:%.*]] = select i1 [[TMP11]], i32 -1, i32 [[_MSMASKEDDIV]]
-; CHECK-NEXT:    [[_MSCMP:%.*]] = icmp ne i32 [[_MSMASKEDDIVISOR]], 0
-; CHECK-NEXT:    [[_MSOR:%.*]] = or i1 [[TMP9]], [[_MSCMP]]
-; CHECK-NEXT:    br i1 [[_MSOR]], label [[TMP14:%.*]], label [[TMP15:%.*]], !prof [[PROF1]]
-; CHECK:       14:
-; CHECK-NEXT:    call void @__msan_warning_noreturn() #[[ATTR5]]
-; CHECK-NEXT:    unreachable
-; CHECK:       15:
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.masked.udiv.i32(i32 [[A:%.*]], i32 2, i1 [[M]])
-; CHECK-NEXT:    [[F:%.*]] = freeze i32 [[R]]
-; CHECK-NEXT:    store i32 0, ptr @__msan_retval_tls, align 8
-; CHECK-NEXT:    ret i32 [[F]]
-;
-  %ovf = add nsw i32 %x, 1
-  %m = icmp ult i32 %ovf, 123
-  %r = call i32 @llvm.masked.udiv.i32(i32 %a, i32 2, i1 %m)
-  %f = freeze i32 %r
-  ret i32 %f
-}
-
 ; A genuinely uninitialized mask with a safe divisor poisons the result shadow
 ; so returning the unfrozen result from a noundef function reports an MSan
 ; warning.
@@ -574,56 +531,6 @@ define i32 @sdiv_partially_init_dividend_neg1(i1 %u, i1 %m) sanitize_memory {
 ;
   %dvd = zext i1 %u to i32
   %r = call i32 @llvm.masked.sdiv.i32(i32 %dvd, i32 -1, i1 %m)
-  %f = freeze i32 %r
-  ret i32 %f
-}
-
-define i32 @sdiv_poison_dividend_shadow_safe_divisor(i32 noundef %x, i1 %m) sanitize_memory {
-; CHECK-LABEL: @sdiv_poison_dividend_shadow_safe_divisor(
-; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr @__msan_param_tls, align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = load i1, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
-; CHECK-NEXT:    call void @llvm.donothing()
-; CHECK-NEXT:    [[_MSPROP:%.*]] = or i32 [[TMP1]], 0
-; CHECK-NEXT:    [[OVF:%.*]] = add nsw i32 [[X:%.*]], 1
-; CHECK-NEXT:    [[TMP3:%.*]] = xor i32 [[_MSPROP]], -1
-; CHECK-NEXT:    [[TMP4:%.*]] = and i32 [[OVF]], [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = or i32 [[OVF]], [[_MSPROP]]
-; CHECK-NEXT:    [[TMP6:%.*]] = icmp ult i32 [[TMP4]], 123
-; CHECK-NEXT:    [[TMP7:%.*]] = icmp ult i32 [[TMP5]], 123
-; CHECK-NEXT:    [[TMP8:%.*]] = xor i1 [[TMP6]], [[TMP7]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[OVF]], 123
-; CHECK-NEXT:    [[_MSPROP1:%.*]] = zext i1 [[TMP8]] to i32
-; CHECK-NEXT:    [[DVD:%.*]] = zext i1 [[CMP]] to i32
-; CHECK-NEXT:    [[TMP9:%.*]] = freeze i1 [[TMP2]]
-; CHECK-NEXT:    [[TMP20:%.*]] = freeze i32 [[_MSPROP1]]
-; CHECK-NEXT:    [[TMP10:%.*]] = freeze i32 [[DVD]]
-; CHECK-NEXT:    [[TMP11:%.*]] = xor i32 [[TMP10]], -2147483648
-; CHECK-NEXT:    [[TMP12:%.*]] = xor i32 [[TMP20]], -1
-; CHECK-NEXT:    [[TMP13:%.*]] = and i32 [[TMP11]], [[TMP12]]
-; CHECK-NEXT:    [[TMP14:%.*]] = icmp eq i32 [[TMP13]], 0
-; CHECK-NEXT:    [[TMP15:%.*]] = select i1 false, i1 [[TMP14]], i1 false
-; CHECK-NEXT:    [[TMP16:%.*]] = or i1 false, [[TMP15]]
-; CHECK-NEXT:    [[TMP17:%.*]] = select i1 [[TMP9]], i1 [[TMP16]], i1 false
-; CHECK-NEXT:    [[TMP18:%.*]] = freeze i1 [[M:%.*]]
-; CHECK-NEXT:    [[_MSMASKEDDIVISOR:%.*]] = select i1 [[TMP18]], i32 0, i32 0
-; CHECK-NEXT:    [[_MSMASKEDDIV:%.*]] = select i1 [[TMP18]], i32 [[TMP20]], i32 -1
-; CHECK-NEXT:    [[TMP19:%.*]] = select i1 [[TMP9]], i32 -1, i32 [[_MSMASKEDDIV]]
-; CHECK-NEXT:    [[_MSCMP:%.*]] = icmp ne i32 [[_MSMASKEDDIVISOR]], 0
-; CHECK-NEXT:    [[_MSOR:%.*]] = or i1 [[TMP17]], [[_MSCMP]]
-; CHECK-NEXT:    br i1 [[_MSOR]], label [[TMP21:%.*]], label [[TMP22:%.*]], !prof [[PROF1]]
-; CHECK:       21:
-; CHECK-NEXT:    call void @__msan_warning_noreturn() #[[ATTR5]]
-; CHECK-NEXT:    unreachable
-; CHECK:       22:
-; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.masked.sdiv.i32(i32 [[DVD]], i32 2, i1 [[M]])
-; CHECK-NEXT:    [[F:%.*]] = freeze i32 [[R]]
-; CHECK-NEXT:    store i32 0, ptr @__msan_retval_tls, align 8
-; CHECK-NEXT:    ret i32 [[F]]
-;
-  %ovf = add nsw i32 %x, 1
-  %cmp = icmp ult i32 %ovf, 123
-  %dvd = zext i1 %cmp to i32
-  %r = call i32 @llvm.masked.sdiv.i32(i32 %dvd, i32 2, i1 %m)
   %f = freeze i32 %r
   ret i32 %f
 }

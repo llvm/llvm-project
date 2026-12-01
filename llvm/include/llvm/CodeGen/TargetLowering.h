@@ -5968,7 +5968,7 @@ public:
 
   /// Expand MASKED_UDIV, MASKED_SDIV, MASKED_UREM, or MASKED_SREM nodes by
   /// substituting 1 for the divisor on disabled lanes (freezing unpromoted
-  /// i1 / <N x i1> masks).
+  /// scalar i1 masks).
   SDValue expandMaskedBinOp(SDNode *N, SelectionDAG &DAG) const;
 
   /// Expand ABS nodes. Expands vector/scalar ABS nodes,

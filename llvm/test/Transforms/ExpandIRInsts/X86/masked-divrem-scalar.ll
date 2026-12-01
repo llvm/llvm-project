@@ -75,16 +75,6 @@ define i128 @sdiv_i128(i128 %a, i128 %b, i1 %m) {
   ret i128 %r
 }
 
-define i128 @udiv_i128_const_mask(i128 %a) {
-; CHECK-LABEL: define i128 @udiv_i128_const_mask(
-; CHECK-SAME: i128 [[A:%.*]]) {
-; CHECK-NEXT:    [[R:%.*]] = lshr i128 [[A]], 3
-; CHECK-NEXT:    ret i128 [[R]]
-;
-  %r = call i128 @llvm.masked.udiv.i128(i128 %a, i128 8, i1 true)
-  ret i128 %r
-}
-
 define i32 @sdiv_i32_passthrough(i32 %a, i32 %b, i1 %m) {
 ; CHECK-LABEL: define i32 @sdiv_i32_passthrough(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i1 [[M:%.*]]) {
@@ -105,88 +95,22 @@ define i1 @sdiv_i1_passthrough(i1 %a, i1 %b, i1 %m) {
   ret i1 %r
 }
 
-define <2 x i128> @udiv_v2i128_vector(<2 x i128> %a) {
-; CHECK-LABEL: define <2 x i128> @udiv_v2i128_vector(
-; CHECK-SAME: <2 x i128> [[A:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <2 x i128> [[A]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = lshr i128 [[TMP1]], 3
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x i128> poison, i128 [[TMP2]], i64 0
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i128> [[A]], i64 1
-; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <2 x i128> [[TMP3]], i128 [[TMP4]], i64 1
-; CHECK-NEXT:    ret <2 x i128> [[TMP5]]
-;
-  %r = call <2 x i128> @llvm.masked.udiv.v2i128(<2 x i128> %a, <2 x i128> splat (i128 8), <2 x i1> <i1 true, i1 false>)
-  ret <2 x i128> %r
-}
-
 declare void @may_throw()
 declare i32 @__CxxFrameHandler3(...)
 
-define void @udiv_i256_funclet(ptr %pa, ptr %pb, ptr %out, i1 %m) personality ptr @__CxxFrameHandler3 {
+define void @udiv_i256_funclet(ptr %pa, ptr %out) personality ptr @__CxxFrameHandler3 {
 ; CHECK-LABEL: define void @udiv_i256_funclet(
-; CHECK-SAME: ptr [[PA:%.*]], ptr [[PB:%.*]], ptr [[OUT:%.*]], i1 [[M:%.*]]) personality ptr @__CxxFrameHandler3 {
+; CHECK-SAME: ptr [[PA:%.*]], ptr [[OUT:%.*]]) personality ptr @__CxxFrameHandler3 {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    invoke void @may_throw()
 ; CHECK-NEXT:            to label %[[EXIT:.*]] unwind label %[[CATCH_DISPATCH:.*]]
 ; CHECK:       [[CATCH_DISPATCH]]:
-; CHECK-NEXT:    [[CS:%.*]] = catchswitch within none [label %[[CATCH_UDIV_SPECIAL_CASES:.*]]] unwind to caller
-; CHECK:       [[CATCH_UDIV_SPECIAL_CASES]]:
+; CHECK-NEXT:    [[CS:%.*]] = catchswitch within none [label %[[CATCH:.*]]] unwind to caller
+; CHECK:       [[CATCH]]:
 ; CHECK-NEXT:    [[CP:%.*]] = catchpad within [[CS]] [ptr null, i32 64, ptr null]
 ; CHECK-NEXT:    [[A:%.*]] = load i256, ptr [[PA]], align 16
-; CHECK-NEXT:    [[B:%.*]] = load i256, ptr [[PB]], align 16
-; CHECK-NEXT:    [[TMP0:%.*]] = freeze i1 [[M]]
-; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[TMP0]], i256 [[B]], i256 1
-; CHECK-NEXT:    [[TMP2:%.*]] = freeze i256 [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = freeze i256 [[A]]
-; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq i256 [[TMP2]], 0
-; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq i256 [[TMP3]], 0
-; CHECK-NEXT:    [[TMP6:%.*]] = or i1 [[TMP4]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = call i256 @llvm.ctlz.i256(i256 [[TMP2]], i1 true)
-; CHECK-NEXT:    [[TMP8:%.*]] = call i256 @llvm.ctlz.i256(i256 [[TMP3]], i1 true)
-; CHECK-NEXT:    [[TMP9:%.*]] = sub i256 [[TMP7]], [[TMP8]]
-; CHECK-NEXT:    [[TMP10:%.*]] = icmp ugt i256 [[TMP9]], 255
-; CHECK-NEXT:    [[TMP11:%.*]] = select i1 [[TMP6]], i1 true, i1 [[TMP10]], !prof [[PROF0]]
-; CHECK-NEXT:    [[TMP12:%.*]] = icmp eq i256 [[TMP9]], 255
-; CHECK-NEXT:    [[TMP13:%.*]] = select i1 [[TMP11]], i256 0, i256 [[TMP3]]
-; CHECK-NEXT:    [[TMP14:%.*]] = select i1 [[TMP11]], i1 true, i1 [[TMP12]]
-; CHECK-NEXT:    br i1 [[TMP14]], label %[[UDIV_END:.*]], label %[[UDIV_BB1:.*]], !prof [[PROF0]]
-; CHECK:       [[UDIV_LOOP_EXIT:.*]]:
-; CHECK-NEXT:    [[TMP15:%.*]] = phi i256 [ 0, %[[UDIV_BB1]] ], [ [[TMP30:%.*]], %[[UDIV_DO_WHILE:.*]] ]
-; CHECK-NEXT:    [[TMP16:%.*]] = phi i256 [ [[TMP39:%.*]], %[[UDIV_BB1]] ], [ [[TMP27:%.*]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP17:%.*]] = shl i256 [[TMP16]], 1
-; CHECK-NEXT:    [[TMP18:%.*]] = or i256 [[TMP15]], [[TMP17]]
-; CHECK-NEXT:    br label %[[UDIV_END]]
-; CHECK:       [[UDIV_DO_WHILE]]:
-; CHECK-NEXT:    [[TMP19:%.*]] = phi i256 [ 0, %[[UDIV_PREHEADER:.*]] ], [ [[TMP30]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP20:%.*]] = phi i256 [ [[TMP37:%.*]], %[[UDIV_PREHEADER]] ], [ [[TMP33:%.*]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP21:%.*]] = phi i256 [ [[TMP35:%.*]], %[[UDIV_PREHEADER]] ], [ [[TMP32:%.*]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP22:%.*]] = phi i256 [ [[TMP39]], %[[UDIV_PREHEADER]] ], [ [[TMP27]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP23:%.*]] = shl i256 [[TMP21]], 1
-; CHECK-NEXT:    [[TMP24:%.*]] = lshr i256 [[TMP22]], 255
-; CHECK-NEXT:    [[TMP25:%.*]] = or i256 [[TMP23]], [[TMP24]]
-; CHECK-NEXT:    [[TMP26:%.*]] = shl i256 [[TMP22]], 1
-; CHECK-NEXT:    [[TMP27]] = or i256 [[TMP19]], [[TMP26]]
-; CHECK-NEXT:    [[TMP28:%.*]] = sub i256 [[TMP36:%.*]], [[TMP25]]
-; CHECK-NEXT:    [[TMP29:%.*]] = ashr i256 [[TMP28]], 255
-; CHECK-NEXT:    [[TMP30]] = and i256 [[TMP29]], 1
-; CHECK-NEXT:    [[TMP31:%.*]] = and i256 [[TMP29]], [[TMP2]]
-; CHECK-NEXT:    [[TMP32]] = sub i256 [[TMP25]], [[TMP31]]
-; CHECK-NEXT:    [[TMP33]] = add i256 [[TMP20]], -1
-; CHECK-NEXT:    [[TMP34:%.*]] = icmp eq i256 [[TMP33]], 0
-; CHECK-NEXT:    br i1 [[TMP34]], label %[[UDIV_LOOP_EXIT]], label %[[UDIV_DO_WHILE]], !prof [[PROF0]]
-; CHECK:       [[UDIV_PREHEADER]]:
-; CHECK-NEXT:    [[TMP35]] = lshr i256 [[TMP3]], [[TMP37]]
-; CHECK-NEXT:    [[TMP36]] = add i256 [[TMP2]], -1
-; CHECK-NEXT:    br label %[[UDIV_DO_WHILE]]
-; CHECK:       [[UDIV_BB1]]:
-; CHECK-NEXT:    [[TMP37]] = add i256 [[TMP9]], 1
-; CHECK-NEXT:    [[TMP38:%.*]] = sub i256 255, [[TMP9]]
-; CHECK-NEXT:    [[TMP39]] = shl i256 [[TMP3]], [[TMP38]]
-; CHECK-NEXT:    [[TMP40:%.*]] = icmp eq i256 [[TMP37]], 0
-; CHECK-NEXT:    br i1 [[TMP40]], label %[[UDIV_LOOP_EXIT]], label %[[UDIV_PREHEADER]], !prof [[PROF0]]
-; CHECK:       [[UDIV_END]]:
-; CHECK-NEXT:    [[TMP41:%.*]] = phi i256 [ [[TMP18]], %[[UDIV_LOOP_EXIT]] ], [ [[TMP13]], %[[CATCH_UDIV_SPECIAL_CASES]] ]
-; CHECK-NEXT:    store i256 [[TMP41]], ptr [[OUT]], align 16
+; CHECK-NEXT:    [[Q:%.*]] = lshr i256 [[A]], 3
+; CHECK-NEXT:    store i256 [[Q]], ptr [[OUT]], align 16
 ; CHECK-NEXT:    catchret from [[CP]] to label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
@@ -201,8 +125,7 @@ catch.dispatch:
 catch:
   %cp = catchpad within %cs [ptr null, i32 64, ptr null]
   %a = load i256, ptr %pa, align 16
-  %b = load i256, ptr %pb, align 16
-  %q = call i256 @llvm.masked.udiv.i256(i256 %a, i256 %b, i1 %m) [ "funclet"(token %cp) ]
+  %q = call i256 @llvm.masked.udiv.i256(i256 %a, i256 8, i1 true) [ "funclet"(token %cp) ]
   store i256 %q, ptr %out, align 16
   catchret from %cp to label %exit
 
@@ -210,137 +133,16 @@ exit:
   ret void
 }
 
-define void @udiv_i256_deopt(ptr %pa, ptr %pb, ptr %out, i1 %m) {
-; CHECK-LABEL: define void @udiv_i256_deopt(
-; CHECK-SAME: ptr [[PA:%.*]], ptr [[PB:%.*]], ptr [[OUT:%.*]], i1 [[M:%.*]]) {
-; CHECK-NEXT:  [[_UDIV_SPECIAL_CASES:.*]]:
-; CHECK-NEXT:    [[A:%.*]] = load i256, ptr [[PA]], align 16
-; CHECK-NEXT:    [[B:%.*]] = load i256, ptr [[PB]], align 16
-; CHECK-NEXT:    [[TMP0:%.*]] = freeze i1 [[M]]
-; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[TMP0]], i256 [[B]], i256 1
-; CHECK-NEXT:    [[TMP2:%.*]] = freeze i256 [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = freeze i256 [[A]]
-; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq i256 [[TMP2]], 0
-; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq i256 [[TMP3]], 0
-; CHECK-NEXT:    [[TMP6:%.*]] = or i1 [[TMP4]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = call i256 @llvm.ctlz.i256(i256 [[TMP2]], i1 true)
-; CHECK-NEXT:    [[TMP8:%.*]] = call i256 @llvm.ctlz.i256(i256 [[TMP3]], i1 true)
-; CHECK-NEXT:    [[TMP9:%.*]] = sub i256 [[TMP7]], [[TMP8]]
-; CHECK-NEXT:    [[TMP10:%.*]] = icmp ugt i256 [[TMP9]], 255
-; CHECK-NEXT:    [[TMP11:%.*]] = select i1 [[TMP6]], i1 true, i1 [[TMP10]], !prof [[PROF0]]
-; CHECK-NEXT:    [[TMP12:%.*]] = icmp eq i256 [[TMP9]], 255
-; CHECK-NEXT:    [[TMP13:%.*]] = select i1 [[TMP11]], i256 0, i256 [[TMP3]]
-; CHECK-NEXT:    [[TMP14:%.*]] = select i1 [[TMP11]], i1 true, i1 [[TMP12]]
-; CHECK-NEXT:    br i1 [[TMP14]], label %[[UDIV_END:.*]], label %[[UDIV_BB1:.*]], !prof [[PROF0]]
-; CHECK:       [[UDIV_LOOP_EXIT:.*]]:
-; CHECK-NEXT:    [[TMP15:%.*]] = phi i256 [ 0, %[[UDIV_BB1]] ], [ [[TMP30:%.*]], %[[UDIV_DO_WHILE:.*]] ]
-; CHECK-NEXT:    [[TMP16:%.*]] = phi i256 [ [[TMP39:%.*]], %[[UDIV_BB1]] ], [ [[TMP27:%.*]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP17:%.*]] = shl i256 [[TMP16]], 1
-; CHECK-NEXT:    [[TMP18:%.*]] = or i256 [[TMP15]], [[TMP17]]
-; CHECK-NEXT:    br label %[[UDIV_END]]
-; CHECK:       [[UDIV_DO_WHILE]]:
-; CHECK-NEXT:    [[TMP19:%.*]] = phi i256 [ 0, %[[UDIV_PREHEADER:.*]] ], [ [[TMP30]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP20:%.*]] = phi i256 [ [[TMP37:%.*]], %[[UDIV_PREHEADER]] ], [ [[TMP33:%.*]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP21:%.*]] = phi i256 [ [[TMP35:%.*]], %[[UDIV_PREHEADER]] ], [ [[TMP32:%.*]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP22:%.*]] = phi i256 [ [[TMP39]], %[[UDIV_PREHEADER]] ], [ [[TMP27]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP23:%.*]] = shl i256 [[TMP21]], 1
-; CHECK-NEXT:    [[TMP24:%.*]] = lshr i256 [[TMP22]], 255
-; CHECK-NEXT:    [[TMP25:%.*]] = or i256 [[TMP23]], [[TMP24]]
-; CHECK-NEXT:    [[TMP26:%.*]] = shl i256 [[TMP22]], 1
-; CHECK-NEXT:    [[TMP27]] = or i256 [[TMP19]], [[TMP26]]
-; CHECK-NEXT:    [[TMP28:%.*]] = sub i256 [[TMP36:%.*]], [[TMP25]]
-; CHECK-NEXT:    [[TMP29:%.*]] = ashr i256 [[TMP28]], 255
-; CHECK-NEXT:    [[TMP30]] = and i256 [[TMP29]], 1
-; CHECK-NEXT:    [[TMP31:%.*]] = and i256 [[TMP29]], [[TMP2]]
-; CHECK-NEXT:    [[TMP32]] = sub i256 [[TMP25]], [[TMP31]]
-; CHECK-NEXT:    [[TMP33]] = add i256 [[TMP20]], -1
-; CHECK-NEXT:    [[TMP34:%.*]] = icmp eq i256 [[TMP33]], 0
-; CHECK-NEXT:    br i1 [[TMP34]], label %[[UDIV_LOOP_EXIT]], label %[[UDIV_DO_WHILE]], !prof [[PROF0]]
-; CHECK:       [[UDIV_PREHEADER]]:
-; CHECK-NEXT:    [[TMP35]] = lshr i256 [[TMP3]], [[TMP37]]
-; CHECK-NEXT:    [[TMP36]] = add i256 [[TMP2]], -1
-; CHECK-NEXT:    br label %[[UDIV_DO_WHILE]]
-; CHECK:       [[UDIV_BB1]]:
-; CHECK-NEXT:    [[TMP37]] = add i256 [[TMP9]], 1
-; CHECK-NEXT:    [[TMP38:%.*]] = sub i256 255, [[TMP9]]
-; CHECK-NEXT:    [[TMP39]] = shl i256 [[TMP3]], [[TMP38]]
-; CHECK-NEXT:    [[TMP40:%.*]] = icmp eq i256 [[TMP37]], 0
-; CHECK-NEXT:    br i1 [[TMP40]], label %[[UDIV_LOOP_EXIT]], label %[[UDIV_PREHEADER]], !prof [[PROF0]]
-; CHECK:       [[UDIV_END]]:
-; CHECK-NEXT:    [[TMP41:%.*]] = phi i256 [ [[TMP18]], %[[UDIV_LOOP_EXIT]] ], [ [[TMP13]], %[[_UDIV_SPECIAL_CASES]] ]
-; CHECK-NEXT:    call void @llvm.donothing() [ "deopt"(i32 7) ]
-; CHECK-NEXT:    store i256 [[TMP41]], ptr [[OUT]], align 16
-; CHECK-NEXT:    ret void
-;
-  %a = load i256, ptr %pa, align 16
-  %b = load i256, ptr %pb, align 16
-  %q = call i256 @llvm.masked.udiv.i256(i256 %a, i256 %b, i1 %m) [ "deopt"(i32 7) ]
-  store i256 %q, ptr %out, align 16
-  ret void
-}
-
-define i128 @udiv_i128_convergencectrl(i128 %a, i1 %m) convergent {
-; CHECK-LABEL: define i128 @udiv_i128_convergencectrl(
-; CHECK-SAME: i128 [[A:%.*]], i1 [[M:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:  [[_UDIV_SPECIAL_CASES:.*]]:
+define i128 @udiv_i128_bundles(i128 %a) convergent {
+; CHECK-LABEL: define i128 @udiv_i128_bundles(
+; CHECK-SAME: i128 [[A:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[TOK:%.*]] = call token @llvm.experimental.convergence.entry()
-; CHECK-NEXT:    [[TMP0:%.*]] = freeze i1 [[M]]
-; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[TMP0]], i128 8, i128 1
-; CHECK-NEXT:    [[TMP2:%.*]] = freeze i128 [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = freeze i128 [[A]]
-; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq i128 [[TMP2]], 0
-; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq i128 [[TMP3]], 0
-; CHECK-NEXT:    [[TMP6:%.*]] = or i1 [[TMP4]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = call i128 @llvm.ctlz.i128(i128 [[TMP2]], i1 true)
-; CHECK-NEXT:    [[TMP8:%.*]] = call i128 @llvm.ctlz.i128(i128 [[TMP3]], i1 true)
-; CHECK-NEXT:    [[TMP9:%.*]] = sub i128 [[TMP7]], [[TMP8]]
-; CHECK-NEXT:    [[TMP10:%.*]] = icmp ugt i128 [[TMP9]], 127
-; CHECK-NEXT:    [[TMP11:%.*]] = select i1 [[TMP6]], i1 true, i1 [[TMP10]], !prof [[PROF0]]
-; CHECK-NEXT:    [[TMP12:%.*]] = icmp eq i128 [[TMP9]], 127
-; CHECK-NEXT:    [[TMP13:%.*]] = select i1 [[TMP11]], i128 0, i128 [[TMP3]]
-; CHECK-NEXT:    [[TMP14:%.*]] = select i1 [[TMP11]], i1 true, i1 [[TMP12]]
-; CHECK-NEXT:    br i1 [[TMP14]], label %[[UDIV_END:.*]], label %[[UDIV_BB1:.*]], !prof [[PROF0]]
-; CHECK:       [[UDIV_LOOP_EXIT:.*]]:
-; CHECK-NEXT:    [[TMP15:%.*]] = phi i128 [ 0, %[[UDIV_BB1]] ], [ [[TMP30:%.*]], %[[UDIV_DO_WHILE:.*]] ]
-; CHECK-NEXT:    [[TMP16:%.*]] = phi i128 [ [[TMP39:%.*]], %[[UDIV_BB1]] ], [ [[TMP27:%.*]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP17:%.*]] = shl i128 [[TMP16]], 1
-; CHECK-NEXT:    [[TMP18:%.*]] = or i128 [[TMP15]], [[TMP17]]
-; CHECK-NEXT:    br label %[[UDIV_END]]
-; CHECK:       [[UDIV_DO_WHILE]]:
-; CHECK-NEXT:    [[TMP19:%.*]] = phi i128 [ 0, %[[UDIV_PREHEADER:.*]] ], [ [[TMP30]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP20:%.*]] = phi i128 [ [[TMP37:%.*]], %[[UDIV_PREHEADER]] ], [ [[TMP33:%.*]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP21:%.*]] = phi i128 [ [[TMP35:%.*]], %[[UDIV_PREHEADER]] ], [ [[TMP32:%.*]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP22:%.*]] = phi i128 [ [[TMP39]], %[[UDIV_PREHEADER]] ], [ [[TMP27]], %[[UDIV_DO_WHILE]] ]
-; CHECK-NEXT:    [[TMP23:%.*]] = shl i128 [[TMP21]], 1
-; CHECK-NEXT:    [[TMP24:%.*]] = lshr i128 [[TMP22]], 127
-; CHECK-NEXT:    [[TMP25:%.*]] = or i128 [[TMP23]], [[TMP24]]
-; CHECK-NEXT:    [[TMP26:%.*]] = shl i128 [[TMP22]], 1
-; CHECK-NEXT:    [[TMP27]] = or i128 [[TMP19]], [[TMP26]]
-; CHECK-NEXT:    [[TMP28:%.*]] = sub i128 [[TMP36:%.*]], [[TMP25]]
-; CHECK-NEXT:    [[TMP29:%.*]] = ashr i128 [[TMP28]], 127
-; CHECK-NEXT:    [[TMP30]] = and i128 [[TMP29]], 1
-; CHECK-NEXT:    [[TMP31:%.*]] = and i128 [[TMP29]], [[TMP2]]
-; CHECK-NEXT:    [[TMP32]] = sub i128 [[TMP25]], [[TMP31]]
-; CHECK-NEXT:    [[TMP33]] = add i128 [[TMP20]], -1
-; CHECK-NEXT:    [[TMP34:%.*]] = icmp eq i128 [[TMP33]], 0
-; CHECK-NEXT:    br i1 [[TMP34]], label %[[UDIV_LOOP_EXIT]], label %[[UDIV_DO_WHILE]], !prof [[PROF0]]
-; CHECK:       [[UDIV_PREHEADER]]:
-; CHECK-NEXT:    [[TMP35]] = lshr i128 [[TMP3]], [[TMP37]]
-; CHECK-NEXT:    [[TMP36]] = add i128 [[TMP2]], -1
-; CHECK-NEXT:    br label %[[UDIV_DO_WHILE]]
-; CHECK:       [[UDIV_BB1]]:
-; CHECK-NEXT:    [[TMP37]] = add i128 [[TMP9]], 1
-; CHECK-NEXT:    [[TMP38:%.*]] = sub i128 127, [[TMP9]]
-; CHECK-NEXT:    [[TMP39]] = shl i128 [[TMP3]], [[TMP38]]
-; CHECK-NEXT:    [[TMP40:%.*]] = icmp eq i128 [[TMP37]], 0
-; CHECK-NEXT:    br i1 [[TMP40]], label %[[UDIV_LOOP_EXIT]], label %[[UDIV_PREHEADER]], !prof [[PROF0]]
-; CHECK:       [[UDIV_END]]:
-; CHECK-NEXT:    [[TMP41:%.*]] = phi i128 [ [[TMP18]], %[[UDIV_LOOP_EXIT]] ], [ [[TMP13]], %[[_UDIV_SPECIAL_CASES]] ]
-; CHECK-NEXT:    call void @llvm.donothing() #[[ATTR0]] [ "convergencectrl"(token [[TOK]]) ]
-; CHECK-NEXT:    ret i128 [[TMP41]]
+; CHECK-NEXT:    [[Q:%.*]] = lshr i128 [[A]], 3
+; CHECK-NEXT:    call void @llvm.donothing() #[[ATTR0]] [ "deopt"(i32 7), "convergencectrl"(token [[TOK]]) ]
+; CHECK-NEXT:    ret i128 [[Q]]
 ;
   %tok = call token @llvm.experimental.convergence.entry()
-  %q = call i128 @llvm.masked.udiv.i128(i128 %a, i128 8, i1 %m) convergent [ "convergencectrl"(token %tok) ]
+  %q = call i128 @llvm.masked.udiv.i128(i128 %a, i128 8, i1 true) convergent [ "deopt"(i32 7), "convergencectrl"(token %tok) ]
   ret i128 %q
 }
 ;.

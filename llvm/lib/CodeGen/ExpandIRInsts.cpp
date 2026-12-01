@@ -1252,17 +1252,10 @@ static void scalarize(Instruction *I,
       NewOp = Builder.CreateCast(CastI->getOpcode(), Ext,
                                  I->getType()->getScalarType());
     else if (auto *II = dyn_cast<IntrinsicInst>(I)) {
-      if (Intrinsic::getMaskedIntDivRemOpcode(II->getIntrinsicID())) {
-        NewOp = Builder.CreateIntrinsic(
-            I->getType()->getScalarType(), II->getIntrinsicID(),
-            {Ext, Builder.CreateExtractElement(I->getOperand(1), Idx),
-             Builder.CreateExtractElement(I->getOperand(2), Idx)});
-      } else {
-        assert(II->getIntrinsicID() == Intrinsic::fptoui_sat ||
-               II->getIntrinsicID() == Intrinsic::fptosi_sat);
-        NewOp = Builder.CreateIntrinsic(I->getType()->getScalarType(),
-                                        II->getIntrinsicID(), {Ext});
-      }
+      assert(II->getIntrinsicID() == Intrinsic::fptoui_sat ||
+             II->getIntrinsicID() == Intrinsic::fptosi_sat);
+      NewOp = Builder.CreateIntrinsic(I->getType()->getScalarType(),
+                                      II->getIntrinsicID(), {Ext});
     } else
       llvm_unreachable("Unsupported instruction type");
 
@@ -1273,9 +1266,6 @@ static void scalarize(Instruction *I,
     }
   }
 
-  if (auto *II = dyn_cast<IntrinsicInst>(I);
-      II && Intrinsic::getMaskedIntDivRemOpcode(II->getIntrinsicID()))
-    preserveOperandBundles(II);
   I->replaceAllUsesWith(Result);
   I->dropAllReferences();
   I->eraseFromParent();
@@ -1355,11 +1345,10 @@ static bool runImpl(Function &F, const TargetLowering &TLI,
       case Intrinsic::masked_srem: {
         // Exclude i1 when -expand-div-rem-bits=0; ISel folds i1 directly.
         // Non-funclet operand bundles are preserved on @llvm.donothing when
-        // expanding so wide types still undergo required software lowering.
-        if (DisableExpandLargeDivRem)
+        // expanding so wide scalars still undergo required software lowering.
+        if (!Ty->isIntegerTy() || DisableExpandLargeDivRem)
           return false;
-        unsigned BitWidth =
-            cast<IntegerType>(Ty->getScalarType())->getIntegerBitWidth();
+        unsigned BitWidth = Ty->getIntegerBitWidth();
         return BitWidth > 1 && BitWidth > MaxLegalDivRemBitWidth;
       }
       default:
