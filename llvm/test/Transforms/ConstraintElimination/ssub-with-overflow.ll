@@ -728,3 +728,20 @@ define i1 @ssub_negative_minus_negative_constant(i64 %x) {
   %ovf = extractvalue { i64, i1 } %op, 1
   ret i1 %ovf
 }
+
+define i1 @ssub_le_non_positive(i64 %a, i64 %b) {
+; CHECK-LABEL: @ssub_le_non_positive(
+; CHECK-NEXT:    [[AB:%.*]] = icmp sle i64 [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AB]])
+; CHECK-NEXT:    [[B_NONPOS:%.*]] = icmp sle i64 [[B]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[B_NONPOS]])
+; CHECK-NEXT:    ret i1 false
+;
+  %ab = icmp sle i64 %a, %b
+  call void @llvm.assume(i1 %ab)
+  %b.nonpos = icmp sle i64 %b, 0
+  call void @llvm.assume(i1 %b.nonpos)
+  %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 %b)
+  %ovf = extractvalue { i64, i1 } %op, 1
+  ret i1 %ovf
+}

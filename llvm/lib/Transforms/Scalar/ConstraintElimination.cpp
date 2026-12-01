@@ -647,6 +647,10 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
       if (!*Op1Sign && Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
         return true;
 
+      // Op0 - Op1 does not wrap signed if Op0 <=s Op1 <=s 0.
+      if (*Op1Sign && Info.doesHold(CmpInst::ICMP_SLE, Op0, Op1))
+        return true;
+
       // A signed sub of operands with the same sign cannot wrap. Only Op0 must
       // be strictly negative, as 0 - INT_MIN wraps but INT_MIN - 0 does not.
       if (Info.getKnownSign(Op0, /*StrictlyNegative=*/true) == Op1Sign)
