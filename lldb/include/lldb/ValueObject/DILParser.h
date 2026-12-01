@@ -71,14 +71,16 @@ public:
   /// \returns An ASTNode tree or an error.
   static llvm::Expected<ASTNodeUP>
   Parse(ExecutionContext &exe_ctx, llvm::StringRef dil_input_expr,
-        DILLexer lexer, lldb::DynamicValueType use_dynamic, lldb::DILMode mode);
+        DILLexer lexer, lldb::DynamicValueType use_dynamic, lldb::DILMode mode,
+        SymbolContextList symbol_context_list = SymbolContextList());
 
   ~DILParser() = default;
 
 private:
   explicit DILParser(ExecutionContext &exe_ctx, llvm::StringRef dil_input_expr,
                      DILLexer lexer, lldb::DynamicValueType use_dynamic,
-                     llvm::Error &error, lldb::DILMode mode);
+                     llvm::Error &error, lldb::DILMode mode,
+                     SymbolContextList symbol_context_list);
 
   ASTNodeUP Run();
 
@@ -137,6 +139,9 @@ private:
   // it (for example, for source locations), so it's expected that expression
   // context will outlive the parser.
   ExecutionContext m_exe_ctx;
+
+  // Context for searching global variables.
+  SymbolContextList m_symbol_context_list;
 
   llvm::StringRef m_input_expr;
 

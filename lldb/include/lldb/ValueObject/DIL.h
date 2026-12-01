@@ -17,12 +17,11 @@ namespace lldb_private::dil {
 
 /// Evaluate a Data Inspection Language expression in the given context.
 /// \see https://lldb.llvm.org/resources/dil.html
-lldb::ValueObjectSP EvaluateDILExpression(ExecutionContext exe_ctx,
-                                          llvm::StringRef var_expr,
-                                          lldb::DynamicValueType use_dynamic,
-                                          uint32_t options,
-                                          lldb::VariableSP &var_sp,
-                                          Status &error, lldb::DILMode mode);
+lldb::ValueObjectSP EvaluateDILExpression(
+    ExecutionContext exe_ctx, llvm::StringRef var_expr,
+    lldb::DynamicValueType use_dynamic, uint32_t options,
+    lldb::VariableSP &var_sp, Status &error, lldb::DILMode mode,
+    SymbolContextList symbol_context_list = SymbolContextList());
 
 } // namespace lldb_private::dil
 
