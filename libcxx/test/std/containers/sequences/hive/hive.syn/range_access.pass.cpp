@@ -16,8 +16,6 @@
 #include <cassert>
 #include <hive>
 
-#include "test_macros.h"
-
 int main(int, char**) {
   std::hive<int> h;
   const std::hive<int>& ch = h;

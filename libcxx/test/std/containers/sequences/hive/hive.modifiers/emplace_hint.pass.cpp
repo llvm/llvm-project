@@ -22,7 +22,6 @@
 #include "../helpers.h"
 #include "Counter.h"
 #include "min_allocator.h"
-#include "test_macros.h"
 
 struct Pair {
   int a;

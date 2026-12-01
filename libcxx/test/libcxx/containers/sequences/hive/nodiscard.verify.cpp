@@ -55,8 +55,8 @@ void test() {
 }
 
 void instantiate() {
-  test<std::hive<int> >();
-  test<const std::hive<int> >();
+  test<std::hive<int>>();
+  test<const std::hive<int>>();
 
   // expected-warning@+1 {{ignoring return value of function declared with 'nodiscard' attribute}}
   std::hive<int>::block_capacity_default_limits();

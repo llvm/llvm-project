@@ -25,7 +25,6 @@
 #include "../helpers.h"
 #include "MoveOnly.h"
 #include "min_allocator.h"
-#include "test_macros.h"
 
 struct Tracked {
   static int copies;

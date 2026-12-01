@@ -20,7 +20,6 @@
 #include <cassert>
 #include <climits>
 #include <hive>
-#include <memory>
 #include <vector>
 
 #include "../helpers.h"

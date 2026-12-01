@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <deque>
 #include <forward_list>
+#include <hive>
 #include <latch>
 #include <list>
 #include <map>
@@ -27,10 +28,6 @@
 #include <vector>
 
 #include "test_macros.h"
-
-#if TEST_STD_VER >= 26 && _LIBCPP_HAS_EXPERIMENTAL_HIVE
-#  include <hive>
-#endif
 
 void containers() {
   std::deque<int> a;                   // expected-warning {{unused variable}}

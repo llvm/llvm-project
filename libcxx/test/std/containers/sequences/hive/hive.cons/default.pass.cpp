@@ -23,7 +23,6 @@
 #include "../helpers.h"
 #include "min_allocator.h"
 #include "test_allocator.h"
-#include "test_macros.h"
 
 template <class T>
 struct MayThrowDefaultAllocator {

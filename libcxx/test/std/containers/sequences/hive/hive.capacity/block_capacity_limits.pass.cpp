@@ -27,13 +27,12 @@
 
 #include "min_allocator.h"
 #include "sized_allocator.h"
-#include "test_macros.h"
 
 template <class H>
 constexpr bool test_static_limits() {
-  ASSERT_NOEXCEPT(H::block_capacity_default_limits());
-  ASSERT_NOEXCEPT(H::block_capacity_hard_limits());
-  ASSERT_NOEXCEPT(H::is_within_hard_limits(std::hive_limits(1, 1)));
+  static_assert(noexcept(H::block_capacity_default_limits()));
+  static_assert(noexcept(H::block_capacity_hard_limits()));
+  static_assert(noexcept(H::is_within_hard_limits(std::hive_limits(1, 1))));
 
   std::same_as<std::hive_limits> decltype(auto) hard = H::block_capacity_hard_limits();
   std::same_as<std::hive_limits> decltype(auto) def  = H::block_capacity_default_limits();
@@ -66,7 +65,7 @@ constexpr bool test_static_limits() {
 
 template <class H>
 void test_current_limits() {
-  ASSERT_NOEXCEPT(std::declval<const H&>().block_capacity_limits());
+  static_assert(noexcept(std::declval<const H&>().block_capacity_limits()));
 
   const H h;
   std::same_as<std::hive_limits> decltype(auto) l = h.block_capacity_limits();

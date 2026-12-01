@@ -23,8 +23,6 @@
 #include <hive>
 #include <type_traits>
 
-#include "test_macros.h"
-
 static_assert(std::is_same_v<decltype(std::hive_limits::min), std::size_t>);
 static_assert(std::is_same_v<decltype(std::hive_limits::max), std::size_t>);
 static_assert(std::is_nothrow_constructible_v<std::hive_limits, std::size_t, std::size_t>);

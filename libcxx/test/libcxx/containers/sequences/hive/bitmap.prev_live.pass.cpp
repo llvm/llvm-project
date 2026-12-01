@@ -19,7 +19,6 @@
 #include <hive>
 
 #include "bitmap_fixture.h"
-#include "test_macros.h"
 
 // Empty block: every query lands on the capacity.
 constexpr void test_empty_block() {

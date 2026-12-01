@@ -19,7 +19,6 @@
 #include <hive>
 
 #include "bitmap_fixture.h"
-#include "test_macros.h"
 
 // Marks as emplace will: the bit, then the size, with the invariants checked after each step.
 template <std::size_t Cap>

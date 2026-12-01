@@ -19,7 +19,6 @@
 #include <hive>
 
 #include "bitmap_fixture.h"
-#include "test_macros.h"
 
 using It  = std::__hive_iterator<int, void*, false>;
 using CIt = std::__hive_iterator<int, void*, true>;

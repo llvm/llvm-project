@@ -44,8 +44,8 @@ private:
   using __block_capacity _LIBCPP_NODEBUG = __hive_block_capacity<_Tp, __void_ptr, typename __alloc_traits::size_type>;
   using __storage _LIBCPP_NODEBUG        = __hive_storage<_Tp, _Allocator>;
 
-  static_assert(__check_valid_allocator<_Allocator>::value, "");
-  static_assert(is_same<typename _Allocator::value_type, _Tp>::value,
+  static_assert(__check_valid_allocator<_Allocator>::value);
+  static_assert(is_same_v<typename _Allocator::value_type, _Tp>,
                 "Allocator::value_type must be same type as value_type");
   static_assert(__block_capacity::__hard_max >= __block_capacity::__hard_min,
                 "Allocator::size_type cannot represent the size of an element block that holds one element");

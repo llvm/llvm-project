@@ -19,8 +19,6 @@
 #include <hive>
 #include <memory>
 
-#include "test_macros.h"
-
 using Storage = std::__hive_storage<int, std::allocator<int>>;
 
 // An empty storage asks for the minimum, rounded up to whole words within the maximum.

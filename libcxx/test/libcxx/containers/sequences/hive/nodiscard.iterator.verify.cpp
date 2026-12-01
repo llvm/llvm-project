@@ -15,10 +15,8 @@
 
 #include <hive>
 
-#include "test_macros.h"
-
 void test() {
-  typedef std::hive<int> Container;
+  using Container = std::hive<int>;
   Container c;
   c.insert(1);
   Container::iterator it        = c.begin();

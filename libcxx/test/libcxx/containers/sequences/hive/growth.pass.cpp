@@ -20,8 +20,6 @@
 #include <utility>
 #include <vector>
 
-#include "test_macros.h"
-
 // Inserts elements one by one and checks the capacity after the counts given.
 void check_growth(std::hive_limits limits, const std::vector<std::pair<std::size_t, std::size_t>>& after) {
   std::hive<int> h(limits);

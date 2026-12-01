@@ -26,7 +26,7 @@
 #include <__memory/construct_at.h>
 #include <__memory/pointer_traits.h>
 #include <__memory/uninitialized_algorithms.h>
-#include <__type_traits/is_trivially_destructible.h>
+#include <__type_traits/is_destructible.h>
 #include <__utility/exchange.h>
 #include <__utility/forward.h>
 #include <__utility/pair.h>

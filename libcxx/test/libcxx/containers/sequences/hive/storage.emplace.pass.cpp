@@ -21,7 +21,6 @@
 
 #include "min_allocator.h"
 #include "test_allocator.h"
-#include "test_macros.h"
 
 template <class T, class A>
 using Storage = std::__hive_storage<T, A>;

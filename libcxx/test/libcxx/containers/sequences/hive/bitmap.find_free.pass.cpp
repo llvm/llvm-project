@@ -18,7 +18,6 @@
 #include <hive>
 
 #include "bitmap_fixture.h"
-#include "test_macros.h"
 
 // A block fresh from __reset gives slot 0.
 template <std::size_t Cap>

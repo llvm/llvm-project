@@ -26,7 +26,6 @@
 #include "MoveOnly.h"
 #include "min_allocator.h"
 #include "test_allocator.h"
-#include "test_macros.h"
 
 struct Pair {
   int a;

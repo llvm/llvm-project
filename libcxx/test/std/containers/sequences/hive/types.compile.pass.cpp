@@ -19,7 +19,6 @@
 #include <type_traits>
 
 #include "min_allocator.h"
-#include "test_macros.h"
 
 template <class T, class Alloc>
 void test() {
