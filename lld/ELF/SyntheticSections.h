@@ -753,6 +753,7 @@ public:
   void addSymbols();
   void addEntry(Symbol &sym);
   size_t getNumEntries() const { return entries.size(); }
+  virtual uint64_t getEntryOffset(uint32_t idx) const;
 
   size_t headerSize;
 

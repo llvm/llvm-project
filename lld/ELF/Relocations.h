@@ -105,6 +105,8 @@ enum RelExpr {
   RE_RISCV_ADD,
   RE_RISCV_LEB128,
   RE_RISCV_PC_INDIRECT,
+  // Minus the address of the call in a SPARC64 PLT entry from .PLT32768 on.
+  RE_SPARC_LARGE_PLT,
   // Same as R_PC but with page-aligned semantics.
   RE_LOONGARCH_PAGE_PC,
   // Same as R_PLT_PC but with page-aligned semantics.
