@@ -126,15 +126,14 @@ define void @deinterleave_i32_uitofp(ptr %src) {
 ; CHECK-LABEL: deinterleave_i32_uitofp:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    ptrue p0.s
-; CHECK-NEXT:    ld2w { z0.s, z1.s }, p0/z, [x0]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-NEXT:    ld2w { z1.s, z2.s }, p0/z, [x0]
 ; CHECK-NEXT:    ptrue p0.d
-; CHECK-NEXT:    uunpkhi z2.d, z0.s
-; CHECK-NEXT:    uunpklo z0.d, z0.s
-; CHECK-NEXT:    uzp1 z1.d, z0.d, z2.d
-; CHECK-NEXT:    uzp2 z0.d, z0.d, z2.d
-; CHECK-NEXT:    ucvtf z1.d, p0/m, z1.s
+; CHECK-NEXT:    trn1 z3.s, z1.s, z0.s
+; CHECK-NEXT:    trn2 z0.s, z1.s, z0.s
+; CHECK-NEXT:    ucvtf z3.d, p0/m, z3.s
 ; CHECK-NEXT:    ucvtf z0.d, p0/m, z0.s
-; CHECK-NEXT:    // fake_use: $z1
+; CHECK-NEXT:    // fake_use: $z3
 ; CHECK-NEXT:    // fake_use: $z0
 ; CHECK-NEXT:    ret
 entry:
