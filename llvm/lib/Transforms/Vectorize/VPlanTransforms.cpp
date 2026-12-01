@@ -5454,16 +5454,19 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
       ExitSearch,
       m_Select(m_VPValue(Cond), m_Specific(ExitSearch), m_Specific(RdxPhi)));
 
+  VPBuilder Builder(WidenRecipe);
   if (Link.Blend) {
+    // Link.Blend selects between WidenRecipe and the previous value, so
+    // Accumulator, ExtendedOp, and Cond are all defined at this point.
+    Builder.setInsertPoint(Link.Blend);
     std::optional<unsigned> BlendReductionIdx =
         getBlendReductionUpdateValueIdx(Link.Blend);
     assert(BlendReductionIdx &&
            Link.Blend->getIncomingValue(*BlendReductionIdx) == WidenRecipe &&
            "Expected blend to contain the reduction update");
     VPValue *BlendCond = Link.Blend->getMask(*BlendReductionIdx);
-    Cond = ExitValue ? VPBuilder(WidenRecipe)
-                           .createLogicalAnd(Cond, BlendCond,
-                                             WidenRecipe->getDebugLoc())
+    Cond = ExitValue ? Builder.createLogicalAnd(Cond, BlendCond,
+                                                WidenRecipe->getDebugLoc())
                      : BlendCond;
   }
 
@@ -5483,13 +5486,12 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
   Type *PhiType = RdxPhi->getScalarType();
   RecurKind RdxKind =
       PhiType->isFloatingPointTy() ? RecurKind::FAdd : RecurKind::Add;
-  auto *PartialRed = new VPReductionRecipe(
+  auto *PartialRed = Builder.insert(new VPReductionRecipe(
       RdxKind,
       RdxKind == RecurKind::FAdd ? WidenRecipe->getFastMathFlagsOrNone()
                                  : FastMathFlags(),
       WidenRecipe->getUnderlyingInstr(), Accumulator, ExtendedOp, Cond,
-      RdxUnordered{/*VFScaleFactor=*/Link.ScaleFactor});
-  PartialRed->insertBefore(WidenRecipe);
+      RdxUnordered{/*VFScaleFactor=*/Link.ScaleFactor}));
 
   if (ExitValue)
     ExitValue->replaceAllUsesWith(PartialRed);
@@ -5498,8 +5500,8 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
   WidenRecipe->replaceAllUsesWith(PartialRed);
 
   // For cost-model purposes, fold this into a VPExpression.
-  VPExpressionRecipe *E = createPartialReductionExpression(PartialRed);
-  E->insertBefore(WidenRecipe);
+  VPExpressionRecipe *E =
+      Builder.insert(createPartialReductionExpression(PartialRed));
   PartialRed->replaceAllUsesWith(E);
 }
 

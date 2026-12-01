@@ -6615,24 +6615,6 @@ static bool isGuaranteedNotToBeUndefOrPoison(
         isa<ConstantPointerNull>(C) || isa<Function>(C) || isa<ConstantData>(C))
       return true;
 
-    // Limit constexpr GEPs to just two operands for simplicity, since when the
-    // GEP has a inbounds/nuw flags we need to ensure that every addition to the
-    // underlying object will stay inbound and not wrap.
-    const Value *BaseObj;
-    const APInt *BaseOff;
-    if (C && CtxI &&
-        match(C, m_PtrAdd(CtxI->getDataLayout(), m_Value(BaseObj),
-                          m_APInt(BaseOff)))) {
-      const GlobalVariable *GV = dyn_cast<GlobalVariable>(BaseObj);
-      // Exclude global variables with absolute symbol refs or external weak
-      // linkage because these could be null.
-      if (GV && !GV->isAbsoluteSymbolRef() && !GV->hasExternalWeakLinkage() &&
-          BaseOff->sge(0) &&
-          BaseOff->slt(GV->getGlobalSize(CtxI->getDataLayout()))) {
-        return true;
-      }
-    }
-
     if (C->getType()->isVectorTy() || C->getType()->isAggregateType()) {
       if (isa<ConstantExpr>(C)) {
         // Scalable vectors can use a ConstantExpr to build a splat.
