@@ -1709,96 +1709,55 @@ bool RISCVLegalizerInfo::legalizeBitreverse(MachineInstr &MI,
   return true;
 }
 
-static std::optional<LLT>
-getSmallestVectorTypeForIndex(LLT VecTy, unsigned MaxIdx,
-                              const RISCVSubtarget &Subtarget) {
-  MVT VecVT = getMVTForLLT(VecTy);
-  assert(VecVT.isScalableVector());
-  const unsigned EltSize = VecVT.getScalarSizeInBits();
-  const unsigned VectorBitsMin = Subtarget.getRealMinVLen();
-  const unsigned MinVLMAX = VectorBitsMin / EltSize;
-  MVT SmallerVT;
-  if (MaxIdx < MinVLMAX)
-    SmallerVT = RISCVTargetLowering::getM1VT(VecVT);
-  else if (MaxIdx < MinVLMAX * 2)
-    SmallerVT =
-        RISCVTargetLowering::getM1VT(VecVT).getDoubleNumVectorElementsVT();
-  else if (MaxIdx < MinVLMAX * 4)
-    SmallerVT = RISCVTargetLowering::getM1VT(VecVT)
-                    .getDoubleNumVectorElementsVT()
-                    .getDoubleNumVectorElementsVT();
-  if (!SmallerVT.isValid() || !VecVT.bitsGT(SmallerVT))
-    return std::nullopt;
-  return getLLTForMVT(SmallerVT);
-}
-
 bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
-                                                 LegalizerHelper &Helper,
                                                  MachineIRBuilder &MIB) const {
-  MachineOperand &Dst = MI.getOperand(0); // Destination vector
-  MachineOperand &Src = MI.getOperand(1); // Source vector
-  MachineOperand &Elt = MI.getOperand(2); // Element to insert
-  MachineOperand &Idx = MI.getOperand(3); // Index to insert at
+  Register Dst = MI.getOperand(0).getReg();
+  Register Src = MI.getOperand(1).getReg();
+  Register Elt = MI.getOperand(2).getReg();
+  Register Idx = MI.getOperand(3).getReg();
   MachineRegisterInfo &MRI = *MIB.getMRI();
+  LLT VecTy = MRI.getType(Dst);
 
-  Register Vec = Src.getReg();
+  // Scalar moves only operate on a single vector register. Build them with
+  // LMUL <= 1 here so instruction selection does not depend on an optional
+  // post-legalizer combine, including at -O0.
+  LLT MoveTy = VecTy;
+  if (TypeSize::isKnownGT(VecTy.getSizeInBits(),
+                          getLMUL1Ty(VecTy).getSizeInBits()))
+    MoveTy = getLMUL1Ty(VecTy);
+  bool NeedSubvector = MoveTy != VecTy;
 
-  LLT OrigVecTy = MRI.getType(Vec);
-  LLT ContainerTy = OrigVecTy;
+  auto [Mask, VL] = buildDefaultVLOps(VecTy, MIB, MRI);
 
-  // If we know the index we're going to insert at, we can shrink Vec so that
-  // we're performing the scalar inserts and slideup on a smaller LMUL.
-  std::optional<unsigned> AlignedIdx;
-  if (auto IdxConst = getIConstantVRegValWithLookThrough(Idx.getReg(), MRI)) {
-    unsigned IdxVal = IdxConst->Value.getZExtValue();
-
-    // Do we know an upper bound on LMUL?
-    if (auto ShrunkTy = getSmallestVectorTypeForIndex(OrigVecTy, IdxVal, STI)) {
-      ContainerTy = *ShrunkTy;
-      AlignedIdx = 0;
-    }
-
-    if (AlignedIdx)
-      Vec = MIB.buildExtractSubvector(ContainerTy, Src, *AlignedIdx).getReg(0);
+  // TODO: i64 in rv32.
+  if (auto IdxConst = getIConstantVRegValWithLookThrough(Idx, MRI);
+      IdxConst && IdxConst->Value.isZero()) {
+    Register Passthru = Src;
+    if (NeedSubvector)
+      Passthru = MIB.buildExtractSubvector(MoveTy, Src, 0).getReg(0);
+    Register MoveDst =
+        NeedSubvector ? MRI.createGenericVirtualRegister(MoveTy) : Dst;
+    MIB.buildInstr(RISCV::G_VMV_S_VL, {MoveDst}, {Passthru, Elt, VL});
+    // Preserve the original vector outside the first register.
+    if (NeedSubvector)
+      MIB.buildInsertSubvector(Dst, Src, MoveDst, 0);
+    MI.eraseFromParent();
+    return true;
   }
 
-  // TODO: i64 in rv32
+  auto Move = MIB.buildInstr(RISCV::G_VMV_S_VL, {MoveTy},
+                             {MIB.buildUndef(MoveTy), Elt, VL});
+  Register InsertVec = Move.getReg(0);
+  if (NeedSubvector)
+    InsertVec = MIB.buildInsertSubvector(VecTy, MIB.buildUndef(VecTy), Move, 0)
+                    .getReg(0);
 
-  auto [Mask, VL] = buildDefaultVLOps(ContainerTy, MIB, MRI);
-
-  if (auto IdxConst = getIConstantVRegValWithLookThrough(Idx.getReg(), MRI)) {
-    unsigned IdxVal = IdxConst->Value.getZExtValue();
-    // For zero index, only need vmv.
-    if (IdxVal == 0) {
-      auto VMVOp =
-          MIB.buildInstr(RISCV::G_VMV_S_VL, {ContainerTy}, {Vec, Elt, VL});
-      if (AlignedIdx)
-        VMVOp = MIB.buildInsertSubvector(OrigVecTy, Src, VMVOp, *AlignedIdx);
-      VMVOp->getOperand(0).setReg(Dst.getReg());
-      MI.eraseFromParent();
-      return true;
-    }
-  }
-
-  auto VMVOp = MIB.buildInstr(RISCV::G_VMV_S_VL, {ContainerTy},
-                              {MIB.buildUndef(ContainerTy), Elt, VL});
-
-  // InsertVL
-  const LLT sXLen = LLT::scalar(STI.getXLen());
-  auto CstOne = MIB.buildConstant(sXLen, 1);
-  auto Add = MIB.buildAdd(sXLen, Idx, CstOne);
-
-  // Build Slide
-  unsigned Policy = RISCVVType::TAIL_UNDISTURBED_MASK_UNDISTURBED;
-
-  auto Slideup = MIB.buildInstr(RISCV::G_VSLIDEUP_VL, {ContainerTy},
-                                {Vec, VMVOp, Idx, Mask, Add})
-                     .addImm(Policy);
-
-  if (AlignedIdx)
-    Slideup = MIB.buildInsertSubvector(OrigVecTy, Src, Slideup, *AlignedIdx);
-
-  Slideup->getOperand(0).setReg(Dst.getReg());
+  // With VL = Idx + 1, slideup only copies element zero of InsertVec. Keep
+  // the full destination vector type and preserve all other source elements.
+  auto InsertVL = MIB.buildAdd(iXLen, Idx, MIB.buildConstant(iXLen, 1));
+  MIB.buildInstr(RISCV::G_VSLIDEUP_VL, {Dst},
+                 {Src, InsertVec, Idx, Mask, InsertVL})
+      .addImm(RISCVVType::TAIL_UNDISTURBED_MASK_UNDISTURBED);
 
   MI.eraseFromParent();
   return true;
@@ -2118,7 +2077,7 @@ bool RISCVLegalizerInfo::legalizeCustom(
   case TargetOpcode::G_STORE:
     return legalizeLoadStore(MI, Helper, MIRBuilder);
   case TargetOpcode::G_INSERT_VECTOR_ELT:
-    return legalizeInsertVectorElt(MI, Helper, MIRBuilder);
+    return legalizeInsertVectorElt(MI, MIRBuilder);
   }
 
   llvm_unreachable("expected switch to return");

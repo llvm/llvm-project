@@ -1344,6 +1344,26 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
     return true;
 
   switch (Opc) {
+  case RISCV::G_VFMV_S_F_VL: {
+    // RV32 i64 values can live in FPR64, but their integer LLTs do not
+    // match the imported floating-point scalar move patterns.
+    LLT VecTy = MRI->getType(MI.getOperand(0).getReg());
+    if (STI.is64Bit() || VecTy.getElementType() != LLT::integer(64))
+      return false;
+
+    auto Move =
+        BuildMI(*MI.getParent(), MI, MI.getDebugLoc(),
+                TII.get(RISCV::PseudoVFMV_S_FPR64), MI.getOperand(0).getReg())
+            .add(MI.getOperand(1))
+            .add(MI.getOperand(2));
+    auto VLOpFn = renderVLOp(MI.getOperand(3));
+    for (auto &RenderVL : *VLOpFn)
+      RenderVL(Move);
+    Move.addImm(Log2_32(VecTy.getScalarSizeInBits()));
+    MI.eraseFromParent();
+    constrainSelectedInstRegOperands(*Move, TII, TRI, RBI);
+    return true;
+  }
   case TargetOpcode::G_BITCAST:
   case TargetOpcode::G_ANYEXT:
   case TargetOpcode::G_PTRTOINT:

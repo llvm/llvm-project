@@ -673,9 +673,9 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 16 x i8>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i8) = G_TRUNC [[C]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i8>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i8>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 16 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i8>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i8>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 8 x i8>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[TRUNC]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 16 x i8>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 8 x i8>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 16 x i8>)
@@ -696,9 +696,9 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 16 x i8>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i8) = G_TRUNC [[C]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i8>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i8>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 16 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i8>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i8>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 8 x i8>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[TRUNC]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 16 x i8>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 8 x i8>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 16 x i8>)
@@ -726,10 +726,12 @@ body:             |
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 16 x i8>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
     ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 16 x i1>) = G_VMSET_VL [[C]](i32)
-    ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 16 x i8>) = G_VMV_S_VL [[DEF]], [[TRUNC]], [[C]](i32)
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:_(<vscale x 8 x i8>) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 8 x i8>) = G_VMV_S_VL [[DEF1]], [[TRUNC]], [[C]](i32)
+    ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 16 x i8>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 8 x i8>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
     ; CHECK-NEXT: [[ADD:%[0-9]+]]:_(i32) = G_ADD [[COPY1]], [[C1]]
-    ; CHECK-NEXT: [[VSLIDEUP_VL:%[0-9]+]]:_(<vscale x 16 x i8>) = G_VSLIDEUP_VL [[DEF]], [[VMV_S_VL]], [[COPY1]](i32), [[VMSET_VL]](<vscale x 16 x i1>), [[ADD]](i32), 0
+    ; CHECK-NEXT: [[VSLIDEUP_VL:%[0-9]+]]:_(<vscale x 16 x i8>) = G_VSLIDEUP_VL [[DEF]], [[INSERT_SUBVECTOR]], [[COPY1]](i32), [[VMSET_VL]](<vscale x 16 x i1>), [[ADD]](i32), 0
     ; CHECK-NEXT: $v8m2 = COPY [[VSLIDEUP_VL]](<vscale x 16 x i8>)
     ; CHECK-NEXT: PseudoRET implicit $v8m2
     %2:_(i32) = COPY $x10
@@ -985,9 +987,9 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 8 x i16>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[C]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i16>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i16>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 4 x i16>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[TRUNC]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i16>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 4 x i16>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i16>)
@@ -1008,9 +1010,9 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 8 x i16>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[C]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i16>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i16>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 4 x i16>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[TRUNC]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i16>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 4 x i16>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i16>)
@@ -1035,9 +1037,9 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $x10
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[COPY]](i32)
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 8 x i16>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i16>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i16>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 4 x i16>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[TRUNC]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i16>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 4 x i16>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i16>)
@@ -1059,9 +1061,9 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 16 x i16>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[C]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i16>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 16 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i16>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 4 x i16>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[TRUNC]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 16 x i16>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 4 x i16>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 16 x i16>)
@@ -1082,9 +1084,9 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 16 x i16>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[C]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i16>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 16 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i16>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 4 x i16>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[TRUNC]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 16 x i16>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 4 x i16>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 16 x i16>)
@@ -1109,9 +1111,9 @@ body:             |
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $x10
     ; CHECK-NEXT: [[TRUNC:%[0-9]+]]:_(i16) = G_TRUNC [[COPY]](i32)
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 16 x i16>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i16>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 16 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i16>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i16>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 4 x i16>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[TRUNC]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 16 x i16>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 4 x i16>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 16 x i16>)
@@ -1282,9 +1284,9 @@ body:             |
     ; CHECK-LABEL: name: insertelement_nxv4i32_0
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 4 x i32>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i32>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i32>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[C]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 4 x i32>)
@@ -1303,8 +1305,8 @@ body:             |
     ; CHECK-LABEL: name: insertelement_nxv4i32_1
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 4 x i32>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i32>), 0
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[C]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 4 x i32>)
@@ -1328,9 +1330,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $x10
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 4 x i32>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i32>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i32>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[COPY]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 4 x i32>)
@@ -1350,9 +1352,9 @@ body:             |
     ; CHECK-LABEL: name: insertelement_nxv8i32_0
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 8 x i32>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i32>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i32>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[C]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i32>)
@@ -1371,8 +1373,8 @@ body:             |
     ; CHECK-LABEL: name: insertelement_nxv8i32_1
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 8 x i32>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i32>), 0
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[C]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i32>)
@@ -1396,9 +1398,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $x10
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 8 x i32>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i32>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i32>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[COPY]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i32>)
@@ -1418,9 +1420,9 @@ body:             |
     ; CHECK-LABEL: name: insertelement_nxv16i32_0
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 16 x i32>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i32>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 16 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i32>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[C]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 16 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m8 = COPY [[INSERT_SUBVECTOR]](<vscale x 16 x i32>)
@@ -1439,8 +1441,8 @@ body:             |
     ; CHECK-LABEL: name: insertelement_nxv16i32_1
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 16 x i32>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 16 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i32>), 0
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[C]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 16 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m8 = COPY [[INSERT_SUBVECTOR]](<vscale x 16 x i32>)
@@ -1464,9 +1466,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $x10
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 16 x i32>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i32>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 16 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 16 x i32>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[COPY]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 16 x i32>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m8 = COPY [[INSERT_SUBVECTOR]](<vscale x 16 x i32>)
@@ -1490,9 +1492,9 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 4 x i32>) = COPY $v8m2
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $x10
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[COPY]](<vscale x 4 x i32>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[COPY]](<vscale x 4 x i32>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[COPY1]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i32>) = G_INSERT_SUBVECTOR [[COPY]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 4 x i32>)
@@ -1582,9 +1584,9 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 2 x i64>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 2 x i64>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 2 x i64>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i64>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 2 x i64>)
@@ -1605,8 +1607,8 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 2 x i64>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 2 x i64>), 0
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i64>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 2 x i64>)
@@ -1632,9 +1634,9 @@ body:             |
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $x11
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[COPY]](i32), [[COPY1]](i32)
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 2 x i64>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 2 x i64>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 2 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 2 x i64>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i64>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m2 = COPY [[INSERT_SUBVECTOR]](<vscale x 2 x i64>)
@@ -1657,9 +1659,9 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 4 x i64>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i64>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i64>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i64>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 4 x i64>)
@@ -1680,8 +1682,8 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 4 x i64>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i64>), 0
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i64>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 4 x i64>)
@@ -1707,9 +1709,9 @@ body:             |
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $x11
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[COPY]](i32), [[COPY1]](i32)
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 4 x i64>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i64>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 4 x i64>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i64>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 4 x i64>)
@@ -1732,9 +1734,9 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 8 x i64>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i64>), 0
     ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C1]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i64>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C1]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i64>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m8 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i64>)
@@ -1755,8 +1757,8 @@ body:             |
     ; CHECK: [[DEF:%[0-9]+]]:_(<vscale x 8 x i64>) = G_IMPLICIT_DEF
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[C]](i32), [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i64>), 0
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i64>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m8 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i64>)
@@ -1782,9 +1784,9 @@ body:             |
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $x11
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[COPY]](i32), [[COPY1]](i32)
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 8 x i64>) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i64>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[DEF]](<vscale x 8 x i64>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i64>) = G_INSERT_SUBVECTOR [[DEF]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m8 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i64>)
@@ -1812,9 +1814,9 @@ body:             |
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $x10
     ; CHECK-NEXT: [[COPY2:%[0-9]+]]:_(i32) = COPY $x11
     ; CHECK-NEXT: [[MV:%[0-9]+]]:_(i64) = G_MERGE_VALUES [[COPY1]](i32), [[COPY2]](i32)
-    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[COPY]](<vscale x 4 x i64>), 0
     ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
-    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 1 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 4 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 1 x i64>) = G_EXTRACT_SUBVECTOR [[COPY]](<vscale x 4 x i64>), 0
     ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 1 x i64>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[MV]], [[C]](i32)
     ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 4 x i64>) = G_INSERT_SUBVECTOR [[COPY]], [[VMV_S_VL]](<vscale x 1 x i64>), 0
     ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 4 x i64>)
@@ -1826,5 +1828,62 @@ body:             |
     %5:_(i32) = G_CONSTANT i32 0
     %4:_(<vscale x 4 x i64>) = G_INSERT_VECTOR_ELT %0, %1(i64), %5(i32)
     $v8m4 = COPY %4(<vscale x 4 x i64>)
+    PseudoRET implicit $v8m4
+...
+---
+name:            insertelement_nxv8i32_passthru_zero
+legalized:       false
+body:             |
+  bb.0.entry:
+    liveins: $x10, $v8m4
+
+    ; CHECK-LABEL: name: insertelement_nxv8i32_passthru_zero
+    ; CHECK: liveins: $x10, $v8m4
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 8 x i32>) = COPY $v8m4
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $x10
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[EXTRACT_SUBVECTOR:%[0-9]+]]:_(<vscale x 2 x i32>) = G_EXTRACT_SUBVECTOR [[COPY]](<vscale x 8 x i32>), 0
+    ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[EXTRACT_SUBVECTOR]], [[COPY1]], [[C]](i32)
+    ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i32>) = G_INSERT_SUBVECTOR [[COPY]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
+    ; CHECK-NEXT: $v8m4 = COPY [[INSERT_SUBVECTOR]](<vscale x 8 x i32>)
+    ; CHECK-NEXT: PseudoRET implicit $v8m4
+    %0:_(<vscale x 8 x i32>) = COPY $v8m4
+    %2:_(i32) = COPY $x10
+    %3:_(i32) = G_CONSTANT i32 0
+    %4:_(<vscale x 8 x i32>) = G_INSERT_VECTOR_ELT %0, %2(i32), %3(i32)
+    $v8m4 = COPY %4(<vscale x 8 x i32>)
+    PseudoRET implicit $v8m4
+...
+---
+name:            insertelement_nxv8i32_passthru_idx
+legalized:       false
+body:             |
+  bb.0.entry:
+    liveins: $x10, $x11, $v8m4
+
+    ; CHECK-LABEL: name: insertelement_nxv8i32_passthru_idx
+    ; CHECK: liveins: $x10, $x11, $v8m4
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<vscale x 8 x i32>) = COPY $v8m4
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i32) = COPY $x10
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:_(i32) = COPY $x11
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 -1
+    ; CHECK-NEXT: [[VMSET_VL:%[0-9]+]]:_(<vscale x 8 x i1>) = G_VMSET_VL [[C]](i32)
+    ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(<vscale x 2 x i32>) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[VMV_S_VL:%[0-9]+]]:_(<vscale x 2 x i32>) = G_VMV_S_VL [[DEF]], [[COPY1]], [[C]](i32)
+    ; CHECK-NEXT: [[DEF1:%[0-9]+]]:_(<vscale x 8 x i32>) = G_IMPLICIT_DEF
+    ; CHECK-NEXT: [[INSERT_SUBVECTOR:%[0-9]+]]:_(<vscale x 8 x i32>) = G_INSERT_SUBVECTOR [[DEF1]], [[VMV_S_VL]](<vscale x 2 x i32>), 0
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; CHECK-NEXT: [[ADD:%[0-9]+]]:_(i32) = G_ADD [[COPY2]], [[C1]]
+    ; CHECK-NEXT: [[VSLIDEUP_VL:%[0-9]+]]:_(<vscale x 8 x i32>) = G_VSLIDEUP_VL [[COPY]], [[INSERT_SUBVECTOR]], [[COPY2]](i32), [[VMSET_VL]](<vscale x 8 x i1>), [[ADD]](i32), 0
+    ; CHECK-NEXT: $v8m4 = COPY [[VSLIDEUP_VL]](<vscale x 8 x i32>)
+    ; CHECK-NEXT: PseudoRET implicit $v8m4
+    %0:_(<vscale x 8 x i32>) = COPY $v8m4
+    %2:_(i32) = COPY $x10
+    %3:_(i32) = COPY $x11
+    %4:_(<vscale x 8 x i32>) = G_INSERT_VECTOR_ELT %0, %2(i32), %3(i32)
+    $v8m4 = COPY %4(<vscale x 8 x i32>)
     PseudoRET implicit $v8m4
 ...
