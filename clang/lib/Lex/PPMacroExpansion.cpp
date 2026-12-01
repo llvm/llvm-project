@@ -1222,6 +1222,13 @@ static bool EvaluateHasIncludeCommon(Token &Tok, IdentifierInfo *II,
   if (Filename.empty())
     return false;
 
+  // Like GCC, do not look up the file in an operand whose value is not used,
+  // such as the right-hand side of '0 &&'.  Besides saving the file system
+  // access, this keeps a file that is never used out of the dependency
+  // output.
+  if (PP.isInUnevaluatedPPOperand())
+    return false;
+
   // Passing this to LookupFile forces header search to check whether the found
   // file belongs to a module. Skipping that check could incorrectly mark
   // modular header as textual, causing issues down the line.
@@ -1305,6 +1312,12 @@ EmbedResult Preprocessor::EvaluateHasEmbed(Token &Tok, IdentifierInfo *II) {
       this->GetIncludeFilenameSpelling(FilenameTok.getLocation(), Filename);
   // If GetIncludeFilenameSpelling set the start ptr to null, there was an
   // error.
+
+  // Like GCC, do not look up the resource in an operand whose value is not
+  // used, such as the right-hand side of '0 &&'.
+  if (isInUnevaluatedPPOperand())
+    return EmbedResult::NotFound;
+
   OptionalFileEntryRef MaybeFileEntry =
       this->LookupEmbedFile(Filename, isAngled, false);
   if (Callbacks) {
