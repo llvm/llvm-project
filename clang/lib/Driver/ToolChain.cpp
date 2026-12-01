@@ -460,6 +460,30 @@ static void getRISCVMultilibFlags(const Driver &D, const llvm::Triple &Triple,
             Args.getLastArgNoClaim(options::OPT_mcf_branch_label_scheme_EQ))
       Result.push_back(SchemeArg->getAsString(Args));
   }
+
+  std::vector<StringRef> Features;
+  riscv::getRISCVTargetFeatures(D, Triple, Args, Features);
+  const auto UnifiedFeatures = tools::unifyTargetFeatures(Features);
+  llvm::DenseSet<StringRef> FeatureSet(UnifiedFeatures.begin(),
+                                       UnifiedFeatures.end());
+
+  if (FeatureSet.contains("+unaligned-scalar-mem"))
+    Result.push_back("-mno-scalar-strict-align");
+  else
+    Result.push_back("-mscalar-strict-align");
+
+  if (FeatureSet.contains("+unaligned-vector-mem"))
+    Result.push_back("-mno-vector-strict-align");
+  else
+    Result.push_back("-mvector-strict-align");
+
+  StringRef CodeModel = "small";
+  if (const Arg *A = Args.getLastArgNoClaim(options::OPT_mcmodel_EQ))
+    CodeModel = llvm::StringSwitch<StringRef>(A->getValue())
+                    .Case("medlow", "small")
+                    .Case("medany", "medium")
+                    .Default(A->getValue());
+  Result.push_back(("-mcmodel=" + CodeModel).str());
 }
 
 Multilib::flags_list
