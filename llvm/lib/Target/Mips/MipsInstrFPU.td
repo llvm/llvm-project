@@ -624,8 +624,13 @@ let AdditionalPredicates = [NotInMicroMips] in {
 
 let AdditionalPredicates = [NotInMicroMips], mayRaiseFPException = 1, Uses = [FCR31] in {
   def FSQRT_S : MMRel, StdMMR6Rel, ABSS_FT<"sqrt.s", FGR32Opnd, FGR32Opnd,
-                any_fsqrt>, ABSS_FM<0x4, 16>, ISA_MIPS2;
+                any_fsqrt>, ABSS_FM<0x4, 16>, ISA_MIPS2_NOT_R5900;
   defm FSQRT : ABSS_M<"sqrt.d", any_fsqrt>, ABSS_FM<0x4, 17>, ISA_MIPS2;
+
+  // The R5900 sqrt.s reads its operand from the ft field.
+  let DecoderNamespace = "R5900" in
+  def FSQRT_S_R5900 : ABSS_FT<"sqrt.s", FGR32Opnd, FGR32Opnd, any_fsqrt>,
+                      SQRT_S_R5900_FM, ISA_R5900;
 }
 
 // The odd-numbered registers are only referenced when doing loads,
