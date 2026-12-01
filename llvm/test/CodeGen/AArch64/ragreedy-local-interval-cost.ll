@@ -30,8 +30,8 @@ define dso_local void @run_test() local_unnamed_addr uwtable {
 ; CHECK-NEXT:    add x14, x14, :lo12:B+48
 ; CHECK-NEXT:    mov x8, xzr
 ; CHECK-NEXT:    mov w9, #8 // =0x8
-; CHECK-NEXT:    adrp x10, A
-; CHECK-NEXT:    add x10, x10, :lo12:A
+; CHECK-NEXT:    adrp x10, A+128
+; CHECK-NEXT:    add x10, x10, :lo12:A+128
 ; CHECK-NEXT:    mov x11, xzr
 ; CHECK-NEXT:    // implicit-def: $q7
 ; CHECK-NEXT:    mov x12, xzr
@@ -70,13 +70,13 @@ define dso_local void @run_test() local_unnamed_addr uwtable {
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    ldr x18, [x8]
 ; CHECK-NEXT:    ldr x15, [x8]
-; CHECK-NEXT:    add x5, x10, x11
+; CHECK-NEXT:    mov v7.16b, v1.16b
 ; CHECK-NEXT:    ldr x16, [x9]
 ; CHECK-NEXT:    ldr x14, [x14, #8]
-; CHECK-NEXT:    mov v7.16b, v1.16b
+; CHECK-NEXT:    mov v24.16b, v19.16b
 ; CHECK-NEXT:    mul x1, x18, x15
 ; CHECK-NEXT:    ldr x2, [x13], #64
-; CHECK-NEXT:    ldr x5, [x5, #128]
+; CHECK-NEXT:    ldr x5, [x10, x11]
 ; CHECK-NEXT:    stp q29, q23, [sp] // 32-byte Folded Spill
 ; CHECK-NEXT:    mov v29.16b, v15.16b
 ; CHECK-NEXT:    mul x0, x18, x18
@@ -102,15 +102,14 @@ define dso_local void @run_test() local_unnamed_addr uwtable {
 ; CHECK-NEXT:    stp q4, q10, [sp, #32] // 32-byte Folded Spill
 ; CHECK-NEXT:    mov v10.16b, v17.16b
 ; CHECK-NEXT:    mov v17.16b, v3.16b
-; CHECK-NEXT:    mov v24.16b, v19.16b
+; CHECK-NEXT:    mov v19.16b, v5.16b
 ; CHECK-NEXT:    mul x18, x18, x5
 ; CHECK-NEXT:    mov v15.d[1], x17
-; CHECK-NEXT:    mov v19.16b, v5.16b
-; CHECK-NEXT:    mov v0.d[1], x1
 ; CHECK-NEXT:    add x11, x11, #8
+; CHECK-NEXT:    mov v0.d[1], x1
+; CHECK-NEXT:    cmp x11, #64
 ; CHECK-NEXT:    add x12, x12, #1
 ; CHECK-NEXT:    mul x6, x15, x15
-; CHECK-NEXT:    cmp x11, #64
 ; CHECK-NEXT:    fmov d1, x4
 ; CHECK-NEXT:    mul x7, x15, x5
 ; CHECK-NEXT:    fmov d2, x18
