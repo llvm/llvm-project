@@ -3705,7 +3705,7 @@ llvm::Error ProcessGDBRemote::DoDisableBreakpointSite(BreakpointSite &bp_site) {
   return llvm::Error::success();
 }
 
-Process::BreakpointUpdateGuard ProcessGDBRemote::HoldForBreakpointUpdates() {
+Process::InferiorInterruptGuard ProcessGDBRemote::InterruptInferior() {
   if (!StateIsRunningState(GetPrivateState()))
     return {};
 

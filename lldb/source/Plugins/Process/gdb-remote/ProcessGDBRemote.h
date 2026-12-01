@@ -175,9 +175,9 @@ public:
   // Process STDIO
   size_t PutSTDIN(const char *buf, size_t buf_size, Status &error) override;
 
-  // Process Breakpoints
-  BreakpointUpdateGuard HoldForBreakpointUpdates() override;
+  InferiorInterruptGuard InterruptInferior() override;
 
+  // Process Breakpoints
   Status EnableBreakpointSite(BreakpointSite *bp_site) override;
 
   llvm::Error UpdateBreakpointSites(
