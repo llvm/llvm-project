@@ -916,7 +916,7 @@ If the function violates one or more of these properties, the behavior is undefi
 
 * It must be applied to a function definition.
 * The function definition must have internal linkage.
-* The function definition cannot be varidaic.
+* The function definition cannot be variadic.
 * The function must return a 64-bit integer.
 
 Any violations of the properties immediately above will result in a compilation failure.
