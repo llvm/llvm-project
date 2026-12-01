@@ -20,9 +20,12 @@ add_libc_test(
     table_test.cpp
   DEPENDS
     libc.hdr.types.ENTRY
+    libc.src.__support.CPP.bit
     libc.src.__support.HashTable.randomness
     libc.src.__support.HashTable.table
     libc.src.__support.common
+    libc.src.__support.macros.sanitizer
+    libc.src.__support.memory_size
 )
 
 add_libc_test(

@@ -1,15 +1,22 @@
-//===-- Unittests for table -----------------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unit tests for HashTable.
+///
+//===----------------------------------------------------------------------===//
 
 #include "src/__support/CPP/bit.h" // bit_ceil
 #include "src/__support/HashTable/randomness.h"
 #include "src/__support/HashTable/table.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/sanitizer.h"
+#include "src/__support/memory_size.h"
 #include "test/UnitTest/Test.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -129,6 +136,40 @@ TEST(LlvmLibcTableTest, Insertion) {
 
   HashTable::deallocate(table);
 }
+
+#ifdef LIBC_FULL_BUILD
+// Full-build unit tests link HermeticTestUtils's fixed 1 MiB bump buffer;
+// EXPECT_EXITS isolates exhaustion of that buffer to a forked child process.
+TEST(LlvmLibcTableTest, AllocationFailureReturnsNull) {
+  EXPECT_EXITS(
+      [] {
+        constexpr size_t CHUNK_CAPACITY = 16384;
+        bool saw_null = false;
+        for (size_t i = 0; i < 64; ++i) {
+          if (HashTable::allocate(CHUNK_CAPACITY, 0) == nullptr) {
+            saw_null = true;
+            break;
+          }
+        }
+        if (!saw_null)
+          __builtin_trap();
+      },
+      0);
+}
+#elif !defined(LIBC_HAS_SANITIZER)
+TEST(LlvmLibcTableTest, AllocationFailureReturnsNull) {
+  if constexpr (sizeof(size_t) >= 8) {
+    constexpr size_t UNALLOCATABLE_CAPACITY =
+        SafeMemSize::MAX_MEM_SIZE / (4 * sizeof(ENTRY));
+    EXPECT_EXITS(
+        [] {
+          if (HashTable::allocate(UNALLOCATABLE_CAPACITY, 0) != nullptr)
+            __builtin_trap();
+        },
+        0);
+  }
+}
+#endif
 
 } // namespace internal
 } // namespace LIBC_NAMESPACE_DECL
