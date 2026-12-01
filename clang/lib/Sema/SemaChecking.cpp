@@ -2880,9 +2880,9 @@ static bool CheckMaskedBuiltinArgs(Sema &S, Expr *MaskArg, Expr *PtrArg,
            << PtrTy << Target;
   }
 
-  const bool IsValidElementType =
-      PointeeTy->isDependentType() || PointeeTy->isIntegerType() ||
-      PointeeTy->isRealFloatingType();
+  const bool IsValidElementType = PointeeTy->isDependentType() ||
+                                  PointeeTy->isIntegerType() ||
+                                  PointeeTy->isRealFloatingType();
   const bool IsOpenCLBool =
       (S.getLangOpts().OpenCL || S.getLangOpts().OpenCLCPlusPlus) &&
       PointeeTy->isBooleanType();
