@@ -3,11 +3,11 @@
 
 @flt_nan = constant float +qnan, align 4
 @flt_pos_min_subnormal = constant float f0x00000001, align 4
-@flt_pos_min_normal = constant float 0x3810000000000000, align 4
+@flt_pos_min_normal = constant float f0x00800000, align 4
 @flt_pos_max = constant float 0x47EFFFFFE0000000, align 4
 @flt_pos_infinity = constant float +inf, align 4
 @flt_neg_min_subnormal = constant float f0x80000001, align 4
-@flt_neg_min_normal = constant float 0xB810000000000000, align 4
+@flt_neg_min_normal = constant float f0x80800000, align 4
 @flt_neg_max = constant float 0xC7EFFFFFE0000000, align 4
 @flt_neg_infinity = constant float -inf, align 4
 @dbl_nan = constant double +qnan, align 8

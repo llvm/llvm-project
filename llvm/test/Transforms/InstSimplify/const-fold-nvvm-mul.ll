@@ -423,7 +423,7 @@ define float @test_normal_times_normal_to_subnorm_rm_f() {
 ; CHECK-LABEL: define float @test_normal_times_normal_to_subnorm_rm_f() {
 ; CHECK-NEXT:    ret float f0x00400000
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 0x3810000000000000, float 0.5, /* rnd=rm */ i32 3)
+  %res = call float @llvm.nvvm.fmul.f32(float f0x00800000, float 0.5, /* rnd=rm */ i32 3)
   ret float %res
 }
 
@@ -431,7 +431,7 @@ define float @test_normal_times_normal_to_subnorm_rn_f() {
 ; CHECK-LABEL: define float @test_normal_times_normal_to_subnorm_rn_f() {
 ; CHECK-NEXT:    ret float f0x00400000
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 0x3810000000000000, float 0.5, /* rnd=rn */ i32 1)
+  %res = call float @llvm.nvvm.fmul.f32(float f0x00800000, float 0.5, /* rnd=rn */ i32 1)
   ret float %res
 }
 
@@ -439,7 +439,7 @@ define float @test_normal_times_normal_to_subnorm_rp_f() {
 ; CHECK-LABEL: define float @test_normal_times_normal_to_subnorm_rp_f() {
 ; CHECK-NEXT:    ret float f0x00400000
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 0x3810000000000000, float 0.5, /* rnd=rp */ i32 2)
+  %res = call float @llvm.nvvm.fmul.f32(float f0x00800000, float 0.5, /* rnd=rp */ i32 2)
   ret float %res
 }
 
@@ -447,7 +447,7 @@ define float @test_normal_times_normal_to_subnorm_rz_f() {
 ; CHECK-LABEL: define float @test_normal_times_normal_to_subnorm_rz_f() {
 ; CHECK-NEXT:    ret float f0x00400000
 ;
-  %res = call float @llvm.nvvm.fmul.f32(float 0x3810000000000000, float 0.5, /* rnd=rz */ i32 0)
+  %res = call float @llvm.nvvm.fmul.f32(float f0x00800000, float 0.5, /* rnd=rz */ i32 0)
   ret float %res
 }
 
@@ -455,7 +455,7 @@ define float @test_normal_times_normal_to_subnorm_rm_ftz_f() {
 ; CHECK-LABEL: define float @test_normal_times_normal_to_subnorm_rm_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 0x3810000000000000, float 0.5, /* rnd=rm */ i32 3)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float f0x00800000, float 0.5, /* rnd=rm */ i32 3)
   ret float %res
 }
 
@@ -463,7 +463,7 @@ define float @test_normal_times_normal_to_subnorm_rn_ftz_f() {
 ; CHECK-LABEL: define float @test_normal_times_normal_to_subnorm_rn_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 0x3810000000000000, float 0.5, /* rnd=rn */ i32 1)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float f0x00800000, float 0.5, /* rnd=rn */ i32 1)
   ret float %res
 }
 
@@ -471,7 +471,7 @@ define float @test_normal_times_normal_to_subnorm_rp_ftz_f() {
 ; CHECK-LABEL: define float @test_normal_times_normal_to_subnorm_rp_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 0x3810000000000000, float 0.5, /* rnd=rp */ i32 2)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float f0x00800000, float 0.5, /* rnd=rp */ i32 2)
   ret float %res
 }
 
@@ -479,7 +479,7 @@ define float @test_normal_times_normal_to_subnorm_rz_ftz_f() {
 ; CHECK-LABEL: define float @test_normal_times_normal_to_subnorm_rz_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmul.ftz.f32(float 0x3810000000000000, float 0.5, /* rnd=rz */ i32 0)
+  %res = call float @llvm.nvvm.fmul.ftz.f32(float f0x00800000, float 0.5, /* rnd=rz */ i32 0)
   ret float %res
 }
 

@@ -253,7 +253,7 @@ define float @test_normal_div_normal_to_subnorm_rm_f() {
 ; CHECK-LABEL: define float @test_normal_div_normal_to_subnorm_rm_f() {
 ; CHECK-NEXT:    ret float f0x00400000
 ;
-  %res = call float @llvm.nvvm.div.rm.f(float 0x3810000000000000, float 2.0)
+  %res = call float @llvm.nvvm.div.rm.f(float f0x00800000, float 2.0)
   ret float %res
 }
 
@@ -261,7 +261,7 @@ define float @test_normal_div_normal_to_subnorm_rn_f() {
 ; CHECK-LABEL: define float @test_normal_div_normal_to_subnorm_rn_f() {
 ; CHECK-NEXT:    ret float f0x00400000
 ;
-  %res = call float @llvm.nvvm.div.rn.f(float 0x3810000000000000, float 2.0)
+  %res = call float @llvm.nvvm.div.rn.f(float f0x00800000, float 2.0)
   ret float %res
 }
 
@@ -269,7 +269,7 @@ define float @test_normal_div_normal_to_subnorm_rp_f() {
 ; CHECK-LABEL: define float @test_normal_div_normal_to_subnorm_rp_f() {
 ; CHECK-NEXT:    ret float f0x00400000
 ;
-  %res = call float @llvm.nvvm.div.rp.f(float 0x3810000000000000, float 2.0)
+  %res = call float @llvm.nvvm.div.rp.f(float f0x00800000, float 2.0)
   ret float %res
 }
 
@@ -277,7 +277,7 @@ define float @test_normal_div_normal_to_subnorm_rz_f() {
 ; CHECK-LABEL: define float @test_normal_div_normal_to_subnorm_rz_f() {
 ; CHECK-NEXT:    ret float f0x00400000
 ;
-  %res = call float @llvm.nvvm.div.rz.f(float 0x3810000000000000, float 2.0)
+  %res = call float @llvm.nvvm.div.rz.f(float f0x00800000, float 2.0)
   ret float %res
 }
 
@@ -285,7 +285,7 @@ define float @test_normal_div_normal_to_subnorm_rm_ftz_f() {
 ; CHECK-LABEL: define float @test_normal_div_normal_to_subnorm_rm_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rm.ftz.f(float 0x3810000000000000, float 2.0)
+  %res = call float @llvm.nvvm.div.rm.ftz.f(float f0x00800000, float 2.0)
   ret float %res
 }
 
@@ -293,7 +293,7 @@ define float @test_normal_div_normal_to_subnorm_rn_ftz_f() {
 ; CHECK-LABEL: define float @test_normal_div_normal_to_subnorm_rn_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rn.ftz.f(float 0x3810000000000000, float 2.0)
+  %res = call float @llvm.nvvm.div.rn.ftz.f(float f0x00800000, float 2.0)
   ret float %res
 }
 
@@ -301,7 +301,7 @@ define float @test_normal_div_normal_to_subnorm_rp_ftz_f() {
 ; CHECK-LABEL: define float @test_normal_div_normal_to_subnorm_rp_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rp.ftz.f(float 0x3810000000000000, float 2.0)
+  %res = call float @llvm.nvvm.div.rp.ftz.f(float f0x00800000, float 2.0)
   ret float %res
 }
 
@@ -309,7 +309,7 @@ define float @test_normal_div_normal_to_subnorm_rz_ftz_f() {
 ; CHECK-LABEL: define float @test_normal_div_normal_to_subnorm_rz_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rz.ftz.f(float 0x3810000000000000, float 2.0)
+  %res = call float @llvm.nvvm.div.rz.ftz.f(float f0x00800000, float 2.0)
   ret float %res
 }
 
