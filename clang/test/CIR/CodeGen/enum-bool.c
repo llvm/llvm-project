@@ -44,3 +44,9 @@ enum E l(enum E e) { return ++e; }
 enum E m(enum E e) { e++; return e; }
 // CIR-LABEL: cir.func {{.*}} @m(
 // CIR:         cir.const #true
+
+enum E r(_Accum x) { return (enum E)x; }
+// CIR-LABEL: cir.func {{.*}} @r(
+// CIR:         cir.cast int_to_bool
+// LLVM-LABEL: define {{.*}} @r(
+// LLVM:         icmp ne i32
