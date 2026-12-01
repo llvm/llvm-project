@@ -16,6 +16,7 @@
 #include <cassert>
 #include <limits>
 #include <numeric>
+#include <type_traits>
 
 #include "test_macros.h"
 #include "type_algorithms.h"
@@ -25,10 +26,10 @@ constexpr bool test() {
   constexpr int width = std::numeric_limits<T>::digits;
   using WT            = std::wide_result<T>;
 
-  ASSERT_SAME_TYPE(decltype(std::clmul(T(0), T(0))), T);
-  ASSERT_NOEXCEPT(std::clmul(T(0), T(0)));
-  ASSERT_SAME_TYPE(decltype(std::widening_clmul(T(0), T(0))), WT);
-  ASSERT_NOEXCEPT(std::widening_clmul(T(0), T(0)));
+  static_assert(std::is_same_v<decltype(std::clmul(T(0), T(0))), T>);
+  static_assert(noexcept(std::clmul(T(0), T(0))));
+  static_assert(std::is_same_v<decltype(std::widening_clmul(T(0), T(0))), WT>);
+  static_assert(noexcept(std::widening_clmul(T(0), T(0))));
 
   if constexpr (width == 8) {
     assert(std::clmul(T(0), T(0)) == T(0));

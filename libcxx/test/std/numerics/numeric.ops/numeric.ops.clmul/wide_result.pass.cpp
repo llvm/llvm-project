@@ -50,13 +50,13 @@ constexpr bool test() {
   constexpr WT one_low{T(0), T(1)};
   constexpr WT all_ones{T(~T(0)), T(~T(0))};
 
-  ASSERT_SAME_TYPE(decltype(zero.high()), T);
-  ASSERT_SAME_TYPE(decltype(zero.low()), T);
-  ASSERT_SAME_TYPE(decltype(zero <=> zero), std::strong_ordering);
-  ASSERT_NOEXCEPT(WT(T(0), T(0)));
-  ASSERT_NOEXCEPT(zero.high());
-  ASSERT_NOEXCEPT(zero.low());
-  ASSERT_NOEXCEPT(zero <=> zero);
+  static_assert(std::is_same_v<decltype(zero.high()), T>);
+  static_assert(std::is_same_v<decltype(zero.low()), T>);
+  static_assert(std::is_same_v<decltype(zero <=> zero), std::strong_ordering>);
+  static_assert(noexcept(WT(T(0), T(0))));
+  static_assert(noexcept(zero.high()));
+  static_assert(noexcept(zero.low()));
+  static_assert(noexcept(zero <=> zero));
 
   assert(zero.high() == T(0));
   assert(zero.low() == T(0));
