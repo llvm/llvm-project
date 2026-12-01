@@ -89,13 +89,13 @@ CompilerType ResolveTypeByName(const std::string &name,
   return {};
 }
 
-llvm::Expected<ASTNodeUP> DILParser::Parse(ExecutionContext &exe_ctx,
-                                           llvm::StringRef dil_input_expr,
-                                           DILLexer lexer,
-                                           lldb::DynamicValueType use_dynamic,
-                                           lldb::DILMode mode) {
+llvm::Expected<ASTNodeUP>
+DILParser::Parse(ExecutionContext &exe_ctx, llvm::StringRef dil_input_expr,
+                 DILLexer lexer, lldb::DynamicValueType use_dynamic,
+                 lldb::DILMode mode, SymbolContextList symbol_context_list) {
   llvm::Error error = llvm::Error::success();
-  DILParser parser(exe_ctx, dil_input_expr, lexer, use_dynamic, error, mode);
+  DILParser parser(exe_ctx, dil_input_expr, lexer, use_dynamic, error, mode,
+                   symbol_context_list);
 
   ASTNodeUP node_up = parser.Run();
   assert(node_up && "ASTNodeUP must not contain a nullptr");
@@ -112,10 +112,11 @@ llvm::Expected<ASTNodeUP> DILParser::Parse(ExecutionContext &exe_ctx,
 
 DILParser::DILParser(ExecutionContext &exe_ctx, llvm::StringRef dil_input_expr,
                      DILLexer lexer, lldb::DynamicValueType use_dynamic,
-                     llvm::Error &error, lldb::DILMode mode)
-    : m_exe_ctx(exe_ctx), m_input_expr(dil_input_expr),
-      m_dil_lexer(std::move(lexer)), m_error(error), m_use_dynamic(use_dynamic),
-      m_mode(mode) {}
+                     llvm::Error &error, lldb::DILMode mode,
+                     SymbolContextList symbol_context_list)
+    : m_exe_ctx(exe_ctx), m_symbol_context_list(symbol_context_list),
+      m_input_expr(dil_input_expr), m_dil_lexer(std::move(lexer)),
+      m_error(error), m_use_dynamic(use_dynamic), m_mode(mode) {}
 
 ASTNodeUP DILParser::Run() {
   ASTNodeUP expr = ParseExpression();
@@ -776,7 +777,8 @@ std::optional<CompilerType> DILParser::ParseTypeId() {
       return {};
 
     // Same-name identifiers should be preferred over typenames.
-    if (LookupGlobalIdentifier(type_name, m_exe_ctx, m_use_dynamic))
+    if (LookupGlobalIdentifier(type_name, m_exe_ctx, m_use_dynamic,
+                               m_symbol_context_list))
       // TODO: Make type accessible with 'class', 'struct' and 'union' keywords
       return {};
   }

@@ -369,7 +369,8 @@ static lldb::VariableSP DILFindVariable(ConstString name,
 
 lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
                                            ExecutionContext &exe_ctx,
-                                           lldb::DynamicValueType use_dynamic) {
+                                           lldb::DynamicValueType use_dynamic,
+                                           SymbolContextList &sc_list) {
   name_ref.consume_front("::");
 
   // Get a global variables list without the locals from the current frame
@@ -398,14 +399,30 @@ lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
   auto target_sp = exe_ctx.GetTargetSP();
   if (!target_sp)
     return nullptr;
-  VariableList modules_var_list;
-  target_sp->GetImages().FindGlobalVariables(
-      ConstString(name_ref), std::numeric_limits<uint32_t>::max(),
-      modules_var_list);
+  VariableList var_list;
+  if (sc_list.IsEmpty()) {
+    target_sp->GetImages().FindGlobalVariables(
+        ConstString(name_ref), std::numeric_limits<uint32_t>::max(), var_list);
+  } else {
+    for (auto &sc : sc_list) {
+      if (sc.comp_unit) {
+        const bool can_create = true;
+        lldb::VariableListSP cu_varlist_sp(
+            sc.comp_unit->GetVariableList(can_create));
+        if (cu_varlist_sp)
+          var_list.AddVariables(cu_varlist_sp.get());
+      } else if (sc.module_sp) {
+        VariableList module_varlist;
+        sc.module_sp->FindGlobalVariables(
+            ConstString(name_ref), CompilerDeclContext(),
+            std::numeric_limits<uint32_t>::max(), module_varlist);
+        var_list.AddVariables(&module_varlist);
+      }
+    }
+  }
 
-  if (!modules_var_list.Empty()) {
-    lldb::VariableSP var_sp =
-        DILFindVariable(ConstString(name_ref), modules_var_list);
+  if (!var_list.Empty()) {
+    lldb::VariableSP var_sp = DILFindVariable(ConstString(name_ref), var_list);
     if (var_sp)
       value_sp = ValueObjectVariable::Create(
           exe_ctx.GetBestExecutionContextScope(), var_sp);
@@ -510,8 +527,10 @@ lldb::ValueObjectSP LookupEnumValue(llvm::StringRef name_ref,
 }
 
 Interpreter::Interpreter(ExecutionContext &exe_ctx, llvm::StringRef expr,
-                         lldb::DynamicValueType use_dynamic, uint32_t options)
-    : m_exe_ctx(exe_ctx), m_expr(expr), m_use_dynamic(use_dynamic) {
+                         lldb::DynamicValueType use_dynamic, uint32_t options,
+                         SymbolContextList symbol_context_list)
+    : m_exe_ctx(exe_ctx), m_symbol_context_list(symbol_context_list),
+      m_expr(expr), m_use_dynamic(use_dynamic) {
 
   const bool check_ptr_vs_member =
       (options & StackFrame::eExpressionPathOptionCheckPtrVsMember) != 0;
@@ -580,7 +599,8 @@ Interpreter::Visit(const IdentifierNode &node) {
       LookupIdentifier(node.GetName(), m_exe_ctx, use_dynamic);
 
   if (!identifier && m_allow_globals)
-    identifier = LookupGlobalIdentifier(node.GetName(), m_exe_ctx, use_dynamic);
+    identifier = LookupGlobalIdentifier(node.GetName(), m_exe_ctx, use_dynamic,
+                                        m_symbol_context_list);
 
   if (!identifier)
     identifier = LookupEnumValue(node.GetName(), m_exe_ctx);

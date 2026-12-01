@@ -3099,12 +3099,13 @@ ExpressionResults Target::EvaluateExpression(
 
 ValueObjectSP Target::GetValueForVariableExpressionPath(
     llvm::StringRef var_expr, DynamicValueType use_dynamic, uint32_t options,
-    VariableSP &var_sp, Status &error, lldb::DILMode mode) {
+    VariableSP &var_sp, Status &error, lldb::DILMode mode,
+    SymbolContextList symbol_context_list) {
   error.Clear();
   ExecutionContext exe_ctx;
   CalculateExecutionContext(exe_ctx);
   return dil::EvaluateDILExpression(exe_ctx, var_expr, use_dynamic, options,
-                                    var_sp, error, mode);
+                                    var_sp, error, mode, symbol_context_list);
 }
 
 lldb::ExpressionVariableSP Target::GetPersistentVariable(llvm::StringRef name) {
