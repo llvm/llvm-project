@@ -2041,7 +2041,7 @@ void mif::populateMIFOpConversionPatterns(
     mlir::RewritePatternSet &patterns) {
   patterns.insert<MIFAllocCoarrayOpConversion, MIFGetCoarrayOpConversion,
                   MIFPutCoarrayOpConversion>(patterns.getContext(), &dl,
-                                               &converter);
+                                             &converter);
   patterns.insert<
       MIFInitOpConversion, MIFThisImageOpConversion, MIFNumImagesOpConversion,
       MIFSyncAllOpConversion, MIFSyncImagesOpConversion,

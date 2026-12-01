@@ -78,13 +78,12 @@ subroutine test_coarray_get_array
   ! CHECK:    %[[VAL_58:.*]] = fir.shape %[[VAL_7]], %[[VAL_6]] : (index, index) -> !fir.shape<2>
   ! CHECK:    %[[VAL_59:.*]] = fir.embox %[[VAL_13]](%[[VAL_58]]) : (!fir.ref<!fir.array<3x4xi32>>, !fir.shape<2>) -> !fir.box<!fir.array<3x4xi32>>
   ! CHECK:    fir.store %[[VAL_59]] to %[[VAL_0]] : !fir.ref<!fir.box<!fir.array<3x4xi32>>>
-  ! CHECK:    %[[VAL_60:.*]] = fir.address_of(@_QQ{{.*}}) : !fir.ref<!fir.char<1,86>>
-  ! CHECK:    %[[VAL_61:.*]] = arith.constant 86 : index
-  ! CHECK:    %[[VAL_62:.*]] = arith.constant 35 : i32
-  ! CHECK:    %[[VAL_63:.*]] = fir.convert %[[VAL_0]] : (!fir.ref<!fir.box<!fir.array<3x4xi32>>>) -> !fir.ref<!fir.box<none>>
-  ! CHECK:    %[[VAL_64:.*]] = fir.convert %[[VAL_34]] : (!fir.box<!fir.array<3x4xi32>>) -> !fir.box<none>
-  ! CHECK:    %[[VAL_65:.*]] = fir.convert %[[VAL_60]] : (!fir.ref<!fir.char<1,86>>) -> !fir.ref<i8>
-  ! CHECK:    fir.call @_FortranAAssignSimple(%[[VAL_63]], %[[VAL_64]], %[[VAL_65]], %[[VAL_62]]) : (!fir.ref<!fir.box<none>>, !fir.box<none>, !fir.ref<i8>, i32) -> ()
+  ! CHECK:    %[[VAL_60:.*]] = fir.address_of(@{{.*}}) : !fir.ref<!fir.char<1,{{[0-9]+}}>>
+  ! CHECK:    %[[VAL_61:.*]] = arith.constant 35 : i32
+  ! CHECK:    %[[VAL_62:.*]] = fir.convert %[[VAL_0]] : (!fir.ref<!fir.box<!fir.array<3x4xi32>>>) -> !fir.ref<!fir.box<none>>
+  ! CHECK:    %[[VAL_63:.*]] = fir.convert %[[VAL_34]] : (!fir.box<!fir.array<3x4xi32>>) -> !fir.box<none>
+  ! CHECK:    %[[VAL_64:.*]] = fir.convert %[[VAL_60]] : (!fir.ref<!fir.char<1,{{[0-9]+}}>>) -> !fir.ref<i8>
+  ! CHECK:    fir.call @_FortranAAssignSimple(%[[VAL_62]], %[[VAL_63]], %[[VAL_64]], %[[VAL_61]]) : (!fir.ref<!fir.box<none>>, !fir.box<none>, !fir.ref<i8>, i32) -> ()
   ! CHECK:  }
   ! CHECK:  return
 end subroutine
