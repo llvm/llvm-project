@@ -11222,6 +11222,11 @@ bool SIInstrInfo::splitMUBUFOffset(uint32_t Imm, uint32_t &SOffset,
       uint32_t Low = (Imm + Alignment.value()) & MaxOffset;
       Imm = Low;
       Overflow = High - Alignment.value();
+      // Account for ExtraBytes.
+      if (Imm > MaxImm) {
+        Overflow += Imm - MaxImm;
+        Imm = MaxImm;
+      }
     }
   }
 
