@@ -52,38 +52,80 @@ std::string makeDoubleBackticks(StringRef R) {
   return S;
 }
 
-void processMacro(const MacroRec &M, raw_ostream &OS) {
+// Turn every `name` in Text that names an API function or type into a link
+// to it. Self, the object being documented, is not linked.
+std::string linkNames(StringRef Text, StringRef Self,
+                      const RecordKeeper &Records) {
+  auto GetRole = [&](StringRef Name) -> StringRef {
+    const Record *Rec = Records.getDef(Name);
+    if (!Rec || Name == Self)
+      return "";
+    if (Rec->isSubClassOf("Function"))
+      return ":c:func:";
+    if (Rec->isSubClassOf("Enum"))
+      return ":c:enum:";
+    if (Rec->isSubClassOf("Struct"))
+      return ":c:struct:";
+    if (Rec->isSubClassOf("Handle") || Rec->isSubClassOf("Typedef") ||
+        Rec->isSubClassOf("FptrTypedef"))
+      return ":c:type:";
+    return "";
+  };
+
+  std::string S;
+  while (!Text.empty()) {
+    size_t Open = Text.find('`');
+    size_t Close =
+        Open == StringRef::npos ? StringRef::npos : Text.find('`', Open + 1);
+    if (Close == StringRef::npos)
+      break;
+    S += Text.take_front(Open);
+    S += GetRole(Text.slice(Open + 1, Close));
+    S += Text.slice(Open, Close + 1);
+    Text = Text.drop_front(Close + 1);
+  }
+  S += Text;
+  return S;
+}
+
+void processMacro(const MacroRec &M, const RecordKeeper &Records,
+                  raw_ostream &OS) {
   OS << formatv(".. c:macro:: {0}\n\n", M.getNameWithArgs());
-  OS << "  " << M.getDesc() << "\n\n";
+  OS << "  " << linkNames(M.getDesc(), M.getName(), Records) << "\n\n";
 }
 
-void processTypedef(const TypedefRec &T, raw_ostream &OS) {
+void processTypedef(const TypedefRec &T, const RecordKeeper &Records,
+                    raw_ostream &OS) {
   OS << formatv(".. c:type:: {0} {1}\n\n", T.getValue(), T.getName());
-  OS << "  " << T.getDesc() << "\n\n";
+  OS << "  " << linkNames(T.getDesc(), T.getName(), Records) << "\n\n";
 }
 
-void processHandle(const HandleRec &H, raw_ostream &OS) {
+void processHandle(const HandleRec &H, const RecordKeeper &Records,
+                   raw_ostream &OS) {
 
   OS << formatv(".. c:type:: struct {0} *{1}\n\n", getHandleImplName(H),
                 H.getName());
-  OS << "  " << H.getDesc() << "\n\n";
+  OS << "  " << linkNames(H.getDesc(), H.getName(), Records) << "\n\n";
 }
 
-void processFptrTypedef(const FptrTypedefRec &F, raw_ostream &OS) {
+void processFptrTypedef(const FptrTypedefRec &F, const RecordKeeper &Records,
+                        raw_ostream &OS) {
   OS << ".. c:type:: "
      << makeFunctionSignature(F.getReturn(),
                               StringRef{formatv("(*{0})", F.getName())},
                               F.getParams())
      << "\n\n";
   for (const ParamRec &P : F.getParams()) {
-    OS << formatv("  :param {0}: {1}\n", P.getName(), P.getDesc());
+    OS << formatv("  :param {0}: {1}\n", P.getName(),
+                  linkNames(P.getDesc(), F.getName(), Records));
   }
   OS << "\n";
 }
 
-void processEnum(const EnumRec &E, raw_ostream &OS) {
+void processEnum(const EnumRec &E, const RecordKeeper &Records,
+                 raw_ostream &OS) {
   OS << formatv(".. c:enum:: {0}\n\n", E.getName());
-  OS << "  " << E.getDesc() << "\n\n";
+  OS << "  " << linkNames(E.getDesc(), E.getName(), Records) << "\n\n";
   for (const EnumValueRec Etor : E.getValues()) {
     OS << formatv("  .. c:enumerator:: {0}_{1}\n\n", E.getEnumValNamePrefix(),
                   Etor.getName());
@@ -91,29 +133,33 @@ void processEnum(const EnumRec &E, raw_ostream &OS) {
     if (E.isTyped()) {
       OS << ":c:expr:`" << Etor.getTaggedType() << "` — ";
     }
-    OS << Etor.getDesc() << "\n\n";
+    OS << linkNames(Etor.getDesc(), E.getName(), Records) << "\n\n";
   }
 }
 
-void processStruct(const StructRec &S, raw_ostream &OS) {
+void processStruct(const StructRec &S, const RecordKeeper &Records,
+                   raw_ostream &OS) {
   OS << formatv(".. c:struct:: {0}\n\n", S.getName());
-  OS << "  " << S.getDesc() << "\n\n";
+  OS << "  " << linkNames(S.getDesc(), S.getName(), Records) << "\n\n";
   for (const StructMemberRec &M : S.getMembers()) {
     OS << formatv("  .. c:member:: {0} {1}\n\n", M.getType(), M.getName());
-    OS << "    " << M.getDesc() << "\n\n";
+    OS << "    " << linkNames(M.getDesc(), S.getName(), Records) << "\n\n";
   }
 }
 
-void processFunction(const FunctionRec &F, raw_ostream &OS) {
+void processFunction(const FunctionRec &F, const RecordKeeper &Records,
+                     raw_ostream &OS) {
   OS << ".. c:function:: "
      << makeFunctionSignature({formatv("{0}_result_t", PrefixLower)},
                               F.getName(), F.getParams())
      << "\n\n";
 
-  OS << "  " << F.getDesc() << "\n\n";
+  OS << "  " << linkNames(F.getDesc(), F.getName(), Records) << "\n\n";
   // Details starting with "- " are bullets, anything else is a paragraph.
   bool PrevWasBullet = false;
-  for (auto [I, D] : llvm::enumerate(F.getDetails())) {
+  for (auto [I, Detail] : llvm::enumerate(F.getDetails())) {
+    std::string Linked = linkNames(Detail, F.getName(), Records);
+    StringRef D = Linked;
     bool IsBullet = D.starts_with("- ");
     if (I > 0 && (!IsBullet || !PrevWasBullet))
       OS << "\n";
@@ -128,7 +174,8 @@ void processFunction(const FunctionRec &F, raw_ostream &OS) {
   }
 
   for (const ParamRec &P : F.getParams()) {
-    OS << formatv("  :param {0}: {1}\n", P.getName(), P.getDesc());
+    OS << formatv("  :param {0}: {1}\n", P.getName(),
+                  linkNames(P.getDesc(), F.getName(), Records));
   }
 
   for (const ReturnRec &R : F.getReturns()) {
@@ -156,7 +203,7 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Macros\n";
     OS << "------\n\n";
     for (const Record *M : Macros) {
-      processMacro(MacroRec{M}, OS);
+      processMacro(MacroRec{M}, Records, OS);
     }
   }
 
@@ -169,13 +216,13 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Type Definitions\n";
     OS << "----------------\n\n";
     for (const Record *H : Handles) {
-      processHandle(HandleRec{H}, OS);
+      processHandle(HandleRec{H}, Records, OS);
     }
     for (const Record *T : Typedefs) {
-      processTypedef(TypedefRec{T}, OS);
+      processTypedef(TypedefRec{T}, Records, OS);
     }
     for (const Record *F : FptrTypedefs) {
-      processFptrTypedef(FptrTypedefRec{F}, OS);
+      processFptrTypedef(FptrTypedefRec{F}, Records, OS);
     }
   }
 
@@ -184,7 +231,7 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
   OS << "-----\n\n";
   if (!Enums.empty()) {
     for (const Record *E : Enums) {
-      processEnum(EnumRec{E}, OS);
+      processEnum(EnumRec{E}, Records, OS);
     }
   }
 
@@ -193,7 +240,7 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Structs\n";
     OS << "-------\n\n";
     for (const Record *S : Structs) {
-      processStruct(StructRec{S}, OS);
+      processStruct(StructRec{S}, Records, OS);
     }
   }
 
@@ -203,7 +250,7 @@ void EmitOffloadDoc(const RecordKeeper &Records, raw_ostream &OS) {
     OS << "Functions\n";
     OS << "---------\n\n";
     for (const Record *F : Functions) {
-      processFunction(FunctionRec{F}, OS);
+      processFunction(FunctionRec{F}, Records, OS);
     }
   }
 }
