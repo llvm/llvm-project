@@ -55,17 +55,22 @@ enum class Exits : uint8_t {
   LLVM_MARK_AS_BITMASK_ENUM(/*LargestValue=*/NoReturn)
 };
 
+} // namespace
+
 /// The exits that leave the whole function.
-constexpr Exits functionExits =
+static constexpr Exits functionExits =
     Exits::ExplicitReturn | Exits::ImplicitReturn | Exits::NoReturn;
 
 /// The exits that leave an enclosing operation too, not just the region.
-constexpr Exits escapingExits = Exits::Break | Exits::Continue | functionExits;
+static constexpr Exits escapingExits =
+    Exits::Break | Exits::Continue | functionExits;
 
 /// Whether control may leave through any of `kinds`.
-bool mayExitVia(Exits exits, Exits kinds) {
+static bool mayExitVia(Exits exits, Exits kinds) {
   return (exits & kinds) != Exits::None;
 }
+
+namespace {
 
 /// The labels gotos can reach. A reached goto may target a label in a region
 /// a walk saw as dead, so the function is walked again until no new label
