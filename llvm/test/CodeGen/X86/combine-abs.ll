@@ -262,19 +262,16 @@ define <4 x i32> @combine_v4i32_abs_zero_elts(ptr %p) {
 ;
 ; SSE42-LABEL: combine_v4i32_abs_zero_elts:
 ; SSE42:       # %bb.0:
-; SSE42-NEXT:    pxor %xmm1, %xmm1
-; SSE42-NEXT:    movdqa (%rdi), %xmm0
-; SSE42-NEXT:    pblendw {{.*#+}} xmm0 = xmm0[0,1],xmm1[2,3],xmm0[4,5],xmm1[6,7]
+; SSE42-NEXT:    pxor %xmm0, %xmm0
+; SSE42-NEXT:    pblendw {{.*#+}} xmm0 = mem[0,1],xmm0[2,3],mem[4,5],xmm0[6,7]
 ; SSE42-NEXT:    pabsd %xmm0, %xmm0
-; SSE42-NEXT:    pblendw {{.*#+}} xmm0 = xmm0[0,1],xmm1[2,3],xmm0[4,5],xmm1[6,7]
 ; SSE42-NEXT:    retq
 ;
 ; AVX-LABEL: combine_v4i32_abs_zero_elts:
 ; AVX:       # %bb.0:
 ; AVX-NEXT:    vpxor %xmm0, %xmm0, %xmm0
-; AVX-NEXT:    vpblendd {{.*#+}} xmm1 = mem[0],xmm0[1],mem[2],xmm0[3]
-; AVX-NEXT:    vpabsd %xmm1, %xmm1
-; AVX-NEXT:    vpblendd {{.*#+}} xmm0 = xmm1[0],xmm0[1],xmm1[2],xmm0[3]
+; AVX-NEXT:    vpblendd {{.*#+}} xmm0 = mem[0],xmm0[1],mem[2],xmm0[3]
+; AVX-NEXT:    vpabsd %xmm0, %xmm0
 ; AVX-NEXT:    retq
   %1 = load <4 x i32>, ptr %p
   %2 = shufflevector <4 x i32> %1, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
@@ -298,19 +295,16 @@ define <4 x i32> @combine_v4i32_abs_min_poison_zero_elts(ptr %p) {
 ;
 ; SSE42-LABEL: combine_v4i32_abs_min_poison_zero_elts:
 ; SSE42:       # %bb.0:
-; SSE42-NEXT:    pxor %xmm1, %xmm1
-; SSE42-NEXT:    movdqa (%rdi), %xmm0
-; SSE42-NEXT:    pblendw {{.*#+}} xmm0 = xmm0[0,1],xmm1[2,3],xmm0[4,5],xmm1[6,7]
+; SSE42-NEXT:    pxor %xmm0, %xmm0
+; SSE42-NEXT:    pblendw {{.*#+}} xmm0 = mem[0,1],xmm0[2,3],mem[4,5],xmm0[6,7]
 ; SSE42-NEXT:    pabsd %xmm0, %xmm0
-; SSE42-NEXT:    pblendw {{.*#+}} xmm0 = xmm0[0,1],xmm1[2,3],xmm0[4,5],xmm1[6,7]
 ; SSE42-NEXT:    retq
 ;
 ; AVX-LABEL: combine_v4i32_abs_min_poison_zero_elts:
 ; AVX:       # %bb.0:
 ; AVX-NEXT:    vpxor %xmm0, %xmm0, %xmm0
-; AVX-NEXT:    vpblendd {{.*#+}} xmm1 = mem[0],xmm0[1],mem[2],xmm0[3]
-; AVX-NEXT:    vpabsd %xmm1, %xmm1
-; AVX-NEXT:    vpblendd {{.*#+}} xmm0 = xmm1[0],xmm0[1],xmm1[2],xmm0[3]
+; AVX-NEXT:    vpblendd {{.*#+}} xmm0 = mem[0],xmm0[1],mem[2],xmm0[3]
+; AVX-NEXT:    vpabsd %xmm0, %xmm0
 ; AVX-NEXT:    retq
   %1 = load <4 x i32>, ptr %p
   %2 = shufflevector <4 x i32> %1, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
