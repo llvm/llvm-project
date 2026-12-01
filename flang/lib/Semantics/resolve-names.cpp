@@ -11282,13 +11282,15 @@ void ResolveNamesVisitor::ApplyAlignDirective(
   Resolve(name, &symbol);
   // Detect duplicate (via iter->second) and the first use. Note that multiple
   // align directives with the same alignment value are allowed.
-  auto [iter, isFirstRequest]{
+  auto [iter, inserted]{
       specPartState_.requestedAlignments.emplace(&symbol, value)};
   if (iter->second != value) {
     SayWithDecl(name, symbol,
         "'%s' already has a different !DIR$ ALIGN alignment"_err_en_US);
     return;
   }
+  // A lambda cannot capture a structured binding before C++20.
+  bool isFirstRequest{inserted};
   // A name gets one warning, however many directives name it.
   auto ignore{[&](parser::MessageFixedText &&text) {
     if (isFirstRequest) {
