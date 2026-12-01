@@ -11951,15 +11951,43 @@ SDValue PPCTargetLowering::LowerPartialReduce(SDValue Op,
 
   if (Acc.getValueType() != MVT::v4i32)
     return SDValue();
-  if (Op1.getValueType() != MVT::v16i32 || Op1.getOpcode() != ISD::SIGN_EXTEND)
-    return SDValue();
-  SDValue Op1Input = Op1.getOperand(0);
-  if (Op1Input.getValueType() != MVT::v16i8 || !llvm::isOneOrOneSplat(Op2))
+
+  if (Op1.getValueType() != MVT::v16i32 || !llvm::isOneOrOneSplat(Op2))
     return SDValue();
 
   SDLoc dl(Op);
-  SDValue Ones = DAG.getConstant(1, dl, MVT::v16i8);
-  return DAG.getNode(ISD::PARTIAL_REDUCE_SUMLA, dl, MVT::v4i32, Acc, Op1Input,
+  if (Op1.getOpcode() == ISD::SIGN_EXTEND) {
+    SDValue Op1Input = Op1.getOperand(0);
+    if (Op1Input.getValueType() != MVT::v16i8)
+      return SDValue();
+
+    SDValue Ones = DAG.getConstant(1, dl, MVT::v16i8);
+    return DAG.getNode(ISD::PARTIAL_REDUCE_SUMLA, dl, MVT::v4i32, Acc, Op1Input,
+                       Ones);
+  }
+
+  if (Op1.getOpcode() != ISD::MUL)
+    return SDValue();
+
+  SDValue Left = Op1.getOperand(0);
+  SDValue Right = Op1.getOperand(1);
+  if (Left.getOpcode() != ISD::SIGN_EXTEND ||
+      Right.getOpcode() != ISD::SIGN_EXTEND)
+    return SDValue();
+
+  Left = Left.getOperand(0);
+  Right = Right.getOperand(0);
+  if (Left.getValueType() != MVT::v16i8 || Right.getValueType() != MVT::v16i8)
+    return SDValue();
+
+  SDValue Odds = BuildIntrinsicOp(Intrinsic::ppc_altivec_vmulosb, Left, Right,
+                                  DAG, dl, MVT::v8i16);
+  SDValue Evens = BuildIntrinsicOp(Intrinsic::ppc_altivec_vmulesb, Left, Right,
+                                   DAG, dl, MVT::v8i16);
+  SDValue Ones = DAG.getConstant(1, dl, MVT::v8i16);
+  SDValue SumOdd =
+      DAG.getNode(ISD::PARTIAL_REDUCE_SMLA, dl, MVT::v4i32, Acc, Odds, Ones);
+  return DAG.getNode(ISD::PARTIAL_REDUCE_SMLA, dl, MVT::v4i32, SumOdd, Evens,
                      Ones);
 }
 
@@ -14801,10 +14829,12 @@ PPCTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     Register OldFPSCRReg = MI.getOperand(0).getReg();
 
     // Save FPSCR value.
-    if (MRI.use_empty(OldFPSCRReg))
+    if (MRI.use_nodbg_empty(OldFPSCRReg)) {
+      MRI.markUsesInDebugValueAsUndef(OldFPSCRReg);
       BuildMI(*BB, MI, dl, TII->get(TargetOpcode::IMPLICIT_DEF), OldFPSCRReg);
-    else
+    } else {
       BuildMI(*BB, MI, dl, TII->get(PPC::MFFS), OldFPSCRReg);
+    }
 
     // The floating point rounding mode is in the bits 62:63 of FPCSR, and has
     // the following settings:
@@ -14941,10 +14971,12 @@ PPCTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
 
     // Result of setflm is previous FPSCR content, so we need to save it first.
     Register OldFPSCRReg = MI.getOperand(0).getReg();
-    if (MRI.use_empty(OldFPSCRReg))
+    if (MRI.use_nodbg_empty(OldFPSCRReg)) {
+      MRI.markUsesInDebugValueAsUndef(OldFPSCRReg);
       BuildMI(*BB, MI, Dl, TII->get(TargetOpcode::IMPLICIT_DEF), OldFPSCRReg);
-    else
+    } else {
       BuildMI(*BB, MI, Dl, TII->get(PPC::MFFS), OldFPSCRReg);
+    }
 
     // Put bits in 32:63 to FPSCR.
     Register NewFPSCRReg = MI.getOperand(1).getReg();

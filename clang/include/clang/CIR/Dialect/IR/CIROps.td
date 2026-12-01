@@ -198,6 +198,13 @@ def LoopHintsRequireLoopId : PredOpTrait<
   CPred<"!$loop_hints || $loop_id">
 >;
 
+// 'vectorized' describes a loop that is the result of vectorizing another one,
+// so it is only meaningful in the hints in 'unroll_and_jam_inner'.
+def LoopHintsNotVectorized : PredOpTrait<
+  "'loop_hints' can only have 'vectorized' in 'unroll_and_jam_inner'",
+  CPred<"!$loop_hints || !$loop_hints->getVectorized()">
+>;
+
 // Like `SameTypeOperands`, but the operands are pointers that are only required
 // to share the same pointee type; they may still differ in address space (e.g.
 // a `cir.copy` that assigns through an address-space-qualified pointer).
@@ -224,6 +231,14 @@ defvar CIR_FenvOpTraits = [
   MemoryEffectsOpInterface,
   CIR_FenvOpTrait
 ];
+
+// Base class for operations constrained by an optional `fenv` attribute.
+// Subclasses prepend their own arguments.
+class CIR_FenvOp<string mnemonic, list<Trait> traits = []>
+    : CIR_Op<mnemonic, traits> {
+  let append traits = CIR_FenvOpTraits;
+  let arguments = (ins OptionalAttr<CIR_FenvAttr>:$fenv);
+}
 
 // Passed as CIR_BinaryOp's hasNoMemoryEffect: fenv ops compute effects
 // dynamically via FenvOpTrait, so they must not inherit NoMemoryEffect.
@@ -268,6 +283,7 @@ def CIR_CastKind : CIR_I32Enum<"CastKind", "cast kind", [
   I32EnumCase<"ptr_to_bool", 23>,
   // CK_ToVoid
   // CK_MatrixCast
+  // CK_CoopMatrixCast
   // CK_VectorSplat
   I32EnumCase<"integral", 27>,
   I32EnumCase<"int_to_bool", 28>,
@@ -319,9 +335,9 @@ def CIR_CastKind : CIR_I32Enum<"CastKind", "cast kind", [
 
 def CIR_CastKindAttr : CIR_EnumAttr<CIR_CastKind, "cast">;
 
-def CIR_CastOp : CIR_Op<"cast", !listconcat([
+def CIR_CastOp : CIR_FenvOp<"cast", [
   DeclareOpInterfaceMethods<PromotableOpInterface>
-], CIR_FenvOpTraits)> {
+]> {
   let summary = "Conversion between values of different types";
   let description = [{
     Apply the usual C/C++ conversion rules between values. This operation models
@@ -375,8 +391,7 @@ def CIR_CastOp : CIR_Op<"cast", !listconcat([
     ```
   }];
 
-  let arguments = (ins CIR_CastKindAttr:$kind, CIR_AnyType:$src,
-                       OptionalAttr<CIR_FenvAttr>:$fenv);
+  let prepend arguments = (ins CIR_CastKindAttr:$kind, CIR_AnyType:$src);
   let results = (outs CIR_AnyType:$result);
 
   let assemblyFormat = [{
@@ -1890,7 +1905,7 @@ def CIR_IsConstantOp : CIR_Op<"is_constant", [Pure]> {
 
 def CIR_SwitchFlatOp : CIR_Op<"switch.flat", [
   DeclareOpInterfaceMethods<BranchOpInterface, ["getSuccessorForOperands"]>,
-  AttrSizedOperandSegments, Terminator
+  AttrSizedOperandSegments, Pure, Terminator
 ]> {
   let summary = "A flattened version of cir.switch";
 
@@ -1939,7 +1954,7 @@ def CIR_SwitchFlatOp : CIR_Op<"switch.flat", [
 
 def CIR_BrOp : CIR_Op<"br",[
   DeclareOpInterfaceMethods<BranchOpInterface, ["getSuccessorForOperands"]>,
-  Pure, Terminator, LoopHintsRequireLoopId
+  Pure, Terminator, LoopHintsRequireLoopId, LoopHintsNotVectorized
 ]> {
   let summary = "Unconditional branch";
   let description = [{
@@ -2297,7 +2312,8 @@ def CIR_FreezeOp : CIR_Op<"freeze", [Pure, SameOperandsAndResultType]> {
 
 def CIR_BrCondOp : CIR_Op<"brcond", [
   DeclareOpInterfaceMethods<BranchOpInterface, ["getSuccessorForOperands"]>,
-  Pure, Terminator, AttrSizedOperandSegments, LoopHintsRequireLoopId
+  Pure, Terminator, AttrSizedOperandSegments, LoopHintsRequireLoopId,
+  LoopHintsNotVectorized
 ]> {
   let summary = "Conditional branch";
   let description = [{
@@ -2404,7 +2420,8 @@ def CIR_IndirectBrOp : CIR_Op<"indirect_br", [
 //===----------------------------------------------------------------------===//
 
 class CIR_LoopOpBase<string mnemonic> : CIR_Op<mnemonic, [
-  LoopOpInterface, NoRegionArguments, LoopHintsRequireLoopId
+  LoopOpInterface, NoRegionArguments, LoopHintsRequireLoopId,
+  LoopHintsNotVectorized
 ]> {
   let extraClassDefinition = [{
     void $cppClass::getSuccessorRegions(
@@ -2697,8 +2714,7 @@ def CIR_CmpOpKind : CIR_I32Enum<"CmpOpKind", "compare operation kind", [
 
 def CIR_CmpOpKindAttr : CIR_EnumAttr<CIR_CmpOpKind, "cmp">;
 
-def CIR_CmpOp : CIR_Op<"cmp",
-    !listconcat([SameTypeOperands], CIR_FenvOpTraits)> {
+def CIR_CmpOp : CIR_FenvOp<"cmp", [SameTypeOperands]> {
   let summary = "Compare two values and produce a boolean result";
   let description = [{
     The `cir.cmp` operation compares two operands of the same type and produces
@@ -2733,11 +2749,10 @@ def CIR_CmpOp : CIR_Op<"cmp",
     ```
   }];
 
-  let arguments = (ins
+  let prepend arguments = (ins
     CIR_CmpOpKindAttr:$kind,
     CIR_ComparableType:$lhs,
-    CIR_ComparableType:$rhs,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_ComparableType:$rhs
   );
 
   let results = (outs CIR_BoolType:$result);
@@ -2788,8 +2803,7 @@ def CIR_FCmpOpKind : CIR_I32Enum<"FCmpOpKind", "floating compare operation kind"
 
 def CIR_FCmpOpKindAttr : CIR_EnumAttr<CIR_FCmpOpKind, "fcmp">;
 
-def CIR_FCmpOp : CIR_Op<"fcmp",
-    !listconcat([SameTypeOperands], CIR_FenvOpTraits)> {
+def CIR_FCmpOp : CIR_FenvOp<"fcmp", [SameTypeOperands]> {
   let summary = "Compare two floating point values and produce a boolean result";
   let description = [{
     The `cir.fcmp` operation compares two operands of the same floating type and
@@ -2827,12 +2841,11 @@ def CIR_FCmpOp : CIR_Op<"fcmp",
     ```
   }];
 
-  let arguments = (ins
+  let prepend arguments = (ins
     CIR_FCmpOpKindAttr:$kind,
     CIR_AnyFloatType:$lhs,
     CIR_AnyFloatType:$rhs,
-    UnitAttr:$signaling,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    UnitAttr:$signaling
   );
 
   let results = (outs CIR_BoolType:$result);
@@ -2963,12 +2976,10 @@ class CIR_BinaryOp<string mnemonic, Type type, list<Trait> traits = [],
         DeclareOpInterfaceMethods<CIR_BinaryOpInterface>
       ], traits)>
 {
-  dag commonArgs = (ins
+  let arguments = (ins
     type:$lhs,
     type:$rhs
   );
-
-  let arguments = commonArgs;
 
   let results = (outs type:$result);
 
@@ -3182,9 +3193,10 @@ class CIR_FPBinaryOp<string mnemonic, list<Trait> traits = [],
     : CIR_BinaryOp<mnemonic, type,
                    !listconcat(CIR_FenvOpTraits, traits),
                    CIR_DynamicMemoryEffects> {
-  let arguments = !con(commonArgs, (ins
-      OptionalAttr<CIR_FenvAttr>:$fenv,
-      OptionalAttr<CIR_FastMathFlagsAttr>:$fastmath_flags));
+  let append arguments = (ins
+    OptionalAttr<CIR_FenvAttr>:$fenv,
+    OptionalAttr<CIR_FastMathFlagsAttr>:$fastmath_flags
+  );
   let assemblyFormat = [{
     $lhs `,` $rhs `:` type($lhs) (`fenv` `` $fenv^)? prop-dict attr-dict
   }];
@@ -5104,11 +5116,7 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
       return getOperand(0);
     }
 
-    /// Set the callee for this operation.
-    void setCalleeFromCallable(::mlir::CallInterfaceCallable callee) {
-      (*this)->setAttr(getCalleeAttrName(),
-                       mlir::cast<mlir::SymbolRefAttr>(callee));
-    }
+    void setCalleeFromCallable(::mlir::CallInterfaceCallable callee);
 
     /// Returns the `cir.func` being called or null if the call is indirect or
     /// cannot be resolved.
@@ -5127,6 +5135,25 @@ class CIR_CallOpBase<string mnemonic, list<Trait> extra_traits = []>
 
   let extraClassDefinition = [{
     bool $cppClass::isIndirect() { return !getCallee(); }
+
+    void $cppClass::setCalleeFromCallable(
+        ::mlir::CallInterfaceCallable callee) {
+      bool wasIndirect = isIndirect();
+      if (auto symbol = llvm::dyn_cast<mlir::SymbolRefAttr>(callee)) {
+        if (wasIndirect)
+          (*this)->eraseOperand(0);
+        (*this)->setAttr(getCalleeAttrName(), symbol);
+        return;
+      }
+
+      auto calleeValue = llvm::cast<mlir::Value>(callee);
+      if (wasIndirect) {
+        setOperand(0, calleeValue);
+        return;
+      }
+      (*this)->removeAttr(getCalleeAttrName());
+      (*this)->insertOperands(0, calleeValue);
+    }
 
     cir::FuncOp $cppClass::resolveCalleeInTable(
         mlir::SymbolTableCollection &symbolTable) {
@@ -6803,8 +6830,6 @@ def CIR_VecInsertOp : CIR_Op<"vec.insert", [
     $value `,` $vec `[` $index `:` type($index) `]` attr-dict `:`
     qualified(type($vec))
   }];
-
-  let llvmOp = "InsertElementOp";
 }
 
 //===----------------------------------------------------------------------===//
@@ -6836,8 +6861,6 @@ def CIR_VecExtractOp : CIR_Op<"vec.extract", [
   }];
 
   let hasFolder = 1;
-
-  let llvmOp = "ExtractElementOp";
 }
 
 //===----------------------------------------------------------------------===//
@@ -6992,8 +7015,7 @@ def CIR_VecCmpOp : CIR_Op<"vec.cmp", [Pure, SameTypeOperands]> {
 // VecFCmpOp
 //===----------------------------------------------------------------------===//
 
-def CIR_VecFCmpOp : CIR_Op<"vec.fcmp",
-    !listconcat([SameTypeOperands], CIR_FenvOpTraits)> {
+def CIR_VecFCmpOp : CIR_FenvOp<"vec.fcmp", [SameTypeOperands]> {
   let summary = "Compare two floating point vectors";
   let description = [{
     The `cir.vec.fcmp` operation does an element-wise comparison of two vectors
@@ -7014,12 +7036,11 @@ def CIR_VecFCmpOp : CIR_Op<"vec.fcmp",
     ```
   }];
 
-  let arguments = (ins
+  let prepend arguments = (ins
     CIR_FCmpOpKindAttr:$kind,
     CIR_VectorOfFloatType:$lhs,
     CIR_VectorOfFloatType:$rhs,
-    UnitAttr:$signaling,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    UnitAttr:$signaling
   );
 
   let results = (outs CIR_VectorType:$result);
@@ -7908,11 +7929,10 @@ def CIR_ComplexDivOp : CIR_ComplexBinOp<"complex.div"> {
 }
 
 class CIR_ComplexFPBinOp<string mnemonic>
-    : CIR_Op<mnemonic, [Pure, SameOperandsAndResultType]> {
-  let arguments = (ins
+    : CIR_FenvOp<mnemonic, [SameOperandsAndResultType]> {
+  let prepend arguments = (ins
     CIR_ComplexOfFloatType:$lhs,
-    CIR_ComplexOfFloatType:$rhs,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_ComplexOfFloatType:$rhs
   );
 
   let results = (outs CIR_ComplexOfFloatType:$result);
@@ -8817,11 +8837,8 @@ def CIR_PtrDiffOp : CIR_Op<"ptr_diff", [Pure, SameTypeOperands]> {
 // The optional `fenv` attribute describes constraints on the floating-point
 // handling of the operation.
 class CIR_UnaryFPToFPBuiltinOp<string mnemonic, string llvmOpName>
-    : CIR_Op<mnemonic,
-             !listconcat([SameOperandsAndResultType], CIR_FenvOpTraits)>
-{
-  let arguments = (ins CIR_AnyFloatOrVecOfFloatType:$src,
-                       OptionalAttr<CIR_FenvAttr>:$fenv);
+    : CIR_FenvOp<mnemonic, [SameOperandsAndResultType]> {
+  let prepend arguments = (ins CIR_AnyFloatOrVecOfFloatType:$src);
   let results = (outs CIR_AnyFloatOrVecOfFloatType:$result);
 
   let assemblyFormat = "$src `:` type($src) (`fenv` `` $fenv^)? attr-dict";
@@ -8937,6 +8954,11 @@ def CIR_Exp10Op : CIR_UnaryFPToFPBuiltinOp<"exp10", "Exp10Op"> {
 
     Floating-point exceptions are ignored, and it does not set `errno`.
   }];
+
+  // LLVM has no constrained exp10 intrinsic, so the op cannot carry an FP
+  // environment; CIRGen calls the library function instead.
+  let constrainedLLVMIntrinsic = "";
+  let hasVerifier = 1;
 }
 
 def CIR_Exp2Op : CIR_UnaryFPToFPBuiltinOp<"exp2", "Exp2Op"> {
@@ -9143,10 +9165,8 @@ def CIR_FloorOp : CIR_UnaryFPToFPBuiltinOp<"floor", "FFloorOp"> {
 }
 
 class CIR_UnaryFPToIntBuiltinOp<string mnemonic, string llvmOpName>
-    : CIR_Op<mnemonic, CIR_FenvOpTraits>
-{
-  let arguments = (ins CIR_AnyFloatType:$src,
-                       OptionalAttr<CIR_FenvAttr>:$fenv);
+    : CIR_FenvOp<mnemonic> {
+  let prepend arguments = (ins CIR_AnyFloatType:$src);
   let results = (outs CIR_IntType:$result);
 
   let summary = [{
@@ -9207,16 +9227,14 @@ def CIR_LlrintOp : CIR_UnaryFPToIntBuiltinOp<"llrint", "LlrintOp"> {
 }
 
 class CIR_BinaryFPToFPBuiltinOp<string mnemonic, string llvmOpName>
-    : CIR_Op<mnemonic,
-             !listconcat([SameOperandsAndResultType], CIR_FenvOpTraits)> {
+    : CIR_FenvOp<mnemonic, [SameOperandsAndResultType]> {
   let summary = [{
     libc builtin equivalent ignoring floating-point exceptions and errno.
   }];
 
-  let arguments = (ins
+  let prepend arguments = (ins
     CIR_AnyFloatOrVecOfFloatType:$lhs,
-    CIR_AnyFloatOrVecOfFloatType:$rhs,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_AnyFloatOrVecOfFloatType:$rhs
   );
 
   let results = (outs  CIR_AnyFloatOrVecOfFloatType:$result);
@@ -9319,8 +9337,7 @@ def CIR_ATan2Op : CIR_BinaryFPToFPBuiltinOp<"atan2", "ATan2Op"> {
   let constrainedLLVMIntrinsic = "atan2";
 }
 
-def CIR_LdexpOp : CIR_Op<"ldexp",
-    !listconcat([AllTypesMatch<["src", "result"]>], CIR_FenvOpTraits)> {
+def CIR_LdexpOp : CIR_FenvOp<"ldexp", [AllTypesMatch<["src", "result"]>]> {
   let summary = "Multiplies a floating-point value by an integral power of two";
   let description = [{
     `cir.ldexp` computes `src * 2^exp`.
@@ -9332,10 +9349,9 @@ def CIR_LdexpOp : CIR_Op<"ldexp",
       %r = cir.ldexp %x, %e : !cir.float, !s32i
   }];
 
-  let arguments = (ins
+  let prepend arguments = (ins
     CIR_AnyFloatOrVecOfFloatType:$src,
-    CIR_AnyIntOrVecOfIntType:$exp,
-    OptionalAttr<CIR_FenvAttr>:$fenv
+    CIR_AnyIntOrVecOfIntType:$exp
   );
 
   let results = (outs CIR_AnyFloatOrVecOfFloatType:$result);
@@ -9401,14 +9417,13 @@ def CIR_ModfOp : CIR_Op<"modf", [Pure]> {
 // The optional `fastmath_flags` attribute holds the fast-math flags of the
 // operation.
 class CIR_TernaryFPToFPBuiltinOp<string mnemonic, string llvmOpName>
-    : CIR_Op<mnemonic,
-             !listconcat([SameOperandsAndResultType], CIR_FenvOpTraits)>
-{
-  let arguments = (ins
+    : CIR_FenvOp<mnemonic, [SameOperandsAndResultType]> {
+  let prepend arguments = (ins
     CIR_AnyFloatOrVecOfFloatType:$a,
     CIR_AnyFloatOrVecOfFloatType:$b,
-    CIR_AnyFloatOrVecOfFloatType:$c,
-    OptionalAttr<CIR_FenvAttr>:$fenv,
+    CIR_AnyFloatOrVecOfFloatType:$c
+  );
+  let append arguments = (ins
     OptionalAttr<CIR_FastMathFlagsAttr>:$fastmath_flags
   );
 
