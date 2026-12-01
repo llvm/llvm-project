@@ -52,7 +52,8 @@ class NVVM_PTXBuilder_Op<string mnemonic, list<Trait> extraTraits = []> :
 // Op partitions of the NVVM dialect ops, grouped by instruction category:
 //  - `Arith`: integer, floating-point, comparison and logic instructions.
 //  - `Convert`: the `cvt` data conversion instructions.
-//  - `AsyncCopy`: the asynchronous copy instructions and `tensormap.replace`.
+//  - `AsyncCopy`: the asynchronous copy instructions, `tensormap.replace` and
+//    `tensormap.query`.
 //  - `DataMovement`: the other data movement and conversion instructions.
 //  - `MBarrier`: the mbarrier instructions.
 //  - `Sync`: the other parallel synchronization and communication
@@ -5750,6 +5751,109 @@ def NVVM_Tcgen05LdRedOp : NVVM_Op<"tcgen05.ld.red",
 }
 
 //===----------------------------------------------------------------------===//
+// NVVM tcgen05.ld{.red}.spcompress Op
+//===----------------------------------------------------------------------===//
+
+// Reduction kinds supported by tcgen05.ld.red.spcompress.
+defvar Tcgen05LdRedKindAttr = ConfinedAttr<ReductionKindAttr,
+    [EnumAttrIsOneOf<ReductionKindAttr, [ReductionKindMin, ReductionKindMax]>]>;
+
+def NVVM_Tcgen05LdRedSPCompressOp : NVVM_Op<"tcgen05.ld.red.spcompress",
+                                            [NVVMRequiresSMa<[107]>]> {
+  let summary =
+      "Tcgen05 tensor memory load and 2:4 sparse compress, with optional reduce";
+  let arguments = (ins
+    LLVM_PointerTensor:$addr,
+    Tcgen05LdRedKindAttr:$op,
+    DefaultValuedAttr<BoolAttr, "false">:$abs,
+    DefaultValuedAttr<BoolAttr, "false">:$nan
+  );
+
+  let results = (outs
+    // ceil(num / 32) 32-bit registers; a single one may be i32 or vector<1xi32>.
+    AnyTypeOf<[I32, FixedVectorOfRankAndLengthAndType<[1], [1, 2, 4], [I32]>]>:$metadata,
+    // num / 2 f32 elements, where num is x4, ..., x128.
+    FixedVectorOfRankAndLengthAndType<[1], [2, 4, 8, 16, 32, 64], [F32]>:$data,
+    Optional<F32>:$redVal
+  );
+
+  let assemblyFormat = [{
+    enum($op) $addr oilist(`abs` `=` $abs | `nan` `=` $nan) attr-dict
+    `:` type($metadata) `,` type($data) (`,` type($redVal)^)?
+  }];
+
+  let description = [{
+    The `nvvm.tcgen05.ld.red.spcompress` op models both the
+    `tcgen05.ld.spcompress` and the `tcgen05.ld.red.spcompress` instructions.
+    It asynchronously loads `32x32b.num` f32 elements from the Tensor Memory at
+    the location specified by the 32-bit address operand `addr`, collectively
+    across all threads of the warp, and compresses them in-line using the 2:4
+    structured sparsity pattern: two out of every four loaded elements are
+    returned in `data`, and their 2-bit indices are returned in `metadata`.
+
+    The two elements kept from each group of four are selected by the row
+    operation `op` (`min` or `max`). If `abs` is true, the elements are compared
+    by their absolute values. NaN elements are always preserved.
+
+    If the optional result `redVal` is present, the op lowers to
+    `tcgen05.ld.red.spcompress`: the loaded elements are additionally reduced
+    across columns in each lane with the same operation `op`, and the result is
+    returned in `redVal`. If `abs` is true, the absolute values are used for the
+    reduction as well. `nan` only applies to the reduction, so it requires
+    `redVal`; the compression always preserves NaN elements.
+
+    The repeat factor `num` is inferred from the length of `data`, and
+    `metadata` must occupy `ceil(num / 32)` 32-bit registers. A single register
+    may be either `i32` or `vector<1xi32>`:
+    ```
+    |==============================================|
+    | num   |  data            |  metadata         |
+    |==============================================|
+    | x4    |  vector<2xf32>   |  i32              |
+    | x8    |  vector<4xf32>   |  i32              |
+    | x16   |  vector<8xf32>   |  i32              |
+    | x32   |  vector<16xf32>  |  i32              |
+    | x64   |  vector<32xf32>  |  vector<2xi32>    |
+    | x128  |  vector<64xf32>  |  vector<4xi32>    |
+    |==============================================|
+    ```
+
+    All the threads in the warp must specify the same value of `addr`, which
+    must be the base address of the collective load operation.
+
+    Example:
+    ```mlir
+      // tcgen05.ld.spcompress
+      %metadata, %data = nvvm.tcgen05.ld.red.spcompress max %addr abs = true
+        : i32, vector<2xf32>
+
+      // tcgen05.ld.red.spcompress
+      %metadata, %data, %redval = nvvm.tcgen05.ld.red.spcompress min %addr
+        abs = true nan = true : vector<2xi32>, vector<32xf32>, f32
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tcgen05-instructions-tcgen05-ld)
+  }];
+
+  let hasVerifier = 1;
+
+  let extraClassDeclaration = [{
+    static mlir::NVVM::IDArgPair
+    getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
+                          llvm::IRBuilderBase &builder);
+  }];
+
+  string llvmBuilder = [{
+    auto [id, args] = NVVM::Tcgen05LdRedSPCompressOp::getIntrinsicIDAndArgs(*op, moduleTranslation, builder);
+    llvm::Value *result = createTcgen05LdSPCompressCall(id, args, *op, moduleTranslation, builder);
+    $metadata = builder.CreateBitCast(builder.CreateExtractValue(result, {0}), moduleTranslation.convertType(op.getMetadata().getType()));
+    $data = builder.CreateExtractValue(result, {1});
+    if (Value redVal = op.getRedVal())
+      moduleTranslation.mapValue(redVal) = builder.CreateExtractValue(result, {2});
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // NVVM tcgen05.st Op
 //===----------------------------------------------------------------------===//
 
@@ -7079,6 +7183,12 @@ def NVVM_TensormapReplaceOp : NVVM_VoidIntrinsicOp<"tensormap.replace",
     required only for the `box_dim`, `global_dim`, `global_stride`, and 
     `element_stride` fields.
 
+    The optional `alloc_class` modifier specifies the tensor allocation class
+    of the tensor-map object to be set along with the new address and is
+    supported only for the `global_address` field. When it is omitted, the
+    allocation class is set to `small`. To set only the allocation class, use
+    `nvvm.tensormap.replace.alloc_class`.
+
     [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)
   }];
   let partition = NVVM_AsyncCopyPartition;
@@ -7089,12 +7199,82 @@ def NVVM_TensormapReplaceOp : NVVM_VoidIntrinsicOp<"tensormap.replace",
     AnyTypeOf<[LLVM_PointerGlobal, LLVM_PointerShared]>:$addr,
     Optional<AnyTypeOf<[I64, I32]>>:$new_value,
     OptionalAttr<ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<4>]>>:$ord,
-    OptionalAttr<TensormapFieldValueAttr>:$new_value_attr
+    OptionalAttr<TensormapFieldValueAttr>:$new_value_attr,
+    OptionalAttr<TensormapAllocClassAttr>:$alloc_class
   );
 
   let assemblyFormat = [{
     `field` `=` enum($field) (`[` $ord^ `]`)? `,` `new_value` `=`
-    ($new_value_attr^):($new_value)? `in` $addr attr-dict `:` type(operands)
+    ($new_value_attr^):($new_value)? `in` $addr
+    (`,` `alloc_class` `=` enum($alloc_class)^)? attr-dict `:` type(operands)
+  }];
+}
+
+def NVVM_TensormapReplaceAllocClassOp :
+    NVVM_VoidIntrinsicOp<"tensormap.replace.alloc_class",
+    [NVVMRequiresSMaOrSMf<[90], [100, 110, 120]>]> {
+  let summary = "Modifies the allocation class of the tensor-map object";
+  let description = [{
+    The `nvvm.tensormap.replace.alloc_class` operation sets the tensor
+    allocation class of the tensor-map object at the location specified by
+    `addr` to `alloc_class`, without modifying any other field of the
+    tensor-map object.
+
+    - `alloc_class`: The new allocation class of the tensor-map object. It must
+      be either `small` or `large`.
+    - `addr`: A pointer to the tensor-map object. It must be a global or
+      shared::cta pointer.
+
+    To set the allocation class along with a new global address, use
+    `nvvm.tensormap.replace` with the `global_address` field instead.
+
+    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)
+  }];
+  let partition = NVVM_AsyncCopyPartition;
+
+  let arguments = (ins
+    ConfinedAttr<TensormapAllocClassAttr,
+      [EnumAttrIsOneOf<TensormapAllocClassAttr,
+         [TensormapAllocClassSmall, TensormapAllocClassLarge]>]>:$alloc_class,
+    AnyTypeOf<[LLVM_PointerGlobal, LLVM_PointerShared]>:$addr
+  );
+
+  let assemblyFormat = [{
+    enum($alloc_class) `in` $addr attr-dict `:` type($addr)
+  }];
+}
+
+def NVVM_TensormapQueryAllocClassLargeOp :
+    NVVM_SingleResultIntrinsicOp<"tensormap.query.alloc_class_large",
+    [NVVMRequiresSMaOrSMf<[90], [100, 110, 120]>]> {
+  let summary = "Queries whether the allocation class of a tensor-map object is large";
+  let description = [{
+    The `nvvm.tensormap.query.alloc_class_large` operation queries whether the
+    tensor allocation class of the tensor-map object at the location specified
+    by `addr` has been set to `large` (see `nvvm.tensormap.replace`).
+
+    - `res`: An `i1` that is `true` only if the allocation class of the
+      tensor-map object has been set to `large`.
+    - `addr`: A pointer to the tensor-map object. It must be a generic, global,
+      shared::cta, or const pointer. If `in_param_space` is specified, `addr`
+      must be a generic pointer and is interpreted as referring to the
+      parameter state space.
+
+    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-query-alloc-class-large)
+  }];
+  let partition = NVVM_AsyncCopyPartition;
+
+  let hasVerifier = 1;
+  let results = (outs I1:$res);
+  let arguments = (ins
+    AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerGlobal, LLVM_PointerShared,
+               LLVM_PointerConst]>:$addr,
+    UnitAttr:$in_param_space
+  );
+
+  let assemblyFormat = [{
+    (`in_param_space` $in_param_space^ `,`)? $addr attr-dict `:` type($addr)
+    `->` type($res)
   }];
 }
 

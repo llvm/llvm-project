@@ -95,8 +95,7 @@ bool VPlanTransforms::tryToConvertVPInstructionsToVPRecipes(
   // Returns true if the access of \p AccessTy at \p Addr can be widened to a
   // consecutive vector access.
   auto IsConsecutiveAccess = [&](VPValue *Addr, Type *AccessTy) {
-    return !hasIrregularType(AccessTy, Plan.getDataLayout()) &&
-           vputils::getConstantStride(Addr, AccessTy, PSE, OuterLoop) == 1;
+    return vputils::getConstantStride(Addr, AccessTy, PSE, OuterLoop) == 1;
   };
 
   ReversePostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> RPOT(
@@ -1357,6 +1356,12 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       A->getScalarType() == Def->getScalarType())
     return A;
 
+  // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
+  // scalar canonical IV.
+  VPWidenIntOrFpInductionRecipe *WidenIV;
+  if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
+    return WidenIV->getRegion()->getCanonicalIV();
+
   // Some simplifications can only be applied after unrolling. Perform them
   // below.
   if (!Plan.isUnrolled())
@@ -1367,12 +1372,6 @@ static VPValue *simplifyRecipe(VPlan &Plan, VPSingleDefRecipe *Def) {
       all_equal(drop_begin(Def->operands())) &&
       vputils::isSingleScalar(Def->getOperand(1)))
     return Def->getOperand(1);
-
-  // Replace extract-lane(0, canonical-WIDEN-INDUCTION) with the region's
-  // scalar canonical IV.
-  VPWidenIntOrFpInductionRecipe *WidenIV;
-  if (match(Def, m_ExtractLane(m_ZeroInt(), m_CanonicalWidenIV(WidenIV))))
-    return WidenIV->getRegion()->getCanonicalIV();
 
   // Simplify unrolled VectorPointer without offset, or with zero offset, to
   // just the pointer operand.
@@ -3258,7 +3257,7 @@ getRecipesForUncountableExit(SmallVectorImpl<VPInstruction *> &Recipes,
   //   EMIT vp<%4> = any-of ir<%freeze>
   //   EMIT vp<%5> = icmp eq vp<%index.next>, vp<%1>
   //   EMIT branch-on-two-conds vp<%4>, vp<%5>
-  // Successor(s): middle.block, middle.block, for.body
+  // Successor(s): vector.early.exit, middle.block, for.body
   //
   // middle.block:
   // Successor(s): ir-bb<exit>, scalar.ph
@@ -3450,7 +3449,7 @@ static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
 ///   EMIT vp<%3> = any-of ir<%freeze>
 ///   EMIT ir<%exitcond.not> = icmp eq ir<%indvars.iv.next>, ir<10000>
 ///   EMIT branch-on-two-conds vp<%3>, ir<%exitcond.not>
-/// Successor(s): middle.block, middle.block, for.body
+/// Successor(s): vector.early.exit, middle.block, for.body
 ///
 /// If the header branches directly to the latch and masking is not legal,
 /// memory operations that are not needed to determine the early exit can be
@@ -3501,6 +3500,10 @@ static bool handleUncountableExitsWithSideEffects(
     OptimizationRemarkEmitter *ORE, Loop *TheLoop,
     PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC,
     const VFSelectionContext &Config) {
+  VPBasicBlock *VectorEarlyExitVPBB =
+      Plan.createVPBasicBlock("vector.early.exit");
+  LatchVPBB->setSuccessors({VectorEarlyExitVPBB, MiddleVPBB, HeaderVPBB});
+  VectorEarlyExitVPBB->setPredecessors({LatchVPBB});
 
   // Disconnect early exiting blocks from successors, remove branches.
   for (auto &Exit : Exits) {
@@ -3602,26 +3605,16 @@ static bool handleUncountableExitsWithSideEffects(
   for (auto *Recipe : reverse(ConditionRecipes))
     Recipe->moveBefore(InsertIt);
 
+  VPBuilder EarlyExitBuilder(VectorEarlyExitVPBB);
   Type *IVScalarTy = IV->getScalarType();
-  Type *TCTy = Plan.getTripCount()->getScalarType();
-  VPValue *Zero = Plan.getZero(IVScalarTy);
-  assert(match(MiddleVPBB->getTerminator(), m_BranchOnCond()) &&
-         "Expected BranchOnCond terminator for MiddleVPBB");
-  VPBuilder MiddleBuilder(MiddleVPBB->getTerminator());
-  VPValue *NumCompletedLanes;
-  if (VPValue *AnyExit = skipAccessesIfAnyLaneExits(HeaderVPBB, LatchVPBB,
-                                                    InsertIt, Config, ORE)) {
-    // The scalar loop re-executes the whole vector iteration if any lane exits.
-    NumCompletedLanes = MiddleBuilder.createSelect(AnyExit, Plan.getZero(TCTy),
-                                                   &Plan.getVFxUF());
-  } else {
+  VPValue *FirstActive = nullptr;
+  if (!skipAccessesIfAnyLaneExits(HeaderVPBB, LatchVPBB, InsertIt, Config,
+                                  ORE)) {
     // Create a mask to represent all lanes that fully execute in the vector
     // loop, stopping short of any early exit.
     VPBuilder MaskBuilder(InsertIt);
     VPValue *Mask = MaskBuilder.createWidenIntrinsic(
         Intrinsic::mask_beforefirst, Cond, Cond->getScalarType());
-    NumCompletedLanes = MiddleBuilder.createScalarZExtOrTrunc(
-        MiddleBuilder.createFirstActiveLane(Cond), TCTy, DebugLoc());
 
     // Convert all other memory operations to use the mask.
     for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB))
@@ -3638,25 +3631,19 @@ static bool handleUncountableExitsWithSideEffects(
           }
           cast<VPInstruction>(&R)->addMask(Mask);
         }
+    FirstActive = EarlyExitBuilder.createScalarZExtOrTrunc(
+        EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
   }
 
-  // Update middle block branch to compare (IV + however many lanes were active)
-  // against the full trip count, since we may be exiting the vector loop early.
-  // If we didn't take an early exit, we should get the equivalent of VF from
-  // the FirstActiveLane. When bailing to scalar, no lanes complete if an early
-  // exit is taken; otherwise all VF * UF lanes complete. The trip count may be
-  // wider than the IV; compute the exit IV in its type, as it may be one past
-  // the largest IV value.
-  VPValue *ScalarIV = MiddleBuilder.createNaryOp(VPInstruction::ExtractLane,
-                                                 {Zero, IV}, DebugLoc());
-  VPValue *ExitIV = MiddleBuilder.createAdd(
-      MiddleBuilder.createScalarZExtOrTrunc(ScalarIV, TCTy, DebugLoc()),
-      NumCompletedLanes);
-  // TODO: When bailing to scalar, simplify to !AnyExit && the original middle
-  // block condition.
-  VPValue *FullTC =
-      MiddleBuilder.createICmp(CmpInst::ICMP_EQ, ExitIV, Plan.getTripCount());
-  MiddleVPBB->getTerminator()->setOperand(0, FullTC);
+  // When masking, the early exit resumes the scalar loop at the first exiting
+  // lane. When bailing to scalar, the early exit is taken if any lane exits and
+  // all accesses of the vector iteration are skipped, so resume at its first
+  // lane.
+  VPValue *Zero = Plan.getZero(IVScalarTy);
+  VPValue *ExitIV = EarlyExitBuilder.createNaryOp(VPInstruction::ExtractLane,
+                                                  {Zero, IV}, DebugLoc());
+  if (FirstActive)
+    ExitIV = EarlyExitBuilder.createAdd(ExitIV, FirstActive);
 
   // Update resume phi in scalar.ph.
   VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
@@ -3676,8 +3663,12 @@ static bool handleUncountableExitsWithSideEffects(
       match(ContinueIV->getOperand(0),
             m_VPInstruction<VPInstruction::ExitingIVValue>(m_Specific(IV))) &&
       "Continuing from different IV");
-  ContinueIV->setOperand(
-      0, MiddleBuilder.createScalarZExtOrTrunc(ExitIV, IVScalarTy, DebugLoc()));
+  assert(ContinueIV->getNumIncoming() == 2 && "expected middle and entry");
+  ContinueIV->addIncoming(ContinueIV->getOperand(1));
+  ContinueIV->setOperand(1, ExitIV);
+  ScalarPH->getPredecessors().insert(
+      std::next(ScalarPH->getPredecessors().begin()), VectorEarlyExitVPBB);
+  VectorEarlyExitVPBB->setOneSuccessor(ScalarPH);
   return true;
 }
 
@@ -3843,16 +3834,10 @@ bool VPlanTransforms::handleUncountableEarlyExits(
                             {IsAnyExitTaken, IsLatchExitTaken}, LatchDL);
   LatchVPBB->clearSuccessors();
 
-  if (Style == UncountableExitStyle::SideEffectsInScalarLoop) {
-    // If handling the exiting lane in the scalar loop, combine the exit
-    // conditions into a single BranchOnCond.
-    LatchVPBB->setSuccessors({MiddleVPBB, MiddleVPBB, HeaderVPBB});
-    MiddleVPBB->clearPredecessors();
-    MiddleVPBB->setPredecessors({LatchVPBB, LatchVPBB});
+  if (Style == UncountableExitStyle::SideEffectsInScalarLoop)
     return handleUncountableExitsWithSideEffects(Plan, Exits, HeaderVPBB,
                                                  LatchVPBB, MiddleVPBB, ORE,
                                                  TheLoop, PSE, DT, AC, Config);
-  }
 
   // Create the vector.early.exit blocks.
   SmallVector<VPBasicBlock *> VectorEarlyExitVPBBs(Exits.size());
@@ -4375,6 +4360,20 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                     return R->isSingleScalar() == IsSingleScalar;
                   }) &&
            "all members in group must agree on IsSingleScalar");
+
+    // The address is used for the lanes of all loads in the group, so only
+    // keep flags valid for all their addresses.
+    if (auto *AddrR =
+            dyn_cast<VPRecipeWithIRFlags>(EarliestLoad->getOperand(0))) {
+      for (VPReplicateRecipe *Load : drop_begin(Group)) {
+        auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(Load->getOperand(0));
+        if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
+            vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
+          AddrR->intersectFlags(*OtherR);
+        else
+          AddrR->dropPoisonGeneratingFlags();
+      }
+    }
 
     // Create an unpredicated version of the earliest load with common
     // metadata.
@@ -6180,8 +6179,8 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
   VPlanTransforms::runPass(
       "scalarizeMemOpsWithIrregularTypes", ProcessSubset, Plan,
       [&](VPInstruction *VPI) {
-        Instruction *I = VPI->getUnderlyingInstr();
-        if (hasIrregularType(getLoadStoreType(I), I->getDataLayout()))
+        if (hasIrregularType(vputils::getLoadStoreValueType(VPI),
+                             Plan.getDataLayout()))
           return Scalarize(VPI);
 
         return false;
@@ -6222,8 +6221,7 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
         Instruction *I = VPI->getUnderlyingInstr();
         bool IsLoad = VPI->getOpcode() == Instruction::Load;
         VPValue *Ptr = VPI->getOperand(!IsLoad);
-        Type *ScalarTy =
-            IsLoad ? VPI->getScalarType() : VPI->getOperand(0)->getScalarType();
+        Type *ScalarTy = vputils::getLoadStoreValueType(VPI);
         std::optional<int64_t> Stride =
             vputils::getConstantStride(Ptr, ScalarTy, CostCtx.PSE, CostCtx.L);
         if (Stride != 1 && Stride != -1)
@@ -6653,11 +6651,14 @@ void VPlanTransforms::convertToStridedAccesses(VPlan &Plan,
       }
 
       VPBuilder Builder(&R);
-      // Create the base pointer of strided access.
+      // Create the base pointer of strided access. The access may be
+      // predicated, so the original loop may never evaluate divisions in Start.
       // TODO: reuse VPDerivedIVRecipe for base pointer computation when it
       // supports a general VPValue as the start value.
       VPValue *StartVPV =
-          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc()).expand(Start);
+          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc(),
+                         /*HoistOutOf=*/nullptr, /*SafeUDivMode=*/true)
+              .expand(Start);
       VPValue *StrideInBytes = Plan.getOrAddLiveIn(Step->getValue());
       Type *IndexTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
       assert(IndexTy == StrideInBytes->getScalarType() &&

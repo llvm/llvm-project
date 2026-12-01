@@ -297,8 +297,7 @@ void SjLjEHPrepareImpl::lowerAcrossUnwindEdges(Function &F,
       // current block. Ignore them quickly.
       if (Inst.use_empty())
         continue;
-      if (Inst.hasOneUse() &&
-          cast<Instruction>(Inst.user_back())->getParent() == &BB &&
+      if (Inst.hasOneUse() && Inst.user_back()->getParent() == &BB &&
           !isa<PHINode>(Inst.user_back()))
         continue;
 
@@ -310,8 +309,7 @@ void SjLjEHPrepareImpl::lowerAcrossUnwindEdges(Function &F,
 
       // Avoid iterator invalidation by copying users to a temporary vector.
       SmallVector<Instruction *, 16> Users;
-      for (User *U : Inst.users()) {
-        Instruction *UI = cast<Instruction>(U);
+      for (Instruction *UI : Inst.users()) {
         if (UI->getParent() != &BB || isa<PHINode>(UI))
           Users.push_back(UI);
       }

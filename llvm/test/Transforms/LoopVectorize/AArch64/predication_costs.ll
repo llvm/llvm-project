@@ -159,7 +159,7 @@ for.end:
 ; DEFAULT:    Precomputed costs for VF 2: 3
 ; VPLAN: Precomputed costs for VF 2: 0
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; VPLAN: Cost of 2 for VF 2: REPLICATE ir<%tmp3> = add nsw ir<%tmp2>, ir<%x>
+; VPLAN: Cost of 5 for VF 2: REPLICATE ir<%tmp3> = add nsw ir<%tmp2>, ir<%x>
 ;
 
 define i32 @predicated_udiv_scalarized_operand(ptr %a, i1 %c, i32 %x, i64 %n) {
@@ -209,7 +209,7 @@ for.end:
 ; DEFAULT:    Precomputed costs for VF 2: 5
 ; VPLAN: Precomputed costs for VF 2: 0
 ; CHECK:   Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; VPLAN: Cost of 2 for VF 2: REPLICATE ir<%tmp2> = add nsw ir<%tmp1>, ir<%x>
+; VPLAN: Cost of 5 for VF 2: REPLICATE ir<%tmp2> = add nsw ir<%tmp1>, ir<%x>
 ; VPLAN: Cost of 6 for VF 2: REPLICATE store ir<%tmp2>, ir<%tmp0>.1
 ;
 define void @predicated_store_scalarized_operand(ptr %a, i1 %c, i32 %x, i64 %n) {
@@ -270,7 +270,7 @@ for.end:
 ; DEFAULT:      Precomputed costs for VF 2: 5
 ; VPLAN:   Precomputed costs for VF 2: 0
 ; CHECK:     Cost of 4 for VF 2: BRANCH-ON-MASK ir<%c>
-; VPLAN:   Cost of 2 for VF 2: REPLICATE ir<%tmp5> = sub ir<%tmp4>, ir<%x>
+; VPLAN:   Cost of 3 for VF 2: REPLICATE ir<%tmp5> = sub ir<%tmp4>, ir<%x>
 ; VPLAN:   Cost of 6 for VF 2: REPLICATE store ir<%tmp5>, ir<%tmp0>.1
 ;
 define void @predication_multi_context(ptr %a, i1 %c, i32 %x, i64 %n) {
@@ -345,9 +345,9 @@ exit:
 ;
 ; CHECK-NOT: profitable to scalarize
 ; CHECK: Precomputed costs for VF 2: 0
-; CHECK: Cost of 1 for VF 2: ir<%iv>.1 = WIDEN-INDUCTION ir<%x>, ir<1>, vp<{{.+}}> (truncated to i16)
-; CHECK: Cost of 4 for VF 2: WIDEN store vp<{{.+}}>, ir<%iv>.1, align 2
-; CHECK: Cost for VF 2: 12
+; CHECK: Cost of 1 for VF 2: ir<%iv> = WIDEN-INDUCTION ir<%x>, ir<1>, vp<{{.+}}> (truncated to i16)
+; CHECK: Cost of 4 for VF 2: WIDEN store vp<{{.+}}>, ir<%iv>, align 2
+; CHECK: Cost for VF 2: 11
 ;
 define void @early_exit_store_trunc(ptr noalias %dst, ptr align 4 dereferenceable(4000) %src, i64 %x) {
 entry:

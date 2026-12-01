@@ -5,7 +5,6 @@
 ; AVX512 has masked i16 loads and stores, so it uses them. AVX2 does not, so it
 ; guards the loads and stores with a "no lane early exits" condition, bailing
 ; out to the scalar loop otherwise.
-; TODO: Adds should be vectorized instead of being replicated.
 define void @load_store_i16(ptr noalias %a, ptr align 2 dereferenceable(2000) %ee.src) {
 ; AVX2-LABEL: define void @load_store_i16(
 ; AVX2-SAME: ptr noalias [[A:%.*]], ptr align 2 dereferenceable(2000) [[EE_SRC:%.*]]) #[[ATTR0:[0-9]+]] {
@@ -14,91 +13,92 @@ define void @load_store_i16(ptr noalias %a, ptr align 2 dereferenceable(2000) %e
 ; AVX2:       [[VECTOR_PH]]:
 ; AVX2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX2:       [[VECTOR_BODY]]:
-; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP_LATCH2:.*]] ]
-; AVX2-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV]]
-; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i16>, ptr [[EE_ADDR]], align 2
+; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP_LATCH_INTERIM:.*]] ]
+; AVX2-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[INDEX]]
+; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i16>, ptr [[TMP0]], align 2
 ; AVX2-NEXT:    [[TMP1:%.*]] = icmp sgt <16 x i16> [[WIDE_LOAD]], splat (i16 500)
 ; AVX2-NEXT:    [[TMP2:%.*]] = freeze <16 x i1> [[TMP1]]
 ; AVX2-NEXT:    [[TMP3:%.*]] = call i1 @llvm.vector.reduce.or.v16i1(<16 x i1> [[TMP2]])
-; AVX2-NEXT:    [[TMP58:%.*]] = xor i1 [[TMP3]], true
-; AVX2-NEXT:    br i1 [[TMP58]], label %[[VECTOR_BODY_SKIPPABLE:.*]], label %[[LOOP_LATCH2]]
+; AVX2-NEXT:    [[TMP4:%.*]] = xor i1 [[TMP3]], true
+; AVX2-NEXT:    br i1 [[TMP4]], label %[[VECTOR_BODY_SKIPPABLE:.*]], label %[[LOOP_LATCH2:.*]]
 ; AVX2:       [[VECTOR_BODY_SKIPPABLE]]:
-; AVX2-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[IV]]
-; AVX2-NEXT:    [[WIDE_LOAD1:%.*]] = load <16 x i16>, ptr [[TMP4]], align 2
-; AVX2-NEXT:    [[TMP5:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 0
-; AVX2-NEXT:    [[TMP6:%.*]] = add i16 [[TMP5]], 1
-; AVX2-NEXT:    [[TMP7:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 1
-; AVX2-NEXT:    [[TMP8:%.*]] = add i16 [[TMP7]], 1
-; AVX2-NEXT:    [[TMP9:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 2
-; AVX2-NEXT:    [[TMP10:%.*]] = add i16 [[TMP9]], 1
-; AVX2-NEXT:    [[TMP11:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 3
-; AVX2-NEXT:    [[TMP12:%.*]] = add i16 [[TMP11]], 1
-; AVX2-NEXT:    [[TMP13:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 4
-; AVX2-NEXT:    [[TMP14:%.*]] = add i16 [[TMP13]], 1
-; AVX2-NEXT:    [[TMP15:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 5
-; AVX2-NEXT:    [[TMP16:%.*]] = add i16 [[TMP15]], 1
-; AVX2-NEXT:    [[TMP17:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 6
-; AVX2-NEXT:    [[TMP18:%.*]] = add i16 [[TMP17]], 1
-; AVX2-NEXT:    [[TMP19:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 7
-; AVX2-NEXT:    [[TMP20:%.*]] = add i16 [[TMP19]], 1
-; AVX2-NEXT:    [[TMP21:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 8
-; AVX2-NEXT:    [[TMP22:%.*]] = add i16 [[TMP21]], 1
-; AVX2-NEXT:    [[TMP23:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 9
-; AVX2-NEXT:    [[TMP24:%.*]] = add i16 [[TMP23]], 1
-; AVX2-NEXT:    [[TMP25:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 10
-; AVX2-NEXT:    [[TMP26:%.*]] = add i16 [[TMP25]], 1
-; AVX2-NEXT:    [[TMP27:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 11
-; AVX2-NEXT:    [[TMP28:%.*]] = add i16 [[TMP27]], 1
-; AVX2-NEXT:    [[TMP29:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 12
-; AVX2-NEXT:    [[TMP30:%.*]] = add i16 [[TMP29]], 1
-; AVX2-NEXT:    [[TMP31:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 13
-; AVX2-NEXT:    [[TMP32:%.*]] = add i16 [[TMP31]], 1
-; AVX2-NEXT:    [[TMP33:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 14
-; AVX2-NEXT:    [[TMP34:%.*]] = add i16 [[TMP33]], 1
-; AVX2-NEXT:    [[TMP35:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 15
-; AVX2-NEXT:    [[TMP36:%.*]] = add i16 [[TMP35]], 1
-; AVX2-NEXT:    [[TMP37:%.*]] = insertelement <16 x i16> poison, i16 [[TMP6]], i64 0
-; AVX2-NEXT:    [[TMP38:%.*]] = insertelement <16 x i16> [[TMP37]], i16 [[TMP8]], i64 1
-; AVX2-NEXT:    [[TMP39:%.*]] = insertelement <16 x i16> [[TMP38]], i16 [[TMP10]], i64 2
-; AVX2-NEXT:    [[TMP40:%.*]] = insertelement <16 x i16> [[TMP39]], i16 [[TMP12]], i64 3
-; AVX2-NEXT:    [[TMP41:%.*]] = insertelement <16 x i16> [[TMP40]], i16 [[TMP14]], i64 4
-; AVX2-NEXT:    [[TMP42:%.*]] = insertelement <16 x i16> [[TMP41]], i16 [[TMP16]], i64 5
-; AVX2-NEXT:    [[TMP43:%.*]] = insertelement <16 x i16> [[TMP42]], i16 [[TMP18]], i64 6
-; AVX2-NEXT:    [[TMP44:%.*]] = insertelement <16 x i16> [[TMP43]], i16 [[TMP20]], i64 7
-; AVX2-NEXT:    [[TMP45:%.*]] = insertelement <16 x i16> [[TMP44]], i16 [[TMP22]], i64 8
-; AVX2-NEXT:    [[TMP46:%.*]] = insertelement <16 x i16> [[TMP45]], i16 [[TMP24]], i64 9
-; AVX2-NEXT:    [[TMP47:%.*]] = insertelement <16 x i16> [[TMP46]], i16 [[TMP26]], i64 10
-; AVX2-NEXT:    [[TMP48:%.*]] = insertelement <16 x i16> [[TMP47]], i16 [[TMP28]], i64 11
-; AVX2-NEXT:    [[TMP49:%.*]] = insertelement <16 x i16> [[TMP48]], i16 [[TMP30]], i64 12
-; AVX2-NEXT:    [[TMP50:%.*]] = insertelement <16 x i16> [[TMP49]], i16 [[TMP32]], i64 13
-; AVX2-NEXT:    [[TMP51:%.*]] = insertelement <16 x i16> [[TMP50]], i16 [[TMP34]], i64 14
-; AVX2-NEXT:    [[TMP52:%.*]] = insertelement <16 x i16> [[TMP51]], i16 [[TMP36]], i64 15
-; AVX2-NEXT:    store <16 x i16> [[TMP52]], ptr [[TMP4]], align 2
+; AVX2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[INDEX]]
+; AVX2-NEXT:    [[WIDE_LOAD1:%.*]] = load <16 x i16>, ptr [[TMP5]], align 2
+; AVX2-NEXT:    [[TMP6:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 0
+; AVX2-NEXT:    [[TMP7:%.*]] = add i16 [[TMP6]], 1
+; AVX2-NEXT:    [[TMP8:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 1
+; AVX2-NEXT:    [[TMP9:%.*]] = add i16 [[TMP8]], 1
+; AVX2-NEXT:    [[TMP10:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 2
+; AVX2-NEXT:    [[TMP11:%.*]] = add i16 [[TMP10]], 1
+; AVX2-NEXT:    [[TMP12:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 3
+; AVX2-NEXT:    [[TMP13:%.*]] = add i16 [[TMP12]], 1
+; AVX2-NEXT:    [[TMP14:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 4
+; AVX2-NEXT:    [[TMP15:%.*]] = add i16 [[TMP14]], 1
+; AVX2-NEXT:    [[TMP16:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 5
+; AVX2-NEXT:    [[TMP17:%.*]] = add i16 [[TMP16]], 1
+; AVX2-NEXT:    [[TMP18:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 6
+; AVX2-NEXT:    [[TMP19:%.*]] = add i16 [[TMP18]], 1
+; AVX2-NEXT:    [[TMP20:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 7
+; AVX2-NEXT:    [[TMP21:%.*]] = add i16 [[TMP20]], 1
+; AVX2-NEXT:    [[TMP22:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 8
+; AVX2-NEXT:    [[TMP23:%.*]] = add i16 [[TMP22]], 1
+; AVX2-NEXT:    [[TMP24:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 9
+; AVX2-NEXT:    [[TMP25:%.*]] = add i16 [[TMP24]], 1
+; AVX2-NEXT:    [[TMP26:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 10
+; AVX2-NEXT:    [[TMP27:%.*]] = add i16 [[TMP26]], 1
+; AVX2-NEXT:    [[TMP28:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 11
+; AVX2-NEXT:    [[TMP29:%.*]] = add i16 [[TMP28]], 1
+; AVX2-NEXT:    [[TMP30:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 12
+; AVX2-NEXT:    [[TMP31:%.*]] = add i16 [[TMP30]], 1
+; AVX2-NEXT:    [[TMP32:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 13
+; AVX2-NEXT:    [[TMP33:%.*]] = add i16 [[TMP32]], 1
+; AVX2-NEXT:    [[TMP34:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 14
+; AVX2-NEXT:    [[TMP35:%.*]] = add i16 [[TMP34]], 1
+; AVX2-NEXT:    [[TMP36:%.*]] = extractelement <16 x i16> [[WIDE_LOAD1]], i64 15
+; AVX2-NEXT:    [[TMP37:%.*]] = add i16 [[TMP36]], 1
+; AVX2-NEXT:    [[TMP38:%.*]] = insertelement <16 x i16> poison, i16 [[TMP7]], i64 0
+; AVX2-NEXT:    [[TMP39:%.*]] = insertelement <16 x i16> [[TMP38]], i16 [[TMP9]], i64 1
+; AVX2-NEXT:    [[TMP40:%.*]] = insertelement <16 x i16> [[TMP39]], i16 [[TMP11]], i64 2
+; AVX2-NEXT:    [[TMP41:%.*]] = insertelement <16 x i16> [[TMP40]], i16 [[TMP13]], i64 3
+; AVX2-NEXT:    [[TMP42:%.*]] = insertelement <16 x i16> [[TMP41]], i16 [[TMP15]], i64 4
+; AVX2-NEXT:    [[TMP43:%.*]] = insertelement <16 x i16> [[TMP42]], i16 [[TMP17]], i64 5
+; AVX2-NEXT:    [[TMP44:%.*]] = insertelement <16 x i16> [[TMP43]], i16 [[TMP19]], i64 6
+; AVX2-NEXT:    [[TMP45:%.*]] = insertelement <16 x i16> [[TMP44]], i16 [[TMP21]], i64 7
+; AVX2-NEXT:    [[TMP46:%.*]] = insertelement <16 x i16> [[TMP45]], i16 [[TMP23]], i64 8
+; AVX2-NEXT:    [[TMP47:%.*]] = insertelement <16 x i16> [[TMP46]], i16 [[TMP25]], i64 9
+; AVX2-NEXT:    [[TMP48:%.*]] = insertelement <16 x i16> [[TMP47]], i16 [[TMP27]], i64 10
+; AVX2-NEXT:    [[TMP49:%.*]] = insertelement <16 x i16> [[TMP48]], i16 [[TMP29]], i64 11
+; AVX2-NEXT:    [[TMP50:%.*]] = insertelement <16 x i16> [[TMP49]], i16 [[TMP31]], i64 12
+; AVX2-NEXT:    [[TMP51:%.*]] = insertelement <16 x i16> [[TMP50]], i16 [[TMP33]], i64 13
+; AVX2-NEXT:    [[TMP52:%.*]] = insertelement <16 x i16> [[TMP51]], i16 [[TMP35]], i64 14
+; AVX2-NEXT:    [[TMP53:%.*]] = insertelement <16 x i16> [[TMP52]], i16 [[TMP37]], i64 15
+; AVX2-NEXT:    store <16 x i16> [[TMP53]], ptr [[TMP5]], align 2
 ; AVX2-NEXT:    br label %[[LOOP_LATCH2]]
 ; AVX2:       [[LOOP_LATCH2]]:
-; AVX2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[IV]], 16
-; AVX2-NEXT:    [[TMP53:%.*]] = icmp eq i64 [[INDEX_NEXT]], 992
-; AVX2-NEXT:    [[TMP54:%.*]] = or i1 [[TMP3]], [[TMP53]]
+; AVX2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
+; AVX2-NEXT:    [[TMP54:%.*]] = icmp eq i64 [[INDEX_NEXT]], 992
+; AVX2-NEXT:    br i1 [[TMP3]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[LOOP_LATCH_INTERIM]]
+; AVX2:       [[LOOP_LATCH_INTERIM]]:
 ; AVX2-NEXT:    br i1 [[TMP54]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; AVX2:       [[MIDDLE_BLOCK]]:
-; AVX2-NEXT:    [[TMP55:%.*]] = select i1 [[TMP3]], i64 0, i64 16
-; AVX2-NEXT:    [[TMP56:%.*]] = add i64 [[IV]], [[TMP55]]
-; AVX2-NEXT:    [[TMP57:%.*]] = icmp eq i64 [[TMP56]], 1000
-; AVX2-NEXT:    br i1 [[TMP57]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; AVX2-NEXT:    br label %[[SCALAR_PH:.*]]
+; AVX2:       [[VECTOR_EARLY_EXIT]]:
+; AVX2-NEXT:    br label %[[SCALAR_PH]]
 ; AVX2:       [[SCALAR_PH]]:
+; AVX2-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ 992, %[[MIDDLE_BLOCK]] ], [ [[INDEX]], %[[VECTOR_EARLY_EXIT]] ]
 ; AVX2-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; AVX2:       [[LOOP_HEADER]]:
-; AVX2-NEXT:    [[IV1:%.*]] = phi i64 [ [[TMP56]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; AVX2-NEXT:    [[EE_ADDR1:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV1]]
-; AVX2-NEXT:    [[EE_VAL:%.*]] = load i16, ptr [[EE_ADDR1]], align 2
+; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; AVX2-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV]]
+; AVX2-NEXT:    [[EE_VAL:%.*]] = load i16, ptr [[EE_ADDR]], align 2
 ; AVX2-NEXT:    [[EE_COND:%.*]] = icmp sgt i16 [[EE_VAL]], 500
-; AVX2-NEXT:    br i1 [[EE_COND]], label %[[EXIT]], label %[[LOOP_LATCH]]
+; AVX2-NEXT:    br i1 [[EE_COND]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
 ; AVX2:       [[LOOP_LATCH]]:
-; AVX2-NEXT:    [[A_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[IV1]]
+; AVX2-NEXT:    [[A_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[IV]]
 ; AVX2-NEXT:    [[A_VAL:%.*]] = load i16, ptr [[A_ADDR]], align 2
 ; AVX2-NEXT:    [[INC:%.*]] = add i16 [[A_VAL]], 1
 ; AVX2-NEXT:    store i16 [[INC]], ptr [[A_ADDR]], align 2
-; AVX2-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV1]], 1
+; AVX2-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; AVX2-NEXT:    [[COUNTED_COND:%.*]] = icmp eq i64 [[IV_NEXT]], 1000
 ; AVX2-NEXT:    br i1 [[COUNTED_COND]], label %[[EXIT]], label %[[LOOP_HEADER]], !llvm.loop [[LOOP3:![0-9]+]]
 ; AVX2:       [[EXIT]]:
@@ -111,34 +111,37 @@ define void @load_store_i16(ptr noalias %a, ptr align 2 dereferenceable(2000) %e
 ; AVX512:       [[VECTOR_PH]]:
 ; AVX512-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX512:       [[VECTOR_BODY]]:
-; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
 ; AVX512-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[INDEX]]
 ; AVX512-NEXT:    [[WIDE_LOAD:%.*]] = load <32 x i16>, ptr [[TMP0]], align 2
 ; AVX512-NEXT:    [[TMP1:%.*]] = icmp sgt <32 x i16> [[WIDE_LOAD]], splat (i16 500)
 ; AVX512-NEXT:    [[TMP2:%.*]] = freeze <32 x i1> [[TMP1]]
-; AVX512-NEXT:    [[UNCOUNTABLE_EXIT_MASK:%.*]] = call <32 x i1> @llvm.mask.beforefirst.v32i1(<32 x i1> [[TMP2]])
+; AVX512-NEXT:    [[TMP3:%.*]] = call <32 x i1> @llvm.mask.beforefirst.v32i1(<32 x i1> [[TMP2]])
 ; AVX512-NEXT:    [[TMP4:%.*]] = getelementptr i16, ptr [[A]], i64 [[INDEX]]
-; AVX512-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <32 x i16> @llvm.masked.load.v32i16.p0(ptr align 2 [[TMP4]], <32 x i1> [[UNCOUNTABLE_EXIT_MASK]], <32 x i16> poison)
+; AVX512-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <32 x i16> @llvm.masked.load.v32i16.p0(ptr align 2 [[TMP4]], <32 x i1> [[TMP3]], <32 x i16> poison)
 ; AVX512-NEXT:    [[TMP5:%.*]] = add <32 x i16> [[WIDE_MASKED_LOAD]], splat (i16 1)
-; AVX512-NEXT:    call void @llvm.masked.store.v32i16.p0(<32 x i16> [[TMP5]], ptr align 2 [[TMP4]], <32 x i1> [[UNCOUNTABLE_EXIT_MASK]])
+; AVX512-NEXT:    call void @llvm.masked.store.v32i16.p0(<32 x i16> [[TMP5]], ptr align 2 [[TMP4]], <32 x i1> [[TMP3]])
 ; AVX512-NEXT:    [[TMP6:%.*]] = call i1 @llvm.vector.reduce.or.v32i1(<32 x i1> [[TMP2]])
 ; AVX512-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 32
 ; AVX512-NEXT:    [[TMP7:%.*]] = icmp eq i64 [[INDEX_NEXT]], 992
-; AVX512-NEXT:    [[TMP8:%.*]] = or i1 [[TMP6]], [[TMP7]]
-; AVX512-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; AVX512-NEXT:    br i1 [[TMP6]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; AVX512:       [[VECTOR_BODY_INTERIM]]:
+; AVX512-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; AVX512:       [[MIDDLE_BLOCK]]:
-; AVX512-NEXT:    [[TMP3:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v32i1(<32 x i1> [[TMP2]], i1 false)
-; AVX512-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX]], [[TMP3]]
-; AVX512-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[TMP9]], 1000
-; AVX512-NEXT:    br i1 [[TMP10]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; AVX512-NEXT:    br label %[[SCALAR_PH:.*]]
+; AVX512:       [[VECTOR_EARLY_EXIT]]:
+; AVX512-NEXT:    [[TMP8:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v32i1(<32 x i1> [[TMP2]], i1 false)
+; AVX512-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX]], [[TMP8]]
+; AVX512-NEXT:    br label %[[SCALAR_PH]]
 ; AVX512:       [[SCALAR_PH]]:
+; AVX512-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ 992, %[[MIDDLE_BLOCK]] ], [ [[TMP9]], %[[VECTOR_EARLY_EXIT]] ]
 ; AVX512-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; AVX512:       [[LOOP_HEADER]]:
-; AVX512-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP9]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; AVX512-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; AVX512-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV]]
 ; AVX512-NEXT:    [[EE_VAL:%.*]] = load i16, ptr [[EE_ADDR]], align 2
 ; AVX512-NEXT:    [[EE_COND:%.*]] = icmp sgt i16 [[EE_VAL]], 500
-; AVX512-NEXT:    br i1 [[EE_COND]], label %[[EXIT]], label %[[LOOP_LATCH]]
+; AVX512-NEXT:    br i1 [[EE_COND]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
 ; AVX512:       [[LOOP_LATCH]]:
 ; AVX512-NEXT:    [[A_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[IV]]
 ; AVX512-NEXT:    [[A_VAL:%.*]] = load i16, ptr [[A_ADDR]], align 2
@@ -175,7 +178,6 @@ exit:
 
 ; AVX2 can mask the i32 load but not the i16 store, so both are placed unmasked
 ; under the "no lane early exits" condition.
-; TODO: The unmasked add and trunc should be widened.
 define void @load_i32_store_i16(ptr noalias %a, ptr noalias %b, ptr align 2 dereferenceable(2000) %ee.src) {
 ; AVX2-LABEL: define void @load_i32_store_i16(
 ; AVX2-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr align 2 dereferenceable(2000) [[EE_SRC:%.*]]) #[[ATTR0]] {
@@ -184,78 +186,78 @@ define void @load_i32_store_i16(ptr noalias %a, ptr noalias %b, ptr align 2 dere
 ; AVX2:       [[VECTOR_PH]]:
 ; AVX2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX2:       [[VECTOR_BODY]]:
-; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP_LATCH2:.*]] ]
-; AVX2-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV]]
-; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i16>, ptr [[EE_ADDR]], align 2
-; AVX2-NEXT:    [[TMP8:%.*]] = icmp sgt <8 x i16> [[WIDE_LOAD]], splat (i16 500)
-; AVX2-NEXT:    [[TMP9:%.*]] = freeze <8 x i1> [[TMP8]]
-; AVX2-NEXT:    [[TMP10:%.*]] = call i1 @llvm.vector.reduce.or.v8i1(<8 x i1> [[TMP9]])
-; AVX2-NEXT:    [[TMP4:%.*]] = xor i1 [[TMP10]], true
-; AVX2-NEXT:    br i1 [[TMP4]], label %[[VECTOR_BODY_SKIPPABLE:.*]], label %[[LOOP_LATCH2]]
+; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP_LATCH_INTERIM:.*]] ]
+; AVX2-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[INDEX]]
+; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <8 x i16>, ptr [[TMP0]], align 2
+; AVX2-NEXT:    [[TMP1:%.*]] = icmp sgt <8 x i16> [[WIDE_LOAD]], splat (i16 500)
+; AVX2-NEXT:    [[TMP2:%.*]] = freeze <8 x i1> [[TMP1]]
+; AVX2-NEXT:    [[TMP3:%.*]] = call i1 @llvm.vector.reduce.or.v8i1(<8 x i1> [[TMP2]])
+; AVX2-NEXT:    [[TMP4:%.*]] = xor i1 [[TMP3]], true
+; AVX2-NEXT:    br i1 [[TMP4]], label %[[VECTOR_BODY_SKIPPABLE:.*]], label %[[LOOP_LATCH2:.*]]
 ; AVX2:       [[VECTOR_BODY_SKIPPABLE]]:
-; AVX2-NEXT:    [[TMP11:%.*]] = getelementptr inbounds nuw i32, ptr [[B]], i64 [[IV]]
-; AVX2-NEXT:    [[WIDE_LOAD1:%.*]] = load <8 x i32>, ptr [[TMP11]], align 4
-; AVX2-NEXT:    [[TMP12:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 0
+; AVX2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i32, ptr [[B]], i64 [[INDEX]]
+; AVX2-NEXT:    [[WIDE_LOAD1:%.*]] = load <8 x i32>, ptr [[TMP5]], align 4
+; AVX2-NEXT:    [[TMP6:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 0
+; AVX2-NEXT:    [[TMP7:%.*]] = add i32 [[TMP6]], 1
+; AVX2-NEXT:    [[TMP8:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 1
+; AVX2-NEXT:    [[TMP9:%.*]] = add i32 [[TMP8]], 1
+; AVX2-NEXT:    [[TMP10:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 2
+; AVX2-NEXT:    [[TMP11:%.*]] = add i32 [[TMP10]], 1
+; AVX2-NEXT:    [[TMP12:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 3
 ; AVX2-NEXT:    [[TMP13:%.*]] = add i32 [[TMP12]], 1
-; AVX2-NEXT:    [[TMP14:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 1
+; AVX2-NEXT:    [[TMP14:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 4
 ; AVX2-NEXT:    [[TMP15:%.*]] = add i32 [[TMP14]], 1
-; AVX2-NEXT:    [[TMP16:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 2
+; AVX2-NEXT:    [[TMP16:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 5
 ; AVX2-NEXT:    [[TMP17:%.*]] = add i32 [[TMP16]], 1
-; AVX2-NEXT:    [[TMP18:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 3
+; AVX2-NEXT:    [[TMP18:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 6
 ; AVX2-NEXT:    [[TMP19:%.*]] = add i32 [[TMP18]], 1
-; AVX2-NEXT:    [[TMP20:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 4
+; AVX2-NEXT:    [[TMP20:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 7
 ; AVX2-NEXT:    [[TMP21:%.*]] = add i32 [[TMP20]], 1
-; AVX2-NEXT:    [[TMP22:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 5
-; AVX2-NEXT:    [[TMP23:%.*]] = add i32 [[TMP22]], 1
-; AVX2-NEXT:    [[TMP24:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 6
-; AVX2-NEXT:    [[TMP25:%.*]] = add i32 [[TMP24]], 1
-; AVX2-NEXT:    [[TMP26:%.*]] = extractelement <8 x i32> [[WIDE_LOAD1]], i64 7
-; AVX2-NEXT:    [[TMP27:%.*]] = add i32 [[TMP26]], 1
-; AVX2-NEXT:    [[TMP28:%.*]] = trunc i32 [[TMP13]] to i16
-; AVX2-NEXT:    [[TMP29:%.*]] = trunc i32 [[TMP15]] to i16
-; AVX2-NEXT:    [[TMP30:%.*]] = trunc i32 [[TMP17]] to i16
-; AVX2-NEXT:    [[TMP31:%.*]] = trunc i32 [[TMP19]] to i16
-; AVX2-NEXT:    [[TMP32:%.*]] = trunc i32 [[TMP21]] to i16
-; AVX2-NEXT:    [[TMP33:%.*]] = trunc i32 [[TMP23]] to i16
-; AVX2-NEXT:    [[TMP34:%.*]] = trunc i32 [[TMP25]] to i16
-; AVX2-NEXT:    [[TMP35:%.*]] = trunc i32 [[TMP27]] to i16
-; AVX2-NEXT:    [[TMP37:%.*]] = insertelement <8 x i16> poison, i16 [[TMP28]], i64 0
-; AVX2-NEXT:    [[TMP38:%.*]] = insertelement <8 x i16> [[TMP37]], i16 [[TMP29]], i64 1
-; AVX2-NEXT:    [[TMP39:%.*]] = insertelement <8 x i16> [[TMP38]], i16 [[TMP30]], i64 2
-; AVX2-NEXT:    [[TMP40:%.*]] = insertelement <8 x i16> [[TMP39]], i16 [[TMP31]], i64 3
-; AVX2-NEXT:    [[TMP41:%.*]] = insertelement <8 x i16> [[TMP40]], i16 [[TMP32]], i64 4
-; AVX2-NEXT:    [[TMP42:%.*]] = insertelement <8 x i16> [[TMP41]], i16 [[TMP33]], i64 5
-; AVX2-NEXT:    [[TMP43:%.*]] = insertelement <8 x i16> [[TMP42]], i16 [[TMP34]], i64 6
-; AVX2-NEXT:    [[TMP49:%.*]] = insertelement <8 x i16> [[TMP43]], i16 [[TMP35]], i64 7
-; AVX2-NEXT:    [[TMP36:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[IV]]
-; AVX2-NEXT:    store <8 x i16> [[TMP49]], ptr [[TMP36]], align 2
+; AVX2-NEXT:    [[TMP22:%.*]] = trunc i32 [[TMP7]] to i16
+; AVX2-NEXT:    [[TMP23:%.*]] = trunc i32 [[TMP9]] to i16
+; AVX2-NEXT:    [[TMP24:%.*]] = trunc i32 [[TMP11]] to i16
+; AVX2-NEXT:    [[TMP25:%.*]] = trunc i32 [[TMP13]] to i16
+; AVX2-NEXT:    [[TMP26:%.*]] = trunc i32 [[TMP15]] to i16
+; AVX2-NEXT:    [[TMP27:%.*]] = trunc i32 [[TMP17]] to i16
+; AVX2-NEXT:    [[TMP28:%.*]] = trunc i32 [[TMP19]] to i16
+; AVX2-NEXT:    [[TMP29:%.*]] = trunc i32 [[TMP21]] to i16
+; AVX2-NEXT:    [[TMP30:%.*]] = insertelement <8 x i16> poison, i16 [[TMP22]], i64 0
+; AVX2-NEXT:    [[TMP31:%.*]] = insertelement <8 x i16> [[TMP30]], i16 [[TMP23]], i64 1
+; AVX2-NEXT:    [[TMP32:%.*]] = insertelement <8 x i16> [[TMP31]], i16 [[TMP24]], i64 2
+; AVX2-NEXT:    [[TMP33:%.*]] = insertelement <8 x i16> [[TMP32]], i16 [[TMP25]], i64 3
+; AVX2-NEXT:    [[TMP34:%.*]] = insertelement <8 x i16> [[TMP33]], i16 [[TMP26]], i64 4
+; AVX2-NEXT:    [[TMP35:%.*]] = insertelement <8 x i16> [[TMP34]], i16 [[TMP27]], i64 5
+; AVX2-NEXT:    [[TMP36:%.*]] = insertelement <8 x i16> [[TMP35]], i16 [[TMP28]], i64 6
+; AVX2-NEXT:    [[TMP37:%.*]] = insertelement <8 x i16> [[TMP36]], i16 [[TMP29]], i64 7
+; AVX2-NEXT:    [[TMP38:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[INDEX]]
+; AVX2-NEXT:    store <8 x i16> [[TMP37]], ptr [[TMP38]], align 2
 ; AVX2-NEXT:    br label %[[LOOP_LATCH2]]
 ; AVX2:       [[LOOP_LATCH2]]:
-; AVX2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[IV]], 8
-; AVX2-NEXT:    [[TMP44:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1000
-; AVX2-NEXT:    [[TMP45:%.*]] = or i1 [[TMP10]], [[TMP44]]
-; AVX2-NEXT:    br i1 [[TMP45]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; AVX2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
+; AVX2-NEXT:    [[TMP39:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1000
+; AVX2-NEXT:    br i1 [[TMP3]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[LOOP_LATCH_INTERIM]]
+; AVX2:       [[LOOP_LATCH_INTERIM]]:
+; AVX2-NEXT:    br i1 [[TMP39]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; AVX2:       [[MIDDLE_BLOCK]]:
-; AVX2-NEXT:    [[TMP46:%.*]] = select i1 [[TMP10]], i64 0, i64 8
-; AVX2-NEXT:    [[TMP47:%.*]] = add i64 [[IV]], [[TMP46]]
-; AVX2-NEXT:    [[TMP48:%.*]] = icmp eq i64 [[TMP47]], 1000
-; AVX2-NEXT:    br i1 [[TMP48]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; AVX2-NEXT:    br label %[[EXIT:.*]]
+; AVX2:       [[VECTOR_EARLY_EXIT]]:
+; AVX2-NEXT:    br label %[[SCALAR_PH:.*]]
 ; AVX2:       [[SCALAR_PH]]:
 ; AVX2-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; AVX2:       [[LOOP_HEADER]]:
-; AVX2-NEXT:    [[IV1:%.*]] = phi i64 [ [[TMP47]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; AVX2-NEXT:    [[EE_ADDR1:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV1]]
-; AVX2-NEXT:    [[EE_VAL:%.*]] = load i16, ptr [[EE_ADDR1]], align 2
+; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ [[INDEX]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; AVX2-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV]]
+; AVX2-NEXT:    [[EE_VAL:%.*]] = load i16, ptr [[EE_ADDR]], align 2
 ; AVX2-NEXT:    [[EE_COND:%.*]] = icmp sgt i16 [[EE_VAL]], 500
 ; AVX2-NEXT:    br i1 [[EE_COND]], label %[[EXIT]], label %[[LOOP_LATCH]]
 ; AVX2:       [[LOOP_LATCH]]:
-; AVX2-NEXT:    [[B_ADDR:%.*]] = getelementptr inbounds nuw i32, ptr [[B]], i64 [[IV1]]
+; AVX2-NEXT:    [[B_ADDR:%.*]] = getelementptr inbounds nuw i32, ptr [[B]], i64 [[IV]]
 ; AVX2-NEXT:    [[B_VAL:%.*]] = load i32, ptr [[B_ADDR]], align 4
 ; AVX2-NEXT:    [[INC:%.*]] = add i32 [[B_VAL]], 1
 ; AVX2-NEXT:    [[INC_TRUNC:%.*]] = trunc i32 [[INC]] to i16
-; AVX2-NEXT:    [[A_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[IV1]]
+; AVX2-NEXT:    [[A_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[IV]]
 ; AVX2-NEXT:    store i16 [[INC_TRUNC]], ptr [[A_ADDR]], align 2
-; AVX2-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV1]], 1
+; AVX2-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; AVX2-NEXT:    [[COUNTED_COND:%.*]] = icmp eq i64 [[IV_NEXT]], 1000
 ; AVX2-NEXT:    br i1 [[COUNTED_COND]], label %[[EXIT]], label %[[LOOP_HEADER]], !llvm.loop [[LOOP5:![0-9]+]]
 ; AVX2:       [[EXIT]]:
@@ -268,36 +270,39 @@ define void @load_i32_store_i16(ptr noalias %a, ptr noalias %b, ptr align 2 dere
 ; AVX512:       [[VECTOR_PH]]:
 ; AVX512-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX512:       [[VECTOR_BODY]]:
-; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
 ; AVX512-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[INDEX]]
 ; AVX512-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i16>, ptr [[TMP0]], align 2
 ; AVX512-NEXT:    [[TMP1:%.*]] = icmp sgt <16 x i16> [[WIDE_LOAD]], splat (i16 500)
 ; AVX512-NEXT:    [[TMP2:%.*]] = freeze <16 x i1> [[TMP1]]
-; AVX512-NEXT:    [[UNCOUNTABLE_EXIT_MASK:%.*]] = call <16 x i1> @llvm.mask.beforefirst.v16i1(<16 x i1> [[TMP2]])
+; AVX512-NEXT:    [[TMP3:%.*]] = call <16 x i1> @llvm.mask.beforefirst.v16i1(<16 x i1> [[TMP2]])
 ; AVX512-NEXT:    [[TMP4:%.*]] = getelementptr i32, ptr [[B]], i64 [[INDEX]]
-; AVX512-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <16 x i32> @llvm.masked.load.v16i32.p0(ptr align 4 [[TMP4]], <16 x i1> [[UNCOUNTABLE_EXIT_MASK]], <16 x i32> poison)
+; AVX512-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <16 x i32> @llvm.masked.load.v16i32.p0(ptr align 4 [[TMP4]], <16 x i1> [[TMP3]], <16 x i32> poison)
 ; AVX512-NEXT:    [[TMP5:%.*]] = add <16 x i32> [[WIDE_MASKED_LOAD]], splat (i32 1)
 ; AVX512-NEXT:    [[TMP6:%.*]] = trunc <16 x i32> [[TMP5]] to <16 x i16>
 ; AVX512-NEXT:    [[TMP7:%.*]] = getelementptr i16, ptr [[A]], i64 [[INDEX]]
-; AVX512-NEXT:    call void @llvm.masked.store.v16i16.p0(<16 x i16> [[TMP6]], ptr align 2 [[TMP7]], <16 x i1> [[UNCOUNTABLE_EXIT_MASK]])
+; AVX512-NEXT:    call void @llvm.masked.store.v16i16.p0(<16 x i16> [[TMP6]], ptr align 2 [[TMP7]], <16 x i1> [[TMP3]])
 ; AVX512-NEXT:    [[TMP8:%.*]] = call i1 @llvm.vector.reduce.or.v16i1(<16 x i1> [[TMP2]])
 ; AVX512-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
 ; AVX512-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], 992
-; AVX512-NEXT:    [[TMP10:%.*]] = or i1 [[TMP8]], [[TMP9]]
-; AVX512-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; AVX512-NEXT:    br i1 [[TMP8]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; AVX512:       [[VECTOR_BODY_INTERIM]]:
+; AVX512-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; AVX512:       [[MIDDLE_BLOCK]]:
-; AVX512-NEXT:    [[TMP3:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v16i1(<16 x i1> [[TMP2]], i1 false)
-; AVX512-NEXT:    [[TMP11:%.*]] = add i64 [[INDEX]], [[TMP3]]
-; AVX512-NEXT:    [[TMP12:%.*]] = icmp eq i64 [[TMP11]], 1000
-; AVX512-NEXT:    br i1 [[TMP12]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; AVX512-NEXT:    br label %[[SCALAR_PH:.*]]
+; AVX512:       [[VECTOR_EARLY_EXIT]]:
+; AVX512-NEXT:    [[TMP10:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v16i1(<16 x i1> [[TMP2]], i1 false)
+; AVX512-NEXT:    [[TMP11:%.*]] = add i64 [[INDEX]], [[TMP10]]
+; AVX512-NEXT:    br label %[[SCALAR_PH]]
 ; AVX512:       [[SCALAR_PH]]:
+; AVX512-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ 992, %[[MIDDLE_BLOCK]] ], [ [[TMP11]], %[[VECTOR_EARLY_EXIT]] ]
 ; AVX512-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; AVX512:       [[LOOP_HEADER]]:
-; AVX512-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP11]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; AVX512-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; AVX512-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV]]
 ; AVX512-NEXT:    [[EE_VAL:%.*]] = load i16, ptr [[EE_ADDR]], align 2
 ; AVX512-NEXT:    [[EE_COND:%.*]] = icmp sgt i16 [[EE_VAL]], 500
-; AVX512-NEXT:    br i1 [[EE_COND]], label %[[EXIT]], label %[[LOOP_LATCH]]
+; AVX512-NEXT:    br i1 [[EE_COND]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
 ; AVX512:       [[LOOP_LATCH]]:
 ; AVX512-NEXT:    [[B_ADDR:%.*]] = getelementptr inbounds nuw i32, ptr [[B]], i64 [[IV]]
 ; AVX512-NEXT:    [[B_VAL:%.*]] = load i32, ptr [[B_ADDR]], align 4
@@ -346,14 +351,14 @@ define void @load_store_i16_pseudoprobe(ptr noalias %a, ptr align 2 dereferencea
 ; AVX2:       [[VECTOR_PH]]:
 ; AVX2-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX2:       [[VECTOR_BODY]]:
-; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP_LATCH1:.*]] ]
-; AVX2-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[INDEX]]
-; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i16>, ptr [[TMP15]], align 2
-; AVX2-NEXT:    [[TMP16:%.*]] = icmp sgt <16 x i16> [[WIDE_LOAD]], splat (i16 500)
-; AVX2-NEXT:    [[TMP17:%.*]] = freeze <16 x i1> [[TMP16]]
-; AVX2-NEXT:    [[TMP18:%.*]] = call i1 @llvm.vector.reduce.or.v16i1(<16 x i1> [[TMP17]])
-; AVX2-NEXT:    [[TMP4:%.*]] = xor i1 [[TMP18]], true
-; AVX2-NEXT:    br i1 [[TMP4]], label %[[VECTOR_BODY_SKIPPABLE:.*]], label %[[LOOP_LATCH1]]
+; AVX2-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP_LATCH_INTERIM:.*]] ]
+; AVX2-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[INDEX]]
+; AVX2-NEXT:    [[WIDE_LOAD:%.*]] = load <16 x i16>, ptr [[TMP0]], align 2
+; AVX2-NEXT:    [[TMP1:%.*]] = icmp sgt <16 x i16> [[WIDE_LOAD]], splat (i16 500)
+; AVX2-NEXT:    [[TMP2:%.*]] = freeze <16 x i1> [[TMP1]]
+; AVX2-NEXT:    [[TMP3:%.*]] = call i1 @llvm.vector.reduce.or.v16i1(<16 x i1> [[TMP2]])
+; AVX2-NEXT:    [[TMP4:%.*]] = xor i1 [[TMP3]], true
+; AVX2-NEXT:    br i1 [[TMP4]], label %[[VECTOR_BODY_SKIPPABLE:.*]], label %[[LOOP_LATCH1:.*]]
 ; AVX2:       [[VECTOR_BODY_SKIPPABLE]]:
 ; AVX2-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 1, i32 0, i64 -1)
 ; AVX2-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 1, i32 0, i64 -1)
@@ -387,28 +392,29 @@ define void @load_store_i16_pseudoprobe(ptr noalias %a, ptr align 2 dereferencea
 ; AVX2-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 2, i32 0, i64 -1)
 ; AVX2-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 2, i32 0, i64 -1)
 ; AVX2-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 2, i32 0, i64 -1)
-; AVX2-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[INDEX]]
-; AVX2-NEXT:    store <16 x i16> zeroinitializer, ptr [[TMP19]], align 2
+; AVX2-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[INDEX]]
+; AVX2-NEXT:    store <16 x i16> zeroinitializer, ptr [[TMP5]], align 2
 ; AVX2-NEXT:    br label %[[LOOP_LATCH1]]
 ; AVX2:       [[LOOP_LATCH1]]:
 ; AVX2-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
-; AVX2-NEXT:    [[TMP35:%.*]] = icmp eq i64 [[INDEX_NEXT]], 992
-; AVX2-NEXT:    [[TMP36:%.*]] = or i1 [[TMP18]], [[TMP35]]
-; AVX2-NEXT:    br i1 [[TMP36]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; AVX2-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[INDEX_NEXT]], 992
+; AVX2-NEXT:    br i1 [[TMP3]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[LOOP_LATCH_INTERIM]]
+; AVX2:       [[LOOP_LATCH_INTERIM]]:
+; AVX2-NEXT:    br i1 [[TMP6]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
 ; AVX2:       [[MIDDLE_BLOCK]]:
-; AVX2-NEXT:    [[TMP37:%.*]] = select i1 [[TMP18]], i64 0, i64 16
-; AVX2-NEXT:    [[TMP38:%.*]] = add i64 [[INDEX]], [[TMP37]]
-; AVX2-NEXT:    [[TMP39:%.*]] = icmp eq i64 [[TMP38]], 1000
-; AVX2-NEXT:    br i1 [[TMP39]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; AVX2-NEXT:    br label %[[SCALAR_PH:.*]]
+; AVX2:       [[VECTOR_EARLY_EXIT]]:
+; AVX2-NEXT:    br label %[[SCALAR_PH]]
 ; AVX2:       [[SCALAR_PH]]:
+; AVX2-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ 992, %[[MIDDLE_BLOCK]] ], [ [[INDEX]], %[[VECTOR_EARLY_EXIT]] ]
 ; AVX2-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; AVX2:       [[LOOP_HEADER]]:
-; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP38]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; AVX2-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; AVX2-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 1, i32 0, i64 -1)
 ; AVX2-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV]]
 ; AVX2-NEXT:    [[EE_VAL:%.*]] = load i16, ptr [[EE_ADDR]], align 2
 ; AVX2-NEXT:    [[EE_COND:%.*]] = icmp sgt i16 [[EE_VAL]], 500
-; AVX2-NEXT:    br i1 [[EE_COND]], label %[[EXIT]], label %[[LOOP_LATCH]]
+; AVX2-NEXT:    br i1 [[EE_COND]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
 ; AVX2:       [[LOOP_LATCH]]:
 ; AVX2-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 2, i32 0, i64 -1)
 ; AVX2-NEXT:    [[A_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[IV]]
@@ -426,12 +432,12 @@ define void @load_store_i16_pseudoprobe(ptr noalias %a, ptr align 2 dereferencea
 ; AVX512:       [[VECTOR_PH]]:
 ; AVX512-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX512:       [[VECTOR_BODY]]:
-; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; AVX512-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
 ; AVX512-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[INDEX]]
 ; AVX512-NEXT:    [[WIDE_LOAD:%.*]] = load <32 x i16>, ptr [[TMP0]], align 2
 ; AVX512-NEXT:    [[TMP1:%.*]] = icmp sgt <32 x i16> [[WIDE_LOAD]], splat (i16 500)
 ; AVX512-NEXT:    [[TMP2:%.*]] = freeze <32 x i1> [[TMP1]]
-; AVX512-NEXT:    [[UNCOUNTABLE_EXIT_MASK:%.*]] = call <32 x i1> @llvm.mask.beforefirst.v32i1(<32 x i1> [[TMP2]])
+; AVX512-NEXT:    [[TMP3:%.*]] = call <32 x i1> @llvm.mask.beforefirst.v32i1(<32 x i1> [[TMP2]])
 ; AVX512-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 1, i32 0, i64 -1)
 ; AVX512-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 1, i32 0, i64 -1)
 ; AVX512-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 1, i32 0, i64 -1)
@@ -497,26 +503,29 @@ define void @load_store_i16_pseudoprobe(ptr noalias %a, ptr align 2 dereferencea
 ; AVX512-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 2, i32 0, i64 -1)
 ; AVX512-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 2, i32 0, i64 -1)
 ; AVX512-NEXT:    [[TMP4:%.*]] = getelementptr i16, ptr [[A]], i64 [[INDEX]]
-; AVX512-NEXT:    call void @llvm.masked.store.v32i16.p0(<32 x i16> zeroinitializer, ptr align 2 [[TMP4]], <32 x i1> [[UNCOUNTABLE_EXIT_MASK]])
+; AVX512-NEXT:    call void @llvm.masked.store.v32i16.p0(<32 x i16> zeroinitializer, ptr align 2 [[TMP4]], <32 x i1> [[TMP3]])
 ; AVX512-NEXT:    [[TMP5:%.*]] = call i1 @llvm.vector.reduce.or.v32i1(<32 x i1> [[TMP2]])
 ; AVX512-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 32
 ; AVX512-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[INDEX_NEXT]], 992
-; AVX512-NEXT:    [[TMP7:%.*]] = or i1 [[TMP5]], [[TMP6]]
-; AVX512-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; AVX512-NEXT:    br i1 [[TMP5]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; AVX512:       [[VECTOR_BODY_INTERIM]]:
+; AVX512-NEXT:    br i1 [[TMP6]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
 ; AVX512:       [[MIDDLE_BLOCK]]:
-; AVX512-NEXT:    [[TMP3:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v32i1(<32 x i1> [[TMP2]], i1 false)
-; AVX512-NEXT:    [[TMP8:%.*]] = add i64 [[INDEX]], [[TMP3]]
-; AVX512-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[TMP8]], 1000
-; AVX512-NEXT:    br i1 [[TMP9]], label %[[EXIT:.*]], label %[[SCALAR_PH:.*]]
+; AVX512-NEXT:    br label %[[SCALAR_PH:.*]]
+; AVX512:       [[VECTOR_EARLY_EXIT]]:
+; AVX512-NEXT:    [[TMP7:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v32i1(<32 x i1> [[TMP2]], i1 false)
+; AVX512-NEXT:    [[TMP8:%.*]] = add i64 [[INDEX]], [[TMP7]]
+; AVX512-NEXT:    br label %[[SCALAR_PH]]
 ; AVX512:       [[SCALAR_PH]]:
+; AVX512-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ 992, %[[MIDDLE_BLOCK]] ], [ [[TMP8]], %[[VECTOR_EARLY_EXIT]] ]
 ; AVX512-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; AVX512:       [[LOOP_HEADER]]:
-; AVX512-NEXT:    [[IV:%.*]] = phi i64 [ [[TMP8]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; AVX512-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; AVX512-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 1, i32 0, i64 -1)
 ; AVX512-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[EE_SRC]], i64 [[IV]]
 ; AVX512-NEXT:    [[EE_VAL:%.*]] = load i16, ptr [[EE_ADDR]], align 2
 ; AVX512-NEXT:    [[EE_COND:%.*]] = icmp sgt i16 [[EE_VAL]], 500
-; AVX512-NEXT:    br i1 [[EE_COND]], label %[[EXIT]], label %[[LOOP_LATCH]]
+; AVX512-NEXT:    br i1 [[EE_COND]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
 ; AVX512:       [[LOOP_LATCH]]:
 ; AVX512-NEXT:    call void @llvm.pseudoprobe(i64 123, i64 2, i32 0, i64 -1)
 ; AVX512-NEXT:    [[A_ADDR:%.*]] = getelementptr inbounds nuw i16, ptr [[A]], i64 [[IV]]

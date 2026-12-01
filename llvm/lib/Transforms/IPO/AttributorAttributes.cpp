@@ -1753,8 +1753,8 @@ ChangeStatus AAPointerInfoFloating::updateImpl(Attributor &A) {
         if (auto *CmpI = dyn_cast<CmpInst>(LoadU.getUser())) {
           if (!CmpI->isEquality() || !CmpI->isTrueWhenEqual())
             continue;
-          for (const Use &CmpU : CmpI->uses()) {
-            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpU.getUser())) {
+          for (Instruction *CmpUser : CmpI->users()) {
+            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpUser)) {
               if (!IsValidAssume(*IntrI))
                 continue;
               int Idx = CmpI->getOperandUse(0) == LoadU;
@@ -4229,8 +4229,8 @@ struct AAIsDeadFloating : public AAIsDeadValueImpl {
         A.deleteAfterManifest(*I);
         for (size_t i = 0; i < AssumeOnlyInst.size(); ++i) {
           Instruction *AOI = AssumeOnlyInst[i];
-          for (auto *Usr : AOI->users())
-            AssumeOnlyInst.insert(cast<Instruction>(Usr));
+          for (Instruction *Usr : AOI->users())
+            AssumeOnlyInst.insert(Usr);
           A.deleteAfterManifest(*AOI);
         }
         return ChangeStatus::CHANGED;
@@ -10922,6 +10922,7 @@ struct AAPotentialValuesImpl : AAPotentialValues {
   virtual void addValue(Attributor &A, StateType &State, Value &V,
                         const Instruction *CtxI, AA::ValueScope S,
                         Function *AnchorScope) const {
+    assert(S != 0 && (S & ~AA::AnyScope) == 0 && "invalid value scope!");
 
     IRPosition ValIRP = IRPosition::value(V);
     if (auto *CB = dyn_cast_or_null<CallBase>(CtxI)) {
@@ -10991,7 +10992,7 @@ struct AAPotentialValuesImpl : AAPotentialValues {
         return false;
 
       for (auto &It : Values)
-        ValueScopeMap[It] += CS;
+        ValueScopeMap[It] |= CS;
     }
     for (auto &It : ValueScopeMap)
       addValue(A, getState(), *It.first.getValue(), It.first.getCtxI(),
@@ -12416,6 +12417,10 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
     // Special handling for the single callee case.
     if (AllCalleesKnown && AssumedCallees.size() == 1) {
       auto *NewCallee = AssumedCallees.front();
+      if (!A.shouldSpecializeCallSiteForCallee(*this, *CB, *NewCallee,
+                                               /*NumAssumedCallees=*/1))
+        return ChangeStatus::UNCHANGED;
+
       if (isLegalToPromote(*CB, NewCallee)) {
         promoteCall(*CB, NewCallee, nullptr);
         NumIndirectCallsPromoted++;
