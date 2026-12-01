@@ -157,3 +157,17 @@
 // CHECK-64-CROSS: "{{.*}}/Inputs/basic_cross_hurd_tree/usr/lib/gcc/x86_64-gnu/10/../../../../x86_64-gnu/bin/ld" {{.*}} "-m" "elf_x86_64"
 // CHECK-64-CROSS: "{{.*}}/Inputs/basic_cross_hurd_tree/usr/lib/gcc/x86_64-gnu/10/crtbegin.o"
 // CHECK-64-CROSS: "-L{{.*}}/Inputs/basic_cross_hurd_tree/usr/lib/gcc/x86_64-gnu/10/../../../../x86_64-gnu/lib"
+
+// RUN: %clang -### %s --target=loongarch64-unknown-hurd-gnu \
+// RUN:   --sysroot=%S/Inputs/basic_hurd_tree 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-LA64 %s
+// CHECK-LA64: "-cc1" "-triple" "loongarch64-unknown-hurd-gnu"
+// CHECK-LA64: "{{.*}}ld" "--sysroot=[[SYSROOT:[^"]+]]"
+// CHECK-LA64-SAME: "-dynamic-linker" "/lib/ld-loongarch-lp64d.so.1"
+
+// RUN: %clang -### %s --target=riscv64-unknown-hurd-gnu \
+// RUN:   --sysroot=%S/Inputs/basic_hurd_tree 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-RV64 %s
+// CHECK-RV64: "-cc1" "-triple" "riscv64-unknown-hurd-gnu"
+// CHECK-RV64: "{{.*}}ld" "--sysroot=[[SYSROOT:[^"]+]]"
+// CHECK-RV64-SAME: "-dynamic-linker" "/lib/ld-riscv64-lp64d.so.1"
