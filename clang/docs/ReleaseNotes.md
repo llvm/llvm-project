@@ -1023,6 +1023,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
 - Fixed a C2y rejects-valid where only a single `label:` per loop can be used with `break label;`. (#GH246505)
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
+- Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 
 #### Bug Fixes to Compiler Builtins
 

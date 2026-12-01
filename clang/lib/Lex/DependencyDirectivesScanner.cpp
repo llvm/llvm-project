@@ -1007,6 +1007,7 @@ bool Scanner::lexPPLine(const char *&First, const char *const End) {
                   .Case("undef", pp_undef)
                   .Case("import", pp_import)
                   .Case("include_next", pp_include_next)
+                  .Case("embed", pp_embed)
                   .Case("if", pp_if)
                   .Case("ifdef", pp_ifdef)
                   .Case("ifndef", pp_ifndef)
@@ -1029,7 +1030,8 @@ bool Scanner::lexPPLine(const char *&First, const char *const End) {
   case pp___include_macros:
   case pp_include_next:
   case pp_import:
-    // Ignore missing filenames in include or import directives.
+  case pp_embed:
+    // Ignore missing filenames in include, import or embed directives.
     if (lexIncludeFilename(First, End).is(tok::eod)) {
       return false;
     }

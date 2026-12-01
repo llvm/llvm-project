@@ -4172,6 +4172,11 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
   if (Callbacks)
     Callbacks->EmbedDirective(HashLoc, Filename, isAngled, MaybeFileRef,
                               *Params);
+
+  if (CurLexer && CurLexer->isDependencyDirectivesLexer())
+    // Embedded tokens cannot be dependency directives.
+    return;
+
   // getSpelling() may return a buffer from the token itself or it may use the
   // SmallString buffer we provided. getSpelling() may also return a string that
   // is actually longer than FilenameTok.getLength(), so we first pass a
