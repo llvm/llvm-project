@@ -63,16 +63,16 @@ define void @varying_pred_store_kept_in_replicate_region(ptr noalias %dst, ptr n
 ; VPLAN:  LV: Selecting VF: 1.
 ;
 ; DEFAULT-LABEL: 'varying_pred_store_kept_in_replicate_region'
-; DEFAULT:  Cost of 1 for VF 2: profitable to scalarize store i32 %mul, ptr %gep.dst, align 8
-; DEFAULT:  Cost of 3.5 for VF 2: profitable to scalarize %mul = mul i32 %l, %b
+; DEFAULT:  Cost of 3.5 for VF 2: profitable to scalarize store i32 %mul, ptr %gep.dst, align 8
+; DEFAULT:  Cost of 1 for VF 2: profitable to scalarize %mul = mul i32 %l, %b
 ; DEFAULT:  Precomputed costs for VF 2: 4.5
 ; DEFAULT:  Cost of 1 for VF 2: BRANCH-ON-MASK ir<%c> (!vplan.execution.frequency 11529215046068469759 (62.5%, estimated))
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%mul> = mul ir<%l>, ir<%b> (!vplan.execution.frequency 11529215046068469759 (62.5%, estimated))
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE store ir<%mul>, ir<%gep.dst>
 ; DEFAULT:  Cost of 0 for VF 2: unconditional branches from pred.store.if
 ; DEFAULT:  Cost for VF 2: 10 (Estimated cost per lane: 5)
-; DEFAULT:  Cost of 2 for VF 4: profitable to scalarize store i32 %mul, ptr %gep.dst, align 8
-; DEFAULT:  Cost of 8.5 for VF 4: profitable to scalarize %mul = mul i32 %l, %b
+; DEFAULT:  Cost of 8.5 for VF 4: profitable to scalarize store i32 %mul, ptr %gep.dst, align 8
+; DEFAULT:  Cost of 2 for VF 4: profitable to scalarize %mul = mul i32 %l, %b
 ; DEFAULT:  Precomputed costs for VF 4: 10.5
 ; DEFAULT:  Cost of 1 for VF 4: BRANCH-ON-MASK ir<%c> (!vplan.execution.frequency 11529215046068469759 (62.5%, estimated))
 ; DEFAULT:  Cost of 0 for VF 4: REPLICATE ir<%mul> = mul ir<%l>, ir<%b> (!vplan.execution.frequency 11529215046068469759 (62.5%, estimated))
