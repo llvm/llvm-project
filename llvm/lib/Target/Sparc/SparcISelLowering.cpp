@@ -2878,8 +2878,6 @@ static SDValue LowerUINT32_TO_FP(SDValue Op, SelectionDAG &DAG) {
   SDValue Chain = IsStrict ? Op.getOperand(0) : SDValue();
   SDValue Src = Op.getOperand(IsStrict ? 1 : 0);
 
-  EVT SrcVT = Src.getValueType();
-
   // Convert the value as signed to f64, and add 2^32 if the sign bit was set.
   // Both steps are exact in f64, so the only rounding is the final one to f32
   // (an extension to f128 is exact).
@@ -2896,9 +2894,9 @@ static SDValue LowerUINT32_TO_FP(SDValue Op, SelectionDAG &DAG) {
     Adj = DAG.getNode(ISD::FADD, dl, MVT::f64, Conv, TwoP32);
   }
   EVT SetCCVT = DAG.getTargetLoweringInfo().getSetCCResultType(
-      DAG.getDataLayout(), *DAG.getContext(), SrcVT);
-  SDValue IsNeg =
-      DAG.getSetCC(dl, SetCCVT, Src, DAG.getConstant(0, dl, SrcVT), ISD::SETLT);
+      DAG.getDataLayout(), *DAG.getContext(), MVT::i32);
+  SDValue IsNeg = DAG.getSetCC(dl, SetCCVT, Src,
+                               DAG.getConstant(0, dl, MVT::i32), ISD::SETLT);
   SDValue Result = DAG.getSelect(dl, MVT::f64, IsNeg, Adj, Conv);
   if (VT != MVT::f64) {
     if (IsStrict) {
