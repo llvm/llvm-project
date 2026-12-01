@@ -12,6 +12,7 @@
 #include "src/__support/macros/properties/cpu_features.h"
 #include "src/string/memory_utils/generic/aligned_access.h"
 #include "src/string/memory_utils/op_builtin.h"
+#include "src/string/memory_utils/op_generic.h"
 #include "src/string/memory_utils/utils.h"
 
 #include <stddef.h> // size_t
@@ -20,6 +21,36 @@
 #include <arm_sve.h>
 #endif
 namespace LIBC_NAMESPACE_DECL {
+
+// Pipelined 64-byte forward copy loop. Carrying two 32-byte halves across the
+// loop backedge and storing before reloading lets loads issue one iteration
+// ahead of stores in ascending address order, hiding L2/DRAM load latency on
+// in-order and shallow out-of-order cores (e.g. Cortex-A53/A73).
+LIBC_ALWAYS_INLINE void
+loop_and_tail_pipelined_forward_aarch64(Ptr dst, CPtr src, size_t count) {
+  CPtr src_end = src + count;
+  Ptr dst_end = dst + count;
+  Ptr dst_limit = dst_end - 64;
+  auto a = generic::load<generic_v256>(src);
+  auto b = generic::load<generic_v256>(src + 32);
+  src += 64;
+  dst += 64;
+  while (dst < dst_limit) {
+    generic::store<generic_v256>(dst - 64, a);
+    a = generic::load<generic_v256>(src);
+    generic::store<generic_v256>(dst - 32, b);
+    b = generic::load<generic_v256>(src + 32);
+    dst += 64;
+    src += 64;
+  }
+  auto tail_a = generic::load<generic_v256>(src_end - 64);
+  auto tail_b = generic::load<generic_v256>(src_end - 32);
+  generic::store<generic_v256>(dst - 64, a);
+  generic::store<generic_v256>(dst - 32, b);
+  generic::store<generic_v256>(dst_limit, tail_a);
+  generic::store<generic_v256>(dst_end - 32, tail_b);
+}
+
 [[maybe_unused]] LIBC_INLINE void
 inline_memcpy_aarch64(Ptr __restrict dst, CPtr __restrict src, size_t count) {
   // Always avoid emit any memory operation if count == 0.
@@ -80,9 +111,18 @@ inline_memcpy_aarch64(Ptr __restrict dst, CPtr __restrict src, size_t count) {
   // unaligned vector stores to `dst`. Above 4 KiB, aligning `dst` avoids
   // cache-line-split 64-byte stores on large streaming copies.
   builtin::Memcpy<16>::block(dst, src);
+#if defined(__ARM_NEON)
+  const bool ALIGN_DST = count > 4096;
+  constexpr bool USE_PIPELINED_LOOP = true;
+#else
+  const bool ALIGN_DST = true;
+  constexpr bool USE_PIPELINED_LOOP = false;
+#endif
   adjust(static_cast<ptrdiff_t>(
-             distance_to_next_aligned<16>(count > 4096 ? dst : src)),
+             distance_to_next_aligned<16>(ALIGN_DST ? dst : src)),
          dst, src, count);
+  if constexpr (USE_PIPELINED_LOOP)
+    return loop_and_tail_pipelined_forward_aarch64(dst, src, count);
   return builtin::Memcpy<64>::loop_and_tail(dst, src, count);
 #endif
 }

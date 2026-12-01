@@ -12,6 +12,7 @@
 #include "src/__support/macros/attributes.h"   // LIBC_INLINE
 #include "src/__support/macros/optimization.h" // LIBC_LIKELY
 #include "src/__support/macros/properties/cpu_features.h"
+#include "src/string/memory_utils/aarch64/inline_memcpy.h"
 #include "src/string/memory_utils/op_builtin.h"
 #include "src/string/memory_utils/op_generic.h"
 #include "src/string/memory_utils/utils.h"
@@ -79,20 +80,46 @@ LIBC_INLINE bool inline_memmove_small_size_aarch64(Ptr dst, CPtr src,
   return false;
 }
 
+LIBC_ALWAYS_INLINE void
+loop_and_tail_pipelined_backward_aarch64(Ptr dst, CPtr src, size_t count) {
+  CPtr src_end = src + count;
+  Ptr dst_end = dst + count;
+  auto b = generic::load<generic_v256>(src_end - 32);
+  auto a = generic::load<generic_v256>(src_end - 64);
+  src_end -= 64;
+  for (size_t iters = (count - 65) / 64; iters != 0; --iters) {
+    generic::store<generic_v256>(dst_end - 32, b);
+    b = generic::load<generic_v256>(src_end - 32);
+    generic::store<generic_v256>(dst_end - 64, a);
+    a = generic::load<generic_v256>(src_end - 64);
+    dst_end -= 64;
+    src_end -= 64;
+  }
+  auto head_a = generic::load<generic_v256>(src);
+  auto head_b = generic::load<generic_v256>(src + 32);
+  generic::store<generic_v256>(dst_end - 32, b);
+  generic::store<generic_v256>(dst_end - 64, a);
+  generic::store<generic_v256>(dst, head_a);
+  generic::store<generic_v256>(dst + 32, head_b);
+}
+
 LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
                                                   size_t count) {
 #if !defined(__ARM_FEATURE_UNALIGNED)
   using AlignType = uint32_t;
   using LoopType = uint32_t;
   const bool ALIGN_DST = false;
+  constexpr bool USE_PIPELINED_LOOP = false;
 #elif defined(__ARM_NEON)
   using AlignType = generic_v256;
   using LoopType = generic_v512;
   const bool ALIGN_DST = count > 4096;
+  constexpr bool USE_PIPELINED_LOOP = true;
 #else
   using AlignType = cpp::array<uint64_t, 2>;
   using LoopType = cpp::array<uint64_t, 4>;
   const bool ALIGN_DST = true;
+  constexpr bool USE_PIPELINED_LOOP = false;
 #endif
 
 #if defined(LIBC_TARGET_CPU_HAS_SVE) && defined(__ARM_FEATURE_UNALIGNED)
@@ -105,12 +132,16 @@ LIBC_INLINE void inline_memmove_follow_up_aarch64(Ptr dst, CPtr src,
       generic::Memmove<AlignType>::align_forward<Arg::Dst>(dst, src, count);
     else
       generic::Memmove<AlignType>::align_forward<Arg::Src>(dst, src, count);
+    if constexpr (USE_PIPELINED_LOOP)
+      return loop_and_tail_pipelined_forward_aarch64(dst, src, count);
     return generic::Memmove<LoopType>::loop_and_tail_forward(dst, src, count);
   } else {
     if (ALIGN_DST)
       generic::Memmove<AlignType>::align_backward<Arg::Dst>(dst, src, count);
     else
       generic::Memmove<AlignType>::align_backward<Arg::Src>(dst, src, count);
+    if constexpr (USE_PIPELINED_LOOP)
+      return loop_and_tail_pipelined_backward_aarch64(dst, src, count);
     return generic::Memmove<LoopType>::loop_and_tail_backward(dst, src, count);
   }
 }
