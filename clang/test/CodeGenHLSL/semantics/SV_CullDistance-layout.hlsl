@@ -1,8 +1,8 @@
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -emit-llvm -finclude-default-header -disable-llvm-passes -o - %s | FileCheck %s --check-prefix=CHECK-DXIL
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -emit-llvm -finclude-default-header -disable-llvm-passes -o - %s | FileCheck %s --check-prefix=CHECK-SPIRV
 
-// Semantic indices of SV_CullDistance that are not contiguous or that are on
-// the fields of a nested struct.
+// Semantic indices of SV_CullDistance that are not contiguous, that are on the
+// fields of a nested struct, or that are applied to a struct-typed field.
 //
 // DXIL: each leaf is its own signature element with its semantic index.
 // SPIR-V: each leaf starts at an offset into the CullDistance array, in
@@ -42,12 +42,42 @@ NestedOut vs_nested(float4 In : A) {
   return O;
 }
 
+// A semantic on a struct-typed field applies to each member with consecutive
+// indices: A is index 3 and B is index 4.
+struct Plain {
+  float A;
+  float2 B;
+};
+struct FieldOut {
+  float4 Pos : SV_Position;
+  Plain C : SV_CullDistance3;
+};
+[shader("vertex")]
+FieldOut vs_field(float4 In : A) {
+  FieldOut O;
+  O.Pos = In;
+  O.C.A = In.x;
+  O.C.B = In.yz;
+  return O;
+}
+[shader("pixel")]
+float4 ps_field(float4 Pos : SV_Position,
+                Plain C : SV_CullDistance3) : SV_Target {
+  return Pos * C.A + C.B.y;
+}
+
 // CHECK-DXIL-LABEL: define void @vs_gap()
 // CHECK-DXIL: call void @llvm.dx.store.output.f32(i32 1, i32 0, i8 0,
 // CHECK-DXIL: call void @llvm.dx.store.output.v2f32(i32 2, i32 0, i8 0,
 // CHECK-DXIL-LABEL: define void @vs_nested()
 // CHECK-DXIL: call void @llvm.dx.store.output.f32(i32 1, i32 0, i8 0,
 // CHECK-DXIL: call void @llvm.dx.store.output.v2f32(i32 2, i32 0, i8 0,
+// CHECK-DXIL-LABEL: define void @vs_field()
+// CHECK-DXIL: call void @llvm.dx.store.output.f32(i32 1, i32 0, i8 0,
+// CHECK-DXIL: call void @llvm.dx.store.output.v2f32(i32 2, i32 0, i8 0,
+// CHECK-DXIL-LABEL: define void @ps_field()
+// CHECK-DXIL: call float @llvm.dx.load.input.f32(i32 1, i32 0, i8 0, i32 poison)
+// CHECK-DXIL: call <2 x float> @llvm.dx.load.input.v2f32(i32 2, i32 0, i8 0, i32 poison)
 
 // The operands of an element are, in order:
 //   SigId, Name, CompType, SemanticKind, SemanticIndices, Interpolation, Rows,
@@ -60,9 +90,18 @@ NestedOut vs_nested(float4 In : A) {
 // CHECK-DXIL-DAG: ![[#NESTED_OUT]] = !{![[#NESTED_POS:]], ![[#NESTED_A:]], ![[#NESTED_B:]]}
 // CHECK-DXIL-DAG: ![[#NESTED_A]] = !{i32 1, !"SV_CullDistance", i32 9, i32 7, ![[#IDX2:]], i32 2, i32 1, i8 1,
 // CHECK-DXIL-DAG: ![[#NESTED_B]] = !{i32 2, !"SV_CullDistance", i32 9, i32 7, ![[#IDX1:]], i32 2, i32 1, i8 2,
+// CHECK-DXIL-DAG: !{ptr @vs_field, ![[#FIELD_IN:]], ![[#FIELD_OUT:]]}
+// CHECK-DXIL-DAG: ![[#FIELD_OUT]] = !{![[#FIELD_POS:]], ![[#FIELD_A:]], ![[#FIELD_B:]]}
+// CHECK-DXIL-DAG: ![[#FIELD_A]] = !{i32 1, !"SV_CullDistance", i32 9, i32 7, ![[#IDX3:]], i32 2, i32 1, i8 1,
+// CHECK-DXIL-DAG: ![[#FIELD_B]] = !{i32 2, !"SV_CullDistance", i32 9, i32 7, ![[#IDX4:]], i32 2, i32 1, i8 2,
+// The pixel input signature is identical to the vertex output signature, so
+// they are the same metadata node.
+// CHECK-DXIL-DAG: !{ptr @ps_field, ![[#FIELD_OUT]], ![[#PS_FIELD_OUT:]]}
 // CHECK-DXIL-DAG: ![[#IDX0]] = !{i32 0}
 // CHECK-DXIL-DAG: ![[#IDX1]] = !{i32 1}
 // CHECK-DXIL-DAG: ![[#IDX2]] = !{i32 2}
+// CHECK-DXIL-DAG: ![[#IDX3]] = !{i32 3}
+// CHECK-DXIL-DAG: ![[#IDX4]] = !{i32 4}
 // CHECK-DXIL-DAG: ![[#IDX5]] = !{i32 5}
 
 // Each entry point has its own CullDistance array of three floats.
@@ -83,3 +122,16 @@ NestedOut vs_nested(float4 In : A) {
 // CHECK-SPIRV: @llvm.structured.gep.p8(ptr addrspace(8) elementtype([3 x float]) @[[NESTED:SV_CullDistance.[0-9]+]], i32 2)
 // CHECK-SPIRV: @llvm.structured.gep.p8(ptr addrspace(8) elementtype([3 x float]) @[[NESTED]], i32 0)
 // CHECK-SPIRV: @llvm.structured.gep.p8(ptr addrspace(8) elementtype([3 x float]) @[[NESTED]], i32 1)
+
+// CHECK-SPIRV-LABEL: define void @vs_field()
+// CHECK-SPIRV: @llvm.structured.gep.p8(ptr addrspace(8) elementtype([3 x float]) @[[FIELD_OUT:SV_CullDistance.[0-9]+]], i32 0)
+// CHECK-SPIRV: @llvm.structured.gep.p8(ptr addrspace(8) elementtype([3 x float]) @[[FIELD_OUT]], i32 1)
+// CHECK-SPIRV: @llvm.structured.gep.p8(ptr addrspace(8) elementtype([3 x float]) @[[FIELD_OUT]], i32 2)
+
+// CHECK-SPIRV-LABEL: define void @ps_field()
+// CHECK-SPIRV: %[[Q0:.*]] = call ptr addrspace(7) {{.*}} @llvm.structured.gep.p7(ptr addrspace(7) elementtype([3 x float]) @[[FIELD_IN:SV_CullDistance.[0-9]+]], i32 0)
+// CHECK-SPIRV: %[[A:.*]] = load float, ptr addrspace(7) %[[Q0]]
+// CHECK-SPIRV: insertvalue %struct.Plain poison, float %[[A]], 0
+// CHECK-SPIRV: @llvm.structured.gep.p7(ptr addrspace(7) elementtype([3 x float]) @[[FIELD_IN]], i32 1)
+// CHECK-SPIRV: @llvm.structured.gep.p7(ptr addrspace(7) elementtype([3 x float]) @[[FIELD_IN]], i32 2)
+// CHECK-SPIRV: insertvalue %struct.Plain %{{.*}}, <2 x float> %{{.*}}, 1
