@@ -1704,8 +1704,19 @@ Constant *llvm::ConstantFoldCastOperand(unsigned Opcode, Constant *C,
         // (ptrtoint/ptrtoaddr (gep (gep null, x), y) -> x + y, etc.
         unsigned BitWidth = DL.getIndexTypeSizeInBits(GEP->getType());
         APInt BaseOffset(BitWidth, 0);
-        auto *Base = cast<Constant>(GEP->stripAndAccumulateConstantOffsets(
-            DL, BaseOffset, /*AllowNonInbounds=*/true));
+        // Walk through GEPs, and then through casts of the base between address
+        // spaces. Do not walk through a cast of a GEP, because the offset of a
+        // pointer does not carry over to another address space.
+        const Constant *Base = CE;
+        while (const auto *BaseGEP = dyn_cast<GEPOperator>(Base)) {
+          if (!BaseGEP->accumulateConstantOffset(DL, BaseOffset))
+            break;
+          Base = cast<Constant>(BaseGEP->getPointerOperand());
+        }
+        while (Operator::getOpcode(Base) == Instruction::AddrSpaceCast)
+          Base = cast<Constant>(cast<Operator>(Base)->getOperand(0));
+        // FIXME: This assumes that a cast of null to another address space is
+        // null, and that null is the zero address.
         if (Base->isNullValue()) {
           FoldedValue = ConstantInt::get(CE->getContext(), BaseOffset);
         } else {

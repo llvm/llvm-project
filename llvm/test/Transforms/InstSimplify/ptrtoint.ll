@@ -171,10 +171,9 @@ define i64 @ptrtoint_gep_addrspacecast_null() {
 
 ; The offset of a pointer does not carry over to another address space, so this
 ; is not known to be 12.
-; FIXME: This must not fold.
 define i64 @ptrtoint_gep_addrspacecast_null_roundtrip() {
 ; CHECK-LABEL: define i64 @ptrtoint_gep_addrspacecast_null_roundtrip() {
-; CHECK-NEXT:    ret i64 12
+; CHECK-NEXT:    ret i64 ptrtoint (ptr getelementptr (i8, ptr addrspacecast (ptr addrspace(2) getelementptr (i8, ptr addrspace(2) addrspacecast (ptr null to ptr addrspace(2)), i64 4) to ptr), i64 8) to i64)
 ;
   %i = ptrtoint ptr getelementptr (i8, ptr addrspacecast (ptr addrspace(2) getelementptr (i8, ptr addrspace(2) addrspacecast (ptr null to ptr addrspace(2)), i64 4) to ptr), i64 8) to i64
   ret i64 %i
