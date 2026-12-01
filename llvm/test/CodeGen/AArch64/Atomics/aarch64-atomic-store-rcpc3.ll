@@ -150,10 +150,30 @@ define dso_local void @store_atomic_half_aligned_unordered(half %value, ptr %ptr
     ret void
 }
 
+define dso_local void @store_atomic_half_aligned_unordered_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_half_aligned_unordered_const:
+; -O0:    strh w8, [x0]
+;
+; -O1-LABEL: store_atomic_half_aligned_unordered_const:
+; -O1:    str h0, [x0]
+    store atomic half 0.000000e+00, ptr %ptr unordered, align 2
+    ret void
+}
+
 define dso_local void @store_atomic_half_aligned_monotonic(half %value, ptr %ptr) {
 ; CHECK-LABEL: store_atomic_half_aligned_monotonic:
 ; CHECK:    str h0, [x0]
     store atomic half %value, ptr %ptr monotonic, align 2
+    ret void
+}
+
+define dso_local void @store_atomic_half_aligned_monotonic_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_half_aligned_monotonic_const:
+; -O0:    strh w8, [x0]
+;
+; -O1-LABEL: store_atomic_half_aligned_monotonic_const:
+; -O1:    str h0, [x0]
+    store atomic half 0.000000e+00, ptr %ptr monotonic, align 2
     ret void
 }
 
@@ -164,10 +184,30 @@ define dso_local void @store_atomic_half_aligned_release(half %value, ptr %ptr) 
     ret void
 }
 
+define dso_local void @store_atomic_half_aligned_release_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_half_aligned_release_const:
+; -O0:    stlrh w8, [x0]
+;
+; -O1-LABEL: store_atomic_half_aligned_release_const:
+; -O1:    stlrh wzr, [x0]
+    store atomic half 0.000000e+00, ptr %ptr release, align 2
+    ret void
+}
+
 define dso_local void @store_atomic_half_aligned_seq_cst(half %value, ptr %ptr) {
 ; CHECK-LABEL: store_atomic_half_aligned_seq_cst:
 ; CHECK:    stlrh w8, [x0]
     store atomic half %value, ptr %ptr seq_cst, align 2
+    ret void
+}
+
+define dso_local void @store_atomic_half_aligned_seq_cst_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_half_aligned_seq_cst_const:
+; -O0:    stlrh w8, [x0]
+;
+; -O1-LABEL: store_atomic_half_aligned_seq_cst_const:
+; -O1:    stlrh wzr, [x0]
+    store atomic half 0.000000e+00, ptr %ptr seq_cst, align 2
     ret void
 }
 
@@ -178,10 +218,30 @@ define dso_local void @store_atomic_bfloat_aligned_unordered(bfloat %value, ptr 
     ret void
 }
 
+define dso_local void @store_atomic_bfloat_aligned_unordered_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_bfloat_aligned_unordered_const:
+; -O0:    strh w8, [x0]
+;
+; -O1-LABEL: store_atomic_bfloat_aligned_unordered_const:
+; -O1:    str h0, [x0]
+    store atomic bfloat 0.000000e+00, ptr %ptr unordered, align 2
+    ret void
+}
+
 define dso_local void @store_atomic_bfloat_aligned_monotonic(bfloat %value, ptr %ptr) {
 ; CHECK-LABEL: store_atomic_bfloat_aligned_monotonic:
 ; CHECK:    str h0, [x0]
     store atomic bfloat %value, ptr %ptr monotonic, align 2
+    ret void
+}
+
+define dso_local void @store_atomic_bfloat_aligned_monotonic_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_bfloat_aligned_monotonic_const:
+; -O0:    strh w8, [x0]
+;
+; -O1-LABEL: store_atomic_bfloat_aligned_monotonic_const:
+; -O1:    str h0, [x0]
+    store atomic bfloat 0.000000e+00, ptr %ptr monotonic, align 2
     ret void
 }
 
@@ -192,10 +252,30 @@ define dso_local void @store_atomic_bfloat_aligned_release(bfloat %value, ptr %p
     ret void
 }
 
+define dso_local void @store_atomic_bfloat_aligned_release_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_bfloat_aligned_release_const:
+; -O0:    stlrh w8, [x0]
+;
+; -O1-LABEL: store_atomic_bfloat_aligned_release_const:
+; -O1:    stlrh wzr, [x0]
+    store atomic bfloat 0.000000e+00, ptr %ptr release, align 2
+    ret void
+}
+
 define dso_local void @store_atomic_bfloat_aligned_seq_cst(bfloat %value, ptr %ptr) {
 ; CHECK-LABEL: store_atomic_bfloat_aligned_seq_cst:
 ; CHECK:    stlrh w8, [x0]
     store atomic bfloat %value, ptr %ptr seq_cst, align 2
+    ret void
+}
+
+define dso_local void @store_atomic_bfloat_aligned_seq_cst_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_bfloat_aligned_seq_cst_const:
+; -O0:    stlrh w8, [x0]
+;
+; -O1-LABEL: store_atomic_bfloat_aligned_seq_cst_const:
+; -O1:    stlrh wzr, [x0]
+    store atomic bfloat 0.000000e+00, ptr %ptr seq_cst, align 2
     ret void
 }
 
@@ -206,10 +286,30 @@ define dso_local void @store_atomic_float_aligned_unordered(float %value, ptr %p
     ret void
 }
 
+define dso_local void @store_atomic_float_aligned_unordered_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_float_aligned_unordered_const:
+; -O0:    str w8, [x0]
+;
+; -O1-LABEL: store_atomic_float_aligned_unordered_const:
+; -O1:    str s0, [x0]
+    store atomic float 0.000000e+00, ptr %ptr unordered, align 4
+    ret void
+}
+
 define dso_local void @store_atomic_float_aligned_monotonic(float %value, ptr %ptr) {
 ; CHECK-LABEL: store_atomic_float_aligned_monotonic:
 ; CHECK:    str s0, [x0]
     store atomic float %value, ptr %ptr monotonic, align 4
+    ret void
+}
+
+define dso_local void @store_atomic_float_aligned_monotonic_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_float_aligned_monotonic_const:
+; -O0:    str w8, [x0]
+;
+; -O1-LABEL: store_atomic_float_aligned_monotonic_const:
+; -O1:    str s0, [x0]
+    store atomic float 0.000000e+00, ptr %ptr monotonic, align 4
     ret void
 }
 
@@ -220,10 +320,30 @@ define dso_local void @store_atomic_float_aligned_release(float %value, ptr %ptr
     ret void
 }
 
+define dso_local void @store_atomic_float_aligned_release_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_float_aligned_release_const:
+; -O0:    stlr w8, [x0]
+;
+; -O1-LABEL: store_atomic_float_aligned_release_const:
+; -O1:    stlr wzr, [x0]
+    store atomic float 0.000000e+00, ptr %ptr release, align 4
+    ret void
+}
+
 define dso_local void @store_atomic_float_aligned_seq_cst(float %value, ptr %ptr) {
 ; CHECK-LABEL: store_atomic_float_aligned_seq_cst:
 ; CHECK:    stlr w8, [x0]
     store atomic float %value, ptr %ptr seq_cst, align 4
+    ret void
+}
+
+define dso_local void @store_atomic_float_aligned_seq_cst_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_float_aligned_seq_cst_const:
+; -O0:    stlr w8, [x0]
+;
+; -O1-LABEL: store_atomic_float_aligned_seq_cst_const:
+; -O1:    stlr wzr, [x0]
+    store atomic float 0.000000e+00, ptr %ptr seq_cst, align 4
     ret void
 }
 
@@ -234,10 +354,30 @@ define dso_local void @store_atomic_double_aligned_unordered(double %value, ptr 
     ret void
 }
 
+define dso_local void @store_atomic_double_aligned_unordered_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_double_aligned_unordered_const:
+; -O0:    str x8, [x0]
+;
+; -O1-LABEL: store_atomic_double_aligned_unordered_const:
+; -O1:    str d0, [x0]
+    store atomic double 0.000000e+00, ptr %ptr unordered, align 8
+    ret void
+}
+
 define dso_local void @store_atomic_double_aligned_monotonic(double %value, ptr %ptr) {
 ; CHECK-LABEL: store_atomic_double_aligned_monotonic:
 ; CHECK:    str d0, [x0]
     store atomic double %value, ptr %ptr monotonic, align 8
+    ret void
+}
+
+define dso_local void @store_atomic_double_aligned_monotonic_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_double_aligned_monotonic_const:
+; -O0:    str x8, [x0]
+;
+; -O1-LABEL: store_atomic_double_aligned_monotonic_const:
+; -O1:    str d0, [x0]
+    store atomic double 0.000000e+00, ptr %ptr monotonic, align 8
     ret void
 }
 
@@ -251,6 +391,16 @@ define dso_local void @store_atomic_double_aligned_release(double %value, ptr %p
     ret void
 }
 
+define dso_local void @store_atomic_double_aligned_release_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_double_aligned_release_const:
+; -O0:    stlr x8, [x0]
+;
+; -O1-LABEL: store_atomic_double_aligned_release_const:
+; -O1:    stlr xzr, [x0]
+    store atomic double 0.000000e+00, ptr %ptr release, align 8
+    ret void
+}
+
 define dso_local void @store_atomic_double_aligned_seq_cst(double %value, ptr %ptr) {
 ; -O0-LABEL: store_atomic_double_aligned_seq_cst:
 ; -O0:    stl1 { v0.d }[0], [x0]
@@ -258,6 +408,16 @@ define dso_local void @store_atomic_double_aligned_seq_cst(double %value, ptr %p
 ; -O1-LABEL: store_atomic_double_aligned_seq_cst:
 ; -O1:    stlr x8, [x0]
     store atomic double %value, ptr %ptr seq_cst, align 8
+    ret void
+}
+
+define dso_local void @store_atomic_double_aligned_seq_cst_const(ptr %ptr) {
+; -O0-LABEL: store_atomic_double_aligned_seq_cst_const:
+; -O0:    stlr x8, [x0]
+;
+; -O1-LABEL: store_atomic_double_aligned_seq_cst_const:
+; -O1:    stlr xzr, [x0]
+    store atomic double 0.000000e+00, ptr %ptr seq_cst, align 8
     ret void
 }
 

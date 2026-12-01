@@ -345,6 +345,21 @@ def all_store(f):
                 """
                     )
                 )
+                # It's useful to test stores of positive zero constant but
+                # testing only for aligned accesses is sufficient.
+                if aligned and ((ty, val) in FPType):
+                    name = f"store_atomic_{ty}_{aligned}_{ordering}_const"
+                    instr = "store atomic"
+                    f.write(
+                        textwrap.dedent(
+                            f"""
+                        define dso_local void @{name}(ptr %ptr) {{
+                            {instr} {ty} 0.000000e+00, ptr %ptr {ordering}, align {alignval}
+                            ret void
+                        }}
+                    """
+                        )
+                    )
 
 
 def all_cmpxchg(f):
