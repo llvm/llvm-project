@@ -244,16 +244,21 @@ struct MaskOpInterface
             rewriter, analysisState, bufferizationState)))
       return failure();
 
-    // Conflict resolution of the masked op may have put tensor copies right
-    // before it. The body allows only the masked op, and the copies only use
-    // values from outside it, so move them in front of the vector.mask.
     auto maskOp = cast<vector::MaskOp>(op);
+    if (maskOp.isEmpty())
+      return success();
+
+    // Conflict resolution of the masked op may have put new ops right before it
+    // (tensor copies and their sizes), so the masked op is the last op before
+    // the terminator. The body allows only the masked op, and the new ops do
+    // not depend on it, so move them in front of the vector.mask.
     Block *body = maskOp.getMaskBlock();
     Operation *maskedOp = body->getTerminator()->getPrevNode();
-    for (Operation &bodyOp :
-         llvm::make_early_inc_range(body->without_terminator()))
-      if (&bodyOp != maskedOp)
-        rewriter.moveOpBefore(&bodyOp, maskOp);
+    assert(isa<vector::MaskableOpInterface>(maskedOp) &&
+           "expected the masked op right before the terminator");
+    for (Operation &bodyOp : llvm::make_early_inc_range(
+             llvm::make_range(body->begin(), Block::iterator(maskedOp))))
+      rewriter.moveOpBefore(&bodyOp, maskOp);
 
     return success();
   }
