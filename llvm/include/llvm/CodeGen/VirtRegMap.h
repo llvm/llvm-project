@@ -174,7 +174,7 @@ public:
 
   /// Forget the stack slot of \p virtReg, e.g. because the slot was removed.
   void clearStackSlot(Register virtReg) {
-    assert(virtReg.isVirtual());
+    assert(virtReg.isVirtual() && "Expected a virtual register");
     Virt2StackSlotMap[virtReg] = NO_STACK_SLOT;
   }
 
