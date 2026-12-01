@@ -1,3 +1,11 @@
+!===----------------------------------------------------------------------===!
+! This directory can be used to add Integration tests involving multiple
+! stages of the compiler (for eg. from Fortran to LLVM IR). It should not
+! contain executable tests. We should only add tests here sparingly and only
+! if there is no other way to test. Repeat this message in each test that is
+! added to this directory and sub-directories.
+!===----------------------------------------------------------------------===!
+
 ! Checks that each ENTRY statement gets its own DISubprogram, with line and
 ! scopeLine set to the ENTRY statement's own line, with and without dummy
 ! arguments or local variables.
@@ -16,7 +24,7 @@ entry entry_with_arg(i)
 end subroutine sub_with_arg
 
 ! CHECK: distinct !DISubprogram(name: "entry_with_arg",
-! CHECK-SAME: line: 13, {{.*}}scopeLine: 13
+! CHECK-SAME: line: 21, {{.*}}scopeLine: 21
 
 ! An entry with no dummy arguments of its own.
 subroutine sub_no_arg(i)
@@ -30,7 +38,7 @@ entry entry_no_arg()
 end subroutine sub_no_arg
 
 ! CHECK: distinct !DISubprogram(name: "entry_no_arg",
-! CHECK-SAME: line: 27, {{.*}}scopeLine: 27
+! CHECK-SAME: line: 35, {{.*}}scopeLine: 35
 
 ! An entry with neither dummy arguments nor local variables.
 subroutine sub_bare()
@@ -41,4 +49,4 @@ entry entry_bare()
 end subroutine sub_bare
 
 ! CHECK: distinct !DISubprogram(name: "entry_bare",
-! CHECK-SAME: line: 38, {{.*}}scopeLine: 38
+! CHECK-SAME: line: 46, {{.*}}scopeLine: 46
