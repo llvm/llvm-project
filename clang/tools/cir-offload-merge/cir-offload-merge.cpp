@@ -20,8 +20,11 @@
 #include "mlir/IR/OwningOpRef.h"
 #include "mlir/IR/Verifier.h"
 #include "mlir/Parser/Parser.h"
+#include "mlir/Pass/PassManager.h"
 #include "mlir/Support/FileUtilities.h"
+#include "mlir/Transforms/Passes.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
+#include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/InitAllDialects.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
@@ -143,6 +146,28 @@ combineInputs(mlir::MLIRContext &context,
   for (mlir::OwningOpRef<mlir::ModuleOp> &deviceModule : deviceModules)
     container.getBody()->push_back(deviceModule.release());
   return container;
+}
+
+// Runs the passes that need host and device code in one module. mem2reg and
+// sccp run on each nested module so that launch arguments reach the stub
+// calls as constants; the offload passes run on the container itself.
+static mlir::LogicalResult
+runOffloadPasses(mlir::ModuleOp container,
+                 const CIROffloadMergeOptions &Opts) {
+  mlir::PassManager pm(container.getContext());
+  mlir::OpPassManager &nestedPM = pm.nest<mlir::ModuleOp>();
+  nestedPM.addPass(mlir::createMem2Reg());
+  nestedPM.addPass(mlir::createSCCPPass());
+
+  pm.addPass(mlir::createOffloadDeadKernelEliminationPass());
+  if (!Opts.disable_cir_prop_kernel_args)
+    pm.addPass(mlir::createOffloadKernelArgConstantPropagationPass());
+  if (!Opts.disable_cir_infer_launch_bounds)
+    pm.addPass(mlir::createOffloadLaunchBoundsPropagationPass());
+  // Pointer facts runs last, on the specialized kernels that survived DKE.
+  if (!Opts.no_pointer_facts)
+    pm.addPass(mlir::createOffloadPointerFactsPass());
+  return pm.run(container);
 }
 
 static int writeModuleToOutput(mlir::ModuleOp moduleOp,
@@ -302,6 +327,10 @@ int main(int argc, char **argv) {
     return 1;
   if (mlir::failed(mlir::verify(*container))) {
     mlir::emitError(container->getLoc(), "failed to verify combined module");
+    return 1;
+  }
+  if (Opts.opt && mlir::failed(runOffloadPasses(*container, Opts))) {
+    mlir::emitError(container->getLoc(), "offload passes failed");
     return 1;
   }
 

@@ -21,7 +21,10 @@ target_link_libraries(cir-offload-merge
   PRIVATE
   CIRRegisterAllDialects
   MLIRCIR
+  MLIRCIROffloadOpt
   MLIRIR
   MLIRParser
+  MLIRPass
   MLIRSupport
+  MLIRTransforms
 )
