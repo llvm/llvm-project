@@ -46,11 +46,6 @@ llvm::StringRef stringifyFunctionExitKind(FunctionExitKind kind);
 /// Classify how control can leave `func`.
 FunctionExitKind analyzeFunctionExits(cir::FuncOp func);
 
-/// A cheap, conservative check of whether control may reach the end of
-/// `func`'s body. When false, analyzeFunctionExits(func) is ReturnOnly or
-/// NoReturn.
-bool mayReachEnd(cir::FuncOp func);
-
 struct FunctionExitResult {
   cir::FuncOp func;
   FunctionExitKind kind = FunctionExitKind::Unknown;

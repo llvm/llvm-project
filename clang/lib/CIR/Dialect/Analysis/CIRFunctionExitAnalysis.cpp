@@ -115,12 +115,6 @@ public:
 
   FunctionExitKind run();
 
-  /// Whether `op` may complete normally when control enters it at its start.
-  /// Only exact if no goto can enter `op` through a label inside it.
-  bool mayCompleteWhenEntered(mlir::Operation *op) {
-    return mayExitVia(visitStructured(op, /*entered=*/true), Exits::Normal);
-  }
-
 private:
   using BranchTerminators =
       llvm::SmallVectorImpl<mlir::RegionBranchTerminatorOpInterface>;
@@ -592,84 +586,11 @@ static llvm::StringRef describe(FunctionExitKind kind) {
   llvm_unreachable("unknown FunctionExitKind");
 }
 
-static bool mayComplete(FuncOp func, mlir::Operation *op);
-
-/// Conservatively, whether control may get past `last` in `block` (the whole
-/// block when null). Only the closest region-holding op before it matters.
-static bool mayReachPast(FuncOp func, mlir::Block &block,
-                         mlir::Operation *last) {
-  for (mlir::Operation *op = last; op; op = op->getPrevNode()) {
-    // A goto may enter here, past anything before the label.
-    if (mlir::isa<LabelOp>(op))
-      return true;
-    if (op->getNumRegions() != 0)
-      return mayComplete(func, op);
-  }
-  return block.isEntryBlock() || !block.hasNoPredecessors();
-}
-
-/// Conservatively, whether `op` may complete normally: a scope when a block of
-/// its body may reach its end, anything else analyzed on its own unless it
-/// holds a label.
-static bool mayComplete(FuncOp func, mlir::Operation *op) {
-  mlir::Region *body = nullptr;
-  if (auto scope = mlir::dyn_cast<ScopeOp>(op))
-    body = &scope.getScopeRegion();
-  else if (auto cleanupScope = mlir::dyn_cast<CleanupScopeOp>(op))
-    body = &cleanupScope.getBodyRegion();
-  if (!body) {
-    // A goto to a label inside `op` could revive code the analysis of `op`
-    // alone sees as dead.
-    bool hasLabel = op->walk([](LabelOp) {
-                        return mlir::WalkResult::interrupt();
-                      }).wasInterrupted();
-    return hasLabel || FunctionExitAnalyzer(func).mayCompleteWhenEntered(op);
-  }
-  if (body->empty())
-    return true;
-  return llvm::any_of(*body, [&](mlir::Block &block) {
-    if (block.empty())
-      return mayReachPast(func, block, nullptr);
-    if (!block.mightHaveTerminator())
-      return mayReachPast(func, block, &block.back());
-    mlir::Operation *terminator = &block.back();
-    return mlir::isa<YieldOp>(terminator) &&
-           mayReachPast(func, block, terminator->getPrevNode());
-  });
-}
-
-bool cir::mayReachEnd(FuncOp func) {
-  // A coroutine ends where the code in its body does, not at an implicit
-  // terminator.
-  if (func.getCoroutineKind().has_value())
-    return true;
-  // CIRGen emits the implicit terminator only in the function's top-level
-  // region; it is reached if what precedes it may complete.
-  return llvm::any_of(func.getBody(), [&](mlir::Block &block) {
-    if (block.empty())
-      return mayReachPast(func, block, nullptr);
-    if (!block.mightHaveTerminator())
-      return mayReachPast(func, block, &block.back());
-    mlir::Operation *terminator = &block.back();
-    auto synthesized =
-        mlir::dyn_cast<SynthesizedTerminatorOpInterface>(terminator);
-    return synthesized && synthesized.isImplicit() &&
-           mayReachPast(func, block, terminator->getPrevNode());
-  });
-}
-
 FunctionExitKind cir::analyzeFunctionExits(FuncOp func) {
   // Declarations and aliases have no body to analyze.
   if (func.getBody().empty())
     return FunctionExitKind::Unknown;
-  FunctionExitKind kind = FunctionExitAnalyzer(func).run();
-#ifdef EXPENSIVE_CHECKS
-  assert(((kind != FunctionExitKind::MayReachEnd &&
-           kind != FunctionExitKind::MustReachEnd) ||
-          mayReachEnd(func)) &&
-         "mayReachEnd rejected a function that reaches its end");
-#endif
-  return kind;
+  return FunctionExitAnalyzer(func).run();
 }
 
 llvm::SmallVector<FunctionExitResult>
