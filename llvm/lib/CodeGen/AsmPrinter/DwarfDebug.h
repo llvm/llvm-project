@@ -740,10 +740,11 @@ protected:
   /// Target-specific source line recording.
   virtual void recordTargetSourceLine(const DebugLoc &DL, unsigned Flags);
 
-  /// Target-specific recording for an instruction whose primary source location
-  /// matches the previous instruction's, so the line table needs no new row. A
-  /// target that emits directives derived from location operands the line table
-  /// ignores can still emit them here.
+  /// Target-specific recording for an instruction that gets no new line-table
+  /// row: its primary source location matches the previous instruction's, or it
+  /// is at line 0 right after a line-0 row. A target that emits directives
+  /// derived from location operands the line table ignores can still emit them
+  /// here.
   virtual void recordTargetSameSourceLine(const DebugLoc &DL, unsigned Flags) {}
 
   /// Target-specific compile unit attribute finalization.
