@@ -4178,10 +4178,11 @@ void LoopVectorizationCostModel::setCostBasedWideningDecision(ElementCount VF) {
                                            : InstructionCost::getInvalid();
 
         // Scalarization of stores with uniform addresses but non-invariant
-        // stored value is unsupported for scalable VFs.
+        // stored value and tail-folded stores are unsupported for scalable VFs.
         auto *SI = dyn_cast<StoreInst>(&I);
         bool IsIllegalToScalarize =
-            SI && VF.isScalable() && !Legal->isInvariant(SI->getValueOperand());
+            SI && VF.isScalable() &&
+            (!Legal->isInvariant(SI->getValueOperand()) || foldTailByMasking());
 
         const InstructionCost ScalarizationCost =
             IsIllegalToScalarize ? InstructionCost::getInvalid()
