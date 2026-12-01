@@ -113,6 +113,9 @@ class MemoryReadModuleSymtabTestCase(TestBase):
         self.runCmd(
             "settings set -g symbols.lldb-index-cache.type.memory-module-symtab true"
         )
+        self.runCmd(
+            "settings set -g symbols.lldb-index-cache.type.memory-module-header-bytes true"
+        )
 
         # Launch the process, so it can remove the binary before
         # lldb attaches.
