@@ -2781,6 +2781,72 @@ mlir::LogicalResult CIRToLLVMAMDGPUFeaturePredicateOpLowering::matchAndRewrite(
   return mlir::success();
 }
 
+/// Lowers CIR TBAA attributes to the LLVM dialect, caching the lowered type
+/// descriptors for the whole module.
+struct LLVMTBAALowering {
+  explicit LLVMTBAALowering(mlir::ModuleOp module) {
+    mlir::MLIRContext *ctx = module.getContext();
+    auto lang = module->getAttrOfType<cir::SourceLanguageAttr>(
+        cir::CIRDialect::getSourceLanguageAttrName());
+    bool isCXX = lang && (lang.isCXX() || lang.isOpenCLCXX());
+    auto root = mlir::LLVM::TBAARootAttr::get(
+        ctx, mlir::StringAttr::get(ctx, isCXX ? "Simple C++ TBAA"
+                                              : "Simple C/C++ TBAA"));
+    cache[cir::TBAAOmnipotentCharAttr::get(ctx)] =
+        createScalarTypeNode("omnipotent char", root);
+  }
+
+  /// Returns the LLVM access tags for \p tag, or null if there is no tag.
+  mlir::ArrayAttr lowerTag(cir::TBAATagAttr tag) {
+    if (!tag)
+      return {};
+    return mlir::ArrayAttr::get(
+        tag.getContext(),
+        mlir::LLVM::TBAATagAttr::get(lowerTypeDescriptor(tag.getBase()),
+                                     lowerTypeDescriptor(tag.getAccess()),
+                                     tag.getOffset()));
+  }
+
+private:
+  mlir::LLVM::TBAATypeDescriptorAttr
+  createScalarTypeNode(llvm::StringRef name, mlir::LLVM::TBAANodeAttr parent) {
+    return mlir::LLVM::TBAATypeDescriptorAttr::get(
+        parent.getContext(), name,
+        mlir::LLVM::TBAAMemberAttr::get(parent, /*offset=*/0));
+  }
+
+  mlir::LLVM::TBAATypeDescriptorAttr
+  lowerTypeDescriptor(cir::TBAATypeDescriptorAttr typeDesc) {
+    if (mlir::LLVM::TBAATypeDescriptorAttr cached = cache.lookup(typeDesc))
+      return cached;
+
+    mlir::LLVM::TBAATypeDescriptorAttr lowered =
+        llvm::TypeSwitch<cir::TBAATypeDescriptorAttr,
+                         mlir::LLVM::TBAATypeDescriptorAttr>(typeDesc)
+            .Case([&](cir::TBAAScalarAttr scalar) {
+              cir::TBAATypeDescriptorAttr parent = scalar.getParent();
+              if (!parent)
+                parent = cir::TBAAOmnipotentCharAttr::get(scalar.getContext());
+              return createScalarTypeNode(scalar.getId(),
+                                          lowerTypeDescriptor(parent));
+            })
+            .Case([&](cir::TBAAStructAttr record) {
+              llvm::SmallVector<mlir::LLVM::TBAAMemberAttr> members;
+              for (cir::TBAAMemberAttr member : record.getMembers())
+                members.push_back(mlir::LLVM::TBAAMemberAttr::get(
+                    lowerTypeDescriptor(member.getTypeDesc()),
+                    member.getOffset()));
+              return mlir::LLVM::TBAATypeDescriptorAttr::get(
+                  record.getContext(), record.getId(), members);
+            });
+    return cache[typeDesc] = lowered;
+  }
+
+  llvm::DenseMap<cir::TBAATypeDescriptorAttr,
+                 mlir::LLVM::TBAATypeDescriptorAttr>
+      cache;
+};
+
 mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(
     cir::LoadOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -2805,12 +2871,13 @@ mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(
       /*isNoundef=*/false, ordering, llvmSyncScope.value_or(std::string()));
   if (mlir::Attribute domain = op->getAttr("cir.riscv_nontemporal_domain"))
     newLoad->setAttr("cir.riscv_nontemporal_domain", domain);
+  if (mlir::ArrayAttr tbaa = tbaaLowering.lowerTag(op.getTbaaAttr()))
+    newLoad.setTBAATags(tbaa);
 
   // Convert adapted result to its original type if needed.
   mlir::Value result = emitFromMemory(rewriter, *getTypeConverter(), dataLayout,
                                       op, newLoad.getResult());
   rewriter.replaceOp(op, result);
-  assert(!cir::MissingFeatures::opLoadStoreTbaa());
   return mlir::LogicalResult::success();
 }
 
@@ -2856,7 +2923,6 @@ mlir::LogicalResult CIRToLLVMStoreOpLowering::matchAndRewrite(
   // Convert adapted value to its memory type if needed.
   mlir::Value value = emitToMemory(rewriter, dataLayout,
                                    op.getValue().getType(), adaptor.getValue());
-  assert(!cir::MissingFeatures::opLoadStoreTbaa());
 
   std::optional<llvm::StringRef> llvmSyncScope = getLLVMSyncScope(
       op.getSyncScope(), op->getParentOfType<mlir::ModuleOp>());
@@ -2868,8 +2934,9 @@ mlir::LogicalResult CIRToLLVMStoreOpLowering::matchAndRewrite(
       memorder, llvmSyncScope.value_or(std::string()));
   if (mlir::Attribute domain = op->getAttr("cir.riscv_nontemporal_domain"))
     storeOp->setAttr("cir.riscv_nontemporal_domain", domain);
+  if (mlir::ArrayAttr tbaa = tbaaLowering.lowerTag(op.getTbaaAttr()))
+    storeOp.setTBAATags(tbaa);
   rewriter.replaceOp(op, storeOp);
-  assert(!cir::MissingFeatures::opLoadStoreTbaa());
   return mlir::LogicalResult::success();
 }
 
@@ -5263,10 +5330,13 @@ void ConvertCIRToLLVMPass::runOnOperation() {
   /// repeated O(M) module-wide symbol scans for every call site.
   mlir::SymbolTableCollection symbolTables;
   LLVMAnnotationGlobals annotationGlobals(module);
+  LLVMTBAALowering tbaaLowering(module);
   mlir::RewritePatternSet patterns(&getContext());
   patterns.add<CIRToLLVMVarAnnotationOpLowering,
                CIRToLLVMPtrAnnotationOpLowering, CIRToLLVMAnnotationOpLowering>(
       converter, patterns.getContext(), dl, symbolTables, annotationGlobals);
+  patterns.add<CIRToLLVMLoadOpLowering, CIRToLLVMStoreOpLowering>(
+      converter, patterns.getContext(), dl, symbolTables, tbaaLowering);
   patterns.add<CIRToLLVMBlockAddressOpLowering, CIRToLLVMLabelOpLowering>(
       converter, patterns.getContext(), dl, symbolTables, blockInfoAddr);
   patterns.add<CIRToLLVMGlobalOpLowering, CIRToLLVMConstantOpLowering>(

@@ -924,6 +924,14 @@ def VOP_SWAP_I16 : VOPProfile_True16<VOP_I16_I16> {
   let Asm32 = "$vdst, $src0";
 }
 
+def VOP_MOV_B16_t16 : VOPProfile_True16<VOP_I16_I16> {
+  let Src0Mod = getSrc0Mod<f16, i16, 1 /*IsTrue16*/, 0 /*IsFake16*/>.ret;
+  let Src0ModDPP = getSrcModDPP_t16<f16, 0 /*IsFake16*/>.ret;
+  let Src0ModVOP3DPP = getSrc0ModVOP3DPP<f16, i16, 0 /*IsFake16*/>.ret;
+  let HasSrc0FloatMods = 1;
+  let HasSrc0IntMods = 0;
+}
+
 let SubtargetPredicate = isGFX11Plus in {
   let GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true in
   def V_SWAP_B16 : VOP1_Pseudo<"v_swap_b16", VOP_SWAP_I16, [], /* VOP1Only= */true> {
@@ -936,7 +944,7 @@ let SubtargetPredicate = isGFX11Plus in {
   def V_PERMLANE64_B32 : VOP1_Pseudo<"v_permlane64_b32", VOP_MOVRELS,
                                       [], /*VOP1Only=*/ 1>;
   let isAsCheapAsAMove = 1, isMoveImm = 1 in
-  defm V_MOV_B16        : VOP1Inst_t16<"v_mov_b16", VOP_I16_I16>;
+  defm V_MOV_B16        : VOP1Inst_t16_with_profiles<"v_mov_b16", VOP_I16_I16, VOP_MOV_B16_t16, VOPProfile_Fake16<VOP_I16_I16>>;
   defm V_NOT_B16        : VOP1Inst_t16<"v_not_b16", VOP_I16_I16>;
   defm V_CVT_I32_I16    : VOP1Inst_t16<"v_cvt_i32_i16", VOP_I32_I16>;
   defm V_CVT_U32_U16    : VOP1Inst_t16<"v_cvt_u32_u16", VOP_I32_I16>;
