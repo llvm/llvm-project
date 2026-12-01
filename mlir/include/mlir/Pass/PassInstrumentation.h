@@ -9,7 +9,7 @@
 #ifndef MLIR_PASS_PASSINSTRUMENTATION_H_
 #define MLIR_PASS_PASSINSTRUMENTATION_H_
 
-#include "mlir/Analysis/AnalysisInstrumentation.h"
+#include "mlir/Analysis/AnalysisInstrumentor.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Support/TypeID.h"
 #include <optional>
@@ -96,7 +96,7 @@ public:
 
 /// This class holds a collection of PassInstrumentation objects, and invokes
 /// their respective call backs.
-class PassInstrumentor : public AnalysisInstrumentation {
+class PassInstrumentor : public AnalysisInstrumentor {
 public:
   PassInstrumentor();
   PassInstrumentor(PassInstrumentor &&) = delete;

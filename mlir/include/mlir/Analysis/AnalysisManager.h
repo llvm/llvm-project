@@ -9,7 +9,7 @@
 #ifndef MLIR_ANALYSIS_ANALYSISMANAGER_H
 #define MLIR_ANALYSIS_ANALYSISMANAGER_H
 
-#include "mlir/Analysis/AnalysisInstrumentation.h"
+#include "mlir/Analysis/AnalysisInstrumentor.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/Support/LLVM.h"
 #include "llvm/ADT/DenseMap.h"
@@ -149,9 +149,9 @@ public:
 
   /// Get an analysis for the current IR unit, computing it if necessary.
   template <typename AnalysisT>
-  AnalysisT &getAnalysis(AnalysisInstrumentation *instrumentation,
+  AnalysisT &getAnalysis(AnalysisInstrumentor *instrumentor,
                          AnalysisManager &am) {
-    return getAnalysisImpl<AnalysisT, Operation *>(instrumentation, ir, am);
+    return getAnalysisImpl<AnalysisT, Operation *>(instrumentor, ir, am);
   }
 
   /// Get an analysis for the current IR unit assuming it's of specific derived
@@ -161,8 +161,8 @@ public:
       std::is_constructible<AnalysisT, OpT>::value ||
           std::is_constructible<AnalysisT, OpT, AnalysisManager &>::value,
       AnalysisT &>
-  getAnalysis(AnalysisInstrumentation *instrumentation, AnalysisManager &am) {
-    return getAnalysisImpl<AnalysisT, OpT>(instrumentation, cast<OpT>(ir), am);
+  getAnalysis(AnalysisInstrumentor *instrumentor, AnalysisManager &am) {
+    return getAnalysisImpl<AnalysisT, OpT>(instrumentor, cast<OpT>(ir), am);
   }
 
   /// Get a cached analysis instance if one exists, otherwise return null.
@@ -193,7 +193,7 @@ public:
 
 private:
   template <typename AnalysisT, typename OpT>
-  AnalysisT &getAnalysisImpl(AnalysisInstrumentation *instrumentation, OpT op,
+  AnalysisT &getAnalysisImpl(AnalysisInstrumentor *instrumentor, OpT op,
                              AnalysisManager &am) {
     TypeID id = TypeID::get<AnalysisT>();
 
@@ -201,17 +201,16 @@ private:
     // If we don't have a cached analysis for this operation, compute it
     // directly and add it to the cache.
     if (analyses.end() == it) {
-      if (instrumentation)
-        instrumentation->runBeforeAnalysis(getAnalysisName<AnalysisT>(), id,
-                                           ir);
+      if (instrumentor)
+        instrumentor->runBeforeAnalysis(getAnalysisName<AnalysisT>(), id, ir);
 
       bool wasInserted;
       std::tie(it, wasInserted) =
           analyses.insert({id, constructAnalysis<AnalysisT>(am, op)});
       assert(wasInserted);
 
-      if (instrumentation)
-        instrumentation->runAfterAnalysis(getAnalysisName<AnalysisT>(), id, ir);
+      if (instrumentor)
+        instrumentor->runAfterAnalysis(getAnalysisName<AnalysisT>(), id, ir);
     }
     return static_cast<AnalysisModel<AnalysisT> &>(*it->second).analysis;
   }
@@ -239,10 +238,10 @@ private:
 /// An analysis map that contains a map for the current operation, and a set of
 /// maps for any child operations.
 struct NestedAnalysisMap {
-  NestedAnalysisMap(Operation *op, AnalysisInstrumentation *instrumentation)
-      : analyses(op), parentOrInstrumentation(instrumentation) {}
+  NestedAnalysisMap(Operation *op, AnalysisInstrumentor *instrumentor)
+      : analyses(op), parentOrInstrumentor(instrumentor) {}
   NestedAnalysisMap(Operation *op, NestedAnalysisMap *parent)
-      : analyses(op), parentOrInstrumentation(parent) {}
+      : analyses(op), parentOrInstrumentor(parent) {}
 
   /// Get the operation for this analysis map.
   Operation *getOperation() const { return analyses.getOperation(); }
@@ -253,16 +252,15 @@ struct NestedAnalysisMap {
   /// Returns the parent analysis map for this analysis map, or null if this is
   /// the top-level map.
   const NestedAnalysisMap *getParent() const {
-    return llvm::dyn_cast_if_present<NestedAnalysisMap *>(
-        parentOrInstrumentation);
+    return llvm::dyn_cast_if_present<NestedAnalysisMap *>(parentOrInstrumentor);
   }
 
-  /// Returns an analysis instrumentation object for the current operation. This
+  /// Returns an analysis instrumentor object for the current operation. This
   /// value may be null.
-  AnalysisInstrumentation *getAnalysisInstrumentation() const {
+  AnalysisInstrumentor *getAnalysisInstrumentor() const {
     if (auto *parent = getParent())
-      return parent->getAnalysisInstrumentation();
-    return cast<AnalysisInstrumentation *>(parentOrInstrumentation);
+      return parent->getAnalysisInstrumentor();
+    return cast<AnalysisInstrumentor *>(parentOrInstrumentor);
   }
 
   /// The cached analyses for nested operations.
@@ -273,13 +271,13 @@ struct NestedAnalysisMap {
 
   /// This value has three possible states:
   /// NestedAnalysisMap*: A pointer to the parent analysis map.
-  /// AnalysisInstrumentation*: This analysis map is the top-level map, and this
-  ///                           pointer is the optional analysis instrumentation
-  ///                           for the current compilation.
+  /// AnalysisInstrumentor*: This analysis map is the top-level map, and this
+  ///                        pointer is the optional analysis instrumentor
+  ///                        for the current compilation.
   /// nullptr: This analysis map is the top-level map, and there is no analysis
-  ///          instrumentation.
-  PointerUnion<NestedAnalysisMap *, AnalysisInstrumentation *>
-      parentOrInstrumentation;
+  ///          instrumentor.
+  PointerUnion<NestedAnalysisMap *, AnalysisInstrumentor *>
+      parentOrInstrumentor;
 };
 } // namespace detail
 
@@ -318,7 +316,7 @@ public:
   template <typename AnalysisT>
   AnalysisT &getAnalysis() {
     return impl->analyses.getAnalysis<AnalysisT>(
-        impl->getAnalysisInstrumentation(), *this);
+        impl->getAnalysisInstrumentor(), *this);
   }
 
   /// Query for the given analysis for the current operation of a specific
@@ -326,7 +324,7 @@ public:
   template <typename AnalysisT, typename OpT>
   AnalysisT &getAnalysis() {
     return impl->analyses.getAnalysis<AnalysisT, OpT>(
-        impl->getAnalysisInstrumentation(), *this);
+        impl->getAnalysisInstrumentor(), *this);
   }
 
   /// Query for a cached entry of the given analysis on the current operation.
@@ -391,9 +389,9 @@ private:
 /// designed to be a thin wrapper around an existing analysis map instance.
 class ModuleAnalysisManager {
 public:
-  explicit ModuleAnalysisManager(
-      Operation *op, AnalysisInstrumentation *instrumentation = nullptr)
-      : analyses(op, instrumentation) {}
+  explicit ModuleAnalysisManager(Operation *op,
+                                 AnalysisInstrumentor *instrumentor = nullptr)
+      : analyses(op, instrumentor) {}
   ModuleAnalysisManager(const ModuleAnalysisManager &) = delete;
   ModuleAnalysisManager &operator=(const ModuleAnalysisManager &) = delete;
 

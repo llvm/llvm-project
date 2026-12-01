@@ -1,4 +1,4 @@
-//===- AnalysisInstrumentation.h - Analysis instrumentation ---*- C++ -*-===//
+//===- AnalysisInstrumentor.h - Analysis instrumentation --------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef MLIR_ANALYSIS_ANALYSISINSTRUMENTATION_H
-#define MLIR_ANALYSIS_ANALYSISINSTRUMENTATION_H
+#ifndef MLIR_ANALYSIS_ANALYSISINSTRUMENTOR_H
+#define MLIR_ANALYSIS_ANALYSISINSTRUMENTOR_H
 
 #include "mlir/Support/TypeID.h"
 
@@ -15,12 +15,12 @@ namespace mlir {
 class Operation;
 
 /// Receives callbacks when an analysis is computed for an operation.
-class AnalysisInstrumentation {
+class AnalysisInstrumentor {
 public:
-  virtual ~AnalysisInstrumentation();
+  virtual ~AnalysisInstrumentor();
   virtual void runBeforeAnalysis(StringRef name, TypeID id, Operation *op) = 0;
   virtual void runAfterAnalysis(StringRef name, TypeID id, Operation *op) = 0;
 };
 } // namespace mlir
 
-#endif // MLIR_ANALYSIS_ANALYSISINSTRUMENTATION_H
+#endif // MLIR_ANALYSIS_ANALYSISINSTRUMENTOR_H

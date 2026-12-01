@@ -10,7 +10,7 @@
 
 using namespace mlir;
 
-AnalysisInstrumentation::~AnalysisInstrumentation() = default;
+AnalysisInstrumentor::~AnalysisInstrumentor() = default;
 
 //===----------------------------------------------------------------------===//
 // AnalysisManager
