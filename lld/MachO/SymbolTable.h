@@ -68,7 +68,12 @@ public:
                      isPrivateExtern);
   }
 
-  Symbol *addDylib(StringRef name, DylibFile *file, bool isWeakDef, bool isTlv);
+  Symbol *addDylib(llvm::CachedHashStringRef name, DylibFile *file,
+                   bool isWeakDef, bool isTlv);
+  Symbol *addDylib(StringRef name, DylibFile *file, bool isWeakDef,
+                   bool isTlv) {
+    return addDylib(llvm::CachedHashStringRef(name), file, isWeakDef, isTlv);
+  }
   Symbol *addDynamicLookup(StringRef name);
 
   Defined *addSynthetic(StringRef name, InputSection *, uint64_t value,
