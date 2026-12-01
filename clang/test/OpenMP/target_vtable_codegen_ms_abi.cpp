@@ -17,6 +17,16 @@ class Derived : public Base { public: ~Derived() override; };
 // Incomplete when mapped through a pointer; defined after the map clause.
 class Late;
 template <class T> class Tmpl { public: virtual ~Tmpl(); };
+// Mapping an array of a struct whose member has a mapper builds an implicit
+// mapper; that must not mark the vtables of the struct's other members.
+struct WithMapper { int X; };
+#pragma omp declare mapper(WithMapper W) map(W.X)
+class NoDelete {
+public:
+  virtual ~NoDelete();
+  void operator delete(void *) = delete;
+};
+struct Outer { WithMapper M; NoDelete N; };
 
 extern Implicit I;
 extern Explicit E;
@@ -25,6 +35,7 @@ extern Holder H;
 extern Derived D;
 extern Late *L;
 extern Tmpl<int> *T;
+extern Outer OA[2];
 
 // MS-DAG: @"??_7Implicit@@6B@" = alias
 // MS-DAG: @"??_7Explicit@@6B@" = alias
@@ -69,6 +80,8 @@ void test() {
   L;
 #pragma omp target map(T)
   T;
+#pragma omp target map(OA)
+  OA;
 }
 
 class Late { public: virtual ~Late(); };

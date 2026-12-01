@@ -358,6 +358,17 @@ public:
   /// clause was checked. Returns true if any vtable was marked.
   bool markDeferredOffloadVTables();
 
+  /// Mapped classes whose vtable marking is deferred, for serialization.
+  ArrayRef<std::pair<CXXRecordDecl *, SourceLocation>>
+  getDeferredOffloadVTables() const {
+    return DeferredOffloadVTables;
+  }
+
+  /// Add a deferred mapped class read from an AST file.
+  void addDeferredOffloadVTable(CXXRecordDecl *RD, SourceLocation Loc) {
+    DeferredOffloadVTables.emplace_back(RD, Loc);
+  }
+
   /// Searches for the provided declaration name for OpenMP declare target
   /// directive.
   NamedDecl *lookupOpenMPDeclareTargetName(Scope *CurScope,
