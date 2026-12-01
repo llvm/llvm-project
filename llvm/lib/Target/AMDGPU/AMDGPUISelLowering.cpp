@@ -4253,7 +4253,7 @@ SDValue AMDGPUTargetLowering::performAssertSZExtCombine(SDNode *N,
 // llvm.amdgcn.cvt.pk.fp8.f32.e5m3) write one 16-bit half of their result and
 // keep the other half from their tied destination input (vdst_in, the
 // intrinsic's old operand).
-// Operands: intrinsic ID, src0, src1, vdst_in, word select.
+// Operands: intrinsic ID, src0, src1, vdst_in, word_sel.
 static constexpr unsigned CvtPkF8VDstInIdx = 3;
 static constexpr unsigned CvtPkF8WordSelIdx = 4;
 
