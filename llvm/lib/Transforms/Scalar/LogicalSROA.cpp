@@ -135,7 +135,7 @@ static SmallVector<FieldSGEPs> collectPerFieldSGEPs(StructuredAllocaInst &SAI) {
     if (auto *SGEP = dyn_cast<StructuredGEPInst>(U))
       Worklist.back().SGEPs.push_back(SGEP);
 
-  SmallVector<std::pair<ConstantInt *, StructuredGEPInst *>> IndexedSGEPs;
+  SmallVector<std::pair<uint64_t, StructuredGEPInst *>> IndexedSGEPs;
   while (!Worklist.empty()) {
     FieldSGEPs Cur = Worklist.pop_back_val();
 
@@ -152,22 +152,22 @@ static SmallVector<FieldSGEPs> collectPerFieldSGEPs(StructuredAllocaInst &SAI) {
     IndexedSGEPs.clear();
     for (StructuredGEPInst *SGEP : Cur.SGEPs)
       IndexedSGEPs.emplace_back(
-          cast<ConstantInt>(SGEP->getIndexOperand(Cur.NumSharedIndices)), SGEP);
+          cast<ConstantInt>(SGEP->getIndexOperand(Cur.NumSharedIndices))
+              ->getZExtValue(),
+          SGEP);
 
     // We need to operate on the unique indices that are accessed at this level
     // of the GEPs. We group by integer value rather than pointer identity here
     // so that the order we process these later will be deterministic even if we
     // have a mix of `i32` and `i64` indices.
-    llvm::stable_sort(IndexedSGEPs, [](const auto &LHS, const auto &RHS) {
-      return LHS.first->getZExtValue() < RHS.first->getZExtValue();
-    });
+    llvm::stable_sort(IndexedSGEPs, llvm::less_first());
 
     // Enqueue the next level of indices in pre-order.
     uint64_t PrevIndex = ~0ULL;
-    for (const auto &[CI, SGEP] : llvm::reverse(IndexedSGEPs)) {
-      uint64_t Index = CI->getZExtValue();
+    for (const auto &[Index, SGEP] : llvm::reverse(IndexedSGEPs)) {
       if (PrevIndex != Index) {
-        Type *Ty = StructuredGEPInst::getTypeAtIndex(Cur.Ty, CI);
+        Type *Ty = StructuredGEPInst::getTypeAtIndex(
+            Cur.Ty, SGEP->getIndexOperand(Cur.NumSharedIndices));
         assert(Ty && "SGEP has Invalid index");
         Worklist.push_back({{}, Ty, Cur.NumSharedIndices + 1});
         PrevIndex = Index;
