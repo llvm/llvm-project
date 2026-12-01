@@ -5620,11 +5620,13 @@ static void prepareOutOfLineGlueCall(SelectionDAG &DAG, SDValue &Callee,
   Glue = MoveToPhysicalReg.getValue(1);
 }
 
-static void buildCallOperands(
-    SmallVectorImpl<SDValue> &Ops, PPCTargetLowering::CallFlags CFlags,
-    const SDLoc &dl, SelectionDAG &DAG,
-    SmallVector<std::pair<unsigned, SDValue>, 8> &RegsToPass, SDValue Glue,
-    SDValue Chain, SDValue &Callee, int SPDiff, const PPCSubtarget &Subtarget) {
+static void
+buildCallOperands(SmallVectorImpl<SDValue> &Ops,
+                  PPCTargetLowering::CallFlags CFlags, const SDLoc &dl,
+                  SelectionDAG &DAG,
+                  SmallVector<std::pair<unsigned, SDValue>, 8> &RegsToPass,
+                  SDValue Glue, SDValue Chain, SDValue &Callee, int SPDiff,
+                  const PPCSubtarget &Subtarget) {
   // MVT for a general purpose register.
   const MVT RegVT = Subtarget.getScalarIntVT();
 
