@@ -876,7 +876,7 @@ public:
   /// Integer type of a by-value CHARACTER(1) that needs extension, else null.
   mlir::Type getCharAsIntType(mlir::Operation *op, mlir::Type ty) {
     auto charTy = mlir::dyn_cast<fir::CharacterType>(ty);
-    if (!charTy || charTy.getLen() != 1 || charTy.getFKind() != 1 ||
+    if (!charTy || charTy.getLen() != 1 ||
         !specifics->needsIntExtensionOnAllFunctions())
       return {};
     unsigned bits =

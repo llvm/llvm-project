@@ -198,3 +198,19 @@ func.func @_QPcall_char(%arg0: !fir.char<1>) -> !fir.char<1> {
   return %0 : !fir.char<1>
 }
 func.func private @cchar(!fir.char<1>) -> !fir.char<1> attributes {fir.bindc_name = "cchar"}
+
+// -----
+
+// CHARACTER(1) of kind 2 and 4 is an unsigned integer too.
+
+// SYSTEMZ-LABEL: @_QPplain_char2
+// SYSTEMZ-SAME: (%{{.*}}: i16 {llvm.zeroext}) -> (i16 {llvm.zeroext})
+func.func @_QPplain_char2(%arg0: !fir.char<2>) -> !fir.char<2> {
+  return %arg0 : !fir.char<2>
+}
+
+// SYSTEMZ-LABEL: @_QPplain_char4
+// SYSTEMZ-SAME: (%{{.*}}: i32 {llvm.zeroext}) -> (i32 {llvm.zeroext})
+func.func @_QPplain_char4(%arg0: !fir.char<4>) -> !fir.char<4> {
+  return %arg0 : !fir.char<4>
+}

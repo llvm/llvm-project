@@ -5312,7 +5312,8 @@ public:
     // Make the helpers internal so SystemZ's C-ABI extension check skips them.
     if (fir::getTargetTriple(mod).isSystemZ())
       mod.walk([&](mlir::func::FuncOp func) {
-        if (func.isPrivate() && func.getName().starts_with("__mlir_math_"))
+        if (func.isPrivate() && !func.isExternal() &&
+            func.getName().starts_with("__mlir_math_"))
           func->setAttr("llvm.linkage",
                         mlir::LLVM::LinkageAttr::get(
                             func.getContext(), mlir::LLVM::Linkage::Internal));
