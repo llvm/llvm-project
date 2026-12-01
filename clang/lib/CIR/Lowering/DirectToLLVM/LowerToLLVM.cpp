@@ -375,6 +375,10 @@ convertFramePointerKindToLLVMIR(cir::FramePointerKind kind) {
   llvm_unreachable("Unknown CIR frame pointer kind");
 }
 
+/// Lowers the tbaa.struct fields of a copy; defined with LLVMTBAALowering.
+static mlir::ArrayAttr lowerTBAAStructFields(LLVMTBAALowering &tbaaLowering,
+                                             mlir::ArrayAttr fields);
+
 mlir::LogicalResult CIRToLLVMCopyOpLowering::matchAndRewrite(
     cir::CopyOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -407,7 +411,8 @@ mlir::LogicalResult CIRToLLVMCopyOpLowering::matchAndRewrite(
 
   rewriter.replaceOpWithNewOp<mlir::LLVM::MemcpyOp>(
       op, adaptor.getDst(), adaptor.getSrc(), length, op.getIsVolatile(),
-      /*tbaa_struct=*/nullptr, /*access_groups=*/nullptr,
+      lowerTBAAStructFields(tbaaLowering, op.getTbaaStructAttr()),
+      /*access_groups=*/nullptr,
       /*alias_scopes=*/nullptr, /*noalias_scopes=*/nullptr, /*tbaa=*/nullptr,
       /*arg_attrs=*/argAttrs, /*res_attrs=*/nullptr);
   return mlir::success();
@@ -2794,17 +2799,35 @@ struct LLVMTBAALowering {
                                               : "Simple C/C++ TBAA"));
     cache[cir::TBAAOmnipotentCharAttr::get(ctx)] =
         createScalarTypeNode("omnipotent char", root);
+    cache[cir::TBAAVTablePointerAttr::get(ctx)] =
+        createScalarTypeNode("vtable pointer", root);
   }
 
   /// Returns the LLVM access tags for \p tag, or null if there is no tag.
   mlir::ArrayAttr lowerTag(cir::TBAATagAttr tag) {
     if (!tag)
       return {};
-    return mlir::ArrayAttr::get(
-        tag.getContext(),
-        mlir::LLVM::TBAATagAttr::get(lowerTypeDescriptor(tag.getBase()),
-                                     lowerTypeDescriptor(tag.getAccess()),
-                                     tag.getOffset()));
+    return mlir::ArrayAttr::get(tag.getContext(), lowerTagAttr(tag));
+  }
+
+  /// Returns the LLVM tbaa.struct fields for \p fields, or null if there are
+  /// none.
+  mlir::ArrayAttr lowerStructFields(mlir::ArrayAttr fields) {
+    if (!fields)
+      return {};
+    llvm::SmallVector<mlir::Attribute> lowered;
+    for (auto field : fields.getAsRange<cir::TBAAStructFieldAttr>())
+      lowered.push_back(mlir::LLVM::TBAAStructFieldAttr::get(
+          field.getContext(), field.getOffset(), field.getSize(),
+          lowerTagAttr(field.getTag())));
+    return mlir::ArrayAttr::get(fields.getContext(), lowered);
+  }
+
+  /// Returns the LLVM access tag for \p tag.
+  mlir::LLVM::TBAATagAttr lowerTagAttr(cir::TBAATagAttr tag) {
+    return mlir::LLVM::TBAATagAttr::get(lowerTypeDescriptor(tag.getBase()),
+                                        lowerTypeDescriptor(tag.getAccess()),
+                                        tag.getOffset());
   }
 
 private:
@@ -2846,6 +2869,11 @@ private:
                  mlir::LLVM::TBAATypeDescriptorAttr>
       cache;
 };
+
+static mlir::ArrayAttr lowerTBAAStructFields(LLVMTBAALowering &tbaaLowering,
+                                             mlir::ArrayAttr fields) {
+  return tbaaLowering.lowerStructFields(fields);
+}
 
 mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(
     cir::LoadOp op, OpAdaptor adaptor,
@@ -5331,12 +5359,17 @@ void ConvertCIRToLLVMPass::runOnOperation() {
   mlir::SymbolTableCollection symbolTables;
   LLVMAnnotationGlobals annotationGlobals(module);
   LLVMTBAALowering tbaaLowering(module);
+  if (auto errnoTag = module->getAttrOfType<cir::TBAATagAttr>(
+          cir::CIRDialect::getErrnoTBAAAttrName()))
+    module->setAttr(cir::CIRDialect::getErrnoTBAAAttrName(),
+                    tbaaLowering.lowerTagAttr(errnoTag));
   mlir::RewritePatternSet patterns(&getContext());
   patterns.add<CIRToLLVMVarAnnotationOpLowering,
                CIRToLLVMPtrAnnotationOpLowering, CIRToLLVMAnnotationOpLowering>(
       converter, patterns.getContext(), dl, symbolTables, annotationGlobals);
-  patterns.add<CIRToLLVMLoadOpLowering, CIRToLLVMStoreOpLowering>(
-      converter, patterns.getContext(), dl, symbolTables, tbaaLowering);
+  patterns.add<CIRToLLVMLoadOpLowering, CIRToLLVMStoreOpLowering,
+               CIRToLLVMCopyOpLowering>(converter, patterns.getContext(), dl,
+                                        symbolTables, tbaaLowering);
   patterns.add<CIRToLLVMBlockAddressOpLowering, CIRToLLVMLabelOpLowering>(
       converter, patterns.getContext(), dl, symbolTables, blockInfoAddr);
   patterns.add<CIRToLLVMGlobalOpLowering, CIRToLLVMConstantOpLowering>(

@@ -99,6 +99,10 @@ struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
       os << "tbaa_char";
       return AliasResult::OverridableAlias;
     }
+    if (mlir::isa<cir::TBAAVTablePointerAttr>(attr)) {
+      os << "tbaa_vptr";
+      return AliasResult::OverridableAlias;
+    }
     if (auto scalar = mlir::dyn_cast<cir::TBAAScalarAttr>(attr)) {
       os << "tbaa_scalar_" << scalar.getId();
       return AliasResult::OverridableAlias;
@@ -109,6 +113,10 @@ struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
     }
     if (mlir::isa<cir::TBAATagAttr>(attr)) {
       os << "tbaa_tag";
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAAStructFieldAttr>(attr)) {
+      os << "tbaa_field";
       return AliasResult::OverridableAlias;
     }
     return AliasResult::NoAlias;

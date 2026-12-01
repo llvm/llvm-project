@@ -5913,6 +5913,10 @@ def CIR_CopyOp : CIR_Op<"copy",[
     by other objects (e.g. fields marked with `[[no_unique_address]]`). This
     is only valid when the pointee type is a record type.
 
+    The optional `tbaa_struct` attribute describes the fields the copy touches
+    and their TBAA access tags, in case the copy is expanded into scalar memory
+    operations.
+
     Examples:
 
     ```
@@ -5930,7 +5934,8 @@ def CIR_CopyOp : CIR_Op<"copy",[
       OptionalAttr<I64Attr>:$dst_alignment,
       OptionalAttr<I64Attr>:$src_alignment,
       UnitAttr:$is_volatile,
-      UnitAttr:$skip_tail_padding
+      UnitAttr:$skip_tail_padding,
+      OptionalAttr<CIR_TBAAStructFieldArrayAttr>:$tbaa_struct
   );
 
   let assemblyFormat = [{
@@ -5939,8 +5944,22 @@ def CIR_CopyOp : CIR_Op<"copy",[
     $dst (`align` `(` $dst_alignment^ `)`)?
     (`volatile` $is_volatile^)?
     (`skip_tail_padding` $skip_tail_padding^)?
+    (`tbaa_struct` `(` $tbaa_struct^ `)`)?
     attr-dict `:` custom<CopyTypes>(type($src), type($dst))
   }];
+
+  let builders = [
+    OpBuilder<(ins "mlir::Value":$dst, "mlir::Value":$src,
+                   "mlir::IntegerAttr":$dst_alignment,
+                   "mlir::IntegerAttr":$src_alignment,
+                   CArg<"bool", "false">:$is_volatile,
+                   CArg<"bool", "false">:$skip_tail_padding), [{
+      build($_builder, $_state, dst, src, dst_alignment, src_alignment,
+            is_volatile, skip_tail_padding, /*tbaa_struct=*/mlir::ArrayAttr());
+    }]>
+  ];
+  let customLLVMLoweringConstructorDecl =
+    LoweringBuilders<(ins "LLVMTBAALowering &":$tbaaLowering)>;
   let hasVerifier = 1;
 
   let extraClassDeclaration = [{

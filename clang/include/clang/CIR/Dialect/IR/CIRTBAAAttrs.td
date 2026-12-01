@@ -41,6 +41,27 @@ def CIR_TBAAOmnipotentCharAttr
 }
 
 //===----------------------------------------------------------------------===//
+// TBAAVTablePointerAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_TBAAVTablePointerAttr
+    : CIR_TBAATypeDescriptorAttr<"TBAAVTablePointer", "tbaa_vtable_pointer"> {
+  let summary = "TBAA type descriptor for vtable pointers";
+  let description = [{
+    Describes the vtable pointer of a dynamic class. Unlike every other type
+    descriptor, it hangs directly from the TBAA root rather than from the
+    omnipotent char type, so vtable pointer accesses do not alias user-visible
+    memory.
+
+    Example:
+    ```mlir
+    #tbaa_vptr = #cir.tbaa_vtable_pointer
+    ```
+  }];
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // TBAAScalarAttr
 //===----------------------------------------------------------------------===//
 
@@ -150,5 +171,32 @@ def CIR_TBAATagAttr : CIR_Attr<"TBAATag", "tbaa_tag"> {
   let genVerifyDecl = 1;
   let canHaveIllegalCXXABIType = 0;
 }
+
+//===----------------------------------------------------------------------===//
+// TBAAStructFieldAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_TBAAStructFieldAttr : CIR_Attr<"TBAAStructField", "tbaa_struct_field"> {
+  let summary = "A field touched by an aggregate copy";
+  let description = [{
+    One field of the `tbaa_struct` description of a `cir.copy`: the copy writes
+    `size` bytes at byte `offset` with the access tag `tag`. Bytes not covered
+    by any field are padding.
+
+    Example:
+    ```mlir
+    #field = #cir.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>
+    ```
+  }];
+
+  let parameters = (ins "uint64_t":$offset, "uint64_t":$size,
+                        "cir::TBAATagAttr":$tag);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let canHaveIllegalCXXABIType = 0;
+}
+
+def CIR_TBAAStructFieldArrayAttr
+    : TypedArrayAttrBase<CIR_TBAAStructFieldAttr,
+                         "array of TBAA struct fields">;
 
 #endif // CLANG_CIR_DIALECT_IR_CIRTBAAATTRS_TD

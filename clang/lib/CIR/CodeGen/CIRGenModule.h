@@ -571,6 +571,14 @@ public:
   /// given type.
   TBAAAccessInfo getTBAAAccessInfo(QualType accessType);
 
+  /// Returns the TBAA information that describes an access to a vtable
+  /// pointer.
+  TBAAAccessInfo getTBAAVTablePtrAccessInfo();
+
+  /// Returns the tbaa.struct fields to be used for a copy of the given type,
+  /// or null if TBAA is disabled or the copy is not described.
+  mlir::ArrayAttr getTBAAStructInfo(QualType qty);
+
   /// Returns the type descriptor that describes the given base access type, or
   /// null if the type is not suitable for use in TBAA access tags.
   cir::TBAATypeDescriptorAttr getTBAABaseTypeInfo(QualType qty);
