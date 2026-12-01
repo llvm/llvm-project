@@ -21,6 +21,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/CFG.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -453,7 +454,8 @@ void MachineCSEImpl::invertConditionUses(Register Reg) const {
     if (!UseMI.isDebugInstr()) {
       TII->invertConditionUse(*MO);
     } else if (CanDescribe && UseMI.isDebugValue() &&
-               !UseMI.isIndirectDebugValue()) {
+               !UseMI.isIndirectDebugValue() && !UseMI.isDebugEntryValue() &&
+               !MO->getSubReg()) {
       const uint64_t Mask = maskTrailingOnes<uint64_t>(Size.getFixedValue());
       const DIExpression *Expr = DIExpression::appendOpsToArg(
           UseMI.getDebugExpression(),
@@ -610,7 +612,9 @@ bool MachineCSEImpl::ProcessBlockCSE(MachineBasicBlock *MBB) {
         TII->invertCompare(MI)) {
       Inverted = VNT.count(&MI) && canInvertConditionUses(MI);
       FoundCSE = Inverted;
-      if (!Inverted)
+      if (Inverted)
+        Commuted = false;
+      else
         (void)TII->invertCompare(MI);
     }
     auto UndoInversion = [&] {

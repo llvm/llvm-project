@@ -305,13 +305,22 @@ bool NVPTXInstrInfo::invertCompare(MachineInstr &MI) const {
 
 bool NVPTXInstrInfo::canInvertConditionUse(const MachineOperand &MO) const {
   const MachineInstr &MI = *MO.getParent();
+  const unsigned Opcode = MI.getOpcode();
+  auto GetOperand = [&](NVPTX::OpName Name) -> const MachineOperand * {
+    const int Idx = NVPTX::getNamedOperandIdx(Opcode, Name);
+    return Idx >= 0 ? &MI.getOperand(Idx) : nullptr;
+  };
   // For now all users must be invertible conditional branches or selects.
   // TODO: Support other invertible predicate users.
   if (MI.isConditionalBranch())
-    return true;
-  const int PredIdx =
-      NVPTX::getNamedOperandIdx(MI.getOpcode(), NVPTX::OpName::p);
-  return MI.isSelect() && PredIdx >= 0 && &MI.getOperand(PredIdx) == &MO;
+    return GetOperand(NVPTX::OpName::a) == &MO;
+  if (!MI.isSelect() || GetOperand(NVPTX::OpName::p) != &MO)
+    return false;
+  auto IsSwappable = [](const MachineOperand *Op) {
+    return Op && (Op->isReg() || Op->isImm() || Op->isFPImm());
+  };
+  return IsSwappable(GetOperand(NVPTX::OpName::a)) &&
+         IsSwappable(GetOperand(NVPTX::OpName::b));
 }
 
 // Swaps two register or immediate operands of the same instruction.
