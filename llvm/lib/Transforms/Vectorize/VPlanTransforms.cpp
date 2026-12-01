@@ -5468,6 +5468,8 @@ static void transformToPartialReduction(const PartialReductionDescriptor &Link,
 
   VPBuilder Builder(WidenRecipe);
   if (Link.Blend) {
+    // Link.Blend selects between WidenRecipe and the previous value, so
+    // Accumulator, ExtendedOp, and Cond are all defined at this point.
     Builder.setInsertPoint(Link.Blend);
     std::optional<unsigned> BlendReductionIdx =
         getBlendReductionUpdateValueIdx(Link.Blend);
