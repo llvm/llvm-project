@@ -794,7 +794,9 @@ unsigned SparcInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   if (MI.isInlineAsm()) {
     const MachineFunction *MF = MI.getParent()->getParent();
     const char *AsmStr = MI.getOperand(0).getSymbolName();
-    return getInlineAsmLength(AsmStr, MF->getTarget().getMCAsmInfo());
+    // Instructions are 4-byte aligned, so round the estimate up.
+    return alignTo(getInlineAsmLength(AsmStr, MF->getTarget().getMCAsmInfo()),
+                   4);
   }
 
   if (Opcode == TargetOpcode::BUNDLE)

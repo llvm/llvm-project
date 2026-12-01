@@ -586,3 +586,21 @@ begin:
 end:
   ret void
 }
+
+; An inline asm with an odd size must not give an odd branch distance.
+; CHECK-LABEL: odd_inline_asm_size:
+; CHECK: jeq .LBB2_2
+; CHECK: .LBB2_2:
+; CHECK-NEXT: ;APP
+; CHECK-NEXT: .zero 1
+define i16 @odd_inline_asm_size(i16 %in) {
+  %tst = icmp eq i16 %in, 0
+  br i1 %tst, label %true, label %false
+
+true:
+  call void asm sideeffect ".zero 1\0A.balign 2, 0", ""()
+  ret i16 4
+
+false:
+  ret i16 0
+}

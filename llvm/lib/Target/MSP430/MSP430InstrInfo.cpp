@@ -297,8 +297,10 @@ unsigned MSP430InstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   case TargetOpcode::INLINEASM_BR: {
     const MachineFunction *MF = MI.getParent()->getParent();
     const TargetInstrInfo &TII = *MF->getSubtarget().getInstrInfo();
-    return TII.getInlineAsmLength(MI.getOperand(0).getSymbolName(),
-                                  MF->getTarget().getMCAsmInfo());
+    // Instructions are 2-byte aligned, so round the estimate up.
+    return alignTo(TII.getInlineAsmLength(MI.getOperand(0).getSymbolName(),
+                                          MF->getTarget().getMCAsmInfo()),
+                   2);
   }
   case TargetOpcode::BUNDLE:
     return getInstBundleSize(MI);
