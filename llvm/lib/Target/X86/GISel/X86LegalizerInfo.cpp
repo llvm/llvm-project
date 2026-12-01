@@ -763,7 +763,7 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
     Register Source = BuildVector.getSourceReg(i);
 
     if (getOpcodeDef<GImplicitDef>(Source, MRI)) {
-      CstIdxs.emplace_back(UndefValue::get(EltTy));
+      CstIdxs.emplace_back(PoisonValue::get(EltTy));
       continue;
     }
 
@@ -783,7 +783,7 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
       return false;
 
     VariableLanes.push_back(i);
-    CstIdxs.emplace_back(UndefValue::get(EltTy));
+    CstIdxs.emplace_back(PoisonValue::get(EltTy));
   }
 
   auto InsertLane = [&](const DstOp &Result, Register Vec, unsigned Lane) {
