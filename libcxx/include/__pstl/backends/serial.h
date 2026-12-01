@@ -36,6 +36,7 @@
 #include <__algorithm/stable_sort.h>
 #include <__algorithm/swap_ranges.h>
 #include <__algorithm/transform.h>
+#include <__algorithm/unique.h>
 #include <__algorithm/unique_copy.h>
 #include <__config>
 #include <__memory/uninitialized_algorithms.h>
@@ -555,6 +556,15 @@ struct __copy_if<__serial_backend_tag, _ExecutionPolicy> {
       _Policy&&, _ForwardIterator __first, _ForwardIterator __last, _ForwardOutIterator __out_it, _Predicate __pred)
       const noexcept {
     return std::copy_if(std::move(__first), std::move(__last), std::move(__out_it), std::move(__pred));
+  }
+};
+
+template <class _ExecutionPolicy>
+struct __unique<__serial_backend_tag, _ExecutionPolicy> {
+  template <class _Policy, class _ForwardIterator, class _BinaryPredicate>
+  optional<_ForwardIterator> operator()(
+      _Policy&&, _ForwardIterator __first, _ForwardIterator __last, _BinaryPredicate __predicate) const noexcept {
+    return std::unique(std::move(__first), std::move(__last), std::move(__predicate));
   }
 };
 

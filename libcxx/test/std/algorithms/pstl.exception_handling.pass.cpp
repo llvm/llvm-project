@@ -817,6 +817,12 @@ int main(int, char**) {
       {
         auto pred = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
 
+        // unique(first, last)
+        assert_non_throwing([=, &policy] { (void)std::unique(policy, std::move(first1), std::move(last1)); });
+
+        // unique(first, last, pred)
+        assert_non_throwing([=, &policy] { (void)std::unique(policy, std::move(first1), std::move(last1), pred); });
+
         // unique_copy(first, last, dest)
         assert_non_throwing([=, &policy] {
           (void)std::unique_copy(policy, std::move(first1), std::move(last1), std::move(dest));

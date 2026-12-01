@@ -685,6 +685,13 @@ struct __uninitialized_value_construct_n;
 // operator()(_Policy&& __policy, _ForwardIterator __first, _Size __n) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
+struct __unique;
+// template <class _Policy, class _ForwardIterator, class _BinaryPredicate>
+// optional<_ForwardIterator>
+// operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last,
+//                                _BinaryPredicate __predicate) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
 struct __unique_copy;
 // template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _BinaryPredicate>
 // optional<_ForwardIterator2>

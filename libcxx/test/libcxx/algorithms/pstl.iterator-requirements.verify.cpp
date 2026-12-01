@@ -559,6 +559,11 @@ void f(non_forward_iterator non_fwd,
   }
 
   {
+    (void)std::unique(pol, non_fwd, non_fwd);       // expected-error@*:* {{static assertion failed: unique}}
+    (void)std::unique(pol, non_fwd, non_fwd, pred); // expected-error@*:* {{static assertion failed: unique}}
+  }
+
+  {
     (void)std::unique_copy(pol, non_fwd, non_fwd, out); // expected-error@*:* {{static assertion failed: unique_copy}}
     (void)std::unique_copy(pol, it, it, non_fwd);       // expected-error@*:* {{static assertion failed: unique_copy}}
     (void)std::unique_copy(pol, it, it, non_output);    // expected-error@*:* {{static assertion failed: unique_copy}}
