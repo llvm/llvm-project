@@ -3,6 +3,8 @@
 ; RUN:   -force-vector-width=4 -disable-output 2>&1 | FileCheck %s --check-prefix=CHECK-DEBUG
 ; RUN: opt -S < %s -p loop-vectorize -pass-remarks-analysis='loop-vectorize' -enable-early-exit-vectorization-with-side-effects \
 ; RUN:   -force-vector-width=4 -disable-output 2>&1 | FileCheck %s --check-prefix=CHECK-REMARK
+; RUN: opt -S < %s -p loop-vectorize -pass-remarks-analysis='loop-vectorize' -enable-early-exit-vectorization-with-side-effects \
+; RUN:   -force-target-supports-masked-memory-ops -force-vector-width=4 -disable-output 2>&1 | FileCheck %s --check-prefix=CHECK-MASKED
 
 ;; This currently doesn't vectorize because the load used to determine the
 ;; uncountable exit condition has a second user (the store).
@@ -37,6 +39,7 @@ define void @loop_contains_store_condition_load_has_single_user(ptr dereferencea
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_condition_load_has_single_user'
 ; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
 ; CHECK-DEBUG:       LV: VPlan created successfully. Loop can be vectorized.
+; CHECK-MASKED:      remark: <unknown>:0:0: Target supports masking all memory operations in early exit loop; masking with the early-exit mask
 entry:
   br label %for.body
 
@@ -145,6 +148,7 @@ define void @loop_contains_store_fcmp_condition(ptr dereferenceable(40) noalias 
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'loop_contains_store_fcmp_condition'
 ; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
 ; CHECK-DEBUG:       LV: VPlan created successfully. Loop can be vectorized.
+; CHECK-MASKED:      remark: foo.c:50:3: Target supports masking all memory operations in early exit loop; masking with the early-exit mask
 entry:
   br label %for.body, !dbg !19
 

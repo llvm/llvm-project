@@ -29,6 +29,7 @@
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/SourceMgr.h"
+#include "llvm/Transforms/Vectorize/LoopVectorizationLegality.h"
 #include "gtest/gtest.h"
 
 namespace llvm {
@@ -109,7 +110,13 @@ protected:
           /*AllowReordering=*/false);
       TargetTransformInfo TTI(DL);
       const auto &Opts = Ctx->getLibraryOptions().get<VectorizeOptions>();
-      VFSelectionContext Config(Opts, TTI, /*Legal=*/nullptr, L, F, PSE,
+      AAResults AA(*TLI);
+      LoopAccessInfoManager LAIs(*SE, AA, *DT, *LI, &TTI, TLI.get(), AC.get());
+      LoopVectorizationLegality Legal(
+          Opts, L, PSE, DT.get(), &TTI, TLI.get(), &F, LAIs, LI.get(), &ORE,
+          /*R=*/nullptr, /*H=*/nullptr, /*DB=*/nullptr, AC.get(),
+          /*AllowRuntimeSCEVChecks=*/false, &AA);
+      VFSelectionContext Config(Opts, TTI, &Legal, L, F, PSE,
                                 /*DB=*/nullptr, &ORE, /*Hints=*/nullptr,
                                 /*OptForSize=*/false);
       VPlanTransforms::handleUncountableEarlyExits(*Plan, &ORE, L, PSE, *DT,

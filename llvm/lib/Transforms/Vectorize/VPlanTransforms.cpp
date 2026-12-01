@@ -3358,11 +3358,16 @@ static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
     // header or latch.
     return Config.canMaskAccess(*MemI);
   };
-  // If any load/store can be masked prefer masking.
+  // If all loads/stores can be masked, prefer masking.
   if (all_of(concat<VPRecipeBase>(make_range(AfterExitCond, Header->end()),
                                   *Latch),
-             IsMaskableLoadOrStore))
+             IsMaskableLoadOrStore)) {
+    reportVectorizationInfo(
+        "Target supports masking all memory operations in early exit loop; "
+        "masking with the early-exit mask",
+        "EarlyExitSideEffectsMasked", ORE, Config.getLoop());
     return nullptr;
+  }
 
   if (Header->getSingleSuccessor() != Latch) {
     reportVectorizationInfo(
@@ -3381,6 +3386,7 @@ static VPValue *skipAccessesIfAnyLaneExits(VPBasicBlock *Header,
   for (VPRecipeBase &R : concat<VPRecipeBase>(
            drop_begin(reverse(*Latch)),
            reverse(make_range(AfterExitCond, Header->end())))) {
+    // TODO: Also support multi-def recipes, including interleave groups.
     auto *Def = cast<VPSingleDefRecipe>(&R);
     if (any_of(Def->users(), [&ToSkip](VPUser *U) {
           return !ToSkip.contains(cast<VPRecipeBase>(U));

@@ -404,22 +404,17 @@ void VPPredicator::convertPhisToBlends(VPBasicBlock *VPBB) {
 
 void VPPredicator::run() {
   VPBasicBlock *Header = Plan.getVectorLoopRegion()->getEntryBasicBlock();
-  // Scan the body of the loop in a topological order to visit each basic
-  // block after having visited its predecessor basic blocks.
-  ReversePostOrderTraversal<VPBlockShallowTraversalWrapper<VPBlockBase *>> RPOT(
-      Header);
-  // Non-outer regions with VPBBs only are supported at the moment.
-  auto Blocks = to_vector(VPBlockUtils::blocksAs<VPBasicBlock>(RPOT));
+  VPBasicBlock *Latch = Plan.getVectorLoopRegion()->getExitingBasicBlock();
 
   // Predicate and linearize the single-entry single-exit region from Entry to
   // Exit, by default the whole loop body. A uniform branch on !AnyOf in the
   // header is kept, branching directly to the latch if any lane is set and
-  // bypassing the region in between.
+  // bypassing the region in between, which is predicated into a single basic
+  // block.
   VPBasicBlock *Entry = Header;
-  VPBasicBlock *Exit = Blocks.back();
+  VPBasicBlock *Exit = Latch;
   if (Header->getNumSuccessors() == 2 &&
       match(Header->getTerminator(), m_BranchOnCond(m_Not(m_AnyOf())))) {
-    VPBasicBlock *Latch = Exit;
     assert(Header->getSuccessors()[1] == Latch &&
            Latch->getNumPredecessors() == 2 &&
            Latch->getPredecessors()[0] == Header && Latch->phis().empty() &&
@@ -427,30 +422,26 @@ void VPPredicator::run() {
     Entry = cast<VPBasicBlock>(Header->getSuccessors()[0]);
     Exit = cast<VPBasicBlock>(Latch->getPredecessors()[1]);
   }
-  auto Region = to_vector(make_filter_range(Blocks, [&](VPBasicBlock *VPBB) {
-    return VPDT.dominates(Entry, VPBB) && VPPDT.dominates(Exit, VPBB);
-  }));
+  assert(VPDT.dominates(Entry, Exit) && VPPDT.dominates(Exit, Entry) &&
+         "Entry and Exit must form a single-entry single-exit region");
+  // Scan the region in a topological order to visit each basic block after
+  // having visited its predecessor basic blocks.
+  SmallPtrSet<VPBlockBase *, 2> Visited(from_range, Exit->getSuccessors());
+  auto Region = to_vector(VPBlockUtils::blocksAs<VPBasicBlock>(post_order_ext(
+      VPBlockShallowTraversalWrapper<VPBlockBase *>(Entry), Visited)));
+  std::reverse(Region.begin(), Region.end());
 
-  for (VPBasicBlock *VPBB : Blocks) {
+  for (VPBasicBlock *VPBB : Region) {
     // Introduce the mask for VPBB, which may introduce needed edge masks,
-    // unless VPBB is the header or region entry.
-    if (VPBB != Header && VPBB != Entry)
+    // unless VPBB is the region entry.
+    if (VPBB != Entry)
       createBlockInMask(VPBB);
 
     VPValue *BlockMask = getBlockInMask(VPBB);
-    // Lower MaskedCond to logical-and(block-in-mask, x).
     for (VPInstruction &VPI :
          make_early_inc_range(make_isa_range<VPInstruction>(*VPBB))) {
-      if (VPI.getOpcode() == VPInstruction::MaskedCond) {
-        VPValue *Cond = VPI.getOperand(0);
-        if (BlockMask) {
-          Builder.setInsertPoint(&VPI);
-          Cond = Builder.createLogicalAnd(BlockMask, Cond, VPI.getDebugLoc());
-        }
-        VPI.replaceAllUsesWith(Cond);
-        VPI.eraseFromParent();
+      if (VPI.getOpcode() == VPInstruction::MaskedCond)
         continue;
-      }
 
       // Mask all VPInstructions in the block.
       if (BlockMask)
@@ -458,31 +449,43 @@ void VPPredicator::run() {
 
       // Drop the execution frequency of unmasked VPInstructions, as they
       // always execute.
+      // TODO: Keep weighs on branches, if they are retained.
       if (!VPI.isMasked())
         VPI.clearExecutionFrequency();
+    }
+  }
+
+  // Lower MaskedCond to logical-and(block-in-mask, x). Blocks outside the
+  // region are unmasked.
+  for (VPBasicBlock *VPBB :
+       VPBlockUtils::blocksOnly<VPBasicBlock>(vp_depth_first_shallow(Header))) {
+    VPValue *BlockMask = getBlockInMask(VPBB);
+    for (VPInstruction &VPI :
+         make_early_inc_range(make_isa_range<VPInstruction>(*VPBB))) {
+      if (VPI.getOpcode() != VPInstruction::MaskedCond)
+        continue;
+      VPValue *Cond = VPI.getOperand(0);
+      if (BlockMask) {
+        Builder.setInsertPoint(&VPI);
+        Cond = Builder.createLogicalAnd(BlockMask, Cond, VPI.getDebugLoc());
+      }
+      VPI.replaceAllUsesWith(Cond);
+      VPI.eraseFromParent();
     }
   }
 
   for (VPBasicBlock *VPBB : reverse(drop_begin(Region)))
     convertPhisToBlends(VPBB);
 
-  // Linearize the blocks of the region into one serial chain.
-  VPBlockBase *PrevVPBB = nullptr;
-  for (VPBasicBlock *VPBB : Region) {
-    auto Successors = to_vector(VPBB->getSuccessors());
-    if (VPBB == Exit)
-      Successors.clear();
-    if (Successors.size() > 1)
+  // Linearize the blocks of the region into one serial chain: disconnect each
+  // block before Exit from its successors and connect it to the next block.
+  assert(Region.back() == Exit && "Exit must be the last block of the region");
+  for (auto [VPBB, NextVPBB] : zip(Region, drop_begin(Region))) {
+    if (VPBB->getNumSuccessors() > 1)
       VPBB->getTerminator()->eraseFromParent();
-
-    // Flatten the CFG in the loop. To do so, first disconnect VPBB from its
-    // successors. Then connect VPBB to the previously visited VPBB.
-    for (auto *Succ : Successors)
+    for (VPBlockBase *Succ : to_vector(VPBB->getSuccessors()))
       VPBlockUtils::disconnectBlocks(VPBB, Succ);
-    if (PrevVPBB)
-      VPBlockUtils::connectBlocks(PrevVPBB, VPBB);
-
-    PrevVPBB = VPBB;
+    VPBlockUtils::connectBlocks(VPBB, NextVPBB);
   }
 }
 

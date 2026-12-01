@@ -862,7 +862,7 @@ public:
                      bool IsCompressed, ElementCount VF) const;
 
   /// Returns true if the load or store \p MemI can be vectorized without
-  /// scalarization when predicated. Compressed accesses are not considered.
+  /// scalarization when predicated. Assumes \p MemI is not a compressed access.
   bool canMaskAccess(const VPInstruction &MemI) const;
 
   /// Split reductions into those that happen in the loop, and those that
