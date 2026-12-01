@@ -193,6 +193,16 @@ static mlir::Region &getLatch(LoopOpInterface loop) {
   return loop.getCond();
 }
 
+/// Whether `op` is a call known not to return, e.g. to a [[noreturn]]
+/// function.
+static bool isNoReturnCall(mlir::Operation *op) {
+  if (auto call = mlir::dyn_cast<CallOp>(op))
+    return call.isNoReturn();
+  if (auto tryCall = mlir::dyn_cast<TryCallOp>(op))
+    return tryCall.isNoReturn();
+  return false;
+}
+
 /// `__builtin_assume(0)` is noreturn for the CFG check.
 static bool isAssumeFalse(mlir::Operation *op) {
   auto assume = mlir::dyn_cast<AssumeOp>(op);
@@ -365,10 +375,11 @@ Exits FunctionExitAnalyzer::visitRegion(mlir::Region &region, bool entered,
       if (!live)
         continue;
 
-      auto call = mlir::dyn_cast<CallOp>(op);
-      if ((call && call.isNoReturn()) || isAssumeFalse(&op) ||
-          mlir::isa<ThrowOp>(op)) {
+      if (isNoReturnCall(&op) || isAssumeFalse(&op) || mlir::isa<ThrowOp>(op)) {
         exits |= Exits::NoReturn;
+        // A noreturn cir.try_call may still unwind.
+        if (auto tryCall = mlir::dyn_cast<TryCallOp>(op))
+          liveSuccessors.push_back(tryCall.getUnwindDest());
         live = false;
       } else if (&op == terminator) {
         visitTerminator(&op, exits, liveSuccessors, branchTerms);
