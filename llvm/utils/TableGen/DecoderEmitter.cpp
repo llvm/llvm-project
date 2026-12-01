@@ -29,6 +29,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
@@ -488,9 +489,9 @@ void DecoderEmitter::emitPredicateFunction(
   OS << "}\n\n";
 }
 
-/// Emit a default implementation of a decoder for all RegClassByHwModes which
-/// do not have an explicit DecoderMethodSet, which dispatches over the decoder
-/// methods for the member classes.
+/// Emit a default implementation of a decoder for RegClassByHwModes which do
+/// not have an explicit DecoderMethod set and are referenced by decoded
+/// operands, dispatching over the decoder methods for the member classes.
 void DecoderEmitter::emitRegClassByHwModeDecoders(
     formatted_raw_ostream &OS) const {
   const CodeGenHwModes &CGH = Target.getHwModes();
@@ -501,23 +502,35 @@ void DecoderEmitter::emitRegClassByHwModeDecoders(
   if (RegClassByHwMode.empty())
     return;
 
+  StringSet<> UsedDecoders;
+  for (const InstructionEncoding &Encoding : Encodings) {
+    if (!Encoding.getDecoderMethod().empty())
+      continue;
+    for (const OperandInfo &Op : Encoding.getOperands()) {
+      if (Op.HasNoEncoding || Op.Decoder.empty())
+        continue;
+      if (Op.Fields.empty() && (!Op.InitValue || IgnoreFullyDefinedOperands))
+        continue;
+      UsedDecoders.insert(Op.Decoder);
+    }
+  }
+
+  bool EmittedAny = false;
   for (const Record *ClassByHwMode : RegClassByHwMode) {
-    // Ignore cases that had an explicit DecoderMethod set.
-    if (!InstructionEncoding::findOperandDecoderMethod(ClassByHwMode).second)
+    // Ignore cases that had an explicit DecoderMethod set or are unused.
+    auto [DecoderName, IsDefault] =
+        InstructionEncoding::findOperandDecoderMethod(ClassByHwMode);
+    if (!IsDefault || !UsedDecoders.contains(DecoderName))
       continue;
 
     const HwModeSelect &ModeSelect = CGH.getHwModeSelect(ClassByHwMode);
 
-    // Mips has a system where this is only used by compound operands with
-    // custom decoders, and we don't try to detect if this decoder is really
-    // needed.
-    OS << "[[maybe_unused]]\n";
-
-    OS << "static DecodeStatus Decode" << ClassByHwMode->getName()
-       << "RegClassByHwMode";
-    OS << R"((MCInst &Inst, unsigned Imm, uint64_t Addr, const MCDisassembler *Decoder) {
-  switch (Decoder->getSubtargetInfo().getHwMode(MCSubtargetInfo::HwMode_RegInfo)) {
-)";
+    OS << "static DecodeStatus " << DecoderName
+       << "(MCInst &Inst, unsigned Imm, uint64_t Addr, const MCDisassembler "
+          "*Decoder) {\n"
+       << "  switch "
+          "(Decoder->getSubtargetInfo().getHwMode(MCSubtargetInfo::HwMode_"
+          "RegInfo)) {\n";
     for (auto [ModeID, RegClassRec] : ModeSelect.Items) {
       OS << indent(2) << "case " << ModeID << ": // "
          << CGH.getModeName(ModeID, /*IncludeDefault=*/true) << '\n'
@@ -531,9 +544,11 @@ void DecoderEmitter::emitRegClassByHwModeDecoders(
 }
 
 )";
+    EmittedAny = true;
   }
 
-  OS << '\n';
+  if (EmittedAny)
+    OS << '\n';
 }
 
 void DecoderEmitter::emitDecoderFunction(formatted_raw_ostream &OS,
