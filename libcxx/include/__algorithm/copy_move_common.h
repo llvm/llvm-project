@@ -151,8 +151,10 @@ __copy_move_unwrap_iters(_InIter __first, _Sent __last, _OutIter __out_first) {
   auto __n         = __last - __first;
   auto __range     = std::__unwrap_range(__first, std::move(__last));
   _OutDiff __out_n = static_cast<_OutDiff>(__n);
-  _LIBCPP_ASSERT_VALID_INPUT_RANGE(
-      __n >= 0 && static_cast<decltype(__n)>(__out_n) == __n, "std::copy/move: [first, last) must be a valid range");
+  _LIBCPP_ASSERT_VALID_INPUT_RANGE(__n >= 0, "std::copy/move: [first, last) must be a valid range");
+  _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
+      static_cast<decltype(__n)>(__out_n) == __n,
+      "std::copy/move: the input range is longer than the output iterator's difference_type can represent");
   _OutIter __out_final = _IsBackward ? __out_first - __out_n : __out_first + __out_n;
   auto __result =
       _Algorithm()(std::move(__range.first), std::move(__range.second), std::__unwrap_iter(std::move(__out_first)));

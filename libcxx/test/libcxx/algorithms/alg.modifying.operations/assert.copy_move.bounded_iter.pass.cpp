@@ -322,7 +322,9 @@ int main(int, char**) {
     auto dst_mid = std::__make_bounded_iter(shared.data_ + 1, shared.data_ + 0, shared.data_ + 4);
     auto huge    = std::views::iota(std::uintptr_t{0}, ~std::uintptr_t{0});
 
-    TEST_LIBCPP_ASSERT_FAILURE(std::ranges::copy(huge, dst_mid), "std::copy/move: [first, last) must be a valid range");
+    TEST_LIBCPP_ASSERT_FAILURE(
+        std::ranges::copy(huge, dst_mid),
+        "std::copy/move: the input range is longer than the output iterator's difference_type can represent");
     shared.assert_untouched();
   }
 #endif
