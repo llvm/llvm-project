@@ -7443,10 +7443,7 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
   if (!Subtarget.has32S())
     return SDValue();
 
-  if (DCI.isBeforeLegalizeOps()) {
-    if (!Subtarget.is64Bit() || ValTy != MVT::i32)
-      return SDValue();
-
+  if (DCI.isBeforeLegalize() && Subtarget.is64Bit() && ValTy == MVT::i32) {
     // Match the two masked byte shifts before i32 is promoted to i64.
     using namespace SDPatternMatch;
     SDValue X;
@@ -7458,8 +7455,10 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
       return DAG.getNode(ISD::ROTR, DL, MVT::i32, BSwap,
                          DAG.getConstant(16, DL, MVT::i32));
     }
-    return SDValue();
   }
+
+  if (DCI.isBeforeLegalizeOps())
+    return SDValue();
 
   if (ValBits != 32 && ValBits != 64)
     return SDValue();
