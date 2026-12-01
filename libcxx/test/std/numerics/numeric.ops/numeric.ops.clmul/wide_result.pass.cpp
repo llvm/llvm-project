@@ -8,8 +8,21 @@
 
 // REQUIRES: std-at-least-c++29
 
-// <numeric>
-// [numeric.clmul]
+// template<class T>
+// class wide_result {
+// public:
+//   constexpr wide_result(T high, T low) noexcept
+//     : high-bits(high), low-bits(low) {}
+//
+//   constexpr T high() const noexcept { return high-bits; }
+//   constexpr T low() const noexcept { return low-bits; }
+//
+//   friend constexpr bool operator==(const wide_result&, const wide_result&) = default;
+//   friend constexpr strong_ordering operator<=>(const wide_result& x, const wide_result& y)
+//     = default;
+// private:
+//   T high-bits, low-bits; // exposition only
+// };
 
 #include <cassert>
 #include <compare>
