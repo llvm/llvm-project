@@ -44,8 +44,8 @@ IncrementalParser::IncrementalParser(CompilerInstance &Instance,
   llvm::ErrorAsOutParameter EAO(&Err);
 
   Tracker = std::make_unique<IncrementalStateTracker>(S.getASTContext());
-  MutationActions = std::make_unique<PTUMutationActions>(
-      *Tracker, S, Act->getCodeGen());
+  MutationActions =
+      std::make_unique<PTUMutationActions>(*Tracker, S, Act->getCodeGen());
   MutationRecorder = std::make_unique<PTUMutationRecorder>(*Tracker);
   S.getASTContext().setASTMutationListener(MutationRecorder.get());
 

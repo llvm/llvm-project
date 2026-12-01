@@ -32,7 +32,6 @@ struct PartialTranslationUnit;
 class PTUMutationActions;
 class PTUMutationRecorder;
 
-
 /// Provides support for incremental compilation. Keeps track of the state
 /// changes between the subsequent incremental input.
 ///
