@@ -397,6 +397,38 @@ static std::unique_ptr<raw_pwrite_stream>
 getOutputStream(CompilerInstance &CI, StringRef InFile,
                 CIRGenAction::OutputType Action);
 
+// CIRGen records the device binary on a CUDA/HIP host module. A host module
+// emitted before the device binary existed gets it here, from the file named
+// by -foffload-include-binary, so LoweringPrepare can register the kernels.
+static bool attachDeviceBinary(CompilerInstance &CI, mlir::ModuleOp Module) {
+  StringRef FileName = CI.getCodeGenOpts().OffloadBinaryToEmbedFile;
+  auto LoweringOpts = Module->getAttrOfType<cir::LoweringOptionsAttr>(
+      cir::CIRDialect::getLoweringOptionsAttrName());
+  if (FileName.empty() || !LoweringOpts || !LoweringOpts.getCuda() ||
+      LoweringOpts.getCudaIsDevice() ||
+      Module->hasAttr(cir::CIRDialect::getCUDADeviceBinaryAttrName()))
+    return true;
+
+  llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> BinaryOrErr =
+      CI.getVirtualFileSystem().getBufferForFile(
+          FileName, /*FileSize=*/-1, /*RequiresNullTerminator=*/false);
+  if (std::error_code EC = BinaryOrErr.getError()) {
+    CI.getDiagnostics().Report(diag::err_cannot_open_file)
+        << FileName << EC.message();
+    return false;
+  }
+
+  // Same type as recordDeviceBinary gives it.
+  StringRef Bytes = BinaryOrErr.get()->getBuffer();
+  auto CharTy = cir::IntType::get(Module.getContext(),
+                                  CI.getTarget().getCharWidth(),
+                                  /*isSigned=*/false);
+  auto BinaryTy = cir::ArrayType::get(CharTy, Bytes.size());
+  Module->setAttr(cir::CIRDialect::getCUDADeviceBinaryAttrName(),
+                  mlir::StringAttr::get(Bytes, BinaryTy));
+  return true;
+}
+
 void CIRGenAction::ExecuteAction() {
   if (getCurrentFileKind().getLanguage() != Language::CIR) {
     ASTFrontendAction::ExecuteAction();
@@ -455,6 +487,9 @@ void CIRGenAction::ExecuteAction() {
         << ModuleTriple.getValue() << TargetTriple;
     return;
   }
+
+  if (!attachDeviceBinary(CI, *Module))
+    return;
 
   // ClangIR input may already have been through the pipeline in an earlier
   // invocation (e.g. -emit-cir). Its passes are safe to rerun, so run it whole.
