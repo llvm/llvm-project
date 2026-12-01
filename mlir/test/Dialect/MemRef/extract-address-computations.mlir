@@ -560,11 +560,9 @@ module attributes {transform.with_named_sequence} {
 // CHECK-SAME: }
 
 func.func @test_transfer_read_op_with_mask(%base: memref<?x?xf32>, %i: index, %j: index,
-                       %m: vector<4xi1>) -> vector<4xf32> {
-  %pad = arith.constant 0.0 : f32
+                       %m: vector<4xi1>, %pad :  f32) -> vector<4xf32> {
   %r = vector.mask %m {
-    vector.transfer_read %base[%i, %j], %pad {in_bounds = [true]}
-      : memref<?x?xf32>, vector<4xf32>
+    vector.transfer_read %base[%i, %j], %pad : memref<?x?xf32>, vector<4xf32>
   } : vector<4xi1> -> vector<4xf32>
   return %r : vector<4xf32>
 }
@@ -590,8 +588,7 @@ module attributes {transform.with_named_sequence} {
 func.func @test_transfer_write_op_with_mask(%v: vector<4xf32>, %base: memref<?x?xf32>,
                         %i: index, %j: index, %m: vector<4xi1>) {
   vector.mask %m {
-    vector.transfer_write %v, %base[%i, %j] {in_bounds = [true]}
-      : vector<4xf32>, memref<?x?xf32>
+    vector.transfer_write %v, %base[%i, %j] : vector<4xf32>, memref<?x?xf32>
   } : vector<4xi1>
   return
 }
