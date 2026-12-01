@@ -118,7 +118,6 @@ exit:
 
 ; nusw only guarantees that adding the offsets in the order of the indices does
 ; not wrap, so the sum of the offsets must not be nsw for %res.
-; FIXME: %res is nsw.
 define void @multi_indices_gep_offsets_added_in_different_order(ptr %p, i64 %a, i64 %b, i64 %c) {
 ; CHECK-LABEL: 'multi_indices_gep_offsets_added_in_different_order'
 ; CHECK-NEXT:  Classifying expressions for: @multi_indices_gep_offsets_added_in_different_order
@@ -129,7 +128,7 @@ define void @multi_indices_gep_offsets_added_in_different_order(ptr %p, i64 %a, 
 ; CHECK-NEXT:    %add = add i64 %c, %b
 ; CHECK-NEXT:    --> (%b + %c) U: full-set S: full-set
 ; CHECK-NEXT:    %res = add i64 %add, %a
-; CHECK-NEXT:    --> (%a + %b + %c)<nsw> U: full-set S: full-set
+; CHECK-NEXT:    --> (%a + %b + %c) U: full-set S: full-set
 ;
 entry:
   %gep = getelementptr nusw [1 x [1 x i8]], ptr %p, i64 %b, i64 %a, i64 %c

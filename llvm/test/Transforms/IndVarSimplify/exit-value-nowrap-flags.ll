@@ -439,7 +439,6 @@ declare void @use(ptr noundef)
 
 ; nusw only guarantees that adding the offsets in the order of the indices does
 ; not wrap, so the exit value of %off must not be expanded with nsw.
-; FIXME: The exit value of %off is expanded with nsw.
 define i64 @gep_offset_nsw_of_more_than_2_indices(ptr %p, i64 %a, i64 %b, i64 %c) {
 ; CHECK-LABEL: define i64 @gep_offset_nsw_of_more_than_2_indices(
 ; CHECK-SAME: ptr [[P:%.*]], i64 [[A:%.*]], i64 [[B:%.*]], i64 [[C:%.*]]) {
@@ -453,8 +452,8 @@ define i64 @gep_offset_nsw_of_more_than_2_indices(ptr %p, i64 %a, i64 %b, i64 %c
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 4
 ; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i64 [[C]], [[B]]
-; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i64 [[TMP0]], [[A]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[C]], [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[TMP0]], [[A]]
 ; CHECK-NEXT:    ret i64 [[TMP1]]
 ;
 entry:
