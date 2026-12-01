@@ -473,24 +473,19 @@ define float @build_vector_v16f32_legalized_to_512bits(float %a, ptr %p) #0 #2 {
   ret float %v5
 }
 
-define void @wide_build_vector_no_neon(i64 %a, i64 %b, i64 %c, i64 %d, ptr %p) "target-features"="+sve,-neon" #1 {
-; VBITS_GE_256-LABEL: wide_build_vector_no_neon:
+define void @wide_build_vector_streaming(i64 %a, i64 %b, i64 %c, i64 %d, ptr %p) "aarch64_pstate_sm_compatible" #0 #1 {
+; VBITS_GE_256-LABEL: wide_build_vector_streaming:
 ; VBITS_GE_256:       // %bb.0:
-; VBITS_GE_256-NEXT:    stp x29, x30, [sp, #-16]! // 16-byte Folded Spill
-; VBITS_GE_256-NEXT:    sub x9, sp, #48
-; VBITS_GE_256-NEXT:    mov x29, sp
-; VBITS_GE_256-NEXT:    and sp, x9, #0xffffffffffffffe0
-; VBITS_GE_256-NEXT:    .cfi_def_cfa w29, 16
-; VBITS_GE_256-NEXT:    .cfi_offset w30, -8
-; VBITS_GE_256-NEXT:    .cfi_offset w29, -16
+; VBITS_GE_256-NEXT:    fmov d0, x3
+; VBITS_GE_256-NEXT:    fmov d1, x2
+; VBITS_GE_256-NEXT:    fmov d2, x1
+; VBITS_GE_256-NEXT:    fmov d3, x0
+; VBITS_GE_256-NEXT:    ptrue p0.d, vl2
+; VBITS_GE_256-NEXT:    zip1 z0.d, z1.d, z0.d
+; VBITS_GE_256-NEXT:    zip1 z1.d, z3.d, z2.d
+; VBITS_GE_256-NEXT:    splice z1.d, p0, z1.d, z0.d
 ; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
-; VBITS_GE_256-NEXT:    stp x2, x3, [sp, #16]
-; VBITS_GE_256-NEXT:    mov x8, sp
-; VBITS_GE_256-NEXT:    stp x0, x1, [sp]
-; VBITS_GE_256-NEXT:    ld1d { z0.d }, p0/z, [x8]
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x4]
-; VBITS_GE_256-NEXT:    mov sp, x29
-; VBITS_GE_256-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
+; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x4]
 ; VBITS_GE_256-NEXT:    ret
   %v0 = insertelement <4 x i64> poison, i64 %a, i64 0
   %v1 = insertelement <4 x i64> %v0, i64 %b, i64 1

@@ -17160,11 +17160,10 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
     return Op;
 
   // Split non-constant vectors wider than 128b into 128b parts and splice them
-  // together. This improves codegen by using NEON+SVE for cases when
-  // BUILD_VECTOR lowering falls back to stack materialization.
+  // together to avoid stack materialization.
   const bool IsWiderThanNEON =
       VT.getFixedSizeInBits() > AArch64::SVEBitsPerBlock;
-  if (Subtarget->isNeonAvailable() && IsWiderThanNEON && !BVN->isConstant()) {
+  if (IsWiderThanNEON && !BVN->isConstant()) {
     ArrayRef Ops(Op->op_begin(), Op->op_end());
     EVT HalfVT = VT.getHalfNumVectorElementsVT(*DAG.getContext());
     ArrayRef OpsLo = Ops.take_front(Ops.size() / 2);
