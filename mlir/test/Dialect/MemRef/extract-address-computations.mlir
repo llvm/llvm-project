@@ -552,7 +552,7 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
-// CHECK-LABEL: func.func @test_transfer_read_op_with_mask
+// CHECK-LABEL: func.func @test_transfer_read_op_masked
 // CHECK-SAME: %[[BASE:.*]]: memref<?x?xf32>, %[[I:.*]]: index, %[[J:.*]]: index, %[[M:.*]]: vector<4xi1>
 // CHECK: %[[SUBVIEW:.*]] = memref.subview %[[BASE]][%[[I]], %[[J]]]
 // CHECK: vector.mask %[[M]] {
@@ -577,7 +577,7 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
-// CHECK-LABEL: func.func @test_transfer_write_op_with_mask
+// CHECK-LABEL: func.func @test_transfer_write_op_masked
 // CHECK: %[[SUBVIEW:.*]] = memref.subview
 // CHECK: vector.mask %{{[^{]*}} {
 // CHECK-SAME: vector.transfer_write %{{[^,]*}}, %[[SUBVIEW]]
