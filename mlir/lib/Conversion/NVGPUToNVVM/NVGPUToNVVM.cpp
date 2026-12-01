@@ -294,7 +294,7 @@ static Value flattenTo1DVector(ImplicitLocOpBuilder &b, Value value,
 static Value restoreFrom1DVector(ImplicitLocOpBuilder &b, Value value,
                                  Type type) {
   int64_t numElems = getNumElementsOrOne(type);
-  
+
   // Remove padding
   if (cast<VectorType>(value.getType()).getNumElements() != numElems)
     value = vector::ExtractStridedSliceOp::create(
@@ -2531,6 +2531,5 @@ void mlir::populateNVGPUToNVVMConversionPatterns(
       NVGPUMmaSparseSyncLowering, NVGPURcpOpLowering>(converter);
 
   patterns.add<NVGPUTruncfCanonicalizePattern, NVGPUExtfCanonicalizePattern,
-               NVGPUAddFOpLowering, NVGPUSubFOpLowering>(
-      patterns.getContext());
+               NVGPUAddFOpLowering, NVGPUSubFOpLowering>(patterns.getContext());
 }
