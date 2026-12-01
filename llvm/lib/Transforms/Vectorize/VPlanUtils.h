@@ -58,7 +58,8 @@ getSCEVExprForVPValue(const VPValue *V, PredicatedScalarEvolution &PSE,
 
 /// If the pointer operand \p Addr of a memory access is an affine AddRec
 /// w.r.t. \p L with a constant stride, return the stride in units of
-/// \p AccessTy. Otherwise return std::nullopt.
+/// \p AccessTy. Otherwise, or if \p AccessTy is irregular, return
+/// std::nullopt.
 std::optional<int64_t> getConstantStride(VPValue *Addr, Type *AccessTy,
                                          PredicatedScalarEvolution &PSE,
                                          const Loop *L);
