@@ -10,11 +10,11 @@
 
 define dso_local half @load_atomic_half_offset_acquire(ptr %ptr) {
 ; -O0-LABEL: load_atomic_half_offset_acquire:
-; -O0:    ldapurh w8, [x0, #2]
+; -O0:    ldapurh w8, [x0, #-2]
 ;
 ; -O1-LABEL: load_atomic_half_offset_acquire:
-; -O1:    ldapur h0, [x0, #2]
-  %offset.ptr = getelementptr i8, ptr %ptr, i64 2
+; -O1:    ldapur h0, [x0, #-2]
+  %offset.ptr = getelementptr i8, ptr %ptr, i64 -2
   %r = load atomic half, ptr %offset.ptr acquire, align 2
   ret half %r
 }
@@ -84,8 +84,16 @@ define dso_local void @store_atomic_float_offset_release(float %value, ptr %ptr)
 
 define dso_local void @store_atomic_double_offset_release(double %value, ptr %ptr) {
 ; CHECK-LABEL: store_atomic_double_offset_release:
-; CHECK:    stlur d0, [x0, #8]
-  %offset.ptr = getelementptr i8, ptr %ptr, i64 8
+; CHECK:    stlur d0, [x0, #-8]
+  %offset.ptr = getelementptr i8, ptr %ptr, i64 -8
+  store atomic double %value, ptr %offset.ptr release, align 8
+  ret void
+}
+
+define dso_local void @store_atomic_double_invalid_offset(double %value, ptr %ptr) {
+; CHECK-LABEL: store_atomic_double_invalid_offset:
+; CHECK:    stlur d0, [x8]
+  %offset.ptr = getelementptr i8, ptr %ptr, i64 -512
   store atomic double %value, ptr %offset.ptr release, align 8
   ret void
 }
