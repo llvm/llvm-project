@@ -13,12 +13,13 @@
 
 #include "src/stdlib/wcstombs.h"
 
-#include "hdr/types/char32_t.h"
+#include "hdr/stdint_proxy.h"
 #include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "src/__support/common.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/null_check.h"
 #include "src/__support/wchar/mbstate.h"
 #include "src/__support/wchar/wcsnrtombs.h"
 
@@ -28,7 +29,7 @@ LLVM_LIBC_FUNCTION(size_t, wcstombs,
                    (char *__restrict s, const wchar_t *__restrict wcs,
                     size_t n)) {
   LIBC_CRASH_ON_NULLPTR(wcs);
-  static internal::mbstate internal_mbstate;
+  internal::mbstate internal_mbstate{};
   const wchar_t *wcs_ptr_copy = wcs;
   auto result =
       internal::wcsnrtombs(s, &wcs_ptr_copy, SIZE_MAX, n, &internal_mbstate);

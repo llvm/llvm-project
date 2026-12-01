@@ -13,6 +13,7 @@
 
 #include "src/stdlib/mbstowcs.h"
 
+#include "hdr/stdint_proxy.h"
 #include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "src/__support/common.h"
@@ -30,7 +31,7 @@ LLVM_LIBC_FUNCTION(size_t, mbstowcs,
   LIBC_CRASH_ON_NULLPTR(s);
   // If destination is null, ignore n
   n = pwcs == nullptr ? SIZE_MAX : n;
-  static internal::mbstate internal_mbstate;
+  internal::mbstate internal_mbstate{};
   const char *temp = s;
   auto ret = internal::mbsnrtowcs(pwcs, &temp, SIZE_MAX, n, &internal_mbstate);
 
