@@ -124,13 +124,13 @@ static bool lowerConstantMemSet(MemSetInst *MSI, const SPIRVSubtarget &STI) {
   auto *Len = dyn_cast<ConstantInt>(MSI->getLength());
   if (!Val || !Len)
     return false;
-  // Undef bytes may be refined to zeros.
-  if (isa<UndefValue>(Val))
-    Val = Constant::getNullValue(Val->getType());
-  if (Len->isZero()) {
+  if (Len->isZero() || (isa<UndefValue>(Val) && !MSI->isVolatile())) {
     MSI->eraseFromParent();
     return true;
   }
+  // Undef bytes may be refined to zeros.
+  if (isa<UndefValue>(Val))
+    Val = Constant::getNullValue(Val->getType());
   uint64_t Num = Len->getZExtValue();
   auto *ArrTy = ArrayType::get(Val->getType(), Num);
   Constant *Init =
