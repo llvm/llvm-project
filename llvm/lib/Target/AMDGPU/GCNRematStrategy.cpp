@@ -609,7 +609,8 @@ void GCNRematStrategy::rematerializeExtendedRounds(RematTargets &Targets,
       // guaranteed to reduce RP in a region with excess RP. Members of the
       // group are added in rematerialization order until that holds.
       SmallVector<unsigned, 2> ToRemat({CandIdx});
-      if (Cand.GroupIdx != ~0u && !GroupDepsExtended[Cand.GroupIdx]) {
+      assert(Cand.GroupIdx != ~0u && "candidate should be part of a group");
+      if (!GroupDepsExtended[Cand.GroupIdx]) {
         if (!Cand.CanLeadExtension) {
           Deferred.push_back(CandIdx);
           continue;
@@ -648,7 +649,8 @@ void GCNRematStrategy::rematerializeExtendedRounds(RematTargets &Targets,
         GroupDepsExtended.set(Cand.GroupIdx);
       }
 
-      rematerializeCandidates(ToRemat, Targets, RecomputeRP, AffectedRegions);
+      rematerializeCandidatesWithExtendedDeps(ToRemat, Targets, RecomputeRP,
+                                              AffectedRegions);
       Rematerialized = true;
       if (Targets.allAchieved()) {
         LLVM_DEBUG(dbgs() << "All targets cleared, verifying...\n");
@@ -687,10 +689,10 @@ void GCNRematStrategy::rematerializeExtendedRounds(RematTargets &Targets,
   }
 }
 
-void GCNRematStrategy::rematerializeCandidates(ArrayRef<unsigned> CandIdxs,
-                                               RematTargets &Targets,
-                                               BitVector &RecomputeRP,
-                                               BitVector &AffectedRegions) {
+void GCNRematStrategy::rematerializeCandidatesWithExtendedDeps(
+    ArrayRef<unsigned> CandIdxs, RematTargets &Targets, BitVector &RecomputeRP,
+    BitVector &AffectedRegions) {
+  assert(!Recorder && "extended dependencies are not tracked by rollback");
   for (unsigned CandIdx : CandIdxs) {
     const RematCandidate &Cand = Candidates[CandIdx];
     const Rematerializer::Reg &Reg = Remater.getReg(Cand.RegIdx);
@@ -746,10 +748,6 @@ void GCNRematStrategy::rematerializeCandidates(ArrayRef<unsigned> CandIdxs,
     LLVM_DEBUG(dbgs() << "** REMAT " << Remater.printRematReg(Cand.RegIdx)
                       << '\n');
     Regions.removeFromLiveMaps(Reg.getDefReg(), Cand.LiveIn, Cand.LiveOut);
-    if (Recorder) {
-      Recorder->LiveMapUpdates.emplace_back(Cand.RegIdx, Cand.LiveIn,
-                                            Cand.LiveOut);
-    }
     Cand.rematerialize(Remater);
   }
 
@@ -777,7 +775,7 @@ void GCNRematStrategy::createCandidates() {
   // Set of registers already marked for potential remterialization; used to
   // avoid rematerialization chains.
   SmallSet<Register, 4> MarkedRegs;
-  collectCandidates(/*AllowExtendDeps=*/false, MarkedRegs);
+  collectCandidates(/*CollectExtendDeps=*/false, MarkedRegs);
 }
 
 void GCNRematStrategy::createExtendedCandidates() {
@@ -799,7 +797,7 @@ void GCNRematStrategy::createExtendedCandidates() {
   }
   Candidates.clear();
   GroupDepsExtended.clear();
-  collectCandidates(/*AllowExtendDeps=*/true, MarkedRegs);
+  collectCandidates(/*CollectExtendDeps=*/true, MarkedRegs);
 
   // Group candidates with the same extended dependencies and the same
   // live-ins/live-outs. Members of a group are live in the same regions, so
@@ -808,8 +806,7 @@ void GCNRematStrategy::createExtendedCandidates() {
   SmallVector<unsigned> GroupFirstCand;
   for (unsigned CandIdx : seq<unsigned>(Candidates.size())) {
     RematCandidate &Cand = Candidates[CandIdx];
-    if (Cand.ExtendedDeps.empty())
-      continue;
+    assert(!Cand.ExtendedDeps.empty() && "expected extended dependencies");
     auto *GroupIt = find_if(GroupFirstCand, [&](unsigned FirstIdx) {
       const RematCandidate &First = Candidates[FirstIdx];
       return First.ExtendedDeps == Cand.ExtendedDeps &&
@@ -823,7 +820,7 @@ void GCNRematStrategy::createExtendedCandidates() {
   GroupDepsExtended.resize(GroupFirstCand.size());
 }
 
-void GCNRematStrategy::collectCandidates(bool AllowExtendDeps,
+void GCNRematStrategy::collectCandidates(bool CollectExtendDeps,
                                          SmallSet<Register, 4> &MarkedRegs) {
   // Map registers to candidate indices. Use ~0u as null value since 0 is a
   // valid index.
@@ -859,7 +856,7 @@ void GCNRematStrategy::collectCandidates(bool AllowExtendDeps,
     // We further filter the registers that we can rematerialize based on our
     // current tracking capabilities in the strategy. This ensures that we are
     // not extending any live range while rematerializing (except for
-    // dependencies under AllowExtendDeps), and that rematerializing any
+    // dependencies under CollectExtendDeps), and that rematerializing any
     // register candidate will not affect other candidates.
 
     // All register dependencies should not already be considered
@@ -871,10 +868,14 @@ void GCNRematStrategy::collectCandidates(bool AllowExtendDeps,
 
     SmallVector<RegisterIdx, 2> ExtendedDeps;
     if (!candidateHasValidUsers(RegIdx, MarkedRegs,
-                                AllowExtendDeps ? &ExtendedDeps : nullptr))
+                                CollectExtendDeps ? &ExtendedDeps : nullptr))
+      continue;
+    // Registers which can be rematerialized without extending any live range
+    // were already considered without extension.
+    if (CollectExtendDeps && ExtendedDeps.empty())
       continue;
 
-    // This is only relevant when AllowExtendDeps is true. 
+    // This is only relevant when CollectExtendDeps is true.
     GCNRegPressure DepCost;
     bool CanLeadExtension = true;
     if (!ExtendedDeps.empty()) {
@@ -900,7 +901,8 @@ void GCNRematStrategy::collectCandidates(bool AllowExtendDeps,
     DefRegToCandIdx[DefReg] = static_cast<unsigned>(Candidates.size());
     RematCandidate &Cand = Candidates.emplace_back(RegIdx, NumRegions);
 
-    // This is only relevant when AllowExtendDeps is true and ExtendedDeps is not empty.
+    // This is only relevant when CollectExtendDeps is true and ExtendedDeps is
+    // not empty.
     Cand.ExtendedDeps = std::move(ExtendedDeps);
     Cand.DepCost = DepCost;
     Cand.CanLeadExtension = CanLeadExtension;

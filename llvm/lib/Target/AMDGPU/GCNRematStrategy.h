@@ -240,10 +240,11 @@ private:
     /// Summed pressure of \ref ExtendedDeps.
     GCNRegPressure DepCost;
     /// Group of candidates with the same extended dependencies and the same
-    /// live-ins/live-outs, or ~0u when the candidate has no extended
-    /// dependency. Only set by \ref GCNRematStrategy::createExtendedCandidates.
-    /// Members of a group are live in the same regions, so they share the same
-    /// regions with excess RP.
+    /// live-ins/live-outs. Only set by \ref
+    /// GCNRematStrategy::createExtendedCandidates, for all candidates it
+    /// creates; ~0u for candidates without extended dependencies. Members of a
+    /// group are live in the same regions, so they share the same regions with
+    /// excess RP.
     unsigned GroupIdx = ~0u;
     /// Whether the candidate may be among the first of its group to be
     /// rematerialized, i.e., whether extending its dependencies does not make
@@ -376,8 +377,8 @@ private:
   /// extend any live range.
   void createCandidates();
 
-  /// Replaces existing candidates with candidates which may have
-  /// rematerializable dependencies whose live range has to be extended to
+  /// Replaces existing candidates with candidates which have at least one
+  /// rematerializable dependency whose live range has to be extended to
   /// reach the rematerialization points. Registers rematerialized so far are
   /// excluded, as well as registers using or used by them. New candidates with
   /// the same extended dependencies and the same live-ins/live-outs are
@@ -388,9 +389,10 @@ private:
   /// still alive. The strategy has more restrictions on what it can
   /// rematerialize compared to the rematerializer. Registers in \p MarkedRegs
   /// cannot be candidates, nor use or be used by candidates; new candidates
-  /// are added to the set. When \p AllowExtendDeps is set, candidates may have
-  /// extended dependencies.
-  void collectCandidates(bool AllowExtendDeps,
+  /// are added to the set. When \p CollectExtendDeps is set, only registers
+  /// with at least one extended dependency become candidates; others are
+  /// neither candidates nor added to \p MarkedRegs.
+  void collectCandidates(bool CollectExtendDeps,
                          SmallSet<Register, 4> &MarkedRegs);
 
   /// Rematerializes candidates with extended dependencies in successive rounds,
@@ -443,10 +445,11 @@ private:
   /// updates live maps and \p Targets accordingly. Used by \ref
   /// rematerializeExtendedRounds. Regions whose RP must be recomputed are set
   /// in \p RecomputeRP, regions affected by the rematerializations in \p
-  /// AffectedRegions.
-  void rematerializeCandidates(ArrayRef<unsigned> CandIdxs,
-                               RematTargets &Targets, BitVector &RecomputeRP,
-                               BitVector &AffectedRegions);
+  /// AffectedRegions. Rematerializations are not recorded for rollback.
+  void rematerializeCandidatesWithExtendedDeps(ArrayRef<unsigned> CandIdxs,
+                                               RematTargets &Targets,
+                                               BitVector &RecomputeRP,
+                                               BitVector &AffectedRegions);
 
   /// Refreshes live-ins/live-outs of \p Cand's extended dependencies in the
   /// regions where \p Cand was live, and adds the dependencies' pressure to
