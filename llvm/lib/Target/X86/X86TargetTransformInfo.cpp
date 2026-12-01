@@ -3874,8 +3874,7 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
   if (auto *ICmp = dyn_cast_or_null<ICmpInst>(I);
       ICmp && CostKind == TTI::TCK_RecipThroughput &&
       (ValTy->isIntegerTy(32) || (ValTy->isIntegerTy(64) && ST->is64Bit())) &&
-      Opcode == Instruction::ICmp && VecPred == CmpInst::ICMP_EQ && CondTy &&
-      CondTy->isIntegerTy(1) &&
+      VecPred == CmpInst::ICMP_EQ && CondTy && CondTy->isIntegerTy(1) &&
       match(ICmp, m_SpecificICmp(VecPred, m_Value(X), m_Zero())) &&
       X->getType() == ValTy) {
     const auto *Select = dyn_cast_or_null<SelectInst>(
