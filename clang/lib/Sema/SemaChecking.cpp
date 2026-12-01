@@ -2868,7 +2868,6 @@ static bool CheckMaskedBuiltinArgs(Sema &S, Expr *MaskArg, Expr *PtrArg,
            << Pos << "scalar pointer";
 
   QualType PointeeTy = PtrTy->getPointeeType();
-
   if (PointeeTy.isVolatileQualified() || PointeeTy->isAtomicType() ||
       (!AllowConst && PointeeTy.isConstQualified()) ||
       (!AllowAS && PointeeTy.hasAddressSpace())) {
@@ -2881,17 +2880,23 @@ static bool CheckMaskedBuiltinArgs(Sema &S, Expr *MaskArg, Expr *PtrArg,
            << PtrTy << Target;
   }
 
-  bool IsValidElem = PointeeTy->isBuiltinType() || PointeeTy->isDependentType();
+  const bool IsValidElementType =
+      PointeeTy->isDependentType() || PointeeTy->isIntegerType() ||
+      PointeeTy->isRealFloatingType();
+  const bool IsOpenCLBool =
+      (S.getLangOpts().OpenCL || S.getLangOpts().OpenCLCPlusPlus) &&
+      PointeeTy->isBooleanType();
 
-  if (!IsValidElem && PointeeTy->isBitIntType()) {
-    unsigned Bits = PointeeTy->castAs<BitIntType>()->getNumBits();
-    if (llvm::isPowerOf2_32(Bits))
-      IsValidElem = true;
-  }
+  if (!IsValidElementType || PointeeTy->isEnumeralType() || IsOpenCLBool)
+    return S.Diag(PtrArg->getExprLoc(), diag::err_attribute_invalid_vector_type)
+           << PointeeTy;
 
-  if (!IsValidElem)
-    return S.Diag(PtrArg->getExprLoc(), diag::err_vec_masked_load_store_ptr)
-           << Pos << "scalar pointer";
+  if (const auto *BIT = PointeeTy->getAs<BitIntType>();
+      BIT && !llvm::isPowerOf2_32(BIT->getNumBits()))
+    return S.Diag(PtrArg->getExprLoc(),
+                  diag::err_attribute_invalid_bitint_vector_type)
+           << /* vector */ false;
+
   return false;
 }
 

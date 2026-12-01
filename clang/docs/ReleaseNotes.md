@@ -564,10 +564,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Improvements to Clang's diagnostics
 
-- `__builtin_masked_load`, `__builtin_masked_store`,
-  `__builtin_masked_gather`, and `__builtin_masked_scatter` now diagnose a
-  non-scalar pointee type such as `int **`. (#GH246852)
-
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)
 
@@ -1015,6 +1011,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed conversion to a C23 enumeration with an underlying type of `bool`, which truncated the value instead of converting it like `bool` (e.g. `(enum E : bool)2` was 0 instead of 1). This also affected compound assignment and increment. (#GH241289)
 
 #### Bug Fixes to Compiler Builtins
+
+- Masked vector memory builtins now reject pointer arguments such as `void *`
+  and `int **` whose pointee types are not valid extended-vector element
+  types. (#GH246852)
 
 - Dropped invalid ``constexpr`` specifier from ``__builtin_assume_separate_storage``, which is not supported in constexpr evaluation. (#GH225335)
 - Fixed a crash when classifying a call to a builtin with dependent arguments,

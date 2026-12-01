@@ -69,11 +69,18 @@ void c(v8b mask, const v8i v, int *ptr) {
   __builtin_masked_store(mask, v, ptr);
 }
 
-void d(v8b mask, v8i idx, const int *ptr) {
-  __builtin_masked_load(mask, (int **)ptr); // expected-error {{2nd argument must be a scalar pointer}}
-  __builtin_masked_store(mask, idx, (int **)ptr); // expected-error {{3rd argument must be a scalar pointer}}
-  __builtin_masked_gather(mask, idx, (int **)ptr); // expected-error {{3rd argument must be a scalar pointer}}
-  __builtin_masked_scatter(mask, idx, idx, (int **)ptr); // expected-error {{4th argument must be a scalar pointer}}
+void test_invalid_pointee(v8b mask, v8i idx, int **ptr, void *vp) {
+  __builtin_masked_load(mask, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_store(mask, idx, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_gather(mask, idx, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_scatter(mask, idx, idx, ptr); // expected-error {{invalid vector element type 'int *'}}
+  __builtin_masked_load(mask, vp); // expected-error {{invalid vector element type 'void'}}
+  __builtin_masked_gather(mask, idx, vp); // expected-error {{invalid vector element type 'void'}}
+}
+
+void test_bitint_pointee(v8b mask, _BitInt(32) *valid, _BitInt(3) *invalid) {
+  (void)__builtin_masked_load(mask, valid);
+  (void)__builtin_masked_load(mask, invalid); // expected-error {{'_BitInt' vector element width must be a power of 2}}
 }
 
 void readonly(v8b mask, v8i v, const int *ptr, const int *s) {
