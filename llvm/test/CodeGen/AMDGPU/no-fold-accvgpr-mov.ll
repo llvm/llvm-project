@@ -7,28 +7,26 @@ define amdgpu_kernel void @matmul_kernel(i32 %a0, i32 %a1) {
 ; GFX942:       ; %bb.0: ; %entry
 ; GFX942-NEXT:    s_load_dwordx2 s[2:3], s[4:5], 0x0
 ; GFX942-NEXT:    s_mov_b32 s0, 0
+; GFX942-NEXT:    s_mov_b32 s1, s0
 ; GFX942-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX942-NEXT:    v_mov_b32_e32 v1, 0
-; GFX942-NEXT:    s_mov_b32 s4, 0
 ; GFX942-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX942-NEXT:    s_cmp_lg_u32 s2, 0
 ; GFX942-NEXT:    s_cselect_b64 s[2:3], -1, 0
-; GFX942-NEXT:    s_and_b64 s[6:7], s[2:3], exec
+; GFX942-NEXT:    v_mov_b64_e32 v[4:5], s[0:1]
+; GFX942-NEXT:    s_and_b64 s[4:5], s[2:3], exec
 ; GFX942-NEXT:    s_cbranch_scc0 .LBB0_2
 ; GFX942-NEXT:  .LBB0_1: ; %bb2
 ; GFX942-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX942-NEXT:    s_mov_b32 s1, s0
-; GFX942-NEXT:    s_nop 1
-; GFX942-NEXT:    v_mov_b64_e32 v[4:5], s[0:1]
 ; GFX942-NEXT:    v_mov_b32_e32 v2, v1
 ; GFX942-NEXT:    v_mov_b32_e32 v3, v1
-; GFX942-NEXT:    s_or_b32 s5, s4, 1
-; GFX942-NEXT:    s_ashr_i32 s1, s4, 31
-; GFX942-NEXT:    v_mfma_f32_16x16x16_f16 v[2:5], v[4:5], v[4:5], v[0:3]
-; GFX942-NEXT:    s_and_b32 s4, s1, s5
+; GFX942-NEXT:    s_or_b32 s1, s0, 1
+; GFX942-NEXT:    s_ashr_i32 s0, s0, 31
+; GFX942-NEXT:    v_mfma_f32_16x16x16_f16 v[6:9], v[4:5], v[4:5], v[0:3]
+; GFX942-NEXT:    s_and_b32 s0, s0, s1
 ; GFX942-NEXT:    s_nop 5
-; GFX942-NEXT:    v_mov_b32_e32 v0, v2
-; GFX942-NEXT:    s_and_b64 s[6:7], s[2:3], exec
+; GFX942-NEXT:    v_mov_b32_e32 v0, v6
+; GFX942-NEXT:    s_and_b64 s[4:5], s[2:3], exec
 ; GFX942-NEXT:    s_cbranch_scc1 .LBB0_1
 ; GFX942-NEXT:  .LBB0_2: ; %common.ret
 ; GFX942-NEXT:    s_endpgm
@@ -36,12 +34,14 @@ define amdgpu_kernel void @matmul_kernel(i32 %a0, i32 %a1) {
 ; GFX908-LABEL: matmul_kernel:
 ; GFX908:       ; %bb.0: ; %entry
 ; GFX908-NEXT:    s_load_dwordx2 s[2:3], s[8:9], 0x0
-; GFX908-NEXT:    v_accvgpr_write_b32 a2, 0
-; GFX908-NEXT:    v_accvgpr_write_b32 a1, 0
 ; GFX908-NEXT:    s_mov_b32 s0, 0
-; GFX908-NEXT:    s_mov_b32 s1, 0
+; GFX908-NEXT:    v_accvgpr_write_b32 a2, 0
+; GFX908-NEXT:    s_mov_b32 s1, s0
+; GFX908-NEXT:    v_accvgpr_write_b32 a1, 0
 ; GFX908-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX908-NEXT:    s_cmp_lg_u32 s2, 0
+; GFX908-NEXT:    v_mov_b32_e32 v2, s1
+; GFX908-NEXT:    v_mov_b32_e32 v1, s0
 ; GFX908-NEXT:    s_cselect_b64 s[2:3], -1, 0
 ; GFX908-NEXT:    s_and_b64 s[4:5], s[2:3], exec
 ; GFX908-NEXT:    s_cbranch_scc0 .LBB0_2
@@ -49,18 +49,14 @@ define amdgpu_kernel void @matmul_kernel(i32 %a0, i32 %a1) {
 ; GFX908-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; GFX908-NEXT:    s_nop 7
 ; GFX908-NEXT:    v_accvgpr_read_b32 v3, a2
-; GFX908-NEXT:    s_or_b32 s4, s1, 1
-; GFX908-NEXT:    s_ashr_i32 s5, s1, 31
-; GFX908-NEXT:    s_mov_b32 s1, s0
-; GFX908-NEXT:    v_mov_b32_e32 v2, s1
-; GFX908-NEXT:    v_mov_b32_e32 v1, s0
-; GFX908-NEXT:    v_accvgpr_write_b32 a0, v3
 ; GFX908-NEXT:    v_accvgpr_read_b32 v4, a1
+; GFX908-NEXT:    s_or_b32 s1, s0, 1
+; GFX908-NEXT:    v_accvgpr_write_b32 a0, v3
 ; GFX908-NEXT:    v_accvgpr_read_b32 v3, a1
-; GFX908-NEXT:    s_and_b32 s1, s5, s4
 ; GFX908-NEXT:    v_accvgpr_write_b32 a2, v4
+; GFX908-NEXT:    s_ashr_i32 s0, s0, 31
 ; GFX908-NEXT:    v_accvgpr_write_b32 a3, v3
-; GFX908-NEXT:    s_nop 0
+; GFX908-NEXT:    s_and_b32 s0, s0, s1
 ; GFX908-NEXT:    v_mfma_f32_16x16x16f16 a[2:5], v[1:2], v[1:2], a[0:3]
 ; GFX908-NEXT:    s_and_b64 s[4:5], s[2:3], exec
 ; GFX908-NEXT:    s_cbranch_scc1 .LBB0_1
