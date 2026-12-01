@@ -10944,6 +10944,44 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     Changed = true;
   }
 
+  // Compare a umin with one of its operands E. With X the umin of the other
+  // operands: umin(X, E) u< E <=> X u< E, umin(X, E) != E <=> X u< E,
+  // umin(X, E) u>= E <=> X u>= E and umin(X, E) == E <=> X u>= E, while
+  // umin(X, E) u<= E is true and umin(X, E) u> E is false.
+  for (bool Swapped : {false, true}) {
+    auto *UMin = dyn_cast<SCEVUMinExpr>(Swapped ? RHS : LHS);
+    const SCEV *E = Swapped ? LHS : RHS;
+    if (!UMin)
+      continue;
+    SmallVector<SCEVUse, 4> Others(UMin->operands());
+    erase(Others, E);
+    // The operands are unique, so at most one was removed.
+    if (Others.size() == UMin->getNumOperands())
+      continue;
+    CmpPredicate P = Swapped ? ICmpInst::getSwappedCmpPredicate(Pred) : Pred;
+    switch (P) {
+    case ICmpInst::ICMP_ULE:
+      return TrivialCase(true);
+    case ICmpInst::ICMP_UGT:
+      return TrivialCase(false);
+    case ICmpInst::ICMP_ULT:
+    case ICmpInst::ICMP_NE:
+      P = ICmpInst::ICMP_ULT;
+      break;
+    case ICmpInst::ICMP_UGE:
+    case ICmpInst::ICMP_EQ:
+      P = ICmpInst::ICMP_UGE;
+      break;
+    default:
+      continue;
+    }
+    LHS = getUMinExpr(Others);
+    RHS = E;
+    Pred = P;
+    Changed = true;
+    break;
+  }
+
   // (K + A) pred (K + B) --> A pred B
   // For equality, no flags are needed.
   // For signed, both adds must be NSW. For unsigned, both must be NUW.
