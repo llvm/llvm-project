@@ -460,7 +460,7 @@ declare <16 x i64> @llvm.llrint.v16i64.v16f64(<16 x double>)
 define <32 x i64> @llrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-LABEL: llrint_v32f64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldp q17, q16, [sp, #96]
+; CHECK-NEXT:    ldp q16, q17, [sp, #96]
 ; CHECK-NEXT:    ptrue p0.d, vl2
 ; CHECK-NEXT:    ldp q19, q18, [sp, #64]
 ; CHECK-NEXT:    ptrue p1.d, vl4
@@ -473,17 +473,17 @@ define <32 x i64> @llrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; CHECK-NEXT:    mov x9, #28 // =0x1c
-; CHECK-NEXT:    splice z17.d, p0, z17.d, z16.d
-; CHECK-NEXT:    ldp q20, q16, [sp, #32]
+; CHECK-NEXT:    splice z16.d, p0, z16.d, z17.d
+; CHECK-NEXT:    ldp q20, q17, [sp, #32]
 ; CHECK-NEXT:    splice z19.d, p0, z19.d, z18.d
 ; CHECK-NEXT:    ldp q21, q18, [sp]
 ; CHECK-NEXT:    splice z6.d, p0, z6.d, z7.d
 ; CHECK-NEXT:    splice z4.d, p0, z4.d, z5.d
 ; CHECK-NEXT:    splice z2.d, p0, z2.d, z3.d
-; CHECK-NEXT:    splice z20.d, p0, z20.d, z16.d
+; CHECK-NEXT:    splice z20.d, p0, z20.d, z17.d
 ; CHECK-NEXT:    splice z0.d, p0, z0.d, z1.d
 ; CHECK-NEXT:    splice z21.d, p0, z21.d, z18.d
-; CHECK-NEXT:    frintx z17.d, p1/m, z17.d
+; CHECK-NEXT:    frintx z16.d, p1/m, z16.d
 ; CHECK-NEXT:    frintx z19.d, p1/m, z19.d
 ; CHECK-NEXT:    frintx z6.d, p1/m, z6.d
 ; CHECK-NEXT:    frintx z4.d, p1/m, z4.d
@@ -491,7 +491,7 @@ define <32 x i64> @llrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-NEXT:    frintx z20.d, p1/m, z20.d
 ; CHECK-NEXT:    frintx z0.d, p1/m, z0.d
 ; CHECK-NEXT:    frintx z21.d, p1/m, z21.d
-; CHECK-NEXT:    fcvtzs z17.d, p1/m, z17.d
+; CHECK-NEXT:    fcvtzs z16.d, p1/m, z16.d
 ; CHECK-NEXT:    fcvtzs z19.d, p1/m, z19.d
 ; CHECK-NEXT:    fcvtzs z6.d, p1/m, z6.d
 ; CHECK-NEXT:    fcvtzs z4.d, p1/m, z4.d
@@ -499,7 +499,7 @@ define <32 x i64> @llrint_v32f64(<32 x double> %x) nounwind {
 ; CHECK-NEXT:    fcvtzs z20.d, p1/m, z20.d
 ; CHECK-NEXT:    fcvtzs z0.d, p1/m, z0.d
 ; CHECK-NEXT:    fcvtzs z21.d, p1/m, z21.d
-; CHECK-NEXT:    st1d { z17.d }, p1, [x8, x9, lsl #3]
+; CHECK-NEXT:    st1d { z16.d }, p1, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #24 // =0x18
 ; CHECK-NEXT:    st1d { z19.d }, p1, [x8, x9, lsl #3]
 ; CHECK-NEXT:    mov x9, #20 // =0x14
