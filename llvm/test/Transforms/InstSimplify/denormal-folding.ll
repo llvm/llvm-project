@@ -297,7 +297,7 @@ entry:
   ret void
 }
 
-; Cover fixed-vector intrinsic calls and scalable splats with mixed scalar behaviours.
+; Cover fixed-vector intrinsic calls and scalable splats with mixed scalar behaviors.
 define void @vectors(ptr %ceil_res, ptr %minimum_res, ptr %fma_res, ptr %scalable_ceil_res, ptr %scalable_minimum_res, ptr %scalable_fma_res) denormal_fpenv(float: preservesign) {
 ; CHECK-LABEL: define void @vectors(
 ; CHECK-SAME: ptr [[CEIL_RES:%.*]], ptr [[MINIMUM_RES:%.*]], ptr [[FMA_RES:%.*]], ptr [[SCALABLE_CEIL_RES:%.*]], ptr [[SCALABLE_MINIMUM_RES:%.*]], ptr [[SCALABLE_FMA_RES:%.*]]) #[[ATTR0]] {
