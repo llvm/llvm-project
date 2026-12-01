@@ -24,8 +24,10 @@
 #define TEST_COMPARISONS_H
 
 #include <cassert>
-#include <compare>
-#include <concepts>
+#if TEST_STD_VER >= 20
+#  include <compare>
+#  include <concepts>
+#endif
 #include <limits>
 #include <type_traits>
 #include <utility>
