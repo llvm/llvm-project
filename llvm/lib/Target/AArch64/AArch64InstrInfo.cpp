@@ -2634,7 +2634,7 @@ bool AArch64InstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
     while (FirstEpilogSEH->getFlag(MachineInstr::FrameDestroy) &&
            FirstEpilogSEH != MBB.begin())
       FirstEpilogSEH = std::prev(FirstEpilogSEH);
-    if (FirstEpilogSEH != MBB.begin())
+    if (!FirstEpilogSEH->getFlag(MachineInstr::FrameDestroy))
       FirstEpilogSEH = std::next(FirstEpilogSEH);
     BuildMI(MBB, FirstEpilogSEH, DL, TII->get(AArch64::ADRP))
         .addReg(AArch64::X0, RegState::Define)
