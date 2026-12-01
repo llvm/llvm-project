@@ -261,6 +261,7 @@ std::string llvm::computeLTOCacheKey(
 
   // Typeids used in this module.
   std::set<GlobalValue::GUID> UsedTypeIds;
+  std::set<GlobalValue::GUID> UsedSectionInfos;
 
   auto AddUsedCfiGlobal = [&](GlobalValue::GUID ValueGUID) {
     if (CfiFunctionDefs.contains(ValueGUID))
@@ -277,6 +278,7 @@ std::string llvm::computeLTOCacheKey(
     for (const ValueInfo &VI : GS->refs()) {
       AddUnsigned(VI.isDSOLocal(Index.withDSOLocalPropagation()));
       AddUsedCfiGlobal(VI.getGUID());
+      UsedSectionInfos.insert(VI.getGUID());
     }
     if (auto *GVS = dyn_cast<GlobalVarSummary>(GS)) {
       AddUnsigned(GVS->maybeReadOnly());
@@ -296,6 +298,7 @@ std::string llvm::computeLTOCacheKey(
       for (auto &ET : FS->calls()) {
         AddUnsigned(ET.first.isDSOLocal(Index.withDSOLocalPropagation()));
         AddUsedCfiGlobal(ET.first.getGUID());
+        UsedSectionInfos.insert(ET.first.getGUID());
       }
     }
   };
@@ -312,19 +315,39 @@ std::string llvm::computeLTOCacheKey(
     Hasher.update(
         ArrayRef<uint8_t>((const uint8_t *)&Linkage, sizeof(Linkage)));
     AddUsedCfiGlobal(GS.first);
+    UsedSectionInfos.insert(GS.first);
     AddUsedThings(GS.second);
   }
 
   // Imported functions may introduce new uses of type identifier resolutions,
   // so we need to collect their used resolutions as well.
   for (const auto &[FromModule, GUID, Type] : SortedImportList) {
+    UsedSectionInfos.insert(GUID);
     GlobalValueSummary *S = Index.findSummaryInModule(GUID, FromModule);
     AddUsedThings(S);
     // If this is an alias, we also care about any types/etc. that the aliasee
     // may reference.
-    if (auto *AS = dyn_cast_or_null<AliasSummary>(S))
+    if (auto *AS = dyn_cast_or_null<AliasSummary>(S)) {
+      UsedSectionInfos.insert(AS->getAliaseeGUID());
       AddUsedThings(AS->getBaseObject());
+    }
   }
+
+  // Output sections can affect inlining and section suffixes in codegen.
+  // Hash mappings for definitions, imports, and globals referenced by them.
+  bool HasOutputSectionInfo = false;
+  for (GlobalValue::GUID GUID : UsedSectionInfos) {
+    auto I = Index.sectionInfos().find(GUID);
+    if (I == Index.sectionInfos().end())
+      continue;
+    HasOutputSectionInfo = true;
+    AddUint64(GUID);
+    AddString(I->second.OutputSectionName);
+  }
+  // Section suffixes contain the module identifier, so identical bitcode
+  // modules at different paths can produce different object files.
+  if (HasOutputSectionInfo)
+    AddString(ModuleID);
 
   auto AddTypeIdSummary = [&](StringRef TId, const TypeIdSummary &S) {
     AddString(TId);
@@ -625,13 +648,15 @@ void llvm::thinLTOInternalizeAndPromoteInIndex(
 // Requires a destructor for std::vector<InputModule>.
 InputFile::~InputFile() = default;
 
-Expected<std::unique_ptr<InputFile>> InputFile::create(MemoryBufferRef Object) {
+Expected<std::unique_ptr<InputFile>>
+InputFile::create(MemoryBufferRef Object, bool IncludeLocalSymbols) {
   std::unique_ptr<InputFile> File(new InputFile);
 
   Expected<IRSymtabFile> FOrErr = readIRSymtab(Object);
   if (!FOrErr)
     return FOrErr.takeError();
 
+  File->IncludeLocalSymbols = IncludeLocalSymbols;
   File->TargetTriple = FOrErr->TheReader.getTargetTriple();
   File->SourceFileName = FOrErr->TheReader.getSourceFileName();
   File->COFFLinkerOpts = FOrErr->TheReader.getCOFFLinkerOpts();
@@ -643,11 +668,17 @@ Expected<std::unique_ptr<InputFile>> InputFile::create(MemoryBufferRef Object) {
   for (unsigned I = 0; I != FOrErr->Mods.size(); ++I) {
     size_t Begin = File->Symbols.size();
     for (const irsymtab::Reader::SymbolRef &Sym :
-         FOrErr->TheReader.module_symbols(I))
+         FOrErr->TheReader.module_symbols(I)) {
       // Skip symbols that are irrelevant to LTO. Note that this condition needs
       // to match the one in Skip() in LTO::addRegularLTO().
-      if (Sym.isGlobal() && !Sym.isFormatSpecific())
-        File->Symbols.push_back(Sym);
+      if (IncludeLocalSymbols) {
+        if (!Sym.isFormatSpecific() || Sym.isPrivate())
+          File->Symbols.push_back(Sym);
+      } else {
+        if (Sym.isGlobal() && !Sym.isFormatSpecific())
+          File->Symbols.push_back(Sym);
+      }
+    }
     File->ModuleSymIndices.push_back({Begin, File->Symbols.size()});
   }
 
@@ -728,6 +759,8 @@ void LTO::addModuleToGlobalRes(ArrayRef<InputFile::Symbol> Syms,
     assert(ResI != ResE);
     SymbolResolution Res = *ResI++;
 
+    if (!Sym.isGlobal())
+      continue;
     StringRef SymbolName = Sym.getName();
     // Keep copies of symbols if the client of LTO says so.
     if (GlobalResolutionSymbolSaver && !GlobalResolutions->contains(SymbolName))
@@ -958,6 +991,34 @@ handleNonPrevailingComdat(GlobalValue &GV,
     GO->setComdat(nullptr);
 }
 
+LLVM_ABI void llvm::setOutputSectionAttribute(Module &M, GlobalValue *GV,
+                                              StringRef OutputSectionName) {
+  auto SetSection = [&](GlobalObject &GO) {
+    if (!GO.hasSection() || GO.isDeclarationForLinker())
+      return;
+    std::string Suffix = "^^" + M.getModuleIdentifier();
+    assert(!GO.getSection().ends_with(Suffix) &&
+           "output section suffix must only be applied once");
+    GO.setSection((GO.getSection() + Suffix).str());
+  };
+  if (auto *GVar = dyn_cast<GlobalVariable>(GV)) {
+    // First, remove the old attribute if present
+    if (GVar->hasAttribute("linker_output_section")) {
+      AttrBuilder Attrs(GVar->getParent()->getContext(), GVar->getAttributes());
+      Attrs.removeAttribute("linker_output_section");
+      GVar->setAttributes(AttributeSet::get(GVar->getContext(), Attrs));
+    }
+    GVar->addAttribute("linker_output_section", OutputSectionName);
+    SetSection(*GVar);
+  } else if (auto *F = dyn_cast<Function>(GV)) {
+    // First, remove the old attribute if present
+    if (F->hasFnAttribute("linker_output_section"))
+      F->removeFnAttr("linker_output_section");
+    F->addFnAttr("linker_output_section", OutputSectionName);
+    SetSection(*F);
+  }
+}
+
 // Add a regular LTO object to the link.
 // The resulting module needs to be linked into the combined LTO module with
 // linkRegularLTO.
@@ -1033,9 +1094,15 @@ LTO::addRegularLTO(InputFile &Input, ArrayRef<SymbolResolution> InputRes,
   auto Skip = [&]() {
     while (MsymI != MsymE) {
       auto Flags = SymTab.getSymbolFlags(*MsymI);
-      if ((Flags & object::BasicSymbolRef::SF_Global) &&
-          !(Flags & object::BasicSymbolRef::SF_FormatSpecific))
-        return;
+      if (Input.IncludeLocalSymbols) {
+        if (!(Flags & object::BasicSymbolRef::SF_FormatSpecific) ||
+            (Flags & object::BasicSymbolRef::SF_Private))
+          return;
+      } else {
+        if ((Flags & object::BasicSymbolRef::SF_Global) &&
+            !(Flags & object::BasicSymbolRef::SF_FormatSpecific))
+          return;
+      }
       ++MsymI;
     }
   };
@@ -1052,7 +1119,7 @@ LTO::addRegularLTO(InputFile &Input, ArrayRef<SymbolResolution> InputRes,
     Skip();
 
     if (GlobalValue *GV = dyn_cast_if_present<GlobalValue *>(Msym)) {
-      if (R.Prevailing) {
+      if (R.Prevailing && Sym.isGlobal()) {
         if (Sym.isUndefined())
           continue;
         Mod.Keep.push_back(GV);
@@ -1092,6 +1159,11 @@ LTO::addRegularLTO(InputFile &Input, ArrayRef<SymbolResolution> InputRes,
           GV->setDLLStorageClass(GlobalValue::DLLStorageClassTypes::
                                  DefaultStorageClass);
       }
+
+      // Set the output section based on the linker script.
+      if (!R.OutputSectionName.empty() && !Sym.isUndefined() &&
+          (R.Prevailing || !Sym.isGlobal()))
+        setOutputSectionAttribute(M, GV, R.OutputSectionName);
     } else if (auto *AS =
                    dyn_cast_if_present<ModuleSymbolTable::AsmSymbol *>(Msym)) {
       // Collect non-prevailing symbols.
@@ -1193,7 +1265,7 @@ LTO::addThinLTO(BitcodeModule BM, ArrayRef<InputFile::Symbol> Syms,
   for (const InputFile::Symbol &Sym : Syms) {
     assert(!ResTmp.empty());
     const SymbolResolution &R = ResTmp.consume_front();
-    if (!Sym.getIRName().empty() && R.Prevailing)
+    if (Sym.isGlobal() && !Sym.getIRName().empty() && R.Prevailing)
       Prevailing.insert(Sym.getIRName());
   }
 
@@ -1219,11 +1291,13 @@ LTO::addThinLTO(BitcodeModule BM, ArrayRef<InputFile::Symbol> Syms,
     // case.
     auto GUID =
         GUIDIter == IRSpecifiedGUIDs.end()
-            ? GlobalValue::getGUIDAssumingExternalLinkage(
-                  GlobalValue::getGlobalIdentifier(
-                      Sym.getIRName(), GlobalValue::ExternalLinkage, ""))
+            ? (Sym.isGlobal()
+                   ? GlobalValue::getGUIDAssumingExternalLinkage(
+                         GlobalValue::getGlobalIdentifier(
+                             Sym.getIRName(), GlobalValue::ExternalLinkage, ""))
+                   : GlobalValue::GUID(0))
             : GUIDIter->second;
-    if (!Sym.getIRName().empty() &&
+    if (Sym.isGlobal() && !Sym.getIRName().empty() &&
         (R.Prevailing || R.FinalDefinitionInLinkageUnit)) {
       if (R.Prevailing) {
         (*GlobalResolutions)[Sym.getName()].setGUID(GUID);
@@ -1244,6 +1318,15 @@ LTO::addThinLTO(BitcodeModule BM, ArrayRef<InputFile::Symbol> Syms,
           S->setDSOLocal(true);
         }
       }
+    }
+
+    const bool HasOutputSection = !R.OutputSectionName.empty() &&
+                                  !Sym.getIRName().empty() &&
+                                  !Sym.isUndefined() && GUID != 0;
+    if (HasOutputSection && (R.Prevailing || !Sym.isGlobal())) {
+      auto &Entry = ThinLTO.CombinedIndex.sectionInfos()[GUID];
+      Entry.OutputSectionName =
+          ThinLTO.CombinedIndex.saveString(R.OutputSectionName);
     }
   }
 
@@ -1909,7 +1992,10 @@ public:
 
       return thinBackend(Conf, Task, AddStream, *LoadedModule, CombinedIndex,
                          ImportList, DefinedGlobals, &ModuleMap,
-                         /*CodeGenOnly=*/true, BitcodeLibFuncs);
+                         /*CodeGenOnly=*/true, BitcodeLibFuncs,
+                         /*IRAddStream=*/nullptr,
+                         /*CmdArgs=*/std::vector<uint8_t>(),
+                         /*SectionsAlreadySet=*/true);
     };
     if (!Cache.isValid() || !CombinedIndex.modulePaths().count(ModuleID) ||
         all_of(CombinedIndex.getModuleHash(ModuleID),

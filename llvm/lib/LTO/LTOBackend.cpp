@@ -647,14 +647,15 @@ static void dropDeadSymbols(Module &Mod, const GVSummaryMapTy &DefinedGlobals,
   }
 }
 
-Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
-                       Module &Mod, const ModuleSummaryIndex &CombinedIndex,
-                       const FunctionImporter::ImportMapTy &ImportList,
-                       const GVSummaryMapTy &DefinedGlobals,
-                       MapVector<StringRef, BitcodeModule> *ModuleMap,
-                       bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
-                       AddStreamFn IRAddStream,
-                       const std::vector<uint8_t> &CmdArgs) {
+static Error
+thinBackendImpl(const Config &Conf, unsigned Task, AddStreamFn AddStream,
+                Module &Mod, const ModuleSummaryIndex &CombinedIndex,
+                const FunctionImporter::ImportMapTy &ImportList,
+                const GVSummaryMapTy &DefinedGlobals,
+                MapVector<StringRef, BitcodeModule> *ModuleMap,
+                bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
+                AddStreamFn IRAddStream, const std::vector<uint8_t> &CmdArgs,
+                bool SectionsAlreadySet) {
   llvm::TimeTraceScope timeScope("Thin backend", Mod.getModuleIdentifier());
   Expected<const Target *> TOrErr = initAndLookupTarget(Conf, Mod);
   if (!TOrErr)
@@ -675,10 +676,28 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
   // the module, if applicable.
   Mod.setPartialSampleProfileRatio(CombinedIndex);
 
+  // Set sections for LTO with linker scripts.  Do this after importing, before
+  // optimization and codegen.
+  auto setSections = [&] {
+    if (!CombinedIndex.sectionInfos().empty()) {
+      for (auto &GV : Mod.global_values()) {
+        auto GUID = GV.getGUIDIfAssigned();
+        if (!GUID)
+          continue;
+        auto Info = CombinedIndex.sectionInfos().find(*GUID);
+        if (Info == CombinedIndex.sectionInfos().end())
+          continue;
+        setOutputSectionAttribute(Mod, &GV, Info->second.OutputSectionName);
+      }
+    }
+  };
+
   LLVM_DEBUG(dbgs() << "Running ThinLTO\n");
   if (CodeGenOnly) {
     // If CodeGenOnly is set, we only perform code generation and skip
     // optimization. This value may differ from Conf.CodeGenOnly.
+    if (!SectionsAlreadySet)
+      setSections();
     codegen(Conf, TM.get(), AddStream, Task, Mod, CombinedIndex);
     return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
   }
@@ -706,8 +725,10 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
         return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
       };
 
-  if (ThinLTOAssumeMerged)
+  if (ThinLTOAssumeMerged) {
+    setSections();
     return OptimizeAndCodegen(Mod, TM.get(), std::move(DiagnosticOutputFile));
+  }
 
   // When linking an ELF shared object, dso_local should be dropped. We
   // conservatively do this for -fpic.
@@ -778,10 +799,43 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
   updatePublicTypeTestCalls(Mod, CombinedIndex.withWholeProgramVisibility(),
                             CombinedIndex.withSpeculativeDevirt());
 
+  // Make section attributes visible to post-import hooks and optimization.
+  setSections();
+
   if (Conf.PostImportModuleHook && !Conf.PostImportModuleHook(Task, Mod))
     return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
 
   return OptimizeAndCodegen(Mod, TM.get(), std::move(DiagnosticOutputFile));
+}
+
+Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
+                       Module &Mod, const ModuleSummaryIndex &CombinedIndex,
+                       const FunctionImporter::ImportMapTy &ImportList,
+                       const GVSummaryMapTy &DefinedGlobals,
+                       MapVector<StringRef, BitcodeModule> *ModuleMap,
+                       bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
+                       AddStreamFn IRAddStream,
+                       const std::vector<uint8_t> &CmdArgs) {
+  return thinBackendImpl(Conf, Task, AddStream, Mod, CombinedIndex, ImportList,
+                         DefinedGlobals, ModuleMap, CodeGenOnly,
+                         BitcodeLibFuncs, IRAddStream, CmdArgs,
+                         /*SectionsAlreadySet=*/false);
+}
+
+Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
+                       Module &Mod, const ModuleSummaryIndex &CombinedIndex,
+                       const FunctionImporter::ImportMapTy &ImportList,
+                       const GVSummaryMapTy &DefinedGlobals,
+                       MapVector<StringRef, BitcodeModule> *ModuleMap,
+                       bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
+                       AddStreamFn IRAddStream,
+                       const std::vector<uint8_t> &CmdArgs,
+                       bool SectionsAlreadySet) {
+  assert(!SectionsAlreadySet || CodeGenOnly);
+  return thinBackendImpl(Conf, Task, AddStream, Mod, CombinedIndex, ImportList,
+                         DefinedGlobals, ModuleMap, CodeGenOnly,
+                         BitcodeLibFuncs, IRAddStream, CmdArgs,
+                         SectionsAlreadySet);
 }
 
 BitcodeModule *lto::findThinLTOModule(MutableArrayRef<BitcodeModule> BMs) {

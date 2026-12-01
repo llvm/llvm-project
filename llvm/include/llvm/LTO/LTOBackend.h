@@ -67,6 +67,18 @@ LLVM_ABI Error thinBackend(
     ArrayRef<StringRef> BitcodeLibFuncs, AddStreamFn IRAddStream = nullptr,
     const std::vector<uint8_t> &CmdArgs = std::vector<uint8_t>());
 
+/// Variant used when \p M was serialized after section mappings were applied.
+/// The second codegen round uses this overload to avoid applying the same
+/// section information to a module a second time.
+LLVM_ABI Error
+thinBackend(const Config &C, unsigned Task, AddStreamFn AddStream, Module &M,
+            const ModuleSummaryIndex &CombinedIndex,
+            const FunctionImporter::ImportMapTy &ImportList,
+            const GVSummaryMapTy &DefinedGlobals,
+            MapVector<StringRef, BitcodeModule> *ModuleMap, bool CodeGenOnly,
+            ArrayRef<StringRef> BitcodeLibFuncs, AddStreamFn IRAddStream,
+            const std::vector<uint8_t> &CmdArgs, bool SectionsAlreadySet);
+
 LLVM_ABI Error finalizeOptimizationRemarks(LLVMRemarkFileHandle DiagOutputFile);
 
 /// Returns the BitcodeModule that is ThinLTO.
