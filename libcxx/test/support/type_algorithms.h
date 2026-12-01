@@ -17,7 +17,7 @@ namespace types {
 template <class... Types>
 struct type_list {};
 
-// concatenates N type_lists to one (for N >= 1)
+// concatenates N type_lists to one
 template <class...>
 struct concatenate;
 
@@ -29,6 +29,11 @@ template <class... Types, class Functor>
 TEST_CONSTEXPR_CXX14 void for_each(type_list<Types...>, Functor f);
 
 // impl
+template <>
+struct concatenate<> {
+  using type = type_list<>;
+};
+
 template <class... Types>
 struct concatenate<type_list<Types...> > {
   using type = type_list<Types...>;
@@ -130,6 +135,59 @@ using integral_types = concatenate_t<integer_types, type_list<bool> >;
 using floating_point_types = type_list<float, double, long double>;
 
 using arithmetic_types = concatenate_t<integral_types, floating_point_types>;
+
+#if TEST_HAS_BITINT
+template <std::size_t N, bool B = (N <= __BITINT_MAXWIDTH__)>
+struct get_bit_int {
+  using both_types    = type_list<>;
+  using signed_type   = type_list<>;
+  using unsigned_type = type_list<>;
+};
+
+template <std::size_t N>
+struct get_bit_int<N, true> {
+  using both_types    = type_list<_BitInt(N), unsigned _BitInt(N)>;
+  using signed_type   = type_list<_BitInt(N)>;
+  using unsigned_type = type_list<unsigned _BitInt(N)>;
+};
+
+template <std::size_t... Ns>
+struct bit_sints_of_widths {
+  using type = concatenate_t<typename get_bit_int<Ns>::signed_type...>;
+};
+
+template <std::size_t... Ns>
+struct bit_uints_of_widths {
+  using type = concatenate_t<typename get_bit_int<Ns>::unsigned_type...>;
+};
+
+template <std::size_t... Ns>
+struct bit_ints_of_widths {
+  using type = concatenate_t<typename get_bit_int<Ns>::both_types...>;
+};
+#else
+template <std::size_t...>
+struct bit_uints_of_widths {
+  using type = type_list<>;
+};
+template <std::size_t...>
+struct bit_sints_of_widths {
+  using type = type_list<>;
+};
+template <std::size_t...>
+struct bit_ints_of_widths {
+  using type = type_list<>;
+};
+#endif // TEST_HAS_BITINT
+
+template <std::size_t... Ns>
+using bit_uints_of_widths_t = typename bit_uints_of_widths<Ns...>::type;
+
+template <std::size_t... Ns>
+using bit_sints_of_widths_t = typename bit_sints_of_widths<Ns...>::type;
+
+template <std::size_t... Ns>
+using bit_ints_of_widths_t = typename bit_ints_of_widths<Ns...>::type;
 
 template <class T>
 using cv_qualified_versions = type_list<T, const T, volatile T, const volatile T>;
