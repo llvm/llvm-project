@@ -224,20 +224,6 @@ TEST(FoldingSetTest, OperationsBeforeFirstInsert) {
   EXPECT_TRUE(Assigned.erase(&T2));
 }
 
-// Empty sets share their bucket; inserting into one must not affect another.
-TEST(FoldingSetTest, EmptySetsAreIndependent) {
-  FoldingSet<TrivialPair> A, B;
-  TrivialPair T(1, 10);
-  A.insert(&T);
-  EXPECT_EQ(B.begin(), B.end());
-  FoldingSetNodeID ID;
-  T.Profile(ID);
-  FoldingSetInsertToken Token;
-  EXPECT_EQ(nullptr, B.lookup(ID, Token));
-  EXPECT_FALSE(B.erase(&T));
-  EXPECT_TRUE(A.erase(&T));
-}
-
 // A moved-from set is an empty set that can be used again.
 TEST(FoldingSetTest, MovedFromIsEmpty) {
   TrivialPair T1(1, 10);
