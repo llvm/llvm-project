@@ -1,6 +1,6 @@
 # NOTE: Do not autogenerate. Check rollback decisions in the scheduler trace.
 # REQUIRES: asserts
-# RUN: llc -mtriple=amdgpu12.00-amd-amdhsa -run-pass=machine-scheduler -debug-only=machine-scheduler -filetype=null %s 2>&1 | FileCheck %s
+# RUN: llc -mtriple=amdgpu12.00-amd-amdhsa -passes=machine-scheduler -debug-only=machine-scheduler -filetype=null %s 2>&1 | FileCheck %s
 
 # Scalar loads from bb.0 are live through bb.1. The initial schedule raises
 # VGPR pressure without lowering SGPR pressure, so it is reverted. The
