@@ -1191,4 +1191,1044 @@ define void @sh_wide_beyond_simm26_lui(i32 %x) nounwind optsize #0 {
   ret void
 }
 
+; Stack loads/stores selected to the base form at ISel (the offset from the
+; object fits in 12 bits) whose final offset does not fit in 26 bits. Same
+; final offsets as the *_wide_* tests above.
+
+; lw: the part beyond simm26 fits in c.addi4spn.
+define i32 @lw_narrow_beyond_simm26_caddi4spn() nounwind optsize {
+; CHECK-LABEL: lw_narrow_beyond_simm26_caddi4spn:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lw a0, -33554424(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33554396 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 28
+  %v = load i32, ptr %p, align 4
+  ret i32 %v
+}
+
+; lw: the part beyond simm26 does not fit in 12 bits and the low 12 bits fit a compressed access.
+define i32 @lw_narrow_beyond_simm26_lui_compressed() nounwind optsize {
+; CHECK-LABEL: lw_narrow_beyond_simm26_lui_compressed:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    c.addi a1, -20
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lw a0, -33550328(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33558492 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 28
+  %v = load i32, ptr %p, align 4
+  ret i32 %v
+}
+
+; lw: the part beyond simm26 fits in 12 bits but not in c.addi4spn.
+define i32 @lw_narrow_beyond_simm26_addi() nounwind optsize {
+; CHECK-LABEL: lw_narrow_beyond_simm26_addi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, 1216
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    addi a1, a1, 1468
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lw a0, -33552932(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, 1216
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33555888 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  %v = load i32, ptr %p, align 4
+  ret i32 %v
+}
+
+; lw: the part beyond simm26 does not fit in 12 bits and the low 12 bits do not fit a compressed access.
+define i32 @lw_narrow_beyond_simm26_lui() nounwind optsize {
+; CHECK-LABEL: lw_narrow_beyond_simm26_lui:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, 720
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, 972
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lw a0, -33549336(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, 720
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33559484 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 28
+  %v = load i32, ptr %p, align 4
+  ret i32 %v
+}
+
+; lb: the part beyond simm26 fits in c.addi4spn.
+define i32 @lb_narrow_beyond_simm26_caddi4spn() nounwind optsize #0 {
+; CHECK-LABEL: lb_narrow_beyond_simm26_caddi4spn:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lb a0, -33554424(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33554396 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 28
+  %v = load i8, ptr %p, align 1
+  %e = sext i8 %v to i32
+  ret i32 %e
+}
+
+; lb: the part beyond simm26 does not fit in 12 bits; the low 12 bits are small but there is no c.lb.
+define i32 @lb_narrow_beyond_simm26_lui_small_lo12() nounwind optsize #0 {
+; CHECK-LABEL: lb_narrow_beyond_simm26_lui_small_lo12:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, -288
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, -36
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lb a0, -33550335(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, -288
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33558484 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 37
+  %v = load i8, ptr %p, align 1
+  %e = sext i8 %v to i32
+  ret i32 %e
+}
+
+; lb: the part beyond simm26 fits in 12 bits but not in c.addi4spn.
+define i32 @lb_narrow_beyond_simm26_addi() nounwind optsize #0 {
+; CHECK-LABEL: lb_narrow_beyond_simm26_addi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, 1216
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    addi a1, a1, 1468
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lb a0, -33552932(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, 1216
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33555888 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  %v = load i8, ptr %p, align 1
+  %e = sext i8 %v to i32
+  ret i32 %e
+}
+
+; lb: the part beyond simm26 does not fit in 12 bits and the low 12 bits do not fit a compressed access.
+define i32 @lb_narrow_beyond_simm26_lui() nounwind optsize #0 {
+; CHECK-LABEL: lb_narrow_beyond_simm26_lui:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, 720
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, 972
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lb a0, -33549335(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, 720
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33559484 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 29
+  %v = load i8, ptr %p, align 1
+  %e = sext i8 %v to i32
+  ret i32 %e
+}
+
+; lbu: the part beyond simm26 fits in c.addi4spn.
+define i32 @lbu_narrow_beyond_simm26_caddi4spn() nounwind optsize #0 {
+; CHECK-LABEL: lbu_narrow_beyond_simm26_caddi4spn:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lbu a0, -33554424(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33554396 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 28
+  %v = load i8, ptr %p, align 1
+  %e = zext i8 %v to i32
+  ret i32 %e
+}
+
+; lbu: the part beyond simm26 does not fit in 12 bits and the low 12 bits fit a compressed access.
+define i32 @lbu_narrow_beyond_simm26_lui_compressed() nounwind optsize #0 {
+; CHECK-LABEL: lbu_narrow_beyond_simm26_lui_compressed:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, -288
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, -36
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lbu a0, -33550335(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, -288
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33558484 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 37
+  %v = load i8, ptr %p, align 1
+  %e = zext i8 %v to i32
+  ret i32 %e
+}
+
+; lbu: the part beyond simm26 fits in 12 bits but not in c.addi4spn.
+define i32 @lbu_narrow_beyond_simm26_addi() nounwind optsize #0 {
+; CHECK-LABEL: lbu_narrow_beyond_simm26_addi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, 1216
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    addi a1, a1, 1468
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lbu a0, -33552932(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, 1216
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33555888 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  %v = load i8, ptr %p, align 1
+  %e = zext i8 %v to i32
+  ret i32 %e
+}
+
+; lbu: the part beyond simm26 does not fit in 12 bits and the low 12 bits do not fit a compressed access.
+define i32 @lbu_narrow_beyond_simm26_lui() nounwind optsize #0 {
+; CHECK-LABEL: lbu_narrow_beyond_simm26_lui:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, 720
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, 972
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lbu a0, -33549335(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, 720
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33559484 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 29
+  %v = load i8, ptr %p, align 1
+  %e = zext i8 %v to i32
+  ret i32 %e
+}
+
+; lh: the part beyond simm26 fits in c.addi4spn.
+define i32 @lh_narrow_beyond_simm26_caddi4spn() nounwind optsize #0 {
+; CHECK-LABEL: lh_narrow_beyond_simm26_caddi4spn:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lh a0, -33554424(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33554396 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 28
+  %v = load i16, ptr %p, align 2
+  %e = sext i16 %v to i32
+  ret i32 %e
+}
+
+; lh: the part beyond simm26 does not fit in 12 bits and the low 12 bits fit a compressed access.
+define i32 @lh_narrow_beyond_simm26_lui_compressed() nounwind optsize #0 {
+; CHECK-LABEL: lh_narrow_beyond_simm26_lui_compressed:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, -288
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, -36
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lh a0, -33550334(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, -288
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33558484 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 38
+  %v = load i16, ptr %p, align 2
+  %e = sext i16 %v to i32
+  ret i32 %e
+}
+
+; lh: the part beyond simm26 fits in 12 bits but not in c.addi4spn.
+define i32 @lh_narrow_beyond_simm26_addi() nounwind optsize #0 {
+; CHECK-LABEL: lh_narrow_beyond_simm26_addi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, 1216
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    addi a1, a1, 1468
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lh a0, -33552932(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, 1216
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33555888 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  %v = load i16, ptr %p, align 2
+  %e = sext i16 %v to i32
+  ret i32 %e
+}
+
+; lh: the part beyond simm26 does not fit in 12 bits and the low 12 bits do not fit a compressed access.
+define i32 @lh_narrow_beyond_simm26_lui() nounwind optsize #0 {
+; CHECK-LABEL: lh_narrow_beyond_simm26_lui:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, 720
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, 972
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lh a0, -33549334(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, 720
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33559484 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 30
+  %v = load i16, ptr %p, align 2
+  %e = sext i16 %v to i32
+  ret i32 %e
+}
+
+; lhu: the part beyond simm26 fits in c.addi4spn.
+define i32 @lhu_narrow_beyond_simm26_caddi4spn() nounwind optsize #0 {
+; CHECK-LABEL: lhu_narrow_beyond_simm26_caddi4spn:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    qc.e.addi a1, sp, 33554412
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lhu a0, -33554424(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33554396 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 28
+  %v = load i16, ptr %p, align 2
+  %e = zext i16 %v to i32
+  ret i32 %e
+}
+
+; lhu: the part beyond simm26 does not fit in 12 bits and the low 12 bits fit a compressed access.
+define i32 @lhu_narrow_beyond_simm26_lui_compressed() nounwind optsize #0 {
+; CHECK-LABEL: lhu_narrow_beyond_simm26_lui_compressed:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, -288
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, -36
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lhu a0, -33550334(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, -288
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33558484 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 38
+  %v = load i16, ptr %p, align 2
+  %e = zext i16 %v to i32
+  ret i32 %e
+}
+
+; lhu: the part beyond simm26 fits in 12 bits but not in c.addi4spn.
+define i32 @lhu_narrow_beyond_simm26_addi() nounwind optsize #0 {
+; CHECK-LABEL: lhu_narrow_beyond_simm26_addi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, 1216
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 12
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    addi a1, a1, 1468
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lhu a0, -33552932(a0)
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, 1216
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33555888 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  %v = load i16, ptr %p, align 2
+  %e = zext i16 %v to i32
+  ret i32 %e
+}
+
+; lhu: the part beyond simm26 does not fit in 12 bits and the low 12 bits do not fit a compressed access.
+define i32 @lhu_narrow_beyond_simm26_lui() nounwind optsize #0 {
+; CHECK-LABEL: lhu_narrow_beyond_simm26_lui:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, 720
+; CHECK-NEXT:    sub sp, sp, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, 972
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.lhu a0, -33549334(a0)
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, 720
+; CHECK-NEXT:    c.add sp, a1
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33559484 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 30
+  %v = load i16, ptr %p, align 2
+  %e = zext i16 %v to i32
+  ret i32 %e
+}
+
+; sw: the part beyond simm26 fits in c.addi4spn.
+define void @sw_narrow_beyond_simm26_caddi4spn(i32 %x) nounwind optsize {
+; CHECK-LABEL: sw_narrow_beyond_simm26_caddi4spn:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    qc.e.addi a1, sp, 33554408
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sw s0, -33554424(a0)
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33554400 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  store i32 %x, ptr %p, align 4
+  ret void
+}
+
+; sw: the part beyond simm26 does not fit in 12 bits and the low 12 bits fit a compressed access.
+define void @sw_narrow_beyond_simm26_lui_compressed(i32 %x) nounwind optsize {
+; CHECK-LABEL: sw_narrow_beyond_simm26_lui_compressed:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    c.addi a1, -24
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sw s0, -33550328(a0)
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33558496 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  store i32 %x, ptr %p, align 4
+  ret void
+}
+
+; sw: the part beyond simm26 fits in 12 bits but not in c.addi4spn.
+define void @sw_narrow_beyond_simm26_addi(i32 %x) nounwind optsize {
+; CHECK-LABEL: sw_narrow_beyond_simm26_addi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, 1216
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 4
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    addi a1, a1, 1464
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sw s0, -33552932(a0)
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, 1216
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33555892 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 36
+  store i32 %x, ptr %p, align 4
+  ret void
+}
+
+; sw: the part beyond simm26 does not fit in 12 bits and the low 12 bits do not fit a compressed access.
+define void @sw_narrow_beyond_simm26_lui(i32 %x) nounwind optsize {
+; CHECK-LABEL: sw_narrow_beyond_simm26_lui:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, 720
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, 968
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sw s0, -33549336(a0)
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, 720
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33559488 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  store i32 %x, ptr %p, align 4
+  ret void
+}
+
+; sb: the part beyond simm26 fits in c.addi4spn.
+define void @sb_narrow_beyond_simm26_caddi4spn(i32 %x) nounwind optsize #0 {
+; CHECK-LABEL: sb_narrow_beyond_simm26_caddi4spn:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    qc.e.addi a1, sp, 33554408
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sb s0, -33554424(a0)
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33554400 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  %t = trunc i32 %x to i8
+  store i8 %t, ptr %p, align 1
+  ret void
+}
+
+; sb: the part beyond simm26 does not fit in 12 bits and the low 12 bits fit a compressed access.
+define void @sb_narrow_beyond_simm26_lui_compressed(i32 %x) nounwind optsize #0 {
+; CHECK-LABEL: sb_narrow_beyond_simm26_lui_compressed:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    c.addi a1, -24
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sb s0, -33550335(a0)
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33558488 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 25
+  %t = trunc i32 %x to i8
+  store i8 %t, ptr %p, align 1
+  ret void
+}
+
+; sb: the part beyond simm26 fits in 12 bits but not in c.addi4spn.
+define void @sb_narrow_beyond_simm26_addi(i32 %x) nounwind optsize #0 {
+; CHECK-LABEL: sb_narrow_beyond_simm26_addi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, 1216
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 4
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    addi a1, a1, 1464
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sb s0, -33552932(a0)
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, 1216
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33555892 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 36
+  %t = trunc i32 %x to i8
+  store i8 %t, ptr %p, align 1
+  ret void
+}
+
+; sb: the part beyond simm26 does not fit in 12 bits and the low 12 bits do not fit a compressed access.
+define void @sb_narrow_beyond_simm26_lui(i32 %x) nounwind optsize #0 {
+; CHECK-LABEL: sb_narrow_beyond_simm26_lui:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, 720
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, 968
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sb s0, -33549335(a0)
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, 720
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33559488 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 33
+  %t = trunc i32 %x to i8
+  store i8 %t, ptr %p, align 1
+  ret void
+}
+
+; sh: the part beyond simm26 fits in c.addi4spn.
+define void @sh_narrow_beyond_simm26_caddi4spn(i32 %x) nounwind optsize #0 {
+; CHECK-LABEL: sh_narrow_beyond_simm26_caddi4spn:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    qc.e.addi a1, sp, 33554408
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sh s0, -33554424(a0)
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33554400 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 32
+  %t = trunc i32 %x to i16
+  store i16 %t, ptr %p, align 2
+  ret void
+}
+
+; sh: the part beyond simm26 does not fit in 12 bits and the low 12 bits fit a compressed access.
+define void @sh_narrow_beyond_simm26_lui_compressed(i32 %x) nounwind optsize #0 {
+; CHECK-LABEL: sh_narrow_beyond_simm26_lui_compressed:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, -272
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 16
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    c.addi a1, -24
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sh s0, -33550334(a0)
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, -272
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33558488 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 26
+  %t = trunc i32 %x to i16
+  store i16 %t, ptr %p, align 2
+  ret void
+}
+
+; sh: the part beyond simm26 fits in 12 bits but not in c.addi4spn.
+define void @sh_narrow_beyond_simm26_addi(i32 %x) nounwind optsize #0 {
+; CHECK-LABEL: sh_narrow_beyond_simm26_addi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8196
+; CHECK-NEXT:    addi a1, a1, 1216
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 4
+; CHECK-NEXT:    lui a1, 8192
+; CHECK-NEXT:    addi a1, a1, 1464
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sh s0, -33552932(a0)
+; CHECK-NEXT:    lui a0, 8196
+; CHECK-NEXT:    addi a0, a0, 1216
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33555892 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 36
+  %t = trunc i32 %x to i16
+  store i16 %t, ptr %p, align 2
+  ret void
+}
+
+; sh: the part beyond simm26 does not fit in 12 bits and the low 12 bits do not fit a compressed access.
+define void @sh_narrow_beyond_simm26_lui(i32 %x) nounwind optsize #0 {
+; CHECK-LABEL: sh_narrow_beyond_simm26_lui:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    c.addi16sp sp, -256
+; CHECK-NEXT:    c.swsp ra, 252(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    c.swsp s0, 248(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lui a1, 8197
+; CHECK-NEXT:    addi a1, a1, 720
+; CHECK-NEXT:    sub sp, sp, a1
+; CHECK-NEXT:    c.mv s0, a0
+; CHECK-NEXT:    c.addi4spn a0, sp, 8
+; CHECK-NEXT:    lui a1, 8193
+; CHECK-NEXT:    addi a1, a1, 968
+; CHECK-NEXT:    c.add a1, sp
+; CHECK-NEXT:    call use_pad_obj
+; CHECK-NEXT:    lui a0, 16384
+; CHECK-NEXT:    c.add a0, sp
+; CHECK-NEXT:    qc.e.sh s0, -33549334(a0)
+; CHECK-NEXT:    lui a0, 8197
+; CHECK-NEXT:    addi a0, a0, 720
+; CHECK-NEXT:    c.add sp, a0
+; CHECK-NEXT:    c.lwsp ra, 252(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.lwsp s0, 248(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    c.addi16sp sp, 256
+; CHECK-NEXT:    c.jr ra
+  %obj = alloca [4096 x i32], align 4
+  %pad = alloca [33559488 x i8], align 4
+  call void @use_pad_obj(ptr %pad, ptr %obj)
+  %p = getelementptr inbounds i8, ptr %obj, i32 34
+  %t = trunc i32 %x to i16
+  store i16 %t, ptr %p, align 2
+  ret void
+}
+
 attributes #0 = { nounwind optsize "target-features"="+xqcilo,+xqcilia,+zcb" }
