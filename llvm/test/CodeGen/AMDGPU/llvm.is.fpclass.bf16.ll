@@ -1875,11 +1875,11 @@ define <2 x i1> @isnan_v2bf16(<2 x bfloat> %x) nounwind {
 ; GFX11GLISEL-TRUE16:       ; %bb.0:
 ; GFX11GLISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v0.l, v0.l, 0x7fff
-; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v1.l, v0.h, 0x7fff
+; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v0.h, v0.h, 0x7fff
 ; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v0.l
-; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
-; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v1.l
-; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
+; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b16 v0.l, 0, 1, vcc_lo
+; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v0.h
+; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b16 v1.l, 0, 1, vcc_lo
 ; GFX11GLISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11GLISEL-FAKE16-LABEL: isnan_v2bf16:
@@ -2050,14 +2050,14 @@ define <3 x i1> @isnan_v3bf16(<3 x bfloat> %x) nounwind {
 ; GFX11GLISEL-TRUE16:       ; %bb.0:
 ; GFX11GLISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v0.l, v0.l, 0x7fff
-; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v1.h, v0.h, 0x7fff
-; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v2.l, v1.l, 0x7fff
+; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v0.h, v0.h, 0x7fff
+; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v1.h, v1.l, 0x7fff
 ; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v0.l
-; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
+; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b16 v0.l, 0, 1, vcc_lo
+; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v0.h
+; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b16 v1.l, 0, 1, vcc_lo
 ; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v1.h
-; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
-; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v2.l
-; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v2, 0, 1, vcc_lo
+; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b16 v2.l, 0, 1, vcc_lo
 ; GFX11GLISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11GLISEL-FAKE16-LABEL: isnan_v3bf16:
@@ -2259,17 +2259,17 @@ define <4 x i1> @isnan_v4bf16(<4 x bfloat> %x) nounwind {
 ; GFX11GLISEL-TRUE16:       ; %bb.0:
 ; GFX11GLISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v0.l, v0.l, 0x7fff
-; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v2.l, v0.h, 0x7fff
-; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v2.h, v1.l, 0x7fff
-; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v3.l, v1.h, 0x7fff
+; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v0.h, v0.h, 0x7fff
+; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v2.l, v1.l, 0x7fff
+; GFX11GLISEL-TRUE16-NEXT:    v_and_b16 v1.h, v1.h, 0x7fff
 ; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v0.l
-; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
+; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b16 v0.l, 0, 1, vcc_lo
+; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v0.h
+; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b16 v1.l, 0, 1, vcc_lo
 ; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v2.l
-; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
-; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v2.h
-; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v2, 0, 1, vcc_lo
-; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v3.l
-; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v3, 0, 1, vcc_lo
+; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b16 v2.l, 0, 1, vcc_lo
+; GFX11GLISEL-TRUE16-NEXT:    v_cmp_lt_u16_e32 vcc_lo, 0x7f80, v1.h
+; GFX11GLISEL-TRUE16-NEXT:    v_cndmask_b16 v3.l, 0, 1, vcc_lo
 ; GFX11GLISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11GLISEL-FAKE16-LABEL: isnan_v4bf16:
