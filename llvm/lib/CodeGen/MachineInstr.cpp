@@ -2309,6 +2309,13 @@ void MachineInstr::setRegisterDefReadUndef(Register Reg, bool IsUndef) {
   for (MachineOperand &MO : all_defs())
     if (MO.getReg() == Reg && MO.getSubReg() != 0)
       MO.setIsUndef(IsUndef);
+  if (!isBundle())
+    return;
+  // Bundled instructions share the header's slot index, so their subregister
+  // defs of Reg carry the same flag as the header's.
+  MachineBasicBlock::instr_iterator It = getIterator();
+  for (MachineInstr &BundledMI : make_range(std::next(It), getBundleEnd(It)))
+    BundledMI.setRegisterDefReadUndef(Reg, IsUndef);
 }
 
 void MachineInstr::addRegisterDefined(Register Reg,
