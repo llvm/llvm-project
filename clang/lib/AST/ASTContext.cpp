@@ -1018,6 +1018,12 @@ ASTContext::setExternalSource(IntrusiveRefCntPtr<ExternalASTSource> Source) {
   ExternalSource = std::move(Source);
 }
 
+bool ASTContext::isDeclVisible(const NamedDecl *D) const {
+  if (D->isUnconditionallyVisible())
+    return true;
+  return DeclVisibilityCallback && DeclVisibilityCallback(D);
+}
+
 void ASTContext::addType(Type *T) const {
   ++NumTypes[T->getTypeClass()];
   if (isa<RecordType, InjectedClassNameType>(T))
@@ -4951,7 +4957,7 @@ QualType ASTContext::getCooperativeMatrixType(QualType ElementTy,
   auto *New = new (*this, TypeAlignment) CooperativeMatrixType(
       ElementTy, Scope, NumRows, NumColumns, Use, Canonical);
   CooperativeMatrixTypes.insert(New, Token);
-  Types.push_back(New);
+  addType(New);
   return QualType(New, 0);
 }
 

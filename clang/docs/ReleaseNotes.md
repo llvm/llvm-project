@@ -1009,8 +1009,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `-print-dependency-directives-minimized-source` output for object-like macros starting with '(' so that it is not incorrectly turned into a function-like macro.
 - Fixed an exponential time-increase bug when collecting argument dependent lookup candidates when the same type is used several times at each level.
 - Fixed conversion to a C23 enumeration with an underlying type of `bool`, which truncated the value instead of converting it like `bool` (e.g. `(enum E : bool)2` was 0 instead of 1). This also affected compound assignment and increment. (#GH241289)
+- Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
 
 #### Bug Fixes to Compiler Builtins
+
+- Masked vector memory builtins now reject pointer arguments such as `void *`
+  and `int **` whose pointee types are not valid extended-vector element
+  types. (#GH246852)
 
 - Dropped invalid ``constexpr`` specifier from ``__builtin_assume_separate_storage``, which is not supported in constexpr evaluation. (#GH225335)
 - Fixed a crash when classifying a call to a builtin with dependent arguments,
@@ -1799,6 +1804,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 ### OpenMP Support
 
+- Fixed a device compilation assertion failure when compiling OpenMP `target`
+  regions for an offload target with `-fopenmp-enable-irbuilder`, caused by
+  duplicate host offload metadata. (#GH242591)
 - Added the `ompx_fast_fp_atomics` (alias `ompx_unsafe_fp_atomics`) and
   `ompx_safe_fp_atomics` hints for the `atomic` construct. They override
   `-f[no-]atomic-ignore-denormal-mode` (`-m[no-]unsafe-fp-atomics`) for a
