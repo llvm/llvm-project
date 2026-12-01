@@ -8754,23 +8754,23 @@ static bool strengthReduceVectorPhiUsers(PHINode *Phi, LoopInfo *LI) {
   Value *CommonBase = nullptr;
   Type *CommonTy = nullptr;
   unsigned CommonSize = 0;
-  for (User *U : Phi->users()) {
+  for (Instruction *I : Phi->users()) {
     // Skip over the step, handled above.
-    if (Step == U)
+    if (Step == I)
       continue;
 
     // If we have an offset from the Phi values, record that and then look
     // for a GEP.
     Value *Offset = nullptr;
-    if (match(U, m_OneUse(m_c_Add(m_Specific(Phi), m_Value(Offset)))))
-      U = *(cast<Instruction>(U)->user_begin());
+    if (match(I, m_OneUse(m_c_Add(m_Specific(Phi), m_Value(Offset)))))
+      I = I->user_back();
 
     // TODO: Support more offset operations inside the loop.
     if (Offset && !L->isLoopInvariant(Offset))
       return false;
 
     // We're only interested in single index GEPs
-    auto *GEP = dyn_cast<GetElementPtrInst>(U);
+    auto *GEP = dyn_cast<GetElementPtrInst>(I);
     if (!GEP || GEP->getNumOperands() != 2)
       return false;
 
