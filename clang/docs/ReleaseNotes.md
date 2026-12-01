@@ -1022,6 +1022,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
 - Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
 - Fixed a C2y rejects-valid where only a single `label:` per loop can be used with `break label;`. (#GH246505)
+- `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
+  file in an operand of a `#if` expression whose value is not used, such as the
+  right-hand side of `0 &&`, matching GCC. A file that is never used no longer
+  ends up in the dependency output. (#GH120891)
 
 #### Bug Fixes to Compiler Builtins
 

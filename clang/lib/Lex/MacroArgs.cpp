@@ -169,6 +169,9 @@ const std::vector<Token> &MacroArgs::getPreExpArgument(unsigned Arg,
   if (!Result.empty()) return Result;
 
   SaveAndRestore PreExpandingMacroArgs(PP.InMacroArgPreExpansion, true);
+  // Where the argument ends up in a #if expression is not known yet, so an
+  // operand in it may be evaluated even if the macro name was not.
+  SaveAndRestore EvaluatedMacroArgs(PP.InUnevaluatedPPOperand, false);
 
   const Token *AT = getUnexpArgument(Arg);
   unsigned NumToks = getArgLength(AT)+1;  // Include the EOF.
