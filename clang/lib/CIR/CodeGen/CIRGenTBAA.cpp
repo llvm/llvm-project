@@ -357,15 +357,14 @@ bool CIRGenTBAA::collectFields(uint64_t baseOffset, QualType qty,
 
 mlir::ArrayAttr CIRGenTBAA::getTBAAStructInfo(QualType qty) {
   const clang::Type *ty = astContext.getCanonicalType(qty).getTypePtr();
-  auto it = structMetadataCache.find(ty);
-  if (it != structMetadataCache.end())
+  auto [it, inserted] = structMetadataCache.try_emplace(ty);
+  if (!inserted)
     return it->second;
 
   SmallVector<mlir::Attribute, 4> fields;
-  mlir::ArrayAttr info;
   if (collectFields(0, qty, fields, CodeGenUtils::typeHasMayAlias(qty)))
-    info = mlir::ArrayAttr::get(&mlirContext, fields);
-  return structMetadataCache[ty] = info;
+    it->second = mlir::ArrayAttr::get(&mlirContext, fields);
+  return it->second;
 }
 
 cir::TBAATypeDescriptorAttr
