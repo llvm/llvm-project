@@ -56,20 +56,30 @@ static std::optional<APInt>
 getMaterializableConstantValue(DataFlowSolver &solver, Value value) {
   Type type = value.getType();
   // IntegerAttr and DenseIntElementsAttr require integer or index types, and
-  // shaped types must have a static shape.
+  // shaped types must have a static shape and value semantics.
   if (!getElementTypeOrSelf(type).isIntOrIndex())
     return std::nullopt;
   if (auto shaped = dyn_cast<ShapedType>(type);
       shaped && !shaped.hasStaticShape())
     return std::nullopt;
-  std::optional<APInt> maybeConstValue = getMaybeConstantValue(solver, value);
-  if (!maybeConstValue)
-    return std::nullopt;
-  // The inferred APInt bitwidth must match the storage width of the IR type.
   unsigned storageWidth = ConstantIntRanges::getStorageBitwidth(type);
-  if (storageWidth != 0 && maybeConstValue->getBitWidth() != storageWidth)
+  if (storageWidth == 0)
+    return std::nullopt;
+  std::optional<APInt> maybeConstValue = getMaybeConstantValue(solver, value);
+  if (!maybeConstValue || maybeConstValue->getBitWidth() != storageWidth)
     return std::nullopt;
   return maybeConstValue;
+}
+
+/// Return true if values of `type` can be narrowed and widened using `arith`
+/// integer/index cast operations (`trunci`, `extsi`, `extui`, `index_cast`,
+/// `index_castui`).
+static bool canNarrowType(Type type) {
+  if (isa<ShapedType>(type) && !isa<VectorType, TensorType>(type))
+    return false;
+  Type elemType = getElementTypeOrSelf(type);
+  return elemType.isSignlessIntOrIndex() &&
+         ConstantIntRanges::getStorageBitwidth(elemType) != 0;
 }
 
 static void copyIntegerRange(DataFlowSolver &solver, Value oldVal,
@@ -358,6 +368,9 @@ struct NarrowElementwise final : OpTraitRewritePattern<OpTrait::Elementwise> {
       return rewriter.notifyMatchFailure(op, "output without specified range");
 
     Type srcType = op->getResult(0).getType();
+    if (!canNarrowType(srcType))
+      return rewriter.notifyMatchFailure(
+          op, "result type cannot be narrowed with arith casts");
     if (!llvm::all_equal(op->getResultTypes()))
       return rewriter.notifyMatchFailure(op, "mismatched result types");
     if (op->getNumOperands() == 0 ||

@@ -916,3 +916,19 @@ func.func @zero_element_tensor_constant() -> tensor<2x0xi32> {
   %0 = arith.constant dense<> : tensor<2x0xi32>
   return %0 : tensor<2x0xi32>
 }
+
+// Elementwise ops on nested shaped types (such as tensor of vector) cannot be
+// narrowed with scalar/single-level arith casts and must be left unchanged.
+// Uses gpu.subgroup_broadcast as an Elementwise + InferIntRangeInterface op
+// with matching operand/result types that accepts nested shaped types.
+// CHECK-LABEL: func @narrow_elementwise_tensor_of_vector
+func.func @narrow_elementwise_tensor_of_vector() -> tensor<4xvector<2xi32>> {
+  // CHECK: %[[V:.*]] = test.with_bounds
+  // CHECK: %[[S:.*]] = tensor.splat %[[V]] : tensor<4xvector<2xi32>>
+  // CHECK: %[[B:.*]] = gpu.subgroup_broadcast %[[S]], first_active_lane : tensor<4xvector<2xi32>>
+  // CHECK: return %[[B]] : tensor<4xvector<2xi32>>
+  %0 = test.with_bounds <umin = 1 : ui32, umax = 2 : ui32, smin = 1 : si32, smax = 2 : si32> : vector<2xi32>
+  %1 = tensor.splat %0 : tensor<4xvector<2xi32>>
+  %2 = gpu.subgroup_broadcast %1, first_active_lane : tensor<4xvector<2xi32>>
+  return %2 : tensor<4xvector<2xi32>>
+}
