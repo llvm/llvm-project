@@ -103,7 +103,7 @@ public:
   /// DILocation/FLDebugLoc debug locations. Must not be called unless the
   /// location type that needs to be converted has actually been seen.
   DebugLocReadConversionMap &getDLConversionMap();
-  bool resolveDLConversions();
+  Error resolveDLConversions();
   bool isConvertingDebugLocs();
 };
 }

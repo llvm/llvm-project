@@ -7402,8 +7402,8 @@ Error BitcodeReader::materialize(GlobalValue *GV) {
   F->setIsMaterializable(false);
 
   if (MDLoader->isConvertingDebugLocs())
-    if (MDLoader->resolveDLConversions())
-      return error("Invalid function-local dbgLocs");
+    if (Error Err = MDLoader->resolveDLConversions())
+      return Err;
 
   // All parsed Functions should load into the debug info format dictated by the
   // Module.

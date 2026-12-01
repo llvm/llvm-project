@@ -403,8 +403,8 @@ class MetadataLoader::MetadataLoaderImpl {
       FLMDScopeMetadataIDs;
   SmallVector<std::pair<MDFunctionLocalContext *, SmallVector<uint64_t, 0>>, 0>
       FLMDInlineeMetadataIDs;
-  bool UsingFLDebugLocs = false;
-  bool UsingDILocations = false;
+  bool SeenFLDebugLocs = false;
+  bool SeenDILocations = false;
 
   std::unique_ptr<DebugLocReadConversionMap> DLConversionMap;
 
@@ -811,16 +811,19 @@ public:
       DLConversionMap.reset(new DebugLocReadConversionMap(&TheModule));
     // It's assumed that we only initialize this map if we have seen a type that
     // needs to be converted.
-    UsingFLDebugLocs = true;
+    SeenFLDebugLocs = true;
     return *DLConversionMap.get();
   }
-  bool resolveDLConversions() {
-    bool Result = getDLConversionMap().resolveReferences();
+  Error resolveDLConversions() {
+    if (SeenFLDebugLocs && SeenDILocations)
+      return error("Module contains mixed debug loc formats");
+    if (getDLConversionMap().resolveReferences())
+      return error("Invalid function-local dbgLocs");
     DLConversionMap.reset();
-    return Result;
+    return Error::success();
   }
 
-  bool isConvertingDebugLocs() const { return UsingFLDebugLocs; }
+  bool isConvertingDebugLocs() const { return SeenFLDebugLocs; }
 
   bool hasSeenOldLoopTags() const { return HasSeenOldLoopTags; }
 
@@ -1538,7 +1541,7 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     if (Record.size() < 5 || Record.size() == 7 || Record.size() > 9)
       return error("Invalid record");
 
-    UsingDILocations = true;
+    SeenDILocations = true;
     IsDistinct = Record[0];
     unsigned Line = Record[1];
     unsigned Column = Record[2];
@@ -2721,7 +2724,7 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     break;
   }
   case bitc::METADATA_DEBUGLOC: {
-    UsingFLDebugLocs = true;
+    SeenFLDebugLocs = true;
     Metadata *FLContext = getMD(Record[0]);
     uint32_t RawSrcLocIdx = Record[1];
     uint16_t RawInlinedAtIdx = Record[2];
@@ -2872,8 +2875,8 @@ Error MetadataLoader::MetadataLoaderImpl::parseMetadataAttachment(
 
         if (I->second == LLVMContext::MD_loop) {
           // If we are using FLDebugLocs, and this loop contains a !DIDbgLoc, we
-          // will have recorded UsingFLDebugLocs.
-          if (UsingFLDebugLocs)
+          // will have recorded SeenFLDebugLocs.
+          if (SeenFLDebugLocs)
             getDLConversionMap().addLoopInstr(Inst, MD);
           if (HasSeenOldLoopTags)
             MD = upgradeInstructionLoopAttachment(*MD);
@@ -3017,7 +3020,7 @@ DebugLocReadConversionMap &MetadataLoader::getDLConversionMap() {
   return Pimpl->getDLConversionMap();
 }
 
-bool MetadataLoader::resolveDLConversions() {
+Error MetadataLoader::resolveDLConversions() {
   return Pimpl->resolveDLConversions();
 }
 

@@ -287,9 +287,6 @@ private:
   }
 
   std::map<GlobalValue::GUID, unsigned> &valueIds() { return GUIDToValueIdMap; }
-
-  /// Lazily initializes the conversion map.
-  DebugLocWriteConversionMap *getDLConversionMap();
 };
 
 /// Class to manage the bitcode writing for a module.
