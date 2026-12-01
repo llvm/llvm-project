@@ -76,9 +76,9 @@ define spir_func void @_Z5foo11v(ptr addrspace(4) noalias nocapture sret(ptr add
   tail call void @llvm.memset.p0.i32(ptr align 4 %x.bc, i8 21, i32 4, i1 false)
   tail call void @llvm.memset.inline.p0.i32(ptr align 4 %x.bc, i8 21, i32 4, i1 false)
 
-  ;; Non-volatile undef value is dropped, volatile is zero-filled.
+  ;; Non-volatile poison value is dropped, volatile is zero-filled.
   tail call void @llvm.memset.p0.i32(ptr align 4 %x.bc, i8 poison, i32 4, i1 false)
-  tail call void @llvm.memset.p0.i32(ptr align 4 %x.bc, i8 undef, i32 4, i1 true)
+  tail call void @llvm.memset.p0.i32(ptr align 4 %x.bc, i8 poison, i32 4, i1 true)
 
   ;; non-const value
   tail call void @llvm.memset.p0.i32(ptr align 4 %x.bc, i8 %v, i32 3, i1 false)
