@@ -1264,7 +1264,8 @@ bool MIParser::parse(MachineInstr *&MI) {
   MI->setFlags(Flags);
 
   if (DeferredFLDL)
-    PFS.getDLConversionMap().addAttachment(&MF.getFunction(), MI, *DeferredFLDL);
+    PFS.getDLConversionMap().addAttachment(&MF.getFunction(), MI,
+                                           *DeferredFLDL);
 
   // Don't check the operands make sense, let the verifier catch any
   // improprieties.
@@ -2661,7 +2662,7 @@ bool MIParser::parseDILocation(MDNode *&Loc) {
 bool MIParser::parseFLDebugLoc(FLDebugLoc &Loc) {
   assert(Token.is(MIToken::flmd_dbgloc));
   lex();
-  
+
   FLIndex<FLSrcLoc> SrcLocIdx;
   FLIndex<FLInlinedCall> InlinedAtIdx;
   uint16_t AtomGroup = 0;
@@ -2739,7 +2740,8 @@ bool MIParser::parseFLDebugLoc(FLDebugLoc &Loc) {
         }
         if (Token.stringValue() == "atom") {
           lex();
-          if (expectAndConsume(MIToken::colon) || expectAndConsume(MIToken::lsquare))
+          if (expectAndConsume(MIToken::colon) ||
+              expectAndConsume(MIToken::lsquare))
             return true;
           if (Token.isNot(MIToken::IntegerLiteral) ||
               Token.integerValue().isSigned())
@@ -2758,8 +2760,8 @@ bool MIParser::parseFLDebugLoc(FLDebugLoc &Loc) {
           continue;
         }
       }
-      return error(Twine("invalid dbgLoc argument '") +
-                   Token.stringValue() + "'");
+      return error(Twine("invalid dbgLoc argument '") + Token.stringValue() +
+                   "'");
     } while (consumeIfPresent(MIToken::comma));
   }
 
@@ -2779,8 +2781,8 @@ bool MIParser::parseFLDebugLoc(FLDebugLoc &Loc) {
     auto *FnCtx = PFS.getDLConversionMap().getFnContext(&MF.getFunction());
     if (!FnCtx)
       return error("dbgLoc in function without a function-local context");
-    auto *SrcCtx = InlinedAtIdx ?
-      FnCtx->getInlinedCall(InlinedAtIdx).getInlinee() : FnCtx;
+    auto *SrcCtx =
+        InlinedAtIdx ? FnCtx->getInlinedCall(InlinedAtIdx).getInlinee() : FnCtx;
     auto ScopeIdx = SrcCtx->getOrInsertScope(cast<DILocalScope>(Scope));
     SrcLocIdx = SrcCtx->getOrInsertSrcLoc(FLSrcLoc(Line, Column, ScopeIdx));
   }

@@ -201,7 +201,8 @@ struct PerFunctionMIParsingState {
   // Lazy initialize the conversion map.
   DebugLocReadConversionMap &getDLConversionMap() {
     if (!DLConversionMap)
-      DLConversionMap.reset(new DebugLocReadConversionMap(MF.getFunction().getParent()));
+      DLConversionMap.reset(
+          new DebugLocReadConversionMap(MF.getFunction().getParent()));
     AnyConversions = true;
     return *DLConversionMap.get();
   }

@@ -42,7 +42,8 @@ public:
   void renumberMetadataForAssembly();
   void collectMachineMDNodes(MachineMDNodeListType &L) const;
   bool shouldPrintDebugLocationInline(const DILocation *DL) const override;
-  bool shouldPrintFLDebugLocationInline(const Function *Fn, FLDebugLoc DL) const override;
+  bool shouldPrintFLDebugLocationInline(const Function *Fn,
+                                        FLDebugLoc DL) const override;
 };
 
 } // namespace llvm

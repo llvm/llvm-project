@@ -31,7 +31,7 @@ void PrintMIRPass::printMachineFunction(MachineFunction &MF,
     MachineModuleSlotTracker MST(
         [&](const Function &F) {
           return &FAM.getResult<MachineFunctionAnalysis>(
-                        const_cast<Function &>(F))
+                         const_cast<Function &>(F))
                       .getMF();
         },
         &MF);
