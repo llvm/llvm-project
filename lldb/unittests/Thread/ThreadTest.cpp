@@ -352,6 +352,13 @@ TEST_F(ThreadTest, ThreadListFindThreadByIDAfterChanges) {
   EXPECT_EQ(list.FindThreadByID(42, false), inserted);
   EXPECT_EQ(list.FindThreadByID(10, false), threads[9]);
 
+  // Adding through a ThreadCollection reference calls the same functions.
+  ThreadSP added = test.MakeThread(77);
+  ThreadCollection &collection = list;
+  collection.InsertThread(added, 0);
+  EXPECT_EQ(list.FindThreadByID(77, false), added);
+  EXPECT_EQ(list.FindThreadByID(99, false), early);
+
   // Removing by protocol ID moves the threads after it too.
   EXPECT_EQ(list.RemoveThreadByProtocolID(1, false), threads[0]);
   EXPECT_EQ(list.FindThreadByID(1, false), nullptr);
