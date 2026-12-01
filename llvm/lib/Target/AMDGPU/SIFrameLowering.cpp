@@ -12,12 +12,10 @@
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIMachineFunctionInfo.h"
 #include "SISpillUtils.h"
-#include "llvm/ADT/DenseSet.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
-#include "llvm/CodeGen/PseudoSourceValue.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Target/TargetMachine.h"
@@ -1728,44 +1726,6 @@ StackOffset SIFrameLowering::getFrameIndexReference(const MachineFunction &MF,
   return StackOffset::getFixed(MF.getFrameInfo().getObjectOffset(FI));
 }
 
-// Rematerialization can leave an SGPR spill slot without any spill or reload.
-// Discard these slots before they become ordinary scratch objects.
-static void removeUnusedSGPRSpillSlots(MachineFunction &MF) {
-  MachineFrameInfo &MFI = MF.getFrameInfo();
-  const auto *Info = MF.getInfo<SIMachineFunctionInfo>();
-  SmallDenseSet<int, 8> Unused;
-  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI) {
-    if (!MFI.isDeadObjectIndex(FI) && MFI.isSpillSlotObjectIndex(FI) &&
-        MFI.getStackID(FI) == TargetStackID::SGPRSpill &&
-        !MFI.isCalleeSavedObjectIndex(FI) &&
-        !Info->checkIndexInPrologEpilogSGPRSpills(FI))
-      Unused.insert(FI);
-  }
-
-  if (Unused.empty())
-    return;
-
-  for (const auto &Var : MF.getInStackSlotVariableDbgInfo())
-    Unused.erase(Var.getStackSlot());
-
-  for (const MachineBasicBlock &MBB : MF) {
-    for (const MachineInstr &MI : MBB.instrs()) {
-      for (const MachineOperand &MO : MI.operands())
-        if (MO.isFI())
-          Unused.erase(MO.getIndex());
-      for (const MachineMemOperand *MMO : MI.memoperands())
-        if (const auto *PSV = dyn_cast_if_present<FixedStackPseudoSourceValue>(
-                MMO->getPseudoValue()))
-          Unused.erase(PSV->getFrameIndex());
-      if (Unused.empty())
-        return;
-    }
-  }
-
-  for (int FI : Unused)
-    MFI.RemoveStackObject(FI);
-}
-
 void SIFrameLowering::processFunctionBeforeFrameFinalized(
   MachineFunction &MF,
   RegScavenger *RS) const {
@@ -1841,7 +1801,6 @@ void SIFrameLowering::processFunctionBeforeFrameFinalized(
   // At this point we've already allocated all spilled SGPRs to VGPRs if we
   // can. Any remaining SGPR spills will go to memory, so move them back to the
   // default stack.
-  removeUnusedSGPRSpillSlots(MF);
   bool HaveSGPRToVMemSpill =
       FuncInfo->removeDeadFrameIndices(MFI, /*ResetSGPRSpillStackIDs*/ true);
   assert(allSGPRSpillsAreDead(MF) &&

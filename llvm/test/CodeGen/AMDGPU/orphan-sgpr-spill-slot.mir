@@ -1,16 +1,24 @@
 # RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -mcpu=gfx950 -start-before=si-lower-sgpr-spills -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=ORPHAN
 # RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -mcpu=gfx950 -start-before=si-lower-sgpr-spills -amdgpu-spill-sgpr-to-vgpr=false -verify-machineinstrs %s -o - | FileCheck %s --check-prefixes=ORPHAN,MEM
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -mcpu=gfx950 -run-pass=si-lower-sgpr-spills -amdgpu-spill-sgpr-to-vgpr=false -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=LOWER
 
 # A spill slot can outlive all its stores and reloads after rematerialization.
 # ORPHAN-LABEL: orphan:
 # ORPHAN: s_endpgm
 # ORPHAN: .amdhsa_private_segment_fixed_size 0{{$}}
+# LOWER-LABEL: name: orphan
+# LOWER: stack: []
 
 # Keep the referenced slot (and the emergency slot) when spilling to scratch.
 # MEM-LABEL: live:
 # MEM: scratch_store
 # MEM: scratch_load
 # MEM: .amdhsa_private_segment_fixed_size 20{{$}}
+# LOWER-LABEL: name: live
+# LOWER: stack:
+# LOWER-NEXT: - { id: {{[0-9]+}}, name: '', type: spill-slot,
+# LOWER-NOT: - { id:
+# LOWER: body:
 
 --- |
   define amdgpu_kernel void @orphan() { ret void }
