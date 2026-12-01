@@ -927,7 +927,7 @@ define float @clamp_is_ogt_largest_normal_to_largest_normal(float noundef %arg) 
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGT_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.ogt.largest.normal = fcmp ogt float %arg, 0x47EFFFFFE0000000
+  %is.ogt.largest.normal = fcmp ogt float %arg, f0x7F7FFFFF
   %select = select i1 %is.ogt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
@@ -940,7 +940,7 @@ define float @clamp_is_oge_largest_normal_to_largest_normal(float noundef %arg) 
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_OGE_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.oge.largest.normal = fcmp oge float %arg, 0x47EFFFFFE0000000
+  %is.oge.largest.normal = fcmp oge float %arg, f0x7F7FFFFF
   %select = select i1 %is.oge.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
@@ -953,7 +953,7 @@ define float @clamp_is_ugt_largest_normal_to_largest_normal(float noundef %arg) 
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGT_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.ugt.largest.normal = fcmp ugt float %arg, 0x47EFFFFFE0000000
+  %is.ugt.largest.normal = fcmp ugt float %arg, f0x7F7FFFFF
   %select = select i1 %is.ugt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
@@ -966,7 +966,7 @@ define float @clamp_is_uge_largest_normal_to_largest_normal(float noundef %arg) 
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[IS_UGE_LARGEST_NORMAL]], float f0x7F7FFFFF, float [[ARG]]
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
-  %is.uge.largest.normal = fcmp uge float %arg, 0x47EFFFFFE0000000
+  %is.uge.largest.normal = fcmp uge float %arg, f0x7F7FFFFF
   %select = select i1 %is.uge.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
@@ -981,7 +981,7 @@ define float @clamp_fabs_is_ogt_largest_normal_to_largest_normal(float noundef %
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ogt.largest.normal = fcmp ogt float %fabs.arg, 0x47EFFFFFE0000000
+  %is.ogt.largest.normal = fcmp ogt float %fabs.arg, f0x7F7FFFFF
   %select = select i1 %is.ogt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
@@ -996,7 +996,7 @@ define float @clamp_fabs_is_oge_largest_normal_to_largest_normal(float noundef %
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.oge.largest.normal = fcmp oge float %fabs.arg, 0x47EFFFFFE0000000
+  %is.oge.largest.normal = fcmp oge float %fabs.arg, f0x7F7FFFFF
   %select = select i1 %is.oge.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
@@ -1011,7 +1011,7 @@ define float @clamp_fabs_is_ugt_largest_normal_to_largest_normal(float noundef %
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ugt.largest.normal = fcmp ugt float %fabs.arg, 0x47EFFFFFE0000000
+  %is.ugt.largest.normal = fcmp ugt float %fabs.arg, f0x7F7FFFFF
   %select = select i1 %is.ugt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
@@ -1026,7 +1026,7 @@ define float @clamp_fabs_is_uge_largest_normal_to_largest_normal(float noundef %
 ; CHECK-NEXT:    ret float [[SELECT]]
 ;
   %fabs.arg = call float @llvm.fabs.f32(float %arg)
-  %is.ugt.largest.normal = fcmp uge float %fabs.arg, 0x47EFFFFFE0000000
+  %is.ugt.largest.normal = fcmp uge float %fabs.arg, f0x7F7FFFFF
   %select = select i1 %is.ugt.largest.normal, float f0x7F7FFFFF, float %arg
   ret float %select
 }
