@@ -17154,9 +17154,8 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
     return convertFromScalableVector(DAG, VT, Seq);
   }
 
-  // Splats will be handled elsewhere (build-vector nodes that
-  // are generated as part of lowering will be combined to
-  // splat_vector after the lowering phase).
+  // Splats will be handled elsewhere (build-vector nodes that are generated as
+  // part of lowering will be combined to splat_vector after the lowering phase)
   if (SDValue Splat = BVN->getSplatValue())
     return Op;
 
