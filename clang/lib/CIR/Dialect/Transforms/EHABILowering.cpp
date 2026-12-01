@@ -126,7 +126,6 @@ private:
 
   cir::VoidType voidType;
   cir::PointerType voidPtrType;
-  cir::PointerType programVoidPtrType;
   cir::PointerType u8PtrType;
   cir::IntType u32Type;
   cir::IntType s32Type;
@@ -151,7 +150,9 @@ private:
 
   void ensureRuntimeDecls(mlir::Location loc);
   void ensureClangCallTerminate(mlir::Location loc);
-  void ensureCxaThrowDecl(mlir::Location loc);
+  void ensureCxaThrowDecl(mlir::Location loc, cir::PointerType exceptionPtrType,
+                          cir::PointerType typeInfoType,
+                          cir::PointerType dtorType);
   void ensureCxaRethrowDecl(mlir::Location loc);
   void ensureCxaCallUnexpectedDecl(mlir::Location loc);
   mlir::Block *buildTerminateBlock(cir::FuncOp funcOp, mlir::Location loc);
@@ -176,8 +177,6 @@ mlir::LogicalResult ItaniumEHLowering::run() {
   // TODO(cir): Move these to the base class if they are also needed for MSVC.
   voidType = cir::VoidType::get(ctx);
   voidPtrType = cir::PointerType::get(voidType);
-  programVoidPtrType = cir::PointerType::get(
-      voidType, cir::CIRDataLayout(mod).getProgramAddrSpace(ctx));
   auto u8Type = cir::IntType::get(ctx, 8, /*isSigned=*/false);
   u8PtrType = cir::PointerType::get(u8Type);
   u32Type = cir::IntType::get(ctx, 32, /*isSigned=*/false);
@@ -292,14 +291,15 @@ void ItaniumEHLowering::ensureClangCallTerminate(mlir::Location loc) {
 /// Ensure the __cxa_throw runtime function is declared in the module.
 ///
 ///   void __cxa_throw(void *exception, void *type_info, void *dtor);
-///
-/// The destructor pointer uses the program address space.
-void ItaniumEHLowering::ensureCxaThrowDecl(mlir::Location loc) {
+void ItaniumEHLowering::ensureCxaThrowDecl(mlir::Location loc,
+                                           cir::PointerType exceptionPtrType,
+                                           cir::PointerType typeInfoType,
+                                           cir::PointerType dtorType) {
   if (cxaThrowFunc)
     return;
   auto throwFuncTy =
-      cir::FuncType::get({voidPtrType, voidPtrType, programVoidPtrType},
-                         voidType, /*isVarArg=*/false);
+      cir::FuncType::get({exceptionPtrType, typeInfoType, dtorType}, voidType,
+                         /*isVarArg=*/false);
   cxaThrowFunc =
       getOrCreateRuntimeFuncDecl(mod, loc, "__cxa_throw", throwFuncTy);
 }
@@ -959,7 +959,7 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
 
 /// Lower a cir.try_throw to a cir.try_call of __cxa_throw (or
 /// __cxa_rethrow for the no-operand rethrow form). Bitcast each typed pointer
-/// operand to the void pointer type required by the runtime function.
+/// operand to a void pointer in the same address space.
 mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
   // TODO(cir): set the runtime calling convention on the runtime calls below.
   assert(!cir::MissingFeatures::opFuncCallingConv());
@@ -977,19 +977,23 @@ mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
     return mlir::success();
   }
 
-  ensureCxaThrowDecl(loc);
-
-  auto castToVoidPtr = [&](mlir::Value value,
-                           cir::PointerType targetType) -> mlir::Value {
+  auto castToVoidPtr = [&](mlir::Value value) -> mlir::Value {
+    auto pointerType = mlir::cast<cir::PointerType>(value.getType());
+    auto targetType =
+        cir::PointerType::get(voidType, pointerType.getAddrSpace());
     if (value.getType() == targetType)
       return value;
     return cir::CastOp::create(builder, loc, targetType, cir::CastKind::bitcast,
                                value);
   };
 
-  mlir::Value exnPtr = castToVoidPtr(op.getExceptionPtr(), voidPtrType);
-  mlir::Value typeInfo = castToVoidPtr(op.getTypeInfo(), voidPtrType);
-  mlir::Value dtor = castToVoidPtr(op.getDtor(), programVoidPtrType);
+  mlir::Value exnPtr = castToVoidPtr(op.getExceptionPtr());
+  mlir::Value typeInfo = castToVoidPtr(op.getTypeInfo());
+  mlir::Value dtor = castToVoidPtr(op.getDtor());
+
+  ensureCxaThrowDecl(loc, mlir::cast<cir::PointerType>(exnPtr.getType()),
+                     mlir::cast<cir::PointerType>(typeInfo.getType()),
+                     mlir::cast<cir::PointerType>(dtor.getType()));
 
   cir::TryCallOp::create(
       builder, loc, mlir::FlatSymbolRefAttr::get(cxaThrowFunc), voidType,

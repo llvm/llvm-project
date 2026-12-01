@@ -5538,7 +5538,7 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
   auto fnTy = mlir::LLVM::LLVMFunctionType::get(
       voidTy, {exceptionPtr.getType(), typeInfo.getType(), dtor.getType()});
 
-  // Get or create `declare void @__cxa_throw(ptr, ptr, ptr)`.
+  // Get or create the __cxa_throw declaration with the operand pointer types.
   const llvm::StringRef fnName = "__cxa_throw";
   createLLVMFuncOpIfNotExist(rewriter, symbolTables, op, fnName, fnTy);
 
