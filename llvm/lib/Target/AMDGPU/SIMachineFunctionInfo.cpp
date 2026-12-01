@@ -575,7 +575,7 @@ bool SIMachineFunctionInfo::removeDeadFrameIndices(
     // stack ID.
     for (int I = MFI.getObjectIndexBegin(), E = MFI.getObjectIndexEnd(); I != E;
          ++I) {
-      if (!checkIndexInPrologEpilogSGPRSpills(I)) {
+      if (!MFI.isDeadObjectIndex(I) && !checkIndexInPrologEpilogSGPRSpills(I)) {
         if (MFI.getStackID(I) == TargetStackID::SGPRSpill) {
           MFI.setStackID(I, TargetStackID::Default);
           HaveSGPRToMemory = true;
