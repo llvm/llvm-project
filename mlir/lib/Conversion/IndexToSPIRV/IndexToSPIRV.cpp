@@ -385,10 +385,8 @@ void index::populateIndexToSPIRVPatterns(
 // ODS-Generated Definitions
 //===----------------------------------------------------------------------===//
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTINDEXTOSPIRVPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Pass Definition

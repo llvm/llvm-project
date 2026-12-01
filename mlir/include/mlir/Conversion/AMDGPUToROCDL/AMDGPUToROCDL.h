@@ -18,10 +18,12 @@ class LLVMTypeConverter;
 class RewritePatternSet;
 class TypeConverter;
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTAMDGPUTOROCDLPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Note: This function will also add conversions for the AMDGPU-specific
 /// address spaces and types, but those can be added separately using
 /// populateAMDGPUTypeAndAttributeConversions().
@@ -40,7 +42,6 @@ void populateCommonGPUTypeAndAttributeConversions(TypeConverter &typeConverter);
 /// amdgpu::AddressSpace::buffer_rsrc to ptr addrspace(8), and
 /// amdgpu::AddressSpace::fat_strided_buffer to ptr addrspace(9).
 void populateAMDGPUTypeAndAttributeConversions(TypeConverter &typeConverter);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_AMDGPUTOROCDL_AMDGPUTOROCDL_H_

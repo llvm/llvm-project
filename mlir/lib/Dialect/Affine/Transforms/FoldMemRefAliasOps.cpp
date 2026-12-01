@@ -21,12 +21,8 @@
 #include "mlir/IR/AffineMap.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_AFFINEFOLDMEMREFALIASOPS
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::affine;

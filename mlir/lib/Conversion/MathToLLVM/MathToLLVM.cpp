@@ -26,10 +26,8 @@
 
 #include "llvm/ADT/FloatingPointMode.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTMATHTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
