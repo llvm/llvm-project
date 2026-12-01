@@ -648,14 +648,15 @@ static void dropDeadSymbols(Module &Mod, const GVSummaryMapTy &DefinedGlobals,
   }
 }
 
-static Error thinBackendImpl(
-    const Config &Conf, unsigned Task, AddStreamFn AddStream, Module &Mod,
-    const ModuleSummaryIndex &CombinedIndex,
-    const FunctionImporter::ImportMapTy &ImportList,
-    const GVSummaryMapTy &DefinedGlobals,
-    MapVector<StringRef, BitcodeModule> *ModuleMap, bool CodeGenOnly,
-    ArrayRef<StringRef> BitcodeLibFuncs, AddStreamFn IRAddStream,
-    const std::vector<uint8_t> &CmdArgs, bool SectionsAlreadySet) {
+static Error
+thinBackendImpl(const Config &Conf, unsigned Task, AddStreamFn AddStream,
+                Module &Mod, const ModuleSummaryIndex &CombinedIndex,
+                const FunctionImporter::ImportMapTy &ImportList,
+                const GVSummaryMapTy &DefinedGlobals,
+                MapVector<StringRef, BitcodeModule> *ModuleMap,
+                bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
+                AddStreamFn IRAddStream, const std::vector<uint8_t> &CmdArgs,
+                bool SectionsAlreadySet) {
   llvm::TimeTraceScope timeScope("Thin backend", Mod.getModuleIdentifier());
   Expected<const Target *> TOrErr = initAndLookupTarget(Conf, Mod);
   if (!TOrErr)
