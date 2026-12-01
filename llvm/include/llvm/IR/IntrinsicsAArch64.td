@@ -1559,12 +1559,17 @@ class AdvSIMD_SVE_3SVBoolArg_Intrinsic<list<IntrinsicProperty> Attrs = []>
   : DefaultAttrsIntrinsic<[llvm_nxv16i1_ty],
                           [llvm_nxv16i1_ty, llvm_nxv16i1_ty],
                           !listconcat(Attrs, [IntrNoMem])>;
-
-class AdvSIMD_SVE_Reduce_Intrinsic<list<IntrinsicProperty> Attrs = []>
+  
+class AdvSIMD_SVE_Reduce_Intrinsic<list<IntrinsicProperty> Attrs = [], LLVMType DataTy = llvm_anyvector_ty>
   : DefaultAttrsIntrinsic<[LLVMVectorElementType<0>],
-              [LLVMScalarOrSameVectorWidth<0, llvm_i1_ty>,
-               llvm_anyvector_ty],
+              [LLVMScalarOrSameVectorWidth<0, llvm_i1_ty>, DataTy],
               !listconcat(Attrs, [IntrNoMem])>;
+
+class AdvSIMD_SVE_Float_Reduce_Intrinsic<list<IntrinsicProperty> Attrs = []>
+  : AdvSIMD_SVE_Reduce_Intrinsic<Attrs, llvm_any_vector_float_ty>;
+
+class AdvSIMD_SVE_Int_Reduce_Intrinsic<list<IntrinsicProperty> Attrs = []>
+  : AdvSIMD_SVE_Reduce_Intrinsic<Attrs, llvm_any_vector_int_ty>;
 
 class AdvSIMD_SVE_V128_Reduce_Intrinsic<list<IntrinsicProperty> Attrs = []>
   : DefaultAttrsIntrinsic<[llvm_anyvector_ty],
@@ -1872,14 +1877,14 @@ def int_aarch64_sve_mls_lane   : AdvSIMD_3VectorArgIndexed_Intrinsic<[IntrSpecul
 def int_aarch64_sve_saddv      : AdvSIMD_SVE_SADDV_Reduce_Intrinsic<[IntrSpeculatable]>;
 def int_aarch64_sve_uaddv      : AdvSIMD_SVE_SADDV_Reduce_Intrinsic<[IntrSpeculatable]>;
 
-def int_aarch64_sve_smaxv      : AdvSIMD_SVE_Reduce_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_umaxv      : AdvSIMD_SVE_Reduce_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_sminv      : AdvSIMD_SVE_Reduce_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_uminv      : AdvSIMD_SVE_Reduce_Intrinsic<[IntrSpeculatable]>;
+def int_aarch64_sve_smaxv      : AdvSIMD_SVE_Int_Reduce_Intrinsic<[IntrSpeculatable]>;
+def int_aarch64_sve_umaxv      : AdvSIMD_SVE_Int_Reduce_Intrinsic<[IntrSpeculatable]>;
+def int_aarch64_sve_sminv      : AdvSIMD_SVE_Int_Reduce_Intrinsic<[IntrSpeculatable]>;
+def int_aarch64_sve_uminv      : AdvSIMD_SVE_Int_Reduce_Intrinsic<[IntrSpeculatable]>;
 
-def int_aarch64_sve_orv        : AdvSIMD_SVE_Reduce_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_eorv       : AdvSIMD_SVE_Reduce_Intrinsic<[IntrSpeculatable]>;
-def int_aarch64_sve_andv       : AdvSIMD_SVE_Reduce_Intrinsic<[IntrSpeculatable]>;
+def int_aarch64_sve_orv        : AdvSIMD_SVE_Int_Reduce_Intrinsic<[IntrSpeculatable]>;
+def int_aarch64_sve_eorv       : AdvSIMD_SVE_Int_Reduce_Intrinsic<[IntrSpeculatable]>;
+def int_aarch64_sve_andv       : AdvSIMD_SVE_Int_Reduce_Intrinsic<[IntrSpeculatable]>;
 
 def int_aarch64_sve_abs : AdvSIMD_Merged1VectorArg_Intrinsic<[IntrSpeculatable]>;
 def int_aarch64_sve_neg : AdvSIMD_Merged1VectorArg_Intrinsic<[IntrSpeculatable]>;
@@ -2216,11 +2221,11 @@ def int_aarch64_sve_ftssel_x   : AdvSIMD_SVE_TSMUL_Intrinsic;
 //
 
 def int_aarch64_sve_fadda   : AdvSIMD_SVE_ReduceWithInit_Intrinsic;
-def int_aarch64_sve_faddv   : AdvSIMD_SVE_Reduce_Intrinsic;
-def int_aarch64_sve_fmaxv   : AdvSIMD_SVE_Reduce_Intrinsic;
-def int_aarch64_sve_fmaxnmv : AdvSIMD_SVE_Reduce_Intrinsic;
-def int_aarch64_sve_fminv   : AdvSIMD_SVE_Reduce_Intrinsic;
-def int_aarch64_sve_fminnmv : AdvSIMD_SVE_Reduce_Intrinsic;
+def int_aarch64_sve_faddv   : AdvSIMD_SVE_Float_Reduce_Intrinsic;
+def int_aarch64_sve_fmaxv   : AdvSIMD_SVE_Float_Reduce_Intrinsic;
+def int_aarch64_sve_fmaxnmv : AdvSIMD_SVE_Float_Reduce_Intrinsic;
+def int_aarch64_sve_fminv   : AdvSIMD_SVE_Float_Reduce_Intrinsic;
+def int_aarch64_sve_fminnmv : AdvSIMD_SVE_Float_Reduce_Intrinsic;
 
 def int_aarch64_sve_faddqv   : AdvSIMD_SVE_V128_Reduce_Intrinsic;
 def int_aarch64_sve_fmaxnmqv : AdvSIMD_SVE_V128_Reduce_Intrinsic;
@@ -4419,10 +4424,10 @@ let TargetPrefix = "aarch64" in {
   def int_aarch64_sve_fminmginm_u : AdvSIMD_Pred2VectorArg_Intrinsic;
 
   // recursive pairwise maximum/minimum reductions
-  def int_aarch64_sve_fmaxmgv    : AdvSIMD_SVE_Reduce_Intrinsic;
-  def int_aarch64_sve_fminmgv    : AdvSIMD_SVE_Reduce_Intrinsic;
-  def int_aarch64_sve_fmaxinmv   : AdvSIMD_SVE_Reduce_Intrinsic;
-  def int_aarch64_sve_fmininmv   : AdvSIMD_SVE_Reduce_Intrinsic;
-  def int_aarch64_sve_fmaxmginmv : AdvSIMD_SVE_Reduce_Intrinsic;
-  def int_aarch64_sve_fminmginmv : AdvSIMD_SVE_Reduce_Intrinsic;
+  def int_aarch64_sve_fmaxmgv    : AdvSIMD_SVE_Float_Reduce_Intrinsic;
+  def int_aarch64_sve_fminmgv    : AdvSIMD_SVE_Float_Reduce_Intrinsic;
+  def int_aarch64_sve_fmaxinmv   : AdvSIMD_SVE_Float_Reduce_Intrinsic;
+  def int_aarch64_sve_fmininmv   : AdvSIMD_SVE_Float_Reduce_Intrinsic;
+  def int_aarch64_sve_fmaxmginmv : AdvSIMD_SVE_Float_Reduce_Intrinsic;
+  def int_aarch64_sve_fminmginmv : AdvSIMD_SVE_Float_Reduce_Intrinsic;
 }
