@@ -147,13 +147,11 @@ void FixPhis(BasicBlock *SuccBB, BasicBlock *OrigBB, BasicBlock *NewBB,
   }
 }
 
-/// Create a new leaf block for the binary lookup tree. It checks if the
-/// switch's value == the case's value. If not, then it jumps to the default
-/// branch. At this point in the tree, the value can't be another valid case
-/// value, so the jump to the "default" branch is warranted.
+/// Create a block that branches to Leaf.BB if Val is in the case range
+/// or to FalseSucc otherwise.
 BasicBlock *NewLeafBlock(CaseRange &Leaf, Value *Val, ConstantInt *LowerBound,
                          ConstantInt *UpperBound, BasicBlock *OrigBlock,
-                         BasicBlock *Default) {
+                         BasicBlock *FalseSucc) {
   Function *F = OrigBlock->getParent();
   BasicBlock *NewLeaf = BasicBlock::Create(Val->getContext(), "LeafBlock");
   F->insert(++OrigBlock->getIterator(), NewLeaf);
@@ -191,10 +189,10 @@ BasicBlock *NewLeafBlock(CaseRange &Leaf, Value *Val, ConstantInt *LowerBound,
 
   // Make the conditional branch...
   BasicBlock *Succ = Leaf.BB;
-  CondBrInst::Create(Comp, Succ, Default, NewLeaf);
+  CondBrInst::Create(Comp, Succ, FalseSucc, NewLeaf);
 
-  // Update the PHI incoming value/block for the default.
-  for (auto &I : Default->phis()) {
+  // Update the PHIs on the false edge.
+  for (auto &I : FalseSucc->phis()) {
     PHINode *PN = cast<PHINode>(&I);
     auto *V = PN->getIncomingValueForBlock(OrigBlock);
     PN->addIncoming(V, NewLeaf);
@@ -273,6 +271,16 @@ BasicBlock *SwitchConvert(CaseItr Begin, CaseItr End, ConstantInt *LowerBound,
     IntRange Gap = {GapLow, GapHigh};
     if (GapHigh.sge(GapLow) && IsInRanges(Gap, UnreachableRanges))
       NewUpperBound = LHS.back().High;
+  }
+
+  // Skip the pivot when both singleton leaves would still need a comparison.
+  if (Size == 2 && Begin->Low == Begin->High && Pivot.Low == Pivot.High &&
+      (Begin->Low != LowerBound || Begin->High != NewUpperBound) &&
+      Pivot.High != UpperBound) {
+    BasicBlock *SecondLeaf =
+        NewLeafBlock(Pivot, Val, LowerBound, UpperBound, OrigBlock, Default);
+    return NewLeafBlock(*Begin, Val, LowerBound, UpperBound, OrigBlock,
+                        SecondLeaf);
   }
 
   LLVM_DEBUG(dbgs() << "LHS Bounds ==> [" << LowerBound->getValue() << ", "

@@ -12,179 +12,145 @@ define void @my_func(i32 %0) {
 ; IR-SAME: i32 [[TMP0:%.*]]) {
 ; IR-NEXT:  [[ENTRY:.*:]]
 ; IR-NEXT:    [[TMP1:%.*]] = load i32, ptr addrspace(4) null, align 8
-; IR-NEXT:    br label %[[NODEBLOCK:.*]]
-; IR:       [[NODEBLOCK]]:
-; IR-NEXT:    [[PIVOT:%.*]] = icmp sge i32 [[TMP1]], 1
-; IR-NEXT:    br i1 [[PIVOT]], label %[[LEAFBLOCK1:.*]], label %[[FLOW:.*]]
+; IR-NEXT:    br label %[[LEAFBLOCK1:.*]]
 ; IR:       [[LEAFBLOCK1]]:
-; IR-NEXT:    [[SWITCHLEAF2:%.*]] = icmp ne i32 [[TMP1]], 1
+; IR-NEXT:    [[SWITCHLEAF2:%.*]] = icmp ne i32 [[TMP1]], 0
+; IR-NEXT:    br i1 [[SWITCHLEAF2]], label %[[LEAFBLOCK:.*]], label %[[FLOW:.*]]
+; IR:       [[LEAFBLOCK]]:
+; IR-NEXT:    [[SWITCHLEAF:%.*]] = icmp ne i32 [[TMP1]], 1
 ; IR-NEXT:    br label %[[FLOW]]
 ; IR:       [[FLOW]]:
-; IR-NEXT:    [[TMP2:%.*]] = phi i1 [ [[SWITCHLEAF2]], %[[LEAFBLOCK1]] ], [ false, %[[NODEBLOCK]] ]
-; IR-NEXT:    [[TMP3:%.*]] = phi i1 [ false, %[[LEAFBLOCK1]] ], [ true, %[[NODEBLOCK]] ]
-; IR-NEXT:    br i1 [[TMP3]], label %[[LEAFBLOCK:.*]], label %[[FLOW11:.*]]
-; IR:       [[LEAFBLOCK]]:
-; IR-NEXT:    [[SWITCHLEAF:%.*]] = icmp eq i32 [[TMP1]], 0
-; IR-NEXT:    br i1 [[SWITCHLEAF]], label %[[SW_BB2:.*]], label %[[FLOW12:.*]]
-; IR:       [[FLOW11]]:
-; IR-NEXT:    [[TMP4:%.*]] = phi i1 [ [[TMP9:%.*]], %[[FLOW12]] ], [ false, %[[FLOW]] ]
-; IR-NEXT:    [[TMP5:%.*]] = phi i1 [ [[TMP10:%.*]], %[[FLOW12]] ], [ [[TMP2]], %[[FLOW]] ]
+; IR-NEXT:    [[TMP2:%.*]] = phi i1 [ [[SWITCHLEAF]], %[[LEAFBLOCK]] ], [ false, %[[LEAFBLOCK1]] ]
+; IR-NEXT:    [[TMP3:%.*]] = phi i1 [ false, %[[LEAFBLOCK]] ], [ true, %[[LEAFBLOCK1]] ]
+; IR-NEXT:    br i1 [[TMP3]], label %[[SW_BB2:.*]], label %[[FLOW1:.*]]
+; IR:       [[SW_BB2]]:
+; IR-NEXT:    br label %[[LEAFBLOCK5:.*]]
+; IR:       [[FLOW1]]:
+; IR-NEXT:    [[TMP4:%.*]] = phi i1 [ [[TMP17:%.*]], %[[FLOW3:.*]] ], [ false, %[[FLOW]] ]
+; IR-NEXT:    [[TMP5:%.*]] = phi i1 [ [[TMP18:%.*]], %[[FLOW3]] ], [ [[TMP2]], %[[FLOW]] ]
 ; IR-NEXT:    [[TMP6:%.*]] = call { i1, i64 } @llvm.amdgcn.if.i64(i1 [[TMP5]])
 ; IR-NEXT:    [[TMP7:%.*]] = extractvalue { i1, i64 } [[TMP6]], 0
 ; IR-NEXT:    [[TMP8:%.*]] = extractvalue { i1, i64 } [[TMP6]], 1
-; IR-NEXT:    br i1 [[TMP7]], label %[[DO_BODY:.*]], label %[[FLOW17:.*]]
-; IR:       [[SW_BB2]]:
-; IR-NEXT:    br label %[[NODEBLOCK7:.*]]
-; IR:       [[FLOW12]]:
-; IR-NEXT:    [[TMP9]] = phi i1 [ [[TMP24:%.*]], %[[FLOW15:.*]] ], [ false, %[[LEAFBLOCK]] ]
-; IR-NEXT:    [[TMP10]] = phi i1 [ [[TMP25:%.*]], %[[FLOW15]] ], [ true, %[[LEAFBLOCK]] ]
-; IR-NEXT:    br label %[[FLOW11]]
-; IR:       [[NODEBLOCK7]]:
-; IR-NEXT:    [[PIVOT8:%.*]] = icmp sge i32 [[TMP0]], 2
-; IR-NEXT:    [[TMP11:%.*]] = call { i1, i64 } @llvm.amdgcn.if.i64(i1 [[PIVOT8]])
-; IR-NEXT:    [[TMP12:%.*]] = extractvalue { i1, i64 } [[TMP11]], 0
-; IR-NEXT:    [[TMP13:%.*]] = extractvalue { i1, i64 } [[TMP11]], 1
-; IR-NEXT:    br i1 [[TMP12]], label %[[LEAFBLOCK5:.*]], label %[[FLOW13:.*]]
+; IR-NEXT:    br i1 [[TMP7]], label %[[DO_BODY:.*]], label %[[FLOW5:.*]]
 ; IR:       [[LEAFBLOCK5]]:
-; IR-NEXT:    [[SWITCHLEAF6:%.*]] = icmp eq i32 [[TMP0]], 2
-; IR-NEXT:    br label %[[FLOW13]]
-; IR:       [[FLOW13]]:
-; IR-NEXT:    [[TMP14:%.*]] = phi i1 [ true, %[[LEAFBLOCK5]] ], [ false, %[[NODEBLOCK7]] ]
-; IR-NEXT:    [[TMP15:%.*]] = phi i1 [ [[SWITCHLEAF6]], %[[LEAFBLOCK5]] ], [ false, %[[NODEBLOCK7]] ]
-; IR-NEXT:    [[TMP16:%.*]] = call { i1, i64 } @llvm.amdgcn.else.i64.i64(i64 [[TMP13]])
-; IR-NEXT:    [[TMP17:%.*]] = extractvalue { i1, i64 } [[TMP16]], 0
-; IR-NEXT:    [[TMP18:%.*]] = extractvalue { i1, i64 } [[TMP16]], 1
-; IR-NEXT:    br i1 [[TMP17]], label %[[LEAFBLOCK3:.*]], label %[[FLOW14:.*]]
+; IR-NEXT:    [[SWITCHLEAF6:%.*]] = icmp ne i32 [[TMP0]], 0
+; IR-NEXT:    [[TMP9:%.*]] = call { i1, i64 } @llvm.amdgcn.if.i64(i1 [[SWITCHLEAF6]])
+; IR-NEXT:    [[TMP10:%.*]] = extractvalue { i1, i64 } [[TMP9]], 0
+; IR-NEXT:    [[TMP11:%.*]] = extractvalue { i1, i64 } [[TMP9]], 1
+; IR-NEXT:    br i1 [[TMP10]], label %[[LEAFBLOCK3:.*]], label %[[FLOW2:.*]]
 ; IR:       [[LEAFBLOCK3]]:
-; IR-NEXT:    [[SWITCHLEAF4:%.*]] = icmp eq i32 [[TMP0]], 0
-; IR-NEXT:    [[SWITCHLEAF4_INV:%.*]] = xor i1 [[SWITCHLEAF4]], true
-; IR-NEXT:    br label %[[FLOW14]]
-; IR:       [[FLOW14]]:
-; IR-NEXT:    [[TMP19:%.*]] = phi i1 [ [[SWITCHLEAF4_INV]], %[[LEAFBLOCK3]] ], [ [[TMP14]], %[[FLOW13]] ]
-; IR-NEXT:    [[TMP20:%.*]] = phi i1 [ [[SWITCHLEAF4]], %[[LEAFBLOCK3]] ], [ [[TMP15]], %[[FLOW13]] ]
-; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP18]])
-; IR-NEXT:    [[TMP21:%.*]] = call { i1, i64 } @llvm.amdgcn.if.i64(i1 [[TMP20]])
-; IR-NEXT:    [[TMP22:%.*]] = extractvalue { i1, i64 } [[TMP21]], 0
-; IR-NEXT:    [[TMP23:%.*]] = extractvalue { i1, i64 } [[TMP21]], 1
-; IR-NEXT:    br i1 [[TMP22]], label %[[LAND_LHS_TRUE_I:.*]], label %[[FLOW15]]
+; IR-NEXT:    [[SWITCHLEAF4:%.*]] = icmp eq i32 [[TMP0]], 2
+; IR-NEXT:    br label %[[FLOW2]]
+; IR:       [[FLOW2]]:
+; IR-NEXT:    [[TMP12:%.*]] = phi i1 [ true, %[[LEAFBLOCK3]] ], [ [[TMP2]], %[[LEAFBLOCK5]] ]
+; IR-NEXT:    [[TMP13:%.*]] = phi i1 [ [[SWITCHLEAF4]], %[[LEAFBLOCK3]] ], [ true, %[[LEAFBLOCK5]] ]
+; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP11]])
+; IR-NEXT:    [[TMP14:%.*]] = call { i1, i64 } @llvm.amdgcn.if.i64(i1 [[TMP13]])
+; IR-NEXT:    [[TMP15:%.*]] = extractvalue { i1, i64 } [[TMP14]], 0
+; IR-NEXT:    [[TMP16:%.*]] = extractvalue { i1, i64 } [[TMP14]], 1
+; IR-NEXT:    br i1 [[TMP15]], label %[[LAND_LHS_TRUE_I:.*]], label %[[FLOW3]]
 ; IR:       [[LAND_LHS_TRUE_I]]:
-; IR-NEXT:    br label %[[LEAFBLOCK9:.*]]
-; IR:       [[FLOW15]]:
-; IR-NEXT:    [[TMP24]] = phi i1 [ [[TMP29:%.*]], %[[FLOW16:.*]] ], [ false, %[[FLOW14]] ]
-; IR-NEXT:    [[TMP25]] = phi i1 [ [[TMP30:%.*]], %[[FLOW16]] ], [ [[TMP19]], %[[FLOW14]] ]
-; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP23]])
-; IR-NEXT:    br label %[[FLOW12]]
-; IR:       [[LEAFBLOCK9]]:
-; IR-NEXT:    [[SWITCHLEAF10:%.*]] = icmp sgt i32 [[TMP0]], 1
-; IR-NEXT:    [[TMP26:%.*]] = call { i1, i64 } @llvm.amdgcn.if.i64(i1 [[SWITCHLEAF10]])
-; IR-NEXT:    [[TMP27:%.*]] = extractvalue { i1, i64 } [[TMP26]], 0
-; IR-NEXT:    [[TMP28:%.*]] = extractvalue { i1, i64 } [[TMP26]], 1
-; IR-NEXT:    br i1 [[TMP27]], label %[[DO_BODY_I_I_I_I:.*]], label %[[FLOW16]]
+; IR-NEXT:    br label %[[LEAFBLOCK7:.*]]
+; IR:       [[FLOW3]]:
+; IR-NEXT:    [[TMP17]] = phi i1 [ [[TMP22:%.*]], %[[FLOW4:.*]] ], [ false, %[[FLOW2]] ]
+; IR-NEXT:    [[TMP18]] = phi i1 [ [[TMP23:%.*]], %[[FLOW4]] ], [ [[TMP12]], %[[FLOW2]] ]
+; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP16]])
+; IR-NEXT:    br label %[[FLOW1]]
+; IR:       [[LEAFBLOCK7]]:
+; IR-NEXT:    [[SWITCHLEAF8:%.*]] = icmp sgt i32 [[TMP0]], 1
+; IR-NEXT:    [[TMP19:%.*]] = call { i1, i64 } @llvm.amdgcn.if.i64(i1 [[SWITCHLEAF8]])
+; IR-NEXT:    [[TMP20:%.*]] = extractvalue { i1, i64 } [[TMP19]], 0
+; IR-NEXT:    [[TMP21:%.*]] = extractvalue { i1, i64 } [[TMP19]], 1
+; IR-NEXT:    br i1 [[TMP20]], label %[[DO_BODY_I_I_I_I:.*]], label %[[FLOW4]]
 ; IR:       [[DO_BODY_I_I_I_I]]:
 ; IR-NEXT:    tail call fastcc void null()
-; IR-NEXT:    br label %[[FLOW16]]
-; IR:       [[FLOW16]]:
-; IR-NEXT:    [[TMP29]] = phi i1 [ true, %[[DO_BODY_I_I_I_I]] ], [ false, %[[LEAFBLOCK9]] ]
-; IR-NEXT:    [[TMP30]] = phi i1 [ false, %[[DO_BODY_I_I_I_I]] ], [ true, %[[LEAFBLOCK9]] ]
-; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP28]])
-; IR-NEXT:    br label %[[FLOW15]]
+; IR-NEXT:    br label %[[FLOW4]]
+; IR:       [[FLOW4]]:
+; IR-NEXT:    [[TMP22]] = phi i1 [ true, %[[DO_BODY_I_I_I_I]] ], [ false, %[[LEAFBLOCK7]] ]
+; IR-NEXT:    [[TMP23]] = phi i1 [ false, %[[DO_BODY_I_I_I_I]] ], [ true, %[[LEAFBLOCK7]] ]
+; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP21]])
+; IR-NEXT:    br label %[[FLOW3]]
 ; IR:       [[DO_BODY]]:
 ; IR-NEXT:    tail call fastcc void null()
-; IR-NEXT:    br label %[[FLOW17]]
-; IR:       [[FLOW17]]:
-; IR-NEXT:    [[TMP31:%.*]] = phi i1 [ true, %[[DO_BODY]] ], [ [[TMP4]], %[[FLOW11]] ]
+; IR-NEXT:    br label %[[FLOW5]]
+; IR:       [[FLOW5]]:
+; IR-NEXT:    [[TMP24:%.*]] = phi i1 [ true, %[[DO_BODY]] ], [ [[TMP4]], %[[FLOW1]] ]
 ; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP8]])
-; IR-NEXT:    [[TMP32:%.*]] = call { i1, i64 } @llvm.amdgcn.if.i64(i1 [[TMP31]])
-; IR-NEXT:    [[TMP33:%.*]] = extractvalue { i1, i64 } [[TMP32]], 0
-; IR-NEXT:    [[TMP34:%.*]] = extractvalue { i1, i64 } [[TMP32]], 1
-; IR-NEXT:    br i1 [[TMP33]], label %[[UNIFIEDUNREACHABLEBLOCK:.*]], label %[[UNIFIEDRETURNBLOCK:.*]]
+; IR-NEXT:    [[TMP25:%.*]] = call { i1, i64 } @llvm.amdgcn.if.i64(i1 [[TMP24]])
+; IR-NEXT:    [[TMP26:%.*]] = extractvalue { i1, i64 } [[TMP25]], 0
+; IR-NEXT:    [[TMP27:%.*]] = extractvalue { i1, i64 } [[TMP25]], 1
+; IR-NEXT:    br i1 [[TMP26]], label %[[UNIFIEDUNREACHABLEBLOCK:.*]], label %[[UNIFIEDRETURNBLOCK:.*]]
 ; IR:       [[UNIFIEDUNREACHABLEBLOCK]]:
 ; IR-NEXT:    call void @llvm.amdgcn.unreachable()
 ; IR-NEXT:    br label %[[UNIFIEDRETURNBLOCK]]
 ; IR:       [[UNIFIEDRETURNBLOCK]]:
-; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP34]])
+; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP27]])
 ; IR-NEXT:    ret void
 ;
 ; GCN-LABEL: my_func:
 ; GCN:       ; %bb.0: ; %entry
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    s_mov_b64 s[4:5], 0
-; GCN-NEXT:    s_load_dword s10, s[4:5], 0x0
-; GCN-NEXT:    s_mov_b64 s[8:9], -1
 ; GCN-NEXT:    s_mov_b64 s[6:7], 0
+; GCN-NEXT:    s_load_dword s4, s[6:7], 0x0
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-; GCN-NEXT:    s_cmp_lt_i32 s10, 1
-; GCN-NEXT:    s_cbranch_scc1 .LBB0_7
-; GCN-NEXT:  ; %bb.1: ; %LeafBlock1
-; GCN-NEXT:    s_cmp_lg_u32 s10, 1
+; GCN-NEXT:    s_cmp_eq_u32 s4, 0
+; GCN-NEXT:    s_cbranch_scc1 .LBB0_2
+; GCN-NEXT:  ; %bb.1: ; %LeafBlock
+; GCN-NEXT:    s_cmp_lg_u32 s4, 1
 ; GCN-NEXT:    s_mov_b64 s[8:9], 0
-; GCN-NEXT:    s_cselect_b64 s[6:7], -1, 0
+; GCN-NEXT:    s_cselect_b64 s[4:5], -1, 0
 ; GCN-NEXT:    s_and_b64 s[8:9], s[8:9], exec
-; GCN-NEXT:    s_cbranch_scc1 .LBB0_8
-; GCN-NEXT:  .LBB0_2: ; %Flow11
-; GCN-NEXT:    s_and_saveexec_b64 s[8:9], s[6:7]
-; GCN-NEXT:  .LBB0_3: ; %do.body
-; GCN-NEXT:    s_or_b64 s[4:5], s[4:5], exec
-; GCN-NEXT:  .LBB0_4: ; %Flow17
-; GCN-NEXT:    s_or_b64 exec, exec, s[8:9]
-; GCN-NEXT:    s_and_saveexec_b64 s[6:7], s[4:5]
-; GCN-NEXT:  ; %bb.5: ; %UnifiedUnreachableBlock
-; GCN-NEXT:    ; divergent unreachable
-; GCN-NEXT:  ; %bb.6: ; %UnifiedReturnBlock
-; GCN-NEXT:    s_or_b64 exec, exec, s[6:7]
-; GCN-NEXT:    s_setpc_b64 s[30:31]
-; GCN-NEXT:  .LBB0_7: ; %Flow
-; GCN-NEXT:    s_and_b64 s[8:9], s[8:9], exec
-; GCN-NEXT:    s_cbranch_scc0 .LBB0_2
-; GCN-NEXT:  .LBB0_8: ; %LeafBlock
-; GCN-NEXT:    s_cmp_eq_u32 s10, 0
-; GCN-NEXT:    s_cbranch_scc1 .LBB0_10
-; GCN-NEXT:  ; %bb.9:
-; GCN-NEXT:    s_mov_b64 s[6:7], -1
-; GCN-NEXT:    s_and_saveexec_b64 s[8:9], s[6:7]
-; GCN-NEXT:    s_cbranch_execnz .LBB0_3
-; GCN-NEXT:    s_branch .LBB0_4
-; GCN-NEXT:  .LBB0_10: ; %NodeBlock7
-; GCN-NEXT:    v_cmp_lt_i32_e32 vcc, 1, v0
-; GCN-NEXT:    s_mov_b64 s[10:11], 0
-; GCN-NEXT:    s_mov_b64 s[6:7], 0
-; GCN-NEXT:    s_and_saveexec_b64 s[4:5], vcc
-; GCN-NEXT:    s_xor_b64 s[4:5], exec, s[4:5]
-; GCN-NEXT:  ; %bb.11: ; %LeafBlock5
-; GCN-NEXT:    s_mov_b64 s[6:7], exec
-; GCN-NEXT:    v_cmp_eq_u32_e64 s[10:11], 2, v0
-; GCN-NEXT:  ; %bb.12: ; %Flow13
-; GCN-NEXT:    s_andn2_saveexec_b64 s[8:9], s[4:5]
-; GCN-NEXT:  ; %bb.13: ; %LeafBlock3
-; GCN-NEXT:    v_cmp_ne_u32_e64 s[4:5], 0, v0
-; GCN-NEXT:    s_andn2_b64 s[6:7], s[6:7], exec
-; GCN-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v0
-; GCN-NEXT:    s_or_b64 s[6:7], s[6:7], s[4:5]
-; GCN-NEXT:    s_andn2_b64 s[4:5], s[10:11], exec
-; GCN-NEXT:    s_or_b64 s[10:11], s[4:5], vcc
-; GCN-NEXT:  ; %bb.14: ; %Flow14
-; GCN-NEXT:    s_or_b64 exec, exec, s[8:9]
+; GCN-NEXT:    s_cbranch_scc1 .LBB0_3
+; GCN-NEXT:    s_branch .LBB0_9
+; GCN-NEXT:  .LBB0_2:
+; GCN-NEXT:    s_mov_b64 s[8:9], -1
 ; GCN-NEXT:    s_mov_b64 s[4:5], 0
+; GCN-NEXT:    s_and_b64 s[8:9], s[8:9], exec
+; GCN-NEXT:    s_cbranch_scc0 .LBB0_9
+; GCN-NEXT:  .LBB0_3: ; %LeafBlock5
+; GCN-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
+; GCN-NEXT:    s_mov_b64 s[10:11], -1
+; GCN-NEXT:    s_and_saveexec_b64 s[6:7], vcc
+; GCN-NEXT:  ; %bb.4: ; %LeafBlock3
+; GCN-NEXT:    v_cmp_eq_u32_e32 vcc, 2, v0
+; GCN-NEXT:    s_or_b64 s[4:5], s[4:5], exec
+; GCN-NEXT:    s_orn2_b64 s[10:11], vcc, exec
+; GCN-NEXT:  ; %bb.5: ; %Flow10
+; GCN-NEXT:    s_or_b64 exec, exec, s[6:7]
+; GCN-NEXT:    s_mov_b64 s[6:7], 0
 ; GCN-NEXT:    s_and_saveexec_b64 s[8:9], s[10:11]
-; GCN-NEXT:    s_cbranch_execz .LBB0_18
-; GCN-NEXT:  ; %bb.15: ; %LeafBlock9
+; GCN-NEXT:    s_cbranch_execz .LBB0_14
+; GCN-NEXT:  ; %bb.6: ; %LeafBlock7
 ; GCN-NEXT:    v_cmp_lt_i32_e32 vcc, 1, v0
 ; GCN-NEXT:    s_mov_b64 s[10:11], -1
 ; GCN-NEXT:    s_and_saveexec_b64 s[12:13], vcc
-; GCN-NEXT:  ; %bb.16: ; %do.body.i.i.i.i
-; GCN-NEXT:    s_mov_b64 s[4:5], exec
+; GCN-NEXT:  ; %bb.7: ; %do.body.i.i.i.i
+; GCN-NEXT:    s_mov_b64 s[6:7], exec
 ; GCN-NEXT:    s_xor_b64 s[10:11], exec, -1
-; GCN-NEXT:  ; %bb.17: ; %Flow16
+; GCN-NEXT:  ; %bb.8: ; %Flow12
 ; GCN-NEXT:    s_or_b64 exec, exec, s[12:13]
-; GCN-NEXT:    s_andn2_b64 s[6:7], s[6:7], exec
+; GCN-NEXT:    s_andn2_b64 s[4:5], s[4:5], exec
 ; GCN-NEXT:    s_and_b64 s[10:11], s[10:11], exec
-; GCN-NEXT:    s_and_b64 s[4:5], s[4:5], exec
-; GCN-NEXT:    s_or_b64 s[6:7], s[6:7], s[10:11]
-; GCN-NEXT:  .LBB0_18: ; %Flow15
+; GCN-NEXT:    s_and_b64 s[6:7], s[6:7], exec
+; GCN-NEXT:    s_or_b64 s[4:5], s[4:5], s[10:11]
 ; GCN-NEXT:    s_or_b64 exec, exec, s[8:9]
-; GCN-NEXT:    s_and_saveexec_b64 s[8:9], s[6:7]
-; GCN-NEXT:    s_cbranch_execnz .LBB0_3
-; GCN-NEXT:    s_branch .LBB0_4
+; GCN-NEXT:  .LBB0_9: ; %Flow9
+; GCN-NEXT:    s_and_saveexec_b64 s[8:9], s[4:5]
+; GCN-NEXT:  .LBB0_10: ; %do.body
+; GCN-NEXT:    s_or_b64 s[6:7], s[6:7], exec
+; GCN-NEXT:  .LBB0_11: ; %Flow13
+; GCN-NEXT:    s_or_b64 exec, exec, s[8:9]
+; GCN-NEXT:    s_and_saveexec_b64 s[4:5], s[6:7]
+; GCN-NEXT:  ; %bb.12: ; %UnifiedUnreachableBlock
+; GCN-NEXT:    ; divergent unreachable
+; GCN-NEXT:  ; %bb.13: ; %UnifiedReturnBlock
+; GCN-NEXT:    s_or_b64 exec, exec, s[4:5]
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+; GCN-NEXT:  .LBB0_14: ; %Flow11
+; GCN-NEXT:    s_or_b64 exec, exec, s[8:9]
+; GCN-NEXT:    s_and_saveexec_b64 s[8:9], s[4:5]
+; GCN-NEXT:    s_cbranch_execnz .LBB0_10
+; GCN-NEXT:    s_branch .LBB0_11
 entry:
   %1 = load i32, ptr addrspace(4) null, align 8
   switch i32 %1, label %do.body [
