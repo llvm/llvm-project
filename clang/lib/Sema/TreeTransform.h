@@ -13735,6 +13735,7 @@ StmtResult TreeTransform<Derived>::TransformUnresolvedSYCLKernelCallStmt(
          "SYCL kernel name type should not be dependent here");
   QualType InfoType = SemaRef.SYCL().GetSYCLKernelInfoClassSpecializationType(
       SKEPAttr->getKernelName());
+  (void)InfoType;
   assert(!InfoType.isNull());
 
   ExprResult IdExpr = getDerived().TransformExpr(S->getKernelLaunchIdExpr());
