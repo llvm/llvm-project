@@ -8,6 +8,10 @@
 // RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,BOTH
 // RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
 // RUN: FileCheck --input-file=%t.ll %s --check-prefixes=OGCG,BOTH
+// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -fclangir -O2 -disable-llvm-passes -fno-unroll-loops -falign-loops=32 -emit-llvm %s -o %t-opts-cir.ll
+// RUN: FileCheck --input-file=%t-opts-cir.ll %s --check-prefix=OPTS
+// RUN: %clang_cc1 -std=c++17 -triple x86_64-unknown-linux-gnu -O2 -disable-llvm-passes -fno-unroll-loops -falign-loops=32 -emit-llvm %s -o %t-opts.ll
+// RUN: FileCheck --input-file=%t-opts.ll %s --check-prefix=OPTS
 
 void use(int);
 int arr[3];
@@ -178,6 +182,12 @@ void must_progress_range_for(int n) {
   // AFTER: cir.return
 }
 
+// BOTH-LABEL: define {{.*}} @_Z23must_progress_range_fori(
+// BOTH-NOT: !llvm.loop
+
+// OPTS-LABEL: define {{.*}} @_Z21must_progress_inf_forv(
+// OPTS: br {{.*}}!llvm.loop ![[OPTS_INF_FOR:[0-9]+]]
+
 // CIR-LABEL: cir.func {{.*}} @_Z21must_progress_inf_forv
 void must_progress_inf_for() {
   for (;;) {
@@ -209,6 +219,9 @@ void must_progress_inf_for() {
   // Note: There is a dead-branch here happening too, omitted for brevity.
   // AFTER: cir.return
 }
+
+// BOTH-LABEL: define {{.*}} @_Z21must_progress_inf_forv(
+// BOTH-NOT: !llvm.loop
 
 // CIR-LABEL: cir.func {{.*}} @_Z21continue_break_in_fori
 void continue_break_in_for(int n) {
@@ -709,8 +722,12 @@ void inner_jam_grandchild(int n) {
 // BOTH: br {{.*}}!llvm.loop ![[L15_2:[0-9]+]]
 // BOTH: br {{.*}}!llvm.loop ![[L15_3:[0-9]+]]
 
-// The metadata of the loops above. Each loop has its own node, and the order of
-// the properties in a node differs between CIR and classic codegen.
+// The metadata of the loops above. Each loop has its own node. The properties
+// of a node are the same in CIR and classic codegen, but they are emitted in a
+// different order, so the nodes are matched in any order. A capture has to be
+// defined before it is used, which is why the nodes that have no node operands
+// come first. The loops whose operands are in a different order in the two have
+// a check of their own for each.
 //
 // TODO(cir): The lowering to the LLVM dialect does not do all of what classic
 // codegen does yet:
@@ -719,154 +736,98 @@ void inner_jam_grandchild(int n) {
 //  - MLIR emits `isvectorized` with an i32 value, like the vectorizer does,
 //    where classic codegen emits a unit node. LLVM accepts both.
 
-// LLVM: ![[L1_1]] = distinct !{![[L1_1]], ![[MUSTPROGRESS:[0-9]+]]}
-// LLVM: ![[MUSTPROGRESS]] = !{!"llvm.loop.mustprogress"}
-// LLVM: ![[L2_1]] = distinct !{![[L2_1]], ![[MUSTPROGRESS]]}
-// LLVM: ![[L3_1]] = distinct !{![[L3_1]], ![[MUSTPROGRESS]]}
-// LLVM: ![[L6_1]] = distinct !{![[L6_1]], ![[MUSTPROGRESS]]}
-// LLVM: ![[L7_1]] = distinct !{![[L7_1]], ![[MUSTPROGRESS]]}
-// LLVM: ![[L8_1]] = distinct !{![[L8_1]], ![[MUSTPROGRESS]]}
-// LLVM: ![[L9_1]] = distinct !{![[L9_1]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE:[0-9]+]], ![[VECTORIZE_FOLLOWUP_ALL:[0-9]+]], ![[INTERLEAVE_COUNT_2:[0-9]+]]}
-// LLVM: ![[VECTORIZE_ENABLE]] = !{!"llvm.loop.vectorize.enable"}
-// LLVM: ![[VECTORIZE_FOLLOWUP_ALL]] = !{!"llvm.loop.vectorize.followup_all", ![[MUSTPROGRESS]], ![[ISVECTORIZED_1:[0-9]+]], ![[UNROLL_COUNT_4:[0-9]+]]}
-// LLVM: ![[ISVECTORIZED_1]] = !{!"llvm.loop.isvectorized", i32 1}
-// LLVM: ![[UNROLL_COUNT_4]] = !{!"llvm.loop.unroll.count", i32 4}
-// LLVM: ![[INTERLEAVE_COUNT_2]] = !{!"llvm.loop.interleave.count", i32 2}
-// LLVM: ![[L9_2]] = distinct !{![[L9_2]], ![[MUSTPROGRESS]], ![[UNROLL_DISABLE:[0-9]+]]}
-// LLVM: ![[UNROLL_DISABLE]] = !{!"llvm.loop.unroll.disable"}
-// LLVM: ![[L9_3]] = distinct !{![[L9_3]], ![[MUSTPROGRESS]], ![[UNROLL_ENABLE:[0-9]+]]}
-// LLVM: ![[UNROLL_ENABLE]] = !{!"llvm.loop.unroll.enable"}
-// LLVM: ![[L9_4]] = distinct !{![[L9_4]], ![[MUSTPROGRESS]], ![[UNROLL_COUNT_8:[0-9]+]]}
-// LLVM: ![[UNROLL_COUNT_8]] = !{!"llvm.loop.unroll.count", i32 8}
-// LLVM: ![[L9_5]] = distinct !{![[L9_5]], ![[MUSTPROGRESS]], ![[UNROLL_FULL:[0-9]+]]}
-// LLVM: ![[UNROLL_FULL]] = !{!"llvm.loop.unroll.full"}
-// LLVM: ![[L9_6]] = distinct !{![[L9_6]], ![[MUSTPROGRESS]], ![[VECTORIZE_SCALABLE_DISABLE:[0-9]+]], ![[VECTORIZE_WIDTH_1:[0-9]+]], ![[INTERLEAVE_COUNT_1:[0-9]+]]}
-// LLVM: ![[VECTORIZE_SCALABLE_DISABLE]] = !{!"llvm.loop.vectorize.scalable.disable"}
-// LLVM: ![[VECTORIZE_WIDTH_1]] = !{!"llvm.loop.vectorize.width", i32 1}
-// LLVM: ![[INTERLEAVE_COUNT_1]] = !{!"llvm.loop.interleave.count", i32 1}
-// LLVM: ![[L9_7]] = distinct !{![[L9_7]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[VECTORIZE_WIDTH_8:[0-9]+]]}
-// LLVM: ![[VECTORIZE_WIDTH_8]] = !{!"llvm.loop.vectorize.width", i32 8}
-// LLVM: ![[L9_8]] = distinct !{![[L9_8]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_SCALABLE_ENABLE:[0-9]+]], ![[VECTORIZE_WIDTH_4:[0-9]+]]}
-// LLVM: ![[VECTORIZE_SCALABLE_ENABLE]] = !{!"llvm.loop.vectorize.scalable.enable"}
-// LLVM: ![[VECTORIZE_WIDTH_4]] = !{!"llvm.loop.vectorize.width", i32 4}
-// LLVM: ![[L9_9]] = distinct !{![[L9_9]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[VECTORIZE_WIDTH_4]]}
-// LLVM: ![[L9_10]] = distinct !{![[L9_10]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]]}
-// LLVM: ![[L9_11]] = distinct !{![[L9_11]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_PREDICATE_ENABLE:[0-9]+]]}
-// LLVM: ![[VECTORIZE_PREDICATE_ENABLE]] = !{!"llvm.loop.vectorize.predicate.enable"}
-// LLVM: ![[L9_12]] = distinct !{![[L9_12]], ![[MUSTPROGRESS]], ![[VECTORIZE_PREDICATE_DISABLE:[0-9]+]]}
-// LLVM: ![[VECTORIZE_PREDICATE_DISABLE]] = !{!"llvm.loop.vectorize.predicate.disable"}
-// LLVM: ![[L9_13]] = distinct !{![[L9_13]], ![[MUSTPROGRESS]], ![[DISTRIBUTE_ENABLE:[0-9]+]]}
-// LLVM: ![[DISTRIBUTE_ENABLE]] = !{!"llvm.loop.distribute.enable"}
-// LLVM: ![[L9_14]] = distinct !{![[L9_14]], ![[MUSTPROGRESS]], ![[DISTRIBUTE_DISABLE:[0-9]+]]}
-// LLVM: ![[DISTRIBUTE_DISABLE]] = !{!"llvm.loop.distribute.disable"}
-// LLVM: ![[L9_15]] = distinct !{![[L9_15]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_ENABLE:[0-9]+]]}
-// LLVM: ![[UNROLL_AND_JAM_ENABLE]] = !{!"llvm.loop.unroll_and_jam.enable"}
-// LLVM: ![[L9_16]] = distinct !{![[L9_16]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_DISABLE:[0-9]+]]}
-// LLVM: ![[UNROLL_AND_JAM_DISABLE]] = !{!"llvm.loop.unroll_and_jam.disable"}
-// LLVM: ![[L9_17]] = distinct !{![[L9_17]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_4:[0-9]+]]}
-// LLVM: ![[UNROLL_AND_JAM_COUNT_4]] = !{!"llvm.loop.unroll_and_jam.count", i32 4}
-// LLVM: ![[L9_18]] = distinct !{![[L9_18]], ![[MUSTPROGRESS]], ![[PIPELINE_DISABLE_TRUE:[0-9]+]]}
-// LLVM: ![[PIPELINE_DISABLE_TRUE]] = !{!"llvm.loop.pipeline.disable", i1 true}
-// LLVM: ![[L9_19]] = distinct !{![[L9_19]], ![[MUSTPROGRESS]], ![[PIPELINE_INITIATIONINTERVAL_3:[0-9]+]]}
-// LLVM: ![[PIPELINE_INITIATIONINTERVAL_3]] = !{!"llvm.loop.pipeline.initiationinterval", i32 3}
-// LLVM: ![[L9_20]] = distinct !{![[L9_20]], ![[MUSTPROGRESS]], ![[LICM_DISABLE:[0-9]+]]}
-// LLVM: ![[LICM_DISABLE]] = !{!"llvm.licm.disable"}
-// LLVM: ![[L9_21]] = distinct !{![[L9_21]], ![[MUSTPROGRESS]], ![[ALIGN_16:[0-9]+]]}
-// LLVM: ![[ALIGN_16]] = !{!"llvm.loop.align", i32 16}
-// LLVM: ![[L10_1]] = distinct !{![[L10_1]]}
-// LLVM: ![[L10_2]] = distinct !{![[L10_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2:[0-9]+]]}
-// LLVM: ![[UNROLL_AND_JAM_COUNT_2]] = !{!"llvm.loop.unroll_and_jam.count", i32 2}
-// LLVM: ![[L11_1]] = distinct !{![[L11_1]]}
-// LLVM: ![[L11_2]] = distinct !{![[L11_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]], ![[UNROLL_AND_JAM_FOLLOWUP_INNER:[0-9]+]]}
-// LLVM: ![[UNROLL_AND_JAM_FOLLOWUP_INNER]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[UNROLL_COUNT_4]]}
-// LLVM: ![[L12_1]] = distinct !{![[L12_1]], ![[VECTORIZE_ENABLE]]}
-// LLVM: ![[L12_2]] = distinct !{![[L12_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]], ![[UNROLL_AND_JAM_FOLLOWUP_INNER_2:[0-9]+]]}
-// LLVM: ![[UNROLL_AND_JAM_FOLLOWUP_INNER_2]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[ISVECTORIZED_1]], ![[UNROLL_COUNT_4]], ![[UNROLL_FOLLOWUP_ALL:[0-9]+]]}
-// LLVM: ![[UNROLL_FOLLOWUP_ALL]] = !{!"llvm.loop.unroll.followup_all", ![[ISVECTORIZED_1]], ![[UNROLL_DISABLE]], ![[PIPELINE_INITIATIONINTERVAL_3]]}
-// LLVM: ![[L13_1]] = distinct !{![[L13_1]]}
-// LLVM: ![[L13_2]] = distinct !{![[L13_2]]}
-// LLVM: ![[L13_3]] = distinct !{![[L13_3]]}
-// LLVM: ![[L13_4]] = distinct !{![[L13_4]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]], ![[UNROLL_AND_JAM_FOLLOWUP_INNER_3:[0-9]+]]}
-// LLVM: ![[UNROLL_AND_JAM_FOLLOWUP_INNER_3]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[UNROLL_COUNT_8]]}
-// LLVM: ![[L14_1]] = distinct !{![[L14_1]]}
-// LLVM: ![[L14_2]] = distinct !{![[L14_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_DISABLE]]}
-// LLVM: ![[L15_1]] = distinct !{![[L15_1]], ![[MUSTPROGRESS]], ![[UNROLL_COUNT_4]]}
-// LLVM: ![[L15_2]] = distinct !{![[L15_2]]}
-// LLVM: ![[L15_3]] = distinct !{![[L15_3]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]]}
+// BOTH-DAG: ![[MUSTPROGRESS:[0-9]+]] = !{!"llvm.loop.mustprogress"}
+// BOTH-DAG: ![[VECTORIZE_ENABLE:[0-9]+]] = !{!"llvm.loop.vectorize.enable"}
+// BOTH-DAG: ![[VECTORIZE_SCALABLE_DISABLE:[0-9]+]] = !{!"llvm.loop.vectorize.scalable.disable"}
+// BOTH-DAG: ![[VECTORIZE_SCALABLE_ENABLE:[0-9]+]] = !{!"llvm.loop.vectorize.scalable.enable"}
+// BOTH-DAG: ![[VECTORIZE_WIDTH_1:[0-9]+]] = !{!"llvm.loop.vectorize.width", i32 1}
+// BOTH-DAG: ![[VECTORIZE_WIDTH_4:[0-9]+]] = !{!"llvm.loop.vectorize.width", i32 4}
+// BOTH-DAG: ![[VECTORIZE_WIDTH_8:[0-9]+]] = !{!"llvm.loop.vectorize.width", i32 8}
+// BOTH-DAG: ![[VECTORIZE_PREDICATE_ENABLE:[0-9]+]] = !{!"llvm.loop.vectorize.predicate.enable"}
+// BOTH-DAG: ![[VECTORIZE_PREDICATE_DISABLE:[0-9]+]] = !{!"llvm.loop.vectorize.predicate.disable"}
+// BOTH-DAG: ![[INTERLEAVE_COUNT_1:[0-9]+]] = !{!"llvm.loop.interleave.count", i32 1}
+// BOTH-DAG: ![[INTERLEAVE_COUNT_2:[0-9]+]] = !{!"llvm.loop.interleave.count", i32 2}
+// BOTH-DAG: ![[ISVECTORIZED:[0-9]+]] = !{!"llvm.loop.isvectorized"{{(, i32 1)?}}}
+// BOTH-DAG: ![[UNROLL_COUNT_4:[0-9]+]] = !{!"llvm.loop.unroll.count", i32 4}
+// BOTH-DAG: ![[UNROLL_COUNT_8:[0-9]+]] = !{!"llvm.loop.unroll.count", i32 8}
+// BOTH-DAG: ![[UNROLL_DISABLE:[0-9]+]] = !{!"llvm.loop.unroll.disable"}
+// BOTH-DAG: ![[UNROLL_ENABLE:[0-9]+]] = !{!"llvm.loop.unroll.enable"}
+// BOTH-DAG: ![[UNROLL_FULL:[0-9]+]] = !{!"llvm.loop.unroll.full"}
+// BOTH-DAG: ![[DISTRIBUTE_ENABLE:[0-9]+]] = !{!"llvm.loop.distribute.enable"}
+// BOTH-DAG: ![[DISTRIBUTE_DISABLE:[0-9]+]] = !{!"llvm.loop.distribute.disable"}
+// BOTH-DAG: ![[UNROLL_AND_JAM_ENABLE:[0-9]+]] = !{!"llvm.loop.unroll_and_jam.enable"}
+// BOTH-DAG: ![[UNROLL_AND_JAM_DISABLE:[0-9]+]] = !{!"llvm.loop.unroll_and_jam.disable"}
+// BOTH-DAG: ![[UNROLL_AND_JAM_COUNT_2:[0-9]+]] = !{!"llvm.loop.unroll_and_jam.count", i32 2}
+// BOTH-DAG: ![[UNROLL_AND_JAM_COUNT_4:[0-9]+]] = !{!"llvm.loop.unroll_and_jam.count", i32 4}
+// BOTH-DAG: ![[PIPELINE_DISABLE_TRUE:[0-9]+]] = !{!"llvm.loop.pipeline.disable", i1 true}
+// BOTH-DAG: ![[PIPELINE_INITIATIONINTERVAL_3:[0-9]+]] = !{!"llvm.loop.pipeline.initiationinterval", i32 3}
+// BOTH-DAG: ![[LICM_DISABLE:[0-9]+]] = !{!"llvm.licm.disable"}
+// BOTH-DAG: ![[ALIGN_16:[0-9]+]] = !{!"llvm.loop.align", i32 16}
+// BOTH-DAG: ![[VECTORIZE_FOLLOWUP_ALL:[0-9]+]] = !{!"llvm.loop.vectorize.followup_all", ![[MUSTPROGRESS]], ![[ISVECTORIZED]], ![[UNROLL_COUNT_4]]}
+// BOTH-DAG: ![[UNROLL_FOLLOWUP_ALL:[0-9]+]] = !{!"llvm.loop.unroll.followup_all", ![[ISVECTORIZED]], ![[UNROLL_DISABLE]], ![[PIPELINE_INITIATIONINTERVAL_3]]}
+// BOTH-DAG: ![[UNROLL_AND_JAM_FOLLOWUP_INNER:[0-9]+]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[UNROLL_COUNT_4]]}
+// BOTH-DAG: ![[UNROLL_AND_JAM_FOLLOWUP_INNER_2:[0-9]+]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[ISVECTORIZED]], ![[UNROLL_COUNT_4]], ![[UNROLL_FOLLOWUP_ALL]]}
+// BOTH-DAG: ![[UNROLL_AND_JAM_FOLLOWUP_INNER_3:[0-9]+]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[UNROLL_COUNT_8]]}
 
-// OGCG: ![[L1_1]] = distinct !{![[L1_1]], ![[MUSTPROGRESS:[0-9]+]]}
-// OGCG: ![[MUSTPROGRESS]] = !{!"llvm.loop.mustprogress"}
-// OGCG: ![[L2_1]] = distinct !{![[L2_1]], ![[MUSTPROGRESS]]}
-// OGCG: ![[L3_1]] = distinct !{![[L3_1]], ![[MUSTPROGRESS]]}
-// OGCG: ![[L6_1]] = distinct !{![[L6_1]], ![[MUSTPROGRESS]]}
-// OGCG: ![[L7_1]] = distinct !{![[L7_1]], ![[MUSTPROGRESS]]}
-// OGCG: ![[L8_1]] = distinct !{![[L8_1]], ![[MUSTPROGRESS]]}
-// OGCG: ![[L9_1]] = distinct !{![[L9_1]], ![[MUSTPROGRESS]], ![[INTERLEAVE_COUNT_2:[0-9]+]], ![[VECTORIZE_ENABLE:[0-9]+]], ![[VECTORIZE_FOLLOWUP_ALL:[0-9]+]]}
-// OGCG: ![[INTERLEAVE_COUNT_2]] = !{!"llvm.loop.interleave.count", i32 2}
-// OGCG: ![[VECTORIZE_ENABLE]] = !{!"llvm.loop.vectorize.enable"}
-// OGCG: ![[VECTORIZE_FOLLOWUP_ALL]] = !{!"llvm.loop.vectorize.followup_all", ![[MUSTPROGRESS]], ![[ISVECTORIZED:[0-9]+]], ![[UNROLL_COUNT_4:[0-9]+]]}
-// OGCG: ![[ISVECTORIZED]] = !{!"llvm.loop.isvectorized"}
-// OGCG: ![[UNROLL_COUNT_4]] = !{!"llvm.loop.unroll.count", i32 4}
-// OGCG: ![[L9_2]] = distinct !{![[L9_2]], ![[MUSTPROGRESS]], ![[UNROLL_DISABLE:[0-9]+]]}
-// OGCG: ![[UNROLL_DISABLE]] = !{!"llvm.loop.unroll.disable"}
-// OGCG: ![[L9_3]] = distinct !{![[L9_3]], ![[MUSTPROGRESS]], ![[UNROLL_ENABLE:[0-9]+]]}
-// OGCG: ![[UNROLL_ENABLE]] = !{!"llvm.loop.unroll.enable"}
-// OGCG: ![[L9_4]] = distinct !{![[L9_4]], ![[MUSTPROGRESS]], ![[UNROLL_COUNT_8:[0-9]+]]}
-// OGCG: ![[UNROLL_COUNT_8]] = !{!"llvm.loop.unroll.count", i32 8}
-// OGCG: ![[L9_5]] = distinct !{![[L9_5]], ![[MUSTPROGRESS]], ![[UNROLL_FULL:[0-9]+]]}
-// OGCG: ![[UNROLL_FULL]] = !{!"llvm.loop.unroll.full"}
-// OGCG: ![[L9_6]] = distinct !{![[L9_6]], ![[MUSTPROGRESS]], ![[VECTORIZE_WIDTH_1:[0-9]+]], ![[VECTORIZE_SCALABLE_DISABLE:[0-9]+]], ![[INTERLEAVE_COUNT_1:[0-9]+]]}
-// OGCG: ![[VECTORIZE_WIDTH_1]] = !{!"llvm.loop.vectorize.width", i32 1}
-// OGCG: ![[VECTORIZE_SCALABLE_DISABLE]] = !{!"llvm.loop.vectorize.scalable.disable"}
-// OGCG: ![[INTERLEAVE_COUNT_1]] = !{!"llvm.loop.interleave.count", i32 1}
-// OGCG: ![[L9_7]] = distinct !{![[L9_7]], ![[VECTORIZE_WIDTH_8:[0-9]+]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[VECTORIZE_ENABLE]]}
-// OGCG: ![[VECTORIZE_WIDTH_8]] = !{!"llvm.loop.vectorize.width", i32 8}
-// OGCG: ![[L9_8]] = distinct !{![[L9_8]], ![[MUSTPROGRESS]], ![[VECTORIZE_WIDTH_4:[0-9]+]], ![[VECTORIZE_SCALABLE_ENABLE:[0-9]+]], ![[VECTORIZE_ENABLE]]}
-// OGCG: ![[VECTORIZE_WIDTH_4]] = !{!"llvm.loop.vectorize.width", i32 4}
-// OGCG: ![[VECTORIZE_SCALABLE_ENABLE]] = !{!"llvm.loop.vectorize.scalable.enable"}
-// OGCG: ![[L9_9]] = distinct !{![[L9_9]], ![[MUSTPROGRESS]], ![[VECTORIZE_WIDTH_4]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[VECTORIZE_ENABLE]]}
-// OGCG: ![[NODE:[0-9]+]] = distinct !{}
-// OGCG: ![[L9_10]] = distinct !{![[L9_10]], ![[MUSTPROGRESS]], ![[PARALLEL_ACCESSES:[0-9]+]], ![[VECTORIZE_ENABLE]]}
-// OGCG: ![[PARALLEL_ACCESSES]] = !{!"llvm.loop.parallel_accesses", ![[NODE]]}
-// OGCG: ![[L9_11]] = distinct !{![[L9_11]], ![[MUSTPROGRESS]], ![[VECTORIZE_PREDICATE_ENABLE:[0-9]+]], ![[VECTORIZE_ENABLE]]}
-// OGCG: ![[VECTORIZE_PREDICATE_ENABLE]] = !{!"llvm.loop.vectorize.predicate.enable"}
-// OGCG: ![[L9_12]] = distinct !{![[L9_12]], ![[MUSTPROGRESS]], ![[VECTORIZE_PREDICATE_DISABLE:[0-9]+]]}
-// OGCG: ![[VECTORIZE_PREDICATE_DISABLE]] = !{!"llvm.loop.vectorize.predicate.disable"}
-// OGCG: ![[L9_13]] = distinct !{![[L9_13]], ![[MUSTPROGRESS]], ![[DISTRIBUTE_ENABLE:[0-9]+]]}
-// OGCG: ![[DISTRIBUTE_ENABLE]] = !{!"llvm.loop.distribute.enable"}
-// OGCG: ![[L9_14]] = distinct !{![[L9_14]], ![[MUSTPROGRESS]], ![[DISTRIBUTE_DISABLE:[0-9]+]]}
-// OGCG: ![[DISTRIBUTE_DISABLE]] = !{!"llvm.loop.distribute.disable"}
-// OGCG: ![[L9_15]] = distinct !{![[L9_15]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_ENABLE:[0-9]+]]}
-// OGCG: ![[UNROLL_AND_JAM_ENABLE]] = !{!"llvm.loop.unroll_and_jam.enable"}
-// OGCG: ![[L9_16]] = distinct !{![[L9_16]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_DISABLE:[0-9]+]]}
-// OGCG: ![[UNROLL_AND_JAM_DISABLE]] = !{!"llvm.loop.unroll_and_jam.disable"}
-// OGCG: ![[L9_17]] = distinct !{![[L9_17]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_4:[0-9]+]]}
-// OGCG: ![[UNROLL_AND_JAM_COUNT_4]] = !{!"llvm.loop.unroll_and_jam.count", i32 4}
-// OGCG: ![[L9_18]] = distinct !{![[L9_18]], ![[MUSTPROGRESS]], ![[PIPELINE_DISABLE_TRUE:[0-9]+]]}
-// OGCG: ![[PIPELINE_DISABLE_TRUE]] = !{!"llvm.loop.pipeline.disable", i1 true}
-// OGCG: ![[L9_19]] = distinct !{![[L9_19]], ![[MUSTPROGRESS]], ![[PIPELINE_INITIATIONINTERVAL_3:[0-9]+]]}
-// OGCG: ![[PIPELINE_INITIATIONINTERVAL_3]] = !{!"llvm.loop.pipeline.initiationinterval", i32 3}
-// OGCG: ![[L9_20]] = distinct !{![[L9_20]], ![[MUSTPROGRESS]], ![[LICM_DISABLE:[0-9]+]]}
-// OGCG: ![[LICM_DISABLE]] = !{!"llvm.licm.disable"}
-// OGCG: ![[L9_21]] = distinct !{![[L9_21]], ![[MUSTPROGRESS]], ![[ALIGN_16:[0-9]+]]}
-// OGCG: ![[ALIGN_16]] = !{!"llvm.loop.align", i32 16}
-// OGCG: ![[L10_1]] = distinct !{![[L10_1]]}
-// OGCG: ![[L10_2]] = distinct !{![[L10_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2:[0-9]+]]}
-// OGCG: ![[UNROLL_AND_JAM_COUNT_2]] = !{!"llvm.loop.unroll_and_jam.count", i32 2}
-// OGCG: ![[L11_1]] = distinct !{![[L11_1]]}
-// OGCG: ![[L11_2]] = distinct !{![[L11_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]], ![[UNROLL_AND_JAM_FOLLOWUP_INNER:[0-9]+]]}
-// OGCG: ![[UNROLL_AND_JAM_FOLLOWUP_INNER]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[UNROLL_COUNT_4]]}
-// OGCG: ![[L12_1]] = distinct !{![[L12_1]], ![[VECTORIZE_ENABLE]]}
-// OGCG: ![[L12_2]] = distinct !{![[L12_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]], ![[UNROLL_AND_JAM_FOLLOWUP_INNER_2:[0-9]+]]}
-// OGCG: ![[UNROLL_AND_JAM_FOLLOWUP_INNER_2]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[ISVECTORIZED]], ![[UNROLL_COUNT_4]], ![[UNROLL_FOLLOWUP_ALL:[0-9]+]]}
-// OGCG: ![[UNROLL_FOLLOWUP_ALL]] = !{!"llvm.loop.unroll.followup_all", ![[ISVECTORIZED]], ![[UNROLL_DISABLE]], ![[PIPELINE_INITIATIONINTERVAL_3]]}
-// OGCG: ![[L13_1]] = distinct !{![[L13_1]]}
-// OGCG: ![[L13_2]] = distinct !{![[L13_2]]}
-// OGCG: ![[L13_3]] = distinct !{![[L13_3]]}
-// OGCG: ![[L13_4]] = distinct !{![[L13_4]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]], ![[UNROLL_AND_JAM_FOLLOWUP_INNER_3:[0-9]+]]}
-// OGCG: ![[UNROLL_AND_JAM_FOLLOWUP_INNER_3]] = !{!"llvm.loop.unroll_and_jam.followup_inner", ![[UNROLL_COUNT_8]]}
-// OGCG: ![[L14_1]] = distinct !{![[L14_1]]}
-// OGCG: ![[L14_2]] = distinct !{![[L14_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_DISABLE]]}
-// OGCG: ![[L15_1]] = distinct !{![[L15_1]], ![[MUSTPROGRESS]], ![[UNROLL_COUNT_4]]}
-// OGCG: ![[L15_2]] = distinct !{![[L15_2]]}
-// OGCG: ![[L15_3]] = distinct !{![[L15_3]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]]}
+// BOTH-DAG: ![[L1_1]] = distinct !{![[L1_1]], ![[MUSTPROGRESS]]}
+// BOTH-DAG: ![[L2_1]] = distinct !{![[L2_1]], ![[MUSTPROGRESS]]}
+// BOTH-DAG: ![[L3_1]] = distinct !{![[L3_1]], ![[MUSTPROGRESS]]}
+// BOTH-DAG: ![[L6_1]] = distinct !{![[L6_1]], ![[MUSTPROGRESS]]}
+// BOTH-DAG: ![[L7_1]] = distinct !{![[L7_1]], ![[MUSTPROGRESS]]}
+// BOTH-DAG: ![[L8_1]] = distinct !{![[L8_1]], ![[MUSTPROGRESS]]}
+// BOTH-DAG: ![[L9_2]] = distinct !{![[L9_2]], ![[MUSTPROGRESS]], ![[UNROLL_DISABLE]]}
+// BOTH-DAG: ![[L9_3]] = distinct !{![[L9_3]], ![[MUSTPROGRESS]], ![[UNROLL_ENABLE]]}
+// BOTH-DAG: ![[L9_4]] = distinct !{![[L9_4]], ![[MUSTPROGRESS]], ![[UNROLL_COUNT_8]]}
+// BOTH-DAG: ![[L9_5]] = distinct !{![[L9_5]], ![[MUSTPROGRESS]], ![[UNROLL_FULL]]}
+// BOTH-DAG: ![[L9_12]] = distinct !{![[L9_12]], ![[MUSTPROGRESS]], ![[VECTORIZE_PREDICATE_DISABLE]]}
+// BOTH-DAG: ![[L9_13]] = distinct !{![[L9_13]], ![[MUSTPROGRESS]], ![[DISTRIBUTE_ENABLE]]}
+// BOTH-DAG: ![[L9_14]] = distinct !{![[L9_14]], ![[MUSTPROGRESS]], ![[DISTRIBUTE_DISABLE]]}
+// BOTH-DAG: ![[L9_15]] = distinct !{![[L9_15]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_ENABLE]]}
+// BOTH-DAG: ![[L9_16]] = distinct !{![[L9_16]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_DISABLE]]}
+// BOTH-DAG: ![[L9_17]] = distinct !{![[L9_17]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_4]]}
+// BOTH-DAG: ![[L9_18]] = distinct !{![[L9_18]], ![[MUSTPROGRESS]], ![[PIPELINE_DISABLE_TRUE]]}
+// BOTH-DAG: ![[L9_19]] = distinct !{![[L9_19]], ![[MUSTPROGRESS]], ![[PIPELINE_INITIATIONINTERVAL_3]]}
+// BOTH-DAG: ![[L9_20]] = distinct !{![[L9_20]], ![[MUSTPROGRESS]], ![[LICM_DISABLE]]}
+// BOTH-DAG: ![[L9_21]] = distinct !{![[L9_21]], ![[MUSTPROGRESS]], ![[ALIGN_16]]}
+// BOTH-DAG: ![[L10_1]] = distinct !{![[L10_1]]}
+// BOTH-DAG: ![[L10_2]] = distinct !{![[L10_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]]}
+// BOTH-DAG: ![[L11_1]] = distinct !{![[L11_1]]}
+// BOTH-DAG: ![[L11_2]] = distinct !{![[L11_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]], ![[UNROLL_AND_JAM_FOLLOWUP_INNER]]}
+// BOTH-DAG: ![[L12_1]] = distinct !{![[L12_1]], ![[VECTORIZE_ENABLE]]}
+// BOTH-DAG: ![[L12_2]] = distinct !{![[L12_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]], ![[UNROLL_AND_JAM_FOLLOWUP_INNER_2]]}
+// BOTH-DAG: ![[L13_1]] = distinct !{![[L13_1]]}
+// BOTH-DAG: ![[L13_2]] = distinct !{![[L13_2]]}
+// BOTH-DAG: ![[L13_3]] = distinct !{![[L13_3]]}
+// BOTH-DAG: ![[L13_4]] = distinct !{![[L13_4]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]], ![[UNROLL_AND_JAM_FOLLOWUP_INNER_3]]}
+// BOTH-DAG: ![[L14_1]] = distinct !{![[L14_1]]}
+// BOTH-DAG: ![[L14_2]] = distinct !{![[L14_2]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_DISABLE]]}
+// BOTH-DAG: ![[L15_1]] = distinct !{![[L15_1]], ![[MUSTPROGRESS]], ![[UNROLL_COUNT_4]]}
+// BOTH-DAG: ![[L15_2]] = distinct !{![[L15_2]]}
+// BOTH-DAG: ![[L15_3]] = distinct !{![[L15_3]], ![[MUSTPROGRESS]], ![[UNROLL_AND_JAM_COUNT_2]]}
+
+// LLVM-DAG: ![[L9_1]] = distinct !{![[L9_1]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_FOLLOWUP_ALL]], ![[INTERLEAVE_COUNT_2]]}
+// LLVM-DAG: ![[L9_6]] = distinct !{![[L9_6]], ![[MUSTPROGRESS]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[VECTORIZE_WIDTH_1]], ![[INTERLEAVE_COUNT_1]]}
+// LLVM-DAG: ![[L9_7]] = distinct !{![[L9_7]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[VECTORIZE_WIDTH_8]]}
+// LLVM-DAG: ![[L9_8]] = distinct !{![[L9_8]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_SCALABLE_ENABLE]], ![[VECTORIZE_WIDTH_4]]}
+// LLVM-DAG: ![[L9_9]] = distinct !{![[L9_9]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[VECTORIZE_WIDTH_4]]}
+// LLVM-DAG: ![[L9_10]] = distinct !{![[L9_10]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]]}
+// LLVM-DAG: ![[L9_11]] = distinct !{![[L9_11]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_PREDICATE_ENABLE]]}
+
+// OGCG-DAG: ![[NODE:[0-9]+]] = distinct !{}
+// OGCG-DAG: ![[PARALLEL_ACCESSES:[0-9]+]] = !{!"llvm.loop.parallel_accesses", ![[NODE]]}
+// OGCG-DAG: ![[L9_1]] = distinct !{![[L9_1]], ![[MUSTPROGRESS]], ![[INTERLEAVE_COUNT_2]], ![[VECTORIZE_ENABLE]], ![[VECTORIZE_FOLLOWUP_ALL]]}
+// OGCG-DAG: ![[L9_6]] = distinct !{![[L9_6]], ![[MUSTPROGRESS]], ![[VECTORIZE_WIDTH_1]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[INTERLEAVE_COUNT_1]]}
+// OGCG-DAG: ![[L9_7]] = distinct !{![[L9_7]], ![[VECTORIZE_WIDTH_8]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[VECTORIZE_ENABLE]]}
+// OGCG-DAG: ![[L9_8]] = distinct !{![[L9_8]], ![[MUSTPROGRESS]], ![[VECTORIZE_WIDTH_4]], ![[VECTORIZE_SCALABLE_ENABLE]], ![[VECTORIZE_ENABLE]]}
+// OGCG-DAG: ![[L9_9]] = distinct !{![[L9_9]], ![[MUSTPROGRESS]], ![[VECTORIZE_WIDTH_4]], ![[VECTORIZE_SCALABLE_DISABLE]], ![[VECTORIZE_ENABLE]]}
+// OGCG-DAG: ![[L9_10]] = distinct !{![[L9_10]], ![[MUSTPROGRESS]], ![[PARALLEL_ACCESSES]], ![[VECTORIZE_ENABLE]]}
+// OGCG-DAG: ![[L9_11]] = distinct !{![[L9_11]], ![[MUSTPROGRESS]], ![[VECTORIZE_PREDICATE_ENABLE]], ![[VECTORIZE_ENABLE]]}
+
+// The hints that come from the command line, with -O2 -fno-unroll-loops
+// -falign-loops=32. An infinite loop is not must-progress, so it has only the
+// alignment and the unroll hint. The alignment is also copied into the
+// follow-up of a transformation.
+// OPTS-DAG: ![[OPTS_ALIGN:[0-9]+]] = !{!"llvm.loop.align", i32 32}
+// OPTS-DAG: ![[OPTS_UNROLL_DISABLE:[0-9]+]] = !{!"llvm.loop.unroll.disable"}
+// OPTS-DAG: ![[OPTS_INF_FOR]] = distinct !{![[OPTS_INF_FOR]], ![[OPTS_ALIGN]], ![[OPTS_UNROLL_DISABLE]]}
+// OPTS-DAG: !{!"llvm.loop.vectorize.followup_all", {{.*}}![[OPTS_ALIGN]],
