@@ -353,6 +353,58 @@ def SPIRV_SwitchOp : SPIRV_Op<"Switch",
 
 // -----
 
+def SPIRV_KHRAbortOp : SPIRV_KhrVendorOp<"Abort", [InFunctionScope,
+                                                   Terminator]> {
+  let summary = [{
+    Ceases all further processing in the invocation that executes it.
+  }];
+
+  let description = [{
+    Only instructions executed before OpAbortKHR will have side effects.
+    Other invocations in the same Device scope instance will also be
+    terminated in finite time, though may reach completion.
+
+    Message Type is the type of the data to be written. Message Type must be
+    a concrete type. If the Shader capability is declared, Message Type must
+    have an explicit layout.
+
+    Message is data that is passed to the client API after termination.
+    Message Type must logically match the type of Message, as defined in
+    OpCopyLogical.
+
+    This instruction must be the last instruction in a block.
+
+    <!-- End of AutoGen section -->
+
+    Message Type is always the type of Message.
+
+    #### Example:
+
+    ```mlir
+    spirv.KHR.Abort %msg : i32
+    ```
+  }];
+
+  let availability = [
+    MinVersion<SPIRV_V_1_0>,
+    MaxVersion<SPIRV_V_1_6>,
+    Extension<[SPV_KHR_abort]>,
+    Capability<[SPIRV_C_AbortKHR]>
+  ];
+
+  let arguments = (ins
+    SPIRV_Type:$message
+  );
+
+  let results = (outs);
+
+  let assemblyFormat = "$message attr-dict `:` type($message)";
+
+  let autogenSerialization = 0;
+}
+
+// -----
+
 def SPIRV_KillOp : SPIRV_Op<"Kill", [Terminator]> {
   let summary = [{
     Deprecated (use OpTerminateInvocation or OpDemoteToHelperInvocation).
@@ -385,6 +437,37 @@ def SPIRV_KillOp : SPIRV_Op<"Kill", [Terminator]> {
     MaxVersion<SPIRV_V_1_6>,
     Extension<[]>,
     Capability<[SPIRV_C_Shader]>
+  ];
+
+  let arguments = (ins);
+  let results = (outs);
+  let assemblyFormat = "attr-dict";
+  let hasVerifier = 0;
+}
+
+// -----
+
+def SPIRV_DemoteToHelperInvocationOp : SPIRV_Op<"DemoteToHelperInvocation", []> {
+  let summary = "Demote fragment shader invocation to a helper invocation.";
+
+  let description = [{
+    Demotes the fragment shader invocation to a helper invocation. Subsequent
+    memory writes have no effect, and the invocation is treated as a helper
+    invocation for the remainder of its execution. Only valid in the Fragment
+    Execution Model.
+
+    #### Example:
+
+    ```mlir
+    spirv.DemoteToHelperInvocation
+    ```
+  }];
+
+  let availability = [
+    MinVersion<SPIRV_V_1_0>,
+    MaxVersion<SPIRV_V_1_6>,
+    Extension<[SPV_EXT_demote_to_helper_invocation]>,
+    Capability<[SPIRV_C_DemoteToHelperInvocation]>
   ];
 
   let arguments = (ins);

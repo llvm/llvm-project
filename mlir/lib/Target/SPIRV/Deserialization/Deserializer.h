@@ -146,7 +146,7 @@ private:
   // Module structure
   //===--------------------------------------------------------------------===//
 
-  /// Initializes the `module` ModuleOp in this deserializer instance.
+  /// Initializes the `moduleOp` ModuleOp in this deserializer instance.
   OwningOpRef<spirv::ModuleOp> createModuleOp();
 
   /// Processes SPIR-V module header in `binary`.
@@ -164,11 +164,11 @@ private:
   /// bookkeeping in the deserializer.
   LogicalResult processExtInstImport(ArrayRef<uint32_t> words);
 
-  /// Attaches (version, capabilities, extensions) triple to `module` as an
+  /// Attaches (version, capabilities, extensions) triple to `moduleOp` as an
   /// attribute.
   void attachVCETriple();
 
-  /// Processes the SPIR-V OpMemoryModel with `operands` and updates `module`.
+  /// Processes the SPIR-V OpMemoryModel with `operands` and updates `moduleOp`.
   LogicalResult processMemoryModel(ArrayRef<uint32_t> operands);
 
   /// Process SPIR-V OpName with `operands`.
@@ -214,6 +214,11 @@ private:
   /// associated with the given <id>.
   std::optional<SpecConstOperationMaterializationInfo>
   getSpecConstantOperation(uint32_t id);
+
+  /// Gets the type and constituent <id>s of the undef composite with the
+  /// given <id>.
+  std::optional<std::pair<Type, SmallVector<uint32_t>>>
+  getUndefComposite(uint32_t id);
 
   /// Gets the constant's integer attribute with the given <id>. Returns a
   /// null IntegerAttr if the given is not registered or does not correspond
@@ -261,11 +266,12 @@ private:
   std::optional<spirv::GraphConstantARMOpMaterializationInfo>
   getGraphConstantARM(uint32_t id);
 
-  /// Processes the OpVariable instructions at current `offset` into `binary`.
-  /// It is expected that this method is used for variables that are to be
-  /// defined at module scope and will be deserialized into a
-  /// spirv.GlobalVariable instruction.
-  LogicalResult processGlobalVariable(ArrayRef<uint32_t> operands);
+  /// Processes the OpVariable or OpUntypedVariableKHR instructions at current
+  /// `offset` into `binary`. It is expected that this method is used for
+  /// variables that are to be defined at module scope and will be deserialized
+  /// into a spirv.GlobalVariable instruction.
+  LogicalResult processGlobalVariable(spirv::Opcode opcode,
+                                      ArrayRef<uint32_t> operands);
 
   /// Gets the global variable associated with a result <id> of OpVariable.
   spirv::GlobalVariableOp getGlobalVariable(uint32_t id) {
@@ -305,7 +311,7 @@ private:
   bool isVoidType(Type type) const { return isa<NoneType>(type); }
 
   /// Processes a SPIR-V type instruction with given `opcode` and `operands` and
-  /// registers the type into `module`.
+  /// registers the type into `moduleOp`.
   LogicalResult processType(spirv::Opcode opcode, ArrayRef<uint32_t> operands);
 
   LogicalResult processOpTypePointer(ArrayRef<uint32_t> operands);
@@ -325,6 +331,8 @@ private:
   LogicalResult processSamplerType(ArrayRef<uint32_t> operands);
 
   LogicalResult processNamedBarrierType(ArrayRef<uint32_t> operands);
+
+  LogicalResult processUntypedPointerType(ArrayRef<uint32_t> operands);
 
   LogicalResult processRuntimeArrayType(ArrayRef<uint32_t> operands);
 
@@ -563,10 +571,10 @@ private:
   /// other entries.
   LogicalResult processExtInst(ArrayRef<uint32_t> operands);
 
-  /// Processes a SPIR-V OpExtInst with given `operands` for a DebugInfo
-  /// extension instruction.
-  LogicalResult processDebugInfoExtInst(ArrayRef<uint32_t> operands,
-                                        bool deferInstructions);
+  /// Processes a SPIR-V OpExtInst with given `operands` for a
+  /// NonSemantic.Graph.DebugInfo instruction.
+  LogicalResult processGraphDebugInfoExtInst(ArrayRef<uint32_t> operands,
+                                             bool deferInstructions);
 
   /// Dispatches the deserialization of extended instruction set operation based
   /// on the extended instruction set name, and instruction opcode. This is
@@ -603,7 +611,7 @@ private:
   Location unknownLoc;
 
   /// The SPIR-V ModuleOp.
-  OwningOpRef<spirv::ModuleOp> module;
+  OwningOpRef<spirv::ModuleOp> moduleOp;
 
   /// The current function under construction.
   std::optional<spirv::FuncOp> curFunction;
@@ -696,6 +704,9 @@ private:
 
   // Mapping from result <id> to undef value of a type.
   DenseMap<uint32_t, Type> undefMap;
+
+  // Composites with OpUndef constituents, built as spirv.CompositeConstruct.
+  DenseMap<uint32_t, std::pair<Type, SmallVector<uint32_t>>> undefCompositeMap;
 
   // Constant and undef ops already materialized in a block of the current
   // function or graph.
