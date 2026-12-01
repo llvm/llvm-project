@@ -243,8 +243,8 @@ void XCOFFDumper::printLoaderSectionSymbolsHelper(uintptr_t LoaderSectionAddr) {
       return;
     }
 
-    Expected<StringRef> SymbolNameOrErr =
-        LoadSecSymEntPtr->getSymbolName(LoadSecHeader, Obj.getMemoryBufferRef());
+    Expected<StringRef> SymbolNameOrErr = LoadSecSymEntPtr->getSymbolName(
+        LoadSecHeader, Obj.getMemoryBufferRef());
     if (!SymbolNameOrErr) {
       reportUniqueWarning(SymbolNameOrErr.takeError());
       return;
@@ -381,7 +381,8 @@ void XCOFFDumper::printLoaderSectionRelocationEntriesHelper(
               SymOffset);
 
       Expected<StringRef> SymbolNameOrErr =
-          LoaderSecRelSymEntPtr->getSymbolName(LoaderSec, Obj.getMemoryBufferRef());
+          LoaderSecRelSymEntPtr->getSymbolName(LoaderSec,
+                                               Obj.getMemoryBufferRef());
       if (!SymbolNameOrErr) {
         reportUniqueWarning(SymbolNameOrErr.takeError());
         return;
