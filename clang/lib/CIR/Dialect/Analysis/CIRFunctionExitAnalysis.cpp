@@ -571,9 +571,12 @@ Exits FunctionExitAnalyzer::visitCleanupScope(CleanupScopeOp op, bool entered) {
   // path leaving the body.
   bool leavesBody = mayExitVia(bodyExits, Exits::Normal | escapingExits);
   Exits cleanupExits = visitRegion(op.getCleanupRegion(), leavesBody);
-  if (!leavesBody || mayExitVia(cleanupExits, Exits::Normal))
+  if (!leavesBody)
     return bodyExits;
-  return Exits::NoReturn;
+  if (!mayExitVia(cleanupExits, Exits::Normal))
+    return Exits::NoReturn;
+  // The cleanup's own ways of leaving the function add to the body's.
+  return bodyExits | (cleanupExits & functionExits);
 }
 
 llvm::StringRef cir::stringifyFunctionExitKind(FunctionExitKind kind) {
