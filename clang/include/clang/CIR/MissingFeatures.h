@@ -273,12 +273,16 @@ struct MissingFeatures {
   static bool openMPRequiresUnifiedSharedMemory() { return false; }
   static bool sycl() { return false; }
   static bool opTBAA() { return false; }
+  static bool tbaaNewStructPath() { return false; }
+  static bool tbaaStruct() { return false; }
+  static bool tbaaVTablePtr() { return false; }
   static bool peepholeProtection() { return false; }
   static bool pgoUse() { return false; }
   static bool pointerAuthentication() { return false; }
   static bool pointerFieldProtection() { return false; }
   static bool preservedAccessIndexRegion() { return false; }
   static bool returnValueSlotFeatures() { return false; }
+  static bool riscvVectorKinds() { return false; }
   static bool runCleanupsScope() { return false; }
   static bool s390xVisibleVectorABI() { return false; }
   static bool sanitizers() { return false; }

@@ -79,3 +79,11 @@
 // RUN:   | FileCheck -check-prefix=GCC-MULTI-LIB-REUSE-RV64IMFC-LP64 %s
 // GCC-MULTI-LIB-REUSE-RV64IMFC-LP64: .
 // GCC-MULTI-LIB-REUSE-RV64IMFC-LP64-NOT: {{^.+$}}
+
+// RUN: not %clang %s \
+// RUN:   -target riscv64-unknown-elf \
+// RUN:   --gcc-toolchain=%S/Inputs/multilib_riscv_elf_sdk \
+// RUN:   --print-multi-directory \
+// RUN:   -march=rv64gc_zfoo -mabi=lp64d 2>&1 \
+// RUN:   | FileCheck -check-prefix=GCC-MULTI-LIB-REUSE-INVALID-MARCH %s
+// GCC-MULTI-LIB-REUSE-INVALID-MARCH: error: invalid arch name 'rv64gc_zfoo', unsupported standard user-level extension 'zfoo'

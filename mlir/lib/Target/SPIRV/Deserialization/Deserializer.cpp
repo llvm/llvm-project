@@ -373,9 +373,11 @@ LogicalResult spirv::Deserializer::processDecoration(ArrayRef<uint32_t> words) {
   case spirv::Decoration::AliasedPointer:
   case spirv::Decoration::Block:
   case spirv::Decoration::BufferBlock:
+  case spirv::Decoration::Centroid:
   case spirv::Decoration::CPacked:
   case spirv::Decoration::Flat:
   case spirv::Decoration::NonReadable:
+  case spirv::Decoration::NonUniform:
   case spirv::Decoration::NonWritable:
   case spirv::Decoration::NoPerspective:
   case spirv::Decoration::NoSignedWrap:
@@ -985,6 +987,13 @@ spirv::Deserializer::getSpecConstantOperation(uint32_t id) {
   return constIt->getSecond();
 }
 
+std::optional<std::pair<Type, SmallVector<uint32_t>>>
+spirv::Deserializer::getUndefComposite(uint32_t id) {
+  if (auto it = undefCompositeMap.find(id); it != undefCompositeMap.end())
+    return it->second;
+  return std::nullopt;
+}
+
 std::string spirv::Deserializer::getFunctionSymbol(uint32_t id) {
   auto funcName = nameMap.lookup(id).str();
   if (funcName.empty()) {
@@ -1033,12 +1042,14 @@ spirv::Deserializer::getGraphConstantARM(uint32_t id) {
 }
 
 LogicalResult
-spirv::Deserializer::processGlobalVariable(ArrayRef<uint32_t> operands) {
+spirv::Deserializer::processGlobalVariable(spirv::Opcode opcode,
+                                           ArrayRef<uint32_t> operands) {
+  StringRef opName = spirv::stringifyOpcode(opcode);
+  bool isUntyped = opcode == spirv::Opcode::OpUntypedVariableKHR;
   unsigned wordIndex = 0;
   if (operands.size() < 3) {
-    return emitError(
-        unknownLoc,
-        "OpVariable needs at least 3 operands, type, <id> and storage class");
+    return emitError(unknownLoc, opName)
+           << " needs at least 3 operands, type, <id> and storage class";
   }
 
   // Result Type.
@@ -1047,11 +1058,17 @@ spirv::Deserializer::processGlobalVariable(ArrayRef<uint32_t> operands) {
     return emitError(unknownLoc, "unknown result type <id> : ")
            << operands[wordIndex];
   }
-  auto ptrType = dyn_cast<spirv::PointerType>(type);
-  if (!ptrType) {
-    return emitError(unknownLoc,
-                     "expected a result type <id> to be a spirv.ptr, found : ")
-           << type;
+  std::optional<spirv::StorageClass> ptrStorageClass;
+  if (isUntyped) {
+    if (auto ptrType = dyn_cast<spirv::UntypedPointerType>(type))
+      ptrStorageClass = ptrType.getStorageClass();
+  } else if (auto ptrType = dyn_cast<spirv::PointerType>(type)) {
+    ptrStorageClass = ptrType.getStorageClass();
+  }
+  if (!ptrStorageClass) {
+    return emitError(unknownLoc, "expected a result type <id> to be a ")
+           << (isUntyped ? "spirv.untyped_ptr" : "spirv.ptr")
+           << ", found : " << type;
   }
   wordIndex++;
 
@@ -1065,12 +1082,24 @@ spirv::Deserializer::processGlobalVariable(ArrayRef<uint32_t> operands) {
 
   // Storage class.
   auto storageClass = static_cast<spirv::StorageClass>(operands[wordIndex]);
-  if (ptrType.getStorageClass() != storageClass) {
+  if (*ptrStorageClass != storageClass) {
     return emitError(unknownLoc, "mismatch in storage class of pointer type ")
-           << type << " and that specified in OpVariable instruction  : "
-           << stringifyStorageClass(storageClass);
+           << type << " and that specified in " << opName
+           << " instruction  : " << stringifyStorageClass(storageClass);
   }
   wordIndex++;
+
+  // Data Type. An Initializer requires it, so it always comes first.
+  TypeAttr dataType;
+  if (isUntyped && wordIndex < operands.size()) {
+    Type objectType = getType(operands[wordIndex]);
+    if (!objectType) {
+      return emitError(unknownLoc, "unknown data type <id> : ")
+             << operands[wordIndex];
+    }
+    dataType = TypeAttr::get(objectType);
+    wordIndex++;
+  }
 
   // Initializer.
   FlatSymbolRefAttr initializer = nullptr;
@@ -1093,14 +1122,16 @@ spirv::Deserializer::processGlobalVariable(ArrayRef<uint32_t> operands) {
   }
   if (wordIndex != operands.size()) {
     return emitError(unknownLoc,
-                     "found more operands than expected when deserializing "
-                     "OpVariable instruction, only ")
-           << wordIndex << " of " << operands.size() << " processed";
+                     "found more operands than expected when deserializing ")
+           << opName << " instruction, only " << wordIndex << " of "
+           << operands.size() << " processed";
   }
   auto loc = createFileLineColLoc(opBuilder);
   auto varOp = spirv::GlobalVariableOp::create(
       opBuilder, loc, TypeAttr::get(type),
       opBuilder.getStringAttr(variableName), initializer);
+  if (dataType)
+    varOp.setDataTypeAttr(dataType);
 
   // Decorations.
   if (decorations.count(variableID)) {
@@ -1221,6 +1252,22 @@ LogicalResult spirv::Deserializer::processType(spirv::Opcode opcode,
                    spirv::FPEncoding::Float8E5M2EXT &&
                bitWidth == 8)
         floatTy = opBuilder.getF8E5M2Type();
+      else if (spirv::FPEncoding(operands[2]) ==
+                   spirv::FPEncoding::Float4E2M1EXT &&
+               bitWidth == 4)
+        floatTy = Float4E2M1FNType::get(context);
+      else if (spirv::FPEncoding(operands[2]) ==
+                   spirv::FPEncoding::Float6E2M3EXT &&
+               bitWidth == 6)
+        floatTy = Float6E2M3FNType::get(context);
+      else if (spirv::FPEncoding(operands[2]) ==
+                   spirv::FPEncoding::Float6E3M2EXT &&
+               bitWidth == 6)
+        floatTy = Float6E3M2FNType::get(context);
+      else if (spirv::FPEncoding(operands[2]) ==
+                   spirv::FPEncoding::Float8UnsignedE8M0EXT &&
+               bitWidth == 8)
+        floatTy = opBuilder.getF8E8M0Type();
       else
         return emitError(unknownLoc, "unsupported OpTypeFloat FP encoding: ")
                << operands[2] << " and bitWidth " << bitWidth;
@@ -1288,7 +1335,12 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
 
   uint32_t typePointerID = operands[0];
   auto storageClass = static_cast<spirv::StorageClass>(operands[1]);
-  typeMap[typePointerID] = spirv::PointerType::get(pointeeType, storageClass);
+  auto pointerType =
+      spirv::PointerType::getChecked([&] { return emitError(unknownLoc); },
+                                     context, pointeeType, storageClass);
+  if (!pointerType)
+    return failure();
+  typeMap[typePointerID] = pointerType;
 
   for (auto *deferredStructIt = std::begin(deferredStructTypesInfos);
        deferredStructIt != std::end(deferredStructTypesInfos);) {
@@ -1445,9 +1497,10 @@ LogicalResult spirv::Deserializer::processCooperativeMatrixTypeKHR(
            << operands[5];
   }
 
-  typeMap[operands[0]] =
-      spirv::CooperativeMatrixType::get(elementTy, rows, columns, *scope, *use);
-  return success();
+  typeMap[operands[0]] = spirv::CooperativeMatrixType::getChecked(
+      [&] { return emitError(unknownLoc); }, context, elementTy, rows, columns,
+      *scope, *use);
+  return success(static_cast<bool>(typeMap[operands[0]]));
 }
 
 LogicalResult
@@ -1585,8 +1638,9 @@ spirv::Deserializer::processMatrixType(ArrayRef<uint32_t> operands) {
   }
 
   uint32_t colsCount = operands[2];
-  typeMap[operands[0]] = spirv::MatrixType::get(elementTy, colsCount);
-  return success();
+  typeMap[operands[0]] = spirv::MatrixType::getChecked(
+      [&] { return emitError(unknownLoc); }, elementTy, colsCount);
+  return success(static_cast<bool>(typeMap[operands[0]]));
 }
 
 LogicalResult
@@ -1722,10 +1776,12 @@ spirv::Deserializer::processImageType(ArrayRef<uint32_t> operands) {
     return emitError(unknownLoc, "unknown Format for OpTypeImage: ")
            << operands[7];
 
-  typeMap[operands[0]] = spirv::ImageType::get(
-      elementTy, dim.value(), depthInfo.value(), arrayedInfo.value(),
-      samplingInfo.value(), samplerUseInfo.value(), format.value());
-  return success();
+  typeMap[operands[0]] = spirv::ImageType::getChecked(
+      [&] { return emitError(unknownLoc); }, context,
+      std::make_tuple(elementTy, dim.value(), depthInfo.value(),
+                      arrayedInfo.value(), samplingInfo.value(),
+                      samplerUseInfo.value(), format.value()));
+  return success(static_cast<bool>(typeMap[operands[0]]));
 }
 
 LogicalResult
@@ -1882,6 +1938,14 @@ LogicalResult spirv::Deserializer::processConstant(ArrayRef<uint32_t> operands,
     } else if (floatType.isF8E5M2()) {
       APInt data(8, operands[2]);
       value = APFloat(APFloat::Float8E5M2(), data);
+    } else if (isa<Float4E2M1FNType>(floatType)) {
+      value = APFloat(APFloat::Float4E2M1FN(), APInt(4, operands[2]));
+    } else if (isa<Float6E2M3FNType>(floatType)) {
+      value = APFloat(APFloat::Float6E2M3FN(), APInt(6, operands[2]));
+    } else if (isa<Float6E3M2FNType>(floatType)) {
+      value = APFloat(APFloat::Float6E3M2FN(), APInt(6, operands[2]));
+    } else if (isa<Float8E8M0FNUType>(floatType)) {
+      value = APFloat(APFloat::Float8E8M0FNU(), APInt(8, operands[2]));
     }
 
     auto attr = opBuilder.getFloatAttr(floatType, value);
@@ -1943,16 +2007,27 @@ spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
                      "OpConstantComposite must have at least 1 parameter");
   }
 
+  ArrayRef<uint32_t> constituents = operands.drop_front(2);
+  bool canHoldUndef =
+      isa<VectorType, spirv::ArrayType, spirv::StructType>(resultType);
   SmallVector<Attribute, 4> elements;
-  elements.reserve(operands.size() - 2);
-  for (auto [index, id] : llvm::enumerate(operands.drop_front(2))) {
+  elements.reserve(constituents.size());
+  for (auto [index, id] : llvm::enumerate(constituents)) {
     std::optional<std::pair<Attribute, Type>> elementInfo = getConstant(id);
     if (!elementInfo) {
+      if (canHoldUndef && (getUndefType(id) || undefCompositeMap.contains(id)))
+        continue;
       // spirv.Constant cannot represent undefined constituents.
       if (getUndefType(id)) {
         return emitError(unknownLoc, "OpConstantComposite component #")
                << index << " <id> " << id
                << " is an OpUndef, which cannot be represented in "
+                  "spirv.Constant";
+      }
+      if (undefCompositeMap.contains(id)) {
+        return emitError(unknownLoc, "OpConstantComposite component #")
+               << index << " <id> " << id
+               << " has OpUndef constituents, which cannot be represented in "
                   "spirv.Constant";
       }
       return emitError(unknownLoc, "OpConstantComposite component #")
@@ -1962,6 +2037,12 @@ spirv::Deserializer::processConstantComposite(ArrayRef<uint32_t> operands) {
   }
 
   auto resultID = operands[1];
+  if (elements.size() != constituents.size()) {
+    undefCompositeMap.try_emplace(resultID, resultType,
+                                  SmallVector<uint32_t>(constituents));
+    return success();
+  }
+
   if (auto tensorType = dyn_cast<TensorArmType>(resultType)) {
     SmallVector<Attribute> flattenedElems;
     for (Attribute element : elements) {
