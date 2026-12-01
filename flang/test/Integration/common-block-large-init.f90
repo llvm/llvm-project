@@ -4,6 +4,7 @@
 ! https://github.com/llvm/llvm-project/issues/209393).
 
 ! RUN: %flang_fc1 -emit-llvm %s -o - | FileCheck %s
+! RUN: %flang_fc1 -emit-fir %s -o - | FileCheck %s --check-prefix=FIR
 
 block data large_init
   integer i(55000)
@@ -23,4 +24,19 @@ block data large_scalar_init
 end block data large_scalar_init
 
 ! CHECK: @c_ = {{.*}}global { [55000 x i32], [4 x i8] } { [55000 x i32] [i32 7, i32 77, i32 0{{.*}}, [4 x i8] zeroinitializer }
+! CHECK-NOT: insertvalue
+
+! Separated DATA initializers leave zero runs both between and after them.
+block data separated_init
+  integer, parameter :: n = 8
+  integer a(n+2)
+  common /two_zero_runs/ a
+  data a(1)/7/, a(n)/9/
+end block data separated_init
+
+! FIR-LABEL: fir.global @two_zero_runs_
+! FIR: fir.insert_on_range {{.*}} from (1) to (6)
+! FIR: fir.insert_on_range {{.*}} from (8) to (9)
+
+! CHECK: @two_zero_runs_ = {{.*}}global { [10 x i32] } { [10 x i32] [i32 7, i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 9, i32 0, i32 0] }
 ! CHECK-NOT: insertvalue

@@ -3356,7 +3356,7 @@ static void printCustomRangeSubscript(mlir::OpAsmPrinter &printer,
   printer << ")";
 }
 
-/// Range bounds must be nonnegative, and the range must not be empty.
+/// Range endpoints must be in bounds, and the range must not be empty.
 llvm::LogicalResult fir::InsertOnRangeOp::verify() {
   if (fir::hasDynamicSize(getSeq().getType()))
     return emitOpError("must have constant shape and size");
@@ -3377,6 +3377,13 @@ llvm::LogicalResult fir::InsertOnRangeOp::verify() {
       return emitOpError("empty range");
     rangeIsKnownToBeNonempty = lb < ub;
   }
+  auto shape = getType().getShape();
+  if (coorAttr.size() != 2 * static_cast<int64_t>(shape.size()))
+    return emitOpError("range rank must match array rank");
+  auto bounds = coorAttr.getValues<std::int64_t>();
+  for (size_t i = 0; i < shape.size(); ++i)
+    if (bounds[2 * i] >= shape[i] || bounds[2 * i + 1] >= shape[i])
+      return emitOpError("range endpoint out of bounds");
   return mlir::success();
 }
 

@@ -504,6 +504,36 @@ fir.global internal @_QEmultiarray : !fir.array<32x32xi32> {
 
 // -----
 
+fir.global @out_of_bounds_lower : !fir.array<4x3xi32> {
+  %one = arith.constant 1 : i32
+  %zero = fir.zero_bits !fir.array<4x3xi32>
+  // expected-error@+1 {{'fir.insert_on_range' op range endpoint out of bounds}}
+  %0 = fir.insert_on_range %zero, %one from (5,0) to (1,1) : (!fir.array<4x3xi32>, i32) -> !fir.array<4x3xi32>
+  fir.has_value %0 : !fir.array<4x3xi32>
+}
+
+// -----
+
+fir.global @out_of_bounds_upper : !fir.array<4x3xi32> {
+  %one = arith.constant 1 : i32
+  %zero = fir.zero_bits !fir.array<4x3xi32>
+  // expected-error@+1 {{'fir.insert_on_range' op range endpoint out of bounds}}
+  %0 = fir.insert_on_range %zero, %one from (0,0) to (4,0) : (!fir.array<4x3xi32>, i32) -> !fir.array<4x3xi32>
+  fir.has_value %0 : !fir.array<4x3xi32>
+}
+
+// -----
+
+fir.global @range_rank_mismatch : !fir.array<4x3xi32> {
+  %one = arith.constant 1 : i32
+  %zero = fir.zero_bits !fir.array<4x3xi32>
+  // expected-error@+1 {{'fir.insert_on_range' op range rank must match array rank}}
+  %0 = fir.insert_on_range %zero, %one from (0) to (3) : (!fir.array<4x3xi32>, i32) -> !fir.array<4x3xi32>
+  fir.has_value %0 : !fir.array<4x3xi32>
+}
+
+// -----
+
 fir.global internal @_QEmultiarray : !fir.array<?xi32> {
   %c0_i32 = arith.constant 1 : i32
   %0 = fir.undefined !fir.array<?xi32>

@@ -70,6 +70,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/MathExtras.h"
 
 namespace fir {
 #define GEN_PASS_DEF_FIRTOLLVMLOWERING
@@ -3825,17 +3826,20 @@ static mlir::TypedAttr foldElement(mlir::Value val, mlir::Type llvmEleTy) {
   if (!cst)
     return {};
   mlir::TypedAttr valueAttr = cst.getValue();
+  // Logical conversions normalize even when the lowered types have the same
+  // width. Identical FIR types, however, are a no-op in ConvertOpConversion.
+  if (convertOp && convertOp.getType() != src.getType() &&
+      (mlir::isa<fir::LogicalType>(convertOp.getType()) ||
+       mlir::isa<fir::LogicalType>(src.getType()))) {
+    auto intAttr = mlir::dyn_cast<mlir::IntegerAttr>(valueAttr);
+    auto intType = mlir::dyn_cast<mlir::IntegerType>(llvmEleTy);
+    if (!intAttr || !intType)
+      return {};
+    return mlir::IntegerAttr::get(intType, intAttr.getValue().isZero() ? 0 : 1);
+  }
   if (valueAttr.getType() == llvmEleTy)
     return valueAttr;
-  // Only an integer<->logical fir.convert is folded here: it normalizes the
-  // operand to a canonical 0/1 (see ConvertOpConversion).
-  auto intAttr = mlir::dyn_cast<mlir::IntegerAttr>(valueAttr);
-  auto intType = mlir::dyn_cast<mlir::IntegerType>(llvmEleTy);
-  if (!intAttr || !intType || !convertOp ||
-      (!mlir::isa<fir::LogicalType>(convertOp.getType()) &&
-       !mlir::isa<fir::LogicalType>(convertOp.getValue().getType())))
-    return {};
-  return mlir::IntegerAttr::get(intType, intAttr.getValue().isZero() ? 0 : 1);
+  return {};
 }
 
 /// Fold a scalar array value or a scalar value being inserted into a struct
@@ -3900,6 +3904,12 @@ static mlir::TypedAttr makeZeroMemberConstant(mlir::Type llvmMemberType) {
 static llvm::FailureOr<FoldedInitializer>
 foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
                         bool requireExplicitInit) {
+  // Bare initializers have no insert chain to collapse. Check before
+  // allocating per-element or per-member storage.
+  if (requireExplicitInit &&
+      mlir::isa_and_nonnull<fir::ZeroOp, fir::UndefOp>(val.getDefiningOp()))
+    return llvm::failure();
+
   // Struct/tuple form (COMMON blocks): fold each member into its own constant
   // attribute. The caller emits a small region that materializes each member
   // with one `llvm.mlir.constant` and inserts it into the aggregate: a single
@@ -3984,7 +3994,7 @@ foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
   // llvm.array level per Fortran dimension so aggregate elements (character,
   // complex, derived types, descriptors) are rejected.
   mlir::Type llvmEleTy = llvmType;
-  for (auto _ : firShape) {
+  for (size_t i = 0; i < firShape.size(); ++i) {
     auto arrTy = mlir::dyn_cast<mlir::LLVM::LLVMArrayType>(llvmEleTy);
     if (!arrTy)
       return llvm::failure();
@@ -4003,11 +4013,39 @@ foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
     if (firShape[i] < 0)
       return llvm::failure();
     strides[i] = total;
-    total *= firShape[i];
+    if (llvm::MulOverflow(total, firShape[i], total))
+      return llvm::failure();
   }
   if (total == 0)
     return llvm::failure();
 
+  // Tensor dimensions are reversed to match the row-major LLVM array layout.
+  llvm::SmallVector<int64_t> tensorShape(firShape.rbegin(), firShape.rend());
+  auto tensorTy = mlir::RankedTensorType::get(tensorShape, llvmEleTy);
+
+  // A single full-range insert over a root is already a splat. Avoid allocating
+  // and converting one attribute per element before dense storage detects it.
+  if (auto range = val.getDefiningOp<fir::InsertOnRangeOp>();
+      range && range.isFullRange() &&
+      mlir::isa_and_nonnull<fir::ZeroOp, fir::UndefOp>(
+          range.getSeq().getDefiningOp())) {
+    mlir::TypedAttr eleAttr = foldElement(range.getVal(), llvmEleTy);
+    if (!eleAttr)
+      return llvm::failure();
+    auto splat = mlir::DenseElementsAttr::get(
+        tensorTy, llvm::ArrayRef<mlir::Attribute>{eleAttr});
+    return FoldedInitializer{splat, {}};
+  }
+
+  auto inBounds = [&](llvm::ArrayRef<int64_t> coord) {
+    if (coord.size() != firShape.size())
+      return false;
+    for (size_t i = 0; i < coord.size(); ++i)
+      if (coord[i] < 0 || coord[i] >= firShape[i])
+        return false;
+    return true;
+  };
+  // Bounded coordinates and a checked positive count make flattening safe.
   auto flatIndex = [&](llvm::ArrayRef<int64_t> coord) -> int64_t {
     int64_t idx = 0;
     for (size_t i = 0; i < coord.size(); ++i)
@@ -4020,7 +4058,6 @@ foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
   mlir::Attribute defaultValue; // value for elements never explicitly set
 
   // Walk the initializer chain once, from the array value back to the root.
-  bool sawExplicitInit = false;
   mlir::Value cur = val;
   while (true) {
     mlir::Operation *op = cur.getDefiningOp();
@@ -4041,7 +4078,7 @@ foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
           return llvm::failure();
         coord.push_back(intAttr.getInt());
       }
-      if (coord.size() != firShape.size())
+      if (!inBounds(coord))
         return llvm::failure();
       mlir::TypedAttr eleAttr = foldElement(insert.getVal(), llvmEleTy);
       if (!eleAttr)
@@ -4053,7 +4090,6 @@ foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
       // last insert in program order).
       if (!elements[idx])
         elements[idx] = eleAttr;
-      sawExplicitInit = true;
       cur = insert.getAdt();
       continue;
     }
@@ -4070,6 +4106,8 @@ foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
         lb.push_back(bounds[2 * i]);
         ub.push_back(bounds[2 * i + 1]);
       }
+      if (!inBounds(lb) || !inBounds(ub))
+        return llvm::failure();
       int64_t start = flatIndex(lb);
       int64_t end = flatIndex(ub);
       if (start < 0 || end >= total || start > end)
@@ -4077,7 +4115,6 @@ foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
       for (int64_t i = start; i <= end; ++i)
         if (!elements[i])
           elements[i] = eleAttr;
-      sawExplicitInit = true;
       cur = range.getSeq();
       continue;
     }
@@ -4085,11 +4122,6 @@ foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
     // folded to a scalar array constant.
     return llvm::failure();
   }
-
-  // A bare zero/undef array with no explicit element initialization has no
-  // insertvalue chain to collapse: leave it to the regular lowering.
-  if (requireExplicitInit && !sawExplicitInit)
-    return llvm::failure();
 
   // Fill any element that was not explicitly initialized.
   for (mlir::Attribute &a : elements)
@@ -4099,12 +4131,8 @@ foldConstantInitializer(mlir::Value val, mlir::Type llvmType,
       a = defaultValue;
     }
 
-  // Build a DenseElementsAttr over a tensor shape matching the row-major LLVM
-  // array layout (the reverse of the Fortran dimension order). The element
-  // vector is already in that row-major order (first Fortran dimension
-  // fastest).
-  llvm::SmallVector<int64_t> tensorShape(firShape.rbegin(), firShape.rend());
-  auto tensorTy = mlir::RankedTensorType::get(tensorShape, llvmEleTy);
+  // The element vector is already in row-major LLVM array order (first Fortran
+  // dimension fastest).
   return FoldedInitializer{mlir::DenseElementsAttr::get(tensorTy, elements),
                            {}};
 }

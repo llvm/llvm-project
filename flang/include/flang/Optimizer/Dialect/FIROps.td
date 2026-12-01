@@ -1981,7 +1981,9 @@ def fir_InsertOnRangeOp : fir_OneResultOp<"insert_on_range", [Pure]> {
     Returns a new ssa-value with the same type as the original entity.
     The values are inserted at a contiguous range of indices in Fortran
     row-to-column element order as specified by lower and upper bound
-    coordinates.
+    coordinates. Both endpoints must have the array's rank and be in bounds
+    in every dimension. The range must be nonempty in element order; an inner
+    lower bound may exceed its upper bound when an outer dimension advances.
 
     ```
       %a = fir.undefined !fir.array<10x10xf32>
