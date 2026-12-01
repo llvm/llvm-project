@@ -4,7 +4,7 @@
 
 // SYCL device on SPIR.
 // RUN: %clang_cc1 -fsycl-is-device -triple spir64-unknown-unknown -aux-triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t-sycl.cir
-// RUN: FileCheck --check-prefix=CIR-DEV --implicit-check-not=_ZTI --input-file=%t-sycl.cir %s
+// RUN: FileCheck --check-prefix=CIR-DEV-AS1 --implicit-check-not=_ZTI --input-file=%t-sycl.cir %s
 // RUN: %clang_cc1 -fsycl-is-device -triple spir64-unknown-unknown -aux-triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-sycl-cir.ll
 // RUN: FileCheck --check-prefix=LLVM-DEV --implicit-check-not=_ZTI --input-file=%t-sycl-cir.ll %s
 // RUN: %clang_cc1 -fsycl-is-device -triple spir64-unknown-unknown -aux-triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t-sycl.ll
@@ -12,7 +12,7 @@
 
 // OpenMP device on AMDGPU.
 // RUN: %clang_cc1 -fopenmp -fopenmp-is-target-device -triple amdgcn-amd-amdhsa -aux-triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t-omp.cir
-// RUN: FileCheck --check-prefix=CIR-DEV --implicit-check-not=_ZTI --input-file=%t-omp.cir %s
+// RUN: FileCheck --check-prefix=CIR-DEV-AS1 --implicit-check-not=_ZTI --input-file=%t-omp.cir %s
 // RUN: %clang_cc1 -fopenmp -fopenmp-is-target-device -triple amdgcn-amd-amdhsa -aux-triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-omp-cir.ll
 // RUN: FileCheck --check-prefix=LLVM-DEV --implicit-check-not=_ZTI --input-file=%t-omp-cir.ll %s
 // RUN: %clang_cc1 -fopenmp -fopenmp-is-target-device -triple amdgcn-amd-amdhsa -aux-triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t-omp.ll
@@ -22,7 +22,7 @@
 // RUN: %clang_cc1 -x cuda -fcuda-is-device -triple nvptx64-nvidia-cuda -aux-triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t-cuda.cir
 // RUN: FileCheck --check-prefix=CIR-DEV --implicit-check-not=_ZTI --input-file=%t-cuda.cir %s
 // RUN: %clang_cc1 -x hip -fcuda-is-device -triple amdgcn-amd-amdhsa -aux-triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t-hip.cir
-// RUN: FileCheck --check-prefix=CIR-DEV --implicit-check-not=_ZTI --input-file=%t-hip.cir %s
+// RUN: FileCheck --check-prefix=CIR-DEV-AS1 --implicit-check-not=_ZTI --input-file=%t-hip.cir %s
 
 // SYCL host keeps RTTI.
 // RUN: %clang_cc1 -fsycl-is-host -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t-host.cir
@@ -56,6 +56,10 @@ DEVICE void Key::f() {}
 #endif
 
 // CIR-DEV: cir.global {{.*}} @_ZTV3Key = #cir.vtable<{#cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>, #cir.ptr<null> : !cir.ptr<!u8i>, #cir.global_view<@_ZN3Key1fEv> : !cir.ptr<!u8i>]>
+// CIR-DEV-AS1: cir.global {{.*}} target_address_space(1) @_ZTV3Key = #cir.vtable<
+// CIR-DEV-AS1-SAME: #cir.ptr<null> : !cir.ptr<!u8i, target_address_space(1)>
+// CIR-DEV-AS1-SAME: #cir.ptr<null> : !cir.ptr<!u8i, target_address_space(1)>
+// CIR-DEV-AS1-SAME: #cir.global_view<@_ZN3Key1fEv> : !cir.ptr<!u8i, target_address_space(1)>
 // LLVM-DEV: @_ZTV3Key = {{.*}}null, ptr{{.*}} null, ptr{{.*}} @_ZN3Key1fEv
 
 // CIR-HOST-DAG: cir.global {{.*}} @_ZTV3Key = #cir.vtable<{#cir.const_array<[#cir.ptr<null> : !cir.ptr<!u8i>, #cir.global_view<@_ZTI3Key> : !cir.ptr<!u8i>, #cir.global_view<@_ZN3Key1fEv> : !cir.ptr<!u8i>]>
