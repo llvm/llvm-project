@@ -179,15 +179,35 @@ void hlfir::AssignOp::getEffects(
 void hlfir::AssignOp::getStoredValues(
     llvm::SmallVectorImpl<fir::StoredValue> &stored) {
   mlir::OpOperand &lhs = getLhsMutable();
-  stored.push_back(
-      {fir::getDataSource(getRhsMutable()), {fir::StoreLocation{&lhs}}});
+  mlir::OpOperand &rhs = getRhsMutable();
+  stored.push_back({fir::getDataSource(rhs), {fir::StoreLocation{&lhs}}});
   // The left-hand side may also receive the addresses of the memory that the
   // assignment allocates for its data, or for allocatable components, which
   // an unlimited polymorphic entity may have.
   mlir::Type eleTy = hlfir::getFortranElementType(getLhs().getType());
-  if (getRealloc() || mlir::isa<fir::RecordType, mlir::NoneType>(eleTy))
+  bool mayBeDerived = mlir::isa<fir::RecordType, mlir::NoneType>(eleTy);
+  if (getRealloc() || mayBeDerived)
     stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
                       {fir::StoreLocation{&lhs}}});
+  // Unless the left-hand side is a temporary, an assignment of a derived type
+  // may call a final subroutine for the left-hand side, or a defined
+  // assignment for a component. Such a procedure may store anything that it
+  // can reach from either side, or anything else, anywhere.
+  if (!mayBeDerived || isTemporaryLHS())
+    return;
+  for (mlir::OpOperand *operand : {&rhs, &lhs}) {
+    stored.push_back({{fir::StoredSourceKind::Operand, operand, {}},
+                      {fir::StoreLocation{}}});
+    mlir::Type type = operand->get().getType();
+    if (fir::isa_ref_type(type) || mlir::isa<fir::BaseBoxType>(type))
+      stored.push_back(
+          {{fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+            operand,
+            {}},
+           {fir::StoreLocation{}}});
+  }
+  stored.push_back(
+      {{fir::StoredSourceKind::Unknown, nullptr, {}}, {fir::StoreLocation{}}});
 }
 
 //===----------------------------------------------------------------------===//

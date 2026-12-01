@@ -55,6 +55,13 @@ struct FortranObjectStoreOpInterfaceTest : public testing::Test {
     return fir::ReferenceType::get(
         fir::BoxType::get(fir::HeapType::get(dynamicArray())));
   }
+  mlir::Type record() {
+    auto recTy = fir::RecordType::get(&context, "t");
+    if (!recTy.isFinalized())
+      recTy.finalize({}, {{"c", i32()}});
+    return recTy;
+  }
+  mlir::Type recordRef() { return fir::ReferenceType::get(record()); }
 
   mlir::MLIRContext context;
   mlir::OwningOpRef<mlir::ModuleOp> module;
@@ -187,21 +194,54 @@ TEST_F(FortranObjectStoreOpInterfaceTest, AssignRealloc) {
 
 TEST_F(FortranObjectStoreOpInterfaceTest, AssignDerivedType) {
   // A derived type assignment may also store the addresses of the new data
-  // of allocatable components.
+  // of allocatable components. It may call a final subroutine or a defined
+  // assignment, which may store anything that it can reach from either side,
+  // or anything else, anywhere.
   //
   //   hlfir.assign %x to %y : !fir.ref<!fir.type<t{c:i32}>>,
   //                           !fir.ref<!fir.type<t{c:i32}>>
   //   {Operand | Contents, %x} -> {%y}
   //   {Unknown} -> {%y}
-  auto recTy = fir::RecordType::get(&context, "t");
-  llvm::SmallVector<std::pair<std::string, mlir::Type>> components;
-  components.emplace_back("c", i32());
-  recTy.finalize({}, components);
-  mlir::Type recRef = fir::ReferenceType::get(recTy);
-  mlir::Block *entry = addFunc("assign_derived_type", {recRef, recRef});
+  //   {Operand, %x} -> {unknown place}
+  //   {Operand | Contents, %x} -> {unknown place}
+  //   {Operand, %y} -> {unknown place}
+  //   {Operand | Contents, %y} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  mlir::Block *entry =
+      addFunc("assign_derived_type", {recordRef(), recordRef()});
   auto builder = mlir::OpBuilder::atBlockBegin(entry);
   auto assign = hlfir::AssignOp::create(
       builder, module->getLoc(), entry->getArgument(0), entry->getArgument(1));
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(assign);
+  ASSERT_EQ(stored.size(), 7u);
+  mlir::OpOperand *rhs = &assign.getRhsMutable();
+  mlir::OpOperand *lhs = &assign.getLhsMutable();
+  fir::StoredSourceKind contents =
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents;
+  expectStored(stored[0], contents, rhs, lhs);
+  expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr, lhs);
+  expectStored(stored[2], fir::StoredSourceKind::Operand, rhs, nullptr);
+  expectStored(stored[3], contents, rhs, nullptr);
+  expectStored(stored[4], fir::StoredSourceKind::Operand, lhs, nullptr);
+  expectStored(stored[5], contents, lhs, nullptr);
+  expectStored(stored[6], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, AssignDerivedTypeToTemporary) {
+  // An assignment to a temporary calls no final subroutine and no defined
+  // assignment.
+  //
+  //   hlfir.assign %x to %y temporary_lhs : !fir.ref<!fir.type<t{c:i32}>>,
+  //                                         !fir.ref<!fir.type<t{c:i32}>>
+  //   {Operand | Contents, %x} -> {%y}
+  //   {Unknown} -> {%y}
+  mlir::Block *entry =
+      addFunc("assign_derived_type_to_temporary", {recordRef(), recordRef()});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  auto assign = hlfir::AssignOp::create(builder, module->getLoc(),
+      entry->getArgument(0), entry->getArgument(1), /*realloc=*/false,
+      /*keep_lhs_length_if_realloc=*/false, /*temporary_lhs=*/true);
 
   llvm::SmallVector<fir::StoredValue> stored = getStoredValues(assign);
   ASSERT_EQ(stored.size(), 2u);

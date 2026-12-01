@@ -395,12 +395,14 @@ def fir_FortranObjectStoreOpInterface
     address that escapes, from an operand that is only used to access
     memory.
 
-    An operation reports every value that it stores. Bits computed from the
-    value of an operand, e.g. an address at an offset from it, have that
-    operand as their source. One dereference of a descriptor is the data
-    that it describes. Other bits have an unknown source, e.g. the data of a
-    descriptor in memory, which is two dereferences of its address, or a
-    descriptor that the operation builds for memory that it allocates, even
+    An operation reports every value that it stores, including the values
+    that a procedure it calls may store, e.g. a final subroutine that an
+    assignment calls. Bits computed from the value of an operand, e.g. an
+    address at an offset from it, have that operand as their source.
+    One dereference of a descriptor is the data that it describes.
+    Other bits have an unknown source, e.g. the data of a descriptor in memory,
+    which is two dereferences of its address, or a descriptor
+    that the operation builds for memory that it allocates, even
     if its bounds come from an operand. `fir::getDataSource` gives the source
     of the data of a Fortran entity. A location names the operand that
     identifies the memory receiving the bits, e.g. the address of
