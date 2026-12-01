@@ -82,7 +82,7 @@
 ; CHECK:     lanai-delay-slot-fillter
 ; CHECK:     funclet-layout
 ; CHECK:     remove-loads-into-fake-uses
-; CHECK:     StackMapLivenessPass
+; CHECK:     stackmap-liveness
 ; CHECK:     live-debug-values
 ; CHECK:     machine-sanmd
 ; CHECK:     stack-frame-layout

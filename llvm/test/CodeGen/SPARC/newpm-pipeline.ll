@@ -86,7 +86,7 @@
 ; SPARC-NEXT:     sparc-errata-workaround
 ; SPARC-NEXT:     funclet-layout
 ; SPARC-NEXT:     remove-loads-into-fake-uses
-; SPARC-NEXT:     StackMapLivenessPass
+; SPARC-NEXT:     stackmap-liveness
 ; SPARC-NEXT:     live-debug-values
 ; SPARC-NEXT:     machine-sanmd
 ; SPARC-NEXT:     stack-frame-layout

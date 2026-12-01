@@ -12,12 +12,14 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/CodeGen/StackMapLivenessAnalysis.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/CommandLine.h"
@@ -47,28 +49,11 @@ namespace {
 /// The pass skips functions that don't have any patchpoint intrinsics. The
 /// information provided by this pass is optional and not required by the
 /// aformentioned intrinsic to function.
-class StackMapLiveness : public MachineFunctionPass {
+
+class StackMapLivenessImpl {
   const TargetRegisterInfo *TRI = nullptr;
   LivePhysRegs LiveRegs;
 
-public:
-  static char ID;
-
-  /// Default construct and initialize the pass.
-  StackMapLiveness();
-
-  /// Tell the pass manager which passes we depend on and what
-  /// information we preserve.
-  void getAnalysisUsage(AnalysisUsage &AU) const override;
-
-  MachineFunctionProperties getRequiredProperties() const override {
-    return MachineFunctionProperties().setNoVRegs();
-  }
-
-  /// Calculate the liveness information for the given machine function.
-  bool runOnMachineFunction(MachineFunction &MF) override;
-
-private:
   /// Performs the actual liveness calculation for the function.
   bool calculateLiveness(MachineFunction &MF);
 
@@ -78,28 +63,55 @@ private:
   /// Create a register mask and initialize it with the registers from
   /// the register live set.
   uint32_t *createRegisterMask(MachineFunction &MF) const;
-};
-} // namespace
 
-char StackMapLiveness::ID = 0;
-char &llvm::StackMapLivenessID = StackMapLiveness::ID;
-INITIALIZE_PASS(StackMapLiveness, "stackmap-liveness",
+public:
+  bool run(MachineFunction &MF);
+};
+
+class StackMapLivenessLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  /// Default construct and initialize the pass.
+  StackMapLivenessLegacy() : MachineFunctionPass(ID) {}
+
+  /// Tell the pass manager which passes we depend on and what
+  /// information we preserve.
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    // We preserve all information.
+    AU.setPreservesAll();
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+};
+} // end anonymous namespace
+
+PreservedAnalyses
+StackMapLivenessPass::run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  StackMapLivenessImpl().run(MF);
+  return PreservedAnalyses::all();
+}
+
+char StackMapLivenessLegacy::ID = 0;
+char &llvm::StackMapLivenessID = StackMapLivenessLegacy::ID;
+
+INITIALIZE_PASS(StackMapLivenessLegacy, "stackmap-liveness",
                 "StackMap Liveness Analysis", false, false)
 
-/// Default construct and initialize the pass.
-StackMapLiveness::StackMapLiveness() : MachineFunctionPass(ID) {}
-
-/// Tell the pass manager which passes we depend on and what information we
-/// preserve.
-void StackMapLiveness::getAnalysisUsage(AnalysisUsage &AU) const {
-  // We preserve all information.
-  AU.setPreservesAll();
-  AU.setPreservesCFG();
-  MachineFunctionPass::getAnalysisUsage(AU);
+bool StackMapLivenessLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return StackMapLivenessImpl().run(MF);
 }
 
 /// Calculate the liveness information for the given machine function.
-bool StackMapLiveness::runOnMachineFunction(MachineFunction &MF) {
+bool StackMapLivenessImpl::run(MachineFunction &MF) {
   if (!EnablePatchPointLiveness)
     return false;
 
@@ -115,7 +127,7 @@ bool StackMapLiveness::runOnMachineFunction(MachineFunction &MF) {
 }
 
 /// Performs the actual liveness calculation for the function.
-bool StackMapLiveness::calculateLiveness(MachineFunction &MF) {
+bool StackMapLivenessImpl::calculateLiveness(MachineFunction &MF) {
   LLVM_DEBUG(dbgs() << "********** COMPUTING STACKMAP LIVENESS: "
                     << MF.getName() << " **********\n");
   bool HasChanged = false;
@@ -145,8 +157,8 @@ bool StackMapLiveness::calculateLiveness(MachineFunction &MF) {
 }
 
 /// Add the current register live set to the instruction.
-void StackMapLiveness::addLiveOutSetToMI(MachineFunction &MF,
-                                         MachineInstr &MI) {
+void StackMapLivenessImpl::addLiveOutSetToMI(MachineFunction &MF,
+                                             MachineInstr &MI) {
   uint32_t *Mask = createRegisterMask(MF);
   MachineOperand MO = MachineOperand::CreateRegLiveOut(Mask);
   MI.addOperand(MF, MO);
@@ -154,7 +166,7 @@ void StackMapLiveness::addLiveOutSetToMI(MachineFunction &MF,
 
 /// Create a register mask and initialize it with the registers from the
 /// register live set.
-uint32_t *StackMapLiveness::createRegisterMask(MachineFunction &MF) const {
+uint32_t *StackMapLivenessImpl::createRegisterMask(MachineFunction &MF) const {
   // The mask is owned and cleaned up by the Machine Function.
   uint32_t *Mask = MF.allocateRegMask();
   for (auto Reg : LiveRegs)
