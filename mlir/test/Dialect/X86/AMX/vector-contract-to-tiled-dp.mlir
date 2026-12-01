@@ -4718,3 +4718,97 @@ module attributes {transform.with_named_sequence} {
     transform.yield
   }
 }
+
+// -----
+
+// Tile stores write every element, so masked accumulator writes are kept and
+// read the result back from a temporary buffer.
+
+!vecAB = vector<16x16x4xi8>
+!vecC = vector<16x16xi32>
+!memrefAB = memref<32x32x4xi8>
+!memrefC = memref<32x32xi32>
+!bufAB = memref<64x64x4xi8>
+!subAB = memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>
+!subC = memref<16x32xi32>
+#map = affine_map<(d0, d1, d2, d3) -> (d1, d3, d0)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d3, d2, d0)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
+
+func.func @matmul_int8_masked_write(
+  %arg0: !memrefAB, %arg1: !memrefAB, %arg2: !memrefC, %mask: vector<16x16xi1>)
+{
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0 : i8
+  %pad32 = arith.constant 0 : i32
+  %lhs = vector.transfer_read %arg0[%c0, %c0, %c0], %pad : !memrefAB, !vecAB
+  %rhs = vector.transfer_read %arg1[%c0, %c0, %c0], %pad : !memrefAB, !vecAB
+  %acc = vector.transfer_read %arg2[%c0, %c0], %pad32 : !memrefC, !vecC
+  %res = vector.contract {
+    indexing_maps = [#map, #map1, #map2],
+    iterator_types = ["reduction", "parallel", "parallel", "reduction"],
+    kind = #vector.kind<add>}
+    %lhs, %rhs, %acc : !vecAB, !vecAB into !vecC
+  vector.mask %mask { vector.transfer_write %res, %arg2[%c0, %c0] : !vecC, !memrefC } : vector<16x16xi1>
+  return
+}
+
+// CHECK-LABEL: @matmul_int8_masked_write(
+// CHECK-SAME: %[[MASK:[^:]*]]: vector<16x16xi1>
+// CHECK: x86.amx.tile_muli
+// CHECK: %[[BUF:.*]] = memref.alloca()
+// CHECK: x86.amx.tile_store %[[BUF]]
+// CHECK: %[[RES:.*]] = vector.transfer_read %[[BUF]]
+// CHECK: vector.mask %[[MASK]] { vector.transfer_write %[[RES]], %arg2
+
+func.func @matmul_int8_loop_masked_write(
+  %arg0: !bufAB, %arg1: !bufAB, %arg2: !subC, %mask: vector<16x16xi1>)
+{
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c64 = arith.constant 64 : index
+  %pad = arith.constant 0 : i8
+  %pad32 = arith.constant 0 : i32
+  %acc0 = vector.transfer_read %arg2[%c0, %c0], %pad32 : !subC, !vecC
+  %acc1 = vector.transfer_read %arg2[%c0, %c16], %pad32 : !subC, !vecC
+  %loop:2 = scf.for %k = %c0 to %c64 step %c16 iter_args(%iter0 = %acc0, %iter1 = %acc1) -> (!vecC, !vecC) {
+    %subA = memref.subview %arg0[0, %k, 0] [16, 16, 4] [1, 1, 1] : !bufAB to !subAB
+    %subB = memref.subview %arg1[%k, 0, 0] [16, 16, 4] [1, 1, 1] : !bufAB to !subAB
+    %lhs = vector.transfer_read %subA[%c0, %c0, %c0], %pad : !subAB, !vecAB
+    %rhs = vector.transfer_read %subB[%c0, %c0, %c0], %pad : !subAB, !vecAB
+    %res0 = vector.contract {
+      indexing_maps = [#map, #map1, #map2],
+      iterator_types = ["reduction", "parallel", "parallel", "reduction"],
+      kind = #vector.kind<add>}
+      %lhs, %rhs, %iter0 : !vecAB, !vecAB into !vecC
+    %res1 = vector.contract {
+      indexing_maps = [#map, #map1, #map2],
+      iterator_types = ["reduction", "parallel", "parallel", "reduction"],
+      kind = #vector.kind<add>}
+      %lhs, %rhs, %iter1 : !vecAB, !vecAB into !vecC
+    scf.yield %res0, %res1 : !vecC, !vecC
+  }
+  vector.transfer_write %loop#0, %arg2[%c0, %c0] : !vecC, !subC
+  vector.mask %mask { vector.transfer_write %loop#1, %arg2[%c0, %c16] : !vecC, !subC } : vector<16x16xi1>
+  return
+}
+
+// CHECK-LABEL: @matmul_int8_loop_masked_write(
+// CHECK-SAME: %[[MASK:[^:]*]]: vector<16x16xi1>
+// CHECK-COUNT-2: x86.amx.tile_muli
+// CHECK: %[[BUF:.*]] = memref.alloca()
+// CHECK-COUNT-2: x86.amx.tile_store %[[BUF]]
+// CHECK: %[[RES0:.*]] = vector.transfer_read %[[BUF]]
+// CHECK: %[[RES1:.*]] = vector.transfer_read %[[BUF]]
+// CHECK: vector.transfer_write %[[RES0]], %arg2
+// CHECK: vector.mask %[[MASK]] { vector.transfer_write %[[RES1]], %arg2
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}

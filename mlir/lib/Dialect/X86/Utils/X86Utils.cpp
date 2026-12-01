@@ -345,9 +345,10 @@ LogicalResult shuffleBeforeWriteLikeOp(PatternRewriter &rewriter,
   Operation *resultWriteOpB = *vecB.getUsers().begin();
 
   // Decide insertion point and location
-  Operation *insertBefore = resultWriteOpA->isBeforeInBlock(resultWriteOpB)
-                                ? resultWriteOpA
-                                : resultWriteOpB;
+  Operation *rootWriteOpA = vector::getMaskingOpOrSelf(resultWriteOpA);
+  Operation *rootWriteOpB = vector::getMaskingOpOrSelf(resultWriteOpB);
+  Operation *insertBefore =
+      rootWriteOpA->isBeforeInBlock(rootWriteOpB) ? rootWriteOpA : rootWriteOpB;
 
   rewriter.setInsertionPoint(insertBefore);
   Location loc = insertBefore->getLoc();

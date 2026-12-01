@@ -365,8 +365,9 @@ struct VectorContractToPackedTypeDotProduct
               "The load/read operation of pair contract operation is "
               "after the contractOp");
 
-        if (pairContractOp->getBlock() == resultWriteOp0->getBlock() &&
-            resultWriteOp0->isBeforeInBlock(pairContractOp))
+        Operation *rootWriteOp0 = vector::getMaskingOpOrSelf(resultWriteOp0);
+        if (pairContractOp->getBlock() == rootWriteOp0->getBlock() &&
+            rootWriteOp0->isBeforeInBlock(pairContractOp))
           return rewriter.notifyMatchFailure(
               contractOp, "The store/write operation of contract operation is "
                           "before the pair contract operation");

@@ -570,7 +570,8 @@ getAccTileAccess(Operation *op) {
   VectorType vecTy;
   ValueRange indices;
   if (auto transfer = dyn_cast<VectorTransferOpInterface>(op)) {
-    if (transfer.getMask() || transfer.hasOutOfBoundsDim() ||
+    if (transfer.getMask() || vector::getMaskingOpOrSelf(op) != op ||
+        transfer.hasOutOfBoundsDim() ||
         !transfer.getPermutationMap().isMinorIdentity())
       return std::nullopt;
     base = transfer.getBase();
@@ -966,7 +967,8 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
 
     bool isAccZeroVectorConstant = isZeroVectorConstant(accReadOp);
 
-    Block *resultBlock = resultChainEnd.user_begin()->getBlock();
+    Block *resultBlock =
+        vector::getMaskingOpOrSelf(*resultChainEnd.user_begin())->getBlock();
 
     Type ipType = rewriter.getBF16Type();
     if (lhsTy.getElementType().isSignlessInteger(8))
