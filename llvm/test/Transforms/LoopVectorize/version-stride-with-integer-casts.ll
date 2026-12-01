@@ -593,102 +593,102 @@ define void @nested_loop_only_one_bound_is_scaled_outer_iv(ptr %a, ptr %b, i32 %
 ; CHECK:       [[VECTOR_SCEVCHECK]]:
 ; CHECK-NEXT:    [[IDENT_CHECK:%.*]] = icmp ne i32 [[JS]], 1
 ; CHECK-NEXT:    [[IDENT_CHECK1:%.*]] = icmp ne i32 [[IS]], 1
-; CHECK-NEXT:    [[TMP0:%.*]] = or i1 [[IDENT_CHECK]], [[IDENT_CHECK1]]
-; CHECK-NEXT:    br i1 [[TMP0]], label %[[SCALAR_PH]], label %[[VECTOR_MEMCHECK:.*]]
+; CHECK-NEXT:    [[TMP4:%.*]] = or i1 [[IDENT_CHECK]], [[IDENT_CHECK1]]
+; CHECK-NEXT:    br i1 [[TMP4]], label %[[SCALAR_PH]], label %[[VECTOR_MEMCHECK:.*]]
 ; CHECK:       [[VECTOR_MEMCHECK]]:
 ; CHECK-NEXT:    [[TMP1:%.*]] = mul nuw nsw i64 [[INDVAR]], 12
 ; CHECK-NEXT:    [[TMP2:%.*]] = add nuw i64 12, [[TMP1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = mul nuw nsw i64 [[INDVAR]], 24
-; CHECK-NEXT:    [[TMP5:%.*]] = add i64 16, [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[B]], i64 [[TMP2]]
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[B]], i64 [[TMP5]]
-; CHECK-NEXT:    [[BOUND0:%.*]] = icmp ult ptr [[TMP3]], [[TMP8]]
-; CHECK-NEXT:    [[BOUND1:%.*]] = icmp ult ptr [[TMP7]], [[TMP6]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP15:%.*]] = mul nuw nsw i64 [[INDVAR]], 24
+; CHECK-NEXT:    [[TMP16:%.*]] = add i64 16, [[TMP15]]
+; CHECK-NEXT:    [[SCEVGEP2:%.*]] = getelementptr i8, ptr [[A]], i64 [[TMP16]]
+; CHECK-NEXT:    [[SCEVGEP3:%.*]] = getelementptr i8, ptr [[B]], i64 [[TMP2]]
+; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr [[B]], i64 [[TMP16]]
+; CHECK-NEXT:    [[BOUND0:%.*]] = icmp ult ptr [[SCEVGEP]], [[SCEVGEP4]]
+; CHECK-NEXT:    [[BOUND1:%.*]] = icmp ult ptr [[SCEVGEP3]], [[SCEVGEP2]]
 ; CHECK-NEXT:    [[FOUND_CONFLICT:%.*]] = and i1 [[BOUND0]], [[BOUND1]]
 ; CHECK-NEXT:    br i1 [[FOUND_CONFLICT]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[TMP9:%.*]] = and i64 [[OUTER_IV]], 3
-; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[OUTER_IV]], [[TMP9]]
+; CHECK-NEXT:    [[TMP5:%.*]] = and i64 [[OUTER_IV]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[OUTER_IV]], [[TMP5]]
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[OUTER_OFF_IS]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT5:%.*]] = insertelement <4 x i64> poison, i64 [[OUTER_OFF_JS]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT6:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT5]], <4 x i64> poison, <4 x i32> zeroinitializer
-; CHECK-NEXT:    br label %[[INNER_BODY:.*]]
-; CHECK:       [[INNER_BODY]]:
-; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[INNER_BODY]] ]
-; CHECK-NEXT:    [[TMP10:%.*]] = add nsw <4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i64> [[TMP10]], i64 0
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP6:%.*]] = add nsw <4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
+; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <4 x i64> [[TMP6]], i64 0
+; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <4 x i64> [[TMP6]], i64 1
+; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i64> [[TMP6]], i64 2
 ; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <4 x i64> [[TMP10]], i64 1
+; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <4 x i64> [[TMP6]], i64 3
 ; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP13]]
-; CHECK-NEXT:    [[TMP15:%.*]] = extractelement <4 x i64> [[TMP10]], i64 2
-; CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP15]]
-; CHECK-NEXT:    [[TMP17:%.*]] = extractelement <4 x i64> [[TMP10]], i64 3
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP19:%.*]] = load float, ptr [[TMP12]], align 4, !alias.scope [[META17:![0-9]+]], !noalias [[META20:![0-9]+]]
-; CHECK-NEXT:    [[TMP20:%.*]] = load float, ptr [[TMP14]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    [[TMP21:%.*]] = load float, ptr [[TMP16]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    [[TMP22:%.*]] = load float, ptr [[TMP18]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    [[TMP23:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP13]]
-; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP15]]
-; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP17]]
-; CHECK-NEXT:    [[TMP27:%.*]] = load float, ptr [[TMP23]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    [[TMP28:%.*]] = load float, ptr [[TMP24]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    [[TMP29:%.*]] = load float, ptr [[TMP25]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    [[TMP30:%.*]] = load float, ptr [[TMP26]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    [[TMP31:%.*]] = add nsw <4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT6]]
-; CHECK-NEXT:    [[TMP32:%.*]] = extractelement <4 x i64> [[TMP31]], i64 0
+; CHECK-NEXT:    [[TMP23:%.*]] = load float, ptr [[TMP8]], align 4, !alias.scope [[META17:![0-9]+]], !noalias [[META20:![0-9]+]]
+; CHECK-NEXT:    [[TMP24:%.*]] = load float, ptr [[TMP10]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    [[TMP25:%.*]] = load float, ptr [[TMP12]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    [[TMP26:%.*]] = load float, ptr [[TMP14]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP7]]
+; CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP9]]
+; CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP11]]
+; CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP13]]
+; CHECK-NEXT:    [[TMP36:%.*]] = load float, ptr [[TMP19]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    [[TMP37:%.*]] = load float, ptr [[TMP20]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    [[TMP38:%.*]] = load float, ptr [[TMP21]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    [[TMP39:%.*]] = load float, ptr [[TMP22]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    [[TMP27:%.*]] = add nsw <4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT6]]
+; CHECK-NEXT:    [[TMP28:%.*]] = extractelement <4 x i64> [[TMP27]], i64 0
+; CHECK-NEXT:    [[TMP29:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP28]]
+; CHECK-NEXT:    [[TMP30:%.*]] = extractelement <4 x i64> [[TMP27]], i64 1
+; CHECK-NEXT:    [[TMP31:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP30]]
+; CHECK-NEXT:    [[TMP32:%.*]] = extractelement <4 x i64> [[TMP27]], i64 2
 ; CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP32]]
-; CHECK-NEXT:    [[TMP34:%.*]] = extractelement <4 x i64> [[TMP31]], i64 1
+; CHECK-NEXT:    [[TMP34:%.*]] = extractelement <4 x i64> [[TMP27]], i64 3
 ; CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP34]]
-; CHECK-NEXT:    [[TMP36:%.*]] = extractelement <4 x i64> [[TMP31]], i64 2
-; CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP36]]
-; CHECK-NEXT:    [[TMP38:%.*]] = extractelement <4 x i64> [[TMP31]], i64 3
-; CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP40:%.*]] = load float, ptr [[TMP33]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    [[TMP41:%.*]] = load float, ptr [[TMP35]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    [[TMP42:%.*]] = load float, ptr [[TMP37]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    [[TMP43:%.*]] = load float, ptr [[TMP39]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP32]]
-; CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP34]]
-; CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP36]]
-; CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP38]]
-; CHECK-NEXT:    [[TMP48:%.*]] = load float, ptr [[TMP44]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    [[TMP49:%.*]] = load float, ptr [[TMP45]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    [[TMP50:%.*]] = load float, ptr [[TMP46]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    [[TMP51:%.*]] = load float, ptr [[TMP47]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    store float [[TMP19]], ptr [[TMP33]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    store float [[TMP20]], ptr [[TMP35]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    store float [[TMP21]], ptr [[TMP37]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    store float [[TMP22]], ptr [[TMP39]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    store float [[TMP27]], ptr [[TMP44]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    store float [[TMP28]], ptr [[TMP45]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    store float [[TMP29]], ptr [[TMP46]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    store float [[TMP30]], ptr [[TMP47]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    store float [[TMP40]], ptr [[TMP12]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    store float [[TMP41]], ptr [[TMP14]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    store float [[TMP42]], ptr [[TMP16]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    store float [[TMP43]], ptr [[TMP18]], align 4, !alias.scope [[META17]], !noalias [[META20]]
-; CHECK-NEXT:    store float [[TMP48]], ptr [[TMP23]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    store float [[TMP49]], ptr [[TMP24]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    store float [[TMP50]], ptr [[TMP25]], align 4, !alias.scope [[META20]]
-; CHECK-NEXT:    store float [[TMP51]], ptr [[TMP26]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    [[TMP44:%.*]] = load float, ptr [[TMP29]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    [[TMP45:%.*]] = load float, ptr [[TMP31]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    [[TMP46:%.*]] = load float, ptr [[TMP33]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    [[TMP47:%.*]] = load float, ptr [[TMP35]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    [[TMP40:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP28]]
+; CHECK-NEXT:    [[TMP41:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP30]]
+; CHECK-NEXT:    [[TMP42:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP32]]
+; CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds [12 x i8], ptr [[B]], i64 [[TMP34]]
+; CHECK-NEXT:    [[TMP52:%.*]] = load float, ptr [[TMP40]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    [[TMP49:%.*]] = load float, ptr [[TMP41]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    [[TMP50:%.*]] = load float, ptr [[TMP42]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    [[TMP51:%.*]] = load float, ptr [[TMP43]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    store float [[TMP23]], ptr [[TMP29]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    store float [[TMP24]], ptr [[TMP31]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    store float [[TMP25]], ptr [[TMP33]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    store float [[TMP26]], ptr [[TMP35]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    store float [[TMP36]], ptr [[TMP40]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    store float [[TMP37]], ptr [[TMP41]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    store float [[TMP38]], ptr [[TMP42]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    store float [[TMP39]], ptr [[TMP43]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    store float [[TMP44]], ptr [[TMP8]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    store float [[TMP45]], ptr [[TMP10]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    store float [[TMP46]], ptr [[TMP12]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    store float [[TMP47]], ptr [[TMP14]], align 4, !alias.scope [[META17]], !noalias [[META20]]
+; CHECK-NEXT:    store float [[TMP52]], ptr [[TMP19]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    store float [[TMP49]], ptr [[TMP20]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    store float [[TMP50]], ptr [[TMP21]], align 4, !alias.scope [[META20]]
+; CHECK-NEXT:    store float [[TMP51]], ptr [[TMP22]], align 4, !alias.scope [[META20]]
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
-; CHECK-NEXT:    [[TMP52:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP52]], label %[[MIDDLE_BLOCK:.*]], label %[[INNER_BODY]], !llvm.loop [[LOOP22:![0-9]+]]
+; CHECK-NEXT:    [[TMP48:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP48]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP22:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
 ; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[OUTER_IV]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[OUTER_LATCH]], label %[[SCALAR_PH]]
 ; CHECK:       [[SCALAR_PH]]:
 ; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[OUTER_HEADER]] ], [ 0, %[[VECTOR_SCEVCHECK]] ], [ 0, %[[VECTOR_MEMCHECK]] ]
-; CHECK-NEXT:    br label %[[INNER_BODY1:.*]]
-; CHECK:       [[INNER_BODY1]]:
-; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY1]] ]
+; CHECK-NEXT:    br label %[[INNER_BODY:.*]]
+; CHECK:       [[INNER_BODY]]:
+; CHECK-NEXT:    [[INNER_IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[INNER_IV_NEXT:%.*]], %[[INNER_BODY]] ]
 ; CHECK-NEXT:    [[INNER_OFF_JS:%.*]] = mul nsw i64 [[INNER_IV]], [[JS_EXT]]
 ; CHECK-NEXT:    [[IDX_1:%.*]] = add nsw i64 [[INNER_OFF_JS]], [[OUTER_OFF_IS]]
 ; CHECK-NEXT:    [[GEP_A_1:%.*]] = getelementptr inbounds [12 x i8], ptr [[A]], i64 [[IDX_1]]
@@ -707,7 +707,7 @@ define void @nested_loop_only_one_bound_is_scaled_outer_iv(ptr %a, ptr %b, i32 %
 ; CHECK-NEXT:    store float [[L_B_2]], ptr [[GEP_B_1]], align 4
 ; CHECK-NEXT:    [[INNER_IV_NEXT]] = add nuw nsw i64 [[INNER_IV]], 1
 ; CHECK-NEXT:    [[INNER_COND:%.*]] = icmp eq i64 [[INNER_IV_NEXT]], [[OUTER_IV]]
-; CHECK-NEXT:    br i1 [[INNER_COND]], label %[[OUTER_LATCH]], label %[[INNER_BODY1]], !llvm.loop [[LOOP23:![0-9]+]]
+; CHECK-NEXT:    br i1 [[INNER_COND]], label %[[OUTER_LATCH]], label %[[INNER_BODY]], !llvm.loop [[LOOP23:![0-9]+]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[OUTER_IV_NEXT]] = add nuw nsw i64 [[OUTER_IV]], 1
 ; CHECK-NEXT:    [[OUTER_COND:%.*]] = icmp eq i64 [[OUTER_IV_NEXT]], [[N_EXT]]

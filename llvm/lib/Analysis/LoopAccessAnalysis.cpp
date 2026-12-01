@@ -28,6 +28,7 @@
 #include "llvm/Analysis/AliasSetTracker.h"
 #include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
+#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/LoopAnalysisManager.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/LoopIterator.h"
@@ -3974,39 +3975,38 @@ static const SCEV *getStrideToSpeculate(Value *Ptr, ScalarEvolution *SE,
 
   const DataLayout &DL = SE->getDataLayout();
   TypeSize AllocSz = DL.getTypeAllocSize(AccessTy);
-  if (AllocSz.isScalable())
+  if (AllocSz.isScalable() || AllocSz.isZero())
     return nullptr;
 
   // Get the stride of the GEP, stripping any scaling factors and casts.
-  const SCEV *V = SE->removePointerBase(SE->getSCEV(Ptr));
-  match(V, m_scev_IntegralCast(m_SCEV(V)));
-  APInt One(V->getType()->getIntegerBitWidth(), 1);
-  const APInt *GEPStride;
-  if (!match(V, m_scev_Mul(m_scev_APInt(GEPStride),
-                           m_scev_IntegralCastOrSelf(m_SCEV(V)))))
-    GEPStride = &One;
+  LinearExpression GEPExpr = llvm::decomposeLinearExpression(DL, Ptr);
+  if (!GEPExpr.Index)
+    return nullptr;
+  const SCEV *V = SE->getSCEV(GEPExpr.Index);
+  match(V, m_scev_IntegralCastOrSelf(m_SCEV(V)));
+  unsigned BW = V->getType()->getIntegerBitWidth();
+  APInt GEPStride = (GEPExpr.Scale * GEPExpr.Offset).sextOrTrunc(BW);
 
-  // The stride to speculate must be the AddRec's step.
+  // The stride to speculate must be an AddRec's step.
   if (!match(V, m_scev_AffineAddRec(m_SCEV(), m_SCEV(V), m_SpecificLoop(Lp))))
     return nullptr;
 
-  // Note that the restriction after this loop invariant check are only
-  // profitability restrictions.
+  // It doesn't make sense to speculate a stride that is non-invariant.
   if (!SE->isLoopInvariant(V, Lp))
     return nullptr;
 
-  // Do not speculate when the access is fundamentally impossible to handle, as
+  // Strip off any scale of the AddRec step and check it.
+  const APInt *StepScale;
+  APInt One(BW, 1);
+  if (!match(V, m_scev_Mul(m_scev_APInt(StepScale), m_SCEV(V))))
+    StepScale = &One;
+
+  // Do not speculate when the access is fundamentally impossible to handle as
   // a consecutive or non-consecutive access.
-  if (APInt(GEPStride->getBitWidth(), AllocSz.getFixedValue())
-          .urem(*GEPStride) != 0)
+  if ((GEPStride * *StepScale).urem(AllocSz) != 0)
     return nullptr;
 
   // Let the caller handle the integral cast.
-  if (match(V, m_scev_Mul(m_SCEVConstant(),
-                          m_scev_IntegralCastOrSelf(m_SCEVUnknown()))))
-    return cast<SCEVMulExpr>(V)->getOperand(1);
-
-  // Again, let the caller handle the integral cast.
   return match(V, m_scev_IntegralCastOrSelf(m_SCEVUnknown())) ? V : nullptr;
 }
 
@@ -4015,7 +4015,7 @@ void LoopAccessInfo::collectStridedAccess(Value *MemAccess) {
   if (!Ptr)
     return;
 
-  // Note: getStrideFromPointer is a *profitability* heuristic.  We
+  // Note: getStrideToSpeculate is a *profitability* heuristic.  We
   // could broaden the scope of values returned here - to anything
   // which happens to be loop invariant and contributes to the
   // computation of an interesting IV - but we chose not to as we
