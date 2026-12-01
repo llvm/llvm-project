@@ -1208,6 +1208,11 @@ ModuleSummaryIndexAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
       });
 }
 
+void llvm::clearSampleProfileImports(Module &M) {
+  for (Function &F : M)
+    F.setMetadata(SampleProfilePendingImports, nullptr);
+}
+
 char ModuleSummaryIndexWrapperPass::ID = 0;
 
 INITIALIZE_PASS_BEGIN(ModuleSummaryIndexWrapperPass, "module-summary-analysis",

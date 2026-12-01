@@ -49,9 +49,6 @@ LLVM_ABI void recordSampleProfileImports(Function &F);
 LLVM_ABI void mergeSampleProfileImports(Function &Caller,
                                         const Function &Callee);
 
-/// Drop temporary entries once the module summary has consumed them.
-LLVM_ABI void clearSampleProfileImports(Module &M);
-
 /// Profile-based loop metadata that should be accessed only by using
 /// \c llvm::getLoopEstimatedTripCount and \c llvm::setLoopEstimatedTripCount.
 LLVM_ABI extern const char *LLVMLoopEstimatedTripCount;

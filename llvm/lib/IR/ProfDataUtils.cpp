@@ -22,7 +22,6 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
-#include "llvm/IR/Module.h"
 #include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
@@ -420,6 +419,7 @@ void llvm::applyProfMetadataIfEnabled(
 // Keep a shared metadata tree instead of copying the accumulated hints at
 // every inline. Summary construction visits each node at most once per caller.
 static void appendSampleProfileImports(Function &F, MDNode *Pending) {
+  assert(Pending && "Expected pending sample-profile import metadata");
   if (MDNode *Existing = F.getMetadata(SampleProfilePendingImports)) {
     if (Existing == Pending)
       return;
@@ -441,9 +441,4 @@ void llvm::recordSampleProfileImports(Function &F) {
 void llvm::mergeSampleProfileImports(Function &Caller, const Function &Callee) {
   if (MDNode *Pending = Callee.getMetadata(SampleProfilePendingImports))
     appendSampleProfileImports(Caller, Pending);
-}
-
-void llvm::clearSampleProfileImports(Module &M) {
-  for (Function &F : M)
-    F.setMetadata(SampleProfilePendingImports, nullptr);
 }
