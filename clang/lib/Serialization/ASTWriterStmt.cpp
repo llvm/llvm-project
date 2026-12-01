@@ -2621,7 +2621,7 @@ void ASTStmtWriter::VisitOMPMetaDirective(OMPMetaDirective *D) {
   for (const OMPTraitInfo *TI : D->traitInfos())
     Record.writeOMPTraitInfo(TI);
   for (llvm::omp::TraitProperty Trait : D->constructTraits())
-    Record.push_back(unsigned(Trait));
+    Record.writeEnum(Trait);
   Code = serialization::STMT_OMP_META_DIRECTIVE;
 }
 

@@ -2454,14 +2454,19 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
         llvm::omp::TraitProperty::implementation_extension_match_none));
     // Non-constant conditions are checked at runtime; treat them as true here.
     // match_none runs the variant when the condition is false. match_any needs
-    // no check if the other traits already match.
+    // no check if the other traits already match. A non-constant score makes
+    // the variant never apply.
     // Pure identical conditions share an id; 0 means no runtime condition.
     unsigned Id = 0;
     if (const Expr *Cond = Conditions[I]) {
+      bool HasNonConstScore =
+          TI->anyScoreOrCondition([&](Expr *&E, bool IsScore) {
+            return IsScore && E && !E->getIntegerConstantExpr(getContext());
+          });
       std::optional<llvm::APSInt> ConstVal =
           Cond->getIntegerConstantExpr(getContext());
       if (ConstVal) {
-        if (!ConstVal->isZero()) {
+        if (!ConstVal->isZero() && !HasNonConstScore) {
           VMI.RequiredTraits.reset(
               unsigned(llvm::omp::TraitProperty::user_condition_false));
           VMI.RequiredTraits.set(
@@ -2469,8 +2474,9 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
         }
       } else if (IsMatchNone) {
         RuntimeConds[I] = {Cond, /*Negated=*/true};
-      } else if (!IsMatchAny ||
-                 !llvm::omp::isVariantApplicableInContext(VMI, OMPCtx)) {
+      } else if (!HasNonConstScore &&
+                 (!IsMatchAny ||
+                  !llvm::omp::isVariantApplicableInContext(VMI, OMPCtx))) {
         VMI.RequiredTraits.reset(
             unsigned(llvm::omp::TraitProperty::user_condition_false));
         VMI.RequiredTraits.set(

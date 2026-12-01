@@ -2549,7 +2549,7 @@ void ASTStmtReader::VisitOMPMetaDirective(OMPMetaDirective *D) {
   for (OMPTraitInfo *&TI : D->getTrailingTraitInfos())
     TI = Record.readOMPTraitInfo();
   for (llvm::omp::TraitProperty &Trait : D->getTrailingConstructTraits())
-    Trait = llvm::omp::TraitProperty(Record.readInt());
+    Trait = Record.readEnum<llvm::omp::TraitProperty>();
 }
 
 void ASTStmtReader::VisitOMPParallelDirective(OMPParallelDirective *D) {

@@ -1,7 +1,17 @@
 // RUN: %clang_cc1 -verify -fopenmp -fopenmp-version=52 \
 // RUN:   -fopenmp-metadirective-runtime-selection -x c++ \
 // RUN:   -triple x86_64-unknown-linux -emit-llvm %s -o - | FileCheck %s
+// RUN: %clang_cc1 -fopenmp -fopenmp-version=52 \
+// RUN:   -fopenmp-metadirective-runtime-selection -x c++ \
+// RUN:   -triple x86_64-unknown-linux -emit-pch -o %t %s
+// RUN: %clang_cc1 -verify -fopenmp -fopenmp-version=52 \
+// RUN:   -fopenmp-metadirective-runtime-selection -x c++ \
+// RUN:   -triple x86_64-unknown-linux -include-pch %t -emit-llvm %s -o - \
+// RUN:   | FileCheck %s
 // expected-no-diagnostics
+
+#ifndef HEADER
+#define HEADER
 
 void bar();
 
@@ -443,6 +453,20 @@ void if_body(int c, int a) {
     x = 1;
 }
 
+// A non-constant score makes the variant inapplicable, as at compile time.
+// CHECK-LABEL: define {{.*}}void @_Z15non_const_scoreii(
+// CHECK-NOT:   icmp
+// CHECK:       br label %[[OTHER:omp.metadirective.variant[0-9]*]]
+// CHECK:       omp.metadirective.variant{{[0-9]*}}:{{.*}}No predecessors!
+// CHECK-NEXT:  call {{.*}}@__kmpc_fork_call(
+// CHECK:       [[OTHER]]:
+// CHECK-NEXT:  call i32 @__kmpc_single(
+void non_const_score(int a, int s) {
+#pragma omp metadirective when(implementation={vendor(score(s): llvm)}, \
+    user={condition(a)}: parallel) otherwise(single)
+  bar();
+}
+
 // Instantiated template. Kept last: the instantiation may be emitted at the
 // end of the file.
 // CHECK-LABEL: define {{.*}}void @_Z4tmplIiEvT_(
@@ -458,3 +482,5 @@ template <typename T> void tmpl(T flag) {
   bar();
 }
 void inst() { tmpl(1); }
+
+#endif
