@@ -913,7 +913,7 @@ void RewriteMFMAFormStage::apply(const MFMARewritePlan &Plan) {
                      ReachingDefCopyMap[DstReg], LastMIToRegion);
 
     DenseSet<MachineOperand *> &DstRegSet = ReplaceMap[DstReg];
-    // One AGPR→VGPR copy per dst register, shared by all same-block uses.
+    // One AGPR->VGPR copy per dst register, shared by all same-block uses.
     Register SameBlockCopyReg;
     MachineInstr *EarliestSameBlockUse = nullptr;
     for (MachineOperand *RU : Entry.DstUseBridges) {
