@@ -9,7 +9,7 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:
 target triple = "x86_64-unknown-linux-gnu"
 
 ; COST-VF4-LABEL: LV: Checking a loop in 'replicate_udiv_with_only_first_lane_used2'
-; COST-VF4: Cost of 85 for VF 4: REPLICATE ir<%div.i> = udiv ir<99>, ir<%d>
+; COST-VF4: Cost of 82 for VF 4: REPLICATE ir<%div.i> = udiv ir<99>, ir<%d>
 
 ; Test case for https://github.com/llvm/llvm-project/issues/111042.
 define void @replicate_udiv_with_only_first_lane_used(i32 %x, ptr %dst, i64 %d) {
