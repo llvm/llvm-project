@@ -3011,16 +3011,9 @@ public:
 
   VP_CLASSOF_IMPL(VPRecipeBase::VPConditionalInductionPHISC)
 
-  static inline bool classof(const VPHeaderPHIRecipe *R) {
-    return R->getVPRecipeID() == VPRecipeBase::VPConditionalInductionPHISC;
-  }
-
   void execute(VPTransformState &) override {
     llvm_unreachable("must be expanded before final execute");
   }
-
-  InstructionCost computeCost(ElementCount VF,
-                              VPCostContext &Ctx) const override;
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   /// Print the recipe.
@@ -4461,8 +4454,7 @@ struct CastInfoMixinImpl
 template <>
 struct CastInfo<VPPhiAccessors, VPRecipeBase *>
     : vpdetail::CastInfoMixinImpl<VPPhiAccessors, VPPhi, VPIRPhi,
-                                  VPWidenPHIRecipe, VPHeaderPHIRecipe,
-                                  VPConditionalInductionPHIRecipe> {};
+                                  VPWidenPHIRecipe, VPHeaderPHIRecipe> {};
 
 template <>
 struct CastInfo<VPPhiAccessors, const VPRecipeBase *>

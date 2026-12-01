@@ -1753,8 +1753,8 @@ ChangeStatus AAPointerInfoFloating::updateImpl(Attributor &A) {
         if (auto *CmpI = dyn_cast<CmpInst>(LoadU.getUser())) {
           if (!CmpI->isEquality() || !CmpI->isTrueWhenEqual())
             continue;
-          for (const Use &CmpU : CmpI->uses()) {
-            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpU.getUser())) {
+          for (Instruction *CmpUser : CmpI->users()) {
+            if (auto *IntrI = dyn_cast<IntrinsicInst>(CmpUser)) {
               if (!IsValidAssume(*IntrI))
                 continue;
               int Idx = CmpI->getOperandUse(0) == LoadU;
@@ -12417,6 +12417,10 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
     // Special handling for the single callee case.
     if (AllCalleesKnown && AssumedCallees.size() == 1) {
       auto *NewCallee = AssumedCallees.front();
+      if (!A.shouldSpecializeCallSiteForCallee(*this, *CB, *NewCallee,
+                                               /*NumAssumedCallees=*/1))
+        return ChangeStatus::UNCHANGED;
+
       if (isLegalToPromote(*CB, NewCallee)) {
         promoteCall(*CB, NewCallee, nullptr);
         NumIndirectCallsPromoted++;
