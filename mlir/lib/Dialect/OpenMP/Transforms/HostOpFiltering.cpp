@@ -38,9 +38,7 @@ using namespace mlir;
 ///
 /// Poison and undef values are excluded. They stand for host values that are
 /// not known in the device module, such as results of host-only calls removed
-/// by function filtering, so they must be replaced by placeholders. Otherwise,
-/// a poison \c var_ptr would reach the kernel, since constants cannot be
-/// rewired to kernel arguments by target device codegen.
+/// by function filtering, so they must be replaced by placeholders.
 static bool keepHostOpInDevice(Operation &op) {
   if (isa<LLVM::PoisonOp, LLVM::UndefOp>(op))
     return false;
