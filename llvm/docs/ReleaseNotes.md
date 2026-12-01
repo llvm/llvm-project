@@ -342,6 +342,8 @@ Makes programs 10x faster by doing Special New Thing.
 * Added support for the Apple M6, A20 Pro, and S11 CPUs (exposed as,
   respectively, `apple-m6`, `apple-a20`, and `apple-s11`)
 
+* Added support for the Neoverse N4 CPU (`neoverse-n4`).
+
 ### Changes to the AMDGPU Backend
 
 * Added a compiler workaround for async barrier arrivals on gfx1250 and gfx1251

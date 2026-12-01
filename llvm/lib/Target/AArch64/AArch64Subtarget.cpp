@@ -208,6 +208,7 @@ void AArch64Subtarget::initializeProperties(bool HasMinSize) {
     [[fallthrough]];
   case NeoverseN2:
   case NeoverseN3:
+  case NeoverseN4:
   case NeoverseV3AE:
     PrefFunctionAlignment = Align(32);
     PrefLoopAlignment = Align(32);
