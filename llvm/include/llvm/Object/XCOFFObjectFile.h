@@ -225,7 +225,8 @@ struct LoaderSectionSymbolEntry32 {
   support::ubig32_t ParameterTypeCheck;
 
   LLVM_ABI Expected<StringRef>
-  getSymbolName(const LoaderSectionHeader32 *LoaderSecHeader) const;
+  getSymbolName(const LoaderSectionHeader32 *LoaderSecHeader,
+                MemoryBufferRef Data) const;
 };
 
 struct LoaderSectionSymbolEntry64 {
@@ -238,7 +239,8 @@ struct LoaderSectionSymbolEntry64 {
   support::ubig32_t ParameterTypeCheck;
 
   LLVM_ABI Expected<StringRef>
-  getSymbolName(const LoaderSectionHeader64 *LoaderSecHeader) const;
+  getSymbolName(const LoaderSectionHeader64 *LoaderSecHeader,
+                MemoryBufferRef Data) const;
 };
 
 struct LoaderSectionRelocationEntry32 {
