@@ -115,7 +115,6 @@ expect_error("DUPLICATE", lambda: PluginSet(decorators=[func.Jit(), func.Jit()])
 # CHECK-NEXT: DUPLICATE DSLRuntimeError
 
 
-
 class ChildDSL(PrintDSL):
     pass
 
@@ -133,4 +132,3 @@ assert PrintDSL._get_dsl() is PrintDSL._get_dsl()
 assert type(ChildDSL._get_dsl()) is ChildDSL
 print("TRACE RESTORED", get_current_dsl() is None)
 # CHECK: TRACE RESTORED True
-
