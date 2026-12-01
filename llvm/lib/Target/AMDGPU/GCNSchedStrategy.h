@@ -83,12 +83,6 @@ protected:
   void printCandidateDecision(const SchedCandidate &Current,
                               const SchedCandidate &Preferred);
 
-  /// Fills \p Pressure and \p MaxPressure, indexed by pressure set, with the
-  /// generic RegPressureTracker's pressure after scheduling \p SU.
-  void getRegisterPressures(bool AtTop, const RegPressureTracker &RPTracker,
-                            SUnit *SU, std::vector<unsigned> &Pressure,
-                            std::vector<unsigned> &MaxPressure);
-
   /// \returns the GCN trackers' pressure after scheduling \p SU.
   GCNRegPressure getGCNTrackerPressure(bool AtTop, SUnit *SU,
                                        const SIRegisterInfo *SRI) const;

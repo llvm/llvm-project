@@ -210,9 +210,12 @@ GCNSchedStrategy::getBankedPressure(const GCNRegPressure &RP) const {
   return RP.getBankedVGPRNum(ArchVGPRBankLimit, AGPRBankLimit);
 }
 
-void GCNSchedStrategy::getRegisterPressures(
-    bool AtTop, const RegPressureTracker &RPTracker, SUnit *SU,
-    std::vector<unsigned> &Pressure, std::vector<unsigned> &MaxPressure) {
+/// Fills \p Pressure and \p MaxPressure, indexed by pressure set, with the
+/// generic RegPressureTracker's pressure after scheduling \p SU.
+static void getRegisterPressures(bool AtTop,
+                                 const RegPressureTracker &RPTracker, SUnit *SU,
+                                 std::vector<unsigned> &Pressure,
+                                 std::vector<unsigned> &MaxPressure) {
   // getDownwardPressure() and getUpwardPressure() make temporary changes to
   // the tracker, so we need to pass those function a non-const copy.
   RegPressureTracker &TempTracker = const_cast<RegPressureTracker &>(RPTracker);
