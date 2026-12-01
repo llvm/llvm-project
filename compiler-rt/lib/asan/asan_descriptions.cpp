@@ -460,8 +460,8 @@ void HeapAddressDescription::Print(ScopedSanitizerReport* srep) const {
     StackTrace free_stack = GetStackTraceFromId(free_stack_id);
     free_stack.Print();
     if (srep)
-      srep->NotifyStack(free_stack.trace, free_stack.size,
-                        kReportStackDeallocation, "Freed", free_tid);
+      srep->NotifyStack(free_stack, kReportStackDeallocation, "Freed",
+                        free_tid);
     Printf("%spreviously allocated by thread %s here:%s\n", d.Allocation(),
            AsanThreadIdAndName(alloc_thread).c_str(), d.Default());
   } else {
@@ -470,8 +470,8 @@ void HeapAddressDescription::Print(ScopedSanitizerReport* srep) const {
   }
   alloc_stack.Print();
   if (srep)
-    srep->NotifyStack(alloc_stack.trace, alloc_stack.size,
-                      kReportStackAllocation, "Allocated", alloc_tid);
+    srep->NotifyStack(alloc_stack, kReportStackAllocation, "Allocated",
+                      alloc_tid);
   DescribeThread(GetCurrentThread());
   if (free_thread) DescribeThread(free_thread);
   DescribeThread(alloc_thread);

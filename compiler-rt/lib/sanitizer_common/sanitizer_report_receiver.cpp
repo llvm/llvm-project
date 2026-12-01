@@ -12,6 +12,7 @@
 
 #include "sanitizer_common.h"
 #include "sanitizer_report_decorator.h"
+#include "sanitizer_stacktrace.h"
 
 namespace __sanitizer {
 
@@ -28,7 +29,9 @@ void RegisterReportReceiver(ReportReceiver* r) {
 ScopedSanitizerReport::ScopedSanitizerReport(const char* sanitizer,
                                              const char* type,
                                              bool title_with_pid)
-    : sanitizer_(sanitizer ? sanitizer : ""), title_with_pid_(title_with_pid) {
+    : title_with_pid_(title_with_pid) {
+  // Reports are serialized by the error report lock; receivers rely on it.
+  ScopedErrorReportLock::CheckLocked();
   if (g_receiver)
     g_receiver->OnStart(sanitizer, type);
 }
@@ -77,13 +80,13 @@ void ScopedSanitizerReport::NotifyAddress(uptr addr, uptr size,
     g_receiver->OnAddress(addr, size, kind, desc);
 }
 
-void ScopedSanitizerReport::NotifyStack(const uptr* frames, uptr num_frames,
+void ScopedSanitizerReport::NotifyStack(const StackTrace& stack,
                                         ReportStackKind kind, const char* desc,
-                                        u64 tid) {
-  if (!frames || !num_frames)
+                                        Tid tid, ReportStackOrder order) {
+  if (!stack.trace || !stack.size)
     return;
   if (g_receiver)
-    g_receiver->OnStack(frames, num_frames, kind, tid, desc);
+    g_receiver->OnStack(stack, order, kind, tid, desc);
 }
 
 }  // namespace __sanitizer

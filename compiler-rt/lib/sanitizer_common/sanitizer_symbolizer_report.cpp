@@ -243,8 +243,7 @@ static void ReportStackOverflowImpl(ScopedSanitizerReport& srep,
     stack->Reset();
     unwind(sig, unwind_context, stack);
     stack->Print();
-    srep.NotifyStack(stack->trace, stack->size, kReportStackOther, "fault",
-                     tid);
+    srep.NotifyStack(*stack, kReportStackOther, "fault", tid);
     ReportErrorSummary(kDescription, stack);
   }
 }
@@ -290,7 +289,7 @@ static void ReportDeadlySignalImpl(ScopedSanitizerReport& srep,
   stack->Reset();
   unwind(sig, unwind_context, stack);
   stack->Print();
-  srep.NotifyStack(stack->trace, stack->size, kReportStackOther, "fault", tid);
+  srep.NotifyStack(*stack, kReportStackOther, "fault", tid);
   MaybeDumpInstructionBytes(sig.pc);
   MaybeDumpRegisters(sig.context);
   Printf("%s can not provide additional info.\n", SanitizerToolName);
@@ -312,8 +311,13 @@ void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
   StartReportDeadlySignal();
   ScopedErrorReportLock rl;
   SignalContext sig(siginfo, context);
-  ScopedSanitizerReport srep(SanitizerToolName, sig.Describe());
-  ReportDeadlySignal(srep, sig, tid, unwind, unwind_context);
+  {
+    // Scoped so OnFinish fires before Die().
+    ScopedSanitizerReport srep(SanitizerToolName, sig.IsStackOverflow()
+                                                      ? "stack-overflow"
+                                                      : sig.Describe());
+    ReportDeadlySignal(srep, sig, tid, unwind, unwind_context);
+  }
   Report("ABORTING\n");
   Die();
 }
