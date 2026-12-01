@@ -9573,13 +9573,13 @@ bool TargetLowering::expandMODF(SDNode *Node, SelectionDAG &DAG,
 }
 
 // A carry-less multiply that is one plain instruction, for a scalar in the
-// legal type that holds it, or one the target handles for a vector.
+// type it is legalized to next, or one the target handles for a vector.
 static bool hasCheapCLMUL(const TargetLowering &TLI, EVT VT,
                           SelectionDAG &DAG) {
   if (VT.isVector())
     return TLI.isOperationLegalOrCustom(ISD::CLMUL, VT);
-  EVT LegalVT = TLI.getLegalTypeToTransformTo(*DAG.getContext(), VT);
-  return LegalVT.bitsGE(VT) && TLI.isOperationLegal(ISD::CLMUL, LegalVT);
+  return TLI.isOperationLegal(
+      ISD::CLMUL, TLI.getTypeToTransformTo(*DAG.getContext(), VT));
 }
 
 // Hacker's Delight §7-4 with each parallel prefix as clmul(Mk, ~0). Used where
