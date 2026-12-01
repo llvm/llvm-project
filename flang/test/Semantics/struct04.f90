@@ -65,3 +65,44 @@ subroutine test_use_associated_structure_as_component
   record /outer/ o
   o%inner%a = 1
 end subroutine
+
+subroutine test_multiple_records
+  use mod_with_structure
+  record /rs/ a, b ! second use hits the already-instantiated path
+  record /rs/ c(10)
+  a%a = c(1)%a
+end subroutine
+
+subroutine test_dummy(d)
+  use mod_with_structure
+  record /rs/ d
+end subroutine
+
+function test_function_result()
+  use mod_with_structure
+  record /rs/ test_function_result
+end function
+
+subroutine test_use_and_host
+  use mod_with_structure
+contains
+  subroutine inner
+    record /rs/ x ! USE-associated in the host
+    x%a = 1
+  end subroutine
+end subroutine
+
+subroutine test_two_components_of_use_associated_type
+  use mod_with_structure
+  structure /u/
+    record /rs/ f1, f2
+  end structure
+end subroutine
+
+subroutine test_ordinary_type_rejected
+  type t
+    integer :: x
+  end type
+  !ERROR: Derived type '/t/' not found
+  record /t/ s
+end subroutine

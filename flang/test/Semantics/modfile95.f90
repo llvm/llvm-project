@@ -35,3 +35,38 @@ subroutine s
   integer, parameter :: x2 = sum(c%comps%x)
   type(holder) :: v
 end subroutine
+
+! RUN: rm -rf %t && split-file %s %t && mkdir %t/hermetic %t/use
+! RUN: %flang_fc1 -fsyntax-only -J%t %t/m1.f90
+! RUN: %flang_fc1 -fsyntax-only -J%t %t/m2.f90
+! RUN: FileCheck --check-prefix=M2 --input-file=%t/modfile95_m2.mod %s
+! RUN: %flang_fc1 -fsyntax-only -J%t %t/client.f90
+! RUN: %flang_fc1 -fsyntax-only -fhermetic-module-files -J%t/hermetic %t/m1.f90
+! RUN: %flang_fc1 -fsyntax-only -fhermetic-module-files -J%t/hermetic %t/m2.f90
+! RUN: cp %t/hermetic/modfile95_m2.mod %t/use
+! RUN: %flang_fc1 -fsyntax-only -J%t/use %t/client.f90
+
+! Check that a RECORD of a USE-associated STRUCTURE survives module file
+! write and read, including through a module that re-exports it.
+
+! M2: {{^}}use modfile95_m1{{$}}
+! M2: record/s/::v
+! M2-NOT: structure /s/
+
+!--- m1.f90
+module modfile95_m1
+  structure /s/
+    integer :: i /88/
+  end structure
+end module
+!--- m2.f90
+module modfile95_m2
+  use modfile95_m1
+  record /s/ v
+end module
+!--- client.f90
+program client
+  use modfile95_m2
+  record /s/ local ! /s/ reaches the client through m2's re-export
+  print *, local%i, v%i
+end program
