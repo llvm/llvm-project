@@ -119,6 +119,7 @@ enum class SCEVFlags {
 };
 
 class SCEV;
+struct SCEVFlagsPair;
 
 template <typename SCEVPtrT = const SCEV *>
 struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
@@ -136,7 +137,7 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
   template <typename OtherPtrT, typename = std::enable_if_t<
                                     std::is_convertible_v<OtherPtrT, SCEVPtrT>>>
   SCEVUseT(const SCEVUseT<OtherPtrT> &Other)
-      : SCEVUseT(Other.getPointer(), Other.getUseNoWrapFlags()) {}
+      : SCEVUseT(Other, Other.getPointer()) {}
 
   operator SCEVPtrT() const { return getPointer(); }
   SCEVPtrT operator->() const { return getPointer(); }
@@ -162,14 +163,16 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
 
   /// Return only the use-specific flags without the underlying SCEV's flags.
   SCEVFlags getUseNoWrapFlags() const {
-    return getUseFlags() & SCEVFlags::FlagsNoWrapMask;
+    return static_cast<SCEVFlags>(Base::getInt() << 1) &
+           SCEVFlags::FlagsNoWrapMask;
   }
-  SCEVFlags getUseFlags() const {
-    SCEVFlags UseFlags = static_cast<SCEVFlags>(Base::getInt() << 1);
-    if (any(UseFlags & (SCEVFlags::FlagNUW | SCEVFlags::FlagNSW)))
-      UseFlags |= SCEVFlags::FlagNW;
-    return UseFlags;
-  }
+
+  /// Returns a pair of expression and use-specific flags respectively.
+  SCEVFlagsPair getNoWrapFlagsPair() const;
+
+  /// Returns the flags safe to propagate in folds established based on the
+  /// flags in \p CheckedFlags.
+  SCEVFlagsPair getFlagsToPropagate(SCEVFlags CheckedFlags) const;
 
   bool operator==(const SCEVUseT &RHS) const {
     return getOpaqueValue() == RHS.getOpaqueValue();
@@ -190,7 +193,18 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
   void dump() const;
 
 private:
+  /// Construct a use of \p S with the use flags of \p Other, which must be a
+  /// use of the same expression.
+  template <typename OtherPtrT>
+  SCEVUseT(const SCEVUseT<OtherPtrT> &Other, SCEVPtrT S)
+      : Base(S, Other.getInt()) {
+    assert(S == Other.getPointer() && "Other must be a use of S");
+  }
+
+  using Base::getInt;
   using Base::setFromOpaqueValue;
+  template <typename> friend struct SCEVUseT;
+  friend struct CastInfo<SCEVUseT, SCEVUseT<const SCEV *>>;
   friend struct PointerLikeTypeTraits<SCEVUseT>;
 };
 
@@ -212,6 +226,9 @@ struct SCEVFlagsPair {
   constexpr SCEVFlagsPair(SCEVFlags ExprFlags = SCEVFlags::FlagNone,
                           SCEVFlags UseFlags = SCEVFlags::FlagNone)
       : ExprFlags(ExprFlags), UseFlags(UseFlags) {}
+
+  /// Returns the combination of the expression and use-specific flags.
+  SCEVFlags getCombinedFlags() const { return ExprFlags | UseFlags; }
 };
 
 /// Provide PointerLikeTypeTraits for SCEVUse, so it can be used with
@@ -230,7 +247,7 @@ template <> struct PointerLikeTypeTraits<SCEVUse> {
 
 template <> struct DenseMapInfo<SCEVUse> {
   static unsigned getHashValue(SCEVUse U) {
-    return hash_value(U.getOpaqueValue());
+    return DenseMapInfo<void *>::getHashValue(U.getOpaqueValue());
   }
 
   static bool isEqual(const SCEVUse LHS, const SCEVUse RHS) {
@@ -256,7 +273,7 @@ struct CastInfo<SCEVUseT<ToSCEVPtrT>, SCEVUse,
 
   static bool isPossible(const SCEVUse &U) { return isa<To>(U.getPointer()); }
   static CastReturnType doCast(const SCEVUse &U) {
-    return CastReturnType(cast<To>(U.getPointer()), U.getUseNoWrapFlags());
+    return CastReturnType(U, cast<To>(U.getPointer()));
   }
   static CastReturnType castFailed() { return CastReturnType(nullptr); }
   static CastReturnType doCastIfPossible(const SCEVUse &U) {
@@ -750,14 +767,12 @@ public:
   LLVM_ABI const SCEV *getVScale(Type *Ty);
   LLVM_ABI const SCEV *getElementCount(Type *Ty, ElementCount EC,
                                        SCEVFlags Flags = SCEV::FlagNone);
-  LLVM_ABI const SCEV *getZeroExtendExpr(SCEVUse Op, Type *Ty,
+  LLVM_ABI SCEVUse getZeroExtendExpr(SCEVUse Op, Type *Ty, unsigned Depth = 0);
+  LLVM_ABI SCEVUse getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
                                          unsigned Depth = 0);
-  LLVM_ABI const SCEV *getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
-                                             unsigned Depth = 0);
-  LLVM_ABI const SCEV *getSignExtendExpr(SCEVUse Op, Type *Ty,
+  LLVM_ABI SCEVUse getSignExtendExpr(SCEVUse Op, Type *Ty, unsigned Depth = 0);
+  LLVM_ABI SCEVUse getSignExtendExprImpl(SCEVUse Op, Type *Ty,
                                          unsigned Depth = 0);
-  LLVM_ABI const SCEV *getSignExtendExprImpl(SCEVUse Op, Type *Ty,
-                                             unsigned Depth = 0);
   LLVM_ABI const SCEV *getCastExpr(SCEVTypes Kind, SCEVUse Op, Type *Ty);
   LLVM_ABI const SCEV *getAnyExtendExpr(SCEVUse Op, Type *Ty);
 
@@ -1330,8 +1345,9 @@ public:
                                     SCEVUse RHS);
 
   /// Test if the given expression is known to satisfy the condition described
-  /// by Pred, LHS, and RHS.
-  LLVM_ABI bool isKnownPredicate(CmpPredicate Pred, SCEVUse LHS, SCEVUse RHS);
+  /// by Pred, LHS, and RHS. \p Depth is the current recursion depth.
+  LLVM_ABI bool isKnownPredicate(CmpPredicate Pred, SCEVUse LHS, SCEVUse RHS,
+                                 unsigned Depth = 0);
 
   /// Check whether the condition described by Pred, LHS, and RHS is true or
   /// false. If we know it, return the evaluation of this condition. If neither
@@ -2420,8 +2436,8 @@ private:
 
   /// Try to split Pred LHS RHS into logical conjunctions (and's) and try to
   /// prove them individually.
-  bool isKnownPredicateViaSplitting(CmpPredicate Pred, SCEVUse LHS,
-                                    SCEVUse RHS);
+  bool isKnownPredicateViaSplitting(CmpPredicate Pred, SCEVUse LHS, SCEVUse RHS,
+                                    unsigned Depth);
 
   /// Try to match the Expr as "(L + R)<Flags>".
   bool splitBinaryAdd(SCEVUse Expr, SCEVUse &L, SCEVUse &R, SCEVFlags &Flags);

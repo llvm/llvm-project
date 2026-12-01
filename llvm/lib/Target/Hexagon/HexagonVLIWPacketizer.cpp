@@ -1101,15 +1101,14 @@ bool HexagonPacketizerList::isSoloInstruction(const MachineInstr &MI) {
 // Doing the test only one way saves the amount of code in this function,
 // since every test would need to be repeated with the MI and MJ reversed.
 static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
-      const HexagonInstrInfo &HII) {
+                               const HexagonInstrInfo &HII,
+                               const HexagonSubtarget &HST) {
   if (OneFloatPerPacket && HII.isFloat(MI) && HII.isFloat(MJ))
     return true;
   if (OneComplexPerPacket && HII.isComplex(MI) && HII.isComplex(MJ))
     return true;
 
-  const MachineFunction *MF = MI.getParent()->getParent();
-  if (MF->getSubtarget<HexagonSubtarget>().hasV60OpsOnly() &&
-      HII.isHVXMemWithAIndirect(MI, MJ))
+  if (HST.hasV60OpsOnly() && HII.isHVXMemWithAIndirect(MI, MJ))
     return true;
 
   // Don't allow a store and an instruction that must be in slot0 and
@@ -1139,6 +1138,10 @@ static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
     const uint64_t V = HII.getType(MJ);
     // HVX permute instruction cannot be paired with 3 source shift.
     if (V == HexagonII::TypeCVI_VP)
+      return true;
+    // v79 onwards, a packet can have two HVX shift instructions.
+    // But an HVX shift instruction cannot be paired with 3 source shift.
+    if (V == HexagonII::TypeCVI_VS)
       return true;
   }
 
@@ -1209,7 +1212,9 @@ static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
 // Full, symmetric check.
 bool HexagonPacketizerList::cannotCoexist(const MachineInstr &MI,
       const MachineInstr &MJ) {
-  return cannotCoexistAsymm(MI, MJ, *HII) || cannotCoexistAsymm(MJ, MI, *HII);
+  const auto &HST = MF.getSubtarget<HexagonSubtarget>();
+  return cannotCoexistAsymm(MI, MJ, *HII, HST) ||
+         cannotCoexistAsymm(MJ, MI, *HII, HST);
 }
 
 void HexagonPacketizerList::unpacketizeSoloInstrs(MachineFunction &MF) {
@@ -1578,6 +1583,16 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
       // J is first, I is second.
       bool LoadJ = J.mayLoad(), StoreJ = J.mayStore();
       bool LoadI = I.mayLoad(), StoreI = I.mayStore();
+
+      // BankConflictMutation adds an artificial edge between loads that
+      // likely map to the same bank. Other passes add artificial edges too,
+      // so re-check the condition before keeping the loads apart.
+      if (SUJ->Succs[i].isArtificial() &&
+          MF.getSubtarget<HexagonSubtarget>().mayHaveBankConflict(J, I, *HII)) {
+        FoundSequentialDependence = true;
+        break;
+      }
+
       bool NVStoreJ = HII->isNewValueStore(J);
       bool NVStoreI = HII->isNewValueStore(I);
       bool IsVecJ = HII->isHVXVec(J) || HII->isHLXVec(J);

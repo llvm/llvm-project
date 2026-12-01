@@ -413,8 +413,8 @@ define void @masked_load_v16f32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z1.s, p2/m, s2
 ; VBITS_GE_256-NEXT:  .LBB4_19: // %else58
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB4_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -768,9 +768,9 @@ define void @masked_load_v16f32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    whilelo p3.s, xzr, x10
 ; CHECK-EXPAND-NEXT:    fmov w9, s0
 ; CHECK-EXPAND-NEXT:    ld1w { z0.s }, p3/z, [x0, x9, lsl #2]
-; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    expand z0.s, p2, z0.s
 ; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %a = load <16 x float>, ptr %ap
   %b = load <16 x float>, ptr %bp
@@ -2547,19 +2547,16 @@ define void @masked_load_v64i8(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    orr w8, w8, w11, lsl #31
 ; VBITS_GE_256-NEXT:    orr w9, w9, w10, lsl #31
 ; VBITS_GE_256-NEXT:    orr x8, x9, x8, lsl #32
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI7_0
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI7_0
-; VBITS_GE_256-NEXT:    ld1b { z0.b }, p0/z, [x9]
 ; VBITS_GE_256-NEXT:    tbz w8, #0, .LBB7_2
 ; VBITS_GE_256-NEXT:  // %bb.1: // %cond.load
-; VBITS_GE_256-NEXT:    ld1rb { z2.b }, p1/z, [x0]
-; VBITS_GE_256-NEXT:    mov z1.d, z0.d
+; VBITS_GE_256-NEXT:    movi v1.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    ld1rb { z0.b }, p1/z, [x0]
 ; VBITS_GE_256-NEXT:    add x0, x0, #1
-; VBITS_GE_256-NEXT:    mov z0.d, z2.d
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB7_3
 ; VBITS_GE_256-NEXT:    b .LBB7_4
 ; VBITS_GE_256-NEXT:  .LBB7_2:
-; VBITS_GE_256-NEXT:    mov z1.d, z0.d
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    movi v1.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB7_4
 ; VBITS_GE_256-NEXT:  .LBB7_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -3450,9 +3447,7 @@ define void @masked_load_v64i8(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB7_3
 ; VBITS_GE_512-NEXT:    b .LBB7_4
 ; VBITS_GE_512-NEXT:  .LBB7_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI7_0
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI7_0
-; VBITS_GE_512-NEXT:    ld1b { z0.b }, p0/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB7_4
 ; VBITS_GE_512-NEXT:  .LBB7_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -4348,20 +4343,17 @@ define void @masked_load_v32i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    orr w8, w8, w9
 ; VBITS_GE_256-NEXT:    orr w9, w11, w10
 ; VBITS_GE_256-NEXT:    orr w8, w8, w9
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI8_0
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI8_0
-; VBITS_GE_256-NEXT:    ld1h { z0.h }, p0/z, [x9]
 ; VBITS_GE_256-NEXT:    orr w8, w8, w13, lsl #31
 ; VBITS_GE_256-NEXT:    tbz w8, #0, .LBB8_2
 ; VBITS_GE_256-NEXT:  // %bb.1: // %cond.load
-; VBITS_GE_256-NEXT:    ld1rh { z2.h }, p1/z, [x0]
-; VBITS_GE_256-NEXT:    mov z1.d, z0.d
+; VBITS_GE_256-NEXT:    movi v1.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    ld1rh { z0.h }, p1/z, [x0]
 ; VBITS_GE_256-NEXT:    add x0, x0, #2
-; VBITS_GE_256-NEXT:    mov z0.d, z2.d
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB8_3
 ; VBITS_GE_256-NEXT:    b .LBB8_4
 ; VBITS_GE_256-NEXT:  .LBB8_2:
-; VBITS_GE_256-NEXT:    mov z1.d, z0.d
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    movi v1.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB8_4
 ; VBITS_GE_256-NEXT:  .LBB8_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -4439,8 +4431,8 @@ define void @masked_load_v32i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z1.h, p2/m, w8
 ; VBITS_GE_256-NEXT:  .LBB8_35: // %else122
 ; VBITS_GE_256-NEXT:    mov x8, #16 // =0x10
-; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1h { z1.h }, p0, [x2, x8, lsl #1]
+; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB8_36: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -4812,9 +4804,7 @@ define void @masked_load_v32i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB8_3
 ; VBITS_GE_512-NEXT:    b .LBB8_4
 ; VBITS_GE_512-NEXT:  .LBB8_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI8_0
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI8_0
-; VBITS_GE_512-NEXT:    ld1h { z0.h }, p0/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB8_4
 ; VBITS_GE_512-NEXT:  .LBB8_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -5163,9 +5153,9 @@ define void @masked_load_v32i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    whilelo p3.h, xzr, x10
 ; CHECK-EXPAND-NEXT:    fmov w9, s0
 ; CHECK-EXPAND-NEXT:    ld1h { z0.h }, p3/z, [x0, x9, lsl #1]
-; CHECK-EXPAND-NEXT:    st1h { z1.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    expand z0.h, p2, z0.h
 ; CHECK-EXPAND-NEXT:    st1h { z0.h }, p0, [x2, x8, lsl #1]
+; CHECK-EXPAND-NEXT:    st1h { z1.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %a = load <32 x i16>, ptr %ap
   %b = load <32 x i16>, ptr %bp
@@ -5180,8 +5170,6 @@ define void @masked_load_v16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI9_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI9_1
 ; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x0, x8, lsl #2]
 ; VBITS_GE_256-NEXT:    ld1w { z1.s }, p0/z, [x0]
 ; VBITS_GE_256-NEXT:    ld1w { z2.s }, p0/z, [x1, x8, lsl #2]
@@ -5203,17 +5191,16 @@ define void @masked_load_v16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    addp v0.16b, v0.16b, v0.16b
 ; VBITS_GE_256-NEXT:    addp v0.16b, v0.16b, v0.16b
 ; VBITS_GE_256-NEXT:    umov w8, v0.h[0]
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x9]
 ; VBITS_GE_256-NEXT:    tbz w8, #0, .LBB9_2
 ; VBITS_GE_256-NEXT:  // %bb.1: // %cond.load
-; VBITS_GE_256-NEXT:    ld1rw { z2.s }, p1/z, [x0]
-; VBITS_GE_256-NEXT:    mov z1.d, z0.d
+; VBITS_GE_256-NEXT:    movi v1.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    ld1rw { z0.s }, p1/z, [x0]
 ; VBITS_GE_256-NEXT:    add x0, x0, #4
-; VBITS_GE_256-NEXT:    mov z0.d, z2.d
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB9_3
 ; VBITS_GE_256-NEXT:    b .LBB9_4
 ; VBITS_GE_256-NEXT:  .LBB9_2:
-; VBITS_GE_256-NEXT:    mov z1.d, z0.d
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    movi v1.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB9_4
 ; VBITS_GE_256-NEXT:  .LBB9_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -5259,8 +5246,8 @@ define void @masked_load_v16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z1.s, p2/m, w8
 ; VBITS_GE_256-NEXT:  .LBB9_19: // %else58
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB9_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -5389,9 +5376,7 @@ define void @masked_load_v16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB9_3
 ; VBITS_GE_512-NEXT:    b .LBB9_4
 ; VBITS_GE_512-NEXT:  .LBB9_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI9_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI9_1
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p0/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB9_4
 ; VBITS_GE_512-NEXT:  .LBB9_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -5574,9 +5559,9 @@ define void @masked_load_v16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    whilelo p3.s, xzr, x10
 ; CHECK-EXPAND-NEXT:    fmov w9, s0
 ; CHECK-EXPAND-NEXT:    ld1w { z0.s }, p3/z, [x0, x9, lsl #2]
-; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    expand z0.s, p2, z0.s
 ; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %a = load <16 x i32>, ptr %ap
   %b = load <16 x i32>, ptr %bp
@@ -5607,22 +5592,19 @@ define void @masked_load_v8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ptrue p1.d
 ; VBITS_GE_256-NEXT:    uzp1 z0.h, z1.h, z1.h
 ; VBITS_GE_256-NEXT:    ldr q1, [x8, :lo12:.LCPI10_0]
-; VBITS_GE_256-NEXT:    adrp x8, .LCPI10_1
-; VBITS_GE_256-NEXT:    add x8, x8, :lo12:.LCPI10_1
 ; VBITS_GE_256-NEXT:    and v0.16b, v0.16b, v1.16b
-; VBITS_GE_256-NEXT:    addv h1, v0.8h
-; VBITS_GE_256-NEXT:    ld1d { z0.d }, p0/z, [x8]
-; VBITS_GE_256-NEXT:    fmov w8, s1
+; VBITS_GE_256-NEXT:    addv h0, v0.8h
+; VBITS_GE_256-NEXT:    fmov w8, s0
 ; VBITS_GE_256-NEXT:    tbz w8, #0, .LBB10_2
 ; VBITS_GE_256-NEXT:  // %bb.1: // %cond.load
-; VBITS_GE_256-NEXT:    ld1rd { z2.d }, p1/z, [x0]
-; VBITS_GE_256-NEXT:    mov z1.d, z0.d
+; VBITS_GE_256-NEXT:    movi v1.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    ld1rd { z0.d }, p1/z, [x0]
 ; VBITS_GE_256-NEXT:    add x0, x0, #8
-; VBITS_GE_256-NEXT:    mov z0.d, z2.d
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB10_3
 ; VBITS_GE_256-NEXT:    b .LBB10_4
 ; VBITS_GE_256-NEXT:  .LBB10_2:
-; VBITS_GE_256-NEXT:    mov z1.d, z0.d
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    movi v1.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB10_4
 ; VBITS_GE_256-NEXT:  .LBB10_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -5652,8 +5634,8 @@ define void @masked_load_v8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z1.d, p2/m, x8
 ; VBITS_GE_256-NEXT:  .LBB10_11: // %else26
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB10_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -5716,9 +5698,7 @@ define void @masked_load_v8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB10_3
 ; VBITS_GE_512-NEXT:    b .LBB10_4
 ; VBITS_GE_512-NEXT:  .LBB10_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI10_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI10_1
-; VBITS_GE_512-NEXT:    ld1d { z0.d }, p0/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB10_4
 ; VBITS_GE_512-NEXT:  .LBB10_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -5821,9 +5801,9 @@ define void @masked_load_v8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    whilelo p3.d, xzr, x10
 ; CHECK-EXPAND-NEXT:    fmov w9, s0
 ; CHECK-EXPAND-NEXT:    ld1d { z0.d }, p3/z, [x0, x9, lsl #3]
-; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    expand z0.d, p2, z0.d
 ; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %a = load <8 x i64>, ptr %ap
   %b = load <8 x i64>, ptr %bp
@@ -5882,8 +5862,8 @@ define void @masked_load_passthru_v8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z1.d, p2/m, x8
 ; VBITS_GE_256-NEXT:  .LBB11_9: // %else26
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB11_10: // %cond.load
 ; VBITS_GE_256-NEXT:    ldr x9, [x0], #8
@@ -6072,10 +6052,10 @@ define void @masked_load_passthru_v8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    whilelo p3.d, xzr, x10
 ; CHECK-EXPAND-NEXT:    fmov w9, s0
 ; CHECK-EXPAND-NEXT:    ld1d { z0.d }, p3/z, [x0, x9, lsl #3]
-; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    expand z0.d, p2, z0.d
 ; CHECK-EXPAND-NEXT:    sel z0.d, p2, z0.d, z2.d
 ; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %a = load <8 x i64>, ptr %ap
   %b = load <8 x i64>, ptr %bp
@@ -6133,8 +6113,8 @@ define void @masked_load_passthru_v8f64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    mov z1.d, p2/m, d2
 ; VBITS_GE_256-NEXT:  .LBB12_9: // %else26
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB12_10: // %cond.load
 ; VBITS_GE_256-NEXT:    ldr d2, [x0], #8
@@ -6325,10 +6305,10 @@ define void @masked_load_passthru_v8f64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    whilelo p3.d, xzr, x10
 ; CHECK-EXPAND-NEXT:    fmov w9, s0
 ; CHECK-EXPAND-NEXT:    ld1d { z0.d }, p3/z, [x0, x9, lsl #3]
-; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    expand z0.d, p2, z0.d
 ; CHECK-EXPAND-NEXT:    sel z0.d, p2, z0.d, z2.d
 ; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %a = load <8 x double>, ptr %ap
   %b = load <8 x double>, ptr %bp
@@ -6360,11 +6340,11 @@ define void @masked_load_sext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    .cfi_offset w28, -80
 ; VBITS_GE_256-NEXT:    .cfi_offset w30, -88
 ; VBITS_GE_256-NEXT:    .cfi_offset w29, -96
-; VBITS_GE_256-NEXT:    ptrue p1.b, vl32
-; VBITS_GE_256-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; VBITS_GE_256-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; VBITS_GE_256-NEXT:    mov z0.b, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    ptrue p0.b, vl32
+; VBITS_GE_256-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; VBITS_GE_256-NEXT:    ptrue p0.b
+; VBITS_GE_256-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    umov w13, v0.b[1]
 ; VBITS_GE_256-NEXT:    fmov w6, s0
 ; VBITS_GE_256-NEXT:    umov w4, v0.b[7]
@@ -6476,9 +6456,7 @@ define void @masked_load_sext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB13_3
 ; VBITS_GE_256-NEXT:    b .LBB13_4
 ; VBITS_GE_256-NEXT:  .LBB13_2:
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI13_0
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI13_0
-; VBITS_GE_256-NEXT:    ld1b { z0.b }, p1/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB13_4
 ; VBITS_GE_256-NEXT:  .LBB13_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -6565,9 +6543,9 @@ define void @masked_load_sext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z1.h, z1.b
 ; VBITS_GE_256-NEXT:    ldp x24, x23, [sp, #48] // 16-byte Folded Reload
 ; VBITS_GE_256-NEXT:    ldp x26, x25, [sp, #32] // 16-byte Folded Reload
-; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ldp x28, x27, [sp, #16] // 16-byte Folded Reload
 ; VBITS_GE_256-NEXT:    st1h { z1.h }, p0, [x2, x8, lsl #1]
+; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ldp x29, x30, [sp], #96 // 16-byte Folded Reload
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB13_36: // %cond.load5
@@ -6825,11 +6803,11 @@ define void @masked_load_sext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    .cfi_offset w28, -80
 ; VBITS_GE_512-NEXT:    .cfi_offset w30, -88
 ; VBITS_GE_512-NEXT:    .cfi_offset w29, -96
-; VBITS_GE_512-NEXT:    ptrue p1.b, vl32
-; VBITS_GE_512-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; VBITS_GE_512-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; VBITS_GE_512-NEXT:    mov z0.b, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_512-NEXT:    ptrue p0.b, vl32
+; VBITS_GE_512-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; VBITS_GE_512-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; VBITS_GE_512-NEXT:    ptrue p0.b
+; VBITS_GE_512-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_512-NEXT:    umov w13, v0.b[1]
 ; VBITS_GE_512-NEXT:    fmov w6, s0
 ; VBITS_GE_512-NEXT:    umov w4, v0.b[7]
@@ -6941,9 +6919,7 @@ define void @masked_load_sext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB13_3
 ; VBITS_GE_512-NEXT:    b .LBB13_4
 ; VBITS_GE_512-NEXT:  .LBB13_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI13_0
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI13_0
-; VBITS_GE_512-NEXT:    ld1b { z0.b }, p1/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB13_4
 ; VBITS_GE_512-NEXT:  .LBB13_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -7279,8 +7255,8 @@ define void @masked_load_sext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    sunpklo z0.h, z0.b
 ; CHECK-EXPAND-NEXT:    sunpklo z1.h, z1.b
-; CHECK-EXPAND-NEXT:    st1h { z0.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1h { z1.h }, p0, [x2, x8, lsl #1]
+; CHECK-EXPAND-NEXT:    st1h { z0.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <32 x i8>, ptr %bp
   %mask = icmp eq <32 x i8> %b, zeroinitializer
@@ -7351,8 +7327,8 @@ define void @masked_load_sext_v16i8i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z1.h, z1.b
 ; VBITS_GE_256-NEXT:    sunpklo z0.s, z0.h
 ; VBITS_GE_256-NEXT:    sunpklo z1.s, z1.h
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB14_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.b }[2], [x0], #1
@@ -7510,8 +7486,8 @@ define void @masked_load_sext_v16i8i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    sunpklo z1.h, z1.b
 ; CHECK-EXPAND-NEXT:    sunpklo z0.s, z0.h
 ; CHECK-EXPAND-NEXT:    sunpklo z1.s, z1.h
-; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <16 x i8>, ptr %bp
   %mask = icmp eq <16 x i8> %b, zeroinitializer
@@ -7565,8 +7541,8 @@ define void @masked_load_sext_v8i8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z1.s, z1.h
 ; VBITS_GE_256-NEXT:    sunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    sunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB15_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.b }[2], [x0], #1
@@ -7660,8 +7636,8 @@ define void @masked_load_sext_v8i8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    sunpklo z1.s, z1.h
 ; CHECK-EXPAND-NEXT:    sunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    sunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i8>, ptr %bp
   %mask = icmp eq <8 x i8> %b, zeroinitializer
@@ -7674,13 +7650,13 @@ define void @masked_load_sext_v8i8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 define void @masked_load_sext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-LABEL: masked_load_sext_v16i16i32:
 ; VBITS_GE_256:       // %bb.0:
-; VBITS_GE_256-NEXT:    ptrue p1.h, vl16
+; VBITS_GE_256-NEXT:    ptrue p0.h, vl16
 ; VBITS_GE_256-NEXT:    adrp x8, .LCPI16_0
 ; VBITS_GE_256-NEXT:    ldr q1, [x8, :lo12:.LCPI16_0]
-; VBITS_GE_256-NEXT:    ld1h { z0.h }, p1/z, [x1]
-; VBITS_GE_256-NEXT:    cmpeq p0.h, p1/z, z0.h, #0
-; VBITS_GE_256-NEXT:    mov z0.h, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    ld1h { z0.h }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; VBITS_GE_256-NEXT:    ptrue p0.h
+; VBITS_GE_256-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; VBITS_GE_256-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_256-NEXT:    addp v0.16b, v0.16b, v0.16b
@@ -7694,9 +7670,7 @@ define void @masked_load_sext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB16_3
 ; VBITS_GE_256-NEXT:    b .LBB16_4
 ; VBITS_GE_256-NEXT:  .LBB16_2:
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI16_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI16_1
-; VBITS_GE_256-NEXT:    ld1h { z0.h }, p1/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB16_4
 ; VBITS_GE_256-NEXT:  .LBB16_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -7747,8 +7721,8 @@ define void @masked_load_sext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
 ; VBITS_GE_256-NEXT:    sunpklo z1.s, z1.h
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB16_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -7858,13 +7832,13 @@ define void @masked_load_sext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ;
 ; VBITS_GE_512-LABEL: masked_load_sext_v16i16i32:
 ; VBITS_GE_512:       // %bb.0:
-; VBITS_GE_512-NEXT:    ptrue p1.h, vl16
+; VBITS_GE_512-NEXT:    ptrue p0.h, vl16
 ; VBITS_GE_512-NEXT:    adrp x8, .LCPI16_0
 ; VBITS_GE_512-NEXT:    ldr q1, [x8, :lo12:.LCPI16_0]
-; VBITS_GE_512-NEXT:    ld1h { z0.h }, p1/z, [x1]
-; VBITS_GE_512-NEXT:    cmpeq p0.h, p1/z, z0.h, #0
-; VBITS_GE_512-NEXT:    mov z0.h, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_512-NEXT:    ld1h { z0.h }, p0/z, [x1]
+; VBITS_GE_512-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; VBITS_GE_512-NEXT:    ptrue p0.h
+; VBITS_GE_512-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_512-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; VBITS_GE_512-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_512-NEXT:    addp v0.16b, v0.16b, v0.16b
@@ -7878,9 +7852,7 @@ define void @masked_load_sext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB16_3
 ; VBITS_GE_512-NEXT:    b .LBB16_4
 ; VBITS_GE_512-NEXT:  .LBB16_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI16_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI16_1
-; VBITS_GE_512-NEXT:    ld1h { z0.h }, p1/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB16_4
 ; VBITS_GE_512-NEXT:  .LBB16_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -8050,8 +8022,8 @@ define void @masked_load_sext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    sunpklo z0.s, z0.h
 ; CHECK-EXPAND-NEXT:    sunpklo z1.s, z1.h
-; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <16 x i16>, ptr %bp
   %mask = icmp eq <16 x i16> %b, zeroinitializer
@@ -8104,8 +8076,8 @@ define void @masked_load_sext_v8i16i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z1.s, z1.h
 ; VBITS_GE_256-NEXT:    sunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    sunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB17_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.h }[2], [x0], #2
@@ -8197,8 +8169,8 @@ define void @masked_load_sext_v8i16i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    sunpklo z1.s, z1.h
 ; CHECK-EXPAND-NEXT:    sunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    sunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i16>, ptr %bp
   %mask = icmp eq <8 x i16> %b, zeroinitializer
@@ -8211,13 +8183,13 @@ define void @masked_load_sext_v8i16i64(ptr %ap, ptr %bp, ptr %c) #0 {
 define void @masked_load_sext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-LABEL: masked_load_sext_v8i32i64:
 ; VBITS_GE_256:       // %bb.0:
-; VBITS_GE_256-NEXT:    ptrue p1.s, vl8
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    adrp x8, .LCPI18_0
 ; VBITS_GE_256-NEXT:    ldr q1, [x8, :lo12:.LCPI18_0]
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; VBITS_GE_256-NEXT:    cmpeq p0.s, p1/z, z0.s, #0
-; VBITS_GE_256-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    cmpeq p1.s, p0/z, z0.s, #0
 ; VBITS_GE_256-NEXT:    ptrue p0.s
+; VBITS_GE_256-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; VBITS_GE_256-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_256-NEXT:    addv h0, v0.8h
@@ -8229,9 +8201,7 @@ define void @masked_load_sext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB18_3
 ; VBITS_GE_256-NEXT:    b .LBB18_4
 ; VBITS_GE_256-NEXT:  .LBB18_2:
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI18_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI18_1
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB18_4
 ; VBITS_GE_256-NEXT:  .LBB18_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -8266,8 +8236,8 @@ define void @masked_load_sext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
 ; VBITS_GE_256-NEXT:    sunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB18_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -8313,13 +8283,13 @@ define void @masked_load_sext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ;
 ; VBITS_GE_512-LABEL: masked_load_sext_v8i32i64:
 ; VBITS_GE_512:       // %bb.0:
-; VBITS_GE_512-NEXT:    ptrue p1.s, vl8
+; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_512-NEXT:    adrp x8, .LCPI18_0
 ; VBITS_GE_512-NEXT:    ldr q1, [x8, :lo12:.LCPI18_0]
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; VBITS_GE_512-NEXT:    cmpeq p0.s, p1/z, z0.s, #0
-; VBITS_GE_512-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_512-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; VBITS_GE_512-NEXT:    cmpeq p1.s, p0/z, z0.s, #0
 ; VBITS_GE_512-NEXT:    ptrue p0.s
+; VBITS_GE_512-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_512-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; VBITS_GE_512-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_512-NEXT:    addv h0, v0.8h
@@ -8331,9 +8301,7 @@ define void @masked_load_sext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB18_3
 ; VBITS_GE_512-NEXT:    b .LBB18_4
 ; VBITS_GE_512-NEXT:  .LBB18_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI18_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI18_1
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB18_4
 ; VBITS_GE_512-NEXT:  .LBB18_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -8423,8 +8391,8 @@ define void @masked_load_sext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    sunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    sunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i32>, ptr %bp
   %mask = icmp eq <8 x i32> %b, zeroinitializer
@@ -8456,11 +8424,11 @@ define void @masked_load_zext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    .cfi_offset w28, -80
 ; VBITS_GE_256-NEXT:    .cfi_offset w30, -88
 ; VBITS_GE_256-NEXT:    .cfi_offset w29, -96
-; VBITS_GE_256-NEXT:    ptrue p1.b, vl32
-; VBITS_GE_256-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; VBITS_GE_256-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; VBITS_GE_256-NEXT:    mov z0.b, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    ptrue p0.b, vl32
+; VBITS_GE_256-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; VBITS_GE_256-NEXT:    ptrue p0.b
+; VBITS_GE_256-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    umov w13, v0.b[1]
 ; VBITS_GE_256-NEXT:    fmov w6, s0
 ; VBITS_GE_256-NEXT:    umov w4, v0.b[7]
@@ -8572,9 +8540,7 @@ define void @masked_load_zext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB19_3
 ; VBITS_GE_256-NEXT:    b .LBB19_4
 ; VBITS_GE_256-NEXT:  .LBB19_2:
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI19_0
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI19_0
-; VBITS_GE_256-NEXT:    ld1b { z0.b }, p1/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB19_4
 ; VBITS_GE_256-NEXT:  .LBB19_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -8661,9 +8627,9 @@ define void @masked_load_zext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z1.h, z1.b
 ; VBITS_GE_256-NEXT:    ldp x24, x23, [sp, #48] // 16-byte Folded Reload
 ; VBITS_GE_256-NEXT:    ldp x26, x25, [sp, #32] // 16-byte Folded Reload
-; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ldp x28, x27, [sp, #16] // 16-byte Folded Reload
 ; VBITS_GE_256-NEXT:    st1h { z1.h }, p0, [x2, x8, lsl #1]
+; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ldp x29, x30, [sp], #96 // 16-byte Folded Reload
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB19_36: // %cond.load5
@@ -8921,11 +8887,11 @@ define void @masked_load_zext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    .cfi_offset w28, -80
 ; VBITS_GE_512-NEXT:    .cfi_offset w30, -88
 ; VBITS_GE_512-NEXT:    .cfi_offset w29, -96
-; VBITS_GE_512-NEXT:    ptrue p1.b, vl32
-; VBITS_GE_512-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; VBITS_GE_512-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; VBITS_GE_512-NEXT:    mov z0.b, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_512-NEXT:    ptrue p0.b, vl32
+; VBITS_GE_512-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; VBITS_GE_512-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; VBITS_GE_512-NEXT:    ptrue p0.b
+; VBITS_GE_512-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_512-NEXT:    umov w13, v0.b[1]
 ; VBITS_GE_512-NEXT:    fmov w6, s0
 ; VBITS_GE_512-NEXT:    umov w4, v0.b[7]
@@ -9037,9 +9003,7 @@ define void @masked_load_zext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB19_3
 ; VBITS_GE_512-NEXT:    b .LBB19_4
 ; VBITS_GE_512-NEXT:  .LBB19_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI19_0
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI19_0
-; VBITS_GE_512-NEXT:    ld1b { z0.b }, p1/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB19_4
 ; VBITS_GE_512-NEXT:  .LBB19_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -9375,8 +9339,8 @@ define void @masked_load_zext_v32i8i16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    uunpklo z0.h, z0.b
 ; CHECK-EXPAND-NEXT:    uunpklo z1.h, z1.b
-; CHECK-EXPAND-NEXT:    st1h { z0.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1h { z1.h }, p0, [x2, x8, lsl #1]
+; CHECK-EXPAND-NEXT:    st1h { z0.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <32 x i8>, ptr %bp
   %mask = icmp eq <32 x i8> %b, zeroinitializer
@@ -9447,8 +9411,8 @@ define void @masked_load_zext_v16i8i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z1.h, z1.b
 ; VBITS_GE_256-NEXT:    uunpklo z0.s, z0.h
 ; VBITS_GE_256-NEXT:    uunpklo z1.s, z1.h
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB20_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.b }[2], [x0], #1
@@ -9606,8 +9570,8 @@ define void @masked_load_zext_v16i8i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    uunpklo z1.h, z1.b
 ; CHECK-EXPAND-NEXT:    uunpklo z0.s, z0.h
 ; CHECK-EXPAND-NEXT:    uunpklo z1.s, z1.h
-; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <16 x i8>, ptr %bp
   %mask = icmp eq <16 x i8> %b, zeroinitializer
@@ -9661,8 +9625,8 @@ define void @masked_load_zext_v8i8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z1.s, z1.h
 ; VBITS_GE_256-NEXT:    uunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    uunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB21_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.b }[2], [x0], #1
@@ -9756,8 +9720,8 @@ define void @masked_load_zext_v8i8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    uunpklo z1.s, z1.h
 ; CHECK-EXPAND-NEXT:    uunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    uunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i8>, ptr %bp
   %mask = icmp eq <8 x i8> %b, zeroinitializer
@@ -9770,13 +9734,13 @@ define void @masked_load_zext_v8i8i64(ptr %ap, ptr %bp, ptr %c) #0 {
 define void @masked_load_zext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-LABEL: masked_load_zext_v16i16i32:
 ; VBITS_GE_256:       // %bb.0:
-; VBITS_GE_256-NEXT:    ptrue p1.h, vl16
+; VBITS_GE_256-NEXT:    ptrue p0.h, vl16
 ; VBITS_GE_256-NEXT:    adrp x8, .LCPI22_0
 ; VBITS_GE_256-NEXT:    ldr q1, [x8, :lo12:.LCPI22_0]
-; VBITS_GE_256-NEXT:    ld1h { z0.h }, p1/z, [x1]
-; VBITS_GE_256-NEXT:    cmpeq p0.h, p1/z, z0.h, #0
-; VBITS_GE_256-NEXT:    mov z0.h, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    ld1h { z0.h }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; VBITS_GE_256-NEXT:    ptrue p0.h
+; VBITS_GE_256-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; VBITS_GE_256-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_256-NEXT:    addp v0.16b, v0.16b, v0.16b
@@ -9790,9 +9754,7 @@ define void @masked_load_zext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB22_3
 ; VBITS_GE_256-NEXT:    b .LBB22_4
 ; VBITS_GE_256-NEXT:  .LBB22_2:
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI22_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI22_1
-; VBITS_GE_256-NEXT:    ld1h { z0.h }, p1/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB22_4
 ; VBITS_GE_256-NEXT:  .LBB22_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -9843,8 +9805,8 @@ define void @masked_load_zext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
 ; VBITS_GE_256-NEXT:    uunpklo z1.s, z1.h
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB22_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -9954,13 +9916,13 @@ define void @masked_load_zext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ;
 ; VBITS_GE_512-LABEL: masked_load_zext_v16i16i32:
 ; VBITS_GE_512:       // %bb.0:
-; VBITS_GE_512-NEXT:    ptrue p1.h, vl16
+; VBITS_GE_512-NEXT:    ptrue p0.h, vl16
 ; VBITS_GE_512-NEXT:    adrp x8, .LCPI22_0
 ; VBITS_GE_512-NEXT:    ldr q1, [x8, :lo12:.LCPI22_0]
-; VBITS_GE_512-NEXT:    ld1h { z0.h }, p1/z, [x1]
-; VBITS_GE_512-NEXT:    cmpeq p0.h, p1/z, z0.h, #0
-; VBITS_GE_512-NEXT:    mov z0.h, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_512-NEXT:    ld1h { z0.h }, p0/z, [x1]
+; VBITS_GE_512-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; VBITS_GE_512-NEXT:    ptrue p0.h
+; VBITS_GE_512-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_512-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; VBITS_GE_512-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_512-NEXT:    addp v0.16b, v0.16b, v0.16b
@@ -9974,9 +9936,7 @@ define void @masked_load_zext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB22_3
 ; VBITS_GE_512-NEXT:    b .LBB22_4
 ; VBITS_GE_512-NEXT:  .LBB22_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI22_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI22_1
-; VBITS_GE_512-NEXT:    ld1h { z0.h }, p1/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB22_4
 ; VBITS_GE_512-NEXT:  .LBB22_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -10146,8 +10106,8 @@ define void @masked_load_zext_v16i16i32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    uunpklo z0.s, z0.h
 ; CHECK-EXPAND-NEXT:    uunpklo z1.s, z1.h
-; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <16 x i16>, ptr %bp
   %mask = icmp eq <16 x i16> %b, zeroinitializer
@@ -10200,8 +10160,8 @@ define void @masked_load_zext_v8i16i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z1.s, z1.h
 ; VBITS_GE_256-NEXT:    uunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    uunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB23_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.h }[2], [x0], #2
@@ -10293,8 +10253,8 @@ define void @masked_load_zext_v8i16i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    uunpklo z1.s, z1.h
 ; CHECK-EXPAND-NEXT:    uunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    uunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i16>, ptr %bp
   %mask = icmp eq <8 x i16> %b, zeroinitializer
@@ -10307,13 +10267,13 @@ define void @masked_load_zext_v8i16i64(ptr %ap, ptr %bp, ptr %c) #0 {
 define void @masked_load_zext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-LABEL: masked_load_zext_v8i32i64:
 ; VBITS_GE_256:       // %bb.0:
-; VBITS_GE_256-NEXT:    ptrue p1.s, vl8
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    adrp x8, .LCPI24_0
 ; VBITS_GE_256-NEXT:    ldr q1, [x8, :lo12:.LCPI24_0]
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; VBITS_GE_256-NEXT:    cmpeq p0.s, p1/z, z0.s, #0
-; VBITS_GE_256-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    cmpeq p1.s, p0/z, z0.s, #0
 ; VBITS_GE_256-NEXT:    ptrue p0.s
+; VBITS_GE_256-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; VBITS_GE_256-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_256-NEXT:    addv h0, v0.8h
@@ -10325,9 +10285,7 @@ define void @masked_load_zext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB24_3
 ; VBITS_GE_256-NEXT:    b .LBB24_4
 ; VBITS_GE_256-NEXT:  .LBB24_2:
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI24_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI24_1
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB24_4
 ; VBITS_GE_256-NEXT:  .LBB24_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -10362,8 +10320,8 @@ define void @masked_load_zext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
 ; VBITS_GE_256-NEXT:    uunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB24_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -10409,13 +10367,13 @@ define void @masked_load_zext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ;
 ; VBITS_GE_512-LABEL: masked_load_zext_v8i32i64:
 ; VBITS_GE_512:       // %bb.0:
-; VBITS_GE_512-NEXT:    ptrue p1.s, vl8
+; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_512-NEXT:    adrp x8, .LCPI24_0
 ; VBITS_GE_512-NEXT:    ldr q1, [x8, :lo12:.LCPI24_0]
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; VBITS_GE_512-NEXT:    cmpeq p0.s, p1/z, z0.s, #0
-; VBITS_GE_512-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_512-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; VBITS_GE_512-NEXT:    cmpeq p1.s, p0/z, z0.s, #0
 ; VBITS_GE_512-NEXT:    ptrue p0.s
+; VBITS_GE_512-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_512-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; VBITS_GE_512-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_512-NEXT:    addv h0, v0.8h
@@ -10427,9 +10385,7 @@ define void @masked_load_zext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB24_3
 ; VBITS_GE_512-NEXT:    b .LBB24_4
 ; VBITS_GE_512-NEXT:  .LBB24_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI24_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI24_1
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB24_4
 ; VBITS_GE_512-NEXT:  .LBB24_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -10519,8 +10475,8 @@ define void @masked_load_zext_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    uunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    uunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i32>, ptr %bp
   %mask = icmp eq <8 x i32> %b, zeroinitializer
@@ -10639,10 +10595,7 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB25_3
 ; VBITS_GE_256-NEXT:    b .LBB25_4
 ; VBITS_GE_256-NEXT:  .LBB25_2:
-; VBITS_GE_256-NEXT:    ptrue p2.b, vl32
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI25_0
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI25_0
-; VBITS_GE_256-NEXT:    ld1b { z0.b }, p2/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB25_4
 ; VBITS_GE_256-NEXT:  .LBB25_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -10724,8 +10677,8 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z0.h, z0.b
 ; VBITS_GE_256-NEXT:    mov x8, #16 // =0x10
 ; VBITS_GE_256-NEXT:    sunpklo z1.h, z1.b
-; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1h { z1.h }, p0, [x2, x8, lsl #1]
+; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB25_36: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -11099,10 +11052,7 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB25_3
 ; VBITS_GE_512-NEXT:    b .LBB25_4
 ; VBITS_GE_512-NEXT:  .LBB25_2:
-; VBITS_GE_512-NEXT:    ptrue p2.b, vl32
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI25_0
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI25_0
-; VBITS_GE_512-NEXT:    ld1b { z0.b }, p2/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB25_4
 ; VBITS_GE_512-NEXT:  .LBB25_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -11446,8 +11396,8 @@ define void @masked_load_sext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    sunpklo z0.h, z0.b
 ; CHECK-EXPAND-NEXT:    sunpklo z1.h, z1.b
-; CHECK-EXPAND-NEXT:    st1h { z0.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1h { z1.h }, p0, [x2, x8, lsl #1]
+; CHECK-EXPAND-NEXT:    st1h { z0.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <32 x i16>, ptr %bp
   %mask = icmp eq <32 x i16> %b, zeroinitializer
@@ -11528,8 +11478,8 @@ define void @masked_load_sext_v16i8i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z1.h, z1.b
 ; VBITS_GE_256-NEXT:    sunpklo z0.s, z0.h
 ; VBITS_GE_256-NEXT:    sunpklo z1.s, z1.h
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB26_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.b }[2], [x0], #1
@@ -11700,8 +11650,8 @@ define void @masked_load_sext_v16i8i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    sunpklo z1.h, z1.b
 ; CHECK-EXPAND-NEXT:    sunpklo z0.s, z0.h
 ; CHECK-EXPAND-NEXT:    sunpklo z1.s, z1.h
-; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <16 x i32>, ptr %bp
   %mask = icmp eq <16 x i32> %b, zeroinitializer
@@ -11765,8 +11715,8 @@ define void @masked_load_sext_v8i8i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z1.s, z1.h
 ; VBITS_GE_256-NEXT:    sunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    sunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB27_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.b }[2], [x0], #1
@@ -11874,8 +11824,8 @@ define void @masked_load_sext_v8i8i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    sunpklo z1.s, z1.h
 ; CHECK-EXPAND-NEXT:    sunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    sunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i64>, ptr %bp
   %mask = icmp eq <8 x i64> %b, zeroinitializer
@@ -11916,10 +11866,7 @@ define void @masked_load_sext_v16i16i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB28_3
 ; VBITS_GE_256-NEXT:    b .LBB28_4
 ; VBITS_GE_256-NEXT:  .LBB28_2:
-; VBITS_GE_256-NEXT:    ptrue p2.h, vl16
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI28_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI28_1
-; VBITS_GE_256-NEXT:    ld1h { z0.h }, p2/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB28_4
 ; VBITS_GE_256-NEXT:  .LBB28_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -11969,8 +11916,8 @@ define void @masked_load_sext_v16i16i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z0.s, z0.h
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
 ; VBITS_GE_256-NEXT:    sunpklo z1.s, z1.h
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB28_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -12101,10 +12048,7 @@ define void @masked_load_sext_v16i16i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB28_3
 ; VBITS_GE_512-NEXT:    b .LBB28_4
 ; VBITS_GE_512-NEXT:  .LBB28_2:
-; VBITS_GE_512-NEXT:    ptrue p2.h, vl16
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI28_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI28_1
-; VBITS_GE_512-NEXT:    ld1h { z0.h }, p2/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB28_4
 ; VBITS_GE_512-NEXT:  .LBB28_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -12284,8 +12228,8 @@ define void @masked_load_sext_v16i16i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    sunpklo z0.s, z0.h
 ; CHECK-EXPAND-NEXT:    sunpklo z1.s, z1.h
-; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <16 x i32>, ptr %bp
   %mask = icmp eq <16 x i32> %b, zeroinitializer
@@ -12348,8 +12292,8 @@ define void @masked_load_sext_v8i16i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z1.s, z1.h
 ; VBITS_GE_256-NEXT:    sunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    sunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB29_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.h }[2], [x0], #2
@@ -12454,8 +12398,8 @@ define void @masked_load_sext_v8i16i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    sunpklo z1.s, z1.h
 ; CHECK-EXPAND-NEXT:    sunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    sunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i64>, ptr %bp
   %mask = icmp eq <8 x i64> %b, zeroinitializer
@@ -12494,10 +12438,7 @@ define void @masked_load_sext_v8i32i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB30_3
 ; VBITS_GE_256-NEXT:    b .LBB30_4
 ; VBITS_GE_256-NEXT:  .LBB30_2:
-; VBITS_GE_256-NEXT:    ptrue p2.s, vl8
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI30_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI30_1
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p2/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB30_4
 ; VBITS_GE_256-NEXT:  .LBB30_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -12531,8 +12472,8 @@ define void @masked_load_sext_v8i32i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    sunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
 ; VBITS_GE_256-NEXT:    sunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB30_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -12597,10 +12538,7 @@ define void @masked_load_sext_v8i32i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB30_3
 ; VBITS_GE_512-NEXT:    b .LBB30_4
 ; VBITS_GE_512-NEXT:  .LBB30_2:
-; VBITS_GE_512-NEXT:    ptrue p2.s, vl8
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI30_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI30_1
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p2/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB30_4
 ; VBITS_GE_512-NEXT:  .LBB30_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -12698,8 +12636,8 @@ define void @masked_load_sext_v8i32i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    sunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    sunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i64>, ptr %bp
   %mask = icmp eq <8 x i64> %b, zeroinitializer
@@ -12818,10 +12756,7 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB31_3
 ; VBITS_GE_256-NEXT:    b .LBB31_4
 ; VBITS_GE_256-NEXT:  .LBB31_2:
-; VBITS_GE_256-NEXT:    ptrue p2.b, vl32
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI31_0
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI31_0
-; VBITS_GE_256-NEXT:    ld1b { z0.b }, p2/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB31_4
 ; VBITS_GE_256-NEXT:  .LBB31_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -12903,8 +12838,8 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z0.h, z0.b
 ; VBITS_GE_256-NEXT:    mov x8, #16 // =0x10
 ; VBITS_GE_256-NEXT:    uunpklo z1.h, z1.b
-; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1h { z1.h }, p0, [x2, x8, lsl #1]
+; VBITS_GE_256-NEXT:    st1h { z0.h }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB31_36: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -13278,10 +13213,7 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB31_3
 ; VBITS_GE_512-NEXT:    b .LBB31_4
 ; VBITS_GE_512-NEXT:  .LBB31_2:
-; VBITS_GE_512-NEXT:    ptrue p2.b, vl32
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI31_0
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI31_0
-; VBITS_GE_512-NEXT:    ld1b { z0.b }, p2/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB31_4
 ; VBITS_GE_512-NEXT:  .LBB31_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -13625,8 +13557,8 @@ define void @masked_load_zext_v32i8i16_m16(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    uunpklo z0.h, z0.b
 ; CHECK-EXPAND-NEXT:    uunpklo z1.h, z1.b
-; CHECK-EXPAND-NEXT:    st1h { z0.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1h { z1.h }, p0, [x2, x8, lsl #1]
+; CHECK-EXPAND-NEXT:    st1h { z0.h }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <32 x i16>, ptr %bp
   %mask = icmp eq <32 x i16> %b, zeroinitializer
@@ -13707,8 +13639,8 @@ define void @masked_load_zext_v16i8i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z1.h, z1.b
 ; VBITS_GE_256-NEXT:    uunpklo z0.s, z0.h
 ; VBITS_GE_256-NEXT:    uunpklo z1.s, z1.h
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB32_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.b }[2], [x0], #1
@@ -13879,8 +13811,8 @@ define void @masked_load_zext_v16i8i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    uunpklo z1.h, z1.b
 ; CHECK-EXPAND-NEXT:    uunpklo z0.s, z0.h
 ; CHECK-EXPAND-NEXT:    uunpklo z1.s, z1.h
-; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <16 x i32>, ptr %bp
   %mask = icmp eq <16 x i32> %b, zeroinitializer
@@ -13944,8 +13876,8 @@ define void @masked_load_zext_v8i8i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z1.s, z1.h
 ; VBITS_GE_256-NEXT:    uunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    uunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB33_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.b }[2], [x0], #1
@@ -14053,8 +13985,8 @@ define void @masked_load_zext_v8i8i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    uunpklo z1.s, z1.h
 ; CHECK-EXPAND-NEXT:    uunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    uunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i64>, ptr %bp
   %mask = icmp eq <8 x i64> %b, zeroinitializer
@@ -14095,10 +14027,7 @@ define void @masked_load_zext_v16i16i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB34_3
 ; VBITS_GE_256-NEXT:    b .LBB34_4
 ; VBITS_GE_256-NEXT:  .LBB34_2:
-; VBITS_GE_256-NEXT:    ptrue p2.h, vl16
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI34_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI34_1
-; VBITS_GE_256-NEXT:    ld1h { z0.h }, p2/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB34_4
 ; VBITS_GE_256-NEXT:  .LBB34_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -14148,8 +14077,8 @@ define void @masked_load_zext_v16i16i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z0.s, z0.h
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
 ; VBITS_GE_256-NEXT:    uunpklo z1.s, z1.h
-; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB34_20: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -14280,10 +14209,7 @@ define void @masked_load_zext_v16i16i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB34_3
 ; VBITS_GE_512-NEXT:    b .LBB34_4
 ; VBITS_GE_512-NEXT:  .LBB34_2:
-; VBITS_GE_512-NEXT:    ptrue p2.h, vl16
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI34_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI34_1
-; VBITS_GE_512-NEXT:    ld1h { z0.h }, p2/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB34_4
 ; VBITS_GE_512-NEXT:  .LBB34_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -14463,8 +14389,8 @@ define void @masked_load_zext_v16i16i32_m32(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    uunpklo z0.s, z0.h
 ; CHECK-EXPAND-NEXT:    uunpklo z1.s, z1.h
-; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1w { z1.s }, p0, [x2, x8, lsl #2]
+; CHECK-EXPAND-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <16 x i32>, ptr %bp
   %mask = icmp eq <16 x i32> %b, zeroinitializer
@@ -14527,8 +14453,8 @@ define void @masked_load_zext_v8i16i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z1.s, z1.h
 ; VBITS_GE_256-NEXT:    uunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    uunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB35_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    ld1 { v0.h }[2], [x0], #2
@@ -14633,8 +14559,8 @@ define void @masked_load_zext_v8i16i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    uunpklo z1.s, z1.h
 ; CHECK-EXPAND-NEXT:    uunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    uunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i64>, ptr %bp
   %mask = icmp eq <8 x i64> %b, zeroinitializer
@@ -14673,10 +14599,7 @@ define void @masked_load_zext_v8i32i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB36_3
 ; VBITS_GE_256-NEXT:    b .LBB36_4
 ; VBITS_GE_256-NEXT:  .LBB36_2:
-; VBITS_GE_256-NEXT:    ptrue p2.s, vl8
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI36_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI36_1
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p2/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB36_4
 ; VBITS_GE_256-NEXT:  .LBB36_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -14710,8 +14633,8 @@ define void @masked_load_zext_v8i32i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    uunpklo z0.d, z0.s
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
 ; VBITS_GE_256-NEXT:    uunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB36_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -14776,10 +14699,7 @@ define void @masked_load_zext_v8i32i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB36_3
 ; VBITS_GE_512-NEXT:    b .LBB36_4
 ; VBITS_GE_512-NEXT:  .LBB36_2:
-; VBITS_GE_512-NEXT:    ptrue p2.s, vl8
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI36_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI36_1
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p2/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB36_4
 ; VBITS_GE_512-NEXT:  .LBB36_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -14877,8 +14797,8 @@ define void @masked_load_zext_v8i32i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    uunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    uunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i64>, ptr %bp
   %mask = icmp eq <8 x i64> %b, zeroinitializer
@@ -14891,12 +14811,12 @@ define void @masked_load_zext_v8i32i64_m64(ptr %ap, ptr %bp, ptr %c) #0 {
 define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(16,0) #0 {
 ; CHECK-LABEL: masked_load_sext_v128i8i16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ptrue p1.b, vl128
+; CHECK-NEXT:    ptrue p0.b, vl128
 ; CHECK-NEXT:    mov w12, #66 // =0x42
 ; CHECK-NEXT:    mov w17, #70 // =0x46
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; CHECK-NEXT:    mov z1.b, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
+; CHECK-NEXT:    mov z1.b, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    umov w8, v1.b[1]
 ; CHECK-NEXT:    fmov w10, s1
 ; CHECK-NEXT:    umov w9, v1.b[2]
@@ -15152,7 +15072,7 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    fmov w16, s0
 ; CHECK-NEXT:    orr x10, x10, x11, lsl #62
 ; CHECK-NEXT:    mov w11, #69 // =0x45
-; CHECK-NEXT:    whilels p2.b, xzr, x11
+; CHECK-NEXT:    whilels p1.b, xzr, x11
 ; CHECK-NEXT:    and w11, w14, #0x1
 ; CHECK-NEXT:    orr x8, x10, x16, lsl #63
 ; CHECK-NEXT:    and w10, w13, #0x1
@@ -15163,11 +15083,9 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    add x0, x0, #1
 ; CHECK-NEXT:    b .LBB37_3
 ; CHECK-NEXT:  .LBB37_2:
-; CHECK-NEXT:    adrp x14, .LCPI37_0
-; CHECK-NEXT:    add x14, x14, :lo12:.LCPI37_0
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x14]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:  .LBB37_3: // %else
-; CHECK-NEXT:    lastb w14, p2, z1.b
+; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x16, x9, x15, lsl #1
 ; CHECK-NEXT:    and w9, w12, #0x1
 ; CHECK-NEXT:    mov w12, #72 // =0x48
@@ -16701,11 +16619,11 @@ define void @masked_load_sext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 define void @masked_load_sext_v64i8i32(ptr %ap, ptr %bp, ptr %c) vscale_range(16,0) #0 {
 ; CHECK-LABEL: masked_load_sext_v64i8i32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ptrue p1.b, vl64
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; CHECK-NEXT:    mov z0.b, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.b, vl64
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; CHECK-NEXT:    ptrue p0.b
+; CHECK-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    umov w8, v0.b[1]
 ; CHECK-NEXT:    fmov w10, s0
 ; CHECK-NEXT:    umov w9, v0.b[2]
@@ -16951,9 +16869,7 @@ define void @masked_load_sext_v64i8i32(ptr %ap, ptr %bp, ptr %c) vscale_range(16
 ; CHECK-NEXT:    tbnz w8, #1, .LBB38_3
 ; CHECK-NEXT:    b .LBB38_4
 ; CHECK-NEXT:  .LBB38_2:
-; CHECK-NEXT:    adrp x9, .LCPI38_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI38_0
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB38_4
 ; CHECK-NEXT:  .LBB38_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -17630,11 +17546,11 @@ define void @masked_load_sext_v32i8i64(ptr %ap, ptr %bp, ptr %c) vscale_range(16
 ; CHECK-NEXT:    .cfi_offset w28, -80
 ; CHECK-NEXT:    .cfi_offset w30, -88
 ; CHECK-NEXT:    .cfi_offset w29, -96
-; CHECK-NEXT:    ptrue p1.b, vl32
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; CHECK-NEXT:    mov z0.b, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.b, vl32
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; CHECK-NEXT:    ptrue p0.b
+; CHECK-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    umov w13, v0.b[1]
 ; CHECK-NEXT:    fmov w6, s0
 ; CHECK-NEXT:    umov w4, v0.b[7]
@@ -17746,9 +17662,7 @@ define void @masked_load_sext_v32i8i64(ptr %ap, ptr %bp, ptr %c) vscale_range(16
 ; CHECK-NEXT:    tbnz w8, #1, .LBB39_3
 ; CHECK-NEXT:    b .LBB39_4
 ; CHECK-NEXT:  .LBB39_2:
-; CHECK-NEXT:    adrp x9, .LCPI39_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI39_0
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB39_4
 ; CHECK-NEXT:  .LBB39_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -18093,11 +18007,11 @@ define void @masked_load_sext_v32i8i64(ptr %ap, ptr %bp, ptr %c) vscale_range(16
 define void @masked_load_sext_v64i16i32(ptr %ap, ptr %bp, ptr %c) vscale_range(16,0) #0 {
 ; CHECK-LABEL: masked_load_sext_v64i16i32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ptrue p1.h, vl64
-; CHECK-NEXT:    ld1h { z0.h }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.h, p1/z, z0.h, #0
-; CHECK-NEXT:    mov z0.h, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.h, vl64
+; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; CHECK-NEXT:    ptrue p0.h
+; CHECK-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; CHECK-NEXT:    umov w8, v0.b[1]
 ; CHECK-NEXT:    fmov w10, s0
@@ -18344,9 +18258,7 @@ define void @masked_load_sext_v64i16i32(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    tbnz w8, #1, .LBB40_3
 ; CHECK-NEXT:    b .LBB40_4
 ; CHECK-NEXT:  .LBB40_2:
-; CHECK-NEXT:    adrp x9, .LCPI40_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI40_0
-; CHECK-NEXT:    ld1h { z0.h }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB40_4
 ; CHECK-NEXT:  .LBB40_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -19022,11 +18934,11 @@ define void @masked_load_sext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    .cfi_offset w28, -80
 ; CHECK-NEXT:    .cfi_offset w30, -88
 ; CHECK-NEXT:    .cfi_offset w29, -96
-; CHECK-NEXT:    ptrue p1.h, vl32
-; CHECK-NEXT:    ld1h { z0.h }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.h, p1/z, z0.h, #0
-; CHECK-NEXT:    mov z0.h, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.h, vl32
+; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; CHECK-NEXT:    ptrue p0.h
+; CHECK-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; CHECK-NEXT:    umov w13, v0.b[1]
 ; CHECK-NEXT:    fmov w6, s0
@@ -19139,9 +19051,7 @@ define void @masked_load_sext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    tbnz w8, #1, .LBB41_3
 ; CHECK-NEXT:    b .LBB41_4
 ; CHECK-NEXT:  .LBB41_2:
-; CHECK-NEXT:    adrp x9, .LCPI41_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI41_0
-; CHECK-NEXT:    ld1h { z0.h }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB41_4
 ; CHECK-NEXT:  .LBB41_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -19504,11 +19414,11 @@ define void @masked_load_sext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    .cfi_offset w28, -80
 ; CHECK-NEXT:    .cfi_offset w30, -88
 ; CHECK-NEXT:    .cfi_offset w29, -96
-; CHECK-NEXT:    ptrue p1.s, vl32
-; CHECK-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.s, p1/z, z0.s, #0
-; CHECK-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.s, vl32
+; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.s, p0/z, z0.s, #0
 ; CHECK-NEXT:    ptrue p0.s
+; CHECK-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; CHECK-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; CHECK-NEXT:    mov z5.b, z0.b[18]
@@ -19622,9 +19532,7 @@ define void @masked_load_sext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    tbnz w8, #1, .LBB42_3
 ; CHECK-NEXT:    b .LBB42_4
 ; CHECK-NEXT:  .LBB42_2:
-; CHECK-NEXT:    adrp x9, .LCPI42_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI42_0
-; CHECK-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB42_4
 ; CHECK-NEXT:  .LBB42_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -19967,12 +19875,12 @@ define void @masked_load_sext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(16,0) #0 {
 ; CHECK-LABEL: masked_load_zext_v128i8i16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ptrue p1.b, vl128
+; CHECK-NEXT:    ptrue p0.b, vl128
 ; CHECK-NEXT:    mov w12, #66 // =0x42
 ; CHECK-NEXT:    mov w17, #70 // =0x46
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; CHECK-NEXT:    mov z1.b, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
+; CHECK-NEXT:    mov z1.b, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    umov w8, v1.b[1]
 ; CHECK-NEXT:    fmov w10, s1
 ; CHECK-NEXT:    umov w9, v1.b[2]
@@ -20228,7 +20136,7 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    fmov w16, s0
 ; CHECK-NEXT:    orr x10, x10, x11, lsl #62
 ; CHECK-NEXT:    mov w11, #69 // =0x45
-; CHECK-NEXT:    whilels p2.b, xzr, x11
+; CHECK-NEXT:    whilels p1.b, xzr, x11
 ; CHECK-NEXT:    and w11, w14, #0x1
 ; CHECK-NEXT:    orr x8, x10, x16, lsl #63
 ; CHECK-NEXT:    and w10, w13, #0x1
@@ -20239,11 +20147,9 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    add x0, x0, #1
 ; CHECK-NEXT:    b .LBB43_3
 ; CHECK-NEXT:  .LBB43_2:
-; CHECK-NEXT:    adrp x14, .LCPI43_0
-; CHECK-NEXT:    add x14, x14, :lo12:.LCPI43_0
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x14]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:  .LBB43_3: // %else
-; CHECK-NEXT:    lastb w14, p2, z1.b
+; CHECK-NEXT:    lastb w14, p1, z1.b
 ; CHECK-NEXT:    orr x16, x9, x15, lsl #1
 ; CHECK-NEXT:    and w9, w12, #0x1
 ; CHECK-NEXT:    mov w12, #72 // =0x48
@@ -21777,11 +21683,11 @@ define void @masked_load_zext_v128i8i16(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 define void @masked_load_zext_v64i8i32(ptr %ap, ptr %bp, ptr %c) vscale_range(16,0) #0 {
 ; CHECK-LABEL: masked_load_zext_v64i8i32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ptrue p1.b, vl64
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; CHECK-NEXT:    mov z0.b, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.b, vl64
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; CHECK-NEXT:    ptrue p0.b
+; CHECK-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    umov w8, v0.b[1]
 ; CHECK-NEXT:    fmov w10, s0
 ; CHECK-NEXT:    umov w9, v0.b[2]
@@ -22027,9 +21933,7 @@ define void @masked_load_zext_v64i8i32(ptr %ap, ptr %bp, ptr %c) vscale_range(16
 ; CHECK-NEXT:    tbnz w8, #1, .LBB44_3
 ; CHECK-NEXT:    b .LBB44_4
 ; CHECK-NEXT:  .LBB44_2:
-; CHECK-NEXT:    adrp x9, .LCPI44_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI44_0
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB44_4
 ; CHECK-NEXT:  .LBB44_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -22706,11 +22610,11 @@ define void @masked_load_zext_v32i8i64(ptr %ap, ptr %bp, ptr %c) vscale_range(16
 ; CHECK-NEXT:    .cfi_offset w28, -80
 ; CHECK-NEXT:    .cfi_offset w30, -88
 ; CHECK-NEXT:    .cfi_offset w29, -96
-; CHECK-NEXT:    ptrue p1.b, vl32
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.b, p1/z, z0.b, #0
-; CHECK-NEXT:    mov z0.b, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.b, vl32
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.b, p0/z, z0.b, #0
 ; CHECK-NEXT:    ptrue p0.b
+; CHECK-NEXT:    mov z0.b, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    umov w13, v0.b[1]
 ; CHECK-NEXT:    fmov w6, s0
 ; CHECK-NEXT:    umov w4, v0.b[7]
@@ -22822,9 +22726,7 @@ define void @masked_load_zext_v32i8i64(ptr %ap, ptr %bp, ptr %c) vscale_range(16
 ; CHECK-NEXT:    tbnz w8, #1, .LBB45_3
 ; CHECK-NEXT:    b .LBB45_4
 ; CHECK-NEXT:  .LBB45_2:
-; CHECK-NEXT:    adrp x9, .LCPI45_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI45_0
-; CHECK-NEXT:    ld1b { z0.b }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB45_4
 ; CHECK-NEXT:  .LBB45_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -23169,11 +23071,11 @@ define void @masked_load_zext_v32i8i64(ptr %ap, ptr %bp, ptr %c) vscale_range(16
 define void @masked_load_zext_v64i16i32(ptr %ap, ptr %bp, ptr %c) vscale_range(16,0) #0 {
 ; CHECK-LABEL: masked_load_zext_v64i16i32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ptrue p1.h, vl64
-; CHECK-NEXT:    ld1h { z0.h }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.h, p1/z, z0.h, #0
-; CHECK-NEXT:    mov z0.h, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.h, vl64
+; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; CHECK-NEXT:    ptrue p0.h
+; CHECK-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; CHECK-NEXT:    umov w8, v0.b[1]
 ; CHECK-NEXT:    fmov w10, s0
@@ -23420,9 +23322,7 @@ define void @masked_load_zext_v64i16i32(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    tbnz w8, #1, .LBB46_3
 ; CHECK-NEXT:    b .LBB46_4
 ; CHECK-NEXT:  .LBB46_2:
-; CHECK-NEXT:    adrp x9, .LCPI46_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI46_0
-; CHECK-NEXT:    ld1h { z0.h }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB46_4
 ; CHECK-NEXT:  .LBB46_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -24098,11 +23998,11 @@ define void @masked_load_zext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    .cfi_offset w28, -80
 ; CHECK-NEXT:    .cfi_offset w30, -88
 ; CHECK-NEXT:    .cfi_offset w29, -96
-; CHECK-NEXT:    ptrue p1.h, vl32
-; CHECK-NEXT:    ld1h { z0.h }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.h, p1/z, z0.h, #0
-; CHECK-NEXT:    mov z0.h, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.h, vl32
+; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.h, p0/z, z0.h, #0
 ; CHECK-NEXT:    ptrue p0.h
+; CHECK-NEXT:    mov z0.h, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; CHECK-NEXT:    umov w13, v0.b[1]
 ; CHECK-NEXT:    fmov w6, s0
@@ -24215,9 +24115,7 @@ define void @masked_load_zext_v32i16i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    tbnz w8, #1, .LBB47_3
 ; CHECK-NEXT:    b .LBB47_4
 ; CHECK-NEXT:  .LBB47_2:
-; CHECK-NEXT:    adrp x9, .LCPI47_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI47_0
-; CHECK-NEXT:    ld1h { z0.h }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB47_4
 ; CHECK-NEXT:  .LBB47_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -24580,11 +24478,11 @@ define void @masked_load_zext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    .cfi_offset w28, -80
 ; CHECK-NEXT:    .cfi_offset w30, -88
 ; CHECK-NEXT:    .cfi_offset w29, -96
-; CHECK-NEXT:    ptrue p1.s, vl32
-; CHECK-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; CHECK-NEXT:    cmpeq p0.s, p1/z, z0.s, #0
-; CHECK-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    ptrue p0.s, vl32
+; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; CHECK-NEXT:    cmpeq p1.s, p0/z, z0.s, #0
 ; CHECK-NEXT:    ptrue p0.s
+; CHECK-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; CHECK-NEXT:    uzp1 z0.b, z0.b, z0.b
 ; CHECK-NEXT:    mov z5.b, z0.b[18]
@@ -24698,9 +24596,7 @@ define void @masked_load_zext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 ; CHECK-NEXT:    tbnz w8, #1, .LBB48_3
 ; CHECK-NEXT:    b .LBB48_4
 ; CHECK-NEXT:  .LBB48_2:
-; CHECK-NEXT:    adrp x9, .LCPI48_0
-; CHECK-NEXT:    add x9, x9, :lo12:.LCPI48_0
-; CHECK-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
 ; CHECK-NEXT:    tbz w8, #1, .LBB48_4
 ; CHECK-NEXT:  .LBB48_3: // %cond.load1
 ; CHECK-NEXT:    mov w9, #1 // =0x1
@@ -25043,13 +24939,13 @@ define void @masked_load_zext_v32i32i64(ptr %ap, ptr %bp, ptr %c) vscale_range(1
 define void @masked_load_sext_ugt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-LABEL: masked_load_sext_ugt_v8i32i64:
 ; VBITS_GE_256:       // %bb.0:
-; VBITS_GE_256-NEXT:    ptrue p1.s, vl8
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    adrp x8, .LCPI49_0
 ; VBITS_GE_256-NEXT:    ldr q1, [x8, :lo12:.LCPI49_0]
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; VBITS_GE_256-NEXT:    cmpne p0.s, p1/z, z0.s, #0
-; VBITS_GE_256-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    cmpne p1.s, p0/z, z0.s, #0
 ; VBITS_GE_256-NEXT:    ptrue p0.s
+; VBITS_GE_256-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; VBITS_GE_256-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_256-NEXT:    addv h0, v0.8h
@@ -25061,9 +24957,7 @@ define void @masked_load_sext_ugt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB49_3
 ; VBITS_GE_256-NEXT:    b .LBB49_4
 ; VBITS_GE_256-NEXT:  .LBB49_2:
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI49_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI49_1
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB49_4
 ; VBITS_GE_256-NEXT:  .LBB49_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -25098,8 +24992,8 @@ define void @masked_load_sext_ugt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
 ; VBITS_GE_256-NEXT:    sunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB49_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -25145,13 +25039,13 @@ define void @masked_load_sext_ugt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ;
 ; VBITS_GE_512-LABEL: masked_load_sext_ugt_v8i32i64:
 ; VBITS_GE_512:       // %bb.0:
-; VBITS_GE_512-NEXT:    ptrue p1.s, vl8
+; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_512-NEXT:    adrp x8, .LCPI49_0
 ; VBITS_GE_512-NEXT:    ldr q1, [x8, :lo12:.LCPI49_0]
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; VBITS_GE_512-NEXT:    cmpne p0.s, p1/z, z0.s, #0
-; VBITS_GE_512-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_512-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; VBITS_GE_512-NEXT:    cmpne p1.s, p0/z, z0.s, #0
 ; VBITS_GE_512-NEXT:    ptrue p0.s
+; VBITS_GE_512-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_512-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; VBITS_GE_512-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_512-NEXT:    addv h0, v0.8h
@@ -25163,9 +25057,7 @@ define void @masked_load_sext_ugt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB49_3
 ; VBITS_GE_512-NEXT:    b .LBB49_4
 ; VBITS_GE_512-NEXT:  .LBB49_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI49_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI49_1
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB49_4
 ; VBITS_GE_512-NEXT:  .LBB49_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -25255,8 +25147,8 @@ define void @masked_load_sext_ugt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    sunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    sunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i32>, ptr %bp
   %mask = icmp ugt <8 x i32> %b, zeroinitializer
@@ -25269,13 +25161,13 @@ define void @masked_load_sext_ugt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 define void @masked_load_zext_sgt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-LABEL: masked_load_zext_sgt_v8i32i64:
 ; VBITS_GE_256:       // %bb.0:
-; VBITS_GE_256-NEXT:    ptrue p1.s, vl8
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    adrp x8, .LCPI50_0
 ; VBITS_GE_256-NEXT:    ldr q1, [x8, :lo12:.LCPI50_0]
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; VBITS_GE_256-NEXT:    cmpgt p0.s, p1/z, z0.s, #0
-; VBITS_GE_256-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    cmpgt p1.s, p0/z, z0.s, #0
 ; VBITS_GE_256-NEXT:    ptrue p0.s
+; VBITS_GE_256-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_256-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; VBITS_GE_256-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_256-NEXT:    addv h0, v0.8h
@@ -25287,9 +25179,7 @@ define void @masked_load_zext_sgt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    tbnz w8, #1, .LBB50_3
 ; VBITS_GE_256-NEXT:    b .LBB50_4
 ; VBITS_GE_256-NEXT:  .LBB50_2:
-; VBITS_GE_256-NEXT:    adrp x9, .LCPI50_1
-; VBITS_GE_256-NEXT:    add x9, x9, :lo12:.LCPI50_1
-; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_256-NEXT:    tbz w8, #1, .LBB50_4
 ; VBITS_GE_256-NEXT:  .LBB50_3: // %cond.load1
 ; VBITS_GE_256-NEXT:    mov w9, #1 // =0x1
@@ -25324,8 +25214,8 @@ define void @masked_load_zext_sgt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
 ; VBITS_GE_256-NEXT:    uunpklo z1.d, z1.s
-; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x2]
 ; VBITS_GE_256-NEXT:    ret
 ; VBITS_GE_256-NEXT:  .LBB50_12: // %cond.load5
 ; VBITS_GE_256-NEXT:    mov w9, #2 // =0x2
@@ -25371,13 +25261,13 @@ define void @masked_load_zext_sgt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ;
 ; VBITS_GE_512-LABEL: masked_load_zext_sgt_v8i32i64:
 ; VBITS_GE_512:       // %bb.0:
-; VBITS_GE_512-NEXT:    ptrue p1.s, vl8
+; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_512-NEXT:    adrp x8, .LCPI50_0
 ; VBITS_GE_512-NEXT:    ldr q1, [x8, :lo12:.LCPI50_0]
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p1/z, [x1]
-; VBITS_GE_512-NEXT:    cmpgt p0.s, p1/z, z0.s, #0
-; VBITS_GE_512-NEXT:    mov z0.s, p0/z, #-1 // =0xffffffffffffffff
+; VBITS_GE_512-NEXT:    ld1w { z0.s }, p0/z, [x1]
+; VBITS_GE_512-NEXT:    cmpgt p1.s, p0/z, z0.s, #0
 ; VBITS_GE_512-NEXT:    ptrue p0.s
+; VBITS_GE_512-NEXT:    mov z0.s, p1/z, #-1 // =0xffffffffffffffff
 ; VBITS_GE_512-NEXT:    uzp1 z0.h, z0.h, z0.h
 ; VBITS_GE_512-NEXT:    and v0.16b, v0.16b, v1.16b
 ; VBITS_GE_512-NEXT:    addv h0, v0.8h
@@ -25389,9 +25279,7 @@ define void @masked_load_zext_sgt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; VBITS_GE_512-NEXT:    tbnz w8, #1, .LBB50_3
 ; VBITS_GE_512-NEXT:    b .LBB50_4
 ; VBITS_GE_512-NEXT:  .LBB50_2:
-; VBITS_GE_512-NEXT:    adrp x9, .LCPI50_1
-; VBITS_GE_512-NEXT:    add x9, x9, :lo12:.LCPI50_1
-; VBITS_GE_512-NEXT:    ld1w { z0.s }, p1/z, [x9]
+; VBITS_GE_512-NEXT:    movi v0.2d, #0000000000000000
 ; VBITS_GE_512-NEXT:    tbz w8, #1, .LBB50_4
 ; VBITS_GE_512-NEXT:  .LBB50_3: // %cond.load1
 ; VBITS_GE_512-NEXT:    mov w9, #1 // =0x1
@@ -25481,8 +25369,8 @@ define void @masked_load_zext_sgt_v8i32i64(ptr %ap, ptr %bp, ptr %c) #0 {
 ; CHECK-EXPAND-NEXT:    ext z1.b, z1.b, z0.b, #16
 ; CHECK-EXPAND-NEXT:    uunpklo z0.d, z0.s
 ; CHECK-EXPAND-NEXT:    uunpklo z1.d, z1.s
-; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    st1d { z1.d }, p0, [x2, x8, lsl #3]
+; CHECK-EXPAND-NEXT:    st1d { z0.d }, p0, [x2]
 ; CHECK-EXPAND-NEXT:    ret
   %b = load <8 x i32>, ptr %bp
   %mask = icmp sgt <8 x i32> %b, zeroinitializer
