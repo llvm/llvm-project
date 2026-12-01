@@ -796,9 +796,10 @@ static void processLaneForReplicateRegion(VPlan &Plan, Type *IdxTy,
                                           VPBasicBlock *NewEntry) {
   DenseMap<VPValue *, VPValue *> Old2NewVPValues;
   VPValue *IdxLane = Plan.getConstantInt(IdxTy, Lane);
+  // Collect the blocks, as zip_equal's size check would consume traversals.
   for (const auto &[OldBB, NewBB] :
-       zip_equal(vp_depth_first_shallow(OldEntry),
-                 vp_depth_first_shallow(NewEntry))) {
+       zip_equal(to_vector(vp_depth_first_shallow(OldEntry)),
+                 to_vector(vp_depth_first_shallow(NewEntry)))) {
     for (auto &&[OldR, NewR] :
          zip_equal(*cast<VPBasicBlock>(OldBB), *cast<VPBasicBlock>(NewBB))) {
       for (const auto &[OldV, NewV] :
