@@ -359,7 +359,7 @@ void continue_in_while(int n) {
 
 // BOTH-LABEL: define {{.*}} @_Z17continue_in_whilei(
 // BOTH: br {{.*}}!llvm.loop ![[L7_1:[0-9]+]]
-// BOTH: br {{.*}}!llvm.loop ![[L7_2:[0-9]+]]
+// BOTH: br {{.*}}!llvm.loop ![[L7_1]]
 
 // CIR-LABEL: cir.func {{.*}} @_Z20continue_in_do_whilei
 void continue_in_do_while(int n) {
@@ -724,7 +724,7 @@ void inner_jam_grandchild(int n) {
 // LLVM: ![[L2_1]] = distinct !{![[L2_1]], ![[MUSTPROGRESS]]}
 // LLVM: ![[L3_1]] = distinct !{![[L3_1]], ![[MUSTPROGRESS]]}
 // LLVM: ![[L6_1]] = distinct !{![[L6_1]], ![[MUSTPROGRESS]]}
-// LLVM: ![[L7_2]] = distinct !{![[L7_2]], ![[MUSTPROGRESS]]}
+// LLVM: ![[L7_1]] = distinct !{![[L7_1]], ![[MUSTPROGRESS]]}
 // LLVM: ![[L8_1]] = distinct !{![[L8_1]], ![[MUSTPROGRESS]]}
 // LLVM: ![[L9_1]] = distinct !{![[L9_1]], ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE:[0-9]+]], ![[VECTORIZE_FOLLOWUP_ALL:[0-9]+]], ![[INTERLEAVE_COUNT_2:[0-9]+]]}
 // LLVM: ![[VECTORIZE_ENABLE]] = !{!"llvm.loop.vectorize.enable"}
@@ -799,7 +799,7 @@ void inner_jam_grandchild(int n) {
 // OGCG: ![[L2_1]] = distinct !{![[L2_1]], ![[MUSTPROGRESS]]}
 // OGCG: ![[L3_1]] = distinct !{![[L3_1]], ![[MUSTPROGRESS]]}
 // OGCG: ![[L6_1]] = distinct !{![[L6_1]], ![[MUSTPROGRESS]]}
-// OGCG: ![[L7_2]] = distinct !{![[L7_2]], ![[MUSTPROGRESS]]}
+// OGCG: ![[L7_1]] = distinct !{![[L7_1]], ![[MUSTPROGRESS]]}
 // OGCG: ![[L8_1]] = distinct !{![[L8_1]], ![[MUSTPROGRESS]]}
 // OGCG: ![[L9_1]] = distinct !{![[L9_1]], ![[MUSTPROGRESS]], ![[INTERLEAVE_COUNT_2:[0-9]+]], ![[VECTORIZE_ENABLE:[0-9]+]], ![[VECTORIZE_FOLLOWUP_ALL:[0-9]+]]}
 // OGCG: ![[INTERLEAVE_COUNT_2]] = !{!"llvm.loop.interleave.count", i32 2}

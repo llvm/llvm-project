@@ -1413,9 +1413,6 @@ struct ConvertCIRToLLVMPass
 
   void processCIRAttrs(mlir::ModuleOp module);
 
-  /// Convert the `#cir.loop_hint` on loop back edges to `llvm.loop_annotation`.
-  void lowerLoopHints(mlir::ModuleOp module);
-
   void resolveBlockAddressOp(LLVMBlockAddressInfo &blockInfoAddr);
 
   /// Collect (symbol_name, annotations, loc) from cir.func and cir.global ops
@@ -1941,25 +1938,6 @@ mlir::LogicalResult CIRToLLVMBitParityOpLowering::matchAndRewrite(
   rewriter.replaceOp(op, popcntMod2);
 
   return mlir::LogicalResult::success();
-}
-
-mlir::LogicalResult CIRToLLVMBrCondOpLowering::matchAndRewrite(
-    cir::BrCondOp brOp, OpAdaptor adaptor,
-    mlir::ConversionPatternRewriter &rewriter) const {
-  // When ZExtOp is implemented, we'll need to check if the condition is a
-  // ZExtOp and if so, delete it if it has a single use.
-  assert(!cir::MissingFeatures::zextOp());
-
-  mlir::Value i1Condition = adaptor.getCond();
-
-  auto loopAnnotation = brOp->getAttrOfType<mlir::LLVM::LoopAnnotationAttr>(
-      "llvm.loop_annotation");
-  auto condBr = rewriter.replaceOpWithNewOp<mlir::LLVM::CondBrOp>(
-      brOp, i1Condition, brOp.getDestTrue(), adaptor.getDestOperandsTrue(),
-      brOp.getDestFalse(), adaptor.getDestOperandsFalse());
-  condBr.setLoopAnnotationAttr(loopAnnotation);
-
-  return mlir::success();
 }
 
 mlir::Type CIRToLLVMCastOpLowering::convertTy(mlir::Type ty) const {
@@ -5576,39 +5554,14 @@ private:
 };
 } // namespace
 
-void ConvertCIRToLLVMPass::lowerLoopHints(mlir::ModuleOp module) {
-  mlir::MLIRContext *ctx = module.getContext();
-
-  // All the back edges of a loop share the annotation of that loop, which is
-  // keyed by the loop header they branch to, and no other loop may share it.
-  llvm::DenseMap<mlir::Block *, mlir::LLVM::LoopAnnotationAttr> annotations;
-  module.walk([&](mlir::Operation *op) {
-    cir::LoopHintAttr hints;
-    mlir::Block *header;
-    if (auto br = mlir::dyn_cast<cir::BrOp>(op)) {
-      hints = br.getLoopHintsAttr();
-      header = br.getDest();
-      br.removeLoopHintsAttr();
-    } else if (auto brCond = mlir::dyn_cast<cir::BrCondOp>(op)) {
-      // Flattening only puts hints on the edge of a do-while loop's latch that
-      // goes back to the body.
-      hints = brCond.getLoopHintsAttr();
-      header = brCond.getDestTrue();
-      brCond.removeLoopHintsAttr();
-    } else {
-      return;
-    }
-    if (!hints)
-      return;
-
-    mlir::LLVM::LoopAnnotationAttr &annotation = annotations[header];
-    if (!annotation)
-      annotation =
-          LoopHintConverter(ctx, hints)
-              .convert(mlir::DistinctAttr::create(mlir::UnitAttr::get(ctx)));
-    if (annotation)
-      op->setAttr("llvm.loop_annotation", annotation);
-  });
+/// Returns the annotation for a loop back edge, or null if it has no hints. The
+/// back edges of a loop share \p loopId, so they share the annotation as well.
+static mlir::LLVM::LoopAnnotationAttr
+lowerLoopHints(mlir::MLIRContext *ctx, cir::LoopHintAttr hints,
+               mlir::DistinctAttr loopId) {
+  if (!hints)
+    return {};
+  return LoopHintConverter(ctx, hints).convert(loopId);
 }
 
 void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module) {
@@ -5710,7 +5663,6 @@ void ConvertCIRToLLVMPass::runOnOperation() {
           preConversionTypes);
 
   processCIRAttrs(module);
-  lowerLoopHints(module);
 
   // Collect annotation info from cir.func / cir.global before conversion;
   // the annotations attribute is filtered out during FuncOp/GlobalOp lowering.
@@ -5807,12 +5759,31 @@ void ConvertCIRToLLVMPass::runOnOperation() {
 mlir::LogicalResult CIRToLLVMBrOpLowering::matchAndRewrite(
     cir::BrOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  auto loopAnnotation =
-      op->getAttrOfType<mlir::LLVM::LoopAnnotationAttr>("llvm.loop_annotation");
-  auto br = rewriter.replaceOpWithNewOp<mlir::LLVM::BrOp>(
-      op, adaptor.getOperands(), op.getDest());
-  br.setLoopAnnotationAttr(loopAnnotation);
+  rewriter.replaceOpWithNewOp<mlir::LLVM::BrOp>(
+      op, adaptor.getOperands(),
+      lowerLoopHints(op.getContext(), op.getLoopHintsAttr(),
+                     op.getLoopIdAttr()),
+      op.getDest());
   return mlir::LogicalResult::success();
+}
+
+mlir::LogicalResult CIRToLLVMBrCondOpLowering::matchAndRewrite(
+    cir::BrCondOp brOp, OpAdaptor adaptor,
+    mlir::ConversionPatternRewriter &rewriter) const {
+  // When ZExtOp is implemented, we'll need to check if the condition is a
+  // ZExtOp and if so, delete it if it has a single use.
+  assert(!cir::MissingFeatures::zextOp());
+
+  mlir::Value i1Condition = adaptor.getCond();
+
+  rewriter.replaceOpWithNewOp<mlir::LLVM::CondBrOp>(
+      brOp, i1Condition, adaptor.getDestOperandsTrue(),
+      adaptor.getDestOperandsFalse(), /*branchWeights=*/nullptr,
+      lowerLoopHints(brOp.getContext(), brOp.getLoopHintsAttr(),
+                     brOp.getLoopIdAttr()),
+      brOp.getDestTrue(), brOp.getDestFalse());
+
+  return mlir::success();
 }
 
 mlir::LogicalResult CIRToLLVMGetMemberOpLowering::matchAndRewrite(
