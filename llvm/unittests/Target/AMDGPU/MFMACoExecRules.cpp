@@ -56,3 +56,60 @@ TEST_F(AMDGPUMFMACoExecRules, GFX950) {
     EXPECT_EQ(Info.Slots[0].Mask, CoExecMask::None) << MCII->getName(Op);
   }
 }
+
+TEST_F(AMDGPUMFMACoExecRules, AllMFMAsHaveVariant) {
+  for (StringRef TT : {"amdgpu9.42-amd-amdhsa", "amdgpu9.50-amd-amdhsa"}) {
+    std::unique_ptr<GCNTargetMachine> TM =
+        createAMDGPUTargetMachine(Triple(TT), "", "");
+    std::unique_ptr<GCNSubtarget> ST = std::make_unique<GCNSubtarget>(
+        TM->getTargetTriple(), TM->getTargetCPU(), TM->getTargetFeatureString(),
+        *TM);
+    const MCInstrInfo *MCII = TM->getMCInstrInfo();
+
+    for (unsigned Op = 0; Op < MCII->getNumOpcodes(); ++Op) {
+      if (!ST->getInstrInfo()->isMFMA(Op) ||
+          !AMDGPU_MC::isOpcodeAvailable(Op, ST->getFeatureBits()))
+        continue;
+      const MAIInstInfo *Info = getMAIInstInfoHelper(Op);
+      EXPECT_TRUE(Info && Info->Variant != MFMAVariant::Unknown)
+          << TT.str() << ": " << MCII->getName(Op).str();
+    }
+  }
+}
+
+static unsigned getFirstStage(const CoExecInfo &Info, CoExecMaskT Mask) {
+  for (unsigned I = 0; I < Info.TotalWindow; ++I) {
+    if ((Info.Slots[I].Mask & Mask) == Mask)
+      return I;
+  }
+  return Info.TotalWindow;
+}
+
+TEST_F(AMDGPUMFMACoExecRules, StartStages) {
+  using Stages = std::array<unsigned, 5>;
+  struct Case {
+    const char *CPU;
+    unsigned Opcode;
+    Stages Expected;
+  };
+  const Case Cases[] = {
+      {"gfx950", V_MFMA_F32_16X16X32_BF16_e64, {1, 2, 2, 4, 8}},
+      {"gfx950", V_MFMA_F32_32X32X16_BF16_e64, {1, 2, 2, 8, 12}},
+      {"gfx950", V_MFMA_F32_16X16X128_F8F6F4_f8_f8_e64, {1, 2, 3, 8, 12}},
+      {"gfx950", V_MFMA_F32_32X32X64_F8F6F4_f8_f8_e64, {1, 2, 3, 16, 20}},
+      {"gfx950", V_SMFMAC_F32_16X16X64_F16_e64, {1, 2, 3, 4, 8}},
+      {"gfx950", V_SMFMAC_F32_32X32X32_F16_e64, {1, 3, 3, 8, 12}},
+      {"gfx950", V_MFMA_F64_16X16X4F64_e64, {1, 1, 18, 16, 19}},
+  };
+  for (const Case &C : Cases) {
+    std::unique_ptr<GCNTargetMachine> TM =
+        createAMDGPUTargetMachine(Triple("amdgpu-amd-amdhsa"), C.CPU, "");
+    CoExecInfo Info = getMFMACoExecInfo(C.Opcode);
+    Stages Actual = {getFirstStage(Info, CoExecMask::SALU),
+                     getFirstStage(Info, CoExecMask::DS | CoExecMask::VMEM),
+                     getFirstStage(Info, CoExecMask::VALU),
+                     getFirstStage(Info, CoExecMask::WMMA), Info.TotalWindow};
+    EXPECT_EQ(Actual, C.Expected)
+        << C.CPU << ": " << TM->getMCInstrInfo()->getName(C.Opcode).str();
+  }
+}

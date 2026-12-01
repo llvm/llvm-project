@@ -4505,6 +4505,11 @@ static Value *simplifyWithOpsReplaced(Value *V,
     // a constant for a potentially poison value. To avoid this, implement only
     // a few non-refining but profitable transforms here.
 
+    // Replacement values are non-poison by assumption.
+    auto IsAssumedNonPoison = [&](Value *V) {
+      return any_of(Ops, [=](const auto &Rep) { return Rep.second == V; });
+    };
+
     if (auto *BO = dyn_cast<BinaryOperator>(I)) {
       unsigned Opcode = BO->getOpcode();
       // id op x -> x, x op id -> x
@@ -4535,8 +4540,7 @@ static Value *simplifyWithOpsReplaced(Value *V,
       // by assumption and this case never wraps, so nowrap flags can be
       // ignored.
       if ((Opcode == Instruction::Sub || Opcode == Instruction::Xor) &&
-          NewOps[0] == NewOps[1] &&
-          any_of(Ops, [=](const auto &Rep) { return NewOps[0] == Rep.second; }))
+          NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
         return Constant::getNullValue(I->getType());
 
       // If we are substituting an absorber constant into a binop and extra
@@ -4554,40 +4558,32 @@ static Value *simplifyWithOpsReplaced(Value *V,
     }
 
     if (auto *II = dyn_cast<IntrinsicInst>(I)) {
-      // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
-      // `ucmp(x, x)` becomes `0`.
-      if ((II->getIntrinsicID() == Intrinsic::scmp ||
-           II->getIntrinsicID() == Intrinsic::ucmp) &&
-          NewOps[0] == NewOps[1]) {
+      auto WithFlagsDropped = [&](Value *Res) -> Value * {
         if (II->hasPoisonGeneratingAnnotations()) {
           if (!DropFlags)
             return nullptr;
 
           DropFlags->push_back(II);
         }
+        return Res;
+      };
 
-        return ConstantInt::get(I->getType(), 0);
-      }
+      // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
+      // `ucmp(x, x)` becomes `0`.
+      if ((II->getIntrinsicID() == Intrinsic::scmp ||
+           II->getIntrinsicID() == Intrinsic::ucmp) &&
+          NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
+        return WithFlagsDropped(ConstantInt::get(I->getType(), 0));
 
       if (auto *MMI = dyn_cast<MinMaxIntrinsic>(II)) {
         const APInt Identity = MMI->getIdentity();
 
-        Value *Result = nullptr;
         if (match(NewOps[0], m_SpecificInt(Identity)))
-          Result = NewOps[1];
-        else if (match(NewOps[1], m_SpecificInt(Identity)))
-          Result = NewOps[0];
-
-        if (Result) {
-          if (II->hasPoisonGeneratingAnnotations()) {
-            if (!DropFlags)
-              return nullptr;
-
-            DropFlags->push_back(II);
-          }
-
-          return Result;
-        }
+          return WithFlagsDropped(NewOps[1]);
+        if (match(NewOps[1], m_SpecificInt(Identity)))
+          return WithFlagsDropped(NewOps[0]);
+        if (NewOps[0] == NewOps[1])
+          return WithFlagsDropped(NewOps[0]);
       }
     }
 
@@ -4637,9 +4633,12 @@ static Value *simplifyWithOpsReplaced(Value *V,
   if (!AllowRefinement) {
     auto *II = dyn_cast<IntrinsicInst>(I);
     if (canCreatePoison(cast<Operator>(I), !DropFlags)) {
-      // abs cannot create poison if the value is known to never be int_min.
+      // abs cannot create poison if the value is known to never be int_min,
+      // and it has not poison-generating attributes.
       if (II && II->getIntrinsicID() == Intrinsic::abs) {
-        if (!ConstOps[0]->isNotMinSignedValue())
+        if (!ConstOps[0]->isNotMinSignedValue() ||
+            II->hasPoisonGeneratingAttributes() ||
+            II->hasPoisonGeneratingMetadata())
           return nullptr;
       } else
         return nullptr;
@@ -4789,14 +4788,6 @@ static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
   if (PeekedThroughSelectShuffle)
     return nullptr;
 
-  // (X == Y) ? X : max/min(X, Y) --> max/min(X, Y)
-  if (Pred == CmpInst::ICMP_EQ)
-    return MMI;
-
-  // (X != Y) ? X : max/min(X, Y) --> X
-  if (Pred == CmpInst::ICMP_NE)
-    return X;
-
   // (X <  Y) ? X : max(X, Y) --> X
   // (X <= Y) ? X : max(X, Y) --> X
   // (X >  Y) ? X : min(X, Y) --> X
@@ -4928,16 +4919,6 @@ static Value *simplifySelectWithICmpCond(Value *CondVal, Value *TrueVal,
       if (match(CmpLHS, m_URem(m_Specific(ShAmt), m_SpecificInt(BW))))
         return FalseVal;
     }
-
-    // X == 0 ? abs(X) : -abs(X) --> -abs(X)
-    // X == 0 ? -abs(X) : abs(X) --> abs(X)
-    if (match(TrueVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))) &&
-        match(FalseVal, m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))))
-      return FalseVal;
-    if (match(TrueVal,
-              m_Neg(m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS)))) &&
-        match(FalseVal, m_Intrinsic<Intrinsic::abs>(m_Specific(CmpLHS))))
-      return FalseVal;
   }
 
   // If we have a scalar equality comparison, then we know the value in one of
@@ -6400,9 +6381,12 @@ simplifyFDivInst(Value *Op0, Value *Op1, FastMathFlags FMF,
 
     // -X /  X -> -1.0 and
     //  X / -X -> -1.0 are legal when NaNs are ignored.
-    // We can ignore signed zeros because +-0.0/+-0.0 is NaN and ignored.
+    // We can ignore signed zeros because +-0.0/+-0.0 is NaN and ignored, so
+    // -X can be fneg X or fsub +-0.0, X.
     if (match(Op0, m_FNegNSZ(m_Specific(Op1))) ||
-        match(Op1, m_FNegNSZ(m_Specific(Op0))))
+        match(Op1, m_FNegNSZ(m_Specific(Op0))) ||
+        match(Op0, m_FNeg(m_Specific(Op1))) ||
+        match(Op1, m_FNeg(m_Specific(Op0))))
       return ConstantFP::get(Op0->getType(), -1.0);
 
     // nnan ninf X / [-]0.0 -> poison
@@ -7368,6 +7352,13 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     break;
   case Intrinsic::ldexp:
     return simplifyLdexp(Op0, Op1, Q, false);
+  case Intrinsic::fptrunc_round:
+    // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
+    // Only match with the default rounding mode.
+    if (match(Op0, m_FPExt(m_Value())))
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, Q,
+                              RecursionLimit);
+    break;
   case Intrinsic::copysign:
     // copysign X, X --> X
     if (Op0 == Op1)
