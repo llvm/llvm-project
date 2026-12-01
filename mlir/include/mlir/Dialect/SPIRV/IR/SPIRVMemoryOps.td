@@ -256,6 +256,71 @@ def SPIRV_InBoundsPtrAccessChainOp : SPIRV_Op<"InBoundsPtrAccessChain", [Pure]> 
 
 // -----
 
+def SPIRV_KHRUntypedVariableOp : SPIRV_KhrVendorOp<"UntypedVariable", []> {
+  let summary = [{
+    Allocate an object in memory, resulting in an untyped pointer to it.
+  }];
+
+  let description = [{
+    Result Type must be an OpTypeUntypedPointerKHR.
+
+    Storage Class is the Storage Class of the memory holding the object.
+    Since the op is used to model function-level variables, the storage class
+    must be the `Function` Storage Class.
+
+    Data Type is the type of the object in memory. It must be specified if
+    Storage Class is Function, Private, or Workgroup.
+
+    Initializer is optional. If Initializer is present, it will be the
+    initial value of the memory content of the variable. Initializer must be
+    an `<id>` from a constant instruction or a global (module scope)
+    OpVariable instruction. Initializer must have the same type as Data Type.
+
+    <!-- End of AutoGen section -->
+
+    ```
+    untyped-variable-op ::= ssa-id `=` `spirv.KHR.UntypedVariable`
+                            `data_type(` spirv-type `)`
+                            (`init(` ssa-use `)`)?
+                            attribute-dict? `:` spirv-untyped-pointer-type
+    ```
+
+    #### Example:
+
+    ```mlir
+    %0 = spirv.Constant 1.0 : f32
+
+    %1 = spirv.KHR.UntypedVariable data_type(f32) : !spirv.untyped_ptr<Function>
+    %2 = spirv.KHR.UntypedVariable data_type(f32) init(%0) : !spirv.untyped_ptr<Function>
+    ```
+  }];
+
+  let availability = [
+    MinVersion<SPIRV_V_1_0>,
+    MaxVersion<SPIRV_V_1_6>,
+    Extension<[SPV_KHR_untyped_pointers]>,
+    Capability<[SPIRV_C_UntypedPointersKHR]>
+  ];
+
+  let arguments = (ins
+    SPIRV_StorageClassAttr:$storage_class,
+    TypeAttrOf<SPIRV_Type>:$data_type,
+    Optional<AnyType>:$initializer
+  );
+
+  let results = (outs
+    SPIRV_AnyUntypedPtr:$pointer
+  );
+
+  let extraClassDeclaration = [{
+    ::mlir::spirv::UntypedPointerType getPointerType() {
+      return ::llvm::cast<::mlir::spirv::UntypedPointerType>(getType());
+    }
+  }];
+}
+
+// -----
+
 def SPIRV_LoadOp : SPIRV_Op<"Load", [DeclareOpInterfaceMethods<AlignmentAttrOpInterface>]> {
   let summary = "Load through a pointer.";
 

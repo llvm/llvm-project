@@ -734,6 +734,79 @@ func.func @cannot_be_generic_storage_class(%arg0: f32) -> () {
 
 // -----
 
+//===----------------------------------------------------------------------===//
+// spirv.KHR.UntypedVariable
+//===----------------------------------------------------------------------===//
+
+func.func @untyped_variable() -> () {
+  // CHECK: spirv.KHR.UntypedVariable data_type(f32) : !spirv.untyped_ptr<Function>
+  %0 = spirv.KHR.UntypedVariable data_type(f32) : !spirv.untyped_ptr<Function>
+  // CHECK: %[[CST:.*]] = spirv.Constant
+  %1 = spirv.Constant 4.0 : f32
+  // CHECK: spirv.KHR.UntypedVariable data_type(f32) init(%[[CST]]) : !spirv.untyped_ptr<Function>
+  %2 = spirv.KHR.UntypedVariable data_type(f32) init(%1) : !spirv.untyped_ptr<Function>
+  return
+}
+
+// -----
+
+func.func @untyped_variable_expect_untyped_ptr() -> () {
+  // expected-error @+1 {{expected spirv.untyped_ptr type}}
+  %0 = spirv.KHR.UntypedVariable data_type(f32) : !spirv.ptr<f32, Function>
+  return
+}
+
+// -----
+
+func.func @untyped_variable_workgroup() -> () {
+  // expected-error @+1 {{op can only be used to model function-level variables. Use spirv.GlobalVariable for module-level variables}}
+  %0 = spirv.KHR.UntypedVariable data_type(f32) : !spirv.untyped_ptr<Workgroup>
+  return
+}
+
+// -----
+
+func.func @untyped_variable_void_data_type() -> () {
+  // expected-error @+1 {{op data type cannot be void}}
+  %0 = spirv.KHR.UntypedVariable data_type(none) : !spirv.untyped_ptr<Function>
+  return
+}
+
+// -----
+
+func.func @untyped_variable_init_type_mismatch() -> () {
+  %0 = spirv.Constant 4 : i32
+  // expected-error @+1 {{op initializer type must match data type}}
+  %1 = "spirv.KHR.UntypedVariable"(%0) <{data_type = f32, storage_class = #spirv.storage_class<Function>}> : (i32) -> !spirv.untyped_ptr<Function>
+  return
+}
+
+// -----
+
+func.func @untyped_variable_init(%arg0: f32) -> () {
+  // expected-error @+1 {{op initializer must be the result of a constant or spirv.GlobalVariable op}}
+  %0 = spirv.KHR.UntypedVariable data_type(f32) init(%arg0) : !spirv.untyped_ptr<Function>
+  return
+}
+
+// -----
+
+func.func @untyped_variable_bind() -> () {
+  // expected-error @+1 {{cannot have 'binding' attribute (only allowed in spirv.GlobalVariable)}}
+  %0 = spirv.KHR.UntypedVariable data_type(f32) {binding = 5 : i32} : !spirv.untyped_ptr<Function>
+  return
+}
+
+// -----
+
+func.func @untyped_variable_ptr_physical_buffer_no_decoration() -> () {
+  // expected-error @+1 {{must be decorated either 'AliasedPointer' or 'RestrictPointer'}}
+  %0 = spirv.KHR.UntypedVariable data_type(!spirv.ptr<f32, PhysicalStorageBuffer>) : !spirv.untyped_ptr<Function>
+  return
+}
+
+// -----
+
 func.func @copy_memory_incompatible_ptrs() {
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
   %1 = spirv.Variable : !spirv.ptr<i32, Function>

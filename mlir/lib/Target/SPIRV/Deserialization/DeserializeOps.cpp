@@ -246,6 +246,12 @@ LogicalResult spirv::Deserializer::processInstruction(
   case spirv::Opcode::OpUntypedVariableKHR:
     if (isa<spirv::ModuleOp>(opBuilder.getBlock()->getParentOp()))
       return processGlobalVariable(opcode, operands);
+    if (operands.size() > 4 && undefCompositeMap.contains(operands[4])) {
+      return emitError(unknownLoc, "OpUntypedVariableKHR initializer <id> ")
+             << operands[4]
+             << " has OpUndef constituents, which cannot be represented in "
+                "spirv.KHR.UntypedVariable";
+    }
     break;
   case spirv::Opcode::OpLine:
     return processDebugLine(operands);

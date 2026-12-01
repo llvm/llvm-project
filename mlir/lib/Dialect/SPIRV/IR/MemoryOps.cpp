@@ -637,7 +637,11 @@ LogicalResult PtrAccessChainOp::verify() {
 // spirv.Variable
 //===----------------------------------------------------------------------===//
 
-ParseResult VariableOp::parse(OpAsmParser &parser, OperationState &result) {
+template <typename PtrTy>
+static ParseResult
+parseFunctionVariable(OpAsmParser &parser, OperationState &result,
+                      StringRef ptrTypeName,
+                      function_ref<Type(PtrTy)> getInitType) {
   // Parse optional initializer
   std::optional<OpAsmParser::UnresolvedOperand> initInfo;
   if (succeeded(parser.parseOptionalKeyword("init"))) {
@@ -659,15 +663,14 @@ ParseResult VariableOp::parse(OpAsmParser &parser, OperationState &result) {
   if (parser.parseType(type))
     return failure();
 
-  auto ptrType = dyn_cast<spirv::PointerType>(type);
+  auto ptrType = dyn_cast<PtrTy>(type);
   if (!ptrType)
-    return parser.emitError(loc, "expected spirv.ptr type");
+    return parser.emitError(loc, "expected ") << ptrTypeName << " type";
   result.addTypes(ptrType);
 
   // Resolve the initializer operand
   if (initInfo) {
-    if (parser.resolveOperand(*initInfo, ptrType.getPointeeType(),
-                              result.operands))
+    if (parser.resolveOperand(*initInfo, getInitType(ptrType), result.operands))
       return failure();
   }
 
@@ -676,6 +679,12 @@ ParseResult VariableOp::parse(OpAsmParser &parser, OperationState &result) {
   result.addAttribute(spirv::attributeName<spirv::StorageClass>(), attr);
 
   return success();
+}
+
+ParseResult VariableOp::parse(OpAsmParser &parser, OperationState &result) {
+  return parseFunctionVariable<spirv::PointerType>(
+      parser, result, "spirv.ptr",
+      [](spirv::PointerType ptrType) { return ptrType.getPointeeType(); });
 }
 
 void VariableOp::print(OpAsmPrinter &printer) {
@@ -689,33 +698,33 @@ void VariableOp::print(OpAsmPrinter &printer) {
   printer << " : " << getType();
 }
 
-LogicalResult VariableOp::verify() {
+template <typename VariableOpTy>
+static LogicalResult verifyFunctionVariable(VariableOpTy op, Type objectType) {
   // SPIR-V spec: "Storage Class is the Storage Class of the memory holding the
   // object. It cannot be Generic. It must be the same as the Storage Class
   // operand of the Result Type."
-  if (getStorageClass() != spirv::StorageClass::Function) {
-    return emitOpError(
+  if (op.getStorageClass() != spirv::StorageClass::Function) {
+    return op.emitOpError(
         "can only be used to model function-level variables. Use "
         "spirv.GlobalVariable for module-level variables.");
   }
 
-  auto pointerType = cast<spirv::PointerType>(getPointer().getType());
-  if (getStorageClass() != pointerType.getStorageClass())
-    return emitOpError(
+  if (op.getStorageClass() != op.getPointerType().getStorageClass())
+    return op.emitOpError(
         "storage class must match result pointer's storage class");
 
-  if (getNumOperands() != 0) {
+  if (Value init = op.getInitializer()) {
     // SPIR-V spec: "Initializer must be an <id> from a constant instruction or
     // a global (module scope) OpVariable instruction".
-    auto *initOp = getOperand(0).getDefiningOp();
+    auto *initOp = init.getDefiningOp();
     if (!initOp || !isa<spirv::ConstantOp,    // for normal constant
                         spirv::ReferenceOfOp, // for spec constant
                         spirv::AddressOfOp>(initOp))
-      return emitOpError("initializer must be the result of a "
-                         "constant or spirv.GlobalVariable op");
+      return op.emitOpError("initializer must be the result of a "
+                            "constant or spirv.GlobalVariable op");
   }
 
-  auto getDecorationAttr = [op = getOperation()](spirv::Decoration decoration) {
+  auto getDecorationAttr = [&](spirv::Decoration decoration) {
     return op->getDiscardableAttr(spirv::getDecorationString(decoration));
   };
 
@@ -724,16 +733,55 @@ LogicalResult VariableOp::verify() {
        {spirv::Decoration::DescriptorSet, spirv::Decoration::Binding,
         spirv::Decoration::BuiltIn}) {
     if (auto attr = getDecorationAttr(decoration))
-      return emitOpError("cannot have '")
+      return op.emitOpError("cannot have '")
              << spirv::getDecorationString(decoration)
              << "' attribute (only allowed in spirv.GlobalVariable)";
   }
 
-  if (failed(verifyPhysicalStorageBufferDecorations(getOperation(),
-                                                    getPointeeType())))
-    return failure();
+  return verifyPhysicalStorageBufferDecorations(op.getOperation(), objectType);
+}
 
-  return success();
+LogicalResult VariableOp::verify() {
+  return verifyFunctionVariable(*this, getPointeeType());
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.KHR.UntypedVariable
+//===----------------------------------------------------------------------===//
+
+ParseResult KHRUntypedVariableOp::parse(OpAsmParser &parser,
+                                        OperationState &result) {
+  Type dataType;
+  if (parser.parseKeyword(getDataTypeAttrName(result.name)) ||
+      parser.parseLParen() || parser.parseType(dataType) ||
+      parser.parseRParen())
+    return failure();
+  result.addAttribute(getDataTypeAttrName(result.name),
+                      TypeAttr::get(dataType));
+  return parseFunctionVariable<spirv::UntypedPointerType>(
+      parser, result, "spirv.untyped_ptr",
+      [&](spirv::UntypedPointerType) { return dataType; });
+}
+
+void KHRUntypedVariableOp::print(OpAsmPrinter &printer) {
+  SmallVector<StringRef, 4> elidedAttrs{
+      spirv::attributeName<spirv::StorageClass>(), getDataTypeAttrName()};
+  printer << " " << getDataTypeAttrName().getValue() << "(" << getDataType()
+          << ")";
+  if (Value init = getInitializer())
+    printer << " init(" << init << ")";
+
+  printVariableDecorations(*this, printer, elidedAttrs);
+  printer << " : " << getType();
+}
+
+LogicalResult KHRUntypedVariableOp::verify() {
+  Type dataType = getDataType();
+  if (isa<NoneType>(dataType))
+    return emitOpError("data type cannot be void");
+  if (Value init = getInitializer(); init && init.getType() != dataType)
+    return emitOpError("initializer type must match data type");
+  return verifyFunctionVariable(*this, dataType);
 }
 
 //===----------------------------------------------------------------------===//
