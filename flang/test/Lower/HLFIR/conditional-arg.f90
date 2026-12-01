@@ -17,6 +17,9 @@ module m
     subroutine takes_int_value(x)
       integer, value :: x
     end subroutine
+    subroutine takes_int_array(x)
+      integer, intent(in) :: x(2)
+    end subroutine
     integer function int_func(x)
       integer, intent(in) :: x
     end function
@@ -176,6 +179,31 @@ subroutine test_cleanup(flag, x, y)
   ! CHECK: fir.call @_QPtakes_int(%[[ADDR]])
 end subroutine
 
+! A subobject of a named constant isn't a variable, but lowering keeps the
+! constant in memory. Its address is passed, as for a plain actual argument:
+! an array dummy argument is sequence associated with the element and those
+! that follow it (F2023 15.5.2.12).
+! CHECK-LABEL: func.func @_QPtest_named_constant_element(
+subroutine test_named_constant_element(flag, i, y)
+  use m
+  logical :: flag
+  integer :: i, y(2)
+  integer, parameter :: c(3) = [1, 2, 3]
+  ! CHECK-DAG: %[[C:.*]]:2 = hlfir.declare {{.*}}test_named_constant_elementECc"
+  ! CHECK-DAG: %[[Y:.*]]:2 = hlfir.declare {{.*}}test_named_constant_elementEy"
+
+  call takes_int_array((flag ? c(i) : y(1)))
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   %[[C_ELEMENT:.*]] = hlfir.designate %[[C]]#0 (%{{.*}})
+  ! CHECK:   fir.result %[[C_ELEMENT]] : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   %[[Y_ELEMENT:.*]] = hlfir.designate %[[Y]]#0 (%{{.*}})
+  ! CHECK:   fir.result %[[Y_ELEMENT]] : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: %[[ARRAY:.*]] = fir.convert %[[ADDR]] : (!fir.ref<i32>) -> !fir.ref<!fir.array<2xi32>>
+  ! CHECK: fir.call @_QPtakes_int_array(%[[ARRAY]])
+end subroutine
+
 ! A consequent-arg that is an OPTIONAL dummy argument of the caller may be
 ! absent (F2023 15.5.2.13 p4), so its presence is tested.
 ! CHECK-LABEL: func.func @_QPtest_optional_consequent_arg(
@@ -245,6 +273,27 @@ subroutine test_volatile(flag, v, x)
   ! CHECK: }
   ! CHECK: %[[VALUE:.*]] = fir.load %[[ADDR]] : !fir.ref<i32, volatile>
   ! CHECK: fir.call @_QPtakes_int_value(%[[VALUE]])
+end subroutine
+
+! Inside its own subprogram, an external procedure has an explicit interface
+! (F2023 15.4.2.1), so it may reference itself with a conditional argument.
+! Lowering characterizes the dummy arguments of such a reference from the
+! actual arguments.
+! CHECK-LABEL: func.func @_QPtest_self_reference(
+recursive subroutine test_self_reference(flag, x, y, n)
+  logical :: flag
+  integer :: x, y, n
+  ! CHECK-DAG: %[[FLAG:.*]]:2 = hlfir.declare {{.*}}test_self_referenceEflag"
+  ! CHECK-DAG: %[[X:.*]]:2 = hlfir.declare {{.*}}test_self_referenceEx"
+  ! CHECK-DAG: %[[Y:.*]]:2 = hlfir.declare {{.*}}test_self_referenceEy"
+
+  if (n > 0) call test_self_reference(flag, (flag ? x : y), y, n - 1)
+  ! CHECK: %[[ADDR:.*]] = fir.if %{{.*}} -> (!fir.ref<i32>) {
+  ! CHECK:   fir.result %[[X]]#0 : !fir.ref<i32>
+  ! CHECK: } else {
+  ! CHECK:   fir.result %[[Y]]#0 : !fir.ref<i32>
+  ! CHECK: }
+  ! CHECK: fir.call @_QPtest_self_reference(%[[FLAG]]#0, %[[ADDR]], %[[Y]]#0, %{{.*}})
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_intrinsic(

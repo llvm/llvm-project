@@ -3403,7 +3403,17 @@ static std::pair<mlir::Value, mlir::Value> buildConditionalArgIfChain(
                 "consequent-arg");
     mlir::Value addr;
     mlir::Value isPresent;
-    if (entity.isVariable()) {
+    // Pass the storage of the entity only if the consequent-arg denotes it:
+    // a designator, which may be a subobject of a named constant, or a
+    // reference to a function with a data pointer result. Lowering may also
+    // keep the value of another expression in memory, such as an ALLOCATABLE
+    // function result, and the clean-up below may release that storage.
+    const bool denotesStorage =
+        Fortran::evaluate::IsVariable(cons->value()) ||
+        Fortran::evaluate::ExtractDataRef(cons->value(),
+                                          /*intoSubstring=*/true,
+                                          /*intoComplexPart=*/true);
+    if (entity.isVariable() && denotesStorage) {
       addr = hlfir::genVariableRawAddress(loc, builder, entity);
       if (withPresenceFlag)
         if (std::optional<mlir::Value> maybePresent =
@@ -3412,13 +3422,14 @@ static std::pair<mlir::Value, mlir::Value> buildConditionalArgIfChain(
                     /*passAsAllocatableOrPointer=*/false))
           isPresent = *maybePresent;
     } else {
-      // An expression has no storage: copy its value to a temporary.
-      // createTemporary hoists the alloca out of this region, so the address
-      // stays valid after it.
+      // The value of an expression has no storage that outlives the clean-up
+      // below: copy it to a temporary. createTemporary hoists the alloca out
+      // of this region, so the address stays valid after it.
       mlir::Type eleType = fir::unwrapRefType(resultType);
       mlir::Value temp = builder.createTemporary(loc, eleType, ".cond.arg.tmp");
+      mlir::Value value = hlfir::loadTrivialScalar(loc, builder, entity);
       fir::StoreOp::create(builder, loc,
-                           builder.createConvert(loc, eleType, entity), temp);
+                           builder.createConvert(loc, eleType, value), temp);
       addr = temp;
     }
     consStmtCtx.finalizeAndReset();
