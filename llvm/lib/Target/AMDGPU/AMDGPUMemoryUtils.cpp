@@ -28,6 +28,15 @@
 
 using namespace llvm;
 
+// TODO Not respecting acquire operations is unsound and leads to
+// miscompilations. This needs to be removed once sufficient performance
+// optimizations are in place to recover the cost of respecting them.
+static cl::opt<bool>
+    RespectAcquireClobbers("amdgpu-respect-acquire-clobbers",
+                           cl::desc("Respect that acquire operations before a "
+                                    "load can affect the read value."),
+                           cl::ReallyHidden, cl::init(false));
+
 namespace llvm::AMDGPU {
 
 Align getAlign(const DataLayout &DL, const GlobalVariable *GV) {
@@ -415,7 +424,7 @@ bool isReallyAClobber(const Value *Ptr, MemoryDef *Def, AAResults *AA) {
   };
 
   if (const auto *F = dyn_cast<FenceInst>(DefInst)) {
-    if (!isAcquireOrStronger(F->getOrdering()))
+    if (!RespectAcquireClobbers || !isAcquireOrStronger(F->getOrdering()))
       return false;
     SIAtomicAddrSpace AccessedAS =
         toSIAtomicAddrSpace(Ptr->getType()->getPointerAddressSpace());
@@ -424,10 +433,13 @@ bool isReallyAClobber(const Value *Ptr, MemoryDef *Def, AAResults *AA) {
   }
 
   if (const auto *I = dyn_cast<AtomicRMWInst>(DefInst))
-    return isAcquireOrStronger(I->getOrdering()) || MayAlias(I);
+    return (RespectAcquireClobbers && isAcquireOrStronger(I->getOrdering())) ||
+           MayAlias(I);
 
   if (const auto *I = dyn_cast<AtomicCmpXchgInst>(DefInst))
-    return isAcquireOrStronger(I->getMergedOrdering()) || MayAlias(I);
+    return (RespectAcquireClobbers &&
+            isAcquireOrStronger(I->getMergedOrdering())) ||
+           MayAlias(I);
 
   // TODO This is pessimistic for one-as load-acquires from a different AS.
   if (const auto *I = dyn_cast<LoadInst>(DefInst))
