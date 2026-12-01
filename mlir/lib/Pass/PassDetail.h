@@ -78,18 +78,13 @@ private:
   /// Run the given operation and analysis manager on a provided op pass
   /// manager. `parentInitGeneration` is the initialization generation of the
   /// parent pass manager, and is used to initialize any dynamic pass pipelines
-  /// run by the given passes.
+  /// run by the given passes. Pass null for `parentInfo` at the root and the
+  /// spawning pass and thread information for a nested pipeline.
   static LogicalResult
   runPipeline(OpPassManager &pm, Operation *op, AnalysisManager am,
               bool verifyPasses, unsigned parentInitGeneration,
               PassInstrumentor *instrumentor,
               const PassInstrumentation::PipelineParentInfo *parentInfo);
-
-  static LogicalResult
-  runPipelineImpl(OpPassManager &pm, Operation *op, AnalysisManager am,
-                  bool verifyPasses, unsigned parentInitGeneration,
-                  PassInstrumentor *instrumentor,
-                  const PassInstrumentation::PipelineParentInfo *parentInfo);
 
   /// A set of adaptors to run.
   SmallVector<OpPassManager, 1> mgrs;
@@ -98,7 +93,7 @@ private:
   /// on different threads. This is used when threading is enabled.
   SmallVector<SmallVector<OpPassManager, 1>, 8> asyncExecutors;
 
-  // For accessing "runPipelineImpl".
+  // For accessing "runPipeline".
   friend class mlir::PassManager;
 };
 

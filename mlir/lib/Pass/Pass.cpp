@@ -664,16 +664,6 @@ LogicalResult OpToOpPassAdaptor::runPipeline(
     OpPassManager &pm, Operation *op, AnalysisManager am, bool verifyPasses,
     unsigned parentInitGeneration, PassInstrumentor *instrumentor,
     const PassInstrumentation::PipelineParentInfo *parentInfo) {
-  assert((!instrumentor || parentInfo) &&
-         "expected parent info if instrumentor is provided");
-  return runPipelineImpl(pm, op, am, verifyPasses, parentInitGeneration,
-                         instrumentor, parentInfo);
-}
-
-LogicalResult OpToOpPassAdaptor::runPipelineImpl(
-    OpPassManager &pm, Operation *op, AnalysisManager am, bool verifyPasses,
-    unsigned parentInitGeneration, PassInstrumentor *instrumentor,
-    const PassInstrumentation::PipelineParentInfo *parentInfo) {
   LDBG_OS([&](raw_ostream &os) {
     os << "Running pipeline on operation '"
        << OpWithFlags(op, OpPrintingFlags().skipRegions()) << "' with "
@@ -1131,9 +1121,9 @@ void PassManager::addInstrumentation(std::unique_ptr<PassInstrumentation> pi) {
 
 LogicalResult PassManager::runPasses(Operation *op, AnalysisManager am) {
   LDBG(2) << "Executing passes using OpToOpPassAdaptor pipeline";
-  return OpToOpPassAdaptor::runPipelineImpl(*this, op, am, verifyPasses,
-                                            impl->initializationGeneration,
-                                            instrumentor.get(), nullptr);
+  return OpToOpPassAdaptor::runPipeline(
+      *this, op, am, verifyPasses, impl->initializationGeneration,
+      instrumentor.get(), /*parentInfo=*/nullptr);
 }
 
 //===----------------------------------------------------------------------===//
