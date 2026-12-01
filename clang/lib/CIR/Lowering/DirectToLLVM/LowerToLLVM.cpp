@@ -5180,7 +5180,7 @@ namespace {
 /// goes into that transformation's follow-up.
 class LoopHintConverter {
 public:
-  LoopHintConverter(mlir::OpBuilder &builder, cir::LoopHintAttr hints)
+  LoopHintConverter(mlir::Builder builder, cir::LoopHintAttr hints)
       : builder(builder), hints(hints) {}
 
   /// Returns the annotation of the loop. Like classic codegen, a loop that has
@@ -5332,7 +5332,7 @@ private:
     return fields.toAttr(builder.getContext());
   }
 
-  Fields createPipelining(const Fields &props, bool &hasTransforms) const {
+  Fields createPipelining(const Fields &props, bool &hasTransforms) {
     std::optional<bool> enabled;
     if (hints.getPipelineDisabled())
       enabled = false;
@@ -5353,7 +5353,7 @@ private:
     return args;
   }
 
-  Fields createPartialUnroll(const Fields &props, bool &hasTransforms) const {
+  Fields createPartialUnroll(const Fields &props, bool &hasTransforms) {
     std::optional<cir::LoopUnrollMode> mode = hints.getUnroll();
     std::optional<bool> enabled;
     if (mode == cir::LoopUnrollMode::Disable)
@@ -5385,7 +5385,7 @@ private:
     return args;
   }
 
-  Fields createUnrollAndJam(const Fields &props, bool &hasTransforms) const {
+  Fields createUnrollAndJam(const Fields &props, bool &hasTransforms) {
     std::optional<cir::LoopUnrollMode> mode = hints.getUnrollAndJam();
     std::optional<bool> enabled;
     if (mode == cir::LoopUnrollMode::Disable)
@@ -5419,13 +5419,13 @@ private:
     // one into the ones before and after the jam, like classic codegen does,
     // so the latter are what is left to do to that loop after the jam. When it
     // was vectorized before, which the hints say, it must not be again.
-    if (hints.getUnrollAndJamInnerHints()) {
+    if (cir::LoopHintAttr inner = hints.getUnrollAndJamInnerHints()) {
       Fields innerProps;
-      if (hints.getUnrollAndJamInnerHints().getVectorized())
+      if (inner.getVectorized())
         innerProps.isVectorized = builder.getBoolAttr(true);
       bool innerHasTransforms = false;
       Fields innerFields =
-          LoopHintConverter(builder, hints.getUnrollAndJamInnerHints())
+          LoopHintConverter(builder, inner)
               .createFullUnroll(innerProps, innerHasTransforms);
       if (innerHasTransforms)
         args.unrollAndJamFollowupInner = followup(innerFields);
@@ -5435,7 +5435,7 @@ private:
     return args;
   }
 
-  Fields createVectorize(const Fields &props, bool &hasTransforms) const {
+  Fields createVectorize(const Fields &props, bool &hasTransforms) {
     mlir::BoolAttr vectorize = hints.getVectorizeEnable();
     bool vectorizeOn = vectorize && vectorize.getValue();
     bool vectorizeOff = vectorize && !vectorize.getValue();
@@ -5507,7 +5507,7 @@ private:
     return args;
   }
 
-  Fields createDistribute(const Fields &props, bool &hasTransforms) const {
+  Fields createDistribute(const Fields &props, bool &hasTransforms) {
     mlir::BoolAttr mode = hints.getDistribute();
     if (!mode || !mode.getValue()) {
       Fields newProps = props;
@@ -5528,7 +5528,7 @@ private:
     return args;
   }
 
-  Fields createFullUnroll(const Fields &props, bool &hasTransforms) const {
+  Fields createFullUnroll(const Fields &props, bool &hasTransforms) {
     std::optional<cir::LoopUnrollMode> mode = hints.getUnroll();
     if (mode != cir::LoopUnrollMode::Full) {
       Fields newProps = props;
@@ -5544,7 +5544,7 @@ private:
     return args;
   }
 
-  mlir::OpBuilder &builder;
+  mlir::Builder builder;
   cir::LoopHintAttr hints;
 };
 } // namespace
@@ -5552,12 +5552,11 @@ private:
 /// Returns the annotation for a loop back edge, or null if it has no hints. The
 /// back edges of a loop share \p loopId, so they share the annotation as well.
 static mlir::LLVM::LoopAnnotationAttr
-lowerLoopHints(mlir::MLIRContext *ctx, cir::LoopHintAttr hints,
-               mlir::DistinctAttr loopId) {
+lowerLoopHints(mlir::ConversionPatternRewriter &rewriter,
+               cir::LoopHintAttr hints, mlir::DistinctAttr loopId) {
   if (!hints)
     return {};
-  mlir::OpBuilder builder(ctx);
-  return LoopHintConverter(builder, hints).convert(loopId);
+  return LoopHintConverter(rewriter, hints).convert(loopId);
 }
 
 void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module) {
@@ -5757,8 +5756,7 @@ mlir::LogicalResult CIRToLLVMBrOpLowering::matchAndRewrite(
     mlir::ConversionPatternRewriter &rewriter) const {
   rewriter.replaceOpWithNewOp<mlir::LLVM::BrOp>(
       op, adaptor.getOperands(),
-      lowerLoopHints(op.getContext(), op.getLoopHintsAttr(),
-                     op.getLoopIdAttr()),
+      lowerLoopHints(rewriter, op.getLoopHintsAttr(), op.getLoopIdAttr()),
       op.getDest());
   return mlir::LogicalResult::success();
 }
@@ -5775,8 +5773,7 @@ mlir::LogicalResult CIRToLLVMBrCondOpLowering::matchAndRewrite(
   rewriter.replaceOpWithNewOp<mlir::LLVM::CondBrOp>(
       brOp, i1Condition, adaptor.getDestOperandsTrue(),
       adaptor.getDestOperandsFalse(), /*branchWeights=*/nullptr,
-      lowerLoopHints(brOp.getContext(), brOp.getLoopHintsAttr(),
-                     brOp.getLoopIdAttr()),
+      lowerLoopHints(rewriter, brOp.getLoopHintsAttr(), brOp.getLoopIdAttr()),
       brOp.getDestTrue(), brOp.getDestFalse());
 
   return mlir::success();
