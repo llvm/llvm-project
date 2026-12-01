@@ -43,7 +43,7 @@ class RISCVTuneInfo {
   bits<32> MaxLoadsPerMemcmpOptSize = 4;
   bits<32> MaxLoadsPerMemcmp = 8;
 
-  bits<8> MaxVectorCoalesceElts = 2;
+  bits<8> MaxVectorCoalesceElts = 1;
 
   // The direction of PostRA scheduling.
   code PostRASchedDirection = TopDown;
@@ -614,9 +614,9 @@ def SIFIVE_P870_D : RISCVProcessorModel<"sifive-p870-d", SiFiveP800Model,
                                         FeatureStdExtZvksg,
                                         FeatureStdExtZvl128b,
                                         FeatureUnalignedScalarMem,
-                                        FeatureUnalignedVectorMem]),
+                                        FeatureUnalignedVectorMem,
+                                        FeatureFixSiFiveMAL9174]),
                                        [TuneNoDefaultUnroll,
-                                        TuneConditionalCompressedMoveFusion,
                                         TuneLUIADDIFusion,
                                         TuneAUIPCADDIFusion,
                                         TuneNoSinkSplatOperands,
