@@ -161,8 +161,6 @@ public:
   /// `a - 1` is non-negative, truncating division rounds down. For a
   /// non-positive `a`, truncating division rounds towards zero, i.e. up for a
   /// negative quotient, so the truncated `a / b` is already the ceiling.
-  /// Negating `a` first (as in `0 - a`) would instead overflow for the
-  /// minimum signed value and produce a wrong, sign-flipped result.
   ///
   /// Note: not using arith.ceildivsi for the same reason as explained in the
   /// visitFloorDivExpr comment.
