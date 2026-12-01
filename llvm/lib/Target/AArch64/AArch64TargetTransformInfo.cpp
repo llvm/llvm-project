@@ -608,15 +608,6 @@ AArch64TTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
   return AArch64TTIImpl::getIntImmCost(Imm, Ty, CostKind);
 }
 
-TargetTransformInfo::PopcntSupportKind
-AArch64TTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  if (TyWidth == 32 || TyWidth == 64)
-    return TTI::PSK_FastHardware;
-  // TODO: AArch64TargetLowering::LowerCTPOP() supports 128bit popcount.
-  return TTI::PSK_Software;
-}
-
 InstructionCost AArch64TTIImpl::getBranchMispredictPenalty() const {
   // MispredictPenalty is defined per-CPU in AArch64Sched*.td (e.g.,
   // AArch64SchedNeoverseV2.td).
@@ -2520,7 +2511,7 @@ static std::optional<Instruction *> instCombineXorSVECmpCC(InstCombiner &IC,
                                                            IntrinsicInst &II) {
   if (!II.hasOneUse())
     return std::nullopt;
-  auto *User = cast<Instruction>(*II.user_begin());
+  auto *User = *II.user_begin();
   if (!match(User, m_c_Xor(m_Specific(&II), m_Specific(II.getOperand(0)))))
     return std::nullopt;
 
@@ -6649,7 +6640,8 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
       if (SizeWithUC > MaxSizeWithUC)
         break;
       unsigned LineRemainder = SizeWithUC % MaxInstsPerLine;
-      if (LineRemainder == 0 || BestLineRemainder < LineRemainder) {
+      if (LineRemainder == 0 ||
+          (BestLineRemainder != 0 && BestLineRemainder < LineRemainder)) {
         BestUC = UC;
         BestLineRemainder = LineRemainder;
       }
