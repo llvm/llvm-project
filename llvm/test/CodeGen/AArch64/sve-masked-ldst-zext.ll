@@ -82,6 +82,7 @@ define <vscale x 2 x double> @masked_zload_passthru_uitofp(ptr %src, <vscale x 2
 ; CHECK-LABEL: masked_zload_passthru_uitofp:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ld1w { z1.d }, p0/z, [x0]
+; CHECK-NEXT:    and z0.d, z0.d, #0xffffffff
 ; CHECK-NEXT:    mov z0.d, p0/m, z1.d
 ; CHECK-NEXT:    ptrue p0.d
 ; CHECK-NEXT:    ucvtf z0.d, p0/m, z0.d
