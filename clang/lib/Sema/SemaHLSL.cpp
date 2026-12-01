@@ -1034,6 +1034,7 @@ static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
   case SemanticKind::StencilRef:
     return ST == llvm::Triple::Pixel && !IsInput;
   case SemanticKind::ViewPortArrayIndex:
+  case SemanticKind::RenderTargetArrayIndex:
     return (ST == llvm::Triple::Vertex && !IsInput) ||
            (ST == llvm::Triple::Pixel && IsInput);
   case SemanticKind::Coverage:
@@ -1524,6 +1525,7 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   case SemanticKind::PrimitiveID:
   case SemanticKind::StencilRef:
   case SemanticKind::ViewPortArrayIndex:
+  case SemanticKind::RenderTargetArrayIndex:
     // SPIR-V declares these built-ins as 32-bit integers and converts 16-bit
     // declarations.
     if (!DeclaredTy->isScalarType() || !isIntUpTo32Element(Ctx, DeclaredTy))
@@ -2392,7 +2394,6 @@ void SemaHLSL::handleSemanticAttr(Decl *D, const ParsedAttr &AL) {
 
   switch (Kind) {
   // FIXME: These semantics do not yet have CodeGen support.
-  case SemanticKind::RenderTargetArrayIndex:
   case SemanticKind::ClipDistance:
   case SemanticKind::CullDistance:
   case SemanticKind::OutputControlPointID:
@@ -5806,6 +5807,17 @@ bool SemaHLSL::IsTypedResourceElementCompatible(clang::QualType QT) {
   }
 
   return false;
+}
+
+bool SemaHLSL::IsVulkanTypedResourceElementCompatible(QualType QT) {
+  if (!IsTypedResourceElementCompatible(QT))
+    return false;
+
+  // Vulkan permits only 32-bit floats and 32-/64-bit integers as image
+  // Sampled Types (VUID-StandaloneSpirv-OpTypeImage-04656).
+  QualType EltTy = getElementTypeOf(QT, /*IncludeMatrix=*/false);
+  uint64_t Size = getASTContext().getTypeSize(EltTy);
+  return Size == 32 || (Size == 64 && EltTy->isIntegerType());
 }
 
 bool SemaHLSL::IsScalarizedLayoutCompatible(QualType T1, QualType T2) const {
