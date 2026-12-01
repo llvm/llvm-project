@@ -24,8 +24,14 @@ typedef std::raw_storage_iterator<OutputIt, T> It;
 
 static_assert(std::is_same<It::iterator_category, std::output_iterator_tag>::value, "");
 static_assert(std::is_same<It::value_type, void>::value, "");
-#if TEST_STD_VER > 17
+#if TEST_STD_VER > 17 && defined(_LIBCPP_VERSION)
+// In C++20 and later, libc++ gives raw_storage_iterator a non-void
+// difference_type as a conforming extension (the iterator is removed from the
+// standard in C++20). Other implementations are not required to do this, so
+// only check for the libc++ extension when building against libc++.
 static_assert(std::is_same<It::difference_type, std::ptrdiff_t>::value, "");
+#elif TEST_STD_VER > 17
+static_assert(std::is_same<It::difference_type, void>::value, "");
 #else
 static_assert(std::is_same<It::difference_type, void>::value, "");
 #endif
