@@ -20,7 +20,6 @@ define void @init_array_of_ptrs_to_structs(ptr noalias %arc_ptrs, ptr %arc_new, 
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[VEC_LSR_PHI:%.*]] = phi <vscale x 2 x ptr> [ [[TMP2]], %[[ENTRY]] ], [ [[TMP9:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[ARC_NEW]], <vscale x 2 x i64> poison
 ; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARC_PTRS]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[VEC_LSR_PHI]], ptr [[TMP6]], align 8
 ; CHECK-NEXT:    [[TMP7:%.*]] = tail call i64 @llvm.vscale.i64()
@@ -77,7 +76,6 @@ define void @init_array_of_ptrs_to_structs_nonzero_start(ptr noalias %ptrs.to.st
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[VEC_LSR_PHI:%.*]] = phi <vscale x 2 x ptr> [ [[TMP1]], %[[ENTRY]] ], [ [[TMP5:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[PTRS_TO_STORE:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[STRUCT_ARRAY]], <vscale x 2 x i64> poison
 ; CHECK-NEXT:    [[ADDR:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[PTRS_TO_STRUCTS]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[VEC_LSR_PHI]], ptr [[ADDR]], align 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = tail call i64 @llvm.vscale.i64()
@@ -143,16 +141,9 @@ define void @init_array_of_ptrs_to_structs_interleave4(ptr noalias %arc_ptrs, pt
 ; CHECK-NEXT:    [[LSR_IV36:%.*]] = phi ptr [ [[SCEVGEP37:%.*]], %[[VECTOR_BODY]] ], [ [[ARC_PTRS]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[LSR_IV34:%.*]] = phi i64 [ [[LSR_IV_NEXT35:%.*]], %[[VECTOR_BODY]] ], [ [[N_VEC]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[WIDE_GEP10:%.*]] = phi <vscale x 2 x ptr> [ [[TMP18]], %[[ENTRY]] ], [ [[TMP22:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[STEP_ADD_2_REASS:%.*]] = add nuw <vscale x 2 x i64> poison, [[BROADCAST_SPLAT]]
-; CHECK-NEXT:    [[STEP_ADD_3_REASS:%.*]] = add nuw <vscale x 2 x i64> poison, [[INVARIANT_OP27]]
-; CHECK-NEXT:    [[STEP_ADD_3_REASS1:%.*]] = add nuw <vscale x 2 x i64> poison, [[INVARIANT_OP28]]
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[ARC_NEW]], <vscale x 2 x i64> poison
 ; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP10]], <vscale x 2 x i64> [[TMP21]]
-; CHECK-NEXT:    [[WIDE_GEP11:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[ARC_NEW]], <vscale x 2 x i64> [[STEP_ADD_2_REASS]]
 ; CHECK-NEXT:    [[TMP26:%.*]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP10]], <vscale x 2 x i64> [[DOTSPLAT4]]
-; CHECK-NEXT:    [[WIDE_GEP12:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[ARC_NEW]], <vscale x 2 x i64> [[STEP_ADD_3_REASS]]
 ; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr i8, <vscale x 2 x ptr> [[WIDE_GEP10]], <vscale x 2 x i64> [[DOTSPLAT2]]
-; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[ARC_NEW]], <vscale x 2 x i64> [[STEP_ADD_3_REASS1]]
 ; CHECK-NEXT:    [[TMP6:%.*]] = tail call i64 @llvm.vscale.i64()
 ; CHECK-NEXT:    [[TMP7:%.*]] = shl i64 [[TMP6]], 4
 ; CHECK-NEXT:    [[SCEVGEP40:%.*]] = getelementptr i8, ptr [[LSR_IV36]], i64 [[TMP7]]
@@ -440,7 +431,6 @@ define void @update_first_elt_of_strided_structs(ptr noalias %struct_ptr, i64 %n
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[WIDE_GEP:%.*]] = phi <vscale x 2 x ptr> [ [[TMP5]], %[[ENTRY]] ], [ [[TMP6:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[WIDE_GEP1:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[STRUCT_PTR]], <vscale x 2 x i64> poison
 ; CHECK-NEXT:    [[DATA:%.*]] = call <vscale x 2 x i64> @llvm.masked.gather.nxv2i64.nxv2p0(<vscale x 2 x ptr> align 8 [[WIDE_GEP]], <vscale x 2 x i1> [[MASK]], <vscale x 2 x i64> poison)
 ; CHECK-NEXT:    [[UPDATED:%.*]] = add <vscale x 2 x i64> [[DATA]], splat (i64 1)
 ; CHECK-NEXT:    call void @llvm.masked.scatter.nxv2i64.nxv2p0(<vscale x 2 x i64> [[UPDATED]], <vscale x 2 x ptr> align 8 [[WIDE_GEP]], <vscale x 2 x i1> [[MASK]])
@@ -657,7 +647,6 @@ define void @init_array_of_ptrs_to_i24(ptr noalias %arc_ptrs, ptr %arc_new, i64 
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[VEC_LSR_PHI:%.*]] = phi <vscale x 2 x ptr> [ [[TMP2]], %[[ENTRY]] ], [ [[TMP7:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw i24, ptr [[ARC_NEW]], <vscale x 2 x i64> poison
 ; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw [8 x i8], ptr [[ARC_PTRS]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[VEC_LSR_PHI]], ptr [[TMP4]], align 8
 ; CHECK-NEXT:    [[TMP5:%.*]] = tail call i64 @llvm.vscale.i64()
@@ -820,7 +809,6 @@ define void @single_store_multiple_stride_adds(ptr %base, ptr %out, i64 %count) 
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[DATA_GEP:%.*]] = phi <vscale x 2 x ptr> [ [[TMP6]], %[[ENTRY]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[DATA_GEP1:%.*]] = getelementptr i64, ptr [[BASE]], <vscale x 2 x i64> poison
 ; CHECK-NEXT:    [[ADDR_GEP:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[DATA_GEP]], ptr [[ADDR_GEP]], align 16
 ; CHECK-NEXT:    [[TMP4]] = getelementptr i8, <vscale x 2 x ptr> [[DATA_GEP]], <vscale x 2 x i64> [[SPLAT]]
@@ -878,7 +866,6 @@ define void @depth_limit_test(ptr %base, ptr %out, i64 %count) #0 {
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[DATA_GEP:%.*]] = phi <vscale x 2 x ptr> [ [[TMP5]], %[[ENTRY]] ], [ [[TMP3:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[DATA_GEP1:%.*]] = getelementptr i64, ptr [[BASE]], <vscale x 2 x i64> poison
 ; CHECK-NEXT:    [[ADDR_GEP:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[DATA_GEP]], ptr [[ADDR_GEP]], align 16
 ; CHECK-NEXT:    [[TMP3]] = getelementptr i8, <vscale x 2 x ptr> [[DATA_GEP]], <vscale x 2 x i64> [[TMP2]]
@@ -933,9 +920,7 @@ define void @unknown_offset(ptr %base, ptr %out, i64 %count) #0 {
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[VEC_LSR_PHI:%.*]] = phi <vscale x 2 x ptr> [ [[TMP6]], %[[ENTRY]] ], [ [[TMP4:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[OFFSET:%.*]] = add <vscale x 2 x i64> poison, splat (i64 1)
 ; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> splat (i64 8)
-; CHECK-NEXT:    [[DATA_GEP:%.*]] = getelementptr i64, ptr [[BASE]], <vscale x 2 x i64> [[OFFSET]]
 ; CHECK-NEXT:    [[ADDR_GEP:%.*]] = getelementptr i64, ptr [[OUT]], i64 [[IV]]
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[TMP3]], ptr [[ADDR_GEP]], align 16
 ; CHECK-NEXT:    [[TMP4]] = getelementptr i8, <vscale x 2 x ptr> [[VEC_LSR_PHI]], <vscale x 2 x i64> [[SPLAT]]

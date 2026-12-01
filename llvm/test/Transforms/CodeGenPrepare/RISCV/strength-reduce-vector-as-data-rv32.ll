@@ -21,7 +21,6 @@ define void @init_array_of_ptrs_to_structs(ptr noalias %arc_ptrs, ptr %arc_new, 
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[VEC_LSR_PHI:%.*]] = phi <vscale x 4 x ptr> [ [[TMP1]], %[[ENTRY]] ], [ [[TMP3:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds nuw [72 x i8], ptr [[ARC_NEW]], <vscale x 4 x i32> poison
 ; CHECK-NEXT:    [[ADDR:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[ARC_PTRS]], i32 [[INDEX]]
 ; CHECK-NEXT:    store <vscale x 4 x ptr> [[VEC_LSR_PHI]], ptr [[ADDR]], align 4
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], [[STEP]]

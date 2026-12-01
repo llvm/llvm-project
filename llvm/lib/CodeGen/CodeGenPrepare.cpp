@@ -8839,6 +8839,7 @@ static bool strengthReduceVectorPhiUsers(PHINode *Phi, LoopInfo *LI) {
                                       PHBuilder.CreateMul(Offset, SizeSplat));
     }
     GEP->replaceAllUsesWith(NewBase);
+    llvm::RecursivelyDeleteTriviallyDeadInstructions(GEP);
   }
 
   // Remove old phi.
@@ -8874,7 +8875,9 @@ bool CodeGenPrepare::optimizeInst(Instruction *I, ModifyDT &ModifiedDT) {
     // introduce unnecessary multiplies in the loop.
     // TODO: Support fixed vectors too.
     if (P->getType()->isScalableTy())
-      AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+      resetIteratorIfInvalidatedWhileCalling(P->getParent(), [&]() {
+        AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+      });
     return AnyChange;
   }
 
