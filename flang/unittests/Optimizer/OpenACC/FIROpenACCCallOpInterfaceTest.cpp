@@ -1,4 +1,5 @@
-//===- FIROpenACCCallOpInterfaceTest.cpp - call interface -----------------===//
+//===- FIROpenACCCallLikeOpInterfaceTest.cpp - call interface
+//-----------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -23,7 +24,7 @@ using namespace mlir;
 
 namespace {
 
-struct FIROpenACCCallOpInterfaceTest : public testing::Test {
+struct FIROpenACCCallLikeOpInterfaceTest : public testing::Test {
   void SetUp() override {
     DialectRegistry registry;
     fir::acc::registerOpenACCExtensions(registry);
@@ -70,17 +71,17 @@ struct FIROpenACCCallOpInterfaceTest : public testing::Test {
 };
 
 // fir.call @_QPcallee(%x): a source procedure receives the local.
-TEST_F(FIROpenACCCallOpInterfaceTest, UserProcedureArgument) {
+TEST_F(FIROpenACCCallLikeOpInterfaceTest, UserProcedureArgument) {
   Value var = declareLocal();
   fir::CallOp call =
       callDirect(var, fir::NameUniquer::doProcedure({}, {}, "callee"));
-  auto iface = dyn_cast<acc::CallOpInterface>(call.getOperation());
+  auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
   EXPECT_TRUE(iface.isAddressNotCaptured(var, var));
 }
 
 // The same call, asked about a value it does not receive.
-TEST_F(FIROpenACCCallOpInterfaceTest, ValueThatIsNotAnArgument) {
+TEST_F(FIROpenACCCallLikeOpInterfaceTest, ValueThatIsNotAnArgument) {
   Value var = declareLocal();
   OpBuilder builder(var.getContext());
   builder.setInsertionPointAfter(var.getDefiningOp());
@@ -88,33 +89,33 @@ TEST_F(FIROpenACCCallOpInterfaceTest, ValueThatIsNotAnArgument) {
       FlatSymbolRefAttr::get(
           &context, fir::NameUniquer::doProcedure({}, {}, "callee")),
       llvm::ArrayRef<Type>{}, ValueRange{});
-  auto iface = dyn_cast<acc::CallOpInterface>(call.getOperation());
+  auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
   EXPECT_FALSE(iface.isAddressNotCaptured(var, var));
 }
 
 // fir.call @_FortranAStopStatementText(%x): a runtime entry may keep it.
-TEST_F(FIROpenACCCallOpInterfaceTest, RuntimeCall) {
+TEST_F(FIROpenACCCallLikeOpInterfaceTest, RuntimeCall) {
   Value var = declareLocal();
   fir::CallOp call = callDirect(var, "_FortranAStopStatementText");
-  auto iface = dyn_cast<acc::CallOpInterface>(call.getOperation());
+  auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
   EXPECT_FALSE(iface.isAddressNotCaptured(var, var));
 }
 
 // proc_attrs<bind_c> is still a source procedure, whatever the symbol spells.
-TEST_F(FIROpenACCCallOpInterfaceTest, BindCCall) {
+TEST_F(FIROpenACCCallLikeOpInterfaceTest, BindCCall) {
   Value var = declareLocal();
   fir::CallOp call = callDirect(var, "c_callee");
   call.setProcedureAttrsAttr(fir::FortranProcedureFlagsEnumAttr::get(
       &context, fir::FortranProcedureFlagsEnum::bind_c));
-  auto iface = dyn_cast<acc::CallOpInterface>(call.getOperation());
+  auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
   EXPECT_TRUE(iface.isAddressNotCaptured(var, var));
 }
 
 // fir.call %fp(%x): the callee is a value, so the procedure is unknown.
-TEST_F(FIROpenACCCallOpInterfaceTest, IndirectCall) {
+TEST_F(FIROpenACCCallLikeOpInterfaceTest, IndirectCall) {
   OpBuilder builder(&context);
   Location loc = builder.getUnknownLoc();
   builder.setInsertionPointToEnd(module->getBody());
@@ -129,13 +130,13 @@ TEST_F(FIROpenACCCallOpInterfaceTest, IndirectCall) {
       fir::NameUniquer::doVariable({}, {}, 0, "x"));
   auto call = fir::CallOp::create(builder, loc, SymbolRefAttr(),
       llvm::ArrayRef<Type>{}, ValueRange{entry->getArgument(0), var});
-  auto iface = dyn_cast<acc::CallOpInterface>(call.getOperation());
+  auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
   EXPECT_FALSE(iface.isAddressNotCaptured(var, var));
 }
 
 // The symbol is not a procedure name. The func's fir.internal_name is.
-TEST_F(FIROpenACCCallOpInterfaceTest, InternalProcedureName) {
+TEST_F(FIROpenACCCallLikeOpInterfaceTest, InternalProcedureName) {
   Value var = declareLocal();
   OpBuilder builder(&context);
   Location loc = builder.getUnknownLoc();
@@ -147,21 +148,21 @@ TEST_F(FIROpenACCCallOpInterfaceTest, InternalProcedureName) {
   auto call = fir::CallOp::create(builder, loc,
       FlatSymbolRefAttr::get(&context, "renamed"), llvm::ArrayRef<Type>{},
       ValueRange{var});
-  auto iface = dyn_cast<acc::CallOpInterface>(call.getOperation());
+  auto iface = dyn_cast<acc::CallLikeOpInterface>(call.getOperation());
   ASSERT_TRUE(iface);
   EXPECT_TRUE(iface.isAddressNotCaptured(var, var));
 }
 
 // A TARGET or VOLATILE variable may be used after the call returns.
-TEST_F(FIROpenACCCallOpInterfaceTest, CapturingVariable) {
+TEST_F(FIROpenACCCallLikeOpInterfaceTest, CapturingVariable) {
   std::string callee = fir::NameUniquer::doProcedure({}, {}, "callee");
   Value target = declareLocal(fir::FortranVariableFlagsAttr::get(
       &context, fir::FortranVariableFlagsEnum::target));
   Value volatileVar = declareLocal(fir::FortranVariableFlagsAttr::get(
       &context, fir::FortranVariableFlagsEnum::fortran_volatile));
-  auto targetCall =
-      dyn_cast<acc::CallOpInterface>(callDirect(target, callee).getOperation());
-  auto volatileCall = dyn_cast<acc::CallOpInterface>(
+  auto targetCall = dyn_cast<acc::CallLikeOpInterface>(
+      callDirect(target, callee).getOperation());
+  auto volatileCall = dyn_cast<acc::CallLikeOpInterface>(
       callDirect(volatileVar, callee).getOperation());
   ASSERT_TRUE(targetCall);
   ASSERT_TRUE(volatileCall);
@@ -171,7 +172,7 @@ TEST_F(FIROpenACCCallOpInterfaceTest, CapturingVariable) {
 
 // fir.dispatch receives its object and its arguments. The method is a
 // type-bound procedure.
-TEST_F(FIROpenACCCallOpInterfaceTest, Dispatch) {
+TEST_F(FIROpenACCCallLikeOpInterfaceTest, Dispatch) {
   OpBuilder builder(&context);
   Location loc = builder.getUnknownLoc();
   builder.setInsertionPointToEnd(module->getBody());
@@ -192,7 +193,7 @@ TEST_F(FIROpenACCCallOpInterfaceTest, Dispatch) {
       obj, ValueRange{var}, /*pass_arg_pos=*/IntegerAttr{},
       /*arg_attrs=*/ArrayAttr{}, /*res_attrs=*/ArrayAttr{},
       /*procedure_attrs=*/fir::FortranProcedureFlagsEnumAttr{});
-  auto iface = dyn_cast<acc::CallOpInterface>(dispatch.getOperation());
+  auto iface = dyn_cast<acc::CallLikeOpInterface>(dispatch.getOperation());
   ASSERT_TRUE(iface);
   EXPECT_TRUE(iface.isAddressNotCaptured(var, var));
   EXPECT_TRUE(iface.isAddressNotCaptured(obj, obj));
@@ -200,12 +201,12 @@ TEST_F(FIROpenACCCallOpInterfaceTest, Dispatch) {
 }
 
 // func.call has no model of this fact.
-TEST_F(FIROpenACCCallOpInterfaceTest, FuncCallHasNoInterface) {
+TEST_F(FIROpenACCCallLikeOpInterfaceTest, FuncCallHasNoInterface) {
   OpBuilder builder(&context);
   builder.setInsertionPointToEnd(module->getBody());
   auto call = func::CallOp::create(
       builder, builder.getUnknownLoc(), "f", TypeRange{}, ValueRange{});
-  EXPECT_FALSE(isa<acc::CallOpInterface>(call.getOperation()));
+  EXPECT_FALSE(isa<acc::CallLikeOpInterface>(call.getOperation()));
 }
 
 } // namespace

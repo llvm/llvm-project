@@ -59,14 +59,15 @@ struct PartialEntityAccessModel<hlfir::DeclareOp>
 };
 
 struct CallModel
-    : public mlir::acc::CallOpInterface::ExternalModel<CallModel, fir::CallOp> {
+    : public mlir::acc::CallLikeOpInterface::ExternalModel<CallModel,
+                                                           fir::CallOp> {
   bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
                             mlir::Value address) const;
 };
 
 struct DispatchCallModel
-    : public mlir::acc::CallOpInterface::ExternalModel<DispatchCallModel,
-                                                       fir::DispatchOp> {
+    : public mlir::acc::CallLikeOpInterface::ExternalModel<DispatchCallModel,
+                                                           fir::DispatchOp> {
   bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
                             mlir::Value address) const;
 };

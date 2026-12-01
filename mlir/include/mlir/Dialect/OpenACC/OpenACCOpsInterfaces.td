@@ -205,7 +205,7 @@ def StoreLikeOpInterface : OpInterface<"StoreLikeOpInterface"> {
   ];
 }
 
-def CallOpInterface : OpInterface<"CallOpInterface"> {
+def CallLikeOpInterface : OpInterface<"CallLikeOpInterface"> {
   let cppNamespace = "::mlir::acc";
 
   let description = [{

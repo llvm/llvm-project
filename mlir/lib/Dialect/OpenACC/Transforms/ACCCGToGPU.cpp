@@ -223,7 +223,7 @@ getSpecializedRoutineDim(FunctionOpInterface funcOp,
 
 /// Returns the parallelism dimension of a callee acc routine, if any.
 static GPUParallelDimAttr
-getAccRoutineCallParDim(mlir::CallOpInterface callOp,
+getAccRoutineCallParDim(CallOpInterface callOp,
                         const ACCToGPUMappingPolicy &policy) {
   std::optional<CallInterfaceCallable> callee = callOp.getCallableForCallee();
   if (!callee)
@@ -1091,7 +1091,7 @@ LogicalResult ACCCGToGPULowering::rewrite() {
   // Such routines partition work across ThreadX/ThreadY and emit workgroup-wide
   // barriers internally (e.g. for shared memory alloca synchronization), so all
   // workgroup threads must reach the call site for those barriers to converge.
-  computeRegion->walk([&](mlir::CallOpInterface callOp) -> WalkResult {
+  computeRegion->walk([&](CallOpInterface callOp) -> WalkResult {
     if (mlir::acc::GPUParallelDimAttr parDim =
             getAccRoutineCallParDim(callOp, defaultPolicy)) {
       if (parDim.isThreadX() || parDim.isThreadY()) {
@@ -1838,7 +1838,7 @@ ACCCGToGPULowering::computeActiveAndInactiveParDims(Operation *op,
       }
       // Consider ACC routine calls; routine calls should be predicated up to
       // one level above the parallel dimension of the callee.
-      if (mlir::CallOpInterface callOp = dyn_cast<mlir::CallOpInterface>(op)) {
+      if (CallOpInterface callOp = dyn_cast<CallOpInterface>(op)) {
         if (mlir::acc::GPUParallelDimAttr parDim =
                 getAccRoutineCallParDim(callOp, defaultPolicy)) {
           if (parDim.isBlockZ())
@@ -2777,7 +2777,7 @@ bool ACCCGToGPULowering::needsInLoopReuseBarrier(Operation *loopOp) {
   if (!hasThreadLevelRoutineCall)
     return false;
   bool callsThreadLevelRoutine = false;
-  loopOp->walk([&](mlir::CallOpInterface callOp) -> WalkResult {
+  loopOp->walk([&](CallOpInterface callOp) -> WalkResult {
     if (mlir::acc::GPUParallelDimAttr parDim =
             getAccRoutineCallParDim(callOp, defaultPolicy)) {
       if (parDim.isThreadX() || parDim.isThreadY()) {
@@ -2806,7 +2806,7 @@ bool ACCCGToGPULowering::needsInLoopReuseBarrier(Operation *loopOp) {
     if (memref::LoadOp loadOp = dyn_cast<memref::LoadOp>(op))
       reusesGangPrivate = isMatchingPrivateMemref(
           loadOp.getMemref(), PrivateMemScope::Gang, storedPrivatizes);
-    else if (mlir::CallOpInterface callOp = dyn_cast<mlir::CallOpInterface>(op))
+    else if (CallOpInterface callOp = dyn_cast<CallOpInterface>(op))
       reusesGangPrivate = llvm::any_of(callOp.getArgOperands(), [&](Value arg) {
         return isMatchingPrivateMemref(arg, PrivateMemScope::Gang,
                                        storedPrivatizes);
@@ -2870,7 +2870,7 @@ void ACCCGToGPULowering::processPredicateRegion(
     // optimization.
     bool regionHasThreadLevelRoutineCall = false;
     if (hasThreadLevelRoutineCall) {
-      interOp.getRegion().walk([&](mlir::CallOpInterface callOp) {
+      interOp.getRegion().walk([&](CallOpInterface callOp) {
         if (mlir::acc::GPUParallelDimAttr parDim =
                 getAccRoutineCallParDim(callOp, defaultPolicy)) {
           if (parDim.isThreadX() || parDim.isThreadY()) {
