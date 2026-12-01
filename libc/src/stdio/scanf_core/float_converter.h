@@ -65,22 +65,24 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
   if (internal::tolower(cur_char) == inf_string[0]) {
     size_t inf_index = 0;
 
-    for (;
-         inf_index < (sizeof(inf_string) - 1) && out_str.length() < max_width &&
-         internal::tolower(cur_char) == inf_string[inf_index];
-         ++inf_index) {
-      if (!out_str.append(cur_char)) {
+    for (;;) {
+      if (!out_str.append(cur_char))
         return ALLOCATION_FAILURE;
-      }
+      ++inf_index;
+      if (inf_index == sizeof(inf_string) - 1 || out_str.length() == max_width)
+        break;
       cur_char = reader->getc();
+      if (internal::tolower(cur_char) != inf_string[inf_index]) {
+        reader->ungetc(cur_char);
+        break;
+      }
     }
 
     if (inf_index == 3 || inf_index == sizeof(inf_string) - 1) {
       write_float_with_length(out_str.c_str(), to_conv);
       return READ_OK;
-    } else {
-      return MATCHING_FAILURE;
     }
+    return MATCHING_FAILURE;
   }
 
   static const char nan_string[] = "nan";
@@ -89,22 +91,24 @@ int convert_float(Reader<T> *reader, const FormatSection &to_conv) {
   if (internal::tolower(cur_char) == nan_string[0]) {
     size_t nan_index = 0;
 
-    for (;
-         nan_index < (sizeof(nan_string) - 1) && out_str.length() < max_width &&
-         internal::tolower(cur_char) == nan_string[nan_index];
-         ++nan_index) {
-      if (!out_str.append(cur_char)) {
+    for (;;) {
+      if (!out_str.append(cur_char))
         return ALLOCATION_FAILURE;
-      }
+      ++nan_index;
+      if (nan_index == sizeof(nan_string) - 1 || out_str.length() == max_width)
+        break;
       cur_char = reader->getc();
+      if (internal::tolower(cur_char) != nan_string[nan_index]) {
+        reader->ungetc(cur_char);
+        break;
+      }
     }
 
     if (nan_index == sizeof(nan_string) - 1) {
       write_float_with_length(out_str.c_str(), to_conv);
       return READ_OK;
-    } else {
-      return MATCHING_FAILURE;
     }
+    return MATCHING_FAILURE;
   }
 
   // Assume base of 10 by default but check if it is actually base 16.
