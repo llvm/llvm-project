@@ -33858,6 +33858,13 @@ AArch64TargetLowering::shouldCastAtomicLoadInIR(LoadInst *LI) const {
 
 TargetLoweringBase::AtomicExpansionKind
 AArch64TargetLowering::shouldCastAtomicStoreInIR(StoreInst *SI) const {
+  // If the value to store is a compile-time zero constant then casting to
+  // integer would avoid copying zero to fp register as there is a dedicated
+  // zero register available in GPR bank.
+  auto *Val = dyn_cast<ConstantFP>(SI->getValueOperand());
+  if (Val && Val->isPosZero())
+    return TargetLowering::shouldCastAtomicStoreInIR(SI);
+
   // Atomic stores with memory hints use target pseudos that currently expect
   // non-integral values to be cast to integers.
   if (SI->getMetadata(LLVMContext::MD_mem_cache_hint))

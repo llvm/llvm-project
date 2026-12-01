@@ -106,3 +106,28 @@ define void @store_seq_cst_double(ptr %ptr, double %val) {
   store atomic double %val, ptr %ptr seq_cst, align 8
   ret void
 }
+
+; Cast to integer for atomic store of compile-time zero constant results in
+; better codegen because of a dedicated zero register in GPR bank.
+define void @store_monotonic_poszero_float(ptr %ptr) {
+; ALL-LABEL: define void @store_monotonic_poszero_float(
+; ALL-NEXT:    store atomic i32 0, ptr %ptr monotonic, align 4
+  store atomic float 0.0, ptr %ptr monotonic, align 4
+  ret void
+}
+
+define void @store_monotonic_negzero_float(ptr %ptr) {
+; FP-LABEL: define void @store_monotonic_negzero_float(
+; FP-NEXT:    store atomic float -0.000000e+00, ptr %ptr monotonic, align 4
+; NOFP-LABEL: define void @store_monotonic_negzero_float(
+; NOFP-NEXT:    store atomic i32 -2147483648, ptr %ptr monotonic, align 4
+  store atomic float -0.0, ptr %ptr monotonic, align 4
+  ret void
+}
+
+define void @store_seq_cst_poszero_double(ptr %ptr) {
+; ALL-LABEL: define void @store_seq_cst_poszero_double(
+; ALL-NEXT:    store atomic i64 0, ptr %ptr seq_cst, align 8
+  store atomic double 0.0, ptr %ptr seq_cst, align 8
+  ret void
+}
