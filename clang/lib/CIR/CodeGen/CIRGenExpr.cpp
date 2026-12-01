@@ -196,13 +196,13 @@ Address CIRGenFunction::emitPointerWithAlignment(const Expr *expr,
 
         if (isa<ExplicitCastExpr>(ce)) {
           LValueBaseInfo targetTypeBaseInfo;
+          TBAAAccessInfo targetTypeTBAAInfo;
 
           const QualType pointeeType = expr->getType()->getPointeeType();
-          const CharUnits align =
-              cgm.getNaturalTypeAlignment(pointeeType, &targetTypeBaseInfo);
+          const CharUnits align = cgm.getNaturalTypeAlignment(
+              pointeeType, &targetTypeBaseInfo, &targetTypeTBAAInfo);
           if (tbaaInfo)
-            *tbaaInfo = cgm.mergeTBAAInfoForCast(
-                *tbaaInfo, cgm.getTBAAAccessInfo(pointeeType));
+            *tbaaInfo = cgm.mergeTBAAInfoForCast(*tbaaInfo, targetTypeTBAAInfo);
 
           // If the source l-value is opaque, honor the alignment of the
           // casted-to type.
@@ -1253,7 +1253,8 @@ LValue CIRGenFunction::emitDeclRefLValue(const DeclRefExpr *e) {
       } else {
         // Should we be using the alignment of the constant pointer we emitted?
         CharUnits alignment = cgm.getNaturalTypeAlignment(
-            e->getType(), /*baseInfo=*/nullptr, /*forPointeeType=*/true);
+            e->getType(), /*baseInfo=*/nullptr, /*tbaaInfo=*/nullptr,
+            /*forPointeeType=*/true);
         // Classic codegen passes TBAA as null-ptr to the above function, so it
         // probably needs to deal with that.
         assert(!cir::MissingFeatures::opTBAA());
@@ -1611,7 +1612,8 @@ LValue
 CIRGenFunction::emitArraySubscriptExpr(const clang::ArraySubscriptExpr *e) {
   if (e->getType()->getAs<ObjCObjectType>()) {
     cgm.errorNYI(e->getSourceRange(), "emitArraySubscriptExpr: ObjCObjectType");
-    return LValue::makeAddr(Address::invalid(), e->getType(), LValueBaseInfo());
+    return LValue::makeAddr(Address::invalid(), e->getType(), LValueBaseInfo(),
+                            TBAAAccessInfo());
   }
 
   // The index must always be an integer, which is not an aggregate.  Emit it
@@ -3137,9 +3139,8 @@ Address CIRGenFunction::emitLoadOfReference(LValue refLVal, mlir::Location loc,
   decorateOperationWithTBAA(load, refLVal.getTBAAInfo());
 
   QualType pointeeType = refLVal.getType()->getPointeeType();
-  if (pointeeTBAAInfo)
-    *pointeeTBAAInfo = cgm.getTBAAAccessInfo(pointeeType);
-  CharUnits align = cgm.getNaturalTypeAlignment(pointeeType, pointeeBaseInfo);
+  CharUnits align = cgm.getNaturalTypeAlignment(pointeeType, pointeeBaseInfo,
+                                                pointeeTBAAInfo);
   return Address(load, convertTypeForMem(pointeeType), align);
 }
 

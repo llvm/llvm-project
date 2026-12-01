@@ -47,12 +47,6 @@ using namespace cir;
 // CIR Dialect
 //===----------------------------------------------------------------------===//
 
-/// Prints the identifier of a TBAA type descriptor as an alias suffix.
-static void printTBAAAliasId(llvm::StringRef id, llvm::raw_ostream &os) {
-  for (char c : id)
-    os << (llvm::isAlnum(c) ? c : '_');
-}
-
 namespace {
 struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
   using OpAsmDialectInterface::OpAsmDialectInterface;
@@ -106,13 +100,11 @@ struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
       return AliasResult::OverridableAlias;
     }
     if (auto scalar = mlir::dyn_cast<cir::TBAAScalarAttr>(attr)) {
-      os << "tbaa_scalar_";
-      printTBAAAliasId(scalar.getId(), os);
+      os << "tbaa_scalar_" << scalar.getId();
       return AliasResult::OverridableAlias;
     }
     if (auto record = mlir::dyn_cast<cir::TBAAStructAttr>(attr)) {
-      os << "tbaa_struct_";
-      printTBAAAliasId(record.getId(), os);
+      os << "tbaa_struct_" << record.getId();
       return AliasResult::OverridableAlias;
     }
     if (mlir::isa<cir::TBAATagAttr>(attr)) {

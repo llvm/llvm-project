@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/CodeGenUtils/TBAAUtils.h"
+#include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 
@@ -49,6 +50,54 @@ bool isValidTBAABaseType(QualType QTy) {
       return true;
   }
   return false;
+}
+
+QualType getTBAASignedCounterpart(const ASTContext &Ctx,
+                                  const BuiltinType *BTy) {
+  // Unsigned types can alias their corresponding signed types.
+  switch (BTy->getKind()) {
+  case BuiltinType::UShort:
+    return Ctx.ShortTy;
+  case BuiltinType::UInt:
+    return Ctx.IntTy;
+  case BuiltinType::ULong:
+    return Ctx.LongTy;
+  case BuiltinType::ULongLong:
+    return Ctx.LongLongTy;
+  case BuiltinType::UInt128:
+    return Ctx.Int128Ty;
+
+  case BuiltinType::UShortFract:
+    return Ctx.ShortFractTy;
+  case BuiltinType::UFract:
+    return Ctx.FractTy;
+  case BuiltinType::ULongFract:
+    return Ctx.LongFractTy;
+
+  case BuiltinType::SatUShortFract:
+    return Ctx.SatShortFractTy;
+  case BuiltinType::SatUFract:
+    return Ctx.SatFractTy;
+  case BuiltinType::SatULongFract:
+    return Ctx.SatLongFractTy;
+
+  case BuiltinType::UShortAccum:
+    return Ctx.ShortAccumTy;
+  case BuiltinType::UAccum:
+    return Ctx.AccumTy;
+  case BuiltinType::ULongAccum:
+    return Ctx.LongAccumTy;
+
+  case BuiltinType::SatUShortAccum:
+    return Ctx.SatShortAccumTy;
+  case BuiltinType::SatUAccum:
+    return Ctx.SatAccumTy;
+  case BuiltinType::SatULongAccum:
+    return Ctx.SatLongAccumTy;
+
+  default:
+    return QualType();
+  }
 }
 
 } // namespace clang::CodeGenUtils

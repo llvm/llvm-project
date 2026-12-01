@@ -135,52 +135,19 @@ llvm::MDNode *CodeGenTBAA::getTypeInfoHelper(const Type *Ty) {
     case BuiltinType::SChar:
       return getChar();
 
+    default:
+      break;
+    }
+
     // Unsigned types can alias their corresponding signed types.
-    case BuiltinType::UShort:
-      return getTypeInfo(Context.ShortTy);
-    case BuiltinType::UInt:
-      return getTypeInfo(Context.IntTy);
-    case BuiltinType::ULong:
-      return getTypeInfo(Context.LongTy);
-    case BuiltinType::ULongLong:
-      return getTypeInfo(Context.LongLongTy);
-    case BuiltinType::UInt128:
-      return getTypeInfo(Context.Int128Ty);
-
-    case BuiltinType::UShortFract:
-      return getTypeInfo(Context.ShortFractTy);
-    case BuiltinType::UFract:
-      return getTypeInfo(Context.FractTy);
-    case BuiltinType::ULongFract:
-      return getTypeInfo(Context.LongFractTy);
-
-    case BuiltinType::SatUShortFract:
-      return getTypeInfo(Context.SatShortFractTy);
-    case BuiltinType::SatUFract:
-      return getTypeInfo(Context.SatFractTy);
-    case BuiltinType::SatULongFract:
-      return getTypeInfo(Context.SatLongFractTy);
-
-    case BuiltinType::UShortAccum:
-      return getTypeInfo(Context.ShortAccumTy);
-    case BuiltinType::UAccum:
-      return getTypeInfo(Context.AccumTy);
-    case BuiltinType::ULongAccum:
-      return getTypeInfo(Context.LongAccumTy);
-
-    case BuiltinType::SatUShortAccum:
-      return getTypeInfo(Context.SatShortAccumTy);
-    case BuiltinType::SatUAccum:
-      return getTypeInfo(Context.SatAccumTy);
-    case BuiltinType::SatULongAccum:
-      return getTypeInfo(Context.SatLongAccumTy);
+    QualType SignedTy = CodeGenUtils::getTBAASignedCounterpart(Context, BTy);
+    if (!SignedTy.isNull())
+      return getTypeInfo(SignedTy);
 
     // Treat all other builtin types as distinct types. This includes
     // treating wchar_t, char16_t, and char32_t as distinct from their
     // "underlying types".
-    default:
-      return createScalarTypeNode(BTy->getName(Features), getChar(), Size);
-    }
+    return createScalarTypeNode(BTy->getName(Features), getChar(), Size);
   }
 
   // C++1z [basic.lval]p10: "If a program attempts to access the stored value of

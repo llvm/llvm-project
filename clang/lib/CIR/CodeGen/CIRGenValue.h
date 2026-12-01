@@ -248,8 +248,7 @@ public:
   void setTBAAInfo(TBAAAccessInfo info) { tbaaInfo = info; }
 
   static LValue makeAddr(Address address, clang::QualType t,
-                         LValueBaseInfo baseInfo,
-                         TBAAAccessInfo tbaaInfo = {}) {
+                         LValueBaseInfo baseInfo, TBAAAccessInfo tbaaInfo) {
     // Classic codegen sets the objc gc qualifier here. That requires an
     // ASTContext, which is passed in from CIRGenFunction::makeAddrLValue.
     assert(!cir::MissingFeatures::objCGC());

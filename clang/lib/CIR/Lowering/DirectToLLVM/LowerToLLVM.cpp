@@ -2795,20 +2795,19 @@ struct LLVMTBAALowering {
     auto root = mlir::LLVM::TBAARootAttr::get(
         ctx, mlir::StringAttr::get(ctx, isCXX ? "Simple C++ TBAA"
                                               : "Simple C/C++ TBAA"));
-    omnipotentChar = createScalarTypeNode("omnipotent char", root);
+    cache[cir::TBAAOmnipotentCharAttr::get(ctx)] =
+        createScalarTypeNode("omnipotent char", root);
   }
 
   /// Returns the LLVM access tags for \p tag, or null if there is no tag.
   mlir::ArrayAttr lowerTag(cir::TBAATagAttr tag) {
     if (!tag)
       return {};
-    mlir::LLVM::TBAATypeDescriptorAttr access =
-        lowerTypeDescriptor(tag.getAccess());
-    mlir::LLVM::TBAATypeDescriptorAttr base =
-        lowerTypeDescriptor(tag.getBase());
     return mlir::ArrayAttr::get(
         tag.getContext(),
-        mlir::LLVM::TBAATagAttr::get(base, access, tag.getOffset()));
+        mlir::LLVM::TBAATagAttr::get(lowerTypeDescriptor(tag.getBase()),
+                                     lowerTypeDescriptor(tag.getAccess()),
+                                     tag.getOffset()));
   }
 
 private:
@@ -2820,32 +2819,35 @@ private:
   }
 
   mlir::LLVM::TBAATypeDescriptorAttr
-  lowerTypeDescriptor(mlir::Attribute typeDesc) {
-    if (mlir::isa<cir::TBAAOmnipotentCharAttr>(typeDesc))
-      return omnipotentChar;
+  lowerTypeDescriptor(cir::TBAATypeDescriptorAttr typeDesc) {
     if (mlir::LLVM::TBAATypeDescriptorAttr cached = cache.lookup(typeDesc))
       return cached;
 
-    mlir::LLVM::TBAATypeDescriptorAttr lowered;
-    if (auto scalar = mlir::dyn_cast<cir::TBAAScalarAttr>(typeDesc)) {
-      mlir::LLVM::TBAATypeDescriptorAttr parent =
-          scalar.getParent() ? lowerTypeDescriptor(scalar.getParent())
-                             : omnipotentChar;
-      lowered = createScalarTypeNode(scalar.getId(), parent);
-    } else {
-      auto record = mlir::cast<cir::TBAAStructAttr>(typeDesc);
-      llvm::SmallVector<mlir::LLVM::TBAAMemberAttr> members;
-      for (cir::TBAAMemberAttr member : record.getMembers())
-        members.push_back(mlir::LLVM::TBAAMemberAttr::get(
-            lowerTypeDescriptor(member.getTypeDesc()), member.getOffset()));
-      lowered = mlir::LLVM::TBAATypeDescriptorAttr::get(
-          typeDesc.getContext(), record.getId(), members);
-    }
+    mlir::LLVM::TBAATypeDescriptorAttr lowered =
+        llvm::TypeSwitch<cir::TBAATypeDescriptorAttr,
+                         mlir::LLVM::TBAATypeDescriptorAttr>(typeDesc)
+            .Case([&](cir::TBAAScalarAttr scalar) {
+              cir::TBAATypeDescriptorAttr parent = scalar.getParent();
+              if (!parent)
+                parent = cir::TBAAOmnipotentCharAttr::get(scalar.getContext());
+              return createScalarTypeNode(scalar.getId(),
+                                          lowerTypeDescriptor(parent));
+            })
+            .Case([&](cir::TBAAStructAttr record) {
+              llvm::SmallVector<mlir::LLVM::TBAAMemberAttr> members;
+              for (cir::TBAAMemberAttr member : record.getMembers())
+                members.push_back(mlir::LLVM::TBAAMemberAttr::get(
+                    lowerTypeDescriptor(member.getTypeDesc()),
+                    member.getOffset()));
+              return mlir::LLVM::TBAATypeDescriptorAttr::get(
+                  record.getContext(), record.getId(), members);
+            });
     return cache[typeDesc] = lowered;
   }
 
-  mlir::LLVM::TBAATypeDescriptorAttr omnipotentChar;
-  llvm::DenseMap<mlir::Attribute, mlir::LLVM::TBAATypeDescriptorAttr> cache;
+  llvm::DenseMap<cir::TBAATypeDescriptorAttr,
+                 mlir::LLVM::TBAATypeDescriptorAttr>
+      cache;
 };
 
 mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(

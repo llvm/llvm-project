@@ -401,14 +401,7 @@ void LowerItaniumCXXABI::lowerGetMethod(
     // Load vtable pointer.
     auto vtablePtrPtr = cir::VTableGetVPtrOp::create(b, loc, thisArg);
     assert(!cir::MissingFeatures::opTBAA());
-    mlir::Value vtablePtr =
-        cir::LoadOp::create(b, loc, vtablePtrPtr, /*isDeref=*/false,
-                            /*isVolatile=*/false,
-                            /*isNontemporal=*/false,
-                            /*alignment=*/mlir::IntegerAttr(),
-                            /*sync_scope=*/cir::SyncScopeKindAttr{},
-                            /*mem_order=*/cir::MemOrderAttr(),
-                            /*invariant=*/false, /*tbaa=*/{});
+    mlir::Value vtablePtr = cir::LoadOp::create(b, loc, vtablePtrPtr);
 
     // Apply the offset.
     // On ARM64, to reserve extra space in virtual member function pointers,

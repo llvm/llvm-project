@@ -42,17 +42,19 @@ enum class TBAAAccessKind : unsigned {
 
 /// Describes a memory access in terms of TBAA.
 struct TBAAAccessInfo {
-  TBAAAccessInfo(TBAAAccessKind kind, mlir::Attribute baseType,
-                 mlir::Attribute accessType, uint64_t offset, uint64_t size)
+  TBAAAccessInfo(TBAAAccessKind kind, cir::TBAATypeDescriptorAttr baseType,
+                 cir::TBAATypeDescriptorAttr accessType, uint64_t offset,
+                 uint64_t size)
       : kind(kind), baseType(baseType), accessType(accessType), offset(offset),
         size(size) {}
 
-  TBAAAccessInfo(mlir::Attribute baseType, mlir::Attribute accessType,
-                 uint64_t offset, uint64_t size)
+  TBAAAccessInfo(cir::TBAATypeDescriptorAttr baseType,
+                 cir::TBAATypeDescriptorAttr accessType, uint64_t offset,
+                 uint64_t size)
       : TBAAAccessInfo(TBAAAccessKind::Ordinary, baseType, accessType, offset,
                        size) {}
 
-  explicit TBAAAccessInfo(mlir::Attribute accessType, uint64_t size)
+  explicit TBAAAccessInfo(cir::TBAATypeDescriptorAttr accessType, uint64_t size)
       : TBAAAccessInfo(/*baseType=*/{}, accessType, /*offset=*/0, size) {}
 
   TBAAAccessInfo() : TBAAAccessInfo(/*accessType=*/{}, /*size=*/0) {}
@@ -89,11 +91,11 @@ struct TBAAAccessInfo {
   /// The base/leading access type. May be null if this access descriptor
   /// represents an access that is not considered to be an access to an
   /// aggregate or union member.
-  mlir::Attribute baseType;
+  cir::TBAATypeDescriptorAttr baseType;
 
   /// The final access type. May be null if there is no TBAA information
   /// available about this access.
-  mlir::Attribute accessType;
+  cir::TBAATypeDescriptorAttr accessType;
 
   /// The byte offset of the final access within the base one. Must be zero if
   /// the base access type is not specified.
@@ -115,9 +117,11 @@ class CIRGenTBAA {
 
   /// Maps clang types to the type descriptors used to describe accesses to
   /// objects of these types.
-  llvm::DenseMap<const clang::Type *, mlir::Attribute> metadataCache;
+  llvm::DenseMap<const clang::Type *, cir::TBAATypeDescriptorAttr>
+      metadataCache;
   /// Maps clang types to their base access type descriptors.
-  llvm::DenseMap<const clang::Type *, mlir::Attribute> baseTypeMetadataCache;
+  llvm::DenseMap<const clang::Type *, cir::TBAATypeDescriptorAttr>
+      baseTypeMetadataCache;
 
   /// The "any pointer" type descriptors, indexed by pointer depth minus one.
   llvm::SmallVector<cir::TBAAScalarAttr, 4> anyPtrs;
@@ -133,13 +137,13 @@ class CIRGenTBAA {
                                            cir::TBAAScalarAttr parent);
 
   /// Returns the type descriptor of the given type, without caching.
-  mlir::Attribute getTypeInfoHelper(const clang::Type *ty);
+  cir::TBAATypeDescriptorAttr getTypeInfoHelper(const clang::Type *ty);
 
   /// Returns the base type descriptor of the given valid base type.
-  mlir::Attribute getValidBaseTypeInfo(clang::QualType qty);
+  cir::TBAATypeDescriptorAttr getValidBaseTypeInfo(clang::QualType qty);
 
   /// Returns the base type descriptor of the given type, without caching.
-  mlir::Attribute getBaseTypeInfoHelper(const clang::Type *ty);
+  cir::TBAATypeDescriptorAttr getBaseTypeInfoHelper(const clang::Type *ty);
 
 public:
   CIRGenTBAA(mlir::MLIRContext &mlirContext, clang::ASTContext &astContext,
@@ -149,7 +153,7 @@ public:
 
   /// Returns the type descriptor used to describe accesses to objects of the
   /// given type.
-  mlir::Attribute getTypeInfo(clang::QualType qty);
+  cir::TBAATypeDescriptorAttr getTypeInfo(clang::QualType qty);
 
   /// Returns the TBAA information that describes an access to an object of the
   /// given type.
@@ -157,7 +161,7 @@ public:
 
   /// Returns the type descriptor that describes the given base access type, or
   /// null if the type is not suitable for use in TBAA access tags.
-  mlir::Attribute getBaseTypeInfo(clang::QualType qty);
+  cir::TBAATypeDescriptorAttr getBaseTypeInfo(clang::QualType qty);
 
   /// Returns the access tag for the given memory access, or null if the access
   /// has no TBAA information.

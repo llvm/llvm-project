@@ -1784,15 +1784,8 @@ rewriteIndirectReturnCall(cir::CallOp call, const FunctionClassification &fc,
       return mlir::failure();
   } else {
     builder.setInsertionPointAfter(newCall);
-    auto load = cir::LoadOp::create(builder, call.getLoc(), origRetTy, sretSlot,
-                                    /*isDeref=*/mlir::UnitAttr(),
-                                    /*isVolatile=*/mlir::UnitAttr(),
-                                    /*is_nontemporal=*/mlir::UnitAttr(),
-                                    /*alignment=*/mlir::IntegerAttr(),
-                                    /*sync_scope=*/cir::SyncScopeKindAttr(),
-                                    /*mem_order=*/cir::MemOrderAttr(),
-                                    /*invariant=*/mlir::UnitAttr(),
-                                    /*tbaa=*/cir::TBAATagAttr());
+    auto load =
+        cir::LoadOp::create(builder, call.getLoc(), origRetTy, sretSlot);
     call.getResult().replaceAllUsesWith(load);
   }
   call->erase();

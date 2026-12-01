@@ -276,7 +276,7 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
 
 CIRGenModule::~CIRGenModule() = default;
 
-mlir::Attribute CIRGenModule::getTBAATypeInfo(QualType qty) {
+cir::TBAATypeDescriptorAttr CIRGenModule::getTBAATypeInfo(QualType qty) {
   if (!tbaa)
     return {};
   return tbaa->getTypeInfo(qty);
@@ -295,7 +295,7 @@ TBAAAccessInfo CIRGenModule::getTBAAAccessInfo(QualType accessType) {
   return tbaa->getAccessInfo(accessType);
 }
 
-mlir::Attribute CIRGenModule::getTBAABaseTypeInfo(QualType qty) {
+cir::TBAATypeDescriptorAttr CIRGenModule::getTBAABaseTypeInfo(QualType qty) {
   if (!tbaa)
     return {};
   return tbaa->getBaseTypeInfo(qty);
@@ -320,19 +320,6 @@ CIRGenModule::mergeTBAAInfoForConditionalOperator(TBAAAccessInfo infoA,
   if (!tbaa)
     return TBAAAccessInfo();
   return tbaa->mergeTBAAInfoForConditionalOperator(infoA, infoB);
-}
-
-void CIRGenModule::decorateOperationWithTBAA(mlir::Operation *op,
-                                             TBAAAccessInfo tbaaInfo) {
-  cir::TBAATagAttr tag = getTBAAAccessTagInfo(tbaaInfo);
-  if (!tag)
-    return;
-  if (auto load = mlir::dyn_cast<cir::LoadOp>(op))
-    load.setTbaaAttr(tag);
-  else if (auto store = mlir::dyn_cast<cir::StoreOp>(op))
-    store.setTbaaAttr(tag);
-  else
-    llvm_unreachable("unexpected operation to decorate with TBAA");
 }
 
 void CIRGenModule::setOpenCLVersionAttr(StringRef attrName, unsigned version) {
@@ -370,8 +357,10 @@ CharUnits CIRGenModule::getClassPointerAlignment(const CXXRecordDecl *rd) {
 
 CharUnits CIRGenModule::getNaturalTypeAlignment(QualType t,
                                                 LValueBaseInfo *baseInfo,
+                                                TBAAAccessInfo *tbaaInfo,
                                                 bool forPointeeType) {
-  assert(!cir::MissingFeatures::opTBAA());
+  if (tbaaInfo)
+    *tbaaInfo = getTBAAAccessInfo(t);
 
   // FIXME: This duplicates logic in ASTContext::getTypeAlignIfKnown, but
   // that doesn't return the information we need to compute baseInfo.
@@ -429,10 +418,9 @@ CharUnits CIRGenModule::getNaturalTypeAlignment(QualType t,
   return alignment;
 }
 
-CharUnits
-CIRGenModule::getNaturalPointeeTypeAlignment(QualType t,
-                                             LValueBaseInfo *baseInfo) {
-  return getNaturalTypeAlignment(t->getPointeeType(), baseInfo,
+CharUnits CIRGenModule::getNaturalPointeeTypeAlignment(
+    QualType t, LValueBaseInfo *baseInfo, TBAAAccessInfo *tbaaInfo) {
+  return getNaturalTypeAlignment(t->getPointeeType(), baseInfo, tbaaInfo,
                                  /*forPointeeType=*/true);
 }
 

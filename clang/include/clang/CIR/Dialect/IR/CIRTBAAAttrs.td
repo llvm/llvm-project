@@ -14,12 +14,17 @@
 #ifndef CLANG_CIR_DIALECT_IR_CIRTBAAATTRS_TD
 #define CLANG_CIR_DIALECT_IR_CIRTBAAATTRS_TD
 
+// Type descriptors derive from cir::TBAATypeDescriptorAttr, so parameters that
+// take any of them can be typed.
+class CIR_TBAATypeDescriptorAttr<string name, string attrMnemonic>
+    : CIR_Attr<name, attrMnemonic, [], "cir::TBAATypeDescriptorAttr">;
+
 //===----------------------------------------------------------------------===//
 // TBAAOmnipotentCharAttr
 //===----------------------------------------------------------------------===//
 
 def CIR_TBAAOmnipotentCharAttr
-    : CIR_Attr<"TBAAOmnipotentChar", "tbaa_omnipotent_char"> {
+    : CIR_TBAATypeDescriptorAttr<"TBAAOmnipotentChar", "tbaa_omnipotent_char"> {
   let summary = "TBAA type descriptor for the omnipotent char type";
   let description = [{
     Describes the character types, which may alias any other type. It is the
@@ -39,7 +44,8 @@ def CIR_TBAAOmnipotentCharAttr
 // TBAAScalarAttr
 //===----------------------------------------------------------------------===//
 
-def CIR_TBAAScalarAttr : CIR_Attr<"TBAAScalar", "tbaa_scalar"> {
+def CIR_TBAAScalarAttr
+    : CIR_TBAATypeDescriptorAttr<"TBAAScalar", "tbaa_scalar"> {
   let summary = "TBAA type descriptor for a scalar type";
   let description = [{
     Describes a scalar type named `id`. The optional `parent` must be another
@@ -61,12 +67,6 @@ def CIR_TBAAScalarAttr : CIR_Attr<"TBAAScalar", "tbaa_scalar"> {
   let parameters = (ins StringRefParameter<>:$id,
                         OptionalParameter<"cir::TBAAScalarAttr">:$parent);
 
-  let builders = [
-    AttrBuilder<(ins "llvm::StringRef":$id), [{
-      return $_get($_ctxt, id, /*parent=*/cir::TBAAScalarAttr());
-    }]>
-  ];
-
   let assemblyFormat = "`<` struct(params) `>`";
   let canHaveIllegalCXXABIType = 0;
 }
@@ -82,9 +82,9 @@ def CIR_TBAAMemberAttr : CIR_Attr<"TBAAMember", "tbaa_member"> {
     member and its byte offset within the enclosing struct.
   }];
 
-  let parameters = (ins "mlir::Attribute":$type_desc, "uint64_t":$offset);
+  let parameters = (ins "cir::TBAATypeDescriptorAttr":$type_desc,
+                        "uint64_t":$offset);
   let assemblyFormat = "`<` $type_desc `,` $offset `>`";
-  let genVerifyDecl = 1;
   let canHaveIllegalCXXABIType = 0;
 }
 
@@ -92,7 +92,8 @@ def CIR_TBAAMemberAttr : CIR_Attr<"TBAAMember", "tbaa_member"> {
 // TBAAStructAttr
 //===----------------------------------------------------------------------===//
 
-def CIR_TBAAStructAttr : CIR_Attr<"TBAAStruct", "tbaa_struct"> {
+def CIR_TBAAStructAttr
+    : CIR_TBAATypeDescriptorAttr<"TBAAStruct", "tbaa_struct"> {
   let summary = "TBAA type descriptor for a struct type";
   let description = [{
     Describes a struct type named `id` as a list of members, each with the
@@ -108,8 +109,8 @@ def CIR_TBAAStructAttr : CIR_Attr<"TBAAStruct", "tbaa_struct"> {
   }];
 
   let parameters = (ins StringRefParameter<>:$id,
-                        ArrayRefParameter<"cir::TBAAMemberAttr">:$members);
-  let hasCustomAssemblyFormat = 1;
+                        OptionalArrayRefParameter<"cir::TBAAMemberAttr">:$members);
+  let assemblyFormat = "`<` $id (`,` `[` $members^ `]`)? `>`";
   let genVerifyDecl = 1;
   let canHaveIllegalCXXABIType = 0;
 }
@@ -141,14 +142,9 @@ def CIR_TBAATagAttr : CIR_Attr<"TBAATag", "tbaa_tag"> {
     ```
   }];
 
-  let parameters = (ins "mlir::Attribute":$base, "mlir::Attribute":$access,
+  let parameters = (ins "cir::TBAATypeDescriptorAttr":$base,
+                        "cir::TBAATypeDescriptorAttr":$access,
                         "uint64_t":$offset);
-
-  let builders = [
-    AttrBuilderWithInferredContext<(ins "mlir::Attribute":$access), [{
-      return $_get(access.getContext(), access, access, /*offset=*/0);
-    }]>
-  ];
 
   let assemblyFormat = "`<` struct(params) `>`";
   let genVerifyDecl = 1;

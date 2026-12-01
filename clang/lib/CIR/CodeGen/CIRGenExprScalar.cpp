@@ -2083,7 +2083,6 @@ static mlir::Value emitPointerArithmetic(CIRGenFunction &cgf,
 mlir::Value CIRGenFunction::emitPointerArithmetic(
     const BinaryOperator *expr, const Expr *pointerOperand, mlir::Value pointer,
     const Expr *indexOperand, mlir::Value index, bool isSubtraction) {
-  CIRGenFunction &cgf = *this;
   assert(mlir::isa<cir::PointerType>(pointer.getType()) &&
          "Need a pointer operand");
   assert(mlir::isa<cir::IntType>(index.getType()) && "Need an integer operand");
@@ -2106,47 +2105,46 @@ mlir::Value CIRGenFunction::emitPointerArithmetic(
   //   The pointer type is not byte-sized.
   //
   if (BinaryOperator::isNullPointerArithmeticExtension(
-          cgf.getContext(), expr->getOpcode(), expr->getLHS(), expr->getRHS()))
-    return cgf.getBuilder().createIntToPtr(index, pointer.getType());
+          getContext(), expr->getOpcode(), expr->getLHS(), expr->getRHS()))
+    return builder.createIntToPtr(index, pointer.getType());
 
   // Differently from LLVM codegen, ABI bits for index sizes is handled during
   // LLVM lowering.
 
   // If this is subtraction, negate the index.
   if (isSubtraction)
-    index = cgf.getBuilder().createNeg(cgf.getLoc(expr->getExprLoc()), index);
+    index = builder.createNeg(getLoc(expr->getExprLoc()), index);
 
   assert(!cir::MissingFeatures::sanitizers());
 
   const PointerType *pointerType =
       pointerOperand->getType()->getAs<PointerType>();
   if (!pointerType) {
-    cgf.cgm.errorNYI("Objective-C:pointer arithmetic with non-pointer type");
+    cgm.errorNYI("Objective-C:pointer arithmetic with non-pointer type");
     return nullptr;
   }
 
   QualType elementType = pointerType->getPointeeType();
   if (const VariableArrayType *vla =
-          cgf.getContext().getAsVariableArrayType(elementType)) {
-    mlir::Value numElements = cgf.getVLASize(vla).numElts;
-    mlir::Location loc = cgf.getLoc(expr->getExprLoc());
-    index = cgf.getBuilder().createCast(cir::CastKind::integral, index,
-                                        numElements.getType());
+          getContext().getAsVariableArrayType(elementType)) {
+    mlir::Value numElements = getVLASize(vla).numElts;
+    mlir::Location loc = getLoc(expr->getExprLoc());
+    index = builder.createCast(cir::CastKind::integral, index,
+                               numElements.getType());
     // GEP indexes are signed, and scaling an index isn't permitted to
     // signed-overflow, so we use the same semantics for our explicit
     // multiply.  We suppress this if overflow is not undefined behavior.
-    cir::OverflowFlags overflowFlags = cgf.getLangOpts().PointerOverflowDefined
+    cir::OverflowFlags overflowFlags = getLangOpts().PointerOverflowDefined
                                            ? cir::OverflowFlags::None
                                            : cir::OverflowFlags::NoSignedWrap;
-    index = cgf.getBuilder().createMul(loc, index, numElements, overflowFlags);
+    index = builder.createMul(loc, index, numElements, overflowFlags);
     assert(!cir::MissingFeatures::sanitizers());
-    return cir::PtrStrideOp::create(cgf.getBuilder(), loc, pointer.getType(),
-                                    pointer, index);
+    return cir::PtrStrideOp::create(builder, loc, pointer.getType(), pointer,
+                                    index);
   }
 
   assert(!cir::MissingFeatures::sanitizers());
-  return cir::PtrStrideOp::create(cgf.getBuilder(),
-                                  cgf.getLoc(expr->getExprLoc()),
+  return cir::PtrStrideOp::create(builder, getLoc(expr->getExprLoc()),
                                   pointer.getType(), pointer, index);
 }
 

@@ -71,7 +71,7 @@ cir::TBAAScalarAttr CIRGenTBAA::getAnyPtr(unsigned ptrDepth) {
 }
 
 /// Returns the name of a scalar type descriptor.
-static StringRef getTypeDescriptorName(mlir::Attribute typeDesc) {
+static StringRef getTypeDescriptorName(cir::TBAATypeDescriptorAttr typeDesc) {
   if (auto scalar = mlir::dyn_cast<cir::TBAAScalarAttr>(typeDesc))
     return scalar.getId();
   assert(mlir::isa<cir::TBAAOmnipotentCharAttr>(typeDesc) &&
@@ -79,7 +79,8 @@ static StringRef getTypeDescriptorName(mlir::Attribute typeDesc) {
   return "omnipotent char";
 }
 
-mlir::Attribute CIRGenTBAA::getTypeInfoHelper(const clang::Type *ty) {
+cir::TBAATypeDescriptorAttr
+CIRGenTBAA::getTypeInfoHelper(const clang::Type *ty) {
   // Handle builtin types.
   if (const auto *bty = dyn_cast<BuiltinType>(ty)) {
     switch (bty->getKind()) {
@@ -94,52 +95,19 @@ mlir::Attribute CIRGenTBAA::getTypeInfoHelper(const clang::Type *ty) {
     case BuiltinType::SChar:
       return getChar();
 
+    default:
+      break;
+    }
+
     // Unsigned types can alias their corresponding signed types.
-    case BuiltinType::UShort:
-      return getTypeInfo(astContext.ShortTy);
-    case BuiltinType::UInt:
-      return getTypeInfo(astContext.IntTy);
-    case BuiltinType::ULong:
-      return getTypeInfo(astContext.LongTy);
-    case BuiltinType::ULongLong:
-      return getTypeInfo(astContext.LongLongTy);
-    case BuiltinType::UInt128:
-      return getTypeInfo(astContext.Int128Ty);
-
-    case BuiltinType::UShortFract:
-      return getTypeInfo(astContext.ShortFractTy);
-    case BuiltinType::UFract:
-      return getTypeInfo(astContext.FractTy);
-    case BuiltinType::ULongFract:
-      return getTypeInfo(astContext.LongFractTy);
-
-    case BuiltinType::SatUShortFract:
-      return getTypeInfo(astContext.SatShortFractTy);
-    case BuiltinType::SatUFract:
-      return getTypeInfo(astContext.SatFractTy);
-    case BuiltinType::SatULongFract:
-      return getTypeInfo(astContext.SatLongFractTy);
-
-    case BuiltinType::UShortAccum:
-      return getTypeInfo(astContext.ShortAccumTy);
-    case BuiltinType::UAccum:
-      return getTypeInfo(astContext.AccumTy);
-    case BuiltinType::ULongAccum:
-      return getTypeInfo(astContext.LongAccumTy);
-
-    case BuiltinType::SatUShortAccum:
-      return getTypeInfo(astContext.SatShortAccumTy);
-    case BuiltinType::SatUAccum:
-      return getTypeInfo(astContext.SatAccumTy);
-    case BuiltinType::SatULongAccum:
-      return getTypeInfo(astContext.SatLongAccumTy);
+    QualType signedTy = CodeGenUtils::getTBAASignedCounterpart(astContext, bty);
+    if (!signedTy.isNull())
+      return getTypeInfo(signedTy);
 
     // Treat all other builtin types as distinct types. This includes
     // treating wchar_t, char16_t, and char32_t as distinct from their
     // "underlying types".
-    default:
-      return createScalarTypeNode(bty->getName(features), {});
-    }
+    return createScalarTypeNode(bty->getName(features), {});
   }
 
   // C++1z [basic.lval]p10: "If a program attempts to access the stored value of
@@ -245,7 +213,7 @@ mlir::Attribute CIRGenTBAA::getTypeInfoHelper(const clang::Type *ty) {
   return getChar();
 }
 
-mlir::Attribute CIRGenTBAA::getTypeInfo(QualType qty) {
+cir::TBAATypeDescriptorAttr CIRGenTBAA::getTypeInfo(QualType qty) {
   // If the type has the may_alias attribute (even on a typedef), it is
   // effectively in the general char alias class.
   if (CodeGenUtils::typeHasMayAlias(qty))
@@ -260,12 +228,12 @@ mlir::Attribute CIRGenTBAA::getTypeInfo(QualType qty) {
     return getValidBaseTypeInfo(qty);
 
   const clang::Type *ty = astContext.getCanonicalType(qty).getTypePtr();
-  if (mlir::Attribute typeDesc = metadataCache.lookup(ty))
+  if (cir::TBAATypeDescriptorAttr typeDesc = metadataCache.lookup(ty))
     return typeDesc;
 
   // The helper may add new entries to the cache, so compute the type
   // descriptor before inserting it.
-  mlir::Attribute typeDesc = getTypeInfoHelper(ty);
+  cir::TBAATypeDescriptorAttr typeDesc = getTypeInfoHelper(ty);
   return metadataCache[ty] = typeDesc;
 }
 
@@ -282,7 +250,8 @@ TBAAAccessInfo CIRGenTBAA::getAccessInfo(QualType accessType) {
   return TBAAAccessInfo(getTypeInfo(accessType), size);
 }
 
-mlir::Attribute CIRGenTBAA::getBaseTypeInfoHelper(const clang::Type *ty) {
+cir::TBAATypeDescriptorAttr
+CIRGenTBAA::getBaseTypeInfoHelper(const clang::Type *ty) {
   const auto *rt = dyn_cast<RecordType>(ty);
   if (!rt)
     return {};
@@ -300,9 +269,10 @@ mlir::Attribute CIRGenTBAA::getBaseTypeInfoHelper(const clang::Type *ty) {
       const CXXRecordDecl *baseRD = baseQTy->getAsCXXRecordDecl();
       if (baseRD->isEmpty())
         continue;
-      mlir::Attribute typeDesc = CodeGenUtils::isValidTBAABaseType(baseQTy)
-                                     ? getValidBaseTypeInfo(baseQTy)
-                                     : getTypeInfo(baseQTy);
+      cir::TBAATypeDescriptorAttr typeDesc =
+          CodeGenUtils::isValidTBAABaseType(baseQTy)
+              ? getValidBaseTypeInfo(baseQTy)
+              : getTypeInfo(baseQTy);
       if (!typeDesc)
         return {};
       uint64_t offset = layout.getBaseClassOffset(baseRD).getQuantity();
@@ -322,9 +292,10 @@ mlir::Attribute CIRGenTBAA::getBaseTypeInfoHelper(const clang::Type *ty) {
     if (field->isZeroSize(astContext) || field->isUnnamedBitField())
       continue;
     QualType fieldQTy = field->getType();
-    mlir::Attribute typeDesc = CodeGenUtils::isValidTBAABaseType(fieldQTy)
-                                   ? getValidBaseTypeInfo(fieldQTy)
-                                   : getTypeInfo(fieldQTy);
+    cir::TBAATypeDescriptorAttr typeDesc =
+        CodeGenUtils::isValidTBAABaseType(fieldQTy)
+            ? getValidBaseTypeInfo(fieldQTy)
+            : getTypeInfo(fieldQTy);
     if (!typeDesc)
       return {};
 
@@ -346,7 +317,7 @@ mlir::Attribute CIRGenTBAA::getBaseTypeInfoHelper(const clang::Type *ty) {
   return cir::TBAAStructAttr::get(&mlirContext, outName, fields);
 }
 
-mlir::Attribute CIRGenTBAA::getValidBaseTypeInfo(QualType qty) {
+cir::TBAATypeDescriptorAttr CIRGenTBAA::getValidBaseTypeInfo(QualType qty) {
   assert(CodeGenUtils::isValidTBAABaseType(qty) && "Must be a valid base type");
 
   const clang::Type *ty = astContext.getCanonicalType(qty).getTypePtr();
@@ -359,16 +330,16 @@ mlir::Attribute CIRGenTBAA::getValidBaseTypeInfo(QualType qty) {
 
   // First calculate the type descriptor, before recomputing the insertion
   // point, as the helper can recursively call us.
-  mlir::Attribute typeDesc = getBaseTypeInfoHelper(ty);
+  cir::TBAATypeDescriptorAttr typeDesc = getBaseTypeInfoHelper(ty);
   [[maybe_unused]] auto inserted = baseTypeMetadataCache.insert({ty, typeDesc});
   assert(inserted.second && "BaseType metadata was already inserted");
 
   return typeDesc;
 }
 
-mlir::Attribute CIRGenTBAA::getBaseTypeInfo(QualType qty) {
+cir::TBAATypeDescriptorAttr CIRGenTBAA::getBaseTypeInfo(QualType qty) {
   return CodeGenUtils::isValidTBAABaseType(qty) ? getValidBaseTypeInfo(qty)
-                                                : mlir::Attribute();
+                                                : cir::TBAATypeDescriptorAttr();
 }
 
 cir::TBAATagAttr CIRGenTBAA::getAccessTagInfo(TBAAAccessInfo info) {

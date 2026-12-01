@@ -11,7 +11,7 @@
 #any_ptr = #cir.tbaa_scalar<id = "any pointer">
 #p1_int = #cir.tbaa_scalar<id = "p1 int", parent = #any_ptr>
 #S = #cir.tbaa_struct<"_ZTS1S", [<#int, 0>, <#long, 8>]>
-#Empty = #cir.tbaa_struct<"_ZTS5Empty", []>
+#Empty = #cir.tbaa_struct<"_ZTS5Empty">
 #P = #cir.tbaa_struct<"_ZTS1P", [<#int, 0>, <#S, 8>, <#p1_int, 24>]>
 
 // CHECK-DAG: #[[CHAR:.*]] = #cir.tbaa_omnipotent_char
@@ -20,7 +20,7 @@
 // CHECK-DAG: #[[ANY_PTR:.*]] = #cir.tbaa_scalar<id = "any pointer">
 // CHECK-DAG: #[[P1_INT:.*]] = #cir.tbaa_scalar<id = "p1 int", parent = #[[ANY_PTR]]>
 // CHECK-DAG: #[[S:.*]] = #cir.tbaa_struct<"_ZTS1S", [<#[[INT]], 0>, <#[[LONG]], 8>]>
-// CHECK-DAG: #[[EMPTY:.*]] = #cir.tbaa_struct<"_ZTS5Empty", []>
+// CHECK-DAG: #[[EMPTY:.*]] = #cir.tbaa_struct<"_ZTS5Empty">
 // CHECK-DAG: #[[CHAR_TAG:.*]] = #cir.tbaa_tag<base = #[[CHAR]], access = #[[CHAR]], offset = 0>
 // CHECK-DAG: #[[P1_INT_TAG:.*]] = #cir.tbaa_tag<base = #[[P1_INT]], access = #[[P1_INT]], offset = 0>
 // CHECK-DAG: #[[S_B_TAG:.*]] = #cir.tbaa_tag<base = #[[S]], access = #[[LONG]], offset = 8>

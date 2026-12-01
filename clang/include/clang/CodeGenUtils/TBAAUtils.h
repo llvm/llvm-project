@@ -16,6 +16,10 @@
 
 #include "clang/AST/Type.h"
 
+namespace clang {
+class ASTContext;
+} // namespace clang
+
 namespace clang::CodeGenUtils {
 
 /// Returns true if accesses to objects of type \p QTy are in the general char
@@ -24,6 +28,11 @@ bool typeHasMayAlias(QualType QTy);
 
 /// Returns true if \p QTy is a valid base type to be used in TBAA access tags.
 bool isValidTBAABaseType(QualType QTy);
+
+/// Returns the signed type whose TBAA type node an access to the unsigned
+/// builtin type \p BTy uses, or a null type if \p BTy has its own node.
+QualType getTBAASignedCounterpart(const ASTContext &Ctx,
+                                  const BuiltinType *BTy);
 
 } // namespace clang::CodeGenUtils
 

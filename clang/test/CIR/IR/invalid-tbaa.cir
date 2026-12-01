@@ -29,7 +29,9 @@ module {
 // -----
 
 // The module attribute only gets the malformed descriptor parsed.
-// expected-error@+1 {{expected a TBAA type descriptor}}
+// expected-error@+3 {{invalid kind of attribute specified}}
+// expected-error@+2 {{failed to parse CIR_TBAAMemberAttr parameter 'type_desc'}}
+// expected-error@+1 {{failed to parse CIR_TBAAStructAttr parameter 'members'}}
 #bad = #cir.tbaa_struct<"_ZTS1S", [<#cir.int<0> : !cir.int<s, 32>, 0>]>
 module attributes {cir.bad = #bad} {}
 

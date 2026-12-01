@@ -545,10 +545,12 @@ public:
   /// with codegen.
   clang::CharUnits getNaturalTypeAlignment(clang::QualType t,
                                            LValueBaseInfo *baseInfo = nullptr,
+                                           TBAAAccessInfo *tbaaInfo = nullptr,
                                            bool forPointeeType = false);
   clang::CharUnits
   getNaturalPointeeTypeAlignment(clang::QualType t,
-                                 LValueBaseInfo *baseInfo = nullptr);
+                                 LValueBaseInfo *baseInfo = nullptr,
+                                 TBAAAccessInfo *tbaaInfo = nullptr);
 
   /// Returns the minimum object size for an object of the given class type
   /// (or a class derived from it).
@@ -563,7 +565,7 @@ public:
 
   /// Returns the type descriptor used to describe accesses to objects of the
   /// given type, or null if TBAA is disabled.
-  mlir::Attribute getTBAATypeInfo(QualType qty);
+  cir::TBAATypeDescriptorAttr getTBAATypeInfo(QualType qty);
 
   /// Returns the TBAA information that describes an access to an object of the
   /// given type.
@@ -571,7 +573,7 @@ public:
 
   /// Returns the type descriptor that describes the given base access type, or
   /// null if the type is not suitable for use in TBAA access tags.
-  mlir::Attribute getTBAABaseTypeInfo(QualType qty);
+  cir::TBAATypeDescriptorAttr getTBAABaseTypeInfo(QualType qty);
 
   /// Returns the TBAA access tag for the given memory access.
   cir::TBAATagAttr getTBAAAccessTagInfo(TBAAAccessInfo tbaaInfo);
@@ -593,7 +595,13 @@ public:
   }
 
   /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op.
-  void decorateOperationWithTBAA(mlir::Operation *op, TBAAAccessInfo tbaaInfo);
+  template <typename OpTy>
+  void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
+    static_assert(llvm::is_one_of<OpTy, cir::LoadOp, cir::StoreOp>::value,
+                  "expected a load or a store");
+    if (cir::TBAATagAttr tag = getTBAAAccessTagInfo(tbaaInfo))
+      op.setTbaaAttr(tag);
+  }
 
   /// TODO: Add TBAAAccessInfo
   CharUnits getDynamicOffsetAlignment(CharUnits actualBaseAlign,

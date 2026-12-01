@@ -401,12 +401,9 @@ def TBAAScalarAttr : DialectAttribute<(attr
 )>;
 
 def TBAAMemberAttr : DialectAttribute<(attr
-  Attribute:$type_desc,
+  Attr<"cir::TBAATypeDescriptorAttr">:$type_desc,
   VarInt:$offset
-)> {
-  let cBuilder = "$_resultType::getChecked(" #
-                 "[&]() { return reader.emitError(); }, context, $_args)";
-}
+)>;
 
 def TBAAMemberElem : WithGetter<"$_member", Attr<"cir::TBAAMemberAttr">>;
 
@@ -420,8 +417,8 @@ def TBAAStructAttr : DialectAttribute<(attr
 }
 
 def TBAATagAttr : DialectAttribute<(attr
-  Attribute:$base,
-  Attribute:$access,
+  Attr<"cir::TBAATypeDescriptorAttr">:$base,
+  Attr<"cir::TBAATypeDescriptorAttr">:$access,
   VarInt:$offset
 )> {
   let cBuilder = "$_resultType::getChecked(" #

@@ -311,7 +311,8 @@ public:
 
   /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op,
   /// unless this function does not emit TBAA access tags.
-  void decorateOperationWithTBAA(mlir::Operation *op, TBAAAccessInfo tbaaInfo) {
+  template <typename OpTy>
+  void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
     if (emitTBAATags)
       cgm.decorateOperationWithTBAA(op, tbaaInfo);
   }
@@ -1123,11 +1124,8 @@ public:
                                        bool forPointeeType = false,
                                        LValueBaseInfo *baseInfo = nullptr,
                                        TBAAAccessInfo *tbaaInfo = nullptr) {
-    if (alignment.isZero()) {
-      if (tbaaInfo)
-        *tbaaInfo = cgm.getTBAAAccessInfo(t);
-      alignment = cgm.getNaturalTypeAlignment(t, baseInfo);
-    }
+    if (alignment.isZero())
+      alignment = cgm.getNaturalTypeAlignment(t, baseInfo, tbaaInfo);
     return Address(ptr, convertTypeForMem(t), alignment);
   }
 
@@ -2579,6 +2577,13 @@ public:
 
   LValue emitConditionalOperatorLValue(const AbstractConditionalOperator *expr);
 
+  /// Emits `pointer +/- index` for the pointer arithmetic expression \p expr.
+  mlir::Value emitPointerArithmetic(const BinaryOperator *expr,
+                                    const Expr *pointerOperand,
+                                    mlir::Value pointer,
+                                    const Expr *indexOperand, mlir::Value index,
+                                    bool isSubtraction);
+
   /// Given an expression with a pointer type, emit the value and compute our
   /// best estimate of the alignment of the pointee.
   ///
@@ -2589,13 +2594,6 @@ public:
   /// into the address of a local variable.  In such a case, it's quite
   /// reasonable to just ignore the returned alignment when it isn't from an
   /// explicit source.
-  /// Emits `pointer +/- index` for the pointer arithmetic expression \p expr.
-  mlir::Value emitPointerArithmetic(const BinaryOperator *expr,
-                                    const Expr *pointerOperand,
-                                    mlir::Value pointer,
-                                    const Expr *indexOperand, mlir::Value index,
-                                    bool isSubtraction);
-
   Address emitPointerWithAlignment(const clang::Expr *expr,
                                    LValueBaseInfo *baseInfo = nullptr,
                                    TBAAAccessInfo *tbaaInfo = nullptr);
