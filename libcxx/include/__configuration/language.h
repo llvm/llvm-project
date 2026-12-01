@@ -18,24 +18,26 @@
 
 // NOLINTBEGIN(libcpp-cpp-version-check)
 #ifdef __cplusplus
-#  if __cplusplus < 201103L
-#    define _LIBCPP_CXX03_LANG
-#  endif
-#  if __cplusplus <= 201103L
-#    define _LIBCPP_STD_VER 11
-#  elif __cplusplus <= 201402L
-#    define _LIBCPP_STD_VER 14
-#  elif __cplusplus <= 201703L
-#    define _LIBCPP_STD_VER 17
-#  elif __cplusplus <= 202002L
-#    define _LIBCPP_STD_VER 20
-#  elif __cplusplus <= 202302L
-#    define _LIBCPP_STD_VER 23
-#  elif __cplusplus <= 202603L
-#    define _LIBCPP_STD_VER 26
-#  else
+#  ifndef _LIBCPP_STD_VER
+#    if __cplusplus < 201103L
+#      define _LIBCPP_CXX03_LANG
+#    endif
+#    if __cplusplus <= 201103L
+#      define _LIBCPP_STD_VER 11
+#    elif __cplusplus <= 201402L
+#      define _LIBCPP_STD_VER 14
+#    elif __cplusplus <= 201703L
+#      define _LIBCPP_STD_VER 17
+#    elif __cplusplus <= 202002L
+#      define _LIBCPP_STD_VER 20
+#    elif __cplusplus <= 202302L
+#      define _LIBCPP_STD_VER 23
+#    elif __cplusplus <= 202603L
+#      define _LIBCPP_STD_VER 26
+#    else
 // Expected release year of the next C++ standard
-#    define _LIBCPP_STD_VER 29
+#      define _LIBCPP_STD_VER 29
+#    endif
 #  endif
 #endif // __cplusplus
 // NOLINTEND(libcpp-cpp-version-check)
