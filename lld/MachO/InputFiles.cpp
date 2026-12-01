@@ -2258,7 +2258,7 @@ void DylibFile::scan() {
 void DylibFile::registerExports() {
   for (const PendingExport &e : pendingExports)
     e.owner->symbols[e.ownerIndex] =
-        symtab->addDylib(e.name.val(), e.file, e.isWeakDef, e.isTlv);
+        symtab->addDylib(e.name, e.file, e.isWeakDef, e.isTlv);
   pendingExports = {};
 }
 
