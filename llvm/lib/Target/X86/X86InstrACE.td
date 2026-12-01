@@ -215,7 +215,7 @@ let Predicates = [HasACEV1, In64BitMode] in {
 // BSRINIT - Initialize Block Scale Register
 let SchedRW = [WriteSystem], hasSideEffects = 1, Defs = [BSR0] in {
   def BSRINIT : I<0x49, MRM_C0, (outs), (ins),
-                  "bsrinit\t{%bsr0|bsr0}", []>,
+                  "bsrinit", []>,
                   VEX, XD, T8, REX_W;
 }
 

@@ -1,8 +1,8 @@
 // RUN: llvm-mc -triple x86_64-unknown-unknown -mattr=+acev1 -show-encoding %s | FileCheck %s
 
-// CHECK: bsrinit %bsr0
+// CHECK: bsrinit
 // CHECK: encoding: [0xc4,0xe2,0xfb,0x49,0xc0]
-          bsrinit %bsr0
+          bsrinit
 
 // CHECK: bsrmovf %zmm2, %zmm1, %bsr0
 // CHECK: encoding: [0x62,0xf6,0xf4,0x48,0x95,0xc2]
