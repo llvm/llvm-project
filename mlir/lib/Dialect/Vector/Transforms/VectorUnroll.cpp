@@ -159,25 +159,59 @@ checkSupportedMaskedTransferUnrolling(TransferOpTy xferOp,
         xferOp, "masked transfer with a vector element type");
   if (xferOp.getVectorType().isScalable())
     return rewriter.notifyMatchFailure(xferOp, "masked scalable transfer");
-  // The mask has one dim per non-broadcast vector dim (see
-  // inferTransferOpMaskType). A fully broadcast transfer has a single-element
-  // mask that does not correspond to any vector dim.
-  AffineMap maskMap =
-      inversePermutation(compressUnusedDims(xferOp.getPermutationMap()));
-  if (!maskMap || maskMap.getNumResults() == 0)
-    return rewriter.notifyMatchFailure(
-        xferOp, "masked transfer without a dim-wise mask");
   return success();
 }
 
 /// Wrap `tiledXferOp`, the new transfer for the tile of `xferOp` at `offsets`
 /// with shape `sizes`, in a vector.mask with the matching tile of `maskingOp`'s
 /// mask (and passthru, if any). `maskingOp` is the vector.mask around the
-/// original transfer; `tiledXferOp` is created outside of it. The mask is
-/// indexed by the non-broadcast vector dims in the order of the source dims, so
-/// its tile is found by mapping the vector tile through the inverse of the
-/// permutation map, as in inferTransferOpMaskType. Return `tiledXferOp` itself
-/// if `maskingOp` is null.
+/// original transfer; `tiledXferOp` is created outside of it. Return
+/// `tiledXferOp` itself if `maskingOp` is null.
+///
+/// The mask applies to the source, before any permutation or broadcast of a
+/// transfer_read and after the permutation of a transfer_write (see the op
+/// docs), so it is indexed by the source dims that are accessed (see
+/// inferTransferOpMaskType), while `offsets` and `sizes` are in vector
+/// coordinates. `maskMap` translates the latter into the former. E.g., with
+/// 2x2 tiles:
+///
+/// ```mlir
+/// vector.mask %m { vector.transfer_read %src[%i, %j], %pad
+///     { permutation_map = affine_map<(d0, d1) -> (d1, d0)> }
+///     : memref<2x4xf32>, vector<4x2xf32> }
+///     : vector<2x4xi1> -> vector<4x2xf32>
+/// ```
+///
+/// source (2 rows, 4 cols):
+/// ```
+///           col 0  col 1 | col 2  col 3
+///   row 0     a      b   |   c      d
+///   row 1     e      f   |   g      h
+///              tile 0    |    tile 1
+/// ```
+///
+/// vector (4 rows, 2 cols), i.e., the source transposed:
+/// ```
+///           col 0  col 1
+///   row 0     a      e      tile 0
+///   row 1     b      f      tile 0
+///   row 2     c      g      tile 1
+///   row 3     d      h      tile 1
+/// ```
+///
+/// mask (2 rows, 4 cols), same shape as the source, one bit per element:
+/// ```
+///           col 0  col 1 | col 2  col 3
+///   row 0   bit_a  bit_b | bit_c  bit_d
+///   row 1   bit_e  bit_f | bit_g  bit_h
+/// ```
+///
+/// The tile `c d g h` is at [2, 0] in the vector but at [0, 2] in the source,
+/// so it reads `%src[%i, %j + 2]` and uses the mask tile at [0, 2]. With a
+/// broadcast map, e.g., (d0, d1) -> (0, d1), the vector dim 0 has no mask dim,
+/// so the tile at [i, j] uses the mask tile at [j]. A fully broadcast read has
+/// a single-element mask and no mask dims, so every tile uses the whole mask.
+/// The passthru has the vector's shape, so it is sliced at `offsets`.
 template <typename TransferOpTy>
 static Operation *maskTile(PatternRewriter &rewriter, Location loc,
                            Operation *tiledXferOp, TransferOpTy xferOp,
@@ -187,6 +221,7 @@ static Operation *maskTile(PatternRewriter &rewriter, Location loc,
     return tiledXferOp;
   AffineMap maskMap =
       inversePermutation(compressUnusedDims(xferOp.getPermutationMap()));
+  assert(maskMap && "transfer permutation map is not invertible");
   SmallVector<int64_t> maskOffsets = maskMap.compose(offsets);
   SmallVector<int64_t> maskSizes = maskMap.compose(sizes);
   SmallVector<int64_t> maskStrides(maskOffsets.size(), 1);
