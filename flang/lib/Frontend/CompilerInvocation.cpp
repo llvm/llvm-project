@@ -1868,10 +1868,10 @@ bool CompilerInvocation::createFromArgs(
       invoc.getDiagnosticOpts().Remarks.push_back(a->getValue());
   }
 
-  // -fcheck-already-allocated is the default.
+  // -fno-check-already-allocated is the default.
   invoc.loweringOpts.setCheckAlreadyAllocated(args.hasFlag(
       clang::options::OPT_fcheck_already_allocated,
-      clang::options::OPT_fno_check_already_allocated, /*default=*/true));
+      clang::options::OPT_fno_check_already_allocated, /*default=*/false));
 
   // -frealloc-lhs is the default.
   if (!args.hasFlag(clang::options::OPT_frealloc_lhs,

@@ -1,20 +1,28 @@
-! RUN: bbc -emit-hlfir %s -o - | FileCheck %s
+! RUN: bbc -emit-hlfir %s -o - | FileCheck %s --check-prefixes=ALL,OFF
+! RUN: bbc -emit-hlfir -fcheck-already-allocated %s -o - | FileCheck %s --check-prefixes=ALL,ON
+! RUN: bbc -emit-hlfir -fcheck-already-allocated=false %s -o - | FileCheck %s --check-prefixes=ALL,OFF
+! RUN: %flang_fc1 -emit-hlfir %s -o - | FileCheck %s --check-prefixes=ALL,OFF
+! RUN: %flang_fc1 -emit-hlfir -fcheck-already-allocated %s -o - | FileCheck %s --check-prefixes=ALL,ON
+! RUN: %flang_fc1 -emit-hlfir -fno-check-already-allocated %s -o - | FileCheck %s --check-prefixes=ALL,OFF
 
 ! Verify that the inlined allocation path checks the allocation status before
-! allocating. The check is on by default. See
-! allocate-already-allocated-disabled.f90 for -fno-check-already-allocated.
+! allocating when -fcheck-already-allocated is given. The check is off by
+! default, which is also what -fno-check-already-allocated selects.
 
-! CHECK-LABEL: func.func @_QPallocate_twice()
+! ALL-LABEL: func.func @_QPallocate_twice()
 subroutine allocate_twice()
   integer, allocatable :: array(:)
 
-  ! CHECK: %[[IS_NOT_ALLOCATED_1:.*]] = arith.cmpi eq
-  ! CHECK: fir.assert %[[IS_NOT_ALLOCATED_1]], status, "The object 'array' is already allocated"
-  ! CHECK: fir.allocmem
+  ! ON: %[[IS_NOT_ALLOCATED_1:.*]] = arith.cmpi eq
+  ! ON: fir.assert %[[IS_NOT_ALLOCATED_1]], status, "The object 'array' is already allocated"
+  ! OFF-NOT: fir.assert
+  ! ALL: fir.allocmem
   allocate(array(5))
 
-  ! CHECK: %[[IS_NOT_ALLOCATED_2:.*]] = arith.cmpi eq
-  ! CHECK: fir.assert %[[IS_NOT_ALLOCATED_2]], status, "The object 'array' is already allocated"
-  ! CHECK: fir.allocmem
+  ! ON: %[[IS_NOT_ALLOCATED_2:.*]] = arith.cmpi eq
+  ! ON: fir.assert %[[IS_NOT_ALLOCATED_2]], status, "The object 'array' is already allocated"
+  ! OFF-NOT: fir.assert
+  ! ALL: fir.allocmem
   allocate(array(8))
+  ! OFF-NOT: fir.assert
 end subroutine
