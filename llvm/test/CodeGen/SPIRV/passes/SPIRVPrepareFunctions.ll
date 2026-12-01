@@ -2,6 +2,9 @@
 
 @fp = global ptr addrspace(4) @callback
 ; CHECK: @fp = global ptr addrspace(4) @callback
+; CHECK-DAG: @[[#MEMSET_ZERO0:]] = internal addrspace(2) constant [4 x i8] zeroinitializer, align 4
+; CHECK-DAG: @[[#MEMSET_ZERO1:]] = internal addrspace(2) constant [4 x i8] zeroinitializer, align 8
+; CHECK-DAG: @[[#MEMSET_VAL:]] = internal addrspace(2) constant [3 x i8] c"\15\15\15", align 4
 
 ; @llvm.bswap.* is replaced with a call to a SPIR-V helper function whose
 ; body implements the byte-swap with shifts/masks/ors.
@@ -33,6 +36,21 @@ define i32 @fshr_i32(i32 %a, i32 %b, i32 %c) {
 define void @memset_attrs(ptr %p, i8 %v, i32 %n) {
 ; CHECK-LABEL: define void @memset_attrs(
   call void @llvm.memset.p0.i32(ptr nocapture writeonly %p, i8 %v, i32 %n, i1 false)
+  ret void
+}
+
+; Constant-value, constant-length memset and memset.inline are lowered to
+; UniformConstant globals + memcpy, and zero-sized memsets are erased.
+define void @const_memset(ptr %p, ptr %q) {
+; CHECK-LABEL: define void @const_memset(
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p2.i32(ptr align 4 %p, ptr addrspace(2) align 4 @[[#MEMSET_ZERO0]], i32 4, i1 false)
+; CHECK-NEXT:    call void @llvm.memcpy.inline.p0.p2.i32(ptr align 8 %q, ptr addrspace(2) align 8 @[[#MEMSET_ZERO1]], i32 4, i1 false)
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p2.i32(ptr align 4 %p, ptr addrspace(2) align 4 @[[#MEMSET_VAL]], i32 3, i1 true)
+; CHECK-NEXT:    ret void
+  call void @llvm.memset.p0.i32(ptr align 4 %p, i8 0, i32 4, i1 false)
+  call void @llvm.memset.inline.p0.i32(ptr align 8 %q, i8 0, i32 4, i1 false)
+  call void @llvm.memset.p0.i32(ptr align 4 %p, i8 21, i32 3, i1 true)
+  call void @llvm.memset.p0.i32(ptr align 4 %p, i8 21, i32 0, i1 false)
   ret void
 }
 
@@ -81,6 +99,7 @@ define void @caller() {
 ; CHECK-SAME:    ptr writeonly {{.*}}captures(none) %dest,
 
 declare void @llvm.memset.p0.i32(ptr nocapture writeonly, i8, i32, i1)
+declare void @llvm.memset.inline.p0.i32(ptr nocapture writeonly, i8, i32, i1)
 declare i32 @llvm.bswap.i32(i32)
 declare i32 @llvm.fshl.i32(i32, i32, i32)
 declare i32 @llvm.fshr.i32(i32, i32, i32)

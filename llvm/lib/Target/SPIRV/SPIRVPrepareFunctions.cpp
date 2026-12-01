@@ -117,16 +117,57 @@ static Function *getOrCreateFunction(Module *M, Type *RetTy,
   return NewF;
 }
 
+static bool lowerConstMemSet(MemSetInst *MSI) {
+  auto *LenCI = dyn_cast<ConstantInt>(MSI->getLength());
+  if (!LenCI)
+    return false;
+
+  uint8_t Val = 0;
+  if (auto *ValCI = dyn_cast<ConstantInt>(MSI->getValue()))
+    Val = static_cast<uint8_t>(ValCI->getZExtValue());
+  else if (!isa<UndefValue>(MSI->getValue()))
+    return false;
+
+  uint64_t Num = LenCI->getZExtValue();
+  // Zero-sized memset is a no-op.
+  if (Num == 0) {
+    MSI->eraseFromParent();
+    return true;
+  }
+
+  Module &M = *MSI->getModule();
+  LLVMContext &Ctx = M.getContext();
+  MaybeAlign DstAlign = MSI->getDestAlign();
+
+  Type *I8Ty = Type::getInt8Ty(Ctx);
+  ArrayType *ArrTy = ArrayType::get(I8Ty, Num);
+  Constant *Init;
+  if (Val == 0) {
+    Init = ConstantAggregateZero::get(ArrTy);
+  } else {
+    std::vector<uint8_t> Data(Num, Val);
+    Init = ConstantDataArray::get(Ctx, Data);
+  }
+  auto *GV = new GlobalVariable(
+      M, ArrTy, /*IsConstant=*/true, GlobalValue::InternalLinkage, Init, "",
+      nullptr, GlobalValue::NotThreadLocal,
+      storageClassToAddressSpace(SPIRV::StorageClass::UniformConstant));
+  if (DstAlign)
+    GV->setAlignment(*DstAlign);
+
+  IRBuilder<> IRB(MSI);
+  if (MSI->getIntrinsicID() == Intrinsic::memset_inline)
+    IRB.CreateMemCpyInline(MSI->getRawDest(), DstAlign, GV, DstAlign, LenCI,
+                           MSI->isVolatile());
+  else
+    IRB.CreateMemCpy(MSI->getRawDest(), DstAlign, GV, DstAlign, LenCI,
+                     MSI->isVolatile());
+  MSI->eraseFromParent();
+  return true;
+}
+
 static bool lowerIntrinsicToFunction(IntrinsicInst *Intrinsic,
                                      const TargetTransformInfo &TTI) {
-  // For @llvm.memset.* intrinsic cases with constant value and length arguments
-  // are emulated via "storing" a constant array to the destination. For other
-  // cases we wrap the intrinsic in @spirv.llvm_memset_* function and expand the
-  // intrinsic to a loop via expandMemSetAsLoop().
-  if (auto *MSI = dyn_cast<MemSetInst>(Intrinsic))
-    if (isa<Constant>(MSI->getValue()) && isa<ConstantInt>(MSI->getLength()))
-      return false; // It is handled later using OpCopyMemorySized.
-
   // An intrinsic with a metadata argument has no SPIR-V lowering and can't be
   // turned into a function.
   if (any_of(Intrinsic->args(), IsaPred<MetadataAsValue>)) {
@@ -161,7 +202,8 @@ static bool lowerIntrinsicToFunction(IntrinsicInst *Intrinsic,
   F->setAttributes(Intrinsic->getAttributes());
 
   switch (IntrinsicID) {
-  case Intrinsic::memset: {
+  case Intrinsic::memset:
+  case Intrinsic::memset_inline: {
     auto *MSI = static_cast<MemSetInst *>(Intrinsic);
     Argument *Dest = F->getArg(0);
     Argument *Val = F->getArg(1);
@@ -598,6 +640,12 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
         continue;
       switch (II->getIntrinsicID()) {
       case Intrinsic::memset:
+      case Intrinsic::memset_inline:
+        if (!lowerConstMemSet(cast<MemSetInst>(II)))
+          Changed |= lowerIntrinsicToFunction(II, TTI);
+        else
+          Changed = true;
+        break;
       case Intrinsic::bswap:
         Changed |= lowerIntrinsicToFunction(II, TTI);
         break;
