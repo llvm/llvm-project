@@ -18,7 +18,6 @@
 #define CLANG_CIR_DIALECT_ANALYSIS_CIRFUNCTIONEXITANALYSIS_H
 
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
-#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
 
 namespace mlir {
@@ -51,12 +50,11 @@ struct FunctionExitResult {
   FunctionExitKind kind = FunctionExitKind::Unknown;
 };
 
-/// analyzeFunctionExits over the definitions `filter` accepts (all if null), in
-/// parallel when allowed: `filter` may run concurrently. In module order.
+/// analyzeFunctionExits over the module's definitions, in parallel when
+/// allowed. In module order.
 /// Each result is also an analysis remark in the "function-exit" category.
 llvm::SmallVector<FunctionExitResult>
-analyzeFunctionExits(mlir::ModuleOp module,
-                     llvm::function_ref<bool(cir::FuncOp)> filter = nullptr);
+analyzeFunctionExits(mlir::ModuleOp module);
 
 } // namespace cir
 
