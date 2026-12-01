@@ -24,26 +24,6 @@ DECLARE_REAL(void *, memmove, void *to, const void *from, SIZE_T size)
 
 namespace __asan {
 
-// Return true if we can quickly decide that the region is unpoisoned.
-// We assume that a redzone is at least 16 bytes.
-static inline bool QuickCheckForUnpoisonedRegion(uptr beg, uptr size) {
-  if (UNLIKELY(size == 0 || size > sizeof(uptr) * ASAN_SHADOW_GRANULARITY))
-    return !size;
-
-  uptr last = beg + size - 1;
-  uptr shadow_first = MEM_TO_SHADOW(beg);
-  uptr shadow_last = MEM_TO_SHADOW(last);
-  uptr uptr_first = RoundDownTo(shadow_first, sizeof(uptr));
-  uptr uptr_last = RoundDownTo(shadow_last, sizeof(uptr));
-  if (LIKELY(((*reinterpret_cast<const uptr *>(uptr_first) |
-               *reinterpret_cast<const uptr *>(uptr_last)) == 0)))
-    return true;
-  u8 shadow = AddressIsPoisoned(last);
-  for (; shadow_first < shadow_last; ++shadow_first)
-    shadow |= *((u8 *)shadow_first);
-  return !shadow;
-}
-
 struct AsanInterceptorContext {
   const char *interceptor_name;
 };
@@ -62,7 +42,7 @@ struct AsanInterceptorContext {
       GET_STACK_TRACE_FATAL_HERE;                                          \
       ReportStringFunctionSizeOverflow(__offset, __size, isWrite, &stack); \
     }                                                                      \
-    if (UNLIKELY(!QuickCheckForUnpoisonedRegion(__offset, __size)) &&      \
+    if (UNLIKELY(!FastCheckForUnpoisonedRegion(__offset, __size)) &&       \
         (__bad = __asan_region_is_poisoned(__offset, __size))) {           \
       AsanInterceptorContext* _ctx = (AsanInterceptorContext*)ctx;         \
       bool suppressed = false;                                             \
