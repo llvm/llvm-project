@@ -238,6 +238,9 @@ struct OMPInformationCache : public InformationCache {
     /// The name of the ICV.
     StringRef Name;
 
+    /// Environment variable associated with this ICV.
+    StringRef EnvVarName;
+
     /// Initial value kind.
     ICVInitValue InitKind;
 
@@ -259,6 +262,9 @@ struct OMPInformationCache : public InformationCache {
 
     /// The name of the function.
     StringRef Name;
+
+    /// Flag to indicate a variadic function.
+    bool IsVarArg;
 
     /// The argument types of the function.
     SmallVector<Type *, 8> ArgumentTypes;
@@ -378,6 +384,7 @@ struct OMPInformationCache : public InformationCache {
     ICV.Name = _Name;                                                          \
     ICV.Kind = Enum;                                                           \
     ICV.InitKind = Init;                                                       \
+    ICV.EnvVarName = _EnvVarName;                                              \
     switch (ICV.InitKind) {                                                    \
     case ICV_IMPLEMENTATION_DEFINED:                                           \
       ICV.InitValue = nullptr;                                                 \
@@ -570,6 +577,7 @@ struct OMPInformationCache : public InformationCache {
       auto &RFI = RFIs[_Enum];                                                 \
       RFI.Kind = _Enum;                                                        \
       RFI.Name = _Name;                                                        \
+      RFI.IsVarArg = _IsVarArg;                                                \
       RFI.ArgumentTypes = std::move(ArgsTypes);                                \
       RFI.Declaration = F;                                                     \
       unsigned NumUses = collectUses(RFI);                                     \
