@@ -389,6 +389,12 @@ struct __reduce;
 //                       _Tp __init, _BinaryOperation __op) const noexcept;
 
 template <class _Backend, class _ExecutionPolicy>
+struct __remove;
+// template <class _Policy, class _ForwardIterator, class _Tp>
+// optional<_ForwardIterator>
+// operator()(_Policy&&, _ForwardIterator __first, _ForwardIterator __last, const _Tp& __value) const noexcept;
+
+template <class _Backend, class _ExecutionPolicy>
 struct __remove_copy;
 // template <class _Policy, class _ForwardIterator, class _ForwardOutIterator, class _Tp>
 // optional<_ForwardOutIterator>

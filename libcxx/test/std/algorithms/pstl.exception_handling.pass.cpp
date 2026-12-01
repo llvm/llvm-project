@@ -471,6 +471,9 @@ int main(int, char**) {
       {
         auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
 
+        // remove(first, last, val)
+        assert_non_throwing([=, &policy] { (void)std::remove(policy, std::move(first1), std::move(last1), val); });
+
         // remove_copy(first, last, dest, val)
         assert_non_throwing([=, &policy] {
           (void)std::remove_copy(policy, std::move(first1), std::move(last1), std::move(dest), val);
