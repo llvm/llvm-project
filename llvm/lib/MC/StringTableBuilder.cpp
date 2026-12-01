@@ -93,8 +93,9 @@ struct TailEntry {
 };
 } // namespace
 
-// Return the 8 characters ending Pos characters from the end of a string, the
-// last one in the most significant byte. Missing characters are 0.
+// Return the 8 characters ending Pos characters from the end of a string as a
+// little-endian integer, so comparing keys compares the reversed strings.
+// Missing characters are 0.
 static uint64_t tailKey(const char *Data, size_t Len, size_t Pos) {
   if (Pos >= Len)
     return 0;
@@ -137,8 +138,8 @@ tailcall:
     llvm::sort(Vec, [](const TailEntry &A, const TailEntry &B) {
       return A.Key > B.Key;
     });
-    // Keys represent characters past the end as 0, like NUL characters, so
-    // keys of strings that differ only in leading NULs stay 0.
+    // A zero maximum key means every key is 0: the strings have run out of
+    // characters or have only NULs left, so recursing would not terminate.
     if (Vec[0].Key) {
       size_t I = 0;
       for (size_t J = 1; J != Vec.size(); ++J) {
@@ -147,6 +148,7 @@ tailcall:
           I = J;
         }
       }
+      // multikeySort(Vec.slice(I), Pos + 8), but with tail call optimization.
       Vec = Vec.slice(I);
       Pos += 8;
       goto tailcall;
@@ -185,10 +187,10 @@ void StringTableBuilder::finalizeStringTable(bool Optimize) {
                  });
     }
     std::vector<TailEntry> Entries(Strings.size());
-    for (auto [I, P] : enumerate(Strings)) {
+    for (auto [Idx, P] : enumerate(Strings)) {
       StringRef S = P->first.val();
       assert(S.size() <= UINT32_MAX);
-      Entries[I] = {0, S.data(), uint32_t(S.size()), uint32_t(I)};
+      Entries[Idx] = {0, S.data(), uint32_t(S.size()), uint32_t(Idx)};
     }
 
     size_t RangeBegin = 0;
