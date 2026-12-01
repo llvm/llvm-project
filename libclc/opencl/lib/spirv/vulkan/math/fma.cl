@@ -20,7 +20,6 @@
 
 #ifdef cl_khr_fp16
 #pragma OPENCL EXTENSION cl_khr_fp16 : enable
-#pragma OPENCL FP_CONTRACT OFF
 
 // Compute exact single-rounded fp16 FMA in fp32 using Knuth's TwoSum and
 // round-to-odd (RTO) to avoid double rounding when converting back to fp16.
@@ -36,6 +35,7 @@
 // (s_bits & 1) == 0, nudging |s| by 1 fp32 ULP in the direction of e ensures
 // the final fp32 -> fp16 conversion produces the exact single-rounded result.
 _CLC_OVERLOAD _CLC_DEF half fma(half a, half b, half c) {
+#pragma OPENCL FP_CONTRACT OFF
   float a32 = (float)a;
   float b32 = (float)b;
   float c32 = (float)c;
