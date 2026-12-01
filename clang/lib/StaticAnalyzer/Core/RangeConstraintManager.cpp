@@ -1215,6 +1215,8 @@ template <class HeadTy, class SecondTy, class... RestTy>
   return intersect(F, Second, Tail...);
 }
 
+using SymbolRangeMap = llvm::DenseMap<SymbolRef, RangeSet>;
+
 //===----------------------------------------------------------------------===//
 //                           Symbolic reasoning logic
 //===----------------------------------------------------------------------===//
@@ -1229,8 +1231,8 @@ class SymbolicRangeInferrer
 public:
   template <class SourceType>
   static RangeSet inferRange(RangeSet::Factory &F, ProgramStateRef State,
-                             SourceType Origin) {
-    SymbolicRangeInferrer Inferrer(F, State);
+                             SourceType Origin, SymbolRangeMap &Cache) {
+    SymbolicRangeInferrer Inferrer(F, State, Cache);
     return Inferrer.infer(Origin);
   }
 
@@ -1282,8 +1284,10 @@ public:
   }
 
 private:
-  SymbolicRangeInferrer(RangeSet::Factory &F, ProgramStateRef S)
-      : ValueFactory(F.getValueFactory()), RangeFactory(F), State(S) {}
+  SymbolicRangeInferrer(RangeSet::Factory &F, ProgramStateRef S,
+                        SymbolRangeMap &C)
+      : ValueFactory(F.getValueFactory()), RangeFactory(F), State(S), Cache(C) {
+  }
 
   /// Infer range information from the given integer constant.
   ///
@@ -1307,13 +1311,21 @@ private:
   }
 
   RangeSet infer(SymbolRef Sym) {
-    return intersect(RangeFactory,
-                     // Of course, we should take the constraint directly
-                     // associated with this symbol into consideration.
-                     getConstraint(State, Sym),
-                     // Apart from the Sym itself, we can infer quite a lot if
-                     // we look into subexpressions of Sym.
-                     Visit(Sym));
+    if (auto It = Cache.find(Sym); It != Cache.end())
+      return It->second;
+
+    RangeSet Result = intersect(RangeFactory,
+                                // Of course, we should take the constraint
+                                // directly associated with this symbol into
+                                // consideration.
+                                getConstraint(State, Sym),
+                                // Apart from the Sym itself, we can infer quite
+                                // a lot if we look into subexpressions of Sym.
+                                Visit(Sym));
+
+    [[maybe_unused]] bool Inserted = Cache.try_emplace(Sym, Result).second;
+    assert(Inserted);
+    return Result;
   }
 
   RangeSet infer(EquivalenceClass Class) {
@@ -1692,6 +1704,7 @@ private:
   BasicValueFactory &ValueFactory;
   RangeSet::Factory &RangeFactory;
   ProgramStateRef State;
+  SymbolRangeMap &Cache;
 };
 
 //===----------------------------------------------------------------------===//
@@ -2050,6 +2063,12 @@ public:
 private:
   mutable RangeSet::Factory F;
 
+  /// Ranges memoized for the state queried last. The ProgramStateRef keeps it
+  /// alive, so this manager must be destroyed before the state set (see the
+  /// member order in ProgramStateManager).
+  mutable ProgramStateRef RangeCacheState;
+  mutable SymbolRangeMap RangeCache;
+
   RangeSet getRange(ProgramStateRef State, SymbolRef Sym) const;
   ProgramStateRef setRange(ProgramStateRef State, SymbolRef Sym,
                            RangeSet Range);
@@ -2244,8 +2263,9 @@ private:
       Constraints = CF.add(Constraints, Class, NewConstraint);
 
       for (EquivalenceClass DisequalClass : Class.getDisequalClasses(State)) {
+        SymbolRangeMap DiscardedCache;
         RangeSet UpdatedConstraint = SymbolicRangeInferrer::inferRange(
-            RangeFactory, State, DisequalClass);
+            RangeFactory, State, DisequalClass, DiscardedCache);
 
         UpdatedConstraint = RangeFactory.deletePoint(UpdatedConstraint, *Point);
 
@@ -2662,9 +2682,9 @@ inline bool EquivalenceClass::addToDisequalityInfo(
   //    At the same time, the same logic does not apply to ranges.
   if (const RangeSet *SecondConstraint = Constraints.lookup(Second))
     if (const llvm::APSInt *Point = SecondConstraint->getConcreteValue()) {
-
+      SymbolRangeMap DiscardedCache;
       RangeSet FirstConstraint = SymbolicRangeInferrer::inferRange(
-          RF, State, First.getRepresentativeSymbol());
+          RF, State, First.getRepresentativeSymbol(), DiscardedCache);
 
       FirstConstraint = RF.deletePoint(FirstConstraint, *Point);
 
@@ -3125,7 +3145,11 @@ RangeConstraintManager::removeDeadBindings(ProgramStateRef State,
 
 RangeSet RangeConstraintManager::getRange(ProgramStateRef State,
                                           SymbolRef Sym) const {
-  return SymbolicRangeInferrer::inferRange(F, State, Sym);
+  if (RangeCacheState != State) {
+    RangeCache.clear();
+    RangeCacheState = State;
+  }
+  return SymbolicRangeInferrer::inferRange(F, State, Sym, RangeCache);
 }
 
 ProgramStateRef RangeConstraintManager::setRange(ProgramStateRef State,

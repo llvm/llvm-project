@@ -312,15 +312,6 @@ static DebugLoc getDebugLocFromInstOrOperands(Instruction *I) {
 
 namespace llvm {
 
-/// Return the runtime value for VF.
-Value *getRuntimeVF(IRBuilderBase &B, Type *Ty, ElementCount VF) {
-  return B.CreateElementCount(Ty, VF);
-}
-
-} // end namespace llvm
-
-namespace llvm {
-
 // Loop vectorization cost-model hints how the epilogue/tail loop should be
 // lowered.
 enum EpilogueLowering {
