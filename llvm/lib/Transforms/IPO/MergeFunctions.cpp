@@ -1134,6 +1134,12 @@ void MergeFunctions::mergeTwoFunctions(Function *F, Function *G) {
     copyMetadataIfPresent(F, NewF, "callgraph");
     removeUsers(F);
     F->replaceAllUsesWith(NewF);
+    // After we replace uses of F with NewF, the address of F becomes
+    // insignificant, so mark it unnamed_addr. We can mark it unnamed_addr
+    // rather than local_unnamed_addr as we give it private linkage later, so
+    // nothing else in the program can reference it. This allows other functions
+    // that could be merged with F to use aliases rather than requiring a thunk.
+    F->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
 
     // If G or NewF are (weak|linkonce)_odr, update all callers to call the
     // thunk.
