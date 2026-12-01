@@ -3694,7 +3694,18 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
     case Intrinsic::maximum:
     case Intrinsic::minimum:
     case Intrinsic::maximumnum:
-    case Intrinsic::minimumnum:
+    case Intrinsic::minimumnum: {
+      if (!IsOp0Undef && !IsOp1Undef)
+        break;
+      Constant *Other = Operands[IsOp0Undef ? 1 : 0];
+      if (auto *CFP = dyn_cast<ConstantFP>(Other)) {
+        const APFloat &V = CFP->getValueAPF();
+        // Fold as min(v, v) to quiet NaNs and flush denormals if necessary.
+        return tryFoldFPConst(Ty, FPOp::MinimumNum, {V, V}, Call, CtxF);
+      }
+      return Other;
+    }
+
     case Intrinsic::nvvm_fmax_d:
     case Intrinsic::nvvm_fmin_d:
       // If one argument is undef, return the other argument.
