@@ -934,7 +934,11 @@ void t35(int i) {
 // A _Complex output with a register constraint is returned by value as an
 // integer of the same size.
 //      CIR: cir.func{{.*}}@t36
-//      CIR: {"" "=r,~{dirflag},~{fpsr},~{flags}"})
+//      CIR: %[[C:.*]] = cir.alloca "c"{{.*}} : !cir.ptr<!cir.complex<!cir.float>>
+//      CIR: %[[RES:.*]] = cir.asm(x86_att,
+//      CIR: {"" "=r,~{dirflag},~{fpsr},~{flags}"}) -> !u64i
+//      CIR: %[[ADDR:.*]] = cir.cast bitcast %[[C]] : !cir.ptr<!cir.complex<!cir.float>> -> !cir.ptr<!u64i>
+//      CIR: cir.store{{.*}} %[[RES]], %[[ADDR]] : !u64i, !cir.ptr<!u64i>
 // LLVM: define{{.*}}@t36
 // LLVM: call i64 asm "", "=r,~{dirflag},~{fpsr},~{flags}"()
 void t36(void) {
@@ -971,4 +975,23 @@ void t38(_Complex double *p) {
 // LLVM: call i64 asm "", "=r,0,~{dirflag},~{fpsr},~{flags}"(i64
 void t39(_Complex float *p, int x) {
   __asm__("" : "=r"(*p) : "0"(x));
+}
+
+// A "+r" _Complex double is tied to its own output, so a 128-bit input is
+// loaded by value and the i128 result is stored back through the same address.
+//      CIR: cir.func{{.*}}@t40
+//      CIR: %[[P:.*]] = cir.load{{.*}} : !cir.ptr<!cir.ptr<!cir.complex<!cir.double>>>, !cir.ptr<!cir.complex<!cir.double>>
+//      CIR: %[[IN_ADDR:.*]] = cir.cast bitcast %[[P]] : !cir.ptr<!cir.complex<!cir.double>> -> !cir.ptr<!u128i>
+//      CIR: %[[IN:.*]] = cir.load{{.*}} %[[IN_ADDR]] : !cir.ptr<!u128i>, !u128i
+//      CIR: %[[RES:.*]] = cir.asm(x86_att,
+//      CIR: in_out = [%[[IN]] : !u128i],
+//      CIR: {"" "=r,0,~{dirflag},~{fpsr},~{flags}"}) -> !u128i
+//      CIR: %[[OUT_ADDR:.*]] = cir.cast bitcast %[[P]] : !cir.ptr<!cir.complex<!cir.double>> -> !cir.ptr<!u128i>
+//      CIR: cir.store{{.*}} %[[RES]], %[[OUT_ADDR]] : !u128i, !cir.ptr<!u128i>
+// LLVM: define{{.*}}@t40
+// LLVM: %[[IN:.*]] = load i128, ptr %[[P:.*]], align 8
+// LLVM: %[[RES:.*]] = call i128 asm "", "=r,0,~{dirflag},~{fpsr},~{flags}"(i128 %[[IN]])
+// LLVM: store i128 %[[RES]], ptr %[[P]], align 8
+void t40(_Complex double *p) {
+  __asm__("" : "+r"(*p));
 }

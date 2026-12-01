@@ -358,7 +358,7 @@ mlir::LogicalResult CIRGenFunction::emitAsmStmt(const AsmStmt &s) {
       const bool requiresCast =
           info.allowsRegister() &&
           (cgm.getTargetCIRGenInfo().isScalarizableAsmOperand(*this, ty) ||
-           isa<cir::RecordType, cir::ArrayType, cir::ComplexType>(ty));
+           !hasScalarEvaluationKind(qty));
 
       resultTruncRegTypes.push_back(ty);
       resultTypeRequiresCast.push_back(requiresCast);
@@ -496,7 +496,7 @@ mlir::LogicalResult CIRGenFunction::emitAsmStmt(const AsmStmt &s) {
         // A struct or _Complex output is returned as an integer of its size,
         // so that's the type to extend the input to.
         mlir::Type outputTy = convertType(outputType);
-        if (isa<cir::RecordType, cir::ArrayType, cir::ComplexType>(outputTy))
+        if (!hasScalarEvaluationKind(outputType))
           outputTy = cir::IntType::get(&getMLIRContext(),
                                        getContext().getTypeSize(outputType),
                                        /*isSigned=*/false);
