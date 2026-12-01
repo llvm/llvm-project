@@ -246,9 +246,9 @@ static const char *addCompDirArg(const ArgList &Args, ArgStringList &CmdArgs,
     else
       return nullptr;
   }
+  assert(CC1Flag.ends_with("="));
   CmdArgs.push_back(Args.MakeArgString(Twine(CC1Flag) + CompDir));
-  StringRef Path(CmdArgs.back());
-  return Path.substr(Path.find('=') + 1).data();
+  return CmdArgs.back() + CC1Flag.size();
 }
 
 static void addDebugObjectName(const ArgList &Args, ArgStringList &CmdArgs,
