@@ -425,25 +425,28 @@ private:
   unsigned SPIRVLastAssignedInputSemanticLocation = 0;
   unsigned SPIRVLastAssignedOutputSemanticLocation = 0;
 
-  // SPIR-V combines all SV_CullDistance semantics of an entry point input or
-  // output into one CullDistance built-in float array. Each semantic index
+  // SPIR-V combines all clip or cull distance semantics of one kind in an entry
+  // point input or output into one built-in float array. Each semantic index
   // starts at an offset into that array, in increasing semantic index order.
-  struct SPIRVCullDistanceLayout {
+  struct SPIRVClipCullLayout {
     llvm::DenseMap<unsigned, unsigned> Offsets;
     unsigned Size = 0;
     llvm::GlobalVariable *Variable = nullptr;
   };
-  SPIRVCullDistanceLayout SPIRVCullDistanceInputs;
-  SPIRVCullDistanceLayout SPIRVCullDistanceOutputs;
+  // Indexed by [IsInput][IsCull].
+  SPIRVClipCullLayout SPIRVClipCullLayouts[2][2];
 
-  void computeSPIRVCullDistanceLayouts(const FunctionDecl *FD);
-  llvm::GlobalVariable *getSPIRVCullDistanceVariable(bool IsInput);
-  llvm::Value *emitSPIRVCullDistanceLoad(llvm::IRBuilder<> &B, llvm::Type *Type,
-                                         const clang::DeclaratorDecl *Decl,
-                                         HLSLAppliedSemanticAttr *Semantic);
-  void emitSPIRVCullDistanceStore(llvm::IRBuilder<> &B, llvm::Value *Source,
-                                  const clang::DeclaratorDecl *Decl,
-                                  HLSLAppliedSemanticAttr *Semantic);
+  SPIRVClipCullLayout &
+  getSPIRVClipCullLayout(llvm::dxbc::PSV::SemanticKind Kind, bool IsInput);
+  void computeSPIRVClipCullLayouts(const FunctionDecl *FD);
+  llvm::GlobalVariable *
+  getSPIRVClipCullVariable(llvm::dxbc::PSV::SemanticKind Kind, bool IsInput);
+  llvm::Value *emitSPIRVClipCullLoad(llvm::IRBuilder<> &B, llvm::Type *Type,
+                                     const clang::DeclaratorDecl *Decl,
+                                     HLSLAppliedSemanticAttr *Semantic);
+  void emitSPIRVClipCullStore(llvm::IRBuilder<> &B, llvm::Value *Source,
+                              const clang::DeclaratorDecl *Decl,
+                              HLSLAppliedSemanticAttr *Semantic);
 };
 
 } // namespace CodeGen

@@ -1490,18 +1490,23 @@ forEachSemanticLeaf(const clang::DeclaratorDecl *Decl,
   ++It;
 }
 
-void CGHLSLRuntime::computeSPIRVCullDistanceLayouts(const FunctionDecl *FD) {
-  SPIRVCullDistanceInputs = SPIRVCullDistanceLayout();
-  SPIRVCullDistanceOutputs = SPIRVCullDistanceLayout();
+CGHLSLRuntime::SPIRVClipCullLayout &
+CGHLSLRuntime::getSPIRVClipCullLayout(llvm::dxbc::PSV::SemanticKind Kind,
+                                      bool IsInput) {
+  bool IsCull = Kind == llvm::dxbc::PSV::SemanticKind::CullDistance;
+  assert(IsCull && "FIXME: SV_ClipDistance is not yet implemented");
+  return SPIRVClipCullLayouts[IsInput][IsCull];
+}
 
+void CGHLSLRuntime::computeSPIRVClipCullLayouts(const FunctionDecl *FD) {
   ASTContext &Ctx = CGM.getContext();
   llvm::Triple::EnvironmentType Stage =
       FD->getAttr<HLSLShaderAttr>()->getType();
-  // Each semantic index is assigned the number of floats of its declaration.
-  // std::map keeps the indices sorted, so offsets follow semantic index order.
-  std::map<unsigned, unsigned> InputCounts, OutputCounts;
-  auto Collect = [&](const clang::DeclaratorDecl *D, llvm::hlsl::IOType IO,
-                     std::map<unsigned, unsigned> &Counts) {
+  // Each semantic index is assigned the number of floats of its declaration,
+  // indexed like SPIRVClipCullLayouts. std::map keeps the indices sorted, so
+  // offsets follow semantic index order.
+  std::map<unsigned, unsigned> Counts[2][2];
+  auto Collect = [&](const clang::DeclaratorDecl *D, llvm::hlsl::IOType IO) {
     auto It = D->specific_attr_begin<HLSLAppliedSemanticAttr>();
     auto End = D->specific_attr_end<HLSLAppliedSemanticAttr>();
     if (It == End)
@@ -1520,34 +1525,38 @@ void CGHLSLRuntime::computeSPIRVCullDistanceLayouts(const FunctionDecl *FD) {
             return;
           SemanticShape Shape =
               getSemanticShape(Ctx, getSemanticLeafType(Leaf));
-          Counts[Semantic->getSemanticIndex()] =
+          bool IsInput = IO == llvm::hlsl::IOType::In;
+          bool IsCull = Kind == llvm::dxbc::PSV::SemanticKind::CullDistance;
+          Counts[IsInput][IsCull][Semantic->getSemanticIndex()] =
               Shape.getNumRows() * Shape.Cols;
         });
   };
 
   for (const ParmVarDecl *PD : FD->parameters())
-    Collect(PD, llvm::hlsl::IOType::In, InputCounts);
-  Collect(FD, llvm::hlsl::IOType::Out, OutputCounts);
+    Collect(PD, llvm::hlsl::IOType::In);
+  Collect(FD, llvm::hlsl::IOType::Out);
 
-  for (auto [Counts, Layout] :
-       {std::pair(&InputCounts, &SPIRVCullDistanceInputs),
-        std::pair(&OutputCounts, &SPIRVCullDistanceOutputs)}) {
-    for (auto [Index, Count] : *Counts) {
-      Layout->Offsets[Index] = Layout->Size;
-      Layout->Size += Count;
+  for (bool IsInput : {false, true}) {
+    for (bool IsCull : {false, true}) {
+      SPIRVClipCullLayout &Layout = SPIRVClipCullLayouts[IsInput][IsCull];
+      Layout = SPIRVClipCullLayout();
+      for (auto [Index, Count] : Counts[IsInput][IsCull]) {
+        Layout.Offsets[Index] = Layout.Size;
+        Layout.Size += Count;
+      }
     }
   }
 }
 
 llvm::GlobalVariable *
-CGHLSLRuntime::getSPIRVCullDistanceVariable(bool IsInput) {
-  SPIRVCullDistanceLayout &Layout =
-      IsInput ? SPIRVCullDistanceInputs : SPIRVCullDistanceOutputs;
-  assert(Layout.Size && "SV_CullDistance is missing from the layout");
+CGHLSLRuntime::getSPIRVClipCullVariable(llvm::dxbc::PSV::SemanticKind Kind,
+                                        bool IsInput) {
+  SPIRVClipCullLayout &Layout = getSPIRVClipCullLayout(Kind, IsInput);
+  assert(Layout.Size && "semantic is missing from the clip/cull layouts");
   if (Layout.Variable)
     return Layout.Variable;
 
-  // The CullDistance built-in is an array of 32-bit floats (see
+  // The built-in is an array of 32-bit floats (see
   // VUID-CullDistance-CullDistance-04200).
   llvm::Type *Ty = llvm::ArrayType::get(
       llvm::Type::getFloatTy(CGM.getLLVMContext()), Layout.Size);
@@ -1567,19 +1576,20 @@ CGHLSLRuntime::getSPIRVCullDistanceVariable(bool IsInput) {
   return GV;
 }
 
-// The semantic is read from consecutive floats of the CullDistance array, one
-// row of its shape after another, starting at the offset of its semantic
-// index.
+// The semantic is read from consecutive floats of the built-in array, one row
+// of its shape after another, starting at the offset of its semantic index.
 llvm::Value *
-CGHLSLRuntime::emitSPIRVCullDistanceLoad(IRBuilder<> &B, llvm::Type *Type,
-                                         const clang::DeclaratorDecl *Decl,
-                                         HLSLAppliedSemanticAttr *Semantic) {
+CGHLSLRuntime::emitSPIRVClipCullLoad(IRBuilder<> &B, llvm::Type *Type,
+                                     const clang::DeclaratorDecl *Decl,
+                                     HLSLAppliedSemanticAttr *Semantic) {
   SemanticShape Shape =
       getSemanticShape(CGM.getContext(), getSemanticLeafType(Decl));
-  assert(!Shape.IsMatrix && "SV_CullDistance cannot be a matrix");
-  llvm::GlobalVariable *GV = getSPIRVCullDistanceVariable(/* IsInput= */ true);
-  unsigned Offset =
-      SPIRVCullDistanceInputs.Offsets.at(Semantic->getSemanticIndex());
+  assert(!Shape.IsMatrix && "clip and cull distances cannot be matrices");
+  auto Kind = llvm::hlsl::getSemanticKind(Semantic->getAttrName()->getName());
+  llvm::GlobalVariable *GV =
+      getSPIRVClipCullVariable(Kind, /* IsInput= */ true);
+  unsigned Offset = getSPIRVClipCullLayout(Kind, /* IsInput= */ true)
+                        .Offsets.at(Semantic->getSemanticIndex());
   llvm::Type *RowTy = CGM.getTypes().ConvertType(Shape.RowType);
   llvm::Value *Result = llvm::PoisonValue::get(Type);
   for (unsigned Row = 0, E = Shape.getNumRows(); Row < E; ++Row) {
@@ -1599,17 +1609,19 @@ CGHLSLRuntime::emitSPIRVCullDistanceLoad(IRBuilder<> &B, llvm::Type *Type,
   return Result;
 }
 
-// The semantic is written to consecutive floats of the CullDistance array, as
-// in emitSPIRVCullDistanceLoad.
-void CGHLSLRuntime::emitSPIRVCullDistanceStore(
-    IRBuilder<> &B, llvm::Value *Source, const clang::DeclaratorDecl *Decl,
-    HLSLAppliedSemanticAttr *Semantic) {
+// The semantic is written to consecutive floats of the built-in array, as in
+// emitSPIRVClipCullLoad.
+void CGHLSLRuntime::emitSPIRVClipCullStore(IRBuilder<> &B, llvm::Value *Source,
+                                           const clang::DeclaratorDecl *Decl,
+                                           HLSLAppliedSemanticAttr *Semantic) {
   SemanticShape Shape =
       getSemanticShape(CGM.getContext(), getSemanticLeafType(Decl));
-  assert(!Shape.IsMatrix && "SV_CullDistance cannot be a matrix");
-  llvm::GlobalVariable *GV = getSPIRVCullDistanceVariable(/* IsInput= */ false);
-  unsigned Offset =
-      SPIRVCullDistanceOutputs.Offsets.at(Semantic->getSemanticIndex());
+  assert(!Shape.IsMatrix && "clip and cull distances cannot be matrices");
+  auto Kind = llvm::hlsl::getSemanticKind(Semantic->getAttrName()->getName());
+  llvm::GlobalVariable *GV =
+      getSPIRVClipCullVariable(Kind, /* IsInput= */ false);
+  unsigned Offset = getSPIRVClipCullLayout(Kind, /* IsInput= */ false)
+                        .Offsets.at(Semantic->getSemanticIndex());
   for (unsigned Row = 0, E = Shape.getNumRows(); Row < E; ++Row) {
     SmallVector<unsigned> Indices = Shape.getArrayIndicesForRow(Row);
     llvm::Value *RowValue =
@@ -2059,7 +2071,7 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
            "FIXME: loading SV_CullDistance is not yet implemented for this "
            "shader stage");
     if (CGM.getTarget().getTriple().isSPIRV())
-      return emitSPIRVCullDistanceLoad(B, Type, Decl, Semantic);
+      return emitSPIRVClipCullLoad(B, Type, Decl, Semantic);
     if (CGM.getTarget().getTriple().isDXIL())
       return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
                                       Signature);
@@ -2247,7 +2259,7 @@ void CGHLSLRuntime::emitSystemSemanticStore(
       return;
     }
     if (CGM.getTarget().getTriple().isSPIRV()) {
-      emitSPIRVCullDistanceStore(B, Source, Decl, Semantic);
+      emitSPIRVClipCullStore(B, Source, Decl, Semantic);
       return;
     }
     break;
@@ -2596,7 +2608,7 @@ void CGHLSLRuntime::emitEntryFunction(const FunctionDecl *FD,
   SmallVector<std::pair<llvm::Value *, llvm::Type *>> OutputSemantic;
 
   if (CGM.getTarget().getTriple().isSPIRV())
-    computeSPIRVCullDistanceLayouts(FD);
+    computeSPIRVClipCullLayouts(FD);
 
   unsigned SRetOffset = 0;
   for (const auto &Param : Fn->args()) {
