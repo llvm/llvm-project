@@ -3176,10 +3176,13 @@ def : InstRW<[OlympusWrite_7c_2V_1V0123], (instregex "^[SU]ADDV_VPZ_S")>;
 
 // Reduction, min/max, B form
 def : InstRW<[OlympusWrite_8c_1V_2V0123], (instregex "^[SU](MAX|MIN)V_VPZ_B")>;
+
 // Reduction, min/max, H form
 def : InstRW<[OlympusWrite_7c_2V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_H")>;
+
 // Reduction, min/max, S form
 def : InstRW<[OlympusWrite_5c_1V_1V0123], (instregex "^[SU](MAX|MIN)V_VPZ_S")>;
+
 // Reduction, D form
 def : InstRW<[OlympusWrite_4c_2V], (instregex "^[SU](MAX|MIN)V_VPZ_D",
                                               "^UADDV_VPZ_D")>;
