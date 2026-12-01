@@ -22,7 +22,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Support/TarWriter.h"
+#include "TarWriterImpl.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Alignment.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Path.h"
@@ -103,9 +105,10 @@ static void computeChecksum(UstarHeader &Hdr) {
 }
 
 // Writes a file size to the Size field of a tar header. Callers store sizes
-// larger than MaxUstarSize in a PAX header instead. Clamping the value lets
-// the compiler prove that the output fits, which avoids -Wformat-truncation
-// warnings in optimized builds.
+// larger than MaxUstarSize in a PAX header instead, so the clamp below never
+// changes the value. It is needed for builds without assertions: there, the
+// assert is compiled out and the clamp is what lets the compiler prove that
+// the output fits, which avoids -Wformat-truncation warnings.
 static void writeSize(UstarHeader &Hdr, uint64_t Size) {
   assert(Size <= MaxUstarSize && "size must be stored in a PAX header");
   Size = std::min(Size, MaxUstarSize);
@@ -116,7 +119,7 @@ static void writeSize(UstarHeader &Hdr, uint64_t Size) {
 // Create a PAX header for the attributes of the next file that do not fit in
 // its ustar header and write it to a given output stream. An empty Path means
 // that the path fits in the ustar header.
-static void writePaxHeader(raw_fd_ostream &OS, StringRef Path, uint64_t Size) {
+static void writePaxHeader(raw_ostream &OS, StringRef Path, uint64_t Size) {
   // A PAX header consists of a 512-byte header followed
   // by key-value strings. First, create key-value strings.
   std::string PaxAttr;
@@ -134,7 +137,7 @@ static void writePaxHeader(raw_fd_ostream &OS, StringRef Path, uint64_t Size) {
   // Write them down.
   OS << StringRef(reinterpret_cast<char *>(&Hdr), sizeof(Hdr));
   OS << PaxAttr;
-  pad(OS);
+  OS.write_zeros(offsetToAlignment(PaxAttr.size(), Align(BlockSize)));
 }
 
 // Path fits in a Ustar header if
@@ -176,8 +179,8 @@ static bool splitUstar(StringRef Path, StringRef &Prefix, StringRef &Name) {
 
 // The PAX header is an extended format, so a PAX header needs
 // to be followed by a "real" header.
-static void writeUstarHeader(raw_fd_ostream &OS, StringRef Prefix,
-                             StringRef Name, size_t Size) {
+static void writeUstarHeader(raw_ostream &OS, StringRef Prefix, StringRef Name,
+                             uint64_t Size) {
   UstarHeader Hdr = makeUstarHeader();
   memcpy(Hdr.Name, Name.data(), Name.size());
   memcpy(Hdr.Mode, "0000664", 8);
@@ -185,6 +188,19 @@ static void writeUstarHeader(raw_fd_ostream &OS, StringRef Prefix,
   memcpy(Hdr.Prefix, Prefix.data(), Prefix.size());
   computeChecksum(Hdr);
   OS << StringRef(reinterpret_cast<char *>(&Hdr), sizeof(Hdr));
+}
+
+void tar::writeFileHeaders(raw_ostream &OS, StringRef Path, uint64_t Size) {
+  StringRef Prefix;
+  StringRef Name;
+  bool PathFits = splitUstar(Path, Prefix, Name);
+  bool SizeFits = Size <= MaxUstarSize;
+  if (!PathFits || !SizeFits)
+    writePaxHeader(OS, PathFits ? StringRef() : Path, Size);
+  // If the path or size is in the PAX header, the matching ustar field is left
+  // empty or zero. Readers use the PAX value instead.
+  writeUstarHeader(OS, PathFits ? Prefix : "", PathFits ? Name : "",
+                   SizeFits ? Size : 0);
 }
 
 // Creates a TarWriter instance and returns it.
@@ -211,18 +227,7 @@ void TarWriter::append(StringRef Path, StringRef Data) {
   if (!Files.insert(Fullpath).second)
     return;
 
-  StringRef Prefix;
-  StringRef Name;
-  bool PathFits = splitUstar(Fullpath, Prefix, Name);
-  bool SizeFits = Data.size() <= MaxUstarSize;
-  if (!PathFits || !SizeFits)
-    writePaxHeader(OS, PathFits ? StringRef() : StringRef(Fullpath),
-                   Data.size());
-  // If the path or size is in the PAX header, the matching ustar field is left
-  // empty or zero. Readers use the PAX value instead.
-  writeUstarHeader(OS, PathFits ? Prefix : "", PathFits ? Name : "",
-                   SizeFits ? Data.size() : 0);
-
+  tar::writeFileHeaders(OS, Fullpath, Data.size());
   OS << Data;
   pad(OS);
 

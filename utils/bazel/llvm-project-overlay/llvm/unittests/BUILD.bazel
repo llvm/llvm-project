@@ -807,6 +807,7 @@ cc_test(
     copts = [
         "$(STACK_FRAME_UNLIMITED)",
     ],
+    features = ["-layering_check"],  # #include "../lib/Support/TarWriterImpl.h"
     linkstatic = True,
     tags = [
         "no-sandbox",  # FileSystemTest.permissions not compatible with the sandbox on MacOS
