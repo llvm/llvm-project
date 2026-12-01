@@ -554,3 +554,290 @@ spirv.module Logical GLSL450 attributes {
       linkage_type = <Weak>>
   } : !spirv.ptr<i32, Private>
 }
+
+// Selecting between pointers into different buffers requires VariablePointers.
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointers, Matrix, VariablePointersStorageBuffer], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @buf0 bind(0, 0) : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+  spirv.GlobalVariable @buf1 bind(0, 1) : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+  spirv.func @select_different(%cond : i1) "None" {
+    %0 = spirv.mlir.addressof @buf0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %1 = spirv.mlir.addressof @buf1 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %2 = spirv.Select %cond, %0, %1 : i1, !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.Return
+  }
+}
+
+// Selecting between pointers into the same buffer requires only
+// VariablePointersStorageBuffer.
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointersStorageBuffer, Matrix], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @buf bind(0, 0) : !spirv.ptr<!spirv.struct<(f32 [0], f32 [4])>, StorageBuffer>
+  spirv.func @select_same(%cond : i1) "None" {
+    %c0 = spirv.Constant 0 : i32
+    %c1 = spirv.Constant 1 : i32
+    %0 = spirv.mlir.addressof @buf : !spirv.ptr<!spirv.struct<(f32 [0], f32 [4])>, StorageBuffer>
+    %1 = spirv.AccessChain %0[%c0] : !spirv.ptr<!spirv.struct<(f32 [0], f32 [4])>, StorageBuffer>, i32 -> !spirv.ptr<f32, StorageBuffer>
+    %2 = spirv.mlir.addressof @buf : !spirv.ptr<!spirv.struct<(f32 [0], f32 [4])>, StorageBuffer>
+    %3 = spirv.AccessChain %2[%c1] : !spirv.ptr<!spirv.struct<(f32 [0], f32 [4])>, StorageBuffer>, i32 -> !spirv.ptr<f32, StorageBuffer>
+    %4 = spirv.Select %cond, %1, %3 : i1, !spirv.ptr<f32, StorageBuffer>
+    spirv.Return
+  }
+}
+
+// Block arguments merging pointers into different buffers require
+// VariablePointers.
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointers, Matrix, VariablePointersStorageBuffer], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @buf0 bind(0, 0) : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+  spirv.GlobalVariable @buf1 bind(0, 1) : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+  spirv.func @phi_different(%cond : i1) "None" {
+    %0 = spirv.mlir.addressof @buf0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %1 = spirv.mlir.addressof @buf1 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.BranchConditional %cond, ^bb1, ^bb2
+  ^bb1:
+    spirv.Branch ^bb3(%0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>)
+  ^bb2:
+    spirv.Branch ^bb3(%1 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>)
+  ^bb3(%2 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>):
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [VariablePointers, Shader, VariablePointersStorageBuffer, Matrix], [SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.func @workgroup_ptr_variable() "None" {
+    %0 = spirv.Variable : !spirv.ptr<!spirv.ptr<f32, Workgroup>, Function>
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointersStorageBuffer, Matrix], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.func @return_ptr(%arg0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>) -> !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer> "None" {
+    spirv.ReturnValue %arg0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointersStorageBuffer, Matrix], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.func @callee(%arg0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>) "None" {
+    spirv.Return
+  }
+  spirv.func @pass_ptr(%arg0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>) "None" {
+    spirv.FunctionCall @callee(%arg0) : (!spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>) -> ()
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.4, [VariablePointersStorageBuffer, Shader, Matrix], [SPV_KHR_variable_pointers, SPV_KHR_storage_buffer_storage_class]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.4, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.func @ptr_equal(%arg0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>, %arg1 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>) -> i1 "None" {
+    %0 = spirv.PtrEqual %arg0, %arg1 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.ReturnValue %0 : i1
+  }
+}
+
+// Physical addressing has no variable pointers.
+// CHECK: requires #spirv.vce<v1.0, [Addresses, Kernel], []>
+spirv.module Physical64 OpenCL attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Addresses, Kernel], []>, #spirv.resource_limits<>>
+} {
+  spirv.func @physical_select(%cond : i1, %arg0 : !spirv.ptr<f32, CrossWorkgroup>, %arg1 : !spirv.ptr<f32, CrossWorkgroup>) "None" {
+    %0 = spirv.Select %cond, %arg0, %arg1 : i1, !spirv.ptr<f32, CrossWorkgroup>
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [VariablePointersStorageBuffer, Shader, Matrix], [SPV_KHR_variable_pointers, SPV_KHR_storage_buffer_storage_class]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @storage_buffer_ptr_global : !spirv.ptr<!spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>, Private>
+}
+
+// Elements of a descriptor array are separate buffers.
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointers, Matrix, VariablePointersStorageBuffer], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @bufs bind(0, 0) : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>
+  spirv.func @select_descriptor_array(%cond : i1) "None" {
+    %c0 = spirv.Constant 0 : i32
+    %c1 = spirv.Constant 1 : i32
+    %0 = spirv.mlir.addressof @bufs : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>
+    %1 = spirv.AccessChain %0[%c0] : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>, i32 -> !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %2 = spirv.AccessChain %0[%c1] : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>, i32 -> !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %3 = spirv.Select %cond, %1, %2 : i1, !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointers, Matrix, VariablePointersStorageBuffer], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @bufs bind(0, 0) : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>
+  spirv.func @select_copied_descriptor_array(%cond : i1) "None" {
+    %c0 = spirv.Constant 0 : i32
+    %c1 = spirv.Constant 1 : i32
+    %0 = spirv.mlir.addressof @bufs : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>
+    %copy = spirv.CopyObject %0 : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>
+    %1 = spirv.AccessChain %copy[%c0] : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>, i32 -> !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %2 = spirv.AccessChain %copy[%c1] : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>, i32 -> !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %3 = spirv.Select %cond, %1, %2 : i1, !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.Return
+  }
+}
+
+// A loop-carried pointer stays in the same buffer.
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointersStorageBuffer, Matrix], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @buf bind(0, 0) : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+  spirv.func @loop_phi(%cond : i1) "None" {
+    %0 = spirv.mlir.addressof @buf : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.mlir.loop {
+      spirv.Branch ^header(%0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>)
+    ^header(%1 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>):
+      spirv.BranchConditional %cond, ^continue(%1 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>), ^merge
+    ^continue(%2 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>):
+      spirv.Branch ^header(%2 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>)
+    ^merge:
+      spirv.mlir.merge
+    }
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointersStorageBuffer, Matrix], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointersStorageBuffer], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @buf bind(0, 0) : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+  spirv.func @select_null(%cond : i1) "None" {
+    %0 = spirv.mlir.addressof @buf : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %1 = spirv.Constant #spirv.null : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %2 = spirv.Select %cond, %0, %1 : i1, !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [VariablePointers, Shader, VariablePointersStorageBuffer, Matrix], [SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @wg : !spirv.ptr<!spirv.array<4 x f32>, Workgroup>
+  spirv.func @callee(%arg0 : !spirv.ptr<f32, Workgroup>) "None" {
+    spirv.Return
+  }
+  spirv.func @pass_workgroup_element() "None" {
+    %c0 = spirv.Constant 0 : i32
+    %0 = spirv.mlir.addressof @wg : !spirv.ptr<!spirv.array<4 x f32>, Workgroup>
+    %1 = spirv.AccessChain %0[%c0] : !spirv.ptr<!spirv.array<4 x f32>, Workgroup>, i32 -> !spirv.ptr<f32, Workgroup>
+    spirv.FunctionCall @callee(%1) : (!spirv.ptr<f32, Workgroup>) -> ()
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [Shader, VariablePointers, VariablePointersStorageBuffer, Matrix], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @bufs bind(0, 0) : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>
+  spirv.func @select_ptr_access_chain_descriptor(%cond : i1) "None" {
+    %c0 = spirv.Constant 0 : i32
+    %c1 = spirv.Constant 1 : i32
+    %0 = spirv.mlir.addressof @bufs : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>
+    %1 = spirv.AccessChain %0[%c0] : !spirv.ptr<!spirv.array<2 x !spirv.struct<(f32 [0])>>, StorageBuffer>, i32 -> !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %2 = spirv.PtrAccessChain %1[%c1] : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>, i32 -> !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %3 = spirv.Select %cond, %1, %2 : i1, !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [VariablePointersStorageBuffer, Shader, Matrix], [SPV_KHR_variable_pointers]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.func @private_ptr_variable() "None" {
+    %0 = spirv.Variable : !spirv.ptr<!spirv.ptr<f32, Private>, Function>
+    spirv.Return
+  }
+}
+
+// CHECK: requires #spirv.vce<v1.0, [VariablePointersStorageBuffer, Shader, Matrix], [SPV_KHR_variable_pointers, SPV_KHR_storage_buffer_storage_class]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointers], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.func @null_ptr() "None" {
+    %0 = spirv.Constant #spirv.null : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, VariablePointersStorageBuffer], [SPV_KHR_storage_buffer_storage_class, SPV_KHR_variable_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @buf0 bind(0, 0) : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+  spirv.GlobalVariable @buf1 bind(0, 1) : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+  spirv.func @select_different(%cond : i1) "None" {
+    %0 = spirv.mlir.addressof @buf0 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    %1 = spirv.mlir.addressof @buf1 : !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    // expected-error @+1 {{'spirv.Select' requires at least one capability in [VariablePointers] but none allowed in target environment}}
+    %2 = spirv.Select %cond, %0, %1 : i1, !spirv.ptr<!spirv.struct<(f32 [0])>, StorageBuffer>
+    spirv.Return
+  }
+}

@@ -113,6 +113,7 @@ void UpdateVCEPass::runOnOperation() {
 
   spirv::TargetEnv targetEnv(targetAttr);
   spirv::Version allowedVersion = targetAttr.getVersion();
+  spirv::AddressingModel addressingModel = moduleOp.getAddressingModel();
 
   spirv::Version deducedVersion = spirv::Version::V_1_0;
   SetVector<spirv::Extension> deducedExtensions;
@@ -183,6 +184,20 @@ void UpdateVCEPass::runOnOperation() {
       }
       return success();
     };
+
+    if (std::optional<spirv::Capability> cap =
+            spirv::getVariablePointersCapability(op, addressingModel)) {
+      SmallVector<ArrayRef<spirv::Capability>, 1> capCandidates = {*cap};
+      if (failed(checkAndUpdateCapabilityRequirements(
+              op, targetEnv, capCandidates, deducedCapabilities)))
+        return WalkResult::interrupt();
+      if (auto exts = spirv::getExtensions(*cap)) {
+        SmallVector<ArrayRef<spirv::Extension>, 1> extCandidates = {*exts};
+        if (failed(checkAndUpdateExtensionRequirements(
+                op, targetEnv, extCandidates, deducedExtensions)))
+          return WalkResult::interrupt();
+      }
+    }
 
     // Special treatment for global variables, whose type requirements are
     // conveyed by type attributes.

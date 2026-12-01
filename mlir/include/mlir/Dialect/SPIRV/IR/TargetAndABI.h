@@ -150,6 +150,11 @@ FailureOr<ExecutionModel> getExecutionModel(TargetEnvAttr targetAttr);
 /// Returns failure if it cannot be selected.
 FailureOr<MemoryModel> getMemoryModel(TargetEnvAttr targetAttr);
 
+/// Returns the VariablePointers or VariablePointersStorageBuffer capability
+/// that the logical pointer uses in `op` require under `addressingModel`, if
+/// any.
+std::optional<Capability>
+getVariablePointersCapability(Operation *op, AddressingModel addressingModel);
 } // namespace spirv
 } // namespace mlir
 
