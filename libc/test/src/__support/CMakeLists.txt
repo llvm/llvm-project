@@ -159,6 +159,19 @@ add_libc_test(
     libc.src.__support.uint128
 )
 
+set(high_precision_decimal_test_deps
+  libc.src.__support.high_precision_decimal
+  libc.src.__support.macros.properties.os
+  libc.src.__support.uint128
+)
+if(NOT LLVM_LIBC_FULL_BUILD AND LIBC_TARGET_OS_IS_LINUX)
+  list(APPEND high_precision_decimal_test_deps
+    libc.hdr.stdint_proxy
+    libc.hdr.sys_mman_macros
+    libc.src.__support.macros.attributes
+  )
+endif()
+
 add_libc_test(
   high_precision_decimal_test
   SUITE
@@ -166,8 +179,7 @@ add_libc_test(
   SRCS
     high_precision_decimal_test.cpp
   DEPENDS
-    libc.src.__support.high_precision_decimal
-    libc.src.__support.uint128
+    ${high_precision_decimal_test_deps}
 )
 
 add_libc_test(

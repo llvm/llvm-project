@@ -12,9 +12,14 @@
 //===----------------------------------------------------------------------===//
 
 #include "src/__support/high_precision_decimal.h"
+#include "src/__support/macros/properties/os.h"
 #include "src/__support/uint128.h"
 
 #include "test/UnitTest/Test.h"
+
+#if !defined(LIBC_FULL_BUILD) && defined(LIBC_TARGET_OS_IS_LINUX)
+#include "test/src/string/memory_utils/protected_pages.h"
+#endif // !defined(LIBC_FULL_BUILD) && defined(LIBC_TARGET_OS_IS_LINUX)
 
 TEST(LlvmLibcHighPrecisionDecimalTest, BasicInit) {
   LIBC_NAMESPACE::internal::HighPrecisionDecimal hpd =
@@ -438,4 +443,57 @@ TEST(LlvmLibcHighPrecisionDecimalTest, NumLenDigitsTest) {
 
   // With 10 characters it should see the e, but not actually act on it.
   EXPECT_EQ(longer_hpd.round_to_integer_type<uint64_t>(), uint64_t(123456789));
+}
+
+TEST(LlvmLibcHighPrecisionDecimalTest, TrailingExponentMarker) {
+  LIBC_NAMESPACE::internal::HighPrecisionDecimal trailing_exp("1e9", 2);
+  EXPECT_EQ(trailing_exp.get_num_digits(), 1u);
+  EXPECT_EQ(trailing_exp.get_decimal_point(), 1);
+
+  constexpr char UPPER_EXP[2] = {'1', 'E'};
+  LIBC_NAMESPACE::internal::HighPrecisionDecimal trailing_upper(UPPER_EXP, 2);
+  EXPECT_EQ(trailing_upper.get_num_digits(), 1u);
+  EXPECT_EQ(trailing_upper.get_decimal_point(), 1);
+
+  constexpr char SIGN_ONLY[3] = {'1', 'e', '+'};
+  LIBC_NAMESPACE::internal::HighPrecisionDecimal trailing_sign(SIGN_ONLY, 3);
+  EXPECT_EQ(trailing_sign.get_num_digits(), 1u);
+  EXPECT_EQ(trailing_sign.get_decimal_point(), 1);
+
+  constexpr wchar_t WIDE_EXP[2] = {L'1', L'e'};
+  LIBC_NAMESPACE::internal::HighPrecisionDecimal trailing_wide(WIDE_EXP, 2);
+  EXPECT_EQ(trailing_wide.get_num_digits(), 1u);
+  EXPECT_EQ(trailing_wide.get_decimal_point(), 1);
+
+#if !defined(LIBC_FULL_BUILD) && defined(LIBC_TARGET_OS_IS_LINUX)
+  ProtectedPages pages;
+  Page page = pages.GetPageA().WithAccess(PROT_READ | PROT_WRITE);
+
+  char *buf = reinterpret_cast<char *>(page.top(2));
+  buf[0] = '1';
+  buf[1] = 'e';
+  EXPECT_EQ(LIBC_NAMESPACE::internal::HighPrecisionDecimal(buf, 2)
+                .get_decimal_point(),
+            1);
+
+  buf[1] = 'E';
+  EXPECT_EQ(LIBC_NAMESPACE::internal::HighPrecisionDecimal(buf, 2)
+                .get_decimal_point(),
+            1);
+
+  char *sign_buf = reinterpret_cast<char *>(page.top(3));
+  sign_buf[0] = '1';
+  sign_buf[1] = 'e';
+  sign_buf[2] = '-';
+  EXPECT_EQ(LIBC_NAMESPACE::internal::HighPrecisionDecimal(sign_buf, 3)
+                .get_decimal_point(),
+            1);
+
+  wchar_t *wbuf = reinterpret_cast<wchar_t *>(page.top(2 * sizeof(wchar_t)));
+  wbuf[0] = L'1';
+  wbuf[1] = L'e';
+  EXPECT_EQ(LIBC_NAMESPACE::internal::HighPrecisionDecimal(wbuf, 2)
+                .get_decimal_point(),
+            1);
+#endif // !defined(LIBC_FULL_BUILD) && defined(LIBC_TARGET_OS_IS_LINUX)
 }
