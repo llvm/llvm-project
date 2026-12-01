@@ -227,7 +227,8 @@ ParallelLoopGeneratorKMP::createSubFn(Value *SequentialLoopStride,
     // "STATIC" scheduling types are handled below
     {
       Builder.CreateAlignedStore(AdjustedUB, UBPtr, Alignment);
-      createCallStaticInit(ID, IsLastPtr, LBPtr, UBPtr, StridePtr, ChunkSize);
+      createCallStaticInit(ID, IsLastPtr, LBPtr, UBPtr, StridePtr, Stride,
+                           ChunkSize);
 
       Value *ChunkedStride = Builder.CreateAlignedLoad(
           LongType, StridePtr, Alignment, "polly.kmpc.stride");
@@ -349,11 +350,9 @@ void ParallelLoopGeneratorKMP::createCallPushNumThreads(Value *GlobalThreadID,
   Call->setDebugLoc(DLGenerated);
 }
 
-void ParallelLoopGeneratorKMP::createCallStaticInit(Value *GlobalThreadID,
-                                                    Value *IsLastPtr,
-                                                    Value *LBPtr, Value *UBPtr,
-                                                    Value *StridePtr,
-                                                    Value *ChunkSize) {
+void ParallelLoopGeneratorKMP::createCallStaticInit(
+    Value *GlobalThreadID, Value *IsLastPtr, Value *LBPtr, Value *UBPtr,
+    Value *StridePtr, Value *Inc, Value *ChunkSize) {
   const std::string Name =
       is64BitArch() ? "__kmpc_for_static_init_8" : "__kmpc_for_static_init_4";
   Function *F = M->getFunction(Name);
@@ -386,7 +385,7 @@ void ParallelLoopGeneratorKMP::createCallStaticInit(Value *GlobalThreadID,
       LBPtr,
       UBPtr,
       StridePtr,
-      ConstantInt::get(LongType, 1),
+      Inc,
       ChunkSize};
 
   CallInst *Call = Builder.CreateCall(F, Args);
