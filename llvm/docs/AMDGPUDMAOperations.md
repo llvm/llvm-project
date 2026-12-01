@@ -69,7 +69,7 @@ void @llvm.amdgcn.{raw|struct}[.ptr].buffer.load[.async].lds(
     i32 immarg %size,           ; data byte size (immediate): 1/2/4 (12/16 for gfx950)
     [i32 %vindex,]              ; buffer index (per-lane, struct variants only)
     i32 %voffset,               ; offset (per-lane, included in bounds checking)
-    i32 %soffset,               ; offset (wave-uniform, excluded from bounds checking)
+    i32 %soffset,               ; offset (wave-uniform, bounds-checked on some targets)
     i32 immarg %offset,         ; offset (immediate, included in bounds checking)
     i32 immarg %cpol)           ; cache policy (immediate)
 ```
