@@ -5,9 +5,10 @@
 define void @slt_two_ivs_stride_ranges(i8 range(i8 1, 10) %a, i8 range(i8 -10, 0) %b) {
 ; CHECK-LABEL: 'slt_two_ivs_stride_ranges'
 ; CHECK-NEXT:  Determining loop execution counts for: @slt_two_ivs_stride_ranges
-; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (1 + (99 /u ((-1 * %b)<nsw> + %a)))<nuw><nsw>
 ; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 100
-; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i8 100
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (1 + (99 /u ((-1 * %b)<nsw> + %a)))<nuw><nsw>
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop

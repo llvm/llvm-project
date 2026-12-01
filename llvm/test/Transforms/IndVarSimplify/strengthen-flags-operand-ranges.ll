@@ -11,7 +11,7 @@ define void @sub_nuw_from_iv_range(i8 range(i8 0, 100) %a, i8 range(i8 100, 120)
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i8 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[SUB:%.*]] = sub i8 [[IV]], [[A]]
+; CHECK-NEXT:    [[SUB:%.*]] = sub nuw i8 [[IV]], [[A]]
 ; CHECK-NEXT:    call void @use(i8 [[SUB]])
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp ult i8 [[IV_NEXT]], [[N]]
