@@ -23,7 +23,7 @@ void test_parallel_dims(Count first, Count second) {
 
 // CHECK-LABEL: FunctionDecl {{.*}} test_parallel_dims 'void (Count, Count)'
 // CHECK: OMPNum_threadsClause
-// CHECK: ImplicitCastExpr {{.*}} 'int' <UserDefinedConversion>
+// CHECK-NEXT: {{.*}}ImplicitCastExpr {{.*}} 'int' <UserDefinedConversion>
 // CHECK: ImplicitCastExpr {{.*}} 'int' <UserDefinedConversion>
 
 void test_teams(Count teams, Count threads) {
@@ -44,10 +44,10 @@ void test_teams_dims(Count first, Count second) {
 
 // CHECK-LABEL: FunctionDecl {{.*}} test_teams_dims 'void (Count, Count)'
 // CHECK: OMPNum_teamsClause
-// CHECK: ImplicitCastExpr {{.*}} 'int' <UserDefinedConversion>
+// CHECK-NEXT: {{.*}}ImplicitCastExpr {{.*}} 'int' <UserDefinedConversion>
 // CHECK: ImplicitCastExpr {{.*}} 'int' <UserDefinedConversion>
 // CHECK: OMPThread_limitClause
-// CHECK: ImplicitCastExpr {{.*}} 'int' <UserDefinedConversion>
+// CHECK-NEXT: {{.*}}ImplicitCastExpr {{.*}} 'int' <UserDefinedConversion>
 // CHECK: ImplicitCastExpr {{.*}} 'int' <UserDefinedConversion>
 
 void test_target(Count threads) {
@@ -68,8 +68,10 @@ void test_target_dims(Count first, Count second) {
 
 // CHECK-LABEL: FunctionDecl {{.*}} test_target_dims 'void (Count, Count)'
 // CHECK: OMPThread_limitClause
-// CHECK: DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
-// CHECK: DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
+// CHECK-NEXT: {{.*}}ImplicitCastExpr {{.*}} 'int' <LValueToRValue>
+// CHECK-NEXT: {{.*}}DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
+// CHECK-NEXT: {{.*}}ImplicitCastExpr {{.*}} 'int' <LValueToRValue>
+// CHECK-NEXT: {{.*}}DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
 
 void test_target_teams(Count teams, Count threads) {
 #pragma omp target teams num_teams(teams) thread_limit(threads)
@@ -92,8 +94,12 @@ void test_target_teams_dims(Count first, Count second) {
 
 // CHECK-LABEL: FunctionDecl {{.*}} test_target_teams_dims 'void (Count, Count)'
 // CHECK: OMPNum_teamsClause
-// CHECK: DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
-// CHECK: DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
+// CHECK-NEXT: {{.*}}ImplicitCastExpr {{.*}} 'int' <LValueToRValue>
+// CHECK-NEXT: {{.*}}DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
+// CHECK-NEXT: {{.*}}ImplicitCastExpr {{.*}} 'int' <LValueToRValue>
+// CHECK-NEXT: {{.*}}DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
 // CHECK: OMPThread_limitClause
-// CHECK: DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
-// CHECK: DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
+// CHECK-NEXT: {{.*}}ImplicitCastExpr {{.*}} 'int' <LValueToRValue>
+// CHECK-NEXT: {{.*}}DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
+// CHECK-NEXT: {{.*}}ImplicitCastExpr {{.*}} 'int' <LValueToRValue>
+// CHECK-NEXT: {{.*}}DeclRefExpr {{.*}} 'int' lvalue OMPCapturedExpr
