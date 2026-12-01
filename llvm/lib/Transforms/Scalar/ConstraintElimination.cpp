@@ -670,6 +670,15 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
           return true;
   }
 
+  // A signed sub of operands with the same sign cannot wrap. Strict negativity
+  // is required as 0 - INT_MIN wraps.
+  if (Signed && Opcode == Instruction::Sub) {
+    if (auto Op0Sign = Info.getKnownSign(Op0, /*StrictlyNegative=*/true))
+      if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/true))
+        if (*Op0Sign == *Op1Sign)
+          return true;
+  }
+
   return false;
 }
 
