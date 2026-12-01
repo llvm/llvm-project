@@ -465,7 +465,7 @@ define float @test_constant_fold_frexp_mant_f32_max_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f32_max_num(
 ; CHECK-NEXT:    ret float f0x3F7FFFFF
 ;
-  %val = call float @llvm.amdgcn.frexp.mant.f32(float 0x47EFFFFFE0000000)
+  %val = call float @llvm.amdgcn.frexp.mant.f32(float f0x7F7FFFFF)
   ret float %val
 }
 
@@ -657,7 +657,7 @@ define i32 @test_constant_fold_frexp_exp_f32_max_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f32_max_num(
 ; CHECK-NEXT:    ret i32 128
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float 0x47EFFFFFE0000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float f0x7F7FFFFF)
   ret i32 %val
 }
 
