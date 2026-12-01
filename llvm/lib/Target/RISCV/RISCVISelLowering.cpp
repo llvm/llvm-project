@@ -30489,12 +30489,20 @@ RISCVTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
                         .Case("{v31}", RISCV::V31)
                         .Default(RISCV::NoRegister);
     if (VReg != RISCV::NoRegister) {
-      if (TRI->isTypeLegalForClass(RISCV::ZZZ_VMRegClass, VT.SimpleTy))
-        return std::make_pair(VReg, &RISCV::ZZZ_VMRegClass);
-      if (TRI->isTypeLegalForClass(RISCV::VRRegClass, VT.SimpleTy))
-        return std::make_pair(VReg, &RISCV::VRRegClass);
-      for (const auto *RC :
-           {&RISCV::VRM2RegClass, &RISCV::VRM4RegClass, &RISCV::VRM8RegClass}) {
+      // Check VM and fractional LMUL before VR, as for the "vr" constraint.
+      for (const auto *RC : {&RISCV::ZZZ_VMRegClass, &RISCV::ZZZ_VRMF8RegClass,
+                             &RISCV::ZZZ_VRMF4RegClass,
+                             &RISCV::ZZZ_VRMF2RegClass, &RISCV::VRRegClass}) {
+        if (TRI->isTypeLegalForClass(*RC, VT.SimpleTy))
+          return std::make_pair(VReg, RC);
+      }
+      for (const auto *RC : {&RISCV::VRM2RegClass, &RISCV::VRM4RegClass,
+                             &RISCV::VRM8RegClass, &RISCV::VRN2M1RegClass,
+                             &RISCV::VRN3M1RegClass, &RISCV::VRN4M1RegClass,
+                             &RISCV::VRN5M1RegClass, &RISCV::VRN6M1RegClass,
+                             &RISCV::VRN7M1RegClass, &RISCV::VRN8M1RegClass,
+                             &RISCV::VRN2M2RegClass, &RISCV::VRN3M2RegClass,
+                             &RISCV::VRN4M2RegClass, &RISCV::VRN2M4RegClass}) {
         if (TRI->isTypeLegalForClass(*RC, VT.SimpleTy)) {
           VReg = TRI->getMatchingSuperReg(VReg, RISCV::sub_vrm1_0, RC);
           return std::make_pair(VReg, RC);
