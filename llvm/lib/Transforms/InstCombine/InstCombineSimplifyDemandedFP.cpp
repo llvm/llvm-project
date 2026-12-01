@@ -1620,27 +1620,38 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           Type *EltTy = VTy->getScalarType();
           DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
 
-          FPClassTest SrcDemandedMask = DemandedMask & (fcInf | fcZero);
+          FPClassTest SrcDemandedMask = fcNone;
+
           if (DemandedMask & fcNan)
             SrcDemandedMask |= fcNan;
 
           // Demand subnormals that may flush to a demanded zero in the input
           // denormal mode.
           if (DemandedMask & fcPosZero) {
+            SrcDemandedMask |= fcPosZero;
+
             if (Mode.inputsMayBeZero())
               SrcDemandedMask |= fcPosSubnormal;
             if (Mode.inputsMayBePositiveZero())
               SrcDemandedMask |= fcNegSubnormal;
           }
-          if ((DemandedMask & fcNegZero) &&
-              (Mode.Input == DenormalMode::PreserveSign ||
-               Mode.Input == DenormalMode::Dynamic))
-            SrcDemandedMask |= fcNegSubnormal;
+          if (DemandedMask & fcNegZero) {
+            SrcDemandedMask |= fcNegZero;
+
+            if (Mode.Input == DenormalMode::PreserveSign ||
+                Mode.Input == DenormalMode::Dynamic)
+              SrcDemandedMask |= fcNegSubnormal;
+          }
 
           if (DemandedMask & (fcNegNormal | fcNegSubnormal))
             SrcDemandedMask |= fcNegNormal | fcNegSubnormal;
           if (DemandedMask & (fcPosNormal | fcPosSubnormal))
             SrcDemandedMask |= fcPosNormal | fcPosSubnormal;
+
+          if (DemandedMask & fcPosInf)
+            SrcDemandedMask |= fcPosInf;
+          if (DemandedMask & fcNegInf)
+            SrcDemandedMask |= fcNegInf;
 
           KnownFPClass KnownSrc;
           if (SimplifyDemandedFPClass(II, 0, SrcDemandedMask, KnownSrc, SQ,
