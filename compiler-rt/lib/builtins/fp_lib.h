@@ -222,7 +222,26 @@ static __inline fp_t fromRep(rep_t x) {
 #define oneRep ((rep_t)exponentBias << significandBits)
 #define infRep exponentMask
 #define quietBit (implicitBit >> 1)
+#if defined(CRT_HAS_LEGACY_NAN)
+// Like libgcc, use the default NaN of the legacy MIPS encoding: every
+// significand bit set except the leading one.
+#define qnanRep (exponentMask | (quietBit - 1U))
+#else
 #define qnanRep (exponentMask | quietBit)
+#endif
+
+// Return the quiet NaN for the NaN representation x, keeping its sign and
+// payload.
+static __inline rep_t quietNaN(rep_t x) {
+#if defined(CRT_HAS_LEGACY_NAN)
+  // Clearing the leading significand bit can leave an infinity, in which case
+  // use the default NaN, as libgcc does.
+  x &= ~quietBit;
+  return (x & significandMask) ? x : qnanRep;
+#else
+  return x | quietBit;
+#endif
+}
 
 static __inline int normalize(rep_t *significand) {
   const int shift = rep_clz(*significand) - rep_clz(implicitBit);
