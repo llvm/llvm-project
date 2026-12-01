@@ -64,6 +64,13 @@ struct CallModel
                             mlir::Value address) const;
 };
 
+struct DispatchCallModel
+    : public mlir::acc::CallOpInterface::ExternalModel<DispatchCallModel,
+                                                       fir::DispatchOp> {
+  bool isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
+                            mlir::Value address) const;
+};
+
 /// fir.store writes its value operand through its memory operand.
 struct StoreLikeModel
     : public mlir::acc::StoreLikeOpInterface::ExternalModel<StoreLikeModel,

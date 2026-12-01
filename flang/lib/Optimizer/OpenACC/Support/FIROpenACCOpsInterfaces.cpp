@@ -100,6 +100,18 @@ bool CallModel::isAddressNotCaptured(mlir::Operation *op, mlir::Value tracked,
   return isAddressNotCapturedByCalls(tracked);
 }
 
+bool DispatchCallModel::isAddressNotCaptured(mlir::Operation *op,
+                                             mlir::Value tracked,
+                                             mlir::Value address) const {
+  auto dispatch = mlir::cast<fir::DispatchOp>(op);
+  // The object is the passed-object dummy. It is a real argument and is not
+  // included in getArgOperands(). A fir.dispatch names a type-bound procedure.
+  if (dispatch.getObject() != address &&
+      !llvm::is_contained(dispatch.getArgOperands(), address))
+    return false;
+  return isAddressNotCapturedByCalls(tracked);
+}
+
 namespace detail {
 
 void verifyFortranObjectViewResult(mlir::Operation *op,

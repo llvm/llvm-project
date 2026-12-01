@@ -14,6 +14,7 @@
 #include "flang/Optimizer/Dialect/CUF/Attributes/CUFAttr.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/Dialect/FIROpsSupport.h"
+#include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/OpenACC/Support/RegisterOpenACCExtensions.h"
 #include "flang/Optimizer/Support/InitFIR.h"
 #include "flang/Optimizer/Support/InternalNames.h"
@@ -166,6 +167,36 @@ TEST_F(FIROpenACCCallOpInterfaceTest, CapturingVariable) {
   ASSERT_TRUE(volatileCall);
   EXPECT_FALSE(targetCall.isAddressNotCaptured(target, target));
   EXPECT_FALSE(volatileCall.isAddressNotCaptured(volatileVar, volatileVar));
+}
+
+// fir.dispatch receives its object and its arguments. The method is a
+// type-bound procedure.
+TEST_F(FIROpenACCCallOpInterfaceTest, Dispatch) {
+  OpBuilder builder(&context);
+  Location loc = builder.getUnknownLoc();
+  builder.setInsertionPointToEnd(module->getBody());
+  auto classTy = fir::ClassType::get(fir::RecordType::get(&context, "t"));
+  auto func = func::FuncOp::create(
+      builder, loc, "dispatch_fn", builder.getFunctionType({classTy}, {}));
+  Block *entry = func.addEntryBlock();
+  builder.setInsertionPointToStart(entry);
+  Value obj = declare(builder, entry->getArgument(0),
+      fir::NameUniquer::doVariable({}, {}, 0, "obj"));
+  Value var = declare(builder,
+      fir::AllocaOp::create(builder, loc, builder.getI32Type()),
+      fir::NameUniquer::doVariable({}, {}, 0, "x"));
+  Value unused = declare(builder,
+      fir::AllocaOp::create(builder, loc, builder.getI32Type()),
+      fir::NameUniquer::doVariable({}, {}, 0, "y"));
+  auto dispatch = fir::DispatchOp::create(builder, loc, TypeRange{}, "method",
+      obj, ValueRange{var}, /*pass_arg_pos=*/IntegerAttr{},
+      /*arg_attrs=*/ArrayAttr{}, /*res_attrs=*/ArrayAttr{},
+      /*procedure_attrs=*/fir::FortranProcedureFlagsEnumAttr{});
+  auto iface = dyn_cast<acc::CallOpInterface>(dispatch.getOperation());
+  ASSERT_TRUE(iface);
+  EXPECT_TRUE(iface.isAddressNotCaptured(var, var));
+  EXPECT_TRUE(iface.isAddressNotCaptured(obj, obj));
+  EXPECT_FALSE(iface.isAddressNotCaptured(unused, unused));
 }
 
 // func.call has no model of this fact.
