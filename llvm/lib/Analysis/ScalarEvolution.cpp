@@ -8918,6 +8918,12 @@ ScalarEvolution::computeBackedgeTakenCount(const Loop *L,
 
     ExitLimit EL = computeExitLimit(L, ExitBB, IsOnlyExit, AllowPredicates);
 
+    // We can skip switches where the only exit-case successors are unreachable,
+    // as they can never be taken without triggering undefined behavior.
+    if (!EL.hasAnyInfo() && isa<SwitchInst>(ExitBB->getTerminator()) &&
+        allLoopExitSuccessorsAreUnreachable(ExitBB, L))
+      continue;
+
     assert((AllowPredicates || EL.Predicates.empty()) &&
            "Predicated exit limit when predicates are not allowed!");
 

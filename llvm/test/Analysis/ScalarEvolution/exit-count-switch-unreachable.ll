@@ -31,13 +31,14 @@ dead:
 define void @switch_exit_unreachable(i32 %op, ptr %p, i32 %n) {
 ; CHECK-LABEL: 'switch_exit_unreachable'
 ; CHECK-NEXT:  Determining loop execution counts for: @switch_exit_unreachable
-; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %loop: <multiple exits> backedge-taken count is (-1 + (1 umax %n))
 ; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
 ; CHECK-NEXT:    exit count for latch: (-1 + (1 umax %n))
 ; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i32 -2
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (1 umax %n))
 ; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
 ; CHECK-NEXT:    symbolic max exit count for latch: (-1 + (1 umax %n))
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
   br label %loop
