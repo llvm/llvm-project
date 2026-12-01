@@ -44,8 +44,6 @@ private:
   [[maybe_unused]] SemaCacheReverter &SemaCache;
   MutationRecord *Rec = nullptr;
 
-  llvm::SmallPtrSet<const Decl *, 16> RepairedChains;
-
   bool isFromThisPTU(const void *Ptr) const {
     return Tracker.isFromThisPTU(Ptr, ID);
   }
@@ -90,10 +88,6 @@ private:
   }
 
   template <typename DeclT> void unlinkRedeclChain(DeclT *D) {
-    if (hasNoPreviousDecl(D))
-      return;
-    if (!RepairedChains.insert(D->getCanonicalDecl()).second)
-      return;
     DeclT *Latest = D->getMostRecentDecl();
     if (DeclT *Survivor = findSurvivor(D))
       resetRedeclLink(Latest, Survivor);
@@ -101,9 +95,12 @@ private:
 
   /// Remove D from its DeclContext lookup map and restore the previous
   /// declaration if it was replaced.
-  void detachFromDCLookup(NamedDecl *ND) {
+  void removeFromDCLookup(NamedDecl *ND) {
     // Find any declaration from the previous PTU in the redecl chain that may
     // have been replaced by this declaration.
+    if (!ND->getDeclName())
+      return;
+
     NamedDecl *Survivor = findSurvivor(ND);
     DeclarationName Name = ND->getDeclName();
 
@@ -115,6 +112,7 @@ private:
         if (Pos != Map->end()) {
           StoredDeclsList &List = Pos->second;
           List.remove(ND);
+
           if (Survivor) {
             List.addOrReplaceDecl(Survivor);
           }
@@ -162,16 +160,6 @@ private:
       }
       Prev = Cur;
     }
-  }
-
-  void unlinkCommon(NamedDecl *ND) {
-    removeFromLookups(ND);
-
-    Decl *Canon = ND->getCanonicalDecl();
-    if (RepairedChains.count(Canon))
-      return;
-
-    detachFromDCLookup(ND);
   }
 
   class ScopedMutationRecord {
@@ -240,7 +228,7 @@ public:
   }
 
   // Generic across every other footprint type exclusing DefinitionDataFootprint
-  // -- SpecializationFootprint, VarSpecializationFootprint,
+  // -- ClassSpecializationFootprint, VarSpecializationFootprint,
   // FunctionSpecializationFootprint, MemberSpecializationFootprint.
   template <typename FootprintT, typename OwnerT>
   static FootprintT createFootprint(const OwnerT &Owner) {
@@ -264,17 +252,37 @@ public:
 
     if (auto *DC = dyn_cast<DeclContext>(D))
       VisitDeclContext(DC);
-    if (auto *ND = dyn_cast<NamedDecl>(D)) {
-      unlinkCommon(ND);
-    }
   }
 
-  void VisitTranslationUnitDecl(TranslationUnitDecl *D) { VisitDeclContext(D); }
+  /// Remove ND from its context and the lookup tables, and make the
+  /// declaration it redeclares visible again. Called by VisitRedeclarable()
+  /// before it restores the redeclaration chain, which hides that declaration.
+  void VisitNamedDecl(NamedDecl *ND) {
+    if (!isDiscarded(ND))
+      return;
+    // The templated decl of a template is not a member of its context: the
+    // template is.
+    DeclContext *DC = ND->getLexicalDeclContext();
+    if (!DC->containsDecl(ND))
+      return;
+    removeFromDCLookup(ND);
+    removeFromLookups(ND);
+  }
+
+  /// Remove D like VisitNamedDecl() and restore its redeclaration chain to the
+  /// previous state.
+  template <typename DeclT> void VisitRedeclarable(Redeclarable<DeclT> *DBase) {
+    auto *D = static_cast<DeclT *>(DBase);
+    VisitNamedDecl(D);
+    if (hasNoPreviousDecl(D) || isFromThisPTU(D->getCanonicalDecl()))
+      return;
+    unlinkRedeclChain(D);
+  }
+
   void VisitNamespaceDecl(NamespaceDecl *D);
+  void VisitTagDecl(TagDecl *TD);
   void VisitCXXRecordDecl(CXXRecordDecl *RD);
   void VisitFunctionDecl(FunctionDecl *FD);
-  // void VisitCXXConstructorDecl(CXXConstructorDecl *D);
-  // void VisitCXXDestructorDecl(CXXDestructorDecl *D);
   void VisitVarDecl(VarDecl *VD);
   void VisitEnumDecl(EnumDecl *ED);
   void VisitClassTemplateDecl(ClassTemplateDecl *CTD);
@@ -283,6 +291,7 @@ public:
   void VisitNamespaceAliasDecl(NamespaceAliasDecl *D);
   void VisitTypedefNameDecl(TypedefNameDecl *D);
   void VisitUsingShadowDecl(UsingShadowDecl *D);
+  void VisitTranslationUnitDecl(TranslationUnitDecl *D) { VisitDeclContext(D); }
 };
 
 static DeclShape classifyShape(const Decl *D) {
@@ -310,16 +319,17 @@ static DeclShape classifyShape(const Decl *D) {
 /// committed or not. It is called from CommitDecl to determine whether a new
 /// decl needs to be tracked.
 ///
-/// This requires DeclShape S and Decl to determine which mutation kinds
-/// apply to the shape and whether they need to be tracked.
-/// In the future, if a new mutation site is found for a shape, it should be
-/// added here along with the logic to determine whether the decl is still in an
-/// open, modifiable state.
+/// This requires Decl to determine which mutation kinds apply to the shape and
+/// whether they need to be tracked. In the future, if a new mutation site is
+/// found for a shape, it should be added here along with the logic to determine
+/// whether the decl is still in an open, modifiable state.
 uint32_t PTUMutationActions::DeclNeedingTracking(DeclShape S, const Decl *D) {
+  // TODO: Add logic to determine which mutation kinds require explicit
+  // tracking, similar to how MutationKind::DefinitionData is handled.
+  uint32_t Kinds = 0;
   switch (S) {
   case DeclShape::Class: {
     const auto *RD = cast<CXXRecordDecl>(D);
-    uint32_t Kinds = 0;
     if (RD->hasDefinition() && RD == RD->getDefinition()) {
       // Do we really need to create a DefData chain here? Usually, an implicit
       // decl can be mutated later after the definition. If it is already wired
@@ -333,61 +343,27 @@ uint32_t PTUMutationActions::DeclNeedingTracking(DeclShape S, const Decl *D) {
           RD->needsImplicitMoveAssignment() || RD->needsImplicitDestructor())
         Kinds |= uint32_t(MutationKind::DefinitionData);
     }
-    if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD)) {
-      // If SpecializationKind == TSK_ExplicitSpecialization, there is less
-      // chance that the info will be modified later, so we are all set and
-      // don't need to track it.
-      // A specialization's Kind/point-of-instantiation is overwritten in place,
-      // with no separate record of the previous value. The footprint chain is
-      // the only place where the previous value is stored.
-      if (Spec->getSpecializationKind() != TSK_ExplicitSpecialization)
-        Kinds |= uint32_t(MutationKind::SpecInfo);
-    } else if (const auto *MSI = RD->getMemberSpecializationInfo()) {
-      if (MSI->getTemplateSpecializationKind() != TSK_ExplicitSpecialization)
-        Kinds |= uint32_t(MutationKind::MemberSpecInfo);
-    }
-    return Kinds;
+    Kinds |= uint32_t(MutationKind::SpecInfo) |
+             uint32_t(MutationKind::MemberSpecInfo);
+    break;
   }
-  case DeclShape::Function: {
-    const auto *FD = cast<FunctionDecl>(D);
-    uint32_t Kinds = 0;
-    if (FD->getTemplateSpecializationInfo() &&
-        FD->getTemplateSpecializationKind() != TSK_ExplicitSpecialization)
-      Kinds |= uint32_t(MutationKind::SpecInfo);
-    if (const auto *MSI = FD->getMemberSpecializationInfo()) {
-      if (MSI->getTemplateSpecializationKind() != TSK_ExplicitSpecialization)
-        Kinds |= uint32_t(MutationKind::MemberSpecInfo);
-    }
-    return Kinds;
-  }
-  case DeclShape::Var: {
-    const auto *VD = cast<VarDecl>(D);
-    uint32_t Kinds = 0;
-    if (const auto *Spec = dyn_cast<VarTemplateSpecializationDecl>(VD)) {
-      if (Spec->getSpecializationKind() != TSK_ExplicitSpecialization)
-        Kinds |= uint32_t(MutationKind::SpecInfo);
-    } else if (const auto *MSI = VD->getMemberSpecializationInfo()) {
-      if (MSI->getTemplateSpecializationKind() != TSK_ExplicitSpecialization)
-        Kinds |= uint32_t(MutationKind::MemberSpecInfo);
-    }
-    return Kinds;
-  }
-  case DeclShape::Enum: {
-    const auto *ED = cast<EnumDecl>(D);
-    uint32_t Kinds = 0;
-    if (const auto *MSI = ED->getMemberSpecializationInfo()) {
-      // Same terminal-state exclusion as the other MSI-backed cases above.
-      if (MSI->getTemplateSpecializationKind() != TSK_ExplicitSpecialization)
-        Kinds |= uint32_t(MutationKind::MemberSpecInfo);
-    }
-    return Kinds;
-  }
+  case DeclShape::Function:
+    Kinds |= uint32_t(MutationKind::SpecInfo) |
+             uint32_t(MutationKind::MemberSpecInfo);
+    break;
+  case DeclShape::Var:
+    Kinds |= uint32_t(MutationKind::SpecInfo) |
+             uint32_t(MutationKind::MemberSpecInfo);
+    break;
+  case DeclShape::Enum:
+    Kinds |= uint32_t(MutationKind::MemberSpecInfo);
+    break;
   case DeclShape::Template:
   case DeclShape::Typedef:
   case DeclShape::None:
-    return 0;
+    break;
   }
-  return 0;
+  return Kinds;
 }
 
 template <typename T>
@@ -431,7 +407,7 @@ uint32_t PTUMutationActions::confirmMutation(const Decl *D, DeclShape S,
     if (FlaggedKinds & uint32_t(MutationKind::SpecInfo)) {
       if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD))
         if (differsFromLast(Tracker, Spec, MutationKind::SpecInfo,
-                            Footprint<SpecializationFootprint>(*Spec)))
+                            Footprint<ClassSpecializationFootprint>(*Spec)))
           Verified |= uint32_t(MutationKind::SpecInfo);
     } else if (FlaggedKinds & uint32_t(MutationKind::MemberSpecInfo)) {
       if (differsFromLast(Tracker, RD, MutationKind::MemberSpecInfo,
@@ -567,45 +543,44 @@ void PTUStateInfo::verifyMutations(PTUMutationActions &Actions) {
   });
 }
 
-// FIXME: Uncomment once we handle restoration of Implicit Decl.
-// static bool isReachableFromThisTU(const Decl *D,
-//                                   const TranslationUnitDecl *ThisTU) {
-//   const DeclContext *DC = D->getLexicalDeclContext();
+static bool isReachableFromThisTU(const Decl *D,
+                                  const TranslationUnitDecl *ThisTU) {
+  const DeclContext *DC = D->getLexicalDeclContext();
 
-//   for (; DC; DC = DC->getLexicalParent()) {
-//     if (DC->containsDecl(const_cast<Decl *>(D))) {
-//       const DeclContext *Parent = DC;
+  for (; DC; DC = DC->getLexicalParent()) {
+    if (DC->containsDecl(const_cast<Decl *>(D))) {
+      const DeclContext *Parent = DC;
 
-//       while (Parent && !Parent->isTranslationUnit())
-//         Parent = Parent->getLexicalParent();
+      while (Parent && !Parent->isTranslationUnit())
+        Parent = Parent->getLexicalParent();
 
-//       return Parent == ThisTU;
-//     }
-//   }
+      return Parent == ThisTU;
+    }
+  }
 
-//   return false;
-// }
+  return false;
+}
 
 /// -----------------------------------------------------------------------
 //////////////////////// PTUMutationActions::commit ///////////////////////
 /// -----------------------------------------------------------------------
 
 /// These are the places where the incremental state of a declaration is
-/// registered based on its DeclShape.
+/// registered based on its DeclKind.
 ///
 /// For a declaration created in the current PTU, its state is committed
 /// to the tracker. For an existing declaration modified in the current
 /// PTU, its previous state is recorded so it can be restored on undo.
 ///
 /// The idea is to keep state tracking limited to a small set of known
-/// mutation sites for each DeclShape, instead of tracking changes
+/// mutation sites for each DeclKind, instead of tracking changes
 /// everywhere in Clang.
 ///
 /// Currently, this covers Class, Function, Enum, Template, etc. Each
-/// DeclShape is associated with the mutation kinds that need to be tracked.
+/// DeclKind is associated with the mutation kinds that need to be tracked.
 ///
 /// When adding a new mutation site, it should be handled according to
-/// the corresponding DeclShape and mutation kind.
+/// the corresponding DeclKind and mutation kind.
 
 bool PTUMutationActions::shouldRecurseInto(const Decl *D) {
   if (isa<NamespaceDecl>(D))
@@ -621,28 +596,6 @@ void PTUMutationActions::VisitDeclContext(const DeclContext *DC) {
       VisitDeclContext(cast<DeclContext>(D));
     CommitDecl(D, nullptr);
   }
-}
-
-void PTUMutationActions::VisitCXXRecordDecl(const CXXRecordDecl *RD) {
-  // TODO
-}
-
-void PTUMutationActions::VisitFunctionDecl(const FunctionDecl *FD) {
-
-  // TODO
-}
-
-void PTUMutationActions::VisitVarDecl(const VarDecl *VD) {
-  // TODO
-}
-
-void PTUMutationActions::VisitEnumDecl(const EnumDecl *ED) {
-  // TODO
-}
-
-void PTUMutationActions::VisitRedeclarableTemplateDecl(
-    const RedeclarableTemplateDecl *RT) {
-  // TODO
 }
 
 void PTUMutationActions::CommitDecl(const Decl *D, MutationRecord *R) {
@@ -703,14 +656,13 @@ void PTUMutationActions::CommitPTU(TranslationUnitDecl *ThisTU) {
   //
   // CommitDecl: Decides what to do with declarations created by the current
   // PTU, such as whether a declaration needs to be tracked or not.
-  // FIXME: Uncomment once we handle restoration of Implicit Decl.
-  // for (const Decl *D : Cur.ImplicitlyGeneratedDecls) {
-  //   if (isReachableFromThisTU(D, ThisTU))
-  //     continue;
-  //   if (shouldRecurseInto(D))
-  //     VisitDeclContext(cast<DeclContext>(D));
-  //   CommitDecl(D, nullptr);
-  // }
+  for (const Decl *D : Cur.ImplicitlyGeneratedDecls) {
+    if (isReachableFromThisTU(D, ThisTU))
+      continue;
+    if (shouldRecurseInto(D))
+      VisitDeclContext(cast<DeclContext>(D));
+    CommitDecl(D, nullptr);
+  }
 
   // Iterate over all declarations in this TU and register them whether they
   // need explicit tracking.
@@ -738,22 +690,33 @@ void PTUMutationActions::CommitPTU(TranslationUnitDecl *ThisTU) {
 void ASTDeclUnmerger::VisitNamespaceDecl(NamespaceDecl *D) {
   // we don't care about the decl which complete chain is part belong to
   // current PTU.
-  if (!Tracker.isFromThisPTU(D->getCanonicalDecl(), ID))
+  if (!Tracker.isFromThisPTU(D->getCanonicalDecl(), ID) ||
+      D->isInlineNamespace())
     VisitDeclContext(D);
-  unlinkCommon(D);
-  unlinkRedeclChain(D);
+  VisitRedeclarable(D);
+}
+
+void ASTDeclUnmerger::VisitTagDecl(TagDecl *D) {
+  // Some members of a definition are visible outside of it: the enumerators
+  // of an unscoped enumeration, and in C the tags and enumerators declared
+  // in a structure or union.
+  if (D->isThisDeclarationADefinition())
+    VisitDeclContext(D);
+
+  VisitRedeclarable(D);
 }
 
 void ASTDeclUnmerger::VisitCXXRecordDecl(CXXRecordDecl *RD) {
   if (isDiscarded(RD)) {
-    if (!RD->getDescribedClassTemplate()) {
-      VisitDeclContext(RD);
-      unlinkCommon(RD);
-    }
-    if (CXXRecordDecl *Def = RD->getDefinition();
-        Def && RD->getPreviousDecl() && isFromThisPTU(Def))
-      detachDefData(Def);
-    unlinkRedeclChain<TagDecl>(RD);
+    CXXRecordDecl *Def = RD->getDefinition();
+    CXXRecordDecl *Canon = RD->getCanonicalDecl();
+    bool DetachDefData = (Def && isFromThisPTU(Def) && !isFromThisPTU(Canon));
+    if (RD->getDescribedClassTemplate())
+      unlinkRedeclChain<TagDecl>(RD);
+    else
+      VisitTagDecl(RD);
+    if (DetachDefData)
+      detachDefData(Canon);
     return;
   }
 
@@ -766,9 +729,7 @@ void ASTDeclUnmerger::VisitCXXRecordDecl(CXXRecordDecl *RD) {
 void ASTDeclUnmerger::VisitFunctionDecl(FunctionDecl *FD) {
   // unlink Discarded decl.
   if (isDiscarded(FD)) {
-    // forgetMangledNames(FD);
-    unlinkCommon(FD);
-    unlinkRedeclChain(FD);
+    VisitRedeclarable(FD);
     return;
   }
 
@@ -781,10 +742,7 @@ void ASTDeclUnmerger::VisitFunctionDecl(FunctionDecl *FD) {
 void ASTDeclUnmerger::VisitVarDecl(VarDecl *VD) {
   // Unlinking discared Decl.
   if (isDiscarded(VD)) {
-    // if (!isa<ParmVarDecl>(VD) && !VD->getDeclContext()->isDependentContext())
-    //   forgetMangledNames(VD);
-    unlinkCommon(VD);
-    unlinkRedeclChain(VD);
+    VisitRedeclarable(VD);
     return;
   }
 
@@ -797,9 +755,7 @@ void ASTDeclUnmerger::VisitVarDecl(VarDecl *VD) {
 void ASTDeclUnmerger::VisitEnumDecl(EnumDecl *ED) {
   // Unlink Discarded Decl.
   if (isDiscarded(ED)) {
-    VisitDeclContext(ED);
-    unlinkCommon(ED);
-    unlinkRedeclChain<TagDecl>(ED);
+    VisitTagDecl(ED);
     return;
   }
 
@@ -812,19 +768,13 @@ void ASTDeclUnmerger::VisitEnumDecl(EnumDecl *ED) {
 void ASTDeclUnmerger::VisitClassTemplateDecl(ClassTemplateDecl *CT) {
   // Unlinking discared Decl.
   if (isDiscarded(CT)) {
-    unlinkCommon(CT);
-    bool HasSurvivorToReplace =
-        !hasNoPreviousDecl(CT) && !isFromThisPTU(CT->getCanonicalDecl());
-    if (HasSurvivorToReplace)
-      unlinkRedeclChain(cast<RedeclarableTemplateDecl>(CT));
-
     NamedDecl *Templated = CT->getTemplatedDecl();
     if (auto *RD = dyn_cast<CXXRecordDecl>(Templated)) {
       if (CXXRecordDecl *Def = RD->getDefinition(); Def && isFromThisPTU(Def))
         detachDefData(RD);
-      if (HasSurvivorToReplace)
-        unlinkRedeclChain<TagDecl>(RD);
+      VisitRedeclarable<TagDecl>(RD);
     }
+    VisitRedeclarable<RedeclarableTemplateDecl>(CT);
   }
 
   if (!hasRecord())
@@ -842,16 +792,11 @@ void ASTDeclUnmerger::VisitClassTemplateDecl(ClassTemplateDecl *CT) {
 void ASTDeclUnmerger::VisitFunctionTemplateDecl(FunctionTemplateDecl *FTD) {
   // Unlinking discared Decl.
   if (isDiscarded(FTD)) {
-    unlinkCommon(FTD);
-    bool HasSurvivorToReplace =
-        !hasNoPreviousDecl(FTD) && !isFromThisPTU(FTD->getCanonicalDecl());
-    if (HasSurvivorToReplace)
-      unlinkRedeclChain(cast<RedeclarableTemplateDecl>(FTD));
-
-    if (HasSurvivorToReplace) {
+    if (!isFromThisPTU(FTD->getCanonicalDecl())) {
       if (auto *FD = dyn_cast<FunctionDecl>(FTD->getTemplatedDecl()))
         unlinkRedeclChain(FD);
     }
+    VisitRedeclarable<RedeclarableTemplateDecl>(FTD);
   }
 
   if (!hasRecord())
@@ -863,17 +808,11 @@ void ASTDeclUnmerger::VisitFunctionTemplateDecl(FunctionTemplateDecl *FTD) {
 void ASTDeclUnmerger::VisitVarTemplateDecl(VarTemplateDecl *VTD) {
   // Unlinking discared Decl.
   if (isDiscarded(VTD)) {
-    unlinkCommon(VTD);
-    bool HasSurvivorToReplace =
-        !hasNoPreviousDecl(VTD) && !isFromThisPTU(VTD->getCanonicalDecl());
-    if (HasSurvivorToReplace)
-      unlinkRedeclChain(cast<RedeclarableTemplateDecl>(VTD));
-
-    NamedDecl *Templated = VTD->getTemplatedDecl();
-    if (HasSurvivorToReplace) {
-      if (auto *VD = dyn_cast<VarDecl>(Templated))
+    if (!isFromThisPTU(VTD->getCanonicalDecl())) {
+      if (auto *VD = dyn_cast<VarDecl>(VTD->getTemplatedDecl()))
         unlinkRedeclChain(VD);
     }
+    VisitRedeclarable<RedeclarableTemplateDecl>(VTD);
   }
 
   if (!hasRecord())
@@ -883,36 +822,24 @@ void ASTDeclUnmerger::VisitVarTemplateDecl(VarTemplateDecl *VTD) {
 }
 
 void ASTDeclUnmerger::VisitNamespaceAliasDecl(NamespaceAliasDecl *D) {
-  // Unlink Discarded Decl.
-  if (isDiscarded(D)) {
-    unlinkCommon(D);
-    unlinkRedeclChain(D);
+  if (!isDiscarded(D))
     return;
-  }
 
-  // Restore decl;
+  VisitRedeclarable(D);
 }
 
 void ASTDeclUnmerger::VisitTypedefNameDecl(TypedefNameDecl *D) {
-  // Unlink Discarded Decl.
-  if (isDiscarded(D)) {
-    unlinkCommon(D);
-    unlinkRedeclChain(D);
+  if (!isDiscarded(D))
     return;
-  }
 
-  // Restore decl;
+  VisitRedeclarable(D);
 }
 
 void ASTDeclUnmerger::VisitUsingShadowDecl(UsingShadowDecl *D) {
-  // Unlink Discarded Decl.
-  if (isDiscarded(D)) {
-    unlinkCommon(D);
-    unlinkRedeclChain(D);
+  if (!isDiscarded(D))
     return;
-  }
 
-  // Restore decl;
+  VisitRedeclarable(D);
 }
 
 void SemaCacheReverter::restoreSpecialMemberCache(PTUID ID) {
@@ -989,13 +916,11 @@ void PTUMutationActions::RestorePTU(TranslationUnitDecl *ThisTU) {
   // the current PTU, such as unlinking declarations from redeclaration chains
   // and DeclContext lookup structures, or restoring declaration state (e.g.,
   // CXXRecordDecl::DefinitionData).
-
-  // FIXME: Uncomment once we handle restoration of Implicit Decl.
-  //   for (const Decl *D : Cur.ImplicitlyGeneratedDecls) {
-  //     if (isReachableFromThisTU(D, ThisTU))
-  //       continue;
-  //     Umerger.Visit(const_cast<Decl *>(D));
-  //   }
+  for (const Decl *D : Cur.ImplicitlyGeneratedDecls) {
+    if (isReachableFromThisTU(D, ThisTU))
+      continue;
+    Umerger.Visit(const_cast<Decl *>(D));
+  }
 
   Umerger.Visit(ThisTU);
 
@@ -1046,8 +971,6 @@ template <typename TemplateT, typename SpecT>
 void PTUMutationRecorder::noteTemplateDeclMutation(const TemplateT *TD,
                                                    const SpecT *Spec) {
   PTUStateInfo &Cur = Tracker.current();
-  Cur.ImplicitlyGeneratedDecls.insert(Spec);
-
   if (Tracker.isFromThisPTU(TD, Cur.ID))
     return;
 

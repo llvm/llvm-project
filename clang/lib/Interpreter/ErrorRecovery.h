@@ -62,18 +62,18 @@ struct DefinitionDataFootprint {
 // Stores the state of a class template specialization. Tracks its
 // specialization kind, point of instantiation, source location, and lexical
 // declaration context so the state can be compared and restored.
-struct SpecializationFootprint {
+struct ClassSpecializationFootprint {
   unsigned SpecializationKind : 3;
   SourceLocation PointOfInstantiation;
   SourceLocation Location;
   const DeclContext *LexicalDC;
 
-  bool operator==(const SpecializationFootprint &O) const {
+  bool operator==(const ClassSpecializationFootprint &O) const {
     return SpecializationKind == O.SpecializationKind &&
            PointOfInstantiation == O.PointOfInstantiation &&
            Location == O.Location && LexicalDC == O.LexicalDC;
   }
-  bool operator!=(const SpecializationFootprint &O) const {
+  bool operator!=(const ClassSpecializationFootprint &O) const {
     return !(*this == O);
   }
 
@@ -270,7 +270,7 @@ using DeclShape = MutationRecord::DeclShape;
 using MutationKind = MutationRecord::MutationKind;
 
 using FootprintValue =
-    std::variant<DefinitionDataFootprint, SpecializationFootprint,
+    std::variant<DefinitionDataFootprint, ClassSpecializationFootprint,
                  VarSpecializationFootprint, FunctionSpecializationFootprint,
                  MemberSpecializationFootprint, QualType, const Type *>;
 
@@ -551,11 +551,11 @@ public:
   bool shouldRecurseInto(const Decl *D);
 
   void VisitDeclContext(const DeclContext *DC);
-  void VisitCXXRecordDecl(const CXXRecordDecl *RD);
-  void VisitFunctionDecl(const FunctionDecl *FD);
-  void VisitVarDecl(const VarDecl *VD);
-  void VisitEnumDecl(const EnumDecl *ED);
-  void VisitRedeclarableTemplateDecl(const RedeclarableTemplateDecl *RT);
+  void VisitCXXRecordDecl(const CXXRecordDecl *RD) {}
+  void VisitFunctionDecl(const FunctionDecl *FD) {}
+  void VisitVarDecl(const VarDecl *VD) {}
+  void VisitEnumDecl(const EnumDecl *ED) {}
+  void VisitRedeclarableTemplateDecl(const RedeclarableTemplateDecl *RT) {}
 
   void CommitDecl(const Decl *D, MutationRecord *Rec);
 
