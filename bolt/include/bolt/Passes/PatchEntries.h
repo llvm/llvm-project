@@ -29,11 +29,6 @@ class PatchEntries : public BinaryFunctionPass {
     uint32_t PaddingAfter = 0;
   };
 
-  struct PatchGroup {
-    BinaryFunction *Function;
-    SmallVector<Patch> Patches;
-  };
-
 public:
   explicit PatchEntries() : BinaryFunctionPass(false) {}
 
