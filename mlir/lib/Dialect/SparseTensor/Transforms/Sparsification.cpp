@@ -546,7 +546,18 @@ static void genTensorStore(CodegenEnv &env, OpBuilder &builder, ExprId exp,
   if (!env.isSparseOutput(t)) {
     SmallVector<Value> args;
     Value ptr = genSubscript(env, builder, t, args);
-    memref::StoreOp::create(builder, loc, rhs, ptr, args);
+    if (env.exp(exp).kind != TensorExp::Kind::kSelect) {
+      memref::StoreOp::create(builder, loc, rhs, ptr, args);
+      return;
+    }
+    // Select operation store, where rhs is the select predicate and the
+    // existing value was preserved to be used here.
+    scf::IfOp ifOp = scf::IfOp::create(builder, loc, rhs, /*else=*/false);
+    builder.setInsertionPointToStart(&ifOp.getThenRegion().front());
+    assert(env.exp(exp).val);
+    memref::StoreOp::create(builder, loc, env.exp(exp).val, ptr, args);
+    env.merger().clearExprValue(exp);
+    builder.setInsertionPointAfter(ifOp);
     return;
   }
   // Store during sparse insertion.
