@@ -117,6 +117,13 @@ features cannot lower the translation-unit ABI level;
   narrower than a slot, rather than left-justified the way a small struct is.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH212340)
 
+- On SPARC64, a union, or a struct with a packed field (which includes any
+  struct declared with `__attribute__((packed))`), is now passed and returned
+  in integer registers, matching GCC. So are the structs and base classes
+  nested in such a struct. Clang previously passed and returned their
+  floating-point fields in floating-point registers.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH39500) (#GH214840)
+
 - On MIPS, a `_Complex` value with an integer element type is now returned packed
   into a single integer register when it fits in one, matching GCC. A `_Complex char` or
   `_Complex short`, and on N32/N64 also a `_Complex int`, is no longer returned
@@ -1057,6 +1064,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang now diagnoses incompatible `weak` and `ifunc` attributes, including
   weak linkage introduced through redeclarations or `#pragma weak`. (#GH220923)
 
+- `#pragma weak alias = target` no longer makes every later use of `alias`
+  ambiguous when `alias` was already declared: the alias is now checked and
+  merged as a redeclaration of the existing declaration, so conflicting types,
+  internal linkage, or an existing definition of `alias` are diagnosed.
+  (#GH35478), (#GH56760)
+
 - Fixed crash (assertion) when the `alloc_align` attribute was applied to a declaration whose type has a `FunctionProtoType` but which is not itself a `FunctionDecl`, such as a function-pointer variable. (#GH122058)
 
 - Fixed a crash on `bool` vectors declared with `ext_vector_type` and more than
@@ -1094,6 +1107,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   diagnostics. (#GH222605)
 
 - Instantiate constexpr functions as needed before they are evaluated. (#GH73232) (#GH35052) (#GH100897)
+
+- Fixed a concept bug where dependent NTTP types were not built into parameter mapping. (#GH246501)
 
 - Fixed lambdas with specifiers or attributes after the capture list being
   misparsed as function declarations in direct-initialization contexts under
@@ -1189,6 +1204,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - A workaround that was introduced to fix an issue with the `<format>` header present in some versions of
   libstdc++15 has been extended to support preprocessed input. Previously, splitting the preprocessing and
   compilation step would result in the fix not being applied. (#GH160314)
+
+- Fixed a bogus "deduced type depends on itself" error when a variable template
+  specialization with a deduced type was first referenced in `decltype`. (#GH214477)
 
 - A defaulted copy or move assignment operator for a union was left with an
   empty body and copied nothing when the operator was actually called, for
@@ -1464,6 +1482,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   - `__builtin_amdgcn_sicmpl`
   - `__builtin_amdgcn_fcmp`
   - `__builtin_amdgcn_fcmpf`
+
+- Removed support for the `r600` target (TeraScale GPUs), including the
+  `__R600__` predefined macro and the `__builtin_r600_*` builtins.
 
 #### BPF Support
 
@@ -1819,6 +1840,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   this release.
 - Added parsing and semantic support for `dims` modifier in `num_teams`,
   `thread_limit` and `num_threads` clauses for OpenMP 6.1 or later.
+- Array shaping expressions can now be the base of array sections in the `to`
+  and `from` clauses of `target update`. (#GH136294)
 - Map-type-modifying modifiers applied to a list item with a user-defined mapper
   are now propagated onto the maps the mapper expands to.
 - Mapping of expressions with base-pointers through a user-defined mapper (e.g.

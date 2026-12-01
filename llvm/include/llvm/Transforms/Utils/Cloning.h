@@ -18,7 +18,7 @@
 #define LLVM_TRANSFORMS_UTILS_CLONING_H
 
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/AssumptionCache.h"
@@ -90,12 +90,30 @@ struct ClonedCodeInfo {
 
   // Cloned calls that were originally an indirect call. They may be direct or
   // indirect after cloning.
-  SmallSetVector<const Value *, 4> OriginallyIndirectCalls;
+  SmallDenseSet<AssertingVH<const Value>, 4> OriginallyIndirectCalls;
 
   ClonedCodeInfo() = default;
 
   bool isSimplified(const Value *From, const Value *To) const {
     return OrigVMap.lookup(From) != To;
+  }
+
+  bool isOriginallyIndirectCall(const Value *V) const {
+    return OriginallyIndirectCalls.find_as(V) != OriginallyIndirectCalls.end();
+  }
+
+  bool removeOriginallyIndirectCall(const Value *V) {
+    if (auto It = OriginallyIndirectCalls.find_as(V);
+        It != OriginallyIndirectCalls.end()) {
+      OriginallyIndirectCalls.erase(It);
+      return true;
+    }
+    return false;
+  }
+
+  void replaceOriginallyIndirectCall(const Value *Old, const Value *New) {
+    if (removeOriginallyIndirectCall(Old))
+      OriginallyIndirectCalls.insert(New);
   }
 };
 
