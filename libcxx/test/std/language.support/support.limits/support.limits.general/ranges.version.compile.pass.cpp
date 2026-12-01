@@ -454,19 +454,6 @@
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should be defined in c++23"
-#    endif
-#    if __cpp_lib_ranges_cartesian_product != 202207L
-#      error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++23"
-#    endif
-#  else
-#    ifdef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should not be defined because it is unimplemented in libc++!"
-#    endif
-#  endif
-
-#  if !defined(_LIBCPP_VERSION)
 #    ifndef __cpp_lib_ranges_chunk
 #      error "__cpp_lib_ranges_chunk should be defined in c++23"
 #    endif
@@ -660,19 +647,6 @@
 #  endif
 #  if __cpp_lib_ranges_cartesian_product != 202207L
 #    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++26"
-#  endif
-
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should be defined in c++26"
-#    endif
-#    if __cpp_lib_ranges_cartesian_product != 202207L
-#      error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++26"
-#    endif
-#  else
-#    ifdef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should not be defined because it is unimplemented in libc++!"
-#    endif
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
@@ -893,19 +867,6 @@
 #  endif
 #  if __cpp_lib_ranges_cartesian_product != 202207L
 #    error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++29"
-#  endif
-
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should be defined in c++29"
-#    endif
-#    if __cpp_lib_ranges_cartesian_product != 202207L
-#      error "__cpp_lib_ranges_cartesian_product should have the value 202207L in c++29"
-#    endif
-#  else
-#    ifdef __cpp_lib_ranges_cartesian_product
-#      error "__cpp_lib_ranges_cartesian_product should not be defined because it is unimplemented in libc++!"
-#    endif
 #  endif
 
 #  if !defined(_LIBCPP_VERSION)
