@@ -5629,9 +5629,16 @@ convertOmpLoopNest(Operation &opInst, llvm::IRBuilderBase &builder,
 
     // For the outermost loop when parent is distribute, set up allocation frame
     // so nested parallel regions don't end up using allocate frame of the
-    // distribute operation. Do it only for device offload code.
+    // distribute operation. Do it only for device offload code if there is
+    // a nested parallel operation. Parameters that are passed to the  parallel
+    // region from the teams distribute region need to be allocated in memory
+    // that can be reached by teams and threads.
     bool isOutermostLoop = loopInfos.empty();
+    bool containsParallel =
+        loopOp->walk([](omp::ParallelOp) { return WalkResult::interrupt(); })
+            .wasInterrupted();
     bool needsAllocationFrame = isOutermostLoop && parentIsDistribute &&
+                                containsParallel &&
                                 ompBuilder->Config.isTargetDevice();
 
     if (needsAllocationFrame) {
