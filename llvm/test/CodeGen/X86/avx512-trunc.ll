@@ -97,7 +97,7 @@ define <16 x i8> @pmov_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 %m
 ; KNL:       ## %bb.0:
 ; KNL-NEXT:    kmovw %edi, %k1
 ; KNL-NEXT:    vpmovqb %zmm0, %xmm1 {%k1}
-; KNL-NEXT:    vmovq {{.*#+}} xmm0 = xmm1[0],zero
+; KNL-NEXT:    vmovdqa %xmm1, %xmm0
 ; KNL-NEXT:    vzeroupper
 ; KNL-NEXT:    retq
 ;
@@ -105,7 +105,7 @@ define <16 x i8> @pmov_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 %m
 ; SKX:       ## %bb.0:
 ; SKX-NEXT:    kmovd %edi, %k1
 ; SKX-NEXT:    vpmovqb %zmm0, %xmm1 {%k1}
-; SKX-NEXT:    vmovq {{.*#+}} xmm0 = xmm1[0],zero
+; SKX-NEXT:    vmovdqa %xmm1, %xmm0
 ; SKX-NEXT:    vzeroupper
 ; SKX-NEXT:    retq
   %t = call <16 x i8> @llvm.x86.avx512.mask.pmov.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
@@ -114,21 +114,10 @@ define <16 x i8> @pmov_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 %m
 }
 
 define i64 @pmov_qb_512_mask_upper_freeze(<8 x i64> %x, <16 x i8> %pt, i8 %m) #0 {
-; KNL-LABEL: pmov_qb_512_mask_upper_freeze:
-; KNL:       ## %bb.0:
-; KNL-NEXT:    kmovw %edi, %k1
-; KNL-NEXT:    vpmovqb %zmm0, %xmm1 {%k1}
-; KNL-NEXT:    vpextrq $1, %xmm1, %rax
-; KNL-NEXT:    vzeroupper
-; KNL-NEXT:    retq
-;
-; SKX-LABEL: pmov_qb_512_mask_upper_freeze:
-; SKX:       ## %bb.0:
-; SKX-NEXT:    kmovd %edi, %k1
-; SKX-NEXT:    vpmovqb %zmm0, %xmm1 {%k1}
-; SKX-NEXT:    vpextrq $1, %xmm1, %rax
-; SKX-NEXT:    vzeroupper
-; SKX-NEXT:    retq
+; ALL-LABEL: pmov_qb_512_mask_upper_freeze:
+; ALL:       ## %bb.0:
+; ALL-NEXT:    xorl %eax, %eax
+; ALL-NEXT:    retq
   %t = call <16 x i8> @llvm.x86.avx512.mask.pmov.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
   %f = freeze <16 x i8> %t
   %b = bitcast <16 x i8> %f to <2 x i64>
@@ -141,7 +130,7 @@ define <16 x i8> @pmovs_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 %
 ; KNL:       ## %bb.0:
 ; KNL-NEXT:    kmovw %edi, %k1
 ; KNL-NEXT:    vpmovsqb %zmm0, %xmm1 {%k1}
-; KNL-NEXT:    vmovq {{.*#+}} xmm0 = xmm1[0],zero
+; KNL-NEXT:    vmovdqa %xmm1, %xmm0
 ; KNL-NEXT:    vzeroupper
 ; KNL-NEXT:    retq
 ;
@@ -149,7 +138,7 @@ define <16 x i8> @pmovs_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 %
 ; SKX:       ## %bb.0:
 ; SKX-NEXT:    kmovd %edi, %k1
 ; SKX-NEXT:    vpmovsqb %zmm0, %xmm1 {%k1}
-; SKX-NEXT:    vmovq {{.*#+}} xmm0 = xmm1[0],zero
+; SKX-NEXT:    vmovdqa %xmm1, %xmm0
 ; SKX-NEXT:    vzeroupper
 ; SKX-NEXT:    retq
   %t = call <16 x i8> @llvm.x86.avx512.mask.pmovs.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
@@ -158,21 +147,10 @@ define <16 x i8> @pmovs_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 %
 }
 
 define i64 @pmovs_qb_512_mask_upper_freeze(<8 x i64> %x, <16 x i8> %pt, i8 %m) #0 {
-; KNL-LABEL: pmovs_qb_512_mask_upper_freeze:
-; KNL:       ## %bb.0:
-; KNL-NEXT:    kmovw %edi, %k1
-; KNL-NEXT:    vpmovsqb %zmm0, %xmm1 {%k1}
-; KNL-NEXT:    vpextrq $1, %xmm1, %rax
-; KNL-NEXT:    vzeroupper
-; KNL-NEXT:    retq
-;
-; SKX-LABEL: pmovs_qb_512_mask_upper_freeze:
-; SKX:       ## %bb.0:
-; SKX-NEXT:    kmovd %edi, %k1
-; SKX-NEXT:    vpmovsqb %zmm0, %xmm1 {%k1}
-; SKX-NEXT:    vpextrq $1, %xmm1, %rax
-; SKX-NEXT:    vzeroupper
-; SKX-NEXT:    retq
+; ALL-LABEL: pmovs_qb_512_mask_upper_freeze:
+; ALL:       ## %bb.0:
+; ALL-NEXT:    xorl %eax, %eax
+; ALL-NEXT:    retq
   %t = call <16 x i8> @llvm.x86.avx512.mask.pmovs.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
   %f = freeze <16 x i8> %t
   %b = bitcast <16 x i8> %f to <2 x i64>
@@ -185,7 +163,7 @@ define <16 x i8> @pmovus_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 
 ; KNL:       ## %bb.0:
 ; KNL-NEXT:    kmovw %edi, %k1
 ; KNL-NEXT:    vpmovusqb %zmm0, %xmm1 {%k1}
-; KNL-NEXT:    vmovq {{.*#+}} xmm0 = xmm1[0],zero
+; KNL-NEXT:    vmovdqa %xmm1, %xmm0
 ; KNL-NEXT:    vzeroupper
 ; KNL-NEXT:    retq
 ;
@@ -193,7 +171,7 @@ define <16 x i8> @pmovus_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 
 ; SKX:       ## %bb.0:
 ; SKX-NEXT:    kmovd %edi, %k1
 ; SKX-NEXT:    vpmovusqb %zmm0, %xmm1 {%k1}
-; SKX-NEXT:    vmovq {{.*#+}} xmm0 = xmm1[0],zero
+; SKX-NEXT:    vmovdqa %xmm1, %xmm0
 ; SKX-NEXT:    vzeroupper
 ; SKX-NEXT:    retq
   %t = call <16 x i8> @llvm.x86.avx512.mask.pmovus.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
@@ -202,21 +180,10 @@ define <16 x i8> @pmovus_qb_512_mask_upper_zero(<8 x i64> %x, <16 x i8> %pt, i8 
 }
 
 define i64 @pmovus_qb_512_mask_upper_freeze(<8 x i64> %x, <16 x i8> %pt, i8 %m) #0 {
-; KNL-LABEL: pmovus_qb_512_mask_upper_freeze:
-; KNL:       ## %bb.0:
-; KNL-NEXT:    kmovw %edi, %k1
-; KNL-NEXT:    vpmovusqb %zmm0, %xmm1 {%k1}
-; KNL-NEXT:    vpextrq $1, %xmm1, %rax
-; KNL-NEXT:    vzeroupper
-; KNL-NEXT:    retq
-;
-; SKX-LABEL: pmovus_qb_512_mask_upper_freeze:
-; SKX:       ## %bb.0:
-; SKX-NEXT:    kmovd %edi, %k1
-; SKX-NEXT:    vpmovusqb %zmm0, %xmm1 {%k1}
-; SKX-NEXT:    vpextrq $1, %xmm1, %rax
-; SKX-NEXT:    vzeroupper
-; SKX-NEXT:    retq
+; ALL-LABEL: pmovus_qb_512_mask_upper_freeze:
+; ALL:       ## %bb.0:
+; ALL-NEXT:    xorl %eax, %eax
+; ALL-NEXT:    retq
   %t = call <16 x i8> @llvm.x86.avx512.mask.pmovus.qb.512(<8 x i64> %x, <16 x i8> %pt, i8 %m)
   %f = freeze <16 x i8> %t
   %b = bitcast <16 x i8> %f to <2 x i64>
@@ -240,7 +207,6 @@ define <16 x i8> @trunc_qb_512_maskz_upper_zero(<8 x i64> %x, i8 %m) #0 {
 ; SKX:       ## %bb.0:
 ; SKX-NEXT:    kmovd %edi, %k1
 ; SKX-NEXT:    vpmovqb %zmm0, %xmm0 {%k1} {z}
-; SKX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; SKX-NEXT:    vzeroupper
 ; SKX-NEXT:    retq
   %c = bitcast i8 %m to <8 x i1>
