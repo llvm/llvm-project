@@ -478,19 +478,51 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
 
     break;
   }
+  // Invalid for Motorola's 80-bit floating-point format.
   case APFloatBase::S_x87DoubleExtended: {
-    if (!isKnownNever(fcNormal | fcSubnormal | fcNan))
+    // Canonical NaN shares no bits in common with non-canonical NaN.
+    if (!isKnownNever(fcNan))
       break;
 
     Known.setAllConflict();
 
-    if (FPClasses & fcInf)
-      Known = Known.intersectWith(KnownBits::makeConstant(
-          APFloat::getInf(FltSemantics).bitcastToAPInt()));
+    constexpr unsigned BitWidth = 80;
+    constexpr unsigned FractionBits = 63;
+    constexpr unsigned IntegerBitIndex = FractionBits;
 
-    if (FPClasses & fcZero)
-      Known = Known.intersectWith(
-          KnownBits::makeConstant(APInt::getZero(FltSemantics.sizeInBits)));
+    APInt FractionMask = APInt::getLowBitsSet(BitWidth, FractionBits);
+    // Includes the integer bit.
+    APInt ExponentMask =
+        APInt::getBitsSet(BitWidth, FractionBits, BitWidth - 1);
+
+    if (FPClasses & fcNormal) {
+      // Normal values, including pseudo-denormals, have a set explicit integer
+      // bit.
+      Known.resetAll();
+      Known.One.setBit(IntegerBitIndex);
+    }
+
+    if (FPClasses & fcInf) {
+      // Infinity has an all-ones exponent with a set explicit integer bit.
+      Known.Zero &= ~ExponentMask;
+      Known.One.setBit(IntegerBitIndex);
+      // Fraction bits are zero.
+      Known.One &= ~FractionMask;
+    }
+
+    if (FPClasses & fcZero) {
+      // Zero has an all-zeros exponent and significand.
+      Known.One &= ~ExponentMask;
+      Known.One &= ~FractionMask;
+    }
+
+    if (FPClasses & fcSubnormal) {
+      // Subnormals have an all-zeros exponent and explicit integer bit.
+      Known.One &= ~ExponentMask;
+      // At least one fraction bit is non-zero, but no individual bit is known.
+      Known.Zero &= ~FractionMask;
+      Known.One &= ~FractionMask;
+    }
 
     break;
   }
