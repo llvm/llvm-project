@@ -359,6 +359,7 @@ using TargetRegisterClass = MCRegisterClass;
                             TargetLowering::CallLoweringInfo &CLI) const;
 
     // Lower Operand specifics
+    SDValue lowerR5900FPCmp(SDValue Op, SelectionDAG &DAG) const;
     SDValue lowerBRCOND(SDValue Op, SelectionDAG &DAG) const;
     SDValue lowerConstantPool(SDValue Op, SelectionDAG &DAG) const;
     SDValue lowerGlobalAddress(SDValue Op, SelectionDAG &DAG) const;
