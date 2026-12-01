@@ -1234,9 +1234,9 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
   }
   unsigned addrSpace = getSymbolAddrSpace(cirDataLayout, sourceSymbol);
 
-  std::string refName = isVTable ? getVTableRefName(parentModule, sourceSymbol,
-                                                    symName)
-                                 : symName.str();
+  std::string refName =
+      isVTable ? getVTableRefName(parentModule, sourceSymbol, symName)
+               : symName.str();
   mlir::Value addr = mlir::LLVM::AddressOfOp::create(
       rewriter, parentLoc,
       mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace),
