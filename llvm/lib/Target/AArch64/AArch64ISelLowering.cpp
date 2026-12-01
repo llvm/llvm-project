@@ -17154,6 +17154,12 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
     return convertFromScalableVector(DAG, VT, Seq);
   }
 
+  // Fixed-length constant splats are best lowered using splat_vector.
+  if (VT.getFixedSizeInBits() >= AArch64::SVEBitsPerBlock)
+    if (SDValue Splat = BVN->getSplatValue())
+      return convertFromScalableVector(
+          DAG, VT, DAG.getSplatVector(ContainerVT, DL, Splat));
+
   unsigned NumElems = VT.getVectorNumElements();
   if (!VT.isPow2VectorType() || VT.getFixedSizeInBits() > 128 ||
       NumElems <= 1 || BVN->isConstant())
