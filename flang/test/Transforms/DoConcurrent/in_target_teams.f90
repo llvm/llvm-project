@@ -99,12 +99,13 @@ end subroutine
 ! Nothing computed from it reaches omp.parallel, so the load may stay before
 ! omp.teams and the loop gets the teams nest. (If the loop used `b`, the pass
 ! would fall back to `parallel do`; see explicit_shape_const_bounds in
-! in_target_fallback.f90.)
+! in_target_fallback.f90.) `n` itself is not mapped: the region does not refer
+! to it, and lowering passes the extent of `b` in as an implicit by-copy map.
 subroutine explicit_shape_unused_by_loop(a, b, n)
   implicit none
   integer :: n, i
   real :: a(100), b(n)
-  !$omp target map(tofrom: a, b) map(to: n)
+  !$omp target map(tofrom: a, b)
   do concurrent (i = 1:100)
     a(i) = a(i) + real(i)
   end do
@@ -113,7 +114,7 @@ end subroutine
 
 ! CHECK-LABEL: func.func @_QPexplicit_shape_unused_by_loop
 ! CHECK:         omp.target kernel_type(generic)
-! CHECK:           fir.load %{{.*}} : !fir.ref<i32>
+! CHECK:           fir.load %arg{{[0-9]+}} : !fir.ref<i32>
 ! CHECK:           hlfir.declare %{{.*}}(%{{.*}}) {{.*}}uniq_name("_QFexplicit_shape_unused_by_loopEb")
 ! CHECK-NOT:       fir.load
 ! CHECK-NOT:       omp.target

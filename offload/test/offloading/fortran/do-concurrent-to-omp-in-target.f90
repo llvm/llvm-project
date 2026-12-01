@@ -144,7 +144,7 @@ contains
   subroutine set_first_row(v, rows, cols)
     integer :: rows, cols, j
     real :: v(rows, cols)
-    !$omp target map(tofrom: v) map(to: rows, cols)
+    !$omp target map(tofrom: v)
     do concurrent (j = 1:100)
       v(1, j) = j
     end do

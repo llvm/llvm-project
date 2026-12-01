@@ -439,34 +439,32 @@ module attributes {omp.is_target_device = false} {
     %13 = arith.subi %12#1, %c1 : index
     %14 = omp.map.bounds lower_bound(%c0_1 : index) upper_bound(%13 : index) extent(%12#1 : index) stride(%12#2 : index) start_idx(%c1 : index) stride_in_bytes(true)
     %15 = omp.map.info var_ptr(%11#1 : !fir.ref<!fir.array<?xf32>>, f32) map_clauses(tofrom) capture(ByRef) bounds(%14) name("a") -> !fir.ref<!fir.array<?xf32>>
-    %16 = omp.map.info var_ptr(%2#1 : !fir.ref<i32>, i32) map_clauses(to) capture(ByRef) name("n") -> !fir.ref<i32>
-    %17 = omp.map.info var_ptr(%0 : !fir.ref<i32>, i32) map_clauses(implicit) capture(ByCopy) name("") -> !fir.ref<i32>
-    omp.target kernel_type(generic) map_entries(%15 -> %arg2, %16 -> %arg3, %17 -> %arg4 : !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>, !fir.ref<i32>) {
-      %18 = fir.load %arg4 : !fir.ref<i32>
-      %19 = fir.convert %18 : (i32) -> i64
+    %16 = omp.map.info var_ptr(%0 : !fir.ref<i32>, i32) map_clauses(implicit) capture(ByCopy) name("") -> !fir.ref<i32>
+    omp.target kernel_type(generic) map_entries(%15 -> %arg2, %16 -> %arg3 : !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>) {
+      %17 = fir.load %arg3 : !fir.ref<i32>
+      %18 = fir.convert %17 : (i32) -> i64
       %c0_2 = arith.constant 0 : index
-      %20 = fir.convert %19 : (i64) -> index
-      %21 = arith.cmpi sgt, %20, %c0_2 : index
-      %22 = arith.select %21, %20, %c0_2 : index
-      %23 = fir.shape %22 : (index) -> !fir.shape<1>
-      %24:2 = hlfir.declare %arg2(%23) uniq_name("_QFdeclare_shape_reads_memoryEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
-      %25:2 = hlfir.declare %arg3 uniq_name("_QFdeclare_shape_reads_memoryEn") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+      %19 = fir.convert %18 : (i64) -> index
+      %20 = arith.cmpi sgt, %19, %c0_2 : index
+      %21 = arith.select %20, %19, %c0_2 : index
+      %22 = fir.shape %21 : (index) -> !fir.shape<1>
+      %23:2 = hlfir.declare %arg2(%22) uniq_name("_QFdeclare_shape_reads_memoryEa") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
       %c1_i32 = arith.constant 1 : i32
-      %26 = fir.convert %c1_i32 : (i32) -> index
+      %24 = fir.convert %c1_i32 : (i32) -> index
       %c100_i32 = arith.constant 100 : i32
-      %27 = fir.convert %c100_i32 : (i32) -> index
+      %25 = fir.convert %c100_i32 : (i32) -> index
       %c1_3 = arith.constant 1 : index
       fir.do_concurrent {
-        %28 = fir.alloca i32 <{bindc_name = "i", pinned}>
-        %29:2 = hlfir.declare %28 uniq_name("_QFdeclare_shape_reads_memoryEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
-        fir.do_concurrent.loop (%arg5) = (%26) to (%27) step (%c1_3) {
-          %30 = fir.convert %arg5 : (index) -> i32
-          fir.store %30 to %29#0 : !fir.ref<i32>
+        %26 = fir.alloca i32 <{bindc_name = "i", pinned}>
+        %27:2 = hlfir.declare %26 uniq_name("_QFdeclare_shape_reads_memoryEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+        fir.do_concurrent.loop (%arg4) = (%24) to (%25) step (%c1_3) {
+          %28 = fir.convert %arg4 : (index) -> i32
+          fir.store %28 to %27#0 : !fir.ref<i32>
           %cst = arith.constant 1.000000e+00 : f32
-          %31 = fir.load %29#0 : !fir.ref<i32>
-          %32 = fir.convert %31 : (i32) -> i64
-          %33 = hlfir.designate %24#0 (%32)  : (!fir.box<!fir.array<?xf32>>, i64) -> !fir.ref<f32>
-          hlfir.assign %cst to %33 : f32, !fir.ref<f32>
+          %29 = fir.load %27#0 : !fir.ref<i32>
+          %30 = fir.convert %29 : (i32) -> i64
+          %31 = hlfir.designate %23#0 (%30)  : (!fir.box<!fir.array<?xf32>>, i64) -> !fir.ref<f32>
+          hlfir.assign %cst to %31 : f32, !fir.ref<f32>
         }
       }
       omp.terminator
@@ -519,37 +517,35 @@ module attributes {omp.is_target_device = false} {
     %18 = arith.subi %17#1, %c1_1 : index
     %19 = omp.map.bounds lower_bound(%c0_3 : index) upper_bound(%18 : index) extent(%17#1 : index) stride(%17#2 : index) start_idx(%c1_1 : index) stride_in_bytes(true)
     %20 = omp.map.info var_ptr(%13#1 : !fir.ref<!fir.array<?xf32>>, f32) map_clauses(tofrom) capture(ByRef) bounds(%19) name("b") -> !fir.ref<!fir.array<?xf32>>
-    %21 = omp.map.info var_ptr(%4#1 : !fir.ref<i32>, i32) map_clauses(to) capture(ByRef) name("n") -> !fir.ref<i32>
-    %22 = omp.map.info var_ptr(%0 : !fir.ref<i32>, i32) map_clauses(implicit) capture(ByCopy) name("") -> !fir.ref<i32>
-    omp.target kernel_type(generic) map_entries(%16 -> %arg3, %20 -> %arg4, %21 -> %arg5, %22 -> %arg6 : !fir.ref<!fir.array<100xf32>>, !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>, !fir.ref<i32>) {
-      %23 = fir.load %arg6 : !fir.ref<i32>
-      %24 = fir.convert %23 : (i32) -> i64
+    %21 = omp.map.info var_ptr(%0 : !fir.ref<i32>, i32) map_clauses(implicit) capture(ByCopy) name("") -> !fir.ref<i32>
+    omp.target kernel_type(generic) map_entries(%16 -> %arg3, %20 -> %arg4, %21 -> %arg5 : !fir.ref<!fir.array<100xf32>>, !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>) {
+      %22 = fir.load %arg5 : !fir.ref<i32>
+      %23 = fir.convert %22 : (i32) -> i64
       %c0_4 = arith.constant 0 : index
-      %25 = fir.convert %24 : (i64) -> index
-      %26 = arith.cmpi sgt, %25, %c0_4 : index
-      %27 = arith.select %26, %25, %c0_4 : index
+      %24 = fir.convert %23 : (i64) -> index
+      %25 = arith.cmpi sgt, %24, %c0_4 : index
+      %26 = arith.select %25, %24, %c0_4 : index
       %c100_5 = arith.constant 100 : index
-      %28 = fir.shape %c100_5 : (index) -> !fir.shape<1>
-      %29:2 = hlfir.declare %arg3(%28) uniq_name("_QFdeclare_shape_reads_memory_unusedEa") : (!fir.ref<!fir.array<100xf32>>, !fir.shape<1>) -> (!fir.ref<!fir.array<100xf32>>, !fir.ref<!fir.array<100xf32>>)
-      %30 = fir.shape %27 : (index) -> !fir.shape<1>
-      %31:2 = hlfir.declare %arg4(%30) uniq_name("_QFdeclare_shape_reads_memory_unusedEb") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
-      %32:2 = hlfir.declare %arg5 uniq_name("_QFdeclare_shape_reads_memory_unusedEn") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+      %27 = fir.shape %c100_5 : (index) -> !fir.shape<1>
+      %28:2 = hlfir.declare %arg3(%27) uniq_name("_QFdeclare_shape_reads_memory_unusedEa") : (!fir.ref<!fir.array<100xf32>>, !fir.shape<1>) -> (!fir.ref<!fir.array<100xf32>>, !fir.ref<!fir.array<100xf32>>)
+      %29 = fir.shape %26 : (index) -> !fir.shape<1>
+      %30:2 = hlfir.declare %arg4(%29) uniq_name("_QFdeclare_shape_reads_memory_unusedEb") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> (!fir.box<!fir.array<?xf32>>, !fir.ref<!fir.array<?xf32>>)
       %c1_i32 = arith.constant 1 : i32
-      %33 = fir.convert %c1_i32 : (i32) -> index
+      %31 = fir.convert %c1_i32 : (i32) -> index
       %c100_i32 = arith.constant 100 : i32
-      %34 = fir.convert %c100_i32 : (i32) -> index
+      %32 = fir.convert %c100_i32 : (i32) -> index
       %c1_6 = arith.constant 1 : index
       fir.do_concurrent {
-        %35 = fir.alloca i32 <{bindc_name = "i", pinned}>
-        %36:2 = hlfir.declare %35 uniq_name("_QFdeclare_shape_reads_memory_unusedEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
-        fir.do_concurrent.loop (%arg7) = (%33) to (%34) step (%c1_6) {
-          %37 = fir.convert %arg7 : (index) -> i32
-          fir.store %37 to %36#0 : !fir.ref<i32>
+        %33 = fir.alloca i32 <{bindc_name = "i", pinned}>
+        %34:2 = hlfir.declare %33 uniq_name("_QFdeclare_shape_reads_memory_unusedEi") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+        fir.do_concurrent.loop (%arg6) = (%31) to (%32) step (%c1_6) {
+          %35 = fir.convert %arg6 : (index) -> i32
+          fir.store %35 to %34#0 : !fir.ref<i32>
           %cst = arith.constant 1.000000e+00 : f32
-          %38 = fir.load %36#0 : !fir.ref<i32>
-          %39 = fir.convert %38 : (i32) -> i64
-          %40 = hlfir.designate %29#0 (%39)  : (!fir.ref<!fir.array<100xf32>>, i64) -> !fir.ref<f32>
-          hlfir.assign %cst to %40 : f32, !fir.ref<f32>
+          %36 = fir.load %34#0 : !fir.ref<i32>
+          %37 = fir.convert %36 : (i32) -> i64
+          %38 = hlfir.designate %28#0 (%37)  : (!fir.ref<!fir.array<100xf32>>, i64) -> !fir.ref<f32>
+          hlfir.assign %cst to %38 : f32, !fir.ref<f32>
         }
       }
       omp.terminator

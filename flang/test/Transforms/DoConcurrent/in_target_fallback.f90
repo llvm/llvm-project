@@ -206,11 +206,16 @@ end subroutine
 ! build its declaration. Values computed before omp.teams and used inside
 ! omp.parallel are miscompiled by the device link when the device code is not
 ! optimized beforehand (flang without -O), so this falls back too.
+!
+! `n` is not mapped, as a user would write it: the region does not refer to
+! `n`. Lowering passes the extent of `a` (the value of `n` taken on entry to
+! the subroutine) into the region as an implicit by-copy map, and the target
+! body loads it from that block argument.
 subroutine explicit_shape_const_bounds(a, n)
   implicit none
   integer :: n, i
   real :: a(n)
-  !$omp target map(tofrom: a) map(to: n)
+  !$omp target map(tofrom: a)
   do concurrent (i = 1:100)
     a(i) = a(i) + real(i)
   end do
@@ -219,7 +224,7 @@ end subroutine
 
 ! CHECK-LABEL: func.func @_QPexplicit_shape_const_bounds
 ! CHECK:         omp.target kernel_type(generic)
-! CHECK:           fir.load %{{.*}} : !fir.ref<i32>
+! CHECK:           fir.load %arg{{[0-9]+}} : !fir.ref<i32>
 ! CHECK:           hlfir.declare %{{.*}}(%{{.*}}) {{.*}}uniq_name("_QFexplicit_shape_const_boundsEa")
 ! CHECK-NOT:       omp.teams
 ! CHECK:           omp.parallel {
