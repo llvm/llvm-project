@@ -473,8 +473,8 @@ struct CharSet {
         const size_t BytesRead = mbrtoc(&UCh, Cur, End - Cur, &StrMBState);
         assert(BytesRead != 0 && BytesRead != (size_t)-1 &&
                BytesRead != (size_t)-2 &&
-               "If a string was initially valid, it cannot to become invalid "
-               "when re-reading");
+               "If a string was initially valid, it cannot become invalid when "
+               "re-reading");
         if (BytesRead != (size_t)-3)
           Cur += BytesRead;
         writeChar(OS, UCh);

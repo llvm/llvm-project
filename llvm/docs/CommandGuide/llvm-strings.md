@@ -121,7 +121,7 @@ $ llvm-strings -t x test.o
 Specifies how non-ASCII characters are handled. Valid arguments are:
 - `d`/`default`
 - `utf8` (UTF-8)
-- `i`/`invalid` (non-ASCII characters are considered nonprintable)
+- `i`/`invalid` (only ASCII characters are considered printable)
 - `l`/`locale` (current locale's character set)
 - `e`/`escape` (code point printed in `\u00a0` notation)
 - `x`/`hex` (UTF-8 byte representation printed in `<0xc2a0>` notation)
