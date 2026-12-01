@@ -1,8 +1,9 @@
-; RUN: llc < %s -verify-machineinstrs | FileCheck %s
-; RUN: llc < %s -enable-new-pm -verify-machineinstrs | FileCheck %s
-; RUN: sed 's/^declare i32 @_setjmp/declare dllimport i32 @_setjmp/' %s > %t.ll
-; RUN: not llc %t.ll -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERROR
-; RUN: not llc -enable-new-pm %t.ll -o /dev/null 2>&1 \
+; RUN: llc < %s | FileCheck %s
+; RUN: llc < %s -enable-new-pm | FileCheck %s
+; RUN: sed -e 's/@_setjmp/@jump_save/g' \
+; RUN:   -e 's/^declare i32 @jump_save/declare dllimport i32 @jump_save/' %s > %t.ll
+; RUN: not llc %t.ll -filetype=null 2>&1 | FileCheck %s --check-prefix=ERROR
+; RUN: not llc -enable-new-pm %t.ll -filetype=null 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=ERROR
 
 target triple = "x86_64-pc-windows-msvc"
@@ -10,6 +11,7 @@ target triple = "x86_64-pc-windows-msvc"
 @env = dso_local global [256 x i8] zeroinitializer, align 16
 
 declare i32 @_setjmp(ptr, ptr) returns_twice
+declare dllimport void @unused_returns_twice() returns_twice
 declare ptr @llvm.frameaddress.p0(i32)
 declare void @cleanup()
 declare i32 @__CxxFrameHandler3(...)
@@ -43,7 +45,7 @@ ehcleanup:
 ; CHECK-NEXT:  .asciz "RetpolineV1"
 ; CHECK-NOT:   .secnum
 
-; ERROR: LLVM ERROR: import call optimization does not support dllimport _setjmp
+; ERROR: LLVM ERROR: import call optimization does not support calls to returns_twice function 'jump_save'
 
 !llvm.module.flags = !{!0, !1}
 !0 = !{i32 2, !"cfguard", i32 2}

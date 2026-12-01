@@ -34,6 +34,7 @@
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/StackMaps.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/Mangler.h"
 #include "llvm/MC/MCAsmInfo.h"
@@ -48,6 +49,7 @@
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/CFGuard.h"
@@ -2611,6 +2613,16 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
       EmitAndCountInstruction(MCInstBuilder(X86::CS_PREFIX));
 
     if (EnableImportCallOptimization && isImportedFunction(MI->getOperand(0))) {
+      // The optimized and unoptimized sequences have different return PCs,
+      // so they cannot share a longjmp target.
+      if (const auto *Callee =
+              dyn_cast<Function>(MI->getOperand(0).getGlobal());
+          Callee && Callee->hasFnAttribute(Attribute::ReturnsTwice))
+        reportFatalUsageError(
+            "import call optimization does not support calls to returns_twice "
+            "function '" +
+            Callee->getName() + "'");
+
       emitLabelAndRecordForImportCallOptimization(
           IMAGE_RETPOLINE_AMD64_IMPORT_CALL);
 

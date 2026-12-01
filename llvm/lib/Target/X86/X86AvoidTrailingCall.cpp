@@ -40,7 +40,6 @@
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/InlineAsm.h"
-#include "llvm/MC/MCAsmInfo.h"
 #include <optional>
 
 #define AVOIDCALL_DESC "X86 avoid trailing call pass"
@@ -93,29 +92,33 @@ static bool isUnwindingInlineAsm(const MachineInstr &MI) {
           InlineAsm::Extra_MayUnwind);
 }
 
-static std::optional<unsigned> getWinEHCallPadding(const MachineInstr &MI) {
+static bool isWinEHCallPaddingCandidate(const MachineInstr &MI) {
+  // A statepoint may reserve patch bytes instead of emitting a call. Padding
+  // must be outside those bytes so it survives when the runtime patches them.
+  if (MI.getOpcode() == TargetOpcode::STATEPOINT || isUnwindingInlineAsm(MI))
+    return true;
+
+  // Other pseudos marked as calls, such as STACKMAP and PATCHPOINT, do not
+  // necessarily emit a call.
+  return !MI.isPseudo() && isCallInstruction(MI);
+}
+
+static std::optional<unsigned>
+getWinEHCallPadding(const MachineFunction &MF,
+                    MachineBasicBlock::const_iterator Call) {
   // During a call, the "current address" for the calling frame is the return
   // address from that call. This can cause issues with Win x64 unwinding if
   // the instruction immediately following the call is in a different IP2State
   // (that is EH) region than the call instruction itself. To workaround this,
   // we may need to insert padding after the call instruction.
 
-  const MachineBasicBlock &CallMBB = *MI.getParent();
-  const MachineFunction &MF = *CallMBB.getParent();
-
-  // This padding is only needed for table-based Win64 unwinding.
-  if (MF.getFunction().getParent()->getExceptionModel() !=
-          ExceptionHandling::WinEH ||
-      MF.getTarget().getMCAsmInfo().getWinEHEncodingType() !=
-          WinEH::EncodingType::Itanium)
-    return std::nullopt;
-
   // Start from the instruction after the call and check if padding is needed.
+  const MachineBasicBlock &CallMBB = *Call->getParent();
   bool HasEHPersonality = MF.getWinEHFuncInfo() != nullptr;
   auto MBBI = CallMBB.getIterator();
-  auto I = std::next(MI.getIterator());
+  auto I = std::next(Call);
   while (true) {
-    for (; I != MBBI->instr_end(); ++I) {
+    for (; I != MBBI->end(); ++I) {
       // Keep the return address outside the epilogue, even without an EH
       // personality.
       if (I->getOpcode() == X86::SEH_BeginEpilogue)
@@ -135,7 +138,7 @@ static std::optional<unsigned> getWinEHCallPadding(const MachineInstr &MI) {
     }
     if (++MBBI == MF.end())
       break;
-    I = MBBI->instr_begin();
+    I = MBBI->begin();
   }
 
   // At function end, there is no IP2State range to extend without an EH
@@ -198,22 +201,19 @@ static bool updateX86AvoidTrailingCall(MachineFunction &MF) {
   bool Changed =
       STI.isTargetWin64() && MF.hasWinCFI() && padFuncletEnds(MF, TII);
 
+  if (!MF.usesWindowsUnwindInfo())
+    return Changed;
+
   for (MachineBasicBlock &MBB : MF) {
-    for (MachineInstr &MI : MBB) {
-      // Pad statepoints even if they reserve patch bytes instead of emitting a
-      // call. The runtime can replace those bytes with a call, so the WinEH
-      // padding must be outside the patch region.
-      if (!(isCallInstruction(MI) && !MI.isPseudo()) &&
-          MI.getOpcode() != TargetOpcode::STATEPOINT &&
-          !isUnwindingInlineAsm(MI))
+    for (auto I = MBB.begin(); I != MBB.end(); ++I) {
+      if (!isWinEHCallPaddingCandidate(*I))
         continue;
 
-      if (auto Padding = getWinEHCallPadding(MI)) {
+      if (auto Padding = getWinEHCallPadding(MF, I)) {
         // Insert in the call's block, before any following EH labels.
         // Post-instruction symbols and statepoint stack map labels will point
         // to the start of the padding.
-        BuildMI(MBB, std::next(MI.getIterator()), DebugLoc(),
-                TII.get(*Padding));
+        BuildMI(MBB, std::next(I), DebugLoc(), TII.get(*Padding));
         Changed = true;
       }
     }
