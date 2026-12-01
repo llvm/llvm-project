@@ -1360,6 +1360,10 @@ ValueProfData::getValueProfData(const unsigned char *D,
   const unsigned char *Header = D;
   uint32_t TotalSize = endian::readNext<uint32_t>(Header, Endianness);
 
+  if (TotalSize < sizeof(ValueProfData))
+    return make_error<InstrProfError>(instrprof_error::malformed,
+                                      "value profile data size is too small");
+
   if (D + TotalSize > BufferEnd)
     return make_error<InstrProfError>(instrprof_error::too_large);
 
