@@ -518,6 +518,14 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "llvm_libc_types_char16_t",
+    hdrs = ["llvm-libc-types/char16_t.h"],
+    deps = [
+        ":llvm_libc_macros_stdint_macros",
+    ],
+)
+
+libc_support_library(
     name = "llvm_libc_types_char8_t",
     hdrs = ["llvm-libc-types/char8_t.h"],
 )

@@ -504,6 +504,15 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "char16_t",
+    hdrs = ["char16_t.h"],
+    deps = select({
+        "//libc:full_build": ["//libc/include:llvm_libc_types_char16_t"],
+        "//conditions:default": ["//libc/hdr:uchar_overlay"],
+    }),
+)
+
+libc_support_library(
     name = "char32_t",
     hdrs = ["char32_t.h"],
     deps = select({
