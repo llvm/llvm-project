@@ -151,6 +151,7 @@ __copy_move_unwrap_iters(_InIter __first, _Sent __last, _OutIter __out_first) {
   auto __n         = __last - __first;
   auto __range     = std::__unwrap_range(__first, std::move(__last));
   _OutDiff __out_n = static_cast<_OutDiff>(__n);
+  // __unwrap_range only validates input iterators whose checks unwrapping would strip, so check the length here too.
   _LIBCPP_ASSERT_VALID_INPUT_RANGE(__n >= 0, "std::copy/move: [first, last) must be a valid range");
   _LIBCPP_ASSERT_VALID_ELEMENT_ACCESS(
       static_cast<decltype(__n)>(__out_n) == __n,
