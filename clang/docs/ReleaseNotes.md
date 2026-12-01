@@ -564,6 +564,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Improvements to Clang's diagnostics
 
+- `__builtin_masked_load`, `__builtin_masked_store`,
+  `__builtin_masked_gather`, and `__builtin_masked_scatter` now diagnose a
+  non-scalar pointee type such as `int **`. (#GH246852)
+
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)
 

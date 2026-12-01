@@ -2863,14 +2863,11 @@ static bool CheckMaskedBuiltinArgs(Sema &S, Expr *MaskArg, Expr *PtrArg,
            << MaskTy;
 
   QualType PtrTy = PtrArg->getType();
-  if (!PtrTy->isPointerType())
+  if (!PtrTy->isPointerType() || PtrTy->getPointeeType()->isVectorType())
     return S.Diag(PtrArg->getExprLoc(), diag::err_vec_masked_load_store_ptr)
            << Pos << "scalar pointer";
 
   QualType PointeeTy = PtrTy->getPointeeType();
-  if (PointeeTy->isVectorType())
-    return S.Diag(PtrArg->getExprLoc(), diag::err_vec_masked_load_store_ptr)
-           << Pos << "scalar pointer";
 
   if (PointeeTy.isVolatileQualified() || PointeeTy->isAtomicType() ||
       (!AllowConst && PointeeTy.isConstQualified()) ||
@@ -2888,9 +2885,8 @@ static bool CheckMaskedBuiltinArgs(Sema &S, Expr *MaskArg, Expr *PtrArg,
 
   if (!IsValidElem && PointeeTy->isBitIntType()) {
     unsigned Bits = PointeeTy->castAs<BitIntType>()->getNumBits();
-    if (llvm::isPowerOf2_32(Bits)) {
+    if (llvm::isPowerOf2_32(Bits))
       IsValidElem = true;
-    }
   }
 
   if (!IsValidElem)
