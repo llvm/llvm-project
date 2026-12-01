@@ -6296,8 +6296,8 @@ static bool canWidenDeinterleavedOperations(
   for (unsigned Op = 0, E = getNumDataOperands(FirstInst); Op != E; ++Op) {
     SmallVector<Value *, 8> Operands = getInstrOperandsAtIdx(Members, Op);
     if (!getCommonSplatValue(Operands) &&
-        !canWidenDeinterleavedOperations(Opts, Operands, Visited,
-                                         VisitedGroups, UndroppableUsers))
+        !canWidenDeinterleavedOperations(Opts, Operands, Visited, VisitedGroups,
+                                         UndroppableUsers))
       return false;
   }
   VisitedGroups.insert(std::move(Group));
