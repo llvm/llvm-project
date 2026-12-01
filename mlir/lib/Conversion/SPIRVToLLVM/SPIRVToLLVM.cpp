@@ -457,7 +457,7 @@ public:
   LogicalResult
   matchAndRewrite(spirv::INTELConstantFunctionPointerOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    auto dstType = getTypeConverter()->convertType(op.getType());
+    Type dstType = getTypeConverter()->convertType(op.getType());
     if (!dstType)
       return rewriter.notifyMatchFailure(op, "type conversion failed");
     rewriter.replaceOpWithNewOp<LLVM::AddressOfOp>(op, dstType,
@@ -1329,7 +1329,7 @@ public:
     }
 
     // Function returns a single result.
-    auto dstType = this->getTypeConverter()->convertType(callOp.getType(0));
+    Type dstType = this->getTypeConverter()->convertType(callOp.getType(0));
     if (!dstType)
       return rewriter.notifyMatchFailure(callOp, "type conversion failed");
     rewriter.replaceOpWithNewOp<LLVM::CallOp>(
