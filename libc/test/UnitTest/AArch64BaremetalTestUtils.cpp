@@ -29,12 +29,10 @@ long semihosting_call(int val, const void *ptr) {
 
 extern "C" {
 [[noreturn]] void __llvm_libc_exit(int status) {
-  uint32_t semihosting_status = (status == 0) ? ADP_Stopped_ApplicationExit
-                                              : ADP_Stopped_RunTimeErrorUnknown;
   const struct {
     uint64_t code;
     int64_t status;
-  } args = {static_cast<uint64_t>(semihosting_status),
+  } args = {static_cast<uint64_t>(ADP_Stopped_ApplicationExit),
             static_cast<int64_t>(status)};
   semihosting_call(SYS_EXIT, reinterpret_cast<const void *>(&args));
   __builtin_unreachable(); // This semihosting call does not return.
