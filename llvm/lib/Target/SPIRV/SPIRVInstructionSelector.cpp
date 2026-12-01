@@ -4480,6 +4480,10 @@ bool SPIRVInstructionSelector::selectFreeze(Register ResVReg,
     case TargetOpcode::G_IMPLICIT_DEF:
       Reg = GR.getSPIRVTypeID(ResType);
       break;
+    case TargetOpcode::G_INTRINSIC_W_SIDE_EFFECTS:
+      if (isSpvIntrinsic(*Def, Intrinsic::spv_undef))
+        Reg = GR.getSPIRVTypeID(ResType);
+      break;
     }
     unsigned DestOpCode;
     if (Reg.isValid()) {
