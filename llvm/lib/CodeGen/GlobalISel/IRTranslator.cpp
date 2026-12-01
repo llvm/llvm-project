@@ -3175,10 +3175,23 @@ bool IRTranslatorImpl::translateKnownIntrinsic(const CallInst &CI,
         MIRBuilder.buildConstant(Dst, 0);
       return true;
     }
-    unsigned Opcode = ID == Intrinsic::masked_udiv   ? TargetOpcode::G_UDIV
-                      : ID == Intrinsic::masked_sdiv ? TargetOpcode::G_SDIV
-                      : ID == Intrinsic::masked_urem ? TargetOpcode::G_UREM
-                                                     : TargetOpcode::G_SREM;
+    unsigned Opcode;
+    switch (ID) {
+    case Intrinsic::masked_udiv:
+      Opcode = TargetOpcode::G_UDIV;
+      break;
+    case Intrinsic::masked_sdiv:
+      Opcode = TargetOpcode::G_SDIV;
+      break;
+    case Intrinsic::masked_urem:
+      Opcode = TargetOpcode::G_UREM;
+      break;
+    case Intrinsic::masked_srem:
+      Opcode = TargetOpcode::G_SREM;
+      break;
+    default:
+      llvm_unreachable("Unexpected masked div/rem intrinsic");
+    }
     LLT Ty = MRI->getType(Dst);
     Value *MaskArg = CI.getArgOperand(2);
     Register Mask = getOrCreateVReg(*MaskArg);
@@ -3346,7 +3359,6 @@ bool IRTranslatorImpl::translateKnownIntrinsic(const CallInst &CI,
     return true;
   }
   case Intrinsic::assume:
-  case Intrinsic::donothing:
   case Intrinsic::experimental_noalias_scope_decl:
   case Intrinsic::var_annotation:
   case Intrinsic::sideeffect:

@@ -4688,59 +4688,10 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     Value *Divisor = I.getArgOperand(1);
     Value *Mask = I.getArgOperand(2);
 
-    // Per LangRef, a poison/uninitialized mask lane has UB only when the
-    // unmasked operation on that lane would fail (uninitialized or zero
-    // divisor, or signed INT_MIN / -1); otherwise it yields poison. Keep
-    // DivisorShadow unfrozen in MaskedDivisorShadow so a poison divisor shadow
-    // on an enabled lane is never frozen to clean zero, while freezing inputs
-    // to UnmaskedCanUB so a disabled lane with an uninitialized mask cannot
-    // branch on poison.
-    auto FreezeIfNeeded = [&](Value *V) {
-      return isGuaranteedNotToBeUndefOrPoison(V) ? V : IRB.CreateFreeze(V);
-    };
-    Value *RawMaskShadow = getShadow(Mask);
-    const auto *ConstMaskShadow = dyn_cast<Constant>(RawMaskShadow);
-    bool HasMaskShadow = !ConstMaskShadow || !ConstMaskShadow->isNullValue();
-    Value *MaskShadow =
-        HasMaskShadow ? FreezeIfNeeded(RawMaskShadow) : RawMaskShadow;
-    Value *DivisorShadow = getShadow(Divisor);
-    Value *DividendShadow = FreezeIfNeeded(getShadow(Dividend));
-    if (HasMaskShadow) {
-      Value *FrozenDivisor = FreezeIfNeeded(Divisor);
-      Value *FrozenDivisorShadow = FreezeIfNeeded(DivisorShadow);
-      Value *UninitDivisor =
-          IRB.CreateICmpNE(FrozenDivisorShadow, getCleanShadow(Divisor));
-      Value *ZeroDivisor = IRB.CreateICmpEQ(
-          FrozenDivisor, Constant::getNullValue(Divisor->getType()));
-      Value *UnmaskedCanUB = IRB.CreateOr(UninitDivisor, ZeroDivisor);
-      unsigned Opcode = Intrinsic::getMaskedIntDivRemOpcode(I.getIntrinsicID());
-      if (Opcode == Instruction::SDiv || Opcode == Instruction::SRem) {
-        APInt SignedMin = APInt::getSignedMinValue(
-            Dividend->getType()->getScalarSizeInBits());
-        Value *DiffFromMin =
-            IRB.CreateXor(FreezeIfNeeded(Dividend),
-                          ConstantInt::get(Dividend->getType(), SignedMin));
-        Value *NotDividendShadow = IRB.CreateNot(DividendShadow);
-        Value *InitDiffFromMin = IRB.CreateAnd(DiffFromMin, NotDividendShadow);
-        Value *DividendCanBeMin = IRB.CreateICmpEQ(
-            InitDiffFromMin, Constant::getNullValue(Dividend->getType()));
-        Value *DivisorIsNegOne = IRB.CreateICmpEQ(
-            FrozenDivisor, Constant::getAllOnesValue(Divisor->getType()));
-        Value *SignedOverflow = IRB.CreateSelect(
-            DivisorIsNegOne, DividendCanBeMin,
-            Constant::getNullValue(DivisorIsNegOne->getType()));
-        UnmaskedCanUB = IRB.CreateOr(UnmaskedCanUB, SignedOverflow);
-      }
-      Value *CheckedMaskShadow =
-          IRB.CreateSelect(MaskShadow, UnmaskedCanUB,
-                           Constant::getNullValue(MaskShadow->getType()));
-      Value *MaskOrigin = getOrigin(Mask);
-      insertCheckShadow(CheckedMaskShadow, MaskOrigin, &I);
-    }
+    insertCheckShadowOf(Mask, &I);
 
-    Value *FrozenMask = FreezeIfNeeded(Mask);
     Value *MaskedDivisorShadow = IRB.CreateSelect(
-        FrozenMask, DivisorShadow, getCleanShadow(Divisor), "_msmaskeddivisor");
+        Mask, getShadow(Divisor), getCleanShadow(Divisor), "_msmaskeddivisor");
     insertCheckShadow(MaskedDivisorShadow, getOrigin(Divisor), &I);
 
     if (!PropagateShadow) {
@@ -4749,41 +4700,9 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       return;
     }
 
-    Value *ResultShadow = IRB.CreateSelect(
-        FrozenMask, DividendShadow, getPoisonedShadow(&I), "_msmaskeddiv");
-    if (HasMaskShadow)
-      ResultShadow =
-          IRB.CreateSelect(MaskShadow, getPoisonedShadow(&I), ResultShadow);
-    setShadow(&I, ResultShadow);
-    if (MS.TrackOrigins) {
-      Value *EnabledCleanMask =
-          HasMaskShadow
-              ? IRB.CreateSelect(MaskShadow,
-                                 Constant::getNullValue(FrozenMask->getType()),
-                                 FrozenMask)
-              : FrozenMask;
-      OriginCombiner OC(this, IRB);
-      OC.Add(getCleanShadow(&I), getCleanOrigin());
-      const auto *ConstEnabledMask = dyn_cast<Constant>(EnabledCleanMask);
-      if (!ConstEnabledMask || !ConstEnabledMask->isNullValue()) {
-        Value *EnabledDividendShadow = IRB.CreateSelect(
-            EnabledCleanMask, DividendShadow, getCleanShadow(&I));
-        OC.Add(EnabledDividendShadow, getOrigin(Dividend));
-      }
-      if (HasMaskShadow) {
-        Value *MaskOrigin = getOrigin(Mask);
-        const auto *ConstMaskOrigin = dyn_cast<Constant>(MaskOrigin);
-        if (!ConstMaskOrigin || !ConstMaskOrigin->isNullValue()) {
-          Value *MaskShadowBool = convertToBool(MaskShadow, IRB);
-          Value *NonZeroMaskOrigin =
-              IRB.CreateICmpNE(MaskOrigin, getCleanOrigin());
-          Value *HasMaskOrigin =
-              IRB.CreateAnd(MaskShadowBool, NonZeroMaskOrigin);
-          OC.Add(HasMaskOrigin, MaskOrigin);
-        }
-      }
-      OC.Done(&I);
-    }
+    setShadow(&I, IRB.CreateSelect(Mask, getShadow(Dividend),
+                                   getPoisonedShadow(&I), "_msmaskeddiv"));
+    setOrigin(&I, getOrigin(Dividend));
   }
 
   // e.g., i32 @llvm.experimental.vector.extract.last.active.v4i32(
