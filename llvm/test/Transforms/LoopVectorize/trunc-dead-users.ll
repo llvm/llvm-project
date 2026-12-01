@@ -23,12 +23,13 @@ define void @dead_udiv_divisor(ptr noalias %a, ptr noalias %b, ptr noalias %c, i
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i16, ptr [[B]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP2]], align 2
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i16> [[WIDE_LOAD1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP4:%.*]] = udiv <4 x i8> [[WIDE_LOAD]], [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = zext <4 x i8> [[TMP4]] to <4 x i32>
+; CHECK-NEXT:    [[TMP3:%.*]] = zext <4 x i8> [[WIDE_LOAD]] to <4 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = zext <4 x i16> [[WIDE_LOAD1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP7:%.*]] = or <4 x i32> [[TMP4]], splat (i32 256)
+; CHECK-NEXT:    [[TMP5:%.*]] = udiv <4 x i32> [[TMP3]], [[TMP7]]
 ; CHECK-NEXT:    [[TMP6:%.*]] = shl <4 x i32> [[TMP5]], splat (i32 8)
-; CHECK-NEXT:    [[TMP7:%.*]] = trunc <4 x i32> [[TMP6]] to <4 x i8>
-; CHECK-NEXT:    [[TMP8:%.*]] = add <4 x i8> [[TMP7]], [[WIDE_LOAD]]
+; CHECK-NEXT:    [[TMP11:%.*]] = add <4 x i32> [[TMP6]], [[TMP3]]
+; CHECK-NEXT:    [[TMP8:%.*]] = trunc <4 x i32> [[TMP11]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[C]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i8> [[TMP8]], ptr [[TMP9]], align 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
@@ -103,13 +104,13 @@ define void @dead_shl_amount(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i16, ptr [[B]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP2]], align 2
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i16> [[WIDE_LOAD1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP4:%.*]] = and <4 x i8> [[TMP3]], splat (i8 31)
-; CHECK-NEXT:    [[TMP5:%.*]] = lshr <4 x i8> [[WIDE_LOAD]], [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = zext <4 x i8> [[TMP5]] to <4 x i32>
+; CHECK-NEXT:    [[TMP3:%.*]] = zext <4 x i8> [[WIDE_LOAD]] to <4 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = zext <4 x i16> [[WIDE_LOAD1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP5:%.*]] = and <4 x i32> [[TMP4]], splat (i32 31)
+; CHECK-NEXT:    [[TMP6:%.*]] = lshr <4 x i32> [[TMP3]], [[TMP5]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = shl <4 x i32> [[TMP6]], splat (i32 8)
-; CHECK-NEXT:    [[TMP8:%.*]] = trunc <4 x i32> [[TMP7]] to <4 x i8>
-; CHECK-NEXT:    [[TMP9:%.*]] = add <4 x i8> [[TMP8]], [[WIDE_LOAD]]
+; CHECK-NEXT:    [[TMP8:%.*]] = add <4 x i32> [[TMP7]], [[TMP3]]
+; CHECK-NEXT:    [[TMP9:%.*]] = trunc <4 x i32> [[TMP8]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[C]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i8> [[TMP9]], ptr [[TMP10]], align 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
@@ -181,10 +182,8 @@ define void @dead_icmp_root_shl(ptr noalias %src, ptr noalias %amt, ptr noalias 
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[TMP0]], align 8
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i64, ptr [[AMT]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i64>, ptr [[TMP1]], align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = trunc <4 x i64> [[WIDE_LOAD]] to <4 x i32>
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[WIDE_LOAD1]] to <4 x i32>
-; CHECK-NEXT:    [[TMP4:%.*]] = shl <4 x i32> [[TMP2]], [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = icmp sle <4 x i32> [[TMP4]], splat (i32 1)
+; CHECK-NEXT:    [[TMP2:%.*]] = shl <4 x i64> [[WIDE_LOAD]], [[WIDE_LOAD1]]
+; CHECK-NEXT:    [[TMP5:%.*]] = icmp sle <4 x i64> [[TMP2]], splat (i64 1)
 ; CHECK-NEXT:    [[TMP6:%.*]] = zext <4 x i1> [[TMP5]] to <4 x i32>
 ; CHECK-NEXT:    [[TMP7:%.*]] = or <4 x i32> splat (i32 1), [[TMP6]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
@@ -240,10 +239,8 @@ define i8 @dead_shl_dead_root(ptr noalias %p, ptr noalias %q, i64 %n) {
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i64>, ptr [[TMP1]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i64, ptr [[Q]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i64>, ptr [[TMP2]], align 8
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[WIDE_LOAD]] to <4 x i1>
-; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[WIDE_LOAD1]] to <4 x i1>
-; CHECK-NEXT:    [[TMP5:%.*]] = shl <4 x i1> [[TMP3]], [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = icmp sgt <4 x i1> [[TMP5]], zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = shl <4 x i64> [[WIDE_LOAD]], [[WIDE_LOAD1]]
+; CHECK-NEXT:    [[TMP6:%.*]] = icmp sgt <4 x i64> [[TMP3]], zeroinitializer
 ; CHECK-NEXT:    [[TMP7:%.*]] = zext <4 x i1> [[TMP6]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP8:%.*]] = or <4 x i8> [[VEC_PHI]], [[TMP7]]
 ; CHECK-NEXT:    [[TMP9]] = or <4 x i8> [[TMP8]], splat (i8 1)
@@ -316,12 +313,13 @@ define void @dead_shl_live_root(ptr noalias %p, ptr noalias %q, ptr noalias %r, 
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
+; CHECK-NEXT:    [[TMP3:%.*]] = zext <4 x i8> [[WIDE_LOAD]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i64, ptr [[Q]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i64>, ptr [[TMP2]], align 8
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i64> [[WIDE_LOAD1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP4:%.*]] = shl <4 x i8> [[WIDE_LOAD]], [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = or <4 x i8> [[TMP4]], splat (i8 1)
-; CHECK-NEXT:    [[TMP6:%.*]] = shl <4 x i8> [[TMP5]], splat (i8 7)
+; CHECK-NEXT:    [[TMP9:%.*]] = shl <4 x i64> [[TMP3]], [[WIDE_LOAD1]]
+; CHECK-NEXT:    [[TMP5:%.*]] = or <4 x i64> [[TMP9]], splat (i64 1)
+; CHECK-NEXT:    [[TMP10:%.*]] = shl <4 x i64> [[TMP5]], splat (i64 7)
+; CHECK-NEXT:    [[TMP6:%.*]] = trunc <4 x i64> [[TMP10]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i8> [[TMP6]], ptr [[TMP7]], align 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
@@ -394,13 +392,12 @@ define void @dead_shl_nsw_narrowed_operand(ptr noalias %p, ptr noalias %q, ptr n
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i16, ptr [[Q]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP2]], align 2
-; CHECK-NEXT:    [[TMP3:%.*]] = add <4 x i8> [[WIDE_LOAD]], splat (i8 -1)
-; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i16> [[WIDE_LOAD1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP5:%.*]] = shl <4 x i8> [[TMP3]], [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = zext <4 x i8> [[TMP5]] to <4 x i16>
+; CHECK-NEXT:    [[TMP3:%.*]] = zext <4 x i8> [[WIDE_LOAD]] to <4 x i16>
+; CHECK-NEXT:    [[TMP4:%.*]] = add <4 x i16> [[TMP3]], splat (i16 -1)
+; CHECK-NEXT:    [[TMP6:%.*]] = shl nsw <4 x i16> [[TMP4]], [[WIDE_LOAD1]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = shl <4 x i16> [[TMP6]], splat (i16 8)
-; CHECK-NEXT:    [[TMP8:%.*]] = trunc <4 x i16> [[TMP7]] to <4 x i8>
-; CHECK-NEXT:    [[TMP9:%.*]] = add <4 x i8> [[TMP8]], [[WIDE_LOAD]]
+; CHECK-NEXT:    [[TMP8:%.*]] = add <4 x i16> [[TMP7]], [[TMP3]]
+; CHECK-NEXT:    [[TMP9:%.*]] = trunc <4 x i16> [[TMP8]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds nuw i8, ptr [[R]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i8> [[TMP9]], ptr [[TMP10]], align 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
@@ -474,13 +471,14 @@ define void @dead_udiv_shared_divisor(ptr noalias %a, ptr noalias %b, ptr noalia
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i16, ptr [[B]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP2]], align 2
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i16> [[WIDE_LOAD1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP4:%.*]] = udiv <4 x i8> [[WIDE_LOAD]], [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = zext <4 x i8> [[TMP4]] to <4 x i32>
+; CHECK-NEXT:    [[TMP3:%.*]] = zext <4 x i8> [[WIDE_LOAD]] to <4 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = zext <4 x i16> [[WIDE_LOAD1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP7:%.*]] = or <4 x i32> [[TMP4]], splat (i32 256)
+; CHECK-NEXT:    [[TMP5:%.*]] = udiv <4 x i32> [[TMP3]], [[TMP7]]
 ; CHECK-NEXT:    [[TMP6:%.*]] = shl <4 x i32> [[TMP5]], splat (i32 8)
-; CHECK-NEXT:    [[TMP7:%.*]] = trunc <4 x i32> [[TMP6]] to <4 x i8>
-; CHECK-NEXT:    [[TMP8:%.*]] = add <4 x i8> [[TMP7]], [[WIDE_LOAD]]
-; CHECK-NEXT:    [[TMP9:%.*]] = add <4 x i8> [[TMP8]], [[TMP3]]
+; CHECK-NEXT:    [[TMP8:%.*]] = add <4 x i32> [[TMP6]], [[TMP3]]
+; CHECK-NEXT:    [[TMP12:%.*]] = add <4 x i32> [[TMP8]], [[TMP7]]
+; CHECK-NEXT:    [[TMP9:%.*]] = trunc <4 x i32> [[TMP12]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[C]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i8> [[TMP9]], ptr [[TMP10]], align 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
@@ -558,13 +556,14 @@ define void @dead_add_nsw_shared_operand(ptr noalias %a, ptr noalias %b, ptr noa
 ; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i8>, ptr [[TMP1]], align 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr i16, ptr [[B]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP2]], align 2
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i16> [[WIDE_LOAD1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP4:%.*]] = add <4 x i8> [[TMP3]], splat (i8 -11)
-; CHECK-NEXT:    [[TMP5:%.*]] = zext <4 x i8> [[TMP4]] to <4 x i32>
+; CHECK-NEXT:    [[TMP3:%.*]] = zext <4 x i8> [[WIDE_LOAD]] to <4 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = zext <4 x i16> [[WIDE_LOAD1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP7:%.*]] = or <4 x i32> [[TMP4]], splat (i32 -256)
+; CHECK-NEXT:    [[TMP5:%.*]] = add nsw <4 x i32> [[TMP7]], splat (i32 2147483637)
 ; CHECK-NEXT:    [[TMP6:%.*]] = shl <4 x i32> [[TMP5]], splat (i32 8)
-; CHECK-NEXT:    [[TMP7:%.*]] = trunc <4 x i32> [[TMP6]] to <4 x i8>
-; CHECK-NEXT:    [[TMP8:%.*]] = add <4 x i8> [[TMP7]], [[WIDE_LOAD]]
-; CHECK-NEXT:    [[TMP9:%.*]] = add <4 x i8> [[TMP8]], [[TMP3]]
+; CHECK-NEXT:    [[TMP8:%.*]] = add <4 x i32> [[TMP6]], [[TMP3]]
+; CHECK-NEXT:    [[TMP12:%.*]] = add <4 x i32> [[TMP8]], [[TMP7]]
+; CHECK-NEXT:    [[TMP9:%.*]] = trunc <4 x i32> [[TMP12]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[C]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i8> [[TMP9]], ptr [[TMP10]], align 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
@@ -644,15 +643,18 @@ define void @dead_udiv_divisor_other_root(ptr noalias %a, ptr noalias %b, ptr no
 ; CHECK-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i16>, ptr [[TMP2]], align 2
 ; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[E]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[WIDE_LOAD2:%.*]] = load <4 x i8>, ptr [[TMP3]], align 1
-; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i16> [[WIDE_LOAD1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP5:%.*]] = udiv <4 x i8> [[WIDE_LOAD]], [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = zext <4 x i8> [[TMP5]] to <4 x i32>
+; CHECK-NEXT:    [[TMP4:%.*]] = zext <4 x i8> [[WIDE_LOAD]] to <4 x i32>
+; CHECK-NEXT:    [[TMP5:%.*]] = zext <4 x i16> [[WIDE_LOAD1]] to <4 x i32>
+; CHECK-NEXT:    [[TMP8:%.*]] = zext <4 x i8> [[WIDE_LOAD2]] to <4 x i32>
+; CHECK-NEXT:    [[TMP14:%.*]] = or <4 x i32> [[TMP5]], splat (i32 256)
+; CHECK-NEXT:    [[TMP6:%.*]] = udiv <4 x i32> [[TMP4]], [[TMP14]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = shl <4 x i32> [[TMP6]], splat (i32 8)
-; CHECK-NEXT:    [[TMP8:%.*]] = trunc <4 x i32> [[TMP7]] to <4 x i8>
-; CHECK-NEXT:    [[TMP9:%.*]] = add <4 x i8> [[TMP8]], [[WIDE_LOAD]]
+; CHECK-NEXT:    [[TMP15:%.*]] = add <4 x i32> [[TMP7]], [[TMP4]]
+; CHECK-NEXT:    [[TMP9:%.*]] = trunc <4 x i32> [[TMP15]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[C]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i8> [[TMP9]], ptr [[TMP10]], align 1
-; CHECK-NEXT:    [[TMP11:%.*]] = add <4 x i8> [[TMP4]], [[WIDE_LOAD2]]
+; CHECK-NEXT:    [[TMP16:%.*]] = add <4 x i32> [[TMP14]], [[TMP8]]
+; CHECK-NEXT:    [[TMP11:%.*]] = trunc <4 x i32> [[TMP16]] to <4 x i8>
 ; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[D]], i64 [[INDEX]]
 ; CHECK-NEXT:    store <4 x i8> [[TMP11]], ptr [[TMP12]], align 1
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
