@@ -41,19 +41,22 @@ RegisterClassInfo::RegisterClassInfo() = default;
 
 static unsigned computeNumDisjointRegs(const TargetRegisterInfo *TRI,
                                        ArrayRef<MCPhysReg> Order) {
-  //RCI implicit conversion to order with ArrayRef cast defined in RegisterClassInfo.h
-  BitVector Seen(TRI->getNumRegUnits()); // Seen set of register units to detect collisions
+  // RCI implicit conversion to order with ArrayRef cast defined in
+  // RegisterClassInfo.h.
+  BitVector Seen(
+      TRI->getNumRegUnits()); // Seen set of register units to detect collisions.
   unsigned N = 0;
   for (MCPhysReg Reg : Order) {
-    //Iterate over the reg tuple twice. 
-    // Reject the register if a collision is detected by not setting the Seen bitvector.
+    // Iterate over the reg tuple twice.
+    // Reject the register if a collision is detected by not setting the Seen
+    // bitvector.
     for (MCRegUnit U : TRI->regunits(Reg))
       if (Seen.test(static_cast<unsigned>(U)))
         goto next;
     for (MCRegUnit U : TRI->regunits(Reg))
       Seen.set(static_cast<unsigned>(U));
     ++N;
-    next:;
+  next:;
   }
   return N;
 }

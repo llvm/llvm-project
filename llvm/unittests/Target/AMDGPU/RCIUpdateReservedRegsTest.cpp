@@ -34,6 +34,7 @@ static void materializeAll(RegisterClassInfo &RCI,
   for (const TargetRegisterClass &RC : TRI.regclasses()) {
     (void)RCI.getOrder(&RC);
     (void)RCI.getNumAllocatableRegs(&RC);
+    (void)RCI.getNumDisjointRegs(&RC);
     (void)RCI.isProperSubClass(&RC);
     (void)RCI.getMinCost(&RC);
     (void)RCI.getLastCostChange(&RC);
@@ -52,6 +53,8 @@ static void expectEqual(RegisterClassInfo &Incremental,
     EXPECT_EQ(Incremental.getOrder(&RC), Recomputed.getOrder(&RC));
     EXPECT_EQ(Incremental.getNumAllocatableRegs(&RC),
               Recomputed.getNumAllocatableRegs(&RC));
+    EXPECT_EQ(Incremental.getNumDisjointRegs(&RC),
+              Recomputed.getNumDisjointRegs(&RC));
     EXPECT_EQ(Incremental.isProperSubClass(&RC),
               Recomputed.isProperSubClass(&RC));
     EXPECT_EQ(Incremental.getMinCost(&RC), Recomputed.getMinCost(&RC));
@@ -109,6 +112,55 @@ body:             |
   Recomputed.runOnMachineFunction(MF);
 
   expectEqual(Incremental, Recomputed, TRI);
+}
+
+/// Verify that getNumDisjointRegs counts non-overlapping registers rather than
+/// total overlapping tuple entries in the allocation order.
+TEST_F(RegisterClassInfoTest, DisjointRegCounts) {
+  ASSERT_TRUE(parseMIR(R"MIR(
+---
+name: func
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+  bb.0:
+    S_ENDPGM 0
+...
+)MIR"));
+
+  MachineFunction &MF = getMF("func");
+  MachineRegisterInfo &MRI = MF.getRegInfo();
+  const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
+  MRI.freezeReservedRegs();
+
+  RegisterClassInfo RCI;
+  RCI.runOnMachineFunction(MF);
+
+  // Non-overlapping base classes and aligned tuples match allocatable count.
+  unsigned NumVGPR32 = RCI.getNumAllocatableRegs(&AMDGPU::VGPR_32RegClass);
+  ASSERT_GT(NumVGPR32, 0u);
+  EXPECT_EQ(RCI.getNumDisjointRegs(&AMDGPU::VGPR_32RegClass), NumVGPR32);
+  EXPECT_EQ(RCI.getNumDisjointRegs(&AMDGPU::SGPR_32RegClass),
+            RCI.getNumAllocatableRegs(&AMDGPU::SGPR_32RegClass));
+  EXPECT_EQ(RCI.getNumDisjointRegs(&AMDGPU::VReg_64_Align2RegClass),
+            RCI.getNumAllocatableRegs(&AMDGPU::VReg_64_Align2RegClass));
+
+  // Stride-1 overlapping tuples have fewer disjoint registers than entries in
+  // the allocation order.
+  EXPECT_LT(RCI.getNumDisjointRegs(&AMDGPU::VReg_64RegClass),
+            RCI.getNumAllocatableRegs(&AMDGPU::VReg_64RegClass));
+  EXPECT_EQ(RCI.getNumDisjointRegs(&AMDGPU::VReg_64RegClass), NumVGPR32 / 2);
+
+  EXPECT_LT(RCI.getNumDisjointRegs(&AMDGPU::VReg_128RegClass),
+            RCI.getNumAllocatableRegs(&AMDGPU::VReg_128RegClass));
+  EXPECT_EQ(RCI.getNumDisjointRegs(&AMDGPU::VReg_128RegClass), NumVGPR32 / 4);
+
+  // Reserving VGPR0 removes one VGPR and shifts VReg_64's disjoint packing.
+  MRI.reserveReg(AMDGPU::VGPR0, &TRI);
+  RCI.updateReservedRegs(MRI.getReservedRegs());
+  EXPECT_EQ(RCI.getNumDisjointRegs(&AMDGPU::VGPR_32RegClass), NumVGPR32 - 1);
+  EXPECT_EQ(RCI.getNumDisjointRegs(&AMDGPU::VReg_64RegClass),
+            (NumVGPR32 - 1) / 2);
 }
 
 } // namespace

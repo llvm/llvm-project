@@ -124,6 +124,8 @@ public:
     return get(RC).NumRegs;
   }
 
+  /// getNumDisjointRegs - Returns the number of non-overlapping registers in a
+  /// register class that getNumAllocatableRegs could overcount.
   unsigned getNumDisjointRegs(const TargetRegisterClass *RC) const {
     return get(RC).NumDisjointRegs;
   }
