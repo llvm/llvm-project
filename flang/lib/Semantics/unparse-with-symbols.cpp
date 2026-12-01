@@ -102,8 +102,20 @@ public:
   }
   void Post(const parser::OmpEndDirective &) { currStmt_ = std::nullopt; }
 
+  // A compiler directive can name objects. It is a statement only among the
+  // components of a derived type.
+  bool Pre(const parser::CompilerDirective &x) {
+    currDirective_ = x.source;
+    return true;
+  }
+  void Post(const parser::CompilerDirective &) {
+    currDirective_ = std::nullopt;
+  }
+
 private:
   std::optional<SourceName> currStmt_; // current statement we are processing
+  // current compiler directive, used when it is not in a statement
+  std::optional<SourceName> currDirective_;
   std::multimap<const char *, const Symbol *> symbols_; // location to symbol
   std::set<const Symbol *> symbolsDefined_; // symbols that have been processed
   void Indent(llvm::raw_ostream &, int) const;
@@ -134,8 +146,9 @@ void SymbolDumpVisitor::Indent(llvm::raw_ostream &out, int indent) const {
 void SymbolDumpVisitor::Post(const parser::Name &name) {
   if (const auto *symbol{name.symbol}) {
     if (!symbol->has<MiscDetails>()) {
-      CHECK(currStmt_.has_value());
-      symbols_.emplace(currStmt_.value().begin(), symbol);
+      const auto &source{currStmt_ ? currStmt_ : currDirective_};
+      CHECK(source.has_value());
+      symbols_.emplace(source->begin(), symbol);
     }
   }
 }
