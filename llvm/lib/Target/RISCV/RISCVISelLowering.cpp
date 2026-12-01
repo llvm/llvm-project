@@ -30494,14 +30494,39 @@ RISCVTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
                         .Case("{v31}", RISCV::V31)
                         .Default(RISCV::NoRegister);
     if (VReg != RISCV::NoRegister) {
-      if (TRI->isTypeLegalForClass(RISCV::ZZZ_VMRegClass, VT.SimpleTy))
-        return std::make_pair(VReg, &RISCV::ZZZ_VMRegClass);
-      if (TRI->isTypeLegalForClass(RISCV::VRRegClass, VT.SimpleTy))
-        return std::make_pair(VReg, &RISCV::VRRegClass);
-      for (const auto *RC :
-           {&RISCV::VRM2RegClass, &RISCV::VRM4RegClass, &RISCV::VRM8RegClass}) {
+      // Check mask and fractional LMUL classes first so those types use the
+      // class that matches their register type instead of VR.
+      for (const auto *RC : {&RISCV::ZZZ_VMRegClass, &RISCV::ZZZ_VRMF8RegClass,
+                             &RISCV::ZZZ_VRMF4RegClass,
+                             &RISCV::ZZZ_VRMF2RegClass, &RISCV::VRRegClass})
+        if (TRI->isTypeLegalForClass(*RC, VT.SimpleTy))
+          return std::make_pair(VReg, RC);
+
+      // Multi-register classes. The named register is the first register of
+      // the group.
+      std::pair<const TargetRegisterClass *, unsigned> MultiRegClasses[] = {
+          {&RISCV::VRM2RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRM4RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRM8RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN2M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN3M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN4M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN5M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN6M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN7M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN8M1RegClass, RISCV::sub_vrm1_0},
+          {&RISCV::VRN2M2RegClass, RISCV::sub_vrm2_0},
+          {&RISCV::VRN3M2RegClass, RISCV::sub_vrm2_0},
+          {&RISCV::VRN4M2RegClass, RISCV::sub_vrm2_0},
+          {&RISCV::VRN2M4RegClass, RISCV::sub_vrm4_0}};
+      for (const auto &[RC, SubIdx] : MultiRegClasses) {
         if (TRI->isTypeLegalForClass(*RC, VT.SimpleTy)) {
-          VReg = TRI->getMatchingSuperReg(VReg, RISCV::sub_vrm1_0, RC);
+          // The register isn't a valid start of a register group of this
+          // size. Reject it rather than letting the caller treat the missing
+          // register as "any register in the class".
+          VReg = TRI->getMatchingSuperReg(VReg, SubIdx, RC);
+          if (!VReg)
+            return std::make_pair(0U, nullptr);
           return std::make_pair(VReg, RC);
         }
       }
