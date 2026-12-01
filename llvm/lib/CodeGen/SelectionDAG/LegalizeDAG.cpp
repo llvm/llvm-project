@@ -1111,7 +1111,7 @@ void SelectionDAGLegalize::LegalizeOp(SDNode *Node) {
     if (ExtType == ISD::NON_EXTLOAD)
       Action = TLI.getOperationAction(Node->getOpcode(), VT);
     else
-      Action = TLI.getAtomicLoadExtAction(ExtType, VT, AN->getMemoryVT());
+      Action = TLI.getAtomicLoadAction(VT, AN->getMemoryVT(), ExtType);
     break;
   }
   case ISD::ATOMIC_STORE: {
@@ -3373,7 +3373,7 @@ bool SelectionDAGLegalize::ExpandNode(SDNode *Node) {
     EVT MemVT = AN->getMemoryVT();
     ISD::LoadExtType ExtType = AN->getExtensionType();
     if ((ExtType == ISD::SEXTLOAD || ExtType == ISD::ZEXTLOAD) &&
-        TLI.isAtomicLoadExtLegal(ISD::EXTLOAD, VT, MemVT)) {
+        TLI.isAtomicLoadLegal(VT, MemVT, ISD::EXTLOAD)) {
       SDValue Load =
           DAG.getAtomicLoad(ISD::EXTLOAD, dl, MemVT, VT, AN->getChain(),
                             AN->getBasePtr(), AN->getMemOperand());
