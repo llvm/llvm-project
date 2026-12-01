@@ -1012,6 +1012,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### Bug Fixes to Compiler Builtins
 
+- Masked vector memory builtins now reject pointer arguments such as `void *`
+  and `int **` whose pointee types are not valid extended-vector element
+  types. (#GH246852)
+
 - Dropped invalid ``constexpr`` specifier from ``__builtin_assume_separate_storage``, which is not supported in constexpr evaluation. (#GH225335)
 - Fixed a crash when classifying a call to a builtin with dependent arguments,
   such as when the call is used as an `auto` non-type template argument.
