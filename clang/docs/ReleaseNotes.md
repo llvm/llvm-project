@@ -1377,8 +1377,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a crash when template substitution produces an invalid controlling type
   for `_Generic`. (#GH242122)
 
-- Fixed a bug where, with `-fdelayed-template-parsing`, a member function of a
-  local class could not name declarations local to an enclosing templated
+- Force eager template parsing for all C++ methods nested in function templates.
+  This fixes a bug with `-fdelayed-template-parsing` where a member function of
+  a local class could not name declarations local to an enclosing templated
   function when the class was nested in a lambda, in a member function of
   another local class, or in a non-template member function of a class
   template.
