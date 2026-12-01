@@ -433,7 +433,10 @@ std::string getPGOFuncNameVarName(StringRef FuncName,
     return VarName;
 
   // Now fix up illegal chars in local VarName that may upset the assembler.
-  const char InvalidChars[] = "-:;<>/\"'";
+  // While some assemblers tolerate '.' in an identifier, ptxas does not.  The
+  // '.' might come from a source file path (e.g. a '.c' extension) used to
+  // disambiguate FuncName.
+  const char InvalidChars[] = "-:;<>/\"'.";
   size_t FoundPos = VarName.find_first_of(InvalidChars);
   while (FoundPos != std::string::npos) {
     VarName[FoundPos] = '_';
