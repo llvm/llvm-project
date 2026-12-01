@@ -196,6 +196,8 @@ struct CIRRecordLowering final {
   }
 
   /// Return true if the field has no storage in the CIR record layout.
+  /// A potentially-overlapping field that still holds ABI data keeps its
+  /// member, since otherwise its bytes read as padding.
   bool isEmptyFieldForCIRLayout(const FieldDecl *fd) const {
     if (fd->isZeroLengthBitField())
       return true;
@@ -744,13 +746,14 @@ void CIRRecordLowering::accumulateFields(bool nonVirtualBaseType) {
       assert((field == fieldEnd || !field->isBitField()) &&
              "Failed to accumulate all the bitfields");
     } else if (isEmptyFieldForCIRLayout(*field)) {
-      // We lay out normal empty fields, as they are required for GEPs/getting
-      // function pointers. However 'no-unique-address' lends some additional
-      // complexity. These fields take up no real space, but would also have to
-      // be the correct 'GEP' offset to work here, but then mess with the
-      // layout.  We likely need to come up with a new 'type' to support these,
-      // then figure out some way to lower these to the correct offset, likely
-      // by calculating the correct offset into the struct, and forming a
+      // We lay out normal empty fields for the ABI mark, while
+      // emitAddrOfFieldStorage addresses them by byte offset instead of member
+      // index. However 'no-unique-address' lends some additional complexity.
+      // These fields take up no real space, but would also have to be the
+      // correct 'GEP' offset to work here, but then mess with the layout.  We
+      // likely need to come up with a new 'type' to support these, then figure
+      // out some way to lower these to the correct offset, likely by
+      // calculating the correct offset into the struct, and forming a
       // replacement by-byte GEP in LowerToLLVM.  However, this is only a
       // problem with taking the address of one of these, so it is in practice
       // not a horrifyingly problematic issue.
@@ -760,9 +763,8 @@ void CIRRecordLowering::accumulateFields(bool nonVirtualBaseType) {
       // Use base subobject layout for potentially-overlapping fields,
       // as it is done in RecordLayoutBuilder.
       //
-      // The mark comes from isEmptyFieldForABI, instead of the
-      // isEmptyFieldForCIRLayout above, since fields emitted here can still be
-      // empty for the ABI.
+      // A field kept here can still be empty for the ABI (a C empty struct
+      // or zero-length array), so its mark comes from isEmptyFieldForABI.
       members.push_back(MemberInfo(
           bitsToCharUnits(getFieldBitOffset(*field)),
           MemberInfo::InfoKind::Field,

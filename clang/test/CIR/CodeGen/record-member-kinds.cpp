@@ -167,6 +167,7 @@ struct NamedFirst { int a : 8; int : 16; };
 struct UnnamedFirst { int : 16; int a : 8; };
 // CIR-DAG: !rec_UnnamedFirst = !cir.struct<"UnnamedFirst" {bitfield !cir.bitfield<!u32i, [#cir.bitfield_decl<!s32i, 16, unnamed>, #cir.bitfield_decl<!s32i, 8>]>}>
 
+// Bitfield storage does not extend past empty fields kept as members.
 struct BitfieldBeforeEmpty {
   unsigned a : 16;
   unsigned b : 8;
@@ -277,6 +278,10 @@ SpanEmptyFirst gSpanEmptyFirst;
 // LLVM-DAG: @gSpanEmptyFirst = global %struct.SpanEmptyFirst zeroinitializer, align 4
 Empty gEmpty;
 AlignasTail gAlignasTail;
+BitfieldBeforeEmpty gBitfieldBeforeEmpty = {0x1234, 0x56, {}};
+// CIR-DAG: cir.global external @gBitfieldBeforeEmpty = #cir.const_record<{#cir.int<4660> : !u16i, #cir.int<86> : !u8i, #cir.zero : !rec_Empty}> : !rec_BitfieldBeforeEmpty
+// LLVMCIR-DAG: @gBitfieldBeforeEmpty = global %struct.BitfieldBeforeEmpty { i16 4660, i8 86, %struct.Empty zeroinitializer }, align 4
+// OGCG-DAG: @gBitfieldBeforeEmpty = global { i8, i8, i8, i8 } { i8 52, i8 18, i8 86, i8 undef }, align 4
 
 int getAlignasTailI() { return gAlignasTail.i; }
 
@@ -356,3 +361,30 @@ DeepInner *getDeepOuterD(DeepOuter &s) { return &s.d; }
 // LLVMCIR:   getelementptr inbounds nuw %struct.DeepOuter, ptr %{{.+}}, i32 0, i32 1
 // OGCG: define {{.*}} @_Z13getDeepOuterD{{.*}}(
 // OGCG:   getelementptr inbounds i8, ptr %{{.+}}, i64 4
+
+void setBitfieldBeforeEmptyB(BitfieldBeforeEmpty &s, unsigned v) { s.b = v; }
+// CIR: cir.func{{.*}} @_Z23setBitfieldBeforeEmptyB{{.*}}(
+// CIR:   %[[M:.*]] = cir.get_member %{{.+}}[1] {name = "b"} : !cir.ptr<!rec_BitfieldBeforeEmpty> -> !cir.ptr<!u8i>
+// CIR:   %{{.*}} = cir.set_bitfield align(2) (#bfi_b, %[[M]] : !cir.ptr<!u8i>, %{{.+}} : !u32i) -> !u32i
+// LLVMCIR: define {{.*}} @_Z23setBitfieldBeforeEmptyB{{.*}}(
+// LLVMCIR:   %[[P:.*]] = getelementptr inbounds nuw %struct.BitfieldBeforeEmpty, ptr %{{.+}}, i32 0, i32 1
+// LLVMCIR:   %[[T:.*]] = trunc i32 %{{.+}} to i8
+// LLVMCIR:   store i8 %[[T]], ptr %[[P]], align 2
+// OGCG: define {{.*}} @_Z23setBitfieldBeforeEmptyB{{.*}}(
+// OGCG:   %[[BFP:.*]] = load ptr, ptr %{{.+}}, align 8
+// OGCG:   %[[LOAD:.*]] = load i32, ptr %[[BFP]], align 4
+// OGCG:   %[[SHL:.*]] = shl i32 %{{.+}}, 16
+// OGCG:   %[[CLR:.*]] = and i32 %[[LOAD]], -16711681
+// OGCG:   %[[SET:.*]] = or i32 %[[CLR]], %[[SHL]]
+// OGCG:   store i32 %[[SET]], ptr %[[BFP]], align 4
+
+EmptyForLayoutOnly *
+getBitfieldBeforeNuaHoldsAbiDataE(BitfieldBeforeNuaHoldsAbiData &s) {
+  return &s.e;
+}
+// CIR: cir.func{{.*}} @_Z33getBitfieldBeforeNuaHoldsAbiDataE{{.*}}(
+// CIR:   %{{.*}} = cir.get_member %{{.+}}[2] {name = "e"} : !cir.ptr<!rec_BitfieldBeforeNuaHoldsAbiData> -> !cir.ptr<!rec_EmptyForLayoutOnly>
+// LLVMCIR: define {{.*}} @_Z33getBitfieldBeforeNuaHoldsAbiDataE{{.*}}(
+// LLVMCIR:   getelementptr inbounds nuw %struct.BitfieldBeforeNuaHoldsAbiData, ptr %{{.+}}, i32 0, i32 2
+// OGCG: define {{.*}} @_Z33getBitfieldBeforeNuaHoldsAbiDataE{{.*}}(
+// OGCG:   getelementptr inbounds i8, ptr %{{.+}}, i64 3
