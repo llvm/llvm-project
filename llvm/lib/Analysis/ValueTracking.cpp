@@ -6626,7 +6626,8 @@ static bool isGuaranteedNotToBeUndefOrPoison(
       const GlobalVariable *GV = dyn_cast<GlobalVariable>(BaseObj);
       // Exclude global variables with absolute symbol refs or external weak
       // linkage because these could be null.
-      if (GV && !GV->hasExternalWeakLinkage() && BaseOff->sge(0) &&
+      if (GV && !GV->isAbsoluteSymbolRef() && !GV->hasExternalWeakLinkage() &&
+          BaseOff->sge(0) &&
           BaseOff->slt(GV->getGlobalSize(CtxI->getDataLayout()))) {
         return true;
       }
