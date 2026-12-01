@@ -3052,12 +3052,24 @@ static void scanInput(InputFile *file, std::vector<NameEntry *> &hits) {
   }
 }
 
+// Runs the half of parsing that touches no global state. See
+// ObjFile::parsePrepare().
+static void prepareInput(InputFile *file) {
+  if (auto *obj = dyn_cast<ObjFile>(file)) {
+    if (target->wordSize == 8)
+      obj->parsePrepare<LP64>();
+    else
+      obj->parsePrepare<ILP32>();
+  }
+}
+
+// Adds a file that prepareInput() has been run for to the symbol table.
 static void parseInput(InputFile *file) {
   if (auto *obj = dyn_cast<ObjFile>(file)) {
     if (target->wordSize == 8)
-      obj->parse<LP64>();
+      obj->parseFinish<LP64>();
     else
-      obj->parse<ILP32>();
+      obj->parseFinish<ILP32>();
   } else if (auto *dylib = dyn_cast<DylibFile>(file)) {
     dylib->registerExports();
   } else if (auto *bitcode = dyn_cast<BitcodeFile>(file)) {
@@ -3202,11 +3214,20 @@ void macho::loadInputs() {
     std::vector<InputFile *> loaded =
         markLiveArchiveMembers(files, notLazy, roots, hits);
 
-    // Parse non-lazy files first, then newly loaded lazy files, in input order.
-    TimeTraceScope timeScope("Add symbols");
     llvm::sort(loaded, [](const InputFile *a, const InputFile *b) {
       return a->position < b->position;
     });
+
+    {
+      TimeTraceScope timeScope("Prepare input files");
+      parallelFor(0, notLazy.size() + loaded.size(), [&](size_t i) {
+        prepareInput(i < notLazy.size() ? notLazy[i]
+                                        : loaded[i - notLazy.size()]);
+      });
+    }
+
+    // Add non-lazy files first, then newly loaded lazy files, in input order.
+    TimeTraceScope timeScope("Add symbols");
     for (InputFile *file : notLazy)
       parseInput(file);
     for (InputFile *file : loaded)
