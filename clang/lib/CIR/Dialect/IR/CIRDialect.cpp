@@ -5418,6 +5418,30 @@ static mlir::LogicalResult verifyThrowOpImpl(ThrowOpTy op) {
            << "must have either no operands for a rethrow or exception, "
               "type_info, and destructor pointer operands for a throw";
 
+  auto module = op->template getParentOfType<mlir::ModuleOp>();
+  if (!module)
+    return op.emitOpError("expects an enclosing module");
+
+  cir::CIRDataLayout dataLayout(module);
+  auto getAddrSpace = [](mlir::Value value) {
+    return mlir::cast<cir::PointerType>(value.getType()).getAddrSpace();
+  };
+
+  if (getAddrSpace(op.getExceptionPtr()) !=
+      dataLayout.getDefaultAddrSpace(op.getContext()))
+    return op.emitOpError(
+        "exception pointer must use the module's default address space");
+
+  if (getAddrSpace(op.getTypeInfo()) !=
+      dataLayout.getDefaultGlobalsAddrSpace(op.getContext()))
+    return op.emitOpError(
+        "type_info pointer must use the module's global address space");
+
+  if (getAddrSpace(op.getDtor()) !=
+      dataLayout.getProgramAddrSpace(op.getContext()))
+    return op.emitOpError(
+        "destructor pointer must use the module's program address space");
+
   return mlir::success();
 }
 
