@@ -26,6 +26,8 @@ void RegisterReportReceiver(ReportReceiver* r) {
   g_receiver = r;
 }
 
+void ReportReceiverTestOnlyReset() { g_receiver = nullptr; }
+
 ScopedSanitizerReport::ScopedSanitizerReport(const char* sanitizer,
                                              const char* type,
                                              bool title_with_pid)

@@ -73,6 +73,8 @@ class ReportReceiver {
 // Register the (single) receiver; it must outlive the process. Registering a
 // second one is fatal. Not thread-safe; call during init.
 void RegisterReportReceiver(ReportReceiver* receiver);
+// Unregisters the receiver so a test can register another one.
+void ReportReceiverTestOnlyReset();
 
 // Forwards events to the registered receiver, if any. Lives for one report.
 class ScopedSanitizerReport {
