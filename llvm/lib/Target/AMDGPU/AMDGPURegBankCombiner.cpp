@@ -534,13 +534,16 @@ bool AMDGPURegBankCombinerImpl::matchCombine_mul24(MachineInstr &MI,
     return false;
   Register Src0 = MI.getOperand(1).getReg();
   Register Src1 = MI.getOperand(2).getReg();
-  if (STI.hasMulU24() && VT->getKnownBits(Src0).countMinLeadingZeros() >= 8 &&
-      VT->getKnownBits(Src1).countMinLeadingZeros() >= 8) {
+  KnownBits Known0 = VT->getKnownBits(Src0);
+  KnownBits Known1 = VT->getKnownBits(Src1);
+  if (STI.hasMulU24() && Known0.countMinLeadingZeros() >= 8 &&
+      Known1.countMinLeadingZeros() >= 8) {
     IsSigned = false;
     return true;
   }
-  if (STI.hasMulI24() && VT->computeNumSignBits(Src0) >= 9 &&
-      VT->computeNumSignBits(Src1) >= 9) {
+  if (STI.hasMulI24() &&
+      (Known0.countMinSignBits() >= 9 || VT->computeNumSignBits(Src0) >= 9) &&
+      (Known1.countMinSignBits() >= 9 || VT->computeNumSignBits(Src1) >= 9)) {
     IsSigned = true;
     return true;
   }
