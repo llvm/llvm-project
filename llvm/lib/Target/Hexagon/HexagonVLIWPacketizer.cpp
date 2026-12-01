@@ -1540,8 +1540,7 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
     // 1. Volatile loads/stores can be packetized together, unless other
     //    rules prevent is.
     // 2. Store followed by a load is not allowed.
-    // 3. Store followed by a store is valid, unless the first is slot-0 only
-    //    and they may alias.
+    // 3. Store followed by a store is valid, unless the first is slot-0 only.
     // 4. Load followed by any memory operation is allowed.
     if (DepType == SDep::Order) {
       if (!PacketizeVolatiles) {
@@ -1570,7 +1569,7 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
       // slot-0-only store (e.g. HVX vmem) can't share one with a later
       // aliasing store. ALLOCFRAME is glued with its store on purpose.
       if (StoreJ && StoreI && HII->isPureSlot0(J) &&
-          J.getOpcode() != Hexagon::S2_allocframe && alias(J, I)) {
+          J.getOpcode() != Hexagon::S2_allocframe) {
         FoundSequentialDependence = true;
         break;
       }

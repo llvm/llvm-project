@@ -21,16 +21,24 @@
 # CHECK-NEXT: V6_vS32b_ai $r0, 0, $v0
 # CHECK-NEXT: S2_storeri_io $r1, 0, $r2
 
+# ALLOCFRAME is slot-0 only too, but a store that may alias it (no memory
+# operand here) can still be glued with it. The store then uses the caller's
+# SP: 8 - (16 + 8) = -16.
+# CHECK-LABEL: name: allocframe_store
+# CHECK: BUNDLE
+# CHECK-NEXT: S2_allocframe
+# CHECK-NEXT: S2_storerd_io {{.*}}$r29, -16, $d8
+
 --- |
   define void @hvx_store_scalar_store() { ret void }
   define void @scalar_store_hvx_store() { ret void }
   define void @hvx_store_disjoint_store(ptr noalias %a, ptr noalias %b) {
     ret void
   }
+  define void @allocframe_store() { ret void }
 ...
 ---
 name: hvx_store_scalar_store
-tracksRegLiveness: true
 stack:
   - { id: 0, size: 128, alignment: 128 }
 body: |
@@ -43,7 +51,6 @@ body: |
 ...
 ---
 name: scalar_store_hvx_store
-tracksRegLiveness: true
 stack:
   - { id: 0, size: 128, alignment: 128 }
 body: |
@@ -56,12 +63,23 @@ body: |
 ...
 ---
 name: hvx_store_disjoint_store
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $r0, $r1, $r2, $v0
 
     V6_vS32b_ai $r0, 0, $v0 :: (store (s1024) into %ir.a)
     S2_storeri_io $r1, 0, $r2 :: (store (s32) into %ir.b)
+    PS_jmpret $r31, implicit-def dead $pc
+...
+---
+name: allocframe_store
+frameInfo:
+  stackSize: 16
+body: |
+  bb.0:
+    liveins: $d8, $r29, $r30, $r31, $framekey, $framelimit
+
+    $r29 = frame-setup S2_allocframe $r29, 16, implicit-def $r30, implicit $framekey, implicit $framelimit, implicit $r30, implicit $r31 :: (store (s32) into stack)
+    S2_storerd_io $r29, 8, $d8
     PS_jmpret $r31, implicit-def dead $pc
 ...
