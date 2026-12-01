@@ -110,6 +110,29 @@ static bool isOrdinaryKind(RawComment::CommentKind K) {
          (K == RawComment::RCK_OrdinaryC);
 }
 
+/// If `Text`, the raw text of a comment, contains nothing but a Doxygen group
+/// marker ("@{" or "@}", optionally surrounded by whitespace), returns the
+/// offset of the "@" in `Text`.
+static std::optional<size_t> findDocGroupMarker(StringRef Text) {
+  StringRef Body;
+  if (Text.starts_with("//"))
+    Body = Text.drop_front(2);
+  else if (Text.size() >= 4 && Text.starts_with("/*") && Text.ends_with("*/"))
+    Body = Text.drop_front(2).drop_back(2);
+  else
+    return std::nullopt;
+
+  StringRef Marker = Body.trim();
+  if (Marker != "@{" && Marker != "@}")
+    return std::nullopt;
+  return Marker.data() - Text.data();
+}
+
+bool RawComment::isOrdinaryDocGroupMarker(
+    const SourceManager &SourceMgr) const {
+  return isOrdinary() && findDocGroupMarker(getRawText(SourceMgr));
+}
+
 RawComment::RawComment(const SourceManager &SourceMgr, SourceRange SR,
                        const CommentOptions &CommentOpts, bool Merged) :
     Range(SR), RawTextValid(false), BriefTextValid(false),
@@ -283,8 +306,10 @@ void RawCommentList::addComment(const RawComment &RC,
   if (RC.isInvalid())
     return;
 
-  // Ordinary comments are not interesting for us.
-  if (RC.isOrdinary() && !CommentOpts.ParseAllComments)
+  // Ordinary comments are not interesting for us, except for Doxygen group
+  // markers such as //@{, which Doxygen also accepts in ordinary comments.
+  const bool IsGroupMarker = RC.isOrdinaryDocGroupMarker(SourceMgr);
+  if (RC.isOrdinary() && !CommentOpts.ParseAllComments && !IsGroupMarker)
     return;
 
   FileIDAndOffset Loc = SourceMgr.getDecomposedLoc(RC.getBeginLoc());
@@ -316,7 +341,10 @@ void RawCommentList::addComment(const RawComment &RC,
   //   // documents y
   //   int y;
   // Merge comments if they are on same or consecutive lines.
-  if ((C1.isTrailingComment() == C2.isTrailingComment() ||
+  // Group markers in ordinary comments are never merged: a merged comment is a
+  // documentation comment and would document the next declaration.
+  if (!IsGroupMarker && !C1.isOrdinaryDocGroupMarker(SourceMgr) &&
+      (C1.isTrailingComment() == C2.isTrailingComment() ||
        (C1.isTrailingComment() && !C2.isTrailingComment() &&
         isOrdinaryKind(C2.getKind()) &&
         commentsStartOnSameColumn(SourceMgr, C1, C2))) &&
@@ -409,20 +437,75 @@ SmallVector<const DocCommentGroup *, 0> RawCommentList::computeDocCommentGroups(
   llvm::BumpPtrAllocator ScratchAllocator;
 
   SmallVector<DocCommentGroup *, 4> OpenGroups;
+
+  // Opens a group at the marker at Loc, named by a pending grouping command.
+  auto OpenGroup = [&](SourceLocation Loc,
+                       std::optional<DocCommentGroup::GroupKind> PendingKind,
+                       StringRef PendingText) {
+    DocCommentGroup::GroupKind Kind = DocCommentGroup::GK_Unnamed;
+    StringRef Name, Title;
+    if (PendingKind) {
+      Kind = *PendingKind;
+      if (Kind == DocCommentGroup::GK_Member) {
+        Name = PendingText;
+      } else {
+        size_t IdEnd = PendingText.find_first_of(" \t");
+        Name = PendingText.substr(0, IdEnd);
+        Title = PendingText.substr(Name.size()).trim();
+      }
+    }
+    auto *G = new (Allocator)
+        DocCommentGroup(Kind, Name.copy(Allocator), Title.copy(Allocator), Loc,
+                        OpenGroups.empty() ? nullptr : OpenGroups.back());
+    Groups.push_back(G);
+    OpenGroups.push_back(G);
+  };
+
+  // A grouping command that a comment ends with, without an opening marker
+  // after it. Doxygen applies it to an opening marker in the next comment, as
+  // in "/// \name Accessors" followed by "//@{" on the next line.
+  std::optional<DocCommentGroup::GroupKind> CarriedKind;
+  StringRef CarriedText;
+  SourceLocation PrevCommentEnd;
+
   for (const auto &[Offset, RC] : *CommentsInFile) {
-    if (!RC->isDocumentation())
-      continue;
+    // The most recent grouping command that no opening marker used yet.
+    std::optional<DocCommentGroup::GroupKind> PendingKind;
+    StringRef PendingText;
+    if (CarriedKind && PrevCommentEnd.isValid() &&
+        onlyWhitespaceBetween(SourceMgr, PrevCommentEnd, RC->getBeginLoc(),
+                              /*MaxNewlinesAllowed=*/~0U)) {
+      PendingKind = CarriedKind;
+      PendingText = CarriedText;
+    }
+    CarriedKind.reset();
+    PrevCommentEnd = RC->getEndLoc();
+
     StringRef RawText = RC->getRawText(SourceMgr);
-    if (RawText.find_first_of("{}") == StringRef::npos)
+
+    // A group marker in an ordinary comment, such as //@{.
+    if (!RC->isDocumentation()) {
+      if (!RC->isOrdinary())
+        continue;
+      std::optional<size_t> MarkerOffset = findDocGroupMarker(RawText);
+      if (!MarkerOffset)
+        continue;
+      SourceLocation Loc = RC->getBeginLoc().getLocWithOffset(*MarkerOffset);
+      if (RawText[*MarkerOffset + 1] == '{')
+        OpenGroup(Loc, PendingKind, PendingText);
+      else if (!OpenGroups.empty())
+        OpenGroups.pop_back_val()->setCloseLoc(Loc);
+      continue;
+    }
+
+    // Skip comments without markers and grouping commands.
+    if (RawText.find_first_of("{}") == StringRef::npos &&
+        !RawText.contains("name") && !RawText.contains("group"))
       continue;
 
     comments::Lexer L(ScratchAllocator, Diags, Traits, RC->getBeginLoc(),
                       RawText.begin(), RawText.end());
 
-    // The most recent grouping command in this comment that no opening
-    // marker used yet.
-    std::optional<DocCommentGroup::GroupKind> PendingKind;
-    StringRef PendingText;
     bool ExpectGroupText = false;
 
     // A one-character "\" or "@" text token directly before the current
@@ -466,24 +549,8 @@ SmallVector<const DocCommentGroup *, 0> RawCommentList::computeDocCommentGroups(
           continue;
 
         if (Text.front() == '{') {
-          DocCommentGroup::GroupKind Kind = DocCommentGroup::GK_Unnamed;
-          StringRef Name, Title;
-          if (PendingKind) {
-            Kind = *PendingKind;
-            if (Kind == DocCommentGroup::GK_Member) {
-              Name = PendingText;
-            } else {
-              size_t IdEnd = PendingText.find_first_of(" \t");
-              Name = PendingText.substr(0, IdEnd);
-              Title = PendingText.substr(Name.size()).trim();
-            }
-            PendingKind.reset();
-          }
-          auto *G = new (Allocator) DocCommentGroup(
-              Kind, Name.copy(Allocator), Title.copy(Allocator), *PrevMarkerLoc,
-              OpenGroups.empty() ? nullptr : OpenGroups.back());
-          Groups.push_back(G);
-          OpenGroups.push_back(G);
+          OpenGroup(*PrevMarkerLoc, PendingKind, PendingText);
+          PendingKind.reset();
         } else if (Text.front() == '}' && !OpenGroups.empty()) {
           OpenGroups.pop_back_val()->setCloseLoc(*PrevMarkerLoc);
         }
@@ -495,6 +562,9 @@ SmallVector<const DocCommentGroup *, 0> RawCommentList::computeDocCommentGroups(
         continue;
       }
     } while (Tok.isNot(comments::tok::eof));
+
+    CarriedKind = PendingKind;
+    CarriedText = PendingText;
   }
 
   return Groups;

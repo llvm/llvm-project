@@ -96,6 +96,11 @@ public:
     return !isInvalid() && !isOrdinary();
   }
 
+  /// Returns true if this is an ordinary comment that contains nothing but a
+  /// Doxygen group marker: \c //\@{, \c //\@}, \c /*\@{*/ or \c /*\@}*/.
+  /// Doxygen accepts these markers outside of documentation comments.
+  bool isOrdinaryDocGroupMarker(const SourceManager &SourceMgr) const;
+
   /// Returns raw comment text with comment markers.
   StringRef getRawText(const SourceManager &SourceMgr) const {
     if (RawTextValid)

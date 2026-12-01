@@ -274,6 +274,7 @@ RawComment *ASTContext::getRawCommentNoCacheImpl(
     if ((CommentBehindDecl->isDocumentation() ||
          LangOpts.CommentOpts.ParseAllComments) &&
         CommentBehindDecl->isTrailingComment() &&
+        !CommentBehindDecl->isOrdinaryDocGroupMarker(SourceMgr) &&
         (IsMacro || (D && (isa<FieldDecl>(D) || isa<EnumConstantDecl>(D) ||
                            isa<VarDecl>(D) || isa<ObjCMethodDecl>(D) ||
                            isa<ObjCPropertyDecl>(D))))) {
@@ -296,10 +297,12 @@ RawComment *ASTContext::getRawCommentNoCacheImpl(
   auto OffsetCommentBeforeDecl = --OffsetCommentBehindDecl;
   RawComment *CommentBeforeDecl = OffsetCommentBeforeDecl->second;
 
-  // Check that we actually have a non-member Doxygen comment.
+  // Check that we actually have a non-member Doxygen comment. A group marker
+  // in an ordinary comment, such as //@{, documents nothing.
   if (!(CommentBeforeDecl->isDocumentation() ||
         LangOpts.CommentOpts.ParseAllComments) ||
-      CommentBeforeDecl->isTrailingComment())
+      CommentBeforeDecl->isTrailingComment() ||
+      CommentBeforeDecl->isOrdinaryDocGroupMarker(SourceMgr))
     return nullptr;
 
   // Decompose the end of the comment.

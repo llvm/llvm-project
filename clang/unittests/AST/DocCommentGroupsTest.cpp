@@ -21,10 +21,16 @@ namespace {
 
 class DocCommentGroupsTest : public ::testing::Test {
 protected:
-  void build(StringRef Code, StringRef FileName = "input.cc") {
-    AST = tooling::buildASTFromCodeWithArgs(
-        Code, {"-fretain-comments", "-std=c++17"}, FileName);
+  void build(StringRef Code, std::vector<std::string> ExtraArgs = {}) {
+    std::vector<std::string> Args = {"-fretain-comments", "-std=c++17"};
+    Args.insert(Args.end(), ExtraArgs.begin(), ExtraArgs.end());
+    AST = tooling::buildASTFromCodeWithArgs(Code, Args, "input.cc");
     ASSERT_TRUE(AST);
+  }
+
+  const RawComment *comment(StringRef DeclName) {
+    const NamedDecl *D = decl(DeclName);
+    return D ? ctx().getRawCommentForAnyRedecl(D) : nullptr;
   }
 
   const NamedDecl *decl(StringRef Name) {
@@ -317,6 +323,123 @@ TEST_F(DocCommentGroupsTest, MarkerLocations) {
   EXPECT_EQ(SM.getSpellingColumnNumber(G->getOpenLoc()), 5u);
   EXPECT_EQ(SM.getSpellingLineNumber(G->getCloseLoc()), 3u);
   EXPECT_EQ(SM.getSpellingColumnNumber(G->getCloseLoc()), 5u);
+}
+
+TEST_F(DocCommentGroupsTest, MarkersInOrdinaryComments) {
+  build(R"cpp(
+/// \name Accessors
+//@{
+int getX();
+int getY();
+//@}
+
+int after;
+
+/// \defgroup Values Some values
+/*@{*/
+int inC;
+/* @} */
+
+//@{
+int unnamed;
+//@}
+)cpp");
+  const DocCommentGroup *Accessors = group("getX");
+  ASSERT_TRUE(Accessors);
+  EXPECT_EQ(Accessors->getKind(), DocCommentGroup::GK_Member);
+  EXPECT_EQ(Accessors->getName(), "Accessors");
+  EXPECT_TRUE(Accessors->isTerminated());
+  EXPECT_EQ(group("getY"), Accessors);
+  EXPECT_FALSE(group("after"));
+
+  const DocCommentGroup *Values = group("inC");
+  ASSERT_TRUE(Values);
+  EXPECT_EQ(Values->getKind(), DocCommentGroup::GK_DefGroup);
+  EXPECT_EQ(Values->getName(), "Values");
+  EXPECT_EQ(Values->getTitle(), "Some values");
+  EXPECT_TRUE(Values->isTerminated());
+
+  const DocCommentGroup *Unnamed = group("unnamed");
+  ASSERT_TRUE(Unnamed);
+  EXPECT_EQ(Unnamed->getKind(), DocCommentGroup::GK_Unnamed);
+
+  EXPECT_EQ(groupsInMainFile().size(), 3u);
+}
+
+TEST_F(DocCommentGroupsTest, OrdinaryMarkerLocations) {
+  build("//@{\nint x;\n  /* @} */\n");
+  const DocCommentGroup *G = group("x");
+  ASSERT_TRUE(G);
+  const SourceManager &SM = ctx().getSourceManager();
+  EXPECT_EQ(SM.getSpellingLineNumber(G->getOpenLoc()), 1u);
+  EXPECT_EQ(SM.getSpellingColumnNumber(G->getOpenLoc()), 3u);
+  EXPECT_EQ(SM.getSpellingLineNumber(G->getCloseLoc()), 3u);
+  EXPECT_EQ(SM.getSpellingColumnNumber(G->getCloseLoc()), 6u);
+}
+
+TEST_F(DocCommentGroupsTest, GroupingCommandOnlyAppliesToAdjacentComment) {
+  build(R"cpp(
+/// \name Separated by a blank line
+
+/// \{
+int named;
+/// \}
+
+/// \name Separated by code
+int between;
+//@{
+int unnamed;
+//@}
+)cpp");
+  const DocCommentGroup *Named = group("named");
+  ASSERT_TRUE(Named);
+  EXPECT_EQ(Named->getKind(), DocCommentGroup::GK_Member);
+  EXPECT_EQ(Named->getName(), "Separated by a blank line");
+
+  const DocCommentGroup *Unnamed = group("unnamed");
+  ASSERT_TRUE(Unnamed);
+  EXPECT_EQ(Unnamed->getKind(), DocCommentGroup::GK_Unnamed);
+}
+
+TEST_F(DocCommentGroupsTest, OrdinaryMarkersDoNotDocumentDeclarations) {
+  for (bool ParseAllComments : {false, true}) {
+    SCOPED_TRACE(ParseAllComments ? "-fparse-all-comments" : "default");
+    build(R"cpp(
+/// Documented.
+//@{
+int afterOpen;
+//@}
+int afterClose;
+int trailing; //@}
+//@{
+/// Documented after the marker.
+int documented;
+)cpp",
+          ParseAllComments ? std::vector<std::string>{"-fparse-all-comments"}
+                           : std::vector<std::string>{});
+    EXPECT_FALSE(comment("afterOpen"));
+    EXPECT_FALSE(comment("afterClose"));
+    EXPECT_FALSE(comment("trailing"));
+    const RawComment *RC = comment("documented");
+    ASSERT_TRUE(RC);
+    EXPECT_EQ(RC->getRawText(ctx().getSourceManager()),
+              "/// Documented after the marker.");
+  }
+}
+
+TEST_F(DocCommentGroupsTest, OrdinaryCommentsWithMoreThanAMarker) {
+  build(R"cpp(
+// @{ with text
+int a;
+//@{}
+int b;
+// \{
+int c;
+)cpp");
+  EXPECT_FALSE(group("a"));
+  EXPECT_FALSE(group("b"));
+  EXPECT_FALSE(group("c"));
+  EXPECT_TRUE(groupsInMainFile().empty());
 }
 
 TEST_F(DocCommentGroupsTest, NoComments) {

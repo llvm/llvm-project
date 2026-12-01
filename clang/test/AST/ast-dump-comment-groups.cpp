@@ -49,6 +49,14 @@ int TestNested;
 // CHECK:      `-DocCommentGroup 0x{{[^ ]*}} <{{.*}}:5, line:[[@LINE-3]]:5> unnamed{{$}}
 // CHECK-NEXT:   `-DocCommentGroup 0x{{[^ ]*}} <line:[[@LINE-7]]:5, line:[[@LINE-3]]:5> defgroup Name="Outer"{{$}}
 
+/// \name Ordinary
+//@{
+int TestOrdinaryMarkers;
+//@}
+// CHECK:      VarDecl{{.*}} TestOrdinaryMarkers 'int'
+// CHECK-NOT:  FullComment
+// CHECK:      `-DocCommentGroup 0x{{[^ ]*}} <line:[[@LINE-5]]:3, line:[[@LINE-3]]:3> name Name="Ordinary"{{$}}
+
 /// @{
 struct TestClass {
   int TestMemberOutsideGroup;
