@@ -448,7 +448,7 @@ void SymbolFileBreakpad::FindFunctions(const RegularExpression &regex,
   // TODO
 }
 
-bool SymbolFileBreakpad::AddSymbols(Symtab &symtab) {
+bool SymbolFileBreakpad::AddOrModifySymbols(Symtab &symtab) {
   Log *log = GetLog(LLDBLog::Symbols);
   Module &module = *m_objfile_sp->GetModule();
   addr_t base = GetBaseFileAddress();

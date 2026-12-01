@@ -982,7 +982,7 @@ SymbolFileCTF::ParseVariablesForContext(const lldb_private::SymbolContext &sc) {
   return ParseObjects(*m_comp_unit_sp);
 }
 
-bool SymbolFileCTF::AddSymbols(Symtab &symtab) {
+bool SymbolFileCTF::AddOrModifySymbols(Symtab &symtab) {
   // CTF does not encode symbols.
   // We rely on the existing symbol table to map symbols to type.
   return false;

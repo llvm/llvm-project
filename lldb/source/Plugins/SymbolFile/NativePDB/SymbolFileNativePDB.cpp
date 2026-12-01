@@ -1280,7 +1280,7 @@ lldb::LanguageType SymbolFileNativePDB::ParseLanguage(CompileUnit &comp_unit) {
   return TranslateLanguage(item->m_compile_opts->getLanguage());
 }
 
-bool SymbolFileNativePDB::AddSymbols(Symtab &symtab) {
+bool SymbolFileNativePDB::AddOrModifySymbols(Symtab &symtab) {
   const size_t num_symbols = symtab.GetNumSymbols();
   auto *section_list =
       m_objfile_sp->GetModule()->GetObjectFile()->GetSectionList();

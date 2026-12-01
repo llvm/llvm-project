@@ -1477,7 +1477,7 @@ void SymbolFilePDB::GetMangledNamesForFunction(
     const std::string &scope_qualified_name,
     std::vector<lldb_private::ConstString> &mangled_names) {}
 
-bool SymbolFilePDB::AddSymbols(lldb_private::Symtab &symtab) {
+bool SymbolFilePDB::AddOrModifySymbols(lldb_private::Symtab &symtab) {
   const size_t num_symbols = symtab.GetNumSymbols();
   std::set<lldb::addr_t> sym_addresses;
   for (size_t i = 0; i < symtab.GetNumSymbols(); i++)

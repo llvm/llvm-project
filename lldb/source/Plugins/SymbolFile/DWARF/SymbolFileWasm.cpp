@@ -56,8 +56,8 @@ BuildDemangledCodeSymbolIndex(Symtab &symtab) {
   return index;
 }
 
-bool SymbolFileWasm::AddSymbols(Symtab &symtab) {
-  bool changed = SymbolFileDWARF::AddSymbols(symtab);
+bool SymbolFileWasm::AddOrModifySymbols(Symtab &symtab) {
+  bool changed = SymbolFileDWARF::AddOrModifySymbols(symtab);
 
   // The Wasm "name" section names functions but not data, so data symbols are
   // absent from the symbol table. Recover them from the DWARF. A subprogram's

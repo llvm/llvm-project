@@ -84,7 +84,7 @@ CompUnitSP SymbolFileJSON::ParseCompileUnitAtIndex(uint32_t idx) { return {}; }
 void SymbolFileJSON::GetTypes(SymbolContextScope *sc_scope, TypeClass type_mask,
                               lldb_private::TypeList &type_list) {}
 
-bool SymbolFileJSON::AddSymbols(Symtab &symtab) {
+bool SymbolFileJSON::AddOrModifySymbols(Symtab &symtab) {
   if (!m_objfile_sp)
     return false;
 

@@ -390,7 +390,7 @@ public:
   /// \return
   ///     True if any symbol was added or changed, which marks the symbol table
   ///     with lldb::eSymtabStateSymbolFileAddedSymbols.
-  virtual bool AddSymbols(Symtab &symtab) { return false; }
+  virtual bool AddOrModifySymbols(Symtab &symtab) { return false; }
 
   /// Notify the SymbolFile that the file addresses in the Sections
   /// for this module have been changed.

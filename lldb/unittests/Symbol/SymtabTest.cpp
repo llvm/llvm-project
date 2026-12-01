@@ -1964,14 +1964,14 @@ Symbols:
 }
 
 namespace {
-/// A SymbolFile whose AddSymbols only changes a symbol that is already in the
-/// symbol table, as SymbolFileWasm does with mangled names.
+/// A SymbolFile whose AddOrModifySymbols only changes a symbol that is already
+/// in the symbol table, as SymbolFileWasm does with mangled names.
 class SymbolFileResizingSymbol : public SymbolFileSymtab {
 public:
   SymbolFileResizingSymbol(ObjectFileSP objfile_sp, bool resize)
       : SymbolFileSymtab(std::move(objfile_sp)), m_resize(resize) {}
 
-  bool AddSymbols(Symtab &symtab) override {
+  bool AddOrModifySymbols(Symtab &symtab) override {
     if (!m_resize)
       return false;
     symtab.SymbolAtIndex(0)->SetByteSize(1);
