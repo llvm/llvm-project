@@ -419,7 +419,7 @@ void test_do_while_false() {
 // LLVM: [[LABEL1]]:
 // LLVM:   br label %[[LABEL2:.*]]
 // LLVM: [[LABEL2]]:
-// LLVM:   br i1 false, label %[[LABEL2]], label %[[LABEL4:.*]]
+// LLVM:   br i1 false, label %[[LABEL2]], label %[[LABEL4:.*]], !llvm.loop {{[^,]*}}
 // LLVM: [[LABEL4]]:
 // LLVM:   ret void
 

@@ -6381,9 +6381,12 @@ simplifyFDivInst(Value *Op0, Value *Op1, FastMathFlags FMF,
 
     // -X /  X -> -1.0 and
     //  X / -X -> -1.0 are legal when NaNs are ignored.
-    // We can ignore signed zeros because +-0.0/+-0.0 is NaN and ignored.
+    // We can ignore signed zeros because +-0.0/+-0.0 is NaN and ignored, so
+    // -X can be fneg X or fsub +-0.0, X.
     if (match(Op0, m_FNegNSZ(m_Specific(Op1))) ||
-        match(Op1, m_FNegNSZ(m_Specific(Op0))))
+        match(Op1, m_FNegNSZ(m_Specific(Op0))) ||
+        match(Op0, m_FNeg(m_Specific(Op1))) ||
+        match(Op1, m_FNeg(m_Specific(Op0))))
       return ConstantFP::get(Op0->getType(), -1.0);
 
     // nnan ninf X / [-]0.0 -> poison
@@ -7349,6 +7352,13 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     break;
   case Intrinsic::ldexp:
     return simplifyLdexp(Op0, Op1, Q, false);
+  case Intrinsic::fptrunc_round:
+    // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
+    // Only match with the default rounding mode.
+    if (match(Op0, m_FPExt(m_Value())))
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, Q,
+                              RecursionLimit);
+    break;
   case Intrinsic::copysign:
     // copysign X, X --> X
     if (Op0 == Op1)
