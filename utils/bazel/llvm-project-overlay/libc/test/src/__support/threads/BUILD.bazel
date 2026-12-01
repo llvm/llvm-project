@@ -47,3 +47,20 @@ libc_test(
         "//libc/src/__support/time:clock_gettime",
     ],
 )
+
+libc_test(
+    name = "stack_size_test",
+    srcs = ["linux/stack_size_test.cpp"],
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//libc/hdr:limits_macros",
+        "//libc/hdr:pthread_macros",
+        "//libc/hdr:sys_resource_macros",
+        "//libc/hdr/types:size_t",
+        "//libc/hdr/types:struct_rlimit",
+        "//libc/src/__support/threads:stack_size",
+    ],
+)
