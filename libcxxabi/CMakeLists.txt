@@ -6,6 +6,12 @@
 
 cmake_minimum_required(VERSION 3.31.0)
 
+# cmake_minimum_required() above resets policy CMP0182 set in cmake/Modules/CMakePolicy.cmake.
+# Set it again so shared libraries are created as shared library archives on AIX.
+if(POLICY CMP0182)
+  cmake_policy(SET CMP0182 NEW)
+endif()
+
 # GCC 16's module scanning redirects standard header includes to libstdc++
 # headers, which fails when using libc++ headers.
 # https://gcc.gnu.org/bugzilla/show_bug.cgi?id=127940
