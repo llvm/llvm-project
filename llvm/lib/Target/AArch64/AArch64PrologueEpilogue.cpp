@@ -1190,16 +1190,19 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
           .setMIFlag(MachineInstr::FrameSetup);
     }
     break;
-  case CodeModel::Large:
-    BuildMI(MBB, MBBI, DL, TII->get(AArch64::MOVaddrEXT))
-        .addReg(AArch64::X16, RegState::Define)
-        .addExternalSymbol(ChkStk)
-        .addExternalSymbol(ChkStk)
-        .setMIFlags(MachineInstr::FrameSetup);
+  case CodeModel::Large: {
+    MachineInstr *MaterializeAddress =
+        BuildMI(MBB, MBBI, DL, TII->get(AArch64::MOVaddrEXT))
+            .addReg(AArch64::X16, RegState::Define)
+            .addExternalSymbol(ChkStk, AArch64II::MO_PAGE)
+            .addExternalSymbol(ChkStk, AArch64II::MO_PAGEOFF)
+            .setMIFlags(MachineInstr::FrameSetup);
     if (NeedsWinCFI) {
       HasWinCFI = true;
-      BuildMI(MBB, MBBI, DL, TII->get(AArch64::SEH_Nop))
-          .setMIFlag(MachineInstr::FrameSetup);
+      for (unsigned I = 0, E = TII->getInstSizeInBytes(*MaterializeAddress) / 4;
+           I != E; ++I)
+        BuildMI(MBB, MBBI, DL, TII->get(AArch64::SEH_Nop))
+            .setMIFlag(MachineInstr::FrameSetup);
     }
 
     BuildMI(MBB, MBBI, DL, TII->get(getBLRCallOpcode(MF)))
@@ -1218,6 +1221,7 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
           .setMIFlag(MachineInstr::FrameSetup);
     }
     break;
+  }
   }
 
   BuildMI(MBB, MBBI, DL, TII->get(AArch64::SUBXrx64), AArch64::SP)
