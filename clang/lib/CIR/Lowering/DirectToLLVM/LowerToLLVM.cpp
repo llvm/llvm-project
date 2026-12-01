@@ -1162,6 +1162,26 @@ static std::string getVTableRefName(mlir::ModuleOp module,
   return name.str();
 }
 
+/// The address space of the pointer to \p symbol, which is the one of a global
+/// or an alias, and the program address space for a function. Classic codegen
+/// gets it from the type of the symbol.
+static unsigned getSymbolAddrSpace(const cir::CIRDataLayout &cirDataLayout,
+                                   mlir::Operation *symbol) {
+  if (auto global = mlir::dyn_cast<cir::GlobalOp>(symbol)) {
+    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
+            global.getAddrSpaceAttr()))
+      return targetAS.getValue();
+    return 0;
+  }
+  if (auto global = mlir::dyn_cast<mlir::LLVM::GlobalOp>(symbol))
+    return global.getAddrSpace();
+  if (auto alias = mlir::dyn_cast<mlir::LLVM::AliasOp>(symbol))
+    return alias.getAddrSpace();
+  assert((mlir::isa<cir::FuncOp, mlir::LLVM::LLVMFuncOp>(symbol)) &&
+         "expected a function, a global, or an alias");
+  return cirDataLayout.getProgramAddressSpace();
+}
+
 // GlobalViewAttr / GlobalOffsetAttr visitors.
 CIRAttrToValue::LoweredGlobalSymbol
 CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
@@ -1170,7 +1190,6 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
   const mlir::DataLayout &dataLayout = cirDataLayout.layout;
   mlir::Type sourceType;
   mlir::Type originalType;
-  unsigned addrSpace = 0;
   llvm::StringRef symName;
   mlir::Operation *sourceSymbol =
       symbolTables.lookupSymbolIn(parentModule, symbol);
@@ -1183,14 +1202,10 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
       sourceType = llvmSymbol.getType();
     }
     symName = llvmSymbol.getSymName();
-    addrSpace = llvmSymbol.getAddrSpace();
   } else if (auto cirSymbol = dyn_cast<cir::GlobalOp>(sourceSymbol)) {
     originalType = cirSymbol.getSymType();
     sourceType = convertTypeForMemory(*converter, dataLayout, originalType);
     symName = cirSymbol.getSymName();
-    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
-            cirSymbol.getAddrSpaceAttr()))
-      addrSpace = targetAS.getValue();
   } else if (auto llvmFun = dyn_cast<mlir::LLVM::LLVMFuncOp>(sourceSymbol)) {
     if (mlir::Type preType = preConversionTypes.lookup(llvmFun.getSymName())) {
       originalType = preType;
@@ -1199,12 +1214,10 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
       sourceType = llvmFun.getFunctionType();
     }
     symName = llvmFun.getSymName();
-    addrSpace = cirDataLayout.getProgramAddressSpace();
   } else if (auto fun = dyn_cast<cir::FuncOp>(sourceSymbol)) {
     originalType = fun.getFunctionType();
     sourceType = converter->convertType(originalType);
     symName = fun.getSymName();
-    addrSpace = cirDataLayout.getProgramAddressSpace();
   } else if (auto alias = dyn_cast<mlir::LLVM::AliasOp>(sourceSymbol)) {
     if (mlir::Type preType = preConversionTypes.lookup(alias.getSymName())) {
       originalType = preType;
@@ -1216,10 +1229,10 @@ CIRAttrToValue::getAddressOfSymbol(mlir::FlatSymbolRefAttr symbol,
       sourceType = alias.getType();
     }
     symName = alias.getSymName();
-    addrSpace = alias.getAddrSpace();
   } else {
     llvm_unreachable("Unexpected GlobalOp type");
   }
+  unsigned addrSpace = getSymbolAddrSpace(cirDataLayout, sourceSymbol);
 
   std::string refName = isVTable ? getVTableRefName(parentModule, sourceSymbol,
                                                     symName)
@@ -3603,24 +3616,6 @@ resolveAliases(mlir::SymbolTableCollection &symbolTables, mlir::ModuleOp mod,
   }
 }
 
-/// The address space of the pointer to \p symbol, which is the one of a global,
-/// and the program address space for a function. Classic codegen gets it from
-/// the type of the symbol.
-static unsigned getSymbolAddrSpace(mlir::ModuleOp mod,
-                                   mlir::Operation *symbol) {
-  if (auto global = mlir::dyn_cast<cir::GlobalOp>(symbol)) {
-    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
-            global.getAddrSpaceAttr()))
-      return targetAS.getValue();
-    return 0;
-  }
-  if (auto global = mlir::dyn_cast<mlir::LLVM::GlobalOp>(symbol))
-    return global.getAddrSpace();
-  assert((mlir::isa<cir::FuncOp, mlir::LLVM::LLVMFuncOp>(symbol)) &&
-         "expected a function or a global");
-  return cir::CIRDataLayout(mod).getProgramAddressSpace();
-}
-
 /// Build the initializer of the relative layout vtable that is the LLVM global
 /// \p vtableGlobal.
 ///
@@ -3635,6 +3630,7 @@ static mlir::Value lowerRelativeVTableInit(
     mlir::Location loc, mlir::LLVM::GlobalOp vtableGlobal,
     cir::VTableAttr vtable, mlir::Type llvmTy,
     llvm::SmallVectorImpl<std::pair<llvm::StringRef, unsigned>> &rttiRefs) {
+  cir::CIRDataLayout cirDataLayout(mod);
   mlir::MLIRContext *ctx = rewriter.getContext();
   auto ptrTy = mlir::LLVM::LLVMPointerType::get(ctx);
   mlir::Type i32Ty = rewriter.getI32Type();
@@ -3686,7 +3682,7 @@ static mlir::Value lowerRelativeVTableInit(
         assert(viewed && "vtable entry refers to a missing symbol");
         mlir::Operation *symbol = resolveAliases(symbolTables, mod, viewed);
         llvm::StringRef symbolName = mlir::SymbolTable::getSymbolName(symbol);
-        unsigned symbolAddrSpace = getSymbolAddrSpace(mod, symbol);
+        unsigned symbolAddrSpace = getSymbolAddrSpace(cirDataLayout, symbol);
 
         mlir::Value target;
         if (mlir::isa<cir::FuncOp, mlir::LLVM::LLVMFuncOp>(symbol)) {
