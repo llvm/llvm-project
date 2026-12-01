@@ -799,6 +799,9 @@ Serializer::processGlobalVariableOp(spirv::GlobalVariableOp varOp) {
 }
 
 LogicalResult Serializer::processSelectionOp(spirv::SelectionOp selectionOp) {
+  if (selectionOp.getBody().empty())
+    return success();
+
   // Assign <id>s to all blocks so that branches inside the SelectionOp can
   // resolve properly.
   auto &body = selectionOp.getBody();
@@ -869,6 +872,9 @@ LogicalResult Serializer::processSelectionOp(spirv::SelectionOp selectionOp) {
 }
 
 LogicalResult Serializer::processLoopOp(spirv::LoopOp loopOp) {
+  if (loopOp.getBody().empty())
+    return success();
+
   // Assign <id>s to all blocks so that branches inside the LoopOp can resolve
   // properly. We don't need to assign for the entry block, which is just for
   // satisfying MLIR region's structural requirement.
