@@ -38,8 +38,13 @@ namespace llvm {
 ///    value that still reaches the rematerialization points are exempt; their
 ///    live range is extended instead. This is only allowed when the
 ///    register's own pressure covers the pressure of those dependencies in
-///    every register class, such that the rematerialization cannot increase
-///    RP anywhere.
+///    every vector register class, and when SGPR dependencies not covered by
+///    the register fit below the SGPR target wherever the register is live.
+///    The first rematerializations extending the same dependencies over the
+///    same regions are done together, and only when their combined save net
+///    of the dependencies' cost reduces RP in a region with excess RP where
+///    that save is exact. Registers whose save exactly matches the
+///    dependencies' cost are thus only rematerialized along with others.
 /// 4. The register has at least one user outside its defining region. If
 ///    rematerialized, one copy is made per using region and the original
 ///    register stays if the defining region has users.
@@ -230,6 +235,20 @@ private:
     /// Expected register pressure decrease induced by rematerializing this
     /// candidate.
     GCNRegPressure RPSave;
+    /// Summed pressure of \ref ExtendedDeps.
+    GCNRegPressure DepCost;
+    /// Group of candidates with the same extended dependencies and the same
+    /// live-ins/live-outs, or ~0u when the candidate has no extended
+    /// dependency. Members of a group are live in the same regions, so they
+    /// share the same regions with excess RP.
+    unsigned GroupIdx = ~0u;
+    /// Whether the candidate may be among the first of its group to be
+    /// rematerialized, i.e., whether extending its dependencies does not make
+    /// them live while the original register is still live in its defining
+    /// region. The first members to be rematerialized must together save more
+    /// than \ref DepCost in a region with excess RP (see \ref
+    /// GCNRematStrategy::leadersSaveInExcessRP).
+    bool CanLeadExtension = true;
 
     RematCandidate(RegisterIdx RegIdx, unsigned NumRegions)
         : RegIdx(RegIdx), LiveIn(NumRegions), LiveOut(NumRegions),
@@ -247,6 +266,10 @@ private:
     /// Determines whether this rematerialization may be beneficial in at
     /// least one region with excess RP.
     bool maybeBeneficial(const RematTargets &Targets) const;
+
+    /// Whether the SGPR part of \ref DepCost not covered by \ref RPSave fits
+    /// below the SGPR target of every region where the candidate is live.
+    bool depCostFitsTargets(const RematTargets &Targets) const;
 
     /// Rematerializes the candidate using the \p Remater.
     void rematerialize(Rematerializer &Remater) const;
@@ -333,6 +356,9 @@ private:
   /// Whether candidates were already created, implying that the rematerializer
   /// was also fully initialized.
   bool CandidatesCreated = false;
+  /// Groups of candidates (see \ref RematCandidate::GroupIdx) whose extended
+  /// dependencies were already extended by a previous rematerialization.
+  BitVector GroupDepsExtended;
   /// When not null, records all rematerializations.
   std::unique_ptr<RematRecorder> Recorder;
 
@@ -357,15 +383,40 @@ private:
       RegisterIdx CandIdx, const SmallSet<Register, 4> &MarkedRegs,
       SmallVectorImpl<RegisterIdx> *ExtendedDeps = nullptr) const;
 
+  /// Returns the summed pressure of registers \p ExtendedDeps.
+  GCNRegPressure getExtendedDepsCost(ArrayRef<RegisterIdx> ExtendedDeps) const;
+
   /// Determines whether the pressure of rematerialization candidate \p CandIdx
-  /// covers the summed pressure of \p ExtendedDeps in every register class.
-  /// Extended dependencies only become live in regions where the candidate was
-  /// live and no longer is after rematerialization. So when this function
-  /// returns true the rematerialization does notincrease RP in any of these
-  /// regions.
-  bool
-  candidateSaveCoversExtendedDeps(RegisterIdx CandIdx,
-                                  ArrayRef<RegisterIdx> ExtendedDeps) const;
+  /// covers \p DepCost, the pressure of its extended dependencies, in every
+  /// vector register class. Extended dependencies only become live where the
+  /// candidate was live and no longer is after rematerialization, so in these
+  /// classes the rematerialization does not increase RP at any point. SGPRs
+  /// are not checked here; see \ref RematCandidate::depCostFitsTargets.
+  bool candidateSaveCoversExtendedDeps(RegisterIdx CandIdx,
+                                       const GCNRegPressure &DepCost) const;
+
+  /// Determines whether rematerialization candidate \p CandIdx may be the first
+  /// to extend \p ExtendedDeps. When the candidate has users in its defining
+  /// region, the original register stays live up to its last user there, so
+  /// the dependencies must already be live at that point.
+  bool candidateCanLeadExtension(RegisterIdx CandIdx,
+                                 ArrayRef<RegisterIdx> ExtendedDeps) const;
+
+  /// Determines whether rematerializing candidates \p LeaderIdxs, all from the
+  /// same group, while extending their dependencies is beneficial towards the
+  /// current \p Targets. The summed save net of the dependencies' cost must be
+  /// beneficial in at least one region with excess RP through which all
+  /// leaders are live and unused, where that net save is exact.
+  bool leadersSaveInExcessRP(ArrayRef<unsigned> LeaderIdxs,
+                             const RematTargets &Targets) const;
+
+  /// Rematerializes candidates \p CandIdxs and updates live maps and \p
+  /// Targets accordingly. Regions whose RP must be recomputed are set in \p
+  /// RecomputeRP, regions affected by the rematerializations in \p
+  /// AffectedRegions.
+  void rematerializeCandidates(ArrayRef<unsigned> CandIdxs,
+                               RematTargets &Targets, BitVector &RecomputeRP,
+                               BitVector &AffectedRegions);
 
   /// Refreshes live-ins/live-outs of \p Cand's extended dependencies in the
   /// regions where \p Cand was live, and adds the dependencies' pressure to

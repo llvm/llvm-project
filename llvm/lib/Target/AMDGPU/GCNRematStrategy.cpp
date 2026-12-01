@@ -214,6 +214,7 @@ void GCNRematStrategy::RematTargets::addRP(const BitVector &UpdateRegions,
   }
 }
 
+#if 0
 void GCNRematStrategy::RematTargets::addRPMargin(
     const GCNRegPressure &MarginRP) {
   for (unsigned I : seq(RPTargets.size())) {
@@ -222,6 +223,7 @@ void GCNRematStrategy::RematTargets::addRPMargin(
     RPTargets[I].addRP(MarginRP);
   }
 }
+#endif
 
 bool GCNRematStrategy::RematTargets::updateAndVerifyRPTargets(
     const BitVector &UpdateRegions) {
@@ -314,6 +316,21 @@ bool GCNRematStrategy::RematCandidate::maybeBeneficial(
   return false;
 }
 
+bool GCNRematStrategy::RematCandidate::depCostFitsTargets(
+    const RematTargets &Targets) const {
+  if (DepCost.getSGPRNum() <= RPSave.getSGPRNum())
+    return true;
+  // The candidate's own save may not be available at points where the
+  // dependencies become live, so the full cost is checked against the target.
+  for (unsigned I : Live.set_bits()) {
+    const GCNRPTarget &Target = Targets.RPTargets[I];
+    if (Target.getCurrentRP().getSGPRNum() + DepCost.getSGPRNum() >
+        Target.getMaxSGPRs())
+      return false;
+  }
+  return true;
+}
+
 void GCNRematStrategy::RematCandidate::rematerialize(
     Rematerializer &Remater) const {
   const Rematerializer::Reg &Reg = Remater.getReg(RegIdx);
@@ -364,9 +381,18 @@ void GCNRematStrategy::rematerializeFor(
     MF.print(dbgs(), LIS.getSlotIndexes());
   });
 
-  // Keep track of all useful candidates.
+  // Keep track of all useful candidates. Whether the SGPR cost of extended
+  // dependencies fits is only decided against initial targets, which can only
+  // become easier to meet, so that a candidate that is dropped here would not
+  // have become useful later.
   SmallVector<unsigned, 8> CandidateOrder;
   for (auto [CandIdx, Cand] : enumerate(Candidates)) {
+    if (!Cand.depCostFitsTargets(Targets)) {
+      LLVM_DEBUG(dbgs() << "Not extending dependencies of "
+                        << Remater.printID(Cand.RegIdx)
+                        << ": their SGPR pressure exceeds the target\n");
+      continue;
+    }
     Cand.update(Targets);
     if (!Cand.hasNullScore())
       CandidateOrder.push_back(CandIdx);
@@ -395,10 +421,13 @@ void GCNRematStrategy::rematerializeFor(
 
     // Rematerialize registers in decreasing score order until we estimate
     // that all RP targets are satisfied or until rematerialization candidates
-    // are no longer useful to decrease RP.
+    // are no longer useful to decrease RP. Candidates that cannot be
+    // rematerialized yet are deferred to the next round.
+    SmallVector<unsigned, 4> Deferred;
+    bool Rematerialized = false;
     while (!CandidateOrder.empty()) {
-      const RematCandidate &Cand = Candidates[CandidateOrder.back()];
-      const Rematerializer::Reg &Reg = Remater.getReg(Cand.RegIdx);
+      const unsigned CandIdx = CandidateOrder.back();
+      const RematCandidate &Cand = Candidates[CandIdx];
 
       // When previous rematerializations in this round have already satisfied
       // RP targets in all regions this rematerialization can impact, we have a
@@ -414,85 +443,68 @@ void GCNRematStrategy::rematerializeFor(
       }
       CandidateOrder.pop_back();
 
-#ifdef EXPENSIVE_CHECKS
-      // All uses outside the defining region are known to be available / live
-      // at the remat points. Thus, the uses should already be live in to
-      // those using regions.
-      const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
-      for (const MachineInstr *DefMI : Reg.Defs) {
-        for (const MachineOperand &MO : DefMI->operands()) {
-          // Exclude the defined register. We are rematerializing all
-          // instructions defining it so we don't care that its value is
-          // available at the remat point.
-          if (!MO.isReg() || !MO.getReg() || !MO.readsReg() || MO.isDef())
-            continue;
-
-          Register UseReg = MO.getReg();
-          if (!UseReg.isVirtual())
-            continue;
-          // Extended dependencies only become live in the using regions
-          // through the rematerialization.
-          if (any_of(Cand.ExtendedDeps, [&](RegisterIdx DepRegIdx) {
-                return Remater.getReg(DepRegIdx).getDefReg() == UseReg;
-              }))
-            continue;
-
-          LiveInterval &LI = LIS.getInterval(UseReg);
-          LaneBitmask LM = MRI.getMaxLaneMaskForVReg(MO.getReg());
-          if (LI.hasSubRanges() && MO.getSubReg())
-            LM = TRI.getSubRegIndexLaneMask(MO.getSubReg());
-
-          for (const auto &[UseRegion, _] : Reg.Uses) {
-            if (UseRegion == Reg.DefRegion)
-              continue;
-            LaneBitmask LiveInMask = Regions.getLiveIns(UseRegion).at(UseReg);
-            LaneBitmask UncoveredLanes = LM & ~(LiveInMask & LM);
-            // If this register has lanes not covered by the LiveIns, be sure
-            // they do not map to any subrange. ref:
-            // machine-scheduler-sink-trivial-remats.mir::omitted_subrange
-            if (UncoveredLanes.any()) {
-              assert(LI.hasSubRanges());
-              for (LiveInterval::SubRange &SR : LI.subranges())
-                assert((SR.LaneMask & UncoveredLanes).none());
-            }
-          }
+      // The first rematerializations in a group extend the group's
+      // dependencies. They are done together, by members that can lead the
+      // extension and whose combined save net of the dependencies' cost is
+      // guaranteed to reduce RP in a region with excess RP. Members of the
+      // group are added in rematerialization order until that holds.
+      SmallVector<unsigned, 2> ToRemat({CandIdx});
+      if (Cand.GroupIdx != ~0u && !GroupDepsExtended[Cand.GroupIdx]) {
+        if (!Cand.CanLeadExtension) {
+          Deferred.push_back(CandIdx);
+          continue;
         }
+        bool LeadersSave = leadersSaveInExcessRP(ToRemat, Targets);
+        for (auto It = CandidateOrder.rbegin(), E = CandidateOrder.rend();
+             !LeadersSave && It != E; ++It) {
+          const unsigned OtherIdx = *It;
+          const RematCandidate &Other = Candidates[OtherIdx];
+          if (Other.GroupIdx != Cand.GroupIdx || !Other.CanLeadExtension ||
+              !Other.maybeBeneficial(Targets))
+            continue;
+          ToRemat.push_back(OtherIdx);
+          LeadersSave = leadersSaveInExcessRP(ToRemat, Targets);
+        }
+        if (!LeadersSave) {
+          LLVM_DEBUG(dbgs() << "Defer " << Remater.printID(Cand.RegIdx)
+                            << ": no region with excess RP through which its "
+                               "group is live and unused benefits from the "
+                               "net save\n");
+          Deferred.push_back(CandIdx);
+          continue;
+        }
+        if (ToRemat.size() > 1) {
+          erase_if(CandidateOrder, [&](unsigned OtherIdx) {
+            return is_contained(drop_begin(ToRemat), OtherIdx);
+          });
+        }
+        LLVM_DEBUG({
+          dbgs() << "Extending dependencies of group " << Cand.GroupIdx
+                 << " with leaders";
+          for (unsigned LeaderIdx : ToRemat)
+            dbgs() << ' ' << Remater.printID(Candidates[LeaderIdx].RegIdx);
+          dbgs() << '\n';
+        });
+        GroupDepsExtended.set(Cand.GroupIdx);
       }
-#endif
 
-      // Remove the register from all regions where it is a live-in or live-out,
-      // then rematerialize the register.
-      LLVM_DEBUG(dbgs() << "** REMAT " << Remater.printRematReg(Cand.RegIdx)
-                        << '\n');
-      Regions.removeFromLiveMaps(Reg.getDefReg(), Cand.LiveIn, Cand.LiveOut);
-      if (Recorder) {
-        Recorder->LiveMapUpdates.emplace_back(Cand.RegIdx, Cand.LiveIn,
-                                              Cand.LiveOut);
-      }
-      Cand.rematerialize(Remater);
-
-      // Must happen before the save is applied below.
-      updateExtendedDeps(Cand, Targets);
-      LLVM_DEBUG(dbgs() << "RP targets extended: " << Targets.print());
-
-      // Adjust RP targets. The save is guaranteed in regions in which the
-      // register is live-through and unused but optimistic in all other regions
-      // where the register is live.
-      Targets.updateRPTargets(Cand.Live, Cand.RPSave);
-      LLVM_DEBUG(dbgs() << "RP targets updated: " << Targets.print());
-      RecomputeRP |= Cand.UnpredictableRPSave;
-      if (!Cand.ExtendedDeps.empty())
-        RecomputeRP |= Cand.Live;
-      AffectedRegions |= Cand.Live;
+      rematerializeCandidates(ToRemat, Targets, RecomputeRP, AffectedRegions);
+      Rematerialized = true;
       if (Targets.allAchieved()) {
         LLVM_DEBUG(dbgs() << "All targets cleared, verifying...\n");
         break;
       }
     }
+    CandidateOrder.append(Deferred);
 
     if (!Targets.updateAndVerifyRPTargets(RecomputeRP) &&
         Targets.allAchieved()) {
       LLVM_DEBUG(dbgs() << "Objectives achieved!\n");
+      break;
+    }
+    if (!Rematerialized && CandidateOrder.size() == Deferred.size()) {
+      LLVM_DEBUG(dbgs() << "Stop on candidates that cannot be "
+                           "rematerialized yet\n");
       break;
     }
 
@@ -518,6 +530,91 @@ void GCNRematStrategy::rematerializeFor(
     return;
   for (unsigned RegionIdx : AffectedRegions.set_bits())
     (*MaxPressure)[RegionIdx] = Targets.RPTargets[RegionIdx].getCurrentRP();
+}
+
+void GCNRematStrategy::rematerializeCandidates(ArrayRef<unsigned> CandIdxs,
+                                               RematTargets &Targets,
+                                               BitVector &RecomputeRP,
+                                               BitVector &AffectedRegions) {
+  for (unsigned CandIdx : CandIdxs) {
+    const RematCandidate &Cand = Candidates[CandIdx];
+    const Rematerializer::Reg &Reg = Remater.getReg(Cand.RegIdx);
+
+#ifdef EXPENSIVE_CHECKS
+    // All uses outside the defining region are known to be available / live
+    // at the remat points. Thus, the uses should already be live in to
+    // those using regions.
+    const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
+    for (const MachineInstr *DefMI : Reg.Defs) {
+      for (const MachineOperand &MO : DefMI->operands()) {
+        // Exclude the defined register. We are rematerializing all
+        // instructions defining it so we don't care that its value is
+        // available at the remat point.
+        if (!MO.isReg() || !MO.getReg() || !MO.readsReg() || MO.isDef())
+          continue;
+
+        Register UseReg = MO.getReg();
+        if (!UseReg.isVirtual())
+          continue;
+        // Extended dependencies only become live in the using regions
+        // through the rematerialization.
+        if (any_of(Cand.ExtendedDeps, [&](RegisterIdx DepRegIdx) {
+              return Remater.getReg(DepRegIdx).getDefReg() == UseReg;
+            }))
+          continue;
+
+        LiveInterval &LI = LIS.getInterval(UseReg);
+        LaneBitmask LM = MRI.getMaxLaneMaskForVReg(MO.getReg());
+        if (LI.hasSubRanges() && MO.getSubReg())
+          LM = TRI.getSubRegIndexLaneMask(MO.getSubReg());
+
+        for (const auto &[UseRegion, _] : Reg.Uses) {
+          if (UseRegion == Reg.DefRegion)
+            continue;
+          LaneBitmask LiveInMask = Regions.getLiveIns(UseRegion).at(UseReg);
+          LaneBitmask UncoveredLanes = LM & ~(LiveInMask & LM);
+          // If this register has lanes not covered by the LiveIns, be sure
+          // they do not map to any subrange. ref:
+          // machine-scheduler-sink-trivial-remats.mir::omitted_subrange
+          if (UncoveredLanes.any()) {
+            assert(LI.hasSubRanges());
+            for (LiveInterval::SubRange &SR : LI.subranges())
+              assert((SR.LaneMask & UncoveredLanes).none());
+          }
+        }
+      }
+    }
+#endif
+
+    // Remove the register from all regions where it is a live-in or live-out,
+    // then rematerialize the register.
+    LLVM_DEBUG(dbgs() << "** REMAT " << Remater.printRematReg(Cand.RegIdx)
+                      << '\n');
+    Regions.removeFromLiveMaps(Reg.getDefReg(), Cand.LiveIn, Cand.LiveOut);
+    if (Recorder) {
+      Recorder->LiveMapUpdates.emplace_back(Cand.RegIdx, Cand.LiveIn,
+                                            Cand.LiveOut);
+    }
+    Cand.rematerialize(Remater);
+  }
+
+  // Must happen before the saves are applied below.
+  for (unsigned CandIdx : CandIdxs)
+    updateExtendedDeps(Candidates[CandIdx], Targets);
+  LLVM_DEBUG(dbgs() << "RP targets extended: " << Targets.print());
+
+  // Adjust RP targets. The save is guaranteed in regions in which the
+  // register is live-through and unused but optimistic in all other regions
+  // where the register is live.
+  for (unsigned CandIdx : CandIdxs) {
+    const RematCandidate &Cand = Candidates[CandIdx];
+    Targets.updateRPTargets(Cand.Live, Cand.RPSave);
+    RecomputeRP |= Cand.UnpredictableRPSave;
+    if (!Cand.ExtendedDeps.empty())
+      RecomputeRP |= Cand.Live;
+    AffectedRegions |= Cand.Live;
+  }
+  LLVM_DEBUG(dbgs() << "RP targets updated: " << Targets.print());
 }
 
 void GCNRematStrategy::createCandidates(bool AllowExtendDeps) {
@@ -573,19 +670,33 @@ void GCNRematStrategy::createCandidates(bool AllowExtendDeps) {
                                 AllowExtendDeps ? &ExtendedDeps : nullptr))
       continue;
 
-    if (!ExtendedDeps.empty() &&
-        !candidateSaveCoversExtendedDeps(RegIdx, ExtendedDeps)) {
-      LLVM_DEBUG(dbgs() << "Not extending dependencies of "
-                        << Remater.printID(RegIdx)
-                        << ": their pressure exceeds the save\n");
-      continue;
+    GCNRegPressure DepCost;
+    bool CanLeadExtension = true;
+    if (!ExtendedDeps.empty()) {
+      DepCost = getExtendedDepsCost(ExtendedDeps);
+      if (!candidateSaveCoversExtendedDeps(RegIdx, DepCost)) {
+        LLVM_DEBUG(dbgs() << "Not extending dependencies of "
+                          << Remater.printID(RegIdx)
+                          << ": their pressure exceeds the save\n");
+        continue;
+      }
+      CanLeadExtension = candidateCanLeadExtension(RegIdx, ExtendedDeps);
+      LLVM_DEBUG({
+        if (!CanLeadExtension)
+          dbgs() << "Dependencies of " << Remater.printID(RegIdx)
+                 << " must be extended by another candidate first\n";
+      });
+      // Sorted to identify candidates with the same extended dependencies.
+      sort(ExtendedDeps);
     }
 
     Register DefReg = CandReg.getDefReg();
     MarkedRegs.insert(DefReg);
     DefRegToCandIdx[DefReg] = static_cast<unsigned>(Candidates.size());
-    Candidates.emplace_back(RegIdx, NumRegions).ExtendedDeps =
-        std::move(ExtendedDeps);
+    RematCandidate &Cand = Candidates.emplace_back(RegIdx, NumRegions);
+    Cand.ExtendedDeps = std::move(ExtendedDeps);
+    Cand.DepCost = DepCost;
+    Cand.CanLeadExtension = CanLeadExtension;
   }
 
   // Initialize the LiveIn and LiveOut sets of all candidates. This is more
@@ -609,6 +720,27 @@ void GCNRematStrategy::createCandidates(bool AllowExtendDeps) {
 
   for (RematCandidate &Cand : Candidates)
     Cand.init(Regions, Remater, MRI);
+
+  // Group candidates with the same extended dependencies and the same
+  // live-ins/live-outs. Members of a group are live in the same regions, so
+  // once one rematerialization extended the dependencies, they are already
+  // live wherever the other members' rematerializations need them.
+  SmallVector<unsigned> GroupFirstCand;
+  for (unsigned CandIdx : seq<unsigned>(Candidates.size())) {
+    RematCandidate &Cand = Candidates[CandIdx];
+    if (Cand.ExtendedDeps.empty())
+      continue;
+    auto *GroupIt = find_if(GroupFirstCand, [&](unsigned FirstIdx) {
+      const RematCandidate &First = Candidates[FirstIdx];
+      return First.ExtendedDeps == Cand.ExtendedDeps &&
+             First.LiveIn == Cand.LiveIn && First.LiveOut == Cand.LiveOut;
+    });
+    Cand.GroupIdx =
+        static_cast<unsigned>(std::distance(GroupFirstCand.begin(), GroupIt));
+    if (GroupIt == GroupFirstCand.end())
+      GroupFirstCand.push_back(CandIdx);
+  }
+  GroupDepsExtended.resize(GroupFirstCand.size());
 }
 
 bool GCNRematStrategy::candidateHasValidUsers(
@@ -660,18 +792,62 @@ bool GCNRematStrategy::candidateHasValidUsers(
   return true;
 }
 
-bool GCNRematStrategy::candidateSaveCoversExtendedDeps(
-    RegisterIdx CandIdx, ArrayRef<RegisterIdx> ExtendedDeps) const {
-  const Rematerializer::Reg &CandReg = Remater.getReg(CandIdx);
-  GCNRegPressure Save, Cost;
-  Save.inc(CandReg.getDefReg(), LaneBitmask::getNone(), CandReg.Mask, MRI);
+GCNRegPressure GCNRematStrategy::getExtendedDepsCost(
+    ArrayRef<RegisterIdx> ExtendedDeps) const {
+  GCNRegPressure Cost;
   for (RegisterIdx DepRegIdx : ExtendedDeps) {
     const Rematerializer::Reg &DepReg = Remater.getReg(DepRegIdx);
     Cost.inc(DepReg.getDefReg(), LaneBitmask::getNone(), DepReg.Mask, MRI);
   }
-  return Save.getSGPRNum() >= Cost.getSGPRNum() &&
-         Save.getArchVGPRNum() >= Cost.getArchVGPRNum() &&
-         Save.getAGPRNum() >= Cost.getAGPRNum();
+  return Cost;
+}
+
+bool GCNRematStrategy::candidateSaveCoversExtendedDeps(
+    RegisterIdx CandIdx, const GCNRegPressure &DepCost) const {
+  const Rematerializer::Reg &CandReg = Remater.getReg(CandIdx);
+  GCNRegPressure Save;
+  Save.inc(CandReg.getDefReg(), LaneBitmask::getNone(), CandReg.Mask, MRI);
+  return Save.getArchVGPRNum() >= DepCost.getArchVGPRNum() &&
+         Save.getAGPRNum() >= DepCost.getAGPRNum();
+}
+
+bool GCNRematStrategy::candidateCanLeadExtension(
+    RegisterIdx CandIdx, ArrayRef<RegisterIdx> ExtendedDeps) const {
+  const Rematerializer::Reg &CandReg = Remater.getReg(CandIdx);
+  if (!CandReg.hasUsersInDefRegion())
+    return true;
+  SlotIndex RefIdx =
+      LIS.getInstructionIndex(*CandReg.getLastDef()).getRegSlot(true);
+  MachineInstr *LastUseMI =
+      CandReg.getRegionUseBounds(CandReg.DefRegion, LIS).second;
+  SlotIndex LastUseIdx = LIS.getInstructionIndex(*LastUseMI).getRegSlot(true);
+  return all_of(ExtendedDeps, [&](RegisterIdx DepRegIdx) {
+    const Rematerializer::Reg &DepReg = Remater.getReg(DepRegIdx);
+    return Remater.isRegIdenticalAtUses(DepReg.getDefReg(), DepReg.Mask, RefIdx,
+                                        {LastUseIdx});
+  });
+}
+
+bool GCNRematStrategy::leadersSaveInExcessRP(
+    ArrayRef<unsigned> LeaderIdxs, const RematTargets &Targets) const {
+  assert(!LeaderIdxs.empty() && "no leader");
+  const RematCandidate &First = Candidates[LeaderIdxs.front()];
+  GCNRegPressure Save;
+  BitVector Unpredictable(First.UnpredictableRPSave.size());
+  for (unsigned CandIdx : LeaderIdxs) {
+    const RematCandidate &Cand = Candidates[CandIdx];
+    assert(Cand.GroupIdx == First.GroupIdx && "leaders from different groups");
+    Save += Cand.RPSave;
+    Unpredictable |= Cand.UnpredictableRPSave;
+  }
+  // In regions through which all leaders are live and unused, the dependencies
+  // add at most their cost while the leaders' save is exact.
+  for (unsigned I : Targets.ExcessRP.set_bits()) {
+    if (First.Live[I] && !Unpredictable[I] &&
+        Targets.RPTargets[I].isNetSaveBeneficial(Save, First.DepCost))
+      return true;
+  }
+  return false;
 }
 
 void GCNRematStrategy::updateExtendedDeps(const RematCandidate &Cand,
