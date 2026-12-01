@@ -22,6 +22,7 @@
 #include "NoIntToPtrCheck.h"
 #include "NoexceptDestructorCheck.h"
 #include "NoexceptMoveConstructorCheck.h"
+#include "NoexceptMoveTraitCheck.h"
 #include "NoexceptSwapCheck.h"
 #include "PreferSingleCharOverloadsCheck.h"
 #include "StringViewConversionsCheck.h"
@@ -65,6 +66,8 @@ public:
         "performance-noexcept-destructor");
     CheckFactories.registerCheck<NoexceptMoveConstructorCheck>(
         "performance-noexcept-move-constructor");
+    CheckFactories.registerCheck<NoexceptMoveTraitCheck>(
+        "performance-noexcept-move-trait");
     CheckFactories.registerCheck<NoexceptSwapCheck>(
         "performance-noexcept-swap");
     CheckFactories.registerCheck<PreferSingleCharOverloadsCheck>(
