@@ -7,7 +7,8 @@
  2: 5400
  !CFGChecksum: 2
 [quick_sort:4 @ t2]:2000:260
- 1: 260
+ 1: 200
+ 1.15360: 60
  2: 1740
  !CFGChecksum: 3
 [quick_sort:4 @ t3]:2000:200
