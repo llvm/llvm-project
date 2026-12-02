@@ -82,7 +82,7 @@ class BaseDSL:
         parent's decorator the record does not list is removed from the
         subclass. To add to the parent's set, list it:
         ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
-        The type ops and the compiler of the parent's record are replaced too.
+        The new record names the type ops and the compiler again to keep them.
         """
         super().__init_subclass__(**kwargs)
         record = cls.plugins

@@ -65,8 +65,7 @@ class CompilerPlugin(Plugin):
         self, engine: Any, function_name: str, *, result_ctype: type | None = None
     ) -> Any:
         """Runs after ``compile_and_jit``, with its ``engine``. Return a callable
-        over the entry ``function_name``: it takes the arguments of the call and
-        returns the ``result_ctype`` scalar, None without a ``result_ctype``."""
+        that runs ``function_name`` on the call's arguments and returns its scalar."""
         return self._unsupported("load")
 
 
