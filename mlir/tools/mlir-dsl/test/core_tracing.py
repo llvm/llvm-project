@@ -9,6 +9,7 @@ from mlir import ir
 from mlir.dialects import arith, gpu
 from mlir.dsl import BaseDSL, DSLRuntimeError, DSLUserCodeError, PluginSet
 from mlir.dsl.core.common import get_current_dsl
+from mlir.dsl.core.diagnostics import DiagId
 from mlir.dsl.plugins.decorators.jit import func
 
 
@@ -132,6 +133,10 @@ expect_error("DUPLICATE", lambda: PluginSet(decorators=[func.Jit(), func.Jit()])
 # CHECK-NEXT: RESULT DSLUserCodeError: A traced function must return None, got a `object` from the body
 # CHECK-NEXT: RETURN_TYPE DSLUserCodeError: A traced function must return None, got the declared return type `int`
 # CHECK-NEXT: DUPLICATE DSLRuntimeError: a record has more than one @jit decorator
+
+# An error with a missing template field is still built and printed.
+print("MISSING_FIELD:", DSLUserCodeError(DiagId.CALL_ARGUMENTS, function_name="f"))
+# CHECK: MISSING_FIELD: CALL_ARGUMENTS (function_name='f')
 
 
 class ChildDSL(PrintDSL):

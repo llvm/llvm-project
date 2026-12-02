@@ -233,7 +233,6 @@ class BaseDSL:
                 DiagId.CALL_ARGUMENTS,
                 function_name=function_name,
                 detail=str(e),
-                cause=e,
             ) from e
         bound_args.apply_defaults()
         return bound_args
@@ -253,7 +252,6 @@ class BaseDSL:
                 DiagId.SCOPE_UNBOUND_NAME_IN_TRACE,
                 var=getattr(e, "name", None) or "<annotation>",
                 function_name=getattr(func, "__name__", "<function>"),
-                cause=e,
             ) from e
 
     def mangle_name(self, function_name: str, bound: inspect.BoundArguments) -> str:
