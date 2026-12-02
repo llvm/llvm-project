@@ -7789,7 +7789,11 @@ static bool simplifySwitchLookup(SwitchInst *SI, IRBuilder<> &Builder,
       // wouldFitInRegister.
       // TODO: Consider growing the table also when it doesn't fit in a register
       // if no optsize is specified.
-      const uint64_t UpperBound = CR.getUpper().getLimitedValue();
+      uint64_t UpperBound = CR.getUpper().getLimitedValue();
+      // For a full set, the upper bound is the maximum value, which is itself
+      // a possible index. Avoid wrapping to 0 for i64 and wider indices.
+      if (CR.isFullSet() && UpperBound != std::numeric_limits<uint64_t>::max())
+        ++UpperBound;
       if (!CR.isUpperWrapped() &&
           all_of(ResultTypes, [&](const auto &ResultType) {
             return SwitchReplacement::wouldFitInRegister(DL, UpperBound,
