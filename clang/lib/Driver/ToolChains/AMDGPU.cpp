@@ -568,21 +568,37 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
   const auto HandleHipStdPar = [=, &DriverArgs, &CC1Args]() {
     StringRef Inc = getIncludePath();
     auto &FS = D.getVFS();
-    auto Exists = [&](const Twine &Sub) {
-      return FS.exists(Inc + Sub) || FS.exists(StringRef(HipcclInc) + Sub);
+    auto ExistsInSDK = [&](StringRef Sub) {
+      return FS.exists(StringRef(HipcclInc) + Sub) || FS.exists(Inc + Sub);
     };
 
-    if (!hasHIPStdParLibrary())
+    SmallVector<const char *, 3> ForwarderPaths;
+    if (hasHIPStdParLibrary()) {
+      ForwarderPaths.push_back(DriverArgs.MakeArgString(HIPStdParPathArg));
+    } else {
+      constexpr llvm::StringLiteral ForwarderSubdir =
+          "/thrust/system/hip/hipstdpar";
+      ForwarderPaths.push_back(
+          DriverArgs.MakeArgString(HipcclInc + ForwarderSubdir));
+      if (HasRocThrustLibrary)
+        ForwarderPaths.push_back(DriverArgs.MakeArgString(
+            HIPRocThrustPathArg + "/system/hip/hipstdpar"));
+      ForwarderPaths.push_back(DriverArgs.MakeArgString(Inc + ForwarderSubdir));
+
+      // Keep the driver diagnostic while letting the frontend search in order.
       if (!HIPStdParPathArg.empty() ||
-          !Exists("/thrust/system/hip/hipstdpar/hipstdpar_lib.hpp")) {
+          llvm::none_of(ForwarderPaths, [&](StringRef Path) {
+            return FS.exists(Path + "/hipstdpar_lib.hpp");
+          })) {
         D.Diag(diag::err_drv_no_hipstdpar_lib);
         return;
       }
-    if (!HasRocThrustLibrary && !Exists("/thrust")) {
+    }
+    if (!HasRocThrustLibrary && !ExistsInSDK("/thrust")) {
       D.Diag(diag::err_drv_no_hipstdpar_thrust_lib);
       return;
     }
-    if (!HasRocPrimLibrary && !Exists("/rocprim")) {
+    if (!HasRocPrimLibrary && !ExistsInSDK("/rocprim")) {
       D.Diag(diag::err_drv_no_hipstdpar_prim_lib);
       return;
     }
@@ -606,17 +622,8 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
         .append({"-idirafter", PrimPath});
     CC1Args.insert(CC1Args.begin() + SDKIncludeStart, OverrideArgs.begin(),
                    OverrideArgs.end());
-    if (hasHIPStdParLibrary()) {
-      CC1Args.append(
-          {"-idirafter", DriverArgs.MakeArgString(HIPStdParPathArg)});
-    } else {
-      CC1Args.append(
-          {"-idirafter",
-           DriverArgs.MakeArgString(HipcclInc + "/thrust/system/hip/hipstdpar"),
-           "-idirafter",
-           DriverArgs.MakeArgString(StringRef(ThrustPath) +
-                                    "/system/hip/hipstdpar")});
-    }
+    for (const char *Path : ForwarderPaths)
+      CC1Args.append({"-idirafter", Path});
     CC1Args.append({"-include", "hipstdpar_lib.hpp"});
   };
 
