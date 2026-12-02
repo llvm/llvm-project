@@ -21,32 +21,39 @@
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 #include "llvm/Support/MemoryBufferRef.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
 using namespace mlir;
 using namespace cir;
+using ::testing::HasSubstr;
 
 namespace {
 
-/// Keeps the type code, the first value a generated type writer emits.
+/// Keeps the first value written, if it is a varint.
 struct TypeCodeRecorder : DialectBytecodeWriter {
   std::optional<uint64_t> code;
+  bool wroteFirst = false;
 
   void writeVarInt(uint64_t value) override {
-    if (!code)
+    if (!wroteFirst)
       code = value;
+    wroteFirst = true;
   }
-  void writeAttribute(Attribute) override {}
-  void writeOptionalAttribute(Attribute) override {}
-  void writeType(Type) override {}
-  void writeResourceHandle(const AsmDialectResourceHandle &) override {}
-  void writeSignedVarInt(int64_t) override {}
-  void writeAPIntWithKnownWidth(const APInt &) override {}
-  void writeAPFloatWithKnownSemantics(const APFloat &) override {}
-  void writeOwnedString(StringRef) override {}
-  void writeOwnedBlob(ArrayRef<char>) override {}
-  void writeUnownedBlob(ArrayRef<char>) override {}
-  void writeOwnedBool(bool) override {}
+  void write() { wroteFirst = true; }
+  void writeAttribute(Attribute) override { write(); }
+  void writeOptionalAttribute(Attribute) override { write(); }
+  void writeType(Type) override { write(); }
+  void writeResourceHandle(const AsmDialectResourceHandle &) override {
+    write();
+  }
+  void writeSignedVarInt(int64_t) override { write(); }
+  void writeAPIntWithKnownWidth(const APInt &) override { write(); }
+  void writeAPFloatWithKnownSemantics(const APFloat &) override { write(); }
+  void writeOwnedString(StringRef) override { write(); }
+  void writeOwnedBlob(ArrayRef<char>) override { write(); }
+  void writeUnownedBlob(ArrayRef<char>) override { write(); }
+  void writeOwnedBool(bool) override { write(); }
   int64_t getBytecodeVersion() const override { return 0; }
   FailureOr<const DialectVersion *>
   getDialectVersion(StringRef) const override {
@@ -54,11 +61,15 @@ struct TypeCodeRecorder : DialectBytecodeWriter {
   }
 };
 
+/// The generator gives no access to the type codes, so this relies on every
+/// generated type writer emitting its type code as its first value, a varint.
 uint64_t getTypeCode(Type type) {
   TypeCodeRecorder recorder;
   auto *iface =
       type.getDialect().getRegisteredInterface<BytecodeDialectInterface>();
   EXPECT_TRUE(succeeded(iface->writeType(type, recorder)));
+  EXPECT_TRUE(recorder.code)
+      << "the generated type writer no longer starts with the type code";
   return recorder.code.value_or(0);
 }
 
@@ -169,9 +180,7 @@ TEST_F(RecordBytecodeTest, EmptyName) {
         writeStruct(writer, StringAttr::get(&context, ""), /*incomplete=*/true,
                     {}, {});
       }));
-  EXPECT_NE(diags.find("identified records cannot have an empty name"),
-            std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("identified records cannot have an empty name"));
 }
 
 TEST_F(RecordBytecodeTest, IncompleteAnonymous) {
@@ -179,17 +188,16 @@ TEST_F(RecordBytecodeTest, IncompleteAnonymous) {
       read(write([](MLIRContext &, DialectBytecodeWriter &writer) {
         writeStruct(writer, StringAttr(), /*incomplete=*/true, {}, {});
       }));
-  EXPECT_NE(diags.find("anonymous records must be complete"), std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("anonymous records must be complete"));
 }
 
 // Each part of a body: members, packing, member kinds, and union padding.
 TEST_F(RecordBytecodeTest, IncompleteWithBody) {
   auto expectRejected = [](EncodeFn encode, llvm::StringRef name) {
     std::string diags = read(write(encode));
-    EXPECT_NE(diags.find(("incomplete record '" + name + "' has a body").str()),
-              std::string::npos)
-        << diags;
+    EXPECT_THAT(
+        diags,
+        HasSubstr(("incomplete record '" + name + "' has a body").str()));
   };
   expectRejected(
       [](MLIRContext &context, DialectBytecodeWriter &writer) {
@@ -223,8 +231,7 @@ TEST_F(RecordBytecodeTest, InvalidMemberKind) {
         writeStruct(writer, StringAttr::get(&context, "R"),
                     /*incomplete=*/false, {getS32(context)}, {99});
       }));
-  EXPECT_NE(diags.find("invalid RecordMemberKind value 99"), std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("invalid RecordMemberKind value 99"));
 }
 
 TEST_F(RecordBytecodeTest, AnonymousMemberKindCount) {
@@ -233,8 +240,7 @@ TEST_F(RecordBytecodeTest, AnonymousMemberKindCount) {
         writeStruct(writer, StringAttr(), /*incomplete=*/false,
                     {getS32(context)}, {});
       }));
-  EXPECT_NE(diags.find("expected 1 member kinds, got 0"), std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("expected 1 member kinds, got 0"));
 }
 
 TEST_F(RecordBytecodeTest, NamedVoidMember) {
@@ -243,9 +249,7 @@ TEST_F(RecordBytecodeTest, NamedVoidMember) {
         writeStruct(writer, StringAttr::get(&context, "R"),
                     /*incomplete=*/false, {VoidType::get(&context)}, {data});
       }));
-  EXPECT_NE(diags.find("record member at index 0 cannot be void"),
-            std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("record member at index 0 cannot be void"));
 }
 
 TEST_F(RecordBytecodeTest, NonCIRMember) {
@@ -255,9 +259,7 @@ TEST_F(RecordBytecodeTest, NonCIRMember) {
                     /*incomplete=*/false, {IntegerType::get(&context, 32)},
                     {data});
       }));
-  EXPECT_NE(diags.find("record member at index 0 must be a CIR type"),
-            std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("record member at index 0 must be a CIR type"));
 }
 
 TEST_F(RecordBytecodeTest, UnionPadKind) {
@@ -266,9 +268,7 @@ TEST_F(RecordBytecodeTest, UnionPadKind) {
         writeUnion(writer, StringAttr::get(&context, "U"), /*incomplete=*/false,
                    {getS32(context)}, Type(), {pad});
       }));
-  EXPECT_NE(diags.find("a union member cannot be marked pad"),
-            std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("a union member cannot be marked pad"));
 }
 
 TEST_F(RecordBytecodeTest, UnionPadding) {
@@ -277,9 +277,8 @@ TEST_F(RecordBytecodeTest, UnionPadding) {
         writeUnion(writer, StringAttr::get(&context, "U"), /*incomplete=*/false,
                    {getS32(context)}, getS32(context), {data});
       }));
-  EXPECT_NE(diags.find("union padding must be !u8i or an array of !u8i"),
-            std::string::npos)
-      << diags;
+  EXPECT_THAT(diags,
+              HasSubstr("union padding must be !u8i or an array of !u8i"));
 }
 
 TEST_F(RecordBytecodeTest, AnonymousUnionPadKind) {
@@ -288,9 +287,7 @@ TEST_F(RecordBytecodeTest, AnonymousUnionPadKind) {
         writeUnion(writer, StringAttr(), /*incomplete=*/false,
                    {getS32(context)}, Type(), {pad});
       }));
-  EXPECT_NE(diags.find("a union member cannot be marked pad"),
-            std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("a union member cannot be marked pad"));
 }
 
 // A context that already holds the record with another body.
@@ -306,9 +303,7 @@ TEST_F(RecordBytecodeTest, StructRedefined) {
              existing.complete({IntType::get(&context, 8, /*isSigned=*/true)},
                                /*packed=*/false, {RecordMemberKind::Data});
            });
-  EXPECT_NE(diags.find("record 'R' redefined with a different body"),
-            std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("record 'R' redefined with a different body"));
 }
 
 TEST_F(RecordBytecodeTest, UnionRedefined) {
@@ -324,9 +319,7 @@ TEST_F(RecordBytecodeTest, UnionRedefined) {
                           /*packed=*/false, /*padding=*/Type(),
                           {RecordMemberKind::Data});
       });
-  EXPECT_NE(diags.find("record 'U' redefined with a different body"),
-            std::string::npos)
-      << diags;
+  EXPECT_THAT(diags, HasSubstr("record 'U' redefined with a different body"));
 }
 
 } // namespace
