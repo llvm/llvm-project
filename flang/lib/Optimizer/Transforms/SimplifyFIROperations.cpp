@@ -98,8 +98,8 @@ mlir::LogicalResult IsContiguousBoxCoversion::matchAndRewrite(
           builder, loc, mlir::arith::CmpIPredicate::ule, extent, one);
       mlir::Value zeroElementSize = mlir::arith::CmpIOp::create(
           builder, loc, mlir::arith::CmpIPredicate::eq, eleSize, zero);
-      mlir::Value contiguous =
-          mlir::arith::OrIOp::create(builder, loc, unitStride, atMostOneElement);
+      mlir::Value contiguous = mlir::arith::OrIOp::create(
+          builder, loc, unitStride, atMostOneElement);
       rewriter.replaceOpWithNewOp<mlir::arith::OrIOp>(op, contiguous,
                                                       zeroElementSize);
       return mlir::success();
