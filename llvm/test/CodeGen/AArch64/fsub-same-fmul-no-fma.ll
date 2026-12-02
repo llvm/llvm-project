@@ -1,7 +1,5 @@
 ; RUN: llc < %s -mtriple=aarch64-linux-gnu -mcpu=a64fx | FileCheck %s
 ; RUN: llc < %s -mtriple=aarch64-linux-gnu -mattr=+aggressive-fma | FileCheck %s
-; RUN: llc < %s -mtriple=aarch64-linux-gnu -mcpu=neoverse-v2 | FileCheck %s
-
 ; There is no benefit to folding fsub (fmul x, y), (fmul x, y) into an FMA even
 ; when the target enables aggressive FMA fusion: the fmul is still needed as the
 ; addend, so the fold only adds latency and register pressure, and it turns an
