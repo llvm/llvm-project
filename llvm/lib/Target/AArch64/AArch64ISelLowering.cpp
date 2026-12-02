@@ -31851,25 +31851,19 @@ static SDValue tryPartialSVEDeinterleave(SDNode *N,
     return SDValue();
 
   EVT VT = N->getValueType(0);
-
-  bool IsSupportedType = VT == MVT::nxv1i64 || VT == MVT::nxv2i32 ||
-                         VT == MVT::nxv4i16 || VT == MVT::nxv8i8 ||
-                         VT == MVT::nxv1f64 || VT == MVT::nxv2f32 ||
-                         VT == MVT::nxv4f16 || VT == MVT::nxv4bf16;
-
-  if (!IsSupportedType)
+  if (!VT.isSimple() || !VT.isScalableVector() ||
+      VT.getVectorElementType() == MVT::i1 ||
+      VT.getSizeInBits().getKnownMinValue() != 64)
     return SDValue();
 
   // Ensure each extract is consecutive and from the same widevec
   unsigned MinNumElements = VT.getVectorMinNumElements();
   SDValue Op0 = N->getOperand(0);
-
   if (Op0.getOpcode() != ISD::EXTRACT_SUBVECTOR ||
       Op0.getConstantOperandVal(1) != 0)
     return SDValue();
 
   SDValue WideVec = Op0->getOperand(0);
-
   for (unsigned I = 1; I != N->getNumOperands(); ++I) {
     SDValue OpI = N->getOperand(I);
     if (OpI.getOpcode() != ISD::EXTRACT_SUBVECTOR ||
@@ -31883,7 +31877,6 @@ static SDValue tryPartialSVEDeinterleave(SDNode *N,
   EVT ExpectedWideVecType =
       EVT::getVectorVT(*DAG.getContext(), VT.getVectorElementType(),
                        VT.getVectorElementCount() * 4);
-
   if (WideVec.getValueType() != ExpectedWideVecType)
     return SDValue();
 
@@ -31893,7 +31886,6 @@ static SDValue tryPartialSVEDeinterleave(SDNode *N,
   SDValue DeinterleaveWide =
       DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
                   DAG.getVTList(FullVecType, FullVecType), {WideLo, WideHi});
-
   SDValue AC = DeinterleaveWide.getValue(0);
   SDValue BD = DeinterleaveWide.getValue(1);
   auto [ACLo, ACHi] = DAG.SplitVector(AC, DL);
@@ -31904,11 +31896,9 @@ static SDValue tryPartialSVEDeinterleave(SDNode *N,
                                        DeinterleaveTypes, {ACLo, ACHi});
   SDValue DeinterleaveBD = DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
                                        DeinterleaveTypes, {BDLo, BDHi});
-
   SmallVector<SDValue, 4> Results = {
       DeinterleaveAC.getValue(0), DeinterleaveBD.getValue(0),
       DeinterleaveAC.getValue(1), DeinterleaveBD.getValue(1)};
-
   return DCI.CombineTo(N, Results);
 }
 

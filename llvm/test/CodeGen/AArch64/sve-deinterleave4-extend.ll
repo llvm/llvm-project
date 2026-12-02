@@ -122,32 +122,30 @@ entry:
   ret void
 }
 
+; FIXME: Fold the unpacks and unzips into TRN1/TRN2 with zero.
 define void @deinterleave_i32_uitofp(ptr %src) {
 ; CHECK-LABEL: deinterleave_i32_uitofp:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    ptrue p0.s
-; CHECK-NEXT:    movi v0.2d, #0000000000000000
-; CHECK-NEXT:    ld2w { z1.s, z2.s }, p0/z, [x0]
+; CHECK-NEXT:    ld2w { z0.s, z1.s }, p0/z, [x0]
 ; CHECK-NEXT:    ptrue p0.d
-; CHECK-NEXT:    trn1 z3.s, z1.s, z0.s
-; CHECK-NEXT:    trn2 z0.s, z1.s, z0.s
-; CHECK-NEXT:    ucvtf z3.d, p0/m, z3.s
+; CHECK-NEXT:    uunpkhi z2.d, z0.s
+; CHECK-NEXT:    uunpklo z0.d, z0.s
+; CHECK-NEXT:    uzp1 z1.d, z0.d, z2.d
+; CHECK-NEXT:    uzp2 z0.d, z0.d, z2.d
+; CHECK-NEXT:    ucvtf z1.d, p0/m, z1.s
 ; CHECK-NEXT:    ucvtf z0.d, p0/m, z0.s
-; CHECK-NEXT:    // fake_use: $z3
+; CHECK-NEXT:    // fake_use: $z1
 ; CHECK-NEXT:    // fake_use: $z0
 ; CHECK-NEXT:    ret
 entry:
   %abcd.vec = load <vscale x 8 x i32>, ptr %src, align 2
   %strided.vec = call { <vscale x 2 x i32>, <vscale x 2 x i32>, <vscale x 2 x i32>, <vscale x 2 x i32> } @llvm.vector.deinterleave4.nxv8i32(<vscale x 8 x i32> %abcd.vec)
-
   %a = extractvalue { <vscale x 2 x i32>, <vscale x 2 x i32>, <vscale x 2 x i32>, <vscale x 2 x i32> } %strided.vec, 0
   %c = extractvalue { <vscale x 2 x i32>, <vscale x 2 x i32>, <vscale x 2 x i32>, <vscale x 2 x i32> } %strided.vec, 2
-
   %a.f64 = uitofp <vscale x 2 x i32> %a to <vscale x 2 x double>
   %c.f64 = uitofp <vscale x 2 x i32> %c to <vscale x 2 x double>
-
   call void (...) @llvm.fake.use(<vscale x 2 x double> %a.f64)
   call void (...) @llvm.fake.use(<vscale x 2 x double> %c.f64)
-
   ret void
 }

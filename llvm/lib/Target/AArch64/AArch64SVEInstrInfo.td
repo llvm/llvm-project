@@ -2246,7 +2246,6 @@ let Predicates = [HasSVE_or_SME] in {
 // Select TRNs with a zero vector for deinterleave and zero-extension.
 multiclass unzipAndZeroExtPat<ValueType DstTy, ValueType SrcTy, ValueType SplatTy,
                             int Mask, dag Zero, Instruction TRN1, Instruction TRN2> {
-  // TODO: Remove the and with a splat vector once `and` to clear already known zero bits is implemented.
   def : Pat<(DstTy (and (AArch64uzp1
                           (AArch64uunpklo SrcTy:$src),
                           (AArch64uunpkhi SrcTy:$src)),
@@ -2256,14 +2255,6 @@ multiclass unzipAndZeroExtPat<ValueType DstTy, ValueType SrcTy, ValueType SplatT
                           (AArch64uunpklo SrcTy:$src),
                           (AArch64uunpkhi SrcTy:$src)),
                           (splat_vector (SplatTy Mask)))),
-            (TRN2 ZPR:$src, Zero)>;
-  def : Pat<(DstTy (AArch64uzp1
-                          (AArch64uunpklo SrcTy:$src),
-                          (AArch64uunpkhi SrcTy:$src))),
-            (TRN1 ZPR:$src, Zero)>;
-  def : Pat<(DstTy (AArch64uzp2
-                          (AArch64uunpklo SrcTy:$src),
-                          (AArch64uunpkhi SrcTy:$src))),
             (TRN2 ZPR:$src, Zero)>;
 }
 
