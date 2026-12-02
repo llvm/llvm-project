@@ -7409,8 +7409,8 @@ void DeclarationVisitor::Post(const parser::DeclarationTypeSpec::Record &rec) {
     } else if (isRecursive) {
       // Recursive use of a STRUCTURE in the definition of one of its own
       // components is not supported.
-      Say(typeName.source, "%s is not a known STRUCTURE"_err_en_US,
-          typeName.source);
+      Say(typeName.source,
+          "A STRUCTURE cannot contain a RECORD of itself"_err_en_US);
     } else {
       // The STRUCTURE was not yet instantiated in this scope (e.g. it was
       // brought in via USE association).  Instantiate it now.
