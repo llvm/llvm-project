@@ -630,8 +630,7 @@ llvm::StringRef cir::stringifyFunctionExitKind(FunctionExitKind kind) {
   llvm_unreachable("unknown FunctionExitKind");
 }
 
-/// A plain description of `kind`, for the remark.
-static llvm::StringRef describe(FunctionExitKind kind) {
+llvm::StringRef cir::describeFunctionExitKind(FunctionExitKind kind) {
   switch (kind) {
   case FunctionExitKind::Unknown:
     return "the body could not be analyzed";
@@ -645,6 +644,15 @@ static llvm::StringRef describe(FunctionExitKind kind) {
     return "control leaves only by reaching the end of the body";
   }
   llvm_unreachable("unknown FunctionExitKind");
+}
+
+void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
+  mlir::remark::analysis(func->getLoc(),
+                         mlir::remark::RemarkOpts::name("function-exit")
+                             .category("function-exit")
+                             .subCategory(subCategory))
+      << mlir::remark::metric("Kind", stringifyFunctionExitKind(kind))
+      << mlir::remark::add("{0}", describeFunctionExitKind(kind));
 }
 
 static FunctionExitKind analyzeFunction(FuncOp func,
@@ -684,13 +692,7 @@ cir::analyzeFunctionExits(mlir::ModuleOp module) {
   });
 
   llvm::SmallVector<FunctionExitResult> results;
-  for (auto [func, kind] : llvm::zip_equal(funcs, kinds)) {
+  for (auto [func, kind] : llvm::zip_equal(funcs, kinds))
     results.push_back({func, kind});
-    mlir::remark::analysis(func.getLoc(),
-                           mlir::remark::RemarkOpts::name("function-exit")
-                               .category("function-exit"))
-        << mlir::remark::metric("Kind", stringifyFunctionExitKind(kind))
-        << mlir::remark::add("{0}", describe(kind));
-  }
   return results;
 }

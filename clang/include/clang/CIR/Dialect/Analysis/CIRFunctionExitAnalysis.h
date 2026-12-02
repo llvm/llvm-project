@@ -42,17 +42,23 @@ enum class FunctionExitKind {
 
 llvm::StringRef stringifyFunctionExitKind(FunctionExitKind kind);
 
+/// A plain description of `kind`.
+llvm::StringRef describeFunctionExitKind(FunctionExitKind kind);
+
 /// Classify how control can leave `func`.
 FunctionExitKind analyzeFunctionExits(cir::FuncOp func);
 
 struct FunctionExitResult {
   cir::FuncOp func;
   FunctionExitKind kind = FunctionExitKind::Unknown;
+
+  /// Emits an analysis remark with `kind` at `func`'s location, under the
+  /// "function-exit" category. `subCategory` names the client, if any.
+  void emitRemark(llvm::StringRef subCategory = {}) const;
 };
 
 /// analyzeFunctionExits over the module's definitions, in parallel when
 /// allowed. In module order.
-/// Each result is also an analysis remark in the "function-exit" category.
 llvm::SmallVector<FunctionExitResult>
 analyzeFunctionExits(mlir::ModuleOp module);
 
