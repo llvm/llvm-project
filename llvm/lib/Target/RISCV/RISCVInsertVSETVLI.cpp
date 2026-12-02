@@ -654,14 +654,25 @@ void RISCVInsertVSETVLIImpl::emitVSETVLIs(MachineBasicBlock &MBB) {
 /// this is geared to catch the common case of a fixed length vsetvl in a single
 /// block loop when it could execute once in the preheader instead.
 void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
-  if (!BlockInfo[MBB.getNumber()].Pred.isUnknown())
+  const auto &BBInfo = BlockInfo[MBB.getNumber()];
+  bool RatioOnly = BBInfo.Pred.isKnown() && BBInfo.Pred.hasSEWLMULRatioOnly();
+  if (!BBInfo.Pred.isUnknown() && !RatioOnly)
     return;
 
   MachineBasicBlock *UnavailablePred = nullptr;
   VSETVLIInfo AvailableInfo;
+  if (RatioOnly) {
+    // A single-block loop can have the same VL on entry and on the backedge,
+    // but different VTYPEs. Try making the backedge's configuration available
+    // in the preheader as well.
+    if (!MBB.isSuccessor(&MBB))
+      return;
+    AvailableInfo = BBInfo.Exit;
+  }
+
   for (MachineBasicBlock *P : MBB.predecessors()) {
     const VSETVLIInfo &PredInfo = BlockInfo[P->getNumber()].Exit;
-    if (PredInfo.isUnknown()) {
+    if (PredInfo.isUnknown() || (RatioOnly && PredInfo != AvailableInfo)) {
       if (UnavailablePred)
         return;
       UnavailablePred = P;
@@ -725,7 +736,11 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
       TransitionsRemoved--;
     transferAfter(CurInfo, MI);
     transferAfter(OldInfo, MI);
-    if (CurInfo == OldInfo)
+    // For a ratio-only loop entry, only hoist an invariant configuration.
+    // Otherwise local coalescing may absorb the entry transition instead.
+    if (RatioOnly && CurInfo != AvailableInfo)
+      return;
+    if (!RatioOnly && CurInfo == OldInfo)
       // Convergence.  All transitions after this must match by construction.
       break;
   }
@@ -736,7 +751,6 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
   // Finally, update both data flow state and insert the actual vsetvli.
   // Doing both keeps the code in sync with the dataflow results, which
   // is critical for correctness of phase 3.
-  auto OldExit = BlockInfo[UnavailablePred->getNumber()].Exit;
   LLVM_DEBUG(dbgs() << "PRE VSETVLI from " << MBB.getName() << " to "
                     << UnavailablePred->getName() << " with state "
                     << AvailableInfo << "\n");
@@ -745,10 +759,12 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
 
   // Note there's an implicit assumption here that terminators never use
   // or modify VL or VTYPE.  Also, fallthrough will return end().
+  // Use an explicit AVL so phase 3 can reconstruct the inserted configuration
+  // without needing to interpret a VL-preserving VSETVLI.
   auto InsertPt = UnavailablePred->getFirstInstrTerminator();
   insertVSETVLI(*UnavailablePred, InsertPt,
-                UnavailablePred->findDebugLoc(InsertPt),
-                AvailableInfo, OldExit);
+                UnavailablePred->findDebugLoc(InsertPt), AvailableInfo,
+                VSETVLIInfo::getUnknown());
 }
 
 // Return true if we can mutate PrevMI to match MI without changing any the

@@ -1127,11 +1127,11 @@ define i32 @pre_ratio_only_loop_m1(ptr %weights, ptr %input, i32 %bias) nounwind
 ; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
 ; CHECK-NEXT:    li a3, 1016
+; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
 ; CHECK-NEXT:  .LBB28_1: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    mv a5, a4
 ; CHECK-NEXT:    add a4, a4, a0
-; CHECK-NEXT:    vsetvli zero, zero, e16, m1, ta, ma
 ; CHECK-NEXT:    vle8.v v10, (a4)
 ; CHECK-NEXT:    add a4, a1, a5
 ; CHECK-NEXT:    vle8.v v11, (a4)
@@ -1178,11 +1178,11 @@ define i32 @pre_ratio_only_loop_m2(ptr %weights, ptr %input, i32 %bias) nounwind
 ; CHECK-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
 ; CHECK-NEXT:    li a3, 1008
+; CHECK-NEXT:    vsetivli zero, 16, e16, m2, ta, ma
 ; CHECK-NEXT:  .LBB29_1: # %for.body
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    mv a5, a4
 ; CHECK-NEXT:    add a4, a4, a0
-; CHECK-NEXT:    vsetvli zero, zero, e16, m2, ta, ma
 ; CHECK-NEXT:    vle8.v v14, (a4)
 ; CHECK-NEXT:    add a4, a1, a5
 ; CHECK-NEXT:    vsext.vf2 v12, v14

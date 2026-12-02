@@ -485,13 +485,13 @@ body: |
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gprnox0 = COPY $x11
   ; CHECK-NEXT:   dead $x0 = PseudoVSETIVLI 8, 209 /* e32, m2, ta, ma */, implicit-def $vl, implicit-def $vtype
   ; CHECK-NEXT:   $v8m2 = PseudoVMV_V_I_M2 undef $v8m2, 0, 8 /* vl */, 5 /* e32 */, 0 /* tu, mu */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   dead $x0 = PseudoVSETIVLI 8, 200 /* e16, m1, ta, ma */, implicit-def $vl, implicit-def $vtype
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $v8m2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   dead $x0 = PseudoVSETVLIX0X0 killed $x0, 200 /* e16, m1, ta, ma */, implicit-def $vl, implicit-def $vtype, implicit $vl
   ; CHECK-NEXT:   $v10 = PseudoVLE8_V_MF2 undef $v10, [[COPY]], 8 /* vl */, 3 /* e8 */, 2 /* tu, ma */, implicit $vl, implicit $vtype
   ; CHECK-NEXT:   early-clobber $v12 = PseudoVSEXT_VF2_M1 undef $v12, $v10, 8 /* vl */, 4 /* e16 */, 0 /* tu, mu */, implicit $vl, implicit $vtype
   ; CHECK-NEXT:   early-clobber $v8m2 = PseudoVWMACCSU_VV_M1 $v8m2, $v12, $v12, 8 /* vl */, 4 /* e16 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
@@ -538,13 +538,13 @@ body: |
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gprnox0 = COPY $x11
   ; CHECK-NEXT:   dead [[PseudoVSETVLIX0_:%[0-9]+]]:gprnox0 = PseudoVSETVLIX0 killed $x0, 209 /* e32, m2, ta, ma */, implicit-def $vl, implicit-def $vtype
   ; CHECK-NEXT:   $v8m2 = PseudoVMV_V_I_M2 undef $v8m2, 0, -1 /* vl=VLMAX */, 5 /* e32 */, 0 /* tu, mu */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   dead [[PseudoVSETVLIX0_1:%[0-9]+]]:gprnox0 = PseudoVSETVLIX0 killed $x0, 200 /* e16, m1, ta, ma */, implicit-def $vl, implicit-def $vtype
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $v8m2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   dead $x0 = PseudoVSETVLIX0X0 killed $x0, 200 /* e16, m1, ta, ma */, implicit-def $vl, implicit-def $vtype, implicit $vl
   ; CHECK-NEXT:   $v10 = PseudoVLE8_V_MF2 undef $v10, [[COPY]], -1 /* vl=VLMAX */, 3 /* e8 */, 2 /* tu, ma */, implicit $vl, implicit $vtype
   ; CHECK-NEXT:   early-clobber $v12 = PseudoVSEXT_VF2_M1 undef $v12, $v10, -1 /* vl=VLMAX */, 4 /* e16 */, 0 /* tu, mu */, implicit $vl, implicit $vtype
   ; CHECK-NEXT:   early-clobber $v8m2 = PseudoVWMACCSU_VV_M1 $v8m2, $v12, $v12, -1 /* vl=VLMAX */, 4 /* e16 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
@@ -591,13 +591,13 @@ body: |
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gprnox0 = COPY $x11
   ; CHECK-NEXT:   dead $x0 = PseudoVSETVLI [[COPY1]], 209 /* e32, m2, ta, ma */, implicit-def $vl, implicit-def $vtype
   ; CHECK-NEXT:   $v8m2 = PseudoVMV_V_I_M2 undef $v8m2, 0, $noreg /* vl */, 5 /* e32 */, 0 /* tu, mu */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   dead $x0 = PseudoVSETVLI [[COPY1]], 200 /* e16, m1, ta, ma */, implicit-def $vl, implicit-def $vtype
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $v8m2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   dead $x0 = PseudoVSETVLIX0X0 killed $x0, 200 /* e16, m1, ta, ma */, implicit-def $vl, implicit-def $vtype, implicit $vl
   ; CHECK-NEXT:   $v10 = PseudoVLE8_V_MF2 undef $v10, [[COPY]], $noreg /* vl */, 3 /* e8 */, 2 /* tu, ma */, implicit $vl, implicit $vtype
   ; CHECK-NEXT:   early-clobber $v12 = PseudoVSEXT_VF2_M1 undef $v12, $v10, $noreg /* vl */, 4 /* e16 */, 0 /* tu, mu */, implicit $vl, implicit $vtype
   ; CHECK-NEXT:   early-clobber $v8m2 = PseudoVWMACCSU_VV_M1 $v8m2, $v12, $v12, $noreg /* vl */, 4 /* e16 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
