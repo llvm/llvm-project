@@ -3869,12 +3869,6 @@ private:
   /// discarding unknown statements (the original failure mode this whole
   /// descent fix addresses), fail loudly with TODO so an unsupported case
   /// gets reported instead of miscompiled.
-  ///
-  /// This uses mlir::emitWarning rather than SemanticsContext::Warn:
-  /// SemanticsContext::EmitMessages runs once, immediately after semantic
-  /// analysis and before lowering ever starts (see FrontendAction.cpp and
-  /// bbc.cpp), so a Warn() call made here during lowering would be buffered
-  /// into the SemanticsContext's message list and never flushed to output.
   void diagnoseSkippedEvaluations(
       llvm::ArrayRef<Fortran::lower::pft::Evaluation *> skipped) {
     for (Fortran::lower::pft::Evaluation *e : skipped) {
@@ -7630,13 +7624,21 @@ Fortran::lower::LoweringBridge::createFoldingContext() {
           getLanguageFeatures(), tempNames};
 }
 
-void Fortran::lower::LoweringBridge::lower(
-    const Fortran::parser::Program &prg,
-    const Fortran::semantics::SemanticsContext &semanticsContext) {
+mlir::LogicalResult
+Fortran::lower::LoweringBridge::lower(const Fortran::parser::Program &prg,
+                                      llvm::raw_ostream &diagnostics) {
   std::unique_ptr<Fortran::lower::pft::Program> pft =
       Fortran::lower::createPFT(prg, semanticsContext, getLoweringOptions());
   FirConverter converter{*this};
   converter.run(*pft);
+
+  auto &messages = converter.getLoweringMessages();
+  const bool warningsAreErrors = semanticsContext.warningsAreErrors();
+  messages.ResolveProvenances(semanticsContext.allCookedSources());
+  messages.Emit(diagnostics, semanticsContext.allCookedSources(),
+                /*echoSourceLines=*/true, &semanticsContext.languageFeatures(),
+                semanticsContext.maxErrors(), warningsAreErrors);
+  return mlir::failure(messages.AnyFatalError(warningsAreErrors));
 }
 
 void Fortran::lower::LoweringBridge::parseSourceFile(llvm::SourceMgr &srcMgr) {

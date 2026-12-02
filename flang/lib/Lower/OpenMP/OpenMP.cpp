@@ -7694,6 +7694,19 @@ markMetadirectiveLoopIVs(semantics::SemanticsContext &semaCtx,
   return MetadirectiveLoopIVMarking::Marked;
 }
 
+static bool isInNoOpenMPAssumption(const lower::pft::Evaluation &eval,
+                                   semantics::SemanticsContext &semaCtx) {
+  for (const auto *parent = eval.parentConstruct; parent;
+       parent = parent->parentConstruct) {
+    if (const auto *assume = parser::Unwrap<parser::OmpAssumeDirective>(
+            parent->getIf<parser::OpenMPConstruct>());
+        assume &&
+        semantics::omp::IsActiveNoOpenMPAssumption(assume->BeginDir(), semaCtx))
+      return true;
+  }
+  return false;
+}
+
 static void genMetadirective(lower::AbstractConverter &converter,
                              lower::SymMap &symTable,
                              semantics::SemanticsContext &semaCtx,
@@ -7748,6 +7761,21 @@ static void genMetadirective(lower::AbstractConverter &converter,
   llvm::SmallVector<const parser::OmpDirectiveSpecification *, 4>
       reachableVariantSpecs = semantics::omp::GetReachableMetadirectiveVariants(
           *candidateSet, ompCtx, semaCtx);
+
+  if (isInNoOpenMPAssumption(eval, semaCtx)) {
+    using parser::literals::operator""_warn_en_US;
+    for (const auto *spec : reachableVariantSpecs) {
+      if (!spec || !semantics::omp::IsExecutableDirective(*spec))
+        continue;
+      const auto &name = spec->DirName();
+      semaCtx.Warn(
+          converter.getLoweringMessages(), common::UsageWarning::OpenMPUsage,
+          name.source,
+          "The %s variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption"_warn_en_US,
+          parser::omp::GetUpperName(name.v,
+                                    semaCtx.langOptions().getOpenMPVersion()));
+    }
+  }
 
   bool hasLoopAssociatedCandidate =
       llvm::any_of(reachableVariantSpecs, [](const auto *spec) {
@@ -8465,14 +8493,10 @@ static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
 
     const parser::OmpDirectiveSpecification &beginSpec =
         assumeConstruct.BeginDir();
+    noOpenMP = semantics::omp::IsActiveNoOpenMPAssumption(beginSpec, semaCtx);
     for (const parser::OmpClause &clause : beginSpec.Clauses().v) {
-      if (const auto *noOpenmp =
-              std::get_if<parser::OmpClause::NoOpenmp>(&clause.u)) {
-        noOpenMP = !noOpenmp->v ||
-                   semantics::omp::GetLogicalArgument(noOpenmp->v, semaCtx)
-                       .value_or(false);
+      if (std::holds_alternative<parser::OmpClause::NoOpenmp>(clause.u))
         continue;
-      }
       mlir::Location clauseLoc = converter.genLocation(clause.source);
       const auto *holds = std::get_if<parser::OmpClause::Holds>(&clause.u);
       if (!holds) {

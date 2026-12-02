@@ -990,6 +990,28 @@ OmpErrorArgs GetErrorDirectiveArgs(const parser::OmpErrorDirective &errDir) {
   return GetErrorDirectiveArgs(errDir.v);
 }
 
+bool IsExecutableDirective(const parser::OmpDirectiveSpecification &spec) {
+  return llvm::omp::getDirectiveCategory(spec.DirId()) ==
+      llvm::omp::Category::Executable ||
+      (spec.DirId() == llvm::omp::Directive::OMPD_error &&
+          GetErrorDirectiveArgs(spec).at ==
+              parser::OmpAtClause::ActionTime::Execution);
+}
+
+bool IsActiveNoOpenMPAssumption(
+    const parser::OmpDirectiveSpecification &spec, SemanticsContext &context) {
+  if (spec.DirId() != llvm::omp::Directive::OMPD_assume ||
+      context.langOptions().OpenMPSimd) {
+    return false;
+  }
+  const auto *clause{
+      parser::omp::FindClause(spec, llvm::omp::Clause::OMPC_no_openmp)};
+  const auto *noOpenmp{parser::Unwrap<parser::OmpClause::NoOpenmp>(clause)};
+  return noOpenmp &&
+      (!noOpenmp->v ||
+          GetLogicalArgument(noOpenmp->v, context).value_or(false));
+}
+
 static bool IsTransformableLoop(const parser::OmpDirectiveSpecification &spec) {
   return !IsFullUnroll(spec) && IsLoopTransforming(spec.DirId());
 }

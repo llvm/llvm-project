@@ -1469,6 +1469,17 @@ private:
 template <typename T>
 DirectiveSpellingVisitor(T &&) -> DirectiveSpellingVisitor<T>;
 
+void OmpStructureChecker::CheckNoOpenMPAssumption(
+    const parser::OmpDirectiveName &dirName) {
+  if (llvm::any_of(llvm::reverse(dirStack_), [this](const auto *parent) {
+        return omp::IsActiveNoOpenMPAssumption(*parent, context_);
+      })) {
+    context_.Warn(common::UsageWarning::OpenMPUsage, dirName.source,
+        "The %s directive may violate an enclosing ASSUME NO_OPENMP assumption"_warn_en_US,
+        GetUpperName(dirName.v, context_.langOptions().getOpenMPVersion()));
+  }
+}
+
 void OmpStructureChecker::Enter(const parser::OpenMPConstruct &x) {
   constructStack_.push_back(&x);
 
@@ -1482,28 +1493,12 @@ void OmpStructureChecker::Enter(const parser::OpenMPConstruct &x) {
   if (dirName.v == llvm::omp::Directive::OMPD_section) {
     return;
   }
-  if (llvm::omp::getDirectiveCategory(dirName.v) ==
-      llvm::omp::Category::Executable) {
-    for (const auto *parent : llvm::reverse(dirStack_)) {
-      if (parent->DirId() != llvm::omp::Directive::OMPD_assume) {
-        continue;
-      }
-      const auto *clause{
-          parser::omp::FindClause(*parent, llvm::omp::Clause::OMPC_no_openmp)};
-      if (const auto *noOpenmp{
-              parser::Unwrap<parser::OmpClause::NoOpenmp>(clause)};
-          noOpenmp &&
-          (!noOpenmp->v ||
-              omp::GetLogicalArgument(noOpenmp->v, context_).value_or(false))) {
-        context_.Warn(common::UsageWarning::OpenMPUsage, dirName.source,
-            "The %s directive may violate an enclosing ASSUME NO_OPENMP assumption"_warn_en_US,
-            GetUpperName(dirName.v, context_.langOptions().getOpenMPVersion()));
-        break;
-      }
-    }
+  const auto &spec{GetOmpDirectiveSpecification(x)};
+  if (omp::IsExecutableDirective(spec)) {
+    CheckNoOpenMPAssumption(dirName);
   }
   PushContextAndClauseSets(dirName.source, dirName.v);
-  dirStack_.push_back(&GetOmpDirectiveSpecification(x));
+  dirStack_.push_back(&spec);
   CheckDirectiveDeprecation(x);
   CheckDirectiveInPureProcedure(dirName.source, dirName.v, *dirStack_.back());
   CheckDirectiveInDoConcurrent(dirName.source, dirName.v, *dirStack_.back());
@@ -2682,9 +2677,12 @@ void OmpStructureChecker::Enter(const parser::OmpAllocateDirective &x) {
   bool isExecutable{InExecutionPart()};
 
   llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
-  if (isExecutable && allocateDirectiveLevel_ == 1 && version >= 52) {
-    context_.Warn(common::UsageWarning::OpenMPUsage, dirName.source,
-        "The executable form of the OpenMP ALLOCATE directive has been deprecated, please use ALLOCATORS instead"_warn_en_US);
+  if (isExecutable && allocateDirectiveLevel_ == 1) {
+    CheckNoOpenMPAssumption(dirName);
+    if (version >= 52) {
+      context_.Warn(common::UsageWarning::OpenMPUsage, dirName.source,
+          "The executable form of the OpenMP ALLOCATE directive has been deprecated, please use ALLOCATORS instead"_warn_en_US);
+    }
   }
 
   CheckIndividualAllocateDirective(x, isExecutable);

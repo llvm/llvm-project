@@ -603,7 +603,8 @@ static llvm::LogicalResult convertFortranSourceToMLIR(
     if (!integerWrapAround)
       mlir::omp::setOpenMPIntegerWrapAround(mlirModule, false);
   }
-  burnside.lower(parseTree, semanticsContext);
+  if (mlir::failed(burnside.lower(parseTree, llvm::errs())))
+    return mlir::failure();
   std::error_code ec;
   std::string outputName = outputFilename;
   if (!outputName.size())

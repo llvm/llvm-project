@@ -41,7 +41,7 @@ class CompilerInstance;
 
 parser::AllCookedSources &getAllCooked(CompilerInstance &ci);
 
-void parseAndLowerTree(CompilerInstance &ci, lower::LoweringBridge &lb);
+bool parseAndLowerTree(CompilerInstance &ci, lower::LoweringBridge &lb);
 
 void dumpTree(CompilerInstance &ci);
 

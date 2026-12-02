@@ -21,6 +21,7 @@
 #include "flang/Optimizer/Builder/BoxValue.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Dialect/FIRAttr.h"
+#include "flang/Parser/message.h"
 #include "flang/Semantics/symbol.h"
 #include "flang/Support/Fortran.h"
 #include "mlir/IR/Builders.h"
@@ -401,6 +402,8 @@ public:
     return loweringOptions;
   }
 
+  Fortran::parser::Messages &getLoweringMessages() { return loweringMessages; }
+
   /// Find the symbol in one level up of symbol map such as for host-association
   /// in OpenMP code or return null.
   virtual Fortran::lower::SymbolBox
@@ -424,6 +427,7 @@ public:
 private:
   /// Options controlling lowering behavior.
   const Fortran::lower::LoweringOptions &loweringOptions;
+  Fortran::parser::Messages loweringMessages;
 };
 
 } // namespace lower

@@ -417,6 +417,7 @@ private:
       llvm::omp::Directive id, const parser::OmpDirectiveSpecification &spec);
   void CheckDirectiveInDoConcurrent(parser::CharBlock source,
       llvm::omp::Directive id, const parser::OmpDirectiveSpecification &spec);
+  void CheckNoOpenMPAssumption(const parser::OmpDirectiveName &dirName);
   void AddClauses(llvm::iterator_range<ClauseIterator> beginClauses,
       llvm::iterator_range<ClauseIterator> endClauses);
   void CheckCoindexedArguments(const parser::OmpDirectiveSpecification &);

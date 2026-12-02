@@ -1,6 +1,17 @@
-! RUN: split-file %s %t
+! RUN: split-file --leading-lines %s %t
 ! RUN: %python %S/../test_errors.py %t/common.f90 %flang -fopenmp -fopenmp-version=51
 ! RUN: %python %S/../test_errors.py %t/common.f90 %flang -fopenmp -fopenmp-version=52
+! RUN: %python %S/../test_errors.py %t/directive-forms.f90 %flang -fopenmp -fopenmp-version=52
+! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 %t/mixed-warnings.f90 -o %t/mixed.mlir 2>%t/mixed.log
+! RUN: FileCheck %s --check-prefix=MIXED --implicit-check-not='[-Wout-of-bounds-subscripts]' < %t/mixed.log
+! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=60 %t/metadirective.f90 -o %t/meta.mlir 2>%t/meta.log
+! RUN: FileCheck %s --check-prefix=META --implicit-check-not='may violate an enclosing ASSUME NO_OPENMP assumption' < %t/meta.log
+! RUN: not %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=60 -Werror -Wno-experimental-option %t/metadirective.f90 -o %t/meta.mlir 2>&1 | FileCheck %s --check-prefix=META
+! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=60 -Wno-openmp-usage %t/metadirective.f90 -o %t/meta.mlir 2>%t/meta-quiet.log
+! RUN: FileCheck %s --check-prefix=QUIET --allow-empty < %t/meta-quiet.log
+! RUN: not %flang_fc1 -emit-fir -fopenmp -fopenmp-version=60 -Werror -Wno-experimental-option %t/parallel-variant.f90 -o %t/parallel.fir 2>&1 | FileCheck %s --check-prefix=FULL
+! RUN: %flang_fc1 -emit-fir -fopenmp-simd -fopenmp-version=60 -Werror -Wno-experimental-option %t/parallel-variant.f90 -o %t/parallel.fir 2>%t/simd.log
+! RUN: FileCheck %s --check-prefix=QUIET --allow-empty < %t/simd.log
 ! RUN: not %flang_fc1 -fsyntax-only -fopenmp -fopenmp-version=51 %t/pure.f90 2>&1 | FileCheck %s --check-prefix=PURE51
 ! RUN: %flang_fc1 -fsyntax-only -fopenmp -fopenmp-version=52 %t/pure.f90
 ! RUN: %python %S/../test_errors.py %t/conditional.f90 %flang -fopenmp -fopenmp-version=60
@@ -9,6 +20,7 @@
 
 ! PURE51: The OpenMP directive 'ASSUME' is not allowed in a PURE procedure
 ! VERSION: An argument to NO_OPENMP is an OpenMP v6.0 feature, try -fopenmp-version=60
+! QUIET-NOT: may violate an enclosing ASSUME NO_OPENMP assumption
 
 !--- common.f90
 subroutine valid_assume_no_openmp(value)
@@ -46,6 +58,78 @@ subroutine duplicate_assume_no_openmp
   block
   end block
 end subroutine duplicate_assume_no_openmp
+
+!--- directive-forms.f90
+subroutine executable_directives_in_assume(extent)
+  integer :: extent
+  integer, allocatable :: values(:)
+  !$omp assume no_openmp
+  block
+    continue
+    !WARNING: The ERROR directive may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    !$omp error at(execution) severity(warning)
+
+    !WARNING: The ALLOCATE directive may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    !WARNING: The executable form of the OpenMP ALLOCATE directive has been deprecated, please use ALLOCATORS instead [-Wopenmp-usage]
+    !$omp allocate(values) allocator(4_8)
+    allocate(values(extent))
+
+    !ERROR: compile-time diagnostic
+    !$omp error at(compilation) message("compile-time diagnostic")
+  end block
+  !$omp end assume
+end subroutine executable_directives_in_assume
+
+!--- mixed-warnings.f90
+subroutine mixed_warnings(a)
+  real :: a(10)
+  ! MIXED: mixed-warnings.f90:[[# @LINE + 1]]:{{[0-9]+}}: warning: subscript 12 is greater than upper bound 10 for dimension 1 of array [-Wout-of-bounds-subscripts]
+  !$omp target enter data map(to:a(12))
+  !$omp assume no_openmp
+    ! MIXED: mixed-warnings.f90:[[# @LINE + 1]]:{{[0-9]+}}: warning: {{.*}}[-Wopenmp-usage]
+    !$omp metadirective otherwise(taskwait)
+  !$omp end assume
+end subroutine mixed_warnings
+
+!--- metadirective.f90
+subroutine metadirectives_in_assume(flag)
+  logical :: flag
+  !$omp assume no_openmp
+  block
+    ! META: metadirective.f90:[[# @LINE + 1]]:{{[0-9]+}}: {{warning|error}}: The BARRIER variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    !$omp metadirective when(user={condition(.true.)}: barrier) otherwise(nothing)
+    !$omp metadirective when(user={condition(.true.)}: nothing) otherwise(barrier)
+    !$omp assume no_openmp(.false.)
+      ! META: metadirective.f90:[[# @LINE + 2]]:{{[0-9]+}}: {{warning|error}}: The TASKWAIT variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+      ! META: metadirective.f90:[[# @LINE + 2]]:{{[0-9]+}}: {{warning|error}}: The BARRIER variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+      !$omp metadirective when(user={condition(flag)}: taskwait) &
+      !$omp& otherwise(barrier)
+    !$omp end assume
+
+    ! META: metadirective.f90:[[# @LINE + 1]]:{{[0-9]+}}: {{warning|error}}: The PARALLEL variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    !$omp begin metadirective when(user={condition(flag)}: parallel) otherwise(nothing)
+      ! META: metadirective.f90:[[# @LINE + 1]]:{{[0-9]+}}: {{warning|error}}: The BARRIER variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+      !$omp metadirective otherwise(barrier)
+    !$omp end metadirective
+  end block
+  !$omp end assume
+
+  !$omp assume no_openmp(.false.)
+    !$omp metadirective otherwise(barrier)
+  !$omp end assume
+end subroutine metadirectives_in_assume
+
+!--- parallel-variant.f90
+subroutine parallel_variant
+  !$omp assume no_openmp
+  block
+    ! FULL: parallel-variant.f90:[[# @LINE + 1]]:{{[0-9]+}}: {{warning|error}}: The PARALLEL variant of METADIRECTIVE may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    !$omp begin metadirective otherwise(parallel)
+      call work()
+    !$omp end metadirective
+  end block
+  !$omp end assume
+end subroutine parallel_variant
 
 !--- pure.f90
 pure subroutine pure_assume_no_openmp(value)

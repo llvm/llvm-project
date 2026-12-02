@@ -143,8 +143,8 @@ public:
   void parseSourceFile(llvm::SourceMgr &);
 
   /// Cross the bridge from the Fortran parse-tree, etc. to MLIR dialects
-  void lower(const Fortran::parser::Program &program,
-             const Fortran::semantics::SemanticsContext &semanticsContext);
+  mlir::LogicalResult lower(const Fortran::parser::Program &program,
+                            llvm::raw_ostream &diagnostics);
 
 private:
   explicit LoweringBridge(
