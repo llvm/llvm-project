@@ -989,10 +989,6 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
                          AMDGPU::OpName::src2_modifiers);
   }
 
-  if (SIInstrFlags::isDS(*MCII, MI) && !AMDGPU::hasGDS(STI)) {
-    insertNamedMCOperand(MI, MCOperand::createImm(0), AMDGPU::OpName::gds);
-  }
-
   if (SIInstrFlags::isMUBUF(*MCII, MI) || SIInstrFlags::isFLAT(*MCII, MI) ||
       SIInstrFlags::isSMRD(*MCII, MI)) {
     int CPolPos = AMDGPU::getNamedOperandIdx(MI.getOpcode(),
@@ -1486,11 +1482,8 @@ void AMDGPUDisassembler::convertMIMGInst(MCInst &MI) const {
       AMDGPU::getMIMGBaseOpcodeInfo(Info->BaseOpcode);
 
   assert(VDataIdx != -1);
-  if (BaseOpcode->BVH) {
-    // Add A16 operand for intersect_ray instructions
-    addOperand(MI, MCOperand::createImm(BaseOpcode->A16));
+  if (BaseOpcode->BVH)
     return;
-  }
 
   bool IsAtomic = (VDstIdx != -1);
   bool IsGather4 = SIInstrFlags::isGather4(*MCII, MI);
