@@ -335,7 +335,8 @@ void ICF::run() {
   });
 
   // Propagate hashes over edges for 7 rounds. Each round saves up to one
-  // segregate() pass. 7 is empirical: even Chromium then needs just two passes.
+  // segregate() pass. 7 is empirical: Chromium's chrome.dll then needs 3 passes
+  // instead of 8.
   SmallVector<uint64_t, 0> nextHashes(numChunks, llvm::for_overwrite);
   for (int round = 7; round--;) {
     parallelFor(0, numBlocks, [&](size_t b) {
