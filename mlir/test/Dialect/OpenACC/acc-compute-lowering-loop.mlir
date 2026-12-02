@@ -310,3 +310,66 @@ func.func @parallel_loop_gang_static_star(%buf: memref<1xi32>) {
   acc.copyout accPtr(%dev : memref<1xi32>) to varPtr(%buf : memref<1xi32>)
   return
 }
+
+// -----
+
+// vector(static:N) is recorded as a chunk size, and wins over gang(static:M).
+// CHECK-LABEL: func.func @parallel_loop_vector_static
+func.func @parallel_loop_vector_static(%buf: memref<1xi32>) {
+  %c0 = arith.constant 0 : index
+  %c1_i32 = arith.constant 1 : i32
+  %c32_i32 = arith.constant 32 : i32
+  %c100_i32 = arith.constant 100 : i32
+
+  %dev = acc.copyin varPtr(%buf : memref<1xi32>) -> memref<1xi32>
+  // CHECK: scf.parallel
+  // CHECK: acc.chunk_size = #acc.chunk_size<2>
+  // CHECK-SAME: acc.par_dims = #acc<par_dims[thread_x]>
+  // CHECK: scf.parallel
+  // CHECK: acc.chunk_size = #acc.chunk_size<4>
+  // CHECK-SAME: acc.par_dims = #acc<par_dims[block_x, thread_x]>
+  acc.parallel dataOperands(%dev : memref<1xi32>) {
+    acc.loop vector control(%arg0 : i32) = (%c1_i32 : i32) to (%c100_i32 : i32) step (%c1_i32 : i32) {
+      memref.store %arg0, %dev[%c0] : memref<1xi32>
+      acc.yield
+    } independent vectorStatic([2]) vectorStaticDeviceType([#acc.device_type<none>])
+    acc.loop gang({static=%c32_i32 : i32}) vector control(%arg0 : i32) = (%c1_i32 : i32) to (%c100_i32 : i32) step (%c1_i32 : i32) {
+      memref.store %arg0, %dev[%c0] : memref<1xi32>
+      acc.yield
+    } independent vectorStatic([4]) vectorStaticDeviceType([#acc.device_type<none>])
+    acc.yield
+  }
+  acc.copyout accPtr(%dev : memref<1xi32>) to varPtr(%buf : memref<1xi32>)
+  return
+}
+
+// -----
+
+// vector(unroll:N) is recorded as a vector unroll factor, `*` as -1.
+// CHECK-LABEL: func.func @parallel_loop_vector_unroll
+func.func @parallel_loop_vector_unroll(%buf: memref<1xi32>) {
+  %c0 = arith.constant 0 : index
+  %c1_i32 = arith.constant 1 : i32
+  %c100_i32 = arith.constant 100 : i32
+
+  %dev = acc.copyin varPtr(%buf : memref<1xi32>) -> memref<1xi32>
+  // CHECK: scf.parallel
+  // CHECK: acc.par_dims = #acc<par_dims[thread_x]>
+  // CHECK-SAME: acc.vector_unroll = #acc.vector_unroll<2>
+  // CHECK: scf.parallel
+  // CHECK: acc.par_dims = #acc<par_dims[thread_x]>
+  // CHECK-SAME: acc.vector_unroll = #acc.vector_unroll<-1>
+  acc.parallel dataOperands(%dev : memref<1xi32>) {
+    acc.loop vector control(%arg0 : i32) = (%c1_i32 : i32) to (%c100_i32 : i32) step (%c1_i32 : i32) {
+      memref.store %arg0, %dev[%c0] : memref<1xi32>
+      acc.yield
+    } independent vectorUnroll([2]) vectorUnrollDeviceType([#acc.device_type<none>])
+    acc.loop vector control(%arg0 : i32) = (%c1_i32 : i32) to (%c100_i32 : i32) step (%c1_i32 : i32) {
+      memref.store %arg0, %dev[%c0] : memref<1xi32>
+      acc.yield
+    } independent vectorUnroll([-1]) vectorUnrollDeviceType([#acc.device_type<none>])
+    acc.yield
+  }
+  acc.copyout accPtr(%dev : memref<1xi32>) to varPtr(%buf : memref<1xi32>)
+  return
+}
