@@ -129,7 +129,7 @@ TEST(UnsignedStat, ExplicitlySetUnsignedStatistic) {
       )cpp",
       Args));
 
-  auto BufferOrError = llvm::MemoryBuffer::getFile(TempMetricsCsvPath);
+  auto BufferOrError = llvm::MemoryBuffer::getFile(TempMetricsCsvPath, /*IsText=*/true);
   ASSERT_TRUE(BufferOrError);
   llvm::StringRef CSVContent = BufferOrError.get()->getBuffer();
 
