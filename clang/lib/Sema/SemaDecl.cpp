@@ -21135,7 +21135,7 @@ static void CheckForDuplicateEnumValues(Sema &S, ArrayRef<Decl *> Elements,
   }
 }
 
-static llvm::APInt CacheFlagEnum(const Sema &S, const EnumDecl *ED) {
+static llvm::APInt cacheFlagEnum(const Sema &S, const EnumDecl *ED) {
   assert(ED->hasAttr<FlagEnumAttr>() && "not a flag-like enum");
   auto R = S.FlagBitsCache.try_emplace(ED);
   llvm::APInt &FlagBits = R.first->second;
@@ -21156,7 +21156,7 @@ bool Sema::IsValueInFlagEnum(const EnumDecl *ED, const llvm::APInt &Val,
   assert(ED->isClosedFlag() && "looking for value in non-flag or open enum");
   assert(ED->isCompleteDefinition() && "expected enum definition");
 
-  llvm::APInt FlagBits = CacheFlagEnum(*this, ED);
+  llvm::APInt FlagBits = cacheFlagEnum(*this, ED);
 
   // A value is in a flag enum if either its bits are a subset of the enum's
   // flag bits (the first condition) or we are allowing masks and the same is
@@ -21367,9 +21367,8 @@ void Sema::ActOnEnumBody(SourceLocation EnumLoc, SourceRange BraceRange,
   CheckForDuplicateEnumValues(*this, Elements, Enum, EnumType);
   CheckForComparisonInEnumInitializer(*this, Enum);
 
-  if (Enum->hasAttr<FlagEnumAttr>()) {
-    (void)CacheFlagEnum(*this, Enum);
-  }
+  if (Enum->hasAttr<FlagEnumAttr>())
+    (void)cacheFlagEnum(*this, Enum);
 
   if (Enum->isClosedFlag()) {
     for (Decl *D : Elements) {

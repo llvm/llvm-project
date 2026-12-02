@@ -1203,15 +1203,14 @@ static bool IsRecordFullyDefined(const CXXRecordDecl *RD,
   return Complete;
 }
 
-static void DiagnoseInvalidFlagEnumOperators(Sema &S, const EnumDecl *ED) {
+static void diagnoseInvalidFlagEnumOperators(Sema &S, const EnumDecl *ED) {
   assert(ED->hasAttr<FlagEnumAttr>() && "not a flag-like enum");
-  if (!ED->isScoped())
-    return;
+  assert(ED->isScoped() && "not a scoped enum");
 
   QualType T = S.Context.getCanonicalTagType(ED);
 
-  auto LHS = OpaqueValueExpr(SourceLocation(), T, VK_PRValue);
-  auto RHS = OpaqueValueExpr(SourceLocation(), T, VK_PRValue);
+  OpaqueValueExpr LHS{SourceLocation(), T, VK_PRValue};
+  OpaqueValueExpr RHS{SourceLocation(), T, VK_PRValue};
 
   OverloadedOperatorKind OPs[] = {OO_Pipe, OO_Amp, OO_Caret, OO_Tilde};
   for (const auto OP : OPs) {
@@ -1429,9 +1428,9 @@ void Sema::ActOnEndOfTranslationUnit() {
     const EnumDecl *Definition = ED->getDefinition();
     if (!Definition || Definition->isFromASTFile())
       continue;
-    if (!Diags.isIgnored(diag::warn_flag_enum_operator,
-                         Definition->getLocation()))
-      DiagnoseInvalidFlagEnumOperators(*this, Definition);
+    if (ED->isScoped() && !Diags.isIgnored(diag::warn_flag_enum_operator,
+                                           Definition->getLocation()))
+      diagnoseInvalidFlagEnumOperators(*this, Definition);
   }
 
   if (TUKind == TU_Prefix) {
