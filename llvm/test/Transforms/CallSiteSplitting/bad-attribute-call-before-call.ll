@@ -19,10 +19,10 @@ define void @callee(ptr %a) {
 define void @convergent_before_call(ptr %a, ptr %b) {
 ; CHECK-LABEL: define void @convergent_before_call(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
-; CHECK-NEXT:  [[HEADER:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq ptr [[A]], null
-; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[CALLSITE:.*]], label %[[TBB:.*]]
-; CHECK:       [[TBB]]:
+; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[CALLSITE:.*]], label %[[THEN:.*]]
+; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne ptr [[B]], null
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[CALLSITE]], label %[[END:.*]]
 ; CHECK:       [[CALLSITE]]:
@@ -32,30 +32,30 @@ define void @convergent_before_call(ptr %a, ptr %b) {
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    ret void
 ;
-Header:
+entry:
   %tobool = icmp eq ptr %a, null
-  br i1 %tobool, label %CallSite, label %TBB
+  br i1 %tobool, label %callsite, label %then
 
-TBB:
+then:
   %cmp = icmp ne ptr %b, null
-  br i1 %cmp, label %CallSite, label %End
+  br i1 %cmp, label %callsite, label %end
 
-CallSite:
+callsite:
   call void @convergent()
   call void @callee(ptr %a)
-  br label %End
+  br label %end
 
-End:
+end:
   ret void
 }
 
 define void @convergent_callsite_attr_before_call(ptr %a, ptr %b) {
 ; CHECK-LABEL: define void @convergent_callsite_attr_before_call(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
-; CHECK-NEXT:  [[HEADER:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq ptr [[A]], null
-; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[CALLSITE:.*]], label %[[TBB:.*]]
-; CHECK:       [[TBB]]:
+; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[CALLSITE:.*]], label %[[THEN:.*]]
+; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne ptr [[B]], null
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[CALLSITE]], label %[[END:.*]]
 ; CHECK:       [[CALLSITE]]:
@@ -65,30 +65,30 @@ define void @convergent_callsite_attr_before_call(ptr %a, ptr %b) {
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    ret void
 ;
-Header:
+entry:
   %tobool = icmp eq ptr %a, null
-  br i1 %tobool, label %CallSite, label %TBB
+  br i1 %tobool, label %callsite, label %then
 
-TBB:
+then:
   %cmp = icmp ne ptr %b, null
-  br i1 %cmp, label %CallSite, label %End
+  br i1 %cmp, label %callsite, label %end
 
-CallSite:
+callsite:
   call void @plain() convergent
   call void @callee(ptr %a)
-  br label %End
+  br label %end
 
-End:
+end:
   ret void
 }
 
 define void @noduplicate_before_call(ptr %a, ptr %b) {
 ; CHECK-LABEL: define void @noduplicate_before_call(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
-; CHECK-NEXT:  [[HEADER:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq ptr [[A]], null
-; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[CALLSITE:.*]], label %[[TBB:.*]]
-; CHECK:       [[TBB]]:
+; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[CALLSITE:.*]], label %[[THEN:.*]]
+; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne ptr [[B]], null
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[CALLSITE]], label %[[END:.*]]
 ; CHECK:       [[CALLSITE]]:
@@ -98,20 +98,20 @@ define void @noduplicate_before_call(ptr %a, ptr %b) {
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    ret void
 ;
-Header:
+entry:
   %tobool = icmp eq ptr %a, null
-  br i1 %tobool, label %CallSite, label %TBB
+  br i1 %tobool, label %callsite, label %then
 
-TBB:
+then:
   %cmp = icmp ne ptr %b, null
-  br i1 %cmp, label %CallSite, label %End
+  br i1 %cmp, label %callsite, label %end
 
-CallSite:
+callsite:
   call void @noduplicate()
   call void @callee(ptr %a)
-  br label %End
+  br label %end
 
-End:
+end:
   ret void
 }
 
@@ -120,17 +120,17 @@ End:
 define void @plain_before_call(ptr %a, ptr %b) {
 ; CHECK-LABEL: define void @plain_before_call(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
-; CHECK-NEXT:  [[HEADER:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq ptr [[A]], null
-; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[HEADER_SPLIT:.*]], label %[[TBB:.*]]
-; CHECK:       [[HEADER_SPLIT]]:
+; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[ENTRY_SPLIT:.*]], label %[[THEN:.*]]
+; CHECK:       [[ENTRY_SPLIT]]:
 ; CHECK-NEXT:    call void @plain()
 ; CHECK-NEXT:    call void @callee(ptr null)
 ; CHECK-NEXT:    br label %[[CALLSITE:.*]]
-; CHECK:       [[TBB]]:
+; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne ptr [[B]], null
-; CHECK-NEXT:    br i1 [[CMP]], label %[[TBB_SPLIT:.*]], label %[[END:.*]]
-; CHECK:       [[TBB_SPLIT]]:
+; CHECK-NEXT:    br i1 [[CMP]], label %[[THEN_SPLIT:.*]], label %[[END:.*]]
+; CHECK:       [[THEN_SPLIT]]:
 ; CHECK-NEXT:    call void @plain()
 ; CHECK-NEXT:    call void @callee(ptr nonnull [[A]])
 ; CHECK-NEXT:    br label %[[CALLSITE]]
@@ -139,20 +139,20 @@ define void @plain_before_call(ptr %a, ptr %b) {
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    ret void
 ;
-Header:
+entry:
   %tobool = icmp eq ptr %a, null
-  br i1 %tobool, label %CallSite, label %TBB
+  br i1 %tobool, label %callsite, label %then
 
-TBB:
+then:
   %cmp = icmp ne ptr %b, null
-  br i1 %cmp, label %CallSite, label %End
+  br i1 %cmp, label %callsite, label %end
 
-CallSite:
+callsite:
   call void @plain()
   call void @callee(ptr %a)
-  br label %End
+  br label %end
 
-End:
+end:
   ret void
 }
 
@@ -161,16 +161,16 @@ End:
 define void @convergent_after_call(ptr %a, ptr %b) {
 ; CHECK-LABEL: define void @convergent_after_call(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
-; CHECK-NEXT:  [[HEADER:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq ptr [[A]], null
-; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[HEADER_SPLIT:.*]], label %[[TBB:.*]]
-; CHECK:       [[HEADER_SPLIT]]:
+; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[ENTRY_SPLIT:.*]], label %[[THEN:.*]]
+; CHECK:       [[ENTRY_SPLIT]]:
 ; CHECK-NEXT:    call void @callee(ptr null)
 ; CHECK-NEXT:    br label %[[CALLSITE:.*]]
-; CHECK:       [[TBB]]:
+; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne ptr [[B]], null
-; CHECK-NEXT:    br i1 [[CMP]], label %[[TBB_SPLIT:.*]], label %[[END:.*]]
-; CHECK:       [[TBB_SPLIT]]:
+; CHECK-NEXT:    br i1 [[CMP]], label %[[THEN_SPLIT:.*]], label %[[END:.*]]
+; CHECK:       [[THEN_SPLIT]]:
 ; CHECK-NEXT:    call void @callee(ptr nonnull [[A]])
 ; CHECK-NEXT:    br label %[[CALLSITE]]
 ; CHECK:       [[CALLSITE]]:
@@ -179,19 +179,19 @@ define void @convergent_after_call(ptr %a, ptr %b) {
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    ret void
 ;
-Header:
+entry:
   %tobool = icmp eq ptr %a, null
-  br i1 %tobool, label %CallSite, label %TBB
+  br i1 %tobool, label %callsite, label %then
 
-TBB:
+then:
   %cmp = icmp ne ptr %b, null
-  br i1 %cmp, label %CallSite, label %End
+  br i1 %cmp, label %callsite, label %end
 
-CallSite:
+callsite:
   call void @callee(ptr %a)
   call void @convergent()
-  br label %End
+  br label %end
 
-End:
+end:
   ret void
 }

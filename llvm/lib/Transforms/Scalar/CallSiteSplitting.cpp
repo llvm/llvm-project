@@ -204,10 +204,9 @@ static bool canSplitCallSite(const ScalarOptions &Opts, CallBase &CB,
 
     // Calls before the call-site are duplicated as well, so they are subject
     // to the same restrictions as the call-site itself.
-    auto *CBBeforeCall = dyn_cast<CallBase>(&InstBeforeCall);
-    if (CBBeforeCall &&
-        (CBBeforeCall->isConvergent() || CBBeforeCall->cannotDuplicate()))
-      return false;
+    if (auto *PrevCB = dyn_cast<CallBase>(&InstBeforeCall))
+      if (PrevCB->isConvergent() || PrevCB->cannotDuplicate())
+        return false;
 
     Cost += TTI.getInstructionCost(&InstBeforeCall,
                                    TargetTransformInfo::TCK_CodeSize);
