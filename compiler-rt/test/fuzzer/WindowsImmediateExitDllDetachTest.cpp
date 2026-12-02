@@ -23,10 +23,10 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD Reason, LPVOID Reserved) {
   return TRUE;
 }
 #else
-#include <cstddef>
-#include <cstdint>
-#include <cstdio>
-#include <cstdlib>
+#  include <cstddef>
+#  include <cstdint>
+#  include <cstdio>
+#  include <cstdlib>
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *, size_t) {
   if (!LoadLibraryA("detach.dll")) {
