@@ -528,6 +528,34 @@ define float @fadd_fmul_common_op_wrong_fmf(float %x) {
   ret float %a
 }
 
+; Negative test - 'reassoc' on the add alone is not enough: rewriting the
+; multiply into the add needs it on the multiply too.
+
+define float @fadd_fmul_common_op_wrong_fmf_mul(float %x) {
+; CHECK-LABEL: @fadd_fmul_common_op_wrong_fmf_mul(
+; CHECK-NEXT:    [[M:%.*]] = fmul nsz float [[X:%.*]], 4.200000e+01
+; CHECK-NEXT:    [[A:%.*]] = fadd reassoc nsz float [[M]], [[X]]
+; CHECK-NEXT:    ret float [[A]]
+;
+  %m = fmul nsz float %x, 42.0
+  %a = fadd reassoc nsz float %m, %x
+  ret float %a
+}
+
+; Same, with the constant from the reported miscompile: folding this turns
+; +Inf * 0.0 + +Inf (NaN) into +Inf.
+
+define float @fadd_fmul_common_op_wrong_fmf_mul_zero(float %x) {
+; CHECK-LABEL: @fadd_fmul_common_op_wrong_fmf_mul_zero(
+; CHECK-NEXT:    [[M:%.*]] = fmul float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[A:%.*]] = fadd reassoc nsz float [[M]], [[X]]
+; CHECK-NEXT:    ret float [[A]]
+;
+  %m = fmul float %x, 0.0
+  %a = fadd reassoc nsz float %m, %x
+  ret float %a
+}
+
 ; (-x - y) + (x + z) --> z - y
 
 define float @fadd_fneg_reass_commute0(float %x, float %y, float %z) {

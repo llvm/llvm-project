@@ -393,6 +393,12 @@ unsigned FAddend::drillValueDownOneStep
   }
 
   if (I->getOpcode() == Instruction::FMul) {
+    // Extracting the constant coefficient and merging it into the surrounding
+    // add reassociates this multiply, so 'reassoc' must be on it too, not just
+    // on the root.
+    if (!I->hasAllowReassoc())
+      return 0;
+
     Value *V0 = I->getOperand(0);
     Value *V1 = I->getOperand(1);
     if (ConstantFP *C = dyn_cast<ConstantFP>(V0)) {
@@ -2211,9 +2217,12 @@ Instruction *InstCombinerImpl::visitFAdd(BinaryOperator &I) {
     }
 
     // (X * MulC) + X --> X * (MulC + 1.0)
+    // This reassociates the multiply into the add, so 'reassoc' must be on
+    // both of them, not just on the add.
     Constant *MulC;
-    if (match(&I, m_c_FAdd(m_FMul(m_Value(X), m_ImmConstant(MulC)),
-                           m_Deferred(X)))) {
+    if (match(&I,
+              m_c_FAdd(m_AllowReassoc(m_FMul(m_Value(X), m_ImmConstant(MulC))),
+                       m_Deferred(X)))) {
       if (Constant *NewMulC = ConstantFoldBinaryOpOperands(
               Instruction::FAdd, MulC, ConstantFP::get(I.getType(), 1.0), DL))
         return BinaryOperator::CreateFMulFMF(X, NewMulC, &I);
