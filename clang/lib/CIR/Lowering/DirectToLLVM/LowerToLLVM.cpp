@@ -3949,6 +3949,10 @@ mlir::LogicalResult CIRToLLVMGlobalOpLowering::matchAndRewrite(
   // This is the LLVM dialect type.
   mlir::Type llvmType =
       convertTypeForMemory(*getTypeConverter(), dataLayout, cirSymType);
+  // The entries of a vtable declared here have the width of its definition.
+  if (op.getVtable() && !init.has_value())
+    llvmType = convertVTableType(
+        *getTypeConverter(), op->getParentOfType<mlir::ModuleOp>(), cirSymType);
   if (!llvmType)
     return op.emitError()
            << "NYI: lowering global of a type with no memory representation";

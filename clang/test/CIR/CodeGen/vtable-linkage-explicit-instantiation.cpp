@@ -42,11 +42,11 @@ void use_key() {
 
 // Base has no key function and extern template declaration, so the vtable
 // gets external linkage.
-// CHECK: cir.global "private" constant external @_ZTV4BaseIiE
+// CHECK: cir.global "private" constant external vtable @_ZTV4BaseIiE
 
 // The key function (~KeyBase) is not instantiated in this TU, so the vtable
 // also gets external linkage.
-// CHECK: cir.global "private" constant external @_ZTV7KeyBaseIiE
+// CHECK: cir.global "private" constant external vtable @_ZTV7KeyBaseIiE
 
 // Verify the virtual call goes through the vtable.
 // CHECK: cir.func {{.*}} @_Z3useP4BaseIiE

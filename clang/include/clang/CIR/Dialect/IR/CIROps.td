@@ -3698,6 +3698,10 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     environment. LoweringPrepare forwards it to the `strictfp` attribute of the
     generated `__cxx_global_var_init` function.
 
+    The `vtable` attribute marks the global as a vtable, which is what makes a
+    declaration of one recognizable. Its layout is up to the lowering, as the
+    type only describes the entries as pointers.
+
     The `init_priority` attribute records the priority specified by a
     C++ `init_priority` attribute on the source variable declaration.
     LoweringPrepare uses it to place the dynamic initializer emitted from
@@ -3723,6 +3727,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        UnitProp:$constant,
                        UnitProp:$dso_local,
                        UnitAttr:$unnamed_addr,
+                       UnitProp:$vtable,
                        OptionalAttr<CIR_DynamicInitGuardAttr>:$dynamic_init_guard,
                        OptionalAttr<I64Attr>:$alignment,
                        OptionalAttr<ASTVarDeclInterface>:$ast,
@@ -3747,6 +3752,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`tls_refs` `=` $tls_refs^)?
     (`dso_local` $dso_local^)?
     (`unnamed_addr` $unnamed_addr^)?
+    (`vtable` $vtable^)?
     (`dynamic_init_guard` `` $dynamic_init_guard^)?
     (` ` custom<GlobalMemorySpace>($addr_space)^ )?
     $sym_name

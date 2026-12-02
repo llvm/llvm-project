@@ -21,7 +21,7 @@ struct K {
 };
 K k;
 
-// CIR: cir.global "private" constant external @_ZTV1K : !rec_anon_struct
+// CIR: cir.global "private" constant external vtable @_ZTV1K : !rec_anon_struct
 // CIR: cir.global external @k = #cir.const_record<{#cir.global_view<@_ZTV1K, [0 : i32, 2 : i32], address_point true> : !cir.vptr}> : !rec_K
 // LLVM: @_ZTV1K = external constant { [3 x ptr] }, align 8
 // OGCG: @_ZTV1K = external constant { [3 x ptr] }, align 8

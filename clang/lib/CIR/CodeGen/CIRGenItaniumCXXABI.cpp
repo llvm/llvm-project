@@ -1612,6 +1612,7 @@ cir::GlobalOp CIRGenItaniumCXXABI::getAddrOfVTable(const CXXRecordDecl *rd,
       cgm.getLoc(rd->getSourceRange()), name, vtableType,
       cir::GlobalLinkageKind::ExternalLinkage,
       cgm.getASTContext().toCharUnitsFromBits(ptrAlign));
+  vtable.setVtable(true);
   if (!cgm.shouldEmitRTTI())
     vtable.setUnnamedAddr(true);
 

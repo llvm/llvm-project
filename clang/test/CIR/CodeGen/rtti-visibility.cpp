@@ -27,7 +27,7 @@ const void *prot = &typeid(Protected);
 const void *def = &typeid(Default);
 
 void Hidden::f() {}
-// CIR-DAG: cir.global hidden constant external dso_local @_ZTV6Hidden =
+// CIR-DAG: cir.global hidden constant external dso_local vtable @_ZTV6Hidden =
 // CIR-DAG: cir.global hidden constant external dso_local @_ZTS6Hidden =
 // CIR-DAG: cir.global hidden constant external dso_local @_ZTI6Hidden =
 
@@ -35,7 +35,7 @@ void Hidden::f() {}
 // LLVM-DAG: @_ZTS6Hidden = hidden constant [8 x i8]
 // LLVM-DAG: @_ZTI6Hidden = hidden constant { ptr, ptr }
 void Protected::f() {}
-// CIR-DAG: cir.global protected constant external dso_local @_ZTV9Protected =
+// CIR-DAG: cir.global protected constant external dso_local vtable @_ZTV9Protected =
 // CIR-DAG: cir.global protected constant external dso_local @_ZTS9Protected =
 // CIR-DAG: cir.global protected constant external dso_local @_ZTI9Protected =
 
@@ -43,7 +43,7 @@ void Protected::f() {}
 // LLVM-DAG: @_ZTS9Protected = protected constant [11 x i8]
 // LLVM-DAG: @_ZTI9Protected = protected constant { ptr, ptr }
 void Default::f() {}
-// CIR-DAG: cir.global constant external @_ZTV7Default =
+// CIR-DAG: cir.global constant external vtable @_ZTV7Default =
 // CIR-DAG: cir.global constant external @_ZTS7Default =
 // CIR-DAG: cir.global constant external @_ZTI7Default =
 
