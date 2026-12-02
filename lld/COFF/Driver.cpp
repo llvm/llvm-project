@@ -2763,6 +2763,11 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
   // converge.
   {
     llvm::TimeTraceScope timeScope("Add unresolved symbols");
+    // Windows specific -- bind an undefined export to a similar mangled
+    // symbol only once nothing else is left to load, as link.exe does. The
+    // plain name may come from a library named by a /defaultlib directive in
+    // a member that is not loaded yet, such as the entry point's.
+    bool mangleExports = false;
     do {
       ctx.forEachSymtab([&](SymbolTable &symtab) {
         // Windows specific -- if entry point is not found,
@@ -2775,7 +2780,7 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
           if (!e.forwardTo.empty())
             continue;
           e.sym = symtab.addGCRoot(e.name, !e.data);
-          if (e.source != ExportSource::Directives)
+          if (mangleExports && e.source != ExportSource::Directives)
             e.symbolName = symtab.mangleMaybe(e.sym);
         }
 
@@ -2807,7 +2812,7 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
               symtab.addGCRoot(arg->getValue());
         }
       });
-    } while (run());
+    } while (run() || !std::exchange(mangleExports, true));
   }
 
   // Handle /includeglob
