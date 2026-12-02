@@ -796,7 +796,7 @@ AliasResult AliasAnalysis::alias(mlir::Value lhs, mlir::Value rhs) {
   // Scope-aware refinement is only meaningful after inlining, when the
   // function contains more than one fir.dummy_scope op. Skip
   // collectScopedOrigins and the scope-pair loop for non-inlined functions
-  // to avoid the per-query getDeclarationScope/DominanceInfo overhead.
+  // to avoid the per-query getDeclarationScope overhead.
   bool multiScopes = functionHasMultipleScopes(lhs);
   auto lhsSrc =
       getSource(lhs, /*getLastInstantiationPoint=*/false, multiScopes);
@@ -1467,8 +1467,6 @@ AliasAnalysis::AliasAnalysis(AliasAnalysisRecursiveEffectsCache &cacheRef)
 AliasAnalysis::AliasAnalysis(AliasAnalysis &&other) noexcept
     : symTabMap(std::move(other.symTabMap)),
       symbolLookupsDisabled(other.symbolLookupsDisabled),
-      domInfoCache(std::move(other.domInfoCache)),
-      sortedScopeCache(std::move(other.sortedScopeCache)),
       multiScopeCache(std::move(other.multiScopeCache)),
       getSourceCache(std::move(other.getSourceCache)),
       sourceCacheEnabled(other.sourceCacheEnabled),
@@ -2501,52 +2499,14 @@ fir::AliasAnalysis::getNearestSymbolTable(mlir::Operation *from) {
 mlir::Value
 fir::AliasAnalysis::getDeclarationScope(mlir::Operation *declareOp) {
   assert(declareOp && "expected a non-null declare op");
-  // Prefer the declare's explicit scope: the dummy_scope operand of a dummy
-  // argument, or the scope operand of any other declaration. These identify
-  // the procedure instance owning the declaration independently of where the
-  // declaration is located, so they stay correct after inlining and code
-  // motion.
+  // The explicit scope identifies the procedure instance owning the
+  // declaration independently of where the declaration is located, so it
+  // stays correct after inlining and code motion. A declaration without one
+  // has an unknown owner: callers must treat it conservatively.
   if (auto hlfirDeclareOp = mlir::dyn_cast<hlfir::DeclareOp>(declareOp))
-    if (mlir::Value scope = hlfirDeclareOp.getExplicitScope())
-      return scope;
+    return hlfirDeclareOp.getExplicitScope();
   if (auto firDeclareOp = mlir::dyn_cast<fir::DeclareOp>(declareOp))
-    if (mlir::Value scope = firDeclareOp.getExplicitScope())
-      return scope;
-
-  // Otherwise (a declaration that was created without an explicit scope) look
-  // up the dominating fir.dummy_scope in the parent function. This is only a
-  // heuristic: it is wrong when the declaration is not owned by the nearest
-  // preceding scope, e.g. a declaration of the caller located after an inlined
-  // call. Mirrors PassState::getDeclarationScope in AddAliasTags.cpp.
-  auto func = declareOp->getParentOfType<mlir::func::FuncOp>();
-  if (!func)
-    return {};
-
-  mlir::Operation *funcOp = func.getOperation();
-  auto domIt = domInfoCache.find(funcOp);
-  if (domIt == domInfoCache.end()) {
-    auto inserted = domInfoCache.try_emplace(
-        funcOp, std::make_unique<mlir::DominanceInfo>(funcOp));
-    domIt = inserted.first;
-  }
-  mlir::DominanceInfo &domInfo = *domIt->second;
-
-  auto scopeIt = sortedScopeCache.find(funcOp);
-  if (scopeIt == sortedScopeCache.end()) {
-    llvm::SmallVector<mlir::Operation *, 16> scopeOps;
-    func.walk(
-        [&](fir::DummyScopeOp op) { scopeOps.push_back(op.getOperation()); });
-    llvm::stable_sort(scopeOps, [&](mlir::Operation *a, mlir::Operation *b) {
-      return domInfo.properlyDominates(a, b);
-    });
-    scopeIt = sortedScopeCache.insert({funcOp, std::move(scopeOps)}).first;
-  }
-
-  const auto &scopeOps = scopeIt->second;
-  for (auto it = scopeOps.rbegin(), ie = scopeOps.rend(); it != ie; ++it) {
-    if (domInfo.dominates(*it, declareOp))
-      return mlir::cast<fir::DummyScopeOp>(*it).getResult();
-  }
+    return firDeclareOp.getExplicitScope();
   return {};
 }
 

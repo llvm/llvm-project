@@ -448,15 +448,15 @@ def AttachDeclareScope
     fir.dummy_scope operation of the enclosing function. This makes the
     ownership of these declarations by the runtime instance of the procedure
     explicit, so that it is preserved when the function is inlined into another
-    one. Without it, the optimizer has to infer the owner from the position of
-    the declaration relative to the fir.dummy_scope operations, which is wrong
-    after inlining, e.g. for an ASSOCIATE name that follows an inlined call.
+    one. A declaration without an explicit scope has an unknown owner, and the
+    optimizer treats it conservatively once the function has several
+    fir.dummy_scope operations (e.g. no TBAA tag is attached).
 
     The pass only handles functions with a single fir.dummy_scope operation,
     and must run before any inlining: it is added by the FIR inliner callback,
     right before the inliner. It skips the declarations nested in
     operations that may be outlined (e.g. OpenMP, OpenACC, CUDA Fortran regions
-    and DO CONCURRENT), which keep relying on the dominating fir.dummy_scope.
+    and DO CONCURRENT), which therefore keep an unknown owner.
   }];
 }
 
