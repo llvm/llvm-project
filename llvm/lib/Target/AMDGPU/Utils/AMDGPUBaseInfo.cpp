@@ -590,12 +590,38 @@ bool isVOPCAsmOnly(unsigned Opc) { return isVOPCAsmOnlyOpcodeHelper(Opc); }
 
 bool getMAIIsDGEMM(unsigned Opc) {
   const MAIInstInfo *Info = getMAIInstInfoHelper(Opc);
-  return Info && Info->is_dgemm;
+  return Info && (Info->Variant == MFMAVariant::DGEMM_4Pass ||
+                  Info->Variant == MFMAVariant::DGEMM_16x16x4);
 }
 
 bool getMAIIsGFX940XDL(unsigned Opc) {
   const MAIInstInfo *Info = getMAIInstInfoHelper(Opc);
-  return Info && Info->is_gfx940_xdl;
+  if (!Info)
+    return false;
+
+  switch (Info->Variant) {
+  case MFMAVariant::Unknown:
+  case MFMAVariant::SGEMM_2Pass:
+  case MFMAVariant::SGEMM_8Pass:
+  case MFMAVariant::SGEMM_16Pass:
+  case MFMAVariant::DGEMM_4Pass:
+  case MFMAVariant::DGEMM_16x16x4:
+    return false;
+  case MFMAVariant::XDL_2Pass:
+  case MFMAVariant::XDL_4Pass:
+  case MFMAVariant::XDL_8Pass:
+  case MFMAVariant::XDL_16Pass:
+  case MFMAVariant::XDL2x_4Pass:
+  case MFMAVariant::XDL2x_8Pass:
+  case MFMAVariant::XDL2x_F8_8Pass:
+  case MFMAVariant::XDL2x_F8_16Pass:
+  case MFMAVariant::SMFMAC_4Pass:
+  case MFMAVariant::SMFMAC_8Pass:
+  case MFMAVariant::SMFMAC2x_4Pass:
+  case MFMAVariant::SMFMAC2x_8Pass:
+    return true;
+  }
+  llvm_unreachable("unknown MFMA variant");
 }
 
 bool getWMMAIsXDL(unsigned Opc) {
@@ -3680,6 +3706,73 @@ bool isDPALU_DPP(const MCInstrDesc &OpDesc, const MCInstrInfo &MII,
     return true;
 
   return hasAny64BitVGPROperands(OpDesc, MII, ST);
+}
+
+bool isVOP3DPPSrc1RevOpc(const MCSubtargetInfo &STI, unsigned Opc) {
+  switch (Opc) {
+  // The integer subtracts are REV-type on every generation that has them.
+  case AMDGPU::V_SUBREV_U32_e64_dpp:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp_gfx11:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp_gfx12:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp_gfx13:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp8_gfx11:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp8_gfx12:
+  case AMDGPU::V_SUBREV_NC_U32_e64_dpp8_gfx13:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp_gfx11:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp_gfx12:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp_gfx13:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp8_gfx11:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp8_gfx12:
+  case AMDGPU::V_SUBREV_CO_U32_e64_dpp8_gfx13:
+  case AMDGPU::V_SUBBREV_U32_e64_dpp:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp_gfx11:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp_gfx12:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp_gfx13:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp8_gfx11:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp8_gfx12:
+  case AMDGPU::V_SUBREV_CO_CI_U32_e64_dpp8_gfx13:
+    return true;
+
+  // The 16- and 32-bit shift REVs are REV-type on GFX13 only. The 64-bit forms
+  // are not, and are deliberately absent.
+  case AMDGPU::V_ASHRREV_I32_e64_dpp_gfx13:
+  case AMDGPU::V_ASHRREV_I32_e64_dpp8_gfx13:
+  case AMDGPU::V_ASHRREV_I16_t16_e64_dpp_gfx13:
+  case AMDGPU::V_ASHRREV_I16_t16_e64_dpp8_gfx13:
+  case AMDGPU::V_ASHRREV_I16_fake16_e64_dpp_gfx13:
+  case AMDGPU::V_ASHRREV_I16_fake16_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHLREV_B32_e64_dpp_gfx13:
+  case AMDGPU::V_LSHLREV_B32_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHLREV_B16_t16_e64_dpp_gfx13:
+  case AMDGPU::V_LSHLREV_B16_t16_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHLREV_B16_fake16_e64_dpp_gfx13:
+  case AMDGPU::V_LSHLREV_B16_fake16_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHRREV_B32_e64_dpp_gfx13:
+  case AMDGPU::V_LSHRREV_B32_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHRREV_B16_t16_e64_dpp_gfx13:
+  case AMDGPU::V_LSHRREV_B16_t16_e64_dpp8_gfx13:
+  case AMDGPU::V_LSHRREV_B16_fake16_e64_dpp_gfx13:
+  case AMDGPU::V_LSHRREV_B16_fake16_e64_dpp8_gfx13:
+    return true;
+  // The pseudos are shared across generations, so ask the subtarget.
+  case AMDGPU::V_ASHRREV_I32_e64_dpp:
+  case AMDGPU::V_ASHRREV_I16_e64_dpp:
+  case AMDGPU::V_ASHRREV_I16_t16_e64_dpp:
+  case AMDGPU::V_ASHRREV_I16_fake16_e64_dpp:
+  case AMDGPU::V_LSHLREV_B32_e64_dpp:
+  case AMDGPU::V_LSHLREV_B16_e64_dpp:
+  case AMDGPU::V_LSHLREV_B16_t16_e64_dpp:
+  case AMDGPU::V_LSHLREV_B16_fake16_e64_dpp:
+  case AMDGPU::V_LSHRREV_B32_e64_dpp:
+  case AMDGPU::V_LSHRREV_B16_e64_dpp:
+  case AMDGPU::V_LSHRREV_B16_t16_e64_dpp:
+  case AMDGPU::V_LSHRREV_B16_fake16_e64_dpp:
+    return isGFX13Plus(STI);
+
+  default:
+    return false;
+  }
 }
 
 bool isPackedSingleSGPRFP32Inst(unsigned Opc) {

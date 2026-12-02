@@ -37,13 +37,15 @@ add_entrypoint_object(
   HDRS
     ../sched_getaffinity.h
   DEPENDS
-    libc.hdr.stdint_proxy
     libc.hdr.types.cpu_set_t
     libc.hdr.types.pid_t
     libc.hdr.types.size_t
     libc.src.__support.CPP.span
     libc.src.__support.OSUtil.linux.syscall_wrappers.sched_getaffinity
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
     libc.src.errno.errno
+    libc.src.string.memory_utils.inline_memset
 )
 
 add_entrypoint_object(
