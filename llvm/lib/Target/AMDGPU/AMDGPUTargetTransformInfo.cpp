@@ -529,9 +529,9 @@ static bool hasFAbsSourceOperand(const Instruction *I) {
   if (!I)
     return false;
   return any_of(I->operands(), [](const Value *Op) {
-    // neg is a source modifier as well, so look through it.
-    match(Op, m_FNeg(m_Value(Op)));
-    return Op->hasOneUse() && match(Op, m_FAbs(m_Value()));
+    // neg is a source modifier as well, so look through a single-use one.
+    match(Op, m_OneUse(m_FNeg(m_Value(Op))));
+    return match(Op, m_OneUse(m_FAbs(m_Value())));
   });
 }
 
