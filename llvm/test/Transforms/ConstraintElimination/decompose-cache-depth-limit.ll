@@ -146,3 +146,32 @@ t:
 e:
   ret i1 false
 }
+
+define i1 @shallower_entry_reused(i64 %a) {
+; CHECK-LABEL: define i1 @shallower_entry_reused(
+; CHECK-SAME: i64 [[A:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp uge i64 [[A]], 10
+; CHECK-NEXT:    br i1 [[CMP]], label %[[THEN:.*]], label %[[ELSE:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[U:%.*]] = add i64 [[A]], -5
+; CHECK-NEXT:    [[V:%.*]] = add i64 [[U]], -3
+; CHECK-NEXT:    [[W:%.*]] = add i64 [[V]], -2
+; CHECK-NEXT:    ret i1 true
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %cmp = icmp uge i64 %a, 10
+  br i1 %cmp, label %then, label %else
+
+then:
+  %u = add i64 %a, -5
+  %v = add i64 %u, -3
+  %w = add i64 %v, -2
+  %c = icmp ule i64 %w, %a
+  ret i1 %c
+
+else:
+  ret i1 false
+}

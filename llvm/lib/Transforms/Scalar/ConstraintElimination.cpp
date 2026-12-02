@@ -383,8 +383,10 @@ public:
     return DecomposeCache;
   }
 
-  DecomposeKey getDecomposeKey(Value *V, bool IsSigned) const {
-    return {{V, IsSigned}, DoesHoldDepth};
+  unsigned getDoesHoldDepth() const { return DoesHoldDepth; }
+
+  static DecomposeKey getDecomposeKey(Value *V, bool IsSigned, unsigned Depth) {
+    return {{V, IsSigned}, Depth};
   }
 
   ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs)
@@ -778,14 +780,19 @@ static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
   if (!mayLookThrough(V))
     return decomposeImpl(V, Info, IsSigned, DL);
 
-  ConstraintInfo::DecomposeKey Key = Info.getDecomposeKey(V, IsSigned);
+  // Entries computed at a shallower doesHold depth had more nesting budget
+  // available, so they are at least as precise and can be reused here.
   auto &Cache = Info.getDecomposeCache();
-  auto It = Cache.find(Key);
-  if (It != Cache.end())
-    return It->second;
+  unsigned CurDepth = Info.getDoesHoldDepth();
+  for (unsigned Depth = 0; Depth <= CurDepth; ++Depth) {
+    auto It = Cache.find(ConstraintInfo::getDecomposeKey(V, IsSigned, Depth));
+    if (It != Cache.end())
+      return It->second;
+  }
 
   Decomposition Result = decomposeImpl(V, Info, IsSigned, DL);
-  Info.getDecomposeCache().insert({Key, Result});
+  Info.getDecomposeCache().insert(
+      {ConstraintInfo::getDecomposeKey(V, IsSigned, CurDepth), Result});
   return Result;
 }
 
