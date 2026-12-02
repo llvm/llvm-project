@@ -139,18 +139,20 @@ SubtargetFeatures ELFObjectFileBase::getMIPSFeatures() const {
     Features.AddFeature("mips64r6");
     break;
   default:
-    llvm_unreachable("Unknown EF_MIPS_ARCH value");
+    // The flags come from the input file, so an unknown value is possible.
+    break;
   }
 
   switch (PlatformFlags & ELF::EF_MIPS_MACH) {
-  case ELF::EF_MIPS_MACH_NONE:
-    // No feature associated with this value.
-    break;
   case ELF::EF_MIPS_MACH_OCTEON:
     Features.AddFeature("cnmips");
     break;
+  case ELF::EF_MIPS_MACH_5900:
+    Features.AddFeature("r5900");
+    break;
   default:
-    llvm_unreachable("Unknown EF_MIPS_ARCH value");
+    // No feature associated with this value.
+    break;
   }
 
   if (PlatformFlags & ELF::EF_MIPS_ARCH_ASE_M16)
@@ -387,6 +389,21 @@ SubtargetFeatures ELFObjectFileBase::getLoongArchFeatures() const {
   return Features;
 }
 
+SubtargetFeatures ELFObjectFileBase::getSparcFeatures() const {
+  SubtargetFeatures Features;
+  unsigned PlatformFlags = getPlatformFlags();
+
+  if (getEMachine() == ELF::EM_SPARC32PLUS ||
+      (PlatformFlags & ELF::EF_SPARC_32PLUS))
+    Features.AddFeature("v9");
+  if (PlatformFlags & ELF::EF_SPARC_SUN_US1)
+    Features.AddFeature("vis");
+  if (PlatformFlags & ELF::EF_SPARC_SUN_US3)
+    Features.AddFeature("vis2");
+
+  return Features;
+}
+
 Expected<SubtargetFeatures> ELFObjectFileBase::getFeatures() const {
   switch (getEMachine()) {
   case ELF::EM_MIPS:
@@ -399,6 +416,10 @@ Expected<SubtargetFeatures> ELFObjectFileBase::getFeatures() const {
     return getLoongArchFeatures();
   case ELF::EM_HEXAGON:
     return getHexagonFeatures();
+  case ELF::EM_SPARC:
+  case ELF::EM_SPARC32PLUS:
+  case ELF::EM_SPARCV9:
+    return getSparcFeatures();
   default:
     return SubtargetFeatures();
   }
@@ -662,6 +683,10 @@ ELFObjectFileBase::getPltEntries(const MCSubtargetInfo &STI) const {
     case Triple::riscv32:
     case Triple::riscv64:
       JumpSlotReloc = ELF::R_RISCV_JUMP_SLOT;
+      break;
+    case Triple::loongarch32:
+    case Triple::loongarch64:
+      JumpSlotReloc = ELF::R_LARCH_JUMP_SLOT;
       break;
     default:
       return {};

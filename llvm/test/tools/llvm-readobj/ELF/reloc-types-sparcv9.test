@@ -92,6 +92,7 @@
 # CHECK: Type: R_SPARC_SIZE32 (86)
 # CHECK: Type: R_SPARC_SIZE64 (87)
 # CHECK: Type: R_SPARC_WDISP10 (88)
+# CHECK: Type: R_SPARC_JMP_IREL (248)
 # CHECK: Type: R_SPARC_IRELATIVE (249)
 
 --- !ELF
@@ -192,4 +193,5 @@ Sections:
       - Type: R_SPARC_SIZE32
       - Type: R_SPARC_SIZE64
       - Type: R_SPARC_WDISP10
+      - Type: R_SPARC_JMP_IREL
       - Type: R_SPARC_IRELATIVE

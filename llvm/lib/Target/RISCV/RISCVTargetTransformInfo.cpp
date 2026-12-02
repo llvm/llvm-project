@@ -303,6 +303,27 @@ InstructionCost RISCVTTIImpl::getIntImmCostInst(unsigned Opcode, unsigned Idx,
   return TTI::TCC_Free;
 }
 
+bool RISCVTTIImpl::preferLoopExitWithEqualityComparison(
+    const ICmpInst &Cond, const APInt &PostIncExitValue) const {
+  if (!ST->hasStdExtZibi())
+    return false;
+
+  // Relational comparisons against zero and some adjacent constants can
+  // already lower to a single branch against x0.
+  const auto Pred = Cond.getPredicate();
+  const auto *C = dyn_cast<ConstantInt>(Cond.getOperand(1));
+  if (C && (C->isZero() ||
+            (C->isMinusOne() &&
+             (Pred == ICmpInst::ICMP_SGT || Pred == ICmpInst::ICMP_SLE)) ||
+            (C->isOne() &&
+             (Pred == ICmpInst::ICMP_SLT || Pred == ICmpInst::ICMP_SGE ||
+              Pred == ICmpInst::ICMP_ULT || Pred == ICmpInst::ICMP_UGE))))
+    return false;
+
+  int64_t Imm = PostIncExitValue.getSExtValue();
+  return Imm == -1 || (Imm >= 1 && Imm <= 31);
+}
+
 InstructionCost
 RISCVTTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
                                   const APInt &Imm, Type *Ty,
@@ -313,12 +334,6 @@ RISCVTTIImpl::getIntImmCostIntrin(Intrinsic::ID IID, unsigned Idx,
 
 bool RISCVTTIImpl::hasActiveVectorLength() const {
   return ST->hasVInstructions();
-}
-
-TargetTransformInfo::PopcntSupportKind
-RISCVTTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  return ST->hasCPOPLike() ? TTI::PSK_FastHardware : TTI::PSK_Software;
 }
 
 InstructionCost RISCVTTIImpl::getPartialReductionCost(
@@ -726,30 +741,140 @@ InstructionCost RISCVTTIImpl::getSlideCost(FixedVectorType *Tp,
   return FirstSlideCost + SecondSlideCost + MaskCost;
 }
 
-std::optional<MVT> RISCVTTIImpl::getZvzipVZIPCostVT(MVT InterleavedVT) const {
-  assert(InterleavedVT.isScalableVector() && "Expected a scalable vector type");
+MVT RISCVTTIImpl::getZvzipVZIPCostVT(MVT InterleavedVT) const {
   if (!InterleavedVT.getVectorElementCount().isKnownEven())
-    return std::nullopt;
+    return MVT::INVALID_SIMPLE_VALUE_TYPE;
 
-  unsigned EltBits = InterleavedVT.getScalarSizeInBits();
-  unsigned MinSize = InterleavedVT.getSizeInBits().getKnownMinValue();
+  MVT CostVT = InterleavedVT;
+  if (InterleavedVT.isFixedLengthVector()) {
+    MVT SourceVT = InterleavedVT.getHalfNumVectorElementsVT();
+    CostVT = TLI->getContainerForFixedLengthVector(SourceVT)
+                 .getDoubleNumVectorElementsVT();
+  }
+
+  unsigned EltBits = CostVT.getScalarSizeInBits();
+  unsigned MinSize = CostVT.getSizeInBits().getKnownMinValue();
   unsigned LMULOctuple = MinSize / (RISCV::RVVBitsPerBlock / 8);
   // Perform the 2 * SEW <= LMUL * min(ELEN, VLEN) check.
   if (EltBits * 16 >
       LMULOctuple * std::min(ST->getELen(), ST->getRealMinVLen()))
-    return std::nullopt;
-  return InterleavedVT;
+    return MVT::INVALID_SIMPLE_VALUE_TYPE;
+  return CostVT;
 }
 
-std::optional<MVT> RISCVTTIImpl::getZvzipVUNZIPCostVT(MVT InterleavedVT) const {
-  assert(InterleavedVT.isScalableVector() && "Expected a scalable vector type");
+MVT RISCVTTIImpl::getZvzipVUNZIPCostVT(MVT InterleavedVT) const {
   if (!InterleavedVT.getVectorElementCount().isKnownEven())
-    return std::nullopt;
+    return MVT::INVALID_SIMPLE_VALUE_TYPE;
 
-  MVT DeinterleavedVT = InterleavedVT.getHalfNumVectorElementsVT();
+  MVT CostVT = InterleavedVT;
+  // lowerZvzipVUNZIP widens the source container if halving it would produce
+  // an illegal result type. Apply the same rule here so the cost uses the
+  // source LMUL selected by ISel.
+  if (InterleavedVT.isFixedLengthVector()) {
+    CostVT = TLI->getContainerForFixedLengthVector(InterleavedVT);
+    if (CostVT.getVectorMinNumElements() == 1 ||
+        !TLI->isTypeLegal(CostVT.getHalfNumVectorElementsVT()))
+      CostVT = CostVT.getDoubleNumVectorElementsVT();
+  }
+
+  MVT DeinterleavedVT = CostVT.getHalfNumVectorElementsVT();
   if (RISCVTargetLowering::getLMUL(DeinterleavedVT) == RISCVVType::LMUL_8)
-    return std::nullopt;
-  return InterleavedVT;
+    return MVT::INVALID_SIMPLE_VALUE_TYPE;
+  return CostVT;
+}
+
+InstructionCost RISCVTTIImpl::getVZIPCost(TTI::ShuffleKind Kind,
+                                          VectorType *DstTy, VectorType *SrcTy,
+                                          ArrayRef<int> Mask,
+                                          TTI::TargetCostKind CostKind) const {
+  assert(isa<FixedVectorType>(SrcTy) && "Expected fixed-length vector types");
+
+  if (!ST->hasStdExtZvzip() || Mask.size() < 2 ||
+      DstTy->getScalarSizeInBits() == 1)
+    return InstructionCost::getInvalid();
+
+  unsigned NumSrcElts = SrcTy->getElementCount().getKnownMinValue();
+  unsigned NumDstElts = DstTy->getElementCount().getKnownMinValue();
+  unsigned NumInputElts;
+
+  if (Kind == TTI::SK_PermuteSingleSrc) {
+    // A single-source vzip shuffle interleaves two halves of the same vector,
+    // so its source and destination must have the same number of elements.
+    if (NumSrcElts != NumDstElts)
+      return InstructionCost::getInvalid();
+    NumInputElts = NumSrcElts;
+  } else if (Kind == TTI::SK_PermuteTwoSrc) {
+    // Accept both forms that can be lowered with vzip.vv:
+    //
+    // 1. The destination has twice as many elements as each source, e.g.
+    //      %r = shufflevector <4 x i32> %a, <4 x i32> %b,
+    //                         <8 x i32> <0, 4, 1, 5, 2, 6, 3, 7>
+    //    The two operands are already the half-sized inputs of vzip.vv.
+    //
+    // 2. Each source has the same number of elements as the destination, e.g.
+    //      %r = shufflevector <4 x i32> %a, <4 x i32> %b,
+    //                         <4 x i32> <0, 4, 1, 5>
+    //    ISel first extracts a <2 x i32> half from each source and then uses
+    //    those halves as the inputs of vzip.vv.
+    if (NumSrcElts != NumDstElts && NumSrcElts * 2 != NumDstElts)
+      return InstructionCost::getInvalid();
+    NumInputElts = NumSrcElts * 2;
+  } else {
+    return InstructionCost::getInvalid();
+  }
+
+  // ISel deliberately excludes the two-element single-source identity case.
+  if (Kind == TTI::SK_PermuteSingleSrc && Mask.size() == 2 &&
+      ShuffleVectorInst::isSingleSourceMask(Mask, Mask.size()))
+    return InstructionCost::getInvalid();
+
+  // A deinterleave shuffle for an interleaved load may have a mask such as
+  //   %even = shufflevector <4 x i32> %wide, <4 x i32> poison,
+  //                         <4 x i32> <i32 0, i32 2, i32 poison, i32 poison>
+  // Because isInterleaveMask ignores poison lanes, this mask may also satisfy
+  // the interleave matcher. Do not cost it as vzip.vv.
+  unsigned DeinterleaveIndex;
+  if (ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 2,
+                                                    DeinterleaveIndex) &&
+      count_if(Mask, [](int Idx) { return Idx >= 0; }) > 1)
+    return InstructionCost::getInvalid();
+
+  // Require the two start indices found in the mask to be aligned to
+  // half-vector boundaries, with at least one equal to zero.
+  SmallVector<unsigned, 2> StartIndexes;
+  if (!ShuffleVectorInst::isInterleaveMask(Mask, 2, NumInputElts, StartIndexes))
+    return InstructionCost::getInvalid();
+
+  unsigned HalfNumElts = Mask.size() / 2;
+  if ((StartIndexes[0] != 0 && StartIndexes[1] != 0) ||
+      StartIndexes[0] % HalfNumElts != 0 || StartIndexes[1] % HalfNumElts != 0)
+    return InstructionCost::getInvalid();
+
+  std::pair<InstructionCost, MVT> DstLT = getTypeLegalizationCost(DstTy);
+  MVT CostVT = getZvzipVZIPCostVT(DstLT.second);
+  if (!CostVT.isValid())
+    return InstructionCost::getInvalid();
+
+  InstructionCost Cost =
+      DstLT.first * getRISCVInstructionCost(RISCV::VZIP_VV, CostVT, CostKind);
+
+  // For a shuffle such as
+  //   %r = shufflevector <4 x i32> %v, <4 x i32> poison,
+  //                      <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  // vzip.vv needs two <2 x i32> inputs. Include the cost of extracting each
+  // upper half; extracting a low half is free.
+  if (NumSrcElts == NumDstElts) {
+    auto *HalfSrcTy = FixedVectorType::getHalfElementsVectorType(
+        cast<FixedVectorType>(SrcTy));
+    for (unsigned Start : StartIndexes) {
+      unsigned ExtractIndex = Start % NumSrcElts;
+      if (ExtractIndex != 0)
+        Cost += getShuffleCost(TTI::SK_ExtractSubvector, HalfSrcTy, SrcTy,
+                               CostKind, {}, ExtractIndex, HalfSrcTy);
+    }
+  }
+
+  return Cost;
 }
 
 InstructionCost RISCVTTIImpl::getShuffleCost(
@@ -792,6 +917,22 @@ InstructionCost RISCVTTIImpl::getShuffleCost(
     case TTI::SK_PermuteSingleSrc: {
       if (Mask.size() >= 2) {
         MVT EltTp = LT.second.getVectorElementType();
+
+        // Try the vzip.vv cost first, otherwise model the shuffle as a
+        // vwaddu.vv/vwmaccu.vx sequence below if the element size < ELEN.
+        if (InstructionCost VZipCost =
+                getVZIPCost(Kind, DstTy, SrcTy, Mask, CostKind);
+            VZipCost.isValid())
+          return VZipCost;
+
+        unsigned Index;
+        if (ST->hasStdExtZvzip() && EltTp.getScalarSizeInBits() != 1 &&
+            ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 2, Index)) {
+          unsigned Opcode = Index == 0 ? RISCV::VUNZIPE_V : RISCV::VUNZIPO_V;
+          if (MVT CostVT = getZvzipVUNZIPCostVT(LT.second); CostVT.isValid())
+            return LT.first * getRISCVInstructionCost(Opcode, CostVT, CostKind);
+        }
+
         // If the size of the element is < ELEN then shuffles of interleaves and
         // deinterleaves of 2 vectors can be lowered into the following
         // sequences
@@ -813,6 +954,7 @@ InstructionCost RISCVTTIImpl::getShuffleCost(
                                                         LT.second, CostKind);
           }
         }
+
         int SubVectorSize;
         if (LT.second.getScalarSizeInBits() != 1 &&
             isRepeatedConcatMask(Mask, SubVectorSize)) {
@@ -861,6 +1003,10 @@ InstructionCost RISCVTTIImpl::getShuffleCost(
           SlideCost.isValid())
         return SlideCost;
 
+      if (InstructionCost VZipCost =
+              getVZIPCost(Kind, DstTy, SrcTy, Mask, CostKind);
+          VZipCost.isValid())
+        return VZipCost;
       // 2 x (vrgather + cost of generating the mask constant) + cost of mask
       // register for the second vrgather. We model this for an unknown
       // (shuffle) mask.
@@ -1571,6 +1717,27 @@ RISCVTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
       return LT.first * 8;
     break;
   }
+  case Intrinsic::minimum:
+  case Intrinsic::maximum: {
+    // Without Zfa, scalar fminimum/fmaximum are lowered to fmin/fmax plus a
+    // NaN check and select.
+    auto LT = getTypeLegalizationCost(RetTy);
+    if (!LT.second.isVector() && LT.second.isFloatingPoint() &&
+        !TLI->isOperationLegal(ISD::FMINIMUM, LT.second) &&
+        TLI->isOperationLegal(ISD::FMINIMUMNUM, LT.second)) {
+      Type *ScalarTy = RetTy->getScalarType();
+      InstructionCost Cost = 1;
+      if (!ICA.getFlags().noNaNs()) {
+        Type *CondTy = Type::getInt1Ty(RetTy->getContext());
+        Cost += getCmpSelInstrCost(Instruction::FCmp, ScalarTy, CondTy,
+                                   CmpInst::FCMP_UNO, CostKind) +
+                getCmpSelInstrCost(Instruction::Select, ScalarTy, CondTy,
+                                   CmpInst::BAD_FCMP_PREDICATE, CostKind);
+      }
+      return Cost * LT.first;
+    }
+    break;
+  }
   case Intrinsic::umin:
   case Intrinsic::umax:
   case Intrinsic::smin:
@@ -1973,13 +2140,13 @@ RISCVTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     if (!LT.second.isScalableVector())
       break;
     if (IsInterleave) {
-      if (std::optional<MVT> CostVT = getZvzipVZIPCostVT(LT.second))
+      if (MVT CostVT = getZvzipVZIPCostVT(LT.second); CostVT.isValid())
         return LT.first *
-               getRISCVInstructionCost(RISCV::VZIP_VV, *CostVT, CostKind);
-    } else if (std::optional<MVT> CostVT = getZvzipVUNZIPCostVT(LT.second)) {
+               getRISCVInstructionCost(RISCV::VZIP_VV, CostVT, CostKind);
+    } else if (MVT CostVT = getZvzipVUNZIPCostVT(LT.second); CostVT.isValid()) {
       return LT.first *
              getRISCVInstructionCost({RISCV::VUNZIPE_V, RISCV::VUNZIPO_V},
-                                     *CostVT, CostKind);
+                                     CostVT, CostKind);
     }
     break;
   }
@@ -2468,12 +2635,11 @@ InstructionCost RISCVTTIImpl::getExtendedReductionCost(
 
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(ValTy);
 
-  if (IsUnsigned && Opcode == Instruction::Add &&
-      LT.second.isFixedLengthVectorOf(MVT::i1)) {
-    // Represent vector_reduce_add(ZExt(<n x i1>)) as
-    // ZExtOrTrunc(ctpop(bitcast <n x i1> to in)).
-    return LT.first *
-           getRISCVInstructionCost(RISCV::VCPOP_M, LT.second, CostKind);
+  if (IsUnsigned && Opcode == Instruction::Add && LT.first == 1 &&
+      LT.second.isVectorOf(MVT::i1)) {
+    // Represent vector_reduce_add(ZExt(<i1 vector>)) as
+    // ZExtOrTrunc(ctpop(bitcast <i1 vector> to in)).
+    return getRISCVInstructionCost(RISCV::VCPOP_M, LT.second, CostKind);
   }
 
   if (ResTy->getScalarSizeInBits() != 2 * LT.second.getScalarSizeInBits())
@@ -2939,21 +3105,22 @@ RISCVTTIImpl::getCombinedArithmeticInstructionCost(
 InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
 
   // TODO: Handle more cost kinds.
   if (CostKind != TTI::TCK_RecipThroughput)
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
 
   if (isa<FixedVectorType>(Ty) && !ST->useRVVForFixedLengthVectors())
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
 
   // Skip if scalar size of Ty is bigger than ELEN.
   if (isa<VectorType>(Ty) && Ty->getScalarSizeInBits() > ST->getELen())
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
 
   if (std::optional<InstructionCost> CombinedCost =
           getCombinedArithmeticInstructionCost(Opcode, Ty, CostKind, Op1Info,
@@ -2966,6 +3133,9 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
 
   // TODO: Handle scalar type.
   if (!LT.second.isVector()) {
+    if (ISDOpcode == ISD::MUL && !ST->hasStdExtZmmul())
+      return TTI::TCC_Expensive * LT.first;
+
     static const CostTblEntry DivTbl[]{
         {ISD::UDIV, MVT::i32, TTI::TCC_Expensive},
         {ISD::UDIV, MVT::i64, TTI::TCC_Expensive},
@@ -2980,7 +3150,7 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
         return Entry->Cost * LT.first;
 
     return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
   }
 
   // f16 with zvfhmin and bf16 will be promoted to f32.
@@ -3007,7 +3177,8 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
 
   auto getConstantMatCost =
       [&](unsigned Operand, TTI::OperandValueInfo OpInfo) -> InstructionCost {
-    if (OpInfo.isUniform() && canSplatOperand(Opcode, Operand))
+    if (OpInfo.isUniform() &&
+        canSplatOperand(Opcode, Operand, Intrinsic::not_intrinsic))
       // Two sub-cases:
       // * Has a 5 bit immediate operand which can be splatted.
       // * Has a larger immediate which must be materialized in scalar register
@@ -3072,7 +3243,7 @@ InstructionCost RISCVTTIImpl::getArithmeticInstrCost(
     // differentiate them.
     return CastCost + ConstantMatCost +
            BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
-                                         Args, CtxI);
+                                         Args, CtxI, TLibInfo, Scalars);
   }
 
   InstructionCost InstrCost = getRISCVInstructionCost(Op, LT.second, CostKind);
@@ -3138,9 +3309,20 @@ void RISCVTTIImpl::getUnrollingPreferences(
   // TODO: More tuning on benchmarks and metrics with changes as needed
   //       would apply to all settings below to enable performance.
 
-
   if (ST->enableDefaultUnroll())
     return BasicTTIImplBase::getUnrollingPreferences(L, SE, UP, ORE);
+
+  // Unrolling an outer loop duplicates its inner loops while removing only
+  // the outer backedge. Use the smaller code-growth budget for these loops,
+  // even when aggressive full unrolling is enabled at O3.
+  if (!L->isInnermost()) {
+    UP.Threshold = std::min(UP.Threshold, UP.PartialThreshold);
+    // If the loop cannot be fully unrolled within that budget, do not
+    // partially unroll it either, as that would still duplicate the inner
+    // loops. Loops with an unknown trip count are left unchanged.
+    if (SE.getSmallConstantTripCount(L))
+      UP.PartialThreshold = 0;
+  }
 
   // Enable Upper bound unrolling universally, not dependent upon the conditions
   // below.
@@ -3651,7 +3833,8 @@ bool RISCVTTIImpl::shouldConsiderAddressTypePromotion(
   return Considerable;
 }
 
-bool RISCVTTIImpl::canSplatOperand(unsigned Opcode, int Operand) const {
+bool RISCVTTIImpl::canSplatOperand(unsigned Opcode, int Operand,
+                                   Intrinsic::ID IntrinsicID) const {
   switch (Opcode) {
   case Instruction::Add:
   case Instruction::Sub:
@@ -3675,6 +3858,29 @@ bool RISCVTTIImpl::canSplatOperand(unsigned Opcode, int Operand) const {
   case Instruction::SRem:
   case Instruction::Select:
     return Operand == 1;
+  case Instruction::Call:
+    switch (IntrinsicID) {
+    case Intrinsic::fma:
+    case Intrinsic::fmuladd:
+      return Operand == 0 || Operand == 1;
+    case Intrinsic::vp_udiv:
+    case Intrinsic::vp_sdiv:
+    case Intrinsic::vp_urem:
+    case Intrinsic::vp_srem:
+    case Intrinsic::ssub_sat:
+    case Intrinsic::usub_sat:
+      return Operand == 1;
+      // These intrinsics are commutative.
+    case Intrinsic::smin:
+    case Intrinsic::umin:
+    case Intrinsic::smax:
+    case Intrinsic::umax:
+    case Intrinsic::sadd_sat:
+    case Intrinsic::uadd_sat:
+      return Operand == 0 || Operand == 1;
+    default:
+      return false;
+    }
   default:
     return false;
   }
@@ -3684,35 +3890,12 @@ bool RISCVTTIImpl::canSplatOperand(Instruction *I, int Operand) const {
   if (!I->getType()->isVectorTy() || !ST->hasVInstructions())
     return false;
 
-  if (canSplatOperand(I->getOpcode(), Operand))
-    return true;
-
   auto *II = dyn_cast<IntrinsicInst>(I);
-  if (!II)
-    return false;
+  Intrinsic::ID IntrinsicID = Intrinsic::not_intrinsic;
+  if (II)
+    IntrinsicID = II->getIntrinsicID();
 
-  switch (II->getIntrinsicID()) {
-  case Intrinsic::fma:
-  case Intrinsic::fmuladd:
-    return Operand == 0 || Operand == 1;
-  case Intrinsic::vp_udiv:
-  case Intrinsic::vp_sdiv:
-  case Intrinsic::vp_urem:
-  case Intrinsic::vp_srem:
-  case Intrinsic::ssub_sat:
-  case Intrinsic::usub_sat:
-    return Operand == 1;
-    // These intrinsics are commutative.
-  case Intrinsic::smin:
-  case Intrinsic::umin:
-  case Intrinsic::smax:
-  case Intrinsic::umax:
-  case Intrinsic::sadd_sat:
-  case Intrinsic::uadd_sat:
-    return Operand == 0 || Operand == 1;
-  default:
-    return false;
-  }
+  return canSplatOperand(I->getOpcode(), Operand, IntrinsicID);
 }
 
 TargetTransformInfo::VectorInstrContext RISCVTTIImpl::getBuildVectorContextHint(
@@ -3735,7 +3918,8 @@ TargetTransformInfo::VectorInstrContext RISCVTTIImpl::getBuildVectorContextHint(
 
   if (all_of(UserOps,
              [this](const TargetTransformInfo::BuildVectorUseOp &UserOp) {
-               return canSplatOperand(UserOp.Opcode, UserOp.OperandIndex);
+               return canSplatOperand(UserOp.Opcode, UserOp.OperandIndex,
+                                      UserOp.IntrinsicID);
              }))
     return VectorInstrContext::SplatOpFolded;
 

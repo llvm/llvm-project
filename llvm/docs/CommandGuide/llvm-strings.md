@@ -12,8 +12,9 @@
 {program}`llvm-strings` is a tool intended as a drop-in replacement for GNU's
 {program}`strings`, which looks for printable strings in files and writes them
 to the standard output stream. A printable string is any sequence of four (by
-default) or more printable ASCII characters. The end of the file, or any other
-byte, terminates the current sequence.
+default) or more printable characters. A printable character is tab, or any
+character that is not a control character. The end of the file, or any
+unprintable byte sequence, terminates the current sequence.
 
 {program}`llvm-strings` looks for strings in each `input` file specified.
 Unlike GNU {program}`strings` it looks in the entire input file, regardless of
@@ -40,8 +41,22 @@ Silently ignored. Present for GNU {program}`strings` compatibility.
 :::
 
 :::{option} --bytes=<length>, -n
-Set the minimum number of printable ASCII characters required for a sequence of
-bytes to be considered a string. The default value is 4.
+Set the minimum number of printable characters required for a sequence to be
+considered a string. The default value is 4.
+
+The option name `--bytes` dates back to when only single-byte characters were
+supported. Despite the name, the option value always specifies the number of
+characters.
+:::
+
+:::{option} --encoding=<encoding>, -e
+Specifies the encoding of the input file. Valid arguments are:
+- `s` (ASCII)
+- `S` (current locale's character set)
+- `utf8` (UTF-8)
+The default is `--encoding=S`, unless a {option}`--unicode` value other than
+`--unicode=default/locale` is used, in which case the default is
+`--encoding=utf8`.
 :::
 
 :::{option} --help, -h
@@ -100,6 +115,20 @@ $ llvm-strings -t x test.o
     258 test.cpp
     261 main
 ```
+:::
+
+:::{option} --unicode=<unicode>, -U
+Specifies how non-ASCII characters are handled. Valid arguments are:
+- `d`/`default`
+- `utf8` (UTF-8)
+- `i`/`invalid` (only ASCII characters are considered printable)
+- `l`/`locale` (current locale's character set)
+- `e`/`escape` (code point printed in `\u00a0` notation)
+- `x`/`hex` (UTF-8 byte representation printed in `<0xc2a0>` notation)
+- `h`/`highlight` (as `escape`, but highlighted)
+
+The default, or `--unicode=default`, is `--unicode=locale` if
+{option}`--encoding=S` is used, otherwise `--unicode=utf8`.
 :::
 
 :::{option} --version
