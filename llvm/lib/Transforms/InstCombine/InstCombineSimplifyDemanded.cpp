@@ -709,7 +709,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
       if (I->hasOneUse()) {
         Instruction *Inst = I->user_back();
         if (Inst->getOpcode() == BinaryOperator::Or) {
-          if (auto Opt = convertOrOfShiftsToFunnelShift(*Inst)) {
+          if (auto Opt =
+                  convertOrOfShiftsToFunnelShift(*Inst, /*DropFlags=*/false)) {
             auto [IID, FShiftArgs] = *Opt;
             if ((IID == Intrinsic::fshl || IID == Intrinsic::fshr) &&
                 FShiftArgs[0] == FShiftArgs[1]) {
@@ -791,7 +792,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
       if (I->hasOneUse()) {
         Instruction *Inst = I->user_back();
         if (Inst->getOpcode() == BinaryOperator::Or) {
-          if (auto Opt = convertOrOfShiftsToFunnelShift(*Inst)) {
+          if (auto Opt =
+                  convertOrOfShiftsToFunnelShift(*Inst, /*DropFlags=*/false)) {
             auto [IID, FShiftArgs] = *Opt;
             if ((IID == Intrinsic::fshl || IID == Intrinsic::fshr) &&
                 FShiftArgs[0] == FShiftArgs[1]) {

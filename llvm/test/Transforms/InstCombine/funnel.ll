@@ -661,3 +661,41 @@ define i16 @fshl_concat_vector_may_produce_poison(i4 %x, i12 %y) {
   %yx = or disjoint i16 %sly, %zext.x
   ret i16 %yx
 }
+
+; Checking for the concat pattern from SimplifyDemandedBits must not drop the
+; flags of the reused or. That made InstCombine loop forever (#247860).
+; The fshl is only formed in a second iteration, after %xor is sunk above %or,
+; so the fixpoint check is disabled.
+
+define i128 @fshl_concat_demanded_bits_no_flag_drop(i64 %a, i64 %b, i1 %c) "instcombine-no-verify-fixpoint" {
+; CHECK-LABEL: @fshl_concat_demanded_bits_no_flag_drop(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[USE:%.*]], label [[EXIT:%.*]]
+; CHECK:       use:
+; CHECK-NEXT:    [[ZB:%.*]] = zext i64 [[B:%.*]] to i128
+; CHECK-NEXT:    [[ZA:%.*]] = zext i64 [[A:%.*]] to i128
+; CHECK-NEXT:    [[SA:%.*]] = shl nuw i128 [[ZA]], 64
+; CHECK-NEXT:    [[XOR:%.*]] = or disjoint i128 [[SA]], [[ZB]]
+; CHECK-NEXT:    [[SB:%.*]] = shl nuw i128 [[ZB]], 64
+; CHECK-NEXT:    [[OR:%.*]] = or disjoint i128 [[SB]], [[ZA]]
+; CHECK-NEXT:    [[AND:%.*]] = and i128 [[XOR]], [[OR]]
+; CHECK-NEXT:    ret i128 [[AND]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i128 0
+;
+entry:
+  %za = zext i64 %a to i128
+  %zb = zext i64 %b to i128
+  %sb = shl i128 %zb, 64
+  %or = or i128 %za, %sb
+  %sa = shl i128 %za, 64
+  %xor = xor i128 %zb, %sa
+  br i1 %c, label %use, label %exit
+
+use:
+  %and = and i128 %xor, %or
+  ret i128 %and
+
+exit:
+  ret i128 0
+}

@@ -3025,7 +3025,8 @@ Instruction *InstCombinerImpl::matchBSwapOrBitReverse(Instruction &I,
 }
 
 std::optional<std::pair<Intrinsic::ID, SmallVector<Value *, 3>>>
-InstCombinerImpl::convertOrOfShiftsToFunnelShift(Instruction &Or) {
+InstCombinerImpl::convertOrOfShiftsToFunnelShift(Instruction &Or,
+                                                 bool DropFlags) {
   // TODO: Can we reduce the code duplication between this and the related
   // rotate matching code under visitSelect and visitTrunc?
   assert(Or.getOpcode() == BinaryOperator::Or && "Expecting or instruction");
@@ -3204,10 +3205,12 @@ InstCombinerImpl::convertOrOfShiftsToFunnelShift(Instruction &Or) {
 
       // We cannot reuse the result if it may produce poison.
       // Drop poison generating flags in the expression tree.
-      // Or
-      cast<Instruction>(U)->dropPoisonGeneratingFlags();
-      // Shl
-      cast<Instruction>(X)->dropPoisonGeneratingFlags();
+      if (DropFlags) {
+        // Or
+        cast<Instruction>(U)->dropPoisonGeneratingFlags();
+        // Shl
+        cast<Instruction>(X)->dropPoisonGeneratingFlags();
+      }
 
       FShiftArgs = {U, U, ConstantInt::get(Or0->getType(), *ZextHighShlAmt)};
       break;
@@ -3223,7 +3226,7 @@ InstCombinerImpl::convertOrOfShiftsToFunnelShift(Instruction &Or) {
 
 /// Match UB-safe variants of the funnel shift intrinsic.
 static Instruction *matchFunnelShift(Instruction &Or, InstCombinerImpl &IC) {
-  if (auto Opt = IC.convertOrOfShiftsToFunnelShift(Or)) {
+  if (auto Opt = IC.convertOrOfShiftsToFunnelShift(Or, /*DropFlags=*/true)) {
     auto [IID, FShiftArgs] = *Opt;
     Function *F =
         Intrinsic::getOrInsertDeclaration(Or.getModule(), IID, Or.getType());

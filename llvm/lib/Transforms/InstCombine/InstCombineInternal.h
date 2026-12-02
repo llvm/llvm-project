@@ -220,8 +220,12 @@ public:
   bool fmulByZeroIsZero(Value *MulVal, FastMathFlags FMF,
                         const Instruction *CtxI) const;
 
+  /// Match an or that can be converted to a funnel shift. The or concat
+  /// pattern reuses another or, whose poison-generating flags must be dropped
+  /// before the result is used. Only drop them if \p DropFlags is true, so
+  /// that callers that just check for the pattern do not modify the IR.
   std::optional<std::pair<Intrinsic::ID, SmallVector<Value *, 3>>>
-  convertOrOfShiftsToFunnelShift(Instruction &Or);
+  convertOrOfShiftsToFunnelShift(Instruction &Or, bool DropFlags);
 
 private:
   bool annotateAnyAllocSite(CallBase &Call, const TargetLibraryInfo *TLI);
