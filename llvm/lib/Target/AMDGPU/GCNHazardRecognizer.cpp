@@ -4685,8 +4685,8 @@ bool GCNHazardRecognizer::fixTDMContextSaveHazard(MachineInstr *MI) {
   // The V_NOP has to be the very next instruction that issues, also when
   // that would be another tensor instruction, a branch or s_endpgm.
   MachineBasicBlock *MBB = MI->getParent();
-  MachineBasicBlock::iterator NextI =
-      skipMetaInstructionsForward(std::next(MI->getIterator()), MBB->end());
+  auto NextI = skipMetaInstructionsForward(
+      std::next(MachineBasicBlock::iterator(MI)), MBB->end());
   if (NextI != MBB->end() && NextI->getOpcode() == AMDGPU::V_NOP_e32)
     return false;
 
