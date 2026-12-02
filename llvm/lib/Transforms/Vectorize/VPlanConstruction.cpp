@@ -1306,10 +1306,8 @@ void VPlanTransforms::handleCountableEarlyExits(VPlan &Plan,
 
   // A countable early exit requires a scalar epilogue. If the middle block
   // still has a branch to the scalar preheader, force it to always be taken.
-  if (EpilogueAllowed) {
-    [[maybe_unused]] bool Forced = vputils::forceScalarEpilogue(*MiddleVPBB);
-    assert(Forced && "failed to force the scalar epilogue");
-  }
+  if (EpilogueAllowed)
+    vputils::forceScalarEpilogue(*MiddleVPBB);
 
   // Disconnect countable early exits from the loop, leaving it with a single
   // exit from the latch. Countable early exits are left for a scalar epilog.

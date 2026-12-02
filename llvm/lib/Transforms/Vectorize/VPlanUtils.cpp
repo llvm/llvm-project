@@ -693,12 +693,15 @@ vputils::getEarlyExits(const VPlan &Plan, const VPBlockBase *MiddleVPBB) {
   return Exits;
 }
 
-bool vputils::forceScalarEpilogue(VPBasicBlock &MiddleVPBB) {
+void vputils::forceScalarEpilogue(VPBasicBlock &MiddleVPBB) {
   VPlan &Plan = *MiddleVPBB.getPlan();
-  // A single successor is either the scalar preheader, in which case the scalar
-  // epilogue is already forced, or the exit block, which cannot be retargeted.
-  if (MiddleVPBB.getNumSuccessors() == 1)
-    return MiddleVPBB.getSingleSuccessor() == Plan.getScalarPreheader();
+  // A single successor must already be the scalar preheader, in which case the
+  // scalar epilogue is already forced.
+  if (MiddleVPBB.getNumSuccessors() == 1) {
+    assert(MiddleVPBB.getSingleSuccessor() == Plan.getScalarPreheader() &&
+           "failed to force the scalar epilogue");
+    return;
+  }
 
   assert(MiddleVPBB.getNumSuccessors() == 2 && "must have 2 successors");
   assert(MiddleVPBB.getSuccessors()[1] == Plan.getScalarPreheader() &&
@@ -707,7 +710,6 @@ bool vputils::forceScalarEpilogue(VPBasicBlock &MiddleVPBB) {
   assert(BranchOnCond->getOpcode() == VPInstruction::BranchOnCond &&
          "middle block must be terminated by branch-on-cond");
   BranchOnCond->setOperand(0, Plan.getFalse());
-  return true;
 }
 
 VPScalarIVStepsRecipe *vputils::createScalarIVSteps(
