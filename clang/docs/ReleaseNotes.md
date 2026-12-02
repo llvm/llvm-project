@@ -124,6 +124,15 @@ features cannot lower the translation-unit ABI level;
   floating-point fields in floating-point registers.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH39500) (#GH214840)
 
+- `-fpack-struct` without a value now packs every struct, union and class,
+  as if declared with `__attribute__((packed))`, and `#pragma pack` has no
+  effect, matching GCC. It was previously the same as `-fpack-struct=1`, which
+  only limits the alignment of each field. This changes the layout of a field
+  with an `aligned` attribute, and on SPARC64 how structs are passed. Taking
+  the address of a member of such a struct now triggers
+  `-Waddress-of-packed-member`, which is on by default, so builds with
+  `-Werror` can break.
+
 - On MIPS, a `_Complex` value with an integer element type is now returned packed
   into a single integer register when it fits in one, matching GCC. A `_Complex char` or
   `_Complex short`, and on N32/N64 also a `_Complex int`, is no longer returned
@@ -1009,8 +1018,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `-print-dependency-directives-minimized-source` output for object-like macros starting with '(' so that it is not incorrectly turned into a function-like macro.
 - Fixed an exponential time-increase bug when collecting argument dependent lookup candidates when the same type is used several times at each level.
 - Fixed conversion to a C23 enumeration with an underlying type of `bool`, which truncated the value instead of converting it like `bool` (e.g. `(enum E : bool)2` was 0 instead of 1). This also affected compound assignment and increment. (#GH241289)
+- Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
+- Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
 
 #### Bug Fixes to Compiler Builtins
+
+- Masked vector memory builtins now reject pointer arguments such as `void *`
+  and `int **` whose pointee types are not valid extended-vector element
+  types. (#GH246852)
 
 - Dropped invalid ``constexpr`` specifier from ``__builtin_assume_separate_storage``, which is not supported in constexpr evaluation. (#GH225335)
 - Fixed a crash when classifying a call to a builtin with dependent arguments,
@@ -1198,6 +1213,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - A workaround that was introduced to fix an issue with the `<format>` header present in some versions of
   libstdc++15 has been extended to support preprocessed input. Previously, splitting the preprocessing and
   compilation step would result in the fix not being applied. (#GH160314)
+
+- Fixed a bogus "deduced type depends on itself" error when a variable template
+  specialization with a deduced type was first referenced in `decltype`. (#GH214477)
 
 - A defaulted copy or move assignment operator for a union was left with an
   empty body and copied nothing when the operator was actually called, for
@@ -1474,6 +1492,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   - `__builtin_amdgcn_fcmp`
   - `__builtin_amdgcn_fcmpf`
 
+- Removed support for the `r600` target (TeraScale GPUs), including the
+  `__R600__` predefined macro and the `__builtin_r600_*` builtins.
+
 #### BPF Support
 
 - Added `-mcpu=v5` and the `__BPF_FEATURE_HMUL` predefined macro for unsigned
@@ -1687,6 +1708,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Recognize `.mts` and `.cts` files as TypeScript, including in
   `git-clang-format` and `clang-format-diff.py`. The latter also now includes
   `.mjs` and `.cjs` files by default.
+- Add `NonAnonymous` option to `NamespaceIndentation` to indent declarations inside
+  named namespaces while leaving anonymous namespaces unindented.
 
 ### libclang
 
@@ -1787,6 +1810,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 ### OpenMP Support
 
+- Fixed a device compilation assertion failure when compiling OpenMP `target`
+  regions for an offload target with `-fopenmp-enable-irbuilder`, caused by
+  duplicate host offload metadata. (#GH242591)
 - Added the `ompx_fast_fp_atomics` (alias `ompx_unsafe_fp_atomics`) and
   `ompx_safe_fp_atomics` hints for the `atomic` construct. They override
   `-f[no-]atomic-ignore-denormal-mode` (`-m[no-]unsafe-fp-atomics`) for a
