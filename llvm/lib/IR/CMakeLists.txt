@@ -51,7 +51,6 @@ add_llvm_component_library(LLVMCore
   Instruction.cpp
   Instructions.cpp
   IntrinsicInst.cpp
-  PISAIntrinsicUtils.cpp
   LLVMContext.cpp
   LLVMContextImpl.cpp
   LLVMRemarkStreamer.cpp
@@ -71,6 +70,7 @@ add_llvm_component_library(LLVMCore
   PassManager.cpp
   PassRegistry.cpp
   PassTimingInfo.cpp
+  PISAIntrinsicUtils.cpp
   PrintPasses.cpp
   ProfDataUtils.cpp
   SafepointIRVerifier.cpp
