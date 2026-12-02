@@ -59,7 +59,7 @@ class TestDAP_runInTerminal(DAPTestCaseBase):
         self.assertIn("bar", frame.evaluate("foo").body.result)
 
         if sys.platform == "win32":
-            self.assertIn('"1"', frame.evaluate("nodebugheap").result)
+            self.assertIn('"1"', frame.evaluate("nodebugheap").body.result)
 
         session.continue_to_exit()
 
