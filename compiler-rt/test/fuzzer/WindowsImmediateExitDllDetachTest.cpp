@@ -34,11 +34,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *, size_t) {
     fflush(stderr);
     abort();
   }
-#ifdef EXIT_IN_TARGET
+#  ifdef EXIT_IN_TARGET
   exit(0);
-#else
+#  else
   for (;;)
     Sleep(100);
-#endif
+#  endif
 }
 #endif
