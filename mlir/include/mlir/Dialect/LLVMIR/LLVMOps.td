@@ -159,15 +159,15 @@ def LLVM_SubOp : LLVM_IntArithmeticOpWithOverflowFlag<"sub", "Sub", [Pure]>;
 def LLVM_MulOp : LLVM_IntArithmeticOpWithOverflowFlag<"mul", "Mul",
     [Commutative, Pure]>;
 def LLVM_UDivOp : LLVM_IntArithmeticOpWithExactFlag<"udiv", "UDiv",
-    [DeclareOpInterfaceMethods<ConditionallySpeculatable, ["getSpeculatability"]>]>;
+    [DeclareOpInterfaceMethods<ConditionallySpeculatable>]>;
 def LLVM_SDivOp : LLVM_IntArithmeticOpWithExactFlag<"sdiv", "SDiv",
-    [DeclareOpInterfaceMethods<ConditionallySpeculatable, ["getSpeculatability"]>]>;
+    [DeclareOpInterfaceMethods<ConditionallySpeculatable>]>;
 def LLVM_URemOp : LLVM_IntArithmeticOp<
     "urem", "URem",
-    [DeclareOpInterfaceMethods<ConditionallySpeculatable, ["getSpeculatability"]>]>;
+    [DeclareOpInterfaceMethods<ConditionallySpeculatable>]>;
 def LLVM_SRemOp : LLVM_IntArithmeticOp<
     "srem", "SRem",
-    [DeclareOpInterfaceMethods<ConditionallySpeculatable, ["getSpeculatability"]>]>;
+    [DeclareOpInterfaceMethods<ConditionallySpeculatable>]>;
 def LLVM_AndOp : LLVM_IntArithmeticOp<"and", "And", [Pure]>;
 def LLVM_OrOp : LLVM_IntArithmeticOpWithDisjointFlag<"or", "Or", [Pure]> {
   let hasFolder = 1;
