@@ -24,6 +24,11 @@
 #include "sanitizer_common/sanitizer_libc.h"
 #include "sanitizer_common/sanitizer_stackdepotbase.h"
 
+#if SANITIZER_LINUX
+#  include <sys/wait.h>
+#  include <unistd.h>
+#endif
+
 namespace __sanitizer {
 
 class StackDepotTest : public testing::Test {
@@ -124,19 +129,21 @@ TEST_F(StackDepotTest, PrintNoLock) {
   }
 }
 
-// All values share bucket 0. While `hold` is set, store() does not return, so
+// A value is its own hash. While `hold` is set, store() does not return, so
 // that a test knows that a thread holds the lock of that bucket.
-struct OneBucketNode {
+struct HoldingNode {
   using args_type = u32;
   using hash_type = u32;
   using handle_type = void;
-  using Depot = StackDepotBase<OneBucketNode, 1, 4>;
+  static constexpr u32 kTabSizeLog = 8;
+  static constexpr u32 kTabSize = 1 << kTabSizeLog;
+  using Depot = StackDepotBase<HoldingNode, 1, kTabSizeLog>;
 
   u32 value;
   u32 link;
 
-  static hash_type hash(u32) { return 0; }
-  static bool is_valid(u32 v) { return v; }
+  static hash_type hash(u32 v) { return v; }
+  static bool is_valid(u32) { return true; }
   static uptr allocated() { return 0; }
   bool eq(hash_type, u32 v) const { return v == value; }
   u32 load(u32) const { return value; }
@@ -155,19 +162,22 @@ struct OneBucketNode {
   static u32 Lockers(const Depot& depot);
 };
 
-std::atomic<bool> OneBucketNode::hold;
-std::atomic<bool> OneBucketNode::in_store;
+std::atomic<bool> HoldingNode::hold;
+std::atomic<bool> HoldingNode::in_store;
 
-bool OneBucketNode::IsLocked(const Depot& depot, uptr bucket) {
+bool HoldingNode::IsLocked(const Depot& depot, uptr bucket) {
   return atomic_load_relaxed(&depot.tab[bucket]) & Depot::kLockMask;
 }
 
-void OneBucketNode::Lock(Depot& depot, uptr bucket) {
+void HoldingNode::Lock(Depot& depot, uptr bucket) {
   Depot::lock(&depot.tab[bucket]);
 }
 
-u32 OneBucketNode::Lockers(const Depot& depot) {
-  return atomic_load_relaxed(&depot.n_lockers);
+u32 HoldingNode::Lockers(const Depot& depot) {
+  u32 n = 0;
+  for (auto& row : depot.n_lockers)
+    for (auto& count : row) n += atomic_load_relaxed(&count);
+  return n;
 }
 
 // These tests call the fork hooks as a child would, without forking.
@@ -176,10 +186,10 @@ class StackDepotBaseForkTest : public testing::Test {
   void TearDown() override { depot.TestOnlyUnmap(); }
 
   std::thread PutAndHoldLock(u32 value) {
-    OneBucketNode::in_store = false;
-    OneBucketNode::hold = true;
+    HoldingNode::in_store = false;
+    HoldingNode::hold = true;
     std::thread thread([value] { depot.Put(value); });
-    while (!OneBucketNode::in_store) std::this_thread::yield();
+    while (!HoldingNode::in_store) std::this_thread::yield();
     return thread;
   }
 
@@ -188,39 +198,50 @@ class StackDepotBaseForkTest : public testing::Test {
     depot.UnlockAfterFork(/*fork_child=*/true);
   }
 
-  static OneBucketNode::Depot depot;
+  static HoldingNode::Depot depot;
 };
 
-OneBucketNode::Depot StackDepotBaseForkTest::depot;
+HoldingNode::Depot StackDepotBaseForkTest::depot;
 
 TEST_F(StackDepotBaseForkTest, UnlocksBucketOfInsertionInProgress) {
-  std::thread thread = PutAndHoldLock(1);
-  EXPECT_TRUE(OneBucketNode::IsLocked(depot, 0));
-  RunForkHooksOfChild();
-  EXPECT_FALSE(OneBucketNode::IsLocked(depot, 0));
-  // The interrupted Put may go on in the child (fork from a signal handler).
-  OneBucketNode::hold = false;
-  thread.join();
-  EXPECT_EQ(0u, OneBucketNode::Lockers(depot));
+  for (u32 bucket : {0u, 101u, HoldingNode::kTabSize - 1}) {
+    std::thread thread = PutAndHoldLock(bucket);
+    EXPECT_TRUE(HoldingNode::IsLocked(depot, bucket));
+    RunForkHooksOfChild();
+    EXPECT_FALSE(HoldingNode::IsLocked(depot, bucket));
+    // The interrupted Put may go on in the child (fork from a signal handler).
+    HoldingNode::hold = false;
+    thread.join();
+    EXPECT_EQ(0u, HoldingNode::Lockers(depot));
+  }
 }
 
-#if SANITIZER_LINUX
+#if SANITIZER_LINUX && !SANITIZER_ANDROID
 TEST_F(StackDepotBaseForkTest, SkipsTableIfNoInsertionInProgress) {
   // The second thread waits for the lock and then finds the value, so both ways
   // out of the locked part of Put are taken.
   std::thread inserts = PutAndHoldLock(1);
   std::thread finds([] { depot.Put(1); });
-  while (OneBucketNode::Lockers(depot) != 2) std::this_thread::yield();
-  OneBucketNode::hold = false;
+  while (HoldingNode::Lockers(depot) != 2) std::this_thread::yield();
+  HoldingNode::hold = false;
   inserts.join();
   finds.join();
   EXPECT_EQ(1u, depot.GetStats().n_uniq_ids);
   // A lock that no Put has taken shows whether the table is walked.
-  OneBucketNode::Lock(depot, 1);
+  HoldingNode::Lock(depot, 1);
   RunForkHooksOfChild();
-  EXPECT_TRUE(OneBucketNode::IsLocked(depot, 1));
+  EXPECT_TRUE(HoldingNode::IsLocked(depot, 1));
 }
-#endif  // SANITIZER_LINUX
+
+TEST_F(StackDepotBaseForkTest, SkipsOtherPartsOfTable) {
+  HoldingNode::Lock(depot, HoldingNode::kTabSize - 1);
+  std::thread thread = PutAndHoldLock(0);
+  RunForkHooksOfChild();
+  EXPECT_TRUE(HoldingNode::IsLocked(depot, HoldingNode::kTabSize - 1));
+  HoldingNode::hold = false;
+  thread.join();
+}
+#endif  // SANITIZER_LINUX && !SANITIZER_ANDROID
 
 static struct StackDepotBenchmarkParams {
   int UniqueStacksPerThread;
@@ -301,5 +322,42 @@ TEST_P(StackDepotBenchmark, DISABLED_Benchmark) {
 INSTANTIATE_TEST_SUITE_P(StackDepotBenchmarkSuite, StackDepotBenchmark,
                          testing::ValuesIn(params),
                          PrintStackDepotBenchmarkParams);
+
+#if SANITIZER_LINUX
+class StackDepotForkBenchmark : public StackDepotTest,
+                                public testing::WithParamInterface<int> {};
+
+// Forks while the given number of threads insert new stacks. Usage as above.
+TEST_P(StackDepotForkBenchmark, DISABLED_Benchmark) {
+  constexpr uptr kForks = 1000;
+  constexpr uptr kStacksPerFork = 50;
+  std::atomic<uptr> forks = {};
+
+  auto thread = [&](uptr idx) {
+    for (uptr i = 0; i < kForks * kStacksPerFork; ++i) {
+      while (i / kStacksPerFork >= forks) std::this_thread::yield();
+      uptr frames[] = {idx, i};
+      StackDepotPut(StackTrace(frames, ARRAY_SIZE(frames)));
+    }
+  };
+
+  std::vector<std::thread> threads;
+  for (int i = 0; i < GetParam(); ++i) threads.emplace_back(thread, i);
+  while (forks < kForks) {
+    StackDepotLockBeforeFork();
+    forks++;  // Let the threads insert during the fork.
+    pid_t pid = fork();
+    StackDepotUnlockAfterFork(/*fork_child=*/pid == 0);
+    if (pid == 0)
+      _exit(0);
+    EXPECT_GT(waitpid(pid, nullptr, 0), 0);
+  }
+  for (auto& t : threads) t.join();
+}
+
+INSTANTIATE_TEST_SUITE_P(StackDepotForkBenchmarkSuite, StackDepotForkBenchmark,
+                         testing::Values(0, 1, 4, 16),
+                         testing::PrintToStringParamName());
+#endif  // SANITIZER_LINUX
 
 }  // namespace __sanitizer
