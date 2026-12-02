@@ -444,13 +444,11 @@ define <4 x float> @f16_zero_upper(<2 x double> %a) #0 {
 ; SSE-LABEL: f16_zero_upper:
 ; SSE:       # %bb.0:
 ; SSE-NEXT:    cvtpd2ps %xmm0, %xmm0
-; SSE-NEXT:    movq {{.*#+}} xmm0 = xmm0[0],zero
 ; SSE-NEXT:    ret{{[l|q]}}
 ;
 ; AVX-LABEL: f16_zero_upper:
 ; AVX:       # %bb.0:
 ; AVX-NEXT:    vcvtpd2ps %xmm0, %xmm0
-; AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; AVX-NEXT:    ret{{[l|q]}}
   %c = tail call <2 x float> @llvm.experimental.constrained.fptrunc.v2f32.v2f64(<2 x double> %a, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
   %r = shufflevector <2 x float> %c, <2 x float> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>

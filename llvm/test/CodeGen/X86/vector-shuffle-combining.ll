@@ -3965,7 +3965,6 @@ define <4 x i32> @vzext_movl_pcmpne_fptosi_v2f64(<2 x double> %a, <2 x double> %
 ; SSE-NEXT:    pcmpeqd %xmm0, %xmm1
 ; SSE-NEXT:    pcmpeqd %xmm0, %xmm0
 ; SSE-NEXT:    pxor %xmm1, %xmm0
-; SSE-NEXT:    movq {{.*#+}} xmm0 = xmm0[0],zero
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: vzext_movl_pcmpne_fptosi_v2f64:
@@ -3975,7 +3974,6 @@ define <4 x i32> @vzext_movl_pcmpne_fptosi_v2f64(<2 x double> %a, <2 x double> %
 ; AVX-NEXT:    vpcmpeqd %xmm1, %xmm0, %xmm0
 ; AVX-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
 ; AVX-NEXT:    vpxor %xmm1, %xmm0, %xmm0
-; AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; AVX-NEXT:    retq
   %ca = fptosi <2 x double> %a to <2 x i32>
   %cb = fptosi <2 x double> %b to <2 x i32>

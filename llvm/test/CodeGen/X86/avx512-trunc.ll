@@ -204,8 +204,6 @@ define <8 x i16> @ssat_trunc_qw_128_upper_zero(<2 x i64> %a) #0 {
 ; SKX-LABEL: ssat_trunc_qw_128_upper_zero:
 ; SKX:       ## %bb.0:
 ; SKX-NEXT:    vpmovsqw %xmm0, %xmm0
-; SKX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; SKX-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
 ; SKX-NEXT:    retq
   %lo = tail call <2 x i64> @llvm.smax.v2i64(<2 x i64> %a, <2 x i64> splat (i64 -32768))
   %hi = tail call <2 x i64> @llvm.smin.v2i64(<2 x i64> %lo, <2 x i64> splat (i64 32767))
@@ -227,8 +225,6 @@ define <8 x i16> @usat_trunc_qw_128_upper_zero(<2 x i64> %a) #0 {
 ; SKX-LABEL: usat_trunc_qw_128_upper_zero:
 ; SKX:       ## %bb.0:
 ; SKX-NEXT:    vpmovusqw %xmm0, %xmm0
-; SKX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; SKX-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
 ; SKX-NEXT:    retq
   %m = tail call <2 x i64> @llvm.umin.v2i64(<2 x i64> %a, <2 x i64> splat (i64 65535))
   %t = trunc nuw <2 x i64> %m to <2 x i16>

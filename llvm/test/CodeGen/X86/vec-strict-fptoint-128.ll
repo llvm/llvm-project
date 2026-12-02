@@ -3490,7 +3490,6 @@ define <4 x i32> @strict_vector_fptoui_v2f64_to_v2i32_zero_upper(<2 x double> %a
 ; AVX512VL-LABEL: strict_vector_fptoui_v2f64_to_v2i32_zero_upper:
 ; AVX512VL:       # %bb.0:
 ; AVX512VL-NEXT:    vcvttpd2udq %xmm0, %xmm0
-; AVX512VL-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; AVX512VL-NEXT:    ret{{[l|q]}}
 ;
 ; AVX512DQ-LABEL: strict_vector_fptoui_v2f64_to_v2i32_zero_upper:
@@ -3504,7 +3503,6 @@ define <4 x i32> @strict_vector_fptoui_v2f64_to_v2i32_zero_upper(<2 x double> %a
 ; AVX512VLDQ-LABEL: strict_vector_fptoui_v2f64_to_v2i32_zero_upper:
 ; AVX512VLDQ:       # %bb.0:
 ; AVX512VLDQ-NEXT:    vcvttpd2udq %xmm0, %xmm0
-; AVX512VLDQ-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; AVX512VLDQ-NEXT:    ret{{[l|q]}}
   %c = tail call <2 x i32> @llvm.experimental.constrained.fptoui.v2i32.v2f64(<2 x double> %a, metadata !"fpexcept.strict") #0
   %r = shufflevector <2 x i32> %c, <2 x i32> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>

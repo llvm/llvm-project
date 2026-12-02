@@ -1618,7 +1618,6 @@ define <4 x float> @sitofp_v2i64_v2f32_zero_upper(<2 x i64> %x) nounwind #0 {
 ; AVX512DQVL-LABEL: sitofp_v2i64_v2f32_zero_upper:
 ; AVX512DQVL:       # %bb.0:
 ; AVX512DQVL-NEXT:    vcvtqq2ps %xmm0, %xmm0
-; AVX512DQVL-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; AVX512DQVL-NEXT:    ret{{[l|q]}}
   %c = tail call <2 x float> @llvm.experimental.constrained.sitofp.v2f32.v2i64(<2 x i64> %x, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
   %r = shufflevector <2 x float> %c, <2 x float> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
@@ -1856,7 +1855,6 @@ define <4 x float> @uitofp_v2i64_v2f32_zero_upper(<2 x i64> %x) #0 {
 ; AVX512DQVL-LABEL: uitofp_v2i64_v2f32_zero_upper:
 ; AVX512DQVL:       # %bb.0:
 ; AVX512DQVL-NEXT:    vcvtuqq2ps %xmm0, %xmm0
-; AVX512DQVL-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; AVX512DQVL-NEXT:    ret{{[l|q]}}
   %c = tail call <2 x float> @llvm.experimental.constrained.uitofp.v2f32.v2i64(<2 x i64> %x, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
   %r = shufflevector <2 x float> %c, <2 x float> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
