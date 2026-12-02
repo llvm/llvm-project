@@ -617,15 +617,17 @@ struct Allocator {
     CHECK_LE(user_end, alloc_end);
     uptr chunk_beg = user_beg - kChunkHeaderSize;
     AsanChunk* m = reinterpret_cast<AsanChunk*>(chunk_beg);
+    CHECK(size);
+    // Write to the header before setting the bit-fields, which read it. A new
+    // page that is read first faults twice. The StackDepotPut() call keeps the
+    // compiler from moving the read up.
+    m->SetUsedSize(size);
+    m->SetAllocContext(t ? t->tid() : kMainTid, StackDepotPut(*stack));
     m->alloc_type = alloc_type;
 #if SANITIZER_WINDOWS
     m->from_zero_alloc = upgraded_from_zero;
 #endif
-    CHECK(size);
-    m->SetUsedSize(size);
     m->user_requested_alignment_log = user_requested_alignment_log;
-
-    m->SetAllocContext(t ? t->tid() : kMainTid, StackDepotPut(*stack));
 
     if (!from_primary || *(u8*)MEM_TO_SHADOW((uptr)allocated) == 0) {
       // The allocator provides an unpoisoned chunk. This is possible for the
