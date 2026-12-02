@@ -1248,11 +1248,22 @@ KnownFPClass KnownFPClass::cospi(const KnownFPClass &KnownSrc,
   return Known;
 }
 
-KnownFPClass KnownFPClass::tan(const KnownFPClass &KnownSrc) {
+KnownFPClass KnownFPClass::tan(const KnownFPClass &KnownSrc,
+                               const fltSemantics &Flt) {
   KnownFPClass Known;
 
-  // tan never returns Inf (tan(+-Inf) = NaN; tan(finite) = finite).
-  Known.knownNot(fcInf);
+  if (&Flt == &APFloat::IEEEhalf()) {
+    // tan(+177.5) == -66347.418, which overflows for ieee_binary16. No other
+    // input overflows.
+    if (KnownSrc.isKnownNever(fcPosNormal))
+      Known.knownNot(fcNegInf);
+    if (KnownSrc.isKnownNever(fcNegNormal))
+      Known.knownNot(fcPosInf);
+  } else {
+    // TODO: We have not proven that tan(x) will never overflow to infinity for
+    // x86_fp80 and fp128, although it probably does not.
+    Known.knownNot(fcInf);
+  }
 
   Known.propagateNonSNaN(KnownSrc);
 

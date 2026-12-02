@@ -1655,7 +1655,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::tan(KnownSrc);
+    LLT Ty = MRI.getType(Val).getScalarType();
+    Known = KnownFPClass::tan(KnownSrc, getFltSemanticForLLT(Ty));
     break;
   }
   case TargetOpcode::G_FSIN:

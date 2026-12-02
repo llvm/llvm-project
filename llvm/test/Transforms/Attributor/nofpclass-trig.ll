@@ -86,9 +86,9 @@ define float @ret_tan_negsubnormal_mode_ftpz_dapz(float nofpclass(nan inf zero p
 ; tan(355.0) == +0.00003014 and tan(710.0) == +0.00006029 which are both
 ; subnormal for ieee_binary16.
 define half @ret_tan_f16__pnorm__may_be_neg_inf_or_pos_subnormal(half nofpclass(nan inf zero sub nnorm) %arg) {
-; CHECK-LABEL: define nofpclass(nan inf) half @ret_tan_f16__pnorm__may_be_neg_inf_or_pos_subnormal
+; CHECK-LABEL: define nofpclass(nan pinf) half @ret_tan_f16__pnorm__may_be_neg_inf_or_pos_subnormal
 ; CHECK-SAME: (half nofpclass(nan inf zero sub nnorm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.tan.f16(half nofpclass(nan inf zero sub nnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan pinf) half @llvm.tan.f16(half nofpclass(nan inf zero sub nnorm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret half [[CALL]]
 ;
   %call = call half @llvm.tan.f16(half %arg)
@@ -96,9 +96,9 @@ define half @ret_tan_f16__pnorm__may_be_neg_inf_or_pos_subnormal(half nofpclass(
 }
 
 define half @ret_tan_f16__nnorm__may_be_pos_inf_or_neg_subnormal(half nofpclass(nan inf zero sub pnorm) %arg) {
-; CHECK-LABEL: define nofpclass(nan inf) half @ret_tan_f16__nnorm__may_be_pos_inf_or_neg_subnormal
+; CHECK-LABEL: define nofpclass(nan ninf) half @ret_tan_f16__nnorm__may_be_pos_inf_or_neg_subnormal
 ; CHECK-SAME: (half nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.tan.f16(half nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan ninf) half @llvm.tan.f16(half nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret half [[CALL]]
 ;
   %call = call half @llvm.tan.f16(half %arg)
@@ -106,9 +106,9 @@ define half @ret_tan_f16__nnorm__may_be_pos_inf_or_neg_subnormal(half nofpclass(
 }
 
 define half @ret_tan_f16__no_pnorm(half nofpclass(pnorm) %arg) {
-; CHECK-LABEL: define nofpclass(inf) half @ret_tan_f16__no_pnorm
+; CHECK-LABEL: define nofpclass(ninf) half @ret_tan_f16__no_pnorm
 ; CHECK-SAME: (half nofpclass(pnorm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(inf) half @llvm.tan.f16(half nofpclass(pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(ninf) half @llvm.tan.f16(half nofpclass(pnorm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret half [[CALL]]
 ;
   %call = call half @llvm.tan.f16(half %arg)
@@ -116,9 +116,9 @@ define half @ret_tan_f16__no_pnorm(half nofpclass(pnorm) %arg) {
 }
 
 define half @ret_tan_f16__no_nnorm(half nofpclass(nnorm) %arg) {
-; CHECK-LABEL: define nofpclass(inf) half @ret_tan_f16__no_nnorm
+; CHECK-LABEL: define nofpclass(pinf) half @ret_tan_f16__no_nnorm
 ; CHECK-SAME: (half nofpclass(nnorm) [[ARG:%.*]]) #[[ATTR1]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(inf) half @llvm.tan.f16(half nofpclass(nnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(pinf) half @llvm.tan.f16(half nofpclass(nnorm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret half [[CALL]]
 ;
   %call = call half @llvm.tan.f16(half %arg)

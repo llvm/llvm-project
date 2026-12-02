@@ -689,7 +689,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
                           KnownSrc, Q, Depth + 1);
-      Known = KnownFPClass::tan(KnownSrc);
+      Known = KnownFPClass::tan(
+          KnownSrc, II->getType()->getScalarType()->getFltSemantics());
       break;
     }
     case Intrinsic::sinh: {

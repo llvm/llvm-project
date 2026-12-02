@@ -539,7 +539,8 @@ public:
                                      bool IsMultiUnitFPType);
 
   /// Report known values for tan
-  LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src);
+  LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src,
+                                   const fltSemantics &Flt);
 
   /// Report known values for sinh
   LLVM_ABI static KnownFPClass sinh(const KnownFPClass &Src);
