@@ -82,6 +82,60 @@ define float @ret_tan_negsubnormal_mode_ftpz_dapz(float nofpclass(nan inf zero p
   ret float %call
 }
 
+; tan(177.5) == -66347.418 which overflows for ieee_binary16.
+; tan(355.0) == +0.00003014 and tan(710.0) == +0.00006029 which are both
+; subnormal for ieee_binary16.
+define half @ret_tan_f16__pnorm__may_be_neg_inf_or_pos_subnormal(half nofpclass(nan inf zero sub nnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_tan_f16__pnorm__may_be_neg_inf_or_pos_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub nnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.tan.f16(half nofpclass(nan inf zero sub nnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.tan.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_tan_f16__nnorm__may_be_pos_inf_or_neg_subnormal(half nofpclass(nan inf zero sub pnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_tan_f16__nnorm__may_be_pos_inf_or_neg_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.tan.f16(half nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.tan.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_tan_f16__no_pnorm(half nofpclass(pnorm) %arg) {
+; CHECK-LABEL: define nofpclass(inf) half @ret_tan_f16__no_pnorm
+; CHECK-SAME: (half nofpclass(pnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(inf) half @llvm.tan.f16(half nofpclass(pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.tan.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_tan_f16__no_nnorm(half nofpclass(nnorm) %arg) {
+; CHECK-LABEL: define nofpclass(inf) half @ret_tan_f16__no_nnorm
+; CHECK-SAME: (half nofpclass(nnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(inf) half @llvm.tan.f16(half nofpclass(nnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.tan.f16(half %arg)
+  ret half %call
+}
+
+; tan(x) never overflows to infinity for bfloat.
+define bfloat @ret_tan_bf16(bfloat %arg) {
+; CHECK-LABEL: define nofpclass(inf) bfloat @ret_tan_bf16
+; CHECK-SAME: (bfloat [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(inf) bfloat @llvm.tan.bf16(bfloat [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret bfloat [[CALL]]
+;
+  %call = call bfloat @llvm.tan.bf16(bfloat %arg)
+  ret bfloat %call
+}
+
 ; sinh is sign-preserving: sinh(x) >= 0 if x >= 0.
 define float @ret_sinh_nonneg(float nofpclass(ninf nzero nsub nnorm) %arg) {
 ; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) float @ret_sinh_nonneg

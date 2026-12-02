@@ -146,6 +146,50 @@ define float @ret_sin_negsubnormal_mode_ftpz_dapz(float nofpclass(nan inf zero p
   ret float %call
 }
 
+; sin(355.0) == -0.00003014 and sin(710.0) == +0.00006029 which are both
+; subnormal for ieee_binary16.
+define half @ret_sin_f16__pnorm__may_be_subnormal(half nofpclass(nan inf zero sub nnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_sin_f16__pnorm__may_be_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub nnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.sin.f16(half nofpclass(nan inf zero sub nnorm) [[ARG]]) #[[ATTR5]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.sin.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_sin_f16__nnorm__may_be_subnormal(half nofpclass(nan inf zero sub pnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_sin_f16__nnorm__may_be_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.sin.f16(half nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR5]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.sin.f16(half %arg)
+  ret half %call
+}
+
+; cos(177.5) == -0.00001507 and cos(532.5) == +0.00004522 which are both
+; subnormal for ieee_binary16.
+define half @ret_cos_f16__pnorm__may_be_subnormal(half nofpclass(nan inf zero sub nnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_cos_f16__pnorm__may_be_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub nnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.cos.f16(half nofpclass(nan inf zero sub nnorm) [[ARG]]) #[[ATTR5]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.cos.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_cos_f16__nnorm__may_be_subnormal(half nofpclass(nan inf zero sub pnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan inf) half @ret_cos_f16__nnorm__may_be_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan inf) half @llvm.cos.f16(half nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR5]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.cos.f16(half %arg)
+  ret half %call
+}
+
 define float @ret_sinpi(float %arg) {
 ; CHECK-LABEL: define nofpclass(inf) float @ret_sinpi
 ; CHECK-SAME: (float [[ARG:%.*]]) #[[ATTR1]] {
