@@ -9129,7 +9129,7 @@ void SemaCodeCompletion::CodeCompleteObjCInterfaceCategory(
       SemaRef.TUScope, ClassName, ClassNameLoc, Sema::LookupOrdinaryName);
   if (ObjCInterfaceDecl *Class =
           dyn_cast_or_null<ObjCInterfaceDecl>(CurClass)) {
-    for (const auto *Cat : Class->visible_categories())
+    for (const auto *Cat : SemaRef.ObjC().VisibleCategories(Class))
       CategoryNames.insert(Cat->getIdentifier());
   }
 
@@ -9173,7 +9173,7 @@ void SemaCodeCompletion::CodeCompleteObjCImplementationCategory(
   Results.EnterNewScope();
   bool IgnoreImplemented = true;
   while (Class) {
-    for (const auto *Cat : Class->visible_categories()) {
+    for (const auto *Cat : SemaRef.ObjC().VisibleCategories(Class)) {
       if ((!IgnoreImplemented || !Cat->getImplementation()) &&
           CategoryNames.insert(Cat->getIdentifier()).second)
         Results.AddResult(Result(Cat, Results.getBasePriority(Cat),
@@ -9256,8 +9256,9 @@ void SemaCodeCompletion::CodeCompleteObjCPropertySynthesizeIvar(
   // Determine the type of the property we're synthesizing.
   QualType PropertyType = getASTContext().getObjCIdType();
   if (Class) {
-    if (ObjCPropertyDecl *Property = Class->FindPropertyDeclaration(
-            PropertyName, ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
+    if (ObjCPropertyDecl *Property = SemaRef.ObjC().FindPropertyDeclaration(
+            Class, PropertyName,
+            ObjCPropertyQueryKind::OBJC_PR_query_instance)) {
       PropertyType =
           Property->getType().getNonReferenceType().getUnqualifiedType();
 
@@ -9333,7 +9334,7 @@ typedef llvm::DenseMap<Selector,
 /// (and its superclasses, protocols, etc.) that meet the given
 /// criteria. Insert those methods into the map of known methods,
 /// indexed by selector so they can be easily found.
-static void FindImplementableMethods(ASTContext &Context,
+static void FindImplementableMethods(SemaObjC &ObjC, ASTContext &Context,
                                      ObjCContainerDecl *Container,
                                      std::optional<bool> WantInstanceMethods,
                                      QualType ReturnType,
@@ -9352,18 +9353,18 @@ static void FindImplementableMethods(ASTContext &Context,
     for (ObjCList<ObjCProtocolDecl>::iterator I = Protocols.begin(),
                                               E = Protocols.end();
          I != E; ++I)
-      FindImplementableMethods(Context, *I, WantInstanceMethods, ReturnType,
-                               KnownMethods, InOriginalClass);
+      FindImplementableMethods(ObjC, Context, *I, WantInstanceMethods,
+                               ReturnType, KnownMethods, InOriginalClass);
 
     // Add methods from any class extensions and categories.
-    for (auto *Cat : IFace->visible_categories()) {
-      FindImplementableMethods(Context, Cat, WantInstanceMethods, ReturnType,
-                               KnownMethods, false);
+    for (auto *Cat : ObjC.VisibleCategories(IFace)) {
+      FindImplementableMethods(ObjC, Context, Cat, WantInstanceMethods,
+                               ReturnType, KnownMethods, false);
     }
 
     // Visit the superclass.
     if (IFace->getSuperClass())
-      FindImplementableMethods(Context, IFace->getSuperClass(),
+      FindImplementableMethods(ObjC, Context, IFace->getSuperClass(),
                                WantInstanceMethods, ReturnType, KnownMethods,
                                false);
   }
@@ -9375,12 +9376,12 @@ static void FindImplementableMethods(ASTContext &Context,
     for (ObjCList<ObjCProtocolDecl>::iterator I = Protocols.begin(),
                                               E = Protocols.end();
          I != E; ++I)
-      FindImplementableMethods(Context, *I, WantInstanceMethods, ReturnType,
-                               KnownMethods, InOriginalClass);
+      FindImplementableMethods(ObjC, Context, *I, WantInstanceMethods,
+                               ReturnType, KnownMethods, InOriginalClass);
 
     // If this category is the original class, jump to the interface.
     if (InOriginalClass && Category->getClassInterface())
-      FindImplementableMethods(Context, Category->getClassInterface(),
+      FindImplementableMethods(ObjC, Context, Category->getClassInterface(),
                                WantInstanceMethods, ReturnType, KnownMethods,
                                false);
   }
@@ -9398,8 +9399,8 @@ static void FindImplementableMethods(ASTContext &Context,
     for (ObjCList<ObjCProtocolDecl>::iterator I = Protocols.begin(),
                                               E = Protocols.end();
          I != E; ++I)
-      FindImplementableMethods(Context, *I, WantInstanceMethods, ReturnType,
-                               KnownMethods, false);
+      FindImplementableMethods(ObjC, Context, *I, WantInstanceMethods,
+                               ReturnType, KnownMethods, false);
   }
 
   // Add methods in this container. This operation occurs last because
@@ -10098,8 +10099,8 @@ void SemaCodeCompletion::CodeCompleteObjCMethodDecl(
 
   // Find all of the methods that we could declare/implement here.
   KnownMethodsMap KnownMethods;
-  FindImplementableMethods(Context, SearchDecl, IsInstanceMethod, ReturnType,
-                           KnownMethods);
+  FindImplementableMethods(SemaRef.ObjC(), Context, SearchDecl,
+                           IsInstanceMethod, ReturnType, KnownMethods);
 
   // Add declarations or definitions for each of the known methods.
   typedef CodeCompletionResult Result;
@@ -10220,7 +10221,7 @@ void SemaCodeCompletion::CodeCompleteObjCMethodDecl(
         IFace = Category->getClassInterface();
 
     if (IFace)
-      llvm::append_range(Containers, IFace->visible_categories());
+      llvm::append_range(Containers, SemaRef.ObjC().VisibleCategories(IFace));
 
     if (IsInstanceMethod) {
       for (unsigned I = 0, N = Containers.size(); I != N; ++I)

@@ -194,7 +194,13 @@ ObjCPropertyDecl::findPropertyDecl(const DeclContext *DC,
         return PD;
   }
 
-  DeclContext::lookup_result R = DC->lookup(propertyID);
+  return cast<ObjCContainerDecl>(DC)->findLocalPropertyDecl(propertyID,
+                                                            queryKind);
+}
+
+ObjCPropertyDecl *ObjCContainerDecl::findLocalPropertyDecl(
+    const IdentifierInfo *propertyID, ObjCPropertyQueryKind queryKind) const {
+  DeclContext::lookup_result R = lookup(propertyID);
   ObjCPropertyDecl *classProp = nullptr;
   for (DeclContext::lookup_iterator I = R.begin(), E = R.end(); I != E;
        ++I)
@@ -240,6 +246,72 @@ ObjCPropertyDecl *ObjCContainerDecl::getProperty(const IdentifierInfo *Id,
     }
   }
   return nullptr;
+}
+
+bool ObjCContainerDecl::lookupPropertyInContainers(
+    ObjCContainerVisitor Visit) const {
+  if (const auto *Proto = dyn_cast<ObjCProtocolDecl>(this))
+    return Proto->lookupInContainers(Visit);
+
+  if (const auto *Cat = dyn_cast<ObjCCategoryDecl>(this)) {
+    ObjCLookupAction Action = Visit(Cat, Cat);
+    if (Action == ObjCLookupAction::Stop)
+      return true;
+    // Look through protocols, but not those of class extensions.
+    if (Action == ObjCLookupAction::Continue && !Cat->IsClassExtension())
+      for (const auto *I : Cat->protocols())
+        if (I->lookupInContainers(Visit, Cat))
+          return true;
+    return false;
+  }
+
+  const auto *OID = dyn_cast<ObjCInterfaceDecl>(this);
+  if (!OID)
+    return Visit(this, nullptr) == ObjCLookupAction::Stop;
+
+  for (; OID; OID = OID->getSuperClass()) {
+    // Search the extensions of a class first; they override what's in
+    // the class itself.
+    SmallVector<const ObjCCategoryDecl *, 2> SearchedExtensions;
+    for (const auto *Ext : OID->known_extensions()) {
+      ObjCLookupAction ExtAction = Visit(Ext, Ext);
+      if (ExtAction == ObjCLookupAction::Stop)
+        return true;
+      if (ExtAction == ObjCLookupAction::Continue)
+        SearchedExtensions.push_back(Ext);
+    }
+
+    ObjCLookupAction ClassAction = Visit(OID, nullptr);
+    if (ClassAction == ObjCLookupAction::Stop)
+      return true;
+
+    // Look through categories (but not extensions; they were handled above).
+    for (const auto *Cat : OID->known_categories())
+      if (!Cat->isInvalidDecl() && !Cat->IsClassExtension() &&
+          Cat->lookupPropertyInContainers(Visit))
+        return true;
+
+    // Look through protocols. These include the protocols that the class
+    // extensions adopt, which are only searched if one of the extensions that
+    // adopts them was.
+    if (ClassAction == ObjCLookupAction::Continue)
+      for (const auto *I : OID->all_referenced_protocols()) {
+        const ObjCCategoryDecl *Adopter = nullptr;
+        if (!llvm::is_contained(OID->protocols(), I)) {
+          auto It = llvm::find_if(SearchedExtensions, [&](const auto *Ext) {
+            return llvm::is_contained(Ext->protocols(), I);
+          });
+          if (It == SearchedExtensions.end())
+            continue;
+          Adopter = *It;
+        }
+        if (I->lookupInContainers(Visit, Adopter))
+          return true;
+      }
+
+    // Finally, check the super class.
+  }
+  return false;
 }
 
 /// FindPropertyDeclaration - Finds declaration of the property given its name
@@ -551,6 +623,27 @@ bool ObjCInterfaceDecl::inheritsDesignatedInitializers() const {
   llvm_unreachable("unexpected InheritedDesignatedInitializers value");
 }
 
+bool ObjCInterfaceDecl::lookupInDesignatedInitializerContainers(
+    ObjCContainerVisitor Visit) const {
+  // FIXME: Should make sure no callers ever do this.
+  if (!hasDefinition())
+    return false;
+
+  if (data().ExternallyCompleted)
+    LoadExternalDefinition();
+
+  const ObjCInterfaceDecl *IFace = findInterfaceWithDesignatedInitializers();
+  if (!IFace)
+    return false;
+
+  if (Visit(IFace, nullptr) == ObjCLookupAction::Stop)
+    return true;
+  for (const auto *Ext : IFace->known_extensions())
+    if (Visit(Ext, Ext) == ObjCLookupAction::Stop)
+      return true;
+  return false;
+}
+
 void ObjCInterfaceDecl::getDesignatedInitializers(
     llvm::SmallVectorImpl<const ObjCMethodDecl *> &Methods) const {
   // Check for a complete definition and recover if not so.
@@ -696,6 +789,52 @@ ObjCInterfaceDecl::lookupNestedProtocol(IdentifierInfo *Name) {
       return P;
   ObjCInterfaceDecl *SuperClass = getSuperClass();
   return SuperClass ? SuperClass->lookupNestedProtocol(Name) : nullptr;
+}
+
+bool ObjCInterfaceDecl::lookupInContainers(ObjCContainerVisitor Visit,
+                                           bool ShallowCategoryLookup,
+                                           bool FollowSuper) const {
+  // FIXME: Should make sure no callers ever do this.
+  if (!hasDefinition())
+    return false;
+
+  if (data().ExternallyCompleted)
+    LoadExternalDefinition();
+
+  SmallVector<const ObjCCategoryDecl *, 4> SearchedCategories;
+  for (const ObjCInterfaceDecl *ClassDecl = this; ClassDecl;
+       ClassDecl = FollowSuper ? ClassDecl->getSuperClass() : nullptr) {
+    // 1. Look through primary class.
+    ObjCLookupAction ClassAction = Visit(ClassDecl, nullptr);
+    if (ClassAction == ObjCLookupAction::Stop)
+      return true;
+
+    // 2. Didn't find one yet - now look through categories.
+    SearchedCategories.clear();
+    for (const auto *Cat : ClassDecl->known_categories()) {
+      if (Cat->isInvalidDecl())
+        continue;
+      ObjCLookupAction CatAction = Visit(Cat, Cat);
+      if (CatAction == ObjCLookupAction::Stop)
+        return true;
+      if (CatAction == ObjCLookupAction::Continue)
+        SearchedCategories.push_back(Cat);
+    }
+
+    // 3. Didn't find one yet - look through primary class's protocols.
+    if (ClassAction == ObjCLookupAction::Continue)
+      for (const auto *I : ClassDecl->protocols())
+        if (I->lookupInContainers(Visit))
+          return true;
+
+    // 4. Didn't find one yet - now look through categories' protocols
+    if (!ShallowCategoryLookup)
+      for (const auto *Cat : SearchedCategories)
+        for (const auto *Protocol : Cat->getReferencedProtocols())
+          if (Protocol->lookupInContainers(Visit, Cat))
+            return true;
+  }
+  return false;
 }
 
 /// lookupMethod - This method returns an instance/class method by looking in
@@ -2018,6 +2157,18 @@ ObjCProtocolDecl *ObjCProtocolDecl::lookupProtocolNamed(IdentifierInfo *Name) {
       return PDecl;
 
   return nullptr;
+}
+
+bool ObjCProtocolDecl::lookupInContainers(
+    ObjCContainerVisitor Visit, const ObjCCategoryDecl *Category) const {
+  ObjCLookupAction Action = Visit(this, Category);
+  if (Action == ObjCLookupAction::Stop)
+    return true;
+  if (Action == ObjCLookupAction::Continue)
+    for (const auto *I : protocols())
+      if (I->lookupInContainers(Visit, Category))
+        return true;
+  return false;
 }
 
 // lookupMethod - Lookup a instance/class method in the protocol and protocols
