@@ -5,6 +5,11 @@
 ; RUN: llc < %s -mtriple=x86_64-linux -mattr=+avx512fp16 | FileCheck %s --check-prefix=X64-AVX512FP16
 ; RUN: llc < %s -mtriple=x86_64-linux -mattr=+avx10.2 | FileCheck %s --check-prefix=X64-AVX512FP16
 
+;
+; 16-bit float to signed integer
+;
+
+; FIXME: Can be optimizated with maxss + minss
 define i1 @test_signed_i1_f16(half %f) nounwind {
 ; X86-X87-LABEL: test_signed_i1_f16:
 ; X86-X87:       # %bb.0:
@@ -107,6 +112,7 @@ define i1 @test_signed_i1_f16(half %f) nounwind {
     ret i1 %x
 }
 
+; FIXME: Can be optimizated with maxss + minss
 define i8 @test_signed_i8_f16(half %f) nounwind {
 ; X86-X87-LABEL: test_signed_i8_f16:
 ; X86-X87:       # %bb.0:
@@ -203,6 +209,7 @@ define i8 @test_signed_i8_f16(half %f) nounwind {
     ret i8 %x
 }
 
+; FIXME: Can be optimizated with maxss + minss
 define i13 @test_signed_i13_f16(half %f) nounwind {
 ; X86-X87-LABEL: test_signed_i13_f16:
 ; X86-X87:       # %bb.0:
@@ -303,6 +310,7 @@ define i13 @test_signed_i13_f16(half %f) nounwind {
     ret i13 %x
 }
 
+; FIXME: Can be optimizated with maxss + minss
 define i16 @test_signed_i16_f16(half %f) nounwind {
 ; X86-X87-LABEL: test_signed_i16_f16:
 ; X86-X87:       # %bb.0:
@@ -403,6 +411,7 @@ define i16 @test_signed_i16_f16(half %f) nounwind {
     ret i16 %x
 }
 
+; FIXME: Can be optimizated with maxss + minss
 define i19 @test_signed_i19_f16(half %f) nounwind {
 ; X86-X87-LABEL: test_signed_i19_f16:
 ; X86-X87:       # %bb.0:
