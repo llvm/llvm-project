@@ -55,7 +55,7 @@ struct GraphTraits<Value *>
 /// A custom ValueHandle with callback to erase KnownBits in the cache when an
 /// Instruction is deleted, or invalidate dependent KnownBits when it is
 /// RAUW'ed.
-class LLVM_ABI KnownBitsVH : private CallbackVH {
+class LLVM_ABI KnownBitsDataflowVH : private CallbackVH {
   friend class KnownBitsDataflow;
   KnownBitsDataflow *KBD;
 
@@ -64,15 +64,15 @@ class LLVM_ABI KnownBitsVH : private CallbackVH {
   virtual void allUsesReplacedWith(Value *New) override;
 
 public:
-  KnownBitsVH(const Value *V, KnownBitsDataflow *KBD)
+  KnownBitsDataflowVH(const Value *V, KnownBitsDataflow *KBD)
       : CallbackVH(V), KBD(KBD) {}
-  virtual ~KnownBitsVH() = default;
+  virtual ~KnownBitsDataflowVH() = default;
   using ValueHandleBase::getValPtr;
   using CallbackVH::operator Value *;
-  bool operator==(const KnownBitsVH &Other) const {
+  bool operator==(const KnownBitsDataflowVH &Other) const {
     return getValPtr() == Other.getValPtr();
   }
-  bool operator<(const KnownBitsVH &Other) const {
+  bool operator<(const KnownBitsDataflowVH &Other) const {
     return getValPtr() < Other.getValPtr();
   }
 };
@@ -80,12 +80,13 @@ public:
 // The DenseMapInfo for our KnownBits ValueHandle is just the DenseMapInfo on
 // the Value pointer: there is no other information in the ValueHandle that's
 // relevant for a DenseMap.
-template <> struct DenseMapInfo<KnownBitsVH> {
-  static unsigned getHashValue(const KnownBitsVH &Val) {
+template <> struct DenseMapInfo<KnownBitsDataflowVH> {
+  static unsigned getHashValue(const KnownBitsDataflowVH &Val) {
     return DenseMapInfo<const Value *>::getHashValue(Val.getValPtr());
   }
 
-  static bool isEqual(const KnownBitsVH &LHS, const KnownBitsVH &RHS) {
+  static bool isEqual(const KnownBitsDataflowVH &LHS,
+                      const KnownBitsDataflowVH &RHS) {
     return DenseMapInfo<const Value *>::isEqual(LHS.getValPtr(),
                                                 RHS.getValPtr());
   }
@@ -95,19 +96,27 @@ template <> struct DenseMapInfo<KnownBitsVH> {
 /// underlying Value.
 template <typename ValueT>
 using DenseMapForVH =
-    DenseMap<KnownBitsVH, ValueT, DenseMapInfo<const Value *>>;
+    DenseMap<KnownBitsDataflowVH, ValueT, DenseMapInfo<const Value *>>;
 
 /// The ValueT of our DenseMap is actually a KnownBits augmented with
 /// context-instruction information.
-struct KnownBitsWithCtxI : public KnownBits {
-  WeakVH CtxI;
-  KnownBitsWithCtxI() = default;
-  KnownBitsWithCtxI(const KnownBits &Known, const Instruction *CtxI)
-      : KnownBits(Known), CtxI(const_cast<Instruction *>(CtxI)) {}
-  bool canUseWith(const Instruction *Other) const {
-    // The WeakVH would be nulled if cached CxtI was removed or replaced.
-    return Other == CtxI;
+class KnownBitsWithCtxI : private CallbackVH, public KnownBits {
+  virtual void anchor() override;
+  virtual void deleted() override {
+    resetAll();
+    CallbackVH::deleted();
   }
+  virtual void allUsesReplacedWith(Value *New) override {
+    resetAll();
+    CallbackVH::allUsesReplacedWith(New);
+  }
+
+public:
+  KnownBitsWithCtxI() = default;
+  virtual ~KnownBitsWithCtxI() = default;
+  KnownBitsWithCtxI(const KnownBits &Known, const Instruction *CtxI)
+      : CallbackVH(CtxI), KnownBits(Known) {}
+  bool canUseWith(const Instruction *CxtI) const { return getValPtr() == CxtI; }
 };
 
 /// A structure keeps a mapping between a custom ValueHandle and
@@ -115,11 +124,11 @@ struct KnownBitsWithCtxI : public KnownBits {
 /// invalidation on IR manipulation. We compute a deterministic ordering for
 /// entries in the map for testing and debugging.
 class LLVM_ABI KnownBitsDataflow : protected DenseMapForVH<KnownBitsWithCtxI> {
-  friend class KnownBitsVH;
+  friend class KnownBitsDataflowVH;
 
   /// Do a forward data-flow walk, and find all ValueHandles whose KnownBits
   /// depeends on the KnownBits of \p V. Returns a range of Values.
-  auto forwardDataflow(const KnownBitsVH &V) const {
+  auto forwardDataflow(const KnownBitsDataflowVH &V) const {
     return make_filter_range(depth_first(V.getValPtr()),
                              bind_front(&KnownBitsDataflow::contains, this));
   }
@@ -127,7 +136,7 @@ class LLVM_ABI KnownBitsDataflow : protected DenseMapForVH<KnownBitsWithCtxI> {
 protected:
   using BaseT = DenseMapForVH<KnownBitsWithCtxI>;
 
-  KnownBitsVH key_as(const Value *V) const { // NOLINT
+  KnownBitsDataflowVH key_as(const Value *V) const { // NOLINT
     auto It = find_as(V);
     assert(It != end() && "Expected to find ValueHandle");
     return It->first;
@@ -146,13 +155,14 @@ protected:
   /// Invalidates KnownBits in the entire subgraph found from the
   /// forwardDataflow walk starting from \p V, turning them into Unknown values.
   /// Triggered on IR manipulation events.
-  void invalidate(const KnownBitsVH &V) {
+  void invalidate(const KnownBitsDataflowVH &V) {
     for (const Value *N : forwardDataflow(V))
       value_as(N).resetAll();
   }
 
   /// Range-based variant of forwardDataflow used in print.
-  SmallVector<const Value *> forwardDataflow(ArrayRef<KnownBitsVH> Roots) const;
+  SmallVector<const Value *>
+  forwardDataflow(ArrayRef<KnownBitsDataflowVH> Roots) const;
 
   /// Checks if \p V is present in the map.
   bool contains(const Value *V) const { return find_as(V) != end(); }
@@ -160,7 +170,7 @@ protected:
   /// Roots are the arguments of \p F, along with Instructions that expose a new
   /// root like phis and fptosi. This is used in print, to print entries in the
   /// map in deterministic order.
-  SmallVector<KnownBitsVH> computeRoots(const Function &F) const;
+  SmallVector<KnownBitsDataflowVH> computeRoots(const Function &F) const;
 
 public:
   KnownBitsDataflow() {}

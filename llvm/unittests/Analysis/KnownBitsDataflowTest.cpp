@@ -51,7 +51,7 @@ private:
 
 public:
   DataflowForTest(const Function &F) : F(F) {}
-  SmallVector<KnownBitsVH, 16> computeRoots() const {
+  SmallVector<KnownBitsDataflowVH, 16> computeRoots() const {
     return KnownBitsDataflow::computeRoots(F);
   }
   bool contains(const Value *V) const { return KnownBitsDataflow::contains(V); }
@@ -65,7 +65,7 @@ public:
     auto IsLeaf = [](const Value *V) {
       return make_knownbits_range(V->users()).empty();
     };
-    return make_filter_range(keys(), [&IsLeaf](const KnownBitsVH &V) {
+    return make_filter_range(keys(), [&IsLeaf](const KnownBitsDataflowVH &V) {
       return IsLeaf(V.getValPtr());
     });
   }
@@ -495,6 +495,170 @@ merge:
               ::testing::UnorderedElementsAre(PhiPtr, PhiInt, FinalVec));
   VecPtrConv->replaceAllUsesWith(PoisonValue::get(VecPtrConv->getType()));
   EXPECT_EQ(KBCache.size(), 15u);
+  EXPECT_TRUE(KBCache.contains(VecPtrConv));
+}
+
+TEST(KnownBitsDataflow, DeletionKeepsOtherEntries) {
+  const unsigned NumInsts = 64;
+  std::string Assembly = "define void @test(i32 %n) {\nentry:\n";
+  for (unsigned I = 0; I < NumInsts; ++I)
+    Assembly += "  %v" + std::to_string(I) + " = add i32 %n, " +
+                std::to_string(I + 1) + "\n";
+  Assembly += "  ret void\n}\n";
+
+  LLVMContext Ctx;
+  std::unique_ptr<Module> M = parseIR(Ctx, Assembly);
+  Function *F = M->getFunction("test");
+  DataflowForTest KBCache(*F);
+  KnownBits AllOnes(32);
+  AllOnes.setAllOnes();
+
+  SmallVector<Instruction *> Insts;
+  for (Instruction &I : instructions(F))
+    if (!I.isTerminator())
+      Insts.push_back(&I);
+  EXPECT_EQ(Insts.size(), NumInsts);
+  for (Instruction *I : Insts)
+    KBCache.emplace_as(I, AllOnes);
+  EXPECT_EQ(KBCache.size(), NumInsts);
+
+  for (unsigned Idx = 0; Idx < NumInsts; ++Idx) {
+    Insts[Idx]->eraseFromParent();
+    EXPECT_EQ(KBCache.size(), NumInsts - Idx - 1);
+    for (Instruction *Remaining : drop_begin(Insts, Idx + 1)) {
+      EXPECT_TRUE(KBCache.contains(Remaining));
+      EXPECT_TRUE(KBCache.isAllOnes(Remaining));
+    }
+  }
+  EXPECT_TRUE(KBCache.empty());
+}
+
+TEST(KnownBitsDataflow, DeletionAfterRAUW) {
+  const unsigned NumPairs = 32;
+  std::string Assembly = "declare void @use(i32)\n"
+                         "define void @test(i32 %n) {\nentry:\n"
+                         "  %keep = add i32 %n, 0\n";
+  for (unsigned I = 0; I < NumPairs; ++I) {
+    std::string Idx = std::to_string(I);
+    Assembly += "  %old" + Idx + " = add i32 %n, " + std::to_string(I + 1) +
+                "\n  %new" + Idx + " = mul i32 %n, " + std::to_string(I + 2) +
+                "\n  %user" + Idx + " = xor i32 %old" + Idx + ", 1" +
+                "\n  call void @use(i32 %user" + Idx + ")\n";
+  }
+  Assembly += "  call void @use(i32 %keep)\n  ret void\n}\n";
+
+  LLVMContext Ctx;
+  std::unique_ptr<Module> M = parseIR(Ctx, Assembly);
+  Function *F = M->getFunction("test");
+  DataflowForTest KBCache(*F);
+  KnownBits AllOnes(32);
+  AllOnes.setAllOnes();
+
+  Instruction *Keep = findInstructionByName(F, "keep");
+  KBCache.emplace_as(Keep, AllOnes);
+
+  SmallVector<Instruction *> Olds, News, Users;
+  for (unsigned I = 0; I < NumPairs; ++I) {
+    Olds.push_back(findInstructionByName(F, "old" + std::to_string(I)));
+    News.push_back(findInstructionByName(F, "new" + std::to_string(I)));
+    Users.push_back(findInstructionByName(F, "user" + std::to_string(I)));
+    KBCache.emplace_as(Olds.back(), AllOnes);
+    KBCache.emplace_as(Users.back(), AllOnes);
+    if (I % 2)
+      KBCache.emplace_as(News.back(), AllOnes);
+  }
+  unsigned NumEntries = 1 + 2 * NumPairs + NumPairs / 2;
+  EXPECT_EQ(KBCache.size(), NumEntries);
+
+  for (unsigned I = 0; I < NumPairs; ++I) {
+    Olds[I]->replaceAllUsesWith(News[I]);
+    EXPECT_TRUE(KBCache.contains(Olds[I]));
+    EXPECT_TRUE(KBCache.contains(Users[I]));
+    EXPECT_FALSE(KBCache.lookup(Users[I]));
+    if (I % 2)
+      EXPECT_TRUE(KBCache.isAllOnes(News[I]));
+    else
+      EXPECT_FALSE(KBCache.contains(News[I]));
+  }
+  EXPECT_EQ(KBCache.size(), NumEntries);
+
+  for (unsigned I = 0; I < NumPairs; ++I) {
+    Olds[I]->eraseFromParent();
+    EXPECT_EQ(KBCache.size(), --NumEntries);
+    if (I % 2)
+      EXPECT_TRUE(KBCache.isAllOnes(News[I]));
+  }
+
+  for (unsigned I = 0; I < NumPairs; ++I) {
+    cast<Instruction>(Users[I]->user_back())->eraseFromParent();
+    Users[I]->eraseFromParent();
+    News[I]->eraseFromParent();
+  }
+  EXPECT_EQ(KBCache.size(), 1u);
+  EXPECT_TRUE(KBCache.isAllOnes(Keep));
+}
+
+TEST(KnownBitsDataflow, ContextInstruction) {
+  LLVMContext Ctx;
+  std::unique_ptr<Module> M = parseIR(Ctx, R"(
+declare i32 @callee()
+define void @test(i32 %n, ptr %p) {
+entry:
+  %deleted_val = add i32 %n, 1
+  %rauwed_val = mul i32 %n, 2
+  %nullctx_val = sub i32 %n, 3
+  %deleted_ctx = call i32 @callee()
+  %rauwed_ctx = call i32 @callee()
+  %new_ctx = call i32 @callee()
+  store i32 %rauwed_ctx, ptr %p
+  ret void
+})");
+  Function *F = M->getFunction("test");
+  DataflowForTest KBCache(*F);
+  Instruction *DeletedVal = findInstructionByName(F, "deleted_val");
+  Instruction *RAUWedVal = findInstructionByName(F, "rauwed_val");
+  Instruction *NullCtxVal = findInstructionByName(F, "nullctx_val");
+  Instruction *DeletedCtx = findInstructionByName(F, "deleted_ctx");
+  Instruction *RAUWedCtx = findInstructionByName(F, "rauwed_ctx");
+  Instruction *NewCtx = findInstructionByName(F, "new_ctx");
+
+  KnownBits AllOnes(32);
+  AllOnes.setAllOnes();
+  KBCache.emplace_as(DeletedVal, AllOnes, DeletedCtx);
+  KBCache.emplace_as(RAUWedVal, AllOnes, RAUWedCtx);
+  KBCache.emplace_as(NullCtxVal, AllOnes);
+  EXPECT_EQ(KBCache.size(), 3u);
+
+  EXPECT_EQ(KBCache.lookup(DeletedVal, DeletedCtx), AllOnes);
+  EXPECT_FALSE(KBCache.lookup(DeletedVal));
+  EXPECT_FALSE(KBCache.lookup(DeletedVal, RAUWedCtx));
+  EXPECT_EQ(KBCache.lookup(RAUWedVal, RAUWedCtx), AllOnes);
+  EXPECT_FALSE(KBCache.lookup(RAUWedVal));
+  EXPECT_FALSE(KBCache.lookup(RAUWedVal, NewCtx));
+  EXPECT_TRUE(KBCache.isAllOnes(NullCtxVal));
+  EXPECT_FALSE(KBCache.lookup(NullCtxVal, DeletedCtx));
+
+  DeletedCtx->eraseFromParent();
+  EXPECT_EQ(KBCache.size(), 3u);
+  EXPECT_TRUE(KBCache.contains(DeletedVal));
+  EXPECT_TRUE(KBCache.at(DeletedVal).isUnknown());
+  EXPECT_FALSE(KBCache.lookup(DeletedVal));
+  EXPECT_FALSE(KBCache.lookup(DeletedVal, RAUWedCtx));
+
+  RAUWedCtx->replaceAllUsesWith(NewCtx);
+  EXPECT_EQ(KBCache.size(), 3u);
+  EXPECT_TRUE(KBCache.contains(RAUWedVal));
+  EXPECT_TRUE(KBCache.at(RAUWedVal).isUnknown());
+  EXPECT_FALSE(KBCache.lookup(RAUWedVal));
+  EXPECT_FALSE(KBCache.lookup(RAUWedVal, RAUWedCtx));
+  EXPECT_FALSE(KBCache.lookup(RAUWedVal, NewCtx));
+
+  EXPECT_TRUE(KBCache.isAllOnes(NullCtxVal));
+
+  KBCache.emplace_as(DeletedVal, AllOnes, NewCtx);
+  EXPECT_EQ(KBCache.size(), 3u);
+  EXPECT_EQ(KBCache.lookup(DeletedVal, NewCtx), AllOnes);
+  EXPECT_FALSE(KBCache.lookup(DeletedVal));
 }
 
 TEST(KnownBitsDataflow, Print) {

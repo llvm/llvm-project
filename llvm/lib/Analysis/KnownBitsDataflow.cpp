@@ -18,21 +18,28 @@ using namespace llvm;
 #define DEBUG_TYPE "known-bits-dataflow"
 
 // Pin the vtable.
-void KnownBitsVH::anchor() {}
+void KnownBitsDataflowVH::anchor() {}
+void KnownBitsWithCtxI::anchor() {}
 
-void KnownBitsVH::deleted() {
+void KnownBitsDataflowVH::deleted() {
   // This is called in the destructor of ValueHandleBase. Carefully avoid
   // constructing a new ValueHandle, and avoid calling virtual functions.
   auto It = KBD->find_as(getValPtr());
   assert(It != KBD->end() && "Expected to find ValPtr in map");
+
+  // Erasing destroys this handle, which removes it from the use list. Do not
+  // touch this afterwards: the map may have moved another live entry into the
+  // vacated bucket.
   KBD->erase(It);
-  clearValPtr();
 }
 
-void KnownBitsVH::allUsesReplacedWith(Value *New) {
-  // This is called in ValueHandleBase before any uses are replaced.
+void KnownBitsDataflowVH::allUsesReplacedWith(Value *) {
+  // This is called in ValueHandleBase before any uses are replaced. The users
+  // are about to depend on the replacement, so invalidate them. The handle
+  // must keep following the replaced value: it is the key of the map, and
+  // retargeting it in place would leave the entry in a bucket that doesn't
+  // match its hash, possibly duplicating the entry of the replacement.
   KBD->invalidate(*this);
-  setValPtr(New);
 }
 
 /// A wrapper around make_filter_range, that filters \p R on scalar types that
@@ -52,16 +59,16 @@ unsigned KnownBitsDataflow::getBitWidth(Type *Ty, const DataLayout &DL) {
 }
 
 LLVM_ABI_FOR_TEST SmallVector<const Value *>
-KnownBitsDataflow::forwardDataflow(ArrayRef<KnownBitsVH> Roots) const {
+KnownBitsDataflow::forwardDataflow(ArrayRef<KnownBitsDataflowVH> Roots) const {
   SetVector<const Value *> Collected;
-  for (const KnownBitsVH &V : Roots)
+  for (const KnownBitsDataflowVH &V : Roots)
     Collected.insert_range(forwardDataflow(V));
   return Collected.takeVector();
 }
 
-SmallVector<KnownBitsVH>
+SmallVector<KnownBitsDataflowVH>
 KnownBitsDataflow::computeRoots(const Function &F) const {
-  SmallVector<KnownBitsVH> Roots;
+  SmallVector<KnownBitsDataflowVH> Roots;
 
   // First, collect function arguments.
   for (const Value *V : make_knownbits_range(make_pointer_range(F.args())))
@@ -71,7 +78,7 @@ KnownBitsDataflow::computeRoots(const Function &F) const {
   // A helper to find out whether a Value is reachable from Roots that computes
   // the reachability information just in time, as Roots are updated.
   auto IsReachableFromRoots = [&](const Value *V) {
-    for (const KnownBitsVH &R : Roots)
+    for (const KnownBitsDataflowVH &R : Roots)
       for (const Value *N : make_knownbits_range(depth_first(R.getValPtr())))
         if (N == V)
           return true;
@@ -92,7 +99,7 @@ void KnownBitsDataflow::print(const Function &F, raw_ostream &OS) const {
   auto IsLeaf = [](const Value *V) {
     return make_knownbits_range(V->users()).empty();
   };
-  SmallVector<KnownBitsVH> Roots = computeRoots(F);
+  SmallVector<KnownBitsDataflowVH> Roots = computeRoots(F);
   for (const Value *V : forwardDataflow(Roots)) {
     if (is_contained(Roots, V))
       OS << "^ ";
