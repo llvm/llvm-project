@@ -593,7 +593,8 @@ lldb::FunctionSP SymbolFileNativePDB::CreateFunction(PdbCompilandSymId func_id,
   if (!proc.FunctionType.isNoneType()) {
     func_type = GetOrCreateType(proc.FunctionType);
     PdbTypeSymId sig_id(proc.FunctionType, false);
-    func_type_uid = toOpaqueUid(sig_id);
+    if (func_type)
+      func_type_uid = toOpaqueUid(sig_id);
   }
 
   std::optional<llvm::StringRef> mangled_opt = FindMangledSymbol(
@@ -605,7 +606,7 @@ lldb::FunctionSP SymbolFileNativePDB::CreateFunction(PdbCompilandSymId func_id,
       func_addr, AddressRanges{AddressRange(func_addr, sol.length)});
 
   comp_unit.AddFunction(func_sp);
-  if (proc.FunctionType.isNoneType())
+  if (!func_type)
     return func_sp;
 
   auto ts_or_err = GetTypeSystemForLanguage(comp_unit.GetLanguage());
