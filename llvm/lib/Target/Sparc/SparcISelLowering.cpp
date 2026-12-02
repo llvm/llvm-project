@@ -2868,6 +2868,51 @@ static SDValue LowerFP_TO_UINT(SDValue Op, SelectionDAG &DAG,
       VT == MVT::i32 ? RTLIB::FPTOUINT_F128_I32 : RTLIB::FPTOUINT_F128_I64, 1);
 }
 
+// Convert an unsigned i32 to f32, f64 or, with hard quad, f128 without 64-bit
+// integer registers. The generic expansion subtracts 2^52 from a constructed
+// double, which gives -0.0 for zero when rounding toward negative infinity.
+static SDValue LowerUINT32_TO_FP(SDValue Op, SelectionDAG &DAG) {
+  SDLoc dl(Op);
+  EVT VT = Op.getValueType();
+  bool IsStrict = Op->isStrictFPOpcode();
+  SDValue Chain = IsStrict ? Op.getOperand(0) : SDValue();
+  SDValue Src = Op.getOperand(IsStrict ? 1 : 0);
+
+  // Convert the value as signed to f64, and add 2^32 if the sign bit was set.
+  // Both steps are exact in f64, so the only rounding is the final one to f32
+  // (an extension to f128 is exact).
+  SDValue TwoP32 = DAG.getConstantFP(0x1p32, dl, MVT::f64);
+  SDValue Conv, Adj;
+  if (IsStrict) {
+    Conv = DAG.getNode(ISD::STRICT_SINT_TO_FP, dl, {MVT::f64, MVT::Other},
+                       {Chain, Src});
+    Adj = DAG.getNode(ISD::STRICT_FADD, dl, {MVT::f64, MVT::Other},
+                      {Conv.getValue(1), Conv, TwoP32});
+    Chain = Adj.getValue(1);
+  } else {
+    Conv = DAG.getNode(ISD::SINT_TO_FP, dl, MVT::f64, Src);
+    Adj = DAG.getNode(ISD::FADD, dl, MVT::f64, Conv, TwoP32);
+  }
+  EVT SetCCVT = DAG.getTargetLoweringInfo().getSetCCResultType(
+      DAG.getDataLayout(), *DAG.getContext(), MVT::i32);
+  SDValue IsNeg = DAG.getSetCC(dl, SetCCVT, Src,
+                               DAG.getConstant(0, dl, MVT::i32), ISD::SETLT);
+  SDValue Result = DAG.getSelect(dl, MVT::f64, IsNeg, Adj, Conv);
+  if (VT != MVT::f64) {
+    if (IsStrict) {
+      std::pair<SDValue, SDValue> Round =
+          DAG.getStrictFPExtendOrRound(Result, Chain, dl, VT);
+      Result = Round.first;
+      Chain = Round.second;
+    } else {
+      Result = DAG.getFPExtendOrRound(Result, dl, VT);
+    }
+  }
+  if (IsStrict)
+    return DAG.getMergeValues({Result, Chain}, dl);
+  return Result;
+}
+
 static SDValue LowerUINT_TO_FP(SDValue Op, SelectionDAG &DAG,
                                const SparcTargetLowering &TLI,
                                bool hasHardQuad) {
@@ -2896,6 +2941,19 @@ static SDValue LowerUINT_TO_FP(SDValue Op, SelectionDAG &DAG,
       return DAG.getNode(ISD::STRICT_SINT_TO_FP, dl, {VT, MVT::Other},
                          {Op.getOperand(0), Ext});
     return DAG.getNode(ISD::SINT_TO_FP, dl, VT, Ext);
+  }
+
+  // Without 64-bit integer registers, convert as signed and correct the
+  // result. A value known to be non-negative needs no correction. InstCombine
+  // marks such conversions nneg, also when the source was a signed conversion.
+  if (OpVT == MVT::i32) {
+    if (Op->getFlags().hasNonNeg() || DAG.SignBitIsZero(Src)) {
+      if (IsStrict)
+        return DAG.getNode(ISD::STRICT_SINT_TO_FP, dl, {VT, MVT::Other},
+                           {Op.getOperand(0), Src});
+      return DAG.getNode(ISD::SINT_TO_FP, dl, VT, Src);
+    }
+    return LowerUINT32_TO_FP(Op, DAG);
   }
 
   // For i64 to f64, the generic non-strict expansion splits the operand into
