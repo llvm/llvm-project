@@ -538,6 +538,160 @@ func.func @grid_stride_other_step(%a: memref<256x256xf32>) {
 
 // -----
 
+// A loop that is not inside a sequential loop stores the own elements of its
+// lanes; a later loop reads them from other lanes.
+// CHECK-LABEL: func.func @later_loop_other_lane
+// CHECK:         memref.store
+// CHECK:         {{(nvvm|gpu)\.barrier}}
+// CHECK:         scf.for
+func.func @later_loop_other_lane(%a: memref<256xf32>) {
+  %c1_pw = arith.constant 1 : index
+  %c128_pw = arith.constant 128 : index
+  %bx = acc.par_width %c1_pw par_dim(#acc.par_dim<block_x>)
+  %tx = acc.par_width %c128_pw par_dim(#acc.par_dim<thread_x>)
+  acc.compute_region launch(%kbx = %bx, %ktx = %tx) ins(%ma = %a, %mk = %c1_pw) : (memref<256xf32>, index) {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c2 = arith.constant 2 : index
+    %c4 = arith.constant 4 : index
+    %one = arith.constant 1.0 : f32
+    %flag = arith.cmpi ule, %c4, %ktx : index
+    scf.parallel (%g) = (%c0) to (%kbx) step (%c1) {
+      scf.parallel (%i0) = (%c0) to (%ktx) step (%c1) {
+        scf.if %flag {
+          memref.store %one, %ma[%i0] : memref<256xf32>
+        }
+        scf.reduce
+      } {acc.par_dims = #acc<par_dims[thread_x]>}
+      scf.for %it = %c0 to %c4 step %c1 {
+        scf.parallel (%i) = (%c0) to (%ktx) step (%c1) {
+          %r = arith.addi %i, %c1 : index
+          %v = memref.load %ma[%r] : memref<256xf32>
+          scf.reduce
+        } {acc.par_dims = #acc<par_dims[thread_x]>}
+      }
+      scf.reduce
+    } {acc.par_dims = #acc<par_dims[block_x]>}
+    acc.yield
+  } <{origin = "acc.kernels"}>
+  return
+}
+
+// -----
+
+// The later loop reads the element its lane stored.
+// CHECK-LABEL: func.func @later_loop_same_lane
+// CHECK:         memref.store
+// CHECK-NOT:     {{(nvvm|gpu)\.barrier}}
+// CHECK:         gpu.terminator
+func.func @later_loop_same_lane(%a: memref<256xf32>) {
+  %c1_pw = arith.constant 1 : index
+  %c128_pw = arith.constant 128 : index
+  %bx = acc.par_width %c1_pw par_dim(#acc.par_dim<block_x>)
+  %tx = acc.par_width %c128_pw par_dim(#acc.par_dim<thread_x>)
+  acc.compute_region launch(%kbx = %bx, %ktx = %tx) ins(%ma = %a, %mk = %c1_pw) : (memref<256xf32>, index) {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c2 = arith.constant 2 : index
+    %c4 = arith.constant 4 : index
+    %one = arith.constant 1.0 : f32
+    %flag = arith.cmpi ule, %c4, %ktx : index
+    scf.parallel (%g) = (%c0) to (%kbx) step (%c1) {
+      scf.parallel (%i0) = (%c0) to (%ktx) step (%c1) {
+        scf.if %flag {
+          memref.store %one, %ma[%i0] : memref<256xf32>
+        }
+        scf.reduce
+      } {acc.par_dims = #acc<par_dims[thread_x]>}
+      scf.for %it = %c0 to %c4 step %c1 {
+        scf.parallel (%i) = (%c0) to (%ktx) step (%c1) {
+          %v = memref.load %ma[%i] : memref<256xf32>
+          scf.reduce
+        } {acc.par_dims = #acc<par_dims[thread_x]>}
+      }
+      scf.reduce
+    } {acc.par_dims = #acc<par_dims[block_x]>}
+    acc.yield
+  } <{origin = "acc.kernels"}>
+  return
+}
+
+// -----
+
+// An operation after the loop writes memory that is not identified.
+// CHECK-LABEL: func.func @later_unknown_write
+// CHECK:         memref.store
+// CHECK:         {{(nvvm|gpu)\.barrier}}
+// CHECK:         test.side_effect_op
+func.func @later_unknown_write(%a: memref<256xf32>) {
+  %c1_pw = arith.constant 1 : index
+  %c128_pw = arith.constant 128 : index
+  %bx = acc.par_width %c1_pw par_dim(#acc.par_dim<block_x>)
+  %tx = acc.par_width %c128_pw par_dim(#acc.par_dim<thread_x>)
+  acc.compute_region launch(%kbx = %bx, %ktx = %tx) ins(%ma = %a, %mk = %c1_pw) : (memref<256xf32>, index) {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c2 = arith.constant 2 : index
+    %c4 = arith.constant 4 : index
+    %one = arith.constant 1.0 : f32
+    scf.parallel (%g) = (%c0) to (%kbx) step (%c1) {
+      scf.parallel (%i0) = (%c0) to (%ktx) step (%c1) {
+        memref.store %one, %ma[%i0] : memref<256xf32>
+        scf.reduce
+      } {acc.par_dims = #acc<par_dims[thread_x]>}
+      %e = "test.side_effect_op"() {effects = [{effect="write"}]} : () -> i32
+      scf.for %it = %c0 to %c4 step %c1 {
+        scf.parallel (%i) = (%c0) to (%ktx) step (%c1) {
+          %v = memref.load %ma[%i] : memref<256xf32>
+          scf.reduce
+        } {acc.par_dims = #acc<par_dims[thread_x]>}
+      }
+      scf.reduce
+    } {acc.par_dims = #acc<par_dims[block_x]>}
+    acc.yield
+  } <{origin = "acc.kernels"}>
+  return
+}
+
+// -----
+
+// An effect on a resource that is not addressable memory is not an access.
+// CHECK-LABEL: func.func @later_non_memory_effect
+// CHECK:         memref.store
+// CHECK-NOT:     {{(nvvm|gpu)\.barrier}}
+// CHECK:         gpu.terminator
+func.func @later_non_memory_effect(%a: memref<256xf32>) {
+  %c1_pw = arith.constant 1 : index
+  %c128_pw = arith.constant 128 : index
+  %bx = acc.par_width %c1_pw par_dim(#acc.par_dim<block_x>)
+  %tx = acc.par_width %c128_pw par_dim(#acc.par_dim<thread_x>)
+  acc.compute_region launch(%kbx = %bx, %ktx = %tx) ins(%ma = %a, %mk = %c1_pw) : (memref<256xf32>, index) {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c2 = arith.constant 2 : index
+    %c4 = arith.constant 4 : index
+    %one = arith.constant 1.0 : f32
+    scf.parallel (%g) = (%c0) to (%kbx) step (%c1) {
+      scf.parallel (%i0) = (%c0) to (%ktx) step (%c1) {
+        memref.store %one, %ma[%i0] : memref<256xf32>
+        scf.reduce
+      } {acc.par_dims = #acc<par_dims[thread_x]>}
+      %e = "test.side_effect_op"() {effects = [{effect="write", test_nonaddressable_resource}]} : () -> i32
+      scf.for %it = %c0 to %c4 step %c1 {
+        scf.parallel (%i) = (%c0) to (%ktx) step (%c1) {
+          %v = memref.load %ma[%i] : memref<256xf32>
+          scf.reduce
+        } {acc.par_dims = #acc<par_dims[thread_x]>}
+      }
+      scf.reduce
+    } {acc.par_dims = #acc<par_dims[block_x]>}
+    acc.yield
+  } <{origin = "acc.kernels"}>
+  return
+}
+
+// -----
+
 // The caller of a routine may access the elements of other lanes after the
 // call, which the barrier orders too.
 // CHECK-LABEL: gpu.func @vector_routine

@@ -2612,7 +2612,9 @@ bool ACCCGToGPULowering::mayAccessSharedMemory(Operation *root, bool reads,
       bool relevant =
           (writes && isa<MemoryEffects::Write>(effect.getEffect())) ||
           (reads && isa<MemoryEffects::Read>(effect.getEffect()));
-      if (!relevant)
+      // An effect on a resource that is not addressable memory (debug info)
+      // is not an access that threads can share.
+      if (!relevant || !effect.getResource()->isAddressable())
         continue;
       Value target = effect.getValue();
       if (target) {
@@ -2669,8 +2671,9 @@ bool ACCCGToGPULowering::needsBarrierAfterThreadLoop(scf::ParallelOp loop) {
   if (hasOwnTile)
     return false;
 
-  // Outside a sequential nest the loop is reached once, and what follows it is
-  // handled by the predication and loop-level barriers.
+  // Outside a sequential nest a worker loop gets its barrier from
+  // createBarrierAfterSeqLoop, and a vector loop needs one only ahead of a
+  // later access to an element that its lane does not own.
   bool inSequentialNest = false;
   for (Operation *parent = loop->getParentOp();
        parent && parent != computeRegion.getOperation();
@@ -2680,8 +2683,17 @@ bool ACCCGToGPULowering::needsBarrierAfterThreadLoop(scf::ParallelOp loop) {
       break;
     }
   }
-  if (!inSequentialNest)
-    return false;
+  if (!inSequentialNest) {
+    // A workgroup barrier that ends the lowered loop body, emitted for its
+    // grid-stride loop, already orders the row.
+    Block::iterator point = rewriter.getInsertionPoint();
+    auto last = point == rewriter.getInsertionBlock()->begin()
+                    ? gpu::BarrierOp()
+                    : dyn_cast<gpu::BarrierOp>(&*std::prev(point));
+    if (workerLevel || (last && !last.getNamedBarrier() &&
+                        last.getScope() == gpu::BarrierScope::Workgroup))
+      return false;
+  }
 
   // The iterations are spread over the threads, so a thread cannot rely on
   // what another thread did in the loop. Accesses to thread-private memory
@@ -2690,6 +2702,10 @@ bool ACCCGToGPULowering::needsBarrierAfterThreadLoop(scf::ParallelOp loop) {
   // a write (write after write) in the loop, when both may refer to the same
   // storage.
   SharedStorage written, touched;
+  // Inside a sequential nest the test stays per storage and the own elements
+  // are told apart afterwards, with all that the barrier orders.
+  if (!inSequentialNest)
+    written.region = touched.region = computeRegion;
   mayAccessSharedMemory(loop, /*reads=*/false, /*writes=*/true, workerLevel,
                         /*localScope=*/loop, /*ignore=*/nullptr, &written);
   mayAccessSharedMemory(loop, /*reads=*/true, /*writes=*/false, workerLevel,
