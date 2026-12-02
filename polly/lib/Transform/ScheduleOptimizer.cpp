@@ -264,6 +264,7 @@ struct OptimizerAdditionalInfoTy {
   const llvm::TargetTransformInfo *TTI;
   const Dependences *D;
   const Scop *S;
+  const Dependences *D;
   bool PatternOpts;
   bool Postopts;
   bool Prevect;
