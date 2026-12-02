@@ -768,7 +768,10 @@ FunctionSummary *findCalleeFunctionSummary(ValueInfo VI, StringRef ModuleId) {
 
 const Function *findCalleeInModule(const GlobalValue *GV) {
   while (GV) {
-    if (GV->isDeclaration() || GV->isInterposable() || !GV->isDSOLocal())
+    // The parameter access ranges of the callee are only valid if we have the
+    // exact callee, which is not true for weak, ODR, or interposable
+    // definitions.
+    if (!GV->hasExactDefinition())
       return nullptr;
     if (const Function *F = dyn_cast<Function>(GV))
       return F;
