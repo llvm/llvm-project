@@ -604,23 +604,19 @@ void GCNRematStrategy::rematerializeExtendedRounds(RematTargets &Targets,
       CandidateOrder.pop_back();
 
       // The first rematerializations in a group extend the group's
-      // dependencies. They are done together, by members that can lead the
-      // extension and whose combined save net of the dependencies' cost is
-      // guaranteed to reduce RP in a region with excess RP. Members of the
-      // group are added in rematerialization order until that holds.
+      // dependencies. They are done together, by members whose combined save
+      // net of the dependencies' cost is guaranteed to reduce RP in a region
+      // with excess RP. Members of the group are added in rematerialization
+      // order until that holds.
       SmallVector<unsigned, 2> ToRemat({CandIdx});
       assert(Cand.GroupIdx != ~0u && "candidate should be part of a group");
       if (!GroupDepsExtended[Cand.GroupIdx]) {
-        if (!Cand.CanLeadExtension) {
-          Deferred.push_back(CandIdx);
-          continue;
-        }
         bool LeadersSave = leadersSaveInExcessRP(ToRemat, Targets);
         for (auto It = CandidateOrder.rbegin(), E = CandidateOrder.rend();
              !LeadersSave && It != E; ++It) {
           const unsigned OtherIdx = *It;
           const RematCandidate &Other = Candidates[OtherIdx];
-          if (Other.GroupIdx != Cand.GroupIdx || !Other.CanLeadExtension ||
+          if (Other.GroupIdx != Cand.GroupIdx ||
               !Other.maybeBeneficial(Targets))
             continue;
           ToRemat.push_back(OtherIdx);
@@ -877,7 +873,6 @@ void GCNRematStrategy::collectCandidates(bool CollectExtendDeps,
 
     // This is only relevant when CollectExtendDeps is true.
     GCNRegPressure DepCost;
-    bool CanLeadExtension = true;
     if (!ExtendedDeps.empty()) {
       DepCost = getExtendedDepsCost(ExtendedDeps);
       if (!candidateSaveCoversExtendedDeps(RegIdx, DepCost)) {
@@ -886,12 +881,13 @@ void GCNRematStrategy::collectCandidates(bool CollectExtendDeps,
                           << ": their pressure exceeds the save\n");
         continue;
       }
-      CanLeadExtension = candidateCanLeadExtension(RegIdx, ExtendedDeps);
-      LLVM_DEBUG({
-        if (!CanLeadExtension)
-          dbgs() << "Dependencies of " << Remater.printID(RegIdx)
-                 << " must be extended by another candidate first\n";
-      });
+      if (!candidateCanLeadExtension(RegIdx, ExtendedDeps)) {
+        LLVM_DEBUG(dbgs() << "Not extending dependencies of "
+                          << Remater.printID(RegIdx)
+                          << ": they would be live along with the register in "
+                             "its defining region\n");
+        continue;
+      }
       // Sorted to identify candidates with the same extended dependencies.
       sort(ExtendedDeps);
     }
@@ -905,7 +901,6 @@ void GCNRematStrategy::collectCandidates(bool CollectExtendDeps,
     // not empty.
     Cand.ExtendedDeps = std::move(ExtendedDeps);
     Cand.DepCost = DepCost;
-    Cand.CanLeadExtension = CanLeadExtension;
   }
 
   // Initialize the LiveIn and LiveOut sets of all candidates. This is more

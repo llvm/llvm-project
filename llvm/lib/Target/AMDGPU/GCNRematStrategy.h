@@ -40,8 +40,10 @@ namespace llvm {
 ///    the rematerialization points are exempt; their live range is extended
 ///    instead. This is only allowed when the
 ///    register's own pressure covers the pressure of those dependencies in
-///    every vector register class, and when SGPR dependencies not covered by
-///    the register fit below the SGPR target wherever the register is live.
+///    every vector register class, when SGPR dependencies not covered by
+///    the register fit below the SGPR target wherever the register is live,
+///    and when the dependencies are already live at the last user of the
+///    register in its defining region, if any.
 ///    The first rematerializations extending the same dependencies over the
 ///    same regions are done together, and only when their combined save net
 ///    of the dependencies' cost reduces RP in a region with excess RP where
@@ -246,13 +248,6 @@ private:
     /// group are live in the same regions, so they share the same regions with
     /// excess RP.
     unsigned GroupIdx = ~0u;
-    /// Whether the candidate may be among the first of its group to be
-    /// rematerialized, i.e., whether extending its dependencies does not make
-    /// them live while the original register is still live in its defining
-    /// region. The first members to be rematerialized must together save more
-    /// than \ref DepCost in a region with excess RP (see \ref
-    /// GCNRematStrategy::leadersSaveInExcessRP).
-    bool CanLeadExtension = true;
 
     RematCandidate(RegisterIdx RegIdx, unsigned NumRegions)
         : RegIdx(RegIdx), LiveIn(NumRegions), LiveOut(NumRegions),
@@ -426,10 +421,11 @@ private:
   bool candidateSaveCoversExtendedDeps(RegisterIdx CandIdx,
                                        const GCNRegPressure &DepCost) const;
 
-  /// Determines whether rematerialization candidate \p CandIdx may be the first
-  /// to extend \p ExtendedDeps. When the candidate has users in its defining
-  /// region, the original register stays live up to its last user there, so
-  /// the dependencies must already be live at that point.
+  /// Determines whether extending \p ExtendedDeps for rematerialization
+  /// candidate \p CandIdx does not increase RP in its defining region,
+  /// independently of other candidates. When the candidate has users in its
+  /// defining region, the original register stays live up to its last user
+  /// there, so the dependencies must already be live at that point.
   bool candidateCanLeadExtension(RegisterIdx CandIdx,
                                  ArrayRef<RegisterIdx> ExtendedDeps) const;
 
