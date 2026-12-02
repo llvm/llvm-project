@@ -359,7 +359,8 @@ unsigned llvm::ComputeMaxSignificantBits(const Value *V, const DataLayout &DL,
                                          const Instruction *CtxI,
                                          const DominatorTree *DT,
                                          unsigned Depth) {
-  unsigned SignBits = ComputeNumSignBits(V, DL, AC, CtxI, DT, Depth);
+  unsigned SignBits =
+      ComputeNumSignBits(V, DL, AC, CtxI, DT, /*UseInstrInfo=*/true, Depth);
   return V->getType()->getScalarSizeInBits() - SignBits + 1;
 }
 
