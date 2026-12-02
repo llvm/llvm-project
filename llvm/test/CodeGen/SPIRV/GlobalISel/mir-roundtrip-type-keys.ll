@@ -103,7 +103,8 @@ entry:
 attributes #0 = { "hlsl.numthreads"="1,1,1" "hlsl.shader"="compute" }
 
 ;--- image.ll
-; SignExtend needs the restored image to stay spirv.SignedImage.
+; Only spirv.SignedImage accesses get SignExtend, so each image must keep its
+; signedness.
 
 @.str = private unnamed_addr constant [2 x i8] c"A\00"
 
@@ -119,6 +120,11 @@ entry:
   %x = load i32, ptr addrspace(11) %p
   %s = add i32 %x, %i
   store i32 %s, ptr addrspace(11) %p
+  %ubuf = call target("spirv.Image", i32, 5, 2, 0, 0, 2, 33) @llvm.spv.resource.handlefrombinding.tspirv.Image_i32_5_2_0_0_2_33t(i32 0, i32 3, i32 1, i32 0, ptr @.str)
+  %up = call ptr addrspace(11) @llvm.spv.resource.getpointer.p11.tspirv.Image_i32_5_2_0_0_2_33t(target("spirv.Image", i32, 5, 2, 0, 0, 2, 33) %ubuf, i32 0)
+  %ux = load i32, ptr addrspace(11) %up
+  %us = add i32 %ux, %s
+  store i32 %us, ptr addrspace(11) %up
   ret void
 }
 
