@@ -55,6 +55,7 @@ add_subdirectory(TargetParser)
 add_subdirectory(TextAPI)
 add_subdirectory(Telemetry)
 add_subdirectory(ToolDrivers)
+add_subdirectory(UBAwareInterpreter)
 add_subdirectory(XRay)
 if (LLVM_INCLUDE_TESTS)
   add_subdirectory(Testing)
@@ -90,7 +91,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMDirectXCodeGen
       LLVMDirectXDesc
       LLVMFrontendOpenMP
-      LLVMFuzzMutate
       LLVMGlobalISel
       LLVMHexagonAsmParser
       LLVMHexagonCodeGen
