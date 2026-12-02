@@ -1127,117 +1127,138 @@ main_body:
   ret float %val
 }
 
-define amdgpu_ps void @raw_ptr_buffer_load_i16_zext_i64(ptr addrspace(8) inreg %rsrc, ptr addrspace(1) %ptr) {
-; GFX10-LABEL: raw_ptr_buffer_load_i16_zext_i64:
+; Two i16 loads can be packed into the low and high halves of one VGPR.
+define amdgpu_ps void @raw_ptr_buffer_load_i16_pack(ptr addrspace(8) inreg %rsrc, i32 %voffset, ptr addrspace(1) %ptr) {
+; GFX10-LABEL: raw_ptr_buffer_load_i16_pack:
 ; GFX10:       ; %bb.0: ; %main_body
-; GFX10-NEXT:    buffer_load_ushort v2, off, s[0:3], 0
-; GFX10-NEXT:    v_mov_b32_e32 v3, 0
+; GFX10-NEXT:    s_clause 0x1
+; GFX10-NEXT:    buffer_load_ushort v3, v0, s[0:3], 0 offen
+; GFX10-NEXT:    buffer_load_ushort v4, v0, s[0:3], 2 offen
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
+; GFX10-NEXT:    v_perm_b32 v0, v4, v3, 0x5040100
+; GFX10-NEXT:    global_store_dword v[1:2], v0, off
 ; GFX10-NEXT:    s_endpgm
 ;
-; GFX11-LABEL: raw_ptr_buffer_load_i16_zext_i64:
+; GFX11-LABEL: raw_ptr_buffer_load_i16_pack:
 ; GFX11:       ; %bb.0: ; %main_body
-; GFX11-NEXT:    buffer_load_u16 v2, off, s[0:3], 0
-; GFX11-NEXT:    v_mov_b32_e32 v3, 0
+; GFX11-NEXT:    s_clause 0x1
+; GFX11-NEXT:    buffer_load_d16_b16 v3, v0, s[0:3], 0 offen
+; GFX11-NEXT:    buffer_load_d16_hi_b16 v3, v0, s[0:3], 2 offen
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; GFX11-NEXT:    global_store_b32 v[1:2], v3, off
 ; GFX11-NEXT:    s_endpgm
 ;
-; GFX1250-LABEL: raw_ptr_buffer_load_i16_zext_i64:
+; GFX1250-LABEL: raw_ptr_buffer_load_i16_pack:
 ; GFX1250:       ; %bb.0: ; %main_body
 ; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    buffer_load_u16 v2, off, s[0:3], null
-; GFX1250-NEXT:    v_mov_b32_e32 v3, 0
+; GFX1250-NEXT:    s_mov_b32 s4, 2
+; GFX1250-NEXT:    v_dual_mov_b32 v3, v2 :: v_dual_mov_b32 v2, v1
+; GFX1250-NEXT:    s_clause 0x1
+; GFX1250-NEXT:    buffer_load_u16 v1, v0, s[0:3], s4 offen
+; GFX1250-NEXT:    buffer_load_u16 v4, v0, s[0:3], null offen
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; GFX1250-NEXT:    v_mov_b16_e32 v4.h, v1.l
+; GFX1250-NEXT:    global_store_b32 v[2:3], v4, off
 ; GFX1250-NEXT:    s_endpgm
 ;
-; SI-LABEL: raw_ptr_buffer_load_i16_zext_i64:
+; SI-LABEL: raw_ptr_buffer_load_i16_pack:
 ; SI:       ; %bb.0: ; %main_body
-; SI-NEXT:    buffer_load_ushort v2, off, s[0:3], 0
+; SI-NEXT:    buffer_load_ushort v3, v0, s[0:3], 2 offen
+; SI-NEXT:    buffer_load_ushort v0, v0, s[0:3], 0 offen
 ; SI-NEXT:    s_mov_b32 s2, 0
 ; SI-NEXT:    s_mov_b32 s3, 0xf000
 ; SI-NEXT:    s_mov_b32 s0, s2
 ; SI-NEXT:    s_mov_b32 s1, s2
-; SI-NEXT:    v_mov_b32_e32 v3, 0
+; SI-NEXT:    s_waitcnt vmcnt(1)
+; SI-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
 ; SI-NEXT:    s_waitcnt vmcnt(0)
-; SI-NEXT:    buffer_store_dwordx2 v[2:3], v[0:1], s[0:3], 0 addr64
+; SI-NEXT:    v_or_b32_e32 v0, v0, v3
+; SI-NEXT:    buffer_store_dword v0, v[1:2], s[0:3], 0 addr64
 ; SI-NEXT:    s_endpgm
 ;
-; VI-LABEL: raw_ptr_buffer_load_i16_zext_i64:
+; VI-LABEL: raw_ptr_buffer_load_i16_pack:
 ; VI:       ; %bb.0: ; %main_body
-; VI-NEXT:    buffer_load_ushort v2, off, s[0:3], 0
-; VI-NEXT:    v_mov_b32_e32 v3, 0
+; VI-NEXT:    buffer_load_ushort v3, v0, s[0:3], 2 offen
+; VI-NEXT:    buffer_load_ushort v0, v0, s[0:3], 0 offen
+; VI-NEXT:    s_waitcnt vmcnt(1)
+; VI-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
 ; VI-NEXT:    s_waitcnt vmcnt(0)
-; VI-NEXT:    flat_store_dwordx2 v[0:1], v[2:3]
+; VI-NEXT:    v_or_b32_e32 v0, v0, v3
+; VI-NEXT:    flat_store_dword v[1:2], v0
 ; VI-NEXT:    s_endpgm
 main_body:
-  %tmp = call i16 @llvm.amdgcn.raw.ptr.buffer.load.i16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 0)
-  %tmp2 = zext i16 %tmp to i64
-  store i64 %tmp2, ptr addrspace(1) %ptr
+  %lo = call i16 @llvm.amdgcn.raw.ptr.buffer.load.i16(ptr addrspace(8) %rsrc, i32 %voffset, i32 0, i32 0)
+  %hi = call i16 @llvm.amdgcn.raw.ptr.buffer.load.i16(ptr addrspace(8) %rsrc, i32 %voffset, i32 2, i32 0)
+  %vec0 = insertelement <2 x i16> poison, i16 %lo, i32 0
+  %vec1 = insertelement <2 x i16> %vec0, i16 %hi, i32 1
+  store <2 x i16> %vec1, ptr addrspace(1) %ptr
   ret void
 }
 
-define amdgpu_ps void @raw_ptr_buffer_load_i16_sext_i64(ptr addrspace(8) inreg %rsrc, ptr addrspace(1) %ptr) {
-; GFX10-LABEL: raw_ptr_buffer_load_i16_sext_i64:
+; The loaded value is used both as i16 and as a zero-extended i32. The load
+; must not be duplicated.
+define amdgpu_ps void @raw_ptr_buffer_load_i16_multi_use(ptr addrspace(8) inreg %rsrc, ptr addrspace(1) %ptr0, ptr addrspace(1) %ptr1) {
+; GFX10-LABEL: raw_ptr_buffer_load_i16_multi_use:
 ; GFX10:       ; %bb.0: ; %main_body
-; GFX10-NEXT:    buffer_load_ushort v2, off, s[0:3], 0
+; GFX10-NEXT:    buffer_load_ushort v4, off, s[0:3], 0
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    v_bfe_i32 v2, v2, 0, 16
-; GFX10-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GFX10-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
+; GFX10-NEXT:    v_add_nc_u32_e32 v5, 1, v4
+; GFX10-NEXT:    global_store_dword v[0:1], v4, off
+; GFX10-NEXT:    global_store_short v[2:3], v5, off
 ; GFX10-NEXT:    s_endpgm
 ;
-; GFX11-LABEL: raw_ptr_buffer_load_i16_sext_i64:
+; GFX11-LABEL: raw_ptr_buffer_load_i16_multi_use:
 ; GFX11:       ; %bb.0: ; %main_body
-; GFX11-NEXT:    buffer_load_i16 v2, off, s[0:3], 0
+; GFX11-NEXT:    buffer_load_u16 v4, off, s[0:3], 0
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GFX11-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; GFX11-NEXT:    v_add_nc_u32_e32 v5, 1, v4
+; GFX11-NEXT:    global_store_b32 v[0:1], v4, off
+; GFX11-NEXT:    global_store_b16 v[2:3], v5, off
 ; GFX11-NEXT:    s_endpgm
 ;
-; GFX1250-LABEL: raw_ptr_buffer_load_i16_sext_i64:
+; GFX1250-LABEL: raw_ptr_buffer_load_i16_multi_use:
 ; GFX1250:       ; %bb.0: ; %main_body
 ; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
 ; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    buffer_load_u16 v2, off, s[0:3], null
+; GFX1250-NEXT:    buffer_load_u16 v4, off, s[0:3], null
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    v_bfe_i32 v2, v2, 0, 16
-; GFX1250-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; GFX1250-NEXT:    global_store_b64 v[0:1], v[2:3], off
+; GFX1250-NEXT:    v_add_nc_u32_e32 v5, 1, v4
+; GFX1250-NEXT:    global_store_b32 v[0:1], v4, off
+; GFX1250-NEXT:    global_store_b16 v[2:3], v5, off
 ; GFX1250-NEXT:    s_endpgm
 ;
-; SI-LABEL: raw_ptr_buffer_load_i16_sext_i64:
+; SI-LABEL: raw_ptr_buffer_load_i16_multi_use:
 ; SI:       ; %bb.0: ; %main_body
-; SI-NEXT:    buffer_load_ushort v2, off, s[0:3], 0
+; SI-NEXT:    buffer_load_ushort v4, off, s[0:3], 0
 ; SI-NEXT:    s_mov_b32 s2, 0
 ; SI-NEXT:    s_mov_b32 s3, 0xf000
 ; SI-NEXT:    s_mov_b32 s0, s2
 ; SI-NEXT:    s_mov_b32 s1, s2
 ; SI-NEXT:    s_waitcnt vmcnt(0)
-; SI-NEXT:    v_bfe_i32 v2, v2, 0, 16
-; SI-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; SI-NEXT:    buffer_store_dwordx2 v[2:3], v[0:1], s[0:3], 0 addr64
+; SI-NEXT:    buffer_store_dword v4, v[0:1], s[0:3], 0 addr64
+; SI-NEXT:    v_add_i32_e32 v0, vcc, 1, v4
+; SI-NEXT:    buffer_store_short v0, v[2:3], s[0:3], 0 addr64
 ; SI-NEXT:    s_endpgm
 ;
-; VI-LABEL: raw_ptr_buffer_load_i16_sext_i64:
+; VI-LABEL: raw_ptr_buffer_load_i16_multi_use:
 ; VI:       ; %bb.0: ; %main_body
-; VI-NEXT:    buffer_load_ushort v2, off, s[0:3], 0
+; VI-NEXT:    buffer_load_ushort v4, off, s[0:3], 0
 ; VI-NEXT:    s_waitcnt vmcnt(0)
-; VI-NEXT:    v_bfe_i32 v2, v2, 0, 16
-; VI-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
-; VI-NEXT:    flat_store_dwordx2 v[0:1], v[2:3]
+; VI-NEXT:    flat_store_dword v[0:1], v4
+; VI-NEXT:    v_add_u32_e32 v0, vcc, 1, v4
+; VI-NEXT:    flat_store_short v[2:3], v0
 ; VI-NEXT:    s_endpgm
 main_body:
-  %tmp = call i16 @llvm.amdgcn.raw.ptr.buffer.load.i16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 0)
-  %tmp2 = sext i16 %tmp to i64
-  store i64 %tmp2, ptr addrspace(1) %ptr
+  %val = call i16 @llvm.amdgcn.raw.ptr.buffer.load.i16(ptr addrspace(8) %rsrc, i32 0, i32 0, i32 0)
+  %ext = zext i16 %val to i32
+  store i32 %ext, ptr addrspace(1) %ptr0
+  %add = add i16 %val, 1
+  store i16 %add, ptr addrspace(1) %ptr1
   ret void
 }
 
@@ -1259,7 +1280,7 @@ define amdgpu_ps void @raw_ptr_buffer_load_f16(ptr addrspace(8) inreg %rsrc, ptr
 ;
 ; GFX11-LABEL: raw_ptr_buffer_load_f16:
 ; GFX11:       ; %bb.0: ; %main_body
-; GFX11-NEXT:    buffer_load_d16_b16 v1, off, s[0:3], 0
+; GFX11-NEXT:    buffer_load_u16 v1, off, s[0:3], 0
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    ds_store_b16 v0, v1
 ; GFX11-NEXT:    s_endpgm

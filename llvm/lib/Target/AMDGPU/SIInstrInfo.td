@@ -161,9 +161,6 @@ def SIbuffer_load_ubyte : SDNode <"AMDGPUISD::BUFFER_LOAD_UBYTE", SDTBufferLoad,
                             [SDNPMemOperand, SDNPHasChain, SDNPMayLoad]>;
 def SIbuffer_load_ushort : SDNode <"AMDGPUISD::BUFFER_LOAD_USHORT", SDTBufferLoad,
                             [SDNPMemOperand, SDNPHasChain, SDNPMayLoad]>;
-def SIbuffer_load_short_d16 : SDNode <"AMDGPUISD::BUFFER_LOAD_SHORT_D16",
-                            SDTBufferLoad,
-                            [SDNPMemOperand, SDNPHasChain, SDNPMayLoad]>;
 def SIbuffer_load_byte : SDNode <"AMDGPUISD::BUFFER_LOAD_BYTE", SDTBufferLoad,
                             [SDNPMemOperand, SDNPHasChain, SDNPMayLoad]>;
 def SIbuffer_load_short: SDNode <"AMDGPUISD::BUFFER_LOAD_SHORT", SDTBufferLoad,
@@ -188,6 +185,15 @@ def SIbuffer_load_format_d16 : SDNode <"AMDGPUISD::BUFFER_LOAD_FORMAT_D16",
 def SIbuffer_load_format_d16_tfe : SDNode <"AMDGPUISD::BUFFER_LOAD_FORMAT_D16_TFE",
                                     SDTBufferLoad,
                                     [SDNPMemOperand, SDNPHasChain, SDNPMayLoad]>;
+
+def SIbuffer_load_ushort_trunc_i16 : PatFrag<
+  (ops node:$rsrc, node:$vindex, node:$voffset, node:$soffset, node:$offset,
+       node:$auxiliary, node:$idxen),
+  (i16 (trunc (i32 (SIbuffer_load_ushort node:$rsrc, node:$vindex,
+                                         node:$voffset, node:$soffset,
+                                         node:$offset, node:$auxiliary,
+                                         node:$idxen)))),
+  [{return N->getOperand(0).hasOneUse();}]>;
 
 def SDTBufferStore : SDTypeProfile<0, 8,
     [                    // vdata

@@ -1586,7 +1586,7 @@ defm : MUBUF_LoadIntrinsicPat<SIbuffer_load_ubyte, i32, "BUFFER_LOAD_UBYTE">;
 defm : MUBUF_LoadIntrinsicPat<SIbuffer_load_ushort,  i32, "BUFFER_LOAD_USHORT">;
 
 let True16Predicate = UseTrue16WithD16PreservesUnusedBits in
-defm : MUBUF_LoadIntrinsicPat<SIbuffer_load_short_d16, i16, "BUFFER_LOAD_SHORT_D16_t16">;
+defm : MUBUF_LoadIntrinsicPat<SIbuffer_load_ushort_trunc_i16, i16, "BUFFER_LOAD_SHORT_D16_t16">;
 
 defm : MUBUF_LoadIntrinsicPat<SIbuffer_load_tfe, v2i32, "BUFFER_LOAD_DWORD_TFE">;
 defm : MUBUF_LoadIntrinsicPat<SIbuffer_load_tfe, v3i32, "BUFFER_LOAD_DWORDX2_TFE">;
