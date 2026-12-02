@@ -3444,12 +3444,9 @@ foreach Ver = [ 8, 9 ] in {
 }
 
 foreach TypeStr = [ "store", "load" ] in {
-  foreach ExpStr = [ "exp_", "" ] in {
-    foreach EndingStr = [ "_noabort", "" ] in {
-      def ASAN_REPORT_#!toupper(ExpStr#TypeStr#"_n"#EndingStr)
-          : NoUnwindLibcall<Void, !if(!empty(ExpStr), [SizeT, SizeT],
-                                      [SizeT, SizeT, UInt32])>;
-    }
+  foreach EndingStr = [ "_noabort", "" ] in {
+    def ASAN_REPORT_#!toupper(TypeStr#"_n"#EndingStr)
+        : NoUnwindLibcall<Void, [SizeT, SizeT]>;
   }
 }
 
@@ -3469,15 +3466,10 @@ defset list<RuntimeLibcallImpl> AsanImpls = {
   def __asan_handle_no_return : RuntimeLibcallImpl<ASAN_HANDLE_NO_RETURN>;
 
   foreach TypeStr = [ "store", "load" ] in {
-    foreach ExpStr = [ "exp_", "" ] in {
-      foreach EndingStr = [ "_noabort", "" ] in {
-        // The runtime does not provide the exp variants of the noabort
-        // reports.
-        if !or(!empty(ExpStr), !empty(EndingStr)) then
-          def __asan_report_#ExpStr#TypeStr#"_n"#EndingStr
-              : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
-                    "ASAN_REPORT_"#!toupper(ExpStr#TypeStr#"_n"#EndingStr))>;
-      }
+    foreach EndingStr = [ "_noabort", "" ] in {
+      def __asan_report_#TypeStr#"_n"#EndingStr
+          : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
+                "ASAN_REPORT_"#!toupper(TypeStr#"_n"#EndingStr))>;
     }
   }
 }

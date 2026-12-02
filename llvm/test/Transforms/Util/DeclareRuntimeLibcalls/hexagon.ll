@@ -471,8 +471,6 @@
 ; LINUX-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare void @__asan_poison_stack_memory(i32, i32) [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare void @__asan_register_elf_globals(i32, i32, i32) [[NOUNWIND_ATTRS]]
-; LINUX-NEXT: declare void @__asan_report_exp_load_n(i32, i32, i32) [[NOUNWIND_ATTRS]]
-; LINUX-NEXT: declare void @__asan_report_exp_store_n(i32, i32, i32) [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare void @__asan_report_load_n(i32, i32) [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare void @__asan_report_load_n_noabort(i32, i32) [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare void @__asan_report_store_n(i32, i32) [[NOUNWIND_ATTRS]]

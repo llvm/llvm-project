@@ -11,6 +11,7 @@
 ; CHECK: define internal void @asan.module_ctor() addrspace(1) #0 comdat {
 
 target datalayout = "P1"
+target triple = "x86_64-unknown-linux-gnu"
 
 @a = internal addrspace(42) global [1 x i32] zeroinitializer, align 4
 

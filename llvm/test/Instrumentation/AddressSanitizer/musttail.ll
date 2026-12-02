@@ -2,6 +2,8 @@
 ;
 ; RUN: opt < %s -passes=asan -S | FileCheck %s
 
+target triple = "x86_64-unknown-linux-gnu"
+
 define internal i32 @foo(ptr %p) sanitize_address {
   %rv = load i32, ptr %p
   ret i32 %rv
