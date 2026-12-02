@@ -21,6 +21,7 @@
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/OperationKinds.h"
 #include "clang/AST/PrettyDeclStackTrace.h"
 #include "clang/AST/StmtCXX.h"
 #include "clang/Basic/DarwinSDKInfo.h"
@@ -37,6 +38,7 @@
 #include "clang/Sema/Initialization.h"
 #include "clang/Sema/MultiplexExternalSemaSource.h"
 #include "clang/Sema/ObjCMethodList.h"
+#include "clang/Sema/Overload.h"
 #include "clang/Sema/RISCVIntrinsicManager.h"
 #include "clang/Sema/Scope.h"
 #include "clang/Sema/ScopeInfo.h"
@@ -1202,6 +1204,51 @@ static bool IsRecordFullyDefined(const CXXRecordDecl *RD,
   return Complete;
 }
 
+static void diagnoseInvalidFlagEnumOperators(Sema &S, const EnumDecl *ED) {
+  assert(ED->hasAttr<FlagEnumAttr>() && "not a flag-like enum");
+  assert(ED->isScoped() && "not a scoped enum");
+
+  QualType T = S.Context.getCanonicalTagType(ED);
+
+  OpaqueValueExpr LHS{SourceLocation(), T, VK_PRValue};
+  OpaqueValueExpr RHS{SourceLocation(), T, VK_PRValue};
+
+  OverloadedOperatorKind OPs[] = {OO_Pipe, OO_Amp, OO_Caret, OO_Tilde};
+  for (const auto OP : OPs) {
+    auto Name = S.Context.DeclarationNames.getCXXOperatorName(OP);
+    LookupResult R(S, Name, SourceLocation(), Sema::LookupOperatorName);
+
+    S.LookupName(R, S.TUScope);
+
+    OverloadCandidateSet CandidateSet{SourceLocation(),
+                                      OverloadCandidateSet::CSK_Operator};
+
+    SmallVector<Expr *, 2> Args;
+    if (OP == OO_Tilde) {
+      Args = {&LHS};
+      S.LookupOverloadedUnaryOp(CandidateSet, OP, R.asUnresolvedSet(), Args);
+    } else {
+      Args = {&LHS, &RHS};
+      S.LookupOverloadedBinOp(CandidateSet, OP, R.asUnresolvedSet(), Args);
+    }
+
+    OverloadCandidateSet::iterator Best;
+    OverloadingResult Result =
+        CandidateSet.BestViableFunction(S, SourceLocation(), Best);
+
+    if (Result == OR_Success || Result == OR_Deleted)
+      continue;
+
+    S.Diag(ED->getLocation(), diag::warn_flag_enum_operator)
+        << ED << Name << Result << false << "";
+
+    OverloadCandidateDisplayKind DisplayKind =
+        Result == OR_Ambiguous ? OCD_AmbiguousCandidates : OCD_AllCandidates;
+    auto Cands = CandidateSet.CompleteCandidates(S, DisplayKind, Args);
+    CandidateSet.NoteCandidates(S, Args, Cands, Name.getAsString());
+  }
+}
+
 void Sema::getSortedUnusedLocalTypedefNameCandidates(
     SmallVectorImpl<const TypedefNameDecl *> &Sorted) const {
   // The candidates are collected while iterating a Scope's SmallPtrSet, so sort
@@ -1358,6 +1405,15 @@ void Sema::ActOnEndOfTranslationUnit() {
                        return ShouldRemoveFromUnused(this, DD);
                      }),
       UnusedFileScopedDecls.end());
+
+  for (const auto &[ED, _] : FlagBitsCache) {
+    const EnumDecl *Definition = ED->getDefinition();
+    if (!Definition || Definition->isFromASTFile())
+      continue;
+    if (ED->isScoped() && !Diags.isIgnored(diag::warn_flag_enum_operator,
+                                           Definition->getLocation()))
+      diagnoseInvalidFlagEnumOperators(*this, Definition);
+  }
 
   if (TUKind == TU_Prefix) {
     // Translation unit prefixes don't need any of the checking below.

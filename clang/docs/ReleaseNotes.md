@@ -943,6 +943,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-Wunsequenced` now diagnoses unsequenced volatile accesses. This can be
   disabled separately with `-Wno-unsequenced-volatile`.
 
+- `-Wflag-enum` now warns if any of the bitwise operators for scoped enumeration types with
+  the `[[clang::flag_enum]]` attribute are not defined or ambiguous.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
