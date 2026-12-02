@@ -6456,12 +6456,14 @@ static SDValue performNanGuardFpToSatCombine(SDNode *N, SelectionDAG &DAG) {
   //   select (setcc X, 0.0, ord), (fp_to_sint/uint X), 0
   //   select (setcc X, 0.0, uno), 0, (and (fp_to_sint/uint X), M)
   //   select (setcc X, 0.0, ord), (and (fp_to_sint/uint X), M), 0
+  // The isnan check may also have been canonicalized to (setcc X, X, uno/ord).
   SDValue X, GuardedVal;
+  auto IsNanRHS = m_AnyOf(m_AnyZeroFP(), m_Deferred(X));
   if (!sd_match(N, m_SelectLike(m_OneUse(m_SpecificSetCC(ISD::SETUO, m_Value(X),
-                                                         m_AnyZeroFP())),
+                                                         IsNanRHS)),
                                 m_Zero(), m_Value(GuardedVal))) &&
       !sd_match(N, m_SelectLike(m_OneUse(m_SpecificSetCC(ISD::SETO, m_Value(X),
-                                                         m_AnyZeroFP())),
+                                                         IsNanRHS)),
                                 m_Value(GuardedVal), m_Zero())))
     return SDValue();
 
