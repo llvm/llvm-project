@@ -1,4 +1,4 @@
-# RUN: llc -march=hexagon -run-pass global-schedV2 %s -o - | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -run-pass global-schedV2 %s -o - | FileCheck %s
 
 # Check for a lack of crashing.
 # CHECK: PS_call_nr @f1, hexagoncsr, implicit-def $r29
