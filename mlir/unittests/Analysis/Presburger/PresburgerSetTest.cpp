@@ -1059,3 +1059,62 @@ TEST(SetTest, gistUnionSkipsObviouslyEmptyContextDisjunct) {
   ASSERT_EQ(gist.getNumDisjuncts(), 1u);
   EXPECT_EQ(gist.getDisjunct(0).getNumConstraints(), 1u);
 }
+
+TEST(SetTest, gistUnionHullWithSharedEquality) {
+  // Both context disjuncts satisfy x - y == 0 and x >= 0, so the hull captures
+  // the equality and rewrites/drops the redundant constraints of the set.
+  PresburgerSet gist =
+      expectGist({"(x, y) : (x - y == 0, y >= 0, -y + 5 >= 0)"},
+                 {"(x, y) : (x - y == 0, x >= 0, -x + 3 >= 0)",
+                  "(x, y) : (x - y == 0, x - 6 >= 0, -x + 8 >= 0)"},
+                 parsePresburgerSet({"(x, y) : (-x + 5 >= 0)"}));
+  ASSERT_EQ(gist.getNumDisjuncts(), 1u);
+  EXPECT_EQ(gist.getDisjunct(0).getNumConstraints(), 1u);
+}
+
+TEST(SetTest, gistUnionHullIgnoresUnsharedEquality) {
+  // x - y == 0 holds only in the first context disjunct, so it must be kept.
+  PresburgerSet gist =
+      expectGist({"(x, y) : (x - y == 0, x >= 0)"},
+                 {"(x, y) : (x - y == 0, x - 1 >= 0)",
+                  "(x, y) : (x - y - 1 == 0, x - 2 >= 0)"},
+                 parsePresburgerSet({"(x, y) : (x - y == 0)"}));
+  ASSERT_EQ(gist.getNumDisjuncts(), 1u);
+  EXPECT_EQ(gist.getDisjunct(0).getNumEqualities(), 1u);
+  EXPECT_EQ(gist.getDisjunct(0).getNumInequalities(), 0u);
+}
+
+TEST(SetTest, gistUnionHullWithLocalVariables) {
+  // Exercises local-variable filtering and Simplex column padding in
+  // getValidConstraintsHull: context disjunct 0 and the set both carry local
+  // divisions while the shared non-local bounds 0 <= x <= 10 are dropped.
+  PresburgerSet gist = expectGist(
+      {"(x, y) : (x >= 0, -x + 10 >= 0, y - 2*(y floordiv 2) == 0)"},
+      {"(x, y) : (x - 1 >= 0, -x + 3 >= 0, x - 2*(x floordiv 2) == 0)",
+       "(x, y) : (x - 6 >= 0, -x + 8 >= 0, y >= 0)"},
+      parsePresburgerSet({"(x, y) : (y - 2*(y floordiv 2) == 0)"}));
+  ASSERT_EQ(gist.getNumDisjuncts(), 1u);
+  EXPECT_EQ(gist.getDisjunct(0).getNumLocalVars(), 1u);
+}
+
+TEST(SetTest, gistUnionWithSymbols) {
+  PresburgerSet gist =
+      expectGist({"(x)[N] : (x >= 0, N - x >= 0, -x + 10 >= 0)"},
+                 {"(x)[N] : (x - 1 >= 0, N - x - 1 >= 0)",
+                  "(x)[N] : (x - 2 >= 0, N - x >= 0)"},
+                 parsePresburgerSet({"(x)[N] : (-x + 10 >= 0)"}));
+  ASSERT_EQ(gist.getNumDisjuncts(), 1u);
+  EXPECT_EQ(gist.getNumSymbolVars(), 1u);
+  EXPECT_EQ(gist.getDisjunct(0).getNumConstraints(), 1u);
+}
+
+TEST(SetTest, gistUnionMixedRationallyEmptyAndNonEmptyContext) {
+  // The first context disjunct is rationally empty (x >= 5 and x <= 3), so
+  // only the second disjunct (x >= 2) constrains the hull.
+  PresburgerSet gist =
+      expectGist({"(x) : (x - 1 >= 0, -x + 10 >= 0)"},
+                 {"(x) : (x - 5 >= 0, -x + 3 >= 0)", "(x) : (x - 2 >= 0)"},
+                 parsePresburgerSet({"(x) : (-x + 10 >= 0)"}));
+  ASSERT_EQ(gist.getNumDisjuncts(), 1u);
+  EXPECT_EQ(gist.getDisjunct(0).getNumConstraints(), 1u);
+}
