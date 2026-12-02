@@ -68,6 +68,68 @@ exit:
   ret void
 }
 
+; Member %l.2 of the interleave group only feeds an assume, but member %l.0 is
+; stored, so the group must not be treated as ephemeral.
+define void @interleave_group_member_only_used_by_assume(ptr noalias %a, ptr noalias %b) vscale_range(1,16) {
+; CHECK-LABEL: LV: Checking a loop in 'interleave_group_member_only_used_by_assume'
+; CHECK: LV(REG): VF = vscale x 4
+; CHECK-NEXT: LV(REG): Found max usage: 1 item
+; CHECK-NEXT: LV(REG): RegisterClass: Generic::ScalarRC, 2 registers
+; CHECK-NEXT: LV(REG): Found invariant usage: 1 item
+
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %iv.4 = mul nuw nsw i64 %iv, 4
+  %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.4
+  %l.0 = load i32, ptr %gep.a.0, align 4
+  %gep.a.2 = getelementptr inbounds i8, ptr %gep.a.0, i64 8
+  %l.2 = load i32, ptr %gep.a.2, align 4
+  %c = icmp sgt i32 %l.2, 0
+  call void @llvm.assume(i1 %c)
+  %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+  store i32 %l.0, ptr %gep.b, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1000
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Same as above, but with the assume after the store. The register usage must
+; not depend on the position of the assume.
+define void @interleave_group_member_only_used_by_assume_late(ptr noalias %a, ptr noalias %b) vscale_range(1,16) {
+; CHECK-LABEL: LV: Checking a loop in 'interleave_group_member_only_used_by_assume_late'
+; CHECK: LV(REG): VF = vscale x 4
+; CHECK-NEXT: LV(REG): Found max usage: 1 item
+; CHECK-NEXT: LV(REG): RegisterClass: Generic::ScalarRC, 2 registers
+; CHECK-NEXT: LV(REG): Found invariant usage: 1 item
+
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %iv.4 = mul nuw nsw i64 %iv, 4
+  %gep.a.0 = getelementptr inbounds i32, ptr %a, i64 %iv.4
+  %l.0 = load i32, ptr %gep.a.0, align 4
+  %gep.a.2 = getelementptr inbounds i8, ptr %gep.a.0, i64 8
+  %l.2 = load i32, ptr %gep.a.2, align 4
+  %gep.b = getelementptr inbounds i32, ptr %b, i64 %iv
+  store i32 %l.0, ptr %gep.b, align 4
+  %c = icmp sgt i32 %l.2, 0
+  call void @llvm.assume(i1 %c)
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1000
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 define void @dotp_high_register_pressure(ptr %a, ptr %b, ptr %sum, i32 %n) #1 vscale_range(1,16) {
 ; CHECK-LABEL: LV: Checking a loop in 'dotp_high_register_pressure' from <stdin>
 ; CHECK:       LV(REG): VF = 16

@@ -184,13 +184,13 @@ def SparcMEMriAsmOperand : AsmOperandClass {
 
 def simm5Op : Operand<iPTR> {
   let OperandType = "OPERAND_IMMEDIATE";
-  let DecoderMethod = "DecodeSIMM5";
+  let DecoderMethod = "DecodeSIMM<5>";
   let EncoderMethod = "getSImm5OpValue";
 }
 
 def simm13Op : Operand<iPTR> {
   let OperandType = "OPERAND_IMMEDIATE";
-  let DecoderMethod = "DecodeSIMM13";
+  let DecoderMethod = "DecodeSIMM<13>";
   let EncoderMethod = "getSImm13OpValue";
 }
 
@@ -199,11 +199,13 @@ def simm13Op : Operand<iPTR> {
 // respectively.
 def simm10Op : Operand<i32> {
   let OperandType = "OPERAND_IMMEDIATE";
+  let DecoderMethod = "DecodeSIMM<10>";
   let EncoderMethod = "getSImm10OpValue";
 }
 
 def simm11Op : Operand<i32> {
   let OperandType = "OPERAND_IMMEDIATE";
+  let DecoderMethod = "DecodeSIMM<11>";
   let EncoderMethod = "getSImm11OpValue";
 }
 
@@ -383,11 +385,11 @@ def SPstrict_cmpfccs_v9 : SDNode<"SPISD::STRICT_CMPFCCS_V9", SDTSPcmpfcc,
 }
 
 def SPany_cmpfcc : PatFrags<(ops node:$lhs, node:$rhs),
-                            [(SPcmpfcc node:$lhs, node:$rhs),
-                             (SPstrict_cmpfcc node:$lhs, node:$rhs)]>;
+                            [(SPstrict_cmpfcc node:$lhs, node:$rhs),
+                             (SPcmpfcc node:$lhs, node:$rhs)]>;
 def SPany_cmpfccv9 : PatFrags<(ops node:$lhs, node:$rhs),
-                              [(SPcmpfccv9 node:$lhs, node:$rhs),
-                               (SPstrict_cmpfcc_v9 node:$lhs, node:$rhs)]>;
+                              [(SPstrict_cmpfcc_v9 node:$lhs, node:$rhs),
+                               (SPcmpfccv9 node:$lhs, node:$rhs)]>;
 def SPbricc : SDNode<"SPISD::BRICC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
 def SPbpicc : SDNode<"SPISD::BPICC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
 def SPbpxcc : SDNode<"SPISD::BPXCC", SDTSPbrcc, [SDNPHasChain, SDNPInGlue]>;
@@ -412,13 +414,13 @@ def SPstrict_xtof : SDNode<"SPISD::STRICT_XTOF", SDTSPXTOF, [SDNPHasChain]>;
 }
 
 def SPany_ftoi : PatFrags<(ops node:$op),
-                          [(SPftoi node:$op), (SPstrict_ftoi node:$op)]>;
+                          [(SPstrict_ftoi node:$op), (SPftoi node:$op)]>;
 def SPany_itof : PatFrags<(ops node:$op),
-                          [(SPitof node:$op), (SPstrict_itof node:$op)]>;
+                          [(SPstrict_itof node:$op), (SPitof node:$op)]>;
 def SPany_ftox : PatFrags<(ops node:$op),
-                          [(SPftox node:$op), (SPstrict_ftox node:$op)]>;
+                          [(SPstrict_ftox node:$op), (SPftox node:$op)]>;
 def SPany_xtof : PatFrags<(ops node:$op),
-                          [(SPxtof node:$op), (SPstrict_xtof node:$op)]>;
+                          [(SPstrict_xtof node:$op), (SPxtof node:$op)]>;
 
 def SPselecticc : SDNode<"SPISD::SELECT_ICC", SDTSPselectcc, [SDNPInGlue]>;
 def SPselectxcc : SDNode<"SPISD::SELECT_XCC", SDTSPselectcc, [SDNPInGlue]>;
