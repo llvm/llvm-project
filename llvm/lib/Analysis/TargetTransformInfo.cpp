@@ -14,6 +14,7 @@
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfoImpl.h"
 #include "llvm/IR/CFG.h"
+#include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
@@ -1433,6 +1434,10 @@ uint64_t TargetTransformInfo::getMaxBoundedMemSetInlineSize() const {
 InstructionCost TargetTransformInfo::getArithmeticReductionCost(
     unsigned Opcode, VectorType *Ty, std::optional<FastMathFlags> FMF,
     TTI::TargetCostKind CostKind) const {
+  // Targets that don't support scalable vectors shouldn't have to special-case
+  // them in every reduction-cost hook.
+  if (isa<ScalableVectorType>(Ty) && !supportsScalableVectors())
+    return InstructionCost::getInvalid();
   InstructionCost Cost =
       TTIImpl->getArithmeticReductionCost(Opcode, Ty, FMF, CostKind);
   assert(Cost >= 0 && "TTI should not produce negative costs!");
@@ -1442,6 +1447,8 @@ InstructionCost TargetTransformInfo::getArithmeticReductionCost(
 InstructionCost TargetTransformInfo::getMinMaxReductionCost(
     Intrinsic::ID IID, VectorType *Ty, FastMathFlags FMF,
     TTI::TargetCostKind CostKind) const {
+  if (isa<ScalableVectorType>(Ty) && !supportsScalableVectors())
+    return InstructionCost::getInvalid();
   InstructionCost Cost =
       TTIImpl->getMinMaxReductionCost(IID, Ty, FMF, CostKind);
   assert(Cost >= 0 && "TTI should not produce negative costs!");

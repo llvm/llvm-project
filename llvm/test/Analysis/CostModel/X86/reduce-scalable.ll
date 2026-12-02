@@ -2,8 +2,8 @@
 ; RUN: opt < %s -passes="print<cost-model>" -mtriple=x86_64-unknown-linux-gnu -disable-output -cost-kind=all 2>&1 | FileCheck %s
 ; RUN: opt < %s -passes="print<cost-model>" -mtriple=x86_64-unknown-linux-gnu -disable-output -cost-kind=all -mattr=+avx512f,+avx512bw 2>&1 | FileCheck %s
 
-; X86 has no scalable vectors, so reductions of them get an invalid cost
-; instead of crashing.
+; Targets without scalable vectors get an invalid reduction cost instead of
+; crashing in a target cost hook.
 
 define void @reduce(<vscale x 4 x i32> %i, <vscale x 4 x float> %f) {
 ; CHECK-LABEL: 'reduce'

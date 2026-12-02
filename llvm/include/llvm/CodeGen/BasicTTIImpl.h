@@ -2508,11 +2508,17 @@ public:
     case Intrinsic::vector_reduce_and:
     case Intrinsic::vector_reduce_or:
     case Intrinsic::vector_reduce_xor:
+      if (VecOpTy && VecOpTy->isScalableTy() &&
+          !thisT()->supportsScalableVectors())
+        return InstructionCost::getInvalid();
       return thisT()->getArithmeticReductionCost(
           getArithmeticReductionInstruction(IID), VecOpTy, std::nullopt,
           CostKind);
     case Intrinsic::vector_reduce_fadd:
     case Intrinsic::vector_reduce_fmul:
+      if (VecOpTy && VecOpTy->isScalableTy() &&
+          !thisT()->supportsScalableVectors())
+        return InstructionCost::getInvalid();
       return thisT()->getArithmeticReductionCost(
           getArithmeticReductionInstruction(IID), VecOpTy, FMF, CostKind);
     case Intrinsic::vector_reduce_smax:
@@ -2525,6 +2531,9 @@ public:
     case Intrinsic::vector_reduce_fminimum:
     case Intrinsic::vector_reduce_fmaximumnum:
     case Intrinsic::vector_reduce_fminimumnum:
+      if (VecOpTy && VecOpTy->isScalableTy() &&
+          !thisT()->supportsScalableVectors())
+        return InstructionCost::getInvalid();
       return thisT()->getMinMaxReductionCost(getMinMaxReductionIntrinsicOp(IID),
                                              VecOpTy, ICA.getFlags(), CostKind);
     case Intrinsic::vector_partial_reduce_add:
