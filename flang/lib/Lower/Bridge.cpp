@@ -3733,17 +3733,17 @@ private:
           // starts, so it would be gone long before the later scan has a
           // chance to see it.
           //
-          // Attaching a self-referencing symbol attribute here protects it:
-          // the inliner's own use analysis scans every operation's attribute
-          // dictionary for symbol references, exactly as it would for a real
-          // call, so the procedure is never considered dead. Unlike an SSA
-          // value (e.g. a dead, self-referencing func.constant), a plain
-          // attribute is not touched by dead-code elimination, so it survives
-          // the many canonicalization and simplification passes that run
-          // between here and the inliner, including the inliner's own
-          // internal per-SCC canonicalizer.
-          func->setAttr("flang.keep_inline_functions_ref",
-                        mlir::SymbolRefAttr::get(func));
+          // Emit a fir.keep_inline_function op at module level that refers to
+          // the procedure. The inliner's use analysis counts a symbol reference
+          // from a module-level op as a use, so the procedure is always live
+          // while the op exists. A module attribute would not work: the
+          // inliner does not scan the module's own attributes. The op is
+          // erased during conversion to LLVM IR.
+          mlir::OpBuilder::InsertionGuard guard(*builder);
+          builder->setInsertionPointToStart(builder->getModule().getBody());
+          fir::KeepInlineFunctionOp::create(
+              *builder, func.getLoc(),
+              mlir::FlatSymbolRefAttr::get(func.getContext(), func.getSymName()));
         }
       }
     }

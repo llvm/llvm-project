@@ -1461,8 +1461,8 @@ void CodeGenAction::executeAction() {
   // this flag, the FIR inliner (mlir::createInlinerPass) would otherwise
   // erase such a procedure as dead code before it ever reaches LLVM IR, which
   // is too late for the scan below to see it. markCurrentFuncAsAlwaysInline()
-  // in Bridge.cpp protects it from that, by attaching a self-referencing
-  // symbol attribute at the point llvm.always_inline itself is set.
+  // in Bridge.cpp protects it from that, by emitting a fir.keep_inline_function
+  // op that refers to it. That op is erased during conversion to LLVM IR.
   if (codeGenOpts.KeepInlineFunctions) {
     llvm::SmallVector<llvm::GlobalValue *, 8> kept;
     for (llvm::Function &func : *llvmModule) {

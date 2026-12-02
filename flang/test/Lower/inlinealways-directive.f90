@@ -1,18 +1,19 @@
 ! Check the appropriate flags are added to inline functions when inlinealways is used, or ignored when the name is incorrect.
 
 ! RUN: %flang_fc1 -emit-hlfir %s -o - | FileCheck %s
-! -fkeep-inline-functions additionally attaches a self-referencing symbol
-! attribute to a named INLINEALWAYS procedure, so it still has a use once the
-! MLIR inliner runs even with no callers left; see markCurrentFuncAsAlwaysInline()
-! in Bridge.cpp and flang/test/Integration/keep-inline-functions.f90 for
-! the end-to-end behavior.
+! -fkeep-inline-functions additionally emits a fir.keep_inline_function op that
+! refers to a named INLINEALWAYS procedure, so the MLIR inliner keeps it even
+! with no callers left; see markCurrentFuncAsAlwaysInline() in Bridge.cpp and
+! flang/test/Integration/keep-inline-functions.f90 for the end-to-end behavior.
 ! RUN: %flang_fc1 -emit-hlfir -fkeep-inline-functions %s -o - | FileCheck %s --check-prefix=KEEP
 
 subroutine test_subroutine()
   !DIR$ INLINEALWAYS test_subroutine
 end subroutine
 ! CHECK: func.func @_QPtest_subroutine() attributes {llvm.always_inline} {
-! KEEP: func.func @_QPtest_subroutine() attributes {flang.keep_inline_functions_ref = @_QPtest_subroutine, llvm.always_inline} {
+! KEEP-DAG: fir.keep_inline_function @_QPtest_subroutine
+! KEEP-DAG: fir.keep_inline_function @_QPtest_func1
+! KEEP: func.func @_QPtest_subroutine() attributes {llvm.always_inline} {
 
 subroutine test_subroutine2()
   !DIR$ INLINEALWAYS wrong_subroutine

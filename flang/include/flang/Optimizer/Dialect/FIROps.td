@@ -81,6 +81,27 @@ def AnyRefOfConstantSizeAggregateType : TypeConstraint<
 // Memory SSA operations
 //===----------------------------------------------------------------------===//
 
+def fir_KeepInlineFunctionOp : fir_Op<"keep_inline_function",
+    [MemoryEffects<[MemWrite]>]> {
+  let summary = "keep a procedure that -fkeep-inline-functions retains";
+
+  let description = [{
+    Refers to a procedure that must be kept under -fkeep-inline-functions even
+    when it has no remaining callers, because a named !dir$ inlinealways
+    directive selects it. The op has no effect at run time. The FIR inliner
+    treats the procedure as always live while this op refers to it, and the op
+    is erased when FIR is converted to LLVM IR.
+
+    ```
+      fir.keep_inline_function @_QPfoo
+    ```
+  }];
+
+  let arguments = (ins FlatSymbolRefAttr:$callee);
+
+  let assemblyFormat = "$callee attr-dict";
+}
+
 def fir_AssertOp : fir_Op<"assert", [
     AttrSizedOperandSegments,
     TypesMatchWith<"result types match guarded operand types", "guarded",

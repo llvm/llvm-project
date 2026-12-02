@@ -77,4 +77,5 @@ end subroutine
 
 ! MLIR-DEFAULT-LABEL: IR Dump After InlinerPass:
 ! MLIR-KEEP-LABEL: IR Dump After InlinerPass:
-! MLIR-KEEP: func.func private @_QFtest_neverPunused{{.*}}attributes {{.*}}flang.keep_inline_functions_ref = @_QFtest_neverPunused{{.*}}llvm.always_inline
+! MLIR-KEEP: fir.keep_inline_function @_QFtest_neverPunused
+! MLIR-KEEP: func.func private @_QFtest_neverPunused{{.*}}attributes {{.*}}llvm.always_inline

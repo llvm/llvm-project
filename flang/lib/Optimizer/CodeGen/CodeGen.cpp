@@ -4437,6 +4437,20 @@ static mlir::FileLineColLoc findAssertSourceLocation(mlir::Location loc) {
   return {};
 }
 
+/// fir.keep_inline_function only keeps a procedure alive during FIR inlining.
+/// It has no LLVM IR counterpart, so drop it here.
+struct KeepInlineFunctionOpConversion
+    : public fir::FIROpConversion<fir::KeepInlineFunctionOp> {
+  using FIROpConversion::FIROpConversion;
+
+  llvm::LogicalResult
+  matchAndRewrite(fir::KeepInlineFunctionOp op, OpAdaptor adaptor,
+                  mlir::ConversionPatternRewriter &rewriter) const override {
+    rewriter.eraseOp(op);
+    return mlir::success();
+  }
+};
+
 struct AssertOpConversion : public fir::FIROpConversion<fir::AssertOp> {
   using FIROpConversion::FIROpConversion;
 
@@ -5347,7 +5361,8 @@ void fir::populateFIRToLLVMConversionPatterns(
       StoreOpConversion, StringLitOpConversion, SubcOpConversion,
       TypeDescOpConversion, TypeInfoOpConversion, UnboxCharOpConversion,
       UnboxProcOpConversion, UndefOpConversion, UnreachableOpConversion,
-      AssertOpConversion, UseStmtOpConversion, ModuleDebugImportsOpConversion,
+      AssertOpConversion, KeepInlineFunctionOpConversion, UseStmtOpConversion,
+      ModuleDebugImportsOpConversion,
       XArrayCoorOpConversion, XEmboxOpConversion, XReboxOpConversion,
       ZeroOpConversion>(converter, options);
 
