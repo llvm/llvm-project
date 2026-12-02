@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -test-vector-transfer-unrolling-patterns --split-input-file | FileCheck %s --check-prefix=ALL
+// RUN: mlir-opt %s -test-vector-transfer-unrolling-patterns --split-input-file | FileCheck %s --check-prefixes=ALL,CHECK
 // RUN: mlir-opt %s -test-vector-transfer-unrolling-patterns=reverse-unroll-order --split-input-file | FileCheck %s --check-prefixes=ALL,ORDER
 
 // ALL-LABEL:   func @transfer_read_unroll
@@ -86,10 +86,10 @@ func.func @negative_transfer_read(%t: tensor<2x2x2xi32>) -> vector<2x2x2xi32> {
 
 // -----
 
-// CHECK-LABEL: func @negative_transfer_write
-//   CHECK-NOT:   vector.extract_strided_slice
-//       CHECK:   vector.transfer_write
-//       CHECK:   return
+// ALL-LABEL: func @negative_transfer_write
+//   ALL-NOT:   vector.extract_strided_slice
+//       ALL:   vector.transfer_write
+//       ALL:   return
 func.func @negative_transfer_write(%vec: vector<6x34x62xi8>) {
   %c0 = arith.constant 0 : index
   %alloc = memref.alloc() : memref<6x34x62xi8>
@@ -99,7 +99,7 @@ func.func @negative_transfer_write(%vec: vector<6x34x62xi8>) {
 
 // -----
 
-// CHECK-LABEL: func @transfer_readwrite_unroll
+// ALL-LABEL:   func @transfer_readwrite_unroll
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : memref<4x4xf32>, vector<2x2xf32>
@@ -122,7 +122,7 @@ func.func @transfer_readwrite_unroll(%mem : memref<4x4xf32>) {
 
 // -----
 
-// CHECK-LABEL: func @transfer_read_unroll_tensor
+// ALL-LABEL:   func @transfer_read_unroll_tensor
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : tensor<4x4xf32>, vector<2x2xf32>
@@ -144,7 +144,7 @@ func.func @transfer_read_unroll_tensor(%arg0 : tensor<4x4xf32>) -> vector<4x4xf3
 
 // -----
 
-// CHECK-LABEL: func @transfer_write_unroll_tensor
+// ALL-LABEL:   func @transfer_write_unroll_tensor
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[S0:.*]] = vector.extract_strided_slice %{{.*}} offsets = [0, 0], sizes = [2, 2], strides = [1, 1] : vector<4x4xf32> to vector<2x2xf32>
@@ -167,7 +167,7 @@ func.func @transfer_write_unroll_tensor(%arg0 : tensor<4x4xf32>,
 
 // -----
 
-// CHECK-LABEL: func @transfer_readwrite_unroll_tensor
+// ALL-LABEL:   func @transfer_readwrite_unroll_tensor
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : tensor<4x4xf32>, vector<2x2xf32>
@@ -191,7 +191,7 @@ func.func @transfer_readwrite_unroll_tensor(%arg0 : tensor<4x4xf32>, %arg1 : ten
 
 // -----
 
-// CHECK-LABEL: func @transfer_read_unroll_permutation
+// ALL-LABEL:   func @transfer_read_unroll_permutation
 // CHECK-DAG:     %[[C4:.*]] = arith.constant 4 : index
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
@@ -218,7 +218,7 @@ func.func @transfer_read_unroll_permutation(%mem : memref<6x4xf32>) -> vector<4x
 
 // -----
 
-// CHECK-LABEL: func @transfer_read_unroll_broadcast
+// ALL-LABEL:   func @transfer_read_unroll_broadcast
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
 // CHECK:         %[[VTR0:.*]] = vector.transfer_read {{.*}}[%[[C0]], %[[C0]]], %{{.*}} : memref<6x4xf32>, vector<2x2xf32>
@@ -244,7 +244,7 @@ func.func @transfer_read_unroll_broadcast(%mem : memref<6x4xf32>) -> vector<6x4x
 
 // -----
 
-// CHECK-LABEL: func @transfer_read_unroll_broadcast_permuation
+// ALL-LABEL:   func @transfer_read_unroll_broadcast_permuation
 // CHECK-DAG:     %[[C4:.*]] = arith.constant 4 : index
 // CHECK-DAG:     %[[C2:.*]] = arith.constant 2 : index
 // CHECK-DAG:     %[[C0:.*]] = arith.constant 0 : index
