@@ -1679,6 +1679,7 @@ add_fp_unittest(
   DEPENDS
     libc.hdr.errno_macros
     libc.src.math.exp10m1f
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(
