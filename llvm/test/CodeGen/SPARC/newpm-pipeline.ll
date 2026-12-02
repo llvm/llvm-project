@@ -76,16 +76,13 @@
 ; SPARC-NEXT:     tailduplication
 ; SPARC-NEXT:     machine-cp
 ; SPARC-NEXT:     post-ra-pseudos
-; SPARC-NEXT:     post-RA-sched
+; SPARC-NEXT:     postmisched
 ; SPARC-NEXT:     block-placement
 ; SPARC-NEXT:     fentry-insert
 ; SPARC-NEXT:     xray-instrumentation
 ; SPARC-NEXT:     patchable-function
 ; SPARC-BR-RELAX-NEXT:     branch-relaxation
 ; SPARC-NEXT:     sparc-delay-slot-filler
-; SPARC-NEXT:     sparc-insert-nop-load
-; SPARC-NEXT:     sparc-detect-round-change
-; SPARC-NEXT:     sparc-fix-all-fdivsqrt
 ; SPARC-NEXT:     sparc-errata-workaround
 ; SPARC-NEXT:     funclet-layout
 ; SPARC-NEXT:     remove-loads-into-fake-uses
