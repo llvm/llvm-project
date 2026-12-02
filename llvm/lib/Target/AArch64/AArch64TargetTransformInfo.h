@@ -121,7 +121,7 @@ public:
 
   bool supportsUsesOfInterleaveIntrinsicForFixedLengthVector(
       unsigned InterleaveFactor) const override {
-    return InterleaveFactor <= 8;
+    return InterleaveFactor <= 4;
   }
 
   bool enableMaskedInterleavedAccessVectorization() const override {
