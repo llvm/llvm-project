@@ -3673,6 +3673,39 @@ Instruction *InstCombinerImpl::visitGetElementPtrInst(GetElementPtrInst &GEP) {
                                  Builder.CreateGEP(GEP.getSourceElementType(),
                                                    NewPtr, Idx2, "", NWFlags));
     }
+
+    // Reassociating ors can turn the add-like or-disjoint(V, or(X, C)) into
+    // or(or-disjoint(X, V), C). If V shares no bit with C, the index is still
+    // V + or(X, C):
+    //   %idx = or (or disjoint %x, %v), C
+    //   %gep = getelementptr i32, ptr %ptr, i32 %idx
+    // as:
+    //   %newptr = getelementptr i32, ptr %ptr, i32 %v
+    //   %newgep = getelementptr i32, ptr %newptr, i32 (or %x, C)
+    // The same holds under a sext-like index, since the or has no carries.
+    Value *X, *V;
+    Constant *Mask;
+    auto OrIdx = m_OneUse(m_Or(m_OneUse(m_c_DisjointOr(m_Value(X), m_Value(V))),
+                               m_ImmConstant(Mask)));
+    if (match(GEP.getOperand(1), OrIdx) ||
+        match(GEP.getOperand(1), m_OneUse(m_SExtLike(OrIdx)))) {
+      SimplifyQuery Q = SQ.getWithInstruction(&GEP);
+      if (!haveNoCommonBitsSet(V, Mask, Q))
+        std::swap(X, V);
+      if (haveNoCommonBitsSet(V, Mask, Q)) {
+        Type *IdxTy = GEP.getOperand(1)->getType();
+        GEPNoWrapFlags NWFlags = GetPreservedNoWrapFlags(/*AddIsNUW=*/true);
+        auto *NewPtr = Builder.CreateGEP(
+            GEP.getSourceElementType(), GEP.getPointerOperand(),
+            Builder.CreateSExtOrTrunc(V, IdxTy), "", NWFlags);
+        return replaceInstUsesWith(
+            GEP, Builder.CreateGEP(GEP.getSourceElementType(), NewPtr,
+                                   Builder.CreateSExtOrTrunc(
+                                       Builder.CreateOr(X, Mask), IdxTy),
+                                   "", NWFlags));
+      }
+    }
+
     ConstantInt *C;
     if (match(GEP.getOperand(1), m_OneUse(m_SExtLike(m_OneUse(m_NSWAddLike(
                                      m_Value(Idx1), m_ConstantInt(C))))))) {
