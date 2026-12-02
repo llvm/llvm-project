@@ -44,7 +44,7 @@ salc
 # CHECK-NEXT:  1      100   0.17                        daa
 # CHECK-NEXT:  1      100   0.17                        das
 # CHECK-NEXT:  1      100   0.17                  U     into
-# CHECK-NEXT:  1      1     0.33    *                   leave
+# CHECK-NEXT:  1      1     0.17    *                   leave
 # CHECK-NEXT:  1      1     0.17                  U     salc
 
 # CHECK:      Resources:
@@ -70,7 +70,7 @@ salc
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]
-# CHECK-NEXT: 2.00   2.33   2.00   2.33   2.00   2.33    -      -      -      -      -      -      -      -      -      -      -      -      -
+# CHECK-NEXT: 2.17   2.17   2.17   2.17   2.17   2.17    -      -      -      -      -      -      -      -      -      -      -      -      -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12]   [13]   [14]   [15]   [16]   [17]   [18]   Instructions:
@@ -85,5 +85,5 @@ salc
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     daa
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     das
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     into
-# CHECK-NEXT:  -     0.33    -     0.33    -     0.33    -      -      -      -      -      -      -      -      -      -      -      -      -     leave
+# CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     leave
 # CHECK-NEXT: 0.17   0.17   0.17   0.17   0.17   0.17    -      -      -      -      -      -      -      -      -      -      -      -      -     salc
