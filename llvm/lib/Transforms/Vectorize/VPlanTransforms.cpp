@@ -1413,9 +1413,8 @@ struct VPCombineInserter {
   void eraseRecipe(VPRecipeBase *R) {
     SmallVector<VPValue *> Ops(R->operands());
     R->eraseFromParent();
-    for (auto *R : make_isa_range<VPSingleDefRecipe>(Ops))
-      if (vputils::isDeadRecipe(*R))
-        Worklist.insert(R);
+    for (auto *Op : make_isa_range<VPSingleDefRecipe>(Ops))
+      Worklist.insert(Op);
   }
 };
 
@@ -1763,7 +1762,7 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
 }
 
 void VPlanTransforms::combineRecipes(VPlan &Plan) {
-  VPCombineBuilder::WorklistTy Worklist;
+  VPCombineInserter::WorklistTy Worklist;
   PostOrderTraversal<VPBlockDeepTraversalWrapper<VPBlockBase *>> POT(
       Plan.getEntry());
   for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(POT))
