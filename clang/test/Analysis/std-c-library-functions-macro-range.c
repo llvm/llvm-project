@@ -3,6 +3,7 @@
 
 // An EOF that is empty or outside the [INT_MIN, UINT_MAX] of the target is
 // ignored, and the default of -1 is used. The int of AVR has 16 bits.
+// RUN: %{analyze} -verify=ignored '-DEOF='
 // RUN: %{analyze} -verify=ignored '-DEOF=()'
 // RUN: %{analyze} -verify=ignored -DEOF=0x100000000
 // RUN: %{analyze} -verify=ignored -DEOF=-0x80000001
