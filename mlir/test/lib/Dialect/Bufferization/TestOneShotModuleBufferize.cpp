@@ -80,6 +80,19 @@ struct TestOneShotModuleBufferizePass
       llvm::cl::desc("Convert test tensors to builtin memrefs with dynamic "
                      "extents."),
       llvm::cl::init(false)};
+  Option<bool> cannotInferMemorySpaceForTestTensors{
+      *this, "cannot-infer-memory-space-for-test-tensors",
+      llvm::cl::desc("defaultMemorySpaceFn returns std::nullopt (memory space "
+                     "cannot be inferred) for test tensors and the default "
+                     "memory space for all other tensors."),
+      llvm::cl::init(false)};
+  Option<bool> useMemorySpace1ForTestTensors{
+      *this, "use-memory-space-1-for-test-tensors",
+      llvm::cl::desc("defaultMemorySpaceFn returns memory space 1 for test "
+                     "tensors and the default memory space for all other "
+                     "tensors. Requires 'test-tensor-to-memref' or "
+                     "'test-tensor-to-dynamic-memref'."),
+      llvm::cl::init(false)};
 
   void runOnOperation() override {
 
@@ -89,6 +102,39 @@ struct TestOneShotModuleBufferizePass
 
     opt.bufferizeFunctionBoundaries = true;
     opt.allowReturnAllocsFromLoops = allowReturnAllocsFromLoops;
+
+    if (cannotInferMemorySpaceForTestTensors && useMemorySpace1ForTestTensors) {
+      emitError(getOperation()->getLoc())
+          << "only one of 'cannot-infer-memory-space-for-test-tensors' and "
+             "'use-memory-space-1-for-test-tensors' is allowed in "
+          << getArgument();
+      return signalPassFailure();
+    }
+    if (cannotInferMemorySpaceForTestTensors) {
+      opt.defaultMemorySpaceFn =
+          [](bufferization::TensorLikeType type) -> std::optional<Attribute> {
+        if (isa<test::TestTensorType>(type))
+          return std::nullopt;
+        return Attribute();
+      };
+    }
+    if (useMemorySpace1ForTestTensors) {
+      // Test memrefs have no memory space, so test tensors must bufferize to
+      // builtin memrefs.
+      if (!testTensorToMemRef && !testTensorToDynamicMemRef) {
+        emitError(getOperation()->getLoc())
+            << "'use-memory-space-1-for-test-tensors' requires "
+               "'test-tensor-to-memref' or 'test-tensor-to-dynamic-memref' in "
+            << getArgument();
+        return signalPassFailure();
+      }
+      opt.defaultMemorySpaceFn =
+          [](bufferization::TensorLikeType type) -> std::optional<Attribute> {
+        if (isa<test::TestTensorType>(type))
+          return IntegerAttr::get(IntegerType::get(type.getContext(), 64), 1);
+        return Attribute();
+      };
+    }
     opt.functionArgTypeConverterFn =
         [&](bufferization::TensorLikeType tensor, Attribute memSpace,
             func::FuncOp, const bufferization::BufferizationOptions &options) {
