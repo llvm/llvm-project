@@ -2123,9 +2123,12 @@ HeaderSearch::getModuleMapHomeDir(FileEntryRef File,
     StringRef DirName(Dir->getName());
     if (llvm::sys::path::filename(DirName) == "Modules") {
       DirName = llvm::sys::path::parent_path(DirName);
-      if (DirName.ends_with(".framework"))
-        if (auto MaybeDir = FileMgr.getOptionalDirectoryRef(DirName))
+      if (DirName.ends_with(".framework")) {
+        auto MaybeDir = FileMgr.getOptionalDirectoryRef(DirName);
+        assert(MaybeDir && "framework directory must exist");
+        if (MaybeDir)
           Dir = *MaybeDir;
+      }
     }
   }
   return Dir;
