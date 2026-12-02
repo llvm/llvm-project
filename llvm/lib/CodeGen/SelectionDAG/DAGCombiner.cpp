@@ -20497,12 +20497,11 @@ SDValue DAGCombiner::visitFDIV(SDNode *N) {
       // it's still worthwhile to get rid of the FSQRT if possible.
       SDValue Sqrt, Y;
       if (N1.getOpcode() == ISD::FADD) {
-        // Match a special-case: we convert sqrt(Z) * 2.0 into fadd.
+        // Match a special-case: we convert sqrt(Z) * 2.0 into fadd. Leave Y
+        // unset to represent the constant 2.0, which is only created if needed.
         if (N1.getOperand(0) == N1.getOperand(1) &&
-            N1.getOperand(0).getOpcode() == ISD::FSQRT) {
+            N1.getOperand(0).getOpcode() == ISD::FSQRT)
           Sqrt = N1.getOperand(0);
-          Y = DAG.getConstantFP(2.0, SDLoc(N1), VT);
-        }
       } else if (N1.getOperand(0).getOpcode() == ISD::FSQRT) {
         Sqrt = N1.getOperand(0);
         Y = N1.getOperand(1);
@@ -20513,7 +20512,7 @@ SDValue DAGCombiner::visitFDIV(SDNode *N) {
       if (Sqrt.getNode()) {
         // If the other multiply operand is known positive, pull it into the
         // sqrt. That will eliminate the division if we convert to an estimate.
-        if (Flags.hasAllowReassociation() && N1.hasOneUse() &&
+        if (Y && Flags.hasAllowReassociation() && N1.hasOneUse() &&
             N1->getFlags().hasAllowReassociation() && Sqrt.hasOneUse()) {
           SDValue A;
           if (Y.getOpcode() == ISD::FABS && Y.hasOneUse())
@@ -20538,6 +20537,8 @@ SDValue DAGCombiner::visitFDIV(SDNode *N) {
         // X / (Y * sqrt(Z)) -> X * (rsqrt(Z) / Y)
         if (SDValue Rsqrt =
                 buildRsqrtEstimate(Sqrt.getOperand(0), Sqrt->getFlags())) {
+          if (!Y)
+            Y = DAG.getConstantFP(2.0, SDLoc(N1), VT);
           SDValue Div = DAG.getNode(ISD::FDIV, SDLoc(N1), VT, Rsqrt, Y);
           AddToWorklist(Div.getNode());
           return DAG.getNode(ISD::FMUL, DL, VT, N0, Div);
