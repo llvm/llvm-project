@@ -4,7 +4,16 @@
 define i1 @sdiv_i1(i1 %a, i1 %b, i1 %m) {
 ; CHECK-LABEL: sdiv_i1:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    andb $1, %dil
+; CHECK-NEXT:    negb %dil
+; CHECK-NEXT:    andb $1, %sil
+; CHECK-NEXT:    negb %sil
+; CHECK-NEXT:    movzbl %sil, %eax
+; CHECK-NEXT:    testb $1, %dl
+; CHECK-NEXT:    movl $1, %ecx
+; CHECK-NEXT:    cmovnel %eax, %ecx
+; CHECK-NEXT:    movsbl %dil, %eax
+; CHECK-NEXT:    idivb %cl
 ; CHECK-NEXT:    retq
   %r = call i1 @llvm.masked.sdiv.i1(i1 %a, i1 %b, i1 %m)
   ret i1 %r
@@ -13,8 +22,13 @@ define i1 @sdiv_i1(i1 %a, i1 %b, i1 %m) {
 define i1 @udiv_i1(i1 %a, i1 %b, i1 %m) {
 ; CHECK-LABEL: udiv_i1:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    # kill: def $al killed $al killed $eax
+; CHECK-NEXT:    andb $1, %dil
+; CHECK-NEXT:    andl $1, %esi
+; CHECK-NEXT:    testb $1, %dl
+; CHECK-NEXT:    movl $1, %ecx
+; CHECK-NEXT:    cmovnel %esi, %ecx
+; CHECK-NEXT:    movzbl %dil, %eax
+; CHECK-NEXT:    divb %cl
 ; CHECK-NEXT:    retq
   %r = call i1 @llvm.masked.udiv.i1(i1 %a, i1 %b, i1 %m)
   ret i1 %r

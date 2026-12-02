@@ -1315,27 +1315,13 @@ static bool runImpl(Function &F, const TargetLowering &TLI,
                  MaxLegalDivRemBitWidth;
     case Instruction::Call: {
       auto *II = dyn_cast<IntrinsicInst>(&I);
-      if (!II)
-        return false;
-      switch (II->getIntrinsicID()) {
-      case Intrinsic::fptoui_sat:
-      case Intrinsic::fptosi_sat:
+      if (II && (II->getIntrinsicID() == Intrinsic::fptoui_sat ||
+                 II->getIntrinsicID() == Intrinsic::fptosi_sat)) {
         return !DisableExpandLargeFp &&
                cast<IntegerType>(Ty->getScalarType())->getIntegerBitWidth() >
                    MaxLegalFpConvertBitWidth;
-      case Intrinsic::masked_udiv:
-      case Intrinsic::masked_sdiv:
-      case Intrinsic::masked_urem:
-      case Intrinsic::masked_srem: {
-        // Exclude i1 when -expand-div-rem-bits=0; ISel folds i1 directly.
-        if (!Ty->isIntegerTy() || DisableExpandLargeDivRem)
-          return false;
-        unsigned BitWidth = Ty->getIntegerBitWidth();
-        return BitWidth > 1 && BitWidth > MaxLegalDivRemBitWidth;
       }
-      default:
-        return false;
-      }
+      return false;
     }
     }
 
@@ -1402,38 +1388,10 @@ static bool runImpl(Function &F, const TargetLowering &TLI,
     }
     case Instruction::Call: {
       auto *II = cast<IntrinsicInst>(I);
-      switch (II->getIntrinsicID()) {
-      case Intrinsic::fptoui_sat:
-      case Intrinsic::fptosi_sat:
-        expandFPToI(I, /*IsSaturating=*/true,
-                    /*IsSigned=*/II->getIntrinsicID() == Intrinsic::fptosi_sat);
-        break;
-      case Intrinsic::masked_udiv:
-      case Intrinsic::masked_sdiv:
-      case Intrinsic::masked_urem:
-      case Intrinsic::masked_srem: {
-        IRBuilder<> Builder(II);
-        Type *Ty = II->getType();
-        Value *Mask = II->getArgOperand(2);
-        if (!isGuaranteedNotToBeUndefOrPoison(Mask))
-          Mask = Builder.CreateFreeze(Mask);
-        Value *SafeDivisor = Builder.CreateSelectWithUnknownProfile(
-            Mask, II->getArgOperand(1), ConstantInt::get(Ty, 1), DEBUG_TYPE);
-        auto Opc = static_cast<Instruction::BinaryOps>(
-            Intrinsic::getMaskedIntDivRemOpcode(II->getIntrinsicID()));
-        Value *Res =
-            Builder.CreateBinOp(Opc, II->getArgOperand(0), SafeDivisor);
-        II->replaceAllUsesWith(Res);
-        if (auto *BO = dyn_cast<BinaryOperator>(Res)) {
-          BO->takeName(II);
-          Worklist.push_back(BO);
-        }
-        II->eraseFromParent();
-        break;
-      }
-      default:
-        llvm_unreachable("Unexpected intrinsic call");
-      }
+      assert(II->getIntrinsicID() == Intrinsic::fptoui_sat ||
+             II->getIntrinsicID() == Intrinsic::fptosi_sat);
+      expandFPToI(I, /*IsSaturating=*/true,
+                  /*IsSigned=*/II->getIntrinsicID() == Intrinsic::fptosi_sat);
       break;
     }
     }

@@ -204,38 +204,37 @@ define <4 x i64> @srem_v4i64(<4 x i64> %x, <4 x i64> %y, <4 x i1> %m) {
 ; SSE42-LABEL: srem_v4i64:
 ; SSE42:       # %bb.0:
 ; SSE42-NEXT:    movdqa %xmm0, %xmm5
-; SSE42-NEXT:    pshufd {{.*#+}} xmm6 = xmm4[2,2,3,3]
-; SSE42-NEXT:    pmovzxdq {{.*#+}} xmm0 = xmm4[0],zero,xmm4[1],zero
+; SSE42-NEXT:    pmovzxdq {{.*#+}} xmm6 = xmm4[0],zero,xmm4[1],zero
+; SSE42-NEXT:    pshufd {{.*#+}} xmm0 = xmm4[2,2,3,3]
 ; SSE42-NEXT:    psllq $63, %xmm0
 ; SSE42-NEXT:    movapd {{.*#+}} xmm4 = [1,1]
 ; SSE42-NEXT:    movapd %xmm4, %xmm7
-; SSE42-NEXT:    blendvpd %xmm0, %xmm2, %xmm7
+; SSE42-NEXT:    blendvpd %xmm0, %xmm3, %xmm7
 ; SSE42-NEXT:    pextrq $1, %xmm7, %rcx
-; SSE42-NEXT:    pextrq $1, %xmm5, %rax
+; SSE42-NEXT:    pextrq $1, %xmm1, %rax
 ; SSE42-NEXT:    psllq $63, %xmm6
 ; SSE42-NEXT:    cqto
 ; SSE42-NEXT:    idivq %rcx
-; SSE42-NEXT:    movq %rdx, %xmm8
+; SSE42-NEXT:    movq %rdx, %xmm3
 ; SSE42-NEXT:    movq %xmm7, %rcx
-; SSE42-NEXT:    movq %xmm5, %rax
-; SSE42-NEXT:    cqto
-; SSE42-NEXT:    idivq %rcx
-; SSE42-NEXT:    movq %rdx, %xmm2
-; SSE42-NEXT:    movdqa %xmm6, %xmm0
-; SSE42-NEXT:    blendvpd %xmm0, %xmm3, %xmm4
-; SSE42-NEXT:    pextrq $1, %xmm4, %rcx
-; SSE42-NEXT:    pextrq $1, %xmm1, %rax
-; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm8[0]
-; SSE42-NEXT:    cqto
-; SSE42-NEXT:    idivq %rcx
-; SSE42-NEXT:    movq %rdx, %xmm0
-; SSE42-NEXT:    movq %xmm4, %rcx
 ; SSE42-NEXT:    movq %xmm1, %rax
 ; SSE42-NEXT:    cqto
 ; SSE42-NEXT:    idivq %rcx
 ; SSE42-NEXT:    movq %rdx, %xmm1
-; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm0[0]
-; SSE42-NEXT:    movdqa %xmm2, %xmm0
+; SSE42-NEXT:    movdqa %xmm6, %xmm0
+; SSE42-NEXT:    blendvpd %xmm0, %xmm2, %xmm4
+; SSE42-NEXT:    pextrq $1, %xmm4, %rcx
+; SSE42-NEXT:    pextrq $1, %xmm5, %rax
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm3[0]
+; SSE42-NEXT:    cqto
+; SSE42-NEXT:    idivq %rcx
+; SSE42-NEXT:    movq %rdx, %xmm2
+; SSE42-NEXT:    movq %xmm4, %rcx
+; SSE42-NEXT:    movq %xmm5, %rax
+; SSE42-NEXT:    cqto
+; SSE42-NEXT:    idivq %rcx
+; SSE42-NEXT:    movq %rdx, %xmm0
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm2[0]
 ; SSE42-NEXT:    retq
 ;
 ; AVX2-LABEL: srem_v4i64:

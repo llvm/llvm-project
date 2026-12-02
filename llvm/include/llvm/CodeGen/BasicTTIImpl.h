@@ -2939,8 +2939,6 @@ public:
     case Intrinsic::masked_sdiv:
     case Intrinsic::masked_urem:
     case Intrinsic::masked_srem: {
-      if (RetTy->isIntegerTy(1))
-        return 0;
       switch (IID) {
       case Intrinsic::masked_udiv:
         ISD = ISD::MASKED_UDIV;

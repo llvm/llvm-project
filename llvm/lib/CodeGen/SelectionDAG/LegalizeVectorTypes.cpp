@@ -334,7 +334,7 @@ SDValue DAGTypeLegalizer::ScalarizeVecRes_MaskedBinOp(SDNode *N) {
   SDValue RHS = GetScalarizedVector(N->getOperand(1));
   SDValue Mask = N->getOperand(2);
   EVT MaskVT = Mask.getValueType();
-  // The vselect result and input vectors need scalarizing, but it's
+  // The masked operation result and input vectors need scalarizing, but it's
   // not a given that the mask does. For instance, in AVX512 v1i1 is legal.
   // See the similar logic in ScalarizeVecRes_SETCC.
   if (getTypeAction(MaskVT) == TargetLowering::TypeScalarizeVector)
@@ -342,14 +342,9 @@ SDValue DAGTypeLegalizer::ScalarizeVecRes_MaskedBinOp(SDNode *N) {
   else
     Mask = DAG.getExtractVectorElt(DL, MaskVT.getVectorElementType(), Mask, 0);
   // Vectors may have a different boolean contents to scalars, so truncate to i1
-  // and let type legalization promote appropriately.
+  // and delegate to the scalar masked operation.
   Mask = DAG.getNode(ISD::TRUNCATE, DL, MVT::i1, Mask);
-  // Masked binary ops don't have UB on disabled lanes but produce poison, so
-  // use 1 as the divisor to avoid division by zero and overflow.
-  SDValue Divisor = DAG.getSelect(DL, LHS.getValueType(), Mask, RHS,
-                                  DAG.getConstant(1, DL, LHS.getValueType()));
-  return DAG.getNode(ISD::getUnmaskedBinOpOpcode(N->getOpcode()), DL,
-                     LHS.getValueType(), LHS, Divisor);
+  return DAG.getNode(N->getOpcode(), DL, LHS.getValueType(), LHS, RHS, Mask);
 }
 
 SDValue DAGTypeLegalizer::ScalarizeVecRes_CMP(SDNode *N) {
@@ -1473,13 +1468,9 @@ SDValue DAGTypeLegalizer::ScalarizeVecOp_MaskedBinOp(SDNode *N, unsigned OpNo) {
   SDValue RHS = DAG.getExtractVectorElt(DL, VT, N->getOperand(1), 0);
   SDValue Mask = GetScalarizedVector(N->getOperand(2));
   // Vectors may have a different boolean contents to scalars, so truncate to i1
-  // and let type legalization promote appropriately.
+  // and delegate to the scalar masked operation.
   Mask = DAG.getNode(ISD::TRUNCATE, DL, MVT::i1, Mask);
-  // Masked binary ops don't have UB on disabled lanes but produce poison, so
-  // use 1 as the divisor to avoid division by zero and overflow.
-  SDValue BinOp =
-      DAG.getNode(ISD::getUnmaskedBinOpOpcode(N->getOpcode()), DL, VT, LHS,
-                  DAG.getSelect(DL, VT, Mask, RHS, DAG.getConstant(1, DL, VT)));
+  SDValue BinOp = DAG.getNode(N->getOpcode(), DL, VT, LHS, RHS, Mask);
   return DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, N->getValueType(0), BinOp);
 }
 
