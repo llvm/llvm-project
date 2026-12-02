@@ -9,8 +9,6 @@
 #include "XCoreMCAsmInfo.h"
 using namespace llvm;
 
-void XCoreMCAsmInfo::anchor() { }
-
 XCoreMCAsmInfo::XCoreMCAsmInfo(const Triple &TT, const MCTargetOptions &Options)
     : MCAsmInfoELF(TT, Options) {
   SupportsDebugInformation = true;
