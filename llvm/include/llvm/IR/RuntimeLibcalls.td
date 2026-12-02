@@ -3421,9 +3421,7 @@ def ASAN_POISON_GLOBALS : NoUnwindLibcall<Void, [SizeT]>;
 def ASAN_UNPOISON_GLOBALS : NoUnwindLibcall<Void>;
 def ASAN_INIT : NoUnwindLibcall<Void>;
 
-foreach Ver = [ 8, 9 ] in {
-  def ASAN_VERSION_MISMATCH_CHECK_V#Ver : NoUnwindLibcall<Void>;
-}
+def ASAN_VERSION_MISMATCH_CHECK : NoUnwindLibcall<Void>;
 
 def ASAN_PTR_CMP : NoUnwindLibcall<Void, [SizeT, SizeT]>;
 def ASAN_PTR_SUB : NoUnwindLibcall<Void, [SizeT, SizeT]>;
@@ -3442,7 +3440,7 @@ def __asan_unregister_elf_globals
 
 foreach Ver = [ 8, 9 ] in {
   def __asan_version_mismatch_check_v#Ver :
-    RuntimeLibcallImpl<!cast<RuntimeLibcall>("ASAN_VERSION_MISMATCH_CHECK_V"#Ver)>;
+    RuntimeLibcallImpl<ASAN_VERSION_MISMATCH_CHECK>;
 }
 
 foreach TypeStr = [ "store", "load" ] in {
