@@ -1315,9 +1315,9 @@ public:
   /// Emit a deferred cleanup at the current insertion point.
   void emitPendingCleanup(const PendingCleanupEntry &entry);
 
-  /// Register a storage lifetime end at the end of the current full-expression,
-  /// deferring it with an active flag when inside a conditional branch.
-  void pushFullExprLifetimeEnd(Address addr);
+  /// Register a storage lifetime end at the end of the current full-expression.
+  /// Inside a conditional branch, \p needsFlag guards it with an active flag.
+  void pushFullExprLifetimeEnd(Address addr, bool needsFlag);
 
   /// Register a storage lifetime end for the enclosing scope, after the current
   /// full-expression has finished.

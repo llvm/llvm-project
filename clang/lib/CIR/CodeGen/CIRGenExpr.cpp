@@ -2140,29 +2140,27 @@ LValue CIRGenFunction::emitMaterializeTemporaryExpr(
           // that need precise lifetimes must not see the temporary live on a
           // path that never creates it.
           assert(!cir::MissingFeatures::coroInSuspendBlock());
-          if (isInConditionalBranch() && !e->getType().isDestructedType() &&
-              !(sanOpts.has(SanitizerKind::HWAddress) ||
-                sanOpts.has(SanitizerKind::Memory) ||
-                sanOpts.has(SanitizerKind::MemtagStack) ||
-                cgm.getCodeGenOpts().SanitizeAddressUseAfterScope)) {
-            {
-              mlir::OpBuilder::InsertionGuard guard(builder);
-              builder.restoreInsertionPoint(
-                  outermostConditional->getInsertPoint());
-              emitLifetimeStartOp(loc, alloca.getResult());
-              outermostConditional->advanceInsertPoint(
-                  &*std::prev(builder.getInsertionPoint()));
-            }
-            // Without an active flag, the end runs whether or not the branch
-            // did.
-            deferredConditionalCleanupStack.push_back(
-                {NormalEHLifetimeMarker, addr, QualType(), nullptr,
-                 Address::invalid()});
+          // The per-function sanitizer set is not computed yet, so a function
+          // that opts out with no_sanitize keeps precise lifetimes as well.
+          assert(!cir::MissingFeatures::noSanitize());
+          const SanitizerSet &sanitizers = getLangOpts().Sanitize;
+          bool hoistStart =
+              isInConditionalBranch() && !e->getType().isDestructedType() &&
+              !(sanitizers.has(SanitizerKind::HWAddress) ||
+                sanitizers.has(SanitizerKind::Memory) ||
+                sanitizers.has(SanitizerKind::MemtagStack) ||
+                cgm.getCodeGenOpts().SanitizeAddressUseAfterScope);
+          if (hoistStart) {
+            mlir::OpBuilder::InsertionGuard guard(builder);
+            builder.restoreInsertionPoint(
+                outermostConditional->getInsertPoint());
+            emitLifetimeStartOp(loc, alloca.getResult());
+            outermostConditional->advanceInsertPoint(
+                &*std::prev(builder.getInsertionPoint()));
+          } else if (!emitLifetimeStartOp(loc, alloca.getResult())) {
             break;
           }
-
-          if (emitLifetimeStartOp(loc, alloca.getResult()))
-            pushFullExprLifetimeEnd(addr);
+          pushFullExprLifetimeEnd(addr, /*needsFlag=*/!hoistStart);
           break;
         }
 
@@ -2243,6 +2241,10 @@ LValue CIRGenFunction::emitCompoundLiteralLValue(const CompoundLiteralExpr *e) {
                                   ".compoundliteral");
   const Expr *initExpr = e->getInitializer();
   LValue result = makeAddrLValue(declPtr, e->getType(), AlignmentSource::Decl);
+
+  // In C, the storage lifetime of the literal should start here and end with
+  // the enclosing block.
+  assert(!cir::MissingFeatures::emitLifetimeMarkers());
 
   emitAnyExprToMem(initExpr, declPtr, e->getType().getQualifiers(),
                    /*Init*/ true);

@@ -29,7 +29,7 @@ void CallLifetimeEnd::emit(CIRGenFunction &cgf, Flags flags) {
   cgf.emitLifetimeEndOp(addr.getLoc(), addr);
 }
 
-void CIRGenFunction::pushFullExprLifetimeEnd(Address addr) {
+void CIRGenFunction::pushFullExprLifetimeEnd(Address addr, bool needsFlag) {
   assert(addr.getDefiningOp<cir::AllocaOp>() &&
          "lifetime cleanup requires the raw alloca address");
   if (!isInConditionalBranch()) {
@@ -38,7 +38,9 @@ void CIRGenFunction::pushFullExprLifetimeEnd(Address addr) {
     return;
   }
 
-  Address activeFlag = createCleanupActiveFlag();
+  // Without an active flag, the end runs whether or not the branch did.
+  Address activeFlag =
+      needsFlag ? createCleanupActiveFlag() : Address::invalid();
   deferredConditionalCleanupStack.push_back(
       {NormalEHLifetimeMarker, addr, QualType(), nullptr, activeFlag});
 }

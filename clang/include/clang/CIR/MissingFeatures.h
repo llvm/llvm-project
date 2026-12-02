@@ -123,6 +123,7 @@ struct MissingFeatures {
   static bool coroGetRetObjManager() { return false; };
   static bool coroUnwindRegion() { return false; };
   static bool coroInSuspendBlock() { return false; }
+  static bool coroLifetimeMarkers() { return false; }
 
   // Various handling of deferred processing in CIRGenModule.
   static bool cgmRelease() { return false; }
@@ -265,6 +266,7 @@ struct MissingFeatures {
   static bool metaDataNode() { return false; }
   static bool moduleNameHash() { return false; }
   static bool msabi() { return false; }
+  static bool noSanitize() { return false; }
   static bool objCBlocks() { return false; }
   static bool objCGC() { return false; }
   static bool objCLifetime() { return false; }

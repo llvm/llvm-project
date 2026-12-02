@@ -10,6 +10,8 @@
 // RUN: FileCheck --input-file=%t-eh.ll %s --check-prefixes=LLVM-EH,EXT-LLVM,EXT-LLVM-EH
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -fsanitize-address-use-after-scope -fclangir -emit-cir %s -o %t-precise.cir
 // RUN: FileCheck --input-file=%t-precise.cir %s --check-prefix=PRECISE
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -fsanitize=memory -fclangir -emit-cir %s -o %t-msan.cir
+// RUN: FileCheck --input-file=%t-msan.cir %s --check-prefix=PRECISE
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O1 -disable-lifetime-markers -fclangir -emit-cir %s -o %t-disabled.cir
 // RUN: FileCheck --input-file=%t-disabled.cir %s --implicit-check-not "cir.lifetime"
 

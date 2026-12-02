@@ -804,8 +804,13 @@ cir::FuncOp CIRGenFunction::generateCode(clang::GlobalDecl gd, cir::FuncOp fn,
     startFunction(gd, retTy, fn, funcType, args, loc, bodyRange.getBegin());
 
     // Save parameters for coroutine function.
-    if (body && isa_and_nonnull<CoroutineBodyStmt>(body))
+    if (body && isa_and_nonnull<CoroutineBodyStmt>(body)) {
       llvm::append_range(fnArgs, funcDecl->parameters());
+
+      // Coroutines should always emit lifetime markers, regardless of the
+      // optimization level.
+      assert(!cir::MissingFeatures::coroLifetimeMarkers());
+    }
 
     if (checkIfFunctionMustProgress())
       fn->setAttr(cir::CIRDialect::getMustProgressAttrName(),
