@@ -1138,12 +1138,16 @@ PresburgerRelation
 PresburgerRelation::gist(const PresburgerRelation &context) const {
   assert(space.isCompatible(context.getSpace()) && "Spaces should match");
 
-  // Nothing can be simplified in the universe or with a universe context.
-  if (isObviouslyUniverse() || context.isObviouslyUniverse())
-    return *this;
-  // Anything is the universe in an empty context.
-  if (context.isObviouslyEmpty() || isObviouslyEqual(context))
+  // Anything is the universe in an empty context, and the universe stays the
+  // universe (canonicalized to a single unconstrained disjunct).
+  if (isObviouslyUniverse() || context.isObviouslyEmpty() ||
+      isObviouslyEqual(context))
     return getUniverse(getSpace());
+  // In the universe context, simplify each disjunct independently so redundant
+  // constraints and empty disjuncts are removed consistently with the convex
+  // overload.
+  if (context.isObviouslyUniverse())
+    return gist(IntegerRelation::getUniverse(getSpace()));
   // With multiple disjuncts, the per-disjunct simplification may not be able
   // to detect that the context is a subset of `this`, in which case all
   // constraints can be removed.
