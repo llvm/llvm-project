@@ -420,7 +420,7 @@ define i16 @different_source_widths_commuted(i8 %a, i4 %b) {
 ; CHECK-LABEL: define i16 @different_source_widths_commuted(
 ; CHECK-SAME: i8 [[A:%.*]], i4 [[B:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext i4 [[B]] to i8
-; CHECK-NEXT:    [[TMP2:%.*]] = call i8 @llvm.umulh.i8(i8 [[A]], i8 [[TMP1]])
+; CHECK-NEXT:    [[TMP2:%.*]] = call i8 @llvm.umulh.i8(i8 [[TMP1]], i8 [[A]])
 ; CHECK-NEXT:    [[SHR:%.*]] = zext nneg i8 [[TMP2]] to i16
 ; CHECK-NEXT:    ret i16 [[SHR]]
 ;
@@ -483,6 +483,24 @@ define i16 @different_source_widths_operands_multiuse(i8 %a, i4 %b) {
 ; CHECK-NEXT:    [[EB:%.*]] = zext i4 [[B]] to i16
 ; CHECK-NEXT:    call void (...) @llvm.fake.use(i16 [[EA]])
 ; CHECK-NEXT:    call void (...) @llvm.fake.use(i16 [[EB]])
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw nsw i16 [[EA]], [[EB]]
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i16 [[MUL]], 8
+; CHECK-NEXT:    ret i16 [[SHR]]
+;
+  %ea = zext i8 %a to i16
+  %eb = zext i4 %b to i16
+  call void (...) @llvm.fake.use(i16 %ea)
+  call void (...) @llvm.fake.use(i16 %eb)
+  %mul = mul i16 %ea, %eb
+  %shr = lshr i16 %mul, 8
+  ret i16 %shr
+}
+
+define i16 @different_source_widths_wide_operand_multiuse(i8 %a, i4 %b) {
+; CHECK-LABEL: define i16 @different_source_widths_wide_operand_multiuse(
+; CHECK-SAME: i8 [[A:%.*]], i4 [[B:%.*]]) {
+; CHECK-NEXT:    [[EA:%.*]] = zext i8 [[A]] to i16
+; CHECK-NEXT:    call void (...) @llvm.fake.use(i16 [[EA]])
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext i4 [[B]] to i8
 ; CHECK-NEXT:    [[TMP2:%.*]] = call i8 @llvm.umulh.i8(i8 [[A]], i8 [[TMP1]])
 ; CHECK-NEXT:    [[SHR:%.*]] = zext nneg i8 [[TMP2]] to i16
@@ -491,6 +509,23 @@ define i16 @different_source_widths_operands_multiuse(i8 %a, i4 %b) {
   %ea = zext i8 %a to i16
   %eb = zext i4 %b to i16
   call void (...) @llvm.fake.use(i16 %ea)
+  %mul = mul i16 %ea, %eb
+  %shr = lshr i16 %mul, 8
+  ret i16 %shr
+}
+
+define i16 @different_source_widths_narrow_operand_multiuse(i8 %a, i4 %b) {
+; CHECK-LABEL: define i16 @different_source_widths_narrow_operand_multiuse(
+; CHECK-SAME: i8 [[A:%.*]], i4 [[B:%.*]]) {
+; CHECK-NEXT:    [[EB:%.*]] = zext i4 [[B]] to i16
+; CHECK-NEXT:    call void (...) @llvm.fake.use(i16 [[EB]])
+; CHECK-NEXT:    [[TMP1:%.*]] = zext i4 [[B]] to i8
+; CHECK-NEXT:    [[TMP2:%.*]] = call i8 @llvm.umulh.i8(i8 [[A]], i8 [[TMP1]])
+; CHECK-NEXT:    [[SHR:%.*]] = zext nneg i8 [[TMP2]] to i16
+; CHECK-NEXT:    ret i16 [[SHR]]
+;
+  %ea = zext i8 %a to i16
+  %eb = zext i4 %b to i16
   call void (...) @llvm.fake.use(i16 %eb)
   %mul = mul i16 %ea, %eb
   %shr = lshr i16 %mul, 8
