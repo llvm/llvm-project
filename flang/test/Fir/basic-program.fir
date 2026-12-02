@@ -16,7 +16,7 @@ func.func @_QQmain() {
 
 // PASSES: Pass statistics report
 
-// PASSES:        Canonicalizer
+// PASSES:      Canonicalizer
 // PASSES-NEXT: Pipeline Collection : ['fir.global', 'func.func', 'omp.declare_mapper', 'omp.declare_reduction', 'omp.private']
 // PASSES-NEXT: 'fir.global' Pipeline
 // PASSES-NEXT:   SimplifyHLFIRIntrinsics
@@ -82,6 +82,7 @@ func.func @_QQmain() {
 // PASSES-NEXT:     InlineHLFIRAssign
 // PASSES-NEXT:   'omp.private' Pipeline
 // PASSES-NEXT:     InlineHLFIRAssign
+// PASSES-NEXT:   MIFAccessOpConversion
 // PASSES-NEXT:   ConvertHLFIRtoFIR
 // PASSES-NEXT:   LowerWorkshare
 // PASSES-NEXT:   LowerWorkdistribute

@@ -49,6 +49,7 @@ add_flang_library(FIRTransforms
   LoopTripCountVersioning.cpp
   LoopVersioning.cpp
   SelectOpsConversion.cpp
+  MIFAccessOpConversion.cpp
   MIFOpConversion.cpp
   MemRefDataFlowOpt.cpp
   MemoryAllocation.cpp

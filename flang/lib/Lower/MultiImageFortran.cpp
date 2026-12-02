@@ -13,10 +13,13 @@
 
 #include "flang/Lower/MultiImageFortran.h"
 #include "flang/Lower/AbstractConverter.h"
+#include "flang/Lower/ConvertCall.h"
 #include "flang/Lower/Support/Utils.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
+#include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Builder/MIFCommon.h"
 #include "flang/Optimizer/Builder/Todo.h"
+#include "flang/Optimizer/Support/DataLayout.h"
 #include "flang/Parser/parse-tree.h"
 #include "flang/Semantics/expression.h"
 #include "mlir/IR/IRMapping.h"
@@ -549,8 +552,10 @@ void Fortran::lower::genEventPostStatement(
   // Handle EVENT-VAR and IMAGE_NUMBER
   auto eventExpr = Fortran::semantics::GetExpr(
       std::get<Fortran::parser::EventVariable>(stmt.t));
-  mlir::Value event = fir::getBase(
-      converter.genExprBox(loc, *eventExpr, stmtCtx, /*allowCoarray=*/true));
+  mlir::Value event =
+      fir::getBase(converter.genExprBox(loc, *eventExpr, stmtCtx));
+  mif::tryUpdateDesignateWitNohImplicateGetAttr(builder, loc, event);
+
   llvm::SmallVector<mlir::Value> cosubscripts;
   if (auto coref{evaluate::ExtractCoarrayRef(eventExpr)}) {
     cosubscripts =
@@ -612,8 +617,8 @@ void Fortran::lower::genEventWaitStatement(
   // Handle EVENT-VAR
   auto eventExpr = Fortran::semantics::GetExpr(
       std::get<Fortran::parser::EventVariable>(stmt.t));
-  mlir::Value eventVar = fir::getBase(
-      converter.genExprAddr(loc, *eventExpr, stmtCtx, /*allowCoarray=*/true));
+  mlir::Value eventVar =
+      fir::getBase(converter.genExprAddr(loc, *eventExpr, stmtCtx));
 
   mif::EventWaitOp::create(builder, loc, eventVar, untilCount, statAddr,
                            errMsg);

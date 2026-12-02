@@ -350,10 +350,10 @@ func.func @_QPquery_class_allocatable() {
 // CHECK: %[[VAL_39:.*]] = fir.convert %[[VAL_37]] : (i64) -> !fir.llvm_ptr<i8>
 // CHECK: fir.call @_FortranAAllocatableSetBaseAddr(%[[VAL_38]], %[[VAL_39]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
 // CHECK: %[[VAL_40:.*]] = fir.address_of(@_QQcl{{.*}}) : !fir.ref<!fir.char<1,{{[0-9]+}}>>
-// CHECK: %[[LINE:.*]] = arith.constant {{[0-9]+}} : i32
+// CHECK: %[[C85_I32:.*]] = arith.constant {{[0-9]+}} : i32
 // CHECK: %[[VAL_41:.*]] = fir.convert %[[VAL_16]]#0 : ({{.*}}) -> !fir.box<none>
 // CHECK: %[[VAL_42:.*]] = fir.convert %[[VAL_40]] : (!fir.ref<!fir.char<1,{{[0-9]+}}>>) -> !fir.ref<i8>
-// CHECK: fir.call @_FortranAInitialize(%[[VAL_41]], %[[VAL_42]], %[[LINE]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> ()
+// CHECK: fir.call @_FortranAInitialize(%[[VAL_41]], %[[VAL_42]], %[[C85_I32]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> ()
 // CHECK: %[[VAL_43:.*]] = fir.absent !fir.box<!fir.char<1,?>>
 // CHECK: %[[VAL_44:.*]] = fir.absent !fir.ref<i32>
 // CHECK: %[[VAL_45:.*]] = fir.convert %[[VAL_19]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
@@ -453,98 +453,98 @@ func.func @_QPquery_class_allocatable() {
 // CHECK: fir.store %[[VAL_28]] to %[[VAL_5]] : {{.*}}
 // CHECK: %[[VAL_29:.*]] = fir.load %[[VAL_15]]#0 : {{.*}}
 // CHECK: %[[VAL_30:.*]] = fir.box_elesize %[[VAL_29]] : ({{.*}}) -> i64
-// CHECK: %[[VAL_31:.*]] = fir.address_of(@_QQcl{{.*}}) : !fir.ref<!fir.char<1,{{[0-9]+}}>>
-// CHECK: %[[LINE:.*]] = arith.constant {{[0-9]+}} : i32
-// CHECK: %[[VAL_32:.*]] = fir.convert %[[VAL_29]] : ({{.*}}) -> !fir.box<none>
-// CHECK: %[[VAL_33:.*]] = fir.convert %[[VAL_31]] : (!fir.ref<!fir.char<1,{{[0-9]+}}>>) -> !fir.ref<i8>
-// CHECK: %[[VAL_34:.*]] = fir.call @_FortranASize(%[[VAL_32]], %[[VAL_33]], %[[LINE]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> i64
-// CHECK: %[[VAL_35:.*]] = arith.muli %[[VAL_30]], %[[VAL_34]] : i64
-// CHECK: fir.store %[[VAL_35]] to %[[VAL_2]] : !fir.ref<i64>
-// CHECK: %[[VAL_36:.*]] = fir.absent !fir.ref<i32>
-// CHECK: %[[VAL_37:.*]] = fir.absent !fir.box<!fir.char<1,?>>
-// CHECK: %[[VAL_38:.*]] = fir.convert %[[VAL_25]] : (!fir.box<!fir.array<1xi64>>) -> !fir.box<!fir.array<?xi64>>
-// CHECK: %[[VAL_39:.*]] = fir.convert %[[VAL_26]] : (!fir.box<!fir.array<0xi64>>) -> !fir.box<!fir.array<?xi64>>
-// CHECK: %[[VAL_40:.*]] = fir.convert %[[VAL_5]] : {{.*}} -> !fir.ref<none>
-// CHECK: %[[VAL_41:.*]] = fir.convert %[[VAL_4]] : {{.*}} -> !fir.ref<none>
-// CHECK: %[[VAL_42:.*]] = fir.convert %[[VAL_19]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
-// CHECK: fir.call @_QMprifPprif_allocate_coarray(%[[VAL_38]], %[[VAL_39]], %[[VAL_2]], %[[VAL_40]], %[[VAL_41]], %[[VAL_3]], %[[VAL_36]], %[[VAL_42]], %[[VAL_37]]) : {{.*}}
-// CHECK: %[[VAL_43:.*]] = fir.address_of(@_QFquery_allocatable_arrayEev_coarray_handle) : {{.*}}
-// CHECK: fir.copy %[[VAL_4]] to %[[VAL_43]] : {{.*}}
-// CHECK: %[[VAL_44:.*]] = fir.field_index __address, !fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>
-// CHECK: %[[VAL_45:.*]] = fir.coordinate_of %[[VAL_3]], __address : {{.*}}
-// CHECK: %[[VAL_46:.*]] = fir.load %[[VAL_45]] : !fir.ref<i64>
-// CHECK: %[[VAL_47:.*]] = fir.convert %[[VAL_15]]#0 : ({{.*}}) -> !fir.ref<!fir.box<none>>
-// CHECK: %[[VAL_48:.*]] = fir.convert %[[VAL_46]] : (i64) -> !fir.llvm_ptr<i8>
-// CHECK: fir.call @_FortranAAllocatableSetBaseAddr(%[[VAL_47]], %[[VAL_48]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
-// CHECK: %[[VAL_49:.*]] = fir.address_of(@_QQcl{{.*}}) : !fir.ref<!fir.char<1,{{[0-9]+}}>>
-// CHECK: %[[LINE_2:.*]] = arith.constant {{[0-9]+}} : i32
-// CHECK: %[[VAL_50:.*]] = fir.convert %[[VAL_15]]#0 : ({{.*}}) -> !fir.box<none>
-// CHECK: %[[VAL_51:.*]] = fir.convert %[[VAL_49]] : (!fir.ref<!fir.char<1,{{[0-9]+}}>>) -> !fir.ref<i8>
-// CHECK: fir.call @_FortranAInitialize(%[[VAL_50]], %[[VAL_51]], %[[LINE_2]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> ()
-// CHECK: %[[VAL_52:.*]] = fir.absent !fir.box<!fir.char<1,?>>
-// CHECK: %[[VAL_53:.*]] = fir.absent !fir.ref<i32>
-// CHECK: %[[VAL_54:.*]] = fir.convert %[[VAL_19]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
-// CHECK: fir.call @_QMprifPprif_sync_all(%[[VAL_53]], %[[VAL_54]], %[[VAL_52]]) : (!fir.ref<i32>, !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>) -> ()
+// CHECK: %[[C1_I64_1:.*]] = arith.constant 1 : i64
+// CHECK: %[[C0_2:.*]] = arith.constant 0 : index
+// CHECK: %[[VAL_31:.*]]:3 = fir.box_dims %[[VAL_29]], %[[C0_2]] : ({{.*}}, index) -> (index, index, index)
+// CHECK: %[[VAL_32:.*]] = fir.convert %[[VAL_31]]#1 : (index) -> i64
+// CHECK: %[[VAL_33:.*]] = arith.muli %[[C1_I64_1]], %[[VAL_32]] : i64
+// CHECK: %[[VAL_34:.*]] = arith.muli %[[VAL_30]], %[[VAL_33]] : i64
+// CHECK: fir.store %[[VAL_34]] to %[[VAL_2]] : !fir.ref<i64>
+// CHECK: %[[VAL_35:.*]] = fir.absent !fir.ref<i32>
+// CHECK: %[[VAL_36:.*]] = fir.absent !fir.box<!fir.char<1,?>>
+// CHECK: %[[VAL_37:.*]] = fir.convert %[[VAL_25]] : (!fir.box<!fir.array<1xi64>>) -> !fir.box<!fir.array<?xi64>>
+// CHECK: %[[VAL_38:.*]] = fir.convert %[[VAL_26]] : (!fir.box<!fir.array<0xi64>>) -> !fir.box<!fir.array<?xi64>>
+// CHECK: %[[VAL_39:.*]] = fir.convert %[[VAL_5]] : {{.*}} -> !fir.ref<none>
+// CHECK: %[[VAL_40:.*]] = fir.convert %[[VAL_4]] : {{.*}} -> !fir.ref<none>
+// CHECK: %[[VAL_41:.*]] = fir.convert %[[VAL_19]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
+// CHECK: fir.call @_QMprifPprif_allocate_coarray(%[[VAL_37]], %[[VAL_38]], %[[VAL_2]], %[[VAL_39]], %[[VAL_40]], %[[VAL_3]], %[[VAL_35]], %[[VAL_41]], %[[VAL_36]]) : {{.*}}
+// CHECK: %[[VAL_42:.*]] = fir.address_of(@_QFquery_allocatable_arrayEev_coarray_handle) : {{.*}}
+// CHECK: fir.copy %[[VAL_4]] to %[[VAL_42]] : {{.*}}
+// CHECK: %[[VAL_43:.*]] = fir.field_index __address, !fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>
+// CHECK: %[[VAL_44:.*]] = fir.coordinate_of %[[VAL_3]], __address : {{.*}}
+// CHECK: %[[VAL_45:.*]] = fir.load %[[VAL_44]] : !fir.ref<i64>
+// CHECK: %[[VAL_46:.*]] = fir.convert %[[VAL_15]]#0 : ({{.*}}) -> !fir.ref<!fir.box<none>>
+// CHECK: %[[VAL_47:.*]] = fir.convert %[[VAL_45]] : (i64) -> !fir.llvm_ptr<i8>
+// CHECK: fir.call @_FortranAAllocatableSetBaseAddr(%[[VAL_46]], %[[VAL_47]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
+// CHECK: %[[VAL_48:.*]] = fir.address_of(@_QQcl{{.*}}) : !fir.ref<!fir.char<1,{{[0-9]+}}>>
+// CHECK: %[[C140_I32:.*]] = arith.constant {{[0-9]+}} : i32
+// CHECK: %[[VAL_49:.*]] = fir.convert %[[VAL_15]]#0 : ({{.*}}) -> !fir.box<none>
+// CHECK: %[[VAL_50:.*]] = fir.convert %[[VAL_48]] : (!fir.ref<!fir.char<1,{{[0-9]+}}>>) -> !fir.ref<i8>
+// CHECK: fir.call @_FortranAInitialize(%[[VAL_49]], %[[VAL_50]], %[[C140_I32]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> ()
+// CHECK: %[[VAL_51:.*]] = fir.absent !fir.box<!fir.char<1,?>>
+// CHECK: %[[VAL_52:.*]] = fir.absent !fir.ref<i32>
+// CHECK: %[[VAL_53:.*]] = fir.convert %[[VAL_19]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
+// CHECK: fir.call @_QMprifPprif_sync_all(%[[VAL_52]], %[[VAL_53]], %[[VAL_51]]) : (!fir.ref<i32>, !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>) -> ()
 // CHECK: %[[C1_I32:.*]] = arith.constant 1 : i32
-// CHECK: %[[VAL_55:.*]] = fir.load %[[VAL_18]]#0 : !fir.ref<i32>
+// CHECK: %[[VAL_54:.*]] = fir.load %[[VAL_18]]#0 : !fir.ref<i32>
 // CHECK: %[[C1_I32_3:.*]] = arith.constant 1 : i32
-// CHECK: fir.do_loop %[[ARG1:.*]] = %[[C1_I32]] to %[[VAL_55]] step %[[C1_I32_3]] : i32 {
+// CHECK: fir.do_loop %[[ARG1:.*]] = %[[C1_I32]] to %[[VAL_54]] step %[[C1_I32_3]] : i32 {
 // CHECK: fir.store %[[ARG1]] to %[[VAL_17]]#0 : !fir.ref<i32>
-// CHECK: %[[VAL_80:.*]] = fir.load %[[VAL_15]]#0 : {{.*}}
-// CHECK: %[[VAL_81:.*]] = fir.load %[[VAL_17]]#0 : !fir.ref<i32>
-// CHECK: %[[VAL_82:.*]] = fir.convert %[[VAL_81]] : (i32) -> i64
-// CHECK: %[[VAL_83:.*]] = hlfir.designate %[[VAL_80]] (%[[VAL_82]]) : ({{.*}}, i64) -> !fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>
-// CHECK: %[[VAL_84:.*]] = fir.absent !fir.ref<i32>
-// CHECK: %[[VAL_85:.*]] = fir.convert %[[VAL_83]] : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>) -> i64
-// CHECK: %[[VAL_86:.*]] = fir.field_index __address, !fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>
-// CHECK: %[[VAL_87:.*]] = fir.coordinate_of %[[VAL_0]], __address : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>>) -> !fir.ref<i64>
-// CHECK: fir.store %[[VAL_85]] to %[[VAL_87]] : !fir.ref<i64>
-// CHECK: fir.call @_QMprifPprif_event_query(%[[VAL_0]], %[[VAL_1]], %[[VAL_84]]) : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>>, !fir.ref<i64>, !fir.ref<i32>) -> ()
-// CHECK: %[[VAL_88:.*]] = fir.load %[[VAL_1]] : !fir.ref<i64>
-// CHECK: %[[VAL_89:.*]] = fir.convert %[[VAL_88]] : (i64) -> i32
-// CHECK: fir.store %[[VAL_89]] to %[[VAL_10]]#0 : !fir.ref<i32>
+// CHECK: %[[VAL_79:.*]] = fir.load %[[VAL_15]]#0 : {{.*}}
+// CHECK: %[[VAL_80:.*]] = fir.load %[[VAL_17]]#0 : !fir.ref<i32>
+// CHECK: %[[VAL_81:.*]] = fir.convert %[[VAL_80]] : (i32) -> i64
+// CHECK: %[[VAL_82:.*]] = hlfir.designate %[[VAL_79]] (%[[VAL_81]]) : ({{.*}}, i64) -> !fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>
+// CHECK: %[[VAL_83:.*]] = fir.absent !fir.ref<i32>
+// CHECK: %[[VAL_84:.*]] = fir.convert %[[VAL_82]] : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>) -> i64
+// CHECK: %[[VAL_85:.*]] = fir.field_index __address, !fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>
+// CHECK: %[[VAL_86:.*]] = fir.coordinate_of %[[VAL_0]], __address : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>>) -> !fir.ref<i64>
+// CHECK: fir.store %[[VAL_84]] to %[[VAL_86]] : !fir.ref<i64>
+// CHECK: fir.call @_QMprifPprif_event_query(%[[VAL_0]], %[[VAL_1]], %[[VAL_83]]) : (!fir.ref<!fir.type<_QM__fortran_builtinsT__builtin_c_ptr{__address:i64}>>, !fir.ref<i64>, !fir.ref<i32>) -> ()
+// CHECK: %[[VAL_87:.*]] = fir.load %[[VAL_1]] : !fir.ref<i64>
+// CHECK: %[[VAL_88:.*]] = fir.convert %[[VAL_87]] : (i64) -> i32
+// CHECK: fir.store %[[VAL_88]] to %[[VAL_10]]#0 : !fir.ref<i32>
 // CHECK: }
-// CHECK: %[[VAL_56:.*]] = fir.convert %[[C1_I32]] : (i32) -> index
-// CHECK: %[[VAL_57:.*]] = fir.convert %[[VAL_55]] : (i32) -> index
-// CHECK: %[[VAL_58:.*]] = fir.convert %[[C1_I32_3]] : (i32) -> index
+// CHECK: %[[VAL_55:.*]] = fir.convert %[[C1_I32]] : (i32) -> index
+// CHECK: %[[VAL_56:.*]] = fir.convert %[[VAL_54]] : (i32) -> index
+// CHECK: %[[VAL_57:.*]] = fir.convert %[[C1_I32_3]] : (i32) -> index
 // CHECK: %[[C0_4:.*]] = arith.constant 0 : index
-// CHECK: %[[VAL_59:.*]] = arith.subi %[[VAL_57]], %[[VAL_56]] : index
-// CHECK: %[[VAL_60:.*]] = arith.addi %[[VAL_59]], %[[VAL_58]] : index
-// CHECK: %[[VAL_61:.*]] = arith.divsi %[[VAL_60]], %[[VAL_58]] : index
-// CHECK: %[[VAL_62:.*]] = arith.cmpi slt, %[[VAL_61]], %[[C0_4]] : index
-// CHECK: %[[VAL_63:.*]] = arith.select %[[VAL_62]], %[[C0_4]], %[[VAL_61]] : index
-// CHECK: %[[VAL_64:.*]] = arith.muli %[[VAL_63]], %[[VAL_58]] : index
-// CHECK: %[[VAL_65:.*]] = arith.addi %[[VAL_56]], %[[VAL_64]] : index
-// CHECK: %[[VAL_66:.*]] = fir.convert %[[VAL_65]] : (index) -> i32
-// CHECK: fir.store %[[VAL_66]] to %[[VAL_17]]#0 : !fir.ref<i32>
-// CHECK: %[[VAL_67:.*]] = fir.absent !fir.box<none>
-// CHECK: %[[VAL_68:.*]] = fir.absent !fir.ref<i32>
-// CHECK: %[[VAL_69:.*]] = fir.address_of(@_QFquery_allocatable_arrayEev_coarray_handle) : {{.*}}
-// CHECK: %[[VAL_70:.*]] = fir.absent !fir.box<!fir.char<1,?>>
-// CHECK: %[[VAL_71:.*]] = fir.convert %[[VAL_69]] : {{.*}} -> !fir.ref<none>
-// CHECK: %[[VAL_72:.*]] = fir.convert %[[VAL_67]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
-// CHECK: fir.call @_QMprifPprif_deallocate_coarray(%[[VAL_71]], %[[VAL_68]], %[[VAL_72]], %[[VAL_70]]) : (!fir.ref<none>, !fir.ref<i32>, !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>) -> ()
-// CHECK: %[[VAL_73:.*]] = fir.absent !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>>, corank:1>>
-// CHECK: %[[VAL_74:.*]] = fir.convert %[[VAL_15]]#0 : ({{.*}}) -> !fir.ref<!fir.box<none>>
-// CHECK: %[[VAL_75:.*]] = fir.convert %[[VAL_73]] : ({{.*}}) -> !fir.llvm_ptr<i8>
-// CHECK: fir.call @_FortranAPointerAssociateScalar(%[[VAL_74]], %[[VAL_75]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
-// CHECK: %[[VAL_76:.*]] = fir.load %[[VAL_15]]#0 : {{.*}}
-// CHECK: %[[VAL_77:.*]] = fir.box_addr %[[VAL_76]] : ({{.*}}) -> !fir.heap<!fir.array<?x!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>>
-// CHECK: %[[VAL_78:.*]] = fir.convert %[[VAL_77]] : ({{.*}}) -> i64
+// CHECK: %[[VAL_58:.*]] = arith.subi %[[VAL_56]], %[[VAL_55]] : index
+// CHECK: %[[VAL_59:.*]] = arith.addi %[[VAL_58]], %[[VAL_57]] : index
+// CHECK: %[[VAL_60:.*]] = arith.divsi %[[VAL_59]], %[[VAL_57]] : index
+// CHECK: %[[VAL_61:.*]] = arith.cmpi slt, %[[VAL_60]], %[[C0_4]] : index
+// CHECK: %[[VAL_62:.*]] = arith.select %[[VAL_61]], %[[C0_4]], %[[VAL_60]] : index
+// CHECK: %[[VAL_63:.*]] = arith.muli %[[VAL_62]], %[[VAL_57]] : index
+// CHECK: %[[VAL_64:.*]] = arith.addi %[[VAL_55]], %[[VAL_63]] : index
+// CHECK: %[[VAL_65:.*]] = fir.convert %[[VAL_64]] : (index) -> i32
+// CHECK: fir.store %[[VAL_65]] to %[[VAL_17]]#0 : !fir.ref<i32>
+// CHECK: %[[VAL_66:.*]] = fir.absent !fir.box<none>
+// CHECK: %[[VAL_67:.*]] = fir.absent !fir.ref<i32>
+// CHECK: %[[VAL_68:.*]] = fir.address_of(@_QFquery_allocatable_arrayEev_coarray_handle) : {{.*}}
+// CHECK: %[[VAL_69:.*]] = fir.absent !fir.box<!fir.char<1,?>>
+// CHECK: %[[VAL_70:.*]] = fir.convert %[[VAL_68]] : {{.*}} -> !fir.ref<none>
+// CHECK: %[[VAL_71:.*]] = fir.convert %[[VAL_66]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
+// CHECK: fir.call @_QMprifPprif_deallocate_coarray(%[[VAL_70]], %[[VAL_67]], %[[VAL_71]], %[[VAL_69]]) : (!fir.ref<none>, !fir.ref<i32>, !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>) -> ()
+// CHECK: %[[VAL_72:.*]] = fir.absent !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>>, corank:1>>
+// CHECK: %[[VAL_73:.*]] = fir.convert %[[VAL_15]]#0 : ({{.*}}) -> !fir.ref<!fir.box<none>>
+// CHECK: %[[VAL_74:.*]] = fir.convert %[[VAL_72]] : ({{.*}}) -> !fir.llvm_ptr<i8>
+// CHECK: fir.call @_FortranAPointerAssociateScalar(%[[VAL_73]], %[[VAL_74]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
+// CHECK: %[[VAL_75:.*]] = fir.load %[[VAL_15]]#0 : {{.*}}
+// CHECK: %[[VAL_76:.*]] = fir.box_addr %[[VAL_75]] : ({{.*}}) -> !fir.heap<!fir.array<?x!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>>
+// CHECK: %[[VAL_77:.*]] = fir.convert %[[VAL_76]] : ({{.*}}) -> i64
 // CHECK: %[[C0_I64:.*]] = arith.constant 0 : i64
-// CHECK: %[[VAL_79:.*]] = arith.cmpi ne, %[[VAL_78]], %[[C0_I64]] : i64
-// CHECK: fir.if %[[VAL_79]] {
-// CHECK: %[[VAL_80:.*]] = fir.absent !fir.box<none>
-// CHECK: %[[VAL_81:.*]] = fir.absent !fir.ref<i32>
-// CHECK: %[[VAL_82:.*]] = fir.address_of(@_QFquery_allocatable_arrayEev_coarray_handle) : {{.*}}
-// CHECK: %[[VAL_83:.*]] = fir.absent !fir.box<!fir.char<1,?>>
-// CHECK: %[[VAL_84:.*]] = fir.convert %[[VAL_82]] : {{.*}} -> !fir.ref<none>
-// CHECK: %[[VAL_85:.*]] = fir.convert %[[VAL_80]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
-// CHECK: fir.call @_QMprifPprif_deallocate_coarray(%[[VAL_84]], %[[VAL_81]], %[[VAL_85]], %[[VAL_83]]) : (!fir.ref<none>, !fir.ref<i32>, !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>) -> ()
-// CHECK: %[[VAL_86:.*]] = fir.absent !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>>, corank:1>>
-// CHECK: %[[VAL_87:.*]] = fir.convert %[[VAL_15]]#0 : ({{.*}}) -> !fir.ref<!fir.box<none>>
-// CHECK: %[[VAL_88:.*]] = fir.convert %[[VAL_86]] : ({{.*}}) -> !fir.llvm_ptr<i8>
-// CHECK: fir.call @_FortranAPointerAssociateScalar(%[[VAL_87]], %[[VAL_88]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
+// CHECK: %[[VAL_78:.*]] = arith.cmpi ne, %[[VAL_77]], %[[C0_I64]] : i64
+// CHECK: fir.if %[[VAL_78]] {
+// CHECK: %[[VAL_79:.*]] = fir.absent !fir.box<none>
+// CHECK: %[[VAL_80:.*]] = fir.absent !fir.ref<i32>
+// CHECK: %[[VAL_81:.*]] = fir.address_of(@_QFquery_allocatable_arrayEev_coarray_handle) : {{.*}}
+// CHECK: %[[VAL_82:.*]] = fir.absent !fir.box<!fir.char<1,?>>
+// CHECK: %[[VAL_83:.*]] = fir.convert %[[VAL_81]] : {{.*}} -> !fir.ref<none>
+// CHECK: %[[VAL_84:.*]] = fir.convert %[[VAL_79]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
+// CHECK: fir.call @_QMprifPprif_deallocate_coarray(%[[VAL_83]], %[[VAL_80]], %[[VAL_84]], %[[VAL_82]]) : (!fir.ref<none>, !fir.ref<i32>, !fir.box<!fir.char<1,?>>, !fir.box<!fir.char<1,?>>) -> ()
+// CHECK: %[[VAL_85:.*]] = fir.absent !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.type<_QM__fortran_builtinsT__builtin_event_type{{.*}}>>>, corank:1>>
+// CHECK: %[[VAL_86:.*]] = fir.convert %[[VAL_15]]#0 : ({{.*}}) -> !fir.ref<!fir.box<none>>
+// CHECK: %[[VAL_87:.*]] = fir.convert %[[VAL_85]] : ({{.*}}) -> !fir.llvm_ptr<i8>
+// CHECK: fir.call @_FortranAPointerAssociateScalar(%[[VAL_86]], %[[VAL_87]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
 // CHECK: }
 // CHECK: return
 // CHECK: }
@@ -602,10 +602,10 @@ func.func @_QPquery_class_allocatable() {
 // CHECK: %[[VAL_38:.*]] = fir.convert %[[VAL_36]] : (i64) -> !fir.llvm_ptr<i8>
 // CHECK: fir.call @_FortranAAllocatableSetBaseAddr(%[[VAL_37]], %[[VAL_38]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
 // CHECK: %[[VAL_39:.*]] = fir.address_of(@_QQcl{{.*}}) : !fir.ref<!fir.char<1,{{[0-9]+}}>>
-// CHECK: %[[LINE:.*]] = arith.constant {{[0-9]+}} : i32
+// CHECK: %[[C206_I32:.*]] = arith.constant {{[0-9]+}} : i32
 // CHECK: %[[VAL_40:.*]] = fir.convert %[[VAL_14]]#0 : ({{.*}}) -> !fir.box<none>
 // CHECK: %[[VAL_41:.*]] = fir.convert %[[VAL_39]] : (!fir.ref<!fir.char<1,{{[0-9]+}}>>) -> !fir.ref<i8>
-// CHECK: fir.call @_FortranAInitialize(%[[VAL_40]], %[[VAL_41]], %[[LINE]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> ()
+// CHECK: fir.call @_FortranAInitialize(%[[VAL_40]], %[[VAL_41]], %[[C206_I32]]) : (!fir.box<none>, !fir.ref<i8>, i32) -> ()
 // CHECK: %[[VAL_42:.*]] = fir.absent !fir.box<!fir.char<1,?>>
 // CHECK: %[[VAL_43:.*]] = fir.absent !fir.ref<i32>
 // CHECK: %[[VAL_44:.*]] = fir.convert %[[VAL_15]] : (!fir.box<none>) -> !fir.box<!fir.char<1,?>>
@@ -640,4 +640,3 @@ func.func @_QPquery_class_allocatable() {
 // CHECK: fir.call @_FortranAPointerAssociateScalar(%[[VAL_64]], %[[VAL_65]]) : (!fir.ref<!fir.box<none>>, !fir.llvm_ptr<i8>) -> ()
 // CHECK: }
 // CHECK: return
-// CHECK: }

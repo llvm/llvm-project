@@ -37,6 +37,10 @@ std::string mif::getFullUniqName(mlir::Value addr) {
     return getFullUniqName(ac.getMemref());
   else if (auto ebc = mlir::dyn_cast<fir::EmboxCharOp>(op))
     return getFullUniqName(ebc.getMemref());
+  else if (auto ac = mlir::dyn_cast<fir::ArrayCoorOp>(op))
+    return getFullUniqName(ac.getMemref());
+  else if (auto c = mlir::dyn_cast<fir::ConvertOp>(op))
+    return getFullUniqName(c.getValue());
   else if (auto c = mlir::dyn_cast<fir::CoordinateOp>(op)) {
     if (c.getFieldIndicesAttr()) {
       mlir::Type eleTy = fir::getFortranElementType(c.getRef().getType());
@@ -103,4 +107,23 @@ mlir::func::FuncOp mif::getOrCreateInitFunc(fir::FirOpBuilder &builder,
   mlir::func::ReturnOp::create(builder, loc);
 
   return func;
+}
+
+void mif::tryUpdateDesignateWitNohImplicateGetAttr(fir::FirOpBuilder &builder,
+                                                   mlir::Location loc,
+                                                   mlir::Value v) {
+  while (mlir::Operation *op = v.getDefiningOp()) {
+    if (auto designate = mlir::dyn_cast<hlfir::DesignateOp>(op)) {
+      designate->setAttr(mifNoImplicitGetAttrName, builder.getUnitAttr());
+      break;
+    }
+    if (auto e = mlir::dyn_cast<fir::EmboxOp>(op))
+      v = e.getMemref();
+    else if (auto r = mlir::dyn_cast<fir::ReboxOp>(op))
+      v = r.getBox();
+    else if (auto c = mlir::dyn_cast<fir::ConvertOp>(op))
+      v = c.getValue();
+    else
+      break;
+  }
 }
