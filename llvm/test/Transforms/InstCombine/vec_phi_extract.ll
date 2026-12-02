@@ -268,5 +268,49 @@ indirect:
   ret float 0.0
 }
 
+; The invoke is not the terminator of the incoming block, so the extract can
+; go in that block.
+define float @scalarize_phi_invoke_other_block() personality ptr @__gxx_personality_v0 {
+; CHECK-LABEL: @scalarize_phi_invoke_other_block(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[X:%.*]] = invoke <4 x float> @get_v4f32()
+; CHECK-NEXT:            to label [[CONT:%.*]] unwind label [[LPAD:%.*]]
+; CHECK:       cont:
+; CHECK-NEXT:    [[TMP0:%.*]] = extractelement <4 x float> [[X]], i64 0
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[E:%.*]] = phi float [ [[TMP0]], [[CONT]] ], [ [[TMP2:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[TMP2]] = fadd float [[E]], 1.000000e+00
+; CHECK-NEXT:    [[C:%.*]] = fcmp olt float [[E]], 1.000000e+03
+; CHECK-NEXT:    br i1 [[C]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret float [[E]]
+; CHECK:       lpad:
+; CHECK-NEXT:    [[LP:%.*]] = landingpad { ptr, i32 }
+; CHECK-NEXT:            cleanup
+; CHECK-NEXT:    ret float 0.000000e+00
+;
+entry:
+  %x = invoke <4 x float> @get_v4f32()
+  to label %cont unwind label %lpad
+
+cont:
+  br label %loop
+
+loop:
+  %p = phi <4 x float> [ %x, %cont ], [ %q, %loop ]
+  %e = extractelement <4 x float> %p, i32 0
+  %q = fadd <4 x float> %p, splat (float 1.0)
+  %c = fcmp olt float %e, 1000.0
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret float %e
+
+lpad:
+  %lp = landingpad { ptr, i32 } cleanup
+  ret float 0.0
+}
+
 declare <4 x float> @get_v4f32()
 declare i32 @__gxx_personality_v0(...)
