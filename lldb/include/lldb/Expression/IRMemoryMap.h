@@ -54,10 +54,14 @@ public:
   // If 'policy' is 'eAllocationPolicyMirror' but it is impossible to allocate
   // memory in the process, 'eAllocationPolicyHostOnly' will be used instead.
   // The actual policy is returned via 'used_policy'.
-  llvm::Expected<lldb::addr_t> Malloc(size_t size, uint8_t alignment,
-                                      uint32_t permissions,
-                                      AllocationPolicy policy, bool zero_memory,
-                                      AllocationPolicy *used_policy = nullptr);
+  //
+  // If 'max_address' is valid, the whole allocation lies at or below it. This
+  // is only supported for 'eAllocationPolicyHostOnly'.
+  llvm::Expected<lldb::addr_t>
+  Malloc(size_t size, uint8_t alignment, uint32_t permissions,
+         AllocationPolicy policy, bool zero_memory,
+         AllocationPolicy *used_policy = nullptr,
+         lldb::addr_t max_address = LLDB_INVALID_ADDRESS);
   void Leak(lldb::addr_t process_address, Status &error);
   void Free(lldb::addr_t process_address, Status &error);
 
@@ -127,6 +131,10 @@ private:
   AllocationMap m_allocations;
 
   lldb::addr_t FindSpace(size_t size);
+  /// Like FindSpace, for host-only memory that must lie at or below
+  /// \p max_address, e.g. so that 32-bit pointers can address it. Only used
+  /// for targets whose alloca pointers are narrower than their default ones.
+  lldb::addr_t FindSpaceBelow(size_t size, lldb::addr_t max_address);
   bool ContainsHostOnlyAllocations();
   AllocationMap::iterator FindAllocation(lldb::addr_t addr, size_t size);
 
