@@ -6961,6 +6961,7 @@ static SDValue coerceLoadedValue(SDValue LdOp, EVT FirstVT, EVT WidenVT,
   if (FirstVT == WidenVT)
     return LdOp;
 
+  // If the loaded vector is smaller than WidenVT, pad it with poison lanes.
   assert(WidenWidth.getFixedValue() % FirstVTWidth.getFixedValue() == 0 &&
          "Widened vector width must be divisible by first value type width");
   unsigned NumConcat =
@@ -6987,6 +6988,7 @@ static SDValue coerceStoredValue(SDValue StVal, EVT FirstVT, EVT WidenVT,
   if (FirstVT == WidenVT)
     return StVal;
 
+  // Extract the original vector from the widened value before storing.
   assert(WidenWidth.getFixedValue() % FirstVTWidth.getFixedValue() == 0 &&
          "Widened vector width must be divisible by first value type width");
   return DAG.getExtractSubvector(dl, FirstVT, StVal, 0);
