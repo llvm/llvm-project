@@ -1497,21 +1497,20 @@ void ItaniumRecordLayoutBuilder::LayoutWideBitField(uint64_t FieldSize,
   UnfilledBitsInLastUnit = 0;
   LastBitfieldStorageUnitSize = 0;
 
-  uint64_t FieldOffset;
   uint64_t UnpaddedFieldOffset = getDataSizeInBits() - UnfilledBitsInLastUnit;
 
+  uint64_t FieldOffset =
+      IsUnion ? 0
+              : llvm::alignTo(getDataSizeInBits(), Context.toBits(TypeAlign));
+
+  if (UseExternalLayout)
+    FieldOffset = updateExternalFieldOffset(D, FieldOffset);
+
   if (IsUnion) {
-    uint64_t RoundedFieldSize = roundUpSizeToCharAlignment(FieldSize,
-                                                           Context);
+    uint64_t RoundedFieldSize = roundUpSizeToCharAlignment(FieldSize, Context);
     setDataSize(std::max(getDataSizeInBits(), RoundedFieldSize));
-    FieldOffset = 0;
   } else {
-    // The bitfield is allocated starting at the next offset aligned
-    // appropriately for T', with length n bits.
-    FieldOffset = llvm::alignTo(getDataSizeInBits(), Context.toBits(TypeAlign));
-
     uint64_t NewSizeInBits = FieldOffset + FieldSize;
-
     setDataSize(
         llvm::alignTo(NewSizeInBits, Context.getTargetInfo().getCharAlign()));
     UnfilledBitsInLastUnit = getDataSizeInBits() - NewSizeInBits;
@@ -1520,8 +1519,9 @@ void ItaniumRecordLayoutBuilder::LayoutWideBitField(uint64_t FieldSize,
   // Place this field at the current location.
   FieldOffsets.push_back(FieldOffset);
 
-  CheckFieldPadding(FieldOffset, UnpaddedFieldOffset, FieldOffset,
-                    Context.toBits(TypeAlign), FieldPacked, D);
+  if (!UseExternalLayout)
+    CheckFieldPadding(FieldOffset, UnpaddedFieldOffset, FieldOffset,
+                      Context.toBits(TypeAlign), FieldPacked, D);
 
   // Update the size.
   setSize(std::max(getSizeInBits(), getDataSizeInBits()));
