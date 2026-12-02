@@ -3020,7 +3020,6 @@ llvm_target_lib_list = [lib for lib in [
                     "-gen-disassembler",
                     "--specialize-decoders-per-bitwidth",
                     "-ignore-non-decodable-operands",
-                    "-ignore-fully-defined-operands",
                 ],
                 "lib/Target/AMDGPU/AMDGPUGenDisassemblerTables.inc",
             ),
