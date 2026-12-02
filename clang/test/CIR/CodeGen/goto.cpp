@@ -218,34 +218,53 @@ extern "C" void case_follow_label(int v) {
 }
 
 // CIR: cir.func {{.*}} @case_follow_label
-// CIR: cir.switch
+// CIR: %[[SLOT:.*]] = cir.alloca "__goto_dest_slot"
+// CIR: cir.br ^[[PRE_SWITCH:bb[0-9]+]](%{{.+}} : !s32i)
+// CIR: ^[[PRE_SWITCH]](%[[COND:.*]]: !s32i
+// CIR-NEXT: cir.switch(%[[COND]] : !s32i)
 // CIR: cir.case(equal, [#cir.int<1> : !s32i]) {
-// CIR:   cir.br ^bb1
-// CIR: ^bb1:
-// CIR:   cir.label "label"
-// CIR: cir.case(equal, [#cir.int<2> : !s32i]) {
+// CIR:   %[[DEST:.*]] = cir.load %[[SLOT]]
+// CIR-NEXT:   cir.switch.flat %[[DEST]] : !s32i, ^[[NORMAL:bb[0-9]+]] [
+// CIR-NEXT:     1: ^[[TO_LABEL:bb[0-9]+]]
+// CIR: ^[[TO_LABEL]]:
+// CIR:   cir.br ^[[LABEL:bb[0-9]+]]
+// CIR: ^[[NORMAL]]:
+// CIR-NEXT:   cir.br ^[[LABEL]]
+// CIR: ^[[LABEL]]:
+// CIR-NEXT: cir.case(equal, [#cir.int<2> : !s32i]) {
 // CIR:   cir.call @action1()
 // CIR:   cir.break
 // CIR: cir.case(default, []) {
 // CIR:   cir.call @action2()
-// CIR:   cir.goto "label"
+// CIR-NEXT:   %[[ID:.*]] = cir.const #cir.int<1> : !s32i
+// CIR-NEXT:   cir.store %[[ID]], %[[SLOT]]
+// CIR-NEXT:   cir.break
+// CIR: cir.switch.flat %{{.+}} : !s32i, ^{{bb[0-9]+}} [
+// CIR-NEXT:   1: ^[[ENTER_CASE1:bb[0-9]+]]
+// CIR: ^[[ENTER_CASE1]]:
+// CIR-NEXT: %[[CASE1_VAL:.*]] = cir.const #cir.int<1> : !s32i
+// CIR-NEXT: cir.br ^[[PRE_SWITCH]](%[[CASE1_VAL]] : !s32i)
 
 // LLVM: define dso_local void @case_follow_label
-// LLVM:  switch i32 {{.*}}, label %[[SWDEFAULT:.*]] [
+// LLVM:  switch i32 %{{.*}}, label %[[SWDEFAULT:.*]] [
 // LLVM:    i32 1, label %[[CASE1:.*]]
 // LLVM:    i32 2, label %[[CASE2:.*]]
 // LLVM:  ]
-// LLVM: [[CASE1]]:
+// LLVM: [[TO_LABEL:[0-9]+]]:
 // LLVM:   br label %[[LABEL:.*]]
+// LLVM: [[CASE1]]:
+// LLVM:   br label %[[LABEL]]
 // LLVM: [[LABEL]]:
 // LLVM:   br label %[[CASE2]]
 // LLVM: [[CASE2]]:
 // LLVM:   call void @action1()
-// LLVM:   br label %[[RET:.*]]
+// LLVM:   br label %[[BREAK:.*]]
 // LLVM: [[SWDEFAULT]]:
 // LLVM:   call void @action2()
-// LLVM:   br label %[[LABEL]]
-// LLVM: [[RET]]:
+// LLVM:   br label %[[GOTO:.*]]
+// LLVM: [[GOTO]]:
+// LLVM:   br label %[[TO_LABEL]]
+// LLVM: [[BREAK]]:
 // LLVM:   ret void
 
 // OGCG: define dso_local void @case_follow_label
@@ -338,3 +357,66 @@ label:
 // OGCG:   br label %label
 // OGCG: label:
 // OGCG:   br label %label
+
+// A goto into a while loop keeps the loop's hints on its back edge.
+extern "C" void goto_into_while(int n) {
+  if (n > 5)
+    goto inside;
+#pragma clang loop unroll_count(4)
+  while (n--) {
+    action1();
+  inside:
+    action2();
+  }
+}
+
+// CIR: cir.func {{.*}} @goto_into_while
+// CIR:   cir.while {
+// CIR:   } do {
+// CIR:   } loop_id distinct{{\[[0-9]+\]}}<> loop_hints < must_progress unroll_count = 4>
+
+// LLVM: define dso_local void @goto_into_while
+// LLVM:   br i1 %{{.*}}, label %[[GOTO:.*]], label %[[NORMAL:.*]]
+// LLVM: [[NORMAL]]:
+// LLVM:   br label %[[COND:.*]]
+// LLVM: [[GOTO]]:
+// LLVM:   br label %[[TO_INSIDE:.*]]
+// LLVM: [[COND]]:
+// LLVM:   br i1 %{{.*}}, label %[[BODY:.*]], label %[[END:.*]]
+// LLVM: [[TO_INSIDE]]:
+// LLVM:   br label %[[INSIDE:.*]]
+// LLVM: [[BODY]]:
+// LLVM:   call void @action1()
+// LLVM:   br label %[[INSIDE]]
+// LLVM: [[INSIDE]]:
+// LLVM:   call void @action2()
+// LLVM:   br label %[[BACK_EDGE:.*]]
+// LLVM: [[BACK_EDGE]]:
+// LLVM:   br label %[[COND]], !llvm.loop [[LOOP:![0-9]+]]
+// LLVM: [[END]]:
+// LLVM:   ret void
+
+// OGCG: define dso_local void @goto_into_while
+// OGCG:   br i1 %cmp, label %if.then, label %if.end
+// OGCG: if.then:
+// OGCG:   br label %inside
+// OGCG: if.end:
+// OGCG:   br label %while.cond
+// OGCG: while.cond:
+// OGCG:   br i1 %tobool, label %while.body, label %while.end
+// OGCG: while.body:
+// OGCG:   call void @action1()
+// OGCG:   br label %inside
+// OGCG: inside:
+// OGCG:   call void @action2()
+// OGCG:   br label %while.cond, !llvm.loop [[LOOP:![0-9]+]]
+// OGCG: while.end:
+// OGCG:   ret void
+
+// LLVM: [[LOOP]] = distinct !{[[LOOP]], [[MP:![0-9]+]], [[UNROLL:![0-9]+]]}
+// LLVM: [[MP]] = !{!"llvm.loop.mustprogress"}
+// LLVM: [[UNROLL]] = !{!"llvm.loop.unroll.count", i32 4}
+
+// OGCG: [[LOOP]] = distinct !{[[LOOP]], [[MP:![0-9]+]], [[UNROLL:![0-9]+]]}
+// OGCG: [[MP]] = !{!"llvm.loop.mustprogress"}
+// OGCG: [[UNROLL]] = !{!"llvm.loop.unroll.count", i32 4}
