@@ -1,0 +1,41 @@
+# RUN: yaml2obj %s | od -v -An -tx1 | FileCheck --ignore-case %s
+# RUN: yaml2obj %s | obj2yaml | FileCheck --check-prefix=ROUNDTRIP %s
+
+## Verify that an ESD record with a name which does not fit into a single
+## physical record is split into a continued and a continuation record.
+
+## Skip the HDR record.
+# CHECK:      03 f0 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+## The first record has the continued bit (0x01) set, and contains the name
+## length (0x3c) followed by the first 8 name characters.
+# CHECK-NEXT: 03 01 00 00 00 00 00 01 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 3c 81 81 81 81 81 81 81 81
+
+## The second record has the continuation bit (0x02) set, and is padded with
+## zeros.
+# CHECK-NEXT: 03 02 00 81 81 81 81 81 81 81 81 81 81 81 81 81
+# CHECK-NEXT: 81 81 81 81 81 81 81 81 81 81 81 81 81 81 81 81
+# CHECK-NEXT: 81 81 81 81 81 81 81 81 81 81 81 81 81 81 81 81
+# CHECK-NEXT: 81 81 81 81 81 81 81 00 00 00 00 00 00 00 00 00
+# CHECK-NEXT: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+## The END record follows directly.
+# CHECK-NEXT: 03 40 00 00 00 00 00 00 00 00 00 03
+
+# ROUNDTRIP:      Name:            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+--- !GOFF
+FileHeader:
+  ArchitectureLevel: 1
+ESDRecords:
+  - SymbolType: ESD_ST_SectionDefinition
+    ESDID:      1
+    Name:       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'

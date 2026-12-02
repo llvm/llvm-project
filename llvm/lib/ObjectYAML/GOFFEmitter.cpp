@@ -11,6 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/SmallString.h"
 #include "llvm/ObjectYAML/ObjectYAML.h"
 #include "llvm/ObjectYAML/yaml2obj.h"
 #include "llvm/Support/ConvertEBCDIC.h"
@@ -58,6 +59,12 @@ raw_ostream &operator<<(raw_ostream &OS, const ZerosImpl &Z) {
 }
 
 ZerosImpl zeros(const size_t NumBytes) { return ZerosImpl{NumBytes}; }
+
+// Return the value of an optional YAML enum field, or 0 if it is absent.
+template <typename ResultType, typename ValueType>
+ResultType valueOf(const std::optional<ValueType> &V) {
+  return static_cast<ResultType>(V ? static_cast<uint8_t>(*V) : 0);
+}
 
 // The GOFFOstream is responsible to write the data into the fixed physical
 // records of the format. A user of this class announces the start of a new
@@ -173,6 +180,7 @@ private:
 
 class GOFFState {
   void writeHeader(GOFFYAML::FileHeader &FileHdr);
+  void writeESD(const GOFFYAML::ESDRecord &Sym);
   void writeEnd();
 
   void reportError(const Twine &Msg) {
@@ -243,11 +251,74 @@ void GOFFState::writeHeader(GOFFYAML::FileHeader &FileHdr) {
   }
 }
 
+void GOFFState::writeESD(const GOFFYAML::ESDRecord &Sym) {
+  SmallString<64> Name;
+  if (ConverterEBCDIC::convertToEBCDIC(Sym.Name, Name)) {
+    reportError("Conversion error on " + Sym.Name);
+    return;
+  }
+  // The name length is a 16 bit field.
+  if (Name.size() >= GOFF::MaxDataLength) {
+    reportError("Symbol name too long: " + Twine(Name.size()));
+    return;
+  }
+
+  GOFF::SymbolFlags SymFlags;
+  SymFlags.setFillBytePresence(Sym.FillByteValue.has_value());
+  SymFlags.setMangled(Sym.Mangled.value_or(false));
+  SymFlags.setRenameable(Sym.Renameable.value_or(false));
+  SymFlags.setRemovableClass(Sym.RemovableClass.value_or(false));
+  SymFlags.setReserve16Bytes(Sym.Reserve16Bytes.value_or(false));
+
+  GOFF::BehavioralAttributes BA;
+  BA.setAmode(valueOf<GOFF::ESDAmode>(Sym.Amode));
+  BA.setRmode(valueOf<GOFF::ESDRmode>(Sym.Rmode));
+  BA.setTextStyle(valueOf<GOFF::ESDTextStyle>(Sym.TextStyle));
+  BA.setBindingAlgorithm(
+      valueOf<GOFF::ESDBindingAlgorithm>(Sym.BindingAlgorithm));
+  BA.setTaskingBehavior(valueOf<GOFF::ESDTaskingBehavior>(Sym.TaskingBehavior));
+  BA.setReadOnly(Sym.ReadOnly.value_or(false));
+  BA.setExecutable(valueOf<GOFF::ESDExecutable>(Sym.Executable));
+  BA.setDuplicateSymbolSeverity(
+      valueOf<GOFF::ESDDuplicateSymbolSeverity>(Sym.DuplicateSymbolSeverity));
+  BA.setBindingStrength(valueOf<GOFF::ESDBindingStrength>(Sym.BindingStrength));
+  BA.setLoadingBehavior(valueOf<GOFF::ESDLoadingBehavior>(Sym.LoadingBehavior));
+  BA.setCOMMON(Sym.Common.value_or(false));
+  BA.setIndirectReference(Sym.IndirectReference.value_or(false));
+  BA.setBindingScope(valueOf<GOFF::ESDBindingScope>(Sym.BindingScope));
+  BA.setLinkageType(valueOf<GOFF::ESDLinkageType>(Sym.LinkageType));
+  BA.setAlignment(valueOf<GOFF::ESDAlignment>(Sym.Alignment));
+
+  // 69 bytes of fixed fields (after the 3 byte record prefix), then the name.
+  GW.makeNewRecord(GOFF::RT_ESD, 69 + Name.size());
+  GW << binaryBe(static_cast<uint8_t>(Sym.SymbolType)) // Symbol type.
+     << binaryBe(Sym.ESDID)                            // ESDID.
+     << binaryBe(Sym.ParentESDID.value_or(0))          // Parent ESDID.
+     << zeros(4)                                       // Reserved.
+     << binaryBe(Sym.Offset.value_or(0))               // Offset.
+     << zeros(4)                                       // Reserved.
+     << binaryBe(Sym.Length.value_or(0))               // Length.
+     << binaryBe(Sym.ExtendedAttributeESDID.value_or(0)) // Extended attributes.
+     << binaryBe(Sym.ExtendedAttributeDataOffset.value_or(0)) // Extended attributes data offset.
+     << zeros(4)                                       // Reserved.
+     << binaryBe(valueOf<uint8_t>(Sym.NameSpace))      // Name space ID.
+     << binaryBe(static_cast<uint8_t>(SymFlags))       // Flags.
+     << binaryBe(Sym.FillByteValue.value_or(0))        // Fill byte value.
+     << zeros(1)                                       // Reserved.
+     << binaryBe(Sym.ADAESDID.value_or(0))             // ADA ESDID.
+     << binaryBe(Sym.SortPriority.value_or(0))         // Sort priority.
+     << zeros(8);                                      // Reserved.
+  for (const GOFF::Flags &Attr : BA.Attr)
+    GW << binaryBe(static_cast<uint8_t>(Attr)); // Behavioral attributes.
+  GW << binaryBe(static_cast<uint16_t>(Name.size())) // Name length.
+     << Name;                                        // Name.
+}
+
 void GOFFState::writeEnd() {
   GW.makeNewRecord(GOFF::RT_END, GOFF::PayloadLength);
-  GW << binaryBe(uint8_t(0)) // No entry point
-     << binaryBe(uint8_t(0)) // No AMODE
-     << zeros(3)             // Reserved
+  GW << binaryBe(uint8_t(0)) // No entry point.
+     << binaryBe(uint8_t(0)) // No AMODE.
+     << zeros(3)             // Reserved.
      << binaryBe(GW.logicalRecords());
   // No entry point yet. Automatically fill remaining space with zero bytes.
   GW.finalize();
@@ -257,6 +328,8 @@ bool GOFFState::writeObject() {
   writeHeader(Doc.Header);
   if (HasError)
     return false;
+  for (const GOFFYAML::ESDRecord &Sym : Doc.ESDRecords)
+    writeESD(Sym);
   writeEnd();
   return true;
 }
