@@ -1248,9 +1248,12 @@ enum class AvailabilityState : char {
 ///   1) we know the block *is* fully available.
 ///   2) we do not know whether the block is fully available or not, but we are
 ///      currently speculating that it will be.
+/// Blocks in \p DeadBlocks never execute, so they are treated as fully
+/// available.
 static bool isValueFullyAvailableInBlock(
     const ScalarOptions &Opts, BasicBlock *BB,
-    DenseMap<BasicBlock *, AvailabilityState> &FullyAvailableBlocks) {
+    DenseMap<BasicBlock *, AvailabilityState> &FullyAvailableBlocks,
+    const SetVector<BasicBlock *> &DeadBlocks, const DominatorTree &DT) {
   SmallVector<BasicBlock *, 32> Worklist;
   std::optional<BasicBlock *> UnavailableBB;
 
@@ -1284,6 +1287,14 @@ static bool isValueFullyAvailableInBlock(
       AvailableBBs.emplace_back(CurrBB);
 #endif
       continue; // Don't recurse further, but continue processing worklist.
+    }
+
+    if (DeadBlocks.contains(CurrBB) || !DT.isReachableFromEntry(CurrBB)) {
+      State = AvailabilityState::Available;
+#ifndef NDEBUG
+      AvailableBBs.emplace_back(CurrBB);
+#endif
+      continue;
     }
 
     // No entry found for block.
@@ -2083,7 +2094,8 @@ bool GVNPassImpl::performLoadPRE(LoadInst *Load,
       return false;
     }
 
-    if (isValueFullyAvailableInBlock(*Opts, Pred, FullyAvailableBlocks)) {
+    if (isValueFullyAvailableInBlock(*Opts, Pred, FullyAvailableBlocks,
+                                     DeadBlocks, *DT)) {
       continue;
     }
 
@@ -2126,7 +2138,7 @@ bool GVNPassImpl::performLoadPRE(LoadInst *Load,
   unsigned NumInsertPreds = PredLoads.size() + CriticalEdgePredSplit.size();
   unsigned NumUnavailablePreds = NumInsertPreds +
       CriticalEdgePredAndLoad.size();
-  assert(NumUnavailablePreds != 0 &&
+  assert((NumUnavailablePreds != 0 || !DeadBlocks.empty()) &&
          "Fully available value should already be eliminated!");
   (void)NumUnavailablePreds;
 
