@@ -2614,6 +2614,37 @@ BinaryContext::getBaseAddressForMapping(uint64_t MMapAddress,
   return std::nullopt;
 }
 
+bool BinaryContext::isMappedReadOnly(uint64_t StartAddress,
+                                     uint64_t Length) const {
+  const uint64_t RegionStart = StartAddress;
+  const uint64_t RegionEnd = StartAddress + Length;
+
+  for (auto &KV : SegmentMapInfo) {
+    const SegmentInfo &SegInfo = KV.second;
+    const uint64_t SegStart = SegInfo.Address;
+    const uint64_t SegEnd = SegInfo.Address + SegInfo.Size;
+
+    if (RegionEnd <= SegStart || SegEnd <= RegionStart)
+      continue;
+
+    // An overlapping segment found.
+
+    // Both the first and the last byte of the region must be
+    // contained in the current segment.
+    if (!(SegStart <= RegionStart && RegionStart < SegEnd) ||
+        !(SegStart <= RegionEnd - 1 && RegionEnd - 1 < SegEnd))
+      return false;
+
+    if (SegInfo.IsWritable)
+      return false;
+
+    return true;
+  }
+
+  // No segment found.
+  return false;
+}
+
 ErrorOr<BinarySection &> BinaryContext::getSectionForAddress(uint64_t Address) {
   auto SI = AddressToSection.upper_bound(Address);
   if (SI != AddressToSection.begin()) {

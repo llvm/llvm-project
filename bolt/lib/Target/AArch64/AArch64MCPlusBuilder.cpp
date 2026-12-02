@@ -721,13 +721,17 @@ public:
       return true;
     };
 
-    // Match this contiguous sequence, stepping from its last instruction
-    // to the first one:
+    // Currently, only the instruction sequences emitted by the mainline LLVM's
+    // AArch64 backend (namely, the expansion of AArch64::BR_JumpTable pseudo)
+    // are recognized by this function.
+    //
+    // The following contiguous sequence is matched, stepping from its last
+    // instruction to the first one:
     //
     //    cmp   Xm, #count
     //    csel  Xm, Xm, xzr, ls
-    //    adrp  Xn, .LJTIxyz
-    //    add   Xn, Xn, :lo12:.LJTIxyz
+    //    adrp  Xn, .LJTIxyz            ; might be relaxed by the linker
+    //    add   Xn, Xn, :lo12:.LJTIxyz  ; to NOP+ADR
     //    ldrsw Xm, [Xn, Xm, lsl #2]
     //  .Ltmp:
     //    adr   Xn, .Ltmp
@@ -760,7 +764,7 @@ public:
       if (!matchInst(CurRef, AArch64::NOP) || !StepBack())
         return false;
     } else if (matchInst(CurRef, AArch64::ADDXri, Xn, Xn,
-                         LJTI.withSpec(AArch64::S_LO12))) {
+                         LJTI.withSpec(AArch64::S_LO12), Imm(0))) {
       if (!StepBack())
         return false;
 
@@ -783,16 +787,16 @@ public:
 
     // Make sure the jump table is located inside a read-only section.
 
-    uint64_t JumpTableSize =
-        4 * (CountBase.get() << AArch64_AM::getShiftValue(CountExp.get()));
+    unsigned CountShiftAmount = AArch64_AM::getShiftValue(CountExp.get());
+    uint64_t MaxTableEntry = CountBase.get() << CountShiftAmount;
+    uint64_t TableSizeInBytes = 4 * (1 + MaxTableEntry);
+
     ErrorOr<uint64_t> JumpTableAddress = BC.getSymbolValue(*LJTI.get());
     // For now, conservatively reject symbols with non-zero offsets.
     if (!JumpTableAddress || LJTI.get()->getOffset() != 0)
       return false;
-    auto BinarySection = BC.getSectionForAddress(*JumpTableAddress);
 
-    if (!BinarySection || BinarySection->isWritable() ||
-        !BinarySection->containsAddress(*JumpTableAddress + JumpTableSize - 1))
+    if (!BC.isMappedReadOnly(*JumpTableAddress, TableSizeInBytes))
       return false;
 
     // Some platforms treat X16 and X17 as more protected registers, others

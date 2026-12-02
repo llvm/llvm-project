@@ -93,9 +93,15 @@ std::optional<MCInstReference> MCInstReference::getSinglePredecessor() {
     if (Ref->BB->pred_size() != 1)
       return std::nullopt;
 
-    BinaryBasicBlock &PredBB = **Ref->BB->pred_begin();
-    assert(!PredBB.empty() && "Empty basic blocks are not supported yet");
-    return MCInstReference(PredBB, *PredBB.rbegin());
+    BinaryBasicBlock *PredBB = *Ref->BB->pred_begin();
+
+    // Skip a chain of empty basic blocks, if any.
+    while (PredBB->empty() && PredBB->pred_size() == 1)
+      PredBB = *PredBB->pred_begin();
+    if (PredBB->empty())
+      return std::nullopt;
+
+    return MCInstReference(*PredBB, *PredBB->rbegin());
   }
 
   const RefInBF &Ref = getRefInBF();

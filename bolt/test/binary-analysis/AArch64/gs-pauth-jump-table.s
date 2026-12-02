@@ -22,7 +22,7 @@
 good_anonymous_jump_table:
 // CHECK:     GS-PAUTH: Warning: possibly imprecise CFG, the analysis quality may be degraded in this function. According to BOLT, unreachable code is found in function good_anonymous_jump_table
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -51,7 +51,7 @@ good_anonymous_jump_table:
 good_local_jump_table:
 // CHECK:     GS-PAUTH: Warning: possibly imprecise CFG, the analysis quality may be degraded in this function. According to BOLT, unreachable code is found in function good_local_jump_table
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, .LJTIlocal
         add     x17, x17, :lo12:.LJTIlocal
@@ -83,7 +83,7 @@ good_local_jump_table:
 good_global_jump_table:
 // CHECK:     GS-PAUTH: Warning: possibly imprecise CFG, the analysis quality may be degraded in this function. According to BOLT, unreachable code is found in function good_global_jump_table
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, LJTIglobal
         add     x17, x17, :lo12:LJTIglobal
@@ -127,7 +127,7 @@ mismatched_adrp_add_syms:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:5f
@@ -169,7 +169,7 @@ writable_jump_table:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -202,7 +202,7 @@ writable_jump_table:
 jump_table_relaxed_adrp_add:
 // CHECK:     GS-PAUTH: Warning: possibly imprecise CFG, the analysis quality may be degraded in this function. According to BOLT, unreachable code is found in function jump_table_relaxed_adrp_add
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         hint    #0                 // nop
         adr     x17, 4f
@@ -243,7 +243,7 @@ jump_table_wrong_hint:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         hint    #20                // unknown hint
         adr     x17, 4f
@@ -274,8 +274,8 @@ jump_table_wrong_hint:
 jump_table_unsafe_reg_1:
 // CHECK:     GS-PAUTH: Warning: possibly imprecise CFG, the analysis quality may be degraded in this function. According to BOLT, unreachable code is found in function jump_table_unsafe_reg_1
         paciasp
-        cmp     x1, #0x2
-        csel    x1, x1, xzr, ls
+        cmp     x1,  #0x1
+        csel    x1,  x1, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
         ldrsw   x1, [x17, x1, lsl #2]
@@ -303,7 +303,7 @@ jump_table_unsafe_reg_1:
 jump_table_unsafe_reg_2:
 // CHECK:     GS-PAUTH: Warning: possibly imprecise CFG, the analysis quality may be degraded in this function. According to BOLT, unreachable code is found in function jump_table_unsafe_reg_2
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x1, 4f
         add     x1, x1, :lo12:4f
@@ -431,7 +431,7 @@ jump_table_unrelated_inst_1:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -473,7 +473,7 @@ jump_table_unrelated_inst_2:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -516,7 +516,7 @@ jump_table_multiple_predecessors_1:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
         cbz     x1, 1f          // this instruction can jump to the middle of the sequence
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -558,7 +558,7 @@ jump_table_multiple_predecessors_2:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
         cbz     x1, 5f              // this instruction can jump to the middle of the sequence
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
 5:
         adrp    x17, 4f             // multiple predecessors are possible
@@ -597,7 +597,7 @@ jump_table_wrong_reg_1:
 // CHECK-NEXT:  The instruction is     {{[0-9a-f]+}}:      br      x1 # UNKNOWN CONTROL FLOW
 // CHECK-NEXT:  The 0 instructions that write to the affected registers after any authentication are:
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -638,7 +638,7 @@ jump_table_wrong_reg_2:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x1
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -679,7 +679,7 @@ jump_table_wrong_reg_3:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x1, :lo12:4f        // wrong reg
@@ -720,7 +720,7 @@ jump_table_wrong_reg_4:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, x1, ls  // wrong reg
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -761,7 +761,7 @@ jump_table_wrong_imm_1:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -802,7 +802,7 @@ jump_table_wrong_imm_2:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -843,7 +843,7 @@ jump_table_wrong_imm_3:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, lt  // wrong: lt instead of ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -884,7 +884,7 @@ jump_table_wrong_imm_4:
 // CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
 // CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         add     x17, x17, :lo12:4f
@@ -917,7 +917,7 @@ skip_cfi_instructions:
         .cfi_startproc
 // CHECK:     GS-PAUTH: Warning: possibly imprecise CFG, the analysis quality may be degraded in this function. According to BOLT, unreachable code is found in function skip_cfi_instructions
         paciasp
-        cmp     x16, #0x2
+        cmp     x16, #0x1
         csel    x16, x16, xzr, ls
         adrp    x17, 4f
         .cfi_def_cfa_offset 16      // should be skipped over when matching the sequence
@@ -975,9 +975,59 @@ incomplete_jump_table:
         .word   3b-1b
 
         .text
+        .p2align 2
+        .globl  jump_table_size_off_by_one
+        .type   jump_table_size_off_by_one,@function
+jump_table_size_off_by_one:
+// CHECK-LABEL: GS-PAUTH: Warning: possibly imprecise CFG, the analysis quality may be degraded in this function. According to BOLT, unreachable code is found in function jump_table_size_off_by_one
+// CHECK-LABEL: GS-PAUTH: untrusted link register found before tail call in function jump_table_size_off_by_one, basic block {{[^,]+}}, at address
+// CHECK-NEXT:  The instruction is     {{[0-9a-f]+}}:      br      x16 # UNKNOWN CONTROL FLOW
+// CHECK-NEXT:  The 1 instructions that write to the affected registers after any authentication are:
+// CHECK-NEXT:  1.     {{[0-9a-f]+}}:      paciasp
+// CHECK-LABEL: GS-PAUTH: non-protected call found in function jump_table_size_off_by_one, basic block {{[^,]+}}, at address
+// CHECK-NEXT:  The instruction is     {{[0-9a-f]+}}:      br      x16 # UNKNOWN CONTROL FLOW
+// CHECK-NEXT:  The 1 instructions that write to the affected registers after any authentication are:
+// CHECK-NEXT:  1.     {{[0-9a-f]+}}:      add     x16, x17, x16
+// CHECK-NEXT:  This happens in the following basic block:
+// CHECK-NEXT:  {{[0-9a-f]+}}:   adr     x17, __ENTRY_jump_table_size_off_by_one@0x{{[0-9a-f]+}}
+// CHECK-NEXT:  {{[0-9a-f]+}}:   add     x16, x17, x16
+// CHECK-NEXT:  {{[0-9a-f]+}}:   br      x16 # UNKNOWN CONTROL FLOW
+        paciasp
+        // Three-element jump table requested
+        cmp     x16, #0x2
+        csel    x16, x16, xzr, ls
+        adrp    x17, JT_at_the_end_of_text_section
+        add     x17, x17, :lo12:JT_at_the_end_of_text_section
+        ldrsw   x16, [x17, x16, lsl #2]
+1:
+        adr     x17, 1b
+        add     x16, x17, x16
+        br      x16
+2:
+        autiasp
+        ret
+3:
+        autiasp
+        ret
+        .size jump_table_size_off_by_one, .-jump_table_size_off_by_one
+
+        .text
         .globl  main
         .type   main,@function
 main:
         mov x0, 0
         ret
         .size   main, .-main
+
+        // Assuming that the .text section is the only one placed into the
+        // R+X segment, put a jump table at its end. As currently gadget
+        // scanner only tests for non-writability, this trick can be used to
+        // test handling of the jump tables that overflow their segments.
+        //
+        // First, align at 16k, then skip (16k-8) bytes, then emit a table
+        // containing two 4-byte entries.
+        .p2align 14
+        .zero (16*1024 - 8)
+JT_at_the_end_of_text_section:
+        .word 12 // 12 bytes == three 4-byte instructions past the "anchor" label
+        .word 12

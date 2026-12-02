@@ -1411,6 +1411,12 @@ public:
   std::optional<uint64_t> getBaseAddressForMapping(uint64_t MMapAddress,
                                                    uint64_t FileOffset) const;
 
+  /// Tests whether the entire region is covered by a read-only segment
+  /// in the input shared object or executable.
+  ///
+  /// This assumes every VMA is covered by at most one loadable segment.
+  bool isMappedReadOnly(uint64_t StartAddress, uint64_t Length) const;
+
   /// Check if the address belongs to this binary's static allocation space.
   bool containsAddress(uint64_t Address) const {
     return Address >= FirstAllocAddress && Address < LayoutStartAddress;

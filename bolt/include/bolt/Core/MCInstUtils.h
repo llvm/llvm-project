@@ -266,17 +266,14 @@ protected:
   template <class... OpMatchers>
   friend bool matchInst(const MCInst &, unsigned, const OpMatchers &...);
 
-protected:
   OpMatcher(std::optional<T> ValueToMatch) : Value(ValueToMatch) {}
 
   bool matchValue(T OpValue) const {
-    // Check that OpValue does not contradict the existing Value.
-    bool MatchResult = !Value || *Value == OpValue;
-    // If MatchResult is false, all matchers will be reset before returning from
-    // matchInst, including this one, thus no need to assign conditionally.
-    Value = OpValue;
+    if (Value && *Value != OpValue)
+      return false;
 
-    return MatchResult;
+    Value = OpValue;
+    return true;
   }
 
 public:
@@ -363,6 +360,7 @@ class SymbolWithSpecifier {
     if (!Op.isExpr())
       return false;
 
+    // TODO Do we also have to handle MCSymbolRefExpr on non-AArch64 targets?
     auto *Expr = dyn_cast<MCSpecifierExpr>(Op.getExpr());
     if (!Expr || Expr->getSpecifier() != Specifier)
       return false;
