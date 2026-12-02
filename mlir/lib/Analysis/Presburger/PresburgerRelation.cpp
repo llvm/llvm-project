@@ -12,11 +12,13 @@
 #include "mlir/Analysis/Presburger/PresburgerSpace.h"
 #include "mlir/Analysis/Presburger/Simplex.h"
 #include "mlir/Analysis/Presburger/Utils.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -1080,21 +1082,30 @@ getValidConstraintsHull(const PresburgerRelation &context,
 
   // A Simplex for each non-empty disjunct of the context.
   SmallVector<Simplex, 2> simplices;
+  SmallVector<const IntegerRelation *, 2> nonEmptyCtxDisjuncts;
   for (const IntegerRelation &disjunct : context.getAllDisjuncts()) {
     if (disjunct.isObviouslyEmpty())
       continue;
     simplices.emplace_back(disjunct);
-    if (simplices.back().isEmpty())
+    if (simplices.back().isEmpty()) {
       simplices.pop_back();
+      continue;
+    }
+    nonEmptyCtxDisjuncts.emplace_back(&disjunct);
   }
   if (simplices.empty())
     return IntegerRelation::getEmpty(space);
 
   // Check whether the constraint with coefficients `coeffs` over the non-local
-  // variables holds in every disjunct of the context.
+  // variables holds in every disjunct of the context. If `skipSimplexIdx` is
+  // set, that Simplex comes from the disjunct that originated the constraint
+  // and does not need to be re-checked.
   SmallVector<DynamicAPInt, 8> padded;
-  auto isValid = [&](ArrayRef<DynamicAPInt> coeffs, bool isEq) {
-    for (Simplex &simplex : simplices) {
+  auto isValid = [&](ArrayRef<DynamicAPInt> coeffs, bool isEq,
+                     std::optional<unsigned> skipSimplexIdx) {
+    for (auto [idx, simplex] : llvm::enumerate(simplices)) {
+      if (skipSimplexIdx && idx == *skipSimplexIdx)
+        continue;
       padded.assign(coeffs.begin(), coeffs.end() - 1);
       padded.append(simplex.getNumVariables() - numVars, DynamicAPInt(0));
       padded.emplace_back(coeffs.back());
@@ -1106,31 +1117,51 @@ getValidConstraintsHull(const PresburgerRelation &context,
   };
 
   IntegerRelation hull = IntegerRelation::getUniverse(space);
+  // Deduplicate normalized candidates across disjuncts to avoid redundant LP
+  // solves. Use a deque so ArrayRef keys stored in the DenseSets remain valid.
+  std::deque<SmallVector<DynamicAPInt, 8>> candidateStorage;
+  llvm::SmallDenseSet<ArrayRef<DynamicAPInt>> seenEqs, seenIneqs;
   SmallVector<DynamicAPInt, 8> candidate;
-  auto addCandidates = [&](const IntegerRelation &disjunct) {
+  auto addCandidates = [&](const IntegerRelation &disjunct,
+                           std::optional<unsigned> skipSimplexIdx) {
     unsigned numLocals = disjunct.getNumLocalVars();
-    // Returns false if the constraint involves local variables; otherwise,
-    // stores the constraint without the local columns in `candidate`.
-    auto extract = [&](ArrayRef<DynamicAPInt> coeffs) {
+    // Returns false if the constraint involves local variables, is trivially
+    // valid, or was already seen; otherwise, stores the normalized constraint
+    // without the local columns in `candidate`.
+    auto extract = [&](ArrayRef<DynamicAPInt> coeffs, bool isEq) {
       if (llvm::any_of(coeffs.slice(numVars, numLocals),
                        [](const DynamicAPInt &c) { return c != 0; }))
         return false;
       candidate.assign(coeffs.begin(), coeffs.begin() + numVars);
       candidate.emplace_back(coeffs.back());
+      bool linearAllZero =
+          llvm::all_of(ArrayRef<DynamicAPInt>(candidate).drop_back(),
+                       [](const DynamicAPInt &c) { return c == 0; });
+      if (linearAllZero &&
+          (isEq ? candidate.back() == 0 : candidate.back() >= 0))
+        return false;
+      normalizeRange(candidate);
+      llvm::SmallDenseSet<ArrayRef<DynamicAPInt>> &seen =
+          isEq ? seenEqs : seenIneqs;
+      if (seen.contains(candidate))
+        return false;
+      candidateStorage.emplace_back(candidate);
+      seen.insert(candidateStorage.back());
       return true;
     };
     for (unsigned i = 0, e = disjunct.getNumEqualities(); i < e; ++i)
-      if (extract(disjunct.getEquality(i)) && isValid(candidate, /*isEq=*/true))
+      if (extract(disjunct.getEquality(i), /*isEq=*/true) &&
+          isValid(candidate, /*isEq=*/true, skipSimplexIdx))
         hull.addEquality(candidate);
     for (unsigned i = 0, e = disjunct.getNumInequalities(); i < e; ++i)
-      if (extract(disjunct.getInequality(i)) &&
-          isValid(candidate, /*isEq=*/false))
+      if (extract(disjunct.getInequality(i), /*isEq=*/false) &&
+          isValid(candidate, /*isEq=*/false, skipSimplexIdx))
         hull.addInequality(candidate);
   };
-  for (const IntegerRelation &disjunct : context.getAllDisjuncts())
-    addCandidates(disjunct);
+  for (auto [idx, disjunct] : llvm::enumerate(nonEmptyCtxDisjuncts))
+    addCandidates(*disjunct, idx);
   for (const IntegerRelation &disjunct : rel.getAllDisjuncts())
-    addCandidates(disjunct);
+    addCandidates(disjunct, /*skipSimplexIdx=*/std::nullopt);
 
   hull.simplify();
   return hull;
