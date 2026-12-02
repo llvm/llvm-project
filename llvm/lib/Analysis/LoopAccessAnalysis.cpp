@@ -3978,9 +3978,10 @@ static const SCEV *getStrideToSpeculate(Value *Ptr, ScalarEvolution *SE,
   if (AllocSz.isScalable() || AllocSz.isZero())
     return nullptr;
 
-  // Get the stride of the GEP, stripping any scaling factors and casts.
+  // Get the stride of the GEP, stripping any scaling factors and casts. In
+  // particular, abort when the base pointer is loop-variant.
   LinearExpression GEPExpr = llvm::decomposeLinearExpression(DL, Ptr);
-  if (!GEPExpr.Index)
+  if (!Lp->isLoopInvariant(GEPExpr.BasePtr) || !GEPExpr.Index)
     return nullptr;
   const SCEV *V = SE->getSCEV(GEPExpr.Index);
   match(V, m_scev_IntegralCastOrSelf(m_SCEV(V)));
