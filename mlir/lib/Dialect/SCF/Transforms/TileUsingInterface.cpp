@@ -23,6 +23,7 @@
 #include "mlir/IR/Dominance.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Interfaces/DestinationStyleOpInterface.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Interfaces/TilingInterface.h"
 #include "mlir/Rewrite/FrozenRewritePatternSet.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
@@ -2006,6 +2007,10 @@ checkAssumptionForLoop(Operation *loopOp, Operation *consumerOp,
   };
   llvm::SetVector<Operation *> slice;
   for (auto operand : consumerOp->getOperands()) {
+    // The results of `loopOp` are the operands being fused. Only a dependence
+    // on `loopOp` through other operations prevents the reordering.
+    if (operand.getDefiningOp() == loopOp)
+      continue;
     LogicalResult result = getBackwardSlice(operand, &slice, options);
     assert(result.succeeded() && "expected a backward slice");
     (void)result;
@@ -2026,6 +2031,28 @@ checkAssumptionForLoop(Operation *loopOp, Operation *consumerOp,
   }
 
   return slice;
+}
+
+/// Moves the operations that `consumerOp` depends on and that do not dominate
+/// the first user of `loopOp` before that user, so that the loop can be moved
+/// right before it. Fails if these operations cannot be moved, e.g. because
+/// they depend on `loopOp` or have memory effects.
+static LogicalResult moveConsumerOperandDefsBeforeFirstLoopUser(
+    RewriterBase &rewriter, Operation *loopOp, Operation *consumerOp) {
+  FailureOr<llvm::SetVector<Operation *>> slice =
+      checkAssumptionForLoop(loopOp, consumerOp, /*reorderOperations=*/true);
+  if (failed(slice))
+    return failure();
+  if (slice->empty())
+    return success();
+  if (!llvm::all_of(*slice, isMemoryEffectFree))
+    return failure();
+  mlir::topologicalSort(*slice);
+  FailureOr<Operation *> firstUserOfLoop = getFirstUserOfLoop(loopOp);
+  assert(succeeded(firstUserOfLoop) && "First user of loop is not found");
+  for (Operation *op : *slice)
+    rewriter.moveOpBefore(op, *firstUserOfLoop);
+  return success();
 }
 
 /// Fetches the OpOperand of the first valid user (and use) of the value `val`
@@ -2055,21 +2082,11 @@ static FailureOr<OpOperand *> getConsumerFromLoopUses(RewriterBase &rewriter,
     // represents already tiled.
     if (consumerOp->use_empty())
       continue;
-    // Step 4. Check assumption for loop with `reorderOperations` enabled.
-    FailureOr<llvm::SetVector<Operation *>> slice =
-        checkAssumptionForLoop(loopOp, consumerOp, true);
-    if (failed(slice))
+    // Step 4. Move the operations the consumer depends on before the first
+    // user of the loop.
+    if (failed(moveConsumerOperandDefsBeforeFirstLoopUser(rewriter, loopOp,
+                                                          consumerOp)))
       continue;
-    // Step 5. If backward sice is not empty, move them before
-    // firstUserOfLoop.
-    if (!slice->empty()) {
-      mlir::topologicalSort(*slice);
-      FailureOr<Operation *> firstUserOfLoop = getFirstUserOfLoop(loopOp);
-      assert(succeeded(firstUserOfLoop) && "First user of loop is not found");
-      for (auto op : *slice) {
-        rewriter.moveOpBefore(op, *firstUserOfLoop);
-      }
-    }
     return &opOperand;
   }
   return failure();
@@ -2593,6 +2610,14 @@ mlir::scf::tileAndFuseConsumer(RewriterBase &rewriter, Operation *consumer,
     }
     candidateSlices.push_back(slice.value());
   }
+
+  // The consumer may depend on operations after the first user of the loop
+  // nest, e.g. its init when another user of the loop nest comes first.
+  if (failed(moveConsumerOperandDefsBeforeFirstLoopUser(rewriter, outermostLoop,
+                                                        consumer)))
+    return rewriter.notifyMatchFailure(
+        consumer, "cannot move the operations the consumer depends on before "
+                  "the first user of the loop nest");
 
   return tileAndFuseConsumerOfSlicesImpl(
       rewriter, consumer, consumerFusableOperands, candidateSlices, loops, fn);
