@@ -9807,7 +9807,7 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
         !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
                         options::OPT_no_offload_embed_virtual_arch, true);
     if (DropSPIRV && !C.isRequestedIGCATarget(TC, Arch.ArchName))
-      Parts.emplace_back("no-embed-virtual-arch=1");
+      Parts.emplace_back("embed-virtual-arch=0");
 
     if (TC->isUsingLTO(TCArgs, OffloadAction->getOffloadingDeviceKind()))
       for (StringRef Feature : FeatureArgs)

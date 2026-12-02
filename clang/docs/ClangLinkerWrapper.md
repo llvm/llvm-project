@@ -112,7 +112,7 @@ clang++ -fsycl --offload-arch=xe-mtl-u a.o b.o -o app
 clang++ -fsycl --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c a.cpp -o a.o
 clang++ -fsycl --offload-arch=xe-mtl-u -c b.cpp -o b.o
 clang++ -fsycl --offload-arch=xe-mtl-u a.o b.o -o app
-clang-linker-wrapper: warning: not all device code for 'igca_30r' was compiled with --no-offload-embed-virtual-arch; the SPIR-V is kept
+clang-linker-wrapper: warning: not all device code for 'igca_30r' was compiled with --no-offload-embed-virtual-arch; the device code for the virtual architecture is kept
 ```
 
 ## Debugging

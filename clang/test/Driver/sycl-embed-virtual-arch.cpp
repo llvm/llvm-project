@@ -15,7 +15,7 @@
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-mtl-u --no-offload-embed-virtual-arch -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=NO-EMBED %s
-// NO-EMBED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,no-embed-virtual-arch=1"{{$}}
+// NO-EMBED: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u,embed-virtual-arch=0"{{$}}
 
 /// Where the option can't do anything, it is reported as unused.
 // UNUSED: warning: argument unused during compilation: '--no-offload-embed-virtual-arch'
@@ -39,7 +39,7 @@
 // RUN:   -Xarch_igca_40r --no-offload-embed-virtual-arch -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=XARCH %s
 // XARCH-DAG: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,kind=sycl,code=xe-mtl-u"
-// XARCH-DAG: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_40r,kind=sycl,code=xe-bmg-g21,no-embed-virtual-arch=1"
+// XARCH-DAG: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_40r,kind=sycl,code=xe-bmg-g21,embed-virtual-arch=0"
 
 /// It has no effect without --offload-arch, so it is reported as unused.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \

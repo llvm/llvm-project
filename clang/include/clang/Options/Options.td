@@ -1286,12 +1286,13 @@ def no_offload_arch_EQ : CommaJoined<["--"], "no-offload-arch=">,
 
 defm offload_embed_virtual_arch : BoolOptionWithoutMarshalling<"",
   "offload-embed-virtual-arch",
-  PosFlag<SetTrue, [], [ClangOption], "Keep the SPIR-V in device code compiled "
-    "ahead of time for an Intel GPU, so it can still run on other GPUs "
-    "(default, SYCL only)">,
-  NegFlag<SetFalse, [], [ClangOption], "Drop the SPIR-V from device code "
-    "compiled ahead of time for an Intel GPU (SYCL only). The program then "
-    "can't set specialization constants to non-default values">,
+  PosFlag<SetTrue, [], [ClangOption], "Keep the device code for the virtual "
+    "architecture, e.g. SPIR-V, next to device code compiled ahead of time "
+    "for a real GPU, so it can still run on other GPUs (default, SYCL only)">,
+  NegFlag<SetFalse, [], [ClangOption], "Drop the device code for the virtual "
+    "architecture from device code compiled ahead of time for a real GPU "
+    "(SYCL only). A SYCL program then can't set specialization constants to "
+    "non-default values">,
   BothFlags<[]>, ["--"]>;
 def offload_new_driver : Flag<["--"], "offload-new-driver">,
   Visibility<[ClangOption, CC1Option]>, Group<f_Group>,

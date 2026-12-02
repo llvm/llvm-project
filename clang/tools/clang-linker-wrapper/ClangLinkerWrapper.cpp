@@ -1102,14 +1102,15 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_code_EQ),
                      Args.MakeArgString(Device));
 
-  // Drop the SPIR-V only if every device image that lists real devices in
-  // "code" asked for it. Generic archive members list no devices, so they
+  // Drop the device code for the virtual architecture only if every device
+  // image that lists real devices in "code" asked for it with
+  // "embed-virtual-arch=0". Generic archive members list no devices, so they
   // don't get a say.
   auto HasCode = [](const OffloadFile &File) {
     return !File.getBinary()->getString("code").empty();
   };
   auto AsksToDrop = [](const OffloadFile &File) {
-    return !File.getBinary()->getString("no-embed-virtual-arch").empty();
+    return File.getBinary()->getString("embed-virtual-arch") == "0";
   };
   size_t NumWithCode = llvm::count_if(Input, HasCode);
   size_t NumAskingToDrop = llvm::count_if(Input, AsksToDrop);
@@ -1119,8 +1120,8 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     std::scoped_lock<std::mutex> Lock(WarningMutex);
     WithColor::warning(errs(), LinkerExecutable)
         << "not all device code for '" << Binary.getArch()
-        << "' was compiled with --no-offload-embed-virtual-arch; the "
-           "SPIR-V is kept\n";
+        << "' was compiled with --no-offload-embed-virtual-arch; the device "
+           "code for the virtual architecture is kept\n";
   }
 
   // If every input file is bitcode we have whole program visibility as we
