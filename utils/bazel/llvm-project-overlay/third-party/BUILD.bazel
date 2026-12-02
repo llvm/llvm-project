@@ -21,7 +21,9 @@ string_flag(
 config_setting(
     name = "llvm_libxml2_auto",
     flag_values = {":llvm_enable_libxml2": "auto"},
-    visibility = ["//visibility:private"],
+    visibility = [
+        "//lldb:__pkg__",
+    ],
 )
 
 # This specializes llvm_libxml2_auto so select() prefers it for macOS targets.
