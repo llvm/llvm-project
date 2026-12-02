@@ -180,10 +180,10 @@ private:
   ValueToValueMapTy &getVM() { return *MCs[CurrentMCID].VM; }
   ValueMaterializer *getMaterializer() { return MCs[CurrentMCID].Materializer; }
 
-  /// Only metadata mapped with module-level changes and materializers look up
-  /// the identity mapping in the map.
-  bool skipIdentityEntries() {
-    return (Flags & RF_NoModuleLevelChanges) && !getMaterializer();
+  /// Return true if identity mappings may be read back from the map, by
+  /// metadata remapping or by the client of a materializer.
+  bool mustCacheIdentityMappings() {
+    return !(Flags & RF_NoModuleLevelChanges) || getMaterializer();
   }
 
   Value *mapBlockAddress(const BlockAddress &BA);
@@ -362,7 +362,7 @@ Value *Mapper::mapValue(const Value *V) {
   if (isa<GlobalValue>(V)) {
     if (Flags & RF_NullMapMissingGlobalValues)
       return nullptr;
-    if (skipIdentityEntries())
+    if (!mustCacheIdentityMappings())
       return const_cast<Value *>(V);
     return getVM()[V] = const_cast<Value *>(V);
   }
@@ -445,7 +445,7 @@ Value *Mapper::mapValue(const Value *V) {
 
   // ConstantData cannot refer to other values, so it also maps to itself unless
   // its type is remapped.
-  if (isa<ConstantData>(C) && !TypeMapper && skipIdentityEntries())
+  if (isa<ConstantData>(C) && !TypeMapper && !mustCacheIdentityMappings())
     return C;
 
   if (BlockAddress *BA = dyn_cast<BlockAddress>(C))
