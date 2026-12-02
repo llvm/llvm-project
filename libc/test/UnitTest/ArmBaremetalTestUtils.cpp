@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "ArmAArch64BaremetalCommonTestUtils.h"
+#include "hdr/stdint_proxy.h"
 
 #if defined(__thumb__) // T32
 #if defined(__ARM_ARCH_PROFILE) && __ARM_ARCH_PROFILE == 'M'

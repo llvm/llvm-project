@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "ArmAArch64BaremetalCommonTestUtils.h"
+#include "hdr/stdint_proxy.h"
 
 #define SEMIHOST_INSTRUCTION "hlt #0xF000"
 

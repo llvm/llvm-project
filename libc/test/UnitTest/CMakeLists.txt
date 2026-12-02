@@ -186,13 +186,19 @@ if(LIBC_TARGET_OS_IS_BAREMETAL)
   endif()
   if(LIBC_TARGET_ARCHITECTURE_IS_ARM)
     add_object_library(ArmBaremetalTestUtils
-      SRCS ArmBaremetalTestUtils.cpp
-      DEPENDS .ArmAArch64BaremetalCommonTestUtils)
+      SRCS
+        ArmBaremetalTestUtils.cpp
+      DEPENDS
+        .ArmAArch64BaremetalCommonTestUtils
+        libc.hdr.stdint_proxy)
     list(APPEND libc_hermetic_test_support_deps .ArmBaremetalTestUtils)
   elseif(LIBC_TARGET_ARCHITECTURE_IS_AARCH64)
     add_object_library(AArch64BaremetalTestUtils
-      SRCS AArch64BaremetalTestUtils.cpp
-      DEPENDS .ArmAArch64BaremetalCommonTestUtils)
+      SRCS
+        AArch64BaremetalTestUtils.cpp
+      DEPENDS
+        .ArmAArch64BaremetalCommonTestUtils
+        libc.hdr.stdint_proxy)
     list(APPEND libc_hermetic_test_support_deps .AArch64BaremetalTestUtils)
   elseif(LIBC_TARGET_ARCHITECTURE_IS_HEXAGON)
     list(APPEND libc_hermetic_test_support_srcs HexagonBaremetalTestUtils.cpp)
