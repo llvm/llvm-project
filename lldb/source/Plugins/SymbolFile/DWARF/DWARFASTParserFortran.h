@@ -24,16 +24,15 @@ class ExecutionContext;
 } // namespace lldb_private
 
 class DWARFASTParserFortran
-    : public lldb_private::plugin::dwarf::DWARFASTParser {
+    : public llvm::RTTIExtends<DWARFASTParserFortran,
+                               lldb_private::plugin::dwarf::DWARFASTParser> {
 public:
   DWARFASTParserFortran(lldb_private::TypeSystemFortran &m_ast);
 
   ~DWARFASTParserFortran() override;
 
   // LLVM RTTI support
-  static bool classof(const DWARFASTParser *Parser) {
-    return Parser->GetKind() == Kind::DWARFASTParserFortran;
-  }
+  static char ID;
 
   /// If \p type_sp is valid, calculate and set its symbol context scope, and
   /// update the type list for its backing symbol file.

@@ -46,3 +46,222 @@ define <16 x i8> @testv16i16_trunc_v16i8(<16 x i16> %x) {
   %trunc = trunc <16 x i16> %x to <16 x i8>
   ret <16 x i8> %trunc
 }
+
+; select(c, trunc(x), y) with a 512-bit trunc source. 512-bit types are
+; illegal on the AVX256NOBW RUN line.
+define void @testv16i32_trunc_select_v16i8(ptr %px, ptr %py, i16 %m, ptr %out) #0 {
+; AVX256NOBW-LABEL: testv16i32_trunc_select_v16i8:
+; AVX256NOBW:       # %bb.0:
+; AVX256NOBW-NEXT:    vmovdqa (%rdi), %ymm0
+; AVX256NOBW-NEXT:    vmovdqa 32(%rdi), %ymm1
+; AVX256NOBW-NEXT:    kmovw %edx, %k1
+; AVX256NOBW-NEXT:    vpmovdb %ymm1, %xmm1
+; AVX256NOBW-NEXT:    vpmovdb %ymm0, %xmm0
+; AVX256NOBW-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; AVX256NOBW-NEXT:    vpcmpeqd %ymm1, %ymm1, %ymm1
+; AVX256NOBW-NEXT:    vmovdqa32 %ymm1, %ymm2 {%k1} {z}
+; AVX256NOBW-NEXT:    vpmovdw %ymm2, %xmm2
+; AVX256NOBW-NEXT:    kshiftrw $8, %k1, %k1
+; AVX256NOBW-NEXT:    vmovdqa32 %ymm1, %ymm1 {%k1} {z}
+; AVX256NOBW-NEXT:    vpmovdw %ymm1, %xmm1
+; AVX256NOBW-NEXT:    vpacksswb %xmm1, %xmm2, %xmm1
+; AVX256NOBW-NEXT:    vpternlogq {{.*#+}} xmm1 = mem ^ (xmm1 & (xmm0 ^ mem))
+; AVX256NOBW-NEXT:    vmovdqa %xmm1, (%rcx)
+; AVX256NOBW-NEXT:    vzeroupper
+; AVX256NOBW-NEXT:    retq
+;
+; AVX512NOBW-LABEL: testv16i32_trunc_select_v16i8:
+; AVX512NOBW:       # %bb.0:
+; AVX512NOBW-NEXT:    vmovdqa64 (%rdi), %zmm0
+; AVX512NOBW-NEXT:    vmovdqa (%rsi), %xmm1
+; AVX512NOBW-NEXT:    kmovw %edx, %k1
+; AVX512NOBW-NEXT:    vpmovdb %zmm0, %xmm1 {%k1}
+; AVX512NOBW-NEXT:    vmovdqa %xmm1, (%rcx)
+; AVX512NOBW-NEXT:    vzeroupper
+; AVX512NOBW-NEXT:    retq
+;
+; AVX512BW-LABEL: testv16i32_trunc_select_v16i8:
+; AVX512BW:       # %bb.0:
+; AVX512BW-NEXT:    vmovdqa64 (%rdi), %zmm0
+; AVX512BW-NEXT:    vmovdqa (%rsi), %xmm1
+; AVX512BW-NEXT:    kmovd %edx, %k1
+; AVX512BW-NEXT:    vpmovdb %zmm0, %xmm1 {%k1}
+; AVX512BW-NEXT:    vmovdqa %xmm1, (%rcx)
+; AVX512BW-NEXT:    vzeroupper
+; AVX512BW-NEXT:    retq
+;
+; AVX256BWVL-LABEL: testv16i32_trunc_select_v16i8:
+; AVX256BWVL:       # %bb.0:
+; AVX256BWVL-NEXT:    vmovdqa (%rdi), %ymm0
+; AVX256BWVL-NEXT:    vmovdqa 32(%rdi), %ymm1
+; AVX256BWVL-NEXT:    vmovdqa (%rsi), %xmm2
+; AVX256BWVL-NEXT:    kmovd %edx, %k1
+; AVX256BWVL-NEXT:    vpmovdb %ymm1, %xmm1
+; AVX256BWVL-NEXT:    vpmovdb %ymm0, %xmm0
+; AVX256BWVL-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; AVX256BWVL-NEXT:    vmovdqu8 %xmm0, %xmm2 {%k1}
+; AVX256BWVL-NEXT:    vmovdqa %xmm2, (%rcx)
+; AVX256BWVL-NEXT:    vzeroupper
+; AVX256BWVL-NEXT:    retq
+;
+; AVX512BWVL-LABEL: testv16i32_trunc_select_v16i8:
+; AVX512BWVL:       # %bb.0:
+; AVX512BWVL-NEXT:    vmovdqa64 (%rdi), %zmm0
+; AVX512BWVL-NEXT:    vmovdqa (%rsi), %xmm1
+; AVX512BWVL-NEXT:    kmovd %edx, %k1
+; AVX512BWVL-NEXT:    vpmovdb %zmm0, %xmm1 {%k1}
+; AVX512BWVL-NEXT:    vmovdqa %xmm1, (%rcx)
+; AVX512BWVL-NEXT:    vzeroupper
+; AVX512BWVL-NEXT:    retq
+  %x = load <16 x i32>, ptr %px
+  %y = load <16 x i8>, ptr %py
+  %c = bitcast i16 %m to <16 x i1>
+  %t = trunc <16 x i32> %x to <16 x i8>
+  %s = select <16 x i1> %c, <16 x i8> %t, <16 x i8> %y
+  store <16 x i8> %s, ptr %out
+  ret void
+}
+
+define void @testv8i64_trunc_select_v8i16(ptr %px, ptr %py, i8 %m, ptr %out) #0 {
+; AVX256NOBW-LABEL: testv8i64_trunc_select_v8i16:
+; AVX256NOBW:       # %bb.0:
+; AVX256NOBW-NEXT:    vmovdqa (%rdi), %ymm0
+; AVX256NOBW-NEXT:    vmovdqa 32(%rdi), %ymm1
+; AVX256NOBW-NEXT:    kmovw %edx, %k1
+; AVX256NOBW-NEXT:    vpmovqw %ymm1, %xmm1
+; AVX256NOBW-NEXT:    vpmovqw %ymm0, %xmm0
+; AVX256NOBW-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; AVX256NOBW-NEXT:    vpcmpeqd %ymm1, %ymm1, %ymm1
+; AVX256NOBW-NEXT:    vmovdqa32 %ymm1, %ymm1 {%k1} {z}
+; AVX256NOBW-NEXT:    vpmovdw %ymm1, %xmm1
+; AVX256NOBW-NEXT:    vpternlogq {{.*#+}} xmm1 = mem ^ (xmm1 & (xmm0 ^ mem))
+; AVX256NOBW-NEXT:    vmovdqa %xmm1, (%rcx)
+; AVX256NOBW-NEXT:    vzeroupper
+; AVX256NOBW-NEXT:    retq
+;
+; AVX512NOBW-LABEL: testv8i64_trunc_select_v8i16:
+; AVX512NOBW:       # %bb.0:
+; AVX512NOBW-NEXT:    vmovdqa64 (%rdi), %zmm0
+; AVX512NOBW-NEXT:    vmovdqa (%rsi), %xmm1
+; AVX512NOBW-NEXT:    kmovw %edx, %k1
+; AVX512NOBW-NEXT:    vpmovqw %zmm0, %xmm1 {%k1}
+; AVX512NOBW-NEXT:    vmovdqa %xmm1, (%rcx)
+; AVX512NOBW-NEXT:    vzeroupper
+; AVX512NOBW-NEXT:    retq
+;
+; AVX512BW-LABEL: testv8i64_trunc_select_v8i16:
+; AVX512BW:       # %bb.0:
+; AVX512BW-NEXT:    vmovdqa64 (%rdi), %zmm0
+; AVX512BW-NEXT:    vmovdqa (%rsi), %xmm1
+; AVX512BW-NEXT:    kmovd %edx, %k1
+; AVX512BW-NEXT:    vpmovqw %zmm0, %xmm1 {%k1}
+; AVX512BW-NEXT:    vmovdqa %xmm1, (%rcx)
+; AVX512BW-NEXT:    vzeroupper
+; AVX512BW-NEXT:    retq
+;
+; AVX256BWVL-LABEL: testv8i64_trunc_select_v8i16:
+; AVX256BWVL:       # %bb.0:
+; AVX256BWVL-NEXT:    vmovdqa (%rdi), %ymm0
+; AVX256BWVL-NEXT:    vmovdqa 32(%rdi), %ymm1
+; AVX256BWVL-NEXT:    vmovdqa (%rsi), %xmm2
+; AVX256BWVL-NEXT:    kmovd %edx, %k1
+; AVX256BWVL-NEXT:    vpmovqw %ymm1, %xmm1
+; AVX256BWVL-NEXT:    vpmovqw %ymm0, %xmm0
+; AVX256BWVL-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; AVX256BWVL-NEXT:    vmovdqu16 %xmm0, %xmm2 {%k1}
+; AVX256BWVL-NEXT:    vmovdqa %xmm2, (%rcx)
+; AVX256BWVL-NEXT:    vzeroupper
+; AVX256BWVL-NEXT:    retq
+;
+; AVX512BWVL-LABEL: testv8i64_trunc_select_v8i16:
+; AVX512BWVL:       # %bb.0:
+; AVX512BWVL-NEXT:    vmovdqa64 (%rdi), %zmm0
+; AVX512BWVL-NEXT:    vmovdqa (%rsi), %xmm1
+; AVX512BWVL-NEXT:    kmovd %edx, %k1
+; AVX512BWVL-NEXT:    vpmovqw %zmm0, %xmm1 {%k1}
+; AVX512BWVL-NEXT:    vmovdqa %xmm1, (%rcx)
+; AVX512BWVL-NEXT:    vzeroupper
+; AVX512BWVL-NEXT:    retq
+  %x = load <8 x i64>, ptr %px
+  %y = load <8 x i16>, ptr %py
+  %c = bitcast i8 %m to <8 x i1>
+  %t = trunc <8 x i64> %x to <8 x i16>
+  %s = select <8 x i1> %c, <8 x i16> %t, <8 x i16> %y
+  store <8 x i16> %s, ptr %out
+  ret void
+}
+
+define void @testv16i32_trunc_select_v16i16(ptr %px, ptr %py, i16 %m, ptr %out) #0 {
+; AVX256NOBW-LABEL: testv16i32_trunc_select_v16i16:
+; AVX256NOBW:       # %bb.0:
+; AVX256NOBW-NEXT:    vmovdqa (%rdi), %ymm0
+; AVX256NOBW-NEXT:    vmovdqa 32(%rdi), %ymm1
+; AVX256NOBW-NEXT:    kmovw %edx, %k1
+; AVX256NOBW-NEXT:    vpmovdw %ymm0, %xmm0
+; AVX256NOBW-NEXT:    vpmovdw %ymm1, %xmm1
+; AVX256NOBW-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
+; AVX256NOBW-NEXT:    vpcmpeqd %ymm1, %ymm1, %ymm1
+; AVX256NOBW-NEXT:    vmovdqa32 %ymm1, %ymm2 {%k1} {z}
+; AVX256NOBW-NEXT:    vpmovdw %ymm2, %xmm2
+; AVX256NOBW-NEXT:    kshiftrw $8, %k1, %k1
+; AVX256NOBW-NEXT:    vmovdqa32 %ymm1, %ymm1 {%k1} {z}
+; AVX256NOBW-NEXT:    vpmovdw %ymm1, %xmm1
+; AVX256NOBW-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; AVX256NOBW-NEXT:    vpternlogq {{.*#+}} ymm1 = mem ^ (ymm1 & (ymm0 ^ mem))
+; AVX256NOBW-NEXT:    vmovdqa %ymm1, (%rcx)
+; AVX256NOBW-NEXT:    vzeroupper
+; AVX256NOBW-NEXT:    retq
+;
+; AVX512NOBW-LABEL: testv16i32_trunc_select_v16i16:
+; AVX512NOBW:       # %bb.0:
+; AVX512NOBW-NEXT:    vmovdqa64 (%rdi), %zmm0
+; AVX512NOBW-NEXT:    vmovdqa (%rsi), %ymm1
+; AVX512NOBW-NEXT:    kmovw %edx, %k1
+; AVX512NOBW-NEXT:    vpmovdw %zmm0, %ymm1 {%k1}
+; AVX512NOBW-NEXT:    vmovdqa %ymm1, (%rcx)
+; AVX512NOBW-NEXT:    vzeroupper
+; AVX512NOBW-NEXT:    retq
+;
+; AVX512BW-LABEL: testv16i32_trunc_select_v16i16:
+; AVX512BW:       # %bb.0:
+; AVX512BW-NEXT:    vmovdqa64 (%rdi), %zmm0
+; AVX512BW-NEXT:    vmovdqa (%rsi), %ymm1
+; AVX512BW-NEXT:    kmovd %edx, %k1
+; AVX512BW-NEXT:    vpmovdw %zmm0, %ymm1 {%k1}
+; AVX512BW-NEXT:    vmovdqa %ymm1, (%rcx)
+; AVX512BW-NEXT:    vzeroupper
+; AVX512BW-NEXT:    retq
+;
+; AVX256BWVL-LABEL: testv16i32_trunc_select_v16i16:
+; AVX256BWVL:       # %bb.0:
+; AVX256BWVL-NEXT:    vmovdqa (%rdi), %ymm0
+; AVX256BWVL-NEXT:    vmovdqa 32(%rdi), %ymm1
+; AVX256BWVL-NEXT:    vmovdqa (%rsi), %ymm2
+; AVX256BWVL-NEXT:    kmovd %edx, %k1
+; AVX256BWVL-NEXT:    vpmovdw %ymm0, %xmm0
+; AVX256BWVL-NEXT:    vpmovdw %ymm1, %xmm1
+; AVX256BWVL-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
+; AVX256BWVL-NEXT:    vmovdqu16 %ymm0, %ymm2 {%k1}
+; AVX256BWVL-NEXT:    vmovdqa %ymm2, (%rcx)
+; AVX256BWVL-NEXT:    vzeroupper
+; AVX256BWVL-NEXT:    retq
+;
+; AVX512BWVL-LABEL: testv16i32_trunc_select_v16i16:
+; AVX512BWVL:       # %bb.0:
+; AVX512BWVL-NEXT:    vmovdqa64 (%rdi), %zmm0
+; AVX512BWVL-NEXT:    vmovdqa (%rsi), %ymm1
+; AVX512BWVL-NEXT:    kmovd %edx, %k1
+; AVX512BWVL-NEXT:    vpmovdw %zmm0, %ymm1 {%k1}
+; AVX512BWVL-NEXT:    vmovdqa %ymm1, (%rcx)
+; AVX512BWVL-NEXT:    vzeroupper
+; AVX512BWVL-NEXT:    retq
+  %x = load <16 x i32>, ptr %px
+  %y = load <16 x i16>, ptr %py
+  %c = bitcast i16 %m to <16 x i1>
+  %t = trunc <16 x i32> %x to <16 x i16>
+  %s = select <16 x i1> %c, <16 x i16> %t, <16 x i16> %y
+  store <16 x i16> %s, ptr %out
+  ret void
+}
+
+attributes #0 = { "min-legal-vector-width"="0" }
