@@ -755,6 +755,14 @@ def sew8simm5  : ComplexPattern<XLenVT, 1, "selectRVVSimm5<8>",  []>;
 def sew16simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<16>", []>;
 def sew32simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<32>", []>;
 def sew64simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<64>", []>;
+def gi_sew8simm5  : GIComplexOperandMatcher<s32, "selectRVVSimm5<8>">,
+                    GIComplexPatternEquiv<sew8simm5>;
+def gi_sew16simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<16>">,
+                    GIComplexPatternEquiv<sew16simm5>;
+def gi_sew32simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<32>">,
+                    GIComplexPatternEquiv<sew32simm5>;
+def gi_sew64simm5 : GIComplexOperandMatcher<s32, "selectRVVSimm5<64>">,
+                    GIComplexPatternEquiv<sew64simm5>;
 
 class VPatUnaryVL_V<SDPatternOperator vop,
                     string instruction_name,
