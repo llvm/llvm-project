@@ -111,8 +111,9 @@ contains
   accepted alternative spelling for compatibility with other compilers. `n`
   must be a power of two no greater than 2**28. The directive appears in the
   specification part of the scoping unit that declares the variables, before
-  or after their declarations; it does not declare a name, and a name that
-  the specification part does not declare is an error. In particular, an
+  or after their declarations; it does not declare a name, and it is ignored
+  with a warning for a name that the specification part does not declare. In
+  particular, an
   implicitly typed variable can be named only if a statement of the
   specification part mentions it (`DIMENSION` or `SAVE`, for example): a
   variable whose first appearance is in the executable part, or that appears
@@ -137,10 +138,13 @@ contains
   variables, CUDA Fortran variables (including the local variables of a
   device subprogram) and the components of a derived type, which a directive
   in the derived type definition names. The directive is ignored with a
-  warning for them. A directive on a variable in `COMMON` or `EQUIVALENCE`
-  storage is ignored with a warning too, and one on a dummy argument,
-  function result, named constant, coarray or Cray pointee is an error. The
-  private
+  warning for them. The directive is ignored with a warning in these cases
+  too: on a variable in `COMMON` or
+  `EQUIVALENCE` storage, on a dummy argument, function result, named
+  constant, coarray or Cray pointee, on a name that is not a variable (a
+  derived type or a procedure, for example), after an executable statement,
+  and outside a program unit. The warnings belong to `-Wignored-directive`.
+  Two different alignments for one name are an error. The private
   copies made for OpenMP data-sharing clauses, OpenACC `private` and
   `firstprivate` clauses and `DO CONCURRENT` locality specifiers do not honor
   the directive yet; lowering emits a warning for them. A COFF object file
