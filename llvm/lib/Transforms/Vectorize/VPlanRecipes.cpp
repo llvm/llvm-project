@@ -649,17 +649,39 @@ Type *VPReplicateRecipe::computeScalarType(const Instruction *I,
   return computeScalarTypeForInstruction(Opcode, Operands);
 }
 
+/// Returns true if VPInstructions with \p Opcode always generate a single
+/// scalar.
+static bool alwaysGeneratesSingleScalar(unsigned Opcode) {
+  switch (Opcode) {
+  case Instruction::Load:
+  case Instruction::PHI:
+  case VPInstruction::ExplicitVectorLength:
+  case VPInstruction::ResumeForEpilogue:
+  case VPInstruction::Intrinsic:
+  case VPInstruction::Argument:
+    return true;
+  default:
+    return false;
+  }
+}
+
 VPInstruction::VPInstruction(unsigned Opcode, ArrayRef<VPValue *> Operands,
                              const VPIRFlags &Flags, const VPIRMetadata &MD,
                              DebugLoc DL, const Twine &Name, Type *ResultTy,
-                             const VPIRAttributes &Attrs)
+                             const VPIRAttributes &Attrs,
+                             std::optional<bool> GeneratesSingleScalar)
     : VPRecipeWithIRFlags(
           VPRecipeBase::VPInstructionSC, Operands,
           ResultTy ? ResultTy
                    : computeScalarTypeForInstruction(Opcode, Operands),
           Flags, DL),
-      VPIRMetadata(MD), VPIRAttributes(Attrs), Opcode(Opcode),
-      Name(Name.str()) {
+      VPIRMetadata(MD), VPIRAttributes(Attrs), Opcode(Opcode), Name(Name.str()),
+      GeneratesSingleScalar(
+          GeneratesSingleScalar.value_or(alwaysGeneratesSingleScalar(Opcode))) {
+  assert(
+      (!alwaysGeneratesSingleScalar(Opcode) || this->GeneratesSingleScalar) &&
+      "GeneratesSingleScalar must be set for opcodes that always generate "
+      "a single scalar");
   assert(flagsValidForOpcode(getOpcode()) &&
          "Set flags not supported for the provided opcode");
   assert(hasRequiredFlagsForOpcode(getOpcode(), getScalarType()) &&
@@ -753,25 +775,23 @@ bool VPInstruction::doesGeneratePerAllLanes() const {
          (Opcode == VPInstruction::PtrAdd && !vputils::onlyFirstLaneUsed(this));
 }
 
-bool VPInstruction::doesGenerateSingleScalar() const {
-  if (isSingleScalar() || isVectorToScalar())
+bool VPInstruction::inferGeneratesSingleScalar() const {
+  if (doesGenerateSingleScalar() || isVectorToScalar())
     return true;
   switch (Opcode) {
   case Instruction::Freeze:
   case Instruction::ICmp:
-  case Instruction::PHI:
   case Instruction::Select:
   case VPInstruction::BranchOnCond:
   case VPInstruction::BranchOnTwoConds:
   case VPInstruction::BranchOnCount:
   case VPInstruction::CanonicalIVIncrementForPart:
   case VPInstruction::PtrAdd:
-  case VPInstruction::ExplicitVectorLength:
-  case VPInstruction::AnyOf:
   case VPInstruction::Not:
     return vputils::onlyFirstLaneUsed(this);
   default:
-    return Instruction::isBinaryOp(Opcode) && vputils::onlyFirstLaneUsed(this);
+    return (Instruction::isBinaryOp(Opcode) || Instruction::isCast(Opcode)) &&
+           vputils::onlyFirstLaneUsed(this);
   }
 }
 
@@ -813,13 +833,13 @@ Value *VPInstruction::generate(VPTransformState &State,
     return Builder.CreateNot(A, Name);
   }
   case VPInstruction::LogicalAnd: {
-    // TODO: Use IsSingleScalar to produce a scalar value.
+    // TODO: Use GeneratesSingleScalar to produce a scalar value.
     Value *A = State.get(getOperand(0));
     Value *B = State.get(getOperand(1));
     return Builder.CreateLogicalAnd(A, B, Name);
   }
   case VPInstruction::LogicalOr: {
-    // TODO: Use IsSingleScalar to produce a scalar value.
+    // TODO: Use GeneratesSingleScalar to produce a scalar value.
     Value *A = State.get(getOperand(0));
     Value *B = State.get(getOperand(1));
     return Builder.CreateLogicalOr(A, B, Name);
@@ -1118,7 +1138,7 @@ Value *VPInstruction::generate(VPTransformState &State,
     Value *LaneToExtract = State.get(getOperand(0), true);
     Type *IdxTy = getOperand(0)->getScalarType();
     Value *Res = nullptr;
-    Value *RuntimeVF = getRuntimeVF(Builder, IdxTy, State.VF);
+    Value *RuntimeVF = Builder.CreateElementCount(IdxTy, State.VF);
 
     for (unsigned Idx = 1; Idx != getNumOperands(); ++Idx) {
       Value *VectorStart =
@@ -1151,7 +1171,7 @@ Value *VPInstruction::generate(VPTransformState &State,
     // If there are multiple operands, create a chain of selects to pick the
     // first operand with an active lane and add the number of lanes of the
     // preceding operands.
-    Value *RuntimeVF = getRuntimeVF(Builder, Ty, State.VF);
+    Value *RuntimeVF = Builder.CreateElementCount(Ty, State.VF);
     unsigned LastOpIdx = getNumOperands() - 1;
     Value *Res = nullptr;
     for (int Idx = LastOpIdx; Idx >= 0; --Idx) {
@@ -1713,20 +1733,6 @@ bool VPInstruction::isVectorToScalar() const {
          getOpcode() == VPInstruction::NumActiveLanes;
 }
 
-bool VPInstruction::isSingleScalar() const {
-  switch (getOpcode()) {
-  case Instruction::Load:
-  case Instruction::PHI:
-  case VPInstruction::ExplicitVectorLength:
-  case VPInstruction::ResumeForEpilogue:
-  case VPInstruction::Intrinsic:
-  case VPInstruction::Argument:
-    return true;
-  default:
-    return Instruction::isCast(getOpcode());
-  }
-}
-
 void VPInstruction::addOperand(VPValue *Op) {
 #ifndef NDEBUG
   Type *Ty = Op->getScalarType();
@@ -1776,7 +1782,8 @@ void VPInstruction::execute(VPTransformState &State) {
   assert(hasRequiredFlagsForOpcode(getOpcode(), getScalarType()) &&
          "Opcode requires specific flags to be set");
   State.Builder.setFastMathFlags(getFastMathFlagsOrNone());
-  bool GenerateSingleScalar = State.VF.isScalar() || doesGenerateSingleScalar();
+  bool GenerateSingleScalar =
+      State.VF.isScalar() || inferGeneratesSingleScalar();
   Value *GeneratedValue = generate(State, GenerateSingleScalar);
   if (!hasResult())
     return;
@@ -1914,7 +1921,7 @@ void VPInstruction::dump() const {
 
 void VPInstruction::printRecipe(raw_ostream &O, const Twine &Indent,
                                 VPSlotTracker &SlotTracker) const {
-  O << Indent << "EMIT" << (isSingleScalar() ? "-SCALAR" : "") << " ";
+  O << Indent << "EMIT" << (doesGenerateSingleScalar() ? "-SCALAR" : "") << " ";
 
   if (hasResult()) {
     printAsOperand(O, SlotTracker);
@@ -2111,7 +2118,7 @@ void VPPhi::execute(VPTransformState &State) {
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void VPPhi::printRecipe(raw_ostream &O, const Twine &Indent,
                         VPSlotTracker &SlotTracker) const {
-  O << Indent << "EMIT" << (isSingleScalar() ? "-SCALAR" : "") << " ";
+  O << Indent << "EMIT" << (doesGenerateSingleScalar() ? "-SCALAR" : "") << " ";
   printAsOperand(O, SlotTracker);
   O << " = phi";
   printFlags(O);
@@ -2722,11 +2729,9 @@ Intrinsic::ID VPHistogramRecipe::getHistogramIntrinsicID() const {
 
 InstructionCost VPHistogramRecipe::computeCost(ElementCount VF,
                                                VPCostContext &Ctx) const {
-  // FIXME: Take the gather and scatter into account as well. For now we're
-  //        generating the same cost as the fallback path, but we'll likely
-  //        need to create a new TTI method for determining the cost, including
+  // FIXME: Improve the TTI method for determining the cost, including
   //        whether we can use base + vec-of-smaller-indices or just
-  //        vec-of-pointers.
+  //        vec-of-pointers for the gather and scatter.
   assert(VF.isVector() && "Invalid VF for histogram cost");
   Type *AddressTy = getOperand(0)->getScalarType();
   VPValue *IncAmt = getOperand(1);
@@ -2965,6 +2970,12 @@ static void printRecurrenceKind(raw_ostream &OS, const RecurKind &Kind) {
     break;
   case RecurKind::FMaxNum:
     OS << "fmaxnum";
+    break;
+  case RecurKind::FMinSelectNoFMF:
+    OS << "fmin-select-nofmf";
+    break;
+  case RecurKind::FMaxSelectNoFMF:
+    OS << "fmax-select-nofmf";
     break;
   case RecurKind::FMinimum:
     OS << "fminimum";
@@ -4407,9 +4418,21 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
   case Instruction::ICmp:
   case Instruction::FCmp:
   case Instruction::Freeze:
-    return getCostForRecipeWithOpcode(getOpcode(), ElementCount::getFixed(1),
-                                      Ctx) *
-           (isSingleScalar() ? 1 : VF.getFixedValue());
+  case Instruction::BitCast:
+  case Instruction::SExt:
+  case Instruction::ZExt:
+  case Instruction::FPToUI:
+  case Instruction::FPToSI:
+  case Instruction::FPExt:
+  case Instruction::PtrToInt:
+  case Instruction::PtrToAddr:
+  case Instruction::IntToPtr:
+  case Instruction::SIToFP:
+  case Instruction::UIToFP:
+  case Instruction::Trunc:
+  case Instruction::FPTrunc:
+  case Instruction::Select:
+  case Instruction::AddrSpaceCast:
   case Instruction::SDiv:
   case Instruction::UDiv:
   case Instruction::SRem:
@@ -4422,16 +4445,24 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
     // If any of the operands is from a different replicate region and has its
     // cost skipped, it may have been forced to scalar. Fall back to legacy cost
     // model to avoid cost mis-match.
-    if (any_of(operands(), [&Ctx, VF](VPValue *Op) {
-          auto *PredR = dyn_cast<VPPredInstPHIRecipe>(Op);
-          if (!PredR)
-            return false;
-          return Ctx.skipCostComputation(
-              dyn_cast_or_null<Instruction>(
-                  PredR->getOperand(0)->getUnderlyingValue()),
-              VF.isVector());
-        }))
-      return Ctx.getLegacyCost(UI, VF);
+    if (!Ctx.Opts.force_vplan_cost_model) {
+      switch (UI->getOpcode()) {
+      case Instruction::SDiv:
+      case Instruction::UDiv:
+      case Instruction::SRem:
+      case Instruction::URem:
+        if (any_of(operands(), [&Ctx, VF](VPValue *Op) {
+              auto *PredR = dyn_cast<VPPredInstPHIRecipe>(Op);
+              if (!PredR)
+                return false;
+              return Ctx.skipCostComputation(
+                  dyn_cast_or_null<Instruction>(
+                      PredR->getOperand(0)->getUnderlyingValue()),
+                  VF.isVector());
+            }))
+          return Ctx.getLegacyCost(UI, VF);
+      }
+    }
 
     ScalarCost = ScalarCost * VF.getFixedValue() +
                  Ctx.getScalarizationOverhead(this->getScalarType(),
@@ -4461,12 +4492,13 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       // Fall back to the legacy cost model, unless the access is single-scalar
       // (PtrSCEV is unused) or predicated (legacy cost includes the region).
       const VPRegionBlock *ParentRegion = getRegion();
-      if (!isSingleScalar() && (!ParentRegion || !ParentRegion->isReplicator()))
+      if (!Ctx.Opts.force_vplan_cost_model && !isSingleScalar() &&
+          (!ParentRegion || !ParentRegion->isReplicator()))
         return Ctx.getLegacyCost(UI, VF);
       PtrSCEV = nullptr;
     }
 
-    Type *ValTy = (IsLoad ? this : getOperand(0))->getScalarType();
+    Type *ValTy = vputils::getLoadStoreValueType(this);
     Type *ScalarPtrTy = PtrOp->getScalarType();
     const Align Alignment = getLoadStoreAlignment(UI);
     unsigned AS = cast<PointerType>(ScalarPtrTy)->getAddressSpace();
@@ -4523,25 +4555,6 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       }
     }
     return Cost;
-  }
-  case Instruction::BitCast:
-  case Instruction::SExt:
-  case Instruction::ZExt:
-  case Instruction::FPToUI:
-  case Instruction::FPToSI:
-  case Instruction::FPExt:
-  case Instruction::PtrToInt:
-  case Instruction::PtrToAddr:
-  case Instruction::IntToPtr:
-  case Instruction::SIToFP:
-  case Instruction::UIToFP:
-  case Instruction::Trunc:
-  case Instruction::FPTrunc:
-  case Instruction::Select:
-  case Instruction::AddrSpaceCast: {
-    return getCostForRecipeWithOpcode(getOpcode(), ElementCount::getFixed(1),
-                                      Ctx) *
-           (isSingleScalar() ? 1 : VF.getFixedValue());
   }
   case Instruction::ExtractValue:
     return Ctx.TTI.getInsertExtractValueCost(getOpcode(), Ctx.CostKind);
@@ -5439,7 +5452,7 @@ void VPFirstOrderRecurrencePHIRecipe::execute(VPTransformState &State) {
     auto *One = ConstantInt::get(IdxTy, 1);
     IRBuilder<>::InsertPointGuard Guard(Builder);
     Builder.SetInsertPoint(VectorPH->getTerminator());
-    auto *RuntimeVF = getRuntimeVF(Builder, IdxTy, State.VF);
+    auto *RuntimeVF = Builder.CreateElementCount(IdxTy, State.VF);
     auto *LastIdx = Builder.CreateSub(RuntimeVF, One);
     VectorInit = Builder.CreateInsertElement(
         PoisonValue::get(VecTy), VectorInit, LastIdx, "vector.recur.init");
@@ -5517,12 +5530,6 @@ bool VPBlendRecipe::usesFirstLaneOnly(const VPValue *Op) const {
   assert(vputils::propagatesFirstLaneUse(this, Op) &&
          "Blend should propagate first lane use");
   return vputils::onlyFirstLaneUsed(this);
-}
-
-InstructionCost
-VPConditionalInductionPHIRecipe::computeCost(ElementCount VF,
-                                             VPCostContext &Ctx) const {
-  return Ctx.TTI.getCFInstrCost(Instruction::PHI, Ctx.CostKind);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

@@ -632,7 +632,7 @@ define i64 @derived_induction_step(ptr %A, i64 %n) {
 ; CHECK-NEXT:        EMIT vp<[[VP4]]> = add vp<%iv.start>.1, vp<[[VP3]]>
 ; CHECK-NEXT:        CLONE ir<%gep.A> = getelementptr inbounds vp<%A>, vp<[[VP2]]>
 ; CHECK-NEXT:        CLONE ir<%ld.A> = load ir<%gep.A>
-; CHECK-NEXT:        EMIT-SCALAR ir<%trunc> = trunc vp<[[VP4]]> to i8
+; CHECK-NEXT:        EMIT ir<%trunc> = trunc vp<[[VP4]]> to i8
 ; CHECK-NEXT:        EMIT ir<%cmp> = icmp ne ir<%ld.A>, ir<%trunc>
 ; CHECK-NEXT:        EMIT branch-on-cond ir<%cmp> (!vplan.prof.estimated estimated {67108864, 2080374784})
 ; CHECK-NEXT:      Successor(s): oracle.exit, loop.latch

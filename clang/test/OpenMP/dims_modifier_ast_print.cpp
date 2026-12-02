@@ -52,13 +52,13 @@ void test_ast_print() {
   #pragma omp parallel num_threads(dims(2): N, N + 1)
   {}
 
-  // CHECK: #pragma omp target parallel thread_limit(dims(1):M) num_threads(strict,dims(2): 10,20)
-  #pragma omp target parallel thread_limit(dims(1): M) num_threads(dims(2), strict: 10, 20)
+  // CHECK: #pragma omp target parallel thread_limit(dims(2):M,M) num_threads(strict,dims(2): 10,20)
+  #pragma omp target parallel thread_limit(dims(2): M, M) num_threads(dims(2), strict: 10, 20)
   {}
 
-  // CHECK: #pragma omp target teams num_teams(dims(1):N) thread_limit(dims(1):M)
+  // CHECK: #pragma omp target teams num_teams(dims(1):N) thread_limit(dims(2):M,M)
   // CHECK-NEXT: #pragma omp parallel num_threads(strict,dims(2): 10,20)
-  #pragma omp target teams num_teams(dims(1): N) thread_limit(dims(1): M)
+  #pragma omp target teams num_teams(dims(1): N) thread_limit(dims(2): M, M)
   #pragma omp parallel num_threads(dims(2), strict: 10, 20)
   {}
 }
@@ -86,13 +86,13 @@ void template_test() {
   #pragma omp parallel num_threads(dims(2), strict: D, arr[0])
   {}
 
-  // CHECK: #pragma omp target parallel thread_limit(dims(1):3) num_threads(strict,dims(2): 3,arr[0])
-  #pragma omp target parallel thread_limit(dims(1): D) num_threads(dims(2), strict: D, arr[0])
+  // CHECK: #pragma omp target parallel thread_limit(dims(2):3,arr[0]) num_threads(strict,dims(2): 3,arr[0])
+  #pragma omp target parallel thread_limit(dims(2): D, arr[0]) num_threads(dims(2), strict: D, arr[0])
   {}
 
-  // CHECK: #pragma omp target teams num_teams(dims(3):arr[0],arr[1],arr[2]) thread_limit(dims(1):3)
+  // CHECK: #pragma omp target teams num_teams(dims(3):arr[0],arr[1],arr[2]) thread_limit(dims(2):3,arr[0])
   // CHECK-NEXT: #pragma omp parallel num_threads(strict,dims(2): 3,arr[0])
-  #pragma omp target teams num_teams(dims(3): arr[0], arr[1], arr[2]) thread_limit(dims(1): D)
+  #pragma omp target teams num_teams(dims(3): arr[0], arr[1], arr[2]) thread_limit(dims(2): D, arr[0])
   #pragma omp parallel num_threads(dims(2), strict: D, arr[0])
   {}
 }
