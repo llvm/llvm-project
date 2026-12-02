@@ -1306,7 +1306,7 @@ define float @test_float_ceil_dynamic_in() #10 {
 ; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.ceil.f32(float 1.401300e-45)
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
-  %result = call float @llvm.ceil.f32(float 0x36A0000000000000)
+  %result = call float @llvm.ceil.f32(float f0x00000001)
   ret float %result
 }
 
