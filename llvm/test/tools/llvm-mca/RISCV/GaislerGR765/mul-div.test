@@ -32,14 +32,14 @@
 # CHECK-NEXT:  1      2     1.00                         2     GR765UnitIMul,GR765UnitIssue               MULHU                      mulhu	a0, a0, a0
 # CHECK-NEXT:  1      2     1.00                         2     GR765UnitIMul,GR765UnitIssue               MULHSU                     mulhsu	a0, a0, a0
 # CHECK-NEXT:  1      2     1.00                         2     GR765UnitIMul,GR765UnitIssue               MULW                       mulw	a0, a0, a0
-# CHECK-NEXT:  1      35    35.00                        35    GR765UnitIDiv[35]                          DIV                        div	a0, a1, a2
-# CHECK-NEXT:  1      35    35.00                        35    GR765UnitIDiv[35]                          DIVU                       divu	a0, a1, a2
-# CHECK-NEXT:  1      35    35.00                        35    GR765UnitIDiv[35]                          REM                        rem	a0, a1, a2
-# CHECK-NEXT:  1      35    35.00                        35    GR765UnitIDiv[35]                          REMU                       remu	a0, a1, a2
-# CHECK-NEXT:  1      19    19.00                        19    GR765UnitIDiv[19]                          DIVW                       divw	a0, a1, a2
-# CHECK-NEXT:  1      19    19.00                        19    GR765UnitIDiv[19]                          DIVUW                      divuw	a0, a1, a2
-# CHECK-NEXT:  1      19    19.00                        19    GR765UnitIDiv[19]                          REMW                       remw	a0, a1, a2
-# CHECK-NEXT:  1      19    19.00                        19    GR765UnitIDiv[19]                          REMUW                      remuw	a0, a1, a2
+# CHECK-NEXT:  1      35    35.00                        35    GR765UnitIDiv[35],GR765UnitIssue           DIV                        div	a0, a1, a2
+# CHECK-NEXT:  1      35    35.00                        35    GR765UnitIDiv[35],GR765UnitIssue           DIVU                       divu	a0, a1, a2
+# CHECK-NEXT:  1      35    35.00                        35    GR765UnitIDiv[35],GR765UnitIssue           REM                        rem	a0, a1, a2
+# CHECK-NEXT:  1      35    35.00                        35    GR765UnitIDiv[35],GR765UnitIssue           REMU                       remu	a0, a1, a2
+# CHECK-NEXT:  1      19    19.00                        19    GR765UnitIDiv[19],GR765UnitIssue           DIVW                       divw	a0, a1, a2
+# CHECK-NEXT:  1      19    19.00                        19    GR765UnitIDiv[19],GR765UnitIssue           DIVUW                      divuw	a0, a1, a2
+# CHECK-NEXT:  1      19    19.00                        19    GR765UnitIDiv[19],GR765UnitIssue           REMW                       remw	a0, a1, a2
+# CHECK-NEXT:  1      19    19.00                        19    GR765UnitIDiv[19],GR765UnitIssue           REMUW                      remuw	a0, a1, a2
 
 # CHECK:      Resources:
 # CHECK-NEXT: [0.0] - GR765UnitALU
@@ -57,7 +57,7 @@
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]
-# CHECK-NEXT:  -      -      -      -      -      -      -     216.00 5.00   2.50   2.50    -
+# CHECK-NEXT:  -      -      -      -      -      -      -     216.00 5.00   6.50   6.50    -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   Instructions:
@@ -66,11 +66,11 @@
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     1.00   0.50   0.50    -     mulhu	a0, a0, a0
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     1.00   0.50   0.50    -     mulhsu	a0, a0, a0
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     1.00   0.50   0.50    -     mulw	a0, a0, a0
-# CHECK-NEXT:  -      -      -      -      -      -      -     35.00   -      -      -      -     div	a0, a1, a2
-# CHECK-NEXT:  -      -      -      -      -      -      -     35.00   -      -      -      -     divu	a0, a1, a2
-# CHECK-NEXT:  -      -      -      -      -      -      -     35.00   -      -      -      -     rem	a0, a1, a2
-# CHECK-NEXT:  -      -      -      -      -      -      -     35.00   -      -      -      -     remu	a0, a1, a2
-# CHECK-NEXT:  -      -      -      -      -      -      -     19.00   -      -      -      -     divw	a0, a1, a2
-# CHECK-NEXT:  -      -      -      -      -      -      -     19.00   -      -      -      -     divuw	a0, a1, a2
-# CHECK-NEXT:  -      -      -      -      -      -      -     19.00   -      -      -      -     remw	a0, a1, a2
-# CHECK-NEXT:  -      -      -      -      -      -      -     19.00   -      -      -      -     remuw	a0, a1, a2
+# CHECK-NEXT:  -      -      -      -      -      -      -     35.00   -     0.50   0.50    -     div	a0, a1, a2
+# CHECK-NEXT:  -      -      -      -      -      -      -     35.00   -     0.50   0.50    -     divu	a0, a1, a2
+# CHECK-NEXT:  -      -      -      -      -      -      -     35.00   -     0.50   0.50    -     rem	a0, a1, a2
+# CHECK-NEXT:  -      -      -      -      -      -      -     35.00   -     0.50   0.50    -     remu	a0, a1, a2
+# CHECK-NEXT:  -      -      -      -      -      -      -     19.00   -     0.50   0.50    -     divw	a0, a1, a2
+# CHECK-NEXT:  -      -      -      -      -      -      -     19.00   -     0.50   0.50    -     divuw	a0, a1, a2
+# CHECK-NEXT:  -      -      -      -      -      -      -     19.00   -     0.50   0.50    -     remw	a0, a1, a2
+# CHECK-NEXT:  -      -      -      -      -      -      -     19.00   -     0.50   0.50    -     remuw	a0, a1, a2

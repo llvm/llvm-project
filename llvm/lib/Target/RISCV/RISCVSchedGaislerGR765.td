@@ -62,9 +62,9 @@ multiclass GR765WriteRes<list<SchedWrite> Writes,
 //===----------------------------------------------------------------------===//
 
 // Branches and jumps issue in lane 1.
-def : WriteRes<WriteJmp, [GR765UnitB, GR765UnitIssue1]>;
-def : WriteRes<WriteJal, [GR765UnitB, GR765UnitIssue1]>;
-def : WriteRes<WriteJalr, [GR765UnitB, GR765UnitIssue1]>;
+def : WriteRes<WriteJmp, [GR765UnitIssue1, GR765UnitB]>;
+def : WriteRes<WriteJal, [GR765UnitIssue1, GR765UnitB]>;
+def : WriteRes<WriteJalr, [GR765UnitIssue1, GR765UnitB]>;
 
 // Integer ALU results are available to the next pair.
 defvar GR765ALUWrites = [WriteIALU32, WriteIALU, WriteShiftImm32,
@@ -77,45 +77,46 @@ defvar GR765ALUWrites = [WriteIALU32, WriteIALU, WriteShiftImm32,
                          WriteBEXT, WriteBEXTI, WriteBREV8, WritePACK,
                          WritePACK32, WriteZIP, WriteXPERM];
 let Latency = 1 in
-defm : GR765WriteRes<GR765ALUWrites, [GR765UnitALU, GR765UnitIssue]>;
+defm : GR765WriteRes<GR765ALUWrites, [GR765UnitIssue, GR765UnitALU]>;
 
 // Carry-less multiply is restricted to lane 0.
 let Latency = 1, SingleIssue = true in
-def : WriteRes<WriteCLMUL, [GR765UnitALU, GR765UnitIssue0]>;
+def : WriteRes<WriteCLMUL, [GR765UnitIssue0, GR765UnitALU]>;
 
 // AES/SHA use one shared unit.
-def GR765WriteCrypto : SchedWriteRes<[GR765UnitCrypto, GR765UnitIssue]> {
+def GR765WriteCrypto : SchedWriteRes<[GR765UnitIssue, GR765UnitCrypto]> {
   let Latency = 1;
 }
 def : InstRW<[GR765WriteCrypto], (instregex "^AES(32|64)", "^SHA(256|512)")>;
 
 // Integer multiply uses one shared unit and has two-cycle result latency.
 let Latency = 2 in
-defm : GR765WriteRes<[WriteIMul, WriteIMul32], [GR765UnitIMul, GR765UnitIssue]>;
+defm : GR765WriteRes<[WriteIMul, WriteIMul32], [GR765UnitIssue, GR765UnitIMul]>;
 
 // Integer divide/remainder take up to 35 cycles, 32-bit forms up to 19.
 let SingleIssue = true in {
-let Latency = 35, ReleaseAtCycles = [35] in
-defm : GR765WriteRes<[WriteIDiv, WriteIRem], [GR765UnitIDiv]>;
-let Latency = 19, ReleaseAtCycles = [19] in
-defm : GR765WriteRes<[WriteIDiv32, WriteIRem32], [GR765UnitIDiv]>;
+let Latency = 35, ReleaseAtCycles = [1, 35] in
+defm : GR765WriteRes<[WriteIDiv, WriteIRem], [GR765UnitIssue, GR765UnitIDiv]>;
+let Latency = 19, ReleaseAtCycles = [1, 19] in
+defm : GR765WriteRes<[WriteIDiv32, WriteIRem32],
+                     [GR765UnitIssue, GR765UnitIDiv]>;
 }
 
 // Memory operations issue in lane 0.
 let Latency = 1 in
 defm : GR765WriteRes<[WriteSTB, WriteSTH, WriteSTW, WriteSTD],
-                     [GR765UnitMem, GR765UnitIssue0]>;
+                     [GR765UnitIssue0, GR765UnitMem]>;
 
 // Integer loads have two-cycle result latency.
 let Latency = 2 in
 defm : GR765WriteRes<[WriteLDB, WriteLDH, WriteLDW, WriteLDD],
-                     [GR765UnitMem, GR765UnitIssue0]>;
+                     [GR765UnitIssue0, GR765UnitMem]>;
 
 // Atomics are modeled like loads.
 let Latency = 2 in
 defm : GR765WriteRes<[WriteAtomicW, WriteAtomicD, WriteAtomicLDW,
                       WriteAtomicLDD, WriteAtomicSTW, WriteAtomicSTD],
-                     [GR765UnitMem, GR765UnitIssue0]>;
+                     [GR765UnitIssue0, GR765UnitMem]>;
 
 // CSR accesses issue in lane 0.
 let Latency = 2 in
@@ -133,17 +134,17 @@ def : InstRW<[WriteIALU], (instrs COPY)>;
 let SingleIssue = true in {
 let Latency = 2 in
 defm : GR765WriteRes<[WriteFLD16, WriteFLD32, WriteFLD64],
-                     [GR765UnitMem, GR765UnitIssue0]>;
+                     [GR765UnitIssue0, GR765UnitMem]>;
 let Latency = 2 in {
 defm : GR765WriteRes<[WriteFMovI16ToF16, WriteFMovI32ToF32,
                       WriteFMovI64ToF64, WriteFLI16, WriteFLI32, WriteFLI64],
-                     [GR765UnitFPALU, GR765UnitIssue0]>;
+                     [GR765UnitIssue0, GR765UnitFPALU]>;
 }
 
 let Latency = 3 in
 defm : GR765WriteRes<[WriteFSGNJ16, WriteFSGNJ32, WriteFSGNJ64,
                       WriteFMinMax16, WriteFMinMax32, WriteFMinMax64],
-                     [GR765UnitFPALU, GR765UnitIssue0]>;
+                     [GR765UnitIssue0, GR765UnitFPALU]>;
 
 let Latency = 4 in
 defm : GR765WriteRes<[WriteFMul16, WriteFMul32, WriteFMul64,
@@ -153,30 +154,30 @@ defm : GR765WriteRes<[WriteFMul16, WriteFMul32, WriteFMul64,
                       WriteFCvtF32ToF64, WriteFCvtF64ToF32,
                       WriteFCvtF16ToF32, WriteFCvtF32ToF16,
                       WriteFCvtF16ToF64, WriteFCvtF64ToF16],
-                     [GR765UnitFPALU, GR765UnitIssue0]>;
+                     [GR765UnitIssue0, GR765UnitFPALU]>;
 
 let Latency = 5 in
 defm : GR765WriteRes<[WriteFAdd16, WriteFAdd32, WriteFAdd64,
                       WriteFMA16, WriteFMA32, WriteFMA64,
                       WriteFRoundF16, WriteFRoundF32, WriteFRoundF64],
-                     [GR765UnitFPALU, GR765UnitIssue0]>;
+                     [GR765UnitIssue0, GR765UnitFPALU]>;
 
 // FP divide and square root share one iterative unit.
-let Latency = 17, ReleaseAtCycles = [15, 1] in
+let Latency = 17, ReleaseAtCycles = [1, 15] in
 defm : GR765WriteRes<[WriteFDiv16, WriteFDiv32],
-                     [GR765UnitFPDivSqrt, GR765UnitIssue0]>;
-let Latency = 20, ReleaseAtCycles = [18, 1] in
-def : WriteRes<WriteFDiv64, [GR765UnitFPDivSqrt, GR765UnitIssue0]>;
-let Latency = 25, ReleaseAtCycles = [23, 1] in
+                     [GR765UnitIssue0, GR765UnitFPDivSqrt]>;
+let Latency = 20, ReleaseAtCycles = [1, 18] in
+def : WriteRes<WriteFDiv64, [GR765UnitIssue0, GR765UnitFPDivSqrt]>;
+let Latency = 25, ReleaseAtCycles = [1, 23] in
 defm : GR765WriteRes<[WriteFSqrt16, WriteFSqrt32],
-                     [GR765UnitFPDivSqrt, GR765UnitIssue0]>;
-let Latency = 28, ReleaseAtCycles = [26, 1] in
-def : WriteRes<WriteFSqrt64, [GR765UnitFPDivSqrt, GR765UnitIssue0]>;
+                     [GR765UnitIssue0, GR765UnitFPDivSqrt]>;
+let Latency = 28, ReleaseAtCycles = [1, 26] in
+def : WriteRes<WriteFSqrt64, [GR765UnitIssue0, GR765UnitFPDivSqrt]>;
 
 // Transfers from the FPU to the integer unit hold both issue lanes.
-let ReleaseAtCycles = [1, 2, 2] in
+let ReleaseAtCycles = [2, 2, 1] in
 defm : GR765WriteRes<[WriteFST16, WriteFST32, WriteFST64],
-                     [GR765UnitMem, GR765UnitIssue0, GR765UnitIssue1]>;
+                     [GR765UnitIssue0, GR765UnitIssue1, GR765UnitMem]>;
 let Latency = 2, ReleaseAtCycles = [2, 2] in
 defm : GR765WriteRes<[WriteFMovF16ToI16, WriteFMovF32ToI32,
                       WriteFMovF64ToI64],
@@ -187,7 +188,7 @@ defm : GR765WriteRes<[WriteFCvtF16ToI32, WriteFCvtF16ToI64,
                       WriteFCvtF64ToI32, WriteFCvtF64ToI64, WriteFClass16,
                       WriteFClass32, WriteFClass64, WriteFCmp16, WriteFCmp32,
                       WriteFCmp64],
-                     [GR765UnitFPToInt, GR765UnitIssue0, GR765UnitIssue1]>;
+                     [GR765UnitIssue0, GR765UnitIssue1, GR765UnitFPToInt]>;
 }
 
 //===----------------------------------------------------------------------===//
