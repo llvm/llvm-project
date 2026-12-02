@@ -123,7 +123,7 @@ unchecked_sigaction(int signal, const struct sigaction *__restrict libc_new,
     if (!(kernel_new.sa_flags & SA_RESTORER)) {
       vdso::TypedSymbol<vdso::VDSOSym::RTSigReturn> rt_sigreturn;
       kernel_new.sa_flags |= SA_RESTORER;
-      kernel_new.sa_restorer = rt_sigreturn ? rt_sigreturn : __restore_rt;
+      kernel_new.sa_restorer = rt_sigreturn ? rt_sigreturn.get() : __restore_rt;
     }
   }
 

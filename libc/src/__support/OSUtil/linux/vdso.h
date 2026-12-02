@@ -78,6 +78,8 @@ private:
 // Resolves and caches the vDSO symbol pointer on construction.  Must be
 // constructed at the point of use (not stored in globals or statics, which
 // could run before auxv/vDSO initialization and permanently cache nullptr).
+// Callable symbols intentionally do not expose the raw function pointer so all
+// indirect calls go through LIBC_NO_SANITIZE_CFI_FUNCTION operator().
 template <VDSOSym sym> struct TypedSymbol {
 private:
   VDSOSymType<sym> ptr;
@@ -85,15 +87,27 @@ private:
 public:
   LIBC_INLINE TypedSymbol()
       : ptr(cpp::bit_cast<VDSOSymType<sym>>(Symbol{sym}.get())) {}
-  LIBC_INLINE operator VDSOSymType<sym>() const { return ptr; }
-  // Kernel vDSO functions do not carry compiler CFI/kCFI type hashes.  Call
-  // through operator() rather than an implicitly converted raw function pointer
-  // so indirect-call sanitizer checks stay suppressed.
+  LIBC_INLINE explicit operator bool() const { return ptr != nullptr; }
+  // Kernel vDSO functions do not carry compiler CFI/kCFI type hashes.
   template <typename... Args>
   LIBC_NO_SANITIZE_CFI_FUNCTION LIBC_INLINE auto
   operator()(Args &&...args) const {
     return ptr(cpp::forward<Args>(args)...);
   }
+};
+
+// RTSigReturn is passed to the kernel via sigaction::sa_restorer rather than
+// invoked from userspace, so expose its raw pointer without operator().
+template <> struct TypedSymbol<VDSOSym::RTSigReturn> {
+private:
+  VDSOSymType<VDSOSym::RTSigReturn> ptr;
+
+public:
+  LIBC_INLINE TypedSymbol()
+      : ptr(cpp::bit_cast<VDSOSymType<VDSOSym::RTSigReturn>>(
+            Symbol{VDSOSym::RTSigReturn}.get())) {}
+  LIBC_INLINE explicit operator bool() const { return ptr != nullptr; }
+  LIBC_INLINE VDSOSymType<VDSOSym::RTSigReturn> get() const { return ptr; }
 };
 
 } // namespace vdso

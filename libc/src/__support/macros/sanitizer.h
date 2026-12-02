@@ -14,7 +14,8 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_SANITIZER_H
 #define LLVM_LIBC_SRC___SUPPORT_MACROS_SANITIZER_H
 
-#include "src/__support/macros/config.h" // LIBC_HAS_FEATURE
+#include "src/__support/macros/attributes.h" // __has_attribute
+#include "src/__support/macros/config.h"     // LIBC_HAS_FEATURE
 #include "src/__support/macros/properties/compiler.h"
 
 //-----------------------------------------------------------------------------
@@ -75,22 +76,17 @@
 
 // Suppress indirect-call sanitizer checks (cfi-icall, kcfi on Clang 16+, and
 // UBSan function) for functions that invoke external code lacking compiler
-// type hashes, such as kernel vDSO symbols.
-#if defined(LIBC_COMPILER_IS_CLANG)
-#if defined(__has_attribute)
-#if __has_attribute(no_sanitize)
-#if LIBC_COMPILER_CLANG_VER >= 1600
+// type hashes, such as kernel vDSO symbols.  Guarded on LIBC_COMPILER_IS_CLANG
+// because GCC supports __has_attribute(no_sanitize) but rejects "cfi-icall"
+// and "function" under -Werror=attributes.
+#if defined(LIBC_COMPILER_IS_CLANG) && __has_attribute(no_sanitize) &&         \
+    LIBC_COMPILER_CLANG_VER >= 1600
 #define LIBC_NO_SANITIZE_CFI_FUNCTION                                          \
   __attribute__((no_sanitize("cfi-icall", "kcfi", "function")))
-#else
+#elif defined(LIBC_COMPILER_IS_CLANG) && __has_attribute(no_sanitize)
 #define LIBC_NO_SANITIZE_CFI_FUNCTION                                          \
   __attribute__((no_sanitize("cfi-icall", "function")))
-#endif
-#endif // __has_attribute(no_sanitize)
-#endif // defined(__has_attribute)
-#endif // defined(LIBC_COMPILER_IS_CLANG)
-
-#ifndef LIBC_NO_SANITIZE_CFI_FUNCTION
+#else
 #define LIBC_NO_SANITIZE_CFI_FUNCTION
 #endif
 

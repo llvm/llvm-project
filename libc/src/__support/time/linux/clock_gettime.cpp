@@ -28,7 +28,7 @@ ErrorOr<int> clock_gettime(clockid_t clockid, timespec *ts) {
 #if defined(SYS_clock_gettime64)
   TypedSymbol<VDSOSym::ClockGetTime64> clock_gettime64;
   if constexpr (sizeof(timespec) == sizeof(__kernel_timespec)) {
-    if (LIBC_LIKELY(clock_gettime64 != nullptr))
+    if (LIBC_LIKELY(static_cast<bool>(clock_gettime64)))
       ret = clock_gettime64(clockid, reinterpret_cast<__kernel_timespec *>(ts));
     else
       return linux_syscalls::clock_gettime(
@@ -38,7 +38,8 @@ ErrorOr<int> clock_gettime(clockid_t clockid, timespec *ts) {
     __kernel_timespec *ts64_ptr = nullptr;
     if (ts != nullptr)
       ts64_ptr = &ts64;
-    if (ts64_ptr != nullptr && LIBC_LIKELY(clock_gettime64 != nullptr)) {
+    if (ts64_ptr != nullptr &&
+        LIBC_LIKELY(static_cast<bool>(clock_gettime64))) {
       ret = clock_gettime64(clockid, ts64_ptr);
     } else {
       auto result = linux_syscalls::clock_gettime(clockid, ts64_ptr);
@@ -53,7 +54,7 @@ ErrorOr<int> clock_gettime(clockid_t clockid, timespec *ts) {
   }
 #elif defined(SYS_clock_gettime)
   TypedSymbol<VDSOSym::ClockGetTime> clock_gettime;
-  if (LIBC_LIKELY(clock_gettime != nullptr))
+  if (LIBC_LIKELY(static_cast<bool>(clock_gettime)))
     ret = clock_gettime(clockid, ts);
   else
     return linux_syscalls::clock_gettime(clockid, ts);

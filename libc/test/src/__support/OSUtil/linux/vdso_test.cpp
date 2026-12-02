@@ -117,7 +117,7 @@ TEST(LlvmLibcOSUtilVDSOTest, RtSigReturn) {
   vdso::TypedSymbol<vdso::VDSOSym::RTSigReturn> symbol;
   if (!symbol)
     return;
-  sa.sa_restorer = symbol;
+  sa.sa_restorer = symbol.get();
   ASSERT_THAT(LIBC_NAMESPACE::sigaction(SIGPROF, &sa, &old_sa), Succeeds());
   raise(SIGPROF);
   ASSERT_TRUE(flag);
