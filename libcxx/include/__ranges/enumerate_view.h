@@ -122,10 +122,20 @@ enumerate_view(_Range&&) -> enumerate_view<views::all_t<_Range>>;
 
 // [range.enumerate.iterator]
 
+template <view _View, bool _Const>
+class __enumerate_view_iterator_base {};
+
+template <view _View, bool _Const>
+  requires forward_range<__maybe_const<_Const, _View>>
+class __enumerate_view_iterator_base<_View, _Const> {
+public:
+  using iterator_category = input_iterator_tag;
+};
+
 template <view _View>
   requires __range_with_movable_references<_View>
 template <bool _Const>
-class enumerate_view<_View>::__iterator {
+class enumerate_view<_View>::__iterator : public __enumerate_view_iterator_base<_View, _Const> {
   using _Base _LIBCPP_NODEBUG = __maybe_const<_Const, _View>;
 
   static consteval auto __get_iterator_concept() {
@@ -143,7 +153,6 @@ class enumerate_view<_View>::__iterator {
   friend class enumerate_view<_View>;
 
 public:
-  using iterator_category = input_iterator_tag;
   using iterator_concept  = decltype(__get_iterator_concept());
   using difference_type   = range_difference_t<_Base>;
   using value_type        = tuple<difference_type, range_value_t<_Base>>;
