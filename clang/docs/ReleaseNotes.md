@@ -1022,6 +1022,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
 - Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
 - Fixed a C2y rejects-valid where only a single `label:` per loop can be used with `break label;`. (#GH246505)
+- Fixed implicit modules not being rebuilt after changes to `#embed` files.
 
 #### Bug Fixes to Compiler Builtins
 

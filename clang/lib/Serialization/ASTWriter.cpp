@@ -1961,6 +1961,38 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
       UserFiles.push_back(Entry);
   }
 
+  // Files referenced by #embed or __has_embed are not sloc entries, but their
+  // contents affect the AST.
+  for (FileEntryRef File : PP->getEmbeddedFiles()) {
+    InputFileEntry Entry(File);
+    Entry.IsTopLevel = false;
+    Entry.IsModuleMap = false;
+    // Embed does not differentiate user/system; treating as a user file is more
+    // conservative here, and matches what dependency files do.
+    Entry.IsSystemFile = false;
+    if (SourceMgr.hasFileInfo(File)) {
+      // #embed creates a content cache entry and may have overrides.
+      const auto &Cache = SourceMgr.getOrCreateContentCache(File);
+      Entry.IsTransient = Cache.IsTransient;
+      Entry.BufferOverridden = Cache.BufferOverridden;
+      Entry.trySetContentHash(*PP, [&] { return Cache.getBufferIfLoaded(); });
+    } else {
+      // __has_embed alone will not create a content cache entry.
+      Entry.IsTransient = false;
+      Entry.BufferOverridden = false;
+      std::unique_ptr<MemoryBuffer> MB;
+      Entry.trySetContentHash(*PP, [&]() -> std::optional<MemoryBufferRef> {
+        FileManager &FM = PP->getFileManager();
+        if (auto MBOrErr = FM.getBufferForFile(Entry.File)) {
+          MB = std::move(*MBOrErr);
+          return MB->getMemBufferRef();
+        }
+        return std::nullopt;
+      });
+    }
+    UserFiles.push_back(Entry);
+  }
+
   // FIXME: Make providing input files not in the SourceManager more flexible.
   // The SDKSettings.json file is necessary for correct evaluation of
   // availability annotations.
