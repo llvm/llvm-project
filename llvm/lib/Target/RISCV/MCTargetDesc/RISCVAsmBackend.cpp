@@ -242,17 +242,23 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
   switch (Inst.getOpcode()) {
   default:
     llvm_unreachable("Opcode not expected!");
+  // These are expanded by hand rather than with `RISCVRVC::uncompress`: the
+  // decompression patterns only accept a bare symbol as the target, but the
+  // assembler also accepts `symbol + offset` here.
   case RISCV::C_BEQZ:
   case RISCV::C_BNEZ:
-  case RISCV::C_J:
-  case RISCV::C_JAL: {
-    [[maybe_unused]] bool Success = RISCVRVC::uncompress(Res, Inst, STI);
-    assert(Success && "Can't uncompress instruction");
-    assert(Res.getOpcode() ==
-               getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI) &&
-           "Branch Relaxation Error");
+    Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
+    Res.addOperand(Inst.getOperand(0));
+    Res.addOperand(MCOperand::createReg(RISCV::X0));
+    Res.addOperand(Inst.getOperand(1));
     break;
-  }
+  case RISCV::C_J:
+  case RISCV::C_JAL:
+    Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
+    Res.addOperand(MCOperand::createReg(
+        Inst.getOpcode() == RISCV::C_J ? RISCV::X0 : RISCV::X1));
+    Res.addOperand(Inst.getOperand(0));
+    break;
   case RISCV::JAL: {
     // This has to be written manually because the QC.E.J -> JAL is
     // compression-only, so that it is not used when printing disassembly.
