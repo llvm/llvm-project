@@ -53,9 +53,9 @@ exit:
 define void @switch_five_cases_default_ne_zero(i8 %n) {
 ; CHECK-LABEL: 'switch_five_cases_default_ne_zero'
 ; CHECK-NEXT:  Determining loop execution counts for: @switch_five_cases_default_ne_zero
-; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (1 umax %n))
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + %n)
 ; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 -2
-; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (1 umax %n))
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + %n)
 ; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
 entry:
@@ -94,6 +94,30 @@ entry:
 loop:
   %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop ]
   %iv.next = add i8 %iv, 1
+  %c = icmp ult i8 %iv.next, %n
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @switch_default_no_zero_case(i8 %n) {
+; CHECK-LABEL: 'switch_default_no_zero_case'
+; CHECK-NEXT:  Determining loop execution counts for: @switch_default_no_zero_case
+; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (1 umax %n))
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 -2
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (1 umax %n))
+; CHECK-NEXT:  Loop %loop: Trip multiple is 1
+;
+entry:
+  switch i8 %n, label %loop [
+    i8 1, label %exit
+    i8 2, label %exit
+  ]
+
+loop:
+  %iv = phi i8 [ 0, %entry ], [ %iv.next, %loop ]
+  %iv.next = add nuw i8 %iv, 1
   %c = icmp ult i8 %iv.next, %n
   br i1 %c, label %loop, label %exit
 

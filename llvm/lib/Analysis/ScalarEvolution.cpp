@@ -16014,11 +16014,13 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
     }
     VisitedBlocks.insert(Pair.second);
 
-    // Taking a switch default edge implies cond != case for each case, if no
-    // case leads to the same successor. Only switches with up to 4 cases are
-    // considered. The switch itself is queued as the term.
+    // Taking a switch default edge implies cond != 0 if one of the cases is 0
+    // and no case leads to the same successor. The switch itself is queued as
+    // the term.
     if (const auto *SI = dyn_cast<SwitchInst>(Pair.first->getTerminator())) {
-      if (SI->getDefaultDest() != Pair.second || SI->getNumCases() > 4 ||
+      if (SI->getDefaultDest() != Pair.second ||
+          none_of(SI->cases(),
+                  [](const auto &C) { return C.getCaseValue()->isZero(); }) ||
           any_of(SI->cases(), [&](const auto &C) {
             return C.getCaseSuccessor() == Pair.second;
           }))
@@ -16049,10 +16051,8 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   for (auto [Term, EnterIfTrue] : reverse(Terms)) {
     if (auto *SI = dyn_cast<SwitchInst>(Term)) {
       const SCEV *Cond = SE.getSCEV(SI->getCondition());
-      for (const auto &C : SI->cases())
-        GuardsToProcess.emplace_back(
-            CmpInst::ICMP_NE, Cond,
-            SE.getConstant(C.getCaseValue()->getValue()));
+      GuardsToProcess.emplace_back(CmpInst::ICMP_NE, Cond,
+                                   SE.getZero(Cond->getType()));
       continue;
     }
     SmallVector<Value *, 8> Worklist;
