@@ -943,6 +943,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `-Wunsequenced` now diagnoses unsequenced volatile accesses. This can be
   disabled separately with `-Wno-unsequenced-volatile`.
 
+- `-Wunused-but-set-global` can now be silenced with the `used` attribute.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
