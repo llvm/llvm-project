@@ -19256,6 +19256,14 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
   if (!AllowFusionGlobally && !N->getFlags().hasAllowContract())
     return SDValue();
 
+  // Folding fsub (fmul x, y), (fmul x, y) -> fma x, y, (fneg (fmul x, y)) is
+  // never beneficial. It does not reduce latency. It increases register
+  // pressure, since the fmul must still be computed for the addend. It also
+  // replaces an fsub with an fma, which is a more complex instruction. Further,
+  // the result is the rounding error of the product rather than 0.0.
+  if (N0 == N1)
+    return SDValue();
+
   if (TLI.generateFMAsInMachineCombiner(VT, OptLevel))
     return SDValue();
 
