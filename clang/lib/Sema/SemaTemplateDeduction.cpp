@@ -28,7 +28,6 @@
 #include "clang/AST/TemplateName.h"
 #include "clang/AST/Type.h"
 #include "clang/AST/TypeLoc.h"
-#include "clang/AST/TypeOrdering.h"
 #include "clang/AST/UnresolvedSet.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/ExceptionSpecificationType.h"
@@ -2453,6 +2452,32 @@ static TemplateDeductionResult DeduceTemplateArgumentsByTypeMatch(
       return DeduceMatrixArg(MP->getColumnExpr(), MA,
                              &ConstantMatrixType::getNumColumns,
                              &DependentSizedMatrixType::getColumnExpr);
+    }
+
+    //     (clang extension)
+    //
+    //     T __attribute__((coop_mat_type(<integral constant>,
+    //                                    <integral constant>,
+    //                                    <integral constant>,
+    //                                    <integral constant>)))
+    case Type::CooperativeMatrix: {
+      const auto *MP = P->castAs<CooperativeMatrixType>(),
+                 *MA = A->getAs<CooperativeMatrixType>();
+      if (!MA)
+        return TemplateDeductionResult::NonDeducedMismatch;
+
+      // Check that the dimensions, scope and use are the same
+      if (MP->getScope() != MA->getScope() ||
+          MP->getNumRows() != MA->getNumRows() ||
+          MP->getNumColumns() != MA->getNumColumns() ||
+          MP->getUse() != MA->getUse()) {
+        return TemplateDeductionResult::NonDeducedMismatch;
+      }
+      // Perform deduction on element types.
+      return DeduceTemplateArgumentsByTypeMatch(
+          S, TemplateParams, MP->getElementType(), MA->getElementType(), Info,
+          Deduced, TDF, degradeCallPartialOrderingKind(POK),
+          /*DeducedFromArrayBound=*/false, HasDeducedAnyParam);
     }
 
     //     (clang extension)
@@ -6912,6 +6937,12 @@ struct MarkUsedTemplateParameterVisitor : DynamicRecursiveASTVisitor {
     return true;
   }
 
+  bool VisitNonTypeTemplateParmDecl(NonTypeTemplateParmDecl *NTTP) override {
+    if (NTTP->getDepth() == Depth)
+      Used[NTTP->getIndex()] = true;
+    return true;
+  }
+
   bool TraverseSizeOfPackExpr(SizeOfPackExpr *SOPE) override {
     return TraverseDecl(SOPE->getPack());
   }
@@ -7097,6 +7128,13 @@ MarkUsedTemplateParameters(ASTContext &Ctx, QualType T,
 
   case Type::ConstantMatrix: {
     const ConstantMatrixType *MatType = cast<ConstantMatrixType>(T);
+    MarkUsedTemplateParameters(Ctx, MatType->getElementType(), OnlyDeduced,
+                               Depth, Used);
+    break;
+  }
+
+  case Type::CooperativeMatrix: {
+    const CooperativeMatrixType *MatType = cast<CooperativeMatrixType>(T);
     MarkUsedTemplateParameters(Ctx, MatType->getElementType(), OnlyDeduced,
                                Depth, Used);
     break;
