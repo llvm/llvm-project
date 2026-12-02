@@ -76,8 +76,7 @@ protected:
   }
 
   /// Build the VPlan for the loop starting from \p LoopHeader.
-  VPlanPtr buildVPlan(BasicBlock *LoopHeader,
-                      std::optional<UncountableExitStyle> Style = std::nullopt,
+  VPlanPtr buildVPlan(BasicBlock *LoopHeader, bool HasUncountableExits = false,
                       bool CreateLoopRegions = true) {
     Function &F = *LoopHeader->getParent();
     assert(!verifyFunction(F) && "input function must be valid");
@@ -89,9 +88,10 @@ protected:
         L, *LI, IntegerType::get(*Ctx, 64), PSE, /*LVer=*/nullptr,
         [this]() -> const BranchProbabilityInfo & { return *BPI; });
 
-    if (Style) {
+    OptimizationRemarkEmitter ORE(&F);
+    if (HasUncountableExits) {
       Inductions.clear();
-      // handleUncountableEarlyExits requires induction phi recipes.
+      // handleUncountableExits requires induction phi recipes.
       for (PHINode &Phi : LoopHeader->phis()) {
         InductionDescriptor ID;
         if (InductionDescriptor::isInductionPHI(&Phi, L, PSE, ID))
@@ -99,16 +99,16 @@ protected:
       }
       VPDominatorTree VPDT(*Plan);
       VPlanTransforms::createHeaderPhiRecipes(
-          *Plan, PSE, *L, VPDT, Inductions,
+          *Plan, PSE, *L, &ORE, VPDT, Inductions,
           MapVector<PHINode *, RecurrenceDescriptor>(),
+          MapVector<PHINode *, ConditionalInductionDescriptor>(),
           SmallPtrSet<const PHINode *, 1>(), SmallPtrSet<PHINode *, 1>(),
           /*AllowReordering=*/false);
     }
 
-    if (Style) {
-      OptimizationRemarkEmitter ORE(&F);
-      VPlanTransforms::handleUncountableEarlyExits(*Plan, &ORE, L, PSE, *DT,
-                                                   AC.get(), *Style);
+    if (HasUncountableExits) {
+      VPlanTransforms::handleUncountableExits(*Plan, &ORE, L, PSE, *DT,
+                                              AC.get());
     } else
       VPlanTransforms::handleCountableEarlyExits(*Plan);
     VPlanTransforms::addMiddleCheck(*Plan);

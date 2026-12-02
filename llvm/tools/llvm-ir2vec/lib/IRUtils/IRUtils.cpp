@@ -18,6 +18,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassInstrumentation.h"
@@ -73,7 +74,7 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
 
   for (const BasicBlock &BB : F) {
     for (const auto &I : BB) {
-      if (I.isDebugOrPseudoInst())
+      if (isa<PseudoProbeInst>(I))
         continue;
       unsigned Opcode = Vocabulary::getIndex(I.getOpcode());
       unsigned TypeID = Vocabulary::getIndex(I.getType()->getTypeID());
@@ -97,6 +98,15 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       // Add "Arg" relationships
       unsigned ArgIndex = 0;
       for (const Use &U : I.operands()) {
+        // Metadata operands are skipped by the embedder, so they emit no
+        // triplet. ArgIndex still advances so that the remaining operands keep
+        // their positions.
+        // TODO(#247449): Emit triplets for metadata operands once the
+        // vocabulary represents them.
+        if (isa<MetadataAsValue>(U.get())) {
+          ++ArgIndex;
+          continue;
+        }
         unsigned OperandID = Vocabulary::getIndex(*U.get());
         unsigned RelationID = ArgRelation + ArgIndex;
         Result.Triplets.push_back({Opcode, OperandID, RelationID});
@@ -108,6 +118,16 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
                  << OperandStr << '\t' << "Arg" << ArgIndex << '\n';
         });
 
+        ++ArgIndex;
+      }
+      // The embedder adds the predicate like one more operand
+      if (const auto *Cmp = dyn_cast<CmpInst>(&I)) {
+        CmpInst::Predicate Pred = Cmp->getPredicate();
+        Result.Triplets.push_back(
+            {Opcode, Vocabulary::getIndex(Pred), ArgRelation + ArgIndex});
+        LLVM_DEBUG(dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1)
+                          << '\t' << Vocabulary::getVocabKeyForPredicate(Pred)
+                          << '\t' << "Arg" << ArgIndex << '\n');
         ++ArgIndex;
       }
       // Only update MaxRelation if there were operands
@@ -237,7 +257,8 @@ void IR2VecTool::writeEmbeddingsToStream(raw_ostream &OS,
 
 void IR2VecTool::writeEmbeddingsToStream(const Function &F, raw_ostream &OS,
                                          EmbeddingLevel Level) const {
-  auto IR2VecEmbedderObj = createIR2VecEmbedder(F, IR2VecEmbeddingKind);
+  auto IR2VecEmbedderObj =
+      createIR2VecEmbedder(F, ir2vec::getEmbeddingKind(F.getContext()));
   if (!IR2VecEmbedderObj) {
     WithColor::error(errs(), ToolName)
         << toString(IR2VecEmbedderObj.takeError()) << "\n";

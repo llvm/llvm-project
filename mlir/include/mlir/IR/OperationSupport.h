@@ -541,7 +541,9 @@ public:
   StringAttr getIdentifier() const { return getImpl()->getName(); }
 
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
   /// Represent the operation name as an opaque pointer. (Used to support
   /// PointerLikeTypeTraits).
@@ -830,8 +832,8 @@ std::pair<IteratorT, bool> findAttrSorted(IteratorT first, IteratorT last,
 template <typename IteratorT>
 std::pair<IteratorT, bool> findAttrSorted(IteratorT first, IteratorT last,
                                           StringAttr name) {
-  constexpr unsigned kSmallAttributeList = 16;
-  if (std::distance(first, last) > kSmallAttributeList)
+  constexpr size_t kSmallAttributeList = 16;
+  if (static_cast<size_t>(std::distance(first, last)) > kSmallAttributeList)
     return findAttrSorted(first, last, name.strref());
   return findAttrUnsorted(first, last, name);
 }
@@ -1295,6 +1297,13 @@ public:
   /// Print SSA IDs using their NameLoc, if provided, as prefix.
   OpPrintingFlags &printNameLocAsPrefix(bool enable = true);
 
+  /// Always use aliases even for non top-level ops. When set, printing any
+  /// op initializes aliases and prints via the top-level path, so dumps of
+  /// nested ops (e.g. per-function pass instrumentation) use type and
+  /// attribute aliases instead of expanding them. Takes precedence over
+  /// local scope.
+  OpPrintingFlags &alwaysUseAliases(bool enable = true);
+
   /// Return if the given ElementsAttr should be elided.
   bool shouldElideElementsAttr(ElementsAttr attr) const;
 
@@ -1324,6 +1333,9 @@ public:
 
   /// Return if operation verification should be skipped.
   bool shouldAssumeVerified() const;
+
+  /// Return if aliases should always be used.
+  bool shouldAlwaysUseAliases() const;
 
   /// Return if the printer should use local scope when dumping the IR.
   bool shouldUseLocalScope() const;
@@ -1362,6 +1374,9 @@ private:
 
   /// Skip operation verification.
   bool assumeVerifiedFlag : 1;
+
+  /// Always use aliases even for non top-level ops.
+  bool alwaysUseAliasesFlag : 1;
 
   /// Print operations with numberings local to the current operation.
   bool printLocalScope : 1;
@@ -1427,8 +1442,9 @@ struct OperationEquivalence {
   /// * `checkEquivalent` is a callback to check if two values are equivalent.
   ///   For two operations to be equivalent, their operands must be the same SSA
   ///   value or this callback must return `success`.
-  /// * `markEquivalent` is a callback to inform the caller that the analysis
-  ///   determined that two values are equivalent.
+  /// * `markEquivalent` is a callback invoked tentatively for corresponding
+  ///   values before full equivalence is established; it may be called even
+  ///   when the comparison returns `false`.
   /// * `checkCommutativeEquivalent` is an optional callback to check for
   ///   equivalence across two ranges for a commutative operation. If not passed
   ///   in, then equivalence is checked pairwise. This callback is needed to be
@@ -1436,9 +1452,9 @@ struct OperationEquivalence {
   ///
   /// Note: Additional information regarding value equivalence can be injected
   /// into the analysis via `checkEquivalent`. Typically, callers may want
-  /// values that were determined to be equivalent as per `markEquivalent` to be
-  /// reflected in `checkEquivalent`, unless `exactValueMatch` or a different
-  /// equivalence relationship is desired.
+  /// values marked via `markEquivalent` to be reflected in `checkEquivalent`,
+  /// unless `exactValueMatch` or a different equivalence relationship is
+  /// desired.
   static bool
   isEquivalentTo(Operation *lhs, Operation *rhs,
                  function_ref<LogicalResult(Value, Value)> checkEquivalent,
@@ -1451,7 +1467,10 @@ struct OperationEquivalence {
   static bool isEquivalentTo(Operation *lhs, Operation *rhs, Flags flags);
 
   /// Compare two regions (including their subregions) and return if they are
-  /// equivalent. See also `isEquivalentTo` for details.
+  /// equivalent. Block arguments and direct operation results across the region
+  /// are passed to `markEquivalent` before checking operands, successors, or
+  /// nested regions, supporting non-lexical dominance order and forward or
+  /// cyclic value references. See also `isEquivalentTo` for callback details.
   static bool isRegionEquivalentTo(
       Region *lhs, Region *rhs,
       function_ref<LogicalResult(Value, Value)> checkEquivalent,
