@@ -21,15 +21,12 @@ namespace {
 
 using Suppressions = llvm::SmallVectorImpl<BugSuppression::Suppression>;
 
-// A checker name matches an identifier attached to `[[clang::suppress]]`
-// (e.g. "core.NullDereference") if the identifier names the checker exactly,
-// or names an enclosing package of it (e.g. "core" or "unix.Malloc" matching
-// "unix.MallocSizeof").
-inline bool checkerNameMatches(StringRef CheckerName, StringRef Identifier) {
-  if (!CheckerName.starts_with(Identifier))
-    return false;
-  return CheckerName.size() == Identifier.size() ||
-         CheckerName[Identifier.size()] == '.';
+// Accept only exact or package matches.
+// E.g.: accept 'core.NullDereference' for the 'core' checker name spec.
+static bool checkerNameMatches(StringRef CheckerName, StringRef Identifier) {
+  if (CheckerName.consume_front(Identifier))
+    return CheckerName.empty() || CheckerName.ends_with('.');
+  return false;
 }
 
 using SuppressAttrs = llvm::SmallVector<const SuppressAttr *, 2>;
@@ -117,9 +114,7 @@ public:
 private:
   template <class NodeType> bool VisitAttributedNode(NodeType *Node) {
     for (const SuppressAttr *Suppression : getSuppressions(Node))
-      addRange(getRange(Node),
-               ArrayRef(Suppression->diagnosticIdentifiers_begin(),
-                        Suppression->diagnosticIdentifiers_end()));
+      addRange(getRange(Node), Suppression->diagnosticIdentifiers());
     // We should keep traversing AST.
     return true;
   }
@@ -341,11 +336,10 @@ bool BugSuppression::isSuppressed(const PathDiagnosticLocation &Location,
   return llvm::any_of(DeclSuppressions, [&](const Suppression &S) {
     if (!fullyContains(S.Range, BugRange, SM))
       return false;
-    // An empty checker-name list means the suppression applies to
-    // every checker (the attribute's traditional argument-less form).
+    // No checker name means any checker.
     if (S.CheckerNames.empty())
       return true;
-    return llvm::any_of(S.CheckerNames, [&](StringRef Identifier) {
+    return llvm::any_of(S.CheckerNames, [CheckerName](StringRef Identifier) {
       return checkerNameMatches(CheckerName, Identifier);
     });
   });
