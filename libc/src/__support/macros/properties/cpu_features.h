@@ -159,7 +159,8 @@
 #define LIBC_TARGET_CPU_HAS_NEAREST_INT
 #endif
 
-#if defined(LIBC_TARGET_ARCH_IS_AARCH64) || defined(LIBC_TARGET_ARCH_IS_GPU) || \
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64) ||                                    \
+    defined(LIBC_TARGET_ARCH_IS_GPU) ||                                        \
     defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_HALF)
 #define LIBC_TARGET_CPU_HAS_FAST_FLOAT16_OPS
 #endif
