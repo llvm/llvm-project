@@ -182,6 +182,7 @@ private:
   SmallVector<MachineInstr *, 4> InitExecInstrs;
   SmallVector<MachineInstr *, 4> SetInactiveInstrs;
   SmallPtrSet<const MachineInstr *, 16> StrictInstrs;
+  SmallVector<MachineOperand *> StrictDefs;
 
   void printInfo();
 
@@ -205,7 +206,7 @@ private:
                         ArrayRef<MachineInstr *> ImplicitDefs);
   bool isolateStrictSubRegDef(MachineOperand &Def);
   bool fixStrictDefLiveness(MachineOperand &Def);
-  bool fixStrictLiveness(MachineFunction &MF);
+  bool fixStrictLiveness();
 
   MachineBasicBlock::iterator saveSCC(MachineBasicBlock &MBB,
                                       MachineBasicBlock::iterator Before);
@@ -764,16 +765,6 @@ char SIWholeQuadMode::analyzeFunction(MachineFunction &MF) {
   return GlobalFlags;
 }
 
-static bool isStrictEnter(const MachineInstr &MI) {
-  return MI.getOpcode() == AMDGPU::ENTER_STRICT_WWM ||
-         MI.getOpcode() == AMDGPU::ENTER_STRICT_WQM;
-}
-
-static bool isStrictExit(const MachineInstr &MI) {
-  return MI.getOpcode() == AMDGPU::EXIT_STRICT_WWM ||
-         MI.getOpcode() == AMDGPU::EXIT_STRICT_WQM;
-}
-
 LaneBitmask
 SIWholeQuadMode::getOperandLaneMask(const MachineOperand &MO) const {
   if (unsigned SubReg = MO.getSubReg())
@@ -845,7 +836,8 @@ bool SIWholeQuadMode::isolateStrictSubRegDef(MachineOperand &Def) {
   // Place the copy after the strict region.
   MachineBasicBlock &MBB = *MI.getParent();
   MachineBasicBlock::iterator I = std::find_if(
-      std::next(MachineBasicBlock::iterator(MI)), MBB.end(), isStrictExit);
+      std::next(MachineBasicBlock::iterator(MI)), MBB.end(),
+      [&](const MachineInstr &I) { return StateTransition.contains(&I); });
   assert(I != MBB.end() && "strict def without a region exit");
   MachineInstr *Copy =
       BuildMI(MBB, std::next(I), MI.getDebugLoc(), TII->get(AMDGPU::COPY))
@@ -896,33 +888,7 @@ bool SIWholeQuadMode::fixStrictDefLiveness(MachineOperand &Def) {
   return false;
 }
 
-bool SIWholeQuadMode::fixStrictLiveness(MachineFunction &MF) {
-  // The fixes rewrite operands in place but never add or remove them, so the
-  // collected operand pointers stay valid.
-  SmallVector<MachineOperand *> StrictDefs;
-  for (MachineBasicBlock &MBB : MF) {
-    bool InStrictMode = false;
-    for (MachineInstr &MI : MBB) {
-      if (isStrictEnter(MI)) {
-        InStrictMode = true;
-        continue;
-      }
-      if (isStrictExit(MI)) {
-        InStrictMode = false;
-        continue;
-      }
-      if (!InStrictMode || MI.isMetaInstruction())
-        continue;
-      StrictInstrs.insert(&MI);
-      for (MachineOperand &MO : MI.defs()) {
-        const Register Reg = MO.getReg();
-        if (Reg.isVirtual() && SIRegisterInfo::hasVGPRs(MRI->getRegClass(Reg)))
-          StrictDefs.push_back(&MO);
-      }
-    }
-    assert(!InStrictMode && "strict region must not span blocks");
-  }
-
+bool SIWholeQuadMode::fixStrictLiveness() {
   bool Changed = false;
   for (MachineOperand *Def : StrictDefs)
     Changed |= fixStrictDefLiveness(*Def);
@@ -1257,6 +1223,14 @@ void SIWholeQuadMode::lowerBlock(MachineBasicBlock &MBB, BlockInfo &BI) {
 
   for (MachineInstr &MI : llvm::make_early_inc_range(
            llvm::make_range(MBB.getFirstNonPHI(), MBB.end()))) {
+    if ((State & StateStrict) && !MI.isMetaInstruction()) {
+      StrictInstrs.insert(&MI);
+      for (MachineOperand &MO : MI.defs()) {
+        const Register Reg = MO.getReg();
+        if (Reg.isVirtual() && SIRegisterInfo::hasVGPRs(MRI->getRegClass(Reg)))
+          StrictDefs.push_back(&MO);
+      }
+    }
     auto MIState = StateTransition.find(&MI);
     if (MIState != StateTransition.end())
       State = MIState->second;
@@ -1643,6 +1617,7 @@ void SIWholeQuadMode::processBlock(MachineBasicBlock &MBB, BlockInfo &BI,
 
         toStrictMode(MBB, Before, SavedNonStrictReg, Needs);
         State = Needs;
+        BI.NeedsLowering = true;
       } else {
         if (WQMToExact) {
           if (!WQMFromExec && (OutNeeds & StateWQM)) {
@@ -1924,6 +1899,7 @@ bool SIWholeQuadMode::run(MachineFunction &MF) {
   SetInactiveInstrs.clear();
   StateTransition.clear();
   StrictInstrs.clear();
+  StrictDefs.clear();
 
   const char GlobalFlags = analyzeFunction(MF);
   bool Changed = false;
@@ -1987,12 +1963,10 @@ bool SIWholeQuadMode::run(MachineFunction &MF) {
     // Wave mode switching requires full lowering pass.
     for (auto &BII : Blocks)
       processBlock(*BII.first, BII.second, BII.first == &Entry);
-    // Fix up liveness after the strict regions are in place.
-    if (GlobalFlags & StateStrict)
-      fixStrictLiveness(MF);
     // Lowering blocks causes block splitting so perform as a second pass.
     for (auto &BII : Blocks)
       lowerBlock(*BII.first, BII.second);
+    fixStrictLiveness();
     Changed = true;
   }
 
