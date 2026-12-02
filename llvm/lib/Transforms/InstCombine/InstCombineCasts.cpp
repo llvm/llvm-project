@@ -786,6 +786,12 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
   auto *VecOpTy = cast<VectorType>(VecOp->getType());
   auto VecElts = VecOpTy->getElementCount();
 
+  // Do not create bitcasts for vectors with a non-power-of-2 element size,
+  // like <4 x i56> to <56 x i4>. Such bitcasts may not be legalizable by the
+  // backend.
+  if (!isPowerOf2_64(SrcBits))
+    return nullptr;
+
   uint64_t BitCastNumElts = VecElts.getKnownMinValue() * TruncRatio;
   // Computed in 64-bit above to avoid a 32-bit overflow. Bail out if the
   // element count exceeds IntegerType::MAX_INT_BITS, as we cannot create a
@@ -1380,6 +1386,13 @@ Instruction *InstCombinerImpl::visitTrunc(TruncInst &Trunc) {
     Value *Right = ConstantInt::get(V1->getType(), C1->countr_zero());
     return new ICmpInst(ICmpInst::ICMP_UGE, V1, Right);
   }
+
+  if (DestTy->isIntegerTy(1))
+    if (auto *LI = dyn_cast<LoadInst>(Src))
+      if (Instruction *Res = foldCmpLoadFromIndexedGlobal(
+              LI, ICmpInst::ICMP_NE, ConstantInt::getNullValue(SrcTy), Trunc,
+              ConstantInt::get(cast<IntegerType>(SrcTy), 1)))
+        return Res;
 
   return Changed ? &Trunc : nullptr;
 }
@@ -2418,7 +2431,8 @@ Instruction *InstCombinerImpl::visitFPTrunc(FPTruncInst &FPT) {
     if (auto *FPMO = dyn_cast<FPMathOperator>(Op))
       FMF &= FPMO->getFastMathFlags();
 
-    if (match(Op, m_FNeg(m_Value(X)))) {
+    // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+    if (match(Op, m_FNegOrFSubNegZero(m_Value(X)))) {
       Value *InnerTrunc = Builder.CreateFPTruncFMF(X, Ty, FMF);
       Value *Neg = Builder.CreateFNegFMF(InnerTrunc, FMF);
       return replaceInstUsesWith(FPT, Neg);
@@ -2594,6 +2608,11 @@ static Instruction *foldFPtoI(Instruction &FI, InstCombiner &IC) {
       FI.getOperand(0), Mask, IC.getSimplifyQuery().getWithInstruction(&FI));
   if (FPClass.isKnownNever(Mask))
     return IC.replaceInstUsesWith(FI, ConstantInt::getNullValue(FI.getType()));
+
+  // fpto{u/s}i (trunc X) --> fpto{u/s}i X
+  Value *Src;
+  if (match(FI.getOperand(0), m_Intrinsic<Intrinsic::trunc>(m_Value(Src))))
+    return IC.replaceOperand(FI, 0, Src);
 
   // fpto{u/s}i (fdiv ({u/s}itofp X to F), C_fp) --> {u/s}div X, C
   //
@@ -3158,15 +3177,22 @@ static Instruction *foldBitCastBitwiseLogic(BitCastInst &BitCast,
     // bitcast(logic(bitcast(X), bitcast(Y))) -> bitcast'(logic(bitcast'(X), Y))
     if (match(BO->getOperand(0), m_OneUse(m_BitCast(m_Value(X)))) &&
         match(BO->getOperand(1), m_OneUse(m_BitCast(m_Value(Y))))) {
+      // Each lane of the new logic op must fit in a lane of the old logic op
+      // or of the result. Otherwise poison in one lane spreads to others.
+      auto FitsInLanes = [&](Type *Ty) {
+        unsigned Bits = Ty->getScalarSizeInBits();
+        return BO->getType()->getScalarSizeInBits() % Bits == 0 ||
+               DestTy->getScalarSizeInBits() % Bits == 0;
+      };
       if (X->getType()->isFPOrFPVectorTy() &&
-          Y->getType()->isIntOrIntVectorTy()) {
+          Y->getType()->isIntOrIntVectorTy() && FitsInLanes(Y->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(0), Y->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, Y);
         return CastInst::CreateBitOrPointerCast(NewBO, DestTy);
       }
       if (X->getType()->isIntOrIntVectorTy() &&
-          Y->getType()->isFPOrFPVectorTy()) {
+          Y->getType()->isFPOrFPVectorTy() && FitsInLanes(X->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(1), X->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, X);
