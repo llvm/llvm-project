@@ -615,12 +615,21 @@ Makes programs 10x faster by doing Special New Thing.
   time to be ASCII, as it searches faster and gives the user fewer results to
   sift through. The `-eutf8` is also available to search for UTF-8 strings,
   which is mostly useful on Windows where configuring the system to use UTF-8 is
-  more involved than setting an environment variable.
+  more involved than setting an environment variable. In addition, llvm-strings
+  now supports the `-U` (`--unicode`) option to control how non-ASCII strings
+  are handled.
 
 * `llvm-readobj --unwind` now decodes only the part of `.pdata` covered by the
   exception directory for ARM and ARM64 PE images, instead of the whole
   section. Previously, other data merged into `.pdata` was decoded as unwind
   entries, which could cause a fatal error.
+
+* llvm-cov now excludes coverage associated with `LCOV_EXCL_LINE` and
+  `LCOV_EXCL_START`/`LCOV_EXCL_STOP` source markers. The markers apply to all
+  llvm-cov report metrics and formats, including text and HTML views,
+  summaries, and JSON and LCOV exports. Use `--respect-coverage-exclusion-markers=false` to ignore
+  markers and report all instrumented coverage, including when source files
+  are unavailable.
 
 ### Changes to LLDB
 
