@@ -127,6 +127,23 @@
 ; LINUX-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_tpidr2_restore(ptr) [[SME_ATTRS]]
 ; LINUX-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_tpidr2_save() [[SME_ATTRS]]
 ; LINUX-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_za_disable() [[SME_ATTRS]]
+; LINUX-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; LINUX-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_register_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_unregister_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -343,6 +360,8 @@
 ; LINUX-NEXT: declare float @__powisf2(float, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @__powitf2(fp128, i32) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @__powl_finite(fp128, fp128) [[ERRNO_ATTRS]]
+; LINUX-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; LINUX-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
 ; LINUX-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; LINUX-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -603,6 +622,7 @@
 ; LINUX-NEXT: attributes [[SC_ARGMEM_READ_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: read) "aarch64_pstate_sm_compatible" }
 ; LINUX-NEXT: attributes [[SC_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) "aarch64_pstate_sm_compatible" }
 ; LINUX-NEXT: attributes [[SC_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "aarch64_pstate_sm_compatible" }
+; LINUX-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; LINUX-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; LINUX-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; LINUX-NEXT: attributes [[ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) }
@@ -735,6 +755,21 @@
 ; DARWIN-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_tpidr2_restore(ptr) [[SME_ATTRS]]
 ; DARWIN-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_tpidr2_save() [[SME_ATTRS]]
 ; DARWIN-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_za_disable() [[SME_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; DARWIN-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; DARWIN-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -945,6 +980,8 @@
 ; DARWIN-NEXT: declare double @__powidf2(double, i32) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare float @__powisf2(float, i32) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare fp128 @__powitf2(fp128, i32) [[NOMEM_ATTRS]]
+; DARWIN-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; DARWIN-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
 ; DARWIN-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; DARWIN-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -1154,6 +1191,7 @@
 ; DARWIN-NEXT: attributes [[SC_ARGMEM_READ_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: read) "aarch64_pstate_sm_compatible" }
 ; DARWIN-NEXT: attributes [[SC_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) "aarch64_pstate_sm_compatible" }
 ; DARWIN-NEXT: attributes [[SC_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "aarch64_pstate_sm_compatible" }
+; DARWIN-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; DARWIN-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; DARWIN-NEXT: attributes [[ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) }
 ; DARWIN-NEXT: attributes [[CHK_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: readwrite) }
@@ -2379,6 +2417,23 @@
 ; ANDROID-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_tpidr2_restore(ptr) [[SME_ATTRS]]
 ; ANDROID-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_tpidr2_save() [[SME_ATTRS]]
 ; ANDROID-NEXT: declare aarch64_sme_preservemost_from_x0 void @__arm_za_disable() [[SME_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_after_dynamic_init() [[NOUNWIND_ATTRS:#[0-9]+]]
+; ANDROID-NEXT: declare void @__asan_alloca_poison(i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_allocas_unpoison(i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_before_dynamic_init(i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_handle_no_return() [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_init() [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_poison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_register_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_report_exp_load_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_report_exp_store_n(i64, i64, i32) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_report_load_n(i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_report_load_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_report_store_n(i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_report_store_n_noabort(i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_unpoison_stack_memory(i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_unregister_elf_globals(i64, i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__asan_version_mismatch_check_v8() [[NOUNWIND_ATTRS]]
 ; ANDROID-NEXT: declare i64 @__ashldi3(i64, i32) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare signext i16 @__ashlhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare i32 @__ashlsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -2595,7 +2650,9 @@
 ; ANDROID-NEXT: declare float @__powisf2(float, i32) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare fp128 @__powitf2(fp128, i32) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare fp128 @__powl_finite(fp128, fp128) [[NOMEM_ATTRS]]
-; ANDROID-NEXT: declare ptr @__safestack_pointer_address() [[NOUNWIND_ATTRS:#[0-9]+]]
+; ANDROID-NEXT: declare ptr @__safestack_pointer_address() [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__sanitizer_ptr_cmp(i64, i64) [[NOUNWIND_ATTRS]]
+; ANDROID-NEXT: declare void @__sanitizer_ptr_sub(i64, i64) [[NOUNWIND_ATTRS]]
 ; ANDROID-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; ANDROID-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare float @__subsf3(float, float) [[NOMEM_ATTRS]]
@@ -2856,11 +2913,11 @@
 ; ANDROID-NEXT: attributes [[SC_ARGMEM_READ_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: read) "aarch64_pstate_sm_compatible" }
 ; ANDROID-NEXT: attributes [[SC_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) "aarch64_pstate_sm_compatible" }
 ; ANDROID-NEXT: attributes [[SC_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "aarch64_pstate_sm_compatible" }
+; ANDROID-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; ANDROID-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; ANDROID-NEXT: attributes [[ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) }
 ; ANDROID-NEXT: attributes [[CHK_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: readwrite) }
 ; ANDROID-NEXT: attributes [[CHK_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: write) }
-; ANDROID-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
 ; ANDROID-NEXT: attributes [[NORETURN_ATTRS]] = { nofree noreturn nounwind }
 ; ANDROID-NEXT: attributes [[CALLOC_ATTRS]] = { nofree nounwind willreturn allockind("alloc,zeroed") allocsize(0,1) memory(inaccessiblemem: readwrite, errnomem: write) "alloc-family"="malloc" }
 ; ANDROID-NEXT: attributes [[FEGETENV_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite, inaccessiblemem: readwrite) }
