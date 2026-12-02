@@ -924,6 +924,14 @@ def VOP_SWAP_I16 : VOPProfile_True16<VOP_I16_I16> {
   let Asm32 = "$vdst, $src0";
 }
 
+def VOP_MOV_B16_t16 : VOPProfile_True16<VOP_I16_I16> {
+  let Src0Mod = getSrc0Mod<f16, i16, 1 /*IsTrue16*/, 0 /*IsFake16*/>.ret;
+  let Src0ModDPP = getSrcModDPP_t16<f16, 0 /*IsFake16*/>.ret;
+  let Src0ModVOP3DPP = getSrc0ModVOP3DPP<f16, i16, 0 /*IsFake16*/>.ret;
+  let HasSrc0FloatMods = 1;
+  let HasSrc0IntMods = 0;
+}
+
 let SubtargetPredicate = isGFX11Plus in {
   let GFX1250BlockingCycles = 2, HasGFX1250BlockingCycles = true in
   def V_SWAP_B16 : VOP1_Pseudo<"v_swap_b16", VOP_SWAP_I16, [], /* VOP1Only= */true> {
@@ -936,7 +944,7 @@ let SubtargetPredicate = isGFX11Plus in {
   def V_PERMLANE64_B32 : VOP1_Pseudo<"v_permlane64_b32", VOP_MOVRELS,
                                       [], /*VOP1Only=*/ 1>;
   let isAsCheapAsAMove = 1, isMoveImm = 1 in
-  defm V_MOV_B16        : VOP1Inst_t16<"v_mov_b16", VOP_I16_I16>;
+  defm V_MOV_B16        : VOP1Inst_t16_with_profiles<"v_mov_b16", VOP_I16_I16, VOP_MOV_B16_t16, VOPProfile_Fake16<VOP_I16_I16>>;
   defm V_NOT_B16        : VOP1Inst_t16<"v_not_b16", VOP_I16_I16>;
   defm V_CVT_I32_I16    : VOP1Inst_t16<"v_cvt_i32_i16", VOP_I32_I16>;
   defm V_CVT_U32_U16    : VOP1Inst_t16<"v_cvt_u32_u16", VOP_I32_I16>;
@@ -1254,10 +1262,10 @@ let OtherPredicates = [HasOCPFP8ConversionInsts] in {
 let True16Predicate = UseRealTrue16Insts in {
   def : GCNPat<(i16 (cvt_to_fp8 (f16 VGPR_16:$src))),
     (V_CVT_PK_FP8_F16_t16_e64 0,
-      (REG_SEQUENCE VGPR_32, $src, lo16, (f16 (IMPLICIT_DEF)), hi16), 0)>;
+      (lo16_to_vgpr32 $src), 0)>;
   def : GCNPat<(i16 (cvt_to_bf8 (f16 VGPR_16:$src))),
     (V_CVT_PK_BF8_F16_t16_e64 0,
-      (REG_SEQUENCE VGPR_32, $src, lo16, (f16 (IMPLICIT_DEF)), hi16), 0)>;
+      (lo16_to_vgpr32 $src), 0)>;
 }
 let True16Predicate = UseFakeTrue16Insts in {
   def : GCNPat<(i16 (cvt_to_fp8 f16:$src)),
@@ -1804,7 +1812,7 @@ def : GCNPat<
 
 def : GCNPat<
   (i32 (DivergentUnaryFrag<anyext> i16:$src)),
-  (REG_SEQUENCE VGPR_32, $src, lo16, (i16 (IMPLICIT_DEF)), hi16)
+  (lo16_to_vgpr32 $src)
 >;
 
 def : GCNPat<
@@ -1832,7 +1840,7 @@ def : GCNPat<
 def : GCNPat <
   (i16 (DivergentUnaryFrag<trunc>
     (i32 (srl_oneuse i32:$src, (i32 16))))),
-  (EXTRACT_SUBREG (i32 (COPY_TO_REGCLASS $src, VGPR_32)), hi16)
+  (vgpr32_hi16 $src)
 >;
 
 def : GCNPat <

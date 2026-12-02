@@ -16,6 +16,7 @@
 #include "asan_interceptors_memintrinsics.h"
 
 #include "asan_interceptors.h"
+#include "asan_poisoning.h"
 #include "asan_report.h"
 #include "asan_stack.h"
 #include "asan_suppressions.h"
@@ -103,6 +104,10 @@ extern "C" decltype(__asan_memset) memset[[gnu::alias("__asan_memset")]];
     ASAN_MEMSET_IMPL(ctx, block, c, size);                  \
   } while (false)
 
-#include "sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc"
+// Needed by the default fortified _chk implementations, which cannot use REAL()
+// until initialization has completed.
+#  define COMMON_INTERCEPTOR_NOTHING_IS_INITIALIZED (!AsanInited())
+
+#  include "sanitizer_common/sanitizer_common_interceptors_memintrinsics.inc"
 
 #endif  // SANITIZER_FUCHSIA
