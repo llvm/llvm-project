@@ -132,9 +132,9 @@ contains
 ! CHECK: return
 
 ! CHECK-LABEL: func.func private @_QFPinc() attributes {fir.host_symbol = @_QQmain, llvm.linkage = #llvm.linkage<internal>} {
-! CHECK-NOT: mif.alloc_coarray
 ! CHECK:     %[[VAL_0:.*]] = fir.dummy_scope : !fir.dscope
 ! CHECK:     %[[VAL_1:.*]] = fir.address_of(@_QFEx) : !fir.ref<!fir.box<!fir.heap<i32>, corank:1>>
+! CHECK-NOT: mif.alloc_coarray
 ! CHECK:     %[[VAL_2:.*]]:2 = hlfir.declare %[[VAL_1]] uniq_name("_QFEx") fortran_attrs<internal_assoc> {{.*}}
 ! CHECK:     %[[VAL_3:.*]] = fir.load %[[VAL_2]]#0 : !fir.ref<!fir.box<!fir.heap<i32>, corank:1>>
 ! CHECK:     %[[VAL_4:.*]] = fir.box_addr %[[VAL_3]] : (!fir.box<!fir.heap<i32>, corank:1>) -> !fir.heap<i32>
