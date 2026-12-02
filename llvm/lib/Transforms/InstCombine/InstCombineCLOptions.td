@@ -12,6 +12,11 @@ def InstCombineCLOptions : OptionsStruct<prefix = "instcombine-">;
 
 defm : BoolField<"instcombine-code-sinking", "true",
   "Enable code sinking">;
+// Allows turning off the demanded-FP-class simplification of fmul, which can be
+// expensive in compile time (it recursively computes known FP classes of the
+// operands for every fmul).
+defm : BoolField<"instcombine-fmul-demanded-fpclass", "true",
+  "Simplify fmul based on the demanded FP classes">;
 defm : ValueField<"instcombine-guard-widening-window", "unsigned", "3",
   "How wide an instruction window to bypass looking for another guard">;
 // FIXME: Remove this flag when it is no longer necessary to convert
