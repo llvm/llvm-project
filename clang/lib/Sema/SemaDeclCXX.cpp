@@ -5678,7 +5678,7 @@ bool Sema::SetCtorInitializers(CXXConstructorDecl *Constructor, bool AnyErrors,
 
     if (auto *F = dyn_cast<IndirectFieldDecl>(Mem)) {
       if (F->getType()->isIncompleteArrayType()) {
-        assert(ClassDecl->hasFlexibleArrayMember() &&
+        assert(F->getAnonField()->getParent()->hasFlexibleArrayMember() &&
                "Incomplete array type is not valid");
         continue;
       }
