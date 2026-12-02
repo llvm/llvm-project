@@ -2669,8 +2669,6 @@ std::optional<MetadirectiveCandidateSet> BuildMetadirectiveCandidateSet(
       llvm::omp::VariantMatchInfo rawVMI;
       std::optional<DynamicUserCondition> dynamicCondition{
           MakeVariantMatchInfo(rawVMI, *ctxSel, context)};
-      if (dynamicCondition)
-        rawVMI.UserCondition = getConditionKey(*dynamicCondition);
       if (llvm::any_of(
               rawVMI.ConstructTraits, [](llvm::omp::TraitProperty property) {
                 return llvm::omp::getOpenMPContextTraitSetForProperty(
@@ -2723,6 +2721,9 @@ std::optional<MetadirectiveCandidateSet> BuildMetadirectiveCandidateSet(
             continue;
           }
         }
+
+        // Identify the condition only once the clause can be selected.
+        staticVMI.UserCondition = getConditionKey(*dynamicCondition);
 
         // An omitted directive is ranked like an explicit NOTHING. Explicitness
         // only breaks ties.

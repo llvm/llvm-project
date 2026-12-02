@@ -234,8 +234,9 @@ static bool isStrictSubset(const VariantMatchInfo &VMI0,
   // With the same traits, only a repeated construct makes VMI0 strict.
   if (VMI0.ConstructTraits.size() == VMI1.ConstructTraits.size())
     return false;
-  // Different conditions share a trait, so they can't be compared.
-  return !hasUserConditionTrait(VMI0);
+  // Conditions without a key share a trait, so they can't be compared. Keys
+  // were already compared above.
+  return !hasUserConditionTrait(VMI0) || !VMI0.UserCondition.empty();
 }
 
 static int

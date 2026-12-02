@@ -762,6 +762,31 @@ TEST_F(OpenMPContextTest, RepeatedConstructWithConditionOrISA) {
       EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
     }
   }
+
+  // With the same runtime condition, the longer construct sequence wins.
+  VariantMatchInfo ParallelFor, ParallelForParallel;
+  ParallelFor.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  ParallelFor.addTrait(TraitProperty::user_condition_true, "");
+  ParallelFor.addTrait(TraitProperty::construct_parallel_parallel, "");
+  ParallelFor.addTrait(TraitProperty::construct_for_for, "");
+  ParallelFor.UserCondition = "a";
+  ParallelForParallel.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  ParallelForParallel.addTrait(TraitProperty::user_condition_true, "");
+  ParallelForParallel.addTrait(TraitProperty::construct_parallel_parallel, "");
+  ParallelForParallel.addTrait(TraitProperty::construct_for_for, "");
+  ParallelForParallel.addTrait(TraitProperty::construct_parallel_parallel, "");
+  ParallelForParallel.UserCondition = "a";
+  SmallVector<VariantMatchInfo, 2> Candidates{ParallelFor, ParallelForParallel};
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 1);
+  std::swap(Candidates[0], Candidates[1]);
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
+
+  // Different runtime conditions keep clause order.
+  ParallelForParallel.UserCondition = "b";
+  Candidates = {ParallelFor, ParallelForParallel};
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
+  std::swap(Candidates[0], Candidates[1]);
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
 }
 
 TEST_F(OpenMPContextTest, ConstructOrderInStrictSubset) {
