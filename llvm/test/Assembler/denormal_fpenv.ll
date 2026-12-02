@@ -268,6 +268,81 @@ define void @func_f64_dynamic_ieee__f32_preservesign_ieee() denormal_fpenv(dynam
   ret void
 }
 
+; Half overrides, inheritance, and combinations with float overrides.
+; CHECK: Function Attrs: denormal_fpenv(half: preservesign)
+; CHECK-LABEL: define void @func_half_preservesign_float_ieee(
+define void @func_half_preservesign_float_ieee() denormal_fpenv(half: preservesign, float: ieee) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(float: preservesign)
+; CHECK-LABEL: define void @func_float_preservesign_half_ieee(
+define void @func_float_preservesign_half_ieee() denormal_fpenv(float: preservesign, half: ieee) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(preservesign, half: ieee)
+; CHECK-LABEL: define void @func_preservesign_half_ieee(
+define void @func_preservesign_half_ieee() denormal_fpenv(preservesign, half: ieee) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(dynamic, half: preservesign|ieee, float: positivezero)
+; CHECK-LABEL: define void @func_dynamic_float_positivezero_half_preservesign_ieee(
+define void @func_dynamic_float_positivezero_half_preservesign_ieee() denormal_fpenv(dynamic, float: positivezero, half: preservesign|ieee) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(ieee)
+; CHECK-LABEL: define void @func_half_ieee(
+define void @func_half_ieee() denormal_fpenv(half: ieee) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(preservesign)
+; CHECK-LABEL: define void @func_preservesign_half_preservesign(
+define void @func_preservesign_half_preservesign() denormal_fpenv(preservesign, half: preservesign) {
+  ret void
+}
+
+; Cover both orders of the half and float overrides, with and without a default.
+
+; CHECK: Function Attrs: denormal_fpenv(dynamic, half: preservesign, float: positivezero)
+; CHECK-LABEL: define void @default_float_half(
+define void @default_float_half() denormal_fpenv(dynamic, float: positivezero, half: preservesign) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(dynamic, half: preservesign, float: positivezero)
+; CHECK-LABEL: define void @default_half_float(
+define void @default_half_float() denormal_fpenv(dynamic, half: preservesign, float: positivezero) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(dynamic, half: preservesign)
+; CHECK-LABEL: define void @default_half(
+define void @default_half() denormal_fpenv(dynamic, half: preservesign) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(half: preservesign)
+; CHECK-LABEL: define void @half(
+define void @half() denormal_fpenv(half: preservesign) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(half: preservesign, float: positivezero)
+; CHECK-LABEL: define void @float_half(
+define void @float_half() denormal_fpenv(float: positivezero, half: preservesign) {
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(half: preservesign, float: positivezero)
+; CHECK-LABEL: define void @half_float(
+define void @half_float() denormal_fpenv(half: preservesign, float: positivezero) {
+  ret void
+}
+
 attributes #0 = { denormal_fpenv(preservesign|dynamic) }
 attributes #1 = { denormal_fpenv(preservesign) }
 ;.
