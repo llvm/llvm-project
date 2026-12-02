@@ -663,3 +663,19 @@ define void @memset_large_offset_nonzero_size(ptr %dst) {
   call void @llvm.memset.p0.i64(ptr %offset, i8 0, i64 3, i1 false)
   ret void
 }
+
+declare void @initializes_two_ranges(ptr initializes((-16, -8), (0, 8)))
+
+; We should skip callee initializes ranges that overflow a signed 64-bit int
+; after adding the offset, and keep the ones that do not.
+define void @call_initializes_range_overflows_signed_64_bit_int(ptr %arg) {
+; CHECK-LABEL: define void @call_initializes_range_overflows_signed_64_bit_int(
+; CHECK-SAME: ptr initializes((9223372036854775788, 9223372036854775796)) [[ARG:%.*]]) {
+; CHECK-NEXT:    [[GETELEMENTPTR:%.*]] = getelementptr i8, ptr [[ARG]], i64 9223372036854775804
+; CHECK-NEXT:    call void @initializes_two_ranges(ptr [[GETELEMENTPTR]])
+; CHECK-NEXT:    ret void
+;
+  %getelementptr = getelementptr i8, ptr %arg, i64 9223372036854775804
+  call void @initializes_two_ranges(ptr %getelementptr)
+  ret void
+}
