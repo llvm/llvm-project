@@ -35,6 +35,16 @@ definitions:
 steps:
 - group: ARM
   steps:
+  - label: Arm hosted buildkite-agent test for AArch64
+    command: libcxx/utils/ci/run-buildbot aarch64
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: aarch64test
+    <<: *common
+
   - label: AArch64
     command: libcxx/utils/ci/run-buildbot aarch64
     env:
