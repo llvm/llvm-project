@@ -4004,7 +4004,9 @@ static const SCEV *getStrideToSpeculate(Value *Ptr, ScalarEvolution *SE,
 
   // Do not speculate when the access is fundamentally impossible to handle as
   // a consecutive or non-consecutive access.
-  if ((GEPStride * *StepScale).urem(AllocSz) != 0)
+  bool Overflow;
+  APInt Multiple = StepScale->smul_ov(GEPStride, Overflow);
+  if (Overflow || Multiple.urem(AllocSz) != 0)
     return nullptr;
 
   // Let the caller handle the integral cast.
