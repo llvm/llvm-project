@@ -15,7 +15,8 @@ define void @latch_slt(i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[N]], %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[I]], [[J]]
+; CHECK-NEXT:    call void @use(i1 [[C]])
 ; CHECK-NEXT:    [[I_NEXT]] = call i64 @next(i64 [[I]])
 ; CHECK-NEXT:    [[J_NEXT]] = call i64 @next(i64 [[J]])
 ; CHECK-NEXT:    [[CONT:%.*]] = icmp slt i64 [[I_NEXT]], [[J_NEXT]]
@@ -51,7 +52,8 @@ define void @latch_uge_false_edge(i64 %n) {
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[N]], %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[I]], [[J]]
+; CHECK-NEXT:    call void @use(i1 [[C]])
 ; CHECK-NEXT:    [[I_NEXT]] = call i64 @next(i64 [[I]])
 ; CHECK-NEXT:    [[J_NEXT]] = call i64 @next(i64 [[J]])
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp uge i64 [[I_NEXT]], [[J_NEXT]]
@@ -491,7 +493,8 @@ define void @latch_sgt_continue_on_true_invariant_bound(i64 %start, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[START]], %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C:%.*]] = icmp sgt i64 [[I]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C]])
 ; CHECK-NEXT:    [[I_NEXT]] = call i64 @next(i64 [[I]])
 ; CHECK-NEXT:    [[CONT:%.*]] = icmp sgt i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CONT]], label %[[LOOP]], label %[[EXIT:.*]]
@@ -524,7 +527,8 @@ define void @latch_eq_continue_on_true_invariant_bound(i64 %start, i64 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[START]], %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[I]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C]])
 ; CHECK-NEXT:    [[I_NEXT]] = call i64 @next(i64 [[I]])
 ; CHECK-NEXT:    [[CONT:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CONT]], label %[[LOOP]], label %[[EXIT:.*]]

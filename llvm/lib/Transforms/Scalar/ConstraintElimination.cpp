@@ -1392,23 +1392,6 @@ getPhiWithBackedgeValue(Loop *L, const BasicBlock *LoopPred, Value *V) {
   return {nullptr, nullptr};
 }
 
-namespace {
-/// Matches a loop-varying value that is the backedge value of a phi in the
-/// header of a loop and binds the phi.
-struct BackedgeValueOfHeaderPhi {
-  Loop *L;
-  const BasicBlock *LoopPred;
-  PHINode *&PN;
-
-  template <typename ITy> bool match(ITy *V) const {
-    if (!LoopPred || L->isLoopInvariant(V))
-      return false;
-    PN = getPhiWithBackedgeValue(L, LoopPred, V).first;
-    return PN;
-  }
-};
-} // namespace
-
 void State::addInfoForInductions(BasicBlock &BB) {
   auto *L = LI.getLoopFor(&BB);
   if (!L)
@@ -1426,10 +1409,8 @@ void State::addInfoForInductions(BasicBlock &BB) {
   PHINode *PN = nullptr;
   const APInt *IncStep = nullptr;
   CmpPredicate Pred;
-  BasicBlock *LoopPred = L->getLoopPredecessor();
   auto IndValue =
-      m_Value(A, m_CombineOr(m_Phi(PN), m_IncrementOf(m_Phi(PN), IncStep),
-                             BackedgeValueOfHeaderPhi{L, LoopPred, PN}));
+      m_Value(A, m_CombineOr(m_Phi(PN), m_IncrementOf(m_Phi(PN), IncStep)));
 
   auto *Br = dyn_cast<CondBrInst>(BB.getTerminator());
   if (!Br)
@@ -1470,6 +1451,7 @@ void State::addInfoForInductions(BasicBlock &BB) {
   if (!L->contains(InLoopSucc) || !L->isLoopExiting(&BB))
     return;
 
+  BasicBlock *LoopPred = L->getLoopPredecessor();
   if (!LoopPred)
     return;
 
