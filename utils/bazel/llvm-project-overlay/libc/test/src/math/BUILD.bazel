@@ -1371,6 +1371,11 @@ math_mpfr_test(
     deps = ["//libc/src/__support/FPUtil:bfloat16"],
 )
 
+math_mpfr_test(
+    name = "log2p1bf16",
+    deps = ["//libc/src/__support/FPUtil:bfloat16"],
+)
+
 math_mpfr_test(name = "log10p1f16")
 
 math_mpfr_test(name = "lgammaf")
