@@ -30,6 +30,7 @@
 #include <__assert>
 #include <__config>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <new>
 #include <thread>
