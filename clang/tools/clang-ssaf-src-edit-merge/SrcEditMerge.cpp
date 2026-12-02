@@ -31,7 +31,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/Support/CommandLine.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
@@ -50,9 +50,11 @@
 #include <utility>
 #include <vector>
 
-namespace {
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
 
-namespace cl = llvm::cl;
+namespace {
 
 //===----------------------------------------------------------------------===//
 // Error Messages
@@ -82,22 +84,6 @@ constexpr const char *CandidateEditMessage = "candidate edit: \"{0}\"";
 constexpr const char *ConflictSarifMessage =
     "{0} overlapping replacement(s) at {1} byte {2} were dropped; resolve "
     "manually.";
-
-cl::OptionCategory MergeCategory("clang-ssaf-src-edit-merge options");
-
-cl::list<std::string> InputFiles(cl::Positional, cl::OneOrMore,
-                                 cl::desc("<input.yaml>..."),
-                                 cl::cat(MergeCategory));
-
-cl::opt<std::string> OutputFile("o", cl::Required, cl::value_desc("path"),
-                                cl::desc("Output path for the merged YAML."),
-                                cl::cat(MergeCategory));
-
-cl::opt<std::string> SarifConflictsOut(
-    "sarif-conflicts-out", cl::value_desc("path"),
-    cl::desc("Optional path. When supplied, write a SARIF document "
-             "listing conflict clusters dropped from the merged output."),
-    cl::cat(MergeCategory));
 
 /// Read one input YAML into a TranslationUnitReplacements.
 ///
@@ -388,12 +374,33 @@ template <> struct MappingTraits<MergedReplacements> {
 
 int main(int argc, const char **argv) {
   llvm::InitLLVM X(argc, argv);
-  cl::HideUnrelatedOptions(MergeCategory);
-  cl::ParseCommandLineOptions(
-      argc, argv,
-      "clang-ssaf-src-edit-merge: merge per-TU TranslationUnitReplacements "
-      "YAML files for one link unit into a single merged YAML. Does not "
-      "write source files; the apply step is the caller's responsibility.\n");
+  llvm::BumpPtrAllocator Alloc;
+  SrcEditMergeOptions Opts;
+  llvm::SmallVector<llvm::StringRef> InputFiles;
+  if (llvm::Error E =
+          llvm::opt::parseToolArgs(Opts, argc, argv, Alloc, InputFiles)) {
+    llvm::errs() << ToolName << ": " << llvm::toString(std::move(E)) << "\n";
+    return 1;
+  }
+  if (Opts.help) {
+    SrcEditMergeOptions::optTable().printHelp(
+        llvm::outs(), "clang-ssaf-src-edit-merge [options] <input.yaml>...",
+        "clang-ssaf-src-edit-merge: merge per-TU TranslationUnitReplacements "
+        "YAML files for one link unit into a single merged YAML. Does not "
+        "write source files; the apply step is the caller's responsibility.");
+    return 0;
+  }
+  if (InputFiles.empty()) {
+    llvm::errs() << ToolName
+                 << ": expected at least 1 positional argument <input.yaml>\n";
+    return 1;
+  }
+  if (Opts.o.empty()) {
+    llvm::errs() << ToolName << ": -o must be specified\n";
+    return 1;
+  }
+  std::string OutputFile = Opts.o.str();
+  std::string SarifConflictsOut = Opts.sarif_conflicts_out.str();
 
   // Validate the command-line parameters that can be checked without
   // reading any input, so a bad -o or --sarif-conflicts-out path is rejected
@@ -412,7 +419,7 @@ int main(int argc, const char **argv) {
   // Read all inputs.
   std::vector<clang::tooling::TranslationUnitReplacements> TUs;
   TUs.reserve(InputFiles.size());
-  for (const std::string &Path : InputFiles) {
+  for (llvm::StringRef Path : InputFiles) {
     clang::tooling::TranslationUnitReplacements TU;
     if (!readInput(Path, TU))
       return 1;
