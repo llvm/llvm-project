@@ -1694,6 +1694,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   (such as `read`) via fuzzy builtin matching, and added explicit
   `CStringChecker` modeling for C23 `memset_explicit`.
 
+- Fixed a regression in the `alpha.unix.PthreadLock` checker where a zero
+  return value of the XNU try-lock functions (`lck_mtx_try_lock`,
+  `lck_rw_try_lock_exclusive` and `lck_rw_try_lock_shared`) was treated as a
+  successful acquisition instead of a non-zero one. (#GH246175)
+
 % comment:
 % This is for the Static Analyzer.
 % Use `####` headings for subsections:
