@@ -35,16 +35,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "arm-mve-vpt-opts"
 
-static cl::opt<bool>
-MergeEndDec("arm-enable-merge-loopenddec", cl::Hidden,
-    cl::desc("Enable merging Loop End and Dec instructions."),
-    cl::init(true));
-
-static cl::opt<bool>
-SetLRPredicate("arm-set-lr-predicate", cl::Hidden,
-    cl::desc("Enable setting lr as a predicate in tail predication regions."),
-    cl::init(true));
-
 namespace {
 class MVETPAndVPTOptimisations : public MachineFunctionPass {
 public:
@@ -241,7 +231,8 @@ bool MVETPAndVPTOptimisations::LowerWhileLoopStart(MachineLoop *ML) {
   auto WLSIt = find_if(MRI->use_nodbg_instructions(LR), [](auto &MI) {
     return MI.getOpcode() == ARM::t2WhileLoopStart;
   });
-  if (!MergeEndDec || WLSIt == MRI->use_instr_nodbg_end()) {
+  if (!TII->getSubtarget().getCLOpts().merge_loopenddec ||
+      WLSIt == MRI->use_instr_nodbg_end()) {
     RevertWhileLoopSetup(LoopStart, TII);
     RevertLoopDec(LoopStart, TII);
     RevertLoopEnd(LoopStart, TII);
@@ -299,9 +290,6 @@ MachineInstr *MVETPAndVPTOptimisations::CheckForLRUseInPredecessors(
       MIB.add(LoopStart->getOperand(0));
       MIB.add(LoopStart->getOperand(1));
 
-      // Make sure to remove the kill flags, to prevent them from being invalid.
-      LoopStart->getOperand(1).setIsKill(false);
-
       // Revert the t2WhileLoopStartLR to a CMP and Br.
       RevertWhileLoopStartLR(LoopStart, TII, ARM::t2Bcc, true);
       // If we looked through a COPY to find the WhileLoopStart, replace it's
@@ -328,7 +316,7 @@ MachineInstr *MVETPAndVPTOptimisations::CheckForLRUseInPredecessors(
 // decrement) around the loop edge, which means we need to be careful that they
 // will be valid to allocate without any spilling.
 bool MVETPAndVPTOptimisations::MergeLoopEnd(MachineLoop *ML) {
-  if (!MergeEndDec)
+  if (!TII->getSubtarget().getCLOpts().merge_loopenddec)
     return false;
 
   LLVM_DEBUG(dbgs() << "MergeLoopEnd on loop " << ML->getHeader()->getName()
@@ -541,7 +529,7 @@ bool MVETPAndVPTOptimisations::ConvertTailPredLoop(MachineLoop *ML,
   MRI->constrainRegClass(CountReg, &ARM::rGPRRegClass);
   LoopStart->eraseFromParent();
 
-  if (SetLRPredicate) {
+  if (TII->getSubtarget().getCLOpts().set_lr_predicate) {
     // Each instruction in the loop needs to be using LR as the predicate from
     // the Phi as the predicate.
     Register LR = LoopPhi->getOperand(0).getReg();
@@ -648,9 +636,8 @@ MachineInstr &MVETPAndVPTOptimisations::ReplaceRegisterUseWithVPNOT(
           .addReg(Target);
   addUnpredicatedMveVpredNOp(MIBuilder);
 
-  // Make the user use NewResult instead, and clear its kill flag.
+  // Make the user use NewResult instead.
   User.setReg(NewResult);
-  User.setIsKill(false);
 
   LLVM_DEBUG(dbgs() << "  Inserting VPNOT (for spill prevention): ";
              MIBuilder.getInstr()->dump());
@@ -670,20 +657,11 @@ static bool MoveVPNOTBeforeFirstUser(MachineBasicBlock &MBB,
 
   MachineInstr &VPNOT = *Iter;
   Register VPNOTResult = VPNOT.getOperand(0).getReg();
-  Register VPNOTOperand = VPNOT.getOperand(1).getReg();
 
   // Whether the VPNOT will need to be moved, and whether we found a user of the
   // VPNOT.
   bool MustMove = false, HasUser = false;
-  MachineOperand *VPNOTOperandKiller = nullptr;
   for (; Iter != MBB.end(); ++Iter) {
-    if (MachineOperand *MO =
-            Iter->findRegisterUseOperand(VPNOTOperand, /*TRI=*/nullptr,
-                                         /*isKill*/ true)) {
-      // If we find the operand that kills the VPNOTOperand's result, save it.
-      VPNOTOperandKiller = MO;
-    }
-
     if (Iter->findRegisterUseOperandIdx(Reg, /*TRI=*/nullptr) != -1) {
       MustMove = true;
       continue;
@@ -700,11 +678,6 @@ static bool MoveVPNOTBeforeFirstUser(MachineBasicBlock &MBB,
     LLVM_DEBUG(dbgs() << "Moving: "; VPNOT.dump(); dbgs() << "  Before: ";
                Iter->dump());
     MBB.splice(Iter, &MBB, VPNOT.getIterator());
-    // If we move the instr, and its operand was killed earlier, remove the kill
-    // flag.
-    if (VPNOTOperandKiller)
-      VPNOTOperandKiller->setIsKill(false);
-
     break;
   }
   return HasUser;
@@ -820,8 +793,6 @@ bool MVETPAndVPTOptimisations::ReduceOldVCCRValueUses(MachineBasicBlock &MBB) {
             MO->setReg(LastVPNOTResult);
             Modified = true;
           }
-
-          MO->setIsKill(false);
         }
 
         // If this is an unpredicated VPNOT on
@@ -861,22 +832,8 @@ bool MVETPAndVPTOptimisations::ReplaceVCMPsByVPNOTs(MachineBasicBlock &MBB) {
   // We'll only replace VCMPs with VPNOTs when this is not null, and when the
   // current VCMP is the opposite of PrevVCMP.
   MachineInstr *PrevVCMP = nullptr;
-  // If we find an instruction that kills the result of PrevVCMP, we save the
-  // operand here to remove the kill flag in case we need to use PrevVCMP's
-  // result.
-  MachineOperand *PrevVCMPResultKiller = nullptr;
 
   for (MachineInstr &Instr : MBB.instrs()) {
-    if (PrevVCMP) {
-      if (MachineOperand *MO =
-              Instr.findRegisterUseOperand(PrevVCMP->getOperand(0).getReg(),
-                                           /*TRI=*/nullptr, /*isKill*/ true)) {
-        // If we come across the instr that kills PrevVCMP's result, record it
-        // so we can remove the kill flag later if we need to.
-        PrevVCMPResultKiller = MO;
-      }
-    }
-
     // Ignore predicated instructions.
     if (getVPTInstrPredicate(Instr) != ARMVCC::None)
       continue;
@@ -908,16 +865,9 @@ bool MVETPAndVPTOptimisations::ReplaceVCMPsByVPNOTs(MachineBasicBlock &MBB) {
                MIBuilder.getInstr()->dump(); dbgs() << "  Removed VCMP: ";
                Instr.dump());
 
-    // If we found an instruction that uses, and kills PrevVCMP's result,
-    // remove the kill flag.
-    if (PrevVCMPResultKiller)
-      PrevVCMPResultKiller->setIsKill(false);
-
-    // Finally, mark the old VCMP for removal and reset
-    // PrevVCMP/PrevVCMPResultKiller.
+    // Finally, mark the old VCMP for removal and reset PrevVCMP.
     DeadInstructions.push_back(&Instr);
     PrevVCMP = nullptr;
-    PrevVCMPResultKiller = nullptr;
   }
 
   for (MachineInstr *DeadInstruction : DeadInstructions)
@@ -972,11 +922,10 @@ bool MVETPAndVPTOptimisations::ReplaceConstByVPNOTs(MachineBasicBlock &MBB,
 
     unsigned NotImm = ~Imm & 0xffff;
     if (LastVPTReg != 0 && LastVPTReg != VPR && LastVPTImm == Imm) {
-      MRI->clearKillFlags(LastVPTReg);
       Instr.getOperand(PIdx + 1).setReg(LastVPTReg);
-      if (MRI->use_empty(VPR)) {
+      if (MRI->use_nodbg_empty(VPR)) {
         DeadInstructions.insert(Copy);
-        if (MRI->hasOneUse(GPR))
+        if (MRI->hasOneNonDBGUse(GPR))
           DeadInstructions.insert(MRI->getVRegDef(GPR));
       }
       LLVM_DEBUG(dbgs() << "Reusing predicate: in  " << Instr);
@@ -992,12 +941,11 @@ bool MVETPAndVPTOptimisations::ReplaceConstByVPNOTs(MachineBasicBlock &MBB,
 
       // Use the new register and check if the def is now dead.
       Instr.getOperand(PIdx + 1).setReg(NewVPR);
-      if (MRI->use_empty(VPR)) {
+      if (MRI->use_nodbg_empty(VPR)) {
         DeadInstructions.insert(Copy);
-        if (MRI->hasOneUse(GPR))
+        if (MRI->hasOneNonDBGUse(GPR))
           DeadInstructions.insert(MRI->getVRegDef(GPR));
       }
-      MRI->clearKillFlags(LastVPTReg);
       LLVM_DEBUG(dbgs() << "Adding VPNot: " << *VPNot << "  to replace use at "
                         << Instr);
       VPR = NewVPR;
