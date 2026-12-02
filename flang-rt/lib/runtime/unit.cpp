@@ -285,7 +285,22 @@ bool ExternalFileUnit::BeginReadingRecord(IoErrorHandler &handler) {
         recordLength = openRecl;
       } else {
         recordLength.reset();
-        HitEndOnRead(handler);
+        // End of file on a direct access READ.
+        // Most likely scenario is that trying to access a nonexistent record
+        // or a short read (corrupted file?).
+        //
+        // F2026 12.11.5 states:
+        //    Execution of an input/output statement containing the IOSTAT=
+        //    specifier causes the stat-variable in the IOSTAT= specifier to
+        //    become defined with:
+        //    ...
+        //    o a processor-dependent positive integer value different from
+        //      IOSTAT_INQUIRE_INTERNAL_UNIT if any other error condition occurs
+        //
+        // In this case, use Endfile() to set the IOSTAT stat-variable to
+        //      IostatEndfileDirect
+        // which is defined in flang's iostat-consts.h
+        Endfile(handler);
       }
     } else {
       if (anyWriteSinceLastPositioning_ && access == Access::Sequential) {
