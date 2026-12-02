@@ -20,6 +20,7 @@ void d(int e) {if((c(, e););  // expected-warning {{'(' and '{' tokens introduci
                               // expected-note {{'{' token is here}} \
                               // expected-warning {{declaration does not declare anything}} \
                               // expected-error {{unexpected ';' before ')'}} \
+                              // expected-warning {{'if' declaration statements are a C2y extension}} \
                               // expected-note {{to match this '{'}}
 }                             // expected-error {{expected expression}} \
                               // expected-error@+1 {{expected '}'}}
