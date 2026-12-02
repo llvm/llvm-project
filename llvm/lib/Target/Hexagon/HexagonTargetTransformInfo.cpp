@@ -78,19 +78,20 @@ unsigned HexagonTTIImpl::getTypeNumElements(Type *Ty) const {
 void HexagonTTIImpl::getUnrollingPreferences(
     Loop *L, ScalarEvolution &SE, TTI::UnrollingPreferences &UP,
     OptimizationRemarkEmitter *ORE) const {
-  UP.Runtime = UP.Partial = true;
+  if (OptLevel == CodeGenOptLevel::Aggressive) {
+    UP.Runtime = false;
+    UP.Partial = true;
+  } else {
+    UP.Threshold = 30;
+    UP.Runtime = UP.Partial = false;
+  }
 }
 
 void HexagonTTIImpl::getPeelingPreferences(Loop *L, ScalarEvolution &SE,
                                            TTI::PeelingPreferences &PP) const {
+  if (OptLevel != CodeGenOptLevel::Aggressive)
+    return;
   BaseT::getPeelingPreferences(L, SE, PP);
-  // Only try to peel innermost loops with small runtime trip counts.
-  if (L && L->isInnermost() && canPeel(L) &&
-      SE.getSmallConstantTripCount(L) == 0 &&
-      SE.getSmallConstantMaxTripCount(L) > 0 &&
-      SE.getSmallConstantMaxTripCount(L) <= 5) {
-    PP.PeelCount = 2;
-  }
 }
 
 TTI::AddressingModeKind
