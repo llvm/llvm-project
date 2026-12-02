@@ -22,9 +22,9 @@ REASAN_FLAG(
     "globals at the loader's addresses, where the check cannot see them.")
 
 REASAN_FLAG(int, quarantine_size_mb, 256,
-           "How much freed device memory to hold back, across all devices, "
-           "before its chunks may be handed out again. A use after free is "
-           "only reported while the chunk it names is still in here.")
+            "How much freed device memory to hold back, across all devices, "
+            "before its chunks may be handed out again. A use after free is "
+            "only reported while the chunk it names is still in here.")
 
 REASAN_FLAG(
     int, halt_on_error, -1,
@@ -33,6 +33,7 @@ REASAN_FLAG(
     "keeps going, and 0 or 1 overrides that. An access compiled without "
     "recover cannot resume, so 0 leaves that wave's work lost and warns.")
 
-REASAN_FLAG(bool, print_stats, false,
-           "Print how many allocations were placed, and why the rest were not, "
-           "when the device runtime shuts down.")
+REASAN_FLAG(
+    bool, print_stats, false,
+    "Print how many allocations were placed, and why the rest were not, "
+    "when the device runtime shuts down.")

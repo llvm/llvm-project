@@ -11,13 +11,13 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "interception/interception.h"
 #include "reasan.h"
 #include "reasan_allocator.h"
 #include "reasan_flags.h"
 #include "reasan_image.h"
 #include "reasan_platform.h"
 #include "reasan_report.h"
-#include "interception/interception.h"
 #include "sanitizer_common/sanitizer_common.h"
 #include "sanitizer_common/sanitizer_libc.h"
 #include "sanitizer_common/sanitizer_mutex.h"
@@ -35,7 +35,7 @@ using namespace __reasan;
 
 // The runtime exports these to every program, act as if HSA is absent when it
 // is not loaded.
-#define REASAN_HSA_ENTER(name)                                               \
+#define REASAN_HSA_ENTER(name)                                              \
   Initialize();                                                             \
   if (UNLIKELY(!REAL(name))) {                                              \
     INTERCEPT_FUNCTION(name);                                               \
@@ -47,8 +47,8 @@ using namespace __reasan;
   }
 
 // Passthrough to the real version if initialization was unsuccessful.
-#define REASAN_HSA_FORWARD(name, ...)                         \
-  REASAN_HSA_ENTER(name);                                     \
+#define REASAN_HSA_FORWARD(name, ...)                        \
+  REASAN_HSA_ENTER(name);                                    \
   if (UNLIKELY(!Offload::Get().Ready() || !PlatformReady())) \
     return REAL(name)(__VA_ARGS__);
 
@@ -121,7 +121,7 @@ INTERCEPTOR(hsa_status_t, hsa_executable_load_agent_code_object,
             hsa_code_object_reader_t Reader, const char* Options,
             hsa_loaded_code_object_t* Loaded) {
   REASAN_HSA_FORWARD(hsa_executable_load_agent_code_object, Executable, Agent,
-                    Reader, Options, Loaded);
+                     Reader, Options, Loaded);
 
   // The runtime does not support the necessary 1.04 loader extension. Loads the
   // executable normally outside the checked VA range.
@@ -333,7 +333,8 @@ INTERCEPTOR(hsa_status_t, hsa_memory_free, void* Ptr) {
 
 INTERCEPTOR(hsa_status_t, hsa_amd_agents_allow_access, uint32_t NumAgents,
             const hsa_agent_t* Agents, const uint32_t* Flags, const void* Ptr) {
-  REASAN_HSA_FORWARD(hsa_amd_agents_allow_access, NumAgents, Agents, Flags, Ptr);
+  REASAN_HSA_FORWARD(hsa_amd_agents_allow_access, NumAgents, Agents, Flags,
+                     Ptr);
 
   // ROCr rejects an empty agent list and a non-null reserved flags pointer.
   if (!NumAgents || !Agents || Flags || !Ptr)
@@ -368,7 +369,7 @@ INTERCEPTOR(hsa_status_t, hsa_amd_pointer_info, const void* Ptr,
             hsa_amd_pointer_info_t* Info, void* (*Alloc)(size_t),
             uint32_t* NumAgents, hsa_agent_t** Accessible) {
   REASAN_HSA_FORWARD(hsa_amd_pointer_info, Ptr, Info, Alloc, NumAgents,
-                    Accessible);
+                     Accessible);
 
   // The runtime keeps track of virtual memory allocations. These must be
   // modified to appear as if they came from a standard allocation.

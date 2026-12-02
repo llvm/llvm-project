@@ -7,7 +7,8 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Device report path. Checks are emitted by the RegionEncodedAddressSanitizer pass.
+/// Device report path. Checks are emitted by the RegionEncodedAddressSanitizer
+/// pass.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -75,18 +76,18 @@ template <bool Abort>
 }
 
 // The return address is the faulting access, so these must stay real calls.
-#define REASAN_HANDLER(Name, Kind, IsWrite)                                   \
+#define REASAN_HANDLER(Name, Kind, IsWrite)                                  \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE                                   \
       [[gnu::cold, gnu::noinline, gnu::noreturn]] void                       \
-      __reasan_report_##Name(void* Addr, uint64_t AccessSize, uint64_t Base,  \
-                            uint64_t Size) {                                 \
+      __reasan_report_##Name(void* Addr, uint64_t AccessSize, uint64_t Base, \
+                             uint64_t Size) {                                \
     Send<true>(reinterpret_cast<uintptr_t>(Addr), AccessSize, IsWrite,       \
                GET_CALLER_PC(), Kind, Base, Size);                           \
     __gpu_exit();                                                            \
   }                                                                          \
   extern "C" SANITIZER_INTERFACE_ATTRIBUTE [[gnu::cold, gnu::noinline]] void \
-  __reasan_report_##Name##_noabort(void* Addr, uint64_t AccessSize,           \
-                                  uint64_t Base, uint64_t Size) {            \
+  __reasan_report_##Name##_noabort(void* Addr, uint64_t AccessSize,          \
+                                   uint64_t Base, uint64_t Size) {           \
     Send<false>(reinterpret_cast<uintptr_t>(Addr), AccessSize, IsWrite,      \
                 GET_CALLER_PC(), Kind, Base, Size);                          \
   }
