@@ -1698,3 +1698,31 @@ define i32 @neg_separate_truncs_i32_upper_bits(i64 %x) {
   %result = or i32 %field.hi, %field.lo
   ret i32 %result
 }
+
+declare i32 @get.i32()
+
+; The nsw inference goes through ComputeMaxSignificantBits, which must take
+; instruction info like !range metadata into account.
+define i8 @trunc_nsw_from_load_range_metadata(ptr %p) {
+; CHECK-LABEL: @trunc_nsw_from_load_range_metadata(
+; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[P:%.*]], align 4, !range [[RNG0:![0-9]+]]
+; CHECK-NEXT:    [[T:%.*]] = trunc nuw i32 [[X]] to i8
+; CHECK-NEXT:    ret i8 [[T]]
+;
+  %x = load i32, ptr %p, align 4, !range !0
+  %t = trunc i32 %x to i8
+  ret i8 %t
+}
+
+define i8 @trunc_nsw_from_call_range_metadata() {
+; CHECK-LABEL: @trunc_nsw_from_call_range_metadata(
+; CHECK-NEXT:    [[X:%.*]] = call i32 @get.i32(), !range [[RNG0]]
+; CHECK-NEXT:    [[T:%.*]] = trunc nuw i32 [[X]] to i8
+; CHECK-NEXT:    ret i8 [[T]]
+;
+  %x = call i32 @get.i32(), !range !0
+  %t = trunc i32 %x to i8
+  ret i8 %t
+}
+
+!0 = !{i32 0, i32 128}
