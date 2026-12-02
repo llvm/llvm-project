@@ -48,26 +48,6 @@ class DSLLocation:
 # ===----------------------------------------------------------------------===
 
 
-def _is_plugin_decorator(attr: Any) -> bool:
-    """Whether a class attribute was installed for a decorator plugin."""
-    return getattr(getattr(attr, "__func__", attr), "_plugin_decorator", False)
-
-
-class _RemovedDecorator:
-    """Hides a parent's decorator that the record of a subclass does not list."""
-
-    _plugin_decorator = True
-
-    def __init__(self, name: str) -> None:
-        self.name = name
-
-    def __get__(self, obj: Any, objtype: Any = None) -> Any:
-        raise AttributeError(
-            f"`{(objtype or type(obj)).__name__}` has no `@{self.name}` "
-            "decorator: its `plugins` record does not list one"
-        )
-
-
 class BaseDSL:
     """A DSL's decorator lifecycle and dialect-independent tracing services."""
 
@@ -75,12 +55,10 @@ class BaseDSL:
     _name_mangling_prefix: ClassVar[str] = ""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Install the decorators of the record of this class.
+        """Install the decorators of the ``plugins`` record of this class.
 
-        A record defined on a subclass replaces the parent's. A subclass
-        without its own record inherits the nearest record of its parents. A
-        parent's decorator the record does not list is removed from the
-        subclass. To add to the parent's set, list it:
+        A subclass without its own record inherits its parent's. A record on a
+        subclass lists every decorator of its parents; to add one:
         ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
         The new record names the type ops and the compiler again to keep them.
         """
@@ -92,35 +70,33 @@ class BaseDSL:
                 f"`{type(record).__name__}`: write "
                 "`plugins = PluginSet(decorators=[func.Jit()])`"
             )
-        parents = cls.__mro__[1:]
-
-        def inherited(name: str) -> Any:
-            return next((k.__dict__[name] for k in parents if name in k.__dict__), None)
-
-        listed = {plugin.decorator_name: plugin for plugin in record.decorators}
-        for name, plugin in listed.items():
+        cls._check_inherited_decorators()
+        for plugin in record.decorators:
+            name = plugin.decorator_name
             if hasattr(BaseDSL, name) or name == "_dsl":
                 raise DSLRuntimeError(
                     f"`{type(plugin).__name__}` adds a decorator `@{name}`, but "
                     f"`{name}` is already a `BaseDSL` attribute; pick another "
                     "`decorator_name`"
                 )
-            attr = inherited(name)
-            if name in cls.__dict__ or not (attr is None or _is_plugin_decorator(attr)):
-                continue  # a hand-written decorator is kept
-            setattr(cls, name, cls.make_decorator(name))
-        for parent in parents:
-            replaced = parent.__dict__.get("plugins")
-            for plugin in (
-                replaced.decorators if isinstance(replaced, PluginSet) else ()
-            ):
+            if not hasattr(cls, name):  # an existing decorator is kept
+                setattr(cls, name, cls.make_decorator(name))
+
+    @classmethod
+    def _check_inherited_decorators(cls) -> None:
+        """Reject a ``plugins`` record that drops a decorator of a parent."""
+        for parent in cls.__mro__[1:]:
+            inherited = parent.__dict__.get("plugins")
+            if not isinstance(inherited, PluginSet):
+                continue
+            for plugin in inherited.decorators:
                 name = plugin.decorator_name
-                if (
-                    name not in listed
-                    and name not in cls.__dict__
-                    and _is_plugin_decorator(inherited(name))
-                ):
-                    setattr(cls, name, _RemovedDecorator(name))
+                if cls.plugins.decorator(name) is None:
+                    raise DSLRuntimeError(
+                        f"`{cls.__name__}.plugins` does not list `@{name}` of "
+                        f"`{parent.__name__}`: write `plugins = PluginSet("
+                        f"decorators=[*{parent.__name__}.plugins.decorators, ...])`"
+                    )
 
     def __init__(self, *, name: str | None = None) -> None:
         """``name`` prefixes the environment switches (``<NAME>_PRINT_IR``); by
@@ -151,9 +127,9 @@ class BaseDSL:
     # Decorator Lifecycle
     # ===------------------------------------------------------------------===
 
-    @staticmethod
+    @classmethod
     def jit_runner(
-        cls: type["BaseDSL"],
+        cls,
         kind: str,
         location: DSLLocation,
         *decorator_args: Any,
@@ -208,22 +184,10 @@ class BaseDSL:
 
         def decorator(dsl_cls: type["BaseDSL"], *args: Any, **kwargs: Any) -> Any:
             location = dsl_cls.get_location_from_frame(inspect.currentframe().f_back)
-            return dsl_cls.jit_runner(dsl_cls, kind, location, *args, **kwargs)
+            return dsl_cls.jit_runner(kind, location, *args, **kwargs)
 
         decorator.__name__ = kind
-        decorator._plugin_decorator = True
         return classmethod(decorator)
-
-    @classmethod
-    def _decorator_plugin(cls, kind: str) -> DecoratorPlugin | None:
-        """Find a decorator in the class records before an instance exists."""
-        for klass in cls.__mro__:
-            record = klass.__dict__.get("plugins")
-            if isinstance(record, PluginSet):
-                plugin = record.decorator(kind)
-                if plugin is not None:
-                    return plugin
-        return None
 
     @classmethod
     def _dispatch_decorated(cls, func: Any, *args: Any, **kwargs: Any) -> Any:
@@ -233,15 +197,11 @@ class BaseDSL:
         kind = func._decorator_kind
         plugin = dsl.plugins.decorator(kind)
         if plugin is None:
-            installed = cls._decorator_plugin(kind)
-            plugin_name = (
-                "DecoratorPlugin" if installed is None else type(installed).__name__
-            )
             raise DSLUserCodeError(
                 DiagId.CALL_PLUGIN_REQUIRED,
                 name=f"@{kind}",
-                plugin=f"the `{plugin_name}` plugin",
-                fix=f"plugins = PluginSet(decorators=[{plugin_name}()])",
+                plugin=f"a decorator plugin named `{kind}`",
+                fix=f"List it in `{cls.__name__}.plugins`.",
             )
         if in_trace():
             return plugin.launch(dsl, func, *args, **kwargs)

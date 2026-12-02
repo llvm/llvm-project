@@ -5,14 +5,22 @@
 
 """The plugin record of a DSL class and the decorators it installs."""
 
-from mlir.dsl import BaseDSL, DecoratorPlugin, DSLRuntimeError, PluginSet
+import inspect
+
+from mlir.dsl import (
+    BaseDSL,
+    DecoratorPlugin,
+    DSLRuntimeError,
+    DSLUserCodeError,
+    PluginSet,
+)
 from mlir.dsl.plugins.decorators.jit import func
 
 
 def expect_error(label, fn):
     try:
         fn()
-    except (DSLRuntimeError, AttributeError) as exc:
+    except (DSLRuntimeError, DSLUserCodeError) as exc:
         print(f"{label} {type(exc).__name__}: {exc}")
     else:
         raise AssertionError(f"{label}: expected an error")
@@ -139,18 +147,17 @@ class InheritDSL(ParentDSL):
     pass
 
 
-# A record on a subclass replaces the parent's: `jit` is not listed.
-class ReplaceDSL(ParentDSL):
-    plugins = PluginSet(decorators=[Kernel()])
-
-
 # Listing the parent's decorators adds to them.
 class AddDSL(ParentDSL):
     plugins = PluginSet(decorators=[*ParentDSL.plugins.decorators, Kernel()])
 
 
-class RelistDSL(ReplaceDSL):
-    plugins = PluginSet(decorators=[func.Jit()])
+class KernelDSL(BaseDSL):
+    plugins = PluginSet(decorators=[Kernel()])
+
+
+class BothDSL(ParentDSL, KernelDSL):
+    plugins = PluginSet(decorators=[func.Jit(), Kernel()])
 
 
 def decorators(cls):
@@ -160,30 +167,31 @@ def decorators(cls):
     return f"{cls.__name__}: {' '.join(names)}"
 
 
-class KernelDSL(BaseDSL):
-    plugins = PluginSet(decorators=[Kernel()])
+# A record cannot drop a decorator of a parent.
+def dropped():
+    class DropDSL(ParentDSL):
+        plugins = PluginSet(decorators=[Kernel()])
 
 
-# Without a record, the nearest record of the parents decides.
-class FirstParentDSL(ParentDSL, KernelDSL):
-    pass
+# Without a record the first parent's is used, and it drops `kernel`.
+def first_parent():
+    class FirstParentDSL(ParentDSL, KernelDSL):
+        pass
 
 
-for cls in (ParentDSL, InheritDSL, ReplaceDSL, AddDSL, RelistDSL, FirstParentDSL):
+for cls in (ParentDSL, InheritDSL, AddDSL, BothDSL):
     print(decorators(cls))
-expect_error("REPLACED", lambda: ReplaceDSL.jit)
-expect_error("FIRST_PARENT", lambda: FirstParentDSL.kernel)
+expect_error("DROPPED", dropped)
+expect_error("FIRST_PARENT", first_parent)
 # CHECK: ParentDSL: jit
 # CHECK-NEXT: InheritDSL: jit
-# CHECK-NEXT: ReplaceDSL: kernel
 # CHECK-NEXT: AddDSL: jit kernel
-# CHECK-NEXT: RelistDSL: jit
-# CHECK-NEXT: FirstParentDSL: jit
-# CHECK-NEXT: REPLACED AttributeError: `ReplaceDSL` has no `@jit` decorator: its `plugins` record does not list one
-# CHECK-NEXT: FIRST_PARENT AttributeError: `FirstParentDSL` has no `@kernel` decorator: its `plugins` record does not list one
+# CHECK-NEXT: BothDSL: jit kernel
+# CHECK-NEXT: DROPPED DSLRuntimeError: `DropDSL.plugins` does not list `@jit` of `ParentDSL`: write `plugins = PluginSet(decorators=[*ParentDSL.plugins.decorators, ...])`
+# CHECK-NEXT: FIRST_PARENT DSLRuntimeError: `FirstParentDSL.plugins` does not list `@kernel` of `KernelDSL`: write `plugins = PluginSet(decorators=[*KernelDSL.plugins.decorators, ...])`
 
 
-# A decorator a class defines itself is not a plugin's: it is never removed.
+# A decorator a class defines itself is kept.
 class OwnDSL(ParentDSL):
     plugins = PluginSet(decorators=[func.Jit()])
 
@@ -192,14 +200,21 @@ class OwnDSL(ParentDSL):
         return "own"
 
 
-class OwnChildDSL(OwnDSL):
-    plugins = PluginSet(decorators=[Kernel()])
-
-
-# The additive spelling keeps a hand-written decorator of the parent.
 class OwnAddDSL(OwnDSL):
     plugins = PluginSet(decorators=[*OwnDSL.plugins.decorators, Kernel()])
 
 
-print("OWN", OwnChildDSL.jit(None), OwnAddDSL.jit(None), hasattr(OwnAddDSL, "kernel"))
+print("OWN", OwnDSL.jit(None), OwnAddDSL.jit(None), hasattr(OwnAddDSL, "kernel"))
 # CHECK: OWN own own True
+
+
+# A hand-written decorator needs its plugin in the record.
+class HandWrittenDSL(BaseDSL):
+    @classmethod
+    def custom(cls, fn):
+        location = cls.get_location_from_frame(inspect.currentframe())
+        return cls.jit_runner("custom", location, fn)
+
+
+expect_error("NO_PLUGIN", HandWrittenDSL.custom(lambda: None))
+# CHECK: NO_PLUGIN DSLUserCodeError: @custom needs a decorator plugin named `custom`. List it in `HandWrittenDSL.plugins`.

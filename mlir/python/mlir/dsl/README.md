@@ -1,4 +1,4 @@
-# mlir-dsl
+# mlir.dsl
 
 `mlir.dsl` provides the decorator lifecycle and tracing services for Python
 DSLs that build MLIR. A `BaseDSL` subclass names the decorators it provides
@@ -117,6 +117,6 @@ module {
 Every call traces and compiles again. The core owns no pass: the DSL lists what
 lowers the ops its plugins emit.
 
-Enable `MLIR_ENABLE_BINDINGS_PYTHON` and `MLIR_ENABLE_PYTHON_DSL` when building
-MLIR, then run `check-mlir-dsl` to exercise the tests. The execution test also
-needs `MLIR_ENABLE_EXECUTION_ENGINE`.
+The package is part of the Python bindings (`MLIR_ENABLE_BINDINGS_PYTHON`);
+its tests are in `mlir/test/python/dsl`. The execution test also needs
+`MLIR_ENABLE_EXECUTION_ENGINE`.
