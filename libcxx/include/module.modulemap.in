@@ -2466,6 +2466,9 @@ module std {
         module mismatch {
           header "__pstl/backends/statpart/mismatch.h"
         }
+        module remove_if {
+          header "__pstl/backends/statpart/remove_if.h"
+        }
         module reverse {
           header "__pstl/backends/statpart/reverse.h"
         }
