@@ -36,15 +36,15 @@ LLVMInitializeLoongArchTarget() {
   RegisterTargetMachine<LoongArchTargetMachine> X(getTheLoongArch32Target());
   RegisterTargetMachine<LoongArchTargetMachine> Y(getTheLoongArch64Target());
   auto *PR = PassRegistry::getPassRegistry();
-  initializeLoongArchDeadRegisterDefinitionsPass(*PR);
-  initializeLoongArchMemoryBarrierOptPass(*PR);
-  initializeLoongArchMergeBaseOffsetOptPass(*PR);
+  initializeLoongArchDeadRegisterDefinitionsLegacyPass(*PR);
+  initializeLoongArchMemoryBarrierOptLegacyPass(*PR);
+  initializeLoongArchMergeBaseOffsetLegacyPass(*PR);
   initializeLoongArchOptWInstrsLegacyPass(*PR);
   initializeLoongArchPreRAExpandPseudoLegacyPass(*PR);
-  initializeLoongArchExpandPseudoPass(*PR);
+  initializeLoongArchExpandPseudoLegacyPass(*PR);
   initializeLoongArchDAGToDAGISelLegacyPass(*PR);
-  initializeLoongArchExpandAtomicPseudoPass(*PR);
-  initializeLoongArchLateBranchOptPass(*PR);
+  initializeLoongArchExpandAtomicPseudoLegacyPass(*PR);
+  initializeLoongArchLateBranchOptLegacyPass(*PR);
 }
 
 cl::opt<bool> EnableLoongArchDeadRegisterElimination(
@@ -205,13 +205,13 @@ LoongArchTargetMachine::getTargetTransformInfo(const Function &F) const {
 void LoongArchPassConfig::addPreEmitPass() { addPass(&BranchRelaxationPassID); }
 
 void LoongArchPassConfig::addPreEmitPass2() {
-  addPass(createLoongArchExpandPseudoPass());
+  addPass(createLoongArchExpandPseudoLegacyPass());
   // Schedule the expansion of AtomicPseudos at the last possible moment,
   // avoiding the possibility for other passes to break the requirements for
   // forward progress in the LL/SC block.
-  addPass(createLoongArchExpandAtomicPseudoPass());
+  addPass(createLoongArchExpandAtomicPseudoLegacyPass());
   if (TM->getOptLevel() != CodeGenOptLevel::None)
-    addPass(createLoongArchMemoryBarrierOptPass());
+    addPass(createLoongArchMemoryBarrierOptLegacyPass());
 }
 
 void LoongArchPassConfig::addMachineSSAOptimization() {
@@ -225,7 +225,7 @@ void LoongArchPassConfig::addMachineSSAOptimization() {
 void LoongArchPassConfig::addPreRegAlloc() {
   addPass(createLoongArchPreRAExpandPseudoLegacyPass());
   if (TM->getOptLevel() != CodeGenOptLevel::None && EnableMergeBaseOffset)
-    addPass(createLoongArchMergeBaseOffsetOptPass());
+    addPass(createLoongArchMergeBaseOffsetLegacyPass());
 }
 
 bool LoongArchPassConfig::addILPOpts() {
@@ -238,19 +238,19 @@ bool LoongArchPassConfig::addILPOpts() {
 void LoongArchPassConfig::addRegAssignAndRewriteFast() {
   if (TM->getOptLevel() != CodeGenOptLevel::None &&
       EnableLoongArchDeadRegisterElimination)
-    addPass(createLoongArchDeadRegisterDefinitionsPass());
+    addPass(createLoongArchDeadRegisterDefinitionsLegacyPass());
   TargetPassConfig::addRegAssignAndRewriteFast();
 }
 
 void LoongArchPassConfig::addRegAssignAndRewriteOptimized() {
   if (TM->getOptLevel() != CodeGenOptLevel::None &&
       EnableLoongArchDeadRegisterElimination)
-    addPass(createLoongArchDeadRegisterDefinitionsPass());
+    addPass(createLoongArchDeadRegisterDefinitionsLegacyPass());
   TargetPassConfig::addRegAssignAndRewriteOptimized();
 }
 
 void LoongArchPassConfig::addMachineLateOptimization() {
   if (TM->getOptLevel() != CodeGenOptLevel::None)
-    addPass(createLoongArchLateBranchOptPass());
+    addPass(createLoongArchLateBranchOptLegacyPass());
   TargetPassConfig::addMachineLateOptimization();
 }
