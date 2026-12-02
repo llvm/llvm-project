@@ -98,7 +98,8 @@ public:
     return false;
   }
 
-  uint32_t parseSectionFlags(StringRef FlagStr, bool &Passive, bool &Group) {
+  uint32_t parseSectionFlags(StringRef FlagStr, bool &Passive, bool &Group,
+                             bool &Exclude) {
     uint32_t flags = 0;
     for (char C : FlagStr) {
       switch (C) {
@@ -116,6 +117,9 @@ public:
         break;
       case 'R':
         flags |= wasm::WASM_SEG_FLAG_RETAIN;
+        break;
+      case 'e':
+        Exclude = true;
         break;
       default:
         return -1U;
@@ -173,10 +177,19 @@ public:
     // Update section flags if present in this .section directive
     bool Passive = false;
     bool Group = false;
-    uint32_t Flags =
-        parseSectionFlags(getTok().getStringContents(), Passive, Group);
+    bool Exclude = false;
+    uint32_t Flags = parseSectionFlags(getTok().getStringContents(), Passive,
+                                       Group, Exclude);
     if (Flags == -1U)
       return TokError("unknown flag");
+    // Excluded sections are always custom sections, whatever their name, so
+    // flags that only apply to data segments make no sense with them.
+    if (Exclude) {
+      if (Passive ||
+          (Flags & (wasm::WASM_SEG_FLAG_TLS | wasm::WASM_SEG_FLAG_STRINGS)))
+        return TokError("'e' cannot be combined with 'p', 'S' or 'T'");
+      Kind = SectionKind::getExclude();
+    }
 
     Lex();
 
@@ -198,6 +211,9 @@ public:
       Parser->Error(loc, "changed section flags for " + Name +
                              ", expected: 0x" +
                              utohexstr(WS->getSegmentFlags()));
+    if (WS->isExcluded() != Exclude)
+      Parser->Error(loc, "changed section flags for " + Name +
+                             ": 'e' must be used consistently");
 
     if (Passive) {
       if (!WS->isWasmData())

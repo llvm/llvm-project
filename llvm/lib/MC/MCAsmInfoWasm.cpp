@@ -69,6 +69,8 @@ static void printSwitchToSection(const MCAsmInfo &MAI, const MCSection &Section,
     OS << 'T';
   if (SegmentFlags & wasm::WASM_SEG_FLAG_RETAIN)
     OS << 'R';
+  if (Sec.isExcluded())
+    OS << 'e';
 
   OS << '"';
 

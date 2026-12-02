@@ -306,6 +306,17 @@ void WasmWriter::writeSectionContent(raw_ostream &OS,
     SubSection.done();
   }
 
+  // CUSTOM_SECTION_INFO subsection
+  if (Section.CustomSectionInfos.size()) {
+    writeUint8(OS, wasm::WASM_CUSTOM_SECTION_INFO);
+    encodeULEB128(Section.CustomSectionInfos.size(), SubSection.getStream());
+    for (const WasmYAML::CustomSectionInfo &Info : Section.CustomSectionInfos) {
+      encodeULEB128(Info.Index, SubSection.getStream());
+      encodeULEB128(Info.Flags, SubSection.getStream());
+    }
+    SubSection.done();
+  }
+
   // TARGET_ARCH subsection
   if (!Section.TargetArch.empty()) {
     writeUint8(OS, wasm::WASM_TARGET_ARCH);
