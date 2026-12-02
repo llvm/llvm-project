@@ -556,8 +556,9 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
   if (Step->getAPInt().abs() != AllocSize)
     return false;
 
-  // An access narrower than the step is strided and may be reordered across
-  // lanes, e.g. by interleave groups, so rule out conflicts in both directions.
+  // An access narrower than the step leaves gaps other accesses can fill as an
+  // interleave group, which may reorder it w.r.t. the other access. Rule out
+  // conflicts in both directions.
   // For example:
   //   %l.1 = load i32, ptr %A + 8 * i + 4
   //   store i64 %v, ptr %C + 8 * i
@@ -566,9 +567,9 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
   // before the store. If %A == %C, the store and %l.0 overlap at distance 0,
   // which is safe in the original order and not caught by a single-direction
   // diff check.
-  bool MayReorderLanes = SrcSize != SinkSize;
+  bool NeedsBidirectionalCheck = SrcSize != SinkSize;
   // When counting down, the dependence distance needs to be swapped.
-  if (!MayReorderLanes && Step->getValue()->isNegative())
+  if (!NeedsBidirectionalCheck && Step->getValue()->isNegative())
     std::swap(SinkStart, SrcStart);
 
   const SCEV *SinkStartInt = SE->getPtrToAddrExpr(SinkStart);
@@ -603,15 +604,15 @@ bool RuntimePointerChecking::tryToCreateDiffCheck(
                     << "SrcStart: " << *SrcStartInt << '\n'
                     << "SinkStartInt: " << *SinkStartInt << '\n');
   bool NeedsFreeze = Src->NeedsFreeze || Sink->NeedsFreeze;
-  if (!MayReorderLanes) {
+  if (!NeedsBidirectionalCheck) {
     DiffChecks.emplace_back(SrcStartInt, SinkStartInt, AllocSize, NeedsFreeze);
     return true;
   }
 
-  // If lanes may be reordered, check for overlap in both directions. Let D =
-  // SinkStart - SrcStart. The accesses in either direction overlap only if -Lo
-  // < D < Hi, with Lo/Hi = (VF * IC - 1) * AllocSize + SinkSize/SrcSize. To
-  // directly re-use the existing codegen, we shift the size adjustment to the
+  // If needed, check for overlap in both directions. Let D = SinkStart -
+  // SrcStart. The accesses in either direction overlap only if -Lo < D < Hi,
+  // with Lo/Hi = (VF * IC - 1) * AllocSize + SinkSize/SrcSize. To directly
+  // re-use the existing codegen, we shift the size adjustment to the
   // SinkStart/SrcStart value and generate this as D - SinkSize/SrcSize < (VF *
   // IC) * AllocSize.
   auto Shift = [&](const SCEV *Start, unsigned Size) {
