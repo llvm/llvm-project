@@ -478,8 +478,7 @@ RISCVInstructionSelector::selectVSplatImmHelper(
 
 InstructionSelector::ComplexRendererFns
 RISCVInstructionSelector::selectVSplatSimm5(MachineOperand &Root) const {
-  return selectVSplatImmHelper(Root,
-                               [](int64_t Imm) { return isInt<5>(Imm); });
+  return selectVSplatImmHelper(Root, [](int64_t Imm) { return isInt<5>(Imm); });
 }
 
 InstructionSelector::ComplexRendererFns
