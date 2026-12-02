@@ -1863,8 +1863,11 @@ static void convertDenormalFPEnvAttribute(LLVMFuncOp func,
   llvm::DenormalMode FloatMode(
       convertDenormalModeKindToLLVM(denormalFpEnv->getFloatOutputMode()),
       convertDenormalModeKindToLLVM(denormalFpEnv->getFloatInputMode()));
+  llvm::DenormalMode HalfMode(
+      convertDenormalModeKindToLLVM(denormalFpEnv->getHalfOutputMode()),
+      convertDenormalModeKindToLLVM(denormalFpEnv->getHalfInputMode()));
 
-  llvm::DenormalFPEnv FPEnv(DefaultMode, FloatMode);
+  llvm::DenormalFPEnv FPEnv(DefaultMode, FloatMode, HalfMode);
   Attrs.addDenormalFPEnvAttr(FPEnv);
 }
 
