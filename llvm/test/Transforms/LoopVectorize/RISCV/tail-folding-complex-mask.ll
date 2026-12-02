@@ -354,14 +354,12 @@ define void @remove_common_blend_mask(ptr noalias %dst, ptr noalias %src, ptr no
 ; IF-EVL-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[INDEX]]
 ; IF-EVL-NEXT:    [[VP_OP_LOAD:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 [[TMP1]], <vscale x 4 x i1> splat (i1 true), i32 [[TMP0]])
 ; IF-EVL-NEXT:    [[TMP2:%.*]] = icmp uge <vscale x 4 x i32> [[VP_OP_LOAD]], splat (i32 10)
-; IF-EVL-NEXT:    [[TMP3:%.*]] = icmp ult <vscale x 4 x i32> [[VP_OP_LOAD]], splat (i32 20)
-; IF-EVL-NEXT:    [[TMP4:%.*]] = xor <vscale x 4 x i1> [[TMP3]], splat (i1 true)
+; IF-EVL-NEXT:    [[TMP4:%.*]] = icmp uge <vscale x 4 x i32> [[VP_OP_LOAD]], splat (i32 20)
 ; IF-EVL-NEXT:    [[TMP5:%.*]] = select <vscale x 4 x i1> [[TMP2]], <vscale x 4 x i1> [[TMP4]], <vscale x 4 x i1> zeroinitializer
 ; IF-EVL-NEXT:    [[TMP6:%.*]] = getelementptr i32, ptr [[B]], i64 [[INDEX]]
 ; IF-EVL-NEXT:    [[VP_OP_LOAD1:%.*]] = call <vscale x 4 x i32> @llvm.vp.load.nxv4i32.p0(ptr align 4 [[TMP6]], <vscale x 4 x i1> [[TMP5]], i32 [[TMP0]])
-; IF-EVL-NEXT:    [[TMP7:%.*]] = select <vscale x 4 x i1> [[TMP2]], <vscale x 4 x i1> [[TMP3]], <vscale x 4 x i1> zeroinitializer
 ; IF-EVL-NEXT:    [[TMP8:%.*]] = add <vscale x 4 x i32> [[VP_OP_LOAD]], splat (i32 1)
-; IF-EVL-NEXT:    [[PREDPHI:%.*]] = select <vscale x 4 x i1> [[TMP7]], <vscale x 4 x i32> [[TMP8]], <vscale x 4 x i32> [[VP_OP_LOAD1]]
+; IF-EVL-NEXT:    [[PREDPHI:%.*]] = select <vscale x 4 x i1> [[TMP5]], <vscale x 4 x i32> [[VP_OP_LOAD1]], <vscale x 4 x i32> [[TMP8]]
 ; IF-EVL-NEXT:    [[PREDPHI2:%.*]] = select <vscale x 4 x i1> [[TMP2]], <vscale x 4 x i32> [[PREDPHI]], <vscale x 4 x i32> [[VP_OP_LOAD]]
 ; IF-EVL-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i64 [[INDEX]]
 ; IF-EVL-NEXT:    call void @llvm.vp.store.nxv4i32.p0(<vscale x 4 x i32> [[PREDPHI2]], ptr align 4 [[TMP9]], <vscale x 4 x i1> splat (i1 true), i32 [[TMP0]])
