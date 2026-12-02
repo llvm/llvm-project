@@ -180,8 +180,8 @@ private:
   ValueToValueMapTy &getVM() { return *MCs[CurrentMCID].VM; }
   ValueMaterializer *getMaterializer() { return MCs[CurrentMCID].Materializer; }
 
-  /// Return true if a value that maps to itself does not need to be stored in
-  /// the map.
+  /// Only metadata mapped with module-level changes and materializers look up
+  /// the identity mapping in the map.
   bool skipIdentityEntries() {
     return (Flags & RF_NoModuleLevelChanges) && !getMaterializer();
   }
@@ -443,8 +443,8 @@ Value *Mapper::mapValue(const Value *V) {
   if (!C)
     return nullptr;
 
-  // Constants without operands also map to themselves unless their type is
-  // remapped.
+  // ConstantData cannot refer to other values, so it also maps to itself unless
+  // its type is remapped.
   if (isa<ConstantData>(C) && !TypeMapper && skipIdentityEntries())
     return C;
 
