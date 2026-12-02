@@ -59,6 +59,17 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         OutlineIdentityOperandDeclareModel<fir::DeclareOp>>(*ctx);
 
     fir::StoreOp::attachInterface<StoreLikeModel>(*ctx);
+    fir::ArrayCoorOp::attachInterface<PointerViewModel<fir::ArrayCoorOp>>(*ctx);
+    fir::BoxAddrOp::attachInterface<PointerViewModel<fir::BoxAddrOp>>(*ctx);
+    fir::ConvertOp::attachInterface<PointerViewModel<fir::ConvertOp>>(*ctx);
+    fir::CoordinateOp::attachInterface<PointerViewModel<fir::CoordinateOp>>(
+        *ctx);
+    fir::CreateBoxOp::attachInterface<PointerViewModel<fir::CreateBoxOp>>(*ctx);
+    fir::DeclareOp::attachInterface<PointerViewModel<fir::DeclareOp>>(*ctx);
+    fir::EmboxOp::attachInterface<PointerViewModel<fir::EmboxOp>>(*ctx);
+    fir::ReboxOp::attachInterface<PointerViewModel<fir::ReboxOp>>(*ctx);
+    fir::VolatileCastOp::attachInterface<PointerViewModel<fir::VolatileCastOp>>(
+        *ctx);
     fir::AddrOfOp::attachInterface<AddressOfGlobalModel>(*ctx);
     fir::GlobalOp::attachInterface<GlobalVariableModel>(*ctx);
 
@@ -97,15 +108,18 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
   });
 
   // Register HLFIR operation interfaces
-  registry.addExtension(
-      +[](mlir::MLIRContext *ctx, hlfir::hlfirDialect *dialect) {
-        hlfir::DesignateOp::attachInterface<
-            PartialEntityAccessModel<hlfir::DesignateOp>>(*ctx);
-        hlfir::DeclareOp::attachInterface<
-            PartialEntityAccessModel<hlfir::DeclareOp>>(*ctx);
-        hlfir::DeclareOp::attachInterface<
-            OutlineIdentityOperandDeclareModel<hlfir::DeclareOp>>(*ctx);
-      });
+  registry.addExtension(+[](mlir::MLIRContext *ctx,
+                            hlfir::hlfirDialect *dialect) {
+    hlfir::DesignateOp::attachInterface<
+        PartialEntityAccessModel<hlfir::DesignateOp>>(*ctx);
+    hlfir::DesignateOp::attachInterface<PointerViewModel<hlfir::DesignateOp>>(
+        *ctx);
+    hlfir::DeclareOp::attachInterface<
+        PartialEntityAccessModel<hlfir::DeclareOp>>(*ctx);
+    hlfir::DeclareOp::attachInterface<PointerViewModel<hlfir::DeclareOp>>(*ctx);
+    hlfir::DeclareOp::attachInterface<
+        OutlineIdentityOperandDeclareModel<hlfir::DeclareOp>>(*ctx);
+  });
 
   // Register CUF operation interfaces
   registry.addExtension(+[](mlir::MLIRContext *ctx, cuf::CUFDialect *dialect) {

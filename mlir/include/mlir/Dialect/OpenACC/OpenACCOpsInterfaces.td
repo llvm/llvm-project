@@ -189,6 +189,23 @@ def OutlineIdentityOperandOpInterface
   ];
 }
 
+def PointerViewOpInterface : OpInterface<"PointerViewOpInterface"> {
+  let cppNamespace = "::mlir::acc";
+
+  let description = [{
+    An operation whose result addresses the same storage as another SSA
+    value. `getViewSource` returns that value for a given result.
+  }];
+
+  let methods = [
+    InterfaceMethod<[{
+        Return the value that `result` addresses.
+      }],
+      "::mlir::Value", "getViewSource",
+      (ins "::mlir::OpResult":$result)>,
+  ];
+}
+
 def StoreLikeOpInterface : OpInterface<"StoreLikeOpInterface"> {
   let cppNamespace = "::mlir::acc";
 

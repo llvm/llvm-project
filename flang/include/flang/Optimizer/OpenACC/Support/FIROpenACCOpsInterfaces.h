@@ -58,6 +58,17 @@ struct PartialEntityAccessModel<hlfir::DeclareOp>
   bool isCompleteView(mlir::Operation *op) const;
 };
 
+/// `getViewSource` is the operand named by `FortranObjectViewOpInterface`.
+template <typename Op>
+struct PointerViewModel
+    : public mlir::acc::PointerViewOpInterface::ExternalModel<
+          PointerViewModel<Op>, Op> {
+  mlir::Value getViewSource(mlir::Operation *op, mlir::OpResult result) const {
+    return mlir::cast<fir::FortranObjectViewOpInterface>(op).getViewSource(
+        result);
+  }
+};
+
 /// fir.store writes its value operand through its memory operand.
 struct StoreLikeModel
     : public mlir::acc::StoreLikeOpInterface::ExternalModel<StoreLikeModel,
