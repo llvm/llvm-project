@@ -3,7 +3,8 @@
 
 ; File-scope imports of namespaces and modules are described by S_UNAMESPACE,
 ; as MSVC does for a file-scope `using namespace`. Imports in a namespace, using
-; declarations and duplicates are not emitted.
+; declarations and duplicates are not emitted. The include paths of imported
+; modules are listed in an S_ENVBLOCK.
 ;
 ; C++ source, plus imports of a module `Top` and of its submodule `Top.Sub` as
 ; a Swift or Clang modules frontend would describe them:
@@ -19,6 +20,11 @@
 
 ; ASM:      .short  4388                    # Record kind: S_UNAMESPACE
 ; ASM-NEXT: .asciz  "NS"                    # Namespace
+; ASM:      .short  4413                    # Record kind: S_ENVBLOCK
+; ASM-NEXT: .byte   0                       # Reserved
+; ASM-NEXT: .asciz  "include-path.Top"      # Key
+; ASM-NEXT: .asciz  "C:\\modules\\Top"       # Value
+; ASM-NEXT: .byte   0                       # End of fields
 
 ; CHECK:      UsingNamespaceSym {
 ; CHECK-NEXT:   Kind: S_UNAMESPACE (0x1124)
@@ -36,7 +42,15 @@
 ; CHECK-NEXT:   Kind: S_UNAMESPACE (0x1124)
 ; CHECK-NEXT:   Namespace: Top::Sub
 ; CHECK-NEXT: }
+; CHECK-NEXT: EnvBlockSym {
+; CHECK-NEXT:   Kind: S_ENVBLOCK (0x113D)
+; CHECK-NEXT:   Entries [
+; CHECK-NEXT:     include-path.Top
+; CHECK-NEXT:     C:\modules\Top
+; CHECK-NEXT:   ]
+; CHECK-NEXT: }
 ; CHECK-NOT:  S_UNAMESPACE
+; CHECK-NOT:  S_ENVBLOCK
 
 target datalayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-pc-windows-msvc"
@@ -62,7 +76,7 @@ define i32 @main() !dbg !20 {
 !11 = !DINamespace(name: "A", scope: null)
 !12 = !DINamespace(name: "B", scope: !11)
 !13 = !DISubprogram(name: "f", linkageName: "?f@NS@@YAHXZ", scope: !10, file: !1, line: 1, type: !21, flags: DIFlagPrototyped, spFlags: 0)
-!14 = !DIModule(scope: null, name: "Top")
+!14 = !DIModule(scope: null, name: "Top", includePath: "C:\\modules\\Top")
 !15 = !DIModule(scope: !14, name: "Sub")
 !16 = !DINamespace(name: "C", scope: null)
 !20 = distinct !DISubprogram(name: "main", scope: !1, file: !1, line: 8, type: !21, scopeLine: 8, flags: DIFlagPrototyped, spFlags: DISPFlagDefinition, unit: !0)

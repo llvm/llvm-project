@@ -360,6 +360,9 @@ private:
 
   void emitImportedModules();
 
+  /// Emit S_ENVBLOCK records holding the given key/value pairs.
+  void emitEnvBlock(ArrayRef<std::pair<std::string, StringRef>> Fields);
+
   void emitInlineeLinesSubsection();
 
   void emitDebugInfoForThunk(const Function *GV,

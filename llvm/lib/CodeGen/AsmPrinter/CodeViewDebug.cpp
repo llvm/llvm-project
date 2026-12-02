@@ -1009,6 +1009,7 @@ void CodeViewDebug::emitImportedModules() {
   // a C++ `using namespace` directive or a Swift `import`. A module name is the
   // namespace of its declarations, so both are described the same way.
   SmallVector<std::string, 8> Names;
+  SmallVector<std::pair<std::string, StringRef>, 8> IncludePaths;
   StringSet<> Seen;
   for (const DICompileUnit *CU : MMI->getModule()->debug_compile_units()) {
     for (const DIImportedEntity *IE : CU->getImportedEntities()) {
@@ -1023,8 +1024,13 @@ void CodeViewDebug::emitImportedModules() {
           Entity->getName().empty())
         continue;
       std::string Name = getFullyQualifiedName(Entity);
-      if (Seen.insert(Name).second)
-        Names.push_back(std::move(Name));
+      if (!Seen.insert(Name).second)
+        continue;
+      if (const auto *M = dyn_cast<DIModule>(Entity))
+        if (!M->getIncludePath().empty())
+          IncludePaths.emplace_back("include-path." + Name,
+                                    M->getIncludePath());
+      Names.push_back(std::move(Name));
     }
   }
   if (Names.empty())
@@ -1037,7 +1043,53 @@ void CodeViewDebug::emitImportedModules() {
     emitNullTerminatedSymbolName(OS, Name);
     endSymbolRecord(RecordEnd);
   }
+  // CodeView has no field for the include path of a module (the directory of
+  // its module map, for example), so describe it as a key/value pair.
+  emitEnvBlock(IncludePaths);
   endCVSubsection(SymbolsEnd);
+}
+
+void CodeViewDebug::emitEnvBlock(
+    ArrayRef<std::pair<std::string, StringRef>> Fields) {
+  // An S_ENVBLOCK is a reserved byte followed by a list of strings ending with
+  // an empty one, so readers stop at the first empty key or value: skip pairs
+  // that have one. A pair whose fields are capped at MaxFieldLength always fits
+  // in a record; start a new record when the next pair would not.
+  constexpr size_t MaxFieldLength = 0x7E00;
+  constexpr size_t MaxPayloadLength = 0xF000;
+  MCSymbol *RecordEnd = nullptr;
+  size_t PayloadLength = 0;
+  auto EndRecord = [&] {
+    OS.AddComment("End of fields");
+    OS.emitInt8(0);
+    endSymbolRecord(RecordEnd);
+    RecordEnd = nullptr;
+  };
+  auto EmitField = [&](StringRef Comment, StringRef Field) {
+    SmallString<64> Str(Field.take_front(MaxFieldLength));
+    Str.push_back('\0');
+    OS.AddComment(Comment);
+    OS.emitBytes(Str);
+  };
+  for (const auto &[Key, Value] : Fields) {
+    if (Key.empty() || Value.empty())
+      continue;
+    size_t PairLength = std::min(Key.size(), MaxFieldLength) +
+                        std::min(Value.size(), MaxFieldLength) + 2;
+    if (RecordEnd && PayloadLength + PairLength > MaxPayloadLength)
+      EndRecord();
+    if (!RecordEnd) {
+      RecordEnd = beginSymbolRecord(SymbolKind::S_ENVBLOCK);
+      OS.AddComment("Reserved");
+      OS.emitInt8(0);
+      PayloadLength = 1;
+    }
+    EmitField("Key", Key);
+    EmitField("Value", Value);
+    PayloadLength += PairLength;
+  }
+  if (RecordEnd)
+    EndRecord();
 }
 
 void CodeViewDebug::emitInlineeLinesSubsection() {
