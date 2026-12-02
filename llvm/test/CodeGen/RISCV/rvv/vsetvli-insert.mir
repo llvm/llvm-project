@@ -649,13 +649,13 @@ body: |
   ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gpr = COPY $x12
   ; CHECK-NEXT:   dead $x0 = PseudoVSETIVLI 8, 209 /* e32, m2, ta, ma */, implicit-def $vl, implicit-def $vtype
   ; CHECK-NEXT:   $v8m2 = PseudoVMV_V_I_M2 undef $v8m2, 0, 8 /* vl */, 5 /* e32 */, 0 /* tu, mu */, implicit $vl, implicit $vtype
+  ; CHECK-NEXT:   dead $x0 = PseudoVSETIVLI 8, 200 /* e16, m1, ta, ma */, implicit-def $vl, implicit-def $vtype
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.3(0x40000000)
   ; CHECK-NEXT:   liveins: $v8m2
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   dead $x0 = PseudoVSETVLIX0X0 killed $x0, 200 /* e16, m1, ta, ma */, implicit-def $vl, implicit-def $vtype, implicit $vl
   ; CHECK-NEXT:   $v10 = PseudoVLE8_V_MF2 undef $v10, [[COPY]], 8 /* vl */, 3 /* e8 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
   ; CHECK-NEXT:   early-clobber $v12 = PseudoVSEXT_VF2_M1 undef $v12, $v10, 8 /* vl */, 4 /* e16 */, 3 /* ta, ma */, implicit $vl, implicit $vtype
   ; CHECK-NEXT:   BNE [[COPY2]], $x0, %bb.2

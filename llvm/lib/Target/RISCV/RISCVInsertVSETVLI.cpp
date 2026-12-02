@@ -662,12 +662,12 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
   MachineBasicBlock *UnavailablePred = nullptr;
   VSETVLIInfo AvailableInfo;
   if (RatioOnly) {
-    // A single-block loop can have the same VL on entry and on the backedge,
-    // but different VTYPEs. Try making the backedge's configuration available
-    // in the preheader as well.
-    if (!MBB.isSuccessor(&MBB))
-      return;
+    // A loop header can have the same VL on entry and on the backedge, but
+    // different VTYPEs. Try making the backedge's configuration available in
+    // the preheader as well.
     AvailableInfo = BBInfo.Exit;
+    if (!AvailableInfo.isKnown())
+      return;
   }
 
   for (MachineBasicBlock *P : MBB.predecessors()) {
