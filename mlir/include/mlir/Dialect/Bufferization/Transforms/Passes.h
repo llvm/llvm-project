@@ -47,12 +47,11 @@ void populateBufferizationDeallocLoweringPattern(
 ///
 /// The generated function takes two memrefs of indices and three memrefs of
 /// booleans as arguments:
-///   * The first argument A should contain the result of the
-///     extract_aligned_pointer_as_index operation applied to the memrefs to be
-///     deallocated
-///   * The second argument B should contain the result of the
-///     extract_aligned_pointer_as_index operation applied to the memrefs to be
-///     retained
+///   * The first argument A should contain the allocation ids of the buffers
+///     to be deallocated (for memrefs, the result of the
+///     extract_aligned_pointer_as_index operation)
+///   * The second argument B should contain the allocation ids of the buffers
+///     to be retained
 ///   * The third argument C should contain the conditions as passed directly
 ///     to the deallocation operation.
 ///   * The fourth argument D is used to pass results to the caller. Those
