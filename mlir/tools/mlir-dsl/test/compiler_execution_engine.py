@@ -26,9 +26,6 @@ class ExecDSL(BaseDSL):
         decorators=[func.Jit()],
     )
 
-    def __init__(self):
-        super().__init__(name="EXEC_DSL")
-
     def pipeline(self):
         return [
             "convert-arith-to-llvm",
@@ -158,9 +155,6 @@ print("NO RESULT:", no_result(1))
 class NoPipelineDSL(BaseDSL):
     plugins = ExecDSL.plugins
 
-    def __init__(self):
-        super().__init__(name="EXEC_DSL")
-
 
 class BadPipelineDSL(NoPipelineDSL):
     def pipeline(self):
@@ -183,7 +177,7 @@ def expect_error(label, fn):
     try:
         fn()
     except DSLRuntimeError as exc:
-        print(label, exc.message)
+        print(label, exc)
     else:
         raise AssertionError(f"{label}: expected an error")
 
@@ -194,5 +188,5 @@ expect_error("NO_HOOKS:", lambda: NoCompilerHooksDSL.jit(one)())
 expect_error("NOT_COMPILER:", lambda: PluginSet(compiler=func.Jit()))
 # CHECK: NO_PIPELINE: failed to create the execution engine: the passes of `pipeline()` must lower the module to the LLVM dialect
 # CHECK: BAD_PIPELINE: the pass pipeline `builtin.module(no-such-pass)` failed
-# CHECK: NO_HOOKS: `CompilerPlugin` (compiler) does not implement `compile_and_jit`
+# CHECK: NO_HOOKS: `CompilerPlugin` (a `compiler` plugin) does not implement `compile_and_jit`
 # CHECK: NOT_COMPILER: PluginSet.compiler takes a CompilerPlugin instance

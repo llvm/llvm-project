@@ -21,6 +21,4 @@ class DiagId(Enum):
     TYPE_INT_LITERAL_OUT_OF_RANGE = (
         "The Python integer {value} does not fit in `{type}`"
     )
-    TYPE_RETURN_MISMATCH = (
-        "A traced function returns one DSL scalar or None, got {got}{detail}"
-    )
+    TYPE_RETURN_MISMATCH = "A traced function returns one DSL scalar or None, got {got}"

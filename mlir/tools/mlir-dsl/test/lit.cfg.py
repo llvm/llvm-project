@@ -32,7 +32,24 @@ if not config.enable_bindings_python:
     config.unsupported = True
 
 config.substitutions.append(("%PATH%", config.environment["PATH"]))
-config.substitutions.append(("%PYTHON", config.python_executable))
+
+# Under ASan the interpreter preloads the runtime, as in mlir/test/lit.cfg.py.
+# Only Linux is handled here.
+python_executable = config.python_executable
+if "asan" in config.available_features:
+    if "Linux" in config.host_os:
+        asan_rtlib = subprocess.check_output(
+            [
+                config.host_cxx.strip(),
+                f"-print-file-name=libclang_rt.asan-{config.host_arch}.so",
+            ]
+        )
+        python_executable = (
+            f"env LD_PRELOAD={asan_rtlib.decode('utf-8').strip()} {python_executable}"
+        )
+    else:
+        config.unsupported = True
+config.substitutions.append(("%PYTHON", python_executable))
 
 llvm_config.with_system_environment(["HOME", "INCLUDE", "LIB", "TMP", "TEMP"])
 llvm_config.use_default_substitutions()
@@ -47,7 +64,8 @@ llvm_config.with_environment(
     append_path=True,
 )
 
-# ASan does not play well with the Python interpreter.
+# As in mlir/test/python: do not report what the interpreter leaves allocated
+# at exit.
 config.environment["ASAN_OPTIONS"] = "detect_leaks=0"
 
 

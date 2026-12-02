@@ -1,4 +1,4 @@
-# RUN: env TYPES_DSL_PRINT_IR=1 %PYTHON %s 2>&1 | FileCheck %s
+# RUN: env ARITH_DSL_PRINT_IR=1 EMIT_C_ADD_DSL_PRINT_IR=1 %PYTHON %s 2>&1 | FileCheck %s
 # Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -28,9 +28,6 @@ class ArithDSL(BaseDSL):
     plugins = PluginSet(
         type_ops=UpstreamDialectTypeOps(scalars=arith), decorators=[func.Jit()]
     )
-
-    def __init__(self):
-        super().__init__(name="TYPES_DSL")
 
 
 jit = ArithDSL.jit
@@ -158,8 +155,8 @@ def scale(a: Int32, factor, *, bias: Float32, offset=1):
     return (a * factor + offset) * bias + Float32(a)
 
 
-# A Python value specializes the trace; a positional one is in the symbol.
-# CHECK-LABEL: func.func @scale_3(
+# A Python value specializes the trace and is in the symbol, a default too.
+# CHECK-LABEL: func.func @scale_3_1(
 # CHECK-SAME: %[[A:.+]]: i32, %[[BIAS:.+]]: f32) -> f32
 # CHECK: %[[C3:.+]] = arith.constant 3 : i32
 # CHECK: %[[MUL:.+]] = arith.muli %[[A]], %[[C3]] : i32
@@ -282,9 +279,6 @@ class EmitCAdd(UpstreamDialectTypeOps):
 class EmitCAddDSL(BaseDSL):
     plugins = PluginSet(type_ops=EmitCAdd(scalars=arith), decorators=[func.Jit()])
 
-    def __init__(self):
-        super().__init__(name="TYPES_DSL")
-
 
 @EmitCAddDSL.jit
 def other_add(a: Int32, b: Int32) -> Int32:
@@ -306,9 +300,6 @@ other_add(1, 2)
 
 class NoTypeOpsDSL(BaseDSL):
     plugins = PluginSet(decorators=[func.Jit()])
-
-    def __init__(self):
-        super().__init__(name="TYPES_DSL")
 
 
 class NoScalarsDSL(NoTypeOpsDSL):

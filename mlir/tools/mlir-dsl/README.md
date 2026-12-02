@@ -13,9 +13,6 @@ from mlir.dsl.plugins.decorators.jit import func
 class PrintDSL(BaseDSL):
     plugins = PluginSet(decorators=[func.Jit()])
 
-    def __init__(self):
-        super().__init__(name="PRINT_DSL")
-
 @PrintDSL.jit
 def hello(repetitions):
     for _ in range(repetitions):
@@ -24,12 +21,24 @@ def hello(repetitions):
 hello(2)
 ```
 
-Run with `PRINT_DSL_PRINT_IR=1` to print the verified module. The call traces
-`hello` into a zero-argument `func.func` containing two `gpu.printf`
-operations. The Python argument specializes IR construction. Calls to other
-decorated functions inside the body inline their builders into the active
-trace. No compiler or execution engine is required. Emitting a print operation
-does not execute it.
+The call traces `hello` into a verified module. A DSL is named after its
+class, in upper snake case; the name is the prefix of its environment switches.
+Run with `PRINT_DSL_PRINT_IR=1` to print the module:
+
+```mlir
+module {
+  func.func @hello_2() {
+    gpu.printf "hello\0A"
+    gpu.printf "hello\0A"
+    return
+  }
+}
+```
+
+The Python argument specializes IR construction and is part of the function
+symbol. Calls to other decorated functions inside the body inline their
+builders into the active trace. No compiler or execution engine is required.
+Emitting a print operation does not execute it.
 
 ## Typed scalars
 
@@ -75,9 +84,6 @@ class CpuDSL(BaseDSL):
         decorators=[func.Jit()],
     )
 
-    def __init__(self):
-        super().__init__(name="CPU_DSL")
-
     def pipeline(self):
         return [
             "convert-arith-to-llvm",
@@ -97,12 +103,14 @@ is an `Int32` holding the Python value 13. With `CPU_DSL_PRINT_IR=1` the call
 also prints the traced module:
 
 ```mlir
-func.func @scale_3(%arg0: i32) -> i32 {
-  %c3_i32 = arith.constant 3 : i32
-  %0 = arith.muli %arg0, %c3_i32 : i32
-  %c1_i32 = arith.constant 1 : i32
-  %1 = arith.addi %0, %c1_i32 : i32
-  return %1 : i32
+module {
+  func.func @scale_3(%arg0: i32) -> i32 {
+    %c3_i32 = arith.constant 3 : i32
+    %0 = arith.muli %arg0, %c3_i32 : i32
+    %c1_i32 = arith.constant 1 : i32
+    %1 = arith.addi %0, %c1_i32 : i32
+    return %1 : i32
+  }
 }
 ```
 

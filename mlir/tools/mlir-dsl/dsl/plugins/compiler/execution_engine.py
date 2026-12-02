@@ -26,9 +26,7 @@ class Compiler(CompilerPlugin):
             pm = passmanager.PassManager.parse(pipeline, context=module.context)
             pm.run(module.operation)
         except (ValueError, ir.MLIRError) as e:
-            raise DSLRuntimeError(
-                f"the pass pipeline `{pipeline}` failed", cause=e
-            ) from e
+            raise DSLRuntimeError(f"the pass pipeline `{pipeline}` failed") from e
         return module
 
     def jit(self, module: ir.Module) -> Any:
@@ -40,8 +38,7 @@ class Compiler(CompilerPlugin):
         except RuntimeError as e:
             raise DSLRuntimeError(
                 "failed to create the execution engine: the passes of "
-                "`pipeline()` must lower the module to the LLVM dialect",
-                cause=e,
+                "`pipeline()` must lower the module to the LLVM dialect"
             ) from e
 
     def compile_and_jit(self, module: ir.Module, pipeline: str) -> Any:
