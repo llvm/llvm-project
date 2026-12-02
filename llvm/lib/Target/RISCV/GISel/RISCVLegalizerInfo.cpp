@@ -920,10 +920,10 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   };
 
   getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
-      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                   InsertVectorEltPred, typeIs(2, sXLen)))
-      .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
-                   typeIs(2, sXLen)));
+      .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                    InsertVectorEltPred, typeIs(2, sXLen)))
+      .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
+                    typeIs(2, sXLen)));
 
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_W_SIDE_EFFECTS})
       .alwaysLegal();
@@ -1719,6 +1719,60 @@ bool RISCVLegalizerInfo::legalizeBitreverse(MachineInstr &MI,
   return true;
 }
 
+bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
+                                                 MachineIRBuilder &MIB) const {
+  Register Dst = MI.getOperand(0).getReg();
+  Register Src = MI.getOperand(1).getReg();
+  Register Elt = MI.getOperand(2).getReg();
+  Register Idx = MI.getOperand(3).getReg();
+  MachineRegisterInfo &MRI = *MIB.getMRI();
+  LLT VecTy = MRI.getType(Dst);
+
+  // Scalar moves only operate on a single vector register. Build them with
+  // LMUL <= 1 here so instruction selection does not depend on an optional
+  // post-legalizer combine, including at -O0.
+  LLT MoveTy = VecTy;
+  if (TypeSize::isKnownGT(VecTy.getSizeInBits(),
+                          getLMUL1Ty(VecTy).getSizeInBits()))
+    MoveTy = getLMUL1Ty(VecTy);
+  bool NeedSubvector = MoveTy != VecTy;
+
+  auto [Mask, VL] = buildDefaultVLOps(VecTy, MIB, MRI);
+
+  // TODO: i64 in rv32.
+  if (auto IdxConst = getIConstantVRegValWithLookThrough(Idx, MRI);
+      IdxConst && IdxConst->Value.isZero()) {
+    Register Passthru = Src;
+    if (NeedSubvector)
+      Passthru = MIB.buildExtractSubvector(MoveTy, Src, 0).getReg(0);
+    Register MoveDst =
+        NeedSubvector ? MRI.createGenericVirtualRegister(MoveTy) : Dst;
+    MIB.buildInstr(RISCV::G_VMV_S_VL, {MoveDst}, {Passthru, Elt, VL});
+    // Preserve the original vector outside the first register.
+    if (NeedSubvector)
+      MIB.buildInsertSubvector(Dst, Src, MoveDst, 0);
+    MI.eraseFromParent();
+    return true;
+  }
+
+  auto Move = MIB.buildInstr(RISCV::G_VMV_S_VL, {MoveTy},
+                             {MIB.buildUndef(MoveTy), Elt, VL});
+  Register InsertVec = Move.getReg(0);
+  if (NeedSubvector)
+    InsertVec = MIB.buildInsertSubvector(VecTy, MIB.buildUndef(VecTy), Move, 0)
+                    .getReg(0);
+
+  // With VL = Idx + 1, slideup only copies element zero of InsertVec. Keep
+  // the full destination vector type and preserve all other source elements.
+  auto InsertVL = MIB.buildAdd(iXLen, Idx, MIB.buildConstant(iXLen, 1));
+  MIB.buildInstr(RISCV::G_VSLIDEUP_VL, {Dst},
+                 {Src, InsertVec, Idx, Mask, InsertVL})
+      .addImm(RISCVVType::TAIL_UNDISTURBED_MASK_UNDISTURBED);
+
+  MI.eraseFromParent();
+  return true;
+}
+
 static unsigned getRISCVWOpcode(unsigned Opcode) {
   switch (Opcode) {
   default:
@@ -2032,6 +2086,8 @@ bool RISCVLegalizerInfo::legalizeCustom(
   case TargetOpcode::G_LOAD:
   case TargetOpcode::G_STORE:
     return legalizeLoadStore(MI, Helper, MIRBuilder);
+  case TargetOpcode::G_INSERT_VECTOR_ELT:
+    return legalizeInsertVectorElt(MI, MIRBuilder);
   }
 
   llvm_unreachable("expected switch to return");
