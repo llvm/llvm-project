@@ -423,7 +423,7 @@ bool llvm::wouldInstructionBeTriviallyDead(const Instruction *I,
     return false;
 
   if (auto *CB = dyn_cast<CallBase>(I))
-    if (isRemovableAlloc(CB, TLI))
+    if (isRemovableAlloc(CB))
       return true;
 
   if (!I->willReturn()) {
@@ -626,7 +626,7 @@ bool llvm::RecursivelyDeleteDeadPHINode(
   SmallVector<PHINode *, 8> VisitedPHIs;
 
   for (Instruction *I = PN; areAllUsesEqual(I) && !I->mayHaveSideEffects();
-       I = cast<Instruction>(*I->user_begin())) {
+       I = *I->user_begin()) {
     if (I->use_empty())
       return RecursivelyDeleteTriviallyDeadInstructions(I, TLI, MSSAU);
 
@@ -686,9 +686,9 @@ simplifyAndDCEInstruction(Instruction *I,
   if (Value *SimpleV = simplifyInstruction(I, DL)) {
     // Add the users to the worklist. CAREFUL: an instruction can use itself,
     // in the case of a phi node.
-    for (User *U : I->users()) {
+    for (Instruction *U : I->users()) {
       if (U != I) {
-        WorkList.insert(cast<Instruction>(U));
+        WorkList.insert(U);
       }
     }
 
