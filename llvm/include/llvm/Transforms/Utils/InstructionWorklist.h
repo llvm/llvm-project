@@ -30,8 +30,8 @@ class InstructionWorklist {
   // number, while in the worklist.
   SmallVector<unsigned, 0> WorklistMap;
   // The function and number epoch of the instructions in WorklistMap.
-  const Function *NumberedFn = nullptr;
-  unsigned NumberEpoch = 0;
+  const Function *NumberedFn;
+  unsigned NumberEpoch;
   /// These instructions will be added in reverse order after the current
   /// combine has finished. This means that these instructions will be visited
   /// in the order they have been added.
@@ -45,20 +45,13 @@ class InstructionWorklist {
   }
 
 public:
-  InstructionWorklist() = default;
+  explicit InstructionWorklist(const Function &F)
+      : NumberedFn(&F), NumberEpoch(F.getInstructionNumberEpoch()) {}
 
   InstructionWorklist(InstructionWorklist &&) = default;
   InstructionWorklist &operator=(InstructionWorklist &&) = default;
 
   bool isEmpty() const { return Worklist.empty() && Deferred.empty(); }
-
-  /// Prepare to hold instructions of F. Call before pushing instructions.
-  void setFunction(const Function &F) {
-    assert(Worklist.empty() && "Worklist not empty?");
-    NumberedFn = &F;
-    NumberEpoch = F.getInstructionNumberEpoch();
-    WorklistMap.assign(F.getMaxInstructionNumber(), 0);
-  }
 
   /// Add instruction to the worklist.
   /// Instructions will be visited in the order they are added.
@@ -104,6 +97,7 @@ public:
 
   void reserve(size_t Size) {
     Worklist.reserve(Size + 16);
+    WorklistMap.resize(NumberedFn->getMaxInstructionNumber());
   }
 
   /// Remove I from the worklist if it exists.
@@ -151,15 +145,12 @@ public:
     }
   }
 
-  /// Check that the worklist is empty and nuke the backing store for the map.
+  /// Check that the worklist is empty.
   void zap() {
     assert(Worklist.empty() && "Worklist not empty?");
     assert(all_of(WorklistMap, [](unsigned Slot) { return Slot == 0; }) &&
            "Worklist empty, but map not?");
     assert(Deferred.empty() && "Deferred instructions left over");
-
-    WorklistMap.clear();
-    NumberedFn = nullptr;
   }
 };
 

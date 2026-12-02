@@ -37,8 +37,7 @@ TEST(InstructionWorklistTest, PushRemove) {
   Instruction *A = &F->front().front();
   Instruction *B = A->getNextNode();
 
-  InstructionWorklist WL;
-  WL.setFunction(*F);
+  InstructionWorklist WL(*F);
   WL.push(A);
   WL.push(B);
   WL.push(A);
@@ -57,8 +56,7 @@ TEST(InstructionWorklistTest, Renumbered) {
   Instruction *A = &F->front().front();
   Instruction *B = A->getNextNode();
 
-  InstructionWorklist WL;
-  WL.setFunction(*F);
+  InstructionWorklist WL(*F);
   WL.push(A);
   A->removeFromParent();
   A->insertBefore(B->getIterator());
