@@ -23,10 +23,10 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_SWMMAC_cluster(ptr 
 ; COEXEC-NEXT:    ds_load_b128 v[48:51], v20 offset:1024
 ; COEXEC-NEXT:    ds_load_b128 v[44:47], v20 offset:16
 ; COEXEC-NEXT:    ds_load_b128 v[0:3], v20 offset:22528
-; COEXEC-NEXT:    ds_load_b128 v[52:55], v20 offset:1040
 ; COEXEC-NEXT:    ds_load_b128 v[4:7], v20 offset:22544
-; COEXEC-NEXT:    ds_load_b128 v[36:39], v20 offset:3088
 ; COEXEC-NEXT:    ds_load_b128 v[8:11], v20 offset:22560
+; COEXEC-NEXT:    ds_load_b128 v[52:55], v20 offset:1040
+; COEXEC-NEXT:    ds_load_b128 v[36:39], v20 offset:3088
 ; COEXEC-NEXT:    ds_load_b128 v[28:31], v20 offset:6160
 ; COEXEC-NEXT:    ds_load_b128 v[12:15], v20 offset:22576
 ; COEXEC-NEXT:    ds_load_b128 v[20:23], v20 offset:10256
@@ -174,8 +174,8 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_SWMMAC_interleaved(
 ; COEXEC-NEXT:    ; sched_group_barrier mask(0x00000008) size(1) SyncID(0)
 ; COEXEC-NEXT:    ds_store_b128 v41, v[32:35] offset:1536
 ; COEXEC-NEXT:    ds_load_b128 v[16:19], v42 offset:20480
-; COEXEC-NEXT:    ds_load_b128 v[20:23], v42 offset:20496
 ; COEXEC-NEXT:    ; sched_group_barrier mask(0x00000200) size(1) SyncID(0)
+; COEXEC-NEXT:    ds_load_b128 v[20:23], v42 offset:20496
 ; COEXEC-NEXT:    ; sched_group_barrier mask(0x00000100) size(2) SyncID(0)
 ; COEXEC-NEXT:    s_wait_dscnt 0x1
 ; COEXEC-NEXT:    v_mov_b64_e32 v[38:39], v[18:19]

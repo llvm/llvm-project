@@ -36,6 +36,11 @@ static cl::opt<CarriedLatency> BlockCarriedLatency(
             CarriedLatency::All, "all",
             "Pad latency for any SU with an incoming ds_load dependency.")));
 
+static cl::opt<bool> CoExecDSBackPressure(
+    "amdgpu-coexec-ds-bp", cl::Hidden, cl::init(true),
+    cl::desc("Hold DS reads back until the back-pressure of their consumers "
+             "and barriers requires them."));
+
 // Default VGPR threshold percent for coexec scheduler.
 static constexpr unsigned DefaultCoExecVGPRThresholdPercent = 100;
 
@@ -52,6 +57,21 @@ public:
 };
 
 } // namespace
+
+/// \returns true if the region of \p DAG is the entire schedulable body of a
+/// single-block loop.
+static bool isWholeLoopBodyRegion(const ScheduleDAGMI &DAG,
+                                  const MachineLoopInfo &MLI) {
+  if (DAG.SUnits.empty())
+    return false;
+  MachineBasicBlock *MBB = DAG.begin()->getParent();
+  if (DAG.begin() != MBB->begin())
+    return false;
+  if (DAG.end() != MBB->end() && DAG.end() != MBB->getFirstTerminator())
+    return false;
+  const MachineLoop *L = MLI.getLoopFor(MBB);
+  return L && L->getNumBlocks() == 1;
+}
 
 static SUnit *pickOnlyChoice(SchedBoundary &Zone) {
   // pickOnlyChoice() releases pending instructions and checks for new hazards.
@@ -929,19 +949,35 @@ bool CandidateHeuristics::tryEffectiveStall(
   StallCosts TryCosts = getStallCosts(TryCand.SU, Zone);
   StallCosts CandCosts = getStallCosts(Cand.SU, Zone);
 
-  LLVM_DEBUG(if (TryCosts.Effective || CandCosts.Effective) {
+  // A DS read is held until its release cycle, when the back-pressure of its
+  // consumers and barriers requires it; until then it counts as stalled (kept
+  // out of StallCosts, which other steps reuse).
+  auto GetHoldStall = [&](const SUnit &SU) -> unsigned {
+    std::optional<unsigned> Release =
+        DSBP ? DSBP->getRelease(SU) : std::nullopt;
+    unsigned Cycle = Zone.getCurrCycle();
+    return Release && *Release > Cycle ? *Release - Cycle : 0;
+  };
+  unsigned TryHold = GetHoldStall(*TryCand.SU);
+  unsigned CandHold = GetHoldStall(*Cand.SU);
+  unsigned TryCost = std::max(TryCosts.Effective, TryHold);
+  unsigned CandCost = std::max(CandCosts.Effective, CandHold);
+
+  LLVM_DEBUG(if (TryCost || CandCost) {
     dbgs() << "Effective stalls: try=" << TryCosts.Effective
            << " (ready=" << TryCosts.Ready << ", struct=" << TryCosts.Structural
            << ", lat=" << TryCosts.Latency << ", carried=" << TryCosts.Carried
            << ", buffer=" << TryCosts.Buffer << ", fence=" << TryCosts.Fence
-           << ") cand=" << CandCosts.Effective << " (ready=" << CandCosts.Ready
+           << ", hold=" << TryHold << ") cand=" << CandCosts.Effective
+           << " (ready=" << CandCosts.Ready
            << ", struct=" << CandCosts.Structural
            << ", lat=" << CandCosts.Latency << ", carried=" << CandCosts.Carried
            << ", buffer=" << CandCosts.Buffer << ", fence=" << CandCosts.Fence
-           << ")\n";
+           << ", hold=" << CandHold << ") cost: try=" << TryCost
+           << " cand=" << CandCost << "\n";
   });
 
-  return tryLess(TryCosts.Effective, CandCosts.Effective, TryCand, Cand,
+  return tryLess(TryCost, CandCost, TryCand, Cand,
                  AMDGPUCoExecSchedStrategy::Stall);
 }
 
@@ -1156,11 +1192,22 @@ void AMDGPUCoExecSchedStrategy::initialize(ScheduleDAGMI *DAG) {
   // and recreates the hazard recognizer each region.
   Top.HazardRec = std::make_unique<GCNHazardRecognizer>(
       DAG->MF, GCNHazardRecognizer::OperatingMode::PreRA);
+
+  Heurs.setDSBackPressure(nullptr);
+  if (CoExecDSBackPressure) {
+    HardwareUnitInfo *DSUnit = Heurs.getHWUIFromFlavor(InstructionFlavor::DS);
+    DSBP.initRegion(DAG, *static_cast<const SIInstrInfo *>(DAG->TII),
+                    DSUnit->getBufferSize(), DSUnit->getBufferCycles(),
+                    isWholeLoopBodyRegion(*DAG, *Context->MLI));
+    if (DSBP.isEnabled())
+      Heurs.setDSBackPressure(&DSBP);
+  }
 }
 
 void AMDGPUCoExecSchedStrategy::schedNode(SUnit *SU, bool IsTopNode) {
   Heurs.updateForScheduling(SU);
   GCNSchedStrategy::schedNode(SU, IsTopNode);
+  DSBP.noteScheduled(*SU);
 }
 
 SUnit *AMDGPUCoExecSchedStrategy::pickNode(bool &IsTopNode) {
@@ -1182,6 +1229,7 @@ SUnit *AMDGPUCoExecSchedStrategy::pickNode(bool &IsTopNode) {
     PickedPending = false;
     SU = pickOnlyChoice(Top);
     if (!SU) {
+      DSBP.update(Top);
       CandPolicy NoPolicy;
       TopCand.reset(NoPolicy);
       pickNodeFromQueue(Top, NoPolicy, DAG->getTopRPTracker(), TopCand,
@@ -1333,6 +1381,11 @@ bool AMDGPUCoExecSchedStrategy::tryCandidateCoexec(SchedCandidate &Cand,
       return TryCand.Reason != NoCand;
     }
 
+    if (DSBP.isEnabled() && tryDSReadRelease(TryCand, Cand, *Zone)) {
+      LastAMDGPUReason = AMDGPUSchedReason::DSReadRelease;
+      return TryCand.Reason != NoCand;
+    }
+
     if (Heurs.tryMemoryPipeline(TryCand, Cand, *Zone)) {
       LastAMDGPUReason = AMDGPUSchedReason::MemoryPipeline;
       return TryCand.Reason != NoCand;
@@ -1396,6 +1449,33 @@ bool AMDGPUCoExecSchedStrategy::tryCandidateCoexec(SchedCandidate &Cand,
   }
 
   return false;
+}
+
+bool AMDGPUCoExecSchedStrategy::tryDSReadRelease(SchedCandidate &TryCand,
+                                                 SchedCandidate &Cand,
+                                                 SchedBoundary &Zone) {
+  // Equal cost here: a WMMA beats a DS read; a held DS read loses and a
+  // released DS read wins against any other candidate. Against an instruction
+  // that is not a DS read, a read wins only if it was actually held, i.e. its
+  // release cycle is after its ready cycle; a read that was never held keeps
+  // its normal priority there.
+  const SUnit &TrySU = *TryCand.SU, &CandSU = *Cand.SU;
+  if (tryGreater(DSBP.isWMMA(TrySU) && DSBP.isDSRead(CandSU),
+                 DSBP.isWMMA(CandSU) && DSBP.isDSRead(TrySU), TryCand, Cand,
+                 RegCritical))
+    return true;
+  // -1: held, 1: released, 0: no release cycle or never held.
+  bool BothReads = DSBP.isDSRead(TrySU) && DSBP.isDSRead(CandSU);
+  auto GetUrgency = [&](const SUnit &SU) {
+    std::optional<unsigned> Release = DSBP.getRelease(SU);
+    if (!Release)
+      return 0;
+    if (Zone.getCurrCycle() < *Release)
+      return -1;
+    return BothReads || *Release > SU.TopReadyCycle ? 1 : 0;
+  };
+  return tryGreater(GetUrgency(TrySU), GetUrgency(CandSU), TryCand, Cand,
+                    RegCritical);
 }
 
 ScheduleDAGInstrs *
