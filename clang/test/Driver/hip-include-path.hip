@@ -95,3 +95,14 @@
 // LLVMOFFLOAD-NOT: "-internal-isystem" "{{.*}}Inputs/rocm/include"
 // LLVMOFFLOAD-NOT: "{{.*}}Inputs/rocm/include/libhipcxx"
 // LLVMOFFLOAD-NOT: "-include" "__clang_hip_runtime_wrapper.h"
+
+// On MSVC targets, ROCm toolkit headers (added by AddHIPIncludeArgsLate)
+// must appear before system headers added by AddClangSystemIncludeArgs,
+// which includes both the resource dir and INCLUDE env var paths.
+// RUN: %clang -c -### --target=x86_64-pc-windows-msvc --cuda-gpu-arch=gfx900 \
+// RUN:   -std=c++11 --rocm-path=%S/Inputs/rocm -nogpulib %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=MSVC -DRESOURCE_DIR=%clang-resource-dir %s
+
+// MSVC: "-internal-isystem" "{{[^"]*}}Inputs/rocm/include"
+// MSVC: "-internal-isystem" "{{[^"]*}}Inputs/rocm/include/libhipcxx"
+// MSVC: "-internal-isystem" "[[RESOURCE_DIR]]{{[/\\]+}}include"

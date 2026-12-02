@@ -1,4 +1,4 @@
-// REQUIRES: x86-registered-target, amdgpu-registered-target
+// REQUIRES: x86-registered-target
 // UNSUPPORTED: system-windows
 
 // These are preprocessing tests that verify the *content* produced by
