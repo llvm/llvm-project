@@ -3156,8 +3156,11 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       FractPattern, SignPattern<spirv::GLFSignOp, /*isFloat=*/true>,
       SignPattern<spirv::GLSSignOp, /*isFloat=*/false>, GLFMixPattern,
       GLAsinhAcoshPattern<spirv::GLAsinhOp>,
-      GLAsinhAcoshPattern<spirv::GLAcoshOp>,
+      GLAsinhAcoshPattern<spirv::GLAcoshOp>>(patterns.getContext(),
+                                             typeConverter);
 
+  // Split to stay under the 256 fold expression limit of clang 20 and older.
+  patterns.add<
       // OpenCL extended instruction set ops
       DirectConversionPattern<spirv::CLCeilOp, LLVM::FCeilOp>,
       DirectConversionPattern<spirv::CLCosOp, LLVM::CosOp>,
