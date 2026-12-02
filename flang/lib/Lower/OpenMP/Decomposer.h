@@ -45,6 +45,9 @@ ConstructQueue buildConstructQueue(mlir::ModuleOp modOp,
                                    llvm::omp::Directive compound,
                                    const List<Clause> &clauses);
 
+bool hasCompletedQueue(ConstructQueue::const_iterator next,
+                       const ConstructQueue &queue);
+
 bool isLastItemInQueue(ConstructQueue::const_iterator item,
                        const ConstructQueue &queue);
 

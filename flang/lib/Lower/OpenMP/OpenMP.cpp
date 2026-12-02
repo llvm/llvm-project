@@ -1920,10 +1920,10 @@ canAssumeBoundedRecipeEffectsForItem(lower::AbstractConverter &converter,
 /// \param [in]   op  - the operation the body belongs to.
 /// \param [in] info  - options controlling code-gen for the construction.
 /// \param [in] queue - work queue with nested constructs.
-/// \param [in] item  - item in the queue to generate body for.
+/// \param [in] next  - item in the queue to apply next
 static void createBodyOfOp(mlir::Operation &op, const OpWithBodyGenInfo &info,
                            const ConstructQueue &queue,
-                           ConstructQueue::const_iterator item) {
+                           ConstructQueue::const_iterator next) {
   fir::FirOpBuilder &firOpBuilder = info.converter.getFirOpBuilder();
 
   auto insertMarker = [](fir::FirOpBuilder &builder) {
@@ -1964,7 +1964,7 @@ static void createBodyOfOp(mlir::Operation &op, const OpWithBodyGenInfo &info,
   mlir::Operation *marker = insertMarker(firOpBuilder);
 
   // If it is an unstructured region, create empty blocks for all evaluations.
-  if (lower::omp::isLastItemInQueue(item, queue) &&
+  if (lower::omp::hasCompletedQueue(next, queue) &&
       info.eval.lowerAsUnstructured()) {
     lower::createEmptyRegionBlocks<mlir::omp::TerminatorOp, mlir::omp::YieldOp>(
         firOpBuilder, info.eval.getNestedEvaluations());
@@ -1980,7 +1980,7 @@ static void createBodyOfOp(mlir::Operation &op, const OpWithBodyGenInfo &info,
   std::optional<DataSharingProcessor> tempDsp;
   if (privatize && !info.dsp) {
     tempDsp.emplace(info.converter, info.semaCtx, *info.clauses, info.eval,
-                    Fortran::lower::omp::isLastItemInQueue(item, queue),
+                    Fortran::lower::omp::hasCompletedQueue(next, queue),
                     /*useDelayedPrivatization=*/false, info.symTable);
     tempDsp->processStep1();
 
@@ -2009,8 +2009,7 @@ static void createBodyOfOp(mlir::Operation &op, const OpWithBodyGenInfo &info,
     groupprivatizeVars(info.converter, info.eval);
 
   if (!info.genSkeletonOnly) {
-    if (ConstructQueue::const_iterator next = std::next(item);
-        next != queue.end()) {
+    if (!hasCompletedQueue(next, queue)) {
       genOMPDispatch(info.converter, info.symTable, info.semaCtx, info.eval,
                      info.loc, queue, next);
     } else {
@@ -2117,7 +2116,7 @@ static void genBodyOfTargetDataOp(
     semantics::SemanticsContext &semaCtx, lower::pft::Evaluation &eval,
     mlir::omp::TargetDataOp &dataOp, const ObjectEntryBlockArgs &args,
     const mlir::Location &currentLocation, const ConstructQueue &queue,
-    ConstructQueue::const_iterator item) {
+    ConstructQueue::const_iterator next) {
   fir::FirOpBuilder &firOpBuilder = converter.getFirOpBuilder();
 
   genEntryBlock(firOpBuilder, args.asEntryBlockArgs(), dataOp.getRegion());
@@ -2152,8 +2151,7 @@ static void genBodyOfTargetDataOp(
   // Set the insertion point after the marker.
   firOpBuilder.setInsertionPointAfter(undefMarker.getDefiningOp());
 
-  if (ConstructQueue::const_iterator next = std::next(item);
-      next != queue.end()) {
+  if (!hasCompletedQueue(next, queue)) {
     genOMPDispatch(converter, symTable, semaCtx, eval, currentLocation, queue,
                    next);
   } else {
@@ -2201,7 +2199,7 @@ static void genBodyOfTargetOp(
     semantics::SemanticsContext &semaCtx, lower::pft::Evaluation &eval,
     mlir::omp::TargetOp &targetOp, const ObjectEntryBlockArgs &args,
     const mlir::Location &currentLocation, const ConstructQueue &queue,
-    ConstructQueue::const_iterator item, DataSharingProcessor &dsp) {
+    ConstructQueue::const_iterator next, DataSharingProcessor &dsp) {
   fir::FirOpBuilder &firOpBuilder = converter.getFirOpBuilder();
   auto argIface = llvm::cast<mlir::omp::BlockArgOpenMPOpInterface>(*targetOp);
 
@@ -2237,7 +2235,7 @@ static void genBodyOfTargetOp(
 
   // Create blocks for unstructured regions. This has to be done since
   // blocks are initially allocated with the function as the parent region.
-  if (lower::omp::isLastItemInQueue(item, queue) &&
+  if (lower::omp::hasCompletedQueue(next, queue) &&
       eval.lowerAsUnstructured()) {
     lower::createEmptyRegionBlocks<mlir::omp::TerminatorOp, mlir::omp::YieldOp>(
         firOpBuilder, eval.getNestedEvaluations());
@@ -2249,8 +2247,8 @@ static void genBodyOfTargetOp(
   firOpBuilder.setInsertionPointAfter(undefMarker.getDefiningOp());
 
   bool immediatelyNestsTeams = false;
-  if (std::next(item) != queue.end()) {
-    immediatelyNestsTeams = llvm::omp::topTeamsSet.test(std::next(item)->id);
+  if (!lower::omp::hasCompletedQueue(next, queue)) {
+    immediatelyNestsTeams = llvm::omp::topTeamsSet.test(next->id);
   } else if (lower::pft::Evaluation *nestedEval =
                  extractOnlyOmpNestedEval(eval)) {
     const auto &ompEval = nestedEval->get<parser::OpenMPConstruct>();
@@ -2264,8 +2262,7 @@ static void genBodyOfTargetOp(
   if (!immediatelyNestsTeams)
     groupprivatizeVars(converter, eval);
 
-  if (ConstructQueue::const_iterator next = std::next(item);
-      next != queue.end()) {
+  if (!lower::omp::hasCompletedQueue(next, queue)) {
     genOMPDispatch(converter, symTable, semaCtx, eval, currentLocation, queue,
                    next);
   } else {
@@ -2278,10 +2275,10 @@ static void genBodyOfTargetOp(
 template <typename OpTy, typename... Args>
 static OpTy genOpWithBody(const OpWithBodyGenInfo &info,
                           const ConstructQueue &queue,
-                          ConstructQueue::const_iterator item, Args &&...args) {
+                          ConstructQueue::const_iterator next, Args &&...args) {
   auto op = OpTy::create(info.converter.getFirOpBuilder(), info.loc,
                          std::forward<Args>(args)...);
-  createBodyOfOp(*op, info, queue, item);
+  createBodyOfOp(*op, info, queue, next);
   return op;
 }
 
@@ -2970,7 +2967,7 @@ genCriticalOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
   return genOpWithBody<mlir::omp::CriticalOp>(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_critical),
-      queue, item, nameAttr);
+      queue, std::next(item), nameAttr);
 }
 
 class DispatchTargetFinder
@@ -3011,7 +3008,7 @@ static mlir::omp::DispatchOp genDispatchOp(
   return genOpWithBody<mlir::omp::DispatchOp>(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_dispatch),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 }
 
 static mlir::omp::FlushOp
@@ -3056,7 +3053,7 @@ static mlir::omp::LoopNestOp genLoopNestOp(
           .setDataSharingProcessor(&dsp)
           .setGenRegionEntryCb(ivCallback)
           .setCollapseInfo(nestValue, eval),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 }
 
 static mlir::omp::LoopOp
@@ -3112,7 +3109,7 @@ static void genCanonicalLoopNest(
     lower::AbstractConverter &converter, lower::SymMap &symTable,
     semantics::SemanticsContext &semaCtx, lower::pft::Evaluation &eval,
     lower::pft::Evaluation *nestedEval, mlir::Location loc,
-    const ConstructQueue &queue, ConstructQueue::const_iterator item,
+    const ConstructQueue &queue, ConstructQueue::const_iterator next,
     size_t numLoops, llvm::SmallVectorImpl<mlir::omp::CanonicalLoopOp> &loops) {
   assert(loops.empty() && "Expecting empty list to fill");
   assert(numLoops >= 1 && "Expecting at least one loop");
@@ -3299,11 +3296,10 @@ static void genCanonicalLoopNest(
     auto opGenInfo = OpWithBodyGenInfo(converter, symTable, semaCtx, loc, *eval,
                                        llvm::omp::Directive::OMPD_unknown)
                          .setGenSkeletonOnly(!isInnermost)
-                         .setClauses(&item->clauses)
                          .setPrivatize(false)
                          .setGenRegionEntryCb(ivCallback);
     auto canonLoop = genOpWithBody<mlir::omp::CanonicalLoopOp>(
-        std::move(opGenInfo), queue, item, tripcount, cli);
+        std::move(opGenInfo), queue, next, tripcount, cli);
     loops.push_back(canonLoop);
 
     // Insert next loop nested inside last loop
@@ -3330,7 +3326,56 @@ static void genTileOp(Fortran::lower::AbstractConverter &converter,
                       Fortran::semantics::SemanticsContext &semaCtx,
                       Fortran::lower::pft::Evaluation &eval, mlir::Location loc,
                       const ConstructQueue &queue,
-                      ConstructQueue::const_iterator item) {
+                      ConstructQueue::const_iterator item,
+                      llvm::SmallVectorImpl<mlir::Value> &clis);
+
+/// Generate the code for a loop nest and the loop transformations applied to
+/// it. Returns \p clis which are the CanonicalLoopInfo handles that represent
+/// the loop.
+static void getNestedCLI(Fortran::lower::AbstractConverter &converter,
+                         Fortran::lower::SymMap &symTable,
+                         lower::StatementContext &stmtCtx,
+                         Fortran::semantics::SemanticsContext &semaCtx,
+                         Fortran::lower::pft::Evaluation &eval,
+                         mlir::Location loc, const ConstructQueue &queue,
+                         ConstructQueue::const_iterator item,
+                         size_t numExpectedLoops,
+                         llvm::SmallVectorImpl<mlir::Value> &clis) {
+  assert(clis.empty() && "clis is an output parameter");
+
+  if (item == queue.end()) {
+    // Bottom of the queue: emit the literal loop
+    llvm::SmallVector<mlir::omp::CanonicalLoopOp, 3> canonLoops;
+    canonLoops.reserve(numExpectedLoops);
+    genCanonicalLoopNest(converter, symTable, semaCtx, eval,
+                         tryGetNestedDoConstruct(eval), loc, queue, item,
+                         numExpectedLoops, canonLoops);
+    assert((canonLoops.size() == numExpectedLoops) &&
+           "Expecting the predetermined number of loops");
+    llvm::append_range(
+        clis, llvm::map_range(canonLoops, [](auto l) { return l.getCli(); }));
+  } else {
+    // Emit the loop transformation
+    switch (item->id) {
+    case llvm::omp::Directive::OMPD_tile: {
+      genTileOp(converter, symTable, stmtCtx, semaCtx, eval, loc, queue, item,
+                clis);
+      break;
+    }
+    default:
+      llvm_unreachable("Unexpected directive in the queue");
+    }
+  }
+}
+
+static void genTileOp(Fortran::lower::AbstractConverter &converter,
+                      Fortran::lower::SymMap &symTable,
+                      lower::StatementContext &stmtCtx,
+                      Fortran::semantics::SemanticsContext &semaCtx,
+                      Fortran::lower::pft::Evaluation &eval, mlir::Location loc,
+                      const ConstructQueue &queue,
+                      ConstructQueue::const_iterator item,
+                      llvm::SmallVectorImpl<mlir::Value> &gridGeneratees) {
   fir::FirOpBuilder &firOpBuilder = converter.getFirOpBuilder();
 
   mlir::omp::SizesClauseOps sizesClause;
@@ -3338,26 +3383,24 @@ static void genTileOp(Fortran::lower::AbstractConverter &converter,
   cp.processSizes(stmtCtx, sizesClause);
 
   size_t numLoops = sizesClause.sizes.size();
-  llvm::SmallVector<mlir::omp::CanonicalLoopOp, 3> canonLoops;
-  canonLoops.reserve(numLoops);
 
-  genCanonicalLoopNest(converter, symTable, semaCtx, eval,
-                       getNestedDoConstruct(eval), loc, queue, item, numLoops,
-                       canonLoops);
-  assert((canonLoops.size() == numLoops) &&
-         "Expecting the predetermined number of loops");
-
-  llvm::SmallVector<mlir::Value, 3> applyees;
-  applyees.reserve(numLoops);
-  for (mlir::omp::CanonicalLoopOp l : canonLoops)
-    applyees.push_back(l.getCli());
+  // Emit what the loop construct is applied to
+  llvm::SmallVector<mlir::Value, 3> loopnest;
+  getNestedCLI(converter, symTable, stmtCtx, semaCtx, eval, loc, queue,
+               std::next(item), numLoops, loopnest);
+  assert((loopnest.size() >= numLoops) &&
+         "Expecting sufficient number of loops to tile");
 
   // Emit the associated loops and create a CLI for each affected loop
-  llvm::SmallVector<mlir::Value, 3> gridGeneratees;
+  // gridGeneratees are also the output CLIs, which are the only generated loop
+  // we currently support to be transformed further.
+  llvm::SmallVector<mlir::Value, 3> applyees;
   llvm::SmallVector<mlir::Value, 3> intratileGeneratees;
+  applyees.reserve(numLoops);
   gridGeneratees.reserve(numLoops);
   intratileGeneratees.reserve(numLoops);
-  for ([[maybe_unused]] auto i : llvm::seq<int>(0, sizesClause.sizes.size())) {
+  for (auto i : llvm::seq<int>(0, sizesClause.sizes.size())) {
+    applyees.push_back(loopnest[i]);
     auto gridCLI = mlir::omp::NewCliOp::create(firOpBuilder, loc);
     gridGeneratees.push_back(gridCLI.getResult());
     auto intratileCLI = mlir::omp::NewCliOp::create(firOpBuilder, loc);
@@ -3397,7 +3440,7 @@ static void genFuseOp(Fortran::lower::AbstractConverter &converter,
     // Emit the associated loop
     llvm::SmallVector<mlir::omp::CanonicalLoopOp> canonLoops;
     genCanonicalLoopNest(converter, symTable, semaCtx, eval, &child, loc, queue,
-                         item, 1, canonLoops);
+                         std::next(item), 1, canonLoops);
 
     auto cli = llvm::getSingleElement(canonLoops).getCli();
     applyees.push_back(cli);
@@ -3461,8 +3504,8 @@ static void genUnrollOp(Fortran::lower::AbstractConverter &converter,
   // Emit the associated loop
   llvm::SmallVector<mlir::omp::CanonicalLoopOp, 1> canonLoops;
   genCanonicalLoopNest(converter, symTable, semaCtx, eval,
-                       getNestedDoConstruct(eval), loc, queue, item, 1,
-                       canonLoops);
+                       getNestedDoConstruct(eval), loc, queue, std::next(item),
+                       1, canonLoops);
 
   llvm::SmallVector<mlir::Value, 1> applyees;
   for (auto &&canonLoop : canonLoops)
@@ -3495,7 +3538,7 @@ genMaskedOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
   return genOpWithBody<mlir::omp::MaskedOp>(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_masked),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 }
 
 static mlir::omp::MasterOp
@@ -3506,7 +3549,7 @@ genMasterOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
   return genOpWithBody<mlir::omp::MasterOp>(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_master),
-      queue, item);
+      queue, std::next(item));
 }
 
 static mlir::omp::OrderedOp
@@ -3531,7 +3574,7 @@ genOrderedRegionOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
   return genOpWithBody<mlir::omp::OrderedRegionOp>(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_ordered_blockassoc),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 }
 
 /// Private operand order follows privatization expansion rather than the
@@ -3632,8 +3675,8 @@ genParallelOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
           .setGenSkeletonOnly(isComposite)
           .setDataSharingProcessor(dsp);
 
-  auto parallelOp =
-      genOpWithBody<mlir::omp::ParallelOp>(genInfo, queue, item, clauseOps);
+  auto parallelOp = genOpWithBody<mlir::omp::ParallelOp>(
+      genInfo, queue, std::next(item), clauseOps);
   parallelOp.setComposite(isComposite);
   return parallelOp;
 }
@@ -3831,7 +3874,7 @@ genSectionsOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
               .setClauses(&sectionQueue.begin()->clauses)
               .setDataSharingProcessor(&dsp)
               .setEntryBlockArgs(&args),
-          sectionQueue, sectionQueue.begin());
+          sectionQueue, std::next(sectionQueue.begin()));
     } else {
       llvm::MapVector<mlir::Value, std::string> sectionValAddrs;
       auto sectionRegionEntryCb = [&](mlir::Operation *op)
@@ -3851,7 +3894,7 @@ genSectionsOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
               .setClauses(&sectionQueue.begin()->clauses)
               .setDataSharingProcessor(&dsp)
               .setGenRegionEntryCb(sectionRegionEntryCb),
-          sectionQueue, sectionQueue.begin());
+          sectionQueue, std::next(sectionQueue.begin()));
       perSectionValAddrs.push_back(std::move(sectionValAddrs));
     }
   }
@@ -4013,7 +4056,7 @@ genScopeOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
           .setEntryBlockArgs(&args)
           .setDataSharingProcessor(enableDelayedPrivatization ? &dsp.value()
                                                               : nullptr),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 }
 
 static mlir::omp::SingleOp
@@ -4028,7 +4071,7 @@ genSingleOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_single)
           .setClauses(&item->clauses),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 
   if (llvm::all_of(clauseOps.copyprivateVars, [](mlir::Value variable) {
         return canAssumeBoundedRecipeEffects(variable);
@@ -4443,7 +4486,7 @@ genTargetOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
   args.priv.vars = clauseOps.privateVars;
 
   genBodyOfTargetOp(converter, symTable, semaCtx, eval, targetOp, args, loc,
-                    queue, item, dsp);
+                    queue, std::next(item), dsp);
 
   // Remove the host_eval information structure created for this target region.
   if (!isTargetDevice)
@@ -4479,7 +4522,7 @@ static mlir::omp::TargetDataOp genTargetDataOp(
   args.sourceUseDeviceAddrCount = sourceUseDeviceAddrCount;
 
   genBodyOfTargetDataOp(converter, symTable, semaCtx, eval, targetDataOp, args,
-                        loc, queue, item);
+                        loc, queue, std::next(item));
   return targetDataOp;
 }
 
@@ -4707,11 +4750,12 @@ genTaskOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
         OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                           llvm::omp::Directive::OMPD_task)
             .setClauses(&item->clauses),
-        queue, item, clauseOps);
+        queue, std::next(item), clauseOps);
 
-  DataSharingProcessor dsp(converter, semaCtx, item->clauses, eval,
-                           lower::omp::isLastItemInQueue(item, queue),
-                           /*useDelayedPrivatization=*/true, symTable);
+  DataSharingProcessor dsp(
+      converter, semaCtx, item->clauses, eval,
+      lower::omp::hasCompletedQueue(std::next(item), queue),
+      /*useDelayedPrivatization=*/true, symTable);
   dsp.processStep1(&clauseOps);
 
   if (hasPrivatizedArrayElementReduction(inReductionObjects,
@@ -4731,7 +4775,7 @@ genTaskOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
           .setClauses(&item->clauses)
           .setDataSharingProcessor(&dsp)
           .setEntryBlockArgs(&taskArgs),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 }
 
 static mlir::omp::TaskgroupOp
@@ -4755,7 +4799,7 @@ genTaskgroupOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
                         llvm::omp::Directive::OMPD_taskgroup)
           .setClauses(&item->clauses)
           .setEntryBlockArgs(&taskgroupArgs),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 
   if (!hasUserDefinedReduction &&
       llvm::all_of(clauseOps.taskReductionVars, [](mlir::Value variable) {
@@ -4800,7 +4844,7 @@ static mlir::omp::WorkshareOp genWorkshareOp(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_workshare)
           .setClauses(&item->clauses),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 }
 
 static mlir::omp::TeamsOp
@@ -4824,7 +4868,7 @@ genTeamsOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
                         llvm::omp::Directive::OMPD_teams)
           .setClauses(&item->clauses)
           .setEntryBlockArgs(&args),
-      queue, item, clauseOps);
+      queue, std::next(item), clauseOps);
 }
 
 static mlir::omp::WorkdistributeOp genWorkdistributeOp(
@@ -4835,7 +4879,7 @@ static mlir::omp::WorkdistributeOp genWorkdistributeOp(
   return genOpWithBody<mlir::omp::WorkdistributeOp>(
       OpWithBodyGenInfo(converter, symTable, semaCtx, loc, eval,
                         llvm::omp::Directive::OMPD_workdistribute),
-      queue, item);
+      queue, std::next(item));
 }
 
 //===----------------------------------------------------------------------===//
@@ -5970,9 +6014,14 @@ genOMPDispatch(lower::AbstractConverter &converter, lower::SymMap &symTable,
     genInterchangeOp(converter, symTable, stmtCtx, semaCtx, eval, loc, queue,
                      item);
     break;
-  case llvm::omp::Directive::OMPD_tile:
-    genTileOp(converter, symTable, stmtCtx, semaCtx, eval, loc, queue, item);
-    break;
+  case llvm::omp::Directive::OMPD_tile: {
+    // This is a stand-alone tile construct; let getNestedCLI handle it.
+    // Nothing is applied to the resulting loops so the resulting clis are
+    // unused.
+    llvm::SmallVector<mlir::Value, 3> clis;
+    getNestedCLI(converter, symTable, stmtCtx, semaCtx, eval, loc, queue, item,
+                 0, clis);
+  } break;
   case llvm::omp::Directive::OMPD_fuse:
     genFuseOp(converter, symTable, stmtCtx, semaCtx, eval, loc, queue, item);
     break;
@@ -6008,7 +6057,7 @@ genOMPDispatch(lower::AbstractConverter &converter, lower::SymMap &symTable,
       !llvm::isa<mlir::omp::SectionsOp, mlir::omp::WorkshareOp,
                  mlir::omp::WorkdistributeOp>(newOp)) {
     bool isCombined = false;
-    if (std::next(item) != queue.end()) {
+    if (!isLastItemInQueue(item, queue)) {
       // Non-innermost leafs of a combined construct must always hold the
       // attribute.
       isCombined = true;
@@ -8590,16 +8639,41 @@ static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
 
   mlir::Location currentLocation = converter.genLocation(beginSpec.source);
 
-  for (auto &construct : std::get<parser::Block>(loopConstruct.t)) {
-    if (const parser::OpenMPLoopConstruct *ompNestedLoopCons =
-            parser::omp::GetOmpLoop(construct)) {
-      llvm::omp::Directive nestedDirective =
-          parser::omp::GetOmpDirectiveName(*ompNestedLoopCons).v;
-      switch (nestedDirective) {
-      case llvm::omp::Directive::OMPD_tile:
-        // Skip OMPD_tile since the tile sizes will be retrieved when
-        // generating the omp.loop_nest op.
+  const parser::OmpDirectiveName &beginName = beginSpec.DirName();
+  ConstructQueue queue{
+      buildConstructQueue(converter.getFirOpBuilder().getModule(), semaCtx,
+                          eval, beginName.source, beginName.v, clauses)};
+
+  // Look for additional nested loop-transforming constructs nested in
+  // loopConstruct and add them to the queue. loopConstruct may itself be a
+  // loop-transforming construct.
+  {
+    const parser::OpenMPLoopConstruct *construct = &loopConstruct;
+    bool isOnlyLoopTransforming =
+        Fortran::semantics::omp::IsLoopTransforming(beginName.v);
+    unsigned numNestedTransforms = isOnlyLoopTransforming ? 1 : 0;
+    while (true) {
+      construct = construct->GetNestedConstruct();
+      if (!construct)
         break;
+
+      llvm::omp::Directive nestedDirective =
+          parser::omp::GetOmpDirectiveName(*construct).v;
+      if (!Fortran::semantics::omp::IsLoopTransforming(nestedDirective))
+        break;
+      numNestedTransforms += 1;
+
+      // Consistency check
+      switch (nestedDirective) {
+      case llvm::omp::Directive::OMPD_tile: {
+        if (!isOnlyLoopTransforming && numNestedTransforms > 1) {
+          // omp.loop_nest can only represent a single level of tiling. Its tile
+          // sizes are retrieved when generating the omp.loop_nest op.
+          TODO(currentLocation, "Applying a loop-associated construct to the "
+                                "loops generated by stacked TILE constructs");
+          break;
+        }
+      } break;
       default: {
         llvm::omp::Version version = semaCtx.langOptions().getOpenMPVersion();
         TODO(currentLocation,
@@ -8608,13 +8682,18 @@ static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
                  " construct");
       }
       }
+
+      // Parse the loop-transformation construct and add it to the queue.
+      List<Clause> nestedClauses =
+          makeClauses(construct->BeginDir().Clauses(), semaCtx);
+      ConstructQueue nestedQueue{buildConstructQueue(
+          converter.getFirOpBuilder().getModule(), semaCtx, eval,
+          beginName.source, nestedDirective, nestedClauses)};
+      for (const UnitConstruct &nl : nestedQueue)
+        queue.push_back(nl);
     }
   }
 
-  const parser::OmpDirectiveName &beginName = beginSpec.DirName();
-  ConstructQueue queue{
-      buildConstructQueue(converter.getFirOpBuilder().getModule(), semaCtx,
-                          eval, beginName.source, beginName.v, clauses)};
   genOMPDispatch(converter, symTable, semaCtx, eval, currentLocation, queue,
                  queue.begin());
 }

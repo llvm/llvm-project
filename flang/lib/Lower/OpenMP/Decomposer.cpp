@@ -150,8 +150,16 @@ bool matchLeafSequence(ConstructQueue::const_iterator item,
   return true;
 }
 
+bool hasCompletedQueue(ConstructQueue::const_iterator next,
+                       const ConstructQueue &queue) {
+  return std::all_of(next, queue.end(), [](const UnitConstruct &uc) {
+    return semantics::omp::IsLoopTransforming(uc.id);
+  });
+}
+
 bool isLastItemInQueue(ConstructQueue::const_iterator item,
                        const ConstructQueue &queue) {
-  return std::next(item) == queue.end();
+  assert(item != queue.end());
+  return hasCompletedQueue(std::next(item), queue);
 }
 } // namespace Fortran::lower::omp
