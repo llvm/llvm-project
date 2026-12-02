@@ -62,8 +62,7 @@ public:
                                    bool CmpXchg = false);
 
   LLVM_ABI CallInst *EmitAtomicLibcall(StringRef fnName, Type *ResultType,
-                                       ArrayRef<Value *> Args,
-                                       AttributeList ParamAttrs = {});
+                                       ArrayRef<Value *> Args);
 
   Value *getAtomicSizeValue() const {
     LLVMContext &ctx = getLLVMContext();

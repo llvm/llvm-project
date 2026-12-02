@@ -718,12 +718,6 @@ static void addI32ExtParamAttr(Function &F, unsigned ArgNo) {
     F.addParamAttr(ArgNo, AK);
 }
 
-static void addI32ExtParamAttr(CallInst *CI, unsigned ArgNo) {
-  if (auto AK = TargetLibraryInfo::getExtAttrForI32Param(
-          CI->getModule()->getTargetTriple()))
-    CI->addParamAttr(ArgNo, AK);
-}
-
 void OpenMPIRBuilder::addAttributes(omp::RuntimeFunction FnID, Function &Fn) {
   LLVMContext &Ctx = Fn.getContext();
 
@@ -3206,7 +3200,6 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createTask(
         CI = createRuntimeFunctionCall(&OutlinedFn, {ThreadID, TaskData});
       else
         CI = createRuntimeFunctionCall(&OutlinedFn, {ThreadID});
-      addI32ExtParamAttr(CI, 0);
       CI->setDebugLoc(StaleCI->getDebugLoc());
       createRuntimeFunctionCall(TaskCompleteFn, {Ident, ThreadID, TaskData});
       Builder.SetInsertPoint(ThenTI);
@@ -10325,7 +10318,6 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::emitTargetTask(
           getOrCreateRuntimeFunctionPtr(OMPRTL___kmpc_omp_task_complete_if0);
       createRuntimeFunctionCall(TaskBeginFn, {Ident, ThreadID, TaskData});
       CallInst *CI = createRuntimeFunctionCall(ProxyFn, {ThreadID, TaskData});
-      addI32ExtParamAttr(CI, 0);
       CI->setDebugLoc(StaleCI->getDebugLoc());
       createRuntimeFunctionCall(TaskCompleteFn, {Ident, ThreadID, TaskData});
     } else if (DepArray) {

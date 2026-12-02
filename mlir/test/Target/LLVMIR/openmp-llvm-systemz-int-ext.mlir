@@ -15,7 +15,7 @@ module attributes {llvm.target_triple = "s390x-unknown-linux-gnu"} {
 }
 
 // CHECK-LABEL: define void @omp_task_if(
-// CHECK: call void @[[OUTLINED:.+]](i32 signext %{{.+}})
+// CHECK: call void @[[OUTLINED:.+]](i32 %{{.+}})
 // CHECK: define internal void @[[OUTLINED]](i32 signext %{{.+}})
 
 // -----
@@ -110,5 +110,5 @@ module attributes {llvm.target_triple = "s390x-unknown-linux-gnu", omp.is_target
 }
 
 // CHECK-LABEL: define void @omp_target_nowait_()
-// CHECK: call void @.omp_target_task_proxy_func(i32 signext %{{.+}}, ptr %{{.+}})
+// CHECK: call void @.omp_target_task_proxy_func(i32 %{{.+}}, ptr %{{.+}})
 // CHECK: define internal void @.omp_target_task_proxy_func(i32 signext %{{.+}}, ptr %{{.+}})

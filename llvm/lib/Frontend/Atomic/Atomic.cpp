@@ -36,8 +36,7 @@ Value *AtomicInfo::EmitAtomicLoadOp(AtomicOrdering AO, bool IsVolatile,
 }
 
 CallInst *AtomicInfo::EmitAtomicLibcall(StringRef fnName, Type *ResultType,
-                                        ArrayRef<Value *> Args,
-                                        AttributeList ParamAttrs) {
+                                        ArrayRef<Value *> Args) {
   LLVMContext &ctx = Builder->getContext();
   SmallVector<Type *, 6> ArgTys;
   for (Value *Arg : Args)
@@ -49,6 +48,12 @@ CallInst *AtomicInfo::EmitAtomicLibcall(StringRef fnName, Type *ResultType,
   AttrBuilder fnAttrBuilder(ctx);
   fnAttrBuilder.addAttribute(Attribute::NoUnwind);
   fnAttrBuilder.addAttribute(Attribute::WillReturn);
+  // C int arguments are extended as the target requires.
+  AttributeList ParamAttrs;
+  if (auto AK = TargetLibraryInfo::getExtAttrForI32Param(M->getTargetTriple()))
+    for (unsigned I = 0, E = ArgTys.size(); I != E; ++I)
+      if (ArgTys[I]->isIntegerTy(32))
+        ParamAttrs = ParamAttrs.addParamAttribute(ctx, I, AK);
   AttributeList fnAttrs = ParamAttrs.addFnAttributes(ctx, fnAttrBuilder);
   FunctionCallee LibcallFn = M->getOrInsertFunction(fnName, FnType, fnAttrs);
   CallInst *Call = Builder->CreateCall(LibcallFn, Args);
@@ -87,14 +92,8 @@ std::pair<Value *, Value *> AtomicInfo::EmitAtomicCompareExchangeLibcall(
                                       static_cast<uint64_t>(toCABI(Failure)),
                                       /*signed=*/true)),
   };
-  AttributeList ParamAttrs;
-  if (auto AK = TargetLibraryInfo::getExtAttrForI32Param(
-          Builder->getModule()->getTargetTriple()))
-    ParamAttrs =
-        ParamAttrs.addParamAttribute(ctx, 4, AK).addParamAttribute(ctx, 5, AK);
-  auto Result =
-      EmitAtomicLibcall("__atomic_compare_exchange",
-                        IntegerType::getInt1Ty(ctx), Args, ParamAttrs);
+  auto Result = EmitAtomicLibcall("__atomic_compare_exchange",
+                                  IntegerType::getInt1Ty(ctx), Args);
   return std::make_pair(ExpectedVal, Result);
 }
 
