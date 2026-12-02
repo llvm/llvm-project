@@ -14,10 +14,16 @@
 #include "CrashHandlerFixture.h"
 #include "flang-rt/runtime/environment.h"
 #include "flang-rt/runtime/terminator.h"
+#include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <gtest/gtest.h>
 #include <limits>
+#if defined(__unix__) || defined(__APPLE__)
+#include <pthread.h>
+#include <unistd.h>
+#endif
 
 using namespace Fortran::runtime;
 
@@ -120,6 +126,34 @@ TEST_F(TestProgramEnd, ExitTest) {
 TEST_F(TestProgramEnd, AbortTest) { EXPECT_DEATH(RTNAME(Abort)(), ""); }
 
 #if defined(FLANG_RT_HAVE_CSIGNAL) && (defined(__unix__) || defined(__APPLE__))
+static std::atomic<bool> stderrLockedByOtherThread{false};
+
+static void *HoldStderrLockForever(void *) {
+  flockfile(stderr);
+  stderrLockedByOtherThread = true;
+  for (;;)
+    pause();
+  return nullptr;
+}
+
+// The fatal-signal handler must not block on a lock that another thread holds,
+// such as the stderr lock taken by fprintf or the malloc arena lock. Before the
+// handler was made async-signal-safe this program hung instead of dying.
+TEST_F(TestProgramEnd, FatalSignalDoesNotBlockOnStderrLock) {
+  EXPECT_EXIT(
+      {
+        // Turn a hang into a SIGALRM death, which fails the expectation below.
+        alarm(30);
+        Fortran::runtime::InstallFatalBacktraceHandlers();
+        pthread_t thread;
+        pthread_create(&thread, nullptr, HoldStderrLockForever, nullptr);
+        while (!stderrLockedByOtherThread)
+          usleep(1000);
+        std::raise(SIGSEGV);
+      },
+      testing::KilledBySignal(SIGSEGV), "");
+}
+
 static void Exit42(int) { std::_Exit(42); }
 
 static void Exit43(int, siginfo_t *, void *) { std::_Exit(43); }

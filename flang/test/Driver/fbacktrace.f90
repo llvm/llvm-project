@@ -14,8 +14,9 @@
 
 ! FC1: "-fc1"
 ! BACKTRACE-SAME: "-fbacktrace"
-! NO-BACKTRACE-SAME: "-fno-backtrace"
 ! BACKTRACE-NOT: "-fno-backtrace"
+! NO-BACKTRACE-SAME: "-fno-backtrace"
+! NO-BACKTRACE-NOT: "-fbacktrace"
 ! DEFAULT-NOT: "-fno-backtrace"
 ! DEFAULT-NOT: "-fbacktrace"
 

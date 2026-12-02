@@ -21,6 +21,14 @@
 #include BACKTRACE_HEADER
 #endif
 
+#if defined(HAVE_BACKTRACE) && defined(FLANG_RT_HAVE_CSIGNAL)
+// Used only by the fatal-signal handler, which must stay async-signal-safe.
+#include <atomic>
+#include <cerrno>
+#include <cstring>
+#include <unistd.h>
+#endif
+
 extern "C" {
 
 [[maybe_unused]] static void DescribeIEEESignaledExceptions() {
@@ -332,7 +340,7 @@ void Fortran::runtime::PrintFatalBacktrace(const char *heading) {
 }
 
 #ifdef HAVE_BACKTRACE
-static volatile std::sig_atomic_t fatalErrorInProgress{0};
+static std::atomic<bool> fatalErrorInProgress{false};
 
 static const char *SignalDescription(int signum) {
   switch (signum) {
@@ -373,17 +381,72 @@ static const char *SignalDescription(int signum) {
   }
 }
 
-static void BacktraceSignalHandler(int signum) {
-  if (fatalErrorInProgress)
-    std::raise(signum);
-  fatalErrorInProgress = 1;
-  if (const char *desc{SignalDescription(signum)}) {
-    std::fprintf(stderr, "\nProgram received signal %s.\n", desc);
-  } else {
-    std::fprintf(stderr, "\nProgram received signal %d.\n", signum);
+// Everything between here and BacktraceSignalHandler() runs in signal
+// context, possibly while the faulting thread or another thread holds the
+// malloc arena lock or the stderr lock. It must not call malloc or stdio.
+// Only write(2), backtrace(), backtrace_symbols_fd(), and lock-free atomics
+// are used. The first backtrace() call may dlopen libgcc_s, which allocates,
+// so InstallFatalBacktraceHandlers() makes that call in normal context.
+
+static void WriteToStderr(const char *s, std::size_t n) {
+  while (n > 0) {
+    ssize_t written{write(STDERR_FILENO, s, n)};
+    if (written < 0) {
+      if (errno == EINTR)
+        continue;
+      return;
+    }
+    s += written;
+    n -= static_cast<std::size_t>(written);
   }
-  std::fputs("\nBacktrace for this error:\n", stderr);
-  PrintBacktrace();
+}
+
+static void WriteToStderr(const char *s) { WriteToStderr(s, std::strlen(s)); }
+
+static void WriteDecimalToStderr(int value) {
+  unsigned u{value < 0 ? 0u : static_cast<unsigned>(value)};
+  char buffer[16];
+  char *end{buffer + sizeof buffer};
+  char *p{end};
+  do {
+    *--p = static_cast<char>('0' + u % 10);
+    u /= 10;
+  } while (u != 0);
+  WriteToStderr(p, static_cast<std::size_t>(end - p));
+}
+
+static RT_NOINLINE_ATTR void PrintBacktraceFromSignalHandler() {
+  constexpr int MAX_CALL_STACK{999};
+  void *buffer[MAX_CALL_STACK];
+  int nptrs{backtrace(buffer, MAX_CALL_STACK)};
+  // Skip this frame, as PrintBacktrace() does. One frame per call lets us
+  // number the lines without formatting into a buffer.
+  for (int i = 1; i < nptrs; i++) {
+    WriteToStderr("#");
+    WriteDecimalToStderr(i - 1);
+    WriteToStderr(" ");
+    backtrace_symbols_fd(&buffer[i], 1, STDERR_FILENO);
+  }
+}
+
+static void BacktraceSignalHandler(int signum) {
+  if (fatalErrorInProgress.exchange(true)) {
+    // Another fatal signal arrived while a trace is being printed, either from
+    // the trace itself or from another thread. Do not trace again. The signal
+    // is blocked inside its own handler, so raise() leaves it pending and it
+    // is delivered with the default action when this handler returns.
+    std::signal(signum, SIG_DFL);
+    std::raise(signum);
+    return;
+  }
+  WriteToStderr("\nProgram received signal ");
+  if (const char *desc{SignalDescription(signum)}) {
+    WriteToStderr(desc);
+  } else {
+    WriteDecimalToStderr(signum);
+  }
+  WriteToStderr(".\n\nBacktrace for this error:\n");
+  PrintBacktraceFromSignalHandler();
   std::signal(signum, SIG_DFL);
   std::raise(signum);
 }
@@ -401,6 +464,9 @@ static void InstallOneBacktraceHandler(int signum) {
 }
 
 void Fortran::runtime::InstallFatalBacktraceHandlers() {
+  // Load libgcc_s now so the handler's first backtrace() call does not.
+  void *preload[1];
+  (void)backtrace(preload, 1);
 #ifdef SIGQUIT
   InstallOneBacktraceHandler(SIGQUIT);
 #endif

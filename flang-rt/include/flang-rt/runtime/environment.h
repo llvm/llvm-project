@@ -80,7 +80,7 @@ struct ExecutionEnvironment {
   ConvertUnit *convertUnits{nullptr}; // FORT_CONVERT_UNIT
   std::size_t numConvertUnits{0};
   bool noStopMessage{false}; // NO_STOP_MESSAGE=1 inhibits "Fortran STOP"
-  // Print a stack trace for a fatal runtime error, ERROR STOP, or a deadly
+  // Print a stack trace for a fatal runtime error, ERROR STOP, or a fatal
   // signal. On by default, matching gfortran -fbacktrace.
   // ExecutionEnvironment::Configure() applies FLANG_ERROR_BACKTRACE=0 or 1
   // when this variable is set.

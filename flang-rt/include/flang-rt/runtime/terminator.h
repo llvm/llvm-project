@@ -130,9 +130,9 @@ void SetErrorCallback(void (*callback)(int));
 // Host only. Device and native GPU builds do not include <csignal>.
 // Print a stack trace when -fbacktrace is enabled and backtrace(3) is
 // available. heading may be null. Does nothing when backtrace(3) is not
-// available; CALL BACKTRACE() still reports that it is unsupported.
+// available.
 void PrintFatalBacktrace(const char *heading);
-// Install handlers for deadly signals whose action is still the default.
+// Install handlers for fatal signals whose action is still the default.
 // An existing handler or SIG_IGN is left in place. Does nothing when
 // backtrace(3) is not available.
 void InstallFatalBacktraceHandlers();
