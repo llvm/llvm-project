@@ -52,7 +52,7 @@ TEST(AtomicLineLoggerTest, LogLineMoveConstructor) {
     Moved << "after_move";
   }
 
-  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath);
+  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath, /*IsText=*/true);
   ASSERT_TRUE(BufOrErr) << "Failed to read log file";
   StringRef Content = (*BufOrErr)->getBuffer();
 
@@ -72,7 +72,7 @@ TEST(AtomicLineLoggerTest, LogLinePIDTIDMsg) {
     Logger.log() << "test_event: " << "some_file.pcm";
   }
 
-  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath);
+  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath, /*IsText=*/true);
   ASSERT_TRUE(BufOrErr) << "Failed to read log file";
   StringRef Content = (*BufOrErr)->getBuffer();
 
@@ -101,7 +101,7 @@ TEST(AtomicLineLoggerTest, LogLineLogArray) {
     Logger.log().logArray("cmd:", " ", ArrayRef<std::string>(Args));
   }
 
-  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath);
+  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath, /*IsText=*/true);
   ASSERT_TRUE(BufOrErr) << "Failed to read log file";
   StringRef Content = (*BufOrErr)->getBuffer();
   EXPECT_TRUE(Content.contains("cmd: clang -cc1 -x c"));
@@ -127,7 +127,7 @@ TEST(AtomicLineLoggerTest, LogLineTimestamp) {
                    std::chrono::system_clock::now().time_since_epoch())
                    .count();
 
-  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath);
+  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath, /*IsText=*/true);
   ASSERT_TRUE(BufOrErr) << "Failed to read log file";
   StringRef Content = (*BufOrErr)->getBuffer();
 
@@ -161,7 +161,7 @@ TEST(AtomicLineLoggerTest, SingleLineWrittenToFile) {
   // Logger destroyed here. Log file is written to disk.
 
   // Read the file back.
-  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath);
+  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath, /*IsText=*/true);
   ASSERT_TRUE(BufOrErr) << "Failed to read log file";
   StringRef Content = (*BufOrErr)->getBuffer();
 
@@ -214,7 +214,7 @@ TEST(AtomicLineLoggerTest, ConcurrentWritesProduceCompleteLines) {
   }
   // Loggers destroyed here. Log file is written to disk.
 
-  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath);
+  auto BufOrErr = llvm::MemoryBuffer::getFile(LogPath, /*IsText=*/true);
   ASSERT_TRUE(BufOrErr) << "Failed to read log file";
   StringRef Content = (*BufOrErr)->getBuffer();
 
