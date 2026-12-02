@@ -911,40 +911,40 @@ define void @test_stnp_interleaved_store3_v8i16(<8 x i16> %v0, <8 x i16> %v1, <8
 ; CHECK-BE-IADISABLED-LABEL: test_stnp_interleaved_store3_v8i16:
 ; CHECK-BE-IADISABLED:       // %bb.0: // %entry
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v1.16b, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v0.16b, v0.16b
+; CHECK-BE-IADISABLED-NEXT:    rev64 v3.16b, v0.16b
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI19_0
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI19_0
-; CHECK-BE-IADISABLED-NEXT:    ext v4.16b, v1.16b, v1.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    rev64 v1.16b, v2.16b
-; CHECK-BE-IADISABLED-NEXT:    ext v3.16b, v0.16b, v0.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v0.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    rev64 v2.16b, v2.16b
+; CHECK-BE-IADISABLED-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ext v0.16b, v3.16b, v3.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v3.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI19_1
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI19_1
-; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v3.16b, v4.16b }, v0.16b
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v0.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v5.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI19_2
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI19_2
-; CHECK-BE-IADISABLED-NEXT:    ext v6.16b, v1.16b, v1.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v3.16b, { v0.16b, v1.16b }, v3.16b
+; CHECK-BE-IADISABLED-NEXT:    ext v4.16b, v2.16b, v2.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v2.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI19_3
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI19_3
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v2.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v6.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI19_4
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI19_4
-; CHECK-BE-IADISABLED-NEXT:    tbl v0.16b, { v5.16b, v6.16b }, v0.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v3.16b, v4.16b }, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v3.16b, v4.16b }, v5.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v3.16b, { v0.16b, v1.16b }, v2.16b
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v2.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI19_5
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI19_5
-; CHECK-BE-IADISABLED-NEXT:    tbl v2.16b, { v5.16b, v6.16b }, v2.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v3.16b, v4.16b }, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v6.16b, { v3.16b, v4.16b }, v6.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v3.16b, { v0.16b, v1.16b }, v2.16b
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v0.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #16
-; CHECK-BE-IADISABLED-NEXT:    tbl v1.16b, { v5.16b, v6.16b }, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    st1 { v2.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v0.16b, { v3.16b, v4.16b }, v0.16b
+; CHECK-BE-IADISABLED-NEXT:    st1 { v6.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #32
-; CHECK-BE-IADISABLED-NEXT:    st1 { v1.16b }, [x8]
-; CHECK-BE-IADISABLED-NEXT:    st1 { v0.16b }, [x0]
+; CHECK-BE-IADISABLED-NEXT:    st1 { v0.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    st1 { v5.16b }, [x0]
 ; CHECK-BE-IADISABLED-NEXT:    ret
 entry:
   %s0 = shufflevector <8 x i16> %v0, <8 x i16> %v1, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
@@ -1232,40 +1232,40 @@ define void @test_stnp_interleaved_store3_v8f16(<8 x half> %v0, <8 x half> %v1, 
 ; CHECK-BE-IADISABLED-LABEL: test_stnp_interleaved_store3_v8f16:
 ; CHECK-BE-IADISABLED:       // %bb.0: // %entry
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v1.16b, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v0.16b, v0.16b
+; CHECK-BE-IADISABLED-NEXT:    rev64 v3.16b, v0.16b
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI23_0
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI23_0
-; CHECK-BE-IADISABLED-NEXT:    ext v4.16b, v1.16b, v1.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    rev64 v1.16b, v2.16b
-; CHECK-BE-IADISABLED-NEXT:    ext v3.16b, v0.16b, v0.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v0.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    rev64 v2.16b, v2.16b
+; CHECK-BE-IADISABLED-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ext v0.16b, v3.16b, v3.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v3.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI23_1
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI23_1
-; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v3.16b, v4.16b }, v0.16b
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v0.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v5.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI23_2
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI23_2
-; CHECK-BE-IADISABLED-NEXT:    ext v6.16b, v1.16b, v1.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v3.16b, { v0.16b, v1.16b }, v3.16b
+; CHECK-BE-IADISABLED-NEXT:    ext v4.16b, v2.16b, v2.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v2.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI23_3
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI23_3
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v2.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v6.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI23_4
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI23_4
-; CHECK-BE-IADISABLED-NEXT:    tbl v0.16b, { v5.16b, v6.16b }, v0.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v3.16b, v4.16b }, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v3.16b, v4.16b }, v5.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v3.16b, { v0.16b, v1.16b }, v2.16b
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v2.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI23_5
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI23_5
-; CHECK-BE-IADISABLED-NEXT:    tbl v2.16b, { v5.16b, v6.16b }, v2.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v3.16b, v4.16b }, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v6.16b, { v3.16b, v4.16b }, v6.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v3.16b, { v0.16b, v1.16b }, v2.16b
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v0.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #16
-; CHECK-BE-IADISABLED-NEXT:    tbl v1.16b, { v5.16b, v6.16b }, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    st1 { v2.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v0.16b, { v3.16b, v4.16b }, v0.16b
+; CHECK-BE-IADISABLED-NEXT:    st1 { v6.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #32
-; CHECK-BE-IADISABLED-NEXT:    st1 { v1.16b }, [x8]
-; CHECK-BE-IADISABLED-NEXT:    st1 { v0.16b }, [x0]
+; CHECK-BE-IADISABLED-NEXT:    st1 { v0.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    st1 { v5.16b }, [x0]
 ; CHECK-BE-IADISABLED-NEXT:    ret
 entry:
   %s0 = shufflevector <8 x half> %v0, <8 x half> %v1, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
@@ -1793,25 +1793,25 @@ define void @test_stnp_interleaved_store4_v8i16(<8 x i16> %v0, <8 x i16> %v1, <8
 ; CHECK-BE-IADISABLED-LABEL: test_stnp_interleaved_store4_v8i16:
 ; CHECK-BE-IADISABLED:       // %bb.0: // %entry
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v1.16b, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v0.16b, v0.16b
+; CHECK-BE-IADISABLED-NEXT:    rev64 v4.16b, v0.16b
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI31_3
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI31_3
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v3.16b, v3.16b
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v2.16b, v2.16b
-; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI31_1
-; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI31_1
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v4.16b }, [x8]
-; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI31_2
-; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI31_2
-; CHECK-BE-IADISABLED-NEXT:    ext v6.16b, v1.16b, v1.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x9]
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v6.16b }, [x9]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI31_7
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI31_7
-; CHECK-BE-IADISABLED-NEXT:    ext v5.16b, v0.16b, v0.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ext v17.16b, v3.16b, v3.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v0.16b }, [x9]
+; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI31_1
+; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI31_1
+; CHECK-BE-IADISABLED-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v5.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI31_2
+; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI31_2
+; CHECK-BE-IADISABLED-NEXT:    ext v0.16b, v4.16b, v4.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v4.16b }, [x9]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI31_5
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI31_5
+; CHECK-BE-IADISABLED-NEXT:    ext v17.16b, v3.16b, v3.16b, #8
 ; CHECK-BE-IADISABLED-NEXT:    ld1 { v7.16b }, [x9]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI31_6
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI31_6
@@ -1819,42 +1819,42 @@ define void @test_stnp_interleaved_store4_v8i16(<8 x i16> %v0, <8 x i16> %v1, <8
 ; CHECK-BE-IADISABLED-NEXT:    ld1 { v3.16b }, [x9]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI31_4
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI31_4
-; CHECK-BE-IADISABLED-NEXT:    tbl v0.16b, { v5.16b, v6.16b }, v0.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v4.16b, { v5.16b, v6.16b }, v4.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v2.16b, { v5.16b, v6.16b }, v7.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v2.16b, { v0.16b, v1.16b }, v4.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v0.16b, v1.16b }, v5.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v4.16b, { v0.16b, v1.16b }, v7.16b
 ; CHECK-BE-IADISABLED-NEXT:    ld1 { v7.16b }, [x9]
-; CHECK-BE-IADISABLED-NEXT:    tbl v1.16b, { v5.16b, v6.16b }, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v5.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v0.16b, { v0.16b, v1.16b }, v6.16b
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI31_0
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI31_0
 ; CHECK-BE-IADISABLED-NEXT:    ld1 { v6.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    tbl v3.16b, { v16.16b, v17.16b }, v3.16b
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #48
-; CHECK-BE-IADISABLED-NEXT:    rev32 v0.16b, v0.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v7.16b, { v16.16b, v17.16b }, v7.16b
-; CHECK-BE-IADISABLED-NEXT:    rev32 v4.16b, v4.16b
 ; CHECK-BE-IADISABLED-NEXT:    rev32 v2.16b, v2.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v16.16b, v17.16b }, v5.16b
-; CHECK-BE-IADISABLED-NEXT:    rev32 v1.16b, v1.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v7.16b, { v16.16b, v17.16b }, v7.16b
+; CHECK-BE-IADISABLED-NEXT:    rev32 v5.16b, v5.16b
+; CHECK-BE-IADISABLED-NEXT:    rev32 v4.16b, v4.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v1.16b, { v16.16b, v17.16b }, v1.16b
+; CHECK-BE-IADISABLED-NEXT:    rev32 v0.16b, v0.16b
 ; CHECK-BE-IADISABLED-NEXT:    tbl v6.16b, { v16.16b, v17.16b }, v6.16b
 ; CHECK-BE-IADISABLED-NEXT:    rev32 v3.16b, v3.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v0.4s, v0.4s
-; CHECK-BE-IADISABLED-NEXT:    rev32 v7.16b, v7.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v4.4s, v4.4s
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v2.4s, v2.4s
-; CHECK-BE-IADISABLED-NEXT:    rev32 v5.16b, v5.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v1.4s, v1.4s
+; CHECK-BE-IADISABLED-NEXT:    rev32 v7.16b, v7.16b
+; CHECK-BE-IADISABLED-NEXT:    rev64 v5.4s, v5.4s
+; CHECK-BE-IADISABLED-NEXT:    rev64 v4.4s, v4.4s
+; CHECK-BE-IADISABLED-NEXT:    rev32 v1.16b, v1.16b
+; CHECK-BE-IADISABLED-NEXT:    rev64 v0.4s, v0.4s
 ; CHECK-BE-IADISABLED-NEXT:    rev32 v6.16b, v6.16b
-; CHECK-BE-IADISABLED-NEXT:    trn2 v0.4s, v0.4s, v3.4s
-; CHECK-BE-IADISABLED-NEXT:    trn2 v2.4s, v2.4s, v7.4s
-; CHECK-BE-IADISABLED-NEXT:    trn2 v1.4s, v1.4s, v5.4s
-; CHECK-BE-IADISABLED-NEXT:    trn2 v3.4s, v4.4s, v6.4s
-; CHECK-BE-IADISABLED-NEXT:    st1 { v0.4s }, [x8]
-; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #32
+; CHECK-BE-IADISABLED-NEXT:    trn2 v2.4s, v2.4s, v3.4s
+; CHECK-BE-IADISABLED-NEXT:    trn2 v3.4s, v4.4s, v7.4s
+; CHECK-BE-IADISABLED-NEXT:    trn2 v0.4s, v0.4s, v1.4s
+; CHECK-BE-IADISABLED-NEXT:    trn2 v1.4s, v5.4s, v6.4s
 ; CHECK-BE-IADISABLED-NEXT:    st1 { v2.4s }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #32
+; CHECK-BE-IADISABLED-NEXT:    st1 { v3.4s }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #16
-; CHECK-BE-IADISABLED-NEXT:    st1 { v1.4s }, [x8]
-; CHECK-BE-IADISABLED-NEXT:    st1 { v3.4s }, [x0]
+; CHECK-BE-IADISABLED-NEXT:    st1 { v0.4s }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    st1 { v1.4s }, [x0]
 ; CHECK-BE-IADISABLED-NEXT:    ret
 entry:
   %s0 = shufflevector <8 x i16> %v0, <8 x i16> %v1, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
@@ -2216,25 +2216,25 @@ define void @test_stnp_interleaved_store4_v8f16(<8 x half> %v0, <8 x half> %v1, 
 ; CHECK-BE-IADISABLED-LABEL: test_stnp_interleaved_store4_v8f16:
 ; CHECK-BE-IADISABLED:       // %bb.0: // %entry
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v1.16b, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v0.16b, v0.16b
+; CHECK-BE-IADISABLED-NEXT:    rev64 v4.16b, v0.16b
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI35_3
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI35_3
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v3.16b, v3.16b
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v2.16b, v2.16b
-; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI35_1
-; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI35_1
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v4.16b }, [x8]
-; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI35_2
-; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI35_2
-; CHECK-BE-IADISABLED-NEXT:    ext v6.16b, v1.16b, v1.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x9]
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v6.16b }, [x9]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI35_7
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI35_7
-; CHECK-BE-IADISABLED-NEXT:    ext v5.16b, v0.16b, v0.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ext v17.16b, v3.16b, v3.16b, #8
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v0.16b }, [x9]
+; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI35_1
+; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI35_1
+; CHECK-BE-IADISABLED-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v5.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI35_2
+; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI35_2
+; CHECK-BE-IADISABLED-NEXT:    ext v0.16b, v4.16b, v4.16b, #8
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v4.16b }, [x9]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI35_5
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI35_5
+; CHECK-BE-IADISABLED-NEXT:    ext v17.16b, v3.16b, v3.16b, #8
 ; CHECK-BE-IADISABLED-NEXT:    ld1 { v7.16b }, [x9]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI35_6
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI35_6
@@ -2242,46 +2242,46 @@ define void @test_stnp_interleaved_store4_v8f16(<8 x half> %v0, <8 x half> %v1, 
 ; CHECK-BE-IADISABLED-NEXT:    ld1 { v3.16b }, [x9]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x9, .LCPI35_4
 ; CHECK-BE-IADISABLED-NEXT:    add x9, x9, :lo12:.LCPI35_4
-; CHECK-BE-IADISABLED-NEXT:    tbl v0.16b, { v5.16b, v6.16b }, v0.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v4.16b, { v5.16b, v6.16b }, v4.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v2.16b, { v5.16b, v6.16b }, v7.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v2.16b, { v0.16b, v1.16b }, v4.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v0.16b, v1.16b }, v5.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v4.16b, { v0.16b, v1.16b }, v7.16b
 ; CHECK-BE-IADISABLED-NEXT:    ld1 { v7.16b }, [x9]
-; CHECK-BE-IADISABLED-NEXT:    tbl v1.16b, { v5.16b, v6.16b }, v1.16b
-; CHECK-BE-IADISABLED-NEXT:    ld1 { v5.16b }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    tbl v0.16b, { v0.16b, v1.16b }, v6.16b
+; CHECK-BE-IADISABLED-NEXT:    ld1 { v1.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    adrp x8, .LCPI35_0
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI35_0
 ; CHECK-BE-IADISABLED-NEXT:    ld1 { v6.16b }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    tbl v3.16b, { v16.16b, v17.16b }, v3.16b
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #48
-; CHECK-BE-IADISABLED-NEXT:    rev32 v0.16b, v0.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v7.16b, { v16.16b, v17.16b }, v7.16b
-; CHECK-BE-IADISABLED-NEXT:    rev32 v4.16b, v4.16b
 ; CHECK-BE-IADISABLED-NEXT:    rev32 v2.16b, v2.16b
-; CHECK-BE-IADISABLED-NEXT:    tbl v5.16b, { v16.16b, v17.16b }, v5.16b
-; CHECK-BE-IADISABLED-NEXT:    rev32 v1.16b, v1.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v7.16b, { v16.16b, v17.16b }, v7.16b
+; CHECK-BE-IADISABLED-NEXT:    rev32 v5.16b, v5.16b
+; CHECK-BE-IADISABLED-NEXT:    rev32 v4.16b, v4.16b
+; CHECK-BE-IADISABLED-NEXT:    tbl v1.16b, { v16.16b, v17.16b }, v1.16b
+; CHECK-BE-IADISABLED-NEXT:    rev32 v0.16b, v0.16b
 ; CHECK-BE-IADISABLED-NEXT:    tbl v6.16b, { v16.16b, v17.16b }, v6.16b
 ; CHECK-BE-IADISABLED-NEXT:    rev32 v3.16b, v3.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v0.4s, v0.4s
-; CHECK-BE-IADISABLED-NEXT:    rev32 v7.16b, v7.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v4.4s, v4.4s
 ; CHECK-BE-IADISABLED-NEXT:    rev64 v2.4s, v2.4s
-; CHECK-BE-IADISABLED-NEXT:    rev32 v5.16b, v5.16b
-; CHECK-BE-IADISABLED-NEXT:    rev64 v1.4s, v1.4s
+; CHECK-BE-IADISABLED-NEXT:    rev32 v7.16b, v7.16b
+; CHECK-BE-IADISABLED-NEXT:    rev64 v5.4s, v5.4s
+; CHECK-BE-IADISABLED-NEXT:    rev64 v4.4s, v4.4s
+; CHECK-BE-IADISABLED-NEXT:    rev32 v1.16b, v1.16b
+; CHECK-BE-IADISABLED-NEXT:    rev64 v0.4s, v0.4s
 ; CHECK-BE-IADISABLED-NEXT:    rev32 v6.16b, v6.16b
-; CHECK-BE-IADISABLED-NEXT:    trn2 v0.4s, v0.4s, v3.4s
-; CHECK-BE-IADISABLED-NEXT:    trn2 v2.4s, v2.4s, v7.4s
-; CHECK-BE-IADISABLED-NEXT:    trn2 v1.4s, v1.4s, v5.4s
-; CHECK-BE-IADISABLED-NEXT:    trn2 v3.4s, v4.4s, v6.4s
-; CHECK-BE-IADISABLED-NEXT:    rev32 v0.8h, v0.8h
+; CHECK-BE-IADISABLED-NEXT:    trn2 v2.4s, v2.4s, v3.4s
+; CHECK-BE-IADISABLED-NEXT:    trn2 v3.4s, v4.4s, v7.4s
+; CHECK-BE-IADISABLED-NEXT:    trn2 v0.4s, v0.4s, v1.4s
+; CHECK-BE-IADISABLED-NEXT:    trn2 v1.4s, v5.4s, v6.4s
 ; CHECK-BE-IADISABLED-NEXT:    rev32 v2.8h, v2.8h
-; CHECK-BE-IADISABLED-NEXT:    rev32 v1.8h, v1.8h
 ; CHECK-BE-IADISABLED-NEXT:    rev32 v3.8h, v3.8h
-; CHECK-BE-IADISABLED-NEXT:    st1 { v0.8h }, [x8]
-; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #32
+; CHECK-BE-IADISABLED-NEXT:    rev32 v0.8h, v0.8h
+; CHECK-BE-IADISABLED-NEXT:    rev32 v1.8h, v1.8h
 ; CHECK-BE-IADISABLED-NEXT:    st1 { v2.8h }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #32
+; CHECK-BE-IADISABLED-NEXT:    st1 { v3.8h }, [x8]
 ; CHECK-BE-IADISABLED-NEXT:    add x8, x0, #16
-; CHECK-BE-IADISABLED-NEXT:    st1 { v1.8h }, [x8]
-; CHECK-BE-IADISABLED-NEXT:    st1 { v3.8h }, [x0]
+; CHECK-BE-IADISABLED-NEXT:    st1 { v0.8h }, [x8]
+; CHECK-BE-IADISABLED-NEXT:    st1 { v1.8h }, [x0]
 ; CHECK-BE-IADISABLED-NEXT:    ret
 entry:
   %s0 = shufflevector <8 x half> %v0, <8 x half> %v1, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>

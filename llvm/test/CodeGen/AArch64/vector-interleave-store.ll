@@ -564,26 +564,26 @@ define void @wide_interleave6_store_fixed(ptr %ptr, <4 x double> %a, <4 x double
 ; CHECK-LABEL: wide_interleave6_store_fixed:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldr q16, [sp, #48]
-; CHECK-NEXT:    ldr q17, [sp, #16]
+; CHECK-NEXT:    ldr q19, [sp, #16]
 ; CHECK-NEXT:    add x8, x0, #144
-; CHECK-NEXT:    zip2 v20.2d, v5.2d, v16.2d
-; CHECK-NEXT:    zip1 v23.2d, v5.2d, v16.2d
-; CHECK-NEXT:    zip2 v19.2d, v3.2d, v17.2d
-; CHECK-NEXT:    zip1 v22.2d, v3.2d, v17.2d
+; CHECK-NEXT:    zip2 v22.2d, v5.2d, v16.2d
+; CHECK-NEXT:    zip1 v18.2d, v5.2d, v16.2d
+; CHECK-NEXT:    zip2 v21.2d, v3.2d, v19.2d
+; CHECK-NEXT:    zip1 v17.2d, v3.2d, v19.2d
 ; CHECK-NEXT:    ldr q3, [sp, #32]
-; CHECK-NEXT:    zip2 v18.2d, v1.2d, v7.2d
-; CHECK-NEXT:    zip1 v21.2d, v1.2d, v7.2d
+; CHECK-NEXT:    zip2 v20.2d, v1.2d, v7.2d
+; CHECK-NEXT:    zip1 v16.2d, v1.2d, v7.2d
 ; CHECK-NEXT:    ldr q1, [sp]
-; CHECK-NEXT:    st3 { v18.2d, v19.2d, v20.2d }, [x8]
-; CHECK-NEXT:    zip1 v18.2d, v4.2d, v3.2d
+; CHECK-NEXT:    st3 { v20.2d, v21.2d, v22.2d }, [x8]
+; CHECK-NEXT:    zip1 v21.2d, v4.2d, v3.2d
 ; CHECK-NEXT:    zip2 v5.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip1 v17.2d, v2.2d, v1.2d
+; CHECK-NEXT:    zip1 v20.2d, v2.2d, v1.2d
 ; CHECK-NEXT:    zip2 v4.2d, v2.2d, v1.2d
 ; CHECK-NEXT:    add x8, x0, #96
-; CHECK-NEXT:    zip1 v16.2d, v0.2d, v6.2d
+; CHECK-NEXT:    zip1 v19.2d, v0.2d, v6.2d
 ; CHECK-NEXT:    zip2 v3.2d, v0.2d, v6.2d
-; CHECK-NEXT:    st3 { v21.2d, v22.2d, v23.2d }, [x8]
-; CHECK-NEXT:    st3 { v16.2d, v17.2d, v18.2d }, [x0], #48
+; CHECK-NEXT:    st3 { v16.2d, v17.2d, v18.2d }, [x8]
+; CHECK-NEXT:    st3 { v19.2d, v20.2d, v21.2d }, [x0], #48
 ; CHECK-NEXT:    st3 { v3.2d, v4.2d, v5.2d }, [x0]
 ; CHECK-NEXT:    ret
   %interleave = call <24 x double> @llvm.vector.interleave6.v24f64(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d, <4 x double> %e, <4 x double> %f)
@@ -595,35 +595,35 @@ define void @wide_interleave8_store_fixed(ptr %output, <4 x double> %a, <4 x dou
 ; CHECK-LABEL: wide_interleave8_store_fixed:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ldr q16, [sp, #112]
-; CHECK-NEXT:    ldr q17, [sp, #80]
+; CHECK-NEXT:    ldr q24, [sp, #80]
 ; CHECK-NEXT:    add x8, x0, #192
-; CHECK-NEXT:    ldr q18, [sp, #48]
-; CHECK-NEXT:    ldr q23, [sp, #16]
-; CHECK-NEXT:    zip2 v22.2d, v7.2d, v16.2d
-; CHECK-NEXT:    zip1 v27.2d, v7.2d, v16.2d
+; CHECK-NEXT:    ldr q25, [sp, #48]
+; CHECK-NEXT:    ldr q26, [sp, #16]
+; CHECK-NEXT:    zip2 v23.2d, v7.2d, v16.2d
+; CHECK-NEXT:    zip1 v19.2d, v7.2d, v16.2d
 ; CHECK-NEXT:    ldr q7, [sp]
-; CHECK-NEXT:    zip2 v21.2d, v5.2d, v17.2d
-; CHECK-NEXT:    zip1 v26.2d, v5.2d, v17.2d
+; CHECK-NEXT:    zip2 v22.2d, v5.2d, v24.2d
+; CHECK-NEXT:    zip1 v18.2d, v5.2d, v24.2d
 ; CHECK-NEXT:    ldr q5, [sp, #96]
-; CHECK-NEXT:    zip2 v20.2d, v3.2d, v18.2d
-; CHECK-NEXT:    zip1 v25.2d, v3.2d, v18.2d
+; CHECK-NEXT:    zip2 v21.2d, v3.2d, v25.2d
+; CHECK-NEXT:    zip1 v17.2d, v3.2d, v25.2d
 ; CHECK-NEXT:    ldr q3, [sp, #64]
-; CHECK-NEXT:    zip2 v19.2d, v1.2d, v23.2d
-; CHECK-NEXT:    zip1 v24.2d, v1.2d, v23.2d
+; CHECK-NEXT:    zip2 v20.2d, v1.2d, v26.2d
+; CHECK-NEXT:    zip1 v16.2d, v1.2d, v26.2d
 ; CHECK-NEXT:    ldr q1, [sp, #32]
-; CHECK-NEXT:    st4 { v19.2d, v20.2d, v21.2d, v22.2d }, [x8]
-; CHECK-NEXT:    zip1 v19.2d, v6.2d, v5.2d
-; CHECK-NEXT:    zip2 v23.2d, v6.2d, v5.2d
-; CHECK-NEXT:    zip1 v18.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v22.2d, v4.2d, v3.2d
+; CHECK-NEXT:    st4 { v20.2d, v21.2d, v22.2d, v23.2d }, [x8]
 ; CHECK-NEXT:    add x8, x0, #128
-; CHECK-NEXT:    zip1 v17.2d, v2.2d, v1.2d
-; CHECK-NEXT:    zip2 v21.2d, v2.2d, v1.2d
-; CHECK-NEXT:    zip1 v16.2d, v0.2d, v7.2d
-; CHECK-NEXT:    zip2 v20.2d, v0.2d, v7.2d
-; CHECK-NEXT:    st4 { v24.2d, v25.2d, v26.2d, v27.2d }, [x8]
-; CHECK-NEXT:    st4 { v16.2d, v17.2d, v18.2d, v19.2d }, [x0], #64
-; CHECK-NEXT:    st4 { v20.2d, v21.2d, v22.2d, v23.2d }, [x0]
+; CHECK-NEXT:    zip1 v23.2d, v6.2d, v5.2d
+; CHECK-NEXT:    zip1 v22.2d, v4.2d, v3.2d
+; CHECK-NEXT:    zip1 v21.2d, v2.2d, v1.2d
+; CHECK-NEXT:    zip1 v20.2d, v0.2d, v7.2d
+; CHECK-NEXT:    st4 { v16.2d, v17.2d, v18.2d, v19.2d }, [x8]
+; CHECK-NEXT:    zip2 v19.2d, v6.2d, v5.2d
+; CHECK-NEXT:    zip2 v18.2d, v4.2d, v3.2d
+; CHECK-NEXT:    zip2 v17.2d, v2.2d, v1.2d
+; CHECK-NEXT:    zip2 v16.2d, v0.2d, v7.2d
+; CHECK-NEXT:    st4 { v20.2d, v21.2d, v22.2d, v23.2d }, [x0], #64
+; CHECK-NEXT:    st4 { v16.2d, v17.2d, v18.2d, v19.2d }, [x0]
 ; CHECK-NEXT:    ret
   %interleave = call <32 x double> @llvm.vector.interleave8.v32f64(<4 x double> %a, <4 x double> %b, <4 x double> %c, <4 x double> %d, <4 x double> %e, <4 x double> %f, <4 x double> %g, <4 x double> %h)
   store <32 x double> %interleave, ptr %output, align 8

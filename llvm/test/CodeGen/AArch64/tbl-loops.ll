@@ -1074,14 +1074,14 @@ define void @loop4(ptr noalias nocapture noundef writeonly %dst, ptr nocapture n
 ; CHECK-IAENABLED-NEXT:    bic v5.16b, v16.16b, v20.16b
 ; CHECK-IAENABLED-NEXT:    bic v2.16b, v17.16b, v2.16b
 ; CHECK-IAENABLED-NEXT:    fcvtzs v3.4s, v3.4s
-; CHECK-IAENABLED-NEXT:    fcvtzs v4.4s, v4.4s
-; CHECK-IAENABLED-NEXT:    fcvtzs v5.4s, v5.4s
-; CHECK-IAENABLED-NEXT:    fcvtzs v2.4s, v2.4s
-; CHECK-IAENABLED-NEXT:    xtn v16.4h, v3.4s
-; CHECK-IAENABLED-NEXT:    xtn v17.4h, v4.4s
-; CHECK-IAENABLED-NEXT:    xtn v18.4h, v5.4s
-; CHECK-IAENABLED-NEXT:    xtn v19.4h, v2.4s
-; CHECK-IAENABLED-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; CHECK-IAENABLED-NEXT:    fcvtzs v6.4s, v4.4s
+; CHECK-IAENABLED-NEXT:    fcvtzs v7.4s, v5.4s
+; CHECK-IAENABLED-NEXT:    fcvtzs v16.4s, v2.4s
+; CHECK-IAENABLED-NEXT:    xtn v2.4h, v3.4s
+; CHECK-IAENABLED-NEXT:    xtn v3.4h, v6.4s
+; CHECK-IAENABLED-NEXT:    xtn v4.4h, v7.4s
+; CHECK-IAENABLED-NEXT:    xtn v5.4h, v16.4s
+; CHECK-IAENABLED-NEXT:    tbl v2.16b, { v2.16b, v3.16b, v4.16b, v5.16b }, v1.16b
 ; CHECK-IAENABLED-NEXT:    str q2, [x0], #16
 ; CHECK-IAENABLED-NEXT:    b.ne .LBB3_8
 ; CHECK-IAENABLED-NEXT:  // %bb.9: // %middle.block
@@ -1195,14 +1195,14 @@ define void @loop4(ptr noalias nocapture noundef writeonly %dst, ptr nocapture n
 ; CHECK-IADISABLED-NEXT:    bic v7.16b, v7.16b, v19.16b
 ; CHECK-IADISABLED-NEXT:    bic v5.16b, v17.16b, v5.16b
 ; CHECK-IADISABLED-NEXT:    fcvtzs v4.4s, v4.4s
-; CHECK-IADISABLED-NEXT:    fcvtzs v6.4s, v6.4s
-; CHECK-IADISABLED-NEXT:    fcvtzs v7.4s, v7.4s
-; CHECK-IADISABLED-NEXT:    fcvtzs v5.4s, v5.4s
-; CHECK-IADISABLED-NEXT:    xtn v16.4h, v4.4s
-; CHECK-IADISABLED-NEXT:    xtn v17.4h, v6.4s
-; CHECK-IADISABLED-NEXT:    xtn v18.4h, v7.4s
-; CHECK-IADISABLED-NEXT:    xtn v19.4h, v5.4s
-; CHECK-IADISABLED-NEXT:    tbl v4.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
+; CHECK-IADISABLED-NEXT:    fcvtzs v16.4s, v6.4s
+; CHECK-IADISABLED-NEXT:    fcvtzs v17.4s, v7.4s
+; CHECK-IADISABLED-NEXT:    fcvtzs v18.4s, v5.4s
+; CHECK-IADISABLED-NEXT:    xtn v4.4h, v4.4s
+; CHECK-IADISABLED-NEXT:    xtn v5.4h, v16.4s
+; CHECK-IADISABLED-NEXT:    xtn v6.4h, v17.4s
+; CHECK-IADISABLED-NEXT:    xtn v7.4h, v18.4s
+; CHECK-IADISABLED-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v3.16b
 ; CHECK-IADISABLED-NEXT:    str q4, [x0], #16
 ; CHECK-IADISABLED-NEXT:    b.ne .LBB3_8
 ; CHECK-IADISABLED-NEXT:  // %bb.9: // %middle.block

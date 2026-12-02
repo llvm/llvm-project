@@ -118,19 +118,19 @@ define void @vld3(ptr nocapture readonly %pSrc, ptr noalias nocapture %pDst, i32
 ; CHECK-IADISABLED-NEXT:    mov x8, xzr
 ; CHECK-IADISABLED-NEXT:  .LBB1_1: // %vector.body
 ; CHECK-IADISABLED-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-IADISABLED-NEXT:    ldp q4, q3, [x0, #16]
-; CHECK-IADISABLED-NEXT:    ldr q5, [x0], #48
-; CHECK-IADISABLED-NEXT:    fmul v18.4s, v3.4s, v3.4s
-; CHECK-IADISABLED-NEXT:    fmul v17.4s, v4.4s, v4.4s
-; CHECK-IADISABLED-NEXT:    fmul v16.4s, v5.4s, v5.4s
-; CHECK-IADISABLED-NEXT:    tbl v3.16b, { v16.16b, v17.16b }, v0.16b
-; CHECK-IADISABLED-NEXT:    tbl v4.16b, { v16.16b, v17.16b }, v1.16b
-; CHECK-IADISABLED-NEXT:    mov v3.s[3], v18.s[1]
-; CHECK-IADISABLED-NEXT:    mov v4.s[3], v18.s[2]
-; CHECK-IADISABLED-NEXT:    mov v17.s[0], v16.s[2]
-; CHECK-IADISABLED-NEXT:    fadd v3.4s, v4.4s, v3.4s
-; CHECK-IADISABLED-NEXT:    tbl v4.16b, { v17.16b, v18.16b }, v2.16b
-; CHECK-IADISABLED-NEXT:    fadd v3.4s, v3.4s, v4.4s
+; CHECK-IADISABLED-NEXT:    ldp q6, q3, [x0, #16]
+; CHECK-IADISABLED-NEXT:    ldr q7, [x0], #48
+; CHECK-IADISABLED-NEXT:    fmul v5.4s, v3.4s, v3.4s
+; CHECK-IADISABLED-NEXT:    fmul v4.4s, v6.4s, v6.4s
+; CHECK-IADISABLED-NEXT:    fmul v3.4s, v7.4s, v7.4s
+; CHECK-IADISABLED-NEXT:    tbl v6.16b, { v3.16b, v4.16b }, v0.16b
+; CHECK-IADISABLED-NEXT:    tbl v7.16b, { v3.16b, v4.16b }, v1.16b
+; CHECK-IADISABLED-NEXT:    mov v6.s[3], v5.s[1]
+; CHECK-IADISABLED-NEXT:    mov v7.s[3], v5.s[2]
+; CHECK-IADISABLED-NEXT:    mov v4.s[0], v3.s[2]
+; CHECK-IADISABLED-NEXT:    fadd v6.4s, v7.4s, v6.4s
+; CHECK-IADISABLED-NEXT:    tbl v3.16b, { v4.16b, v5.16b }, v2.16b
+; CHECK-IADISABLED-NEXT:    fadd v3.4s, v6.4s, v3.4s
 ; CHECK-IADISABLED-NEXT:    str q3, [x1, x8]
 ; CHECK-IADISABLED-NEXT:    add x8, x8, #16
 ; CHECK-IADISABLED-NEXT:    cmp x8, #1, lsl #12 // =4096
@@ -523,19 +523,19 @@ define void @vld3_multiuse(ptr nocapture readonly %pSrc, ptr noalias nocapture %
 ; CHECK-IADISABLED-NEXT:    mov x8, xzr
 ; CHECK-IADISABLED-NEXT:  .LBB5_1: // %vector.body
 ; CHECK-IADISABLED-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-IADISABLED-NEXT:    ldp q4, q3, [x0, #16]
-; CHECK-IADISABLED-NEXT:    ldr q5, [x0], #48
-; CHECK-IADISABLED-NEXT:    fmul v18.4s, v3.4s, v3.4s
-; CHECK-IADISABLED-NEXT:    fmul v17.4s, v4.4s, v4.4s
-; CHECK-IADISABLED-NEXT:    fmul v16.4s, v5.4s, v5.4s
-; CHECK-IADISABLED-NEXT:    tbl v3.16b, { v16.16b, v17.16b }, v0.16b
-; CHECK-IADISABLED-NEXT:    tbl v4.16b, { v16.16b, v17.16b }, v1.16b
-; CHECK-IADISABLED-NEXT:    mov v3.s[3], v18.s[1]
-; CHECK-IADISABLED-NEXT:    mov v4.s[3], v18.s[2]
-; CHECK-IADISABLED-NEXT:    mov v17.s[0], v16.s[2]
-; CHECK-IADISABLED-NEXT:    fadd v3.4s, v4.4s, v3.4s
-; CHECK-IADISABLED-NEXT:    tbl v4.16b, { v17.16b, v18.16b }, v2.16b
-; CHECK-IADISABLED-NEXT:    fadd v3.4s, v3.4s, v4.4s
+; CHECK-IADISABLED-NEXT:    ldp q6, q3, [x0, #16]
+; CHECK-IADISABLED-NEXT:    ldr q7, [x0], #48
+; CHECK-IADISABLED-NEXT:    fmul v5.4s, v3.4s, v3.4s
+; CHECK-IADISABLED-NEXT:    fmul v4.4s, v6.4s, v6.4s
+; CHECK-IADISABLED-NEXT:    fmul v3.4s, v7.4s, v7.4s
+; CHECK-IADISABLED-NEXT:    tbl v6.16b, { v3.16b, v4.16b }, v0.16b
+; CHECK-IADISABLED-NEXT:    tbl v7.16b, { v3.16b, v4.16b }, v1.16b
+; CHECK-IADISABLED-NEXT:    mov v6.s[3], v5.s[1]
+; CHECK-IADISABLED-NEXT:    mov v7.s[3], v5.s[2]
+; CHECK-IADISABLED-NEXT:    mov v4.s[0], v3.s[2]
+; CHECK-IADISABLED-NEXT:    fadd v6.4s, v7.4s, v6.4s
+; CHECK-IADISABLED-NEXT:    tbl v3.16b, { v4.16b, v5.16b }, v2.16b
+; CHECK-IADISABLED-NEXT:    fadd v3.4s, v6.4s, v3.4s
 ; CHECK-IADISABLED-NEXT:    str q3, [x1, x8]
 ; CHECK-IADISABLED-NEXT:    add x8, x8, #16
 ; CHECK-IADISABLED-NEXT:    cmp x8, #1, lsl #12 // =4096
