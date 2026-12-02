@@ -2319,8 +2319,8 @@ define void @f() "no-sse" { ... }
 :   This attribute specifies the possible memory effects of the call-site or
     function. It allows specifying the possible access kinds (`none`,
     `read`, `write`, or `readwrite`) for the possible memory location
-    kinds (`argmem`, `inaccessiblemem`, `errnomem`, `target_mem0`,
-    `target_mem1`, as well as a default).
+    kinds (`argmem`, `inaccessiblemem`, `other_inaccessiblemem`, `errnomem`,
+    `target_mem`,`target_mem0`, `target_mem1`, as well as a default).
     It is best understood by example:
 
     - `memory(none)`: Does not access any memory.
@@ -2328,14 +2328,15 @@ define void @f() "no-sse" { ... }
     - `memory(write)`: May write (but not read) any memory.
     - `memory(readwrite)`: May read or write any memory.
     - `memory(argmem: read)`: May only read argument memory.
-    - `memory(argmem: read, inaccessiblemem: write)`: May only read argument
-      memory and only write inaccessible memory.
+    - `memory(argmem: read, other_inaccessiblemem: write)`: May only read argument
+      memory and only write generic inaccessible memory.
     - `memory(argmem: read, errnomem: write)`: May only read argument memory
       and only write errno.
     - `memory(read, argmem: readwrite)`: May read any memory (default mode)
       and additionally write argument memory.
     - `memory(readwrite, argmem: none)`: May access any memory apart from
       argument memory.
+    - `memory(inaccessiblemem: write)`: May only write any inaccessible memory.
 
     The supported access kinds are:
 
@@ -2360,19 +2361,29 @@ define void @f() "no-sse" { ... }
       accessible by the current module (before return from the function -- an
       allocator function may return newly accessible memory while only
       accessing inaccessible memory itself). Inaccessible memory is often used
-      to model control dependencies of intrinsics.
+      to model control dependencies of intrinsics. This location is a group of
+      other locations, currently - `other_inaccessiblemem`, `target_mem0` and
+      `target_mem1`.
+    - `other_inaccessiblemem` - unspecified inaccessible memory that does not
+      fall into any specific inaccessible memory kind.
     - `errnomem`: This refers to accesses to the `errno` variable.
-    - `target_mem#` : These refer to target specific state that cannot be
-      accessed by any other means. # is a number between 0 and 1 inclusive.
-      Note: The following target_mem locations are implemented in AArch64.
-      target_mem0 represents SME ZT0 state, target_mem1 represents SME ZA
-      state. In X86, target_mem0 represents the AMX tile registers and tile
-      configuration.
-
+    - `target_mem` : These refer to target specific state that cannot be
+      accessed by any other means. This location is a group of
+      other locations, currently - `target_mem0` and `target_mem1`.
+    - `target_mem0` : This is a kind of target-specific inaccessible memory.
+      Note: In AArch64 it represents SME ZT0 state. In X86, target_mem0
+      represents the AMX tile registers and tile configuration.
+    - `target_mem1` : This is a kind of target-specific inaccessible memory.
+      Note: In AArch64 it represents SME ZA state.
     - The default access kind (specified without a location prefix) applies to
       all locations that haven't been specified explicitly, including those that
       don't currently have a dedicated location kind (e.g., accesses to globals
       or captured pointers).
+
+    If an access kind is specified for a group of locations, like `inaccessiblemem`
+    or `target_mem`, it means the same access for all location in the group. For
+    example, `memory(target_mem: read)` is equivalent to
+    `memory(target_mem0: read ,target_mem1: read)`.
 
     If the `memory` attribute is not specified, then `memory(readwrite)`
     is implied (all memory effects are possible).
@@ -27873,7 +27884,7 @@ used to avoid the possibility of overflows when loading from such a constant.
 ##### Syntax:
 
 ```
-declare void @llvm.sideeffect() inaccessiblememonly nounwind willreturn
+declare void @llvm.sideeffect() other_inaccessiblememonly nounwind willreturn
 ```
 
 ##### Overview:
