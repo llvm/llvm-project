@@ -60,6 +60,9 @@ protected:
   Error addSignature(UnitEntryPairTy InputUnitEntryPair,
                      bool addTemplateParameters);
 
+  /// Add the template arguments of \p InputUnitEntryPair to the built name.
+  Error addTemplateArguments(UnitEntryPairTy InputUnitEntryPair);
+
   /// Add specified \p FunctionParameters to the built name.
   Error addParamNames(
       CompileUnit &CU,

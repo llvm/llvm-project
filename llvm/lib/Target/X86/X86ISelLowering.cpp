@@ -43666,6 +43666,15 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
   EVT ShuffleVT = N.getValueType();
   unsigned Opc = N.getOpcode();
 
+  auto IsUpperBitsZero = [&DAG](SDValue Op, unsigned NumHiBits) {
+    // Returns true if the NumHiBits TOTAL bits are known zero.
+    EVT VT = Op.getValueType();
+    unsigned NumEltBits = VT.getScalarSizeInBits();
+    return VT.isVector() && (NumHiBits % NumEltBits) == 0 &&
+           DAG.MaskedVectorIsZero(
+               Op, APInt::getHighBitsSet(VT.getVectorNumElements(),
+                                         NumHiBits / NumEltBits));
+  };
   auto IsMergeableWithShuffle = [Opc, &DAG](SDValue Op, bool FoldShuf = true) {
     // AllZeros/AllOnes constants are freely shuffled and will peek through
     // bitcasts. Other constant build vectors do not peek through bitcasts. Only
@@ -43785,14 +43794,18 @@ static SDValue canonicalizeShuffleWithOp(SDValue N, SelectionDAG &DAG,
   }
   // Shuffle With Zero - attempt to merge with logic ops.
   case X86ISD::VZEXT_MOVL: {
+    using namespace SDPatternMatch;
     SDValue N0 = N.getOperand(0);
     if (N0.hasOneUse()) {
       N0 = peekThroughOneUseBitcasts(N0);
       unsigned SrcOpcode = N0.getOpcode();
-      if (ISD::isBitwiseLogicOp(SrcOpcode)) {
+      if (ISD::isBitwiseLogicOp(SrcOpcode) && !sd_match(N0, m_Not(m_Value()))) {
+        unsigned NumHiBits =
+            ShuffleVT.getSizeInBits() - ShuffleVT.getScalarSizeInBits();
         SDValue Op00 = peekThroughOneUseBitcasts(N0.getOperand(0));
         SDValue Op01 = peekThroughOneUseBitcasts(N0.getOperand(1));
-        if (IsMergeableWithShuffle(Op00) && IsMergeableWithShuffle(Op01)) {
+        if (IsMergeableWithShuffle(Op00) || IsUpperBitsZero(Op00, NumHiBits) ||
+            IsMergeableWithShuffle(Op01) || IsUpperBitsZero(Op01, NumHiBits)) {
           EVT IntVT = ShuffleVT.changeTypeToInteger();
           Op00 = DAG.getBitcast(ShuffleVT, Op00);
           Op01 = DAG.getBitcast(ShuffleVT, Op01);
@@ -47006,10 +47019,22 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::SETCC:
   case X86ISD::SETCC_CARRY:
     return true;
+  case X86ISD::HADD:
+  case X86ISD::HSUB: {
+    APInt DemandedLHS, DemandedRHS;
+    getHorizDemandedElts(Op.getValueType(), DemandedElts, DemandedLHS,
+                         DemandedRHS);
+    return (!DemandedLHS ||
+            DAG.isGuaranteedNotToBeUndefOrPoison(Op.getOperand(0), DemandedLHS,
+                                                 Kind, Depth + 1)) &&
+           (!DemandedRHS ||
+            DAG.isGuaranteedNotToBeUndefOrPoison(Op.getOperand(1), DemandedRHS,
+                                                 Kind, Depth + 1));
+  }
   case X86ISD::PACKSS:
   case X86ISD::PACKUS: {
     APInt DemandedLHS, DemandedRHS;
-    getPackDemandedElts(Op.getSimpleValueType(), DemandedElts, DemandedLHS,
+    getPackDemandedElts(Op.getValueType(), DemandedElts, DemandedLHS,
                         DemandedRHS);
     return (!DemandedLHS ||
             DAG.isGuaranteedNotToBeUndefOrPoison(Op.getOperand(0), DemandedLHS,
@@ -47140,7 +47165,9 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::BLENDI:
   case X86ISD::BLENDV:
     return false;
-  // SSE packs.
+  // SSE horizontal ops.
+  case X86ISD::HADD:
+  case X86ISD::HSUB:
   case X86ISD::PACKSS:
   case X86ISD::PACKUS:
     return false;

@@ -47,6 +47,7 @@
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/Support/TypeSize.h"
+#include <functional>
 #include <optional>
 
 namespace llvm {
@@ -855,6 +856,8 @@ private:
   /// Keeps track of the deallocated DeclListNodes for future reuse.
   DeclListNode *ListNodeFreeList = nullptr;
 
+  std::function<bool(const NamedDecl *)> DeclVisibilityCallback;
+
 public:
   IdentifierTable &Idents;
   SelectorTable &Selectors;
@@ -1498,6 +1501,15 @@ public:
   IntrusiveRefCntPtr<ExternalASTSource> getExternalSourcePtr() const {
     return ExternalSource;
   }
+
+  /// Set the callback that isDeclVisible() uses for declarations that are not
+  /// unconditionally visible.
+  void
+  setDeclVisibilityCallback(std::function<bool(const NamedDecl *)> Callback) {
+    DeclVisibilityCallback = std::move(Callback);
+  }
+
+  bool isDeclVisible(const NamedDecl *D) const;
 
   /// Attach an AST mutation listener to the AST context.
   ///
