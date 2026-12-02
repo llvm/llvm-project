@@ -642,7 +642,8 @@ private:
   OutputSegment &segment;
   BoundaryTable boundaries;
   SpecificBumpPtrAllocator<CallSite> callsiteAllocator;
-  SmallVector<std::unique_ptr<Callee>, 0> callees;
+  std::vector<SpecificBumpPtrAllocator<Callee>> calleeAllocators;
+  SmallVector<Callee *, 0> callees;
   // The callees the current proposal plans, in planning order. They include
   // every callee with extensions.
   SmallVector<Callee *, 0> calleesToPlan;
@@ -821,26 +822,28 @@ BranchExtensionPlanner::BranchExtensionPlanner(
   }
   CallSite *storage = callsiteAllocator.Allocate(numCalls);
 
+  calleeAllocators.resize(numShards);
   struct PendingCallee {
-    std::unique_ptr<Callee> callee;
+    Callee *callee = nullptr;
     size_t numCallsites = 0;
     // Where the next callsite goes, so that filling them in needs no trip to
     // the callee.
     CallSite *nextCallsite = nullptr;
   };
-  std::array<SmallVector<std::unique_ptr<Callee>, 0>, numShards> shardCallees;
+  std::array<SmallVector<Callee *, 0>, numShards> shardCallees;
   parallelFor(0, numShards, [&](size_t shard) {
     // A MapVector is used for speed. It keeps the callees in the order the
     // shard first saw them, and planning is faster with them handed over, and
     // their callsites laid out, in that order.
     MapVector<CalleeKey, PendingCallee> pendingCallees;
+    SpecificBumpPtrAllocator<Callee> localAllocator;
     // Find the shard's callees, and count each callee's callsites.
     for (const auto *callChunk : make_first_range(callChunks)) {
       for (const auto &[calleeKey, callsite] : callChunk->shardCalls[shard]) {
         auto &pending = pendingCallees[calleeKey];
         if (!pending.callee)
-          pending.callee = std::make_unique<Callee>(
-              callsite.reloc, locateCallee(callsite.reloc));
+          pending.callee = new (localAllocator.Allocate())
+              Callee(callsite.reloc, locateCallee(callsite.reloc));
         ++pending.numCallsites;
       }
     }
@@ -862,17 +865,17 @@ BranchExtensionPlanner::BranchExtensionPlanner(
         ++pending.nextCallsite;
       }
     }
-    for (auto &pending : make_second_range(pendingCallees))
-      shardCallees[shard].push_back(std::move(pending.callee));
+    for (const auto &pending : make_second_range(pendingCallees))
+      shardCallees[shard].push_back(pending.callee);
+    calleeAllocators[shard] = std::move(localAllocator);
   });
 
   size_t numCallees = 0;
   for (const auto &local : shardCallees)
     numCallees += local.size();
   callees.reserve(numCallees);
-  for (auto &local : shardCallees)
-    for (auto &callee : local)
-      callees.push_back(std::move(callee));
+  for (const auto &local : shardCallees)
+    callees.append(local.begin(), local.end());
 }
 
 // Locate the callee of a branch relocation, including stubs anywhere in the
@@ -1010,11 +1013,11 @@ void BranchExtensionPlanner::computeCalleesToPlan() {
   // Planning does nothing for a callee with no callsites to visit and no stale
   // extensions to clear, which is most callees.
   calleesToPlan.clear();
-  for (const auto &callee : callees)
+  for (auto *callee : callees)
     if (callee->extensionsBegin != callee->extensionsEnd ||
         callee->farLowerEnd != 0 ||
         callee->farUpperBegin != callee->callsites.size())
-      calleesToPlan.push_back(callee.get());
+      calleesToPlan.push_back(callee);
   // Sorting the few callees planned in each proposal is cheaper than sorting
   // every callee once. Their keys are copied out first: a comparison would
   // otherwise load the callee and then its first callsite, both likely cache
