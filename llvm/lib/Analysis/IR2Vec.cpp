@@ -169,7 +169,8 @@ Embedding SymbolicEmbedder::computeEmbeddings(const Instruction &I) const {
   // This is cheaper than caching the vectors.
   Embedding ArgEmb(Dimension, 0);
   for (const auto &Op : I.operands()) {
-    // Metadata operands are not part of the vocabulary; skip them.
+    // TODO(#247449): Metadata operands are not part of the vocabulary yet;
+    // skip them.
     if (isa<MetadataAsValue>(Op))
       continue;
     ArgEmb += Vocab[*Op];
@@ -191,7 +192,8 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
   // For now, we treat them like other instructions
   Embedding ArgEmb(Dimension, 0);
   for (const auto &Op : I.operands()) {
-    // Metadata operands are not part of the vocabulary; skip them.
+    // TODO(#247449): Metadata operands are not part of the vocabulary yet;
+    // skip them.
     if (isa<MetadataAsValue>(Op))
       continue;
     // If the operand is defined elsewhere, we use its embedding

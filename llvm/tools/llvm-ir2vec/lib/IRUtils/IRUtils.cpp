@@ -101,6 +101,8 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
         // Metadata operands are skipped by the embedder, so they emit no
         // triplet. ArgIndex still advances so that the remaining operands keep
         // their positions.
+        // TODO(#247449): Emit triplets for metadata operands once the
+        // vocabulary represents them.
         if (isa<MetadataAsValue>(U.get())) {
           ++ArgIndex;
           continue;
