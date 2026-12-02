@@ -152,17 +152,16 @@ struct FusionCandidate {
   bool Peeled;
 
   DominatorTree &DT;
-  const PostDominatorTree *PDT;
 
   OptimizationRemarkEmitter &ORE;
 
-  FusionCandidate(Loop *L, DominatorTree &DT, const PostDominatorTree *PDT,
-                  OptimizationRemarkEmitter &ORE, TTI::PeelingPreferences PP)
+  FusionCandidate(Loop *L, DominatorTree &DT, OptimizationRemarkEmitter &ORE,
+                  TTI::PeelingPreferences PP)
       : Preheader(L->getLoopPreheader()), Header(L->getHeader()),
         ExitingBlock(L->getExitingBlock()), ExitBlock(L->getExitBlock()),
         Latch(L->getLoopLatch()), L(L), Valid(true),
         GuardBranch(L->getLoopGuardBranch()), PP(PP), AbleToPeel(canPeel(L)),
-        Peeled(false), DT(DT), PDT(PDT), ORE(ORE) {
+        Peeled(false), DT(DT), ORE(ORE) {
 
     // Walk over all blocks in the loop and check for conditions that may
     // prevent fusion. For each block, walk over all instructions and collect
@@ -641,7 +640,7 @@ private:
     for (Loop *L : LV) {
       TTI::PeelingPreferences PP =
           gatherPeelingPreferences(L, SE, TTI, std::nullopt, std::nullopt);
-      FusionCandidate CurrCand(L, DT, &PDT, ORE, PP);
+      FusionCandidate CurrCand(L, DT, ORE, PP);
       if (!CurrCand.isEligibleForFusion(SE))
         continue;
 
@@ -994,7 +993,7 @@ private:
                                              "FuseCounter", "Loops fused");
 
         FusionCandidate FusedCand(performFusion((Peel ? FC0Copy : FC0), FC1),
-                                  DT, &PDT, ORE, FC0Copy.PP);
+                                  DT, ORE, FC0Copy.PP);
         FusedCand.verify();
         assert(FusedCand.isEligibleForFusion(SE) &&
                "Fused candidate should be eligible for fusion!");

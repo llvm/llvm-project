@@ -6,8 +6,6 @@ define void @test(i32 %j.6, i32 %m.4, i8 %v.5, ptr %a, i1 %tobool14.not) {
 ; CHECK-SAME: i32 [[J_6:%.*]], i32 [[M_4:%.*]], i8 [[V_5:%.*]], ptr [[A:%.*]], i1 [[TOBOOL14_NOT:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i8> <i8 0, i8 poison>, i8 [[V_5]], i64 1
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> <i32 poison, i32 poison, i32 1, i32 poison>, i32 [[M_4]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[J_6]], i64 3
 ; CHECK-NEXT:    br label %[[N:.*]]
 ; CHECK:       [[ENTRY_O_CRIT_EDGE:.*]]:
 ; CHECK-NEXT:    br label %[[O:.*]]
@@ -77,7 +75,9 @@ define void @test(i32 %j.6, i32 %m.4, i8 %v.5, ptr %a, i1 %tobool14.not) {
 ; CHECK-NEXT:    [[L_4]] = phi i8 [ 0, %[[Q]] ], [ [[L_3_PH]], %[[O]] ]
 ; CHECK-NEXT:    [[TMP35]] = phi <8 x i32> [ [[TMP41]], %[[Q]] ], [ [[TMP28]], %[[O]] ]
 ; CHECK-NEXT:    [[TMP36:%.*]] = shufflevector <8 x i32> [[TMP35]], <8 x i32> poison, <4 x i32> <i32 4, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP42]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> [[TMP36]], <4 x i32> <i32 4, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP43:%.*]] = shufflevector <4 x i32> [[TMP36]], <4 x i32> <i32 poison, i32 poison, i32 1, i32 poison>, <4 x i32> <i32 0, i32 poison, i32 6, i32 poison>
+; CHECK-NEXT:    [[TMP44:%.*]] = insertelement <4 x i32> [[TMP43]], i32 [[M_4]], i64 1
+; CHECK-NEXT:    [[TMP42]] = insertelement <4 x i32> [[TMP44]], i32 [[J_6]], i64 3
 ; CHECK-NEXT:    br i1 [[TOBOOL14_NOT]], label %[[N]], label %[[P]]
 ;
 entry:

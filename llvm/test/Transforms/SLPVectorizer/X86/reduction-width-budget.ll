@@ -7,14 +7,14 @@ define i1 @test(ptr %o, ptr %a, i64 %n) {
 ; VEC-LABEL: define i1 @test(
 ; VEC-SAME: ptr [[O:%.*]], ptr [[A:%.*]], i64 [[N:%.*]]) {
 ; VEC-NEXT:  [[ENTRY:.*:]]
-; VEC-NEXT:    [[O1:%.*]] = load ptr, ptr [[O]], align 8
-; VEC-NEXT:    [[O1_P1:%.*]] = getelementptr inbounds ptr, ptr [[O]], i64 1
-; VEC-NEXT:    [[A7:%.*]] = load ptr, ptr [[O1_P1]], align 8
+; VEC-NEXT:    [[O0:%.*]] = load ptr, ptr [[O]], align 8
+; VEC-NEXT:    [[O1_P:%.*]] = getelementptr inbounds ptr, ptr [[O]], i64 1
+; VEC-NEXT:    [[O1:%.*]] = load ptr, ptr [[O1_P]], align 8
 ; VEC-NEXT:    [[SIZE:%.*]] = shl i64 [[N]], 3
+; VEC-NEXT:    [[O0_END:%.*]] = getelementptr i8, ptr [[O0]], i64 [[SIZE]]
 ; VEC-NEXT:    [[O1_END:%.*]] = getelementptr i8, ptr [[O1]], i64 [[SIZE]]
-; VEC-NEXT:    [[A7_END1:%.*]] = getelementptr i8, ptr [[A7]], i64 [[SIZE]]
-; VEC-NEXT:    [[B0_0:%.*]] = icmp ult ptr [[O1]], [[A7_END1]]
-; VEC-NEXT:    [[B1_0:%.*]] = icmp ult ptr [[A7]], [[O1_END]]
+; VEC-NEXT:    [[B0_0:%.*]] = icmp ult ptr [[O0]], [[O1_END]]
+; VEC-NEXT:    [[B1_0:%.*]] = icmp ult ptr [[O1]], [[O0_END]]
 ; VEC-NEXT:    [[C_0:%.*]] = and i1 [[B0_0]], [[B1_0]]
 ; VEC-NEXT:    [[TMP0:%.*]] = load <8 x ptr>, ptr [[A]], align 8
 ; VEC-NEXT:    [[TMP1:%.*]] = extractelement <8 x ptr> [[TMP0]], i64 0
@@ -33,7 +33,7 @@ define i1 @test(ptr %o, ptr %a, i64 %n) {
 ; VEC-NEXT:    [[A6_END:%.*]] = getelementptr i8, ptr [[TMP7]], i64 [[SIZE]]
 ; VEC-NEXT:    [[TMP8:%.*]] = extractelement <8 x ptr> [[TMP0]], i64 7
 ; VEC-NEXT:    [[A7_END:%.*]] = getelementptr i8, ptr [[TMP8]], i64 [[SIZE]]
-; VEC-NEXT:    [[TMP9:%.*]] = insertelement <8 x ptr> poison, ptr [[O1]], i64 0
+; VEC-NEXT:    [[TMP9:%.*]] = insertelement <8 x ptr> poison, ptr [[O0]], i64 0
 ; VEC-NEXT:    [[TMP10:%.*]] = shufflevector <8 x ptr> [[TMP9]], <8 x ptr> poison, <8 x i32> zeroinitializer
 ; VEC-NEXT:    [[TMP11:%.*]] = insertelement <8 x ptr> poison, ptr [[A0_END]], i64 0
 ; VEC-NEXT:    [[TMP12:%.*]] = insertelement <8 x ptr> [[TMP11]], ptr [[A1_END]], i64 1
@@ -44,7 +44,7 @@ define i1 @test(ptr %o, ptr %a, i64 %n) {
 ; VEC-NEXT:    [[TMP17:%.*]] = insertelement <8 x ptr> [[TMP16]], ptr [[A6_END]], i64 6
 ; VEC-NEXT:    [[TMP18:%.*]] = insertelement <8 x ptr> [[TMP17]], ptr [[A7_END]], i64 7
 ; VEC-NEXT:    [[TMP19:%.*]] = icmp ult <8 x ptr> [[TMP10]], [[TMP18]]
-; VEC-NEXT:    [[TMP20:%.*]] = insertelement <8 x ptr> poison, ptr [[O1_END]], i64 0
+; VEC-NEXT:    [[TMP20:%.*]] = insertelement <8 x ptr> poison, ptr [[O0_END]], i64 0
 ; VEC-NEXT:    [[TMP21:%.*]] = shufflevector <8 x ptr> [[TMP20]], <8 x ptr> poison, <8 x i32> zeroinitializer
 ; VEC-NEXT:    [[TMP22:%.*]] = icmp ult <8 x ptr> [[TMP0]], [[TMP21]]
 ; VEC-NEXT:    [[TMP23:%.*]] = and <8 x i1> [[TMP19]], [[TMP22]]
