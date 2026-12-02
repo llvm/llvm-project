@@ -400,7 +400,8 @@ void LowerItaniumCXXABI::lowerGetMethod(
   auto buildVirtualCallee = [&](mlir::OpBuilder &b, mlir::Location loc) {
     // Load vtable pointer.
     auto vtablePtrPtr = cir::VTableGetVPtrOp::create(b, loc, thisArg);
-    assert(!cir::MissingFeatures::opTBAA());
+    // This pass cannot tell whether TBAA is enabled, so the load is untagged.
+    assert(!cir::MissingFeatures::tbaaVTablePtrInABILowering());
     mlir::Value vtablePtr = cir::LoadOp::create(b, loc, vtablePtrPtr);
 
     // Apply the offset.
@@ -770,6 +771,8 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
   uint64_t vptrAlign = llvm::divideCeil(
       lm.getTarget().getPointerAlign(clang::LangAS::Default), 8);
   auto vptrPtr = cir::VTableGetVPtrOp::create(builder, loc, op.getSrc());
+  // This pass cannot tell whether TBAA is enabled, so the load is untagged.
+  assert(!cir::MissingFeatures::tbaaVTablePtrInABILowering());
   mlir::Value vptr =
       cir::LoadOp::create(builder, loc, vptrPtr,
                           /*isDeref=*/false,

@@ -215,6 +215,9 @@ private:
     return mlir::success();
   }
 
+  // Mirrors ModuleTranslation::createTBAAMetadata and must stay in sync with
+  // it: amendModule runs first, and MDNode uniquing makes both produce the
+  // same nodes.
   static llvm::MDNode *buildTBAANode(llvm::LLVMContext &ctx,
                                      mlir::Attribute node) {
     llvm::IntegerType *offsetTy = llvm::IntegerType::get(ctx, 64);
@@ -224,10 +227,14 @@ private:
     };
     if (auto root = mlir::dyn_cast<mlir::LLVM::TBAARootAttr>(node))
       return llvm::MDNode::get(ctx, llvm::MDString::get(ctx, root.getId()));
-    if (auto tag = mlir::dyn_cast<mlir::LLVM::TBAATagAttr>(node))
-      return llvm::MDNode::get(ctx, {buildTBAANode(ctx, tag.getBaseType()),
-                                     buildTBAANode(ctx, tag.getAccessType()),
-                                     offset(tag.getOffset())});
+    if (auto tag = mlir::dyn_cast<mlir::LLVM::TBAATagAttr>(node)) {
+      llvm::SmallVector<llvm::Metadata *, 4> operands{
+          buildTBAANode(ctx, tag.getBaseType()),
+          buildTBAANode(ctx, tag.getAccessType()), offset(tag.getOffset())};
+      if (tag.getConstant())
+        operands.push_back(offset(1));
+      return llvm::MDNode::get(ctx, operands);
+    }
     auto descriptor = mlir::cast<mlir::LLVM::TBAATypeDescriptorAttr>(node);
     llvm::SmallVector<llvm::Metadata *> operands{
         llvm::MDString::get(ctx, descriptor.getId())};

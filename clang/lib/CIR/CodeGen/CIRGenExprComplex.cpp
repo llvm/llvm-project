@@ -39,8 +39,6 @@ public:
 
   mlir::Value emitLoadOfLValue(LValue lv, SourceLocation loc);
 
-  /// Store the specified real/imag parts into the
-  /// specified value pointer.
   /// Returns the TBAA information of an access to the parts of the complex
   /// lvalue \p lv.
   TBAAAccessInfo getComplexElementTBAAInfo(LValue lv) {
@@ -49,6 +47,8 @@ public:
     return cgf.cgm.getTBAAInfoForSubobject(lv, elemTy);
   }
 
+  /// Store the specified real/imag parts into the
+  /// specified value pointer.
   void emitStoreOfComplex(mlir::Location loc, mlir::Value val, LValue lv,
                           bool isInit);
 
