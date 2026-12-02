@@ -63,7 +63,6 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachineLoopUtils.h"
-#include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/ReachingDefAnalysis.h"
 #include "llvm/MC/MCInstrDesc.h"
@@ -72,16 +71,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "arm-low-overhead-loops"
 #define ARM_LOW_OVERHEAD_LOOPS_NAME "ARM Low Overhead Loops pass"
-
-static cl::opt<bool>
-DisableTailPredication("arm-loloops-disable-tailpred", cl::Hidden,
-    cl::desc("Disable tail-predication in the ARM LowOverheadLoop pass"),
-    cl::init(false));
-
-static cl::opt<bool>
-    DisableOmitDLS("arm-disable-omit-dls", cl::Hidden,
-                   cl::desc("Disable omitting 'dls lr, lr' instructions"),
-                   cl::init(false));
 
 static bool isVectorPredicated(MachineInstr *MI) {
   int PIdx = llvm::findFirstVPTPredOperandIdx(*MI);
@@ -468,8 +457,7 @@ namespace {
     MachineFunction           *MF = nullptr;
     MachineLoopInfo           *MLI = nullptr;
     ReachingDefInfo *RDI = nullptr;
-    const ARMBaseInstrInfo    *TII = nullptr;
-    MachineRegisterInfo       *MRI = nullptr;
+    const ARMBaseInstrInfo *TII = nullptr;
     const TargetRegisterInfo  *TRI = nullptr;
     std::unique_ptr<ARMBasicBlockUtils> BBUtils = nullptr;
 
@@ -604,7 +592,7 @@ bool LowOverheadLoop::ValidateTailPredicate() {
   assert(ML.getBlocks().size() == 1 &&
          "Shouldn't be processing a loop with more than one block");
 
-  if (DisableTailPredication) {
+  if (!TII.getSubtarget().getCLOpts().loloops_tailpred) {
     LLVM_DEBUG(dbgs() << "ARM Loops: tail-predication is disabled\n");
     return false;
   }
@@ -1306,7 +1294,6 @@ bool ARMLowOverheadLoops::runOnMachineFunction(MachineFunction &mf) {
   MLI = &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
   RDI = &getAnalysis<ReachingDefInfoWrapperPass>().getRDI();
   MF->getProperties().setTracksLiveness();
-  MRI = &MF->getRegInfo();
   TII = ST.getInstrInfo();
   TRI = ST.getRegisterInfo();
   BBUtils = std::make_unique<ARMBasicBlockUtils>(*MF);
@@ -1549,8 +1536,8 @@ MachineInstr* ARMLowOverheadLoops::ExpandLoopStart(LowOverheadLoop &LoLoop) {
 
   // A DLS lr, lr we needn't emit
   MachineInstr* NewStart;
-  if (!DisableOmitDLS && Opc == ARM::t2DLS && Count.isReg() &&
-      Count.getReg() == ARM::LR) {
+  if (TII->getSubtarget().getCLOpts().omit_dls && Opc == ARM::t2DLS &&
+      Count.isReg() && Count.getReg() == ARM::LR) {
     LLVM_DEBUG(dbgs() << "ARM Loops: Didn't insert start: DLS lr, lr");
     NewStart = nullptr;
   } else {
