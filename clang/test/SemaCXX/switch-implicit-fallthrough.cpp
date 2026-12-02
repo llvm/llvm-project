@@ -450,10 +450,8 @@ int fallthrough_attribute_spelling(int n) {
   return n;
 }
 
-// Fallthrough inside a GNU statement expression used as a variable initializer
-// must be visible to FallthroughMapper; previously TraverseDecl skipped all
-// decls and CFG analysis hit an assert when another fallthrough existed later.
-int fallthrough_in_stmt_expr_initializer(int a) {
+namespace GH248006 {
+int f(int a) {
   int b = ({
     int c = 0;
     switch (a) {
@@ -474,3 +472,4 @@ int fallthrough_in_stmt_expr_initializer(int a) {
   }
   return b;
 }
+} // namespace GH248006

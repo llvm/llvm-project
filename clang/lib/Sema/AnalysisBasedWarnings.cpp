@@ -1351,14 +1351,14 @@ public:
     return true;
   }
 
-    // Skip local functions, types, and blocks; they are analyzed separately.
-    // Still walk other decls (notably VarDecl initializers) so fallthrough
-    // attributes inside statement expressions used as initializers are seen.
-    bool TraverseDecl(Decl *D) override {
-      if (isa<FunctionDecl>(D) || isa<TypeDecl>(D) || isa<BlockDecl>(D))
-        return true;
-      return DynamicRecursiveASTVisitor::TraverseDecl(D);
-    }
+  // Skip local functions, tags, and blocks; they are analyzed separately.
+  // Still walk other decls (notably VarDecl initializers) so fallthrough
+  // attributes inside statement expressions used as initializers are seen.
+  bool TraverseDecl(Decl *D) override {
+    if (isa<FunctionDecl>(D) || isa<TagDecl>(D) || isa<BlockDecl>(D))
+      return true;
+    return DynamicRecursiveASTVisitor::TraverseDecl(D);
+  }
 
     // We analyze lambda bodies separately. Skip them here.
     bool TraverseLambdaExpr(LambdaExpr *LE) override {

@@ -81,9 +81,7 @@ void g(void) {
   }
 }
 
-// Fallthrough in a GNU statement expression used as a VarDecl initializer
-// must not crash FallthroughMapper when another fallthrough exists later.
-int stmt_expr_fallthrough_init(int a) {
+int GH248006(int a) {
   int b = ({
     int c = 0;
     switch (a) {
