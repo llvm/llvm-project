@@ -1451,6 +1451,18 @@ bool Attributor::getAssumedSimplifiedValues(
     const IRPosition &InitialIRP, const AbstractAttribute *AA,
     SmallVectorImpl<AA::ValueAndContext> &Values, AA::ValueScope S,
     bool &UsedAssumedInformation, bool RecurseForSelectAndPHI) {
+  // Without simplification callbacks and AAPotentialValues, nothing can
+  // simplify the position, so only PHIs and selects need to be looked through.
+  if (SimplificationCallbacks.empty() && !isAllowed<AAPotentialValues>()) {
+    if (InitialIRP.getPositionKind() == IRPosition::IRP_RETURNED)
+      return false;
+    Value &V = InitialIRP.getAssociatedValue();
+    if (!RecurseForSelectAndPHI || !isa<PHINode, SelectInst>(V)) {
+      Values.push_back({V, InitialIRP.getCtxI()});
+      return true;
+    }
+  }
+
   SmallPtrSet<Value *, 8> Seen;
   SmallVector<IRPosition, 8> Worklist;
   Worklist.push_back(InitialIRP);
@@ -3393,18 +3405,6 @@ void Attributor::checkAndQueryIRAttr(const IRPosition &IRP, AttributeSet Attrs,
 }
 
 void Attributor::identifyDefaultAbstractAttributes(Function &F) {
-  // Seed the simplification of a position. This only creates the AAs that
-  // simplify it, so there is nothing to do if none of them are allowed.
-  bool SeedSimplification =
-      isAllowed<AAValueSimplify>() || isAllowed<AAPotentialValues>();
-  auto SeedSimplified = [&](const IRPosition &IRP) {
-    if (!SeedSimplification && !hasSimplificationCallback(IRP))
-      return;
-    bool UsedAssumedInformation = false;
-    getAssumedSimplified(IRP, /*AA=*/nullptr, UsedAssumedInformation,
-                         AA::Intraprocedural);
-  };
-
   assert(!F.isDeclaration());
 
   if (!VisitedFunctions.insert(&F).second)
@@ -3496,7 +3496,9 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
       getOrCreateAAFor<AAIsDead>(RetPos);
 
       // Every function might be simplified.
-      SeedSimplified(RetPos);
+      bool UsedAssumedInformation = false;
+      getAssumedSimplified(RetPos, nullptr, UsedAssumedInformation,
+                           AA::Intraprocedural);
 
       // Every returned value might be marked noundef.
       checkAndQueryIRAttr<Attribute::NoUndef, AANoUndef>(RetPos, RetAttrs);
@@ -3536,7 +3538,9 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     // Every argument might be simplified. We have to go through the
     // Attributor interface though as outside AAs can register custom
     // simplification callbacks.
-    SeedSimplified(ArgPos);
+    bool UsedAssumedInformation = false;
+    getAssumedSimplified(ArgPos, /* AA */ nullptr, UsedAssumedInformation,
+                         AA::Intraprocedural);
 
     // Every argument might be dead.
     getOrCreateAAFor<AAIsDead>(ArgPos);
@@ -3603,7 +3607,10 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
       return true;
 
     if (!Callee->getReturnType()->isVoidTy() && !CB.use_empty()) {
-      SeedSimplified(IRPosition::callsite_returned(CB));
+      IRPosition CBRetPos = IRPosition::callsite_returned(CB);
+      bool UsedAssumedInformation = false;
+      getAssumedSimplified(CBRetPos, nullptr, UsedAssumedInformation,
+                           AA::Intraprocedural);
 
       if (AttributeFuncs::isNoFPClassCompatibleType(Callee->getReturnType()))
         getOrCreateAAFor<AANoFPClass>(CBInstPos);
@@ -3621,7 +3628,9 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
       // Call site argument might be simplified. We have to go through the
       // Attributor interface though as outside AAs can register custom
       // simplification callbacks.
-      SeedSimplified(CBArgPos);
+      bool UsedAssumedInformation = false;
+      getAssumedSimplified(CBArgPos, /* AA */ nullptr, UsedAssumedInformation,
+                           AA::Intraprocedural);
 
       // Every call site argument might be marked "noundef".
       checkAndQueryIRAttr<Attribute::NoUndef, AANoUndef>(CBArgPos, CBArgAttrs);
@@ -3676,7 +3685,8 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     if (auto *LI = dyn_cast<LoadInst>(&I)) {
       getOrCreateAAFor<AAAlign>(IRPosition::value(*LI->getPointerOperand()));
       if (Opts.attributor_simplify_all_loads)
-        SeedSimplified(IRPosition::value(I));
+        getAssumedSimplified(IRPosition::value(I), nullptr,
+                             UsedAssumedInformation, AA::Intraprocedural);
       getOrCreateAAFor<AAInvariantLoadPointer>(
           IRPosition::value(*LI->getPointerOperand()));
       if (InfoCache.getFlatAddressSpace().has_value()) {
@@ -3686,7 +3696,8 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
     } else {
       auto &SI = cast<StoreInst>(I);
       getOrCreateAAFor<AAIsDead>(IRPosition::inst(I));
-      SeedSimplified(IRPosition::value(*SI.getValueOperand()));
+      getAssumedSimplified(IRPosition::value(*SI.getValueOperand()), nullptr,
+                           UsedAssumedInformation, AA::Intraprocedural);
       getOrCreateAAFor<AAAlign>(IRPosition::value(*SI.getPointerOperand()));
       if (InfoCache.getFlatAddressSpace().has_value()) {
         getOrCreateAAFor<AAAddressSpace>(
@@ -3697,7 +3708,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
   };
   // Skip the loads and stores if nothing can be seeded for them, e.g., for
   // attributor-light.
-  if (SeedSimplification || !SimplificationCallbacks.empty() ||
+  if (isAllowed<AAPotentialValues>() || !SimplificationCallbacks.empty() ||
       isAllowed<AAAlign>() || isAllowed<AAInvariantLoadPointer>() ||
       isAllowed<AAAddressSpace>() || isAllowed<AAIsDead>()) {
     Success = checkForAllInstructionsImpl(
