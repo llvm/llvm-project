@@ -380,8 +380,7 @@ define i32 @zext_ctpop_extra_use(i16 %x, ptr %q) {
 
 define i32 @ctpop_lshr_and(i32 %x) {
 ; CHECK-LABEL: @ctpop_lshr_and(
-; CHECK-NEXT:    [[S:%.*]] = lshr i32 [[X:%.*]], 4
-; CHECK-NEXT:    [[A:%.*]] = and i32 [[S]], 15
+; CHECK-NEXT:    [[A:%.*]] = and i32 [[X:%.*]], 240
 ; CHECK-NEXT:    [[C:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[A]])
 ; CHECK-NEXT:    ret i32 [[C]]
 ;
@@ -393,8 +392,7 @@ define i32 @ctpop_lshr_and(i32 %x) {
 
 define <2 x i32> @ctpop_lshr_and_vec(<2 x i32> %x) {
 ; CHECK-LABEL: @ctpop_lshr_and_vec(
-; CHECK-NEXT:    [[S:%.*]] = lshr <2 x i32> [[X:%.*]], splat (i32 4)
-; CHECK-NEXT:    [[A:%.*]] = and <2 x i32> [[S]], splat (i32 15)
+; CHECK-NEXT:    [[A:%.*]] = and <2 x i32> [[X:%.*]], splat (i32 240)
 ; CHECK-NEXT:    [[C:%.*]] = call range(i32 0, 5) <2 x i32> @llvm.ctpop.v2i32(<2 x i32> [[A]])
 ; CHECK-NEXT:    ret <2 x i32> [[C]]
 ;
@@ -566,12 +564,8 @@ define i32 @ctpop_non_zero_with_existing_range_attr(i32 range(i32 1, 255) %x) {
 
 define i32 @ctpop_add_no_common_bits_shifted(i32 %x) {
 ; CHECK-LABEL: @ctpop_add_no_common_bits_shifted(
-; CHECK-NEXT:    [[LO:%.*]] = and i32 [[X:%.*]], 15
-; CHECK-NEXT:    [[C0:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[LO]])
-; CHECK-NEXT:    [[S:%.*]] = lshr i32 [[X]], 4
-; CHECK-NEXT:    [[HI:%.*]] = and i32 [[S]], 15
-; CHECK-NEXT:    [[C1:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[HI]])
-; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i32 [[C0]], [[C1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[X:%.*]], 255
+; CHECK-NEXT:    [[R:%.*]] = call range(i32 0, 9) i32 @llvm.ctpop.i32(i32 [[TMP1]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %lo = and i32 %x, 15
@@ -585,12 +579,8 @@ define i32 @ctpop_add_no_common_bits_shifted(i32 %x) {
 
 define <4 x i32> @ctpop_add_no_common_bits_shifted_vec(<4 x i32> %x) {
 ; CHECK-LABEL: @ctpop_add_no_common_bits_shifted_vec(
-; CHECK-NEXT:    [[LO:%.*]] = and <4 x i32> [[X:%.*]], splat (i32 15)
-; CHECK-NEXT:    [[C0:%.*]] = call range(i32 0, 5) <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[LO]])
-; CHECK-NEXT:    [[S:%.*]] = lshr <4 x i32> [[X]], splat (i32 4)
-; CHECK-NEXT:    [[HI:%.*]] = and <4 x i32> [[S]], splat (i32 15)
-; CHECK-NEXT:    [[C1:%.*]] = call range(i32 0, 5) <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[HI]])
-; CHECK-NEXT:    [[R:%.*]] = add nuw nsw <4 x i32> [[C0]], [[C1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and <4 x i32> [[X:%.*]], splat (i32 255)
+; CHECK-NEXT:    [[R:%.*]] = call range(i32 0, 9) <4 x i32> @llvm.ctpop.v4i32(<4 x i32> [[TMP1]])
 ; CHECK-NEXT:    ret <4 x i32> [[R]]
 ;
   %lo = and <4 x i32> %x, splat (i32 15)
@@ -604,16 +594,8 @@ define <4 x i32> @ctpop_add_no_common_bits_shifted_vec(<4 x i32> %x) {
 
 define i32 @ctpop_add_no_common_bits_shifted_chain(i32 %x) {
 ; CHECK-LABEL: @ctpop_add_no_common_bits_shifted_chain(
-; CHECK-NEXT:    [[LO:%.*]] = and i32 [[X:%.*]], 15
-; CHECK-NEXT:    [[C0:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[LO]])
-; CHECK-NEXT:    [[S1:%.*]] = lshr i32 [[X]], 4
-; CHECK-NEXT:    [[MID:%.*]] = and i32 [[S1]], 15
-; CHECK-NEXT:    [[C1:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[MID]])
-; CHECK-NEXT:    [[S2:%.*]] = lshr i32 [[X]], 8
-; CHECK-NEXT:    [[HI:%.*]] = and i32 [[S2]], 15
-; CHECK-NEXT:    [[C2:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[HI]])
-; CHECK-NEXT:    [[A:%.*]] = add nuw nsw i32 [[C0]], [[C1]]
-; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i32 [[A]], [[C2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[X:%.*]], 4095
+; CHECK-NEXT:    [[R:%.*]] = call range(i32 0, 13) i32 @llvm.ctpop.i32(i32 [[TMP1]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %lo = and i32 %x, 15
@@ -635,8 +617,7 @@ define i64 @ctpop_add_no_common_bits_shifted_overlap(i64 %x) {
 ; CHECK-LABEL: @ctpop_add_no_common_bits_shifted_overlap(
 ; CHECK-NEXT:    [[LO:%.*]] = and i64 [[X:%.*]], 15
 ; CHECK-NEXT:    [[C0:%.*]] = call range(i64 0, 5) i64 @llvm.ctpop.i64(i64 [[LO]])
-; CHECK-NEXT:    [[S:%.*]] = lshr i64 [[X]], 2
-; CHECK-NEXT:    [[HI:%.*]] = and i64 [[S]], 15
+; CHECK-NEXT:    [[HI:%.*]] = and i64 [[X]], 60
 ; CHECK-NEXT:    [[C1:%.*]] = call range(i64 0, 5) i64 @llvm.ctpop.i64(i64 [[HI]])
 ; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i64 [[C0]], [[C1]]
 ; CHECK-NEXT:    ret i64 [[R]]
@@ -657,8 +638,7 @@ define i32 @ctpop_add_no_common_bits_shifted_multi_use(i32 %x, ptr %p) {
 ; CHECK-NEXT:    [[LO:%.*]] = and i32 [[X:%.*]], 15
 ; CHECK-NEXT:    [[C0:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[LO]])
 ; CHECK-NEXT:    store i32 [[C0]], ptr [[P:%.*]], align 4
-; CHECK-NEXT:    [[S:%.*]] = lshr i32 [[X]], 4
-; CHECK-NEXT:    [[HI:%.*]] = and i32 [[S]], 15
+; CHECK-NEXT:    [[HI:%.*]] = and i32 [[X]], 240
 ; CHECK-NEXT:    [[C1:%.*]] = call range(i32 0, 5) i32 @llvm.ctpop.i32(i32 [[HI]])
 ; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i32 [[C0]], [[C1]]
 ; CHECK-NEXT:    ret i32 [[R]]
