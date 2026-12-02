@@ -49,8 +49,8 @@ struct TestInt {
   template <class ExecutionPolicy>
   void operator()(ExecutionPolicy&& policy) {
     { // Check the return type
-      int a[] = {0};
-      auto r  = std::unique(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      int a[]          = {0};
+      decltype(auto) r = std::unique(policy, Iter(std::begin(a)), Iter(std::end(a)));
       static_assert(std::is_same_v<decltype(r), Iter>);
     }
     { // Check empty
@@ -182,7 +182,7 @@ struct TestNonCopyable {
   void operator()(ExecutionPolicy&& policy) {
     { // Check the return type
       std::unique_ptr<int> a[] = {std::make_unique<int>(0)};
-      auto r                   = std::unique(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      decltype(auto) r         = std::unique(policy, Iter(std::begin(a)), Iter(std::end(a)));
       static_assert(std::is_same_v<decltype(r), Iter>);
     }
     { // Check mixed, the kept elements are moved to the front
