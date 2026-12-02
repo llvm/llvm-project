@@ -521,34 +521,21 @@ CIRGenFunction::emitOMPSingleDirective(const OMPSingleDirective &s) {
     return mlir::failure();
 
   auto singleOp = mlir::omp::SingleOp::create(builder, begin, clauseOps);
-
   mlir::Block &block = singleOp.getRegion().emplaceBlock();
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  CIRGenFunction::LexicalScope ls{*this, begin, builder.getInsertionBlock()};
-
   const CapturedStmt *cs = s.getInnermostCapturedStmt();
-  mlir::LogicalResult res =
-      emitStmt(cs->getCapturedStmt(), /*useCurrentScope=*/true);
-  mlir::omp::TerminatorOp::create(builder, end);
-  return res;
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      *this, block, begin, end, [&] {
+        return emitStmt(cs->getCapturedStmt(), /*useCurrentScope=*/true);
+      });
 }
 static mlir::LogicalResult emitMasterOp(CIRGenFunction &cgf,
                                         mlir::Location begin,
                                         mlir::Location end, const Stmt *body) {
-  CIRGenBuilderTy &builder = cgf.getBuilder();
-
-  auto masterOp = mlir::omp::MasterOp::create(builder, begin);
-
+  auto masterOp = mlir::omp::MasterOp::create(cgf.getBuilder(), begin);
   mlir::Block &block = masterOp.getRegion().emplaceBlock();
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  CIRGenFunction::LexicalScope ls{cgf, begin, builder.getInsertionBlock()};
-  mlir::LogicalResult res = cgf.emitStmt(body, /*useCurrentScope=*/true);
-  mlir::omp::TerminatorOp::create(builder, end);
-  return res;
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      cgf, block, begin, end,
+      [&] { return cgf.emitStmt(body, /*useCurrentScope=*/true); });
 }
 
 mlir::LogicalResult

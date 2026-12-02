@@ -446,14 +446,17 @@ TEST_F(ScudoWrappersCTest, Reallocarray) {
 TEST_F(ScudoWrappersCTest, MallocFreeSized) {
   void *P = malloc(Size);
   EXPECT_NE(P, nullptr);
-  EXPECT_LE(Size, malloc_usable_size(P));
+  const size_t UsableSize = malloc_usable_size(P);
+  EXPECT_LE(Size, UsableSize);
   EXPECT_EQ(reinterpret_cast<uintptr_t>(P) % FIRST_32_SECOND_64(8U, 16U), 0U);
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
   if constexpr (VERIFY_FREE_SIZED_DEATH) {
+    // Verify abort on incorrect size.
+    // NOTE: The size allowed is anything from Size to UsableSize inclusive.
     SCUDO_EXPECT_DEATH(free_sized(P, Size - 1), "");
-    SCUDO_EXPECT_DEATH(free_sized(P, Size + 1), "");
+    SCUDO_EXPECT_DEATH(free_sized(P, UsableSize + 1), "");
 
     // An update to this warning in Clang now triggers in this line, but it's ok
     // because the check is expecting a bad pointer and should fail.
@@ -482,15 +485,17 @@ TEST_F(ScudoWrappersCTest, AlignedAllocFreeAlignedSized) {
   const size_t Size = Alignment * 4U;
   void *P = aligned_alloc(Alignment, Size);
   EXPECT_NE(P, nullptr);
-  EXPECT_LE(Size, malloc_usable_size(P));
+  const size_t UsableSize = malloc_usable_size(P);
+  EXPECT_LE(Size, UsableSize);
   EXPECT_EQ(reinterpret_cast<uintptr_t>(P) % Alignment, 0U);
   verifyAllocHookPtr(P);
   verifyAllocHookSize(Size);
 
   if constexpr (VERIFY_FREE_ALIGNED_SIZED_DEATH) {
     // Verify abort on incorrect size.
+    // NOTE: The size allowed is anything from Size to UsableSize inclusive.
     SCUDO_EXPECT_DEATH(free_aligned_sized(P, Alignment, Size - 1), "");
-    SCUDO_EXPECT_DEATH(free_aligned_sized(P, Alignment, Size + 1), "");
+    SCUDO_EXPECT_DEATH(free_aligned_sized(P, Alignment, UsableSize + 1), "");
     // Verify abort on unaligned value.
     SCUDO_EXPECT_DEATH(free_aligned_sized(P, 3, Size), "");
 
