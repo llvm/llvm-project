@@ -2,6 +2,10 @@
 # RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=postmisched \
 # RUN:   -enable-post-misched -misched-postra-break-antideps=critical \
 # RUN:   -o - %s | FileCheck %s
+# RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=postmisched \
+# RUN:   -enable-post-misched -misched-postra-break-antideps=critical \
+# RUN:   -critical-antidep-avoid-load-redefs=false -o - %s \
+# RUN:   | FileCheck %s --check-prefix=NO-AVOID
 # RUN: llc -mtriple=riscv64 -mcpu=sifive-x280 -run-pass=post-RA-sched \
 # RUN:   -post-RA-scheduler=true -break-anti-dependencies=critical \
 # RUN:   -o - %s | FileCheck %s --check-prefix=POSTRA
@@ -25,20 +29,31 @@ body:             |
   bb.0:
     ; CHECK-LABEL: name: redefined_by_later_load
     ; CHECK: $x12 = LD $x2, 0 :: (load (s64) from %stack.0)
-    ; CHECK-NEXT: $x10 = LD $x2, 8 :: (load (s64) from %stack.1)
-    ; CHECK-NEXT: SD killed $x10, $x2, 32 :: (store (s64) into %stack.4)
+    ; CHECK-NEXT: $x11 = LD $x2, 8 :: (load (s64) from %stack.1)
+    ; CHECK-NEXT: $x10 = LD $x2, 16 :: (load (s64) from %stack.2)
     ; CHECK-NEXT: $x12 = MUL killed $x12, $x12
     ; CHECK-NEXT: SD killed $x12, $x2, 24 :: (store (s64) into %stack.3)
-    ; CHECK-NEXT: $x10 = LD $x2, 16 :: (load (s64) from %stack.2)
     ; CHECK-NEXT: $x10 = MUL killed $x10, $x10
+    ; CHECK-NEXT: SD killed $x11, $x2, 32 :: (store (s64) into %stack.4)
     ; CHECK-NEXT: SD killed $x10, $x2, 40 :: (store (s64) into %stack.5)
     ; CHECK-NEXT: PseudoRET
     ;
+    ; NO-AVOID-LABEL: name: redefined_by_later_load
+    ; NO-AVOID: $x12 = LD $x2, 0 :: (load (s64) from %stack.0)
+    ; NO-AVOID-NEXT: $x10 = LD $x2, 8 :: (load (s64) from %stack.1)
+    ; NO-AVOID-NEXT: SD killed $x10, $x2, 32 :: (store (s64) into %stack.4)
+    ; NO-AVOID-NEXT: $x12 = MUL killed $x12, $x12
+    ; NO-AVOID-NEXT: SD killed $x12, $x2, 24 :: (store (s64) into %stack.3)
+    ; NO-AVOID-NEXT: $x10 = LD $x2, 16 :: (load (s64) from %stack.2)
+    ; NO-AVOID-NEXT: $x10 = MUL killed $x10, $x10
+    ; NO-AVOID-NEXT: SD killed $x10, $x2, 40 :: (store (s64) into %stack.5)
+    ; NO-AVOID-NEXT: PseudoRET
+    ;
     ; POSTRA-LABEL: name: redefined_by_later_load
-    ; POSTRA: $x10 = LD $x2, 8 :: (load (s64) from %stack.1)
-    ; POSTRA-NEXT: $x12 = LD $x2, 0 :: (load (s64) from %stack.0)
-    ; POSTRA-NEXT: SD killed $x10, $x2, 32 :: (store (s64) into %stack.4)
+    ; POSTRA: $x12 = LD $x2, 0 :: (load (s64) from %stack.0)
     ; POSTRA-NEXT: $x10 = LD $x2, 16 :: (load (s64) from %stack.2)
+    ; POSTRA-NEXT: $x11 = LD $x2, 8 :: (load (s64) from %stack.1)
+    ; POSTRA-NEXT: SD killed $x11, $x2, 32 :: (store (s64) into %stack.4)
     ; POSTRA-NEXT: $x12 = MUL killed $x12, $x12
     ; POSTRA-NEXT: $x10 = MUL killed $x10, $x10
     ; POSTRA-NEXT: SD killed $x12, $x2, 24 :: (store (s64) into %stack.3)
@@ -82,6 +97,19 @@ body:             |
     ; CHECK-NEXT: $x10 = MUL killed $x10, $x10
     ; CHECK-NEXT: SD killed $x10, $x2, 40 :: (store (s64) into %stack.5)
     ; CHECK-NEXT: PseudoRET implicit killed $x5, implicit killed $x6, implicit killed $x7, implicit killed $x11, implicit killed $x13, implicit killed $x14, implicit killed $x15, implicit killed $x16, implicit killed $x17, implicit killed $x28, implicit killed $x29, implicit killed $x30, implicit killed $x31
+    ;
+    ; NO-AVOID-LABEL: name: all_free_regs_redefined_by_later_load
+    ; NO-AVOID: liveins: $x5, $x6, $x7, $x11, $x13, $x14, $x15, $x16, $x17, $x28, $x29, $x30, $x31
+    ; NO-AVOID-NEXT: {{  $}}
+    ; NO-AVOID-NEXT: $x12 = LD $x2, 0 :: (load (s64) from %stack.0)
+    ; NO-AVOID-NEXT: $x10 = LD $x2, 8 :: (load (s64) from %stack.1)
+    ; NO-AVOID-NEXT: SD killed $x10, $x2, 32 :: (store (s64) into %stack.4)
+    ; NO-AVOID-NEXT: $x12 = MUL killed $x12, $x12
+    ; NO-AVOID-NEXT: SD killed $x12, $x2, 24 :: (store (s64) into %stack.3)
+    ; NO-AVOID-NEXT: $x10 = LD $x2, 16 :: (load (s64) from %stack.2)
+    ; NO-AVOID-NEXT: $x10 = MUL killed $x10, $x10
+    ; NO-AVOID-NEXT: SD killed $x10, $x2, 40 :: (store (s64) into %stack.5)
+    ; NO-AVOID-NEXT: PseudoRET implicit killed $x5, implicit killed $x6, implicit killed $x7, implicit killed $x11, implicit killed $x13, implicit killed $x14, implicit killed $x15, implicit killed $x16, implicit killed $x17, implicit killed $x28, implicit killed $x29, implicit killed $x30, implicit killed $x31
     ;
     ; POSTRA-LABEL: name: all_free_regs_redefined_by_later_load
     ; POSTRA: liveins: $x5, $x6, $x7, $x11, $x13, $x14, $x15, $x16, $x17, $x28, $x29, $x30, $x31
@@ -132,6 +160,18 @@ body:             |
     ; CHECK-NEXT: $x10 = MUL killed $x13, $x13
     ; CHECK-NEXT: SD killed $x10, $x2, 40 :: (store (s64) into %stack.5)
     ; CHECK-NEXT: PseudoRET
+    ;
+    ; NO-AVOID-LABEL: name: redefined_by_later_non_load
+    ; NO-AVOID: liveins: $x13
+    ; NO-AVOID-NEXT: {{  $}}
+    ; NO-AVOID-NEXT: $x12 = LD $x2, 0 :: (load (s64) from %stack.0)
+    ; NO-AVOID-NEXT: $x10 = LD $x2, 8 :: (load (s64) from %stack.1)
+    ; NO-AVOID-NEXT: SD killed $x10, $x2, 32 :: (store (s64) into %stack.4)
+    ; NO-AVOID-NEXT: $x12 = MUL killed $x12, $x12
+    ; NO-AVOID-NEXT: SD killed $x12, $x2, 24 :: (store (s64) into %stack.3)
+    ; NO-AVOID-NEXT: $x10 = MUL killed $x13, $x13
+    ; NO-AVOID-NEXT: SD killed $x10, $x2, 40 :: (store (s64) into %stack.5)
+    ; NO-AVOID-NEXT: PseudoRET
     ;
     ; POSTRA-LABEL: name: redefined_by_later_non_load
     ; POSTRA: liveins: $x13
