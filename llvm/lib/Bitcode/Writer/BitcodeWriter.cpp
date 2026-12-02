@@ -1914,7 +1914,49 @@ void ModuleBitcodeWriter::writeMDTuple(const MDTuple *N,
 void ModuleBitcodeWriter::writeMDFunctionLocalContext(
     const MDFunctionLocalContext *N, SmallVectorImpl<uint64_t> &Record,
     unsigned &Abbrev) {
-  report_fatal_error("!MDFunctionLocalContext bitcode not yet implemented");
+  // Don't record distinctness, since MDFunctionLocalContext is always distinct,
+  // but use a spare bit in the version record to record isNonDebug.
+  const uint64_t Version = 1 << 1;
+  Record.push_back((uint64_t)N->isNonDebug() | Version);
+  // Also do not record MaxAtomGroup, as it is a transient field.
+  // Print each array separately, leading with a length-field. Since we have no
+  // abbreviation, each record uses the default VBR6, and therefore we aim to
+  // keep the representation simple here, writing each field separately.
+
+  // We don't write Scopes or SrcLocs for nodebug contexts.
+  if (!N->isNonDebug()) {
+    // Scopes
+    Record.push_back(N->getScopes().size());
+    for (const FLScope &Scope : N->getScopes())
+      Record.push_back(VE.getMetadataID(Scope.get()));
+    // SrcLocs
+    Record.push_back(N->getSrcLocs().size());
+    for (const FLSrcLoc &SrcLoc : N->getSrcLocs()) {
+      Record.push_back(SrcLoc.Line);
+      Record.push_back(SrcLoc.Column);
+      // Raw FLIndex is more efficiently encoded than the underlying value.
+      Record.push_back(SrcLoc.ScopeIdx.asRaw());
+    }
+  }
+  // InlinedCalls
+  Record.push_back(N->getInlinedCalls().size());
+  for (const FLInlinedCall &InlinedCall : N->getInlinedCalls()) {
+    Record.push_back(InlinedCall.SrcLocIdx.asRaw());
+    // Since Uniquable is 1 bit of information, but we can't use an abbreviation
+    // to give it a fixed 1-bit record, we instead share the InlinedAt and
+    // Uniquable fields in a single record; InlinedAt is the most likely field
+    // to fit in 4 bits, which gives a good chance that we can store both in a
+    // single record, and at worst we use the same number of records as the
+    // split version.
+    uint32_t InlinedAtUniquable =
+        ((uint32_t)InlinedCall.InlinedAtIdx.asRaw() << 1) |
+        InlinedCall.Uniquable;
+    Record.push_back(InlinedAtUniquable);
+    // Don't record MaxAtomGroup, as it is a transient field.
+    Record.push_back(VE.getMetadataID(InlinedCall.InlineeContext));
+  }
+  Stream.EmitRecord(bitc::METADATA_FLMD, Record, Abbrev);
+  Record.clear();
 }
 
 unsigned ModuleBitcodeWriter::createDILocationAbbrev(bool WithIRLayers) {
