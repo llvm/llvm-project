@@ -4002,9 +4002,8 @@ referenced by instructions like branches and can go in the switch tables.
 * `Instruction *getTerminator()`
 
   Returns a pointer to the terminator instruction that appears at the end of the
-  `BasicBlock`.  If there is no terminator instruction, behavior is undefined;
-  `hasTerminator()` or `getTerminatorOrNull()` can be used in cases where it is
-  unknown whether the basic block has a terminator.
+  `BasicBlock`, which must exist. In cases where it is unknown whether a
+  terminator exists, use `hasTerminator()` or `getTerminatorOrNull()`.
 
 (Argument)=
 
