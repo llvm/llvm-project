@@ -21,7 +21,6 @@
 
 namespace llvm {
 class BinaryStreamWriter;
-class WritableBinaryStreamRef;
 
 namespace msf {
 struct MSFLayout;
@@ -29,12 +28,12 @@ struct MSFLayout;
 
 namespace pdb {
 
-class PDBFileBuilder;
 class PDBStringTableBuilder;
 
 struct StringTableHashTraits {
   PDBStringTableBuilder *Table;
 
+  StringTableHashTraits() = default;
   LLVM_ABI explicit StringTableHashTraits(PDBStringTableBuilder &Table);
   LLVM_ABI uint32_t hashLookupKey(StringRef S) const;
   LLVM_ABI StringRef storageKeyToLookupKey(uint32_t Offset) const;

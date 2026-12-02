@@ -21,7 +21,6 @@
 
 namespace llvm {
 
-class GCNSubtarget;
 class MachineFunction;
 class GCNTargetMachine;
 
@@ -43,6 +42,7 @@ public:
     bool HasDynamicallySizedStack = false;
     bool HasRecursion = false;
     bool HasIndirectCall = false;
+    bool HasNonChainIndirectCall = false;
     SmallVector<const Function *, 16> Callees;
   };
 

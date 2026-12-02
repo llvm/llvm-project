@@ -11,7 +11,6 @@
 
 #include <cassert>
 #include <type_traits>
-#include <utility>
 
 #include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/ADT/bit.h"
@@ -106,7 +105,7 @@ struct is_bitmask_enum : std::false_type {};
 
 template <typename E>
 struct is_bitmask_enum<
-    E, std::enable_if_t<sizeof(E::LLVM_BITMASK_LARGEST_ENUMERATOR) >= 0>>
+    E, std::void_t<decltype(E::LLVM_BITMASK_LARGEST_ENUMERATOR)>>
     : std::true_type {};
 
 /// Trait class to determine bitmask enumeration largest bit.
@@ -114,7 +113,7 @@ template <typename E, typename Enable = void> struct largest_bitmask_enum_bit;
 
 template <typename E>
 struct largest_bitmask_enum_bit<
-    E, std::enable_if_t<sizeof(E::LLVM_BITMASK_LARGEST_ENUMERATOR) >= 0>> {
+    E, std::void_t<decltype(E::LLVM_BITMASK_LARGEST_ENUMERATOR)>> {
   using UnderlyingTy = std::underlying_type_t<E>;
   static constexpr UnderlyingTy value =
       static_cast<UnderlyingTy>(E::LLVM_BITMASK_LARGEST_ENUMERATOR);
@@ -179,37 +178,37 @@ constexpr E operator>>(E LHS, E RHS) {
   return static_cast<E>(Underlying(LHS) >> Underlying(RHS));
 }
 
-// |=, &=, and ^= return a reference to LHS, to match the behavior of the
-// operators on builtin types.
+// The compound assignment operators return a reference to LHS, to match the
+// behavior of the operators on builtin types.
 
 template <typename E, typename = std::enable_if_t<is_bitmask_enum<E>::value>>
-E &operator|=(E &LHS, E RHS) {
+constexpr E &operator|=(E &LHS, E RHS) {
   LHS = LHS | RHS;
   return LHS;
 }
 
 template <typename E, typename = std::enable_if_t<is_bitmask_enum<E>::value>>
-E &operator&=(E &LHS, E RHS) {
+constexpr E &operator&=(E &LHS, E RHS) {
   LHS = LHS & RHS;
   return LHS;
 }
 
 template <typename E, typename = std::enable_if_t<is_bitmask_enum<E>::value>>
-E &operator^=(E &LHS, E RHS) {
+constexpr E &operator^=(E &LHS, E RHS) {
   LHS = LHS ^ RHS;
   return LHS;
 }
 
-template <typename e, typename = std::enable_if_t<is_bitmask_enum<e>::value>>
-e &operator<<=(e &lhs, e rhs) {
-  lhs = lhs << rhs;
-  return lhs;
+template <typename E, typename = std::enable_if_t<is_bitmask_enum<E>::value>>
+constexpr E &operator<<=(E &LHS, E RHS) {
+  LHS = LHS << RHS;
+  return LHS;
 }
 
-template <typename e, typename = std::enable_if_t<is_bitmask_enum<e>::value>>
-e &operator>>=(e &lhs, e rhs) {
-  lhs = lhs >> rhs;
-  return lhs;
+template <typename E, typename = std::enable_if_t<is_bitmask_enum<E>::value>>
+constexpr E &operator>>=(E &LHS, E RHS) {
+  LHS = LHS >> RHS;
+  return LHS;
 }
 
 } // namespace BitmaskEnumDetail

@@ -23,7 +23,7 @@
 //   %sb = sext v8i16 %b to v8i32
 //   %add = add v8i32 %sa, %sb
 //   %r = trunc %add to v8i16
-// And adds shuffles to allow the use of VMOVL/VMOVN instrctions:
+// And adds shuffles to allow the use of VMOVL/VMOVN instructions:
 //   %sha = shuffle v8i16 %a, undef, <0, 2, 4, 6, 1, 3, 5, 7>
 //   %sa = sext v8i16 %sha to v8i32
 //   %shb = shuffle v8i16 %b, undef, <0, 2, 4, 6, 1, 3, 5, 7>
@@ -69,10 +69,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "mve-laneinterleave"
-
-static cl::opt<bool> EnableInterleave(
-    "enable-mve-interleave", cl::Hidden, cl::init(true),
-    cl::desc("Enable interleave MVE vector operation lowering"));
 
 namespace {
 
@@ -137,7 +133,7 @@ static bool isProfitableToInterleave(SmallSetVector<Instruction *, 4> &Exts,
   // vmull. This is a simple heuristic and certainly not perfect.
   for (auto *E : Exts) {
     if (!E->hasOneUse() ||
-        cast<Instruction>(*E->user_begin())->getOpcode() != Instruction::Mul) {
+        (*E->user_begin())->getOpcode() != Instruction::Mul) {
       LLVM_DEBUG(dbgs() << "Not beneficial due to " << *E << "\n");
       return false;
     }
@@ -176,14 +172,14 @@ static bool tryInterleave(Instruction *Start,
       Visited.insert(I);
       break;
 
-    // Extend leafs
+    // Extend leaves
     case Instruction::SExt:
     case Instruction::ZExt:
     case Instruction::FPExt:
       if (Exts.count(I))
         continue;
-      for (auto *Use : I->users())
-        Worklist.push_back(cast<Instruction>(Use));
+      for (Instruction *Use : I->users())
+        Worklist.push_back(Use);
       Exts.insert(I);
       break;
 
@@ -248,8 +244,8 @@ static bool tryInterleave(Instruction *Start,
           OtherLeafs.insert(&Op);
       }
 
-      for (auto *Use : I->users())
-        Worklist.push_back(cast<Instruction>(Use));
+      for (Instruction *Use : I->users())
+        Worklist.push_back(Use);
       break;
 
     case Instruction::ShuffleVector:
@@ -376,7 +372,7 @@ static bool tryInterleave(Instruction *Start,
   for (Instruction *I : Truncs) {
     LLVM_DEBUG(dbgs() << "Replacing trunc " << *I << "\n");
 
-    Builder.SetInsertPoint(I->getParent(), ++I->getIterator());
+    Builder.SetInsertPoint(++I->getIterator());
     Value *Shuf = Builder.CreateShuffleVector(I, TruncMask);
     I->replaceAllUsesWith(Shuf);
     cast<Instruction>(Shuf)->setOperand(0, I);
@@ -396,12 +392,10 @@ static bool isAddReduction(Instruction &I) {
 }
 
 bool MVELaneInterleaving::runOnFunction(Function &F) {
-  if (!EnableInterleave)
-    return false;
   auto &TPC = getAnalysis<TargetPassConfig>();
   auto &TM = TPC.getTM<TargetMachine>();
   auto *ST = &TM.getSubtarget<ARMSubtarget>(F);
-  if (!ST->hasMVEIntegerOps())
+  if (!ST->getCLOpts().mve_interleave || !ST->hasMVEIntegerOps())
     return false;
 
   bool Changed = false;

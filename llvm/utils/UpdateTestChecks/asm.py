@@ -22,7 +22,7 @@ else:
 # and "func_name_separator"
 
 ASM_FUNCTION_X86_RE = re.compile(
-    r'^_?(?P<func>[^:]+):[ \t]*#+[ \t]*(@"?(?P=func)"?| -- Begin function (?P=func))\n(?:\s*\.?Lfunc_begin[^:\n]*:\n)?'
+    r'^_?(?P<func>[^:]+?)(?P<func_name_separator>(?:@@\d+)?:)[ \t]*#+[ \t]*(@"?(?P=func)"?| -- Begin function (?P=func))\n(?:\s*\.?Lfunc_begin[^:\n]*:\n)?'
     r"(?:\.L(?P=func)\$local:\n)?"  # drop .L<func>$local:
     r"(?:\s*\.type\s+\.L(?P=func)\$local,@function\n)?"  # drop .type .L<func>$local
     r"(?:[ \t]*(?:\.cfi_startproc|\.cfi_personality|\.cfi_lsda|\.seh_proc|\.seh_handler)\b[^\n]*\n)*"  # drop optional cfi
@@ -42,7 +42,7 @@ ASM_FUNCTION_ARM_RE = re.compile(
 )
 
 ASM_FUNCTION_AARCH64_RE = re.compile(
-    r'^(?P<func>_?[a-zA-Z][^:]*):[ \t]*(\/\/[ \t]*@"?(?P=func)"?)?( (Function|Tail Call))?\n'
+    r'^(?P<func>_*[a-zA-Z][^:]*):[ \t]*(\/\/[ \t]*@"?(?P=func)"?)?( (Function|Tail Call))?\n'
     r"(?:[ \t]+.cfi_startproc\n)?"  # drop optional cfi noise
     r"(?P<body>.*?)"
     # This list is incomplete
@@ -51,9 +51,9 @@ ASM_FUNCTION_AARCH64_RE = re.compile(
 )
 
 ASM_FUNCTION_AMDGPU_RE = re.compile(
-    r"\.type\s+_?(?P<func>[^,\n]+),@function\n"
+    r"\.type\s+(_|\.L)?(?P<func>[^,\n]+),@function\n"
     r"(^\s*\.amdgpu_hsa_kernel (?P=func)\n)?"
-    r'^_?(?P=func):(?:[ \t]*;+[ \t]*@"?(?P=func)"?)?\n'
+    r'^(_|\.L)?(?P=func):(?:[ \t]*;+[ \t]*@"?(?P=func)"?)?\n'
     r"(?P<body>.*?)\n"  # (body of the function)
     # This list is incomplete
     r"^\s*(\.Lfunc_end[0-9]+:\n|\.section)",
@@ -132,6 +132,15 @@ ASM_FUNCTION_RISCV_RE = re.compile(
     flags=(re.M | re.S),
 )
 
+ASM_FUNCTION_RISCV_MACHO_RE = re.compile(
+    r'^_?(?P<func>[^:]+):[ \t]*;[ \t]*@"?(?P=func)"?\n'
+    r"(?:[ \t]+.cfi_startproc\n)?"  # drop optional cfi noise
+    r"(?P<body>^;;?[ \t]+[^:]+:.*?)\s*"
+    r"([ \t]*.cfi_endproc\n[\s]*)?"
+    r"^[ \t]*;[ \t]--[ \t]End[ \t]function",
+    flags=(re.M | re.S),
+)
+
 ASM_FUNCTION_LANAI_RE = re.compile(
     r'^_?(?P<func>[^:]+):[ \t]*!+[ \t]*@"?(?P=func)"?\n'
     r"(?:[ \t]+.cfi_startproc\n)?"  # drop optional cfi noise
@@ -152,6 +161,18 @@ ASM_FUNCTION_SYSTEMZ_RE = re.compile(
     r"(?:[ \t]+.cfi_startproc\n)?"
     r"(?P<body>.*?)\n"
     r".Lfunc_end[0-9]+:\n",
+    flags=(re.M | re.S),
+)
+
+# z/OS (HLASM) output has no colon after labels. A function ACDC is delimited by
+# the entry point marker label (L#EPM_ACDC_0), the function label (ACDC) and the
+# function end label (L#ACDC_end_0).
+ASM_FUNCTION_SYSTEMZ_ZOS_RE = re.compile(
+    r"^L#EPM_(?P<func>\S+?)_(?P<idx>[0-9]+) DS 0H\n"
+    r"(?:.*?)\n"
+    r"^(?P=func)(?P<func_name_separator> DS 0H)\n"
+    r"(?P<body>.*?)\n"
+    r"^L#(?P=func)_end_(?P=idx) DS 0H\n",
     flags=(re.M | re.S),
 )
 
@@ -202,7 +223,7 @@ ASM_FUNCTION_ARM_IOS_RE = re.compile(
 )
 
 ASM_FUNCTION_WASM_RE = re.compile(
-    r'^_?(?P<func>[^:]+):[ \t]*#+[ \t]*@"?(?P=func)"?\n'
+    r'^(?P<func>_?[^:\n]+):(?:[ \t]*#+[ \t]*@"?(?P=func)"?)?\n'
     r"(?P<body>.*?)\n"
     r"^\s*(\.Lfunc_end[0-9]+:\n|end_function)",
     flags=(re.M | re.S),
@@ -298,10 +319,10 @@ def scrub_asm_x86(asm, args):
     else:
         asm = SCRUB_X86_SHUFFLES_RE.sub(r"\1 {{.*#+}} \2", asm)
 
-    # Detect stack spills and reloads and hide their exact offset and whether
-    # they used the stack pointer or frame pointer.
-    asm = SCRUB_X86_SPILL_RELOAD_RE.sub(r"{{[-0-9]+}}(%\1{{[sb]}}p)\2", asm)
     if getattr(args, "x86_scrub_sp", True):
+        # Detect stack spills and reloads and hide their exact offset and whether
+        # they used the stack pointer or frame pointer.
+        asm = SCRUB_X86_SPILL_RELOAD_RE.sub(r"{{[-0-9]+}}(%\1{{[sb]}}p)\2", asm)
         # Generically match the stack offset of a memory operand.
         asm = SCRUB_X86_SP_RE.sub(r"{{[0-9]+}}(%\1)", asm)
     if getattr(args, "x86_scrub_rip", False):
@@ -566,18 +587,22 @@ def get_run_handler(triple):
         "hexagon": (scrub_asm_hexagon, ASM_FUNCTION_HEXAGON_RE),
         "r600": (scrub_asm_amdgpu, ASM_FUNCTION_AMDGPU_RE),
         "amdgcn": (scrub_asm_amdgpu, ASM_FUNCTION_AMDGPU_RE),
+        "amdgpu": (scrub_asm_amdgpu, ASM_FUNCTION_AMDGPU_RE),
         "arm": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_RE),
         "arm64": (scrub_asm_arm_eabi, ASM_FUNCTION_AARCH64_RE),
         "arm64e": (scrub_asm_arm_eabi, ASM_FUNCTION_AARCH64_DARWIN_RE),
         "arm64ec": (scrub_asm_arm_eabi, ASM_FUNCTION_AARCH64_RE),
+        "arm64-apple-darwin": (scrub_asm_arm_eabi, ASM_FUNCTION_AARCH64_DARWIN_RE),
         "arm64-apple-ios": (scrub_asm_arm_eabi, ASM_FUNCTION_AARCH64_DARWIN_RE),
         "arm64-apple-macosx": (scrub_asm_arm_eabi, ASM_FUNCTION_AARCH64_DARWIN_RE),
         "armv7-apple-ios": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_IOS_RE),
         "armv7-apple-darwin": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_DARWIN_RE),
         "armv7k-apple-watchos": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_DARWIN_RE),
+        "thumbv7k-apple-watchos": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_DARWIN_RE),
         "thumb": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_RE),
         "thumb-macho": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_MACHO_RE),
         "thumbv5-macho": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_MACHO_RE),
+        "thumbv7em-apple-none-macho": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_MACHO_RE),
         "thumbv7s-apple-darwin": (scrub_asm_arm_eabi, ASM_FUNCTION_THUMBS_DARWIN_RE),
         "thumbv7-apple-darwin": (scrub_asm_arm_eabi, ASM_FUNCTION_THUMB_DARWIN_RE),
         "thumbv7-apple-ios": (scrub_asm_arm_eabi, ASM_FUNCTION_ARM_IOS_RE),
@@ -589,6 +614,7 @@ def get_run_handler(triple):
         "ppc64": (scrub_asm_powerpc, ASM_FUNCTION_PPC_RE),
         "powerpc": (scrub_asm_powerpc, ASM_FUNCTION_PPC_RE),
         "riscv32": (scrub_asm_riscv, ASM_FUNCTION_RISCV_RE),
+        "riscv32-apple-none-macho": (scrub_asm_riscv, ASM_FUNCTION_RISCV_MACHO_RE),
         "riscv64": (scrub_asm_riscv, ASM_FUNCTION_RISCV_RE),
         "lanai": (scrub_asm_lanai, ASM_FUNCTION_LANAI_RE),
         "sparc": (scrub_asm_sparc, ASM_FUNCTION_SPARC_RE),
@@ -596,6 +622,8 @@ def get_run_handler(triple):
         "spirv32": (scrub_asm_spirv, ASM_FUNCTION_SPIRV_RE),
         "spirv64": (scrub_asm_spirv, ASM_FUNCTION_SPIRV_RE),
         "s390x": (scrub_asm_systemz, ASM_FUNCTION_SYSTEMZ_RE),
+        "s390x-zos": (scrub_asm_systemz, ASM_FUNCTION_SYSTEMZ_ZOS_RE),
+        "s390x-ibm-zos": (scrub_asm_systemz, ASM_FUNCTION_SYSTEMZ_ZOS_RE),
         "wasm32": (scrub_asm_wasm, ASM_FUNCTION_WASM_RE),
         "wasm64": (scrub_asm_wasm, ASM_FUNCTION_WASM_RE),
         "ve": (scrub_asm_ve, ASM_FUNCTION_VE_RE),

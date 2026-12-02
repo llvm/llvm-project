@@ -12,10 +12,17 @@ tablegen("LoongArchGenMCPseudoLowering") {
   td_file = "LoongArch.td"
 }
 
+tablegen("LoongArchGenSDNodeInfo") {
+  visibility = [ ":LLVMLoongArchCodeGen" ]
+  args = [ "-gen-sd-node-info" ]
+  td_file = "LoongArch.td"
+}
+
 static_library("LLVMLoongArchCodeGen") {
   deps = [
     ":LoongArchGenDAGISel",
     ":LoongArchGenMCPseudoLowering",
+    ":LoongArchGenSDNodeInfo",
 
     # See https://reviews.llvm.org/D137532
     "AsmParser:LoongArchGenAsmMatcher",
@@ -28,12 +35,14 @@ static_library("LLVMLoongArchCodeGen") {
     "//llvm/lib/CodeGen/SelectionDAG",
     "//llvm/lib/IR",
     "//llvm/lib/MC",
+    "//llvm/lib/Passes",
     "//llvm/lib/Support",
     "//llvm/lib/Target",
   ]
   include_dirs = [ "." ]
   sources = [
     "LoongArchAsmPrinter.cpp",
+    "LoongArchCodeGenPassBuilder.cpp",
     "LoongArchDeadRegisterDefinitions.cpp",
     "LoongArchExpandAtomicPseudoInsts.cpp",
     "LoongArchExpandPseudoInsts.cpp",
@@ -41,12 +50,16 @@ static_library("LLVMLoongArchCodeGen") {
     "LoongArchISelDAGToDAG.cpp",
     "LoongArchISelLowering.cpp",
     "LoongArchInstrInfo.cpp",
+    "LoongArchLateBranchOpt.cpp",
     "LoongArchMCInstLower.cpp",
+    "LoongArchMemoryBarrierOpt.cpp",
     "LoongArchMergeBaseOffset.cpp",
     "LoongArchOptWInstrs.cpp",
     "LoongArchRegisterInfo.cpp",
+    "LoongArchSelectionDAGInfo.cpp",
     "LoongArchSubtarget.cpp",
     "LoongArchTargetMachine.cpp",
+    "LoongArchTargetObjectFile.cpp",
     "LoongArchTargetTransformInfo.cpp",
   ]
 }

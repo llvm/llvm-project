@@ -11,6 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "InlineSpiller.h"
 #include "AllocationOrder.h"
 #include "SplitKit.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -21,6 +22,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/LiveDebugVariables.h"
 #include "llvm/CodeGen/LiveInterval.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRangeEdit.h"
@@ -29,6 +31,7 @@
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineDominators.h"
+#include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -84,8 +87,8 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
   VirtRegMap &VRM;
   MachineRegisterInfo &MRI;
   const TargetInstrInfo &TII;
-  const TargetRegisterInfo &TRI;
   const MachineBlockFrequencyInfo &MBFI;
+  LiveRegMatrix *Matrix;
 
   InsertPointAnalysis IPA;
 
@@ -101,6 +104,9 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
   using MergeableSpillsMap =
       MapVector<std::pair<int, VNInfo *>, SmallPtrSet<MachineInstr *, 16>>;
   MergeableSpillsMap MergeableSpills;
+
+  // Original values whose saves may have become dead by restore forwarding.
+  SmallPtrSet<VNInfo *, 8> DeadSpillCandidates;
 
   /// This is the map from original register to a set containing all its
   /// siblings. To hoist a spill to another BB, we need to find out a live
@@ -127,19 +133,30 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
                       SmallVectorImpl<MachineInstr *> &SpillsToRm,
                       DenseMap<MachineBasicBlock *, Register> &SpillsToIns);
 
+  bool isFullSlotStore(const MachineInstr &MI, int FI) const;
+  SmallPtrSet<VNInfo *, 8> collectUsedSpillValues() const;
+  void removeSlotsWithoutAccesses(const SmallSetVector<int, 8> &Slots);
+
 public:
   HoistSpillHelper(const Spiller::RequiredAnalyses &Analyses,
-                   MachineFunction &mf, VirtRegMap &vrm)
+                   MachineFunction &mf, VirtRegMap &vrm, LiveRegMatrix *matrix)
       : MF(mf), LIS(Analyses.LIS), LSS(Analyses.LSS), MDT(Analyses.MDT),
         VRM(vrm), MRI(mf.getRegInfo()), TII(*mf.getSubtarget().getInstrInfo()),
-        TRI(*mf.getSubtarget().getRegisterInfo()), MBFI(Analyses.MBFI),
-        IPA(LIS, mf.getNumBlockIDs()) {}
+        MBFI(Analyses.MBFI), Matrix(matrix), IPA(LIS, mf.getNumBlockIDs()) {}
 
   void addToMergeableSpills(MachineInstr &Spill, int StackSlot,
                             Register Original);
   bool rmFromMergeableSpills(MachineInstr &Spill, int StackSlot);
+  void addDeadSpillCandidate(const MachineInstr &Spill, int StackSlot);
   void hoistAllSpills();
+  void LRE_WillShrinkVirtReg(Register) override;
+  bool LRE_CanEraseVirtReg(Register) override;
   void LRE_DidCloneVirtReg(Register, Register) override;
+
+private:
+  // Vregs unassigned from the matrix during LRE_WillShrinkVirtReg, pending
+  // re-assignment after the interval is shrunk/split.
+  DenseMap<Register, MCRegister> PendingReassignments;
 };
 
 class InlineSpiller : public Spiller {
@@ -151,6 +168,7 @@ class InlineSpiller : public Spiller {
   const TargetInstrInfo &TII;
   const TargetRegisterInfo &TRI;
   LiveRegMatrix *Matrix = nullptr;
+  LiveDebugVariables *DebugVars = nullptr;
 
   // Variables that are valid during spill(), but used by multiple methods.
   LiveRangeEdit *Edit = nullptr;
@@ -177,6 +195,9 @@ class InlineSpiller : public Spiller {
   // Dead defs generated during spilling.
   SmallVector<MachineInstr*, 8> DeadDefs;
 
+  // Virtual registers whose saves were forwarded to restores, by stack slot.
+  DenseMap<int, SmallVector<Register, 4>> ForwardedStoreRegs;
+
   // Object records spills information and does the hoisting.
   HoistSpillHelper HSpiller;
 
@@ -191,7 +212,8 @@ public:
       : MF(MF), LIS(Analyses.LIS), LSS(Analyses.LSS), VRM(VRM),
         MRI(MF.getRegInfo()), TII(*MF.getSubtarget().getInstrInfo()),
         TRI(*MF.getSubtarget().getRegisterInfo()), Matrix(Matrix),
-        HSpiller(Analyses, MF, VRM), VRAI(VRAI) {}
+        DebugVars(Analyses.DebugVars), HSpiller(Analyses, MF, VRM, Matrix),
+        VRAI(VRAI) {}
 
   void spill(LiveRangeEdit &, AllocationOrder *Order = nullptr) override;
   ArrayRef<Register> getSpilledRegs() override { return RegsToSpill; }
@@ -207,9 +229,10 @@ private:
   bool isSibling(Register Reg);
   bool hoistSpillInsideBB(LiveInterval &SpillLI, MachineInstr &CopyMI);
   void eliminateRedundantSpills(LiveInterval &LI, VNInfo *VNI);
+  void eliminateRedundantRestores();
+  bool tryForwardFromStoreToRestore(MachineInstr &Store, MachineInstr &Restore);
 
-  void markValueUsed(LiveInterval*, VNInfo*);
-  bool canGuaranteeAssignmentAfterRemat(Register VReg, MachineInstr &MI);
+  void markValueUsed(LiveInterval *, VNInfo *);
   bool hasPhysRegAvailable(const MachineInstr &MI);
   bool reMaterializeFor(LiveInterval &, MachineInstr &MI);
   void reMaterializeAll();
@@ -218,7 +241,7 @@ private:
   bool foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>>,
                          MachineInstr *LoadMI = nullptr);
   void insertReload(Register VReg, SlotIndex, MachineBasicBlock::iterator MI);
-  void insertSpill(Register VReg, bool isKill, MachineBasicBlock::iterator MI);
+  void insertSpill(Register VReg, MachineBasicBlock::iterator MI);
 
   void spillAroundUses(Register Reg);
   void spillAll();
@@ -446,6 +469,34 @@ bool InlineSpiller::hoistSpillInsideBB(LiveInterval &SpillLI,
   if (DefMBB != CopyMI.getParent() || !SrcQ.isKill())
     return false;
 
+  MachineBasicBlock *MBB = DefMBB;
+  MachineBasicBlock::iterator MII;
+  if (SrcVNI->isPHIDef())
+    MII = MBB->SkipPHIsLabelsAndDebug(MBB->begin(), SrcReg);
+  else {
+    MachineInstr *DefMI = LIS.getInstructionFromIndex(SrcVNI->def);
+    assert(DefMI && "Defining instruction disappeared");
+    MII = DefMI;
+    ++MII;
+  }
+
+  // When the def is a PHI, the store may be inserted after the prologue
+  // instructions. In that case, the segment may need to be extended to the
+  // store (see below). Do not hoist if there is an interference between the end
+  // of the segment and the insertion point.
+  if (SrcVNI->isPHIDef() && Matrix && VRM.hasPhys(SrcReg)) {
+    // Here, MII points to the instruction before which the store will be
+    // inserted. Using that instruction's base index is a safe upper bound for
+    // the interference check.
+    SlotIndex InsertIdx = MII == MBB->end()
+                              ? LIS.getMBBEndIdx(MBB)
+                              : LIS.getInstructionIndex(*MII).getBaseIndex();
+    if (SrcQ.endPoint() < InsertIdx &&
+        Matrix->checkInterference(SrcQ.endPoint(), InsertIdx,
+                                  VRM.getPhys(SrcReg)))
+      return false;
+  }
+
   // Conservatively extend the stack slot range to the range of the original
   // value. We may be able to do better with stack slot coloring by being more
   // careful here.
@@ -460,33 +511,208 @@ bool InlineSpiller::hoistSpillInsideBB(LiveInterval &SpillLI,
   // any later spills of the same value.
   eliminateRedundantSpills(SrcLI, SrcVNI);
 
-  MachineBasicBlock *MBB = LIS.getMBBFromIndex(SrcVNI->def);
-  MachineBasicBlock::iterator MII;
-  if (SrcVNI->isPHIDef())
-    MII = MBB->SkipPHIsLabelsAndDebug(MBB->begin(), SrcReg);
-  else {
-    MachineInstr *DefMI = LIS.getInstructionFromIndex(SrcVNI->def);
-    assert(DefMI && "Defining instruction disappeared");
-    MII = DefMI;
-    ++MII;
-  }
   MachineInstrSpan MIS(MII, MBB);
   // Insert spill without kill flag immediately after def.
   TII.storeRegToStackSlot(*MBB, MII, SrcReg, false, StackSlot,
-                          MRI.getRegClass(SrcReg), &TRI, Register());
+                          MRI.getRegClass(SrcReg), Register());
   LIS.InsertMachineInstrRangeInMaps(MIS.begin(), MII);
   for (const MachineInstr &MI : make_range(MIS.begin(), MII))
     getVDefInterval(MI, LIS);
   --MII; // Point to store instruction.
   LLVM_DEBUG(dbgs() << "\thoisted: " << SrcVNI->def << '\t' << *MII);
 
+  // When the def is a PHI, SkipPHIsLabelsAndDebug may place the store past
+  // prologue instructions. Therefore if that copy was the end of a segment
+  // we need to extend it to the store.
+  if (SrcVNI->isPHIDef()) {
+    SlotIndex StoreUseIdx = LIS.getInstructionIndex(*MII).getRegSlot(true);
+    SrcLI.extendInBlock(LIS.getMBBStartIdx(MBB), StoreUseIdx);
+  }
+
   // If there is only 1 store instruction is required for spill, add it
-  // to mergeable list. In X86 AMX, 2 intructions are required to store.
+  // to mergeable list. In X86 AMX, 2 instructions are required to store.
   // We disable the merge for this case.
   if (MIS.begin() == MII)
     HSpiller.addToMergeableSpills(*MII, StackSlot, Original);
   ++NumSpills;
   return true;
+}
+
+static Register getAssignedReg(const VirtRegMap &VRM, Register Reg) {
+  return Reg.isVirtual() ? Register(VRM.getPhys(Reg)) : Reg;
+}
+
+/// Return true if \p Other reads every physical register that \p MI reads,
+/// except \p Ignore.
+static bool readsPhysRegsOf(const MachineInstr &Other, const MachineInstr &MI,
+                            Register Ignore) {
+  return all_of(MI.all_uses(), [&](const MachineOperand &MO) {
+    Register Reg = MO.getReg();
+    return !Reg.isPhysical() || Reg == Ignore ||
+           Other.readsRegister(Reg, /*TRI=*/nullptr);
+  });
+}
+
+/// Replace \p Restore with a copy to forward the value if \p Store saved the
+/// same physical register to the same slot and that register still holds the
+/// value. Returns true if the forwarding was successful, false otherwise.
+bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
+                                                 MachineInstr &Restore) {
+  // Establish that Restore and Store are both eligible for forwarding check
+  // that physical register, store/load size and stack slot match.
+  int LoadFI;
+  TypeSize LoadSize = TypeSize::getZero();
+  Register LoadReg = TII.isLoadFromStackSlot(Restore, LoadFI, LoadSize);
+  if (!LoadReg)
+    return false;
+
+  MachineOperand *LoadOperand = Restore.findRegisterDefOperand(LoadReg, &TRI);
+  if (!LoadOperand || LoadOperand->getSubReg())
+    return false;
+
+  int StoreFI;
+  TypeSize StoreSize = TypeSize::getZero();
+  Register StoreReg = TII.isStoreToStackSlot(Store, StoreFI, StoreSize);
+  if (!StoreReg)
+    return false;
+
+  MachineOperand *StoreOperand = Store.findRegisterUseOperand(StoreReg, &TRI);
+  if (!StoreOperand || StoreOperand->getSubReg() || StoreOperand->isUndef())
+    return false;
+
+  if (StoreFI != LoadFI || !MF.getFrameInfo().isSpillSlotObjectIndex(LoadFI))
+    return false;
+
+  if (StoreSize.isZero() || StoreSize != LoadSize)
+    return false;
+  if (StoreSize * 8 != TRI.getRegSizeInBits(StoreReg, MRI) ||
+      LoadSize * 8 != TRI.getRegSizeInBits(LoadReg, MRI))
+    return false;
+
+  Register PhysReg = getAssignedReg(VRM, LoadReg);
+  if (!PhysReg || PhysReg != getAssignedReg(VRM, StoreReg))
+    return false;
+
+  // Both accesses must read the same physical registers.
+  if (!readsPhysRegsOf(Store, Restore, StoreReg) ||
+      !readsPhysRegsOf(Restore, Store, StoreReg))
+    return false;
+
+  MachineBasicBlock &MBB = *Restore.getParent();
+  auto Gap = make_range(std::next(Store.getIterator()), Restore.getIterator());
+  bool Adjacent = all_of(
+      Gap, [](const MachineInstr &GapMI) { return GapMI.isDebugInstr(); });
+  SlotIndex StoreIdx = LIS.getInstructionIndex(Store).getRegSlot();
+  SlotIndex Use = LIS.getInstructionIndex(Restore).getRegSlot();
+  LiveInterval *StoreLI =
+      StoreReg.isVirtual() ? &LIS.getInterval(StoreReg) : nullptr;
+  // If Restore and Store are not directly adjacent, we need to make sure that
+  // the forwarded register or the inputs of restore and store are not modified
+  // between the two instructions.
+  if (!Adjacent) {
+    if (!Matrix)
+      return false;
+    for (const MachineInstr &GapMI : Gap)
+      for (const MachineOperand &Def : GapMI.all_defs()) {
+        Register DefReg = getAssignedReg(VRM, Def.getReg());
+        if (DefReg && (TRI.regsOverlap(DefReg, PhysReg) ||
+                       Store.readsRegister(DefReg, &TRI)))
+          return false;
+      }
+    // The saved register must keep its value across the gap.
+    if (StoreLI && any_of(StoreLI->vnis(), [&](const VNInfo *VNI) {
+          return !VNI->isUnused() && StoreIdx < VNI->def && VNI->def < Use;
+        }))
+      return false;
+    if (StoreLI)
+      Matrix->unassign(*StoreLI);
+    bool Interferes =
+        Matrix->checkInterference(StoreIdx, Use, PhysReg.asMCReg());
+    if (StoreLI)
+      Matrix->assign(*StoreLI, PhysReg.asMCReg());
+    if (Interferes)
+      return false;
+  }
+
+  LLVM_DEBUG(dbgs() << "Forwarding restore " << Restore << "  from save "
+                    << Store);
+  // Forward by inserting a copy instruction.
+  MachineInstr *Copy = BuildMI(MBB, Restore, Restore.getDebugLoc(),
+                               TII.get(TargetOpcode::COPY), LoadReg)
+                           .addReg(StoreReg)
+                           .getInstr();
+  Store.clearRegisterKills(StoreReg, &TRI);
+  // The copy doesn't read the other physical registers of the restore.
+  // Drop their outdated cached ranges to be recomputed on demand.
+  for (const MachineOperand &MO : Restore.all_uses())
+    if (MO.getReg().isPhysical())
+      for (MCRegUnit Unit : TRI.regunits(MO.getReg().asMCReg()))
+        if (!MRI.isReservedRegUnit(Unit))
+          LIS.removeRegUnit(Unit);
+  LIS.ReplaceMachineInstrInMaps(Restore, *Copy);
+  MF.substituteDebugValuesForInst(Restore, *Copy, /*MaxOperand=*/1);
+  Restore.eraseFromParent();
+  ++NumReloadsRemoved;
+  SlotIndex BlockStart = LIS.getMBBStartIdx(&MBB);
+  if (!StoreLI) {
+    // Store register is physical, extend the live range.
+    for (MCRegUnit Unit : TRI.regunits(StoreReg.asMCReg())) {
+      if (MRI.isReservedRegUnit(Unit))
+        continue;
+      if (LiveRange *LR = LIS.getCachedRegUnit(Unit))
+        LR->extendInBlock(BlockStart, Use);
+    }
+    return true;
+  }
+  // Saves can only be removed if LiveDebugVariables can be told that the value
+  // is in the forwarded register instead of the stack slot.
+  if (DebugVars) {
+    HSpiller.addDeadSpillCandidate(Store, StoreFI);
+    ForwardedStoreRegs[StoreFI].push_back(StoreReg);
+  }
+  // Store register is virtual, update liveness information and re-assign in the
+  // matrix.
+  if (Matrix)
+    Matrix->unassign(*StoreLI);
+  StoreLI->extendInBlock(BlockStart, Use);
+  for (LiveInterval::SubRange &SubLI : StoreLI->subranges())
+    if (SubLI.getVNInfoBefore(StoreIdx))
+      SubLI.extendInBlock(BlockStart, Use);
+  if (Matrix)
+    Matrix->assign(*StoreLI, PhysReg.asMCReg());
+  return true;
+}
+
+void InlineSpiller::eliminateRedundantRestores() {
+  for (MachineBasicBlock &MBB : MF) {
+    DenseMap<int, MachineInstr *> PreviousSlotAccess;
+    for (MachineInstr &MI : make_early_inc_range(MBB.instrs())) {
+      if (MI.isDebugInstr())
+        continue;
+      int FI;
+      TypeSize Size = TypeSize::getZero();
+      if (TII.isLoadFromStackSlot(MI, FI, Size))
+        if (MachineInstr *Store = PreviousSlotAccess.lookup(FI))
+          if (tryForwardFromStoreToRestore(*Store, MI))
+            continue;
+      // Before frame index elimination, every stack slot access has a frame
+      // index operand.
+      for (const MachineOperand &MO : MI.operands())
+        if (MO.isFI())
+          PreviousSlotAccess[MO.getIndex()] = &MI;
+    }
+  }
+
+  if (ForwardedStoreRegs.empty())
+    return;
+  // Update LiveDebugVariables for forwarded registers.
+  for (unsigned I = 0, E = MRI.getNumVirtRegs(); I != E; ++I) {
+    Register Reg = Register::index2VirtReg(I);
+    auto It = ForwardedStoreRegs.find(VRM.getStackSlot(Reg));
+    if (It != ForwardedStoreRegs.end())
+      DebugVars->splitRegister(Reg, It->second, LIS);
+  }
+  ForwardedStoreRegs.clear();
 }
 
 /// eliminateRedundantSpills - SLI:VNI is known to be on the stack. Remove any
@@ -585,8 +811,8 @@ void InlineSpiller::markValueUsed(LiveInterval *LI, VNInfo *VNI) {
   } while (!WorkList.empty());
 }
 
-bool InlineSpiller::canGuaranteeAssignmentAfterRemat(Register VReg,
-                                                     MachineInstr &MI) {
+bool llvm::canGuaranteeAssignmentAfterRemat(Register VReg,
+                                            const MachineInstr &MI) {
   if (!RestrictStatepointRemat)
     return true;
   // Here's a quick explanation of the problem we're trying to handle here:
@@ -612,7 +838,7 @@ bool InlineSpiller::canGuaranteeAssignmentAfterRemat(Register VReg,
   for (unsigned Idx = StatepointOpers(&MI).getVarIdx(),
                 EndIdx = MI.getNumOperands();
        Idx < EndIdx; ++Idx) {
-    MachineOperand &MO = MI.getOperand(Idx);
+    const MachineOperand &MO = MI.getOperand(Idx);
     if (MO.isReg() && MO.getReg() == VReg)
       return false;
   }
@@ -678,10 +904,45 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
   // live interval; this happens if we rematted to all uses, and
   // then further split one of those live ranges.
   if (!DefMI) {
-    markValueUsed(&VirtReg, ParentVNI);
-    LLVM_DEBUG(dbgs() << "\tcannot remat missing def for " << UseIdx << '\t'
-                      << MI);
-    return false;
+    // Try to find the rematerializable definition by tracing through COPY
+    // chains.
+    LiveInterval &LI = LIS.getInterval(VirtReg.reg());
+    VNInfo *CurVNI = LI.getVNInfoAt(UseIdx);
+    MachineInstr *CurDef = nullptr;
+
+    LLVM_DEBUG(dbgs() << "\ttracing COPY chain from "
+                      << printReg(VirtReg.reg(), &TRI) << "\n");
+
+    // Trace backwards through COPY chain using VNInfo
+    while (CurVNI) {
+      CurDef = LIS.getInstructionFromIndex(CurVNI->def);
+
+      LLVM_DEBUG(dbgs() << "\t -> def at " << CurVNI->def << ": "
+                        << (CurDef ? TII.getName(CurDef->getOpcode()) : "null")
+                        << "\n");
+
+      if (!CurDef || !CurDef->isFullCopy())
+        break;
+
+      Register SrcReg = CurDef->getOperand(1).getReg();
+      if (!SrcReg.isVirtual())
+        break;
+      LLVM_DEBUG(dbgs() << "\t -> tracing through COPY to "
+                        << printReg(SrcReg, &TRI) << "\n");
+      LiveInterval &SrcLI = LIS.getInterval(SrcReg);
+      CurVNI = SrcLI.getVNInfoBefore(CurVNI->def);
+    }
+    if (CurDef && TII.isReMaterializable(*CurDef)) {
+      DefMI = CurDef;
+      LLVM_DEBUG(dbgs() << "\tFound remat possibility through COPY chain: "
+                        << *DefMI);
+    }
+    if (!DefMI) {
+      markValueUsed(&VirtReg, ParentVNI);
+      LLVM_DEBUG(dbgs() << "\tcannot remat missing def for " << UseIdx << '\t'
+                        << MI);
+      return false;
+    }
   }
 
   LiveRangeEdit::Remat RM(ParentVNI);
@@ -721,9 +982,21 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
   // Allocate a new register for the remat.
   Register NewVReg = Edit->createFrom(Original);
 
+  // Constrain it to the register class of MI.
+  MRI.constrainRegClass(NewVReg, MRI.getRegClass(VirtReg.reg()));
+
+  // Compute which lanes of the virtual register are live at the use point.
+  LaneBitmask UsedLanes = LaneBitmask::getAll();
+  if (VirtReg.hasSubRanges()) {
+    UsedLanes = LaneBitmask::getNone();
+    for (const LiveInterval::SubRange &SR : VirtReg.subranges())
+      if (SR.liveAt(UseIdx))
+        UsedLanes |= SR.LaneMask;
+  }
+
   // Finally we can rematerialize OrigMI before MI.
-  SlotIndex DefIdx =
-      Edit->rematerializeAt(*MI.getParent(), MI, NewVReg, RM, TRI);
+  SlotIndex DefIdx = Edit->rematerializeAt(*MI.getParent(), MI, NewVReg, RM,
+                                           TRI, false, 0, nullptr, UsedLanes);
 
   // We take the DebugLoc from MI, since OrigMI may be attributed to a
   // different source location.
@@ -737,10 +1010,8 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
   // Replace operands
   for (const auto &OpPair : Ops) {
     MachineOperand &MO = OpPair.first->getOperand(OpPair.second);
-    if (MO.isReg() && MO.isUse() && MO.getReg() == VirtReg.reg()) {
+    if (MO.isReg() && MO.isUse() && MO.getReg() == VirtReg.reg())
       MO.setReg(NewVReg);
-      MO.setIsKill();
-    }
   }
   LLVM_DEBUG(dbgs() << "\t        " << UseIdx << '\t' << MI << '\n');
 
@@ -1002,9 +1273,11 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
       MI->untieRegOperand(Idx);
     }
 
+  MachineInstr *CopyMI = nullptr;
   MachineInstr *FoldMI =
-      LoadMI ? TII.foldMemoryOperand(*MI, FoldOps, *LoadMI, &LIS)
-             : TII.foldMemoryOperand(*MI, FoldOps, StackSlot, &LIS, &VRM);
+      LoadMI
+          ? TII.foldMemoryOperand(*MI, FoldOps, *LoadMI, CopyMI, &LIS, &VRM)
+          : TII.foldMemoryOperand(*MI, FoldOps, StackSlot, CopyMI, &LIS, &VRM);
   if (!FoldMI) {
     // Re-tie operands.
     for (auto Tied : TiedOps)
@@ -1036,7 +1309,41 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
   if (TII.isStoreToStackSlot(*MI, FI) &&
       HSpiller.rmFromMergeableSpills(*MI, FI))
     --NumSpills;
-  LIS.ReplaceMachineInstrInMaps(*MI, *FoldMI);
+  SlotIndex FoldIdx = LIS.ReplaceMachineInstrInMaps(*MI, *FoldMI);
+  if (CopyMI) {
+    SlotIndex CopyIdx = LIS.InsertMachineInstrInMaps(*CopyMI).getRegSlot();
+    if (!MRI.isSSA()) {
+      Register CopyDstReg = CopyMI->getOperand(0).getReg();
+      LiveInterval &LI = LIS.getInterval(CopyDstReg);
+
+      // The addSegment below extends CopyDstReg's LiveInterval with a new
+      // segment for the copy. If CopyDstReg is already assigned in the
+      // LiveRegMatrix, we must unassign before the modification and reassign
+      // after, so the matrix stays consistent with the updated interval.
+      // This can happen when the fold target creates a copy
+      // to preserve a source operand, defining a vreg that was already
+      // allocated to a physreg.
+      bool NeedMatrixReassign =
+          Matrix && CopyDstReg.isVirtual() && VRM.hasPhys(CopyDstReg);
+      MCRegister PhysReg;
+      if (NeedMatrixReassign) {
+        PhysReg = VRM.getPhys(CopyDstReg);
+        Matrix->unassign(LI);
+      }
+
+      VNInfo *VNI = LI.getNextValue(CopyIdx, LIS.getVNInfoAllocator());
+      LI.addSegment(LiveRange::Segment(CopyIdx, FoldIdx.getRegSlot(), VNI));
+
+      if (NeedMatrixReassign)
+        Matrix->assign(LI, PhysReg);
+
+      // The fold target must not create a COPY into a register derived from
+      // another one, since the COPY's range would not be covered by the
+      // original register's live interval.
+      assert(VRM.getOriginal(CopyDstReg) == CopyDstReg &&
+             "COPY destination should be an original register");
+    }
+  }
   // Update the call info.
   if (MI->isCandidateForAdditionalCallInfo())
     MI->getMF()->moveAdditionalCallInfo(MI, FoldMI);
@@ -1078,8 +1385,18 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
   // Insert any new instructions other than FoldMI into the LIS maps.
   assert(!MIS.empty() && "Unexpected empty span of instructions!");
   for (MachineInstr &MI : MIS)
-    if (&MI != FoldMI)
+    if (&MI != FoldMI && &MI != CopyMI)
       LIS.InsertMachineInstrInMaps(MI);
+
+  if (CopyMI) {
+    Register R = CopyMI->getOperand(1).getReg();
+    if (R.isVirtual()) {
+      LiveInterval &LI = LIS.getInterval(R);
+      LIS.shrinkToUses(&LI);
+    } else {
+      assert(MRI.isReserved(R) && "Unexpected PhysReg in source operand!");
+    }
+  }
 
   // TII.foldMemoryOperand may have left some implicit operands on the
   // instruction.  Strip them.
@@ -1100,7 +1417,7 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
   else if (Ops.front().second == 0) {
     ++NumSpills;
     // If there is only 1 store instruction is required for spill, add it
-    // to mergeable list. In X86 AMX, 2 intructions are required to store.
+    // to mergeable list. In X86 AMX, 2 instructions are required to store.
     // We disable the merge for this case.
     if (std::distance(MIS.begin(), MIS.end()) <= 1)
       HSpiller.addToMergeableSpills(*FoldMI, StackSlot, Original);
@@ -1116,7 +1433,7 @@ void InlineSpiller::insertReload(Register NewVReg,
 
   MachineInstrSpan MIS(MI, &MBB);
   TII.loadRegFromStackSlot(MBB, MI, NewVReg, StackSlot,
-                           MRI.getRegClass(NewVReg), &TRI, Register());
+                           MRI.getRegClass(NewVReg), Register());
 
   LIS.InsertMachineInstrRangeInMaps(MIS.begin(), MI);
 
@@ -1125,22 +1442,23 @@ void InlineSpiller::insertReload(Register NewVReg,
   ++NumReloads;
 }
 
-/// Check if \p Def fully defines a VReg with an undefined value.
-/// If that's the case, that means the value of VReg is actually
+/// Check if \p Def defines \p Reg with an undefined value.
+/// If that's the case, that means the value of Reg is actually
 /// not relevant.
-static bool isRealSpill(const MachineInstr &Def) {
+static bool isRealSpill(const MachineInstr &Def, Register Reg) {
   if (!Def.isImplicitDef())
     return true;
 
-  // We can say that the VReg defined by Def is undef, only if it is
-  // fully defined by Def. Otherwise, some of the lanes may not be
-  // undef and the value of the VReg matters.
-  return Def.getOperand(0).getSubReg();
+  // Reg is undef only if every def of it in Def is full or read-undef.
+  // Otherwise, other lanes may hold live values.
+  return any_of(Def.all_defs(), [&](const MachineOperand &MO) {
+    return MO.getReg() == Reg && MO.readsReg();
+  });
 }
 
 /// insertSpill - Insert a spill of NewVReg after MI.
-void InlineSpiller::insertSpill(Register NewVReg, bool isKill,
-                                 MachineBasicBlock::iterator MI) {
+void InlineSpiller::insertSpill(Register NewVReg,
+                                MachineBasicBlock::iterator MI) {
   // Spill are not terminators, so inserting spills after terminators will
   // violate invariants in MachineVerifier.
   assert(!MI->isTerminator() && "Inserting a spill after a terminator");
@@ -1148,18 +1466,18 @@ void InlineSpiller::insertSpill(Register NewVReg, bool isKill,
 
   MachineInstrSpan MIS(MI, &MBB);
   MachineBasicBlock::iterator SpillBefore = std::next(MI);
-  bool IsRealSpill = isRealSpill(*MI);
+  bool IsRealSpill = isRealSpill(*MI, NewVReg);
 
   if (IsRealSpill)
-    TII.storeRegToStackSlot(MBB, SpillBefore, NewVReg, isKill, StackSlot,
-                            MRI.getRegClass(NewVReg), &TRI, Register());
+    TII.storeRegToStackSlot(MBB, SpillBefore, NewVReg, false, StackSlot,
+                            MRI.getRegClass(NewVReg), Register());
   else
     // Don't spill undef value.
     // Anything works for undef, in particular keeping the memory
     // uninitialized is a viable option and it saves code size and
     // run time.
     BuildMI(MBB, SpillBefore, MI->getDebugLoc(), TII.get(TargetOpcode::KILL))
-        .addReg(NewVReg, getKillRegState(isKill));
+        .addReg(NewVReg);
 
   MachineBasicBlock::iterator Spill = std::next(MI);
   LIS.InsertMachineInstrRangeInMaps(Spill, MIS.end());
@@ -1170,7 +1488,7 @@ void InlineSpiller::insertSpill(Register NewVReg, bool isKill,
       dumpMachineInstrRangeWithSlotIndex(Spill, MIS.end(), LIS, "spill"));
   ++NumSpills;
   // If there is only 1 store instruction is required for spill, add it
-  // to mergeable list. In X86 AMX, 2 intructions are required to store.
+  // to mergeable list. In X86 AMX, 2 instructions are required to store.
   // We disable the merge for this case.
   if (IsRealSpill && std::distance(Spill, MIS.end()) <= 1)
     HSpiller.addToMergeableSpills(*Spill, StackSlot, Original);
@@ -1255,20 +1573,15 @@ void InlineSpiller::spillAroundUses(Register Reg) {
     for (const auto &OpPair : Ops) {
       MachineOperand &MO = OpPair.first->getOperand(OpPair.second);
       MO.setReg(NewVReg);
-      if (MO.isUse()) {
-        if (!OpPair.first->isRegTiedToDefOperand(OpPair.second))
-          MO.setIsKill();
-      } else {
-        if (!MO.isDead())
-          hasLiveDef = true;
-      }
+      if (MO.isDef() && !MO.isDead())
+        hasLiveDef = true;
     }
     LLVM_DEBUG(dbgs() << "\trewrite: " << Idx << '\t' << MI << '\n');
 
     // FIXME: Use a second vreg if instruction has no tied ops.
     if (RI.Writes)
       if (hasLiveDef)
-        insertSpill(NewVReg, true, &MI);
+        insertSpill(NewVReg, &MI);
   }
 }
 
@@ -1351,7 +1664,10 @@ void InlineSpiller::spill(LiveRangeEdit &edit, AllocationOrder *order) {
 }
 
 /// Optimizations after all the reg selections and spills are done.
-void InlineSpiller::postOptimization() { HSpiller.hoistAllSpills(); }
+void InlineSpiller::postOptimization() {
+  eliminateRedundantRestores();
+  HSpiller.hoistAllSpills();
+}
 
 /// When a spill is inserted, add the spill to MergeableSpills map.
 void HoistSpillHelper::addToMergeableSpills(MachineInstr &Spill, int StackSlot,
@@ -1387,6 +1703,127 @@ bool HoistSpillHelper::rmFromMergeableSpills(MachineInstr &Spill,
   return MergeableSpills[MIdx].erase(&Spill);
 }
 
+/// Record that the save \p Spill may be dead because a restore of the value it
+/// saves was forwarded. Only saves into slots created by this spiller qualify.
+void HoistSpillHelper::addDeadSpillCandidate(const MachineInstr &Spill,
+                                             int StackSlot) {
+  auto It = StackSlotToOrigLI.find(StackSlot);
+  if (It == StackSlotToOrigLI.end())
+    return;
+  SlotIndex Idx = LIS.getInstructionIndex(Spill).getRegSlot();
+  if (VNInfo *OrigVNI = It->second->getVNInfoAt(Idx))
+    DeadSpillCandidates.insert(OrigVNI);
+}
+
+/// Return true if \p MI unconditionally overwrites all of stack slot \p FI.
+bool HoistSpillHelper::isFullSlotStore(const MachineInstr &MI, int FI) const {
+  if (MI.peekDebugInstrNum() || MI.mayLoad() || !MI.all_defs().empty())
+    return false;
+  int StoreFI;
+  TypeSize Size = TypeSize::getZero();
+  Register Reg = TII.isStoreToStackSlot(MI, StoreFI, Size);
+  if (!Reg || StoreFI != FI || Size.isScalable() || Size.isZero() ||
+      Size.getFixedValue() != uint64_t(MF.getFrameInfo().getObjectSize(FI)))
+    return false;
+  // Implicit inputs may predicate a spill, as EXEC does on AMDGPU.
+  // Call regmasks don't model reserved registers, so like MachineCSE, assume
+  // calls preserve constant physical registers.
+  return all_of(MI.all_uses(), [&](const MachineOperand &MO) {
+    Register Use = MO.getReg();
+    return !Use || Use == Reg ||
+           (Use.isPhysical() && MRI.isConstantPhysReg(Use.asMCReg()));
+  });
+}
+
+/// Remove the frame objects of \p Slots that no instruction accesses any more
+/// and drop every debug location that still refers to them.
+void HoistSpillHelper::removeSlotsWithoutAccesses(
+    const SmallSetVector<int, 8> &Slots) {
+  SmallSetVector<int, 8> DeadSlots = Slots;
+  SmallVector<MachineOperand *, 4> DebugOps;
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : MBB.instrs()) {
+      for (MachineOperand &MO : MI.operands()) {
+        if (!MO.isFI() || !DeadSlots.contains(MO.getIndex()))
+          continue;
+        if (MI.isDebugValue())
+          DebugOps.push_back(&MO);
+        else
+          DeadSlots.remove(MO.getIndex());
+      }
+    }
+  }
+  if (DeadSlots.empty())
+    return;
+
+  // Mark dead slots as optimized out in debug info.
+  for (MachineOperand *MO : DebugOps)
+    if (DeadSlots.contains(MO->getIndex()))
+      MO->ChangeToRegister(Register(), /*isDef=*/false);
+
+  // LiveDebugVariables places debug ranges of a spilled register without a
+  // physical register in its stack slot. Forwarding already updates most of
+  // those ranges, clearing here makes sure any left over ranges do not refer to
+  // removed frame objects.
+  for (unsigned I = 0, E = MRI.getNumVirtRegs(); I != E; ++I) {
+    Register Reg = Register::index2VirtReg(I);
+    int Slot = VRM.getStackSlot(Reg);
+    if (Slot != VirtRegMap::NO_STACK_SLOT && DeadSlots.contains(Slot))
+      VRM.clearStackSlot(Reg);
+  }
+
+  MachineFrameInfo &MFI = MF.getFrameInfo();
+  for (int Slot : DeadSlots) {
+    MFI.RemoveStackObject(Slot);
+  }
+}
+
+/// Collect the original values that stack accesses may read from slots
+/// created by this spiller. Only spill code accesses those slots, and a full
+/// store writes the original value live at that point.
+SmallPtrSet<VNInfo *, 8> HoistSpillHelper::collectUsedSpillValues() const {
+  SmallPtrSet<VNInfo *, 8> Used;
+  SmallVector<std::pair<LiveInterval *, VNInfo *>, 16> Worklist;
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB.instrs()) {
+      if (MI.isDebugInstr())
+        continue;
+      for (const MachineOperand &MO : MI.operands()) {
+        if (!MO.isFI())
+          continue;
+        int FI = MO.getIndex();
+        auto It = StackSlotToOrigLI.find(FI);
+        if (It == StackSlotToOrigLI.end() || isFullSlotStore(MI, FI))
+          continue;
+        LiveInterval &OrigLI = *It->second;
+        SlotIndex Idx = LIS.getInstructionIndex(MI).getRegSlot(true);
+        if (VNInfo *VNI =
+                MI.mayLoad() ? OrigLI.getVNInfoBefore(Idx) : nullptr) {
+          Worklist.emplace_back(&OrigLI, VNI);
+        } else {
+          // Other accesses, such as partial or predicated stores, may leave
+          // any value visible.
+          for (VNInfo *VNI : OrigLI.vnis())
+            Used.insert(VNI);
+        }
+      }
+    }
+  }
+
+  // A value merged at a block entry reads the values incoming from the
+  // predecessors.
+  while (!Worklist.empty()) {
+    auto [OrigLI, VNI] = Worklist.pop_back_val();
+    if (!Used.insert(VNI).second || !VNI->isPHIDef())
+      continue;
+    for (MachineBasicBlock *Pred :
+         LIS.getMBBFromIndex(VNI->def)->predecessors())
+      if (VNInfo *PredVNI = OrigLI->getVNInfoBefore(LIS.getMBBEndIdx(Pred)))
+        Worklist.emplace_back(OrigLI, PredVNI);
+  }
+  return Used;
+}
+
 /// Check BB to see if it is a possible target BB to place a hoisted spill,
 /// i.e., there should be a living sibling of OrigReg at the insert point.
 bool HoistSpillHelper::isSpillCandBB(LiveInterval &OrigLI, VNInfo &OrigVNI,
@@ -1406,8 +1843,14 @@ bool HoistSpillHelper::isSpillCandBB(LiveInterval &OrigLI, VNInfo &OrigVNI,
 
   for (const Register &SibReg : Siblings) {
     LiveInterval &LI = LIS.getInterval(SibReg);
-    VNInfo *VNI = LI.getVNInfoAt(Idx);
-    if (VNI) {
+    if (!LI.getVNInfoAt(Idx))
+      continue;
+    // All of the sub-ranges should be alive at the prospective slot index.
+    // Otherwise, we might risk storing unrelated / compromised values from some
+    // sub-registers to the spill slot.
+    if (all_of(LI.subranges(), [&](const LiveInterval::SubRange &SR) {
+          return SR.getVNInfoAt(Idx) != nullptr;
+        })) {
       LiveReg = SibReg;
       return true;
     }
@@ -1679,6 +2122,12 @@ void HoistSpillHelper::hoistAllSpills() {
       Virt2SiblingsMap[Original].insert(Reg);
   }
 
+  SmallPtrSet<VNInfo *, 8> UsedValues;
+  if (!DeadSpillCandidates.empty())
+    UsedValues = collectUsedSpillValues();
+
+  SmallSetVector<int, 8> SlotsWithRemovedSpills;
+
   // Each entry in MergeableSpills contains a spill set with equal values.
   for (auto &Ent : MergeableSpills) {
     int Slot = Ent.first.first;
@@ -1701,7 +2150,18 @@ void HoistSpillHelper::hoistAllSpills() {
     // SpillsToIns is the spill set to be newly inserted after hoisting.
     DenseMap<MachineBasicBlock *, Register> SpillsToIns;
 
-    runHoistSpills(OrigLI, *OrigVNI, EqValSpills, SpillsToRm, SpillsToIns);
+    if (DeadSpillCandidates.contains(OrigVNI) &&
+        !UsedValues.contains(OrigVNI)) {
+      // Restore forwarding removed every read of this value.
+      LLVM_DEBUG(dbgs() << "Removing unread spills of VN" << OrigVNI->id
+                        << '\n');
+      SpillsToRm.append(EqValSpills.begin(), EqValSpills.end());
+      EqValSpills.clear();
+      NumSpillsRemoved += SpillsToRm.size();
+      SlotsWithRemovedSpills.insert(Slot);
+    } else {
+      runHoistSpills(OrigLI, *OrigVNI, EqValSpills, SpillsToRm, SpillsToIns);
+    }
 
     LLVM_DEBUG({
       dbgs() << "Finally inserted spills in BB: ";
@@ -1726,7 +2186,7 @@ void HoistSpillHelper::hoistAllSpills() {
       MachineBasicBlock::iterator MII = IPA.getLastInsertPointIter(OrigLI, *BB);
       MachineInstrSpan MIS(MII, BB);
       TII.storeRegToStackSlot(*BB, MII, LiveReg, false, Slot,
-                              MRI.getRegClass(LiveReg), &TRI, Register());
+                              MRI.getRegClass(LiveReg), Register());
       LIS.InsertMachineInstrRangeInMaps(MIS.begin(), MII);
       for (const MachineInstr &MI : make_range(MIS.begin(), MII))
         getVDefInterval(MI, LIS);
@@ -1745,17 +2205,83 @@ void HoistSpillHelper::hoistAllSpills() {
     }
     Edit.eliminateDeadDefs(SpillsToRm, {});
   }
+
+  if (!SlotsWithRemovedSpills.empty())
+    removeSlotsWithoutAccesses(SlotsWithRemovedSpills);
+
+  // Flush vregs that were unassigned from the matrix during shrinking but
+  // were not split (so LRE_DidCloneVirtReg never re-assigned them).
+  for (auto &[VReg, PhysReg] : PendingReassignments) {
+    assert(Matrix && LIS.hasInterval(VReg) &&
+           "Pending reassignment without matrix or live interval");
+    Matrix->assign(LIS.getInterval(VReg), PhysReg);
+  }
+  PendingReassignments.clear();
+}
+
+/// Called when a virtual register's live interval is about to be shrunk.
+/// Unassign from the matrix so the shrunk interval can be re-assigned by a
+/// later LRE_DidCloneVirtReg or by hoistAllSpills' flush, and stash the
+/// physreg in PendingReassignments since the unassign clears VRM.
+void HoistSpillHelper::LRE_WillShrinkVirtReg(Register VirtReg) {
+  if (!Matrix || !VRM.hasPhys(VirtReg) || !LIS.hasInterval(VirtReg))
+    return;
+
+  MCRegister PhysReg = VRM.getPhys(VirtReg);
+  LiveInterval &LI = LIS.getInterval(VirtReg);
+  Matrix->unassign(LI, /*ClearAllReferencingSegments=*/true);
+  PendingReassignments[VirtReg] = PhysReg;
+}
+
+/// Called before a virtual register is erased from LiveIntervals.
+/// Forcibly remove the register from LiveRegMatrix before it's deleted,
+/// preventing dangling pointers.
+bool HoistSpillHelper::LRE_CanEraseVirtReg(Register VirtReg) {
+  PendingReassignments.erase(VirtReg);
+  if (Matrix && VRM.hasPhys(VirtReg)) {
+    const LiveInterval &LI = LIS.getInterval(VirtReg);
+    Matrix->unassign(LI, /*ClearAllReferencingSegments=*/true);
+  }
+  return true; // Allow deletion to proceed
 }
 
 /// For VirtReg clone, the \p New register should have the same physreg or
 /// stackslot as the \p old register.
 void HoistSpillHelper::LRE_DidCloneVirtReg(Register New, Register Old) {
-  if (VRM.hasPhys(Old))
-    VRM.assignVirt2Phys(New, VRM.getPhys(Old));
-  else if (VRM.getStackSlot(Old) != VirtRegMap::NO_STACK_SLOT)
+  // New is freshly created by LiveRangeEdit::eliminateDeadDefs and its interval
+  // is guaranteed to exist on every path below.
+  assert(LIS.hasInterval(New) && "Cloned vreg without live interval");
+
+  auto PendingIt = PendingReassignments.find(Old);
+  if (PendingIt != PendingReassignments.end()) {
+    // Old was already unassigned in LRE_WillShrinkVirtReg, which only
+    // enrolls vregs when Matrix is non-null and the interval exists.
+    assert(Matrix && LIS.hasInterval(Old) &&
+           "Pending reassignment without matrix or live interval");
+    MCRegister PhysReg = PendingIt->second;
+    PendingReassignments.erase(PendingIt);
+
+    // Reassign both Old (with its shrunk interval) and New to the matrix.
+    Matrix->assign(LIS.getInterval(Old), PhysReg);
+    Matrix->assign(LIS.getInterval(New), PhysReg);
+  } else if (VRM.hasPhys(Old)) {
+    MCRegister PhysReg = VRM.getPhys(Old);
+    if (Matrix) {
+      if (LIS.hasInterval(Old)) {
+        const LiveInterval &LI = LIS.getInterval(Old);
+        // Drop stale pre-clone segments before reassigning Old's current LI.
+        Matrix->unassign(LI, /*ClearAllReferencingSegments=*/true);
+        Matrix->assign(LI, PhysReg);
+      }
+      Matrix->assign(LIS.getInterval(New), PhysReg);
+    } else {
+      VRM.assignVirt2Phys(New, PhysReg);
+    }
+  } else if (VRM.getStackSlot(Old) != VirtRegMap::NO_STACK_SLOT) {
     VRM.assignVirt2StackSlot(New, VRM.getStackSlot(Old));
-  else
+  } else {
     llvm_unreachable("VReg should be assigned either physreg or stackslot");
+  }
   if (VRM.hasShape(Old))
     VRM.assignVirt2Shape(New, VRM.getShape(Old));
 }

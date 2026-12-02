@@ -50,8 +50,8 @@ public:
   uint64_t offsetOf(typename FDERange::iterator FDE) const;
 
   struct FrameRowEntry {
-    uint32_t StartAddress;
-    sframe::FREInfo<endianness::native> Info;
+    uint32_t StartAddress = 0;
+    sframe::FREInfo<endianness::native> Info = {};
     SmallVector<int32_t, 3> Offsets;
   };
 
@@ -90,7 +90,7 @@ public:
                       uint32_t Idx, uint32_t Size, uint64_t Offset)
       : Data(Data), FREType(FREType), Idx(Idx), Size(Size), Offset(Offset) {}
 
-  Error inc();
+  LLVM_ABI Error inc();
   const FrameRowEntry &operator*() const { return FRE; }
 
   friend bool operator==(const FallibleFREIterator &LHS,

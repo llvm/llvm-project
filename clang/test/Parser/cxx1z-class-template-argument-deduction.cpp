@@ -99,6 +99,9 @@ namespace stmt {
     A local = 0;
     static A local_static = 0;
     static thread_local A thread_local_static = 0;
+#ifdef __MVS__
+    // expected-error@-2 {{thread-local storage is not supported for the current target}}
+#endif
     if (A a = 0) {}
     if (A a = 0; a) {}
     switch (A a = 0) {} // expected-warning {{no case matching constant switch condition '0'}}
@@ -158,7 +161,7 @@ namespace decl {
   A arr[3] = 0; // expected-error {{cannot form array of deduced class template specialization type}}
   A F::*pm = 0; // expected-error {{cannot form pointer to deduced class template specialization type}}
   A (*fp)() = 0; // expected-error {{cannot form function returning deduced class template specialization type}}
-  A [x, y] = 0; // expected-error {{cannot be declared with type 'A'}} expected-error {{type 'A<int>' decomposes into 0 elements, but 2 names were provided}}
+  A [x, y] = 0; // expected-error {{cannot be declared with type 'A'}} expected-error {{type 'A<int>' binds to 0 elements, but 2 names were provided}}
 }
 
 namespace typename_specifier {
@@ -185,7 +188,7 @@ namespace typename_specifier {
   typename ::A arr[3] = 0; // expected-error {{cannot form array of deduced class template specialization type}}
   typename ::A F::*pm = 0; // expected-error {{cannot form pointer to deduced class template specialization type}}
   typename ::A (*fp)() = 0; // expected-error {{cannot form function returning deduced class template specialization type}}
-  typename ::A [x, y] = 0; // expected-error {{cannot be declared with type 'typename ::A'}} expected-error {{type 'typename ::A<int>' (aka 'A<int>') decomposes into 0}}
+  typename ::A [x, y] = 0; // expected-error {{cannot be declared with type 'typename ::A'}} expected-error {{type 'typename ::A<int>' (aka 'A<int>') binds to 0}}
 
   struct X { template<typename T> struct A { A(T); }; }; // expected-note 8{{declared here}}
 
@@ -208,7 +211,7 @@ namespace typename_specifier {
     {typename T::A arr[3] = 0;} // expected-error {{refers to class template member}}
     {typename T::A F::*pm = 0;} // expected-error {{refers to class template member}}
     {typename T::A (*fp)() = 0;} // expected-error {{refers to class template member}}
-    {typename T::A [x, y] = 0;} // expected-error {{cannot be declared with type 'typename T::A'}} expected-error {{type 'typename typename_specifier::X::A<int>' (aka 'typename_specifier::X::A<int>') decomposes into 0}}
+    {typename T::A [x, y] = 0;} // expected-error {{cannot be declared with type 'typename T::A'}} expected-error {{type 'typename typename_specifier::X::A<int>' (aka 'typename_specifier::X::A<int>') binds to 0}}
   }
   template void f<X>(); // expected-note {{instantiation of}}
 
@@ -259,9 +262,10 @@ void f() {
 namespace GH107887 {
 
 namespace a {
-template <class> struct pair; // expected-note 3{{declared here}}
+template <class> struct pair; // expected-note 2{{declared here}}
 }
-template <class T2> pair() -> pair<T2>;   // expected-error 2{{no template named 'pair'}} \
+template <class T2> pair() -> pair<T2>;   // expected-error {{no template named 'pair'}} \
+                                          // expected-error {{out-of-line declaration of '<deduction guide for pair>' does not match any declaration}} \
                                           // expected-error {{deduction guide must be declared in the same scope}} \
                                           // expected-error {{cannot be deduced}} \
                                           // expected-note {{non-deducible template parameter 'T2'}}

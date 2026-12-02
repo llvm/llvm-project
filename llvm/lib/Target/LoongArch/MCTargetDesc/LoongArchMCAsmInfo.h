@@ -23,7 +23,7 @@ class StringRef;
 class LoongArchMCExpr : public MCSpecifierExpr {
 public:
   using Specifier = uint16_t;
-  enum { VK_None };
+  enum { VK_None, VK_DTPREL };
 
 private:
   const bool RelaxHint;
@@ -39,12 +39,9 @@ public:
 };
 
 class LoongArchMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
-  explicit LoongArchMCAsmInfo(const Triple &TargetTriple);
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
+  explicit LoongArchMCAsmInfo(const Triple &TargetTriple,
+                              const MCTargetOptions &Options);
 };
 
 namespace LoongArch {

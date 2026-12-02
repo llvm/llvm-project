@@ -140,7 +140,7 @@ class ExprDiagnosticsTestCase(TestBase):
             """
     1 | foo(1, 2)
       | ^~~
-note: candidate function not viable: requires single argument 'x', but 2 arguments were provided
+candidate function not viable: requires single argument 'x', but 2 arguments were provided
 """,
             value.GetError().GetCString(),
         )
@@ -208,6 +208,9 @@ note: candidate function not viable: requires single argument 'x', but 2 argumen
             self, "// Break here", self.main_source_spec
         )
 
+        # CodeView only records that a compile unit is C++, not which standard.
+        cxx_language = "ISO C++" if self.getDebugInfo() == "pdb" else "C++"
+
         def check_error(diags):
             # Version.
             version = diags.GetValueForKey("version")
@@ -218,11 +221,13 @@ note: candidate function not viable: requires single argument 'x', but 2 argumen
             # Detail 1/3: note: requested expression language
             diag = details.GetItemAtIndex(0)
             self.assertEqual(str(diag.GetValueForKey("severity")), "note")
-            self.assertEqual(
-                str(diag.GetValueForKey("message")), "Ran expression as 'C++11'."
+            self.assertIn(
+                f"Ran expression as '{cxx_language}",
+                str(diag.GetValueForKey("message")),
             )
-            self.assertEqual(
-                str(diag.GetValueForKey("rendered")), "Ran expression as 'C++11'."
+            self.assertIn(
+                f"Ran expression as '{cxx_language}",
+                str(diag.GetValueForKey("rendered")),
             )
             self.assertEqual(str(diag.GetValueForKey("source_location")), "")
             self.assertEqual(str(diag.GetValueForKey("file")), "")
@@ -274,3 +279,21 @@ note: candidate function not viable: requires single argument 'x', but 2 argumen
         self.assertEqual(err_ty.GetIntegerValue(), lldb.eErrorTypeExpression)
         diags = data.GetValueForKey("errors").GetItemAtIndex(0)
         check_error(diags)
+
+    def test_no_location(self):
+        """Test the error reporting for missing locations"""
+        self.build()
+
+        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+            self, "// Break here", self.main_source_spec
+        )
+        self.ci.HandleCommand(
+            "settings set testing.inject-variable-location-error true", self.res
+        )
+        if not self.res.Succeeded():
+            # This test needs assertions.
+            return
+        frame = thread.GetFrameAtIndex(0)
+        value = frame.EvaluateExpression("f")
+        error = value.GetError()
+        self.assertIn("variable not available", str(error))

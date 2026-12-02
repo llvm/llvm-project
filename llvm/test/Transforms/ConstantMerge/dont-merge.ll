@@ -45,17 +45,17 @@ define void @test3() {
 
 ; Don't merge constants with !type annotations.
 
-@T4A1 = internal constant i32 2, !type !0
+@T4A1 = internal unnamed_addr constant i32 2, !type !0
 @T4A2 = internal unnamed_addr constant i32 2, !type !1
 
-@T4B1 = internal constant i32 3, !type !0
+@T4B1 = internal unnamed_addr constant i32 3, !type !0
 @T4B2 = internal unnamed_addr constant i32 3, !type !0
 
-@T4C1 = internal constant i32 4, !type !0
+@T4C1 = internal unnamed_addr constant i32 4, !type !0
 @T4C2 = unnamed_addr constant i32 4
 
 @T4D1 = unnamed_addr constant i32 5, !type !0
-@T4D2 = internal constant i32 5
+@T4D2 = internal unnamed_addr constant i32 5
 
 !0 = !{i64 0, !"typeinfo name for A"}
 !1 = !{i64 0, !"typeinfo name for B"}
@@ -90,5 +90,27 @@ define void @test4(ptr %P1, ptr %P2, ptr %P3, ptr %P4, ptr %P5, ptr %P6, ptr %P7
 define void @test5(ptr %P1, ptr %P2) {
         store ptr @T5tls, ptr %P1
         store ptr @T5ua, ptr %P2
+        ret void
+}
+
+$test6a = comdat any
+$test6b = comdat any
+
+; If @T6a were to get merged into @T6b and the $test6b comdat group gets dropped,
+; @test6a would have a (now invalid) reference to the dropped @T6b constant
+
+@T6a = private unnamed_addr constant i32 666, comdat($test6a)
+@T6b = private unnamed_addr constant i32 666, comdat($test6b)
+
+; CHECK: @T6a
+; CHECK: @T6b
+
+define void @test6a(ptr %P) comdat {
+        store ptr @T6a, ptr %P
+        ret void
+}
+
+define void @test6b(ptr %P) comdat {
+        store ptr @T6b, ptr %P
         ret void
 }

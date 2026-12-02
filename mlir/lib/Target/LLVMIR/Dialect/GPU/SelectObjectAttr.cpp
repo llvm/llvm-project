@@ -13,7 +13,6 @@
 
 #include "mlir/Dialect/GPU/IR/CompilationInterfaces.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
-
 #include "mlir/Target/LLVMIR/Dialect/GPU/GPUToLLVMIRTranslation.h"
 #include "mlir/Target/LLVMIR/Export.h"
 #include "mlir/Target/LLVMIR/ModuleTranslation.h"
@@ -94,7 +93,8 @@ static Twine getModuleIdentifier(StringRef moduleName) {
 
 namespace llvm {
 static LogicalResult embedBinaryImpl(StringRef moduleName,
-                                     gpu::ObjectAttr object, Module &module) {
+                                     gpu::ObjectAttr object, int priority,
+                                     Module &module) {
 
   // Embed the object as a global string.
   // Add null for assembly output for JIT paths that expect null-terminated
@@ -123,11 +123,11 @@ static LogicalResult embedBinaryImpl(StringRef moduleName,
       optLevel = optAttr.getValue();
   }
 
-  IRBuilder<> builder(module.getContext());
-  auto i32Ty = builder.getInt32Ty();
-  auto i64Ty = builder.getInt64Ty();
-  auto ptrTy = builder.getPtrTy(0);
-  auto voidTy = builder.getVoidTy();
+  IRBuilder<> builder(module);
+  auto *i32Ty = builder.getInt32Ty();
+  auto *i64Ty = builder.getInt64Ty();
+  auto *ptrTy = builder.getPtrTy(0);
+  auto *voidTy = builder.getVoidTy();
 
   // Embed the module as a global object.
   auto *modulePtr = new GlobalVariable(
@@ -142,22 +142,29 @@ static LogicalResult embedBinaryImpl(StringRef moduleName,
   auto *loadBlock = BasicBlock::Create(module.getContext(), "entry", loadFn);
   builder.SetInsertPoint(loadBlock);
   Value *moduleObj = [&] {
+    Constant *binarySize =
+        ConstantInt::get(i64Ty, serializedStr.size() + (addNull ? 1 : 0));
     if (object.getFormat() == gpu::CompilationTarget::Assembly) {
       FunctionCallee moduleLoadFn = module.getOrInsertFunction(
-          "mgpuModuleLoadJIT", FunctionType::get(ptrTy, {ptrTy, i32Ty}, false));
+          "mgpuModuleLoadJIT", FunctionType::get(ptrTy,
+                                                 {
+                                                     ptrTy,
+                                                     i32Ty,
+                                                     i64Ty,
+                                                 },
+                                                 false));
+
       Constant *optValue = ConstantInt::get(i32Ty, optLevel);
-      return builder.CreateCall(moduleLoadFn, {serializedObj, optValue});
-    } else {
-      FunctionCallee moduleLoadFn = module.getOrInsertFunction(
-          "mgpuModuleLoad", FunctionType::get(ptrTy, {ptrTy, i64Ty}, false));
-      Constant *binarySize =
-          ConstantInt::get(i64Ty, serializedStr.size() + (addNull ? 1 : 0));
-      return builder.CreateCall(moduleLoadFn, {serializedObj, binarySize});
+      return builder.CreateCall(moduleLoadFn,
+                                {serializedObj, optValue, binarySize});
     }
+    FunctionCallee moduleLoadFn = module.getOrInsertFunction(
+        "mgpuModuleLoad", FunctionType::get(ptrTy, {ptrTy, i64Ty}, false));
+    return builder.CreateCall(moduleLoadFn, {serializedObj, binarySize});
   }();
   builder.CreateStore(moduleObj, modulePtr);
   builder.CreateRetVoid();
-  appendToGlobalCtors(module, loadFn, /*Priority=*/123);
+  appendToGlobalCtors(module, loadFn, priority);
 
   auto *unloadFn = Function::Create(
       FunctionType::get(voidTy, /*IsVarArg=*/false),
@@ -170,7 +177,7 @@ static LogicalResult embedBinaryImpl(StringRef moduleName,
       "mgpuModuleUnload", FunctionType::get(voidTy, ptrTy, false));
   builder.CreateCall(moduleUnloadFn, builder.CreateLoad(ptrTy, modulePtr));
   builder.CreateRetVoid();
-  appendToGlobalDtors(module, unloadFn, /*Priority=*/123);
+  appendToGlobalDtors(module, unloadFn, priority);
 
   return success();
 }
@@ -193,7 +200,8 @@ LogicalResult SelectObjectAttrImpl::embedBinary(
   if (!object)
     return failure();
 
-  return embedBinaryImpl(op.getName(), object,
+  uint16_t priority = cast<gpu::SelectObjectAttr>(attribute).getPriority();
+  return embedBinaryImpl(op.getName(), object, priority,
                          *moduleTranslation.getLLVMModule());
 }
 
@@ -208,6 +216,9 @@ public:
 
   // Get the kernel launch callee.
   FunctionCallee getClusterKernelLaunchFn();
+
+  // Get the cooperative kernel launch callee.
+  FunctionCallee getKernelLaunchCooperativeFn();
 
   // Get the module function callee.
   FunctionCallee getModuleFunctionFn();
@@ -305,6 +316,17 @@ llvm::FunctionCallee llvm::LaunchKernel::getClusterKernelLaunchFn() {
           false));
 }
 
+llvm::FunctionCallee llvm::LaunchKernel::getKernelLaunchCooperativeFn() {
+  return module.getOrInsertFunction(
+      "mgpuLaunchKernelCooperative",
+      FunctionType::get(
+          voidTy,
+          ArrayRef<Type *>({ptrTy, intPtrTy, intPtrTy, intPtrTy, intPtrTy,
+                            intPtrTy, intPtrTy, intPtrTy, intPtrTy, intPtrTy,
+                            i32Ty, ptrTy, ptrTy, ptrTy}),
+          false));
+}
+
 llvm::FunctionCallee llvm::LaunchKernel::getModuleFunctionFn() {
   return module.getOrInsertFunction(
       "mgpuModuleGetFunction",
@@ -378,11 +400,13 @@ llvm::LaunchKernel::createKernelArgArray(mlir::gpu::LaunchFuncOp op) {
 }
 
 // Emits LLVM IR to launch a kernel function:
+// %0 = call @llvm.stacksave()
 // %1 = load %global_module_object
 // %2 = call @mgpuModuleGetFunction(%1, %global_kernel_name)
 // %3 = call @mgpuStreamCreate()
 // %4 = <see createKernelArgArray()>
 // call @mgpuLaunchKernel(%2, ..., %3, %4, ...)
+// call @llvm.stackrestore(%0)
 // call @mgpuStreamSynchronize(%3)
 // call @mgpuStreamDestroy(%3)
 llvm::LogicalResult
@@ -411,7 +435,10 @@ llvm::LaunchKernel::createKernelLaunch(mlir::gpu::LaunchFuncOp op,
   else
     dynamicMemorySize = ConstantInt::get(i32Ty, 0);
 
-  // Create the argument array.
+  // Create the argument array. Its storage is allocated here, at the launch,
+  // and the stack is restored after the launch call, so that a launch in a
+  // loop does not grow the stack on every iteration.
+  Value *stack = builder.CreateStackSave();
   Value *argArray = createKernelArgArray(op);
 
   // Load the kernel function.
@@ -429,7 +456,7 @@ llvm::LaunchKernel::createKernelLaunch(mlir::gpu::LaunchFuncOp op,
   // a stream to make a synchronous kernel launch.
   Value *stream = nullptr;
   // Sync & destroy the stream, for synchronous launches.
-  auto destroyStream = make_scope_exit([&]() {
+  llvm::scope_exit destroyStream([&]() {
     builder.CreateCall(getStreamSyncFn(), {stream});
     builder.CreateCall(getStreamDestroyFn(), {stream});
   });
@@ -446,8 +473,25 @@ llvm::LaunchKernel::createKernelLaunch(mlir::gpu::LaunchFuncOp op,
   // Create the launch call.
   Value *nullPtr = ConstantPointerNull::get(ptrTy);
 
-  // Launch kernel with clusters if cluster size is specified.
-  if (op.hasClusterSize()) {
+  // Cooperative launches go through mgpuLaunchKernelCooperative, which also
+  // handles an optional cluster. Cluster-only (non-cooperative) launches keep
+  // their existing path through mgpuLaunchClusterKernel. Plain launches go
+  // through mgpuLaunchKernel.
+  if (op.getCooperative()) {
+    Value *cx = ConstantInt::get(intPtrTy, 0);
+    Value *cy = ConstantInt::get(intPtrTy, 0);
+    Value *cz = ConstantInt::get(intPtrTy, 0);
+    if (op.hasClusterSize()) {
+      mlir::gpu::KernelDim3 cluster = op.getClusterSizeOperandValues();
+      cx = llvmValue(cluster.x);
+      cy = llvmValue(cluster.y);
+      cz = llvmValue(cluster.z);
+    }
+    builder.CreateCall(
+        getKernelLaunchCooperativeFn(),
+        ArrayRef<Value *>({moduleFunction, gx, gy, gz, cx, cy, cz, bx, by, bz,
+                           dynamicMemorySize, stream, argArray, nullPtr}));
+  } else if (op.hasClusterSize()) {
     mlir::gpu::KernelDim3 cluster = op.getClusterSizeOperandValues();
     Value *cx = llvmValue(cluster.x), *cy = llvmValue(cluster.y),
           *cz = llvmValue(cluster.z);
@@ -461,6 +505,8 @@ llvm::LaunchKernel::createKernelLaunch(mlir::gpu::LaunchFuncOp op,
                                           bz, dynamicMemorySize, stream,
                                           argArray, nullPtr, paramsCount}));
   }
+
+  builder.CreateStackRestore(stack);
 
   return success();
 }

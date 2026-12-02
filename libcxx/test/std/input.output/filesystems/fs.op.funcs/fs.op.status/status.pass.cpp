@@ -12,7 +12,7 @@
 
 // Starting in Android N (API 24), SELinux policy prevents the shell user from
 // creating a FIFO file.
-// XFAIL: LIBCXX-ANDROID-FIXME && !android-device-api={{21|22|23}}
+// XFAIL: LIBCXX-ANDROID-FIXME && !android-device-api=23
 
 // <filesystem>
 
@@ -96,7 +96,7 @@ static void test_status_cannot_resolve()
 #ifndef TEST_HAS_NO_EXCEPTIONS
         { // test throwing case
             try {
-                status(TC.p);
+              (void)status(TC.p);
             } catch (filesystem_error const& err) {
                 assert(err.path1() == TC.p);
                 assert(err.path2() == "");

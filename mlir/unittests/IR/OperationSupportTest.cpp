@@ -7,11 +7,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/IR/OperationSupport.h"
-#include "../../test/lib/Dialect/Test/TestDialect.h"
-#include "../../test/lib/Dialect/Test/TestOps.h"
+#include "TestOpsPatterns.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/Repeated.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "gtest/gtest.h"
 
@@ -22,9 +22,9 @@ static Operation *createOp(MLIRContext *context, ArrayRef<Value> operands = {},
                            ArrayRef<Type> resultTypes = {},
                            unsigned int numRegions = 0) {
   context->allowUnregisteredDialects();
-  return Operation::create(UnknownLoc::get(context),
-                           OperationName("foo.bar", context), resultTypes,
-                           operands, NamedAttrList(), nullptr, {}, numRegions);
+  return Operation::create(
+      UnknownLoc::get(context), OperationName("foo.bar", context), resultTypes,
+      operands, NamedAttrList(), PropertyRef(), {}, numRegions);
 }
 
 namespace {
@@ -216,6 +216,164 @@ TEST(OperationOrderTest, OrderIsAlwaysValid) {
   containerOp->destroy();
 }
 
+TEST(OperationOrderTest, SpliceSingleOperationWithinBlock) {
+  for (bool useRange : {false, true}) {
+    SCOPED_TRACE(useRange);
+    MLIRContext context;
+    Block block;
+    Operation *a = createOp(&context);
+    Operation *b = createOp(&context);
+    Operation *c = createOp(&context);
+    Operation *d = createOp(&context);
+    for (Operation *op : {a, b, c, d})
+      block.push_back(op);
+    block.recomputeOpOrder();
+
+    auto moveBefore = [&](Operation *op, Block::iterator before) {
+      auto &ops = block.getOperations();
+      if (useRange)
+        ops.splice(before, ops, op->getIterator(),
+                   std::next(op->getIterator()));
+      else
+        ops.splice(before, ops, op->getIterator());
+      // Check before querying the order, since a query may recompute it.
+      EXPECT_TRUE(block.isOpOrderValid());
+      EXPECT_FALSE(block.verifyOpOrder());
+    };
+
+    moveBefore(d, b->getIterator());
+    EXPECT_TRUE(a->isBeforeInBlock(d));
+    EXPECT_TRUE(d->isBeforeInBlock(b));
+    EXPECT_TRUE(b->isBeforeInBlock(c));
+
+    moveBefore(a, block.end());
+    EXPECT_TRUE(c->isBeforeInBlock(a));
+    EXPECT_FALSE(a->isBeforeInBlock(d));
+
+    moveBefore(c, block.begin());
+    EXPECT_TRUE(c->isBeforeInBlock(d));
+    EXPECT_FALSE(d->isBeforeInBlock(c));
+    EXPECT_FALSE(block.verifyOpOrder());
+  }
+}
+
+TEST(OperationOrderTest, SpliceAcrossBlocks) {
+  // Cover a singleton, a range, and the whole-list overload. Adjacent moved
+  // operations may require a full recomputation when their order is queried.
+  for (unsigned count : {1u, 2u, 3u}) {
+    SCOPED_TRACE(count);
+    MLIRContext context;
+    Block source, destination;
+    SmallVector<Operation *> moved;
+    for (unsigned i = 0; i < 3; ++i) {
+      moved.push_back(createOp(&context));
+      source.push_back(moved.back());
+    }
+    Operation *a = createOp(&context);
+    Operation *b = createOp(&context);
+    destination.push_back(a);
+    destination.push_back(b);
+    source.recomputeOpOrder();
+    destination.recomputeOpOrder();
+
+    auto &srcOps = source.getOperations();
+    auto &dstOps = destination.getOperations();
+    if (count == 1)
+      dstOps.splice(b->getIterator(), srcOps, source.begin());
+    else if (count == 2)
+      dstOps.splice(b->getIterator(), srcOps, source.begin(),
+                    moved[count]->getIterator());
+    else
+      dstOps.splice(b->getIterator(), srcOps);
+
+    EXPECT_TRUE(source.isOpOrderValid());
+    EXPECT_TRUE(destination.isOpOrderValid());
+    EXPECT_FALSE(source.verifyOpOrder());
+    EXPECT_FALSE(destination.verifyOpOrder());
+    for (unsigned i = 0; i < moved.size(); ++i)
+      EXPECT_EQ(moved[i]->getBlock(), i < count ? &destination : &source);
+
+    // An order query on untouched operations can reuse their cached indices.
+    EXPECT_TRUE(a->isBeforeInBlock(b));
+    Operation *previous = a;
+    for (Operation *op : ArrayRef(moved).take_front(count)) {
+      EXPECT_TRUE(previous->isBeforeInBlock(op));
+      EXPECT_FALSE(op->isBeforeInBlock(previous));
+      previous = op;
+    }
+    EXPECT_TRUE(previous->isBeforeInBlock(b));
+    EXPECT_EQ(source.empty(), count == moved.size());
+    EXPECT_FALSE(destination.verifyOpOrder());
+  }
+}
+
+TEST(OperationOrderTest, SpliceRangeWithinBlock) {
+  MLIRContext context;
+  Block block;
+  Operation *a = createOp(&context);
+  Operation *b = createOp(&context);
+  Operation *c = createOp(&context);
+  Operation *d = createOp(&context);
+  for (Operation *op : {a, b, c, d})
+    block.push_back(op);
+  block.recomputeOpOrder();
+
+  auto &ops = block.getOperations();
+  ops.splice(block.begin(), ops, c->getIterator(), block.end());
+  EXPECT_TRUE(c->isBeforeInBlock(d));
+  EXPECT_TRUE(d->isBeforeInBlock(a));
+  EXPECT_TRUE(a->isBeforeInBlock(b));
+  EXPECT_FALSE(b->isBeforeInBlock(c));
+  EXPECT_FALSE(block.verifyOpOrder());
+}
+
+TEST(OperationOrderTest, SpliceNoOpPreservesOrderValidity) {
+  MLIRContext context;
+  Block block, empty;
+  Operation *a = createOp(&context);
+  Operation *b = createOp(&context);
+  block.push_back(a);
+  block.push_back(b);
+  block.recomputeOpOrder();
+
+  auto &ops = block.getOperations();
+  ops.splice(a->getIterator(), ops, a->getIterator());
+  EXPECT_TRUE(block.isOpOrderValid());
+  ops.splice(b->getIterator(), ops, a->getIterator());
+  EXPECT_TRUE(block.isOpOrderValid());
+  ops.splice(block.end(), ops, b->getIterator());
+  EXPECT_TRUE(block.isOpOrderValid());
+  ops.splice(block.end(), ops, block.begin(), block.end());
+  EXPECT_TRUE(block.isOpOrderValid());
+  ops.splice(block.begin(), ops, block.end(), block.end());
+  EXPECT_TRUE(block.isOpOrderValid());
+  ops.splice(block.begin(), empty.getOperations());
+  EXPECT_TRUE(block.isOpOrderValid());
+  EXPECT_TRUE(a->isBeforeInBlock(b));
+  EXPECT_FALSE(block.verifyOpOrder());
+}
+
+TEST(OperationOrderTest, MoveAdjacentOperationsPreservesOrderValidity) {
+  MLIRContext context;
+  Block block;
+  Operation *a = createOp(&context);
+  Operation *b = createOp(&context);
+  Operation *c = createOp(&context);
+  Operation *d = createOp(&context);
+  for (Operation *op : {a, b, c, d})
+    block.push_back(op);
+  block.recomputeOpOrder();
+
+  a->moveAfter(d);
+  b->moveBefore(&block, block.end());
+  EXPECT_TRUE(block.isOpOrderValid());
+  EXPECT_TRUE(c->isBeforeInBlock(d));
+  EXPECT_TRUE(d->isBeforeInBlock(a));
+  EXPECT_TRUE(a->isBeforeInBlock(b));
+  EXPECT_FALSE(b->isBeforeInBlock(c));
+  EXPECT_FALSE(block.verifyOpOrder());
+}
+
 TEST(OperationFormatPrintTest, CanUseVariadicFormat) {
   MLIRContext context;
   Builder builder(&context);
@@ -236,7 +394,7 @@ TEST(OperationFormatPrintTest, CanPrintNameAsPrefix) {
   Operation *op = Operation::create(
       NameLoc::get(StringAttr::get(&context, "my_named_loc")),
       OperationName("t.op", &context), builder.getIntegerType(16), {},
-      NamedAttrList(), nullptr, {}, 0);
+      NamedAttrList(), PropertyRef(), {}, 0);
 
   std::string str;
   OpPrintingFlags flags;
@@ -306,6 +464,11 @@ TEST(OperandStorageTest, PopulateDefaultAttrs) {
                                              nullptr, nullptr, req2);
   auto opt = op->getInherentAttr("default_valued_attr");
   EXPECT_NE(opt, nullptr) << *op;
+  auto typed = op->getInherentAttrOfType<IntegerAttr>("default_valued_attr");
+  ASSERT_TRUE(typed) << *op;
+  EXPECT_EQ(typed.getInt(), 42);
+  EXPECT_FALSE(op->getInherentAttrOfType<StringAttr>("default_valued_attr"));
+  EXPECT_FALSE(op->getInherentAttrOfType<IntegerAttr>("unknown_attr"));
 
   op->destroy();
 }
@@ -333,7 +496,7 @@ TEST(OperationEquivalenceTest, HashWorksWithFlags) {
   // Check ignore discardable dictionary attributes.
   SmallVector<NamedAttribute> newAttrs = {
       b.getNamedAttr("foo", b.getStringAttr("f"))};
-  op1->setAttrs(newAttrs);
+  op1->setDiscardableAttrs(newAttrs);
   EXPECT_EQ(getHash(op1, OperationEquivalence::IgnoreDiscardableAttrs),
             getHash(op2, OperationEquivalence::IgnoreDiscardableAttrs));
   EXPECT_NE(getHash(op1, OperationEquivalence::None),
@@ -354,6 +517,87 @@ TEST(OperationEquivalenceTest, HashWorksWithFlags) {
             getHash(opWithProperty2, OperationEquivalence::None));
   opWithProperty1->destroy();
   opWithProperty2->destroy();
+}
+
+TEST(OperationCloneTest, CloneWithDifferentResults) {
+  MLIRContext context;
+  Builder builder(&context);
+
+  Operation *useOp = createOp(&context, {}, builder.getI32Type());
+  IRMapping map;
+  Operation *cloneOp = useOp->clone(
+      map, Operation::CloneOptions::all().withResultTypes(
+               SmallVector<Type>{builder.getI32Type(), builder.getI16Type()}));
+
+  ASSERT_EQ(cloneOp->getNumResults(), 2u);
+  EXPECT_EQ(cloneOp->getResult(0).getType(), builder.getI32Type());
+  EXPECT_EQ(cloneOp->getResult(1).getType(), builder.getI16Type());
+  EXPECT_FALSE(map.contains(useOp->getResult(0)));
+
+  useOp->destroy();
+  cloneOp->destroy();
+}
+
+TEST(RepeatedRangeTest, TypeRangeFromRepeatedType) {
+  MLIRContext context;
+  Builder builder(&context);
+  Type i32 = builder.getI32Type();
+
+  llvm::Repeated<Type> rep(3, i32);
+  TypeRange range(rep);
+
+  EXPECT_EQ(range.size(), 3u);
+  EXPECT_FALSE(range.empty());
+  for (Type t : range)
+    EXPECT_EQ(t, i32);
+
+  // Indexing and slicing exercise offset_base (which must not advance).
+  EXPECT_EQ(range[0], i32);
+  EXPECT_EQ(range[2], i32);
+  TypeRange sliced = range.drop_front(1);
+  EXPECT_EQ(sliced.size(), 2u);
+  EXPECT_EQ(sliced[0], i32);
+
+  llvm::Repeated<Type> emptyRep(0, Type{});
+  TypeRange emptyTypeRange(emptyRep);
+
+  EXPECT_EQ(emptyTypeRange.size(), 0u);
+  EXPECT_TRUE(emptyTypeRange.empty());
+}
+
+TEST(RepeatedRangeTest, ValueRangeFromRepeatedValue) {
+  Value nullVal;
+  llvm::Repeated<Value> rep(4, nullVal);
+  ValueRange range(rep);
+
+  EXPECT_EQ(range.size(), 4u);
+  EXPECT_FALSE(range.empty());
+  for (Value v : range)
+    EXPECT_EQ(v, nullVal);
+
+  llvm::Repeated<Value> emptyRep(0, nullVal);
+  ValueRange emptyRange(emptyRep);
+  EXPECT_EQ(emptyRange.size(), 0u);
+  EXPECT_TRUE(emptyRange.empty());
+}
+
+TEST(RepeatedRangeTest, TypeRangeFromRepeatedValueViaValueRange) {
+  MLIRContext context;
+  Builder builder(&context);
+
+  Operation *useOp =
+      createOp(&context, /*operands=*/{}, builder.getIntegerType(16));
+  Value operand = useOp->getResult(0);
+
+  llvm::Repeated<Value> rep(3, operand);
+  ValueRange vr(rep);
+  TypeRange tr(vr);
+
+  EXPECT_EQ(tr.size(), 3u);
+  for (Type t : tr)
+    EXPECT_EQ(t, builder.getIntegerType(16));
+
+  useOp->destroy();
 }
 
 } // namespace

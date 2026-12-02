@@ -18,7 +18,6 @@
 #include "llvm/CodeGen/Register.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/raw_ostream.h"
 #include <map>
 #include <set>
@@ -28,14 +27,6 @@
 #define DEBUG_TYPE "hexagon-cext-opt"
 
 using namespace llvm;
-
-static cl::opt<unsigned> CountThreshold(
-    "hexagon-cext-threshold", cl::init(3), cl::Hidden,
-    cl::desc("Minimum number of extenders to trigger replacement"));
-
-static cl::opt<unsigned>
-    ReplaceLimit("hexagon-cext-limit", cl::init(0), cl::Hidden,
-                 cl::desc("Maximum number of replacements"));
 
 static int32_t adjustUp(int32_t V, uint8_t A, uint8_t O) {
   assert(isPowerOf2_32(A));
@@ -419,8 +410,8 @@ namespace {
 
   using HCE = HexagonConstExtenders;
 
-  LLVM_ATTRIBUTE_UNUSED
-  raw_ostream &operator<< (raw_ostream &OS, const OffsetRange &OR) {
+  [[maybe_unused]]
+  raw_ostream &operator<<(raw_ostream &OS, const OffsetRange &OR) {
     if (OR.Min > OR.Max)
       OS << '!';
     OS << '[' << OR.Min << ',' << OR.Max << "]a" << unsigned(OR.Align)
@@ -435,8 +426,8 @@ namespace {
     const HexagonRegisterInfo &HRI;
   };
 
-  LLVM_ATTRIBUTE_UNUSED
-  raw_ostream &operator<< (raw_ostream &OS, const PrintRegister &P) {
+  [[maybe_unused]]
+  raw_ostream &operator<<(raw_ostream &OS, const PrintRegister &P) {
     if (P.Rs.Reg != 0)
       OS << printReg(P.Rs.Reg, &P.HRI, P.Rs.Sub);
     else
@@ -451,8 +442,8 @@ namespace {
     const HexagonRegisterInfo &HRI;
   };
 
-  LLVM_ATTRIBUTE_UNUSED
-  raw_ostream &operator<< (raw_ostream &OS, const PrintExpr &P) {
+  [[maybe_unused]]
+  raw_ostream &operator<<(raw_ostream &OS, const PrintExpr &P) {
     OS << "## " << (P.Ex.Neg ? "- " : "+ ");
     if (P.Ex.Rs.Reg != 0)
       OS << printReg(P.Ex.Rs.Reg, &P.HRI, P.Ex.Rs.Sub);
@@ -469,15 +460,15 @@ namespace {
     const HexagonRegisterInfo &HRI;
   };
 
-  LLVM_ATTRIBUTE_UNUSED
-  raw_ostream &operator<< (raw_ostream &OS, const PrintInit &P) {
+  [[maybe_unused]]
+  raw_ostream &operator<<(raw_ostream &OS, const PrintInit &P) {
     OS << '[' << P.ExtI.first << ", "
        << PrintExpr(P.ExtI.second, P.HRI) << ']';
     return OS;
   }
 
-  LLVM_ATTRIBUTE_UNUSED
-  raw_ostream &operator<< (raw_ostream &OS, const HCE::ExtDesc &ED) {
+  [[maybe_unused]]
+  raw_ostream &operator<<(raw_ostream &OS, const HCE::ExtDesc &ED) {
     assert(ED.OpNum != -1u);
     const MachineBasicBlock &MBB = *ED.getOp().getParent()->getParent();
     const MachineFunction &MF = *MBB.getParent();
@@ -493,8 +484,8 @@ namespace {
     return OS;
   }
 
-  LLVM_ATTRIBUTE_UNUSED
-  raw_ostream &operator<< (raw_ostream &OS, const HCE::ExtRoot &ER) {
+  [[maybe_unused]]
+  raw_ostream &operator<<(raw_ostream &OS, const HCE::ExtRoot &ER) {
     switch (ER.Kind) {
       case MachineOperand::MO_Immediate:
         OS << "imm:" << ER.V.ImmVal;
@@ -527,8 +518,8 @@ namespace {
     return OS;
   }
 
-  LLVM_ATTRIBUTE_UNUSED
-  raw_ostream &operator<< (raw_ostream &OS, const HCE::ExtValue &EV) {
+  [[maybe_unused]]
+  raw_ostream &operator<<(raw_ostream &OS, const HCE::ExtValue &EV) {
     OS << HCE::ExtRoot(EV) << "  off:" << EV.Offset;
     return OS;
   }
@@ -540,8 +531,8 @@ namespace {
     const HexagonRegisterInfo &HRI;
   };
 
-  LLVM_ATTRIBUTE_UNUSED
-  raw_ostream &operator<< (raw_ostream &OS, const PrintIMap &P) {
+  [[maybe_unused]]
+  raw_ostream &operator<<(raw_ostream &OS, const PrintIMap &P) {
     OS << "{\n";
     for (const std::pair<const HCE::ExtenderInit, HCE::IndexList> &Q : P.IMap) {
       OS << "  " << PrintInit(Q.first, P.HRI) << " -> {";
@@ -971,8 +962,10 @@ unsigned HCE::getDirectRegReplacement(unsigned ExtOpc) const {
     case Hexagon::A4_combineri:     return TargetOpcode::REG_SEQUENCE;
     case Hexagon::A4_rcmpeqi:       return Hexagon::A4_rcmpeq;
     case Hexagon::A4_rcmpneqi:      return Hexagon::A4_rcmpneq;
-    case Hexagon::C2_cmoveif:       return Hexagon::A2_tfrpf;
-    case Hexagon::C2_cmoveit:       return Hexagon::A2_tfrpt;
+    case Hexagon::C2_cmoveif:
+      return Hexagon::A2_tfrf;
+    case Hexagon::C2_cmoveit:
+      return Hexagon::A2_tfrt;
     case Hexagon::C2_cmpeqi:        return Hexagon::C2_cmpeq;
     case Hexagon::C2_cmpgti:        return Hexagon::C2_cmpgt;
     case Hexagon::C2_cmpgtui:       return Hexagon::C2_cmpgtu;
@@ -1115,7 +1108,7 @@ OffsetRange HCE::getOffsetRange(const ExtDesc &ED) const {
 // all uses of Rd.
 OffsetRange HCE::getOffsetRange(Register Rd) const {
   OffsetRange Range;
-  for (const MachineOperand &Op : MRI->use_operands(Rd.Reg)) {
+  for (const MachineOperand &Op : MRI->use_nodbg_operands(Rd.Reg)) {
     // Make sure that the register being used by this operand is identical
     // to the register that was defined: using a different subregister
     // precludes any non-trivial range.
@@ -1827,8 +1820,8 @@ bool HCE::replaceInstrExpr(const ExtDesc &ED, const ExtenderInit &ExtI,
 }
 
 bool HCE::replaceInstr(unsigned Idx, Register ExtR, const ExtenderInit &ExtI) {
-  if (ReplaceLimit.getNumOccurrences()) {
-    if (ReplaceLimit <= ReplaceCounter)
+  if (HST->getCLOpts().cext_limit) {
+    if (*HST->getCLOpts().cext_limit <= ReplaceCounter)
       return false;
     ++ReplaceCounter;
   }
@@ -1859,7 +1852,7 @@ bool HCE::replaceInstr(unsigned Idx, Register ExtR, const ExtenderInit &ExtI) {
   // must follow the Rd in the operand list.
   std::vector<std::pair<MachineInstr*,unsigned>> RegOps;
   if (ED.IsDef && Diff != 0) {
-    for (MachineOperand &Op : MRI->use_operands(ED.Rd.Reg)) {
+    for (MachineOperand &Op : MRI->use_nodbg_operands(ED.Rd.Reg)) {
       MachineInstr &UI = *Op.getParent();
       RegOps.push_back({&UI, getOperandIndex(UI, Op)});
     }
@@ -1900,7 +1893,7 @@ bool HCE::replaceExtenders(const AssignmentMap &IMap) {
 
   for (const std::pair<const ExtenderInit, IndexList> &P : IMap) {
     const IndexList &Idxs = P.second;
-    if (Idxs.size() < CountThreshold)
+    if (Idxs.size() < HST->getCLOpts().cext_threshold)
       continue;
 
     Defs.clear();

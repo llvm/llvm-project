@@ -17,6 +17,7 @@
 #include "DwarfUnit.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -83,11 +84,26 @@ class DwarfCompileUnit final : public DwarfUnit {
   DenseMap<const DILocalScope *, DIE *> AbstractLocalScopeDIEs;
   SmallPtrSet<const DISubprogram *, 8> FinalizedAbstractSubprograms;
 
+  // Local scopes (either DISubprogram or DILexicalBlock) used as a context of
+  // DIEs before it was known whether their subprograms have abstract DIEs,
+  // mapped to the pending DIEs holding those DIEs until
+  // resolvePendingLocalScopeDIEs() moves them to the final scope DIEs.
+  MapVector<const DILocalScope *, DIE *> PendingLocalScopeDIEs;
+
+  // Parent of the pending DIEs. It is the first child of the unit DIE until
+  // resolvePendingLocalScopeDIEs() removes it.
+  DIE *PendingLocalScopesDIE = nullptr;
+
   // List of inlined lexical block scopes that belong to subprograms within this
   // CU.
   DenseMap<const DILocalScope *, SmallVector<DIE *, 2>> InlinedLocalScopeDIEs;
 
   DenseMap<const DINode *, std::unique_ptr<DbgEntity>> AbstractEntities;
+
+  /// Cache of artificial DIEs created for DW_OP_LLVM_implicit_pointer
+  /// lowering, keyed by (pointee type, constant value). Enables reuse when
+  /// multiple pointer variables reference the same constant.
+  DenseMap<std::pair<const DIType *, int64_t>, DIE *> ImplicitPointerDIEs;
 
   /// DWO ID for correlating skeleton and split units.
   uint64_t DWOId = 0;
@@ -124,6 +140,14 @@ class DwarfCompileUnit final : public DwarfUnit {
 
   ///@}
 
+  /// Lower DW_OP_LLVM_implicit_pointer by creating an artificial variable DIE
+  /// for the dereferenced value and emitting DW_OP_implicit_pointer (DWARF 5)
+  /// or DW_OP_GNU_implicit_pointer (DWARF 4) for the pointer's location.
+  ///
+  /// \returns true if the implicit pointer was handled successfully.
+  bool emitImplicitPointerLocation(const Loc::Single &Single,
+                                   const DbgVariable &DV, DIE &VariableDie);
+
   bool isDwoUnit() const override;
 
   DenseMap<const DILocalScope *, DIE *> &getAbstractScopeDIEs() {
@@ -159,6 +183,25 @@ class DwarfCompileUnit final : public DwarfUnit {
   /// Create new DIE for abstract subprogram.
   DIE &createAbstractSubprogramDIE(const DISubprogram *SP, DIE *ContextDIE,
                                    DwarfCompileUnit *ContextCU);
+
+  /// Get the DIE to be used as a parent of DIEs of entities local to \p Scope,
+  /// which must not be a DILexicalBlockFile.
+  ///
+  /// The DIE belongs to the abstract tree if the subprogram of \p Scope has an
+  /// abstract DIE, and to the concrete tree otherwise. Until all functions are
+  /// processed, this may be a pending DIE, see
+  /// resolvePendingLocalScopeDIEs(). If there is no DIE for \p Scope in the
+  /// tree, the DIE of the closest enclosing scope is returned.
+  DIE *getOrCreateLocalScopeDIE(const DILocalScope *Scope);
+
+  /// Get or create the pending DIE of \p Scope.
+  DIE &getOrCreatePendingLocalScopeDIE(const DILocalScope *Scope);
+
+  /// Add a location exprloc to \p DIE with attribute \p Attribute at
+  /// for \p Location modified by raw DIExpression \p Expr.
+  void addLocationWithExpr(DIE &Die, dwarf::Attribute Attribute,
+                           const MachineLocation &Location,
+                           ArrayRef<uint64_t> Expr);
 
 public:
   DwarfCompileUnit(unsigned UID, const DICompileUnit *Node, AsmPrinter *A,
@@ -251,14 +294,9 @@ public:
   /// DIE to represent this concrete inlined copy of the function.
   DIE *constructInlinedScopeDIE(LexicalScope *Scope, DIE &ParentScopeDIE);
 
-  /// Construct new DW_TAG_lexical_block for this scope and
-  /// attach DW_AT_low_pc/DW_AT_high_pc labels.
-  DIE *constructLexicalScopeDIE(LexicalScope *Scope);
-
-  /// Get a DIE for the given DILexicalBlock.
-  /// Note that this function assumes that the DIE has been already created
-  /// and it's an error, if it hasn't.
-  DIE *getLexicalBlockDIE(const DILexicalBlock *LB);
+  /// Get if available or create a new DW_TAG_lexical_block for the given
+  /// LexicalScope and attach DW_AT_low_pc/DW_AT_high_pc labels.
+  DIE *getOrCreateLexicalBlockDIE(LexicalScope *Scope, DIE &ParentDIE);
 
   /// Construct a DIE for the given DbgVariable.
   DIE *constructVariableDIE(DbgVariable &DV, bool Abstract = false);
@@ -276,6 +314,12 @@ public:
   /// Construct a DIE for a given scope.
   /// This instance of 'getOrCreateContextDIE()' can handle DILocalScope.
   DIE *getOrCreateContextDIE(const DIScope *Ty) override;
+
+  /// Move DIEs of function-local entities from pending DIEs to the DIEs of
+  /// their scopes in abstract or concrete trees. Must be called after all
+  /// functions are processed, when it is known which subprograms have
+  /// abstract DIEs.
+  void resolvePendingLocalScopeDIEs();
 
   DIE *getOrCreateSubprogramDIE(const DISubprogram *SP, const Function *F,
                                 bool Minimal = false) override;
@@ -309,12 +353,14 @@ public:
   /// \p IsTail specifies whether the call is a tail call.
   /// \p PCAddr points to the PC value after the call instruction.
   /// \p CallAddr points to the PC value at the call instruction (or is null).
-  /// \p CallReg is a register location for an indirect call. For direct calls
-  /// the \p CallReg is set to 0.
+  /// \p CallTarget a location holding the target address for an indirect call.
+  ///               For direct calls \p CallTarget register is set to 0.
+  /// \p Offset from \p CallTarget register value if the location is indirect.
   DIE &constructCallSiteEntryDIE(DIE &ScopeDIE, const DISubprogram *CalleeSP,
                                  const Function *CalleeF, bool IsTail,
                                  const MCSymbol *PCAddr,
-                                 const MCSymbol *CallAddr, unsigned CallReg,
+                                 const MCSymbol *CallAddr,
+                                 MachineLocation CallTarget, int64_t Offset,
                                  DIType *AllocSiteTy);
   /// Construct call site parameter DIEs for the \p CallSiteDIE. The \p Params
   /// were collected by the \ref collectCallSiteParameters.
@@ -385,6 +431,10 @@ public:
   void addAddress(DIE &Die, dwarf::Attribute Attribute,
                   const MachineLocation &Location);
 
+  /// Add a memory location exprloc to \p DIE with attribute \p Attribute
+  /// at \p Location + \p Offset.
+  void addMemoryLocation(DIE &Die, dwarf::Attribute Attribute,
+                         const MachineLocation &Location, int64_t Offset);
   /// Start with the address based on the location provided, and generate the
   /// DWARF information necessary to find the actual variable (navigating the
   /// extra location information encoded in the type) based on the starting
@@ -424,6 +474,10 @@ public:
   void addBaseTypeRef(DIEValueList &Die, int64_t Idx);
 
   MDNodeSetVector &getDeferredLocalDecls() { return DeferredLocalDecls; }
+
+  void addLinkageNamesToDeclarations(const DwarfDebug &DD,
+                                     const DISubprogram &CalleeSP,
+                                     DIE &CalleeDIE);
 };
 
 } // end namespace llvm

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "MCTargetDesc/SparcFixupKinds.h"
+#include "MCTargetDesc/SparcMCAsmInfo.h"
 #include "MCTargetDesc/SparcMCTargetDesc.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCELFObjectWriter.h"
@@ -41,7 +42,9 @@ namespace {
 unsigned SparcELFObjectWriter::getRelocType(const MCFixup &Fixup,
                                             const MCValue &Target,
                                             bool IsPCRel) const {
-  switch (Target.getSpecifier()) {
+  auto Kind = Fixup.getKind();
+  auto Spec = Target.getSpecifier();
+  switch (Spec) {
   case ELF::R_SPARC_TLS_GD_HI22:
   case ELF::R_SPARC_TLS_GD_LO10:
   case ELF::R_SPARC_TLS_GD_ADD:
@@ -61,20 +64,60 @@ unsigned SparcELFObjectWriter::getRelocType(const MCFixup &Fixup,
     if (auto *SA = const_cast<MCSymbol *>(Target.getAddSym()))
       static_cast<MCSymbolELF *>(SA)->setType(ELF::STT_TLS);
     break;
+  case ELF::R_SPARC_DISP8:
+  case ELF::R_SPARC_DISP16:
+  case ELF::R_SPARC_DISP32:
+  case ELF::R_SPARC_DISP64:
+  case ELF::R_SPARC_PLT32:
+  case ELF::R_SPARC_PLT64:
+  case ELF::R_SPARC_TLS_DTPOFF32:
+  case ELF::R_SPARC_TLS_DTPOFF64: {
+    // Data relocation specifiers name the size of the data directive.
+    MCFixupKind DataKind;
+    StringRef Directive;
+    switch (Spec) {
+    case ELF::R_SPARC_DISP8:
+      DataKind = FK_Data_1;
+      Directive = ".byte";
+      break;
+    case ELF::R_SPARC_DISP16:
+      DataKind = FK_Data_2;
+      Directive = ".half";
+      break;
+    case ELF::R_SPARC_DISP32:
+    case ELF::R_SPARC_PLT32:
+    case ELF::R_SPARC_TLS_DTPOFF32:
+      DataKind = FK_Data_4;
+      Directive = ".word";
+      break;
+    case ELF::R_SPARC_DISP64:
+    case ELF::R_SPARC_PLT64:
+    case ELF::R_SPARC_TLS_DTPOFF64:
+      DataKind = FK_Data_8;
+      Directive = ".xword";
+      break;
+    default:
+      llvm_unreachable("unexpected data relocation specifier");
+    }
+    if (Kind != DataKind) {
+      reportError(Fixup.getLoc(), "%" + Sparc::getSpecifierName(Spec) +
+                                      " can only be used in a " + Directive +
+                                      " directive");
+      return ELF::R_SPARC_NONE;
+    }
+    if (Spec == ELF::R_SPARC_TLS_DTPOFF32 || Spec == ELF::R_SPARC_TLS_DTPOFF64)
+      if (auto *SA = const_cast<MCSymbol *>(Target.getAddSym()))
+        static_cast<MCSymbolELF *>(SA)->setType(ELF::STT_TLS);
+    return Spec;
+  }
   default:
     break;
   }
 
   // Extract the relocation type from the fixup kind, after applying STT_TLS as
   // needed.
-  auto Kind = Fixup.getKind();
   if (mc::isRelocation(Fixup.getKind()))
     return Kind;
-
-  if (const auto *SExpr = dyn_cast<MCSpecifierExpr>(Fixup.getValue())) {
-    if (SExpr->getSpecifier() == ELF::R_SPARC_DISP32)
-      return ELF::R_SPARC_DISP32;
-  }
 
   if (IsPCRel) {
     switch (Kind) {
@@ -129,10 +172,9 @@ bool SparcELFObjectWriter::needsRelocateWithSymbol(const MCValue &,
     case ELF::R_SPARC_GOT10:
     case ELF::R_SPARC_GOT13:
     case ELF::R_SPARC_GOT22:
-    case ELF::R_SPARC_GOTDATA_HIX22:
-    case ELF::R_SPARC_GOTDATA_LOX10:
     case ELF::R_SPARC_GOTDATA_OP_HIX22:
     case ELF::R_SPARC_GOTDATA_OP_LOX10:
+    case ELF::R_SPARC_GOTDATA_OP:
       return true;
   }
 }

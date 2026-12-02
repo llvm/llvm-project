@@ -17,14 +17,14 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "UninitializedObject.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
-#include "clang/Driver/DriverDiagnostic.h"
+#include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugType.h"
 #include "clang/StaticAnalyzer/Core/Checker.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicType.h"
+#include "llvm/ADT/STLExtras.h"
 
 using namespace clang;
 using namespace clang::ento;
@@ -133,8 +133,8 @@ static bool hasUnguardedAccess(const FieldDecl *FD, ProgramStateRef State);
 void UninitializedObjectChecker::checkEndFunction(
     const ReturnStmt *RS, CheckerContext &Context) const {
 
-  const auto *CtorDecl = dyn_cast_or_null<CXXConstructorDecl>(
-      Context.getLocationContext()->getDecl());
+  const auto *CtorDecl =
+      dyn_cast_or_null<CXXConstructorDecl>(Context.getStackFrame()->getDecl());
   if (!CtorDecl)
     return;
 
@@ -172,10 +172,10 @@ void UninitializedObjectChecker::checkEndFunction(
     return;
 
   PathDiagnosticLocation LocUsedForUniqueing;
-  const Stmt *CallSite = Context.getStackFrame()->getCallSite();
+  const Expr *CallSite = Context.getStackFrame()->getCallSite();
   if (CallSite)
     LocUsedForUniqueing = PathDiagnosticLocation::createBegin(
-        CallSite, Context.getSourceManager(), Node->getLocationContext());
+        CallSite, Context.getSourceManager(), Node->getStackFrame());
 
   // For Plist consumers that don't support notes just yet, we'll convert notes
   // to warnings.
@@ -184,7 +184,7 @@ void UninitializedObjectChecker::checkEndFunction(
 
       auto Report = std::make_unique<PathSensitiveBugReport>(
           BT_uninitField, Pair.second, Node, LocUsedForUniqueing,
-          Node->getLocationContext()->getDecl());
+          Node->getStackFrame()->getDecl());
       Context.emitReport(std::move(Report));
     }
     return;
@@ -198,13 +198,32 @@ void UninitializedObjectChecker::checkEndFunction(
 
   auto Report = std::make_unique<PathSensitiveBugReport>(
       BT_uninitField, WarningOS.str(), Node, LocUsedForUniqueing,
-      Node->getLocationContext()->getDecl());
+      Node->getStackFrame()->getDecl());
 
-  for (const auto &Pair : UninitFields) {
-    Report->addNote(Pair.second,
-                    PathDiagnosticLocation::create(Pair.first->getDecl(),
-                                                   Context.getSourceManager()));
+  using NoteTy = std::pair<PathDiagnosticLocation, StringRef>;
+  SmallVector<NoteTy> Notes;
+  const auto &SM = Context.getSourceManager();
+  for (const auto &[FieldRegion, NoteMsg] : UninitFields) {
+    auto FieldLoc = PathDiagnosticLocation::create(FieldRegion->getDecl(), SM);
+    Notes.emplace_back(FieldLoc, NoteMsg);
   }
+
+  // Make the order deterministic.
+  llvm::sort(Notes, [](const NoteTy &LHS, const NoteTy &RHS) {
+    FullSourceLoc L = LHS.first.asLocation();
+    FullSourceLoc R = RHS.first.asLocation();
+    if (L != R)
+      return L.isBeforeInTranslationUnitThan(R);
+    // Comparing the field locs might not be enough so we might need a tie
+    // breaker.
+    // See the `cxx-uninitialized-object-note-order.cpp:fTwoInstances` test
+    // demonstrating this.
+    return LHS.second < RHS.second;
+  });
+
+  for (const auto &[Loc, NoteMsg] : Notes)
+    Report->addNote(NoteMsg, Loc);
+
   Context.emitReport(std::move(Report));
 }
 
@@ -215,6 +234,7 @@ void UninitializedObjectChecker::checkDeadSymbols(SymbolReaper &SR,
     if (!SR.isLiveRegion(R))
       State = State->remove<AnalyzedRegions>(R);
   }
+  C.addTransition(State);
 }
 
 //===----------------------------------------------------------------------===//
@@ -391,11 +411,8 @@ bool FindUninitializedFields::isPrimitiveUninit(SVal V) {
 //===----------------------------------------------------------------------===//
 
 bool FieldChainInfo::contains(const FieldRegion *FR) const {
-  for (const FieldNode &Node : Chain) {
-    if (Node.isSameRegion(FR))
-      return true;
-  }
-  return false;
+  return llvm::any_of(
+      Chain, [FR](const FieldNode &Node) { return Node.isSameRegion(FR); });
 }
 
 /// Prints every element except the last to `Out`. Since ImmutableLists store
@@ -451,62 +468,68 @@ static void printTail(llvm::raw_ostream &Out,
 //                           Utility functions.
 //===----------------------------------------------------------------------===//
 
+static const SubRegion *
+getConstructedSubRegion(const CXXConstructorDecl *CtorDecl,
+                        CheckerContext &Context) {
+  Loc ThisLoc =
+      Context.getSValBuilder().getCXXThis(CtorDecl, Context.getStackFrame());
+  SVal ObjectV = Context.getState()->getSVal(ThisLoc);
+  return ObjectV.getAsRegion()->getAs<SubRegion>();
+}
+
 static const TypedValueRegion *
 getConstructedRegion(const CXXConstructorDecl *CtorDecl,
                      CheckerContext &Context) {
 
-  Loc ThisLoc =
-      Context.getSValBuilder().getCXXThis(CtorDecl, Context.getStackFrame());
-
-  SVal ObjectV = Context.getState()->getSVal(ThisLoc);
-
-  auto *R = ObjectV.getAsRegion()->getAs<TypedValueRegion>();
-  if (R && !R->getValueType()->getAsCXXRecordDecl())
+  const SubRegion *SR = getConstructedSubRegion(CtorDecl, Context);
+  if (!SR)
     return nullptr;
 
-  return R;
+  if (const auto *TVR = SR->getAs<TypedValueRegion>()) {
+    return TVR->getValueType()->getAsCXXRecordDecl() ? TVR : nullptr;
+  }
+
+  QualType ThisPointeeTy = CtorDecl->getThisType()->getPointeeType();
+  if (!ThisPointeeTy->getAsCXXRecordDecl())
+    return nullptr;
+
+  auto &MemMgr = Context.getState()->getStateManager().getRegionManager();
+  auto &SVB = Context.getSValBuilder();
+
+  const auto *ElemR = MemMgr.getElementRegion(
+      ThisPointeeTy, SVB.makeZeroArrayIndex(), SR, Context.getASTContext());
+
+  return ElemR;
 }
 
 static bool willObjectBeAnalyzedLater(const CXXConstructorDecl *Ctor,
                                       CheckerContext &Context) {
 
-  const TypedValueRegion *CurrRegion = getConstructedRegion(Ctor, Context);
+  const SubRegion *CurrRegion = getConstructedSubRegion(Ctor, Context);
   if (!CurrRegion)
     return false;
 
-  const LocationContext *LC = Context.getLocationContext();
-  while ((LC = LC->getParent())) {
+  // Returns true if \p Ctor was called by another constructor whose region
+  // contains CurrRegion, so CurrRegion will be analyzed during that analysis.
+  return llvm::any_of(
+      Context.getStackFrame()->parents(), [&](const StackFrame &SF) {
+        const auto *OtherCtor = dyn_cast<CXXConstructorDecl>(SF.getDecl());
+        if (!OtherCtor)
+          return false;
 
-    // If \p Ctor was called by another constructor.
-    const auto *OtherCtor = dyn_cast<CXXConstructorDecl>(LC->getDecl());
-    if (!OtherCtor)
-      continue;
-
-    const TypedValueRegion *OtherRegion =
-        getConstructedRegion(OtherCtor, Context);
-    if (!OtherRegion)
-      continue;
-
-    // If the CurrRegion is a subregion of OtherRegion, it will be analyzed
-    // during the analysis of OtherRegion.
-    if (CurrRegion->isSubRegionOf(OtherRegion))
-      return true;
-  }
-
-  return false;
+        const SubRegion *OtherRegion =
+            getConstructedSubRegion(OtherCtor, Context);
+        return OtherRegion && CurrRegion->isSubRegionOf(OtherRegion);
+      });
 }
 
 static bool shouldIgnoreRecord(const RecordDecl *RD, StringRef Pattern) {
   llvm::Regex R(Pattern);
 
-  for (const FieldDecl *FD : RD->fields()) {
-    if (R.match(FD->getType().getAsString()))
-      return true;
-    if (R.match(FD->getName()))
-      return true;
-  }
-
-  return false;
+  auto MatchesPattern = [&R](const FieldDecl *FD) {
+    return R.match(FD->getType().getAsString()) || R.match(FD->getName());
+  };
+  return llvm::any_of(RD->fields(), MatchesPattern);
 }
 
 static const Stmt *getMethodBody(const CXXMethodDecl *M) {

@@ -15,6 +15,7 @@
 
 #include "clang/AST/Decl.h"
 #include "clang/Basic/Diagnostic.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -140,10 +141,8 @@ public:
     /// This is the scope of a C++ catch statement.
     CatchScope = 0x1000000,
 
-    /// This is a scope in which a condition variable is currently being
-    /// parsed. If such a scope is a ContinueScope, it's invalid to jump to the
-    /// continue block from here.
-    ConditionVarScope = 0x2000000,
+    /// This is the scope of a C++26 expansion statement.
+    ExpansionStmtScope = 0x2000000,
 
     /// This is a scope of some OpenMP directive with
     /// order clause which specifies concurrent
@@ -255,9 +254,9 @@ private:
   /// available for this variable in the current scope.
   llvm::SmallPtrSet<VarDecl *, 8> ReturnSlots;
 
-  /// If this scope belongs to a loop or switch statement, the label that
-  /// directly precedes it, if any.
-  LabelDecl *PrecedingLabel;
+  /// If this scope belongs to a loop or switch statement, the labels that
+  /// directly precede it, if any.
+  llvm::SmallVector<LabelDecl *, 2> PrecedingLabels;
 
   void setFlags(Scope *Parent, unsigned F);
 
@@ -272,12 +271,9 @@ public:
 
   void setFlags(unsigned F) { setFlags(getParent(), F); }
 
-  /// Get the label that precedes this scope.
-  LabelDecl *getPrecedingLabel() const { return PrecedingLabel; }
-  void setPrecedingLabel(LabelDecl *LD) {
-    assert((Flags & BreakScope || Flags & ContinueScope) &&
-           "not a loop or switch");
-    PrecedingLabel = LD;
+  /// Get the labels that precede this scope.
+  llvm::ArrayRef<LabelDecl *> getPrecedingLabels() const {
+    return PrecedingLabels;
   }
 
   /// isBlockScope - Return true if this scope correspond to a closure.
@@ -306,15 +302,8 @@ public:
     return const_cast<Scope*>(this)->getContinueParent();
   }
 
-  // Set whether we're in the scope of a condition variable, where 'continue'
-  // is disallowed despite being a continue scope.
-  void setIsConditionVarScope(bool InConditionVarScope) {
-    Flags = (Flags & ~ConditionVarScope) |
-            (InConditionVarScope ? ConditionVarScope : NoScope);
-  }
-
-  bool isConditionVarScope() const {
-    return Flags & ConditionVarScope;
+  bool isExpansionStmtScope() const {
+    return getFlags() & Scope::ExpansionStmtScope;
   }
 
   /// getBreakParent - Return the closest scope that a break statement
@@ -636,6 +625,16 @@ public:
   /// is an ancestor of the other.
   bool Contains(const Scope& rhs) const { return Depth < rhs.Depth; }
 
+  /// Mark that we're entering the body of a loop (for, while, do).
+  void EnterLoopBody(llvm::ArrayRef<LabelDecl *> PrecedingLabels);
+
+  /// Mark that we're entering the body of a switch statement.
+  void EnterSwitchBody(llvm::ArrayRef<LabelDecl *> PrecedingLabels);
+
+  /// Mark that we're leaving the body of a loop; this is only needed for do
+  /// loops where the condition follows the loop body.
+  void LeaveLoopBody();
+
   /// containedInPrototypeScope - Return true if this or a parent scope
   /// is a FunctionPrototypeScope.
   bool containedInPrototypeScope() const;
@@ -658,10 +657,6 @@ public:
 
   /// Init - This is used by the parser to implement scope caching.
   void Init(Scope *parent, unsigned flags);
-
-  /// Sets up the specified scope flags and adjusts the scope state
-  /// variables accordingly.
-  void AddFlags(unsigned Flags);
 
   void dumpImpl(raw_ostream &OS) const;
   void dump() const;

@@ -20,7 +20,9 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineOperand.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/Register.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -36,12 +38,11 @@ extern cl::opt<bool> LArchAnnotateTableJump;
 
 namespace {
 
-class LoongArchPreRAExpandPseudo : public MachineFunctionPass {
+class LoongArchPreRAExpandPseudoLegacy : public MachineFunctionPass {
 public:
-  const LoongArchInstrInfo *TII;
   static char ID;
 
-  LoongArchPreRAExpandPseudo() : MachineFunctionPass(ID) {}
+  LoongArchPreRAExpandPseudoLegacy() : MachineFunctionPass(ID) {}
 
   bool runOnMachineFunction(MachineFunction &MF) override;
 
@@ -52,135 +53,16 @@ public:
   StringRef getPassName() const override {
     return LOONGARCH_PRERA_EXPAND_PSEUDO_NAME;
   }
-
-private:
-  bool expandMBB(MachineBasicBlock &MBB);
-  bool expandMI(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-                MachineBasicBlock::iterator &NextMBBI);
-  bool expandPcalau12iInstPair(MachineBasicBlock &MBB,
-                               MachineBasicBlock::iterator MBBI,
-                               MachineBasicBlock::iterator &NextMBBI,
-                               unsigned FlagsHi, unsigned SecondOpcode,
-                               unsigned FlagsLo);
-  bool expandLargeAddressLoad(MachineBasicBlock &MBB,
-                              MachineBasicBlock::iterator MBBI,
-                              MachineBasicBlock::iterator &NextMBBI,
-                              unsigned LastOpcode, unsigned IdentifyingMO);
-  bool expandLargeAddressLoad(MachineBasicBlock &MBB,
-                              MachineBasicBlock::iterator MBBI,
-                              MachineBasicBlock::iterator &NextMBBI,
-                              unsigned LastOpcode, unsigned IdentifyingMO,
-                              const MachineOperand &Symbol, Register DestReg,
-                              bool EraseFromParent);
-  bool expandLoadAddressPcrel(MachineBasicBlock &MBB,
-                              MachineBasicBlock::iterator MBBI,
-                              MachineBasicBlock::iterator &NextMBBI,
-                              bool Large = false);
-  bool expandLoadAddressGot(MachineBasicBlock &MBB,
-                            MachineBasicBlock::iterator MBBI,
-                            MachineBasicBlock::iterator &NextMBBI,
-                            bool Large = false);
-  bool expandLoadAddressTLSLE(MachineBasicBlock &MBB,
-                              MachineBasicBlock::iterator MBBI,
-                              MachineBasicBlock::iterator &NextMBBI);
-  bool expandLoadAddressTLSIE(MachineBasicBlock &MBB,
-                              MachineBasicBlock::iterator MBBI,
-                              MachineBasicBlock::iterator &NextMBBI,
-                              bool Large = false);
-  bool expandLoadAddressTLSLD(MachineBasicBlock &MBB,
-                              MachineBasicBlock::iterator MBBI,
-                              MachineBasicBlock::iterator &NextMBBI,
-                              bool Large = false);
-  bool expandLoadAddressTLSGD(MachineBasicBlock &MBB,
-                              MachineBasicBlock::iterator MBBI,
-                              MachineBasicBlock::iterator &NextMBBI,
-                              bool Large = false);
-  bool expandLoadAddressTLSDesc(MachineBasicBlock &MBB,
-                                MachineBasicBlock::iterator MBBI,
-                                MachineBasicBlock::iterator &NextMBBI,
-                                bool Large = false);
-  bool expandFunctionCALL(MachineBasicBlock &MBB,
-                          MachineBasicBlock::iterator MBBI,
-                          MachineBasicBlock::iterator &NextMBBI,
-                          bool IsTailCall);
-  void annotateTableJump(MachineBasicBlock &MBB,
-                         MachineBasicBlock::iterator MBBI);
 };
 
-char LoongArchPreRAExpandPseudo::ID = 0;
+char LoongArchPreRAExpandPseudoLegacy::ID = 0;
 
-bool LoongArchPreRAExpandPseudo::runOnMachineFunction(MachineFunction &MF) {
-  TII =
-      static_cast<const LoongArchInstrInfo *>(MF.getSubtarget().getInstrInfo());
-  bool Modified = false;
-  for (auto &MBB : MF)
-    Modified |= expandMBB(MBB);
-  return Modified;
-}
-
-bool LoongArchPreRAExpandPseudo::expandMBB(MachineBasicBlock &MBB) {
-  bool Modified = false;
-
-  MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
-  while (MBBI != E) {
-    MachineBasicBlock::iterator NMBBI = std::next(MBBI);
-    Modified |= expandMI(MBB, MBBI, NMBBI);
-    MBBI = NMBBI;
-  }
-
-  return Modified;
-}
-
-bool LoongArchPreRAExpandPseudo::expandMI(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI) {
-  switch (MBBI->getOpcode()) {
-  case LoongArch::PseudoLA_PCREL:
-    return expandLoadAddressPcrel(MBB, MBBI, NextMBBI);
-  case LoongArch::PseudoLA_PCREL_LARGE:
-    return expandLoadAddressPcrel(MBB, MBBI, NextMBBI, /*Large=*/true);
-  case LoongArch::PseudoLA_GOT:
-    return expandLoadAddressGot(MBB, MBBI, NextMBBI);
-  case LoongArch::PseudoLA_GOT_LARGE:
-    return expandLoadAddressGot(MBB, MBBI, NextMBBI, /*Large=*/true);
-  case LoongArch::PseudoLA_TLS_LE:
-    return expandLoadAddressTLSLE(MBB, MBBI, NextMBBI);
-  case LoongArch::PseudoLA_TLS_IE:
-    return expandLoadAddressTLSIE(MBB, MBBI, NextMBBI);
-  case LoongArch::PseudoLA_TLS_IE_LARGE:
-    return expandLoadAddressTLSIE(MBB, MBBI, NextMBBI, /*Large=*/true);
-  case LoongArch::PseudoLA_TLS_LD:
-    return expandLoadAddressTLSLD(MBB, MBBI, NextMBBI);
-  case LoongArch::PseudoLA_TLS_LD_LARGE:
-    return expandLoadAddressTLSLD(MBB, MBBI, NextMBBI, /*Large=*/true);
-  case LoongArch::PseudoLA_TLS_GD:
-    return expandLoadAddressTLSGD(MBB, MBBI, NextMBBI);
-  case LoongArch::PseudoLA_TLS_GD_LARGE:
-    return expandLoadAddressTLSGD(MBB, MBBI, NextMBBI, /*Large=*/true);
-  case LoongArch::PseudoLA_TLS_DESC:
-    return expandLoadAddressTLSDesc(MBB, MBBI, NextMBBI);
-  case LoongArch::PseudoLA_TLS_DESC_LARGE:
-    return expandLoadAddressTLSDesc(MBB, MBBI, NextMBBI, /*Large=*/true);
-  case LoongArch::PseudoCALL:
-  case LoongArch::PseudoCALL_LARGE:
-    return expandFunctionCALL(MBB, MBBI, NextMBBI, /*IsTailCall=*/false);
-  case LoongArch::PseudoTAIL:
-  case LoongArch::PseudoTAIL_LARGE:
-    return expandFunctionCALL(MBB, MBBI, NextMBBI, /*IsTailCall=*/true);
-  case LoongArch::PseudoBRIND:
-    // If the PseudoBRIND is used to table jump, then emit a label to annotate
-    // the `jr` instruction, and save the instructions.
-    if (LArchAnnotateTableJump)
-      annotateTableJump(MBB, MBBI);
-    break;
-  }
-  return false;
-}
-
-bool LoongArchPreRAExpandPseudo::expandPcalau12iInstPair(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, unsigned FlagsHi,
-    unsigned SecondOpcode, unsigned FlagsLo) {
+static bool expandPcaxxu12iInstPair(MachineBasicBlock &MBB,
+                                    MachineBasicBlock::iterator MBBI,
+                                    MachineBasicBlock::iterator &NextMBBI,
+                                    unsigned OpcodeHi, unsigned OpcodeLo,
+                                    unsigned FlagsHi, unsigned FlagsLo,
+                                    const LoongArchInstrInfo *TII) {
   MachineFunction *MF = MBB.getParent();
   MachineInstr &MI = *MBBI;
   DebugLoc DL = MI.getDebugLoc();
@@ -193,13 +75,24 @@ bool LoongArchPreRAExpandPseudo::expandPcalau12iInstPair(
       MF->getRegInfo().createVirtualRegister(&LoongArch::GPRRegClass);
   MachineOperand &Symbol = MI.getOperand(1);
 
-  BuildMI(MBB, MBBI, DL, TII->get(LoongArch::PCALAU12I), ScratchReg)
-      .addDisp(Symbol, 0, LoongArchII::encodeFlags(FlagsHi, EnableRelax));
+  MachineInstr *FirstMI =
+      BuildMI(MBB, MBBI, DL, TII->get(OpcodeHi), ScratchReg)
+          .addDisp(Symbol, 0, LoongArchII::encodeFlags(FlagsHi, EnableRelax));
 
-  MachineInstr *SecondMI =
-      BuildMI(MBB, MBBI, DL, TII->get(SecondOpcode), DestReg)
-          .addReg(ScratchReg)
-          .addDisp(Symbol, 0, LoongArchII::encodeFlags(FlagsLo, EnableRelax));
+  MachineInstr *SecondMI = nullptr;
+  FlagsLo = LoongArchII::encodeFlags(FlagsLo, EnableRelax);
+
+  if (OpcodeHi == LoongArch::PCALAU12I) {
+    SecondMI = BuildMI(MBB, MBBI, DL, TII->get(OpcodeLo), DestReg)
+                   .addReg(ScratchReg)
+                   .addDisp(Symbol, 0, FlagsLo);
+  } else {
+    MCSymbol *PCAddSymbol = MF->getContext().createNamedTempSymbol("pcadd_hi");
+    FirstMI->setPreInstrSymbol(*MF, PCAddSymbol);
+    SecondMI = BuildMI(MBB, MBBI, DL, TII->get(OpcodeLo), DestReg)
+                   .addReg(ScratchReg)
+                   .addSym(PCAddSymbol, FlagsLo);
+  }
 
   if (MI.hasOneMemOperand())
     SecondMI->addMemOperand(*MF, *MI.memoperands_begin());
@@ -208,21 +101,13 @@ bool LoongArchPreRAExpandPseudo::expandPcalau12iInstPair(
   return true;
 }
 
-bool LoongArchPreRAExpandPseudo::expandLargeAddressLoad(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, unsigned LastOpcode,
-    unsigned IdentifyingMO) {
-  MachineInstr &MI = *MBBI;
-  return expandLargeAddressLoad(MBB, MBBI, NextMBBI, LastOpcode, IdentifyingMO,
-                                MI.getOperand(2), MI.getOperand(0).getReg(),
-                                true);
-}
-
-bool LoongArchPreRAExpandPseudo::expandLargeAddressLoad(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, unsigned LastOpcode,
-    unsigned IdentifyingMO, const MachineOperand &Symbol, Register DestReg,
-    bool EraseFromParent) {
+static bool expandLargeAddressLoad(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MBBI,
+                                   MachineBasicBlock::iterator &NextMBBI,
+                                   unsigned LastOpcode, unsigned IdentifyingMO,
+                                   const MachineOperand &Symbol,
+                                   Register DestReg, bool EraseFromParent,
+                                   const LoongArchInstrInfo *TII) {
   // Code Sequence:
   //
   // Part1: pcalau12i  $scratch, %MO1(sym)
@@ -285,12 +170,12 @@ bool LoongArchPreRAExpandPseudo::expandLargeAddressLoad(
                    .addReg(LoongArch::R0);
   auto Part2 = BuildMI(MBB, MBBI, DL, TII->get(LoongArch::LU32I_D), TmpParts02)
                    // "rj" is needed due to InstrInfo pattern requirement.
-                   .addReg(TmpPart0, RegState::Kill);
+                   .addReg(TmpPart0);
   auto Part3 = BuildMI(MBB, MBBI, DL, TII->get(LoongArch::LU52I_D), TmpParts023)
-                   .addReg(TmpParts02, RegState::Kill);
+                   .addReg(TmpParts02);
   BuildMI(MBB, MBBI, DL, TII->get(LastOpcode), DestReg)
       .addReg(TmpParts023)
-      .addReg(TmpPart1, RegState::Kill);
+      .addReg(TmpPart1);
 
   if (Symbol.getType() == MachineOperand::MO_ExternalSymbol) {
     const char *SymName = Symbol.getSymbolName();
@@ -311,47 +196,89 @@ bool LoongArchPreRAExpandPseudo::expandLargeAddressLoad(
   return true;
 }
 
-bool LoongArchPreRAExpandPseudo::expandLoadAddressPcrel(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, bool Large) {
+static bool expandLargeAddressLoad(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MBBI,
+                                   MachineBasicBlock::iterator &NextMBBI,
+                                   unsigned LastOpcode, unsigned IdentifyingMO,
+                                   const LoongArchInstrInfo *TII) {
+  MachineInstr &MI = *MBBI;
+  return expandLargeAddressLoad(MBB, MBBI, NextMBBI, LastOpcode, IdentifyingMO,
+                                MI.getOperand(2), MI.getOperand(0).getReg(),
+                                true, TII);
+}
+
+static bool expandLoadAddressPcrel(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MBBI,
+                                   MachineBasicBlock::iterator &NextMBBI,
+                                   const LoongArchInstrInfo *TII,
+                                   bool Large = false) {
   if (Large)
     // Emit the 5-insn large address load sequence with the `%pc` family of
     // relocs.
     return expandLargeAddressLoad(MBB, MBBI, NextMBBI, LoongArch::ADD_D,
-                                  LoongArchII::MO_PCREL_LO);
+                                  LoongArchII::MO_PCREL_LO, TII);
 
   // Code Sequence:
-  // pcalau12i $rd, %pc_hi20(sym)
-  // addi.w/d $rd, $rd, %pc_lo12(sym)
+  //
+  // for la32r expands to:
+  // .Lpcadd_hi:
+  //   pcaddu12i $rd, %pcadd_hi20(sym)
+  //   addi.w    $rd, $rd, %pcadd_lo12(.Lpcadd_hi)
+  //
+  // for la32s and la64 expands to:
+  //   pcalau12i $rd, %pc_hi20(sym)
+  //   addi.w/d  $rd, $rd, %pc_lo12(sym)
   MachineFunction *MF = MBB.getParent();
   const auto &STI = MF->getSubtarget<LoongArchSubtarget>();
-  unsigned SecondOpcode = STI.is64Bit() ? LoongArch::ADDI_D : LoongArch::ADDI_W;
-  return expandPcalau12iInstPair(MBB, MBBI, NextMBBI, LoongArchII::MO_PCREL_HI,
-                                 SecondOpcode, LoongArchII::MO_PCREL_LO);
+  bool Has32S = STI.hasFeature(LoongArch::Feature32S);
+  unsigned OpcodeHi = Has32S ? LoongArch::PCALAU12I : LoongArch::PCADDU12I;
+  unsigned OpcodeLo = STI.is64Bit() ? LoongArch::ADDI_D : LoongArch::ADDI_W;
+  unsigned FlagsHi =
+      Has32S ? LoongArchII::MO_PCREL_HI : LoongArchII::MO_PCADD_HI;
+  unsigned FlagsLo =
+      Has32S ? LoongArchII::MO_PCREL_LO : LoongArchII::MO_PCADD_LO;
+  return expandPcaxxu12iInstPair(MBB, MBBI, NextMBBI, OpcodeHi, OpcodeLo,
+                                 FlagsHi, FlagsLo, TII);
 }
 
-bool LoongArchPreRAExpandPseudo::expandLoadAddressGot(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, bool Large) {
+static bool expandLoadAddressGot(MachineBasicBlock &MBB,
+                                 MachineBasicBlock::iterator MBBI,
+                                 MachineBasicBlock::iterator &NextMBBI,
+                                 const LoongArchInstrInfo *TII,
+                                 bool Large = false) {
   if (Large)
     // Emit the 5-insn large address load sequence with the `%got_pc` family
     // of relocs, loading the result from GOT with `ldx.d` in the end.
     return expandLargeAddressLoad(MBB, MBBI, NextMBBI, LoongArch::LDX_D,
-                                  LoongArchII::MO_GOT_PC_HI);
+                                  LoongArchII::MO_GOT_PC_HI, TII);
 
   // Code Sequence:
-  // pcalau12i $rd, %got_pc_hi20(sym)
-  // ld.w/d $rd, $rd, %got_pc_lo12(sym)
+  //
+  // for la32r expands to:
+  // .Lpcadd_hi:
+  //   pcaddu12i $rd, %got_pcadd_hi20(sym)
+  //   ld.w      $rd, $rd, %got_pcadd_lo12(.Lpcadd_hi)
+  //
+  // for la32s and la64 expands to:
+  //   pcalau12i $rd, %got_pc_hi20(sym)
+  //   ld.w/d    $rd, $rd, %got_pc_lo12(sym)
   MachineFunction *MF = MBB.getParent();
   const auto &STI = MF->getSubtarget<LoongArchSubtarget>();
-  unsigned SecondOpcode = STI.is64Bit() ? LoongArch::LD_D : LoongArch::LD_W;
-  return expandPcalau12iInstPair(MBB, MBBI, NextMBBI, LoongArchII::MO_GOT_PC_HI,
-                                 SecondOpcode, LoongArchII::MO_GOT_PC_LO);
+  bool Has32S = STI.hasFeature(LoongArch::Feature32S);
+  unsigned OpcodeHi = Has32S ? LoongArch::PCALAU12I : LoongArch::PCADDU12I;
+  unsigned OpcodeLo = STI.is64Bit() ? LoongArch::LD_D : LoongArch::LD_W;
+  unsigned FlagsHi =
+      Has32S ? LoongArchII::MO_GOT_PC_HI : LoongArchII::MO_GOT_PCADD_HI;
+  unsigned FlagsLo =
+      Has32S ? LoongArchII::MO_GOT_PC_LO : LoongArchII::MO_GOT_PCADD_LO;
+  return expandPcaxxu12iInstPair(MBB, MBBI, NextMBBI, OpcodeHi, OpcodeLo,
+                                 FlagsHi, FlagsLo, TII);
 }
 
-bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSLE(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI) {
+static bool expandLoadAddressTLSLE(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MBBI,
+                                   MachineBasicBlock::iterator &NextMBBI,
+                                   const LoongArchInstrInfo *TII) {
   // Code Sequence:
   // lu12i.w $rd, %le_hi20_r(sym)
   // add.w/d $rd, $rd, $tp, %le_add_r(sym)
@@ -382,20 +309,20 @@ bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSLE(
     unsigned AddOp = STI.is64Bit() ? LoongArch::PseudoAddTPRel_D
                                    : LoongArch::PseudoAddTPRel_W;
     BuildMI(MBB, MBBI, DL, TII->get(AddOp), Parts01)
-        .addReg(Part1, RegState::Kill)
+        .addReg(Part1)
         .addReg(LoongArch::R2)
         .addDisp(Symbol, 0, LoongArchII::MO_LE_ADD_R);
 
     unsigned AddiOp = STI.is64Bit() ? LoongArch::ADDI_D : LoongArch::ADDI_W;
     BuildMI(MBB, MBBI, DL, TII->get(AddiOp), DestReg)
-        .addReg(Parts01, RegState::Kill)
+        .addReg(Parts01)
         .addDisp(Symbol, 0, LoongArchII::MO_LE_LO_R);
   } else {
     BuildMI(MBB, MBBI, DL, TII->get(LoongArch::LU12I_W), Part1)
         .addDisp(Symbol, 0, LoongArchII::MO_LE_HI);
 
     BuildMI(MBB, MBBI, DL, TII->get(LoongArch::ORI), Parts01)
-        .addReg(Part1, RegState::Kill)
+        .addReg(Part1)
         .addDisp(Symbol, 0, LoongArchII::MO_LE_LO);
 
     Register Parts012 =
@@ -403,10 +330,10 @@ bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSLE(
 
     BuildMI(MBB, MBBI, DL, TII->get(LoongArch::LU32I_D), Parts012)
         // "rj" is needed due to InstrInfo pattern requirement.
-        .addReg(Parts01, RegState::Kill)
+        .addReg(Parts01)
         .addDisp(Symbol, 0, LoongArchII::MO_LE64_LO);
     BuildMI(MBB, MBBI, DL, TII->get(LoongArch::LU52I_D), DestReg)
-        .addReg(Parts012, RegState::Kill)
+        .addReg(Parts012)
         .addDisp(Symbol, 0, LoongArchII::MO_LE64_HI);
   }
 
@@ -414,85 +341,136 @@ bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSLE(
   return true;
 }
 
-bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSIE(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, bool Large) {
+static bool expandLoadAddressTLSIE(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MBBI,
+                                   MachineBasicBlock::iterator &NextMBBI,
+                                   const LoongArchInstrInfo *TII,
+                                   bool Large = false) {
   if (Large)
     // Emit the 5-insn large address load sequence with the `%ie_pc` family
     // of relocs, loading the result with `ldx.d` in the end.
     return expandLargeAddressLoad(MBB, MBBI, NextMBBI, LoongArch::LDX_D,
-                                  LoongArchII::MO_IE_PC_LO);
+                                  LoongArchII::MO_IE_PC_LO, TII);
 
   // Code Sequence:
-  // pcalau12i $rd, %ie_pc_hi20(sym)
-  // ld.w/d $rd, $rd, %ie_pc_lo12(sym)
+  //
+  // for la32r expands to:
+  // .Lpcadd_hi:
+  //   pcaddu12i $rd, %ie_pcadd_hi20(sym)
+  //   ld.w      $rd, $rd, %ie_pcadd_lo12(.Lpcadd_hi)
+  //
+  // for la32s and la64 expands to:
+  //   pcalau12i $rd, %ie_pc_hi20(sym)
+  //   ld.w/d    $rd, $rd, %ie_pc_lo12(sym)
   MachineFunction *MF = MBB.getParent();
   const auto &STI = MF->getSubtarget<LoongArchSubtarget>();
-  unsigned SecondOpcode = STI.is64Bit() ? LoongArch::LD_D : LoongArch::LD_W;
-  return expandPcalau12iInstPair(MBB, MBBI, NextMBBI, LoongArchII::MO_IE_PC_HI,
-                                 SecondOpcode, LoongArchII::MO_IE_PC_LO);
+  bool Has32S = STI.hasFeature(LoongArch::Feature32S);
+  unsigned OpcodeHi = Has32S ? LoongArch::PCALAU12I : LoongArch::PCADDU12I;
+  unsigned OpcodeLo = STI.is64Bit() ? LoongArch::LD_D : LoongArch::LD_W;
+  unsigned FlagsHi =
+      Has32S ? LoongArchII::MO_IE_PC_HI : LoongArchII::MO_IE_PCADD_HI;
+  unsigned FlagsLo =
+      Has32S ? LoongArchII::MO_IE_PC_LO : LoongArchII::MO_IE_PCADD_LO;
+  return expandPcaxxu12iInstPair(MBB, MBBI, NextMBBI, OpcodeHi, OpcodeLo,
+                                 FlagsHi, FlagsLo, TII);
 }
 
-bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSLD(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, bool Large) {
+static bool expandLoadAddressTLSLD(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MBBI,
+                                   MachineBasicBlock::iterator &NextMBBI,
+                                   const LoongArchInstrInfo *TII,
+                                   bool Large = false) {
   if (Large)
     // Emit the 5-insn large address load sequence with the `%got_pc` family
     // of relocs, with the `pcalau12i` insn relocated with `%ld_pc_hi20`.
     return expandLargeAddressLoad(MBB, MBBI, NextMBBI, LoongArch::ADD_D,
-                                  LoongArchII::MO_LD_PC_HI);
+                                  LoongArchII::MO_LD_PC_HI, TII);
 
   // Code Sequence:
-  // pcalau12i $rd, %ld_pc_hi20(sym)
-  // addi.w/d $rd, $rd, %got_pc_lo12(sym)
+  //
+  // for la32r expands to:
+  // .Lpcadd_hi:
+  //   pcaddu12i $rd, %ld_pcadd_hi20(sym)
+  //   addi.w    $rd, $rd, %ld_pcadd_lo12(.Lpcadd_hi)
+  //
+  // for la32s and la64 expands to:
+  //   pcalau12i $rd, %ld_pc_hi20(sym)
+  //   addi.w/d  $rd, $rd, %got_pc_lo12(sym)
   MachineFunction *MF = MBB.getParent();
   const auto &STI = MF->getSubtarget<LoongArchSubtarget>();
-  unsigned SecondOpcode = STI.is64Bit() ? LoongArch::ADDI_D : LoongArch::ADDI_W;
-  return expandPcalau12iInstPair(MBB, MBBI, NextMBBI, LoongArchII::MO_LD_PC_HI,
-                                 SecondOpcode, LoongArchII::MO_GOT_PC_LO);
+  bool Has32S = STI.hasFeature(LoongArch::Feature32S);
+  unsigned OpcodeHi = Has32S ? LoongArch::PCALAU12I : LoongArch::PCADDU12I;
+  unsigned OpcodeLo = STI.is64Bit() ? LoongArch::ADDI_D : LoongArch::ADDI_W;
+  unsigned FlagsHi =
+      Has32S ? LoongArchII::MO_LD_PC_HI : LoongArchII::MO_LD_PCADD_HI;
+  unsigned FlagsLo =
+      Has32S ? LoongArchII::MO_GOT_PC_LO : LoongArchII::MO_LD_PCADD_LO;
+  return expandPcaxxu12iInstPair(MBB, MBBI, NextMBBI, OpcodeHi, OpcodeLo,
+                                 FlagsHi, FlagsLo, TII);
 }
 
-bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSGD(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, bool Large) {
+static bool expandLoadAddressTLSGD(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MBBI,
+                                   MachineBasicBlock::iterator &NextMBBI,
+                                   const LoongArchInstrInfo *TII,
+                                   bool Large = false) {
   if (Large)
     // Emit the 5-insn large address load sequence with the `%got_pc` family
     // of relocs, with the `pcalau12i` insn relocated with `%gd_pc_hi20`.
     return expandLargeAddressLoad(MBB, MBBI, NextMBBI, LoongArch::ADD_D,
-                                  LoongArchII::MO_GD_PC_HI);
+                                  LoongArchII::MO_GD_PC_HI, TII);
 
   // Code Sequence:
-  // pcalau12i $rd, %gd_pc_hi20(sym)
-  // addi.w/d $rd, $rd, %got_pc_lo12(sym)
+  //
+  // for la32r expands to:
+  // .Lpcadd_hi:
+  //   pcaddu12i $rd, %gd_pcadd_hi20(sym)
+  //   addi.w    $rd, $rd, %gd_pcadd_lo12(.Lpcadd_hi)
+  //
+  // for la32s and la64 expands to:
+  //   pcalau12i $rd, %gd_pc_hi20(sym)
+  //   addi.w/d  $rd, $rd, %got_pc_lo12(sym)
   MachineFunction *MF = MBB.getParent();
   const auto &STI = MF->getSubtarget<LoongArchSubtarget>();
-  unsigned SecondOpcode = STI.is64Bit() ? LoongArch::ADDI_D : LoongArch::ADDI_W;
-  return expandPcalau12iInstPair(MBB, MBBI, NextMBBI, LoongArchII::MO_GD_PC_HI,
-                                 SecondOpcode, LoongArchII::MO_GOT_PC_LO);
+  bool Has32S = STI.hasFeature(LoongArch::Feature32S);
+  unsigned OpcodeHi = Has32S ? LoongArch::PCALAU12I : LoongArch::PCADDU12I;
+  unsigned OpcodeLo = STI.is64Bit() ? LoongArch::ADDI_D : LoongArch::ADDI_W;
+  unsigned FlagsHi =
+      Has32S ? LoongArchII::MO_GD_PC_HI : LoongArchII::MO_GD_PCADD_HI;
+  unsigned FlagsLo =
+      Has32S ? LoongArchII::MO_GOT_PC_LO : LoongArchII::MO_GD_PCADD_LO;
+  return expandPcaxxu12iInstPair(MBB, MBBI, NextMBBI, OpcodeHi, OpcodeLo,
+                                 FlagsHi, FlagsLo, TII);
 }
 
-bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSDesc(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, bool Large) {
+static bool expandLoadAddressTLSDesc(MachineBasicBlock &MBB,
+                                     MachineBasicBlock::iterator MBBI,
+                                     MachineBasicBlock::iterator &NextMBBI,
+                                     const LoongArchInstrInfo *TII,
+                                     bool Large = false) {
   MachineFunction *MF = MBB.getParent();
   MachineInstr &MI = *MBBI;
   DebugLoc DL = MI.getDebugLoc();
 
   const auto &STI = MF->getSubtarget<LoongArchSubtarget>();
+  bool Has32S = STI.hasFeature(LoongArch::Feature32S);
+  bool EnableRelax = STI.hasFeature(LoongArch::FeatureRelax);
+  unsigned PCA = Has32S ? LoongArch::PCALAU12I : LoongArch::PCADDU12I;
   unsigned ADD = STI.is64Bit() ? LoongArch::ADD_D : LoongArch::ADD_W;
   unsigned ADDI = STI.is64Bit() ? LoongArch::ADDI_D : LoongArch::ADDI_W;
   unsigned LD = STI.is64Bit() ? LoongArch::LD_D : LoongArch::LD_W;
-  bool EnableRelax = STI.hasFeature(LoongArch::FeatureRelax);
+  unsigned MO =
+      Has32S ? LoongArchII::MO_DESC_PC_HI : LoongArchII::MO_DESC_PCADD_HI;
 
   Register DestReg = MI.getOperand(0).getReg();
   Register Tmp1Reg =
       MF->getRegInfo().createVirtualRegister(&LoongArch::GPRRegClass);
   MachineOperand &Symbol = MI.getOperand(Large ? 2 : 1);
 
-  BuildMI(MBB, MBBI, DL, TII->get(LoongArch::PCALAU12I), Tmp1Reg)
-      .addDisp(Symbol, 0,
-               LoongArchII::encodeFlags(LoongArchII::MO_DESC_PC_HI,
-                                        EnableRelax && !Large));
+  MachineInstr *PCAMI =
+      BuildMI(MBB, MBBI, DL, TII->get(PCA), Tmp1Reg)
+          .addDisp(Symbol, 0,
+                   LoongArchII::encodeFlags(MO, EnableRelax && !Large));
 
   if (Large) {
     // Code Sequence:
@@ -517,7 +495,7 @@ bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSDesc(
         .addReg(LoongArch::R0)
         .addDisp(Symbol, 0, LoongArchII::MO_DESC_PC_LO);
     BuildMI(MBB, MBBI, DL, TII->get(LoongArch::LU32I_D), Tmp3Reg)
-        .addReg(Tmp2Reg, RegState::Kill)
+        .addReg(Tmp2Reg)
         .addDisp(Symbol, 0, LoongArchII::MO_DESC64_PC_LO);
     BuildMI(MBB, MBBI, DL, TII->get(LoongArch::LU52I_D), Tmp4Reg)
         .addReg(Tmp3Reg)
@@ -527,16 +505,35 @@ bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSDesc(
         .addReg(Tmp4Reg);
   } else {
     // Code Sequence:
-    // pcalau12i $a0, %desc_pc_hi20(sym)
-    // addi.w/d  $a0, $a0, %desc_pc_lo12(sym)
-    // ld.w/d    $ra, $a0, %desc_ld(sym)
-    // jirl      $ra, $ra, %desc_call(sym)
-    // add.w/d   $dst, $a0, $tp
-    BuildMI(MBB, MBBI, DL, TII->get(ADDI), LoongArch::R4)
-        .addReg(Tmp1Reg)
-        .addDisp(
-            Symbol, 0,
-            LoongArchII::encodeFlags(LoongArchII::MO_DESC_PC_LO, EnableRelax));
+    //
+    // for la32r expands to:
+    // .Lpcadd_hi:
+    //   pcaddu12i $a0, %desc_pcadd_hi20(sym)
+    //   addi.w    $a0, $a0, %desc_pcadd_lo12(.Lpcadd_hi)
+    //   ld.w      $ra, $a0, %desc_ld(sym)
+    //   jirl      $ra, $ra, %desc_call(sym)
+    //   add.w     $dst, $a0, $tp
+    //
+    // for la32s and la64 expands to:
+    //   pcalau12i $a0, %desc_pc_hi20(sym)
+    //   addi.w/d  $a0, $a0, %desc_pc_lo12(sym)
+    //   ld.w/d    $ra, $a0, %desc_ld(sym)
+    //   jirl      $ra, $ra, %desc_call(sym)
+    //   add.w/d   $dst, $a0, $tp
+    if (Has32S) {
+      BuildMI(MBB, MBBI, DL, TII->get(ADDI), LoongArch::R4)
+          .addReg(Tmp1Reg)
+          .addDisp(Symbol, 0,
+                   LoongArchII::encodeFlags(LoongArchII::MO_DESC_PC_LO,
+                                            EnableRelax));
+    } else {
+      MCSymbol *PCASymbol = MF->getContext().createNamedTempSymbol("pcadd_hi");
+      PCAMI->setPreInstrSymbol(*MF, PCASymbol);
+      BuildMI(MBB, MBBI, DL, TII->get(ADDI), LoongArch::R4)
+          .addReg(Tmp1Reg)
+          .addSym(PCASymbol, LoongArchII::encodeFlags(
+                                 LoongArchII::MO_DESC_PCADD_LO, EnableRelax));
+    }
   }
 
   BuildMI(MBB, MBBI, DL, TII->get(LD), LoongArch::R1)
@@ -548,7 +545,8 @@ bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSDesc(
       .addReg(LoongArch::R1)
       .addDisp(Symbol, 0,
                LoongArchII::encodeFlags(LoongArchII::MO_DESC_CALL,
-                                        EnableRelax && !Large));
+                                        EnableRelax && !Large))
+      .setOperandDead(0); // $r1
   BuildMI(MBB, MBBI, DL, TII->get(ADD), DestReg)
       .addReg(LoongArch::R4)
       .addReg(LoongArch::R2);
@@ -557,15 +555,13 @@ bool LoongArchPreRAExpandPseudo::expandLoadAddressTLSDesc(
   return true;
 }
 
-bool LoongArchPreRAExpandPseudo::expandFunctionCALL(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, bool IsTailCall) {
+static bool expandFunctionCALLPreRA(MachineBasicBlock &MBB,
+                                    MachineBasicBlock::iterator MBBI,
+                                    MachineBasicBlock::iterator &NextMBBI,
+                                    bool IsTailCall,
+                                    const LoongArchInstrInfo *TII) {
   MachineFunction *MF = MBB.getParent();
   MachineInstr &MI = *MBBI;
-  DebugLoc DL = MI.getDebugLoc();
-  const MachineOperand &Func = MI.getOperand(0);
-  MachineInstrBuilder CALL;
-  unsigned Opcode;
 
   switch (MF->getTarget().getCodeModel()) {
   default:
@@ -576,15 +572,16 @@ bool LoongArchPreRAExpandPseudo::expandFunctionCALL(
     // bl func
     // TAIL:
     // b func
-    Opcode = IsTailCall ? LoongArch::PseudoB_TAIL : LoongArch::BL;
-    CALL = BuildMI(MBB, MBBI, DL, TII->get(Opcode)).add(Func);
-    break;
+    unsigned Opcode = IsTailCall ? LoongArch::PseudoB_TAIL : LoongArch::BL;
+    MI.setDesc(TII->get(Opcode));
+    return true;
   }
   case CodeModel::Large: {
     // Emit the 5-insn large address load sequence, either directly or
     // indirectly in case of going through the GOT, then JIRL_TAIL or
     // JIRL_CALL to $addr.
-    Opcode =
+    const MachineOperand &Func = MI.getOperand(0);
+    unsigned Opcode =
         IsTailCall ? LoongArch::PseudoJIRL_TAIL : LoongArch::PseudoJIRL_CALL;
     Register AddrReg =
         IsTailCall
@@ -595,24 +592,21 @@ bool LoongArchPreRAExpandPseudo::expandFunctionCALL(
     unsigned MO = UseGOT ? LoongArchII::MO_GOT_PC_HI : LoongArchII::MO_PCREL_LO;
     unsigned LAOpcode = UseGOT ? LoongArch::LDX_D : LoongArch::ADD_D;
     expandLargeAddressLoad(MBB, MBBI, NextMBBI, LAOpcode, MO, Func, AddrReg,
-                           false);
-    CALL = BuildMI(MBB, MBBI, DL, TII->get(Opcode)).addReg(AddrReg).addImm(0);
-    break;
+                           false, TII);
+
+    // Mutate the pseudo into the JIRL in place, keeping its implicit operands.
+    // Operand 0 becomes the address register; operand 1 is the jump offset.
+    MI.setDesc(TII->get(Opcode));
+    MI.getOperand(0).ChangeToRegister(AddrReg, /*isDef=*/false);
+    MI.insert(std::next(MI.operands_begin()), MachineOperand::CreateImm(0));
+    return true;
   }
   }
-
-  // Transfer implicit operands.
-  CALL.copyImplicitOps(MI);
-
-  // Transfer MI flags.
-  CALL.setMIFlags(MI.getFlags());
-
-  MI.eraseFromParent();
-  return true;
+  llvm_unreachable("Unexpected code model");
 }
 
-void LoongArchPreRAExpandPseudo::annotateTableJump(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI) {
+static void annotateTableJump(MachineBasicBlock &MBB,
+                              MachineBasicBlock::iterator MBBI) {
   MachineFunction *MF = MBB.getParent();
   MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
 
@@ -646,79 +640,129 @@ void LoongArchPreRAExpandPseudo::annotateTableJump(
     }
   };
 
-  // FindDepth = 3, probably sufficient.
-  FindJTIMI(&*MBBI, /*FindDepth=*/3);
+  // FindDepth = 4, probably sufficient.
+  FindJTIMI(&*MBBI, /*FindDepth=*/4);
 }
 
-class LoongArchExpandPseudo : public MachineFunctionPass {
-public:
-  const LoongArchInstrInfo *TII;
-  static char ID;
+static bool expandMOVCF2GRViaFR(MachineBasicBlock &MBB,
+                                MachineBasicBlock::iterator MBBI,
+                                MachineBasicBlock::iterator &NextMBBI,
+                                const LoongArchInstrInfo *TII) {
+  MachineFunction *MF = MBB.getParent();
+  MachineInstr &MI = *MBBI;
+  DebugLoc DL = MI.getDebugLoc();
 
-  LoongArchExpandPseudo() : MachineFunctionPass(ID) {}
+  Register TmpReg =
+      MF->getRegInfo().createVirtualRegister(&LoongArch::FPR32RegClass);
+  BuildMI(MBB, MBBI, DL, TII->get(LoongArch::MOVCF2FR_xS), TmpReg)
+      .addReg(MI.getOperand(1).getReg());
+  BuildMI(MBB, MBBI, DL, TII->get(LoongArch::MOVFR2GR_S),
+          MI.getOperand(0).getReg())
+      .addReg(TmpReg);
+  MI.eraseFromParent();
+  return true;
+}
 
-  bool runOnMachineFunction(MachineFunction &MF) override;
-
-  StringRef getPassName() const override {
-    return LOONGARCH_EXPAND_PSEUDO_NAME;
-  }
-
-private:
-  bool expandMBB(MachineBasicBlock &MBB);
-  bool expandMI(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-                MachineBasicBlock::iterator &NextMBBI);
-  bool expandCopyCFR(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-                     MachineBasicBlock::iterator &NextMBBI);
-  bool expandFunctionCALL(MachineBasicBlock &MBB,
+static bool expandMIPreRA(MachineBasicBlock &MBB,
                           MachineBasicBlock::iterator MBBI,
                           MachineBasicBlock::iterator &NextMBBI,
-                          bool IsTailCall);
-};
-
-char LoongArchExpandPseudo::ID = 0;
-
-bool LoongArchExpandPseudo::runOnMachineFunction(MachineFunction &MF) {
-  TII =
-      static_cast<const LoongArchInstrInfo *>(MF.getSubtarget().getInstrInfo());
-
-  bool Modified = false;
-  for (auto &MBB : MF)
-    Modified |= expandMBB(MBB);
-
-  return Modified;
+                          const LoongArchInstrInfo *TII) {
+  switch (MBBI->getOpcode()) {
+  case LoongArch::PseudoLA_PCREL:
+    return expandLoadAddressPcrel(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoLA_PCREL_LARGE:
+    return expandLoadAddressPcrel(MBB, MBBI, NextMBBI, TII, /*Large=*/true);
+  case LoongArch::PseudoLA_GOT:
+    return expandLoadAddressGot(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoLA_GOT_LARGE:
+    return expandLoadAddressGot(MBB, MBBI, NextMBBI, TII, /*Large=*/true);
+  case LoongArch::PseudoLA_TLS_LE:
+    return expandLoadAddressTLSLE(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoLA_TLS_IE:
+    return expandLoadAddressTLSIE(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoLA_TLS_IE_LARGE:
+    return expandLoadAddressTLSIE(MBB, MBBI, NextMBBI, TII, /*Large=*/true);
+  case LoongArch::PseudoLA_TLS_LD:
+    return expandLoadAddressTLSLD(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoLA_TLS_LD_LARGE:
+    return expandLoadAddressTLSLD(MBB, MBBI, NextMBBI, TII, /*Large=*/true);
+  case LoongArch::PseudoLA_TLS_GD:
+    return expandLoadAddressTLSGD(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoLA_TLS_GD_LARGE:
+    return expandLoadAddressTLSGD(MBB, MBBI, NextMBBI, TII, /*Large=*/true);
+  case LoongArch::PseudoLA_TLS_DESC:
+    return expandLoadAddressTLSDesc(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoLA_TLS_DESC_LARGE:
+    return expandLoadAddressTLSDesc(MBB, MBBI, NextMBBI, TII, /*Large=*/true);
+  case LoongArch::PseudoCALL_SMALL:
+  case LoongArch::PseudoCALL_LARGE:
+    return expandFunctionCALLPreRA(MBB, MBBI, NextMBBI, /*IsTailCall=*/false,
+                                   TII);
+  case LoongArch::PseudoTAIL_SMALL:
+  case LoongArch::PseudoTAIL_LARGE:
+    return expandFunctionCALLPreRA(MBB, MBBI, NextMBBI, /*IsTailCall=*/true,
+                                   TII);
+  case LoongArch::PseudoMOVCF2GRViaFR:
+    return expandMOVCF2GRViaFR(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoBRIND:
+    // If the PseudoBRIND is used to table jump, then emit a label to annotate
+    // the `jr` instruction, and save the instructions.
+    if (LArchAnnotateTableJump)
+      annotateTableJump(MBB, MBBI);
+    break;
+  }
+  return false;
 }
 
-bool LoongArchExpandPseudo::expandMBB(MachineBasicBlock &MBB) {
+static bool expandMBBPreRA(MachineBasicBlock &MBB,
+                           const LoongArchInstrInfo *TII) {
   bool Modified = false;
 
   MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
   while (MBBI != E) {
     MachineBasicBlock::iterator NMBBI = std::next(MBBI);
-    Modified |= expandMI(MBB, MBBI, NMBBI);
+    Modified |= expandMIPreRA(MBB, MBBI, NMBBI, TII);
     MBBI = NMBBI;
   }
 
   return Modified;
 }
 
-bool LoongArchExpandPseudo::expandMI(MachineBasicBlock &MBB,
-                                     MachineBasicBlock::iterator MBBI,
-                                     MachineBasicBlock::iterator &NextMBBI) {
-  switch (MBBI->getOpcode()) {
-  case LoongArch::PseudoCopyCFR:
-    return expandCopyCFR(MBB, MBBI, NextMBBI);
-  case LoongArch::PseudoCALL_MEDIUM:
-    return expandFunctionCALL(MBB, MBBI, NextMBBI, /*IsTailCall=*/false);
-  case LoongArch::PseudoTAIL_MEDIUM:
-    return expandFunctionCALL(MBB, MBBI, NextMBBI, /*IsTailCall=*/true);
-  }
-
-  return false;
+static bool expandPseudosPreRAInMF(MachineFunction &MF) {
+  const auto *TII =
+      static_cast<const LoongArchInstrInfo *>(MF.getSubtarget().getInstrInfo());
+  bool Modified = false;
+  for (auto &MBB : MF)
+    Modified |= expandMBBPreRA(MBB, TII);
+  return Modified;
 }
 
-bool LoongArchExpandPseudo::expandCopyCFR(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI) {
+bool LoongArchPreRAExpandPseudoLegacy::runOnMachineFunction(
+    MachineFunction &MF) {
+  return expandPseudosPreRAInMF(MF);
+}
+
+class LoongArchExpandPseudoLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  LoongArchExpandPseudoLegacy() : MachineFunctionPass(ID) {}
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+
+  StringRef getPassName() const override {
+    return LOONGARCH_EXPAND_PSEUDO_NAME;
+  }
+};
+
+} // end namespace
+
+char LoongArchExpandPseudoLegacy::ID = 0;
+
+static bool expandCopyCFR(MachineBasicBlock &MBB,
+                          MachineBasicBlock::iterator MBBI,
+                          MachineBasicBlock::iterator &NextMBBI,
+                          const LoongArchInstrInfo *TII) {
   MachineFunction *MF = MBB.getParent();
   MachineInstr &MI = *MBBI;
   DebugLoc DL = MI.getDebugLoc();
@@ -769,69 +813,161 @@ bool LoongArchExpandPseudo::expandCopyCFR(
   return true;
 }
 
-bool LoongArchExpandPseudo::expandFunctionCALL(
-    MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-    MachineBasicBlock::iterator &NextMBBI, bool IsTailCall) {
+static bool expandFunctionCALL(MachineBasicBlock &MBB,
+                               MachineBasicBlock::iterator MBBI,
+                               MachineBasicBlock::iterator &NextMBBI,
+                               bool IsTailCall, const LoongArchInstrInfo *TII) {
   MachineFunction *MF = MBB.getParent();
   MachineInstr &MI = *MBBI;
   DebugLoc DL = MI.getDebugLoc();
   const MachineOperand &Func = MI.getOperand(0);
-  MachineInstrBuilder CALL;
-  unsigned Opcode;
 
   switch (MF->getTarget().getCodeModel()) {
   default:
     report_fatal_error("Unexpected code model");
     break;
   case CodeModel::Medium: {
+    // for la32 expands to:
     // CALL:
-    // pcaddu18i $ra, %call36(func)
-    // jirl      $ra, $ra, 0
+    //   pcaddu12i $ra, %call30(func)
+    //   jirl      $ra, $ra, 0
     // TAIL:
-    // pcaddu18i $t8, %call36(func)
-    // jirl      $r0, $t8, 0
-    Opcode =
+    //   pcaddu12i $t8, %call30(func)
+    //   jirl      $r0, $t8, 0
+    //
+    // for la64 expands to:
+    // CALL:
+    //   pcaddu18i $ra, %call36(func)
+    //   jirl      $ra, $ra, 0
+    // TAIL:
+    //   pcaddu18i $t8, %call36(func)
+    //   jirl      $r0, $t8, 0
+    unsigned Opcode =
         IsTailCall ? LoongArch::PseudoJIRL_TAIL : LoongArch::PseudoJIRL_CALL;
     Register ScratchReg = IsTailCall ? LoongArch::R20 : LoongArch::R1;
-    MachineInstrBuilder MIB =
-        BuildMI(MBB, MBBI, DL, TII->get(LoongArch::PCADDU18I), ScratchReg);
-
-    CALL =
-        BuildMI(MBB, MBBI, DL, TII->get(Opcode)).addReg(ScratchReg).addImm(0);
+    bool Is64Bit = MF->getSubtarget<LoongArchSubtarget>().is64Bit();
+    unsigned PC = Is64Bit ? LoongArch::PCADDU18I : LoongArch::PCADDU12I;
+    unsigned MO = Is64Bit ? LoongArchII::MO_CALL36 : LoongArchII::MO_CALL30;
+    MachineInstrBuilder MIB = BuildMI(MBB, MBBI, DL, TII->get(PC), ScratchReg);
 
     if (Func.isSymbol())
-      MIB.addExternalSymbol(Func.getSymbolName(), LoongArchII::MO_CALL36);
+      MIB.addExternalSymbol(Func.getSymbolName(), MO);
     else
-      MIB.addDisp(Func, 0, LoongArchII::MO_CALL36);
-    break;
+      MIB.addDisp(Func, 0, MO);
+
+    // Mutate the pseudo into the JIRL in place, keeping its implicit operands.
+    // Operand 0 becomes the address register; operand 1 is the jump offset.
+    MI.setDesc(TII->get(Opcode));
+    MI.getOperand(0).ChangeToRegister(ScratchReg, /*isDef=*/false);
+    MI.insert(std::next(MI.operands_begin()), MachineOperand::CreateImm(0));
+    return true;
   }
   }
+  llvm_unreachable("Unexpected code model");
+}
 
-  // Transfer implicit operands.
-  CALL.copyImplicitOps(MI);
+static bool expandAddUpperImm(MachineBasicBlock &MBB,
+                              MachineBasicBlock::iterator MBBI,
+                              const LoongArchInstrInfo *TII) {
+  DebugLoc DL = MBBI->getDebugLoc();
+  MachineFunction *MF = MBB.getParent();
+  const auto &STI = MF->getSubtarget<LoongArchSubtarget>();
 
-  // Transfer MI flags.
-  CALL.setMIFlags(MI.getFlags());
+  Register DstReg = MBBI->getOperand(0).getReg();
+  bool DstIsDead = MBBI->getOperand(0).isDead();
+  bool Renamable = MBBI->getOperand(0).isRenamable();
+  Register BaseReg = MBBI->getOperand(1).getReg();
+  int64_t Hi = MBBI->getOperand(2).getImm();
+  bool IsLA64 = STI.is64Bit();
 
-  MI.eraseFromParent();
+  // Expand to LU12I_W + ADD_W/D: the immediate is upper 20-bit.
+  BuildMI(MBB, MBBI, DL, TII->get(LoongArch::LU12I_W))
+      .addReg(DstReg, RegState::Define | getRenamableRegState(Renamable))
+      .addImm(Hi);
+  BuildMI(MBB, MBBI, DL, TII->get(IsLA64 ? LoongArch::ADD_D : LoongArch::ADD_W))
+      .addReg(DstReg, RegState::Define | getDeadRegState(DstIsDead) |
+                          getRenamableRegState(Renamable))
+      .addReg(BaseReg)
+      .addReg(DstReg, RegState::Kill | getRenamableRegState(Renamable));
+
+  MBBI->eraseFromParent();
   return true;
 }
 
-} // end namespace
+static bool expandMI(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
+                     MachineBasicBlock::iterator &NextMBBI,
+                     const LoongArchInstrInfo *TII) {
+  switch (MBBI->getOpcode()) {
+  case LoongArch::PseudoCopyCFR:
+    return expandCopyCFR(MBB, MBBI, NextMBBI, TII);
+  case LoongArch::PseudoCALL_MEDIUM:
+    return expandFunctionCALL(MBB, MBBI, NextMBBI, /*IsTailCall=*/false, TII);
+  case LoongArch::PseudoTAIL_MEDIUM:
+    return expandFunctionCALL(MBB, MBBI, NextMBBI, /*IsTailCall=*/true, TII);
+  case LoongArch::PseudoAddUpperImm:
+    return expandAddUpperImm(MBB, MBBI, TII);
+  }
 
-INITIALIZE_PASS(LoongArchPreRAExpandPseudo, "loongarch-prera-expand-pseudo",
+  return false;
+}
+
+static bool expandMBB(MachineBasicBlock &MBB, const LoongArchInstrInfo *TII) {
+  bool Modified = false;
+
+  MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
+  while (MBBI != E) {
+    MachineBasicBlock::iterator NMBBI = std::next(MBBI);
+    Modified |= expandMI(MBB, MBBI, NMBBI, TII);
+    MBBI = NMBBI;
+  }
+
+  return Modified;
+}
+
+static bool expandPseudo(MachineFunction &MF) {
+  const LoongArchInstrInfo *TII =
+      static_cast<const LoongArchInstrInfo *>(MF.getSubtarget().getInstrInfo());
+
+  bool Modified = false;
+  for (auto &MBB : MF)
+    Modified |= expandMBB(MBB, TII);
+
+  return Modified;
+}
+
+bool LoongArchExpandPseudoLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return expandPseudo(MF);
+}
+
+PreservedAnalyses
+LoongArchExpandPseudoPass::run(MachineFunction &MF,
+                               MachineFunctionAnalysisManager &MFAM) {
+  return expandPseudo(MF) ? getMachineFunctionPassPreservedAnalyses()
+                          : PreservedAnalyses::all();
+}
+
+PreservedAnalyses
+LoongArchPreRAExpandPseudoPass::run(MachineFunction &MF,
+                                    MachineFunctionAnalysisManager &MFAM) {
+  return expandPseudosPreRAInMF(MF) ? getMachineFunctionPassPreservedAnalyses()
+                                          .preserveSet<CFGAnalyses>()
+                                    : PreservedAnalyses::all();
+}
+
+INITIALIZE_PASS(LoongArchPreRAExpandPseudoLegacy,
+                "loongarch-pre-ra-expand-pseudo",
                 LOONGARCH_PRERA_EXPAND_PSEUDO_NAME, false, false)
 
-INITIALIZE_PASS(LoongArchExpandPseudo, "loongarch-expand-pseudo",
+INITIALIZE_PASS(LoongArchExpandPseudoLegacy, "loongarch-expand-pseudo",
                 LOONGARCH_EXPAND_PSEUDO_NAME, false, false)
 
 namespace llvm {
 
-FunctionPass *createLoongArchPreRAExpandPseudoPass() {
-  return new LoongArchPreRAExpandPseudo();
+FunctionPass *createLoongArchPreRAExpandPseudoLegacyPass() {
+  return new LoongArchPreRAExpandPseudoLegacy();
 }
-FunctionPass *createLoongArchExpandPseudoPass() {
-  return new LoongArchExpandPseudo();
+FunctionPass *createLoongArchExpandPseudoLegacyPass() {
+  return new LoongArchExpandPseudoLegacy();
 }
 
 } // end namespace llvm

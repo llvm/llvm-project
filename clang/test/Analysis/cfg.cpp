@@ -26,9 +26,9 @@
 // WARNINGS-NEXT: (CXXConstructExpr, struct standalone)
 // ANALYZER-NEXT: (CXXConstructExpr, [B1.9], struct standalone)
 // CHECK-NEXT:   9: struct standalone myStandalone;
-// WARNINGS-NEXT: (CXXConstructExpr, struct (unnamed struct at {{.*}}))
-// ANALYZER-NEXT: (CXXConstructExpr, [B1.11], struct (unnamed struct at {{.*}}))
-// CHECK-NEXT:  11: struct (unnamed struct at {{.*}}) myAnon;
+// WARNINGS-NEXT: (CXXConstructExpr, struct (unnamed at {{.*}}))
+// ANALYZER-NEXT: (CXXConstructExpr, [B1.11], struct (unnamed at {{.*}}))
+// CHECK-NEXT:  11: struct (unnamed at {{.*}}) myAnon;
 // WARNINGS-NEXT: (CXXConstructExpr, struct named)
 // ANALYZER-NEXT: (CXXConstructExpr, [B1.13], struct named)
 // CHECK-NEXT:  13: struct named myNamed;
@@ -80,6 +80,29 @@ void F(EmptyE e) {
 void testBuiltinSize() {
   extern int *dummy();
   (void)__builtin_object_size(dummy(), 0);
+}
+
+// Unlike __builtin_object_size, __builtin_constant_p keeps its argument in the CFG.
+// CHECK-LABEL: void testBuiltinConstantP()
+// CHECK-NEXT: [B2 (ENTRY)]
+// CHECK-NEXT:   Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT: [B1]
+// CHECK-NEXT:   1: __builtin_constant_p
+// CHECK-NEXT:   2: [B1.1] (ImplicitCastExpr, BuiltinFnToFnPtr, int (*)(...) noexcept)
+// CHECK-NEXT:   3: dummy
+// CHECK-NEXT:   4: [B1.3] (ImplicitCastExpr, FunctionToPointerDecay, int *(*)(void))
+// CHECK-NEXT:   5: [B1.4]()
+// CHECK-NEXT:   6: [B1.2]([B1.5])
+// CHECK-NEXT:   7: (void)[B1.6] (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:   Preds (1): B2
+// CHECK-NEXT:   Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT: [B0 (EXIT)]
+// CHECK-NEXT:   Preds (1): B1
+void testBuiltinConstantP() {
+  extern int *dummy();
+  (void)__builtin_constant_p(dummy());
 }
 
 class A {
@@ -659,7 +682,7 @@ bail:
 // CHECK-NEXT:    5: [B1.3]{{\[\[}}B1.4]]
 // CHECK-NEXT:    6: [B1.5] (ImplicitCastExpr, LValueToRValue, int)
 // CHECK-NEXT:    7: {{\{}}[B1.6]{{(\})}}
-// CHECK-NEXT:    8: auto = {{\{}}arr[*]{{(\})}};
+// CHECK-NEXT:    8: auto{{.*}} = {{\{}}arr[*]{{(\})}};
 void DecompositionDecl() {
   int arr[2];
 

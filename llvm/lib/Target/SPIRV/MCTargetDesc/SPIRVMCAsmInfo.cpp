@@ -15,8 +15,8 @@
 
 using namespace llvm;
 
-SPIRVMCAsmInfo::SPIRVMCAsmInfo(const Triple &TT,
-                               const MCTargetOptions &Options) {
+SPIRVMCAsmInfo::SPIRVMCAsmInfo(const Triple &TT, const MCTargetOptions &Options)
+    : MCAsmInfo(Options) {
   IsLittleEndian = true;
 
   HasSingleParameterDotFile = false;
@@ -27,8 +27,7 @@ SPIRVMCAsmInfo::SPIRVMCAsmInfo(const Triple &TT,
   CodePointerSize = 4;
   CommentString = ";";
   HasFunctionAlignment = false;
-}
 
-bool SPIRVMCAsmInfo::shouldOmitSectionDirective(StringRef SectionName) const {
-  return true;
+  HiddenDeclarationVisibilityAttr = HiddenVisibilityAttr = MCSA_Invalid;
+  ProtectedVisibilityAttr = MCSA_Invalid;
 }

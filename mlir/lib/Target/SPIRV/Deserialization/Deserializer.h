@@ -58,7 +58,9 @@ struct DebugLine {
 };
 
 /// Map from a selection/loop's header block to its merge (and continue) target.
-using BlockMergeInfoMap = DenseMap<Block *, BlockMergeInfo>;
+/// Use `MapVector<>` to ensure a deterministic iteration order with a pointer
+/// key.
+using BlockMergeInfoMap = llvm::MapVector<Block *, BlockMergeInfo>;
 
 /// A "deferred struct type" is a struct type with one or more member types not
 /// known when the Deserializer first encounters the struct. This happens, for
@@ -144,7 +146,7 @@ private:
   // Module structure
   //===--------------------------------------------------------------------===//
 
-  /// Initializes the `module` ModuleOp in this deserializer instance.
+  /// Initializes the `moduleOp` ModuleOp in this deserializer instance.
   OwningOpRef<spirv::ModuleOp> createModuleOp();
 
   /// Processes SPIR-V module header in `binary`.
@@ -162,11 +164,11 @@ private:
   /// bookkeeping in the deserializer.
   LogicalResult processExtInstImport(ArrayRef<uint32_t> words);
 
-  /// Attaches (version, capabilities, extensions) triple to `module` as an
+  /// Attaches (version, capabilities, extensions) triple to `moduleOp` as an
   /// attribute.
   void attachVCETriple();
 
-  /// Processes the SPIR-V OpMemoryModel with `operands` and updates `module`.
+  /// Processes the SPIR-V OpMemoryModel with `operands` and updates `moduleOp`.
   LogicalResult processMemoryModel(ArrayRef<uint32_t> operands);
 
   /// Process SPIR-V OpName with `operands`.
@@ -174,6 +176,11 @@ private:
 
   /// Processes an OpDecorate instruction.
   LogicalResult processDecoration(ArrayRef<uint32_t> words);
+
+  /// Resolves all OpDecorateId entries previously queued during
+  /// processDecoration. Called after all module ops have been deserialized so
+  /// the operand <id>s can be looked up as MLIR symbols.
+  LogicalResult resolveDeferredIdDecorations();
 
   // Processes an OpMemberDecorate instruction.
   LogicalResult processMemberDecoration(ArrayRef<uint32_t> words);
@@ -207,6 +214,11 @@ private:
   /// associated with the given <id>.
   std::optional<SpecConstOperationMaterializationInfo>
   getSpecConstantOperation(uint32_t id);
+
+  /// Gets the type and constituent <id>s of the undef composite with the
+  /// given <id>.
+  std::optional<std::pair<Type, SmallVector<uint32_t>>>
+  getUndefComposite(uint32_t id);
 
   /// Gets the constant's integer attribute with the given <id>. Returns a
   /// null IntegerAttr if the given is not registered or does not correspond
@@ -254,11 +266,12 @@ private:
   std::optional<spirv::GraphConstantARMOpMaterializationInfo>
   getGraphConstantARM(uint32_t id);
 
-  /// Processes the OpVariable instructions at current `offset` into `binary`.
-  /// It is expected that this method is used for variables that are to be
-  /// defined at module scope and will be deserialized into a
-  /// spirv.GlobalVariable instruction.
-  LogicalResult processGlobalVariable(ArrayRef<uint32_t> operands);
+  /// Processes the OpVariable or OpUntypedVariableKHR instructions at current
+  /// `offset` into `binary`. It is expected that this method is used for
+  /// variables that are to be defined at module scope and will be deserialized
+  /// into a spirv.GlobalVariable instruction.
+  LogicalResult processGlobalVariable(spirv::Opcode opcode,
+                                      ArrayRef<uint32_t> operands);
 
   /// Gets the global variable associated with a result <id> of OpVariable.
   spirv::GlobalVariableOp getGlobalVariable(uint32_t id) {
@@ -278,11 +291,11 @@ private:
     return opBuilder.getStringAttr(attrName);
   }
 
-  /// Move a conditional branch into a separate basic block to avoid unnecessary
-  /// sinking of defs that may be required outside a selection region. This
-  /// function also ensures that a single block cannot be a header block of one
-  /// selection construct and the merge block of another.
-  LogicalResult splitConditionalBlocks();
+  /// Move a conditional branch or a switch into a separate basic block to avoid
+  /// unnecessary sinking of defs that may be required outside a selection
+  /// region. This function also ensures that a single block cannot be a header
+  /// block of one selection construct and the merge block of another.
+  LogicalResult splitSelectionHeader();
 
   //===--------------------------------------------------------------------===//
   // Type
@@ -294,11 +307,16 @@ private:
   /// Get the type associated with the result <id> of an OpUndef.
   Type getUndefType(uint32_t id) { return undefMap.lookup(id); }
 
+  /// Gets the type and function <id> of an OpConstantFunctionPointerINTEL.
+  std::pair<Type, uint32_t> getConstantFunctionPointer(uint32_t id) {
+    return constantFunctionPointerMap.lookup(id);
+  }
+
   /// Returns true if the given `type` is for SPIR-V void type.
   bool isVoidType(Type type) const { return isa<NoneType>(type); }
 
   /// Processes a SPIR-V type instruction with given `opcode` and `operands` and
-  /// registers the type into `module`.
+  /// registers the type into `moduleOp`.
   LogicalResult processType(spirv::Opcode opcode, ArrayRef<uint32_t> operands);
 
   LogicalResult processOpTypePointer(ArrayRef<uint32_t> operands);
@@ -314,6 +332,12 @@ private:
   LogicalResult processImageType(ArrayRef<uint32_t> operands);
 
   LogicalResult processSampledImageType(ArrayRef<uint32_t> operands);
+
+  LogicalResult processSamplerType(ArrayRef<uint32_t> operands);
+
+  LogicalResult processNamedBarrierType(ArrayRef<uint32_t> operands);
+
+  LogicalResult processUntypedPointerType(ArrayRef<uint32_t> operands);
 
   LogicalResult processRuntimeArrayType(ArrayRef<uint32_t> operands);
 
@@ -472,6 +496,9 @@ private:
   /// Processes a SPIR-V OpPhi instruction with the given `operands`.
   LogicalResult processPhi(ArrayRef<uint32_t> operands);
 
+  /// Processes a SPIR-V OpSwitch instruction with the given `operands`.
+  LogicalResult processSwitch(ArrayRef<uint32_t> operands);
+
   /// Creates block arguments on predecessors previously recorded when handling
   /// OpPhi instructions.
   LogicalResult wireUpBlockArgument();
@@ -504,6 +531,15 @@ private:
   sliceInstruction(spirv::Opcode &opcode, ArrayRef<uint32_t> &operands,
                    std::optional<spirv::Opcode> expectedOpcode = std::nullopt);
 
+  /// If `opcode` is a SPV_INTEL_long_composites splittable opcode and the
+  /// next binary instruction(s) are matching `*ContinuedINTEL` ops, consumes
+  /// them and rebinds `operands` to a buffer (held in `mergedStorage`)
+  /// containing the parent + continuation operands concatenated.
+  void
+  mergeLongCompositeContinuations(spirv::Opcode opcode,
+                                  ArrayRef<uint32_t> &operands,
+                                  SmallVectorImpl<uint32_t> &mergedStorage);
+
   /// Processes a SPIR-V instruction with the given `opcode` and `operands`.
   /// This method is the main entrance for handling SPIR-V instruction; it
   /// checks the instruction opcode and dispatches to the corresponding handler.
@@ -527,6 +563,9 @@ private:
   /// current insertion point.
   LogicalResult processUndef(ArrayRef<uint32_t> operands);
 
+  /// Processes an OpConstantFunctionPointerINTEL instruction.
+  LogicalResult processConstantFunctionPointer(ArrayRef<uint32_t> operands);
+
   /// Method to dispatch to the specialized deserialization function for an
   /// operation in SPIR-V dialect that is a mirror of an instruction in the
   /// SPIR-V spec. This is auto-generated from ODS. Dispatch is handled for
@@ -539,6 +578,11 @@ private:
   /// the instruction opcode. The op deserializer is then invoked using the
   /// other entries.
   LogicalResult processExtInst(ArrayRef<uint32_t> operands);
+
+  /// Processes a SPIR-V OpExtInst with given `operands` for a
+  /// NonSemantic.Graph.DebugInfo instruction.
+  LogicalResult processGraphDebugInfoExtInst(ArrayRef<uint32_t> operands,
+                                             bool deferInstructions);
 
   /// Dispatches the deserialization of extended instruction set operation based
   /// on the extended instruction set name, and instruction opcode. This is
@@ -575,7 +619,7 @@ private:
   Location unknownLoc;
 
   /// The SPIR-V ModuleOp.
-  OwningOpRef<spirv::ModuleOp> module;
+  OwningOpRef<spirv::ModuleOp> moduleOp;
 
   /// The current function under construction.
   std::optional<spirv::FuncOp> curFunction;
@@ -608,6 +652,9 @@ private:
   /// don't immediately emit a constant op into the module, we keep its value
   /// (and type) here. Later when it's used, we materialize the constant.
   DenseMap<uint32_t, std::pair<Attribute, Type>> constantMap;
+
+  // Result <id> to debug location for constants materialized from constantMap.
+  DenseMap<uint32_t, LocationAttr> constantLocMap;
 
   // Result <id> to replicated constant attribute and type mapping.
   ///
@@ -666,6 +713,16 @@ private:
   // Mapping from result <id> to undef value of a type.
   DenseMap<uint32_t, Type> undefMap;
 
+  // Mapping from function pointer <id> to its type and function <id>.
+  DenseMap<uint32_t, std::pair<Type, uint32_t>> constantFunctionPointerMap;
+
+  // Composites with OpUndef constituents, built as spirv.CompositeConstruct.
+  DenseMap<uint32_t, std::pair<Type, SmallVector<uint32_t>>> undefCompositeMap;
+
+  // Constant and undef ops already materialized in a block of the current
+  // function or graph.
+  DenseMap<std::pair<Block *, uint32_t>, Value> blockConstantMap;
+
   // Result <id> to name mapping.
   DenseMap<uint32_t, StringRef> nameMap;
 
@@ -674,6 +731,21 @@ private:
 
   // Result <id> to decorations mapping.
   DenseMap<uint32_t, NamedAttrList> decorations;
+
+  // FuncParamAttr decorations awaiting an OpFunctionParameter or OpFunction.
+  // Keeping them separate prevents unsupported targets from acquiring
+  // discardable attributes that would be silently dropped during serialization.
+  DenseMap<uint32_t, ArrayAttr> functionParameterAttrs;
+
+  // Decoration entries from OpDecorateId whose operand <id>s must be resolved
+  // to MLIR symbols after all module ops have been deserialized.
+  struct DeferredIdDecoration {
+    uint32_t targetID;
+    spirv::Decoration decoration;
+    uint32_t operandID;
+    Location loc;
+  };
+  SmallVector<DeferredIdDecoration> pendingIdDecorations;
 
   // Result <id> to type decorations.
   DenseMap<uint32_t, uint32_t> typeDecorations;

@@ -13,7 +13,7 @@
 #include "clang/AST/Mangle.h"
 #include "clang/AST/SYCLKernelInfo.h"
 #include "clang/AST/StmtSYCL.h"
-#include "clang/AST/TypeOrdering.h"
+#include "clang/AST/SubobjectVisitor.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Sema/Attr.h"
 #include "clang/Sema/ParsedAttr.h"
@@ -30,15 +30,25 @@ SemaSYCL::SemaSYCL(Sema &S) : SemaBase(S) {}
 Sema::SemaDiagnosticBuilder SemaSYCL::DiagIfDeviceCode(SourceLocation Loc,
                                                        unsigned DiagID) {
   assert(getLangOpts().SYCLIsDevice &&
-         "Should only be called during SYCL compilation");
-  FunctionDecl *FD = dyn_cast<FunctionDecl>(SemaRef.getCurLexicalContext());
-  SemaDiagnosticBuilder::Kind DiagKind = [this, FD] {
-    if (!FD)
-      return SemaDiagnosticBuilder::K_Nop;
-    if (SemaRef.getEmissionStatus(FD) == Sema::FunctionEmissionStatus::Emitted)
-      return SemaDiagnosticBuilder::K_ImmediateWithCallStack;
-    return SemaDiagnosticBuilder::K_Deferred;
-  }();
+         "Device diagnostics Should only be issued during device compilation");
+  SemaDiagnosticBuilder::Kind DiagKind = SemaDiagnosticBuilder::K_Nop;
+  FunctionDecl *FD = SemaRef.getCurFunctionDecl(/*AllowLambda=*/true);
+  if (FD) {
+    Sema::FunctionEmissionStatus FES = SemaRef.getEmissionStatus(FD);
+    switch (FES) {
+    case Sema::FunctionEmissionStatus::Emitted:
+      DiagKind = SemaDiagnosticBuilder::K_ImmediateWithCallStack;
+      break;
+    case Sema::FunctionEmissionStatus::Unknown:
+    case Sema::FunctionEmissionStatus::TemplateDiscarded:
+      DiagKind = SemaDiagnosticBuilder::K_Deferred;
+      break;
+    case Sema::FunctionEmissionStatus::OMPDiscarded:
+      llvm_unreachable("OMPDiscarded unexpected in SYCL device compilation");
+    case Sema::FunctionEmissionStatus::CUDADiscarded:
+      llvm_unreachable("CUDADiscarded unexpected in SYCL device compilation");
+    }
+  }
   return SemaDiagnosticBuilder(DiagKind, Loc, DiagID, FD, SemaRef);
 }
 
@@ -199,7 +209,7 @@ void SemaSYCL::handleKernelAttr(Decl *D, const ParsedAttr &AL) {
     return;
   }
 
-  handleSimpleAttribute<DeviceKernelAttr>(*this, D, AL);
+  handleSimpleAttribute<SYCLKernelAttr>(*this, D, AL);
 }
 
 void SemaSYCL::handleKernelEntryPointAttr(Decl *D, const ParsedAttr &AL) {
@@ -209,6 +219,23 @@ void SemaSYCL::handleKernelEntryPointAttr(Decl *D, const ParsedAttr &AL) {
   assert(TSI && "no type source info for attribute argument");
   D->addAttr(::new (SemaRef.Context)
                  SYCLKernelEntryPointAttr(SemaRef.Context, AL, TSI));
+}
+
+void SemaSYCL::CheckDeviceUseOfDecl(NamedDecl *ND, SourceLocation Loc) {
+  assert(getLangOpts().SYCLIsDevice &&
+         "Should only be called during SYCL device compilation");
+
+  // Function declarations with the sycl_kernel_entry_point attribute cannot
+  // be ODR-used in a potentially evaluated context.
+  if (FunctionDecl *FD = dyn_cast<FunctionDecl>(ND)) {
+    if (const auto *SKEPAttr = FD->getAttr<SYCLKernelEntryPointAttr>()) {
+      if (SemaRef.currentEvaluationContext().isPotentiallyEvaluated()) {
+        DiagIfDeviceCode(Loc, diag::err_sycl_entry_point_device_use)
+            << FD << SKEPAttr;
+        DiagIfDeviceCode(SKEPAttr->getLocation(), diag::note_attribute) << FD;
+      }
+    }
+  }
 }
 
 // Given a potentially qualified type, SourceLocationForUserDeclaredType()
@@ -221,8 +248,8 @@ static SourceLocation SourceLocationForUserDeclaredType(QualType QT) {
   SourceLocation Loc;
   const Type *T = QT->getUnqualifiedDesugaredType();
   if (const TagType *TT = dyn_cast<TagType>(T))
-    Loc = TT->getOriginalDecl()->getLocation();
-  else if (const ObjCInterfaceType *ObjCIT = dyn_cast<ObjCInterfaceType>(T))
+    Loc = TT->getDecl()->getLocation();
+  else if (const auto *ObjCIT = dyn_cast<ObjCInterfaceType>(T))
     Loc = ObjCIT->getDecl()->getLocation();
   return Loc;
 }
@@ -248,6 +275,18 @@ static bool CheckSYCLKernelName(Sema &S, SourceLocation Loc,
   }
 
   return false;
+}
+
+void SemaSYCL::handleSYCLExternalAttr(Decl *D, const ParsedAttr &AL) {
+  // SYCL 2020 section 5.4 prohibits calling a variadic function from device
+  // code, so the attribute cannot be honored; declaring one is not prohibited,
+  // so ignore the attribute rather than reject the declaration.
+  if (cast<FunctionDecl>(D)->isVariadic()) {
+    Diag(AL.getLoc(), diag::warn_sycl_external_ignored_variadic_function) << AL;
+    return;
+  }
+
+  handleSimpleAttribute<SYCLExternalAttr>(*this, D, AL);
 }
 
 void SemaSYCL::CheckSYCLExternalFunctionDecl(FunctionDecl *FD) {
@@ -315,43 +354,53 @@ void SemaSYCL::CheckSYCLEntryPointFunctionDecl(FunctionDecl *FD) {
     }
   }
 
+  if (isa<CXXConstructorDecl>(FD)) {
+    Diag(SKEPAttr->getLocation(), diag::err_sycl_entry_point_invalid)
+        << SKEPAttr << diag::InvalidSKEPReason::Constructor;
+    SKEPAttr->setInvalidAttr();
+  }
+  if (isa<CXXDestructorDecl>(FD)) {
+    Diag(SKEPAttr->getLocation(), diag::err_sycl_entry_point_invalid)
+        << SKEPAttr << diag::InvalidSKEPReason::Destructor;
+    SKEPAttr->setInvalidAttr();
+  }
   if (const auto *MD = dyn_cast<CXXMethodDecl>(FD)) {
-    if (!MD->isStatic()) {
+    if (MD->isExplicitObjectMemberFunction()) {
       Diag(SKEPAttr->getLocation(), diag::err_sycl_entry_point_invalid)
-          << SKEPAttr << /*non-static member function*/ 0;
+          << SKEPAttr << diag::InvalidSKEPReason::ExplicitObjectFn;
       SKEPAttr->setInvalidAttr();
     }
   }
 
   if (FD->isVariadic()) {
     Diag(SKEPAttr->getLocation(), diag::err_sycl_entry_point_invalid)
-        << SKEPAttr << /*variadic function*/ 1;
+        << SKEPAttr << diag::InvalidSKEPReason::VariadicFn;
     SKEPAttr->setInvalidAttr();
   }
 
   if (FD->isDefaulted()) {
     Diag(SKEPAttr->getLocation(), diag::err_sycl_entry_point_invalid)
-        << SKEPAttr << /*defaulted function*/ 3;
+        << SKEPAttr << diag::InvalidSKEPReason::DefaultedFn;
     SKEPAttr->setInvalidAttr();
   } else if (FD->isDeleted()) {
     Diag(SKEPAttr->getLocation(), diag::err_sycl_entry_point_invalid)
-        << SKEPAttr << /*deleted function*/ 2;
+        << SKEPAttr << diag::InvalidSKEPReason::DeletedFn;
     SKEPAttr->setInvalidAttr();
   }
 
   if (FD->isConsteval()) {
     Diag(SKEPAttr->getLocation(), diag::err_sycl_entry_point_invalid)
-        << SKEPAttr << /*consteval function*/ 5;
+        << SKEPAttr << diag::InvalidSKEPReason::ConstevalFn;
     SKEPAttr->setInvalidAttr();
   } else if (FD->isConstexpr()) {
     Diag(SKEPAttr->getLocation(), diag::err_sycl_entry_point_invalid)
-        << SKEPAttr << /*constexpr function*/ 4;
+        << SKEPAttr << diag::InvalidSKEPReason::ConstexprFn;
     SKEPAttr->setInvalidAttr();
   }
 
   if (FD->isNoReturn()) {
     Diag(SKEPAttr->getLocation(), diag::err_sycl_entry_point_invalid)
-        << SKEPAttr << /*function declared with the 'noreturn' attribute*/ 6;
+        << SKEPAttr << diag::InvalidSKEPReason::NoreturnFn;
     SKEPAttr->setInvalidAttr();
   }
 
@@ -387,7 +436,338 @@ void SemaSYCL::CheckSYCLEntryPointFunctionDecl(FunctionDecl *FD) {
   }
 }
 
+ClassTemplateDecl *SemaSYCL::GetSYCLKernelInfoClassTemplate() {
+  if (!SYCLKernelInfoClassTemplate) {
+    ASTContext &Ctx = getASTContext();
+    SourceLocation Loc;
+
+    // The class template is implicitly declared in the translation unit
+    // declaration context.
+    DeclContext *DC = Ctx.getTranslationUnitDecl();
+
+    // Build a reserved identifier for the name of the class template. The
+    // name is formally unspecified.
+    IdentifierInfo *KernelInfoID =
+        &Ctx.Idents.get("__sycl_kernel_info", tok::TokenKind::identifier);
+
+    // Build a template parameter list consisting of a single type template
+    // parameter corresponding to a SYCL kernel name type. A reserved
+    // identifier is used for the formally unspecified name of the template
+    // parameter.
+    IdentifierInfo *KernelNameID =
+        &Ctx.Idents.get("__sycl_kernel_name", tok::TokenKind::identifier);
+    TemplateTypeParmDecl *KernelNameParam = TemplateTypeParmDecl::Create(
+        Ctx, DC, /*KeyLoc*/ Loc, /*NameLoc*/ Loc, 0, 0, KernelNameID,
+        /*Typename*/ true, /*ParameterPack*/ false);
+    TemplateParameterList *ParamList = TemplateParameterList::Create(
+        Ctx, /*TemplateLoc*/ Loc, /*LAngleLoc*/ Loc, KernelNameParam,
+        /*RAngleLoc*/ Loc, /*RequiresClause*/ nullptr);
+
+    // Build the class template and add it to its declaration context.
+    CXXRecordDecl *KernelInfoDecl =
+        CXXRecordDecl::Create(Ctx, TagTypeKind::Class, DC, /*StartLoc*/ Loc,
+                              /*IdLoc*/ Loc, KernelInfoID);
+    SYCLKernelInfoClassTemplate = ClassTemplateDecl::Create(
+        Ctx, DC, /*L*/ Loc, DeclarationName(KernelInfoID), ParamList,
+        KernelInfoDecl);
+    KernelInfoDecl->setDescribedClassTemplate(SYCLKernelInfoClassTemplate);
+    SYCLKernelInfoClassTemplate->setImplicit();
+    DC->addDecl(SYCLKernelInfoClassTemplate);
+    SemaRef.addSynthesizedTopLevelDecl(SYCLKernelInfoClassTemplate);
+  }
+  return SYCLKernelInfoClassTemplate;
+}
+
+QualType SemaSYCL::GetSYCLKernelInfoClassSpecializationType(QualType KNT) {
+  ASTContext &Ctx = getASTContext();
+
+  // Retrieve the class template for which a specialization is requested.
+  ClassTemplateDecl *KernelInfoTemplateDecl = GetSYCLKernelInfoClassTemplate();
+
+  // Build the template argument for the requested specialization.
+  TemplateArgument KNTA = TemplateArgument(KNT);
+
+  // If KNT is a dependent type, then a canonical type without an underlying
+  // type is returned. Otherwise, an explicit specialization declaration for
+  // a canonical underlying type is found or created and a canonical type
+  // returned for it.
+  QualType UnderlyingKernelInfoType;
+  if (!KNT->isDependentType()) {
+    // KNT is not a dependent type, check for a previously synthesized explicit
+    // specialization declaration.
+    CanQualType CanonicalKNT = Ctx.getCanonicalType(KNT);
+    TemplateArgument CanonicalKNTA = TemplateArgument(CanonicalKNT);
+    llvm::FoldingSetInsertToken InsertToken;
+    ClassTemplateSpecializationDecl *KernelInfoDecl =
+        KernelInfoTemplateDecl->findSpecialization(CanonicalKNTA, InsertToken);
+    if (!KernelInfoDecl) {
+      // No previous explicit specialization declaration found. Declare one,
+      // register it with the class template, and add it to the corresponding
+      // DeclContext.
+      DeclContext *DC = KernelInfoTemplateDecl->getDeclContext();
+      SourceLocation Loc;
+      KernelInfoDecl = ClassTemplateSpecializationDecl::Create(
+          Ctx, KernelInfoTemplateDecl->getTemplatedDecl()->getTagKind(), DC,
+          /*StartLoc*/ Loc, /*IdLoc*/ Loc, KernelInfoTemplateDecl,
+          CanonicalKNTA, /*StrictPackMatch*/ false, /*PrevDecl*/ nullptr);
+      KernelInfoDecl->setImplicit();
+      KernelInfoDecl->setSpecializationKind(TSK_ExplicitSpecialization);
+      KernelInfoTemplateDecl->AddSpecialization(KernelInfoDecl, InsertToken);
+      DC->addDecl(KernelInfoDecl);
+      SemaRef.addSynthesizedTopLevelDecl(KernelInfoDecl);
+    }
+
+    // Validate that a specialization that is not an explicit specialization
+    // wasn't somehow created and found.
+    assert(
+        KernelInfoDecl->isExplicitSpecialization() &&
+        "__sycl_kernel_info specialization is not an explicit specialization");
+
+    // Retrieve the canonical underlying type to use for the returned
+    // specialization type.
+    UnderlyingKernelInfoType = Ctx.getCanonicalTagType(KernelInfoDecl);
+  }
+
+  QualType KernelInfoType = Ctx.getTemplateSpecializationType(
+      ElaboratedTypeKeyword::None, TemplateName(KernelInfoTemplateDecl), KNTA,
+      /*CanonicalArgs*/ {}, UnderlyingKernelInfoType);
+
+  return KernelInfoType;
+}
+
 namespace {
+
+/// BuildSYCLKernelInfoClassSpecializationDefn builds an explicit
+/// specialization definition for the SYCL kernel info class template
+/// specialized for 'KNT'. 'KNT' cannot be a dependent type. The
+/// synthesized definition has the following structure where
+/// '<kernel-name>' represents the generated name of the offload
+/// kernel entry point function.
+///
+/// template<>
+/// struct  __sycl_kernel_info<KNT> {
+///   using kernel_name = KNT;
+///   static constexpr const char kernel_entry_point_name[] = "<kernel-name>";
+/// };
+void BuildSYCLKernelInfoClassSpecializationDefn(Sema &SemaRef, QualType KNT) {
+  assert(!KNT->isDependentType());
+
+  ASTContext &Ctx = SemaRef.getASTContext();
+
+  // Retrieve the class template to be specialized.
+  ClassTemplateDecl *KernelInfoTemplateDecl =
+      SemaRef.SYCL().GetSYCLKernelInfoClassTemplate();
+
+  // Retrieve the specialization declaration that should have already been
+  // generated and validate that it corresponds to an explicit specialization
+  // as opposed to a somehow instantiated implicit specialization.
+  TemplateArgument KNTA = TemplateArgument(KNT);
+  llvm::FoldingSetInsertToken InsertToken;
+  ClassTemplateSpecializationDecl *KernelInfoDecl =
+      KernelInfoTemplateDecl->findSpecialization(KNTA, InsertToken);
+  assert(KernelInfoDecl != nullptr &&
+         "__sycl_kernel_info specialization unexpectedly not found");
+  assert(KernelInfoDecl->getSpecializationKind() == TSK_ExplicitSpecialization);
+
+  // Start defining the specialization.
+  KernelInfoDecl->startDefinition();
+
+  // An injected class declaration would normally be declared for an explicit
+  // specialization, but isn't needed, so is skipped.
+
+  // Build the kernel_name type alias member.
+  SourceLocation Loc;
+  TypeSourceInfo *TSI = Ctx.getTrivialTypeSourceInfo(KNT, Loc);
+  IdentifierInfo &KernelNameTypeAliasID =
+      Ctx.Idents.get("kernel_name", tok::TokenKind::identifier);
+  TypeAliasDecl *KernelNameTypeAliasDecl = TypeAliasDecl::Create(
+      Ctx, KernelInfoDecl, Loc, Loc, &KernelNameTypeAliasID, TSI);
+  KernelNameTypeAliasDecl->setImplicit();
+  KernelNameTypeAliasDecl->setAccess(AS_public);
+  KernelInfoDecl->addDecl(KernelNameTypeAliasDecl);
+
+  // Build the kernel_entry_point_name static data member with its initializer.
+  const SYCLKernelInfo &SKI = Ctx.getSYCLKernelInfo(KNT);
+  const std::string &KernelName = SKI.GetKernelName();
+  QualType KernelNameCharTy = Ctx.CharTy;
+  QualType KernelNameArrayTy =
+      Ctx.getStringLiteralArrayType(KernelNameCharTy, KernelName.size());
+  IdentifierInfo &KernelEntryPointNameID =
+      Ctx.Idents.get("kernel_entry_point_name", tok::TokenKind::identifier);
+  VarDecl *KernelEntryPointNameDecl = VarDecl::Create(
+      Ctx, KernelInfoDecl, Loc, Loc, &KernelEntryPointNameID, KernelNameArrayTy,
+      Ctx.getTrivialTypeSourceInfo(KernelNameArrayTy, Loc), SC_Static);
+  Expr *KernelNameExpr =
+      StringLiteral::Create(Ctx, KernelName, StringLiteralKind::Ordinary,
+                            /*Pascal*/ false, KernelNameArrayTy, Loc);
+  KernelEntryPointNameDecl->setImplicit();
+  KernelEntryPointNameDecl->setConstexpr(true);
+  KernelEntryPointNameDecl->setImplicitlyInline();
+  KernelEntryPointNameDecl->setAccess(AS_public);
+  KernelEntryPointNameDecl->setInitStyle(VarDecl::CInit);
+  SemaRef.AddInitializerToDecl(KernelEntryPointNameDecl, KernelNameExpr,
+                               /*DirectInit*/ false);
+  KernelInfoDecl->addDecl(KernelEntryPointNameDecl);
+
+  // Complete the definition of the specialization.
+  KernelInfoDecl->completeDefinition();
+}
+
+/// BuildSYCLKernelLaunchIdExpr performs lookup for a 'sycl_kernel_launch'
+/// template with 'KIT' used as an explicit type template argument. If
+/// lookup fails, a diagnostic is issued and an error expression returned.
+/// Otherwise, an expression for the (probably unresolved) lookup result is
+/// returned. The resulting expression is intended to be passed as the
+/// 'IdExpr' argument to BuildSYCLKernelLaunchCallStmt() after the function
+/// body has been parsed.
+///
+/// 'FD' must be a function declared with a valid sycl_kernel_entry_point
+/// attribute and the current Sema context must match 'FD' so that scopes
+/// are properly in place such that lookup is performed as if from the first
+/// statement of the function body.
+///
+/// 'KIT' is the SYCL kernel info type to be used for lookup and it may
+/// be a dependent type.
+ExprResult BuildSYCLKernelLaunchIdExpr(Sema &SemaRef, FunctionDecl *FD,
+                                       QualType KIT) {
+  // The current context must be the function definition context to ensure
+  // that name lookup is performed within the correct scope.
+  assert(SemaRef.CurContext == FD && "The current declaration context does not "
+                                     "match the requested function context");
+
+  // An appropriate source location is required to emit diagnostics if
+  // lookup fails to produce an overload set. The desired location is the
+  // start of the function body, but that is not yet available since the
+  // body of the function has not yet been set when this function is called.
+  // The general location of the function is used instead.
+  SourceLocation Loc = FD->getLocation();
+
+  ASTContext &Ctx = SemaRef.getASTContext();
+  IdentifierInfo &SYCLKernelLaunchID =
+      Ctx.Idents.get("sycl_kernel_launch", tok::TokenKind::identifier);
+
+  // Establish a code synthesis context for the implicit name lookup of
+  // a template named 'sycl_kernel_launch'. In the event of an error, this
+  // ensures an appropriate diagnostic note is issued to explain why the
+  // lookup was performed.
+  Sema::CodeSynthesisContext CSC;
+  CSC.Kind = Sema::CodeSynthesisContext::SYCLKernelLaunchLookup;
+  CSC.Entity = FD;
+  Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
+
+  // Perform ordinary name lookup for a function or variable template that
+  // accepts a single type template argument.
+  LookupResult Result(SemaRef, &SYCLKernelLaunchID, Loc,
+                      Sema::LookupOrdinaryName);
+  CXXScopeSpec EmptySS;
+  if (SemaRef.LookupTemplateName(Result, SemaRef.getCurScope(), EmptySS,
+                                 /*ObjectType*/ QualType(),
+                                 /*EnteringContext*/ false,
+                                 Sema::TemplateNameIsRequired))
+    return ExprError();
+  if (Result.isAmbiguous())
+    return ExprError();
+
+  TemplateArgumentListInfo TALI{Loc, Loc};
+  TemplateArgument KITA = TemplateArgument(KIT);
+  TemplateArgumentLoc TAL =
+      SemaRef.getTrivialTemplateArgumentLoc(KITA, QualType(), Loc);
+  TALI.addArgument(TAL);
+
+  ExprResult IdExpr;
+  if (SemaRef.isPotentialImplicitMemberAccess(EmptySS, Result,
+                                              /*IsAddressOfOperand*/ false)) {
+    // The lookup result allows for a possible implicit member access that
+    // would require an implicit or explicit 'this' argument.
+    IdExpr = SemaRef.BuildPossibleImplicitMemberExpr(
+        EmptySS, SourceLocation(), Result, &TALI, SemaRef.getCurScope());
+  } else {
+    IdExpr = SemaRef.BuildTemplateIdExpr(EmptySS, SourceLocation(), Result,
+                                         /*RequiresADL*/ true, &TALI);
+  }
+
+  // The resulting expression may be invalid if, for example, 'FD' is a
+  // non-static member function and sycl_kernel_launch lookup selects a
+  // member function (which would require a 'this' argument which is
+  // not available).
+  if (IdExpr.isInvalid())
+    return ExprError();
+
+  return IdExpr;
+}
+
+// Constructs the arguments to be passed for the SYCL kernel launch call.
+// The arguments are the parameters of 'FD' passed as move-eligible xvalues.
+// Returns true on error and false otherwise.
+bool BuildSYCLKernelLaunchCallArgs(Sema &SemaRef, FunctionDecl *FD,
+                                   SmallVectorImpl<Expr *> &Args,
+                                   SourceLocation Loc) {
+  // The current context must be the function definition context to ensure
+  // that parameter references occur within the correct scope.
+  assert(SemaRef.CurContext == FD && "The current declaration context does not "
+                                     "match the requested function context");
+
+  // Forward all parameters of 'FD' to the SYCL kernel launch function as if
+  // by std::move().
+  for (ParmVarDecl *PVD : FD->parameters()) {
+    QualType ParamType = PVD->getOriginalType().getNonReferenceType();
+    ExprResult E = SemaRef.BuildDeclRefExpr(PVD, ParamType, VK_LValue, Loc);
+    if (E.isInvalid())
+      return true;
+    if (!PVD->getType()->isLValueReferenceType())
+      E = ImplicitCastExpr::Create(SemaRef.Context, E.get()->getType(), CK_NoOp,
+                                   E.get(), nullptr, VK_XValue,
+                                   FPOptionsOverride());
+    if (E.isInvalid())
+      return true;
+    Args.push_back(E.get());
+  }
+
+  return false;
+}
+
+// Constructs the SYCL kernel launch call.
+StmtResult BuildSYCLKernelLaunchCallStmt(Sema &SemaRef, FunctionDecl *FD,
+                                         Expr *IdExpr, SourceLocation Loc) {
+  SmallVector<Stmt *> Stmts;
+  // IdExpr may be null if name lookup failed.
+  if (IdExpr) {
+    llvm::SmallVector<Expr *, 12> Args;
+
+    // Establish a code synthesis context for construction of the arguments
+    // for the implicit call to 'sycl_kernel_launch'.
+    {
+      Sema::CodeSynthesisContext CSC;
+      CSC.Kind = Sema::CodeSynthesisContext::SYCLKernelLaunchLookup;
+      CSC.Entity = FD;
+      Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
+
+      if (BuildSYCLKernelLaunchCallArgs(SemaRef, FD, Args, Loc))
+        return StmtError();
+    }
+
+    // Establish a code synthesis context for the implicit call to
+    // 'sycl_kernel_launch'.
+    {
+      Sema::CodeSynthesisContext CSC;
+      CSC.Kind = Sema::CodeSynthesisContext::SYCLKernelLaunchOverloadResolution;
+      CSC.Entity = FD;
+      CSC.CallArgs = Args.data();
+      CSC.NumCallArgs = Args.size();
+      Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
+
+      ExprResult LaunchResult =
+          SemaRef.BuildCallExpr(SemaRef.getCurScope(), IdExpr, Loc, Args, Loc);
+      if (LaunchResult.isInvalid())
+        return StmtError();
+
+      Stmts.push_back(SemaRef.MaybeCreateExprWithCleanups(LaunchResult).get());
+    }
+  }
+
+  return CompoundStmt::Create(SemaRef.getASTContext(), Stmts,
+                              FPOptionsOverride(), Loc, Loc);
+}
 
 // The body of a function declared with the [[sycl_kernel_entry_point]]
 // attribute is cloned and transformed to substitute references to the original
@@ -399,9 +779,10 @@ class OutlinedFunctionDeclBodyInstantiator
 public:
   using ParmDeclMap = llvm::DenseMap<ParmVarDecl *, VarDecl *>;
 
-  OutlinedFunctionDeclBodyInstantiator(Sema &S, ParmDeclMap &M)
+  OutlinedFunctionDeclBodyInstantiator(Sema &S, ParmDeclMap &M,
+                                       FunctionDecl *FD)
       : TreeTransform<OutlinedFunctionDeclBodyInstantiator>(S), SemaRef(S),
-        MapRef(M) {}
+        MapRef(M), FD(FD) {}
 
   // A new set of AST nodes is always required.
   bool AlwaysRebuild() { return true; }
@@ -413,10 +794,10 @@ public:
       ParmDeclMap::iterator I = MapRef.find(PVD);
       if (I != MapRef.end()) {
         VarDecl *VD = I->second;
-        assert(SemaRef.getASTContext().hasSameUnqualifiedType(PVD->getType(),
-                                                              VD->getType()));
-        assert(!VD->getType().isMoreQualifiedThan(PVD->getType(),
-                                                  SemaRef.getASTContext()));
+        assert(SemaRef.getASTContext().hasSameUnqualifiedType(
+            PVD->getType().getNonReferenceType(), VD->getType()));
+        assert(!VD->getType().isMoreQualifiedThan(
+            PVD->getType().getNonReferenceType(), SemaRef.getASTContext()));
         VD->setIsUsed();
         return DeclRefExpr::Create(
             SemaRef.getASTContext(), DRE->getQualifierLoc(),
@@ -427,18 +808,182 @@ public:
     return DRE;
   }
 
+  // Diagnose CXXThisExpr in a potentially evaluated expression.
+  ExprResult TransformCXXThisExpr(CXXThisExpr *CTE) {
+    if (SemaRef.currentEvaluationContext().isPotentiallyEvaluated()) {
+      SemaRef.Diag(CTE->getExprLoc(), diag::err_sycl_entry_point_invalid_this)
+          << (CTE->isImplicitCXXThis() ? /* implicit */ 1 : /* empty */ 0)
+          << FD->getAttr<SYCLKernelEntryPointAttr>();
+    }
+    return CTE;
+  }
+
 private:
   Sema &SemaRef;
   ParmDeclMap &MapRef;
+  FunctionDecl *FD;
 };
 
-} // unnamed namespace
+OutlinedFunctionDecl *BuildSYCLKernelEntryPointOutline(Sema &SemaRef,
+                                                       FunctionDecl *FD,
+                                                       CompoundStmt *Body) {
+  using ParmDeclMap = OutlinedFunctionDeclBodyInstantiator::ParmDeclMap;
+  ParmDeclMap ParmMap;
 
-StmtResult SemaSYCL::BuildSYCLKernelCallStmt(FunctionDecl *FD,
-                                             CompoundStmt *Body) {
+  OutlinedFunctionDecl *OFD = OutlinedFunctionDecl::Create(
+      SemaRef.getASTContext(), FD, FD->getNumParams());
+  unsigned i = 0;
+  for (ParmVarDecl *PVD : FD->parameters()) {
+    ImplicitParamDecl *IPD = ImplicitParamDecl::Create(
+        SemaRef.getASTContext(), OFD, SourceLocation(), PVD->getIdentifier(),
+        PVD->getType().getNonReferenceType(), ImplicitParamKind::Other);
+    OFD->setParam(i, IPD);
+    ParmMap[PVD] = IPD;
+    ++i;
+  }
+
+  OutlinedFunctionDeclBodyInstantiator OFDBodyInstantiator(SemaRef, ParmMap,
+                                                           FD);
+  Stmt *OFDBody = OFDBodyInstantiator.TransformStmt(Body).get();
+  OFD->setBody(OFDBody);
+  OFD->setNothrow();
+
+  return OFD;
+}
+
+class KernelParamsChecker : public ConstSubobjectVisitor<KernelParamsChecker> {
+  SemaSYCL &SemaSYCLRef;
+  bool IsValid = true;
+  using ObjectAccess =
+      llvm::PointerUnion<const ParmVarDecl *, const CXXBaseSpecifier *,
+                         const FieldDecl *>;
+  SmallVector<ObjectAccess, 4> ObjectAccessPath;
+
+  void emitObjectAccessPathNotes() {
+    for (auto Parent : llvm::reverse(ObjectAccessPath)) {
+      if (auto *FD = dyn_cast<const FieldDecl *>(Parent)) {
+        const CXXRecordDecl *ParentRD = cast<CXXRecordDecl>(FD->getParent());
+        if (ParentRD->isLambda()) {
+          SemaSYCLRef.Diag(ParentRD->getLocation(), diag::note_within_capture)
+              << ParentRD->getCapture(FD->getFieldIndex())->getCapturedVar();
+        } else {
+          SemaSYCLRef.Diag(ParentRD->getLocation(),
+                           diag::note_within_field_of_type)
+              << ParentRD;
+        }
+      } else if (auto *BS = dyn_cast<const CXXBaseSpecifier *>(Parent)) {
+        CXXRecordDecl *RD = BS->getType()->getAsCXXRecordDecl();
+        assert(RD);
+        SemaSYCLRef.Diag(BS->getBeginLoc(), diag::note_within_base_of_type)
+            << RD;
+      } else {
+        auto *Param = cast<const ParmVarDecl *>(Parent);
+        SemaSYCLRef.Diag(Param->getBeginLoc(), diag::note_within_param_of_type)
+            << Param << Param->getType();
+      }
+    }
+  }
+
+public:
+  KernelParamsChecker(SemaSYCL &SR, SourceLocation Loc)
+      : ConstSubobjectVisitor<KernelParamsChecker>(SR.getASTContext()),
+        SemaSYCLRef(SR) {}
+
+  void checkParameter(const ParmVarDecl *PVD) {
+    QualType ParamTy = PVD->getType();
+    if (PVD->isInvalidDecl() ||
+        (ParamTy->isReferenceType() &&
+         SemaSYCLRef.SemaRef.RequireCompleteType(
+             PVD->getLocation(), ParamTy.getNonReferenceType(),
+             diag::err_typecheck_decl_incomplete_type))) {
+      IsValid = false;
+      return;
+    }
+
+    ObjectAccessPath.push_back(PVD);
+    // Check the immediate type of the parameter.
+    if (checkType(ParamTy)) {
+      // If type checking wasn't short circuited, visit subobjects to check
+      // them.
+      visit(ParamTy);
+    }
+    ObjectAccessPath.pop_back();
+    assert(ObjectAccessPath.empty());
+  }
+
+  bool visitBaseSpecifierPre(const CXXBaseSpecifier *BS) {
+    ObjectAccessPath.push_back(BS);
+    return checkType(BS->getType());
+  }
+
+  bool visitFieldDeclPre(const FieldDecl *FD) {
+    ObjectAccessPath.push_back(FD);
+    return checkType(FD->getType());
+  }
+
+  // Returns true if subobjects should be visited and false otherwise.
+  bool checkType(QualType Ty) {
+    if (Ty->isReferenceType()) {
+      auto DirectParent = ObjectAccessPath.back();
+      // Reference cannot be a base, so just assume we came via a FieldDecl.
+      if (isa<const ParmVarDecl *>(DirectParent)) {
+        // If reference is a kernel parameter, there is nothing to do. We allow
+        // references in direct kernel parameters for better performance of the
+        // host code and we eliminate them when building actual kernel.
+        return true;
+      }
+
+      auto *DirectFieldParent = cast<const FieldDecl *>(DirectParent);
+      SemaSYCLRef.Diag(DirectFieldParent->getLocation(),
+                       diag::err_bad_kernel_param_type)
+          << DirectFieldParent->getType();
+      emitObjectAccessPathNotes();
+
+      // Don't visit the type of the reference since any further invalid
+      // kernel parameter types contained within the referenced type
+      // might not be relevant once the programmer addresses the
+      // invalid use of a reference.
+      IsValid = false;
+      return false;
+    }
+    return true;
+  }
+
+  void visitFieldDeclPost(const FieldDecl *FD) { ObjectAccessPath.pop_back(); }
+  void visitBaseSpecifierPost(const CXXBaseSpecifier *BS) {
+    ObjectAccessPath.pop_back();
+  }
+
+  bool isInvalid() { return !IsValid; }
+};
+
+bool verifyKernelParams(FunctionDecl *FD, SemaSYCL &SemaSYCLRef) {
+  KernelParamsChecker KAC(SemaSYCLRef, FD->getLocation());
+  for (auto Param : FD->parameters())
+    KAC.checkParameter(Param);
+  return KAC.isInvalid();
+}
+
+/// BuildResolvedSYCLKernelCallStmt builds a SYCLKernelCallStmt to serve as
+/// the body of 'FD'. If construction fails, a diagnostic is issued and an
+/// error statement is returned.
+///
+/// 'FD' must be a function declared with a valid sycl_kernel_entry_point
+/// attribute and must not have had its body assigned yet.
+///
+/// 'Body' is the parsed compound statement body of 'FD' to be wrapped by
+/// the new SYCLKernelCallStmt.
+///
+/// 'ASTFragments' contains the AST fragments previously returned by a call
+/// to BuildSYCLKernelCallStmtASTFragments() for 'FD'.
+StmtResult BuildResolvedSYCLKernelCallStmt(
+    Sema &SemaRef, FunctionDecl *FD, CompoundStmt *Body,
+    const SemaSYCL::SYCLKernelCallStmtASTFragments &ASTFragments) {
   assert(!FD->isInvalidDecl());
   assert(!FD->isTemplated());
   assert(FD->hasPrototype());
+
+  ASTContext &Ctx = SemaRef.getASTContext();
 
   const auto *SKEPAttr = FD->getAttr<SYCLKernelEntryPointAttr>();
   assert(SKEPAttr && "Missing sycl_kernel_entry_point attribute");
@@ -447,33 +992,86 @@ StmtResult SemaSYCL::BuildSYCLKernelCallStmt(FunctionDecl *FD,
 
   // Ensure that the kernel name was previously registered and that the
   // stored declaration matches.
-  const SYCLKernelInfo &SKI =
-      getASTContext().getSYCLKernelInfo(SKEPAttr->getKernelName());
+  const SYCLKernelInfo &SKI = Ctx.getSYCLKernelInfo(SKEPAttr->getKernelName());
   assert(declaresSameEntity(SKI.getKernelEntryPointDecl(), FD) &&
          "SYCL kernel name conflict");
-  (void)SKI;
 
-  using ParmDeclMap = OutlinedFunctionDeclBodyInstantiator::ParmDeclMap;
-  ParmDeclMap ParmMap;
+  if (verifyKernelParams(FD, SemaRef.SYCL()))
+    return StmtError();
 
-  assert(SemaRef.CurContext == FD);
+  // Inject an explicit specialization definition for a specialization
+  // of __sycl_kernel_info parameterized by the kernel name type.
+  BuildSYCLKernelInfoClassSpecializationDefn(SemaRef, SKI.getKernelNameType());
+
+  // Build the outline of the synthesized device entry point function.
   OutlinedFunctionDecl *OFD =
-      OutlinedFunctionDecl::Create(getASTContext(), FD, FD->getNumParams());
-  unsigned i = 0;
-  for (ParmVarDecl *PVD : FD->parameters()) {
-    ImplicitParamDecl *IPD = ImplicitParamDecl::Create(
-        getASTContext(), OFD, SourceLocation(), PVD->getIdentifier(),
-        PVD->getType(), ImplicitParamKind::Other);
-    OFD->setParam(i, IPD);
-    ParmMap[PVD] = IPD;
-    ++i;
-  }
+      BuildSYCLKernelEntryPointOutline(SemaRef, FD, Body);
+  assert(OFD);
 
-  OutlinedFunctionDeclBodyInstantiator OFDBodyInstantiator(SemaRef, ParmMap);
-  Stmt *OFDBody = OFDBodyInstantiator.TransformStmt(Body).get();
-  OFD->setBody(OFDBody);
-  OFD->setNothrow();
-  Stmt *NewBody = new (getASTContext()) SYCLKernelCallStmt(Body, OFD);
+  // Build the host kernel launch statement. An appropriate source location
+  // is required to emit diagnostics.
+  SourceLocation Loc = Body->getLBracLoc();
+  StmtResult LaunchResult = BuildSYCLKernelLaunchCallStmt(
+      SemaRef, FD, ASTFragments.KernelLaunchIdExpr, Loc);
+  if (LaunchResult.isInvalid())
+    return StmtError();
+
+  Stmt *NewBody = new (Ctx) SYCLKernelCallStmt(Body, LaunchResult.get(), OFD);
 
   return NewBody;
+}
+
+/// BuildUnresolvedSYCLKernelCallStmt constructs a UnresolvedSYCLKernelCallStmt
+/// to serve as the body of a function in a dependent context.
+///
+/// 'Body' is the parsed compound statement body to be wrapped by the new
+/// UnresolvedSYCLKernelCallStmt.
+///
+/// 'ASTFragments' contains the AST fragments previously returned by a call
+/// to BuildSYCLKernelCallStmtASTFragments() for the function.
+StmtResult BuildUnresolvedSYCLKernelCallStmt(
+    Sema &SemaRef, CompoundStmt *Body,
+    const SemaSYCL::SYCLKernelCallStmtASTFragments &ASTFragments) {
+  return UnresolvedSYCLKernelCallStmt::Create(SemaRef.getASTContext(), Body,
+                                              ASTFragments.KernelLaunchIdExpr);
+}
+
+} // unnamed namespace
+
+std::optional<SemaSYCL::SYCLKernelCallStmtASTFragments>
+SemaSYCL::BuildSYCLKernelCallStmtASTFragments(FunctionDecl *FD) {
+  const auto *SKEPAttr = FD->getAttr<SYCLKernelEntryPointAttr>();
+  assert(SKEPAttr && "FD doesn't have a sycl_kernel_entry_point attribute");
+  assert(!SKEPAttr->isInvalidAttr() &&
+         "FD has an invalid sycl_kernel_entry_point attribute");
+  QualType KernelName = SKEPAttr->getKernelName();
+
+  // Retrieve or build the kernel info class template specialization type
+  // needed for lookup of SYCL runtime declared templates.
+  QualType KernelInfoType =
+      GetSYCLKernelInfoClassSpecializationType(KernelName);
+  assert(!KernelInfoType.isNull());
+
+  // Perform lookup for the sycl_kernel_launch template.
+  ExprResult KernelLaunchIdER =
+      BuildSYCLKernelLaunchIdExpr(SemaRef, FD, KernelInfoType);
+  if (KernelLaunchIdER.isInvalid())
+    return {};
+
+  return SemaSYCL::SYCLKernelCallStmtASTFragments{KernelLaunchIdER.get()};
+}
+
+StmtResult SemaSYCL::BuildSYCLKernelCallStmt(
+    FunctionDecl *FD, CompoundStmt *Body,
+    const SemaSYCL::SYCLKernelCallStmtASTFragments &ASTFragments) {
+  // The current context must be the function definition context to ensure
+  // that name lookup and parameter and local variable creation are performed
+  // within the correct scope.
+  assert(SemaRef.CurContext == FD && "The current declaration context does not "
+                                     "match the requested function context");
+
+  if (FD->isTemplated())
+    return BuildUnresolvedSYCLKernelCallStmt(SemaRef, Body, ASTFragments);
+  else
+    return BuildResolvedSYCLKernelCallStmt(SemaRef, FD, Body, ASTFragments);
 }

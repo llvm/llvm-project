@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/IPO/EmbedBitcodePass.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/Bitcode/BitcodeWriterPass.h"
 #include "llvm/IR/PassManager.h"
@@ -22,14 +23,29 @@
 
 using namespace llvm;
 
+void EmbedBitcodePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<EmbedBitcodePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (!IsThinLTO && !EmitLTOSummary)
+    return;
+  ListSeparator LS(";");
+  OS << '<';
+  if (IsThinLTO)
+    OS << LS << "thinlto";
+  if (EmitLTOSummary)
+    OS << LS << "emit-summary";
+  OS << '>';
+}
+
 PreservedAnalyses EmbedBitcodePass::run(Module &M, ModuleAnalysisManager &AM) {
   if (M.getGlobalVariable("llvm.embedded.module", /*AllowInternal=*/true))
     reportFatalUsageError("Can only embed the module once");
 
   Triple T(M.getTargetTriple());
-  if (T.getObjectFormat() != Triple::ELF)
-    reportFatalUsageError(
-        "EmbedBitcode pass currently only supports ELF object format");
+  if (T.getObjectFormat() != Triple::ELF && T.getObjectFormat() != Triple::COFF)
+    reportFatalUsageError("EmbedBitcode pass currently only supports COFF and "
+                          "ELF object formats");
 
   std::string Data;
   raw_string_ostream OS(Data);

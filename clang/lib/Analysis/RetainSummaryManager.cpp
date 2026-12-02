@@ -120,13 +120,13 @@ RetainSummaryManager::getPersistentSummary(const RetainSummary &OldSumm) {
     ::llvm::FoldingSetNodeID ID;
     OldSumm.Profile(ID);
 
-    void *Pos;
-    CachedSummaryNode *N = SimpleSummaries.FindNodeOrInsertPos(ID, Pos);
+    llvm::FoldingSetInsertToken InsertToken;
+    CachedSummaryNode *N = SimpleSummaries.lookup(ID, InsertToken);
 
     if (!N) {
       N = (CachedSummaryNode *) BPAlloc.Allocate<CachedSummaryNode>();
       new (N) CachedSummaryNode(OldSumm);
-      SimpleSummaries.InsertNode(N, Pos);
+      SimpleSummaries.insert(N, InsertToken);
     }
 
     return &N->getValue();
@@ -151,8 +151,8 @@ static bool isExactClass(const Decl *D, StringRef ClassName) {
   return !(match(sameClassM, *D, D->getASTContext()).empty());
 }
 
-static bool isOSObjectSubclass(const Decl *D) {
-  return D && isSubclass(D, "OSMetaClassBase") &&
+bool RetainSummaryManager::isOSObjectSubclass(const Decl *D) const {
+  return MayHaveOSObjects && D && isSubclass(D, "OSMetaClassBase") &&
          !isExactClass(D, "OSMetaClass");
 }
 
@@ -166,13 +166,18 @@ static bool isOSObjectThisCast(StringRef S) {
   return S == "metaCast";
 }
 
-
-static bool isOSObjectPtr(QualType QT) {
+bool RetainSummaryManager::isOSObjectPtr(QualType QT) const {
   return isOSObjectSubclass(QT->getPointeeCXXRecordDecl());
 }
 
-static bool isISLObjectRef(QualType Ty) {
-  return StringRef(Ty.getAsString()).starts_with("isl_");
+bool RetainSummaryManager::isISLObjectRef(QualType Ty) const {
+  return MayHaveISLTypes && StringRef(Ty.getAsString()).starts_with("isl_");
+}
+
+bool RetainSummaryManager::hasISLIdentifiers(const IdentifierTable &Idents) {
+  return llvm::any_of(Idents, [](const auto &Entry) {
+    return Entry.getKey().starts_with("isl_");
+  });
 }
 
 static bool isOSIteratorSubclass(const Decl *D) {
@@ -208,7 +213,7 @@ static bool isMakeCollectable(StringRef FName) {
 
 /// A function is OSObject related if it is declared on a subclass
 /// of OSObject, or any of the parameters is a subclass of an OSObject.
-static bool isOSObjectRelated(const CXXMethodDecl *MD) {
+bool RetainSummaryManager::isOSObjectRelated(const CXXMethodDecl *MD) const {
   if (isOSObjectSubclass(MD->getParent()))
     return true;
 
@@ -474,14 +479,13 @@ const RetainSummary *RetainSummaryManager::getSummaryForObjCOrCFObject(
       // "AppendValue", or "SetAttribute", then we assume that arguments may
       // "escape."  This means that something else holds on to the object,
       // allowing it be used even after its local retain count drops to 0.
-      ArgEffectKind E =
-          (StrInStrNoCase(FName, "InsertValue") != StringRef::npos ||
-           StrInStrNoCase(FName, "AddValue") != StringRef::npos ||
-           StrInStrNoCase(FName, "SetValue") != StringRef::npos ||
-           StrInStrNoCase(FName, "AppendValue") != StringRef::npos ||
-           StrInStrNoCase(FName, "SetAttribute") != StringRef::npos)
-              ? MayEscape
-              : DoNothing;
+      ArgEffectKind E = (FName.contains_insensitive("InsertValue") ||
+                         FName.contains_insensitive("AddValue") ||
+                         FName.contains_insensitive("SetValue") ||
+                         FName.contains_insensitive("AppendValue") ||
+                         FName.contains_insensitive("SetAttribute"))
+                            ? MayEscape
+                            : DoNothing;
 
       return getPersistentSummary(RetEffect::MakeNoRet(), ScratchArgs,
                                   ArgEffect(DoNothing), ArgEffect(E, ObjKind::CF));

@@ -32,7 +32,6 @@
 #include <cstdint>
 
 namespace lldb_private {
-class ConstString;
 class FileSpecList;
 class Function;
 class Log;
@@ -68,11 +67,44 @@ static constexpr OptionEnumValueElement g_auto_download_enum_values[] = {
     },
 };
 
+static constexpr OptionEnumValueElement g_shared_cache_use_enum_values[] = {
+    {
+        lldb::eSymbolSharedCacheUseHostLLDBMemory,
+        "host-lldb-memory",
+        "Get binaries from the host lldb in-memory shared cache.",
+    },
+    {
+        lldb::eSymbolSharedCacheUseHostSharedCache,
+        "host-shared-cache",
+        "Get binaries from the host shared cache.",
+    },
+    {
+        lldb::eSymbolSharedCacheUseHostAndInferiorSharedCache,
+        "host-and-inferior-shared-cache",
+        "Get binaries from the host and inferior's shared caches.",
+    },
+    {
+        lldb::eSymbolSharedCacheUseInferiorSharedCacheOnly,
+        "inferior-shared-cache-only",
+        "Get binaries from inferior's shared cache only.",
+    },
+};
+
 class ModuleListProperties : public Properties {
   mutable llvm::sys::RWMutex m_symlink_paths_mutex;
   PathMappingList m_symlink_paths;
+  /// The "symbols.lldb-index-cache" settings.
+  lldb::OptionValuePropertiesSP m_index_cache_sp;
+  /// The "symbols.lldb-index-cache.type" settings.
+  lldb::OptionValuePropertiesSP m_index_cache_type_sp;
+
+  lldb::OptionValuePropertiesSP m_experimental_properties_sp;
 
   void UpdateSymlinkMappings();
+
+  /// Make the deprecated "symbols.*lldb-index-cache*" settings set their
+  /// replacements in "symbols.lldb-index-cache".
+  void ForwardDeprecatedIndexCacheSettings();
 
 public:
   ModuleListProperties();
@@ -81,18 +113,20 @@ public:
   bool SetClangModulesCachePath(const FileSpec &path);
   bool GetEnableExternalLookup() const;
   bool SetEnableExternalLookup(bool new_value);
-  bool GetEnableLLDBIndexCache() const;
-  bool SetEnableLLDBIndexCache(bool new_value);
+  bool GetEnableTypeSystemClike() const;
+  bool SetEnableTypeSystemClike(bool new_value);
+  lldb::SymbolSharedCacheUse GetSharedCacheBinaryLoading() const;
+  bool GetLLDBIndexCacheForceDisable() const;
+  bool GetLLDBIndexCacheTypeSymtab() const;
+  bool GetLLDBIndexCacheTypeDwarfIndex() const;
+  bool GetLLDBIndexCacheTypeMemoryModuleSymtab() const;
   uint64_t GetLLDBIndexCacheMaxByteSize();
   uint64_t GetLLDBIndexCacheMaxPercent();
   uint64_t GetLLDBIndexCacheExpirationDays();
   FileSpec GetLLDBIndexCachePath() const;
-  bool SetLLDBIndexCachePath(const FileSpec &path);
-
-  bool GetLoadSymbolOnDemand();
-
+  bool GetLoadSymbolOnDemand() const;
+  uint64_t GetDemangledNameInfoCacheSize() const;
   lldb::SymbolDownload GetSymbolAutoDownload() const;
-
   PathMappingList GetSymlinkMappings() const;
 };
 
@@ -284,12 +318,13 @@ public:
   void FindCompileUnits(const FileSpec &path, SymbolContextList &sc_list) const;
 
   /// \see Module::FindFunctions ()
-  void FindFunctions(ConstString name, lldb::FunctionNameType name_type_mask,
+  void FindFunctions(llvm::StringRef name,
+                     lldb::FunctionNameType name_type_mask,
                      const ModuleFunctionSearchOptions &options,
                      SymbolContextList &sc_list) const;
 
   /// \see Module::FindFunctionSymbols ()
-  void FindFunctionSymbols(ConstString name,
+  void FindFunctionSymbols(llvm::StringRef name,
                            lldb::FunctionNameType name_type_mask,
                            SymbolContextList &sc_list);
 
@@ -310,7 +345,7 @@ public:
   ///
   /// \param[in] variable_list
   ///     A list of variables that gets the matches appended to.
-  void FindGlobalVariables(ConstString name, size_t max_matches,
+  void FindGlobalVariables(llvm::StringRef name, size_t max_matches,
                            VariableList &variable_list) const;
 
   /// Find global and static variables by regular expression.
@@ -363,7 +398,7 @@ public:
   /// Finds the first module whose file specification matches \a module_spec.
   lldb::ModuleSP FindFirstModule(const ModuleSpec &module_spec) const;
 
-  void FindSymbolsWithNameAndType(ConstString name,
+  void FindSymbolsWithNameAndType(llvm::StringRef name,
                                   lldb::SymbolType symbol_type,
                                   SymbolContextList &sc_list) const;
 
@@ -467,7 +502,6 @@ public:
   bool IsEmpty() const { return !GetSize(); }
 
   bool LoadScriptingResourcesInTarget(Target *target, std::list<Status> &errors,
-                                      Stream &feedback_stream,
                                       bool continue_on_error = true);
 
   static ModuleListProperties &GetGlobalModuleListProperties();
@@ -476,9 +510,9 @@ public:
 
   static Status
   GetSharedModule(const ModuleSpec &module_spec, lldb::ModuleSP &module_sp,
-                  const FileSpecList *module_search_paths_ptr,
                   llvm::SmallVectorImpl<lldb::ModuleSP> *old_modules,
-                  bool *did_create_ptr, bool always_create = false);
+                  bool *did_create_ptr, bool invoke_locate_callback = true,
+                  bool invoke_symbol_locators = true);
 
   static bool RemoveSharedModule(lldb::ModuleSP &module_sp);
 
@@ -511,6 +545,12 @@ public:
   /// Atomically swaps the contents of this module list with \a other.
   void Swap(ModuleList &other);
 
+  /// For each module in this ModuleList, preload its symbols.
+  ///
+  /// \param[in] parallelize
+  ///     If true, all modules will be preloaded in parallel.
+  void PreloadSymbols(bool parallelize) const;
+
 protected:
   // Class typedefs.
   typedef std::vector<lldb::ModuleSP>
@@ -533,6 +573,11 @@ protected:
 
   /// An orphaned module that lives only in the ModuleList has a count of 1.
   static constexpr long kUseCountModuleListOrphaned = 1;
+
+private:
+  static bool LoadScriptingResourceInTargetForModule(Module &module,
+                                                     Target &target,
+                                                     Status &error);
 
 public:
   typedef LockingAdaptedIterable<std::recursive_mutex, collection>

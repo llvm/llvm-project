@@ -188,6 +188,11 @@ createLocalCompileCallbackManager(const Triple &T, ExecutionSession &ES,
       return CCMgrT::Create(ES, ErrorHandlerAddress);
     }
 
+    case Triple::systemz: {
+      typedef orc::LocalJITCompileCallbackManager<orc::OrcSystemZ> CCMgrT;
+      return CCMgrT::Create(ES, ErrorHandlerAddress);
+    }
+
     case Triple::x86_64: {
       if (T.getOS() == Triple::OSType::Win32) {
         typedef orc::LocalJITCompileCallbackManager<orc::OrcX86_64_Win32> CCMgrT;
@@ -252,6 +257,12 @@ createLocalIndirectStubsManagerBuilder(const Triple &T) {
       return []() {
         return std::make_unique<
             orc::LocalIndirectStubsManager<orc::OrcRiscv64>>();
+      };
+
+    case Triple::systemz:
+      return []() {
+        return std::make_unique<
+            orc::LocalIndirectStubsManager<orc::OrcSystemZ>>();
       };
 
     case Triple::x86_64:
@@ -339,8 +350,7 @@ std::vector<GlobalValue *> SymbolLinkagePromoter::operator()(Module &M) {
 Function* cloneFunctionDecl(Module &Dst, const Function &F,
                             ValueToValueMapTy *VMap) {
   Function *NewF =
-    Function::Create(cast<FunctionType>(F.getValueType()),
-                     F.getLinkage(), F.getName(), &Dst);
+      Function::Create(F.getFunctionType(), F.getLinkage(), F.getName(), &Dst);
   NewF->copyAttributesFrom(&F);
 
   if (VMap) {

@@ -335,6 +335,22 @@ Error CVSymbolDumperImpl::visitKnownRecord(
 }
 
 Error CVSymbolDumperImpl::visitKnownRecord(
+    CVSymbol &CVR, DefRangeRegisterRelIndirSym &DefRangeRegisterRelIndir) {
+  W.printEnum("BaseRegister", uint16_t(DefRangeRegisterRelIndir.Hdr.Register),
+              getRegisterNames(CompilationCPUType));
+  W.printBoolean("HasSpilledUDTMember",
+                 DefRangeRegisterRelIndir.hasSpilledUDTMember());
+  W.printNumber("OffsetInParent", DefRangeRegisterRelIndir.offsetInParent());
+  W.printNumber("BasePointerOffset",
+                DefRangeRegisterRelIndir.Hdr.BasePointerOffset);
+  W.printNumber("OffsetInUDT", DefRangeRegisterRelIndir.Hdr.OffsetInUdt);
+  printLocalVariableAddrRange(DefRangeRegisterRelIndir.Range,
+                              DefRangeRegisterRelIndir.getRelocationOffset());
+  printLocalVariableAddrGap(DefRangeRegisterRelIndir.Gaps);
+  return Error::success();
+}
+
+Error CVSymbolDumperImpl::visitKnownRecord(
     CVSymbol &CVR, DefRangeRegisterSym &DefRangeRegister) {
   W.printEnum("Register", uint16_t(DefRangeRegister.Hdr.Register),
               getRegisterNames(CompilationCPUType));
@@ -427,6 +443,9 @@ Error CVSymbolDumperImpl::visitKnownRecord(CVSymbol &CVR,
   W.printEnum("ParamFramePtrReg",
               uint16_t(FrameProc.getParamFramePtrReg(CompilationCPUType)),
               getRegisterNames(CompilationCPUType));
+  CoroutineKind CoroKind = FrameProc.getCoroutineKind();
+  if (CoroKind != CoroutineKind::None)
+    W.printEnum("CoroutineKind", uint16_t(CoroKind), getCoroutineKindNames());
   return Error::success();
 }
 
@@ -621,6 +640,17 @@ Error CVSymbolDumperImpl::visitKnownRecord(CVSymbol &CVR,
 }
 
 Error CVSymbolDumperImpl::visitKnownRecord(CVSymbol &CVR,
+                                           RegRelativeIndirSym &RegRelIndir) {
+  W.printHex("Offset", RegRelIndir.Offset);
+  printTypeIndex("Type", RegRelIndir.Type);
+  W.printEnum("Register", uint16_t(RegRelIndir.Register),
+              getRegisterNames(CompilationCPUType));
+  W.printHex("OffsetInUdt", RegRelIndir.OffsetInUdt);
+  W.printString("VarName", RegRelIndir.Name);
+  return Error::success();
+}
+
+Error CVSymbolDumperImpl::visitKnownRecord(CVSymbol &CVR,
                                            ThreadLocalDataSym &Data) {
   StringRef LinkageName;
   if (ObjDelegate) {
@@ -676,6 +706,16 @@ Error CVSymbolDumperImpl::visitKnownRecord(CVSymbol &CVR,
                                            HotPatchFuncSym &HotPatchFunc) {
   printTypeIndex("Function", HotPatchFunc.Function);
   W.printString("Name", HotPatchFunc.Name);
+  return Error::success();
+}
+
+Error CVSymbolDumperImpl::visitKnownRecord(CVSymbol &CVR,
+                                           AssociationSym &Assoc) {
+  W.printEnum("AssociationKind", static_cast<uint16_t>(Assoc.AssocKind),
+              getAssociationKindNames());
+  W.printHex("Offset", Assoc.CodeOffset);
+  W.printHex("Segment", Assoc.Segment);
+
   return Error::success();
 }
 

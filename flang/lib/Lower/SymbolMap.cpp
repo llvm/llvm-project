@@ -12,9 +12,7 @@
 
 #include "flang/Lower/SymbolMap.h"
 #include "flang/Optimizer/Builder/Todo.h"
-#include "mlir/IR/BuiltinTypes.h"
 #include "llvm/Support/Debug.h"
-#include <optional>
 
 #define DEBUG_TYPE "flang-lower-symbol-map"
 
@@ -35,8 +33,21 @@ void Fortran::lower::SymMap::addSymbol(Fortran::semantics::SymbolRef sym,
 
 Fortran::lower::SymbolBox
 Fortran::lower::SymMap::lookupSymbol(Fortran::semantics::SymbolRef symRef) {
-  auto *sym = symRef->HasLocalLocality() ? &*symRef : &symRef->GetUltimate();
+  auto *sym = &getKey(symRef);
   for (auto jmap = symbolMapStack.rbegin(), jend = symbolMapStack.rend();
+       jmap != jend; ++jmap) {
+    auto iter = jmap->find(sym);
+    if (iter != jmap->end())
+      return iter->second;
+  }
+  return SymbolBox::None{};
+}
+
+Fortran::lower::SymbolBox Fortran::lower::SymMap::lookupDeviceSymbol(
+    Fortran::semantics::SymbolRef symRef) {
+  auto *sym = &getKey(symRef);
+  for (auto jmap = deviceSymbolMapStack.rbegin(),
+            jend = deviceSymbolMapStack.rend();
        jmap != jend; ++jmap) {
     auto iter = jmap->find(sym);
     if (iter != jmap->end())
@@ -57,7 +68,7 @@ Fortran::lower::SymMap::lookupSymbolByName(llvm::StringRef symName) {
 
 Fortran::lower::SymbolBox Fortran::lower::SymMap::shallowLookupSymbol(
     Fortran::semantics::SymbolRef symRef) {
-  auto *sym = symRef->HasLocalLocality() ? &*symRef : &symRef->GetUltimate();
+  auto *sym = &getKey(symRef);
   auto &map = symbolMapStack.back();
   auto iter = map.find(sym);
   if (iter != map.end())
@@ -70,7 +81,7 @@ Fortran::lower::SymbolBox Fortran::lower::SymMap::shallowLookupSymbol(
 /// host-association in OpenMP code.
 Fortran::lower::SymbolBox Fortran::lower::SymMap::lookupOneLevelUpSymbol(
     Fortran::semantics::SymbolRef symRef) {
-  auto *sym = symRef->HasLocalLocality() ? &*symRef : &symRef->GetUltimate();
+  auto *sym = &getKey(symRef);
   auto jmap = symbolMapStack.rbegin();
   auto jend = symbolMapStack.rend();
   if (jmap == jend)
@@ -94,14 +105,14 @@ Fortran::lower::SymMap::lookupImpliedDo(Fortran::lower::SymMap::AcDoVar var) {
 
 void Fortran::lower::SymMap::registerStorage(
     semantics::SymbolRef symRef, Fortran::lower::SymMap::StorageDesc storage) {
-  auto *sym = symRef->HasLocalLocality() ? &*symRef : &symRef->GetUltimate();
+  auto *sym = &getKey(symRef);
   assert(storage.first && "registerting storage without an address");
   storageMapStack.back().insert_or_assign(sym, std::move(storage));
 }
 
 Fortran::lower::SymMap::StorageDesc
 Fortran::lower::SymMap::lookupStorage(Fortran::semantics::SymbolRef symRef) {
-  auto *sym = symRef->HasLocalLocality() ? &*symRef : &symRef->GetUltimate();
+  auto *sym = &getKey(symRef);
   auto &map = storageMapStack.back();
   auto iter = map.find(sym);
   if (iter != map.end())
@@ -110,6 +121,16 @@ Fortran::lower::SymMap::lookupStorage(Fortran::semantics::SymbolRef symRef) {
 }
 
 void Fortran::lower::SymbolBox::dump() const { llvm::errs() << *this << '\n'; }
+
+void Fortran::lower::ComponentMap::dump() const {
+  llvm::errs() << "ComponentMap:\n";
+  for (const auto &entry : componentMap) {
+    const auto *component = entry.first;
+    llvm::errs() << "  component @" << static_cast<const void *>(component)
+                 << " ->\n    ";
+    llvm::errs() << entry.second << '\n';
+  }
+}
 
 void Fortran::lower::SymMap::dump() const { llvm::errs() << *this << '\n'; }
 
@@ -140,5 +161,17 @@ Fortran::lower::operator<<(llvm::raw_ostream &os,
     }
     os << " }>\n";
   }
+
+  os << "Component map:\n";
+  for (auto i : llvm::enumerate(symMap.componentMapStack)) {
+    if (!i.value()) {
+      os << " level " << i.index() << "<{}>\n";
+    } else {
+      os << " level " << i.index() << "<{\n";
+      (*i.value())->dump();
+      os << " }>\n";
+    }
+  }
+
   return os;
 }

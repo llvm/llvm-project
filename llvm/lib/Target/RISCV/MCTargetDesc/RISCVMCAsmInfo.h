@@ -13,6 +13,7 @@
 #ifndef LLVM_LIB_TARGET_RISCV_MCTARGETDESC_RISCVMCASMINFO_H
 #define LLVM_LIB_TARGET_RISCV_MCTARGETDESC_RISCVMCASMINFO_H
 
+#include "llvm/MC/MCAsmInfoDarwin.h"
 #include "llvm/MC/MCAsmInfoELF.h"
 #include "llvm/MC/MCFixup.h"
 
@@ -20,15 +21,9 @@ namespace llvm {
 class Triple;
 
 class RISCVMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
-  explicit RISCVMCAsmInfo(const Triple &TargetTriple);
-
-  const MCExpr *getExprForFDESymbol(const MCSymbol *Sym, unsigned Encoding,
-                                    MCStreamer &Streamer) const override;
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
+  explicit RISCVMCAsmInfo(const Triple &TargetTriple,
+                          const MCTargetOptions &Options);
 };
 
 namespace RISCV {
@@ -40,15 +35,24 @@ enum {
   // Specifiers mapping to distinct relocation types.
   S_LO = FirstTargetFixupKind,
   S_PCREL_LO,
+  S_PCREL_HI,
   S_TPREL_LO,
+  S_CALL_PLT,
+  S_GOT_HI,
   // Vendor-specific relocation types might conflict across vendors.
   // Refer to them using Specifier constants.
   S_QC_ABS20,
+  S_QC_ACCESS,
 };
 
 Specifier parseSpecifierName(StringRef name);
 StringRef getSpecifierName(Specifier Kind);
 } // namespace RISCV
+
+class RISCVMCAsmInfoDarwin : public MCAsmInfoDarwin {
+public:
+  explicit RISCVMCAsmInfoDarwin(const MCTargetOptions &Options);
+};
 
 } // namespace llvm
 

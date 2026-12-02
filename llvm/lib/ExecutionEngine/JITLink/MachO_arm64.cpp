@@ -32,8 +32,7 @@ public:
                               std::shared_ptr<orc::SymbolStringPool> SSP,
                               SubtargetFeatures Features)
       : MachOLinkGraphBuilder(Obj, std::move(SSP), getObjectTriple(Obj),
-                              std::move(Features), aarch64::getEdgeKindName),
-        NumSymbols(Obj.getSymtabLoadCommand().nsyms) {}
+                              std::move(Features), aarch64::getEdgeKindName) {}
 
 private:
   enum MachOARM64RelocationKind : Edge::Kind {
@@ -548,8 +547,6 @@ private:
       return getGenericEdgeKindName(R);
     }
   }
-
-  unsigned NumSymbols = 0;
 };
 
 } // namespace
@@ -577,10 +574,8 @@ public:
 
 private:
   Error applyFixup(LinkGraph &G, Block &B, const Edge &E) const {
-    return aarch64::applyFixup(G, B, E, nullptr);
+    return aarch64::applyFixup<llvm::endianness::little>(G, B, E, nullptr);
   }
-
-  uint64_t NullValue = 0;
 };
 
 Expected<std::unique_ptr<LinkGraph>> createLinkGraphFromMachOObject_arm64(
@@ -638,14 +633,26 @@ struct CompactUnwindTraits_MachO_arm64
   constexpr static uint32_t EncodingModeMask = 0x0f000000;
   constexpr static uint32_t DWARFSectionOffsetMask = 0x00ffffff;
 
+  constexpr static uint32_t FramelessMode = 0x02000000;
+  constexpr static uint32_t DWARFMode = 0x03000000;
+  constexpr static uint32_t FrameMode = 0x04000000;
+
   using GOTManager = aarch64::GOTTableManager;
 
   static bool encodingSpecifiesDWARF(uint32_t Encoding) {
-    constexpr uint32_t DWARFMode = 0x03000000;
     return (Encoding & EncodingModeMask) == DWARFMode;
   }
 
-  static bool encodingCannotBeMerged(uint32_t Encoding) { return false; }
+  static bool encodingCanBeMerged(uint32_t Encoding) {
+    switch (Encoding & EncodingModeMask) {
+    case FramelessMode:
+    case FrameMode:
+      return true;
+    case DWARFMode:
+    default:
+      return false;
+    }
+  }
 };
 
 void link_MachO_arm64(std::unique_ptr<LinkGraph> G,

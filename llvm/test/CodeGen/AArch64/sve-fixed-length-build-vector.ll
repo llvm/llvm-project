@@ -65,4 +65,436 @@ define void @build_vector_no_stride_v4i64(ptr %a) #0 {
   ret void
 }
 
+; Sequence with trailing poison elements.
+define void @build_vector_trailing_poison_v8i32(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_trailing_poison_v8i32:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    index z0.s, #0, #3
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <8 x i32> <i32 0, i32 3, i32 6, i32 9, i32 12, i32 15, i32 poison, i32 poison>, ptr %a, align 4
+  ret void
+}
+
+; Sequence with leading poison elements.
+define void @build_vector_leading_poison_v8i32(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_leading_poison_v8i32:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    index z0.s, #0, #3
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <8 x i32> <i32 poison, i32 poison, i32 6, i32 9, i32 12, i32 15, i32 18, i32 21>, ptr %a, align 4
+  ret void
+}
+
+; Sequence with poison elements in the middle.
+define void @build_vector_middle_poison_v8i32(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_middle_poison_v8i32:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    index z0.s, #0, #3
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <8 x i32> <i32 0, i32 3, i32 poison, i32 poison, i32 12, i32 15, i32 18, i32 21>, ptr %a, align 4
+  ret void
+}
+
+; Sequence with poison elements scattered throughout.
+define void @build_vector_scattered_poison_v8i32(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_scattered_poison_v8i32:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    index z0.s, #0, #3
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <8 x i32> <i32 poison, i32 3, i32 poison, i32 9, i32 poison, i32 15, i32 poison, i32 21>, ptr %a, align 4
+  ret void
+}
+
+; Sequence with only two defined elements (minimum required).
+define void @build_vector_two_defined_v4i64(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_two_defined_v4i64:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    index z0.d, #5, #7
+; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <4 x i64> <i64 poison, i64 12, i64 poison, i64 26>, ptr %a, align 8
+  ret void
+}
+
+; Sequence with negative stride and poison elements.
+define void @build_vector_neg_stride_poison_v8i32(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_neg_stride_poison_v8i32:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    index z0.s, #0, #-2
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <8 x i32> <i32 poison, i32 -2, i32 -4, i32 poison, i32 -8, i32 -10, i32 poison, i32 -14>, ptr %a, align 4
+  ret void
+}
+
+; Only one defined element - cannot determine stride, so no index instruction.
+define void @build_vector_single_defined_v8i32(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_single_defined_v8i32:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    mov z0.s, #42 // =0x2a
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <8 x i32> <i32 poison, i32 poison, i32 poison, i32 42, i32 poison, i32 poison, i32 poison, i32 poison>, ptr %a, align 4
+  ret void
+}
+
+; Fractional stride: elements at indices 1 and 3 differ by 3, so stride would be 3/2.
+define void @build_vector_fractional_stride_v8i32(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_fractional_stride_v8i32:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_256-NEXT:    adrp x8, .LCPI12_0
+; VBITS_GE_256-NEXT:    add x8, x8, :lo12:.LCPI12_0
+; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x8]
+; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <8 x i32> <i32 poison, i32 0, i32 poison, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>, ptr %a, align 4
+  ret void
+}
+
+; zip1 pattern: constant <0, 1, 2, 3> is expanded to <0, 1, 2, 3, poison, poison, poison, poison>
+; to match the shuffle result width. isArithmeticSequence recognizes this as a sequence.
+define <8 x i8> @zip_const_seq_with_variable(i8 %x) #0 {
+; VBITS_GE_256-LABEL: zip_const_seq_with_variable:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    index z0.b, #0, #1
+; VBITS_GE_256-NEXT:    dup v1.8b, w0
+; VBITS_GE_256-NEXT:    zip1 v0.8b, v0.8b, v1.8b
+; VBITS_GE_256-NEXT:    ret
+  %ins = insertelement <4 x i8> poison, i8 %x, i32 0
+  %splat = shufflevector <4 x i8> %ins, <4 x i8> poison, <4 x i32> zeroinitializer
+  %interleave = shufflevector <4 x i8> <i8 0, i8 1, i8 2, i8 3>, <4 x i8> %splat, <8 x i32> <i32 0, i32 4, i32 1, i32 5, i32 2, i32 6, i32 3, i32 7>
+  ret <8 x i8> %interleave
+}
+
+; zip2 pattern: constant <0, 1, 2, 3, 4, 5, 6, 7> is transformed by the DAG combiner to
+; <poison, poison, poison, poison, 4, 5, 6, 7> since zip2 only uses elements 4-7.
+define <8 x i8> @zip2_const_seq_with_variable(<8 x i8> %x) #0 {
+; VBITS_GE_256-LABEL: zip2_const_seq_with_variable:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    index z1.b, #0, #1
+; VBITS_GE_256-NEXT:    zip2 v0.8b, v1.8b, v0.8b
+; VBITS_GE_256-NEXT:    ret
+  %interleave = shufflevector <8 x i8> <i8 0, i8 1, i8 2, i8 3, i8 4, i8 5, i8 6, i8 7>, <8 x i8> %x, <8 x i32> <i32 4, i32 12, i32 5, i32 13, i32 6, i32 14, i32 7, i32 15>
+  ret <8 x i8> %interleave
+}
+
+; Modular arithmetic: <0, poison, poison, 0xFF> has IdxDiff=3, ValDiff=0xFF.
+; Stride = ValDiff * inverse(IdxDiff) mod 2^8 = 0xFF * 0xAB = 0x55.
+; Verify: 0 + 3*85 = 255 mod 256.
+define void @build_vector_mod_inverse_v4i8(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_mod_inverse_v4i8:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    movi d0, #0xff000000ff0000
+; VBITS_GE_256-NEXT:    ptrue p0.h, vl4
+; VBITS_GE_256-NEXT:    st1b { z0.h }, p0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <4 x i8> <i8 0, i8 poison, i8 poison, i8 255>, ptr %a
+  ret void
+}
+
+; Modular arithmetic: <poison, 0, poison, poison, 0xFE, ...> has IdxDiff=3, ValDiff=0xFE.
+; Stride = ValDiff * inverse(IdxDiff) mod 2^8 = 0xFE * 0xAB = 0xAA.
+; Verify: 86 + 3*170 = 596 = 254 mod 256.
+define void @build_vector_mod_inverse_v8i8_0xAA(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_mod_inverse_v8i8_0xAA:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    movi v0.4h, #254
+; VBITS_GE_256-NEXT:    str d0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <8 x i8> <i8 poison, i8 0, i8 poison, i8 poison, i8 254, i8 poison, i8 poison, i8 poison>, ptr %a
+  ret void
+}
+
+; Modular arithmetic: <poison, poison, 0, poison, poison, 0xFD, ...> has IdxDiff=3, ValDiff=0xFD.
+; Stride = ValDiff * inverse(IdxDiff) mod 2^8 = 0xFD * 0xAB = 0xFF.
+; Verify: 2 + 3*255 = 767 = 253 mod 256.
+define void @build_vector_mod_inverse_v8i8_neg1(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_mod_inverse_v8i8_neg1:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    index z0.b, #2, #-1
+; VBITS_GE_256-NEXT:    str d0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <8 x i8> <i8 poison, i8 poison, i8 0, i8 poison, i8 poison, i8 253, i8 poison, i8 poison>, ptr %a
+  ret void
+}
+
+; Modular arithmetic: <poison, 0xAA, poison, 0x54, poison, 0xFE, poison> has IdxDiff=2, ValDiff=0xAA.
+; Stride = (ValDiff/2) * inverse(IdxDiff/2) mod 2^8 = 0x55 * 0x01 = 0x55.
+; Verify: 85 + 1*85 = 170, 85 + 3*85 = 340 = 84, 85 + 5*85 = 510 = 254 mod 256.
+define void @build_vector_mod_inverse_v7i8(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_mod_inverse_v7i8:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    adrp x8, .LCPI18_0
+; VBITS_GE_256-NEXT:    ldr d0, [x8, :lo12:.LCPI18_0]
+; VBITS_GE_256-NEXT:    mov h1, v0.h[2]
+; VBITS_GE_256-NEXT:    str s0, [x0]
+; VBITS_GE_256-NEXT:    str h1, [x0, #4]
+; VBITS_GE_256-NEXT:    ret
+  store <7 x i8> <i8 poison, i8 170, i8 poison, i8 84, i8 poison, i8 254, i8 poison>, ptr %a
+  ret void
+}
+
+; Modular arithmetic: <0, poison, poison, 0xFFFF> has IdxDiff=3, ValDiff=0xFFFF.
+; Stride = ValDiff * inverse(IdxDiff) mod 2^16 = 0xFFFF * 0xAAAB = 0x5555.
+; Verify: 0 + 3*21845 = 65535 mod 65536.
+define void @build_vector_mod_inverse_i16(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_mod_inverse_i16:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    movi d0, #0xffff0000ffff0000
+; VBITS_GE_256-NEXT:    str d0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <4 x i16> <i16 0, i16 poison, i16 poison, i16 -1>, ptr %a
+  ret void
+}
+
+; Modular arithmetic: <1, poison, poison, 0> has IdxDiff=3, ValDiff=0xFFFFFFFF.
+; Stride = ValDiff * inverse(IdxDiff) mod 2^32 = 0xFFFFFFFF * 0xAAAAAAAB = 0x55555555.
+; Verify: 1 + 3*1431655765 = 4294967296 = 0 mod 2^32.
+define void @build_vector_mod_inverse_i32(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_mod_inverse_i32:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    mov z0.d, #1 // =0x1
+; VBITS_GE_256-NEXT:    str q0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <4 x i32> <i32 1, i32 poison, i32 poison, i32 0>, ptr %a
+  ret void
+}
+
+; TODO: Multiple stride candidates (simple): IdxDiff=2 gives 2 candidates {64, 192}.
+; Val[2]=128, Val[3]=64. Stride 64 fails at index 3, stride 192 would work.
+; Currently falls back since we only try one stride candidate.
+define void @build_vector_multi_stride_2cand(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_multi_stride_2cand:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    fmov v0.4s, #4.00000000
+; VBITS_GE_256-NEXT:    str q0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <16 x i8> <i8 0, i8 poison, i8 128, i8 64, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison>, ptr %a
+  ret void
+}
+
+; TODO: Multiple stride candidates (complex): IdxDiff=4 gives 4 candidates {2, 66, 130, 194}.
+; Val[6]=140 filters to {66, 194}. Val[7]=78 filters to {194}. Stride 194 would work.
+; Currently falls back since we only try one stride candidate.
+define void @build_vector_multi_stride_4cand(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_multi_stride_4cand:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    adrp x8, .LCPI22_0
+; VBITS_GE_256-NEXT:    ldr q0, [x8, :lo12:.LCPI22_0]
+; VBITS_GE_256-NEXT:    str q0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <16 x i8> <i8 0, i8 poison, i8 poison, i8 poison, i8 8, i8 poison, i8 140, i8 78, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison>, ptr %a
+  ret void
+}
+
+; Multiple stride candidates (failure): IdxDiff=4 gives 4 candidates {2, 66, 130, 194}.
+; Val[5]=74 filters to {66}. Val[6]=12 requires {2, 130}. No stride satisfies both.
+; Falls back to constant pool load since no valid stride exists.
+define void @build_vector_multi_stride_fail(ptr %a) #0 {
+; VBITS_GE_256-LABEL: build_vector_multi_stride_fail:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    adrp x8, .LCPI23_0
+; VBITS_GE_256-NEXT:    ldr q0, [x8, :lo12:.LCPI23_0]
+; VBITS_GE_256-NEXT:    str q0, [x0]
+; VBITS_GE_256-NEXT:    ret
+  store <16 x i8> <i8 0, i8 poison, i8 poison, i8 poison, i8 8, i8 74, i8 12, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison, i8 poison>, ptr %a
+  ret void
+}
+
+; Non-constant vectors wider than 256 bits are built from 128-bit NEON parts
+; spliced together with SVE SPLICE rather than the fallback stack materialization.
+define double @build_vector_scalars_v4f64(double %a, double %b, double %c, double %d, ptr %p) #0 #1 {
+; VBITS_GE_256-LABEL: build_vector_scalars_v4f64:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    // kill: def $d2 killed $d2 def $z2
+; VBITS_GE_256-NEXT:    // kill: def $d0 killed $d0 def $z0
+; VBITS_GE_256-NEXT:    // kill: def $d3 killed $d3 def $q3
+; VBITS_GE_256-NEXT:    // kill: def $d1 killed $d1 def $q1
+; VBITS_GE_256-NEXT:    ptrue p0.d, vl2
+; VBITS_GE_256-NEXT:    mov v2.d[1], v3.d[0]
+; VBITS_GE_256-NEXT:    mov v0.d[1], v1.d[0]
+; VBITS_GE_256-NEXT:    ptrue p1.d, vl4
+; VBITS_GE_256-NEXT:    ld1d { z1.d }, p1/z, [x0]
+; VBITS_GE_256-NEXT:    splice z0.d, p0, z0.d, z2.d
+; VBITS_GE_256-NEXT:    index z2.d, #3, #-1
+; VBITS_GE_256-NEXT:    fadd z0.d, p1/m, z0.d, z1.d
+; VBITS_GE_256-NEXT:    tbl z0.d, { z0.d }, z2.d
+; VBITS_GE_256-NEXT:    fmul z0.d, p1/m, z0.d, z1.d
+; VBITS_GE_256-NEXT:    faddv d0, p1, z0.d
+; VBITS_GE_256-NEXT:    // kill: def $d0 killed $d0 killed $z0
+; VBITS_GE_256-NEXT:    ret
+  %v0 = insertelement <4 x double> zeroinitializer, double %a, i64 0
+  %v1 = insertelement <4 x double> %v0, double %b, i64 1
+  %v2 = insertelement <4 x double> %v1, double %c, i64 2
+  %v3 = insertelement <4 x double> %v2, double %d, i64 3
+  %v4 = load <4 x double>, ptr %p
+  %v5 = fadd fast <4 x double> %v3, %v4
+  %v6 = shufflevector <4 x double> %v5, <4 x double> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
+  %v7 = fmul fast <4 x double> %v6, %v4
+  %v8 = call fast double @llvm.vector.reduce.fadd.v4f64(double 0.000000e+00, <4 x double> %v7)
+  ret double %v8
+}
+
+define void @build_vector_scalars_v4i64(i64 %a, i64 %b, i64 %c, i64 %d, ptr %p) #0 #1 {
+; VBITS_GE_256-LABEL: build_vector_scalars_v4i64:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    fmov d0, x2
+; VBITS_GE_256-NEXT:    fmov d1, x0
+; VBITS_GE_256-NEXT:    index z2.d, #3, #-1
+; VBITS_GE_256-NEXT:    ptrue p0.d, vl2
+; VBITS_GE_256-NEXT:    ptrue p1.d, vl4
+; VBITS_GE_256-NEXT:    mov v0.d[1], x3
+; VBITS_GE_256-NEXT:    mov v1.d[1], x1
+; VBITS_GE_256-NEXT:    splice z1.d, p0, z1.d, z0.d
+; VBITS_GE_256-NEXT:    ld1d { z0.d }, p1/z, [x4]
+; VBITS_GE_256-NEXT:    add z1.d, z1.d, z0.d
+; VBITS_GE_256-NEXT:    tbl z1.d, { z1.d }, z2.d
+; VBITS_GE_256-NEXT:    mul z0.d, p1/m, z0.d, z1.d
+; VBITS_GE_256-NEXT:    st1d { z0.d }, p1, [x4]
+; VBITS_GE_256-NEXT:    ret
+  %v0 = insertelement <4 x i64> poison, i64 %a, i64 0
+  %v1 = insertelement <4 x i64> %v0, i64 %b, i64 1
+  %v2 = insertelement <4 x i64> %v1, i64 %c, i64 2
+  %v3 = insertelement <4 x i64> %v2, i64 %d, i64 3
+  %v4 = load <4 x i64>, ptr %p
+  %v5 = add <4 x i64> %v3, %v4
+  %v6 = shufflevector <4 x i64> %v5, <4 x i64> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
+  %v7 = mul <4 x i64> %v6, %v4
+  store <4 x i64> %v7, ptr %p
+  ret void
+}
+
+define void @build_vector_scalars_v4ptr(ptr %a, ptr %b, ptr %c, ptr %d, ptr %p) #0 #1 {
+; VBITS_GE_256-LABEL: build_vector_scalars_v4ptr:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    fmov d0, x2
+; VBITS_GE_256-NEXT:    fmov d1, x0
+; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
+; VBITS_GE_256-NEXT:    ptrue p1.d, vl2
+; VBITS_GE_256-NEXT:    ld1d { z2.d }, p0/z, [x4]
+; VBITS_GE_256-NEXT:    mov v0.d[1], x3
+; VBITS_GE_256-NEXT:    mov v1.d[1], x1
+; VBITS_GE_256-NEXT:    splice z1.d, p1, z1.d, z0.d
+; VBITS_GE_256-NEXT:    cmpne p1.d, p0/z, z2.d, #0
+; VBITS_GE_256-NEXT:    st1d { z2.d }, p1, [z1.d]
+; VBITS_GE_256-NEXT:    ret
+  %v0 = insertelement <4 x ptr> poison, ptr %a, i64 0
+  %v1 = insertelement <4 x ptr> %v0, ptr %b, i64 1
+  %v2 = insertelement <4 x ptr> %v1, ptr %c, i64 2
+  %v3 = insertelement <4 x ptr> %v2, ptr %d, i64 3
+  %v4 = load <4 x i64>, ptr %p
+  %mask = icmp ne <4 x i64> %v4, zeroinitializer
+  call void @llvm.masked.scatter.v4i64(<4 x i64> %v4, <4 x ptr> %v3, i32 8, <4 x i1> %mask)
+  ret void
+}
+
+; Non-power-of-two vector can have power-of-two subvector that can be lowered with
+; NEON parts and SVE SPLICE
+define void @build_vector_nonpow2_v6i64(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, ptr %p) #0 #1 {
+; VBITS_GE_256-LABEL: build_vector_nonpow2_v6i64:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    fmov d1, x0
+; VBITS_GE_256-NEXT:    fmov d2, x2
+; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
+; VBITS_GE_256-NEXT:    fmov d0, x4
+; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
+; VBITS_GE_256-NEXT:    ptrue p1.d, vl2
+; VBITS_GE_256-NEXT:    mov v2.d[1], x3
+; VBITS_GE_256-NEXT:    mov v1.d[1], x1
+; VBITS_GE_256-NEXT:    ld1d { z3.d }, p0/z, [x6, x8, lsl #3]
+; VBITS_GE_256-NEXT:    mov v0.d[1], x5
+; VBITS_GE_256-NEXT:    splice z1.d, p1, z1.d, z2.d
+; VBITS_GE_256-NEXT:    ld1d { z2.d }, p0/z, [x6]
+; VBITS_GE_256-NEXT:    add z0.d, z0.d, z3.d
+; VBITS_GE_256-NEXT:    add z1.d, z1.d, z2.d
+; VBITS_GE_256-NEXT:    mov x8, v0.d[1]
+; VBITS_GE_256-NEXT:    mov z2.d, z1.d[2]
+; VBITS_GE_256-NEXT:    mov z4.d, z1.d[3]
+; VBITS_GE_256-NEXT:    fmov d3, x8
+; VBITS_GE_256-NEXT:    fmov x8, d2
+; VBITS_GE_256-NEXT:    mov v3.d[1], v0.d[0]
+; VBITS_GE_256-NEXT:    ext v0.16b, v1.16b, v1.16b, #8
+; VBITS_GE_256-NEXT:    mov v4.d[1], x8
+; VBITS_GE_256-NEXT:    splice z3.d, p1, z3.d, z4.d
+; VBITS_GE_256-NEXT:    st1d { z3.d }, p0, [x6]
+; VBITS_GE_256-NEXT:    str q0, [x6, #32]
+; VBITS_GE_256-NEXT:    ret
+  %v0 = insertelement <6 x i64> poison, i64 %a, i64 0
+  %v1 = insertelement <6 x i64> %v0, i64 %b, i64 1
+  %v2 = insertelement <6 x i64> %v1, i64 %c, i64 2
+  %v3 = insertelement <6 x i64> %v2, i64 %d, i64 3
+  %v4 = insertelement <6 x i64> %v3, i64 %e, i64 4
+  %v5 = insertelement <6 x i64> %v4, i64 %f, i64 5
+  %v6 = load <6 x i64>, ptr %p
+  %v7 = add <6 x i64> %v5, %v6
+  %v8 = shufflevector <6 x i64> %v7, <6 x i64> poison, <6 x i32> <i32 5, i32 4, i32 3, i32 2, i32 1, i32 0>
+  store <6 x i64> %v8, ptr %p
+  ret void
+}
+
+define float @build_vector_v16f32_legalized_to_512bits(float %a, ptr %p) #0 #2 {
+; VBITS_GE_256-LABEL: build_vector_v16f32_legalized_to_512bits:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    movi v1.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    // kill: def $s0 killed $s0 def $q0
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl4
+; VBITS_GE_256-NEXT:    index z2.s, #15, #-1
+; VBITS_GE_256-NEXT:    ptrue p1.s, vl16
+; VBITS_GE_256-NEXT:    mov v1.s[0], v0.s[0]
+; VBITS_GE_256-NEXT:    movi v0.2d, #0000000000000000
+; VBITS_GE_256-NEXT:    splice z1.s, p0, z1.s, z0.s
+; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_256-NEXT:    splice z1.s, p0, z1.s, z0.s
+; VBITS_GE_256-NEXT:    ld1w { z0.s }, p1/z, [x0]
+; VBITS_GE_256-NEXT:    fadd z1.s, p1/m, z1.s, z0.s
+; VBITS_GE_256-NEXT:    tbl z1.s, { z1.s }, z2.s
+; VBITS_GE_256-NEXT:    fmul z0.s, p1/m, z0.s, z1.s
+; VBITS_GE_256-NEXT:    faddv s0, p1, z0.s
+; VBITS_GE_256-NEXT:    // kill: def $s0 killed $s0 killed $z0
+; VBITS_GE_256-NEXT:    ret
+  %v0 = insertelement <16 x float> zeroinitializer, float %a, i64 0
+  %v1 = load <16 x float>, ptr %p
+  %v2 = fadd fast <16 x float> %v1, %v0
+  %v3 = shufflevector <16 x float> %v2, <16 x float> poison, <16 x i32> <i32 15, i32 14, i32 13, i32 12, i32 11, i32 10, i32 9, i32 8, i32 7, i32 6, i32 5, i32 4, i32 3, i32 2, i32 1, i32 0>
+  %v4 = fmul fast <16 x float> %v3, %v1
+  %v5 = call fast float @llvm.vector.reduce.fadd.v16f32(float 0.000000e+00, <16 x float> %v4)
+  ret float %v5
+}
+
+define void @wide_build_vector_streaming(i64 %a, i64 %b, i64 %c, i64 %d, ptr %p) "aarch64_pstate_sm_compatible" #0 #1 {
+; VBITS_GE_256-LABEL: wide_build_vector_streaming:
+; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    fmov d0, x3
+; VBITS_GE_256-NEXT:    fmov d1, x2
+; VBITS_GE_256-NEXT:    fmov d2, x1
+; VBITS_GE_256-NEXT:    fmov d3, x0
+; VBITS_GE_256-NEXT:    ptrue p0.d, vl2
+; VBITS_GE_256-NEXT:    zip1 z0.d, z1.d, z0.d
+; VBITS_GE_256-NEXT:    zip1 z1.d, z3.d, z2.d
+; VBITS_GE_256-NEXT:    splice z1.d, p0, z1.d, z0.d
+; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
+; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x4]
+; VBITS_GE_256-NEXT:    ret
+  %v0 = insertelement <4 x i64> poison, i64 %a, i64 0
+  %v1 = insertelement <4 x i64> %v0, i64 %b, i64 1
+  %v2 = insertelement <4 x i64> %v1, i64 %c, i64 2
+  %v3 = insertelement <4 x i64> %v2, i64 %d, i64 3
+  store <4 x i64> %v3, ptr %p, align 32
+  ret void
+}
+
 attributes #0 = { "target-features"="+sve" }
+attributes #1 = { vscale_range(2, 0) }
+attributes #2 = { vscale_range(4, 0) }

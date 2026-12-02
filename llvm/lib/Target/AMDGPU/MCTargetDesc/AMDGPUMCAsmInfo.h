@@ -19,15 +19,13 @@ namespace llvm {
 class Triple;
 
 // If you need to create another MCAsmInfo class, which inherits from MCAsmInfo,
-// you will need to make sure your new class sets PrivateGlobalPrefix to
+// you will need to make sure your new class sets InternalSymbolPrefix to
 // a prefix that won't appear in a function name.  The default value
-// for PrivateGlobalPrefix is 'L', so it will consider any function starting
+// for InternalSymbolPrefix is 'L', so it will consider any function starting
 // with 'L' as a local symbol.
 class AMDGPUMCAsmInfo : public MCAsmInfoELF {
 public:
   explicit AMDGPUMCAsmInfo(const Triple &TT, const MCTargetOptions &Options);
-  bool shouldOmitSectionDirective(StringRef SectionName) const override;
-  unsigned getMaxInstLength(const MCSubtargetInfo *STI) const override;
 };
 } // namespace llvm
 #endif

@@ -12,32 +12,19 @@
 
 #include "CSKYMCAsmInfo.h"
 #include "MCTargetDesc/CSKYMCAsmInfo.h"
+#include "llvm/ADT/Enum.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCStreamer.h"
 
 using namespace llvm;
 
-const MCAsmInfo::AtSpecifier atSpecifiers[] = {
-    {CSKY::S_GOT, "GOT"},       {CSKY::S_GOTOFF, "GOTOFF"},
-    {CSKY::S_PLT, "PLT"},       {CSKY::S_TLSGD, "TLSGD"},
-    {CSKY::S_TLSLDM, "TLSLDM"}, {CSKY::S_TPOFF, "TPOFF"},
+constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
+    {{"GOT"}, CSKY::S_GOT},       {{"GOTOFF"}, CSKY::S_GOTOFF},
+    {{"PLT"}, CSKY::S_PLT},       {{"TLSGD"}, CSKY::S_TLSGD},
+    {{"TLSLDM"}, CSKY::S_TLSLDM}, {{"TPOFF"}, CSKY::S_TPOFF},
 };
-
-void CSKYMCAsmInfo::anchor() {}
-
-CSKYMCAsmInfo::CSKYMCAsmInfo(const Triple &TargetTriple) {
-  AlignmentIsInBytes = false;
-  SupportsDebugInformation = true;
-  CommentString = "#";
-
-  // Uses '.section' before '.bss' directive
-  UsesELFSectionDirectiveForBSS = true;
-
-  ExceptionsType = ExceptionHandling::DwarfCFI;
-
-  initializeAtSpecifiers(atSpecifiers);
-}
+constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
 
 static StringRef getVariantKindName(uint8_t Kind) {
   using namespace CSKY;
@@ -74,8 +61,18 @@ static StringRef getVariantKindName(uint8_t Kind) {
   }
 }
 
-void CSKYMCAsmInfo::printSpecifierExpr(raw_ostream &OS,
-                                       const MCSpecifierExpr &Expr) const {
-  printExpr(OS, *Expr.getSubExpr());
-  OS << getVariantKindName(Expr.getSpecifier());
+CSKYMCAsmInfo::CSKYMCAsmInfo(const Triple &TargetTriple,
+                             const MCTargetOptions &Options)
+    : MCAsmInfoELF(TargetTriple, Options) {
+  AlignmentIsInBytes = false;
+  SupportsDebugInformation = true;
+  CommentString = "#";
+
+  initializeAtSpecifiers(atSpecifiers);
+
+  SpecifierExprPrintFn = [](const MCAsmInfo &MAI, raw_ostream &OS,
+                            const MCSpecifierExpr &Expr) {
+    MAI.printExpr(OS, *Expr.getSubExpr());
+    OS << getVariantKindName(Expr.getSpecifier());
+  };
 }

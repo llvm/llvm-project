@@ -60,11 +60,13 @@ private:
   // Assigns expression for Max S/V/A-GPRs to the referenced symbols.
   void assignMaxRegs(MCContext &OutContext);
 
-  // Take flattened max of cyclic function calls' knowns. For example, for
-  // a cycle A->B->C->D->A, take max(A, B, C, D) for A and have B, C, D have the
-  // propgated value from A.
-  const MCExpr *flattenedCycleMax(MCSymbol *RecSym, ResourceInfoKind RIK,
-                                  MCContext &OutContext);
+  // Normalize a whole cyclic max/OR assignment. Fold constants, omit the
+  // symbol currently being assigned, and keep each unresolved outgoing symbol
+  // once. LocalValue is retained even if an unfamiliar shape needs a fallback.
+  const MCExpr *flattenedCycleExpr(MCSymbol *Sym, const MCExpr *Expr,
+                                   int64_t LocalValue, ResourceInfoKind RIK,
+                                   AMDGPUMCExpr::VariantKind Kind,
+                                   MCContext &OutContext);
 
 public:
   MCResourceInfo() = default;
@@ -82,9 +84,9 @@ public:
   }
 
   MCSymbol *getSymbol(StringRef FuncName, ResourceInfoKind RIK,
-                      MCContext &OutContext, bool IsLocal);
+                      MCContext &OutContext);
   const MCExpr *getSymRefExpr(StringRef FuncName, ResourceInfoKind RIK,
-                              MCContext &Ctx, bool IsLocal);
+                              MCContext &Ctx);
 
   void reset();
 
@@ -102,6 +104,10 @@ public:
   /// transitive maximum or accumulative. For example, if A calls B and B's VGPR
   /// usage exceeds A's, A should be assigned B's VGPR usage. Furthermore,
   /// functions with indirect calls should be assigned the module level maximum.
+  ///
+  /// When link-time object linking is enabled, skip all call-transitive
+  /// propagation and emit concrete per-function values for every resource
+  /// symbol. Cross-TU aggregation is then the linker's responsibility.
   void gatherResourceInfo(
       const MachineFunction &MF,
       const AMDGPUResourceUsageAnalysisWrapperPass::FunctionResourceInfo &FRI,

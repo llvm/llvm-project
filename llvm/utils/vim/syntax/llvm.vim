@@ -49,6 +49,7 @@ syn keyword llvmKeyword
       \ alignstack
       \ allocsize
       \ alwaysinline
+      \ alwaysuniform
       \ appending
       \ argmemonly
       \ arm_aapcs_vfpcc
@@ -109,6 +110,7 @@ syn keyword llvmKeyword
       \ inteldialect
       \ internal
       \ jumptable
+      \ likely_module_local
       \ linkonce
       \ linkonce_odr
       \ local_unnamed_addr
@@ -128,11 +130,14 @@ syn keyword llvmKeyword
       \ nocapture
       \ nocf_check
       \ no_cfi
+      \ nodivergencesource
       \ noduplicate
       \ nofree
       \ noimplicitfloat
       \ noinline
+      \ noipa
       \ nomerge
+      \ nooutline
       \ nonlazybind
       \ nonnull
       \ noprofile
@@ -198,7 +203,6 @@ syn keyword llvmKeyword
       \ unnamed_addr
       \ unordered
       \ uselistorder
-      \ uselistorder_bb
       \ uwtable
       \ volatile
       \ weak
@@ -220,7 +224,7 @@ syn keyword llvmError  getresult begin end
 syn match   llvmNoName /[%@!]\d\+\>/
 syn match   llvmNumber /-\?\<\d\+\>/
 syn match   llvmFloat  /-\?\<\d\+\.\d*\(e[+-]\d\+\)\?\>/
-syn match   llvmFloat  /\<0x[KLMHR]\?\x\+\>/
+syn match   llvmFloat  /\<\(u\|s\)\?0x[KLMHR]\?\x\+\>/
 syn keyword llvmBoolean true false
 syn keyword llvmConstant zeroinitializer undef null none poison vscale
 syn match   llvmComment /;.*$/

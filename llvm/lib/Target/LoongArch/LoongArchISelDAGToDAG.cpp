@@ -11,9 +11,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "LoongArchISelDAGToDAG.h"
+#include "LoongArch.h"
 #include "LoongArchISelLowering.h"
 #include "MCTargetDesc/LoongArchMCTargetDesc.h"
 #include "MCTargetDesc/LoongArchMatInt.h"
+#include "llvm/CodeGen/SelectionDAGISel.h"
+#include "llvm/Support/CodeGen.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -71,6 +74,7 @@ void LoongArchDAGToDAGISel::Select(SDNode *Node) {
       case LoongArch::ORI:
       case LoongArch::LU32I_D:
       case LoongArch::LU52I_D:
+      case LoongArch::SLLI_D:
         Result = CurDAG->getMachineNode(Inst.Opc, DL, GRLenVT, SrcReg, SDImm);
         break;
       case LoongArch::BSTRINS_D:
@@ -400,16 +404,17 @@ bool LoongArchDAGToDAGISel::selectVSplat(SDNode *N, APInt &Imm,
   return true;
 }
 
-template <unsigned ImmBitSize, bool IsSigned>
+template <unsigned ImmBitSize, unsigned EltBitSize, bool IsSigned>
 bool LoongArchDAGToDAGISel::selectVSplatImm(SDValue N, SDValue &SplatVal) {
   APInt ImmValue;
   EVT EltTy = N->getValueType(0).getVectorElementType();
+  unsigned EltBitWidth = EltBitSize ? EltBitSize : EltTy.getSizeInBits();
 
   if (N->getOpcode() == ISD::BITCAST)
     N = N->getOperand(0);
 
-  if (selectVSplat(N.getNode(), ImmValue, EltTy.getSizeInBits()) &&
-      ImmValue.getBitWidth() == EltTy.getSizeInBits()) {
+  if (selectVSplat(N.getNode(), ImmValue, EltBitWidth) &&
+      ImmValue.getBitWidth() == EltBitWidth) {
     if (IsSigned && ImmValue.isSignedIntN(ImmBitSize)) {
       SplatVal = CurDAG->getSignedTargetConstant(
           ImmValue.getSExtValue(), SDLoc(N), Subtarget->getGRLenVT());
@@ -425,8 +430,9 @@ bool LoongArchDAGToDAGISel::selectVSplatImm(SDValue N, SDValue &SplatVal) {
   return false;
 }
 
-bool LoongArchDAGToDAGISel::selectVSplatUimmInvPow2(SDValue N,
-                                                    SDValue &SplatImm) const {
+template <unsigned ImmBitSize>
+bool LoongArchDAGToDAGISel::selectVSplatImmNeg(SDValue N,
+                                               SDValue &SplatVal) const {
   APInt ImmValue;
   EVT EltTy = N->getValueType(0).getVectorElementType();
 
@@ -435,6 +441,28 @@ bool LoongArchDAGToDAGISel::selectVSplatUimmInvPow2(SDValue N,
 
   if (selectVSplat(N.getNode(), ImmValue, EltTy.getSizeInBits()) &&
       ImmValue.getBitWidth() == EltTy.getSizeInBits()) {
+    if ((-ImmValue).isIntN(ImmBitSize)) {
+      SplatVal = CurDAG->getTargetConstant(-ImmValue.getSExtValue(), SDLoc(N),
+                                           Subtarget->getGRLenVT());
+      return true;
+    }
+  }
+
+  return false;
+}
+
+template <unsigned EltBitSize>
+bool LoongArchDAGToDAGISel::selectVSplatUimmInvPow2(SDValue N,
+                                                    SDValue &SplatImm) const {
+  APInt ImmValue;
+  EVT EltTy = N->getValueType(0).getVectorElementType();
+  unsigned EltBitWidth = EltBitSize ? EltBitSize : EltTy.getSizeInBits();
+
+  if (N->getOpcode() == ISD::BITCAST)
+    N = N->getOperand(0);
+
+  if (selectVSplat(N.getNode(), ImmValue, EltBitWidth) &&
+      ImmValue.getBitWidth() == EltBitWidth) {
     int32_t Log2 = (~ImmValue).exactLogBase2();
 
     if (Log2 != -1) {
@@ -446,16 +474,18 @@ bool LoongArchDAGToDAGISel::selectVSplatUimmInvPow2(SDValue N,
   return false;
 }
 
+template <unsigned EltBitSize>
 bool LoongArchDAGToDAGISel::selectVSplatUimmPow2(SDValue N,
                                                  SDValue &SplatImm) const {
   APInt ImmValue;
   EVT EltTy = N->getValueType(0).getVectorElementType();
+  unsigned EltBitWidth = EltBitSize ? EltBitSize : EltTy.getSizeInBits();
 
   if (N->getOpcode() == ISD::BITCAST)
     N = N->getOperand(0);
 
-  if (selectVSplat(N.getNode(), ImmValue, EltTy.getSizeInBits()) &&
-      ImmValue.getBitWidth() == EltTy.getSizeInBits()) {
+  if (selectVSplat(N.getNode(), ImmValue, EltBitWidth) &&
+      ImmValue.getBitWidth() == EltBitWidth) {
     int32_t Log2 = ImmValue.exactLogBase2();
 
     if (Log2 != -1) {
@@ -467,9 +497,14 @@ bool LoongArchDAGToDAGISel::selectVSplatUimmPow2(SDValue N,
   return false;
 }
 
+LoongArchISelDAGToDAGPass::LoongArchISelDAGToDAGPass(LoongArchTargetMachine &TM,
+                                                     CodeGenOptLevel OptLevel)
+    : SelectionDAGISelPass(
+          std::make_unique<LoongArchDAGToDAGISel>(TM, OptLevel)) {}
+
 // This pass converts a legalized DAG into a LoongArch-specific DAG, ready
 // for instruction scheduling.
-FunctionPass *llvm::createLoongArchISelDag(LoongArchTargetMachine &TM,
-                                           CodeGenOptLevel OptLevel) {
+FunctionPass *llvm::createLoongArchISelDagLegacyPass(LoongArchTargetMachine &TM,
+                                                     CodeGenOptLevel OptLevel) {
   return new LoongArchDAGToDAGISelLegacy(TM, OptLevel);
 }
