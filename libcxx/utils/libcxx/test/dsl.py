@@ -492,7 +492,11 @@ class AddFeature(ConfigAction):
 
     def pretty(self, config, litParams):
         name = self._getName(config)
-        return "add Lit feature {}".format(name) if name is not None else "add no Lit feature"
+        return (
+            "add Lit feature {}".format(name)
+            if name is not None
+            else "add no Lit feature"
+        )
 
 
 class AddFlag(ConfigAction):
