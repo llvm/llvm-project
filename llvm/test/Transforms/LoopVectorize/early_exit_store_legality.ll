@@ -1085,8 +1085,7 @@ exit:
 
 define i64 @uncountable_exit_with_extra_induction(ptr dereferenceable(80) noalias %array, ptr align 4 dereferenceable(80) readonly %pred) !dbg !78 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exit_with_extra_induction'
-; CHECK-DEBUG:       LV: Not vectorizing: Early exit loop with side effects contains unsupported reductions, inductions or recurrences
-; CHECK-REMARK:      foo.c:350:3: loop not vectorized: Early exit loop with side effects contains unsupported reductions, inductions or recurrences
+; CHECK-DEBUG:       LV: VPlan created successfully. Loop can be vectorized.
 entry:
   br label %for.body, !dbg !79
 

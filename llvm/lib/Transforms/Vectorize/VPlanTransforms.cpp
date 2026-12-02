@@ -3502,31 +3502,58 @@ static bool handleUncountableExitsWithSideEffects(
   VPValue *Zero = Plan.getZero(IVScalarTy);
   VPValue *FirstActive = EarlyExitBuilder.createScalarZExtOrTrunc(
       EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
-  VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(VPInstruction::ExtractLane,
-                                                    {Zero, IV}, DebugLoc());
-  VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, FirstActive);
 
-  // Update resume phi in scalar.ph.
+  // Update resume phis in scalar.ph.
   VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
-  auto Phis = ScalarPH->phis();
-  // TODO: Handle more than one Phi; re-derive from IV.
-  // TODO: Handle reductions.
-  if (range_size(Phis) != 1) {
-    reportVectorizationFailure(
-        "Early exit loop with side effects contains "
-        "unsupported reductions, inductions or recurrences",
-        "EarlyExitSideEffectsReductions", ORE, TheLoop);
-    return false;
+  for (VPRecipeBase &ContPhi : ScalarPH->phis()) {
+    VPPhi *ContPhiR = cast<VPPhi>(&ContPhi);
+    assert(ContPhiR->getNumIncoming() == 2 && "expected middle and entry");
+
+    // TODO: Handle reductions.
+    // TODO: Handle fp and ptr inductions.
+    Type *ScalarTy = ContPhiR->getScalarType();
+    VPValue *VecPhi = nullptr;
+    if (!match(ContPhiR->getOperand(0),
+               m_VPInstruction<VPInstruction::ExitingIVValue>(
+                   m_VPValue(VecPhi))) ||
+        !isa<VPWidenInductionRecipe>(VecPhi) || !ScalarTy->isIntegerTy()) {
+      reportVectorizationFailure(
+          "Early exit loop with side effects contains "
+          "unsupported reductions, inductions or recurrences",
+          "EarlyExitSideEffectsReductions", ORE, TheLoop);
+      return false;
+    }
+
+    auto *VecPhiR = cast<VPWidenInductionRecipe>(VecPhi);
+    // Check that the step is a constant integer, and not a potential poison
+    // value.
+    // TODO: Can we just freeze the steps? Or check that the increment occurs
+    //       before any exit?
+    uint64_t StepVal;
+    if (!match(VecPhiR->getStepValue(), m_ConstantInt(StepVal))) {
+      reportVectorizationFailure("Early exit loop with side effects has an "
+                                 "induction with a non-constant step",
+                                 "EarlyExitSideEffectsInductions", ORE,
+                                 TheLoop);
+      return false;
+    }
+
+    VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(
+        VPInstruction::ExtractLane, {Zero, VecPhi}, DebugLoc());
+    VPValue *Delta = EarlyExitBuilder.createScalarZExtOrTrunc(
+        FirstActive, ScalarTy, DebugLoc());
+
+    // TODO: Try looking up the flags from the backedge?
+    Delta = EarlyExitBuilder.createOverflowingOp(
+        Instruction::Mul, {Delta, VecPhiR->getStepValue()},
+        {/*HasNUW=*/false, /*HasNSW=*/false});
+
+    VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, Delta);
+
+    ContPhiR->addIncoming(ContPhiR->getOperand(1));
+    ContPhiR->setOperand(1, ExitIV);
   }
-  VPPhi *ContinueIV = cast<VPPhi>(Phis.begin());
-  // Make sure we're referring to the same IV.
-  assert(
-      match(ContinueIV->getOperand(0),
-            m_VPInstruction<VPInstruction::ExitingIVValue>(m_Specific(IV))) &&
-      "Continuing from different IV");
-  assert(ContinueIV->getNumIncoming() == 2 && "expected middle and entry");
-  ContinueIV->addIncoming(ContinueIV->getOperand(1));
-  ContinueIV->setOperand(1, ExitIV);
+
   ScalarPH->getPredecessors().insert(
       std::next(ScalarPH->getPredecessors().begin()), VectorEarlyExitVPBB);
   VectorEarlyExitVPBB->setOneSuccessor(ScalarPH);
