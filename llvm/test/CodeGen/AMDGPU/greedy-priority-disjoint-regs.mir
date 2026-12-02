@@ -27,7 +27,6 @@
 
 ---
 name: vreg64_force_global_disjoint_regs
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body: |
