@@ -657,6 +657,29 @@ func.func @extract_from_tensor.generate_sideeffects(%idx: index, %tensor: tensor
 
 // -----
 
+// The extract must return the value read before the store.
+
+// CHECK-LABEL: func @extract_from_tensor.generate_read_before_store(
+//       CHECK: %[[SNAPSHOT:.*]] = tensor.generate
+//  CHECK-NEXT:   %[[OLD:.*]] = memref.load
+//  CHECK-NEXT:   tensor.yield %[[OLD]]
+//       CHECK: memref.store
+//   CHECK-NOT: memref.load
+//       CHECK: %[[RESULT:.*]] = tensor.extract %[[SNAPSHOT]][]
+//  CHECK-NEXT: return %[[RESULT]]
+func.func @extract_from_tensor.generate_read_before_store(
+    %buf: memref<i32>, %new: i32) -> i32 {
+  %snapshot = tensor.generate {
+    %old = memref.load %buf[] : memref<i32>
+    tensor.yield %old : i32
+  } : tensor<i32>
+  memref.store %new, %buf[] : memref<i32>
+  %result = tensor.extract %snapshot[] : tensor<i32>
+  return %result : i32
+}
+
+// -----
+
 // CHECK-LABEL: @static_tensor.generate
 // CHECK-SAME: %[[SIZE1:.*]]: index, %[[SIZE4:.*]]: index)
 func.func @static_tensor.generate(%size1: index, %size4: index) -> tensor<3x?x?x7x?xindex> {
@@ -2464,6 +2487,77 @@ func.func @dont_merge_constant_padding_different_vals(
 
 // -----
 
+// A constant padding passed as an SSA operand is merged like a static one.
+// CHECK-LABEL: func @merge_constant_padding_ssa_constant
+//  CHECK-SAME:   %[[ARG0:[A-Za-z0-9]+]]: tensor<4xf32>
+//  CHECK-SAME:   %[[PADVAL:[A-Za-z0-9]+]]: f32
+//       CHECK:   %[[PAD:.+]] = tensor.pad %[[ARG0]] low[5] high[1]
+//       CHECK:     tensor.yield %[[PADVAL]]
+//       CHECK:   } : tensor<4xf32> to tensor<10xf32>
+//       CHECK:   %[[CAST:.+]] = tensor.cast %[[PAD]] : tensor<10xf32> to tensor<?xf32>
+//       CHECK:   return %[[CAST]]
+func.func @merge_constant_padding_ssa_constant(%arg0: tensor<4xf32>, %pad_value: f32) -> tensor<?xf32> {
+  %c = arith.constant 3 : index
+  %pad0 = tensor.pad %arg0 low[2] high[0] {
+    ^bb0(%b0: index):
+      tensor.yield %pad_value : f32
+    } : tensor<4xf32> to tensor<6xf32>
+  %pad1 = tensor.pad %pad0 low[%c] high[1] {
+    ^bb0(%b1: index):
+      tensor.yield %pad_value : f32
+    } : tensor<6xf32> to tensor<?xf32>
+  return %pad1 : tensor<?xf32>
+}
+
+// -----
+
+// Verify that folding does not happen if a padding is a negative constant:
+// the merged padding would be folded into the attribute, which the verifier
+// requires to be non-negative.
+// CHECK-LABEL: func @dont_merge_constant_padding_negative_constant
+//  CHECK-SAME:   %[[ARG0:[A-Za-z0-9]+]]: tensor<4xf32>
+//       CHECK:   %[[C:.+]] = arith.constant -3 : index
+//       CHECK:   %[[PAD0:.+]] = tensor.pad %[[ARG0]] low[2] high[0]
+//       CHECK:   %[[PAD1:.+]] = tensor.pad %[[PAD0]] low[%[[C]]] high[0]
+//       CHECK:   } : tensor<6xf32> to tensor<?xf32>
+//       CHECK:   return %[[PAD1]]
+func.func @dont_merge_constant_padding_negative_constant(%arg0: tensor<4xf32>, %pad_value: f32) -> tensor<?xf32> {
+  %c = arith.constant -3 : index
+  %pad0 = tensor.pad %arg0 low[2] high[0] {
+    ^bb0(%b0: index):
+      tensor.yield %pad_value : f32
+    } : tensor<4xf32> to tensor<6xf32>
+  %pad1 = tensor.pad %pad0 low[%c] high[0] {
+    ^bb0(%b1: index):
+      tensor.yield %pad_value : f32
+    } : tensor<6xf32> to tensor<?xf32>
+  return %pad1 : tensor<?xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @dont_merge_constant_padding_negative_constant_producer
+//  CHECK-SAME:   %[[ARG0:[A-Za-z0-9]+]]: tensor<4xf32>
+//       CHECK:   %[[C:.+]] = arith.constant -3 : index
+//       CHECK:   %[[PAD0:.+]] = tensor.pad %[[ARG0]] low[0] high[%[[C]]]
+//       CHECK:   } : tensor<4xf32> to tensor<?xf32>
+//       CHECK:   %[[PAD1:.+]] = tensor.pad %[[PAD0]] low[0] high[2]
+//       CHECK:   return %[[PAD1]]
+func.func @dont_merge_constant_padding_negative_constant_producer(%arg0: tensor<4xf32>, %pad_value: f32) -> tensor<?xf32> {
+  %c = arith.constant -3 : index
+  %pad0 = tensor.pad %arg0 low[0] high[%c] {
+    ^bb0(%b0: index):
+      tensor.yield %pad_value : f32
+    } : tensor<4xf32> to tensor<?xf32>
+  %pad1 = tensor.pad %pad0 low[0] high[2] {
+    ^bb0(%b1: index):
+      tensor.yield %pad_value : f32
+    } : tensor<?xf32> to tensor<?xf32>
+  return %pad1 : tensor<?xf32>
+}
+
+// -----
+
 // CHECK-LABEL: func @fold_collapse_shape_from_elements
 func.func @fold_collapse_shape_from_elements(%arg0: i32) -> tensor<i32> {
   // CHECK: %[[FROM:.+]] = tensor.from_elements %arg0 : tensor<i32>
@@ -3266,4 +3360,35 @@ func.func @select_uniform_unselected_poison_tensor(%p: i1, %a: tensor<4xi32>) ->
   %m = tensor.splat %p : tensor<4xi1>
   %x = arith.select %m, %a, %bad : tensor<4xi1>, tensor<4xi32>
   return %x : tensor<4xi32>
+}
+
+// -----
+
+// Non-constant size with constant index -> splat with static type + cast
+// CHECK-LABEL:   func.func @splat_dynamic_size_constant(
+// CHECK-SAME:      %[[ARG0:.*]]: f32) -> tensor<?xf32> {
+// CHECK:           %[[SPLAT:.*]] = tensor.splat %[[ARG0]] : tensor<4xf32>
+// CHECK:           %[[CAST:.*]] = tensor.cast %[[SPLAT]] : tensor<4xf32> to tensor<?xf32>
+// CHECK:           return %[[CAST]] : tensor<?xf32>
+// CHECK:         }
+func.func @splat_dynamic_size_constant(%v: f32) -> tensor<?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = tensor.splat %v[%c4] : tensor<?xf32>
+  return %0 : tensor<?xf32>
+}
+
+// -----
+
+// Mixed sizes -> splat with semi-static type + cast
+// CHECK-LABEL:   func.func @splat_dynamic_size_mixed(
+// CHECK-SAME:      %[[ARG0:.*]]: f32,
+// CHECK-SAME:      %[[ARG1:.*]]: index) -> tensor<?x?xf32> {
+// CHECK:           %[[SPLAT:.*]] = tensor.splat %[[ARG0]]{{\[}}%[[ARG1]]] : tensor<?x4xf32>
+// CHECK:           %[[CAST:.*]] = tensor.cast %[[SPLAT]] : tensor<?x4xf32> to tensor<?x?xf32>
+// CHECK:           return %[[CAST]] : tensor<?x?xf32>
+// CHECK:         }
+func.func @splat_dynamic_size_mixed(%v: f32, %m: index) -> tensor<?x?xf32> {
+  %c4 = arith.constant 4 : index
+  %0 = tensor.splat %v[%m, %c4] : tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
 }
