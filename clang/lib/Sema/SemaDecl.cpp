@@ -19171,6 +19171,11 @@ CreateNewDecl:
     Invalid = true;
   }
 
+  // Impossible to declare struct/union/class in enum.
+  if (!Invalid && getLangOpts().CPlusPlus && TUK == TagUseKind::Declaration &&
+      DC->getDeclKind() == Decl::Enum)
+    Invalid = true;
+
   // Maybe add qualifier info.
   if (SS.isNotEmpty()) {
     if (SS.isSet()) {
