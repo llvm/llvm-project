@@ -296,6 +296,8 @@ const DISubprogram *CodeViewDebug::collectParentScopeNames(
     // declaration or a complete type.
     if (const auto *Ty = dyn_cast<DICompositeType>(Scope))
       DeferredCompleteTypes.push_back(Ty);
+    else if (const auto *NS = dyn_cast<DINamespace>(Scope))
+      Namespaces.insert(NS);
 
     StringRef ScopeName = getPrettyScopeName(Scope);
     if (!ScopeName.empty())
@@ -365,6 +367,9 @@ TypeIndex CodeViewDebug::getScopeIndex(const DIScope *Scope) {
   auto I = TypeIndices.find({Scope, nullptr});
   if (I != TypeIndices.end())
     return I->second;
+
+  if (const auto *NS = dyn_cast<DINamespace>(Scope))
+    Namespaces.insert(NS);
 
   // Build the fully qualified name of the scope.
   std::string ScopeName = getFullyQualifiedName(Scope);
@@ -686,8 +691,6 @@ void CodeViewDebug::endModule() {
 
   emitSecureHotPatchInformation();
 
-  emitImportedModules();
-
   emitInlineeLinesSubsection();
 
   // Emit per-function debug information.
@@ -717,6 +720,8 @@ void CodeViewDebug::endModule() {
     emitDebugInfoForUDTs(GlobalUDTs);
     endCVSubsection(SymbolsEnd);
   }
+
+  emitNamespaces();
 
   // This subsection holds a file index to offset in string table table.
   OS.AddComment("File index to string table offset subsection");
@@ -1004,34 +1009,37 @@ void CodeViewDebug::emitBuildInfo() {
   endCVSubsection(BISubsecEnd);
 }
 
-void CodeViewDebug::emitImportedModules() {
-  // Collect the namespaces and modules imported at file scope, for example by
-  // a C++ `using namespace` directive or a Swift `import`. A module name is the
-  // namespace of its declarations, so both are described the same way.
-  SmallVector<std::string, 8> Names;
-  StringSet<> Seen;
+void CodeViewDebug::emitNamespaces() {
+  auto AddNamespaces = [&](const DINode *Node) {
+    for (const auto *S = dyn_cast_or_null<DIScope>(Node); S; S = S->getScope())
+      if (const auto *NS = dyn_cast<DINamespace>(S))
+        Namespaces.insert(NS);
+  };
+  SmallVector<std::string, 8> Modules;
+  StringSet<> SeenModules;
   for (const DICompileUnit *CU : MMI->getModule()->debug_compile_units()) {
     for (const DIImportedEntity *IE : CU->getImportedEntities()) {
-      if (IE->getTag() != dwarf::DW_TAG_imported_module)
+      AddNamespaces(IE->getScope());
+      AddNamespaces(IE->getEntity());
+      const auto *M = dyn_cast_or_null<DIModule>(IE->getEntity());
+      if (!M || M->getName().empty())
         continue;
-      // An import in a namespace is only visible there.
-      const DIScope *Scope = IE->getScope();
-      if (Scope && !isa<DICompileUnit, DIFile>(Scope))
-        continue;
-      const auto *Entity = dyn_cast_or_null<DIScope>(IE->getEntity());
-      if (!Entity || !isa<DINamespace, DIModule>(Entity) ||
-          Entity->getName().empty())
-        continue;
-      std::string Name = getFullyQualifiedName(Entity);
-      if (Seen.insert(Name).second)
-        Names.push_back(std::move(Name));
+      std::string Name = getFullyQualifiedName(M);
+      if (SeenModules.insert(Name).second)
+        Modules.push_back(std::move(Name));
     }
   }
+
+  SmallVector<StringRef, 8> Names;
+  for (const DINamespace *NS : Namespaces)
+    if (!NS->getName().empty())
+      Names.push_back(NS->getName());
+  append_range(Names, Modules);
   if (Names.empty())
     return;
 
   MCSymbol *SymbolsEnd = beginCVSubsection(DebugSubsectionKind::Symbols);
-  for (const std::string &Name : Names) {
+  for (StringRef Name : Names) {
     MCSymbol *RecordEnd = beginSymbolRecord(SymbolKind::S_UNAMESPACE);
     OS.AddComment("Namespace");
     emitNullTerminatedSymbolName(OS, Name);
@@ -2406,6 +2414,7 @@ void CodeViewDebug::clear() {
   CompleteTypeIndices.clear();
   ScopeGlobals.clear();
   CVGlobalVariableOffsets.clear();
+  Namespaces.clear();
 }
 
 void CodeViewDebug::collectMemberInfo(ClassInfo &Info,
