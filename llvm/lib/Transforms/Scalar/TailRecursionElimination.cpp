@@ -136,7 +136,6 @@ static bool shouldDisableTailCallsForCold(const ScalarOptions &Opts,
   return false;
 }
 
-
 /// True if \p RI is the return that a musttail call is required to precede.
 static bool isMustTailReturn(const ReturnInst *RI) {
   // The verifier requires the musttail call to immediately precede the ret
