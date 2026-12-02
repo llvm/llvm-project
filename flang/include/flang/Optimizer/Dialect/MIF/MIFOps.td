@@ -139,7 +139,7 @@ def mif_ImageStatusOp : mif_Op<"image_status", []> {
   }];
   let arguments = (ins Arg<AnyIntegerType>:$image,
                        Optional<AnyReferenceLike>:$team);
-  let results = (outs AnyIntegerType);
+  let results = (outs I32:$res);
 
   let assemblyFormat = [{
     $image ( `team` $team^ )? 
