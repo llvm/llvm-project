@@ -1,4 +1,4 @@
-! RUN: %python %S/test_errors.py %s %flang_fc1
+! RUN: %python %S/test_errors.py %s %flang_fc1 -Werror
 ! !DIR$ ALIGN is not supported for CUDA Fortran variables yet, ALLOCATABLE
 ! ones included: the directive is ignored with a warning.
 
@@ -17,9 +17,9 @@ contains
     !dir$ align(64) :: lv, la
     real :: lv(10)
     real, allocatable :: la(:)
-    ! An error comes before the warning.
+    ! A named constant is ignored as a named constant.
+    !WARNING: !DIR$ ALIGN is ignored for 'lp' because it is a named constant [-Wignored-directive]
     !dir$ align(64) :: lp
-    !ERROR: !DIR$ ALIGN may not apply to named constant 'lp'
     real, parameter :: lp = 1.0
     block
       !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'bv' and was ignored [-Wignored-directive]

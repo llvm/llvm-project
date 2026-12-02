@@ -3177,15 +3177,22 @@ static Instruction *foldBitCastBitwiseLogic(BitCastInst &BitCast,
     // bitcast(logic(bitcast(X), bitcast(Y))) -> bitcast'(logic(bitcast'(X), Y))
     if (match(BO->getOperand(0), m_OneUse(m_BitCast(m_Value(X)))) &&
         match(BO->getOperand(1), m_OneUse(m_BitCast(m_Value(Y))))) {
+      // Each lane of the new logic op must fit in a lane of the old logic op
+      // or of the result. Otherwise poison in one lane spreads to others.
+      auto FitsInLanes = [&](Type *Ty) {
+        unsigned Bits = Ty->getScalarSizeInBits();
+        return BO->getType()->getScalarSizeInBits() % Bits == 0 ||
+               DestTy->getScalarSizeInBits() % Bits == 0;
+      };
       if (X->getType()->isFPOrFPVectorTy() &&
-          Y->getType()->isIntOrIntVectorTy()) {
+          Y->getType()->isIntOrIntVectorTy() && FitsInLanes(Y->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(0), Y->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, Y);
         return CastInst::CreateBitOrPointerCast(NewBO, DestTy);
       }
       if (X->getType()->isIntOrIntVectorTy() &&
-          Y->getType()->isFPOrFPVectorTy()) {
+          Y->getType()->isFPOrFPVectorTy() && FitsInLanes(X->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(1), X->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, X);
