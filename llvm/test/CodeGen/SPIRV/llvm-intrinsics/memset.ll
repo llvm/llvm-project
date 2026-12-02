@@ -104,8 +104,6 @@ declare void @llvm.memset.p4.i32(ptr addrspace(4) nocapture, i8, i32, i1)
 
 declare void @llvm.memset.p0.i32(ptr nocapture, i8, i32, i1)
 
-declare void @llvm.memset.inline.p0.i32(ptr nocapture, i8, i32 immarg, i1 immarg)
-
 declare void @llvm.memset.p3.i32(ptr addrspace(3), i8, i32, i1)
 
 declare void @llvm.memset.p1.i64(ptr addrspace(1), i8, i64, i1)
