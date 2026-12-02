@@ -208,11 +208,45 @@ a128 func_cas(volatile a128 *v, a128 cmp, a128 xch) {
 }
 #endif
 
+// The interface types a8-a64 are unsigned and a128 is signed, so max/min
+// convert both operands to the signed or unsigned type of the same width
+// before comparing them.
+template <typename T>
+struct CompareTypes;
+template <>
+struct CompareTypes<a8> {
+  typedef s8 Signed;
+  typedef u8 Unsigned;
+};
+template <>
+struct CompareTypes<a16> {
+  typedef s16 Signed;
+  typedef u16 Unsigned;
+};
+template <>
+struct CompareTypes<a32> {
+  typedef s32 Signed;
+  typedef u32 Unsigned;
+};
+template <>
+struct CompareTypes<a64> {
+  typedef s64 Signed;
+  typedef u64 Unsigned;
+};
+#if __TSAN_HAS_INT128
+template <>
+struct CompareTypes<a128> {
+  __extension__ typedef __int128 Signed;
+  __extension__ typedef unsigned __int128 Unsigned;
+};
+#endif
+
 template <typename T>
 T func_max(volatile T* v, T op) {
+  typedef typename CompareTypes<T>::Signed S;
   T cmp = *v;
   for (;;) {
-    if (cmp >= op)
+    if ((S)cmp >= (S)op)
       return cmp;
     T cur = __sync_val_compare_and_swap(v, cmp, op);
     if (cmp == cur)
@@ -223,9 +257,10 @@ T func_max(volatile T* v, T op) {
 
 template <typename T>
 T func_min(volatile T* v, T op) {
+  typedef typename CompareTypes<T>::Signed S;
   T cmp = *v;
   for (;;) {
-    if (cmp <= op)
+    if ((S)cmp <= (S)op)
       return cmp;
     T cur = __sync_val_compare_and_swap(v, cmp, op);
     if (cmp == cur)
@@ -234,36 +269,9 @@ T func_min(volatile T* v, T op) {
   }
 }
 
-// Maps each signed interface type to its unsigned counterpart for use in
-// unsigned max/min comparisons.
-template <typename T>
-struct UnsignedFor;
-template <>
-struct UnsignedFor<a8> {
-  typedef unsigned char type;
-};
-template <>
-struct UnsignedFor<a16> {
-  typedef unsigned short type;
-};
-template <>
-struct UnsignedFor<a32> {
-  typedef unsigned int type;
-};
-template <>
-struct UnsignedFor<a64> {
-  typedef unsigned long type;
-};
-#if __TSAN_HAS_INT128
-template <>
-struct UnsignedFor<a128> {
-  __extension__ typedef unsigned __int128 type;
-};
-#endif
-
 template <typename T>
 T func_umax(volatile T* v, T op) {
-  typedef typename UnsignedFor<T>::type U;
+  typedef typename CompareTypes<T>::Unsigned U;
   T cmp = *v;
   for (;;) {
     if ((U)cmp >= (U)op)
@@ -277,7 +285,7 @@ T func_umax(volatile T* v, T op) {
 
 template <typename T>
 T func_umin(volatile T* v, T op) {
-  typedef typename UnsignedFor<T>::type U;
+  typedef typename CompareTypes<T>::Unsigned U;
   T cmp = *v;
   for (;;) {
     if ((U)cmp <= (U)op)
@@ -1313,53 +1321,5 @@ void __tsan_go_atomic128_compare_exchange(ThreadState* thr, uptr cpc, uptr pc,
   *(bool*)(a + 40) = (cur == cmp);
 }
 #  endif
-
-SANITIZER_INTERFACE_ATTRIBUTE
-void __tsan_go_atomic32_fetch_max(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
-  *(a32*)(a + 16) = AtomicGoRet<OpFetchMax>(thr, cpc, pc, mo_acq_rel, *(a32**)a,
-                                            *(a32*)(a + 8));
-}
-
-SANITIZER_INTERFACE_ATTRIBUTE
-void __tsan_go_atomic64_fetch_max(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
-  *(a64*)(a + 16) = AtomicGoRet<OpFetchMax>(thr, cpc, pc, mo_acq_rel, *(a64**)a,
-                                            *(a64*)(a + 8));
-}
-
-SANITIZER_INTERFACE_ATTRIBUTE
-void __tsan_go_atomic32_fetch_min(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
-  *(a32*)(a + 16) = AtomicGoRet<OpFetchMin>(thr, cpc, pc, mo_acq_rel, *(a32**)a,
-                                            *(a32*)(a + 8));
-}
-
-SANITIZER_INTERFACE_ATTRIBUTE
-void __tsan_go_atomic64_fetch_min(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
-  *(a64*)(a + 16) = AtomicGoRet<OpFetchMin>(thr, cpc, pc, mo_acq_rel, *(a64**)a,
-                                            *(a64*)(a + 8));
-}
-
-SANITIZER_INTERFACE_ATTRIBUTE
-void __tsan_go_atomic32_fetch_umax(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
-  *(a32*)(a + 16) = AtomicGoRet<OpFetchUMax>(thr, cpc, pc, mo_acq_rel,
-                                             *(a32**)a, *(a32*)(a + 8));
-}
-
-SANITIZER_INTERFACE_ATTRIBUTE
-void __tsan_go_atomic64_fetch_umax(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
-  *(a64*)(a + 16) = AtomicGoRet<OpFetchUMax>(thr, cpc, pc, mo_acq_rel,
-                                             *(a64**)a, *(a64*)(a + 8));
-}
-
-SANITIZER_INTERFACE_ATTRIBUTE
-void __tsan_go_atomic32_fetch_umin(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
-  *(a32*)(a + 16) = AtomicGoRet<OpFetchUMin>(thr, cpc, pc, mo_acq_rel,
-                                             *(a32**)a, *(a32*)(a + 8));
-}
-
-SANITIZER_INTERFACE_ATTRIBUTE
-void __tsan_go_atomic64_fetch_umin(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
-  *(a64*)(a + 16) = AtomicGoRet<OpFetchUMin>(thr, cpc, pc, mo_acq_rel,
-                                             *(a64**)a, *(a64*)(a + 8));
-}
 }  // extern "C"
 #endif  // #if !SANITIZER_GO
