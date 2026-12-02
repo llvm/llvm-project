@@ -53,14 +53,13 @@ define i32 @dead_pred_no_insertion(i32 %a, i32 %b) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br i1 true, label %[[X:.*]], label %[[ENTRY_MERGE_CRIT_EDGE:.*]]
 ; CHECK:       [[ENTRY_MERGE_CRIT_EDGE]]:
-; CHECK-NEXT:    [[DOTPRE:%.*]] = add i32 [[A]], [[B]]
 ; CHECK-NEXT:    br label %[[MERGE:.*]]
 ; CHECK:       [[X]]:
 ; CHECK-NEXT:    [[S:%.*]] = add i32 [[A]], [[B]]
 ; CHECK-NEXT:    call void @use(i32 [[S]])
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[T_PRE_PHI:%.*]] = phi i32 [ [[DOTPRE]], %[[ENTRY_MERGE_CRIT_EDGE]] ], [ [[S]], %[[X]] ]
+; CHECK-NEXT:    [[T_PRE_PHI:%.*]] = phi i32 [ poison, %[[ENTRY_MERGE_CRIT_EDGE]] ], [ [[S]], %[[X]] ]
 ; CHECK-NEXT:    ret i32 [[T_PRE_PHI]]
 ;
 entry:
@@ -91,9 +90,10 @@ define i32 @dead_pred_single_live_insertion(i32 %a, i32 %b, i1 %c) {
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[Z]]:
 ; CHECK-NEXT:    call void @use(i32 0)
+; CHECK-NEXT:    [[DOTPRE:%.*]] = add i32 [[A]], [[B]]
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[T:%.*]] = add i32 [[A]], [[B]]
+; CHECK-NEXT:    [[T:%.*]] = phi i32 [ poison, %[[ENTRY_MERGE_CRIT_EDGE]] ], [ [[DOTPRE]], %[[Z]] ], [ [[S]], %[[X]] ]
 ; CHECK-NEXT:    ret i32 [[T]]
 ;
 entry:
@@ -129,10 +129,10 @@ define i32 @unreachable_pred_no_insertion(i32 %a, i32 %b, i1 %c) {
 ; CHECK-NEXT:    [[S2:%.*]] = add i32 [[A]], [[B]]
 ; CHECK-NEXT:    call void @use(i32 [[S2]])
 ; CHECK-NEXT:    br label %[[MERGE]]
-; CHECK:       [[UNREACHABLE:.*:]]
+; CHECK:       [[UNREACHABLE:.*]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[T:%.*]] = add i32 [[A]], [[B]]
+; CHECK-NEXT:    [[T:%.*]] = phi i32 [ poison, %[[UNREACHABLE]] ], [ [[S2]], %[[Y]] ], [ [[S]], %[[X]] ]
 ; CHECK-NEXT:    ret i32 [[T]]
 ;
 entry:
@@ -167,11 +167,12 @@ define i32 @unreachable_pred_single_live_insertion(i32 %a, i32 %b, i1 %c) {
 ; CHECK-NEXT:    br label %[[MERGE:.*]]
 ; CHECK:       [[Z]]:
 ; CHECK-NEXT:    call void @use(i32 0)
+; CHECK-NEXT:    [[DOTPRE:%.*]] = add i32 [[A]], [[B]]
 ; CHECK-NEXT:    br label %[[MERGE]]
-; CHECK:       [[UNREACHABLE:.*:]]
+; CHECK:       [[UNREACHABLE:.*]]:
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[T:%.*]] = add i32 [[A]], [[B]]
+; CHECK-NEXT:    [[T:%.*]] = phi i32 [ poison, %[[UNREACHABLE]] ], [ [[DOTPRE]], %[[Z]] ], [ [[S]], %[[X]] ]
 ; CHECK-NEXT:    ret i32 [[T]]
 ;
 entry:
