@@ -76,7 +76,6 @@
 #include <initializer_list>
 #include <iterator>
 #include <optional>
-#include <string>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -504,6 +503,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     SDValue visitVECTOR_DEINTERLEAVE(SDNode *N);
     SDValue visitEXTRACT_SUBVECTOR(SDNode *N);
     SDValue visitVECTOR_SHUFFLE(SDNode *N);
+    SDValue visitVECTOR_SHUFFLE_VAR(SDNode *N);
     SDValue visitSCALAR_TO_VECTOR(SDNode *N);
     SDValue visitINSERT_SUBVECTOR(SDNode *N);
     SDValue visitVECTOR_COMPRESS(SDNode *N);
@@ -567,7 +567,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     SDValue foldLogicOfSetCCs(bool IsAnd, SDValue N0, SDValue N1,
                               const SDLoc &DL);
     SDValue foldSubToUSubSat(EVT DstVT, SDNode *N, const SDLoc &DL);
-    SDValue foldABSToABD(SDNode *N, const SDLoc &DL);
+    SDValue foldABSToABD(SDNode *N, const SDLoc &DL, bool IsNegated = false);
     SDValue foldSelectToABD(SDValue LHS, SDValue RHS, SDValue True,
                             SDValue False, ISD::CondCode CC, const SDLoc &DL);
     SDValue foldSelectToUMin(SDValue LHS, SDValue RHS, SDValue True,
@@ -2070,6 +2070,7 @@ SDValue DAGCombiner::visit(SDNode *N) {
   case ISD::VECTOR_DEINTERLEAVE: return visitVECTOR_DEINTERLEAVE(N);
   case ISD::EXTRACT_SUBVECTOR:  return visitEXTRACT_SUBVECTOR(N);
   case ISD::VECTOR_SHUFFLE:     return visitVECTOR_SHUFFLE(N);
+  case ISD::VECTOR_SHUFFLE_VAR: return visitVECTOR_SHUFFLE_VAR(N);
   case ISD::SCALAR_TO_VECTOR:   return visitSCALAR_TO_VECTOR(N);
   case ISD::INSERT_SUBVECTOR:   return visitINSERT_SUBVECTOR(N);
   case ISD::MGATHER:            return visitMGATHER(N);
@@ -3598,19 +3599,6 @@ static SDValue extractBooleanFlip(SDValue V, SelectionDAG &DAG,
 
   if (DAG.isBoolConstant(V.getOperand(1)) == true)
     return V.getOperand(0);
-
-  // The true value of a SETCC result comes from the boolean contents of the
-  // compared operand type, which can differ from those of the result type.
-  SDValue Op0 = V.getOperand(0);
-  if (Op0.getOpcode() == ISD::SETCC)
-    if (ConstantSDNode *C = isConstOrConstSplat(V.getOperand(1), false)) {
-      EVT OpVT = Op0.getOperand(0).getValueType();
-      if (TLI.getBooleanContents(OpVT) ==
-              TargetLowering::ZeroOrNegativeOneBooleanContent &&
-          C->getAPIntValue().isAllOnes())
-        return Op0;
-    }
-
   if (Force && isConstOrConstSplat(V.getOperand(1), false))
     return DAG.getLogicalNOT(SDLoc(V), V, V.getValueType());
   return SDValue();
@@ -4365,10 +4353,19 @@ SDValue DAGCombiner::visitSUB(SDNode *N) {
     }
 
     // Convert 0 - abs(x).
+    // Preserve the direct sub/neg/smin expansion when available. Otherwise,
+    // form ABD before expanding ABS.
     if (ISD::isAbsOpcode(N1.getOpcode()) && N1.hasOneUse() &&
-        !TLI.isOperationLegalOrCustom(N1.getOpcode(), VT))
+        !TLI.isOperationLegalOrCustom(N1.getOpcode(), VT)) {
+      if (!TLI.isOperationLegal(ISD::SUB, VT) ||
+          !TLI.isOperationLegal(ISD::SMIN, VT))
+        if (SDValue ABD = foldABSToABD(N1.getNode(), SDLoc(N1.getNode()),
+                                       /*IsNegated=*/true))
+          return DAG.getNode(ISD::SUB, DL, VT, N0, ABD);
+
       if (SDValue Result = TLI.expandABS(N1.getNode(), DAG, true))
         return Result;
+    }
 
     // Similar to the previous rule, but this time targeting an expanded abs.
     // (sub 0, (max X, (sub 0, X))) --> (min X, (sub 0, X))
@@ -6027,13 +6024,20 @@ SDValue DAGCombiner::visitABD(SDNode *N) {
       return DAG.getNode(ISD::SUB, DL, VT, N1, N0);
   }
 
+  // If ABD is only used by a negation, avoid narrowing a legal type to an
+  // illegal type. The resulting zero extension can prevent folding the
+  // negation into the ABD expansion.
+  bool IsNegated = N->hasOneUse() && sd_match(N->use_begin()->getUser(),
+                                              m_Neg(m_Specific(SDValue(N, 0))));
+
   // fold (abd? (?ext x), (?ext y)) -> (zext (abd? x, y))
   if (sd_match(N, m_BinOp(ISD::ABDU, m_ZExt(m_Value(X)), m_ZExt(m_Value(Y)))) ||
       sd_match(N, m_BinOp(ISD::ABDS, m_SExt(m_Value(X)), m_SExt(m_Value(Y))))) {
     EVT SmallVT = X.getScalarValueSizeInBits() > Y.getScalarValueSizeInBits()
                       ? X.getValueType()
                       : Y.getValueType();
-    if (!LegalOperations || hasOperation(Opcode, SmallVT)) {
+    if ((!LegalOperations || hasOperation(Opcode, SmallVT)) &&
+        (!IsNegated || !TLI.isTypeLegal(VT) || TLI.isTypeLegal(SmallVT))) {
       SDValue ExtedX = DAG.getExtOrTrunc(X, SDLoc(X), SmallVT, N0->getOpcode());
       SDValue ExtedY = DAG.getExtOrTrunc(Y, SDLoc(Y), SmallVT, N0->getOpcode());
       SDValue SmallABD = DAG.getNode(Opcode, DL, SmallVT, {ExtedX, ExtedY});
@@ -6046,7 +6050,10 @@ SDValue DAGCombiner::visitABD(SDNode *N) {
   if (sd_match(N, m_c_BinOp(ISD::ABDU, m_ZExt(m_Value(X)), m_Value(Y))) ||
       sd_match(N, m_c_BinOp(ISD::ABDS, m_SExt(m_Value(X)), m_Value(Y)))) {
     EVT SmallVT = X.getValueType();
-    if (!LegalOperations || hasOperation(Opcode, SmallVT)) {
+    // Keep a legal type for a negated ABD if narrowing would introduce
+    // an illegal type and a zero extension before the negation.
+    if ((!LegalOperations || hasOperation(Opcode, SmallVT)) &&
+        (!IsNegated || !TLI.isTypeLegal(VT) || TLI.isTypeLegal(SmallVT))) {
       uint64_t Bits = SmallVT.getScalarSizeInBits();
       unsigned RelevantBits =
           (Opcode == ISD::ABDS) ? DAG.ComputeMaxSignificantBits(Y)
@@ -10380,8 +10387,9 @@ SDValue DAGCombiner::MatchLoadCombine(SDNode *N) {
     Loads.insert(L);
   }
 
-  assert(!Loads.empty() && "All the bytes of the value must be loaded from "
-         "memory, so there must be at least one load which produces the value");
+  if (Loads.empty())
+    return SDValue();
+
   assert(Base && "Base address of the accessed memory location must be set");
   assert(FirstOffset != INT64_MAX && "First byte offset must be set");
 
@@ -11048,6 +11056,16 @@ SDValue DAGCombiner::visitRotate(SDNode *N) {
   SDValue N1 = N->getOperand(1);
   EVT VT = N->getValueType(0);
   unsigned Bitsize = VT.getScalarSizeInBits();
+
+  // fold (rot poison, x) -> poison
+  // fold (rot x, poison) -> poison
+  if (N0.getOpcode() == ISD::POISON || N1.getOpcode() == ISD::POISON)
+    return DAG.getPOISON(VT);
+
+  // fold (rot undef, x) -> undef
+  // fold (rot x, undef) -> x
+  if (N0.isUndef() || N1.isUndef())
+    return N0;
 
   // fold (rot x, 0) -> x
   if (isNullOrNullSplat(N1))
@@ -12356,7 +12374,7 @@ SDValue DAGCombiner::visitSHLSAT(SDNode *N) {
 // (ABS (SUB (EXTEND a), (EXTEND b))).
 // (TRUNC (ABS (SUB (EXTEND a), (EXTEND b)))).
 // Generates UABD/SABD instruction.
-SDValue DAGCombiner::foldABSToABD(SDNode *N, const SDLoc &DL) {
+SDValue DAGCombiner::foldABSToABD(SDNode *N, const SDLoc &DL, bool IsNegated) {
   EVT SrcVT = N->getValueType(0);
 
   if (N->getOpcode() == ISD::TRUNCATE)
@@ -12396,6 +12414,11 @@ SDValue DAGCombiner::foldABSToABD(SDNode *N, const SDLoc &DL) {
        Opc0 != ISD::SIGN_EXTEND_INREG)) {
 
     auto CreateZextedAbd = [&](unsigned AbdOpc) {
+      // Leave negated ABS on the existing expansion path when ABD has custom
+      // lowering. Forming ABD here can introduce a zero extension that prevents
+      // folding the negation into the target's expansion.
+      if (IsNegated && TLI.isOperationCustom(AbdOpc, VT))
+        return SDValue();
       if (IsAdd)
         Op1 = DAG.getNegative(Op1, SDLoc(Op1), VT);
       SDValue ABD = DAG.getNode(AbdOpc, DL, VT, Op0, Op1);
@@ -12434,11 +12457,16 @@ SDValue DAGCombiner::foldABSToABD(SDNode *N, const SDLoc &DL) {
   }
   unsigned ABDOpcode = (Opc0 == ISD::ZERO_EXTEND) ? ISD::ABDU : ISD::ABDS;
 
+  // Avoid interfering with custom ABD lowering for a negated ABS.
+  if (IsNegated && TLI.isOperationCustom(ABDOpcode, VT))
+    return SDValue();
+
   // fold abs(sext(x) - sext(y)) -> zext(abds(x, y))
   // fold abs(zext(x) - zext(y)) -> zext(abdu(x, y))
   EVT MaxVT = VT0.bitsGT(VT1) ? VT0 : VT1;
   if ((VT0 == MaxVT || Op0->hasOneUse()) &&
       (VT1 == MaxVT || Op1->hasOneUse()) &&
+      (!IsNegated || !TLI.isTypeLegal(VT) || TLI.isTypeLegal(MaxVT)) &&
       (!LegalTypes || hasOperation(ABDOpcode, MaxVT))) {
     SDValue ABD = DAG.getNode(ABDOpcode, DL, MaxVT,
                               DAG.getNode(ISD::TRUNCATE, DL, MaxVT, Op0),
@@ -13124,19 +13152,8 @@ SDValue DAGCombiner::foldSelectOfConstants(SDNode *N) {
     return SDValue();
 
   if (CondVT != MVT::i1 || LegalOperations) {
-    // We can't do this reliably if integer based booleans have different contents
-    // to floating point based booleans. This is because we can't tell whether we
-    // have an integer-based boolean or a floating-point-based boolean unless we
-    // can find the SETCC that produced it and inspect its operands. This is
-    // fairly easy if C is the SETCC node, but it can potentially be
-    // undiscoverable (or not reasonably discoverable). For example, it could be
-    // in another basic block or it could require searching a complicated
-    // expression.
-    if (CondVT.isInteger() &&
-        TLI.getBooleanContents(/*isVec*/false, /*isFloat*/true) ==
-            TargetLowering::ZeroOrOneBooleanContent &&
-        TLI.getBooleanContents(/*isVec*/false, /*isFloat*/false) ==
-            TargetLowering::ZeroOrOneBooleanContent) {
+    if (CondVT.isInteger() && TLI.getBooleanContents(/*isVec*/ false) ==
+                                  TargetLowering::ZeroOrOneBooleanContent) {
       // fold (select Cond, 0, 1) -> (xor Cond, 1)
       if (C1->isZero() && C2->isOne()) {
         SDValue NotCond = DAG.getNode(ISD::XOR, DL, CondVT, Cond,
@@ -20643,6 +20660,11 @@ SDValue DAGCombiner::visitFCOPYSIGN(SDNode *N) {
   if (VT != N1.getValueType())
     return SDValue();
 
+  // ppcf128 has two sign bits (in bits 127 and 63), the logic below is invalid.
+  EVT SVT = VT.getScalarType();
+  if (!APFloat::hasSignBitInMSB(SVT.getFltSemantics()) || SVT == MVT::ppcf128)
+    return SDValue();
+
   // If this is equivalent to a disjoint or, replace it with one. This can
   // happen if the sign operand is a sign mask (i.e., x << sign_bit_position).
   if (DAG.SignBitIsZeroFP(N0) &&
@@ -26672,14 +26694,10 @@ SDValue DAGCombiner::visitEXTRACT_VECTOR_ELT(SDNode *N) {
     //      -> extract_vector_elt b, 1
     EVT ConcatVT = VecOp.getOperand(0).getValueType();
     unsigned ConcatNumElts = ConcatVT.getVectorNumElements();
-    SDValue NewIdx = DAG.getConstant(Elt % ConcatNumElts, DL,
-                                     Index.getValueType());
-
     SDValue ConcatOp = VecOp.getOperand(Elt / ConcatNumElts);
-    SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL,
-                              ConcatVT.getVectorElementType(),
-                              ConcatOp, NewIdx);
-    return DAG.getNode(ISD::BITCAST, DL, ScalarVT, Elt);
+    SDValue Extract = DAG.getExtractVectorElt(
+        DL, ConcatVT.getVectorElementType(), ConcatOp, Elt % ConcatNumElts);
+    return DAG.getNode(ISD::BITCAST, DL, ScalarVT, Extract);
   }
 
   // Make sure we found a non-volatile load and the extractelement is
@@ -29979,8 +29997,14 @@ SDValue DAGCombiner::visitVECTOR_SHUFFLE(SDNode *N) {
         EVT N00VT = N0.getOperand(0).getValueType();
         if (VT.getScalarSizeInBits() <= N00VT.getScalarSizeInBits() &&
             VT.isInteger() && N00VT.isInteger()) {
-          EVT InVT =
-              TLI.getTypeToTransformTo(*DAG.getContext(), VT.getScalarType());
+          EVT SVT = VT.getScalarType();
+          EVT InVT = TLI.getTypeToTransformTo(*DAG.getContext(), SVT);
+          // This won't happen after type legalization. Since VT is legal, SVT
+          // is expected to have a power-of-two bit size. If legalization of
+          // SVT is expand, then since N00's operand is at least as wide as
+          // SVT, its type should also be illegal, but N00's operand is legal.
+          if (InVT.bitsLT(SVT))
+            InVT = SVT;
           SDValue Op = DAG.getZExtOrTrunc(N0.getOperand(0).getOperand(0),
                                           SDLoc(N), InVT);
           return DAG.getSplatBuildVector(VT, SDLoc(N), Op);
@@ -30548,6 +30572,13 @@ SDValue DAGCombiner::visitVECTOR_SHUFFLE(SDNode *N) {
                                                           LegalOperations))
       return V;
 
+  return SDValue();
+}
+
+SDValue DAGCombiner::visitVECTOR_SHUFFLE_VAR(SDNode *N) {
+  // Simplify source and mask operands based on demanded elements.
+  if (SimplifyDemandedVectorElts(SDValue(N, 0)))
+    return SDValue(N, 0);
   return SDValue();
 }
 

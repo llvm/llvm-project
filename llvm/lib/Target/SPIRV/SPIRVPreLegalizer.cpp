@@ -20,6 +20,7 @@
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
+#include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/Analysis.h"
@@ -45,6 +46,7 @@ public:
 } // namespace
 
 void SPIRVPreLegalizerLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
+  AU.addRequired<MachineDominatorTreeWrapperPass>();
   AU.addPreserved<GISelValueTrackingAnalysisLegacy>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
@@ -833,7 +835,8 @@ static void widenVectorBitcastOps(SPIRVGlobalRegistry *GR,
 static void
 generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
                      MachineIRBuilder MIB,
-                     DenseMap<MachineInstr *, Type *> &TargetExtConstTypes) {
+                     DenseMap<MachineInstr *, Type *> &TargetExtConstTypes,
+                     const MachineDominatorTree &MDT) {
   // Get access to information about available extensions
   const SPIRVSubtarget *ST =
       static_cast<const SPIRVSubtarget *>(&MIB.getMF().getSubtarget());
@@ -1070,7 +1073,9 @@ generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
                      MRI.getType(Reg) == MRI.getType(PrimaryReg)) {
             auto *RCReg = MRI.getRegClassOrNull(Reg);
             auto *RCPrimary = MRI.getRegClassOrNull(PrimaryReg);
-            if (!RCReg || RCPrimary == RCReg) {
+            // Folded constants can live in non-entry blocks.
+            if ((!RCReg || RCPrimary == RCReg) &&
+                MDT.dominates(MRI.getVRegDef(PrimaryReg), &MI)) {
               RegsAlreadyAddedToDT[&MI] = PrimaryReg;
               ToErase.push_back(&MI);
               NeedAssignType = false;
@@ -1559,7 +1564,8 @@ static void removeImplicitFallthroughs(MachineFunction &MF,
   }
 }
 
-static bool runPreLegalizer(MachineFunction &MF) {
+static bool runPreLegalizer(MachineFunction &MF,
+                            const MachineDominatorTree &MDT) {
   // Initialize the type registry.
   const SPIRVSubtarget &ST = MF.getSubtarget<SPIRVSubtarget>();
   SPIRVGlobalRegistry *GR = ST.getSPIRVGlobalRegistry();
@@ -1571,7 +1577,7 @@ static bool runPreLegalizer(MachineFunction &MF) {
   addConstantsToTrack(MF, GR, ST, TargetExtConstTypes);
   foldConstantsIntoIntrinsics(MF, GR, MIB);
   insertBitcasts(MF, GR, MIB);
-  generateAssignInstrs(MF, GR, MIB, TargetExtConstTypes);
+  generateAssignInstrs(MF, GR, MIB, TargetExtConstTypes, MDT);
 
   processSwitchesConstants(MF, GR, MIB);
   processBlockAddr(MF, GR, MIB);
@@ -1596,13 +1602,15 @@ FunctionPass *llvm::createSPIRVPreLegalizerLegacyPass() {
 }
 
 bool SPIRVPreLegalizerLegacy::runOnMachineFunction(MachineFunction &MF) {
-  return runPreLegalizer(MF);
+  return runPreLegalizer(
+      MF, getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree());
 }
 
 PreservedAnalyses
 SPIRVPreLegalizerPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
-  bool Changed = runPreLegalizer(MF);
+  bool Changed =
+      runPreLegalizer(MF, MFAM.getResult<MachineDominatorTreeAnalysis>(MF));
   if (!Changed)
     return PreservedAnalyses::all();
 
