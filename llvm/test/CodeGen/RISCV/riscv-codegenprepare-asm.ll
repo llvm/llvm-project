@@ -231,28 +231,26 @@ exit:
 define i1 @widen_anyof_rdx_backedge_first(ptr %p, i64 %n) {
 ; CHECK-LABEL: widen_anyof_rdx_backedge_first:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vsetvli a2, zero, e64, m4, ta, ma
-; CHECK-NEXT:    vid.v v8
-; CHECK-NEXT:    vmclr.m v12
+; CHECK-NEXT:    vsetvli a2, zero, e8, mf2, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
 ; CHECK-NEXT:    li a2, 0
 ; CHECK-NEXT:  .LBB4_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    sub a3, a1, a2
-; CHECK-NEXT:    vsetvli a4, a3, e8, mf2, ta, ma
-; CHECK-NEXT:    vsetvli a5, zero, e64, m4, ta, ma
-; CHECK-NEXT:    vmsltu.vx v13, v8, a4
-; CHECK-NEXT:    slli a5, a2, 2
-; CHECK-NEXT:    add a5, a0, a5
-; CHECK-NEXT:    vsetvli zero, a3, e32, m2, ta, ma
-; CHECK-NEXT:    vle32.v v14, (a5)
-; CHECK-NEXT:    vsetvli a3, zero, e32, m2, ta, ma
-; CHECK-NEXT:    vmsne.vi v16, v14, 0
-; CHECK-NEXT:    vmand.mm v13, v16, v13
-; CHECK-NEXT:    vmor.mm v12, v12, v13
-; CHECK-NEXT:    add a2, a2, a4
+; CHECK-NEXT:    slli a4, a2, 2
+; CHECK-NEXT:    vsetvli a3, a3, e32, m2, ta, ma
+; CHECK-NEXT:    add a4, a0, a4
+; CHECK-NEXT:    vle32.v v10, (a4)
+; CHECK-NEXT:    vmsne.vi v0, v10, 0
+; CHECK-NEXT:    vsetvli zero, zero, e8, mf2, tu, ma
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    add a2, a2, a3
 ; CHECK-NEXT:    blt a2, a1, .LBB4_1
 ; CHECK-NEXT:  # %bb.2: # %exit
-; CHECK-NEXT:    vcpop.m a0, v12
+; CHECK-NEXT:    vsetvli a0, zero, e8, mf2, ta, ma
+; CHECK-NEXT:    vand.vi v8, v8, 1
+; CHECK-NEXT:    vmsne.vi v8, v8, 0
+; CHECK-NEXT:    vcpop.m a0, v8
 ; CHECK-NEXT:    snez a0, a0
 ; CHECK-NEXT:    ret
 entry:
