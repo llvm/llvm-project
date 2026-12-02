@@ -290,8 +290,8 @@ ContextRoot *FunctionData::getOrAllocateContextRoot() {
 ContextNode *tryStartContextGivenRoot(ContextRoot *Root, GUID Guid,
                                       uint32_t Counters, uint32_t Callsites)
     SANITIZER_NO_THREAD_SAFETY_ANALYSIS {
-  if (UnderContextDepth < UINT32_MAX)
-    ++UnderContextDepth;
+  assert(UnderContextDepth < UINT32_MAX);
+  ++UnderContextDepth;
   __sanitizer::atomic_fetch_add(&Root->TotalEntries, 1,
                                 __sanitizer::memory_order_relaxed);
   if (!Root->FirstMemBlock) {
@@ -358,8 +358,8 @@ ContextNode *__llvm_ctx_profile_get_context(FunctionData *Data, void *Callee,
     return getUnhandledContext(*Data, Callee, Guid, NumCounters, NumCallsites,
                                nullptr);
   if (auto *CR = Data->CtxRoot; CR && canBeRoot(CR)) {
-    if (UnderContextDepth < UINT32_MAX)
-      ++UnderContextDepth;
+    assert(UnderContextDepth < UINT32_MAX);
+    ++UnderContextDepth;
   }
 
   // also fast "out" if the caller is scratch. We can see if it's scratch by
