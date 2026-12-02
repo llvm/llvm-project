@@ -377,40 +377,11 @@ mlir::LogicalResult StructType::verify(
   return verifyRecordMemberKinds(emitError, members.size(), member_kinds);
 }
 
-// Accessors are hand-written because genStorageClass = 0 suppresses generated
-// implementations.
-llvm::ArrayRef<mlir::Type> StructType::getMembers() const {
-  return getImpl()->members;
-}
-mlir::StringAttr StructType::getName() const { return getImpl()->name; }
-bool StructType::isIncomplete() const { return getImpl()->incomplete; }
-bool StructType::getIncomplete() const { return getImpl()->incomplete; }
-bool StructType::getPacked() const { return getImpl()->packed; }
-llvm::ArrayRef<RecordMemberKind> StructType::getMemberKinds() const {
-  return getImpl()->member_kinds;
-}
+// The accessors shared with UnionType are in CIR_RecordTypeBase.
 bool StructType::getIsClass() const { return getImpl()->is_class; }
 
 bool StructType::getPadded() const {
   return llvm::is_contained(getMemberKinds(), RecordMemberKind::Pad);
-}
-
-bool StructType::isABIConvertedRecord() const {
-  return getName() && getName().getValue().starts_with(abi_conversion_prefix);
-}
-
-mlir::StringAttr StructType::getABIConvertedName() const {
-  assert(!isABIConvertedRecord());
-  return StringAttr::get(getContext(),
-                         abi_conversion_prefix + getName().getValue());
-}
-
-void StructType::removeABIConversionNamePrefix() {
-  mlir::StringAttr recordName = getName();
-  if (recordName && recordName.getValue().starts_with(abi_conversion_prefix))
-    getImpl()->name = mlir::StringAttr::get(
-        recordName.getValue().drop_front(sizeof(abi_conversion_prefix) - 1),
-        recordName.getType());
 }
 
 namespace cir {
@@ -618,37 +589,9 @@ UnionType::verify(function_ref<mlir::InFlightDiagnostic()> emitError,
   return verifyRecordMemberKinds(emitError, members.size(), member_kinds);
 }
 
-// Accessors.
-llvm::ArrayRef<mlir::Type> UnionType::getMembers() const {
-  return getImpl()->members;
-}
-mlir::StringAttr UnionType::getName() const { return getImpl()->name; }
-bool UnionType::isIncomplete() const { return getImpl()->incomplete; }
-bool UnionType::getIncomplete() const { return getImpl()->incomplete; }
-bool UnionType::getPacked() const { return getImpl()->packed; }
+// The accessors shared with StructType are in CIR_RecordTypeBase.
 bool UnionType::getPadded() const { return getPadding() ? true : false; }
 mlir::Type UnionType::getPadding() const { return getImpl()->padding; }
-llvm::ArrayRef<RecordMemberKind> UnionType::getMemberKinds() const {
-  return getImpl()->member_kinds;
-}
-
-bool UnionType::isABIConvertedRecord() const {
-  return getName() && getName().getValue().starts_with(abi_conversion_prefix);
-}
-
-mlir::StringAttr UnionType::getABIConvertedName() const {
-  assert(!isABIConvertedRecord());
-  return StringAttr::get(getContext(),
-                         abi_conversion_prefix + getName().getValue());
-}
-
-void UnionType::removeABIConversionNamePrefix() {
-  mlir::StringAttr recordName = getName();
-  if (recordName && recordName.getValue().starts_with(abi_conversion_prefix))
-    getImpl()->name = mlir::StringAttr::get(
-        recordName.getValue().drop_front(sizeof(abi_conversion_prefix) - 1),
-        recordName.getType());
-}
 
 void UnionType::complete(ArrayRef<Type> members, bool packed,
                          mlir::Type padding,
