@@ -28,12 +28,12 @@
 // - None of this code runs unless PSTL algorithms are used.
 
 #include <__config>
+#include <atomic>
 
-#if _LIBCPP_HAS_THREADS
+#if _LIBCPP_HAS_THREADS && !defined(_LIBCPP_NO_LOCK_FREE_TYPES)
 
 #  include <__assert>
 #  include <array>
-#  include <atomic>
 #  include <cstddef>
 #  include <new>
 #  include <thread>
@@ -312,6 +312,6 @@ inline void Scheduler::apply(std::size_t iterations, void* ctx, void (*func)(voi
 } // namespace __pstl::__statpart
 _LIBCPP_END_NAMESPACE_STD
 
-#endif // _LIBCPP_HAS_THREADS
+#endif // _LIBCPP_HAS_THREADS && !defined(_LIBCPP_NO_LOCK_FREE_TYPES)
 
 #endif // _LIBCPP_SRC_PSTL_STD_THREAD_SCHED_H

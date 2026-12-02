@@ -100,7 +100,7 @@ void __apply(size_t chunk_count, void* context, callback_t func) noexcept {
   CloseThreadpoolWork(work);
 }
 
-#elif _LIBCPP_HAS_THREADS
+#elif _LIBCPP_HAS_THREADS && !defined(_LIBCPP_NO_LOCK_FREE_TYPES)
 // Otherwise, if threading is enabled on this platform, use the task scheduler built on top of std::thread.
 
 void __apply(size_t chunk_count, void* context, callback_t func) noexcept {
