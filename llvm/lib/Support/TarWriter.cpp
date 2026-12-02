@@ -105,12 +105,12 @@ static void computeChecksum(UstarHeader &Hdr) {
 }
 
 // Writes a file size to the Size field of a tar header. Callers store sizes
-// larger than MaxUstarSize in a PAX header instead, so the clamp below never
-// changes the value. It is needed for builds without assertions: there, the
-// assert is compiled out and the clamp is what lets the compiler prove that
-// the output fits, which avoids -Wformat-truncation warnings.
+// larger than MaxUstarSize in a PAX header instead.
 static void writeSize(UstarHeader &Hdr, uint64_t Size) {
   assert(Size <= MaxUstarSize && "size must be stored in a PAX header");
+  // The clamp never changes the value. In builds without assertions, it lets
+  // the compiler prove that the output fits, which avoids -Wformat-truncation
+  // warnings.
   Size = std::min(Size, MaxUstarSize);
   snprintf(Hdr.Size, sizeof(Hdr.Size), "%011llo",
            static_cast<unsigned long long>(Size));
