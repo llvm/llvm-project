@@ -178,7 +178,15 @@ static size_t mbrtoc(char_t *Ch, const char *S, size_t N,
 }
 
 static size_t crtomb(char *S, char_t Ch, std::mbstate_t *MBState) {
-  return c32rtomb(S, Ch, MBState);
+  size_t Result = c32rtomb(S, Ch, MBState);
+#ifdef __sun
+  // Solaris lets all conversions succeed, and turns code points that are not
+  // representable in the target character set into '?'. Try to account for
+  // this by detecting any '?' that did not come from U'?'.
+  if (Result == 1 && *S == '?' && Ch != U'?')
+    return -1;
+#endif
+  return Result;
 }
 #elif MBTOC == MBTOC_WCHAR
 using char_t = wchar_t;
