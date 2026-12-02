@@ -569,6 +569,8 @@ bool StackFrameList::FetchFramesUpTo(uint32_t end_idx,
           INTERRUPT_REQUESTED(dbg, "Interrupted having fetched {0} frames",
                               m_frames.size())) {
         was_interrupted = true;
+        // Concrete frame `idx` was not fetched: restore its index.
+        m_concrete_frames_fetched = idx;
         break;
       }
 
