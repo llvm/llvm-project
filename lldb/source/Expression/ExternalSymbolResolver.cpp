@@ -10,6 +10,7 @@
 #include "lldb/Core/Module.h"
 #include "lldb/Expression/Expression.h"
 #include "lldb/Symbol/Function.h"
+#include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Symbol/SymbolFile.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Target/LanguageRuntime.h"
@@ -80,21 +81,18 @@ public:
     m_symbol_was_missing_weak = true;
 
     for (auto candidate_sc : sc_list.SymbolContexts()) {
-      if (!candidate_sc.symbol && candidate_sc.function &&
-          candidate_sc.function->IsExternal()) {
-        Function *function = candidate_sc.function;
-        auto symbols = FindELFFunctionSymbolsWithName(
-            m_target, function->GetAddress().GetModule(),
-            function->GetMangled().GetName(Mangled::ePreferMangled));
-        // When a FunctionCallLabel resolves to a DWARF Function,
-        // candidate_sc.symbol is not set. Prefer a symbol at the function's
-        // own address; otherwise (e.g. an overridden weak DIE kept for its
-        // type when the strong definition has no DWARF), use the winning ELF
-        // symbol.
-        candidate_sc.symbol = FindSymbolAtFileAddress(
-            symbols, function->GetAddress().GetFileAddress());
-        if (!candidate_sc.symbol)
-          candidate_sc.symbol = FindUniqueExternalFunctionSymbol(symbols);
+      Function *function = candidate_sc.function;
+      ObjectFile *object = candidate_sc.module_sp
+                               ? candidate_sc.module_sp->GetObjectFile()
+                               : nullptr;
+      if (object && !candidate_sc.symbol && function &&
+          function->IsExternal()) {
+        // FunctionCallLabel resolves expressions to symbols. For DIE -> symbol,
+        // the corresponding symbol may be overridden by the linker,
+        // use linkage name and defined address to check its linked symbol
+        candidate_sc.symbol = object->FindLinkedFunctionSymbol(
+            function->GetMangled().GetName(Mangled::ePreferMangled),
+            function->GetAddress().GetFileAddress());
       }
 
       // Only symbols can be weak undefined.

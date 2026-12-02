@@ -24,7 +24,6 @@
 #include "lldb/lldb-private.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/VersionTuple.h"
-#include "llvm/TargetParser/Triple.h"
 #include <atomic>
 #include <optional>
 
@@ -299,11 +298,6 @@ public:
   ///     ArchSpec object is returned.
   virtual ArchSpec GetArchitecture() = 0;
 
-  /// Return the file format, or UnknownObjectFormat if not reported.
-  virtual llvm::Triple::ObjectFormatType GetFileFormat() const {
-    return llvm::Triple::UnknownObjectFormat;
-  }
-
   /// Gets the section list for the currently selected architecture (and
   /// object for archives).
   ///
@@ -388,6 +382,20 @@ public:
   /// re-export can still be shadowed by one of GetReExportedLibraries().
   virtual bool ReExportedLibrariesShadowLocalDefinitions() const {
     return false;
+  }
+
+  /// Find the linked symbol for the function that has linkage name \a name
+  /// and is defined at file address \a file_addr in this image.
+  ///
+  /// The linker may select a strong symbol over a weak symbol of the same name
+  /// and still keep the weak function's code in the image.
+  ///
+  /// \return
+  ///     The definition's own symbol or the linker's selected symbol
+  ///     if found, and nullptr otherwise.
+  virtual Symbol *FindLinkedFunctionSymbol(ConstString name,
+                                           lldb::addr_t file_addr) {
+    return nullptr;
   }
 
   /// Sets the load address for an entire module, assuming a rigid slide of

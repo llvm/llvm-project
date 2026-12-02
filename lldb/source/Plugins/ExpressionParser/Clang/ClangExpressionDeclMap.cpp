@@ -73,8 +73,7 @@ static const char *g_lldb_local_vars_namespace_cstr = "$__lldb_local_vars";
 
 namespace {
 SymbolContextList
-FilterOverriddenELFFunctions(Target &target,
-                             const SymbolContextList &functions) {
+FilterOverriddenFunctions(const SymbolContextList &functions) {
   llvm::DenseSet<std::tuple<lldb_private::Module *, ConstString, addr_t>>
       definitions;
   for (const SymbolContext &context : functions) {
@@ -90,23 +89,20 @@ FilterOverriddenELFFunctions(Target &target,
   SymbolContextList filtered;
   for (const SymbolContext &context : functions) {
     Function *function = context.function;
-    if (function && function->IsExternal()) {
+    ObjectFile *object =
+        context.module_sp ? context.module_sp->GetObjectFile() : nullptr;
+    if (object && function && function->IsExternal()) {
       ConstString name =
           function->GetMangled().GetName(Mangled::ePreferMangled);
-      auto symbols = FindELFFunctionSymbolsWithName(
-          target, function->GetAddress().GetModule(), name);
-      Symbol *selected = FindUniqueExternalFunctionSymbol(symbols);
+      addr_t address = function->GetAddress().GetFileAddress();
+      Symbol *linked = object->FindLinkedFunctionSymbol(name, address);
       // Drop this DWARF candidate if:
-      // 1. The name resolves to a unique external/weak ELF symbol address,
-      // 2. This candidate has no symbol of its own at its address (neither the
-      //    selected symbol nor a localized symbol), and
-      // 3. Lookup found a DWARF definition at the linked address. Otherwise,
+      // 1. The object file links its name to a definition at another address
+      // 2. Lookup found a DWARF definition at the linked address. Otherwise,
       //    keep this candidate for its type.
-      if (selected &&
-          !FindSymbolAtFileAddress(symbols,
-                                   function->GetAddress().GetFileAddress()) &&
+      if (linked && linked->GetFileAddress() != address &&
           definitions.contains(
-              {context.module_sp.get(), name, selected->GetFileAddress()}))
+              {context.module_sp.get(), name, linked->GetFileAddress()}))
         continue;
     }
     filtered.Append(context);
@@ -1332,10 +1328,9 @@ bool ClangExpressionDeclMap::LookupFunction(
         sc_list);
   }
 
-  // Select the linked definition before scope filtering or type deduplication
-  // can discard it in favor of a retained, overridden definition.
-  if (target)
-    sc_list = FilterOverriddenELFFunctions(*target, sc_list);
+  // Select the linked definition before scope filtering or type deduplication.
+  if (sc_list.GetSize() > 1)
+    sc_list = FilterOverriddenFunctions(sc_list);
 
   // If we found more than one function, see if we can use the frame's decl
   // context to remove functions that are shadowed by other functions which
@@ -1984,15 +1979,18 @@ void ClangExpressionDeclMap::AddOneFunction(NameSearchContext &context,
         return;
       }
 
-      // Keep the selected declaration through JIT lookup. Do not pin calls
-      // into shared libraries, which may be overridden by another image.
+      // Keep the selected declaration through JIT lookup if the function and
+      // its linked symbol are found in the main executable. Otherwise, leave it
+      // to the JIT to look up the symbol by name in this or another image.
       ModuleSP module = function->GetCompileUnit()->GetModule();
-      if (module == target->GetExecutableModule() &&
-          module->GetObjectFile()->GetFileFormat() == llvm::Triple::ELF) {
-        ConstString name =
-            function->GetMangled().GetName(Mangled::ePreferMangled);
+      ObjectFile *object = module ? module->GetObjectFile() : nullptr;
+      ConstString lookup_name =
+          function->GetMangled().GetName(Mangled::ePreferMangled);
+      if (target && object && module == target->GetExecutableModule() &&
+          object->FindLinkedFunctionSymbol(
+              lookup_name, function->GetAddress().GetFileAddress())) {
         FunctionCallLabel label{
-            {}, module->GetID(), function->GetID(), name.GetStringRef()};
+            {}, module->GetID(), function->GetID(), lookup_name.GetStringRef()};
         function_decl->addAttr(clang::AsmLabelAttr::CreateImplicit(
             *m_ast_context, label.toString()));
       }

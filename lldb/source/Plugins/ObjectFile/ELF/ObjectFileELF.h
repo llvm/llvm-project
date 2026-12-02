@@ -120,10 +120,6 @@ public:
 
   lldb_private::ArchSpec GetArchitecture() override;
 
-  llvm::Triple::ObjectFormatType GetFileFormat() const override {
-    return llvm::Triple::ELF;
-  }
-
   lldb_private::UUID GetUUID() override;
 
   /// Return the contents of the .gnu_debuglink section, if the object file
@@ -137,6 +133,10 @@ public:
   bool ReExportedLibrariesShadowLocalDefinitions() const override {
     return true;
   }
+
+  lldb_private::Symbol *
+  FindLinkedFunctionSymbol(lldb_private::ConstString name,
+                           lldb::addr_t file_addr) override;
 
   lldb_private::Address
   GetImageInfoAddress(lldb_private::Target *target) override;

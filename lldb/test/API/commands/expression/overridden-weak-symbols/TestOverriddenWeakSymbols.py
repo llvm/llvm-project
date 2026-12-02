@@ -121,7 +121,7 @@ class OverriddenWeakSymbolsTest(TestBase):
     def test_shared_library_override(self):
         self.build(
             dictionary={
-                "C_SOURCES": "shared-main.c shared-strong.c",
+                "C_SOURCES": "shared-main.c no-debug-strong.c",
                 "DYLIB_C_SOURCES": "shared-weak.c",
                 "DYLIB_NAME": "weak",
                 "LD_EXTRAS": "-Wl,--export-dynamic",
@@ -136,6 +136,21 @@ class OverriddenWeakSymbolsTest(TestBase):
         self.expect_expr("observed_action", result_value="11")
         self.expect_expr("program_action()", result_value="11")
         self.expect_expr("&action == program_action", result_value="true")
+
+    def test_overridden_in_shared_library(self):
+        self.build(
+            dictionary={
+                "C_SOURCES": "library-main.c",
+                "DYLIB_C_SOURCES": "library-strong.c library-weak.c",
+                "DYLIB_NAME": "override",
+            }
+        )
+        lldbutil.run_to_name_breakpoint(
+            self, "main_context", extra_images=["liboverride.so"]
+        )
+        # The library's own link overrode its weak definition.
+        self.expect_expr("observed_action", result_value="11")
+        self.expect_expr("action()", result_type="StrongResult", result_value="11")
 
     def test_localized_function(self):
         self.build(
