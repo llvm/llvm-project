@@ -25,7 +25,7 @@ using Suppressions = llvm::SmallVectorImpl<BugSuppression::Suppression>;
 // E.g.: accept 'core.NullDereference' for the 'core' checker name spec.
 static bool checkerNameMatches(StringRef CheckerName, StringRef Identifier) {
   if (CheckerName.consume_front(Identifier))
-    return CheckerName.empty() || CheckerName.ends_with('.');
+    return CheckerName.empty() || CheckerName.starts_with('.');
   return false;
 }
 
