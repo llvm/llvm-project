@@ -483,8 +483,6 @@ entry:
   ret i1 %c.3
 }
 
-declare void @llvm.assume(i1)
-
 ; The coefficients of %x on the left-hand side add up to 3 * 2^62, which
 ; overflows int64_t. The compare must not be folded.
 define i1 @lhs_coefficients_overflow(i64 %x) {
@@ -501,3 +499,6 @@ define i1 @lhs_coefficients_overflow(i64 %x) {
   %c = icmp eq i64 %a3, 0
   ret i1 %c
 }
+
+declare void @llvm.assume(i1)
+
