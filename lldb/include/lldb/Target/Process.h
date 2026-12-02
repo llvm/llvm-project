@@ -3593,9 +3593,8 @@ protected:
   /// A map that tracks languages that GetLanguageRuntime found no runtime for.
   /// The value for each key is the target's last section load stop ID when
   /// GetLanguageRuntime searched. GetLanguageRuntime doesn't search for that
-  /// language again until this stop ID changes, which happens when sections
-  /// are loaded at a new stop. Loading modules also clears the map through
-  /// ClearMissingLanguageRuntimes.
+  /// language again until this stop ID changes, when new shared libraries are
+  /// loaded.
   llvm::DenseMap<lldb::LanguageType, uint32_t> m_missing_language_to_stop_id;
   InstrumentationRuntimeCollection m_instrumentation_runtimes;
   std::unique_ptr<NextEventAction> m_next_event_action_up;
