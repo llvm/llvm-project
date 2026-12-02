@@ -23,10 +23,10 @@
 // -fsanitize-undefined-strip-path-components= applies to the relative name.
 // RUN: %clang_cc1 -triple=x86_64-linux-gnu -emit-llvm -fsanitize=unreachable -fsanitize-compilation-dir=%t/dir -fsanitize-undefined-strip-path-components=1 %t/dir/sub/test.c -o - | FileCheck --check-prefix=STRIP-ONE %s
 
-// DEFAULT: @.src = private unnamed_addr constant [{{.*}} x i8] c"{{.+}}sub{{/|\\5C}}test.c\00"
-// STRIPPED: @.src = private unnamed_addr constant [{{.*}} x i8] c"sub{{/|\\5C}}test.c\00"
-// PARTIAL: @.src = private unnamed_addr constant [{{.*}} x i8] c"{{.+}}directory{{/|\\5C}}test.c\00"
-// RELATIVE: @.src = private unnamed_addr constant [{{.*}} x i8] c"sub{{/|\\5C}}test.c\00"
+// DEFAULT: @.src = private unnamed_addr constant [{{.*}} x i8] c"{{.+}}sub{{/|\\\\}}test.c\00"
+// STRIPPED: @.src = private unnamed_addr constant [{{.*}} x i8] c"sub{{/|\\\\}}test.c\00"
+// PARTIAL: @.src = private unnamed_addr constant [{{.*}} x i8] c"{{.+}}directory{{/|\\\\}}test.c\00"
+// RELATIVE: @.src = private unnamed_addr constant [{{.*}} x i8] c"sub{{/|\\\\}}test.c\00"
 // STRIP-ONE: @.src = private unnamed_addr constant [{{.*}} x i8] c"test.c\00"
 void f(void) {
   __builtin_unreachable();
