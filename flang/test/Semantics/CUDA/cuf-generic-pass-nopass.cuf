@@ -6,10 +6,11 @@
 !   2. both are viable and the NOPASS dummy is the closer match;
 !   3. only the PASS binding is viable;
 !   4. only the NOPASS binding is viable.
-! When both are viable the PASS binding is selected, and a binding that is not
-! viable for the actual is never selected. The distances of a PASS candidate
-! include its passed object, so they have a different length than those of a
-! NOPASS candidate; comparing them used to abort with
+! When both are viable the distances of the two are compared as lists, the
+! passed object included (see the FIXME in CompareCudaMatchingDistance), and a
+! binding that is not viable for the actual is never selected. The distances of
+! a PASS candidate include its passed object, so they have a different length
+! than those of a NOPASS candidate; comparing them used to abort with
 ! CHECK(x.perArg.size() == y.perArg.size()).
 !
 ! The selected binding, by compiler:

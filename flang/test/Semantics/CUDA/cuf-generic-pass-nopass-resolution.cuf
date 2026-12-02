@@ -1,13 +1,13 @@
 ! RUN: %flang_fc1 -fdebug-unparse %s 2>&1 | FileCheck %s
 
-! The specific that each example given on llvm/llvm-project#239830 and the related PRs resolves to,
-! read from the unparsed call. The examples that are reported as ambiguous are in
-! cuf-generic-pr239830-review-examples.cuf. A comment that says FIXME marks a result that differs
-! from flang 22.1.2 and is addressed or discussed elsewhere.
+! The specific that each example resolves to, read from the unparsed call. The example with an
+! omitted optional argument before the passed object, which is ambiguous, is in
+! cuf-generic-pass-nopass-tie.cuf.
 
-! Eugene, 2026-11-15: a MANAGED actual with a PASS binding sa and a NOPASS binding sb; sa is selected, as in flang 22.1.2 and nvfortran.
+! A MANAGED actual, a PASS binding whose dummy is DEVICE and a NOPASS binding whose dummy is a host
+! variable: the PASS binding is selected.
 ! CHECK: CALL sa(v,mg)
-module review_1a
+module managed_actual
   type :: t
   contains
     procedure :: a => sa
@@ -27,11 +27,11 @@ contains
     integer, managed :: mg
     call v%g(mg)
   end subroutine
-end module review_1a
+end module managed_actual
 
-! Eugene, 2026-11-15: the passed object is the last dummy; device_last is selected, as before and in nvfortran.
+! A PASS binding whose passed object is the last dummy: device_last is selected.
 ! CHECK: CALL device_last(x,this=obj)
-module review_1b
+module passed_object_last
   type :: t
   contains
     procedure, pass(this) :: device_last, managed_last
@@ -51,11 +51,11 @@ contains
     integer, managed :: x
     call obj%last(x)
   end subroutine
-end module review_1b
+end module passed_object_last
 
-! Eugene, 2026-11-15: a type-bound operator with the passed operand second; device_obj is selected, as before.
+! A type-bound operator whose passed operand is the second operand: device_obj is selected.
 ! CHECK: r=device_obj(x,obj)
-module review_1c
+module operator_passed_second
   type :: t
   contains
     procedure, pass(this) :: device_obj, managed_obj
@@ -78,11 +78,16 @@ contains
     integer :: r
     r = x .choose. obj
   end subroutine
-end module review_1c
+end module operator_passed_second
 
-! Eugene, 2026-11-20: the keyword call g(p=null(), n=mn) resolves to sa (the positional call to h is in the ambiguity test).
+! A keyword call g(p=null(), n=mn) and a positional call h(null(), mn). The specifics of g and of h
+! match each actual equally well and differ only in the order of the dummies. g resolves to sa and
+! h to sc, where flang 22.1.2, which compared the sum of the distances, reported both as ambiguous.
+! FIXME: go back to comparing the sum of the distances, or compare lexicographically in the order
+! of the actual arguments (see the FIXME in CompareCudaMatchingDistance).
 ! CHECK: CALL sa(v,p=NULL(),n=mn)
-module review_2_1
+! CHECK: CALL sc(v,NULL(),mn)
+module keyword_and_positional
   type :: t
   contains
     procedure :: a => sa
@@ -115,13 +120,48 @@ contains
     type(t) :: v
     integer, managed :: mn
     call v%g(p=null(), n=mn)
+    call v%h(null(), mn)
   end subroutine
-end module review_2_1
+end module keyword_and_positional
 
-! Eugene, 2026-11-20: three specifics; g4 and g6 resolve to sa, the other orders are ambiguous (FIXME: order dependent).
+! The distance of a is 2 from sa and 3 from sb, and that of b the other way round, so neither
+! specific is better for both actuals. The lists of distances are compared in the order of the
+! dummies and sa is selected, where flang 22.1.2 reported an ambiguity.
+! CHECK: CALL sa(v,a=ia,b=rb)
+module swapped_distances
+  type :: t
+  contains
+    procedure :: a => sa
+    procedure, nopass :: b => sb
+    generic :: g => a, b
+  end type
+contains
+  subroutine sa(x, a, b)
+    class(t) :: x
+    integer, device :: a
+    real :: b
+  end subroutine
+  subroutine sb(b, a)
+    real, device :: b
+    integer :: a
+  end subroutine
+  subroutine user(v)
+    type(t) :: v
+    integer, managed :: ia
+    real, managed :: rb
+    call v%g(a=ia, b=rb)
+  end subroutine
+end module swapped_distances
+
+! Three specifics in six declaration orders: sa and sb match equally well and sc is worse. sa is
+! selected in all six orders, where flang 22.1.2 selected sb.
 ! CHECK: CALL sa(v,m,w)
 ! CHECK: CALL sa(v,m,w)
-module review_2_3
+! CHECK: CALL sa(v,m,w)
+! CHECK: CALL sa(v,m,w)
+! CHECK: CALL sa(v,m,w)
+! CHECK: CALL sa(v,m,w)
+module six_orders
   type t
   contains
     procedure :: sa, sc
@@ -151,14 +191,18 @@ contains
   subroutine test(v, m, w)
     type(t) :: v
     real, managed :: m(4, 4), w(4)
+    call v%g1(m, w)
+    call v%g2(m, w)
+    call v%g3(m, w)
     call v%g4(m, w)
+    call v%g5(m, w)
     call v%g6(m, w)
   end subroutine
-end module review_2_3
+end module six_orders
 
-! Eugene, 2026-11-20: n1 is an exact match but n2 is selected (FIXME: fixed by llvm#244377).
-! CHECK: CALL n2(y)
-module review_2_4
+! n1 matches the actual exactly and is selected over n2 and the elemental el.
+! CHECK: CALL n1(y)
+module exact_match
   type :: t
   contains
     procedure, nopass :: n1
@@ -182,11 +226,11 @@ contains
     integer, managed :: y(2)
     call v%g4(y)
   end subroutine
-end module review_2_4
+end module exact_match
 
-! clementval on llvm#244662, 2026-11-20: an elemental PASS specific and a non-elemental NOPASS specific; n is selected and nothing aborts.
+! An elemental PASS specific and a non-elemental NOPASS specific are both viable: n is selected.
 ! CHECK: CALL n(x)
-module review_3
+module elemental_pass
   type t
   contains
     procedure :: e
@@ -208,4 +252,4 @@ contains
     integer :: x(2)
     call obj%g(x)
   end subroutine
-end module review_3
+end module elemental_pass

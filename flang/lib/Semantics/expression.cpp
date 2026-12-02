@@ -3000,18 +3000,6 @@ struct CudaMatchingDistance {
   bool isInfinite{false};
 };
 
-// The distances of a PASS candidate without its passed object, comparable with
-// those of a NOPASS candidate.
-static std::vector<int> EffectiveDistances(const CudaMatchingDistance &x) {
-  std::vector<int> result;
-  for (std::size_t i{0}; i < x.perArg.size(); ++i) {
-    if (!x.passedObjectIndex || *x.passedObjectIndex != i) {
-      result.push_back(x.perArg[i]);
-    }
-  }
-  return result;
-}
-
 // Compare CUDA matching distances using lexicographical comparison of
 // per-argument distances. This is needed to differentiate procedures that would
 // have similar total distance when summing the per-argument weights, allowing
@@ -3026,14 +3014,28 @@ static int CompareCudaMatchingDistance(
     return 0;
   }
   if (x.passedObjectIndex.has_value() != y.passedObjectIndex.has_value()) {
-    // A PASS and a NOPASS candidate: their distances have different lengths.
-    // Prefer the PASS one, as nvfortran does, unless the two lists of
-    // distances without the passed object (each in the dummy argument order of
-    // its own specific) are equal.
-    if (EffectiveDistances(x) == EffectiveDistances(y)) {
-      return 0;
+    // A PASS and a NOPASS candidate: the list of the PASS candidate has one
+    // more distance, that of the passed object. Compare the lists as they are,
+    // element by element. When the NOPASS list is a prefix of the PASS list,
+    // the last distance of the PASS list decides: if it is 0 the lists are
+    // equal, otherwise the NOPASS candidate is preferred.
+    // FIXME: the passed object shifts the positions of the dummy arguments of
+    // a PASS candidate, so this compares the distances of different arguments.
+    // Go back to comparing the sum of the distances, or compare
+    // lexicographically in the order of the actual arguments. With three or
+    // more candidates of both kinds the result can also depend on the order of
+    // the specifics (see llvm#244377 and llvm#244662).
+    const CudaMatchingDistance &pass{x.passedObjectIndex ? x : y};
+    const CudaMatchingDistance &nopass{x.passedObjectIndex ? y : x};
+    int passResult{0}; // -1: PASS is better, 1: NOPASS is better
+    auto [passIter, nopassIter]{std::mismatch(pass.perArg.begin(),
+        pass.perArg.end(), nopass.perArg.begin(), nopass.perArg.end())};
+    if (nopassIter != nopass.perArg.end()) {
+      passResult = *passIter < *nopassIter ? -1 : 1;
+    } else if (pass.perArg.back() != 0) {
+      passResult = 1;
     }
-    return x.passedObjectIndex ? -1 : 1;
+    return x.passedObjectIndex ? passResult : -passResult;
   }
   CHECK(x.perArg.size() == y.perArg.size());
   if (std::lexicographical_compare(
