@@ -3,7 +3,7 @@
 // RUN: not llvm-tblgen -DBAD_SECOND %s 2>&1 | FileCheck --check-prefix=BAD-SECOND %s
 // RUN: not llvm-tblgen -DONE_DIGIT %s 2>&1 | FileCheck --check-prefix=ONE-DIGIT %s
 // RUN: not llvm-tblgen -DNO_DIGITS %s 2>&1 | FileCheck --check-prefix=NO-DIGITS %s
-// RUN: printf 'def X { string S = "\\x' | not llvm-tblgen 2>&1 | FileCheck --check-prefix=EOF %s
+// RUN: not llvm-tblgen %S/Inputs/string-hex-escape-eof.td 2>&1 | FileCheck --check-prefix=EOF %s
 
 class Str<string s> {
   string S = s;
@@ -41,4 +41,4 @@ def NoDigits : Str<"\x">;
 #endif
 
 // The escape at the end of the buffer must not read past it.
-// EOF: <stdin>:1:22: error: \x escape requires two hex digits
+// EOF: string-hex-escape-eof.td:1:22: error: \x escape requires two hex digits
