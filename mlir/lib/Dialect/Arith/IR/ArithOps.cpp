@@ -198,6 +198,23 @@ static int64_t getScalarOrElementWidth(Value value) {
   return getScalarOrElementWidth(value.getType());
 }
 
+/// Returns true if every value of `intValue`'s integer type converts exactly.
+static bool isExactIntToFPCast(Value intValue, Value fpValue, bool isSigned) {
+  auto fpTy = dyn_cast<FloatType>(getElementTypeOrSelf(fpValue.getType()));
+  int64_t intWidth = getScalarOrElementWidth(intValue);
+  if (!fpTy || intWidth <= 0)
+    return false;
+  const llvm::fltSemantics &semantics = fpTy.getFloatSemantics();
+  // Zero and, for signed integers, negative values must be representable.
+  if (!APFloat::semanticsHasZero(semantics) ||
+      (isSigned && !APFloat::semanticsHasSignedRepr(semantics)))
+    return false;
+  // The magnitude bits must fit the mantissa and the exponent range.
+  int64_t magnitudeBits = intWidth - (isSigned ? 1 : 0);
+  return magnitudeBits <= fpTy.getFPMantissaWidth() &&
+         intWidth - 1 <= APFloat::semanticsMaxExponent(semantics);
+}
+
 static FailureOr<APInt> getIntOrSplatIntValue(Attribute attr) {
   APInt value;
   if (matchPattern(attr, m_ConstantInt(&value)))
@@ -1852,6 +1869,11 @@ convertFloatValue(APFloat sourceValue,
   if (sourceValue.isNaN() &&
       targetSemantics.nonFiniteBehavior == fltNonfiniteBehavior::FiniteOnly)
     return failure();
+  // A format without a sign (e.g. f8E8M0FNU) has no negative values, and
+  // APFloat::convert reaches llvm_unreachable on a negative NaN or overflow.
+  if (sourceValue.isNegative() &&
+      !APFloat::semanticsHasSignedRepr(targetSemantics))
+    return failure();
 
   bool losesInfo = false;
   auto status = sourceValue.convert(targetSemantics, roundingMode, &losesInfo);
@@ -3198,6 +3220,13 @@ struct SelectCommonElementwiseOp : public OpRewritePattern<arith::SelectOp> {
     Operation *lhs = op.getTrueValue().getDefiningOp();
     Operation *rhs = op.getFalseValue().getDefiningOp();
     if (!lhs || !rhs || lhs == rhs)
+      return failure();
+
+    // Do not hoist a select through selects: rewriting
+    // select(c, select(d, a, b), select(d, x, y)) into
+    // select(d, select(c, a, x), select(c, b, y)) matches again with c and d
+    // swapped, so the greedy rewriter never converges.
+    if (isa<arith::SelectOp>(lhs))
       return failure();
 
     for (Operation *producer : {lhs, rhs}) {

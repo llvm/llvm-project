@@ -660,11 +660,17 @@ static bool delayExposesHazard(
   if (!BranchInfo.hasBranchInstr() || BranchInfo.isIndirectBranch())
     return true;
 
+  // Look at the first real instruction of the target. Skipping debug
+  // instructions keeps the decision the same with and without -g.
   const MachineBasicBlock *TargetMBB = BranchInfo.getBranchTarget();
-  if (!TargetMBB || TargetMBB->empty())
+  if (!TargetMBB)
+    return true;
+  MachineBasicBlock::const_instr_iterator TargetMI =
+      TargetMBB->getFirstNonDebugInstr().getInstrIterator();
+  if (TargetMI == TargetMBB->instr_end())
     return true;
 
-  bool Exposed = !IsSafe(TargetMBB->instr_front(), Candidate);
+  bool Exposed = !IsSafe(*TargetMI, Candidate);
 
   // A conditional branch also falls through, so the instruction after the
   // delay slot can be the one that reads the result.
@@ -777,10 +783,11 @@ static bool searchRange(MachineBasicBlock &MBB, IterTy Begin, IterTy End,
     // to be able to reach the target. b16 only has a range of +/- 1 KB.
     // It's entirely possible that the target function is reachable with b16
     // but we don't have enough information to make that decision.
-     if (InMicroMipsMode && TII->getInstSizeInBytes(*CurrI) == 2 &&
+    if (InMicroMipsMode && TII->getInstSizeInBytes(*CurrI) == 2 &&
         (Opcode == Mips::JR || Opcode == Mips::PseudoIndirectBranch ||
          Opcode == Mips::PseudoIndirectBranch_MM ||
-         Opcode == Mips::PseudoReturn || Opcode == Mips::TAILCALL))
+         Opcode == Mips::PseudoReturn || Opcode == Mips::TAILCALL_MM ||
+         Opcode == Mips::TAILCALLREG_MM))
       continue;
      // Instructions LWP/SWP and MOVEP should not be in a delay slot as that
      // results in unpredictable behaviour
@@ -1114,7 +1121,10 @@ static bool runDelaySlotFillerOnFunction(
 
     Changed |= runOnMachineBasicBlock(
         *curMBB,
-        (MBB != MF.end() && !(*MBB).empty()) ? &(*MBB).instr_front() : nullptr,
+        // Skip debug instructions so -g does not change the decision.
+        (MBB != MF.end() && MBB->getFirstNonDebugInstr() != MBB->end())
+            ? &*MBB->getFirstNonDebugInstr()
+            : nullptr,
         GetMBPI);
   }
 
