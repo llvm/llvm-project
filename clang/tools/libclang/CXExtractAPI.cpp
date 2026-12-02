@@ -16,7 +16,6 @@
 #include "clang-c/CXErrorCode.h"
 #include "clang-c/Documentation.h"
 #include "clang-c/Index.h"
-#include "clang-c/Platform.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclBase.h"
 #include "clang/AST/DeclObjC.h"

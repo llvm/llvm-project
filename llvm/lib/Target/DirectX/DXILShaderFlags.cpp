@@ -284,6 +284,9 @@ void ModuleShaderFlags::updateFunctionFlags(ComputedShaderFlags &CSF,
     case Intrinsic::dx_view_id:
       CSF.ViewID = true;
       break;
+    case Intrinsic::dx_inner_coverage:
+      CSF.InnerCoverage = true;
+      break;
     case Intrinsic::dx_resource_handlefrombinding: {
       dxil::ResourceTypeInfo &RTI = DRTM[cast<TargetExtType>(II->getType())];
 
@@ -492,7 +495,9 @@ void ModuleShaderFlags::initialize(Module &M, DXILResourceTypeMap &DRTM,
           CSF.ViewportAndRTArrayIndexFromAnyShaderFeedingRasterizer |=
               llvm::any_of(Sig->Outputs, [](const auto &E) {
                 return E.SemanticKind ==
-                       dxbc::PSV::SemanticKind::ViewPortArrayIndex;
+                           dxbc::PSV::SemanticKind::ViewPortArrayIndex ||
+                       E.SemanticKind ==
+                           dxbc::PSV::SemanticKind::RenderTargetArrayIndex;
               });
         // Unallocated elements do not occupy signature registers. Their type
         // requirements come from the instructions that access them.

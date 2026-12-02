@@ -2066,6 +2066,19 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
       return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
                                       Signature);
     break;
+  case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+    assert(Stage == llvm::Triple::Pixel &&
+           "SV_RenderTargetArrayIndex is not available in this stage and "
+           "should have been diagnosed by Sema");
+    if (CGM.getTarget().getTriple().isSPIRV())
+      return createSPIRVInputLoad(
+          B, CGM.getModule(), Type, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::Layer), InterpMode);
+    if (CGM.getTarget().getTriple().isDXIL())
+      return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
+                                      Signature);
+    break;
   case llvm::dxbc::PSV::SemanticKind::CullDistance:
     assert(llvm::is_contained({llvm::Triple::Hull, llvm::Triple::Domain,
                                llvm::Triple::Geometry, llvm::Triple::Pixel},
@@ -2107,6 +2120,25 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
     // dedicated operation.
     if (CGM.getTarget().getTriple().isDXIL())
       return B.CreateCall(CGM.getIntrinsic(llvm::Intrinsic::dx_coverage));
+    break;
+  case llvm::dxbc::PSV::SemanticKind::InnerCoverage:
+    assert(Stage == llvm::Triple::Pixel &&
+           "SV_InnerCoverage is not available in this stage and should have "
+           "been diagnosed by Sema");
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      // FullyCoveredEXT is a boolean, but SV_InnerCoverage is an integer where
+      // only bit 0 is set when the pixel is fully covered.
+      llvm::Value *FullyCovered = createSPIRVInputLoad(
+          B, CGM.getModule(), B.getInt1Ty(), Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::FullyCoveredEXT),
+          InterpMode);
+      return B.CreateZExt(FullyCovered, Type);
+    }
+    // The inner coverage is not part of the signature and is read with a
+    // dedicated operation.
+    if (CGM.getTarget().getTriple().isDXIL())
+      return B.CreateCall(CGM.getIntrinsic(llvm::Intrinsic::dx_inner_coverage));
     break;
   case llvm::dxbc::PSV::SemanticKind::SampleIndex:
     assert(Stage == llvm::Triple::Pixel &&
@@ -2249,6 +2281,23 @@ void CGHLSLRuntime::emitSystemSemanticStore(
       return;
     }
     break;
+  case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
+    assert(Stage == llvm::Triple::Vertex &&
+           "SV_RenderTargetArrayIndex is not available in this stage and "
+           "should have been diagnosed by Sema");
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      createSPIRVOutputStore(
+          B, CGM.getModule(), Source, Semantic->getAttrName()->getName(),
+          llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+          static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::Layer), InterpMode,
+          IsSignedInt);
+      return;
+    }
+    break;
   case llvm::dxbc::PSV::SemanticKind::CullDistance:
     assert(llvm::is_contained({llvm::Triple::Vertex, llvm::Triple::Hull,
                                llvm::Triple::Domain, llvm::Triple::Geometry,
@@ -2358,6 +2407,7 @@ static void makeSystemValueSignatureElementsUnsigned(
     case llvm::dxbc::PSV::SemanticKind::StencilRef:
     case llvm::dxbc::PSV::SemanticKind::ViewPortArrayIndex:
     case llvm::dxbc::PSV::SemanticKind::Coverage:
+    case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
       if (Element.CompType == llvm::dxil::ElementType::I16)
         Element.CompType = llvm::dxil::ElementType::U16;
       else if (Element.CompType == llvm::dxil::ElementType::I32)

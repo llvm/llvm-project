@@ -510,6 +510,7 @@ defm GroupNonUniformShuffle : CapabilityOperand<65, 0x10300, 0, [], [GroupNonUni
 defm GroupNonUniformShuffleRelative : CapabilityOperand<66, 0x10300, 0, [], [GroupNonUniform]>;
 defm GroupNonUniformClustered : CapabilityOperand<67, 0x10300, 0, [], [GroupNonUniform]>;
 defm GroupNonUniformQuad : CapabilityOperand<68, 0x10300, 0, [], [GroupNonUniform]>;
+defm ShaderLayer : CapabilityOperand<69, 0x10500, 0, [], []>;
 defm FragmentShadingRateKHR : CapabilityOperand<4422, 0, 0, [SPV_KHR_fragment_shading_rate], [Shader]>;
 defm SubgroupBallotKHR : CapabilityOperand<4423, 0, 0, [SPV_KHR_shader_ballot], []>;
 defm DrawParameters : CapabilityOperand<4427, 0x10300, 0, [SPV_KHR_shader_draw_parameters], [Shader]>;
@@ -546,7 +547,7 @@ defm ShaderViewportIndexLayerEXT : CapabilityOperand<5254, 0, 0, [SPV_EXT_shader
 defm ShaderViewportMaskNV : CapabilityOperand<5255, 0, 0, [], [ShaderViewportIndexLayerEXT]>;
 defm ShaderStereoViewNV : CapabilityOperand<5259, 0, 0, [], [ShaderViewportMaskNV]>;
 defm PerViewAttributesNV : CapabilityOperand<5260, 0, 0, [], [MultiView]>;
-defm FragmentFullyCoveredEXT : CapabilityOperand<5265, 0, 0, [], [Shader]>;
+defm FragmentFullyCoveredEXT : CapabilityOperand<5265, 0, 0, [SPV_EXT_fragment_fully_covered], [Shader]>;
 defm MeshShadingNV : CapabilityOperand<5266, 0, 0, [], [Shader]>;
 defm ShaderNonUniformEXT : CapabilityOperand<5301, 0, 0, [], [Shader]>;
 defm RuntimeDescriptorArrayEXT : CapabilityOperand<5302, 0, 0, [], [Shader]>;

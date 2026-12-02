@@ -45,17 +45,17 @@ define void @test3() {
 
 ; Don't merge constants with !type annotations.
 
-@T4A1 = internal constant i32 2, !type !0
+@T4A1 = internal unnamed_addr constant i32 2, !type !0
 @T4A2 = internal unnamed_addr constant i32 2, !type !1
 
-@T4B1 = internal constant i32 3, !type !0
+@T4B1 = internal unnamed_addr constant i32 3, !type !0
 @T4B2 = internal unnamed_addr constant i32 3, !type !0
 
-@T4C1 = internal constant i32 4, !type !0
+@T4C1 = internal unnamed_addr constant i32 4, !type !0
 @T4C2 = unnamed_addr constant i32 4
 
 @T4D1 = unnamed_addr constant i32 5, !type !0
-@T4D2 = internal constant i32 5
+@T4D2 = internal unnamed_addr constant i32 5
 
 !0 = !{i64 0, !"typeinfo name for A"}
 !1 = !{i64 0, !"typeinfo name for B"}

@@ -85,8 +85,10 @@ enum class SPIRVInterfaceDecoration : uint32_t {
 // values match the SPIR-V specification.
 enum class SPIRVBuiltIn : uint32_t {
   CullDistance = 4,
+  Layer = 9,
   ViewportIndex = 10,
   SampleMask = 20,
+  FullyCoveredEXT = 5264,
 };
 
 // SPIR-V Decoration enumerants that control how a fragment shader input is
