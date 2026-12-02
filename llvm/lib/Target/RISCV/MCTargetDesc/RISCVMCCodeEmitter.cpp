@@ -389,7 +389,9 @@ void RISCVMCCodeEmitter::expandLongCondBr(const MCInst &MI,
   unsigned Opcode = MI.getOpcode();
   bool IsEqTest =
       Opcode == RISCV::PseudoLongBNE || Opcode == RISCV::PseudoLongBEQ;
-  // Operand 3, if present, is the skip target after the JAL.
+  // With +relax, RISCVAsmBackend::relaxInstruction(MCFragment &) appends
+  // operand 3, a symbol after the JAL. Otherwise, the skip distance is a
+  // constant and the JAL must not be relaxed.
   bool HasSkip = MI.getNumOperands() > 3;
   auto SkipTarget = [&](int64_t Dist) {
     return HasSkip ? MI.getOperand(3) : MCOperand::createImm(Dist);
@@ -459,8 +461,9 @@ void RISCVMCCodeEmitter::expandQCLongCondBrImm(const MCInst &MI,
   unsigned Opcode = MI.getOpcode();
   uint32_t Offset;
   unsigned InvOpc = getInvertedBranchOp(Opcode);
-  // Emit inverted conditional branch to operand 3 if present, otherwise with
-  // offset 8 (QC.BXXX(4) + JAL(4)) or 10 (QC.E.BXXX(6) + JAL(4)).
+  // Emit inverted conditional branch to operand 3 (see expandLongCondBr) if
+  // present, otherwise with offset 8 (QC.BXXX(4) + JAL(4)) or
+  // 10 (QC.E.BXXX(6) + JAL(4)).
   bool HasSkip = MI.getNumOperands() > 3;
   MCOperand Skip = HasSkip ? MI.getOperand(3) : MCOperand::createImm(Size + 4);
   MCInst TmpBr =
