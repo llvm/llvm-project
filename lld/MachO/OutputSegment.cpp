@@ -621,6 +621,9 @@ private:
   BoundaryTable boundaries;
   SpecificBumpPtrAllocator<CallSite> callsiteAllocator;
   SmallVector<std::unique_ptr<Callee>, 0> callees;
+  // The callees the current proposal plans, in planning order. They include
+  // every callee with extensions.
+  SmallVector<Callee *, 0> calleesToPlan;
   // Identifies branch-source sections that can host extenders and provides
   // fixed sizes for other sections when evaluating tentative layouts.
   const OutputSectionAttributesMap &osecAttrs;
@@ -692,6 +695,7 @@ private:
   CalleeLocation locateCallee(const Relocation &reloc) const;
   template <typename Fn> void evaluateLayout(Fn preserveSpaceForBoundary);
   void computeCallsitesToVisit();
+  void computeCalleesToPlan();
 
   InputSectionBoundary *
   findChainBoundaryTowardCallsite(uint64_t callVA, uint64_t chainTipVA,
@@ -734,11 +738,10 @@ static size_t getInputsPerChunk(size_t numInputs) {
 // shard, and callees spread evenly over the shards. So that a shard's thread
 // can read just its own calls, each chunk keeps one list of calls per shard.
 //
-// Callee order, each callee's symbol and its callsite order all follow the
-// order in which the calls were found, the scan order. A shard reads its
-// calls chunk by chunk, which is scan order, so the first call it sees for a
-// callee is the first in the whole scan. A final sort puts the callees in the
-// order of their first calls.
+// Each callee's symbol and its callsite order follow the order in which the
+// calls were found, the scan order. A shard reads its calls chunk by chunk,
+// which is scan order, so the first call it sees for a callee is the first in
+// the whole scan.
 struct CallChunk {
   // Each shard's calls, in scan order.
   std::array<SmallVector<CallSite, 0>, numShards> shardCalls;
@@ -796,31 +799,23 @@ BranchExtensionPlanner::BranchExtensionPlanner(
 
   struct PendingCallee {
     std::unique_ptr<Callee> callee;
-    // Locates the callee's first call in scan order: by chunk and input, then
-    // position in the input's relocation list.
-    uint32_t firstChunk;
-    uint32_t firstInputIndex;
-    const Relocation *firstReloc;
     size_t numCallsites = 0;
   };
-  // A MapVector is used for speed. It keeps a shard's callees in the order
-  // the shard first saw them, and planning is faster with their callsites laid
-  // out in that order.
-  using PendingCalleeMap = MapVector<CalleeKey, PendingCallee>;
-  std::array<PendingCalleeMap, numShards> shardCallees;
+  std::array<SmallVector<std::unique_ptr<Callee>, 0>, numShards> shardCallees;
   parallelFor(0, numShards, [&](size_t shard) {
-    PendingCalleeMap pendingCallees;
+    // A MapVector is used for speed. It keeps the callees in the order the
+    // shard first saw them, and planning is faster with them handed over, and
+    // their callsites laid out, in that order.
+    MapVector<CalleeKey, PendingCallee> pendingCallees;
     // Find the shard's callees, and count each callee's callsites.
-    for (auto [chunkIndex, callChunk] :
-         enumerate(make_first_range(callChunks))) {
+    for (const auto *callChunk : make_first_range(callChunks)) {
       for (const auto &callsite : callChunk->shardCalls[shard]) {
         auto *sym = cast<Symbol *>(callsite.reloc.referent);
         int64_t addend = callsite.reloc.getAddend();
         auto &pending = pendingCallees[makeCalleeKey(sym, addend)];
         if (!pending.callee)
-          pending = {std::make_unique<Callee>(sym, addend,
-                                              locateCallee(callsite.reloc)),
-                     uint32_t(chunkIndex), callsite.isecIndex, &callsite.reloc};
+          pending.callee = std::make_unique<Callee>(
+              sym, addend, locateCallee(callsite.reloc));
         ++pending.numCallsites;
       }
     }
@@ -844,20 +839,17 @@ BranchExtensionPlanner::BranchExtensionPlanner(
         ++pending.numCallsites;
       }
     }
-    shardCallees[shard] = std::move(pendingCallees);
+    for (auto &pending : make_second_range(pendingCallees))
+      shardCallees[shard].push_back(std::move(pending.callee));
   });
 
-  SmallVector<PendingCallee, 0> allCallees;
-  for (auto &pendingCallees : shardCallees)
-    for (auto &pending : make_second_range(pendingCallees))
-      allCallees.push_back(std::move(pending));
-  parallelSort(allCallees, [](const PendingCallee &a, const PendingCallee &b) {
-    return std::tie(a.firstChunk, a.firstInputIndex, a.firstReloc) <
-           std::tie(b.firstChunk, b.firstInputIndex, b.firstReloc);
-  });
-  callees.reserve(allCallees.size());
-  for (auto &pending : allCallees)
-    callees.push_back(std::move(pending.callee));
+  size_t numCallees = 0;
+  for (const auto &local : shardCallees)
+    numCallees += local.size();
+  callees.reserve(numCallees);
+  for (auto &local : shardCallees)
+    for (auto &callee : local)
+      callees.push_back(std::move(callee));
 }
 
 // Locate the callee of a branch relocation, including stubs anywhere in the
@@ -985,6 +977,25 @@ void BranchExtensionPlanner::computeCallsitesToVisit() {
             callsites.begin();
       }
     }
+  });
+}
+
+void BranchExtensionPlanner::computeCalleesToPlan() {
+  // Planning does nothing for a callee with no callsites to visit and no stale
+  // extensions to clear, which is most callees.
+  calleesToPlan.clear();
+  for (const auto &callee : callees)
+    if (callee->extensionsBegin != callee->extensionsEnd ||
+        callee->farLowerEnd != 0 ||
+        callee->farUpperBegin != callee->callsites.size())
+      calleesToPlan.push_back(callee.get());
+  // Sorting the few callees planned in each proposal is cheaper than sorting
+  // every callee once.
+  parallelSort(calleesToPlan, [](const Callee *a, const Callee *b) {
+    const CallSite &x = a->callsites.front();
+    const CallSite &y = b->callsites.front();
+    return std::make_tuple(x.isecIndex, &x.reloc) <
+           std::make_tuple(y.isecIndex, &y.reloc);
   });
 }
 
@@ -1171,12 +1182,6 @@ void BranchExtensionPlanner::planSide(Callee &callee, CallSiteRange &&callsites,
 }
 
 void BranchExtensionPlanner::planExtensionsForCallee(Callee &callee) {
-  // Nothing to do without callsites to visit or stale extensions to clear.
-  if (callee.extensionsBegin == callee.extensionsEnd &&
-      callee.farLowerEnd == 0 &&
-      callee.farUpperBegin == callee.callsites.size())
-    return;
-
   callee.extensionsBegin = callee.extensionsEnd = extensionsByCallee.size();
   callee.farCallSitesBegin = farCallSites.size();
 
@@ -1213,9 +1218,10 @@ void BranchExtensionPlanner::buildProposal() {
   });
 
   computeCallsitesToVisit();
+  computeCalleesToPlan();
 
   // once VAs are updated, plan branch extensions
-  for (const auto &callee : callees)
+  for (auto *callee : calleesToPlan)
     planExtensionsForCallee(*callee);
 
   // update VAs to reflect actual planned extensions
@@ -1296,9 +1302,7 @@ void BranchExtensionPlanner::instantiateExtension(BranchExtension &extension,
 }
 
 void BranchExtensionPlanner::finalize() {
-  parallelForEach(callees, [&](const auto &callee) {
-    if (callee->extensionsBegin == callee->extensionsEnd)
-      return;
+  parallelForEach(calleesToPlan, [&](auto *callee) {
     auto byVA = [](const auto &lhs, const auto &rhs) {
       return lhs->va < rhs->va;
     };
@@ -1308,7 +1312,7 @@ void BranchExtensionPlanner::finalize() {
 
   // Declare every extension before populating any body so chains may
   // refer an existing extension via the corresponding isec.
-  for (const auto &callee : callees) {
+  for (auto *callee : calleesToPlan) {
     Symbol *targetSym = callee->sym;
     int64_t addend = callee->addend;
     bool external = true;
@@ -1351,9 +1355,7 @@ void BranchExtensionPlanner::finalize() {
   });
   assert(boundaryIt == boundaries.end());
 
-  parallelForEach(callees, [this](const auto &callee) {
-    if (callee->extensionsBegin == callee->extensionsEnd)
-      return;
+  parallelForEach(calleesToPlan, [this](auto *callee) {
     for (auto *extension : getExtensions(*callee)) {
       Symbol *target = extension->inwardChainedExtension
                            ? extension->inwardChainedExtension->sym
