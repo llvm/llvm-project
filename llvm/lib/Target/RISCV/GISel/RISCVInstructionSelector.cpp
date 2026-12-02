@@ -1229,11 +1229,9 @@ bool RISCVInstructionSelector::selectSplatVector(MachineInstr &MI) {
   // into VLMAX. The constant is then unused and can be removed.
   if (!selectImpl(*Vmv.getInstr(), *CoverageInfo))
     return false;
-  if (MRI->use_nodbg_empty(VL.getReg(0)))
-    VL->eraseFromParent();
-  else if (!select(*VL.getInstr()))
-    return false;
-  return select(*Passthru.getInstr());
+  assert(MRI->use_nodbg_empty(VL.getReg(0)) && "Expected VL to become VLMAX");
+  VL->eraseFromParent();
+  return selectImplicitDef(*Passthru.getInstr());
 }
 
 bool RISCVInstructionSelector::selectExtractSubvector(MachineInstr &MI) const {
