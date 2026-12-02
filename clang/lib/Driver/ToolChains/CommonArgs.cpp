@@ -1724,7 +1724,8 @@ collectSanitizerRuntimes(Compilation &C, const ToolChain &TC,
   const bool NeedsCsanOffloadRt = hostNeedsCsanOffloadRt(C, TC);
   const bool NeedsUbsanRt = SanArgs.needsUbsanRt() || NeedsUbsanOffloadRt;
   const bool NeedsCsanRt = SanArgs.needsCsanRt() || NeedsCsanOffloadRt;
-  const bool NeedsReasanRt = SanArgs.needsReasanRt() || hostNeedsReasanRt(C, TC);
+  const bool NeedsReasanRt =
+      SanArgs.needsReasanRt() || hostNeedsReasanRt(C, TC);
   // Collect shared runtimes.
   if (SanArgs.needsSharedRt()) {
     if (SanArgs.needsAsanRt()) {
