@@ -4781,7 +4781,8 @@ RecordDecl*
 Sema::CreateCapturedStmtRecordDecl(CapturedDecl *&CD, SourceLocation Loc,
                                    unsigned NumParams) {
   DeclContext *DC = CurContext;
-  while (!(DC->isFunctionOrMethod() || DC->isRecord() || DC->isFileContext()))
+  while (!(DC->isFunctionOrMethod() || DC->isRecord() || DC->isFileContext() ||
+           DC->isRequiresExprBody()))
     DC = DC->getParent();
 
   RecordDecl *RD = nullptr;
@@ -4798,9 +4799,8 @@ Sema::CreateCapturedStmtRecordDecl(CapturedDecl *&CD, SourceLocation Loc,
   RD->startDefinition();
 
   assert(NumParams > 0 && "CapturedStmt requires context parameter");
-  // CurContext need not be DC (e.g. the body of a requires-expression).
   CD = CapturedDecl::Create(Context, CurContext, NumParams);
-  CurContext->addDecl(CD);
+  DC->addDecl(CD);
   return RD;
 }
 
