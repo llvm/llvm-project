@@ -876,19 +876,24 @@ static bool foldSqrt(CallInst *Call, LibFunc Func, TargetTransformInfo &TTI,
 
 // Check if this array of constants represents a cttz table.
 // Iterate over the elements from \p Table by trying to find/match all
-// the numbers from 0 to \p MaxActiveBits that should represent cttz results.
-// \p MaxActiveBits is the number of low bits of the input that can be set.
+// the numbers from 0 to \p InputBits that should represent cttz results.
+// \p Known is the known bits of the input: a bit known to be zero can't be the
+// lowest set bit, and no bit above a bit known to be one can be.
 static bool isCTTZTable(Constant *Table, const APInt &Mul, const APInt &Shift,
                         const APInt &AndMask, Type *AccessTy,
-                        unsigned InputBits, unsigned MaxActiveBits,
+                        unsigned InputBits, const KnownBits &Known,
                         const APInt &GEPIdxFactor, const DataLayout &DL) {
-  for (unsigned Idx = 0; Idx < MaxActiveBits; Idx++) {
+  for (unsigned Idx = 0; Idx < InputBits; Idx++) {
+    if (Known.Zero[Idx])
+      continue;
     APInt Index =
         (APInt::getOneBitSet(InputBits, Idx) * Mul).lshr(Shift) & AndMask;
     ConstantInt *C = dyn_cast_or_null<ConstantInt>(
         ConstantFoldLoadFromConst(Table, AccessTy, Index * GEPIdxFactor, DL));
     if (!C || C->getValue() != Idx)
       return false;
+    if (Known.One[Idx])
+      break;
   }
 
   return true;
@@ -980,31 +985,40 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
   if (InputBits != 16 && InputBits != 32 && InputBits != 64 && InputBits != 128)
     return false;
 
-  // Only check the bits of x that can be set, e.g. the low 32 bits when a
-  // 32-bit cttz has been widened to i64 on a zero-extended value.
-  unsigned MaxActiveBits = computeKnownBits(X1, SimplifyQuery(DL, &DT, &AC, LI))
-                               .countMaxActiveBits();
-  if (MaxActiveBits == 0)
+  // Only check the bits of x that can be the lowest set bit, e.g. the low 32
+  // bits when a 32-bit cttz has been widened to i64 on a zero-extended value.
+  KnownBits Known = computeKnownBits(X1, SimplifyQuery(DL, &DT, &AC, LI));
+  if (Known.isZero())
     return false;
 
   if (!GEPScale.isIntN(InputBits) ||
       !isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
                    AndCst ? *AndCst : APInt::getAllOnes(InputBits), AccessType,
-                   InputBits, MaxActiveBits, GEPScale.zextOrTrunc(InputBits),
-                   DL))
+                   InputBits, Known, GEPScale.zextOrTrunc(InputBits), DL))
     return false;
 
-  ConstantInt *ZeroTableElem = cast<ConstantInt>(
-      ConstantFoldLoadFromConst(GVTable->getInitializer(), AccessType, DL));
-  bool DefinedForZero = ZeroTableElem->equalsInt(InputBits);
+  // table[0] is only used when x == 0.
+  bool NonZero = Known.isNonZero();
+  bool DefinedForZero = false;
+  ConstantInt *ZeroTableElem = nullptr;
+  if (!NonZero) {
+    // table[0] is not necessarily checked by isCTTZTable, so it may be poison
+    // or not an integer constant.
+    ZeroTableElem = dyn_cast_or_null<ConstantInt>(
+        ConstantFoldLoadFromConst(GVTable->getInitializer(), AccessType, DL));
+    if (!ZeroTableElem)
+      return false;
+    DefinedForZero = ZeroTableElem->equalsInt(InputBits);
+  }
 
   IRBuilder<> B(LI);
-  ConstantInt *BoolConst = B.getInt1(!DefinedForZero);
+  // cttz(0) is poison unless x may be zero and table[0] == InputBits.
+  ConstantInt *BoolConst = B.getInt1(NonZero || !DefinedForZero);
   Type *XType = X1->getType();
   auto Cttz = B.CreateIntrinsic(Intrinsic::cttz, {XType}, {X1, BoolConst});
   Value *Res = B.CreateZExtOrTrunc(Cttz, AccessType);
 
-  if (!DefinedForZero) {
+  if (!NonZero && !DefinedForZero) {
     // If the value in elem 0 isn't the same as InputBits, we still want to
     // produce the value from the table. Emit the select in AccessType with elem
     // 0 unchanged, as the table's element type may be wider than the input
@@ -1231,7 +1245,7 @@ static bool tryToRecognizeTableBasedLog2(LoadInst *LI, Type *AccessType,
     // pass an all-ones mask).
     if (!isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
                      APInt::getAllOnes(InputBits), AccessType, InputBits,
-                     InputBits, GEPScale.zextOrTrunc(InputBits), DL))
+                     KnownBits(InputBits), GEPScale.zextOrTrunc(InputBits), DL))
       return false;
   } else {
     if (!isLog2Table(GVTable->getInitializer(), *MulConst, *ShiftConst,

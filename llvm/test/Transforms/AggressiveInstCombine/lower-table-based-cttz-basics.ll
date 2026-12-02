@@ -550,35 +550,14 @@ entry:
 
 define i32 @ctz_widened_zext(i32 %x32) {
 ; CHECK-LABEL: @ctz_widened_zext(
-; CHECK-NEXT:    [[X:%.*]] = zext nneg i32 [[X32:%.*]] to i64
+; CHECK-NEXT:    [[X:%.*]] = zext i32 [[X32:%.*]] to i64
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.cttz.i64(i64 [[X]], i1 true)
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
 ; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[X]], 0
 ; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i32 0, i32 [[TMP2]], !prof [[PROF_1]]
 ; CHECK-NEXT:    ret i32 [[TMP4]]
 ;
-  %x = zext nneg i32 %x32 to i64
-  %neg = sub nsw i64 0, %x
-  %lsb = and i64 %x, %neg
-  %mul = mul nuw nsw i64 %lsb, 125613361
-  %shr = lshr i64 %mul, 27
-  %idx = and i64 %shr, 31
-  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
-  %r = load i32, ptr %gep, align 4
-  ret i32 %r
-}
-
-;; Same, high bits cleared by an and.
-define i32 @ctz_widened_and(i64 %y) {
-; CHECK-LABEL: @ctz_widened_and(
-; CHECK-NEXT:    [[X:%.*]] = and i64 [[Y:%.*]], 4294967295
-; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.cttz.i64(i64 [[X]], i1 true)
-; CHECK-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
-; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[X]], 0
-; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i32 0, i32 [[TMP2]], !prof [[PROF_1]]
-; CHECK-NEXT:    ret i32 [[TMP4]]
-;
-  %x = and i64 %y, 4294967295
+  %x = zext i32 %x32 to i64
   %neg = sub nsw i64 0, %x
   %lsb = and i64 %x, %neg
   %mul = mul nuw nsw i64 %lsb, 125613361
@@ -593,7 +572,7 @@ define i32 @ctz_widened_and(i64 %y) {
 define i32 @ctz_widened_loop(i32 %mask32) {
 ; CHECK-LABEL: @ctz_widened_loop(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[M0:%.*]] = zext nneg i32 [[MASK32:%.*]] to i64
+; CHECK-NEXT:    [[M0:%.*]] = zext i32 [[MASK32:%.*]] to i64
 ; CHECK-NEXT:    [[Z:%.*]] = icmp eq i64 [[M0]], 0
 ; CHECK-NEXT:    br i1 [[Z]], label [[EXIT:%.*]], label [[BODY:%.*]]
 ; CHECK:       body:
@@ -611,7 +590,7 @@ define i32 @ctz_widened_loop(i32 %mask32) {
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
 entry:
-  %m0 = zext nneg i32 %mask32 to i64
+  %m0 = zext i32 %mask32 to i64
   %z = icmp eq i64 %m0, 0
   br i1 %z, label %exit, label %body
 
@@ -636,18 +615,44 @@ exit:
   ret i32 %res
 }
 
-;; Same, the high 32 bits of x are known to be zero only from an assume.
-define i32 @ctz_widened_assume(i64 %x) {
-; CHECK-LABEL: @ctz_widened_assume(
-; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[X:%.*]], 4294967296
+;; x is known to be non-zero, so table[0] (poison here) is not needed and no
+;; select on x == 0 is emitted.
+
+@ctz_nonzero_poison0.table = internal unnamed_addr constant [64 x i16] [i16 poison, i16 0, i16 1, i16 12, i16 2, i16 6, i16 0, i16 13, i16 3, i16 0, i16 7, i16 0, i16 0, i16 0, i16 0, i16 14, i16 10, i16 4, i16 0, i16 0, i16 8, i16 0, i16 0, i16 25, i16 0, i16 0, i16 0, i16 0, i16 0, i16 21, i16 27, i16 15, i16 31, i16 11, i16 5, i16 0, i16 0, i16 0, i16 0, i16 0, i16 9, i16 0, i16 0, i16 24, i16 0, i16 0, i16 20, i16 26, i16 30, i16 0, i16 0, i16 0, i16 0, i16 23, i16 0, i16 19, i16 29, i16 0, i16 22, i16 18, i16 28, i16 17, i16 16, i16 0], align 2
+
+define i32 @ctz_nonzero_poison_zero_elem(i32 %y) {
+; CHECK-LABEL: @ctz_nonzero_poison_zero_elem(
+; CHECK-NEXT:    [[X:%.*]] = or i32 [[Y:%.*]], -2147483648
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[X]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i16
+; CHECK-NEXT:    [[CONV:%.*]] = sext i16 [[TMP2]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+  %x = or i32 %y, -2147483648
+  %neg = sub i32 0, %x
+  %lsb = and i32 %x, %neg
+  %mul = mul i32 %lsb, 72416175
+  %shr = lshr i32 %mul, 26
+  %idx = zext i32 %shr to i64
+  %gep = getelementptr inbounds [64 x i16], ptr @ctz_nonzero_poison0.table, i64 0, i64 %idx
+  %r = load i16, ptr %gep, align 2
+  %conv = sext i16 %r to i32
+  ret i32 %conv
+}
+
+;; Same as @ctz_widened_known_one, but bit 31 is known to be one only from an
+;; assume, so x != 0 is only known here (with AC), not by later simplification.
+define i32 @ctz_widened_known_one_assume(i64 %x) {
+; CHECK-LABEL: @ctz_widened_known_one_assume(
+; CHECK-NEXT:    [[BIT:%.*]] = and i64 [[X:%.*]], 2147483648
+; CHECK-NEXT:    [[C:%.*]] = icmp ne i64 [[BIT]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[C]])
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.cttz.i64(i64 [[X]], i1 true)
 ; CHECK-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
-; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[X]], 0
-; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i32 0, i32 [[TMP2]], !prof [[PROF_1]]
-; CHECK-NEXT:    ret i32 [[TMP4]]
+; CHECK-NEXT:    ret i32 [[TMP2]]
 ;
-  %c = icmp ult i64 %x, 4294967296
+  %bit = and i64 %x, 2147483648
+  %c = icmp ne i64 %bit, 0
   call void @llvm.assume(i1 %c)
   %neg = sub i64 0, %x
   %lsb = and i64 %x, %neg
@@ -660,6 +665,48 @@ define i32 @ctz_widened_assume(i64 %x) {
 }
 
 declare void @llvm.assume(i1)
+
+;; table[1] (for bit 1) is wrong, but bits 0 and 1 of x are known to be zero.
+
+@ctz_known_zero.table = internal unnamed_addr constant [32 x i32] [i32 0, i32 7, i32 28, i32 2, i32 29, i32 14, i32 24, i32 3, i32 30, i32 22, i32 20, i32 15, i32 25, i32 17, i32 4, i32 8, i32 31, i32 27, i32 13, i32 23, i32 21, i32 19, i32 16, i32 7, i32 26, i32 12, i32 18, i32 6, i32 11, i32 5, i32 10, i32 9], align 4
+
+define i32 @ctz_known_zero_bits(i32 %y) {
+; CHECK-LABEL: @ctz_known_zero_bits(
+; CHECK-NEXT:    [[X:%.*]] = shl i32 [[Y:%.*]], 2
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[X]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[X]], 0
+; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP2]], i32 0, i32 [[TMP1]], !prof [[PROF_1]]
+; CHECK-NEXT:    ret i32 [[TMP3]]
+;
+  %x = shl i32 %y, 2
+  %neg = sub i32 0, %x
+  %lsb = and i32 %x, %neg
+  %mul = mul i32 %lsb, 125613361
+  %shr = lshr i32 %mul, 27
+  %idx = zext i32 %shr to i64
+  %gep = getelementptr inbounds [32 x i32], ptr @ctz_known_zero.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
+
+;; Bit 31 of x is known to be one, so the lowest set bit is at most bit 31.
+define i32 @ctz_widened_known_one(i64 %y) {
+; CHECK-LABEL: @ctz_widened_known_one(
+; CHECK-NEXT:    [[X:%.*]] = or i64 [[Y:%.*]], 2147483648
+; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.cttz.i64(i64 [[X]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i64 [[TMP1]] to i32
+; CHECK-NEXT:    ret i32 [[TMP2]]
+;
+  %x = or i64 %y, 2147483648
+  %neg = sub i64 0, %x
+  %lsb = and i64 %x, %neg
+  %mul = mul i64 %lsb, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
+  %r = load i32, ptr %gep, align 4
+  ret i32 %r
+}
 
 !0 = !{!"function_entry_count", i64 1000}
 ; CHECK: [[PROF_0]] = !{!"function_entry_count", i64 1000}
