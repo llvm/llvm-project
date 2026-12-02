@@ -617,8 +617,6 @@ static bool doesHistoryAllowICP(const IPOOptions &Opts, const Instruction &Inst,
                                 StringRef Candidate) {
   auto PromotedTargets =
       getPromotedCallTargets(Inst, Opts.sample_profile_icp_max_prom);
-  if (PromotedTargets.empty())
-    return true;
   return PromotedTargets.size() < Opts.sample_profile_icp_max_prom &&
          !llvm::is_contained(
              PromotedTargets,
@@ -1306,8 +1304,11 @@ bool SampleProfileLoader::inlineHotFunctionsWithPriority(
           }
           ICPCount++;
           Changed = true;
-        } else if (!ContextTracker) {
-          LocalNotInlinedCallSites.emplace_back(I, FS);
+        } else {
+          // Promotion changes the IR even if the direct call is not inlined.
+          Changed |= Candidate.CallInstr != I;
+          if (!ContextTracker)
+            LocalNotInlinedCallSites.emplace_back(I, FS);
         }
       }
     } else if (CalledFunction && CalledFunction->getSubprogram() &&
@@ -1352,15 +1353,17 @@ SampleProfileLoader::collectNotInlinedCallSites(Function &F) const {
   SmallVector<std::pair<CallBase *, const FunctionSamples *>, 8> CallSites;
   const bool IsThinPreLink = LTOPhase == ThinOrFullLTOPhase::ThinLTOPreLink;
   for (CallBase &CB : make_isa_range<CallBase>(instructions(F))) {
-    // Pre-link leaves indirect-call promotion to the backend.
-    if (isa<IntrinsicInst>(CB) || (IsThinPreLink && CB.isIndirectCall()))
+    if (isa<IntrinsicInst>(CB))
       continue;
-    if (!CB.isIndirectCall()) {
+    if (CB.getCalledFunction()) {
       if (const FunctionSamples *FS = findCalleeFunctionSamples(CB);
           FS && FS->getHeadSamplesEstimate() > 0)
         CallSites.emplace_back(&CB, FS);
       continue;
     }
+    // Pre-link leaves indirect-call promotion to the backend.
+    if (IsThinPreLink || !CB.isIndirectCall())
+      continue;
     uint64_t Sum = 0;
     auto CalleeSamples = findIndirectCallFunctionSamples(CB, Sum);
     if (CalleeSamples.empty())
@@ -1389,13 +1392,10 @@ void SampleProfileLoader::promoteMergeNotInlinedContextSamples(
     CallBase *I = Pair.first;
     const FunctionSamples *FS = Pair.second;
     Function *Callee = I->getCalledFunction();
-    if (!Callee) {
+    if (!Callee && I->isIndirectCall())
       Callee = SymbolMap.lookup(FS->getFunction());
-      // Do not merge a recursive context into the profile that owns it.
-      if (Callee == &F)
-        continue;
-    }
-    if (!Callee || Callee->isDeclaration())
+    // Do not merge a recursive context into the profile that owns it.
+    if (!Callee || Callee->isDeclaration() || Callee == &F)
       continue;
 
     ORE->emit(

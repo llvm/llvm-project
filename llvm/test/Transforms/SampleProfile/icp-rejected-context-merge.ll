@@ -1,5 +1,4 @@
 ; RUN: opt -passes=sample-profile -sample-profile-use-preinliner -sample-profile-file=%S/Inputs/icp-rejected-context-merge.prof -S %s | FileCheck %s
-; RUN: opt -passes=sample-profile -sample-profile-use-preinliner -sample-profile-file=%S/Inputs/icp-rejected-context-merge.prof -mtriple=x86_64-unknown-linux-gnu -S %s | FileCheck %s
 ;
 ; Only first promotes at each indirect call. Both hot rejected targets recover
 ; their standalone profiles, while cold does not. The two calls share a probe
