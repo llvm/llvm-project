@@ -88,10 +88,9 @@ These are arranged from largest scope (*system scope*) to smallest scope
 
 ### Subscopes
 
-Every instance `X` of some scope `S1` other than "singlethread" scope is
-partitioned by the scope `S2` one level below it. Each subset defined by this
-partition is an instance of `S2` and is called a *subscope instance* of `X`.
-`S2` itself is called a *subscope* of `S1`.
+Every scope `S1` other than the *system scope* is a *subscope* of the scope `S2`
+one level above it. Every instance `I1` of `S1` is a subset of some instance
+`I2` of `S2`. `I1` is said to be a *subscope instance* of `I2`.
 
 The two relations *subscope* and *subscope instance* are transitive.
 
@@ -104,11 +103,17 @@ A scope instance `X` *contains* a scope instance `Y` if `Y` is a subset of
 
 If an operation `X` is performed by a thread, then the *execution scope
 instance* of `X` is the corresponding "singlethread" instance. Otherwise, the
-execution scope instance of `X` is specified elsewhere. For example, an
-{ref}`async operation<amdgpu-async-operations>` executes outside the thread
-that initiated it.
+execution scope instance of `X` is determined by the specification of that
+operation.
 
 `X` is not contained in any subscope instance of its execution scope instance.
+
+:::{note}
+**TODO:** {ref}`Async operations<amdgpu-async-operations>` execute outside the
+thread that initiated them, so they do not have a "singlethread" execution scope
+instance. Their execution scope instances are not yet specified and will be
+defined separately.
+:::
 
 (amdgpu-av-scope)=
 
@@ -206,7 +211,7 @@ atomicrmw    ..., [syncscope("<target-scope>")]
 cmpxchg      ..., [syncscope("<target-scope>")]
 ```
 
-An atomic operation that performs a store operation is a *store-available*
+An atomic instruction that stores to memory performs a *store-available*
 operation whose A/V scope is its `syncscope`.
 
 (amdgpu-load-visible)=
@@ -232,7 +237,7 @@ The `@llvm.amdgcn.av.load.b{8,16,32,64,128}` intrinsics perform a non-atomic
 %value = cmpxchg     ..., [syncscope("<target-scope>")]
 ```
 
-An atomic operation that performs a read operation is a *load-visible*
+An atomic instruction that reads from memory performs a *load-visible*
 operation whose A/V scope is its `syncscope`.
 
 ### addrspace(3) Accesses
@@ -248,6 +253,8 @@ flat address resolves to `addrspace(3)`.
 This is independent of the `syncscope` of an atomic access. For example, even if
 a `store atomic` to `addrspace(3)` specifies a smaller `syncscope` such as
 "wavefront", the effect of this write is made available at "workgroup" scope.
+However, any *make-available* or *make-visible* operation performed by the same
+atomic instruction still has A/V scope equal to its `syncscope`.
 :::
 
 ### volatile Accesses
@@ -307,11 +314,11 @@ cmpxchg      [syncscope("<target-scope>")] <ordering> [, !mmra !{!"amdgcn-av", !
 fence        [syncscope("<target-scope>")] <ordering> [, !mmra !{!"amdgcn-av", !"none"}]
 ```
 
-An `atomic` or `fence` operation with at least `release` ordering is a
+An `atomic` or `fence` instruction with at least `release` ordering performs a
 *make-available* operation whose A/V scope is its `syncscope`, if it is not
 marked as `!{!"amdgcn-av", !"none"}`.
 
-An `atomic` or `fence` operation with at least `acquire` ordering is a
+An `atomic` or `fence` instruction with at least `acquire` ordering performs a
 *make-visible* operation whose A/V scope is its `syncscope`, if it is not
 marked as `!{!"amdgcn-av", !"none"}`.
 
@@ -319,14 +326,20 @@ marked as `!{!"amdgcn-av", !"none"}`.
 ; This performs the following operations:
 ; - The atomic store with `syncscope("agent")`,
 ; - A store-available operation with A/V scope "agent" on `%ptr`,
-; - A *make-available* operation with A/V scope "agent" that affects previous memory accesses.
+; - A make-available operation with A/V scope "agent" that affects previous memory accesses.
 store atomic syncscope("agent") release %ptr
 
 ; This performs the following operations:
 ; - The atomic store with `syncscope("agent")`,
 ; - A store-available operation with A/V scope "agent" on `%ptr`.
-; Notably, it does not perform a *make-available* operation on other memory accesses.
+; Notably, it does not perform a make-available operation on other memory accesses.
 store atomic syncscope("agent") release %ptr, !mmra !{!"amdgcn-av", !"none"}
+
+; This performs the following operations:
+; - The atomic load with `syncscope("wavefront")`,
+; - A load-visible operation with A/V scope "workgroup" on `%lds_ptr` (because it accesses `addrspace(3)`),
+; - A make-visible operation with A/V scope "wavefront" that affects subsequent memory accesses.
+%val = load atomic ..., ptr addrspace(3) %lds_ptr syncscope("wavefront") acquire
 ```
 
 ## Ordering
