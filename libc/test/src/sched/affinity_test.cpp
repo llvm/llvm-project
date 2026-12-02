@@ -80,19 +80,24 @@ TEST_F(LlvmLibcSchedAffinityTest, BadCpuSetSize) {
   EXPECT_THAT(LIBC_NAMESPACE::sched_getaffinity(tid, 0, &mask), Fails(EINVAL));
   EXPECT_THAT(LIBC_NAMESPACE::sched_setaffinity(tid, 0, &mask), Fails(EINVAL));
 
-  constexpr size_t OVER_INT_MAX =
-      static_cast<size_t>(LIBC_NAMESPACE::cpp::numeric_limits<int>::max()) + 1;
+  constexpr uint64_t OVER_INT_MAX =
+      static_cast<uint64_t>(LIBC_NAMESPACE::cpp::numeric_limits<int>::max()) +
+      1;
   constexpr size_t MAX_SIZE =
       LIBC_NAMESPACE::cpp::numeric_limits<size_t>::max();
 
-  EXPECT_THAT(LIBC_NAMESPACE::sched_getaffinity(tid, OVER_INT_MAX, &mask),
-              Fails(EINVAL));
-  EXPECT_THAT(LIBC_NAMESPACE::sched_setaffinity(tid, OVER_INT_MAX, &mask),
-              Fails(EINVAL));
-  EXPECT_THAT(LIBC_NAMESPACE::sched_getaffinity(tid, MAX_SIZE, &mask),
-              Fails(EINVAL));
-  EXPECT_THAT(LIBC_NAMESPACE::sched_setaffinity(tid, MAX_SIZE, &mask),
-              Fails(EINVAL));
+  if constexpr (OVER_INT_MAX <= MAX_SIZE) {
+    EXPECT_THAT(LIBC_NAMESPACE::sched_getaffinity(
+                    tid, static_cast<size_t>(OVER_INT_MAX), &mask),
+                Fails(EINVAL));
+    EXPECT_THAT(LIBC_NAMESPACE::sched_setaffinity(
+                    tid, static_cast<size_t>(OVER_INT_MAX), &mask),
+                Fails(EINVAL));
+    EXPECT_THAT(LIBC_NAMESPACE::sched_getaffinity(tid, MAX_SIZE, &mask),
+                Fails(EINVAL));
+    EXPECT_THAT(LIBC_NAMESPACE::sched_setaffinity(tid, MAX_SIZE, &mask),
+                Fails(EINVAL));
+  }
 
   if constexpr (sizeof(size_t) > sizeof(uint32_t)) {
     constexpr size_t LARGE_SIZE =

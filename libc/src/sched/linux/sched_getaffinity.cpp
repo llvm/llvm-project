@@ -28,7 +28,7 @@ namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(int, sched_getaffinity,
                    (pid_t tid, size_t cpuset_size, cpu_set_t *mask)) {
-  auto *dst = reinterpret_cast<unsigned char *>(mask);
+  auto *dst = static_cast<unsigned char *>(static_cast<void *>(mask));
   ErrorOr<int> ret = linux_syscalls::sched_getaffinity(
       tid, cpp::span<unsigned char>(dst, cpuset_size));
   if (!ret.has_value()) {
