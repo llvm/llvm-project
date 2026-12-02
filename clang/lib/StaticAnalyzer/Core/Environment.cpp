@@ -73,8 +73,8 @@ Environment::iterator Environment::begin() const {
 
 Environment::iterator Environment::end() const { return ExprBindings.end(); }
 
-void Environment::Profile(llvm::FoldingSetNodeID &ID, const Environment *env) {
-  env->ExprBindings.Profile(ID);
+void Environment::Profile(llvm::FoldingSetNodeID &ID, const Environment *Env) {
+  Env->ExprBindings.Profile(ID);
 }
 
 bool Environment::operator==(const Environment &RHS) const {
