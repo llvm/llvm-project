@@ -35,8 +35,8 @@ int f1(int i) {
 }
 
 // CIR:      cir.func{{.*}} @f1(%arg0: !s32i {llvm.noundef} loc({{.*}})) -> !s32i
+// CIR-NEXT:   %[[RV:.*]] = cir.alloca "" align(4) return_slot : !cir.ptr<!s32i>
 // CIR-NEXT:   %[[I_PTR:.*]] = cir.alloca "i" align(4) init : !cir.ptr<!s32i>
-// CIR-NEXT:   %[[RV:.*]] = cir.alloca "__retval" align(4) : !cir.ptr<!s32i>
 // CIR-NEXT:   cir.store{{.*}} %arg0, %[[I_PTR]] : !s32i, !cir.ptr<!s32i>
 // CIR-NEXT:   %[[I_IGNORED:.*]] = cir.load{{.*}} %[[I_PTR]] : !cir.ptr<!s32i>, !s32i
 // CIR-NEXT:   %[[I:.*]] = cir.load{{.*}} %[[I_PTR]] : !cir.ptr<!s32i>, !s32i
@@ -46,13 +46,10 @@ int f1(int i) {
 
 //      LLVM: define{{.*}} i32 @f1(i32 noundef %[[IP:.*]])
 // LLVM-NEXT:   %[[I_PTR:.*]] = alloca i32, align 4
-// LLVM-NEXT:   %[[RV:.*]] = alloca i32, align 4
 // LLVM-NEXT:   store i32 %[[IP]], ptr %[[I_PTR]], align 4
 // LLVM-NEXT:   %[[I_IGNORED:.*]] = load i32, ptr %[[I_PTR]], align 4
 // LLVM-NEXT:   %[[I:.*]] = load i32, ptr %[[I_PTR]], align 4
-// LLVM-NEXT:   store i32 %[[I]], ptr %[[RV]], align 4
-// LLVM-NEXT:   %[[R:.*]] = load i32, ptr %[[RV]], align 4
-// LLVM-NEXT:   ret i32 %[[R]]
+// LLVM-NEXT:   ret i32 %[[I]]
 
 //      OGCG: define{{.*}} i32 @f1(i32 noundef %[[I:.*]])
 // OGCG-NEXT: entry:
@@ -65,17 +62,14 @@ int f1(int i) {
 int f2(void) { return 3; }
 
 //      CIR: cir.func{{.*}} @f2() -> !s32i
-// CIR-NEXT:   %[[RV:.*]] = cir.alloca "__retval" align(4) : !cir.ptr<!s32i>
+// CIR-NEXT:   %[[RV:.*]] = cir.alloca "" align(4) return_slot : !cir.ptr<!s32i>
 // CIR-NEXT:   %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
 // CIR-NEXT:   cir.store{{.*}} %[[THREE]], %[[RV]] : !s32i, !cir.ptr<!s32i>
 // CIR-NEXT:   %[[R:.*]] = cir.load{{.*}} %0 : !cir.ptr<!s32i>, !s32i
 // CIR-NEXT:   cir.return %[[R]] : !s32i
 
 //      LLVM: define{{.*}} i32 @f2()
-// LLVM-NEXT:   %[[RV:.*]] = alloca i32, align 4
-// LLVM-NEXT:   store i32 3, ptr %[[RV]], align 4
-// LLVM-NEXT:   %[[R:.*]] = load i32, ptr %[[RV]], align 4
-// LLVM-NEXT:   ret i32 %[[R]]
+// LLVM-NEXT:   ret i32 3
 
 //      OGCG: define{{.*}} i32 @f2()
 // OGCG-NEXT: entry:
@@ -87,7 +81,7 @@ int f3(void) {
 }
 
 //      CIR: cir.func{{.*}} @f3() -> !s32i
-// CIR-NEXT:   %[[RV:.*]] = cir.alloca "__retval" align(4) : !cir.ptr<!s32i>
+// CIR-NEXT:   %[[RV:.*]] = cir.alloca "" align(4) return_slot : !cir.ptr<!s32i>
 // CIR-NEXT:   %[[I_PTR:.*]] = cir.alloca "i" align(4) init : !cir.ptr<!s32i>
 // CIR-NEXT:   %[[THREE:.*]] = cir.const #cir.int<3> : !s32i
 // CIR-NEXT:   cir.store{{.*}} %[[THREE]], %[[I_PTR]] : !s32i, !cir.ptr<!s32i>
@@ -97,13 +91,10 @@ int f3(void) {
 // CIR-NEXT:   cir.return %[[R]] : !s32i
 
 //      LLVM: define{{.*}} i32 @f3()
-// LLVM-NEXT:   %[[RV:.*]] = alloca i32, align 4
 // LLVM-NEXT:   %[[I_PTR:.*]] = alloca i32, align 4
 // LLVM-NEXT:   store i32 3, ptr %[[I_PTR]], align 4
 // LLVM-NEXT:   %[[I:.*]] = load i32, ptr %[[I_PTR]], align 4
-// LLVM-NEXT:   store i32 %[[I]], ptr %[[RV]], align 4
-// LLVM-NEXT:   %[[R:.*]] = load i32, ptr %[[RV]], align 4
-// LLVM-NEXT:   ret i32 %[[R]]
+// LLVM-NEXT:   ret i32 %[[I]]
 
 //      OGCG: define{{.*}} i32 @f3
 // OGCG-NEXT: entry:
@@ -152,9 +143,7 @@ void f5(void) {
 // LLVM: [[SCOPE]]:
 // LLVM:   br label %[[LOOP:.*]]
 // LLVM: [[LOOP]]:
-// LLVM:   br i1 true, label %[[LOOP_STEP:.*]], label %[[LOOP_EXIT:.*]]
-// LLVM: [[LOOP_STEP]]:
-// LLVM:   br label %[[LOOP_BODY:.*]]
+// LLVM:   br i1 true, label %[[LOOP_BODY:.*]], label %[[LOOP_EXIT:.*]]
 // LLVM: [[LOOP_BODY]]:
 // LLVM:   br label %[[LOOP]]
 // LLVM: [[LOOP_EXIT]]:
@@ -172,7 +161,7 @@ int f6(void) {
 }
 
 //      CIR: cir.func{{.*}} @f6() -> !s32i
-// CIR-NEXT:   %[[RV:.*]] = cir.alloca "__retval" align(4) : !cir.ptr<!s32i>
+// CIR-NEXT:   %[[RV:.*]] = cir.alloca "" align(4) return_slot : !cir.ptr<!s32i>
 // CIR-NEXT:   %[[GV_PTR:.*]] = cir.get_global @gv : !cir.ptr<!s32i>
 // CIR-NEXT:   %[[GV:.*]] = cir.load{{.*}} %[[GV_PTR]] : !cir.ptr<!s32i>, !s32i
 // CIR-NEXT:   cir.store{{.*}} %[[GV]], %[[RV]] : !s32i, !cir.ptr<!s32i>
@@ -180,11 +169,8 @@ int f6(void) {
 // CIR-NEXT:   cir.return %[[R]] : !s32i
 
 // LLVM:      define{{.*}} i32 @f6()
-// LLVM-NEXT:   %[[RV_PTR:.*]] = alloca i32, align 4
 // LLVM-NEXT:   %[[GV:.*]] = load i32, ptr @gv, align 4
-// LLVM-NEXT:   store i32 %[[GV]], ptr %[[RV_PTR]], align 4
-// LLVM-NEXT:   %[[RV:.*]] = load i32, ptr %[[RV_PTR]], align 4
-// LLVM-NEXT:   ret i32 %[[RV]]
+// LLVM-NEXT:   ret i32 %[[GV]]
 
 // OGCG:      define{{.*}} i32 @f6()
 // OGCG-NEXT: entry:
@@ -298,7 +284,7 @@ size_type max_size(void) {
 // CIR:   %[[RESULT:.*]] = cir.div %[[NOT_ZERO]], %[[SIZE_OF_TP]] : !u64i
 
 // LLVM: define{{.*}} i64 @max_size()
-// LLVM:   store i64 2305843009213693951, ptr
+// LLVM:   ret i64 2305843009213693951
 
 // OGCG: define{{.*}} i64 @max_size()
 // OGCG:   ret i64 2305843009213693951

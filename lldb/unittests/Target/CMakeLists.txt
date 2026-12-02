@@ -15,18 +15,24 @@ add_lldb_unittest(TargetTests
   RegisterTypeBuilderClangTest.cpp
   RemoteAwarePlatformTest.cpp
   ScratchTypeSystemTest.cpp
+  SectionLoadListTest.cpp
   StackFrameListTest.cpp
   StackFrameRecognizerTest.cpp
+  StackIDTest.cpp
   SummaryStatisticsTest.cpp
   TargetAPIMutexTest.cpp
+  TargetGroupTest.cpp
+  ThreadPlanStackTest.cpp
   FindFileTest.cpp
 
   LINK_COMPONENTS
       Option
       Support
   LINK_LIBS
+      lldbCommands
       lldbCore
       lldbHost
+      lldbInterpreter
       lldbPluginObjectFileBreakpad
       lldbPluginObjectFileELF
       lldbPluginObjectFileMachO

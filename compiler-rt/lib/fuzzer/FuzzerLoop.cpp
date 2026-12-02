@@ -15,6 +15,7 @@
 #include "FuzzerPlatform.h"
 #include "FuzzerRandom.h"
 #include "FuzzerTracePC.h"
+#include "FuzzerUtil.h"
 #include <algorithm>
 #include <cstring>
 #include <memory>
@@ -132,7 +133,7 @@ void Fuzzer::HandleMalloc(size_t Size) {
   DumpCurrentUnit("oom-");
   Printf("SUMMARY: libFuzzer: out-of-memory\n");
   PrintFinalStats();
-  _Exit(Options.OOMExitCode); // Stop right now.
+  ExitImmediately(Options.OOMExitCode); // Stop right now.
 }
 
 Fuzzer::Fuzzer(UserCallback CB, InputCorpus &Corpus, MutationDispatcher &MD,
@@ -235,7 +236,7 @@ void Fuzzer::CrashCallback() {
   Printf("SUMMARY: libFuzzer: deadly signal\n");
   DumpCurrentUnit("crash-");
   PrintFinalStats();
-  _Exit(Options.ErrorExitCode); // Stop right now.
+  ExitImmediately(Options.ErrorExitCode); // Stop right now.
 }
 
 void Fuzzer::ExitCallback() {
@@ -249,7 +250,7 @@ void Fuzzer::ExitCallback() {
   Printf("SUMMARY: libFuzzer: fuzz target exited\n");
   DumpCurrentUnit("crash-");
   PrintFinalStats();
-  _Exit(Options.ErrorExitCode);
+  ExitImmediately(Options.ErrorExitCode);
 }
 
 void Fuzzer::MaybeExitGracefully() {
@@ -257,7 +258,7 @@ void Fuzzer::MaybeExitGracefully() {
   Printf("==%lu== INFO: libFuzzer: exiting as requested\n", GetPid());
   RmDirRecursive(TempPath("FuzzWithFork", ".dir"));
   F->PrintFinalStats();
-  _Exit(0);
+  ExitImmediately(0);
 }
 
 int Fuzzer::InterruptExitCode() {
@@ -271,7 +272,7 @@ void Fuzzer::InterruptCallback() {
   ScopedDisableMsanInterceptorChecks S; // RmDirRecursive may call opendir().
   RmDirRecursive(TempPath("FuzzWithFork", ".dir"));
   // Stop right now, don't perform any at-exit actions.
-  _Exit(Options.InterruptExitCode);
+  ExitImmediately(Options.InterruptExitCode);
 }
 
 NO_SANITIZE_MEMORY
@@ -304,7 +305,7 @@ void Fuzzer::AlarmCallback() {
     PrintStackTrace();
     Printf("SUMMARY: libFuzzer: timeout\n");
     PrintFinalStats();
-    _Exit(Options.TimeoutExitCode); // Stop right now.
+    ExitImmediately(Options.TimeoutExitCode); // Stop right now.
   }
 }
 
@@ -319,7 +320,7 @@ void Fuzzer::RssLimitCallback() {
   DumpCurrentUnit("oom-");
   Printf("SUMMARY: libFuzzer: out-of-memory\n");
   PrintFinalStats();
-  _Exit(Options.OOMExitCode); // Stop right now.
+  ExitImmediately(Options.OOMExitCode); // Stop right now.
 }
 
 void Fuzzer::PrintStats(const char *Where, const char *End, size_t Units,
@@ -352,6 +353,8 @@ void Fuzzer::PrintStats(const char *Where, const char *End, size_t Units,
 
   Printf(" exec/s: %zd", ExecPerSec);
   Printf(" rss: %zdMB", GetPeakRSSMb());
+  if (Options.StaleCorpusTimeoutSec > 0)
+    Printf(" stale: %zd", secondsSinceLastNewCorpus());
   Printf("%s", End);
 }
 
@@ -398,7 +401,7 @@ void Fuzzer::CheckExitOnSrcPosOrItem() {
       if (Descr.find(Options.ExitOnSrcPos) != std::string::npos) {
         Printf("INFO: found line matching '%s', exiting.\n",
                Options.ExitOnSrcPos.c_str());
-        _Exit(0);
+        ExitImmediately(0);
       }
     };
     TPC.ForEachObservedPC(HandlePC);
@@ -407,7 +410,7 @@ void Fuzzer::CheckExitOnSrcPosOrItem() {
     if (Corpus.HasUnit(Options.ExitOnItem)) {
       Printf("INFO: found item with checksum '%s', exiting.\n",
              Options.ExitOnItem.c_str());
-      _Exit(0);
+      ExitImmediately(0);
     }
   }
 }
@@ -535,6 +538,7 @@ bool Fuzzer::RunOne(const uint8_t *Data, size_t Size, bool MayDeleteFile,
   size_t NumNewFeatures = Corpus.NumFeatureUpdates() - NumUpdatesBefore;
   if (NumNewFeatures || ForceAddToCorpus) {
     TPC.UpdateObservedPCs();
+    LastNewCorpusTime = UnitStopTime;
     auto NewII =
         Corpus.AddToCorpus({Data, Data + Size}, NumNewFeatures, MayDeleteFile,
                            TPC.ObservedFocusFunction(), ForceAddToCorpus,
@@ -573,7 +577,7 @@ void Fuzzer::CrashOnOverwrittenData() {
   Printf("SUMMARY: libFuzzer: overwrites-const-input\n");
   DumpCurrentUnit("crash-");
   PrintFinalStats();
-  _Exit(Options.ErrorExitCode); // Stop right now.
+  ExitImmediately(Options.ErrorExitCode); // Stop right now.
 }
 
 // Compare two arrays, but not all bytes if the arrays are large.
@@ -717,7 +721,8 @@ void Fuzzer::TryDetectingAMemoryLeak(const uint8_t *Data, size_t Size,
     CurrentUnitSize = Size;
     DumpCurrentUnit("leak-");
     PrintFinalStats();
-    _Exit(Options.ErrorExitCode); // not exit() to disable lsan further on.
+    // Use ExitImmediately() rather than exit() to disable lsan further on.
+    ExitImmediately(Options.ErrorExitCode);
   }
 }
 
@@ -874,7 +879,8 @@ void Fuzzer::Loop(std::vector<SizedFile> &CorporaFiles) {
   DFT.Clear();  // No need for DFT any more.
   TPC.SetPrintNewPCs(Options.PrintNewCovPcs);
   TPC.SetPrintNewFuncs(Options.PrintNewCovFuncs);
-  system_clock::time_point LastCorpusReload = system_clock::now();
+  system_clock::time_point LastCorpusReload = LastNewCorpusTime =
+      system_clock::now();
 
   TmpMaxMutationLen =
       Min(MaxMutationLen, Max(size_t(4), Corpus.MaxInputSize()));

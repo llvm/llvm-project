@@ -104,6 +104,34 @@ When compiled, the PTX kernel functions are callable by host-side code.
   of the number of thread blocks. This attribute is only allowed for kernel
   functions and requires `nvvm.reqntid` and `nvvm.cluster_dim` attributes.
 
+`"nvvm.abi_preserve"="<n>"`
+
+: This attribute specifies the number of general purpose registers that the
+  callers of this function are responsible for preserving. The backend bounds
+  the number of live data variables the callers may keep in callee-save
+  registers accordingly. It is lowered to the PTX
+  [`.abi_preserve`](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#performance-tuning-directives-abi-preserve)
+  directive, which requires PTX ISA 8.3 and `sm_80` or higher. The directives
+  are omitted on targets below that.
+
+`"nvvm.abi_preserve_control"="<n>"`
+
+: This attribute specifies the number of control registers that the callers of
+  this function are responsible for preserving, corresponding to the number of
+  divergent program points in the call tree leading to this call. It is lowered
+  to the PTX
+  [`.abi_preserve_control`](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#performance-tuning-directives-abi-preserve-control)
+  directive, which requires PTX ISA 8.3 and `sm_80` or higher. The directives
+  are omitted on targets below that.
+
+Both `nvvm.abi_preserve*` attributes are valid on function definitions,
+declarations and call sites. PTX permits these directives only on device
+functions, between the `.func` directive and the function body. On a call site
+they are appended to the generated `.callprototype`; this is how an indirect
+call, which has no callee to consult, states the contract. A call site is never
+given the contract of its callee: the attributes are looked up on the call site
+only.
+
 (address-spaces)=
 
 ### Address Spaces
@@ -524,8 +552,8 @@ It is expected that `addr` was previously initialized using
 ```llvm
 declare void @llvm.nvvm.mbarrier.expect.tx.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
 declare void @llvm.nvvm.mbarrier.expect.tx.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.expect.tx.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.expect.tx.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
+declare void @llvm.nvvm.mbarrier.expect.tx.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.expect.tx.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
 ```
 
 ##### Overview:
@@ -539,6 +567,10 @@ is a 32-bit unsigned integer value.
 The `.space.{cta/cluster}` indicates the address space where the mbarrier
 object resides.
 
+The shared::cluster forms take two additional arguments that select the
+multicast form; see
+[Shared Cluster Multicast Forms](#shared-cluster-multicast-forms).
+
 The `.scope.{cta/cluster}` denotes the set of threads that can directly
 observe the synchronizing effect of the mbarrier operation. When scope is
 "cta", all threads executing in the same CTA (as the current thread) can
@@ -551,6 +583,24 @@ then the behavior of this intrinsic is undefined. This intrinsic has
 `relaxed` semantics and hence does not provide any memory ordering
 or visibility guarantees.
 
+##### Shared Cluster Multicast Forms
+
+The shared::cluster forms of these intrinsics take two additional arguments,
+a 32-bit `%mc` and a compile-time constant `%flag_mc` flag. The
+flag selects the PTX form that is emitted:
+
+- When `%flag_mc` is `false`, `%mc` is ignored and the operation is
+  performed on the single mbarrier object at `%addr`.
+- When `%flag_mc` is `true`, the operation is performed on the mbarrier
+  object at the same CTA-relative offset as `%addr` in the shared memory of
+  every CTA of the cluster whose `%cluster_ctarank` is set in `%mc`.
+  This is the `.multicast::cluster::32b` form, which requires `sm_107f` or
+  later in the same family and PTX ISA 9.4 or later, the version that
+  introduced the qualifier.
+
+For more information, refer
+[PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#parallel-synchronization-and-communication-instructions-mbarrier).
+
 #### '`llvm.nvvm.mbarrier.complete.tx`'
 
 ##### Syntax:
@@ -558,8 +608,8 @@ or visibility guarantees.
 ```llvm
 declare void @llvm.nvvm.mbarrier.complete.tx.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
 declare void @llvm.nvvm.mbarrier.complete.tx.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.complete.tx.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.complete.tx.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
+declare void @llvm.nvvm.mbarrier.complete.tx.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.complete.tx.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
 ```
 
 ##### Overview:
@@ -569,6 +619,10 @@ count of the mbarrier object at `%addr` by `%tx_count`. The `%tx_count`
 is a 32-bit unsigned integer value. As a result of this decrement,
 the mbarrier can potentially complete its current phase and transition
 to the next phase.
+
+The shared::cluster forms of these intrinsics take the additional `%mc`
+and `%flag_mc` arguments described in
+[Shared Cluster Multicast Forms](#shared-cluster-multicast-forms).
 
 ##### Semantics:
 
@@ -582,13 +636,13 @@ The semantics of these intrinsics are identical to those of the
 ```llvm
 declare i64  @llvm.nvvm.mbarrier.arrive.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %count)
 declare i64  @llvm.nvvm.mbarrier.arrive.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %count)
-declare void @llvm.nvvm.mbarrier.arrive.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %count)
-declare void @llvm.nvvm.mbarrier.arrive.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %count)
+declare void @llvm.nvvm.mbarrier.arrive.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.arrive.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %count, i32 %mc, i1 immarg %flag_mc)
 
 declare i64  @llvm.nvvm.mbarrier.arrive.relaxed.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %count)
 declare i64  @llvm.nvvm.mbarrier.arrive.relaxed.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %count)
-declare void @llvm.nvvm.mbarrier.arrive.relaxed.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %count)
-declare void @llvm.nvvm.mbarrier.arrive.relaxed.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %count)
+declare void @llvm.nvvm.mbarrier.arrive.relaxed.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.arrive.relaxed.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %count, i32 %mc, i1 immarg %flag_mc)
 ```
 
 ##### Overview:
@@ -626,6 +680,10 @@ corresponding acquire operations (such as mbarrier.test.wait) synchronize
 with this release. The `relaxed` variants of these intrinsics do not
 provide any memory ordering or visibility guarantees.
 
+The shared::cluster forms of these intrinsics take the additional `%mc`
+and `%flag_mc` arguments described in
+[Shared Cluster Multicast Forms](#shared-cluster-multicast-forms).
+
 #### '`llvm.nvvm.mbarrier.arrive.expect.tx`'
 
 ##### Syntax:
@@ -633,13 +691,13 @@ provide any memory ordering or visibility guarantees.
 ```llvm
 declare i64  @llvm.nvvm.mbarrier.arrive.expect.tx.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
 declare i64  @llvm.nvvm.mbarrier.arrive.expect.tx.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.arrive.expect.tx.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.arrive.expect.tx.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
+declare void @llvm.nvvm.mbarrier.arrive.expect.tx.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.arrive.expect.tx.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
 
 declare i64  @llvm.nvvm.mbarrier.arrive.expect.tx.relaxed.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
 declare i64  @llvm.nvvm.mbarrier.arrive.expect.tx.relaxed.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.arrive.expect.tx.relaxed.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.arrive.expect.tx.relaxed.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
+declare void @llvm.nvvm.mbarrier.arrive.expect.tx.relaxed.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.arrive.expect.tx.relaxed.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
 ```
 
 ##### Overview:
@@ -649,6 +707,10 @@ the `@llvm.nvvm.mbarrier.arrive` intrinsics except that they also
 perform an `expect-tx` operation \_prior\_ to the `arrive` operation.
 The `%tx_count` specifies the transaction count for the `expect-tx`
 operation and the count for the `arrive` operation is assumed to be 1.
+
+The shared::cluster forms of these intrinsics take the additional `%mc`
+and `%flag_mc` arguments described in
+[Shared Cluster Multicast Forms](#shared-cluster-multicast-forms).
 
 ##### Semantics:
 
@@ -662,13 +724,13 @@ The semantics of these intrinsics are identical to those of the
 ```llvm
 declare i64  @llvm.nvvm.mbarrier.arrive.drop.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %count)
 declare i64  @llvm.nvvm.mbarrier.arrive.drop.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %count)
-declare void @llvm.nvvm.mbarrier.arrive.drop.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %count)
-declare void @llvm.nvvm.mbarrier.arrive.drop.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %count)
+declare void @llvm.nvvm.mbarrier.arrive.drop.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.arrive.drop.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %count, i32 %mc, i1 immarg %flag_mc)
 
 declare i64  @llvm.nvvm.mbarrier.arrive.drop.relaxed.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %count)
 declare i64  @llvm.nvvm.mbarrier.arrive.drop.relaxed.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %count)
-declare void @llvm.nvvm.mbarrier.arrive.drop.relaxed.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %count)
-declare void @llvm.nvvm.mbarrier.arrive.drop.relaxed.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %count)
+declare void @llvm.nvvm.mbarrier.arrive.drop.relaxed.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.arrive.drop.relaxed.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %count, i32 %mc, i1 immarg %flag_mc)
 ```
 
 ##### Overview:
@@ -677,6 +739,10 @@ The `@llvm.nvvm.mbarrier.arrive.drop.*` intrinsics decrement the
 expected arrival count of the mbarrier object at `%addr` by
 `%count` and then perform an `arrive` operation with `%count`.
 The `%count` is a 32-bit integer.
+
+The shared::cluster forms of these intrinsics take the additional `%mc`
+and `%flag_mc` arguments described in
+[Shared Cluster Multicast Forms](#shared-cluster-multicast-forms).
 
 ##### Semantics:
 
@@ -690,13 +756,13 @@ The semantics of these intrinsics are identical to those of the
 ```llvm
 declare i64  @llvm.nvvm.mbarrier.arrive.drop.expect.tx.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
 declare i64  @llvm.nvvm.mbarrier.arrive.drop.expect.tx.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.arrive.drop.expect.tx.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.arrive.drop.expect.tx.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
+declare void @llvm.nvvm.mbarrier.arrive.drop.expect.tx.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.arrive.drop.expect.tx.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
 
 declare i64  @llvm.nvvm.mbarrier.arrive.drop.expect.tx.relaxed.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
 declare i64  @llvm.nvvm.mbarrier.arrive.drop.expect.tx.relaxed.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.arrive.drop.expect.tx.relaxed.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
-declare void @llvm.nvvm.mbarrier.arrive.drop.expect.tx.relaxed.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count)
+declare void @llvm.nvvm.mbarrier.arrive.drop.expect.tx.relaxed.scope.cta.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
+declare void @llvm.nvvm.mbarrier.arrive.drop.expect.tx.relaxed.scope.cluster.space.cluster(ptr addrspace(7) %addr, i32 %tx_count, i32 %mc, i1 immarg %flag_mc)
 ```
 
 ##### Overview:
@@ -708,6 +774,10 @@ the below operations on the mbarrier located at `%addr`.
   of the mbarrier by `%tx_count`, a 32-bit unsigned integer value.
 - Decrement the expected arrival count of the mbarrier by 1.
 - Perform an `arrive` operation on the mbarrier with a value of 1.
+
+The shared::cluster forms of these intrinsics take the additional `%mc`
+and `%flag_mc` arguments described in
+[Shared Cluster Multicast Forms](#shared-cluster-multicast-forms).
 
 ##### Semantics:
 
@@ -789,6 +859,93 @@ When this wait returns true, the following ordering guarantees hold:
 - No ordering guarantee exists for memory accesses by the same thread
   between an `mbarrier.arrive` and this wait.
 
+#### '`llvm.nvvm.mbarrier.test.wait.{primary,conditional}`'
+
+##### Syntax:
+
+```llvm
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.test.wait.primary{.relaxed}.scope.cta.space.cta(ptr addrspace(3) %addr, i64 %state)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.test.wait.primary{.relaxed}.scope.cluster.space.cta(ptr addrspace(3) %addr, i64 %state)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.test.wait.parity.primary{.relaxed}.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %phase)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.test.wait.parity.primary{.relaxed}.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %phase)
+declare i1 @llvm.nvvm.mbarrier.test.wait.parity.conditional{.relaxed}.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %phase)
+declare i1 @llvm.nvvm.mbarrier.test.wait.parity.conditional{.relaxed}.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %phase)
+```
+
+##### Overview:
+
+The `@llvm.nvvm.mbarrier.test.wait.{primary,conditional}` intrinsics test for
+the completion of the primary or the conditional phase of the mbarrier
+object at `%addr`. The `.primary` and `.conditional` suffixes select the phase
+to observe and correspond to the `.phase_type::primary` and
+`.phase_type::conditional` qualifiers of the PTX instruction; these
+intrinsics are therefore referred to as phase-qualified, in contrast to the
+phase-unqualified `llvm.nvvm.mbarrier.test.wait.*` intrinsics described
+above. These intrinsics require `sm_90` or higher and PTX ISA 9.3 or later.
+
+Every mbarrier object has a primary phase and a conditional phase. The
+primary phase completes when both the pending arrival count and the
+`tx-count` of the mbarrier object have reached zero, as described in the
+[MBarrier family of Intrinsics](#mbarrier-family-of-intrinsics) overview. A
+`layout::v1` mbarrier object additionally stores a payload report for each
+primary phase, and its conditional phase completes together with the
+primary phase only if the payload report of the completing phase is zero,
+that is, if no operation tracked by that phase performed a report-on
+operation. Payload reports are produced by features such as
+[TMA Global-to-Shared Data-Validity Reporting](#tma-global-to-shared-data-validity-reporting),
+and consist of a report predicate and a report value.
+
+Completion can be tested in the same two ways as for the phase-unqualified
+`test.wait` intrinsics described above: with the `%state` operand returned
+by an `llvm.nvvm.mbarrier.arrive.*` intrinsic on the same mbarrier object,
+or with the phase parity of the requested phase. The `.primary` variants
+accept both forms, while the `.conditional` variants are phase-parity-only and
+take no `%state` operand.
+
+The `.primary` variants return `{i1, i1, i32}`, in this fixed order:
+
+- `waitComplete`: whether the requested primary phase has completed.
+- `reportSeen`: whether the completed phase recorded a nonzero payload
+  report. It is only defined when `waitComplete` is true.
+- `reportValue`: the 8-bit payload report of the completed phase,
+  zero-extended to `i32`. It is only defined when `waitComplete` is true.
+
+The `.conditional` variants return only `waitComplete`, a wait on
+the conditional phase does not report a payload.
+
+`reportSeen` is **not** a success predicate. In TMA data-validity reporting
+it indicates that a tracked copy matched the sentinel pattern, so the
+copied data must not be consumed; in general a nonzero payload report can
+describe an error, a warning, or other information. The primary phase can
+therefore complete without the conditional phase advancing. In a typical
+pattern, the thread that issues the copy waits on the primary phase,
+inspects `reportSeen` and `reportValue`, and re-issues the operation if
+needed, while the threads that consume the data wait on the conditional
+phase, whose parity does not change until an attempt completes with a zero
+payload report.
+
+For `layout::v0` mbarrier objects the payload report is always zero, so the
+primary and conditional phases always advance together. The
+phase-unqualified `llvm.nvvm.mbarrier.test.wait.*` intrinsics described
+above observe the primary phase and do not expose the payload report.
+
+##### Semantics:
+
+The `.scope.{cta/cluster}` qualifier denotes the set of threads that the
+`test_wait` operation can directly synchronize with. The mbarrier object
+must be located in `shared::cta` space for either scope; otherwise the
+behavior of these intrinsics is undefined.
+
+These intrinsics have `acquire` semantics by default and provide the
+ordering guarantees described for the phase-unqualified `test.wait`
+intrinsics above, at the specified CTA or cluster scope. Their `.relaxed`
+variants provide no memory ordering or visibility guarantees.
+
+These intrinsics are non-blocking: they return the completion status
+immediately, without suspending the executing thread.
+
+For more information, refer [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#parallel-synchronization-and-communication-instructions-mbarrier-test-wait-try-wait).
+
 #### '`llvm.nvvm.mbarrier.try.wait`'
 
 ##### Syntax:
@@ -818,6 +975,49 @@ when the phase completes or the time limit elapses. This time limit is
 configurable through the `.tl` variants of these intrinsics, where the
 `%timelimit` operand (an unsigned integer) specifies the limit in
 nanoseconds. Other semantics are identical to those of the `test.wait`
+intrinsics described above.
+
+#### '`llvm.nvvm.mbarrier.try.wait.{primary,conditional}`'
+
+##### Syntax:
+
+```llvm
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.try.wait.primary{.relaxed}.scope.cta.space.cta(ptr addrspace(3) %addr, i64 %state)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.try.wait.primary{.relaxed}.scope.cluster.space.cta(ptr addrspace(3) %addr, i64 %state)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.try.wait.parity.primary{.relaxed}.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %phase)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.try.wait.parity.primary{.relaxed}.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %phase)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.try.wait.tl.primary{.relaxed}.scope.cta.space.cta(ptr addrspace(3) %addr, i64 %state, i32 %timelimit)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.try.wait.tl.primary{.relaxed}.scope.cluster.space.cta(ptr addrspace(3) %addr, i64 %state, i32 %timelimit)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.try.wait.parity.tl.primary{.relaxed}.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %phase, i32 %timelimit)
+declare {i1, i1, i32} @llvm.nvvm.mbarrier.try.wait.parity.tl.primary{.relaxed}.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %phase, i32 %timelimit)
+declare i1 @llvm.nvvm.mbarrier.try.wait.parity.conditional{.relaxed}.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %phase)
+declare i1 @llvm.nvvm.mbarrier.try.wait.parity.conditional{.relaxed}.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %phase)
+declare i1 @llvm.nvvm.mbarrier.try.wait.parity.tl.conditional{.relaxed}.scope.cta.space.cta(ptr addrspace(3) %addr, i32 %phase, i32 %timelimit)
+declare i1 @llvm.nvvm.mbarrier.try.wait.parity.tl.conditional{.relaxed}.scope.cluster.space.cta(ptr addrspace(3) %addr, i32 %phase, i32 %timelimit)
+```
+
+##### Overview:
+
+The `@llvm.nvvm.mbarrier.try.wait.{primary,conditional}` intrinsics test for
+the completion of the primary or the conditional phase of the mbarrier
+object at `%addr`, with the same phase selection as the phase-qualified
+`test.wait` intrinsics described above.
+
+Unlike a `test.wait`, which only tests for completion, a `try.wait` may
+block the executing thread: if the requested phase is not yet complete, the
+thread is suspended and resumes execution when the phase completes or when
+a system-dependent time limit elapses. The `.tl` variants accept an unsigned
+32-bit `%timelimit` operand that specifies that time limit in nanoseconds,
+in place of the system-dependent value.
+
+A single `try.wait` performs one such attempt, so it can return with
+`waitComplete` false when the time limit elapses before the requested phase
+completes. A caller that must wait for the completion of the phase has to
+invoke the intrinsic again, for example in a loop.
+
+All other semantics, including the primary and conditional phase model, the
+payload report results, the memory ordering guarantees and the target
+requirements, are identical to those of the phase-qualified `test.wait`
 intrinsics described above.
 
 ### Electing a thread
@@ -1027,6 +1227,198 @@ instructions.
 If the given pointer in the generic address space refers to memory which falls
 within the state space of the intrinsic (and therefore could be safely address
 space casted to this space), 1 is returned, otherwise 0 is returned.
+
+### Structured Sparsity Intrinsics
+
+The `llvm.nvvm.spcompress.*` and `llvm.nvvm.spdecompress.*` intrinsics model
+the PTX `spcompress` and `spdecompress` instructions. They require PTX ISA 9.4
+and `sm_107a`.
+
+The intrinsic types representing `mdata`, `cdata`, and `data` are overloaded.
+The packed metadata remains a bundle of 32-bit registers: one register is
+represented by `i32`, and `N` registers are represented by `<N x i32>`. The
+`cdata` and `data` vectors instead use one `i8` or `i16` lane per logical
+element. Lowering packs these lanes into 32-bit PTX register operands and pads
+an incomplete final register when necessary. The actual intrinsic names
+include the corresponding LLVM overload suffixes.
+
+The immediate qualifiers have the following encodings:
+
+| Argument    | Values                | PTX qualifiers                  |
+| ----------- | --------------------- | ------------------------------- |
+| `%idx_size` | `2`, `4`              | `.b2`, `.b4`                    |
+| `%num_tgt`  | `2`, `4`, `8`, `16`   | target group size in `.sp::X:Y` |
+
+The PTX element-size qualifier (`.b8` or `.b16`) is inferred from the `i8` or
+`i16` element type. The repeat-factor qualifier is inferred from the bundle
+sizes. `%num_tgt` is `4` for `spcompress`.
+
+#### '`llvm.nvvm.spcompress`' Intrinsic
+
+##### Syntax:
+
+```llvm
+declare {MDataTy, CDataTy} @llvm.nvvm.spcompress(
+    DataTy %data, i32 %spdesc, i32 immarg %idx_size,
+    i32 immarg %num_tgt)
+```
+
+##### Overview:
+
+This intrinsic compresses the dense vector `%data` using 2:4 structured
+sparsity. `%num_tgt` specifies the target group size and must be `4`; the
+source-to-target ratio is inferred from the `CDataTy` and `DataTy` vector
+lengths. In `.sp::X:Y`, `Y` is `%num_tgt` and
+`X = Y * num_elements(CDataTy) / num_elements(DataTy)`; the division must be
+exact. It returns the selected element indices as `mdata` and the selected
+elements as `cdata`. The number of 32-bit registers in each bundle is:
+
+| Bundle  | Register count                            |
+| ------- | ----------------------------------------- |
+| `data`  | `2 * num`                                 |
+| `cdata` | `num`                                     |
+| `mdata` | `ceil(num * %idx_size / elem_size)`       |
+
+Here, `elem_size` is the scalar bit width of `DataTy` and `CDataTy`. Both types
+must use the same `i8` or `i16` element type. `num` is half the number of
+registers in `DataTy` and determines the PTX repeat-factor qualifier (`.x1`,
+`.x2`, ..., `.x64`).
+
+The combined `mdata`, `cdata`, and `data` bundle size must not exceed 253
+registers.
+
+The `%spdesc` operand specifies the selection operation and the element data
+type:
+
+| Bits | Description         | Values                                                                    |
+| ---- | ------------------- | ------------------------------------------------------------------------- |
+| 0-1  | Selection operation | `0`: max, `1`: maxabs, `2`: min, `3`: minabs                              |
+| 2-4  | Element data type   | `0`: f16/u8, `1`: bf16/s8, `2`: e5m2, `3`: e4m3, `4`: e3m2, `5`: e2m3     |
+| 5-31 | Reserved            | `0`                                                                       |
+
+The element data type selected by `%spdesc` must be consistent with the scalar
+element type of `DataTy` and `CDataTy`. When the metadata occupies less than 32
+bits, it is zero-extended to fill its `i32` register.
+The operation treats negative zero as less than positive zero. NaN elements
+are always selected; when multiple selections satisfy the same comparison,
+the selected indices are implementation-specific.
+
+For more information, see the
+[PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-spcompress).
+
+#### '`llvm.nvvm.spdecompress`' Intrinsic
+
+##### Syntax:
+
+```llvm
+declare DataTy @llvm.nvvm.spdecompress(
+    MDataTy %mdata, CDataTy %cdata, i32 immarg %idx_size,
+    i32 immarg %num_tgt)
+```
+
+##### Overview:
+
+This intrinsic decompresses the structured sparse vector `%cdata` into a dense
+`data` vector. `%num_tgt` specifies `Y`, the number of dense elements in each
+target group. The source group size `X` in `.sp::X:Y` is calculated from the
+vector lengths as:
+
+`X = Y * num_elements(CDataTy) / num_elements(DataTy)`
+
+The division must be exact. For example, two compressed lanes for every four
+result lanes with `%num_tgt = 4` select `.sp::2:4`. Dense positions not selected
+by the metadata are set to zero.
+
+Let `Y` be `%num_tgt`. The repeat factor `num` and source group size `X` are:
+
+- `num = num_elements(DataTy) / Y`.
+- `X = num_elements(CDataTy) / num`.
+
+The number of 32-bit PTX registers in each bundle is:
+
+| Bundle  | Register count                                    |
+| ------- | ------------------------------------------------- |
+| `mdata` | `ceil(X * %idx_size * num / 32)`                  |
+| `cdata` | `ceil(X * elem_size * num / 32)`                  |
+| `data`  | `ceil(Y * elem_size * num / 32)`                  |
+
+Here, `elem_size` is the common `i8` or `i16` scalar bit width of `CDataTy` and
+`DataTy`. `num` determines the PTX repeat-factor qualifier (`.x1`, `.x2`, ...,
+`.x64`). Padding needed to fill the final compressed-data register is added
+internally during lowering and is not represented in `CDataTy`.
+
+The following conditions must hold:
+
+- `X:Y` is one of `1:2`, `1:4`, `1:8`, `1:16`, `2:4`, `2:8`, `2:16`,
+  `4:8`, or `4:16`; consequently, `X < Y`.
+- `X * elem_size <= 32`.
+- `%idx_size` is `2` only when `Y <= 4`.
+- `32 <= Y * elem_size * num <= 4096`.
+- The combined `mdata`, `cdata`, and `data` bundle size does not exceed 253
+  registers.
+
+The behavior is implementation-specific if a metadata index does not identify
+a position in its target group.
+
+For more information, see the
+[PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-spdecompress).
+
+#### '`llvm.nvvm.tcgen05.ld.spcompress.32x32b`' and '`llvm.nvvm.tcgen05.ld.red.spcompress.32x32b`' Intrinsics
+
+##### Syntax:
+
+```llvm
+declare {MDataTy, CDataTy} @llvm.nvvm.tcgen05.ld.spcompress.32x32b(
+    ptr addrspace(6) %taddr, i32 immarg %row_op, i1 immarg %abs)
+
+declare {MDataTy, CDataTy, float} @llvm.nvvm.tcgen05.ld.red.spcompress.32x32b(
+    ptr addrspace(6) %taddr, i32 immarg %row_op, i1 immarg %abs,
+    i1 immarg %nan)
+```
+
+##### Overview:
+
+These intrinsics model the PTX `tcgen05.ld.spcompress` and
+`tcgen05.ld.red.spcompress` instructions. They load `32x32b.num` `f32`
+elements from the Tensor Memory at `%taddr`, collectively across all threads
+of the warp, and compress them in-line using 2:4 structured sparsity
+(`.sp::2:4`). Of every four loaded elements, two are returned in `cdata`
+and their 2-bit indices (`.b2`) are returned in `mdata`. They require PTX ISA
+9.4 and `sm_107a`.
+
+`MDataTy` is `i32` or `<N x i32>`, and `CDataTy` is `<N x float>`. The actual
+intrinsic names include the corresponding LLVM overload suffixes. The repeat
+factor `num` is inferred from `CDataTy`, and the number of 32-bit registers in
+each bundle is:
+
+| Bundle  | Register count                       |
+| ------- | ------------------------------------ |
+| `cdata` | `num / 2`                            |
+| `mdata` | `ceil(num / 32)`                     |
+
+`num` is one of `x4`, `x8`, `x16`, `x32`, `x64`, or `x128`. Each selected
+element has a 2-bit index (`.b2`) in `mdata`.
+
+The immediate qualifiers have the following encodings:
+
+| Argument    | Values               | PTX qualifiers   |
+| ----------- | -------------------- | ---------------- |
+| `%row_op`   | `0`: min, `1`: max   | `.min`, `.max`   |
+| `%abs`      | `0`, `1`             | `.abs`           |
+| `%nan`      | `0`, `1`             | `.NaN`           |
+
+`%row_op`, together with `%abs`, selects the two elements of every group of
+four. `llvm.nvvm.tcgen05.ld.red.spcompress.32x32b` also reduces the loaded
+elements with the same `%row_op` and `%abs` and returns the result as the third
+value. `%nan` only applies to that reduction; the compression always preserves
+NaN elements.
+
+All the threads in the warp must specify the same value of `%taddr`, which
+must be the base address of the collective load operation. Otherwise, the
+behavior is undefined.
+
+For more information, see the
+[PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tcgen05-instructions-tcgen05-ld).
 
 ### Narrow Floating-Point Conversion intrinsics
 
@@ -1347,28 +1739,34 @@ vectors is added to `%c` to produce the return.
 
 ##### Syntax:
 
-This is an overloaded intrinsic. The '`.ftz`' and '`.sat`' modifiers are
-optional.
+This is an overloaded intrinsic of the form:
 
 ```llvm
-declare half         @llvm.nvvm.fadd{.ftz}{.sat}.f16(half %a, half %b, i32 immarg %rnd)
-declare <2 x half>   @llvm.nvvm.fadd{.ftz}{.sat}.v2f16(<2 x half> %a, <2 x half> %b, i32 immarg %rnd)
-declare bfloat       @llvm.nvvm.fadd.bf16(bfloat %a, bfloat %b, i32 immarg %rnd)
-declare <2 x bfloat> @llvm.nvvm.fadd.v2bf16(<2 x bfloat> %a, <2 x bfloat> %b, i32 immarg %rnd)
-declare float        @llvm.nvvm.fadd{.ftz}{.sat}.f32(float %a, float %b, i32 immarg %rnd)
-declare <2 x float>  @llvm.nvvm.fadd{.ftz}.v2f32(<2 x float> %a, <2 x float> %b, i32 immarg %rnd)
-declare double       @llvm.nvvm.fadd.f64(double %a, double %b, i32 immarg %rnd)
+declare <ty> @llvm.nvvm.fadd{.ftz}{.sat}.<suffix>(<ty> %a, <ty> %b, i32 immarg %flag_fp_rnd_mode)
+```
+
+where '`<suffix>`' is the mangled suffix of the overloaded type '`<ty>`' and the
+'`.ftz`' and '`.sat`' modifiers are optional. The supported variants are:
+
+```llvm
+declare half         @llvm.nvvm.fadd{.ftz}{.sat}.f16(half %a, half %b, i32 immarg %flag_fp_rnd_mode)
+declare <2 x half>   @llvm.nvvm.fadd{.ftz}{.sat}.v2f16(<2 x half> %a, <2 x half> %b, i32 immarg %flag_fp_rnd_mode)
+declare bfloat       @llvm.nvvm.fadd.bf16(bfloat %a, bfloat %b, i32 immarg %flag_fp_rnd_mode)
+declare <2 x bfloat> @llvm.nvvm.fadd.v2bf16(<2 x bfloat> %a, <2 x bfloat> %b, i32 immarg %flag_fp_rnd_mode)
+declare float        @llvm.nvvm.fadd{.ftz}{.sat}.f32(float %a, float %b, i32 immarg %flag_fp_rnd_mode)
+declare <2 x float>  @llvm.nvvm.fadd{.ftz}.v2f32(<2 x float> %a, <2 x float> %b, i32 immarg %flag_fp_rnd_mode)
+declare double       @llvm.nvvm.fadd.f64(double %a, double %b, i32 immarg %flag_fp_rnd_mode)
 ```
 
 ##### Overview:
 
 The '`llvm.nvvm.fadd.*`' intrinsics add `%a` and `%b` using the rounding mode
-selected by `%rnd` and the modifiers present in the intrinsic name. They
-correspond directly to the `add` PTX instruction.
+selected by `%flag_fp_rnd_mode` and the modifiers present in the intrinsic
+name. They correspond directly to the `add` PTX instruction.
 
 ##### Semantics:
 
-`%rnd` selects the rounding mode applied to the result, see
+`%flag_fp_rnd_mode` selects the rounding mode applied to the result, see
 {ref}`fp-rounding-modes`.
 
 The '`.ftz`' modifier flushes subnormal inputs and results to sign-preserving
@@ -1403,47 +1801,87 @@ PTX instruction. The supported combinations are:
      - None
 ```
 
-#### '`llvm.nvvm.mul.*`' Half-precision Intrinsics
+#### '`llvm.nvvm.fmul.*`' Intrinsics
 
 ##### Syntax:
 
-```llvm
-declare half @llvm.nvvm.mul.rn.sat.f16(half %a, half %b)
-declare <2 x half> @llvm.nvvm.mul.rn.sat.v2f16(<2 x half> %a, <2 x half> %b)
+This is an overloaded intrinsic of the form:
 
-declare half @llvm.nvvm.mul.rn.ftz.sat.f16(half %a, half %b)
-declare <2 x half> @llvm.nvvm.mul.rn.ftz.sat.v2f16(<2 x half> %a, <2 x half> %b)
+```llvm
+declare <ty> @llvm.nvvm.fmul{.ftz}{.sat}.<suffix>(<ty> %a, <ty> %b, i32 immarg %flag_fp_rnd_mode)
+```
+
+where '`<suffix>`' is the mangled suffix of the overloaded type '`<ty>`' and the
+'`.ftz`' and '`.sat`' modifiers are optional. The supported variants are:
+
+```llvm
+declare half         @llvm.nvvm.fmul{.ftz}{.sat}.f16(half %a, half %b, i32 immarg %flag_fp_rnd_mode)
+declare <2 x half>   @llvm.nvvm.fmul{.ftz}{.sat}.v2f16(<2 x half> %a, <2 x half> %b, i32 immarg %flag_fp_rnd_mode)
+declare bfloat       @llvm.nvvm.fmul.bf16(bfloat %a, bfloat %b, i32 immarg %flag_fp_rnd_mode)
+declare <2 x bfloat> @llvm.nvvm.fmul.v2bf16(<2 x bfloat> %a, <2 x bfloat> %b, i32 immarg %flag_fp_rnd_mode)
+declare float        @llvm.nvvm.fmul{.ftz}{.sat}.f32(float %a, float %b, i32 immarg %flag_fp_rnd_mode)
+declare <2 x float>  @llvm.nvvm.fmul{.ftz}.v2f32(<2 x float> %a, <2 x float> %b, i32 immarg %flag_fp_rnd_mode)
+declare double       @llvm.nvvm.fmul.f64(double %a, double %b, i32 immarg %flag_fp_rnd_mode)
 ```
 
 ##### Overview:
 
-The '`llvm.nvvm.mul.*`' intrinsics perform a multiplication operation with
-the specified rounding mode and modifiers.
+The '`llvm.nvvm.fmul.*`' intrinsics multiply `%a` and `%b` using the rounding
+mode selected by `%flag_fp_rnd_mode` and the modifiers present in the
+intrinsic name. They correspond directly to the `mul` PTX instruction.
 
 ##### Semantics:
 
-The '`.sat`' modifier performs a saturating multiplication where the result is
-clamped to `[0.0, 1.0]` and `NaN` results are flushed to `+0.0f`.
+`%flag_fp_rnd_mode` selects the rounding mode applied to the result, see
+{ref}`fp-rounding-modes`.
+
 The '`.ftz`' modifier flushes subnormal inputs and results to sign-preserving
 zero.
+The '`.sat`' modifier performs a saturating multiplication where the result is
+clamped to `[0.0, 1.0]` and `NaN` results are flushed to `+0.0f`.
 
-#### '`llvm.nvvm.fma.*`' Half-precision Intrinsics
+Not every combination of operand type, rounding mode and modifier maps to a
+PTX instruction. The supported combinations are:
+
+```{list-table}
+:widths: 25 25 25
+:header-rows: 1
+
+   * - Operand Type
+     - Rounding Modes
+     - Modifiers
+   * - `half`, `<2 x half>`
+     - `rn`
+     - `.ftz`, `.sat`
+   * - `bfloat`, `<2 x bfloat>`
+     - `rn`
+     - None
+   * - `float`
+     - `rn`, `rz`, `rp`, `rm`
+     - `.ftz`, `.sat`
+   * - `<2 x float>`
+     - `rn`, `rz`, `rp`, `rm`
+     - `.ftz`
+   * - `double`
+     - `rn`, `rz`, `rp`, `rm`
+     - None
+```
+
+#### '`llvm.nvvm.fma.*`' Intrinsics
 
 ##### Syntax:
 
+These are overloaded intrinsics. The '`.ftz`' modifier and one of the '`.sat`'
+or '`.relu`' modifiers are optional.
+
 ```llvm
-declare half @llvm.nvvm.fma.rn{.ftz}.f16(half %a, half %b, half %c)
-declare <2 x half> @llvm.nvvm.fma.rn{.ftz}.f16x2(<2 x half> %a, <2 x half> %b, <2 x half> %c)
-declare bfloat @llvm.nvvm.fma.rn.bf16(bfloat %a, bfloat %b, bfloat %c)
-declare <2 x bfloat> @llvm.nvvm.fma.rn.bf16x2(<2 x bfloat> %a, <2 x bfloat> %b, <2 x bfloat> %c)
-
-declare half @llvm.nvvm.fma.rn{.ftz}.sat.f16(half %a, half %b, half %c)
-declare <2 x half> @llvm.nvvm.fma.rn{.ftz}.sat.f16x2(<2 x half> %a, <2 x half> %b, <2 x half> %c)
-
-declare half @llvm.nvvm.fma.rn{.ftz}.relu.f16(half %a, half %b, half %c)
-declare <2 x half> @llvm.nvvm.fma.rn{.ftz}.relu.f16x2(<2 x half> %a, <2 x half> %b, <2 x half> %c)
-declare bfloat @llvm.nvvm.fma.rn.relu.bf16(bfloat %a, bfloat %b, bfloat %c)
-declare <2 x bfloat> @llvm.nvvm.fma.rn.relu.bf16x2(<2 x bfloat> %a, <2 x bfloat> %b, <2 x bfloat> %c)
+declare half         @llvm.nvvm.fma{.ftz}{.sat|.relu}.f16(half %a, half %b, half %c, i32 immarg %rnd)
+declare <2 x half>   @llvm.nvvm.fma{.ftz}{.sat|.relu}.v2f16(<2 x half> %a, <2 x half> %b, <2 x half> %c, i32 immarg %rnd)
+declare bfloat       @llvm.nvvm.fma{.relu}.bf16(bfloat %a, bfloat %b, bfloat %c, i32 immarg %rnd)
+declare <2 x bfloat> @llvm.nvvm.fma{.relu}.v2bf16(<2 x bfloat> %a, <2 x bfloat> %b, <2 x bfloat> %c, i32 immarg %rnd)
+declare float        @llvm.nvvm.fma{.ftz}{.sat}.f32(float %a, float %b, float %c, i32 immarg %rnd)
+declare <2 x float>  @llvm.nvvm.fma{.ftz}.v2f32(<2 x float> %a, <2 x float> %b, <2 x float> %c, i32 immarg %rnd)
+declare double       @llvm.nvvm.fma.f64(double %a, double %b, double %c, i32 immarg %rnd)
 
 declare half @llvm.nvvm.fma.rn.oob{.relu}.f16(half %a, half %b, half %c)
 declare <2 x half> @llvm.nvvm.fma.rn.oob{.relu}.v2f16(<2 x half> %a, <2 x half> %b, <2 x half> %c)
@@ -1453,19 +1891,101 @@ declare <2 x bfloat> @llvm.nvvm.fma.rn.oob{.relu}.v2bf16(<2 x bfloat> %a, <2 x b
 
 ##### Overview:
 
-The '`llvm.nvvm.fma.*`' intrinsics perform a fused multiply-add with no loss
-of precision in the intermediate product and addition.
+The '`llvm.nvvm.fma.*`' intrinsics perform a fused multiply-add of `%a`, `%b`
+and `%c` with no loss of precision in the intermediate product and addition,
+using the rounding mode selected by `%rnd` and the modifiers present in the
+intrinsic name. They correspond directly to the `fma` PTX instruction.
 
 ##### Semantics:
 
-The '`.sat`' modifier performs a saturating operation where the result is
-clamped to `[0.0, 1.0]` and `NaN` results are flushed to `+0.0f`.
+`%rnd` selects the rounding mode applied to the result, see
+{ref}`fp-rounding-modes`.
+
 The '`.ftz`' modifier flushes subnormal inputs and results to sign-preserving
 zero.
+The '`.sat`' modifier performs a saturating operation where the result is
+clamped to `[0.0, 1.0]` and `NaN` results are flushed to `+0.0f`.
 The '`.relu`' modifier clamps the result to `0` if negative and `NaN`
 results are flushed to canonical `NaN`.
 The '`.oob`' modifier clamps the result to `0` if either of the operands is
-an `OOB NaN` (defined under [Tensors](https://docs.nvidia.com/cuda/parallel-thread-execution/#tensors)) value.
+an `OOB NaN` (defined under [Tensors](https://docs.nvidia.com/cuda/parallel-thread-execution/#tensors)) value. The
+'`llvm.nvvm.fma.rn.oob{.relu}`' intrinsics only support the `rn` rounding
+mode, and do not take a rounding-mode operand.
+
+Not every combination of operand type, rounding mode and modifier maps to a
+PTX instruction. For the '`llvm.nvvm.fma{.ftz}{.sat|.relu}`' intrinsics, the
+supported combinations are:
+
+```{list-table}
+:widths: 25 25 25
+:header-rows: 1
+
+   * - Operand Type
+     - Rounding Modes
+     - Modifiers
+   * - `half`, `<2 x half>`
+     - `rn`
+     - `.ftz`, `.sat`, `.relu`
+   * - `bfloat`, `<2 x bfloat>`
+     - `rn`
+     - `.relu`
+   * - `float`
+     - `rn`, `rz`, `rp`, `rm`
+     - `.ftz`, `.sat`
+   * - `<2 x float>`
+     - `rn`, `rz`, `rp`, `rm`
+     - `.ftz`
+   * - `double`
+     - `rn`, `rz`, `rp`, `rm`
+     - None
+```
+
+### Comparison and Selection Intrinsics
+
+#### '`llvm.nvvm.compare.and.set.*`' Intrinsics
+
+##### Syntax:
+
+```llvm
+declare <4 x i8>  @llvm.nvvm.compare.and.set.v4i8(<4 x i8> %a, <4 x i8> %b, i32 immarg %cmp_flag)
+declare <2 x i16> @llvm.nvvm.compare.and.set.v2i16(<2 x i16> %a, <2 x i16> %b, i32 immarg %cmp_flag)
+```
+
+##### Overview:
+
+The '`llvm.nvvm.compare.and.set.*`' intrinsics compare the packed integer
+elements of `%a` and `%b` using the comparison operator selected by `%cmp_flag`.
+Each element of the result is set to all ones if the comparison is true for the
+corresponding elements of `%a` and `%b`, and to zero otherwise. These intrinsics
+require `sm_107f` and PTX 9.4 or later.
+
+The last argument to these intrinsics is an `i32` flag indicating the
+comparison operator. This flag argument must be a compile-time constant. The
+supported values are:
+
+| Value | Name  | Comparison                     |
+| ----- | ----- | ------------------------------ |
+| `0`   | `ueq` | unsigned equal                 |
+| `1`   | `une` | unsigned not equal             |
+| `2`   | `ugt` | unsigned greater than          |
+| `3`   | `uge` | unsigned greater than or equal |
+| `4`   | `ult` | unsigned less than             |
+| `5`   | `ule` | unsigned less than or equal    |
+| `6`   | `seq` | signed equal                   |
+| `7`   | `sne` | signed not equal               |
+| `8`   | `sgt` | signed greater than            |
+| `9`   | `sge` | signed greater than or equal   |
+| `10`  | `slt` | signed less than               |
+| `11`  | `sle` | signed less than or equal      |
+
+##### Semantics:
+
+These are overloaded intrinsics. The overloaded type is the packed integer
+vector type of the operands and the result, and only the 32-bit vector types
+`<4 x i8>` and `<2 x i16>` are supported.
+
+For more information, refer to the
+[PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#comparison-and-selection-instructions-set).
 
 ### Bit Manipulation Intrinsics
 
@@ -2240,6 +2760,9 @@ declare void  @llvm.nvvm.prefetch.local.L2(ptr addrspace(5) %local_ptr)
 declare void  @llvm.nvvm.prefetch.L1(ptr %ptr)
 declare void  @llvm.nvvm.prefetch.L2(ptr %ptr)
 
+declare void  @llvm.nvvm.prefetch.L1.32B.valid_addr.p0(ptr %generic_ptr)
+declare void  @llvm.nvvm.prefetch.L1.32B.valid_addr.p1(ptr addrspace(1) %global_ptr)
+
 declare void  @llvm.nvvm.prefetch.tensormap.p0(ptr %ptr)
 declare void  @llvm.nvvm.prefetch.tensormap.p4(ptr addrspace(4) %const_ptr)
 declare void  @llvm.nvvm.prefetch.tensormap.p101(ptr addrspace(101) %param_ptr)
@@ -2255,10 +2778,15 @@ declare void  @llvm.nvvm.prefetchu.L1(ptr %ptr)
 The '`@llvm.nvvm.prefetch.*`' and '`@llvm.nvvm.prefetchu.*`' intrinsic
 correspond to the '`prefetch.*`;' and '`prefetchu.*`' family of PTX
 instructions. The '`prefetch.*`' instructions bring the cache line containing
-the specified address in global or local memory address space into the specified
-cache level (L1 or L2). If the '`.tensormap`' qualifier is specified then the
-prefetch instruction brings the cache line containing the specified address in
-the '`.const`' or '`.param memory`' state space for subsequent use by the
+the specified address in global or local memory address space into the
+specified cache level (L1 or L2). The `L1.32B.valid_addr` intrinsic variants
+request a prefetch of at least 32 bytes. This qualifier can be used with a
+`.global` specifier or with no specifier, indicating a generic address, which
+must fall within the `global` state space. At least 1B of the memory location
+specified by the argument must be valid, otherwise the behavior is undefined.
+If the '`.tensormap`' qualifier is specified then the prefetch instruction
+brings the cache line containing the specified address in the '`.const`' or
+'`.param memory`' state space for subsequent use by the
 '`cp.async.bulk.tensor`' instruction. The '`prefetchu.*`' instruction brings
 the cache line containing the specified generic address into the specified
 uniform cache level. If no address space is specified, it is assumed to be
@@ -3322,14 +3850,34 @@ For more information, refer to the
 ##### Syntax:
 
 ```llvm
-declare void @llvm.nvvm.tensormap.replace.global.address.p1(ptr addrspace(1) %addr, i64 %new_value)
-declare void @llvm.nvvm.tensormap.replace.global.address.p3(ptr addrspace(3) %addr, i64 %new_value)
+declare void @llvm.nvvm.tensormap.replace.global.address.p1(ptr addrspace(1) %addr, i64 %new_value, i32 immarg %alloc_class)
+declare void @llvm.nvvm.tensormap.replace.global.address.p3(ptr addrspace(3) %addr, i64 %new_value, i32 immarg %alloc_class)
 ```
 
 ##### Overview:
 
 The '`@llvm.nvvm.tensormap.replace.global.address.*`' intrinsics replace the
 `global_address` field of the tensor-map object with `%new_value`.
+
+The `%alloc_class` argument sets the tensor allocation class of the tensor-map
+object along with the new address. This argument must be a compile-time
+constant and defaults to `0` (`.alloc_small`) when omitted.
+
+##### Semantics:
+
+The following table shows the PTX qualifier emitted for each value of
+`%alloc_class`. The values `1` and `2` require PTX ISA 9.5. For the value `0`,
+the `.alloc_small` qualifier is emitted for PTX ISA 9.5 and above, and ignored
+for earlier versions.
+
+|  Alloc Class   | Value |
+| -------------- | ----- |
+| `.alloc_small` | 0     |
+| `.alloc_large` | 1     |
+| `.alloc_same`  | 2     |
+
+The `.alloc_same` qualifier leaves the allocation class of the tensor-map
+object unchanged.
 
 #### '`llvm.nvvm.tensormap.replace.rank`'
 
@@ -3549,6 +4097,55 @@ The following table shows the mapping of `%new_value` to the actual fill mode:
 | `Zero fill`    | 0     |
 | `OOB-NaN fill` | 1     |
 
+#### '`llvm.nvvm.tensormap.replace.alloc.class`'
+
+##### Syntax:
+
+```llvm
+declare void @llvm.nvvm.tensormap.replace.alloc.class.p1(ptr addrspace(1) %addr, i32 immarg %alloc_class)
+declare void @llvm.nvvm.tensormap.replace.alloc.class.p3(ptr addrspace(3) %addr, i32 immarg %alloc_class)
+```
+
+##### Overview:
+
+The '`@llvm.nvvm.tensormap.replace.alloc.class.*`' intrinsics set the tensor
+allocation class of the tensor-map object to the class specified by
+`%alloc_class`.
+
+##### Semantics:
+
+The following table shows the PTX qualifier emitted for each value of
+`%alloc_class`:
+
+|  Alloc Class   | Value |
+| -------------- | ----- |
+| `.alloc_small` | 0     |
+| `.alloc_large` | 1     |
+
+### Tensormap Query Intrinsics
+
+#### '`llvm.nvvm.tensormap.query.alloc.class.large`'
+
+##### Syntax:
+
+```llvm
+declare i1 @llvm.nvvm.tensormap.query.alloc.class.large.p0(ptr %addr)
+declare i1 @llvm.nvvm.tensormap.query.alloc.class.large.p1(ptr addrspace(1) %addr)
+declare i1 @llvm.nvvm.tensormap.query.alloc.class.large.p3(ptr addrspace(3) %addr)
+declare i1 @llvm.nvvm.tensormap.query.alloc.class.large.p4(ptr addrspace(4) %addr)
+declare i1 @llvm.nvvm.tensormap.query.alloc.class.large.p101(ptr addrspace(101) %addr)
+```
+
+##### Overview:
+
+The '`@llvm.nvvm.tensormap.query.alloc.class.large.*`' intrinsics return `true`
+only if the tensor allocation class of the tensor-map object at `%addr` has been
+set to large. The address space of `%addr` selects the state space of the
+instruction: generic, `.global`, `.shared::cta`, `.const`, or `.param`.
+
+For more information, refer to the
+[PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-query-alloc-class-large).
+
 ### TCGEN05 family of Intrinsics
 
 The llvm.nvvm.tcgen05.\* intrinsics model the TCGEN05 family of instructions
@@ -3587,9 +4184,9 @@ a shared pointer emits the `.shared::cta` qualifier. The `.cg1` and `.cg2`
 variants generate `cta_group::1` and `cta_group::2` variants of the instruction
 respectively. The last argument to these intrinsics is a boolean flag indicating
 support for exclusive allocation. This flag argument must be a compile-time
-constant. When set, the `.exclusive` variant is emitted, which claims ownership
-of the allocation permit. No other allocation may exist at the same time as an
-exclusive allocation.
+constant and defaults to `0` (`false`) when omitted. When set, the `.exclusive`
+variant is emitted, which claims ownership of the allocation permit. No other
+allocation may exist at the same time as an exclusive allocation.
 
 For more information, refer to the [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-memory-allocation-and-management-instructions).
 
@@ -3612,9 +4209,9 @@ of columns to be de-allocated. The `.cg1` and `.cg2` variants generate
 `cta_group::1` and `cta_group::2` variants of the instruction respectively.
 The last argument to these intrinsics is a boolean flag indicating
 support for exclusive allocation. This flag argument must be a compile-time
-constant. When set, the `.exclusive` variant is emitted. Memory must
-be deallocated with `.exclusive` if and only if it was allocated with
-`.exclusive`.
+constant and defaults to `0` (`false`) when omitted. When set, the `.exclusive`
+variant is emitted. Memory must be deallocated with `.exclusive` if and only if
+it was allocated with `.exclusive`.
 
 For more information, refer to the [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-memory-allocation-and-management-instructions).
 
@@ -3655,10 +4252,10 @@ declare void @llvm.nvvm.tcgen05.commit.mc.{cg1,cg2}.p3.i32(ptr addrspace(3) %mba
 declare void @llvm.nvvm.tcgen05.commit.smem.a.read.{cg1,cg2}.p0(ptr %bar_addr)
 declare void @llvm.nvvm.tcgen05.commit.smem.a.read.{cg1,cg2}.p3(ptr addrspace(3) %bar_addr)
 
-declare void @llvm.nvvm.tcgen05.commit.smem.a.read.mc.{cg1,cg2}.p0.i16(ptr %bar_addr, i16 %cta_mask)
-declare void @llvm.nvvm.tcgen05.commit.smem.a.read.mc.{cg1,cg2}.p0.i32(ptr %bar_addr, i32 %cta_mask)
-declare void @llvm.nvvm.tcgen05.commit.smem.a.read.mc.{cg1,cg2}.p3.i16(ptr addrspace(3) %bar_addr, i16 %cta_mask)
-declare void @llvm.nvvm.tcgen05.commit.smem.a.read.mc.{cg1,cg2}.p3.i32(ptr addrspace(3) %bar_addr, i32 %cta_mask)
+declare void @llvm.nvvm.tcgen05.commit.smem.a.read.mc.{cg1,cg2}.p0.i16(ptr %bar_addr, i16 %mc)
+declare void @llvm.nvvm.tcgen05.commit.smem.a.read.mc.{cg1,cg2}.p0.i32(ptr %bar_addr, i32 %mc)
+declare void @llvm.nvvm.tcgen05.commit.smem.a.read.mc.{cg1,cg2}.p3.i16(ptr addrspace(3) %bar_addr, i16 %mc)
+declare void @llvm.nvvm.tcgen05.commit.smem.a.read.mc.{cg1,cg2}.p3.i32(ptr addrspace(3) %bar_addr, i32 %mc)
 ```
 
 ##### Overview:
@@ -4703,7 +5300,7 @@ pass manager:
 
 ```c++
 std::unique_ptr<TargetMachine> TM = ...;
-PassBuilder PB(TM);
+PassBuilder PB(Context, TM.get());
 ModulePassManager MPM;
 PB.parsePassPipeline(MPM, ...);
 ```

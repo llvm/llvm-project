@@ -42,11 +42,12 @@ class TestDAP_evaluate(DAPTestCaseBase):
         ):
             fmt = ValueFormat(hex=True) if as_hex else None
             if eval_frame := self._eval_frame:
-                body = eval_frame.evaluate(expression, context=context, format=fmt)
+                response = eval_frame.evaluate(expression, context=context, format=fmt)
             else:
-                body = session.evaluate(expression, context=context, format=fmt)
+                response = session.evaluate(expression, context=context, format=fmt)
             expects.setdefault("has_mem_ref", True)
-            session.verify_evaluate(body, ExpectEval(matches=matches, **expects))
+            expected = ExpectEval(matches=matches, **expects)
+            session.verify_evaluate(response.body, expected)
 
         def assert_eval_fails(expression: str):
             frame_id = self._eval_frame.id if self._eval_frame else None
@@ -115,7 +116,7 @@ class TestDAP_evaluate(DAPTestCaseBase):
         elif is_result_summary:
             struct1_match = r"\{foo:15\}"
         else:
-            struct1_match = "my_struct"
+            struct1_match = r"^$"
         assert_eval("struct1", struct1_match, type="my_struct", has_var_ref=True)
 
         if is_result_expanded:
@@ -137,10 +138,10 @@ class TestDAP_evaluate(DAPTestCaseBase):
         if context in ("repl", None):
             # In repl or unknown context expressions may be interpreted as lldb
             # commands since no variables have the same name as the command.
-            eval_body = main_frame.evaluate("list")
+            eval_body = main_frame.evaluate("list").body
             session.verify_evaluate(eval_body, matches=r".*", has_mem_ref=False)
             # Changing the frame should not make a difference.
-            eval_body = caller_frame.evaluate("version")
+            eval_body = caller_frame.evaluate("version").body
             session.verify_evaluate(eval_body, matches=r".*lldb.+", has_mem_ref=False)
         else:
             assert_eval_fails("list")  # local variable of a_function.
@@ -226,12 +227,12 @@ class TestDAP_evaluate(DAPTestCaseBase):
         assert_eval("static_int", "42")
         assert_eval("non_static_int", "43")
         # Verify variable from a different frame.
-        eval_body = a_function_parent_frame.evaluate("var1", context=context)
+        eval_body = a_function_parent_frame.evaluate("var1", context=context).body
         session.verify_evaluate(eval_body, matches="20")
 
         if context_parses_expressions:
             # Access a global variable with no frame at all (frameId omitted).
-            eval_body = session.evaluate("static_int", context=context)
+            eval_body = session.evaluate("static_int", context=context).body
             session.verify_evaluate(eval_body, matches="42", type="int")
 
             assert_eval_fails_frameless("var1")  # local, not global.
@@ -241,17 +242,27 @@ class TestDAP_evaluate(DAPTestCaseBase):
                 # `help` shares its name with a real LLDB command (see main.cpp).
                 # With no frame, the global should win and emit an ambiguity warning.
                 event_before_help_eval = session.last_event()
-                eval_body = session.evaluate("help", context=context)
+                eval_body = session.evaluate("help", context=context).body
                 session.verify_evaluate(eval_body, matches="99", type="int")
                 session.collect_console(
                     until="Expression 'help' is both an LLDB command and variable",
                     after=event_before_help_eval,
                 )
 
+                # `script print(...)` output goes to the console only, not the
+                # evaluate response.
+                marker = "lldb_dap_test_script_print_marker"
+                event_before_script_eval = session.last_event()
+                response = session.evaluate(
+                    f"script print('{marker}')", context=context
+                )
+                session.verify_evaluate(response.body, result="")
+                session.collect_console(until=marker, after=event_before_script_eval)
+
                 # A valid frame should add local lookup without preventing the same
                 # global from taking precedence over the LLDB command.
-                eval_body = a_frame.evaluate("help", context=context)
-                session.verify_evaluate(eval_body, matches="99", type="int")
+                response = a_frame.evaluate("help", context=context)
+                session.verify_evaluate(response.body, matches="99", type="int")
 
                 # Use a uniquely named alias with deterministic output to verify that a
                 # command with no matching variable is still run as an LLDB command.
@@ -259,8 +270,10 @@ class TestDAP_evaluate(DAPTestCaseBase):
                     "command alias lldb_dap_test_command expression -- 12345",
                     context=context,
                 )
-                eval_body = session.evaluate("lldb_dap_test_command", context=context)
-                session.verify_evaluate(eval_body, matches="12345", has_mem_ref=False)
+                response = session.evaluate("lldb_dap_test_command", context=context)
+                session.verify_evaluate(
+                    response.body, matches="12345", has_mem_ref=False
+                )
 
         # In a_function's own frame these names are out of scope.
         assert_eval_fails("var1")
@@ -369,7 +382,7 @@ class TestDAP_evaluate(DAPTestCaseBase):
         elif is_result_summary:
             my_longs_match = r"\{5, 6, 7\}"
         else:
-            my_longs_match = r"long\[3\]"
+            my_longs_match = r"^$"
         assert_eval("my_longs", my_longs_match, has_var_ref=True)
 
         session.continue_to_exit()
