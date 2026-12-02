@@ -874,7 +874,13 @@ bool RISCVAsmBackend::addReloc(const MCFragment &F, const MCFixup &Fixup,
       TB = ELF::R_RISCV_SUB_ULEB128;
       break;
     default:
-      llvm_unreachable("unsupported fixup size");
+      // There are no ADD/SUB relocations for instruction fields, so a symbol
+      // difference that is only known at link time (e.g. because of linker
+      // relaxation) cannot be encoded here.
+      getContext().reportError(Fixup.getLoc(),
+                               "unsupported symbol difference in instruction");
+      FixedValue = 0;
+      return false;
     }
     MCValue A = MCValue::get(Target.getAddSym(), nullptr, Target.getConstant());
     MCValue B = MCValue::get(Target.getSubSym());
