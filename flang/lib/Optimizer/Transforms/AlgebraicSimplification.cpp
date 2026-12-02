@@ -12,8 +12,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "flang/Optimizer/Transforms/Passes.h"
+#include "mlir/Dialect/Complex/IR/Complex.h"
 #include "mlir/Dialect/Math/IR/Math.h"
 #include "mlir/Dialect/Math/Transforms/Passes.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
 namespace fir {
@@ -26,8 +28,10 @@ using namespace mlir;
 namespace {
 struct AlgebraicSimplification
     : public fir::impl::AlgebraicSimplificationBase<AlgebraicSimplification> {
-  AlgebraicSimplification(const GreedyRewriteConfig &rewriteConfig) {
+  AlgebraicSimplification(const GreedyRewriteConfig &rewriteConfig,
+                          bool keepNegativeComplexPowi = true) {
     config = rewriteConfig;
+    this->keepNegativeComplexPowi = keepNegativeComplexPowi;
   }
 
   void runOnOperation() override;
@@ -36,9 +40,51 @@ struct AlgebraicSimplification
 };
 } // namespace
 
+namespace {
+/// Wrap a complex.powi pattern so that it does not apply to a power with a
+/// negative constant exponent. The strength reduction would turn such a power
+/// into an inline complex division, whose intermediate results can overflow
+/// although the power is representable. A power that is kept can be lowered
+/// to a runtime call instead.
+class NegativeComplexPowiGuard : public RewritePattern {
+public:
+  NegativeComplexPowiGuard(std::unique_ptr<RewritePattern> wrapped,
+                           MLIRContext *context)
+      : RewritePattern(complex::PowiOp::getOperationName(),
+                       wrapped->getBenefit(), context),
+        wrapped(std::move(wrapped)) {
+    setDebugName(this->wrapped->getDebugName());
+    setHasBoundedRewriteRecursion(this->wrapped->hasBoundedRewriteRecursion());
+  }
+
+  LogicalResult matchAndRewrite(Operation *op,
+                                PatternRewriter &rewriter) const override {
+    APInt exponent;
+    if (matchPattern(cast<complex::PowiOp>(op).getRhs(),
+                     m_ConstantInt(&exponent)) &&
+        exponent.isNegative())
+      return rewriter.notifyMatchFailure(op, "negative constant exponent");
+    return wrapped->matchAndRewrite(op, rewriter);
+  }
+
+private:
+  std::unique_ptr<RewritePattern> wrapped;
+};
+} // namespace
+
 void AlgebraicSimplification::runOnOperation() {
-  RewritePatternSet patterns(&getContext());
+  MLIRContext *context = &getContext();
+  RewritePatternSet patterns(context);
   populateMathAlgebraicSimplificationPatterns(patterns);
+
+  if (keepNegativeComplexPowi) {
+    OperationName powiName(complex::PowiOp::getOperationName(), context);
+    for (std::unique_ptr<RewritePattern> &pattern :
+         patterns.getNativePatterns())
+      if (pattern->getRootKind() == powiName)
+        pattern = std::make_unique<NegativeComplexPowiGuard>(std::move(pattern),
+                                                             context);
+  }
   (void)applyPatternsGreedily(getOperation(), std::move(patterns), config);
 }
 
@@ -46,7 +92,9 @@ std::unique_ptr<mlir::Pass> fir::createAlgebraicSimplificationPass() {
   return std::make_unique<AlgebraicSimplification>(GreedyRewriteConfig());
 }
 
-std::unique_ptr<mlir::Pass> fir::createAlgebraicSimplificationPass(
-    const mlir::GreedyRewriteConfig &config) {
-  return std::make_unique<AlgebraicSimplification>(config);
+std::unique_ptr<mlir::Pass>
+fir::createAlgebraicSimplificationPass(const mlir::GreedyRewriteConfig &config,
+                                       bool keepNegativeComplexPowi) {
+  return std::make_unique<AlgebraicSimplification>(config,
+                                                   keepNegativeComplexPowi);
 }

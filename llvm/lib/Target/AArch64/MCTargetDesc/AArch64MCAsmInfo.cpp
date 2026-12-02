@@ -149,6 +149,12 @@ AArch64MCAsmInfoDarwin::AArch64MCAsmInfoDarwin(bool IsILP32,
   SupportsDebugInformation = true;
   UseDataRegionDirectives = true;
 
+  // On Darwin, we can reference dwarf symbols with foo@GOT-., which
+  // is an indirect pc-relative reference. The default implementation
+  // won't reference using the GOT, so we need this target-specific
+  // version.
+  DwarfPersonalitySymbolSpec = AArch64::S_MACHO_GOT;
+
   initializeAtSpecifiers(MachOAtSpecifiers);
   UseAtForSpecifier = false;
 
@@ -159,21 +165,7 @@ AArch64MCAsmInfoDarwin::AArch64MCAsmInfoDarwin(bool IsILP32,
     OS << AArch64::getSpecifierName(Expr.getSpecifier());
     MAI.printExpr(OS, *Expr.getSubExpr());
   };
-}
-
-const MCExpr *AArch64MCAsmInfoDarwin::getExprForPersonalitySymbol(
-    const MCSymbol *Sym, unsigned Encoding, MCStreamer &Streamer) const {
-  // On Darwin, we can reference dwarf symbols with foo@GOT-., which
-  // is an indirect pc-relative reference. The default implementation
-  // won't reference using the GOT, so we need this target-specific
-  // version.
-  MCContext &Context = Streamer.getContext();
-  const MCExpr *Res =
-      MCSymbolRefExpr::create(Sym, AArch64::S_MACHO_GOT, Context);
-  MCSymbol *PCSym = Context.createTempSymbol();
-  Streamer.emitLabel(PCSym);
-  const MCExpr *PC = MCSymbolRefExpr::create(PCSym, Context);
-  return MCBinaryExpr::createSub(Res, PC, Context);
+  SpecifierExprEvaluateFn = evaluate;
 }
 
 void AArch64AuthMCExpr::print(raw_ostream &OS, const MCAsmInfo *MAI) const {
@@ -188,11 +180,6 @@ void AArch64AuthMCExpr::print(raw_ostream &OS, const MCAsmInfo *MAI) const {
   if (hasAddressDiversity())
     OS << ",addr";
   OS << ')';
-}
-
-bool AArch64MCAsmInfoDarwin::evaluateAsRelocatableImpl(
-    const MCSpecifierExpr &Expr, MCValue &Res, const MCAssembler *Asm) const {
-  return evaluate(Expr, Res, Asm);
 }
 
 AArch64MCAsmInfoELF::AArch64MCAsmInfoELF(const Triple &T,
@@ -244,11 +231,7 @@ AArch64MCAsmInfoELF::AArch64MCAsmInfoELF(const Triple &T,
     if (!Str.empty() && Str[0] == '%')
       OS << ')';
   };
-}
-
-bool AArch64MCAsmInfoELF::evaluateAsRelocatableImpl(
-    const MCSpecifierExpr &Expr, MCValue &Res, const MCAssembler *Asm) const {
-  return evaluate(Expr, Res, Asm);
+  SpecifierExprEvaluateFn = evaluate;
 }
 
 AArch64MCAsmInfoMicrosoftCOFF::AArch64MCAsmInfoMicrosoftCOFF(
@@ -274,11 +257,7 @@ AArch64MCAsmInfoMicrosoftCOFF::AArch64MCAsmInfoMicrosoftCOFF(
     OS << AArch64::getSpecifierName(Expr.getSpecifier());
     MAI.printExpr(OS, *Expr.getSubExpr());
   };
-}
-
-bool AArch64MCAsmInfoMicrosoftCOFF::evaluateAsRelocatableImpl(
-    const MCSpecifierExpr &Expr, MCValue &Res, const MCAssembler *Asm) const {
-  return evaluate(Expr, Res, Asm);
+  SpecifierExprEvaluateFn = evaluate;
 }
 
 AArch64MCAsmInfoGNUCOFF::AArch64MCAsmInfoGNUCOFF(const MCTargetOptions &Options)
@@ -303,9 +282,5 @@ AArch64MCAsmInfoGNUCOFF::AArch64MCAsmInfoGNUCOFF(const MCTargetOptions &Options)
     OS << AArch64::getSpecifierName(Expr.getSpecifier());
     MAI.printExpr(OS, *Expr.getSubExpr());
   };
-}
-
-bool AArch64MCAsmInfoGNUCOFF::evaluateAsRelocatableImpl(
-    const MCSpecifierExpr &Expr, MCValue &Res, const MCAssembler *Asm) const {
-  return evaluate(Expr, Res, Asm);
+  SpecifierExprEvaluateFn = evaluate;
 }

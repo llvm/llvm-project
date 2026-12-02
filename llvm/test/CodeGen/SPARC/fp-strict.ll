@@ -558,18 +558,21 @@ define double @sitofp_i64_f64(i64 %a) nounwind strictfp {
 define double @uitofp_i32_f64(i32 %a) nounwind strictfp {
 ; V8-LABEL: uitofp_i32_f64:
 ; V8:       ! %bb.0:
-; V8-NEXT:    add %sp, -104, %sp
-; V8-NEXT:    add %sp, 96, %o1
-; V8-NEXT:    or %o1, 4, %o1
-; V8-NEXT:    st %o0, [%o1]
-; V8-NEXT:    sethi 1100800, %o0
-; V8-NEXT:    st %o0, [%sp+96]
-; V8-NEXT:    ldd [%sp+96], %f0
-; V8-NEXT:    sethi %hi(.LCPI21_0), %o0
-; V8-NEXT:    ldd [%o0+%lo(.LCPI21_0)], %f2
-; V8-NEXT:    fsubd %f0, %f2, %f0
+; V8-NEXT:    add %sp, -96, %sp
+; V8-NEXT:    st %o0, [%sp+92]
+; V8-NEXT:    ld [%sp+92], %f0
+; V8-NEXT:    sethi %hi(.LCPI21_0), %o1
+; V8-NEXT:    ldd [%o1+%lo(.LCPI21_0)], %f4
+; V8-NEXT:    fitod %f0, %f2
+; V8-NEXT:    cmp %o0, 0
+; V8-NEXT:    bl .LBB21_2
+; V8-NEXT:    faddd %f2, %f4, %f0
+; V8-NEXT:  ! %bb.1:
+; V8-NEXT:    fmovs %f2, %f0
+; V8-NEXT:    fmovs %f3, %f1
+; V8-NEXT:  .LBB21_2:
 ; V8-NEXT:    retl
-; V8-NEXT:    add %sp, 104, %sp
+; V8-NEXT:    add %sp, 96, %sp
 ;
 ; V9-LABEL: uitofp_i32_f64:
 ; V9:       ! %bb.0:
@@ -981,24 +984,27 @@ define double @fdiv_between_calls(double %a, double %b) nounwind strictfp {
   ret double %r
 }
 
-;; uitofp i32 must not be expanded with the 2^52 bias subtraction on 64-bit,
-;; since it gives -0.0 for an input of 0 when rounding toward negative infinity.
+;; uitofp i32 must not be expanded with the 2^52 bias subtraction, since it
+;; gives -0.0 for an input of 0 when rounding toward negative infinity.
 define float @uitofp_i32_f32(i32 %a) nounwind strictfp {
 ; V8-LABEL: uitofp_i32_f32:
 ; V8:       ! %bb.0:
-; V8-NEXT:    add %sp, -104, %sp
-; V8-NEXT:    add %sp, 96, %o1
-; V8-NEXT:    or %o1, 4, %o1
-; V8-NEXT:    st %o0, [%o1]
-; V8-NEXT:    sethi 1100800, %o0
-; V8-NEXT:    st %o0, [%sp+96]
-; V8-NEXT:    ldd [%sp+96], %f0
-; V8-NEXT:    sethi %hi(.LCPI32_0), %o0
-; V8-NEXT:    ldd [%o0+%lo(.LCPI32_0)], %f2
-; V8-NEXT:    fsubd %f0, %f2, %f0
-; V8-NEXT:    fdtos %f0, %f0
+; V8-NEXT:    add %sp, -96, %sp
+; V8-NEXT:    st %o0, [%sp+92]
+; V8-NEXT:    ld [%sp+92], %f0
+; V8-NEXT:    sethi %hi(.LCPI32_0), %o1
+; V8-NEXT:    ldd [%o1+%lo(.LCPI32_0)], %f2
+; V8-NEXT:    fitod %f0, %f0
+; V8-NEXT:    cmp %o0, 0
+; V8-NEXT:    bl .LBB32_2
+; V8-NEXT:    faddd %f0, %f2, %f2
+; V8-NEXT:  ! %bb.1:
+; V8-NEXT:    fmovs %f0, %f2
+; V8-NEXT:    fmovs %f1, %f3
+; V8-NEXT:  .LBB32_2:
+; V8-NEXT:    fdtos %f2, %f0
 ; V8-NEXT:    retl
-; V8-NEXT:    add %sp, 104, %sp
+; V8-NEXT:    add %sp, 96, %sp
 ;
 ; V9-LABEL: uitofp_i32_f32:
 ; V9:       ! %bb.0:
@@ -1011,6 +1017,32 @@ define float @uitofp_i32_f32(i32 %a) nounwind strictfp {
 ; V9-NEXT:    add %sp, 144, %sp
   %r = call float @llvm.experimental.constrained.uitofp.f32.i32(i32 %a, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
   ret float %r
+}
+
+;; A value known to be non-negative converts as signed on 32-bit.
+define double @uitofp_i32_f64_masked(i32 %a) nounwind strictfp {
+; V8-LABEL: uitofp_i32_f64_masked:
+; V8:       ! %bb.0:
+; V8-NEXT:    add %sp, -96, %sp
+; V8-NEXT:    and %o0, 15, %o0
+; V8-NEXT:    st %o0, [%sp+92]
+; V8-NEXT:    ld [%sp+92], %f0
+; V8-NEXT:    fitod %f0, %f0
+; V8-NEXT:    retl
+; V8-NEXT:    add %sp, 96, %sp
+;
+; V9-LABEL: uitofp_i32_f64_masked:
+; V9:       ! %bb.0:
+; V9-NEXT:    add %sp, -144, %sp
+; V9-NEXT:    and %o0, 15, %o0
+; V9-NEXT:    stx %o0, [%sp+2183]
+; V9-NEXT:    ldd [%sp+2183], %f0
+; V9-NEXT:    fxtod %f0, %f0
+; V9-NEXT:    retl
+; V9-NEXT:    add %sp, 144, %sp
+  %m = and i32 %a, 15
+  %r = call double @llvm.experimental.constrained.uitofp.f64.i32(i32 %m, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret double %r
 }
 
 declare void @foo()
