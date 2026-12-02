@@ -5286,15 +5286,6 @@ static SDValue getEXTEND_VECTOR_INREG(unsigned Opcode, const SDLoc &DL, EVT VT,
   return DAG.getNode(Opcode, DL, VT, In);
 }
 
-// Create OR(AND(LHS,MASK),AND(RHS,~MASK)) bit select pattern.
-// NOTE: Caller must freeze inputs to prevent AND(poison,0) -> poison folds.
-static SDValue getBitSelect(const SDLoc &DL, MVT VT, SDValue LHS, SDValue RHS,
-                            SDValue Mask, SelectionDAG &DAG) {
-  LHS = DAG.getNode(ISD::AND, DL, VT, LHS, Mask);
-  RHS = DAG.getNode(X86ISD::ANDNP, DL, VT, Mask, RHS);
-  return DAG.getNode(ISD::OR, DL, VT, LHS, RHS);
-}
-
 void llvm::createUnpackShuffleMask(EVT VT, SmallVectorImpl<int> &Mask,
                                    bool Lo, bool Unary) {
   assert(VT.getScalarType().isSimple() && (VT.getSizeInBits() % 128) == 0 &&
@@ -11450,7 +11441,10 @@ static SDValue lowerShuffleAsBitBlend(const SDLoc &DL, MVT VT, SDValue V1,
   // Freeze undemanded inputs to prevent AND(poison,0) -> poison folds.
   V1 = DAG.getFreeze(V1, UndemandedV1, UndefPoisonKind::PoisonOnly);
   V2 = DAG.getFreeze(V2, UndemandedV2, UndefPoisonKind::PoisonOnly);
-  return getBitSelect(DL, VT, V1, V2, V1Mask, DAG);
+  // Create OR(AND(V1,V1MASK),AND(V2,~V1MASK)) bit select pattern.
+  V1 = DAG.getNode(ISD::AND, DL, VT, V1, V1Mask);
+  V2 = DAG.getNode(X86ISD::ANDNP, DL, VT, V1Mask, V2);
+  return DAG.getNode(ISD::OR, DL, VT, V1, V2);
 }
 
 static SDValue getVectorMaskingNode(SDValue Op, SDValue Mask,
