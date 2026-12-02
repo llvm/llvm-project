@@ -33,6 +33,7 @@ propagation, or value-range analysis).
 2. **Source buffer overreads**: When a constant-evaluated byte count exceeds
    the known size of the source buffer:
    - `<stdio.h>`: `fwrite`.
+   - `<sys/socket.h>`: `send`, `sendto`.
 
 3. **Invalid constant arguments**:
    - `<sys/stat.h>`: `umask` when called with constant mode bits outside `0777`
