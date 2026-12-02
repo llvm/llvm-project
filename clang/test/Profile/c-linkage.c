@@ -7,8 +7,8 @@
 // CHECK: @__profd_foo_weak = weak hidden global
 // CHECK: @__profc_main = private global
 // CHECK: @__profd_main = private global
-// CHECK: @__profc_c_linkage_c_foo_internal = private global
-// CHECK: @__profd_c_linkage_c_foo_internal = private global
+// CHECK: @__profc_c_linkage.c_foo_internal = private global
+// CHECK: @__profd_c_linkage.c_foo_internal = private global
 
 void foo(void) { }
 
