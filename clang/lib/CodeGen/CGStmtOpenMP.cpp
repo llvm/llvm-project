@@ -2689,7 +2689,13 @@ void CodeGenFunction::EmitOMPCanonicalLoop(const OMPCanonicalLoop *S) {
   llvm::OpenMPIRBuilder &OMPBuilder = CGM.getOpenMPRuntime().getOMPBuilder();
   auto BodyGen = [&, this](llvm::OpenMPIRBuilder::InsertPointTy CodeGenIP,
                            llvm::Value *IndVar) {
-    Builder.restoreIP(CodeGenIP);
+    // The body may change the insertion block during emission. Grab the latch
+    // branch here and re-attach it to the end of the block the body actually
+    // ends in later.
+    llvm::BasicBlock *BodyBB = CodeGenIP.getNodeParent();
+    llvm::Instruction *LatchBr = BodyBB->getTerminator();
+    LatchBr->removeFromParent();
+    Builder.SetInsertPoint(BodyBB);
 
     // Emit the loop body: Convert the logical iteration number to the loop
     // variable and emit the body.
@@ -2699,8 +2705,13 @@ void CodeGenFunction::EmitOMPCanonicalLoop(const OMPCanonicalLoop *S) {
     emitCapturedStmtCall(*this, LoopVarClosure,
                          {LoopVarAddress.emitRawPointer(*this), IndVar});
 
-    RunCleanupsScope BodyScope(*this);
-    EmitStmt(BodyStmt);
+    {
+      RunCleanupsScope BodyScope(*this);
+      EmitStmt(BodyStmt);
+    }
+    EnsureInsertPoint();
+    LatchBr->insertInto(Builder.GetInsertBlock(),
+                        Builder.GetInsertBlock()->end());
     return llvm::Error::success();
   };
 
