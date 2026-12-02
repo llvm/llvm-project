@@ -46,6 +46,26 @@ define float @raw_f32_dpp(float %a) {
   ret float %result
 }
 
+define float @canonical_dpp_partial_rows_canonical_old(float %a, float %b) {
+; CHECK-LABEL: canonical_dpp_partial_rows_canonical_old:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_max_f32_e32 v1, v1, v1
+; CHECK-NEXT:    v_max_f32_e32 v0, v0, v0
+; CHECK-NEXT:    v_max_f32_e32 v0, v0, v1
+; CHECK-NEXT:    v_mov_b32_e32 v1, v0
+; CHECK-NEXT:    s_nop 1
+; CHECK-NEXT:    v_mov_b32_dpp v1, v1 row_bcast:15 row_mask:0xa bank_mask:0xf bound_ctrl:1
+; CHECK-NEXT:    v_max_f32_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %max = call float @llvm.maxnum.f32(float %a, float %b)
+  ; Broadcast lane 15 of the previous row to rows 1 and 3
+  %shuffle = call float @llvm.amdgcn.update.dpp.f32(
+      float %max, float %max, i32 322, i32 10, i32 15, i1 true)
+  %result = call float @llvm.maxnum.f32(float %max, float %shuffle)
+  ret float %result
+}
+
 define float @canonical_dpp_partial_rows(float %a, float %b) {
 ; CHECK-LABEL: canonical_dpp_partial_rows:
 ; CHECK:       ; %bb.0:
