@@ -914,7 +914,8 @@ define i1 @src_is_mask_lshr_p2_m1_and_chain_fail_depth(i8 %x, i8 %y, i8 %z, i8 %
 ; CHECK-NEXT:    [[P2ORZ5:%.*]] = and i8 [[P2ORZ4]], [[A5:%.*]]
 ; CHECK-NEXT:    [[M1:%.*]] = add i8 [[P2ORZ5]], -1
 ; CHECK-NEXT:    [[MASK:%.*]] = lshr i8 [[M1]], [[Z:%.*]]
-; CHECK-NEXT:    [[R:%.*]] = icmp ule i8 [[X:%.*]], [[MASK]]
+; CHECK-NEXT:    [[AND:%.*]] = and i8 [[X:%.*]], [[MASK]]
+; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], [[X]]
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
   %p2 = shl i8 1, %y
