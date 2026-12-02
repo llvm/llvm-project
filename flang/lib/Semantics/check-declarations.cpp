@@ -792,8 +792,7 @@ void CheckHelper::AttachDirectiveSource(parser::Message *message,
     return; // no error was reported, or the warning is disabled
   }
   auto source{context_.GetSymbolDirectiveSource(symbol, directive)};
-  bool isIgnoreTKR{directive == SemanticsContext::SymbolDirective::IgnoreTKR};
-  if (!source && isIgnoreTKR) {
+  if (!source && directive == SemanticsContext::SymbolDirective::IgnoreTKR) {
     // !DIR$ IGNORE_TKR without names applies to every dummy argument, and is
     // noted on the subprogram.
     if (const Symbol *ownerSymbol{symbol.owner().symbol()}) {
@@ -803,9 +802,7 @@ void CheckHelper::AttachDirectiveSource(parser::Message *message,
   // When the directive is the only declaration of the name, the message is
   // already at the directive.
   if (source && source->begin() != symbol.name().begin()) {
-    message->Attach(*source,
-        isIgnoreTKR ? "!DIR$ IGNORE_TKR directive"_en_US
-                    : "!DIR$ ALIGN directive"_en_US);
+    message->Attach(*source, "!DIR$ IGNORE_TKR directive"_en_US);
   }
 }
 
