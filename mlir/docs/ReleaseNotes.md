@@ -119,6 +119,36 @@ with `_mlirRegisterEverything` are unaffected since it registers all LLVM
 translations for every context; custom site initializers must register the
 OpenMP translation themselves.
 
+### LLVM Dialect Intrinsic Definitions
+
+The optional features of the classes that define LLVM dialect intrinsics are
+classes to inherit instead of template arguments.
+
+- `LLVM_IntrOpBase`, `LLVM_IntrOp`, `LLVM_ZeroResultIntrOp`,
+  `LLVM_OneResultIntrOp`, `LLVM_TwoResultIntrOp`, `ROCDL_IntrOp` and
+  `ArmNeon_IntrOp` no longer take `requiresAccessGroup`,
+  `requiresAliasAnalysis`, `requiresFastmath`, `requiresArgAndResultAttrs` and
+  `requiresOpBundles`. An intrinsic lists `LLVM_IntrAccessGroups`,
+  `LLVM_IntrAliasAnalysis`, `LLVM_IntrFastmath`, `LLVM_IntrArgAndResultAttrs`
+  or `LLVM_IntrOpBundles` after its base class, for example
+  `LLVM_OneResultIntrOp<"masked.load">, LLVM_IntrAccessGroups`. A dialect that
+  derives its intrinsics from `LLVM_IntrOpBase` does the same.
+- An intrinsic that inherits one of them lists its own operands and attributes
+  in `args`. `LLVM_IntrOpBase` appends the arguments of the features. This
+  replaces `let arguments = !con(args, baseArgs)`. `args` is now a field of
+  every intrinsic, so a derived class can no longer name a template argument
+  `args`.
+- An intrinsic states its own conversion code in `extraLlvmBuilder` and
+  `extraMlirBuilder`. One that replaces `llvmBuilder` or `mlirBuilder` splices
+  `baseLlvmBuilderFeatures` or `baseMlirBuilderFeatures` in the place of the
+  code of the features. `baseLlvmBuilderArgAndResultAttrs` and
+  `baseMlirBuilderArgAndResultAttrs` are removed. An intrinsic with a
+  `fastmathFlags` argument inherits `LLVM_IntrFastmath`.
+- The family classes, such as `LLVM_UnaryIntrOpF` and `LLVM_DbgIntrOp`, no
+  longer take a `traits` argument. Use `let append traits = [...]`.
+- `mlir-tblgen -gen-llvmir-intrinsics` emits the same form. A class passed
+  with `-dialect-opclass-base` must derive from `LLVM_IntrOpBase`.
+
 ## LLVM 21
 
 ### GPU/NVVM Changes

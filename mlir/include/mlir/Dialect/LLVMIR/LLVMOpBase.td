@@ -257,6 +257,17 @@ class LLVM_OpBase<Dialect dialect, string mnemonic, list<Trait> traits = []> :
 // Patterns for LLVM dialect operations.
 //===----------------------------------------------------------------------===//
 
+// The export code for access groups and for alias analysis metadata. It is
+// defined outside a class, because LLVM_MemOpPatterns and the feature classes
+// of the intrinsics both name it.
+defvar LLVM_SetAccessGroupsMetadataCode = [{
+    moduleTranslation.setAccessGroupsMetadata(op, inst);
+  }];
+defvar LLVM_SetAliasAnalysisMetadataCode = [{
+    moduleTranslation.setAliasScopeMetadata(op, inst);
+    moduleTranslation.setTBAAMetadata(op, inst);
+  }];
+
 // Patterns with code to set flags and metadata of memory operations after their
 // translation to LLVM IR instructions. Operations may use the patterns to
 // implement their "llvmBuilder". The patterns assume the `op` and `inst`
@@ -310,13 +321,8 @@ class LLVM_MemOpPatterns {
       inst->setMetadata(llvm::LLVMContext::MD_range, metadata);
     }
   }];
-  code setAccessGroupsMetadataCode = [{
-    moduleTranslation.setAccessGroupsMetadata(op, inst);
-  }];
-  code setAliasAnalysisMetadataCode = [{
-    moduleTranslation.setAliasScopeMetadata(op, inst);
-    moduleTranslation.setTBAAMetadata(op, inst);
-  }];
+  code setAccessGroupsMetadataCode = LLVM_SetAccessGroupsMetadataCode;
+  code setAliasAnalysisMetadataCode = LLVM_SetAliasAnalysisMetadataCode;
   code setTBAAStructMetadataCode = [{
     moduleTranslation.setTBAAStructMetadata(op.getTbaaStructAttr(), inst);
   }];
@@ -362,12 +368,27 @@ class LLVM_MemAccessOpBase<string mnemonic, list<Trait> traits = []> :
 // the base class also defines the "mlirBuilder" field to support the inverse
 // translation starting from an LLVM IR intrinsic.
 //
-// The flags "requiresAccessGroup", "requiresAliasAnalysis",
-// "requiresFastmath", and "requiresArgAndResultAttrs" indicate which
-// interfaces the intrinsic implements. When a flag is set, the "baseArgs"
-// list includes the arguments required by the corresponding interface.
-// Derived intrinsics must append "baseArgs" to their argument list if they
-// enable any of these flags.
+// An intrinsic states its own parts in four fields: "args" (its operands and
+// attributes), "argIndices", "extraLlvmBuilder" and "extraMlirBuilder" (its
+// conversion code beyond the call itself). A derived class adds to what its
+// base class stated with `let append`, for example
+// `let append args = (ins ...)`.
+//
+// A feature adds an interface, arguments and conversion code. It is a class,
+// such as LLVM_IntrAccessGroups below, that an intrinsic or one of its base
+// classes lists after its own base class:
+//
+//    def LLVM_Name : LLVM_OneResultIntrOp<"name">, LLVM_IntrAccessGroups {
+//      let args = (ins LLVM_Type:$a);
+//    }
+//
+// This class composes "arguments", "traits", "llvmBuilder", "mlirBuilder" and
+// "llvmArgIndices" from the parts of the intrinsic and the parts of its
+// features, and checks that a derived class did not drop a part. An intrinsic
+// that replaces "llvmBuilder" names the created call `inst` and still splices
+// "extraLlvmBuilder", if a base class set it, and "baseLlvmBuilderFeatures".
+// One that replaces "mlirBuilder" names the created operation `op` and still
+// splices "extraMlirBuilder" and "baseMlirBuilderFeatures".
 //
 // LLVM `immargs` can be represented as MLIR attributes by providing both
 // the `immArgPositions` and `immArgAttrNames` lists. These two lists should
@@ -377,48 +398,96 @@ class LLVM_MemAccessOpBase<string mnemonic, list<Trait> traits = []> :
 class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
                       list<int> overloadedResults, list<int> overloadedOperands,
                       list<Trait> traits, int numResults,
-                      bit requiresAccessGroup = 0, bit requiresAliasAnalysis = 0,
-                      bit requiresFastmath = 0, bit requiresArgAndResultAttrs = 0,
-                      bit requiresOpBundles = 0,
                       list<int> immArgPositions = [],
                       list<string> immArgAttrNames = []>
-    : LLVM_OpBase<dialect, opName, !listconcat(
-        !if(!gt(requiresAccessGroup, 0),
-            [DeclareOpInterfaceMethods<AccessGroupOpInterface>], []),
-        !if(!gt(requiresAliasAnalysis, 0),
-            [DeclareOpInterfaceMethods<AliasAnalysisOpInterface>], []),
-        !if(!gt(requiresFastmath, 0),
-            [DeclareOpInterfaceMethods<FastmathFlagsInterface>], []),
-        !if(!gt(requiresArgAndResultAttrs, 0),
-            [DeclareOpInterfaceMethods<ArgAndResultAttrsOpInterface>], []),
-        traits)>,
+    : LLVM_OpBase<dialect, opName, traits>,
       LLVM_MemOpPatterns,
       Results<!if(!gt(numResults, 0), (outs LLVM_Type:$res), (outs))> {
-  dag baseArgs = !con(
-        !if(!gt(requiresAccessGroup, 0),
-            (ins OptionalAttr<LLVM_AccessGroupArrayAttr>:$access_groups),
-            (ins )),
-        !if(!gt(requiresAliasAnalysis, 0),
-            (ins OptionalAttr<LLVM_AliasScopeArrayAttr>:$alias_scopes,
-                 OptionalAttr<LLVM_AliasScopeArrayAttr>:$noalias_scopes,
-                 OptionalAttr<LLVM_TBAATagArrayAttr>:$tbaa),
-            (ins )),
-        !if(!gt(requiresArgAndResultAttrs, 0),
-            (ins OptionalAttr<DictArrayAttr>:$arg_attrs,
-                 OptionalAttr<DictArrayAttr>:$res_attrs),
-            (ins )),
-        !if(!gt(requiresOpBundles, 0),
-            (ins VariadicOfVariadic<LLVM_Type,
-                  "op_bundle_sizes">:$op_bundle_operands,
-                 DenseI32ArrayAttr:$op_bundle_sizes,
-                 OptionalAttr<ArrayAttr>:$op_bundle_tags),
-            (ins )));
   string llvmEnumName = enumName;
   string overloadedResultsCpp =  "{" # !interleave(overloadedResults, ", ") # "}";
   string overloadedOperandsCpp =  "{" # !interleave(overloadedOperands, ", ") # "}";
   string immArgPositionsCpp = "{" # !interleave(immArgPositions, ", ") # "}";
   string immArgAttrNamesCpp = "{" # !interleave(!foreach(name, immArgAttrNames,
     "StringLiteral(\"" # name # "\")"), ", ") # "}";
+
+  // The parts that the intrinsic states itself.
+  //
+  // Its operands and attributes.
+  dag args = (ins);
+  // The LLVM IR operand index of each entry of "args", in the manner of
+  // "llvmArgIndices". Empty means that the indices match. The arguments of the
+  // features map to no operand and are not listed.
+  list<int> argIndices = [];
+  // More export code. It runs on the created call `inst`.
+  string extraLlvmBuilder = "";
+  // More import code. It runs on the created operation `op`.
+  string extraMlirBuilder = "";
+
+  // What the features add: interfaces, arguments, export code that runs on
+  // `inst` and import code that runs on `op`. Each group below belongs to one
+  // feature class. It declares the parts of that feature, which stay empty
+  // unless the intrinsic inherits the class, and appends them. A new feature
+  // needs both, the class and its group here. The order of the groups fixes
+  // the order of the feature arguments in the generated builders, whatever the
+  // order of the feature classes in a class list.
+  list<Trait> baseTraits = [];
+  dag baseArgs = (ins);
+  string baseLlvmBuilderFeatures = "";
+  string baseMlirBuilderFeatures = "";
+
+  // LLVM_IntrAccessGroups.
+  list<Trait> accessGroupsTraits = [];
+  dag accessGroupsArgs = (ins);
+  string accessGroupsLlvmBuilder = "";
+  let append baseTraits = accessGroupsTraits;
+  let append baseArgs = accessGroupsArgs;
+  let append baseLlvmBuilderFeatures = accessGroupsLlvmBuilder;
+
+  // LLVM_IntrAliasAnalysis.
+  list<Trait> aliasAnalysisTraits = [];
+  dag aliasAnalysisArgs = (ins);
+  string aliasAnalysisLlvmBuilder = "";
+  let append baseTraits = aliasAnalysisTraits;
+  let append baseArgs = aliasAnalysisArgs;
+  let append baseLlvmBuilderFeatures = aliasAnalysisLlvmBuilder;
+
+  // LLVM_IntrFastmath. It adds no argument: the intrinsic spells
+  // `$fastmathFlags` itself in "args".
+  list<Trait> fastmathTraits = [];
+  string fastmathMlirBuilder = "";
+  let append baseTraits = fastmathTraits;
+  let append baseMlirBuilderFeatures = fastmathMlirBuilder;
+
+  // LLVM_IntrArgAndResultAttrs. Its code names the immarg positions of the
+  // intrinsic by a placeholder, because a feature class cannot see them.
+  list<Trait> argAndResultAttrsTraits = [];
+  dag argAndResultAttrsArgs = (ins);
+  string argAndResultAttrsLlvmBuilder = "";
+  string argAndResultAttrsMlirBuilder = "";
+  let append baseTraits = argAndResultAttrsTraits;
+  let append baseArgs = argAndResultAttrsArgs;
+  let append baseLlvmBuilderFeatures = !subst("$_immArgPositions",
+      immArgPositionsCpp, argAndResultAttrsLlvmBuilder);
+  let append baseMlirBuilderFeatures = !subst("$_immArgPositions",
+      immArgPositionsCpp, argAndResultAttrsMlirBuilder);
+
+  // LLVM_IntrOpBundles. "baseLlvmBuilder" and "baseMlirBuilder" convert the
+  // bundles together with the operands, so there is no code to append. The
+  // import only has to know whether to expect bundles.
+  dag opBundlesArgs = (ins);
+  string importOpBundlesCpp = "false";
+  let append baseArgs = opBundlesArgs;
+
+  // The arguments of the features follow the intrinsic's own arguments. Their
+  // interfaces precede its traits. "composedArgs" names the composed value for
+  // the check below.
+  dag composedArgs = args;
+  let append composedArgs = baseArgs;
+  let arguments = composedArgs;
+  let prepend traits = baseTraits;
+
+  // Export: create the call `inst`, run the code of the intrinsic and of the
+  // features, map the result.
   string baseLlvmBuilder = [{
     auto *inst = LLVM::detail::createIntrinsicCall(
       builder, moduleTranslation, &opInst, llvm::Intrinsic::}] # !interleave([
@@ -426,31 +495,21 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
         immArgPositionsCpp, immArgAttrNamesCpp], ",") # [{);
     (void) inst;
     }];
-  string baseLlvmBuilderArgAndResultAttrs = [{
-    if (failed(moduleTranslation.convertArgAndResultAttrs(
-        op,
-        inst,
-        }] # immArgPositionsCpp # [{))) {
-      return failure();
-    }
-  }];
   string baseLlvmBuilderCoda = !if(!gt(numResults, 0), "$res = inst;", "");
-  let llvmBuilder = baseLlvmBuilder
-      # !if(!gt(requiresAccessGroup, 0),
-        setAccessGroupsMetadataCode, "")
-      # !if(!gt(requiresAliasAnalysis, 0),
-        setAliasAnalysisMetadataCode, "")
-      # !if(!gt(requiresArgAndResultAttrs, 0),
-        baseLlvmBuilderArgAndResultAttrs, "")
-      # baseLlvmBuilderCoda;
+  let llvmBuilder = baseLlvmBuilder;
+  let append llvmBuilder = extraLlvmBuilder;
+  let append llvmBuilder = baseLlvmBuilderFeatures;
+  let append llvmBuilder = baseLlvmBuilderCoda;
 
+  // Import: create the operation `op`, run the code of the intrinsic and of
+  // the features, map the result.
   string baseMlirBuilder = [{
     SmallVector<Value> mlirOperands;
     SmallVector<NamedAttribute> mlirAttrs;
     if (failed(moduleImport.convertIntrinsicArguments(
         llvmOperands,
         llvmOpBundles,
-        }] # !if(!gt(requiresOpBundles, 0), "true", "false") # [{,
+        }] # importOpBundlesCpp # [{,
         }] # immArgPositionsCpp # [{,
         }] # immArgAttrNamesCpp # [{,
         mlirOperands,
@@ -471,17 +530,47 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
     auto op = $_qualCppClassName::create($_builder,
       $_location, resultTypes, mlirOperands, properties, {});
     }];
-  string baseMlirBuilderArgAndResultAttrs = [{
-    moduleImport.convertArgAndResultAttrs(
-      inst, op, }] # immArgPositionsCpp # [{);
-    }];
   string baseMlirBuilderCoda = !if(!gt(numResults, 0), "$res = op;", "$_op = op;");
-  let mlirBuilder = baseMlirBuilder
-    # !if(!gt(requiresFastmath, 0),
-      "moduleImport.setFastmathFlagsAttr(inst, op);", "")
-    # !if(!gt(requiresArgAndResultAttrs, 0),
-      baseMlirBuilderArgAndResultAttrs, "")
-    # baseMlirBuilderCoda;
+  let mlirBuilder = baseMlirBuilder;
+  let append mlirBuilder = extraMlirBuilder;
+  let append mlirBuilder = baseMlirBuilderFeatures;
+  let append mlirBuilder = baseMlirBuilderCoda;
+
+  // The arguments of the features map to no LLVM IR operand. An empty list
+  // stays empty, which means that the indices match.
+  let llvmArgIndices = !if(!empty(argIndices), [],
+      argIndices # !listsplat(-1, !size(baseArgs)));
+
+  // The checks below turn a part that a derived class dropped into an error.
+  //
+  // `let arguments = ...` and `Arguments<...>` replace the composed arguments.
+  // That is accepted only while "args" and "baseArgs" are empty.
+  assert !or(!empty(composedArgs),
+             !eq(!repr(arguments), !repr(composedArgs))),
+         "'" # opName # "' must list its arguments in `args`; "
+         "LLVM_IntrOpBase sets `arguments` to `args` followed by `baseArgs`";
+  // `let traits = ...` replaces the interfaces of the features.
+  assert !empty(!listremove(baseTraits, traits)),
+         "'" # opName # "' must add traits with `let append traits`; "
+         "`let traits` drops the interfaces of its features";
+  // The fast-math interface and the `fastmathFlags` argument go together.
+  // `!repr` makes the name of an unnamed argument comparable.
+  assert !eq(!empty(fastmathTraits),
+             !empty(!filter(i, !range(!size(arguments)),
+                            !eq(!repr(!getdagname(arguments, i)),
+                                !repr("fastmathFlags"))))),
+         "'" # opName # "' must inherit LLVM_IntrFastmath if and only if it "
+         "has a `fastmathFlags` argument";
+  // A replaced builder still has to run the code of the intrinsic and of its
+  // features.
+  assert !and(!ne(!find(llvmBuilder, extraLlvmBuilder), -1),
+              !ne(!find(llvmBuilder, baseLlvmBuilderFeatures), -1)),
+         "llvmBuilder of '" # opName # "' must contain `extraLlvmBuilder` and "
+         "`baseLlvmBuilderFeatures`";
+  assert !and(!ne(!find(mlirBuilder, extraMlirBuilder), -1),
+              !ne(!find(mlirBuilder, baseMlirBuilderFeatures), -1)),
+         "mlirBuilder of '" # opName # "' must contain `extraMlirBuilder` and "
+         "`baseMlirBuilderFeatures`";
 
   // Code for handling a `range` attribute that holds the constant range of the
   // intrinsic's result (if one is specified at the call site). This is intended
@@ -505,28 +594,111 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
   }];
 }
 
+// Features of intrinsics. A feature class sets the parts that LLVM_IntrOpBase
+// declares for it. It has to be listed after the base class of the intrinsic.
+// Before it, the empty parts of LLVM_IntrOpBase would replace the parts of the
+// feature; the assert in each class reports that.
+
+// Base class of the feature classes. Only LLVM_IntrOpBase composes the parts
+// of a feature. On any other operation a feature class would have no effect;
+// the assert reports that.
+class LLVM_IntrFeature {
+  assert !isa<LLVM_IntrOpBase>(!cast<LLVM_IntrFeature>(NAME)),
+         "'" # NAME # "' must derive from LLVM_IntrOpBase to inherit a "
+         "feature class";
+}
+
+// Adds access groups to an intrinsic. Loads and stores export them with the
+// same pattern.
+class LLVM_IntrAccessGroups : LLVM_IntrFeature {
+  list<Trait> accessGroupsTraits =
+      [DeclareOpInterfaceMethods<AccessGroupOpInterface>];
+  dag accessGroupsArgs =
+      (ins OptionalAttr<LLVM_AccessGroupArrayAttr>:$access_groups);
+  string accessGroupsLlvmBuilder = LLVM_SetAccessGroupsMetadataCode;
+  assert !not(!empty(accessGroupsArgs)),
+         "LLVM_IntrAccessGroups must follow the base class of the intrinsic";
+}
+
+// Adds alias scopes and TBAA tags to an intrinsic. Loads and stores export
+// them with the same pattern.
+class LLVM_IntrAliasAnalysis : LLVM_IntrFeature {
+  list<Trait> aliasAnalysisTraits =
+      [DeclareOpInterfaceMethods<AliasAnalysisOpInterface>];
+  dag aliasAnalysisArgs =
+      (ins OptionalAttr<LLVM_AliasScopeArrayAttr>:$alias_scopes,
+           OptionalAttr<LLVM_AliasScopeArrayAttr>:$noalias_scopes,
+           OptionalAttr<LLVM_TBAATagArrayAttr>:$tbaa);
+  string aliasAnalysisLlvmBuilder = LLVM_SetAliasAnalysisMetadataCode;
+  assert !not(!empty(aliasAnalysisArgs)),
+         "LLVM_IntrAliasAnalysis must follow the base class of the intrinsic";
+}
+
+// Adds the fast-math flags interface to an intrinsic. The intrinsic spells the
+// `$fastmathFlags` argument itself in "args", at the position it wants.
+class LLVM_IntrFastmath : LLVM_IntrFeature {
+  list<Trait> fastmathTraits =
+      [DeclareOpInterfaceMethods<FastmathFlagsInterface>];
+  string fastmathMlirBuilder = "moduleImport.setFastmathFlagsAttr(inst, op);";
+  assert !not(!empty(fastmathTraits)),
+         "LLVM_IntrFastmath must follow the base class of the intrinsic";
+}
+
+// Adds argument and result attributes to an intrinsic. LLVM_IntrOpBase puts
+// the immarg positions of the intrinsic in the place of "$_immArgPositions".
+class LLVM_IntrArgAndResultAttrs : LLVM_IntrFeature {
+  list<Trait> argAndResultAttrsTraits =
+      [DeclareOpInterfaceMethods<ArgAndResultAttrsOpInterface>];
+  dag argAndResultAttrsArgs =
+      (ins OptionalAttr<DictArrayAttr>:$arg_attrs,
+           OptionalAttr<DictArrayAttr>:$res_attrs);
+  string argAndResultAttrsLlvmBuilder = [{
+    if (failed(moduleTranslation.convertArgAndResultAttrs(
+        op,
+        inst,
+        $_immArgPositions))) {
+      return failure();
+    }
+  }];
+  string argAndResultAttrsMlirBuilder = [{
+    moduleImport.convertArgAndResultAttrs(
+      inst, op, $_immArgPositions);
+    }];
+  assert !not(!empty(argAndResultAttrsArgs)),
+         "LLVM_IntrArgAndResultAttrs must follow the base class of the "
+         "intrinsic";
+}
+
+// Adds operand bundles to an intrinsic.
+class LLVM_IntrOpBundles : LLVM_IntrFeature {
+  dag opBundlesArgs =
+      (ins VariadicOfVariadic<LLVM_Type, "op_bundle_sizes">:$op_bundle_operands,
+           DenseI32ArrayAttr:$op_bundle_sizes,
+           OptionalAttr<ArrayAttr>:$op_bundle_tags);
+  // Makes "baseMlirBuilder" convert the operand bundles of the call.
+  string importOpBundlesCpp = "true";
+  assert !not(!empty(opBundlesArgs)),
+         "LLVM_IntrOpBundles must follow the base class of the intrinsic";
+}
+
 // Base class for LLVM intrinsic operations, should not be used directly. Places
 // the intrinsic into the LLVM dialect and prefixes its name with "intr.".
 class LLVM_IntrOp<string mnem, list<int> overloadedResults,
                   list<int> overloadedOperands, list<Trait> traits,
-                  int numResults, bit requiresAccessGroup = 0,
-                  bit requiresAliasAnalysis = 0, bit requiresFastmath = 0,
-                  bit requiresArgAndResultAttrs = 0, bit requiresOpBundles = 0,
-                  list<int> immArgPositions = [],
+                  int numResults, list<int> immArgPositions = [],
                   list<string> immArgAttrNames = []>
     : LLVM_IntrOpBase<LLVM_Dialect, "intr." # mnem, !subst(".", "_", mnem),
                       overloadedResults, overloadedOperands, traits,
-                      numResults, requiresAccessGroup, requiresAliasAnalysis,
-                      requiresFastmath, requiresArgAndResultAttrs,
-                      requiresOpBundles, immArgPositions, immArgAttrNames>;
+                      numResults, immArgPositions, immArgAttrNames>;
 
 // Base class for LLVM intrinsic operations returning no results. Places the
 // intrinsic into the LLVM dialect and prefixes its name with "intr.".
 //
 // Sample use: derive an entry from this class and populate the fields.
 //
-//    def LLVM_Name : LLVM_ZeroResultIntrOp<"name", [0], [Pure]>,
-//                    Arguments<(ins LLVM_Type, LLVM_Type)>;
+//    def LLVM_Name : LLVM_ZeroResultIntrOp<"name", [0], [Pure]> {
+//      let args = (ins LLVM_Type, LLVM_Type);
+//    }
 //
 // The mnemonic will be prefixed with "llvm.intr.", where the "llvm." part comes
 // from the LLVM dialect. The overloadedOperands list contains the indices of
@@ -536,16 +708,10 @@ class LLVM_IntrOp<string mnem, list<int> overloadedResults,
 // The Op has no results.
 class LLVM_ZeroResultIntrOp<string mnem, list<int> overloadedOperands = [],
                             list<Trait> traits = [],
-                            bit requiresAccessGroup = 0,
-                            bit requiresAliasAnalysis = 0,
-                            bit requiresArgAndResultAttrs = 0,
-                            bit requiresOpBundles = 0,
                             list<int> immArgPositions = [],
                             list<string> immArgAttrNames = []>
     : LLVM_IntrOp<mnem, [], overloadedOperands, traits, /*numResults=*/0,
-                  requiresAccessGroup, requiresAliasAnalysis,
-                  /*requiresFastMath=*/0, requiresArgAndResultAttrs,
-                  requiresOpBundles, immArgPositions, immArgAttrNames>;
+                  immArgPositions, immArgAttrNames>;
 
 // Base class for LLVM intrinsic operations returning one result. Places the
 // intrinsic into the LLVM dialect and prefixes its name with "intr.". This is
@@ -556,17 +722,10 @@ class LLVM_ZeroResultIntrOp<string mnem, list<int> overloadedOperands = [],
 class LLVM_OneResultIntrOp<string mnem, list<int> overloadedResults = [],
                            list<int> overloadedOperands = [],
                            list<Trait> traits = [],
-                           bit requiresAccessGroup = 0,
-                           bit requiresAliasAnalysis = 0,
-                           bit requiresFastmath = 0,
-                           bit requiresArgAndResultAttrs = 0,
                            list<int> immArgPositions = [],
                            list<string> immArgAttrNames = []>
     : LLVM_IntrOp<mnem, overloadedResults, overloadedOperands, traits, 1,
-                  requiresAccessGroup, requiresAliasAnalysis,
-                  requiresFastmath, requiresArgAndResultAttrs,
-                  /*requiresOpBundles=*/0, immArgPositions,
-                  immArgAttrNames>;
+                  immArgPositions, immArgAttrNames>;
 
 // Base class for LLVM intrinsic operations returning two results. Places the
 // intrinsic into the LLVM dialect and prefixes its name with "intr.". This is
@@ -577,14 +736,10 @@ class LLVM_OneResultIntrOp<string mnem, list<int> overloadedResults = [],
 class LLVM_TwoResultIntrOp<string mnem, list<int> overloadedResults = [],
                            list<int> overloadedOperands = [],
                            list<Trait> traits = [],
-                           bit requiresFastmath = 0,
                            list<int> immArgPositions = [],
                            list<string> immArgAttrNames = []>
     : LLVM_IntrOp<mnem, overloadedResults, overloadedOperands, traits, 2,
-                  /*requiresAccessGroup=*/0, /*requiresAliasAnalysis=*/0,
-                  requiresFastmath, /*requiresArgAndResultAttrs=*/0,
-                  /*requiresOpBundles=*/0, immArgPositions,
-                  immArgAttrNames>;
+                  immArgPositions, immArgAttrNames>;
 
 def LLVM_OneResultOpBuilder :
   OpBuilder<(ins "Type":$resultType, "ValueRange":$operands,

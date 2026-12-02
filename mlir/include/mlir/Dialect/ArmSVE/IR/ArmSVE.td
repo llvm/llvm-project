@@ -109,11 +109,6 @@ class ArmSVE_IntrOp<string mnemonic,
                   /*list<int> overloadedOperands=*/overloadedOperands,
                   /*list<Trait> traits=*/traits,
                   /*int numResults=*/numResults,
-                  /*bit requiresAccessGroup=*/0,
-                  /*bit requiresAliasAnalysis=*/0,
-                  /*bit requiresFastmath=*/0,
-                  /*bit requiresArgAndResultAttrs=*/0,
-                  /*bit requiresOpBundles=*/0,
                   /*list<int> immArgPositions=*/immArgPositions,
                   /*list<string> immArgAttrNames=*/immArgAttrNames>;
 

@@ -218,14 +218,6 @@ static void printBracketedRange(const Range &range, llvm::raw_ostream &os) {
 static bool emitIntrinsic(const Record &record, llvm::raw_ostream &os) {
   LLVMIntrinsic intr(record);
 
-  Regex accessGroupMatcher(accessGroupRegexp);
-  bool requiresAccessGroup =
-      !accessGroupRegexp.empty() && accessGroupMatcher.match(record.getName());
-
-  Regex aliasAnalysisMatcher(aliasAnalysisRegexp);
-  bool requiresAliasAnalysis = !aliasAnalysisRegexp.empty() &&
-                               aliasAnalysisMatcher.match(record.getName());
-
   // Prepare strings for traits, if any.
   SmallVector<StringRef, 2> traits;
   if (intr.isCommutative())
@@ -233,17 +225,18 @@ static bool emitIntrinsic(const Record &record, llvm::raw_ostream &os) {
   if (!intr.hasSideEffects())
     traits.push_back("NoMemoryEffect");
 
+  // Prepare strings for feature classes, if any. A feature class adds its
+  // interface and its arguments to the operation.
+  SmallVector<StringRef, 2> features;
+  if (!accessGroupRegexp.empty() &&
+      Regex(accessGroupRegexp).match(record.getName()))
+    features.push_back("LLVM_IntrAccessGroups");
+  if (!aliasAnalysisRegexp.empty() &&
+      Regex(aliasAnalysisRegexp).match(record.getName()))
+    features.push_back("LLVM_IntrAliasAnalysis");
+
   // Prepare strings for operands.
   SmallVector<StringRef, 8> operands(intr.getNumOperands(), "LLVM_Type");
-  if (requiresAccessGroup)
-    operands.push_back(
-        "OptionalAttr<LLVM_AccessGroupArrayAttr>:$access_groups");
-  if (requiresAliasAnalysis) {
-    operands.push_back("OptionalAttr<LLVM_AliasScopeArrayAttr>:$alias_scopes");
-    operands.push_back(
-        "OptionalAttr<LLVM_AliasScopeArrayAttr>:$noalias_scopes");
-    operands.push_back("OptionalAttr<LLVM_TBAATagArrayAttr>:$tbaa");
-  }
 
   // Emit the definition.
   os << "def LLVM_" << intr.getProperRecordName() << " : " << opBaseClass
@@ -253,12 +246,12 @@ static bool emitIntrinsic(const Record &record, llvm::raw_ostream &os) {
   printBracketedRange(intr.getOverloadableOperandsIdxs().set_bits(), os);
   os << ", ";
   printBracketedRange(traits, os);
-  os << ", " << intr.getNumResults() << ", "
-     << (requiresAccessGroup ? "1" : "0") << ", "
-     << (requiresAliasAnalysis ? "1" : "0") << ">, Arguments<(ins"
-     << (operands.empty() ? "" : " ");
+  os << ", " << intr.getNumResults() << ">";
+  for (StringRef feature : features)
+    os << ", " << feature;
+  os << " {\n  let args = (ins" << (operands.empty() ? "" : " ");
   llvm::interleaveComma(operands, os);
-  os << ")>;\n\n";
+  os << ");\n}\n\n";
 
   return false;
 }

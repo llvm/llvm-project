@@ -22,13 +22,10 @@
 // CHECK: [1]
 // It has no side effects.
 // CHECK: [NoMemoryEffect]
-// It has a result.
-// CHECK: 1,
-// It does not implement the access group interface.
-// CHECK: 0,
-// It does not implement the alias analysis interface.
-// CHECK: 0>
-// CHECK: Arguments<(ins LLVM_Type, LLVM_Type
+// It has a result. No feature class follows: it implements neither the access
+// group nor the alias analysis interface.
+// CHECK: 1> {
+// CHECK: let args = (ins LLVM_Type, LLVM_Type);
 
 //---------------------------------------------------------------------------//
 
@@ -44,13 +41,22 @@
 // It has no side effects.
 // GROUPS: [NoMemoryEffect]
 // It has a result.
-// GROUPS: 1,
+// GROUPS: 1>,
 // It implements the access group interface.
-// GROUPS: 1,
+// GROUPS-SAME: LLVM_IntrAccessGroups
 // It does not implement the alias analysis interface.
-// GROUPS: 0>
-// It has an access group attribute.
-// GROUPS: OptionalAttr<LLVM_AccessGroupArrayAttr>:$access_groups
+// GROUPS-NOT: LLVM_IntrAliasAnalysis
+// The feature class adds the access group attribute.
+// GROUPS: let args = (ins LLVM_Type, LLVM_Type);
+//
+// RUN: cat %S/../../../llvm/include/llvm/IR/Intrinsics.td \
+// RUN: | grep -v "llvm/IR/Intrinsics" \
+// RUN: | mlir-tblgen -gen-llvmir-intrinsics -I %S/../../../llvm/include/ --llvmir-intrinsics-filter=ptrmask --llvmir-intrinsics-access-group-regexp=ptrmask \
+// RUN: | mlir-tblgen -gen-op-decls -I %S/../../include \
+// RUN: | FileCheck --check-prefix=GROUPS-ODS %s
+
+// GROUPS-ODS-LABEL: class ptrmask
+// GROUPS-ODS: getAccessGroupsAttr()
 
 //---------------------------------------------------------------------------//
 
@@ -66,15 +72,24 @@
 // It has no side effects.
 // ALIAS: [NoMemoryEffect]
 // It has a result.
-// ALIAS: 1,
+// ALIAS: 1>,
 // It does not implement the access group interface.
-// ALIAS: 0,
+// ALIAS-NOT: LLVM_IntrAccessGroups
 // It implements the alias analysis interface.
-// ALIAS: 1>
-// It has alias scopes, noalias, and tbaa.
-// ALIAS: OptionalAttr<LLVM_AliasScopeArrayAttr>:$alias_scopes
-// ALIAS: OptionalAttr<LLVM_AliasScopeArrayAttr>:$noalias_scopes
-// ALIAS: OptionalAttr<LLVM_TBAATagArrayAttr>:$tbaa
+// ALIAS-SAME: LLVM_IntrAliasAnalysis
+// The feature class adds the alias scopes, noalias, and tbaa attributes.
+// ALIAS: let args = (ins LLVM_Type, LLVM_Type);
+//
+// RUN: cat %S/../../../llvm/include/llvm/IR/Intrinsics.td \
+// RUN: | grep -v "llvm/IR/Intrinsics" \
+// RUN: | mlir-tblgen -gen-llvmir-intrinsics -I %S/../../../llvm/include/ --llvmir-intrinsics-filter=ptrmask --llvmir-intrinsics-alias-analysis-regexp=ptrmask \
+// RUN: | mlir-tblgen -gen-op-decls -I %S/../../include \
+// RUN: | FileCheck --check-prefix=ALIAS-ODS %s
+
+// ALIAS-ODS-LABEL: class ptrmask
+// ALIAS-ODS: getAliasScopesAttr()
+// ALIAS-ODS: getNoaliasScopesAttr()
+// ALIAS-ODS: getTbaaAttr()
 
 //---------------------------------------------------------------------------//
 
