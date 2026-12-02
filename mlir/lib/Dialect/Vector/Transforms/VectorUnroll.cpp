@@ -162,6 +162,15 @@ checkSupportedMaskedTransferUnrolling(TransferOpTy xferOp,
   return success();
 }
 
+/// Return the map from vector dims to the dims of the mask of `xferOp` (see
+/// maskTile).
+static AffineMap getMaskMap(VectorTransferOpInterface xferOp) {
+  AffineMap maskMap =
+      inversePermutation(compressUnusedDims(xferOp.getPermutationMap()));
+  assert(maskMap && "transfer permutation map is not invertible");
+  return maskMap;
+}
+
 /// Wrap `tiledXferOp`, the new transfer for the tile of `xferOp` at `offsets`
 /// with shape `sizes`, in a vector.mask with the matching tile of `maskingOp`'s
 /// mask (and passthru, if any). `maskingOp` is the vector.mask around the
@@ -212,16 +221,13 @@ checkSupportedMaskedTransferUnrolling(TransferOpTy xferOp,
 /// so the tile at [i, j] uses the mask tile at [j]. A fully broadcast read has
 /// a single-element mask and no mask dims, so every tile uses the whole mask.
 /// The passthru has the vector's shape, so it is sliced at `offsets`.
-template <typename TransferOpTy>
 static Operation *maskTile(PatternRewriter &rewriter, Location loc,
-                           Operation *tiledXferOp, TransferOpTy xferOp,
+                           Operation *tiledXferOp,
                            vector::MaskingOpInterface maskingOp,
-                           ArrayRef<int64_t> offsets, ArrayRef<int64_t> sizes) {
+                           AffineMap maskMap, ArrayRef<int64_t> offsets,
+                           ArrayRef<int64_t> sizes) {
   if (!maskingOp)
     return tiledXferOp;
-  AffineMap maskMap =
-      inversePermutation(compressUnusedDims(xferOp.getPermutationMap()));
-  assert(maskMap && "transfer permutation map is not invertible");
   SmallVector<int64_t> maskOffsets = maskMap.compose(offsets);
   SmallVector<int64_t> maskSizes = maskMap.compose(sizes);
   SmallVector<int64_t> maskStrides(maskOffsets.size(), 1);
@@ -287,6 +293,7 @@ struct UnrollTransferReadPattern
                                        readOp.getIndices().end());
     SmallVector<int64_t> loopOrder =
         readOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
+    AffineMap maskMap = maskingOp ? getMaskMap(readOp) : AffineMap();
     for (SmallVector<int64_t> elementOffsets :
          StaticTileOffsetRange(originalSize, *targetShape, loopOrder)) {
       SmallVector<Value> indices =
@@ -296,7 +303,7 @@ struct UnrollTransferReadPattern
           rewriter, loc, targetType, readOp.getBase(), indices,
           readOp.getPermutationMapAttr(), readOp.getPadding(), readOp.getMask(),
           readOp.getInBoundsAttr());
-      slicedRead = maskTile(rewriter, loc, slicedRead, readOp, maskingOp,
+      slicedRead = maskTile(rewriter, loc, slicedRead, maskingOp, maskMap,
                             elementOffsets, *targetShape);
 
       result = rewriter.createOrFold<vector::InsertStridedSliceOp>(
@@ -353,6 +360,7 @@ struct UnrollTransferWritePattern
                                        writeOp.getIndices().end());
     SmallVector<int64_t> loopOrder =
         writeOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
+    AffineMap maskMap = maskingOp ? getMaskMap(writeOp) : AffineMap();
     Value resultTensor;
     for (SmallVector<int64_t> elementOffsets :
          StaticTileOffsetRange(originalSize, *targetShape, loopOrder)) {
@@ -365,7 +373,7 @@ struct UnrollTransferWritePattern
           rewriter, loc, slicedVector,
           resultTensor ? resultTensor : writeOp.getBase(), indices,
           writeOp.getPermutationMapAttr(), writeOp.getInBoundsAttr());
-      slicedWrite = maskTile(rewriter, loc, slicedWrite, writeOp, maskingOp,
+      slicedWrite = maskTile(rewriter, loc, slicedWrite, maskingOp, maskMap,
                              elementOffsets, *targetShape);
       // For the tensor case update the destination for the next transfer write.
       if (!slicedWrite->getResults().empty())
