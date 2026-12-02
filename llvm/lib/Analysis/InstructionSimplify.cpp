@@ -4634,13 +4634,27 @@ static Value *simplifyWithOpsReplaced(Value *V,
   if (!AllowRefinement) {
     auto *II = dyn_cast<IntrinsicInst>(I);
 
-    // abs cannot create poison if the value is known to never be int_min,
-    // and it has no poison-generating attributes.
-    if (II && II->getIntrinsicID() == Intrinsic::abs &&
-        ConstOps[0]->isNotMinSignedValue() &&
-        !II->hasPoisonGeneratingAttributes() &&
-        !II->hasPoisonGeneratingMetadata())
-      return ConstantFoldInstOperands(II, ConstOps, Q.DL, Q.TLI,
+    auto CanNotCreatePoisonSpecialCases = [&]() {
+      // abs cannot create poison if the value is known to never be int_min,
+      // and it has no poison-generating attributes.
+      if (II && II->getIntrinsicID() == Intrinsic::abs &&
+          ConstOps[0]->isNotMinSignedValue() &&
+          !II->hasPoisonGeneratingAttributes() &&
+          !II->hasPoisonGeneratingMetadata())
+        return true;
+
+      if (auto *Cmp = dyn_cast<ICmpInst>(I)) {
+        // icmp can only create poison via samesign with different signs.
+        const APInt *C1, *C2;
+        return !Cmp->hasSameSign() ||
+               (match(ConstOps[0], m_APInt(C1)) &&
+                match(ConstOps[1], m_APInt(C2)) &&
+                C1->isNonNegative() == C2->isNonNegative());
+      }
+      return false;
+    };
+    if (CanNotCreatePoisonSpecialCases())
+      return ConstantFoldInstOperands(I, ConstOps, Q.DL, Q.TLI,
                                       /*AllowNonDeterministic=*/false);
 
     if (canCreatePoison(cast<Operator>(I), !DropFlags))
