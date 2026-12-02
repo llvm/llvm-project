@@ -20,6 +20,7 @@ define amdgpu_ps float @fmul_s_s(float inreg %src0, float inreg %src1) {
 ; GFX11-LABEL: fmul_s_s:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_mul_f32_e64 v0, s0, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = fmul float %src0, %src1
   ret float %result
@@ -39,6 +40,7 @@ define amdgpu_ps float @fmul_ss(float inreg %src) {
 ; GFX11-LABEL: fmul_ss:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_mul_f32_e64 v0, s0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = fmul float %src, %src
   ret float %result
@@ -63,6 +65,7 @@ define amdgpu_ps float @fma_s_s_s(float inreg %src0, float inreg %src1, float in
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX11-NEXT:    v_fma_f32 v0, s1, s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call float @llvm.fma.f32(float %src0, float %src1, float %src2)
   ret float %result
@@ -83,6 +86,7 @@ define amdgpu_ps float @fma_sss(float inreg %src) {
 ; GFX11-LABEL: fma_sss:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_fma_f32 v0, s0, s0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call float @llvm.fma.f32(float %src, float %src, float %src)
   ret float %result
@@ -104,6 +108,7 @@ define amdgpu_ps float @fma_ss_s(float inreg %src01, float inreg %src2) {
 ; GFX11-LABEL: fma_ss_s:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_fma_f32 v0, s0, s0, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call float @llvm.fma.f32(float %src01, float %src01, float %src2)
   ret float %result
@@ -125,6 +130,7 @@ define amdgpu_ps float @fma_s_ss(float inreg %src0, float inreg %src12) {
 ; GFX11-LABEL: fma_s_ss:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_fma_f32 v0, s0, s1, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call float @llvm.fma.f32(float %src0, float %src12, float %src12)
   ret float %result
@@ -146,6 +152,7 @@ define amdgpu_ps float @fma_ss_s_same_outer(float inreg %src02, float inreg %src
 ; GFX11-LABEL: fma_ss_s_same_outer:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_fma_f32 v0, s0, s1, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call float @llvm.fma.f32(float %src02, float %src1, float %src02)
   ret float %result
@@ -175,6 +182,7 @@ define amdgpu_ps float @fcmp_s_s(float inreg %src0, float inreg %src1) {
 ; GFX11-NEXT:    s_cmp_lg_u32 s0, 0
 ; GFX11-NEXT:    s_cselect_b32 s0, 1.0, 0
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %cmp = fcmp oeq float %src0, %src1
   %result = select i1 %cmp, float 1.0, float 0.0
@@ -202,6 +210,7 @@ define amdgpu_ps float @select_vcc_s_s(float %cmp0, float %cmp1, float inreg %sr
 ; GFX11-NEXT:    v_mov_b32_e32 v2, s1
 ; GFX11-NEXT:    v_cmp_eq_f32_e32 vcc_lo, v0, v1
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, v2, s0, vcc_lo
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %cmp = fcmp oeq float %cmp0, %cmp1
   %result = select i1 %cmp, float %src0, float %src1
@@ -229,6 +238,7 @@ define amdgpu_ps float @select_vcc_fneg_s_s(float %cmp0, float %cmp1, float inre
 ; GFX11-NEXT:    v_mov_b32_e32 v2, s1
 ; GFX11-NEXT:    v_cmp_eq_f32_e32 vcc_lo, v0, v1
 ; GFX11-NEXT:    v_cndmask_b32_e64 v0, v2, -s0, vcc_lo
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %cmp = fcmp oeq float %cmp0, %cmp1
   %neg.src0 = fneg float %src0
@@ -256,6 +266,7 @@ define amdgpu_ps float @amdgcn_div_fmas_sss(float inreg %src, float %cmp.src) {
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_cmp_eq_f32_e32 vcc_lo, 0, v0
 ; GFX11-NEXT:    v_div_fmas_f32 v0, s0, s0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %vcc = fcmp oeq float %cmp.src, 0.0
   %result = call float @llvm.amdgcn.div.fmas.f32(float %src, float %src, float %src, i1 %vcc)
@@ -286,6 +297,7 @@ define amdgpu_ps float @class_s_s(float inreg %src0, i32 inreg %src1) {
 ; GFX11-NEXT:    s_cmp_lg_u32 s0, 0
 ; GFX11-NEXT:    s_cselect_b32 s0, 1.0, 0
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %class = call i1 @llvm.amdgcn.class.f32(float %src0, i32 %src1)
   %result = select i1 %class, float 1.0, float 0.0
@@ -307,6 +319,7 @@ define amdgpu_ps float @div_scale_s_s_true(float inreg %src0, float inreg %src1)
 ; GFX11-LABEL: div_scale_s_s_true:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_div_scale_f32 v0, null, s0, s1, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %div.scale = call { float, i1 } @llvm.amdgcn.div.scale.f32(float %src0, float %src1, i1 true)
   %result = extractvalue { float, i1 } %div.scale, 0
@@ -328,6 +341,7 @@ define amdgpu_ps float @div_scale_s_s_false(float inreg %src0, float inreg %src1
 ; GFX11-LABEL: div_scale_s_s_false:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_div_scale_f32 v0, null, s1, s1, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %div.scale = call { float, i1 } @llvm.amdgcn.div.scale.f32(float %src0, float %src1, i1 false)
   %result = extractvalue { float, i1 } %div.scale, 0

@@ -161,6 +161,7 @@ define amdgpu_ps <4 x float> @buffer_load_immoffs_large(<4 x i32> inreg) {
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-NEXT:    v_dual_add_f32 v0, v8, v0 :: v_dual_add_f32 v1, v9, v1
 ; GFX11-NEXT:    v_dual_add_f32 v2, v10, v2 :: v_dual_add_f32 v3, v11, v3
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; NOPRT-LABEL: buffer_load_immoffs_large:
@@ -179,6 +180,7 @@ define amdgpu_ps <4 x float> @buffer_load_immoffs_large(<4 x i32> inreg) {
 ; NOPRT-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; NOPRT-NEXT:    v_dual_add_f32 v0, v8, v0 :: v_dual_add_f32 v1, v9, v1
 ; NOPRT-NEXT:    v_dual_add_f32 v2, v10, v2 :: v_dual_add_f32 v3, v11, v3
+; NOPRT-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; NOPRT-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: buffer_load_immoffs_large:
@@ -859,6 +861,7 @@ define amdgpu_cs float @buffer_load_v4i32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    global_store_b128 v[0:1], v[2:5], off
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v6
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; NOPRT-LABEL: buffer_load_v4i32_tfe:
@@ -869,6 +872,7 @@ define amdgpu_cs float @buffer_load_v4i32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; NOPRT-NEXT:    s_waitcnt vmcnt(0)
 ; NOPRT-NEXT:    global_store_b128 v[0:1], v[2:5], off
 ; NOPRT-NEXT:    v_mov_b32_e32 v0, v6
+; NOPRT-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; NOPRT-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: buffer_load_v4i32_tfe:
@@ -954,6 +958,7 @@ define amdgpu_cs float @buffer_load_v4f32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    global_store_b128 v[0:1], v[2:5], off
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v6
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; NOPRT-LABEL: buffer_load_v4f32_tfe:
@@ -963,6 +968,7 @@ define amdgpu_cs float @buffer_load_v4f32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; NOPRT-NEXT:    s_waitcnt vmcnt(0)
 ; NOPRT-NEXT:    global_store_b128 v[0:1], v[2:5], off
 ; NOPRT-NEXT:    v_mov_b32_e32 v0, v6
+; NOPRT-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; NOPRT-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: buffer_load_v4f32_tfe:
@@ -1046,6 +1052,7 @@ define amdgpu_cs float @buffer_load_v3i32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    global_store_b96 v[0:1], v[2:4], off
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v5
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; NOPRT-LABEL: buffer_load_v3i32_tfe:
@@ -1055,6 +1062,7 @@ define amdgpu_cs float @buffer_load_v3i32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; NOPRT-NEXT:    s_waitcnt vmcnt(0)
 ; NOPRT-NEXT:    global_store_b96 v[0:1], v[2:4], off
 ; NOPRT-NEXT:    v_mov_b32_e32 v0, v5
+; NOPRT-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; NOPRT-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: buffer_load_v3i32_tfe:
@@ -1137,6 +1145,7 @@ define amdgpu_cs float @buffer_load_v3f32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    global_store_b96 v[0:1], v[2:4], off
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v5
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; NOPRT-LABEL: buffer_load_v3f32_tfe:
@@ -1146,6 +1155,7 @@ define amdgpu_cs float @buffer_load_v3f32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; NOPRT-NEXT:    s_waitcnt vmcnt(0)
 ; NOPRT-NEXT:    global_store_b96 v[0:1], v[2:4], off
 ; NOPRT-NEXT:    v_mov_b32_e32 v0, v5
+; NOPRT-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; NOPRT-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: buffer_load_v3f32_tfe:
@@ -1225,6 +1235,7 @@ define amdgpu_cs float @buffer_load_v2i32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    global_store_b64 v[0:1], v[2:3], off
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v4
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; NOPRT-LABEL: buffer_load_v2i32_tfe:
@@ -1234,6 +1245,7 @@ define amdgpu_cs float @buffer_load_v2i32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; NOPRT-NEXT:    s_waitcnt vmcnt(0)
 ; NOPRT-NEXT:    global_store_b64 v[0:1], v[2:3], off
 ; NOPRT-NEXT:    v_mov_b32_e32 v0, v4
+; NOPRT-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; NOPRT-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: buffer_load_v2i32_tfe:
@@ -1308,6 +1320,7 @@ define amdgpu_cs float @buffer_load_v2f32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    global_store_b64 v[0:1], v[2:3], off
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v4
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; NOPRT-LABEL: buffer_load_v2f32_tfe:
@@ -1317,6 +1330,7 @@ define amdgpu_cs float @buffer_load_v2f32_tfe(<4 x i32> inreg %rsrc, ptr addrspa
 ; NOPRT-NEXT:    s_waitcnt vmcnt(0)
 ; NOPRT-NEXT:    global_store_b64 v[0:1], v[2:3], off
 ; NOPRT-NEXT:    v_mov_b32_e32 v0, v4
+; NOPRT-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; NOPRT-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: buffer_load_v2f32_tfe:
@@ -1387,6 +1401,7 @@ define amdgpu_cs float @buffer_load_i32_tfe(<4 x i32> inreg %rsrc, ptr addrspace
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    global_store_b32 v[0:1], v2, off
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v3
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; NOPRT-LABEL: buffer_load_i32_tfe:
@@ -1396,6 +1411,7 @@ define amdgpu_cs float @buffer_load_i32_tfe(<4 x i32> inreg %rsrc, ptr addrspace
 ; NOPRT-NEXT:    s_waitcnt vmcnt(0)
 ; NOPRT-NEXT:    global_store_b32 v[0:1], v2, off
 ; NOPRT-NEXT:    v_mov_b32_e32 v0, v3
+; NOPRT-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; NOPRT-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: buffer_load_i32_tfe:
@@ -1452,6 +1468,7 @@ define amdgpu_cs float @buffer_load_f32_tfe(<4 x i32> inreg %rsrc, ptr addrspace
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    global_store_b32 v[0:1], v2, off
 ; GFX11-NEXT:    v_mov_b32_e32 v0, v3
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; NOPRT-LABEL: buffer_load_f32_tfe:
@@ -1461,6 +1478,7 @@ define amdgpu_cs float @buffer_load_f32_tfe(<4 x i32> inreg %rsrc, ptr addrspace
 ; NOPRT-NEXT:    s_waitcnt vmcnt(0)
 ; NOPRT-NEXT:    global_store_b32 v[0:1], v2, off
 ; NOPRT-NEXT:    v_mov_b32_e32 v0, v3
+; NOPRT-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; NOPRT-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: buffer_load_f32_tfe:

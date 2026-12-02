@@ -563,6 +563,7 @@ define amdgpu_ps float @s_fmaak_f32(float inreg %x, float inreg %y) {
 ; GFX1100-NEXT:    v_mov_b32_e32 v0, s1 ; encoding: [0x01,0x02,0x00,0x7e]
 ; GFX1100-NEXT:    s_delay_alu instid0(VALU_DEP_1) ; encoding: [0x01,0x00,0x87,0xbf]
 ; GFX1100-NEXT:    v_fmaak_f32 v0, s0, v0, 0x43800000 ; encoding: [0x00,0x00,0x00,0x5a,0x00,0x00,0x80,0x43]
+; GFX1100-NEXT:    s_waitcnt_depctr depctr_va_vdst(0) ; encoding: [0x9f,0x0f,0x88,0xbf]
 ; GFX1100-NEXT:    ; return to shader part epilog
 ;
 ; GFX1150-LABEL: s_fmaak_f32:
@@ -570,6 +571,7 @@ define amdgpu_ps float @s_fmaak_f32(float inreg %x, float inreg %y) {
 ; GFX1150-NEXT:    s_fmaak_f32 s0, s0, s1, 0x43800000 ; encoding: [0x00,0x01,0x80,0xa2,0x00,0x00,0x80,0x43]
 ; GFX1150-NEXT:    s_delay_alu instid0(SALU_CYCLE_3) ; encoding: [0x0b,0x00,0x87,0xbf]
 ; GFX1150-NEXT:    v_mov_b32_e32 v0, s0 ; encoding: [0x00,0x02,0x00,0x7e]
+; GFX1150-NEXT:    s_waitcnt_depctr depctr_va_vdst(0) ; encoding: [0x9f,0x0f,0x88,0xbf]
 ; GFX1150-NEXT:    ; return to shader part epilog
 ;
 ; GFX1200-LABEL: s_fmaak_f32:
@@ -596,8 +598,8 @@ define amdgpu_ps float @s_fmaak_f32(float inreg %x, float inreg %y) {
 
 ; GFX9: codeLenInByte = 20
 ; GFX10: codeLenInByte = 12
-; GFX1100: codeLenInByte = 16
-; GFX1150: codeLenInByte = 16
+; GFX1100: codeLenInByte = 20
+; GFX1150: codeLenInByte = 20
 ; GFX1200: codeLenInByte = 16
 ; GFX1250: codeLenInByte = 44
 

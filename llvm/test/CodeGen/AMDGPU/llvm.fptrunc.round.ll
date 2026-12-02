@@ -16,11 +16,13 @@ define amdgpu_gs half @v_fptrunc_round_f32_to_f16_tonearest(float %a) {
 ; GFX11-SDAG-LABEL: v_fptrunc_round_f32_to_f16_tonearest:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_cvt_f16_f32_e64 v0.l, v0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_f32_to_f16_tonearest:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.l, v0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_f32_to_f16_tonearest:
@@ -49,6 +51,7 @@ define amdgpu_gs half @v_fptrunc_round_f32_to_f16_upward(float %a) {
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
 ; GFX11-SDAG-NEXT:    v_cvt_f16_f32_e64 v0.l, v0
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_f32_to_f16_upward:
@@ -56,6 +59,7 @@ define amdgpu_gs half @v_fptrunc_round_f32_to_f16_upward(float %a) {
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.l, v0
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_f32_to_f16_upward:
@@ -88,6 +92,7 @@ define amdgpu_gs half @v_fptrunc_round_f32_to_f16_downward(float %a) {
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 1
 ; GFX11-SDAG-NEXT:    v_cvt_f16_f32_e64 v0.l, v0
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_f32_to_f16_downward:
@@ -95,6 +100,7 @@ define amdgpu_gs half @v_fptrunc_round_f32_to_f16_downward(float %a) {
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 1
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.l, v0
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_f32_to_f16_downward:
@@ -123,11 +129,13 @@ define amdgpu_gs half @v_fptrunc_round_f32_to_f16_towardzero(float %a) {
 ; GFX11-SDAG-LABEL: v_fptrunc_round_f32_to_f16_towardzero:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, v0, s0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_f32_to_f16_towardzero:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_f32_to_f16_towardzero:
@@ -157,11 +165,13 @@ define amdgpu_gs <2 x half> @v_fptrunc_round_f32_to_v2f16_towardzero(float %a, f
 ; GFX11-SDAG-LABEL: v_fptrunc_round_f32_to_v2f16_towardzero:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v1
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_f32_to_v2f16_towardzero:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v1
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_f32_to_v2f16_towardzero:
@@ -191,11 +201,13 @@ define amdgpu_gs <2 x half> @v_fptrunc_round_poison_to_v2f16_towardzero(float %a
 ; GFX11-SDAG-LABEL: v_fptrunc_round_poison_to_v2f16_towardzero:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, v0, s0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_poison_to_v2f16_towardzero:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_poison_to_v2f16_towardzero:
@@ -229,12 +241,14 @@ define amdgpu_gs <2 x half> @v_fptrunc_round_constant_to_v2f16_towardzero(float 
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v0, v0, s0
 ; GFX11-SDAG-NEXT:    v_mov_b16_e32 v0.h, 0x3c00
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_constant_to_v2f16_towardzero:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v0, v0, v0
 ; GFX11-GISEL-NEXT:    v_mov_b16_e32 v0.h, 0x3c00
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_constant_to_v2f16_towardzero:
@@ -518,6 +532,7 @@ define amdgpu_gs i32 @s_fptrunc_round_f32_to_f16_upward(float inreg %a, ptr addr
 ; GFX11-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_fptrunc_round_f32_to_f16_upward:
@@ -528,6 +543,7 @@ define amdgpu_gs i32 @s_fptrunc_round_f32_to_f16_upward(float inreg %a, ptr addr
 ; GFX11-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-GISEL-NEXT:    s_and_b32 s0, 0xffff, s0
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: s_fptrunc_round_f32_to_f16_upward:
@@ -573,6 +589,7 @@ define amdgpu_gs i32 @s_fptrunc_round_f32_to_f16_downward(float inreg %a, ptr ad
 ; GFX11-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_fptrunc_round_f32_to_f16_downward:
@@ -583,6 +600,7 @@ define amdgpu_gs i32 @s_fptrunc_round_f32_to_f16_downward(float inreg %a, ptr ad
 ; GFX11-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-GISEL-NEXT:    s_and_b32 s0, 0xffff, s0
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: s_fptrunc_round_f32_to_f16_downward:
@@ -623,6 +641,7 @@ define amdgpu_gs i32 @s_fptrunc_round_f32_to_f16_towardzero(float inreg %a, ptr 
 ; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_fptrunc_round_f32_to_f16_towardzero:
@@ -631,6 +650,7 @@ define amdgpu_gs i32 @s_fptrunc_round_f32_to_f16_towardzero(float inreg %a, ptr 
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-GISEL-NEXT:    s_and_b32 s0, 0xffff, s0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: s_fptrunc_round_f32_to_f16_towardzero:
@@ -752,6 +772,7 @@ define amdgpu_gs <2 x half> @v_fptrunc_round_v2f32_to_v2f16_upward(<2 x float> %
 ; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_v2f32_to_v2f16_upward:
@@ -760,6 +781,7 @@ define amdgpu_gs <2 x half> @v_fptrunc_round_v2f32_to_v2f16_upward(<2 x float> %
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.l, v0
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.h, v1
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_v2f32_to_v2f16_upward:
@@ -810,6 +832,7 @@ define amdgpu_gs <2 x half> @v_fptrunc_round_v2f32_to_v2f16_downward(<2 x float>
 ; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_v2f32_to_v2f16_downward:
@@ -818,6 +841,7 @@ define amdgpu_gs <2 x half> @v_fptrunc_round_v2f32_to_v2f16_downward(<2 x float>
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.l, v0
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.h, v1
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_v2f32_to_v2f16_downward:
@@ -992,6 +1016,7 @@ define amdgpu_gs <2 x i32> @s_fptrunc_round_v2f32_to_v2f16_upward(<2 x float> in
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s1, v1
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_fptrunc_round_v2f32_to_v2f16_upward:
@@ -1005,6 +1030,7 @@ define amdgpu_gs <2 x i32> @s_fptrunc_round_v2f32_to_v2f16_upward(<2 x float> in
 ; GFX11-GISEL-NEXT:    s_and_b32 s0, 0xffff, s0
 ; GFX11-GISEL-NEXT:    s_and_b32 s1, 0xffff, s1
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: s_fptrunc_round_v2f32_to_v2f16_upward:
@@ -1065,6 +1091,7 @@ define amdgpu_gs <2 x i32> @s_fptrunc_round_v2f32_to_v2f16_downward(<2 x float> 
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s1, v1
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_fptrunc_round_v2f32_to_v2f16_downward:
@@ -1078,6 +1105,7 @@ define amdgpu_gs <2 x i32> @s_fptrunc_round_v2f32_to_v2f16_downward(<2 x float> 
 ; GFX11-GISEL-NEXT:    s_and_b32 s0, 0xffff, s0
 ; GFX11-GISEL-NEXT:    s_and_b32 s1, 0xffff, s1
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: s_fptrunc_round_v2f32_to_v2f16_downward:
@@ -1132,6 +1160,7 @@ define amdgpu_gs <2 x i32> @s_fptrunc_round_v2f32_to_v2f16_towardzero(<2 x float
 ; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-SDAG-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_fptrunc_round_v2f32_to_v2f16_towardzero:
@@ -1143,6 +1172,7 @@ define amdgpu_gs <2 x i32> @s_fptrunc_round_v2f32_to_v2f16_towardzero(<2 x float
 ; GFX11-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
 ; GFX11-GISEL-NEXT:    s_and_b32 s0, 0xffff, s0
 ; GFX11-GISEL-NEXT:    s_and_b32 s1, 0xffff, s1
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: s_fptrunc_round_v2f32_to_v2f16_towardzero:
@@ -1344,6 +1374,7 @@ define amdgpu_gs <3 x half> @v_fptrunc_round_v3f32_to_v3f16_upward(<3 x float> %
 ; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v0, v3
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_v3f32_to_v3f16_upward:
@@ -1353,6 +1384,7 @@ define amdgpu_gs <3 x half> @v_fptrunc_round_v3f32_to_v3f16_upward(<3 x float> %
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.h, v1
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v1.l, v2
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_v3f32_to_v3f16_upward:
@@ -1408,6 +1440,7 @@ define amdgpu_gs <3 x half> @v_fptrunc_round_v3f32_to_v3f16_downward(<3 x float>
 ; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v0, v3
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_v3f32_to_v3f16_downward:
@@ -1417,6 +1450,7 @@ define amdgpu_gs <3 x half> @v_fptrunc_round_v3f32_to_v3f16_downward(<3 x float>
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.h, v1
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v1.l, v2
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_v3f32_to_v3f16_downward:
@@ -1476,6 +1510,7 @@ define amdgpu_gs <4 x half> @v_fptrunc_round_v4f32_to_v4f16_upward(<4 x float> %
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v1, v3
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_v4f32_to_v4f16_upward:
@@ -1486,6 +1521,7 @@ define amdgpu_gs <4 x half> @v_fptrunc_round_v4f32_to_v4f16_upward(<4 x float> %
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v1.l, v2
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v1.h, v3
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_v4f32_to_v4f16_upward:
@@ -1549,6 +1585,7 @@ define amdgpu_gs <4 x half> @v_fptrunc_round_v4f32_to_v4f16_downward(<4 x float>
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v1, v3
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_v4f32_to_v4f16_downward:
@@ -1559,6 +1596,7 @@ define amdgpu_gs <4 x half> @v_fptrunc_round_v4f32_to_v4f16_downward(<4 x float>
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v1.l, v2
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v1.h, v3
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_v4f32_to_v4f16_downward:
@@ -1635,6 +1673,7 @@ define amdgpu_gs <8 x half> @v_fptrunc_round_v8f32_to_v8f16_upward(<8 x float> %
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v2, v5
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v3, v7
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_v8f32_to_v8f16_upward:
@@ -1649,6 +1688,7 @@ define amdgpu_gs <8 x half> @v_fptrunc_round_v8f32_to_v8f16_upward(<8 x float> %
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v3.l, v6
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v3.h, v7
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_v8f32_to_v8f16_upward:
@@ -1740,6 +1780,7 @@ define amdgpu_gs <8 x half> @v_fptrunc_round_v8f32_to_v8f16_downward(<8 x float>
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v2, v5
 ; GFX11-SDAG-NEXT:    v_mov_b32_e32 v3, v7
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: v_fptrunc_round_v8f32_to_v8f16_downward:
@@ -1754,6 +1795,7 @@ define amdgpu_gs <8 x half> @v_fptrunc_round_v8f32_to_v8f16_downward(<8 x float>
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v3.l, v6
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v3.h, v7
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: v_fptrunc_round_v8f32_to_v8f16_downward:
@@ -1809,10 +1851,27 @@ define amdgpu_gs <8 x half> @v_fptrunc_round_v8f32_to_v8f16_downward(<8 x float>
 }
 
 define amdgpu_gs float @v_fptrunc_round_f64_to_f32_tonearest(double %a) {
-; CHECK-LABEL: v_fptrunc_round_f64_to_f32_tonearest:
-; CHECK:       ; %bb.0:
-; CHECK-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
-; CHECK-NEXT:    ; return to shader part epilog
+; SDAG-LABEL: v_fptrunc_round_f64_to_f32_tonearest:
+; SDAG:       ; %bb.0:
+; SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX11-SDAG-LABEL: v_fptrunc_round_f64_to_f32_tonearest:
+; GFX11-SDAG:       ; %bb.0:
+; GFX11-SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX11-GISEL-LABEL: v_fptrunc_round_f64_to_f32_tonearest:
+; GFX11-GISEL:       ; %bb.0:
+; GFX11-GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-GISEL-NEXT:    ; return to shader part epilog
+;
+; GISEL-LABEL: v_fptrunc_round_f64_to_f32_tonearest:
+; GISEL:       ; %bb.0:
+; GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: v_fptrunc_round_f64_to_f32_tonearest:
 ; GFX12:       ; %bb.0:
@@ -1823,12 +1882,35 @@ define amdgpu_gs float @v_fptrunc_round_f64_to_f32_tonearest(double %a) {
 }
 
 define amdgpu_gs float @v_fptrunc_round_f64_to_f32_upward(double %a) {
-; CHECK-LABEL: v_fptrunc_round_f64_to_f32_upward:
-; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
-; CHECK-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
-; CHECK-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
-; CHECK-NEXT:    ; return to shader part epilog
+; SDAG-LABEL: v_fptrunc_round_f64_to_f32_upward:
+; SDAG:       ; %bb.0:
+; SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
+; SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX11-SDAG-LABEL: v_fptrunc_round_f64_to_f32_upward:
+; GFX11-SDAG:       ; %bb.0:
+; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
+; GFX11-SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX11-GISEL-LABEL: v_fptrunc_round_f64_to_f32_upward:
+; GFX11-GISEL:       ; %bb.0:
+; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
+; GFX11-GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-GISEL-NEXT:    ; return to shader part epilog
+;
+; GISEL-LABEL: v_fptrunc_round_f64_to_f32_upward:
+; GISEL:       ; %bb.0:
+; GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
+; GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: v_fptrunc_round_f64_to_f32_upward:
 ; GFX12:       ; %bb.0:
@@ -1841,12 +1923,35 @@ define amdgpu_gs float @v_fptrunc_round_f64_to_f32_upward(double %a) {
 }
 
 define amdgpu_gs float @v_fptrunc_round_f64_to_f32_downward(double %a) {
-; CHECK-LABEL: v_fptrunc_round_f64_to_f32_downward:
-; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 1
-; CHECK-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
-; CHECK-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
-; CHECK-NEXT:    ; return to shader part epilog
+; SDAG-LABEL: v_fptrunc_round_f64_to_f32_downward:
+; SDAG:       ; %bb.0:
+; SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 1
+; SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX11-SDAG-LABEL: v_fptrunc_round_f64_to_f32_downward:
+; GFX11-SDAG:       ; %bb.0:
+; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 1
+; GFX11-SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX11-GISEL-LABEL: v_fptrunc_round_f64_to_f32_downward:
+; GFX11-GISEL:       ; %bb.0:
+; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 1
+; GFX11-GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-GISEL-NEXT:    ; return to shader part epilog
+;
+; GISEL-LABEL: v_fptrunc_round_f64_to_f32_downward:
+; GISEL:       ; %bb.0:
+; GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 1
+; GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: v_fptrunc_round_f64_to_f32_downward:
 ; GFX12:       ; %bb.0:
@@ -1859,12 +1964,35 @@ define amdgpu_gs float @v_fptrunc_round_f64_to_f32_downward(double %a) {
 }
 
 define amdgpu_gs float @v_fptrunc_round_f64_to_f32_towardzero(double %a) {
-; CHECK-LABEL: v_fptrunc_round_f64_to_f32_towardzero:
-; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 3
-; CHECK-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
-; CHECK-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
-; CHECK-NEXT:    ; return to shader part epilog
+; SDAG-LABEL: v_fptrunc_round_f64_to_f32_towardzero:
+; SDAG:       ; %bb.0:
+; SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 3
+; SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
+; SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX11-SDAG-LABEL: v_fptrunc_round_f64_to_f32_towardzero:
+; GFX11-SDAG:       ; %bb.0:
+; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 3
+; GFX11-SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX11-GISEL-LABEL: v_fptrunc_round_f64_to_f32_towardzero:
+; GFX11-GISEL:       ; %bb.0:
+; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 3
+; GFX11-GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-GISEL-NEXT:    ; return to shader part epilog
+;
+; GISEL-LABEL: v_fptrunc_round_f64_to_f32_towardzero:
+; GISEL:       ; %bb.0:
+; GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 3
+; GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
+; GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
+; GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: v_fptrunc_round_f64_to_f32_towardzero:
 ; GFX12:       ; %bb.0:
@@ -1893,6 +2021,7 @@ define amdgpu_gs float @s_fptrunc_round_f64_to_f32_upward(double inreg %a) {
 ; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_fptrunc_round_f64_to_f32_upward:
@@ -1902,6 +2031,7 @@ define amdgpu_gs float @s_fptrunc_round_f64_to_f32_upward(double inreg %a) {
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: s_fptrunc_round_f64_to_f32_upward:
@@ -1942,6 +2072,7 @@ define amdgpu_gs float @s_fptrunc_round_f64_to_f32_downward(double inreg %a) {
 ; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_fptrunc_round_f64_to_f32_downward:
@@ -1951,6 +2082,7 @@ define amdgpu_gs float @s_fptrunc_round_f64_to_f32_downward(double inreg %a) {
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_cvt_f32_f64_e32 v0, v[0:1]
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 3, 1), 0
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: s_fptrunc_round_f64_to_f32_downward:
@@ -1973,3 +2105,5 @@ define amdgpu_gs float @s_fptrunc_round_f64_to_f32_downward(double inreg %a) {
   %res = call float @llvm.fptrunc.round.f32.f64(double %a, metadata !"round.downward")
   ret float %res
 }
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; CHECK: {{.*}}

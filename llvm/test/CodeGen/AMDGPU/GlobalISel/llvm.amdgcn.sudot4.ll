@@ -100,6 +100,7 @@ define amdgpu_ps i32 @test_llvm_amdgcn_sudot4_uu_s_s_s(i32 inreg %a, i32 inreg %
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1) ; encoding: [0x91,0x00,0x87,0xbf]
 ; GFX11-NEXT:    v_dot4_i32_iu8 v0, s0, s1, v0 ; encoding: [0x00,0x40,0x16,0xcc,0x00,0x02,0x00,0x1c]
 ; GFX11-NEXT:    v_readfirstlane_b32 s0, v0 ; encoding: [0x00,0x05,0x00,0x7e]
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0) ; encoding: [0x9f,0x0f,0x88,0xbf]
 ; GFX11-NEXT:    ; return to shader part epilog
 entry:
   %ret = call i32 @llvm.amdgcn.sudot4(i1 0, i32 %a, i1 0, i32 %b, i32 %c, i1 0)

@@ -1952,6 +1952,7 @@ void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
   }
   fixVALUPartialForwardingHazard(MI);
   fixVALUTransUseHazard(MI);
+  fixReturnToEpilogVALUHazards(MI);
   fixVALUTransCoexecutionHazards(MI);
   fixWMMAHazards(MI); // fall-through if co-execution is enabled.
   fixWMMACoexecutionHazards(MI);
@@ -2612,6 +2613,44 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
           TII.get(AMDGPU::S_WAITCNT_DEPCTR))
       .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
 
+  return true;
+}
+
+// The shader part after SI_RETURN_TO_EPILOG is compiled separately and assumes
+// no VALU writes are outstanding.
+bool GCNHazardRecognizer::fixReturnToEpilogVALUHazards(MachineInstr *MI) {
+  if (MI->getOpcode() != AMDGPU::SI_RETURN_TO_EPILOG)
+    return false;
+
+  if (!ST.hasVALUTransUseHazard() && !ST.hasVALUPartialForwardingHazard())
+    return false;
+
+  // va_vdst only tracks VGPR writes.
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  auto IsHazardFn = [this, &MRI](const MachineInstr &I) {
+    if (!SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/false))
+      return false;
+    return llvm::any_of(I.all_defs(), [&](const MachineOperand &Def) {
+      return TRI.isVGPR(MRI, Def.getReg());
+    });
+  };
+
+  // Instructions which cause va_vdst==0 expire the hazard.
+  auto IsExpiredFn = [](const MachineInstr &I, int) {
+    return SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I) ||
+           SIInstrInfo::isEXP(I) ||
+           (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
+            AMDGPU::DepCtr::decodeFieldVaVdst(
+                static_cast<unsigned>(I.getOperand(0).getImm())) == 0);
+  };
+
+  if (::getWaitStatesSince(IsHazardFn, MI, IsExpiredFn) ==
+      std::numeric_limits<int>::max())
+    return false;
+
+  BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
+          TII.get(AMDGPU::S_WAITCNT_DEPCTR))
+      .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
   return true;
 }
 

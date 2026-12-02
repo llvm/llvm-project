@@ -9,6 +9,7 @@ define amdgpu_cs float @test_cvt_f32_bf8_byte0(i32 %a) {
 ; GFX1170-LABEL: test_cvt_f32_bf8_byte0:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_cvt_f32_bf8_dpp v0, v0 quad_perm:[0,1,2,3] row_mask:0xf bank_mask:0xf bound_ctrl:1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_cvt_f32_bf8_byte0:
@@ -33,6 +34,7 @@ define amdgpu_cs float @test_cvt_f32_bf8_byte1(i32 %a) {
 ; GFX1170-LABEL: test_cvt_f32_bf8_byte1:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_cvt_f32_bf8_e64_dpp v0, v0 byte_sel:1 quad_perm:[0,1,2,3] row_mask:0xf bank_mask:0xf bound_ctrl:1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_cvt_f32_bf8_byte1:
@@ -57,6 +59,7 @@ define amdgpu_cs float @test_cvt_f32_bf8_byte2(i32 %a) {
 ; GFX1170-LABEL: test_cvt_f32_bf8_byte2:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_cvt_f32_bf8_e64_dpp v0, v0 byte_sel:2 quad_perm:[0,1,2,3] row_mask:0xf bank_mask:0xf bound_ctrl:1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_cvt_f32_bf8_byte2:
@@ -81,6 +84,7 @@ define amdgpu_cs float @test_cvt_f32_fp8_byte3(i32 %a) {
 ; GFX1170-LABEL: test_cvt_f32_fp8_byte3:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_cvt_f32_fp8_e64_dpp v0, v0 byte_sel:3 quad_perm:[0,1,2,3] row_mask:0xf bank_mask:0xf bound_ctrl:1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_cvt_f32_fp8_byte3:

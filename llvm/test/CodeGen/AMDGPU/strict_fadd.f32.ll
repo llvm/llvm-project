@@ -429,11 +429,13 @@ define amdgpu_ps float @s_constained_fadd_f32_fpexcept_strict(float inreg %x, fl
 ; GFX11-SDAG-LABEL: s_constained_fadd_f32_fpexcept_strict:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    v_add_f32_e64 v0, s0, s1
+; GFX11-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-GISEL-LABEL: s_constained_fadd_f32_fpexcept_strict:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    v_add_f32_e64 v0, s0, s1
+; GFX11-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: s_constained_fadd_f32_fpexcept_strict:
