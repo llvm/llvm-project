@@ -584,8 +584,12 @@ void NVPTX::FatBinary::ConstructJob(Compilation &C, const JobAction &JA,
     assert(!GpuArch.empty() &&
            "Device action expected to have associated a GPU architecture!");
 
+    // Read the PTX options from this GPU's own arguments, so that
+    // -Xarch_<arch> --[no-]offload-embed-virtual-arch applies to it only.
     if (II.getType() == types::TY_PP_Asm &&
-        !shouldIncludePTX(Args, GpuArch.ArchName))
+        !shouldIncludePTX(
+            C.getArgsForToolChain(&TC, GpuArch, A->getOffloadingDeviceKind()),
+            GpuArch.ArchName))
       continue;
     StringRef Kind = (II.getType() == types::TY_PP_Asm) ? "ptx" : "elf";
     CmdArgs.push_back(Args.MakeArgString(
