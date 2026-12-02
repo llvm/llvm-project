@@ -673,6 +673,16 @@ public:
                                   builder.getBoolTy());
       }
 
+      // Decrement of a bool-like value is not implemented yet.
+      // See https://github.com/llvm/llvm-project/issues/247673.
+      if (!isInc && valType->hasBooleanConversionSemantics()) {
+        cgf.cgm.errorNYI(e->getSourceRange(),
+                         "atomic decrement of a bool-like value");
+        // Return a well-typed value so that callers which store the result do
+        // not dereference a null mlir::Value after the diagnostic.
+        return builder.getFalse(loc);
+      }
+
       // Special case for atomic increment / decrement on integers, emit
       // atomicrmw instructions.  We skip this if we want to be doing overflow
       // checking, and fall into the slow path with the atomic cmpxchg loop.
@@ -1107,7 +1117,7 @@ public:
 
     // Handle conversions to bool first, they are special: comparisons against
     // 0.
-    if (dstType->isBooleanType())
+    if (dstType->hasBooleanConversionSemantics())
       return emitConversionToBool(src, srcType, cgf.getLoc(loc));
 
     mlir::Type mlirDstType = cgf.convertType(dstType);
@@ -2787,8 +2797,8 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
     // correct CIR conversion.
     mlir::Type middleTy = cgf.cgm.getDataLayout().getIntPtrType(destCIRTy);
     mlir::Value middleVal = builder.createCast(
-        subExpr->getType()->isBooleanType() ? cir::CastKind::bool_to_int
-                                            : cir::CastKind::integral,
+        mlir::isa<cir::BoolType>(src.getType()) ? cir::CastKind::bool_to_int
+                                                : cir::CastKind::integral,
         src, middleTy);
 
     if (cgf.cgm.getCodeGenOpts().StrictVTablePointers) {
@@ -3200,7 +3210,7 @@ mlir::Value CIRGenFunction::emitComplexToScalarConversion(mlir::Value src,
          "Invalid complex -> scalar conversion");
 
   QualType complexElemTy = srcTy->castAs<ComplexType>()->getElementType();
-  if (dstTy->isBooleanType()) {
+  if (dstTy->hasBooleanConversionSemantics()) {
     auto kind = complexElemTy->isFloatingType()
                     ? cir::CastKind::float_complex_to_bool
                     : cir::CastKind::int_complex_to_bool;

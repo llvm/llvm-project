@@ -2589,8 +2589,7 @@ bool Type::isArithmeticType() const {
 
 bool Type::hasBooleanConversionSemantics() const {
   if (const auto *ED = getAsEnumDecl())
-    return ED->isComplete() && ED->isFixed() &&
-           ED->getIntegerType()->isBooleanType();
+    return ED->isFixed() && ED->getIntegerType()->isBooleanType();
   return isBooleanType();
 }
 
