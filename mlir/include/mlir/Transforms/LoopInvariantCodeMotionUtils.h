@@ -73,7 +73,7 @@ size_t moveLoopInvariantCode(
 /// regions nested in the loop body, see
 /// `moveLoopInvariantCodeFromNestedRegions`.
 size_t moveLoopInvariantCode(LoopLikeOpInterface loopLike,
-                             AnalysisManager *actx = nullptr);
+                             AnalysisManager *am = nullptr);
 
 /// Move loop invariant code out of the control-flow regions nested in the body
 /// of a loop-like op, e.g., out of an `scf.if` that stays in the loop:
@@ -93,7 +93,7 @@ size_t moveLoopInvariantCode(LoopLikeOpInterface loopLike,
 ///
 /// Returns the number of operations moved.
 size_t moveLoopInvariantCodeFromNestedRegions(LoopLikeOpInterface loopLike,
-                                              AnalysisManager *actx = nullptr);
+                                              AnalysisManager *am = nullptr);
 
 /// Hoist loop-invariant tensor subsets (subset extraction and subset insertion
 /// ops) from loop-like ops. Extraction ops are moved before the loop. Insertion

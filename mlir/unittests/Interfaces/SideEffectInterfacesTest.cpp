@@ -141,9 +141,9 @@ TEST(Speculatability, ExternalModelWithoutAnalysis) {
   ModuleOp::attachInterface<RecursiveModel>(context);
   OwningOpRef<ModuleOp> module = ModuleOp::create(UnknownLoc::get(&context));
   ModuleAnalysisManager owner(*module);
-  AnalysisManager actx = owner;
+  AnalysisManager am = owner;
   auto iface = cast<ConditionallySpeculatable>(module->getOperation());
   EXPECT_EQ(iface.getSpeculatability(), Speculation::RecursivelySpeculatable);
-  EXPECT_EQ(iface.getSpeculatabilityWithAnalysis(&actx),
+  EXPECT_EQ(iface.getSpeculatabilityWithAnalysis(&am),
             Speculation::RecursivelySpeculatable);
 }

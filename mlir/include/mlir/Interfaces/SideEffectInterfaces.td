@@ -150,7 +150,7 @@ def ConditionallySpeculatable : OpInterface<"ConditionallySpeculatable"> {
         during a pass.
         The hook must treat a null analysis manager conservatively.
       }], "::mlir::Speculation::Speculatability", "getSpeculatabilityWithAnalysis",
-      (ins "::mlir::AnalysisManager *":$actx), [{}], [{
+      (ins "::mlir::AnalysisManager *":$am), [{}], [{
         if constexpr (ConcreteOp::template hasTrait<
                           ::mlir::ConditionallySpeculatable::Trait>())
           return $_op.getSpeculatability();
