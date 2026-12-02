@@ -679,7 +679,7 @@ Error printAssembledSnippet(const LLVMState &State,
 Expected<SmallString<0>> BenchmarkRunner::assembleSnippet(
     const BenchmarkCode &BC, const SnippetRepetitor &Repetitor,
     unsigned MinInstructions, unsigned LoopBodySize,
-    bool GenerateMemoryInstructions) const {
+    bool GenerateMemoryInstructions, bool WarmCaches) const {
   const std::vector<MCInst> &Instructions = BC.Key.Instructions;
   SmallString<0> Buffer;
   raw_svector_ostream OS(Buffer);
@@ -687,7 +687,7 @@ Expected<SmallString<0>> BenchmarkRunner::assembleSnippet(
           State.getExegesisTarget(), State.createTargetMachine(), BC.LiveIns,
           Repetitor.Repeat(Instructions, MinInstructions, LoopBodySize,
                            GenerateMemoryInstructions),
-          OS, BC.Key, GenerateMemoryInstructions)) {
+          OS, BC.Key, GenerateMemoryInstructions, WarmCaches)) {
     return std::move(E);
   }
   return Buffer;
@@ -696,7 +696,7 @@ Expected<SmallString<0>> BenchmarkRunner::assembleSnippet(
 Expected<BenchmarkRunner::RunnableConfiguration>
 BenchmarkRunner::getRunnableConfiguration(
     const BenchmarkCode &BC, unsigned MinInstructions, unsigned LoopBodySize,
-    const SnippetRepetitor &Repetitor) const {
+    const SnippetRepetitor &Repetitor, bool WarmCaches) const {
   RunnableConfiguration RC;
 
   Benchmark &BenchmarkResult = RC.BenchmarkResult;
@@ -720,9 +720,9 @@ BenchmarkRunner::getRunnableConfiguration(
   if (BenchmarkPhaseSelector > BenchmarkPhaseSelectorE::PrepareSnippet) {
     const int MinInstructionsForSnippet = 4 * Instructions.size();
     const int LoopBodySizeForSnippet = 2 * Instructions.size();
-    auto Snippet =
-        assembleSnippet(BC, Repetitor, MinInstructionsForSnippet,
-                        LoopBodySizeForSnippet, GenerateMemoryInstructions);
+    auto Snippet = assembleSnippet(BC, Repetitor, MinInstructionsForSnippet,
+                                   LoopBodySizeForSnippet,
+                                   GenerateMemoryInstructions, WarmCaches);
     if (Error E = Snippet.takeError())
       return std::move(E);
 
@@ -735,9 +735,10 @@ BenchmarkRunner::getRunnableConfiguration(
   // MinInstructions instructions.
   if (BenchmarkPhaseSelector >
       BenchmarkPhaseSelectorE::PrepareAndAssembleSnippet) {
-    auto Snippet =
-        assembleSnippet(BC, Repetitor, BenchmarkResult.MinInstructions,
-                        LoopBodySize, GenerateMemoryInstructions);
+    auto Snippet = assembleSnippet(BC, Repetitor,
+                                   BenchmarkResult.MinInstructions,
+                                   LoopBodySize, GenerateMemoryInstructions,
+                                   WarmCaches);
     if (Error E = Snippet.takeError())
       return std::move(E);
     RC.ObjectFile = getObjectFromBuffer(*Snippet);
