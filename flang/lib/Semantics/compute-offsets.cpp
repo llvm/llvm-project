@@ -498,9 +498,16 @@ std::size_t ComputeOffsetsHelper::DoSymbol(
     // position in a COMMON block or derived-type sequence. Record the current
     // offset so that LOC() and storage-association checks see the correct
     // address rather than always returning the block base (offset 0).
+    // The offset is still aligned for the type, as other compilers do.
+    std::size_t previousOffset{offset_};
+    if (std::size_t alignVal{newAlign.value_or(s.alignment)}) {
+      offset_ = Align(offset_, alignVal);
+      sizeOverflow_ |= IsTooBig(offset_);
+      alignment_ = std::max(alignment_, alignVal);
+    }
     symbol.set_size(0);
     symbol.set_offset(offset_);
-    return 0;
+    return offset_ - previousOffset;
   }
   std::size_t previousOffset{offset_};
   size_t alignVal{newAlign.value_or(s.alignment)};
