@@ -5307,12 +5307,12 @@ void DAGTypeLegalizer::ExpandIntRes_Shift(SDNode *N,
   }
 
   if (RTLIB::LibcallImpl LibcallImpl = DAG.getLibcalls().getLibcallImpl(LC)) {
+    const RTLIB::RuntimeLibcallsInfo &RTLCI =
+        DAG.getLibcalls().getRuntimeLibcallsInfo();
+    LLVMContext &Ctx = *DAG.getContext();
+    const Triple &TT = DAG.getTarget().getTargetTriple();
     FunctionType *FuncTy =
-        DAG.getLibcalls()
-            .getRuntimeLibcallsInfo()
-            .getFunctionTy(*DAG.getContext(), DAG.getTarget().getTargetTriple(),
-                           DAG.getDataLayout(), LibcallImpl)
-            .first;
+        RTLCI.getFunctionTy(Ctx, TT, DAG.getDataLayout(), LibcallImpl).first;
     EVT ShAmtTy = EVT::getEVT(FuncTy->getParamType(1));
     SDValue ShAmt = DAG.getZExtOrTrunc(N->getOperand(1), dl, ShAmtTy);
     SDValue Ops[2] = {N->getOperand(0), ShAmt};

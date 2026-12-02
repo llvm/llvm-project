@@ -266,12 +266,10 @@ entry:
 
 ; libgcc's __ashrti3 and friends read the shift amount from all of x2, so its
 ; upper half must be zero.
-define i128 @ashr128_amt_upper_bits(i128 %x, i64 %s) minsize optsize {
+define i128 @ashr128_amt_upper_bits(i128 %x, i64 %s) minsize optsize nounwind {
 ; CHECK-LABEL: ashr128_amt_upper_bits:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    .cfi_offset w30, -16
 ; CHECK-NEXT:    lsl x8, x2, #31
 ; CHECK-NEXT:    mov w9, #127 // =0x7f
 ; CHECK-NEXT:    udiv x8, x8, x9
@@ -325,12 +323,10 @@ define i128 @ashr128_amt_upper_bits(i128 %x, i64 %s) minsize optsize {
   ret i128 %r
 }
 
-define i128 @shl128_i32_amt(i128 %x, i32 %s) minsize optsize {
+define i128 @shl128_i32_amt(i128 %x, i32 %s) minsize optsize nounwind {
 ; CHECK-LABEL: shl128_i32_amt:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    .cfi_offset w30, -16
 ; CHECK-NEXT:    mov w2, w2
 ; CHECK-NEXT:    bl __ashlti3
 ; CHECK-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
@@ -368,12 +364,10 @@ define i128 @shl128_i32_amt(i128 %x, i32 %s) minsize optsize {
   ret i128 %r
 }
 
-define i128 @lshr128_trunc_amt(i128 %x, i64 %s) minsize optsize {
+define i128 @lshr128_trunc_amt(i128 %x, i64 %s) minsize optsize nounwind {
 ; CHECK-LABEL: lshr128_trunc_amt:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    str x30, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    .cfi_offset w30, -16
 ; CHECK-NEXT:    and x2, x2, #0x7f
 ; CHECK-NEXT:    bl __lshrti3
 ; CHECK-NEXT:    ldr x30, [sp], #16 // 8-byte Folded Reload
