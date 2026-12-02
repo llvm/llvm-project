@@ -1113,40 +1113,48 @@ multiclass LibmLibcallImpls<string libcall_basename = !toupper(NAME),
 }
 
 // AArch64 calls
+defvar SMCompatible = StringFnAttr<"aarch64_pstate_sm_compatible">;
+defvar SCFnAttrs = !listconcat([]<Attr>, CommonFnAttrs, [SMCompatible]);
+
 def SC_MEMCPY : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
-  let FnAttrs = CommonFnAttrs;
+  let FnAttrs = SCFnAttrs;
   let Memory = ArgMemOnly;
   let ParamAttrs = [[NoAlias, Returned, WriteOnly], [NoAlias, ReadOnly]];
 }
 
 def SC_MEMMOVE : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT]> {
-  let FnAttrs = CommonFnAttrs;
+  let FnAttrs = SCFnAttrs;
   let Memory = ArgMemOnly;
   let ParamAttrs = [[Returned, WriteOnly], [ReadOnly]];
 }
 
 def SC_MEMSET : RuntimeLibcall<Ptr, [Ptr, Int, SizeT]> {
-  let FnAttrs = CommonFnAttrs;
+  let FnAttrs = SCFnAttrs;
   let Memory = ArgMemWriteOnly;
   let ParamAttrs = [[Returned, WriteOnly]];
 }
 
 def SC_MEMCHR : RuntimeLibcall<Ptr, [Ptr, Int, SizeT]> {
-  let FnAttrs = CommonFnAttrs;
+  let FnAttrs = SCFnAttrs;
   let Memory = ArgMemReadOnly;
   let ParamAttrs = [[ReadOnly]];
 }
 
 // AArch64 SME ABI calls
+class SMEABILibcall<FuncArgType RetType, list<FuncArgType> ArgTypes = []>
+    : RuntimeLibcall<RetType, ArgTypes> {
+  let FnAttrs = [NoUnwind, SMCompatible];
+}
+
 def SMEState : StructFuncArgType<[UInt64, UInt64]>;
-def SMEABI_SME_STATE : NoUnwindLibcall<SMEState>;
-def SMEABI_TPIDR2_SAVE : NoUnwindLibcall<Void>;
-def SMEABI_ZA_DISABLE : NoUnwindLibcall<Void>;
-def SMEABI_TPIDR2_RESTORE : NoUnwindLibcall<Void, [Ptr]>;
-def SMEABI_GET_CURRENT_VG : NoUnwindLibcall<UInt64>;
-def SMEABI_SME_STATE_SIZE : NoUnwindLibcall<UInt64>;
-def SMEABI_SME_SAVE : NoUnwindLibcall<Void, [Ptr]>;
-def SMEABI_SME_RESTORE : NoUnwindLibcall<Void, [Ptr]>;
+def SMEABI_SME_STATE : SMEABILibcall<SMEState>;
+def SMEABI_TPIDR2_SAVE : SMEABILibcall<Void>;
+def SMEABI_ZA_DISABLE : SMEABILibcall<Void>;
+def SMEABI_TPIDR2_RESTORE : SMEABILibcall<Void, [Ptr]>;
+def SMEABI_GET_CURRENT_VG : SMEABILibcall<UInt64>;
+def SMEABI_SME_STATE_SIZE : SMEABILibcall<UInt64>;
+def SMEABI_SME_SAVE : SMEABILibcall<Void, [Ptr]>;
+def SMEABI_SME_RESTORE : SMEABILibcall<Void, [Ptr]>;
 
 // ARM EABI calls
 // The AEABI memory functions (RTABI section 5.3.4) return void, and
@@ -1186,32 +1194,37 @@ def HEXAGON_VOLATILE_MEMCPY : RuntimeLibcall<Void, [Ptr, Ptr, UInt]>;
 def MEMCPY_ALIGN_4 : VoidMemCpyLibcall<4>;
 
 // Objective-C calls
-def OBJC_AUTORELEASE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_AUTORELEASEPOOLPOP : RuntimeLibcall<Void, [Ptr]>;
-def OBJC_AUTORELEASEPOOLPUSH : RuntimeLibcall<Ptr, []>;
-def OBJC_AUTORELEASERETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_COPYWEAK : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def OBJC_DESTROYWEAK : RuntimeLibcall<Void, [Ptr]>;
-def OBJC_INITWEAK : RuntimeLibcall<Ptr, [Ptr, Ptr]>;
-def OBJC_LOADWEAK : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_LOADWEAKRETAINED : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_MOVEWEAK : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def OBJC_RELEASE : RuntimeLibcall<Void, [Ptr]>;
-def OBJC_RETAIN : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINAUTORELEASE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINAUTORELEASERETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINAUTORELEASEDRETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_CLAIMAUTORELEASEDRETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINBLOCK : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_STORESTRONG : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def OBJC_STOREWEAK : RuntimeLibcall<Ptr, [Ptr, Ptr]>;
-def OBJC_UNSAFECLAIMAUTORELEASEDRETURNVALUE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAINEDOBJECT : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_UNRETAINEDOBJECT : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_UNRETAINEDPOINTER : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_RETAIN_AUTORELEASE : RuntimeLibcall<Ptr, [Ptr]>;
-def OBJC_SYNC_ENTER : RuntimeLibcall<Int, [Ptr]>;
-def OBJC_SYNC_EXIT : RuntimeLibcall<Int, [Ptr]>;
+class ObjCReturnedLibcall : RuntimeLibcall<Ptr, [Ptr]> {
+  let FnAttrs = [NoUnwind];
+  let ParamAttrs = [[Returned]];
+}
+
+def OBJC_AUTORELEASE : ObjCReturnedLibcall;
+def OBJC_AUTORELEASEPOOLPOP : NoUnwindLibcall<Void, [Ptr]>;
+def OBJC_AUTORELEASEPOOLPUSH : NoUnwindLibcall<Ptr>;
+def OBJC_AUTORELEASERETURNVALUE : ObjCReturnedLibcall;
+def OBJC_COPYWEAK : NoUnwindLibcall<Void, [Ptr, Ptr]>;
+def OBJC_DESTROYWEAK : NoUnwindLibcall<Void, [Ptr]>;
+def OBJC_INITWEAK : NoUnwindLibcall<Ptr, [Ptr, Ptr]>;
+def OBJC_LOADWEAK : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_LOADWEAKRETAINED : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_MOVEWEAK : NoUnwindLibcall<Void, [Ptr, Ptr]>;
+def OBJC_RELEASE : NoUnwindLibcall<Void, [Ptr]>;
+def OBJC_RETAIN : ObjCReturnedLibcall;
+def OBJC_RETAINAUTORELEASE : ObjCReturnedLibcall;
+def OBJC_RETAINAUTORELEASERETURNVALUE : ObjCReturnedLibcall;
+def OBJC_RETAINAUTORELEASEDRETURNVALUE : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_CLAIMAUTORELEASEDRETURNVALUE : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_RETAINBLOCK : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_STORESTRONG : NoUnwindLibcall<Void, [Ptr, Ptr]>;
+def OBJC_STOREWEAK : NoUnwindLibcall<Ptr, [Ptr, Ptr]>;
+def OBJC_UNSAFECLAIMAUTORELEASEDRETURNVALUE : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_RETAINEDOBJECT : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_UNRETAINEDOBJECT : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_UNRETAINEDPOINTER : NoUnwindLibcall<Ptr, [Ptr]>;
+def OBJC_RETAIN_AUTORELEASE : ObjCReturnedLibcall;
+def OBJC_SYNC_ENTER : NoUnwindLibcall<Int, [Ptr]>;
+def OBJC_SYNC_EXIT : NoUnwindLibcall<Int, [Ptr]>;
 
 class PrintfLibcall : RuntimeLibcall<Int, [Ptr, Ellip]> {
   let FnAttrs = [NoFree, NoUnwind];
@@ -1230,6 +1243,25 @@ class FPrintfLibcall : RuntimeLibcall<Int, [Ptr, Ptr, Ellip]> {
   let FnAttrs = [NoFree, NoUnwind];
   let RetAttrs = [NoUndef];
   let ParamAttrs = [[CapturesNone, NoUndef], [CapturesNone, NoUndef, ReadOnly]];
+}
+
+class OperatorNewLibcall<list<FuncArgType> ArgTypes>
+    : RuntimeLibcall<Ptr, ArgTypes> {
+  defvar NoThrow = !not(!empty(!filter(Ty, ArgTypes, !eq(Ty, Ptr))));
+  let FnAttrs = !listconcat(!if(NoThrow, [NoUnwind], []<Attr>),
+                            [AllocSizeAttr<0>]);
+  let RetAttrs = !if(NoThrow, [NoUndef], [NonNull, NoUndef]);
+  let ParamAttrs = !foreach(Ty, ArgTypes,
+                            !if(!eq(Ty, Ptr), [NonNull, NoUndef], [NoUndef]));
+}
+
+class OperatorDeleteLibcall<list<FuncArgType> ArgTypes>
+    : RuntimeLibcall<Void, ArgTypes> {
+  let FnAttrs = [NoUnwind];
+  let ParamAttrs = !listconcat(
+      [[NoUndef]], !foreach(I, !range(1, !size(ArgTypes)),
+                            !if(!eq(ArgTypes[I], Ptr), [NonNull, NoUndef],
+                                [NoUndef])));
 }
 
 def ABORT : RuntimeLibcall<Void, []> {
@@ -1773,26 +1805,26 @@ def MKTIME : RuntimeLibcall<IntPlus, [Ptr]> {
   let ParamAttrs = [[CapturesNone, NoUndef]];
 }
 
-def MSVC_DELETE_ARRAY_PTR32 : RuntimeLibcall<Void, [Ptr]>;
-def MSVC_DELETE_ARRAY_PTR32_INT : RuntimeLibcall<Void, [Ptr, UInt]>;
-def MSVC_DELETE_ARRAY_PTR32_NOTHROW : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def MSVC_DELETE_ARRAY_PTR64 : RuntimeLibcall<Void, [Ptr]>;
-def MSVC_DELETE_ARRAY_PTR64_LONGLONG : RuntimeLibcall<Void, [Ptr, ULLong]>;
-def MSVC_DELETE_ARRAY_PTR64_NOTHROW : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def MSVC_DELETE_PTR32 : RuntimeLibcall<Void, [Ptr]>;
-def MSVC_DELETE_PTR32_INT : RuntimeLibcall<Void, [Ptr, UInt]>;
-def MSVC_DELETE_PTR32_NOTHROW : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def MSVC_DELETE_PTR64 : RuntimeLibcall<Void, [Ptr]>;
-def MSVC_DELETE_PTR64_LONGLONG : RuntimeLibcall<Void, [Ptr, ULLong]>;
-def MSVC_DELETE_PTR64_NOTHROW : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def MSVC_NEW_ARRAY_INT : RuntimeLibcall<Ptr, [UInt]>;
-def MSVC_NEW_ARRAY_INT_NOTHROW : RuntimeLibcall<Ptr, [UInt, Ptr]>;
-def MSVC_NEW_ARRAY_LONGLONG : RuntimeLibcall<Ptr, [ULLong]>;
-def MSVC_NEW_ARRAY_LONGLONG_NOTHROW : RuntimeLibcall<Ptr, [ULLong, Ptr]>;
-def MSVC_NEW_INT : RuntimeLibcall<Ptr, [UInt]>;
-def MSVC_NEW_INT_NOTHROW : RuntimeLibcall<Ptr, [UInt, Ptr]>;
-def MSVC_NEW_LONGLONG : RuntimeLibcall<Ptr, [ULLong]>;
-def MSVC_NEW_LONGLONG_NOTHROW : RuntimeLibcall<Ptr, [ULLong, Ptr]>;
+def MSVC_DELETE_ARRAY_PTR32 : OperatorDeleteLibcall<[Ptr]>;
+def MSVC_DELETE_ARRAY_PTR32_INT : OperatorDeleteLibcall<[Ptr, UInt]>;
+def MSVC_DELETE_ARRAY_PTR32_NOTHROW : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def MSVC_DELETE_ARRAY_PTR64 : OperatorDeleteLibcall<[Ptr]>;
+def MSVC_DELETE_ARRAY_PTR64_LONGLONG : OperatorDeleteLibcall<[Ptr, ULLong]>;
+def MSVC_DELETE_ARRAY_PTR64_NOTHROW : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def MSVC_DELETE_PTR32 : OperatorDeleteLibcall<[Ptr]>;
+def MSVC_DELETE_PTR32_INT : OperatorDeleteLibcall<[Ptr, UInt]>;
+def MSVC_DELETE_PTR32_NOTHROW : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def MSVC_DELETE_PTR64 : OperatorDeleteLibcall<[Ptr]>;
+def MSVC_DELETE_PTR64_LONGLONG : OperatorDeleteLibcall<[Ptr, ULLong]>;
+def MSVC_DELETE_PTR64_NOTHROW : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def MSVC_NEW_ARRAY_INT : OperatorNewLibcall<[UInt]>;
+def MSVC_NEW_ARRAY_INT_NOTHROW : OperatorNewLibcall<[UInt, Ptr]>;
+def MSVC_NEW_ARRAY_LONGLONG : OperatorNewLibcall<[ULLong]>;
+def MSVC_NEW_ARRAY_LONGLONG_NOTHROW : OperatorNewLibcall<[ULLong, Ptr]>;
+def MSVC_NEW_INT : OperatorNewLibcall<[UInt]>;
+def MSVC_NEW_INT_NOTHROW : OperatorNewLibcall<[UInt, Ptr]>;
+def MSVC_NEW_LONGLONG : OperatorNewLibcall<[ULLong]>;
+def MSVC_NEW_LONGLONG_NOTHROW : OperatorNewLibcall<[ULLong, Ptr]>;
 def NTOHL : PureLibcall<UInt32, [UInt32]>;
 def NTOHS : PureLibcall<UInt16, [UInt16]>;
 def OPEN : RuntimeLibcall<Int, [Ptr, Int, Ellip]> {
@@ -1970,11 +2002,18 @@ def SETVBUF : RuntimeLibcall<Int, [Ptr, Ptr, Int, SizeT]> {
 
 def SIPRINTF : SPrintfLibcall;
 def SizedPtr : StructFuncArgType<[Ptr, SizeT]>;
-def SIZE_RETURNING_NEW : RuntimeLibcall<SizedPtr, [SizeT]>;
-def SIZE_RETURNING_NEW_ALIGNED : RuntimeLibcall<SizedPtr, [SizeT, AlignValT]>;
+
+class SizeReturningNewLibcall<list<FuncArgType> ArgTypes>
+    : RuntimeLibcall<SizedPtr, ArgTypes> {
+  let RetAttrs = [NoUndef];
+  let ParamAttrs = !listsplat([NoUndef], !size(ArgTypes));
+}
+
+def SIZE_RETURNING_NEW : SizeReturningNewLibcall<[SizeT]>;
+def SIZE_RETURNING_NEW_ALIGNED : SizeReturningNewLibcall<[SizeT, AlignValT]>;
 def SIZE_RETURNING_NEW_ALIGNED_HOT_COLD
-    : RuntimeLibcall<SizedPtr, [SizeT, AlignValT, UInt8]>;
-def SIZE_RETURNING_NEW_HOT_COLD : RuntimeLibcall<SizedPtr, [SizeT, UInt8]>;
+    : SizeReturningNewLibcall<[SizeT, AlignValT, UInt8]>;
+def SIZE_RETURNING_NEW_HOT_COLD : SizeReturningNewLibcall<[SizeT, UInt8]>;
 def SMALL_FPRINTF : FPrintfLibcall;
 def SMALL_PRINTF : PrintfLibcall;
 def SMALL_SPRINTF : SPrintfLibcall;
@@ -2399,46 +2438,56 @@ def WRITE : RuntimeLibcall<SSizeT, [Int, Ptr, SizeT]> {
   let ParamAttrs = [[NoUndef], [CapturesNone, NoUndef, ReadOnly], [NoUndef]];
 }
 
-def ZDAPV : RuntimeLibcall<Void, [Ptr]>;
-def ZDAPVJ : RuntimeLibcall<Void, [Ptr, UInt]>;
-def ZDAPVJST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, UInt, AlignValT]>;
-def ZDAPVM : RuntimeLibcall<Void, [Ptr, ULong]>;
-def ZDAPVMST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, ULong, AlignValT]>;
-def ZDAPVRKST9NOTHROW_T : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def ZDAPVST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, AlignValT]>;
-def ZDAPVST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Void, [Ptr, AlignValT, Ptr]>;
-def ZDLPV : RuntimeLibcall<Void, [Ptr]>;
-def ZDLPVJ : RuntimeLibcall<Void, [Ptr, UInt]>;
-def ZDLPVJST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, UInt, AlignValT]>;
-def ZDLPVM : RuntimeLibcall<Void, [Ptr, ULong]>;
-def ZDLPVMST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, ULong, AlignValT]>;
-def ZDLPVRKST9NOTHROW_T : RuntimeLibcall<Void, [Ptr, Ptr]>;
-def ZDLPVST11ALIGN_VAL_T : RuntimeLibcall<Void, [Ptr, AlignValT]>;
-def ZDLPVST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Void, [Ptr, AlignValT, Ptr]>;
-def ZNAJ : RuntimeLibcall<Ptr, [UInt]>;
-def ZNAJRKST9NOTHROW_T : RuntimeLibcall<Ptr, [UInt, Ptr]>;
-def ZNAJST11ALIGN_VAL_T : RuntimeLibcall<Ptr, [UInt, AlignValT]>;
-def ZNAJST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Ptr, [UInt, AlignValT, Ptr]>;
-def ZNAM : RuntimeLibcall<Ptr, [ULong]>;
-def ZNAM12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, UInt8]>;
-def ZNAMRKST9NOTHROW_T : RuntimeLibcall<Ptr, [ULong, Ptr]>;
-def ZNAMRKST9NOTHROW_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, Ptr, UInt8]>;
-def ZNAMST11ALIGN_VAL_T : RuntimeLibcall<Ptr, [ULong, AlignValT]>;
-def ZNAMST11ALIGN_VAL_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, AlignValT, UInt8]>;
-def ZNAMST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Ptr, [ULong, AlignValT, Ptr]>;
-def ZNAMST11ALIGN_VAL_TRKST9NOTHROW_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, AlignValT, Ptr, UInt8]>;
-def ZNWJ : RuntimeLibcall<Ptr, [UInt]>;
-def ZNWJRKST9NOTHROW_T : RuntimeLibcall<Ptr, [UInt, Ptr]>;
-def ZNWJST11ALIGN_VAL_T : RuntimeLibcall<Ptr, [UInt, AlignValT]>;
-def ZNWJST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Ptr, [UInt, AlignValT, Ptr]>;
-def ZNWM : RuntimeLibcall<Ptr, [ULong]>;
-def ZNWM12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, UInt8]>;
-def ZNWMRKST9NOTHROW_T : RuntimeLibcall<Ptr, [ULong, Ptr]>;
-def ZNWMRKST9NOTHROW_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, Ptr, UInt8]>;
-def ZNWMST11ALIGN_VAL_T : RuntimeLibcall<Ptr, [ULong, AlignValT]>;
-def ZNWMST11ALIGN_VAL_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, AlignValT, UInt8]>;
-def ZNWMST11ALIGN_VAL_TRKST9NOTHROW_T : RuntimeLibcall<Ptr, [ULong, AlignValT, Ptr]>;
-def ZNWMST11ALIGN_VAL_TRKST9NOTHROW_T12__HOT_COLD_T : RuntimeLibcall<Ptr, [ULong, AlignValT, Ptr, UInt8]>;
+def ZDAPV : OperatorDeleteLibcall<[Ptr]>;
+def ZDAPVJ : OperatorDeleteLibcall<[Ptr, UInt]>;
+def ZDAPVJST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, UInt, AlignValT]>;
+def ZDAPVM : OperatorDeleteLibcall<[Ptr, ULong]>;
+def ZDAPVMST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, ULong, AlignValT]>;
+def ZDAPVRKST9NOTHROW_T : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def ZDAPVST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, AlignValT]>;
+def ZDAPVST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorDeleteLibcall<[Ptr, AlignValT, Ptr]>;
+def ZDLPV : OperatorDeleteLibcall<[Ptr]>;
+def ZDLPVJ : OperatorDeleteLibcall<[Ptr, UInt]>;
+def ZDLPVJST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, UInt, AlignValT]>;
+def ZDLPVM : OperatorDeleteLibcall<[Ptr, ULong]>;
+def ZDLPVMST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, ULong, AlignValT]>;
+def ZDLPVRKST9NOTHROW_T : OperatorDeleteLibcall<[Ptr, Ptr]>;
+def ZDLPVST11ALIGN_VAL_T : OperatorDeleteLibcall<[Ptr, AlignValT]>;
+def ZDLPVST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorDeleteLibcall<[Ptr, AlignValT, Ptr]>;
+def ZNAJ : OperatorNewLibcall<[UInt]>;
+def ZNAJRKST9NOTHROW_T : OperatorNewLibcall<[UInt, Ptr]>;
+def ZNAJST11ALIGN_VAL_T : OperatorNewLibcall<[UInt, AlignValT]>;
+def ZNAJST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorNewLibcall<[UInt, AlignValT, Ptr]>;
+def ZNAM : OperatorNewLibcall<[ULong]>;
+def ZNAM12__HOT_COLD_T : OperatorNewLibcall<[ULong, UInt8]>;
+def ZNAMRKST9NOTHROW_T : OperatorNewLibcall<[ULong, Ptr]>;
+def ZNAMRKST9NOTHROW_T12__HOT_COLD_T : OperatorNewLibcall<[ULong, Ptr, UInt8]>;
+def ZNAMST11ALIGN_VAL_T : OperatorNewLibcall<[ULong, AlignValT]>;
+def ZNAMST11ALIGN_VAL_T12__HOT_COLD_T
+    : OperatorNewLibcall<[ULong, AlignValT, UInt8]>;
+def ZNAMST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorNewLibcall<[ULong, AlignValT, Ptr]>;
+def ZNAMST11ALIGN_VAL_TRKST9NOTHROW_T12__HOT_COLD_T
+    : OperatorNewLibcall<[ULong, AlignValT, Ptr, UInt8]>;
+def ZNWJ : OperatorNewLibcall<[UInt]>;
+def ZNWJRKST9NOTHROW_T : OperatorNewLibcall<[UInt, Ptr]>;
+def ZNWJST11ALIGN_VAL_T : OperatorNewLibcall<[UInt, AlignValT]>;
+def ZNWJST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorNewLibcall<[UInt, AlignValT, Ptr]>;
+def ZNWM : OperatorNewLibcall<[ULong]>;
+def ZNWM12__HOT_COLD_T : OperatorNewLibcall<[ULong, UInt8]>;
+def ZNWMRKST9NOTHROW_T : OperatorNewLibcall<[ULong, Ptr]>;
+def ZNWMRKST9NOTHROW_T12__HOT_COLD_T : OperatorNewLibcall<[ULong, Ptr, UInt8]>;
+def ZNWMST11ALIGN_VAL_T : OperatorNewLibcall<[ULong, AlignValT]>;
+def ZNWMST11ALIGN_VAL_T12__HOT_COLD_T
+    : OperatorNewLibcall<[ULong, AlignValT, UInt8]>;
+def ZNWMST11ALIGN_VAL_TRKST9NOTHROW_T
+    : OperatorNewLibcall<[ULong, AlignValT, Ptr]>;
+def ZNWMST11ALIGN_VAL_TRKST9NOTHROW_T12__HOT_COLD_T
+    : OperatorNewLibcall<[ULong, AlignValT, Ptr, UInt8]>;
 def KMPC_ALLOC_SHARED : RuntimeLibcall<Ptr, [SizeT]> {
   let FnAttrs = [NoUnwind, NoSync,
                  AllocKindAttr<"AllocFnKind::Alloc | AllocFnKind::Uninitialized">,
