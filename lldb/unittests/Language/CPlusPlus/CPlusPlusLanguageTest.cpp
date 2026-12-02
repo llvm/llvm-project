@@ -283,6 +283,176 @@ TEST(CPlusPlusLanguage, InvalidMethodNameParsing) {
   }
 }
 
+TEST(CPlusPlusLanguage, AbiContainsPath) {
+  using Match = std::initializer_list<llvm::StringRef>;
+  using NoMatch = std::initializer_list<llvm::StringRef>;
+
+  struct TestCase {
+    std::string input;
+    Match matches;
+    NoMatch no_matches;
+  };
+
+  // NOTE: Constraints to avoid testing/matching unreachable states:
+  // (see specification for more information
+  // https://clang.llvm.org/docs/ItaniumMangleAbiTags.html)
+  // - ABI tags must appear in a specific order: func[abi:TAG1][abi:TAG2] is
+  //   valid, but func[abi:TAG2][abi:TAG1] is not.
+  // - Invalid functions are filtered during module lookup and not set here.
+
+  const std::initializer_list<TestCase> test_cases = {
+      // function with abi_tag
+      TestCase{"func[abi:TAG1][abi:TAG2]()",
+               Match{"func", "func[abi:TAG1]", "func[abi:TAG2]"},
+               NoMatch{"func[abi:WRONG_TAG]"}},
+      TestCase{"Foo::Bar::baz::func(Ball[abi:CTX_TAG]::Val )",
+               Match{"func", "baz::func", "Bar::baz::func"},
+               NoMatch{"baz", "baz::fun"}},
+      TestCase{"second::first::func[abi:FUNC_TAG]()",
+               Match{"func", "func[abi:FUNC_TAG]", "first::func",
+                     "first::func[abi:FUNC_TAG]"},
+               NoMatch{"func[abi:WRONG_TAG]", "funcc[abi:FUNC_TAG]",
+                       "fun[abi:FUNC_TAG]", "func[abi:FUNC_TA]",
+                       "func[abi:UNC_TAG]", "func[abi::FUNC_TAG]",
+                       "second::func"}},
+      // function with abi_tag and template
+      TestCase{"ns::Animal func[abi:FUNC_TAG]<ns::Animal>()",
+               Match{
+                   "func<ns::Animal>",
+                   "func[abi:FUNC_TAG]",
+                   "func[abi:FUNC_TAG]<ns::Animal>",
+                   "func",
+               },
+               NoMatch{"nn::func<ns::Plane>"}},
+      TestCase{"Ball[abi:STRUCT_TAG]<int> "
+               "first::func[abi:FUNC_TAG]<Ball[abi:STRUCT_TAG]<int>>()",
+               Match{"func", "func[abi:FUNC_TAG]", "first::func"},
+               NoMatch{"func[abi:STRUCT_TAG]"}},
+      // first context with abi_tag
+      TestCase{"second::first[abi:CTX_TAG]::func()",
+               Match{"func", "first::func", "first[abi:CTX_TAG]::func"},
+               NoMatch{"first[abi:CTX_TAG]", "first[abi:WRONG_CTX_TAG]::func",
+                       "first::func[abi:WRONG_FUNC_TAG]",
+                       "first:func[abi:CTX_TAG]", "second::func"}},
+      // templated context
+      TestCase{"second::first[abi:CTX_TAG]<SomeClass>::func[abi:FUNC_TAG]()",
+               Match{"first::func", "first[abi:CTX_TAG]::func",
+                     "first::func[abi:FUNC_TAG]", "first<SomeClass>::func",
+                     "first[abi:CTX_TAG]<SomeClass>::func",
+                     "first[abi:CTX_TAG]<SomeClass>::func[abi:FUNC_TAG]",
+                     "second::first::func"},
+               NoMatch{"first::func[abi:CTX_TAG]", "first[abi:FUNC_TAG]::func",
+                       "first::func<SomeClass>",
+                       "second[abi:CTX_TAG]::first::func"}},
+      // `::` inside of template arguments doesn't start a scope
+      TestCase{"ns::Class<A::B>::func()",
+               Match{"func", "Class::func", "ns::Class::func",
+                     "Class<A::B>::func"},
+               NoMatch{"B::func", "A::B::func", "s::Class::func"}},
+      // The angle brackets of operator names are not template brackets.
+      TestCase{"Foo::operator<(int)::Local::func()",
+               Match{"func", "Local::func", "operator<(int)::Local::func",
+                     "Foo::operator<(int)::Local::func"},
+               NoMatch{"Other::func", "operator>(int)::Local::func"}},
+      TestCase{"Foo::operator>(int)::Local::func()",
+               Match{"func", "Local::func", "operator>(int)::Local::func",
+                     "Foo::operator>(int)::Local::func"},
+               NoMatch{"Other::func", "operator<(int)::Local::func"}},
+      TestCase{"Foo::operator<<(int)::Local::func()",
+               Match{"Local::func", "operator<<(int)::Local::func"},
+               NoMatch{"operator<(int)::Local::func"}},
+      TestCase{"Foo::operator>>(int)::Local::func()",
+               Match{"Local::func", "operator>>(int)::Local::func"},
+               NoMatch{"operator>(int)::Local::func"}},
+      TestCase{"Foo::operator->()::Local::func()",
+               Match{"Local::func", "operator->()::Local::func"},
+               NoMatch{"operator>()::Local::func"}},
+      TestCase{"Foo::operator<=>(Foo const&)::Local::func()",
+               Match{"Local::func", "operator<=>(Foo const&)::Local::func"},
+               NoMatch{"operator<(Foo const&)::Local::func"}},
+      // Names as the demangler prints them: an operator and its template
+      // arguments are not separated, `operator<<ns::X>` is `operator<` with the
+      // argument `ns::X`.
+      TestCase{"bool A::operator<<double>(double) const",
+               Match{"operator<", "A::operator<", "operator<<double>"},
+               NoMatch{"operator<<", "operator<=", "operator<=>", "operator>"}},
+      TestCase{"bool A::operator<<ns::X>(ns::X) const",
+               Match{"operator<", "operator<<ns::X>"},
+               NoMatch{"operator<<", "operator<<ns::Y>"}},
+      TestCase{"void A::operator<<<ns::X>(ns::X) const",
+               Match{"operator<<", "operator<<<ns::X>"},
+               NoMatch{"operator<", "operator<=", "operator<<<ns::Y>"}},
+      TestCase{"bool A::operator<=<ns::X>(ns::X) const",
+               Match{"operator<="},
+               NoMatch{"operator<", "operator<<", "operator<=>"}},
+      TestCase{"int A::operator<=><ns::X>(ns::X) const",
+               Match{"operator<=>"}, NoMatch{"operator<", "operator<="}},
+      TestCase{"bool A::operator><ns::X>(ns::X) const",
+               Match{"operator>"},
+               NoMatch{"operator>>", "operator>=", "operator->", "operator<"}},
+      TestCase{"void A::operator>><ns::X>(ns::X) const",
+               Match{"operator>>", "A::operator>>"}, NoMatch{"operator>"}},
+      TestCase{"int A::operator->*<ns::X>(ns::X) const",
+               Match{"operator->*"}, NoMatch{"operator->", "operator>"}},
+      TestCase{"void A::operator()<ns::X>(ns::X) const",
+               Match{"operator()"}, NoMatch{"operator<", "operator>"}},
+      // A local class in such an operator. The `::` of the template argument
+      // is not a scope separator.
+      TestCase{"bool A::operator<<ns::X>(ns::X) const::Local::func()",
+               Match{"func", "Local::func"},
+               NoMatch{"Other::func", "X::Local::func"}},
+      TestCase{"void A::operator<<<ns::X>(ns::X) const::Local::func()",
+               Match{"func", "Local::func"}, NoMatch{"X::Local::func"}},
+      TestCase{"bool A::operator><ns::X>(ns::X) const::Local::func()",
+               Match{"func", "Local::func"}, NoMatch{"X::Local::func"}},
+      TestCase{"void A::operator>><ns::X>(ns::X) const::Local::func()",
+               Match{"func", "Local::func"}, NoMatch{"X::Local::func"}},
+      // multiple abi tag
+      TestCase{"func[abi:TAG1][abi:TAG2]()",
+               Match{"func", "func[abi:TAG1]", "func[abi:TAG2]"},
+               NoMatch{"func[abi:WRONG_TAG]"}},
+      // multiple two context twice with abi_tag
+      TestCase{"first[abi:CTX_TAG1][abi:CTX_TAG2]::func[abi:FUNC_TAG]::first::"
+               "func(int)",
+               Match{"first::func", "func", "first::func::first::func"},
+               NoMatch{"first[abi:CTX_TAG1]", "func[abi:FUNC_TAG]",
+                       "func::first", "first::func::first"}},
+      // operator overload
+      TestCase{"Ball[abi:CTX_TAG]<int>::operator<[abi:OPERATOR]<int>(int)",
+               Match{"operator<", "operator<[abi:OPERATOR]", "Ball::operator<"},
+               NoMatch{"operator<<", "Ball::operator<<"}},
+      TestCase{
+          "Ball[abi:CTX_TAG]<int>::operator[][abi:OPERATOR]<int>(int)",
+          Match{"Ball[abi:CTX_TAG]::operator[][abi:OPERATOR]", "operator[]",
+                "Ball::operator[]", "Ball::operator[][abi:OPERATOR]",
+                "Ball[abi:CTX_TAG]::operator[]"},
+          NoMatch{"operator_", "operator>>", "Ball[abi:OPERATOR]::operator[]"}},
+      TestCase{"Ball[abi:CTX_TAG]<int>::operator<<[abi:OPERATOR]<int>(int)",
+               Match{"Ball::operator<<<int>", "operator<<",
+                     "operator<<[abi:OPERATOR]", "operator<<<int>",
+                     "Ball[abi:CTX_TAG]<int>::operator<<[abi:OPERATOR]<int>"},
+               NoMatch{"operator<", "operator<<<long>",
+                       "Ball<long>::operator<<<int>",
+                       "operator<<[abi:operator]"}},
+  };
+
+  for (const auto &[input, matches, no_matches] : test_cases) {
+    CPlusPlusLanguage::CxxMethodName method{input};
+    EXPECT_TRUE(method.IsValid()) << input;
+    if (!method.IsValid())
+      continue;
+
+    for (const auto &path : matches) {
+      EXPECT_TRUE(method.ContainsPath(path))
+          << llvm::formatv("`{0}` should match `{1}`", path, input);
+    }
+
+    for (const auto &path : no_matches)
+      EXPECT_FALSE(method.ContainsPath(path))
+          << llvm::formatv("`{0}` should not match `{1}`", path, input);
+  }
+}
+
 TEST(CPlusPlusLanguage, ContainsPath) {
   CPlusPlusLanguage::CxxMethodName reference_1(
       "int foo::bar::func01(int a, double b)");

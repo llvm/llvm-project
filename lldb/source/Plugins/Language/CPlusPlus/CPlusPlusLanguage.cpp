@@ -17,6 +17,7 @@
 #include <mutex>
 #include <set>
 
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Demangle/Demangle.h"
@@ -727,15 +728,120 @@ void CPlusPlusLanguage::CxxMethodName::Parse() {
   }
 }
 
-llvm::StringRef
-CPlusPlusLanguage::CxxMethodName::GetBasenameNoTemplateParameters() {
-  llvm::StringRef basename = GetBasename();
-  size_t arg_start, arg_end;
-  llvm::StringRef parens("<>", 2);
-  if (ReverseFindMatchingChars(basename, parens, arg_start, arg_end))
-    return basename.substr(0, arg_start);
+static size_t GetTemplateArgsLength(llvm::StringRef name) {
+  if (!name.starts_with('<'))
+    return 0;
 
-  return basename;
+  size_t depth = 0;
+  for (const auto [index, character] : llvm::enumerate(name)) {
+    if (character == '<') {
+      ++depth;
+    } else if (character == '>') {
+      --depth;
+
+      if (depth == 0)
+        return index + 1;
+    }
+  }
+  return 0;
+}
+
+/// Finds the end of an angle operator function if any after the offset.
+/// such as `operator<<` and `operator<=>` so the abi check does not confuse
+/// it with a template.
+static size_t GetAngleOperatorLength(llvm::StringRef name, size_t offset) {
+  llvm::StringRef rest = name.substr(offset);
+
+  constexpr llvm::StringRef operator_keyword = "operator";
+  if (!rest.consume_front(operator_keyword))
+    return 0;
+
+  // We may be in a function name such as `cooperator`.
+  auto is_identifier_char = [](char c) { return llvm::isAlnum(c) || c == '_'; };
+  if (offset > 0 && is_identifier_char(name[offset - 1]))
+    return 0;
+
+  // Try to match the longer prefixes.
+  static constexpr llvm::StringRef angle_operators[] = {
+      "<<=", "<=>", "<<", "<=", "<", ">>=", ">>", ">=", "->*", "->", ">"};
+
+  for (llvm::StringRef op : angle_operators) {
+    if (rest.starts_with(op))
+      return operator_keyword.size() + op.size();
+  }
+
+  return 0;
+}
+
+bool CPlusPlusLanguage::CxxMethodName::NameMatches(llvm::StringRef name,
+                                                   llvm::StringRef pattern,
+                                                   MatchOptions options) {
+  while (!name.empty()) {
+    // Skip ABI tags.
+    if (options.skip_tags && name.starts_with("[abi:")) {
+      const size_t tag_end = name.find(']');
+      if (tag_end != llvm::StringRef::npos) {
+        llvm::StringRef tag = name.take_front(tag_end + 1);
+        pattern.consume_front(tag);
+        name = name.drop_front(tag.size());
+        continue;
+      }
+    }
+
+    // Skip template arguments.
+    if (options.skip_templates && !pattern.starts_with('<')) {
+      if (size_t args_len = GetTemplateArgsLength(name)) {
+        name = name.drop_front(args_len);
+        continue;
+      }
+    }
+
+    // Match the literal character.
+    if (pattern.empty() || name.front() != pattern.front())
+      return false;
+
+    name = name.drop_front();
+    pattern = pattern.drop_front();
+  }
+
+  return pattern.empty();
+}
+
+bool CPlusPlusLanguage::CxxMethodName::ContextEndsWith(llvm::StringRef context,
+                                                       llvm::StringRef pattern,
+                                                       MatchOptions options) {
+  if (NameMatches(context, pattern, options))
+    return true;
+
+  size_t depth = 0;
+  for (size_t i = 0; i < context.size(); ++i) {
+    const char c = context[i];
+    // Skip operator names, like `operator<` in `Foo::operator<(int)::Local`.
+    if (c == 'o') {
+      const size_t operator_len = GetAngleOperatorLength(context, i);
+      if (operator_len != 0) {
+        i += operator_len - 1;
+        continue;
+      }
+    }
+
+    if (c == '<' || c == '(' || c == '[') {
+      ++depth;
+    } else if (c == '>' || c == ')' || c == ']') {
+      if (depth > 0)
+        --depth;
+    } else if (c == ':' && depth == 0) {
+      // A top-level `::` starts a new scope. Try to match from there.
+      llvm::StringRef remaining_context = context.drop_front(i);
+      if (remaining_context.consume_front("::")) {
+        if (NameMatches(remaining_context, pattern, options))
+          return true;
+
+        ++i; // failed match, skip the second `:`.
+      }
+    }
+  }
+  return false;
 }
 
 bool CPlusPlusLanguage::CxxMethodName::ContainsPath(llvm::StringRef path) {
@@ -765,9 +871,10 @@ bool CPlusPlusLanguage::CxxMethodName::ContainsPath(llvm::StringRef path) {
   // GetBaseName(): func<uint32_t>
   // identifier   : func<int32_t*>
   //
-  // Try to match the basename with or without template parameters.
-  if (GetBasename() != identifier &&
-      GetBasenameNoTemplateParameters() != identifier)
+  // Try to match the basename with or without abi tags and template parameters.
+  const MatchOptions options{/*skip_templates=*/true, /*skip_tags=*/true};
+  const llvm::StringRef basename = GetBasename();
+  if (!NameMatches(basename, identifier, options))
     return false;
 
   // Incoming path only had an identifier, so we match.
@@ -777,13 +884,7 @@ bool CPlusPlusLanguage::CxxMethodName::ContainsPath(llvm::StringRef path) {
   if (m_context.empty())
     return false;
 
-  llvm::StringRef haystack = m_context;
-  if (!haystack.consume_back(context))
-    return false;
-  if (haystack.empty() || !isalnum(haystack.back()))
-    return true;
-
-  return false;
+  return ContextEndsWith(m_context, context, options);
 }
 
 bool CPlusPlusLanguage::DemangledNameContainsPath(llvm::StringRef path,
