@@ -1697,20 +1697,13 @@ void RISCVFrameLowering::emitEpilogue(MachineFunction &MF,
       deallocateStack(MF, MBB, MBBI, DL, StackSize,
                       /*stack_adj of cm.pop instr*/ RealStackSize - StackSize);
 
-    auto NextI = next_nodbg(MBBI, MBB.end());
-    if (NextI == MBB.end() || NextI->getOpcode() != RISCV::PseudoRET) {
-      ++MBBI;
-      if (NeedsDwarfCFI) {
-        CFIBuilder.setInsertPoint(MBBI);
-
-        for (const CalleeSavedInfo &CS : getPushOrLibCallsSavedInfo(MF, CSI))
-          CFIBuilder.buildRestore(CS.getReg());
-
-        // Update CFA Offset. If this is a QCI interrupt function, there will
-        // be a leftover offset which is deallocated by `QC.C.MILEAVERET`,
-        // otherwise getQCIInterruptStackSize() will be 0.
-        CFIBuilder.buildDefCFAOffset(RVFI->getQCIInterruptStackSize());
-      }
+    if (NeedsDwarfCFI) {
+      CFIBuilder.setInsertPoint(++MBBI);
+      emitRestoreCFI(getPushOrLibCallsSavedInfo(MF, CSI));
+      // Update CFA Offset. If this is a QCI interrupt function, there will
+      // be a leftover offset which is deallocated by `QC.C.MILEAVERET`,
+      // otherwise getQCIInterruptStackSize() will be 0.
+      CFIBuilder.buildDefCFAOffset(RVFI->getQCIInterruptStackSize());
     }
   }
 
