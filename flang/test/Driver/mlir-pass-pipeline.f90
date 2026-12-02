@@ -19,7 +19,6 @@ end program
 ! O2-NEXT: 'fir.global' Pipeline
 ! O2-NEXT:   ExpressionSimplification
 ! O2-NEXT: 'func.func' Pipeline
-! O2-NEXT:   AttachDeclareScope
 ! O2-NEXT:   ExpressionSimplification
 ! O2-NEXT: 'omp.declare_mapper' Pipeline
 ! O2-NEXT:   ExpressionSimplification
@@ -130,6 +129,7 @@ end program
 ! ALL-NEXT: 'func.func' Pipeline
 ! ALL-NEXT:   CudaHeapAllocPromotion
 ! ALL-NEXT:   AllocationPlacement
+! ALL-NEXT:   AttachDeclareScope
 
 ! ALL-NEXT: Inliner
 ! ALL-NEXT: SimplifyRegionLite

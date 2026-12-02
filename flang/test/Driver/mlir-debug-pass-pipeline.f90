@@ -81,6 +81,7 @@ end program
 ! ALL-NEXT: 'func.func' Pipeline
 ! ALL-NEXT:   CudaHeapAllocPromotion
 ! ALL-NEXT:   AllocationPlacement
+! ALL-NEXT:   AttachDeclareScope
 
 ! ALL-NEXT: Inliner
 ! ALL-NEXT: SimplifyRegionLite
