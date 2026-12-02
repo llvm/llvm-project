@@ -47071,6 +47071,9 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   }
   case X86ISD::INSERTPS:
   case X86ISD::BLENDI:
+  case X86ISD::MOVSH:
+  case X86ISD::MOVSD:
+  case X86ISD::MOVSS:
   case X86ISD::PSHUFB:
   case X86ISD::VZEXT_MOVL:
   case X86ISD::PSHUFD:
@@ -47248,6 +47251,9 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
     return false;
   // SSE target shuffles.
   case X86ISD::INSERTPS:
+  case X86ISD::MOVSH:
+  case X86ISD::MOVSD:
+  case X86ISD::MOVSS:
   case X86ISD::PSHUFB:
   case X86ISD::VZEXT_MOVL:
   case X86ISD::PSHUFD:
