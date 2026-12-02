@@ -1010,6 +1010,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an exponential time-increase bug when collecting argument dependent lookup candidates when the same type is used several times at each level.
 - Fixed conversion to a C23 enumeration with an underlying type of `bool`, which truncated the value instead of converting it like `bool` (e.g. `(enum E : bool)2` was 0 instead of 1). This also affected compound assignment and increment. (#GH241289)
 - Fixed `#embed` of a missing file not being diagnosed if `-MD` is used. (#GH247359)
+- Fixed `__has_embed` return value with `limit` greater than the file size. (#GH247344)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1068,12 +1069,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Clang now diagnoses incompatible `weak` and `ifunc` attributes, including
   weak linkage introduced through redeclarations or `#pragma weak`. (#GH220923)
-
-- `#pragma weak alias = target` no longer makes every later use of `alias`
-  ambiguous when `alias` was already declared: the alias is now checked and
-  merged as a redeclaration of the existing declaration, so conflicting types,
-  internal linkage, or an existing definition of `alias` are diagnosed.
-  (#GH35478), (#GH56760)
 
 - Fixed crash (assertion) when the `alloc_align` attribute was applied to a declaration whose type has a `FunctionProtoType` but which is not itself a `FunctionDecl`, such as a function-pointer variable. (#GH122058)
 
@@ -1704,6 +1699,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Recognize `.mts` and `.cts` files as TypeScript, including in
   `git-clang-format` and `clang-format-diff.py`. The latter also now includes
   `.mjs` and `.cjs` files by default.
+- Add `NonAnonymous` option to `NamespaceIndentation` to indent declarations inside
+  named namespaces while leaving anonymous namespaces unindented.
 
 ### libclang
 
