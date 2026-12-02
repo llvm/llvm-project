@@ -133,3 +133,13 @@ exp mrt0 v4, v3, v2, v1 vm
 
 exp mrtz, v3, v3, off, off compr
 // GFX11: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
+
+// The done bit can only be specified once.
+exp mrt0 v0, v0, v0, v0 nodone done
+// GCN: :[[@LINE-1]]:32: error: invalid operand for instruction
+
+exp mrt0 v0, v0, v0, v0 done nodone
+// GCN: :[[@LINE-1]]:30: error: invalid operand for instruction
+
+exp mrt0 v0, v0, v0, v0 nodone nodone
+// GCN: :[[@LINE-1]]:32: error: invalid operand for instruction
