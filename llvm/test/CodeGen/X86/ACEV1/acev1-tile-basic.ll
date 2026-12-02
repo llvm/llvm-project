@@ -141,6 +141,48 @@ define void @test_acev1_tilezero(ptr %out) {
   ret void
 }
 
+; Zero-initialized tile feeding an outer product.
+define void @test_acev1_zero_cast_to_outer_product(ptr %out, <64 x i8> %a, <64 x i8> %b) {
+; CHECK-LABEL: test_acev1_zero_cast_to_outer_product:
+; CHECK:       tilezero
+; CHECK:       top4buud
+; CHECK:       tilemovrow
+  %z = call x86_amx @llvm.x86.cast.vector.to.tile.v256i32(<256 x i32> zeroinitializer)
+  %d = call x86_amx @llvm.x86.acev1.top4buud.internal(x86_amx %z, <64 x i8> %a, <64 x i8> %b)
+  %row0 = call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(x86_amx %d, i32 0)
+  store volatile <16 x i32> %row0, ptr %out, align 64
+  ret void
+}
+
+; Raw bitcast of a loaded vector into a tile.
+define void @test_acev1_bitcast_vector_to_tile(ptr %out, ptr %in, <64 x i8> %a, <64 x i8> %b) {
+; CHECK-LABEL: test_acev1_bitcast_vector_to_tile:
+; CHECK:       tilezero
+; CHECK:       tilemovrow $0, %zmm{{[0-9]+}}, %tmm{{[0-7]}}
+; CHECK:       tilemovrow $15, %zmm{{[0-9]+}}, %tmm{{[0-7]}}
+; CHECK:       top4buud
+  %v = load <256 x i32>, ptr %in, align 64
+  %t = bitcast <256 x i32> %v to x86_amx
+  %d = call x86_amx @llvm.x86.acev1.top4buud.internal(x86_amx %t, <64 x i8> %a, <64 x i8> %b)
+  %row0 = call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(x86_amx %d, i32 0)
+  store volatile <16 x i32> %row0, ptr %out, align 64
+  ret void
+}
+
+; Raw bitcast of a tile into a stored vector.
+define void @test_acev1_bitcast_tile_to_vector(ptr %out, <64 x i8> %a, <64 x i8> %b) {
+; CHECK-LABEL: test_acev1_bitcast_tile_to_vector:
+; CHECK:       top4buud
+; CHECK-DAG:   tilemovrow $0, %tmm{{[0-7]}}, %zmm{{[0-9]+}}
+; CHECK-DAG:   tilemovrow $15, %tmm{{[0-7]}}, %zmm{{[0-9]+}}
+  %z = call x86_amx @llvm.x86.acev1.tilezero.internal()
+  %d = call x86_amx @llvm.x86.acev1.top4buud.internal(x86_amx %z, <64 x i8> %a, <64 x i8> %b)
+  %v = bitcast x86_amx %d to <256 x i32>
+  store <256 x i32> %v, ptr %out, align 64
+  ret void
+}
+
+declare x86_amx @llvm.x86.cast.vector.to.tile.v256i32(<256 x i32>)
 declare x86_amx @llvm.x86.acev1.tilezero.internal()
 declare x86_amx @llvm.x86.acev1.top2bf16ps.internal(x86_amx, <32 x bfloat>, <32 x bfloat>)
 declare x86_amx @llvm.x86.acev1.top4buud.internal(x86_amx, <64 x i8>, <64 x i8>)

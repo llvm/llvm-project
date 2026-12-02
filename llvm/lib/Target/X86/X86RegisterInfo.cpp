@@ -1143,7 +1143,6 @@ static ShapeT getTileShape(Register VirtReg, VirtRegMap *VRM,
   case X86::PTDPBUSDV:
   case X86::PTDPBUUDV:
   case X86::PTILEZEROV:
-  case X86::ACE_PTILEZEROV:
   case X86::PTDPBF16PSV:
   case X86::PTDPFP16PSV:
   case X86::PTCMMIMFP16PSV:
@@ -1153,21 +1152,7 @@ static ShapeT getTileShape(Register VirtReg, VirtRegMap *VRM,
   case X86::PTDPBF8PSV:
   case X86::PTDPBHF8PSV:
   case X86::PTDPHBF8PSV:
-  case X86::PTDPHF8PSV:
-  case X86::PTOP2BF16PStrrV:
-  case X86::PTOP4BUUDtrrV:
-  case X86::PTOP4BUSDtrrV:
-  case X86::PTOP4BSSDtrrV:
-  case X86::PTOP4BSUDtrrV:
-  case X86::PTOP4MXHF8PStrriV:
-  case X86::PTOP4MXBHF8PStrriV:
-  case X86::PTOP4MXHBF8PStrriV:
-  case X86::PTOP4MXBF8PStrriV:
-  case X86::PTOP4MXBSSPStrriV:
-  case X86::PTILEMOVCOLtriV:
-  case X86::PTILEMOVROWtriV:
-  case X86::PTILEMOVCOLtreV:
-  case X86::PTILEMOVROWtreV: {
+  case X86::PTDPHF8PSV: {
     MachineOperand &MO1 = MI->getOperand(1);
     MachineOperand &MO2 = MI->getOperand(2);
     ShapeT Shape(&MO1, &MO2, MRI);
