@@ -234,8 +234,6 @@ LoongArchMCExpr::Specifier LoongArch::parseSpecifier(StringRef name) {
       .Default(0);
 }
 
-void LoongArchMCAsmInfo::anchor() {}
-
 LoongArchMCAsmInfo::LoongArchMCAsmInfo(const Triple &TT,
                                        const MCTargetOptions &Options)
     : MCAsmInfoELF(TT, Options) {

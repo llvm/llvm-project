@@ -31,7 +31,8 @@ class TestDAP_variables_summary(DAPTestCaseBase):
         frame = session.top_frame_from(stop_event)
 
         self.assertEqual(frame.locals["argc"].value, int_summary)
-        session.verify_evaluate(frame.evaluate("argc"), type="int", result=int_summary)
+        eval_body = frame.evaluate("argc").body
+        session.verify_evaluate(eval_body, type="int", result=int_summary)
 
         set_resp = self.expect_success(frame.locals.set("argc", 20))
         self.assertEqual(set_resp.body.type, "int")
