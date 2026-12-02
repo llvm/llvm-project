@@ -1025,10 +1025,9 @@ MemoryDependenceResults::lookupNonLocalPointerDepVisited(BasicBlock *BB) const {
 /// not compute dependence information for some reason.  This should be treated
 /// as a clobber dependence on the first instruction in the predecessor block.
 bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
-    Instruction *QueryInst, const PHITransAddr &Pointer,
-    const MemoryLocation &Loc, bool isLoad, BasicBlock *StartBB,
-    SmallVectorImpl<NonLocalDepResult> &Result, bool SkipFirstBlock,
-    bool IsIncomplete) {
+    Instruction *QueryInst, const PHITransAddr &Pointer, MemoryLocation Loc,
+    bool isLoad, BasicBlock *StartBB,
+    SmallVectorImpl<NonLocalDepResult> &Result, bool SkipFirstBlock) {
   // Look up the cached info for Pointer.
   ValueIsLoadPair CacheKey(Pointer.getAddr(), isLoad);
 
@@ -1053,42 +1052,32 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   // If we already have a cache entry for this CacheKey, we may need to do some
   // work to reconcile the cache entry and the current query.
   // Invariant loads don't participate in caching. Thus no need to reconcile.
+  bool CacheCleared = false;
   if (!isInvariantLoad && !Pair.second) {
     if (CacheInfo->Size != Loc.Size) {
       // The query's Size is not equal to the cached one. Throw out the cached
-      // data and proceed with the query with the new size.
-      CacheInfo->Pair = BBSkipFirstBlockPair();
+      // data and proceed with the query with the new size and tags.
       CacheInfo->Size = Loc.Size;
+      CacheInfo->AATags = Loc.AATags;
+      CacheCleared = true;
+    } else if (CacheInfo->AATags != Loc.AATags) {
+      // If the query's AATags are inconsistent with the cached one,
+      // conservatively intersect the tags and throw out the cached data if the
+      // cached tags change.
+      AAMDNodes CommonAATags = CacheInfo->AATags.intersect(Loc.AATags);
+      if (CacheInfo->AATags != CommonAATags) {
+        CacheInfo->AATags = CommonAATags;
+        CacheCleared = true;
+      }
+      Loc.AATags = CommonAATags;
+    }
+
+    if (CacheCleared) {
+      CacheInfo->Pair = BBSkipFirstBlockPair();
       for (auto &Entry : CacheInfo->NonLocalDeps)
         if (Instruction *Inst = Entry.getResult().getInst())
           RemoveFromReverseMap(ReverseNonLocalPtrDeps, Inst, CacheKey);
       CacheInfo->NonLocalDeps.clear();
-      // The cache is cleared (in the above line) so we will have lost
-      // information about blocks we have already visited. We therefore must
-      // assume that the cache information is incomplete.
-      IsIncomplete = true;
-    }
-
-    // If the query's AATags are inconsistent with the cached one,
-    // conservatively throw out the cached data and restart the query with
-    // no tag if needed.
-    if (CacheInfo->AATags != Loc.AATags) {
-      if (CacheInfo->AATags) {
-        CacheInfo->Pair = BBSkipFirstBlockPair();
-        CacheInfo->AATags = AAMDNodes();
-        for (auto &Entry : CacheInfo->NonLocalDeps)
-          if (Instruction *Inst = Entry.getResult().getInst())
-            RemoveFromReverseMap(ReverseNonLocalPtrDeps, Inst, CacheKey);
-        CacheInfo->NonLocalDeps.clear();
-        // The cache is cleared (in the above line) so we will have lost
-        // information about blocks we have already visited. We therefore must
-        // assume that the cache information is incomplete.
-        IsIncomplete = true;
-      }
-      if (Loc.AATags)
-        return getNonLocalPointerDepFromBB(
-            QueryInst, Pointer, Loc.getWithoutAATags(), isLoad, StartBB, Result,
-            SkipFirstBlock, IsIncomplete);
     }
   }
 
@@ -1098,7 +1087,7 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
   // investigating, just return it with no recomputation.
   // Don't use cached information for invariant loads since it is valid for
   // non-invariant loads only.
-  if (!IsIncomplete && !isInvariantLoad &&
+  if (!isInvariantLoad &&
       CacheInfo->Pair == BBSkipFirstBlockPair(StartBB, SkipFirstBlock)) {
     // We have a fully cached result for this query then we can just return the
     // cached results and populate the visited set.  However, we have to verify
@@ -1140,13 +1129,14 @@ bool MemoryDependenceResults::getNonLocalPointerDepFromBB(
 
   // Otherwise, either this is a new block, a block with an invalid cache
   // pointer or one that we're about to invalidate by putting more info into
-  // it than its valid cache info.  If empty and not explicitly indicated as
-  // incomplete, the result will be valid cache info, otherwise it isn't.
+  // it than its valid cache info.  If empty and not cleared above (which loses
+  // information about blocks we have already visited), the result will be valid
+  // cache info, otherwise it isn't.
   //
   // Invariant loads don't affect cache in any way thus no need to update
   // CacheInfo as well.
   if (!isInvariantLoad) {
-    if (!IsIncomplete && Cache->empty())
+    if (!CacheCleared && Cache->empty())
       CacheInfo->Pair = BBSkipFirstBlockPair(StartBB, SkipFirstBlock);
     else
       CacheInfo->Pair = BBSkipFirstBlockPair();

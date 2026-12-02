@@ -12,8 +12,7 @@ define i32 @intersect_noalias_preserve_tbaa(ptr %p, ptr %q, float %f, i1 %cond) 
 ; CHECK-NEXT:    [[R1:%.*]] = add i32 [[V0]], [[V0]]
 ; CHECK-NEXT:    ret i32 [[R1]]
 ; CHECK:       [[SECOND]]:
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P]], align 4, !tbaa [[INT_TBAA0]], !noalias [[META6:![0-9]+]]
-; CHECK-NEXT:    [[R2:%.*]] = add i32 [[V0]], [[V2]]
+; CHECK-NEXT:    [[R2:%.*]] = add i32 [[V0]], [[V0]]
 ; CHECK-NEXT:    ret i32 [[R2]]
 ;
 entry:
@@ -37,7 +36,7 @@ define i32 @intersect_noalias_invalidate_cache(ptr %p, ptr %q, i1 %cond) {
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], i1 [[COND:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[V0:%.*]] = load i32, ptr [[P]], align 4, !tbaa [[INT_TBAA0]]
-; CHECK-NEXT:    store i32 0, ptr [[Q]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META6]]
+; CHECK-NEXT:    store i32 0, ptr [[Q]], align 4, !tbaa [[INT_TBAA0]], !alias.scope [[META6:![0-9]+]]
 ; CHECK-NEXT:    br i1 [[COND]], label %[[SECOND:.*]], label %[[FIRST:.*]]
 ; CHECK:       [[FIRST]]:
 ; CHECK-NEXT:    [[R1:%.*]] = add i32 [[V0]], [[V0]]
@@ -74,8 +73,7 @@ define i32 @subset_cache_reuse_preserve_tbaa(ptr %p, ptr %q, float %f, i1 %cond)
 ; CHECK-NEXT:    [[R1:%.*]] = add i32 [[V0]], [[V0]]
 ; CHECK-NEXT:    ret i32 [[R1]]
 ; CHECK:       [[SECOND]]:
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P]], align 4, !tbaa [[INT_TBAA0]], !noalias [[META6]]
-; CHECK-NEXT:    [[R2:%.*]] = add i32 [[V0]], [[V2]]
+; CHECK-NEXT:    [[R2:%.*]] = add i32 [[V0]], [[V0]]
 ; CHECK-NEXT:    ret i32 [[R2]]
 ;
 entry:
@@ -105,8 +103,7 @@ define i32 @intersect_tbaa_preserve_noalias(ptr %p, ptr %q, i1 %cond) {
 ; CHECK-NEXT:    [[R1:%.*]] = add i32 [[V0]], [[V0]]
 ; CHECK-NEXT:    ret i32 [[R1]]
 ; CHECK:       [[SECOND]]:
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P]], align 4, !tbaa [[FLOAT_TBAA4]], !noalias [[META6]]
-; CHECK-NEXT:    [[R2:%.*]] = add i32 [[V0]], [[V2]]
+; CHECK-NEXT:    [[R2:%.*]] = add i32 [[V0]], [[V0]]
 ; CHECK-NEXT:    ret i32 [[R2]]
 ;
 entry:
@@ -137,8 +134,7 @@ define i32 @size_mismatch_reset_aatags(ptr %p, ptr %q, float %f, i1 %cond) {
 ; CHECK-NEXT:    [[R1:%.*]] = zext i16 [[V1]] to i32
 ; CHECK-NEXT:    ret i32 [[R1]]
 ; CHECK:       [[SECOND]]:
-; CHECK-NEXT:    [[V2:%.*]] = load i32, ptr [[P]], align 4, !tbaa [[INT_TBAA0]]
-; CHECK-NEXT:    [[R2:%.*]] = add i32 [[V0]], [[V2]]
+; CHECK-NEXT:    [[R2:%.*]] = add i32 [[V0]], [[V0]]
 ; CHECK-NEXT:    ret i32 [[R2]]
 ;
 entry:
