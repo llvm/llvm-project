@@ -21,19 +21,13 @@ define void @convergent_before_call(ptr %a, ptr %b) {
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
 ; CHECK-NEXT:  [[HEADER:.*:]]
 ; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq ptr [[A]], null
-; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[HEADER_SPLIT:.*]], label %[[TBB:.*]]
-; CHECK:       [[HEADER_SPLIT]]:
-; CHECK-NEXT:    call void @convergent()
-; CHECK-NEXT:    call void @callee(ptr null)
-; CHECK-NEXT:    br label %[[CALLSITE:.*]]
+; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[CALLSITE:.*]], label %[[TBB:.*]]
 ; CHECK:       [[TBB]]:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne ptr [[B]], null
-; CHECK-NEXT:    br i1 [[CMP]], label %[[TBB_SPLIT:.*]], label %[[END:.*]]
-; CHECK:       [[TBB_SPLIT]]:
-; CHECK-NEXT:    call void @convergent()
-; CHECK-NEXT:    call void @callee(ptr nonnull [[A]])
-; CHECK-NEXT:    br label %[[CALLSITE]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[CALLSITE]], label %[[END:.*]]
 ; CHECK:       [[CALLSITE]]:
+; CHECK-NEXT:    call void @convergent()
+; CHECK-NEXT:    call void @callee(ptr [[A]])
 ; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    ret void
@@ -60,19 +54,13 @@ define void @convergent_callsite_attr_before_call(ptr %a, ptr %b) {
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
 ; CHECK-NEXT:  [[HEADER:.*:]]
 ; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq ptr [[A]], null
-; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[HEADER_SPLIT:.*]], label %[[TBB:.*]]
-; CHECK:       [[HEADER_SPLIT]]:
-; CHECK-NEXT:    call void @plain() #[[ATTR0:[0-9]+]]
-; CHECK-NEXT:    call void @callee(ptr null)
-; CHECK-NEXT:    br label %[[CALLSITE:.*]]
+; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[CALLSITE:.*]], label %[[TBB:.*]]
 ; CHECK:       [[TBB]]:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne ptr [[B]], null
-; CHECK-NEXT:    br i1 [[CMP]], label %[[TBB_SPLIT:.*]], label %[[END:.*]]
-; CHECK:       [[TBB_SPLIT]]:
-; CHECK-NEXT:    call void @plain() #[[ATTR0]]
-; CHECK-NEXT:    call void @callee(ptr nonnull [[A]])
-; CHECK-NEXT:    br label %[[CALLSITE]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[CALLSITE]], label %[[END:.*]]
 ; CHECK:       [[CALLSITE]]:
+; CHECK-NEXT:    call void @plain() #[[ATTR0:[0-9]+]]
+; CHECK-NEXT:    call void @callee(ptr [[A]])
 ; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    ret void
@@ -99,19 +87,13 @@ define void @noduplicate_before_call(ptr %a, ptr %b) {
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
 ; CHECK-NEXT:  [[HEADER:.*:]]
 ; CHECK-NEXT:    [[TOBOOL:%.*]] = icmp eq ptr [[A]], null
-; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[HEADER_SPLIT:.*]], label %[[TBB:.*]]
-; CHECK:       [[HEADER_SPLIT]]:
-; CHECK-NEXT:    call void @noduplicate()
-; CHECK-NEXT:    call void @callee(ptr null)
-; CHECK-NEXT:    br label %[[CALLSITE:.*]]
+; CHECK-NEXT:    br i1 [[TOBOOL]], label %[[CALLSITE:.*]], label %[[TBB:.*]]
 ; CHECK:       [[TBB]]:
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ne ptr [[B]], null
-; CHECK-NEXT:    br i1 [[CMP]], label %[[TBB_SPLIT:.*]], label %[[END:.*]]
-; CHECK:       [[TBB_SPLIT]]:
-; CHECK-NEXT:    call void @noduplicate()
-; CHECK-NEXT:    call void @callee(ptr nonnull [[A]])
-; CHECK-NEXT:    br label %[[CALLSITE]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[CALLSITE]], label %[[END:.*]]
 ; CHECK:       [[CALLSITE]]:
+; CHECK-NEXT:    call void @noduplicate()
+; CHECK-NEXT:    call void @callee(ptr [[A]])
 ; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[END]]:
 ; CHECK-NEXT:    ret void
