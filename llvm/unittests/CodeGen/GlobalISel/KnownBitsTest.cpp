@@ -2643,7 +2643,8 @@ static KnownBits simplifyDemandedBitsOperand(MachineFunction &MF,
   GISelValueTracking VT(MF);
   CombinerHelper Helper(VT, B, /*IsPreLegalize=*/false, &VT);
   KnownBits Known(Demand.getBitWidth());
-  EXPECT_TRUE(Helper.simplifyDemandedBits(Use, /*OpNo=*/1, Demand, Known));
+  EXPECT_TRUE(Helper.simplifyDemandedBits(Use, /*OpNo=*/1, Demand, Known,
+                                          /*Depth=*/0, /*DoRewrite=*/true));
   return Known;
 }
 
@@ -2721,8 +2722,8 @@ TEST_F(AArch64GISelMITest, SimplifyDemandedBitsZeroDemand) {
   GISelValueTracking VT(*MF);
   CombinerHelper Helper(VT, B, /*IsPreLegalize=*/false, &VT);
   KnownBits Known(32);
-  EXPECT_TRUE(
-      Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known));
+  EXPECT_TRUE(Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known,
+                                          /*Depth=*/0, /*DoRewrite=*/true));
   Register UndefReg = Use->getOperand(1).getReg();
   EXPECT_NE(UndefReg, XReg);
   EXPECT_EQ(MRI->getVRegDef(UndefReg)->getOpcode(),
@@ -2730,8 +2731,8 @@ TEST_F(AArch64GISelMITest, SimplifyDemandedBitsZeroDemand) {
   EXPECT_EQ(MRI->getVRegDef(XReg)->getOpcode(), TargetOpcode::G_TRUNC);
   EXPECT_TRUE(Known.Zero.isZero());
   EXPECT_TRUE(Known.One.isZero());
-  EXPECT_FALSE(
-      Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known));
+  EXPECT_FALSE(Helper.simplifyDemandedBits(
+      *Use, /*OpNo=*/1, APInt(32, 0), Known, /*Depth=*/0, /*DoRewrite=*/true));
   EXPECT_EQ(Use->getOperand(1).getReg(), UndefReg);
 }
 
@@ -2760,8 +2761,8 @@ TEST_F(AArch64GISelMITest, SimplifyDemandedBitsZeroDemandKeepsLoad) {
   GISelValueTracking VT(*MF);
   CombinerHelper Helper(VT, B, /*IsPreLegalize=*/false, &VT);
   KnownBits Known(32);
-  EXPECT_TRUE(
-      Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known));
+  EXPECT_TRUE(Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known,
+                                          /*Depth=*/0, /*DoRewrite=*/true));
   EXPECT_EQ(MRI->getVRegDef(LoadReg), Load);
   EXPECT_EQ(MRI->getVRegDef(Use->getOperand(1).getReg())->getOpcode(),
             TargetOpcode::G_IMPLICIT_DEF);
@@ -3196,8 +3197,8 @@ TEST_F(AArch64GISelMITest, SimplifyMultipleUseDemandedBitsChain) {
   GISelValueTracking VT(*MF);
   CombinerHelper Helper(VT, B, /*IsPreLegalize=*/false, &VT);
   KnownBits Known(32);
-  EXPECT_TRUE(
-      Helper.simplifyDemandedBits(*Root, /*OpNo=*/1, APInt(32, 1), Known));
+  EXPECT_TRUE(Helper.simplifyDemandedBits(
+      *Root, /*OpNo=*/1, APInt(32, 1), Known, /*Depth=*/0, /*DoRewrite=*/true));
   EXPECT_EQ(Root->getOperand(1).getReg(), XReg);
   EXPECT_FALSE(MRI->use_nodbg_empty(AReg));
   EXPECT_FALSE(MRI->use_nodbg_empty(BReg));

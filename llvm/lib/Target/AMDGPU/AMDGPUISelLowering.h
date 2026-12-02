@@ -61,7 +61,7 @@ protected:
 
   /// Return the result bits preserved from vdst_in by a packed FP8/BF8
   /// conversion intrinsic.
-  static APInt getCvtPkF8VDstInBits(const MachineInstr &MI);
+  static APInt getCvtPkF8VDstInBitsForMI(const MachineInstr &MI);
 
   SDValue LowerEXTRACT_SUBVECTOR(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerCONCAT_VECTORS(SDValue Op, SelectionDAG &DAG) const;

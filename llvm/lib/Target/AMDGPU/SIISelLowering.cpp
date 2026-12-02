@@ -21140,7 +21140,7 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
       KnownBits KnownVDstIn;
       VT.computeKnownBitsImpl(MI->getOperand(CvtPkF8VDstInMIIdx).getReg(),
                               KnownVDstIn, DemandedElts, Depth + 1);
-      APInt VDstInBits = getCvtPkF8VDstInBits(*MI);
+      APInt VDstInBits = getCvtPkF8VDstInBitsForMI(*MI);
       Known.Zero = KnownVDstIn.Zero & VDstInBits;
       Known.One = KnownVDstIn.One & VDstInBits;
       break;
