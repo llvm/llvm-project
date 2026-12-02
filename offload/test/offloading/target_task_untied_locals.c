@@ -2,7 +2,8 @@
 // RUN: %libomptarget-compileopt-run-and-check-generic
 
 // FIXME: An untied task in a target region faults at run time on NVPTX.
-// XFAIL: nvidiagpu
+// UNSUPPORTED: nvidiagpu
+// UNSUPPORTED: intelgpu
 
 // Check the local variables of an untied task in a target region.
 

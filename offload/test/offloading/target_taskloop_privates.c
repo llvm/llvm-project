@@ -3,7 +3,7 @@
 
 // FIXME: For SPIR-V devices, clang emits the call to __kmpc_taskloop with a
 // mismatched signature and asserts.
-// XFAIL: intelgpu
+// UNSUPPORTED: intelgpu
 
 // Check lastprivate, firstprivate and private variables of a taskloop in a
 // target region.

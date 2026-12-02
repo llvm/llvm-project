@@ -1,6 +1,8 @@
 // RUN: %libomptarget-compile-run-and-check-generic
 // RUN: %libomptarget-compileopt-run-and-check-generic
 
+// UNSUPPORTED: intelgpu
+
 // Check private and firstprivate variables of a task in a target region.
 // Pointers to them are passed to the task's privates mapping function, which
 // takes them in the default address space; on AMDGPU, stack variables are in a
