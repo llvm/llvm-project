@@ -2047,7 +2047,7 @@ Instruction *InstCombinerImpl::visitSDiv(BinaryOperator &I) {
   if (Value *NegOp0 = dyn_castNegVal(Op0))
     if (Value *NegOp1 = dyn_castNegVal(Op1)) {
       // -X has the wrong sign if X is INT_MIN, unless -X is nsw (then the
-      // source is poison). A poison X also makes the source poison.
+      // source is poison).
       bool XNotIntMin =
           !computeKnownBits(NegOp0, &I).getSignedMinValue().isMinSignedValue();
       bool SignOK = XNotIntMin || match(Op0, m_NSWNeg(m_Value()));
