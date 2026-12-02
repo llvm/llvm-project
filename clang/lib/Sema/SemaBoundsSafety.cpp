@@ -118,9 +118,8 @@ bool Sema::ValidateBoundsAttrTypeShape(QualType Ty, SourceLocation AttrLoc,
     return false;
   }
 
-  // Arrays only support counted_by outside the -fbounds-safety attribute model.
-  if (!getLangOpts().hasBoundsSafetyAttributes() && Ty->isArrayType() &&
-      (Flags.CountInBytes || Flags.OrNull)) {
+  // Arrays only support counted_by.
+  if (Ty->isArrayType() && (Flags.CountInBytes || Flags.OrNull)) {
     Diag(AttrLoc, diag::err_count_attr_not_on_ptr_or_flexible_array_member)
         << Kind << /*suggest counted_by*/ 1;
     return false;
@@ -278,25 +277,30 @@ bool Sema::CheckCountedByAttrInRecord(const DeclContext *DC, QualType Ty,
                                       bool OrNull) {
   unsigned Kind = getCountAttrKind(CountInBytes, OrNull);
 
-  // Check the context the attribute is used in. It's null for an Objective-C
-  // instance variable.
+  // Check the context the attribute is used in: a record, or the Objective-C
+  // container of an instance variable. An instance variable shares the checks
+  // on the annotated type and the count expression with a field, but not the
+  // ones on the enclosing record.
+  const bool IsIvar = isa<ObjCContainerDecl>(DC);
   const auto *RD = dyn_cast<RecordDecl>(DC);
-  assert((RD || isa<ObjCContainerDecl>(DC)) &&
+  assert((RD || IsIvar) &&
          "context must be a record or an Objective-C container");
 
+  // The attribute can't be in a union.
   if (RD && RD->isUnion()) {
     Diag(Loc, diag::err_count_attr_in_union) << Kind << Range;
     return true;
   }
 
-  // Only a flexible array member takes the attribute among arrays.
+  // An array must be a flexible array member. Whether it's the last field is
+  // checked by ActOnFields.
   if (Ty->isArrayType() && !Ty->isIncompleteArrayType()) {
     Diag(Loc, diag::err_counted_by_attr_on_array_not_flexible_array_member)
         << Kind << Range;
     return true;
   }
 
-  // Validate the expression type
+  // The count must be a simple reference to an integer field.
   if (!E->getType()->isIntegerType() || E->getType()->isBooleanType()) {
     Diag(E->getBeginLoc(), diag::err_count_attr_argument_not_integer)
         << Kind << E->getSourceRange();
@@ -311,12 +315,12 @@ bool Sema::CheckCountedByAttrInRecord(const DeclContext *DC, QualType Ty,
     return true;
   }
 
-  // Validate count field references
+  // A count that's a field of an anonymous struct or union is found through an
+  // IndirectFieldDecl.
   auto *CountDecl = DRE->getDecl();
   FieldDecl *CountFD = dyn_cast<FieldDecl>(CountDecl);
-  if (auto *IFD = dyn_cast<IndirectFieldDecl>(CountDecl)) {
+  if (auto *IFD = dyn_cast<IndirectFieldDecl>(CountDecl))
     CountFD = IFD->getAnonField();
-  }
   if (!CountFD) {
     Diag(E->getBeginLoc(), diag::err_count_attr_must_be_in_structure)
         << CountDecl << Kind << E->getSourceRange();
@@ -327,43 +331,43 @@ bool Sema::CheckCountedByAttrInRecord(const DeclContext *DC, QualType Ty,
     return true;
   }
 
-  // A field's count can't be an instance variable, as in a struct declared in
-  // an ivar list. An instance variable's count is one of the same ivar list,
-  // which is all name lookup finds there.
-  const auto *CountRD = dyn_cast<RecordDecl>(CountFD->getDeclContext());
-  if (!RD || !CountRD) {
-    assert((RD || DC == CountFD->getDeclContext()) &&
+  // Bail out for an instance variable. Its count always refers to an instance
+  // variable of the same ivar list, since that's all name lookup finds there.
+  if (IsIvar) {
+    assert(DC == CountFD->getDeclContext() &&
            "ivar count outside its ivar list");
-    if (!RD)
-      return false;
+    return false;
+  }
+
+  const bool IsCountIvar = isa<ObjCContainerDecl>(CountFD->getDeclContext());
+  const auto *CountRD = dyn_cast<RecordDecl>(CountFD->getDeclContext());
+  assert((CountRD || IsCountIvar) &&
+         "count field must be in a record or an Objective-C container");
+
+  // The count can't be in a union, such as an anonymous union member. RD itself
+  // was checked above.
+  if (CountRD && CountRD->isUnion()) {
+    Diag(CountFD->getBeginLoc(), diag::err_count_attr_refer_to_union)
+        << Kind << CountFD->getSourceRange();
+    return true;
+  }
+
+  // A field's count must be a field of the same struct. A count that's an
+  // instance variable, as for a field of a struct declared in an ivar list,
+  // isn't in any struct, so it's reported the same way.
+  //
+  // Compare the outermost records, looking through anonymous structs, since a
+  // count can be in an enclosing anonymous struct. An unnamed struct that isn't
+  // known to be anonymous yet is treated as anonymous here.
+  // Parser::ParseStructDeclaration diagnoses it later if it's not anonymous.
+  if (IsCountIvar || GetEnclosingNamedOrTopAnonRecord(RD) !=
+                         GetEnclosingNamedOrTopAnonRecord(CountRD)) {
     Diag(E->getBeginLoc(), diag::err_count_attr_param_not_in_same_struct)
         << CountFD << Kind << Ty->isArrayType() << E->getSourceRange();
     Diag(CountFD->getBeginLoc(),
          diag::note_flexible_array_counted_by_attr_field)
         << CountFD << CountFD->getSourceRange();
     return true;
-  }
-
-  if (RD != CountRD) {
-    if (CountRD->isUnion()) {
-      Diag(CountFD->getBeginLoc(), diag::err_count_attr_refer_to_union)
-          << Kind << CountFD->getSourceRange();
-      return true;
-    }
-    // Whether CountRD is an anonymous struct is not determined at this
-    // point. Thus, an additional diagnostic in case it's not anonymous struct
-    // is done later in `Parser::ParseStructDeclaration`.
-    const RecordDecl *TopRD = GetEnclosingNamedOrTopAnonRecord(RD);
-    const RecordDecl *TopCountRD = GetEnclosingNamedOrTopAnonRecord(CountRD);
-
-    if (TopRD != TopCountRD) {
-      Diag(E->getBeginLoc(), diag::err_count_attr_param_not_in_same_struct)
-          << CountFD << Kind << Ty->isArrayType() << E->getSourceRange();
-      Diag(CountFD->getBeginLoc(),
-           diag::note_flexible_array_counted_by_attr_field)
-          << CountFD << CountFD->getSourceRange();
-      return true;
-    }
   }
   return false;
 }
