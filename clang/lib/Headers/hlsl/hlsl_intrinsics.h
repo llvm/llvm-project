@@ -327,5 +327,26 @@ constexpr matrix<T, R, C> mul(matrix<T, R, C> x, T y) {
   return x * y;
 }
 
+//===----------------------------------------------------------------------===//
+// pow builtins
+//===----------------------------------------------------------------------===//
+
+/// \brief Raises each component of Val to the scalar power Pow.
+/// The exponent is converted to the vector element type and broadcast.
+template <int N, typename T>
+_HLSL_16BIT_AVAILABILITY(shadermodel, 6.2)
+constexpr __detail::enable_if_t<__detail::is_arithmetic<T>::Value,
+                                vector<half, N>> pow(vector<half, N> Val,
+                                                     T Pow) {
+  return pow(Val, (vector<half, N>)Pow);
+}
+
+template <int N, typename T>
+constexpr __detail::enable_if_t<__detail::is_arithmetic<T>::Value,
+                                vector<float, N>>
+pow(vector<float, N> Val, T Pow) {
+  return pow(Val, (vector<float, N>)Pow);
+}
+
 } // namespace hlsl
 #endif //_HLSL_HLSL_INTRINSICS_H_
