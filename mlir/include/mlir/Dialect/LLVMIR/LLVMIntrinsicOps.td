@@ -443,38 +443,37 @@ def LLVM_LaunderInvariantGroupOp
 // Constrained Floating-Point Intrinsics.
 
 let partition = LLVM_ConstrainedIntrinsicPartition in {
+// Base class for constrained intrinsics that lower via
+// CreateConstrainedFPCall. An intrinsic that takes a rounding mode derives
+// from LLVM_ConstrainedIntrRM.
 class LLVM_ConstrainedIntr<string mnem, int numArgs,
-                           bit overloadedResult, list<int> overloadedOperands,
-                           bit hasRoundingMode,
-                           list<Trait> extraTraits = []>
+                           list<int> overloadedOperands>
     : LLVM_OneResultIntrOp<"experimental.constrained." # mnem,
-                           /*overloadedResults=*/
-                           !cond(!gt(overloadedResult, 0) : [0],
-                                 true : []),
-                           overloadedOperands,
-                           /*traits=*/[Pure, DeclareOpInterfaceMethods<FPExceptionBehaviorOpInterface>]
-                           # !cond(
-                               !gt(hasRoundingMode, 0) : [DeclareOpInterfaceMethods<RoundingModeOpInterface>],
-                               true : [])
-                           # extraTraits>,
+                           /*overloadedResults=*/[0], overloadedOperands,
+                           /*traits=*/[Pure, DeclareOpInterfaceMethods<
+                               FPExceptionBehaviorOpInterface>]>,
       LLVM_IntrFastmath {
+  // The parts of the rounding mode, with the values of an intrinsic that takes
+  // none. LLVM_ConstrainedIntrRM sets them. The export code declares
+  // `rounding` in both cases, because the call below takes it.
+  dag roundingModeArgs = (ins);
+  string roundingModeLlvmBuilder = [{
+    // No rounding mode.
+    std::optional<llvm::RoundingMode> rounding; }];
+  string roundingModeMlirBuilder = "";
+
   let args = !dag(ins, !listsplat(LLVM_Type, numArgs),
                   !foreach(i, !range(numArgs), "arg_" # i));
-  let append args = !cond(
-      !gt(hasRoundingMode, 0) : (ins ValidRoundingModeAttr:$roundingmode),
-      true : (ins));
+  let append args = roundingModeArgs;
   let append args = (ins FPExceptionBehaviorAttr:$fpExceptionBehavior,
                          DefaultValuedAttr<LLVM_FastmathFlagsAttr,
                                            "{}">:$fastmathFlags);
   let llvmBuilder = [{
     SmallVector<llvm::Value *> args =
       moduleTranslation.lookupValues(opInst.getOperands());
-    SmallVector<llvm::Type *> overloadedTypes; }] #
-    !cond(!gt(overloadedResult, 0) : [{
+    SmallVector<llvm::Type *> overloadedTypes; }] # [{
     // Take into account overloaded result type.
-    overloadedTypes.push_back($_resultType); }],
-    // No overloaded result type.
-          true : "") # [{
+    overloadedTypes.push_back($_resultType); }] # [{
     llvm::transform(ArrayRef<unsigned>}] # overloadedOperandsCpp # [{,
                     std::back_inserter(overloadedTypes),
                     [&args](unsigned index) { return args[index]->getType(); });
@@ -482,14 +481,7 @@ class LLVM_ConstrainedIntr<string mnem, int numArgs,
     llvm::Function *callee =
       llvm::Intrinsic::getOrInsertDeclaration(module,
         llvm::Intrinsic::experimental_constrained_}] #
-    mnem # [{, overloadedTypes); }] #
-    !cond(!gt(hasRoundingMode, 0) : [{
-    // Get rounding mode using interface.
-    llvm::RoundingMode rounding =
-        moduleTranslation.translateRoundingMode($roundingmode); }],
-          true : [{
-    // No rounding mode.
-    std::optional<llvm::RoundingMode> rounding; }]) # [{
+    mnem # [{, overloadedTypes); }] # roundingModeLlvmBuilder # [{
     llvm::fp::ExceptionBehavior except =
       moduleTranslation.translateFPExceptionBehavior($fpExceptionBehavior);
     $res = builder.CreateConstrainedFPCall(callee, args, "", rounding, except);
@@ -508,13 +500,7 @@ class LLVM_ConstrainedIntr<string mnem, int numArgs,
     mlirAttrs.push_back(
         $_builder.getNamedAttr(
             $_qualCppClassName::getFPExceptionBehaviorAttrName(),
-            fpExceptionBehaviorAttr)); }] #
-    !cond(!gt(hasRoundingMode, 0) : [{
-    RoundingModeAttr roundingModeAttr = $_roundingMode_attr($roundingmode);
-    mlirAttrs.push_back(
-        $_builder.getNamedAttr($_qualCppClassName::getRoundingModeAttrName(),
-                               roundingModeAttr));
-    }], true : "") # [{
+            fpExceptionBehaviorAttr)); }] # roundingModeMlirBuilder # [{
     $_qualCppClassName::Properties properties{};
     $_qualCppClassName::populateDefaultProperties(
         OperationName($_qualCppClassName::getOperationName(),
@@ -531,13 +517,30 @@ class LLVM_ConstrainedIntr<string mnem, int numArgs,
   }];
 }
 
+// Base class for the constrained intrinsics that take a rounding mode.
+class LLVM_ConstrainedIntrRM<string mnem, int numArgs,
+                             list<int> overloadedOperands>
+    : LLVM_ConstrainedIntr<mnem, numArgs, overloadedOperands> {
+  let append traits = [DeclareOpInterfaceMethods<RoundingModeOpInterface>];
+  let roundingModeArgs = (ins ValidRoundingModeAttr:$roundingmode);
+  let roundingModeLlvmBuilder = [{
+    // Get rounding mode using interface.
+    llvm::RoundingMode rounding =
+        moduleTranslation.translateRoundingMode($roundingmode); }];
+  let roundingModeMlirBuilder = [{
+    RoundingModeAttr roundingModeAttr = $_roundingMode_attr($roundingmode);
+    mlirAttrs.push_back(
+        $_builder.getNamedAttr($_qualCppClassName::getRoundingModeAttrName(),
+                               roundingModeAttr));
+    }];
+}
+
 // Convenience base class for constrained intrinsics that take a single
 // floating-point operand of the same type as the result and support a rounding
 // mode (e.g. the transcendental math functions).
 class LLVM_ConstrainedUnaryIntrRM<string mnem>
-    : LLVM_ConstrainedIntr<mnem, /*numArgs=*/1,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1, [SameOperandsAndResultType]> {
+    : LLVM_ConstrainedIntrRM<mnem, /*numArgs=*/1, /*overloadedOperands=*/[]> {
+  let append traits = [SameOperandsAndResultType];
   let assemblyFormat = [{
     $arg_0 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
   }];
@@ -547,9 +550,8 @@ class LLVM_ConstrainedUnaryIntrRM<string mnem>
 // floating-point operand of the same type as the result and do not support a
 // rounding mode (e.g. the rounding math functions such as `ceil`).
 class LLVM_ConstrainedUnaryIntrNoRM<string mnem>
-    : LLVM_ConstrainedIntr<mnem, /*numArgs=*/1,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/0, [SameOperandsAndResultType]> {
+    : LLVM_ConstrainedIntr<mnem, /*numArgs=*/1, /*overloadedOperands=*/[]> {
+  let append traits = [SameOperandsAndResultType];
   let assemblyFormat = [{
     $arg_0 $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
   }];
@@ -559,9 +561,8 @@ class LLVM_ConstrainedUnaryIntrNoRM<string mnem>
 // floating-point operands of the same type as the result and support a rounding
 // mode (e.g. `pow` and `atan2`).
 class LLVM_ConstrainedBinaryIntrRM<string mnem>
-    : LLVM_ConstrainedIntr<mnem, /*numArgs=*/2,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1, [SameOperandsAndResultType]> {
+    : LLVM_ConstrainedIntrRM<mnem, /*numArgs=*/2, /*overloadedOperands=*/[]> {
+  let append traits = [SameOperandsAndResultType];
   let assemblyFormat = [{
     $arg_0 `,` $arg_1 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
   }];
@@ -571,9 +572,8 @@ class LLVM_ConstrainedBinaryIntrRM<string mnem>
 // floating-point operands of the same type as the result and do not support a
 // rounding mode (e.g. `maxnum` and `minnum`).
 class LLVM_ConstrainedBinaryIntrNoRM<string mnem>
-    : LLVM_ConstrainedIntr<mnem, /*numArgs=*/2,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/0, [SameOperandsAndResultType]> {
+    : LLVM_ConstrainedIntr<mnem, /*numArgs=*/2, /*overloadedOperands=*/[]> {
+  let append traits = [SameOperandsAndResultType];
   let assemblyFormat = [{
     $arg_0 `,` $arg_1 $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
   }];
@@ -582,9 +582,7 @@ class LLVM_ConstrainedBinaryIntrNoRM<string mnem>
 // Convenience base class for constrained FP-to-int conversions that support a
 // rounding mode (e.g. `lrint`).
 class LLVM_ConstrainedFPToIntIntrRM<string mnem>
-    : LLVM_ConstrainedIntr<mnem, /*numArgs=*/1,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[0],
-        /*hasRoundingMode=*/1> {
+    : LLVM_ConstrainedIntrRM<mnem, /*numArgs=*/1, /*overloadedOperands=*/[0]> {
   let assemblyFormat = [{
     $arg_0 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:`
     type($arg_0) `to` type(results)
@@ -594,9 +592,7 @@ class LLVM_ConstrainedFPToIntIntrRM<string mnem>
 // Convenience base class for constrained FP-to-int conversions that do not
 // support a rounding mode (e.g. `lround` and `fptosi`).
 class LLVM_ConstrainedFPToIntIntrNoRM<string mnem>
-    : LLVM_ConstrainedIntr<mnem, /*numArgs=*/1,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[0],
-        /*hasRoundingMode=*/0> {
+    : LLVM_ConstrainedIntr<mnem, /*numArgs=*/1, /*overloadedOperands=*/[0]> {
   let assemblyFormat = [{
     $arg_0 $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0) `to` type(results)
   }];
@@ -645,64 +641,25 @@ class LLVM_ConstrainedFCmpIntrBase<string mnem>
   }];
 }
 
-def LLVM_ConstrainedFAddIntr
-    : LLVM_ConstrainedIntr<"fadd", /*numArgs=*/2,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1, [SameOperandsAndResultType]> {
-  let assemblyFormat = [{
-    $arg_0 `,` $arg_1 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
-  }];
-}
-
-def LLVM_ConstrainedFSubIntr
-    : LLVM_ConstrainedIntr<"fsub", /*numArgs=*/2,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1, [SameOperandsAndResultType]> {
-  let assemblyFormat = [{
-    $arg_0 `,` $arg_1 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
-  }];
-}
-
-def LLVM_ConstrainedFMulIntr
-    : LLVM_ConstrainedIntr<"fmul", /*numArgs=*/2,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1, [SameOperandsAndResultType]> {
-  let assemblyFormat = [{
-    $arg_0 `,` $arg_1 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
-  }];
-}
-
-def LLVM_ConstrainedFDivIntr
-    : LLVM_ConstrainedIntr<"fdiv", /*numArgs=*/2,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1, [SameOperandsAndResultType]> {
-  let assemblyFormat = [{
-    $arg_0 `,` $arg_1 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
-  }];
-}
-
-def LLVM_ConstrainedFRemIntr
-    : LLVM_ConstrainedIntr<"frem", /*numArgs=*/2,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1, [SameOperandsAndResultType]> {
-  let assemblyFormat = [{
-    $arg_0 `,` $arg_1 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
-  }];
-}
+// Binary arithmetic operations (support a rounding mode).
+def LLVM_ConstrainedFAddIntr : LLVM_ConstrainedBinaryIntrRM<"fadd">;
+def LLVM_ConstrainedFSubIntr : LLVM_ConstrainedBinaryIntrRM<"fsub">;
+def LLVM_ConstrainedFMulIntr : LLVM_ConstrainedBinaryIntrRM<"fmul">;
+def LLVM_ConstrainedFDivIntr : LLVM_ConstrainedBinaryIntrRM<"fdiv">;
+def LLVM_ConstrainedFRemIntr : LLVM_ConstrainedBinaryIntrRM<"frem">;
 
 def LLVM_ConstrainedFMAIntr
-    : LLVM_ConstrainedIntr<"fma", /*numArgs=*/3,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1, [SameOperandsAndResultType]> {
+    : LLVM_ConstrainedIntrRM<"fma", /*numArgs=*/3, /*overloadedOperands=*/[]> {
+  let append traits = [SameOperandsAndResultType];
   let assemblyFormat = [{
     $arg_0 `,` $arg_1 `,` $arg_2 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
   }];
 }
 
 def LLVM_ConstrainedFMulAddIntr
-    : LLVM_ConstrainedIntr<"fmuladd", /*numArgs=*/3,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1, [SameOperandsAndResultType]> {
+    : LLVM_ConstrainedIntrRM<"fmuladd", /*numArgs=*/3,
+        /*overloadedOperands=*/[]> {
+  let append traits = [SameOperandsAndResultType];
   let assemblyFormat = [{
     $arg_0 `,` $arg_1 `,` $arg_2 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0)
   }];
@@ -749,9 +706,7 @@ def LLVM_ConstrainedMaximumIntr : LLVM_ConstrainedBinaryIntrNoRM<"maximum">;
 def LLVM_ConstrainedMinimumIntr : LLVM_ConstrainedBinaryIntrNoRM<"minimum">;
 
 def LLVM_ConstrainedPowIIntr
-    : LLVM_ConstrainedIntr<"powi", /*numArgs=*/2,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[],
-        /*hasRoundingMode=*/1> {
+    : LLVM_ConstrainedIntrRM<"powi", /*numArgs=*/2, /*overloadedOperands=*/[]> {
   let assemblyFormat = [{
     $arg_0 `,` $arg_1 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:`
     functional-type(operands, results)
@@ -759,9 +714,8 @@ def LLVM_ConstrainedPowIIntr
 }
 
 def LLVM_ConstrainedLdexpIntr
-    : LLVM_ConstrainedIntr<"ldexp", /*numArgs=*/2,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[1],
-        /*hasRoundingMode=*/1> {
+    : LLVM_ConstrainedIntrRM<"ldexp", /*numArgs=*/2,
+        /*overloadedOperands=*/[1]> {
   let assemblyFormat = [{
     $arg_0 `,` $arg_1 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:`
     functional-type(operands, results)
@@ -783,36 +737,31 @@ def LLVM_ConstrainedFCmpIntr  : LLVM_ConstrainedFCmpIntrBase<"fcmp">;
 def LLVM_ConstrainedFCmpSIntr : LLVM_ConstrainedFCmpIntrBase<"fcmps">;
 
 def LLVM_ConstrainedUIToFP
-    : LLVM_ConstrainedIntr<"uitofp", /*numArgs=*/1,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[0],
-        /*hasRoundingMode=*/1> {
+    : LLVM_ConstrainedIntrRM<"uitofp", /*numArgs=*/1,
+        /*overloadedOperands=*/[0]> {
     let assemblyFormat = [{
         $arg_0 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0) `to` type(results)
     }];
 }
 
 def LLVM_ConstrainedSIToFP
-    : LLVM_ConstrainedIntr<"sitofp", /*numArgs=*/1,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[0],
-        /*hasRoundingMode=*/1> {
+    : LLVM_ConstrainedIntrRM<"sitofp", /*numArgs=*/1,
+        /*overloadedOperands=*/[0]> {
     let assemblyFormat = [{
         $arg_0 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0) `to` type(results)
     }];
 }
 
 def LLVM_ConstrainedFPTruncIntr
-    : LLVM_ConstrainedIntr<"fptrunc", /*numArgs=*/1,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[0],
-        /*hasRoundingMode=*/1> {
+    : LLVM_ConstrainedIntrRM<"fptrunc", /*numArgs=*/1,
+        /*overloadedOperands=*/[0]> {
   let assemblyFormat = [{
     $arg_0 $roundingmode $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0) `to` type(results)
   }];
 }
 
 def LLVM_ConstrainedFPExtIntr
-    : LLVM_ConstrainedIntr<"fpext", /*numArgs=*/1,
-        /*overloadedResult=*/1, /*overloadedOperands=*/[0],
-        /*hasRoundingMode=*/0> {
+    : LLVM_ConstrainedIntr<"fpext", /*numArgs=*/1, /*overloadedOperands=*/[0]> {
   let assemblyFormat = [{
     $arg_0 $fpExceptionBehavior (`fastmath` `` $fastmathFlags^)? attr-dict `:` type($arg_0) `to` type(results)
   }];

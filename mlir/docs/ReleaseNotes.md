@@ -146,6 +146,9 @@ classes to inherit instead of template arguments.
   `fastmathFlags` argument inherits `LLVM_IntrFastmath`.
 - The family classes, such as `LLVM_UnaryIntrOpF` and `LLVM_DbgIntrOp`, no
   longer take a `traits` argument. Use `let append traits = [...]`.
+- `LLVM_ConstrainedIntr` no longer takes `overloadedResult`, `hasRoundingMode`
+  and `extraTraits`. A constrained intrinsic with a rounding mode derives from
+  `LLVM_ConstrainedIntrRM`.
 - `mlir-tblgen -gen-llvmir-intrinsics` emits the same form. A class passed
   with `-dialect-opclass-base` must derive from `LLVM_IntrOpBase`.
 
