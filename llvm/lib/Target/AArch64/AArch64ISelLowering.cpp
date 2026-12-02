@@ -2596,7 +2596,7 @@ void AArch64TargetLowering::addTypeForFixedLengthSVE(MVT VT) {
   setOperationAction(ISD::BITCAST, VT, PreferNEON ? Legal : Default);
   setOperationAction(ISD::BITREVERSE, VT, Default);
   setOperationAction(ISD::BSWAP, VT, Default);
-  setOperationAction(ISD::BUILD_VECTOR, VT, Custom);
+  setOperationAction(ISD::BUILD_VECTOR, VT, Default);
   setOperationAction(ISD::CONCAT_VECTORS, VT, Default);
   setOperationAction(ISD::CTLZ, VT, Default);
   setOperationAction(ISD::CTPOP, VT, Default);
@@ -17153,6 +17153,11 @@ SDValue AArch64TargetLowering::LowerFixedLengthBuildVectorToSVE(
     SDValue Seq = DAG.getNode(ISD::ADD, DL, ContainerVT, Start, Steps);
     return convertFromScalableVector(DAG, VT, Seq);
   }
+
+  // Splats will be handled elsewhere (build-vector nodes that are generated as
+  // part of lowering will be combined to splat_vector after the lowering phase)
+  if (SDValue Splat = BVN->getSplatValue())
+    return Op;
 
   unsigned NumElems = VT.getVectorNumElements();
   if (!VT.isPow2VectorType() || VT.getFixedSizeInBits() > 128 ||
@@ -34717,11 +34722,6 @@ bool AArch64TargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
         return true;
     }
   }
-  // The stride of a GEP with a scalable source element type is
-  // vscale-dependent, which the IRTranslator can't handle.
-  if (const auto *GEP = dyn_cast<GetElementPtrInst>(&Inst))
-    if (GEP->getSourceElementType()->isScalableTy())
-      return true;
 
   // Checks to allow the use of SME instructions
   if (auto *Base = dyn_cast<CallBase>(&Inst)) {

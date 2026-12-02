@@ -4407,7 +4407,7 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
       PtrSCEV = nullptr;
     }
 
-    Type *ValTy = (IsLoad ? this : getOperand(0))->getScalarType();
+    Type *ValTy = vputils::getLoadStoreValueType(this);
     Type *ScalarPtrTy = PtrOp->getScalarType();
     const Align Alignment = getLoadStoreAlignment(UI);
     unsigned AS = cast<PointerType>(ScalarPtrTy)->getAddressSpace();

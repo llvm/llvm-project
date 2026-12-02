@@ -1702,6 +1702,13 @@ mlir::LogicalResult cir::VectorType::verify(
     if (mlir::isa<cir::MFloat8Type>(elementType) && size.getFixedValue() != 8 &&
         size.getFixedValue() != 16)
       return emitError() << "a NEON mfp8 vector must have 8 or 16 elements";
+    if (auto intTy = mlir::dyn_cast<cir::IntType>(elementType)) {
+      unsigned width = intTy.getWidth();
+      if (intTy.isBitInt() && !llvm::isPowerOf2_32(width))
+        return emitError() << "a _BitInt vector element type must have a "
+                              "power-of-2 width, got "
+                           << elementType;
+    }
     return success();
   case cir::VectorAbiKind::SVEData: {
     if (auto intTy = mlir::dyn_cast<cir::IntType>(elementType)) {

@@ -1,4 +1,4 @@
-# RUN: llc -march=hexagon -run-pass global-schedV2 -o - %s | FileCheck %s
+# RUN: llc -enable-global-sched=true -march=hexagon -run-pass global-schedV2 -o - %s | FileCheck %s
 # CHECK-NOT: L2_ploadrdtnew_io
 
 # Make sure that pullup v2 does not newify the load in the packet with A4_addp_c.
