@@ -681,9 +681,8 @@ bool XtensaAsmParser::parseRegister(MCRegister &Reg, SMLoc &StartLoc,
 
     Reg = getRegisterByName(Name);
 
-    if (getXtensaMCRegisterClass(Xtensa::ARRegClassID).contains(Reg) ||
-        (getXtensaMCRegisterClass(Xtensa::FPRRegClassID).contains(Reg) &&
-         getSTI().hasFeature(Xtensa::FeatureSingleFloat))) {
+    if (MRI.getRegClass(Xtensa::ARRegClassID).contains(Reg) ||
+        MRI.getRegClass(Xtensa::FPRRegClassID).contains(Reg)) {
       getParser().Lex(); // Eat identifier token.
       return false;
     }

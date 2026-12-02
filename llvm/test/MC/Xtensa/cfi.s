@@ -1,18 +1,13 @@
-# RUN: llvm-mc -triple xtensa -mattr=+fp -o - %s | FileCheck %s
+# RUN: llvm-mc -triple xtensa -filetype=obj %s | llvm-readelf -x .eh_frame --unwind - | FileCheck %s
 
-#CHECK:      .cfi_startproc
-#CHECK-NEXT: .cfi_def_cfa_offset 16
-#CHECK-NEXT: .cfi_offset a0, -4
-#CHECK-NEXT: .cfi_offset a1, -8
-#CHECK-NEXT: .cfi_offset a15, -12
-#CHECK-NEXT: .cfi_offset f0, -16
-#CHECK-NEXT: .cfi_def_cfa_register a15
-#CHECK-NEXT: .cfi_endproc
+#CHECK:      DW_CFA_def_cfa_offset: +16
+#CHECK-NEXT: DW_CFA_def_cfa_register: reg0
+#CHECK-NEXT: DW_CFA_def_cfa_register: reg1
+#CHECK-NEXT: DW_CFA_def_cfa_register: reg19
+
   .cfi_startproc
   .cfi_def_cfa_offset 16
-  .cfi_offset a0, -4
-  .cfi_offset sp, -8
-  .cfi_offset a15, -12
-  .cfi_offset f0, -16
-  .cfi_def_cfa_register a15
+  .cfi_def_cfa_register a0
+  .cfi_def_cfa_register sp
+  .cfi_def_cfa_register f0
   .cfi_endproc
