@@ -12,8 +12,7 @@ define i32 @add_and_pow2_sign_bit(i1 %c, ptr %p, ptr %q) {
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG0:![0-9]+]]
 ; CHECK-NEXT:    [[Y:%.*]] = load i32, ptr [[Q]], align 4, !range [[RNG1:![0-9]+]]
 ; CHECK-NEXT:    [[A:%.*]] = select i1 [[C]], i32 [[X]], i32 [[Y]]
-; CHECK-NEXT:    [[AND:%.*]] = and i32 [[A]], 16
-; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[AND]], [[A]]
+; CHECK-NEXT:    [[ADD:%.*]] = and i32 [[A]], 15
 ; CHECK-NEXT:    ret i32 [[ADD]]
 ;
   %x = load i32, ptr %p, align 4, !range !0
@@ -30,8 +29,7 @@ define i64 @sext_trunc_sign_bits(i1 %c, ptr %p, ptr %q) {
 ; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG0]]
 ; CHECK-NEXT:    [[Y:%.*]] = load i32, ptr [[Q]], align 4, !range [[RNG1]]
 ; CHECK-NEXT:    [[A:%.*]] = select i1 [[C]], i32 [[X]], i32 [[Y]]
-; CHECK-NEXT:    [[T:%.*]] = trunc i32 [[A]] to i8
-; CHECK-NEXT:    [[S:%.*]] = sext i8 [[T]] to i64
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[A]] to i64
 ; CHECK-NEXT:    ret i64 [[S]]
 ;
   %x = load i32, ptr %p, align 4, !range !0
