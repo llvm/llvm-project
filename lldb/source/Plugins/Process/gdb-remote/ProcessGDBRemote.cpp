@@ -3507,8 +3507,8 @@ bool ProcessGDBRemote::DoCanAllocateMemory() {
   options.include_symbols = true;
   options.include_inlines = false;
   SymbolContextList sc_list;
-  GetTarget().GetImages().FindFunctions(
-      ConstString("mmap"), eFunctionNameTypeFull, options, sc_list);
+  GetTarget().GetImages().FindFunctions("mmap", eFunctionNameTypeFull, options,
+                                        sc_list);
   return !sc_list.IsEmpty();
 }
 
@@ -3703,6 +3703,24 @@ llvm::Error ProcessGDBRemote::DoDisableBreakpointSite(BreakpointSite &bp_site) {
   }
   SetBreakpointSiteEnabled(bp_site, false);
   return llvm::Error::success();
+}
+
+Process::InferiorInterruptGuard ProcessGDBRemote::InterruptInferior() {
+  if (!StateIsRunningState(GetPrivateState()))
+    return {};
+
+  struct Guard {
+    Guard(ProcessGDBRemote &remote)
+        : process(remote.shared_from_this()),
+          lock(remote.m_gdb_comm, remote.GetInterruptTimeout()) {}
+
+    // The lock references the process's transport. Keep it alive until the
+    // lock is destroyed.
+    ProcessSP process;
+    GDBRemoteClientBase::Lock lock;
+  };
+
+  return std::make_shared<Guard>(*this);
 }
 
 Status ProcessGDBRemote::EnableBreakpointSite(BreakpointSite *bp_site) {
@@ -4615,7 +4633,7 @@ bool ProcessGDBRemote::AcceleratorBreakpointHit(
   for (size_t i = 0; i < symbol_names.size(); ++i) {
     args.symbol_values[i].name = symbol_names[i];
     SymbolContextList sc_list;
-    target.GetImages().FindSymbolsWithNameAndType(ConstString(symbol_names[i]),
+    target.GetImages().FindSymbolsWithNameAndType(symbol_names[i],
                                                   eSymbolTypeAny, sc_list);
     for (const SymbolContext &sc : sc_list) {
       if (!sc.symbol)

@@ -473,9 +473,19 @@ def AlgebraicSimplification : Pass<"flang-algebraic-simplification"> {
     the rewrite patterns specifically for Fortran (e.g. increase
     the limit for constant exponent value that defines the cases
     when pow(x, constant) is transformed into a set of multiplications, etc.).
+
+    A complex power with a negative constant exponent is not simplified.
+    The simplification would turn it into an inline complex division, whose
+    intermediate results can overflow although the power is representable.
   }];
   let dependentDialects = [ "mlir::math::MathDialect" ];
   let constructor = "::fir::createAlgebraicSimplificationPass()";
+  let options = [
+    Option<"keepNegativeComplexPowi", "keep-negative-complex-powi", "bool",
+           /*default=*/"true",
+           "Do not simplify a complex power with a negative constant "
+           "exponent.">
+  ];
 }
 
 def PolymorphicOpConversion : Pass<"fir-polymorphic-op", "mlir::ModuleOp"> {
@@ -548,6 +558,19 @@ def LoopTripCountVersioning
            /*default=*/"300",
            "Do not version if the declared extent times the number of FIR "
            "operations in the loop body exceeds this; 0 removes the limit">
+  ];
+}
+
+def LoopIdiomRecognize : Pass<"flang-loop-idiom", "mlir::func::FuncOp"> {
+  let summary = "Recognize and optimize specific loop idioms in FIR";
+  let description = [{
+    Eliminate redundant min/max value tracking in masked location-search loops
+    where the mask is an equality test against a loop-invariant value.
+  }];
+  let dependentDialects = [
+    "fir::FIROpsDialect",
+    "mlir::arith::ArithDialect",
+    "hlfir::hlfirDialect"
   ];
 }
 
