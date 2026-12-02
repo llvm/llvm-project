@@ -67,7 +67,7 @@ struct AliveTracker {
     if (do_throw_) {
       if (alive_ != nullptr)
         *alive_ = false; // we failed to be constructed
-      throw 42;
+      TEST_THROW(42);
     }
   }
   ~AliveTracker() {

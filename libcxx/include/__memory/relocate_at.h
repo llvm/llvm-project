@@ -9,7 +9,7 @@
 #ifndef _LIBCPP___MEMORY_RELOCATE_AT_H
 #define _LIBCPP___MEMORY_RELOCATE_AT_H
 
-#include <__memory/allocator_traits.h>
+#include <__config>
 #include <__memory/construct_at.h>
 #include <__type_traits/enable_if.h>
 #include <__type_traits/integral_constant.h>

@@ -10,6 +10,7 @@
 #define _LIBCPP___TYPE_TRAITS_IS_NOTHROW_RELOCATABLE_H
 
 #include <__config>
+#include <__type_traits/integral_constant.h>
 #include <__type_traits/is_destructible.h>
 #include <__type_traits/is_nothrow_constructible.h>
 #include <__type_traits/is_relocatable.h>

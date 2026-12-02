@@ -13,6 +13,7 @@
 #include <__config>
 #include <__fwd/memory.h>
 #include <__iterator/iterator_traits.h>
+#include <__iterator/next.h>
 #include <__memory/addressof.h>
 #include <__memory/allocator_traits.h>
 #include <__memory/destroy.h>
@@ -26,6 +27,7 @@
 #include <__type_traits/is_nothrow_constructible.h>
 #include <__type_traits/is_nothrow_relocatable.h>
 #include <__type_traits/is_relocatable.h>
+#include <__utility/exception_guard.h>
 #include <__utility/is_pointer_in_range.h>
 #include <__utility/move.h>
 #include <__utility/scope_guard.h>
@@ -65,7 +67,7 @@ template <class _Alloc, class _Tp>
 struct __is_trivially_allocator_relocatable
     : integral_constant<bool,
                         __allocator_has_trivial_move_construct_v<_Alloc, _Tp> &&
-                            __allocator_has_trivial_destroy_v<_Alloc, _Tp> && __is_trivially_relocatable_v<_Tp>> {};
+                            __allocator_has_trivial_destroy_v<_Alloc, _Tp> && __is_trivially_relocatable_v<_Tp> > {};
 
 // __is_nothrow_allocator_relocatable:
 //
@@ -123,8 +125,8 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 _NothrowForwardIter __uninitialized_allocator_relo
   if constexpr (__libcpp_is_contiguous_iterator<_ForwardIter>::value &&
                 __libcpp_is_contiguous_iterator<_NothrowForwardIter>::value) {
     _LIBCPP_ASSERT_NON_OVERLAPPING_RANGES(
-        !std::__is_pointer_in_range(std::__to_address(__first), std::__to_address(__last), std::__to_address(__last)),
-        "uninitialized_allocator_relocate requires the result not to overlap with the input range");
+        !std::__is_pointer_in_range(std::__to_address(__first), std::__to_address(__last), std::__to_address(__result)),
+        "uninitialized_allocator_relocate requires the start of the result not to overlap with the input range");
   }
 #endif
 
@@ -135,17 +137,17 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 _NothrowForwardIter __uninitialized_allocator_relo
     return std::__uninitialized_relocate(std::move(__first), std::move(__last), std::move(__result));
   } else {
     auto const __first_result = __result;
-    try {
-      while (__first != __last) {
-        std::__allocator_relocate_at(__alloc, std::addressof(*__result), std::addressof(*__first));
-        ++__first;
-        ++__result;
-      }
-    } catch (...) {
-      std::__allocator_destroy(__alloc, ++__first, __last);
+    auto __guard              = std::__make_exception_guard([&] {
+      // __allocator_relocate_at destroys the source object in all cases; don't destroy it twice
+      std::__allocator_destroy(__alloc, std::next(__first), __last);
       std::__allocator_destroy(__alloc, __first_result, __result);
-      throw;
+    });
+    while (__first != __last) {
+      std::__allocator_relocate_at(__alloc, std::addressof(*__result), std::addressof(*__first));
+      ++__first;
+      ++__result;
     }
+    __guard.__complete();
     return __result;
   }
 }
@@ -173,18 +175,17 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 _NothrowBidirectionalIter __uninitialized_allocato
     return std::__uninitialized_relocate_backward(std::move(__first), std::move(__last), std::move(__result_last));
   } else {
     auto __result = __result_last;
-    try {
-      while (__last != __first) {
-        --__last;
-        --__result;
-        std::__allocator_relocate_at(__alloc, std::addressof(*__result), std::addressof(*__last));
-      }
-    } catch (...) {
+    auto __guard  = std::__make_exception_guard([&] {
       std::__allocator_destroy(__alloc, __first, __last);
-      std::__allocator_destroy(__alloc, __result, __result_last);
-      throw;
+      // if an exception is thrown, *__result was never constructed, so skip it
+      std::__allocator_destroy(__alloc, std::next(__result), __result_last);
+    });
+    while (__last != __first) {
+      --__last;
+      --__result;
+      std::__allocator_relocate_at(__alloc, std::addressof(*__result), std::addressof(*__last));
     }
-
+    __guard.__complete();
     return __result;
   }
 }

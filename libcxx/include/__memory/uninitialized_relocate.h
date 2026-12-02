@@ -9,14 +9,17 @@
 #ifndef _LIBCPP___MEMORY_UNINITIALIZED_RELOCATE_H
 #define _LIBCPP___MEMORY_UNINITIALIZED_RELOCATE_H
 
+#include <__assert>
 #include <__config>
 #include <__iterator/iterator_traits.h>
+#include <__iterator/next.h>
 #include <__memory/addressof.h>
 #include <__memory/destroy.h>
 #include <__memory/pointer_traits.h>
 #include <__memory/relocate_at.h>
 #include <__type_traits/is_constant_evaluated.h>
 #include <__type_traits/is_relocatable.h>
+#include <__utility/exception_guard.h>
 #include <__utility/is_pointer_in_range.h>
 #include <__utility/move.h>
 
@@ -76,17 +79,17 @@ __uninitialized_relocate(_ForwardIter __first, _ForwardIter __last, _NothrowForw
   // If this throws an exception, we destroy the rest of the range we were relocating, and
   // we also destroy everything we had relocated up to now.
   auto const __first_result = __result;
-  try {
-    while (__first != __last) {
-      std::__relocate_at(std::addressof(*__result), std::addressof(*__first));
-      ++__first;
-      ++__result;
-    }
-  } catch (...) {
-    std::__destroy(++__first, __last);
+  auto __guard              = std::__make_exception_guard([&] {
+    // __relocate_at destroys the source object in all cases; don't destroy it twice
+    std::__destroy(std::next(__first), __last);
     std::__destroy(__first_result, __result);
-    throw;
+  });
+  while (__first != __last) {
+    std::__relocate_at(std::addressof(*__result), std::addressof(*__first));
+    ++__first;
+    ++__result;
   }
+  __guard.__complete();
   return __result;
 }
 
@@ -126,17 +129,17 @@ _LIBCPP_CONSTEXPR_SINCE_CXX20 _NothrowBidirectionalIter __uninitialized_relocate
   // If this throws an exception, we destroy the rest of the range we were relocating, and
   // we also destroy everything we had relocated up to now.
   auto __result = __result_last;
-  try {
-    while (__last != __first) {
-      --__last;
-      --__result;
-      std::__relocate_at(std::addressof(*__result), std::addressof(*__last));
-    }
-  } catch (...) {
+  auto __guard  = std::__make_exception_guard([&] {
     std::__destroy(__first, __last);
-    std::__destroy(__result, __result_last);
-    throw;
+    // if an exception is thrown, *__result was never constructed, so skip it
+    std::__destroy(std::next(__result), __result_last);
+  });
+  while (__last != __first) {
+    --__last;
+    --__result;
+    std::__relocate_at(std::addressof(*__result), std::addressof(*__last));
   }
+  __guard.__complete();
   return __result;
 }
 
