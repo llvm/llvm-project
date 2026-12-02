@@ -102,17 +102,17 @@ func.func @test1(%arg0: !fir.ref<f32> {fir.bindc_name = "x", fir.target}, %arg1:
 // CHECK-SAME:                              %[[VAL_0:.*]]: !fir.ref<f32> {fir.bindc_name = "z"}) {
 // CHECK:           %[[VAL_1:.*]] = fir.dummy_scope : !fir.dscope
 // CHECK:           %[[VAL_2:.*]] = fir.address_of(@_QMtestEx) : !fir.ref<f32>
-// CHECK:           %[[VAL_3:.*]] = fir.declare %[[VAL_2]] uniq_name("_QMtestEx") : (!fir.ref<f32>) -> !fir.ref<f32>
+// CHECK:           %[[VAL_3:.*]] = fir.declare %[[VAL_2]] scope %{{.*}} uniq_name("_QMtestEx") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
 // CHECK:           %[[VAL_4:.*]] = fir.address_of(@_QMtestEy) : !fir.ref<f32>
-// CHECK:           %[[VAL_5:.*]] = fir.declare %[[VAL_4]] uniq_name("_QMtestEy") : (!fir.ref<f32>) -> !fir.ref<f32>
+// CHECK:           %[[VAL_5:.*]] = fir.declare %[[VAL_4]] scope %{{.*}} uniq_name("_QMtestEy") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
 // CHECK:           %[[VAL_6:.*]] = fir.declare %[[VAL_0]] dummy_scope %[[VAL_1]] uniq_name("_QMtestFcallerEz") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
 // CHECK:           %[[VAL_7:.*]] = fir.load %[[VAL_5]] <{tbaa = [#[[$ATTR_46]]]}> : !fir.ref<f32>
 // CHECK:           fir.store %[[VAL_7]] to %[[VAL_3]] <{tbaa = [#[[$ATTR_47]]]}> : !fir.ref<f32>
 // CHECK:           %[[VAL_8:.*]] = fir.dummy_scope : !fir.dscope
 // CHECK:           %[[VAL_9:.*]] = fir.address_of(@_QMtestEx) : !fir.ref<f32>
-// CHECK:           %[[VAL_10:.*]] = fir.declare %[[VAL_9]] uniq_name("_QMtestEx") : (!fir.ref<f32>) -> !fir.ref<f32>
+// CHECK:           %[[VAL_10:.*]] = fir.declare %[[VAL_9]] scope %{{.*}} uniq_name("_QMtestEx") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
 // CHECK:           %[[VAL_11:.*]] = fir.address_of(@_QMtestEy) : !fir.ref<f32>
-// CHECK:           %[[VAL_12:.*]] = fir.declare %[[VAL_11]] uniq_name("_QMtestEy") : (!fir.ref<f32>) -> !fir.ref<f32>
+// CHECK:           %[[VAL_12:.*]] = fir.declare %[[VAL_11]] scope %{{.*}} uniq_name("_QMtestEy") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
 // CHECK:           %[[VAL_13:.*]] = fir.declare %[[VAL_6]] dummy_scope %[[VAL_8]] uniq_name("_QMtestFcalleeEz") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
 // CHECK:           %[[VAL_14:.*]] = fir.load %[[VAL_12]] <{tbaa = [#[[$ATTR_48]]]}> : !fir.ref<f32>
 // CHECK:           fir.store %[[VAL_14]] to %[[VAL_10]] <{tbaa = [#[[$ATTR_49]]]}> : !fir.ref<f32>
@@ -122,17 +122,17 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4
 func.func @_QMtestPcaller(%arg0: !fir.ref<f32> {fir.bindc_name = "z"}) {
   %0 = fir.dummy_scope : !fir.dscope
   %1 = fir.address_of(@_QMtestEx) : !fir.ref<f32>
-  %2 = fir.declare %1 uniq_name("_QMtestEx") : (!fir.ref<f32>) -> !fir.ref<f32>
+  %2 = fir.declare %1 scope %0 uniq_name("_QMtestEx") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
   %3 = fir.address_of(@_QMtestEy) : !fir.ref<f32>
-  %4 = fir.declare %3 uniq_name("_QMtestEy") : (!fir.ref<f32>) -> !fir.ref<f32>
+  %4 = fir.declare %3 scope %0 uniq_name("_QMtestEy") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
   %5 = fir.declare %arg0 dummy_scope %0 uniq_name("_QMtestFcallerEz") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
   %6 = fir.load %4 : !fir.ref<f32>
   fir.store %6 to %2 : !fir.ref<f32>
   %7 = fir.dummy_scope : !fir.dscope
   %8 = fir.address_of(@_QMtestEx) : !fir.ref<f32>
-  %9 = fir.declare %8 uniq_name("_QMtestEx") : (!fir.ref<f32>) -> !fir.ref<f32>
+  %9 = fir.declare %8 scope %7 uniq_name("_QMtestEx") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
   %10 = fir.address_of(@_QMtestEy) : !fir.ref<f32>
-  %11 = fir.declare %10 uniq_name("_QMtestEy") : (!fir.ref<f32>) -> !fir.ref<f32>
+  %11 = fir.declare %10 scope %7 uniq_name("_QMtestEy") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
   %12 = fir.declare %5 dummy_scope %7 uniq_name("_QMtestFcalleeEz") : (!fir.ref<f32>, !fir.dscope) -> !fir.ref<f32>
   %13 = fir.load %11 : !fir.ref<f32>
   fir.store %13 to %9 : !fir.ref<f32>

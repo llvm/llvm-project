@@ -9,11 +9,11 @@
 // A fir.dummy_scope is the SSA identity of one runtime instance of a
 // procedure. The declarations of dummy arguments refer to it explicitly via
 // their dummy_scope operand. The other declarations (local variables,
-// ASSOCIATE names, compiler temporaries, ...) do not, so the optimizer can only
-// guess the procedure instance that owns them from the position of the
-// declaration relative to the fir.dummy_scope operations of the function. This
-// guess is wrong after inlining, e.g. for an ASSOCIATE name that follows an
-// inlined call: it is attributed to the inlined callee.
+// ASSOCIATE names, compiler temporaries, ...) do not, so after inlining the
+// optimizer cannot tell which procedure instance owns them. Guessing it from
+// the position of the declaration relative to the fir.dummy_scope operations is
+// wrong, e.g. for an ASSOCIATE name that follows an inlined call: it would be
+// attributed to the inlined callee.
 //
 // This pass makes the ownership explicit. In a function that has not been
 // inlined into yet (i.e. it has exactly one fir.dummy_scope), it sets the
@@ -46,8 +46,8 @@ namespace {
 /// Return true if a value defined outside of \p parent may not be used inside
 /// of it. These operations are outlined to separate functions or to device
 /// code by later passes, and such a pass would have to capture or clone the
-/// abstract !fir.dscope value. The declarations nested in them keep relying on
-/// the dominating fir.dummy_scope.
+/// abstract !fir.dscope value. The declarations nested in them keep
+/// no explicit scope, i.e. their owner is unknown to the optimizer.
 bool isScopeBoundary(mlir::Operation *parent) {
   if (parent->hasTrait<mlir::OpTrait::IsIsolatedFromAbove>())
     return true;
