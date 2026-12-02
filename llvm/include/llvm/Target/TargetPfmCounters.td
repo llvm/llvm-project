@@ -49,6 +49,7 @@ def DataTLBLoadMiss : ValidationEvent<4>;
 def DataTLBStoreMiss : ValidationEvent<5>;
 def InstructionTLBLoadMiss : ValidationEvent<6>;
 def BranchPredictionMiss : ValidationEvent<7>;
+def SMTContention : ValidationEvent<8>;
 
 
 // PfmValidationCounter provides a mapping between the events that are
