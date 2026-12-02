@@ -145,13 +145,11 @@ def ffixed_line_length_EQ : Joined<["-"], "ffixed-line-length=">, Group<f_Group>
   DocBrief<[{Set column after which characters are ignored in typical fixed-form lines in the source
 file}]>;
 def ffixed_line_length_VALUE : Joined<["-"], "ffixed-line-length-">, Group<f_Group>, Alias<ffixed_line_length_EQ>;
-let Visibility = [FlangOption, FC1Option] in {
 def fbacktrace : Flag<["-"], "fbacktrace">, Group<f_Group>,
   HelpText<"Print a stack trace on a fatal runtime error or fatal signal (default)">,
   DocBrief<[{A trace is printed for SIGILL, SIGABRT, SIGFPE, and SIGSEGV, and for SIGQUIT, SIGBUS, SIGSYS, SIGTRAP, SIGXCPU, and SIGXFSZ where the system provides them. SIGINT and SIGTERM are not included.}]>;
 def fno_backtrace : Flag<["-"], "fno-backtrace">, Group<f_Group>,
   HelpText<"Do not print a stack trace on a fatal runtime error or fatal signal">;
-} // let Visibility = [FlangOption, FC1Option]
 def fconvert_EQ : Joined<["-"], "fconvert=">, Group<f_Group>,
   HelpText<"Set endian conversion of data for unformatted files">;
 def fdefault_double_8 : Flag<["-"],"fdefault-double-8">, Group<f_Group>,

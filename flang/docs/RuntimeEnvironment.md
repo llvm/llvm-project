@@ -117,7 +117,7 @@ Any other value is ignored. When the variable is unset, the trace is enabled.
 
 `-fbacktrace` is the compiler default and does not set the variable.
 `-fno-backtrace` sets `FLANG_ERROR_BACKTRACE=0` only when the variable is not
-already set, so a value in the environment wins over the option. The option
+already set, so a value in the environment takes precedence. The option
 has an effect only when the file that contains the main program is compiled
 with it. That setting then applies to the whole program, including a fatal
 error in another file. Programs started with `EXECUTE_COMMAND_LINE` inherit
