@@ -2913,6 +2913,21 @@ void AMDGPUDAGToDAGISel::SelectS_BFE(SDNode *N) {
       SelectS_BFEFromShifts(N);
       return;
     }
+    if (N->getOperand(0).getOpcode() == ISD::SIGN_EXTEND_INREG) {
+      // "(sext_inreg a, iW) sra b" ---> "BFE_I32 a, b, W-b"
+      // Predicate: b < W
+      const SDValue &Sext = N->getOperand(0);
+      ConstantSDNode *Shift = dyn_cast<ConstantSDNode>(N->getOperand(1));
+      unsigned Width =
+          cast<VTSDNode>(Sext.getOperand(1))->getVT().getSizeInBits();
+
+      if (Shift && Shift->getZExtValue() < Width) {
+        unsigned ShiftVal = Shift->getZExtValue();
+        ReplaceNode(N, getBFE32(true, SDLoc(N), Sext.getOperand(0), ShiftVal,
+                                Width - ShiftVal));
+        return;
+      }
+    }
     break;
 
   case ISD::SIGN_EXTEND_INREG: {
