@@ -26694,14 +26694,10 @@ SDValue DAGCombiner::visitEXTRACT_VECTOR_ELT(SDNode *N) {
     //      -> extract_vector_elt b, 1
     EVT ConcatVT = VecOp.getOperand(0).getValueType();
     unsigned ConcatNumElts = ConcatVT.getVectorNumElements();
-    SDValue NewIdx = DAG.getConstant(Elt % ConcatNumElts, DL,
-                                     Index.getValueType());
-
     SDValue ConcatOp = VecOp.getOperand(Elt / ConcatNumElts);
-    SDValue Elt = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL,
-                              ConcatVT.getVectorElementType(),
-                              ConcatOp, NewIdx);
-    return DAG.getNode(ISD::BITCAST, DL, ScalarVT, Elt);
+    SDValue Extract = DAG.getExtractVectorElt(
+        DL, ConcatVT.getVectorElementType(), ConcatOp, Elt % ConcatNumElts);
+    return DAG.getNode(ISD::BITCAST, DL, ScalarVT, Extract);
   }
 
   // Make sure we found a non-volatile load and the extractelement is

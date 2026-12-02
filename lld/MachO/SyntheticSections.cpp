@@ -1452,14 +1452,12 @@ void SymtabSection::emitEndSourceStab() {
   stabs.emplace_back(std::move(stab));
 }
 
-void SymtabSection::emitObjectFileStab(ObjFile *file) {
+void SymtabSection::emitObjectFileStab(ObjFile *file, StringRef cwd) {
   StabsEntry stab(N_OSO);
   stab.sect = target->cpuSubtype;
   SmallString<261> path(!file->archiveName.empty() ? file->archiveName
                                                    : file->getName());
-  std::error_code ec = sys::fs::make_absolute(path);
-  if (ec)
-    fatal("failed to get absolute path for " + path);
+  sys::path::make_absolute(cwd, path);
 
   if (!file->archiveName.empty())
     path.append({"(", file->getName(), ")"});
@@ -1531,6 +1529,11 @@ void SymtabSection::emitStabs() {
   parallelForEach(stabFiles,
                   [&](auto &it) { it.second = it.first->sourceFile(); });
 
+  // Call current_path() just once instead of once per file for perf reasons.
+  SmallString<128> cwd;
+  if (std::error_code ec = sys::fs::current_path(cwd))
+    fatal("failed to get current directory: " + ec.message());
+
   // Emit STABS symbols so that dsymutil and/or the debugger can map address
   // regions in the final binary to the source and object files from which they
   // originated.
@@ -1551,7 +1554,7 @@ void SymtabSection::emitStabs() {
       lastFile = file;
 
       emitBeginSourceStab(stabFiles[file]);
-      emitObjectFileStab(file);
+      emitObjectFileStab(file, cwd);
     }
 
     StabsEntry symStab;

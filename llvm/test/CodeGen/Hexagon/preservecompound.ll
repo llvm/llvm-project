@@ -1,7 +1,7 @@
 ; If conversion would turn the branch into a conditional return, leaving
 ; nothing to pull the load into.
-; RUN: llc -march=hexagon -prevent-duplex-sep-v2=false -ifcvt-limit=0 -mno-pairing -mno-compound < %s | FileCheck %s
-; RUN: llc -march=hexagon -mno-pairing -mno-compound < %s | FileCheck --check-prefix=CHECK1 %s
+; RUN: llc -enable-global-sched=true -march=hexagon -prevent-duplex-sep-v2=false -ifcvt-limit=0 -mno-pairing -mno-compound < %s | FileCheck %s
+; RUN: llc -enable-global-sched=true -march=hexagon -mno-pairing -mno-compound < %s | FileCheck --check-prefix=CHECK1 %s
 ;; This test checks whether duplex instructions are preserved.
 ; CHECK: p{{[0-9]}} = cmp.eq(r{{[0-9]*}},#0)
 ; CHECK: if (p{{[0-2]}}.new) jump{{.*}}
