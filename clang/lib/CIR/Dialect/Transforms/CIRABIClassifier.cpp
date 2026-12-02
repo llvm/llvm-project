@@ -120,8 +120,10 @@ static llvm::Align recordUnadjustedAlign(ModuleOp modOp, cir::RecordType recTy,
 
 /// Whether the bridge implements classification of \p ty.  This tracks the
 /// types that are not yet implemented, which classifySignature reports as NYI,
-/// and goes away once every type is handled.
-static bool isSupportedType(mlir::Type ty, const DataLayout &dl) {
+/// and goes away once every type is handled.  \p hasSseUp is whether the
+/// target's classifier has the SSEUP register class.
+static bool isSupportedType(mlir::Type ty, const DataLayout &dl,
+                            bool hasSseUp) {
   // A pointer is only handled in the default address space (null) or an
   // already-lowered target address space.  A LangAddressSpaceAttr must be
   // lowered before this pass, so reject it rather than silently dropping it.
@@ -135,7 +137,7 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl) {
     assert(!cir::MissingFeatures::addressSpace());
     return true;
   }
-  if (isa<cir::VoidType, cir::BoolType,cir::MFloat8Type>(ty))
+  if (isa<cir::VoidType, cir::BoolType, cir::MFloat8Type>(ty))
     return true;
   // Every CIR floating-point type carries the semantics the classifier
   // switches on, so all of them are handled.
@@ -154,7 +156,7 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl) {
     return intTy.getWidth() <= 64 || intTy.getWidth() == 128;
   }
   if (auto complexTy = dyn_cast<cir::ComplexType>(ty))
-    return isSupportedType(complexTy.getElementType(), dl);
+    return isSupportedType(complexTy.getElementType(), dl, hasSseUp);
   if (auto vecTy = dyn_cast<cir::VectorType>(ty)) {
     // A scalable vector has no fixed size, and no target that classifies
     // through the bridge passes one yet.
@@ -171,19 +173,19 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl) {
                    elemTy)) {
       return false;
     }
-    return isSupportedType(elemTy, dl);
+    return isSupportedType(elemTy, dl, hasSseUp);
   }
   if (auto arrTy = dyn_cast<cir::ArrayType>(ty))
-    return isSupportedType(arrTy.getElementType(), dl);
+    return isSupportedType(arrTy.getElementType(), dl, hasSseUp);
   // A bit-field is classified from the type it was declared with and the bits
   // it holds, and is loaded through its access unit, so both types have to be
   // ones the bridge handles.  A zero-width bit-field has no unit of its own.
   if (auto bfTy = dyn_cast<cir::BitFieldType>(ty)) {
     if (mlir::Type storageTy = bfTy.getStorageType())
-      if (!isSupportedType(storageTy, dl))
+      if (!isSupportedType(storageTy, dl, hasSseUp))
         return false;
     return llvm::all_of(bfTy.getFields(), [&](cir::BitFieldDeclAttr decl) {
-      return isSupportedType(decl.getDeclaredType(), dl);
+      return isSupportedType(decl.getDeclaredType(), dl, hasSseUp);
     });
   }
   if (auto recTy = dyn_cast<cir::RecordType>(ty)) {
@@ -192,15 +194,16 @@ static bool isSupportedType(mlir::Type ty, const DataLayout &dl) {
       return false;
     // The members are checked first so that everything below reasons only
     // about types the bridge handles.
-    if (!llvm::all_of(recTy.getMembers(),
-                      [&](mlir::Type m) { return isSupportedType(m, dl); }))
+    if (!llvm::all_of(recTy.getMembers(), [&](mlir::Type m) {
+          return isSupportedType(m, dl, hasSseUp);
+        }))
       return false;
     if (recTy.isUnion()) {
       llvm::ArrayRef<mlir::Type> members = recTy.getMembers();
       uint64_t recordBits = dl.getTypeSizeInBits(recTy).getFixedValue();
       // Refuse a union that could reach SSEUP at a size no coerce exists for.
       // The classifier asserts on those rather than returning a coerce.
-      if (sseUpCoerceSizeUnsupported(recordBits, members, dl))
+      if (hasSseUp && sseUpCoerceSizeUnsupported(recordBits, members, dl))
         return false;
       // A member-less union is all padding, which classifies Ignore up to two
       // eightbytes.  Past that SysV says MEMORY regardless of content, and
@@ -742,7 +745,7 @@ CIRABIClassifierCommon::classifySignature(
   bool voidRet = isa<cir::VoidType>(retCIR);
 
   auto reject = [&](mlir::Type t) -> bool {
-    if (isSupportedType(t, dl))
+    if (isSupportedType(t, dl, hasSseUpClass()))
       return false;
     emitError() << "calling-convention lowering not yet implemented for type "
                 << t;

@@ -216,3 +216,45 @@ void call_ext(void) { ext(g, gv8); }
 
 // LLVM-LABEL: define dso_local void @call_ext()
 // LLVM:   call void @ext(<1 x i8> %{{.*}}, <8 x i8> %{{.*}})
+
+// A variadic __mfp8 is read from the vector register save area through
+// __vr_top and __vr_offs, or from an 8-byte stack slot through __stack.
+__mfp8 va_mfp8(int n, ...) {
+  __builtin_va_list ap;
+  __builtin_va_start(ap, n);
+  __mfp8 v = __builtin_va_arg(ap, __mfp8);
+  __builtin_va_end(ap);
+  return v;
+}
+
+// CIR-LABEL: cir.func {{.*}} @va_mfp8(
+// CIR:   %[[VR_OFFS_P:.*]] = cir.get_member %{{.*}}[4] {name = "__vr_offs"} : !cir.ptr<!rec___va_list> -> !cir.ptr<!s32i>
+// CIR:   %[[VR_OFFS:.*]] = cir.load align(4) %[[VR_OFFS_P]] : !cir.ptr<!s32i>, !s32i
+// CIR:   %[[REG_SIZE:.*]] = cir.const #cir.int<16> : !s32i
+// CIR:   %{{.*}} = cir.add %[[VR_OFFS]], %[[REG_SIZE]] : !s32i
+// CIR:   cir.get_member %{{.*}}[2] {name = "__vr_top"}
+// CIR:   cir.get_member %{{.*}}[0] {name = "__stack"}
+// CIR:   %{{.*}} = cir.const #cir.int<8> : !s64i
+// CIR:   cir.load align(8) %{{.*}} : !cir.ptr<!cir.mfp8>, !cir.mfp8
+
+// LLVM-LABEL: define dso_local <1 x i8> @va_mfp8(
+// LLVM:   %[[VR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 4
+// LLVM:   %[[VR_OFFS:.*]] = load i32, ptr %[[VR_OFFS_P]], align 4
+// LLVM:   %{{.*}} = add i32 %[[VR_OFFS]], 16
+// LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 2
+// LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   getelementptr {{.*}}i8, ptr %{{.*}}, i64 8
+// LLVM:   load <1 x i8>, ptr %{{.*}}, align 8
+
+union U17 {
+  __mfp8 a[17];
+};
+
+union U17 pass_u17(union U17 u) { return u; }
+
+// CIR-LABEL: cir.func {{.*}} @pass_u17(
+// CIR-SAME:      %{{.*}}: !cir.ptr<!rec_U17> {{.*}}llvm.sret = !rec_U17
+// CIR-SAME:      %{{.*}}: !cir.ptr<!rec_U17> {{.*}}llvm.dereferenceable = 17 : i64
+
+// LLVM-LABEL: define dso_local void @pass_u17(
+// LLVM-SAME:      ptr {{.*}}sret(%union.U17) align 1 %{{.*}}, ptr {{.*}}dereferenceable(17) %{{.*}})
