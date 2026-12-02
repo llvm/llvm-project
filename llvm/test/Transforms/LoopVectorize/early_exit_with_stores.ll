@@ -1644,4 +1644,147 @@ exit:
   ret void
 }
 
+define i64 @uncountable_exit_with_extra_induction(ptr dereferenceable(80) noalias %array, ptr align 4 dereferenceable(80) readonly %pred) {
+; CHECK-LABEL: define i64 @uncountable_exit_with_extra_induction(
+; CHECK-SAME: ptr noalias dereferenceable(80) [[ARRAY:%.*]], ptr readonly align 4 dereferenceable(80) [[PRED:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
+; CHECK:       [[FOR_BODY]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[FOR_INC:.*]] ]
+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ 100, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[FOR_INC]] ]
+; CHECK-NEXT:    [[ST_ADDR:%.*]] = getelementptr inbounds nuw i32, ptr [[ARRAY]], i64 [[IV]]
+; CHECK-NEXT:    [[J_TRUNC:%.*]] = trunc i64 [[J]] to i32
+; CHECK-NEXT:    store i32 [[J_TRUNC]], ptr [[ST_ADDR]], align 4
+; CHECK-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i32, ptr [[PRED]], i64 [[IV]]
+; CHECK-NEXT:    [[EE_VAL:%.*]] = load i32, ptr [[EE_ADDR]], align 4
+; CHECK-NEXT:    [[EE_COND:%.*]] = icmp sgt i32 [[EE_VAL]], 500
+; CHECK-NEXT:    br i1 [[EE_COND]], label %[[EXIT:.*]], label %[[FOR_INC]]
+; CHECK:       [[FOR_INC]]:
+; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 2
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[COUNTED_COND:%.*]] = icmp eq i64 [[IV_NEXT]], 20
+; CHECK-NEXT:    br i1 [[COUNTED_COND]], label %[[EXIT]], label %[[FOR_BODY]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi i64 [ [[J]], %[[FOR_BODY]] ], [ [[J_NEXT]], %[[FOR_INC]] ]
+; CHECK-NEXT:    ret i64 [[RES]]
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %j = phi i64 [ 100, %entry ], [ %j.next, %for.inc ]
+  %st.addr = getelementptr inbounds nuw i32, ptr %array, i64 %iv
+  %j.trunc = trunc i64 %j to i32
+  store i32 %j.trunc, ptr %st.addr, align 4
+  %ee.addr = getelementptr inbounds nuw i32, ptr %pred, i64 %iv
+  %ee.val = load i32, ptr %ee.addr, align 4
+  %ee.cond = icmp sgt i32 %ee.val, 500
+  br i1 %ee.cond, label %exit, label %for.inc
+
+for.inc:
+  %j.next = add nuw nsw i64 %j, 2
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %for.body
+
+exit:
+  %res = phi i64 [ %j, %for.body ], [ %j.next, %for.inc ]
+  ret i64 %res
+}
+
+define float @extra_fp_induction(ptr dereferenceable(80) noalias %array, ptr align 4 dereferenceable(80) readonly %pred) {
+; CHECK-LABEL: define float @extra_fp_induction(
+; CHECK-SAME: ptr noalias dereferenceable(80) [[ARRAY:%.*]], ptr readonly align 4 dereferenceable(80) [[PRED:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
+; CHECK:       [[FOR_BODY]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[FOR_INC:.*]] ]
+; CHECK-NEXT:    [[J:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[FOR_INC]] ]
+; CHECK-NEXT:    [[ST_ADDR:%.*]] = getelementptr inbounds nuw float, ptr [[ARRAY]], i64 [[IV]]
+; CHECK-NEXT:    store float [[J]], ptr [[ST_ADDR]], align 4
+; CHECK-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i32, ptr [[PRED]], i64 [[IV]]
+; CHECK-NEXT:    [[EE_VAL:%.*]] = load i32, ptr [[EE_ADDR]], align 4
+; CHECK-NEXT:    [[EE_COND:%.*]] = icmp sgt i32 [[EE_VAL]], 500
+; CHECK-NEXT:    br i1 [[EE_COND]], label %[[EXIT:.*]], label %[[FOR_INC]]
+; CHECK:       [[FOR_INC]]:
+; CHECK-NEXT:    [[J_NEXT]] = fadd fast float [[J]], 1.000000e+00
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[COUNTED_COND:%.*]] = icmp eq i64 [[IV_NEXT]], 20
+; CHECK-NEXT:    br i1 [[COUNTED_COND]], label %[[EXIT]], label %[[FOR_BODY]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi float [ [[J]], %[[FOR_BODY]] ], [ [[J_NEXT]], %[[FOR_INC]] ]
+; CHECK-NEXT:    ret float [[RES]]
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %j = phi float [ 0.0, %entry ], [ %j.next, %for.inc ]
+  %st.addr = getelementptr inbounds nuw float, ptr %array, i64 %iv
+  store float %j, ptr %st.addr, align 4
+  %ee.addr = getelementptr inbounds nuw i32, ptr %pred, i64 %iv
+  %ee.val = load i32, ptr %ee.addr, align 4
+  %ee.cond = icmp sgt i32 %ee.val, 500
+  br i1 %ee.cond, label %exit, label %for.inc
+
+for.inc:
+  %j.next = fadd fast float %j, 1.0
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %for.body
+
+exit:
+  %res = phi float [ %j, %for.body ], [ %j.next, %for.inc ]
+  ret float %res
+}
+
+define ptr @extra_ptr_induction(ptr dereferenceable(160) noalias %array, ptr align 4 dereferenceable(80) readonly %pred, ptr %some_addr) {
+; CHECK-LABEL: define ptr @extra_ptr_induction(
+; CHECK-SAME: ptr noalias dereferenceable(160) [[ARRAY:%.*]], ptr readonly align 4 dereferenceable(80) [[PRED:%.*]], ptr [[SOME_ADDR:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
+; CHECK:       [[FOR_BODY]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[FOR_INC:.*]] ]
+; CHECK-NEXT:    [[J:%.*]] = phi ptr [ [[SOME_ADDR]], %[[ENTRY]] ], [ [[J_NEXT:%.*]], %[[FOR_INC]] ]
+; CHECK-NEXT:    [[ST_ADDR:%.*]] = getelementptr inbounds nuw ptr, ptr [[ARRAY]], i64 [[IV]]
+; CHECK-NEXT:    store ptr [[J]], ptr [[ST_ADDR]], align 8
+; CHECK-NEXT:    [[EE_ADDR:%.*]] = getelementptr inbounds nuw i32, ptr [[PRED]], i64 [[IV]]
+; CHECK-NEXT:    [[EE_VAL:%.*]] = load i32, ptr [[EE_ADDR]], align 4
+; CHECK-NEXT:    [[EE_COND:%.*]] = icmp sgt i32 [[EE_VAL]], 500
+; CHECK-NEXT:    br i1 [[EE_COND]], label %[[EXIT:.*]], label %[[FOR_INC]]
+; CHECK:       [[FOR_INC]]:
+; CHECK-NEXT:    [[J_NEXT]] = getelementptr inbounds nuw ptr, ptr [[J]], i64 2
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[COUNTED_COND:%.*]] = icmp eq i64 [[IV_NEXT]], 20
+; CHECK-NEXT:    br i1 [[COUNTED_COND]], label %[[EXIT]], label %[[FOR_BODY]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi ptr [ [[J]], %[[FOR_BODY]] ], [ [[J_NEXT]], %[[FOR_INC]] ]
+; CHECK-NEXT:    ret ptr [[RES]]
+;
+entry:
+  br label %for.body
+
+for.body:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %for.inc ]
+  %j = phi ptr [ %some_addr, %entry ], [ %j.next, %for.inc ]
+  %st.addr = getelementptr inbounds nuw ptr, ptr %array, i64 %iv
+  store ptr %j, ptr %st.addr, align 8
+  %ee.addr = getelementptr inbounds nuw i32, ptr %pred, i64 %iv
+  %ee.val = load i32, ptr %ee.addr, align 4
+  %ee.cond = icmp sgt i32 %ee.val, 500
+  br i1 %ee.cond, label %exit, label %for.inc
+
+for.inc:
+  %j.next = getelementptr inbounds nuw ptr, ptr %j, i64 2
+  %iv.next = add nuw nsw i64 %iv, 1
+  %counted.cond = icmp eq i64 %iv.next, 20
+  br i1 %counted.cond, label %exit, label %for.body
+
+exit:
+  %res = phi ptr [ %j, %for.body ], [ %j.next, %for.inc ]
+  ret ptr %res
+}
+
 declare i64 @get_an_unknown_offset();
