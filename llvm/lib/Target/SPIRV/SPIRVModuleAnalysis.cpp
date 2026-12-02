@@ -1230,6 +1230,12 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
           "DeviceBarrierExecutionValidINTEL built-in requires the following "
           "SPIR-V extension: SPV_INTEL_device_barrier",
           false);
+    if (BuiltIn == SPIRV::BuiltIn::FullyCoveredEXT &&
+        !ST.canUseExtension(SPIRV::Extension::SPV_EXT_fragment_fully_covered))
+      report_fatal_error(
+          "FullyCoveredEXT requires the following SPIR-V extension: "
+          "SPV_EXT_fragment_fully_covered",
+          false);
     switch (BuiltIn) {
     case SPIRV::BuiltIn::BaseVertex:
     case SPIRV::BuiltIn::BaseInstance:

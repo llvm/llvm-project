@@ -59,32 +59,32 @@ constexpr Triple::EnvironmentType AllStages[] = {
     Triple::Amplification, Triple::Mesh,  Triple::Library};
 
 // The semantic kinds getAvailableStages knows about.
-constexpr SemanticKind SupportedKinds[] = {
-    SemanticKind::Arbitrary,
-    SemanticKind::Position,
-    SemanticKind::VertexID,
-    SemanticKind::Target,
-    SemanticKind::IsFrontFace,
-    SemanticKind::ClipDistance,
-    SemanticKind::CullDistance,
-    SemanticKind::TessFactor,
-    SemanticKind::InsideTessFactor,
-    SemanticKind::DispatchThreadID,
-    SemanticKind::GroupID,
-    SemanticKind::GroupIndex,
-    SemanticKind::GroupThreadID,
-    SemanticKind::InstanceID,
-    SemanticKind::ShadingRate,
-    SemanticKind::Barycentrics,
-    SemanticKind::StartVertexLocation,
-    SemanticKind::StartInstanceLocation,
-    SemanticKind::SampleIndex,
-    SemanticKind::ViewID,
-    SemanticKind::PrimitiveID,
-    SemanticKind::StencilRef,
-    SemanticKind::ViewPortArrayIndex,
-    SemanticKind::Coverage,
-    SemanticKind::RenderTargetArrayIndex};
+constexpr SemanticKind SupportedKinds[] = {SemanticKind::Arbitrary,
+                                           SemanticKind::Position,
+                                           SemanticKind::VertexID,
+                                           SemanticKind::Target,
+                                           SemanticKind::IsFrontFace,
+                                           SemanticKind::ClipDistance,
+                                           SemanticKind::CullDistance,
+                                           SemanticKind::TessFactor,
+                                           SemanticKind::InsideTessFactor,
+                                           SemanticKind::DispatchThreadID,
+                                           SemanticKind::GroupID,
+                                           SemanticKind::GroupIndex,
+                                           SemanticKind::GroupThreadID,
+                                           SemanticKind::InstanceID,
+                                           SemanticKind::ShadingRate,
+                                           SemanticKind::Barycentrics,
+                                           SemanticKind::StartVertexLocation,
+                                           SemanticKind::StartInstanceLocation,
+                                           SemanticKind::SampleIndex,
+                                           SemanticKind::ViewID,
+                                           SemanticKind::PrimitiveID,
+                                           SemanticKind::StencilRef,
+                                           SemanticKind::ViewPortArrayIndex,
+                                           SemanticKind::Coverage,
+                                           SemanticKind::RenderTargetArrayIndex,
+                                           SemanticKind::InnerCoverage};
 
 // Ensure all stages return a valid SemanticInterpretation
 TEST(HLSLSemanticStagesTest, StagesAreValid) {
@@ -289,6 +289,15 @@ TEST(HLSLSemanticStagesTest, RenderTargetArrayIndexSignaturePoints) {
       {Triple::Pixel, IOType::In, SemanticInterpretation::SV},
   };
   expectOnlySignaturePoints(SemanticKind::RenderTargetArrayIndex, Valid);
+}
+
+// SV_InnerCoverage is read with a dedicated operation and is never placed in a
+// signature. Valid only on pixel inputs.
+TEST(HLSLSemanticStagesTest, InnerCoverageSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Pixel, IOType::In, SemanticInterpretation::NotAllocated},
+  };
+  expectOnlySignaturePoints(SemanticKind::InnerCoverage, Valid);
 }
 
 } // namespace

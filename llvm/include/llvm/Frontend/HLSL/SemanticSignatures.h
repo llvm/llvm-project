@@ -87,6 +87,7 @@ enum class SPIRVBuiltIn : uint32_t {
   Layer = 9,
   ViewportIndex = 10,
   SampleMask = 20,
+  FullyCoveredEXT = 5264,
 };
 
 // SPIR-V Decoration enumerants that control how a fragment shader input is
