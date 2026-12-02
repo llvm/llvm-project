@@ -165,11 +165,14 @@ add_header_library(
   HDRS
     sched_getaffinity.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.types.pid_t
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.span
     libc.src.__support.OSUtil.osutil
-    libc.src.__support.common
     libc.src.__support.error_or
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.include.sys_syscall
 )
@@ -220,11 +223,14 @@ add_header_library(
   HDRS
     sched_setaffinity.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.types.pid_t
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.span
     libc.src.__support.OSUtil.osutil
-    libc.src.__support.common
     libc.src.__support.error_or
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.include.sys_syscall
 )

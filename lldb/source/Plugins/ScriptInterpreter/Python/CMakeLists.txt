@@ -70,14 +70,7 @@ if (LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
     target_link_options(lldbPluginScriptInterpreterPython PRIVATE
       "LINKER:--unresolved-symbols=ignore-all")
   else()
-    # For the limited API, rely on #pragma comment(lib, "python3.lib")
-    # emitted by SWIG. For the full API, link the version-specific import lib.
-    if (NOT LLDB_ENABLE_PYTHON_LIMITED_API)
-      target_link_libraries(lldbPluginScriptInterpreterPython PRIVATE
-        ${Python3_LIBRARIES})
-    endif()
-    target_link_directories(lldbPluginScriptInterpreterPython PRIVATE
-      ${PYTHON_SABI_LIBRARY_DIRS})
+    message(SEND_ERROR "LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS is not supported on Windows")
   endif()
 
   # Static variant linked directly by unit tests. Separate compilation is
@@ -104,15 +97,16 @@ if (LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS)
     PUBLIC ${PYTHON_SABI_LIBRARY_DIRS})
 else()
   if (WIN32 AND LLDB_ENABLE_PYTHON_LIMITED_API)
-    if (MINGW)
-      if (NOT Python3_SABI_LIBRARIES)
-        message(SEND_ERROR "LLDB_ENABLE_PYTHON_LIMITED_API on MinGW requires the Python stable ABI library (libpython3.dll.a)")
-      endif()
+    if (TARGET Python3::SABIModule)
+      set(python_link_libs Python3::SABIModule)
+    elseif (Python3_SABI_LIBRARIES)
+      # FindPython3 didn't run because the Python3_* variables were provided
+      # manually (e.g. when cross compiling).
       set(python_link_libs ${Python3_SABI_LIBRARIES})
-    else()
-      # On Windows in MSVC mode, with the limited API, the Python import
-      # library is selected via #pragma comment(lib, ...) in pyconfig.h
-      # based on Py_LIMITED_API.
+    elseif (MINGW)
+      # MSVC can still rely on pyconfig.h's #pragma comment(lib, ...), but
+      # MinGW ignores it.
+      message(SEND_ERROR "LLDB_ENABLE_PYTHON_LIMITED_API on MinGW requires the Python stable ABI library (libpython3.dll.a), set Python3_SABI_LIBRARIES")
     endif()
   else()
     # On all other platforms, always link Python3_LIBRARIES explicitly.
