@@ -1,5 +1,7 @@
 // RUN: %clang_cc1 -triple spirv64 -x hip -emit-llvm -fcuda-is-device \
 // RUN:   -o - %s | FileCheck %s
+// RUN: %clang_cc1 -triple spirv64-unknown-chipstar -x hip -emit-llvm \
+// RUN:   -fcuda-is-device -o - %s | FileCheck %s
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -x hip -emit-llvm \
 // RUN:   -fcuda-is-device -o - %s | FileCheck %s
 
