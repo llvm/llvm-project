@@ -1171,7 +1171,8 @@ static std::optional<EVT> getNarrowAVGType(EVT VT, unsigned KnownBits,
 }
 
 // Attempt to form ext(avgfloor(A, B)) from shr(add(ext(A), ext(B)), 1).
-//      or to form ext(avgceil(A, B)) from shr(add(ext(A), ext(B), 1), 1).
+//      or to form ext(avgceil(A, B)) from shr(add(ext(A), ext(B), 1), 1)
+//                                  or from shr(sub(ext(A), not(ext(B))), 1).
 static SDValue combineShiftToAVG(SDValue Op,
                                  TargetLowering::TargetLoweringOpt &TLO,
                                  const TargetLowering &TLI,
@@ -1190,13 +1191,23 @@ static SDValue combineShiftToAVG(SDValue Op,
   // add(add(ext, ext), 1)
   // add(add(ext, 1), ext)
   // add(ext, add(ext, 1))
+  // sub(ext, xor(ext, -1))
   SDValue Add = Op.getOperand(0);
-  if (Add.getOpcode() != ISD::ADD)
+  if (Add.getOpcode() != ISD::ADD && Add.getOpcode() != ISD::SUB)
     return SDValue();
 
   SDValue ExtOpA = Add.getOperand(0);
   SDValue ExtOpB = Add.getOperand(1);
   SDValue Add2;
+  bool IsSubOfNot = false;
+  if (Add.getOpcode() == ISD::SUB) {
+    // A - ~B == A + B + 1. DAGCombiner turns add(add(A, B), 1) into this form
+    // if the target prefers it (see preferIncOfAddToSubOfNot).
+    if (!isBitwiseNot(ExtOpB))
+      return SDValue();
+    ExtOpB = ExtOpB.getOperand(0);
+    IsSubOfNot = true;
+  }
   auto MatchOperands = [&](SDValue Op1, SDValue Op2, SDValue Op3, SDValue A) {
     ConstantSDNode *ConstOp;
     if ((ConstOp = isConstOrConstSplat(Op2, DemandedElts)) &&
@@ -1215,11 +1226,14 @@ static SDValue combineShiftToAVG(SDValue Op,
     }
     return false;
   };
-  bool IsCeil =
-      (ExtOpA.getOpcode() == ISD::ADD &&
-       MatchOperands(ExtOpA.getOperand(0), ExtOpA.getOperand(1), ExtOpB, ExtOpA)) ||
-      (ExtOpB.getOpcode() == ISD::ADD &&
-       MatchOperands(ExtOpB.getOperand(0), ExtOpB.getOperand(1), ExtOpA, ExtOpB));
+  // MatchOperands updates the operands, so it must not run for the sub form.
+  bool IsCeil = IsSubOfNot ||
+                (ExtOpA.getOpcode() == ISD::ADD &&
+                 MatchOperands(ExtOpA.getOperand(0), ExtOpA.getOperand(1),
+                               ExtOpB, ExtOpA)) ||
+                (ExtOpB.getOpcode() == ISD::ADD &&
+                 MatchOperands(ExtOpB.getOperand(0), ExtOpB.getOperand(1),
+                               ExtOpA, ExtOpB));
 
   // If the shift is signed (sra):
   //  - Needs >= 2 sign bit for both operands.
@@ -1288,7 +1302,9 @@ static SDValue combineShiftToAVG(SDValue Op,
     // larger type size to do the transform.
     if (TLO.LegalOperations() && !TLI.isOperationLegal(AVGOpc, VT))
       return SDValue();
-    if (DAG.willNotOverflowAdd(IsSigned, Add.getOperand(0),
+    // The overflow checks below are for the add forms only.
+    if (!IsSubOfNot &&
+        DAG.willNotOverflowAdd(IsSigned, Add.getOperand(0),
                                Add.getOperand(1)) &&
         (!Add2 || DAG.willNotOverflowAdd(IsSigned, Add2.getOperand(0),
                                          Add2.getOperand(1))))
@@ -1296,6 +1312,12 @@ static SDValue combineShiftToAVG(SDValue Op,
     else
       return SDValue();
   }
+
+  // A not with other users stays, so only replace the sub with an AVG node
+  // that the target supports.
+  if (IsSubOfNot && !Add.getOperand(1).hasOneUse() &&
+      !TLI.isOperationLegalOrCustom(AVGOpc, NVT))
+    return SDValue();
 
   // Don't create a AVGFLOOR node with a scalar constant unless its legal as
   // this is likely to stop other folds (reassociation, value tracking etc.)
