@@ -26,17 +26,27 @@ LIBC_INLINE float acoshf(float x) {
   using namespace acoshf_internal;
   using FPBits_t = typename fputil::FPBits<float>;
   FPBits_t xbits(x);
+  uint32_t x_u = xbits.uintval();
 
-  if (LIBC_UNLIKELY(x <= 1.0f)) {
-    if (x == 1.0f)
+  // x <= 1, or x is nan with its sign bit set.  Compare the bits: the
+  // comparison x <= 1.0f can raise FE_INVALID for a quiet nan.  The signed
+  // comparison is also true for all bit patterns that have the sign bit set.
+  if (LIBC_UNLIKELY(static_cast<int32_t>(x_u) <= 0x3f80'0000)) {
+    if (x_u == 0x3f80'0000U)
       return 0.0f;
+    if (xbits.is_nan()) {
+      if (xbits.is_signaling_nan()) {
+        fputil::raise_except_if_required(FE_INVALID);
+        return FPBits_t::quiet_nan().get_val();
+      }
+      return x;
+    }
     // x < 1.
     fputil::set_errno_if_required(EDOM);
     fputil::raise_except_if_required(FE_INVALID);
     return FPBits_t::quiet_nan().get_val();
   }
 
-  uint32_t x_u = xbits.uintval();
   double x_d = static_cast<double>(x);
 
   if (LIBC_UNLIKELY(x_u >= 0x4580'0000U)) {
