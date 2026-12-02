@@ -6406,8 +6406,6 @@ llvm::LogicalResult fir::DeclareValueOp::verify() {
 //===----------------------------------------------------------------------===//
 
 llvm::LogicalResult fir::DeclareOp::verify() {
-  if (getDummyScope() && getScope())
-    return emitOpError("dummy_scope and scope operands are mutually exclusive");
   auto fortranVar =
       mlir::cast<fir::FortranVariableOpInterface>(this->getOperation());
   return fortranVar.verifyDeclareLikeOpImpl(getMemref());

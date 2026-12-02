@@ -3440,8 +3440,8 @@ def fir_DeclareOp
     arguments (see fir.dummy_scope). The scope operand is the identity of the
     runtime instance of the procedure that owns a declaration that is not a
     dummy argument (e.g. a local variable, or the name of an ASSOCIATE or a
-    BLOCK construct entity). The two operands are mutually exclusive. Unlike
-    dummy_scope, scope does not make the declaration a dummy argument.
+    BLOCK construct entity). Unlike dummy_scope, scope does not make the
+    declaration a dummy argument.
     Because the scope is an SSA value, it is remapped together with the
     fir.dummy_scope operation when a callee is inlined, so the optimizer can
     tell which procedure instance owns a declaration without looking at the

@@ -324,8 +324,6 @@ void hlfir::DeclareOp::build(mlir::OpBuilder &builder,
 }
 
 llvm::LogicalResult hlfir::DeclareOp::verify() {
-  if (getDummyScope() && getScope())
-    return emitOpError("dummy_scope and scope operands are mutually exclusive");
   auto [hlfirVariableType, firVarType] = getDeclareOutputTypes(
       getMemref().getType(), hasExplicitLowerBounds(getShape()));
   if (firVarType != getResult(1).getType())

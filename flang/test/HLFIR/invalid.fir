@@ -1793,13 +1793,3 @@ func.func @copy_in_bad_alignment(%box: !fir.box<!fir.array<?xf64>>, %temp: !fir.
   %0:3 = hlfir.copy_in %box to %temp alignment(24) : (!fir.box<!fir.array<?xf64>>, !fir.ref<!fir.box<!fir.array<?xf64>>>) -> (!fir.box<!fir.array<?xf64>>, i1, i1)
   return
 }
-
-
-// -----
-
-func.func @declare_dummy_scope_and_scope(%arg0: !fir.ref<f32>) {
-  %scope = fir.dummy_scope : !fir.dscope
-  // expected-error@+1 {{'hlfir.declare' op dummy_scope and scope operands are mutually exclusive}}
-  %0:2 = hlfir.declare %arg0 dummy_scope %scope scope %scope uniq_name("x") : (!fir.ref<f32>, !fir.dscope, !fir.dscope) -> (!fir.ref<f32>, !fir.ref<f32>)
-  return
-}
