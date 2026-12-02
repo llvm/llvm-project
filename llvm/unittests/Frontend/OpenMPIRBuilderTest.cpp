@@ -302,8 +302,8 @@ template <typename InstTy> static Value *findStoredValue(Value *AllocaValue) {
   if (!Inst)
     return nullptr;
   StoreInst *Store = nullptr;
-  for (Use &U : Inst->uses()) {
-    if (auto *CandidateStore = dyn_cast<StoreInst>(U.getUser())) {
+  for (Instruction *U : Inst->users()) {
+    if (auto *CandidateStore = dyn_cast<StoreInst>(U)) {
       EXPECT_EQ(Store, nullptr);
       Store = CandidateStore;
     }
@@ -8654,6 +8654,36 @@ TEST_F(OpenMPIRBuilderTest, OffloadEntriesInfoManager) {
       "gvar", 0x0, 8, OffloadEntriesInfoManager::OMPTargetGlobalVarEntryTo,
       GlobalValue::WeakAnyLinkage);
   EXPECT_TRUE(InfoManager.hasDeviceGlobalVarEntryInfo("gvar"));
+}
+
+TEST_F(OpenMPIRBuilderTest, FinalizeFunctionDoesNotEmitOffloadMetadata) {
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.initialize();
+  OMPBuilder.setConfig(
+      OpenMPIRBuilderConfig(false, false, false, false, false, false, false));
+
+  F->setName("target_region");
+  IRBuilder<> Builder(BB);
+  Builder.CreateRetVoid();
+  TargetRegionEntryInfo EntryInfo("parent", 1, 2, 4, 0);
+  OMPBuilder.registerTargetRegionFunction(EntryInfo, F, F->getName(),
+                                          "target_region_id");
+
+  // Finishing one function must leave offload metadata emission until the
+  // module is finalized.
+  OMPBuilder.finalize(F);
+  EXPECT_EQ(M->getNamedMetadata("omp_offload.info"), nullptr);
+  EXPECT_EQ(M->getNamedGlobal(".offloading.entry.target_region"), nullptr);
+
+  OMPBuilder.finalize();
+  NamedMDNode *OffloadMetadata = M->getNamedMetadata("omp_offload.info");
+  ASSERT_NE(OffloadMetadata, nullptr);
+  ASSERT_EQ(OffloadMetadata->getNumOperands(), 1u);
+  EXPECT_EQ(cast<MDString>(OffloadMetadata->getOperand(0)->getOperand(3))
+                ->getString(),
+            "parent");
+  EXPECT_NE(M->getNamedGlobal(".offloading.entry.target_region"), nullptr);
+  EXPECT_FALSE(verifyModule(*M, &errs()));
 }
 
 // Tests both registerTargetGlobalVariable and getAddrOfDeclareTargetVar as they
