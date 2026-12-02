@@ -434,3 +434,42 @@ outer.latch:
 exit:
   ret i32 %l
 }
+
+declare void @use(ptr noundef)
+
+; nusw only guarantees that adding the offsets in the order of the indices does
+; not wrap, so the exit value of %off must not be expanded with nsw.
+define i64 @gep_offset_nsw_of_more_than_2_indices(ptr %p, i64 %a, i64 %b, i64 %c) {
+; CHECK-LABEL: define i64 @gep_offset_nsw_of_more_than_2_indices(
+; CHECK-SAME: ptr [[P:%.*]], i64 [[A:%.*]], i64 [[B:%.*]], i64 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr nusw [1 x [1 x i8]], ptr [[P]], i64 [[B]], i64 [[A]], i64 [[C]]
+; CHECK-NEXT:    call void @use(ptr noundef [[GEP]])
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 4
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[C]], [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[TMP0]], [[A]]
+; CHECK-NEXT:    ret i64 [[TMP1]]
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep = getelementptr nusw [1 x [1 x i8]], ptr %p, i64 %b, i64 %a, i64 %c
+  call void @use(ptr noundef %gep)
+  %gep.int = ptrtoint ptr %gep to i64
+  %p.int = ptrtoint ptr %p to i64
+  %off = sub i64 %gep.int, %p.int
+  %iv.next = add i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 4
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret i64 %off
+}

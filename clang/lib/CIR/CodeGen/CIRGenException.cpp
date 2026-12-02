@@ -17,7 +17,6 @@
 
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/CIR/MissingFeatures.h"
-#include "llvm/Support/SaveAndRestore.h"
 
 using namespace clang;
 using namespace clang::CIRGen;

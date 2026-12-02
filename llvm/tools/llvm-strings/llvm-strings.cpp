@@ -304,15 +304,18 @@ struct CharSet {
                          "non-ASCII characters.");
 
       case Unicode::Locale:
+        // If we get here with Unicode::Locale, it means the derived writeChar
+        // failed to handle it because the character is not representable.
+        // Escape it instead.
       case Unicode::Escape:
       case Unicode::Highlight: {
         WithColor COS(OS, raw_ostream::RED, false, false,
                       Unicode == Unicode::Highlight ? ColorMode::Auto
                                                     : ColorMode::Disable);
         if (Ch <= 0xFFFF)
-          COS << "\\u" << utohexstr(Ch, false, 4);
+          COS << "\\u" << utohexstr(Ch, true, 4);
         else
-          COS << "\\U" << utohexstr(Ch, false, 8);
+          COS << "\\U" << utohexstr(Ch, true, 8);
         return;
       }
 
@@ -451,15 +454,9 @@ struct CharSet {
     }
 
     static void writeChar(raw_ostream &OS, UTF32 Ch) {
-      if (Ch >= 0x80 && Unicode == Unicode::Locale) {
-        char Buf[MB_LEN_MAX];
-        std::mbstate_t OutMBState{};
-        const size_t BytesWritten = crtomb(Buf, Ch, &OutMBState);
-        if (BytesWritten != (size_t)-1) {
-          OS << StringRef(Buf, BytesWritten);
-          return;
-        }
-      }
+      assert(Unicode != Unicode::Locale &&
+             "MultiByteStateless should not write strings once character at a "
+             "time with --unicode=locale");
       Base::writeChar(OS, Ch);
     }
 
@@ -476,8 +473,8 @@ struct CharSet {
         const size_t BytesRead = mbrtoc(&UCh, Cur, End - Cur, &StrMBState);
         assert(BytesRead != 0 && BytesRead != (size_t)-1 &&
                BytesRead != (size_t)-2 &&
-               "If a string was initially valid, it cannot to become invalid "
-               "when re-reading");
+               "If a string was initially valid, it cannot become invalid when "
+               "re-reading");
         if (BytesRead != (size_t)-3)
           Cur += BytesRead;
         writeChar(OS, UCh);
@@ -538,7 +535,30 @@ struct CharSet {
 
   // UTF encodings are stateless but with e.g. -eutf8 -Ulocale, we may convert
   // to a stateful encoding.
-  struct Utf8 : MultiByteStateful {
+  template <typename T> struct Utf : MultiByteStateful {
+    bool readChar(const char *&Cur, const char *End, bool AtEOF, CharT &Ch) {
+      return static_cast<T *>(this)->readChar(Cur, End, AtEOF, Ch);
+    }
+
+    void writeString(raw_ostream &OS, StringRef Str) {
+      const char *Cur = Str.begin(), *End = Str.end();
+      CharT UCh;
+      while (readChar(Cur, End, /*AtEOF=*/true, UCh))
+        writeChar(OS, UCh);
+      assert(Cur == End && "If a string was initially valid, it cannot become "
+                           "invalid when re-reading");
+    }
+
+    void endString(raw_ostream &OS) {
+      if (Unicode == Unicode::Locale) {
+        MultiByteStateful::endString(OS);
+      } else {
+        Base::endString(OS);
+      }
+    }
+  };
+
+  struct Utf8 : Utf<Utf8> {
     static bool readChar(const char *&Cur, const char *End, bool AtEOF,
                          CharT &Ch) {
       if (Cur == End)
@@ -574,19 +594,14 @@ struct CharSet {
     }
 
     void writeString(raw_ostream &OS, StringRef Str) {
-      if (Unicode == Unicode::Utf8) {
+      if (Unicode == Unicode::Utf8)
         Base::writeString(OS, Str);
-        return;
-      }
-
-      const char *Cur = Str.begin(), *End = Str.end();
-      CharT UCh;
-      while (readChar(Cur, End, /*AtEOF=*/true, UCh))
-        writeChar(OS, UCh);
+      else
+        Utf::writeString(OS, Str);
     }
   };
 
-  struct Utf16 : MultiByteStateful {
+  struct Utf16 : Utf<Utf16> {
     endianness Endianness = getEndianness();
     static endianness getEndianness() {
       switch (Encoding) {
@@ -627,16 +642,9 @@ struct CharSet {
       Ch = 0;
       return true;
     }
-
-    void writeString(raw_ostream &OS, StringRef Str) {
-      const char *Cur = Str.begin(), *End = Str.end();
-      CharT UCh;
-      while (readChar(Cur, End, /*AtEOF=*/true, UCh))
-        writeChar(OS, UCh);
-    }
   };
 
-  struct Utf32 : MultiByteStateful {
+  struct Utf32 : Utf<Utf32> {
     endianness Endianness = getEndianness();
     static endianness getEndianness() {
       switch (Encoding) {
@@ -656,13 +664,6 @@ struct CharSet {
       Ch = std::min<UTF32>(support::endian::readNext<UTF32>(Cur, Endianness),
                            0x10FFFF);
       return true;
-    }
-
-    void writeString(raw_ostream &OS, StringRef Str) {
-      const char *Cur = Str.begin(), *End = Str.end();
-      CharT UCh;
-      while (readChar(Cur, End, /*AtEOF=*/true, UCh))
-        writeChar(OS, UCh);
     }
   };
 
@@ -958,13 +959,13 @@ int main(int argc, char **argv) {
   if (UnicodeArg) {
     auto UnicodeVal =
         llvm::StringSwitch<std::optional<enum Unicode>>(UnicodeArg->getValue())
-            .Case("default", Unicode)
+            .Cases({"d", "default"}, Unicode)
             .Case("utf8", Unicode::Utf8)
-            .Case("invalid", Unicode::Invalid)
-            .Case("locale", Unicode::Locale)
-            .Case("escape", Unicode::Escape)
-            .Case("hex", Unicode::Hex)
-            .Case("highlight", Unicode::Highlight)
+            .Cases({"i", "invalid"}, Unicode::Invalid)
+            .Cases({"l", "locale"}, Unicode::Locale)
+            .Cases({"e", "escape"}, Unicode::Escape)
+            .Cases({"x", "hex"}, Unicode::Hex)
+            .Cases({"h", "highlight"}, Unicode::Highlight)
             .Default(std::nullopt);
     if (!UnicodeVal)
       invalidArgValue(UnicodeArg);
