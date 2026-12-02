@@ -11,6 +11,7 @@
 
 #include "mlir/Debug/BreakpointManager.h"
 #include "mlir/IR/Action.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 
 namespace mlir {
@@ -83,7 +84,9 @@ public:
   ExecutionContext(CallbackTy callback) { setCallback(callback); }
   ExecutionContext() = default;
 
-  /// Set the callback that is used to control the execution.
+  /// Set the callback that is used to control the execution. Note that this
+  /// callback will be called from multiple threads concurrently when MLIR
+  /// multi-threading is enabled.
   void setCallback(CallbackTy callback) {
     onBreakpointControlExecutionCallback = callback;
   }
@@ -131,19 +134,28 @@ private:
   /// to control the execution.
   CallbackTy onBreakpointControlExecutionCallback;
 
-  /// Next point to stop execution as describe by `Control` enum.
-  /// This is handle by indicating at which levels of depth the next
-  /// break should happen.
-  std::optional<int> depthToBreak;
-
   /// Observers that are notified before and after the callback is executed.
   SmallVector<Observer *> observers;
 
   /// The list of managers that are queried for breakpoints.
   SmallVector<BreakpointManager *> breakpoints;
 
-  /// Stack of depths of actions that should be rerun.
-  SmallVector<int> rerunControlStack;
+  /// A per-thread state of the execution context controlling the action
+  /// processing.
+  struct ProcessingState {
+    /// The current stack of actions for which execution runs.
+    const ActionActiveStack *actionStack{nullptr};
+
+    /// Next point to stop execution as describe by `Control` enum.
+    /// This is handle by indicating at which levels of depth the next
+    /// break should happen.
+    std::optional<int> depthToBreak{};
+
+    /// Stack of depths of actions that should be rerun.
+    SmallVector<int> rerunControlStack{};
+  };
+  /// A collection of states to manage multi-threaded action execution.
+  DenseMap<uint64_t, ProcessingState> threadStates;
 };
 
 } // namespace tracing
