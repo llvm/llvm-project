@@ -19,6 +19,10 @@ def IsOSDarwin : LibcallPredicate<[{TT.isOSDarwin()}]>;
 def IsOSOpenBSD : LibcallPredicate<[{TT.isOSOpenBSD()}]>;
 def IsOSWindows : LibcallPredicate<[{TT.isOSWindows()}]>;
 def IsOSLinux : LibcallPredicate<[{TT.isOSLinux()}]>;
+def IsOSFreeBSD : LibcallPredicate<[{TT.isOSFreeBSD()}]>;
+def IsOSNetBSD : LibcallPredicate<[{TT.isOSNetBSD()}]>;
+def IsOSSolaris : LibcallPredicate<[{TT.isOSSolaris()}]>;
+def IsOSHaiku : LibcallPredicate<[{TT.isOSHaiku()}]>;
 def IsOSMSVCRT : LibcallPredicate<[{TT.isOSMSVCRT()}]>;
 def IsPS : LibcallPredicate<[{TT.isPS()}]>;
 def IsMacOSX : LibcallPredicate<[{TT.isMacOSX()}]>;
@@ -27,6 +31,8 @@ def IsWindowsMSVCEnv : LibcallPredicate<[{TT.isWindowsMSVCEnvironment()}]>;
 def IsWindowsItaniumEnv
   : LibcallPredicate<[{TT.isWindowsItaniumEnvironment()}]>;
 def IsWindowsArm64EC : LibcallPredicate<[{TT.isWindowsArm64EC()}]>;
+def IsWindowsCygwinEnv
+  : LibcallPredicate<[{TT.isWindowsCygwinEnvironment()}]>;
 
 def IsAndroid : LibcallPredicate<[{TT.isAndroid()}]>;
 def IsGNUEnv : LibcallPredicate<[{TT.isGNUEnvironment()}]>;
@@ -37,6 +43,7 @@ def IsTargetGNUAEABI : LibcallPredicate<[{TT.isTargetGNUAEABI()}]>;
 def IsTargetMuslAEABI : LibcallPredicate<[{TT.isTargetMuslAEABI()}]>;
 
 def IsOSBinFormatMachO : LibcallPredicate<[{TT.isOSBinFormatMachO()}]>;
+def IsOSBinFormatELF : LibcallPredicate<[{TT.isOSBinFormatELF()}]>;
 
 def IsAArch64 : LibcallPredicate<[{TT.isAArch64()}]>;
 def IsIsiOS : LibcallPredicate<[{TT.isiOS()}]>;
@@ -108,6 +115,7 @@ def IsMIPS : LibcallPredicate<[{TT.isMIPS()}]>;
 def IsMIPS32 : LibcallPredicate<[{TT.isMIPS32()}]>;
 def IsMipsR6 : LibcallPredicate<[{TT.getSubArch() == Triple::MipsSubArch_r6}]>;
 def IsLoongArch : LibcallPredicate<[{TT.isLoongArch()}]>;
+def IsLoongArch64 : LibcallPredicate<[{TT.isLoongArch64()}]>;
 def IsVE : LibcallPredicate<[{TT.isVE()}]>;
 def IsBPF : LibcallPredicate<[{TT.isBPF()}]>;
 def IsArchCSKY : LibcallPredicate<[{TT.getArch() == Triple::csky}]>;
@@ -3404,6 +3412,104 @@ def __security_cookie : RuntimeLibcallImpl<STACK_CHECK_GUARD>;
 def __ssp_canary_word : RuntimeLibcallImpl<STACK_CHECK_GUARD>;
 
 //===----------------------------------------------------------------------===//
+// Address Sanitizer Runtime Libcalls
+//===----------------------------------------------------------------------===//
+
+def ASAN_REGISTER_ELF_GLOBALS : NoUnwindLibcall<Void, [SizeT, SizeT, SizeT]>;
+def ASAN_UNREGISTER_ELF_GLOBALS : NoUnwindLibcall<Void, [SizeT, SizeT, SizeT]>;
+def ASAN_POISON_GLOBALS : NoUnwindLibcall<Void, [SizeT]>;
+def ASAN_UNPOISON_GLOBALS : NoUnwindLibcall<Void>;
+def ASAN_INIT : NoUnwindLibcall<Void>;
+
+def ASAN_VERSION_MISMATCH_CHECK : NoUnwindLibcall<Void>;
+
+def ASAN_PTR_CMP : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+def ASAN_PTR_SUB : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+def ASAN_HANDLE_NO_RETURN : NoUnwindLibcall<Void>;
+
+def ASAN_ALLOCA_POISON : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+def ASAN_ALLOCAS_UNPOISON : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+
+def ASAN_POISON_STACK_MEMORY : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+def ASAN_UNPOISON_STACK_MEMORY : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+
+
+def __asan_register_elf_globals : RuntimeLibcallImpl<ASAN_REGISTER_ELF_GLOBALS>;
+def __asan_unregister_elf_globals
+    : RuntimeLibcallImpl<ASAN_UNREGISTER_ELF_GLOBALS>;
+
+foreach Ver = [ 8, 9 ] in {
+  def __asan_version_mismatch_check_v#Ver :
+    RuntimeLibcallImpl<ASAN_VERSION_MISMATCH_CHECK>;
+}
+
+foreach TypeStr = [ "store", "load" ] in {
+  foreach ExpStr = [ "exp_", "" ] in {
+    foreach EndingStr = [ "_noabort", "" ] in {
+      def ASAN_REPORT_#!toupper(ExpStr#TypeStr#"_n"#EndingStr)
+          : NoUnwindLibcall<Void, !if(!empty(ExpStr), [SizeT, SizeT],
+                                      [SizeT, SizeT, UInt32])>;
+    }
+  }
+}
+
+defset list<RuntimeLibcallImpl> AsanImpls = {
+  def __asan_before_dynamic_init : RuntimeLibcallImpl<ASAN_POISON_GLOBALS>;
+  def __asan_after_dynamic_init : RuntimeLibcallImpl<ASAN_UNPOISON_GLOBALS>;
+  def __asan_init : RuntimeLibcallImpl<ASAN_INIT>;
+  def __sanitizer_ptr_cmp : RuntimeLibcallImpl<ASAN_PTR_CMP>;
+  def __sanitizer_ptr_sub : RuntimeLibcallImpl<ASAN_PTR_SUB>;
+  def __asan_handle_no_return : RuntimeLibcallImpl<ASAN_HANDLE_NO_RETURN>;
+
+  def __asan_alloca_poison : RuntimeLibcallImpl<ASAN_ALLOCA_POISON>;
+  def __asan_allocas_unpoison : RuntimeLibcallImpl<ASAN_ALLOCAS_UNPOISON>;
+
+  def __asan_poison_stack_memory : RuntimeLibcallImpl<ASAN_POISON_STACK_MEMORY>;
+  def __asan_unpoison_stack_memory
+      : RuntimeLibcallImpl<ASAN_UNPOISON_STACK_MEMORY>;
+
+  foreach TypeStr = [ "store", "load" ] in {
+    foreach ExpStr = [ "exp_", "" ] in {
+      foreach EndingStr = [ "_noabort", "" ] in {
+        // The runtime does not provide the exp variants of the noabort
+        // reports.
+        if !or(!empty(ExpStr), !empty(EndingStr)) then
+          def __asan_report_#ExpStr#TypeStr#"_n"#EndingStr
+              : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
+                    "ASAN_REPORT_"#!toupper(ExpStr#TypeStr#"_n"#EndingStr))>;
+      }
+    }
+  }
+}
+
+// Targets with an AddressSanitizer runtime in compiler-rt.
+defvar AsanArches = (any_of IsX86, IsAArch64, IsARM, IsThumb, IsRISCV64, IsMIPS,
+                            IsPPC64, IsSystemZ, IsSPARC, IsHexagon,
+                            IsLoongArch64);
+defvar AsanOSes = (any_of IsOSLinux, IsOSDarwin, IsOSFreeBSD, IsOSNetBSD,
+                          IsOSFuchsia, IsOSSolaris, IsOSHaiku, IsOSWindows);
+
+// The Windows runtime is only built for x86.
+def isAsanSupported : RuntimeLibcallAvailability<(all_of
+  AsanArches, AsanOSes, (any_of IsX86, (not IsOSWindows)),
+  (not IsWindowsCygwinEnv))>;
+
+// 32-bit Android uses a different ABI version.
+def isAndroid32 : RuntimeLibcallAvailability<
+    (all_of IsAndroid, (not IsArch64Bit))>;
+def isNotAndroid32 : RuntimeLibcallAvailability<
+    (any_of (not IsAndroid), IsArch64Bit)>;
+def isOSBinFormatELF : RuntimeLibcallAvailability<(all_of IsOSBinFormatELF)>;
+
+def AsanRuntime : LibcallLibrary<"clang_rt.asan",
+  (add AsanImpls,
+       LibcallImpls<(add __asan_register_elf_globals,
+                         __asan_unregister_elf_globals), isOSBinFormatELF>,
+       LibcallImpls<(add __asan_version_mismatch_check_v8), isNotAndroid32>,
+       LibcallImpls<(add __asan_version_mismatch_check_v9), isAndroid32>),
+  isAsanSupported>;
+
+//===----------------------------------------------------------------------===//
 // Common Libcall Sets
 //===----------------------------------------------------------------------===//
 
@@ -3718,7 +3824,7 @@ def AArch64OutlineAtomics : LibcallLibrary<"compiler-rt",
 
 def AArch64SystemLibrary : SystemRuntimeLibrary<isAArch64_ExceptArm64EC,
   ["compiler-rt", "libatomic", "llvm-client-runtime", "libm", "libc", "unwind",
-   "sme"]>;
+   "sme", "clang_rt.asan"]>;
 
 // The Windows runtime lacks the f32 and f64 powi helpers, and frexpf/ldexpf.
 defvar Arm64ECCompilerRtImpls =
@@ -4301,7 +4407,7 @@ def ARMLibm : LibcallLibrary<"libm",
 def ARMSystemLibrary
     : SystemRuntimeLibrary<isARMOrThumb,
       ["compiler-rt", "libatomic", "llvm-client-runtime", "libm", "libc",
-       "unwind"]> {
+       "unwind", "clang_rt.asan"]> {
   let DefaultLibcallCallingConv = LibcallCallingConv<[{
      TT.isOSDarwin() ? CallingConv::C :
         (FloatABI == FloatABI::Hard ? CallingConv::ARM_AAPCS_VFP
@@ -4420,7 +4526,7 @@ def HexagonCompilerRt
 def HexagonSystemLibrary
     : SystemRuntimeLibrary<isHexagon,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 //===----------------------------------------------------------------------===//
 // Lanai Runtime Libcalls
@@ -4840,7 +4946,7 @@ defvar PPCReplacedCompilerRtF128 = [
 def PPCSystemLibrary
     : SystemRuntimeLibrary<isPPC,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libc", "libm", "unwind"]>;
+                            "libc", "libm", "unwind", "clang_rt.asan"]>;
 
 def : LibraryExclusion<"compiler-rt", isPPC, PPCReplacedCompilerRtF128>;
 def : LibraryExclusion<"libc", isPPC, [memcpy]>;
@@ -4857,7 +4963,7 @@ def RISCVLibc : LibcallLibrary<"libc", (add __riscv_flush_icache), isRISCV>;
 def RISCVSystemLibrary
     : SystemRuntimeLibrary<isRISCV,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 //===----------------------------------------------------------------------===//
 // SPARC Runtime Libcalls
@@ -4932,7 +5038,7 @@ def SPARCStackProtectorLibc : LibcallLibrary<"libc",
 def SPARCSystemLibrary
     : SystemRuntimeLibrary<isSPARC,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 def : LibraryExclusion<"compiler-rt", isSPARC, SPARC64_MulDivCalls>;
 
@@ -5031,7 +5137,7 @@ def X86Libm : LibcallLibrary<"libm",
 def X86SystemLibrary
     : SystemRuntimeLibrary<isX86,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 def : LibraryExclusion<"compiler-rt", isX86,
   !listconcat(WindowsDivRemMulLibcallOverrides, [__powitf2_f128])>;
@@ -5229,7 +5335,7 @@ def isDefaultLibcallArch : RuntimeLibcallAvailability<
 def LegacyDefaultSystemLibrary
     : SystemRuntimeLibrary<isDefaultLibcallArch,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan"]>;
 
 //===----------------------------------------------------------------------===//
 // Vector math libraries

@@ -616,6 +616,7 @@ void NativeProcessWindows::ReportDeferredStop() {
   }
   if (GetThreadByID(m_deferred_stop_tid))
     SetCurrentThreadID(m_deferred_stop_tid);
+  DrainStdioOutput();
   SynchronouslyNotifyProcessStateChanged(eStateStopped);
 }
 
@@ -945,6 +946,7 @@ DllEventAction NativeProcessWindows::OnLoadDll(const ModuleSpec &module_spec,
       loader_thread->SetStopReason(info, "");
     }
   }
+  DrainStdioOutput();
   SetState(eStateStopped, true);
 
   return DllEventAction::ParkDebugLoop;
@@ -984,6 +986,7 @@ DllEventAction NativeProcessWindows::OnUnloadDll(lldb::addr_t module_addr,
       unloader_thread->SetStopReason(info, "");
     }
   }
+  DrainStdioOutput();
   SetState(eStateStopped, true);
   return DllEventAction::ParkDebugLoop;
 }
@@ -1088,6 +1091,12 @@ void NativeProcessWindows::StopStdioForwarding() {
 
   if (m_stdio_communication.HasConnection())
     m_stdio_communication.Disconnect();
+}
+
+void NativeProcessWindows::DrainStdioOutput() {
+  if (m_stdio_communication.HasConnection() &&
+      m_stdio_communication.ReadThreadIsRunning())
+    m_stdio_communication.SynchronizeWithReadThread();
 }
 
 void NativeProcessWindows::STDIOReadThreadBytesReceived(void *baton,
