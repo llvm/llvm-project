@@ -9,9 +9,9 @@ enum class [[clang::flag_enum]] FlagEnum {
   B = 0x2,
   C = 0x4
 };
-// expected-warning@-5 {{'operator&' is not available for flag-like enumeration type 'FlagEnum'}} \
-// expected-warning@-5 {{'operator^' is not available for flag-like enumeration type 'FlagEnum'}} \
-// expected-warning@-5 {{'operator~' is not available for flag-like enumeration type 'FlagEnum'}}
+// expected-warning@-5 {{'operator&' is not defined for flag-like enumeration type 'FlagEnum'}} \
+// expected-warning@-5 {{'operator^' is not defined for flag-like enumeration type 'FlagEnum'}} \
+// expected-warning@-5 {{'operator~' is not defined for flag-like enumeration type 'FlagEnum'}}
 
 constexpr FlagEnum operator|(FlagEnum lhs, FlagEnum rhs) {
   return static_cast<FlagEnum>(static_cast<int>(lhs) | static_cast<int>(rhs));

@@ -1235,36 +1235,16 @@ static void diagnoseInvalidFlagEnumOperators(Sema &S, const EnumDecl *ED) {
     OverloadingResult Result =
         CandidateSet.BestViableFunction(S, SourceLocation(), Best);
 
-    switch (Result) {
-    case OR_Success:
-      break;
-    case OR_No_Viable_Function: {
-      S.Diag(ED->getLocation(), diag::warn_flag_enum_operator)
-          << ED << Name << OR_No_Viable_Function << false << "";
-      auto Cands = CandidateSet.CompleteCandidates(S, OCD_AllCandidates, Args);
-      CandidateSet.NoteCandidates(S, Args, Cands, Name.getAsString());
-      break;
-    }
-    case OR_Ambiguous: {
-      S.Diag(ED->getLocation(), diag::warn_flag_enum_operator)
-          << ED << Name << OR_Ambiguous << false << "";
-      auto Cands =
-          CandidateSet.CompleteCandidates(S, OCD_AmbiguousCandidates, Args);
-      CandidateSet.NoteCandidates(S, Args, Cands, Name.getAsString());
-      break;
-    }
-    case OR_Deleted: {
-      StringLiteral *Msg = Best->Function->getDeletedMessage();
-      CandidateSet.NoteCandidates(
-          PartialDiagnosticAt(ED->getLocation(),
-                              S.PDiag(diag::warn_flag_enum_operator)
-                                  << ED << Name << OR_Deleted
-                                  << (Msg != nullptr)
-                                  << (Msg ? Msg->getString() : "")),
-          S, OCD_AllCandidates, Args, Name.getAsString());
-      break;
-    }
-    }
+    if (Result == OR_Success || Result == OR_Deleted)
+      continue;
+
+    S.Diag(ED->getLocation(), diag::warn_flag_enum_operator)
+        << ED << Name << Result << false << "";
+
+    OverloadCandidateDisplayKind DisplayKind =
+        Result == OR_Ambiguous ? OCD_AmbiguousCandidates : OCD_AllCandidates;
+    auto Cands = CandidateSet.CompleteCandidates(S, DisplayKind, Args);
+    CandidateSet.NoteCandidates(S, Args, Cands, Name.getAsString());
   }
 }
 

@@ -19,10 +19,10 @@ module ClangModule {
 
 //--- clang-module.h
 enum class [[clang::flag_enum]] ClangModuleFlags { A = 1, B = 2 };
-// module-warning@-1 {{'operator|' is not available for flag-like enumeration type 'ClangModuleFlags'}}
-// module-warning@-2 {{'operator&' is not available for flag-like enumeration type 'ClangModuleFlags'}}
-// module-warning@-3 {{'operator^' is not available for flag-like enumeration type 'ClangModuleFlags'}}
-// module-warning@-4 {{'operator~' is not available for flag-like enumeration type 'ClangModuleFlags'}}
+// module-warning@-1 {{'operator|' is not defined for flag-like enumeration type 'ClangModuleFlags'}}
+// module-warning@-2 {{'operator&' is not defined for flag-like enumeration type 'ClangModuleFlags'}}
+// module-warning@-3 {{'operator^' is not defined for flag-like enumeration type 'ClangModuleFlags'}}
+// module-warning@-4 {{'operator~' is not defined for flag-like enumeration type 'ClangModuleFlags'}}
 
 //--- use-clang-module.cpp
 // use-no-diagnostics
@@ -31,10 +31,10 @@ enum class [[clang::flag_enum]] ClangModuleFlags { A = 1, B = 2 };
 //--- NamedModule.cppm
 export module NamedModule;
 export enum class [[clang::flag_enum]] NamedModuleFlags { A = 1, B = 2 };
-// module-warning@-1 {{'operator|' is not available for flag-like enumeration type 'NamedModuleFlags'}}
-// module-warning@-2 {{'operator&' is not available for flag-like enumeration type 'NamedModuleFlags'}}
-// module-warning@-3 {{'operator^' is not available for flag-like enumeration type 'NamedModuleFlags'}}
-// module-warning@-4 {{'operator~' is not available for flag-like enumeration type 'NamedModuleFlags'}}
+// module-warning@-1 {{'operator|' is not defined for flag-like enumeration type 'NamedModuleFlags'}}
+// module-warning@-2 {{'operator&' is not defined for flag-like enumeration type 'NamedModuleFlags'}}
+// module-warning@-3 {{'operator^' is not defined for flag-like enumeration type 'NamedModuleFlags'}}
+// module-warning@-4 {{'operator~' is not defined for flag-like enumeration type 'NamedModuleFlags'}}
 
 //--- use-named-module.cpp
 // use-no-diagnostics
