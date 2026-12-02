@@ -15898,6 +15898,19 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
       Predicate = CmpInst::getSwappedPredicate(Predicate);
     }
 
+    // x != C for an extreme non-zero C is a strict comparison. x != 0 is
+    // handled below.
+    const APInt *NEC;
+    if (Predicate == CmpInst::ICMP_NE && match(RHS, m_scev_APInt(NEC)) &&
+        !NEC->isZero()) {
+      if (NEC->isMaxSignedValue())
+        Predicate = CmpInst::ICMP_SLT;
+      else if (NEC->isMaxValue())
+        Predicate = CmpInst::ICMP_ULT;
+      else if (NEC->isMinSignedValue())
+        Predicate = CmpInst::ICMP_SGT;
+    }
+
     const SCEV *RewrittenLHS = GetMaybeRewritten(LHS);
     // Apply divisibility information when computing the constant multiple.
     const APInt &DividesBy =

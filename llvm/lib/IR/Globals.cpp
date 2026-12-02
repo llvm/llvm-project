@@ -638,6 +638,9 @@ void GlobalVariable::replaceInitializer(Constant *InitVal) {
 }
 
 uint64_t GlobalVariable::getGlobalSize(const DataLayout &DL) const {
+  if (!getValueType()->isSized())
+    return 0;
+
   // We don't support scalable global variables.
   return DL.getTypeAllocSize(getValueType()).getFixedValue();
 }
