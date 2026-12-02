@@ -5865,7 +5865,7 @@ bool AMDGPUTargetLowering::SimplifyDemandedBitsForTargetNode(
   return false;
 }
 
-APInt AMDGPUTargetLowering::getCvtPkF8VDstInBits(const MachineInstr &MI) {
+APInt AMDGPUTargetLowering::getCvtPkF8VDstInBitsForMI(const MachineInstr &MI) {
   return MI.getOperand(CvtPkF8WordSelMIIdx).getImm()
              ? APInt::getLowBitsSet(32, 16)
              : APInt::getHighBitsSet(32, 16);
@@ -5885,7 +5885,7 @@ bool AMDGPUTargetLowering::simplifyDemandedBitsForTargetInstr(
     // Packed FP8/BF8 conversions write one 16-bit half of their result and
     // keep the other half from their tied destination input (vdst_in, the
     // intrinsic's old operand).
-    APInt VDstInBits = getCvtPkF8VDstInBits(MI);
+    APInt VDstInBits = getCvtPkF8VDstInBitsForMI(MI);
     KnownBits KnownVDstIn(32);
     bool Changed = Helper.simplifyDemandedBits(
         MI, CvtPkF8VDstInMIIdx, DemandedBits & VDstInBits, KnownVDstIn,

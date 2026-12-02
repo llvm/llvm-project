@@ -9010,7 +9010,8 @@ bool CombinerHelper::matchSimplifyDemandedBits(MachineInstr &MI,
 
     MatchInfo = [this, &MI, OpNo, OpDemand](MachineIRBuilder &) {
       KnownBits K(OpDemand.getBitWidth());
-      simplifyDemandedBits(MI, OpNo, OpDemand, K);
+      simplifyDemandedBits(MI, OpNo, OpDemand, K, /*Depth=*/0,
+                           /*DoRewrite=*/true);
     };
     return true;
   };

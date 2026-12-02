@@ -1088,11 +1088,12 @@ public:
   /// Simplify a register use under \p DemandedBits and compute \p Known in
   /// the same walk. Partial-demand rewrites of shared values update only this
   /// use. With \p DoRewrite false, only check whether a simplification is
-  /// possible, without changing MIR.
+  /// possible, without changing MIR. Target hooks must pass Depth + 1 and
+  /// forward \p DoRewrite.
   LLVM_ABI bool simplifyDemandedBits(MachineInstr &MI, unsigned OpNo,
                                      const APInt &DemandedBits,
-                                     KnownBits &Known, unsigned Depth = 0,
-                                     bool DoRewrite = true) const;
+                                     KnownBits &Known, unsigned Depth,
+                                     bool DoRewrite) const;
 
   /// Match demanded-bits simplification of a root's register use.
   LLVM_ABI bool matchSimplifyDemandedBits(MachineInstr &MI,
