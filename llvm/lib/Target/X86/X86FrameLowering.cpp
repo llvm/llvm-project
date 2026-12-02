@@ -4210,12 +4210,10 @@ bool X86FrameLowering::canUseAsPrologue(const MachineBasicBlock &MBB) const {
   const X86TargetLowering &TLI = *STI.getTargetLowering();
 
   // If stack probing is requested, the prologue may need a scratch register.
-  // emitStackProbeInlineGenericLoop uses FinalStackProbed without saving it,
-  // which will clobber any live register in the block.
+  // emitStackProbeInlineGenericLoop and BuildStackAlignAND use R11/R11D on
+  // 64-bit (including x32) and EAX on 32-bit without saving it.
   if (TLI.hasInlineStackProbe(MF)) {
-    Register FinalStackProbed = Uses64BitFramePtr ? X86::R11
-                                : Is64Bit         ? X86::R11D
-                                                  : X86::EAX;
+    Register FinalStackProbed = Is64Bit ? X86::R11 : X86::EAX;
     if (MBB.isLiveInOverlappedWith(FinalStackProbed, *TRI))
       return false;
   }
