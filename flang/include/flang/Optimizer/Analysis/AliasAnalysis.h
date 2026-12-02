@@ -275,9 +275,10 @@ struct AliasAnalysis {
     ///      declare, scopedOrigins is empty and the top-level is the only
     ///      answer.
     struct ScopedOrigin {
-      /// The dummy_scope SSA value governing the declare. May be null Value
-      /// when the declare has no explicit dummy_scope and no fir.dummy_scope
-      /// op dominates it (e.g. globals at module scope).
+      /// The dummy_scope SSA value governing the declare. It is the explicit
+      /// dummy_scope or scope operand of the declare. A null Value means the
+      /// declare has no explicit scope (e.g. globals at module scope), so its
+      /// owner is unknown.
       mlir::Value scope;
       /// Result SSA value of the [hl]fir.declare op.
       mlir::Value declValue;
