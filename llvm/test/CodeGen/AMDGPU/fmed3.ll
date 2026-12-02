@@ -6648,13 +6648,13 @@ define amdgpu_kernel void @v_nnan_inputs_missing0_med3_f32_pat0_nosnan(ptr addrs
 ; VI-SDAG-NEXT:    v_add_u32_e32 v2, vcc, s4, v4
 ; VI-SDAG-NEXT:    v_addc_u32_e32 v3, vcc, 0, v3, vcc
 ; VI-SDAG-NEXT:    v_mov_b32_e32 v5, s7
+; VI-SDAG-NEXT:    v_add_u32_e32 v8, vcc, s6, v4
+; VI-SDAG-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
 ; VI-SDAG-NEXT:    flat_load_dword v6, v[0:1] glc
 ; VI-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; VI-SDAG-NEXT:    flat_load_dword v2, v[2:3] glc
 ; VI-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; VI-SDAG-NEXT:    v_add_u32_e32 v0, vcc, s6, v4
-; VI-SDAG-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
-; VI-SDAG-NEXT:    flat_load_dword v3, v[0:1] glc
+; VI-SDAG-NEXT:    flat_load_dword v3, v[8:9] glc
 ; VI-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; VI-SDAG-NEXT:    v_add_u32_e32 v0, vcc, s0, v4
 ; VI-SDAG-NEXT:    v_mov_b32_e32 v1, s1
@@ -6682,13 +6682,13 @@ define amdgpu_kernel void @v_nnan_inputs_missing0_med3_f32_pat0_nosnan(ptr addrs
 ; VI-GISEL-NEXT:    v_addc_u32_e32 v3, vcc, 0, v3, vcc
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v4, s6
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v5, s7
+; VI-GISEL-NEXT:    v_add_u32_e32 v8, vcc, v4, v6
+; VI-GISEL-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
 ; VI-GISEL-NEXT:    flat_load_dword v7, v[0:1] glc
 ; VI-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-GISEL-NEXT:    flat_load_dword v2, v[2:3] glc
 ; VI-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; VI-GISEL-NEXT:    v_add_u32_e32 v0, vcc, v4, v6
-; VI-GISEL-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
-; VI-GISEL-NEXT:    flat_load_dword v3, v[0:1] glc
+; VI-GISEL-NEXT:    flat_load_dword v3, v[8:9] glc
 ; VI-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v1, s1
@@ -7055,13 +7055,13 @@ define amdgpu_kernel void @v_nnan_inputs_missing1_med3_f32_pat0_nosnan(ptr addrs
 ; VI-SDAG-NEXT:    v_add_u32_e32 v2, vcc, s4, v4
 ; VI-SDAG-NEXT:    v_addc_u32_e32 v3, vcc, 0, v3, vcc
 ; VI-SDAG-NEXT:    v_mov_b32_e32 v5, s7
+; VI-SDAG-NEXT:    v_add_u32_e32 v8, vcc, s6, v4
 ; VI-SDAG-NEXT:    flat_load_dword v6, v[0:1] glc
 ; VI-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; VI-SDAG-NEXT:    flat_load_dword v2, v[2:3] glc
 ; VI-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; VI-SDAG-NEXT:    v_add_u32_e32 v0, vcc, s6, v4
-; VI-SDAG-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
-; VI-SDAG-NEXT:    flat_load_dword v3, v[0:1] glc
+; VI-SDAG-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; VI-SDAG-NEXT:    flat_load_dword v3, v[8:9] glc
 ; VI-SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; VI-SDAG-NEXT:    v_mov_b32_e32 v1, s1
 ; VI-SDAG-NEXT:    v_add_u32_e32 v0, vcc, s0, v4
@@ -7089,13 +7089,13 @@ define amdgpu_kernel void @v_nnan_inputs_missing1_med3_f32_pat0_nosnan(ptr addrs
 ; VI-GISEL-NEXT:    v_addc_u32_e32 v3, vcc, 0, v3, vcc
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v4, s6
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v5, s7
+; VI-GISEL-NEXT:    v_add_u32_e32 v8, vcc, v4, v6
 ; VI-GISEL-NEXT:    flat_load_dword v7, v[0:1] glc
 ; VI-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-GISEL-NEXT:    flat_load_dword v2, v[2:3] glc
 ; VI-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; VI-GISEL-NEXT:    v_add_u32_e32 v0, vcc, v4, v6
-; VI-GISEL-NEXT:    v_addc_u32_e32 v1, vcc, 0, v5, vcc
-; VI-GISEL-NEXT:    flat_load_dword v3, v[0:1] glc
+; VI-GISEL-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; VI-GISEL-NEXT:    flat_load_dword v3, v[8:9] glc
 ; VI-GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v0, s0
 ; VI-GISEL-NEXT:    v_mov_b32_e32 v1, s1

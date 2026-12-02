@@ -1027,16 +1027,14 @@ define amdgpu_kernel void @load_acquire(ptr addrspace(1) noalias %out, ptr addrs
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x34
 ; GCN-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; GCN-NEXT:    v_mov_b32_e32 v0, 0
-; GCN-NEXT:    ; kill: killed $sgpr6_sgpr7
+; GCN-NEXT:    v_mov_b32_e32 v2, 0
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-; GCN-NEXT:    global_load_dword v1, v0, s[6:7] glc
+; GCN-NEXT:    global_load_dword v1, v2, s[6:7] glc
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
 ; GCN-NEXT:    buffer_wbinvl1_vol
-; GCN-NEXT:    global_load_dword v1, v0, s[2:3]
-; GCN-NEXT:    ; kill: killed $sgpr2_sgpr3
+; GCN-NEXT:    global_load_dword v3, v2, s[2:3]
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NEXT:    global_store_dword v0, v1, s[0:1]
+; GCN-NEXT:    global_store_dword v2, v3, s[0:1]
 ; GCN-NEXT:    s_endpgm
   %acq = load atomic i32, ptr addrspace(1) %p1na acquire, align 4
   %ld = load i32, ptr addrspace(1) %p1, align 4
@@ -1223,14 +1221,12 @@ define amdgpu_kernel void @load_acquire_one_as_same(ptr addrspace(1) noalias %ou
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x34
 ; GCN-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
-; GCN-NEXT:    v_mov_b32_e32 v0, 0
-; GCN-NEXT:    ; kill: killed $sgpr6_sgpr7
+; GCN-NEXT:    v_mov_b32_e32 v2, 0
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
-; GCN-NEXT:    global_load_dword v1, v0, s[6:7]
-; GCN-NEXT:    global_load_dword v1, v0, s[2:3]
-; GCN-NEXT:    ; kill: killed $sgpr2_sgpr3
+; GCN-NEXT:    global_load_dword v1, v2, s[6:7]
+; GCN-NEXT:    global_load_dword v3, v2, s[2:3]
 ; GCN-NEXT:    s_waitcnt vmcnt(0)
-; GCN-NEXT:    global_store_dword v0, v1, s[0:1]
+; GCN-NEXT:    global_store_dword v2, v3, s[0:1]
 ; GCN-NEXT:    s_endpgm
   %acq = load atomic i32, ptr addrspace(1) %p1na syncscope("workgroup-one-as") acquire, align 4
   %ld = load i32, ptr addrspace(1) %p1, align 4
