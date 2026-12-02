@@ -936,9 +936,9 @@ ExprResult SemaObjC::CheckObjCForCollectionOperand(SourceLocation forLoc,
 
     // If there's an interface, look in both the public and private APIs.
     if (iface) {
-      method = iface->lookupInstanceMethod(selector);
+      method = LookupInstanceMethod(iface, selector);
       if (!method)
-        method = iface->lookupPrivateMethod(selector);
+        method = LookupPrivateMethod(iface, selector);
     }
 
     // Also check protocol qualifiers.

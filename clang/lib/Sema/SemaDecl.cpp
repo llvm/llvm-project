@@ -17312,7 +17312,7 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
       if (FSI->ObjCWarnForNoDesignatedInitChain) {
         const ObjCMethodDecl *InitMethod = nullptr;
         bool isDesignated =
-            MD->isDesignatedInitializerForTheInterface(&InitMethod);
+            ObjC().IsDesignatedInitializerForTheInterface(MD, &InitMethod);
         assert(isDesignated && InitMethod);
         (void)isDesignated;
 
