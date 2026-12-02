@@ -282,6 +282,13 @@ void AMDGPUMCInstLower::lower(const MachineInstr *MI, MCInst &OutMI) const {
     bool Done = Opcode == AMDGPU::EXP_DONE || Opcode == AMDGPU::EXP_ROW_DONE;
     OutMI.addOperand(MCOperand::createImm(Done));
   }
+
+  // The real exp instructions have an explicit operand for 'row_en'.
+  int RowIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::row);
+  if (RowIdx >= (int)OutMI.getNumOperands()) {
+    bool Row = Opcode == AMDGPU::EXP_ROW || Opcode == AMDGPU::EXP_ROW_DONE;
+    OutMI.addOperand(MCOperand::createImm(Row));
+  }
 }
 
 bool AMDGPUAsmPrinter::lowerOperand(const MachineOperand &MO,

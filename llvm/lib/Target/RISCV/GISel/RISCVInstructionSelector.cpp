@@ -146,6 +146,12 @@ private:
     return selectZExtBits(Root, Bits);
   }
 
+  ComplexRendererFns selectRVVSimm5(MachineOperand &Root, unsigned Width) const;
+  template <unsigned Width>
+  ComplexRendererFns selectRVVSimm5(MachineOperand &Root) const {
+    return selectRVVSimm5(Root, Width);
+  }
+
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root, unsigned ShAmt) const;
   template <unsigned ShAmt>
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root) const {
@@ -420,6 +426,23 @@ RISCVInstructionSelector::selectZExtBits(MachineOperand &Root,
     return {{[=](MachineInstrBuilder &MIB) { MIB.add(Root); }}};
 
   return std::nullopt;
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectRVVSimm5(MachineOperand &Root,
+                                         unsigned Width) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  std::optional<int64_t> CstVal = getIConstantVRegSExtVal(Root.getReg(), *MRI);
+  if (!CstVal)
+    return std::nullopt;
+
+  int64_t ImmVal = SignExtend64(*CstVal, Width);
+  if (!isInt<5>(ImmVal))
+    return std::nullopt;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
 }
 
 InstructionSelector::ComplexRendererFns
