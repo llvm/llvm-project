@@ -474,6 +474,7 @@ public:
   // Returns the start offset of the added string.
   uint32_t addString(StringRef);
   uint64_t getRawSize() const override { return size; }
+  void finalize() override;
   void writeTo(uint8_t *buf) const override;
 
   static constexpr size_t emptyStringIndex = 1;
