@@ -367,8 +367,6 @@ TYPED_TEST(LlvmLibcTypedCharacterConverterUTF8To32Test, RejectOutOfRange) {
 }
 
 TYPED_TEST(LlvmLibcTypedCharacterConverterUTF8To32Test, RejectSurrogates) {
-  using CharType32 = TypeParam;
-
   LIBC_NAMESPACE::internal::mbstate state;
   state.bytes_stored = 0;
   state.total_bytes = 0;
