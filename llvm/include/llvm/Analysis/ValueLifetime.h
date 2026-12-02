@@ -54,11 +54,11 @@ class ValueLifetime {
   DenseMap<Value *, BitVector> ValueLiveness;
 
 public:
-  ValueLifetime(Function &F, ArrayRef<Value *> Values);
+  LLVM_ABI ValueLifetime(Function &F, ArrayRef<Value *> Values);
 
   // Returns true if A and B may be live simultaneously or false if they are
   // guaranteed to have disjoint lifetimes.
-  bool lifetimeIntersects(Value *A, Value *B) {
+  LLVM_ABI bool lifetimeIntersects(Value *A, Value *B) {
     return ValueLiveness.at(A).anyCommon(ValueLiveness.at(B));
   }
 
