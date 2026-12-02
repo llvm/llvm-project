@@ -429,8 +429,6 @@ struct TransferReadToVectorLoadLowering
           read, "vector type is greater than max transfer rank");
     }
 
-    if (maskOp)
-      return rewriter.notifyMatchFailure(read, "Masked case not supported");
     SmallVector<unsigned> broadcastedDims;
     // Permutations are handled by VectorToSCF or
     // populateVectorTransferPermutationMapLoweringPatterns.
@@ -471,20 +469,31 @@ struct TransferReadToVectorLoadLowering
     if (read.hasOutOfBoundsDim())
       return rewriter.notifyMatchFailure(read, "out-of-bounds needs mask");
 
-    // Create vector load op.
+    // TODO: Support a passthru with broadcasted dims, it has the broadcasted
+    // type while the masked load has the unbroadcasted one.
+    if (maskOp && maskOp.hasPassthru() && !broadcastedDims.empty())
+      return rewriter.notifyMatchFailure(
+          read, "passthru with broadcasted dims not supported");
+
+    // Create vector load/maskedload op.
     Operation *res;
-    if (read.getMask()) {
+
+    Value mask = maskOp ? maskOp.getMask() : read.getMask();
+    if (mask) {
       if (read.getVectorType().getRank() != 1)
         // vector.maskedload operates on 1-D vectors.
         return rewriter.notifyMatchFailure(
             read, "vector type is not rank 1, can't create masked load, needs "
                   "VectorToSCF");
 
-      Value fill = vector::BroadcastOp::create(
-          rewriter, read.getLoc(), unbroadcastedVectorType, read.getPadding());
+      Value passthru = maskOp && maskOp.getPassthru()
+                           ? maskOp.getPassthru()
+                           : vector::BroadcastOp::create(
+                                 rewriter, read.getLoc(),
+                                 unbroadcastedVectorType, read.getPadding());
       res = vector::MaskedLoadOp::create(
           rewriter, read.getLoc(), unbroadcastedVectorType, read.getBase(),
-          read.getIndices(), read.getMask(), fill);
+          read.getIndices(), mask, passthru);
     } else {
       res = vector::LoadOp::create(rewriter, read.getLoc(),
                                    unbroadcastedVectorType, read.getBase(),
@@ -525,8 +534,6 @@ struct TransferWriteToVectorStoreLowering
       return rewriter.notifyMatchFailure(
           write, "vector type is greater than max transfer rank");
     }
-    if (maskOp)
-      return rewriter.notifyMatchFailure(write, "Masked case not supported");
 
     // Permutations are handled by VectorToSCF or
     // populateVectorTransferPermutationMapLoweringPatterns.
@@ -568,7 +575,9 @@ struct TransferWriteToVectorStoreLowering
       return rewriter.notifyMatchFailure(write.getLoc(), [=](Diagnostic &diag) {
         diag << "out of bounds dim: " << write;
       });
-    if (write.getMask()) {
+
+    Value mask = maskOp ? maskOp.getMask() : write.getMask();
+    if (mask) {
       if (write.getVectorType().getRank() != 1)
         // vector.maskedstore operates on 1-D vectors.
         return rewriter.notifyMatchFailure(
@@ -579,7 +588,7 @@ struct TransferWriteToVectorStoreLowering
             });
 
       vector::MaskedStoreOp::create(rewriter, write.getLoc(), write.getBase(),
-                                    write.getIndices(), write.getMask(),
+                                    write.getIndices(), mask,
                                     write.getVector());
     } else {
       vector::StoreOp::create(rewriter, write.getLoc(), write.getVector(),
