@@ -1183,7 +1183,9 @@ PresburgerRelation::gist(const PresburgerRelation &context) const {
     return gist(IntegerRelation::getUniverse(getSpace()));
   // With multiple disjuncts, the per-disjunct simplification may not be able
   // to detect that the context is a subset of `this`, in which case all
-  // constraints can be removed.
+  // constraints can be removed. Guard with `hasOnlyDivLocals()` as a cost
+  // check to avoid expensive Fourier-Motzkin elimination
+  // (`computeReprWithOnlyDivLocals`) during subtraction on non-div locals.
   if ((getNumDisjuncts() != 1 || context.getNumDisjuncts() != 1) &&
       hasOnlyDivLocals() && context.isSubsetOf(*this))
     return getUniverse(getSpace());
