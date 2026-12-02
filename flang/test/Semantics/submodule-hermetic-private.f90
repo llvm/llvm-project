@@ -1,12 +1,14 @@
 ! RUN: rm -rf %t && split-file --leading-lines %s %t
-! RUN: %flang_fc1 -fsyntax-only -fhermetic-module-files -module-dir %t %t/base.f90
+! RUN: %flang_fc1 -fsyntax-only -module-dir %t %t/base.f90
 ! RUN: %flang_fc1 -fsyntax-only -fhermetic-module-files -module-dir %t %t/ext.f90
 ! RUN: %flang_fc1 -fsyntax-only -pedantic -Werror -module-dir %t %t/impl.f90
 ! RUN: not %flang_fc1 -fsyntax-only -module-dir %t %t/bad.f90 2>&1 | FileCheck %s
 ! A hermetic module file embeds a copy of each module that it depends on. In
-! a submodule, a PRIVATE entity of its ancestor module is accessible when it
-! is reached through such a copy, as it is when reached directly. A PRIVATE
-! entity of another module is not.
+! a submodule that is compiled separately from its ancestor module, a PRIVATE
+! entity of that ancestor is accessible when it is reached through such a
+! copy, as it is when reached directly. A PRIVATE entity of another module is
+! not. See submodule-hermetic-private-limits.f90 for where a copy is not
+! accepted.
 
 !--- base.f90
 module other_m

@@ -1261,15 +1261,17 @@ bool IsAccessible(const Symbol &original, const Scope &scope) {
     if (!module || module->Contains(scope)) {
       return true;
     }
-    // A hermetic module file embeds a copy of each module that it depends on,
-    // in a global scope of its own. A PRIVATE entity of such a copy is
-    // accessible in the module that the copy stands for and in its
-    // submodules. The copy is recognized by its name alone, so an embedded
-    // copy that is out of date is not told apart from a current one.
-    const Scope *scopeModule{FindModuleContaining(scope)};
-    return scopeModule && module->parent().IsGlobal() &&
-        &module->parent() != &scope.context().globalScope() &&
-        module->GetName() == scopeModule->GetName();
+    // A submodule that is compiled separately from its ancestor module can
+    // reach a PRIVATE entity of that ancestor through another copy of it: the
+    // copy that a hermetic module file embeds, or a second module file of the
+    // ancestor. A copy is another scope and can be recognized only by its
+    // name, so it is accepted in this one case. A module that is compiled
+    // from source is never taken for a copy that has its name.
+    const Scope *unit{FindModuleOrSubmoduleContaining(scope)};
+    const Scope *ancestor{FindModuleContaining(scope)};
+    return unit && unit->IsSubmodule() && !unit->IsModuleFile() && ancestor &&
+        ancestor->IsModuleFile() && module->IsModuleFile() &&
+        module->GetName() == ancestor->GetName();
   } else {
     return true;
   }
