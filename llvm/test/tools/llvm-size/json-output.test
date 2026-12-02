@@ -1,0 +1,733 @@
+## Verify --format=json (compact by default and indented with --pretty-print)
+## emits valid JSON with per-section sizes, addresses, and flags across ELF,
+## COFF, and Mach-O, unsigned 64-bit high addresses, --common, archives, Mach-O
+## universal archives, and clean error handling.
+
+# RUN: rm -f %t.a %t.empty.a
+# RUN: yaml2obj --docnum=1 %s -o %t.elf.o
+# RUN: yaml2obj --docnum=2 %s -o %t.common.o
+# RUN: yaml2obj --docnum=3 %s -o %t.hi.o
+# RUN: yaml2obj --docnum=4 %s -o %t.coff.o
+# RUN: yaml2obj --docnum=5 %s -o %t.macho.o
+# RUN: yaml2obj --docnum=6 %s -o %t.macho.exec
+# RUN: llvm-ar rc %t.a %t.elf.o
+# RUN: llvm-ar rc %t.empty.a
+
+# RUN: llvm-size --format=json --pretty-print %/t.elf.o %/t.elf.o \
+# RUN:   | FileCheck %s --check-prefix=ELF-PRETTY -DFILE=%/t.elf.o
+# RUN: llvm-size --format=json %/t.elf.o \
+# RUN:   | FileCheck %s --check-prefix=ELF-COMPACT --match-full-lines --strict-whitespace --implicit-check-not={{.}} -DFILE=%/t.elf.o
+# RUN: llvm-size --format=json --pretty-print --common %/t.common.o \
+# RUN:   | FileCheck %s --check-prefix=COMMON
+# RUN: llvm-size --format=json --pretty-print %/t.hi.o \
+# RUN:   | FileCheck %s --check-prefix=HIGHADDR
+# RUN: llvm-size --format=json --pretty-print %/t.coff.o \
+# RUN:   | FileCheck %s --check-prefix=COFF
+# RUN: llvm-size --format=json --pretty-print %/t.macho.o \
+# RUN:   | FileCheck %s --check-prefix=MACHO
+# RUN: llvm-size --format=json --pretty-print %/t.macho.exec \
+# RUN:   | FileCheck %s --check-prefix=MACHO-EXEC
+# RUN: llvm-size --format=json --pretty-print %/p/../../Object/Inputs/hello-world.macho-x86_64 \
+# RUN:   | FileCheck %s --check-prefix=MACHO-HELLO
+# RUN: llvm-size --format=json --pretty-print %/t.a \
+# RUN:   | FileCheck %s --check-prefix=ARCHIVE -DARCHIVE=%/t.a
+# RUN: llvm-size --format=json %/t.empty.a \
+# RUN:   | FileCheck %s --check-prefix=EMPTY-COMPACT --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+# RUN: llvm-size --format=json --pretty-print %/t.empty.a \
+# RUN:   | FileCheck %s --check-prefix=EMPTY-PRETTY --match-full-lines --strict-whitespace --implicit-check-not={{.}}
+# RUN: llvm-size --format=json --pretty-print --arch=all %/p/../../Object/Inputs/macho-universal-archive.x86_64.i386 \
+# RUN:   | FileCheck %s --check-prefix=MACHOUB
+# RUN: not llvm-size --format=json %/t.nonexistent.o > %t.err1.out 2> %t.err1.err
+# RUN: count 0 < %t.err1.out
+# RUN: FileCheck %s --check-prefix=ERR-MISSING < %t.err1.err
+# RUN: not llvm-size --format=json %/t.elf.o %/t.nonexistent.o > %t.err2.out 2> %t.err2.err
+# RUN: FileCheck %s --check-prefix=ELF-COMPACT --match-full-lines --strict-whitespace --implicit-check-not={{.}} -DFILE=%/t.elf.o < %t.err2.out
+# RUN: FileCheck %s --check-prefix=ERR-MISSING < %t.err2.err
+
+# ELF-PRETTY:      {
+# ELF-PRETTY-NEXT:   "files": [
+# ELF-PRETTY-NEXT:     {
+# ELF-PRETTY-NEXT:       "file": "[[FILE]]",
+# ELF-PRETTY-NEXT:       "sections": [
+# ELF-PRETTY-NEXT:         {
+# ELF-PRETTY-NEXT:           "address": 0,
+# ELF-PRETTY-NEXT:           "alloc": true,
+# ELF-PRETTY-NEXT:           "exec": true,
+# ELF-PRETTY-NEXT:           "name": ".text",
+# ELF-PRETTY-NEXT:           "nobits": false,
+# ELF-PRETTY-NEXT:           "size": 66,
+# ELF-PRETTY-NEXT:           "write": false
+# ELF-PRETTY-NEXT:         },
+# ELF-PRETTY-NEXT:         {
+# ELF-PRETTY-NEXT:           "address": 66,
+# ELF-PRETTY-NEXT:           "alloc": true,
+# ELF-PRETTY-NEXT:           "exec": true,
+# ELF-PRETTY-NEXT:           "name": ".exec_nobits",
+# ELF-PRETTY-NEXT:           "nobits": true,
+# ELF-PRETTY-NEXT:           "size": 10,
+# ELF-PRETTY-NEXT:           "write": false
+# ELF-PRETTY-NEXT:         },
+# ELF-PRETTY-NEXT:         {
+# ELF-PRETTY-NEXT:           "address": 76,
+# ELF-PRETTY-NEXT:           "alloc": true,
+# ELF-PRETTY-NEXT:           "exec": false,
+# ELF-PRETTY-NEXT:           "name": ".rodata",
+# ELF-PRETTY-NEXT:           "nobits": false,
+# ELF-PRETTY-NEXT:           "size": 4,
+# ELF-PRETTY-NEXT:           "write": false
+# ELF-PRETTY-NEXT:         },
+# ELF-PRETTY-NEXT:         {
+# ELF-PRETTY-NEXT:           "address": 80,
+# ELF-PRETTY-NEXT:           "alloc": true,
+# ELF-PRETTY-NEXT:           "exec": false,
+# ELF-PRETTY-NEXT:           "name": ".data",
+# ELF-PRETTY-NEXT:           "nobits": false,
+# ELF-PRETTY-NEXT:           "size": 136,
+# ELF-PRETTY-NEXT:           "write": true
+# ELF-PRETTY-NEXT:         },
+# ELF-PRETTY-NEXT:         {
+# ELF-PRETTY-NEXT:           "address": 216,
+# ELF-PRETTY-NEXT:           "alloc": true,
+# ELF-PRETTY-NEXT:           "exec": false,
+# ELF-PRETTY-NEXT:           "name": ".bss",
+# ELF-PRETTY-NEXT:           "nobits": true,
+# ELF-PRETTY-NEXT:           "size": 1,
+# ELF-PRETTY-NEXT:           "write": true
+# ELF-PRETTY-NEXT:         },
+# ELF-PRETTY-NEXT:         {
+# ELF-PRETTY-NEXT:           "address": 217,
+# ELF-PRETTY-NEXT:           "alloc": true,
+# ELF-PRETTY-NEXT:           "exec": false,
+# ELF-PRETTY-NEXT:           "name": ".ro_nobits_slack",
+# ELF-PRETTY-NEXT:           "nobits": true,
+# ELF-PRETTY-NEXT:           "size": 1000,
+# ELF-PRETTY-NEXT:           "write": false
+# ELF-PRETTY-NEXT:         },
+# ELF-PRETTY-NEXT:         {
+# ELF-PRETTY-NEXT:           "address": 0,
+# ELF-PRETTY-NEXT:           "alloc": false,
+# ELF-PRETTY-NEXT:           "exec": true,
+# ELF-PRETTY-NEXT:           "name": ".nonalloc_exec",
+# ELF-PRETTY-NEXT:           "nobits": false,
+# ELF-PRETTY-NEXT:           "size": 256,
+# ELF-PRETTY-NEXT:           "write": false
+# ELF-PRETTY-NEXT:         },
+# ELF-PRETTY-NEXT:         {
+# ELF-PRETTY-NEXT:           "address": 0,
+# ELF-PRETTY-NEXT:           "alloc": false,
+# ELF-PRETTY-NEXT:           "exec": false,
+# ELF-PRETTY-NEXT:           "name": ".debug_info",
+# ELF-PRETTY-NEXT:           "nobits": false,
+# ELF-PRETTY-NEXT:           "size": 512,
+# ELF-PRETTY-NEXT:           "write": false
+# ELF-PRETTY-NEXT:         }
+# ELF-PRETTY-NEXT:       ]
+# ELF-PRETTY-NEXT:     },
+# ELF-PRETTY-NEXT:     {
+# ELF-PRETTY-NEXT:       "file": "[[FILE]]",
+
+# ELF-COMPACT:{"files":[{"file":"[[FILE]]","sections":[{"address":0,"alloc":true,"exec":true,"name":".text","nobits":false,"size":66,"write":false},{"address":66,"alloc":true,"exec":true,"name":".exec_nobits","nobits":true,"size":10,"write":false},{"address":76,"alloc":true,"exec":false,"name":".rodata","nobits":false,"size":4,"write":false},{"address":80,"alloc":true,"exec":false,"name":".data","nobits":false,"size":136,"write":true},{"address":216,"alloc":true,"exec":false,"name":".bss","nobits":true,"size":1,"write":true},{"address":217,"alloc":true,"exec":false,"name":".ro_nobits_slack","nobits":true,"size":1000,"write":false},{"address":0,"alloc":false,"exec":true,"name":".nonalloc_exec","nobits":false,"size":256,"write":false},{"address":0,"alloc":false,"exec":false,"name":".debug_info","nobits":false,"size":512,"write":false}]}]}
+
+# COMMON:      "commons": 4,
+# COMMON-NEXT: "file": "{{.*}}common.o",
+# COMMON-NEXT: "sections": [
+
+# HIGHADDR: "address": 18446744071563116544,
+
+# COFF:      "sections": [
+# COFF-NEXT:   {
+# COFF-NEXT:     "address": 0,
+# COFF-NEXT:     "alloc": true,
+# COFF-NEXT:     "exec": true,
+# COFF-NEXT:     "name": ".text",
+# COFF-NEXT:     "nobits": false,
+# COFF-NEXT:     "size": 4,
+# COFF-NEXT:     "write": false
+# COFF-NEXT:   },
+# COFF-NEXT:   {
+# COFF-NEXT:     "address": 0,
+# COFF-NEXT:     "alloc": true,
+# COFF-NEXT:     "exec": false,
+# COFF-NEXT:     "name": ".rdata",
+# COFF-NEXT:     "nobits": false,
+# COFF-NEXT:     "size": 8,
+# COFF-NEXT:     "write": false
+# COFF-NEXT:   },
+# COFF-NEXT:   {
+# COFF-NEXT:     "address": 0,
+# COFF-NEXT:     "alloc": true,
+# COFF-NEXT:     "exec": false,
+# COFF-NEXT:     "name": ".data",
+# COFF-NEXT:     "nobits": false,
+# COFF-NEXT:     "size": 16,
+# COFF-NEXT:     "write": true
+# COFF-NEXT:   },
+# COFF-NEXT:   {
+# COFF-NEXT:     "address": 0,
+# COFF-NEXT:     "alloc": true,
+# COFF-NEXT:     "exec": false,
+# COFF-NEXT:     "name": ".bss_ro",
+# COFF-NEXT:     "nobits": true,
+# COFF-NEXT:     "size": 8,
+# COFF-NEXT:     "write": false
+# COFF-NEXT:   },
+# COFF-NEXT:   {
+# COFF-NEXT:     "address": 0,
+# COFF-NEXT:     "alloc": false,
+# COFF-NEXT:     "exec": false,
+# COFF-NEXT:     "name": ".reloc",
+# COFF-NEXT:     "nobits": false,
+# COFF-NEXT:     "size": 16,
+# COFF-NEXT:     "write": false
+# COFF-NEXT:   },
+# COFF-NEXT:   {
+# COFF-NEXT:     "address": 0,
+# COFF-NEXT:     "alloc": false,
+# COFF-NEXT:     "exec": false,
+# COFF-NEXT:     "name": ".debug$S",
+# COFF-NEXT:     "nobits": false,
+# COFF-NEXT:     "size": 16,
+# COFF-NEXT:     "write": false
+# COFF-NEXT:   }
+# COFF-NEXT: ]
+
+# MACHO:      "sections": [
+# MACHO-NEXT:   {
+# MACHO-NEXT:     "address": 0,
+# MACHO-NEXT:     "alloc": true,
+# MACHO-NEXT:     "exec": true,
+# MACHO-NEXT:     "name": "__text",
+# MACHO-NEXT:     "nobits": false,
+# MACHO-NEXT:     "size": 16,
+# MACHO-NEXT:     "write": false
+# MACHO-NEXT:   },
+# MACHO-NEXT:   {
+# MACHO-NEXT:     "address": 16,
+# MACHO-NEXT:     "alloc": true,
+# MACHO-NEXT:     "exec": false,
+# MACHO-NEXT:     "name": "__const",
+# MACHO-NEXT:     "nobits": false,
+# MACHO-NEXT:     "size": 8,
+# MACHO-NEXT:     "write": false
+# MACHO-NEXT:   },
+# MACHO-NEXT:   {
+# MACHO-NEXT:     "address": 24,
+# MACHO-NEXT:     "alloc": true,
+# MACHO-NEXT:     "exec": false,
+# MACHO-NEXT:     "name": "__const",
+# MACHO-NEXT:     "nobits": false,
+# MACHO-NEXT:     "size": 8,
+# MACHO-NEXT:     "write": false
+# MACHO-NEXT:   },
+# MACHO-NEXT:   {
+# MACHO-NEXT:     "address": 32,
+# MACHO-NEXT:     "alloc": true,
+# MACHO-NEXT:     "exec": false,
+# MACHO-NEXT:     "name": "__data",
+# MACHO-NEXT:     "nobits": false,
+# MACHO-NEXT:     "size": 32,
+# MACHO-NEXT:     "write": true
+# MACHO-NEXT:   },
+# MACHO-NEXT:   {
+# MACHO-NEXT:     "address": 64,
+# MACHO-NEXT:     "alloc": true,
+# MACHO-NEXT:     "exec": false,
+# MACHO-NEXT:     "name": "__bss",
+# MACHO-NEXT:     "nobits": true,
+# MACHO-NEXT:     "size": 64,
+# MACHO-NEXT:     "write": true
+# MACHO-NEXT:   },
+# MACHO-NEXT:   {
+# MACHO-NEXT:     "address": 128,
+# MACHO-NEXT:     "alloc": true,
+# MACHO-NEXT:     "exec": false,
+# MACHO-NEXT:     "name": "__thread_bss",
+# MACHO-NEXT:     "nobits": true,
+# MACHO-NEXT:     "size": 16,
+# MACHO-NEXT:     "write": true
+# MACHO-NEXT:   },
+# MACHO-NEXT:   {
+# MACHO-NEXT:     "address": 144,
+# MACHO-NEXT:     "alloc": false,
+# MACHO-NEXT:     "exec": false,
+# MACHO-NEXT:     "name": "__compact_unwind",
+# MACHO-NEXT:     "nobits": false,
+# MACHO-NEXT:     "size": 32,
+# MACHO-NEXT:     "write": false
+# MACHO-NEXT:   },
+# MACHO-NEXT:   {
+# MACHO-NEXT:     "address": 176,
+# MACHO-NEXT:     "alloc": false,
+# MACHO-NEXT:     "exec": false,
+# MACHO-NEXT:     "name": "__debug_info",
+# MACHO-NEXT:     "nobits": false,
+# MACHO-NEXT:     "size": 128,
+# MACHO-NEXT:     "write": false
+# MACHO-NEXT:   }
+# MACHO-NEXT: ]
+
+# MACHO-EXEC:      "sections": [
+# MACHO-EXEC-NEXT:   {
+# MACHO-EXEC-NEXT:     "address": 4294968320,
+# MACHO-EXEC-NEXT:     "alloc": true,
+# MACHO-EXEC-NEXT:     "exec": true,
+# MACHO-EXEC-NEXT:     "name": "__text",
+# MACHO-EXEC-NEXT:     "nobits": false,
+# MACHO-EXEC-NEXT:     "size": 16,
+# MACHO-EXEC-NEXT:     "write": false
+# MACHO-EXEC-NEXT:   },
+# MACHO-EXEC-NEXT:   {
+# MACHO-EXEC-NEXT:     "address": 4294968336,
+# MACHO-EXEC-NEXT:     "alloc": true,
+# MACHO-EXEC-NEXT:     "exec": false,
+# MACHO-EXEC-NEXT:     "name": "__const",
+# MACHO-EXEC-NEXT:     "nobits": false,
+# MACHO-EXEC-NEXT:     "size": 8,
+# MACHO-EXEC-NEXT:     "write": false
+# MACHO-EXEC-NEXT:   },
+# MACHO-EXEC-NEXT:   {
+# MACHO-EXEC-NEXT:     "address": 4294971392,
+# MACHO-EXEC-NEXT:     "alloc": true,
+# MACHO-EXEC-NEXT:     "exec": false,
+# MACHO-EXEC-NEXT:     "name": "__const",
+# MACHO-EXEC-NEXT:     "nobits": false,
+# MACHO-EXEC-NEXT:     "size": 8,
+# MACHO-EXEC-NEXT:     "write": false
+# MACHO-EXEC-NEXT:   },
+# MACHO-EXEC-NEXT:   {
+# MACHO-EXEC-NEXT:     "address": 4294975488,
+# MACHO-EXEC-NEXT:     "alloc": true,
+# MACHO-EXEC-NEXT:     "exec": false,
+# MACHO-EXEC-NEXT:     "name": "__data",
+# MACHO-EXEC-NEXT:     "nobits": false,
+# MACHO-EXEC-NEXT:     "size": 16,
+# MACHO-EXEC-NEXT:     "write": true
+# MACHO-EXEC-NEXT:   },
+# MACHO-EXEC-NEXT:   {
+# MACHO-EXEC-NEXT:     "address": 4294975504,
+# MACHO-EXEC-NEXT:     "alloc": true,
+# MACHO-EXEC-NEXT:     "exec": false,
+# MACHO-EXEC-NEXT:     "name": "__bss",
+# MACHO-EXEC-NEXT:     "nobits": true,
+# MACHO-EXEC-NEXT:     "size": 32,
+# MACHO-EXEC-NEXT:     "write": true
+# MACHO-EXEC-NEXT:   }
+# MACHO-EXEC-NEXT: ]
+
+# MACHO-HELLO:      "sections": [
+# MACHO-HELLO-NEXT:   {
+# MACHO-HELLO-NEXT:     "address": 4294971184,
+# MACHO-HELLO-NEXT:     "alloc": true,
+# MACHO-HELLO-NEXT:     "exec": true,
+# MACHO-HELLO-NEXT:     "name": "__text",
+# MACHO-HELLO-NEXT:     "nobits": false,
+# MACHO-HELLO-NEXT:     "size": 59,
+# MACHO-HELLO-NEXT:     "write": false
+# MACHO-HELLO-NEXT:   },
+# MACHO-HELLO-NEXT:   {
+# MACHO-HELLO-NEXT:     "address": 4294971244,
+# MACHO-HELLO-NEXT:     "alloc": true,
+# MACHO-HELLO-NEXT:     "exec": true,
+# MACHO-HELLO-NEXT:     "name": "__stubs",
+# MACHO-HELLO-NEXT:     "nobits": false,
+# MACHO-HELLO-NEXT:     "size": 6,
+# MACHO-HELLO-NEXT:     "write": false
+# MACHO-HELLO-NEXT:   },
+# MACHO-HELLO-NEXT:   {
+# MACHO-HELLO-NEXT:     "address": 4294971252,
+# MACHO-HELLO-NEXT:     "alloc": true,
+# MACHO-HELLO-NEXT:     "exec": true,
+# MACHO-HELLO-NEXT:     "name": "__stub_helper",
+# MACHO-HELLO-NEXT:     "nobits": false,
+# MACHO-HELLO-NEXT:     "size": 26,
+# MACHO-HELLO-NEXT:     "write": false
+# MACHO-HELLO-NEXT:   },
+# MACHO-HELLO-NEXT:   {
+# MACHO-HELLO-NEXT:     "address": 4294971278,
+# MACHO-HELLO-NEXT:     "alloc": true,
+# MACHO-HELLO-NEXT:     "exec": false,
+# MACHO-HELLO-NEXT:     "name": "__cstring",
+# MACHO-HELLO-NEXT:     "nobits": false,
+# MACHO-HELLO-NEXT:     "size": 13,
+# MACHO-HELLO-NEXT:     "write": false
+# MACHO-HELLO-NEXT:   },
+# MACHO-HELLO-NEXT:   {
+# MACHO-HELLO-NEXT:     "address": 4294971291,
+# MACHO-HELLO-NEXT:     "alloc": true,
+# MACHO-HELLO-NEXT:     "exec": false,
+# MACHO-HELLO-NEXT:     "name": "__unwind_info",
+# MACHO-HELLO-NEXT:     "nobits": false,
+# MACHO-HELLO-NEXT:     "size": 72,
+# MACHO-HELLO-NEXT:     "write": false
+# MACHO-HELLO-NEXT:   },
+# MACHO-HELLO-NEXT:   {
+# MACHO-HELLO-NEXT:     "address": 4294971368,
+# MACHO-HELLO-NEXT:     "alloc": true,
+# MACHO-HELLO-NEXT:     "exec": false,
+# MACHO-HELLO-NEXT:     "name": "__eh_frame",
+# MACHO-HELLO-NEXT:     "nobits": false,
+# MACHO-HELLO-NEXT:     "size": 24,
+# MACHO-HELLO-NEXT:     "write": false
+# MACHO-HELLO-NEXT:   },
+# MACHO-HELLO-NEXT:   {
+# MACHO-HELLO-NEXT:     "address": 4294971392,
+# MACHO-HELLO-NEXT:     "alloc": true,
+# MACHO-HELLO-NEXT:     "exec": false,
+# MACHO-HELLO-NEXT:     "name": "__nl_symbol_ptr",
+# MACHO-HELLO-NEXT:     "nobits": false,
+# MACHO-HELLO-NEXT:     "size": 16,
+# MACHO-HELLO-NEXT:     "write": true
+# MACHO-HELLO-NEXT:   },
+# MACHO-HELLO-NEXT:   {
+# MACHO-HELLO-NEXT:     "address": 4294971408,
+# MACHO-HELLO-NEXT:     "alloc": true,
+# MACHO-HELLO-NEXT:     "exec": false,
+# MACHO-HELLO-NEXT:     "name": "__la_symbol_ptr",
+# MACHO-HELLO-NEXT:     "nobits": false,
+# MACHO-HELLO-NEXT:     "size": 8,
+# MACHO-HELLO-NEXT:     "write": true
+# MACHO-HELLO-NEXT:   }
+# MACHO-HELLO-NEXT: ]
+
+# ARCHIVE:      "archive": "[[ARCHIVE]]",
+# ARCHIVE-NEXT: "file": "{{.*}}elf.o",
+
+# EMPTY-COMPACT:{"files":[]}
+
+#      EMPTY-PRETTY:{
+# EMPTY-PRETTY-NEXT:  "files": []
+# EMPTY-PRETTY-NEXT:}
+
+# MACHOUB:      "files": [
+# MACHOUB-NEXT:   {
+# MACHOUB-NEXT:     "architecture": "x86_64",
+# MACHOUB-NEXT:     "archive": "{{.*}}/macho-universal-archive.x86_64.i386",
+# MACHOUB-NEXT:     "file": "hello.o",
+# MACHOUB:          "architecture": "i386",
+# MACHOUB-NEXT:     "archive": "{{.*}}/macho-universal-archive.x86_64.i386",
+# MACHOUB-NEXT:     "file": "foo.o",
+
+# ERR-MISSING: error: '{{.*}}nonexistent.o':
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+Sections:
+  - Name:  .text
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR ]
+    Size:  66
+  - Name:  .exec_nobits
+    Type:  SHT_NOBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR ]
+    Size:  10
+  - Name:  .rodata
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_ALLOC ]
+    Size:  4
+  - Name:  .data
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_WRITE ]
+    Size:  136
+  - Name:  .bss
+    Type:  SHT_NOBITS
+    Flags: [ SHF_ALLOC, SHF_WRITE ]
+    Size:  1
+  - Name:  .ro_nobits_slack
+    Type:  SHT_NOBITS
+    Flags: [ SHF_ALLOC ]
+    Size:  1000
+  - Name:  .nonalloc_exec
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_EXECINSTR ]
+    Size:  256
+  - Name:  .debug_info
+    Type:  SHT_PROGBITS
+    Flags: [ ]
+    Size:  512
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_X86_64
+Sections:
+  - Name:  .text
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_EXECINSTR ]
+    Size:  16
+  - Name:  .bss
+    Type:  SHT_NOBITS
+    Flags: [ SHF_ALLOC, SHF_WRITE ]
+    Size:  8
+Symbols:
+  - Name:  common_sym
+    Index: SHN_COMMON
+    Size:  4
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0xFFFFFFFF80100000
+    Size:    128
+--- !COFF
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [  ]
+sections:
+  - Name:            .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    SectionData:     00010203
+  - Name:            .rdata
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    SectionData:     0001020304050607
+  - Name:            .data
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ, IMAGE_SCN_MEM_WRITE ]
+    SectionData:     000102030405060708090a0b0c0d0e0f
+  - Name:            .bss_ro
+    Characteristics: [ IMAGE_SCN_CNT_UNINITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    SizeOfRawData:   8
+  - Name:            .reloc
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_DISCARDABLE, IMAGE_SCN_MEM_READ ]
+    SectionData:     000102030405060708090a0b0c0d0e0f
+  - Name:            '.debug$S'
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_DISCARDABLE, IMAGE_SCN_MEM_READ ]
+    SectionData:     000102030405060708090a0b0c0d0e0f
+symbols: []
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x100000C
+  cpusubtype:      0x0
+  filetype:        0x1
+  ncmds:           1
+  sizeofcmds:      712
+  flags:           0x2000
+  reserved:        0x0
+LoadCommands:
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         712
+    segname:         ''
+    vmaddr:          0
+    vmsize:          304
+    fileoff:         744
+    filesize:        224
+    maxprot:         7
+    initprot:        7
+    nsects:          8
+    flags:           0
+    Sections:
+      - sectname:        __text
+        segname:         __TEXT
+        addr:            0x0
+        size:            16
+        offset:          0x2E8
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x80000400
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+      - sectname:        __const
+        segname:         __TEXT
+        addr:            0x10
+        size:            8
+        offset:          0x2F8
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x0
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+      - sectname:        __const
+        segname:         __DATA_CONST
+        addr:            0x18
+        size:            8
+        offset:          0x300
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x0
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+      - sectname:        __data
+        segname:         __DATA
+        addr:            0x20
+        size:            32
+        offset:          0x308
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x0
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+      - sectname:        __bss
+        segname:         __DATA
+        addr:            0x40
+        size:            64
+        offset:          0x0
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x1
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+      - sectname:        __thread_bss
+        segname:         __DATA
+        addr:            0x80
+        size:            16
+        offset:          0x0
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x12
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+      - sectname:        __compact_unwind
+        segname:         __LD
+        addr:            0x90
+        size:            32
+        offset:          0x328
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x02000000
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+      - sectname:        __debug_info
+        segname:         __DWARF
+        addr:            0xB0
+        size:            128
+        offset:          0x348
+        align:           0
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x02000000
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+--- !mach-o
+IsLittleEndian:  true
+FileHeader:
+  magic:           0xFEEDFACF
+  cputype:         0x1000007
+  cpusubtype:      0x3
+  filetype:        0x2
+  ncmds:           3
+  sizeofcmds:      616
+  flags:           0x200085
+  reserved:        0x0
+LoadCommands:
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         232
+    segname:         __TEXT
+    vmaddr:          0x100000000
+    vmsize:          0x1000
+    fileoff:         0
+    filesize:        0x1000
+    maxprot:         7
+    initprot:        5
+    nsects:          2
+    flags:           0
+    Sections:
+      - sectname:        __text
+        segname:         __TEXT
+        addr:            0x100000400
+        size:            16
+        offset:          0x400
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x80000400
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+      - sectname:        __const
+        segname:         __TEXT
+        addr:            0x100000410
+        size:            8
+        offset:          0x410
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x0
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         152
+    segname:         __DATA_CONST
+    vmaddr:          0x100001000
+    vmsize:          0x1000
+    fileoff:         0x1000
+    filesize:        0x1000
+    maxprot:         7
+    initprot:        3
+    nsects:          1
+    flags:           0x10
+    Sections:
+      - sectname:        __const
+        segname:         __DATA_CONST
+        addr:            0x100001000
+        size:            8
+        offset:          0x1000
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x0
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+  - cmd:             LC_SEGMENT_64
+    cmdsize:         232
+    segname:         __DATA
+    vmaddr:          0x100002000
+    vmsize:          0x1000
+    fileoff:         0x2000
+    filesize:        0x1000
+    maxprot:         7
+    initprot:        3
+    nsects:          2
+    flags:           0
+    Sections:
+      - sectname:        __data
+        segname:         __DATA
+        addr:            0x100002000
+        size:            16
+        offset:          0x2000
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x0
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0
+      - sectname:        __bss
+        segname:         __DATA
+        addr:            0x100002010
+        size:            32
+        offset:          0x0
+        align:           2
+        reloff:          0x0
+        nreloc:          0
+        flags:           0x1
+        reserved1:       0x0
+        reserved2:       0x0
+        reserved3:       0x0

@@ -12,6 +12,7 @@ multiclass Eq<string name, string help> {
 def common : FF<"common", "Print common symbols in the ELF file. When using Berkeley or GNU format, this is added to bss">;
 defm format : Eq<"format", "Specify output format">;
 def help : FF<"help", "Display this help">;
+def pretty_print : FF<"pretty-print", "Pretty print JSON output">;
 defm radix : Eq<"radix", "Print size in radix">;
 def totals : FF<"totals", "Print totals of all objects - Berkeley and GNU formats">;
 def version : FF<"version", "Display the version">;
