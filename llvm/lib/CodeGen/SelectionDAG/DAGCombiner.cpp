@@ -18038,17 +18038,26 @@ SDValue DAGCombiner::visitTRUNCATE(SDNode *N) {
   }
 
   // trunc (select c, a, b) -> select c, (trunc a), (trunc b)
+  auto IsNarrowSelectDesirable = [&] {
+    // Truncating constants is free, and a narrow select of constants can
+    // become setcc arithmetic that needs no extension of the setcc.
+    if (isConstantOrConstantVector(N0.getOperand(1)) &&
+        isConstantOrConstantVector(N0.getOperand(2)))
+      return true;
+    // The hook rejects every illegal type, so only ask it about legal ones.
+    return !TLI.isTypeLegal(VT) || TLI.isTypeDesirableForOp(ISD::SELECT, VT);
+  };
+
   if (N0.getOpcode() == ISD::SELECT && N0.hasOneUse() &&
-      TLI.isTruncateFree(SrcVT, VT)) {
-    if (!LegalOperations ||
-        (TLI.isOperationLegal(ISD::SELECT, SrcVT) &&
-         TLI.isNarrowingProfitable(N0.getNode(), SrcVT, VT))) {
-      SDLoc SL(N0);
-      SDValue Cond = N0.getOperand(0);
-      SDValue TruncOp0 = DAG.getNode(ISD::TRUNCATE, SL, VT, N0.getOperand(1));
-      SDValue TruncOp1 = DAG.getNode(ISD::TRUNCATE, SL, VT, N0.getOperand(2));
-      return DAG.getNode(ISD::SELECT, DL, VT, Cond, TruncOp0, TruncOp1);
-    }
+      TLI.isTruncateFree(SrcVT, VT) && IsNarrowSelectDesirable() &&
+      (!LegalOperations ||
+       (TLI.isOperationLegal(ISD::SELECT, SrcVT) &&
+        TLI.isNarrowingProfitable(N0.getNode(), SrcVT, VT)))) {
+    SDLoc SL(N0);
+    SDValue Cond = N0.getOperand(0);
+    SDValue TruncOp0 = DAG.getNode(ISD::TRUNCATE, SL, VT, N0.getOperand(1));
+    SDValue TruncOp1 = DAG.getNode(ISD::TRUNCATE, SL, VT, N0.getOperand(2));
+    return DAG.getNode(ISD::SELECT, DL, VT, Cond, TruncOp0, TruncOp1);
   }
 
   // trunc (shl x, K) -> shl (trunc x), K => K < VT.getScalarSizeInBits()

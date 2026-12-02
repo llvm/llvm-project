@@ -65208,6 +65208,11 @@ bool X86TargetLowering::isTypeDesirableForOp(unsigned Opc, EVT VT) const {
   if ((Opc == ISD::MUL || Opc == ISD::SHL) && VT == MVT::i8)
     return false;
 
+  // There is no 8-bit CMOV, so LowerSELECT widens an i8 select with a MOVZX of
+  // each arm computed in i8. Without CMOV the select becomes a branch.
+  if (Opc == ISD::SELECT && VT == MVT::i8 && Subtarget.canUseCMOV())
+    return false;
+
   // i16 instruction encodings are longer and some i16 instructions are slow,
   // so those are not desirable.
   if (VT == MVT::i16) {

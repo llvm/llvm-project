@@ -9,25 +9,22 @@
 define i8 @trunc_select_i8(i32 %x, i32 %y, i32 %z) nounwind {
 ; X64-LABEL: trunc_select_i8:
 ; X64:       # %bb.0:
-; X64-NEXT:    orb $64, %sil
-; X64-NEXT:    xorb $5, %dl
+; X64-NEXT:    movl %edx, %eax
+; X64-NEXT:    orl $64, %esi
+; X64-NEXT:    xorl $5, %eax
 ; X64-NEXT:    testl %edi, %edi
-; X64-NEXT:    movzbl %dl, %ecx
-; X64-NEXT:    movzbl %sil, %eax
-; X64-NEXT:    cmovel %ecx, %eax
+; X64-NEXT:    cmovnel %esi, %eax
 ; X64-NEXT:    # kill: def $al killed $al killed $eax
 ; X64-NEXT:    retq
 ;
 ; X86-CMOV-LABEL: trunc_select_i8:
 ; X86-CMOV:       # %bb.0:
-; X86-CMOV-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-CMOV-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
-; X86-CMOV-NEXT:    orb $64, %cl
-; X86-CMOV-NEXT:    xorb $5, %al
+; X86-CMOV-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-CMOV-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-CMOV-NEXT:    orl $64, %ecx
+; X86-CMOV-NEXT:    xorl $5, %eax
 ; X86-CMOV-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
-; X86-CMOV-NEXT:    movzbl %al, %edx
-; X86-CMOV-NEXT:    movzbl %cl, %eax
-; X86-CMOV-NEXT:    cmovel %edx, %eax
+; X86-CMOV-NEXT:    cmovnel %ecx, %eax
 ; X86-CMOV-NEXT:    # kill: def $al killed $al killed $eax
 ; X86-CMOV-NEXT:    retl
 ;
@@ -186,8 +183,10 @@ define i32 @trunc_select_shift_amount(i32 %x, i32 %y) nounwind {
 define i8 @trunc_select_extracts(<4 x i32> %v, <4 x i32> %w, i1 %c) nounwind {
 ; X64-LABEL: trunc_select_extracts:
 ; X64:       # %bb.0:
-; X64-NEXT:    pextrw $2, %xmm0, %ecx
-; X64-NEXT:    pextrw $4, %xmm1, %eax
+; X64-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,1,1]
+; X64-NEXT:    movd %xmm0, %ecx
+; X64-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[2,3,2,3]
+; X64-NEXT:    movd %xmm0, %eax
 ; X64-NEXT:    testb $1, %dil
 ; X64-NEXT:    cmovnel %ecx, %eax
 ; X64-NEXT:    # kill: def $al killed $al killed $eax
@@ -226,22 +225,27 @@ define i8 @trunc_select_extracts(<4 x i32> %v, <4 x i32> %w, i1 %c) nounwind {
 define i8 @trunc_select_shifted_loads(ptr %p, ptr %q, i1 %c) nounwind {
 ; X64-LABEL: trunc_select_shifted_loads:
 ; X64:       # %bb.0:
-; X64-NEXT:    addq $5, %rdi
-; X64-NEXT:    incq %rsi
+; X64-NEXT:    movq (%rdi), %rcx
+; X64-NEXT:    movl (%rsi), %eax
+; X64-NEXT:    shrq $40, %rcx
+; X64-NEXT:    shrl $8, %eax
 ; X64-NEXT:    testb $1, %dl
-; X64-NEXT:    cmovneq %rdi, %rsi
-; X64-NEXT:    movzbl (%rsi), %eax
+; X64-NEXT:    cmovneq %rcx, %rax
+; X64-NEXT:    # kill: def $al killed $al killed $rax
 ; X64-NEXT:    retq
 ;
 ; X86-CMOV-LABEL: trunc_select_shifted_loads:
 ; X86-CMOV:       # %bb.0:
-; X86-CMOV-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-CMOV-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-CMOV-NEXT:    addl $5, %ecx
-; X86-CMOV-NEXT:    incl %eax
 ; X86-CMOV-NEXT:    testb $1, {{[0-9]+}}(%esp)
-; X86-CMOV-NEXT:    cmovnel %ecx, %eax
-; X86-CMOV-NEXT:    movzbl (%eax), %eax
+; X86-CMOV-NEXT:    jne .LBB5_1
+; X86-CMOV-NEXT:  # %bb.2:
+; X86-CMOV-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-CMOV-NEXT:    movzbl 1(%eax), %eax
+; X86-CMOV-NEXT:    retl
+; X86-CMOV-NEXT:  .LBB5_1:
+; X86-CMOV-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-CMOV-NEXT:    addl $4, %eax
+; X86-CMOV-NEXT:    movzbl 1(%eax), %eax
 ; X86-CMOV-NEXT:    retl
 ;
 ; X86-NOCMOV-LABEL: trunc_select_shifted_loads:
