@@ -6221,8 +6221,8 @@ LoopVectorizationPlanner::tryToBuildVPlan1(LoopVectorizationCostModel &PlanCM) {
                         OrigLoop))
       return nullptr;
 
-    if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableEarlyExits, *VPlan0,
-                        ORE, OrigLoop, PSE, *DT, Legal->getAssumptionCache())) {
+    if (!RUN_VPLAN_PASS(VPlanTransforms::handleUncountableExits, *VPlan0, ORE,
+                        OrigLoop, PSE, *DT, Legal->getAssumptionCache())) {
       return nullptr;
     }
   } else {
