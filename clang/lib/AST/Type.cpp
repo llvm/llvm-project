@@ -4533,7 +4533,7 @@ PackIndexingType::PackIndexingType(QualType Canonical, QualType Pattern,
 }
 
 UnsignedOrNone PackIndexingType::getSelectedIndex() const {
-  if (isInstantiationDependentType())
+  if (!isFullySubstituted() || isInstantiationDependentType())
     return std::nullopt;
   // Should only be not a constant for error recovery.
   ConstantExpr *CE = dyn_cast<ConstantExpr>(getIndexExpr());
@@ -4541,7 +4541,7 @@ UnsignedOrNone PackIndexingType::getSelectedIndex() const {
     return std::nullopt;
   auto Index = CE->getResultAsAPSInt();
   assert(Index.isNonNegative() && "Invalid index");
-  return static_cast<unsigned>(Index.getExtValue());
+  return static_cast<unsigned>(Index.getZExtValue());
 }
 
 TypeDependence
