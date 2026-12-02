@@ -2036,6 +2036,22 @@ public:
   /// getExecutionDomain(MI).
   virtual void setExecutionDomain(MachineInstr &MI, unsigned Domain) const {}
 
+  /// Return true if operand \p OpNum of \p MI participates in execution domain
+  /// tracking and constraints. Targets can return false for operands (such as
+  /// predicate/mask registers) that should not constrain or inherit \p MI's
+  /// execution domain.
+  virtual bool isExecutionDomainOperand(const MachineInstr &MI,
+                                        unsigned OpNum) const {
+    return true;
+  }
+
+  /// Return the preferred execution domain for \p MI when ExecutionDomainFix
+  /// collapses an unconstrained open DomainValue, or 0 to use the pass's
+  /// default domain selection.
+  virtual unsigned getPreferredExecutionDomain(const MachineInstr &MI) const {
+    return 0;
+  }
+
   /// Returns the preferred minimum clearance
   /// before an instruction with an unwanted partial register update.
   ///

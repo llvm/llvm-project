@@ -581,6 +581,11 @@ public:
 
   bool setExecutionDomainCustom(MachineInstr &MI, unsigned Domain) const;
 
+  bool isExecutionDomainOperand(const MachineInstr &MI,
+                                unsigned OpNum) const override;
+
+  unsigned getPreferredExecutionDomain(const MachineInstr &MI) const override;
+
   unsigned getPartialRegUpdateClearance(const MachineInstr &MI,
                                         unsigned OpNum) const override;
   unsigned getUndefRegClearance(const MachineInstr &MI,

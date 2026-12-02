@@ -59,6 +59,10 @@ struct DomainValue {
   /// domains where the register is available for free.
   unsigned AvailableDomains;
 
+  /// Optional preferred domain when collapsing this open DomainValue without
+  /// another constraint (0 if none).
+  unsigned PreferredDomain;
+
   /// Pointer to the next DomainValue in a chain.  When two DomainValues are
   /// merged, Victim.Next is set to point to Victor, so old DomainValue
   /// references can be updated by following the chain.
@@ -110,6 +114,7 @@ struct DomainValue {
   /// Clear this DomainValue and point to next which has all its data.
   void clear() {
     AvailableDomains = 0;
+    PreferredDomain = 0;
     Next = nullptr;
     Instrs.clear();
   }

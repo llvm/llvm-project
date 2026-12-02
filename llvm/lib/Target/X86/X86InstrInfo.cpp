@@ -9388,13 +9388,17 @@ static const uint16_t *lookup(unsigned opcode, unsigned domain,
   return nullptr;
 }
 
-static const uint16_t *lookupAVX512(unsigned opcode, unsigned domain,
-                                    ArrayRef<uint16_t[4]> Table) {
+static const uint16_t *lookup(unsigned opcode, unsigned domain,
+                              ArrayRef<uint16_t[4]> Table) {
   // If this is the integer domain make sure to check both integer columns.
-  for (const uint16_t(&Row)[4] : Table)
+  for (const uint16_t (&Row)[4] : Table)
     if (Row[domain - 1] == opcode || (domain == 3 && Row[3] == opcode))
       return Row;
   return nullptr;
+}
+
+static uint16_t getSSEDomain(const MachineInstr &MI) {
+  return (MI.getDesc().TSFlags >> X86II::SSEDomainShift) & 3;
 }
 
 // Helper to attempt to widen/narrow blend masks.
@@ -9547,7 +9551,7 @@ uint16_t X86InstrInfo::getExecutionDomainCustom(const MachineInstr &MI) const {
 bool X86InstrInfo::setExecutionDomainCustom(MachineInstr &MI,
                                             unsigned Domain) const {
   assert(Domain > 0 && Domain < 4 && "Invalid execution domain");
-  uint16_t dom = (MI.getDesc().TSFlags >> X86II::SSEDomainShift) & 3;
+  uint16_t dom = getSSEDomain(MI);
   assert(dom && "Not an SSE instruction");
 
   unsigned Opcode = MI.getOpcode();
@@ -9653,7 +9657,7 @@ bool X86InstrInfo::setExecutionDomainCustom(MachineInstr &MI,
       return false;
 
     const uint16_t *table =
-        lookupAVX512(MI.getOpcode(), dom, ReplaceableCustomAVX512LogicInstrs);
+        lookup(MI.getOpcode(), dom, ReplaceableCustomAVX512LogicInstrs);
     assert(table && "Instruction not found in table?");
     // Don't change integer Q instructions to D instructions and
     // use D instructions if we started with a PS instruction.
@@ -9694,9 +9698,16 @@ bool X86InstrInfo::setExecutionDomainCustom(MachineInstr &MI,
   return false;
 }
 
+static unsigned getAVX2MaskedDomain(const MachineInstr &MI) {
+  unsigned Domain = getSSEDomain(MI);
+  if (Domain && lookup(MI.getOpcode(), Domain, ReplaceableInstrsAVX2Masked))
+    return Domain;
+  return 0;
+}
+
 std::pair<uint16_t, uint16_t>
 X86InstrInfo::getExecutionDomain(const MachineInstr &MI) const {
-  uint16_t domain = (MI.getDesc().TSFlags >> X86II::SSEDomainShift) & 3;
+  uint16_t domain = getSSEDomain(MI);
   unsigned opcode = MI.getOpcode();
   uint16_t validDomains = 0;
   if (domain) {
@@ -9717,14 +9728,20 @@ X86InstrInfo::getExecutionDomain(const MachineInstr &MI) const {
       if (!Subtarget.hasAVX2())
         return std::make_pair(0, 0);
       validDomains = 0xe;
-    } else if (lookupAVX512(opcode, domain, ReplaceableInstrsAVX512)) {
+    } else if (const uint16_t *table =
+                   Subtarget.hasAVX2()
+                       ? lookup(opcode, domain, ReplaceableInstrsAVX2Masked)
+                       : nullptr) {
+      validDomains =
+          (domain == 1 || (domain == 3 && table[3] == opcode)) ? 0xa : 0xc;
+    } else if (lookup(opcode, domain, ReplaceableInstrsAVX512)) {
       validDomains = 0xe;
     } else if (Subtarget.hasDQI() &&
-               lookupAVX512(opcode, domain, ReplaceableInstrsAVX512DQ)) {
+               lookup(opcode, domain, ReplaceableInstrsAVX512DQ)) {
       validDomains = 0xe;
     } else if (Subtarget.hasDQI()) {
       if (const uint16_t *table =
-              lookupAVX512(opcode, domain, ReplaceableInstrsAVX512DQMasked)) {
+              lookup(opcode, domain, ReplaceableInstrsAVX512DQMasked)) {
         if (domain == 1 || (domain == 3 && table[3] == opcode))
           validDomains = 0xa;
         else
@@ -9737,7 +9754,7 @@ X86InstrInfo::getExecutionDomain(const MachineInstr &MI) const {
 
 void X86InstrInfo::setExecutionDomain(MachineInstr &MI, unsigned Domain) const {
   assert(Domain > 0 && Domain < 4 && "Invalid execution domain");
-  uint16_t dom = (MI.getDesc().TSFlags >> X86II::SSEDomainShift) & 3;
+  uint16_t dom = getSSEDomain(MI);
   assert(dom && "Not an SSE instruction");
 
   // Attempt to match for custom instructions.
@@ -9760,16 +9777,24 @@ void X86InstrInfo::setExecutionDomain(MachineInstr &MI, unsigned Domain) const {
            "256-bit insert/extract only available in AVX2");
     table = lookup(MI.getOpcode(), dom, ReplaceableInstrsAVX2InsertExtract);
   }
+  if (!table) { // try the AVX2 masked table
+    table = lookup(MI.getOpcode(), dom, ReplaceableInstrsAVX2Masked);
+    if (table) {
+      assert(Subtarget.hasAVX2() && "Requires AVX2");
+      if (Domain == 3 && (dom == 1 || table[3] == MI.getOpcode()))
+        Domain = 4;
+    }
+  }
   if (!table) { // try the AVX512 table
     assert(Subtarget.hasAVX512() && "Requires AVX-512");
-    table = lookupAVX512(MI.getOpcode(), dom, ReplaceableInstrsAVX512);
+    table = lookup(MI.getOpcode(), dom, ReplaceableInstrsAVX512);
     // Don't change integer Q instructions to D instructions.
     if (table && Domain == 3 && table[3] == MI.getOpcode())
       Domain = 4;
   }
   if (!table) { // try the AVX512DQ table
     assert((Subtarget.hasDQI() || Domain >= 3) && "Requires AVX-512DQ");
-    table = lookupAVX512(MI.getOpcode(), dom, ReplaceableInstrsAVX512DQ);
+    table = lookup(MI.getOpcode(), dom, ReplaceableInstrsAVX512DQ);
     // Don't change integer Q instructions to D instructions and
     // use D instructions if we started with a PS instruction.
     if (table && Domain == 3 && (dom == 1 || table[3] == MI.getOpcode()))
@@ -9777,12 +9802,28 @@ void X86InstrInfo::setExecutionDomain(MachineInstr &MI, unsigned Domain) const {
   }
   if (!table) { // try the AVX512DQMasked table
     assert((Subtarget.hasDQI() || Domain >= 3) && "Requires AVX-512DQ");
-    table = lookupAVX512(MI.getOpcode(), dom, ReplaceableInstrsAVX512DQMasked);
+    table = lookup(MI.getOpcode(), dom, ReplaceableInstrsAVX512DQMasked);
     if (table && Domain == 3 && (dom == 1 || table[3] == MI.getOpcode()))
       Domain = 4;
   }
   assert(table && "Cannot change domain");
   MI.setDesc(get(table[Domain - 1]));
+}
+
+bool X86InstrInfo::isExecutionDomainOperand(const MachineInstr &MI,
+                                            unsigned OpNum) const {
+  if (getAVX2MaskedDomain(MI)) {
+    // Ignore the mask register operand ($src1): op 1 on loads, after the
+    // memory address on stores.
+    assert((MI.mayLoad() || MI.mayStore()) && "Expected masked load or store");
+    return MI.mayStore() ? OpNum != X86::AddrNumOperands : OpNum != 1;
+  }
+  return true;
+}
+
+unsigned
+X86InstrInfo::getPreferredExecutionDomain(const MachineInstr &MI) const {
+  return getAVX2MaskedDomain(MI);
 }
 
 void X86InstrInfo::insertNoop(MachineBasicBlock &MBB,
