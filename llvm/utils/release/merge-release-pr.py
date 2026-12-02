@@ -170,7 +170,7 @@ class PRMerger:
         for val_name, val_func in VALIDATIONS.items():
             try:
                 validation_data = val_func(self.prdata)
-            except:
+            except (KeyError, TypeError, AttributeError):
                 validation_data = False
             ok = None
             skipped = (
@@ -189,7 +189,11 @@ class PRMerger:
                     ok = "FAIL: "
                 ok += failstr
             else:
-                ok = "FAIL! (Unknown)"
+                if skipped:
+                    ok = "SKIPPED: (Unknown)"
+                else:
+                    total_ok = False
+                    ok = "FAIL! (Unknown)"
             print(f"  * {val_name}: {ok}")
         return total_ok
 
