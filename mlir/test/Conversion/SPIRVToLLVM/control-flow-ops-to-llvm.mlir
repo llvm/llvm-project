@@ -394,3 +394,90 @@ spirv.module Logical GLSL450 {
     spirv.Unreachable
   }
 }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.KHR.Abort
+//===----------------------------------------------------------------------===//
+
+spirv.module Logical GLSL450 {
+  // CHECK-DAG: llvm.func spir_funccc @_Z16__spirv_AbortKHRj(i32) attributes {no_unwind, noreturn}
+  // CHECK-DAG: llvm.func spir_funccc @_Z16__spirv_AbortKHRf(f32) attributes {no_unwind, noreturn}
+
+  // CHECK-LABEL: @abort_i32
+  // CHECK-SAME: (%[[MSG:.*]]: i32)
+  spirv.func @abort_i32(%msg: i32) -> () "None" {
+    // CHECK: llvm.call spir_funccc @_Z16__spirv_AbortKHRj(%[[MSG]]) {no_unwind, noreturn} : (i32) -> ()
+    // CHECK-NEXT: llvm.unreachable
+    spirv.KHR.Abort %msg : i32
+  }
+
+  // CHECK-LABEL: @abort_f32
+  // CHECK-SAME: (%[[MSG:.*]]: f32)
+  spirv.func @abort_f32(%msg: f32) -> () "None" {
+    // CHECK: llvm.call spir_funccc @_Z16__spirv_AbortKHRf(%[[MSG]]) {no_unwind, noreturn} : (f32) -> ()
+    // CHECK-NEXT: llvm.unreachable
+    spirv.KHR.Abort %msg : f32
+  }
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  spirv.func @abort_vector(%msg: vector<2xi32>) -> () "None" {
+    // expected-error@+1 {{failed to legalize operation 'spirv.KHR.Abort' that was explicitly marked illegal}}
+    spirv.KHR.Abort %msg : vector<2xi32>
+  }
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  spirv.func @_Z16__spirv_AbortKHRj(%x: f32) -> () "None" {
+    spirv.Return
+  }
+  spirv.func @abort_signature_mismatch(%msg: i32) -> () "None" {
+    // expected-error@+1 {{failed to legalize operation 'spirv.KHR.Abort' that was explicitly marked illegal}}
+    spirv.KHR.Abort %msg : i32
+  }
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.LifetimeStart / spirv.LifetimeStop
+//===----------------------------------------------------------------------===//
+
+spirv.module Physical64 OpenCL {
+  // CHECK-LABEL: @lifetime
+  spirv.func @lifetime() "None" {
+    // CHECK: %[[ALLOCA:.*]] = llvm.alloca %{{.*}} x f32 : (i32) -> !llvm.ptr
+    %0 = spirv.Variable : !spirv.ptr<f32, Function>
+    // CHECK: llvm.intr.lifetime.start %[[ALLOCA]] : !llvm.ptr
+    spirv.LifetimeStart %0, 0 : !spirv.ptr<f32, Function>
+    %1 = spirv.Bitcast %0 : !spirv.ptr<f32, Function> to !spirv.ptr<i8, Function>
+    // CHECK: llvm.intr.lifetime.end %[[ALLOCA]] : !llvm.ptr
+    spirv.LifetimeStop %1, 4 : !spirv.ptr<i8, Function>
+    spirv.Return
+  }
+
+  // CHECK-LABEL: @lifetime_not_alloca
+  spirv.func @lifetime_not_alloca(%arg0: !spirv.ptr<f32, Function>) "None" {
+    // CHECK-NOT: llvm.intr.lifetime
+    spirv.LifetimeStart %arg0, 0 : !spirv.ptr<f32, Function>
+    spirv.LifetimeStop %arg0, 0 : !spirv.ptr<f32, Function>
+    // CHECK: llvm.return
+    spirv.Return
+  }
+
+  // CHECK-LABEL: @lifetime_partial
+  spirv.func @lifetime_partial() "None" {
+    // CHECK-NOT: llvm.intr.lifetime
+    %0 = spirv.Variable : !spirv.ptr<!spirv.array<4 x f32>, Function>
+    spirv.LifetimeStart %0, 4 : !spirv.ptr<!spirv.array<4 x f32>, Function>
+    spirv.LifetimeStop %0, 4 : !spirv.ptr<!spirv.array<4 x f32>, Function>
+    // CHECK: llvm.return
+    spirv.Return
+  }
+}
