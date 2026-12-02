@@ -1047,3 +1047,15 @@ TEST(SetTest, gistObviouslyUniverseWithExtraDisjunctCanonicalizes) {
       set, parsePresburgerSet({"(x) : (x - 5 >= 0)"}), universeSet(1));
   EXPECT_EQ(gist.getNumDisjuncts(), 1u);
 }
+
+TEST(SetTest, gistUnionSkipsObviouslyEmptyContextDisjunct) {
+  // The first context disjunct (2*x - 1 == 0) is rationally non-empty (x = 1/2)
+  // but obviously integer-empty by the GCD test. Skipping it lets the hull
+  // retain x >= 5 from the second disjunct and drop x >= 2.
+  PresburgerSet gist =
+      expectGist({"(x) : (x - 2 >= 0, -x + 10 >= 0)"},
+                 {"(x) : (2*x - 1 == 0)", "(x) : (x - 5 >= 0)"},
+                 parsePresburgerSet({"(x) : (-x + 10 >= 0)"}));
+  ASSERT_EQ(gist.getNumDisjuncts(), 1u);
+  EXPECT_EQ(gist.getDisjunct(0).getNumConstraints(), 1u);
+}
