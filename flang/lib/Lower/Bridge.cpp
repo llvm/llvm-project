@@ -6759,7 +6759,8 @@ private:
     }
     if (!noOpenmp && !noParallelism && absent.empty())
       return;
-    std::string assumptions = noOpenmp ? "omp_no_openmp" : "";
+    std::string assumptions =
+        noOpenmp ? Fortran::lower::omp::noOpenMPAssumption.str() : "";
     if (noParallelism) {
       if (!assumptions.empty())
         assumptions += ',';

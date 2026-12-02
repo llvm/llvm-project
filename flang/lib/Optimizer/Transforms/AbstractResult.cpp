@@ -156,6 +156,7 @@ public:
         newOp = fir::CallOp::create(rewriter, loc, mlir::SymbolRefAttr{},
                                     newResultTypes, newOperands);
       }
+      newOp->setDiscardableAttrs(op->getDiscardableAttrDictionary());
     }
 
     // fir::DispatchOp specific handling.

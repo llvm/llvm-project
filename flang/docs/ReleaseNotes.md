@@ -91,6 +91,9 @@ page](https://llvm.org/releases/).
   the atomic operation; the memory ordering of the operation already provides
   the flushes that the construct implies.
 
+- Flang now emits call-site optimization hints for OpenMP `ASSUME NO_OPENMP`.
+  These hints are not emitted for dynamically dispatched type-bound calls.
+
 - Added support for the OpenMP implementation-defined extension sentinels
   (OpenMP 5.2, section 3.1): `!$omx`, `c$omx` and `*$omx` in fixed source form
   and `!$ompx` in free source form. These sentinels are recognized like their

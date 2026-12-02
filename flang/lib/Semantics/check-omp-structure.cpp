@@ -1482,6 +1482,26 @@ void OmpStructureChecker::Enter(const parser::OpenMPConstruct &x) {
   if (dirName.v == llvm::omp::Directive::OMPD_section) {
     return;
   }
+  if (llvm::omp::getDirectiveCategory(dirName.v) ==
+      llvm::omp::Category::Executable) {
+    for (const auto *parent : llvm::reverse(dirStack_)) {
+      if (parent->DirId() != llvm::omp::Directive::OMPD_assume) {
+        continue;
+      }
+      const auto *clause{
+          parser::omp::FindClause(*parent, llvm::omp::Clause::OMPC_no_openmp)};
+      if (const auto *noOpenmp{
+              parser::Unwrap<parser::OmpClause::NoOpenmp>(clause)};
+          noOpenmp &&
+          (!noOpenmp->v ||
+              omp::GetLogicalArgument(noOpenmp->v, context_).value_or(false))) {
+        context_.Warn(common::UsageWarning::OpenMPUsage, dirName.source,
+            "The %s directive may violate an enclosing ASSUME NO_OPENMP assumption"_warn_en_US,
+            GetUpperName(dirName.v, context_.langOptions().getOpenMPVersion()));
+        break;
+      }
+    }
+  }
   PushContextAndClauseSets(dirName.source, dirName.v);
   dirStack_.push_back(&GetOmpDirectiveSpecification(x));
   CheckDirectiveDeprecation(x);
@@ -6827,7 +6847,7 @@ void OmpStructureChecker::Enter(const parser::OmpClause::NoOpenmp &clause) {
   if (clause.v &&
       GetContext().directive == llvm::omp::Directive::OMPD_assumes) {
     context_.Say(GetContext().clauseSource,
-        "NO_OPENMP clause with an argument on ASSUMES directive is not yet supported"_err_en_US);
+        "NO_OPENMP clause with an argument on ASSUMES directive"_todo_en_US);
     return;
   }
   llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};

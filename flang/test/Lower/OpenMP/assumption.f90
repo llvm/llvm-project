@@ -12,6 +12,7 @@
 ! RUN: FileCheck %s --check-prefix=TRUE-MODFILE --input-file=%t/conditional_true.mod
 ! RUN: FileCheck %s --check-prefix=FALSE-MODFILE --input-file=%t/conditional_false.mod
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp-simd -fopenmp-version=60 -module-dir %t -o - %s | FileCheck %s --check-prefix=SIMD
+! RUN: %flang_fc1 -emit-llvm -fopenmp -fopenmp-version=60 -o - %t/abi-calls.f90 | FileCheck %s --check-prefix=ABI
 
 !--- bare.f90
 ! SIMD: module
@@ -229,7 +230,7 @@ subroutine assumes_no_openmp_local
   implicit none
   !$omp assumes no_openmp
   integer :: x
-  ! CHECK: fir.call {{.*}}assumes_modulePset_value(
+  ! CHECK: fir.call {{.*}}assumes_modulePset_value(%{{.*}}) {{.*}} : (!fir.ref<i32>) -> ()
   ! CHECK: return
   call set_value(x)
 end subroutine assumes_no_openmp_local
@@ -683,3 +684,46 @@ contains
     !$omp assumes no_parallelism(enabled)
   end subroutine
 end module
+
+!--- abi-calls.f90
+! ABI-LABEL: define void @assume_no_openmp_abi_(
+subroutine assume_no_openmp_abi(text, array, z, record)
+  implicit none
+  character(*) :: text
+  real :: array(4)
+  complex :: z
+  type record_type
+    integer :: value
+  end type
+  type(record_type) :: record
+  complex, external :: complex_result
+  interface
+    subroutine takes_char(text)
+      character(*) :: text
+    end subroutine
+    function array_result(extent) result(values)
+      integer :: extent
+      real :: values(extent)
+    end function
+    function derived_result() result(value)
+      import :: record_type
+      type(record_type) :: value
+    end function
+  end interface
+  !$omp assume no_openmp
+  ! ABI: call {{.*}}@takes_char_(
+  ! ABI-SAME: ) #[[NO_OPENMP:[0-9]+]]
+  call takes_char(text)
+  ! ABI: call {{.*}}@array_result_(
+  ! ABI-SAME: ) #[[NO_OPENMP]]
+  array = array_result(4)
+  ! ABI: call {{.*}}@complex_result_(
+  ! ABI-SAME: ) #[[NO_OPENMP]]
+  z = complex_result(z)
+  ! ABI: call {{.*}}@derived_result_(
+  ! ABI-SAME: ) #[[NO_OPENMP]]
+  record = derived_result()
+  !$omp end assume
+end subroutine
+
+! ABI: attributes #[[NO_OPENMP]] = { {{.*}}"llvm.assume"="omp_no_openmp"

@@ -28,6 +28,18 @@ subroutine valid_assume_no_openmp(value)
   end block
 end subroutine valid_assume_no_openmp
 
+subroutine parallel_in_assume_no_openmp(value)
+  integer :: value
+  !$omp assume no_openmp
+  block
+    !WARNING: The PARALLEL directive may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    !$omp parallel
+    call external_helper(value)
+    !$omp end parallel
+  end block
+  !$omp end assume
+end subroutine parallel_in_assume_no_openmp
+
 subroutine duplicate_assume_no_openmp
   !ERROR: At most one NO_OPENMP clause can appear on ASSUME directive
   !$omp assume no_openmp no_openmp
@@ -57,6 +69,23 @@ pure subroutine valid_conditional_assumptions(value)
   !$omp end assume
 end subroutine valid_conditional_assumptions
 
+subroutine barrier_in_conditional_assumption
+  logical, parameter :: enabled = .not. .false._1
+  !$omp assume no_openmp(enabled)
+    !WARNING: The BARRIER directive may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+    !$omp barrier
+    !$omp assume no_openmp(.false.)
+      !WARNING: The BARRIER directive may violate an enclosing ASSUME NO_OPENMP assumption [-Wopenmp-usage]
+      !$omp barrier
+    !$omp end assume
+  !$omp end assume
+
+  !$omp assume no_openmp(.false.)
+    !$omp barrier
+  !$omp end assume
+  !$omp barrier
+end subroutine barrier_in_conditional_assumption
+
 subroutine invalid_conditional_assumptions(runtime_flag)
   logical :: runtime_flag
   !ERROR: Must be a constant value
@@ -78,7 +107,7 @@ subroutine invalid_conditional_assumptions(runtime_flag)
 end subroutine invalid_conditional_assumptions
 
 subroutine unsupported_conditional_assumes
-  !ERROR: NO_OPENMP clause with an argument on ASSUMES directive is not yet supported
+  !ERROR: not yet implemented: NO_OPENMP clause with an argument on ASSUMES directive
   !$omp assumes no_openmp(.false.)
 end subroutine unsupported_conditional_assumes
 

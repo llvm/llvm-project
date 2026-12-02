@@ -8396,6 +8396,8 @@ static void genOMP(lower::AbstractConverter &converter, lower::SymMap &symTable,
 }
 
 namespace {
+// Marks calls inserted into the current function, including runtime calls.
+// Keep the listener active only while generating code for the ASSUME block.
 class ScopedNoOpenMPCalls final : public mlir::OpBuilder::Listener {
 public:
   ScopedNoOpenMPCalls(fir::FirOpBuilder &builder, bool enabled)
@@ -8414,22 +8416,23 @@ public:
                                mlir::OpBuilder::InsertPoint previous) override {
     if (mlir::isa<mlir::CallOpInterface>(operation) &&
         operation->getParentOfType<mlir::func::FuncOp>() == function) {
+      constexpr llvm::StringLiteral defaultFuncAttrsName = "default_func_attrs";
       mlir::NamedAttrList attributes;
       if (auto existing = operation->getAttrOfType<mlir::DictionaryAttr>(
-              "default_func_attrs"))
+              defaultFuncAttrsName))
         attributes.assign(existing.begin(), existing.end());
       auto assumption = mlir::dyn_cast_or_null<mlir::StringAttr>(
           attributes.get(llvm::AssumptionAttrKey));
       llvm::SmallVector<llvm::StringRef> assumptions;
       if (assumption)
         assumption.getValue().split(assumptions, ',', -1, false);
-      if (!llvm::is_contained(assumptions, "omp_no_openmp")) {
+      if (!llvm::is_contained(assumptions, lower::omp::noOpenMPAssumption)) {
         std::string value = assumption ? assumption.getValue().str() : "";
         if (!value.empty())
           value += ',';
-        value += "omp_no_openmp";
+        value += lower::omp::noOpenMPAssumption;
         attributes.set(llvm::AssumptionAttrKey, builder.getStringAttr(value));
-        operation->setAttr("default_func_attrs",
+        operation->setAttr(defaultFuncAttrsName,
                            attributes.getDictionary(builder.getContext()));
       }
     }
