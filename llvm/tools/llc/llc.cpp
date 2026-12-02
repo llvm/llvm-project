@@ -277,8 +277,8 @@ static void setPGOOptions(TargetMachine &TM) {
   case SampleUse:
     // Use default values for other PGOOptions parameters. This parameter
     // is used to test that PGO data is preserved at -O0.
-    PGOOpt = PGOOptions("", "", "", "", PGOOptions::SampleUse,
-                        PGOOptions::NoCSAction);
+    PGOOpt.emplace();
+    PGOOpt->Action = PGOOptions::SampleUse;
     break;
   case NoPGO:
     PGOOpt = std::nullopt;

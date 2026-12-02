@@ -387,26 +387,39 @@ bool llvm::runPassPipeline(
   std::optional<PGOOptions> P;
   switch (PGOKindFlag) {
   case InstrGen:
-    P = PGOOptions(ProfileFile, "", "", MemoryProfileFile, PGOOptions::IRInstr,
-                   PGOOptions::NoCSAction, PGOColdFuncAttr);
+    P.emplace();
+    P->ProfileFile = ProfileFile;
+    P->MemoryProfile = MemoryProfileFile;
+    P->Action = PGOOptions::IRInstr;
+    P->ColdOptType = PGOColdFuncAttr;
     break;
   case InstrUse:
-    P = PGOOptions(ProfileFile, "", ProfileRemappingFile, MemoryProfileFile,
-                   PGOOptions::IRUse, PGOOptions::NoCSAction, PGOColdFuncAttr);
+    P.emplace();
+    P->ProfileFile = ProfileFile;
+    P->ProfileRemappingFile = ProfileRemappingFile;
+    P->MemoryProfile = MemoryProfileFile;
+    P->Action = PGOOptions::IRUse;
+    P->ColdOptType = PGOColdFuncAttr;
     break;
   case SampleUse:
-    P = PGOOptions(ProfileFile, "", ProfileRemappingFile, MemoryProfileFile,
-                   PGOOptions::SampleUse, PGOOptions::NoCSAction,
-                   PGOColdFuncAttr);
+    P.emplace();
+    P->ProfileFile = ProfileFile;
+    P->ProfileRemappingFile = ProfileRemappingFile;
+    P->MemoryProfile = MemoryProfileFile;
+    P->Action = PGOOptions::SampleUse;
+    P->ColdOptType = PGOColdFuncAttr;
     break;
   case NoPGO:
     if (DebugInfoForProfiling || PseudoProbeForProfiling ||
-        !MemoryProfileFile.empty())
-      P = PGOOptions("", "", "", MemoryProfileFile, PGOOptions::NoAction,
-                     PGOOptions::NoCSAction, PGOColdFuncAttr,
-                     DebugInfoForProfiling, PseudoProbeForProfiling);
-    else
+        !MemoryProfileFile.empty()) {
+      P.emplace();
+      P->MemoryProfile = MemoryProfileFile;
+      P->ColdOptType = PGOColdFuncAttr;
+      P->DebugInfoForProfiling = DebugInfoForProfiling;
+      P->PseudoProbeForProfiling = PseudoProbeForProfiling;
+    } else {
       P = std::nullopt;
+    }
   }
   if (CSPGOKindFlag != NoCSPGO) {
     if (P && (P->Action == PGOOptions::IRInstr ||
@@ -422,10 +435,12 @@ bool llvm::runPassPipeline(
       if (P) {
         P->CSAction = PGOOptions::CSIRInstr;
         P->CSProfileGenFile = CSProfileGenFile;
-      } else
-        P = PGOOptions("", CSProfileGenFile, ProfileRemappingFile,
-                       /*MemoryProfile=*/"", PGOOptions::NoAction,
-                       PGOOptions::CSIRInstr);
+      } else {
+        P.emplace();
+        P->CSProfileGenFile = CSProfileGenFile;
+        P->ProfileRemappingFile = ProfileRemappingFile;
+        P->CSAction = PGOOptions::CSIRInstr;
+      }
     } else /* CSPGOKindFlag == CSInstrUse */ {
       if (!P) {
         errs() << "CSInstrUse needs to be together with InstrUse";
