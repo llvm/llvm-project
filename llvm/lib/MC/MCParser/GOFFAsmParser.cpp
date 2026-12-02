@@ -22,6 +22,7 @@
 //   [<name>] DS  0H|0F|0D|0B|0Q
 //   [<name>] DC  VD(<sym>)|RD(<sym>)|AD(<sym>)|QD(<sym>)
 //   [<name>] DC  [m]XL<n>'<hexdigits>'
+//   [<name>] DC  [m]CE[L<n>]'<chars>'|[m]CA[L<n>]'<chars>'
 //   [<name>] EXTRN <sym>[,<sym>...]
 //   [<name>] WXTRN <sym>[,<sym>...]
 //            ENTRY <sym>
@@ -45,6 +46,7 @@
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbolGOFF.h"
 #include "llvm/MC/SectionKind.h"
+#include "llvm/Support/ConvertEBCDIC.h"
 #include "llvm/Support/SMLoc.h"
 #include "llvm/Support/SourceMgr.h"
 
@@ -197,6 +199,25 @@ class GOFFAsmParser : public MCAsmParserExtension {
       Raw = Raw.consume_front("\r\n") ? Raw : Raw.drop_front(1);
       Raw = Raw.drop_front(std::min<size_t>(15, Raw.size()));
       Col = 15;
+    }
+    return Out;
+  }
+
+  // Unescape doubled ampersands (&& -> &) and doubled single quotes ('' -> ')
+  // as per HLASM character string literal rules.
+  static std::string unescapeHLASMString(StringRef S) {
+    std::string Out;
+    Out.reserve(S.size());
+    for (size_t I = 0, E = S.size(); I < E; ++I) {
+      if (S[I] == '&' && I + 1 < E && S[I + 1] == '&') {
+        Out += '&';
+        ++I;
+      } else if (S[I] == '\'' && I + 1 < E && S[I + 1] == '\'') {
+        Out += '\'';
+        ++I;
+      } else {
+        Out += S[I];
+      }
     }
     return Out;
   }
@@ -701,25 +722,6 @@ bool GOFFAsmParser::parseDirectiveALIAS(StringRef, SMLoc Loc) {
   skipSpaces();
   std::string AliasStr;
 
-  // Unescape doubled ampersands (&& -> &) and doubled single quotes ('' -> ')
-  // as per HLASM character string literal rules.
-  auto unescapeHLASMString = [](StringRef S) {
-    std::string Out;
-    Out.reserve(S.size());
-    for (size_t I = 0, E = S.size(); I < E; ++I) {
-      if (S[I] == '&' && I + 1 < E && S[I + 1] == '&') {
-        Out += '&';
-        ++I;
-      } else if (S[I] == '\'' && I + 1 < E && S[I + 1] == '\'') {
-        Out += '\'';
-        ++I;
-      } else {
-        Out += S[I];
-      }
-    }
-    return Out;
-  };
-
   if (getLexer().is(AsmToken::Identifier) &&
       getTok().getString().upper() == "C") {
     // Character string with C'...' prefix:
@@ -879,6 +881,10 @@ bool GOFFAsmParser::parseDirectiveDS(StringRef, SMLoc Loc) {
 //   DC XL<n>'<hexdigits>'       hex byte literal of length <n>
 //   DC <m>XL<n>'<hexdigits>'    hex byte literal of length <n> repeat <m> times
 //   DC X'<hexdigits>'           hex byte literal
+//   DC CE'<chars>'              EBCDIC character constant
+//   DC CEL<n>'<chars>'          EBCDIC character constant of length <n>
+//   DC CA'<chars>'              ASCII character constant
+//   DC CAL<n>'<chars>'          ASCII character constant of length <n>
 //
 // Also supports comma-separated multi-operand lists, e.g.:
 //   DC AD(L#tmp1/2),XL1'0'
@@ -906,7 +912,8 @@ bool GOFFAsmParser::parseDirectiveDC(StringRef, SMLoc Loc) {
     }
 
     if (getLexer().isNot(AsmToken::Identifier))
-      return TokError("expected DC type (VD, QD, RD, AD, A, AL<n>, XL<n>, X)");
+      return TokError(
+          "expected DC type (VD, QD, RD, AD, A, AL<n>, XL<n>, X, CE, CA)");
 
     // Peek at the type string before consuming the token.
     std::string TypeStr = getTok().getString().upper();
@@ -984,6 +991,63 @@ bool GOFFAsmParser::parseDirectiveDC(StringRef, SMLoc Loc) {
     }
 
     // -----------------------------------------------------------------------
+    // DC CE['...'] / CA['...']  –  EBCDIC / ASCII character constant
+    //
+    // CE[L<n>]'<chars>' emits the characters converted to EBCDIC-1047.
+    // CA[L<n>]'<chars>' emits the characters as ASCII.
+    // Without a length, the constant is as long as the character string. With
+    // an explicit length, the string is padded on the right with blanks or
+    // truncated on the right.
+    // -----------------------------------------------------------------------
+    if (TypeStr.size() >= 2 && TypeStr[0] == 'C' &&
+        (TypeStr[1] == 'E' || TypeStr[1] == 'A') &&
+        (TypeStr.size() == 2 || TypeStr[2] == 'L')) {
+      bool IsEBCDIC = TypeStr[1] == 'E';
+      unsigned ByteCount = 0;
+      bool HasExplicitLength = TypeStr.size() > 2;
+      if (HasExplicitLength) {
+        StringRef CountStr = StringRef(TypeStr).drop_front(3);
+        if (CountStr.getAsInteger(10, ByteCount) || ByteCount == 0)
+          return Error(ItemLoc, "invalid length in DC " + TypeStr);
+      }
+
+      AsmLexer &Lex = getLexer();
+      Lex.setLexHLASMStrings(false);
+      Lex.setLexMasmStrings(true);
+      this->Lex(); // consume "CE[L<n>]" / "CA[L<n>]"; lazily lexes '...'
+      AsmToken QuoteTok = getTok();
+      Lex.setLexMasmStrings(false);
+      Lex.setLexHLASMStrings(true);
+      this->Lex(); // consume the string token
+
+      if (QuoteTok.isNot(AsmToken::String))
+        return TokError("expected quoted string after DC " + TypeStr);
+
+      std::string RawStr = stripHLASMContinuations(
+          QuoteTok.getString(), getColumn(QuoteTok.getLoc()));
+      StringRef Raw = RawStr;
+      if (Raw.size() < 2 || Raw.front() != '\'' || Raw.back() != '\'')
+        return TokError("malformed character string in DC " + TypeStr);
+      std::string Chars = unescapeHLASMString(Raw.slice(1, Raw.size() - 1));
+
+      SmallVector<char, 32> Bytes;
+      if (IsEBCDIC) {
+        if (ConverterEBCDIC::convertToEBCDIC(Chars, Bytes))
+          return Error(ItemLoc, "character not representable in EBCDIC in DC " +
+                                    TypeStr);
+      } else {
+        Bytes.append(Chars.begin(), Chars.end());
+      }
+
+      if (HasExplicitLength)
+        Bytes.resize(ByteCount, IsEBCDIC ? '\x40' : ' ');
+
+      for (unsigned D = 0; D < DupFactor; ++D)
+        getStreamer().emitBytes(StringRef(Bytes.data(), Bytes.size()));
+      continue;
+    }
+
+    // -----------------------------------------------------------------------
     // DC VD/RD/QD/AD/JD/A/AL/Q/QL<n>(<expr>)  –  address constants
     // -----------------------------------------------------------------------
     unsigned Size = 4;
@@ -1000,8 +1064,10 @@ bool GOFFAsmParser::parseDirectiveDC(StringRef, SMLoc Loc) {
       if (CountStr.getAsInteger(10, Size) || Size == 0 || Size > 8)
         return Error(ItemLoc, "invalid AL byte count in DC AL<n>");
     } else {
-      return Error(ItemLoc, "unsupported DC type '" + TypeStr +
-                                "' (supported: VD, RD, QD, AD, JD, *L<n>)");
+      return Error(ItemLoc,
+                   "unsupported DC type '" + TypeStr +
+                       "' (supported: VD, RD, QD, AD, JD, *L<n>, XL<n>, "
+                       "CE, CA)");
     }
     uint16_t Spec = *MAI.getSpecifierForName(TypeStr.substr(0, 1) + "D");
 
