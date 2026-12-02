@@ -37,6 +37,9 @@ void BPFTargetInfo::getTargetDefines(const LangOptions &Opts,
   Builder.defineMacro("__bpf__");
   Builder.defineMacro("__BPF__");
   Builder.defineMacro("__BPF_FEATURE_ENUM_PRESERVE_ACCESS_INDEX");
+  // preserve_static_offset keeps the CO-RE relocations of preserve_access_index
+  // types.
+  Builder.defineMacro("__BPF_FEATURE_PSO_CORE");
 
   std::string CPU = getTargetOpts().CPU;
   if (CPU == "probe") {
