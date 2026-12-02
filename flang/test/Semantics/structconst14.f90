@@ -6,6 +6,7 @@
 ! that has no initialization of its own undefined, and flang makes it NULL()
 ! instead.  That is reported only on request (or with -pedantic).
 module m
+  integer, parameter :: nzero = 0
   type t
     integer :: y = 3
     integer, pointer :: q
@@ -44,6 +45,37 @@ module m
   type nestedarray
     type(y2) :: arr(2)
   end type
+  type level1
+    type(t) :: k1(2)
+  end type
+  type level2
+    type(level1) :: k2(2)
+  end type
+  type threearrays
+    type(level2) :: k3(2)
+  end type
+  type midscalar
+    type(y2) :: x
+  end type
+  type scalarbetween
+    type(midscalar) :: arr(2)
+  end type
+  type hasallocptr
+    integer :: y = 1
+    type(t), allocatable :: al
+    type(t), pointer :: pt => null()
+  end type
+  type wrapallocptr
+    type(hasallocptr) :: wa
+  end type
+  type deepinit
+    type(x) :: f2
+  end type
+  type zerosizes
+    type(t) :: e0(0)
+    type(t) :: en(1:nzero)
+    type(t) :: e20(2,0)
+  end type
   type haszerosize
     type(t) :: empty(5:4)
     type(u) :: full
@@ -70,6 +102,11 @@ module m
     type(hasarray) :: oa
     type(deeparray) :: od
     type(nestedarray) :: ona
+    type(threearrays) :: ota
+    type(scalarbetween) :: osb
+    type(wrapallocptr) :: owa
+    type(deepinit) :: odi
+    type(zerosizes) :: ozs
     type(haszerosize) :: oz
     type(hasnullproc) :: on
     type(z) :: ozz
@@ -93,6 +130,14 @@ module m
     !WARNING: Default initialization of omitted component 'arr' leaves pointer 'g%q' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
     !WARNING: Default initialization of omitted component 'arr' leaves pointer 'q' in each element of 'h' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
     ona = nestedarray()
+    !WARNING: Default initialization of omitted component 'k3' leaves pointer 'q' in each element of 'k1' in each element of 'k2' in each element of 'k3' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    ota = threearrays()
+    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'x%g%q' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'q' in each element of 'x%h' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    osb = scalarbetween()
+    owa = wrapallocptr() ! ok; al is unallocated, and pt is initialized
+    odi = deepinit() ! ok; f2%f%p is initialized and f2%f%a is unallocated
+    ozs = zerosizes() ! ok; all three arrays have zero size
     ! A zero-size array has no pointers to leave undefined.
     !WARNING: Default initialization of omitted component 'full' leaves pointer 'full%c%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
     oz = haszerosize()

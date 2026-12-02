@@ -2207,7 +2207,9 @@ struct NulledPointer {
 using NulledPointers = std::vector<NulledPointer>;
 } // namespace
 
-// True when a component's constant bounds make it an array of zero size.
+// True when a component's constant bounds make it an array of zero size.  A
+// bound that is not a constant (e.g., one that depends on a length type
+// parameter) is not known to make it empty, so the result is then false.
 static bool IsZeroSizeComponent(const Symbol &component) {
   if (const auto *object{
           component.detailsIf<semantics::ObjectEntityDetails>()}) {
@@ -2296,9 +2298,8 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
       proc && proc->init()) {
     if (*proc->init()) {
       return Expr<SomeType>{ProcedureDesignator{**proc->init()}};
-    } else { // => NULL()
-      return Expr<SomeType>{NullPointer{}};
     }
+    return Expr<SomeType>{NullPointer{}}; // => NULL()
   }
   return std::nullopt;
 }
