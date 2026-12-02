@@ -150,3 +150,9 @@ std::unique_ptr<InlineAdvice> ReplayInlineAdvisor::getAdviceImpl(CallBase &CB) {
   // If no decision is made above, return non-decision
   return {};
 }
+
+void ReplayInlineAdvisor::setEmitMissedRemarks(bool V) {
+  InlineAdvisor::setEmitMissedRemarks(V);
+  if (OriginalAdvisor)
+    OriginalAdvisor->setEmitMissedRemarks(V);
+}

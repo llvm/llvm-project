@@ -80,6 +80,8 @@ private:
 
 void DefaultInlineAdvice::recordUnsuccessfulInliningImpl(
     const InlineResult &Result) {
+  if (!Advisor->shouldEmitMissedRemarks())
+    return;
   using namespace ore;
   llvm::setInlineRemark(*OriginalCB, std::string(Result.getFailureReason()) +
                                          "; " + inlineCostStr(*OIC));
@@ -107,7 +109,8 @@ void DefaultInlineAdvice::recordInliningImpl() {
 }
 
 std::optional<llvm::InlineCost> static getDefaultInlineAdvice(
-    CallBase &CB, FunctionAnalysisManager &FAM, const InlineParams &Params) {
+    CallBase &CB, FunctionAnalysisManager &FAM, const InlineParams &Params,
+    bool EmitMissedRemarks = true) {
   Function &Caller = *CB.getCaller();
   ProfileSummaryInfo *PSI =
       FAM.getResult<ModuleAnalysisManagerFunctionProxy>(Caller)
@@ -133,6 +136,7 @@ std::optional<llvm::InlineCost> static getDefaultInlineAdvice(
   auto &CallerTTI = FAM.getResult<TargetIRAnalysis>(Caller);
   auto GetInlineCost = [&](CallBase &CB) {
     bool RemarksEnabled =
+        EmitMissedRemarks &&
         Callee.getContext().getDiagHandlerPtr()->isMissedOptRemarkEnabled(
             DEBUG_TYPE);
     return getInlineCost(CB, Params, CallerTTI, GetAssumptionCache, GetTLI,
@@ -142,12 +146,13 @@ std::optional<llvm::InlineCost> static getDefaultInlineAdvice(
   return llvm::shouldInline(CB, CallerTTI, GetInlineCost, ORE,
                             Params.EnableDeferral
                                 ? *Params.EnableDeferral
-                                : getAnalysisOptions(Caller).inline_deferral);
+                                : getAnalysisOptions(Caller).inline_deferral,
+                            EmitMissedRemarks);
 }
 
 std::unique_ptr<InlineAdvice>
 DefaultInlineAdvisor::getAdviceImpl(CallBase &CB) {
-  auto OIC = getDefaultInlineAdvice(CB, FAM, Params);
+  auto OIC = getDefaultInlineAdvice(CB, FAM, Params, shouldEmitMissedRemarks());
   return std::make_unique<DefaultInlineAdvice>(
       this, CB, OIC,
       FAM.getResult<OptimizationRemarkEmitterAnalysis>(*CB.getCaller()));
@@ -378,7 +383,8 @@ void llvm::setInlineRemark(CallBase &CB, StringRef Message) {
 std::optional<InlineCost>
 llvm::shouldInline(CallBase &CB, TargetTransformInfo &CallerTTI,
                    function_ref<InlineCost(CallBase &CB)> GetInlineCost,
-                   OptimizationRemarkEmitter &ORE, bool EnableDeferral) {
+                   OptimizationRemarkEmitter &ORE, bool EnableDeferral,
+                   bool EmitMissedRemarks) {
   using namespace ore;
 
   InlineCost IC = GetInlineCost(CB);
@@ -395,22 +401,24 @@ llvm::shouldInline(CallBase &CB, TargetTransformInfo &CallerTTI,
   if (!IC) {
     LLVM_DEBUG(dbgs() << "    NOT Inlining " << inlineCostStr(IC)
                       << ", Call: " << CB << "\n");
-    if (IC.isNever()) {
-      ORE.emit([&]() {
-        return OptimizationRemarkMissed(DEBUG_TYPE, "NeverInline", Call)
-               << "'" << NV("Callee", Callee) << "' not inlined into '"
-               << NV("Caller", Caller)
-               << "' because it should never be inlined " << IC;
-      });
-    } else {
-      ORE.emit([&]() {
-        return OptimizationRemarkMissed(DEBUG_TYPE, "TooCostly", Call)
-               << "'" << NV("Callee", Callee) << "' not inlined into '"
-               << NV("Caller", Caller) << "' because too costly to inline "
-               << IC;
-      });
+    if (EmitMissedRemarks) {
+      if (IC.isNever()) {
+        ORE.emit([&]() {
+          return OptimizationRemarkMissed(DEBUG_TYPE, "NeverInline", Call)
+                 << "'" << NV("Callee", Callee) << "' not inlined into '"
+                 << NV("Caller", Caller)
+                 << "' because it should never be inlined " << IC;
+        });
+      } else {
+        ORE.emit([&]() {
+          return OptimizationRemarkMissed(DEBUG_TYPE, "TooCostly", Call)
+                 << "'" << NV("Callee", Callee) << "' not inlined into '"
+                 << NV("Caller", Caller) << "' because too costly to inline "
+                 << IC;
+        });
+      }
+      setInlineRemark(CB, inlineCostStr(IC));
     }
-    setInlineRemark(CB, inlineCostStr(IC));
     return std::nullopt;
   }
 
@@ -420,14 +428,16 @@ llvm::shouldInline(CallBase &CB, TargetTransformInfo &CallerTTI,
     LLVM_DEBUG(dbgs() << "    NOT Inlining: " << CB
                       << " Cost = " << IC.getCost()
                       << ", outer Cost = " << TotalSecondaryCost << '\n');
-    ORE.emit([&]() {
-      return OptimizationRemarkMissed(DEBUG_TYPE, "IncreaseCostInOtherContexts",
-                                      Call)
-             << "Not inlining. Cost of inlining '" << NV("Callee", Callee)
-             << "' increases the cost of inlining '" << NV("Caller", Caller)
-             << "' in other contexts";
-    });
-    setInlineRemark(CB, "deferred");
+    if (EmitMissedRemarks) {
+      ORE.emit([&]() {
+        return OptimizationRemarkMissed(DEBUG_TYPE,
+                                        "IncreaseCostInOtherContexts", Call)
+               << "Not inlining. Cost of inlining '" << NV("Callee", Callee)
+               << "' increases the cost of inlining '" << NV("Caller", Caller)
+               << "' in other contexts";
+      });
+      setInlineRemark(CB, "deferred");
+    }
     return std::nullopt;
   }
 

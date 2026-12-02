@@ -71,6 +71,7 @@ public:
                       bool EmitRemarks, InlineContext IC);
   std::unique_ptr<InlineAdvice> getAdviceImpl(CallBase &CB) override;
   bool areReplayRemarksLoaded() const { return HasReplayRemarks; }
+  void setEmitMissedRemarks(bool V) override;
 
 private:
   bool hasInlineAdvice(Function &F) const {

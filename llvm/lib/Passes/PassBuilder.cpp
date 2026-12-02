@@ -945,9 +945,16 @@ Expected<bool> parseCGProfilePassOptions(StringRef Params) {
                                             "CGProfile");
 }
 
-Expected<bool> parseInlinerPassOptions(StringRef Params) {
-  return PassBuilder::parseSinglePassOption(Params, "only-mandatory",
-                                            "InlinerPass");
+Expected<InlinerMode> parseInlinerPassOptions(StringRef Params) {
+  if (Params.empty())
+    return InlinerMode::Default;
+  if (Params == "only-mandatory")
+    return InlinerMode::OnlyMandatory;
+  if (Params == "only-single-call")
+    return InlinerMode::OnlySingleCall;
+  return make_error<StringError>(
+      formatv("invalid InlinerPass parameter '{}'", Params).str(),
+      inconvertibleErrorCode());
 }
 
 Expected<bool> parseCoroSplitPassOptions(StringRef Params) {

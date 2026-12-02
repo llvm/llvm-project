@@ -56,7 +56,7 @@
 ; CHECK-20: cgscc(inline<only-mandatory>,inline),cgscc(inline)
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='scc-oz-module-inliner' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-21
-; CHECK-21: require<globals-aa>,function(invalidate<aa>),require<profile-summary>,cgscc(devirt<4>(inline,{{.*}},instcombine{{.*}}))
+; CHECK-21: require<globals-aa>,function(invalidate<aa>),require<profile-summary>,cgscc(inline<only-single-call>),cgscc(devirt<4>(inline,{{.*}},instcombine{{.*}}))
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='cgscc(function<eager-inv>(no-op-function)),function<eager-inv>(no-op-function)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-22
 ; CHECK-22: cgscc(function<eager-inv>(no-op-function)),function<eager-inv>(no-op-function)
@@ -156,3 +156,9 @@
 
 ; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='function(vector-combine,vector-combine<early-folds-only>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-49
 ; CHECK-49: function(vector-combine,vector-combine<early-folds-only>)
+
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -passes='cgscc(inline<only-single-call>)' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-50
+; CHECK-50: cgscc(inline<only-single-call>)
+
+; RUN: opt -disable-output -disable-verify -print-pipeline-passes -enable-ml-inliner=release -passes='scc-oz-module-inliner' < %s | FileCheck %s --match-full-lines --check-prefixes=CHECK-51
+; CHECK-51: require<globals-aa>,function(invalidate<aa>),require<profile-summary>,cgscc(devirt<4>(inline,{{.*}},instcombine{{.*}}))

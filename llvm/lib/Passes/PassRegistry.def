@@ -348,8 +348,8 @@ CGSCC_PASS_WITH_PARAMS(
     parsePostOrderFunctionAttrsPassOptions, "skip-non-recursive-function-attrs")
 CGSCC_PASS_WITH_PARAMS(
     "inline", "InlinerPass",
-    [](bool OnlyMandatory) { return InlinerPass(OnlyMandatory); },
-    parseInlinerPassOptions, "only-mandatory")
+    [](InlinerMode Mode) { return InlinerPass(Mode); },
+    parseInlinerPassOptions, "only-mandatory;only-single-call")
 #undef CGSCC_PASS_WITH_PARAMS
 
 #ifndef FUNCTION_ANALYSIS

@@ -878,6 +878,13 @@ PassBuilder::buildInlinerPipeline(OptimizationLevel Level,
   // the inliner pass.
   MIWP.addModulePass(RequireAnalysisPass<ProfileSummaryAnalysis, Module>());
 
+  // Collapse chains of loop-free single-call local functions before the main
+  // CGSCC simplification loop with the default advisor.
+  if (Opts.early_single_call_inlining &&
+      Opts.enable_ml_inliner == InliningAdvisorMode::Default)
+    MIWP.addModulePass(createModuleToPostOrderCGSCCPassAdaptor(
+        InlinerPass(InlinerMode::OnlySingleCall)));
+
   // Now begin the main postorder CGSCC pipeline.
   // FIXME: The current CGSCC pipeline has its origins in the legacy pass
   // manager and trying to emulate its precise behavior. Much of this doesn't
