@@ -2177,3 +2177,63 @@ exit:
   %r = phi i64 [ %wide, %loop ]
   ret i64 %r
 }
+
+; %iv.next only increments while the latch condition %c is true, so it is
+; not incremented on the exiting iteration and the exit value is 1.
+define i64 @postinc_step_is_latch_cond() {
+; COMMON-LABEL: define i64 @postinc_step_is_latch_cond() {
+; COMMON-NEXT:  [[ENTRY:.*:]]
+; COMMON-NEXT:    br label %[[VECTOR_PH:.*]]
+; COMMON:       [[VECTOR_PH]]:
+; COMMON-NEXT:    br label %[[VECTOR_BODY:.*]]
+; COMMON:       [[VECTOR_BODY]]:
+; COMMON-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; COMMON:       [[MIDDLE_BLOCK]]:
+; COMMON-NEXT:    br label %[[EXIT:.*]]
+; COMMON:       [[EXIT]]:
+; COMMON-NEXT:    ret i64 2
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %c = icmp ult i64 %iv, 1
+  %inc = zext i1 %c to i64
+  %iv.next = add i64 %iv, %inc
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret i64 %iv.next
+}
+
+define ptr @postinc_step_is_latch_cond_ptr_induction(ptr %start) {
+; COMMON-LABEL: define ptr @postinc_step_is_latch_cond_ptr_induction(
+; COMMON-SAME: ptr [[START:%.*]]) {
+; COMMON-NEXT:  [[ENTRY:.*:]]
+; COMMON-NEXT:    [[END:%.*]] = getelementptr nuw i8, ptr [[START]], i64 1
+; COMMON-NEXT:    br label %[[VECTOR_PH:.*]]
+; COMMON:       [[VECTOR_PH]]:
+; COMMON-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[START]], i64 2
+; COMMON-NEXT:    br label %[[VECTOR_BODY:.*]]
+; COMMON:       [[VECTOR_BODY]]:
+; COMMON-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; COMMON:       [[MIDDLE_BLOCK]]:
+; COMMON-NEXT:    br label %[[EXIT:.*]]
+; COMMON:       [[EXIT]]:
+; COMMON-NEXT:    ret ptr [[TMP0]]
+;
+entry:
+  %end = getelementptr nuw i8, ptr %start, i64 1
+  br label %loop
+
+loop:
+  %p = phi ptr [ %start, %entry ], [ %p.next, %loop ]
+  %c = icmp ult ptr %p, %end
+  %inc = zext i1 %c to i64
+  %p.next = getelementptr i8, ptr %p, i64 %inc
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret ptr %p.next
+}
