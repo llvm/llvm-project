@@ -795,7 +795,6 @@ bool SIWholeQuadMode::dropImplicitDefs(const MachineOperand &Def,
   LLVM_DEBUG(dbgs() << "Dropping IMPLICIT_DEFs of strict value "
                     << printReg(Reg, TRI) << '\n');
   for (MachineInstr *ImplicitDef : ImplicitDefs) {
-    Instructions.erase(ImplicitDef);
     LIS->RemoveMachineInstrFromMaps(*ImplicitDef);
     ImplicitDef->eraseFromParent();
   }
@@ -815,8 +814,9 @@ bool SIWholeQuadMode::isolateStrictSubRegDef(MachineOperand &Def) {
   const LaneBitmask DefLanes = getOperandLaneMask(Def);
   const TargetRegisterClass *NewRC =
       TRI->getSubRegisterClass(MRI->getRegClass(Reg), SubReg);
+  assert(NewRC && "cannot get sub-register class for SubReg");
   // TODO: Support tied strict defs.
-  if (Def.isTied() || !NewRC)
+  if (Def.isTied())
     return false;
   SmallVector<MachineOperand *> StrictUses;
   for (MachineOperand &MO : MRI->use_nodbg_operands(Reg)) {
@@ -839,8 +839,8 @@ bool SIWholeQuadMode::isolateStrictSubRegDef(MachineOperand &Def) {
   for (MachineOperand *MO : StrictUses) {
     MO->setReg(NewReg);
     MO->setSubReg(0);
+    MO->setIsKill(false);
   }
-  MRI->clearKillFlags(NewReg);
 
   // Place the copy after the strict region.
   MachineBasicBlock &MBB = *MI.getParent();
