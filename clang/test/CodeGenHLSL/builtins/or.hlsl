@@ -52,7 +52,6 @@ vector<bool, 7> test_or_bool7(vector<bool, 7> x, vector<bool, 7> y)
     return or(x, y);
 }
 
-
 // CHECK-LABEL: define hidden noundef i1 @_Z11test_or_intii(
 // CHECK-SAME: i32 noundef [[X:%.*]], i32 noundef [[Y:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  entry:
