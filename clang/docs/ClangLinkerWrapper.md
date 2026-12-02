@@ -93,8 +93,9 @@ architecture is an IGCA target, e.g. `igca_30r`, and `code` lists its Intel
 GPUs, e.g. `xe-mtl-u`.
 
 `--no-offload-embed-virtual-arch` drops the SPIR-V from device code compiled
-ahead of time. It only takes effect if every object that is linked for the same
-GPUs was compiled with it:
+ahead of time. Without the SPIR-V, a SYCL program can't set specialization
+constants to non-default values. The option only takes effect if every object
+that is linked for the same GPUs was compiled with it:
 
 - If all of them were, the SPIR-V is dropped.
 - If only some were, the SPIR-V is kept, and a warning says so.

@@ -1010,10 +1010,6 @@ static Error runSYCLLink(ArrayRef<std::unique_ptr<MemoryBuffer>> Inputs,
   OffloadArch OA = StringToOffloadArch(Args.getLastArgValue(OPT_arch_EQ));
   bool IsAOTCompileNeeded =
       OA.isIntelIGCA() ? Args.hasArg(OPT_code_EQ) : OA.isIntel();
-  // Only ocloc, used for Intel GPUs, can drop the SPIR-V (see
-  // runAOTCompileIntelGPU). opencl-aot, used for an Intel CPU, can't.
-  bool DropSPIRV = IsAOTCompileNeeded && !OA.isIntelCPU() &&
-                   Args.hasArg(OPT_no_embed_virtual_arch);
 
   StringRef OutputFileNameExt = ".spv";
 
@@ -1063,22 +1059,16 @@ static Error runSYCLLink(ArrayRef<std::unique_ptr<MemoryBuffer>> Inputs,
     TheImage.StringData["arch"] =
         Args.MakeArgString(Args.getLastArgValue(OPT_arch_EQ));
     TheImage.StringData["symbols"] = SI.Symbols;
-    if (DropSPIRV)
-      TheImage.StringData["no-embed-virtual-arch"] = "1";
     TheImage.Image = std::move(*FileOrErr);
     Images.emplace_back(std::move(TheImage));
   }
 
   if (Verbose) {
-    for (const OffloadingImage &Image : Images) {
-      errs() << formatv("sycl-bundle: image kind: {0}, triple: {1}, arch: {2}",
-                        getImageKindName(Image.TheImageKind),
-                        Image.StringData.lookup("triple"),
-                        Image.StringData.lookup("arch"));
-      if (Image.StringData.contains("no-embed-virtual-arch"))
-        errs() << ", no-embed-virtual-arch";
-      errs() << "\n";
-    }
+    for (const OffloadingImage &Image : Images)
+      errs() << formatv(
+          "sycl-bundle: image kind: {0}, triple: {1}, arch: {2}\n",
+          getImageKindName(Image.TheImageKind),
+          Image.StringData.lookup("triple"), Image.StringData.lookup("arch"));
   }
 
   llvm::SmallString<0> Buffer = OffloadBinary::write(Images);

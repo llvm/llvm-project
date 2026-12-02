@@ -1290,7 +1290,8 @@ defm offload_embed_virtual_arch : BoolOptionWithoutMarshalling<"",
     "ahead of time for an Intel GPU, so it can still run on other GPUs "
     "(default, SYCL only)">,
   NegFlag<SetFalse, [], [ClangOption], "Drop the SPIR-V from device code "
-    "compiled ahead of time for an Intel GPU (SYCL only)">,
+    "compiled ahead of time for an Intel GPU (SYCL only). The program then "
+    "can't set specialization constants to non-default values">,
   BothFlags<[]>, ["--"]>;
 def offload_new_driver : Flag<["--"], "offload-new-driver">,
   Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
