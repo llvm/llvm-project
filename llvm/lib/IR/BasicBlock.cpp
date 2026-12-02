@@ -136,8 +136,21 @@ LLVMContext &BasicBlock::getContext() const {
   return getType()->getContext();
 }
 
-template <> void llvm::invalidateParentIListOrdering(BasicBlock *BB) {
+template <>
+void llvm::SymbolTableListTraits<
+    Instruction, ilist_iterator_bits<true>,
+    ilist_parent<BasicBlock>>::nodesAdded(BasicBlock *OldOwner, iterator First,
+                                          iterator Last) {
+  // Adding nodes, even within the same block, invalidates the ordering. The
+  // list that we removed the nodes from still has a valid ordering.
+  BasicBlock *BB = getListOwner();
   BB->invalidateOrders();
+  // Instructions added to a function, including from another function, get new
+  // numbers.
+  Function *F = BB->getParent();
+  if (F && (!OldOwner || OldOwner->getParent() != F))
+    for (Instruction &I : make_range(First, Last))
+      I.Number = F->NextInstNum++;
 }
 
 // Explicit instantiation of SymbolTableListTraits since some of the methods

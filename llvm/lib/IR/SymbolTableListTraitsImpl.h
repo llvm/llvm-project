@@ -17,14 +17,18 @@
 
 #include "llvm/IR/SymbolTableListTraits.h"
 #include "llvm/IR/ValueSymbolTable.h"
-#include <type_traits>
 
 namespace llvm {
 
-/// Notify basic blocks when an instruction is inserted.
-template <typename ParentClass>
-inline void invalidateParentIListOrdering(ParentClass *Parent) {}
-template <> void invalidateParentIListOrdering(BasicBlock *BB);
+template <typename ValueSubClass, typename... Args>
+void SymbolTableListTraits<ValueSubClass, Args...>::nodesAdded(
+    ItemParentClass *, iterator, iterator) {}
+// Invalidates the instruction ordering and assigns instruction numbers.
+template <>
+void SymbolTableListTraits<Instruction, ilist_iterator_bits<true>,
+                           ilist_parent<BasicBlock>>::nodesAdded(BasicBlock *,
+                                                                 iterator,
+                                                                 iterator);
 
 /// setSymTabObject - This is called when (f.e.) the parent of a basic block
 /// changes.  This requires us to remove all the instruction symtab entries from
@@ -70,10 +74,7 @@ void SymbolTableListTraits<ValueSubClass, Args...>::addNodeToList(
   assert(!V->getParent() && "Value already in a container!!");
   ItemParentClass *Owner = getListOwner();
   V->setParent(Owner);
-  invalidateParentIListOrdering(Owner);
-  if constexpr (std::is_same_v<ValueSubClass, Instruction>)
-    if (auto *F = Owner->getParent())
-      V->Number = F->NextInstNum++;
+  nodesAdded(nullptr, V->getIterator(), std::next(V->getIterator()));
   if (V->hasName())
     if (ValueSymbolTable *ST = getSymTab(Owner))
       ST->reinsertValue(V);
@@ -91,23 +92,13 @@ void SymbolTableListTraits<ValueSubClass, Args...>::removeNodeFromList(
 template <typename ValueSubClass, typename... Args>
 void SymbolTableListTraits<ValueSubClass, Args...>::transferNodesFromList(
     SymbolTableListTraits &L2, iterator first, iterator last) {
-  // Transfering nodes, even within the same BB, invalidates the ordering. The
-  // list that we removed the nodes from still has a valid ordering.
   ItemParentClass *NewIP = getListOwner();
-  invalidateParentIListOrdering(NewIP);
+  ItemParentClass *OldIP = L2.getListOwner();
+  nodesAdded(OldIP, first, last);
 
   // Nothing else needs to be done if we're reording nodes within the same list.
-  ItemParentClass *OldIP = L2.getListOwner();
   if (NewIP == OldIP)
     return;
-
-  // Instructions moved to another function get new numbers.
-  if constexpr (std::is_same_v<ValueSubClass, Instruction>) {
-    auto *F = NewIP->getParent();
-    if (F && F != OldIP->getParent())
-      for (auto It = first; It != last; ++It)
-        It->Number = F->NextInstNum++;
-  }
 
   // We only have to update symbol table entries if we are transferring the
   // instructions to a different symtab object...

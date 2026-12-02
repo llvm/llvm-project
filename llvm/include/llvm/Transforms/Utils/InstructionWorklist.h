@@ -13,7 +13,6 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/Config/abi-breaking.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/Support/Compiler.h"
@@ -30,28 +29,19 @@ class InstructionWorklist {
   // An instruction must not be removed and reinserted, which assigns a new
   // number, while in the worklist.
   SmallVector<unsigned, 0> WorklistMap;
-#if LLVM_ENABLE_ABI_BREAKING_CHECKS
   // The function and number epoch of the instructions in WorklistMap.
   const Function *NumberedFn = nullptr;
   unsigned NumberEpoch = 0;
-#endif
   /// These instructions will be added in reverse order after the current
   /// combine has finished. This means that these instructions will be visited
   /// in the order they have been added.
   SmallSetVector<Instruction *, 16> Deferred;
 
   unsigned getIndex(const Instruction *I) {
-    unsigned N = I->getNumber();
-#if LLVM_ENABLE_ABI_BREAKING_CHECKS
-    const Function *F = I->getFunction();
-    if (!NumberedFn) {
-      NumberedFn = F;
-      NumberEpoch = F->getInstructionNumberEpoch();
-    }
-    assert(F == NumberedFn && F->getInstructionNumberEpoch() == NumberEpoch &&
+    assert(I->getFunction() == NumberedFn &&
+           NumberedFn->getInstructionNumberEpoch() == NumberEpoch &&
            "instruction renumbered while in the worklist");
-#endif
-    return N;
+    return I->getNumber();
   }
 
 public:
@@ -61,6 +51,14 @@ public:
   InstructionWorklist &operator=(InstructionWorklist &&) = default;
 
   bool isEmpty() const { return Worklist.empty() && Deferred.empty(); }
+
+  /// Prepare to hold instructions of F. Call before pushing instructions.
+  void setFunction(const Function &F) {
+    assert(Worklist.empty() && "Worklist not empty?");
+    NumberedFn = &F;
+    NumberEpoch = F.getInstructionNumberEpoch();
+    WorklistMap.assign(F.getMaxInstructionNumber(), 0);
+  }
 
   /// Add instruction to the worklist.
   /// Instructions will be visited in the order they are added.
@@ -118,10 +116,6 @@ public:
       Worklist[WorklistMap[N] - 1] = nullptr;
       WorklistMap[N] = 0;
     }
-#ifdef EXPENSIVE_CHECKS
-    assert(!is_contained(Worklist, I) &&
-           "instruction renumbered while in the worklist");
-#endif
 
     Deferred.remove(I);
   }
@@ -134,8 +128,7 @@ public:
       unsigned N = getIndex(I);
       assert(N < WorklistMap.size() && WorklistMap[N] == Worklist.size() + 1 &&
              "instruction renumbered while in the worklist");
-      if (N < WorklistMap.size())
-        WorklistMap[N] = 0;
+      WorklistMap[N] = 0;
     }
     return I;
   }
@@ -166,9 +159,7 @@ public:
     assert(Deferred.empty() && "Deferred instructions left over");
 
     WorklistMap.clear();
-#if LLVM_ENABLE_ABI_BREAKING_CHECKS
     NumberedFn = nullptr;
-#endif
   }
 };
 

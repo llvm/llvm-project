@@ -7249,6 +7249,7 @@ bool VectorCombine::run() {
     return false;
 
   LLVM_DEBUG(dbgs() << "\n\nVECTORCOMBINE on " << F.getName() << "\n");
+  Worklist.setFunction(F);
 
   auto FoldInst = [this](Instruction &I) {
     Builder.SetInsertPoint(&I);

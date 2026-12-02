@@ -93,12 +93,12 @@ void Function::validateBlockNumbers() const {
 
 void Function::validateInstructionNumbers() const {
 #ifndef NDEBUG
-  BitVector Numbers(NextInstNum);
+  SmallVector<bool, 0> Numbers(NextInstNum);
   for (const Instruction &I : instructions(*this)) {
     unsigned Num = I.getNumber();
     assert(Num < NextInstNum && "out of range instruction number");
     assert(!Numbers[Num] && "duplicate instruction numbers");
-    Numbers.set(Num);
+    Numbers[Num] = 1;
   }
 #endif
 }

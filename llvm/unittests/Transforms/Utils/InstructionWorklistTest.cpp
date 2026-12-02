@@ -33,10 +33,12 @@ static std::unique_ptr<Module> parseIR(LLVMContext &C) {
 TEST(InstructionWorklistTest, PushRemove) {
   LLVMContext C;
   std::unique_ptr<Module> M = parseIR(C);
-  Instruction *A = &M->getFunction("f")->front().front();
+  Function *F = M->getFunction("f");
+  Instruction *A = &F->front().front();
   Instruction *B = A->getNextNode();
 
   InstructionWorklist WL;
+  WL.setFunction(*F);
   WL.push(A);
   WL.push(B);
   WL.push(A);
@@ -56,13 +58,12 @@ TEST(InstructionWorklistTest, Renumbered) {
   Instruction *B = A->getNextNode();
 
   InstructionWorklist WL;
+  WL.setFunction(*F);
   WL.push(A);
   A->removeFromParent();
   A->insertBefore(B->getIterator());
   EXPECT_DEATH(WL.removeOne(), "renumbered while in the worklist");
-#if LLVM_ENABLE_ABI_BREAKING_CHECKS
   F->renumberInstructions();
   EXPECT_DEATH(WL.push(B), "renumbered while in the worklist");
-#endif
 }
 #endif

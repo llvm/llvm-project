@@ -6093,6 +6093,7 @@ public:
 /// many instructions are dead or constant).  Additionally, if we find a branch
 /// whose condition is a known constant, we only visit the reachable successors.
 bool InstCombinerImpl::prepareWorklist(Function &F) {
+  Worklist.setFunction(F);
   bool MadeIRChange = false;
   SmallPtrSet<BasicBlock *, 32> LiveBlocks;
   SmallVector<Instruction *, 128> InstrsForInstructionWorklist;
