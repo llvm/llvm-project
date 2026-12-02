@@ -2196,6 +2196,53 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
   return std::nullopt;
 }
 
+// Returns the value that default initialization gives to a component that has
+// no corresponding value in a structure constructor (F'2023 7.5.10 p3), if the
+// component has default initialization.  That is either its own initializer
+// or, for a nonpointer, nonallocatable component of derived type, the default
+// initialization of its type (7.5.4.6 p8, C7104).  In the latter case, the
+// value is a structure constructor, and no value is returned when a
+// nonpointer, nonallocatable subcomponent has no default value, because the
+// constructor would leave that subcomponent undefined.
+static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
+    const Symbol &component) {
+  if (const auto *object{
+          component.detailsIf<semantics::ObjectEntityDetails>()}) {
+    if (object->init()) {
+      return common::Clone(*object->init());
+    }
+    if (!IsAllocatableOrPointer(component)) {
+      if (const auto *derived{evaluate::GetDerivedTypeSpec(
+              evaluate::DynamicType::From(component))};
+          derived &&
+          derived->HasDefaultInitialization(
+              /*ignoreAllocatable=*/true, /*ignorePointer=*/true)) {
+        StructureConstructor value{*derived};
+        for (const Symbol &subcomponent :
+            semantics::OrderedComponentIterator{*derived}) {
+          if (subcomponent.test(Symbol::Flag::ParentComp)) {
+            continue;
+          }
+          if (auto init{GetComponentDefaultInitialization(subcomponent)}) {
+            value.Add(subcomponent, std::move(*init));
+          } else if (IsAllocatableOrPointer(subcomponent)) {
+            value.Add(subcomponent, Expr<SomeType>{NullPointer{}});
+          } else {
+            return std::nullopt;
+          }
+        }
+        return AsGenericExpr(
+            Expr<Type<TypeCategory::Derived>>{std::move(value)});
+      }
+    }
+  } else if (const auto *proc{
+                 component.detailsIf<semantics::ProcEntityDetails>()};
+      proc && proc->init() && *proc->init()) {
+    return Expr<SomeType>{ProcedureDesignator{**proc->init()}};
+  }
+  return std::nullopt;
+}
+
 MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
     parser::CharBlock typeName, const semantics::DerivedTypeSpec &spec0,
     std::list<ComponentSpec> &&componentSpecs) {
@@ -2505,14 +2552,8 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
   for (const Symbol &symbol : components) {
     if (!symbol.test(Symbol::Flag::ParentComp) &&
         unavailable.find(symbol.name()) == unavailable.cend()) {
-      if (const auto *object{
-              symbol.detailsIf<semantics::ObjectEntityDetails>()};
-          object && object->init()) {
-        result.Add(symbol, common::Clone(*object->init()));
-      } else if (const auto *proc{
-                     symbol.detailsIf<semantics::ProcEntityDetails>()};
-          proc && proc->init() && *proc->init()) {
-        result.Add(symbol, Expr<SomeType>{ProcedureDesignator{**proc->init()}});
+      if (auto init{GetComponentDefaultInitialization(symbol)}) {
+        result.Add(symbol, std::move(*init));
       } else if (IsAllocatableOrPointer(symbol)) {
         result.Add(symbol, Expr<SomeType>{NullPointer{}});
         if (IsPointer(symbol)) {
