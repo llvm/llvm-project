@@ -3117,7 +3117,11 @@ void AMDGPUDAGToDAGISel::SelectDSAppendConsume(SDNode *N, unsigned IntrID) {
   }
 
   uint64_t ImmOffset = 0;
-  auto *ConstAddr = dyn_cast<ConstantSDNode>(Ptr);
+  // At -O0 a constant LDS address may still be an unfolded add.
+  std::optional<uint64_t> ConstAddr;
+  KnownBits Known = CurDAG->computeKnownBits(Ptr);
+  if (Known.isConstant())
+    ConstAddr = Known.getConstant().getZExtValue();
   if (IsGDS) {
     // GDS takes the whole address from M0.base and requires a zero offset.
     unsigned GDSSize = CurDAG->getMachineFunction()
@@ -3126,8 +3130,8 @@ void AMDGPUDAGToDAGISel::SelectDSAppendConsume(SDNode *N, unsigned IntrID) {
 
     SDValue M0Val;
     if (ConstAddr) {
-      M0Val = CurDAG->getTargetConstant(
-          uint32_t(ConstAddr->getZExtValue() << 16) | GDSSize, DL, MVT::i32);
+      M0Val = CurDAG->getTargetConstant(uint32_t(*ConstAddr << 16) | GDSSize,
+                                        DL, MVT::i32);
     } else {
       // The GDS address is assumed to be uniform.
       SDValue Base(CurDAG->getMachineNode(AMDGPU::V_READFIRSTLANE_B32, DL,
@@ -3145,9 +3149,9 @@ void AMDGPUDAGToDAGISel::SelectDSAppendConsume(SDNode *N, unsigned IntrID) {
     N = glueCopyToM0(N, M0Val);
   } else {
     // LDS ignores M0, so the whole address must fit in the offset field.
-    if (ConstAddr && isDSOffsetLegal(SDValue(), ConstAddr->getZExtValue()) &&
-        isAligned(Align(4), ConstAddr->getZExtValue()))
-      ImmOffset = ConstAddr->getZExtValue();
+    if (ConstAddr && isDSOffsetLegal(SDValue(), *ConstAddr) &&
+        isAligned(Align(4), *ConstAddr))
+      ImmOffset = *ConstAddr;
     else
       Fn.getContext().diagnose(DiagnosticInfoUnsupported(
           Fn,
