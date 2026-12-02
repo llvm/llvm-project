@@ -244,12 +244,11 @@ llvm::Error DAP::ConfigureIO(std::FILE *overrideOut, std::FILE *overrideErr) {
 }
 
 void DAP::StopEventHandlers() {
-  event_thread_sp.reset();
+  if (event_thread.joinable()) {
+    broadcaster.BroadcastEventByType(eBroadcastBitStopEventThread);
+    event_thread.join();
+  }
 
-  // Clean up expired event threads from the session manager.
-  DAPSessionManager::GetInstance().ReleaseExpiredEventThreads();
-
-  // Still handle the progress thread normally since it's per-DAP instance.
   if (progress_event_thread.joinable()) {
     broadcaster.BroadcastEventByType(eBroadcastBitStopProgressThread);
     progress_event_thread.join();
@@ -784,8 +783,8 @@ void DAP::SendTerminatedEvent() {
 llvm::Error DAP::Disconnect() { return Disconnect(!is_attach); }
 
 llvm::Error DAP::Disconnect(bool terminateDebuggee) {
-  // Serializes with the request handlers, and with a call from
-  // `DAPSessionManager::DisconnectAllSessions()` on another thread.
+  // Serializes with the request handlers, and with a call from the server's
+  // shutdown on another thread.
   lldb::SBMutex api_mutex = GetAPIMutex();
   std::lock_guard<lldb::SBMutex> api_guard(api_mutex);
   {
@@ -1240,9 +1239,28 @@ protocol::Capabilities DAP::GetCustomCapabilities() {
 }
 
 void DAP::StartEventThread() {
-  // Get event thread for this debugger (creates it if it doesn't exist).
-  event_thread_sp = DAPSessionManager::GetInstance().GetEventThreadForDebugger(
-      debugger, this);
+  // Add the listener for the 'StopEventThread' event before starting the
+  // event thread to prevent a race condition. Under heavy load, a stop event
+  // could be sent immediately after the thread starts. If the listener isn't
+  // registered first, the event is missed, leading to a deadlock.
+  lldb::SBListener listener = debugger.GetListener();
+  broadcaster.AddListener(listener, eBroadcastBitStopEventThread);
+  debugger.GetBroadcaster().AddListener(
+      listener, lldb::eBroadcastBitError | lldb::eBroadcastBitWarning);
+  // listen for thread events.
+  listener.StartListeningForEventClass(
+      debugger, lldb::SBThread::GetBroadcasterClassName(),
+      lldb::SBThread::eBroadcastBitStackChanged);
+  // Listen for target events.
+  listener.StartListeningForEventClass(
+      debugger, lldb::SBTarget::GetBroadcasterClassName(),
+      lldb::SBTarget::eBroadcastBitBreakpointChanged |
+          lldb::SBTarget::eBroadcastBitModulesLoaded |
+          lldb::SBTarget::eBroadcastBitModulesUnloaded |
+          lldb::SBTarget::eBroadcastBitSymbolsLoaded |
+          lldb::SBTarget::eBroadcastBitSymbolsChanged);
+
+  event_thread = std::thread(EventThread, std::ref(*this));
 }
 
 void DAP::StartProgressEventThread() {
@@ -1265,30 +1283,6 @@ void DAP::StartEventThreads() {
     StartProgressEventThread();
 
   StartEventThread();
-}
-
-llvm::Error DAP::InitializeDebugger(const DAPSession &session) {
-  // Find the existing debugger by ID
-  lldb::SBDebugger found_debugger =
-      lldb::SBDebugger::FindDebuggerWithID(session.debuggerId);
-  if (!found_debugger.IsValid()) {
-    return llvm::createStringError(
-        "Unable to find existing debugger for debugger ID");
-  }
-
-  // Find the target within the debugger by its globally unique ID
-  lldb::SBTarget target =
-      found_debugger.FindTargetByGloballyUniqueID(session.targetId);
-  if (!target.IsValid()) {
-    return llvm::createStringError(
-        "Unable to find existing target for target ID");
-  }
-
-  // Set the target and debugger for this DAP session.
-  debugger = found_debugger;
-  SetTarget(target);
-  StartEventThreads();
-  return llvm::Error::success();
 }
 
 llvm::Error DAP::InitializeDebugger() {

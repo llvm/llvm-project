@@ -336,14 +336,6 @@ bool fromJSON(const json::Value &Params, LaunchRequestArguments &LRA,
   return true;
 }
 
-bool fromJSON(const llvm::json::Value &Params, DAPSession &Ses,
-              llvm::json::Path P) {
-
-  json::ObjectMapper O(Params, P);
-  return O && O.map("targetId", Ses.targetId) &&
-         O.map("debuggerId", Ses.debuggerId);
-}
-
 bool fromJSON(const json::Value &Params, AttachRequestArguments &ARA,
               json::Path P) {
   json::ObjectMapper O(Params, P);
@@ -353,16 +345,15 @@ bool fromJSON(const json::Value &Params, AttachRequestArguments &ARA,
                  O.mapOptional("waitFor", ARA.waitFor) &&
                  O.mapOptional("gdb-remote-port", ARA.gdbRemotePort) &&
                  O.mapOptional("gdb-remote-hostname", ARA.gdbRemoteHostname) &&
-                 O.mapOptional("coreFile", ARA.coreFile) &&
-                 O.mapOptional("session", ARA.session);
+                 O.mapOptional("coreFile", ARA.coreFile);
   if (!success)
     return false;
   // Validate that we have a well formed attach request.
   if (ARA.attachCommands.empty() && ARA.coreFile.empty() &&
       ARA.configuration.program.empty() && ARA.pid == LLDB_INVALID_PROCESS_ID &&
-      ARA.gdbRemotePort == LLDB_DAP_INVALID_PORT && !ARA.session.has_value()) {
+      ARA.gdbRemotePort == LLDB_DAP_INVALID_PORT) {
     P.report("expected one of 'pid', 'program', 'attachCommands', "
-             "'coreFile', 'gdb-remote-port', or 'session' to be specified");
+             "'coreFile', or 'gdb-remote-port' to be specified");
     return false;
   }
   // Check if we have mutually exclusive arguments.
