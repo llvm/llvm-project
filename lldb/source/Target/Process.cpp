@@ -638,7 +638,7 @@ void Process::Finalize(bool destructing) {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
-    m_missing_language_to_stop_id.clear();
+    m_missing_languages.clear();
   }
   m_instrumentation_runtimes.clear();
   m_next_event_action_up.reset();
@@ -1558,16 +1558,14 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
     return nullptr;
 
   LanguageRuntime *runtime = nullptr;
-  const uint32_t section_load_stop_id = GetTarget().GetLastSectionLoadStopID();
 
   std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
   LanguageRuntimeCollection::iterator pos;
   pos = m_language_runtimes.find(language);
   if (pos == m_language_runtimes.end() || !pos->second) {
-    // An earlier search found no runtime, and no sections have loaded since.
-    auto missing = m_missing_language_to_stop_id.find(language);
-    if (missing != m_missing_language_to_stop_id.end() &&
-        missing->second == section_load_stop_id)
+    // An earlier search found no runtime, and no modules or symbols have loaded
+    // since.
+    if (m_missing_languages.contains(language))
       return nullptr;
 
     lldb::LanguageRuntimeSP runtime_sp(
@@ -1576,9 +1574,9 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
     m_language_runtimes[language] = runtime_sp;
     runtime = runtime_sp.get();
     if (runtime)
-      m_missing_language_to_stop_id.erase(language);
+      m_missing_languages.erase(language);
     else
-      m_missing_language_to_stop_id[language] = section_load_stop_id;
+      m_missing_languages.insert(language);
   } else
     runtime = pos->second.get();
 
@@ -1594,7 +1592,7 @@ LanguageRuntime *Process::GetLanguageRuntime(lldb::LanguageType language) {
 
 void Process::ClearMissingLanguageRuntimes() {
   std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
-  m_missing_language_to_stop_id.clear();
+  m_missing_languages.clear();
 }
 
 bool Process::IsPossibleDynamicValue(ValueObject &in_value) {
@@ -6406,7 +6404,7 @@ void Process::DidExec() {
   {
     std::lock_guard<std::recursive_mutex> guard(m_language_runtimes_mutex);
     m_language_runtimes.clear();
-    m_missing_language_to_stop_id.clear();
+    m_missing_languages.clear();
   }
   m_instrumentation_runtimes.clear();
   m_thread_list.DiscardThreadPlans();

@@ -68,7 +68,7 @@
 
 #include "llvm/ADT/AddressRanges.h"
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/VersionTuple.h"
@@ -3590,12 +3590,9 @@ protected:
                         /// with an explicit call to Kill or Detach?
   LanguageRuntimeCollection m_language_runtimes;
   std::recursive_mutex m_language_runtimes_mutex;
-  /// A map that tracks languages that GetLanguageRuntime found no runtime for.
-  /// The value for each key is the target's last section load stop ID when
-  /// GetLanguageRuntime searched. GetLanguageRuntime doesn't search for that
-  /// language again until this stop ID changes, when new shared libraries are
-  /// loaded.
-  llvm::DenseMap<lldb::LanguageType, uint32_t> m_missing_language_to_stop_id;
+  /// Languages that GetLanguageRuntime found no runtime for. It doesn't search
+  /// for them again until new modules or symbols are loaded.
+  llvm::DenseSet<lldb::LanguageType> m_missing_languages;
   InstrumentationRuntimeCollection m_instrumentation_runtimes;
   std::unique_ptr<NextEventAction> m_next_event_action_up;
   std::vector<PreResumeCallbackAndBaton> m_pre_resume_actions;

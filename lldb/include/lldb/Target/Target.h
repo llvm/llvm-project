@@ -1548,12 +1548,6 @@ public:
 
   void ClearAllLoadedSections();
 
-  /// Returns the stop ID of the last stop at which sections were loaded or
-  /// unloaded, or 0 if none were.
-  uint32_t GetLastSectionLoadStopID() const {
-    return m_section_load_history.GetLastStopID();
-  }
-
   lldb_private::SummaryStatisticsSP GetSummaryStatisticsSPForProviderName(
       lldb_private::TypeSummaryImpl &summary_provider);
   lldb_private::SummaryStatisticsCache &GetSummaryStatisticsCache();

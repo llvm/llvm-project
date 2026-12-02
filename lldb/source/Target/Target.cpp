@@ -2049,6 +2049,9 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
 void Target::SymbolsDidLoad(ModuleList &module_list) {
   if (m_valid && module_list.GetSize()) {
     if (m_process_sp) {
+      // The new symbols can reveal a language runtime. Forget which ones were
+      // missing before anything below asks for one.
+      m_process_sp->ClearMissingLanguageRuntimes();
       for (LanguageRuntime *runtime : m_process_sp->GetLanguageRuntimes()) {
         runtime->SymbolsDidLoad(module_list);
       }

@@ -12,7 +12,6 @@
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
-#include "lldb/Core/Section.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Target/LanguageRuntime.h"
@@ -61,8 +60,6 @@ public:
     return false;
   }
   llvm::StringRef GetPluginName() override { return "test-process"; }
-
-  void BumpStopID() { m_mod_id.BumpStopID(); }
 };
 
 class ProcessLanguageRuntimeTest : public ::testing::Test {
@@ -130,25 +127,15 @@ TEST_F(ProcessLanguageRuntimeTest, MissingRuntimeIsCachedUntilModulesLoad) {
 }
 
 TEST_F(ProcessLanguageRuntimeTest,
-       MissingRuntimeIsSearchedAgainAfterSectionLoad) {
+       MissingRuntimeIsSearchedAgainAfterSymbolsLoad) {
   EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
   EXPECT_EQ(g_objc_searches, 1);
 
-  // A later stop with no sections loaded keeps the cached answer.
-  m_process_sp->BumpStopID();
-  EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
-  EXPECT_EQ(g_objc_searches, 1);
-
-  // Loading a section at that stop makes the next call search again.
-  ModuleSP module_sp =
-      std::make_shared<Module>(ModuleSpec(FileSpec("/test/libtest.so")));
-  SectionSP section_sp = std::make_shared<Section>(
-      module_sp, /*obj_file*/ nullptr, /*sect_id*/ 1, ".text", eSectionTypeCode,
-      /*file_vm_addr*/ 0x1000, /*vm_size*/ 0x100, /*file_offset*/ 0,
-      /*file_size*/ 0x100, /*log2align*/ 0, /*flags*/ 0);
-  ASSERT_TRUE(m_target_sp->SetSectionLoadAddress(section_sp, 0x401000));
-  EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
-  EXPECT_EQ(g_objc_searches, 2);
+  // New symbols can reveal the runtime, so the next call searches again.
+  ModuleList modules;
+  modules.Append(
+      std::make_shared<Module>(ModuleSpec(FileSpec("/test/libtest.so"))));
+  m_target_sp->SymbolsDidLoad(modules);
   EXPECT_EQ(m_process_sp->GetLanguageRuntime(eLanguageTypeObjC), nullptr);
   EXPECT_EQ(g_objc_searches, 2);
 }
