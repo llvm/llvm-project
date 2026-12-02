@@ -107,3 +107,57 @@ define <4 x i64> @kb52l_256_mask50x3_add_intrin(<4 x i64> %x, <4 x i64> %y, <4 x
   ret <4 x i64> %r
 }
 
+; With a zero accumulator the result is below 2^52, also through a freeze.
+define <2 x i64> @kb52l_128_acc0_freeze_lshr(<2 x i64> %x, <2 x i64> %y) {
+; AVX512VL-LABEL: kb52l_128_acc0_freeze_lshr:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; AVX512VL-NEXT:    retq
+;
+; AVXIFMA-LABEL: kb52l_128_acc0_freeze_lshr:
+; AVXIFMA:       # %bb.0:
+; AVXIFMA-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; AVXIFMA-NEXT:    retq
+  %r = call <2 x i64> @llvm.x86.avx512.vpmadd52l.uq.128(<2 x i64> zeroinitializer, <2 x i64> %x, <2 x i64> %y)
+  %f = freeze <2 x i64> %r
+  %ret = lshr <2 x i64> %f, splat (i64 52)
+  ret <2 x i64> %ret
+}
+
+define <4 x i64> @kb52h_256_acc0_freeze_lshr(<4 x i64> %x, <4 x i64> %y) {
+; AVX512VL-LABEL: kb52h_256_acc0_freeze_lshr:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; AVX512VL-NEXT:    retq
+;
+; AVXIFMA-LABEL: kb52h_256_acc0_freeze_lshr:
+; AVXIFMA:       # %bb.0:
+; AVXIFMA-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; AVXIFMA-NEXT:    retq
+  %r = call <4 x i64> @llvm.x86.avx512.vpmadd52h.uq.256(<4 x i64> zeroinitializer, <4 x i64> %x, <4 x i64> %y)
+  %f = freeze <4 x i64> %r
+  %ret = lshr <4 x i64> %f, splat (i64 52)
+  ret <4 x i64> %ret
+}
+
+; With a zero accumulator and element 1 of a multiplicand masked to zero,
+; element 1 of the result is zero, so the shuffle with zero needs no movq.
+define <2 x i64> @kb52l_128_acc0_vzext_movl(<2 x i64> %x, <2 x i64> %y) {
+; AVX512VL-LABEL: kb52l_128_acc0_vzext_movl:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vmovq {{.*#+}} xmm2 = xmm0[0],zero
+; AVX512VL-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVX512VL-NEXT:    vpmadd52luq %xmm1, %xmm2, %xmm0
+; AVX512VL-NEXT:    retq
+;
+; AVXIFMA-LABEL: kb52l_128_acc0_vzext_movl:
+; AVXIFMA:       # %bb.0:
+; AVXIFMA-NEXT:    vmovq {{.*#+}} xmm2 = xmm0[0],zero
+; AVXIFMA-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVXIFMA-NEXT:    {vex} vpmadd52luq %xmm1, %xmm2, %xmm0
+; AVXIFMA-NEXT:    retq
+  %m = and <2 x i64> %x, <i64 -1, i64 0>
+  %r = call <2 x i64> @llvm.x86.avx512.vpmadd52l.uq.128(<2 x i64> zeroinitializer, <2 x i64> %m, <2 x i64> %y)
+  %s = shufflevector <2 x i64> %r, <2 x i64> zeroinitializer, <2 x i32> <i32 0, i32 2>
+  ret <2 x i64> %s
+}
