@@ -4066,6 +4066,10 @@ bool GVNPassImpl::performScalarPRE(Instruction *CurInst) {
 
   SmallVector<std::pair<Value *, BasicBlock *>, 8> PredMap;
   for (BasicBlock *P : predecessors(CurrentBlock)) {
+    if (DeadBlocks.count(P)) {
+      PredMap.push_back({PoisonValue::get(CurInst->getType()), P});
+      continue;
+    }
     // We're not interested in PRE where blocks with predecessors that are
     // not reachable.
     if (!DT->isReachableFromEntry(P)) {
