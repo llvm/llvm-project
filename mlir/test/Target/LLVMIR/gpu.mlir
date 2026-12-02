@@ -5,8 +5,8 @@ module attributes {gpu.container_module} {
   // CHECK: [[ARGS_TY:%.*]] = type { i32, i32 }
   // CHECK-DAG: @kernel_module_binary = internal constant [4 x i8] c"BLOB", align 8
   // CHECK-DAG: kernel_module_module = internal global ptr null
-  // CHECK-DAG: @llvm.global_ctors = appending global {{.*}} @kernel_module_load
-  // CHECK-DAG: @llvm.global_dtors = appending global {{.*}} @kernel_module_unload
+  // CHECK-DAG: @llvm.global_ctors = appending global {{.*}} { i32 123, ptr @kernel_module_load, ptr null }
+  // CHECK-DAG: @llvm.global_dtors = appending global {{.*}} { i32 123, ptr @kernel_module_unload, ptr null }
   // CHECK-DAG: @kernel_module_kernel_name = private unnamed_addr constant [7 x i8] c"kernel\00", align 1
   gpu.binary @kernel_module  [#gpu.object<#nvvm.target, "BLOB">]
   llvm.func @foo() {
@@ -43,6 +43,30 @@ module attributes {gpu.container_module} {
 
 // -----
 
+// Checking that a launch in a loop allocates its argument storage between a
+// save and a restore of the stack.
+module attributes {gpu.container_module} {
+  gpu.binary @kernel_module  [#gpu.object<#nvvm.target, "BLOB">]
+  // CHECK-LABEL: define void @launch_in_loop(
+  // CHECK-NEXT: br label
+  // CHECK: [[STACK:%.*]] = call ptr @llvm.stacksave.p0()
+  // CHECK-NEXT: [[ARGS:%.*]] = alloca %{{.*}}, align 8
+  // CHECK-NEXT: [[ARGS_ARRAY:%.*]] = alloca ptr, i64 1, align 8
+  // CHECK: call void @mgpuLaunchKernel({{.*}}, ptr [[ARGS_ARRAY]], ptr null, i64 1)
+  // CHECK-NEXT: call void @llvm.stackrestore.p0(ptr [[STACK]])
+  llvm.func @launch_in_loop(%cond : i1) {
+    %0 = llvm.mlir.constant(8 : i64) : i64
+    llvm.br ^bb1
+  ^bb1:
+    gpu.launch_func @kernel_module::@kernel blocks in (%0, %0, %0) threads in (%0, %0, %0) : i64 args(%0 : i64)
+    llvm.cond_br %cond, ^bb1, ^bb2
+  ^bb2:
+    llvm.return
+  }
+}
+
+// -----
+
 // Checking the correct selection of the second object using an index as a selector.
 module {
   // CHECK: @kernel_module_binary = internal constant [1 x i8] c"1", align 8
@@ -63,6 +87,15 @@ module {
 module {
   // CHECK: @kernel_module_binary = internal constant [4 x i8] c"BLOB", align 8
   gpu.binary @kernel_module <#gpu.select_object<#spirv.target_env<#spirv.vce<v1.0, [Addresses, Int64, Kernel], []>, api=OpenCL, #spirv.resource_limits<>>>> [#gpu.object<#nvvm.target, "NVPTX">, #gpu.object<#spirv.target_env<#spirv.vce<v1.0, [Addresses, Int64, Kernel], []>, api=OpenCL, #spirv.resource_limits<>>, "BLOB">]
+}
+
+// -----
+
+// Checking that the priority of the global ctor and dtor can be set.
+module {
+  // CHECK-DAG: @llvm.global_ctors = appending global {{.*}} { i32 65535, ptr @kernel_module_load, ptr null }
+  // CHECK-DAG: @llvm.global_dtors = appending global {{.*}} { i32 65535, ptr @kernel_module_unload, ptr null }
+  gpu.binary @kernel_module <#gpu.select_object<0, priority = 65535>> [#gpu.object<#nvvm.target, "BLOB">]
 }
 
 // -----
