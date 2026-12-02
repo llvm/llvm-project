@@ -68,7 +68,7 @@ def MLGOAddReflectionMapPass : Pass<"mlgo-add-reflection-map", "ModuleOp"> {
   let description = [{
     This pass adds a `reflectionMap` field and an accompanying `getBufferForName`
     method to EmitC classes, enabling runtime lookup of class fields by name. 
-    Each `reflectionMap` value pairs the field address with its byte size.
+    Each `reflectionMap` value pairs the field address with its size in bytes.
     Each `emitc.field` is expected to have an attribute (configured by the
     `included-field-attrs` option) that is an array containing a single string
     attribute which will be used as the reflection map key. If none of the specified
