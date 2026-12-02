@@ -48,6 +48,28 @@ void variable_bounds(int n, int s) {
 // CIR-DEVICE:         omp.target kernel_type(spmd) map_entries(
 // CIR-DEVICE:           omp.loop_nest
 
+// The host computes the step before the loop too, so `i` reads a scratch slot.
+void collapse_step_reads_outer_counter(int n) {
+#pragma omp target map(to: n)
+#pragma omp parallel
+#pragma omp for collapse(2)
+  for (int i = 1; i < n; ++i)
+    for (int j = 0; j < n; j += i)
+      work(j);
+}
+
+// CIR-HOST-LABEL: cir.func{{.*}}@collapse_step_reads_outer_counter
+// CIR-HOST:         %[[I_TMP:.*]] = cir.alloca "tmp" align(4) : !cir.ptr<!s32i>
+// CIR-HOST:         %[[HOST_STEP:.*]] = cir.alloca ".new_step" align(4) init : !cir.ptr<!s32i>
+// CIR-HOST:         %[[I_VAL:.*]] = cir.load align(4) %[[I_TMP]] : !cir.ptr<!s32i>, !s32i
+// CIR-HOST-NEXT:    cir.store align(4) %[[I_VAL]], %[[HOST_STEP]]
+// CIR-HOST:         omp.target kernel_type(spmd) host_eval(
+// CIR-HOST:           omp.loop_nest
+
+// CIR-DEVICE-LABEL: cir.func{{.*}}@collapse_step_reads_outer_counter
+// CIR-DEVICE:         omp.target kernel_type(spmd) map_entries(
+// CIR-DEVICE:           omp.loop_nest
+
 // A bound or step with side effects may evaluate differently on the host than
 // in the loop's own context: here, getStep() could return
 // omp_get_num_threads(), which is 1 outside the parallel region. A trip count

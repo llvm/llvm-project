@@ -423,3 +423,47 @@ void unsigned_false_precond() {
   // CIR: omp.wsloop private(@{{.*}} %[[I_ALLOCA]] -> %{{.*}} : !cir.ptr<!u32i>) {
   // CIR-NEXT: omp.loop_nest (%{{.*}}) : i32 = (%{{.*}}) to (%[[TRIPCOUNT]]) step (%{{.*}}) {
 }
+
+void collapse_two_loops() {
+  // CIR: cir.func{{.*}}@{{.*}}collapse_two_loops
+#pragma omp for collapse(2)
+  for (int i = 0; i < 4; i++) {
+    for (int j = 0; j < 8; j++) {
+      during(j);
+    }
+  }
+  // CIR: %[[IV_ALLOCA:.*]] = cir.alloca ".omp.iv" align(4) : !cir.ptr<!s32i>
+  // CIR-NEXT: %[[I_ALLOCA:.*]] = cir.alloca "i" align(4) : !cir.ptr<!s32i>
+  // CIR-NEXT: %[[J_ALLOCA:.*]] = cir.alloca "j" align(4) : !cir.ptr<!s32i>
+  // CIR: %[[PRECOND:.*]] = cir.ternary
+  // CIR: %[[I_TRIPS:.*]] = cir.div {{.*}} : !s32i
+  // CIR: %[[J_TRIPS:.*]] = cir.div {{.*}} : !s32i
+  // CIR-NEXT: %[[TRIPS:.*]] = cir.mul nsw %[[I_TRIPS]], %[[J_TRIPS]] : !s32i
+  // CIR: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPS]] else %{{.*}}
+  // CIR: %[[TRIPCOUNT:.*]] = cir.builtin_int_cast %[[TRIPCOUNT_SEL]] : !s32i -> i32
+  // CIR: omp.wsloop private(@{{.*}} %[[I_ALLOCA]] -> %[[I_PRIV:.*]], @{{.*}} %[[J_ALLOCA]] -> %[[J_PRIV:.*]] : !cir.ptr<!s32i>, !cir.ptr<!s32i>) {
+  // CIR-NEXT: omp.loop_nest (%{{.*}}) : i32 = (%{{.*}}) to (%[[TRIPCOUNT]]) step (%{{.*}}) {
+  // CIR: cir.store align(4) %{{.*}}, %[[IV_ALLOCA]]
+  // CIR: %[[IV_I:.*]] = cir.load align(4) %[[IV_ALLOCA]]
+  // CIR: cir.div %[[IV_I]], %{{.*}} : !s32i
+  // CIR: cir.store align(4) %{{.*}}, %[[I_PRIV]]
+  // CIR: %[[IV_J:.*]] = cir.load align(4) %[[IV_ALLOCA]]
+  // CIR: cir.sub nsw %[[IV_J]], %{{.*}} : !s32i
+  // CIR: cir.store align(4) %{{.*}}, %[[J_PRIV]]
+  // CIR-NEXT: %[[J:.*]] = cir.load align(4) %[[J_PRIV]]
+  // CIR-NEXT: cir.call @during(%[[J]])
+  // CIR-NEXT: omp.yield
+}
+
+// The step is captured before the loop, so `i` reads a scratch slot.
+void collapse_step_reads_outer_counter(int n) {
+  // CIR: cir.func{{.*}}@{{.*}}collapse_step_reads_outer_counter
+  // CIR: %[[I_TMP:.*]] = cir.alloca "tmp" align(4) : !cir.ptr<!s32i>
+  // CIR: %[[STEP:.*]] = cir.alloca ".new_step" align(4) init : !cir.ptr<!s32i>
+  // CIR: %[[I_VAL:.*]] = cir.load align(4) %[[I_TMP]] : !cir.ptr<!s32i>, !s32i
+  // CIR-NEXT: cir.store align(4) %[[I_VAL]], %[[STEP]] : !s32i, !cir.ptr<!s32i>
+#pragma omp for collapse(2)
+  for (int i = 1; i < n; ++i)
+    for (int j = 0; j < n; j += i)
+      during(j);
+}
