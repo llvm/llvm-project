@@ -898,11 +898,8 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
   // depends on a memory read.
   for (mlir::Operation *dep : collectTargetBodyDependencies(
            loop, targetOp, /*lookThroughDeclarations=*/true))
-    if (!mlir::isMemoryEffectFree(dep)) {
-      LLVM_DEBUG(llvm::dbgs() << *dep << " is not MemoryEffectFree\n");
-      LLVM_DEBUG(llvm::dbgs() << "Falling back to parallel do\n");
+    if (!mlir::isMemoryEffectFree(dep))
       return false;
-    }
 
   // Condition 5: the `fir.do_concurrent` wrapper must not contain ops that
   // cannot be moved into omp.parallel.
