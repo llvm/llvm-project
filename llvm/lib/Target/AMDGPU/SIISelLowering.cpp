@@ -16585,6 +16585,25 @@ bool SITargetLowering::isCanonicalized(Register Reg, const MachineFunction &MF,
   case AMDGPU::G_INTRINSIC:
   case AMDGPU::G_INTRINSIC_CONVERGENT:
     switch (cast<GIntrinsic>(MI)->getIntrinsicID()) {
+    case Intrinsic::amdgcn_update_dpp: {
+      enum OperandIdx { Old = 2, Src, DppCtrl, RowMask, BankMask, BoundCtrl };
+
+      LLT Ty = MRI.getType(Reg);
+      if (!Ty.isScalar() || Ty.getSizeInBits() != 32)
+        return false;
+
+      Register SrcReg = MI->getOperand(Src).getReg();
+      if (!isCanonicalized(SrcReg, MF, MaxDepth - 1))
+        return false;
+
+      if (MI->getOperand(RowMask).getImm() == 0xf &&
+          MI->getOperand(BankMask).getImm() == 0xf &&
+          MI->getOperand(BoundCtrl).getImm() != 0)
+        return true;
+
+      Register OldReg = MI->getOperand(Old).getReg();
+      return OldReg == SrcReg || isCanonicalized(OldReg, MF, MaxDepth - 1);
+    }
     case Intrinsic::amdgcn_fmul_legacy:
     case Intrinsic::amdgcn_fmad_ftz:
     case Intrinsic::amdgcn_sqrt:
