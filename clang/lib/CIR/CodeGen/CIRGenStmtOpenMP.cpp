@@ -490,26 +490,52 @@ CIRGenFunction::emitOMPSectionDirective(const OMPSectionDirective &s) {
   getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP OMPSectionDirective");
   return mlir::failure();
 }
+static mlir::LogicalResult
+emitSingleClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
+                  CIRGenBuilderTy &builder, mlir::Location loc,
+                  llvm::ArrayRef<const OMPClause *> clauses,
+                  mlir::omp::SingleOperands &clauseOps) {
+  OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
+  ce.emitNowait(clauseOps);
+  return ce.emitNYI</*supported=*/OMPNowaitClause>(
+      /*nyi=*/OpenMPNYIClauseList<OMPAllocateClause, OMPCopyprivateClause,
+                                  OMPFirstprivateClause, OMPPrivateClause>{},
+      llvm::omp::Directive::OMPD_single);
+}
+
 mlir::LogicalResult
 CIRGenFunction::emitOMPSingleDirective(const OMPSingleDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP OMPSingleDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator item = queue.begin();
+
+  if (mlir::failed(checkSynthesizedClauses(*this, s, item)))
+    return mlir::failure();
+
+  mlir::omp::SingleOperands clauseOps;
+  if (mlir::failed(emitSingleClauses(*this, getCIRGenModule(), builder, begin,
+                                     item->clauses, clauseOps)))
+    return mlir::failure();
+
+  auto singleOp = mlir::omp::SingleOp::create(builder, begin, clauseOps);
+  mlir::Block &block = singleOp.getRegion().emplaceBlock();
+  const CapturedStmt *cs = s.getInnermostCapturedStmt();
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      *this, block, begin, end, [&] {
+        return emitStmt(cs->getCapturedStmt(), /*useCurrentScope=*/true);
+      });
 }
 static mlir::LogicalResult emitMasterOp(CIRGenFunction &cgf,
                                         mlir::Location begin,
                                         mlir::Location end, const Stmt *body) {
-  CIRGenBuilderTy &builder = cgf.getBuilder();
-
-  auto masterOp = mlir::omp::MasterOp::create(builder, begin);
-
+  auto masterOp = mlir::omp::MasterOp::create(cgf.getBuilder(), begin);
   mlir::Block &block = masterOp.getRegion().emplaceBlock();
-  mlir::OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToEnd(&block);
-
-  CIRGenFunction::LexicalScope ls{cgf, begin, builder.getInsertionBlock()};
-  mlir::LogicalResult res = cgf.emitStmt(body, /*useCurrentScope=*/true);
-  mlir::omp::TerminatorOp::create(builder, end);
-  return res;
+  return emitOMPRegionBody<mlir::omp::TerminatorOp>(
+      cgf, block, begin, end,
+      [&] { return cgf.emitStmt(body, /*useCurrentScope=*/true); });
 }
 
 mlir::LogicalResult
@@ -518,10 +544,83 @@ CIRGenFunction::emitOMPMasterDirective(const OMPMasterDirective &s) {
                       s.getAssociatedStmt());
 }
 
+/// Find or create the module-level declaration of the critical section \p name.
+/// Returns null, after emitting an error, if the name is already used by
+/// another symbol or the hint cannot be represented.
+static mlir::omp::CriticalDeclareOp
+getOrCreateCriticalDeclare(CIRGenFunction &cgf, const OMPCriticalDirective &s,
+                           llvm::StringRef name, mlir::Location loc) {
+  CIRGenModule &cgm = cgf.getCIRGenModule();
+  mlir::ModuleOp mod = cgm.getModule();
+
+  if (mlir::Operation *sym = mlir::SymbolTable::lookupSymbolIn(mod, name)) {
+    if (auto declareOp = mlir::dyn_cast<mlir::omp::CriticalDeclareOp>(sym))
+      return declareOp;
+    cgm.errorNYI(s.getBeginLoc(),
+                 "OpenMP critical name that clashes with another symbol");
+    return nullptr;
+  }
+
+  mlir::omp::CriticalDeclareOperands clauseOps;
+  clauseOps.symName = mlir::StringAttr::get(&cgf.getMLIRContext(), name);
+  if (const auto *hint = s.getSingleClause<OMPHintClause>()) {
+    uint64_t value =
+        hint->getHint()->EvaluateKnownConstInt(cgf.getContext()).getZExtValue();
+    // Sema accepts hints that combine uncontended (1) with contended (2), or
+    // nonspeculative (4) with speculative (8), but the omp dialect rejects
+    // them. OpenMP 5.0 [2.17.12] forbids these combinations, so Sema should
+    // diagnose them; once it does, this check can become an assertion.
+    if ((value & 0x3) == 0x3 || (value & 0xC) == 0xC) {
+      cgm.errorNYI(hint->getBeginLoc(),
+                   "OpenMP critical 'hint' combining conflicting sync hints");
+      return nullptr;
+    }
+    clauseOps.hint = mlir::IntegerAttr::get(
+        mlir::IntegerType::get(&cgf.getMLIRContext(), 64), value);
+  }
+
+  mlir::OpBuilder modBuilder(mod.getBodyRegion());
+  return mlir::omp::CriticalDeclareOp::create(modBuilder, loc, clauseOps);
+}
+
 mlir::LogicalResult
 CIRGenFunction::emitOMPCriticalDirective(const OMPCriticalDirective &s) {
-  getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP OMPCriticalDirective");
-  return mlir::failure();
+  mlir::Location begin = getLoc(s.getBeginLoc());
+  mlir::Location end = getLoc(s.getEndLoc());
+
+  omp::ConstructQueue queue =
+      omp::buildConstructQueue(getContext().getLangOpts().OpenMP, s);
+  omp::ConstructQueue::const_iterator item = queue.begin();
+
+  if (mlir::failed(checkSynthesizedClauses(*this, s, item)))
+    return mlir::failure();
+
+  OpenMPClauseEmitter ce(*this, getCIRGenModule(), builder, begin,
+                         item->clauses);
+  // The hint is consumed when the named critical section is declared.
+  if (mlir::failed(ce.emitNYI</*supported=*/OMPHintClause>(
+          /*nyi=*/OpenMPNYIClauseList<>{},
+          llvm::omp::Directive::OMPD_critical)))
+    return mlir::failure();
+
+  mlir::FlatSymbolRefAttr nameAttr;
+  std::string name = s.getDirectiveName().getAsString();
+  if (!name.empty()) {
+    if (!getOrCreateCriticalDeclare(*this, s, name, begin))
+      return mlir::failure();
+    nameAttr = mlir::FlatSymbolRefAttr::get(&getMLIRContext(), name);
+  }
+
+  mlir::LogicalResult res = mlir::success();
+  mlir::omp::CriticalOp::create(
+      builder, begin, nameAttr,
+      /*bodyBuilder=*/[&](mlir::OpBuilder &b, mlir::Location loc) {
+        LexicalScope ls{*this, loc, b.getInsertionBlock()};
+        res = emitStmt(s.getAssociatedStmt(), /*useCurrentScope=*/true);
+        ls.forceCleanup();
+        mlir::omp::TerminatorOp::create(b, end);
+      });
+  return res;
 }
 mlir::LogicalResult
 CIRGenFunction::emitOMPParallelForDirective(const OMPParallelForDirective &s) {
@@ -560,7 +659,8 @@ mlir::LogicalResult CIRGenFunction::emitOMPParallelMasterDirective(
          parallelItem->id == llvm::omp::OMPD_parallel &&
          "expected 'parallel' to be the outermost leaf");
 
-  omp::ConstructQueue::const_iterator masterItem = std::next(parallelItem);
+  [[maybe_unused]] omp::ConstructQueue::const_iterator masterItem =
+      std::next(parallelItem);
   assert(masterItem != queue.end() &&
          masterItem->id == llvm::omp::OMPD_master &&
          omp::isLastItemInQueue(masterItem, queue) &&

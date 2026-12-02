@@ -12009,6 +12009,24 @@ SDValue SITargetLowering::lowerBufferIntrinsicWithChain(
   }
 }
 
+// The async copies between memory and LDS add only the low 16 bits of the
+// instruction offset to the LDS address, the memory side gets all of it. Fold
+// any other offset into both addresses and leave 0 in the instruction.
+static void foldAsyncLDSOffset(SDValue Op, SelectionDAG &DAG, SDLoc DL) {
+  SDNode *N = Op.getNode();
+  int64_t Offset = N->getConstantOperandAPInt(4).getSExtValue();
+  if (isUInt<16>(Offset))
+    return;
+  SmallVector<SDValue, 7> Ops(N->ops());
+  for (unsigned OpIdx : {2, 3}) {
+    EVT VT = Ops[OpIdx].getValueType();
+    Ops[OpIdx] = DAG.getMemBasePlusOffset(
+        Ops[OpIdx], DAG.getSignedConstant(Offset, DL, VT), DL);
+  }
+  Ops[4] = DAG.getTargetConstant(0, DL, MVT::i32);
+  DAG.UpdateNodeOperands(N, Ops);
+}
+
 static void initializeM0ToZeroForClusterLoad(SDValue Op, SelectionDAG &DAG,
                                              SDLoc DL) {
   SDNode *N = Op.getNode();
@@ -12816,10 +12834,21 @@ SDValue SITargetLowering::LowerINTRINSIC_VOID(SDValue Op,
   case Intrinsic::amdgcn_cluster_load_async_to_lds_b32:
   case Intrinsic::amdgcn_cluster_load_async_to_lds_b64:
   case Intrinsic::amdgcn_cluster_load_async_to_lds_b128: {
+    foldAsyncLDSOffset(Op, DAG, DL);
     if (Subtarget->hasGFX1250_STRICT())
       initializeM0ToZeroForClusterLoad(Op, DAG, DL);
     return SDValue();
   }
+  case Intrinsic::amdgcn_global_load_async_to_lds_b8:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b32:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b64:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b128:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b8:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b32:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b64:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b128:
+    foldAsyncLDSOffset(Op, DAG, DL);
+    return SDValue();
   case Intrinsic::amdgcn_exp_compr: {
     SDValue Src0 = Op.getOperand(4);
     SDValue Src1 = Op.getOperand(5);
@@ -16424,19 +16453,28 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
     switch (IntrinsicID) {
     case Intrinsic::amdgcn_update_dpp: {
       enum UpdateDPPOperand {
+        Old = 1,
         Src = 2,
         RowMask = 4,
         BankMask = 5,
         BoundCtrl = 6,
       };
 
-      if (QueryVT == MVT::f32 && (VT == MVT::i32 || VT == MVT::f32) &&
-          Op.getConstantOperandVal(RowMask) == 0xf &&  // Enable all rows.
+      if (QueryVT != MVT::f32 || (VT != MVT::i32 && VT != MVT::f32))
+        return false;
+
+      SDValue SrcVal = Op.getOperand(Src);
+      if (!isCanonicalized(DAG, SrcVal, QueryVT, UserFlags, MaxDepth - 1))
+        return false;
+
+      if (Op.getConstantOperandVal(RowMask) == 0xf &&  // Enable all rows.
           Op.getConstantOperandVal(BankMask) == 0xf && // Enable all banks.
           Op.getConstantOperandVal(BoundCtrl) != 0)    // Zero-fill OOB lanes.
-        return isCanonicalized(DAG, Op.getOperand(2), QueryVT, UserFlags,
-                               MaxDepth - 1);
-      return false;
+        return true;
+
+      SDValue OldVal = Op.getOperand(Old);
+      return OldVal == SrcVal ||
+             isCanonicalized(DAG, OldVal, QueryVT, UserFlags, MaxDepth - 1);
     }
     case Intrinsic::amdgcn_cvt_pkrtz:
     case Intrinsic::amdgcn_cubeid:
@@ -16909,10 +16947,13 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
     // Defer when either inner op is a tree node with combinable children.
     if (CanTreeCombineApply && !HasCombinableTreeChild) {
       SDLoc DL(N);
-      SDValue Inner =
-          DAG.getNode(minMaxOpcToMin3Max3Opc(Opc), DL, VT, Op0.getOperand(0),
-                      Op0.getOperand(1), Op1.getOperand(0));
-      return DAG.getNode(Opc, DL, VT, Inner, Op1.getOperand(1));
+      // Keep the flags that are common to all three nodes. In particular
+      // dropping nnan would pessimize the lowering of the new 2-op node.
+      SDNodeFlags Flags = N->getFlags() & Op0->getFlags() & Op1->getFlags();
+      SDValue Inner = DAG.getNode(
+          minMaxOpcToMin3Max3Opc(Opc), DL, VT,
+          {Op0.getOperand(0), Op0.getOperand(1), Op1.getOperand(0)}, Flags);
+      return DAG.getNode(Opc, DL, VT, Inner, Op1.getOperand(1), Flags);
     }
 
     // max(max(a, b), c) -> max3(a, b, c)
@@ -16921,7 +16962,8 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
     if (Op0.getOpcode() == Opc && Op0.hasOneUse() && !HasCombinableTreeChild) {
       SDLoc DL(N);
       return DAG.getNode(minMaxOpcToMin3Max3Opc(Opc), DL, N->getValueType(0),
-                         Op0.getOperand(0), Op0.getOperand(1), Op1);
+                         {Op0.getOperand(0), Op0.getOperand(1), Op1},
+                         N->getFlags() & Op0->getFlags());
     }
 
     // Try commuted.
@@ -16931,7 +16973,8 @@ SDValue SITargetLowering::performMinMaxCombine(SDNode *N,
     if (Op1.getOpcode() == Opc && Op1.hasOneUse() && !HasCombinableTreeChild) {
       SDLoc DL(N);
       return DAG.getNode(minMaxOpcToMin3Max3Opc(Opc), DL, N->getValueType(0),
-                         Op0, Op1.getOperand(0), Op1.getOperand(1));
+                         {Op0, Op1.getOperand(0), Op1.getOperand(1)},
+                         N->getFlags() & Op1->getFlags());
     }
   }
 

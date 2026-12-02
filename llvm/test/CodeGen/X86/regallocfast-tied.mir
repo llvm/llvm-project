@@ -293,7 +293,8 @@ body: |
 ...
 ---
 # Both tied uses read %0, which is live below, so each is copied into its own
-# tied def's register and neither may follow the other's copy.
+# tied def's register and neither may follow the other's copy. %1 must take
+# neither register, including the physical $ecx.
 name: two_tied_uses_one_value
 body: |
   bb.0:
@@ -302,14 +303,15 @@ body: |
     ; CHECK: liveins: $edi
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: renamable $edx = COPY killed $edi
+    ; CHECK-NEXT: renamable $esi = MOV32ri 0
     ; CHECK-NEXT: $eax = COPY $edx
     ; CHECK-NEXT: $ecx = COPY $edx
-    ; CHECK-NEXT: INLINEASM &"// $0 $1 $2 $3", attdialect, regdef:GR32, def renamable $eax, regdef:GR32, def renamable $ecx, reguse tiedto:$0, renamable $eax(tied-def 3), reguse tiedto:$1, renamable $ecx(tied-def 5)
+    ; CHECK-NEXT: INLINEASM &"// $0 $1 $2 $3 $4", attdialect, regdef:GR32, def renamable $eax, regdef, implicit-def $ecx, reguse tiedto:$0, renamable $eax(tied-def 3), reguse tiedto:$1, renamable $ecx(tied-def 5), reguse:GR32, killed renamable $esi
     ; CHECK-NEXT: RET64 implicit killed $eax, implicit killed $ecx, implicit killed $edx
     %0:gr32 = COPY $edi
-    INLINEASM &"// $0 $1 $2 $3", attdialect, regdef:GR32, def %1:gr32, regdef:GR32, def %2:gr32, reguse tiedto:$0, %0(tied-def 3), reguse tiedto:$1, %0(tied-def 5)
-    $eax = COPY %1
-    $ecx = COPY %2
+    %1:gr32 = MOV32ri 0
+    INLINEASM &"// $0 $1 $2 $3 $4", attdialect, regdef:GR32, def %2:gr32, regdef, implicit-def $ecx, reguse tiedto:$0, %0(tied-def 3), reguse tiedto:$1, %0(tied-def 5), reguse:GR32, %1
+    $eax = COPY %2
     $edx = COPY %0
     RET64 implicit $eax, implicit $ecx, implicit $edx
 ...
