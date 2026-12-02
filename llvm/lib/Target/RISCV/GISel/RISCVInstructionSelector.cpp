@@ -1227,7 +1227,7 @@ bool RISCVInstructionSelector::selectSplatVector(MachineInstr &MI) {
 
   // Select the splat while VL is still a G_CONSTANT, so renderVLOp turns it
   // into VLMAX. The constant is then unused and can be removed.
-  if (!select(*Vmv.getInstr()))
+  if (!selectImpl(*Vmv.getInstr(), *CoverageInfo))
     return false;
   if (MRI->use_nodbg_empty(VL.getReg(0)))
     VL->eraseFromParent();
