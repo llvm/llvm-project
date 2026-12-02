@@ -4689,12 +4689,6 @@ Example disabling double support for the 64-bit SPIR-V target:
 $ clang -c --target=spirv64 -cl-ext=-cl_khr_fp64 test.cl
 ```
 
-Enabling all extensions except double support in R600 AMD GPU can be done using:
-
-```console
-$ clang --target=r600 -cl-ext=-all,+cl_khr_fp16 test.cl
-```
-
 Note that some generic targets e.g. SPIR/SPIR-V enable all extensions/features in
 clang by default.
 :::
@@ -5452,7 +5446,7 @@ Execute `clang-cl /?` to see a list of supported options:
 >   /showIncludes:user      Like /showIncludes but omit system headers
 >   /showIncludes           Print info about included files to stderr
 >   /source-charset:<value> Set source encoding, supports only UTF-8
->   /std:<value>            Set language version (c++14,c++17,c++20,c++23preview,c++26preview,c++latest,c11,c17)
+>   /std:<value>            Set language version (c++14,c++17,c++20,c++23,c++23preview,c++26preview,c++latest,c11,c17,clatest)
 >   /TC                     Treat all source files as C
 >   /Tc <file>              Treat <file> as C source file
 >   /TP                     Treat all source files as C++

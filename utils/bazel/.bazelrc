@@ -29,6 +29,7 @@ build --enable_platform_specific_config
 
 # Don't require a system python to run py_binary targets
 common --@rules_python//python/config_settings:bootstrap_impl=script
+common --experimental_propagate_custom_flag=@rules_python//python/config_settings:bootstrap_impl
 
 # In opt mode, bazel by default builds both PIC and non-PIC object files for
 # tests vs binaries. We don't need this feature and it slows down opt builds
