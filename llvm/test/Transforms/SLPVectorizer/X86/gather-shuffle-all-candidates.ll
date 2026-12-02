@@ -174,4 +174,81 @@ entry:
   ret void
 }
 
+define void @blend_without_inserts(ptr noalias %p, ptr noalias %q, ptr noalias %out) {
+; CHECK-LABEL: define void @blend_without_inserts(
+; CHECK-SAME: ptr noalias [[P:%.*]], ptr noalias [[Q:%.*]], ptr noalias [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds double, ptr [[P]], i64 3
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds double, ptr [[P]], i64 4
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x double>, ptr [[P]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x double>, ptr [[P3]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x double>, ptr [[P4]], align 8
+; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x double>, ptr [[Q]], align 8
+; CHECK-NEXT:    [[TMP4:%.*]] = fadd <4 x double> [[TMP0]], [[TMP3]]
+; CHECK-NEXT:    [[TMP5:%.*]] = fsub <4 x double> [[TMP3]], [[TMP2]]
+; CHECK-NEXT:    [[TMP6:%.*]] = fmul <4 x double> [[TMP3]], [[TMP1]]
+; CHECK-NEXT:    [[TMP7:%.*]] = fmul <4 x double> [[TMP4]], [[TMP5]]
+; CHECK-NEXT:    [[TMP8:%.*]] = fsub <4 x double> [[TMP7]], [[TMP6]]
+; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <4 x double> [[TMP0]], <4 x double> [[TMP2]], <4 x i32> <i32 0, i32 4, i32 5, i32 6>
+; CHECK-NEXT:    [[TMP10:%.*]] = fadd <4 x double> [[TMP8]], [[TMP9]]
+; CHECK-NEXT:    store <4 x double> [[TMP10]], ptr [[OUT]], align 8
+; CHECK-NEXT:    ret void
+;
+entry:
+  %p1 = getelementptr inbounds double, ptr %p, i64 1
+  %p2 = getelementptr inbounds double, ptr %p, i64 2
+  %p3 = getelementptr inbounds double, ptr %p, i64 3
+  %p4 = getelementptr inbounds double, ptr %p, i64 4
+  %p5 = getelementptr inbounds double, ptr %p, i64 5
+  %p6 = getelementptr inbounds double, ptr %p, i64 6
+  %p7 = getelementptr inbounds double, ptr %p, i64 7
+  %a0 = load double, ptr %p, align 8
+  %a1 = load double, ptr %p1, align 8
+  %a2 = load double, ptr %p2, align 8
+  %a3 = load double, ptr %p3, align 8
+  %a4 = load double, ptr %p4, align 8
+  %a5 = load double, ptr %p5, align 8
+  %a6 = load double, ptr %p6, align 8
+  %a7 = load double, ptr %p7, align 8
+  %q1 = getelementptr inbounds double, ptr %q, i64 1
+  %q2 = getelementptr inbounds double, ptr %q, i64 2
+  %q3 = getelementptr inbounds double, ptr %q, i64 3
+  %b0 = load double, ptr %q, align 8
+  %b1 = load double, ptr %q1, align 8
+  %b2 = load double, ptr %q2, align 8
+  %b3 = load double, ptr %q3, align 8
+  %s0 = fadd double %a0, %b0
+  %s1 = fadd double %a1, %b1
+  %s2 = fadd double %a2, %b2
+  %s3 = fadd double %a3, %b3
+  %t0 = fsub double %b0, %a4
+  %t1 = fsub double %b1, %a5
+  %t2 = fsub double %b2, %a6
+  %t3 = fsub double %b3, %a7
+  %u0 = fmul double %b0, %a3
+  %u1 = fmul double %b1, %a4
+  %u2 = fmul double %b2, %a5
+  %u3 = fmul double %b3, %a6
+  %m0 = fmul double %s0, %t0
+  %m1 = fmul double %s1, %t1
+  %m2 = fmul double %s2, %t2
+  %m3 = fmul double %s3, %t3
+  %k0 = fsub double %m0, %u0
+  %k1 = fsub double %m1, %u1
+  %k2 = fsub double %m2, %u2
+  %k3 = fsub double %m3, %u3
+  %res0 = fadd double %k0, %a0
+  %res1 = fadd double %k1, %a4
+  %res2 = fadd double %k2, %a5
+  %res3 = fadd double %k3, %a6
+  %o1 = getelementptr inbounds double, ptr %out, i64 1
+  %o2 = getelementptr inbounds double, ptr %out, i64 2
+  %o3 = getelementptr inbounds double, ptr %out, i64 3
+  store double %res0, ptr %out, align 8
+  store double %res1, ptr %o1, align 8
+  store double %res2, ptr %o2, align 8
+  store double %res3, ptr %o3, align 8
+  ret void
+}
+
 attributes #0 = { "denormal-fp-math"="preserve-sign,preserve-sign" }
