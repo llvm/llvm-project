@@ -320,8 +320,10 @@ ContextNode *tryStartContextGivenRoot(ContextRoot *Root, GUID Guid,
     setupContext(Root, Guid, Counters, Callsites);
   }
   if (auto *CurrentRoot = __llvm_ctx_profile_current_context_root) {
-    if (CurrentRoot == Root && CurrentRootDepth < UINT32_MAX)
+    if (CurrentRoot == Root) {
+      assert(CurrentRootDepth < UINT32_MAX);
       ++CurrentRootDepth;
+    }
     return TheScratchContext;
   }
   if (Root->Taken.TryLock()) {
@@ -388,8 +390,10 @@ ContextNode *__llvm_ctx_profile_get_context(FunctionData *Data, void *Callee,
   if (auto *CR = Data->CtxRoot; CR && canBeRoot(CR)) {
     assert(UnderContextDepth < UINT32_MAX);
     ++UnderContextDepth;
-    if (CR == CtxRoot && CurrentRootDepth < UINT32_MAX)
+    if (CR == CtxRoot) {
+      assert(CurrentRootDepth < UINT32_MAX);
       ++CurrentRootDepth;
+    }
   }
 
   // also fast "out" if the caller is scratch. We can see if it's scratch by
