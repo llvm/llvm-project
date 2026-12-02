@@ -117,5 +117,7 @@ declare i32 @bar()
 attributes #0 = { nounwind "ptrauth-returns" "ptrauth-auth-traps" }
 
 ;--- authflag-aa.ll
-!llvm.module.flags = !{!0}
-!0 = !{i32 1, !"ptrauth-keys", !"iadaiada"}
+!llvm.module.flags = !{!0, !1}
+!0 = !{i32 1, !"aarch64-elf-pauthabi-platform", i64 1}
+; keys ia da ia da
+!1 = !{i32 1, !"aarch64-elf-pauthabi-version", i64 576460752303423522}

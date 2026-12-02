@@ -227,6 +227,8 @@ entry:
 !0 = !{i32 8, !"ptrauth-elf-got", i32 1}
 
 ;--- authflag-bb.ll
-!llvm.module.flags = !{!0, !1}
+!llvm.module.flags = !{!0, !1, !2}
 !0 = !{i32 8, !"ptrauth-elf-got", i32 1}
-!1 = !{i32 1, !"ptrauth-keys", !"ibdbibdb"}
+!1 = !{i32 1, !"aarch64-elf-pauthabi-platform", i64 1}
+; keys ib db ib db
+!2 = !{i32 1, !"aarch64-elf-pauthabi-version", i64 576460752303423607}

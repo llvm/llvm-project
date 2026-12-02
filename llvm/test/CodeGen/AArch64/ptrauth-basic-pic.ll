@@ -1,6 +1,8 @@
 ; RUN: rm -rf %t && split-file %s %t && cd %t
 ; RUN: cat common.ll authflag.ll > auth.ll
 ; RUN: cat common.ll authflag-bb.ll > auth-bb.ll
+; RUN: cat common.ll authflag-custom.ll > auth-custom.ll
+; RUN: cat common.ll authflag-custom-ver.ll > auth-custom-ver.ll
 
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
 ; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
@@ -31,6 +33,36 @@
 ; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
 ; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
 ; RUN:   -relocation-model=pic -mattr=+pauth              auth-bb.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
+
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
+
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
+
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,NOTRAP,NOTRAPA
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKA,TRAP,TRAPA
+
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=0         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
+
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=0 -fast-isel=1         -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
+
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth -mattr=+fpac auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,NOTRAP,NOTRAPB
+; RUN: llc -mtriple=aarch64-linux-gnu -global-isel=1 -global-isel-abort=1 -verify-machineinstrs \
+; RUN:   -relocation-model=pic -mattr=+pauth              auth-custom-ver.ll -o - | FileCheck %s --check-prefixes=CHECK,CHECKB,TRAP,TRAPB
 
 ;; Note: for FastISel, we fall back to SelectionDAG
 
@@ -160,6 +192,24 @@ define ptr @resign_globalvar_offset() {
 !0 = !{i32 8, !"ptrauth-elf-got", i32 1}
 
 ;--- authflag-bb.ll
-!llvm.module.flags = !{!0, !1}
+!llvm.module.flags = !{!0, !1, !2}
 !0 = !{i32 8, !"ptrauth-elf-got", i32 1}
-!1 = !{i32 1, !"ptrauth-keys", !"ibdbibdb"}
+!1 = !{i32 1, !"aarch64-elf-pauthabi-platform", i64 1}
+; keys ib db ib db
+!2 = !{i32 1, !"aarch64-elf-pauthabi-version", i64 576460752303423607}
+
+;--- authflag-custom.ll
+!llvm.module.flags = !{!0, !1, !2}
+!0 = !{i32 8, !"ptrauth-elf-got", i32 1}
+; platform 0x7000,0000,0000,0000 expect version to be ignored.
+!1 = !{i32 1, !"aarch64-elf-pauthabi-platform", i64 8070450532247928832}
+; keys ib db ib db, but ignored. Expect ia da ib db
+!2 = !{i32 1, !"aarch64-elf-pauthabi-version", i64 576460752303423607}
+
+;--- authflag-custom-ver.ll
+!llvm.module.flags = !{!0, !1, !2}
+!0 = !{i32 8, !"ptrauth-elf-got", i32 1}
+; platform 0x8000,0000,0000,0000 opt in to version
+!1 = !{i32 1, !"aarch64-elf-pauthabi-platform", i64 9223372036854775808}
+; keys ib db ib db
+!2 = !{i32 1, !"aarch64-elf-pauthabi-version", i64 576460752303423607}

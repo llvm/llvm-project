@@ -53,9 +53,9 @@
 ; AUTH-ASM-BB:      DW.ref.__gxx_personality_v0:
 ; AUTH-ASM-BB-NEXT:     .xword  __gxx_personality_v0@AUTH(ib,32429,addr)
 
-; AUTH-RELOC-BB:      Relocation section '.rela.data.DW.ref.__gxx_personality_v0' at offset 0x2a0 contains 1 entries:
+; AUTH-RELOC-BB:      Relocation section '.rela.data.DW.ref.__gxx_personality_v0' at offset 0x320 contains 1 entries:
 ; AUTH-RELOC-BB-NEXT:     Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
-; AUTH-RELOC-BB-NEXT: 0000000000000000  0000000f00000244 R_AARCH64_AUTH_ABS64   0000000000000000 __gxx_personality_v0 + 0
+; AUTH-RELOC-BB-NEXT: 0000000000000000  0000001100000244 R_AARCH64_AUTH_ABS64   0000000000000000 __gxx_personality_v0 + 0
 
 ; AUTH-RELOC-BB:      Hex dump of section '.data.DW.ref.__gxx_personality_v0':
 ; AUTH-RELOC-BB-NEXT: 0x00000000 00000000 ad7e0090
@@ -92,6 +92,8 @@ declare void @foo()
 !0 = !{i32 8, !"ptrauth-sign-personality", i32 0}
 
 ;--- authflag-bb.ll
-!llvm.module.flags = !{!0, !1}
+!llvm.module.flags = !{!0, !1, !2}
 !0 = !{i32 8, !"ptrauth-sign-personality", i32 1}
-!1 = !{i32 1, !"ptrauth-keys", !"ibdbibdb"}
+!1 = !{i32 1, !"aarch64-elf-pauthabi-platform", i64 1}
+; keys ib db ib db
+!2 = !{i32 1, !"aarch64-elf-pauthabi-version", i64 576460752303423607}

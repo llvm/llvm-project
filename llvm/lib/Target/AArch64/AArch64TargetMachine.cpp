@@ -23,6 +23,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/BinaryFormat/ELF.h"
 #include "llvm/CodeGen/CSEConfigBase.h"
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/IRTranslator.h"
@@ -132,42 +133,48 @@ void AArch64TargetMachine::reset() {
   LastSubtarget.clear();
 }
 
-static AArch64PACKey::ID parsePtrAuthKeys(StringRef Keys, size_t Start) {
-  if (Keys.size() != 8)
-    report_fatal_error("ptrauth-keys must be in form ixdxiydy where x and y "
-                       "are either a or b.");
-  if (auto OptKey = AArch64StringToPACKeyID(Keys.substr(Start, 2)))
-    return *OptKey;
-  report_fatal_error("unrecognized ptrauth key");
+// If the PAuthABI platform uses the profile encoding the keys are encoded in
+// the bottom byte. With 2-bits per key, in order of global code, global data
+// local code, local data. Otherwise use default signing-schema with A keys
+// for global and B keys for local pointers.
+static std::optional<AArch64PACKey::ID>
+GetKeyFromPAuthABIVersion(const Module &M, uint64_t Shift) {
+  if (auto *PlatMD = mdconst::extract_or_null<ConstantInt>(
+          M.getModuleFlag("aarch64-elf-pauthabi-platform")))
+    if (auto *VerMD = mdconst::extract_or_null<ConstantInt>(
+            M.getModuleFlag("aarch64-elf-pauthabi-version"))) {
+      uint64_t Plat = PlatMD->getZExtValue();
+      uint64_t Ver = VerMD->getZExtValue();
+      if (Plat == ELF::AARCH64_PAUTH_PLATFORM_BAREMETAL ||
+          Plat & ELF::AARCH64_PAUTH_PLATFORM_PRIVATE_VERSION_MASK)
+        return static_cast<AArch64PACKey::ID>((Ver >> Shift) & 0b11);
+    }
+  return std::nullopt;
 }
 
 AArch64PACKey::ID
 AArch64TargetMachine::getGlobalCodeKey(const Module &M) const {
-  if (getTargetTriple().isOSBinFormatELF())
-    if (auto *Val = dyn_cast_or_null<MDString>(M.getModuleFlag("ptrauth-keys")))
-      return parsePtrAuthKeys(Val->getString(), /* Start */ 0);
+  if (auto Val = GetKeyFromPAuthABIVersion(M, /* Shift */ 6))
+    return *Val;
   return AArch64PACKey::IA;
 }
 
 AArch64PACKey::ID
 AArch64TargetMachine::getGlobalDataKey(const Module &M) const {
-  if (getTargetTriple().isOSBinFormatELF())
-    if (auto *Val = dyn_cast_or_null<MDString>(M.getModuleFlag("ptrauth-keys")))
-      return parsePtrAuthKeys(Val->getString(), /* Start */ 2);
+  if (auto Val = GetKeyFromPAuthABIVersion(M, /* Shift */ 4))
+    return *Val;
   return AArch64PACKey::DA;
 }
 
 AArch64PACKey::ID AArch64TargetMachine::getLocalCodeKey(const Module &M) const {
-  if (getTargetTriple().isOSBinFormatELF())
-    if (auto *Val = dyn_cast_or_null<MDString>(M.getModuleFlag("ptrauth-keys")))
-      return parsePtrAuthKeys(Val->getString(), /* Start */ 4);
+  if (auto Val = GetKeyFromPAuthABIVersion(M, /* Shift */ 2))
+    return *Val;
   return AArch64PACKey::IB;
 }
 
 AArch64PACKey::ID AArch64TargetMachine::getLocalDataKey(const Module &M) const {
-  if (getTargetTriple().isOSBinFormatELF())
-    if (auto *Val = dyn_cast_or_null<MDString>(M.getModuleFlag("ptrauth-keys")))
-      return parsePtrAuthKeys(Val->getString(), /* Start */ 6);
+  if (auto Val = GetKeyFromPAuthABIVersion(M, /* Shift */ 0))
+    return *Val;
   return AArch64PACKey::DB;
 }
 
