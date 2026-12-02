@@ -3695,22 +3695,19 @@ MipsTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
       CalleeIsLocal = GV->isDSOLocal();
   }
 
+  // -mips-tail-calls only controls whether other calls are turned into tail
+  // calls. A musttail call is always a tail call.
+  if (IsTailCall && !IsMustTail && !Subtarget.getCLOpts().tail_calls)
+    IsTailCall = false;
+
   if (IsTailCall) {
-    if (!Subtarget.getCLOpts().tail_calls) {
+    bool Eligible = isEligibleForTailCallOptimization(
+        CCInfo, StackSize, *MF.getInfo<MipsFunctionInfo>());
+    if (!Eligible || !CalleeIsLocal) {
       IsTailCall = false;
       if (IsMustTail)
         report_fatal_error("failed to perform tail call elimination on a call "
                            "site marked musttail");
-    } else {
-      bool Eligible = isEligibleForTailCallOptimization(
-          CCInfo, StackSize, *MF.getInfo<MipsFunctionInfo>());
-      if (!Eligible || !CalleeIsLocal) {
-        IsTailCall = false;
-        if (IsMustTail)
-          report_fatal_error(
-              "failed to perform tail call elimination on a call "
-              "site marked musttail");
-      }
     }
   }
 

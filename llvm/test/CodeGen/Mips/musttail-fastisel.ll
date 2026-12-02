@@ -1,5 +1,5 @@
-; RUN: llc -mtriple=mips-unknown-linux-gnu -mips-tail-calls=1 -O0 < %s | FileCheck %s
-; RUN: llc -mtriple=mips64-unknown-linux-gnu -mips-tail-calls=1 -O0 < %s | FileCheck %s
+; RUN: llc -mtriple=mips-unknown-linux-gnu -O0 < %s | FileCheck %s
+; RUN: llc -mtriple=mips64-unknown-linux-gnu -O0 < %s | FileCheck %s
 
 ; Test that musttail works correctly at -O0 when Fast ISel is used.
 ; This is a regression test for a bug where Fast ISel incorrectly set

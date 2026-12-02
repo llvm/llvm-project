@@ -1,12 +1,10 @@
-; MIPS makes tail calls only with -mips-tail-calls, and never in MIPS16 code,
-; so the resume call of a symmetric transfer is marked musttail only then: a
-; musttail call that the backend cannot make is a fatal error.
+; MIPS16 code has no tail calls, so the resume call of a symmetric transfer
+; is not marked musttail there: a musttail call that the backend cannot make
+; is a fatal error.
 ; REQUIRES: mips-registered-target
-; RUN: opt < %s -passes='cgscc(coro-split),simplifycfg,early-cse' -S -mtriple=mips-linux-gnu | FileCheck %s --check-prefixes=CHECK,NOTAIL
-; RUN: opt < %s -passes='cgscc(coro-split),simplifycfg,early-cse' -S -mtriple=mips64-linux-gnuabi64 | FileCheck %s --check-prefixes=CHECK,NOTAIL
-; RUN: opt < %s -passes='cgscc(coro-split),simplifycfg,early-cse' -S -mtriple=mips-linux-gnu -mattr=+mips16 -mips-tail-calls | FileCheck %s --check-prefixes=CHECK,NOTAIL
-; RUN: opt < %s -passes='cgscc(coro-split),simplifycfg,early-cse' -S -mtriple=mips-linux-gnu -mips-tail-calls | FileCheck %s --check-prefixes=CHECK,TAIL
-; RUN: opt < %s -passes='cgscc(coro-split),simplifycfg,early-cse' -S -mtriple=mips64-linux-gnuabi64 -mips-tail-calls | FileCheck %s --check-prefixes=CHECK,TAIL
+; RUN: opt < %s -passes='cgscc(coro-split),simplifycfg,early-cse' -S -mtriple=mips-linux-gnu | FileCheck %s --check-prefixes=CHECK,TAIL
+; RUN: opt < %s -passes='cgscc(coro-split),simplifycfg,early-cse' -S -mtriple=mips64-linux-gnuabi64 | FileCheck %s --check-prefixes=CHECK,TAIL
+; RUN: opt < %s -passes='cgscc(coro-split),simplifycfg,early-cse' -S -mtriple=mips-linux-gnu -mattr=+mips16 | FileCheck %s --check-prefixes=CHECK,NOTAIL
 
 define void @f() #0 {
 entry:
