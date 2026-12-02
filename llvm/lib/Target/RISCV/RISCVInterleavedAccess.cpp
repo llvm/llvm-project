@@ -121,7 +121,7 @@ static bool isMultipleOfN(const Value *V, const DataLayout &DL, unsigned N) {
 }
 
 /// Do the common operand retrieval and validation required by the
-/// routines below. For \p NonSegmented is ture, VL has type i32 and does
+/// routines below. For \p NonSegmented is true, VL has type i32 and does
 /// not use an all-ones sentinel value.
 static bool getMemOperands(unsigned Factor, bool NonSegmented, VectorType *VTy,
                            Type *XLenTy, Instruction *I, Value *&Ptr,
