@@ -41,8 +41,8 @@ class LLVM_ArithmeticOpBase<Type type, string mnemonic,
     LLVM_Op<mnemonic,
            !listconcat([SameOperandsAndResultType, NoMemoryEffect], traits)>,
     LLVM_Builder<"$res = builder.Create" # instName # "($lhs, $rhs);"> {
-  dag commonArgs = (ins LLVM_ScalarOrVectorOf<type>:$lhs,
-                    LLVM_ScalarOrVectorOf<type>:$rhs);
+  let arguments = (ins LLVM_ScalarOrVectorOf<type>:$lhs,
+                       LLVM_ScalarOrVectorOf<type>:$rhs);
   let results = (outs LLVM_ScalarOrVectorOf<type>:$res);
   let builders = [LLVM_OneResultOpBuilder];
   let assemblyFormat = "$lhs `,` $rhs attr-dict `:` type($res)";
@@ -51,7 +51,6 @@ class LLVM_ArithmeticOpBase<Type type, string mnemonic,
 class LLVM_IntArithmeticOp<string mnemonic, string instName,
                            list<Trait> traits = []> :
     LLVM_ArithmeticOpBase<AnySignlessInteger, mnemonic, instName, traits> {
-  let arguments = commonArgs;
   string mlirBuilder = [{
     $res = $_qualCppClassName::create($_builder, $_location, $lhs, $rhs);
   }];
@@ -60,8 +59,7 @@ class LLVM_IntArithmeticOpWithOverflowFlag<string mnemonic, string instName,
                                    list<Trait> traits = []> :
     LLVM_ArithmeticOpBase<AnySignlessInteger, mnemonic, instName,
     !listconcat([DeclareOpInterfaceMethods<IntegerOverflowFlagsInterface>], traits)> {
-  dag iofArg = (ins LLVM_IntegerOverflowFlagsProp:$overflowFlags);
-  let arguments = !con(commonArgs, iofArg);
+  let append arguments = (ins LLVM_IntegerOverflowFlagsProp:$overflowFlags);
 
   string mlirBuilder = [{
     auto op = $_qualCppClassName::create($_builder, $_location, $lhs, $rhs);
@@ -79,7 +77,7 @@ class LLVM_IntArithmeticOpWithExactFlag<string mnemonic, string instName,
                                    list<Trait> traits = []> :
     LLVM_ArithmeticOpBase<AnySignlessInteger, mnemonic, instName,
     !listconcat([DeclareOpInterfaceMethods<ExactFlagInterface>], traits)> {
-  let arguments = !con(commonArgs, (ins UnitAttr:$isExact));
+  let append arguments = (ins UnitAttr:$isExact);
 
   string mlirBuilder = [{
     auto op = $_qualCppClassName::create($_builder, $_location, $lhs, $rhs);
@@ -97,7 +95,7 @@ class LLVM_IntArithmeticOpWithDisjointFlag<string mnemonic, string instName,
                                    list<Trait> traits = []> :
     LLVM_ArithmeticOpBase<AnySignlessInteger, mnemonic, instName,
     !listconcat([DeclareOpInterfaceMethods<DisjointFlagInterface>], traits)> {
-  let arguments = !con(commonArgs, (ins UnitAttr:$isDisjoint));
+  let append arguments = (ins UnitAttr:$isDisjoint);
 
   string mlirBuilder = [{
     auto op = $_qualCppClassName::create($_builder, $_location, $lhs, $rhs);
@@ -118,9 +116,8 @@ class LLVM_FloatArithmeticOp<string mnemonic, string instName,
     LLVM_ArithmeticOpBase<LLVM_AnyFloat, mnemonic, instName,
     !listconcat([DeclareOpInterfaceMethods<FastmathFlagsInterface>, Pure],
                  traits)> {
-  dag fmfArg = (
-    ins DefaultValuedAttr<LLVM_FastmathFlagsAttr, "{}">:$fastmathFlags);
-  let arguments = !con(commonArgs, fmfArg);
+  let append arguments = (ins
+      DefaultValuedAttr<LLVM_FastmathFlagsAttr, "{}">:$fastmathFlags);
   let assemblyFormat = "$lhs `,` $rhs (`fastmath` `` $fastmathFlags^)? "
                        "attr-dict `:` type($res)";
   string mlirBuilder = [{
@@ -392,7 +389,7 @@ def LLVM_LoadOp : LLVM_MemAccessOpBase<"load",
      DeclareOpInterfaceMethods<SafeMemorySlotAccessOpInterface>,
      DeclareOpInterfaceMethods<DereferenceableOpInterface>,
      DeclareOpInterfaceMethods<RangeOpInterface>]> {
-  dag args = (ins LLVM_AnyPointer:$addr,
+  let args = (ins LLVM_AnyPointer:$addr,
               OptionalAttr<I64Attr>:$alignment,
               UnitAttr:$volatile_,
               UnitAttr:$nontemporal,
@@ -404,8 +401,6 @@ def LLVM_LoadOp : LLVM_MemAccessOpBase<"load",
               OptionalAttr<LLVM_DereferenceableAttr>:$dereferenceable,
               UnitAttr:$noundef,
               OptionalAttr<LLVM_ConstantRangeAttr>:$range);
-  // Append the aliasing related attributes defined in LLVM_MemAccessOpBase.
-  let arguments = !con(args, aliasAttrs);
   let results = (outs LLVM_LoadableType:$res);
   string llvmInstName = "Load";
   let description = [{
@@ -500,7 +495,7 @@ def LLVM_StoreOp : LLVM_MemAccessOpBase<"store",
      DeclareOpInterfaceMethods<MemoryEffectsOpInterface>,
      DeclareOpInterfaceMethods<PromotableMemOpInterface>,
      DeclareOpInterfaceMethods<SafeMemorySlotAccessOpInterface>]> {
-  dag args = (ins LLVM_LoadableType:$value,
+  let args = (ins LLVM_LoadableType:$value,
               LLVM_AnyPointer:$addr,
               OptionalAttr<I64Attr>:$alignment,
               UnitAttr:$volatile_,
@@ -509,8 +504,6 @@ def LLVM_StoreOp : LLVM_MemAccessOpBase<"store",
               DefaultValuedAttr<
                 AtomicOrdering, "AtomicOrdering::not_atomic">:$ordering,
               OptionalAttr<StrAttr>:$syncscope);
-  // Append the aliasing related attributes defined in LLVM_MemAccessOpBase.
-  let arguments = !con(args, aliasAttrs);
   string llvmInstName = "Store";
   let description = [{
     The `store` operation is used to write to memory. A store may be marked as
@@ -908,7 +901,7 @@ def LLVM_CallOp
 
   let partition = LLVM_CallPartition;
 
-  dag args = (ins OptionalAttr<TypeAttrOf<LLVM_FunctionType>>:$var_callee_type,
+  let args = (ins OptionalAttr<TypeAttrOf<LLVM_FunctionType>>:$var_callee_type,
       OptionalAttr<FlatSymbolRefAttr>:$callee,
       Variadic<LLVM_Type>:$callee_operands,
       DefaultValuedAttr<LLVM_FastmathFlagsAttr, "{}">:$fastmathFlags,
@@ -935,8 +928,6 @@ def LLVM_CallOp
       OptionalAttr<DictArrayAttr>:$arg_attrs,
       OptionalAttr<DictArrayAttr>:$res_attrs, UnitAttr:$no_inline,
       UnitAttr:$always_inline, UnitAttr:$inline_hint, UnitAttr:$strictfp);
-  // Append the aliasing related attributes defined in LLVM_MemAccessOpBase.
-  let arguments = !con(args, aliasAttrs);
   let results = (outs Optional<LLVM_Type>:$result);
   let builders = [
     OpBuilder<(ins "LLVMFuncOp":$func, "ValueRange":$args)>,
@@ -2497,15 +2488,13 @@ let partition = LLVM_MemoryPartition in {
 def LLVM_AtomicRMWOp : LLVM_MemAccessOpBase<"atomicrmw", [
       TypesMatchWith<"result #0 and operand #1 have the same type",
                      "val", "res", "$_self">]> {
-  dag args = (ins AtomicBinOp:$bin_op,
+  let args = (ins AtomicBinOp:$bin_op,
               LLVM_AnyPointer:$ptr,
               LLVM_AtomicRMWType:$val, AtomicOrdering:$ordering,
               OptionalAttr<StrAttr>:$syncscope,
               OptionalAttr<I64Attr>:$alignment,
               UnitAttr:$volatile_,
               UnitAttr:$ignore_denormal_mode);
-  // Append the aliasing related attributes defined in LLVM_MemAccessOpBase.
-  let arguments = !con(args, aliasAttrs);
   let results = (outs LLVM_AtomicRMWType:$res);
   let assemblyFormat = [{
     (`volatile` $volatile_^)? (`ignore_denormal_mode` $ignore_denormal_mode^)?
@@ -2566,7 +2555,7 @@ def LLVM_AtomicCmpXchgOp : LLVM_MemAccessOpBase<"cmpxchg", [
       TypesMatchWith<"result #0 has an LLVM struct type consisting of "
                      "the type of operand #2 and a bool", "val", "res",
                      "getValAndBoolStructType($_self)">]> {
-  dag args = (ins LLVM_AnyPointer:$ptr,
+  let args = (ins LLVM_AnyPointer:$ptr,
               LLVM_AtomicCmpXchgType:$cmp, LLVM_AtomicCmpXchgType:$val,
               AtomicOrdering:$success_ordering,
               AtomicOrdering:$failure_ordering,
@@ -2574,8 +2563,6 @@ def LLVM_AtomicCmpXchgOp : LLVM_MemAccessOpBase<"cmpxchg", [
               OptionalAttr<I64Attr>:$alignment,
               UnitAttr:$weak,
               UnitAttr:$volatile_);
-  // Append the aliasing related attributes defined in LLVM_MemAccessOpBase.
-  let arguments = !con(args, aliasAttrs);
   let results = (outs LLVM_AnyStruct:$res);
   let assemblyFormat = [{
     (`weak` $weak^)? (`volatile` $volatile_^)? $ptr `,` $cmp `,` $val

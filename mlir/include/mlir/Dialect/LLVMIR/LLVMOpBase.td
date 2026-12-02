@@ -338,18 +338,20 @@ class LLVM_Op<string mnemonic, list<Trait> traits = []> :
     LLVM_OpBase<LLVM_Dialect, mnemonic, traits>;
 
 // Base class for LLVM memory access operations that implement the access group
-// and alias analysis interfaces. The "aliasAttrs" list contains the arguments
-// required by the access group and alias analysis interfaces. Derived
-// operations should append the "aliasAttrs" to their argument list.
+// and alias analysis interfaces. A derived operation states its own arguments
+// in "args". This class appends "aliasAttrs", the arguments required by the
+// two interfaces.
 class LLVM_MemAccessOpBase<string mnemonic, list<Trait> traits = []> :
-    LLVM_Op<mnemonic, !listconcat([
-      DeclareOpInterfaceMethods<AccessGroupOpInterface>,
-      DeclareOpInterfaceMethods<AliasAnalysisOpInterface>], traits)>,
-    LLVM_MemOpPatterns {
+    LLVM_Op<mnemonic, traits>, LLVM_MemOpPatterns {
+  let prepend traits = [DeclareOpInterfaceMethods<AccessGroupOpInterface>,
+                        DeclareOpInterfaceMethods<AliasAnalysisOpInterface>];
+  dag args = (ins);
   dag aliasAttrs = (ins OptionalAttr<LLVM_AccessGroupArrayAttr>:$access_groups,
                     OptionalAttr<LLVM_AliasScopeArrayAttr>:$alias_scopes,
                     OptionalAttr<LLVM_AliasScopeArrayAttr>:$noalias_scopes,
                     OptionalAttr<LLVM_TBAATagArrayAttr>:$tbaa);
+  let arguments = args;
+  let append arguments = aliasAttrs;
 }
 
 // Base class for LLVM intrinsics operation. It is similar to LLVM_Op, but

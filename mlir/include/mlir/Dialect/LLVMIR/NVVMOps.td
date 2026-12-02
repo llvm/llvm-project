@@ -3956,7 +3956,9 @@ def NVVM_MmaBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.block_scale"> {
   }];
 
   // Combine common attributes and operands
-  let arguments = !con(commonArguments, commonVariadicOperands, commonScaleOperands);
+  let arguments = commonArguments;
+  let append arguments = commonVariadicOperands;
+  let append arguments = commonScaleOperands;
 
   let builders = [
       OpBuilder<(ins "Type":$resultType, "ValueRange":$operandA,
@@ -4051,9 +4053,11 @@ def NVVM_MmaSpBlockScaleOp : NVVM_MmaBlockScaleBase<"mma.sp.block_scale"> {
              I32:$sparsitySelector);
 
   // Combine common and sparse-specific attributes and operands
-  let arguments = !con(commonArguments, sparseSpecificArguments, 
-                       commonVariadicOperands, sparseSpecificOperands,
-                       commonScaleOperands);
+  let arguments = commonArguments;
+  let append arguments = sparseSpecificArguments;
+  let append arguments = commonVariadicOperands;
+  let append arguments = sparseSpecificOperands;
+  let append arguments = commonScaleOperands;
 
   // Override extraClassDeclaration to use sparse intrinsics
   let append extraClassDeclaration = !strconcat([{
