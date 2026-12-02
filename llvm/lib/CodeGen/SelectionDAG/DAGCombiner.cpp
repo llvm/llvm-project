@@ -19076,34 +19076,34 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
   // This requires reassociation because it changes the order of operations.
   bool CanReassociate = N->getFlags().hasAllowReassociation();
   if (CanReassociate) {
-    SDValue FMA, E;
-    if (isFusedOp(N0) && N0.hasOneUse()) {
-      FMA = N0;
-      E = N1;
-    } else if (isFusedOp(N1) && N1.hasOneUse()) {
-      FMA = N1;
-      E = N0;
-    }
+    // Both operands may be fused ops, so try both of them as the FMA chain.
+    auto FoldFAddFMAChain = [&](SDValue FMA, SDValue E) {
+      SmallVector<SDValue, 4> FMAChain;
+      SDValue TmpFMA = FMA;
+      while (isFusedOp(TmpFMA) && TmpFMA.hasOneUse()) {
+        FMAChain.push_back(TmpFMA);
+        SDValue FMul = TmpFMA->getOperand(2);
+        if (FMul.getOpcode() == ISD::FMUL && FMul.hasOneUse()) {
+          SDValue C = FMul.getOperand(0);
+          SDValue D = FMul.getOperand(1);
+          SDValue Res = DAG.getNode(PreferredFusedOpcode, SL, VT, C, D, E);
+          // Rebuild the chain; mutating it in place could CSE N away.
+          for (SDValue Outer : reverse(FMAChain))
+            Res = DAG.getNode(Outer.getOpcode(), SDLoc(Outer), VT,
+                              Outer.getOperand(0), Outer.getOperand(1), Res,
+                              Outer->getFlags());
+          return Res;
+        }
 
-    SmallVector<SDValue, 4> FMAChain;
-    SDValue TmpFMA = FMA;
-    while (E && isFusedOp(TmpFMA) && TmpFMA.hasOneUse()) {
-      FMAChain.push_back(TmpFMA);
-      SDValue FMul = TmpFMA->getOperand(2);
-      if (FMul.getOpcode() == ISD::FMUL && FMul.hasOneUse()) {
-        SDValue C = FMul.getOperand(0);
-        SDValue D = FMul.getOperand(1);
-        SDValue Res = DAG.getNode(PreferredFusedOpcode, SL, VT, C, D, E);
-        // Rebuild the chain; mutating it in place could CSE N away.
-        for (SDValue Outer : reverse(FMAChain))
-          Res = DAG.getNode(Outer.getOpcode(), SDLoc(Outer), VT,
-                            Outer.getOperand(0), Outer.getOperand(1), Res,
-                            Outer->getFlags());
-        return Res;
+        TmpFMA = TmpFMA->getOperand(2);
       }
+      return SDValue();
+    };
 
-      TmpFMA = TmpFMA->getOperand(2);
-    }
+    if (SDValue Res = FoldFAddFMAChain(N0, N1))
+      return Res;
+    if (SDValue Res = FoldFAddFMAChain(N1, N0))
+      return Res;
   }
 
   // Look through FP_EXTEND nodes to do more combining.
