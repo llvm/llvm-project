@@ -45,7 +45,6 @@ class Constant;
 class ConstantArray;
 class ConstantPtrAuth;
 class DataLayout;
-class DebugHandlerBase;
 class DIE;
 class DIEAbbrev;
 class DwarfDebug;
@@ -193,6 +192,8 @@ public:
   std::function<void(Module &)> FinishGCAssembly;
   std::function<void(Module &)> EmitStackMaps;
   std::function<void()> AssertDebugEHFinalized;
+
+  void emitStackMapsForGCStrategies(ArrayRef<GCStrategy *> Strategies);
 
 private:
   MCSymbol *CurrentFnEnd = nullptr;

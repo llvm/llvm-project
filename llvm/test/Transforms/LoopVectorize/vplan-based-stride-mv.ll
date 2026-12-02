@@ -4975,8 +4975,17 @@ define void @expand_scev_rewrite_might_trigger_ub_if_not_guarded(ptr noalias %ds
 ; COMPARE-NO-MV-LABEL: define void @expand_scev_rewrite_might_trigger_ub_if_not_guarded(
 ; COMPARE-NO-MV-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[STRIDE:%.*]], i64 [[Y:%.*]]) {
 ; COMPARE-NO-MV-NEXT:  [[ENTRY:.*]]:
+<<<<<<< HEAD
 ; COMPARE-NO-MV-NEXT:    [[TMP5:%.*]] = add i64 [[Y]], [[STRIDE]]
 ; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP5]]
+||||||| 67bb0525d2a5
+; COMPARE-NO-MV-NEXT:    [[TMP0:%.*]] = add i64 [[Y]], [[STRIDE]]
+; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP0]]
+=======
+; COMPARE-NO-MV-NEXT:    [[TMP0:%.*]] = add i64 [[Y]], [[STRIDE]]
+; COMPARE-NO-MV-NEXT:    [[TMP7:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP0]], i64 1)
+; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP7]]
+>>>>>>> induction-liveout-insert-pos
 ; COMPARE-NO-MV-NEXT:    [[TMP2:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP1]], i64 1)
 ; COMPARE-NO-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP2]], 4
 ; COMPARE-NO-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[STRIDES_CHECK:.*]]
@@ -5023,8 +5032,17 @@ define void @expand_scev_rewrite_might_trigger_ub_if_not_guarded(ptr noalias %ds
 ; COMPARE-LAA-MV-LABEL: define void @expand_scev_rewrite_might_trigger_ub_if_not_guarded(
 ; COMPARE-LAA-MV-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[STRIDE:%.*]], i64 [[Y:%.*]]) {
 ; COMPARE-LAA-MV-NEXT:  [[ENTRY:.*]]:
+<<<<<<< HEAD
 ; COMPARE-LAA-MV-NEXT:    [[TMP5:%.*]] = add i64 [[Y]], [[STRIDE]]
 ; COMPARE-LAA-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP5]]
+||||||| 67bb0525d2a5
+; COMPARE-LAA-MV-NEXT:    [[TMP0:%.*]] = add i64 [[Y]], [[STRIDE]]
+; COMPARE-LAA-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP0]]
+=======
+; COMPARE-LAA-MV-NEXT:    [[TMP0:%.*]] = add i64 [[Y]], [[STRIDE]]
+; COMPARE-LAA-MV-NEXT:    [[TMP7:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP0]], i64 1)
+; COMPARE-LAA-MV-NEXT:    [[TMP1:%.*]] = udiv i64 [[N]], [[TMP7]]
+>>>>>>> induction-liveout-insert-pos
 ; COMPARE-LAA-MV-NEXT:    [[TMP2:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP1]], i64 1)
 ; COMPARE-LAA-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP2]], 4
 ; COMPARE-LAA-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[STRIDES_CHECK:.*]]
@@ -5095,7 +5113,8 @@ define void @expand_scev_rewrite_might_trigger_ub_if_not_guarded_more_constants(
 ; COMPARE-NO-MV-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[STRIDE:%.*]]) {
 ; COMPARE-NO-MV-NEXT:  [[ENTRY:.*]]:
 ; COMPARE-NO-MV-NEXT:    [[TMP0:%.*]] = add i64 [[STRIDE]], -1
-; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = udiv i64 2048, [[TMP0]]
+; COMPARE-NO-MV-NEXT:    [[TMP7:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP0]], i64 1)
+; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = udiv i64 2048, [[TMP7]]
 ; COMPARE-NO-MV-NEXT:    [[TMP2:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP1]], i64 1)
 ; COMPARE-NO-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP2]], 4
 ; COMPARE-NO-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
@@ -5202,6 +5221,304 @@ loop:
   %iv.next = add i64 %iv, 1
   %ec = icmp ult i64 %iv.next, %bound
   br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define i64 @stride_used_by_recurrences(ptr noalias %a, ptr noalias %b, i64 %stride, i64 %n, i64 %tc) {
+; COMPARE-NO-MV-LABEL: define i64 @stride_used_by_recurrences(
+; COMPARE-NO-MV-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[STRIDE:%.*]], i64 [[N:%.*]], i64 [[TC:%.*]]) {
+; COMPARE-NO-MV-NEXT:  [[ENTRY:.*]]:
+; COMPARE-NO-MV-NEXT:    [[STEP:%.*]] = add i64 [[STRIDE]], [[N]]
+; COMPARE-NO-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TC]], 4
+; COMPARE-NO-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; COMPARE-NO-MV:       [[VECTOR_PH]]:
+; COMPARE-NO-MV-NEXT:    [[TMP0:%.*]] = and i64 [[TC]], 3
+; COMPARE-NO-MV-NEXT:    [[N_VEC:%.*]] = sub i64 [[TC]], [[TMP0]]
+; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = mul i64 [[N_VEC]], [[STEP]]
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[STRIDE]], i64 0
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <4 x i64> poison, i64 [[STEP]], i64 0
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT1]], <4 x i64> poison, <4 x i32> zeroinitializer
+; COMPARE-NO-MV-NEXT:    [[TMP2:%.*]] = mul <4 x i64> <i64 0, i64 1, i64 2, i64 3>, [[BROADCAST_SPLAT2]]
+; COMPARE-NO-MV-NEXT:    [[TMP3:%.*]] = shl i64 [[STEP]], 2
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLATINSERT3:%.*]] = insertelement <4 x i64> poison, i64 [[TMP3]], i64 0
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLAT4:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT3]], <4 x i64> poison, <4 x i32> zeroinitializer
+; COMPARE-NO-MV-NEXT:    br label %[[VECTOR_BODY:.*]]
+; COMPARE-NO-MV:       [[VECTOR_BODY]]:
+; COMPARE-NO-MV-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; COMPARE-NO-MV-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; COMPARE-NO-MV-NEXT:    [[VEC_IND5:%.*]] = phi <4 x i64> [ [[TMP2]], %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT6:%.*]], %[[VECTOR_BODY]] ]
+; COMPARE-NO-MV-NEXT:    [[TMP4:%.*]] = mul <4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
+; COMPARE-NO-MV-NEXT:    [[TMP5:%.*]] = shl <4 x i64> [[TMP4]], splat (i64 2)
+; COMPARE-NO-MV-NEXT:    [[WIDE_GEP:%.*]] = getelementptr i8, ptr [[A]], <4 x i64> [[TMP5]]
+; COMPARE-NO-MV-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[WIDE_GEP]], <4 x i1> splat (i1 true), <4 x i32> poison)
+; COMPARE-NO-MV-NEXT:    [[TMP6:%.*]] = sext <4 x i32> [[WIDE_MASKED_GATHER]] to <4 x i64>
+; COMPARE-NO-MV-NEXT:    [[TMP7:%.*]] = add <4 x i64> [[TMP6]], [[VEC_IND5]]
+; COMPARE-NO-MV-NEXT:    [[TMP8:%.*]] = getelementptr i64, ptr [[B]], i64 [[INDEX]]
+; COMPARE-NO-MV-NEXT:    store <4 x i64> [[TMP7]], ptr [[TMP8]], align 8
+; COMPARE-NO-MV-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; COMPARE-NO-MV-NEXT:    [[VEC_IND_NEXT]] = add <4 x i64> [[VEC_IND]], splat (i64 4)
+; COMPARE-NO-MV-NEXT:    [[VEC_IND_NEXT6]] = add <4 x i64> [[VEC_IND5]], [[BROADCAST_SPLAT4]]
+; COMPARE-NO-MV-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; COMPARE-NO-MV-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP65:![0-9]+]]
+; COMPARE-NO-MV:       [[MIDDLE_BLOCK]]:
+; COMPARE-NO-MV-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TC]], [[N_VEC]]
+; COMPARE-NO-MV-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; COMPARE-NO-MV:       [[SCALAR_PH]]:
+; COMPARE-NO-MV-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; COMPARE-NO-MV-NEXT:    [[BC_RESUME_VAL7:%.*]] = phi i64 [ [[TMP1]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; COMPARE-NO-MV-NEXT:    br label %[[LOOP:.*]]
+; COMPARE-NO-MV:       [[LOOP]]:
+; COMPARE-NO-MV-NEXT:    [[I:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; COMPARE-NO-MV-NEXT:    [[K:%.*]] = phi i64 [ [[BC_RESUME_VAL7]], %[[SCALAR_PH]] ], [ [[K_NEXT:%.*]], %[[LOOP]] ]
+; COMPARE-NO-MV-NEXT:    [[IDX0:%.*]] = mul i64 [[I]], [[STRIDE]]
+; COMPARE-NO-MV-NEXT:    [[IDX:%.*]] = shl i64 [[IDX0]], 2
+; COMPARE-NO-MV-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[A]], i64 [[IDX]]
+; COMPARE-NO-MV-NEXT:    [[V:%.*]] = load i32, ptr [[GEP]], align 4
+; COMPARE-NO-MV-NEXT:    [[VK:%.*]] = sext i32 [[V]] to i64
+; COMPARE-NO-MV-NEXT:    [[S:%.*]] = add i64 [[VK]], [[K]]
+; COMPARE-NO-MV-NEXT:    [[GEPB:%.*]] = getelementptr i64, ptr [[B]], i64 [[I]]
+; COMPARE-NO-MV-NEXT:    store i64 [[S]], ptr [[GEPB]], align 8
+; COMPARE-NO-MV-NEXT:    [[K_NEXT]] = add i64 [[K]], [[STEP]]
+; COMPARE-NO-MV-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
+; COMPARE-NO-MV-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[TC]]
+; COMPARE-NO-MV-NEXT:    br i1 [[C]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP66:![0-9]+]]
+; COMPARE-NO-MV:       [[EXIT]]:
+; COMPARE-NO-MV-NEXT:    [[K_NEXT_LCSSA:%.*]] = phi i64 [ [[K_NEXT]], %[[LOOP]] ], [ [[TMP1]], %[[MIDDLE_BLOCK]] ]
+; COMPARE-NO-MV-NEXT:    ret i64 [[K_NEXT_LCSSA]]
+;
+; COMPARE-LAA-MV-LABEL: define i64 @stride_used_by_recurrences(
+; COMPARE-LAA-MV-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[STRIDE:%.*]], i64 [[N:%.*]], i64 [[TC:%.*]]) {
+; COMPARE-LAA-MV-NEXT:  [[ENTRY:.*]]:
+; COMPARE-LAA-MV-NEXT:    [[STEP:%.*]] = add i64 [[STRIDE]], [[N]]
+; COMPARE-LAA-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TC]], 4
+; COMPARE-LAA-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; COMPARE-LAA-MV:       [[VECTOR_PH]]:
+; COMPARE-LAA-MV-NEXT:    [[TMP0:%.*]] = and i64 [[TC]], 3
+; COMPARE-LAA-MV-NEXT:    [[N_VEC:%.*]] = sub i64 [[TC]], [[TMP0]]
+; COMPARE-LAA-MV-NEXT:    [[TMP1:%.*]] = mul i64 [[N_VEC]], [[STEP]]
+; COMPARE-LAA-MV-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[STRIDE]], i64 0
+; COMPARE-LAA-MV-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
+; COMPARE-LAA-MV-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <4 x i64> poison, i64 [[STEP]], i64 0
+; COMPARE-LAA-MV-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT1]], <4 x i64> poison, <4 x i32> zeroinitializer
+; COMPARE-LAA-MV-NEXT:    [[TMP2:%.*]] = mul <4 x i64> <i64 0, i64 1, i64 2, i64 3>, [[BROADCAST_SPLAT2]]
+; COMPARE-LAA-MV-NEXT:    [[TMP3:%.*]] = shl i64 [[STEP]], 2
+; COMPARE-LAA-MV-NEXT:    [[BROADCAST_SPLATINSERT3:%.*]] = insertelement <4 x i64> poison, i64 [[TMP3]], i64 0
+; COMPARE-LAA-MV-NEXT:    [[BROADCAST_SPLAT4:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT3]], <4 x i64> poison, <4 x i32> zeroinitializer
+; COMPARE-LAA-MV-NEXT:    br label %[[VECTOR_BODY:.*]]
+; COMPARE-LAA-MV:       [[VECTOR_BODY]]:
+; COMPARE-LAA-MV-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; COMPARE-LAA-MV-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; COMPARE-LAA-MV-NEXT:    [[VEC_IND5:%.*]] = phi <4 x i64> [ [[TMP2]], %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT6:%.*]], %[[VECTOR_BODY]] ]
+; COMPARE-LAA-MV-NEXT:    [[TMP4:%.*]] = mul <4 x i64> [[VEC_IND]], [[BROADCAST_SPLAT]]
+; COMPARE-LAA-MV-NEXT:    [[TMP5:%.*]] = shl <4 x i64> [[TMP4]], splat (i64 2)
+; COMPARE-LAA-MV-NEXT:    [[WIDE_GEP:%.*]] = getelementptr i8, ptr [[A]], <4 x i64> [[TMP5]]
+; COMPARE-LAA-MV-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <4 x i32> @llvm.masked.gather.v4i32.v4p0(<4 x ptr> align 4 [[WIDE_GEP]], <4 x i1> splat (i1 true), <4 x i32> poison)
+; COMPARE-LAA-MV-NEXT:    [[TMP6:%.*]] = sext <4 x i32> [[WIDE_MASKED_GATHER]] to <4 x i64>
+; COMPARE-LAA-MV-NEXT:    [[TMP7:%.*]] = add <4 x i64> [[TMP6]], [[VEC_IND5]]
+; COMPARE-LAA-MV-NEXT:    [[TMP8:%.*]] = getelementptr i64, ptr [[B]], i64 [[INDEX]]
+; COMPARE-LAA-MV-NEXT:    store <4 x i64> [[TMP7]], ptr [[TMP8]], align 8
+; COMPARE-LAA-MV-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; COMPARE-LAA-MV-NEXT:    [[VEC_IND_NEXT]] = add <4 x i64> [[VEC_IND]], splat (i64 4)
+; COMPARE-LAA-MV-NEXT:    [[VEC_IND_NEXT6]] = add <4 x i64> [[VEC_IND5]], [[BROADCAST_SPLAT4]]
+; COMPARE-LAA-MV-NEXT:    [[TMP9:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; COMPARE-LAA-MV-NEXT:    br i1 [[TMP9]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP74:![0-9]+]]
+; COMPARE-LAA-MV:       [[MIDDLE_BLOCK]]:
+; COMPARE-LAA-MV-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TC]], [[N_VEC]]
+; COMPARE-LAA-MV-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; COMPARE-LAA-MV:       [[SCALAR_PH]]:
+; COMPARE-LAA-MV-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; COMPARE-LAA-MV-NEXT:    [[BC_RESUME_VAL7:%.*]] = phi i64 [ [[TMP1]], %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ]
+; COMPARE-LAA-MV-NEXT:    br label %[[LOOP:.*]]
+; COMPARE-LAA-MV:       [[LOOP]]:
+; COMPARE-LAA-MV-NEXT:    [[I:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; COMPARE-LAA-MV-NEXT:    [[K:%.*]] = phi i64 [ [[BC_RESUME_VAL7]], %[[SCALAR_PH]] ], [ [[K_NEXT:%.*]], %[[LOOP]] ]
+; COMPARE-LAA-MV-NEXT:    [[IDX0:%.*]] = mul i64 [[I]], [[STRIDE]]
+; COMPARE-LAA-MV-NEXT:    [[IDX:%.*]] = shl i64 [[IDX0]], 2
+; COMPARE-LAA-MV-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[A]], i64 [[IDX]]
+; COMPARE-LAA-MV-NEXT:    [[V:%.*]] = load i32, ptr [[GEP]], align 4
+; COMPARE-LAA-MV-NEXT:    [[VK:%.*]] = sext i32 [[V]] to i64
+; COMPARE-LAA-MV-NEXT:    [[S:%.*]] = add i64 [[VK]], [[K]]
+; COMPARE-LAA-MV-NEXT:    [[GEPB:%.*]] = getelementptr i64, ptr [[B]], i64 [[I]]
+; COMPARE-LAA-MV-NEXT:    store i64 [[S]], ptr [[GEPB]], align 8
+; COMPARE-LAA-MV-NEXT:    [[K_NEXT]] = add i64 [[K]], [[STEP]]
+; COMPARE-LAA-MV-NEXT:    [[I_NEXT]] = add i64 [[I]], 1
+; COMPARE-LAA-MV-NEXT:    [[C:%.*]] = icmp eq i64 [[I_NEXT]], [[TC]]
+; COMPARE-LAA-MV-NEXT:    br i1 [[C]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP75:![0-9]+]]
+; COMPARE-LAA-MV:       [[EXIT]]:
+; COMPARE-LAA-MV-NEXT:    [[K_NEXT_LCSSA:%.*]] = phi i64 [ [[K_NEXT]], %[[LOOP]] ], [ [[TMP1]], %[[MIDDLE_BLOCK]] ]
+; COMPARE-LAA-MV-NEXT:    ret i64 [[K_NEXT_LCSSA]]
+;
+entry:
+  %step = add i64 %stride, %n
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %k = phi i64 [ 0, %entry ], [ %k.next, %loop ]
+  %idx0 = mul i64 %i, %stride
+  %idx = shl i64 %idx0, 2
+  %gep = getelementptr i8, ptr %a, i64 %idx
+  %v = load i32, ptr %gep, align 4
+  %vk = sext i32 %v to i64
+  %s = add i64 %vk, %k
+  %gepb = getelementptr i64, ptr %b, i64 %i
+  store i64 %s, ptr %gepb, align 8
+  %k.next = add i64 %k, %step
+  %i.next = add i64 %i, 1
+  %c = icmp eq i64 %i.next, %tc
+  br i1 %c, label %exit, label %loop
+
+exit:
+  ret i64 %k.next
+}
+
+declare i1 @foo()
+
+define void @expand_diff_scev_unknown(ptr %dst, i32 %step) {
+; COMPARE-NO-MV-LABEL: define void @expand_diff_scev_unknown(
+; COMPARE-NO-MV-SAME: ptr [[DST:%.*]], i32 [[STEP:%.*]]) {
+; COMPARE-NO-MV-NEXT:  [[ENTRY:.*]]:
+; COMPARE-NO-MV-NEXT:    br label %[[OTHER_LOOP:.*]]
+; COMPARE-NO-MV:       [[OTHER_LOOP]]:
+; COMPARE-NO-MV-NEXT:    [[OTHER_LOOP_IV:%.*]] = phi i32 [ [[STEP]], %[[ENTRY]] ], [ [[OTHER_LOOP_IV_NEXT:%.*]], %[[OTHER_LOOP]] ]
+; COMPARE-NO-MV-NEXT:    [[OTHER_LOOP_EC:%.*]] = call i1 @foo()
+; COMPARE-NO-MV-NEXT:    [[OTHER_LOOP_IV_NEXT]] = add i32 [[OTHER_LOOP_IV]], 1
+; COMPARE-NO-MV-NEXT:    br i1 [[OTHER_LOOP_EC]], label %[[PREHEADER:.*]], label %[[OTHER_LOOP]]
+; COMPARE-NO-MV:       [[PREHEADER]]:
+; COMPARE-NO-MV-NEXT:    [[OTHER_LOOP_IV_LCSSA:%.*]] = phi i32 [ [[OTHER_LOOP_IV]], %[[OTHER_LOOP]] ]
+; COMPARE-NO-MV-NEXT:    [[TMP0:%.*]] = add i32 [[OTHER_LOOP_IV_LCSSA]], [[STEP]]
+; COMPARE-NO-MV-NEXT:    [[TMP1:%.*]] = call i32 @llvm.smax.i32(i32 [[TMP0]], i32 0)
+; COMPARE-NO-MV-NEXT:    [[TMP2:%.*]] = mul i32 [[STEP]], -2
+; COMPARE-NO-MV-NEXT:    [[TMP3:%.*]] = sub i32 [[OTHER_LOOP_IV_LCSSA]], [[STEP]]
+; COMPARE-NO-MV-NEXT:    [[TMP4:%.*]] = sub i32 [[TMP2]], [[TMP3]]
+; COMPARE-NO-MV-NEXT:    [[TMP5:%.*]] = add i32 [[TMP1]], [[TMP4]]
+; COMPARE-NO-MV-NEXT:    [[TMP6:%.*]] = call i32 @llvm.umin.i32(i32 [[TMP5]], i32 1)
+; COMPARE-NO-MV-NEXT:    [[TMP7:%.*]] = sub i32 [[TMP5]], [[TMP6]]
+; COMPARE-NO-MV-NEXT:    [[TMP8:%.*]] = call i32 @llvm.umax.i32(i32 [[STEP]], i32 1)
+; COMPARE-NO-MV-NEXT:    [[TMP9:%.*]] = freeze i32 [[TMP8]]
+; COMPARE-NO-MV-NEXT:    [[TMP10:%.*]] = call i32 @llvm.umax.i32(i32 [[TMP9]], i32 1)
+; COMPARE-NO-MV-NEXT:    [[TMP11:%.*]] = udiv i32 [[TMP7]], [[TMP10]]
+; COMPARE-NO-MV-NEXT:    [[TMP12:%.*]] = add i32 [[TMP6]], [[TMP11]]
+; COMPARE-NO-MV-NEXT:    [[TMP13:%.*]] = add i32 [[TMP12]], 1
+; COMPARE-NO-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[TMP13]], 4
+; COMPARE-NO-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
+; COMPARE-NO-MV:       [[VECTOR_PH]]:
+; COMPARE-NO-MV-NEXT:    [[IDENT_CHECK:%.*]] = icmp sle i32 [[STEP]], 0
+; COMPARE-NO-MV-NEXT:    br i1 [[IDENT_CHECK]], label %[[SCALAR_PH]], label %[[VECTOR_PH1:.*]]
+; COMPARE-NO-MV:       [[VECTOR_PH1]]:
+; COMPARE-NO-MV-NEXT:    [[TMP14:%.*]] = and i32 [[TMP13]], 3
+; COMPARE-NO-MV-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP13]], [[TMP14]]
+; COMPARE-NO-MV-NEXT:    [[TMP15:%.*]] = mul i32 [[N_VEC]], [[STEP]]
+; COMPARE-NO-MV-NEXT:    [[TMP16:%.*]] = add i32 [[OTHER_LOOP_IV_LCSSA]], [[TMP15]]
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[OTHER_LOOP_IV_LCSSA]], i64 0
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <4 x i32> poison, i32 [[STEP]], i64 0
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT1]], <4 x i32> poison, <4 x i32> zeroinitializer
+; COMPARE-NO-MV-NEXT:    [[TMP17:%.*]] = mul nsw <4 x i32> <i32 0, i32 1, i32 2, i32 3>, [[BROADCAST_SPLAT2]]
+; COMPARE-NO-MV-NEXT:    [[INDUCTION:%.*]] = add nsw <4 x i32> [[BROADCAST_SPLAT]], [[TMP17]]
+; COMPARE-NO-MV-NEXT:    [[TMP18:%.*]] = shl nsw i32 [[STEP]], 2
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLATINSERT3:%.*]] = insertelement <4 x i32> poison, i32 [[TMP18]], i64 0
+; COMPARE-NO-MV-NEXT:    [[BROADCAST_SPLAT4:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT3]], <4 x i32> poison, <4 x i32> zeroinitializer
+; COMPARE-NO-MV-NEXT:    br label %[[VECTOR_BODY:.*]]
+; COMPARE-NO-MV:       [[VECTOR_BODY]]:
+; COMPARE-NO-MV-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH1]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; COMPARE-NO-MV-NEXT:    [[VEC_IND:%.*]] = phi <4 x i32> [ [[INDUCTION]], %[[VECTOR_PH1]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; COMPARE-NO-MV-NEXT:    [[TMP19:%.*]] = sext <4 x i32> [[VEC_IND]] to <4 x i64>
+; COMPARE-NO-MV-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [4 x i8], ptr [[DST]], <4 x i64> [[TMP19]]
+; COMPARE-NO-MV-NEXT:    call void @llvm.masked.scatter.v4i32.v4p0(<4 x i32> zeroinitializer, <4 x ptr> align 4 [[WIDE_GEP]], <4 x i1> splat (i1 true))
+; COMPARE-NO-MV-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 4
+; COMPARE-NO-MV-NEXT:    [[VEC_IND_NEXT]] = add nsw <4 x i32> [[VEC_IND]], [[BROADCAST_SPLAT4]]
+; COMPARE-NO-MV-NEXT:    [[TMP20:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
+; COMPARE-NO-MV-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP67:![0-9]+]]
+; COMPARE-NO-MV:       [[MIDDLE_BLOCK]]:
+; COMPARE-NO-MV-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[TMP13]], [[N_VEC]]
+; COMPARE-NO-MV-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; COMPARE-NO-MV:       [[SCALAR_PH]]:
+; COMPARE-NO-MV-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i32 [ [[TMP16]], %[[MIDDLE_BLOCK]] ], [ [[OTHER_LOOP_IV_LCSSA]], %[[PREHEADER]] ], [ [[OTHER_LOOP_IV_LCSSA]], %[[VECTOR_PH]] ]
+; COMPARE-NO-MV-NEXT:    br label %[[HEADER:.*]]
+; COMPARE-NO-MV:       [[HEADER]]:
+; COMPARE-NO-MV-NEXT:    [[IV:%.*]] = phi i32 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[HEADER]] ]
+; COMPARE-NO-MV-NEXT:    [[IV_NEXT]] = add nsw i32 [[IV]], [[STEP]]
+; COMPARE-NO-MV-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i32, ptr [[DST]], i32 [[IV]]
+; COMPARE-NO-MV-NEXT:    store i32 0, ptr [[GEP_DST]], align 4
+; COMPARE-NO-MV-NEXT:    [[EC:%.*]] = icmp slt i32 [[IV_NEXT]], 0
+; COMPARE-NO-MV-NEXT:    br i1 [[EC]], label %[[HEADER]], label %[[EXIT]], !llvm.loop [[LOOP68:![0-9]+]]
+; COMPARE-NO-MV:       [[EXIT]]:
+; COMPARE-NO-MV-NEXT:    ret void
+;
+; COMPARE-LAA-MV-LABEL: define void @expand_diff_scev_unknown(
+; COMPARE-LAA-MV-SAME: ptr [[DST:%.*]], i32 [[STEP:%.*]]) {
+; COMPARE-LAA-MV-NEXT:  [[ENTRY:.*]]:
+; COMPARE-LAA-MV-NEXT:    br label %[[OTHER_LOOP:.*]]
+; COMPARE-LAA-MV:       [[OTHER_LOOP]]:
+; COMPARE-LAA-MV-NEXT:    [[OTHER_LOOP_IV:%.*]] = phi i32 [ [[STEP]], %[[ENTRY]] ], [ [[OTHER_LOOP_IV_NEXT:%.*]], %[[OTHER_LOOP]] ]
+; COMPARE-LAA-MV-NEXT:    [[OTHER_LOOP_EC:%.*]] = call i1 @foo()
+; COMPARE-LAA-MV-NEXT:    [[OTHER_LOOP_IV_NEXT]] = add i32 [[OTHER_LOOP_IV]], 1
+; COMPARE-LAA-MV-NEXT:    br i1 [[OTHER_LOOP_EC]], label %[[PREHEADER:.*]], label %[[OTHER_LOOP]]
+; COMPARE-LAA-MV:       [[PREHEADER]]:
+; COMPARE-LAA-MV-NEXT:    [[OTHER_LOOP_IV_LCSSA:%.*]] = phi i32 [ [[OTHER_LOOP_IV]], %[[OTHER_LOOP]] ]
+; COMPARE-LAA-MV-NEXT:    [[TMP0:%.*]] = sub i32 2, [[STEP]]
+; COMPARE-LAA-MV-NEXT:    [[TMP1:%.*]] = add i32 [[OTHER_LOOP_IV_LCSSA]], [[TMP0]]
+; COMPARE-LAA-MV-NEXT:    [[TMP2:%.*]] = call i32 @llvm.smax.i32(i32 [[TMP1]], i32 0)
+; COMPARE-LAA-MV-NEXT:    [[TMP3:%.*]] = sub i32 [[OTHER_LOOP_IV_LCSSA]], [[STEP]]
+; COMPARE-LAA-MV-NEXT:    [[TMP4:%.*]] = sub i32 -1, [[TMP3]]
+; COMPARE-LAA-MV-NEXT:    [[TMP5:%.*]] = add i32 [[TMP2]], [[TMP4]]
+; COMPARE-LAA-MV-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[TMP5]], 4
+; COMPARE-LAA-MV-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
+; COMPARE-LAA-MV:       [[VECTOR_SCEVCHECK]]:
+; COMPARE-LAA-MV-NEXT:    [[IDENT_CHECK:%.*]] = icmp ne i32 [[STEP]], 1
+; COMPARE-LAA-MV-NEXT:    br i1 [[IDENT_CHECK]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; COMPARE-LAA-MV:       [[VECTOR_PH]]:
+; COMPARE-LAA-MV-NEXT:    [[TMP6:%.*]] = and i32 [[TMP5]], 3
+; COMPARE-LAA-MV-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP5]], [[TMP6]]
+; COMPARE-LAA-MV-NEXT:    [[TMP7:%.*]] = add i32 [[OTHER_LOOP_IV_LCSSA]], [[N_VEC]]
+; COMPARE-LAA-MV-NEXT:    br label %[[VECTOR_BODY:.*]]
+; COMPARE-LAA-MV:       [[VECTOR_BODY]]:
+; COMPARE-LAA-MV-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; COMPARE-LAA-MV-NEXT:    [[TMP8:%.*]] = add i32 [[OTHER_LOOP_IV_LCSSA]], [[INDEX]]
+; COMPARE-LAA-MV-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i32, ptr [[DST]], i32 [[TMP8]]
+; COMPARE-LAA-MV-NEXT:    store <4 x i32> zeroinitializer, ptr [[TMP9]], align 4
+; COMPARE-LAA-MV-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 4
+; COMPARE-LAA-MV-NEXT:    [[TMP10:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
+; COMPARE-LAA-MV-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP76:![0-9]+]]
+; COMPARE-LAA-MV:       [[MIDDLE_BLOCK]]:
+; COMPARE-LAA-MV-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[TMP5]], [[N_VEC]]
+; COMPARE-LAA-MV-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[SCALAR_PH]]
+; COMPARE-LAA-MV:       [[SCALAR_PH]]:
+; COMPARE-LAA-MV-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i32 [ [[TMP7]], %[[MIDDLE_BLOCK]] ], [ [[OTHER_LOOP_IV_LCSSA]], %[[PREHEADER]] ], [ [[OTHER_LOOP_IV_LCSSA]], %[[VECTOR_SCEVCHECK]] ]
+; COMPARE-LAA-MV-NEXT:    br label %[[HEADER:.*]]
+; COMPARE-LAA-MV:       [[HEADER]]:
+; COMPARE-LAA-MV-NEXT:    [[IV:%.*]] = phi i32 [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[HEADER]] ]
+; COMPARE-LAA-MV-NEXT:    [[IV_NEXT]] = add nsw i32 [[IV]], [[STEP]]
+; COMPARE-LAA-MV-NEXT:    [[GEP_DST:%.*]] = getelementptr inbounds i32, ptr [[DST]], i32 [[IV]]
+; COMPARE-LAA-MV-NEXT:    store i32 0, ptr [[GEP_DST]], align 4
+; COMPARE-LAA-MV-NEXT:    [[EC:%.*]] = icmp slt i32 [[IV_NEXT]], 0
+; COMPARE-LAA-MV-NEXT:    br i1 [[EC]], label %[[HEADER]], label %[[EXIT]], !llvm.loop [[LOOP77:![0-9]+]]
+; COMPARE-LAA-MV:       [[EXIT]]:
+; COMPARE-LAA-MV-NEXT:    ret void
+;
+entry:
+  br label %other.loop
+
+other.loop:
+  %other.loop.iv = phi i32 [ %step, %entry ], [ %other.loop.iv.next, %other.loop ]
+  %other.loop.ec = call i1 @foo()
+  %other.loop.iv.next = add i32 %other.loop.iv, 1
+  br i1 %other.loop.ec, label %preheader, label %other.loop
+
+preheader:
+  br label %header
+
+header:
+  %iv = phi i32 [ %other.loop.iv, %preheader ], [ %iv.next, %header ]
+  %iv.next = add nsw i32 %iv, %step
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i32 %iv
+  store i32 0, ptr %gep.dst
+  %ec = icmp slt i32 %iv.next, 0
+  br i1 %ec, label %header, label %exit
 
 exit:
   ret void
