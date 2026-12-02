@@ -473,6 +473,11 @@ defm : BoolField<"enable-scoped-noalias", "true", "">;
 defm : ValueField<"stack-safety-max-iterations", "int", "20", "">;
 defm : BoolField<"stack-safety-print", "false", "">;
 defm : BoolField<"stack-safety-run", "false", "">;
+defm : BoolField<"stack-safety-use-exact-definition", "false",
+  "Only use the parameter accesses of a callee if we have the exact "
+  "definition. If true, optimization is disabled through weak/linkonce ODR "
+  "definitions (see: GlobalValue::mayBeDerefined()). This does not apply to "
+  "ThinLTO">;
 
 // StaticDataProfileInfo.cpp
 // FIXME: This option is added for incremental rollout purposes.

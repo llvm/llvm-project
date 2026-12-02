@@ -28,6 +28,17 @@ define weak_odr dso_local void @weak_odr_callee(ptr %p) {
   ret void
 }
 
+; ODR definitions that are not dso_local.
+define linkonce_odr dso_preemptable void @preemptable_linkonce_odr_callee(ptr %p) {
+  store i32 0, ptr %p, align 4
+  ret void
+}
+
+define weak_odr dso_preemptable void @preemptable_weak_odr_callee(ptr %p) {
+  store i32 0, ptr %p, align 4
+  ret void
+}
+
 define available_externally dso_local void @avail_ext_callee(ptr %p) {
   store i32 0, ptr %p, align 4
   ret void
@@ -71,7 +82,7 @@ define dso_local void @noipa_callee(ptr %p) noipa {
 ; Recursive callees test args uses (parameter access summary propagation).
 ; CHECK-LABEL: @preemptable_rec
 ; CHECK-NEXT: args uses:
-; DEFAULT-NEXT: p[]: full-set, @preemptable_rec(arg0, [0,1))
+; DEFAULT-NEXT: p[]: [0,4), @preemptable_rec(arg0, [0,1))
 ; SI-NEXT: p[]: full-set, @preemptable_rec(arg0, [0,1))
 define dso_preemptable void @preemptable_rec(ptr %p, i1 %c) {
   br i1 %c, label %rec, label %done
@@ -110,37 +121,45 @@ done:
 ; CHECK-NEXT: args uses:
 ; CHECK-NEXT: allocas uses:
 ; CHECK-NEXT: a_local[4]: [0,4), @local_callee(arg0, [0,1))
-; DEFAULT-NEXT: a_preemptable[4]: full-set, @preemptable_callee(arg0, [0,1))
+; DEFAULT-NEXT: a_preemptable[4]: [0,4), @preemptable_callee(arg0, [0,1))
 ; SI-NEXT: a_preemptable[4]: full-set, @preemptable_callee(arg0, [0,1))
 ; CHECK-NEXT: a_linkonce_odr[4]: [0,4), @linkonce_odr_callee(arg0, [0,1))
 ; CHECK-NEXT: a_weak_odr[4]: [0,4), @weak_odr_callee(arg0, [0,1))
+; DEFAULT-NEXT: a_preemptable_linkonce_odr[4]: [0,4), @preemptable_linkonce_odr_callee(arg0, [0,1))
+; SI-NEXT: a_preemptable_linkonce_odr[4]: full-set, @preemptable_linkonce_odr_callee(arg0, [0,1))
+; DEFAULT-NEXT: a_preemptable_weak_odr[4]: [0,4), @preemptable_weak_odr_callee(arg0, [0,1))
+; SI-NEXT: a_preemptable_weak_odr[4]: full-set, @preemptable_weak_odr_callee(arg0, [0,1))
 ; CHECK-NEXT: a_avail_ext[4]: [0,4), @avail_ext_callee(arg0, [0,1))
 ; CHECK-NEXT: a_nobuiltin[4]: [0,4), @nobuiltin_callee(arg0, [0,1))
 ; CHECK-NEXT: a_internal_nobuiltin[4]: [0,4), @internal_nobuiltin_callee(arg0, [0,1))
 ; CHECK-NEXT: a_private_nobuiltin[4]: [0,4), @private_nobuiltin_callee(arg0, [0,1))
-; CHECK-NEXT: a_preemptable_nobuiltin[4]: full-set, @preemptable_nobuiltin_callee(arg0, [0,1))
+; DEFAULT-NEXT: a_preemptable_nobuiltin[4]: [0,4), @preemptable_nobuiltin_callee(arg0, [0,1))
+; SI-NEXT: a_preemptable_nobuiltin[4]: full-set, @preemptable_nobuiltin_callee(arg0, [0,1))
 ; CHECK-NEXT: a_weak[4]: full-set, @weak_callee(arg0, [0,1))
 ; CHECK-NEXT: a_linkonce[4]: full-set, @linkonce_callee(arg0, [0,1))
 ; CHECK-NEXT: a_noipa[4]: full-set, @noipa_callee(arg0, [0,1))
-; DEFAULT-NEXT: a_preemptable_rec[4]: full-set, @preemptable_rec(arg0, [0,1))
+; DEFAULT-NEXT: a_preemptable_rec[4]: [0,4), @preemptable_rec(arg0, [0,1))
 ; SI-NEXT: a_preemptable_rec[4]: full-set, @preemptable_rec(arg0, [0,1))
 ; CHECK-NEXT: a_linkonce_odr_rec[4]: [0,4), @linkonce_odr_rec(arg0, [0,1))
-; DEFAULT-NEXT: a_preemptable_alias[4]: full-set, @preemptable_alias(arg0, [0,1))
+; DEFAULT-NEXT: a_preemptable_alias[4]: [0,4), @preemptable_alias(arg0, [0,1))
 ; SI-NEXT: a_preemptable_alias[4]: full-set, @preemptable_alias(arg0, [0,1))
-; DEFAULT-NEXT: a_local_alias_to_preemptable[4]: full-set, @local_alias_to_preemptable(arg0, [0,1))
+; DEFAULT-NEXT: a_local_alias_to_preemptable[4]: [0,4), @local_alias_to_preemptable(arg0, [0,1))
 ; SI-NEXT: a_local_alias_to_preemptable[4]: full-set, @local_alias_to_preemptable(arg0, [0,1))
 ; CHECK-NEXT: a_linkonce_odr_alias[4]: [0,4), @linkonce_odr_alias(arg0, [0,1))
 ; CHECK-NEXT: a_weak_odr_alias[4]: [0,4), @weak_odr_alias(arg0, [0,1))
 ; CHECK-NEXT: a_avail_ext_alias[4]: [0,4), @avail_ext_alias(arg0, [0,1))
 ; CHECK-NEXT: a_local_alias_to_odr[4]: [0,4), @local_alias_to_odr(arg0, [0,1))
 ; CHECK-NEXT: a_local_alias_to_weak_odr[4]: [0,4), @local_alias_to_weak_odr(arg0, [0,1))
-; CHECK-NEXT: a_preemptable_alias_to_odr[4]: full-set, @preemptable_alias_to_odr(arg0, [0,1))
+; DEFAULT-NEXT: a_preemptable_alias_to_odr[4]: [0,4), @preemptable_alias_to_odr(arg0, [0,1))
+; SI-NEXT: a_preemptable_alias_to_odr[4]: full-set, @preemptable_alias_to_odr(arg0, [0,1))
 ; CHECK-NEXT: a_local_alias_to_nobuiltin[4]: [0,4), @local_alias_to_nobuiltin(arg0, [0,1))
 define dso_local void @caller() {
   %a_local = alloca i32, align 4
   %a_preemptable = alloca i32, align 4
   %a_linkonce_odr = alloca i32, align 4
   %a_weak_odr = alloca i32, align 4
+  %a_preemptable_linkonce_odr = alloca i32, align 4
+  %a_preemptable_weak_odr = alloca i32, align 4
   %a_avail_ext = alloca i32, align 4
   %a_nobuiltin = alloca i32, align 4
   %a_internal_nobuiltin = alloca i32, align 4
@@ -164,6 +183,8 @@ define dso_local void @caller() {
   call void @preemptable_callee(ptr %a_preemptable)
   call void @linkonce_odr_callee(ptr %a_linkonce_odr)
   call void @weak_odr_callee(ptr %a_weak_odr)
+  call void @preemptable_linkonce_odr_callee(ptr %a_preemptable_linkonce_odr)
+  call void @preemptable_weak_odr_callee(ptr %a_preemptable_weak_odr)
   call void @avail_ext_callee(ptr %a_avail_ext)
   call void @nobuiltin_callee(ptr %a_nobuiltin)
   call void @internal_nobuiltin_callee(ptr %a_internal_nobuiltin)
