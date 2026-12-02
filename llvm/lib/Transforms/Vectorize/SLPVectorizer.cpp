@@ -31411,8 +31411,8 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
   bool OverlapsStore = Offset < StoreBytes && Offset > -LoadBytes;
   bool PartialOverlap = Offset < 0 || Offset > StoreBytes - LoadBytes;
   // Same-iteration forwarding depends on the scalars that share bytes, not on
-  // the lane-0 anchors. The wide load is emitted at the main op, which may be
-  // a different lane, or a copyable load may sit in a predecessor.
+  // the lane-0 anchors. The wide load is inserted at the last bundled scalar,
+  // which may be a later lane. A copyable load may sit in a predecessor.
   auto StorePrecedesLoad = [&]() {
     BasicBlock *StoreBB = BaseStore->getParent();
     Instruction *LoadAnchor = LoadTE.getMainOp();
@@ -31434,7 +31434,26 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
         return nullptr;
       return SI;
     };
-    auto AnchorPrecedes = [&]() { return BaseStore->comesBefore(LoadAnchor); };
+    // The vector memory op is inserted at the last bundled scalar in this
+    // block (setInsertPointAfterBundle), not at the lane-0 anchor. A gap or
+    // undef lane has no scalar to order against, so fall back to those
+    // positions. Copyable lanes are not part of the bundle.
+    auto LastInBlock = [&](const TreeEntry &TE,
+                           Instruction *Fallback) -> Instruction * {
+      Instruction *Last = nullptr;
+      for (Instruction *I : make_isa_range<Instruction>(TE.Scalars)) {
+        if (I->getParent() != StoreBB || TE.isCopyableElement(I))
+          continue;
+        if (!Last || Last->comesBefore(I))
+          Last = I;
+      }
+      return Last ? Last : Fallback;
+    };
+    auto AnchorPrecedes = [&]() {
+      Instruction *StorePos =
+          StoreE ? LastInBlock(*StoreE, BaseStore) : BaseStore;
+      return StorePos->comesBefore(LastInBlock(LoadTE, LoadAnchor));
+    };
     if (LoadTE.State == TreeEntry::CompressVectorize) {
       for (Value *V : LoadTE.Scalars) {
         auto *LI = dyn_cast<LoadInst>(V);
@@ -31453,46 +31472,30 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
       }
       return AnchorPrecedes();
     }
-    // Bytes of the store covered by the load, [Lo, Hi).
+    // Bytes of the store covered by the load, [Lo, Hi). StoreBytes and
+    // LoadBytes are in [1, INT64_MAX] and OverlapsStore holds, so this
+    // intersection is non-empty and the sums and lane products below cannot
+    // overflow. The old std::min of a uint64_t lane and size_t failed to
+    // compile where those are different types (macOS arm64 and 32-bit).
     int64_t Lo = std::max<int64_t>(0, Offset);
-    int64_t Hi = StoreBytes;
-    int64_t StoreMinusLoad;
-    if (!SubOverflow(StoreBytes, LoadBytes, StoreMinusLoad) &&
-        Offset <= StoreMinusLoad) {
-      int64_t LoadEnd;
-      if (!AddOverflow(Offset, LoadBytes, LoadEnd))
-        Hi = LoadEnd;
-    }
-    if (Hi <= Lo)
-      return AnchorPrecedes();
-    auto LaneAt = [&](int64_t Byte) -> std::optional<uint64_t> {
-      int64_t FromLoad;
-      if (SubOverflow(Byte, Offset, FromLoad) || FromLoad < 0)
-        return std::nullopt;
-      return static_cast<uint64_t>(FromLoad) / LoadEltBytes;
-    };
-    std::optional<uint64_t> FirstLane = LaneAt(Lo);
-    std::optional<uint64_t> LastLane = LaneAt(Hi - 1);
-    if (!FirstLane || !LastLane || *FirstLane >= LoadTE.Scalars.size())
-      return AnchorPrecedes();
-    uint64_t Last = std::min(*LastLane, LoadTE.Scalars.size() - 1);
-    if (Last < *FirstLane)
-      return AnchorPrecedes();
-    for (uint64_t Lane = *FirstLane; Lane <= Last; ++Lane) {
+    int64_t Hi =
+        Offset <= StoreBytes - LoadBytes ? Offset + LoadBytes : StoreBytes;
+    uint64_t FirstLane =
+        (static_cast<uint64_t>(Lo) - static_cast<uint64_t>(Offset)) /
+        LoadEltBytes;
+    uint64_t LastLane =
+        (static_cast<uint64_t>(Hi - 1) - static_cast<uint64_t>(Offset)) /
+        LoadEltBytes;
+    assert(FirstLane <= LastLane && LastLane < LoadTE.Scalars.size() &&
+           "Overlap lane out of range");
+    for (uint64_t Lane = FirstLane; Lane <= LastLane; ++Lane) {
       auto *LI = dyn_cast<LoadInst>(LoadTE.Scalars[Lane]);
       if (!LI || LI->getParent() != StoreBB)
         continue;
-      uint64_t LaneBytes = SaturatingMultiply<uint64_t>(Lane, LoadEltBytes);
-      if (LaneBytes > static_cast<uint64_t>(INT64_MAX))
-        break;
-      int64_t LaneOff;
-      if (AddOverflow(Offset, static_cast<int64_t>(LaneBytes), LaneOff))
-        break;
-      int64_t ByteOff = std::max(Lo, LaneOff);
-      StoreInst *SI = GetStoreAt(ByteOff);
-      if (!SI)
-        continue;
-      return SI->comesBefore(LI);
+      int64_t ByteOff =
+          std::max(Lo, Offset + static_cast<int64_t>(Lane * LoadEltBytes));
+      if (StoreInst *SI = GetStoreAt(ByteOff))
+        return SI->comesBefore(LI);
     }
     return AnchorPrecedes();
   };
