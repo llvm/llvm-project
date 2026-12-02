@@ -627,6 +627,11 @@ public:
         }
         baseEleTy = hlfir::getFortranElementType(componentType);
         shape = designate.getComponentShape();
+        // component_shape is replaced with shape in the following cases:
+        // - scalar%array_comp
+        // - scalar%scalar
+        if (!shape)
+          shape = designate.getShape();
       }
     }
 
