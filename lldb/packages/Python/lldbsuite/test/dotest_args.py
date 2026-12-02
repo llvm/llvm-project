@@ -219,6 +219,12 @@ def create_parser():
         help="Repeat the test suite for a specified number of times",
     )
     group.add_argument(
+        "--failfast",
+        dest="failfast",
+        action="store_true",
+        help="Stop on first fail or error",
+    )
+    group.add_argument(
         "--channel",
         metavar="channel",
         dest="channels",
