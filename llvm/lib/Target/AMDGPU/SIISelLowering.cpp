@@ -19393,6 +19393,20 @@ SITargetLowering::performFrexpSelectCombine(SDNode *N,
       else if (RHSMatchesFrexp && DAG.isKnownNeverNaN(CondLHS))
         IsNonFiniteTest = !CondSelectsZero;
     }
+  } else if (Cond.getOpcode() == AMDGPUISD::FP_CLASS &&
+             peekFPSignOps(Cond.getOperand(0)) == FrexpInputStripped) {
+    // The inf/nan tests above may already have been combined into an fp_class
+    // test. The select only matters for the classes that select zero, so it can
+    // be eliminated if none of them are finite.
+    if (const auto *CMask = dyn_cast<ConstantSDNode>(Cond.getOperand(1))) {
+      const unsigned FiniteMask =
+          SIInstrFlags::N_ZERO | SIInstrFlags::P_ZERO | SIInstrFlags::N_NORMAL |
+          SIInstrFlags::P_NORMAL | SIInstrFlags::N_SUBNORMAL |
+          SIInstrFlags::P_SUBNORMAL;
+      unsigned Mask = CMask->getZExtValue();
+      unsigned ZeroMask = CondSelectsZero ? Mask : ~Mask;
+      IsNonFiniteTest = (ZeroMask & FiniteMask) == 0;
+    }
   }
 
   if (!IsNonFiniteTest)

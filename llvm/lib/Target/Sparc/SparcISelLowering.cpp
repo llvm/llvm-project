@@ -4225,6 +4225,17 @@ SparcTargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
     return getRegForInlineAsmConstraint(TRI, Tmp, VT);
   }
 
+  // %f32-%f62 exist only as the double registers D16-D31, whose names are
+  // d16-d31. A clobber has no value type, so map its even %f32-%f62 names to
+  // those registers here.
+  if (VT == MVT::Other && RegName[0] == 'f' &&
+      !RegName.drop_front().getAsInteger(10, RegNo) && RegNo >= 32) {
+    if (RegNo > 62 || RegNo % 2 != 0)
+      return std::make_pair(0U, nullptr);
+    return getRegForInlineAsmConstraint(
+        TRI, StringRef("{d" + utostr(RegNo / 2) + "}"), VT);
+  }
+
   // Rewrite the fN constraint according to the value type if needed.
   if (VT != MVT::f32 && VT != MVT::Other && RegName[0] == 'f' &&
       getAsUnsignedInteger(RegName.begin() + 1, 10, RegNo)) {
