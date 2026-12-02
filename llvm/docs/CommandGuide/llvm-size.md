@@ -34,8 +34,8 @@ Equivalent to {option}`--format` with a value of `berkeley`.
 
 :::{option} --common
 Include ELF common symbol sizes in bss size for `berkeley` and `gnu` output
-formats, or as a separate section entry for `sysv` output. If not specified,
-these symbols are ignored.
+formats, as a separate section entry for `sysv` output, or in a `commons` field
+for `json` output. If not specified, these symbols are ignored.
 :::
 
 :::{option} --exclude-pagezero
@@ -56,7 +56,7 @@ Mach-O files in `darwin` format.
 
 :::{option} --format=<format>
 Set the output format to the `<format>` specified. Available `<format>`
-options are `berkeley` (the default), `gnu`, `sysv` and `darwin`.
+options are `berkeley` (the default), `gnu`, `sysv`, `darwin` and `json`.
 
 Berkeley output summarises text, data and bss sizes in each file, as shown
 below for a typical pair of ELF files:
@@ -135,6 +135,35 @@ $ llvm-size --format=darwin macho.obj macho2.obj
            total 48
    total 48
 ```
+
+JSON output emits a machine-readable JSON object containing a `files` array
+with per-section size, address, and flag metadata (`alloc`, `exec`, `write`,
+`nobits`), along with optional `archive`, `architecture`, and `commons` (with
+{option}`--common`) fields. Output is compact by default; pass
+{option}`--pretty-print` for indented output. {option}`--radix` and
+{option}`--totals` do not apply to `json` output.
+
+```console
+$ llvm-size --format=json --pretty-print test.elf
+{
+  "files": [
+    {
+      "file": "test.elf",
+      "sections": [
+        {
+          "address": 2101248,
+          "alloc": true,
+          "exec": true,
+          "name": ".text",
+          "nobits": false,
+          "size": 90,
+          "write": false
+        }
+      ]
+    }
+  ]
+}
+```
 :::
 
 :::{option} -G
@@ -151,6 +180,11 @@ Equivalent to {option}`--format` with a value of `darwin`.
 
 :::{option} -o
 Equivalent to {option}`--radix` with a value of `8`.
+:::
+
+:::{option} --pretty-print
+Format JSON output with indentation and newlines for readability. Applies only
+to `json` output format.
 :::
 
 :::{option} --radix=<value>

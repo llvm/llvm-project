@@ -26,10 +26,12 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Driver.h"
 #include "llvm/Support/Format.h"
+#include "llvm/Support/JSON.h"
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 
 using namespace llvm;
@@ -52,7 +54,7 @@ public:
   SizeOptTable() : OptTable(optionTables()) { setGroupedShortOptions(true); }
 };
 
-enum OutputFormatTy { berkeley, gnu, sysv, darwin };
+enum OutputFormatTy { berkeley, gnu, sysv, darwin, json };
 enum RadixTy { octal = 8, decimal = 10, hexadecimal = 16 };
 enum class SliceKind { None, ExplicitArch, HostArch, AllArchs };
 
@@ -229,6 +231,18 @@ static SummarySizes getBerkeleySectionSizes(const ObjectFile &Obj) {
   return Sizes;
 }
 
+// Return true if a COFF section is considered allocated by GNU binutils size:
+// non-discardable, non-debug, and marked as code, initialized, or uninitialized
+// data.
+static bool isCoffAllocatedSection(uint32_t Characteristics,
+                                   SectionRef Section) {
+  return !(Characteristics & COFF::IMAGE_SCN_MEM_DISCARDABLE) &&
+         !Section.isDebugSection() &&
+         (Characteristics &
+          (COFF::IMAGE_SCN_CNT_CODE | COFF::IMAGE_SCN_CNT_INITIALIZED_DATA |
+           COFF::IMAGE_SCN_CNT_UNINITIALIZED_DATA));
+}
+
 // Calculate cumulative text, data, and bss sizes using GNU classification
 // (matching GNU binutils size -G: allocatable executable sections -> text,
 // initialized data -> data, uninitialized data -> bss).
@@ -248,12 +262,7 @@ static SummarySizes getGnuSectionSizes(const ObjectFile &Obj) {
       // data as data, and any uninitialized data section as bss (without
       // requiring MEM_READ | MEM_WRITE as SectionRef::isBSS() does).
       uint32_t Characteristics = COFF->getCOFFSection(Section)->Characteristics;
-      if ((Characteristics & COFF::IMAGE_SCN_MEM_DISCARDABLE) ||
-          Section.isDebugSection())
-        continue;
-      if (!(Characteristics &
-            (COFF::IMAGE_SCN_CNT_CODE | COFF::IMAGE_SCN_CNT_INITIALIZED_DATA |
-             COFF::IMAGE_SCN_CNT_UNINITIALIZED_DATA)))
+      if (!isCoffAllocatedSection(Characteristics, Section))
         continue;
       if (Characteristics &
           (COFF::IMAGE_SCN_CNT_CODE | COFF::IMAGE_SCN_MEM_EXECUTE))
@@ -713,10 +722,209 @@ public:
     printMachOSectionSizes(*MachO);
   }
 };
+
+// Printer for machine-readable JSON output (--format=json).
+class JsonSizePrinter final : public SizePrinter {
+  struct MachOSegmentProps {
+    uint32_t InitProt = 0;
+    uint32_t Flags = 0;
+  };
+
+  class MachOSegmentCursor {
+    const MachOObjectFile *MachO;
+    MachOObjectFile::load_command_iterator It{};
+    MachOObjectFile::load_command_iterator End{};
+    uint32_t RemainingSections = 0;
+    MachOSegmentProps Current;
+
+  public:
+    explicit MachOSegmentCursor(const MachOObjectFile *MachO)
+        : MachO(MachO), It(MachO ? MachO->begin_load_commands()
+                                 : MachOObjectFile::load_command_iterator{}),
+          End(MachO ? MachO->end_load_commands()
+                    : MachOObjectFile::load_command_iterator{}) {}
+
+    MachOSegmentProps nextSectionSegment() {
+      while (RemainingSections == 0 && It != End) {
+        const auto &Load = *It++;
+        if (Load.C.cmd == MachO::LC_SEGMENT_64) {
+          MachO::segment_command_64 Seg = MachO->getSegment64LoadCommand(Load);
+          RemainingSections = Seg.nsects;
+          Current = {Seg.initprot, Seg.flags};
+        } else if (Load.C.cmd == MachO::LC_SEGMENT) {
+          MachO::segment_command Seg = MachO->getSegmentLoadCommand(Load);
+          RemainingSections = Seg.nsects;
+          Current = {Seg.initprot, Seg.flags};
+        }
+      }
+      if (RemainingSections > 0)
+        --RemainingSections;
+      return Current;
+    }
+  };
+
+  bool PrettyPrint;
+  std::optional<llvm::json::OStream> JOS;
+
+  void ensureStarted() {
+    if (JOS)
+      return;
+    JOS.emplace(OS, PrettyPrint ? 2 : 0);
+    JOS->objectBegin();
+    JOS->attributeBegin("files");
+    JOS->arrayBegin();
+  }
+
+  void emitStringAttribute(StringRef Key, StringRef Value) {
+    if (LLVM_LIKELY(llvm::json::isUTF8(Value)))
+      JOS->attribute(Key, Value);
+    else
+      JOS->attribute(Key, llvm::json::fixUTF8(Value));
+  }
+
+public:
+  JsonSizePrinter(raw_ostream &OS, bool PrettyPrint)
+      : SizePrinter(OS), PrettyPrint(PrettyPrint) {}
+
+  ~JsonSizePrinter() override {
+    if (JOS)
+      finish();
+  }
+
+  void printObject(const ObjectFile &Obj, const ObjectContext &Ctx) override {
+    uint64_t Commons = 0;
+    if (ELFCommons) {
+      Expected<uint64_t> CommonSizeOrErr = getCommonSize(Obj);
+      if (!CommonSizeOrErr) {
+        error(CommonSizeOrErr.takeError(), Obj.getFileName());
+        return;
+      }
+      Commons = *CommonSizeOrErr;
+    }
+
+    // Validate section names before emitting this object so a malformed
+    // section table never produces a partial file entry in the JSON stream.
+    for (SectionRef Section : Obj.sections()) {
+      if (!considerForSize(Obj, Section))
+        continue;
+      if (Expected<StringRef> NameOrErr = Section.getName(); !NameOrErr) {
+        error(NameOrErr.takeError(), Obj.getFileName());
+        return;
+      }
+    }
+
+    ensureStarted();
+
+    const auto *COFF = dyn_cast<COFFObjectFile>(&Obj);
+    const auto *MachO = dyn_cast<MachOObjectFile>(&Obj);
+    bool IsMachOObject =
+        MachO && MachO->getHeader().filetype == MachO::MH_OBJECT;
+    MachOSegmentCursor SegCursor(MachO && !IsMachOObject ? MachO : nullptr);
+
+    JOS->object([&] {
+      if (!Ctx.ArchName.empty())
+        emitStringAttribute("architecture", Ctx.ArchName);
+      if (!Ctx.ArchiveName.empty())
+        emitStringAttribute("archive", Ctx.ArchiveName);
+      if (ELFCommons)
+        JOS->attribute("commons", Commons);
+      emitStringAttribute("file", Obj.getFileName());
+      JOS->attributeArray("sections", [&] {
+        for (SectionRef Section : Obj.sections()) {
+          MachOSegmentProps SegProps = MachO && !IsMachOObject
+                                           ? SegCursor.nextSectionSegment()
+                                           : MachOSegmentProps{};
+          if (!considerForSize(Obj, Section))
+            continue;
+          Expected<StringRef> NameOrErr = Section.getName();
+          if (!NameOrErr) {
+            error(NameOrErr.takeError(), Obj.getFileName());
+            break;
+          }
+
+          bool IsAlloc = false;
+          bool IsExec = false;
+          bool IsWrite = false;
+          bool IsNoBits = false;
+          if (Obj.isELF()) {
+            ELFSectionRef ElfSec(Section);
+            uint64_t Flags = ElfSec.getFlags();
+            IsAlloc = (Flags & ELF::SHF_ALLOC) != 0;
+            IsExec = (Flags & ELF::SHF_EXECINSTR) != 0;
+            IsWrite = (Flags & ELF::SHF_WRITE) != 0;
+            IsNoBits = ElfSec.getType() == ELF::SHT_NOBITS;
+          } else if (COFF) {
+            uint32_t Characteristics =
+                COFF->getCOFFSection(Section)->Characteristics;
+            IsAlloc = isCoffAllocatedSection(Characteristics, Section);
+            IsExec = (Characteristics & (COFF::IMAGE_SCN_CNT_CODE |
+                                         COFF::IMAGE_SCN_MEM_EXECUTE)) != 0;
+            IsWrite = (Characteristics & COFF::IMAGE_SCN_MEM_WRITE) != 0;
+            IsNoBits =
+                (Characteristics & COFF::IMAGE_SCN_CNT_UNINITIALIZED_DATA) !=
+                    0 &&
+                !(Characteristics & COFF::IMAGE_SCN_CNT_INITIALIZED_DATA);
+          } else if (MachO) {
+            DataRefImpl DRI = Section.getRawDataRefImpl();
+            uint32_t Flags = MachO->is64Bit() ? MachO->getSection64(DRI).flags
+                                              : MachO->getSection(DRI).flags;
+            bool IsDebug =
+                (Flags & MachO::S_ATTR_DEBUG) != 0 || Section.isDebugSection();
+            if (!IsDebug) {
+              uint8_t SectionType =
+                  static_cast<uint8_t>(Flags & MachO::SECTION_TYPE);
+              IsAlloc = true;
+              IsExec = (Flags & (MachO::S_ATTR_PURE_INSTRUCTIONS |
+                                 MachO::S_ATTR_SOME_INSTRUCTIONS)) != 0;
+              IsNoBits = MachO::isVirtualSection(SectionType);
+              if (IsMachOObject) {
+                StringRef SegName = MachO->getSectionFinalSegmentName(DRI);
+                IsWrite = SegName != "__TEXT" && SegName != "__DATA_CONST";
+              } else {
+                IsWrite = (SegProps.InitProt & MachO::VM_PROT_WRITE) != 0 &&
+                          (SegProps.Flags & MachO::SG_READ_ONLY) == 0;
+              }
+            }
+          } else {
+            bool IsDebug = Section.isDebugSection();
+            IsExec = !IsDebug && Section.isText();
+            IsNoBits = !IsDebug && Section.isBSS();
+            bool IsData = !IsDebug && Section.isData();
+            IsWrite = IsData || IsNoBits;
+            IsAlloc = IsExec || IsData || IsNoBits;
+          }
+
+          JOS->object([&] {
+            JOS->attribute("address", Section.getAddress());
+            JOS->attribute("alloc", IsAlloc);
+            JOS->attribute("exec", IsExec);
+            emitStringAttribute("name", *NameOrErr);
+            JOS->attribute("nobits", IsNoBits);
+            JOS->attribute("size", Section.getSize());
+            JOS->attribute("write", IsWrite);
+          });
+        }
+      });
+    });
+  }
+
+  void finish() override {
+    if (!JOS) {
+      if (HadError)
+        return;
+      ensureStarted();
+    }
+    JOS->arrayEnd();
+    JOS->attributeEnd();
+    JOS->objectEnd();
+    JOS.reset();
+    OS << '\n';
+  }
+};
 } // namespace
 
-static std::unique_ptr<SizePrinter> createSizePrinter(OutputFormatTy Format,
-                                                      raw_ostream &OS) {
+static std::unique_ptr<SizePrinter>
+createSizePrinter(OutputFormatTy Format, bool PrettyPrint, raw_ostream &OS) {
   switch (Format) {
   case berkeley:
     return std::make_unique<BerkeleySizePrinter>(OS);
@@ -726,6 +934,8 @@ static std::unique_ptr<SizePrinter> createSizePrinter(OutputFormatTy Format,
     return std::make_unique<SysVSizePrinter>(OS);
   case darwin:
     return std::make_unique<DarwinSizePrinter>(OS);
+  case OutputFormatTy::json:
+    return std::make_unique<JsonSizePrinter>(OS, PrettyPrint);
   }
   llvm_unreachable("Unknown output format");
 }
@@ -920,6 +1130,7 @@ int llvm_size_main(int argc, char **argv, const llvm::ToolContext &) {
   DarwinLongFormat = Args.hasArg(OPT_l);
   ExcludePageZero = Args.hasArg(OPT_exclude_pagezero);
   TotalSizes = Args.hasArg(OPT_totals);
+  bool PrettyPrint = Args.hasArg(OPT_pretty_print);
 
   OutputFormatTy OutputFormat = berkeley;
   StringRef V = Args.getLastArgValue(OPT_format_EQ, "berkeley");
@@ -929,11 +1140,13 @@ int llvm_size_main(int argc, char **argv, const llvm::ToolContext &) {
     OutputFormat = darwin;
   else if (V == "gnu")
     OutputFormat = gnu;
+  else if (V == "json")
+    OutputFormat = OutputFormatTy::json;
   else if (V == "sysv")
     OutputFormat = sysv;
   else
-    error(
-        "--format value should be one of: 'berkeley', 'darwin', 'gnu', 'sysv'");
+    error("--format value should be one of: 'berkeley', 'darwin', 'gnu', "
+          "'json', 'sysv'");
   V = Args.getLastArgValue(OPT_radix_EQ, "10");
   if (V == "8")
     Radix = RadixTy::octal;
@@ -966,7 +1179,7 @@ int llvm_size_main(int argc, char **argv, const llvm::ToolContext &) {
 
   MoreThanOneFile = InputFilenames.size() > 1;
   std::unique_ptr<SizePrinter> Printer =
-      createSizePrinter(OutputFormat, outs());
+      createSizePrinter(OutputFormat, PrettyPrint, outs());
   for (StringRef File : InputFilenames)
     printFileSectionSizes(File, *Printer);
   Printer->finish();

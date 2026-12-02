@@ -1,14 +1,16 @@
 ## Check that with the common switch common symbols are added to bss (Berkeley
-## and GNU output) or shown as *COM* (sysv output). Otherwise their size is
-## ignored.
+## and GNU output), shown as *COM* (sysv output), or emitted in a commons field
+## (json output). Otherwise their size is ignored.
 
 # RUN: yaml2obj %s -o %t.o
 # RUN: llvm-size -A --common %t.o | FileCheck --check-prefix=SYSV %s
 # RUN: llvm-size -B --common %t.o | FileCheck --check-prefix=BSD %s
 # RUN: llvm-size -G --common %t.o | FileCheck --check-prefix=GNU %s
+# RUN: llvm-size --format=json --common %t.o | FileCheck --check-prefix=JSON %s
 # RUN: llvm-size -A %t.o | FileCheck --check-prefix=SYSVNOCOMM %s
 # RUN: llvm-size -B %t.o | FileCheck --check-prefix=BSDNOCOMM %s
 # RUN: llvm-size -G %t.o | FileCheck --check-prefix=GNUNOCOMM %s
+# RUN: llvm-size --format=json %t.o | FileCheck --check-prefix=JSONNOCOMM --implicit-check-not='"commons"' %s
 
 # SYSV:      {{.*}}.o  :
 # SYSV-NEXT: section     size   addr
@@ -32,6 +34,9 @@
 
 # GNUNOCOMM:           text       data        bss      total filename
 # GNUNOCOMM-NEXT:         0          0          0          0 {{.*}}.o
+
+# JSON:      "commons":8,"file":"{{.*}}.o","sections":[
+# JSONNOCOMM: "file":"{{.*}}.o","sections":[
 
 --- !ELF
 FileHeader:
