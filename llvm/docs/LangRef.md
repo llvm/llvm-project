@@ -1320,11 +1320,17 @@ that affect how values are passed to/from functions, like `zeroext`,
 additional optimization guarantees, like `noalias`, `nonnull` and
 `dereferenceable`.
 
-ABI attributes must be specified *both* at the function declaration/definition
-and call-site, otherwise the behavior may be undefined. ABI attributes cannot
-be safely dropped. Optimization attributes do not have to match between
-call-site and function: The intersection of their implied semantics applies.
-Optimization attributes can also be freely dropped.
+Optimization attributes do not have to match between call-site and function:
+The intersection of their implied semantics applies. Optimization attributes
+can also be freely dropped.
+
+ABI attributes should match between the function declaration/definition and the
+call-site, and generally cannot be safely dropped. Similar to a mismatch
+in function types, a mismatch in ABI attributes between caller and callee will
+often result in undefined behavior, but can be well-defined if the effective
+ABI after lowering is compatible. As this depends on target-specific lowering
+details that may change, the use of matching function types and ABI attributes
+is recommended.
 
 If an integer argument to a function is not marked signext/zeroext/noext, the
 kind of extension used is target-specific. Some targets depend for
@@ -1333,15 +1339,18 @@ correctness on the kind of extension to be explicitly specified.
 Currently, only the following parameter attributes are defined:
 
 `zeroext`
-:   This indicates to the code generator that the parameter or return
-    value should be zero-extended to the extent required by the target's
-    ABI by the caller (for a parameter) or the callee (for a return value).
+:   On a call-site argument or function return value, this indicates to the
+    code generator that the value should be zero-extended to the extent
+    required by the target's ABI. On a function argument or call-site return
+    value it indicates that the value is assumed to be zero-extended to that
+    extent, otherwise the behavior is undefined.
 
 `signext`
-:   This indicates to the code generator that the parameter or return
-    value should be sign-extended to the extent required by the target's
-    ABI (which is usually 32-bits) by the caller (for a parameter) or
-    the callee (for a return value).
+:   On a call-site argument or function return value, this indicates to the
+    code generator that the value should be sign-extended to the extent
+    required by the target's ABI. On a function argument or call-site return
+    value it indicates that the value is assumed to be sign-extended to that
+    extent, otherwise the behavior is undefined.
 
 `noext`
 :   This indicates to the code generator that the parameter or return
@@ -1556,7 +1565,9 @@ Currently, only the following parameter attributes are defined:
 
     Additionally, it is possible to specify that some components are only
     captured in certain locations. Currently only the return value (`ret`)
-    and other (default) locations are supported.
+    and other (default) locations are supported. Components that are captured
+    only through the return value require the function's return type to be a
+    pointer.
 
     The {ref}`pointer capture section <pointercapture>` discusses these semantics
     in more detail.
@@ -2138,7 +2149,9 @@ define void @f() "no-sse" { ... }
       will match that of the `allocptr` argument and the `allocptr`
       argument is invalidated, even if the function returns the same address.
     * "free": the function frees the block of memory specified by `allocptr`.
-      Functions marked as "free" `allockind` must return void.
+      Functions marked as "free" `allockind` must return void or an integer.
+      When it returns an integer, calling the function on the pointer returned
+      by an "alloc" `allockind` call of the matching `alloc-family` must return 0.
     * "uninitialized": Any newly-allocated memory (either a new block from
       a "alloc" function or the enlarged capacity from a "realloc" function)
       will be uninitialized.
@@ -2419,6 +2432,12 @@ define void @f() "no-sse" { ... }
     divergence even if its inputs are uniform. A call with no further information
     would normally be considered a source of divergence; setting this attribute
     on a function means that a call to it is not a source of divergence.
+
+`alwaysuniform`
+:   Setting this attribute on a function means that a call to it always returns
+    a {ref}`uniform <convergence-uniformity>` result regardless of the uniformity
+    of the inputs.  If a call to a function with this attribute returns a value
+    that is not uniform, the behavior is undefined.
 
 `noduplicate`
 :   This attribute indicates that calls to the function cannot be
@@ -2765,8 +2784,9 @@ fn -> other_fn -> other_fn ; fn is norecurse
 `"oracle-function"`
 :   This attribute indicates that the function is an oracle function of
     '`llvm.speculative.load`'. A function with this attribute must have local
-    linkage, and it may only be used as the oracle argument of
-    '`llvm.speculative.load`' calls.
+    linkage, be non-variadic, return `i64`, be `nounwind`, `nosync`,
+    `willreturn`, and have at most `memory(argmem: read)`. It may only be used
+    as the oracle argument of '`llvm.speculative.load`' calls.
 
 `speculative_load_hardening`
 :   This attribute indicates that
@@ -6161,6 +6181,7 @@ AMDGPU:
 - `C`: A 32-bit unsigned integer constant or an integer inline constant in the range from -16 to 64.
 - `DA`: A 64-bit constant that can be split into two "A" constants.
 - `DB`: A 64-bit constant that can be split into two "B" constants.
+- `RF`: A flat memory address operand, for use with `flat_*` instructions.
 
 All ARM modes:
 
@@ -8281,6 +8302,24 @@ node has a single operand containing the name string:
 !1 = !{!"llvm.loop.vectorize.disable"}
 ```
 
+When `llvm.loop.vectorize.enable` is present, the Loop Vectorizer is also
+permitted to apply floating-point transforms that may change the computed
+result by default (equivalent to the behaviour of
+`#pragma clang loop vectorize(enable)`). This default can be overridden
+per-loop using `llvm.loop.vectorize.fp_unsafe.enable` /
+`llvm.loop.vectorize.fp_unsafe.disable` (see below).
+
+#### '`llvm.loop.vectorize.fp_unsafe.enable`' and '`llvm.loop.vectorize.fp_unsafe.disable`' Metadata
+
+This metadata gives the Loop Vectorizer an explicit per-loop instruction about
+whether floating-point transforms that may change the computed result are
+permitted. Each node has a single operand containing the name string:
+
+```llvm
+!0 = !{!"llvm.loop.vectorize.fp_unsafe.enable"}   ; allowed
+!1 = !{!"llvm.loop.vectorize.fp_unsafe.disable"}  ; suppressed
+```
+
 #### '`llvm.loop.vectorize.predicate.enable`' and '`llvm.loop.vectorize.predicate.disable`' Metadata
 
 This metadata selectively enables or disables creating predicated instructions
@@ -9410,6 +9449,23 @@ call void @foo(), !inline_history !0
 !0 = !{ptr @bar, null, ptr @baz}
 ```
 
+### '`call_target`' Matadata
+The `call_target` metadata may be attached to a call instruction. It
+identifies expected type information of indirect calls by providing
+a sample function. For virtual calls in object oriented languages, this
+is expected to be the member function in the base class.
+
+This is intended to be used by debuggers to detect when the current
+call matches the frame function.
+
+```llvm
+%0 = load ptr, ptr %virtualfunction, align 8, !dbg !47
+call void %0(ptr noundef nonnull align 8 dereferenceable(8) %obj), !call_target !0
+
+!0 = !DISubprogram(name: "foo", linkageName: "_ZN5CBase2f00Ev", virtualIndex: 0, 
+flags: DIFlagPrototyped, spFlags: DISPFlagVirtual, ...)
+```
+
 #### '`elf_section_properties`' Metadata
 
 The '`elf_section_properties`' metadata is attached to a function or
@@ -9643,40 +9699,38 @@ Some important flag interactions:
 -  A module with `Objective-C Garbage Collection` set to 0 cannot be
    merged with a module with `Objective-C GC Only` set to 6.
 
-### C type width Module Flags Metadata
+### wchar_t Type Size Module Flags Metadata
 
-The ARM backend emits a section into each generated object file describing the
-options that it was compiled with (in a compiler-independent way) to prevent
-linking incompatible objects, and to allow automatic library selection. Some
-of these options are not visible at the IR level, namely wchar_t width and enum
-width.
+The `wchar_size` module flag records the size of `wchar_t` in bytes. Its value
+is a positive integer. The size of `wchar_t` is a property of the target's C
+ABI and is not implied by the widths available in the IR, so it is recorded
+explicitly.
 
-To pass this information to the backend, these options are encoded in module
-flags metadata, using the following key-value pairs:
+When the flag is absent, the target's default `wchar_t` size is used.
 
-```{list-table}
-:header-rows: 1
-:widths: 30 70
-* - Key
-  - Value
+For example, the following metadata section specifies a 4-byte `wchar_t`:
 
-* - short_wchar
-  - * 0 --- sizeof(wchar_t) == 4
-    * 1 --- sizeof(wchar_t) == 2
-
-* - short_enum
-  - * 0 --- Enums are at least as large as an `int`.
-    * 1 --- Enums are stored in the smallest integer type which can
-      represent all of its values.
+```llvm
+!llvm.module.flags = !{!0}
+!0 = !{i32 1, !"wchar_size", i32 4}
 ```
 
-For example, the following metadata section specifies that the module was
-compiled with a `wchar_t` width of 4 bytes, and the underlying type of an
-enum is the smallest type which can represent all of its values:
-```
-!llvm.module.flags = !{!0, !1}
-!0 = !{i32 1, !"short_wchar", i32 1}
-!1 = !{i32 1, !"short_enum", i32 0}
+### Minimum Enum Size Module Flags Metadata
+
+The `min_enum_size` module flag records the minimum size of an enumeration type
+in bytes. Its value is an integer: a value of 1 indicates that enums are stored
+in the smallest integer type which can represent all of their values, and a
+value of 4 indicates that enums are at least as wide as `int`.
+
+The ARM backend reads this flag to emit the `Tag_ABI_enum_size` build attribute,
+which records the enum size the module was compiled with and prevents linking
+incompatible objects. The attribute is not emitted when the flag is absent.
+
+For example, the following metadata section specifies short enums:
+
+```llvm
+!llvm.module.flags = !{!0}
+!0 = !{i32 1, !"min_enum_size", i32 1}
 ```
 
 ### Float ABI Module Flags Metadata
@@ -11736,7 +11790,7 @@ value if it shifts out any bits that disagree with the resultant sign bit.
 <result> = shl i32 4, %var   ; yields i32: 4 << %var
 <result> = shl i32 4, 2      ; yields i32: 16
 <result> = shl i32 1, 10     ; yields i32: 1024
-<result> = shl i32 1, 32     ; undefined
+<result> = shl i32 1, 32     ; yields i32: poison
 <result> = shl <2 x i32> < i32 1, i32 1>, < i32 1, i32 2>   ; yields: result=<2 x i32> < i32 2, i32 4>
 ```
 
@@ -11781,7 +11835,7 @@ a poison value if any of the bits shifted out are non-zero.
 <result> = lshr i32 4, 2   ; yields i32:result = 1
 <result> = lshr i8  4, 3   ; yields i8:result = 0
 <result> = lshr i8 -2, 1   ; yields i8:result = 0x7F
-<result> = lshr i32 1, 32  ; undefined
+<result> = lshr i32 1, 32  ; yields i32:result = poison
 <result> = lshr <2 x i32> < i32 -2, i32 4>, < i32 1, i32 2>   ; yields: result=<2 x i32> < i32 0x7FFFFFFF, i32 1>
 ```
 
@@ -11826,7 +11880,7 @@ a poison value if any of the bits shifted out are non-zero.
 <result> = ashr i32 4, 2   ; yields i32:result = 1
 <result> = ashr i8  4, 3   ; yields i8:result = 0
 <result> = ashr i8 -2, 1   ; yields i8:result = -1
-<result> = ashr i32 1, 32  ; undefined
+<result> = ashr i32 1, 32  ; yields i32:result = poison
 <result> = ashr <2 x i32> < i32 -2, i32 4>, < i32 1, i32 3>   ; yields: result=<2 x i32> < i32 -1, i32 0>
 ```
 
@@ -20952,9 +21006,10 @@ The '`llvm.vector.reduce.fmaximum.*`' intrinsics do a floating-point
 `MAX` reduction of a vector, returning the result as a scalar. The return type
 matches the element-type of the vector input.
 
-This instruction has the same comparison semantics as the '`llvm.maximum.*`'
-intrinsic. That is, this intrinsic propagates NaNs and +0.0 is considered
-greater than -0.0. If any element of the vector is a NaN, the result is NaN.
+This instruction has the same comparison and `nsz` semantics as the
+'`llvm.maximum.*`' intrinsic. That is, this intrinsic propagates NaNs and +0.0
+is considered greater than -0.0. If any element of the vector is a NaN, the
+result is NaN.
 
 ##### Arguments:
 The argument to this intrinsic must be a vector of floating-point values.
@@ -20977,9 +21032,10 @@ The '`llvm.vector.reduce.fminimum.*`' intrinsics do a floating-point
 `MIN` reduction of a vector, returning the result as a scalar. The return type
 matches the element-type of the vector input.
 
-This instruction has the same comparison semantics as the '`llvm.minimum.*`'
-intrinsic. That is, this intrinsic propagates NaNs and -0.0 is considered less
-than +0.0. If any element of the vector is a NaN, the result is NaN.
+This instruction has the same comparison and `nsz` semantics as the
+'`llvm.minimum.*`' intrinsic. That is, this intrinsic propagates NaNs and -0.0
+is considered less than +0.0. If any element of the vector is a NaN, the result
+is NaN.
 
 ##### Arguments:
 The argument to this intrinsic must be a vector of floating-point values.
