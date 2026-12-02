@@ -7,21 +7,21 @@
 !===----------------------------------------------------------------------===!
 
 ! RUN: %flang_fc1 -emit-llvm -O0 %s -o - \
-! RUN:   | FileCheck %s --check-prefixes=CHECK,INT-INLINE,FP-INLINE
+! RUN:   | FileCheck %s --check-prefixes=CHECK,FP-INLINE
 ! RUN: %flang_fc1 -emit-llvm -O1 %s -o - \
-! RUN:   | FileCheck %s --check-prefixes=CHECK,INT-INLINE,FP-INLINE
+! RUN:   | FileCheck %s --check-prefixes=CHECK,FP-INLINE
 ! RUN: %flang_fc1 -emit-llvm -O2 %s -o - \
-! RUN:   | FileCheck %s --check-prefixes=CHECK,INT-INLINE,FP-INLINE
+! RUN:   | FileCheck %s --check-prefixes=CHECK,FP-INLINE
 ! RUN: %flang_fc1 -emit-llvm -O3 %s -o - \
-! RUN:   | FileCheck %s --check-prefixes=CHECK,INT-INLINE,FP-INLINE
+! RUN:   | FileCheck %s --check-prefixes=CHECK,FP-INLINE
 ! RUN: %flang_fc1 -emit-llvm -O0 -fcompensated-sum %s -o - \
-! RUN:   | FileCheck %s --check-prefixes=CHECK,INT-INLINE,FP-RUNTIME
+! RUN:   | FileCheck %s --check-prefixes=CHECK,FP-RUNTIME
 ! RUN: %flang_fc1 -emit-llvm -O1 -fcompensated-sum %s -o - \
-! RUN:   | FileCheck %s --check-prefixes=CHECK,INT-INLINE,FP-RUNTIME
+! RUN:   | FileCheck %s --check-prefixes=CHECK,FP-RUNTIME
 ! RUN: %flang_fc1 -emit-llvm -O2 -fcompensated-sum %s -o - \
-! RUN:   | FileCheck %s --check-prefixes=CHECK,INT-INLINE,FP-RUNTIME
+! RUN:   | FileCheck %s --check-prefixes=CHECK,FP-RUNTIME
 ! RUN: %flang_fc1 -emit-llvm -O3 -fcompensated-sum %s -o - \
-! RUN:   | FileCheck %s --check-prefixes=CHECK,INT-INLINE,FP-RUNTIME
+! RUN:   | FileCheck %s --check-prefixes=CHECK,FP-RUNTIME
 
 integer function sum_integer(x)
   integer, intent(in) :: x(10)
@@ -29,9 +29,9 @@ integer function sum_integer(x)
 end function
 
 ! CHECK-LABEL: define {{.*}}@sum_integer_(
-! INT-INLINE-NOT: @_FortranASumInteger4(
-! INT-INLINE: add {{.*}}i32
-! INT-INLINE-NOT: @_FortranASumInteger4(
+! CHECK-NOT: @_FortranASumInteger4(
+! CHECK: add {{.*}}i32
+! CHECK-NOT: @_FortranASumInteger4(
 ! CHECK: ret i32
 
 real function sum_real(x)
