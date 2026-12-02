@@ -694,9 +694,11 @@ Expected<SmallString<0>> BenchmarkRunner::assembleSnippet(
 }
 
 Expected<BenchmarkRunner::RunnableConfiguration>
-BenchmarkRunner::getRunnableConfiguration(
-    const BenchmarkCode &BC, unsigned MinInstructions, unsigned LoopBodySize,
-    const SnippetRepetitor &Repetitor, bool WarmCaches) const {
+BenchmarkRunner::getRunnableConfiguration(const BenchmarkCode &BC,
+                                          unsigned MinInstructions,
+                                          unsigned LoopBodySize,
+                                          const SnippetRepetitor &Repetitor,
+                                          bool WarmCaches) const {
   RunnableConfiguration RC;
 
   Benchmark &BenchmarkResult = RC.BenchmarkResult;
@@ -735,10 +737,9 @@ BenchmarkRunner::getRunnableConfiguration(
   // MinInstructions instructions.
   if (BenchmarkPhaseSelector >
       BenchmarkPhaseSelectorE::PrepareAndAssembleSnippet) {
-    auto Snippet = assembleSnippet(BC, Repetitor,
-                                   BenchmarkResult.MinInstructions,
-                                   LoopBodySize, GenerateMemoryInstructions,
-                                   WarmCaches);
+    auto Snippet =
+        assembleSnippet(BC, Repetitor, BenchmarkResult.MinInstructions,
+                        LoopBodySize, GenerateMemoryInstructions, WarmCaches);
     if (Error E = Snippet.takeError())
       return std::move(E);
     RC.ObjectFile = getObjectFromBuffer(*Snippet);

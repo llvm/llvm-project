@@ -506,7 +506,8 @@ void benchmarkMain(const cl::LibraryOptionsContext &LibraryOptions) {
     ExitWithError("Dummy perf counters are not supported in the subprocess "
                   "execution mode.");
 
-  if (WarmCaches && ExecutionMode != BenchmarkRunner::ExecutionModeE::SubProcess)
+  if (WarmCaches &&
+      ExecutionMode != BenchmarkRunner::ExecutionModeE::SubProcess)
     ExitWithError(
         "--warm-caches is only supported in the subprocess execution mode.");
 
