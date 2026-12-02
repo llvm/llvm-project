@@ -1229,6 +1229,10 @@ constexpr EnumStringDef<unsigned, 1> AMDGPUSymbolTypesDefs[] = {
     {{"AMDGPU_HSA_KERNEL"}, ELF::STT_AMDGPU_HSA_KERNEL}};
 constexpr auto AMDGPUSymbolTypes = BUILD_ENUM_STRINGS(AMDGPUSymbolTypesDefs);
 
+constexpr EnumStringDef<unsigned, 2> SPARCSymbolTypesDefs[] = {
+    {{"Register", "REGISTER"}, ELF::STT_SPARC_REGISTER}};
+constexpr auto SPARCSymbolTypes = BUILD_ENUM_STRINGS(SPARCSymbolTypesDefs);
+
 static const char *getGroupType(uint32_t Flag) {
   if (Flag & ELF::GRP_COMDAT)
     return "COMDAT";
@@ -1508,6 +1512,17 @@ constexpr EnumStringDef<unsigned, 2> ElfHeaderMipsFlagsDefs[] = {
     ENUM_ENT(EF_MIPS_ARCH_64R6, "mips64r6"),
 };
 constexpr auto ElfHeaderMipsFlags = BUILD_ENUM_STRINGS(ElfHeaderMipsFlagsDefs);
+
+constexpr EnumStringDef<unsigned, 2> ElfHeaderNanoMipsFlagsDefs[] = {
+    ENUM_ENT(EF_NANOMIPS_LINKRELAX, "relaxable"),
+    ENUM_ENT(EF_NANOMIPS_PIC, "pic"),
+    ENUM_ENT(EF_NANOMIPS_32BITMODE, "32bitmode"),
+    ENUM_ENT(EF_NANOMIPS_PID, "pid"),
+    ENUM_ENT(EF_NANOMIPS_PCREL, "PC-relative"),
+    ENUM_ENT(EF_NANOMIPS_ABI_P32, "p32"),
+};
+constexpr auto ElfHeaderNanoMipsFlags =
+    BUILD_ENUM_STRINGS(ElfHeaderNanoMipsFlagsDefs);
 
 #define X(NUM, ENUM, NAME) ENUM_ENT(ENUM, NAME),
 #define AMDGPU_MACH_ENUM_ENTS                                                  \
@@ -3691,6 +3706,9 @@ template <class ELFT> void GNUELFDumper<ELFT>::printFileHeaders() {
       }
     } break;
     }
+  } else if (e.e_machine == EM_NANOMIPS) {
+    ElfFlags = printFlags(e.e_flags, EnumStrings(ElfHeaderNanoMipsFlags),
+                          unsigned(EF_NANOMIPS_ABI));
   }
   Str = "0x" + utohexstr(e.e_flags, /*LowerCase=*/true);
   if (!ElfFlags.empty())
@@ -4291,6 +4309,9 @@ void GNUELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
   if (this->Obj.getHeader().e_machine == ELF::EM_AMDGPU &&
       SymbolType >= ELF::STT_LOOS && SymbolType < ELF::STT_HIOS)
     Fields[3].Str = EnumStrings(AMDGPUSymbolTypes).toStringOrHex(SymbolType, 1);
+  else if (this->Obj.getHeader().e_machine == ELF::EM_SPARCV9 &&
+           SymbolType == ELF::STT_SPARC_REGISTER)
+    Fields[3].Str = EnumStrings(SPARCSymbolTypes).toStringOrHex(SymbolType, 1);
   else
     Fields[3].Str = getElfSymbolTypes().toStringOrHex(SymbolType, 1);
 
@@ -7608,6 +7629,9 @@ template <class ELFT> void LLVMELFDumper<ELFT>::printFileHeaders() {
     else if (E.e_machine == EM_CUDA)
       W.printFlags("Flags", E.e_flags, EnumStrings(ElfHeaderNVPTXFlags),
                    unsigned(ELF::EF_CUDA_SM));
+    else if (E.e_machine == EM_NANOMIPS)
+      W.printFlags("Flags", E.e_flags, EnumStrings(ElfHeaderNanoMipsFlags),
+                   unsigned(EF_NANOMIPS_ABI));
     else
       W.printFlags("Flags", E.e_flags);
     W.printNumber("HeaderSize", E.e_ehsize);
@@ -7890,6 +7914,9 @@ void LLVMELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
   if (this->Obj.getHeader().e_machine == ELF::EM_AMDGPU &&
       SymbolType >= ELF::STT_LOOS && SymbolType < ELF::STT_HIOS)
     W.printEnum("Type", SymbolType, EnumStrings(AMDGPUSymbolTypes));
+  else if (this->Obj.getHeader().e_machine == ELF::EM_SPARCV9 &&
+           SymbolType == ELF::STT_SPARC_REGISTER)
+    W.printEnum("Type", SymbolType, EnumStrings(SPARCSymbolTypes));
   else
     W.printEnum("Type", SymbolType, getElfSymbolTypes());
   if (Symbol.st_other == 0)
