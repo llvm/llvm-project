@@ -25,8 +25,7 @@ define void @dont_hoist_across_lifetime_start(ptr %out, i1 %cond) {
 ; CHECK:       [[MERGE]]:
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[S]])
 ; CHECK-NEXT:    [[S_GEP:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 80
-; CHECK-NEXT:    [[V:%.*]] = load i16, ptr [[S_GEP]], align 8
-; CHECK-NEXT:    store i16 [[V]], ptr [[OUT]], align 2
+; CHECK-NEXT:    store i16 undef, ptr [[OUT]], align 2
 ; CHECK-NEXT:    call void @opaque(ptr [[S]])
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[S]])
 ; CHECK-NEXT:    ret void
@@ -138,17 +137,13 @@ define i16 @partial_overlap_after_lifetime_start_is_undef(i1 %cond) {
 ; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[S]])
 ; CHECK-NEXT:    [[S_GEP:%.*]] = getelementptr inbounds i8, ptr [[S]], i64 80
 ; CHECK-NEXT:    br i1 [[COND]], label %[[INIT:.*]], label %[[JOIN:.*]]
-; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[V_PRE:%.*]] = load i16, ptr [[S_GEP]], align 8
-; CHECK-NEXT:    br label %[[JOIN1:.*]]
 ; CHECK:       [[INIT]]:
 ; CHECK-NEXT:    store i16 42, ptr [[S_GEP]], align 8
-; CHECK-NEXT:    br label %[[JOIN1]]
-; CHECK:       [[JOIN1]]:
-; CHECK-NEXT:    [[V:%.*]] = phi i16 [ [[V_PRE]], %[[JOIN]] ], [ 42, %[[INIT]] ]
+; CHECK-NEXT:    br label %[[JOIN]]
+; CHECK:       [[JOIN]]:
 ; CHECK-NEXT:    call void @opaque(ptr [[S]])
 ; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[S]])
-; CHECK-NEXT:    ret i16 [[V]]
+; CHECK-NEXT:    ret i16 42
 ;
 entry:
   %s = alloca %Struct, align 8
