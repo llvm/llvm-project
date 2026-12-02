@@ -1858,13 +1858,6 @@ void ComplexDeinterleavingGraph::identifyReductionNodes() {
     if (Processed[i] || Real->getNumOperands() < 2)
       continue;
 
-    // processReductionSingle is only correct for a complex dot product feeding
-    // an add reduction.
-    // TODO: Support dot products whose result is used as a vector instead.
-    if (!match(ReductionInfo[Real].second,
-               m_Intrinsic<Intrinsic::vector_reduce_add>(m_Specific(Real))))
-      continue;
-
     RealPHI = ReductionInfo[Real].first;
     ImagPHI = nullptr;
     PHIsFound = false;
@@ -2427,8 +2420,9 @@ Value *ComplexDeinterleavingGraph::replaceNode(IRBuilderBase &Builder,
 
 void ComplexDeinterleavingGraph::processReductionSingle(
     Value *OperationReplacement, CompositeNode *Node) {
-  // All lanes are add-reduced below, so the operand must accumulate into the
-  // new PHI and produce a partial sum in every lane, which only CDot does.
+  // All lanes are add-reduced or partially reduced below, so the operand must
+  // accumulate into the new PHI and produce a partial sum in every lane, which
+  // only CDot does.
   assert(Node->Operands[0]->Operation == ComplexDeinterleavingOperation::CDot &&
          "Single reductions are only supported for complex dot products");
   auto *Real = cast<Instruction>(Node->Vals[0].Real);
@@ -2457,8 +2451,26 @@ void ComplexDeinterleavingGraph::processReductionSingle(
   auto *FinalReduction = ReductionInfo[Real].second;
   Builder.SetInsertPoint(&*FinalReduction->getParent()->getFirstInsertionPt());
 
-  auto *AddReduce = Builder.CreateAddReduce(OperationReplacement);
-  FinalReduction->replaceAllUsesWith(AddReduce);
+  // The new accumulator has twice as many lanes as the old one, and only the
+  // sum of all of its lanes is the same as that of the old one.
+  if (match(FinalReduction,
+            m_Intrinsic<Intrinsic::vector_reduce_add>(m_Specific(Real)))) {
+    auto *AddReduce = Builder.CreateAddReduce(OperationReplacement);
+    FinalReduction->replaceAllUsesWith(AddReduce);
+    return;
+  }
+
+  // The old accumulator is the result of llvm.vector.partial.reduce.add, which
+  // does not specify how the input elements are distributed among the result
+  // lanes, so any other final user already observes an unspecified lane
+  // layout. A partial reduction of the new accumulator gives one of the layouts
+  // allowed for the old accumulator and can be used in place of it.
+  assert(match(Real, m_Intrinsic<Intrinsic::vector_partial_reduce_add>()) &&
+         "Single reduction must be the result of a partial reduction");
+  auto *Acc = Builder.CreateIntrinsic(
+      VTy, Intrinsic::vector_partial_reduce_add,
+      {Constant::getNullValue(VTy), OperationReplacement});
+  FinalReduction->replaceUsesOfWith(Real, Acc);
 }
 
 void ComplexDeinterleavingGraph::processReductionOperation(
@@ -2525,7 +2537,9 @@ void ComplexDeinterleavingGraph::replaceNodes() {
       auto *RootInst = cast<Instruction>(RootNode->Vals[0].Real);
       auto &Info = ReductionInfo[RootInst];
       Info.first->removeIncomingValue(BackEdge);
-      DeadInstrRoots.push_back(Info.second);
+      // The final reduction is dead if it has been replaced. Otherwise only the
+      // old reduction operation is.
+      DeadInstrRoots.push_back(RootInst->use_empty() ? RootInst : Info.second);
     } else {
       assert(R && "Unable to find replacement for RootInstruction");
       DeadInstrRoots.push_back(RootInstruction);
