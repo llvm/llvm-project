@@ -40,6 +40,14 @@ void __tsan_go_atomic128_store(void* thr, void* cpc, void* pc, char* a);
 void __tsan_go_atomic128_compare_exchange(void* thr, void* cpc, void* pc,
                                           char* a);
 #endif
+void __tsan_go_atomic32_fetch_max(void* thr, void* cpc, void* pc, char* a);
+void __tsan_go_atomic64_fetch_max(void* thr, void* cpc, void* pc, char* a);
+void __tsan_go_atomic32_fetch_min(void* thr, void* cpc, void* pc, char* a);
+void __tsan_go_atomic64_fetch_min(void* thr, void* cpc, void* pc, char* a);
+void __tsan_go_atomic32_fetch_umax(void* thr, void* cpc, void* pc, char* a);
+void __tsan_go_atomic64_fetch_umax(void* thr, void* cpc, void* pc, char* a);
+void __tsan_go_atomic32_fetch_umin(void* thr, void* cpc, void* pc, char* a);
+void __tsan_go_atomic64_fetch_umin(void* thr, void* cpc, void* pc, char* a);
 
 void *current_proc;
 
@@ -62,6 +70,31 @@ char *buf0;
 
 void foobar() {}
 void barfoo() {}
+
+typedef void (*go_atomic_fn)(void* thr, void* cpc, void* pc, char* a);
+
+// Calls a Go max/min atomic operation on addr, which holds initial, and checks
+// the old value it returns and the new value it stores.
+int check_minmax(void* thr, char* addr, go_atomic_fn fn, int is64,
+                 long long initial, long long operand, long long expected) {
+  __attribute__((aligned(8))) char a[24];
+  long long old, current;
+  *(void**)a = addr;
+  if (is64) {
+    *(long long*)addr = initial;
+    *(long long*)(a + 8) = operand;
+    fn(thr, (char*)&barfoo + 1, (char*)&barfoo + 1, a);
+    old = *(long long*)(a + 16);
+    current = *(long long*)addr;
+  } else {
+    *(int*)addr = (int)initial;
+    *(int*)(a + 8) = (int)operand;
+    fn(thr, (char*)&barfoo + 1, (char*)&barfoo + 1, a);
+    old = *(int*)(a + 16);
+    current = *(int*)addr;
+  }
+  return old == initial && current == expected;
+}
 
 int main(void) {
   void *thr0 = 0;
@@ -136,6 +169,33 @@ int main(void) {
     __tsan_free(buf, 16);
   }
 #endif
+  {
+    // The operands -1 and 1 give different results for the signed and the
+    // unsigned operations.
+    static const struct {
+      go_atomic_fn fn;
+      int is64;
+      long long expected;
+    } minmax[] = {
+        {__tsan_go_atomic32_fetch_max, 0, 1},
+        {__tsan_go_atomic64_fetch_max, 1, 1},
+        {__tsan_go_atomic32_fetch_min, 0, -1},
+        {__tsan_go_atomic64_fetch_min, 1, -1},
+        {__tsan_go_atomic32_fetch_umax, 0, -1},
+        {__tsan_go_atomic64_fetch_umax, 1, -1},
+        {__tsan_go_atomic32_fetch_umin, 0, 1},
+        {__tsan_go_atomic64_fetch_umin, 1, 1},
+    };
+    __tsan_malloc(thr0, (char*)&barfoo + 1, buf, 8);
+    for (unsigned i = 0; i < sizeof(minmax) / sizeof(minmax[0]); i++) {
+      if (!check_minmax(thr0, buf, minmax[i].fn, minmax[i].is64, -1, 1,
+                        minmax[i].expected)) {
+        fprintf(stderr, "max/min atomic operation %u failed\n", i);
+        return 1;
+      }
+    }
+    __tsan_free(buf, 8);
+  }
   __tsan_fini();
   return 0;
 }

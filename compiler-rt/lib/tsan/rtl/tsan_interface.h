@@ -500,6 +500,22 @@ SANITIZER_INTERFACE_ATTRIBUTE
 void __tsan_go_atomic128_compare_exchange(ThreadState* thr, uptr cpc, uptr pc,
                                           u8* a);
 #endif
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic32_fetch_max(ThreadState* thr, uptr cpc, uptr pc, u8* a);
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic64_fetch_max(ThreadState* thr, uptr cpc, uptr pc, u8* a);
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic32_fetch_min(ThreadState* thr, uptr cpc, uptr pc, u8* a);
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic64_fetch_min(ThreadState* thr, uptr cpc, uptr pc, u8* a);
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic32_fetch_umax(ThreadState* thr, uptr cpc, uptr pc, u8* a);
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic64_fetch_umax(ThreadState* thr, uptr cpc, uptr pc, u8* a);
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic32_fetch_umin(ThreadState* thr, uptr cpc, uptr pc, u8* a);
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic64_fetch_umin(ThreadState* thr, uptr cpc, uptr pc, u8* a);
 
 }  // extern "C"
 

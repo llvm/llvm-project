@@ -1321,5 +1321,53 @@ void __tsan_go_atomic128_compare_exchange(ThreadState* thr, uptr cpc, uptr pc,
   *(bool*)(a + 40) = (cur == cmp);
 }
 #  endif
+
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic32_fetch_max(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
+  *(a32*)(a + 16) = AtomicGoRet<OpFetchMax>(thr, cpc, pc, mo_acq_rel, *(a32**)a,
+                                            *(a32*)(a + 8));
+}
+
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic64_fetch_max(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
+  *(a64*)(a + 16) = AtomicGoRet<OpFetchMax>(thr, cpc, pc, mo_acq_rel, *(a64**)a,
+                                            *(a64*)(a + 8));
+}
+
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic32_fetch_min(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
+  *(a32*)(a + 16) = AtomicGoRet<OpFetchMin>(thr, cpc, pc, mo_acq_rel, *(a32**)a,
+                                            *(a32*)(a + 8));
+}
+
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic64_fetch_min(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
+  *(a64*)(a + 16) = AtomicGoRet<OpFetchMin>(thr, cpc, pc, mo_acq_rel, *(a64**)a,
+                                            *(a64*)(a + 8));
+}
+
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic32_fetch_umax(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
+  *(a32*)(a + 16) = AtomicGoRet<OpFetchUMax>(thr, cpc, pc, mo_acq_rel,
+                                             *(a32**)a, *(a32*)(a + 8));
+}
+
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic64_fetch_umax(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
+  *(a64*)(a + 16) = AtomicGoRet<OpFetchUMax>(thr, cpc, pc, mo_acq_rel,
+                                             *(a64**)a, *(a64*)(a + 8));
+}
+
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic32_fetch_umin(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
+  *(a32*)(a + 16) = AtomicGoRet<OpFetchUMin>(thr, cpc, pc, mo_acq_rel,
+                                             *(a32**)a, *(a32*)(a + 8));
+}
+
+SANITIZER_INTERFACE_ATTRIBUTE
+void __tsan_go_atomic64_fetch_umin(ThreadState* thr, uptr cpc, uptr pc, u8* a) {
+  *(a64*)(a + 16) = AtomicGoRet<OpFetchUMin>(thr, cpc, pc, mo_acq_rel,
+                                             *(a64**)a, *(a64*)(a + 8));
+}
 }  // extern "C"
 #endif  // #if !SANITIZER_GO
