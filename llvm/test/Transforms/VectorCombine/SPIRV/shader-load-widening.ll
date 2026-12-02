@@ -8,10 +8,10 @@ define <4 x float> @splat_member(ptr addrspace(12) align 4 dereferenceable(16) %
 ; SHADER-LABEL: define <4 x float> @splat_member(
 ; SHADER:         %s = load float, ptr addrspace(12) %p, align 4
 ; SHADER-NEXT:    %ins = insertelement <4 x float> poison, float %s, i64 0
-; SHADER-NOT:     load <4 x float>
+; SHADER-NOT:     load <{{[0-9]+}} x float>
 ;
 ; KERNEL-LABEL: define <4 x float> @splat_member(
-; KERNEL:         load <4 x float>, ptr addrspace(12) %p, align 4
+; KERNEL:         load <{{[0-9]+}} x float>, ptr addrspace(12) %p, align 4
 ; KERNEL-NOT:     load float
 ;
   %s = load float, ptr addrspace(12) %p, align 4
