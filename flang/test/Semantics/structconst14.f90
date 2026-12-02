@@ -35,6 +35,28 @@ module m
     type(t) :: g
     type(t) :: h(2)
   end type
+  type hasarray
+    type(u) :: list(3)
+  end type
+  type deeparray
+    type(y2) :: s
+  end type
+  type haszerosize
+    type(t) :: empty(5:4)
+    type(u) :: full
+  end type
+  type hasnullproc
+    integer :: y = 3
+    procedure(), pointer, nopass :: np => null()
+  end type
+  type z
+    type(hasnullproc) :: k
+  end type
+  type, extends(t) :: ext
+  end type
+  type hasext
+    type(ext) :: m
+  end type
  contains
   subroutine s
     type(u) :: ou
@@ -42,6 +64,12 @@ module m
     type(w) :: ow
     type(x) :: ox
     type(y2) :: oy
+    type(hasarray) :: oa
+    type(deeparray) :: od
+    type(haszerosize) :: oz
+    type(hasnullproc) :: on
+    type(z) :: ozz
+    type(hasext) :: oe
     integer, target :: n
     !WARNING: Default initialization of omitted component 'c' leaves pointer 'c%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
     ou = u()
@@ -51,8 +79,20 @@ module m
     ow = w()
     ox = x() ! ok; p is initialized and a is unallocated
     !WARNING: Default initialization of omitted component 'g' leaves pointer 'g%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
-    !WARNING: Default initialization of omitted component 'h' leaves pointer 'h%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'h' leaves pointer 'q' in each element of 'h' undefined, NULL() assumed [-Wdefault-init-null-pointer]
     oy = y2()
+    !WARNING: Default initialization of omitted component 'list' leaves pointer 'c%q' in each element of 'list' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    oa = hasarray()
+    !WARNING: Default initialization of omitted component 's' leaves pointer 's%g%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 's' leaves pointer 'q' in each element of 's%h' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    od = deeparray()
+    ! A zero-size array has no pointers to leave undefined.
+    !WARNING: Default initialization of omitted component 'full' leaves pointer 'full%c%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    oz = haszerosize()
+    on = hasnullproc() ! ok; np is initialized
+    ozz = z() ! ok; k%np is initialized
+    !WARNING: Default initialization of omitted component 'm' leaves pointer 'm%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    oe = hasext()
     ou = u(c=t(q=n)) ! ok; nothing is omitted
   end
 end

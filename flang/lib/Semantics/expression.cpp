@@ -2196,6 +2196,32 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
   return std::nullopt;
 }
 
+namespace {
+struct NulledPointer {
+  std::string path; // from the omitted component, e.g. "c%q"
+  // When the path goes through an array component, the length of the part of
+  // path that ends with the last one (e.g. 1 for "h%q"); otherwise 0.
+  std::size_t elementOf{0};
+  const Symbol *pointer{nullptr};
+};
+using NulledPointers = std::vector<NulledPointer>;
+} // namespace
+
+// True when a component's constant bounds make it an array of zero size.
+static bool IsZeroSizeComponent(const Symbol &component) {
+  if (const auto *object{
+          component.detailsIf<semantics::ObjectEntityDetails>()}) {
+    for (const semantics::ShapeSpec &spec : object->shape()) {
+      auto lb{evaluate::ToInt64(spec.lbound().GetExplicit())};
+      auto ub{evaluate::ToInt64(spec.ubound().GetExplicit())};
+      if (lb && ub && *ub < *lb) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // Returns the value that default initialization gives to a component that has
 // no corresponding value in a structure constructor (F'2023 7.5.10 p3), if the
 // component has default initialization.  That is either its own initializer
@@ -2206,11 +2232,10 @@ static MaybeExpr ImplicitConvertTo(const Symbol &sym, Expr<SomeType> &&expr,
 // constructor would leave that subcomponent undefined.  A pointer subcomponent
 // without default initialization is left undefined by default initialization;
 // the value makes it NULL() instead, and when nullPointers is not null, that
-// pointer is appended to it with its path from the component (e.g. "c%q").
+// pointer is appended to it with its path from the component (e.g. "c%q"),
+// unless an array component of zero size contains it.
 static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
-    const Symbol &component,
-    std::vector<std::pair<std::string, const Symbol *>> *nullPointers =
-        nullptr) {
+    const Symbol &component, NulledPointers *nullPointers = nullptr) {
   if (const auto *object{
           component.detailsIf<semantics::ObjectEntityDetails>()}) {
     if (object->init()) {
@@ -2222,6 +2247,9 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
           derived &&
           derived->HasDefaultInitialization(
               /*ignoreAllocatable=*/true, /*ignorePointer=*/true)) {
+        if (IsZeroSizeComponent(component)) {
+          nullPointers = nullptr; // no elements, so no pointers to report
+        }
         StructureConstructor value{*derived};
         std::size_t firstNullPointer{nullPointers ? nullPointers->size() : 0};
         for (const Symbol &subcomponent :
@@ -2235,8 +2263,8 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
           } else if (IsAllocatableOrPointer(subcomponent)) {
             value.Add(subcomponent, Expr<SomeType>{NullPointer{}});
             if (nullPointers && IsPointer(subcomponent)) {
-              nullPointers->emplace_back(
-                  subcomponent.name().ToString(), &subcomponent);
+              nullPointers->push_back(NulledPointer{
+                  subcomponent.name().ToString(), 0, &subcomponent});
             }
           } else {
             if (nullPointers) {
@@ -2246,9 +2274,15 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
           }
         }
         if (nullPointers) {
+          std::string prefix{component.name().ToString() + '%'};
           for (auto iter{nullPointers->begin() + firstNullPointer};
               iter != nullPointers->end(); ++iter) {
-            iter->first = component.name().ToString() + '%' + iter->first;
+            if (iter->elementOf > 0) {
+              iter->elementOf += prefix.size();
+            } else if (component.Rank() > 0) {
+              iter->elementOf = component.name().size();
+            }
+            iter->path = prefix + iter->path;
           }
         }
         return AsGenericExpr(
@@ -2257,8 +2291,12 @@ static std::optional<Expr<SomeType>> GetComponentDefaultInitialization(
     }
   } else if (const auto *proc{
                  component.detailsIf<semantics::ProcEntityDetails>()};
-      proc && proc->init() && *proc->init()) {
-    return Expr<SomeType>{ProcedureDesignator{**proc->init()}};
+      proc && proc->init()) {
+    if (*proc->init()) {
+      return Expr<SomeType>{ProcedureDesignator{**proc->init()}};
+    } else { // => NULL()
+      return Expr<SomeType>{NullPointer{}};
+    }
   }
   return std::nullopt;
 }
@@ -2572,15 +2610,24 @@ MaybeExpr ExpressionAnalyzer::CheckStructureConstructor(
   for (const Symbol &symbol : components) {
     if (!symbol.test(Symbol::Flag::ParentComp) &&
         unavailable.find(symbol.name()) == unavailable.cend()) {
-      std::vector<std::pair<std::string, const Symbol *>> nullPointers;
+      NulledPointers nullPointers;
       if (auto init{GetComponentDefaultInitialization(symbol, &nullPointers)}) {
         result.Add(symbol, std::move(*init));
-        for (const auto &[path, pointer] : nullPointers) {
-          AttachDeclaration(
-              Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
-                  "Default initialization of omitted component '%s' leaves pointer '%s' undefined, NULL() assumed"_warn_en_US,
-                  symbol.name(), path),
-              *pointer);
+        for (const NulledPointer &nulled : nullPointers) {
+          if (nulled.elementOf > 0) { // e.g. "h%q" is not a valid designator
+            AttachDeclaration(
+                Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
+                    "Default initialization of omitted component '%s' leaves pointer '%s' in each element of '%s' undefined, NULL() assumed"_warn_en_US,
+                    symbol.name(), nulled.path.substr(nulled.elementOf + 1),
+                    nulled.path.substr(0, nulled.elementOf)),
+                *nulled.pointer);
+          } else {
+            AttachDeclaration(
+                Warn(common::UsageWarning::DefaultInitNullPointer, typeName,
+                    "Default initialization of omitted component '%s' leaves pointer '%s' undefined, NULL() assumed"_warn_en_US,
+                    symbol.name(), nulled.path),
+                *nulled.pointer);
+          }
         }
       } else if (IsAllocatableOrPointer(symbol)) {
         result.Add(symbol, Expr<SomeType>{NullPointer{}});
