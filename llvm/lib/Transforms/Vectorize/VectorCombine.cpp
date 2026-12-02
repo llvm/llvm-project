@@ -7471,6 +7471,14 @@ bool VectorCombine::run() {
   return MadeChange;
 }
 
+void VectorCombinePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<VectorCombinePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (TryEarlyFoldsOnly)
+    OS << "<early-folds-only>";
+}
+
 PreservedAnalyses VectorCombinePass::run(Function &F,
                                          FunctionAnalysisManager &FAM) {
   auto &AC = FAM.getResult<AssumptionAnalysis>(F);

@@ -494,10 +494,11 @@ public:
                /*DeleteSize=*/0, /*DeleteAlignment=*/DeleteAlignment);
   }
 
-  ALWAYS_INLINE void checkSizeMatch(const void *Ptr,
+  ALWAYS_INLINE void checkSizeMatch(const Options Options, const void *Ptr,
                                     Chunk::UnpackedHeader *Header, uptr Size,
                                     uptr DeallocSize) {
-    if (AllocatorConfig::getExactUsableSize()) {
+    if (AllocatorConfig::getExactUsableSize() ||
+        UNLIKELY(useMemoryTagging<AllocatorConfig>(Options))) {
       if (DeallocSize != Size)
         reportDeleteSizeMismatch(Ptr, DeallocSize, Size);
     } else {
@@ -577,7 +578,7 @@ public:
     if (AllocatorConfig::getAbortOnDeallocSizeMismatch() &&
         Chunk::originSized(DeallocOrigin) &&
         Options.get(OptionBit::DeleteSizeMismatch))
-      checkSizeMatch(Ptr, &Header, Size, DeleteSize);
+      checkSizeMatch(Options, Ptr, &Header, Size, DeleteSize);
 
     if (AllocatorConfig::getAbortOnDeallocTypeMismatch() &&
         Options.get(OptionBit::DeallocTypeMismatch))

@@ -170,8 +170,13 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       {G_UADDSAT, G_SADDSAT, G_USUBSAT, G_SSUBSAT, G_SSHLSAT, G_USHLSAT})
       .lower();
 
+  LegalityPredicate ShiftAmtSameTypePred = [](const LegalityQuery &Query) {
+    return Query.Types[0] == Query.Types[1];
+  };
   getActionDefinitionsBuilder({G_SHL, G_ASHR, G_LSHR})
       .legalFor({{sXLen, sXLen}})
+      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                   ShiftAmtSameTypePred))
       .customFor(ST.is64Bit(), {{s32, s32}})
       .widenScalarToNextPow2(0)
       .clampScalar(1, sXLen, sXLen)
@@ -240,7 +245,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .legalIf(all(isScalar(0), isScalar(1), scalarNarrowerThan(0, XLen + 1)))
       // Wider ones (i128/f128, or f64/i64 on RV32) are split into XLen pieces.
       .narrowScalarIf(all(isScalar(0), isScalar(1), scalarWiderThan(0, XLen)),
-                      LegalizeMutations::changeTo(0, sXLen));
+                      LegalizeMutations::changeTo(0, iXLen));
 
   auto &BSWAPActions = getActionDefinitionsBuilder(G_BSWAP);
   if (ST.hasStdExtZbb() || ST.hasStdExtZbkb())

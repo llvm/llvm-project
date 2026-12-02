@@ -383,9 +383,6 @@ static bool writesDisjointLocationsPerIteration(VPValue *Addr, Type *StoredTy,
   if (!Idx || !Idx->hasNoUnsignedWrap())
     return false;
 
-  if (hasIrregularType(StoredTy, Latch->getPlan()->getDataLayout()))
-    return false;
-
   // Stride != 0 ensures no write-after-write.
   std::optional<int64_t> Stride =
       vputils::getConstantStride(Addr, StoredTy, PSE, OuterLoop);

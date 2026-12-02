@@ -245,6 +245,74 @@ define i32 @combine_i32_abs_zerosign_negative(i32 %a) {
   ret i32 %3
 }
 
+; Elements 1 and 3 are zero before and after the abs. The loaded elements 0
+; and 2 may be poison.
+define <4 x i32> @combine_v4i32_abs_zero_elts(ptr %p) {
+; SSE2-LABEL: combine_v4i32_abs_zero_elts:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movdqa (%rdi), %xmm0
+; SSE2-NEXT:    movdqa {{.*#+}} xmm1 = [4294967295,0,4294967295,0]
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    pand %xmm1, %xmm2
+; SSE2-NEXT:    psrad $31, %xmm2
+; SSE2-NEXT:    pxor %xmm2, %xmm0
+; SSE2-NEXT:    psubd %xmm2, %xmm0
+; SSE2-NEXT:    pand %xmm1, %xmm0
+; SSE2-NEXT:    retq
+;
+; SSE42-LABEL: combine_v4i32_abs_zero_elts:
+; SSE42:       # %bb.0:
+; SSE42-NEXT:    pxor %xmm0, %xmm0
+; SSE42-NEXT:    pblendw {{.*#+}} xmm0 = mem[0,1],xmm0[2,3],mem[4,5],xmm0[6,7]
+; SSE42-NEXT:    pabsd %xmm0, %xmm0
+; SSE42-NEXT:    retq
+;
+; AVX-LABEL: combine_v4i32_abs_zero_elts:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVX-NEXT:    vpblendd {{.*#+}} xmm0 = mem[0],xmm0[1],mem[2],xmm0[3]
+; AVX-NEXT:    vpabsd %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %ld = load <4 x i32>, ptr %p
+  %v = shufflevector <4 x i32> %ld, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
+  %a = call <4 x i32> @llvm.abs.v4i32(<4 x i32> %v, i1 false)
+  %r = shufflevector <4 x i32> %a, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
+  ret <4 x i32> %r
+}
+
+define <4 x i32> @combine_v4i32_abs_min_poison_zero_elts(ptr %p) {
+; SSE2-LABEL: combine_v4i32_abs_min_poison_zero_elts:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movdqa (%rdi), %xmm0
+; SSE2-NEXT:    movdqa {{.*#+}} xmm1 = [4294967295,0,4294967295,0]
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    pand %xmm1, %xmm2
+; SSE2-NEXT:    psrad $31, %xmm2
+; SSE2-NEXT:    pxor %xmm2, %xmm0
+; SSE2-NEXT:    psubd %xmm2, %xmm0
+; SSE2-NEXT:    pand %xmm1, %xmm0
+; SSE2-NEXT:    retq
+;
+; SSE42-LABEL: combine_v4i32_abs_min_poison_zero_elts:
+; SSE42:       # %bb.0:
+; SSE42-NEXT:    pxor %xmm0, %xmm0
+; SSE42-NEXT:    pblendw {{.*#+}} xmm0 = mem[0,1],xmm0[2,3],mem[4,5],xmm0[6,7]
+; SSE42-NEXT:    pabsd %xmm0, %xmm0
+; SSE42-NEXT:    retq
+;
+; AVX-LABEL: combine_v4i32_abs_min_poison_zero_elts:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; AVX-NEXT:    vpblendd {{.*#+}} xmm0 = mem[0],xmm0[1],mem[2],xmm0[3]
+; AVX-NEXT:    vpabsd %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %ld = load <4 x i32>, ptr %p
+  %v = shufflevector <4 x i32> %ld, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
+  %a = call <4 x i32> @llvm.abs.v4i32(<4 x i32> %v, i1 true)
+  %r = shufflevector <4 x i32> %a, <4 x i32> zeroinitializer, <4 x i32> <i32 0, i32 4, i32 2, i32 4>
+  ret <4 x i32> %r
+}
+
 declare <16 x i8> @llvm.abs.v16i8(<16 x i8>, i1) nounwind readnone
 declare <4 x i32> @llvm.abs.v4i32(<4 x i32>, i1) nounwind readnone
 declare <8 x i16> @llvm.abs.v8i16(<8 x i16>, i1) nounwind readnone

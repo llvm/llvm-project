@@ -43,6 +43,21 @@ class RecordType;
 class VectorType;
 } // namespace cir
 
+namespace cir {
+/// Base class of the TBAA type descriptor attributes.
+class TBAATypeDescriptorAttr : public mlir::Attribute {
+public:
+  using Attribute::Attribute;
+
+  static bool classof(mlir::Attribute attr);
+
+  /// Required by DenseMapInfo to create the empty key.
+  static TBAATypeDescriptorAttr getFromOpaquePointer(const void *pointer) {
+    return TBAATypeDescriptorAttr(reinterpret_cast<const ImplType *>(pointer));
+  }
+};
+} // namespace cir
+
 #define GET_ATTRDEF_CLASSES
 #include "clang/CIR/Dialect/IR/CIROpsAttributes.h.inc"
 
