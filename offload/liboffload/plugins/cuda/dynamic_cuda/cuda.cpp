@@ -11,6 +11,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/DynamicLibrary.h"
 
 #include "Shared/Debug.h"
@@ -21,7 +23,6 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 
 using namespace llvm::offload::debug;
 
@@ -150,7 +151,7 @@ static bool resolveSymbols(llvm::sys::DynamicLibrary &Lib, const char *Name) {
   };
 
   // Set of APIs that might not be supported in older versions of CUDA
-  std::unordered_set<std::string> OptionalAPIs = {"cuMemPrefetchBatchAsync"};
+  llvm::DenseSet<llvm::StringRef> OptionalAPIs = {"cuMemPrefetchBatchAsync"};
 
   for (size_t I = 0; I < dlwrap::size(); I++) {
     const char *Sym = dlwrap::symbol(I);
@@ -171,8 +172,8 @@ static bool resolveSymbols(llvm::sys::DynamicLibrary &Lib, const char *Name) {
     if (P == nullptr) {
       ODBG(OLDT_Init) << "Unable to find '" << Sym << "' in '" << Name << "'!";
 
-      // Check if the missing symbols is in optional list
-      if (OptionalAPIs.find(Sym) == OptionalAPIs.end())
+      // Check if the missing symbol is in the optional list
+      if (!OptionalAPIs.contains(Sym))
         return false;
 
       ODBG(OLDT_Init) << "Symbol '" << Sym
