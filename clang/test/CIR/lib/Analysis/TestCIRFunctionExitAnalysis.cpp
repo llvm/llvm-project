@@ -26,7 +26,9 @@ struct TestCIRFunctionExitAnalysisPass
     return "Test CIR function exit analysis results.";
   }
   void runOnOperation() override {
-    cir::analyzeFunctionExits(getOperation());
+    for (const cir::FunctionExitResult &result :
+         cir::analyzeFunctionExits(getOperation()))
+      result.emitRemark();
     markAllAnalysesPreserved();
   }
 };
