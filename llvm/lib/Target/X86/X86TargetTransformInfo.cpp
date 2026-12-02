@@ -3871,23 +3871,21 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
   Value *X;
   // Subtracting one sets the borrow flag when the input is zero.
   // The select uses that flag, so no separate comparison is needed.
-  if (auto *ICmp = dyn_cast_or_null<ICmpInst>(I);
-      ICmp && CostKind == TTI::TCK_RecipThroughput &&
+  if (I && CostKind == TTI::TCK_RecipThroughput &&
       (ValTy->isIntegerTy(32) || (ValTy->isIntegerTy(64) && ST->is64Bit())) &&
       VecPred == CmpInst::ICMP_EQ && CondTy && CondTy->isIntegerTy(1) &&
-      match(ICmp, m_SpecificICmp(VecPred, m_Value(X), m_Zero())) &&
+      match(I, m_OneUse(m_SpecificICmp(VecPred, m_Value(X), m_Zero()))) &&
       X->getType() == ValTy) {
-    const auto *Select = dyn_cast_or_null<SelectInst>(
-        ICmp->hasOneUse() ? *I->user_begin() : nullptr);
-    if (Select &&
-        match(Select, m_Select(m_Specific(ICmp), m_Value(), m_Value())) &&
-        Select->getParent() == ICmp->getParent()) {
-      const BinaryOperator *Decr =
-          dyn_cast<BinaryOperator>(Select->getFalseValue());
-      if (Decr && Decr->hasOneUse() && Decr->getParent() == ICmp->getParent() &&
-          match(Decr, m_Add(m_Specific(ICmp->getOperand(0)), m_AllOnes())))
-        return TTI::TCC_Free;
-    }
+    const Instruction *Select, *Decr;
+    if (match(*I->user_begin(),
+              m_Instruction(
+                  Select, m_Select(m_Specific(I), m_Value(),
+                                   m_Instruction(
+                                       Decr, m_OneUse(m_Add(m_Specific(X),
+                                                            m_AllOnes())))))) &&
+        Select->getParent() == I->getParent() &&
+        Decr->getParent() == I->getParent())
+      return TTI::TCC_Free;
   }
 
   // Legalize the type.
