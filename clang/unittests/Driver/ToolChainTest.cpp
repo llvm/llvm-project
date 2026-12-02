@@ -822,10 +822,16 @@ TEST(ToolChainTest, ConfigInexistentInclude) {
   const char *TestRoot = "C:\\";
 #define USERCONFIG "C:\\home\\user\\test.cfg"
 #define UNEXISTENT "C:\\home\\user\\file.rsp"
+#define ERR_NOENT "no such file or directory"
 #else
   const char *TestRoot = "/";
 #define USERCONFIG "/home/user/test.cfg"
 #define UNEXISTENT "/home/user/file.rsp"
+#ifdef __MVS__
+#define ERR_NOENT "EDC5129I No such file or directory."
+#else
+#define ERR_NOENT "no such file or directory"
+#endif
 #endif
   FS->setCurrentWorkingDirectory(TestRoot);
   FS->addFile("/home/user/test.cfg", 0,
@@ -846,12 +852,13 @@ TEST(ToolChainTest, ConfigInexistentInclude) {
     std::string ExpectedError =
         "cannot read configuration file '" +
         llvm::sys::path::native(USERCONFIG) + "': cannot not open file '" +
-        llvm::sys::path::native(UNEXISTENT) + "': no such file or directory";
+        llvm::sys::path::native(UNEXISTENT) + "': " ERR_NOENT;
     EXPECT_STRCASEEQ(ExpectedError.c_str(), DiagConsumer->Errors[0].c_str());
   }
 
 #undef USERCONFIG
 #undef UNEXISTENT
+#undef ERR_NOENT
 }
 
 TEST(ToolChainTest, ConfigRecursiveInclude) {
