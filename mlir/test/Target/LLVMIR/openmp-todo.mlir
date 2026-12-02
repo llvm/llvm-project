@@ -404,6 +404,40 @@ llvm.func @scan_reduction_linear(%lb : i32, %ub : i32, %step : i32, %x : !llvm.p
 
 // -----
 
+omp.declare_reduction @add_i32 : i32 init {
+^bb0(%arg0: i32):
+  %0 = llvm.mlir.constant(0 : i32) : i32
+  omp.yield(%0 : i32)
+} combiner {
+^bb0(%arg0: i32, %arg1: i32):
+  %0 = llvm.add %arg0, %arg1 : i32
+  omp.yield(%0 : i32)
+}
+llvm.func @scan_reduction_side_effect_cross_use(%lb : i32, %ub : i32, %step : i32, %a : !llvm.ptr, %b : !llvm.ptr, %x : !llvm.ptr) {
+  // expected-error@below {{LLVM Translation failed for operation: omp.parallel}}
+  omp.parallel {
+    // expected-error@below {{LLVM Translation failed for operation: omp.wsloop}}
+    omp.wsloop reduction(inscan @add_i32 %x -> %prv : !llvm.ptr) {
+      // expected-error@below {{LLVM Translation failed for operation: omp.loop_nest}}
+      omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
+        %e = llvm.load %a : !llvm.ptr -> i32
+        %v = llvm.load %prv : !llvm.ptr -> i32
+        %s = llvm.add %v, %e : i32
+        llvm.store %s, %prv : i32, !llvm.ptr
+        // expected-error@below {{not yet implemented: non-recomputable value defined before omp.scan and used after it}}
+        // expected-error@below {{LLVM Translation failed for operation: omp.scan}}
+        omp.scan inclusive(%prv : !llvm.ptr)
+        llvm.store %e, %b : i32, !llvm.ptr
+        omp.yield
+      }
+    }
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
 llvm.func @single_allocate(%x : !llvm.ptr) {
   // expected-error@below {{not yet implemented: Unhandled clause allocate in omp.single operation}}
   // expected-error@below {{LLVM Translation failed for operation: omp.single}}

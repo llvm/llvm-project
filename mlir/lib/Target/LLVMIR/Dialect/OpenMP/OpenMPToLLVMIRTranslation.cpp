@@ -18,6 +18,7 @@
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/Dialect/OpenMP/OpenMPInterfaces.h"
 #include "mlir/Dialect/OpenMP/Utils/Utils.h"
+#include "mlir/IR/Dominance.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Support/LLVM.h"
@@ -5872,12 +5873,62 @@ convertOmpSimd(Operation &opInst, llvm::IRBuilderBase &builder,
                             privateVarsInfo);
 }
 
+/// Pre-scan ops whose results are used after `scanOp`, in dominance order.
+static FailureOr<SmallVector<Operation *>>
+collectPreScanValuesUsedAfterScan(omp::ScanOp scanOp) {
+  auto loopOp = scanOp->getParentOfType<omp::LoopNestOp>();
+  Region &body = loopOp.getRegion();
+  DominanceInfo domInfo(loopOp);
+  auto isPreScan = [&](Value v) {
+    if (auto arg = dyn_cast<BlockArgument>(v))
+      if (arg.getOwner() == &body.front())
+        return false;
+    return v.getParentRegion() == &body && domInfo.properlyDominates(v, scanOp);
+  };
+
+  SmallVector<Value> worklist;
+  body.walk([&](Operation *user) {
+    if (!domInfo.properlyDominates(scanOp.getOperation(), user))
+      return;
+    for (Value operand : user->getOperands())
+      if (isPreScan(operand))
+        worklist.push_back(operand);
+  });
+
+  SetVector<Operation *> toRecompute;
+  while (!worklist.empty()) {
+    Value v = worklist.pop_back_val();
+    Operation *def = v.getDefiningOp();
+    // Input and scan phases are sibling blocks, so the value is recomputed.
+    if (!def || def->getNumRegions() != 0 || !isMemoryEffectFree(def))
+      return scanOp.emitError(
+          "not yet implemented: non-recomputable value defined before "
+          "omp.scan and used after it");
+    if (!toRecompute.insert(def))
+      continue;
+    for (Value operand : def->getOperands())
+      if (isPreScan(operand))
+        worklist.push_back(operand);
+  }
+
+  SmallVector<Operation *> ops;
+  for (Block *block : getBlocksSortedByDominance(body))
+    for (Operation &op : *block)
+      if (toRecompute.contains(&op))
+        ops.push_back(&op);
+  return ops;
+}
+
 static LogicalResult
 convertOmpScan(Operation &opInst, llvm::IRBuilderBase &builder,
                LLVM::ModuleTranslation &moduleTranslation) {
   if (failed(checkImplementationStatus(opInst)))
     return failure();
   auto scanOp = cast<omp::ScanOp>(opInst);
+  FailureOr<SmallVector<Operation *>> preScanOps =
+      collectPreScanValuesUsedAfterScan(scanOp);
+  if (failed(preScanOps))
+    return failure();
   bool isInclusive = scanOp.hasInclusiveVars();
   SmallVector<llvm::Value *> llvmScanVars;
   SmallVector<llvm::Type *> llvmScanVarsType;
@@ -5903,6 +5954,13 @@ convertOmpScan(Operation &opInst, llvm::IRBuilderBase &builder,
   if (failed(handleError(afterIP, opInst)))
     return failure();
   builder.restoreIP(*afterIP);
+
+  for (Operation *op : *preScanOps) {
+    for (Value result : op->getResults())
+      moduleTranslation.forgetMapping(result);
+    if (failed(moduleTranslation.convertOperation(*op, builder)))
+      return failure();
+  }
   return success();
 }
 
