@@ -31,6 +31,9 @@ void PGOOptions::resolve() {
   // Cannot optimize with MemProf profile during IR instrumentation.
   assert(this->MemoryProfile.empty() || this->Action != PGOOptions::IRInstr);
 
+  // SharedSampleProfile is only valid when using sample profiles.
+  assert(!this->SharedSampleProfile || this->Action == SampleUse);
+
   // If neither Action nor CSAction nor MemoryProfile are set,
   // DebugInfoForProfiling or PseudoProbeForProfiling needs to be true.
   assert(this->Action != NoAction || this->CSAction != NoCSAction ||

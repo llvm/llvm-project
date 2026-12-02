@@ -1068,7 +1068,9 @@ ModulePassManager PassBuilder::buildModuleSimplificationPipeline(
     // Annotate sample profile right after early FPM to ensure freshness of
     // the debug info.
     MPM.addPass(SampleProfileLoaderPass(
-        PGOOpt->ProfileFile, PGOOpt->ProfileRemappingFile, Phase, FS));
+        PGOOpt->ProfileFile, PGOOpt->ProfileRemappingFile, Phase, FS,
+        /*DisableSampleProfileInlining=*/false,
+        /*UseFlattenedProfile=*/false, PGOOpt->SharedSampleProfile));
     // Cache ProfileSummaryAnalysis once to avoid the potential need to insert
     // RequireAnalysisPass for PSI before subsequent non-module passes.
     MPM.addPass(RequireAnalysisPass<ProfileSummaryAnalysis, Module>());
@@ -1977,9 +1979,11 @@ PassBuilder::buildLTODefaultPipeline(OptimizationLevel Level,
 
   if (PGOOpt && PGOOpt->Action == PGOOptions::SampleUse) {
     // Load sample profile before running the LTO optimization pipeline.
-    MPM.addPass(SampleProfileLoaderPass(PGOOpt->ProfileFile,
-                                        PGOOpt->ProfileRemappingFile,
-                                        ThinOrFullLTOPhase::FullLTOPostLink));
+    MPM.addPass(SampleProfileLoaderPass(
+        PGOOpt->ProfileFile, PGOOpt->ProfileRemappingFile,
+        ThinOrFullLTOPhase::FullLTOPostLink,
+        /*FS=*/nullptr, /*DisableSampleProfileInlining=*/false,
+        /*UseFlattenedProfile=*/false, PGOOpt->SharedSampleProfile));
     // Cache ProfileSummaryAnalysis once to avoid the potential need to insert
     // RequireAnalysisPass for PSI before subsequent non-module passes.
     MPM.addPass(RequireAnalysisPass<ProfileSummaryAnalysis, Module>());
@@ -2356,11 +2360,11 @@ PassBuilder::buildO0DefaultPipeline(OptimizationLevel Level,
   if (PGOOpt && PGOOpt->Action == PGOOptions::SampleUse) {
     // Explicitly disable sample loader inlining and use flattened profile in O0
     // pipeline.
-    MPM.addPass(SampleProfileLoaderPass(PGOOpt->ProfileFile,
-                                        PGOOpt->ProfileRemappingFile,
-                                        ThinOrFullLTOPhase::None, FS,
-                                        /*DisableSampleProfileInlining=*/true,
-                                        /*UseFlattenedProfile=*/true));
+    MPM.addPass(SampleProfileLoaderPass(
+        PGOOpt->ProfileFile, PGOOpt->ProfileRemappingFile,
+        ThinOrFullLTOPhase::None, FS,
+        /*DisableSampleProfileInlining=*/true,
+        /*UseFlattenedProfile=*/true, PGOOpt->SharedSampleProfile));
     // Cache ProfileSummaryAnalysis once to avoid the potential need to insert
     // RequireAnalysisPass for PSI before subsequent non-module passes.
     MPM.addPass(RequireAnalysisPass<ProfileSummaryAnalysis, Module>());
