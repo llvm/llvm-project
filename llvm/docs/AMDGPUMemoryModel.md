@@ -170,7 +170,7 @@ memory model, and can only be explained using the AMDGPU memory model.
 :::{note}
 We introduce new intrinsics because metadata cannot be used to express the
 availability and visibility of ordinary
-load/store operations, because the scope is necessary for correctness. In a
+load/store operations, because the A/V scope is necessary for correctness. In a
 hypothetical operation like this:
 
 ```llvm
@@ -178,8 +178,8 @@ store ptr addrspace(1) %ptr, <4 x i32> %value, !mmra !{!"amdgcn-av", !"workgroup
 ```
 
 If the metadata is dropped or ignored, there is no guarantee that the store
-will become available at the intended scope. In implementation terms, the
-store may be completed at a nearer cache than the one required for that
+will become available at the intended A/V scope. In implementation terms, the
+store may be completed at a nearer cache than the one required for that A/V
 scope. A corresponding *load-visible* that does not access the same near
 cache will fail to observe this store.
 :::
@@ -197,7 +197,7 @@ the subscope instances of `S` that contain `X`.
 ```
 
 The `@llvm.amdgcn.av.store.b{8,16,32,64,128}` intrinsics perform a non-atomic
-*store-available* operation on `%addr` with scope `!scope`. See
+*store-available* operation on `%addr` with A/V scope `!scope`. See
 {ref}`amdgpu-av-load-store` for details.
 
 ```llvm
@@ -222,9 +222,9 @@ instances of `S` that contain `Y`.
 %value = @llvm.amdgcn.av.load.b<N>(%addr, metadata !scope)
 ```
 
-The `@llvm.amdgcn.av.load.b{8,16,32,64,128}` intrinsics perform a non-atomic *load-visible*
-operation on `%addr` with scope `!scope`. See {ref}`amdgpu-av-load-store` for
-details.
+The `@llvm.amdgcn.av.load.b{8,16,32,64,128}` intrinsics perform a non-atomic
+*load-visible* operation on `%addr` with A/V scope `!scope`. See
+{ref}`amdgpu-av-load-store` for details.
 
 ```llvm
 %value = load atomic ..., [syncscope("<target-scope>")]
@@ -238,18 +238,16 @@ operation whose A/V scope is its `syncscope`.
 ### addrspace(3) Accesses
 
 Any access to `addrspace(3)` (aka LDS or local) is always a *store-available* or
-*load-visible* operation with scope "workgroup".
+*load-visible* operation with A/V scope "workgroup".
 
 Any access to `addrspace(0)` (aka flat or generic) is always a
-*store-available* or *load-visible* operation with scope "workgroup" if the
+*store-available* or *load-visible* operation with A/V scope "workgroup" if the
 flat address resolves to `addrspace(3)`.
 
 :::{note}
 This is independent of the `syncscope` of an atomic access. For example, even if
 a `store atomic` to `addrspace(3)` specifies a smaller `syncscope` such as
-"wavefront", the effect of this write is made available at "workgroup" scope. In
-other words, the scope for atomicity is not always the same as the scope for
-availability/visibility.
+"wavefront", the effect of this write is made available at "workgroup" scope.
 :::
 
 ### volatile Accesses
@@ -260,7 +258,7 @@ store volatile ..., ptr addrspace(N) %addr
 ```
 
 A non-atomic `volatile` access is a *store-available* or *load-visible*
-operation with the widest scope supported by its address space:
+operation with the widest A/V scope supported by its address space:
 
 - "system" scope for `addrspace(1)` (global) and `addrspace(0)` (generic), and
 - "workgroup" scope for `addrspace(3)` (local), since local memory is not
@@ -297,7 +295,7 @@ It only affects the synchronization of other memory accesses.
 ### make-available and make-visible
 
 *make-available* and *make-visible* operations propagate the effects of write
-operations from or to the specified scope respectively. They are similar to the
+operations from or to their A/V scope respectively. They are similar to the
 *store-available* and *load-visible* operations, except that their effect is not
 limited to specific locations.
 
@@ -319,14 +317,14 @@ marked as `!{!"amdgcn-av", !"none"}`.
 
 ```llvm
 ; This performs the following operations:
-; - The atomic store at "agent" scope,
-; - A store-available operation at "agent" scope on `%ptr`,
-; - A *make-available* operation at "agent" scope that affects previous memory accesses.
+; - The atomic store with `syncscope("agent")`,
+; - A store-available operation with A/V scope "agent" on `%ptr`,
+; - A *make-available* operation with A/V scope "agent" that affects previous memory accesses.
 store atomic syncscope("agent") release %ptr
 
 ; This performs the following operations:
-; - The atomic store at "agent" scope,
-; - A store-available operation at "agent" scope on `%ptr`.
+; - The atomic store with `syncscope("agent")`,
+; - A store-available operation with A/V scope "agent" on `%ptr`.
 ; Notably, it does not perform a *make-available* operation on other memory accesses.
 store atomic syncscope("agent") release %ptr, !mmra !{!"amdgcn-av", !"none"}
 ```
@@ -439,14 +437,14 @@ The following properties follow from the definitions above:
    This follows from the definition of availability and visibility operations,
    which always require a happens-before link with the preceding operation in
    the chain.
-2. **A write cannot be made available in a scope that does not contain it.** The
+2. **A write cannot be made available in a scope instance that does not contain it.** The
    definition of an availability operation `X` requires that the A/V scope
    instance of `X` contains `W`. The operation makes `W` available in that scope
    instance and only those subscope instances that also contain `W`.
    Availability therefore cannot reach a scope instance that excludes `W`.
 3. **Visibility is bounded by availability.** When a write is available in a
    scope instance, it can be made visible in that scope instance by a visibility
-   operation with the corresponding scope. Subsequent *make-visible* operations
+   operation with the corresponding A/V scope. Subsequent *make-visible* operations
    make that write visible into narrower scope instances towards the observer.
 4. **A write can be made visible in a scope instance that does not contain it.**
    The definition of a *visibility operation* anchors scope instances to the
@@ -470,10 +468,10 @@ The following properties follow from the definitions above:
 not expected to be reused soon, so the implementation may avoid retaining it in
 caches.
 
-A temporal hint does not change the value, atomicity, ordering, scope,
-availability or visibility of an access, and may be dropped. The scope selects
-the cache level at which an access completes; the temporal hint only controls
-whether the caches retain the data. The two are independent.
+A temporal hint does not change the value, atomicity, ordering, syncscope, A/V
+scope, availability or visibility of an access, and may be dropped. The A/V
+scope selects the cache level at which an access completes; the temporal hint
+only controls whether the caches retain the data. The two are independent.
 
 :::{note}
 The AMDGPU backend currently ignores `!nontemporal` on `atomicrmw` and

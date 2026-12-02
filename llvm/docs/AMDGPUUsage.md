@@ -2878,7 +2878,7 @@ List AMDGPU intrinsics.
 The '`llvm.amdgcn.av`' intrinsics perform
 {ref}`store-available<amdgpu-store-available>` and
 {ref}`load-visible<amdgpu-load-visible>` operations on flat or global memory
-with *scope* supplied as a metadata argument.
+with *A/V scope* supplied as a metadata argument.
 
 The pointer argument must be a naturally-aligned global (`addrspace(1)`)
 or flat (`addrspace(0)`) pointer. Global pointers select `global_load`/
@@ -2923,21 +2923,21 @@ Example for 128 bits loads and stores:
 ```llvm
 <4 x i32> @llvm.amdgcn.av.load.b128.p1(
     ptr addrspace(1), ; source (global)
-    metadata)         ; scope    - e.g. '!0' where '!0 = !{!"workgroup"}'
+    metadata)         ; A/V scope - e.g. '!0' where '!0 = !{!"workgroup"}'
 
 <4 x i32> @llvm.amdgcn.av.load.b128.p0(
     ptr,              ; source (flat)
-    metadata)         ; scope
+    metadata)         ; A/V scope
 
 void @llvm.amdgcn.av.store.b128.p1(
     ptr addrspace(1), ; destination (global)
     <4 x i32>,        ; value
-    metadata)         ; scope
+    metadata)         ; A/V scope
 
 void @llvm.amdgcn.av.store.b128.p0(
     ptr,              ; destination (flat)
     <4 x i32>,        ; value
-    metadata)         ; scope
+    metadata)         ; A/V scope
 ```
 
 ##### Implementation Details
