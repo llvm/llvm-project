@@ -14,6 +14,7 @@
 
 #include "llvm/ADT/APInt.h"
 #include "llvm/Object/Archive.h"
+#include "llvm/Object/COFF.h"
 #include "llvm/Object/ELFObjectFile.h"
 #include "llvm/Object/MachO.h"
 #include "llvm/Object/MachOUniversal.h"
@@ -233,17 +234,40 @@ static SummarySizes getBerkeleySectionSizes(const ObjectFile &Obj) {
 // initialized data -> data, uninitialized data -> bss).
 static SummarySizes getGnuSectionSizes(const ObjectFile &Obj) {
   SummarySizes Sizes;
+  const auto *COFF = dyn_cast<COFFObjectFile>(&Obj);
   for (SectionRef Section : Obj.sections()) {
-    // ELFObjectFile::isSectionText() does not check SHF_ALLOC, so filter
-    // non-allocatable ELF sections explicitly. For non-ELF formats (such as
-    // COFF and Mach-O), isData() can be true for debug sections, so skip them.
+    uint64_t Size = Section.getSize();
     if (Obj.isELF()) {
+      // ELFObjectFile::isSectionText() does not check SHF_ALLOC, so filter
+      // non-allocatable ELF sections explicitly.
       if (!(ELFSectionRef(Section).getFlags() & ELF::SHF_ALLOC))
         continue;
+    } else if (COFF) {
+      // Match GNU binutils COFF classification: ignore discardable and debug
+      // sections, treat executable allocated sections as text, initialized
+      // data as data, and any uninitialized data section as bss (without
+      // requiring MEM_READ | MEM_WRITE as SectionRef::isBSS() does).
+      uint32_t Characteristics = COFF->getCOFFSection(Section)->Characteristics;
+      if ((Characteristics & COFF::IMAGE_SCN_MEM_DISCARDABLE) ||
+          Section.isDebugSection())
+        continue;
+      if (!(Characteristics &
+            (COFF::IMAGE_SCN_CNT_CODE | COFF::IMAGE_SCN_CNT_INITIALIZED_DATA |
+             COFF::IMAGE_SCN_CNT_UNINITIALIZED_DATA)))
+        continue;
+      if (Characteristics &
+          (COFF::IMAGE_SCN_CNT_CODE | COFF::IMAGE_SCN_MEM_EXECUTE))
+        Sizes.Text += Size;
+      else if (Characteristics & COFF::IMAGE_SCN_CNT_INITIALIZED_DATA)
+        Sizes.Data += Size;
+      else
+        Sizes.Bss += Size;
+      continue;
     } else if (Section.isDebugSection()) {
+      // For other non-ELF formats (such as Mach-O), isData() can be true for
+      // debug sections, so skip them.
       continue;
     }
-    uint64_t Size = Section.getSize();
     if (Section.isText())
       Sizes.Text += Size;
     else if (Section.isData())

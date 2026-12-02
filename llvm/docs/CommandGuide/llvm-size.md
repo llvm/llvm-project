@@ -78,9 +78,9 @@ __TEXT  __DATA  __OBJC  others  dec     hex
 ```
 
 GNU output also summarises text, data and bss sizes in each file, classifying
-executable sections into text, `SHT_NOBITS` sections into bss, and remaining
-allocatable sections (including read-only data) into data, with a single `total`
-column formatted in the selected {option}`--radix`:
+allocatable executable sections into text, `SHT_NOBITS` data sections into bss,
+and remaining allocatable sections (including read-only data) into data, with a
+single `total` column formatted in the selected {option}`--radix`:
 
 ```console
 $ llvm-size --format=gnu test.elf test2.o

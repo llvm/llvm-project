@@ -612,6 +612,9 @@ Makes programs 10x faster by doing Special New Thing.
   section. Previously, other data merged into `.pdata` was decoded as unwind
   entries, which could cause a fatal error.
 
+* `llvm-size` now supports the GNU output format via `-G` / `--format=gnu`
+  (including `--totals` and `--common`).
+
 ### Changes to LLDB
 
 * `platform.plugin.wasm.runtime-args` now precede the port argument on the Wasm
