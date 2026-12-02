@@ -2272,6 +2272,46 @@ define amdgpu_kernel void @update_dpp_undef_old(ptr addrspace(1) %out, i32 %in1)
   ret void
 }
 
+define i32 @update_dpp_row_mask_zero(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_row_mask_zero(
+; CHECK-NEXT:    ret i32 [[OLD:%.*]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 0, i32 15, i1 false)
+  ret i32 %r
+}
+
+define i32 @update_dpp_bank_mask_zero(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_bank_mask_zero(
+; CHECK-NEXT:    ret i32 [[OLD:%.*]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 15, i32 0, i1 true)
+  ret i32 %r
+}
+
+define i64 @update_dpp_row_mask_zero_i64(i64 %old, i64 %src) {
+; CHECK-LABEL: @update_dpp_row_mask_zero_i64(
+; CHECK-NEXT:    ret i64 [[OLD:%.*]]
+;
+  %r = call i64 @llvm.amdgcn.update.dpp.i64(i64 %old, i64 %src, i32 1, i32 0, i32 15, i1 false)
+  ret i64 %r
+}
+
+define i16 @update_dpp_bank_mask_zero_i16(i16 %old, i16 %src) {
+; CHECK-LABEL: @update_dpp_bank_mask_zero_i16(
+; CHECK-NEXT:    ret i16 [[OLD:%.*]]
+;
+  %r = call i16 @llvm.amdgcn.update.dpp.i16(i16 %old, i16 %src, i32 1, i32 15, i32 0, i1 false)
+  ret i16 %r
+}
+
+define i64 @update_dpp_masks_zero_i64(i64 %old, i64 %src) {
+; CHECK-LABEL: @update_dpp_masks_zero_i64(
+; CHECK-NEXT:    ret i64 [[OLD:%.*]]
+;
+  %r = call i64 @llvm.amdgcn.update.dpp.i64(i64 %old, i64 %src, i32 1, i32 0, i32 0, i1 false)
+  ret i64 %r
+}
+
 
 ; --------------------------------------------------------------------
 ; llvm.amdgcn.permlane16
