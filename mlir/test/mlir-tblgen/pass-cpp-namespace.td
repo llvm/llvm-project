@@ -1,9 +1,9 @@
-// RUN: mlir-tblgen -gen-pass-decls -name=Test -I %S/../../include %s | FileCheck %s
-// RUN: mlir-tblgen -gen-pass-capi-impl -prefix=Test -I %S/../../include %s | FileCheck %s --check-prefix=CAPI
-// RUN: mlir-tblgen -gen-pass-decls -name=Test -I %S/../../include -DMIXED %s | FileCheck %s --check-prefix=MIXED
-// RUN: mlir-tblgen -gen-pass-capi-impl -prefix=Test -I %S/../../include -DMIXED %s | FileCheck %s --check-prefix=MIXED-CAPI
-// RUN: mlir-tblgen -gen-pass-decls -name=Test -I %S/../../include -DPREFIX %s | FileCheck %s --check-prefix=PREFIX
-// RUN: mlir-tblgen -gen-pass-capi-impl -prefix=Test -I %S/../../include -DPREFIX %s | FileCheck %s --check-prefix=PREFIX-CAPI
+// RUN: mlir-tblgen -gen-pass-decls -name=Test -I %S/../../include %s | FileCheck %s --check-prefixes=CHECK,SHARED
+// RUN: mlir-tblgen -gen-pass-capi-impl -prefix=Test -I %S/../../include %s | FileCheck %s --check-prefixes=CAPI,SHARED-CAPI
+// RUN: mlir-tblgen -gen-pass-decls -name=Test -I %S/../../include -DMIXED %s | FileCheck %s --check-prefixes=CHECK,MIXED
+// RUN: mlir-tblgen -gen-pass-capi-impl -prefix=Test -I %S/../../include -DMIXED %s | FileCheck %s --check-prefixes=CAPI,MIXED-CAPI
+// RUN: mlir-tblgen -gen-pass-decls -name=Test -I %S/../../include -DPREFIX %s | FileCheck %s --check-prefixes=CHECK,PREFIX
+// RUN: mlir-tblgen -gen-pass-capi-impl -prefix=Test -I %S/../../include -DPREFIX %s | FileCheck %s --check-prefixes=CAPI,PREFIX-CAPI
 
 include "mlir/Pass/PassBase.td"
 
@@ -62,6 +62,15 @@ def TestPassC : Pass<"test-pass-c"> {
 // CHECK-EMPTY:
 // CHECK-NEXT:  #endif // GEN_PASS_DEF_TESTPASSA
 
+// Passes without a namespace stay in the scope of the include site.
+
+// MIXED-LABEL: #ifdef GEN_PASS_DECL_TESTPASSC
+// MIXED-NEXT:  #undef GEN_PASS_DECL_TESTPASSC
+// MIXED-EMPTY:
+// MIXED-NEXT:  std::unique_ptr<::mlir::Pass> createTestPassC();
+// MIXED-EMPTY:
+// MIXED-NEXT:  #endif // GEN_PASS_DECL_TESTPASSC
+
 // CHECK-LABEL: #ifdef GEN_PASS_REGISTRATION_TESTPASSA
 // CHECK-NEXT:  #undef GEN_PASS_REGISTRATION_TESTPASSA
 // CHECK-EMPTY:
@@ -73,36 +82,20 @@ def TestPassC : Pass<"test-pass-c"> {
 
 // All passes share a namespace, so the group registration is placed in it.
 
-// CHECK-LABEL: #endif // GEN_PASS_REGISTRATION_TESTPASSB
-// CHECK-EMPTY:
-// CHECK-NEXT:  #ifdef GEN_PASS_REGISTRATION{{$}}
-// CHECK-NEXT:  #undef GEN_PASS_REGISTRATION{{$}}
-// CHECK-EMPTY:
-// CHECK-NEXT:  namespace mlir::test {
-// CHECK:       inline void registerTestPasses() {
-// CHECK-NEXT:    registerTestPassA();
-// CHECK-NEXT:    registerTestPassB();
-// CHECK-NEXT:  }
-// CHECK-EMPTY:
-// CHECK-NEXT:  } // namespace mlir::test
-// CHECK-EMPTY:
-// CHECK-NEXT:  #endif // GEN_PASS_REGISTRATION{{$}}
-
-// CAPI:      void mlirRegisterTestPasses(void) {
-// CAPI-NEXT:   ::mlir::test::registerTestPasses();
-// CAPI:      MlirPass mlirCreateTestTestPassA(void) {
-// CAPI-NEXT:   return wrap(::mlir::test::createTestPassA().release());
-// CAPI:      void mlirRegisterTestTestPassA(void) {
-// CAPI-NEXT:   ::mlir::test::registerTestPassA();
-
-// Passes without a namespace stay in the scope of the include site.
-
-// MIXED-LABEL: #ifdef GEN_PASS_DECL_TESTPASSC
-// MIXED-NEXT:  #undef GEN_PASS_DECL_TESTPASSC
-// MIXED-EMPTY:
-// MIXED-NEXT:  std::unique_ptr<::mlir::Pass> createTestPassC();
-// MIXED-EMPTY:
-// MIXED-NEXT:  #endif // GEN_PASS_DECL_TESTPASSC
+// SHARED-LABEL: #endif // GEN_PASS_REGISTRATION_TESTPASSB
+// SHARED-EMPTY:
+// SHARED-NEXT:  #ifdef GEN_PASS_REGISTRATION{{$}}
+// SHARED-NEXT:  #undef GEN_PASS_REGISTRATION{{$}}
+// SHARED-EMPTY:
+// SHARED-NEXT:  namespace mlir::test {
+// SHARED:       inline void registerTestPasses() {
+// SHARED-NEXT:    registerTestPassA();
+// SHARED-NEXT:    registerTestPassB();
+// SHARED-NEXT:  }
+// SHARED-EMPTY:
+// SHARED-NEXT:  } // namespace mlir::test
+// SHARED-EMPTY:
+// SHARED-NEXT:  #endif // GEN_PASS_REGISTRATION{{$}}
 
 // The namespaces of the passes have no common prefix, so the group registration
 // is placed in the scope of the include site and refers to the passes by
@@ -126,17 +119,6 @@ def TestPassC : Pass<"test-pass-c"> {
 // MIXED-EMPTY:
 // MIXED-NEXT:  #endif // GEN_PASS_REGISTRATION{{$}}
 
-// MIXED-CAPI:      void mlirRegisterTestPasses(void) {
-// MIXED-CAPI-NEXT:   registerTestPasses();
-// MIXED-CAPI:      MlirPass mlirCreateTestTestPassB(void) {
-// MIXED-CAPI-NEXT:   return wrap(::other::createTestPassB().release());
-// MIXED-CAPI:      void mlirRegisterTestTestPassB(void) {
-// MIXED-CAPI-NEXT:   ::other::registerTestPassB();
-// MIXED-CAPI:      MlirPass mlirCreateTestTestPassC(void) {
-// MIXED-CAPI-NEXT:   return wrap(createTestPassC().release());
-// MIXED-CAPI:      void mlirRegisterTestTestPassC(void) {
-// MIXED-CAPI-NEXT:   registerTestPassC();
-
 // The group registration is placed in the longest common prefix of the
 // namespaces of the passes, which only consists of whole namespaces.
 
@@ -154,5 +136,35 @@ def TestPassC : Pass<"test-pass-c"> {
 // PREFIX-EMPTY:
 // PREFIX-NEXT:  } // namespace mlir
 
+// The C API calls the group registration in the namespace it was placed in and
+// the passes by their qualified name.
+
+// SHARED-CAPI:      void mlirRegisterTestPasses(void) {
+// SHARED-CAPI-NEXT:   ::mlir::test::registerTestPasses();
+// MIXED-CAPI:       void mlirRegisterTestPasses(void) {
+// MIXED-CAPI-NEXT:    registerTestPasses();
 // PREFIX-CAPI:      void mlirRegisterTestPasses(void) {
 // PREFIX-CAPI-NEXT:   ::mlir::registerTestPasses();
+
+// CAPI:             MlirPass mlirCreateTestTestPassA(void) {
+// CAPI-NEXT:          return wrap(::mlir::test::createTestPassA().release());
+// CAPI:             void mlirRegisterTestTestPassA(void) {
+// CAPI-NEXT:          ::mlir::test::registerTestPassA();
+
+// MIXED-CAPI:       MlirPass mlirCreateTestTestPassB(void) {
+// MIXED-CAPI-NEXT:    return wrap(::other::createTestPassB().release());
+// MIXED-CAPI:       void mlirRegisterTestTestPassB(void) {
+// MIXED-CAPI-NEXT:    ::other::registerTestPassB();
+// MIXED-CAPI:       MlirPass mlirCreateTestTestPassC(void) {
+// MIXED-CAPI-NEXT:    return wrap(createTestPassC().release());
+// MIXED-CAPI:       void mlirRegisterTestTestPassC(void) {
+// MIXED-CAPI-NEXT:    registerTestPassC();
+
+// PREFIX-CAPI:      MlirPass mlirCreateTestTestPassB(void) {
+// PREFIX-CAPI-NEXT:   return wrap(::mlir::test::nested::createTestPassB().release());
+// PREFIX-CAPI:      void mlirRegisterTestTestPassB(void) {
+// PREFIX-CAPI-NEXT:   ::mlir::test::nested::registerTestPassB();
+// PREFIX-CAPI:      MlirPass mlirCreateTestTestPassC(void) {
+// PREFIX-CAPI-NEXT:   return wrap(::mlir::testing::createTestPassC().release());
+// PREFIX-CAPI:      void mlirRegisterTestTestPassC(void) {
+// PREFIX-CAPI-NEXT:   ::mlir::testing::registerTestPassC();
