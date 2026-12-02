@@ -176,6 +176,8 @@ module {
   // CHECK-NEXT:   %[[CONST:.*]] = cir.const #cir.int<127> : !s8i
   // CHECK-NEXT:   cir.return %[[CONST]] : !s8i
 
+  // Although nsw overflow produces poison, fold to the wrapped value rather
+  // than poison to match LLVM constant folding and classic codegen.
   cir.func @unary_minus_nsw_wrap() -> !s8i {
     %0 = cir.const #cir.int<-128> : !s8i
     %1 = cir.minus nsw %0 : !s8i
