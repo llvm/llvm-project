@@ -10248,10 +10248,10 @@ QualType Sema::BuildCountAttributedArrayOrPointerType(QualType WrappedTy,
                                                       Expr *CountExpr,
                                                       bool CountInBytes,
                                                       bool OrNull) {
-  // Accept any array or pointer type here. The caller has checked the field
-  // and its count (see CheckCountedByAttrInRecord), so the count is a
-  // DeclRefExpr and an array is a flexible array member.
-  assert(WrappedTy->isArrayType() || WrappedTy->isPointerType());
+  // The caller has checked the field and its count (see
+  // CheckCountedByAttrInRecord), so an array is a flexible array member and
+  // the count is a DeclRefExpr.
+  assert(WrappedTy->isIncompleteArrayType() || WrappedTy->isPointerType());
   assert(isa<DeclRefExpr>(CountExpr) && "count must be checked by the caller");
 
   llvm::SmallVector<TypeCoupledDeclRefInfo, 1> Decls;

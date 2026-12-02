@@ -2580,12 +2580,16 @@ public:
 
   /// Check if applying the specified attribute variant from the "counted by"
   /// family of attributes to a field of \p DC, with type \p Ty, is
-  /// semantically valid. If semantically invalid, diagnostics will be emitted
-  /// explaining the problems. This doesn't need the FieldDecl, so it can run
-  /// before the field's type is built.
+  /// semantically valid.
   ///
-  /// \param DC The record the field is declared in, or the Objective-C
-  ///           container of an instance variable
+  /// This doesn't need the FieldDecl, so it can run while the field's type is
+  /// built, before the FieldDecl exists. That way a rejected attribute never
+  /// produces a CountAttributedType.
+  ///
+  /// \param DC The context of the field the attribute is on: the record, or the
+  ///           Objective-C container of an instance variable. This is passed
+  ///           separately because the check compares it with the context of
+  ///           the count field that \p E refers to.
   /// \param Ty The type the attribute applies to
   /// \param E The count expression on the attribute
   /// \param Loc, Range Where to report problems with the field itself
