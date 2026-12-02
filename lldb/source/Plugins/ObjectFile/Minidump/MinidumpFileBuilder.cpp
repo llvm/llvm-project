@@ -598,18 +598,19 @@ Status MinidumpFileBuilder::FixThreadStacks() {
   // If we have anything in the heap flush it.
   FlushBufferToDisk();
   m_core_file->SeekFromStart(m_thread_list_start);
-  for (auto &pair : m_thread_by_range_end) {
-    // The thread objects will get a new memory descriptor added
-    // When we are emitting the memory list and then we write it here
-    const llvm::minidump::Thread &thread = pair.second;
-    size_t bytes_to_write = sizeof(llvm::minidump::Thread);
-    size_t bytes_written = bytes_to_write;
-    error = m_core_file->Write(&thread, bytes_written);
-    if (error.Fail() || bytes_to_write != bytes_written) {
-      error = Status::FromErrorStringWithFormat(
-          "Wrote incorrect number of bytes to minidump file. (written %zd/%zd)",
-          bytes_written, bytes_to_write);
-      return error;
+  for (auto &[_, threads] : m_threads_by_range_end) {
+    for (const auto& thread : threads) {
+      // The thread objects will get a new memory descriptor added
+      // When we are emitting the memory list and then we write it here
+      size_t bytes_to_write = sizeof(llvm::minidump::Thread);
+      size_t bytes_written = bytes_to_write;
+      error = m_core_file->Write(&thread, bytes_written);
+      if (error.Fail() || bytes_to_write != bytes_written) {
+        error = Status::FromErrorStringWithFormat(
+            "Wrote incorrect number of bytes to minidump file. (written %zd/%zd)",
+            bytes_written, bytes_to_write);
+        return error;
+      }
     }
   }
 
@@ -617,6 +618,7 @@ Status MinidumpFileBuilder::FixThreadStacks() {
 }
 
 Status MinidumpFileBuilder::AddThreadList() {
+
   constexpr size_t minidump_thread_size = sizeof(llvm::minidump::Thread);
   std::vector<ThreadSP> thread_list =
       m_process_sp->CalculateCoreFileThreadList(m_save_core_options);
@@ -662,6 +664,7 @@ Status MinidumpFileBuilder::AddThreadList() {
     uint64_t sp = reg_ctx->GetSP();
     MemoryRegionInfo sp_region;
     m_process_sp->GetMemoryRegionInfo(sp, sp_region);
+    
 
     // Emit a blank descriptor
     MemoryDescriptor stack;
@@ -692,7 +695,7 @@ Status MinidumpFileBuilder::AddThreadList() {
     t.Stack = stack, t.Context = thread_context_memory_locator;
 
     // We save off the stack object so we can circle back and clean it up.
-    m_thread_by_range_end[sp_region.GetRange().GetRangeEnd()] = t;
+    m_threads_by_range_end[sp_region.GetRange().GetRangeEnd()].push_back(t);
     m_data.AppendData(&t, sizeof(llvm::minidump::Thread));
   }
 
@@ -871,7 +874,7 @@ Status MinidumpFileBuilder::AddMemoryList() {
   uint64_t total_size = GetCurrentDataEndOffset();
   auto iterator = all_core_memory_vec.begin();
   while (iterator != all_core_memory_vec.end()) {
-    if (m_thread_by_range_end.count(iterator->range.end()) > 0) {
+    if (m_threads_by_range_end.count(iterator->range.end()) > 0) {
       // We don't save stacks twice.
       ranges_32.push_back(*iterator);
       total_size +=
@@ -1074,8 +1077,12 @@ MinidumpFileBuilder::AddMemoryList_32(std::vector<CoreFileMemoryRange> &ranges,
     descriptor.Memory.RVA =
         static_cast<llvm::support::ulittle32_t>(offset_for_data);
     descriptors.push_back(descriptor);
-    if (m_thread_by_range_end.count(end) > 0)
-      m_thread_by_range_end[end].Stack = descriptor;
+    auto it = m_threads_by_range_end.find(end);
+    if (it != m_threads_by_range_end.end()) {
+      for (auto &thread : it->second) { 
+        thread.Stack = descriptor;
+      }
+    }
   }
 
   // Add a directory that references this list
