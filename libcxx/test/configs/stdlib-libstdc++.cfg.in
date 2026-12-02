@@ -127,7 +127,3 @@ libcxx.test.config.configure(
     config,
     lit_config
 )
-
-# Passing "enable_experimental=False" disables the tests that rely on PSTL, yet we want to run them,
-# so manually discard the cancellation.
-config.available_features.discard('libcpp-has-no-incomplete-pstl')
