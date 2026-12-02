@@ -314,13 +314,13 @@ if [ $do_flang = "yes" ]; then
 fi
 
 # Go to the build directory (may be different from CWD)
-BuildDir=$BuildDir/$RC
-mkdir -p $BuildDir
-cd $BuildDir
+BuildDir="$BuildDir/$RC"
+mkdir -p "$BuildDir"
+cd "$BuildDir"
 
 # Location of log files.
-LogDir=$BuildDir/logs
-mkdir -p $LogDir
+LogDir="$BuildDir/logs"
+mkdir -p "$LogDir"
 
 # Final package name.
 Package=clang+llvm-$Release
@@ -330,7 +330,7 @@ fi
 Package=$Package-$Triple
 
 # Errors to be highlighted at the end are written to this file.
-echo -n > $LogDir/deferred_errors.log
+echo -n > "$LogDir/deferred_errors.log"
 
 redir="/dev/stdout"
 if [ $do_silent_log == "yes" ]; then
@@ -341,41 +341,41 @@ fi
 
 function build_with_cmake_cache() {
 (
-  CMakeBuildDir=$BuildDir/build
-  SrcDir=$BuildDir/llvm-project/
-  InstallDir=$BuildDir/install
+  CMakeBuildDir="$BuildDir/build"
+  SrcDir="$BuildDir/llvm-project/"
+  InstallDir="$BuildDir/install"
 
-  rm -rf $CMakeBuildDir
+  rm -rf "$CMakeBuildDir"
 
   # FIXME: Would be nice if the commands were echoed to the log file too.
   set -x
 
   env CC="$c_compiler" CXX="$cxx_compiler" \
-  cmake -G "$generator" -B $CMakeBuildDir -S $SrcDir/llvm \
-        -C $SrcDir/clang/cmake/caches/Release.cmake \
+  cmake -G "$generator" -B "$CMakeBuildDir" -S "$SrcDir/llvm" \
+        -C "$SrcDir/clang/cmake/caches/Release.cmake" \
 	-DCLANG_BOOTSTRAP_PASSTHROUGH="LLVM_LIT_ARGS" \
         -DLLVM_LIT_ARGS="-j $NumJobs $LitVerbose" \
         $ExtraConfigureFlags
-        2>&1 | tee $LogDir/llvm.configure-$Flavor.log
+        2>&1 | tee "$LogDir/llvm.configure-$Flavor.log"
 
-  ${MAKE} $J_ARG $Verbose -C $CMakeBuildDir stage2-check-all \
-          2>&1 | tee $LogDir/llvm.make-$Flavor.log > $redir
+  ${MAKE} $J_ARG $Verbose -C "$CMakeBuildDir" stage2-check-all \
+          2>&1 | tee "$LogDir/llvm.make-$Flavor.log" > "$redir"
 
   DESTDIR="${InstallDir}" \
-  ${MAKE} -C $CMakeBuildDir stage2-install \
-          2>&1 | tee $LogDir/llvm.install-$Flavor.log > $redir
+  ${MAKE} -C "$CMakeBuildDir" stage2-install \
+          2>&1 | tee "$LogDir/llvm.install-$Flavor.log" > "$redir"
 
- mkdir -p $BuildDir/Release
- pushd $BuildDir/Release
- mv $InstallDir/usr/local $Package
+ mkdir -p "$BuildDir/Release"
+ pushd "$BuildDir/Release"
+ mv "$InstallDir/usr/local" "$Package"
  if [ "$use_gzip" = "yes" ]; then
-    tar cf - $Package | gzip -9c > $BuildDir/$Package.tar.gz
+    tar cf - "$Package" | gzip -9c > "$BuildDir/$Package.tar.gz"
   else
-    tar cf - $Package | xz -9ce -T $NumJobs > $BuildDir/$Package.tar.xz
+    tar cf - "$Package" | xz -9ce -T $NumJobs > "$BuildDir/$Package.tar.xz"
   fi
-  mv $Package $InstallDir/usr/local
+  mv "$Package" "$InstallDir/usr/local"
   popd
-) 2>&1 | tee $LogDir/testing.$Release-$RC.log
+) 2>&1 | tee "$LogDir/testing.$Release-$RC.log"
 
   exit 0
 }
@@ -384,7 +384,7 @@ function deferred_error() {
   Phase="$1"
   Flavor="$2"
   Msg="$3"
-  echo "[${Flavor} Phase${Phase}] ${Msg}" | tee -a $LogDir/deferred_errors.log
+  echo "[${Flavor} Phase${Phase}] ${Msg}" | tee -a "$LogDir/deferred_errors.log"
 }
 
 # Make sure that a required program is available
@@ -409,18 +409,18 @@ check_program_exists ${MAKE}
 
 # Export sources to the build directory.
 function export_sources() {
-  SrcDir=$BuildDir/llvm-project
-  mkdir -p $SrcDir
+  SrcDir="$BuildDir/llvm-project"
+  mkdir -p "$SrcDir"
   echo "# Using git ref: $git_ref"
 
   # GitHub allows you to download a tarball of any commit using the URL:
   # https://github.com/$organization/$repo/archive/$ref.tar.gz
   curl -L https://github.com/llvm/llvm-project/archive/$git_ref.tar.gz | \
-    tar -C $SrcDir --strip-components=1 -xzf -
+    tar -C "$SrcDir" --strip-components=1 -xzf -
 
   if [ "$do_test_suite" = "yes" ]; then
-    TestSuiteSrcDir=$BuildDir/llvm-test-suite
-    mkdir -p $TestSuiteSrcDir
+    TestSuiteSrcDir="$BuildDir/llvm-test-suite"
+    mkdir -p "$TestSuiteSrcDir"
 
     # We can only use named refs, like branches and tags, that exist in
     # both the llvm-project and test-suite repos if we want to run the
@@ -429,7 +429,7 @@ function export_sources() {
     # doesn't exist in the test suite and disable it.
     set +e
     curl -L https://github.com/llvm/test-suite/archive/$git_ref.tar.gz | \
-      tar -C $TestSuiteSrcDir --strip-components=1 -xzf -
+      tar -C "$TestSuiteSrcDir" --strip-components=1 -xzf -
     if [ $? -ne -0 ]; then
       echo "$git_ref not found in test-suite repo, test-suite disabled."
       do_test_suite="no"
@@ -437,7 +437,7 @@ function export_sources() {
     set -e
   fi
 
-  cd $BuildDir
+  cd "$BuildDir"
 }
 
 function configure_llvmCore() {
@@ -489,7 +489,7 @@ function configure_llvmCore() {
     echo "# Using C compiler: $c_compiler"
     echo "# Using C++ compiler: $cxx_compiler"
 
-    cd $ObjDir
+    cd "$ObjDir"
     echo "# Configuring llvm $Release-$RC $Flavor"
 
     echo "#" env CC="$c_compiler" CXX="$cxx_compiler" \
@@ -499,8 +499,8 @@ function configure_llvmCore() {
         -DLLVM_ENABLE_PROJECTS="$project_list" \
         -DLLVM_LIT_ARGS="-j $NumJobs $LitVerbose" \
         -DLLVM_ENABLE_RUNTIMES="$runtime_list" \
-        $ExtraConfigureFlags $BuildDir/llvm-project/llvm \
-        2>&1 | tee $LogDir/llvm.configure-Phase$Phase-$Flavor.log
+        $ExtraConfigureFlags "$BuildDir/llvm-project/llvm" \
+        2>&1 | tee "$LogDir/llvm.configure-Phase$Phase-$Flavor.log"
     env CC="$c_compiler" CXX="$cxx_compiler" \
         cmake -G "$generator" \
         -DCMAKE_BUILD_TYPE=$BuildType -DLLVM_ENABLE_ASSERTIONS=$Assertions \
@@ -508,10 +508,10 @@ function configure_llvmCore() {
         -DLLVM_ENABLE_PROJECTS="$project_list" \
         -DLLVM_LIT_ARGS="-j $NumJobs $LitVerbose" \
         -DLLVM_ENABLE_RUNTIMES="$runtime_list" \
-        $ExtraConfigureFlags $BuildDir/llvm-project/llvm \
-        2>&1 | tee $LogDir/llvm.configure-Phase$Phase-$Flavor.log
+        $ExtraConfigureFlags "$BuildDir/llvm-project/llvm" \
+        2>&1 | tee "$LogDir/llvm.configure-Phase$Phase-$Flavor.log"
 
-    cd $BuildDir
+    cd "$BuildDir"
 }
 
 function build_llvmCore() {
@@ -542,17 +542,17 @@ function build_llvmCore() {
       BuildTarget=
     fi
 
-    cd $ObjDir
+    cd "$ObjDir"
     echo "# Compiling llvm $Release-$RC $Flavor"
     echo "# ${MAKE} $J_ARG $Verbose"
     ${MAKE} $J_ARG $Verbose $BuildTarget \
-        2>&1 | tee $LogDir/llvm.make-Phase$Phase-$Flavor.log > $redir
+        2>&1 | tee "$LogDir/llvm.make-Phase$Phase-$Flavor.log" > "$redir"
 
     echo "# Installing llvm $Release-$RC $Flavor"
     echo "# ${MAKE} install"
     DESTDIR="${DestDir}" ${MAKE} $InstallTarget \
-        2>&1 | tee $LogDir/llvm.install-Phase$Phase-$Flavor.log > $redir
-    cd $BuildDir
+        2>&1 | tee "$LogDir/llvm.install-Phase$Phase-$Flavor.log" > "$redir"
+    cd "$BuildDir"
 }
 
 function test_llvmCore() {
@@ -567,24 +567,24 @@ function test_llvmCore() {
       KeepGoing="-k 100"
     fi
 
-    cd $ObjDir
+    cd "$ObjDir"
     if ! ( ${MAKE} $J_ARG $KeepGoing $Verbose check-all \
-        2>&1 | tee $LogDir/llvm.check-Phase$Phase-$Flavor.log ) ; then
+        2>&1 | tee "$LogDir/llvm.check-Phase$Phase-$Flavor.log" ) ; then
       deferred_error $Phase $Flavor "check-all failed"
     fi
 
     if [ $do_test_suite = 'yes' ]; then
-      cd $TestSuiteBuildDir
+      cd "$TestSuiteBuildDir"
       env CC="$c_compiler" CXX="$cxx_compiler" \
-          cmake $TestSuiteSrcDir -G "$generator" -DTEST_SUITE_LIT=$Lit \
-                -DTEST_SUITE_HOST_CC=$build_compiler
+          cmake "$TestSuiteSrcDir" -G "$generator" -DTEST_SUITE_LIT="$Lit" \
+                -DTEST_SUITE_HOST_CC="$build_compiler"
 
       if ! ( ${MAKE} $J_ARG $KeepGoing $Verbose check \
-          2>&1 | tee $LogDir/llvm.check-Phase$Phase-$Flavor.log ) ; then
+          2>&1 | tee "$LogDir/llvm.check-Phase$Phase-$Flavor.log" ) ; then
         deferred_error $Phase $Flavor "test suite failed"
       fi
     fi
-    cd $BuildDir
+    cd "$BuildDir"
 }
 
 # Clean RPATH. Libtool adds the build directory to the search path, which is
@@ -609,16 +609,16 @@ function clean_RPATH() {
 
 # Create a package of the release binaries.
 function package_release() {
-    cwd=`pwd`
-    cd $BuildDir/Phase3/Release
-    mv llvmCore-$Release-$RC.install/usr/local $Package
+    cwd="`pwd`"
+    cd "$BuildDir/Phase3/Release"
+    mv "llvmCore-$Release-$RC.install/usr/local" "$Package"
     if [ "$use_gzip" = "yes" ]; then
-      tar cf - $Package | gzip -9c > $BuildDir/$Package.tar.gz
+      tar cf - "$Package" | gzip -9c > "$BuildDir/$Package.tar.gz"
     else
-      tar cf - $Package | xz -9ce -T $NumJobs > $BuildDir/$Package.tar.xz
+      tar cf - "$Package" | xz -9ce -T $NumJobs > "$BuildDir/$Package.tar.xz"
     fi
-    mv $Package llvmCore-$Release-$RC.install/usr/local
-    cd $cwd
+    mv "$Package" "llvmCore-$Release-$RC.install/usr/local"
+    cd "$cwd"
 }
 
 # Exit if any command fails
@@ -642,13 +642,13 @@ if [ $do_test_suite = "yes" ]; then
   venv="python3 -m venv"
 
   SandboxDir="$BuildDir/sandbox"
-  Lit=$SandboxDir/bin/lit
+  Lit="$SandboxDir/bin/lit"
   TestSuiteBuildDir="$BuildDir/test-suite-build"
   TestSuiteSrcDir="$BuildDir/llvm-test-suite"
 
-  ${venv} $SandboxDir
-  $SandboxDir/bin/python -m pip install $BuildDir/llvm-project/llvm/utils/lit
-  mkdir -p $TestSuiteBuildDir
+  ${venv} "$SandboxDir"
+  "$SandboxDir/bin/python" -m pip install "$BuildDir/llvm-project/llvm/utils/lit"
+  mkdir -p "$TestSuiteBuildDir"
 fi
 
 if [ "$do_cmake_cache" = "yes" ]; then
@@ -681,67 +681,67 @@ for Flavor in $Flavors ; do
     cxx_compiler="$CXX"
     build_compiler="$CC"
     [[ -z "$build_compiler" ]] && build_compiler="cc"
-    llvmCore_phase1_objdir=$BuildDir/Phase1/$Flavor/llvmCore-$Release-$RC.obj
-    llvmCore_phase1_destdir=$BuildDir/Phase1/$Flavor/llvmCore-$Release-$RC.install
+    llvmCore_phase1_objdir="$BuildDir/Phase1/$Flavor/llvmCore-$Release-$RC.obj"
+    llvmCore_phase1_destdir="$BuildDir/Phase1/$Flavor/llvmCore-$Release-$RC.install"
 
-    llvmCore_phase2_objdir=$BuildDir/Phase2/$Flavor/llvmCore-$Release-$RC.obj
-    llvmCore_phase2_destdir=$BuildDir/Phase2/$Flavor/llvmCore-$Release-$RC.install
+    llvmCore_phase2_objdir="$BuildDir/Phase2/$Flavor/llvmCore-$Release-$RC.obj"
+    llvmCore_phase2_destdir="$BuildDir/Phase2/$Flavor/llvmCore-$Release-$RC.install"
 
-    llvmCore_phase3_objdir=$BuildDir/Phase3/$Flavor/llvmCore-$Release-$RC.obj
-    llvmCore_phase3_destdir=$BuildDir/Phase3/$Flavor/llvmCore-$Release-$RC.install
+    llvmCore_phase3_objdir="$BuildDir/Phase3/$Flavor/llvmCore-$Release-$RC.obj"
+    llvmCore_phase3_destdir="$BuildDir/Phase3/$Flavor/llvmCore-$Release-$RC.install"
 
-    rm -rf $llvmCore_phase1_objdir
-    rm -rf $llvmCore_phase1_destdir
+    rm -rf "$llvmCore_phase1_objdir"
+    rm -rf "$llvmCore_phase1_destdir"
 
-    rm -rf $llvmCore_phase2_objdir
-    rm -rf $llvmCore_phase2_destdir
+    rm -rf "$llvmCore_phase2_objdir"
+    rm -rf "$llvmCore_phase2_destdir"
 
-    rm -rf $llvmCore_phase3_objdir
-    rm -rf $llvmCore_phase3_destdir
+    rm -rf "$llvmCore_phase3_objdir"
+    rm -rf "$llvmCore_phase3_destdir"
 
-    mkdir -p $llvmCore_phase1_objdir
-    mkdir -p $llvmCore_phase1_destdir
+    mkdir -p "$llvmCore_phase1_objdir"
+    mkdir -p "$llvmCore_phase1_destdir"
 
-    mkdir -p $llvmCore_phase2_objdir
-    mkdir -p $llvmCore_phase2_destdir
+    mkdir -p "$llvmCore_phase2_objdir"
+    mkdir -p "$llvmCore_phase2_destdir"
 
-    mkdir -p $llvmCore_phase3_objdir
-    mkdir -p $llvmCore_phase3_destdir
+    mkdir -p "$llvmCore_phase3_objdir"
+    mkdir -p "$llvmCore_phase3_destdir"
 
     ############################################################################
     # Phase 1: Build llvmCore and clang
     echo "# Phase 1: Building llvmCore"
-    configure_llvmCore 1 $Flavor $llvmCore_phase1_objdir
+    configure_llvmCore 1 $Flavor "$llvmCore_phase1_objdir"
     build_llvmCore 1 $Flavor \
-        $llvmCore_phase1_objdir $llvmCore_phase1_destdir
-    clean_RPATH $llvmCore_phase1_destdir/usr/local
+        "$llvmCore_phase1_objdir" "$llvmCore_phase1_destdir"
+    clean_RPATH "$llvmCore_phase1_destdir/usr/local"
 
     ########################################################################
     # Phase 2: Build llvmCore with newly built clang from phase 1.
-    c_compiler=$llvmCore_phase1_destdir/usr/local/bin/clang
-    cxx_compiler=$llvmCore_phase1_destdir/usr/local/bin/clang++
+    c_compiler="$llvmCore_phase1_destdir/usr/local/bin/clang"
+    cxx_compiler="$llvmCore_phase1_destdir/usr/local/bin/clang++"
     echo "# Phase 2: Building llvmCore"
-    configure_llvmCore 2 $Flavor $llvmCore_phase2_objdir
+    configure_llvmCore 2 $Flavor "$llvmCore_phase2_objdir"
     build_llvmCore 2 $Flavor \
-        $llvmCore_phase2_objdir $llvmCore_phase2_destdir
-    clean_RPATH $llvmCore_phase2_destdir/usr/local
+        "$llvmCore_phase2_objdir" "$llvmCore_phase2_destdir"
+    clean_RPATH "$llvmCore_phase2_destdir/usr/local"
 
     ########################################################################
     # Phase 3: Build llvmCore with newly built clang from phase 2.
-    c_compiler=$llvmCore_phase2_destdir/usr/local/bin/clang
-    cxx_compiler=$llvmCore_phase2_destdir/usr/local/bin/clang++
+    c_compiler="$llvmCore_phase2_destdir/usr/local/bin/clang"
+    cxx_compiler="$llvmCore_phase2_destdir/usr/local/bin/clang++"
     echo "# Phase 3: Building llvmCore"
-    configure_llvmCore 3 $Flavor $llvmCore_phase3_objdir
+    configure_llvmCore 3 $Flavor "$llvmCore_phase3_objdir"
     build_llvmCore 3 $Flavor \
-        $llvmCore_phase3_objdir $llvmCore_phase3_destdir
-    clean_RPATH $llvmCore_phase3_destdir/usr/local
+        "$llvmCore_phase3_objdir" "$llvmCore_phase3_destdir"
+    clean_RPATH "$llvmCore_phase3_destdir/usr/local"
 
     ########################################################################
     # Testing: Test phase 3
-    c_compiler=$llvmCore_phase3_destdir/usr/local/bin/clang
-    cxx_compiler=$llvmCore_phase3_destdir/usr/local/bin/clang++
+    c_compiler="$llvmCore_phase3_destdir/usr/local/bin/clang"
+    cxx_compiler="$llvmCore_phase3_destdir/usr/local/bin/clang++"
     echo "# Testing - built with clang"
-    test_llvmCore 3 $Flavor $llvmCore_phase3_objdir
+    test_llvmCore 3 $Flavor "$llvmCore_phase3_objdir"
 
     ########################################################################
     # Compare .o files between Phase2 and Phase3 and report which ones
@@ -764,7 +764,7 @@ for Flavor in $Flavors ; do
     fi
 done
 
-) 2>&1 | tee $LogDir/testing.$Release-$RC.log
+) 2>&1 | tee "$LogDir/testing.$Release-$RC.log"
 
 if [ "$use_gzip" = "yes" ]; then
   echo "# Packaging the release as $Package.tar.gz"
