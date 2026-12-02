@@ -8,8 +8,12 @@
 
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Analysis/AnalysisManager.h"
+#include "mlir/Analysis/SymbolTableAnalysis.h"
+#include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/Parser/Parser.h"
 #include "mlir/Support/TypeID.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Casting.h"
 #include <gtest/gtest.h>
 
@@ -146,4 +150,53 @@ TEST(Speculatability, ExternalModelWithoutAnalysis) {
   EXPECT_EQ(iface.getSpeculatability(), Speculation::RecursivelySpeculatable);
   EXPECT_EQ(iface.getSpeculatabilityWithAnalysis(&am),
             Speculation::RecursivelySpeculatable);
+}
+
+TEST(Speculatability, ExternalModelWithAnalysis) {
+  struct CallModel
+      : ConditionallySpeculatable::ExternalModel<CallModel, func::CallOp> {
+    Speculation::Speculatability getSpeculatability(Operation *) const {
+      return Speculation::NotSpeculatable;
+    }
+
+    Speculation::Speculatability
+    getSpeculatabilityWithAnalysis(Operation *op, AnalysisManager *am) const {
+      if (!am)
+        return Speculation::NotSpeculatable;
+      auto &tables = am->getAnalysis<SymbolTableAnalysis>().getSymbolTables();
+      auto callee = tables.lookupNearestSymbolFrom<func::FuncOp>(
+          op, cast<func::CallOp>(op).getCalleeAttr());
+      // A call to a function that immediately returns is safe to speculate.
+      if (callee && !callee.isExternal() &&
+          isa<func::ReturnOp>(callee.front().front()))
+        return Speculation::Speculatable;
+      return Speculation::NotSpeculatable;
+    }
+  };
+
+  MLIRContext context;
+  context.loadDialect<func::FuncDialect>();
+  func::CallOp::attachInterface<CallModel>(context);
+  auto module = parseSourceString<ModuleOp>(R"mlir(
+    func.func private @external()
+    func.func @noop() { return }
+    func.func @caller() {
+      func.call @noop() : () -> ()
+      func.call @external() : () -> ()
+      return
+    }
+  )mlir",
+                                            &context);
+  ASSERT_TRUE(module);
+  auto caller = module->lookupSymbol<func::FuncOp>("caller");
+  auto calls = llvm::to_vector(caller.front().getOps<func::CallOp>());
+  ASSERT_EQ(calls.size(), 2u);
+  ModuleAnalysisManager owner(*module);
+  AnalysisManager am = owner;
+
+  EXPECT_FALSE(isSpeculatable(calls[0]));
+  EXPECT_FALSE(am.getCachedAnalysis<SymbolTableAnalysis>());
+  EXPECT_TRUE(isSpeculatable(calls[0], &am));
+  EXPECT_TRUE(am.getCachedAnalysis<SymbolTableAnalysis>());
+  EXPECT_FALSE(isSpeculatable(calls[1], &am));
 }
