@@ -464,7 +464,8 @@ KEYWORD(_Decimal128                 , KEYALL)
 KEYWORD(__null                      , KEYCXX)
 KEYWORD(__attribute                 , KEYALL)
 // Builtins implemented as keywords that can be used in constant expressions.
-// These are reported by __has_constexpr_builtin.
+// __has_constexpr_builtin will use this macro to check these keywords are
+// constexpr builtins.
 CONSTEXPR_BUILTIN_KEYWORD(__builtin_choose_expr    , KEYALL)
 CONSTEXPR_BUILTIN_KEYWORD(__builtin_offsetof       , KEYALL)
 CONSTEXPR_BUILTIN_KEYWORD(__builtin_FILE           , KEYALL)

@@ -1846,7 +1846,8 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
           if (!II)
             return false;
           // Builtins implemented as keywords have no builtin ID, so
-          // TokenKinds.def marks the ones that can be constant evaluated.
+          // TokenKinds.def marks the ones that can be constant evaluated using
+          // the CONSTEXPR_BUILTIN_KEYWORD macro.
           switch (II->getTokenID()) {
 #define CONSTEXPR_BUILTIN_KEYWORD(X, Y) case tok::kw_##X:
 #include "clang/Basic/TokenKinds.def"
@@ -1854,7 +1855,7 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
           default:
             break;
           }
-          // Like __has_builtin, report the type and expression traits.
+          // Report builtin traits as being constexpr builtins.
           if (IsBuiltinTrait(Tok))
             return true;
           unsigned BuiltinOp = II->getBuiltinID();
