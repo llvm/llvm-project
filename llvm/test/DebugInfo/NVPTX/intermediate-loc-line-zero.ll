@@ -9,11 +9,11 @@
 
 target triple = "nvptx64-nvidia-cuda"
 
-define void @line_zero(ptr %p, ptr %q) !dbg !5 {
+define void @line_zero(ptr %p) !dbg !5 {
   store i32 1, ptr %p, align 4, !dbg !20
-  store i32 2, ptr %q, align 4, !dbg !21
+  store i32 2, ptr %p, align 4, !dbg !21
   store i32 3, ptr %p, align 4, !dbg !22
-  store i32 4, ptr %q, align 4, !dbg !23
+  store i32 4, ptr %p, align 4, !dbg !23
   store i32 5, ptr %p, align 4, !dbg !24
   ret void, !dbg !24
 }
@@ -23,11 +23,11 @@ define void @line_zero(ptr %p, ptr %q) !dbg !5 {
 ; CHECK-NEXT: .loc_intermediate [[FILE:[0-9]+]] 101 1
 ; CHECK-NEXT: st.b32 [%rd1], 1;
 ; CHECK-NEXT: .loc_intermediate [[FILE]] 102 1
-; CHECK-NEXT: st.b32 [%rd2], 2;
+; CHECK-NEXT: st.b32 [%rd1], 2;
 ; CHECK-NEXT: .loc_intermediate [[FILE]] 103 1
 ; CHECK-NEXT: st.b32 [%rd1], 3;
 ; CHECK:      .loc_intermediate [[FILE]] 104 1
-; CHECK-NEXT: st.b32 [%rd2], 4;
+; CHECK-NEXT: st.b32 [%rd1], 4;
 ; CHECK:      .loc 1 9 1
 ; CHECK-NEXT: .loc_intermediate [[FILE]] 105 1
 
