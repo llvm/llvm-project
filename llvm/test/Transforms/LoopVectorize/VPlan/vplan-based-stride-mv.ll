@@ -4159,8 +4159,7 @@ exit:
 
 declare i1 @foo()
 
-; FIXME: This currently crashes if optnone is removed.
-define void @expand_diff_scev_unknown(ptr %dst, i32 %step) optnone {
+define void @expand_diff_scev_unknown(ptr %dst, i32 %step) {
 entry:
   br label %other.loop
 

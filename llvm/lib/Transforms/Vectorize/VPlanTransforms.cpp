@@ -6283,6 +6283,13 @@ void VPlanTransforms::multiversionForUnitStridedMemOps(
     // Replace speculated/multiversioned stride. Note that some uses (e.g.,
     // sext/zext) could be defined outside the loop and are live-ins for the
     // VPlan, so process all live-ins and see which ones can be rewritten.
+
+    // It's possible that expansion still uses original live-in, so avoid
+    // infinite recursion by avoiding rewriting new recipes added to the
+    // preheader during the rewrite.
+    SmallPtrSet<VPUser *, 8> OriginalVecPreHeaderRecipes(
+        from_range, make_pointer_range(*VectorPreheader));
+
     for (VPValue *LiveIn : to_vector(Plan.getLiveIns())) {
       const SCEV *S =
           vputils::getSCEVExprForVPValue(LiveIn, CostCtx.PSE, CostCtx.L);
@@ -6294,7 +6301,8 @@ void VPlanTransforms::multiversionForUnitStridedMemOps(
       VPValue *RewrittenLiveIn = VecPreHeaderExpander.expand(RewrittenS);
       LiveIn->replaceUsesWithIf(RewrittenLiveIn, [&](VPUser *U) {
         auto *R = cast<VPRecipeBase>(U);
-        return R->getRegion() || R->getParent() == VectorPreheader;
+        return R->getRegion() || (R->getParent() == VectorPreheader &&
+                                  OriginalVecPreHeaderRecipes.contains(U));
       });
     }
   }
