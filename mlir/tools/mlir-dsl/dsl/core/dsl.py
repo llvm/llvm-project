@@ -43,6 +43,27 @@ class DSLLocation:
 # ===----------------------------------------------------------------------===
 
 
+def _is_plugin_decorator(attr: Any) -> bool:
+    """Whether a class attribute was installed for a decorator plugin."""
+    return getattr(getattr(attr, "__func__", attr), "_plugin_decorator", False)
+
+
+class _RemovedDecorator:
+    """Hides a parent's decorator that the record of a subclass does not list."""
+
+    _plugin_decorator = True
+
+    def __init__(self, owner: str, name: str) -> None:
+        self.owner = owner
+        self.name = name
+
+    def __get__(self, obj: Any, objtype: Any = None) -> Any:
+        raise AttributeError(
+            f"`{self.owner}` has no `@{self.name}` decorator: its `plugins` record "
+            "replaces the parent's and does not list one"
+        )
+
+
 class BaseDSL:
     """A DSL's decorator lifecycle and dialect-independent tracing services."""
 
@@ -50,38 +71,62 @@ class BaseDSL:
     _name_mangling_prefix: ClassVar[str] = ""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Install decorators from a record defined on this class.
+        """Install the decorators of a record defined on this class.
 
-        Inherited records keep the parent's decorators.
+        A subclass without its own record inherits the parent's record and
+        decorators. A record defined on a subclass replaces the parent's: a
+        parent's decorator it does not list is removed from the subclass. To
+        add to the parent's set, list it:
+        ``PluginSet(decorators=[*Parent.plugins.decorators, Foo()])``.
         """
         super().__init_subclass__(**kwargs)
         record = cls.__dict__.get("plugins")
-        if record is not None and not isinstance(record, PluginSet):
+        if record is None:
+            return
+        if not isinstance(record, PluginSet):
             raise DSLRuntimeError(
                 f"`{cls.__name__}.plugins` must be a `PluginSet`, not a "
                 f"`{type(record).__name__}`: write "
                 "`plugins = PluginSet(decorators=[func.Jit()])`"
             )
-        if isinstance(record, PluginSet):
-            for plugin in record.decorators:
-                name = plugin.decorator_name
-                if name in cls.__dict__:
-                    continue  # the class defines its own on purpose
-                inherited = next(
-                    (k.__dict__[name] for k in cls.__mro__[1:] if name in k.__dict__),
-                    None,
-                )
-                if inherited is not None and not getattr(
-                    getattr(inherited, "__func__", None), "_plugin_decorator", False
-                ):
-                    raise DSLRuntimeError(
-                        f"`{type(plugin).__name__}` adds a decorator `@{name}`, but "
-                        f"`{name}` is already a `BaseDSL` attribute; pick another "
-                        "`decorator_name`"
-                    )
-                setattr(cls, name, cls.make_decorator(name))
+        parents = cls.__mro__[1:]
 
-    def __init__(self, *, name: str) -> None:
+        def inherited(name: str) -> Any:
+            return next((k.__dict__[name] for k in parents if name in k.__dict__), None)
+
+        listed = {plugin.decorator_name: plugin for plugin in record.decorators}
+        for name, plugin in listed.items():
+            if name in cls.__dict__:
+                continue  # the class defines its own on purpose
+            attr = inherited(name)
+            if attr is not None and not _is_plugin_decorator(attr):
+                raise DSLRuntimeError(
+                    f"`{type(plugin).__name__}` adds a decorator `@{name}`, but "
+                    f"`{name}` is already a `BaseDSL` attribute; pick another "
+                    "`decorator_name`"
+                )
+            setattr(cls, name, cls.make_decorator(name))
+        for parent in parents:
+            replaced = parent.__dict__.get("plugins")
+            for plugin in replaced.decorators if replaced else ():
+                name = plugin.decorator_name
+                if (
+                    name not in listed
+                    and name not in cls.__dict__
+                    and _is_plugin_decorator(inherited(name))
+                ):
+                    setattr(cls, name, _RemovedDecorator(cls.__name__, name))
+
+    def __init__(self, *, name: str | None = None) -> None:
+        """``name`` prefixes the environment switches (``<NAME>_PRINT_IR``); by
+        default it is the class name in UPPER_SNAKE (``PrintDSL``: ``PRINT_DSL``).
+        """
+        if name is None:
+            name = re.sub(
+                r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])",
+                "_",
+                type(self).__name__,
+            ).upper()
         if not name:
             raise DSLRuntimeError("a DSL needs a name: its environment prefix")
         self.name = name

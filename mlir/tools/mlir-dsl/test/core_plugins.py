@@ -1,4 +1,4 @@
-# RUN: %PYTHON %s 2>&1 | FileCheck %s
+# RUN: env TRACE_PRINT_IR=1 MY_HTTP_DSL_PRINT_IR=1 %PYTHON %s 2>&1 | FileCheck %s
 # Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -26,9 +26,6 @@ def expect_error(label, fn):
 # A decorator plugin without the function-entry hooks.
 class NoHooksDSL(BaseDSL):
     plugins = PluginSet(decorators=[DecoratorPlugin()])
-
-    def __init__(self):
-        super().__init__(name="NO_HOOKS_DSL")
 
 
 @NoHooksDSL.jit
@@ -63,3 +60,115 @@ expect_error("NOT_STRING", lambda: PluginSet(decorators=[NotString()]))
 # CHECK: KEYWORD DSLRuntimeError: `Keyword.decorator_name` must be a Python identifier, not 'lambda'
 # CHECK-NEXT: NOT_IDENTIFIER DSLRuntimeError: `NotIdentifier.decorator_name` must be a Python identifier, not 'my-jit'
 # CHECK-NEXT: NOT_STRING DSLRuntimeError: `NotString.decorator_name` must be a Python identifier, not None
+
+
+# ===----------------------------------------------------------------------===
+# ===----               DSL Names                                  ====----===
+# ===----------------------------------------------------------------------===
+
+
+# The name is derived from the class name: the prefix of `<NAME>_PRINT_IR`.
+class MyHTTPDsl(BaseDSL):
+    plugins = PluginSet(decorators=[func.Jit()])
+
+
+class NamedDSL(MyHTTPDsl):
+    def __init__(self):
+        super().__init__(name="TRACE")
+
+
+class QuietDSL(MyHTTPDsl):
+    pass
+
+
+@MyHTTPDsl.jit
+def derived_name():
+    pass
+
+
+@NamedDSL.jit
+def explicit_name():
+    pass
+
+
+@QuietDSL.jit
+def not_printed():
+    pass
+
+
+# CHECK-LABEL: func.func @derived_name()
+derived_name()
+# CHECK-LABEL: func.func @explicit_name()
+explicit_name()
+# CHECK-NOT: @not_printed
+not_printed()
+print("NAMES", MyHTTPDsl().name, NamedDSL().name, QuietDSL().name)
+expect_error("EMPTY_NAME", lambda: BaseDSL(name=""))
+# CHECK: NAMES MY_HTTP_DSL TRACE QUIET_DSL
+# CHECK-NEXT: EMPTY_NAME DSLRuntimeError: a DSL needs a name: its environment prefix
+
+
+# ===----------------------------------------------------------------------===
+# ===----               Plugin Inheritance                         ====----===
+# ===----------------------------------------------------------------------===
+
+
+class Kernel(func.Jit):
+    decorator_name = "kernel"
+
+
+class ParentDSL(BaseDSL):
+    plugins = PluginSet(decorators=[func.Jit()])
+
+
+class InheritDSL(ParentDSL):
+    pass
+
+
+# A record on a subclass replaces the parent's: `jit` is not listed.
+class ReplaceDSL(ParentDSL):
+    plugins = PluginSet(decorators=[Kernel()])
+
+
+# Listing the parent's decorators adds to them.
+class AddDSL(ParentDSL):
+    plugins = PluginSet(decorators=[*ParentDSL.plugins.decorators, Kernel()])
+
+
+class RelistDSL(ReplaceDSL):
+    plugins = PluginSet(decorators=[func.Jit()])
+
+
+def decorators(cls):
+    names = [name for name in ("jit", "kernel") if hasattr(cls, name)]
+    for name in names:
+        assert getattr(cls, name)(lambda: None)() is None  # the call traces
+    return f"{cls.__name__}: {' '.join(names)}"
+
+
+for cls in (ParentDSL, InheritDSL, ReplaceDSL, AddDSL, RelistDSL):
+    print(decorators(cls))
+expect_error("REPLACED", lambda: ReplaceDSL.jit)
+# CHECK: ParentDSL: jit
+# CHECK-NEXT: InheritDSL: jit
+# CHECK-NEXT: ReplaceDSL: kernel
+# CHECK-NEXT: AddDSL: jit kernel
+# CHECK-NEXT: RelistDSL: jit
+# CHECK-NEXT: REPLACED AttributeError: `ReplaceDSL` has no `@jit` decorator: its `plugins` record replaces the parent's and does not list one
+
+
+# A decorator a class defines itself is not a plugin's: it is never removed.
+class OwnDSL(ParentDSL):
+    plugins = PluginSet(decorators=[func.Jit()])
+
+    @classmethod
+    def jit(cls, fn):
+        return "own"
+
+
+class OwnChildDSL(OwnDSL):
+    plugins = PluginSet(decorators=[Kernel()])
+
+
+print("OWN", OwnChildDSL.jit(None))
+# CHECK: OWN own

@@ -1,4 +1,4 @@
-# RUN: env TRACE_DSL_PRINT_IR=1 %PYTHON %s 2>&1 | FileCheck %s
+# RUN: env PRINT_DSL_PRINT_IR=1 CHILD_DSL_PRINT_IR=1 %PYTHON %s 2>&1 | FileCheck %s
 # Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -21,9 +21,6 @@ from mlir.dsl.plugins.decorators.jit import func
 # Example DSL: PrintDSL
 class PrintDSL(BaseDSL):
     plugins = PluginSet(decorators=[func.Jit()])
-
-    def __init__(self):
-        super().__init__(name="TRACE_DSL")
 
 
 # ===----------------------------------------------------------------------===
@@ -151,8 +148,11 @@ def child():
 # CHECK-LABEL: func.func @child()
 # CHECK: gpu.printf "child
 child()
-# A subclass inherits the decorators; each class owns one instance.
+# A subclass inherits the decorators; each class owns one instance, named
+# after the class.
 assert PrintDSL._get_dsl() is PrintDSL._get_dsl()
 assert type(ChildDSL._get_dsl()) is ChildDSL
+assert PrintDSL._get_dsl().name == "PRINT_DSL"
+assert ChildDSL._get_dsl().name == "CHILD_DSL"
 print("TRACE RESTORED", get_current_dsl() is None)
 # CHECK: TRACE RESTORED True
