@@ -342,6 +342,7 @@ inline bool isWordLiteralSection(uint32_t flags) {
          sectionType(flags) == llvm::MachO::S_16BYTE_LITERALS;
 }
 
+bool isCodeSection(const Section &);
 bool isCodeSection(const InputSection *);
 bool isCfStringSection(const InputSection *);
 bool isClassRefsSection(const InputSection *);
