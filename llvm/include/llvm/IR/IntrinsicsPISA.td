@@ -63,11 +63,13 @@ defvar MAX_SUB_GROUP_SIZE = 32;
 
 // Helper classes for common ArgInfo patterns. See the PISA rounding modes:
 // https://intel.github.io/pisa/floating_point.html#rounding-mode
-class RoundingModeArgInfo<ArgIndex idx>
+class PISARoundingModeArgInfo<ArgIndex idx>
     : ArgInfo<idx,
               [ArgName<"round">, ImmArgPrinter<"printRoundingMode">]>;
-class SaturationArgInfo<ArgIndex idx>   : ArgInfo<idx, [ArgName<"saturation">]>;
-class NanPropagateArgInfo<ArgIndex idx> : ArgInfo<idx, [ArgName<"nanp">]>;
+class PISASaturationArgInfo<ArgIndex idx>
+    : ArgInfo<idx, [ArgName<"saturation">]>;
+class PISANanPropagateArgInfo<ArgIndex idx>
+    : ArgInfo<idx, [ArgName<"nanp">]>;
 
 // Helper class for barrier intrinsics.
 class PISAIntrinsicBarrier<string ClangName, list<LLVMType> param_types = []>
@@ -81,7 +83,7 @@ class PISAUnaryRndIntrinsic
     : PISADefaultAttrsIntrinsic<
           [llvm_anyfloat_ty], [LLVMMatchType<0>, llvm_i8_ty],
           [IntrNoMem, ImmArg<ArgIndex<1>>,
-           RoundingModeArgInfo<ArgIndex<1>>]>;
+           PISARoundingModeArgInfo<ArgIndex<1>>]>;
 
 // Helper class for binary float operations with rounding mode.
 class PISABinaryRndIntrinsic
@@ -89,7 +91,7 @@ class PISABinaryRndIntrinsic
           [llvm_anyfloat_ty],
           [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i8_ty],
           [IntrNoMem, ImmArg<ArgIndex<2>>,
-           RoundingModeArgInfo<ArgIndex<2>>]>;
+           PISARoundingModeArgInfo<ArgIndex<2>>]>;
 
 // Helper class for float operations with rounding mode + saturation flag.
 class PISAFloatIntrinsic<LLVMType ret_ty, list<LLVMType> operand_types,
@@ -105,8 +107,8 @@ class PISAFloatIntrinsic<LLVMType ret_ty, list<LLVMType> operand_types,
     [IntrNoMem,
      ImmArg<ArgIndex<num_params>>,
      ImmArg<ArgIndex<!add(num_params, 1)>>,
-     RoundingModeArgInfo<ArgIndex<num_params>>,
-     SaturationArgInfo<ArgIndex<!add(num_params, 1)>>],
+     PISARoundingModeArgInfo<ArgIndex<num_params>>,
+     PISASaturationArgInfo<ArgIndex<!add(num_params, 1)>>],
     intr_properties
   );
 }
@@ -167,19 +169,19 @@ def int_pisa_activemask
 def int_pisa_dp4a_uu : PISADefaultAttrsIntrinsic<[llvm_i32_ty],
                            [llvm_i32_ty, llvm_i32_ty, llvm_i32_ty, llvm_i1_ty],
                            [IntrNoMem, ImmArg<ArgIndex<3>>,
-                            SaturationArgInfo<ArgIndex<3>>]>;
+                            PISASaturationArgInfo<ArgIndex<3>>]>;
 def int_pisa_dp4a_us : PISADefaultAttrsIntrinsic<[llvm_i32_ty],
                            [llvm_i32_ty, llvm_i32_ty, llvm_i32_ty, llvm_i1_ty],
                            [IntrNoMem, ImmArg<ArgIndex<3>>,
-                            SaturationArgInfo<ArgIndex<3>>]>;
+                            PISASaturationArgInfo<ArgIndex<3>>]>;
 def int_pisa_dp4a_su : PISADefaultAttrsIntrinsic<[llvm_i32_ty],
                            [llvm_i32_ty, llvm_i32_ty, llvm_i32_ty, llvm_i1_ty],
                            [IntrNoMem, ImmArg<ArgIndex<3>>,
-                            SaturationArgInfo<ArgIndex<3>>]>;
+                            PISASaturationArgInfo<ArgIndex<3>>]>;
 def int_pisa_dp4a_ss : PISADefaultAttrsIntrinsic<[llvm_i32_ty],
                            [llvm_i32_ty, llvm_i32_ty, llvm_i32_ty, llvm_i1_ty],
                            [IntrNoMem, ImmArg<ArgIndex<3>>,
-                            SaturationArgInfo<ArgIndex<3>>]>;
+                            PISASaturationArgInfo<ArgIndex<3>>]>;
 
 def int_pisa_smad : PISADefaultAttrsIntrinsic<[llvm_anyint_ty],
                         [LLVMMatchType<0>, LLVMMatchType<0>, LLVMMatchType<0>],
@@ -202,11 +204,11 @@ def int_pisa_frc : PISADefaultAttrsIntrinsicClang<
 def int_pisa_fmin_sat : PISADefaultAttrsIntrinsic<[llvm_anyfloat_ty],
                               [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i1_ty],
                               [IntrNoMem, Commutative, ImmArg<ArgIndex<2>>,
-                               NanPropagateArgInfo<ArgIndex<2>>]>;
+                               PISANanPropagateArgInfo<ArgIndex<2>>]>;
 def int_pisa_fmax_sat : PISADefaultAttrsIntrinsic<[llvm_anyfloat_ty],
                               [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i1_ty],
                               [IntrNoMem, Commutative, ImmArg<ArgIndex<2>>,
-                               NanPropagateArgInfo<ArgIndex<2>>]>;
+                               PISANanPropagateArgInfo<ArgIndex<2>>]>;
 
 // Float operations with rounding mode + saturation flag.
 def int_pisa_fadd : PISAFloatIntrinsic<
@@ -269,10 +271,10 @@ def int_pisa_fptoui_md : PISADefaultAttrsIntrinsic<
 // Conversions with explicit rounding mode (i8 immediate).
 def int_pisa_fptosi_rnd : PISADefaultAttrsIntrinsic<
     [llvm_anyint_ty], [llvm_anyfloat_ty, llvm_i8_ty],
-    [IntrNoMem, ImmArg<ArgIndex<1>>, RoundingModeArgInfo<ArgIndex<1>>]>;
+    [IntrNoMem, ImmArg<ArgIndex<1>>, PISARoundingModeArgInfo<ArgIndex<1>>]>;
 def int_pisa_fptoui_rnd : PISADefaultAttrsIntrinsic<
     [llvm_anyint_ty], [llvm_anyfloat_ty, llvm_i8_ty],
-    [IntrNoMem, ImmArg<ArgIndex<1>>, RoundingModeArgInfo<ArgIndex<1>>]>;
+    [IntrNoMem, ImmArg<ArgIndex<1>>, PISARoundingModeArgInfo<ArgIndex<1>>]>;
 
 // Conversions with rounding mode + saturation flag.
 def int_pisa_sitofp : PISAFloatIntrinsic<llvm_anyfloat_ty, [llvm_anyint_ty]>;
@@ -316,7 +318,7 @@ def int_pisa_fred : PISADefaultAttrsIntrinsic<[llvm_anyfloat_ty],
                          ArgInfo<ArgIndex<0>,
                                  [ArgName<"op">,
                                   ImmArgPrinter<"printFRedOp">]>,
-                         NanPropagateArgInfo<ArgIndex<4>>]>;
+                         PISANanPropagateArgInfo<ArgIndex<4>>]>;
 def int_pisa_redfirstidx : PISADefaultAttrsIntrinsicClang<
     [llvm_i32_ty], [llvm_i32_ty], [IntrNoMem, IntrConvergent], "redfirstidx">;
 
