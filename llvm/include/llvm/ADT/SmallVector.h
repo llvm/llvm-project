@@ -275,8 +275,14 @@ public:
   using Base::size;
 
   // forward iterator creation methods.
-  iterator begin() { return (iterator)this->BeginX; }
-  const_iterator begin() const { return (const_iterator)this->BeginX; }
+  // BeginX may point to uninitialized storage (e.g. when empty or before
+  // constructing elements in place).
+  LLVM_NO_SANITIZE_CFI_UNRELATED_CAST iterator begin() {
+    return (iterator)this->BeginX;
+  }
+  LLVM_NO_SANITIZE_CFI_UNRELATED_CAST const_iterator begin() const {
+    return (const_iterator)this->BeginX;
+  }
   iterator end() { return begin() + size(); }
   const_iterator end() const { return begin() + size(); }
 
@@ -450,7 +456,8 @@ void SmallVectorTemplateBase<T, TriviallyCopyable>::grow(size_t MinSize) {
 }
 
 template <typename T, bool TriviallyCopyable>
-T *SmallVectorTemplateBase<T, TriviallyCopyable>::mallocForGrow(
+LLVM_NO_SANITIZE_CFI_UNRELATED_CAST T *
+SmallVectorTemplateBase<T, TriviallyCopyable>::mallocForGrow(
     size_t MinSize, size_t &NewCapacity) {
   return static_cast<T *>(
       SmallVectorBase<SmallVectorSizeType<T>>::mallocForGrow(
@@ -1275,7 +1282,9 @@ public:
     this->assign(SizeArg, Value);
   }
 
-  SmallVector(size_t SizeArg, for_overwrite_t) : SmallVectorImpl<T>(N) {
+  template <typename Tag,
+            typename = std::enable_if_t<std::is_same_v<Tag, for_overwrite_t>>>
+  SmallVector(size_t SizeArg, Tag) : SmallVectorImpl<T>(N) {
     this->resize_for_overwrite(SizeArg);
   }
 
