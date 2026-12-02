@@ -49,7 +49,8 @@ INITIALIZE_PASS(MIRAddFSDiscriminatorsLegacy, DEBUG_TYPE,
 
 char &llvm::MIRAddFSDiscriminatorsID = MIRAddFSDiscriminatorsLegacy::ID;
 
-FunctionPass *llvm::createMIRAddFSDiscriminatorsLegacyPass(FSDiscriminatorPass P) {
+FunctionPass *
+llvm::createMIRAddFSDiscriminatorsLegacyPass(FSDiscriminatorPass P) {
   return new MIRAddFSDiscriminatorsLegacy(P);
 }
 
