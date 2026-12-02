@@ -1,0 +1,107 @@
+# RUN: llc -mtriple=x86_64 -mattr=+avx512f,+gfni,-avx512vl -run-pass=x86-fixup-vector-constants -verify-machineinstrs %s -o - | FileCheck %s
+
+--- |
+  define void @wide_result() { ret void }
+  define void @preserve_legacy_upper_lanes() { ret void }
+  define void @extended_register() { ret void }
+  define void @indexed_pool_load() { ret void }
+  define void @volatile_pool_load() { ret void }
+  define void @evex_upper_lanes() "target-features"="+avx512f,+avx512vl,+gfni" { ret void }
+...
+---
+name: wide_result
+tracksRegLiveness: true
+constants:
+  - id: 0
+    value: '<64 x i8> splat (i8 42)'
+    alignment: 64
+body: |
+  bb.0:
+    liveins: $eflags, $zmm1
+    ; CHECK-LABEL: name: wide_result
+    ; CHECK: $xmm0 = VPXORrr undef $xmm0, undef $xmm0, implicit-def $zmm0
+    ; CHECK-NEXT: $zmm0 = VGF2P8AFFINEQBZrri $zmm0, $zmm0, 42
+    ; CHECK-NEXT: RET64 $zmm0, $zmm1, implicit $eflags
+    $zmm0 = VMOVAPSZrm $rip, 1, $noreg, %const.0, $noreg :: (load (s512) from constant-pool)
+    RET64 $zmm0, $zmm1, implicit $eflags
+...
+---
+name: preserve_legacy_upper_lanes
+tracksRegLiveness: true
+constants:
+  - id: 0
+    value: '<16 x i8> splat (i8 42)'
+    alignment: 16
+body: |
+  bb.0:
+    liveins: $ymm0
+    ; CHECK-LABEL: name: preserve_legacy_upper_lanes
+    ; CHECK: $xmm0 = PXORrr undef $xmm0, undef $xmm0
+    ; CHECK-NEXT: $xmm0 = GF2P8AFFINEQBrri $xmm0, $xmm0, 42
+    ; CHECK-NEXT: RET64 $ymm0
+    $xmm0 = MOVAPSrm $rip, 1, $noreg, %const.0, $noreg :: (load (s128) from constant-pool)
+    RET64 $ymm0
+...
+---
+name: extended_register
+tracksRegLiveness: true
+constants:
+  - id: 0
+    value: '<64 x i8> splat (i8 42)'
+    alignment: 64
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: extended_register
+    ; CHECK-NOT: GF2P8AFFINE
+    ; CHECK: RET64 $zmm16
+    $zmm16 = VMOVAPSZrm $rip, 1, $noreg, %const.0, $noreg :: (load (s512) from constant-pool)
+    RET64 $zmm16
+...
+---
+name: indexed_pool_load
+tracksRegLiveness: true
+constants:
+  - id: 0
+    value: '<16 x i8> splat (i8 42)'
+    alignment: 16
+body: |
+  bb.0:
+    liveins: $rax
+    ; CHECK-LABEL: name: indexed_pool_load
+    ; CHECK: $xmm0 = MOVAPSrm $noreg, 1, $rax, %const.0, $noreg
+    ; CHECK-NEXT: RET64 $xmm0
+    $xmm0 = MOVAPSrm $noreg, 1, $rax, %const.0, $noreg :: (load (s128))
+    RET64 $xmm0
+...
+---
+name: volatile_pool_load
+tracksRegLiveness: true
+constants:
+  - id: 0
+    value: '<16 x i8> splat (i8 42)'
+    alignment: 16
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: volatile_pool_load
+    ; CHECK: $xmm0 = MOVAPSrm $rip, 1, $noreg, %const.0, $noreg :: (volatile load (s128) from constant-pool)
+    ; CHECK-NEXT: RET64 $xmm0
+    $xmm0 = MOVAPSrm $rip, 1, $noreg, %const.0, $noreg :: (volatile load (s128) from constant-pool)
+    RET64 $xmm0
+...
+---
+name: evex_upper_lanes
+tracksRegLiveness: true
+constants:
+  - id: 0
+    value: '<32 x i8> splat (i8 42)'
+    alignment: 32
+body: |
+  bb.0:
+    liveins: $zmm0
+    ; CHECK-LABEL: name: evex_upper_lanes
+    ; CHECK: $xmm0 = VPXORrr undef $xmm0, undef $xmm0, implicit-def $ymm0
+    ; CHECK-NEXT: $ymm0 = VGF2P8AFFINEQBYrri $ymm0, $ymm0, 42
+    ; CHECK-NEXT: RET64 $zmm0
+    $ymm0 = VMOVAPSZ256rm $rip, 1, $noreg, %const.0, $noreg :: (load (s256) from constant-pool)
+    RET64 $zmm0
+...

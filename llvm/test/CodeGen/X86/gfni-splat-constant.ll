@@ -91,6 +91,51 @@ define void @store_two(ptr %a, ptr %b) #2 {
   ret void
 }
 
+define void @hoisted_splat(ptr %p, i64 %n) #1 {
+; CHECK-LABEL: hoisted_splat:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vbroadcastss {{.*#+}} ymm0 = [42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42]
+; CHECK-NEXT:    .p2align 4
+; CHECK-NEXT:  .LBB9_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    vmovaps %ymm0, (%rdi)
+; CHECK-NEXT:    addq $32, %rdi
+; CHECK-NEXT:    decq %rsi
+; CHECK-NEXT:    jne .LBB9_1
+; CHECK-NEXT:  # %bb.2: # %exit
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+  %dst = getelementptr <32 x i8>, ptr %p, i64 %i
+  store volatile <32 x i8> splat (i8 42), ptr %dst
+  %next = add i64 %i, 1
+  %done = icmp eq i64 %next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @call_ymm() #1 {
+; CHECK-LABEL: call_ymm:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    pushq %rax
+; CHECK-NEXT:    .cfi_def_cfa_offset 16
+; CHECK-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    vgf2p8affineqb $42, %ymm0, %ymm0, %ymm0
+; CHECK-NEXT:    callq consume@PLT
+; CHECK-NEXT:    popq %rax
+; CHECK-NEXT:    .cfi_def_cfa_offset 8
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+  notail call void @consume(<32 x i8> splat (i8 42))
+  ret void
+}
+
 attributes #0 = { "target-features"="+gfni,-avx" }
 attributes #1 = { "target-features"="+avx,+gfni,-avx2" }
 attributes #2 = { "target-features"="+avx512f,+gfni,-avx512bw,-avx512vl" }

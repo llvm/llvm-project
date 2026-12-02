@@ -9192,23 +9192,6 @@ static SDValue materializeVectorConstant(SDValue Op, const SDLoc &DL,
     return getOnesVector(VT, DAG, DL);
   }
 
-  // With zero inputs the affine transform produces its immediate in every
-  // byte. Avoid the load latency for a splat passed or returned in a register.
-  // Keep foldable uses and size-optimized code eligible for constant pool
-  // sharing, which can amortize the load's data bytes across functions.
-  if (Subtarget.hasGFNI() && Op.hasOneUse() &&
-      (VT == MVT::v16i8 || VT == MVT::v32i8 || VT == MVT::v64i8)) {
-    SDNode *User = *Op->user_begin();
-    APInt Splat;
-    if (User->getOpcode() == ISD::CopyToReg &&
-        cast<RegisterSDNode>(User->getOperand(1))->getReg().isPhysical() &&
-        !DAG.shouldOptForSize() && ISD::isConstantSplatVector(Op, Splat)) {
-      SDValue Zero = getZeroVector(VT, Subtarget, DAG, DL);
-      return DAG.getNode(X86ISD::GF2P8AFFINEQB, DL, VT, Zero, Zero,
-                         DAG.getTargetConstant(Splat, DL, MVT::i8));
-    }
-  }
-
   return SDValue();
 }
 
