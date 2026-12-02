@@ -36,6 +36,7 @@
 #include <__type_traits/is_const.h>
 #include <__type_traits/is_nothrow_constructible.h>
 #include <__type_traits/maybe_const.h>
+#include <__utility/cpo.h>
 #include <__utility/declval.h>
 #include <__utility/forward.h>
 #include <__utility/integer_sequence.h>
@@ -426,18 +427,17 @@ private:
 
 namespace views {
 namespace __cartesian_product {
-struct __fn {
-  [[nodiscard]] static constexpr auto operator()() noexcept(noexcept(views::single(tuple()))) {
-    return views::single(tuple());
+struct __fn : _CPO<[]<class... _Ep> consteval noexcept {
+  if constexpr (sizeof...(_Ep) == 0) {
+    return []() noexcept(noexcept(views::single(tuple()))) { return views::single(tuple()); };
+  } else if constexpr (requires(_Ep... __rs) { cartesian_product_view<all_t<_Ep>...>(std::forward<_Ep>(__rs)...); }) {
+    return [](_Ep... __rs) noexcept(noexcept(cartesian_product_view<all_t<_Ep>...>(std::forward<_Ep>(__rs)...))) {
+      return cartesian_product_view<all_t<_Ep>...>(std::forward<_Ep>(__rs)...);
+    };
+  } else {
+    return __diagnostic<"views::cartesian_product() is not a valid expression">{};
   }
-
-  template <class... _Ranges, class _View = cartesian_product_view<all_t<_Ranges&&>...>>
-  [[nodiscard]] static constexpr auto
-  operator()(_Ranges&&... __rs) noexcept(noexcept(_View(std::forward<_Ranges>(__rs)...)))
-      -> decltype(_View(std::forward<_Ranges>(__rs)...)) {
-    return _View(std::forward<_Ranges>(__rs)...);
-  }
-};
+}> {};
 } // namespace __cartesian_product
 inline namespace __cpo {
 inline constexpr auto cartesian_product = __cartesian_product::__fn{};
