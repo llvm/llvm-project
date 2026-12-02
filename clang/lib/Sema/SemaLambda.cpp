@@ -253,6 +253,9 @@ Sema::createLambdaClosureType(SourceRange IntroducerRange, TypeSourceInfo *Info,
   CXXRecordDecl *Class = CXXRecordDecl::CreateLambda(
       Context, DC, Info, IntroducerRange.getBegin(), LambdaDependencyKind,
       IsGenericLambda, CaptureDefault);
+  // -fpack-struct packs closure types too, as GCC does.
+  if (getLangOpts().PackAllStructs)
+    Class->addAttr(PackedAttr::CreateImplicit(Context));
   DC->addDecl(Class);
 
   return Class;
@@ -2486,7 +2489,7 @@ ExprResult Sema::BuildBlockForLambdaConversion(SourceLocation CurrentLocation,
                                     SC_None);
   BlockDecl::Capture Capture(/*variable=*/CapVar, /*byRef=*/false,
                              /*nested=*/false, /*copy=*/Init.get());
-  Block->setCaptures(Context, Capture, /*CapturesCXXThis=*/false);
+  Block->setCaptures(Context, Capture, /*CXXThisType=*/QualType());
 
   // Add a fake function body to the block. IR generation is responsible
   // for filling in the actual body, which cannot be expressed as an AST.
