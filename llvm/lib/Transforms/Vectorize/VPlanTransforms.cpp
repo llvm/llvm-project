@@ -1979,8 +1979,12 @@ static void removeCommonBlendMask(VPBlendRecipe *Blend) {
     if (!match(Blend->getMask(I),
                m_LogicalAnd(m_Specific(CommonEdgeMask), m_VPValue())))
       return;
-  for (unsigned I = 0; I < Blend->getNumIncomingValues(); I++)
-    Blend->setMask(I, Blend->getMask(I)->getDefiningRecipe()->getOperand(1));
+  for (unsigned I = 0; I < Blend->getNumIncomingValues(); I++) {
+    VPValue *OldMask = Blend->getMask(I);
+    Blend->setMask(I, OldMask->getDefiningRecipe()->getOperand(1));
+    if (OldMask->user_empty())
+      OldMask->getDefiningRecipe()->eraseFromParent();
+  }
 }
 
 /// Normalize and simplify VPBlendRecipes. Should be run after combineRecipes
