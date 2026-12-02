@@ -15,6 +15,7 @@
 
 #include "mlir/IR/Attributes.h"
 #include "mlir/IR/DialectImplementation.h"
+#include "llvm/Support/MathExtras.h"
 
 //===-----------------------------------------------------------------===//
 // RecordMembers
@@ -174,6 +175,34 @@ LogicalResult PtrSpecAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 }
 
 //===----------------------------------------------------------------------===//
+// BitIntSpecAttr definitions
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+BitIntSpecAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                       uint32_t maxAlign) {
+  // TargetInfo::getBitIntMaxAlign() is a power of two, at least the char
+  // width. Char width is 8 bits.
+  if (maxAlign < 8 || !llvm::isPowerOf2_32(maxAlign))
+    return emitError() << "max_align must be a power of two of at least 8";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// VectorSpecAttr definitions
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+VectorSpecAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                       uint32_t maxAlign) {
+  // TargetInfo::getMaxVectorAlign() is a power of two, at least the char
+  // width, when the target imposes a cap. Char width is 8 bits.
+  if (maxAlign < 8 || !llvm::isPowerOf2_32(maxAlign))
+    return emitError() << "max_align must be a power of two of at least 8";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // BitFieldDeclAttr definitions
 //===----------------------------------------------------------------------===//
 
@@ -301,6 +330,37 @@ ConstRecordAttr::verify(function_ref<InFlightDiagnostic()> emitError,
                          << member;
   }
 
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// LoopHintAttr definitions
+//===----------------------------------------------------------------------===//
+
+LogicalResult LoopHintAttr::verify(
+    function_ref<InFlightDiagnostic()> emitError, mlir::UnitAttr mustProgress,
+    mlir::BoolAttr vectorizeEnable, uint32_t vectorizeWidth,
+    mlir::BoolAttr vectorizeScalable, mlir::BoolAttr vectorizePredicate,
+    uint32_t interleaveCount, std::optional<cir::LoopUnrollMode> unroll,
+    uint32_t unrollCount, std::optional<cir::LoopUnrollMode> unrollAndJam,
+    uint32_t unrollAndJamCount, mlir::BoolAttr distribute,
+    mlir::UnitAttr pipelineDisabled, uint32_t pipelineInitiationInterval,
+    mlir::UnitAttr licmDisabled, mlir::UnitAttr parallel, uint32_t codeAlign,
+    mlir::UnitAttr vectorized, mlir::Attribute unrollAndJamInner) {
+  if (!unrollAndJamInner)
+    return success();
+
+  auto inner = mlir::dyn_cast<LoopHintAttr>(unrollAndJamInner);
+  if (!inner)
+    return emitError() << "'unroll_and_jam_inner' must be a '#cir.loop_hint'";
+
+  if (!unrollAndJam && !unrollAndJamCount)
+    return emitError() << "'unroll_and_jam_inner' requires the loop to be "
+                          "unrolled and jammed";
+
+  if (inner.getUnrollAndJamInner())
+    return emitError() << "'unroll_and_jam_inner' can't have its own "
+                          "'unroll_and_jam_inner'";
   return success();
 }
 
@@ -752,10 +812,10 @@ DataMemberAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 LogicalResult MethodAttr::verify(function_ref<InFlightDiagnostic()> emitError,
                                  cir::MethodType type,
                                  std::optional<FlatSymbolRefAttr> symbol,
-                                 std::optional<uint64_t> vtable_offset) {
-  if (symbol.has_value() && vtable_offset.has_value())
+                                 std::optional<uint64_t> vtable_index) {
+  if (symbol.has_value() && vtable_index.has_value())
     return emitError()
-           << "at most one of symbol and vtable_offset can be present "
+           << "at most one of symbol and vtable_index can be present "
               "in #cir.method";
 
   return success();
@@ -787,30 +847,30 @@ Attribute MethodAttr::parse(AsmParser &parser, Type odsType) {
     return get(ty, symbol);
   }
 
-  // Parse a uint64 that represents the vtable offset.
-  std::uint64_t vtableOffset = 0;
-  if (parser.parseKeyword("vtable_offset"))
+  // Parse a uint64 that represents the vtable index.
+  std::uint64_t vtableIndex = 0;
+  if (parser.parseKeyword("vtable_index"))
     return {};
   if (parser.parseEqual())
     return {};
-  if (parser.parseInteger(vtableOffset))
+  if (parser.parseInteger(vtableIndex))
     return {};
 
   if (parser.parseGreater())
     return {};
 
-  return get(ty, vtableOffset);
+  return get(ty, vtableIndex);
 }
 
 void MethodAttr::print(AsmPrinter &printer) const {
   auto symbol = getSymbol();
-  auto vtableOffset = getVtableOffset();
+  auto vtableIndex = getVtableIndex();
 
   printer << '<';
   if (symbol.has_value()) {
     printer << *symbol;
-  } else if (vtableOffset.has_value()) {
-    printer << "vtable_offset = " << *vtableOffset;
+  } else if (vtableIndex.has_value()) {
+    printer << "vtable_index = " << *vtableIndex;
   } else {
     printer << "null";
   }
@@ -976,7 +1036,7 @@ cir::ConstVectorAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 
 LogicalResult cir::VTableAttr::verify(
     llvm::function_ref<mlir::InFlightDiagnostic()> emitError, mlir::Type type,
-    mlir::ArrayAttr data) {
+    mlir::ArrayAttr data, mlir::ArrayAttr addressPoints) {
   auto sTy = mlir::dyn_cast_if_present<cir::RecordType>(type);
   if (!sTy)
     return emitError() << "expected !cir.struct or !cir.union type result";
@@ -986,10 +1046,29 @@ LogicalResult cir::VTableAttr::verify(
   if (cir::ConstRecordAttr::verify(emitError, type, data).failed())
     return failure();
 
-  for (const auto &element : data.getAsRange<mlir::Attribute>()) {
+  if (addressPoints.size() != data.size())
+    return emitError() << "expected one address point for each vtable, got "
+                       << addressPoints.size() << " for " << data.size()
+                       << " vtables";
+
+  for (const auto &[idx, element] :
+       llvm::enumerate(data.getAsRange<mlir::Attribute>())) {
     const auto &constArrayAttr = mlir::dyn_cast<cir::ConstArrayAttr>(element);
     if (!constArrayAttr)
       return emitError() << "expected constant array subtype";
+
+    auto arrayTy = mlir::cast<cir::ArrayType>(constArrayAttr.getType());
+    auto addressPoint =
+        mlir::dyn_cast<cir::AddressPointAttr>(addressPoints[idx]);
+    if (!addressPoint)
+      return emitError() << "expected an address point for vtable " << idx;
+    if (addressPoint.getIndex() != static_cast<int32_t>(idx))
+      return emitError() << "address point " << idx << " refers to vtable "
+                         << addressPoint.getIndex();
+    if (addressPoint.getOffset() < 0 ||
+        static_cast<uint64_t>(addressPoint.getOffset()) > arrayTy.getSize())
+      return emitError() << "address point offset " << addressPoint.getOffset()
+                         << " is out of range of vtable " << idx;
 
     LogicalResult eltTypeCheck = success();
     auto arrayElts = mlir::cast<ArrayAttr>(constArrayAttr.getElts());
@@ -1096,10 +1175,11 @@ Attribute RecordLayoutAttr::parse(AsmParser &parser, Type odsType) {
   if (failed(recordAlign))
     return {};
 
-  // An omitted unadjusted_align stores the record alignment. Either optional
-  // field may follow record_align, in either order.
+  // An omitted unadjusted_align stores the record alignment. The optional
+  // fields may follow record_align in any order.
   uint64_t unadjustedAlign = *recordAlign;
   bool transparentUnion = false;
+  bool flexibleArrayMember = false;
   while (succeeded(parser.parseOptionalComma())) {
     if (succeeded(parser.parseOptionalKeyword("unadjusted_align"))) {
       if (parser.parseEqual())
@@ -1119,16 +1199,26 @@ Attribute RecordLayoutAttr::parse(AsmParser &parser, Type odsType) {
       transparentUnion = *parsed;
       continue;
     }
+    if (succeeded(parser.parseOptionalKeyword("flexible_array_member"))) {
+      if (parser.parseEqual())
+        return {};
+      FailureOr<bool> parsed = FieldParser<bool>::parse(parser);
+      if (failed(parsed))
+        return {};
+      flexibleArrayMember = *parsed;
+      continue;
+    }
     parser.emitError(parser.getCurrentLocation(),
-                     "expected unadjusted_align or transparent_union");
+                     "expected unadjusted_align, transparent_union or "
+                     "flexible_array_member");
     return {};
   }
 
   if (parser.parseGreater())
     return {};
-  return parser.getChecked<RecordLayoutAttr>(loc, parser.getContext(), *kind,
-                                             *hasTrivialDtor, *recordAlign,
-                                             unadjustedAlign, transparentUnion);
+  return parser.getChecked<RecordLayoutAttr>(
+      loc, parser.getContext(), *kind, *hasTrivialDtor, *recordAlign,
+      unadjustedAlign, transparentUnion, flexibleArrayMember);
 }
 
 void RecordLayoutAttr::print(AsmPrinter &printer) const {
@@ -1146,6 +1236,10 @@ void RecordLayoutAttr::print(AsmPrinter &printer) const {
   if (getTransparentUnion()) {
     printer << ", transparent_union = ";
     printer.printStrippedAttrOrType(getTransparentUnion());
+  }
+  if (getFlexibleArrayMember()) {
+    printer << ", flexible_array_member = ";
+    printer.printStrippedAttrOrType(getFlexibleArrayMember());
   }
   printer << '>';
 }
@@ -1173,12 +1267,65 @@ RecordLayoutAttr cir::getRecordLayout(mlir::ModuleOp mod,
 }
 
 //===----------------------------------------------------------------------===//
-// CIR Dialect
+// TBAA attributes
 //===----------------------------------------------------------------------===//
 
-void CIRDialect::registerAttributes() {
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "clang/CIR/Dialect/IR/CIROpsAttributes.cpp.inc"
-      >();
+bool TBAATypeDescriptorAttr::classof(mlir::Attribute attr) {
+  return mlir::isa<TBAAOmnipotentCharAttr, TBAAScalarAttr, TBAAStructAttr>(
+      attr);
+}
+
+LogicalResult
+TBAAStructAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                       llvm::StringRef id, ArrayRef<TBAAMemberAttr> members) {
+  if (!llvm::is_sorted(members, [](TBAAMemberAttr a, TBAAMemberAttr b) {
+        return a.getOffset() < b.getOffset();
+      }))
+    return emitError() << "expected the member offsets of TBAA struct '" << id
+                       << "' to be non-decreasing";
+  return success();
+}
+
+LogicalResult TBAATagAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                                  TBAATypeDescriptorAttr base,
+                                  TBAATypeDescriptorAttr access,
+                                  uint64_t offset) {
+  if (!mlir::isa<TBAAOmnipotentCharAttr, TBAAScalarAttr>(access))
+    return emitError() << "expected the access type to be a scalar TBAA type "
+                          "descriptor";
+  if (!mlir::isa<TBAAStructAttr>(base) && (base != access || offset != 0))
+    return emitError() << "expected a non-struct base to match the access "
+                          "type at offset zero";
+
+  // Walk the access path like the LLVM TBAA verifier; the access type must be
+  // on it.
+  TBAATypeDescriptorAttr node = base;
+  uint64_t remaining = offset;
+  while (auto record = mlir::dyn_cast<TBAAStructAttr>(node)) {
+    ArrayRef<TBAAMemberAttr> members = record.getMembers();
+    auto it = llvm::upper_bound(members, remaining,
+                                [](uint64_t off, TBAAMemberAttr member) {
+                                  return off < member.getOffset();
+                                });
+    if (it == members.begin())
+      return emitError() << "TBAA struct '" << record.getId()
+                         << "' has no member at offset " << remaining;
+    --it;
+    remaining -= it->getOffset();
+    node = it->getTypeDesc();
+  }
+  if (remaining != 0)
+    return emitError() << "TBAA access offset " << offset
+                       << " does not point at the start of a scalar member";
+  while (node != access) {
+    auto scalar = mlir::dyn_cast<TBAAScalarAttr>(node);
+    if (!scalar)
+      return emitError() << "TBAA access type is not on the access path of "
+                            "the base type at offset "
+                         << offset;
+    node = scalar.getParent()
+               ? TBAATypeDescriptorAttr(scalar.getParent())
+               : TBAAOmnipotentCharAttr::get(scalar.getContext());
+  }
+  return success();
 }

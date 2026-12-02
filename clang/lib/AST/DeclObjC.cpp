@@ -316,6 +316,15 @@ ObjCPropertyDecl *ObjCContainerDecl::FindPropertyDeclaration(
 
 void ObjCInterfaceDecl::anchor() {}
 
+bool ObjCInterfaceDecl::isVisibleCategory(ObjCCategoryDecl *Cat) {
+  return !Cat->isInvalidDecl() && Cat->getASTContext().isDeclVisible(Cat);
+}
+
+bool ObjCInterfaceDecl::isVisibleExtension(ObjCCategoryDecl *Cat) {
+  return !Cat->isInvalidDecl() && Cat->IsClassExtension() &&
+         Cat->getASTContext().isDeclVisible(Cat);
+}
+
 ObjCTypeParamList *ObjCInterfaceDecl::getTypeParamList() const {
   // If this particular declaration has a type parameter list, return it.
   if (ObjCTypeParamList *written = getTypeParamListAsWritten())
