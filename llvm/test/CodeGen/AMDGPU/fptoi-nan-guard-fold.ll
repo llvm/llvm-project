@@ -157,9 +157,10 @@ define i32 @nan_guard_wrong_predicate(float %x) {
   ret i32 %sel
 }
 
-; The vector cases below do not fold: AMDGPU lowers vector fp_to_sint_sat /
-; fp_to_uint_sat via Expand, so shouldConvertFpToSat is false and the guard is
-; preserved. (On targets with a native vector op, e.g. AArch64, they fold.)
+; AMDGPU lowers vector fp_to_sint_sat / fp_to_uint_sat via Expand, so
+; shouldConvertFpToSat is false and the vector select is not folded. The scalar
+; fold still applies to each element after the vector operations are
+; scalarized.
 define <4 x i32> @nan_guard_fptosi_v4f32(<4 x float> %x) {
 ; CHECK-LABEL: nan_guard_fptosi_v4f32:
 ; CHECK:       ; %bb.0:
