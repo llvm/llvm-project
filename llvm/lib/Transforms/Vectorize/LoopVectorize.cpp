@@ -5123,14 +5123,19 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
 
   FixedScalableVFPair MaxFactors =
       EpilogueTfCM.computeMaxVF(EpilogueVectorizationForceVF, /*UserIC*/ 1);
-  // TODO: Validate the epilogue VF against MaxFactors.
-  // That validation is ignored for now because computeMaxVF returns 0 for
-  // max safe scalable VF when UserVF is not scalable, and at that case having
-  // scalable epilogue VF is considered unsafe which is inaccurate.
   if (!MaxFactors || !EpilogueTfCM.foldTailByMasking()) {
     // Cases that should not be vectorized or tail-folded.
     reportVectorizationInfo("This case of epilogue loop can't be tail-folded",
                             "InvalidTailFoldedEpilogue", ORE, OrigLoop);
+    return false;
+  }
+  ElementCount MaxSafeVF = EpilogueVectorizationForceVF.isScalable()
+                               ? MaxFactors.ScalableVF
+                               : MaxFactors.FixedVF;
+  if (!ElementCount::isKnownLE(EpilogueVectorizationForceVF, MaxSafeVF)) {
+    reportVectorizationInfo(
+        "EpilogueVF ignored because it may be larger than the maximal safe VF",
+        "InvalidTailFoldedEpilogue", ORE, OrigLoop);
     return false;
   }
 
