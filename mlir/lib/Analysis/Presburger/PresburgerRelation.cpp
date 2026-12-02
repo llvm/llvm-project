@@ -1081,6 +1081,8 @@ getValidConstraintsHull(const PresburgerRelation &context,
   // A Simplex for each non-empty disjunct of the context.
   SmallVector<Simplex, 2> simplices;
   for (const IntegerRelation &disjunct : context.getAllDisjuncts()) {
+    if (disjunct.isObviouslyEmpty())
+      continue;
     simplices.emplace_back(disjunct);
     if (simplices.back().isEmpty())
       simplices.pop_back();
