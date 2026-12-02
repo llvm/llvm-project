@@ -1,5 +1,5 @@
-; Imported ThinLTO definitions retain their defining GUID's output section,
-; and functions in different output sections are not inlined together.
+; Don't import a ThinLTO definition from a different output section when it
+; cannot be inlined into the caller.
 ; RUN: split-file %s %t
 ; RUN: opt -module-hash -module-summary %t/caller.ll -o %t/caller.bc
 ; RUN: opt -module-hash -module-summary %t/callee.ll -o %t/callee.bc
@@ -8,13 +8,13 @@
 ; RUN:   -r=%t/caller.bc,callee, \
 ; RUN:   -r=%t/callee.bc,callee,pxocallee-section \
 ; RUN:   -select-save-temps=import,precodegen
-; RUN: opt -S %t/out.1.3.import.bc | FileCheck %s --check-prefix=IMPORT
+; RUN: opt -S %t/out.1.3.import.bc | FileCheck %s --check-prefix=IMPORT \
+; RUN:   --implicit-check-not="define available_externally void @callee"
 ; RUN: opt -S %t/out.1.5.precodegen.bc | FileCheck %s --check-prefix=OPT
 
 ; IMPORT: define void @caller()
 ; IMPORT: call void @callee()
-; IMPORT: define available_externally void @callee(){{.*}}#[[CALLEE:[0-9]+]]
-; IMPORT: attributes #[[CALLEE]] = {{.*}}"linker_output_section"="callee-section"
+; IMPORT: declare void @callee()
 ; OPT: define void @caller()
 ; OPT: call void @callee()
 ; OPT: declare void @callee()

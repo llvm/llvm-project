@@ -56,7 +56,9 @@ public:
     // This corresponds to NoInline being set on the function summary,
     // which will happen if it is known that the inliner will not be able
     // to inline the function (e.g. it is marked with a NoInline attribute).
-    NoInline
+    NoInline,
+    // The caller and callee are assigned to different linker output sections.
+    DifferentOutputSections
   };
 
   /// Information optionally tracked for candidates the importer decided
@@ -77,12 +79,14 @@ public:
         : VI(VI), MaxHotness(MaxHotness), Reason(Reason), Attempts(Attempts) {}
   };
 
-  /// Map of callee GUID considered for import into a given module to a pair
-  /// consisting of the largest threshold applied when deciding whether to
-  /// import it and, if we decided to import, a pointer to the summary instance
-  /// imported. If we decided not to import, the summary will be nullptr.
+  /// Map of callee GUID and caller output section considered for import into a
+  /// given module to a pair consisting of the largest threshold applied when
+  /// deciding whether to import it and, if we decided to import, a pointer to
+  /// the summary instance imported. If we decided not to import, the summary
+  /// will be nullptr.
+  using ImportThresholdKeyTy = std::pair<GlobalValue::GUID, StringRef>;
   using ImportThresholdsTy =
-      DenseMap<GlobalValue::GUID,
+      DenseMap<ImportThresholdKeyTy,
                std::tuple<unsigned, const GlobalValueSummary *,
                           std::unique_ptr<ImportFailureInfo>>>;
 

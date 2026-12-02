@@ -304,13 +304,19 @@ static auto qualifyCalleeCandidates(
       });
 }
 
+static StringRef getOutputSectionName(const ModuleSummaryIndex &Index,
+                                      GlobalValue::GUID GUID) {
+  auto It = Index.sectionInfos().find(GUID);
+  return It == Index.sectionInfos().end() ? StringRef()
+                                          : It->second.OutputSectionName;
+}
+
 /// Given a list of possible callee implementation for a call site, select one
 /// that fits the \p Threshold for function definition import. If none are
 /// found, the Reason will give the last reason for the failure (last, in the
-/// order of CalleeSummaryList entries). While looking for a callee definition,
-/// sets \p TooLargeOrNoInlineSummary to the last seen too-large or noinline
-/// candidate; other modules may want to know the function summary or
-/// declaration even if a definition is not needed.
+/// order of CalleeSummaryList entries). If no definition can be imported,
+/// sets \p SummaryForDeclImport to the last legal candidate whose declaration
+/// may still be needed.
 ///
 /// FIXME: select "best" instead of first that fits. But what is "best"?
 /// - The smallest: more likely to be inlined.
@@ -323,10 +329,11 @@ static const GlobalValueSummary *
 selectCallee(const ModuleSummaryIndex &Index,
              ArrayRef<std::unique_ptr<GlobalValueSummary>> CalleeSummaryList,
              unsigned Threshold, StringRef CallerModulePath,
-             const GlobalValueSummary *&TooLargeOrNoInlineSummary,
+             StringRef CallerOutputSection, GlobalValue::GUID CalleeGUID,
+             const GlobalValueSummary *&SummaryForDeclImport,
              FunctionImporter::ImportFailureReason &Reason) {
-  // Records the last summary with reason noinline or too-large.
-  TooLargeOrNoInlineSummary = nullptr;
+  // Records the last summary that is eligible for a declaration import.
+  SummaryForDeclImport = nullptr;
   auto QualifiedCandidates =
       qualifyCalleeCandidates(Index, CalleeSummaryList, CallerModulePath);
   for (auto QualifiedValue : QualifiedCandidates) {
@@ -341,15 +348,25 @@ selectCallee(const ModuleSummaryIndex &Index,
     // not high enough (except under `--force-import-all`).
     if ((Summary->instCount() > Threshold) && !Summary->fflags().AlwaysInline &&
         !ForceImportAll) {
-      TooLargeOrNoInlineSummary = Summary;
+      SummaryForDeclImport = Summary;
       Reason = FunctionImporter::ImportFailureReason::TooLarge;
       continue;
     }
 
     // Don't bother importing the definition if we can't inline it anyway.
     if (Summary->fflags().NoInline && !ForceImportAll) {
-      TooLargeOrNoInlineSummary = Summary;
+      SummaryForDeclImport = Summary;
       Reason = FunctionImporter::ImportFailureReason::NoInline;
+      continue;
+    }
+
+    // Unless forced, the inliner rejects calls across linker output sections,
+    // except for always-inline functions. Don't import a definition that
+    // cannot be inlined into this caller.
+    if (!ForceImportAll && !Summary->fflags().AlwaysInline &&
+        CallerOutputSection != getOutputSectionName(Index, CalleeGUID)) {
+      SummaryForDeclImport = Summary;
+      Reason = FunctionImporter::ImportFailureReason::DifferentOutputSections;
       continue;
     }
 
@@ -360,7 +377,8 @@ selectCallee(const ModuleSummaryIndex &Index,
 
 namespace {
 
-using EdgeInfo = std::tuple<const FunctionSummary *, unsigned /* Threshold */>;
+using EdgeInfo = std::tuple<const FunctionSummary *, StringRef /* Section */,
+                            unsigned /* Threshold */>;
 
 } // anonymous namespace
 
@@ -537,8 +555,8 @@ static const char *getFailureName(FunctionImporter::ImportFailureReason Reason);
 /// Determine the list of imports and exports for each module.
 class ModuleImportsManager {
   void computeImportForFunction(
-      const FunctionSummary &Summary, unsigned Threshold,
-      const GVSummaryMapTy &DefinedGVSummaries,
+      const FunctionSummary &Summary, StringRef CallerOutputSection,
+      unsigned Threshold, const GVSummaryMapTy &DefinedGVSummaries,
       SmallVectorImpl<EdgeInfo> &Worklist, GlobalsImporter &GVImporter,
       FunctionImporter::ImportMapTy &ImportList,
       FunctionImporter::ImportThresholdsTy &ImportThresholds);
@@ -932,6 +950,8 @@ getFailureName(FunctionImporter::ImportFailureReason Reason) {
     return "NotEligible";
   case FunctionImporter::ImportFailureReason::NoInline:
     return "NoInline";
+  case FunctionImporter::ImportFailureReason::DifferentOutputSections:
+    return "DifferentOutputSections";
   }
   llvm_unreachable("invalid reason");
 }
@@ -940,8 +960,8 @@ getFailureName(FunctionImporter::ImportFailureReason Reason) {
 /// imported functions and the symbols they reference in their source module as
 /// exported from their source module.
 void ModuleImportsManager::computeImportForFunction(
-    const FunctionSummary &Summary, const unsigned Threshold,
-    const GVSummaryMapTy &DefinedGVSummaries,
+    const FunctionSummary &Summary, StringRef CallerOutputSection,
+    const unsigned Threshold, const GVSummaryMapTy &DefinedGVSummaries,
     SmallVectorImpl<EdgeInfo> &Worklist, GlobalsImporter &GVImporter,
     FunctionImporter::ImportMapTy &ImportList,
     FunctionImporter::ImportThresholdsTy &ImportThresholds) {
@@ -1014,8 +1034,9 @@ void ModuleImportsManager::computeImportForFunction(
     const auto NewThreshold =
         Threshold * GetBonusMultiplier(Edge.second.getHotness());
 
-    auto IT = ImportThresholds.insert(std::make_pair(
-        VI.getGUID(), std::make_tuple(NewThreshold, nullptr, nullptr)));
+    auto IT = ImportThresholds.insert(
+        std::make_pair(std::make_pair(VI.getGUID(), CallerOutputSection),
+                       std::make_tuple(NewThreshold, nullptr, nullptr)));
     bool PreviouslyVisited = !IT.second;
     auto &ProcessedThreshold = std::get<0>(IT.first->second);
     auto &CalleeSummary = std::get<1>(IT.first->second);
@@ -1064,11 +1085,12 @@ void ModuleImportsManager::computeImportForFunction(
 
       FunctionImporter::ImportFailureReason Reason{};
 
-      // `SummaryForDeclImport` is an summary eligible for declaration import.
+      // `SummaryForDeclImport` is a summary of an importable declaration, used
+      // if the definition cannot be imported.
       const GlobalValueSummary *SummaryForDeclImport = nullptr;
-      CalleeSummary =
-          selectCallee(Index, VI.getSummaryList(), NewThreshold,
-                       Summary.modulePath(), SummaryForDeclImport, Reason);
+      CalleeSummary = selectCallee(Index, VI.getSummaryList(), NewThreshold,
+                                   Summary.modulePath(), CallerOutputSection,
+                                   VI.getGUID(), SummaryForDeclImport, Reason);
       if (!CalleeSummary) {
         // There isn't a callee for definition import but one for declaration
         // import.
@@ -1158,7 +1180,9 @@ void ModuleImportsManager::computeImportForFunction(
     ImportCount++;
 
     // Insert the newly imported function to the worklist.
-    Worklist.emplace_back(ResolvedCalleeSummary, AdjThreshold);
+    Worklist.emplace_back(ResolvedCalleeSummary,
+                          getOutputSectionName(Index, VI.getGUID()),
+                          AdjThreshold);
   }
 }
 
@@ -1190,18 +1214,22 @@ void ModuleImportsManager::computeImportForModule(
       // Skip import for global variables
       continue;
     LLVM_DEBUG(dbgs() << "Initialize import for " << VI << "\n");
-    computeImportForFunction(*FuncSummary, ImportInstrLimit, DefinedGVSummaries,
-                             Worklist, GVI, ImportList, ImportThresholds);
+    computeImportForFunction(*FuncSummary,
+                             getOutputSectionName(Index, GVSummary.first),
+                             ImportInstrLimit, DefinedGVSummaries, Worklist,
+                             GVI, ImportList, ImportThresholds);
   }
 
   // Process the newly imported functions and add callees to the worklist.
   while (!Worklist.empty()) {
     auto GVInfo = Worklist.pop_back_val();
     auto *Summary = std::get<0>(GVInfo);
-    auto Threshold = std::get<1>(GVInfo);
+    auto CallerOutputSection = std::get<1>(GVInfo);
+    auto Threshold = std::get<2>(GVInfo);
 
-    computeImportForFunction(*Summary, Threshold, DefinedGVSummaries, Worklist,
-                             GVI, ImportList, ImportThresholds);
+    computeImportForFunction(*Summary, CallerOutputSection, Threshold,
+                             DefinedGVSummaries, Worklist, GVI, ImportList,
+                             ImportThresholds);
   }
 
   // Print stats about functions considered but rejected for importing
