@@ -170,6 +170,9 @@ private:
   /// A queue of (optional) vtables to consider emitting.
   std::vector<const CXXRecordDecl *> deferredVTables;
 
+  /// Cache of type ids for virtual member function pointer types.
+  llvm::DenseMap<QualType, mlir::StringAttr> virtualMetadataIdMap;
+
   /// A queue of (optional) vtables that may be emitted opportunistically.
   std::vector<const CXXRecordDecl *> opportunisticVTables;
 
@@ -712,9 +715,12 @@ public:
   void emitVTableTypeMetadata(const CXXRecordDecl *rd, cir::GlobalOp vtable,
                               const VTableLayout &vtLayout);
 
-  /// Type metadata entry for \p t at \p offset.
+  /// Type metadata entry \p typeId for \p t at \p offset.
   cir::TypeMetadataAttr createTypeMetadata(QualType t, CharUnits offset,
-                                           llvm::StringRef suffix = "");
+                                           mlir::StringAttr typeId);
+
+  /// Type id of the virtual member function pointer type \p t.
+  mlir::StringAttr getVirtualMemPtrTypeId(QualType t);
 
   // Return whether RTTI information should be emitted for this target.
   bool shouldEmitRTTI(bool forEH = false) {

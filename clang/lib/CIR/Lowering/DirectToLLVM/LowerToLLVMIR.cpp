@@ -162,7 +162,6 @@ private:
     return mlir::success();
   }
 
-private:
   // Convert the raw-encoded clang::SourceLocation into !srcloc, so that
   // dontcall-error/warn works.
   mlir::LogicalResult

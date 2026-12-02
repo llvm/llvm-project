@@ -1127,17 +1127,35 @@ bool CIRGenModule::mayVTableBeDuplicated(cir::GlobalLinkageKind linkage) const {
          cir::isWeakForLinker(linkage);
 }
 
-cir::TypeMetadataAttr CIRGenModule::createTypeMetadata(QualType t,
-                                                       CharUnits offset,
-                                                       llvm::StringRef suffix) {
-  std::string name;
-  llvm::raw_string_ostream out(name);
-  getCXXABI().getMangleContext().mangleCanonicalTypeName(t, out);
-  out << suffix;
-  bool internal = !isExternallyVisible(t->getLinkage());
-  return cir::TypeMetadataAttr::get(
-      &getMLIRContext(), offset.getQuantity(),
-      mlir::StringAttr::get(&getMLIRContext(), name), internal);
+cir::TypeMetadataAttr
+CIRGenModule::createTypeMetadata(QualType t, CharUnits offset,
+                                 mlir::StringAttr typeId) {
+  return cir::TypeMetadataAttr::get(&getMLIRContext(), offset.getQuantity(),
+                                    typeId,
+                                    !isExternallyVisible(t->getLinkage()));
+}
+
+mlir::StringAttr CIRGenModule::getVirtualMemPtrTypeId(QualType t) {
+  mlir::StringAttr &id = virtualMetadataIdMap[t.getCanonicalType()];
+  if (!id) {
+    std::string name;
+    llvm::raw_string_ostream out(name);
+    getCXXABI().getMangleContext().mangleCanonicalTypeName(t, out);
+    out << ".virtual";
+    id = builder.getStringAttr(name);
+  }
+  return id;
+}
+
+// Whether a vtable-based CFI check is enabled in non-trapping mode.
+static bool needAllVTablesTypeId(const LangOptions &langOpts,
+                                 const CodeGenOptions &cgOpts) {
+  for (SanitizerMask kind :
+       {SanitizerKind::CFIVCall, SanitizerKind::CFINVCall,
+        SanitizerKind::CFIDerivedCast, SanitizerKind::CFIUnrelatedCast})
+    if (langOpts.Sanitize.has(kind) && !cgOpts.SanitizeTrap.has(kind))
+      return true;
+  return false;
 }
 
 void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
@@ -1146,6 +1164,10 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
   if (!codeGenOpts.LTOUnit && !codeGenOpts.hasProfileIRInstr() &&
       !codeGenOpts.DevirtualizeSpeculatively)
     return;
+
+  if (codeGenOpts.SanitizeCfiCrossDso ||
+      needAllVTablesTypeId(langOpts, codeGenOpts))
+    errorNYI(rd->getSourceRange(), "emitVTableTypeMetadata: CFI type ids");
 
   CharUnits componentWidth = CharUnits::fromQuantity(
       getDataLayout().getTypeStoreSize(getVTableComponentType()));
@@ -1178,8 +1200,8 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
   ArrayRef<VTableComponent> comps = vtLayout.vtable_components();
   for (const AddressPoint &ap : addressPoints) {
     CanQualType t = getASTContext().getCanonicalTagType(ap.base);
-    entries.push_back(createTypeMetadata(t, componentWidth * ap.offset));
-    assert(!cir::MissingFeatures::emitCFICheck());
+    entries.push_back(createTypeMetadata(t, componentWidth * ap.offset,
+                                         builder.getStringAttr(ap.typeName)));
 
     // Slots are also reachable through member function pointers.
     for (unsigned i = 0; i != comps.size(); ++i) {
@@ -1188,14 +1210,13 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
       QualType mpt = getASTContext().getMemberPointerType(
           comps[i].getFunctionDecl()->getType(),
           /*Qualifier=*/std::nullopt, ap.base);
-      entries.push_back(
-          createTypeMetadata(mpt, componentWidth * i, ".virtual"));
+      entries.push_back(createTypeMetadata(mpt, componentWidth * i,
+                                           getVirtualMemPtrTypeId(mpt)));
     }
   }
 
   if (!entries.empty())
-    vtable.setTypeMetadataAttr(
-        mlir::ArrayAttr::get(&getMLIRContext(), entries));
+    vtable.setTypeMetadataAttr(builder.getArrayAttr(entries));
 
   // TODO(cir): !vcall_visibility.
   assert(!cir::MissingFeatures::vtableEmitMetadata());
