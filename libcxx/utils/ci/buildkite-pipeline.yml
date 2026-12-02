@@ -45,6 +45,16 @@ steps:
       arch: aarch64test
     <<: *common
 
+  - label: Arm hosted buildkite-agent test for Armv8
+    command: libcxx/utils/ci/run-buildbot armv8
+    env:
+      CC: cc
+      CXX: c++
+    agents:
+      queue: libcxx-builders-arm
+      arch: armv8ltest
+    <<: *common
+
   - label: AArch64
     command: libcxx/utils/ci/run-buildbot aarch64
     env:
