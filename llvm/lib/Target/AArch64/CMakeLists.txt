@@ -99,6 +99,7 @@ add_llvm_target(AArch64CodeGen
   AArch64TargetObjectFile.cpp
   AArch64TargetTransformInfo.cpp
   AArch64WinCFI.cpp
+  AArch64WinSEHVerify.cpp
   SMEPeepholeOpt.cpp
   SVEShuffleOpts.cpp
   MachineSMEABIPass.cpp

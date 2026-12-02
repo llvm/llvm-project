@@ -304,6 +304,13 @@ AArch64InstrInfo::getInstSizeInBytesNoGuard(const MachineInstr &MI) const {
     NumBytes = 24;
     break;
 
+  case AArch64::EMITBKEY:
+  case AArch64::EMITNONHINTED:
+  case AArch64::EMITMTETAGGED:
+    // These pseudos only affect CFI augmentation, not the instruction stream.
+    NumBytes = 0;
+    break;
+
   case AArch64::SPACE:
     NumBytes = MI.getOperand(1).getImm();
     break;
