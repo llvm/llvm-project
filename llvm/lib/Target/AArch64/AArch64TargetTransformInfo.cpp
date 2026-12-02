@@ -3679,7 +3679,7 @@ static std::optional<Instruction *> instCombineSVEAnd(InstCombiner &IC,
 ///   sve_eor_u(p, a, sve_and_m/z(p, a, c))
 ///   sve_and_u(p, a, sve_not(p, passthru, c))
 /// to:
-///   sve_and_u(p, a, sve_eor_u(p, c, splat(-1)))
+///   sve_bic_u(p, a, c)
 /// when the inner intrinsic have only one use.
 template <Intrinsic::ID OuterIID>
 static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
@@ -3730,12 +3730,9 @@ static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
   }
 
   // Canonicalize both identities to A & ~C using undef predication.
-  Constant *AllOnes = Constant::getAllOnesValue(C->getType());
-  Value *NotC =
-      IC.Builder.CreateIntrinsic(EorUID, II.getType(), {Pg, C, AllOnes});
-  Value *NewOuterIntr =
-      IC.Builder.CreateIntrinsic(AndUID, II.getType(), {Pg, A, NotC});
-  return IC.replaceInstUsesWith(II, NewOuterIntr);
+  Value *BICIntr = IC.Builder.CreateIntrinsic(Intrinsic::aarch64_sve_bic_u,
+                                              II.getType(), {Pg, A, C});
+  return IC.replaceInstUsesWith(II, BICIntr);
 }
 
 std::optional<Instruction *>
