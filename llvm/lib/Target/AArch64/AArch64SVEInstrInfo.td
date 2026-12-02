@@ -402,6 +402,10 @@ def AArch64fsub_m1 : PatFrags<(ops node:$pg, node:$op1, node:$op2), [
     (int_aarch64_sve_fsub node:$pg, node:$op1, node:$op2),
     (vselect node:$pg, (AArch64fsub_p (SVEAllActive), node:$op1, node:$op2), node:$op1)
 ]>;
+def AArch64fsub_m1_or_p : PatFrags<(ops node:$pg, node:$op1, node:$op2), [
+    (AArch64fsub_m1 node:$pg, node:$op1, node:$op2),
+    (AArch64fsub_p  node:$pg, node:$op1, node:$op2)
+]>;
 def AArch64fsubr_m1 : PatFrags<(ops node:$pg, node:$op1, node:$op2), [
     (int_aarch64_sve_fsubr node:$pg, node:$op1, node:$op2),
     (vselect node:$pg, (AArch64fsub_p (SVEAllActive), node:$op2, node:$op1), node:$op1)
@@ -639,10 +643,18 @@ def AArch64fmla_m1 : PatFrags<(ops node:$pg, node:$za, node:$zn, node:$zm),
                                (vselect node:$pg, (AArch64fadd_p_contract (SVEAllActive), node:$za, (AArch64fmul_p_oneuse (SVEAllActive), node:$zn, node:$zm)), node:$za),
                                (vselect node:$pg, (AArch64fma_p (SVEAllActive), node:$zn, node:$zm, node:$za), node:$za)]>;
 
+def AArch64fmla_m1_or_p : PatFrags<(ops node:$pg, node:$za, node:$zn, node:$zm),
+                                   [(AArch64fmla_m1 node:$pg, node:$za, node:$zn, node:$zm),
+                                    (AArch64fmla_p  node:$pg, node:$za, node:$zn, node:$zm)]>;
+
 def AArch64fmls_m1 : PatFrags<(ops node:$pg, node:$za, node:$zn, node:$zm),
                               [(int_aarch64_sve_fmls node:$pg, node:$za, node:$zn, node:$zm),
                                (vselect node:$pg, (AArch64fsub_p_contract (SVEAllActive), node:$za, (AArch64fmul_p_oneuse (SVEAllActive), node:$zn, node:$zm)), node:$za),
                                (vselect node:$pg, (AArch64fma_p (SVEAllActive), (AArch64fneg_mt (SVEAllActive), node:$zn, (undef)), node:$zm, node:$za), node:$za)]>;
+
+def AArch64fmls_m1_or_p : PatFrags<(ops node:$pg, node:$za, node:$zn, node:$zm),
+                                   [(AArch64fmls_m1 node:$pg, node:$za, node:$zn, node:$zm),
+                                    (AArch64fmls_p  node:$pg, node:$za, node:$zn, node:$zm)]>;
 
 def AArch64famin_p : PatFrags<(ops node:$pred, node:$op1, node:$op2),
                               [(int_aarch64_sve_famin_u node:$pred, node:$op1, node:$op2),
@@ -5149,7 +5161,7 @@ defm BFSUB_ZZZ : sve_fp_3op_u_zd_bfloat<0b001, "bfsub", AArch64fsub>;
 defm BFMUL_ZZZ : sve_fp_3op_u_zd_bfloat<0b010, "bfmul", AArch64fmul>;
 
 defm BFADD_ZPmZ   : sve_fp_2op_p_zds_bfloat<0b0000, "bfadd", AArch64fadd_m1, DestructiveBinaryComm>;
-defm BFSUB_ZPmZ   : sve_fp_2op_p_zds_bfloat<0b0001, "bfsub", AArch64fsub_m1, DestructiveBinaryComm>;
+defm BFSUB_ZPmZ   : sve_fp_2op_p_zds_bfloat<0b0001, "bfsub", AArch64fsub_m1_or_p, DestructiveBinary>;
 defm BFMUL_ZPmZ   : sve_fp_2op_p_zds_bfloat<0b0010, "bfmul", AArch64fmul_m1, DestructiveBinaryComm>;
 defm BFMAXNM_ZPmZ : sve_fp_2op_p_zds_bfloat<0b0100, "bfmaxnm", int_aarch64_sve_fmaxnm, DestructiveBinaryComm>;
 defm BFMINNM_ZPmZ : sve_fp_2op_p_zds_bfloat<0b0101, "bfminnm", int_aarch64_sve_fminnm, DestructiveBinaryComm>;
@@ -5157,18 +5169,14 @@ defm BFMAX_ZPmZ   : sve_fp_2op_p_zds_bfloat<0b0110, "bfmax", int_aarch64_sve_fma
 defm BFMIN_ZPmZ   : sve_fp_2op_p_zds_bfloat<0b0111, "bfmin", int_aarch64_sve_fmin, DestructiveBinaryComm>;
 
 defm BFADD_ZPZZ   : sve_fp_bin_pred_bfloat<BFADD_ZPmZ, AArch64fadd_p>;
-defm BFSUB_ZPZZ   : sve_fp_bin_pred_bfloat<BFSUB_ZPmZ, AArch64fsub_p>;
 defm BFMUL_ZPZZ   : sve_fp_bin_pred_bfloat<BFMUL_ZPmZ, AArch64fmul_p>;
 defm BFMAXNM_ZPZZ : sve_fp_bin_pred_bfloat<BFMAXNM_ZPmZ, AArch64fmaxnm_p>;
 defm BFMINNM_ZPZZ : sve_fp_bin_pred_bfloat<BFMINNM_ZPmZ, AArch64fminnm_p>;
 defm BFMAX_ZPZZ   : sve_fp_bin_pred_bfloat<BFMAX_ZPmZ, AArch64fmax_p>;
 defm BFMIN_ZPZZ   : sve_fp_bin_pred_bfloat<BFMIN_ZPmZ, AArch64fmin_p>;
 
-defm BFMLA_ZPmZZ : sve_fp_3op_p_zds_a_bfloat<0b00, "bfmla", AArch64fmla_m1>;
-defm BFMLS_ZPmZZ : sve_fp_3op_p_zds_a_bfloat<0b01, "bfmls", AArch64fmls_m1>;
-
-defm BFMLA_ZPZZZ : sve_fp_3op_pred_bfloat<BFMLA_ZPmZZ, AArch64fmla_p>;
-defm BFMLS_ZPZZZ : sve_fp_3op_pred_bfloat<BFMLS_ZPmZZ, AArch64fmls_p>;
+defm BFMLA_ZPmZZ : sve_fp_3op_p_zds_a_bfloat<0b00, "bfmla", AArch64fmla_m1_or_p>;
+defm BFMLS_ZPmZZ : sve_fp_3op_p_zds_a_bfloat<0b01, "bfmls", AArch64fmls_m1_or_p>;
 
 defm BFMLA_ZZZI : sve_fp_fma_by_indexed_elem_bfloat<"bfmla", 0b10, AArch64fmlaidx>;
 defm BFMLS_ZZZI : sve_fp_fma_by_indexed_elem_bfloat<"bfmls", 0b11, AArch64fmlsidx>;
