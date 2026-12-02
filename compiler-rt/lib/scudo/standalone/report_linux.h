@@ -17,10 +17,12 @@
 
 namespace scudo {
 
-// Returns a description of the error number Err, like strerror(), but without
-// calling into gettext/malloc on glibc, so it is safe to call from within the
-// allocator (see report_linux.cpp).
-const char *getErrorDescription(int Err);
+class ScopedString;
+
+// Appends a description of the error number Err to Str, like strerror(), but
+// without calling into gettext/malloc on glibc, so it is safe to call from
+// within the allocator (see report_linux.cpp).
+void appendErrorDescription(ScopedString *Str, int Err);
 
 // Report a fatal error when a map call fails. SizeIfOOM shall
 // hold the requested size on an out-of-memory error, 0 otherwise.
