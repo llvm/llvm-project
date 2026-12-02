@@ -3024,7 +3024,42 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
     case Intrinsic::riscv_sf_mm_e5m2_e4m3:
     case Intrinsic::riscv_sf_mm_e4m3_e5m2:
     case Intrinsic::riscv_sf_mm_e4m3_e4m3:
-    case Intrinsic::riscv_sf_mm_f_f: {
+    case Intrinsic::riscv_sf_mm_f_f:
+    case Intrinsic::riscv_sf_mm_s_s_x4:
+    case Intrinsic::riscv_sf_mm_s_u_x4:
+    case Intrinsic::riscv_sf_mm_u_s_x4:
+    case Intrinsic::riscv_sf_mm_u_u_x4:
+    case Intrinsic::riscv_sf_mm_e5m2_e5m2_x4:
+    case Intrinsic::riscv_sf_mm_e5m2_e4m3_x4:
+    case Intrinsic::riscv_sf_mm_e4m3_e5m2_x4:
+    case Intrinsic::riscv_sf_mm_e4m3_e4m3_x4:
+    case Intrinsic::riscv_sf_mm_f_f_x2: {
+      MVT VT = Node->getOperand(3).getSimpleValueType();
+      RISCVVType::VLMUL LMul = RISCVTargetLowering::getLMUL(VT);
+
+      bool Contiguous = false;
+      // Number of vectors making up each of the two matrix operands.
+      unsigned NumVecs = 1;
+      switch (IntNo) {
+      default:
+        break;
+      case Intrinsic::riscv_sf_mm_s_s_x4:
+      case Intrinsic::riscv_sf_mm_s_u_x4:
+      case Intrinsic::riscv_sf_mm_u_s_x4:
+      case Intrinsic::riscv_sf_mm_u_u_x4:
+      case Intrinsic::riscv_sf_mm_e5m2_e5m2_x4:
+      case Intrinsic::riscv_sf_mm_e5m2_e4m3_x4:
+      case Intrinsic::riscv_sf_mm_e4m3_e5m2_x4:
+      case Intrinsic::riscv_sf_mm_e4m3_e4m3_x4:
+        Contiguous = LMul == RISCVVType::LMUL_2;
+        NumVecs = 4;
+        break;
+      case Intrinsic::riscv_sf_mm_f_f_x2:
+        Contiguous = LMul == RISCVVType::LMUL_4;
+        NumVecs = 2;
+        break;
+      }
+
       bool HasFRM = false;
       unsigned PseudoInst;
       switch (IntNo) {
@@ -3056,41 +3091,143 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
         PseudoInst = RISCV::PseudoSF_MM_E4M3_E4M3;
         HasFRM = true;
         break;
-      case Intrinsic::riscv_sf_mm_f_f:
-        if (Node->getOperand(3).getValueType().getScalarType() == MVT::bf16)
-          PseudoInst = RISCV::PseudoSF_MM_F_F_ALT;
+      case Intrinsic::riscv_sf_mm_f_f: {
+        EVT OpVT = Node->getOperand(3).getValueType();
+        bool IsAlt = OpVT.getScalarType() == MVT::bf16;
+        if (LMul == RISCVVType::LMUL_4)
+          PseudoInst =
+              IsAlt ? RISCV::PseudoSF_MM_F_F_ALT_M4 : RISCV::PseudoSF_MM_F_F_M4;
         else
-          PseudoInst = RISCV::PseudoSF_MM_F_F;
+          PseudoInst =
+              IsAlt ? RISCV::PseudoSF_MM_F_F_ALT : RISCV::PseudoSF_MM_F_F;
+        HasFRM = true;
+        break;
+      }
+      case Intrinsic::riscv_sf_mm_s_s_x4:
+        PseudoInst =
+            Contiguous ? RISCV::PseudoSF_MM_S_S : RISCV::PseudoSF_MM_S_S_X4;
+        break;
+      case Intrinsic::riscv_sf_mm_s_u_x4:
+        PseudoInst =
+            Contiguous ? RISCV::PseudoSF_MM_S_U : RISCV::PseudoSF_MM_S_U_X4;
+        break;
+      case Intrinsic::riscv_sf_mm_u_s_x4:
+        PseudoInst =
+            Contiguous ? RISCV::PseudoSF_MM_U_S : RISCV::PseudoSF_MM_U_S_X4;
+        break;
+      case Intrinsic::riscv_sf_mm_u_u_x4:
+        PseudoInst =
+            Contiguous ? RISCV::PseudoSF_MM_U_U : RISCV::PseudoSF_MM_U_U_X4;
+        break;
+      case Intrinsic::riscv_sf_mm_e5m2_e5m2_x4:
+        PseudoInst = Contiguous ? RISCV::PseudoSF_MM_E5M2_E5M2
+                                : RISCV::PseudoSF_MM_E5M2_E5M2_X4;
+        HasFRM = true;
+        break;
+      case Intrinsic::riscv_sf_mm_e5m2_e4m3_x4:
+        PseudoInst = Contiguous ? RISCV::PseudoSF_MM_E5M2_E4M3
+                                : RISCV::PseudoSF_MM_E5M2_E4M3_X4;
+        HasFRM = true;
+        break;
+      case Intrinsic::riscv_sf_mm_e4m3_e5m2_x4:
+        PseudoInst = Contiguous ? RISCV::PseudoSF_MM_E4M3_E5M2
+                                : RISCV::PseudoSF_MM_E4M3_E5M2_X4;
+        HasFRM = true;
+        break;
+      case Intrinsic::riscv_sf_mm_e4m3_e4m3_x4:
+        PseudoInst = Contiguous ? RISCV::PseudoSF_MM_E4M3_E4M3
+                                : RISCV::PseudoSF_MM_E4M3_E4M3_X4;
+        HasFRM = true;
+        break;
+      case Intrinsic::riscv_sf_mm_f_f_x2:
+        if (Node->getOperand(3).getValueType().getScalarType() == MVT::bf16)
+          PseudoInst = Contiguous ? RISCV::PseudoSF_MM_F_F_ALT
+                                  : RISCV::PseudoSF_MM_F_F_ALT_X2;
+        else
+          PseudoInst =
+              Contiguous ? RISCV::PseudoSF_MM_F_F : RISCV::PseudoSF_MM_F_F_X2;
         HasFRM = true;
         break;
       }
       uint64_t TileNum = Node->getConstantOperandVal(2);
-      SDValue Op1 = Node->getOperand(3);
-      SDValue Op2 = Node->getOperand(4);
-      MVT VT = Op1->getSimpleValueType(0);
       unsigned Log2SEW = Log2_32(VT.getScalarSizeInBits());
 
-      // Both matrix operands must have the same type, which must be an LMUL=8
-      // register group with the expected element type.
-      if (!VT.isScalableVector() ||
-          RISCVTargetLowering::getLMUL(VT) != RISCVVType::LMUL_8)
-        reportFatalUsageError("sf.mm operands must have LMUL=8");
       // sf.mm.f.f takes floating point elements. The others take 8-bit
       // elements.
-      if (IntNo == Intrinsic::riscv_sf_mm_f_f
-              ? !VT.isFloatingPoint()
-              : VT.getVectorElementType() != MVT::i8)
+      bool IsFF = IntNo == Intrinsic::riscv_sf_mm_f_f ||
+                  IntNo == Intrinsic::riscv_sf_mm_f_f_x2;
+      if (IsFF ? !VT.isFloatingPoint() : VT.getVectorElementType() != MVT::i8)
         reportFatalUsageError("unsupported element type for sf.mm operand");
 
-      SDValue TmOp = Node->getOperand(5);
-      SDValue TnOp = Node->getOperand(6);
-      SDValue TkOp = Node->getOperand(7);
-      SDValue TWidenOp = Node->getOperand(8);
+      // The layout of the matrix operands depends on KMAX, which is determined
+      // by SEW. Rows are separated by 8/KMAX vector registers.
+      if (NumVecs == 1) {
+        // A single vector holds the whole matrix: LMUL=8, or for f_f a single
+        // LMUL=4 row, which requires KMAX=1 and so SEW >= 32.
+        bool IsM4F = IntNo == Intrinsic::riscv_sf_mm_f_f &&
+                     LMul == RISCVVType::LMUL_4 && Log2SEW >= 5;
+        if (LMul != RISCVVType::LMUL_8 && !IsM4F)
+          reportFatalUsageError("sf.mm operands must have LMUL=8");
+      } else if (NumVecs == 2) {
+        // KMAX=2 (SEW=16). Rows are LMUL=2, or LMUL=4 if they fill LMUL=8.
+        if (Log2SEW != 4)
+          reportFatalUsageError("_x2 sf.mm intrinsics require SEW=16 (KMAX=2)");
+        if (LMul != RISCVVType::LMUL_2 && !Contiguous)
+          reportFatalUsageError("_x2 sf.mm operands must have LMUL=2 or 4");
+      } else {
+        assert(NumVecs == 4);
+        // KMAX=4 (SEW=8). Rows are LMUL=1, or LMUL=2 if they fill LMUL=8.
+        if (LMul != RISCVVType::LMUL_1 && !Contiguous)
+          reportFatalUsageError("_x4 sf.mm operands must have LMUL=1 or 2");
+      }
+
+      // Pack the vectors of a matrix operand into a single strided register
+      // tuple so they are allocated together.
+      auto PackRows = [&](unsigned FirstOpIdx) {
+        if (NumVecs == 1)
+          return Node->getOperand(FirstOpIdx);
+        static const unsigned M1SubRegs[] = {
+            RISCV::sub_vrm1_0, RISCV::sub_vrm1_1, RISCV::sub_vrm1_2,
+            RISCV::sub_vrm1_3};
+        static const unsigned M2SubRegs[] = {
+            RISCV::sub_vrm2_0, RISCV::sub_vrm2_1, RISCV::sub_vrm2_2,
+            RISCV::sub_vrm2_3};
+        static const unsigned M4SubRegs[] = {RISCV::sub_vrm4_0,
+                                             RISCV::sub_vrm4_1};
+        const unsigned *SubRegs;
+        unsigned RCID;
+        if (Contiguous) {
+          // The vectors fill an LMUL=8 register group.
+          SubRegs = NumVecs == 4 ? M2SubRegs : M4SubRegs;
+          RCID = RISCV::VRM8RegClassID;
+        } else {
+          // The vectors are separated by gaps, so use a strided tuple.
+          SubRegs = NumVecs == 2 ? M2SubRegs : M1SubRegs;
+          RCID = NumVecs == 2 ? RISCV::VRN2M2Stride2RegClassID
+                              : RISCV::VRN4M1Stride2RegClassID;
+        }
+        SmallVector<SDValue, 9> Ops;
+        Ops.push_back(CurDAG->getTargetConstant(RCID, DL, MVT::i32));
+        for (unsigned I = 0; I != NumVecs; ++I) {
+          Ops.push_back(Node->getOperand(FirstOpIdx + I));
+          Ops.push_back(CurDAG->getTargetConstant(SubRegs[I], DL, MVT::i32));
+        }
+        return SDValue(CurDAG->getMachineNode(TargetOpcode::REG_SEQUENCE, DL,
+                                              MVT::Untyped, Ops),
+                       0);
+      };
+      SDValue Op1 = PackRows(3);
+      SDValue Op2 = PackRows(3 + NumVecs);
+
+      unsigned ConfigIdx = 3 + 2 * NumVecs;
+      SDValue TmOp = Node->getOperand(ConfigIdx);
+      SDValue TnOp = Node->getOperand(ConfigIdx + 1);
+      SDValue TkOp = Node->getOperand(ConfigIdx + 2);
+      SDValue TWidenOp = Node->getOperand(ConfigIdx + 3);
       SDValue Chain = Node->getOperand(0);
 
       // sf.mm.f.f with sew=32, twiden=2 is invalid
-      if (IntNo == Intrinsic::riscv_sf_mm_f_f && Log2SEW == 5 &&
-          TWidenOp->getAsZExtVal() == 2)
+      if (IsFF && Log2SEW == 5 && TWidenOp->getAsZExtVal() == 2)
         reportFatalUsageError("sf.mm.f.f doesn't support (sew=32, twiden=2)");
 
       SmallVector<SDValue, 10> Operands(
