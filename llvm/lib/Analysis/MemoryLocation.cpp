@@ -183,7 +183,9 @@ getKnownTypeFromMaskedOp(Value *Mask, VectorType *Ty) {
 static LibFunc getVectorVariantLibFunc(const CallBase *Call,
                                        const TargetLibraryInfo &TLI) {
   const VecDesc *VD = TLI.getScalarizedMappingInfo(*Call);
-  LibFunc F = VD ? TLI.getLibFunc(VD->getScalarFnName()) : NotLibFunc;
+  if (!VD)
+    return NotLibFunc;
+  LibFunc F = TLI.getLibFunc(VD->getScalarFnName());
   return is_contained(
              {LibFunc_sincos, LibFunc_sincosf, LibFunc_modf, LibFunc_modff}, F)
              ? F

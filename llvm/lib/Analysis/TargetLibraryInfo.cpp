@@ -1525,11 +1525,13 @@ TargetLibraryInfo::getScalarizedMappingInfo(const CallBase &CB) const {
   if (ScalarDescs.empty())
     return nullptr;
   FunctionType *FTy = CB.getFunctionType();
-  auto *VecTy = FTy->isVarArg() || FTy->getNumParams() == 0
-                    ? nullptr
-                    : dyn_cast<FixedVectorType>(FTy->getParamType(0));
+  if (FTy->isVarArg() || FTy->getNumParams() == 0)
+    return nullptr;
+  auto *VecTy = dyn_cast<FixedVectorType>(FTy->getParamType(0));
+  if (!VecTy)
+    return nullptr;
   const Function *Callee = CB.getCalledFunction();
-  if (!VecTy || !Callee || Callee->isIntrinsic() || Callee->hasLocalLinkage() ||
+  if (!Callee || Callee->isIntrinsic() || Callee->hasLocalLinkage() ||
       CB.isNoBuiltin())
     return nullptr;
   StringRef F = sanitizeFunctionName(Callee->getName());
@@ -1546,7 +1548,9 @@ TargetLibraryInfo::getScalarizedMappingInfo(const CallBase &CB) const {
   // The result is void, the vector or the structure of vectors, the remaining
   // arguments are the vectors or the scalars.
   Type *RetTy = FTy->getReturnType();
-  if ((!RetTy->isVoidTy() && !isVectorizedTy(RetTy)) ||
+  if ((!RetTy->isVoidTy() &&
+       (!isVectorizedTy(RetTy) ||
+        getVectorizedTypeVF(RetTy) != VecTy->getElementCount())) ||
       any_of(drop_begin(FTy->params()), [](Type *Ty) {
         return !isa<FixedVectorType>(Ty) && !VectorType::isValidElementType(Ty);
       }))

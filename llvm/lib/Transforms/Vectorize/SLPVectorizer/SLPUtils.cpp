@@ -240,11 +240,11 @@ static bool isLinearVariant(const VFInfo &Info, ArrayRef<Value *> VL,
     if (!SE.isSCEVable(Lane0Arg->getType()))
       return false;
     const SCEV *Lane0SCEV = SE.getSCEV(Lane0Arg);
-    for (auto [Lane, V] : enumerate(VL)) {
+    for (auto [Lane, V] : drop_begin(enumerate(VL))) {
       std::optional<APInt> Diff = SE.computeConstantDifference(
           SE.getSCEV(cast<CallInst>(V)->getArgOperand(P.ParamPos)), Lane0SCEV);
       if (!Diff || Diff->trySExtValue() !=
-                       static_cast<int64_t>(Lane * LaneVF) * P.LinearStepOrPos)
+                       static_cast<int64_t>(Lane) * LaneVF * P.LinearStepOrPos)
         return false;
     }
   }
@@ -295,9 +295,10 @@ std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
     HasScalarizedMapping = true;
     LaneVF = VD->getVectorizationFactor().getFixedValue();
     const VecDesc *WideVD =
-        VF % LaneVF == 0 ? TLI.getVectorMappingInfo(VD->getScalarFnName(), EC,
-                                                    /*Masked=*/false)
-                         : nullptr;
+        VF > LaneVF && VF % LaneVF == 0
+            ? TLI.getVectorMappingInfo(VD->getScalarFnName(), EC,
+                                       /*Masked=*/false)
+            : nullptr;
     if (WideVD) {
       FunctionType *ScalarFTy = toScalarizedFunctionTy(CI->getFunctionType());
       if (std::optional<VFInfo> Info = VFABI::tryDemangleForVFABI(
@@ -308,11 +309,13 @@ std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
         const GlobalValue *WideGV =
             CI->getModule()->getNamedValue(Info->VectorName);
         const auto *WideF = dyn_cast_if_present<Function>(WideGV);
-        if (!WideGV || (WideF && !WideF->hasLocalLinkage() &&
-                        WideF->getCallingConv() ==
-                            WideVD->getCallingConv().value_or(CallingConv::C) &&
-                        WideF->getFunctionType() ==
-                            VFABI::createFunctionType(*Info, ScalarFTy)))
+        CallingConv::ID WideCC =
+            WideVD->getCallingConv().value_or(CallingConv::C);
+        if (!WideGV ? CI->getCalledFunction()->getCallingConv() == WideCC
+                    : (WideF && !WideF->hasLocalLinkage() &&
+                       WideF->getCallingConv() == WideCC &&
+                       WideF->getFunctionType() ==
+                           VFABI::createFunctionType(*Info, ScalarFTy)))
           Mappings.push_back(*Info);
       }
     }
@@ -339,8 +342,8 @@ std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
         return Call && Call->getCalledFunction() == CI->getCalledFunction();
       })) {
     const auto *It = find_if(Mappings, [&](const VFInfo &Info) {
-      return Info.Shape.VF == EC && !Info.isMasked() && IsValidMapping(Info) &&
-             isLinearVariant(Info, VL, LaneVF, SE);
+      return Info.Shape.VF == EC && !Info.isMasked() &&
+             isLinearVariant(Info, VL, LaneVF, SE) && IsValidMapping(Info);
     });
     if (It != Mappings.end())
       return *It;
@@ -355,8 +358,9 @@ std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
   // The non-power-of-2 lanes of the calls without memory accesses are padded
   // up to the narrowest wider variant with all the arguments vectorized. The
   // padded lanes repeat a lane, so none of the calls may access memory.
-  if (LaneVF == 1 && !has_single_bit(VF) && !CI->getType()->isStructTy() &&
-      CI->doesNotAccessMemory() && all_of(VL, [](Value *V) {
+  if (!HasScalarizedMapping && !has_single_bit(VF) &&
+      !CI->getType()->isStructTy() && CI->doesNotAccessMemory() &&
+      all_of(VL, [](Value *V) {
         auto *Call = dyn_cast<CallInst>(V);
         return !Call || Call->doesNotAccessMemory();
       })) {
@@ -425,8 +429,9 @@ bool mayOverlapCallPointers(const CallInst *CI, ArrayRef<Value *> VL,
 }
 
 SmallVector<int> createPaddingMask(unsigned VF, unsigned PaddedVF) {
-  SmallVector<int> Mask = createSequentialMask(0, VF, PaddedVF - VF);
-  replace(Mask, PoisonMaskElem, 0);
+  assert(VF <= PaddedVF && "Expected wider padded VF.");
+  SmallVector<int> Mask(PaddedVF, 0);
+  std::iota(Mask.begin(), Mask.begin() + VF, 0);
   return Mask;
 }
 
@@ -1101,11 +1106,12 @@ bool doesInTreeUserNeedToExtract(Value *Scalar, Instruction *UserInst,
   case Instruction::Call: {
     CallInst *CI = cast<CallInst>(UserInst);
     Intrinsic::ID ID = getVectorIntrinsicIDForCall(CI, TLI);
+    if (ID == Intrinsic::not_intrinsic)
+      return NumVecArgs < CI->arg_size() &&
+             is_contained(drop_begin(CI->args(), NumVecArgs), Scalar);
     return any_of(enumerate(CI->args()), [&](auto &&Arg) {
       return Arg.value().get() == Scalar &&
-             (ID == Intrinsic::not_intrinsic
-                  ? Arg.index() >= NumVecArgs
-                  : isVectorIntrinsicWithScalarOpAtArg(ID, Arg.index(), TTI));
+             isVectorIntrinsicWithScalarOpAtArg(ID, Arg.index(), TTI);
     });
   }
   default:

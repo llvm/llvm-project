@@ -1245,6 +1245,20 @@ TEST(SampleProfCanonicalNameTest, SelectedPolicyDefault) {
   EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName(
                        "foo.part.1.llvm.13757e0fb71915e385efa4dc9d1e08fd.cfi"));
 
+  // .memprof. suffix (MemProf context disambiguation clones), appended after
+  // ThinLTO promotion and before CFI renaming.
+  EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.memprof.1"));
+  EXPECT_EQ("_Z3foov",
+            FunctionSamples::getCanonicalFnName("_Z3foov.memprof.12"));
+  EXPECT_EQ("foo",
+            FunctionSamples::getCanonicalFnName("foo.llvm.456.memprof.2"));
+  EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.memprof.1.cfi"));
+  EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName(
+                       "foo.part.1.llvm.456.memprof.3.cfi"));
+  EXPECT_EQ("foo.memprof", FunctionSamples::getCanonicalFnName("foo.memprof"));
+  EXPECT_EQ("foo.memprof.1.bar",
+            FunctionSamples::getCanonicalFnName("foo.memprof.1.bar"));
+
   // Suffixes in non-canonical order: .llvm. cannot be stripped if .part.
   // follows it, but .part. can be stripped leaving .llvm.
   EXPECT_EQ("foo.llvm.1",
@@ -1287,6 +1301,10 @@ TEST(SampleProfCanonicalNameTest, SelectedPolicyHasUniqSuffix) {
     EXPECT_EQ("foo.__uniq.123",
               FunctionSamples::getCanonicalFnName(
                   "foo.__uniq.123.llvm.13757e0fb71915e385efa4dc9d1e08fd.cfi"));
+    EXPECT_EQ("foo.__uniq.123", FunctionSamples::getCanonicalFnName(
+                                    "foo.__uniq.123.llvm.456.memprof.1"));
+    EXPECT_EQ("foo.__uniq.123",
+              FunctionSamples::getCanonicalFnName("foo.__uniq.123.memprof.2"));
     EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.llvm.456"));
     EXPECT_EQ("foo", FunctionSamples::getCanonicalFnName("foo.part.1"));
   }
