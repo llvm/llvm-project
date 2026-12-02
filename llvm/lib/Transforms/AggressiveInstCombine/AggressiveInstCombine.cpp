@@ -61,6 +61,9 @@ STATISTIC(NumSelectCTLZFolded,
 STATISTIC(NumMemSetsGuarded, "Number of memsets guarded for a zero length");
 STATISTIC(NumTableBasedLowBitsMask,
           "Number of low-bits mask table loads folded to (1 << i) - 1");
+STATISTIC(NumStoreChainsMerged, "Number of store chains merged");
+STATISTIC(NumStoresRemovedByChainMerging,
+          "Net number of stores removed by merging store chains");
 
 static cl::opt<unsigned> MaxInstrsToScan(
     "aggressive-instcombine-max-scan-instrs", cl::init(64), cl::Hidden,
@@ -2278,6 +2281,8 @@ static bool mergeStoreChain(const StoreChain &Chain, AliasAnalysis &AA,
   Merged->setDebugLoc(DebugLoc::getMergedLocations(Locs));
   for (Instruction *Store : RemovedStores)
     Store->eraseFromParent();
+  ++NumStoreChainsMerged;
+  NumStoresRemovedByChainMerging += Chain.Ranges.size() - 1;
   return true;
 }
 
