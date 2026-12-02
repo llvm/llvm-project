@@ -1055,3 +1055,182 @@ module {
 // CHECK:         tensor.expand_shape
 // CHECK:         linalg.generic {{.*}}, iterator_types = ["parallel", "parallel", "parallel", "parallel", "parallel", "parallel", "reduction"]}
 // CHECK-SAME:     ins(%[[ARG0]], %[[FUSED]]#1 : tensor<1x1x2x1xf32>, tensor<4x1x1x1xf32>)
+
+// -----
+
+// The producer init becomes an input of the fused op.
+// It supplies the original elements and the reduction bound.
+// https://github.com/llvm/llvm-project/issues/223308
+
+#row = affine_map<(i, j) -> (i)>
+#identity = affine_map<(i, j) -> (i, j)>
+
+//   CHECK-DAG: #[[$ROW:.+]] = affine_map<(d0, d1) -> (d0)>
+//   CHECK-DAG: #[[$IDENTITY:.+]] = affine_map<(d0, d1) -> (d0, d1)>
+// CHECK-LABEL: func.func @reduce_with_readonly_init(
+//  CHECK-SAME:   %[[A:.+]]: tensor<?xf32>, %[[B:.+]]: tensor<?x?xf32>,
+//  CHECK-SAME:   %[[C:.+]]: tensor<?xf32>
+//   CHECK-NOT:   linalg.generic
+//       CHECK:   %[[FUSED:.+]] = linalg.generic
+//  CHECK-SAME:     indexing_maps = [#[[$ROW]], #[[$IDENTITY]], #[[$ROW]]]
+//  CHECK-SAME:     iterator_types = ["parallel", "reduction"]
+//  CHECK-SAME:     ins(%[[A]], %[[B]] : tensor<?xf32>, tensor<?x?xf32>)
+//  CHECK-SAME:     outs(%[[C]] : tensor<?xf32>)
+//  CHECK-NEXT:   ^bb0(%[[A_ELT:.+]]: f32, %[[B_ELT:.+]]: f32,
+//  CHECK-SAME:       %[[ACC:.+]]: f32):
+//       CHECK:     %[[T:.+]] = arith.addf %[[A_ELT]], %[[B_ELT]] : f32
+//       CHECK:     %[[R:.+]] = arith.addf %[[T]], %[[ACC]] : f32
+//       CHECK:     linalg.yield %[[R]] : f32
+//  CHECK-NEXT:   } -> tensor<?xf32>
+//   CHECK-NOT:   linalg.generic
+//       CHECK:   return %[[FUSED]]
+func.func @reduce_with_readonly_init(
+    %a: tensor<?xf32>, %b: tensor<?x?xf32>, %c: tensor<?xf32>)
+    -> tensor<?xf32> {
+  %t = linalg.generic {
+      indexing_maps = [#row, #identity],
+      iterator_types = ["parallel", "parallel"]}
+      ins(%a : tensor<?xf32>)
+      outs(%b : tensor<?x?xf32>) {
+  ^bb0(%x: f32, %y: f32):
+    %sum = arith.addf %x, %y : f32
+    linalg.yield %sum : f32
+  } -> tensor<?x?xf32>
+  %r = linalg.generic {
+      indexing_maps = [#identity, #row],
+      iterator_types = ["parallel", "reduction"]}
+      ins(%t : tensor<?x?xf32>)
+      outs(%c : tensor<?xf32>) {
+  ^bb0(%x: f32, %acc: f32):
+    %sum = arith.addf %x, %acc : f32
+    linalg.yield %sum : f32
+  } -> tensor<?xf32>
+  return %r : tensor<?xf32>
+}
+
+// -----
+
+// Each broadcast iteration must read the original init element.
+
+#row = affine_map<(i, j) -> (i)>
+#identity = affine_map<(i, j) -> (i, j)>
+
+//   CHECK-DAG: #[[$ROW:.+]] = affine_map<(d0, d1) -> (d0)>
+//   CHECK-DAG: #[[$IDENTITY:.+]] = affine_map<(d0, d1) -> (d0, d1)>
+// CHECK-LABEL: func.func @broadcast_readonly_init(
+//  CHECK-SAME:   %[[INIT:.+]]: tensor<2xi32>
+//   CHECK-NOT:   linalg.generic
+//       CHECK:   %[[ONE:.+]] = arith.constant 1 : i32
+//   CHECK-NOT:   linalg.generic
+//       CHECK:   %[[FUSED:.+]] = linalg.generic
+//  CHECK-SAME:     indexing_maps = [#[[$ROW]], #[[$IDENTITY]]]
+//  CHECK-SAME:     iterator_types = ["parallel", "parallel"]
+//  CHECK-SAME:     ins(%[[INIT]] : tensor<2xi32>)
+//  CHECK-SAME:     outs(%{{.+}} : tensor<2x3xi32>)
+//  CHECK-NEXT:   ^bb0(%[[VALUE:.+]]: i32, %{{.+}}: i32):
+//       CHECK:     %[[NEXT:.+]] = arith.addi %[[VALUE]], %[[ONE]] : i32
+//       CHECK:     linalg.yield %[[NEXT]] : i32
+//  CHECK-NEXT:   } -> tensor<2x3xi32>
+//   CHECK-NOT:   linalg.generic
+//       CHECK:   return %[[FUSED]]
+func.func @broadcast_readonly_init(
+    %init: tensor<2xi32>, %out: tensor<2x3xi32>) -> tensor<2x3xi32> {
+  %one = arith.constant 1 : i32
+  %t = linalg.generic {
+      indexing_maps = [affine_map<(i) -> (i)>], iterator_types = ["parallel"]}
+      outs(%init : tensor<2xi32>) {
+  ^bb0(%x: i32):
+    %next = arith.addi %x, %one : i32
+    linalg.yield %next : i32
+  } -> tensor<2xi32>
+  %r = linalg.generic {
+      indexing_maps = [#row, #identity],
+      iterator_types = ["parallel", "parallel"]}
+      ins(%t : tensor<2xi32>)
+      outs(%out : tensor<2x3xi32>) {
+  ^bb0(%x: i32, %unused: i32):
+    linalg.yield %x : i32
+  } -> tensor<2x3xi32>
+  return %r : tensor<2x3xi32>
+}
+
+// -----
+
+// The init's indexing map and linalg.index use the consumer's loop coordinates.
+
+#transpose = affine_map<(i, j) -> (j, i)>
+#identity = affine_map<(i, j) -> (i, j)>
+
+//   CHECK-DAG: #[[$TRANSPOSE:.+]] = affine_map<(d0, d1) -> (d1, d0)>
+//   CHECK-DAG: #[[$IDENTITY:.+]] = affine_map<(d0, d1) -> (d0, d1)>
+// CHECK-LABEL: func.func @permuted_readonly_init(
+//  CHECK-SAME:   %[[INIT:.+]]: tensor<3x2xindex>
+//   CHECK-NOT:   linalg.generic
+//       CHECK:   %[[FUSED:.+]] = linalg.generic
+//  CHECK-SAME:     indexing_maps = [#[[$TRANSPOSE]], #[[$IDENTITY]]]
+//  CHECK-SAME:     ins(%[[INIT]] : tensor<3x2xindex>)
+//  CHECK-SAME:     outs(%{{.+}} : tensor<2x3xindex>)
+//  CHECK-NEXT:   ^bb0(%[[VALUE:.+]]: index, %{{.+}}: index):
+//       CHECK:     %[[INDEX:.+]] = linalg.index 1 : index
+//       CHECK:     %[[NEXT:.+]] = arith.addi %[[VALUE]], %[[INDEX]] : index
+//       CHECK:     linalg.yield %[[NEXT]] : index
+//  CHECK-NEXT:   } -> tensor<2x3xindex>
+//   CHECK-NOT:   linalg.generic
+//       CHECK:   return %[[FUSED]]
+func.func @permuted_readonly_init(
+    %init: tensor<3x2xindex>, %out: tensor<2x3xindex>) -> tensor<2x3xindex> {
+  %t = linalg.generic {
+      indexing_maps = [#transpose],
+      iterator_types = ["parallel", "parallel"]}
+      outs(%init : tensor<3x2xindex>) {
+  ^bb0(%x: index):
+    %j = linalg.index 1 : index
+    %next = arith.addi %x, %j : index
+    linalg.yield %next : index
+  } -> tensor<3x2xindex>
+  %r = linalg.generic {
+      indexing_maps = [#transpose, #identity],
+      iterator_types = ["parallel", "parallel"]}
+      ins(%t : tensor<3x2xindex>)
+      outs(%out : tensor<2x3xindex>) {
+  ^bb0(%x: index, %unused: index):
+    linalg.yield %x : index
+  } -> tensor<2x3xindex>
+  return %r : tensor<2x3xindex>
+}
+
+// -----
+
+// The producer reads memory, so it stays separate from the reduction.
+
+#identity = affine_map<(i, j) -> (i, j)>
+#row = affine_map<(i, j) -> (i)>
+
+// CHECK-LABEL: func.func @producer_with_memory_read(
+//       CHECK:   %[[PRODUCER:.+]] = linalg.generic
+//       CHECK:     memref.load
+//       CHECK:   %[[CONSUMER:.+]] = linalg.generic
+//  CHECK-SAME:     ins(%[[PRODUCER]] : tensor<2x3xf32>)
+//       CHECK:   return %[[CONSUMER]]
+func.func @producer_with_memory_read(
+    %a: memref<f32>, %b: tensor<2x3xf32>, %c: tensor<2xf32>) -> tensor<2xf32> {
+  %t = linalg.generic {
+      indexing_maps = [#identity],
+      iterator_types = ["parallel", "parallel"]}
+      outs(%b : tensor<2x3xf32>) {
+  ^bb0(%x: f32):
+    %y = memref.load %a[] : memref<f32>
+    %sum = arith.addf %x, %y : f32
+    linalg.yield %sum : f32
+  } -> tensor<2x3xf32>
+  %r = linalg.generic {
+      indexing_maps = [#identity, #row],
+      iterator_types = ["parallel", "reduction"]}
+      ins(%t : tensor<2x3xf32>)
+      outs(%c : tensor<2xf32>) {
+  ^bb0(%x: f32, %acc: f32):
+    %sum = arith.addf %x, %acc : f32
+    linalg.yield %sum : f32
+  } -> tensor<2xf32>
+  return %r : tensor<2xf32>
+}
