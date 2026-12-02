@@ -47234,6 +47234,10 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::VPMADDUBSW:
   case X86ISD::VPMADDWD:
     return false;
+  // IFMA multiply-adds wrap.
+  case X86ISD::VPMADD52L:
+  case X86ISD::VPMADD52H:
+    return false;
   // SSE vector shifts handle out of bounds shift amounts.
   case X86ISD::VSHLI:
   case X86ISD::VSRLI:
