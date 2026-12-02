@@ -480,7 +480,7 @@ bool InstCombinerImpl::SimplifyAssociativeOrCommutative(BinaryOperator &I) {
   // of I, which are only valid for the regrouped pair if Inner has the same
   // flags.
   auto FoldSelectsAcrossBinOp = [&](BinaryOperator &Inner, Value *A,
-                               Value *C) -> Value * {
+                                    Value *C) -> Value * {
     if (!Inner.hasOneUse() ||
         (isa<FPMathOperator>(I) &&
          Inner.getFastMathFlags() != I.getFastMathFlags()))
