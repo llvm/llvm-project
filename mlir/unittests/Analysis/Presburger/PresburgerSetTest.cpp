@@ -1023,3 +1023,27 @@ TEST(SetTest, gistEmptySetInEmptyConvexContextYieldsUniverse) {
           .gist(IntegerRelation::getEmpty(PresburgerSpace::getSetSpace(1)))
           .isEqual(universeSet(1)));
 }
+
+TEST(SetTest, gistUniverseContextSimplifiesRedundantSet) {
+  // In a universe PresburgerSet context, redundant constraints and empty
+  // disjuncts are simplified just as in the convex universe-context overload.
+  PresburgerSet set = parsePresburgerSet(
+      {"(x, y) : (x >= 0, y >= 0, x + y >= 0)", "(x, y) : (-1 >= 0)"});
+  PresburgerSet gist = expectGist(
+      set, universeSet(2), parsePresburgerSet({"(x, y) : (x >= 0, y >= 0)"}));
+  ASSERT_EQ(gist.getNumDisjuncts(), 1u);
+  EXPECT_EQ(gist.getDisjunct(0).getNumConstraints(), 2u);
+  PresburgerSet convexGist =
+      set.gist(IntegerRelation::getUniverse(PresburgerSpace::getSetSpace(2)));
+  EXPECT_TRUE(gist.isObviouslyEqual(convexGist));
+}
+
+TEST(SetTest, gistObviouslyUniverseWithExtraDisjunctCanonicalizes) {
+  // A union containing an unconstrained disjunct canonicalizes to a single
+  // universe disjunct.
+  PresburgerSet set = universeSet(1);
+  set.unionInPlace(parseIntegerPolyhedron("(x) : (x >= 0)"));
+  PresburgerSet gist = expectGist(
+      set, parsePresburgerSet({"(x) : (x - 5 >= 0)"}), universeSet(1));
+  EXPECT_EQ(gist.getNumDisjuncts(), 1u);
+}
