@@ -37,6 +37,7 @@ define void @load_from_reloaded_index(ptr noalias %a, ptr noalias %kp, ptr noali
 ;
 entry:
   br label %loop
+
 loop:
   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
   %k = load i64, ptr %kp, align 8
@@ -47,6 +48,7 @@ loop:
   %iv.next = add nuw nsw i64 %iv, 1
   %ec = icmp eq i64 %iv.next, %n
   br i1 %ec, label %exit, label %loop
+
 exit:
   ret void
 }
