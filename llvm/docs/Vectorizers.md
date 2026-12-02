@@ -418,6 +418,15 @@ the vector loop after dissolving loop regions:
 ```{image} vplan-early-exit-lowered.png
 ```
 
+If the loop has side effects (stores), the lanes before the first exiting lane
+are executed in the vector loop under a mask, and the exiting lane is handled by
+the scalar loop. The plan has the same shape, but `vector.early.exit` computes
+the index of the first exiting lane and branches to `scalar.ph`, which resumes
+the scalar loop at that index:
+
+```{image} vplan-early-exit-side-effects.png
+```
+
 ### Performance
 
 This section shows the execution time of Clang on a simple benchmark:
@@ -464,7 +473,7 @@ inputs (a1, b1) and (a2, b2). The basic-block vectorizer may combine these
 into vector operations.
 
 ```c++
-void foo(int a1, int a2, int b1, int b2, int *A) {
+void foo(float a1, float a2, float b1, float b2, float *A) {
   A[0] = a1*(a1 + b1);
   A[1] = a2*(a2 + b2);
   A[2] = a1*(a1 + b1);
