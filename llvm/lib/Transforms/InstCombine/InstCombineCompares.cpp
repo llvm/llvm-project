@@ -2168,6 +2168,18 @@ Instruction *InstCombinerImpl::foldICmpOrConstant(ICmpInst &Cmp,
     return new ICmpInst(Pred, OrOp0, NewC);
   }
 
+  // (icmp ult/ugt (or disjoint x, C0), C1)
+  //    -> (icmp ult/ugt x, C1-C0)
+  const APInt *C0;
+  if ((Pred == ICmpInst::ICMP_ULT || Pred == ICmpInst::ICMP_UGT) &&
+      match(OrOp1, m_APInt(C0)) &&
+      cast<PossiblyDisjointInst>(Or)->isDisjoint()) {
+    bool Overflow;
+    APInt NewC = C.usub_ov(*C0, Overflow);
+    if (!Overflow)
+      return new ICmpInst(Pred, OrOp0, ConstantInt::get(Or->getType(), NewC));
+  }
+
   const APInt *MaskC;
   if (match(OrOp1, m_APInt(MaskC)) && Cmp.isEquality()) {
     if (*MaskC == C && (C + 1).isPowerOf2()) {
