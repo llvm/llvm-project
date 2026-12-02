@@ -8,8 +8,9 @@
 //
 // Scheduling model for the Gaisler GR765.
 //
-// Timing is taken from the GR765 Data Sheet and User's Manual and from
-// measurements on the GR765 FPGA prototype.
+// Timing is taken from the GRLIB IP Core User's Manual, Version 2026,
+// October 2026, and from measurements on the GR765 FPGA prototype.
+// https://download.gaisler.com/products/GRLIB/doc/grip.pdf
 //
 //===----------------------------------------------------------------------===//
 
