@@ -77,7 +77,7 @@ add_header_library(
     libc.src.__support.FPUtil.nearest_integer
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
-    libc.src.__support.math.log
+    libc.src.__support.math.acoshf_utils
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
 )

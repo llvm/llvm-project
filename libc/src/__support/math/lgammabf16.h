@@ -20,7 +20,7 @@
 #include "src/__support/FPUtil/nearest_integer.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
-#include "src/__support/math/log.h"
+#include "src/__support/math/acoshf_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
@@ -68,19 +68,19 @@ LIBC_INLINE double lgamma_positive_d(double x, double s = 1.0) {
   };
 
   if (LIBC_UNLIKELY(x == 1.0 || x == 2.0))
-    return (s == 1.0) ? 0.0 : math::log(s);
+    return (s == 1.0) ? 0.0 : acoshf_internal::log_eval(s);
 
   if (x >= 8.0) {
     // Stirling series; 0.5*ln(2*pi)
     //   > mpmath.mp.dps = 50; hex(0.5 * mpmath.log(2 * mpmath.pi))
     constexpr double HALF_LN_2PI = 0x1.d67f1c864beb5p-1;
-    double lx = math::log(x);
+    double lx = acoshf_internal::log_eval(x);
     double r = 1.0 / x;
     double result = (x - 0.5) * lx - x + HALF_LN_2PI;
     // 1/(12x) - 1/(360x^3)
     result += r * fputil::multiply_add(-r * r, 1.0 / 360.0, 1.0 / 12.0);
     if (s != 1.0)
-      result += math::log(s);
+      result += acoshf_internal::log_eval(s);
     return result;
   }
 
@@ -109,7 +109,7 @@ LIBC_INLINE double lgamma_positive_d(double x, double s = 1.0) {
 
   // lgamma(x) + ln(s) = lgamma(xs) - ln(product / s): one log for both.
   double ratio = product / s;
-  double log_ratio = (ratio == 1.0) ? 0.0 : math::log(ratio);
+  double log_ratio = (ratio == 1.0) ? 0.0 : acoshf_internal::log_eval(ratio);
 
   // xs in [4, 8); select polynomial interval.
   float xf = static_cast<float>(xs);
