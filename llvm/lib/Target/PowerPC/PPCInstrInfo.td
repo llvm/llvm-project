@@ -590,6 +590,12 @@ def PPCretglue   : SDNode<"PPCISD::RET_GLUE", SDTNone,
 def PPCtc_return : SDNode<"PPCISD::TC_RETURN", SDT_PPCTC_ret,
                         [SDNPHasChain,  SDNPOptInGlue, SDNPVariadic]>;
 
+// TC_RETURN_INDIRECT - An indirect tail call return with the callee address in
+// a GPR. Same operands as TC_RETURN. Kept separate so that a constant callee
+// address is not mistaken for an absolute branch target.
+def PPCtc_return_indirect : SDNode<"PPCISD::TC_RETURN_INDIRECT", SDT_PPCTC_ret,
+                                   [SDNPHasChain, SDNPOptInGlue, SDNPVariadic]>;
+
 // EH_SJLJ_SETJMP - SjLj exception handling setjmp.
 def PPCeh_sjlj_setjmp  : SDNode<"PPCISD::EH_SJLJ_SETJMP",
                                 SDTypeProfile<1, 1, [SDTCisInt<0>,
@@ -1646,7 +1652,9 @@ let isBranch = 1, isTerminator = 1, hasCtrlDep = 1, PPC970_Unit = 7,
 
     // The same as BCC, except that it's not a terminator. Used for introducing
     // control flow dependency without creating new blocks.
-    let isTerminator = 0 in def CTRL_DEP : BCC_class;
+    // Use hasSideEffects to preserve its ordering with respect to isync and
+    // to prevent it from being a trivially dead instruction.
+    let isTerminator = 0, hasSideEffects = 1 in def CTRL_DEP : BCC_class;
 
     def BCCA : BForm<16, 1, 0, (outs), (ins (pred $BIBO, $CR):$cond, abscondbrtarget:$BD),
                      "b${cond:cc}a${cond:pm} ${cond:reg}, $BD">;
@@ -1862,6 +1870,17 @@ let isCall = 1, isTerminator = 1, isReturn = 1, isBarrier = 1, Uses = [RM] in
 def TCRETURNri : PPCEmitTimePseudo<(outs), (ins CTRRC:$dst, i32imm:$offset),
                  "#TC_RETURNr $dst $offset",
                  []>;
+
+// Indirect tail call taking the callee address in a GPR. This is what ISel
+// produces, so that the terminator sequence before the tail call only consists
+// of copies into the argument registers (this matters for stack protectors,
+// which split the block in front of that sequence). The custom inserter
+// expands it into MTCTR + TCRETURNri.
+let isCall = 1, isTerminator = 1, isReturn = 1, isBarrier = 1, Uses = [RM] in
+def TCRETURNri_GPR : PPCCustomInserterPseudo<(outs),
+                                             (ins gprc:$dst, i32imm:$offset),
+                                             "#TC_RETURNri_GPR $dst $offset",
+                                             []>;
 
 let isCall = 1, PPC970_Unit = 7, isCodeGenOnly = 1,
     Defs = [LR, R2], Uses = [CTR, RM], RST = 2 in {
@@ -3437,8 +3456,8 @@ def : Pat<(PPCtc_return (i32 tglobaladdr:$dst),  imm:$imm),
 def : Pat<(PPCtc_return (i32 texternalsym:$dst), imm:$imm),
           (TCRETURNdi texternalsym:$dst, imm:$imm)>;
 
-def : Pat<(PPCtc_return CTRRC:$dst, imm:$imm),
-          (TCRETURNri CTRRC:$dst, imm:$imm)>;
+def : Pat<(PPCtc_return_indirect i32:$dst, imm:$imm),
+          (TCRETURNri_GPR $dst, imm:$imm)>;
 
 def : Pat<(int_ppc_fence), (FENCE)>;
 def : Pat<(int_ppc_readflm), (MFFS)>;
@@ -5585,12 +5604,21 @@ def : Pat<(int_ppc_stwcx ForceXForm:$dst, gprc:$A),
           (RLWINM (STWCX gprc:$A, ForceXForm:$dst), 31, 31, 31)>;
 def : Pat<(PPCStoreCond ForceXForm:$dst, gprc:$A, 4),
           (RLWINM (STWCX gprc:$A, ForceXForm:$dst), 31, 31, 31)>;
+
+let Predicates = [HasPartwordAtomics] in {
 def : Pat<(int_ppc_lbarx ForceXForm:$ptr),
           (LBARX ForceXForm:$ptr)>;
 def : Pat<(int_ppc_stbcx ForceXForm:$dst, gprc:$A),
           (RLWINM (STBCX gprc:$A, ForceXForm:$dst), 31, 31, 31)>;
 def : Pat<(PPCStoreCond ForceXForm:$dst, gprc:$A, 1),
           (RLWINM (STBCX gprc:$A, ForceXForm:$dst), 31, 31, 31)>;
+def : Pat<(int_ppc_lharx ForceXForm:$ptr),
+          (LHARX ForceXForm:$ptr)>;
+def : Pat<(int_ppc_sthcx ForceXForm:$dst, gprc:$A),
+          (RLWINM (STHCX gprc:$A, ForceXForm:$dst), 31, 31, 31)>;
+def : Pat<(PPCStoreCond ForceXForm:$dst, gprc:$A, 2),
+          (RLWINM (STHCX gprc:$A, ForceXForm:$dst), 31, 31, 31)>;
+}
 
 def : Pat<(int_ppc_fcfid f64:$A),
         (XSCVSXDDP $A)>;
@@ -5617,16 +5645,6 @@ def : Pat<(int_ppc_mtspr timm:$SPR, gprc:$RT),
           (MTSPR $SPR, $RT)>;
 def : Pat<(int_ppc_mtmsr gprc:$RS),
           (MTMSR $RS, 0)>;
-
-let Predicates = [IsISA2_07] in {
-  def : Pat<(int_ppc_lharx ForceXForm:$ptr),
-          (LHARX ForceXForm:$ptr)>;
-
-  def : Pat<(int_ppc_sthcx ForceXForm:$dst, gprc:$A),
-            (RLWINM (STHCX gprc:$A, ForceXForm:$dst), 31, 31, 31)>;
-  def : Pat<(PPCStoreCond ForceXForm:$dst, gprc:$A, 2),
-            (RLWINM (STHCX gprc:$A, ForceXForm:$dst), 31, 31, 31)>;
-}
 def : Pat<(int_ppc_dcbtstt ForceXForm:$dst),
           (DCBTST 16, ForceXForm:$dst)>;
 def : Pat<(int_ppc_dcbtt ForceXForm:$dst),
