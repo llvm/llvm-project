@@ -168,7 +168,14 @@ const void* dyn_cast_to_derived(
   //   base type of dynamic_type.
   // Using giant short cut.  Add that information to info.
   __dynamic_cast_info info = {
-      dst_type, static_ptr, static_type, 0, path_kind::unknown, path_kind::unknown, path_kind::unknown, 0};
+      dst_type,
+      static_ptr,
+      static_type,
+      0,
+      path_kind::unknown,
+      path_kind::unknown,
+      path_kind::unknown,
+      sidecast_status::none};
   // Do the  search
   result res = dst_type->search_above_dst<false>(&info, dynamic_ptr, dynamic_ptr, search_flags(has_unique_dst_type));
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
@@ -242,7 +249,14 @@ const void* dyn_cast_try_downcast(
 
   // Try to search a path from dynamic_type to dst_type.
   __dynamic_cast_info dynamic_to_dst_info = {
-      dynamic_type, dst_ptr_to_static, dst_type, 0, path_kind::unknown, path_kind::unknown, path_kind::unknown, 0};
+      dynamic_type,
+      dst_ptr_to_static,
+      dst_type,
+      0,
+      path_kind::unknown,
+      path_kind::unknown,
+      path_kind::unknown,
+      sidecast_status::none};
   result res = dynamic_type->search_above_dst<false>(
       &dynamic_to_dst_info, dynamic_ptr, dynamic_ptr, search_flags(has_unique_dst_type));
   if (res != result::failure && dynamic_to_dst_info.path_dst_ptr_to_static_ptr == path_kind::public_path) {
@@ -265,7 +279,14 @@ const void* dyn_cast_slow(
 
   // Initialize info struct for this search.
   __dynamic_cast_info info = {
-      dst_type, static_ptr, static_type, 0, path_kind::unknown, path_kind::unknown, path_kind::unknown, 0};
+      dst_type,
+      static_ptr,
+      static_type,
+      0,
+      path_kind::unknown,
+      path_kind::unknown,
+      path_kind::unknown,
+      sidecast_status::none};
 
   result res = dynamic_type->search_below_dst<false>(&info, dynamic_ptr, search_flags());
 #ifdef _LIBCXXABI_FORGIVING_DYNAMIC_CAST
@@ -297,10 +318,10 @@ const void* dyn_cast_slow(
   if (info.path_dst_ptr_to_static_ptr == path_kind::public_path) {
     return info.dst_ptr;
   } else if (info.path_dst_ptr_to_static_ptr == path_kind::not_public_path) {
-    if (info.number_to_dst_ptr == 0 && info.path_dynamic_ptr_to_static_ptr == path_kind::public_path &&
+    if (info.sidecast == sidecast_status::none && info.path_dynamic_ptr_to_static_ptr == path_kind::public_path &&
         info.path_dynamic_ptr_to_dst_ptr == path_kind::public_path)
       return info.dst_ptr;
-  } else if (info.number_to_dst_ptr == 1 && info.path_dynamic_ptr_to_static_ptr == path_kind::public_path &&
+  } else if (info.sidecast == sidecast_status::found && info.path_dynamic_ptr_to_static_ptr == path_kind::public_path &&
              info.path_dynamic_ptr_to_dst_ptr == path_kind::public_path) {
     return info.dst_ptr;
   }
@@ -1042,7 +1063,10 @@ result __vmi_class_type_info::search_below_dst_impl(
         // So record the address of this dst_ptr and increment the
         // count of the number of such dst_types found in the tree.
         info->dst_ptr = current_ptr;
-        info->number_to_dst_ptr += 1;
+        if (info->sidecast < sidecast_status::ambiguous) {
+          info->sidecast =
+              info->sidecast == sidecast_status::none ? sidecast_status::found : sidecast_status::ambiguous;
+        }
         return result::unknown;
       }
     }
@@ -1165,7 +1189,9 @@ result __si_class_type_info::search_below_dst_impl(
       // So record the address of this dst_ptr and increment the
       // count of the number of such dst_types found in the tree.
       info->dst_ptr = current_ptr;
-      info->number_to_dst_ptr += 1;
+      if (info->sidecast < sidecast_status::ambiguous) {
+        info->sidecast = info->sidecast == sidecast_status::none ? sidecast_status::found : sidecast_status::ambiguous;
+      }
       return result::unknown;
     }
   }
@@ -1209,8 +1235,17 @@ __class_type_info::search_below_dst_impl(__dynamic_cast_info* info, const void* 
   // We found a dst_type that doesn't point to (static_ptr, static_type)
   // So record the address of this dst_ptr and increment the
   // count of the number of such dst_types found in the tree.
+  switch (info->sidecast) {
+  case sidecast_status::none:
+    info->sidecast = sidecast_status::found;
+    break;
+
+  case sidecast_status::found:
+  case sidecast_status::ambiguous:
+    // We know that no path from dst_ptr to static_ptr exists and the only other possibility is (now) ambiguous.
+    return result::failure;
+  }
   info->dst_ptr = current_ptr;
-  info->number_to_dst_ptr += 1;
   info->path_dst_ptr_to_static_ptr = path_kind::nonexistent;
   return result::unknown;
 }

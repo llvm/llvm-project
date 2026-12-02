@@ -81,6 +81,12 @@ struct catch_info {
 inline constexpr struct has_unique_dst_type_tag {
 } has_unique_dst_type;
 
+enum class sidecast_status : uint8_t {
+  none,
+  found,
+  ambiguous,
+};
+
 struct search_flags {
   explicit search_flags() = default;
   explicit search_flags(has_unique_dst_type_tag) : has_unique_dst_type(true) {}
@@ -111,7 +117,7 @@ struct _LIBCXXABI_HIDDEN __dynamic_cast_info {
   path_kind path_dynamic_ptr_to_dst_ptr;
 
   // Number of dst_types not below (static_ptr, static_type)
-  int number_to_dst_ptr;
+  sidecast_status sidecast;
 };
 
 enum class result {
