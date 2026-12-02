@@ -1147,9 +1147,12 @@ void TargetInfo::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
     RelExpr expr = getRelExpr(type, sym, sec.content().data() + offset);
+    // Ignore R_*_NONE and other marker relocations.
+    if (expr == R_NONE)
+      continue;
 
     // Error if the target symbol is undefined. Symbol index 0 may be used by
-    // marker relocations, e.g. R_*_NONE and R_ARM_V4BX. Don't error on them.
+    // marker relocations. Don't error on them.
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
