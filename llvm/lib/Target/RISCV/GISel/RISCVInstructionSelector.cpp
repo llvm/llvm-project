@@ -1221,8 +1221,8 @@ bool RISCVInstructionSelector::selectSplatVector(MachineInstr &MI) {
   MRI->setRegBank(Passthru.getReg(0), RBI.getRegBank(RISCV::VRBRegBankID));
   auto VL = MIB.buildConstant(LLT::integer(STI.getXLen()), -1);
   MRI->setRegBank(VL.getReg(0), RBI.getRegBank(RISCV::GPRBRegBankID));
-  auto Vmv = MIB.buildInstr(RISCV::G_VMV_V_X_VL, {DstReg},
-                            {Passthru, ScalarReg, VL});
+  auto Vmv =
+      MIB.buildInstr(RISCV::G_VMV_V_X_VL, {DstReg}, {Passthru, ScalarReg, VL});
   MI.eraseFromParent();
 
   // Select the splat while VL is still a G_CONSTANT, so renderVLOp turns it
