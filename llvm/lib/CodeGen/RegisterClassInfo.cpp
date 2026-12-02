@@ -35,8 +35,8 @@ using namespace llvm;
 #define DEBUG_TYPE "regalloc"
 
 static cl::opt<unsigned>
-StressRA("stress-regalloc", cl::Hidden, cl::init(0), cl::value_desc("N"),
-         cl::desc("Limit all regclasses to N registers"));
+    StressRA("stress-regalloc", cl::Hidden, cl::init(0), cl::value_desc("N"),
+             cl::desc("Limit all regclasses to N registers"));
 
 RegisterClassInfo::RegisterClassInfo() = default;
 
@@ -44,8 +44,8 @@ static unsigned computeNumDisjointRegs(const TargetRegisterInfo *TRI,
                                        ArrayRef<MCPhysReg> Order) {
   // RCI implicit conversion to order with ArrayRef cast defined in
   // RegisterClassInfo.h.
-  BitVector Seen(
-      TRI->getNumRegUnits()); // Seen set of register units to detect collisions.
+  BitVector Seen(TRI->getNumRegUnits()); // Seen set of register units to detect
+                                         // collisions.
   unsigned N = 0;
   for (MCPhysReg Reg : Order) {
     // Iterate over the reg tuple twice.
