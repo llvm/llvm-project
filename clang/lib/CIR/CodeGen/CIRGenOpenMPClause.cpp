@@ -119,6 +119,81 @@ bool OpenMPClauseEmitter::emitNowait(mlir::omp::NowaitClauseOps &result) const {
   return hasNoWaitClause;
 }
 
+static mlir::omp::ClauseScheduleKind
+convertScheduleKind(OpenMPScheduleClauseKind kind) {
+  switch (kind) {
+  case OMPC_SCHEDULE_static:
+    return mlir::omp::ClauseScheduleKind::Static;
+  case OMPC_SCHEDULE_dynamic:
+    return mlir::omp::ClauseScheduleKind::Dynamic;
+  case OMPC_SCHEDULE_guided:
+    return mlir::omp::ClauseScheduleKind::Guided;
+  case OMPC_SCHEDULE_auto:
+    return mlir::omp::ClauseScheduleKind::Auto;
+  case OMPC_SCHEDULE_runtime:
+    return mlir::omp::ClauseScheduleKind::Runtime;
+  case OMPC_SCHEDULE_unknown:
+    break;
+  }
+  llvm_unreachable("unexpected schedule kind");
+}
+
+bool OpenMPClauseEmitter::emitSchedule(mlir::omp::ScheduleClauseOps &result,
+                                       QualType ivType) const {
+  for (const OMPClause *clause : clauses) {
+    const auto *sc = dyn_cast<OMPScheduleClause>(clause);
+    if (!sc)
+      continue;
+
+    mlir::MLIRContext *ctx = builder.getContext();
+    result.scheduleKind = mlir::omp::ClauseScheduleKindAttr::get(
+        ctx, convertScheduleKind(sc->getScheduleKind()));
+
+    mlir::omp::ScheduleModifier ordering = mlir::omp::ScheduleModifier::none;
+    for (OpenMPScheduleClauseModifier mod :
+         {sc->getFirstScheduleModifier(), sc->getSecondScheduleModifier()}) {
+      switch (mod) {
+      case OMPC_SCHEDULE_MODIFIER_monotonic:
+        ordering = mlir::omp::ScheduleModifier::monotonic;
+        break;
+      case OMPC_SCHEDULE_MODIFIER_nonmonotonic:
+        ordering = mlir::omp::ScheduleModifier::nonmonotonic;
+        break;
+      case OMPC_SCHEDULE_MODIFIER_simd:
+        result.scheduleSimd = builder.getUnitAttr();
+        break;
+      case OMPC_SCHEDULE_MODIFIER_unknown:
+      case OMPC_SCHEDULE_MODIFIER_last:
+        break;
+      }
+    }
+
+    // Lowering defaults non-static schedules to nonmonotonic, which only
+    // OpenMP 5.0 and later specify.
+    if (ordering == mlir::omp::ScheduleModifier::none &&
+        cgm.getLangOpts().OpenMP < 50 &&
+        sc->getScheduleKind() != OMPC_SCHEDULE_static)
+      ordering = mlir::omp::ScheduleModifier::monotonic;
+    if (ordering != mlir::omp::ScheduleModifier::none)
+      result.scheduleMod = mlir::omp::ScheduleModifierAttr::get(ctx, ordering);
+
+    if (const Expr *chunk = sc->getChunkSize()) {
+      // On a combined construct a non-constant chunk is captured into a
+      // helper variable.
+      if (const auto *preInit = cast_or_null<DeclStmt>(sc->getPreInitStmt()))
+        for (const Decl *d : preInit->decls())
+          cgf.emitOMPNoLifetimeVarDecl(*cast<VarDecl>(d));
+      mlir::Value chunkValue =
+          cgf.emitScalarConversion(cgf.emitScalarExpr(chunk), chunk->getType(),
+                                   ivType, chunk->getExprLoc());
+      result.scheduleChunk = builder.createBuiltinIntCast(
+          cgf.getLoc(chunk->getExprLoc()), chunkValue);
+    }
+    return true;
+  }
+  return false;
+}
+
 bool OpenMPClauseEmitter::emitIf(mlir::omp::IfClauseOps &result,
                                  llvm::omp::Directive directiveName) const {
   for (const OMPClause *clause : clauses) {
