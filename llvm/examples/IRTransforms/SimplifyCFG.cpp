@@ -46,7 +46,6 @@ using namespace llvm;
 using namespace PatternMatch;
 
 enum TutorialVersion { V1, V2, V3 };
-static TutorialVersion Version = V1;
 
 #define DEBUG_TYPE "tut-simplifycfg"
 
@@ -363,6 +362,9 @@ static bool doSimplify_v3(Function &F, DominatorTree &DT) {
 
 namespace {
 struct SimplifyCFGPass : public OptionalPassInfoMixin<SimplifyCFGPass> {
+  TutorialVersion Version;
+  SimplifyCFGPass(TutorialVersion Version) : Version(Version) {}
+
   PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM) {
     switch (Version) {
     case V1:
@@ -385,15 +387,17 @@ struct SimplifyCFGPass : public OptionalPassInfoMixin<SimplifyCFGPass> {
 };
 
 class ExampleIRTransformsPlugin : public PassPlugin {
+  TutorialVersion Version = V1;
+
 public:
   ExampleIRTransformsPlugin() : PassPlugin("SimplifyCFG") {}
 
   void registerPassBuilderCallbacks(PassBuilder &PB) override {
     PB.registerPipelineParsingCallback(
-        [](StringRef Name, llvm::FunctionPassManager &PM,
-           ArrayRef<llvm::PassBuilder::PipelineElement>) {
+        [this](StringRef Name, llvm::FunctionPassManager &PM,
+               ArrayRef<llvm::PassBuilder::PipelineElement>) {
           if (Name == "tut-simplifycfg") {
-            PM.addPass(SimplifyCFGPass());
+            PM.addPass(SimplifyCFGPass(Version));
             return true;
           }
           return false;

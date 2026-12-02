@@ -45,9 +45,10 @@ static RegisterTargetPassConfigCallback RegisterLegacyCiao{
     }};
 
 namespace {
-bool ForwardCodeGen = false;
 
 class CiaoPlugin : public PassPlugin {
+  bool ForwardCodeGen = false;
+
 public:
   CiaoPlugin() : PassPlugin("Ciao") {}
 
