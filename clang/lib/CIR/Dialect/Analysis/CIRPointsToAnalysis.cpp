@@ -39,10 +39,8 @@ static mlir::remark::RemarkOpts getRemarkOpts(llvm::StringRef name,
 //===----------------------------------------------------------------------===//
 
 bool PointsToSet::merge(const PointsToSet &other) {
-  bool changed = false;
-  if (!sizeLimitHit)
-    for (mlir::Value object : other.objects)
-      changed |= objects.insert(object);
+  assert(!sizeLimitHit && "merging into a set that hit the size limit");
+  bool changed = objects.set_union(other.objects);
   if (other.unknown)
     changed |= insertUnknown();
   return changed;
@@ -94,8 +92,7 @@ void PointsToAnalysis::compute(mlir::Operation *op) {
     } else if (auto load = mlir::dyn_cast<cir::LoadOp>(nested)) {
       valuePointsTo.try_emplace(load.getResult());
     } else if (auto constant = mlir::dyn_cast<cir::ConstantOp>(nested)) {
-      auto ptr = mlir::dyn_cast<cir::ConstPtrAttr>(constant.getValue());
-      if (ptr && ptr.isNullValue())
+      if (constant.isNullPtr())
         valuePointsTo.try_emplace(constant.getResult());
     }
     return mlir::WalkResult::advance();
@@ -154,11 +151,8 @@ void PointsToAnalysis::emitRemarks(mlir::Operation *root) const {
   root->walk([&](cir::LoadOp load) {
     if (!mlir::isa<cir::PointerType>(load.getType()))
       return;
-    std::string set;
-    llvm::raw_string_ostream os(set);
-    os << getPointsTo(load.getResult());
     mlir::remark::analysis(load.getLoc(), getRemarkOpts("PointsTo", root))
-        << mlir::remark::add("points to {0}", set);
+        << mlir::remark::add("points to {0}", getPointsTo(load.getResult()));
   });
 }
 

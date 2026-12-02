@@ -48,12 +48,6 @@ public:
   /// may point to any object.
   bool containsUnknown() const { return unknown; }
 
-  /// Whether `object` is in the set.
-  bool contains(mlir::Value object) const { return objects.contains(object); }
-
-  /// Whether the set has no tracked object and no "unknown".
-  bool empty() const { return objects.empty() && !unknown; }
-
   /// Whether the set grew past the size limit of the analysis and was replaced
   /// by "unknown". Such a set no longer names the objects it held.
   bool hitSizeLimit() const { return sizeLimitHit; }
