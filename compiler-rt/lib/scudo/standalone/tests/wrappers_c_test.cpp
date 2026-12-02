@@ -815,6 +815,8 @@ TEST_F(ScudoWrappersCDeathTest, MallocDisableDeadlock) {
       "");
 }
 
+// Only implmented on linux based OSes.
+#if SCUDO_LINUX || SCUDO_ANDROID || SCUDO_TRUSTY
 // Reporting a map failure must not allocate, as it can happen while the
 // allocator holds its own locks, e.g. when the initial reservation fails under
 // a low RLIMIT_AS. glibc's strerror() allocates (through gettext), which used
@@ -831,6 +833,7 @@ TEST_F(ScudoWrappersCDeathTest, ReportMapErrorDoesNotAllocate) {
       "Scudo ERROR: internal map failure \\(error desc=.*\\) requesting "
       "1024KB");
 }
+#endif
 
 TEST_F(ScudoWrappersCTest, MallocInfo) {
   // Use volatile so that the allocations don't get optimized away.
