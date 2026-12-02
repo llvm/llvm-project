@@ -13,6 +13,7 @@
 
 #include "llvm/Transforms/Scalar/InferAlignment.h"
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/ScopedHashTable.h"
 #include "llvm/Analysis/AssumptionCache.h"
@@ -33,9 +34,19 @@
 using namespace llvm;
 using namespace llvm::PatternMatch;
 
-static void tryToImproveAlign(
-    const DataLayout &DL, Instruction *I, bool &ChangedAlign,
-    bool &ChangedValues,
+namespace {
+enum class InferAlignChanges : unsigned {
+  None = 0,
+  // Refined alignment on a memory op, alloca, global, or intrinsic arg.
+  Align = 1 << 0,
+  // Updated instruction operands.
+  Values = 1 << 1,
+  LLVM_MARK_AS_BITMASK_ENUM(Values)
+};
+} // namespace
+
+static InferAlignChanges tryToImproveAlign(
+    const DataLayout &DL, Instruction *I,
     function_ref<Align(Value *PtrOp, Align OldAlign, Align PrefAlign)> Fn) {
 
   if (auto *PtrOp = getLoadStorePointerOperand(I)) {
@@ -45,8 +56,7 @@ static void tryToImproveAlign(
     Align NewAlign = Fn(PtrOp, OldAlign, PrefAlign);
     if (NewAlign > OldAlign) {
       setLoadStoreAlignment(I, NewAlign);
-      ChangedAlign = true;
-      return;
+      return InferAlignChanges::Align;
     }
   }
 
@@ -56,34 +66,32 @@ static void tryToImproveAlign(
     Align ActualAlign = Fn(PtrOp, Align(1), Align(1));
     if (Const->ult(ActualAlign.value())) {
       I->replaceAllUsesWith(Constant::getNullValue(I->getType()));
-      ChangedValues = true;
-      return;
+      return InferAlignChanges::Values;
     }
     if (Const->uge(
             APInt::getBitsSetFrom(Const->getBitWidth(), Log2(ActualAlign)))) {
       I->replaceAllUsesWith(I->getOperand(0));
-      ChangedValues = true;
-      return;
+      return InferAlignChanges::Values;
     }
   }
   if (match(I, m_Trunc(m_PtrToIntOrAddr(m_Value(PtrOp))))) {
     Align ActualAlign = Fn(PtrOp, Align(1), Align(1));
     if (Log2(ActualAlign) >= I->getType()->getScalarSizeInBits()) {
       I->replaceAllUsesWith(Constant::getNullValue(I->getType()));
-      ChangedValues = true;
-      return;
+      return InferAlignChanges::Values;
     }
   }
 
   IntrinsicInst *II = dyn_cast<IntrinsicInst>(I);
   if (!II)
-    return;
+    return InferAlignChanges::None;
 
   if (!isa<MemIntrinsic>(II) &&
       II->getIntrinsicID() != Intrinsic::masked_load &&
       II->getIntrinsicID() != Intrinsic::masked_store)
-    return;
+    return InferAlignChanges::None;
 
+  InferAlignChanges Changes = InferAlignChanges::None;
   for (unsigned ArgNo = 0; ArgNo != II->arg_size(); ++ArgNo) {
     Value *Arg = II->getArgOperand(ArgNo);
     if (!Arg->getType()->isPointerTy())
@@ -100,8 +108,9 @@ static void tryToImproveAlign(
 
     II->addParamAttr(ArgNo,
                      Attribute::getWithAlignment(II->getContext(), NewAlign));
-    ChangedAlign = true;
+    Changes |= InferAlignChanges::Align;
   }
+  return Changes;
 }
 
 using ScopedHT =
@@ -117,11 +126,10 @@ struct AlignmentScope {
       : BB(N->getBlock()), Iter(N->begin()), End(N->end()), Scope(Table) {}
 };
 
-static PreservedAnalyses inferAlignment(Function &F, AssumptionCache &AC,
+static InferAlignChanges inferAlignment(Function &F, AssumptionCache &AC,
                                         DominatorTree &DT) {
   const DataLayout &DL = F.getDataLayout();
-  bool ChangedAlign = false;
-  bool ChangedValues = false;
+  InferAlignChanges Changes = InferAlignChanges::None;
 
   DomConditionCache DC;
   // Register all conditions before querying known bits, because function block
@@ -134,14 +142,13 @@ static PreservedAnalyses inferAlignment(Function &F, AssumptionCache &AC,
   // pass first, because it may improve the alignments we infer below.
   for (BasicBlock &BB : F) {
     for (Instruction &I : BB) {
-      tryToImproveAlign(DL, &I, ChangedAlign, ChangedValues,
-                        [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
-                          if (PrefAlign > OldAlign)
-                            return std::max(
-                                OldAlign,
-                                tryEnforceAlignment(PtrOp, PrefAlign, DL));
-                          return OldAlign;
-                        });
+      Changes |= tryToImproveAlign(
+          DL, &I, [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
+            if (PrefAlign > OldAlign)
+              return std::max(OldAlign,
+                              tryEnforceAlignment(PtrOp, PrefAlign, DL));
+            return OldAlign;
+          });
     }
   }
 
@@ -191,12 +198,11 @@ static PreservedAnalyses inferAlignment(Function &F, AssumptionCache &AC,
     AlignmentScope &Top = Stack.back();
     if (Top.BB) {
       for (Instruction &I : *Top.BB) {
-        tryToImproveAlign(DL, &I, ChangedAlign, ChangedValues,
-                          [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
-                            return std::max(
-                                InferFromKnownBits(I, PtrOp),
-                                InferFromBasePointer(PtrOp, OldAlign));
-                          });
+        Changes |= tryToImproveAlign(
+            DL, &I, [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
+              return std::max(InferFromKnownBits(I, PtrOp),
+                              InferFromBasePointer(PtrOp, OldAlign));
+            });
       }
       Top.BB = nullptr;
     }
@@ -207,20 +213,21 @@ static PreservedAnalyses inferAlignment(Function &F, AssumptionCache &AC,
       Stack.pop_back();
   }
 
-  if (!ChangedAlign && !ChangedValues)
-    return PreservedAnalyses::all();
-
-  PreservedAnalyses PA;
-  PA.preserveSet<CFGAnalyses>();
-  PA.preserve<ScalarEvolutionAnalysis>();
-  if (!ChangedValues)
-    PA.preserve<LoopAccessAnalysis>();
-  return PA;
+  return Changes;
 }
 
 PreservedAnalyses InferAlignmentPass::run(Function &F,
                                           FunctionAnalysisManager &AM) {
   AssumptionCache &AC = AM.getResult<AssumptionAnalysis>(F);
   DominatorTree &DT = AM.getResult<DominatorTreeAnalysis>(F);
-  return inferAlignment(F, AC, DT);
+  InferAlignChanges Changes = inferAlignment(F, AC, DT);
+  if (!Changes)
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA;
+  PA.preserveSet<CFGAnalyses>();
+  PA.preserve<ScalarEvolutionAnalysis>();
+  if (!(Changes & InferAlignChanges::Values))
+    PA.preserve<LoopAccessAnalysis>();
+  return PA;
 }
