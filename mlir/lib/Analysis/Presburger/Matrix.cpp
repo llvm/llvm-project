@@ -718,6 +718,7 @@ DynamicAPInt IntMatrix::normalizeRow(unsigned row) {
 void IntMatrix::eliminateColumnUsingRow(unsigned row,
                                         ArrayRef<DynamicAPInt> pivot,
                                         unsigned col) {
+  assert(row < getNumRows() && "row out of bounds");
   assert(pivot.size() == getNumColumns() && "pivot has wrong size");
   assert(col < getNumColumns() && "column out of bounds");
   assert(pivot[col] != 0 && "pivot must have a non-zero entry at col");
@@ -725,9 +726,11 @@ void IntMatrix::eliminateColumnUsingRow(unsigned row,
   assert(pivot.data() != target.data() && "pivot must not alias the row");
   if (target[col] == 0)
     return;
-  DynamicAPInt lcm = llvm::lcm(abs(target[col]), abs(pivot[col]));
-  DynamicAPInt rowMultiplier = lcm / abs(target[col]);
-  DynamicAPInt pivotMultiplier = lcm / abs(pivot[col]);
+  DynamicAPInt absTarget = abs(target[col]);
+  DynamicAPInt absPivot = abs(pivot[col]);
+  DynamicAPInt gcd = llvm::gcd(absTarget, absPivot);
+  DynamicAPInt rowMultiplier = absPivot / gcd;
+  DynamicAPInt pivotMultiplier = absTarget / gcd;
   if ((target[col] > 0) == (pivot[col] > 0))
     pivotMultiplier = -pivotMultiplier;
   for (unsigned j = 0, e = getNumColumns(); j < e; ++j)

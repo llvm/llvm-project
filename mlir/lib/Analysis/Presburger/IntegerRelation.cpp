@@ -1223,6 +1223,8 @@ void IntegerRelation::removeRedundantConstraintsFromSimplex(
 void IntegerRelation::eliminateVarUsingEquality(unsigned eqIdx, unsigned col) {
   assert(eqIdx < getNumEqualities() && "equality index out of bounds");
   assert(col < getNumVars() && "column must be a variable");
+  assert(atEq(eqIdx, col) != 0 &&
+         "equality must have non-zero coefficient at col");
   // Only rows other than the pivot row are modified, so this view of it stays
   // valid.
   ArrayRef<DynamicAPInt> eq = equalities.getRow(eqIdx);
